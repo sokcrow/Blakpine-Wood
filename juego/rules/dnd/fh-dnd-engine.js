@@ -256,6 +256,13 @@
    tests.append(make('summary','',U.tests),field(t.dc,dc),saveRow,skillRow,help);
    sidebar.append(action,tests);
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time});
+   const glossaryText=globalThis.FH_DND_RULES_TEXT;
+   if(glossaryText){
+    const glossary=make('details','dnd-glossary');glossary.append(make('summary','',glossaryText.glossary));
+    for(const entry of Object.values(glossaryText.terms)){
+     glossary.append(make('h5','dnd-group-title',entry.name),make('p','',entry.description),make('p','',entry.formula));
+    }sidebar.append(glossary);
+   }
    layout.append(stats,sidebar);box.append(title,status,layout);
    weapon.addEventListener('change',()=>{
     if(closed||!state.player.attacks.some(a=>a.id===weapon.value))return;

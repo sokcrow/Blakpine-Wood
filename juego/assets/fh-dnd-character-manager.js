@@ -5,17 +5,17 @@
  'use strict';
  const sheet=typeof module==='object'&&module.exports
   ?require('../rules/dnd/fh-dnd-sheet.js'):root.FHDndSheet;
- const api=factory(sheet);
+ const rules=typeof module==='object'&&module.exports?require('../rules/dnd/fh-dnd-rules.js'):root.FHDndRules;
+ const api=factory(sheet,rules,root);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndCharacterManager=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(sheet){
+})(typeof globalThis!=='undefined'?globalThis:this,function(sheet,rules,root){
  'use strict';
  const KEY='fh_dnd_characters_v1',ACTIVE='fh_dnd_active_character_v1';
  const text=v=>typeof v==='string'&&v.trim().length>0;
  const idValid=id=>typeof id==='string'&&/^dnd_[A-Za-z0-9_-]{8,90}$/.test(id);
  const copy=v=>JSON.parse(JSON.stringify(v));
- const dieByClass=Object.freeze({barbarian:12,bard:8,cleric:8,druid:8,fighter:10,
-  monk:8,paladin:10,ranger:10,rogue:8,sorcerer:6,warlock:8,wizard:6});
+ const dieByClass=Object.freeze(Object.fromEntries(Object.entries(rules.classes).map(([id,c])=>[id,c.hitDie])));
  function registry(storage){
   if(!storage||typeof storage.getItem!=='function'||typeof storage.setItem!=='function')
    throw Error('DND_STORAGE_UNAVAILABLE');
@@ -64,12 +64,14 @@
   try{return registry(storageInBrowser()).current();}catch{return null;}
  }
  function ensureCharacter({document:doc=typeof document!=='undefined'?document:null,
-  storage=typeof window!=='undefined'?storageInBrowser():null}={}){
+  storage=typeof window!=='undefined'?storageInBrowser():null,manual=false}={}){
   if(!doc?.body||typeof doc.createElement!=='function')
    return Promise.reject(Error('DND_DOCUMENT_UNAVAILABLE'));
   let library;
   try{library=registry(storage);}
   catch(error){return Promise.reject(error);}
+  if(!manual&&root.FHDndGuidedCreator?.open)return root.FHDndGuidedCreator.open({document:doc,library,
+   advanced:()=>ensureCharacter({document:doc,storage,manual:true})});
   const T=globalThis.FH_DND_CHARACTER_TEXT||{};
   return new Promise(resolve=>{
    const root=doc.createElement('div');

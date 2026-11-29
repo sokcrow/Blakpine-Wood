@@ -16,6 +16,12 @@ Este proyecto no está afiliado ni respaldado por Wizards of the Coast. La imple
 
 ## Personajes y apertura de partida
 
+Actualización: el creador predeterminado es ahora un asistente de fichas base de nivel 1.
+Consulta [alcance, glosario, variantes y API](../../../docs/dnd-creator.md). La edición
+manual descrita a continuación permanece como modo avanzado de campaña. Los rasgos,
+conjuros y progresión completos siguen pendientes; no se presentan como automatizados.
+
+
 Al iniciar **Villa medieval + D&D**, la página abre el selector de personajes D&D. Puedes crear una ficha o elegir otra previamente guardada. Cada ficha tiene un ID D&D y un guardado de partida independiente, incluso en el mismo mapa.
 
 El formulario permite definir manualmente nombre, clase (Bárbaro, Bardo, Clérigo, Druida, Guerrero, Monje, Paladín, Explorador, Pícaro, Hechicero, Brujo o Mago), nivel, seis características, PG, CA, velocidad, dados de golpe, competencias en salvaciones y habilidades, ataques, rasgos y datos de conjuros en JSON. **No asigna automáticamente una clase ni valores de un Guerrero.** Los valores son responsabilidad de quien crea la partida; la interfaz no es un asistente completo de generación de personajes conforme al SRD.
