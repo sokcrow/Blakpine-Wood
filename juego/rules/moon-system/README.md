@@ -91,3 +91,5 @@ Esta implementación no importa código, UI, datos ni assets de otros juegos.
 No abarca monedas inquebrantables, pánico o pérdidas adicionales de SP, críticos, resistencias,
 afinidades ni autoridades de ronda online. El rango y la visibilidad se consultan al motor;
 Moon no implementa navegación propia.
+
+El detalle del daño y la separación con los efectos de estado están en [CALCULO-DANO.md](CALCULO-DANO.md).

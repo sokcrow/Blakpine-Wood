@@ -10,6 +10,7 @@
     {hp:36,maxHp:36,sp:0,offenseLevel:9,defenseLevel:11,staggerThresholds:[70,40]}
   ];
   const names = ['Jugador','Blanco'];
+  const percent=n=>(n>=0?'+':'')+(n*100).toLocaleString('es',{maximumFractionDigits:1})+'%';
   function describe(e){
     if(e.kind==='clash')return `Choque ${e.exchange}: ${e.powers.join(' a ')}. ${e.loser===null?'Empate':names[e.loser]+' pierde una moneda'}.`;
     if(e.kind==='win')return `${names[e.actor]} gana y vuelve a tirar (+${e.spGain} SP).`;
@@ -17,7 +18,7 @@
     if(e.kind==='stagger-skip')return `${names[e.actor]} no actúa por Stagger.`;
     if(e.kind==='stagger-recover')return `${names[e.actor]} se recupera de Stagger.`;
     if(e.kind==='guard')return `${names[e.actor]}: guardia ${e.shield}.`;
-    if(e.kind==='hit')return `${names[e.actor]}, moneda ${e.index+1}: ${e.heads?'cara':'cruz'}, poder ${e.power}. ${names[e.target]} pierde ${e.hpLoss} HP${e.absorbed?' ('+e.absorbed+' absorbidos)':''}.`;
+    if(e.kind==='hit')return `${names[e.actor]}, moneda ${e.index+1}: ${e.heads?'cara':'cruz'}, poder ${e.power} (OF–DF ${percent(e.breakdown.level)}, choque ${percent(e.breakdown.clash)}), daño ${e.damage}. ${names[e.target]} pierde ${e.hpLoss} HP${e.absorbed?' ('+e.absorbed+' absorbidos)':''}.`;
     return '';
   }
   function mount({readTargets,readPlayer,checkTarget}){

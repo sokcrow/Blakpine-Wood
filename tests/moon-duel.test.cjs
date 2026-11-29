@@ -118,3 +118,14 @@ test('un impacto absorbido o letal no genera Stagger', () => {
   assert.equal(of(run([attack(40,[1]),wait],actors),'stagger').length,0);
   assert.throws(()=>run([wait,wait],[unit(),unit({staggerThresholds:[40,70]})]),/Duelo Moon inválido/);
 });
+
+test('el registro distingue poder, OF/DF, choque, redondeo, escudo y pérdida efectiva de HP', () => {
+  const r=run([attack(30,[1]),guard(5,[1])],[unit({offenseLevel:15}),unit()]);
+  const [hit]=of(r,'hit');
+  assert.equal(hit.power,30);
+  assert.deepEqual(hit.breakdown,{delta:5,level:1/6,clash:0,beforeRounding:35,damage:35});
+  assert.deepEqual([hit.damage,hit.absorbed,hit.hpLoss,hit.hp],[35,5,30,0]);
+  const clash=run([attack(20,[1]),attack(5,[1])]);
+  assert.equal(of(clash,'hit')[0].breakdown.clash,0.06);
+  assert.equal(of(clash,'hit')[0].damage,21);
+});

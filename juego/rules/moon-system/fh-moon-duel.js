@@ -17,11 +17,16 @@
     const delta = offenseA - offenseB, bonus = Math.floor(Math.abs(delta) / 3);
     return [delta > 0 ? bonus : 0, delta < 0 ? bonus : 0];
   }
-  function coinDamage(power, offense, defense, exchanges = 0) {
+  // Desglose de la fase actual: los estados se conectarán por fases, no en el HUD.
+  function explainCoinDamage(power, offense, defense, exchanges = 0) {
     const delta = offense - defense;
     const level = delta / (Math.abs(delta) + 25);
     const clash = exchanges ? 0.03 + 0.03 * exchanges : 0;
-    return Math.max(0, Math.floor(power * (1 + level + clash)));
+    const beforeRounding = power * (1 + level + clash);
+    return {delta, level, clash, beforeRounding, damage:Math.max(0,Math.floor(beforeRounding))};
+  }
+  function coinDamage(power, offense, defense, exchanges = 0) {
+    return explainCoinDamage(power,offense,defense,exchanges).damage;
   }
   function staggerValid(a) {
     const thresholds = a.staggerThresholds ?? [];
@@ -99,12 +104,13 @@
         if (!next[j].hp) break;
         const flip = rollPower(power, [coin], next[i].sp, rng).flips[0];
         power = flip.power;
-        const damage = coinDamage(flip.power,next[i].offenseLevel,next[j].defenseLevel,exchanges);
+        const breakdown=explainCoinDamage(flip.power,next[i].offenseLevel,next[j].defenseLevel,exchanges);
+        const {damage}=breakdown;
         const absorbed = Math.min(damage, guard[j]);
         guard[j] -= absorbed;
         const hpLoss = Math.min(next[j].hp, damage - absorbed);
         next[j].hp -= hpLoss;
-        events.push({kind: 'hit', actor: i, target: j, ...flip, damage, absorbed, hpLoss, hp: next[j].hp});
+        events.push({kind: 'hit', actor: i, target: j, ...flip, breakdown, damage, absorbed, hpLoss, hp: next[j].hp});
         if(!hpLoss || !next[j].hp)continue;
         const target=next[j], thresholds=target.staggerThresholds??[];
         const crossed=target.staggerCrossed??0;
@@ -151,5 +157,5 @@
     return {actors: next, events, outcome};
   }
 
-  return Object.freeze({MAX_EXCHANGES, SP_MIN, SP_MAX, headsChance, clashBonus, coinDamage, preview, resolveRound});
+  return Object.freeze({MAX_EXCHANGES, SP_MIN, SP_MAX, headsChance, clashBonus, coinDamage, explainCoinDamage, preview, resolveRound});
 });
