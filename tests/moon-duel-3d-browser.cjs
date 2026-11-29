@@ -119,7 +119,7 @@ async function launch(context,{moon=true,wall=false}={}){
         });
         try{
           await action(moon,'reset').click();
-          assert.equal(await pane.locator('option[value="guard"]').count(),0);
+          assert.equal(await pane.locator('option[value="guard"]').count(),2);
           await action(moon,'response').selectOption('wait');
           await action(moon,'resolve').click();
           assert.match(await action(moon,'trace').textContent(),/daño 1 \(mínimo\).*pierde 1 HP/);
@@ -127,6 +127,43 @@ async function launch(context,{moon=true,wall=false}={}){
         }finally{
           await frame(moon).locator('body').evaluate(()=>window.restoreMoonCore());
         }
+      }
+      await action(moon,'reset').click();
+      await action(moon,'response').selectOption('guard');
+      await action(moon,'resolve').click();
+      assert.match(await action(moon,'trace').textContent(),/Blanco gana 9 de Shield con Guard/);
+      assert.match(await action(moon,'stats').textContent(),/Blanco: HP 31\/36/);
+      await action(moon,'reset').click();
+      await action(moon,'response').selectOption('evade');
+      await action(moon,'resolve').click();
+      assert.equal(await action(moon,'trace').locator('li').filter({hasText:'Esquiva, sin impacto'}).count(),2);
+      assert.match(await action(moon,'stats').textContent(),/Blanco: HP 36\/36/);
+      await action(moon,'reset').click();
+      await action(moon,'response').selectOption('red');
+      await frame(moon).locator('body').evaluate(()=>{
+        const core=window.FHMoonDuel;
+        window.restoreMoonRng=()=>{window.FHMoonDuel=core;delete window.restoreMoonRng;};
+        window.FHMoonDuel={...core,resolveRound:input=>{
+          let n=0;
+          return core.resolveRound({...input,rng:()=>++n===10?0.1:0.9});
+        }};
+      });
+      try{
+        await action(moon,'resolve').click();
+        const trace=await action(moon,'trace').locator('li').allTextContents();
+        assert.match(trace[4],/Jugador, impacto 2/);
+        assert.match(trace[5],/vuelve a tirar sus monedas agrietadas/);
+        assert.match(trace[6],/moneda agrietada.*cara, poder 3/);
+        await frame(moon).locator('body').evaluate(()=>window.restoreMoonRng());
+        await action(moon,'reset').click();
+        await action(moon,'response').selectOption('powerCounter');
+        await frame(moon).locator('body').evaluate(()=>{Math.random=()=>0.9;});
+        await action(moon,'resolve').click();
+        assert.match(await action(moon,'trace').textContent(),/Blanco intercepta con Clashable Counter/);
+        assert.match(await action(moon,'trace').textContent(),/Blanco gana y vuelve a tirar/);
+        assert.match(await action(moon,'stats').textContent(),/Blanco: HP 36\/36/);
+      }finally{
+        await frame(moon).locator('body').evaluate(()=>{window.restoreMoonRng?.();Math.random=()=>0.1;});
       }
       // Restaurar un duelo activo antes de probar alcance y movimiento.
       await action(moon,'reset').click();

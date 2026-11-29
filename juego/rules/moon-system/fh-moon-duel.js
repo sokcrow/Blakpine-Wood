@@ -63,14 +63,26 @@
     number(a.defenseLevel, 1, 100) && staggerValid(a) &&
     validDamagePct(a.damageDealtPct ?? 0) && validDamagePct(a.damageTakenPct ?? 0) &&
     validTable(a.physicalResistances) && validTable(a.affinityResistances);
+  const isBasicDefense = action => action.kind === 'guard' || action.kind === 'evade';
+  const clashLevel = (actor,action) => action.kind === 'clashable-counter' ?
+    actor.defenseLevel : actor.offenseLevel;
+  const defenseBonus = (defender,attacker) =>
+    Math.max(0, Math.floor((defender.defenseLevel - attacker.offenseLevel)/3));
   function actionValid(action) {
-    return action && (action.kind === 'wait' || (
-      (action.kind === 'attack' || action.kind === 'counter') &&
-      (action.damageType === undefined || damageKey(action.damageType)) &&
-      (action.affinity === undefined || damageKey(action.affinity)) &&
-      number(action.basePower, 0, 100) && Array.isArray(action.coins) &&
-      number(action.coins.length, 1, 5) && [...action.coins].every(v => number(v, -100, 100))
-    ));
+    if (!action) return false;
+    if (action.kind === 'wait') return true;
+    const basic = isBasicDefense(action);
+    if (!(basic || ['attack','counter','clashable-counter'].includes(action.kind)) ||
+        (action.damageType !== undefined && !damageKey(action.damageType)) ||
+        (action.affinity !== undefined && !damageKey(action.affinity)) ||
+        !number(action.basePower,0,100) || !Array.isArray(action.coins) ||
+        !number(action.coins.length,1,basic ? 1 : 5) ||
+        ![...action.coins].every(v=>number(v,-100,100))) return false;
+    const red = action.unbreakable;
+    return red === undefined || ((action.kind === 'attack' || action.kind === 'clashable-counter') &&
+      Array.isArray(red) && red.length <= action.coins.length &&
+      new Set(red).size === red.length &&
+      [...red].every(i=>number(i,0,action.coins.length-1)));
   }
   function preview(action) {
     if (!actionValid(action)) throw new TypeError('Acción Moon inválida.');
@@ -114,15 +126,45 @@
       return false;
     });
     const coins = usedActions.map(action => (action.kind === 'wait' ? [] :
-      action.coins.map((value, index) => ({index, value}))));
-    function hit(i, exchanges) {
+      action.coins.map((value, index) => ({index,value,unbreakable:action.unbreakable?.includes(index) === true}))));
+    const cracked = [[],[]], shield = [0,0];
+    const evadeActive = usedActions.map(action=>action.kind === 'evade');
+    function fightBack(i,kind,sequence=coins[i]) {
+      const j=1-i;
+      if (!next[i].hp || next[i].staggerRounds || !next[j].hp) return;
+      if (canReach(i,j) !== true) {
+        events.push({kind:'blocked',actor:i});
+        return;
+      }
+      events.push({kind,actor:i,target:j});
+      hit(i,0,sequence);
+    }
+    function basicGuard(attacker,defender) {
+      const action=usedActions[defender];
+      if (action.kind !== 'guard') return;
+      const bonus=defenseBonus(next[defender],next[attacker]);
+      const roll=rollPower(action.basePower,coins[defender],next[defender].sp,rng);
+      shield[defender]=Math.max(0,roll.power+bonus);
+      events.push({kind:'shield',actor:defender,amount:shield[defender],bonus,flips:roll.flips});
+    }
+    function hit(i, exchanges, sequence=coins[i]) {
       const j = 1-i;
       let power = usedActions[i].basePower;
-      for (const coin of coins[i]) {
+      for (const coin of sequence) {
         if (!next[j].hp) break;
         const flip = rollPower(power, [coin], next[i].sp, rng).flips[0];
         power = flip.power;
         const target = next[j], technique = usedActions[i];
+        if (evadeActive[j]) {
+          const bonus=defenseBonus(target,next[i]);
+          const evasion=rollPower(usedActions[j].basePower,coins[j],target.sp,rng);
+          const evadePower=Math.max(0,evasion.power+bonus);
+          const avoided=evadePower >= Math.max(0,flip.power);
+          events.push({kind:'evade',actor:j,target:i,index:coin.index,attackPower:flip.power,
+            evadePower,bonus,avoided,flips:evasion.flips});
+          if (avoided) continue; // Sin impacto: no hay mínimo ni evento de golpe.
+          evadeActive[j]=false;
+        }
         const breakdown=explainCoinDamage(flip.power,next[i].offenseLevel,target.defenseLevel,exchanges,{
           physicalRes:resistanceFor(target.physicalResistances,technique.damageType),
           affinityRes:resistanceFor(target.affinityResistances,technique.affinity),
@@ -132,10 +174,12 @@
         });
         // El mínimo pertenece al impacto confirmado, no a la tirada ni al cálculo bruto.
         const damage = Math.max(MIN_HIT_DAMAGE, breakdown.damage);
-        const hpLoss = Math.min(target.hp, damage);
+        const shieldLoss = Math.min(shield[j],damage);
+        shield[j] -= shieldLoss;
+        const hpLoss = Math.min(target.hp, damage-shieldLoss);
         next[j].hp -= hpLoss;
-        events.push({kind: 'hit', actor: i, target: j, ...flip, breakdown, damage, hpLoss, hp: next[j].hp});
-        if(!target.hp)continue;
+        events.push({kind: 'hit', actor: i, target: j, ...flip, breakdown, damage, shieldLoss, shield:shield[j], hpLoss, hp: next[j].hp, cracked:coin.cracked===true});
+        if(!hpLoss || !target.hp)continue;
         const thresholds=target.staggerThresholds??[];
         const crossed=target.staggerCrossed??0;
         let index=crossed;
@@ -150,21 +194,28 @@
     }
 
     let outcome = 'no-attack';
-    if (attacks.every(Boolean)) {
+    const intercept = usedActions.findIndex((action,i)=>action.kind==='clashable-counter' && attacks[1-i]);
+    const intercepts = intercept !== -1 && canReach(intercept,1-intercept) === true;
+    if (attacks.every(Boolean) || intercepts) {
+      if (intercepts) events.push({kind:'counter-clash',actor:intercept,target:1-intercept});
       outcome = 'tie';
       for (let exchange = 1; exchange <= MAX_EXCHANGES; exchange++) {
         const rolls = usedActions.map((action, i) => rollPower(action.basePower, coins[i], next[i].sp, rng));
-        const bonuses = clashBonus(next[0].offenseLevel,next[1].offenseLevel);
+        const bonuses = clashBonus(clashLevel(next[0],usedActions[0]),clashLevel(next[1],usedActions[1]));
         const powers = rolls.map((roll,i)=>roll.power+bonuses[i]);
         const loser = powers[0] === powers[1] ? null : powers[0] < powers[1] ? 0 : 1;
-        const lost = loser === null ? null : coins[loser].shift().index;
-        events.push({kind: 'clash', exchange, powers, rolls, loser, lost});
+        const discarded = loser === null ? null : coins[loser].shift();
+        const isCracked = discarded?.unbreakable === true;
+        if (isCracked) cracked[loser].push({...discarded,value: discarded.value<0 ? -1 : 1,cracked:true});
+        events.push({kind: 'clash', exchange, powers, rolls, loser,
+          lost:discarded?.index ?? null, ...(isCracked ? {cracked:true} : {})});
         if (loser !== null && coins[loser].length === 0) {
           const winner = 1-loser;
           const sp = next[winner].sp;
           next[winner].sp = limitSP(sp + 10 + exchange);
           events.push({kind: 'win', actor: winner, spGain: next[winner].sp - sp});
           hit(winner, exchange);
+          if (cracked[loser].length) fightBack(loser,'cracked-response',cracked[loser]);
           outcome = 'clash';
           break;
         }
@@ -172,20 +223,13 @@
     } else if (attacks.some(Boolean)) {
       outcome = 'unopposed';
       const attacker = attacks[0] ? 0 : 1, defender = 1-attacker;
+      basicGuard(attacker,defender);
       hit(attacker, 0);
-      // Counter básico: una respuesta al acabar la técnica entrante.
-      // No es un choque ni dispara otra evaluación de Counter.
-      if (usedActions[defender].kind === 'counter') {
-        if (next[defender].hp && !next[defender].staggerRounds && next[attacker].hp) {
-          if (canReach(defender,attacker) === true) {
-            events.push({kind:'counter',actor:defender,target:attacker});
-            hit(defender,0);
-          } else {
-            events.push({kind:'blocked',actor:defender});
-          }
-        }
-      }
+      if (usedActions[defender].kind === 'counter') fightBack(defender,'counter');
     }
+    shield.forEach((amount,actor)=>{
+      if (amount) events.push({kind:'shield-expired',actor,amount});
+    });
     next.forEach((actor,i)=>{
       if(!pending[i]||freshStagger[i])return;
       actor.staggerRounds=0;

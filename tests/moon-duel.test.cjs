@@ -147,7 +147,6 @@ test('mínimo de 1 solo en el impacto confirmado, después de defensas y efectos
   const r = run([attack(100,[1,1]),wait],actors);
   assert.deepEqual(of(r,'hit').map(e=>[e.breakdown.damage,e.damage,e.hpLoss]),[[0,1,1],[0,1,1]]);
   assert.deepEqual(r.events.map(e=>e.kind),['hit','stagger','hit']);
-  assert.throws(()=>run([attack(100,[1]),{kind:'guard',basePower:10,coins:[1]}],actors),/Duelo Moon inválido/);
   const blocked = run([attack(100,[1,1]),wait],actors,{canReach:()=>false});
   assert.equal(of(blocked,'hit').length,0);
   assert.equal(blocked.actors[1].hp,30);
@@ -180,4 +179,81 @@ test('Counter no se ejecuta sin ataque válido, al caer o quedar en Stagger, ni 
     {canReach:(i,j)=>{calls.push([i,j]);return i===0;}});
   assert.deepEqual(calls,[[0,1],[1,0]]);
   assert.deepEqual(noReply.events.map(e=>e.kind),['hit','hit','blocked']);
+});
+
+test('Guard genera Shield antes de atacar, cubre el mínimo y deja pasar el excedente', () => {
+  const guard={kind:'guard',basePower:6,coins:[0]};
+  const r=run([attack(4,[0,0]),guard],[unit(),unit({staggerThresholds:[98]})]);
+  assert.deepEqual(r.events.map(e=>e.kind),['shield','hit','hit','stagger']);
+  assert.deepEqual(of(r,'hit').map(e=>[e.shieldLoss,e.hpLoss,e.shield]),[[4,0,2],[2,2,0]]);
+  const small=run([attack(40,[0]),guard],[unit(),unit({damageTakenPct:-100,staggerThresholds:[99]})]);
+  assert.deepEqual(small.events.map(e=>e.kind),['shield','hit','shield-expired']);
+  assert.equal(of(small,'hit')[0].damage,1);
+  assert.equal(small.actors[1].hp,30);
+  const after=run([attack(4,[0]),wait],small.actors);
+  assert.equal(after.actors[1].hp,29);
+});
+
+test('Evade gana empates, evita el evento de impacto y se cancela al primer fallo', () => {
+  const evade={kind:'evade',basePower:4,coins:[2]};
+  const samples=[0.9,0.9,0.1,0.9,0.9];
+  const r=run([attack(4,[3,3,0]),evade],[unit(),unit()],{rng:()=>samples.shift()});
+  assert.deepEqual(samples,[]);
+  assert.deepEqual(r.events.map(e=>e.kind),['evade','evade','hit','hit']);
+  assert.deepEqual(of(r,'evade').map(e=>[e.evadePower,e.attackPower,e.avoided]),[[4,4,true],[4,7,false]]);
+  assert.deepEqual(of(r,'hit').map(e=>e.index),[1,2]);
+  assert.equal(r.actors[1].hp,16);
+  const all=run([attack(0,[0,0]),evade]);
+  assert.equal(of(all,'hit').length,0);
+  assert.equal(all.actors[1].hp,30);
+});
+
+test('defensas básicas no tiran sin ataque válido y usan ventaja positiva DF/OF', () => {
+  for(const kind of ['guard','evade']){
+    const defense={kind,basePower:4,coins:[0]};
+    const actors=[unit(),unit({defenseLevel:16})];
+    assert.deepEqual(run([wait,defense],actors,{rng:()=>assert.fail('sin ataque')}).events,[]);
+    const r=run([attack(6,[0]),defense],actors);
+    assert.equal(r.events[0].bonus,2);
+    assert.equal(r.actors[1].hp,30);
+    assert.equal(of(run([attack(6,[0]),defense],actors,{canReach:()=>false}),'hit').length,0);
+  }
+});
+
+test('Unbreakable se vuelve a tirar después de toda la habilidad ganadora y conserva el signo', () => {
+  const red={...attack(2,[9,-5]),unbreakable:[0,1]};
+  const samples=[.9,.9,.9,.9,.9,.9,.1,.1];
+  const r=run([attack(8,[0]),red],[unit(),unit()],{rng:()=>samples.shift()});
+  assert.deepEqual(samples,[]);
+  assert.deepEqual(r.events.map(e=>e.kind),['clash','clash','win','hit','cracked-response','hit','hit']);
+  assert.deepEqual(of(r,'clash').map(e=>[e.lost,e.cracked]),[[0,true],[1,true]]);
+  assert.deepEqual(of(r,'hit').slice(1).map(e=>[e.index,e.heads,e.value,e.power,e.cracked]),
+    [[0,true,1,3,true],[1,true,-1,2,true]]);
+  for(const defender of [unit({hp:5}),unit({staggerThresholds:[85]})]){
+    const interrupted=run([attack(8,[0]),red],[unit(),defender]);
+    assert.equal(of(interrupted,'cracked-response').length,0);
+  }
+});
+
+test('el ganador no recupera una Unbreakable agrietada durante el choque', () => {
+  const red={...attack(2,[6,6]),unbreakable:[0,1]};
+  const samples=[.9,.9,.9,.1,.9,.1];
+  const r=run([red,attack(5,[0])],[unit(),unit()],{rng:()=>samples.shift()});
+  assert.deepEqual(samples,[]);
+  assert.deepEqual(of(r,'hit').map(e=>[e.index,e.value,e.cracked]),[[1,6,false]]);
+  assert.equal(of(r,'cracked-response').length,0);
+  assert.throws(()=>preview({...red,unbreakable:[0,0]}),/Acción Moon inválida/);
+});
+
+test('Clashable Counter intercepta y solo responde tras perder si tiene una moneda agrietada', () => {
+  const counter={kind:'clashable-counter',basePower:5,coins:[0]};
+  const won=run([attack(6,[0]),counter],[unit(),unit({defenseLevel:16})]);
+  assert.deepEqual(won.events.map(e=>[e.kind,e.actor]),
+    [['counter-clash',1],['clash',undefined],['win',1],['hit',1]]);
+  const incoming=attack(8,[0]);
+  assert.equal(of(run([incoming,counter]),'hit').length,1);
+  const lost=run([incoming,{...counter,unbreakable:[0]}]);
+  assert.deepEqual(lost.events.map(e=>e.kind),['counter-clash','clash','win','hit','cracked-response','hit']);
+  assert.equal(of(lost,'counter').length,0);
+  assert.deepEqual(run([wait,counter]).events,[]);
 });

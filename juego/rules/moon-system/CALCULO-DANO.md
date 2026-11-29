@@ -13,8 +13,9 @@
    mismo bloque: +50% causado y −30% recibido dan ×1.20, no ×1.05.
    Redondear hacia abajo para obtener el daño calculado, que sí puede ser 0.
 4. Solo al aplicar un impacto confirmado, fijar un mínimo de 1 sobre el
-   daño ya modificado. No hay escudo ni absorción. Limitar la pérdida al HP
-   disponible. Un ataque bloqueado por el mapa no impacta.
+   daño ya modificado. Si hay Shield de Guard, se descuenta primero de
+   ese escudo y solo el excedente se aplica al HP disponible. Un ataque
+   bloqueado por el mapa o esquivado por Evade no impacta.
 5. Si hubo pérdida de HP sin derrota, registrar los nuevos umbrales de
    Stagger antes de procesar la siguiente moneda. El HUD del motor 3D
    presenta lo que devuelve el núcleo sin recalcularlo.

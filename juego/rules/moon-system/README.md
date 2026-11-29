@@ -75,14 +75,33 @@ FPS local como sustituto de esa prueba, ni habilitar el modo público sin ella.
   en un único porcentaje (100% sin modificadores).
 - Al aplicar un impacto confirmado, si el daño después de las defensas y
   modificadores es menor que 1, sube a 1 HP de daño. El mínimo no se aplica
-  al choque, a tiradas sin impacto ni a un ataque bloqueado. Por ahora no
-  hay absorción ni escudo en Moon. El ataque termina cuando cae el objetivo.
+  al choque, a una esquiva ni a un ataque bloqueado. El ataque termina
+  cuando cae el objetivo.
 - Counter básico se prepara como respuesta. Si el ataque entrante válido
   se resuelve y el defensor sigue vivo, sin Stagger y con alcance/visión,
   responde una sola vez con un ataque sin oposición. Espera a todos los
   impactos de la técnica entrante; no da SP de choque ni encadena Counters.
-  No es una técnica de contraataque con choque propio. Guard y Evade todavía
-  no están disponibles en este corte.
+- Guard básico tira antes de la primera moneda del ataque entrante. Su
+  poder genera Shield: el daño ya calculado (incluido el mínimo) se resta
+  del Shield primero; solo el excedente baja HP. El resto del Shield vence
+  en el límite de turno y no se transfiere a la siguiente ronda.
+- Evade tira tras cada moneda entrante mientras sigue activo. Si gana o
+  empata, no hay impacto ni daño. Si falla, el golpe entra y ya no vuelve
+  a tirar en ese turno. Guard y Evade de práctica usan una moneda, con +1
+  poder por cada tres puntos completos de ventaja de DF sobre OF.
+- Clashable Counter intercepta un ataque válido con un choque si hay
+  alcance. Si gana, ataca con las monedas activas; si pierde, no se añade
+  Counter básico. Solo puede responder con sus Unbreakable agrietadas.
+- Una Unbreakable que pierde un intercambio sale de las tiradas del choque.
+  Si pierde el choque completo y sigue en condiciones de actuar, su dueño
+  vuelve a tirar las agrietadas después de la habilidad ganadora, en
+  su orden original. Cara suma +1 o −1 según el signo original; cruz no
+  cambia el poder. Si gana el choque, usa únicamente las monedas activas.
+  No se encadenan respuestas. Las reacciones respetan las reglas espaciales.
+- Quedan fuera Clashable Guard (mitigación y momento exacto del Stagger
+  pendientes), múltiples ranuras, Excision y otras variantes.
+  Referencia: [habilidades de Limbus](https://limbuscompany.wiki.gg/wiki/Skills)
+  y [choques](https://limbuscompany.wiki.gg/wiki/Battles#Clash).
 - Stagger tiene umbrales de HP por unidad. Si un impacto con daño efectivo
   deja a la unidad viva en o por debajo de uno o más umbrales nuevos, los
   marca una sola vez y cancela su acción de la siguiente ronda. Cruzar un
@@ -97,7 +116,7 @@ SP del [motor Luminos](https://github.com/sokcrow/Luminos-Character-Maker/blob/5
 y como referencia de interfaz su
 [HUD de combate](https://github.com/sokcrow/Luminos-Character-Maker/blob/5b637d28832121e5ba2d7fd5f271b429deed5239/docs/combat-phase4-hud-motion.md).
 Esta implementación no importa código, UI, datos ni assets de otros juegos.
-No abarca monedas inquebrantables, pánico o pérdidas adicionales de SP, críticos, efectos de estado adicionales
+No abarca pánico o pérdidas adicionales de SP, críticos, efectos de estado adicionales
 ni autoridades de ronda online. El rango y la visibilidad se consultan al motor;
 Moon no implementa navegación propia.
 
