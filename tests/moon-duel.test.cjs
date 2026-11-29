@@ -257,3 +257,69 @@ test('Clashable Counter intercepta y solo responde tras perder si tiene una mone
   assert.equal(of(lost,'counter').length,0);
   assert.deepEqual(run([wait,counter]).events,[]);
 });
+
+const clashGuard=(basePower,coin=8)=>({kind:'clashable-guard',basePower,coins:[coin]});
+test('Clashable Guard perdedora relanza antes del ataque; reduce Poder, no daño ni Shield', () => {
+  const samples=[.9,.9,.9,.1,.1,.1,.1,.1];
+  const actors=[unit({hp:100,maxHp:100}),unit({hp:100,maxHp:100,defenseLevel:16})];
+  const r=run([attack(20,[3,3,3]),clashGuard(3)],actors,{rng:()=>samples.shift()});
+  assert.deepEqual(samples,[]);
+  assert.deepEqual(r.events.map(e=>e.kind),['guard-clash','clash','win','guard-reroll','hit','hit','hit']);
+  assert.deepEqual(r.events[1].powers,[20,13]);
+  assert.deepEqual(r.events[3].flips,[{index:0,heads:true,value:1,power:4}]);
+  assert.deepEqual(of(r,'hit').map(e=>[e.rawPower,e.power,e.damage,e.shieldLoss]),[[23,19,15,0],[26,22,18,0],[29,25,20,0]]);
+  assert.equal(r.actors[1].hp,47);
+  const later=run([attack(20,[0]),wait],r.actors);
+  assert.equal(of(later,'hit')[0].power,20);
+});
+
+test('Clashable Guard cambia de cara y mantiene el mínimo si agota el Poder entrante', () => {
+  const actors=[unit(),unit({defenseLevel:16})];
+  // Se gana contra la cruz de Guardia por 1; en la nueva tirada cara suma 1.
+  let samples=[.9,.9,.1,.9];
+  const r=run([attack(6,[0]),clashGuard(3)],actors,{rng:()=>samples.shift()});
+  assert.equal(of(r,'guard-reroll')[0].reduction,4);
+  assert.equal(of(r,'hit')[0].power,2);
+  samples=[.1,.1,.9,.9];
+  const small=run([attack(3,[20]),clashGuard(6)],actors,{rng:()=>samples.shift()});
+  assert.equal(of(small,'guard-reroll')[0].reduction,6);
+  assert.deepEqual(of(small,'hit').map(e=>[e.power,e.damage,e.hpLoss]),[[-3,1,1]]);
+});
+
+test('Clashable Guard gana sin impacto; el umbral sube en HP y persiste', () => {
+  const attacker=Object.freeze(unit({maxHp:200,hp:155,staggerThresholds:Object.freeze([70,40])}));
+  const r=run([attack(5,[0]),clashGuard(10)],[attacker,unit()]);
+  assert.deepEqual(r.events.map(e=>e.kind),['guard-clash','clash','win','stagger-raise']);
+  assert.equal(r.actors[0].hp,155);
+  assert.equal(r.actors[0].staggerRaiseHp,10);
+  assert.equal(attacker.staggerRaiseHp,undefined);
+  const later=run([wait,attack(5,[0])],r.actors);
+  assert.equal(later.actors[0].hp,150);
+  assert.deepEqual(of(later,'stagger')[0].thresholdsHp,[150]);
+});
+
+test('Clashable Guard solo causa Stagger al subir por encima del HP; impide réplica agrietada', () => {
+  const incoming={...attack(5,[0]),unbreakable:[0]};
+  const actions=[incoming,clashGuard(10)];
+  const actor=hp=>unit({hp,maxHp:200,staggerThresholds:[70]});
+  const equal=run(actions,[actor(150),unit()]);
+  assert.equal(of(equal,'stagger').length,0);
+  assert.deepEqual(equal.events.map(e=>e.kind),['guard-clash','clash','win','stagger-raise','cracked-response','hit']);
+  const crossed=run(actions,[actor(149),unit()]);
+  assert.deepEqual(crossed.events.map(e=>e.kind),['guard-clash','clash','win','stagger-raise','stagger']);
+  assert.deepEqual(crossed.actors.map(a=>a.hp),[149,30]);
+  assert.equal(crossed.actors[0].staggerRounds,1);
+  const spent=run(actions,[{...actor(149),staggerCrossed:1},unit()]);
+  assert.equal(of(spent,'stagger-raise').length,0);
+  assert.equal(of(spent,'cracked-response').length,1);
+});
+
+test('Clashable Guard no tira sin un ataque válido ni fuera del alcance de respuesta', () => {
+  const guard=clashGuard(20);
+  const rng=()=>assert.fail('no debe tirar');
+  assert.deepEqual(run([wait,guard],undefined,{rng}).events,[]);
+  assert.deepEqual(run([attack(5,[0]),guard],undefined,{rng,canReach:()=>false}).events,[{kind:'blocked',actor:0}]);
+  const oneWay=run([attack(5,[0]),guard],undefined,{canReach:i=>i===0});
+  assert.deepEqual(oneWay.events.map(e=>e.kind),['hit']);
+  assert.throws(()=>preview({...guard,coins:[1,1]}),/Acción Moon inválida/);
+});

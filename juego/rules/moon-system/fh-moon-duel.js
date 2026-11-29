@@ -56,7 +56,7 @@
     const active = a.staggerRounds ?? 0;
     return Array.isArray(thresholds) && thresholds.length <= 3 &&
       [...thresholds].every((pct,i) => number(pct,1,99) && (i === 0 || pct < thresholds[i-1])) &&
-      number(crossed,0,thresholds.length) && number(active,0,1) && (!active || crossed > 0);
+      number(a.staggerRaiseHp ?? 0,0,20000) && number(crossed,0,thresholds.length) && number(active,0,1) && (!active || crossed > 0);
   }
   const actorValid = a => a && number(a.maxHp, 1, 10000) && number(a.hp, 0, a.maxHp) &&
     number(a.sp, SP_MIN, SP_MAX) && number(a.offenseLevel, 1, 100) &&
@@ -64,21 +64,24 @@
     validDamagePct(a.damageDealtPct ?? 0) && validDamagePct(a.damageTakenPct ?? 0) &&
     validTable(a.physicalResistances) && validTable(a.affinityResistances);
   const isBasicDefense = action => action.kind === 'guard' || action.kind === 'evade';
-  const clashLevel = (actor,action) => action.kind === 'clashable-counter' ?
+  const isClashableDefense = action => ['clashable-counter','clashable-guard'].includes(action.kind);
+  const clashLevel = (actor,action) => isClashableDefense(action) ?
     actor.defenseLevel : actor.offenseLevel;
   const defenseBonus = (defender,attacker) =>
     Math.max(0, Math.floor((defender.defenseLevel - attacker.offenseLevel)/3));
   function actionValid(action) {
     if (!action) return false;
     if (action.kind === 'wait') return true;
+    const guard = action.kind === 'clashable-guard';
     const basic = isBasicDefense(action);
-    if (!(basic || ['attack','counter','clashable-counter'].includes(action.kind)) ||
+    if (!(basic || isClashableDefense(action) || ['attack','counter'].includes(action.kind)) ||
         (action.damageType !== undefined && !damageKey(action.damageType)) ||
         (action.affinity !== undefined && !damageKey(action.affinity)) ||
         !number(action.basePower,0,100) || !Array.isArray(action.coins) ||
-        !number(action.coins.length,1,basic ? 1 : 5) ||
+        !number(action.coins.length,1,(basic || guard) ? 1 : 5) ||
         ![...action.coins].every(v=>number(v,-100,100))) return false;
     const red = action.unbreakable;
+    if (guard) return red === undefined || (Array.isArray(red) && red.length === 1 && red[0] === 0);
     return red === undefined || ((action.kind === 'attack' || action.kind === 'clashable-counter') &&
       Array.isArray(red) && red.length <= action.coins.length &&
       new Set(red).size === red.length &&
@@ -126,7 +129,7 @@
       return false;
     });
     const coins = usedActions.map(action => (action.kind === 'wait' ? [] :
-      action.coins.map((value, index) => ({index,value,unbreakable:action.unbreakable?.includes(index) === true}))));
+      action.coins.map((value, index) => ({index,value,unbreakable:action.kind === 'clashable-guard' || action.unbreakable?.includes(index) === true}))));
     const cracked = [[],[]], shield = [0,0];
     const evadeActive = usedActions.map(action=>action.kind === 'evade');
     function fightBack(i,kind,sequence=coins[i]) {
@@ -147,7 +150,33 @@
       shield[defender]=Math.max(0,roll.power+bonus);
       events.push({kind:'shield',actor:defender,amount:shield[defender],bonus,flips:roll.flips});
     }
-    function hit(i, exchanges, sequence=coins[i]) {
+    function checkStagger(i, fromRaise=false) {
+      const target=next[i], thresholds=target.staggerThresholds??[];
+      const crossed=target.staggerCrossed??0;
+      const effective=pct=>target.maxHp*pct+100*(target.staggerRaiseHp??0);
+      let index=crossed;
+      while(index<thresholds.length) {
+        const holds=fromRaise ? target.hp*100>=effective(thresholds[index]) : target.hp*100>effective(thresholds[index]);
+        if(holds)break;
+        index++;
+      }
+      if(index===crossed)return;
+      target.staggerCrossed=index;
+      target.staggerRounds=1;
+      freshStagger[i]=true;
+      const reached=thresholds.slice(crossed,index);
+      events.push({kind:'stagger',actor:i,thresholds:reached,level:index,rounds:1,
+        ...(target.staggerRaiseHp ? {thresholdsHp:reached.map(pct=>effective(pct)/100)} : {})});
+    }
+    function raiseStaggerThresholds(actor,target,amount) {
+      const other=next[target], crossed=other.staggerCrossed??0;
+      if(amount<=0 || crossed>=(other.staggerThresholds?.length??0))return;
+      // Los porcentajes base no cambian: la Guardia desplaza los umbrales pendientes en HP.
+      other.staggerRaiseHp=Math.min(20000,(other.staggerRaiseHp??0)+amount);
+      events.push({kind:'stagger-raise',actor,target,amount});
+      checkStagger(target,true);
+    }
+    function hit(i, exchanges, sequence=coins[i], powerReduction=0) {
       const j = 1-i;
       let power = usedActions[i].basePower;
       for (const coin of sequence) {
@@ -165,7 +194,9 @@
           if (avoided) continue; // Sin impacto: no hay mínimo ni evento de golpe.
           evadeActive[j]=false;
         }
-        const breakdown=explainCoinDamage(flip.power,next[i].offenseLevel,target.defenseLevel,exchanges,{
+        // Aplica una sola reducción por impacto, sin alterar la suma de monedas.
+        const finalPower=flip.power-powerReduction;
+        const breakdown=explainCoinDamage(finalPower,next[i].offenseLevel,target.defenseLevel,exchanges,{
           physicalRes:resistanceFor(target.physicalResistances,technique.damageType),
           affinityRes:resistanceFor(target.affinityResistances,technique.affinity),
           staggerLevel:target.staggerRounds ? target.staggerCrossed : 0,
@@ -178,26 +209,18 @@
         shield[j] -= shieldLoss;
         const hpLoss = Math.min(target.hp, damage-shieldLoss);
         next[j].hp -= hpLoss;
-        events.push({kind: 'hit', actor: i, target: j, ...flip, breakdown, damage, shieldLoss, shield:shield[j], hpLoss, hp: next[j].hp, cracked:coin.cracked===true});
-        if(!hpLoss || !target.hp)continue;
-        const thresholds=target.staggerThresholds??[];
-        const crossed=target.staggerCrossed??0;
-        let index=crossed;
-        while(index<thresholds.length&&target.hp*100<=target.maxHp*thresholds[index])index++;
-        if(index>crossed){
-          target.staggerCrossed=index;
-          target.staggerRounds=1;
-          freshStagger[j]=true;
-          events.push({kind:'stagger',actor:j,thresholds:thresholds.slice(crossed,index),level:index,rounds:1});
-        }
+        events.push({kind: 'hit', actor: i, target: j, ...flip, power:finalPower,
+          ...(powerReduction ? {rawPower:flip.power,powerReduction} : {}),
+          breakdown, damage, shieldLoss, shield:shield[j], hpLoss, hp: next[j].hp, cracked:coin.cracked===true});
+        if(hpLoss && target.hp)checkStagger(j);
       }
     }
 
     let outcome = 'no-attack';
-    const intercept = usedActions.findIndex((action,i)=>action.kind==='clashable-counter' && attacks[1-i]);
+    const intercept = usedActions.findIndex((action,i)=>isClashableDefense(action) && attacks[1-i]);
     const intercepts = intercept !== -1 && canReach(intercept,1-intercept) === true;
     if (attacks.every(Boolean) || intercepts) {
-      if (intercepts) events.push({kind:'counter-clash',actor:intercept,target:1-intercept});
+      if (intercepts) events.push({kind:usedActions[intercept].kind==='clashable-guard' ? 'guard-clash' : 'counter-clash',actor:intercept,target:1-intercept});
       outcome = 'tie';
       for (let exchange = 1; exchange <= MAX_EXCHANGES; exchange++) {
         const rolls = usedActions.map((action, i) => rollPower(action.basePower, coins[i], next[i].sp, rng));
@@ -213,9 +236,22 @@
           const winner = 1-loser;
           const sp = next[winner].sp;
           next[winner].sp = limitSP(sp + 10 + exchange);
-          events.push({kind: 'win', actor: winner, spGain: next[winner].sp - sp});
-          hit(winner, exchange);
-          if (cracked[loser].length) fightBack(loser,'cracked-response',cracked[loser]);
+          events.push({kind: 'win', actor: winner, spGain: next[winner].sp - sp,
+            ...(usedActions[winner].kind==='clashable-guard' ? {guard:true} : {})});
+          if (usedActions[winner].kind === 'clashable-guard') {
+            raiseStaggerThresholds(winner,loser,powers[winner]);
+          } else if (usedActions[loser].kind === 'clashable-guard') {
+            // La moneda agrietada vuelve a tirar antes del ataque, sin el bono DF/OF del choque.
+            const roll=rollPower(usedActions[loser].basePower,cracked[loser],next[loser].sp,rng);
+            const reduction=Math.max(0,roll.power);
+            events.push({kind:'guard-reroll',actor:loser,target:winner,reduction,flips:roll.flips});
+            hit(winner,exchange,coins[winner],reduction);
+          } else {
+            hit(winner,exchange);
+          }
+          if (usedActions[loser].kind !== 'clashable-guard' && cracked[loser].length) {
+            fightBack(loser,'cracked-response',cracked[loser]);
+          }
           outcome = 'clash';
           break;
         }

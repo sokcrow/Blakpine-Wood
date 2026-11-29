@@ -98,8 +98,14 @@ FPS local como sustituto de esa prueba, ni habilitar el modo público sin ella.
   su orden original. Cara suma +1 o −1 según el signo original; cruz no
   cambia el poder. Si gana el choque, usa únicamente las monedas activas.
   No se encadenan respuestas. Las reacciones respetan las reglas espaciales.
-- Quedan fuera Clashable Guard (mitigación y momento exacto del Stagger
-  pendientes), múltiples ranuras, Excision y otras variantes.
+- Clashable Guard no crea Shield. Si gana, su Poder final de choque
+  sube los umbrales pendientes de Stagger en unidades de HP, sin golpear;
+  si uno queda por encima del HP actual, el Stagger impide una réplica
+  agrietada. Si pierde, vuelve a tirar su moneda agrietada antes de la
+  técnica agresora, sin sumar el bono del choque por DF/OF. Su Poder
+  reduce el Poder de cada impacto entrante antes de calcular daño, sin
+  que la reducción se vuelva a acumular entre monedas.
+- Quedan fuera múltiples ranuras, Excision y otras variantes.
   Referencia: [habilidades de Limbus](https://limbuscompany.wiki.gg/wiki/Skills)
   y [choques](https://limbuscompany.wiki.gg/wiki/Battles#Clash).
 - Stagger tiene umbrales de HP por unidad. Si un impacto con daño efectivo

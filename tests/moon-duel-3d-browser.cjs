@@ -29,6 +29,7 @@ async function route(page){
 async function launch(context,{moon=true,wall=false}={}){
   const page=await context.newPage();
   await route(page);
+  await page.addInitScript(()=>localStorage.setItem("fh_editor_help_seen_v2","1"));
   if(moon)await page.addInitScript(()=>{Math.random=()=>0.1;});
   await page.goto(url+'index.html?editor=1'+(moon?'&moon-duel=1':''),{waitUntil:'domcontentloaded'});
   await page.evaluate(({input,wall,moon})=>{
@@ -164,6 +165,34 @@ async function launch(context,{moon=true,wall=false}={}){
         assert.match(await action(moon,'stats').textContent(),/Blanco: HP 36\/36/);
       }finally{
         await frame(moon).locator('body').evaluate(()=>{window.restoreMoonRng?.();Math.random=()=>0.1;});
+      }
+      await action(moon,'reset').click();
+      await action(moon,'response').selectOption('powerGuard');
+      await frame(moon).locator('body').evaluate(()=>{
+        const core=window.FHMoonDuel;
+        window.restoreMoonRng=()=>{window.FHMoonDuel=core;delete window.restoreMoonRng;};
+        window.FHMoonDuel={...core,resolveRound:input=>{
+          let n=0;
+          return core.resolveRound({...input,rng:()=>++n===3&&input.actions[0].basePower===7?0.1:0.9});
+        }};
+      });
+      try{
+        await action(moon,'resolve').click();
+        const won=await action(moon,'trace').locator('li').allTextContents();
+        assert.match(won[0],/Blanco intercepta con Clashable Guard/);
+        assert.match(won.at(-1),/sube el umbral de Stagger de Jugador en 5 HP. No inflige daño/);
+        assert.ok(won.every(e=>!e.includes('impacto')));
+        assert.match(await action(moon,'stats').textContent(),/Jugador: HP 40\/40.*Blanco: HP 36\/36/);
+        await action(moon,'reset').click();
+        await action(moon,'technique').selectOption('heavy');
+        await action(moon,'resolve').click();
+        const lost=await action(moon,'trace').locator('li').allTextContents();
+        assert.match(lost[3],/vuelve a tirar Clashable Guard \(cara\): reduce el poder enemigo en 6/);
+        assert.match(lost[4],/Jugador, impacto 1.*poder 1.*pierde 1 HP/);
+        assert.match(await action(moon,'stats').textContent(),/Blanco: HP 35\/36/);
+      }finally{
+        await frame(moon).locator('body').evaluate(()=>window.restoreMoonRng());
+        await action(moon,'technique').selectOption('cut');
       }
       // Restaurar un duelo activo antes de probar alcance y movimiento.
       await action(moon,'reset').click();
