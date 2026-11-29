@@ -50,6 +50,7 @@
   rollSave:'Lanzar salvación',rollSkill:'Probar habilidad',
   saveSelect:'Seleccionar salvación',skillSelect:'Seleccionar habilidad',dc:'Dificultad (CD)',
   invalidTest:'Tirada no válida. Comprueba la CD.',
+  rollUnavailable:'El dado virtual no está disponible. Vuelve a cargar la partida.',
   testResult:(name,r)=>name+': d20 '+r.roll+' '+signed(r.modifier)+' = '+r.total+
     ' contra CD '+r.dc+' · '+(r.success?'Éxito':'Fallo'),
   selectAttack:'Ataque del personaje',

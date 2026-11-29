@@ -99,7 +99,7 @@ test('el HTML generado integra radial y decoración sin afectar el editor 2D',()
  assert.match(output,/ForestHorrorStructureAPI\?\.inspectSelected\(currentFloor,it\.id\)/);
  assert.match(output,/const canLook=target\.kind==='peephole_door'/);
  assert.match(output,/id='fhDecorModeBtn'/);
- assert.match(output,/if\(!fhDeliveryUiActive&&!window\.FHStorageRuntime\?\.isOpen\)moveUpdate\(dt\)/);
+ assert.match(output,/if\(!fhDeliveryUiActive&&!window\.FHStorageRuntime\?\.isOpen&&!window\.FHDndRollUI\?\.isOpen\(\)\)moveUpdate\(dt\)/);
  assert.doesNotMatch(output,/if\(!fhDeliveryUiActive&&!fhDecorationActive\)moveUpdate\(dt\)/);
  assert.doesNotMatch(output,/pixelSize=pixelSize===2\?3/);
  assert.match(output,/fh-storage-runtime\.js\?v=20261108-hamazon-1/);

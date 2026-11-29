@@ -1,6 +1,5 @@
 .dnd-combat-overhead{position:fixed;z-index:25;width:180px;max-width:60vw;transform:translate(-50%,-100%);pointer-events:none;color:#f2e7cf;font:14px/1.2 Georgia,serif;text-shadow:0 1px 3px #000;filter:drop-shadow(0 2px 3px #0009)}
 .dnd-combat-overhead[hidden],.dnd-combat-overhead [hidden]{display:none!important}
-.dnd-oh-name{margin:0 0 6px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;letter-spacing:.06em}
 .dnd-oh-row{position:relative;display:flex;align-items:center;min-height:38px}
 .dnd-oh-shield{position:absolute;right:calc(100% + 7px);top:50%;transform:translateY(-50%);width:33px;height:38px;background:#d9bc81;clip-path:polygon(0 0,50% 9%,100% 0,94% 69%,50% 100%,6% 69%);text-align:center;display:flex;flex-direction:column;justify-content:center}
 .dnd-oh-shield::before{content:"";position:absolute;inset:1.5px;background:#24251c;clip-path:inherit}

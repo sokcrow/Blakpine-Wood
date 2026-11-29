@@ -29,6 +29,8 @@
   if(!combat.validState(gameState.dnd))throw Error('DND_STATE_INVALID');
   const state=gameState.dnd,playerId=identity.characterId;
   let closed=false,hud=null,clockHud=null,sequence=0;
+  const rollUI=doc&&globalThis.FHDndRollUI&&globalThis.FH_DND_ROLL_TEXT?
+   globalThis.FHDndRollUI.create({document:doc,text:globalThis.FH_DND_ROLL_TEXT,readHead}):null;
   const overhead=doc&&globalThis.FHDndCombatOverhead&&globalThis.FH_DND_OVERHEAD_TEXT?
    globalThis.FHDndCombatOverhead.create({document:doc,ownerId:playerId,text:globalThis.FH_DND_OVERHEAD_TEXT,
     reduced:()=>doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true}):null;
@@ -127,6 +129,7 @@
    host.querySelectorAll('details').forEach((node,index)=>{node.open=!!open[index]});
   }
   function updateHud(){
+   rollUI?.tick();
    updateOverhead();
    if(!hud)return;
    clockHud?.update();
@@ -213,11 +216,38 @@
     return result;
    }catch(error){notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
   }
+  function requestTest(kind,id,dc=12,options={}){
+   if(closed)return null;if(!rollUI){if(doc?.defaultView){notice(globalThis.FH_DND_TEXT?.rollUnavailable||'',1800);return null;}return rollTest(kind,id,dc,options);}
+   try{
+    const revision=state.revision,modifier=sheet.bonus(state.player,kind,id);
+    const testOptions={advantage:options.advantage===true,disadvantage:options.disadvantage===true};
+    const label=kind==='save'?globalThis.FH_DND_TEXT?.saveName?.(id):globalThis.FH_DND_TEXT?.skillName?.(id);
+    globalThis.FHPlayerMenu?.close?.(false);
+    return rollUI.request({label,modifier,dc,knownDifficulty:true,...testOptions},()=>{
+     if(closed||state.revision!==revision||sheet.bonus(state.player,kind,id)!==modifier){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);return null;}
+     return rollTest(kind,id,dc,testOptions);
+    });
+   }catch{notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
+  }
+  function requestAttack(targetId){
+   if(closed)return null;if(!rollUI){if(doc?.defaultView){notice(globalThis.FH_DND_TEXT?.rollUnavailable||'',1800);return null;}return playerAttack(targetId);}
+   const p=player(),target=(targetId?[targetPort.read(targetId)].filter(Boolean):targetPort.list(p))
+    .find(t=>targetPort.canAttack(t.id,p));
+   if(!target||p.inactive||p.sleeping||p.inElevator){notice(globalThis.FH_DND_TEXT?.unavailable||'',1500);return null;}
+   const profile=sheet.attack(state.player),revision=state.revision;
+   globalThis.FHPlayerMenu?.close?.(false);
+   // Sólo el blanco de entrenamiento tiene una dificultad pública. Nunca leer CA de actores.
+   return rollUI.request({label:profile.weaponName,modifier:profile.attackBonus,attack:true,
+    knownDifficulty:target.type==='training_dummy',dc:target.type==='training_dummy'?combat.defaults.trainingAc:undefined},()=>{
+    if(closed||state.revision!==revision||state.player.activeAttackId!==profile.id){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);return null;}
+    return playerAttack(target.id);
+   });
+  }
   function onKey(event){
    if(event.key?.toLowerCase()!=='f'||event.repeat||event.altKey||event.ctrlKey||
     event.metaKey||/^(input|textarea|select)$/i.test(event.target?.tagName||''))return;
    if(event.target?.isContentEditable)return;
-   event.preventDefault();playerAttack(hud?.select.value||undefined);
+   event.preventDefault();requestAttack(hud?.select.value||undefined);
   }
   if(doc?.body&&typeof doc.createElement==='function'){
    const box=doc.createElement('section'),title=doc.createElement('h4'),
@@ -281,21 +311,22 @@
     state.revision++;try{save();}catch(error){console.error('[DnD] Guardado de arma:',error);}
     updateHud();
    });
-   button.addEventListener('click',()=>playerAttack(select.value||undefined));
-   saveButton.addEventListener('click',()=>rollTest('save',saveSelect.value,Number(dc.value)));
-   skillButton.addEventListener('click',()=>rollTest('skill',skillSelect.value,Number(dc.value)));
+   button.addEventListener('click',()=>requestAttack(select.value||undefined));
+   saveButton.addEventListener('click',()=>requestTest('save',saveSelect.value,Number(dc.value)));
+   skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value)));
    doc.addEventListener('keydown',onKey);
    hud={box,status,stats,select,weapon,button,targetsKey:null,weaponKey:null};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
    tick(){if(!closed)updateHud();},
-   attack:playerAttack,rollSave:(id,dc,options)=>rollTest('save',id,dc,options),
-   rollSkill:(id,dc,options)=>rollTest('skill',id,dc,options),
+   attack:requestAttack,rollSave:(id,dc,options)=>requestTest('save',id,dc,options),
+   rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
    close(){if(closed)return;closed=true;session.close();
     overhead?.close();
+    rollUI?.close();
     clockHud?.close();
     if(hud){setStatusView?.(null);hud.box.remove();doc.removeEventListener('keydown',onKey);}}
   });

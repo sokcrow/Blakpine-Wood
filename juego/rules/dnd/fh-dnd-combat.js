@@ -99,7 +99,7 @@
    (roll===20?!validRolls(critical,profile.damageCount,profile.damageDie):
     !Array.isArray(critical)||critical.length!==0))throw Error('DND_DICE_OUT_OF_RANGE');
   const total=roll+profile.attackBonus,crit=roll===20;
-  const hit=crit||(roll!==1&&total>=ac);
+  const hit=rules.d20Success({roll,modifier:profile.attackBonus,dc:ac,attack:true});
   const raw=hit?Math.max(0,damage.reduce((a,b)=>a+b,0)+
    (crit?critical.reduce((a,b)=>a+b,0):0)+profile.damageBonus):0;
   const immunities=target.immunities||[],resistances=target.resistances||[],
