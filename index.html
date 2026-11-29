@@ -5528,6 +5528,7 @@ window.addEventListener('message',e=>{
   show3DStatus(PREVIEW_TEXT.loading);
   try{
    const map=makeCurrent3DProject();
+   map.__viewerRulesetId=previewSaveSession?.identity.rulesetId||(lumenCartridgeMode?lumenEditorRuleset:window.FHEditorCatalog?.ruleset?.()||'legacy');
    if(map.__multimodeSave?.identity.rulesetId==='dnd')window.FHDndMapModules.prepareMap(map);
    play3DFrame.contentWindow.postMessage({type:'FOREST_PREVIEW_MAP',project:map},'*');
   }
@@ -5716,7 +5717,7 @@ window.FHMultimodeSelector?.mount({
 <script src="./juego/assets/fh-structure-strings.js?v=20261108-architecture-load"></script>
 <script src="./juego/assets/fh-structure-engine-hook.js?v=20261108-architecture-load"></script>
 <script src="./juego/assets/fh-comic-action-engine-hook.js?v=20261107-comic-actions-1"></script>
-<script src="./juego/assets/fh-context-engine-hook.js?v=20261112-hud-foot-hold-1"></script>
+<script src="./juego/assets/fh-context-engine-hook.js?v=20261129-viewer-filter"></script>
 <script src="./juego/assets/fh-services-engine-hook.js?v=20261122-modules1"></script>
 <script src="./juego/assets/fh-electric-catalog.js?v=20261112-duplex-uv-1"></script>
 <script src="./juego/assets/fh-electric-strings.js?v=20261109-servicios-24"></script>

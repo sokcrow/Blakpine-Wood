@@ -113,12 +113,33 @@ test('el HTML generado integra radial y decoración sin afectar el editor 2D',()
  assert.match(output,/restored\?\.fhInventoryStorage/);
  assert.match(output,/item\.runtimeDeliveryFurniture&&item\.interact\?\.verb==='decorate'/);
  assert.match(output,/id:'storage',label:t\.openStorage/);
- assert.match(output,/let pixelSize=2/);
+ assert.match(output,/let pixelSize=\['dnd','moon-system'\]\.includes\(fhViewerRuleset\)\?1:2/);
  assert.match(output,/intersectObjects\(a\.roots\.map\(entry=>entry\.root\),true\)/);
  const inline=[...output.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)]
   .map(match=>match[1]).filter(Boolean);
  assert.ok(inline.length>0);
  for(const script of inline)assert.doesNotThrow(()=>new Function(script));
+});
+
+test('el visor desactiva pixelado en D&D y Moon y conserva Blackpine incluso al redimensionar',()=>{
+ const output=generateEngine();
+ const init=output.match(/const fhViewerRuleset=[^\n]+\nlet pixelSize=[^;]+;/)[0];
+ const resize=output.match(/function resize\(\)\{[\s\S]*?\n \$\('pixelBtn'\)\.textContent=[^\n]+\}/)[0];
+ function view(DATA){
+  const elements={view:{getBoundingClientRect:()=>({width:800,height:450}),style:{}},pixelBtn:{}};
+  const ratios=[],sizes=[],renderer={setPixelRatio:r=>ratios.push(r),setSize:(...s)=>sizes.push(s)},cam={updateProjectionMatrix(){}};
+  const result=new Function('DATA','$','renderer','cam','innerWidth','innerHeight','devicePixelRatio','mist','mctx',init+resize+';resize();resize();return pixelSize;')(DATA,id=>elements[id],renderer,cam,800,450,2,{style:{}},{setTransform(){}});
+  return {pixelSize:result,ratios,sizes,rendering:elements.view.style.imageRendering};
+ }
+ for(const mode of ['dnd','moon-system']){
+  const result=view({__viewerRulesetId:mode});
+  assert.equal(result.pixelSize,1);assert.deepEqual(result.ratios,[1.5,1.5]);assert.equal(result.rendering,'auto');
+  assert.equal(view({__multimodeSave:{identity:{rulesetId:mode}}}).pixelSize,1);
+ }
+ for(const data of [{},{__viewerRulesetId:'legacy'},{__viewerRulesetId:'unknown'},{__viewerRulesetId:'dnd',__multimodeSave:{identity:{rulesetId:'legacy'}}}]){
+  const result=view(data);assert.equal(result.pixelSize,2);assert.deepEqual(result.ratios,[.5,.5]);assert.equal(result.rendering,'pixelated');
+ }
+ assert.ok(entry.includes("map.__viewerRulesetId=previewSaveSession?.identity.rulesetId||(lumenCartridgeMode?lumenEditorRuleset:window.FHEditorCatalog?.ruleset?.()||'legacy')"));
 });
 
 test('solo muebles decorables, no puertas ni estructura',()=>{
