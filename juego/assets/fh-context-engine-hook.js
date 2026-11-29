@@ -304,8 +304,12 @@ function fhContextRefresh(){
           "if((k==='e'||k===' ')&&!e.repeat&&!(k===' '&&document.activeElement===$('use'))){if(playerPose.occupied||!window.FHInteractionRadial?.activatePrimary())toggleDoor();}",'teclado');
   doc=one(doc,"$('use').addEventListener('click',toggleDoor);",
           "$('use').addEventListener('click',fhUseButtonClick);",'botón Usar');
+  // La sesión manda sobre el contexto de vista; mapas antiguos conservan Blackpine.
+  doc=one(doc,'let pixelSize=2;',
+          "const fhViewerRuleset=DATA.__multimodeSave?.identity.rulesetId||DATA.__viewerRulesetId||'legacy';\n"+
+          "let pixelSize=['dnd','moon-system'].includes(fhViewerRuleset)?1:2;",'pixel por modo');
   doc=one(doc,"$('pixelBtn').addEventListener('click',()=>{pixelSize=pixelSize===2?3:pixelSize===3?1:2;resize()});",
-          "// Pixel 2x fijo en la interfaz del jugador.",'pixel');
+          "// El filtro del visor se mantiene según el modo activo.",'pixel');
   const base=new URL('./juego/assets/',global.document.baseURI).href;
   const css='<link rel="stylesheet" href="'+base+'fh-interaction-radial.css?v=20261107-door-four">';
   const strings='<script src="'+base+'fh-interaction-strings.js?v=20261108-elevator-radial"></'+'script>';
