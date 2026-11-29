@@ -16,7 +16,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null}={}){
+  random=Math.random,time=null,readHead=()=>null}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -29,6 +29,18 @@
   if(!combat.validState(gameState.dnd))throw Error('DND_STATE_INVALID');
   const state=gameState.dnd,playerId=identity.characterId;
   let closed=false,hud=null,clockHud=null,sequence=0;
+  const overhead=doc&&globalThis.FHDndCombatOverhead&&globalThis.FH_DND_OVERHEAD_TEXT?
+   globalThis.FHDndCombatOverhead.create({document:doc,ownerId:playerId,text:globalThis.FH_DND_OVERHEAD_TEXT,
+    reduced:()=>doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true}):null;
+  let resourceKey=state.player.hp+':'+state.player.maxHp+':'+state.player.temporaryHp,overheadUntil=0;
+  function updateOverhead(){
+   if(!overhead)return;
+   const now=performance.now(),key=state.player.hp+':'+state.player.maxHp+':'+state.player.temporaryHp;
+   if(key!==resourceKey){resourceKey=key;overheadUntil=now+4500;}
+   const rounds=time?.view?.().mode==='rounds',p=player();
+   overhead.update({characterId:playerId,character:state.player,position:readHead(),
+    active:!closed&&!p.sleeping&&!p.inElevator&&(rounds||now<overheadUntil),showAc:rounds||now<overheadUntil});
+  }
   function player(){
    const value=readPlayer()||{};
    return {...value,inactive:state.player.hp===0||value.inactive===true};
@@ -117,6 +129,7 @@
    host.querySelectorAll('details').forEach((node,index)=>{node.open=!!open[index]});
   }
   function updateHud(){
+   updateOverhead();
    if(!hud)return;
    clockHud?.update();
    const t=globalThis.FH_DND_TEXT;
@@ -183,6 +196,7 @@
    const target=candidate.find(value=>targetPort.canAttack(value.id,p));
    if(!target){notice(t?.empty||'',1500);return null;}
    const targetIdChosen=target.id;
+   overheadUntil=performance.now()+4500;
    const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
     target:{kind:'training_dummy',id:targetIdChosen}};
@@ -283,6 +297,7 @@
    rollSkill:(id,dc,options)=>rollTest('skill',id,dc,options),
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId}),
    close(){if(closed)return;closed=true;session.close();
+    overhead?.close();
     clockHud?.close();
     if(hud){setStatusView?.(null);hud.box.remove();doc.removeEventListener('keydown',onKey);}}
   });

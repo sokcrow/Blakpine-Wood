@@ -59,10 +59,12 @@ return restored;
        'core/fh-combat-target-port.js',
        'rules/dnd/fh-dnd-rules.js','rules/dnd/fh-dnd-rules-strings.js','rules/dnd/fh-dnd-sheet.js','rules/dnd/fh-dnd-combat.js','rules/dnd/fh-dnd-map-modules.js','rules/dnd/fh-dnd-save-adapter.js',
       'assets/fh-dnd-character-strings.js',
-      'rules/dnd/fh-dnd-strings.js','rules/dnd/fh-dnd-clock.js','rules/dnd/fh-dnd-engine.js']
-      .map(file => '<script src="' + new URL('./juego/' + file + '?v=20261129-creator', baseURL).href + '"></' + 'script>').join('');
+      'rules/dnd/fh-dnd-strings.js','rules/dnd/fh-dnd-clock.js',
+      'rules/dnd/fh-dnd-combat-overhead-strings.js','rules/dnd/fh-dnd-combat-overhead.js','rules/dnd/fh-dnd-engine.js']
+      .map(file => '<script src="' + new URL('./juego/' + file + '?v=20261129-overhead', baseURL).href + '"></' + 'script>').join('');
     // La ficha tiene estilos propios: no depender del HUD Legacy retirado.
-    const sheetStyle='<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-sheet.css?v=20261129-creator',baseURL).href+'">';
+    const sheetStyle='<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-sheet.css?v=20261129-creator',baseURL).href+'">'+
+      '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-combat-overhead.css?v=20261129-overhead',baseURL).href+'">';
     const adapters = '<script>window.FHMultimodeCombatAdapters=Object.freeze({dnd:window.FHDndCombat});\n' +
       'window.FHMultimodeSaveAdapters=Object.freeze({dnd:window.FHDndSaveAdapter});</' + 'script>';
     if(doc.includes('GameState.horror=structuredClone(restored?.horror||DATA.initialGameState?.horror||{});')){
@@ -91,6 +93,7 @@ return restored;
         "window.FHDndEngine.create({\n"+
         " targetPort:fhDndTargetPort,gameState:GameState,\n"+
         " time:fhDndClock,\n"+
+        " readHead:()=>window.FHMoodFearUI?.project(THREE,cam,renderer,hero.localToWorld(new THREE.Vector3(0,HERO_H+.25,0))),\n"+
         " setStatusView:view=>window.FHPlayerMenu?.setStatusView(view),\n"+
         " identity:DATA.__multimodeSave.identity,sessionId:DATA.__multimodeSave.sessionId,\n"+
         " readMinute:()=>window.FHWeatherCore?.absoluteMinute(GameState.clock)??GameState.clock?.minutes,\n"+
