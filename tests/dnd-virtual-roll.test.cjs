@@ -33,17 +33,17 @@ test('dado manual: no ejecuta antes de pulsar, cancelar no consume, bloqueo y ci
  const spec={label:'Percepción',modifier:3,dc:15,knownDifficulty:true};
  assert.ok(ui.request(spec,execute));assert.equal(used,0);assert.ok(UI.isOpen());assert.equal(ui.request(spec,execute),false);
  nodes(document.body).find(n=>n.textContent==='Cancelar').click();assert.equal(used,0);assert.equal(UI.isOpen(),false);
- ui.request(spec,execute);const roll=nodes(document.body).filter(n=>n.attrs['aria-label']==='Tirar D20').at(-1);roll.click();roll.click();assert.equal(used,1);assert.equal(UI.isOpen(),false);
+ ui.request(spec,execute);const roll=nodes(document.body).filter(n=>n.attrs['aria-label']==='Tirar D20').at(-1);roll.click();roll.click();assert.equal(used,0);clock=1000;ui.tick();assert.equal(used,1);clock=2200;ui.tick();assert.equal(UI.isOpen(),false);
  const result=nodes(document.body).find(n=>n.className==='dnd-roll-result is-success');assert.equal(result.hidden,false);
- assert.ok(nodes(result).some(n=>n.textContent==='✓ ÉXITO'));clock=4000;ui.tick();assert.ok(result.hidden);
+ assert.ok(nodes(result).some(n=>n.textContent==='✓ ÉXITO'));clock=6200;ui.tick();assert.ok(result.hidden);
  ui.request(spec,execute);listeners.keydown({key:'Escape',stopPropagation(){},preventDefault(){}});assert.equal(used,1);
  ui.close();assert.ok(result.removed);assert.equal(UI.isOpen(),false);
 });
 test('resultado de fallo, privacidad del diálogo y retirada sin cabeza visible',()=>{
- const {document}=dom();const ui=UI.create({document,text:T,readHead:()=>null});
+ const {document}=dom();let clock=0;const ui=UI.create({document,text:T,readHead:()=>null,now:()=>clock});
  ui.request({label:'Ataque',modifier:5,knownDifficulty:false},()=>({roll:1,total:6,hit:false}));
  assert.ok(nodes(document.body).some(n=>n.textContent==='Dificultad desconocida'));assert.ok(nodes(document.body).some(n=>n.textContent==='Probabilidad oculta'));
- nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20').click();const result=nodes(document.body).find(n=>n.className==='dnd-roll-result is-failure');assert.ok(result.hidden);ui.close();
+ nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20').click();clock=1000;ui.tick();clock=2200;ui.tick();const result=nodes(document.body).find(n=>n.className==='dnd-roll-result is-failure');assert.ok(result.hidden);ui.close();
 });
 test('motor conectado al diálogo: cero dados al preparar y al cancelar; tirada al confirmar',()=>{
  const Engine=require('../juego/rules/dnd/fh-dnd-engine.js'),Combat=require('../juego/rules/dnd/fh-dnd-combat.js');
@@ -63,8 +63,8 @@ test('navegador sin dado cargado no hace una tirada automática',()=>{
 });
 test('motor ensamblado carga dado antes del motor y bloquea movimiento durante el diálogo',()=>{
  const {html}=require('./helpers/forest-engine.cjs')();const patched=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
- assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261129-rolls')<patched.indexOf('fh-dnd-engine.js?v=20261129-rolls'));
- assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261129-rolls'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
+ assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261129-dice-motion')<patched.indexOf('fh-dnd-engine.js?v=20261129-dice-motion'));
+ assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261129-dice-motion'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
 });
 test('ataque manual: probabilidad de práctica y daño se resuelven solo al confirmar',()=>{
  const Engine=require('../juego/rules/dnd/fh-dnd-engine.js'),Combat=require('../juego/rules/dnd/fh-dnd-combat.js');let prepared,used=0,writes=0,hits=0,reachable=true;
@@ -75,4 +75,17 @@ test('ataque manual: probabilidad de práctica y daño se resuelven solo al conf
  const result=prepared.run();assert.equal(result.hit,true);assert.equal(used,2);assert.equal(writes,1);assert.equal(hits,1);
  session.attack('dummy');reachable=false;assert.equal(prepared.run(),null);assert.equal(used,2);assert.equal(hits,1);
  session.close();delete globalThis.FHDndRollUI;delete globalThis.FH_DND_ROLL_TEXT;
+});
+test('giro visible antes de tirar, cancelación durante el giro y ecuación al detenerse',()=>{
+ const {document}=dom();let clock=0,used=0;const ui=UI.create({document,text:T,now:()=>clock,readHead:()=>({x:100,y:200})});const spec={label:'Atletismo',modifier:4,knownDifficulty:true,dc:14};
+ ui.request(spec,()=>{used++;return {roll:12,modifier:4,total:16,success:true};});
+ let roll=nodes(document.body).filter(n=>n.attrs['aria-label']==='Tirar D20').at(-1);roll.click();clock=300;ui.tick();assert.equal(used,0);assert.notEqual(roll.textContent,'D20');
+ nodes(document.body).filter(n=>n.textContent==='Cancelar').at(-1).click();clock=1500;ui.tick();assert.equal(used,0);
+ ui.request(spec,()=>{used++;return {roll:12,modifier:4,total:16,success:true};});roll=nodes(document.body).filter(n=>n.attrs['aria-label']==='Tirar D20').at(-1);roll.click();clock=2500;ui.tick();
+ assert.equal(used,1);assert.equal(roll.textContent,'12');assert.ok(nodes(document.body).some(n=>n.className==='dnd-roll-panel is-success'));assert.ok(nodes(document.body).some(n=>n.className==='dnd-roll-formula'&&n.textContent.includes('12 +4 = 16')));
+ clock=3700;ui.tick();assert.equal(UI.isOpen(),false);assert.equal(used,1);ui.close();
+});
+test('movimiento reducido resuelve sin giro ni espera adicional',()=>{
+ const {document}=dom();let used=0;const ui=UI.create({document,text:T,reduced:()=>true,readHead:()=>({x:10,y:20})});ui.request({modifier:0,dc:10,knownDifficulty:true},()=>{used++;return {roll:3,total:3,success:false,modifier:0};});
+ nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20').click();assert.equal(used,1);assert.equal(UI.isOpen(),false);assert.ok(nodes(document.body).some(n=>n.className==='dnd-roll-result is-failure'&&!n.hidden));ui.close();
 });

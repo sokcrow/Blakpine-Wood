@@ -1,5 +1,5 @@
 (function(root){'use strict';root.FH_DND_ROLL_TEXT=Object.freeze({
- title:'Tirada D20',roll:'Tirar D20',cancel:'Cancelar',close:'Cerrar',dc:'CD',unknown:'Dificultad desconocida',
+ rolling:'Tirando D20…',title:'Tirada D20',roll:'Tirar D20',cancel:'Cancelar',close:'Cerrar',dc:'CD',unknown:'Dificultad desconocida',
  unknownChance:'Probabilidad oculta',chance:'Probabilidad de éxito',modifier:'Modificador total',
  success:'ÉXITO',failure:'FALLO',advantage:'Ventaja',disadvantage:'Desventaja',normal:'Tirada normal',
  includes:'Incluye característica y competencia cuando corresponda.',
