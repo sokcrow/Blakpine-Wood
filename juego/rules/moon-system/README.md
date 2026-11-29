@@ -74,6 +74,12 @@ FPS local como sustituto de esa prueba, ni habilitar el modo público sin ella.
 - Guardia usa la misma tirada de poder para obtener un escudo de esa ronda.
   El escudo absorbe primero; el resto baja el HP. El ataque termina cuando
   cae el objetivo.
+- Stagger tiene umbrales de HP por unidad. Si un impacto con daño efectivo
+  deja a la unidad viva en o por debajo de uno o más umbrales nuevos, los
+  marca una sola vez y cancela su acción de la siguiente ronda. Cruzar un
+  nuevo umbral durante esa ronda renueva Stagger. La demo usa 70% y 40%
+  como datos de ejemplo, no como balance universal. El escudo total no lo
+  activa. Esta versión no aplica daño adicional por Stagger.
 - El HUD solo presenta previsiones y eventos. No tira ni aplica daño por
   su cuenta. No calcula probabilidades de ganar un choque.
 
@@ -82,6 +88,6 @@ SP del [motor Luminos](https://github.com/sokcrow/Luminos-Character-Maker/blob/5
 y como referencia de interfaz su
 [HUD de combate](https://github.com/sokcrow/Luminos-Character-Maker/blob/5b637d28832121e5ba2d7fd5f271b429deed5239/docs/combat-phase4-hud-motion.md).
 Esta implementación no importa código, UI, datos ni assets de otros juegos.
-No abarca monedas inquebrantables, estados mentales, críticos, resistencias,
+No abarca monedas inquebrantables, pánico o pérdidas adicionales de SP, críticos, resistencias,
 afinidades ni autoridades de ronda online. El rango y la visibilidad se consultan al motor;
 Moon no implementa navegación propia.

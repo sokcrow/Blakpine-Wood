@@ -65,3 +65,56 @@ test('no modifica las entradas y deja de tirar al caer el objetivo', () => {
   assert.equal(run(actions, result.actors).outcome, 'finished');
   assert.throws(() => run(actions, actors, {rng: () => 1}), /Tirada Moon inválida/);
 });
+
+test('SP queda entre -45 y +45, y el HUD puede mostrar la ganancia efectiva', () => {
+  const r = run([attack(10,[1]), attack(1,[1])],[unit({sp:44}),unit({sp:-45})]);
+  assert.equal(r.actors[0].sp,45);
+  assert.equal(r.actors[1].sp,-45);
+  assert.equal(of(r,'win')[0].spGain,1);
+  assert.throws(()=>run([wait,wait],[unit({sp:46}),unit()]),/Duelo Moon inválido/);
+});
+
+test('OF y DF mueven el daño por moneda, el bono de OF/OF sube solo en múltiplos de 3', () => {
+  const {clashBonus,coinDamage}=require('../juego/rules/moon-system/fh-moon-duel.js');
+  assert.deepEqual([2,3,5,6].map(d=>clashBonus(10+d,10)),[[0,0],[1,0],[1,0],[2,0]]);
+  assert.deepEqual(clashBonus(10,16),[0,2]);
+  assert.deepEqual([5,10,15].map(of=>coinDamage(30,of,10)),[25,30,35]);
+});
+
+test('Stagger cancela guardia o ataque de la próxima ronda y luego se recupera', () => {
+  const initial=[unit(),unit({staggerThresholds:Object.freeze([70,40])})];
+  const dropped=run([attack(9,[1]),wait],initial);
+  assert.deepEqual(of(dropped,'stagger').map(e=>e.thresholds),[[70]]);
+  assert.equal(dropped.actors[1].hp,21);
+  assert.equal(initial[1].staggerCrossed,undefined);
+  for(const action of [attack(8,[9]),guard(8,[9])]){
+    const skipped=run([wait,action],dropped.actors,{rng:()=>assert.fail('No debe tirar')});
+    assert.equal(of(skipped,'stagger-skip')[0].actor,1);
+    assert.equal(of(skipped,'stagger-recover')[0].actor,1);
+    assert.equal(skipped.actors[1].staggerRounds,0);
+    assert.equal(skipped.actors[1].staggerCrossed,1);
+    assert.equal(run([wait,attack(8,[9])],skipped.actors).outcome,'unopposed');
+  }
+});
+
+test('cruzar dos umbrales cuenta ambos; cruzar otro mientras está aturdido renueva una ronda', () => {
+  const actors=[unit(),unit({staggerThresholds:[80,60,40]})];
+  const first=run([attack(13,[1]),wait],actors);
+  assert.deepEqual(of(first,'stagger')[0].thresholds,[80,60]);
+  const next=run([attack(5,[1]),wait],first.actors);
+  assert.deepEqual(of(next,'stagger')[0].thresholds,[40]);
+  assert.equal(next.actors[1].staggerRounds,1);
+  assert.equal(of(next,'stagger-recover').length,0);
+  const recover=run([attack(1,[1]),wait],next.actors);
+  assert.equal(of(recover,'stagger').length,0);
+  assert.equal(recover.actors[1].staggerRounds,0);
+});
+
+test('un impacto absorbido o letal no genera Stagger', () => {
+  const actors=[unit(),unit({staggerThresholds:[99]})];
+  const absorbed=run([attack(8,[1]),guard(10,[1])],actors);
+  assert.equal(absorbed.actors[1].hp,30);
+  assert.equal(of(absorbed,'stagger').length,0);
+  assert.equal(of(run([attack(40,[1]),wait],actors),'stagger').length,0);
+  assert.throws(()=>run([wait,wait],[unit(),unit({staggerThresholds:[40,70]})]),/Duelo Moon inválido/);
+});

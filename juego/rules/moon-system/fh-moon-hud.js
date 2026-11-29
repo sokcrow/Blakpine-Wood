@@ -6,13 +6,16 @@
     guard:{kind:'guard',basePower:4,coins:[3]}, wait:{kind:'wait'}
   });
   const fresh = () => [
-    {hp:40,maxHp:40,sp:0,offenseLevel:12,defenseLevel:10},
-    {hp:36,maxHp:36,sp:0,offenseLevel:9,defenseLevel:11}
+    {hp:40,maxHp:40,sp:0,offenseLevel:12,defenseLevel:10,staggerThresholds:[70,40]},
+    {hp:36,maxHp:36,sp:0,offenseLevel:9,defenseLevel:11,staggerThresholds:[70,40]}
   ];
   const names = ['Jugador','Blanco'];
   function describe(e){
     if(e.kind==='clash')return `Choque ${e.exchange}: ${e.powers.join(' a ')}. ${e.loser===null?'Empate':names[e.loser]+' pierde una moneda'}.`;
     if(e.kind==='win')return `${names[e.actor]} gana y vuelve a tirar (+${e.spGain} SP).`;
+    if(e.kind==='stagger')return `${names[e.actor]} entra en Stagger (${e.thresholds.map(p=>p+'% HP').join(', ')}). Pierde su próxima acción.`;
+    if(e.kind==='stagger-skip')return `${names[e.actor]} no actúa por Stagger.`;
+    if(e.kind==='stagger-recover')return `${names[e.actor]} se recupera de Stagger.`;
     if(e.kind==='guard')return `${names[e.actor]}: guardia ${e.shield}.`;
     if(e.kind==='hit')return `${names[e.actor]}, moneda ${e.index+1}: ${e.heads?'cara':'cruz'}, poder ${e.power}. ${names[e.target]} pierde ${e.hpLoss} HP${e.absorbed?' ('+e.absorbed+' absorbidos)':''}.`;
     return '';
@@ -38,7 +41,7 @@
     const done=state=>state.actors.some(a=>!a.hp);
     function paint(){
       const s=encounter();resolve.disabled=!s||done(s);
-      at('stats').textContent=s?s.actors.map((a,i)=>`${names[i]}: HP ${a.hp}/${a.maxHp} · SP ${a.sp} · OF ${a.offenseLevel} · DF ${a.defenseLevel}`).join(' | '):'No hay blancos de entrenamiento en este mapa.';
+      at('stats').textContent=s?s.actors.map((a,i)=>`${names[i]}: HP ${a.hp}/${a.maxHp} · SP ${a.sp} · OF ${a.offenseLevel} · DF ${a.defenseLevel}${a.staggerRounds?' · STAGGER':''}`).join(' | '):'No hay blancos de entrenamiento en este mapa.';
       const power=window.FHMoonDuel.preview(techniques[action.value]);
       at('forecast').textContent=s&&power?`Poder de técnica ${power.min}–${power.max} · Cara ${window.FHMoonDuel.headsChance(s.actors[0].sp)}%. Alcance y visión se comprueban al resolver.`:'';
     }

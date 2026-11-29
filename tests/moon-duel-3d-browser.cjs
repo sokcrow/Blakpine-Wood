@@ -29,6 +29,7 @@ async function route(page){
 async function launch(context,{moon=true,wall=false}={}){
   const page=await context.newPage();
   await route(page);
+  if(moon)await page.addInitScript(()=>{Math.random=()=>0.1;});
   await page.goto(url+'index.html?editor=1'+(moon?'&moon-duel=1':''),{waitUntil:'domcontentloaded'});
   await page.evaluate(({input,wall,moon})=>{
     if(wall)input.floors[0].items.push({id:'moon-test-wall',type:'wall',a:{x:5.5,y:4},b:{x:5.5,y:6}});
@@ -66,9 +67,16 @@ async function launch(context,{moon=true,wall=false}={}){
       assert.equal(await pane.evaluate(el=>el.scrollWidth===el.clientWidth),true);
       await action(moon,'resolve').click();
       assert.match(await action(moon,'result').textContent(),/Choque resuelto/);
+      assert.match(await action(moon,'stats').textContent(),/Blanco: HP 21\/36.*STAGGER/);
+      await action(moon,'technique').selectOption('wait');
+      await action(moon,'resolve').click();
+      assert.match(await action(moon,'trace').textContent(),/no actúa por Stagger/);
+      assert.doesNotMatch(await action(moon,'stats').textContent(),/STAGGER/);
+      await action(moon,'technique').selectOption('cut');
       await action(moon,'response').selectOption('guard');
       await action(moon,'resolve').click();
       assert.match(await action(moon,'result').textContent(),/Ataque sin oposición/);
+      assert.match(await action(moon,'trace').textContent(),/Blanco: guardia/);
       const costs=await pane.evaluate(el=>({resolverMs:+el.dataset.lastResolveMs,spatialMs:+el.dataset.lastSpatialMs}));
       const start=await frame(moon).locator('body').evaluate(()=>FHMoonPractice.readPlayer());
       if(!hasTouch){
