@@ -77,6 +77,12 @@ FPS local como sustituto de esa prueba, ni habilitar el modo público sin ella.
   modificadores es menor que 1, sube a 1 HP de daño. El mínimo no se aplica
   al choque, a tiradas sin impacto ni a un ataque bloqueado. Por ahora no
   hay absorción ni escudo en Moon. El ataque termina cuando cae el objetivo.
+- Counter básico se prepara como respuesta. Si el ataque entrante válido
+  se resuelve y el defensor sigue vivo, sin Stagger y con alcance/visión,
+  responde una sola vez con un ataque sin oposición. Espera a todos los
+  impactos de la técnica entrante; no da SP de choque ni encadena Counters.
+  No es una técnica de contraataque con choque propio. Guard y Evade todavía
+  no están disponibles en este corte.
 - Stagger tiene umbrales de HP por unidad. Si un impacto con daño efectivo
   deja a la unidad viva en o por debajo de uno o más umbrales nuevos, los
   marca una sola vez y cancela su acción de la siguiente ronda. Cruzar un

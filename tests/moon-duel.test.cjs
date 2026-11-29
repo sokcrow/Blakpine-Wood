@@ -153,3 +153,31 @@ test('mínimo de 1 solo en el impacto confirmado, después de defensas y efectos
   assert.equal(blocked.actors[1].hp,30);
   assert.equal(of(run([attack(2,[1]),wait],[unit(),unit({damageTakenPct:-75})]),'hit')[0].damage,1);
 });
+
+test('Counter espera a que se resuelvan todos los impactos y ataca una sola vez sin clash', () => {
+  const counter={kind:'counter',basePower:7,coins:[1,1]};
+  let calls=0;
+  const r=run([attack(3,[1,1,1]),counter],[unit(),unit()],{rng:()=>{calls++;return 0.9;}});
+  assert.deepEqual(r.events.map(e=>[e.kind,e.actor]),
+    [['hit',0],['hit',0],['hit',0],['counter',1],['hit',1],['hit',1]]);
+  assert.deepEqual(r.actors.map(a=>[a.hp,a.sp]),[[16,0],[21,0]]);
+  assert.equal(calls,5);
+});
+
+test('Counter no se ejecuta sin ataque válido, al caer o quedar en Stagger, ni contra otro Counter', () => {
+  const counter={kind:'counter',basePower:8,coins:[1]};
+  assert.equal(run([counter,counter]).events.length,0);
+  assert.equal(run([wait,counter]).events.length,0);
+  const incoming=attack(5,[1,1]);
+  assert.equal(of(run([incoming,counter],[unit(),unit({hp:10})]),'counter').length,0);
+  const staggered=run([incoming,counter],[unit(),unit({staggerThresholds:[70]})]);
+  assert.equal(of(staggered,'stagger').length,1);
+  assert.equal(of(staggered,'counter').length,0);
+  const blocked=run([incoming,counter],[unit(),unit()],{canReach:()=>false});
+  assert.deepEqual(blocked.events,[{kind:'blocked',actor:0}]);
+  const calls=[];
+  const noReply=run([incoming,counter],[unit(),unit()],
+    {canReach:(i,j)=>{calls.push([i,j]);return i===0;}});
+  assert.deepEqual(calls,[[0,1],[1,0]]);
+  assert.deepEqual(noReply.events.map(e=>e.kind),['hit','hit','blocked']);
+});

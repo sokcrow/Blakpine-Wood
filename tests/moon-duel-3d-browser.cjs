@@ -79,6 +79,21 @@ async function launch(context,{moon=true,wall=false}={}){
       assert.match(await action(moon,'result').textContent(),/Ataque sin oposición/);
       assert.match(await action(moon,'trace').textContent(),/impacto 1/);
       const costs=await pane.evaluate(el=>({resolverMs:+el.dataset.lastResolveMs,spatialMs:+el.dataset.lastSpatialMs}));
+      await action(moon,'reset').click();
+      await action(moon,'response').selectOption('counter');
+      await frame(moon).locator('body').evaluate(()=>{Math.random=()=>0.9;});
+      try{
+        await action(moon,'resolve').click();
+        const trace=await action(moon,'trace').locator('li').allTextContents();
+        assert.equal(trace.length,4);
+        assert.match(trace[0],/Jugador, impacto 1/);
+        assert.match(trace[1],/Jugador, impacto 2/);
+        assert.match(trace[2],/Blanco usa Counter al terminar el ataque/);
+        assert.match(trace[3],/Blanco, impacto 1/);
+        assert.match(await action(moon,'stats').textContent(),/Jugador: HP 37\/40.*Blanco: HP 28\/36/);
+      }finally{
+        await frame(moon).locator('body').evaluate(()=>{Math.random=()=>0.1;});
+      }
       // Encadenar monedas contra el blanco real de la cuadrícula: el primer
       // impacto de la segunda ronda cruza otro umbral, antes del siguiente.
       await action(moon,'reset').click();

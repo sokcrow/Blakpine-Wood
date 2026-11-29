@@ -4,6 +4,7 @@
   const techniques = Object.freeze({
     cut:{kind:'attack',basePower:4,coins:[2,2],damageType:'corte',affinity:'ira'},
     heavy:{kind:'attack',basePower:7,coins:[3],damageType:'contusion',affinity:'orgullo'},
+    counter:{kind:'counter',basePower:4,coins:[2],damageType:'corte',affinity:'ira'},
     wait:{kind:'wait'}
   });
   const fresh = () => [
@@ -16,6 +17,8 @@
   function describe(e){
     if(e.kind==='clash')return `Choque ${e.exchange}: ${e.powers.join(' a ')}. ${e.loser===null?'Empate':names[e.loser]+' pierde una moneda'}.`;
     if(e.kind==='win')return `${names[e.actor]} gana y vuelve a tirar (+${e.spGain} SP).`;
+    if(e.kind==='counter')return `${names[e.actor]} usa Counter al terminar el ataque de ${names[e.target]}.`;
+    if(e.kind==='blocked')return `${names[e.actor]} no tiene alcance o visión.`;
     if(e.kind==='stagger')return `${names[e.actor]} entra en Stagger (${e.thresholds.map(p=>p+'% HP').join(', ')}). Pierde su próxima acción.`;
     if(e.kind==='stagger-skip')return `${names[e.actor]} no actúa por Stagger.`;
     if(e.kind==='stagger-recover')return `${names[e.actor]} se recupera de Stagger.`;
@@ -29,8 +32,8 @@
     panel.innerHTML=`<summary>Moon · Duelo de entrenamiento</summary>
      <p data-moon="stats"></p>
      <div class="fh-moon-grid"><label>Blanco<select data-moon="target"></select></label>
-      <label>Técnica<select data-moon="technique"><option value="cut">Corte doble</option><option value="heavy">Golpe firme</option><option value="wait">Esperar</option></select></label>
-      <label>Respuesta<select data-moon="response"><option value="cut">Atacar</option><option value="wait">Esperar</option></select></label></div>
+      <label>Técnica<select data-moon="technique"><option value="cut">Corte doble</option><option value="heavy">Golpe firme</option><option value="counter">Counter</option><option value="wait">Esperar</option></select></label>
+      <label>Respuesta<select data-moon="response"><option value="cut">Atacar</option><option value="counter">Counter</option><option value="wait">Esperar</option></select></label></div>
      <p data-moon="forecast"></p><div class="fh-moon-actions">
      <button data-moon="resolve" type="button">Resolver ronda</button><button data-moon="reset" type="button">Reiniciar</button></div>
      <p data-moon="result" role="status"></p><details data-moon="trace" hidden><summary>Ver tiradas</summary><ol class="fh-moon-log"></ol></details>`;

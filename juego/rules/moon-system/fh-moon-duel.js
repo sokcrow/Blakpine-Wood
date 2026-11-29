@@ -65,7 +65,7 @@
     validTable(a.physicalResistances) && validTable(a.affinityResistances);
   function actionValid(action) {
     return action && (action.kind === 'wait' || (
-      action.kind === 'attack' &&
+      (action.kind === 'attack' || action.kind === 'counter') &&
       (action.damageType === undefined || damageKey(action.damageType)) &&
       (action.affinity === undefined || damageKey(action.affinity)) &&
       number(action.basePower, 0, 100) && Array.isArray(action.coins) &&
@@ -171,7 +171,20 @@
       }
     } else if (attacks.some(Boolean)) {
       outcome = 'unopposed';
-      hit(attacks[0] ? 0 : 1, 0);
+      const attacker = attacks[0] ? 0 : 1, defender = 1-attacker;
+      hit(attacker, 0);
+      // Counter básico: una respuesta al acabar la técnica entrante.
+      // No es un choque ni dispara otra evaluación de Counter.
+      if (usedActions[defender].kind === 'counter') {
+        if (next[defender].hp && !next[defender].staggerRounds && next[attacker].hp) {
+          if (canReach(defender,attacker) === true) {
+            events.push({kind:'counter',actor:defender,target:attacker});
+            hit(defender,0);
+          } else {
+            events.push({kind:'blocked',actor:defender});
+          }
+        }
+      }
     }
     next.forEach((actor,i)=>{
       if(!pending[i]||freshStagger[i])return;
