@@ -1,5 +1,5 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="../../"><title>Barra propia D&D · Vista de prueba</title>
-<link rel="stylesheet" href="juego/rules/dnd/fh-dnd-combat-overhead.css?v=20261129-rolls"><link rel="stylesheet" href="juego/assets/fh-interaction-radial.css"><link rel="stylesheet" href="juego/rules/dnd/fh-dnd-roll-ui.css?v=20261129-rolls">
+<link rel="stylesheet" href="juego/rules/dnd/fh-dnd-combat-overhead.css?v=20261129-rolls"><link rel="stylesheet" href="juego/assets/fh-interaction-radial.css"><link rel="stylesheet" href="juego/rules/dnd/fh-dnd-roll-ui.css?v=20261129-dice-motion">
 <style>body{margin:0;background:#10150f;color:#eee6d4;font:16px/1.5 Georgia,serif}main{max-width:740px;margin:32px auto;padding:24px}h1{font-size:25px;font-weight:400}button{background:#282e21;color:#eee6d4;border:1px solid #a79570;padding:12px;margin:4px;font:inherit;cursor:pointer}button:focus-visible{outline:2px solid #dbbd83;outline-offset:3px}.stage{height:330px;position:relative;background:radial-gradient(ellipse at 50% 85%,#3b4730,#141b13 65%);border:1px solid #615e49;margin:24px 0}.actor{position:absolute;left:50%;top:55%;transform:translate(-50%,-10%);font-size:75px;color:#c1b89a}#result{min-height:24px;color:#d9c493}</style></head><body><main>
 <h1>Barra propia D&D · Vista de prueba</h1><p>Datos de ejemplo. Esta página no escribe fichas ni partidas.</p>
 <div class="stage" id="stage"><div class="actor" id="actor" aria-hidden="true">♟</div></div>
@@ -12,7 +12,7 @@
 <script src="juego/rules/dnd/fh-dnd-rules.js?v=20261129-rolls"></script><script src="juego/rules/dnd/fh-dnd-sheet.js?v=20261129-rolls"></script>
 <script src="juego/rules/dnd/fh-dnd-combat.js?v=20261129-rolls"></script><script src="juego/rules/dnd/fh-dnd-strings.js?v=20261129-rolls"></script>
 <script src="juego/rules/dnd/fh-dnd-combat-overhead-strings.js?v=20261129-own-stats"></script><script src="juego/rules/dnd/fh-dnd-combat-overhead.js?v=20261129-rolls"></script>
-<script src="juego/rules/dnd/fh-dnd-roll-strings.js?v=20261129-rolls"></script><script src="juego/rules/dnd/fh-dnd-roll-ui.js?v=20261129-rolls"></script><script src="juego/rules/dnd/fh-dnd-engine.js?v=20261129-rolls"></script><script>
+<script src="juego/rules/dnd/fh-dnd-roll-strings.js?v=20261129-dice-motion"></script><script src="juego/rules/dnd/fh-dnd-roll-ui.js?v=20261129-dice-motion"></script><script src="juego/rules/dnd/fh-dnd-engine.js?v=20261129-rolls"></script><script>
 const state={dnd:FHDndCombat.initialState(FHDndSheet.createPilot())};
 const base={name:'Eira',hp:32,maxHp:40,temporaryHp:8,armorClass:16};Object.assign(state.dnd.player,base);state.dnd.actors={};
 const session=FHDndEngine.create({document,gameState:state,identity:{characterId:'self',rulesetId:'dnd'},sessionId:'fixture-toggle',

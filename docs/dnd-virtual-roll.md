@@ -1,6 +1,6 @@
 # Tiradas manuales D&D
 
-Las acciones existentes de habilidad, salvación y ataque de entrenamiento abren un dado virtual. Preparar o cancelar no consume azar, daño ni tiempo de acción. Al pulsar **Tirar D20**, el motor resuelve la tirada con sus reglas actuales; el diálogo no calcula un resultado alternativo.
+Las acciones existentes de habilidad, salvación y ataque de entrenamiento abren un dado virtual. Preparar o cancelar no consume azar, daño ni tiempo de acción. Al pulsar **Tirar D20**, se ve un giro de 1 segundo con caras decorativas que no consumen azar. Después el motor resuelve una sola tirada con sus reglas actuales; se muestra la cara real y su ecuación durante 1,2 segundos antes del aviso sobre la cabeza. Cancelar antes de resolver no consume la acción. Después de resolver, el botón pasa a Cerrar: ya no se cancela la acción aplicada. El diálogo no calcula un resultado alternativo. Con movimiento reducido se omiten giro y espera.
 
 El diálogo presenta el modificador total (característica y competencia/pericia cuando corresponda), CD pública y porcentaje exacto. El color varía continuamente entre rojo (0 %), amarillo (50 %) y verde (100 %). Ventaja/desventaja se incluyen cuando la llamada de la prueba las proporciona. El diálogo no añade nuevas fuentes de bonificadores ni detecta condiciones todavía no implementadas.
 
@@ -8,7 +8,7 @@ El diálogo presenta el modificador total (característica y competencia/pericia
 
 Las dificultades desconocidas no se presentan ni se usan para mostrar porcentajes que revelen CA de criaturas. Solo el Training Dummy actual tiene dificultad de práctica pública. El diálogo revalida revisión, ataque y disponibilidad al confirmar. Si el recurso del dado no está cargado en el navegador, no se hace una tirada automática como sustituto.
 
-El resultado propio dura 3,8 segundos sobre la cabeza: hexágono verde con ÉXITO o rojo con FALLO, total y desglose. Aparece aunque la barra de vida esté oculta. Se retira al quedar fuera de pantalla y se limpia al cerrar la sesión. El nombre decorativo de la barra se elimina; nombre y ficha siguen disponibles en Estado.
+El resultado propio dura 3,8 segundos sobre la cabeza: dado centrado por sí mismo sobre el personaje, con total y desglose debajo. El fondo es negro y el contorno blanco antes de resolver; después el contorno presenta un brillo en movimiento verde con ÉXITO o rojo con FALLO. Aparece aunque la barra de vida esté oculta. Se retira al quedar fuera de pantalla y se limpia al cerrar la sesión. El nombre decorativo de la barra se elimina; nombre y ficha siguen disponibles en Estado.
 
 Mientras el diálogo está abierto se bloquea el movimiento; Escape cancela, Tab conserva el foco y al cerrarlo se restaura el foco. Al solicitar una tirada desde Estado se cierra ese panel para poder ver al personaje tras resolverla.
 

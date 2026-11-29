@@ -7,7 +7,7 @@
   if(spec.knownDifficulty!==true)return {modifier:spec.modifier,dc:null,chance:null};
   return {modifier:spec.modifier,dc:spec.dc,chance:R.d20Chance(spec)};
  }
- function create({document:doc,text:T,readHead=()=>null,now=()=>performance.now()}={}){
+ function create({document:doc,text:T,readHead=()=>null,now=()=>performance.now(),reduced=()=>doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true}={}){
   if(!doc?.body||!T)throw Error('DND_ROLL_UI_INVALID');
   const el=(tag,cls,txt)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=String(txt);return n;};
   const result=el('aside','dnd-roll-result'),badge=el('strong','dnd-roll-result-die'),outcome=el('span','dnd-roll-outcome'),detail=el('small','dnd-roll-detail');
@@ -15,6 +15,19 @@
   let dialog=null,until=0,closed=false;
   function tick(){
    if(closed)return;
+   if(dialog?.phase==='rolling'){
+    const elapsed=now()-dialog.started;dialog.roll.textContent=String(1+(Math.floor(elapsed/55)*7)%20);
+    if(reduced()||elapsed>=1000){
+     const d=dialog;d.phase='settling';
+     try{const value=d.execute();if(!value){d.phase='error';d.error.textContent=T.invalid;}else{
+      d.value=value;d.revealed=now();d.phase='resolved';const success=value.success??value.hit;
+      d.panel.className='dnd-roll-panel '+(success?'is-success':'is-failure');
+      d.roll.textContent=String(value.roll);d.formula.textContent=T.result(d.spec.label||T.title,{...value,modifier:value.modifier??value.total-value.roll});
+      d.hint.textContent=success?T.success:T.failure;d.cancel.textContent=T.close;
+     }}catch{d.phase='error';d.error.textContent=T.invalid;}
+    }
+   }
+   if(dialog?.phase==='resolved'&&(reduced()||now()-dialog.revealed>=1200))finish();
    const p=readHead(),visible=now()<until&&p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
    result.hidden=!visible;if(visible){result.style.left=p.x+'px';result.style.top=(p.y-48)+'px';}
   }
@@ -30,6 +43,8 @@
    const {overlay,previous,overflow,key}=dialog;doc.removeEventListener('keydown',key,true);overlay.remove();doc.body.style.overflow=overflow;
    dialog=null;opened--;previous?.focus?.();
   }
+  function finish(){if(!dialog)return;const d=dialog;dismiss();if(d.value)show(d.spec.label||T.title,d.value);}
+  function cancelRoll(){if(dialog?.phase==='resolved')finish();else dismiss();}
   function request(spec,execute){
    if(closed||dialog||opened)return false;
    const p=preview(spec),previous=doc.activeElement,overflow=doc.body.style.overflow;
@@ -42,10 +57,10 @@
    if(p.chance!==null)chance.style.color='hsl('+hue(p.chance)+' 70% 65%)';panel.append(chance);
    const roll=el('button','dnd-roll-die','D20'),cancel=el('button','dnd-roll-cancel',T.cancel),hint=el('p','dnd-roll-hint',T.hint),error=el('p','dnd-roll-error');
    error.setAttribute('role','alert');roll.type=cancel.type='button';roll.setAttribute('aria-label',T.roll);
-   roll.addEventListener('click',()=>{if(!dialog||roll.disabled)return;roll.disabled=true;try{const value=execute();if(value){dismiss();show(spec.label||T.title,value);}else error.textContent=T.invalid;}catch{error.textContent=T.invalid;}});
-   cancel.addEventListener('click',dismiss);panel.append(roll,hint,error,cancel);overlay.append(panel);
-   const key=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();dismiss();}else if(e.key==='Tab'){e.preventDefault();(doc.activeElement===roll?cancel:roll).focus();}};
-   dialog={overlay,previous,overflow,key};opened++;doc.addEventListener('keydown',key,true);doc.body.style.overflow='hidden';doc.body.append(overlay);roll.focus();return true;
+   roll.addEventListener('click',()=>{if(!dialog||roll.disabled)return;roll.disabled=true;dialog.phase='rolling';dialog.started=now();panel.className='dnd-roll-panel is-rolling';hint.textContent=T.rolling;cancel.focus();tick();});
+   cancel.addEventListener('click',cancelRoll);panel.append(roll,hint,error,cancel);overlay.append(panel);
+   const key=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();cancelRoll();}else if(e.key==='Tab'){e.preventDefault();(roll.disabled?cancel:doc.activeElement===roll?cancel:roll).focus();}};
+   dialog={overlay,previous,overflow,key,phase:'ready',panel,roll,formula,hint,error,cancel,spec,execute};opened++;doc.addEventListener('keydown',key,true);doc.body.style.overflow='hidden';doc.body.append(overlay);roll.focus();return true;
   }
   return Object.freeze({request,show,tick,close(){if(closed)return;dismiss();closed=true;result.remove();}});
  }
