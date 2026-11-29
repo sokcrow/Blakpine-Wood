@@ -20,7 +20,7 @@
     if(e.kind==='stagger-skip')return `${names[e.actor]} no actúa por Stagger.`;
     if(e.kind==='stagger-recover')return `${names[e.actor]} se recupera de Stagger.`;
     if(e.kind==='guard')return `${names[e.actor]}: guardia ${e.shield}.`;
-    if(e.kind==='hit')return `${names[e.actor]}, moneda ${e.index+1}: ${e.heads?'cara':'cruz'}, poder ${e.power} (OF–DF ${percent(e.breakdown.level)}, choque ${percent(e.breakdown.clash)}, físico ${percent(e.breakdown.physical)}${e.breakdown.staggerLevel?' por Stagger '+e.breakdown.staggerLevel:''}, afinidad ${percent(e.breakdown.affinity)}${e.breakdown.damageDealtPct||e.breakdown.damageTakenPct?`, causado ${percent(e.breakdown.damageDealtPct/100)}, recibido ${percent(e.breakdown.damageTakenPct/100)}`:''}), daño ${e.damage}. ${names[e.target]} pierde ${e.hpLoss} HP${e.absorbed?' ('+e.absorbed+' absorbidos)':''}.`;
+    if(e.kind==='hit')return `${names[e.actor]}, moneda ${e.index+1}: ${e.heads?'cara':'cruz'}, poder ${e.power} (OF–DF ${percent(e.breakdown.level)}, choque ${percent(e.breakdown.clash)}, físico ${percent(e.breakdown.physical)}${e.breakdown.staggerLevel?' por Stagger '+e.breakdown.staggerLevel:''}, afinidad ${percent(e.breakdown.affinity)}${e.breakdown.damageDealtPct||e.breakdown.damageTakenPct?`, causado ${percent(e.breakdown.damageDealtPct/100)}, recibido ${percent(e.breakdown.damageTakenPct/100)}`:''}), daño ${e.damage}${e.breakdown.beforeRounding<1?' (mínimo)':''}. ${names[e.target]} pierde ${e.hpLoss} HP${e.absorbed?' ('+e.absorbed+' absorbidos)':''}.`;
     return '';
   }
   function mount({readTargets,readPlayer,checkTarget}){

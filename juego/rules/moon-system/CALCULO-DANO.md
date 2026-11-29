@@ -11,8 +11,10 @@
    `max(0, (100 + dañoCausadoPct + dañoRecibidoPct) / 100)`.
    Los dos porcentajes son puntos porcentuales con signo y se suman en el
    mismo bloque: +50% causado y −30% recibido dan ×1.20, no ×1.05.
-   Redondear hacia abajo (mínimo actual de Moon: 0); después absorber con la
-   guardia restante y limitar el daño al HP disponible.
+   Redondear hacia abajo y aplicar un mínimo fijo de 1 por moneda que
+   impacta, sin mínimo proporcional al poder. Después, la guardia puede
+   absorber todo ese punto: en ese caso no hay pérdida de HP ni se cruza
+   un umbral de Stagger. Un ataque bloqueado por el mapa no impacta.
 4. Si hubo pérdida de HP sin derrota, registrar los nuevos umbrales de
    Stagger antes de procesar la siguiente moneda. El HUD del motor 3D
    presenta lo que devuelve el núcleo sin recalcularlo.
@@ -43,8 +45,8 @@ Con poder 30, OF 15, DF 10, dos intercambios y coeficientes 0.5 y
 La [reconstrucción técnica de Limbus](https://blog.limbus.wiki/docs/damage_formula/)
 describe bloques estático y dinámico y dos clases de ajustes fijos. No es
 una fórmula oficial publicada por Project Moon. Moon ya separa el bloque
-dinámico de la guardia; quedan por validar con casos reproducibles el mínimo
-de daño, los detalles de redondeo y el orden de los ajustes fijos. Todavía no
+dinámico de la guardia y fija el mínimo en 1. Quedan por validar con casos
+reproducibles los detalles de redondeo y el orden de los ajustes fijos. Todavía no
 se conectan críticos, pasivas, efectos de estado ni catálogos de otro modo.
 
 ## Segunda fase: solo estados del alcance acordado

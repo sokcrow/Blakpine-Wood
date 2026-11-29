@@ -145,6 +145,17 @@ test('los porcentajes se suman antes de multiplicar y la guardia absorbe despué
   assert.deepEqual([hit.damage,hit.absorbed,hit.hpLoss],[42,8,30]);
   const none=run([attack(30,[1]),wait],
     [unit({damageDealtPct:-80}),unit({damageTakenPct:-100})]);
-  assert.equal(of(none,'hit')[0].damage,0);
+  assert.equal(of(none,'hit')[0].damage,1);
   assert.throws(()=>run([wait,wait],[unit({damageTakenPct:NaN}),unit()]),/Duelo Moon inválido/);
+});
+
+test('daño mínimo fijo de 1 por moneda, incluso con poder alto, antes de la guardia', () => {
+  const actors = [unit(),unit({damageTakenPct:-100,staggerThresholds:[99]})];
+  const r = run([attack(100,[1,1]),guard(1,[1])],actors);
+  assert.deepEqual(of(r,'hit').map(e=>[e.damage,e.absorbed,e.hpLoss]),[[1,1,0],[1,0,1]]);
+  assert.deepEqual(r.events.map(e=>e.kind),['guard','hit','hit','stagger']);
+  const blocked = run([attack(100,[1,1]),wait],actors,{canReach:()=>false});
+  assert.equal(of(blocked,'hit').length,0);
+  assert.equal(blocked.actors[1].hp,30);
+  assert.equal(of(run([attack(2,[1]),wait],[unit(),unit({damageTakenPct:-75})]),'hit')[0].damage,1);
 });

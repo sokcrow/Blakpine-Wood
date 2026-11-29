@@ -8,6 +8,7 @@
   'use strict';
 
   const MAX_EXCHANGES = 99;
+  const MIN_HIT_DAMAGE = 1;
   const SP_MIN = -45, SP_MAX = 45;
   const number = (x, min, max) => Number.isSafeInteger(x) && x >= min && x <= max;
   const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
@@ -44,7 +45,7 @@
     const beforeRounding = dynamicPct === 100 ? baseDamage : (baseDamage * dynamicPct) / 100;
     return {delta, level, clash, physical, affinity, staggerLevel, staticMultiplier,
       damageDealtPct, damageTakenPct, dynamicMultiplier:dynamicPct/100,
-      beforeRounding, damage:Math.floor(beforeRounding)};
+      beforeRounding, damage:Math.max(MIN_HIT_DAMAGE,Math.floor(beforeRounding))};
   }
   function coinDamage(power, offense, defense, exchanges = 0, resistances) {
     return explainCoinDamage(power,offense,defense,exchanges,resistances).damage;
@@ -191,5 +192,5 @@
     return {actors: next, events, outcome};
   }
 
-  return Object.freeze({MAX_EXCHANGES, SP_MIN, SP_MAX, headsChance, clashBonus, coinDamage, explainCoinDamage, preview, resolveRound});
+  return Object.freeze({MAX_EXCHANGES, MIN_HIT_DAMAGE, SP_MIN, SP_MAX, headsChance, clashBonus, coinDamage, explainCoinDamage, preview, resolveRound});
 });

@@ -62,11 +62,11 @@ test('los tres niveles de Stagger sustituyen solo lo físico y al recuperarse se
   assert.deepEqual(hits,[50,60,70]);
 });
 
-test('valida entradas y ni el poder ni el multiplicador negativo producen daño positivo', () => {
+test('valida entradas y aplica el mínimo de 1 con poder o multiplicador no positivo', () => {
   const move = {...attack(10,1), damageType:'corte',affinity:'ira'};
   const target = unit({defenseLevel:100,physicalResistances:{corte:0},affinityResistances:{ira:0}});
-  assert.deepEqual(hp(resolve([unit(),target],[move,wait])),[100]);
-  assert.deepEqual(hp(resolve([unit(),target],[{...move,basePower:0,coins:[-5]},wait],()=>0.1)),[100]);
+  assert.deepEqual(hp(resolve([unit(),target],[move,wait])),[99]);
+  assert.deepEqual(hp(resolve([unit(),target],[{...move,basePower:0,coins:[-5]},wait],()=>0.1)),[99]);
   for(const value of [-1,Infinity,'0',4]) {
     const bad = unit({physicalResistances:{corte:value}});
     assert.throws(()=>resolve([unit(),bad],[move,wait]),/Duelo Moon inválido/);

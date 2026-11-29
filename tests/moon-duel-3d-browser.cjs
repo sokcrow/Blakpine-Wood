@@ -92,6 +92,30 @@ async function launch(context,{moon=true,wall=false}={}){
       assert.match(hits[0],/físico \+100% por Stagger 1.*afinidad \+25%.*daño 13/);
       assert.match(hits[1],/físico \+150% por Stagger 2.*afinidad \+25%.*daño 22/);
       assert.match(await action(moon,'stats').textContent(),/Blanco: HP 0\/36/);
+      if(!hasTouch){
+        // Inyectar solo el dato de resistencia al daño, no el resultado:
+        // mapa, guardia, monedas, HP y registro recorren la ruta normal.
+        await frame(moon).locator('body').evaluate(()=>{
+          const core=window.FHMoonDuel;
+          window.restoreMoonCore=()=>{window.FHMoonDuel=core;delete window.restoreMoonCore;};
+          window.FHMoonDuel={...core,resolveRound:input=>core.resolveRound({
+            ...input,actors:[input.actors[0],{...input.actors[1],damageTakenPct:-100}]
+          })};
+        });
+        try{
+          await action(moon,'reset').click();
+          await action(moon,'response').selectOption('guard');
+          await action(moon,'resolve').click();
+          assert.match(await action(moon,'trace').textContent(),/daño 1 \(mínimo\).*pierde 0 HP \(1 absorbidos\)/);
+          assert.match(await action(moon,'stats').textContent(),/Blanco: HP 36\/36/);
+          await action(moon,'response').selectOption('wait');
+          await action(moon,'resolve').click();
+          assert.match(await action(moon,'trace').textContent(),/daño 1 \(mínimo\).*pierde 1 HP/);
+          assert.match(await action(moon,'stats').textContent(),/Blanco: HP 34\/36/);
+        }finally{
+          await frame(moon).locator('body').evaluate(()=>window.restoreMoonCore());
+        }
+      }
       // Restaurar un duelo activo antes de probar alcance y movimiento.
       await action(moon,'reset').click();
       const start=await frame(moon).locator('body').evaluate(()=>FHMoonPractice.readPlayer());
