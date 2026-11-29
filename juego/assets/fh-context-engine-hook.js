@@ -56,6 +56,15 @@ function fhPlayerHold(event){
  // Sólo una pulsación sostenida sobre los pies alterna la placa del personaje.
  return window.FHMoodFearUI?.tap?.(event)===true;
 }
+// D&D no ejecuta el bloque fhSurvival de Legacy: registrar su objetivo aquí.
+function fhBindDndSelfTarget(session){
+ const ui=window.FHMoodFearUI;if(!session||!ui)return;
+ const info=session.getStatus();
+ const head=ui.project(THREE,cam,renderer,hero.localToWorld(new THREE.Vector3(0,HERO_H*1.12,0)));
+ const feet=ui.project(THREE,cam,renderer,hero.localToWorld(new THREE.Vector3(0,.15,0)));
+ ui.bind(renderer.domElement,()=>!info.closed&&head&&feet?
+  {...head,id:info.characterId,bodyX:feet.x,bodyY:feet.y}:null);
+}
 window.FHSafeLock?.bind(fhContextCanvas,{
  onTap:event=>fhRequestContext('tap','canvas',event),
  onHold:event=>{
@@ -107,6 +116,7 @@ function fhContextRefresh(){
   fhContextGesture=null;radial.syncContext(null);radial.hide();return;
  }
  const ownSession=window.FHDndCombatSession;
+ fhBindDndSelfTarget(ownSession);
  function ownStatsContext(){
   const info=ownSession.getStatus();
   return {key:'dnd-self:'+info.characterId,title:t.player,
