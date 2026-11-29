@@ -1,20 +1,57 @@
 # Moon System: duelo de entrenamiento
 
-Prototipo aislado, no un modo publicado. Para probarlo, desde la raíz:
-`python3 -m http.server 8000 --bind 127.0.0.1` y abrir
-`http://127.0.0.1:8000/tests/fixtures/moon-duel.html`.
-Las pruebas del núcleo se ejecutan con `node --test tests/moon-duel.test.cjs`.
+Vista experimental dentro del motor 3D de Blakpine, sin publicarla como un
+reglamento seleccionable en campañas.
 
-## Alcance
+1. Desde la raíz, ejecutar `python3 -m http.server 8000 --bind 127.0.0.1`.
+2. Abrir `http://127.0.0.1:8000/index.html?editor=1&moon-duel=1`.
+3. Importar un mapa normal con punto de inicio y un blanco de entrenamiento.
+   Para una prueba reproducible se puede importar
+   `forest-horror/maps/DEMO_DnD_Iluminacion.json`: el nombre es histórico,
+   no se activa D&D. No se necesita ningún formato de mapa nuevo.
+4. Abrir **Mundos y combate → Moon · Duelo 3D de prueba**. En el motor, abrir
+   **Moon · Duelo de entrenamiento**. Alejarse o interponer una pared para
+   comprobar que el motor rechaza una acción antes de tirar monedas.
 
-Dos combatientes de ejemplo, HP, SP, nivel ofensivo (OF) y defensivo (DF).
-Se puede atacar, levantar guardia o esperar. El alcance se consulta a la
-arena por una función inyectada; en la demo es 3 m. La arena 2D no es el
-motor de mapas 3D y no se reutiliza como simulación espacial. El blanco
-representa un rival de práctica con HP, no la unidad indestructible del
-juego. Fuera de la práctica, el mundo compartido deberá ser quien autorice
-rango y visibilidad y aplique los efectos. La demo no guarda, no usa red
-para su estado y no registra un adaptador público.
+## Frontera y pruebas
+
+El editor pasa su mapa y usa su vista 3D normal: misma cuadrícula,
+colisiones, carga, movimiento y luz. El blanco se obtiene del registro 3D
+del motor y la posición del jugador de su simulación. Al resolver se
+consulta piso, alcance (dos celdas), visibilidad y contacto físico.
+La consulta ignora el collider del blanco, no los muros, puertas, ni
+otros objetos. El blanco usa HP de práctica en Moon sin alterar el mapa,
+el muñeco indestructible ni partidas guardadas. No se inicia el combate
+Legacy ni se usan fichas de otro modo. El HUD no añade trabajo por cuadro.
+
+- Núcleo: `node --test tests/moon-duel.test.cjs`.
+- WebGL real: con Playwright/Chromium disponible y el repo servido,
+  ejecutar `node tests/moon-duel-3d-browser.cjs`. Compara los tiempos de
+  frame de Legacy y Moon con el mismo mapa en dos tamaños y verifica el
+  duelo, el bloqueo espacial y el movimiento nativo. El tiempo de CPU/GPU
+  con Chromium por software sirve como diagnóstico, no equivale a un móvil.
+- El portal actual autoriza publicación y unión para `legacy`; vigila
+  versiones del mapa y pertenencia a la sala, no sincroniza el duelo Moon.
+  Esta vista no crea un servidor ni declara el online validado.
+
+## Criterio de aceptación para la siguiente fase online
+
+Extender el flujo de sala existente, no levantar un segundo juego. Reusar la
+carga del mapa fijada por su versión y la movilidad del motor. Acordar antes
+la autoridad de sesión y la fuente autorizada de posiciones. Enviar
+intenciones con identidad, ronda y versión; resolver monedas y cambios de
+HP/SP una sola vez en esa autoridad. Replicar resultados por evento, no por
+frame, y permitir reconstruir la ronda desde un estado confirmado. Los
+clientes no escriben HP/SP ni recalculan tiradas recibidas.
+
+Con dos cuentas y dos clientes, sobre el mismo mapa, medir p50/p95 de
+confirmación (intención a resultado visible en cada cliente), diferencia de
+tiempo entre ambos, mensajes y bytes por ronda, tiempo por cuadro p95 y
+replicación después de reconexión. Repetir el mismo recorrido con y sin Moon,
+primero con emuladores y latencia artificial, después en una PC y un teléfono
+reales. Probar duplicados, orden invertido, movimiento antes de confirmar y
+que ambos clientes terminen en la misma ronda con los mismos HP/SP. No usar el
+FPS local como sustituto de esa prueba, ni habilitar el modo público sin ella.
 
 ## Reglas del prototipo
 
@@ -46,4 +83,5 @@ y como referencia de interfaz su
 [HUD de combate](https://github.com/sokcrow/Luminos-Character-Maker/blob/5b637d28832121e5ba2d7fd5f271b429deed5239/docs/combat-phase4-hud-motion.md).
 Esta implementación no importa código, UI, datos ni assets de otros juegos.
 No abarca monedas inquebrantables, estados mentales, críticos, resistencias,
-afinidades ni lógica de alcance, visibilidad o navegación del mapa real.
+afinidades ni autoridades de ronda online. El rango y la visibilidad se consultan al motor;
+Moon no implementa navegación propia.

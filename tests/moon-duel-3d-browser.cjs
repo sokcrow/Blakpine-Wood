@@ -1,0 +1,106 @@
+'use strict';
+/* Servir el repo por HTTP; MOON_TEST_URL y LUMEN_CHROMIUM_PATH son opcionales. */
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {chromium} = require('playwright');
+const map = require('../forest-horror/maps/DEMO_DnD_Iluminacion.json');
+const url = process.env.MOON_TEST_URL || 'http://127.0.0.1:8000/';
+const vendor = path.resolve(__dirname,'../juego/assets/vendor/three.min.js');
+const frame = page => page.frameLocator('#play3dFrame');
+const action = (page,key) => frame(page).locator('[data-moon="'+key+'"]');
+const raf = page => frame(page).locator('body').evaluate(() => new Promise(resolve => {
+  const intervals=[]; let last;
+  function sample(now){
+    if(last!==undefined)intervals.push(now-last);
+    last=now;
+    if(intervals.length<90)requestAnimationFrame(sample);
+    else resolve(Number(intervals.sort((a,b)=>a-b)[Math.ceil(intervals.length*.95)-1].toFixed(1)));
+  }
+  requestAnimationFrame(sample);
+}));
+async function route(page){
+  await page.route('**/*',r=>{
+    const src=r.request().url();
+    if(src.startsWith(url)||src.startsWith('data:'))return r.continue();
+    if(src.includes('/three')&&src.endsWith('.js'))return r.fulfill({path:vendor,contentType:'application/javascript'});
+    return r.abort();
+  });
+}
+async function launch(context,{moon=true,wall=false}={}){
+  const page=await context.newPage();
+  await route(page);
+  await page.goto(url+'index.html?editor=1'+(moon?'&moon-duel=1':''),{waitUntil:'domcontentloaded'});
+  await page.evaluate(({input,wall,moon})=>{
+    if(wall)input.floors[0].items.push({id:'moon-test-wall',type:'wall',a:{x:5.5,y:4},b:{x:5.5,y:6}});
+    importProject(input);
+    if(!moon)FHCharacterCore.store(FHCharacterCore.createProfile({
+      name:'Prueba',origin:'resident',relationship:'amigo',strengths:['FOR','AGI'],
+      weaknesses:['VOL','PRU'],bonus:{FOR:1,AGI:1,ING:2}}));
+  },{input:structuredClone(map),wall,moon});
+  const modes=page.locator('#fhModesBtn');
+  if(!await modes.isVisible())await page.locator('#subbar > .fh-overflow-toggle').click();
+  await modes.click();
+  const button=page.locator(moon?'#fhModesMoonPreview':'#fhModesLegacyLocal');
+  await button.click();
+  const gate=page.locator('#play3dLandscapeStart');
+  if(await gate.isVisible())await gate.click();
+  await page.waitForFunction(()=>preview3DRunning,{},{timeout:60000});
+  assert.ok(await frame(page).locator('#view').evaluate(el=>el.width>0&&el.height>0));
+  return page;
+}
+(async()=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,args:[
+    '--no-sandbox','--disable-gpu-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  try{
+    for(const [width,height,hasTouch] of [[1280,720,false],[844,390,true]]){
+      const ctx=await browser.newContext({viewport:{width,height},hasTouch});
+      const legacy=await launch(ctx,{moon:false});
+      assert.equal(await frame(legacy).locator('.fh-moon-hud').count(),0);
+      const baseline=await raf(legacy);
+      await legacy.close();
+      const moon=await launch(ctx);
+      assert.equal(await frame(moon).locator('body').evaluate(()=>window.FHLegacyCombatSession),null);
+      const pane=frame(moon).locator('.fh-moon-hud');
+      const hud=await raf(moon);
+      await pane.locator(':scope > summary').click();
+      assert.equal(await pane.evaluate(el=>el.scrollWidth===el.clientWidth),true);
+      await action(moon,'resolve').click();
+      assert.match(await action(moon,'result').textContent(),/Choque resuelto/);
+      await action(moon,'response').selectOption('guard');
+      await action(moon,'resolve').click();
+      assert.match(await action(moon,'result').textContent(),/Ataque sin oposición/);
+      const costs=await pane.evaluate(el=>({resolverMs:+el.dataset.lastResolveMs,spatialMs:+el.dataset.lastSpatialMs}));
+      const start=await frame(moon).locator('body').evaluate(()=>FHMoonPractice.readPlayer());
+      if(!hasTouch){
+        await pane.locator(':scope > summary').click();
+        await moon.keyboard.down('a');
+        try{
+          await frame(moon).locator('body').evaluate(()=>new Promise((resolve,reject)=>{
+            const deadline=performance.now()+8000;
+            function tick(){
+              if(FHMoonPractice.checkTarget('dummy_dnd').reason==='Fuera de alcance')resolve();
+              else if(performance.now()>deadline)reject(Error('No se alejó el jugador'));
+              else setTimeout(tick,100);
+            }
+            tick();
+          }));
+        }finally{await moon.keyboard.up('a');}
+        const after=await frame(moon).locator('body').evaluate(()=>FHMoonPractice.readPlayer());
+        assert.ok(Math.hypot(after.x-start.x,after.z-start.z)>1);
+        await pane.locator(':scope > summary').click();
+        await action(moon,'resolve').click();
+        assert.match(await action(moon,'result').textContent(),/Fuera de alcance.*No se tiraron monedas/);
+      }
+      console.log(JSON.stringify({width,height,legacyFrameP95Ms:baseline,moonFrameP95Ms:hud,...costs}));
+      await moon.close();
+      if(!hasTouch){
+        const blocked=await launch(ctx,{wall:true});
+        await frame(blocked).locator('.fh-moon-hud > summary').click();
+        await action(blocked,'resolve').click();
+        assert.match(await action(blocked,'result').textContent(),/(Sin visibilidad|Paso bloqueado).*No se tiraron monedas/);
+        await blocked.close();
+      }
+      await ctx.close();
+    }
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

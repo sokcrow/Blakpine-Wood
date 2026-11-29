@@ -141,7 +141,8 @@ body.layer-lighting #stageBadge{border-color:#aa8951;color:#f1d59f}
   <fieldset><legend>Reglamento</legend><div id="fhRulesOptions" class="fh-modes-options"></div></fieldset>
   <div class="fh-modes-actions"><button id="fhModesStart" type="button" disabled>Iniciar partida</button>
    <button id="fhModesLegacyLocal" type="button">Legacy · Mapa del editor</button>
-   <button id="fhModesDndLocal" type="button">D&D · Mapa del editor</button></div>
+   <button id="fhModesDndLocal" type="button">D&D · Mapa del editor</button>
+   <button id="fhModesMoonPreview" type="button" hidden>Moon · Duelo 3D de prueba</button></div>
   <p class="fh-modes-foot">La prueba del editor conserva la entrada Legacy original, también sin conexión.</p>
  </section>
 </div>
@@ -3583,7 +3584,7 @@ window.FHPreviewDiagnostics?.configureEditor?.({
  hint:document.getElementById('previewDiagnosticHint'),onToggle:resize
 });
 let preview3DActive=false,preview3DSent=false,preview3DRunning=false,preview3DTimer=null,preview3DArchitectureError='';
-let preview3DSelectedMap=null;
+let preview3DSelectedMap=null,previewMoonPractice=false;
 let preview3DDiagnostics=null,preview3DDiagnosticFailed=false;
 function stop3DWatchdog(){if(preview3DTimer!==null){clearTimeout(preview3DTimer);preview3DTimer=null}}
 function preview3DError(message,reported=false){
@@ -3662,14 +3663,14 @@ function makeCurrent3DProject(){
    ...(dndProfile?{__dndCharacter:{id:dndProfile.id,sheet:clone(dndProfile.sheet)}}:{}),
    ...(session?{__multimodeSave:session}:{})};
  }
- const fhProfile=window.FHCharacterCreation?.current?.()||null;
+ const fhProfile=previewMoonPractice?null:window.FHCharacterCreation?.current?.()||null;
  const session=preview3DSaveContext();
  const dndProfile=session?.identity.rulesetId==='dnd'?
   window.FHDndCharacterManager?.current?.():null;
  if(session?.identity.rulesetId==='dnd'&&
     (dndProfile?.id!==session.identity.characterId||
      !window.FHDndSheet?.valid?.(dndProfile.sheet)))throw Error('DND_CHARACTER_SELECTION_INVALID');
- const fhRawSave=session?null:readStorage(ForestShared.gameSaveKey(project));
+ const fhRawSave=session||previewMoonPractice?null:readStorage(ForestShared.gameSaveKey(project));
  const fhMapSave=fhProfile?window.FHCharacterCreation.selectMapSave(fhRawSave,fhProfile.id):fhRawSave;
  const units={...project.units,metersPerCell:Number(project.units.feetPerCell||5)*.3048};
  const main=project.floors.findIndex(f=>f.id===project.mainFloorId);
@@ -5317,22 +5318,24 @@ async function start3DPreview(){
  if(spawn<0){setCategory('areas');chooseTool('spawn');toast('Coloca primero 📍 Spawn en el mapa que estás editando.');return}
  fhCharacterLaunchPending=true;
  try{
-  // Cada partida DnD elige su propia ficha; nunca usa un Guerrero prefijado ni Legacy.
-  const isDnd=window.FHMultimodeSaveSelection?.rulesetId==='dnd';
-  if(isDnd&&!window.FHDndCharacterManager?.ensureCharacter)throw Error('DND_CHARACTER_MANAGER_UNAVAILABLE');
-  if(!isDnd&&!window.FHCharacterCreation?.ensureCharacter)throw Error(window.FH_CHARACTER_TEXT?.missingEngine||'Creador no disponible.');
-  const profile=isDnd?await window.FHDndCharacterManager.ensureCharacter():
-   await window.FHCharacterCreation.ensureCharacter();
-  if(!profile){if(lumenLaunch)finishLumenPlay();return;}
-  if(lumenLaunch&&lumenPlaySession!==lumenLaunch)return;
-  try{previewSaveSession=prepare3DSaveSession(profile)}
-  catch(error){
-   console.error('[Blakpine guardados multimodo]',error);
-   toast(error.message==='SAVE_MAP_ID_MISMATCH'?window.FH_MULTIMODE_SAVE_TEXT.mapMissing:
-     error.message==='SAVE_ADAPTER_UNAVAILABLE'||error.message==='SAVE_COMBAT_ADAPTER_UNAVAILABLE'?
-       window.FH_MULTIMODE_SAVE_TEXT.adapterUnavailable:
-       window.FH_MULTIMODE_SAVE_TEXT.saveInvalid);
-   return;
+  if(!previewMoonPractice){
+   // Cada partida DnD elige su propia ficha; nunca usa un Guerrero prefijado ni Legacy.
+   const isDnd=window.FHMultimodeSaveSelection?.rulesetId==='dnd';
+   if(isDnd&&!window.FHDndCharacterManager?.ensureCharacter)throw Error('DND_CHARACTER_MANAGER_UNAVAILABLE');
+   if(!isDnd&&!window.FHCharacterCreation?.ensureCharacter)throw Error(window.FH_CHARACTER_TEXT?.missingEngine||'Creador no disponible.');
+   const profile=isDnd?await window.FHDndCharacterManager.ensureCharacter():
+    await window.FHCharacterCreation.ensureCharacter();
+   if(!profile){if(lumenLaunch)finishLumenPlay();return;}
+   if(lumenLaunch&&lumenPlaySession!==lumenLaunch)return;
+   try{previewSaveSession=prepare3DSaveSession(profile)}
+   catch(error){
+    console.error('[Blakpine guardados multimodo]',error);
+    toast(error.message==='SAVE_MAP_ID_MISMATCH'?window.FH_MULTIMODE_SAVE_TEXT.mapMissing:
+      error.message==='SAVE_ADAPTER_UNAVAILABLE'||error.message==='SAVE_COMBAT_ADAPTER_UNAVAILABLE'?
+        window.FH_MULTIMODE_SAVE_TEXT.adapterUnavailable:
+        window.FH_MULTIMODE_SAVE_TEXT.saveInvalid);
+    return;
+   }
   }
  }catch(err){console.error('[Blakpine personaje]',err);toast(err.message||window.FH_CHARACTER_TEXT?.storageError);if(lumenLaunch)finishLumenPlay();return}
  finally{fhCharacterLaunchPending=false}
@@ -5402,6 +5405,7 @@ async function start3DPreview(){
    // engineDoc sigue apuntando al último documento válido; el motor común arranca.
   }
   if(previewSaveSession)engineDoc=window.FHMultimodeSaveHook.patch(engineDoc,document.baseURI);
+  if(previewMoonPractice)engineDoc=window.FHMoonPreview.patch(engineDoc,document.baseURI);
   // Lumen usa el almacenamiento del padre mediante los mensajes de la sesión.
   if(lumenLaunch){
    const saveHook='let localSave=null;try{localSave=window.localStorage}catch{}';
@@ -5421,7 +5425,7 @@ function close3DPreview(){
  play3DLayer.classList.remove('show','fh-menu-live');play3DLayer.setAttribute('aria-hidden','true');
  play3DFrame.contentWindow?.FHLegacyCombatSession?.close();
  play3DFrame.removeAttribute('srcdoc');play3DFrame.src='about:blank';
- preview3DSelectedMap=null;
+ preview3DSelectedMap=null;previewMoonPractice=false;
  show3DStatus(PREVIEW_TEXT.preparing);render();
  if(!keepLumen&&typeof lumenPlaySession!=='undefined'&&lumenPlaySession)finishLumenPlay();
 }
@@ -5456,7 +5460,7 @@ function hide3DLandscapeGate(){
  }
 }
 function cancel3DLandscapeGate(){
- hide3DLandscapeGate();preview3DSelectedMap=null;
+ hide3DLandscapeGate();preview3DSelectedMap=null;previewMoonPractice=false;
  if(typeof lumenPlaySession!=='undefined'&&lumenPlaySession)finishLumenPlay();
  if(document.fullscreenElement===play3DLayer&&document.exitFullscreen)void document.exitFullscreen();
 }
@@ -5508,7 +5512,7 @@ async function confirm3DLandscape(){
 function handle3DPreviewOrientation(){
  if(!preview3DIsPhone())return;
  if(!preview3DIsLandscape()){
-  if(preview3DActive){const world=preview3DSelectedMap;close3DPreview(true);preview3DSelectedMap=world;show3DLandscapeGate()}
+  if(preview3DActive){const world=preview3DSelectedMap,moon=previewMoonPractice;close3DPreview(true);preview3DSelectedMap=world;previewMoonPractice=moon;show3DLandscapeGate()}
   else if(!play3DLandscapeGate.hidden)play3DLandscapeMessage.textContent=PREVIEW_TEXT.landscapeRotate;
  }else if(preview3DGateAuthorized)continue3DPreviewInLandscape();
 }
@@ -5540,7 +5544,7 @@ window.addEventListener('message',e=>{
    if(!validLive3DSave()){close3DPreview();toast(window.FH_MULTIMODE_SAVE_TEXT.saveInvalid);return}
    close3DPreview();toast(window.FH_MULTIMODE_SAVE_TEXT.characterDead);
   } else if(e.data.type==='FOREST_CHARACTER_DEATH'){
-   if(previewSaveSession)return;
+   if(previewSaveSession||previewMoonPractice)return;
   if(window.FHCharacterCreation?.markDead(String(e.data.characterId||''))){
    close3DPreview();toast(window.FH_CHARACTER_TEXT?.dead||'Tu personaje ha muerto. Debes crear otro.');
   }
@@ -5554,6 +5558,7 @@ window.addEventListener('message',e=>{
  } else if(e.data.type==='FOREST_PREVIEW_ERROR'){
   console.error('[Forest Horror 3D]',e.data.message);preview3DError(e.data.message);
  } else if(e.data.type==='FOREST_GAMESTATE_SAVE'){
+   if(previewMoonPractice)return;
    if(typeof lumenCartridgeMode!=='undefined'&&lumenCartridgeMode)return;
    if(previewSaveSession)return;
   if(typeof e.data.key==='string'&&e.data.key===ForestShared.gameSaveKey(project)&&typeof e.data.json==='string'){
@@ -5648,6 +5653,27 @@ if(typeof lumenCartridgeMode!=='undefined'&&lumenCartridgeMode){
   },
   stop(){hide3DLandscapeGate();close3DPreview();preview3DSelectedMap=null;},
  });
+}
+
+// Laboratorio explícito: no cambia la disponibilidad del reglamento ni el catálogo del editor.
+if(!lumenCartridgeMode&&new URLSearchParams(location.search).get('moon-duel')==='1'){
+ const script=document.createElement('script');
+ script.src='./juego/rules/moon-system/fh-moon-preview-hook.js';
+ script.onload=()=>{
+  const button=document.getElementById('fhModesMoonPreview');button.hidden=false;
+  button.addEventListener('click',()=>{
+   if(preview3DActive||fhCharacterLaunchPending||!play3DLandscapeGate.hidden)return;
+   if(!ForestShared.validate(project).ok||!project.floors.some(f=>f.items.some(it=>it.type==='spawn'))||
+      !project.floors.some(f=>f.items.some(it=>it.type==='training_dummy'))){
+    document.getElementById('fhModesStatus').textContent='El duelo Moon necesita un mapa válido con inicio y blanco de entrenamiento.';
+    return;
+   }
+   document.getElementById('fhModesClose').click();
+   window.FHMultimodeSaveSelection=null;preview3DSelectedMap=null;previewMoonPractice=true;
+   launch3DPreview();
+  });
+ };
+ document.head.append(script);
 }
 
 // Puerta opcional: si faltan módulos o se abre el HTML antiguo, Legacy continúa igual.

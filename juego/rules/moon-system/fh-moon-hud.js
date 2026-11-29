@@ -1,0 +1,72 @@
+/* El HUD no decide posiciones, visibilidad ni colisiones. No usa bucles, red ni almacenamiento. */
+(() => {
+  'use strict';
+  const techniques = Object.freeze({
+    cut:{kind:'attack',basePower:4,coins:[2,2]}, heavy:{kind:'attack',basePower:7,coins:[3]},
+    guard:{kind:'guard',basePower:4,coins:[3]}, wait:{kind:'wait'}
+  });
+  const fresh = () => [
+    {hp:40,maxHp:40,sp:0,offenseLevel:12,defenseLevel:10},
+    {hp:36,maxHp:36,sp:0,offenseLevel:9,defenseLevel:11}
+  ];
+  const names = ['Jugador','Blanco'];
+  function describe(e){
+    if(e.kind==='clash')return `Choque ${e.exchange}: ${e.powers.join(' a ')}. ${e.loser===null?'Empate':names[e.loser]+' pierde una moneda'}.`;
+    if(e.kind==='win')return `${names[e.actor]} gana y vuelve a tirar (+${e.spGain} SP).`;
+    if(e.kind==='guard')return `${names[e.actor]}: guardia ${e.shield}.`;
+    if(e.kind==='hit')return `${names[e.actor]}, moneda ${e.index+1}: ${e.heads?'cara':'cruz'}, poder ${e.power}. ${names[e.target]} pierde ${e.hpLoss} HP${e.absorbed?' ('+e.absorbed+' absorbidos)':''}.`;
+    return '';
+  }
+  function mount({readTargets,readPlayer,checkTarget}){
+    const admittedTargets=new Map(readTargets().map(entry=>[entry.id,entry]));
+    const panel=document.createElement('details');
+    panel.className='fh-moon-hud';
+    panel.innerHTML=`<summary>Moon · Duelo de entrenamiento</summary>
+     <p data-moon="stats"></p>
+     <div class="fh-moon-grid"><label>Blanco<select data-moon="target"></select></label>
+      <label>Técnica<select data-moon="technique"><option value="cut">Corte doble</option><option value="heavy">Golpe firme</option><option value="guard">Guardia</option><option value="wait">Esperar</option></select></label>
+      <label>Respuesta<select data-moon="response"><option value="cut">Atacar</option><option value="guard">Guardia</option><option value="wait">Esperar</option></select></label></div>
+     <p data-moon="forecast"></p><div class="fh-moon-actions">
+     <button data-moon="resolve" type="button">Resolver ronda</button><button data-moon="reset" type="button">Reiniciar</button></div>
+     <p data-moon="result" role="status"></p><details data-moon="trace" hidden><summary>Ver tiradas</summary><ol class="fh-moon-log"></ol></details>`;
+    const at=key=>panel.querySelector('[data-moon="'+key+'"]');
+    const target=at('target'), action=at('technique'), response=at('response'), resolve=at('resolve');
+    let n=0;for(const id of admittedTargets.keys()){const opt=document.createElement('option');opt.value=id;opt.textContent='Blanco '+(++n);target.append(opt);}
+    const sessions=new Map();
+    const chosen=()=>admittedTargets.has(target.value)?target.value:null;
+    function encounter(){const id=chosen();if(!id)return null;if(!sessions.has(id))sessions.set(id,{actors:fresh(),round:1});return sessions.get(id);}
+    const done=state=>state.actors.some(a=>!a.hp);
+    function paint(){
+      const s=encounter();resolve.disabled=!s||done(s);
+      at('stats').textContent=s?s.actors.map((a,i)=>`${names[i]}: HP ${a.hp}/${a.maxHp} · SP ${a.sp} · OF ${a.offenseLevel} · DF ${a.defenseLevel}`).join(' | '):'No hay blancos de entrenamiento en este mapa.';
+      const power=window.FHMoonDuel.preview(techniques[action.value]);
+      at('forecast').textContent=s&&power?`Poder de técnica ${power.min}–${power.max} · Cara ${window.FHMoonDuel.headsChance(s.actors[0].sp)}%. Alcance y visión se comprueban al resolver.`:'';
+    }
+    function clear(){at('result').textContent='';at('trace').hidden=true;at('trace').open=false;at('trace').querySelector('ol').replaceChildren();}
+    target.addEventListener('change',()=>{clear();paint();});
+    action.addEventListener('change',paint);
+    at('reset').addEventListener('click',()=>{sessions.delete(chosen());clear();paint();});
+    resolve.addEventListener('click',()=>{
+      const s=encounter();if(!s||done(s))return;
+      const spatialStart=performance.now();
+      const spatial=checkTarget(chosen());
+      panel.dataset.lastSpatialMs=String(performance.now()-spatialStart);
+      if(!spatial.allowed){clear();at('result').textContent=spatial.reason+'. No se tiraron monedas.';return;}
+      const started=performance.now();
+      const r=window.FHMoonDuel.resolveRound({actors:s.actors,actions:[techniques[action.value],techniques[response.value]],canReach:()=>true});
+      const elapsed=performance.now()-started;
+      s.actors=r.actors;
+      const outcome={clash:'Choque resuelto',tie:'Choque empatado',unopposed:'Ataque sin oposición','no-attack':'Sin ataque'};
+      at('result').textContent=`Ronda ${s.round++}: ${outcome[r.outcome]}.${done(s)?' Duelo terminado.':''}`;
+      const log=at('trace').querySelector('ol');
+      log.replaceChildren(...r.events.map(e=>{const li=document.createElement('li');li.textContent=describe(e);return li;}));
+      at('trace').hidden=!r.events.length;
+      panel.dataset.lastResolveMs=String(elapsed);
+      paint();
+    });
+    document.body.append(panel);
+    paint();
+    return Object.freeze({readPlayer,checkTarget,close:()=>panel.remove()});
+  }
+  window.FHMoonHUD=Object.freeze({mount});
+})();
