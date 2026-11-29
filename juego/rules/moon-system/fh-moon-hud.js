@@ -2,12 +2,14 @@
 (() => {
   'use strict';
   const techniques = Object.freeze({
-    cut:{kind:'attack',basePower:4,coins:[2,2]}, heavy:{kind:'attack',basePower:7,coins:[3]},
+    cut:{kind:'attack',basePower:4,coins:[2,2],damageType:'corte',affinity:'ira'},
+    heavy:{kind:'attack',basePower:7,coins:[3],damageType:'contusion',affinity:'orgullo'},
     guard:{kind:'guard',basePower:4,coins:[3]}, wait:{kind:'wait'}
   });
   const fresh = () => [
     {hp:40,maxHp:40,sp:0,offenseLevel:12,defenseLevel:10,staggerThresholds:[70,40]},
-    {hp:36,maxHp:36,sp:0,offenseLevel:9,defenseLevel:11,staggerThresholds:[70,40]}
+    {hp:36,maxHp:36,sp:0,offenseLevel:9,defenseLevel:11,staggerThresholds:[70,40],
+      physicalResistances:{corte:0.5,contusion:1.25},affinityResistances:{ira:1.25,orgullo:1.5}}
   ];
   const names = ['Jugador','Blanco'];
   const percent=n=>(n>=0?'+':'')+(n*100).toLocaleString('es',{maximumFractionDigits:1})+'%';
@@ -18,7 +20,7 @@
     if(e.kind==='stagger-skip')return `${names[e.actor]} no actúa por Stagger.`;
     if(e.kind==='stagger-recover')return `${names[e.actor]} se recupera de Stagger.`;
     if(e.kind==='guard')return `${names[e.actor]}: guardia ${e.shield}.`;
-    if(e.kind==='hit')return `${names[e.actor]}, moneda ${e.index+1}: ${e.heads?'cara':'cruz'}, poder ${e.power} (OF–DF ${percent(e.breakdown.level)}, choque ${percent(e.breakdown.clash)}), daño ${e.damage}. ${names[e.target]} pierde ${e.hpLoss} HP${e.absorbed?' ('+e.absorbed+' absorbidos)':''}.`;
+    if(e.kind==='hit')return `${names[e.actor]}, moneda ${e.index+1}: ${e.heads?'cara':'cruz'}, poder ${e.power} (OF–DF ${percent(e.breakdown.level)}, choque ${percent(e.breakdown.clash)}, físico ${percent(e.breakdown.physical)}${e.breakdown.staggerLevel?' por Stagger '+e.breakdown.staggerLevel:''}, afinidad ${percent(e.breakdown.affinity)}), daño ${e.damage}. ${names[e.target]} pierde ${e.hpLoss} HP${e.absorbed?' ('+e.absorbed+' absorbidos)':''}.`;
     return '';
   }
   function mount({readTargets,readPlayer,checkTarget}){

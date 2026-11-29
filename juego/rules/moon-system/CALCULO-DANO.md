@@ -1,21 +1,44 @@
 # Moon: cálculo de daño y frontera con estados
 
-## Lo comprobado hoy en la rama
+## Ruta activa por moneda
 
-Poder acumulado de la moneda → modificador de nivel OF del atacante contra
-DF del blanco → bono de choque → redondeo al entero inferior y mínimo cero
-→ absorción por guardia → HP perdido → prueba de umbrales de Stagger.
-El HUD del motor 3D puede mostrar el desglose de una moneda sin recalcularla.
-El bono OF contra OF del choque no se suma al poder con el que se causa daño.
+1. Tirar con el SP actual y acumular el poder de la moneda.
+2. Calcular el daño bruto: `max(0, poder) × (1 + nivel + choque + físico + afinidad)`.
+   El nivel es `(OF−DF)/(abs(OF−DF)+25)`. El bono OF contra OF que decide un
+   choque no se suma al poder de daño. El bono de daño del choque es
+   `0.03 + 0.03 × intercambios`, o cero sin choque.
+3. Redondear hacia abajo, con mínimo cero. Absorber con la guardia restante
+   y limitar la pérdida de HP al HP disponible.
+4. Si hubo pérdida de HP sin derrota, registrar los nuevos umbrales de
+   Stagger antes de procesar la siguiente moneda. El HUD del motor 3D
+   presenta lo que devuelve el núcleo sin recalcularlo.
 
-## Matriz para completar el núcleo
+Las técnicas Moon pueden elegir un tipo físico y una afinidad independientes.
+El defensor configura una tabla de coeficientes para cada eje. Un dato
+ausente es neutro (`1`); `0` es un dato explícito, no inmunidad. Se aceptan
+coeficientes de `0` a `3`: si son menores que `1`, el término es
+`(coeficiente−1)/2`; si no, es `coeficiente−1`. Un cero resta 50 puntos
+porcentuales al bloque aditivo. No hay un tope global ×2: aquí se toma como
+referencia la ruta por moneda de Luminos, no su helper genérico. Los tipos
+y afinidades del duelo de entrenamiento son datos de ejemplo, no un catálogo.
 
-| Fase | Referencia propia (Luminos) | Decisión pendiente para Moon |
-| --- | --- | --- |
-| Términos del daño | Nivel OF/DF, resistencia física, resistencia de afinidad, crítico y bono de choque se suman al bloque base en la ruta por moneda. | Qué categorías de daño y afinidades jugarán en Moon; no copiar catálogos ni incluir crítico por defecto. |
-| Stagger | La ruta por moneda reemplaza la resistencia física durante Stagger; no reemplaza la afinidad ni DF. Tiene valores 2 / 2.5 / 3 antes de incorporar otros términos. | Si Moon adopta esta progresión. Por ahora Stagger solo cancela la próxima acción. |
-| Modificadores | El porcentaje ofensivo y la reducción defensiva se aplican antes de redondear. Los añadidos fijos y el escudo se manejan en etapas separadas en el código actual. | Añadir entradas numéricas al núcleo antes de conectar efectos concretos, y validar los límites y el orden. |
-| Aplicación | La ruta por moneda y el helper genérico de Luminos no imponen los mismos topes. La ruta por moneda también tiene un valor por defecto que puede esconder una resistencia física o de afinidad igual a 0. | No mezclar ambas rutas. Elegir el tratamiento de 0 y si hay tope, con ejemplos de borde. |
+Stagger activo sustituye **solo** el coeficiente físico por 2, 2.5 o 3,
+según los umbrales cruzados hasta ese punto; afinidad y DF siguen operando.
+Lo aplica la siguiente moneda, incluso dentro de la misma técnica. Cuando
+se recupera, vuelve a usar su tabla física sin perder el registro de
+umbrales ya cruzados. El golpe que cruza el umbral no se recalcula.
+
+Por ejemplo, dos monedas de poder 10 contra un blanco en 80/100 HP,
+con todo neutro y un umbral en 70%, dejan 70 y 50 HP en ese orden.
+Si la guardia absorbe toda la primera moneda, dejan 80 y 70 HP.
+Con poder 30, OF 15, DF 10, dos intercambios y coeficientes 0.5 y
+1.5, el daño pasa de 37 sin resistencias a 45 con ellas.
+
+## Pendiente antes de conectar estados
+
+Separar los modificadores porcentuales de daño causado y recibido (antes
+del redondeo) de los ajustes fijos y de la guardia. La ruta base no importa
+críticos, pasivas de Luminos, ni catálogos de otro modo.
 
 ## Segunda fase: solo estados del alcance acordado
 
@@ -37,14 +60,3 @@ el cruce de más de un umbral y la derrota antes del siguiente impacto.
 Referencias de código propio: [daño por moneda](https://github.com/sokcrow/Luminos-Character-Maker/blob/5b637d28832121e5ba2d7fd5f271b429deed5239/js/combatEngine.js#L2188),
 [aplicación a HP y guardia](https://github.com/sokcrow/Luminos-Character-Maker/blob/5b637d28832121e5ba2d7fd5f271b429deed5239/js/combatEngine.js#L2294),
 [catálogo de estados](https://github.com/sokcrow/Luminos-Character-Maker/blob/5b637d28832121e5ba2d7fd5f271b429deed5239/js/status-library.js#L18).
-
-## Sondas numéricas de comparación
-
-Se ejecutaron ambas calculadoras con OF/DF inyectados y un solo impacto,
-sin cuadrícula ni flanqueo. Con poder 30, OF 15 y DF 10, sin choque ni
-resistencias, ambas dan 35. Con dos intercambios y resistencias físicas
-0.5 y de afinidad 1.5, Luminos da 45 y Moon, que no incluye resistencias,
-da 37. En ese mismo caso, con dos cargas de Protección representadas en
-la entrada defensiva, Luminos da 36. En un caso neutro de poder 10,
-Stagger I devuelve 20 en Luminos y 10 en Moon. Estas sondas explican la
-diferencia; no fijan los números del modo nuevo.

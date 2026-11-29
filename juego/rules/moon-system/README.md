@@ -24,7 +24,7 @@ otros objetos. El blanco usa HP de práctica en Moon sin alterar el mapa,
 el muñeco indestructible ni partidas guardadas. No se inicia el combate
 Legacy ni se usan fichas de otro modo. El HUD no añade trabajo por cuadro.
 
-- Núcleo: `node --test tests/moon-duel.test.cjs`.
+- Núcleo: `node --test tests/moon-duel.test.cjs tests/moon-stagger-acceptance.test.cjs`.
 - WebGL real: con Playwright/Chromium disponible y el repo servido,
   ejecutar `node tests/moon-duel-3d-browser.cjs`. Compara los tiempos de
   frame de Legacy y Moon con el mismo mapa en dos tamaños y verifica el
@@ -67,8 +67,8 @@ FPS local como sustituto de esa prueba, ni habilitar el modo público sin ella.
   `10 + intercambios` SP con el límite ya descrito.
 - El ganador tira sus monedas restantes de nuevo; sin oposición, el
   atacante usa todas directamente. Cada moneda genera un impacto con el
-  poder acumulado hasta esa moneda. En este subconjunto neutral, se aplica
-  `max(0, floor(poder * (1 + delta / (abs(delta) + 25) + bonoChoque)))`,
+  poder acumulado hasta esa moneda. Se aplica
+  `max(0, floor(max(0,poder) * (1 + delta / (abs(delta) + 25) + bonoChoque + físico + afinidad)))`,
   donde delta = OF del atacante − DF del defensor. El bono es cero sin
   choque; con choque, `0.03 + 0.03 * intercambios`.
 - Guardia usa la misma tirada de poder para obtener un escudo de esa ronda.
@@ -79,7 +79,8 @@ FPS local como sustituto de esa prueba, ni habilitar el modo público sin ella.
   marca una sola vez y cancela su acción de la siguiente ronda. Cruzar un
   nuevo umbral durante esa ronda renueva Stagger. La demo usa 70% y 40%
   como datos de ejemplo, no como balance universal. El escudo total no lo
-  activa. Esta versión no aplica daño adicional por Stagger.
+  activa. Mientras está activo, Stagger sustituye el término físico a partir
+  de la moneda siguiente, conservando afinidad y OF/DF.
 - El HUD solo presenta previsiones y eventos. No tira ni aplica daño por
   su cuenta. No calcula probabilidades de ganar un choque.
 
@@ -88,8 +89,8 @@ SP del [motor Luminos](https://github.com/sokcrow/Luminos-Character-Maker/blob/5
 y como referencia de interfaz su
 [HUD de combate](https://github.com/sokcrow/Luminos-Character-Maker/blob/5b637d28832121e5ba2d7fd5f271b429deed5239/docs/combat-phase4-hud-motion.md).
 Esta implementación no importa código, UI, datos ni assets de otros juegos.
-No abarca monedas inquebrantables, pánico o pérdidas adicionales de SP, críticos, resistencias,
-afinidades ni autoridades de ronda online. El rango y la visibilidad se consultan al motor;
+No abarca monedas inquebrantables, pánico o pérdidas adicionales de SP, críticos, efectos de estado adicionales
+ni autoridades de ronda online. El rango y la visibilidad se consultan al motor;
 Moon no implementa navegación propia.
 
 El detalle del daño y la separación con los efectos de estado están en [CALCULO-DANO.md](CALCULO-DANO.md).

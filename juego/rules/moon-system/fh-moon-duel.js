@@ -17,16 +17,29 @@
     const delta = offenseA - offenseB, bonus = Math.floor(Math.abs(delta) / 3);
     return [delta > 0 ? bonus : 0, delta < 0 ? bonus : 0];
   }
-  // Desglose de la fase actual: los estados se conectarán por fases, no en el HUD.
-  function explainCoinDamage(power, offense, defense, exchanges = 0) {
+  const damageKey = x => typeof x === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(x);
+  const coefficient = x => Number.isFinite(x) && x >= 0 && x <= 3;
+  const validTable = table => table == null ||
+    (typeof table === 'object' && !Array.isArray(table) &&
+     Object.entries(table).every(([key,value]) => damageKey(key) && coefficient(value)));
+  const resistanceFor = (table,key) => key && table && Object.hasOwn(table,key) ? table[key] : 1;
+  const resistanceTerm = x => x < 1 ? (x - 1) / 2 : x - 1;
+  // El Stagger sustituye el término físico, no multiplica el daño final.
+  function explainCoinDamage(power, offense, defense, exchanges = 0,
+      {physicalRes=1, affinityRes=1, staggerLevel=0} = {}) {
+    if (!coefficient(physicalRes) || !coefficient(affinityRes) || !number(staggerLevel,0,3))
+      throw new TypeError('Resistencia Moon inválida.');
     const delta = offense - defense;
     const level = delta / (Math.abs(delta) + 25);
     const clash = exchanges ? 0.03 + 0.03 * exchanges : 0;
-    const beforeRounding = power * (1 + level + clash);
-    return {delta, level, clash, beforeRounding, damage:Math.max(0,Math.floor(beforeRounding))};
+    const physical = staggerLevel ? 0.5 + 0.5 * staggerLevel : resistanceTerm(physicalRes);
+    const affinity = resistanceTerm(affinityRes);
+    const beforeRounding = Math.max(0,power) * (1 + level + clash + physical + affinity);
+    return {delta, level, clash, physical, affinity, staggerLevel,
+      beforeRounding, damage:Math.max(0,Math.floor(beforeRounding))};
   }
-  function coinDamage(power, offense, defense, exchanges = 0) {
-    return explainCoinDamage(power,offense,defense,exchanges).damage;
+  function coinDamage(power, offense, defense, exchanges = 0, resistances) {
+    return explainCoinDamage(power,offense,defense,exchanges,resistances).damage;
   }
   function staggerValid(a) {
     const thresholds = a.staggerThresholds ?? [];
@@ -38,10 +51,15 @@
   }
   const actorValid = a => a && number(a.maxHp, 1, 10000) && number(a.hp, 0, a.maxHp) &&
     number(a.sp, SP_MIN, SP_MAX) && number(a.offenseLevel, 1, 100) &&
-    number(a.defenseLevel, 1, 100) && staggerValid(a);
+    number(a.defenseLevel, 1, 100) && staggerValid(a) &&
+    validTable(a.physicalResistances) && validTable(a.affinityResistances);
   function actionValid(action) {
     return action && (action.kind === 'wait' || (
       (action.kind === 'attack' || action.kind === 'guard') &&
+      (action.kind !== 'attack' || (
+        (action.damageType === undefined || damageKey(action.damageType)) &&
+        (action.affinity === undefined || damageKey(action.affinity))
+      )) &&
       number(action.basePower, 0, 100) && Array.isArray(action.coins) &&
       number(action.coins.length, 1, 5) && [...action.coins].every(v => number(v, -100, 100))
     ));
@@ -104,7 +122,12 @@
         if (!next[j].hp) break;
         const flip = rollPower(power, [coin], next[i].sp, rng).flips[0];
         power = flip.power;
-        const breakdown=explainCoinDamage(flip.power,next[i].offenseLevel,next[j].defenseLevel,exchanges);
+        const target = next[j], technique = usedActions[i];
+        const breakdown=explainCoinDamage(flip.power,next[i].offenseLevel,target.defenseLevel,exchanges,{
+          physicalRes:resistanceFor(target.physicalResistances,technique.damageType),
+          affinityRes:resistanceFor(target.affinityResistances,technique.affinity),
+          staggerLevel:target.staggerRounds ? target.staggerCrossed : 0
+        });
         const {damage}=breakdown;
         const absorbed = Math.min(damage, guard[j]);
         guard[j] -= absorbed;
@@ -112,7 +135,7 @@
         next[j].hp -= hpLoss;
         events.push({kind: 'hit', actor: i, target: j, ...flip, breakdown, damage, absorbed, hpLoss, hp: next[j].hp});
         if(!hpLoss || !next[j].hp)continue;
-        const target=next[j], thresholds=target.staggerThresholds??[];
+        const thresholds=target.staggerThresholds??[];
         const crossed=target.staggerCrossed??0;
         let index=crossed;
         while(index<thresholds.length&&target.hp*100<=target.maxHp*thresholds[index])index++;

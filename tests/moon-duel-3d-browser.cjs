@@ -78,6 +78,21 @@ async function launch(context,{moon=true,wall=false}={}){
       assert.match(await action(moon,'result').textContent(),/Ataque sin oposición/);
       assert.match(await action(moon,'trace').textContent(),/Blanco: guardia/);
       const costs=await pane.evaluate(el=>({resolverMs:+el.dataset.lastResolveMs,spatialMs:+el.dataset.lastSpatialMs}));
+      // Encadenar monedas contra el blanco real de la cuadrícula: el primer
+      // impacto de la segunda ronda cruza otro umbral, antes del siguiente.
+      await action(moon,'reset').click();
+      await action(moon,'response').selectOption('wait');
+      await action(moon,'resolve').click();
+      assert.match(await action(moon,'stats').textContent(),/Blanco: HP 22\/36.*STAGGER/);
+      assert.match(await action(moon,'trace').textContent(),/físico -25%.*afinidad \+25%/);
+      await action(moon,'resolve').click();
+      const hits=await action(moon,'trace').locator('li').filter({hasText:/moneda [12]:/}).allTextContents();
+      assert.equal(hits.length,2);
+      assert.match(hits[0],/físico \+100% por Stagger 1.*afinidad \+25%.*daño 13/);
+      assert.match(hits[1],/físico \+150% por Stagger 2.*afinidad \+25%.*daño 22/);
+      assert.match(await action(moon,'stats').textContent(),/Blanco: HP 0\/36/);
+      // Restaurar un duelo activo antes de probar alcance y movimiento.
+      await action(moon,'reset').click();
       const start=await frame(moon).locator('body').evaluate(()=>FHMoonPractice.readPlayer());
       if(!hasTouch){
         await pane.locator(':scope > summary').click();
