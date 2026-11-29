@@ -1,0 +1,8 @@
+.fh-moon-hud{position:fixed;z-index:70;top:max(.5rem,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(calc(100% - 8rem),32rem);max-height:58dvh;overflow:auto;background:#191b17f5;color:#f4eedc;border:1px solid #ad996c;border-radius:6px;padding:.6rem;font:14px/1.35 system-ui,sans-serif;color-scheme:dark}
+.fh-moon-hud summary{cursor:pointer;min-height:34px;align-content:center;font-weight:700;color:#f3c87a}
+.fh-moon-hud p{margin:.3rem 0}.fh-moon-hud label{min-width:0}
+.fh-moon-hud select,.fh-moon-hud button{min-height:44px;background:#26271d;color:inherit;border:1px solid #87775b;border-radius:4px;padding:.24rem .42rem;font:inherit}
+.fh-moon-hud button:focus-visible,.fh-moon-hud select:focus-visible,.fh-moon-hud summary:focus-visible{outline:2px solid #f3c87a}
+.fh-moon-hud select{display:block;width:100%}.fh-moon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+.fh-moon-actions{display:flex;gap:.35rem;flex-wrap:wrap}.fh-moon-log{max-height:7rem;overflow:auto;padding:0 0 0 1.4rem}
+@media(max-width:600px){.fh-moon-hud{width:min(calc(100% - 4rem),28rem)}}
