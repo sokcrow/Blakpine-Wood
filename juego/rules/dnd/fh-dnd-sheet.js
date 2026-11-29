@@ -40,7 +40,7 @@
   const {roll,dice}=rollD20({advantage,disadvantage,random});
   const mod=bonus(sheet,kind,id),total=roll+mod;
   // 20/1 naturales automáticos sólo en tiradas de ataque, no en pruebas ni salvaciones.
-  return Object.freeze({kind,id,roll,dice,modifier:mod,total,dc,success:total>=dc});
+  return Object.freeze({kind,id,roll,dice,modifier:mod,total,dc,success:rules.d20Success({roll,modifier:mod,dc})});
  }
  // Un usuario o director crea cada ficha. Nada asigna Guerrero ni estadísticas por defecto
  // a una partida: el formulario debe solicitar clase, atributos y recursos.

@@ -6,6 +6,17 @@
  const fail=code=>{throw Error(code);};
  const own=(map,id)=>Object.hasOwn(map,id)?map[id]:null;
  const abilities=['str','dex','con','int','wis','cha'];
+ function d20Success({roll,modifier,dc,attack=false}){
+  if(!integer(roll,1,20)||!integer(modifier,-100,100)||!integer(dc,1,100))fail('DND_D20_INVALID');
+  return attack?(roll===20||roll!==1&&roll+modifier>=dc):roll+modifier>=dc;
+ }
+ function d20Chance({modifier,dc,attack=false,advantage=false,disadvantage=false}){
+  let wins=0,total=0;
+  for(let first=1;first<=20;first++)for(let second=1;second<=(advantage!==disadvantage?20:1);second++){
+   const roll=advantage===disadvantage?first:advantage?Math.max(first,second):Math.min(first,second);
+   if(d20Success({roll,modifier,dc,attack}))wins++;total++;
+  }return wins*100/total;
+ }
  function modifier(n){if(!integer(n,1,30))fail('DND_ABILITY_INVALID');return Math.floor((n-10)/2);}
  function proficiency(level){if(!integer(level,1,20))fail('DND_LEVEL_INVALID');return 2+Math.floor((level-1)/4);}
  function proficiencyFor({level,challengeRating,mode='trained'}={}){
@@ -89,5 +100,5 @@
  });
  const normalize=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
  function term(alias){const key=normalize(alias);return Object.entries(terms).map(([id,value])=>({id,...value})).find(t=>normalize(t.id)===key||t.aliases.some(a=>normalize(a)===key))||null;}
- return freeze({version:'srd-5.2.1',abilities,skillIds,classes,species,backgrounds,armor,monsterDice,terms,term,modifier,proficiency,proficiencyFor,armorClass,playerHitDice,monsterHitDice,abilityBudget});
+ return freeze({version:'srd-5.2.1',abilities,skillIds,classes,species,backgrounds,armor,monsterDice,terms,term,modifier,proficiency,proficiencyFor,armorClass,playerHitDice,monsterHitDice,abilityBudget,d20Success,d20Chance});
 });

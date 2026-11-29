@@ -15,11 +15,11 @@
   if(!doc?.body||!ownerId||!text)throw Error('DND_OVERHEAD_INVALID');
   const el=(tag,cls)=>{const n=doc.createElement(tag);n.className=cls;return n;};
   const host=el('aside','dnd-combat-overhead');host.hidden=true;host.setAttribute('aria-label',text.title);
-  const name=el('div','dnd-oh-name'),shield=el('div','dnd-oh-shield'),acLabel=el('small',''),ac=el('strong','');acLabel.textContent=text.ac;shield.append(acLabel,ac);
+  const shield=el('div','dnd-oh-shield'),acLabel=el('small',''),ac=el('strong','');acLabel.textContent=text.ac;shield.append(acLabel,ac);
   const track=el('div','dnd-oh-track'),white=el('i','dnd-oh-white'),green=el('i','dnd-oh-green'),red=el('i','dnd-oh-red'),blue=el('i','dnd-oh-blue'),value=el('span','dnd-oh-value'),temp=el('span','dnd-oh-temp');
-  track.append(white,green,red,blue,value);const row=el('div','dnd-oh-row');row.append(shield,track,temp);host.append(name,row);doc.body.append(host);
+  track.append(white,green,red,blue,value);const row=el('div','dnd-oh-row');row.append(shield,track,temp);host.append(row);doc.body.append(host);
   let last=null,from=null,change=null,closed=false;
-  function hide(){host.hidden=true;host.removeAttribute('aria-label');name.textContent=value.textContent=temp.textContent=ac.textContent='';for(const layer of [red,white,green,blue])layer.style.width='0%';last=from=change=null;return false;}
+  function hide(){host.hidden=true;host.removeAttribute('aria-label');value.textContent=temp.textContent=ac.textContent='';for(const layer of [red,white,green,blue])layer.style.width='0%';last=from=change=null;return false;}
   function update(input){
    if(closed)return false;
    // Denegar por defecto: ningún dato ajeno llega al DOM, ni siquiera oculto.
@@ -34,7 +34,7 @@
    blue.style.width=clamp(c.temporaryHp/c.maxHp*100)+'%';blue.hidden=temp.hidden=c.temporaryHp===0;
    temp.textContent=c.temporaryHp?'+'+c.temporaryHp:'';value.textContent=c.hp+' / '+c.maxHp;
    shield.hidden=input.showAc!==true;ac.textContent=input.showAc===true?String(c.armorClass):'';
-   name.textContent=c.name||'';host.setAttribute('aria-label',text.summary(c,input.showAc===true));
+   host.setAttribute('aria-label',text.summary(c,input.showAc===true));
    host.style.left=input.position.x+'px';host.style.top=input.position.y+'px';host.hidden=false;
    last={hp:c.hp,maxHp:c.maxHp};return true;
   }

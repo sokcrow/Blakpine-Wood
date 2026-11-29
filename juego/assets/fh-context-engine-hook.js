@@ -9,7 +9,7 @@
  function patch(doc) {
   // Conservar el movimiento del jugador aunque un mueble esté seleccionado.
   doc=one(doc,'if(!fhDeliveryUiActive&&!fhDecorationActive)moveUpdate(dt);else{user.vx=user.vz=0;}',
-              'if(!fhDeliveryUiActive&&!window.FHStorageRuntime?.isOpen)moveUpdate(dt);else{user.vx=user.vz=0;}','movimiento');
+              'if(!fhDeliveryUiActive&&!window.FHStorageRuntime?.isOpen&&!window.FHDndRollUI?.isOpen())moveUpdate(dt);else{user.vx=user.vz=0;}','movimiento');
   // Solo el arrastre del mueble captura eventos. Los gestos restantes giran la cámara.
   const pointer="function fhDecorationPointer(event){\n const a=fhDecorationActive;if(!a)return;\n if(event.type==='pointerdown'){";
   const pointerNew="function fhDecorationPointer(event){\n const a=fhDecorationActive;if(!a)return;\n if(event.type==='pointerdown'){\n"+
