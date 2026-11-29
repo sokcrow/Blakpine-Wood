@@ -68,24 +68,25 @@ FPS local como sustituto de esa prueba, ni habilitar el modo público sin ella.
 - El ganador tira sus monedas restantes de nuevo; sin oposición, el
   atacante usa todas directamente. Cada moneda genera un impacto con el
   poder acumulado hasta esa moneda. Se aplica
-  `max(1, floor(max(0,poder) * bloqueEstático * bloqueDinámico))`. El bloque
+  `floor(max(0,poder) * bloqueEstático * bloqueDinámico)` para calcular
+  el daño previo a la aplicación. El bloque
   estático suma resistencias, OF/DF y `0.03 * intercambios` antes de limitar
   a cero. El bloque dinámico combina los aportes de daño causado y recibido
   en un único porcentaje (100% sin modificadores).
-- Guardia usa la misma tirada de poder para obtener un escudo de esa ronda.
-  El escudo puede absorber todo el daño (incluido el mínimo); el resto baja el HP. El ataque termina cuando
-  cae el objetivo.
+- Al aplicar un impacto confirmado, si el daño después de las defensas y
+  modificadores es menor que 1, sube a 1 HP de daño. El mínimo no se aplica
+  al choque, a tiradas sin impacto ni a un ataque bloqueado. Por ahora no
+  hay absorción ni escudo en Moon. El ataque termina cuando cae el objetivo.
 - Stagger tiene umbrales de HP por unidad. Si un impacto con daño efectivo
   deja a la unidad viva en o por debajo de uno o más umbrales nuevos, los
   marca una sola vez y cancela su acción de la siguiente ronda. Cruzar un
   nuevo umbral durante esa ronda renueva Stagger. La demo usa 70% y 40%
-  como datos de ejemplo, no como balance universal. El escudo total no lo
-  activa. Mientras está activo, Stagger sustituye el término físico a partir
+  como datos de ejemplo, no como balance universal. Mientras está activo, Stagger sustituye el término físico a partir
   de la moneda siguiente, conservando afinidad y OF/DF.
 - El HUD solo presenta previsiones y eventos. No tira ni aplica daño por
   su cuenta. No calcula probabilidades de ganar un choque.
 
-Se tomó como base el subconjunto de monedas normales, OF/DF, guardia y
+Se tomó como base el subconjunto de monedas normales, OF/DF y
 SP del [motor Luminos](https://github.com/sokcrow/Luminos-Character-Maker/blob/5b637d28832121e5ba2d7fd5f271b429deed5239/js/combatEngine.js)
 y como referencia de interfaz su
 [HUD de combate](https://github.com/sokcrow/Luminos-Character-Maker/blob/5b637d28832121e5ba2d7fd5f271b429deed5239/docs/combat-phase4-hud-motion.md).

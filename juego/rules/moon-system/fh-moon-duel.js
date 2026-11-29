@@ -45,7 +45,7 @@
     const beforeRounding = dynamicPct === 100 ? baseDamage : (baseDamage * dynamicPct) / 100;
     return {delta, level, clash, physical, affinity, staggerLevel, staticMultiplier,
       damageDealtPct, damageTakenPct, dynamicMultiplier:dynamicPct/100,
-      beforeRounding, damage:Math.max(MIN_HIT_DAMAGE,Math.floor(beforeRounding))};
+      beforeRounding, damage:Math.floor(beforeRounding)};
   }
   function coinDamage(power, offense, defense, exchanges = 0, resistances) {
     return explainCoinDamage(power,offense,defense,exchanges,resistances).damage;
@@ -65,11 +65,9 @@
     validTable(a.physicalResistances) && validTable(a.affinityResistances);
   function actionValid(action) {
     return action && (action.kind === 'wait' || (
-      (action.kind === 'attack' || action.kind === 'guard') &&
-      (action.kind !== 'attack' || (
-        (action.damageType === undefined || damageKey(action.damageType)) &&
-        (action.affinity === undefined || damageKey(action.affinity))
-      )) &&
+      action.kind === 'attack' &&
+      (action.damageType === undefined || damageKey(action.damageType)) &&
+      (action.affinity === undefined || damageKey(action.affinity)) &&
       number(action.basePower, 0, 100) && Array.isArray(action.coins) &&
       number(action.coins.length, 1, 5) && [...action.coins].every(v => number(v, -100, 100))
     ));
@@ -117,14 +115,6 @@
     });
     const coins = usedActions.map(action => (action.kind === 'wait' ? [] :
       action.coins.map((value, index) => ({index, value}))));
-    const guard = [0, 0];
-    usedActions.forEach((action, i) => {
-      if (action.kind !== 'guard') return;
-      const result = rollPower(action.basePower, coins[i], next[i].sp, rng);
-      guard[i] = Math.max(0, result.power);
-      events.push({kind: 'guard', actor: i, shield: guard[i], flips: result.flips});
-    });
-
     function hit(i, exchanges) {
       const j = 1-i;
       let power = usedActions[i].basePower;
@@ -140,13 +130,12 @@
           damageDealtPct:next[i].damageDealtPct ?? 0,
           damageTakenPct:target.damageTakenPct ?? 0
         });
-        const {damage}=breakdown;
-        const absorbed = Math.min(damage, guard[j]);
-        guard[j] -= absorbed;
-        const hpLoss = Math.min(next[j].hp, damage - absorbed);
+        // El mínimo pertenece al impacto confirmado, no a la tirada ni al cálculo bruto.
+        const damage = Math.max(MIN_HIT_DAMAGE, breakdown.damage);
+        const hpLoss = Math.min(target.hp, damage);
         next[j].hp -= hpLoss;
-        events.push({kind: 'hit', actor: i, target: j, ...flip, breakdown, damage, absorbed, hpLoss, hp: next[j].hp});
-        if(!hpLoss || !next[j].hp)continue;
+        events.push({kind: 'hit', actor: i, target: j, ...flip, breakdown, damage, hpLoss, hp: next[j].hp});
+        if(!target.hp)continue;
         const thresholds=target.staggerThresholds??[];
         const crossed=target.staggerCrossed??0;
         let index=crossed;

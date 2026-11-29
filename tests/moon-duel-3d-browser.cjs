@@ -74,10 +74,10 @@ async function launch(context,{moon=true,wall=false}={}){
       assert.match(await action(moon,'trace').textContent(),/no actúa por Stagger/);
       assert.doesNotMatch(await action(moon,'stats').textContent(),/STAGGER/);
       await action(moon,'technique').selectOption('cut');
-      await action(moon,'response').selectOption('guard');
+      await action(moon,'response').selectOption('wait');
       await action(moon,'resolve').click();
       assert.match(await action(moon,'result').textContent(),/Ataque sin oposición/);
-      assert.match(await action(moon,'trace').textContent(),/Blanco: guardia/);
+      assert.match(await action(moon,'trace').textContent(),/impacto 1/);
       const costs=await pane.evaluate(el=>({resolverMs:+el.dataset.lastResolveMs,spatialMs:+el.dataset.lastSpatialMs}));
       // Encadenar monedas contra el blanco real de la cuadrícula: el primer
       // impacto de la segunda ronda cruza otro umbral, antes del siguiente.
@@ -87,14 +87,14 @@ async function launch(context,{moon=true,wall=false}={}){
       assert.match(await action(moon,'stats').textContent(),/Blanco: HP 22\/36.*STAGGER/);
       assert.match(await action(moon,'trace').textContent(),/físico -25%.*afinidad \+25%/);
       await action(moon,'resolve').click();
-      const hits=await action(moon,'trace').locator('li').filter({hasText:/moneda [12]:/}).allTextContents();
+      const hits=await action(moon,'trace').locator('li').filter({hasText:/impacto [12]/}).allTextContents();
       assert.equal(hits.length,2);
       assert.match(hits[0],/físico \+100% por Stagger 1.*afinidad \+25%.*daño 13/);
       assert.match(hits[1],/físico \+150% por Stagger 2.*afinidad \+25%.*daño 22/);
       assert.match(await action(moon,'stats').textContent(),/Blanco: HP 0\/36/);
       if(!hasTouch){
         // Inyectar solo el dato de resistencia al daño, no el resultado:
-        // mapa, guardia, monedas, HP y registro recorren la ruta normal.
+        // mapa, monedas, HP y registro recorren la ruta normal.
         await frame(moon).locator('body').evaluate(()=>{
           const core=window.FHMoonDuel;
           window.restoreMoonCore=()=>{window.FHMoonDuel=core;delete window.restoreMoonCore;};
@@ -104,10 +104,7 @@ async function launch(context,{moon=true,wall=false}={}){
         });
         try{
           await action(moon,'reset').click();
-          await action(moon,'response').selectOption('guard');
-          await action(moon,'resolve').click();
-          assert.match(await action(moon,'trace').textContent(),/daño 1 \(mínimo\).*pierde 0 HP \(1 absorbidos\)/);
-          assert.match(await action(moon,'stats').textContent(),/Blanco: HP 36\/36/);
+          assert.equal(await pane.locator('option[value="guard"]').count(),0);
           await action(moon,'response').selectOption('wait');
           await action(moon,'resolve').click();
           assert.match(await action(moon,'trace').textContent(),/daño 1 \(mínimo\).*pierde 1 HP/);

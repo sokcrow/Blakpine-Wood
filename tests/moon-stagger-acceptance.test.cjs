@@ -17,12 +17,6 @@ test('la próxima moneda de la misma técnica lee la nueva vulnerabilidad físic
   assert.deepEqual(hp(result), [70,50]);
   assert.deepEqual(result.events.map(e=>e.kind), ['hit','stagger','hit']);
 });
-test('el daño absorbido no cruza un umbral de HP', () => {
-  const guard = {kind:'guard', basePower:10, coins:[1]};
-  const result = resolve([unit(), defender()], [attack(10), guard]);
-  assert.deepEqual(hp(result), [80,70]);
-  assert.deepEqual(result.events.map(e=>e.kind), ['guard','hit','hit','stagger']);
-});
 test('un segundo umbral renueva Stagger sin recuperación intermedia', () => {
   const result = resolve([unit(), defender({hp:60, staggerCrossed:1,staggerRounds:1})],
     [attack(20,1), attack(8,1)]);

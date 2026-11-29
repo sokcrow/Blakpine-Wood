@@ -4,7 +4,6 @@ const assert = require('node:assert/strict');
 const {MAX_EXCHANGES, headsChance, preview, resolveRound} = require('../juego/rules/moon-system/fh-moon-duel.js');
 const unit = (overrides = {}) => ({hp: 30, maxHp: 30, sp: 0, offenseLevel: 10, defenseLevel: 10, ...overrides});
 const attack = (basePower, coins) => ({kind: 'attack', basePower, coins});
-const guard = (basePower, coins) => ({kind: 'guard', basePower, coins});
 const wait = {kind: 'wait'};
 const sameOptions = {canReach: () => true, rng: () => 0.9};
 const run = (actions, actors = [unit(), unit()], options = {}) => resolveRound({actions, actors, ...sameOptions, ...options});
@@ -38,12 +37,11 @@ test('empate sostenido termina sin daño; el nivel ofensivo sí puede romper la 
   assert.equal(edged.outcome, 'clash');
 });
 
-test('nivel defensivo reduce daño y una guardia consume escudo entre impactos', () => {
-  const r = run([attack(10, [1, 1]), guard(7, [2])], [unit(), unit({defenseLevel: 15})]);
+test('el nivel defensivo reduce el daño de cada impacto', () => {
+  const r = run([attack(10, [1, 1]), wait], [unit(), unit({defenseLevel: 15})]);
   assert.equal(r.outcome, 'unopposed');
-  assert.equal(of(r, 'guard')[0].shield, 7);
-  assert.deepEqual(of(r, 'hit').map(e => [e.damage, e.absorbed, e.hpLoss]), [[8, 7, 1], [8, 0, 8]]);
-  assert.equal(r.actors[1].hp, 21);
+  assert.deepEqual(of(r, 'hit').map(e => [e.damage, e.hpLoss]), [[8, 8], [8, 8]]);
+  assert.equal(r.actors[1].hp, 14);
 });
 
 test('el permiso espacial se consulta antes de consumir monedas y no altera otras acciones', () => {
@@ -81,20 +79,18 @@ test('OF y DF mueven el daño por moneda, el bono de OF/OF sube solo en múltipl
   assert.deepEqual([5,10,15].map(of=>coinDamage(30,of,10)),[25,30,35]);
 });
 
-test('Stagger cancela guardia o ataque de la próxima ronda y luego se recupera', () => {
+test('Stagger cancela el ataque de la próxima ronda y luego se recupera', () => {
   const initial=[unit(),unit({staggerThresholds:Object.freeze([70,40])})];
   const dropped=run([attack(9,[1]),wait],initial);
   assert.deepEqual(of(dropped,'stagger').map(e=>e.thresholds),[[70]]);
   assert.equal(dropped.actors[1].hp,21);
   assert.equal(initial[1].staggerCrossed,undefined);
-  for(const action of [attack(8,[9]),guard(8,[9])]){
-    const skipped=run([wait,action],dropped.actors,{rng:()=>assert.fail('No debe tirar')});
-    assert.equal(of(skipped,'stagger-skip')[0].actor,1);
-    assert.equal(of(skipped,'stagger-recover')[0].actor,1);
-    assert.equal(skipped.actors[1].staggerRounds,0);
-    assert.equal(skipped.actors[1].staggerCrossed,1);
-    assert.equal(run([wait,attack(8,[9])],skipped.actors).outcome,'unopposed');
-  }
+  const skipped=run([wait,attack(8,[9])],dropped.actors,{rng:()=>assert.fail('No debe tirar')});
+  assert.equal(of(skipped,'stagger-skip')[0].actor,1);
+  assert.equal(of(skipped,'stagger-recover')[0].actor,1);
+  assert.equal(skipped.actors[1].staggerRounds,0);
+  assert.equal(skipped.actors[1].staggerCrossed,1);
+  assert.equal(run([wait,attack(8,[9])],skipped.actors).outcome,'unopposed');
 });
 
 test('cruzar dos umbrales cuenta ambos; cruzar otro mientras está aturdido renueva una ronda', () => {
@@ -110,21 +106,18 @@ test('cruzar dos umbrales cuenta ambos; cruzar otro mientras está aturdido renu
   assert.equal(recover.actors[1].staggerRounds,0);
 });
 
-test('un impacto absorbido o letal no genera Stagger', () => {
+test('un impacto letal no genera Stagger', () => {
   const actors=[unit(),unit({staggerThresholds:[99]})];
-  const absorbed=run([attack(8,[1]),guard(10,[1])],actors);
-  assert.equal(absorbed.actors[1].hp,30);
-  assert.equal(of(absorbed,'stagger').length,0);
   assert.equal(of(run([attack(40,[1]),wait],actors),'stagger').length,0);
   assert.throws(()=>run([wait,wait],[unit(),unit({staggerThresholds:[40,70]})]),/Duelo Moon inválido/);
 });
 
-test('el registro distingue poder, OF/DF, choque, redondeo, escudo y pérdida efectiva de HP', () => {
-  const r=run([attack(30,[1]),guard(5,[1])],[unit({offenseLevel:15}),unit()]);
+test('el registro distingue poder, OF/DF, choque, redondeo y pérdida efectiva de HP', () => {
+  const r=run([attack(30,[1]),wait],[unit({offenseLevel:15}),unit()]);
   const [hit]=of(r,'hit');
   assert.equal(hit.power,30);
   assert.deepEqual(hit.breakdown,{delta:5,level:1/6,clash:0,physical:0,affinity:0,staggerLevel:0,staticMultiplier:1+1/6,damageDealtPct:0,damageTakenPct:0,dynamicMultiplier:1,beforeRounding:35,damage:35});
-  assert.deepEqual([hit.damage,hit.absorbed,hit.hpLoss,hit.hp],[35,5,30,0]);
+  assert.deepEqual([hit.damage,hit.hpLoss,hit.hp],[35,30,0]);
   const clash=run([attack(20,[1]),attack(5,[1])]);
   assert.equal(of(clash,'hit')[0].breakdown.clash,0.03);
   assert.equal(of(clash,'hit')[0].damage,20);
@@ -135,25 +128,26 @@ test('un intercambio da +3% sin bono inicial y 2 da +6%', () => {
   assert.deepEqual([0,1,2].map(count=>coinDamage(100,10,10,count)),[100,103,106]);
 });
 
-test('los porcentajes se suman antes de multiplicar y la guardia absorbe después', () => {
-  const result=run([attack(30,[1]),guard(8,[1])],
+test('los porcentajes se suman antes de multiplicar', () => {
+  const result=run([attack(30,[1]),wait],
     [unit({offenseLevel:15,damageDealtPct:50}),unit({damageTakenPct:-30})]);
   const [hit]=of(result,'hit');
   assert.equal(hit.breakdown.dynamicMultiplier,1.2);
   assert.equal(hit.breakdown.damageDealtPct,50);
   assert.equal(hit.breakdown.damageTakenPct,-30);
-  assert.deepEqual([hit.damage,hit.absorbed,hit.hpLoss],[42,8,30]);
+  assert.deepEqual([hit.damage,hit.hpLoss],[42,30]);
   const none=run([attack(30,[1]),wait],
     [unit({damageDealtPct:-80}),unit({damageTakenPct:-100})]);
   assert.equal(of(none,'hit')[0].damage,1);
   assert.throws(()=>run([wait,wait],[unit({damageTakenPct:NaN}),unit()]),/Duelo Moon inválido/);
 });
 
-test('daño mínimo fijo de 1 por moneda, incluso con poder alto, antes de la guardia', () => {
+test('mínimo de 1 solo en el impacto confirmado, después de defensas y efectos', () => {
   const actors = [unit(),unit({damageTakenPct:-100,staggerThresholds:[99]})];
-  const r = run([attack(100,[1,1]),guard(1,[1])],actors);
-  assert.deepEqual(of(r,'hit').map(e=>[e.damage,e.absorbed,e.hpLoss]),[[1,1,0],[1,0,1]]);
-  assert.deepEqual(r.events.map(e=>e.kind),['guard','hit','hit','stagger']);
+  const r = run([attack(100,[1,1]),wait],actors);
+  assert.deepEqual(of(r,'hit').map(e=>[e.breakdown.damage,e.damage,e.hpLoss]),[[0,1,1],[0,1,1]]);
+  assert.deepEqual(r.events.map(e=>e.kind),['hit','stagger','hit']);
+  assert.throws(()=>run([attack(100,[1]),{kind:'guard',basePower:10,coins:[1]}],actors),/Duelo Moon inválido/);
   const blocked = run([attack(100,[1,1]),wait],actors,{canReach:()=>false});
   assert.equal(of(blocked,'hit').length,0);
   assert.equal(blocked.actors[1].hp,30);

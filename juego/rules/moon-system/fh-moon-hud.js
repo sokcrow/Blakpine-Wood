@@ -4,7 +4,7 @@
   const techniques = Object.freeze({
     cut:{kind:'attack',basePower:4,coins:[2,2],damageType:'corte',affinity:'ira'},
     heavy:{kind:'attack',basePower:7,coins:[3],damageType:'contusion',affinity:'orgullo'},
-    guard:{kind:'guard',basePower:4,coins:[3]}, wait:{kind:'wait'}
+    wait:{kind:'wait'}
   });
   const fresh = () => [
     {hp:40,maxHp:40,sp:0,offenseLevel:12,defenseLevel:10,staggerThresholds:[70,40]},
@@ -19,8 +19,7 @@
     if(e.kind==='stagger')return `${names[e.actor]} entra en Stagger (${e.thresholds.map(p=>p+'% HP').join(', ')}). Pierde su próxima acción.`;
     if(e.kind==='stagger-skip')return `${names[e.actor]} no actúa por Stagger.`;
     if(e.kind==='stagger-recover')return `${names[e.actor]} se recupera de Stagger.`;
-    if(e.kind==='guard')return `${names[e.actor]}: guardia ${e.shield}.`;
-    if(e.kind==='hit')return `${names[e.actor]}, moneda ${e.index+1}: ${e.heads?'cara':'cruz'}, poder ${e.power} (OF–DF ${percent(e.breakdown.level)}, choque ${percent(e.breakdown.clash)}, físico ${percent(e.breakdown.physical)}${e.breakdown.staggerLevel?' por Stagger '+e.breakdown.staggerLevel:''}, afinidad ${percent(e.breakdown.affinity)}${e.breakdown.damageDealtPct||e.breakdown.damageTakenPct?`, causado ${percent(e.breakdown.damageDealtPct/100)}, recibido ${percent(e.breakdown.damageTakenPct/100)}`:''}), daño ${e.damage}${e.breakdown.beforeRounding<1?' (mínimo)':''}. ${names[e.target]} pierde ${e.hpLoss} HP${e.absorbed?' ('+e.absorbed+' absorbidos)':''}.`;
+    if(e.kind==='hit')return `${names[e.actor]}, impacto ${e.index+1} (moneda): ${e.heads?'cara':'cruz'}, poder ${e.power} (OF–DF ${percent(e.breakdown.level)}, choque ${percent(e.breakdown.clash)}, físico ${percent(e.breakdown.physical)}${e.breakdown.staggerLevel?' por Stagger '+e.breakdown.staggerLevel:''}, afinidad ${percent(e.breakdown.affinity)}${e.breakdown.damageDealtPct||e.breakdown.damageTakenPct?`, causado ${percent(e.breakdown.damageDealtPct/100)}, recibido ${percent(e.breakdown.damageTakenPct/100)}`:''}), daño ${e.damage}${e.damage>e.breakdown.damage?' (mínimo)':''}. ${names[e.target]} pierde ${e.hpLoss} HP.`;
     return '';
   }
   function mount({readTargets,readPlayer,checkTarget}){
@@ -30,8 +29,8 @@
     panel.innerHTML=`<summary>Moon · Duelo de entrenamiento</summary>
      <p data-moon="stats"></p>
      <div class="fh-moon-grid"><label>Blanco<select data-moon="target"></select></label>
-      <label>Técnica<select data-moon="technique"><option value="cut">Corte doble</option><option value="heavy">Golpe firme</option><option value="guard">Guardia</option><option value="wait">Esperar</option></select></label>
-      <label>Respuesta<select data-moon="response"><option value="cut">Atacar</option><option value="guard">Guardia</option><option value="wait">Esperar</option></select></label></div>
+      <label>Técnica<select data-moon="technique"><option value="cut">Corte doble</option><option value="heavy">Golpe firme</option><option value="wait">Esperar</option></select></label>
+      <label>Respuesta<select data-moon="response"><option value="cut">Atacar</option><option value="wait">Esperar</option></select></label></div>
      <p data-moon="forecast"></p><div class="fh-moon-actions">
      <button data-moon="resolve" type="button">Resolver ronda</button><button data-moon="reset" type="button">Reiniciar</button></div>
      <p data-moon="result" role="status"></p><details data-moon="trace" hidden><summary>Ver tiradas</summary><ol class="fh-moon-log"></ol></details>`;
