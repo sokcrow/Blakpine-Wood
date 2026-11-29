@@ -2,6 +2,7 @@
 (function (global) {
   'use strict';
   global.FH_INTERACTION_STRINGS = Object.freeze({
+    showOwnStats:'Mostrar mis estadísticas',hideOwnStats:'Ocultar mis estadísticas',
     menuLabel:'Acciones del objeto',action:'Acción',interact:'Interactuar',close:'Cerrar menú radial',
     door:'Puerta',stairs:'Escalera',elevator:'Ascensor',furniture:'Mueble',openStorage:'Abrir inventario',
     elevatorOpen:'Abrir puertas',elevatorPanel:'Panel del ascensor',
