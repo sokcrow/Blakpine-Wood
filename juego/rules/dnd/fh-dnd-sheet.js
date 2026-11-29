@@ -3,10 +3,10 @@
  */
 (function(root,factory){
  'use strict';
- const api=factory();
+ const api=factory(typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndSheet=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(){
+})(typeof globalThis!=='undefined'?globalThis:this,function(rules){
  'use strict';
  const ABILITIES=Object.freeze(['str','dex','con','int','wis','cha']);
  const SKILLS=Object.freeze({
@@ -17,10 +17,11 @@
   stealth:'dex',survival:'wis'
  });
  const int=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
- const modifier=score=>{if(!int(score,1,30))throw Error('DND_ABILITY_INVALID');return Math.floor((score-10)/2);};
- const proficiency=level=>{if(!int(level,1,20))throw Error('DND_LEVEL_INVALID');return 2+Math.floor((level-1)/4);};
- const profBonus=(sheet,kind,id)=>kind==='save'?sheet.saveProficiencies.includes(id)?proficiency(sheet.level):0:
-  kind==='skill'?(sheet.expertise.includes(id)?2:sheet.skillProficiencies.includes(id)?1:0)*proficiency(sheet.level):0;
+ const modifier=rules.modifier;
+ const proficiency=rules.proficiency;
+ const profBonus=(sheet,kind,id)=>rules.proficiencyFor({level:sheet.level,mode:
+  kind==='save'?(sheet.saveProficiencies.includes(id)?'trained':'none'):
+   kind==='skill'?(sheet.expertise.includes(id)?'expertise':sheet.skillProficiencies.includes(id)?'trained':'none'):'none'});
  function bonus(sheet,kind,id){
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
   const ability=kind==='skill'?SKILLS[id]:id;

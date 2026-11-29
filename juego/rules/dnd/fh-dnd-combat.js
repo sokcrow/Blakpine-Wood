@@ -5,10 +5,11 @@
 (function(root,factory){
  'use strict';
  const sheet=typeof module==='object'&&module.exports?require('./fh-dnd-sheet.js'):root.FHDndSheet;
- const api=factory(sheet);
+ const rules=typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules;
+ const api=factory(sheet,rules);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndCombat=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(sheet){
+})(typeof globalThis!=='undefined'?globalThis:this,function(sheet,rules){
  'use strict';
  const integer=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
  const nonempty=v=>typeof v==='string'&&v.trim().length>0;
@@ -16,16 +17,21 @@
  const damageTypes=Object.freeze(['acid','bludgeoning','cold','fire','force','lightning','necrotic',
   'piercing','poison','psychic','radiant','slashing','thunder']);
  const defaults=Object.freeze({trainingAc:10,damageDie:8,hitDie:20});
- function combatant({hp=8,armorClass=10,abilities={str:10,dex:10,con:10,int:10,wis:10,cha:10},
+ function combatant({hp,hitDice=null,armorClass=10,abilities={str:10,dex:10,con:10,int:10,wis:10,cha:10},
   speedFt=30,attackBonus=0,damageBonus=0,damageDie=6,damageCount=1,
   damageType='bludgeoning',resistances=[],vulnerabilities=[],immunities=[]}={}){
+  const computed=hitDice?rules.monsterHitDice({...hitDice,constitution:abilities.con}):null;
+  if(computed&&hp!==undefined&&hp!==computed.hp)throw Error('DND_MONSTER_HP_CONFLICT');
+  hp=hp??computed?.hp??8;
   const obj={kind:'dnd-monster-v1',hp,maxHp:hp,armorClass,abilities:{...abilities},
    speedFt,attackBonus,damageBonus,damageDie,damageCount,damageType,
    resistances:[...resistances],vulnerabilities:[...vulnerabilities],immunities:[...immunities]};
+  if(computed)obj.hitDice={...computed,...(computed.method==='rolled'?{rolls:[...hitDice.rolls]}:{})};
   if(!validCombatant(obj))throw Error('DND_COMBATANT_INVALID');
   return obj;
  }
  function validCombatant(v){
+  if(v?.hitDice){try{const d=rules.monsterHitDice({...v.hitDice,constitution:v.abilities?.con});if(d.hp!==v.maxHp||d.hp!==v.hitDice.hp||d.sides!==v.hitDice.sides||d.constitutionBonus!==v.hitDice.constitutionBonus)return false;}catch{return false;}}
   return plain(v)&&v.kind==='dnd-monster-v1'&&integer(v.hp,0,100000)&&
    integer(v.maxHp,1,100000)&&v.hp<=v.maxHp&&
    integer(v.armorClass,1,100)&&integer(v.speedFt,0,1000)&&
