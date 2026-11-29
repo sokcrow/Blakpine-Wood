@@ -188,7 +188,7 @@ window.FHMultimodeSaveAdapters=Object.freeze({dnd:window.FHDndSaveAdapter});</sc
 <script src="./juego/assets/fh-multimode-selector.js?v=20261123-dnd-menu"></script>
 <script src="./juego/core/fh-multimode-save-identity.js?v=20261117-persist32"></script>
 <script src="./juego/core/fh-multimode-persistence.js?v=20261117-persist32"></script>
-<script src="./juego/core/fh-multimode-save-hook.js?v=20261129-overhead"></script>
+<script src="./juego/core/fh-multimode-save-hook.js?v=20261129-own-stats"></script>
 <script src="./juego/core/fh-multimode-save-strings.js?v=20261117-persist32"></script>
 <script src="./juego/assets/fh-preview-strings.js?v=20261113-door-safety"></script>
 <script src="./juego/assets/fh-preview-diagnostics.js?v=20261123-dnd-menu"></script>
@@ -5087,7 +5087,7 @@ function floorSightThroughOpening(f,at,target,openings){
   const updateBefore='fhSurvivalUI?.update();';
   const updateAfter=`window.FHMoodFearRuntime?.tick(fhNow,{darkness:fhDark,sleeping:fhSleeping});\n`+
    `const fhHead=window.FHMoodFearUI?.project(THREE,cam,renderer,{x:user.x,y:floorElev[currentFloor]+HERO_H*1.12,z:user.z});\n`+
-   `const fhFeet=window.FHMoodFearUI?.project(THREE,cam,renderer,{x:user.x,y:floorElev[currentFloor]+.15,z:user.z});\nwindow.FHMoodFearUI?.bind(renderer.domElement,()=>fhHead&&GameState.character?.id?{...fhHead,id:GameState.character.id,bodyX:fhFeet?.x,bodyY:fhFeet?.y}:null);\n`+
+   `const fhFeet=window.FHMoodFearUI?.project(THREE,cam,renderer,{x:user.x,y:floorElev[currentFloor]+.15,z:user.z});\nconst fhHudOwnerId=DATA.__multimodeSave?.identity.rulesetId==='dnd'?DATA.__multimodeSave.identity.characterId:GameState.character?.id;window.FHMoodFearUI?.bind(renderer.domElement,()=>fhHead&&fhHudOwnerId?{...fhHead,id:fhHudOwnerId,bodyX:fhFeet?.x,bodyY:fhFeet?.y}:null);\n`+
    `window.FHMoodFearUI?.render(GameState.character,fhHead);\n`+
    updateBefore;
   for(const [a,b]of [[initBefore,initAfter],[updateBefore,updateAfter]]){
@@ -5717,7 +5717,7 @@ window.FHMultimodeSelector?.mount({
 <script src="./juego/assets/fh-structure-strings.js?v=20261108-architecture-load"></script>
 <script src="./juego/assets/fh-structure-engine-hook.js?v=20261108-architecture-load"></script>
 <script src="./juego/assets/fh-comic-action-engine-hook.js?v=20261107-comic-actions-1"></script>
-<script src="./juego/assets/fh-context-engine-hook.js?v=20261129-viewer-filter"></script>
+<script src="./juego/assets/fh-context-engine-hook.js?v=20261129-own-stats"></script>
 <script src="./juego/assets/fh-services-engine-hook.js?v=20261122-modules1"></script>
 <script src="./juego/assets/fh-electric-catalog.js?v=20261112-duplex-uv-1"></script>
 <script src="./juego/assets/fh-electric-strings.js?v=20261109-servicios-24"></script>

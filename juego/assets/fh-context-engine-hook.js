@@ -50,6 +50,7 @@ function fhRequestContext(kind,source,event){
 // El mismo Safe Lock gobierna la vista 3D y el botón Usar.
 const fhContextCanvas=$('view');
 function fhPlayerHold(event){
+ if(window.FHDndCombatSession)return false;
  const actor=window.FHMoodFearUI?.targetAt?.(event);
  if(!actor||!GameState.character?.id||String(GameState.character.id)!==String(actor.id))return false;
  // Sólo una pulsación sostenida sobre los pies alterna la placa del personaje.
@@ -104,6 +105,17 @@ function fhContextRefresh(){
   ||$('noteOverlay')?.classList.contains('open')||$('fhLiveDialog')?.classList.contains('open')
   ||$('fhDeliveryDialog')?.classList.contains('open')){
   fhContextGesture=null;radial.syncContext(null);radial.hide();return;
+ }
+ const ownSession=window.FHDndCombatSession;
+ function ownStatsContext(){
+  const info=ownSession.getStatus();
+  return {key:'dnd-self:'+info.characterId,title:t.player,
+   ...fhContextPoint(user.x,user.z),actions:[{id:'own-stats',
+    label:info.statsVisible?t.hideOwnStats:t.showOwnStats,
+    run:()=>{ownSession.toggleStats();radial.hide();}}]};
+ }
+ if(ownSession&&radial.visible&&radial.target==='dnd-self:'+ownSession.getStatus().characterId&&!fhContextGesture){
+  radial.update(ownStatsContext());return;
  }
  let key='',title='',point={x:innerWidth*.5,y:innerHeight*.53},actions=[];
  let fhTapRoots=[];
@@ -223,7 +235,7 @@ function fhContextRefresh(){
   }
  }
  const gesture=fhContextGesture;fhContextGesture=null;
- if(!actions.length){
+ if(!actions.length&&!(ownSession&&gesture?.source==='canvas'&&gesture.kind==='hold')){
   radial.syncContext(null);radial.hide();
   // Hold sobre espacio libre: consultar ubicación sin crear un radial vacío.
   if(gesture?.source==='canvas'&&gesture.kind==='hold')window.FHLocationHUD?.peek?.();
@@ -232,7 +244,6 @@ function fhContextRefresh(){
   return;
  }
  const context={key,title,actions,x:point.x,y:point.y};
- radial.syncContext(context);
  let hit=gesture?.source==='button';
  if(gesture?.source==='canvas'){
   const reach=Math.max(22,Math.min(48,Math.min(innerWidth,innerHeight)*.11));
@@ -248,6 +259,13 @@ function fhContextRefresh(){
    }else hit=false;
   }
  }
+ if(!actions.length)hit=false;
+ // Un objeto bajo el puntero conserva prioridad; el toque corto nunca abre estadísticas.
+ if(ownSession&&gesture?.source==='canvas'&&gesture.kind==='hold'&&!hit){
+  const actor=window.FHMoodFearUI?.targetAt?.({clientX:gesture.x,clientY:gesture.y});
+  if(actor&&String(actor.id)===ownSession.getStatus().characterId){radial.open(ownStatsContext(),'hold');return;}
+ }
+ if(actions.length)radial.syncContext(context);else radial.syncContext(null);
  if(gesture&&hit){
   if(gesture.kind==='hold'){radial.open(context,'hold');return;}
   radial.hide();
@@ -312,7 +330,7 @@ function fhContextRefresh(){
           "// El filtro del visor se mantiene según el modo activo.",'pixel');
   const base=new URL('./juego/assets/',global.document.baseURI).href;
   const css='<link rel="stylesheet" href="'+base+'fh-interaction-radial.css?v=20261107-door-four">';
-  const strings='<script src="'+base+'fh-interaction-strings.js?v=20261108-elevator-radial"></'+'script>';
+  const strings='<script src="'+base+'fh-interaction-strings.js?v=20261129-own-stats"></'+'script>';
   const safeLock='<script src="'+base+'fh-safe-lock.js?v=20261107-safe-lock-2"></'+'script>';
   const renderer='<script src="'+base+'fh-interaction-radial.js?v=20261107-hold-gate"></'+'script>';
   const storageCss='<link rel="stylesheet" href="'+base+'fh-storage.css?v=20261108-storage-1">';

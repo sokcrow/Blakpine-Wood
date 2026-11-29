@@ -32,14 +32,12 @@
   const overhead=doc&&globalThis.FHDndCombatOverhead&&globalThis.FH_DND_OVERHEAD_TEXT?
    globalThis.FHDndCombatOverhead.create({document:doc,ownerId:playerId,text:globalThis.FH_DND_OVERHEAD_TEXT,
     reduced:()=>doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true}):null;
-  let resourceKey=state.player.hp+':'+state.player.maxHp+':'+state.player.temporaryHp,overheadUntil=0;
+  let statsVisible=false;
   function updateOverhead(){
    if(!overhead)return;
-   const now=performance.now(),key=state.player.hp+':'+state.player.maxHp+':'+state.player.temporaryHp;
-   if(key!==resourceKey){resourceKey=key;overheadUntil=now+4500;}
-   const rounds=time?.view?.().mode==='rounds',p=player();
+   const p=player();
    overhead.update({characterId:playerId,character:state.player,position:readHead(),
-    active:!closed&&!p.sleeping&&!p.inElevator&&(rounds||now<overheadUntil),showAc:rounds||now<overheadUntil});
+    active:!closed&&statsVisible&&!p.sleeping&&!p.inElevator,showAc:statsVisible});
   }
   function player(){
    const value=readPlayer()||{};
@@ -196,7 +194,6 @@
    const target=candidate.find(value=>targetPort.canAttack(value.id,p));
    if(!target){notice(t?.empty||'',1500);return null;}
    const targetIdChosen=target.id;
-   overheadUntil=performance.now()+4500;
    const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
     target:{kind:'training_dummy',id:targetIdChosen}};
@@ -295,7 +292,8 @@
    tick(){if(!closed)updateHud();},
    attack:playerAttack,rollSave:(id,dc,options)=>rollTest('save',id,dc,options),
    rollSkill:(id,dc,options)=>rollTest('skill',id,dc,options),
-   getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId}),
+   toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
+   getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
    close(){if(closed)return;closed=true;session.close();
     overhead?.close();
     clockHud?.close();

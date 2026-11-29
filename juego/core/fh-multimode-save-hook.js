@@ -61,7 +61,7 @@ return restored;
       'assets/fh-dnd-character-strings.js',
       'rules/dnd/fh-dnd-strings.js','rules/dnd/fh-dnd-clock.js',
       'rules/dnd/fh-dnd-combat-overhead-strings.js','rules/dnd/fh-dnd-combat-overhead.js','rules/dnd/fh-dnd-engine.js']
-      .map(file => '<script src="' + new URL('./juego/' + file + '?v=20261129-overhead', baseURL).href + '"></' + 'script>').join('');
+      .map(file => '<script src="' + new URL('./juego/' + file + '?v=20261129-own-stats', baseURL).href + '"></' + 'script>').join('');
     // La ficha tiene estilos propios: no depender del HUD Legacy retirado.
     const sheetStyle='<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-sheet.css?v=20261129-creator',baseURL).href+'">'+
       '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-combat-overhead.css?v=20261129-overhead',baseURL).href+'">';
