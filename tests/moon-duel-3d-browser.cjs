@@ -67,7 +67,8 @@ async function launch(context,{moon=true,wall=false}={}){
       assert.equal(await pane.evaluate(el=>el.scrollWidth===el.clientWidth),true);
       await action(moon,'resolve').click();
       assert.match(await action(moon,'result').textContent(),/Choque resuelto/);
-      assert.match(await action(moon,'stats').textContent(),/Blanco: HP 21\/36.*STAGGER/);
+      assert.match(await action(moon,'trace').textContent(),/choque \+6%/);
+      assert.match(await action(moon,'stats').textContent(),/Blanco: HP 22\/36.*STAGGER/);
       await action(moon,'technique').selectOption('wait');
       await action(moon,'resolve').click();
       assert.match(await action(moon,'trace').textContent(),/no actúa por Stagger/);

@@ -23,20 +23,28 @@
     (typeof table === 'object' && !Array.isArray(table) &&
      Object.entries(table).every(([key,value]) => damageKey(key) && coefficient(value)));
   const resistanceFor = (table,key) => key && table && Object.hasOwn(table,key) ? table[key] : 1;
+  const validDamagePct = x => number(x,-100,1000);
   const resistanceTerm = x => x < 1 ? (x - 1) / 2 : x - 1;
   // El Stagger sustituye el término físico, no multiplica el daño final.
   function explainCoinDamage(power, offense, defense, exchanges = 0,
-      {physicalRes=1, affinityRes=1, staggerLevel=0} = {}) {
+      {physicalRes=1, affinityRes=1, staggerLevel=0, damageDealtPct=0, damageTakenPct=0} = {}) {
     if (!coefficient(physicalRes) || !coefficient(affinityRes) || !number(staggerLevel,0,3))
       throw new TypeError('Resistencia Moon inválida.');
+    if (!number(exchanges,0,MAX_EXCHANGES) || !validDamagePct(damageDealtPct) || !validDamagePct(damageTakenPct))
+      throw new TypeError('Modificador de daño Moon inválido.');
     const delta = offense - defense;
     const level = delta / (Math.abs(delta) + 25);
-    const clash = exchanges ? 0.03 + 0.03 * exchanges : 0;
+    const clash = 0.03 * exchanges;
     const physical = staggerLevel ? 0.5 + 0.5 * staggerLevel : resistanceTerm(physicalRes);
     const affinity = resistanceTerm(affinityRes);
-    const beforeRounding = Math.max(0,power) * (1 + level + clash + physical + affinity);
-    return {delta, level, clash, physical, affinity, staggerLevel,
-      beforeRounding, damage:Math.max(0,Math.floor(beforeRounding))};
+    const staticMultiplier = Math.max(0,1 + level + clash + physical + affinity);
+    // Causado y recibido son aportes a un solo bloque dinámico, no dos multiplicadores.
+    const dynamicPct = Math.max(0,100 + damageDealtPct + damageTakenPct);
+    const baseDamage = Math.max(0,power) * staticMultiplier;
+    const beforeRounding = dynamicPct === 100 ? baseDamage : (baseDamage * dynamicPct) / 100;
+    return {delta, level, clash, physical, affinity, staggerLevel, staticMultiplier,
+      damageDealtPct, damageTakenPct, dynamicMultiplier:dynamicPct/100,
+      beforeRounding, damage:Math.floor(beforeRounding)};
   }
   function coinDamage(power, offense, defense, exchanges = 0, resistances) {
     return explainCoinDamage(power,offense,defense,exchanges,resistances).damage;
@@ -52,6 +60,7 @@
   const actorValid = a => a && number(a.maxHp, 1, 10000) && number(a.hp, 0, a.maxHp) &&
     number(a.sp, SP_MIN, SP_MAX) && number(a.offenseLevel, 1, 100) &&
     number(a.defenseLevel, 1, 100) && staggerValid(a) &&
+    validDamagePct(a.damageDealtPct ?? 0) && validDamagePct(a.damageTakenPct ?? 0) &&
     validTable(a.physicalResistances) && validTable(a.affinityResistances);
   function actionValid(action) {
     return action && (action.kind === 'wait' || (
@@ -126,7 +135,9 @@
         const breakdown=explainCoinDamage(flip.power,next[i].offenseLevel,target.defenseLevel,exchanges,{
           physicalRes:resistanceFor(target.physicalResistances,technique.damageType),
           affinityRes:resistanceFor(target.affinityResistances,technique.affinity),
-          staggerLevel:target.staggerRounds ? target.staggerCrossed : 0
+          staggerLevel:target.staggerRounds ? target.staggerCrossed : 0,
+          damageDealtPct:next[i].damageDealtPct ?? 0,
+          damageTakenPct:target.damageTakenPct ?? 0
         });
         const {damage}=breakdown;
         const absorbed = Math.min(damage, guard[j]);

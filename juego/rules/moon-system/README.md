@@ -68,9 +68,10 @@ FPS local como sustituto de esa prueba, ni habilitar el modo público sin ella.
 - El ganador tira sus monedas restantes de nuevo; sin oposición, el
   atacante usa todas directamente. Cada moneda genera un impacto con el
   poder acumulado hasta esa moneda. Se aplica
-  `max(0, floor(max(0,poder) * (1 + delta / (abs(delta) + 25) + bonoChoque + físico + afinidad)))`,
-  donde delta = OF del atacante − DF del defensor. El bono es cero sin
-  choque; con choque, `0.03 + 0.03 * intercambios`.
+  `floor(max(0,poder) * bloqueEstático * bloqueDinámico)`. El bloque
+  estático suma resistencias, OF/DF y `0.03 * intercambios` antes de limitar
+  a cero. El bloque dinámico combina los aportes de daño causado y recibido
+  en un único porcentaje (100% sin modificadores).
 - Guardia usa la misma tirada de poder para obtener un escudo de esa ronda.
   El escudo absorbe primero; el resto baja el HP. El ataque termina cuando
   cae el objetivo.

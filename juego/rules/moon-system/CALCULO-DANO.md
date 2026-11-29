@@ -3,12 +3,16 @@
 ## Ruta activa por moneda
 
 1. Tirar con el SP actual y acumular el poder de la moneda.
-2. Calcular el daño bruto: `max(0, poder) × (1 + nivel + choque + físico + afinidad)`.
+2. Calcular el bloque estático: `max(0, 1 + nivel + choque + físico + afinidad)`.
    El nivel es `(OF−DF)/(abs(OF−DF)+25)`. El bono OF contra OF que decide un
    choque no se suma al poder de daño. El bono de daño del choque es
-   `0.03 + 0.03 × intercambios`, o cero sin choque.
-3. Redondear hacia abajo, con mínimo cero. Absorber con la guardia restante
-   y limitar la pérdida de HP al HP disponible.
+   `0.03 × intercambios`, o cero sin choque. No se agrega un +3% inicial.
+3. Multiplicar el poder no negativo por el bloque estático y por
+   `max(0, (100 + dañoCausadoPct + dañoRecibidoPct) / 100)`.
+   Los dos porcentajes son puntos porcentuales con signo y se suman en el
+   mismo bloque: +50% causado y −30% recibido dan ×1.20, no ×1.05.
+   Redondear hacia abajo (mínimo actual de Moon: 0); después absorber con la
+   guardia restante y limitar el daño al HP disponible.
 4. Si hubo pérdida de HP sin derrota, registrar los nuevos umbrales de
    Stagger antes de procesar la siguiente moneda. El HUD del motor 3D
    presenta lo que devuelve el núcleo sin recalcularlo.
@@ -32,13 +36,16 @@ Por ejemplo, dos monedas de poder 10 contra un blanco en 80/100 HP,
 con todo neutro y un umbral en 70%, dejan 70 y 50 HP en ese orden.
 Si la guardia absorbe toda la primera moneda, dejan 80 y 70 HP.
 Con poder 30, OF 15, DF 10, dos intercambios y coeficientes 0.5 y
-1.5, el daño pasa de 37 sin resistencias a 45 con ellas.
+1.5, el daño pasa de 36 sin resistencias a 44 con ellas.
 
 ## Pendiente antes de conectar estados
 
-Separar los modificadores porcentuales de daño causado y recibido (antes
-del redondeo) de los ajustes fijos y de la guardia. La ruta base no importa
-críticos, pasivas de Luminos, ni catálogos de otro modo.
+La [reconstrucción técnica de Limbus](https://blog.limbus.wiki/docs/damage_formula/)
+describe bloques estático y dinámico y dos clases de ajustes fijos. No es
+una fórmula oficial publicada por Project Moon. Moon ya separa el bloque
+dinámico de la guardia; quedan por validar con casos reproducibles el mínimo
+de daño, los detalles de redondeo y el orden de los ajustes fijos. Todavía no
+se conectan críticos, pasivas, efectos de estado ni catálogos de otro modo.
 
 ## Segunda fase: solo estados del alcance acordado
 

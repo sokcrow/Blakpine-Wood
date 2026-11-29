@@ -40,8 +40,8 @@ test('tipo físico y afinidad se leen por separado; cero no equivale a un valor 
   const powers = [move,{...move,damageType:'perforacion'},{...move,affinity:'orgullo'},
     {...move,affinity:'ausente'}].map(action => hp(resolve([unit(), target], [action, wait]))[0]);
   assert.deepEqual(powers,[75,70,95,85]);
-  assert.equal(coinDamage(30,15,10,2),37);
-  assert.equal(coinDamage(30,15,10,2,{physicalRes:0.5,affinityRes:1.5}),45);
+  assert.equal(coinDamage(30,15,10,2),36);
+  assert.equal(coinDamage(30,15,10,2,{physicalRes:0.5,affinityRes:1.5}),44);
   const zeroPhysical = {...target,physicalResistances:{corte:0},affinityResistances:{}};
   assert.deepEqual(hp(resolve([unit(),zeroPhysical],[move,wait])),[90]);
 });

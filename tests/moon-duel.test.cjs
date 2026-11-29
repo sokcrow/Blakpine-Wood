@@ -123,9 +123,28 @@ test('el registro distingue poder, OF/DF, choque, redondeo, escudo y pérdida ef
   const r=run([attack(30,[1]),guard(5,[1])],[unit({offenseLevel:15}),unit()]);
   const [hit]=of(r,'hit');
   assert.equal(hit.power,30);
-  assert.deepEqual(hit.breakdown,{delta:5,level:1/6,clash:0,physical:0,affinity:0,staggerLevel:0,beforeRounding:35,damage:35});
+  assert.deepEqual(hit.breakdown,{delta:5,level:1/6,clash:0,physical:0,affinity:0,staggerLevel:0,staticMultiplier:1+1/6,damageDealtPct:0,damageTakenPct:0,dynamicMultiplier:1,beforeRounding:35,damage:35});
   assert.deepEqual([hit.damage,hit.absorbed,hit.hpLoss,hit.hp],[35,5,30,0]);
   const clash=run([attack(20,[1]),attack(5,[1])]);
-  assert.equal(of(clash,'hit')[0].breakdown.clash,0.06);
-  assert.equal(of(clash,'hit')[0].damage,21);
+  assert.equal(of(clash,'hit')[0].breakdown.clash,0.03);
+  assert.equal(of(clash,'hit')[0].damage,20);
+});
+
+test('un intercambio da +3% sin bono inicial y 2 da +6%', () => {
+  const {coinDamage} = require('../juego/rules/moon-system/fh-moon-duel.js');
+  assert.deepEqual([0,1,2].map(count=>coinDamage(100,10,10,count)),[100,103,106]);
+});
+
+test('los porcentajes se suman antes de multiplicar y la guardia absorbe después', () => {
+  const result=run([attack(30,[1]),guard(8,[1])],
+    [unit({offenseLevel:15,damageDealtPct:50}),unit({damageTakenPct:-30})]);
+  const [hit]=of(result,'hit');
+  assert.equal(hit.breakdown.dynamicMultiplier,1.2);
+  assert.equal(hit.breakdown.damageDealtPct,50);
+  assert.equal(hit.breakdown.damageTakenPct,-30);
+  assert.deepEqual([hit.damage,hit.absorbed,hit.hpLoss],[42,8,30]);
+  const none=run([attack(30,[1]),wait],
+    [unit({damageDealtPct:-80}),unit({damageTakenPct:-100})]);
+  assert.equal(of(none,'hit')[0].damage,0);
+  assert.throws(()=>run([wait,wait],[unit({damageTakenPct:NaN}),unit()]),/Duelo Moon inválido/);
 });
