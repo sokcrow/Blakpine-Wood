@@ -1,0 +1,1 @@
+(function(root){'use strict';root.FH_DND_OVERHEAD_TEXT=Object.freeze({title:'Tu personaje · combate',ac:'CA',summary:(c,showAc)=>c.name+'. Puntos de golpe: '+c.hp+' de '+c.maxHp+'. Puntos de golpe temporales: '+c.temporaryHp+(showAc?'. Clase de armadura: '+c.armorClass:'')});})(typeof globalThis!=='undefined'?globalThis:this);
