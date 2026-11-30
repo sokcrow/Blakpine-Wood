@@ -12,7 +12,7 @@
   const el=(tag,cls,txt)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=String(txt);return n;};
   const result=el('aside','dnd-roll-result'),badge=el('strong','dnd-roll-result-die'),outcome=el('span','dnd-roll-outcome');
   result.hidden=true;result.setAttribute('role','status');result.append(badge,outcome);doc.body.append(result);
-  let dialog=null,until=0,closed=false;
+  let dialog=null,choice=null,until=0,closed=false,resultPosition=null;
   function tick(){
    if(closed)return;
    if(dialog?.phase==='rolling'){
@@ -33,14 +33,14 @@
     }
    }
    if(dialog?.phase==='resolved'){dialog.die3d?.draw({state:dialog.physical,success:dialog.value.success??dialog.value.hit,elapsed:now()-dialog.revealed});if(reduced()||now()-dialog.revealed>=1200)finish();}
-   const p=readHead(),visible=now()<until&&p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
+   const p=resultPosition?resultPosition():readHead(),visible=now()<until&&p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
    result.hidden=!visible;if(visible){result.style.left=p.x+'px';result.style.top=(p.y-48)+'px';}
   }
-  function show(label,value){
+  function show(label,value,{outcomeOnly=false,position=null}={}){
    if(closed||!value||typeof(value.success??value.hit)!=='boolean')return;
    const success=value.success??value.hit;
    result.className='dnd-roll-result '+(success?'is-success':'is-failure');
-   badge.textContent=String(value.total);outcome.textContent=(success?'✓ ':'✕ ')+(success?T.success:T.failure);
+   resultPosition=position;badge.hidden=outcomeOnly;badge.textContent=outcomeOnly?'':String(value.total);outcome.textContent=(success?'✓ ':'✕ ')+(success?T.success:T.failure);
    until=now()+3800;tick();
   }
   function dismiss(){
@@ -48,10 +48,10 @@
    const {overlay,previous,overflow,key}=dialog;doc.removeEventListener('keydown',key,true);overlay.remove();doc.body.style.overflow=overflow;
    dialog=null;opened--;previous?.focus?.();
   }
-  function finish(){if(!dialog)return;const d=dialog;dismiss();if(d.value)show(d.spec.label||T.title,d.value);}
-  function cancelRoll(){if(dialog?.phase==='resolved')finish();else dismiss();}
+  function finish(){if(!dialog)return;const d=dialog;dismiss();if(d.value)show(d.spec.label||T.title,d.value,{outcomeOnly:d.spec.outcomeOnly===true});}
+  function cancelRoll(){if(dialog?.phase==='resolved')finish();else {const cancel=dialog?.spec.onCancel;dismiss();cancel?.();}}
   function request(spec,execute){
-   if(closed||dialog||opened)return false;
+   if(closed||dialog||choice||opened)return false;
    const p=preview(spec),previous=doc.activeElement,overflow=doc.body.style.overflow;
    const overlay=el('div','dnd-roll-overlay'),panel=el('section','dnd-roll-panel'),title=el('h2','',spec.label||T.title),formula=el('p','dnd-roll-formula','D20 '+(p.modifier>=0?'+':'')+p.modifier);
    panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label',T.title);
@@ -81,7 +81,22 @@
    const key=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();cancelRoll();}else if(e.key==='Tab'){e.preventDefault();(roll.disabled?cancel:doc.activeElement===roll?cancel:roll).focus();}};
    dialog={overlay,previous,overflow,key,phase:'ready',simulation,die3d,panel,roll,formula,hint,error,cancel,spec,execute};opened++;doc.addEventListener('keydown',key,true);doc.body.style.overflow='hidden';doc.body.append(overlay);roll.focus();return true;
   }
-  return Object.freeze({request,show,tick,close(){if(closed)return;dismiss();closed=true;result.remove();}});
+  function choose(options,onChoose,onCancel=()=>{}){
+   if(closed||dialog||choice||opened||!Array.isArray(options)||!options.length)return false;
+   const overlay=el('div','dnd-roll-overlay'),panel=el('section','dnd-roll-panel'),select=el('select','dnd-choice-select'),confirm=el('button','',T.continue),cancel=el('button','',T.cancel);
+   panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label',T.choice);
+   select.setAttribute('aria-label',T.skill);
+   for(const option of options){const node=el('option','',option.label);node.value=option.id;select.append(node);}
+   select.value=options[0].id;confirm.type=cancel.type='button';
+   const previous=doc.activeElement,overflow=doc.body.style.overflow;
+   function dismissChoice(){doc.removeEventListener('keydown',key,true);overlay.remove();doc.body.style.overflow=overflow;choice=null;opened--;previous?.focus?.();}
+   function cancelChoice(){dismissChoice();onCancel();}
+   const key=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();cancelChoice();}else if(e.key==='Tab'){e.preventDefault();const order=[select,confirm,cancel],i=order.indexOf(doc.activeElement);order[(i+(e.shiftKey?2:1))%3].focus();}};
+   confirm.addEventListener('click',()=>{const id=select.value;dismissChoice();onChoose(id);});cancel.addEventListener('click',cancelChoice);
+   panel.append(el('h2','',T.choice),select,confirm,cancel);overlay.append(panel);
+   choice={cancel:cancelChoice};opened++;doc.addEventListener('keydown',key,true);doc.body.style.overflow='hidden';doc.body.append(overlay);select.focus();return true;
+  }
+  return Object.freeze({request,choose,show,tick,close(){if(closed)return;choice?.cancel();if(dialog?.phase!=='resolved')dialog?.spec.onCancel?.();dismiss();closed=true;result.remove();}});
  }
  return Object.freeze({create,preview,hue,isOpen:()=>opened>0});
 });

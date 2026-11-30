@@ -69,18 +69,16 @@ test('habilidad/salvación usan caras físicas, incluida ventaja, sin consumir o
   assert.throws(()=>sheet.testD20(p,kind,id,{dc:15,dice:[2],advantage:true,random}));
  }
 });
-test('motor: cara física llega a prueba y ataque; solo daño usa RNG; revisión/alcance se revalidan',()=>{
+test('motor: focus usa cara física; ataque y salvación resuelven sin modal; alcance se revalida',()=>{
  let prepared,calls=0,hits=0,writes=0,reachable=true;
  globalThis.FHDndRollUI={create:()=>({request:(spec,run)=>{prepared={spec,run};return true;},tick(){},close(){}})};globalThis.FH_DND_ROLL_TEXT={invalid:'Inválido'};
  const state={dnd:Combat.initialState(sheet.createPilot())};
  const session=Engine.create({document:{},gameState:state,identity:{characterId:'self',rulesetId:'dnd'},sessionId:'physical',readPlayer:()=>({}),readMinute:()=>0,save(){writes++;},notice(){},random:()=>{calls++;return .5;},targetPort:{read:id=>id==='dummy'?{id,type:'training_dummy'}:null,list:()=>[{id:'dummy',type:'training_dummy'}],canAttack:()=>reachable,receiveHit(){hits++;}}});
  try{
   session.rollSkill('perception',15);const skill=prepared.run([17]);assert.equal(skill.roll,17);assert.equal(calls,0);
-  session.rollSave('str',15,{advantage:true});assert.equal(prepared.run([3,18]).roll,18);assert.equal(calls,0);
-  session.attack('dummy');const miss=prepared.run([1]);assert.equal(miss.roll,1);assert.equal(miss.hit,false);assert.equal(calls,1);
-  session.attack('dummy');const hit=prepared.run([19]);assert.equal(hit.roll,19);assert.equal(hit.hit,true);assert.equal(calls,2);assert.equal(hits,2);
-  session.attack('dummy');const critical=prepared.run([20]);assert.equal(critical.roll,20);assert.equal(critical.critical,true);assert.equal(calls,4);assert.equal(hits,3);
-  session.attack('dummy');reachable=false;assert.equal(prepared.run([20]),null);assert.equal(calls,4);const before=writes;
+  const save=session.rollSave('str',15,{advantage:true});assert.equal(save.roll,11);assert.equal(calls,2);
+  const attack=session.attack('dummy');assert.equal(attack.roll,11);assert.equal(attack.hit,true);assert.equal(calls,4);assert.equal(hits,1);
+  reachable=false;assert.equal(session.attack('dummy'),null);assert.equal(calls,4);const before=writes;
   session.rollSkill('perception',15);state.dnd.revision++;assert.equal(prepared.run([20]),null);assert.equal(calls,4);assert.equal(writes,before);
  }finally{session.close();delete globalThis.FHDndRollUI;delete globalThis.FH_DND_ROLL_TEXT;}
 });

@@ -58,7 +58,8 @@ test('motor conectado al diálogo: cero dados al preparar y al cancelar; tirada 
  for(let i=0;i<120;i++)session.tick();assert.equal(prepared,undefined);assert.equal(randomCalls,0);
  assert.equal(session.rollSkill('perception',15),true);assert.equal(randomCalls,0);assert.equal(prepared.spec.dc,15);
  const r=prepared.run();assert.equal(randomCalls,1);assert.equal(r.roll,11);
- session.rollSave('str',12);state.dnd.revision++;assert.equal(prepared.run(),null);assert.equal(randomCalls,1);
+ assert.equal(session.rollSave('str',12).kind,'save');assert.equal(randomCalls,2);
+ session.rollSkill('perception',12);state.dnd.revision++;assert.equal(prepared.run(),null);assert.equal(randomCalls,2);
  session.close();assert.ok(closed);delete globalThis.FHDndRollUI;delete globalThis.FH_DND_ROLL_TEXT;
 });
 test('navegador sin dado cargado no hace una tirada automática',()=>{
@@ -68,19 +69,18 @@ test('navegador sin dado cargado no hace una tirada automática',()=>{
 });
 test('motor ensamblado carga dado antes del motor y bloquea movimiento durante el diálogo',()=>{
  const {html}=require('./helpers/forest-engine.cjs')();const patched=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
- assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-energetic-d20')<patched.indexOf('fh-dnd-engine.js?v=20261130-energetic-d20'));
- assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-energetic-d20')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-energetic-d20'));
- assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-energetic-d20')<patched.indexOf('fh-dnd-roll-ui.js?v=20261130-energetic-d20'));
- assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-energetic-d20'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
+ assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-focus-combat')<patched.indexOf('fh-dnd-engine.js?v=20261130-focus-combat'));
+ assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-focus-combat')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-focus-combat'));
+ assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-focus-combat')<patched.indexOf('fh-dnd-roll-ui.js?v=20261130-focus-combat'));
+ assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-focus-combat'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
 });
-test('ataque manual: probabilidad de práctica y daño se resuelven solo al confirmar',()=>{
- const Engine=require('../juego/rules/dnd/fh-dnd-engine.js'),Combat=require('../juego/rules/dnd/fh-dnd-combat.js');let prepared,used=0,writes=0,hits=0,reachable=true;
- globalThis.FHDndRollUI={create:()=>({request:(spec,run)=>{prepared={spec,run};return true;},tick(){},close(){}})};globalThis.FH_DND_ROLL_TEXT=T;
+test('ataque automático aplica una vez sin diálogo; alcance sigue siendo obligatorio',()=>{
+ const Engine=require('../juego/rules/dnd/fh-dnd-engine.js'),Combat=require('../juego/rules/dnd/fh-dnd-combat.js');let requests=0,used=0,writes=0,hits=0,reachable=true;
+ globalThis.FHDndRollUI={create:()=>({request(){requests++;},show(){},tick(){},close(){}})};globalThis.FH_DND_ROLL_TEXT=T;
  const state={dnd:Combat.initialState(sheet.createPilot())};
  const session=Engine.create({document:{},gameState:state,identity:{characterId:'self',rulesetId:'dnd'},sessionId:'attack-roll',readPlayer:()=>({}),readMinute:()=>0,save(){writes++;},notice(){},random:()=>{used++;return .5;},targetPort:{read:id=>id==='dummy'?{id,type:'training_dummy'}:null,list:()=>[{id:'dummy',type:'training_dummy'}],canAttack:()=>reachable,receiveHit(){hits++;}}});
- assert.equal(session.attack('dummy'),true);assert.equal(used,0);assert.equal(prepared.spec.dc,10);assert.equal(prepared.spec.attack,true);
- const result=prepared.run();assert.equal(result.hit,true);assert.equal(used,2);assert.equal(writes,1);assert.equal(hits,1);
- session.attack('dummy');reachable=false;assert.equal(prepared.run(),null);assert.equal(used,2);assert.equal(hits,1);
+ const result=session.attack('dummy');assert.equal(result.hit,true);assert.equal(used,2);assert.equal(writes,1);assert.equal(hits,1);assert.equal(requests,0);
+ reachable=false;assert.equal(session.attack('dummy'),null);assert.equal(used,2);assert.equal(hits,1);
  session.close();delete globalThis.FHDndRollUI;delete globalThis.FH_DND_ROLL_TEXT;
 });
 test('lanzamiento manual, cancelación durante el movimiento y ecuación al detenerse',()=>{
@@ -133,4 +133,16 @@ test('CD seguida de porcentaje sin etiquetas visibles ni explicación redundante
  assert.equal(panel.children[dc].textContent,'CD 15');assert.equal(chance.className,'dnd-roll-chance');assert.equal(chance.textContent,'40 %');
  assert.equal(chance.attrs['aria-label'],'Probabilidad de éxito: 40 %');
  assert.ok(!nodes(panel).some(n=>/Probabilidad|Incluye característica/.test(n.textContent)));ui.close();
+});
+test('Choice Throw elige antes del dado; cancelar y Escape notifican sin ejecutar',()=>{
+ const {document,listeners}=dom();let selected=null,cancelled=0;const ui=createUI({document,text:T});
+ assert.equal(ui.choose([{id:'athletics',label:'Atletismo'},{id:'acrobatics',label:'Acrobacias'}],id=>selected=id,()=>cancelled++),true);
+ assert.equal(UI.isOpen(),true);assert.equal(ui.request({modifier:0,dc:12,knownDifficulty:true},()=>{}),false);
+ const select=nodes(document.body).find(n=>n.className==='dnd-choice-select');select.value='acrobatics';nodes(document.body).find(n=>n.textContent===T.continue).click();assert.equal(selected,'acrobatics');assert.equal(UI.isOpen(),false);
+ ui.choose([{id:'perception',label:'Percepción'}],()=>{},()=>cancelled++);listeners.keydown({key:'Escape',preventDefault(){},stopPropagation(){}});assert.equal(cancelled,1);assert.equal(UI.isOpen(),false);ui.close();
+});
+test('focus terminado muestra solo éxito o fallo, ni siquiera el total propio',()=>{
+ const {document}=dom();let clock=0;const ui=createUI({document,text:T,now:()=>clock,readHead:()=>({x:20,y:150})});
+ ui.request({modifier:3,dc:12,knownDifficulty:true,outcomeOnly:true},()=>({roll:12,total:15,modifier:3,success:true}));nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20').click();clock=1000;ui.tick();clock=2200;ui.tick();
+ const result=nodes(document.body).find(n=>n.className==='dnd-roll-result is-success');assert.equal(result.children[0].hidden,true);assert.equal(result.children[0].textContent,'');assert.equal(result.children[1].textContent,'✓ ÉXITO');ui.close();
 });

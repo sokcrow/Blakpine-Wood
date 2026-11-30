@@ -101,7 +101,7 @@
    hitDice:{sides:10,total:1,available:1},
    attacks:[
     {id:'flail',name:'Mayal',ability:'str',damageCount:1,damageDie:8,damageType:'bludgeoning',rangeFt:5,proficient:true},
-    {id:'greatsword',name:'Espadón',ability:'str',damageCount:2,damageDie:6,damageType:'slashing',rangeFt:5,proficient:true},
+    {id:'greatsword',name:'Espadón',ability:'str',heavy:true,damageCount:2,damageDie:6,damageType:'slashing',rangeFt:5,proficient:true},
     {id:'javelin',name:'Jabalina',ability:'str',damageCount:1,damageDie:6,damageType:'piercing',rangeFt:30,longRangeFt:120,proficient:true}
    ],
    activeAttackId:'flail',
@@ -134,15 +134,38 @@
    Array.isArray(p.conditions)&&int(p.exhaustion,0,6)&&
    (p.spellcasting===null||typeof p.spellcasting==='object');
  }
- function attack(sheet,id=sheet.activeAttackId){
+ // One damage descriptor serves weapons, configured traits and configured spells.
+ function damageRange({damageCount,damageDie,damageBonus=0}={}){
+  if(!int(damageCount,1,100)||!int(damageDie,2,100)||!int(damageBonus,-100,100))throw Error('DND_DAMAGE_INVALID');
+  return Object.freeze({min:Math.max(0,damageCount+damageBonus),max:Math.max(0,damageCount*damageDie+damageBonus),
+   dice:damageCount+'D'+damageDie+(damageBonus===0?'':(damageBonus>0?' + ':' − ')+Math.abs(damageBonus))});
+ }
+ function attack(sheet,id=sheet.activeAttackId,{offHand=false}={}){
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
   const weapon=sheet.attacks.find(x=>x.id===id);
   if(!weapon)throw Error('DND_WEAPON_UNKNOWN');
-  const m=modifier(sheet.abilities[weapon.ability]);
-  return Object.freeze({id,weaponName:weapon.name,hitDie:20,
+  const ability=weapon.finesse===true?(sheet.abilities.dex>sheet.abilities.str?'dex':'str'):weapon.ability;
+  const m=modifier(sheet.abilities[ability]);
+  const damageBonus=offHand&&weapon.offHandModifier!==true?Math.min(0,m):m;
+  return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
+   disadvantage:weapon.heavy===true&&sheet.abilities[weapon.ranged===true?'dex':'str']<13,
    attackBonus:m+(weapon.proficient?proficiency(sheet.level):0),
-   damageBonus:m,damageCount:weapon.damageCount,damageDie:weapon.damageDie,
+   damageBonus,damageCount:weapon.damageCount,damageDie:weapon.damageDie,
+   range:damageRange({...weapon,damageBonus}),
+   offHand:!offHand&&weapon.light===true?attack(sheet,id,{offHand:true}):null,
    damageType:weapon.damageType,rangeFt:weapon.rangeFt,longRangeFt:weapon.longRangeFt||null});
+ }
+ function damageEntries(sheet){
+  const entries=[];
+  // Explicit descriptors only: do not guess spell formulas from names or free text.
+  for(const [kind,list]of [['trait',sheet.features?.damage],['spell',sheet.spellcasting?.spells]]){
+   if(!Array.isArray(list))continue;
+   for(const entry of list){
+    if(!entry||typeof entry.name!=='string')continue;
+    try{entries.push(Object.freeze({...entry,kind,range:damageRange(entry)}));}catch{}
+   }
+  }
+  return entries;
  }
  function overview(sheet){
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
@@ -156,8 +179,8 @@
    skills:Object.fromEntries(Object.keys(SKILLS).map(id=>[id,bonus(sheet,'skill',id)])),
    passivePerception:10+bonus(sheet,'skill','perception'),
    attacks:sheet.attacks.map(w=>attack(sheet,w.id)),
-   features:sheet.features,spellcasting:sheet.spellcasting});
+   damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
  return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,rollD20,testD20,
-  createCharacter,createUnassigned,createPilot,valid,attack,overview});
+  createCharacter,createUnassigned,createPilot,valid,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,disadvantage}),overview});
 });

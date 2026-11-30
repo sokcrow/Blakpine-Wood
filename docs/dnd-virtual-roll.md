@@ -25,3 +25,59 @@ El dado usa la misma geometría 3D tanto para colisiones como para perspectiva, 
 Se incluye `juego/vendor/cannon-es-0.20.0.js`, fijado a cannon-es 0.20.0 (MIT). Fuente: https://registry.npmjs.org/cannon-es/-/cannon-es-0.20.0.tgz, archivo `package/dist/cannon-es.cjs.js`. La licencia original acompaña al recurso. Se envuelve el build CJS para exponer `FHDndCannon` en navegador y se sustituye la referencia Node a `perf_hooks` por `globalThis.performance`; el algoritmo físico se conserva. No depende de una CDN durante la partida.
 
 Esta dependencia es necesaria para contactos entre poliedros convexos, impulsos, fricción y reposo: el resultado debe surgir del movimiento visible en lugar de una secuencia animada y una tirada independiente. Se usa paso fijo de 1/240 s, como máximo 0,1 s acumulado por actualización, y la simulación se abandona al cerrar el diálogo. No se afirma haber medido rendimiento en un teléfono físico.
+
+## Focus, Choice Throw y combate (2026-11-30)
+
+Los ataques y `rollSave` se resuelven de inmediato por el coordinador/reglamento,
+con resultado sobre la cabeza y daño por el único escritor existente. No abren
+el modal ni hacen esperar la animación. La integración del mapa sigue limitada al
+blanco de entrenamiento; no se incorpora IA ni un puerto de criaturas en este cambio.
+
+`FHDndFocus.create()` es un director **en el mismo proceso**. El host de confianza
+lo entrega como `focusDirector` a cada `FHDndEngine.create`. `request({players,
+choices,dc,...})` admite IDs conectados y habilidades de la lista del reglamento.
+Una opción abre focus; varias abren Choice Throw antes de preparar el dado.
+La habilidad elegida se valida de nuevo contra las opciones del DM. Cancelar,
+desconectarse o cambiar revisión invalida la petición sin resolverla. El evento
+público contiene exclusivamente `requestId`, `characterId` y `success`; no transporta
+CD, modificadores, dado, total, ficha ni habilidad elegida. Cada visor proyecta el
+resultado con `readActorHead(id)`; sin posición válida se oculta.
+
+No se usa `postMessage` para atribuir permisos de DM. No existe en este repositorio
+un servidor multijugador/autoridad DM: esta API no implementa conexión entre equipos
+ni debe conectarse directamente a mensajes de clientes sin autenticación y resolución
+autoritativa. La demo `tests/fixtures/dnd-focus-preview.html` conecta tres motores
+reales en iframes de una sola página, con datos de ejemplo y sin guardados.
+
+`rollSkill` se conserva como prueba manual local del panel de ficha para compatibilidad;
+las solicitudes del DM entran por el director. Solo las solicitudes focus del director
+se comparten con sus observadores.
+
+## Daño y conocimiento del objetivo
+
+`FHDndSheet.damageRange({damageCount,damageDie,damageBonus})` calcula mínimo/máximo
+con suelo cero y notación clásica. La ficha muestra rango subrayado; tooltip nativo
+en escritorio y botón accesible al tocar/teclado. `dnd.preferences.damageNotation`
+es opcional: `range` por defecto o `dice` para invertir principal y tooltip; se guarda
+con el estado D&D existente sin migración de mapas.
+
+Armas: `ability` define la característica. `finesse:true` usa el mejor de FUE/DES
+cada vez que se lee la ficha. `light:true` habilita la descripción de secundaria,
+sin modificador positivo salvo `offHandModifier:true`; el modificador negativo se
+conserva. Esto describe el rango: no implementa todavía una acción adicional ni
+valida pares de equipo. `heavy:true` exige FUE 13 (`ranged:true`: DES 13); por debajo,
+el coordinador tira dos D20 y conserva el menor. El crítico usa ese dado conservado.
+
+Rasgos y hechizos configurados: `features.damage` y `spellcasting.spells` aceptan
+listas de `{id?,name,damageCount,damageDie,damageBonus?,damageType?}`. Se muestran
+antes de activar ninguna acción y comparten el mismo formateador. No se adivinan
+fórmulas desde texto libre; no se añade todavía catálogo de conjuros, escalado de
+ranura/nivel ni ejecución automática de Ataque furtivo o Bola de fuego.
+
+El bestiario opcional es `{carried:true,entries:{[targetId]:{armorClass}}}` en el estado
+D&D. Sin llevarlo o sin entrada válida, `targetInfo` no devuelve probabilidad ni CA.
+Con conocimiento explícito, actualiza el porcentaje según arma, bono y desventaja.
+No aprende CA desde impactos/fallos ni consulta CA secreta para mostrarla. Esta entrega
+lee registros configurados; el sistema de estudio, adquisición del libro y criaturas
+del mapa está pendiente. Ejemplos SRD 5.2.1: hacha a dos manos 1D12, estoque 1D8,
+Pesada con umbral 13; Bola de fuego base 8D6 (8–48), sin bono de característica.

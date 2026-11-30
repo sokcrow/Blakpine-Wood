@@ -247,7 +247,7 @@ test('HUD: objetivo, ataques y habilidades y salvaciones DnD funcionan por botó
  assert.equal(ability.children[3].textContent,'Modificador');
  assert.equal(ability.children[4].textContent,'Puntuación 17');
  const weapon=nodes.find(e=>e.className==='dnd-weapon');
- assert.equal(weapon.children[1].textContent,'Daño 1d8+3');
+ assert.equal(weapon.children[1].textContent,'Daño');assert.equal(weapon.children[2].textContent,'4 – 11');
  const bonus=nodes.find(e=>e.className==='dnd-attack-bonus');
  assert.equal(bonus.children[0].textContent,'Ataque');
  assert.equal(bonus.children[1].textContent,'+5');

@@ -113,3 +113,8 @@ body.fh-player-menu-ready #fhPlayerMenuDetail .fh-dnd-status .fh-dnd-clock {disp
   .fh-dnd-status .dnd-group-title {margin-bottom:6px}
 }
 @media(prefers-reduced-motion:reduce) {.fh-dnd-status button {transition:none}}
+.fh-dnd-status .dnd-damage-value{position:relative;justify-self:start;border:0;border-radius:0;background:none;color:var(--dnd-accent);font:inherit;text-decoration:underline dotted;text-underline-offset:.23em;cursor:help;padding:3px 0;min-height:32px}
+.fh-dnd-status .dnd-damage-value:focus-visible{outline:1px solid white;outline-offset:3px}
+.fh-dnd-status .dnd-damage-tooltip{position:absolute;z-index:3;bottom:100%;left:0;white-space:nowrap;padding:8px;background:#080808;border:1px solid #eee;color:#fff;font-size:14px;text-decoration:none}
+.fh-dnd-status .dnd-damage-tooltip[hidden]{display:none}
+.fh-dnd-status .dnd-target-info{font-size:13px;margin:0;color:var(--dnd-muted)}
