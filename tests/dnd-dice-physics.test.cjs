@@ -106,6 +106,7 @@ test('la cámara mantiene visibles las caras mientras avanzan y rebotan uno o do
    const state=sim.step(1/120);
    if(j%15===0||state.phase==='settled')for(const view of G.physicalScene(state).views||[G.physicalScene(state)]){
     const [x,y,w,h]=view.clip||[0,0,360,270];
+    const xs=view.faces.flatMap(f=>f.points.map(p=>p[0]));assert.ok(Math.max(...xs)-Math.min(...xs)>50,'La cara debe permanecer legible');
     for(const face of view.faces)for(const p of face.points){assert.ok(p[0]>=x&&p[0]<=x+w);assert.ok(p[1]>=y&&p[1]<=y+h);}
    }
    if(state.phase!=='rolling')break;

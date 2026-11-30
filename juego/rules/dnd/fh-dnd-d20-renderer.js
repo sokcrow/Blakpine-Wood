@@ -36,10 +36,12 @@
    });
    return {views,faces:views.flatMap(v=>v.faces),floor:[],grid:[]};
   }
-  const height=size*.75,centerX=0,centerZ=0,sin=Math.sin(Math.PI*55/180),cos=Math.cos(Math.PI*55/180),focal=size*.94;
-  const body=state.bodies[0],p=body.position,depth=sin*p[1]+cos*p[2]+state.radius;
-  // Keep a fixed view of the floor so the throw travels across it; zoom out only to prevent clipping.
-  const distance=Math.max(6,depth+(Math.abs(p[0])+state.radius)*focal/(size*(state.viewFraction||1)/2-10),depth+(Math.abs(-cos*p[1]+sin*p[2])+state.radius)*focal/(height*.4-10));
+  const height=size*.75,sin=Math.sin(Math.PI*55/180),cos=Math.cos(Math.PI*55/180),focal=size*.94;
+  const body=state.bodies[0],p=body.position,fraction=state.viewFraction||1,travel=1.2*fraction;
+  // A fixed travel zone reveals the throw. Pan only beyond it, keeping the die large enough to read.
+  const centerX=p[0]-Math.max(-travel,Math.min(travel,p[0])),centerZ=p[2]-Math.max(-.5,Math.min(.5,p[2]));
+  const x=p[0]-centerX,z=p[2]-centerZ,depth=sin*p[1]+cos*z+state.radius;
+  const distance=Math.max(6,depth+(Math.abs(x)+state.radius)*focal/(size*fraction/2-10),depth+(Math.abs(-cos*p[1]+sin*z)+state.radius)*focal/(height*.4-10));
   const view=p=>{const x=p[0]-centerX,y=p[1],z=p[2]-centerZ;return [x,-cos*y+sin*z,sin*y+cos*z];};
   const normalView=n=>[n[0],-cos*n[1]+sin*n[2],sin*n[1]+cos*n[2]];
   const screen=p=>{const v=view(p),k=focal/(distance-v[2]);return [size/2+v[0]*k,height*.6+v[1]*k];};
@@ -55,9 +57,9 @@
     list.push({number:f.number,normal:n,depth:cv[2],points:f.ids.map(id=>screen(world(vertices[id]))),center:point,basis,upper:state.dice?.[index]===f.number});
    }
   });
-  const extent=distance*.8,left=-extent,right=extent,back=-extent,front=extent,grid=Array.from({length:2*Math.ceil(extent)+1},(_,i)=>i-Math.ceil(extent));
+  const extent=distance*.8,left=centerX-extent,right=centerX+extent,back=centerZ-extent,front=centerZ+extent,grid=Array.from({length:2*Math.ceil(extent)+1},(_,i)=>i-Math.ceil(extent));
   const ground=view([p[0],0,p[2]]),shadow={center:screen([p[0],0,p[2]]),radius:Math.max(3,focal*state.radius*.55/(distance-ground[2])),opacity:.5/(1+p[1])};
-  return {faces:list.sort((a,b)=>a.depth-b.depth),shadows:[shadow],floor:[[left,0,back],[right,0,back],[right,0,front],[left,0,front]].map(screen),grid:grid.flatMap(n=>[[[n,0,back],[n,0,front]].map(screen),[[left,0,n],[right,0,n]].map(screen)])};
+  return {faces:list.sort((a,b)=>a.depth-b.depth),shadows:[shadow],floor:[[left,0,back],[right,0,back],[right,0,front],[left,0,front]].map(screen),grid:grid.flatMap(n=>[[[Math.floor(centerX)+n,0,back],[Math.floor(centerX)+n,0,front]].map(screen),[[left,0,Math.floor(centerZ)+n],[right,0,Math.floor(centerZ)+n]].map(screen)])};
  }
  function create({document:doc,host,size=160,pixelRatio=1}={}){
   const canvas=doc.createElement('canvas');let ctx;try{ctx=canvas.getContext?.('2d');}catch{}
