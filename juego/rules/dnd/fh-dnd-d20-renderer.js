@@ -31,13 +31,15 @@
   if(state.bodies.length>1){
    const width=size/state.bodies.length,move=(p,x)=>[p[0]+x,p[1]];
    const views=state.bodies.map((body,index)=>{
-    const view=physicalScene({...state,bodies:[body],dice:state.dice?[state.dice[index]]:null},size),x=index*width-(size-width)/2;
-    return {clip:[index*width,0,width,size*.75],floor:view.floor.map(p=>move(p,x)),grid:view.grid.map(line=>line.map(p=>move(p,x))),faces:view.faces.map(f=>({...f,points:f.points.map(p=>move(p,x)),center:move(f.center,x)}))};
+    const view=physicalScene({...state,viewFraction:1/state.bodies.length,bodies:[body],dice:state.dice?[state.dice[index]]:null},size),x=index*width-(size-width)/2;
+    return {clip:[index*width,0,width,size*.75],shadows:view.shadows.map(shadow=>({...shadow,center:move(shadow.center,x)})),floor:view.floor.map(p=>move(p,x)),grid:view.grid.map(line=>line.map(p=>move(p,x))),faces:view.faces.map(f=>({...f,points:f.points.map(p=>move(p,x)),center:move(f.center,x)}))};
    });
    return {views,faces:views.flatMap(v=>v.faces),floor:[],grid:[]};
   }
-  const height=size*.75,centerX=state.bodies.reduce((n,b)=>n+b.position[0],0)/state.bodies.length,centerZ=state.bodies.reduce((n,b)=>n+b.position[2],0)/state.bodies.length;
-  const sin=Math.sin(Math.PI*70/180),cos=Math.cos(Math.PI*70/180),distance=state.bodies.length===1?6:8,focal=size*.94;
+  const height=size*.75,centerX=0,centerZ=0,sin=Math.sin(Math.PI*55/180),cos=Math.cos(Math.PI*55/180),focal=size*.94;
+  const body=state.bodies[0],p=body.position,depth=sin*p[1]+cos*p[2]+state.radius;
+  // Keep a fixed view of the floor so the throw travels across it; zoom out only to prevent clipping.
+  const distance=Math.max(6,depth+(Math.abs(p[0])+state.radius)*focal/(size*(state.viewFraction||1)/2-10),depth+(Math.abs(-cos*p[1]+sin*p[2])+state.radius)*focal/(height*.4-10));
   const view=p=>{const x=p[0]-centerX,y=p[1],z=p[2]-centerZ;return [x,-cos*y+sin*z,sin*y+cos*z];};
   const normalView=n=>[n[0],-cos*n[1]+sin*n[2],sin*n[1]+cos*n[2]];
   const screen=p=>{const v=view(p),k=focal/(distance-v[2]);return [size/2+v[0]*k,height*.6+v[1]*k];};
@@ -53,8 +55,9 @@
     list.push({number:f.number,normal:n,depth:cv[2],points:f.ids.map(id=>screen(world(vertices[id]))),center:point,basis,upper:state.dice?.[index]===f.number});
    }
   });
-  const left=centerX-3.2,right=centerX+3.2,back=centerZ-2.4,front=centerZ+2.4;
-  return {faces:list.sort((a,b)=>a.depth-b.depth),floor:[[left,0,back],[right,0,back],[right,0,front],[left,0,front]].map(screen),grid:[-2,-1,0,1,2].flatMap(n=>[[[Math.floor(centerX)+n,0,back],[Math.floor(centerX)+n,0,front]].map(screen),[[left,0,Math.floor(centerZ)+n],[right,0,Math.floor(centerZ)+n]].map(screen)])};
+  const extent=distance*.8,left=-extent,right=extent,back=-extent,front=extent,grid=Array.from({length:2*Math.ceil(extent)+1},(_,i)=>i-Math.ceil(extent));
+  const ground=view([p[0],0,p[2]]),shadow={center:screen([p[0],0,p[2]]),radius:Math.max(3,focal*state.radius*.55/(distance-ground[2])),opacity:.5/(1+p[1])};
+  return {faces:list.sort((a,b)=>a.depth-b.depth),shadows:[shadow],floor:[[left,0,back],[right,0,back],[right,0,front],[left,0,front]].map(screen),grid:grid.flatMap(n=>[[[n,0,back],[n,0,front]].map(screen),[[left,0,n],[right,0,n]].map(screen)])};
  }
  function create({document:doc,host,size=160,pixelRatio=1}={}){
   const canvas=doc.createElement('canvas');let ctx;try{ctx=canvas.getContext?.('2d');}catch{}
@@ -71,6 +74,7 @@
     ctx.save();
     if(view.clip){ctx.beginPath();ctx.rect(...view.clip);ctx.clip();}
     if(view.floor){ctx.beginPath();view.floor.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle='#0c0c0c';ctx.fill();ctx.strokeStyle='#555';ctx.lineWidth=1;ctx.stroke();ctx.strokeStyle='#242424';for(const line of view.grid){ctx.beginPath();ctx.moveTo(...line[0]);ctx.lineTo(...line[1]);ctx.stroke();}}
+    for(const shadow of view.shadows||[]){ctx.beginPath();ctx.ellipse(...shadow.center,shadow.radius,shadow.radius*.35,0,0,Math.PI*2);ctx.fillStyle='rgba(0,0,0,'+shadow.opacity+')';ctx.fill();}
    for(const face of view.faces){
     const shade=Math.round(5+22*Math.max(0,dot(face.normal,unit([-.5,-.8,1]))));
     ctx.beginPath();face.points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle='rgb('+shade+','+shade+','+shade+')';ctx.fill();

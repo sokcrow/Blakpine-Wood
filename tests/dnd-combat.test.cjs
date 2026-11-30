@@ -300,3 +300,19 @@ test('Selección DnD conserva aislamiento frente a Legacy y Moon',()=>{
  assert.match(index,/isDnd\?await window\.FHDndCharacterManager\.ensureCharacter/);
  assert.match(index,/__dndCharacter:/);
 });
+test('HP temporal absorbe primero, el sobrante llega a HP y el cálculo no muta la ficha',()=>{
+ const p=sheet.createPilot();p.temporaryHp=8;const before=JSON.stringify(p);
+ assert.deepEqual(combat.absorbDamage(p,5),{hp:12,temporaryHp:3,absorbed:5,hpDamage:0});
+ assert.deepEqual(combat.absorbDamage(p,10),{hp:10,temporaryHp:0,absorbed:8,hpDamage:2});
+ assert.deepEqual(combat.absorbDamage(p,99),{hp:0,temporaryHp:0,absorbed:8,hpDamage:12});assert.equal(JSON.stringify(p),before);
+ assert.throws(()=>combat.absorbDamage(p,-1));assert.throws(()=>combat.absorbDamage({...p,temporaryHp:NaN},1));
+});
+test('ataque contra jugador con HP temporal resuelve absorción y derrota con HP real',()=>{
+ const p=sheet.createPilot();p.temporaryHp=8;const state=combat.initialState(p),actor=combat.combatant({hp:20,damageDie:20});
+ const run=damage=>combat.evaluate({rulesetId:'dnd',action:'attack',actionId:'pools',actor:{kind:'creature',id:'enemy'},target:{kind:'player',id:'hero'},dice:{hit:15,damage:[damage],criticalDamage:[]}},{actor,target:state.player},state);
+ // CA 17 requires a hit; use a +5 attack bonus.
+ actor.attackBonus=5;
+ const absorbed=run(5);assert.equal(absorbed.temporaryHpDamage,5);assert.equal(absorbed.hpDamage,0);assert.equal(absorbed.defeated,false);
+ const overflow=run(10);assert.equal(overflow.damage,10);assert.equal(overflow.temporaryHpDamage,8);assert.equal(overflow.hpDamage,2);assert.equal(overflow.defeated,false);
+ assert.equal(run(20).defeated,true);
+});

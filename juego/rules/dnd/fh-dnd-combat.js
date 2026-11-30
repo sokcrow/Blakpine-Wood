@@ -74,6 +74,14 @@
   if(sheet.valid(target)||validCombatant(target)||validTrainingTarget(target))return target.armorClass;
   throw Error('DND_TARGET_INVALID');
  }
+ // Pure HP pool accounting. The caller remains the only writer of the character.
+ function absorbDamage(target,amount){
+  const temporaryHp=target?.temporaryHp??0;
+  if(!integer(target?.hp,0,100000)||!integer(target?.maxHp,1,100000)||target.hp>target.maxHp||!integer(temporaryHp,0,100000))throw Error('DND_HP_INVALID');
+  if(!Number.isSafeInteger(amount)||amount<0)throw Error('DND_DAMAGE_INVALID');
+  const absorbed=Math.min(temporaryHp,amount),hpDamage=Math.min(target.hp,amount-absorbed);
+  return Object.freeze({hp:target.hp-hpDamage,temporaryHp:temporaryHp-absorbed,absorbed,hpDamage});
+ }
  function validRolls(values,number,sides){
   return Array.isArray(values)&&values.length===number&&values.every(n=>integer(n,1,sides));
  }
@@ -107,13 +115,14 @@
   let amount=immunities.includes(profile.damageType)?0:raw;
   if(resistances.includes(profile.damageType))amount=Math.floor(amount/2);
   if(vulnerabilities.includes(profile.damageType))amount*=2;
-  if(!dummy)amount=Math.min(target.hp,amount);
+  const pools=dummy?null:absorbDamage(target,amount);
+  if(pools)amount=pools.absorbed+pools.hpDamage;
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
    targetId:intent.target.id,hit,critical:hit&&crit,roll,total,armorClass:ac,
    damageRolls:[...damage,...(crit?critical:[])],damageType:profile.damageType,
-   damage:amount,defeated:!dummy&&target.hp>0&&amount>=target.hp});
+   damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,attackProfile,evaluate});
+  validCombatant,validTrainingTarget,rollDie,attackProfile,absorbDamage,evaluate});
 });
