@@ -16,18 +16,18 @@
   function tick(){
    if(closed)return;
    if(dialog?.phase==='rolling'){
-    const elapsed=now()-dialog.started;dialog.roll.textContent=String(1+(Math.floor(elapsed/55)*7)%20);
+    const elapsed=now()-dialog.started;if(dialog.die3d)dialog.die3d.draw({rolling:true,elapsed});else dialog.roll.textContent=String(1+(Math.floor(elapsed/55)*7)%20);
     if(reduced()||elapsed>=1000){
      const d=dialog;d.phase='settling';
      try{const value=d.execute();if(!value){d.phase='error';d.error.textContent=T.invalid;}else{
       d.value=value;d.revealed=now();d.phase='resolved';const success=value.success??value.hit;
       d.panel.className='dnd-roll-panel '+(success?'is-success':'is-failure');
-      d.roll.textContent=String(value.roll);d.formula.textContent=T.result(d.spec.label||T.title,{...value,modifier:value.modifier??value.total-value.roll});
+      if(d.die3d)d.die3d.draw({number:value.roll,success,elapsed:0});else d.roll.textContent=String(value.roll);d.formula.textContent=T.result(d.spec.label||T.title,{...value,modifier:value.modifier??value.total-value.roll});
       d.hint.textContent=success?T.success:T.failure;d.cancel.textContent=T.close;
      }}catch{d.phase='error';d.error.textContent=T.invalid;}
     }
    }
-   if(dialog?.phase==='resolved'&&(reduced()||now()-dialog.revealed>=1200))finish();
+   if(dialog?.phase==='resolved'){dialog.die3d?.draw({number:dialog.value.roll,success:dialog.value.success??dialog.value.hit,elapsed:now()-dialog.revealed});if(reduced()||now()-dialog.revealed>=1200)finish();}
    const p=readHead(),visible=now()<until&&p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
    result.hidden=!visible;if(visible){result.style.left=p.x+'px';result.style.top=(p.y-48)+'px';}
   }
@@ -57,10 +57,11 @@
    if(p.chance!==null)chance.style.color='hsl('+hue(p.chance)+' 70% 65%)';panel.append(chance);
    const roll=el('button','dnd-roll-die','D20'),cancel=el('button','dnd-roll-cancel',T.cancel),hint=el('p','dnd-roll-hint',T.hint),error=el('p','dnd-roll-error');
    error.setAttribute('role','alert');roll.type=cancel.type='button';roll.setAttribute('aria-label',T.roll);
+   const die3d=globalThis.FHDndD20Renderer?.create({document:doc,host:roll,size:160,pixelRatio:doc.defaultView?.devicePixelRatio||1})||null;
    roll.addEventListener('click',()=>{if(!dialog||roll.disabled)return;roll.disabled=true;dialog.phase='rolling';dialog.started=now();panel.className='dnd-roll-panel is-rolling';hint.textContent=T.rolling;cancel.focus();tick();});
    cancel.addEventListener('click',cancelRoll);panel.append(roll,hint,error,cancel);overlay.append(panel);
    const key=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();cancelRoll();}else if(e.key==='Tab'){e.preventDefault();(roll.disabled?cancel:doc.activeElement===roll?cancel:roll).focus();}};
-   dialog={overlay,previous,overflow,key,phase:'ready',panel,roll,formula,hint,error,cancel,spec,execute};opened++;doc.addEventListener('keydown',key,true);doc.body.style.overflow='hidden';doc.body.append(overlay);roll.focus();return true;
+   dialog={overlay,previous,overflow,key,phase:'ready',die3d,panel,roll,formula,hint,error,cancel,spec,execute};opened++;doc.addEventListener('keydown',key,true);doc.body.style.overflow='hidden';doc.body.append(overlay);roll.focus();return true;
   }
   return Object.freeze({request,show,tick,close(){if(closed)return;dismiss();closed=true;result.remove();}});
  }

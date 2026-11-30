@@ -63,8 +63,8 @@ test('navegador sin dado cargado no hace una tirada automática',()=>{
 });
 test('motor ensamblado carga dado antes del motor y bloquea movimiento durante el diálogo',()=>{
  const {html}=require('./helpers/forest-engine.cjs')();const patched=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
- assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261129-dice-motion')<patched.indexOf('fh-dnd-engine.js?v=20261129-dice-motion'));
- assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261129-dice-motion'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
+ assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-solid-d20')<patched.indexOf('fh-dnd-engine.js?v=20261130-solid-d20'));
+ assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-solid-d20'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
 });
 test('ataque manual: probabilidad de práctica y daño se resuelven solo al confirmar',()=>{
  const Engine=require('../juego/rules/dnd/fh-dnd-engine.js'),Combat=require('../juego/rules/dnd/fh-dnd-combat.js');let prepared,used=0,writes=0,hits=0,reachable=true;
@@ -88,4 +88,13 @@ test('giro visible antes de tirar, cancelación durante el giro y ecuación al d
 test('movimiento reducido resuelve sin giro ni espera adicional',()=>{
  const {document}=dom();let used=0;const ui=UI.create({document,text:T,reduced:()=>true,readHead:()=>({x:10,y:20})});ui.request({modifier:0,dc:10,knownDifficulty:true},()=>{used++;return {roll:3,total:3,success:false,modifier:0};});
  nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20').click();assert.equal(used,1);assert.equal(UI.isOpen(),false);assert.ok(nodes(document.body).some(n=>n.className==='dnd-roll-result is-failure'&&!n.hidden));ui.close();
+});
+test('el diálogo conserva el sólido durante el giro y termina en la cara real sin alterar el azar',()=>{
+ const {document}=dom(),baseCreate=document.createElement;const ctx=new Proxy({},{get:()=>()=>{}});
+ document.createElement=tag=>{const node=baseCreate(tag);if(tag==='canvas')node.getContext=()=>ctx;return node;};
+ globalThis.FHDndD20Renderer=require('../juego/rules/dnd/fh-dnd-d20-renderer.js');let clock=0,used=0;
+ const ui=UI.create({document,text:T,now:()=>clock});ui.request({modifier:2,dc:10,knownDifficulty:true},()=>{used++;return {roll:9,total:11,modifier:2,success:true};});
+ const canvas=nodes(document.body).find(n=>n.tagName==='CANVAS'),button=nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20');assert.ok(canvas);button.click();clock=500;ui.tick();assert.equal(canvas.attrs['data-phase'],'rolling');assert.equal(used,0);
+ clock=1000;ui.tick();assert.equal(used,1);assert.equal(canvas.attrs['data-face'],'9');assert.equal(canvas.attrs['data-phase'],'stopped');assert.ok(button.children.includes(canvas));
+ ui.close();delete globalThis.FHDndD20Renderer;
 });
