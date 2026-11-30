@@ -134,7 +134,7 @@
     bonus.append(el('span','',U.attackBonus),el('strong','',signed(attack.attackBonus)));
     row.append(el('span','dnd-stat-icon','⚔'),weapon,bonus);attacks.append(row);
    }
-   for(const entry of stats.damageEntries){const row=el('div','dnd-attack-row'),content=el('div','dnd-weapon');content.append(el('strong','',entry.name),el('small','',(entry.kind==='spell'?U.spell:U.trait)+' · '+(T.damageTypes?.[entry.damageType]||entry.damageType||U.damage)),damageNode(entry.range));row.append(content);attacks.append(row);}
+   for(const entry of stats.damageEntries){const row=el('div','dnd-attack-row dnd-effect-row'),content=el('div','dnd-weapon');content.append(el('strong','',entry.name),el('small','',(entry.kind==='spell'?U.spell:U.trait)+' · '+(T.damageTypes?.[entry.damageType]||entry.damageType||U.damage)),damageNode(entry.range));row.append(content);attacks.append(row);}
    const open=Array.from(host.querySelectorAll('details'),node=>node.open);
    host.replaceChildren(header,vital,el('h5','dnd-group-title',U.abilities),attrs,
     details,attacks);

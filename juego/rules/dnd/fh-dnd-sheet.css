@@ -118,3 +118,10 @@ body.fh-player-menu-ready #fhPlayerMenuDetail .fh-dnd-status .fh-dnd-clock {disp
 .fh-dnd-status .dnd-damage-tooltip{position:absolute;z-index:3;bottom:100%;left:0;white-space:nowrap;padding:8px;background:#080808;border:1px solid #eee;color:#fff;font-size:14px;text-decoration:none}
 .fh-dnd-status .dnd-damage-tooltip[hidden]{display:none}
 .fh-dnd-status .dnd-target-info{font-size:13px;margin:0;color:var(--dnd-muted)}
+
+.fh-dnd-status{container-type:inline-size}
+.fh-dnd-status .dnd-effect-row>.dnd-weapon{grid-column:1/-1}
+@container(max-width:560px){
+ .fh-dnd-status .dnd-sheet-abilities{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .fh-dnd-status .dnd-sheet-attacks,.fh-dnd-status .dnd-sheet-breakdown{grid-template-columns:minmax(0,1fr)}
+}
