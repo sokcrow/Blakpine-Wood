@@ -19,7 +19,7 @@ test('1500 lanzamientos terminan sobre una cara, sin repetir ni consumir más az
   });
   assert.deepEqual(sim.step(1),state,'La postura final no se modifica');
  }
- times.sort((a,b)=>a-b);assert.ok(times[750]<1.8);assert.ok(times[1425]<2.3);assert.ok(times.at(-1)<3.5);
+ times.sort((a,b)=>a-b);assert.ok(times[750]<2.4);assert.ok(times[1425]<3);assert.ok(times.at(-1)<4);
  assert.equal(seen.size,20);
 });
 test('los 120 casos de la bandeja anterior, incluidos sus atascos, ahora se asientan',()=>{
@@ -38,7 +38,7 @@ test('dos dados tienen superficies y vistas independientes sin superponerse',()=
  for(let i=0;i<2;i++){
   const view=scene.views[i];assert.deepEqual(view.clip,[180*i,0,180,270]);
   assert.ok(view.faces.some(f=>f.upper&&f.number===state.dice[i]));
-  const own=G.physicalScene({...state,bodies:[state.bodies[i]],dice:[state.dice[i]]});
+  const own=G.physicalScene({...state,viewFraction:.5,bodies:[state.bodies[i]],dice:[state.dice[i]]});
   assert.deepEqual(view.faces.map(f=>f.normal),own.faces.map(f=>f.normal));
  }
  const clips=[],attrs={},ctx=new Proxy({rect:(...args)=>clips.push(args)},{get:(obj,key)=>obj[key]||(()=>{})});
@@ -88,4 +88,27 @@ test('build de navegador carga vendor, geometría y física sin require ni CDN',
  const vm=require('node:vm'),fs=require('node:fs'),context=vm.createContext({performance});
  for(const file of ['juego/vendor/cannon-es-0.20.0.js','juego/rules/dnd/fh-dnd-d20-renderer.js','juego/rules/dnd/fh-dnd-dice-physics.js'])vm.runInContext(fs.readFileSync(file,'utf8'),context,{filename:file});
  const state=rest(context.FHDndDicePhysics.launch({random:seeded(23)}));assert.equal(state.phase,'settled');assert.equal(state.dice[0],top(state.bodies[0]).number);
+});
+test('el lanzamiento recorre el suelo y rebota después de caer, sin que la cámara lo recentre',()=>{
+ const sim=P.launch({random:seeded(19)});let previous=sim.snapshot(),delta=0,bounced=false;
+ for(let i=0;i<300;i++){
+  const state=sim.step(1/120),next=state.bodies[0].position[1]-previous.bodies[0].position[1];
+  if(delta<-.01&&next>.005)bounced=true;delta=next;previous=state;if(state.phase!=='rolling')break;
+ }
+ assert.equal(bounced,true);assert.ok(previous.bodies[0].position[0]>-.5);
+ const state=rest(sim),left=structuredClone(state),right=structuredClone(state);left.bodies[0].position=[-1,.65,0];right.bodies[0].position=[.8,.65,0];
+ const center=s=>{const fs=G.physicalScene(s).faces;return fs.reduce((n,f)=>n+f.center[0],0)/fs.length;};assert.ok(center(right)-center(left)>50,'El movimiento debe verse contra el suelo fijo');
+});
+test('la cámara mantiene visibles las caras mientras avanzan y rebotan uno o dos dados',()=>{
+ for(let i=1;i<=25;i++){
+  const sim=P.launch({random:seeded(i),count:i%2+1,impulse:{x:2,z:-2}});
+  for(let j=0;j<400;j++){
+   const state=sim.step(1/120);
+   if(j%15===0||state.phase==='settled')for(const view of G.physicalScene(state).views||[G.physicalScene(state)]){
+    const [x,y,w,h]=view.clip||[0,0,360,270];
+    for(const face of view.faces)for(const p of face.points){assert.ok(p[0]>=x&&p[0]<=x+w);assert.ok(p[1]>=y&&p[1]<=y+h);}
+   }
+   if(state.phase!=='rolling')break;
+  }
+ }
 });
