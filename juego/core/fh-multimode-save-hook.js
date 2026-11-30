@@ -62,11 +62,11 @@ return restored;
       'rules/dnd/fh-dnd-strings.js','rules/dnd/fh-dnd-clock.js',
       'rules/dnd/fh-dnd-combat-overhead-strings.js','rules/dnd/fh-dnd-combat-overhead.js',
       'rules/dnd/fh-dnd-roll-strings.js','vendor/cannon-es-0.20.0.js','rules/dnd/fh-dnd-d20-renderer.js','rules/dnd/fh-dnd-dice-physics.js','rules/dnd/fh-dnd-roll-ui.js','rules/dnd/fh-dnd-engine.js']
-      .map(file => '<script src="' + new URL('./juego/' + file + '?v=20261130-settled-d20', baseURL).href + '"></' + 'script>').join('');
+      .map(file => '<script src="' + new URL('./juego/' + file + '?v=20261130-weighted-d20', baseURL).href + '"></' + 'script>').join('');
     // La ficha tiene estilos propios: no depender del HUD Legacy retirado.
     const sheetStyle='<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-sheet.css?v=20261129-creator',baseURL).href+'">'+
       '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-combat-overhead.css?v=20261129-rolls',baseURL).href+'">'+
-      '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-roll-ui.css?v=20261130-settled-d20',baseURL).href+'">';
+      '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-roll-ui.css?v=20261130-weighted-d20',baseURL).href+'">';
     const adapters = '<script>window.FHMultimodeCombatAdapters=Object.freeze({dnd:window.FHDndCombat});\n' +
       'window.FHMultimodeSaveAdapters=Object.freeze({dnd:window.FHDndSaveAdapter});</' + 'script>';
     if(doc.includes('GameState.horror=structuredClone(restored?.horror||DATA.initialGameState?.horror||{});')){

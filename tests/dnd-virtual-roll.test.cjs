@@ -46,7 +46,7 @@ test('dado manual: no ejecuta antes de pulsar, cancelar no consume, bloqueo y ci
 test('resultado de fallo, privacidad del diálogo y retirada sin cabeza visible',()=>{
  const {document}=dom();let clock=0;const ui=createUI({document,text:T,readHead:()=>null,now:()=>clock});
  ui.request({label:'Ataque',modifier:5,knownDifficulty:false},()=>({roll:1,total:6,hit:false}));
- assert.ok(nodes(document.body).some(n=>n.textContent==='Dificultad desconocida'));assert.ok(nodes(document.body).some(n=>n.textContent==='Probabilidad oculta'));
+ assert.ok(nodes(document.body).some(n=>n.textContent==='CD —'));assert.ok(!nodes(document.body).some(n=>n.className==='dnd-roll-chance'));
  nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20').click();clock=1000;ui.tick();clock=2200;ui.tick();const result=nodes(document.body).find(n=>n.className==='dnd-roll-result is-failure');assert.ok(result.hidden);ui.close();
 });
 test('motor conectado al diálogo: cero dados al preparar y al cancelar; tirada al confirmar',()=>{
@@ -55,6 +55,7 @@ test('motor conectado al diálogo: cero dados al preparar y al cancelar; tirada 
  globalThis.FHDndRollUI={create:()=>({request:(spec,run)=>{prepared={spec,run};return true;},tick(){},close(){closed=true;}})};globalThis.FH_DND_ROLL_TEXT=T;
  const state={dnd:Combat.initialState(sheet.createPilot())};
  const session=Engine.create({document:{},gameState:state,identity:{characterId:'self',rulesetId:'dnd'},sessionId:'roll',readPlayer:()=>({}),readMinute:()=>0,save(){},notice(){},random:()=>{randomCalls++;return .5;},targetPort:{read:()=>null,list:()=>[],canAttack:()=>false,receiveHit(){}}});
+ for(let i=0;i<120;i++)session.tick();assert.equal(prepared,undefined);assert.equal(randomCalls,0);
  assert.equal(session.rollSkill('perception',15),true);assert.equal(randomCalls,0);assert.equal(prepared.spec.dc,15);
  const r=prepared.run();assert.equal(randomCalls,1);assert.equal(r.roll,11);
  session.rollSave('str',12);state.dnd.revision++;assert.equal(prepared.run(),null);assert.equal(randomCalls,1);
@@ -67,10 +68,10 @@ test('navegador sin dado cargado no hace una tirada automática',()=>{
 });
 test('motor ensamblado carga dado antes del motor y bloquea movimiento durante el diálogo',()=>{
  const {html}=require('./helpers/forest-engine.cjs')();const patched=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
- assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-settled-d20')<patched.indexOf('fh-dnd-engine.js?v=20261130-settled-d20'));
- assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-settled-d20')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-settled-d20'));
- assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-settled-d20')<patched.indexOf('fh-dnd-roll-ui.js?v=20261130-settled-d20'));
- assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-settled-d20'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
+ assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-weighted-d20')<patched.indexOf('fh-dnd-engine.js?v=20261130-weighted-d20'));
+ assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-weighted-d20')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-weighted-d20'));
+ assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-weighted-d20')<patched.indexOf('fh-dnd-roll-ui.js?v=20261130-weighted-d20'));
+ assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-weighted-d20'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
 });
 test('ataque manual: probabilidad de práctica y daño se resuelven solo al confirmar',()=>{
  const Engine=require('../juego/rules/dnd/fh-dnd-engine.js'),Combat=require('../juego/rules/dnd/fh-dnd-combat.js');let prepared,used=0,writes=0,hits=0,reachable=true;
@@ -124,4 +125,12 @@ test('arrastrar pasa impulso y dos cuerpos; el clic sintético no duplica el lan
  button.events.pointerdown({clientX:100,clientY:100,pointerId:1});button.events.pointerup({clientX:160,clientY:70,preventDefault(){}});button.events.click({detail:1});
  assert.equal(launches.length,1);assert.equal(launches[0].count,2);assert.deepEqual(launches[0].impulse,{x:1,z:-.5});
  button.events.click({detail:1});assert.equal(launches.length,1);ui.close();
+});
+
+test('CD seguida de porcentaje sin etiquetas visibles ni explicación redundante',()=>{
+ const {document}=dom(),ui=createUI({document,text:T});ui.request({label:'Percepción',modifier:2,dc:15,knownDifficulty:true},()=>null);
+ const panel=nodes(document.body).find(n=>n.className==='dnd-roll-panel'),dc=panel.children.findIndex(n=>n.className==='dnd-roll-dc'),chance=panel.children[dc+1];
+ assert.equal(panel.children[dc].textContent,'CD 15');assert.equal(chance.className,'dnd-roll-chance');assert.equal(chance.textContent,'40 %');
+ assert.equal(chance.attrs['aria-label'],'Probabilidad de éxito: 40 %');
+ assert.ok(!nodes(panel).some(n=>/Probabilidad|Incluye característica/.test(n.textContent)));ui.close();
 });
