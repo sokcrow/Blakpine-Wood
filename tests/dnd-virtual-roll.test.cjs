@@ -68,10 +68,10 @@ test('navegador sin dado cargado no hace una tirada automática',()=>{
 });
 test('motor ensamblado carga dado antes del motor y bloquea movimiento durante el diálogo',()=>{
  const {html}=require('./helpers/forest-engine.cjs')();const patched=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
- assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-weighted-d20')<patched.indexOf('fh-dnd-engine.js?v=20261130-weighted-d20'));
- assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-weighted-d20')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-weighted-d20'));
- assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-weighted-d20')<patched.indexOf('fh-dnd-roll-ui.js?v=20261130-weighted-d20'));
- assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-weighted-d20'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
+ assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-hp-trail')<patched.indexOf('fh-dnd-engine.js?v=20261130-hp-trail'));
+ assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-hp-trail')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-hp-trail'));
+ assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-hp-trail')<patched.indexOf('fh-dnd-roll-ui.js?v=20261130-hp-trail'));
+ assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-hp-trail'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
 });
 test('ataque manual: probabilidad de práctica y daño se resuelven solo al confirmar',()=>{
  const Engine=require('../juego/rules/dnd/fh-dnd-engine.js'),Combat=require('../juego/rules/dnd/fh-dnd-combat.js');let prepared,used=0,writes=0,hits=0,reachable=true;
