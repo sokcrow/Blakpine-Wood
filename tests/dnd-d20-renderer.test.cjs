@@ -16,14 +16,9 @@ test('cualquier resultado 1–20 queda de frente, centrado y sin deformar el só
   for(let i=0;i<12;i++)assert.ok(Math.abs(dist(R.apply(R.vertices[i],matrix),R.apply(R.vertices[(i+1)%12],matrix))-dist(R.vertices[i],R.vertices[(i+1)%12]))<1e-8);
  }assert.throws(()=>R.orientation(21));
 });
-test('rotación tiene profundidad y proyección variable; no necesita azar',()=>{
- const a=R.scene({rolling:true,elapsed:0}),b=R.scene({rolling:true,elapsed:300});assert.notDeepEqual(a.map(f=>f.points),b.map(f=>f.points));
- assert.ok(a.length>1&&a.length<20);assert.ok(Math.max(...a.map(f=>f.depth))-Math.min(...a.map(f=>f.depth))>.1);
- assert.ok(a.flatMap(f=>f.points.flat()).every(Number.isFinite));
-});
 test('Canvas se crea una vez, dibuja facetas y respeta la cara obtenida',()=>{
  const labels=[],attrs={},ctx=new Proxy({fillText:n=>labels.push(n)},{get:(target,k)=>target[k]||(()=>{})}),canvas={style:{},getContext:()=>ctx,setAttribute:(k,v)=>attrs[k]=v},host={textContent:'D20',append(node){this.child=node;}};
  const renderer=R.create({document:{createElement:()=>canvas},host,pixelRatio:4});assert.equal(canvas.width,320);assert.equal(host.child,canvas);
- renderer.draw({rolling:true,elapsed:300});assert.equal(attrs['data-phase'],'rolling');renderer.draw({number:13,success:true});assert.equal(attrs['data-face'],'13');assert.ok(labels.includes('13'));
+ assert.equal(attrs['data-phase'],'ready');renderer.draw({number:13,success:true});assert.equal(attrs['data-face'],'13');assert.ok(labels.includes('13'));
  assert.equal(R.create({document:{createElement:()=>({})},host}),null);
 });

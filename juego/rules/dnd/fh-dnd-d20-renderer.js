@@ -19,35 +19,53 @@
  function orientation(number){const f=faces.find(v=>v.number===number);if(!f)throw Error('DND_D20_FACE_INVALID');return [f.right,cross(f.normal,f.right),f.normal];}
  const planeDistance=dot(faces[0].normal,faces[0].center);
  const apply=(p,m)=>m.map(row=>dot(row,p));
- function spin(p,elapsed){
-  const t=elapsed/1000,angles=[t*8+.35,t*11+.5,t*5];let [x,y,z]=p;
-  let c=Math.cos(angles[0]),s=Math.sin(angles[0]);[y,z]=[y*c-z*s,y*s+z*c];
-  c=Math.cos(angles[1]);s=Math.sin(angles[1]);[x,z]=[x*c+z*s,-x*s+z*c];
-  c=Math.cos(angles[2]);s=Math.sin(angles[2]);return [x*c-y*s,x*s+y*c,z];
- }
  function project(p,size){const k=size*.36*4/(4-p[2]);return [size/2+p[0]*k,size/2+p[1]*k];}
- function scene({number=20,elapsed=0,rolling=false,size=160}={}){
-  const matrix=orientation(number),rotate=p=>rolling?spin(p,elapsed):apply(p,matrix);
+ function scene({number=20,size=160}={}){
+  const matrix=orientation(number),rotate=p=>apply(p,matrix);
   return faces.map(f=>{const normal=rotate(f.normal),center=rotate(f.center),point=project(center,size),right=project(add(center,mul(rotate(f.right),.1)),size),down=project(add(center,mul(rotate(cross(f.normal,f.right)),.1)),size),k=size*.036;
    return {number:f.number,normal,depth:center[2],points:f.ids.map(id=>project(rotate(vertices[id]),size)),center:point,basis:[(right[0]-point[0])/k,(right[1]-point[1])/k,(down[0]-point[0])/k,(down[1]-point[1])/k]};
   }).filter(f=>4*f.normal[2]-planeDistance>0).sort((a,b)=>a.depth-b.depth);
  }
+ function rotateQuaternion(p,q){const u=q.slice(0,3),t=mul(cross(u,p),2);return add(add(p,mul(t,q[3])),cross(u,t));}
+ function physicalScene(state,size=360){
+  const height=size*.75,centerX=state.bodies.reduce((n,b)=>n+b.position[0],0)/state.bodies.length,centerZ=state.bodies.reduce((n,b)=>n+b.position[2],0)/state.bodies.length;
+  const sin=Math.sin(Math.PI*70/180),cos=Math.cos(Math.PI*70/180),distance=state.bodies.length===1?6:8,focal=size*.94;
+  const view=p=>{const x=p[0]-centerX,y=p[1],z=p[2]-centerZ;return [x,-cos*y+sin*z,sin*y+cos*z];};
+  const normalView=n=>[n[0],-cos*n[1]+sin*n[2],sin*n[1]+cos*n[2]];
+  const screen=p=>{const v=view(p),k=focal/(distance-v[2]);return [size/2+v[0]*k,height*.6+v[1]*k];};
+  const list=[];
+  state.bodies.forEach((body,index)=>{
+   const world=p=>add(rotateQuaternion(mul(p,state.radius),body.quaternion),body.position);
+   for(const f of faces){
+    const n=normalView(rotateQuaternion(f.normal,body.quaternion)),center=world(f.center),cv=view(center);
+    if(dot(n,[-cv[0],-cv[1],distance-cv[2]])<=0)continue;
+    const point=screen(center),right=screen(world(add(f.center,mul(f.right,.1)))),down=screen(world(add(f.center,mul(cross(f.normal,f.right),.1)))),k=size*.012;
+    const basis=[(right[0]-point[0])/k,(right[1]-point[1])/k,(down[0]-point[0])/k,(down[1]-point[1])/k];
+    if(basis[0]*basis[3]-basis[1]*basis[2]<0){basis[2]*=-1;basis[3]*=-1;}
+    list.push({number:f.number,normal:n,depth:cv[2],points:f.ids.map(id=>screen(world(vertices[id]))),center:point,basis,upper:state.dice?.[index]===f.number});
+   }
+  });
+  return {faces:list.sort((a,b)=>a.depth-b.depth),floor:[[-3.2,0,-2.4],[3.2,0,-2.4],[3.2,0,2.4],[-3.2,0,2.4]].map(screen),grid:[-2,-1,0,1,2].flatMap(n=>[[[n,0,-2.4],[n,0,2.4]].map(screen),[[-3.2,0,n],[3.2,0,n]].map(screen)])};
+ }
  function create({document:doc,host,size=160,pixelRatio=1}={}){
   const canvas=doc.createElement('canvas');let ctx;try{ctx=canvas.getContext?.('2d');}catch{}
   if(!ctx)return null;
-  const dpr=Math.max(1,Math.min(2,pixelRatio));canvas.width=Math.round(size*dpr);canvas.height=Math.round(size*dpr);canvas.style.width=size+'px';canvas.style.height=size+'px';canvas.setAttribute('aria-hidden','true');canvas.className='dnd-d20-canvas';host.textContent='';host.append(canvas);
-  function draw({number=20,elapsed=0,rolling=false,success=null}={}){
-   canvas.setAttribute('data-phase',rolling?'rolling':'stopped');canvas.setAttribute('data-face',rolling?'':String(number));
-   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,size,size);
+  const dpr=Math.max(1,Math.min(2,pixelRatio)),height=size*.75;canvas.width=Math.round(size*dpr);canvas.height=Math.round(height*dpr);canvas.style.width=size+'px';canvas.style.height=height+'px';canvas.setAttribute('aria-hidden','true');canvas.className='dnd-d20-canvas';host.textContent='';host.append(canvas);
+  function draw({number=20,elapsed=0,success=null,state=null}={}){
+   canvas.setAttribute('data-phase',state?state.phase:'ready');canvas.setAttribute('data-face',state?(state.dice||[]).join(','):String(number));
+   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,size,height);
    const edge=success===null?'#fff':success?'#63ff91':'#ff596d';
-   for(const face of scene({number,elapsed,rolling,size})){
+   let visible;
+   if(state){const physical=physicalScene(state,size);ctx.beginPath();physical.floor.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle='#0c0c0c';ctx.fill();ctx.strokeStyle='#555';ctx.lineWidth=1;ctx.stroke();ctx.strokeStyle='#242424';for(const line of physical.grid){ctx.beginPath();ctx.moveTo(...line[0]);ctx.lineTo(...line[1]);ctx.stroke();}visible=physical.faces;}
+   else{const previewSize=Math.min(160,size),offset=[(size-previewSize)/2,(height-previewSize)/2];visible=scene({number,size:previewSize}).map(f=>({...f,points:f.points.map(p=>add(p,offset)),center:add(f.center,offset)}));}
+   for(const face of visible){
     const shade=Math.round(5+22*Math.max(0,dot(face.normal,unit([-.5,-.8,1]))));
     ctx.beginPath();face.points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle='rgb('+shade+','+shade+','+shade+')';ctx.fill();
-    ctx.strokeStyle=edge;ctx.lineWidth=1.25;ctx.shadowColor=edge;ctx.shadowBlur=success===null?0:2+2*(1+Math.sin(elapsed/180));ctx.stroke();ctx.shadowBlur=0;
-    if(face.normal[2]>.12){ctx.save();ctx.clip();ctx.translate(...face.center);ctx.transform(...face.basis,0,0);ctx.fillStyle='#fff';ctx.font='600 '+Math.round(size*.115)+'px Georgia';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(face.number),0,0);ctx.restore();}
+    ctx.strokeStyle=edge;ctx.lineWidth=face.upper?2:1.25;ctx.shadowColor=edge;ctx.shadowBlur=success===null?0:2+2*(1+Math.sin(elapsed/180));ctx.stroke();ctx.shadowBlur=0;
+    if(face.normal[2]>.12){ctx.save();ctx.clip();ctx.translate(...face.center);ctx.transform(...face.basis,0,0);ctx.fillStyle='#fff';ctx.font='600 '+Math.round(state?size*.036:Math.min(160,size)*.115)+'px Georgia';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(face.number),0,0);ctx.restore();}
    }
   }
   draw();return Object.freeze({draw});
  }
- return Object.freeze({vertices,faces,orientation,apply,scene,create});
+ return Object.freeze({vertices,faces,orientation,apply,scene,rotateQuaternion,physicalScene,create});
 });

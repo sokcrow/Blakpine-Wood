@@ -35,9 +35,15 @@
   const first=one(),second=advantage!==disadvantage?one():null;
   return {roll:second===null?first:advantage?Math.max(first,second):Math.min(first,second),dice:second===null?[first]:[first,second]};
  }
- function testD20(sheet,kind,id,{dc,advantage=false,disadvantage=false,random=Math.random}={}){
+ function testD20(sheet,kind,id,{dc,advantage=false,disadvantage=false,random=Math.random,dice:physicalDice}={}){
   if(!int(dc,1,100))throw Error('DND_DC_INVALID');
-  const {roll,dice}=rollD20({advantage,disadvantage,random});
+  let resolved;
+  if(physicalDice!==undefined){
+   const count=advantage!==disadvantage?2:1;
+   if(!Array.isArray(physicalDice)||physicalDice.length!==count||!physicalDice.every(n=>int(n,1,20)))throw Error('DND_PHYSICAL_DICE_INVALID');
+   resolved={roll:count===1?physicalDice[0]:advantage?Math.max(...physicalDice):Math.min(...physicalDice),dice:[...physicalDice]};
+  }else resolved=rollD20({advantage,disadvantage,random});
+  const {roll,dice}=resolved;
   const mod=bonus(sheet,kind,id),total=roll+mod;
   // 20/1 naturales automáticos sólo en tiradas de ataque, no en pruebas ni salvaciones.
   return Object.freeze({kind,id,roll,dice,modifier:mod,total,dc,success:rules.d20Success({roll,modifier:mod,dc})});
