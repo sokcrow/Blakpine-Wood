@@ -57,7 +57,7 @@ body.fh-player-menu-ready #fhPlayerMenuDetail .fh-dnd-status .fh-dnd-stats {
 .fh-dnd-status .dnd-test-panel:not([open]) {padding-bottom:0}
 .fh-dnd-status .dnd-field {display:grid;gap:5px;min-width:0;margin:0 0 10px}
 .fh-dnd-status .dnd-field-label {color:var(--dnd-muted);font-size:12px;line-height:1.4}
-body.fh-player-menu-ready #fhPlayerMenuDetail .fh-dnd-status :is(select,input,button) {
+body.fh-player-menu-ready #fhPlayerMenuDetail .fh-dnd-status :is(select,input,button):not(.dnd-damage-value) {
   display:block;position:static;width:100%;min-width:0;min-height:44px;max-width:100%;margin:0;
   padding:9px 10px;border:1px solid #736b58;border-radius:0;background:#20211c;
   color:var(--dnd-ink);font:400 14px/1.4 var(--fh-narrative,Georgia,serif);letter-spacing:normal;text-transform:none;box-shadow:none;
@@ -66,8 +66,8 @@ body.fh-player-menu-ready #fhPlayerMenuDetail .fh-dnd-status :is(select,input,bu
 .fh-dnd-status option {background:#20211c;color:#eee9dd}
 .fh-dnd-status button {cursor:pointer;text-align:center;transition:background .15s}
 body.fh-player-menu-ready #fhPlayerMenuDetail .fh-dnd-status .dnd-attack-button {background:#d5bd88;color:#1a1b17;border-color:#d5bd88;font-weight:600}
-body.fh-player-menu-ready #fhPlayerMenuDetail .fh-dnd-status button:hover:enabled {background:#3d3c2d}
-body.fh-player-menu-ready #fhPlayerMenuDetail .fh-dnd-status .dnd-attack-button:hover:enabled {background:#ead8ae;color:#13140f}
+body.fh-player-menu-ready #fhPlayerMenuDetail .fh-dnd-status button:not(.dnd-damage-value):hover:enabled {background:#3d3c2d}
+body.fh-player-menu-ready #fhPlayerMenuDetail .fh-dnd-status .dnd-attack-button:not(.dnd-damage-value):hover:enabled {background:#ead8ae;color:#13140f}
 .fh-dnd-status :is(button,select,input,summary):focus-visible {outline:2px solid #f1d59c;outline-offset:3px}
 body.fh-player-menu-ready #fhPlayerMenuDetail .fh-dnd-status :disabled {opacity:.5;cursor:default}
 .fh-dnd-status .dnd-roll-row {display:grid;gap:8px;margin-bottom:12px}
