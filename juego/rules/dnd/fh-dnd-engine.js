@@ -28,7 +28,7 @@
   if(!gameState.dnd)gameState.dnd=combat.initialState();
   if(!combat.validState(gameState.dnd))throw Error('DND_STATE_INVALID');
   const state=gameState.dnd,playerId=identity.characterId;
-  let closed=false,hud=null,clockHud=null,sequence=0;
+  let closed=false,hud=null,clockHud=null,sequence=0,pendingPhysicalHit=null;
   const rollUI=doc&&globalThis.FHDndRollUI&&globalThis.FH_DND_ROLL_TEXT?
    globalThis.FHDndRollUI.create({document:doc,text:globalThis.FH_DND_ROLL_TEXT,readHead}):null;
   const overhead=doc&&globalThis.FHDndCombatOverhead&&globalThis.FH_DND_OVERHEAD_TEXT?
@@ -186,8 +186,8 @@
   }
   const session=coordinator.create().bindDndCombat({sessionId,playerId,rulesAdapter:combat,
    readContext:context,readWorld:world,apply,
-   roll:sides=>combat.rollDie(sides,random)});
-  function playerAttack(targetId){
+   roll:sides=>{if(pendingPhysicalHit!==null){const value=pendingPhysicalHit;pendingPhysicalHit=null;if(sides!==20)throw Error('DND_PHYSICAL_DICE_INVALID');return value;}return combat.rollDie(sides,random);}});
+  function playerAttack(targetId,physicalDice){
    if(closed)return null;
    const p=player(),t=globalThis.FH_DND_TEXT;
    if(p.inactive||p.sleeping||p.inElevator||state.player.hp===0){
@@ -200,10 +200,11 @@
    const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
     target:{kind:'training_dummy',id:targetIdChosen}};
+   if(physicalDice!==undefined){if(!Array.isArray(physicalDice)||physicalDice.length!==1||!Number.isSafeInteger(physicalDice[0])||physicalDice[0]<1||physicalDice[0]>20)return null;pendingPhysicalHit=physicalDice[0];}
    try{return session.requestAttack(intent,{
     authorize:()=>!closed&&state.player.hp>0&&targetPort.canAttack(targetIdChosen,player()),
     execute:()=>null
-   });}catch(error){notice(t?.unknown||'',1500);return null;}
+   });}catch(error){notice(t?.unknown||'',1500);return null;}finally{pendingPhysicalHit=null;}
   }
   // Estas tiradas usan el mismo reglamento que ataques y no consumen PE.
   function rollTest(kind,id,dc=12,options={}){
@@ -223,9 +224,9 @@
     const testOptions={advantage:options.advantage===true,disadvantage:options.disadvantage===true};
     const label=kind==='save'?globalThis.FH_DND_TEXT?.saveName?.(id):globalThis.FH_DND_TEXT?.skillName?.(id);
     globalThis.FHPlayerMenu?.close?.(false);
-    return rollUI.request({label,modifier,dc,knownDifficulty:true,...testOptions},()=>{
+    return rollUI.request({label,modifier,dc,knownDifficulty:true,...testOptions},physicalDice=>{
      if(closed||state.revision!==revision||sheet.bonus(state.player,kind,id)!==modifier){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);return null;}
-     return rollTest(kind,id,dc,testOptions);
+     return rollTest(kind,id,dc,{...testOptions,...(physicalDice?{dice:physicalDice}:{})});
     });
    }catch{notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
   }
@@ -238,9 +239,9 @@
    globalThis.FHPlayerMenu?.close?.(false);
    // Sólo el blanco de entrenamiento tiene una dificultad pública. Nunca leer CA de actores.
    return rollUI.request({label:profile.weaponName,modifier:profile.attackBonus,attack:true,
-    knownDifficulty:target.type==='training_dummy',dc:target.type==='training_dummy'?combat.defaults.trainingAc:undefined},()=>{
+    knownDifficulty:target.type==='training_dummy',dc:target.type==='training_dummy'?combat.defaults.trainingAc:undefined},physicalDice=>{
     if(closed||state.revision!==revision||state.player.activeAttackId!==profile.id){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);return null;}
-    return playerAttack(target.id);
+    return playerAttack(target.id,physicalDice);
    });
   }
   function onKey(event){
