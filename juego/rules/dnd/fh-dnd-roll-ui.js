@@ -10,8 +10,8 @@
  function create({document:doc,text:T,readHead=()=>null,now=()=>performance.now(),reduced=()=>doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true,physics=globalThis.FHDndDicePhysics,launchRandom=Math.random}={}){
   if(!doc?.body||!T)throw Error('DND_ROLL_UI_INVALID');
   const el=(tag,cls,txt)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=String(txt);return n;};
-  const result=el('aside','dnd-roll-result'),badge=el('strong','dnd-roll-result-die'),outcome=el('span','dnd-roll-outcome'),detail=el('small','dnd-roll-detail');
-  result.hidden=true;result.setAttribute('role','status');result.append(badge,outcome,detail);doc.body.append(result);
+  const result=el('aside','dnd-roll-result'),badge=el('strong','dnd-roll-result-die'),outcome=el('span','dnd-roll-outcome');
+  result.hidden=true;result.setAttribute('role','status');result.append(badge,outcome);doc.body.append(result);
   let dialog=null,until=0,closed=false;
   function tick(){
    if(closed)return;
@@ -41,7 +41,7 @@
    const success=value.success??value.hit;
    result.className='dnd-roll-result '+(success?'is-success':'is-failure');
    badge.textContent=String(value.total);outcome.textContent=(success?'✓ ':'✕ ')+(success?T.success:T.failure);
-   detail.textContent=T.result(label,{...value,modifier:value.modifier??value.total-value.roll});until=now()+3800;tick();
+   until=now()+3800;tick();
   }
   function dismiss(){
    if(!dialog)return;
@@ -62,11 +62,15 @@
    const roll=el('button','dnd-roll-die','D20'),cancel=el('button','dnd-roll-cancel',T.cancel),hint=el('p','dnd-roll-hint',T.hint),error=el('p','dnd-roll-error');
    error.setAttribute('role','alert');roll.type=cancel.type='button';roll.setAttribute('aria-label',T.roll);
    const die3d=globalThis.FHDndD20Renderer?.create({document:doc,host:roll,size:360,pixelRatio:doc.defaultView?.devicePixelRatio||1})||null;
+   let simulation=null;
+   try{simulation=physics?.launch?.({count:spec.advantage!==spec.disadvantage?2:1,random:launchRandom,prepare:true});}catch{}
+   const ready=simulation?.snapshot?.();if(ready)die3d?.draw({state:ready});
    let down=null,suppressClick=false,impulse={x:0,z:0};
    function startThrow(){
     if(!dialog||roll.disabled)return;
     if(!physics?.launch){error.textContent=T.unavailable;return;}
-    try{dialog.simulation=physics.launch({count:spec.advantage!==spec.disadvantage?2:1,random:launchRandom,impulse});}catch{error.textContent=T.unavailable;return;}
+    if(!dialog.simulation){error.textContent=T.unavailable;return;}
+    try{dialog.simulation.start?.(impulse);}catch{error.textContent=T.unavailable;return;}
     roll.disabled=true;dialog.phase='rolling';dialog.lastPhysics=now();panel.className='dnd-roll-panel is-rolling';hint.textContent=T.rolling;cancel.focus();tick();
    }
    roll.addEventListener('pointerdown',e=>{if(!roll.disabled){suppressClick=false;down={x:e.clientX,y:e.clientY};roll.setPointerCapture?.(e.pointerId);}});
@@ -75,7 +79,7 @@
    roll.addEventListener('click',e=>{if(suppressClick&&e?.detail!==0){suppressClick=false;return;}startThrow();});
    cancel.addEventListener('click',cancelRoll);panel.append(roll,hint,error,cancel);overlay.append(panel);
    const key=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();cancelRoll();}else if(e.key==='Tab'){e.preventDefault();(roll.disabled?cancel:doc.activeElement===roll?cancel:roll).focus();}};
-   dialog={overlay,previous,overflow,key,phase:'ready',die3d,panel,roll,formula,hint,error,cancel,spec,execute};opened++;doc.addEventListener('keydown',key,true);doc.body.style.overflow='hidden';doc.body.append(overlay);roll.focus();return true;
+   dialog={overlay,previous,overflow,key,phase:'ready',simulation,die3d,panel,roll,formula,hint,error,cancel,spec,execute};opened++;doc.addEventListener('keydown',key,true);doc.body.style.overflow='hidden';doc.body.append(overlay);roll.focus();return true;
   }
   return Object.freeze({request,show,tick,close(){if(closed)return;dismiss();closed=true;result.remove();}});
  }

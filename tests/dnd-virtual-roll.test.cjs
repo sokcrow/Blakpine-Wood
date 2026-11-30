@@ -39,7 +39,7 @@ test('dado manual: no ejecuta antes de pulsar, cancelar no consume, bloqueo y ci
  nodes(document.body).find(n=>n.textContent==='Cancelar').click();assert.equal(used,0);assert.equal(UI.isOpen(),false);
  ui.request(spec,execute);const roll=nodes(document.body).filter(n=>n.attrs['aria-label']==='Tirar D20').at(-1);roll.click();roll.click();assert.equal(used,0);clock=1000;ui.tick();assert.equal(used,1);clock=2200;ui.tick();assert.equal(UI.isOpen(),false);
  const result=nodes(document.body).find(n=>n.className==='dnd-roll-result is-success');assert.equal(result.hidden,false);
- assert.ok(nodes(result).some(n=>n.textContent==='✓ ÉXITO'));clock=6200;ui.tick();assert.ok(result.hidden);
+ assert.ok(nodes(result).some(n=>n.textContent==='✓ ÉXITO'));assert.equal(result.children.length,2);assert.ok(!nodes(result).some(n=>n.className==='dnd-roll-detail'||n.textContent.includes('=')));clock=6200;ui.tick();assert.ok(result.hidden);
  ui.request(spec,execute);listeners.keydown({key:'Escape',stopPropagation(){},preventDefault(){}});assert.equal(used,1);
  ui.close();assert.ok(result.removed);assert.equal(UI.isOpen(),false);
 });
@@ -68,10 +68,10 @@ test('navegador sin dado cargado no hace una tirada automática',()=>{
 });
 test('motor ensamblado carga dado antes del motor y bloquea movimiento durante el diálogo',()=>{
  const {html}=require('./helpers/forest-engine.cjs')();const patched=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
- assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-vitals-dice-2')<patched.indexOf('fh-dnd-engine.js?v=20261130-vitals-dice-2'));
- assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-vitals-dice-2')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-vitals-dice-2'));
- assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-vitals-dice-2')<patched.indexOf('fh-dnd-roll-ui.js?v=20261130-vitals-dice-2'));
- assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-vitals-dice-2'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
+ assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-energetic-d20')<patched.indexOf('fh-dnd-engine.js?v=20261130-energetic-d20'));
+ assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-energetic-d20')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-energetic-d20'));
+ assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-energetic-d20')<patched.indexOf('fh-dnd-roll-ui.js?v=20261130-energetic-d20'));
+ assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-energetic-d20'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
 });
 test('ataque manual: probabilidad de práctica y daño se resuelven solo al confirmar',()=>{
  const Engine=require('../juego/rules/dnd/fh-dnd-engine.js'),Combat=require('../juego/rules/dnd/fh-dnd-combat.js');let prepared,used=0,writes=0,hits=0,reachable=true;
@@ -104,7 +104,7 @@ test('el diálogo dibuja el reposo físico y entrega esa cara sin reorientarlo',
  globalThis.FHDndD20Renderer={create:options=>{const r=renderer.create(options);return {draw:options=>{if(options.state)drawn.push(JSON.stringify(options.state));r.draw(options);}};}};
  const ui=createUI({document,text:T,physics,launchRandom:()=>.314159,now:()=>clock});
  ui.request({modifier:2,dc:10,knownDifficulty:true},dice=>{used++;selected=dice;return {roll:dice[0],total:dice[0]+2,modifier:2,success:dice[0]+2>=10};});
- const canvas=nodes(document.body).find(n=>n.tagName==='CANVAS'),button=nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20');assert.ok(canvas);button.click();
+ const canvas=nodes(document.body).find(n=>n.tagName==='CANVAS'),button=nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20');assert.ok(canvas);assert.equal(canvas.attrs['data-phase'],'ready');const ready=JSON.parse(drawn.at(-1));button.click();assert.deepEqual(JSON.parse(drawn.at(-1)).bodies,ready.bodies);
  clock=500;ui.tick();assert.equal(canvas.attrs['data-phase'],'rolling');assert.equal(used,0);
  for(let i=0;i<1800&&!used;i++){clock+=1000/120;ui.tick();}
  assert.equal(used,1);assert.equal(canvas.attrs['data-face'],String(selected[0]));assert.equal(canvas.attrs['data-phase'],'settled');
@@ -114,16 +114,16 @@ test('el diálogo dibuja el reposo físico y entrega esa cara sin reorientarlo',
 test('física ausente o fallo técnico no ejecutan ni reinician el lanzamiento',()=>{
  const {document}=dom();let used=0,launched=0;
  let ui=createUI({document,text:T,physics:null});ui.request({modifier:0},()=>used++);nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20').click();assert.equal(used,0);assert.ok(nodes(document.body).some(n=>n.textContent===T.unavailable));ui.close();
- const other=dom();ui=createUI({document:other.document,text:T,physics:{launch:()=>{launched++;return {step:()=>({phase:'error',elapsed:1,dice:null,bodies:[]})};}}});
+ const other=dom();ui=createUI({document:other.document,text:T,physics:{launch:()=>{launched++;return {start(){},step:()=>({phase:'error',elapsed:1,dice:null,bodies:[]})};}}});
  ui.request({modifier:0},()=>used++);const button=nodes(other.document.body).find(n=>n.attrs['aria-label']==='Tirar D20');button.click();ui.tick();assert.equal(used,0);assert.equal(launched,1);assert.equal(button.disabled,true);assert.ok(nodes(other.document.body).some(n=>n.textContent===T.physicsError));ui.tick();assert.equal(launched,1);button.click();assert.equal(launched,1);ui.close();
 });
 test('arrastrar pasa impulso y dos cuerpos; el clic sintético no duplica el lanzamiento',()=>{
- const {document}=dom();let launches=[];
- const ui=createUI({document,text:T,reduced:()=>true,physics:{launch:options=>{launches.push(options);return {step:()=>({phase:'error',elapsed:1,dice:null,bodies:[]})};}}});
+ const {document}=dom();let launches=[],impulses=[];
+ const ui=createUI({document,text:T,reduced:()=>true,physics:{launch:options=>{launches.push(options);return {start:impulse=>impulses.push(impulse),step:()=>({phase:'error',elapsed:1,dice:null,bodies:[]})};}}});
  ui.request({modifier:0,advantage:true,disadvantage:false},()=>assert.fail('No debe resolver un fallo técnico'));
  const button=nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20');
  button.events.pointerdown({clientX:100,clientY:100,pointerId:1});button.events.pointerup({clientX:160,clientY:70,preventDefault(){}});button.events.click({detail:1});
- assert.equal(launches.length,1);assert.equal(launches[0].count,2);assert.deepEqual(launches[0].impulse,{x:1,z:-.5});
+ assert.equal(launches.length,1);assert.equal(launches[0].count,2);assert.deepEqual(impulses,[{x:1,z:-.5}]);
  button.events.click({detail:1});assert.equal(launches.length,1);ui.close();
 });
 

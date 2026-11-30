@@ -28,6 +28,8 @@
  }
  function rotateQuaternion(p,q){const u=q.slice(0,3),t=mul(cross(u,p),2);return add(add(p,mul(t,q[3])),cross(u,t));}
  function physicalScene(state,size=360){
+  // Render scale is independent of the small body's physical dimensions; never alter its rotation.
+  if(state.radius!==.8){const scale=.8/state.radius;state={...state,radius:.8,bodies:state.bodies.map(b=>({...b,position:b.position.map(n=>n*scale)}))};}
   if(state.bodies.length>1){
    const width=size/state.bodies.length,move=(p,x)=>[p[0]+x,p[1]];
    const views=state.bodies.map((body,index)=>{
@@ -40,9 +42,9 @@
   const body=state.bodies[0],p=body.position,fraction=state.viewFraction||1,travel=1.2*fraction;
   // A fixed travel zone reveals the throw. Pan only beyond it, keeping the die large enough to read.
   const centerX=p[0]-Math.max(-travel,Math.min(travel,p[0])),centerZ=p[2]-Math.max(-.5,Math.min(.5,p[2]));
-  const x=p[0]-centerX,z=p[2]-centerZ,depth=sin*p[1]+cos*z+state.radius;
-  const distance=Math.max(6,depth+(Math.abs(x)+state.radius)*focal/(size*fraction/2-10),depth+(Math.abs(-cos*p[1]+sin*z)+state.radius)*focal/(height*.4-10));
-  const view=p=>{const x=p[0]-centerX,y=p[1],z=p[2]-centerZ;return [x,-cos*y+sin*z,sin*y+cos*z];};
+  const centerY=Math.max(0,p[1]-1.8),x=p[0]-centerX,y=p[1]-centerY,z=p[2]-centerZ,depth=sin*y+cos*z+state.radius;
+  const distance=Math.max(6,depth+(Math.abs(x)+state.radius)*focal/(size*fraction/2-10),depth+(Math.abs(-cos*y+sin*z)+state.radius)*focal/(height*.4-10));
+  const view=p=>{const x=p[0]-centerX,y=p[1]-centerY,z=p[2]-centerZ;return [x,-cos*y+sin*z,sin*y+cos*z];};
   const normalView=n=>[n[0],-cos*n[1]+sin*n[2],sin*n[1]+cos*n[2]];
   const screen=p=>{const v=view(p),k=focal/(distance-v[2]);return [size/2+v[0]*k,height*.6+v[1]*k];};
   const list=[];
