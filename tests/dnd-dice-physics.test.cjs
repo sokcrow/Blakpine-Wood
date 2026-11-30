@@ -3,23 +3,47 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const P=require('../juego/rules/dnd/fh-dnd-dice-physics.js'),G=require('../juego/rules/dnd/fh-dnd-d20-renderer.js'),C=require('../juego/vendor/cannon-es-0.20.0.js');
 const sheet=require('../juego/rules/dnd/fh-dnd-sheet.js'),Combat=require('../juego/rules/dnd/fh-dnd-combat.js'),Engine=require('../juego/rules/dnd/fh-dnd-engine.js');
 const seeded=start=>{let seed=start;return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);};
-function rest(simulation){let state;for(let i=0;i<1900;i++){state=simulation.step(1/120);if(state.phase!=='rolling')return state;}assert.fail('No terminó la simulación');}
+function rest(simulation){let state;for(let i=0;i<3700;i++){state=simulation.step(1/120);if(state.phase!=='rolling')return state;}assert.fail('No terminó la simulación');}
 function top(body){return G.faces.map(f=>({number:f.number,up:G.rotateQuaternion(f.normal,body.quaternion)[1]})).sort((a,b)=>b.up-a.up)[0];}
-test('120 lanzamientos con choques: no atraviesan el suelo/bordes, cara superior real o repetición manual',()=>{
- const random=seeded(8291),seen=new Set();let settled=0,cocked=0;
- for(let i=0;i<120;i++){
-  const sim=P.launch({random,count:i%2+1,impulse:{x:i%3-1,z:i%5-2}});let state;
-  for(let f=0;f<1900;f++){
-   state=sim.step(1/120);
-   for(const b of state.bodies){assert.ok(b.position[1]>0);assert.ok(Math.abs(b.position[0])<3.4);assert.ok(Math.abs(b.position[2])<2.7);}
-   if(state.phase!=='rolling')break;
-  }
-  if(state.phase==='settled'){
-   settled++;state.bodies.forEach((b,j)=>{const upper=top(b);assert.ok(upper.up>.985);assert.equal(state.dice[j],upper.number);seen.add(upper.number);});
-  }else{cocked++;assert.equal(state.phase,'cocked');assert.equal(state.dice,null);}
+test('1500 lanzamientos terminan sobre una cara, sin repetir ni consumir más azar al asentarse',()=>{
+ const random=seeded(8291),seen=new Set();
+ for(let i=0;i<1500;i++){
+  let draws=0;const count=i%2+1,source=i<10?()=>i/10:random;
+  const sim=P.launch({random:()=>{draws++;return source();},count,impulse:{x:i%5-2,z:i%7-3}}),initialDraws=draws;
+  assert.equal(initialDraws,11*count);
+  const state=rest(sim);assert.equal(state.phase,'settled','Lanzamiento '+i);assert.equal(draws,initialDraws,'No se vuelve a lanzar');
+  state.bodies.forEach((b,j)=>{
+   const upper=top(b);assert.ok(upper.up>.999);assert.equal(state.dice[j],upper.number);seen.add(upper.number);
+   const heights=G.vertices.map(v=>G.rotateQuaternion(v.map(n=>n*state.radius),b.quaternion)[1]+b.position[1]).sort((a,b)=>a-b);
+   assert.ok(heights[0]>-.003&&heights[2]<.003,'Debe apoyar una cara completa en el suelo');
+  });
   assert.deepEqual(sim.step(1),state,'La postura final no se modifica');
  }
- assert.ok(settled>90);assert.ok(cocked>0);assert.equal(seen.size,20);
+ assert.equal(seen.size,20);
+});
+test('los 120 casos de la bandeja anterior, incluidos sus atascos, ahora se asientan',()=>{
+ const random=seeded(8291);
+ for(let i=0;i<120;i++)assert.equal(rest(P.launch({random,count:i%2+1,impulse:{x:i%3-1,z:i%5-2}})).phase,'settled','Caso anterior '+i);
+});
+test('entrada simétrica y traslación nula también lanzan con giro y apoyan una cara',()=>{
+ for(const count of [1,2]){
+  const sim=P.launch({random:()=>.5,count,impulse:{x:-1.5,z:0}}),state=rest(sim);
+  assert.equal(state.phase,'settled');assert.ok(state.bodies.every(b=>top(b).up>.999));
+ }
+});
+test('dos dados tienen superficies y vistas independientes sin superponerse',()=>{
+ const state=rest(P.launch({random:seeded(91),count:2}));assert.equal(state.phase,'settled');
+ const scene=G.physicalScene(state);assert.equal(scene.views.length,2);
+ for(let i=0;i<2;i++){
+  const view=scene.views[i];assert.deepEqual(view.clip,[180*i,0,180,270]);
+  assert.ok(view.faces.some(f=>f.upper&&f.number===state.dice[i]));
+  const own=G.physicalScene({...state,bodies:[state.bodies[i]],dice:[state.dice[i]]});
+  assert.deepEqual(view.faces.map(f=>f.normal),own.faces.map(f=>f.normal));
+ }
+ const clips=[],attrs={},ctx=new Proxy({rect:(...args)=>clips.push(args)},{get:(obj,key)=>obj[key]||(()=>{})});
+ const canvas={style:{},getContext:()=>ctx,setAttribute:(k,v)=>attrs[k]=v},host={append(){}};
+ const renderer=G.create({document:{createElement:()=>canvas},host,size:360});const before=JSON.stringify(state);
+ renderer.draw({state});assert.deepEqual(clips,[[0,0,180,270],[180,0,180,270]]);assert.equal(attrs['data-face'],state.dice.join(','));assert.equal(JSON.stringify(state),before);
 });
 test('misma entrada reproduce física; impulsos distintos cambian la trayectoria, sin bucle prefijado',()=>{
  const a=P.launch({random:seeded(23)}),b=P.launch({random:seeded(23)}),c=P.launch({random:seeded(23),impulse:{x:2,z:-1}});
