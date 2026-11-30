@@ -61,12 +61,13 @@ return restored;
       'assets/fh-dnd-character-strings.js',
       'rules/dnd/fh-dnd-strings.js','rules/dnd/fh-dnd-clock.js',
       'rules/dnd/fh-dnd-combat-overhead-strings.js','rules/dnd/fh-dnd-combat-overhead.js',
-      'rules/dnd/fh-dnd-roll-strings.js','vendor/cannon-es-0.20.0.js','rules/dnd/fh-dnd-d20-renderer.js','rules/dnd/fh-dnd-dice-physics.js','rules/dnd/fh-dnd-roll-ui.js','rules/dnd/fh-dnd-focus.js','rules/dnd/fh-dnd-engine.js']
-      .map(file => '<script src="' + new URL('./juego/' + file + '?v=20261130-focus-combat-3', baseURL).href + '"></' + 'script>').join('');
+      'rules/dnd/fh-dnd-roll-strings.js','vendor/cannon-es-0.20.0.js','rules/dnd/fh-dnd-d20-renderer.js','rules/dnd/fh-dnd-dice-physics.js','rules/dnd/fh-dnd-roll-ui.js','rules/dnd/fh-dnd-target-strings.js','rules/dnd/fh-dnd-target-feedback.js','rules/dnd/fh-dnd-focus.js','rules/dnd/fh-dnd-engine.js']
+      .map(file => '<script src="' + new URL('./juego/' + file + '?v=20261130-target-feedback', baseURL).href + '"></' + 'script>').join('');
     // La ficha tiene estilos propios: no depender del HUD Legacy retirado.
-    const sheetStyle='<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-sheet.css?v=20261130-focus-combat-3',baseURL).href+'">'+
-      '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-combat-overhead.css?v=20261130-focus-combat-3',baseURL).href+'">'+
-      '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-roll-ui.css?v=20261130-focus-combat-3',baseURL).href+'">';
+    const sheetStyle='<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-target-feedback.css?v=20261130-target-feedback',baseURL).href+'">'+
+      '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-sheet.css?v=20261130-target-feedback',baseURL).href+'">'+
+      '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-combat-overhead.css?v=20261130-target-feedback',baseURL).href+'">'+
+      '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-roll-ui.css?v=20261130-target-feedback',baseURL).href+'">';
     const adapters = '<script>window.FHMultimodeCombatAdapters=Object.freeze({dnd:window.FHDndCombat});\n' +
       'window.FHMultimodeSaveAdapters=Object.freeze({dnd:window.FHDndSaveAdapter});</' + 'script>';
     if(doc.includes('GameState.horror=structuredClone(restored?.horror||DATA.initialGameState?.horror||{});')){
@@ -95,6 +96,7 @@ return restored;
         "window.FHDndEngine.create({\n"+
         " targetPort:fhDndTargetPort,gameState:GameState,\n"+
         " time:fhDndClock,\n"+
+        " readTargetHead:id=>{const unit=fhDndTargetPort.read(id),model=window.FHTrainingDummyRuntime?.visual(id);if(!model||unit?.floor!==currentFloor)return null;return window.FHMoodFearUI?.project(THREE,cam,renderer,model.localToWorld(new THREE.Vector3(0,1.8,0)));},\n"+
         " readHead:()=>window.FHMoodFearUI?.project(THREE,cam,renderer,hero.localToWorld(new THREE.Vector3(0,HERO_H+.25,0))),\n"+
         " setStatusView:view=>window.FHPlayerMenu?.setStatusView(view),\n"+
         " identity:DATA.__multimodeSave.identity,sessionId:DATA.__multimodeSave.sessionId,\n"+

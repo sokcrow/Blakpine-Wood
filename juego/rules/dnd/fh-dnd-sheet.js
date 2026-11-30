@@ -148,7 +148,7 @@
   const m=modifier(sheet.abilities[ability]);
   const damageBonus=offHand&&weapon.offHandModifier!==true?Math.min(0,m):m;
   return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
-   disadvantage:weapon.heavy===true&&sheet.abilities[weapon.ranged===true?'dex':'str']<13,
+   magical:weapon.magical===true,disadvantage:weapon.heavy===true&&sheet.abilities[weapon.ranged===true?'dex':'str']<13,
    attackBonus:m+(weapon.proficient?proficiency(sheet.level):0),
    damageBonus,damageCount:weapon.damageCount,damageDie:weapon.damageDie,
    range:damageRange({...weapon,damageBonus}),
@@ -182,5 +182,5 @@
    damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
  return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,rollD20,testD20,
-  createCharacter,createUnassigned,createPilot,valid,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,disadvantage}),overview});
+  createCharacter,createUnassigned,createPilot,valid,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });

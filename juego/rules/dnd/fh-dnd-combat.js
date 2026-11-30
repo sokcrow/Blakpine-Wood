@@ -108,7 +108,7 @@
     !Array.isArray(critical)||critical.length!==0))throw Error('DND_DICE_OUT_OF_RANGE');
   if(profile.disadvantage===true&&(!validRolls(intent.dice.hitRolls,2,20)||roll!==Math.min(...intent.dice.hitRolls)))throw Error('DND_DICE_OUT_OF_RANGE');
   const total=roll+profile.attackBonus,crit=roll===20;
-  const hit=rules.d20Success({roll,modifier:profile.attackBonus,dc:ac,attack:true});
+  const hit=rules.d20Success({roll,modifier:profile.attackBonus,dc:ac,attack:true,strictArmorClass:true});
   const raw=hit?Math.max(0,damage.reduce((a,b)=>a+b,0)+
    (crit?critical.reduce((a,b)=>a+b,0):0)+profile.damageBonus):0;
   const immunities=target.immunities||[],resistances=target.resistances||[],
@@ -121,7 +121,7 @@
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
    targetId:intent.target.id,hit,critical:hit&&crit,roll,total,armorClass:ac,
    damageRolls:[...damage,...(crit?critical:[])],damageType:profile.damageType,
-   damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
+   magical:profile.magical===true,damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,

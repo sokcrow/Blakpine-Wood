@@ -16,7 +16,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null,readHead=()=>null,focusDirector=null,readActorHead=()=>null}={}){
+  random=Math.random,time=null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -36,6 +36,8 @@
   const overhead=doc&&globalThis.FHDndCombatOverhead&&globalThis.FH_DND_OVERHEAD_TEXT?
    globalThis.FHDndCombatOverhead.create({document:doc,ownerId:playerId,text:globalThis.FH_DND_OVERHEAD_TEXT,
     reduced:()=>doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true}):null;
+  let selectedTargetId=null;
+  const targetFeedback=doc&&globalThis.FHDndTargetFeedback&&globalThis.FH_DND_TARGET_TEXT?globalThis.FHDndTargetFeedback.create({document:doc,text:globalThis.FH_DND_TARGET_TEXT,readHead:readTargetHead}):null;
   let statsVisible=false;
   function updateOverhead(){
    if(!overhead)return;
@@ -144,6 +146,8 @@
    rollUI?.tick();
    for(const ui of publicRolls.values())ui.tick();
    updateOverhead();
+   if(targetFeedback){const id=hud?.select.value||selectedTargetId,reachable=id&&targetPort.canAttack(id,player()),book=state.bestiary,entry=book?.carried===true?book.entries?.[id]:null;
+    targetFeedback.update(reachable?{id,health:globalThis.FHDndTargetFeedback.health(targetPort.health?.(id)),knownArmorClass:entry?.armorClass}:null);}
    if(!hud)return;
    clockHud?.update();
    const t=globalThis.FH_DND_TEXT;
@@ -180,8 +184,8 @@
    if(closed)return;
    const t=globalThis.FH_DND_TEXT;
    const message=result.hit?t?.hit(result.roll,result.total,result.damage,result.critical):t?.miss(result.roll,result.total);
-   if(message)notice(message,2400);
-   rollUI?.show?.('',result);
+   if(targetFeedback)targetFeedback.present(result);
+   else {if(message)notice(message,2400);rollUI?.show?.('',result);}
    updateHud();
   }
   function apply(result,intent){
@@ -211,7 +215,7 @@
    const candidate=targetId?[targetPort.read(targetId)].filter(Boolean):targetPort.list(p);
    const target=candidate.find(value=>targetPort.canAttack(value.id,p));
    if(!target){notice(t?.empty||'',1500);return null;}
-   const targetIdChosen=target.id;
+   const targetIdChosen=target.id;selectedTargetId=targetIdChosen;
    const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
     target:{kind:'training_dummy',id:targetIdChosen}};
@@ -361,6 +365,7 @@
    close(){if(closed)return;closed=true;session.close();
     detachFocus?.();
     for(const ui of publicRolls.values())ui.close();publicRolls.clear();
+    targetFeedback?.close();
     overhead?.close();
     rollUI?.close();
     clockHud?.close();
