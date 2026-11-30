@@ -13,12 +13,12 @@
   const worlds=[],bodies=[];
   const shape=new C.ConvexPolyhedron({vertices:G.vertices.map(v=>new C.Vec3(...v.map(n=>n*radius))),faces:G.faces.map(f=>[...f.ids])});
   for(let i=0;i<count;i++){
-   const world=new C.World({gravity:new C.Vec3(0,-9.82,0),allowSleep:true});world.solver.iterations=20;world.solver.tolerance=.000001;
-   world.defaultContactMaterial.friction=.35;world.defaultContactMaterial.restitution=.28;
+   const world=new C.World({gravity:new C.Vec3(0,-45,0),allowSleep:true});world.solver.iterations=20;world.solver.tolerance=.000001;
+   world.defaultContactMaterial.friction=.7;world.defaultContactMaterial.restitution=.08;
    const floor=new C.Body({mass:0,shape:new C.Plane()});floor.quaternion.setFromEuler(-Math.PI/2,0,0);world.addBody(floor);
-   const b=new C.Body({mass:1,shape,position:new C.Vec3(-.9,2.4+unit()*.6,-.6+unit()*1.2),linearDamping:.2,angularDamping:.2,allowSleep:false,sleepSpeedLimit:.04,sleepTimeLimit:.8});
+   const b=new C.Body({mass:1,shape,position:new C.Vec3(-.9,1.15+unit()*.25,-.6+unit()*1.2),linearDamping:.35,angularDamping:.5,allowSleep:false,sleepSpeedLimit:.08,sleepTimeLimit:.18});
    const u=unit(),a=unit()*Math.PI*2,v=unit()*Math.PI*2;b.quaternion.set(Math.sqrt(1-u)*Math.sin(a),Math.sqrt(1-u)*Math.cos(a),Math.sqrt(u)*Math.sin(v),Math.sqrt(u)*Math.cos(v));
-   b.velocity.set(1.5+signed()*2+Math.max(-2,Math.min(2,impulse.x||0)),.5+unit()*1.5,signed()*2+Math.max(-2,Math.min(2,impulse.z||0)));
+   b.velocity.set(1.5+signed()*2+Math.max(-2,Math.min(2,impulse.x||0)),.05+unit()*.4,signed()*2+Math.max(-2,Math.min(2,impulse.z||0)));
    b.angularVelocity.set(signed()*15,signed()*15,signed()*15);
    // A throw starts tumbling, including degenerate RNG inputs; never adjust spin after landing.
    const tumble=Math.hypot(b.angularVelocity.x,b.angularVelocity.z);

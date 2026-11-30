@@ -55,11 +55,10 @@
    const p=preview(spec),previous=doc.activeElement,overflow=doc.body.style.overflow;
    const overlay=el('div','dnd-roll-overlay'),panel=el('section','dnd-roll-panel'),title=el('h2','',spec.label||T.title),formula=el('p','dnd-roll-formula','D20 '+(p.modifier>=0?'+':'')+p.modifier);
    panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label',T.title);
-   panel.append(title,formula,el('small','',T.includes));
+   panel.append(title,formula);
    if(spec.advantage!==spec.disadvantage)panel.append(el('p','',spec.advantage?T.advantage:T.disadvantage));
    panel.append(el('p','dnd-roll-dc',p.dc===null?T.unknown:T.dc+' '+p.dc));
-   const chance=el('p','dnd-roll-chance',p.chance===null?T.unknownChance:T.chance+': '+p.chance.toLocaleString('es',{maximumFractionDigits:2})+' %');
-   if(p.chance!==null)chance.style.color='hsl('+hue(p.chance)+' 70% 65%)';panel.append(chance);
+   if(p.chance!==null){const percent=p.chance.toLocaleString('es',{maximumFractionDigits:2})+' %',chance=el('p','dnd-roll-chance',percent);chance.setAttribute('aria-label',T.chance+': '+percent);chance.style.color='hsl('+hue(p.chance)+' 70% 65%)';panel.append(chance);}
    const roll=el('button','dnd-roll-die','D20'),cancel=el('button','dnd-roll-cancel',T.cancel),hint=el('p','dnd-roll-hint',T.hint),error=el('p','dnd-roll-error');
    error.setAttribute('role','alert');roll.type=cancel.type='button';roll.setAttribute('aria-label',T.roll);
    const die3d=globalThis.FHDndD20Renderer?.create({document:doc,host:roll,size:360,pixelRatio:doc.defaultView?.devicePixelRatio||1})||null;

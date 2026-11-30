@@ -6,12 +6,12 @@ const seeded=start=>{let seed=start;return ()=>((seed=Math.imul(seed,1664525)+10
 function rest(simulation){let state;for(let i=0;i<3700;i++){state=simulation.step(1/120);if(state.phase!=='rolling')return state;}assert.fail('No terminó la simulación');}
 function top(body){return G.faces.map(f=>({number:f.number,up:G.rotateQuaternion(f.normal,body.quaternion)[1]})).sort((a,b)=>b.up-a.up)[0];}
 test('1500 lanzamientos terminan sobre una cara, sin repetir ni consumir más azar al asentarse',()=>{
- const random=seeded(8291),seen=new Set();
+ const random=seeded(8291),seen=new Set(),times=[];
  for(let i=0;i<1500;i++){
   let draws=0;const count=i%2+1,source=i<10?()=>i/10:random;
   const sim=P.launch({random:()=>{draws++;return source();},count,impulse:{x:i%5-2,z:i%7-3}}),initialDraws=draws;
   assert.equal(initialDraws,11*count);
-  const state=rest(sim);assert.equal(state.phase,'settled','Lanzamiento '+i);assert.equal(draws,initialDraws,'No se vuelve a lanzar');
+  const state=rest(sim);times.push(state.elapsed);assert.equal(state.phase,'settled','Lanzamiento '+i);assert.equal(draws,initialDraws,'No se vuelve a lanzar');
   state.bodies.forEach((b,j)=>{
    const upper=top(b);assert.ok(upper.up>.999);assert.equal(state.dice[j],upper.number);seen.add(upper.number);
    const heights=G.vertices.map(v=>G.rotateQuaternion(v.map(n=>n*state.radius),b.quaternion)[1]+b.position[1]).sort((a,b)=>a-b);
@@ -19,6 +19,7 @@ test('1500 lanzamientos terminan sobre una cara, sin repetir ni consumir más az
   });
   assert.deepEqual(sim.step(1),state,'La postura final no se modifica');
  }
+ times.sort((a,b)=>a-b);assert.ok(times[750]<1.8);assert.ok(times[1425]<2.3);assert.ok(times.at(-1)<3.5);
  assert.equal(seen.size,20);
 });
 test('los 120 casos de la bandeja anterior, incluidos sus atascos, ahora se asientan',()=>{
