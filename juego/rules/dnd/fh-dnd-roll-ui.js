@@ -18,9 +18,9 @@
    if(dialog?.phase==='rolling'){
     const d=dialog,elapsed=now()-d.lastPhysics;d.lastPhysics=now();
     let state=d.simulation.step(elapsed/1000);
-    if(reduced())for(let i=0;i<2000&&state.phase==='rolling';i++)state=d.simulation.step(1/120);
+    if(reduced())for(let i=0;i<3601&&state.phase==='rolling';i++)state=d.simulation.step(1/120);
     d.physical=state;d.die3d?.draw({state,elapsed:state.elapsed*1000});
-    if(state.phase==='cocked'){d.phase='ready';d.roll.disabled=false;d.hint.textContent=T.cocked;}
+    if(state.phase==='error'){d.phase='error';d.error.textContent=T.physicsError;}
     if(state.phase==='settled'){
      d.phase='settling';
      try{const value=d.execute([...state.dice]);if(!value){d.phase='error';d.error.textContent=T.invalid;}else{

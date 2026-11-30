@@ -67,10 +67,10 @@ test('navegador sin dado cargado no hace una tirada automática',()=>{
 });
 test('motor ensamblado carga dado antes del motor y bloquea movimiento durante el diálogo',()=>{
  const {html}=require('./helpers/forest-engine.cjs')();const patched=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
- assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-physical-d20')<patched.indexOf('fh-dnd-engine.js?v=20261130-physical-d20'));
- assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-physical-d20')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-physical-d20'));
- assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-physical-d20')<patched.indexOf('fh-dnd-roll-ui.js?v=20261130-physical-d20'));
- assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-physical-d20'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
+ assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-settled-d20')<patched.indexOf('fh-dnd-engine.js?v=20261130-settled-d20'));
+ assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-settled-d20')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-settled-d20'));
+ assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-settled-d20')<patched.indexOf('fh-dnd-roll-ui.js?v=20261130-settled-d20'));
+ assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-settled-d20'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
 });
 test('ataque manual: probabilidad de práctica y daño se resuelven solo al confirmar',()=>{
  const Engine=require('../juego/rules/dnd/fh-dnd-engine.js'),Combat=require('../juego/rules/dnd/fh-dnd-combat.js');let prepared,used=0,writes=0,hits=0,reachable=true;
@@ -110,18 +110,18 @@ test('el diálogo dibuja el reposo físico y entrega esa cara sin reorientarlo',
  const last=drawn.at(-1);assert.equal(drawn.at(-2),last);clock+=200;ui.tick();assert.equal(drawn.at(-1),last);assert.ok(button.children.includes(canvas));
  ui.close();delete globalThis.FHDndD20Renderer;
 });
-test('física ausente y dado inclinado no ejecutan; solo una nueva pulsación vuelve a lanzar',()=>{
+test('física ausente o fallo técnico no ejecutan ni reinician el lanzamiento',()=>{
  const {document}=dom();let used=0,launched=0;
  let ui=createUI({document,text:T,physics:null});ui.request({modifier:0},()=>used++);nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20').click();assert.equal(used,0);assert.ok(nodes(document.body).some(n=>n.textContent===T.unavailable));ui.close();
- const other=dom();ui=createUI({document:other.document,text:T,physics:{launch:()=>{launched++;return {step:()=>({phase:'cocked',elapsed:1,dice:null,bodies:[]})};}}});
- ui.request({modifier:0},()=>used++);const button=nodes(other.document.body).find(n=>n.attrs['aria-label']==='Tirar D20');button.click();ui.tick();assert.equal(used,0);assert.equal(launched,1);assert.equal(button.disabled,false);assert.ok(nodes(other.document.body).some(n=>n.textContent===T.cocked));ui.tick();assert.equal(launched,1);button.click();assert.equal(launched,2);ui.close();
+ const other=dom();ui=createUI({document:other.document,text:T,physics:{launch:()=>{launched++;return {step:()=>({phase:'error',elapsed:1,dice:null,bodies:[]})};}}});
+ ui.request({modifier:0},()=>used++);const button=nodes(other.document.body).find(n=>n.attrs['aria-label']==='Tirar D20');button.click();ui.tick();assert.equal(used,0);assert.equal(launched,1);assert.equal(button.disabled,true);assert.ok(nodes(other.document.body).some(n=>n.textContent===T.physicsError));ui.tick();assert.equal(launched,1);button.click();assert.equal(launched,1);ui.close();
 });
-test('arrastrar pasa impulso y dos cuerpos; el clic sintético no repite un dado inclinado',()=>{
+test('arrastrar pasa impulso y dos cuerpos; el clic sintético no duplica el lanzamiento',()=>{
  const {document}=dom();let launches=[];
- const ui=createUI({document,text:T,reduced:()=>true,physics:{launch:options=>{launches.push(options);return {step:()=>({phase:'cocked',elapsed:1,dice:null,bodies:[]})};}}});
- ui.request({modifier:0,advantage:true,disadvantage:false},()=>assert.fail('No debe resolver un dado inclinado'));
+ const ui=createUI({document,text:T,reduced:()=>true,physics:{launch:options=>{launches.push(options);return {step:()=>({phase:'error',elapsed:1,dice:null,bodies:[]})};}}});
+ ui.request({modifier:0,advantage:true,disadvantage:false},()=>assert.fail('No debe resolver un fallo técnico'));
  const button=nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20');
  button.events.pointerdown({clientX:100,clientY:100,pointerId:1});button.events.pointerup({clientX:160,clientY:70,preventDefault(){}});button.events.click({detail:1});
  assert.equal(launches.length,1);assert.equal(launches[0].count,2);assert.deepEqual(launches[0].impulse,{x:1,z:-.5});
- button.events.pointerdown({clientX:100,clientY:100,pointerId:1});button.events.pointerup({clientX:100,clientY:100,preventDefault(){}});button.events.click({detail:1});assert.equal(launches.length,2);ui.close();
+ button.events.click({detail:1});assert.equal(launches.length,1);ui.close();
 });
