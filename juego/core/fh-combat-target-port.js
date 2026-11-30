@@ -47,7 +47,8 @@
     throw Error('COMBAT_TARGET_RESULT_INVALID');
    return runtime().receiveHit(id,{hit:result.hit,damage:result.damage});
   }
-  return Object.freeze({read,list,canAttack,receiveHit});
+  function health(id){if(!read(id))return null;const unit=runtime().get(id);return {hp:unit.hp,maxHp:unit.maxHp};}
+  return Object.freeze({read,list,canAttack,receiveHit,health});
  }
  return Object.freeze({create});
 });

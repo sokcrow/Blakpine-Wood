@@ -13,3 +13,31 @@ FHDndCombat.absorbDamage calcula de forma pura la absorción y el sobrante, sin 
 Las transiciones tienen requestAnimationFrame solo mientras estén activas. Las cifras nuevas y la posición entran por update(). Ocultar/cerrar cancela la animación y elimina datos visibles. Cambiar HP máximo o usar movimiento reducido evita transiciones inconsistentes.
 
 Las pruebas cubren duración común, daño consecutivo/sin nuevas actualizaciones, absorción y sobrante, temporal por debajo/encima del máximo, retorno de la cifra normal, curación con temporal, privacidad y cancelación al ocultar/cerrar.
+
+## Objetivo y números de daño (2026-11-30)
+
+El combate de esta campaña usa la variante solicitada: el total de ataque debe
+**superar** la CA. Empatar falla. Se conservan 1/20 naturales y las salvaciones y
+pruebas siguen usando alcanzar la CD. El cálculo SRD compartido admite la opción
+`strictArmorClass`; combate D&D y porcentaje de impacto la activan juntos.
+
+`fh-dnd-target-feedback.js` recibe una proyección pública: porcentaje de vida o,
+si se autoriza expresamente, PG conocidos. No recibe CA secreta. Solo deduce límites
+por totales y resultados observados: fallo X implica CA > X−1, impacto X implica
+CA < X. Un fallo 15 y un impacto 16 acotan CA 15 y retiran el signo. Los naturales
+1/20 no aportan información de CA. La deducción es local y temporal; una contradicción
+reinicia las observaciones porque la CA puede haber cambiado.
+
+Los fallos muestran únicamente Fallo en gris sobre el atacado. Los impactos muestran
+el daño aplicado, con trayectoria breve de salto y desvanecimiento; blanco para daño
+físico, con brillo azul si el ataque declara `magical:true`. La marca se conserva
+desde el arma al resultado; no se infiere por su nombre. El color de otros tipos
+está centralizado en el presentador. Sin posición proyectable se oculta el efecto.
+Los efectos no capturan clics; el indicador de CA permite tooltip por ratón, toque
+y teclado. Hay límite de 24 efectos y limpieza al cerrar.
+
+El hook del motor proyecta el blanco real de entrenamiento y su puerto aporta la
+vida. El muñeco continúa indestructible con 1/1 y 100%; no simula perder vida en el
+mapa. La demo `tests/fixtures/dnd-target-preview.html` usa un combatiente de ejemplo
+de 40 PG, la evaluación de combate real y su absorción de daño para comprobar
+porcentajes decrecientes. Esto no añade criaturas o IA al mapa.

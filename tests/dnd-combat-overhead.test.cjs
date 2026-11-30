@@ -40,9 +40,9 @@ test('DOM: datos ajenos nunca se leen, HP temporal superpuesto, AC condicional y
 test('motor real carga recursos y solo proyecta la cabeza propia',()=>{
  const {html}=require('./helpers/forest-engine.cjs')();
  const hooked=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
- assert.ok(hooked.includes('fh-dnd-combat-overhead.js?v=20261130-focus-combat-3'));
- assert.ok(fs.readFileSync('tests/fixtures/dnd-combat-overhead-preview.html','utf8').includes('fh-dnd-combat-overhead.js?v=20261130-focus-combat-3'));
- assert.ok(hooked.includes('fh-dnd-combat-overhead.css?v=20261130-focus-combat-3'));
+ assert.ok(hooked.includes('fh-dnd-combat-overhead.js?v=20261130-target-feedback'));
+ assert.ok(fs.readFileSync('tests/fixtures/dnd-combat-overhead-preview.html','utf8').includes('fh-dnd-combat-overhead.js?v=20261130-target-feedback'));
+ assert.ok(hooked.includes('fh-dnd-combat-overhead.css?v=20261130-target-feedback'));
  assert.ok(hooked.includes('hero.localToWorld(new THREE.Vector3(0,HERO_H+.25,0))'));
  const engine=fs.readFileSync('juego/rules/dnd/fh-dnd-engine.js','utf8');assert.ok(engine.includes('characterId:playerId,character:state.player'));assert.ok(engine.includes('overhead?.close()'));
  for(const m of hooked.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>new vm.Script(m[1]));

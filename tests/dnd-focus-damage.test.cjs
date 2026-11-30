@@ -50,8 +50,8 @@ test('Choice Throw calcula habilidad elegida, salvación y ataque no solicitan m
  session.attack('dummy');assert.equal(requests,1);assert.equal(draws,2);
  assert.equal(session.targetInfo('dummy').known,false);
  gameState.dnd.bestiary={carried:false,entries:{dummy:{armorClass:10}}};assert.equal(session.targetInfo('dummy').known,false);
- gameState.dnd.bestiary.carried=true;assert.equal(session.targetInfo('dummy').chance,80);
- gameState.dnd.player.abilities.str=20;assert.equal(session.targetInfo('dummy').chance,90);
+ gameState.dnd.bestiary.carried=true;assert.equal(session.targetInfo('dummy').chance,75);
+ gameState.dnd.player.abilities.str=20;assert.equal(session.targetInfo('dummy').chance,85);
  session.close();dm.close();delete globalThis.FHDndRollUI;delete globalThis.FH_DND_ROLL_TEXT;
 });
 test('Pesada usa menor D20; el crítico depende del dado seleccionado, daño se aplica una vez',()=>{

@@ -6,15 +6,15 @@
  const fail=code=>{throw Error(code);};
  const own=(map,id)=>Object.hasOwn(map,id)?map[id]:null;
  const abilities=['str','dex','con','int','wis','cha'];
- function d20Success({roll,modifier,dc,attack=false}){
+ function d20Success({roll,modifier,dc,attack=false,strictArmorClass=false}){
   if(!integer(roll,1,20)||!integer(modifier,-100,100)||!integer(dc,1,100))fail('DND_D20_INVALID');
-  return attack?(roll===20||roll!==1&&roll+modifier>=dc):roll+modifier>=dc;
+  return attack?(roll===20||roll!==1&&(strictArmorClass?roll+modifier>dc:roll+modifier>=dc)):roll+modifier>=dc;
  }
- function d20Chance({modifier,dc,attack=false,advantage=false,disadvantage=false}){
+ function d20Chance({modifier,dc,attack=false,strictArmorClass=false,advantage=false,disadvantage=false}){
   let wins=0,total=0;
   for(let first=1;first<=20;first++)for(let second=1;second<=(advantage!==disadvantage?20:1);second++){
    const roll=advantage===disadvantage?first:advantage?Math.max(first,second):Math.min(first,second);
-   if(d20Success({roll,modifier,dc,attack}))wins++;total++;
+   if(d20Success({roll,modifier,dc,attack,strictArmorClass}))wins++;total++;
   }return wins*100/total;
  }
  function modifier(n){if(!integer(n,1,30))fail('DND_ABILITY_INVALID');return Math.floor((n-10)/2);}
