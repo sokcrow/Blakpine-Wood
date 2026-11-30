@@ -10,23 +10,23 @@ test('1500 lanzamientos terminan sobre una cara, sin repetir ni consumir más az
  for(let i=0;i<1500;i++){
   let draws=0;const count=i%2+1,source=i<10?()=>i/10:random;
   const sim=P.launch({random:()=>{draws++;return source();},count,impulse:{x:i%5-2,z:i%7-3}}),initialDraws=draws;
-  assert.equal(initialDraws,11*count);
+  assert.equal(initialDraws,12*count);
   const state=rest(sim);times.push(state.elapsed);assert.equal(state.phase,'settled','Lanzamiento '+i);assert.equal(draws,initialDraws,'No se vuelve a lanzar');
   state.bodies.forEach((b,j)=>{
    const upper=top(b);assert.ok(upper.up>.999);assert.equal(state.dice[j],upper.number);seen.add(upper.number);
    const heights=G.vertices.map(v=>G.rotateQuaternion(v.map(n=>n*state.radius),b.quaternion)[1]+b.position[1]).sort((a,b)=>a-b);
-   assert.ok(heights[0]>-.003&&heights[2]<.003,'Debe apoyar una cara completa en el suelo');
+   assert.ok(heights[0]>-.0001&&heights[2]<.0001,'Debe apoyar una cara completa en el suelo');
   });
   assert.deepEqual(sim.step(1),state,'La postura final no se modifica');
  }
- times.sort((a,b)=>a-b);assert.ok(times[750]<2.4);assert.ok(times[1425]<3);assert.ok(times.at(-1)<4);
+ times.sort((a,b)=>a-b);assert.ok(times[750]<1.6);assert.ok(times[1425]<2.3);assert.ok(times.at(-1)<3.5);
  assert.equal(seen.size,20);
 });
 test('los 120 casos de la bandeja anterior, incluidos sus atascos, ahora se asientan',()=>{
  const random=seeded(8291);
  for(let i=0;i<120;i++)assert.equal(rest(P.launch({random,count:i%2+1,impulse:{x:i%3-1,z:i%5-2}})).phase,'settled','Caso anterior '+i);
 });
-test('entrada simétrica y traslación nula también lanzan con giro y apoyan una cara',()=>{
+test('entrada simétrica y fuerte impulso opuesto conservan giro y apoyan una cara',()=>{
  for(const count of [1,2]){
   const sim=P.launch({random:()=>.5,count,impulse:{x:-1.5,z:0}}),state=rest(sim);
   assert.equal(state.phase,'settled');assert.ok(state.bodies.every(b=>top(b).up>.999));
@@ -93,10 +93,10 @@ test('el lanzamiento recorre el suelo y rebota después de caer, sin que la cám
  const sim=P.launch({random:seeded(19)});let previous=sim.snapshot(),delta=0,bounced=false;
  for(let i=0;i<300;i++){
   const state=sim.step(1/120),next=state.bodies[0].position[1]-previous.bodies[0].position[1];
-  if(delta<-.01&&next>.005)bounced=true;delta=next;previous=state;if(state.phase!=='rolling')break;
+  if(delta<-.0001&&next>.0001)bounced=true;delta=next;previous=state;if(state.phase!=='rolling')break;
  }
- assert.equal(bounced,true);assert.ok(previous.bodies[0].position[0]>-.5);
- const state=rest(sim),left=structuredClone(state),right=structuredClone(state);left.bodies[0].position=[-1,.65,0];right.bodies[0].position=[.8,.65,0];
+ assert.equal(bounced,true);assert.ok(Math.hypot(previous.bodies[0].position[0],previous.bodies[0].position[2])>.015);
+ const state=rest(sim),left=structuredClone(state),right=structuredClone(state);left.bodies[0].position=[-.0125,.008125,0];right.bodies[0].position=[.01,.008125,0];
  const center=s=>{const fs=G.physicalScene(s).faces;return fs.reduce((n,f)=>n+f.center[0],0)/fs.length;};assert.ok(center(right)-center(left)>50,'El movimiento debe verse contra el suelo fijo');
 });
 test('la cámara mantiene visibles las caras mientras avanzan y rebotan uno o dos dados',()=>{
@@ -111,5 +111,29 @@ test('la cámara mantiene visibles las caras mientras avanzan y rebotan uno o do
    }
    if(state.phase!=='rolling')break;
   }
+ }
+});
+test('preparación inmóvil: posición/cara diversas, el mismo cuerpo sale al pulsar y no consume más azar',()=>{
+ const random=seeded(19283),faces=new Set(),quadrants=new Set();
+ for(let i=0;i<60;i++){
+  let calls=0;const sim=P.launch({random:()=>{calls++;return random();},prepare:true,count:1}),ready=sim.snapshot(),draws=calls;
+  assert.equal(ready.phase,'ready');assert.equal(ready.radius,.01);assert.deepEqual(sim.step(1),ready);
+  const b=ready.bodies[0];faces.add(top(b).number);quadrants.add(Math.sign(b.position[0])+':'+Math.sign(b.position[2]));
+  const started=sim.start({x:.5,z:-.5});assert.equal(started.phase,'rolling');assert.deepEqual(started.bodies,ready.bodies);assert.equal(calls,draws);
+  sim.step(.1);const after=sim.snapshot();assert.notDeepEqual(after.bodies,ready.bodies);assert.deepEqual(sim.start({x:2,z:2}),after,'No se relanza un cuerpo en movimiento');assert.equal(calls,draws);
+ }
+ assert.ok(faces.size>15);assert.equal(quadrants.size,4);
+});
+test('dados pequeños salen con varios rebotes medibles, no con una caída amortiguada',()=>{
+ const random=seeded(913);
+ for(let k=0;k<50;k++){
+  const sim=P.launch({random});let last=sim.snapshot().bodies[0].position[1],delta=0,bottom=null,bounces=0;
+  for(let i=0;i<1200;i++){
+   const state=sim.step(1/240),y=state.bodies[0].position[1],next=y-last;
+   if(delta<0&&next>0)bottom=last;
+   if(delta>0&&next<=0&&bottom!==null){if(last-bottom>.002)bounces++;bottom=null;}
+   delta=next;last=y;if(state.phase!=='rolling')break;
+  }
+  assert.ok(bounces>=2,'Cada lanzamiento de la muestra debe tener varios rebotes de más de 2 mm');
  }
 });
