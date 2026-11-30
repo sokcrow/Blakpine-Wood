@@ -15,3 +15,5 @@
 .is-success .dnd-roll-hint,.is-failure .dnd-roll-hint{color:var(--flow);font-weight:bold}
 @keyframes dnd-dice-flow{0%,100%{background-position:0 50%}50%{background-position:100% 50%}}
 @media(prefers-reduced-motion:reduce){.dnd-roll-overlay *,.dnd-roll-result *{animation:none!important;transition:none!important}}
+.dnd-choice-select{width:100%;padding:12px;background:#080808;color:#fff;border:1px solid #fff;font:inherit;margin:16px 0}
+.dnd-roll-result-die[hidden]{display:none}

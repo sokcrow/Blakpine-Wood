@@ -16,7 +16,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null,readHead=()=>null}={}){
+  random=Math.random,time=null,readHead=()=>null,focusDirector=null,readActorHead=()=>null}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -28,7 +28,9 @@
   if(!gameState.dnd)gameState.dnd=combat.initialState();
   if(!combat.validState(gameState.dnd))throw Error('DND_STATE_INVALID');
   const state=gameState.dnd,playerId=identity.characterId;
-  let closed=false,hud=null,clockHud=null,sequence=0,pendingPhysicalHit=null;
+  let closed=false,hud=null,clockHud=null,sequence=0;
+  const publicRolls=new Map();
+  const classic=()=>state.preferences?.damageNotation==='dice';
   const rollUI=doc&&globalThis.FHDndRollUI&&globalThis.FH_DND_ROLL_TEXT?
    globalThis.FHDndRollUI.create({document:doc,text:globalThis.FH_DND_ROLL_TEXT,readHead}):null;
   const overhead=doc&&globalThis.FHDndCombatOverhead&&globalThis.FH_DND_OVERHEAD_TEXT?
@@ -56,6 +58,14 @@
    // Sólo blanco indestructible de entrenamiento; usa CA 10 para las tiradas.
    return {actor:state.player,target:{type:'training_dummy',hp:1,maxHp:1,
     armorClass:combat.defaults.trainingAc,resistances:[],vulnerabilities:[],immunities:[]}};
+  }
+  function damageNode(range){
+   const node=doc.createElement('button');node.type='button';node.className='dnd-damage-value';
+   const numeric=range.min+' – '+range.max,primary=classic()?range.dice:numeric,secondary=classic()?numeric:range.dice;
+   node.textContent=primary;node.title=secondary;node.setAttribute('aria-label',primary+' · '+secondary);
+   const tooltip=doc.createElement('span');tooltip.className='dnd-damage-tooltip';tooltip.setAttribute('role','tooltip');tooltip.textContent=secondary;tooltip.hidden=true;
+   node.append(tooltip);node.addEventListener('click',()=>{tooltip.hidden=!tooltip.hidden;});
+   node.addEventListener('blur',()=>{tooltip.hidden=true;});return node;
   }
   // Presentación D&D separada del cálculo de hoja: sólo trabaja con readStats().
   function renderDndSheet(host,stats){
@@ -118,11 +128,13 @@
    attacks.append(el('strong','dnd-group-title',U.attacks));
    for(const attack of stats.attacks){
     const row=el('div','dnd-attack-row'),weapon=el('div','dnd-weapon'),bonus=el('div','dnd-attack-bonus');
-    weapon.append(el('strong','',attack.weaponName),el('small','',U.damage+' '+
-     attack.damageCount+'d'+attack.damageDie+signed(attack.damageBonus)));
+    weapon.append(el('strong','',attack.weaponName),el('small','',U.damage),damageNode(attack.range),el('small','',T.saveName?.(attack.ability)||attack.ability));
+    if(attack.disadvantage)weapon.append(el('small','',U.heavyDisadvantage));
+    if(attack.offHand)weapon.append(el('small','',U.offHand),damageNode(attack.offHand.range));
     bonus.append(el('span','',U.attackBonus),el('strong','',signed(attack.attackBonus)));
     row.append(el('span','dnd-stat-icon','⚔'),weapon,bonus);attacks.append(row);
    }
+   for(const entry of stats.damageEntries){const row=el('div','dnd-attack-row'),content=el('div','dnd-weapon');content.append(el('strong','',entry.name),el('small','',(entry.kind==='spell'?U.spell:U.trait)+' · '+(T.damageTypes?.[entry.damageType]||entry.damageType||U.damage)),damageNode(entry.range));row.append(content);attacks.append(row);}
    const open=Array.from(host.querySelectorAll('details'),node=>node.open);
    host.replaceChildren(header,vital,el('h5','dnd-group-title',U.abilities),attrs,
     details,attacks);
@@ -130,12 +142,13 @@
   }
   function updateHud(){
    rollUI?.tick();
+   for(const ui of publicRolls.values())ui.tick();
    updateOverhead();
    if(!hud)return;
    clockHud?.update();
    const t=globalThis.FH_DND_TEXT;
    hud.status.textContent=t?.status(state.player.hp,state.player.maxHp)||'';
-   const overview=readStats(state.player),statsKey=JSON.stringify(overview);
+   const overview=readStats(state.player),statsKey=JSON.stringify([overview,classic()]);
    if(statsKey!==hud.statsKey){renderDndSheet(hud.stats,overview);hud.statsKey=statsKey;}
    const targets=targetPort.list(),key=targets.map(value=>value.id).join('\u0000');
    if(key!==hud.targetsKey){
@@ -161,12 +174,14 @@
    hud.weapon.value=state.player.activeAttackId;
    hud.weapon.disabled=closed||weapons.length<=1;
    hud.button.disabled=closed||state.player.hp===0||targets.length===0;
+   hud.targetInfo.textContent=targetInfo(hud.select.value)?.text||'';
   }
   function show(result){
    if(closed)return;
    const t=globalThis.FH_DND_TEXT;
    const message=result.hit?t?.hit(result.roll,result.total,result.damage,result.critical):t?.miss(result.roll,result.total);
    if(message)notice(message,2400);
+   rollUI?.show?.('',result);
    updateHud();
   }
   function apply(result,intent){
@@ -186,8 +201,8 @@
   }
   const session=coordinator.create().bindDndCombat({sessionId,playerId,rulesAdapter:combat,
    readContext:context,readWorld:world,apply,
-   roll:sides=>{if(pendingPhysicalHit!==null){const value=pendingPhysicalHit;pendingPhysicalHit=null;if(sides!==20)throw Error('DND_PHYSICAL_DICE_INVALID');return value;}return combat.rollDie(sides,random);}});
-  function playerAttack(targetId,physicalDice){
+   roll:sides=>combat.rollDie(sides,random)});
+  function playerAttack(targetId){
    if(closed)return null;
    const p=player(),t=globalThis.FH_DND_TEXT;
    if(p.inactive||p.sleeping||p.inElevator||state.player.hp===0){
@@ -200,11 +215,10 @@
    const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
     target:{kind:'training_dummy',id:targetIdChosen}};
-   if(physicalDice!==undefined){if(!Array.isArray(physicalDice)||physicalDice.length!==1||!Number.isSafeInteger(physicalDice[0])||physicalDice[0]<1||physicalDice[0]>20)return null;pendingPhysicalHit=physicalDice[0];}
    try{return session.requestAttack(intent,{
     authorize:()=>!closed&&state.player.hp>0&&targetPort.canAttack(targetIdChosen,player()),
     execute:()=>null
-   });}catch(error){notice(t?.unknown||'',1500);return null;}finally{pendingPhysicalHit=null;}
+   });}catch(error){notice(t?.unknown||'',1500);return null;}
   }
   // Estas tiradas usan el mismo reglamento que ataques y no consumen PE.
   function rollTest(kind,id,dc=12,options={}){
@@ -213,7 +227,7 @@
     const result=sheet.testD20(state.player,kind,id,{dc,random,...options});
     const label=kind==='save'?(globalThis.FH_DND_TEXT?.saveName?.(id)||id):
      (globalThis.FH_DND_TEXT?.skillName?.(id)||id);
-    notice(globalThis.FH_DND_TEXT?.testResult?.(label,result)||'',2700);
+    if(!options.focus){notice(globalThis.FH_DND_TEXT?.automaticResult?.(result)||'',1800);rollUI?.show?.(label,result);}
     return result;
    }catch(error){notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
   }
@@ -224,26 +238,41 @@
     const testOptions={advantage:options.advantage===true,disadvantage:options.disadvantage===true};
     const label=kind==='save'?globalThis.FH_DND_TEXT?.saveName?.(id):globalThis.FH_DND_TEXT?.skillName?.(id);
     globalThis.FHPlayerMenu?.close?.(false);
-    return rollUI.request({label,modifier,dc,knownDifficulty:true,...testOptions},physicalDice=>{
-     if(closed||state.revision!==revision||sheet.bonus(state.player,kind,id)!==modifier){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);return null;}
-     return rollTest(kind,id,dc,{...testOptions,...(physicalDice?{dice:physicalDice}:{})});
+    return rollUI.request({label,modifier,dc,knownDifficulty:options.knownDifficulty!==false,outcomeOnly:options.focus===true,onCancel:options.onCancel,...testOptions},physicalDice=>{
+     if(closed||state.revision!==revision||sheet.bonus(state.player,kind,id)!==modifier){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);options.onCancel?.();return null;}
+     const result=rollTest(kind,id,dc,{...testOptions,focus:options.focus===true,...(physicalDice?{dice:physicalDice}:{})});options.onResult?.(result);return result;
     });
    }catch{notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
   }
-  function requestAttack(targetId){
-   if(closed)return null;if(!rollUI){if(doc?.defaultView){notice(globalThis.FH_DND_TEXT?.rollUnavailable||'',1800);return null;}return playerAttack(targetId);}
-   const p=player(),target=(targetId?[targetPort.read(targetId)].filter(Boolean):targetPort.list(p))
-    .find(t=>targetPort.canAttack(t.id,p));
-   if(!target||p.inactive||p.sleeping||p.inElevator){notice(globalThis.FH_DND_TEXT?.unavailable||'',1500);return null;}
-   const profile=sheet.attack(state.player),revision=state.revision;
-   globalThis.FHPlayerMenu?.close?.(false);
-   // Sólo el blanco de entrenamiento tiene una dificultad pública. Nunca leer CA de actores.
-   return rollUI.request({label:profile.weaponName,modifier:profile.attackBonus,attack:true,
-    knownDifficulty:target.type==='training_dummy',dc:target.type==='training_dummy'?combat.defaults.trainingAc:undefined},physicalDice=>{
-    if(closed||state.revision!==revision||state.player.activeAttackId!==profile.id){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);return null;}
-    return playerAttack(target.id,physicalDice);
-   });
+  // Only explicit bestiary knowledge authorizes a percentage. Never infer hidden CA.
+  function targetInfo(targetId){
+   if(!targetId||!targetPort.read(targetId))return null;
+   const book=state.bestiary,entry=book?.carried===true&&Object.hasOwn(book.entries||{},targetId)?book.entries[targetId]:null;
+   const profile=sheet.attack(state.player),T=globalThis.FH_DND_TEXT;
+   if(!Number.isSafeInteger(entry?.armorClass)||entry.armorClass<1||entry.armorClass>100)return Object.freeze({known:false,text:T?.unknownTarget||''});
+   const probability=sheet.hitChance(profile.attackBonus,entry.armorClass,profile.disadvantage);
+   return Object.freeze({known:true,chance:probability,text:T?.hitChance?.(probability)||''});
   }
+  function receiveFocus(spec,settle){
+   if(!rollUI||closed)return false;
+   const revision=state.revision;
+   const run=id=>{
+    if(closed||state.revision!==revision||!spec.choices.includes(id)){settle(null);return false;}
+    const ok=requestTest('skill',id,spec.dc,{...spec,focus:true,onCancel:()=>settle(null),onResult:r=>settle(r?.success)});
+    if(ok!==true)settle(null);return ok;
+   };
+   if(spec.choices.length===1)return run(spec.choices[0]);
+   const ok=rollUI?.choose?.(spec.choices.map(id=>({id,label:globalThis.FH_DND_TEXT?.skillName?.(id)||id})),run,()=>settle(null));
+   return ok===true;
+  }
+  function observeFocus(event){
+   if(closed||event.characterId===playerId||!doc||!globalThis.FHDndRollUI)return;
+   let ui=publicRolls.get(event.characterId);
+   if(!ui){ui=globalThis.FHDndRollUI.create({document:doc,text:globalThis.FH_DND_ROLL_TEXT,readHead:()=>readActorHead(event.characterId)});publicRolls.set(event.characterId,ui);}
+   ui.show('',{success:event.success},{outcomeOnly:true});
+  }
+  const detachFocus=focusDirector?.register(playerId,{receive:receiveFocus,observe:observeFocus});
+  function requestAttack(targetId){return playerAttack(targetId);}
   function onKey(event){
    if(event.key?.toLowerCase()!=='f'||event.repeat||event.altKey||event.ctrlKey||
     event.metaKey||/^(input|textarea|select)$/i.test(event.target?.tagName||''))return;
@@ -289,8 +318,12 @@
     node.append(make('span','dnd-field-label',label),control);return node;};
    const layout=make('div','dnd-sheet-layout'),sidebar=make('aside','dnd-sheet-tools');
    const action=make('section','dnd-action-panel'),tests=make('details','dnd-test-panel');
+   const targetInfoNode=make('p','dnd-target-info');targetInfoNode.setAttribute('role','status');
+   const notation=doc.createElement('select');notation.setAttribute('aria-label',U.damageNotation);
+   for(const [value,label]of [['range',U.rangeNotation],['dice',U.diceNotation]]){const option=make('option','',label);option.value=value;notation.append(option);}
+   notation.value=classic()?'dice':'range';notation.addEventListener('change',()=>{state.preferences={...state.preferences,damageNotation:notation.value==='dice'?'dice':'range'};try{save();}catch{}updateHud();});
    action.append(make('h5','dnd-group-title',U.combat),field(t.selectAttack,weapon),
-    field(t.selectTarget,select),button);
+    field(t.selectTarget,select),targetInfoNode,button,field(U.damageNotation,notation));
    button.className='dnd-attack-button';
    const saveRow=make('div','dnd-roll-row'),skillRow=make('div','dnd-roll-row');
    saveRow.append(field(t.saveSelect,saveSelect),saveButton);
@@ -313,19 +346,21 @@
     updateHud();
    });
    button.addEventListener('click',()=>requestAttack(select.value||undefined));
-   saveButton.addEventListener('click',()=>requestTest('save',saveSelect.value,Number(dc.value)));
+   saveButton.addEventListener('click',()=>rollTest('save',saveSelect.value,Number(dc.value)));
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value)));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,button,targetsKey:null,weaponKey:null};updateHud();
+   hud={box,status,stats,select,weapon,button,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
    tick(){if(!closed)updateHud();},
-   attack:requestAttack,rollSave:(id,dc,options)=>requestTest('save',id,dc,options),
+   attack:requestAttack,targetInfo,rollSave:(id,dc,options)=>rollTest('save',id,dc,options),
    rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
    close(){if(closed)return;closed=true;session.close();
+    detachFocus?.();
+    for(const ui of publicRolls.values())ui.close();publicRolls.clear();
     overhead?.close();
     rollUI?.close();
     clockHud?.close();

@@ -106,6 +106,7 @@
   if(!integer(roll,1,20)||!validRolls(damage,profile.damageCount,profile.damageDie)||
    (roll===20?!validRolls(critical,profile.damageCount,profile.damageDie):
     !Array.isArray(critical)||critical.length!==0))throw Error('DND_DICE_OUT_OF_RANGE');
+  if(profile.disadvantage===true&&(!validRolls(intent.dice.hitRolls,2,20)||roll!==Math.min(...intent.dice.hitRolls)))throw Error('DND_DICE_OUT_OF_RANGE');
   const total=roll+profile.attackBonus,crit=roll===20;
   const hit=rules.d20Success({roll,modifier:profile.attackBonus,dc:ac,attack:true});
   const raw=hit?Math.max(0,damage.reduce((a,b)=>a+b,0)+

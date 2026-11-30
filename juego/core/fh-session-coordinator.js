@@ -195,10 +195,11 @@
          !Number.isSafeInteger(profile.damageCount)||profile.damageCount<1||profile.damageCount>20)
          fail('DND_ACTION_UNAVAILABLE');
         // Los 20 naturales duplican los dados de daño, nunca el modificador.
-        const hit=roll(20);
+        const hitRolls=Array.from({length:profile.disadvantage===true?2:1},()=>roll(20));
+        const hit=profile.disadvantage===true?Math.min(...hitRolls):hitRolls[0];
         const damage=Array.from({length:profile.damageCount},()=>roll(profile.damageDie));
         const criticalDamage=hit===20?Array.from({length:profile.damageCount},()=>roll(profile.damageDie)):[];
-        const dice={hit,damage,criticalDamage};
+        const dice={hit,hitRolls,damage,criticalDamage};
         const proposal=copyDescription(rulesAdapter.evaluate({...action,dice},world,rules));
         if(!proposal||proposal.rulesetId!=='dnd'||proposal.actionId!==action.actionId||
          proposal.actorId!==action.actor.id||proposal.targetId!==action.target.id||

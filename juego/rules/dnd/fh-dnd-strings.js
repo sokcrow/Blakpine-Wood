@@ -12,6 +12,7 @@
  });
  const signed=n=>(n>=0?'+':'')+n;
  root.FH_DND_TEXT=Object.freeze({
+  demo:Object.freeze({title:'Focus, Choice Throw y combate automático',help:'Sesión simulada local. Cada columna es un jugador independiente; no conecta equipos ni guarda partidas.',director:'Director · Seleccionar jugadores',focus:'Pedir Percepción',choice:'Pedir Atletismo o Acrobacias',sent:n=>'Solicitudes aceptadas: '+n,busy:'Selecciona jugadores disponibles. Termina o cancela sus tiradas pendientes.',attack:'Atacar práctica · Automático',save:'Salvación DES · Automática',book:'Llevar bestiario con CA de práctica conocida',rapier:'Estoque',shortsword:'Espada corta',axe:'Hacha a dos manos',sneak:'Ataque furtivo · Ejemplo 2D6',fireball:'Bola de fuego · Ejemplo'}),
   title:'D&D 2024 · Partida',attack:'Atacar (F)',
   time:Object.freeze({
    title:'Tiempo D&D',exploration:'Exploración',rounds:'Rondas',endRound:'Cerrar ronda (+6 s)',
@@ -24,8 +25,11 @@
   ui:Object.freeze({character:'Personaje',level:'Nivel',hp:'PG',ac:'CA',
    speed:'Movimiento',proficiency:'Competencia',abilities:'Características',
    saves:'Salvaciones',skills:'Habilidades',attacks:'Ataques',combat:'Combate',tests:'Pruebas y salvaciones',
-   modifier:'Modificador',score:'Puntuación',attackBonus:'Ataque',damage:'Daño',feet:'pies'
+   heavyDisadvantage:'Pesada · Desventaja por característica insuficiente',offHand:'Mano secundaria',trait:'Rasgo',spell:'Conjuro',damageNotation:'Mostrar daño',rangeNotation:'Rango mínimo – máximo',diceNotation:'Dados clásicos',modifier:'Modificador',score:'Puntuación',attackBonus:'Ataque',damage:'Daño',feet:'pies'
   }),
+  damageTypes:Object.freeze({fire:'Fuego',cold:'Frío',slashing:'Cortante',piercing:'Perforante',bludgeoning:'Contundente',acid:'Ácido',force:'Fuerza',lightning:'Relámpago',necrotic:'Necrótico',poison:'Veneno',psychic:'Psíquico',radiant:'Radiante',thunder:'Trueno'}),
+  unknownTarget:'Objetivo sin estudiar · Probabilidad desconocida',hitChance:n=>'Probabilidad de impacto: '+n.toLocaleString('es')+' %',
+  automaticResult:r=>(r.success?'Éxito con ':'Fallo con ')+r.total,
   empty:'Acércate al blanco de entrenamiento.',
   hint:'D&D 2024: F ataca al blanco; las salvaciones y habilidades utilizan d20 y CD.',
   status:(hp,max)=>'PG '+hp+'/'+max,
@@ -56,9 +60,8 @@
   selectAttack:'Ataque del personaje',
   selectTarget:'Seleccionar blanco de entrenamiento',
   target:id=>'Blanco: '+id,
-  hit:(roll,total,damage,critical)=>'D20 '+roll+' (total '+total+'): '+
-   (critical?'¡Impacto crítico!':'Impacto.')+' Daño '+damage+'.',
-  miss:(roll,total)=>'D20 '+roll+' (total '+total+'): ataque fallido.',
+  hit:(roll,total,damage,critical)=>(critical?'Impacto crítico con ':'Impacto con ')+total+' · Daño '+damage,
+  miss:(roll,total)=>'Fallo con '+total,
   defeated:'Criatura derrotada.',lost:'Has caído en combate.',
   unavailable:'No puedes atacar ahora.',
   unknown:'No se pudo resolver el ataque.'

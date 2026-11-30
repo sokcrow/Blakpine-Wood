@@ -55,18 +55,18 @@ return restored;
       if(doc.includes(anchor))once(anchor,'window.'+runtime+
         "=(DATA.__multimodeSave?.identity.rulesetId!=='dnd'||DATA.dndModules?.modernity===true?window."+module+':null)?.createRuntime({');
     }
-    const scripts = ['core/fh-multimode-save-identity.js', 'core/fh-multimode-persistence.js',
+    const scripts = ['core/fh-session-coordinator.js','core/fh-multimode-save-identity.js', 'core/fh-multimode-persistence.js',
        'core/fh-combat-target-port.js',
        'rules/dnd/fh-dnd-rules.js','rules/dnd/fh-dnd-rules-strings.js','rules/dnd/fh-dnd-sheet.js','rules/dnd/fh-dnd-combat.js','rules/dnd/fh-dnd-map-modules.js','rules/dnd/fh-dnd-save-adapter.js',
       'assets/fh-dnd-character-strings.js',
       'rules/dnd/fh-dnd-strings.js','rules/dnd/fh-dnd-clock.js',
       'rules/dnd/fh-dnd-combat-overhead-strings.js','rules/dnd/fh-dnd-combat-overhead.js',
-      'rules/dnd/fh-dnd-roll-strings.js','vendor/cannon-es-0.20.0.js','rules/dnd/fh-dnd-d20-renderer.js','rules/dnd/fh-dnd-dice-physics.js','rules/dnd/fh-dnd-roll-ui.js','rules/dnd/fh-dnd-engine.js']
-      .map(file => '<script src="' + new URL('./juego/' + file + '?v=20261130-energetic-d20', baseURL).href + '"></' + 'script>').join('');
+      'rules/dnd/fh-dnd-roll-strings.js','vendor/cannon-es-0.20.0.js','rules/dnd/fh-dnd-d20-renderer.js','rules/dnd/fh-dnd-dice-physics.js','rules/dnd/fh-dnd-roll-ui.js','rules/dnd/fh-dnd-focus.js','rules/dnd/fh-dnd-engine.js']
+      .map(file => '<script src="' + new URL('./juego/' + file + '?v=20261130-focus-combat', baseURL).href + '"></' + 'script>').join('');
     // La ficha tiene estilos propios: no depender del HUD Legacy retirado.
-    const sheetStyle='<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-sheet.css?v=20261129-creator',baseURL).href+'">'+
-      '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-combat-overhead.css?v=20261130-energetic-d20',baseURL).href+'">'+
-      '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-roll-ui.css?v=20261130-energetic-d20',baseURL).href+'">';
+    const sheetStyle='<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-sheet.css?v=20261130-focus-combat',baseURL).href+'">'+
+      '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-combat-overhead.css?v=20261130-focus-combat',baseURL).href+'">'+
+      '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-roll-ui.css?v=20261130-focus-combat',baseURL).href+'">';
     const adapters = '<script>window.FHMultimodeCombatAdapters=Object.freeze({dnd:window.FHDndCombat});\n' +
       'window.FHMultimodeSaveAdapters=Object.freeze({dnd:window.FHDndSaveAdapter});</' + 'script>';
     if(doc.includes('GameState.horror=structuredClone(restored?.horror||DATA.initialGameState?.horror||{});')){
