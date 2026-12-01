@@ -95,3 +95,9 @@
 #fh-dnd-guided-creator .dnd-equipment-cards .dnd-option-card{min-height:88px;padding:14px 28px 14px 12px;justify-content:center}
 #fh-dnd-guided-creator .dnd-equipment-cards strong{font-size:16px}
 @media(max-width:560px){#fh-dnd-guided-creator .dnd-equipment-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#fh-dnd-guided-creator .dnd-review-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:24px 0}
+#fh-dnd-guided-creator .dnd-review-stats section{border:1px solid var(--creator-line);background:#1a2319;padding:16px;text-align:center}
+#fh-dnd-guided-creator .dnd-review-stats h4{font:12px system-ui,sans-serif;color:var(--creator-muted);margin:0}
+#fh-dnd-guided-creator .dnd-review-stats strong{display:block;font-size:36px;font-weight:400;color:var(--creator-paper)}
+#fh-dnd-guided-creator .dnd-review-stats span{font:11px system-ui,sans-serif;color:var(--creator-gold)}
+@media(max-width:560px){#fh-dnd-guided-creator .dnd-review-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}

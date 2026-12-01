@@ -5,6 +5,7 @@
  headings:['¿Cómo vas a enfrentarte al mundo?','Dale un origen. Dale un nombre.','¿Quién eras antes de esta aventura?','Decide dónde destaca tu personaje.','¿Qué sabes hacer mejor?','Prepárate para el camino.','Este es tu personaje.'],
  hints:['Elige una clase para descubrir tu forma de jugar.','Elige tu raza y los rasgos que te acompañarán.','Tu pasado te da habilidades y abre puertas.','Reparte tus valores y observa cómo cambia tu ficha.','Algunas habilidades vienen de tu origen. Las demás las eliges tú.','Elige tu defensa y tu arma entre las opciones de tu clase.','Revisa tus elecciones. Puedes volver a cualquier paso.'],
  next:['Elegir mi raza','Elegir mi trasfondo','Repartir atributos','Elegir habilidades','Preparar equipo','Ver mi personaje','Guardar personaje'],
+ errors:{DND_FINAL_ABILITIES_INVALID:'El valor final debe quedar entre 1 y 30, incluyendo los aumentos de tu origen.'},finished:'Ficha lista · Nivel 1',ready:'Lista para guardar con tus elecciones.',
  character:'Tu personaje',building:'Ficha en creación · Nivel 1',preview:'Así va tu personaje',details:'Reglas y detalles',rules:'Edición de las reglas',library:'Mis personajes',
  chooseValue:'Elige un valor y después el atributo que lo recibirá. Los valores intercambian su lugar.',selectedValue:n=>'Valor '+n+' seleccionado. Elige un atributo.',
  assign:(n,id)=>'Asignar '+n+' a '+id,token:(n,i)=>'Valor '+(i+1)+': '+n,
