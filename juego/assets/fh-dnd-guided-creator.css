@@ -105,3 +105,9 @@
 #fh-dnd-guided-creator .dnd-creator-steps{scrollbar-width:none}
 #fh-dnd-guided-creator .dnd-creator-steps::-webkit-scrollbar{display:none}
 @media(max-width:850px){#fh-dnd-guided-creator .dnd-creator-panel[data-step="0"] .dnd-creator-aside{display:none}#fh-dnd-guided-creator .dnd-character-preview small.dnd-creator-hint,#fh-dnd-guided-creator .dnd-character-preview .dnd-creator-eyebrow{display:none}}
+#fh-dnd-guided-creator .dnd-kit-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 20px}
+#fh-dnd-guided-creator .dnd-kit-options .dnd-option-card{min-height:82px;justify-content:center;padding-right:30px}
+#fh-dnd-guided-creator .dnd-kit-coins{color:var(--creator-gold);font-size:30px;margin-top:24px}
+#fh-dnd-guided-creator .dnd-kit-bag ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px}
+#fh-dnd-guided-creator .dnd-kit-bag li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--creator-line);padding:8px 0}
+@media(max-width:560px){#fh-dnd-guided-creator .dnd-kit-bag ul{grid-template-columns:1fr}}

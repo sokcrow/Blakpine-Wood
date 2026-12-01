@@ -154,9 +154,11 @@
     backgroundDetails=el('details','dnd-sheet-details');const feature=BT.features[background.feature];
     backgroundDetails.append(el('summary','',BT.title+' · '+BT.names[background.id]),el('strong','',feature[0]+' · '+BT.dm),el('p','',feature[1]),el('p','',BT.equipment+': '+background.equipment.map(id=>BT.items[id]||BT.toolNames[id]).join(', ')),el('p','',BT.gold+': '+background.goldGp+' PO'),el('p','',BT.scope));
    }
+   let possessions=null;const KT=globalThis.FH_DND_KIT_TEXT;
+   if(stats.inventory&&KT){possessions=el('details','dnd-sheet-details');const coins=stats.inventory.coins;possessions.append(el('summary','',KT.bag+' · '+coins.gp+' PO'),el('p','',KT.wallet(coins)));const list=el('div','dnd-sheet-detail-grid');for(const item of stats.inventory.items){const row=el('div','dnd-sheet-detail-line');row.append(el('span','',KT.name(item.id)),el('strong','',item.quantity));list.append(row);}possessions.append(list,el('p','',KT.scope));}
    const open=Array.from(host.querySelectorAll('details'),node=>node.open);
    host.replaceChildren(header,vital,el('h5','dnd-group-title',U.abilities),attrs,
-    details,attacks,...(raceDetails?[raceDetails]:[]),...(backgroundDetails?[backgroundDetails]:[]));
+    details,attacks,...(raceDetails?[raceDetails]:[]),...(backgroundDetails?[backgroundDetails]:[]),...(possessions?[possessions]:[]));
    host.querySelectorAll('details').forEach((node,index)=>{node.open=!!open[index]});
   }
   function updateHud(){
