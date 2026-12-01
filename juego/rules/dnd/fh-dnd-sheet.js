@@ -55,7 +55,7 @@
    speedFt=30,hitDice,saveProficiencies=[],skillProficiencies=[],
    expertise=[],attacks,activeAttackId=attacks?.[0]?.id,
    backgroundId='custom',speciesId='custom',temporaryHp=0,
-   spellcasting=null,features={},tools=[],languages=[],
+   spellcasting=null,features={},tools=[],languages=[],inventory,
    deathSaves={successes:0,failures:0},conditions=[],exhaustion=0,
    senses={},heroicInspiration=false}=input;
   if(typeof name!=='string'||!name.trim()||name.length>100||
@@ -73,7 +73,7 @@
    saveProficiencies:clone(saveProficiencies),skillProficiencies:clone(skillProficiencies),
    expertise:clone(expertise),tools:clone(tools),languages:clone(languages),
    hp,maxHp,temporaryHp,armorClass,speedFt,hitDice:clone(hitDice),
-   attacks:clone(attacks),activeAttackId,features:clone(features),
+   attacks:clone(attacks),activeAttackId,features:clone(features),...(inventory!==undefined?{inventory:clone(inventory)}:{}),
    spellcasting:clone(spellcasting),deathSaves:clone(deathSaves),
    conditions:clone(conditions),exhaustion,senses:clone(senses),heroicInspiration};
   if(!valid(p))throw Error('DND_CHARACTER_INPUT_INVALID');
@@ -113,6 +113,12 @@
    senses:{darkvisionFt:0},heroicInspiration:false
   };
  }
+ function validInventory(value){
+  return !!value&&value.version===1&&Array.isArray(value.items)&&value.items.length<=500&&
+   value.items.every(i=>i&&typeof i.id==='string'&&/^[a-zA-Z][a-zA-Z0-9-]{0,79}$/.test(i.id)&&int(i.quantity,0,100000)&&Array.isArray(i.sources)&&i.sources.every(s=>['class','background'].includes(s)))&&
+   new Set(value.items.map(i=>i.id)).size===value.items.length&&value.coins&&
+   ['cp','sp','ep','gp','pp'].every(k=>int(value.coins[k],0,100000000));
+ }
  function valid(p){
   return p&&p.kind==='dnd-character-2024-v1'&&p.rules==='srd-5.2.1'&&
    typeof p.classId==='string'&&int(p.level,1,20)&&
@@ -132,6 +138,7 @@
    int(p.hitDice.available,0,p.hitDice.total)&&
    p.deathSaves&&int(p.deathSaves.successes,0,3)&&int(p.deathSaves.failures,0,3)&&
    Array.isArray(p.conditions)&&int(p.exhaustion,0,6)&&
+   (p.inventory===undefined||validInventory(p.inventory))&&
    (p.spellcasting===null||typeof p.spellcasting==='object');
  }
  // One damage descriptor serves weapons, configured traits and configured spells.
@@ -179,8 +186,8 @@
    skills:Object.fromEntries(Object.keys(SKILLS).map(id=>[id,bonus(sheet,'skill',id)])),
    passivePerception:10+bonus(sheet,'skill','perception'),
    attacks:sheet.attacks.map(w=>attack(sheet,w.id)),
-   damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
+   ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
  return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,rollD20,testD20,
-  createCharacter,createUnassigned,createPilot,valid,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
+  createCharacter,createUnassigned,createPilot,valid,validInventory,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });
