@@ -2,7 +2,7 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="../../"><title>Creador D&D · Prueba guiada</title>
 <link rel="stylesheet" href="juego/assets/fh-dnd-guided-creator.css?v=20261201-starting-kits">
 <style>body{background:#151811;color:#eee7d8;font:18px Georgia,serif}button{min-height:44px;padding:10px}output{display:block;margin:20px}</style></head>
-<body><h1>Creador D&D · Datos de prueba</h1><button id="openCreator">Abrir creador</button><output id="result" aria-live="polite"></output>
+<body><h1>Creador D&D · Datos de prueba</h1><button id="openCreator">Abrir creador</button><output id="result" aria-live="polite"></output><section id="savedPossessions" aria-label="Pertenencias del personaje guardado"></section>
 <script src="juego/rules/dnd/fh-dnd-rules.js?v=20261129-creator"></script>
 <script src="juego/rules/dnd/fh-dnd-races.js?v=20261201-base-races"></script>
 <script src="juego/rules/dnd/fh-dnd-ability-methods.js?v=20261201-backgrounds-methods"></script>
@@ -22,6 +22,11 @@
 <script>
 // Almacenamiento volátil del ejemplo: no accede a fichas reales ni a localStorage.
 const records=new Map(),storage={getItem:key=>records.get(key)||null,setItem:(key,value)=>records.set(key,value)};
-document.getElementById('openCreator').onclick=async()=>{const result=await FHDndCharacterManager.ensureCharacter({storage});document.getElementById('result').textContent=result?result.name+' · '+FH_DND_CHARACTER_TEXT.classes[result.sheet.classId]+' · PG '+result.sheet.hp+' · CA '+result.sheet.armorClass:'Creación cancelada';};
+document.getElementById('openCreator').onclick=async()=>{
+ const result=await FHDndCharacterManager.ensureCharacter({storage});
+ document.getElementById('result').textContent=result?result.name+' · '+FH_DND_CHARACTER_TEXT.classes[result.sheet.classId]+' · PG '+result.sheet.hp+' · CA '+result.sheet.armorClass:'Creación cancelada';
+ const host=document.getElementById('savedPossessions');host.replaceChildren();
+ if(result?.sheet.inventory){const inventory=result.sheet.inventory,title=document.createElement('h2');title.textContent=FH_DND_KIT_TEXT.bag+' · '+inventory.coins.gp+' PO';const list=document.createElement('ul');for(const item of inventory.items){const row=document.createElement('li');row.textContent=FH_DND_KIT_TEXT.name(item.id)+' ×'+item.quantity;list.append(row);}host.append(title,list);}
+};
 document.getElementById('openCreator').click();
 </script></body></html>

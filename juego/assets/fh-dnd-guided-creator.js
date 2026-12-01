@@ -180,7 +180,7 @@
      if(usesKit){kit=currentKit();main.append(node('h4','',KT.title),node('p','dnd-creator-hint',KT.intro));
       for(const slot of K.slots(state.classId,state.backgroundId)){
        const selected=state.equipmentChoices[slot.id],available=slot.options.filter(o=>K.available(o,state.classId,kitContext()));main.append(node('h4','',KT.slots[slot.id]));
-       cards(KT.slots[slot.id],available.map(o=>[o.id,KT.quantity(KT.name(o.id),o.count)]),selected.option,id=>{const o=available.find(o=>o.id===id);state.equipmentChoices[slot.id]={option:id,picks:o.group?Array(o.count).fill(K.groups[o.group][0]):[]};},{},'dnd-kit-options');
+       cards(KT.slots[slot.id],available.map(o=>[o.id,KT.quantity(KT.name(o.id),o.group?o.count:o.items.length===1?o.items[0][1]:1)]),selected.option,id=>{const o=available.find(o=>o.id===id);state.equipmentChoices[slot.id]={option:id,picks:o.group?Array(o.count).fill(K.groups[o.group][0]):[]};},{},'dnd-kit-options');
        const choice=available.find(o=>o.id===selected.option);if(choice?.group)for(let i=0;i<choice.count;i++)select(KT.slots[slot.id]+' · '+KT.pick(i+1),K.groups[choice.group].map(id=>[id,KT.name(id)]),selected.picks[i],id=>state.equipmentChoices[slot.id].picks[i]=id);
       }
       main.append(node('h4','',KT.equipped));
