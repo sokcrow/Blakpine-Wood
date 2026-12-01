@@ -148,9 +148,15 @@
     if(racial.breath)raceDetails.append(el('p','',RT.breath+': '+racial.breath.damageCount+'d'+racial.breath.damageDie+' · '+RT.dc+' '+racial.breath.dc+' · '+RT.dm));
     raceDetails.append(el('p','',RT.scope));
    }
+   const background=stats.features?.background,BT=globalThis.FH_DND_BACKGROUND_TEXT;
+   let backgroundDetails=null;
+   if(background?.edition==='2014'&&BT){
+    backgroundDetails=el('details','dnd-sheet-details');const feature=BT.features[background.feature];
+    backgroundDetails.append(el('summary','',BT.title+' · '+BT.names[background.id]),el('strong','',feature[0]+' · '+BT.dm),el('p','',feature[1]),el('p','',BT.equipment+': '+background.equipment.map(id=>BT.items[id]||BT.toolNames[id]).join(', ')),el('p','',BT.gold+': '+background.goldGp+' PO'),el('p','',BT.scope));
+   }
    const open=Array.from(host.querySelectorAll('details'),node=>node.open);
    host.replaceChildren(header,vital,el('h5','dnd-group-title',U.abilities),attrs,
-    details,attacks,...(raceDetails?[raceDetails]:[]));
+    details,attacks,...(raceDetails?[raceDetails]:[]),...(backgroundDetails?[backgroundDetails]:[]));
    host.querySelectorAll('details').forEach((node,index)=>{node.open=!!open[index]});
   }
   function updateHud(){
