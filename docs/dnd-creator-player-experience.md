@@ -17,3 +17,12 @@ Estados y acceso: controles nativos con etiquetas, estado pulsado de tarjetas, n
 ## Límites
 
 Es una propuesta visual para aprobar, no un cambio fusionado ni desplegado. No implementa progresión, acciones de clase, permisos del DM, conjuros ni dotes. No entrega equipo al inventario del mapa. No altera los catálogos, fórmulas, mapa, motor, HUD ni fichas existentes. Las vistas previas se identifican como provisionales hasta completar las elecciones.
+
+## Comprobaciones realizadas
+
+- PASS: 33/33 pruebas dirigidas de reglas, razas, trasfondos y métodos (incluidas las 2184 combinaciones del catálogo).
+- Suite D&D: 166/167. Persiste el fallo previo «Portal transmite modo del contexto y no publica campañas DnD como Legacy», en `tests/dnd-medieval-editor-catalog.test.cjs:36`. No se modificó el Portal.
+- Chrome: creación y guardado de Aren (guerrero/elfo de los bosques/marinero, 4d6, 13 PG y CA 14), Brann (guerrero/enano de las colinas/marinero, personalizados, 15 PG y CA 18) y Rok (bárbaro/semiorco/marinero, matriz, 14 PG y CA 11). El ejemplo utiliza el gestor real con almacenamiento volátil.
+- Interacciones: intercambio de valores, misma serie 4d6 tras alternar método, bloqueo con puntos sin repartir, presupuesto de cero y botones desactivados, escritura que actualiza ficha, nota obligatoria del DM, competencias repetidas y selección visual de equipo.
+- Vista de 390 × 844 px dentro de un iframe real: recorrido completo y guardado. Pendiente teléfono físico y sesión multijugador.
+- NEEDS WORK: aprobación estética del usuario antes de fusionar. No se presenta como entrega ya desplegada.

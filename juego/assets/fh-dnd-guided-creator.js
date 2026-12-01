@@ -21,7 +21,7 @@
    function render(focus=false){
     const focusedLabel=doc.activeElement?.getAttribute?.('aria-label');
     const oldScroll=overlay.scrollTop;
-    panel.replaceChildren();
+    panel.replaceChildren();panel.dataset.step=String(step);
     const heading=node('h2','',X.title);heading.id='dnd-creator-title';heading.tabIndex=-1;
     const nav=node('ol','dnd-creator-steps');X.steps.forEach((label,i)=>{const li=node('li',i===step?'active':i<step?'complete':'');const b=node('button','',String(i+1).padStart(2,'0')+' '+label);b.type='button';b.disabled=i>step;b.onclick=()=>{step=i;render(true);};li.append(b);if(i===step)b.setAttribute('aria-current','step');nav.append(li);});
     const content=node('div','dnd-creator-content'),main=node('section','dnd-creator-main'),aside=node('aside','dnd-creator-aside');
@@ -205,6 +205,7 @@
      step++;render(true);
     },'dnd-creator-primary'));
     content.append(main,aside);panel.append(kicker,heading,nav,content,error,footer);
+    nav.querySelector('[aria-current="step"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
     if(focus){heading.focus();overlay.scrollTop=0;}else{if(focusedLabel)Array.from(panel.querySelectorAll('button,input,select,textarea')).find(e=>e.getAttribute('aria-label')===focusedLabel)?.focus({preventScroll:true});overlay.scrollTop=oldScroll;}
    }
    render(true);

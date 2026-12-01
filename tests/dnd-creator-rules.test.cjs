@@ -100,6 +100,7 @@ test('carga real: reglas antes de ficha, modelo antes de interfaz y asistente an
  assert.ok(html.indexOf('fh-dnd-sheet.js?')<html.indexOf('fh-dnd-creator-model.js?'));
  assert.ok(html.indexOf('fh-dnd-creator-model.js?')<html.indexOf('fh-dnd-guided-creator.js?'));
  assert.ok(html.indexOf('fh-dnd-guided-creator.js?')<html.indexOf('fh-dnd-character-manager.js?'));
+ for(const path of ['index.html','tests/fixtures/dnd-creator-preview.html']){const source=fs.readFileSync(path,'utf8');assert.ok(source.indexOf('fh-dnd-creator-strings.js')>=0&&source.indexOf('fh-dnd-creator-strings.js')<source.indexOf('fh-dnd-guided-creator.js'));}
  assert.match(html,/fh-dnd-guided-creator.css\?v=20261201-player-creator/);
 });
 test('equipo: dos manos y escudo son incompatibles; armadura pesada aplica el requisito de FUE',()=>{

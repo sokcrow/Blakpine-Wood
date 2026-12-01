@@ -101,3 +101,7 @@
 #fh-dnd-guided-creator .dnd-review-stats strong{display:block;font-size:36px;font-weight:400;color:var(--creator-paper)}
 #fh-dnd-guided-creator .dnd-review-stats span{font:11px system-ui,sans-serif;color:var(--creator-gold)}
 @media(max-width:560px){#fh-dnd-guided-creator .dnd-review-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#fh-dnd-guided-creator .dnd-creator-steps{scrollbar-width:none}
+#fh-dnd-guided-creator .dnd-creator-steps::-webkit-scrollbar{display:none}
+@media(max-width:850px){#fh-dnd-guided-creator .dnd-creator-panel[data-step="0"] .dnd-creator-aside{display:none}#fh-dnd-guided-creator .dnd-character-preview small.dnd-creator-hint,#fh-dnd-guided-creator .dnd-character-preview .dnd-creator-eyebrow{display:none}}
