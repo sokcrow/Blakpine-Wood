@@ -27,3 +27,7 @@ Crear la ficha concede el inventario una vez. Cargar la misma dotación conserva
 ## Validación
 
 Pruebas de las 156 combinaciones de clase/trasfondo, todas las variantes de selección disponibles y objetos de sus grupos, cantidades, procedencia, equipo ajeno, competencia, cantidades/monedas inválidas, registro y tres ciclos de guardado/carga con monedas y provisiones reducidas. Se comprueba la carga en creador y documento de sesión. La suite general mantiene el fallo preexistente de contexto del Portal.
+
+Resultado: PASS, 43/43 pruebas dirigidas. Suite D&D: 176/177; único fallo previo «Portal transmite modo del contexto y no publica campañas DnD como Legacy» (`tests/dnd-medieval-editor-catalog.test.cjs:36`). `git diff --check` y comprobaciones de sintaxis aprobados.
+
+Chrome: Garrad (guerrero/semiorco/marinero) cambia cota de malla por cuero con arco, arma marcial por espada larga, apoyo por dos hachas de mano y paquete por explorador; mochila con 20 flechas, 10 antorchas, 10 raciones y 10 PO; guardado con 12 PG/CA 13. Rina (mago/semiorco/marinero) elige orbe arcano y paquete de erudito; el resultado guardado muestra libro de conjuros, foco, ropa común, cantidades y 10 PO. El editor manual cambia su nombre a «Rina del Puerto» y conserva todas las pertenencias. Se probó el gestor con almacenamiento volátil del ejemplo, no una campaña multijugador ni teléfono físico.
