@@ -100,7 +100,7 @@ test('carga real: reglas antes de ficha, modelo antes de interfaz y asistente an
  assert.ok(html.indexOf('fh-dnd-sheet.js?')<html.indexOf('fh-dnd-creator-model.js?'));
  assert.ok(html.indexOf('fh-dnd-creator-model.js?')<html.indexOf('fh-dnd-guided-creator.js?'));
  assert.ok(html.indexOf('fh-dnd-guided-creator.js?')<html.indexOf('fh-dnd-character-manager.js?'));
- assert.match(html,/fh-dnd-guided-creator.css\?v=20261201-backgrounds-methods/);
+ assert.match(html,/fh-dnd-guided-creator.css\?v=20261201-player-creator/);
 });
 test('equipo: dos manos y escudo son incompatibles; armadura pesada aplica el requisito de FUE',()=>{
  assert.throws(()=>M.create({...validInput(),weaponId:'greataxe',shield:true},T),/DND_WEAPON_SHIELD_CONFLICT/);
