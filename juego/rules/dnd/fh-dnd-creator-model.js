@@ -1,13 +1,20 @@
 /* Construcción de fichas base de nivel 1, sin DOM ni almacenamiento. */
-(function(root,factory){const node=typeof module==='object'&&module.exports;const api=factory(node?require('./fh-dnd-rules.js'):root.FHDndRules,node?require('./fh-dnd-sheet.js'):root.FHDndSheet,node?require('./fh-dnd-races.js'):root.FHDndRaces);if(node)module.exports=api;else root.FHDndCreatorModel=api;})(typeof globalThis!=='undefined'?globalThis:this,function(R,S,A){
+(function(root,factory){const node=typeof module==='object'&&module.exports;const api=factory(node?require('./fh-dnd-rules.js'):root.FHDndRules,node?require('./fh-dnd-sheet.js'):root.FHDndSheet,node?require('./fh-dnd-races.js'):root.FHDndRaces,node?require('./fh-dnd-backgrounds.js'):root.FHDndBackgrounds,node?require('./fh-dnd-ability-methods.js'):root.FHDndAbilityMethods);if(node)module.exports=api;else root.FHDndCreatorModel=api;})(typeof globalThis!=='undefined'?globalThis:this,function(R,S,A,B,V){
  'use strict';const fail=code=>{throw Error(code);};const own=(map,id)=>Object.hasOwn(map,id)?map[id]:null;
  const weapons=Object.freeze({
   battleaxe:{die:8,ability:'str',type:'slashing',range:5},warhammer:{die:8,ability:'str',type:'bludgeoning',range:5},handaxe:{die:6,ability:'str',type:'slashing',simple:true,light:true,range:5},lightHammer:{die:4,ability:'str',type:'bludgeoning',simple:true,light:true,range:5},longbow:{twoHanded:true,heavy:true,die:8,ability:'dex',type:'piercing',range:150},handCrossbow:{die:6,ability:'dex',type:'piercing',light:true,range:30},dagger:{die:4,ability:'finesse',type:'piercing',simple:true,light:true,range:5},quarterstaff:{die:6,ability:'str',type:'bludgeoning',simple:true,range:5},mace:{die:6,ability:'str',type:'bludgeoning',simple:true,range:5},spear:{die:6,ability:'str',type:'piercing',simple:true,range:5},shortbow:{twoHanded:true,die:6,ability:'dex',type:'piercing',simple:true,range:80},lightCrossbow:{twoHanded:true,die:8,ability:'dex',type:'piercing',simple:true,range:80},longsword:{die:8,ability:'str',type:'slashing',range:5},greataxe:{heavy:true,twoHanded:true,die:12,ability:'str',type:'slashing',range:5},rapier:{die:8,ability:'finesse',type:'piercing',range:5},shortsword:{die:6,ability:'finesse',type:'piercing',light:true,range:5},unarmed:{die:6,ability:'str',type:'bludgeoning',simple:true,range:5}
  });
  function weaponAllowed(classId,id,race=null){const w=own(weapons,id);if(id==='unarmed')return classId==='monk';return !!w&&(race?.weapons.includes(id)||w.simple||['barbarian','fighter','paladin','ranger'].includes(classId)||classId==='rogue'&&(w.ability==='finesse'||w.light)||classId==='monk'&&w.light);}
- function initial({ancestryRules='2024'}={}){return {ancestryRules,subraceId:'',raceChoices:{abilities:[],languages:[],skills:[],tools:[],cantrip:'',ancestry:''},raceSkillReplacements:[],name:'',level:1,classId:'',speciesId:'',backgroundId:'',method:'standard-array',abilities:{str:15,dex:14,con:13,int:12,wis:10,cha:8},bonusMode:'two-one',plusTwo:'',plusOne:'',skills:[],humanSkill:'',expertise:[],armorId:'none',shield:false,defenseMode:'armor',weaponId:'quarterstaff'};}
+ function initial({ancestryRules='2024',backgroundRules='legacy'}={}){return {ancestryRules,backgroundRules,backgroundChoices:{languages:[],tools:[]},abilityRolls:null,customNote:'',subraceId:'',raceChoices:{abilities:[],languages:[],skills:[],tools:[],cantrip:'',ancestry:''},raceSkillReplacements:[],name:'',level:1,classId:'',speciesId:'',backgroundId:'',method:'standard-array',abilities:{str:15,dex:14,con:13,int:12,wis:10,cha:8},bonusMode:'two-one',plusTwo:'',plusOne:'',skills:[],humanSkill:'',expertise:[],armorId:'none',shield:false,defenseMode:'armor',weaponId:'quarterstaff'};}
+ function readBackground(input,{validate=false,race=null}={}){
+  if(input.backgroundRules==='2014'&&input.ancestryRules!=='2014')fail('DND_BACKGROUND_RULES_CONFLICT');
+  if(input.backgroundRules==='2014')return validate?B.resolve(input,{knownLanguages:race?.languages||[],knownTools:race?.tools||[],languages:A.languages}):B.options(input.backgroundId);
+  if(input.backgroundRules&&input.backgroundRules!=='legacy')fail('DND_BACKGROUND_UNKNOWN');
+  const old=own(R.backgrounds,input.backgroundId);return old?{...old,tools:[old.tool],languages:[]}:null;
+ }
+ function abilityBudget(input){return V.validate(input.abilities,input.method,{rolls:input.abilityRolls,customNote:input.customNote});}
  function skillContext(input){
-  const bg=own(R.backgrounds,input.backgroundId),race=input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId):null;
+  const bg=readBackground(input),race=input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId):null;
   const racial=race?.skills||[],background=bg?.skills||[],fixed=[...new Set([...background,...racial])];
   return {fixed,background,racial,duplicates:background.filter(id=>racial.includes(id)).length};
  }
@@ -16,14 +23,15 @@
   if(input.level!==1)fail('DND_GUIDED_LEVEL_ONE_ONLY');
   const edition=input.ancestryRules||'2024';if(!['2014','2024'].includes(edition))fail('DND_ANCESTRY_RULES_INVALID');
   const race=edition==='2014'?A.resolve(input,{level:input.level}):null;
-  const klass=own(R.classes,input.classId),species=race?{speed:race.speedFt,hpPerLevel:race.hpPerLevel}:own(R.species,input.speciesId),background=own(R.backgrounds,input.backgroundId);
-  if(!klass)fail('DND_CLASS_UNKNOWN');if(!species)fail('DND_SPECIES_UNKNOWN');if(!background)fail('DND_BACKGROUND_UNKNOWN');
+  const klass=own(R.classes,input.classId),species=race?{speed:race.speedFt,hpPerLevel:race.hpPerLevel}:own(R.species,input.speciesId),backgroundData=readBackground(input,{validate:true,race});
+  if(!klass)fail('DND_CLASS_UNKNOWN');if(!species)fail('DND_SPECIES_UNKNOWN');if(!backgroundData)fail('DND_BACKGROUND_UNKNOWN');
   if(typeof input.name!=='string'||!input.name.trim()||input.name.trim().length>100)fail('DND_NAME_INVALID');
-  const budget=R.abilityBudget(input.abilities,input.method);if(budget.remaining!==0)fail('DND_POINT_BUY_UNSPENT');const scores={...input.abilities};
+  const budget=abilityBudget(input);if(budget.remaining!==0)fail('DND_POINT_BUY_UNSPENT');const scores={...input.abilities};
   if(race)for(const [id,n]of Object.entries(race.bonuses))scores[id]+=n;
-  else if(input.bonusMode==='three-one')for(const id of background.abilities)scores[id]++;
-  else if(input.bonusMode==='two-one'&&input.plusTwo!==input.plusOne&&background.abilities.includes(input.plusTwo)&&background.abilities.includes(input.plusOne)){scores[input.plusTwo]+=2;scores[input.plusOne]++;}
+  else if(input.bonusMode==='three-one')for(const id of backgroundData.abilities)scores[id]++;
+  else if(input.bonusMode==='two-one'&&input.plusTwo!==input.plusOne&&backgroundData.abilities.includes(input.plusTwo)&&backgroundData.abilities.includes(input.plusOne)){scores[input.plusTwo]+=2;scores[input.plusOne]++;}
   else fail('DND_BACKGROUND_BONUS_INVALID');
+  if(!R.abilities.every(id=>Number.isSafeInteger(scores[id])&&scores[id]>=1&&scores[id]<=30))fail('DND_FINAL_ABILITIES_INVALID');
   const chosen=input.skills,context=skillContext(input);
   if(!Array.isArray(chosen)||chosen.length!==klass.skillCount||new Set(chosen).size!==chosen.length||!chosen.every(id=>klass.skills.includes(id)&&!context.fixed.includes(id)))fail('DND_CLASS_SKILLS_INVALID');
   const skills=[...context.fixed,...chosen];
@@ -49,8 +57,8 @@
   const finesse=w.ability==='finesse'||input.classId==='monk'&&w.range===5;
   const ability=finesse?(scores.dex>scores.str?'dex':'str'):w.ability;
   const attacks=[{id:input.weaponId,name:text.weaponNames?.[input.weaponId]||input.weaponId,ability,finesse,heavy:w.heavy===true,light:w.light===true,damageCount:1,damageDie:w.die,damageType:w.type,rangeFt:w.range,ranged:w.range>5,proficient:true}];
-  const character=S.createCharacter({name:input.name.trim(),classId:input.classId,level:1,backgroundId:input.backgroundId,speciesId:input.speciesId,abilities:scores,hp:hd.hp,armorClass:ac.value,speedFt:species.speed-(armor.strength&&scores.str<armor.strength&&!race?.ignoreArmorSpeed?10:0),hitDice:{sides:hd.sides,total:1,available:1},saveProficiencies:klass.saves,skillProficiencies:skills,expertise,attacks,tools:[...new Set([background.tool,...(race?.tools||[])])],languages:race?.languages||[],senses:race?{darkvisionFt:race.darkvisionFt}:{},features:{...(race?{race:{...race,spells:A.spellcasting(race,scores,input.level),...(race.breath?{breath:{...race.breath,dc:8+R.modifier(scores.con)+R.proficiency(input.level)}}:{})}}:{}),creation:{version:1,source:race?A.version:R.version,input:JSON.parse(JSON.stringify(input)),armor:ac,references:{backgroundFeat:race?null:background.feat,raceRules:race?'2014':'2024',classId:input.classId,speciesId:input.speciesId},automation:['base-abilities','hp','ac','proficiencies'],pending:['class-actions','species-actions','feats','spellcasting','level-progression']} }});
+  const character=S.createCharacter({name:input.name.trim(),classId:input.classId,level:1,backgroundId:input.backgroundId,speciesId:input.speciesId,abilities:scores,hp:hd.hp,armorClass:ac.value,speedFt:species.speed-(armor.strength&&scores.str<armor.strength&&!race?.ignoreArmorSpeed?10:0),hitDice:{sides:hd.sides,total:1,available:1},saveProficiencies:klass.saves,skillProficiencies:skills,expertise,attacks,tools:[...new Set([...backgroundData.tools,...(race?.tools||[])])],languages:[...new Set([...(race?.languages||[]),...backgroundData.languages])],senses:race?{darkvisionFt:race.darkvisionFt}:{},features:{...(input.backgroundRules==='2014'?{background:backgroundData}:{}),...(race?{race:{...race,spells:A.spellcasting(race,scores,input.level),...(race.breath?{breath:{...race.breath,dc:8+R.modifier(scores.con)+R.proficiency(input.level)}}:{})}}:{}),creation:{version:1,source:race?A.version:R.version,input:JSON.parse(JSON.stringify(input)),armor:ac,references:{backgroundFeat:race||input.backgroundRules==='2014'?null:backgroundData.feat,raceRules:race?'2014':'2024',classId:input.classId,speciesId:input.speciesId},automation:['base-abilities','hp','ac','proficiencies'],pending:['class-actions','species-actions','feats','spellcasting','level-progression']} }});
   return {character,armor:ac,hitDice:hd,proficiency:R.proficiency(1)};
  }
- return Object.freeze({initial,create,weapons,weaponAllowed,skillContext,equipment});
+ return Object.freeze({initial,create,weapons,weaponAllowed,skillContext,equipment,background:readBackground,abilityBudget});
 });
