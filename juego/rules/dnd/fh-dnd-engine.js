@@ -137,9 +137,20 @@
     row.append(el('span','dnd-stat-icon','⚔'),weapon,bonus);attacks.append(row);
    }
    for(const entry of stats.damageEntries){const row=el('div','dnd-attack-row dnd-effect-row'),content=el('div','dnd-weapon');content.append(el('strong','',entry.name),el('small','',(entry.kind==='spell'?U.spell:U.trait)+' · '+(T.damageTypes?.[entry.damageType]||entry.damageType||U.damage)),damageNode(entry.range));row.append(content);attacks.append(row);}
+   const racial=stats.features?.race,RT=globalThis.FH_DND_RACE_TEXT;
+   let raceDetails=null;
+   if(racial?.edition==='2014'&&RT){
+    raceDetails=el('details','dnd-sheet-details');raceDetails.append(el('summary','',RT.title+' · '+RT.races[racial.speciesId]+(racial.subraceId?' · '+RT.variants[racial.subraceId]:'')));
+    raceDetails.append(el('p','',RT.size+': '+RT.sizes[racial.size]),el('p','',RT.darkvision+': '+racial.darkvisionFt+' '+U.feet),el('p','',RT.languages+': '+racial.languages.map(id=>RT.languageNames[id]||id).join(', ')));
+    raceDetails.append(el('p','',RT.resistances+': '+(racial.resistances.map(id=>RT.damageTypes[id]||id).join(', ')||RT.noResistance)));
+    for(const id of racial.traits){const trait=RT.traits[id];if(trait)raceDetails.append(el('strong','',trait[0]),el('p','',trait[1]));}
+    for(const spell of racial.spells||[])raceDetails.append(el('p','',RT.spells+': '+(RT.spellNames[spell.id]||spell.id)+' · '+RT.dc+' '+spell.dc+' · '+RT.dm));
+    if(racial.breath)raceDetails.append(el('p','',RT.breath+': '+racial.breath.damageCount+'d'+racial.breath.damageDie+' · '+RT.dc+' '+racial.breath.dc+' · '+RT.dm));
+    raceDetails.append(el('p','',RT.scope));
+   }
    const open=Array.from(host.querySelectorAll('details'),node=>node.open);
    host.replaceChildren(header,vital,el('h5','dnd-group-title',U.abilities),attrs,
-    details,attacks);
+    details,attacks,...(raceDetails?[raceDetails]:[]));
    host.querySelectorAll('details').forEach((node,index)=>{node.open=!!open[index]});
   }
   function updateHud(){

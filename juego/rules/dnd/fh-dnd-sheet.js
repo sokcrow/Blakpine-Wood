@@ -148,7 +148,7 @@
   const m=modifier(sheet.abilities[ability]);
   const damageBonus=offHand&&weapon.offHandModifier!==true?Math.min(0,m):m;
   return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
-   magical:weapon.magical===true,disadvantage:weapon.heavy===true&&sheet.abilities[weapon.ranged===true?'dex':'str']<13,
+   magical:weapon.magical===true,disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
    attackBonus:m+(weapon.proficient?proficiency(sheet.level):0),
    damageBonus,damageCount:weapon.damageCount,damageDie:weapon.damageDie,
    range:damageRange({...weapon,damageBonus}),

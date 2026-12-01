@@ -111,7 +111,7 @@
   const hit=rules.d20Success({roll,modifier:profile.attackBonus,dc:ac,attack:true,strictArmorClass:true});
   const raw=hit?Math.max(0,damage.reduce((a,b)=>a+b,0)+
    (crit?critical.reduce((a,b)=>a+b,0):0)+profile.damageBonus):0;
-  const immunities=target.immunities||[],resistances=target.resistances||[],
+  const immunities=target.immunities||[],resistances=[...(target.resistances||[]),...(sheet.valid(target)?target.features?.race?.resistances||[]:[])],
    vulnerabilities=target.vulnerabilities||[];
   let amount=immunities.includes(profile.damageType)?0:raw;
   if(resistances.includes(profile.damageType))amount=Math.floor(amount/2);
