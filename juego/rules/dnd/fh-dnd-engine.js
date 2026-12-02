@@ -130,21 +130,23 @@
     group(U.skills,stats.skills,id=>T.skillName?.(id)||id,'skill'));
    const attacks=el('div','dnd-sheet-attacks');
    attacks.append(el('strong','dnd-group-title',U.attacks));
+   const damageUI=globalThis.FHDndDamageUI;
+   const typed=(id,fallback)=>damageUI?.label(doc,id,fallback)??el('span','',fallback||id);
    for(const attack of stats.attacks){
     const row=el('div','dnd-attack-row'),weapon=el('div','dnd-weapon'),bonus=el('div','dnd-attack-bonus');
-    weapon.append(el('strong','',attack.weaponName),el('small','',U.damage),damageNode(attack.range),el('small','',T.saveName?.(attack.ability)||attack.ability));
+    weapon.append(el('strong','',attack.weaponName),el('small','',U.damage),damageNode(attack.range),el('small','',T.saveName?.(attack.ability)||attack.ability),typed(attack.damageType,T.damageTypes?.[attack.damageType]));
     if(attack.disadvantage)weapon.append(el('small','',U.heavyDisadvantage));
     if(attack.offHand)weapon.append(el('small','',U.offHand),damageNode(attack.offHand.range));
     bonus.append(el('span','',U.attackBonus),el('strong','',signed(attack.attackBonus)));
     row.append(el('span','dnd-stat-icon','⚔'),weapon,bonus);attacks.append(row);
    }
-   for(const entry of stats.damageEntries){const row=el('div','dnd-attack-row dnd-effect-row'),content=el('div','dnd-weapon');content.append(el('strong','',entry.name),el('small','',(entry.kind==='spell'?U.spell:U.trait)+' · '+(T.damageTypes?.[entry.damageType]||entry.damageType||U.damage)),damageNode(entry.range));row.append(content);attacks.append(row);}
+   for(const entry of stats.damageEntries){const row=el('div','dnd-attack-row dnd-effect-row'),content=el('div','dnd-weapon');const caption=el('small','',(entry.kind==='spell'?U.spell:U.trait)+' · ');caption.append(typed(entry.damageType,T.damageTypes?.[entry.damageType]||U.damage));content.append(el('strong','',entry.name),caption,damageNode(entry.range));row.append(content);attacks.append(row);}
    const racial=stats.features?.race,RT=globalThis.FH_DND_RACE_TEXT;
    let raceDetails=null;
    if(racial?.edition==='2014'&&RT){
     raceDetails=el('details','dnd-sheet-details');raceDetails.append(el('summary','',RT.title+' · '+RT.races[racial.speciesId]+(racial.subraceId?' · '+RT.variants[racial.subraceId]:'')));
     raceDetails.append(el('p','',RT.size+': '+RT.sizes[racial.size]),el('p','',RT.darkvision+': '+racial.darkvisionFt+' '+U.feet),el('p','',RT.languages+': '+racial.languages.map(id=>RT.languageNames[id]||id).join(', ')));
-    raceDetails.append(el('p','',RT.resistances+': '+(racial.resistances.map(id=>RT.damageTypes[id]||id).join(', ')||RT.noResistance)));
+    const resistance=el('p','',RT.resistances+': ');if(damageUI&&racial.resistances.length)damageUI.appendTypes(resistance,racial.resistances,RT.damageTypes);else resistance.textContent+=racial.resistances.map(id=>RT.damageTypes[id]||id).join(', ')||RT.noResistance;raceDetails.append(resistance);
     for(const id of racial.traits){const trait=RT.traits[id];if(trait)raceDetails.append(el('strong','',trait[0]),el('p','',trait[1]));}
     for(const spell of racial.spells||[])raceDetails.append(el('p','',RT.spells+': '+(RT.spellNames[spell.id]||spell.id)+' · '+RT.dc+' '+spell.dc+' · '+RT.dm));
     if(racial.breath)raceDetails.append(el('p','',RT.breath+': '+racial.breath.damageCount+'d'+racial.breath.damageDie+' · '+RT.dc+' '+racial.breath.dc+' · '+RT.dm));

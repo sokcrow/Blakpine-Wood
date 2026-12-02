@@ -209,7 +209,7 @@
      ['fire','Fuego'],['cold','Frío'],['lightning','Relámpago'],['necrotic','Necrótico'],
      ['radiant','Radiante'],['force','Fuerza'],['psychic','Psíquico'],['poison','Veneno'],
      ['acid','Ácido'],['thunder','Trueno']]));
-    row._fields.damageType.value=data.damageType||'bludgeoning';
+    row._fields.damageType.value=data.damageType||'bludgeoning';globalThis.FHDndDamageUI?.selected(row._fields.damageType,undefined,Object.fromEntries([...row._fields.damageType.options].map(o=>[o.value,o.textContent])));
     const proficient=doc.createElement('input');proficient.type='checkbox';
     proficient.checked=!!data.proficient;add('proficient',proficient);
     const remove=doc.createElement('button');remove.type='button';
