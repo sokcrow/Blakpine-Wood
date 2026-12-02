@@ -44,7 +44,7 @@
    if(closed||typeof event?.targetId!=='string'||typeof event.hit!=='boolean')return false;
    evidence.set(event.targetId,observe(evidence.get(event.targetId),event));
    const n=el('span','dnd-target-float'+(event.hit?'':' is-miss')+(event.hit&&event.magical===true?' is-magical':''));
-   if(event.hit){if(!Number.isSafeInteger(event.damage)||event.damage<0)return false;n.textContent=String(event.damage);const icon=globalThis.FHDndDamageUI?.icon(doc,event.damageType);if(icon){n.append(doc.createTextNode(' '),icon);}n.style.color=colors[event.damageType]||'#fff';n.setAttribute('aria-label',T.damage(event.damage,T.types[event.damageType]||T.physical,event.magical===true));}
+   if(event.hit){if(!Number.isSafeInteger(event.damage)||event.damage<0)return false;n.textContent=String(event.damage);const icon=globalThis.FHDndDamageUI?.icon(doc,event.damageType,22,{magical:event.magical});if(icon){n.append(doc.createTextNode(' '),icon);}n.style.color=colors[event.damageType]||'#fff';n.setAttribute('aria-label',T.damage(event.damage,T.types[event.damageType]||T.physical,event.magical===true));}
    else n.textContent=T.miss;
    // No attack total, CA or damage formula is stored on the flyout node.
    n.setAttribute('role','status');doc.body.append(n);flyouts.push({node:n,id:event.targetId,start:now(),side:flyouts.length%2===0?1:-1});

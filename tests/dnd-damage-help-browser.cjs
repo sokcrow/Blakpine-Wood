@@ -1,0 +1,39 @@
+const {chromium,devices}=require('playwright');const assert=require('node:assert/strict');
+const url=process.argv[2]||'http://127.0.0.1:8000/juego/dnd-workbench.html';
+(async()=>{
+ const b=await chromium.launch({executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage',...(url.startsWith('https:')&&process.env.HTTPS_PROXY?['--proxy-server='+process.env.HTTPS_PROXY]:[])]});
+ try{
+ for(const mobile of [true,false]){
+  const page=await b.newPage(mobile?{...devices['Pixel 7'],ignoreHTTPSErrors:true}:{viewport:{width:1280,height:720},ignoreHTTPSErrors:true});page.setDefaultTimeout(12000);
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(url,{waitUntil:'domcontentloaded'});
+  await page.locator('#encounter details > summary').filter({hasText:/Bestiario.*334/}).first().click();
+  const input=page.locator('#encounter input[type=search]');
+  await input.fill('Águila gigante');
+  const card=page.locator('.dnd-bestiary-results > details').filter({hasText:'Águila gigante'}).first();
+  await card.locator(':scope > summary').click();
+  for(const [attack,range,type,id] of [['Pico','4–9','Perforante','piercing'],['Zarpas','5–15','Cortante','slashing']]){
+   const row=card.locator('p').filter({hasText:new RegExp('^'+attack+' · '+range+' ·')}).first();
+   const tag=row.getByRole('button',{name:type,exact:true});await tag.scrollIntoViewIfNeeded();
+   if(mobile)await tag.tap();else {await page.keyboard.press("Tab");await tag.focus();}
+   assert.equal(await tag.getAttribute('aria-expanded'),'true');
+   const tip=row.getByRole('tooltip');assert.match(await tip.innerText(),new RegExp('^'+type+' no mágico:'));
+   const ico=tag.locator('img');await page.waitForFunction(el=>el.complete&&el.naturalWidth===1254,await ico.elementHandle());
+   assert.match(await ico.getAttribute('src'),new RegExp('/'+id+'\\.png$'));
+   if(mobile)await tag.tap();else await page.keyboard.press('Escape');
+   assert.equal(await tag.getAttribute('aria-expanded'),'false');
+  }
+  await input.fill('Deva');
+  const deva=page.locator('.dnd-bestiary-results > details').filter({hasText:'Deva'}).first();
+  await deva.locator(':scope > summary').click();
+  const magical=deva.getByRole('button',{name:'Contundente',exact:true}).first();
+  if(mobile)await magical.tap();else {await page.keyboard.press("Tab");await magical.focus();}
+  const ico=magical.locator('img');await page.waitForFunction(el=>el.complete&&el.naturalWidth===1254,await ico.elementHandle());
+  assert.match(await ico.getAttribute('src'),/\/bludgeoning-magical\.png$/);
+  assert.match(await magical.locator('..').getByRole('tooltip').innerText(),/^Contundente mágico:/);
+  assert.deepEqual(errors,[]);
+  console.log(mobile?'Pixel 7 emulado, toque':'Escritorio, foco y Escape','Pico, Zarpas y Deva OK');
+  await page.close();
+ }
+ }finally{await b.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

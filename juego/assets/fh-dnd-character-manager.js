@@ -186,7 +186,9 @@
      const a={...row._original};
      for(const key of ['name','ability','damageType'])a[key]=row._fields[key].value;
      for(const key of ['damageCount','damageDie','rangeFt'])a[key]=Number(row._fields[key].value);
-     a.proficient=row._fields.proficient.checked;return a;
+     a.proficient=row._fields.proficient.checked;
+     if(row._fields.magical.checked||Object.hasOwn(row._original,'magical'))a.magical=row._fields.magical.checked;
+     return a;
     });
     attacks.value=JSON.stringify(data,null,2);
    }
@@ -195,7 +197,7 @@
     row._original={...data};row._fields={};
     const line=doc.createElement('div');line.className='dnd-attack-fields';row.append(line);
     function add(key,control){
-     const label=doc.createElement('label');label.textContent=T.attackFields?.[key]||key;
+     const label=doc.createElement('label');label.textContent=T.attackFields?.[key]||(key==='magical'?'Daño mágico':key);
      label.append(control);line.append(label);row._fields[key]=control;
      control.addEventListener('input',syncAttacks);
     }
@@ -209,7 +211,10 @@
      ['fire','Fuego'],['cold','Frío'],['lightning','Relámpago'],['necrotic','Necrótico'],
      ['radiant','Radiante'],['force','Fuerza'],['psychic','Psíquico'],['poison','Veneno'],
      ['acid','Ácido'],['thunder','Trueno']]));
-    row._fields.damageType.value=data.damageType||'bludgeoning';globalThis.FHDndDamageUI?.selected(row._fields.damageType,undefined,Object.fromEntries([...row._fields.damageType.options].map(o=>[o.value,o.textContent])));
+    row._fields.damageType.value=data.damageType||'bludgeoning';
+    const magical=doc.createElement('input');magical.type='checkbox';magical.checked=data.magical===true;add('magical',magical);
+    const damagePreview=globalThis.FHDndDamageUI?.selected(row._fields.damageType,type=>[{type,magical:magical.checked}],Object.fromEntries([...row._fields.damageType.options].map(o=>[o.value,o.textContent])));
+    magical.addEventListener('change',()=>damagePreview?.refresh());
     const proficient=doc.createElement('input');proficient.type='checkbox';
     proficient.checked=!!data.proficient;add('proficient',proficient);
     const remove=doc.createElement('button');remove.type='button';
