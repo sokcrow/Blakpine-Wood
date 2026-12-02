@@ -118,6 +118,9 @@
   if(damage&&next.spellcasting?.concentration){if(next.hp===0||!savingThrow(next,'con',Math.max(10,Math.floor(damage/2)),{random}).success)next.spellcasting.concentration=null;}
   return {target:next,damage,healing,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival};
  }
+ // Commit only fields produced by the resolver; saved actor metadata is never
+ // assigned wholesale onto a live object (including user-controlled keys).
+ function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;target.temporaryHp=next.temporaryHp;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
  function validRolls(values,number,sides){
   return Array.isArray(values)&&values.length===number&&values.every(n=>integer(n,1,sides));
  }
@@ -157,5 +160,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,attackProfile,absorbDamage,mitigateDamage,savingThrow,resolveDamage,evaluate});
+  validCombatant,validTrainingTarget,rollDie,attackProfile,absorbDamage,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });

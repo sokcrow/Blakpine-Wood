@@ -6,7 +6,7 @@
  function add(state,id,instanceId){if(!B.validState(state)||typeof instanceId!=='string'||!/^[A-Za-z0-9-]{1,80}$/.test(instanceId)||Object.hasOwn(state.actors,instanceId)||instanceId==='player')throw Error('DND_ENCOUNTER_INVALID');const next=copy(state);next.actors[instanceId]=instantiate(id);if(next.creatureTurns)next.creatureTurns.order.push(instanceId);next.revision++;return next;}
  function adjust(state,id,amount,healing=false,options={}){if(!B.validState(state)||!Number.isSafeInteger(amount)||amount<0||amount>100000)throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),target=id==='player'?next.player:next.actors[id];if(!target)throw Error('DND_ENCOUNTER_INVALID');
   if(healing){if(!T.mayHeal(target))throw Error('DND_TRAIT_HEALING_BLOCKED');target.hp=Math.min(target.maxHp,target.hp+amount);}
-  else if(options.type){const r=B.resolveDamage(target,[{type:options.type,amount}],options);Object.assign(target,r.target);next.lastTraitEvent={id:'damage',targetId:id,...r,target:undefined};}
+  else if(options.type){const r=B.resolveDamage(target,[{type:options.type,amount}],options);B.copyDamageResult(target,r);next.lastTraitEvent={id:'damage',targetId:id,...r,target:undefined};}
   else {const r=B.absorbDamage(target,amount);target.hp=r.hp;target.temporaryHp=r.temporaryHp;}
   if(target.hp===0&&target.spellcasting)target.spellcasting.concentration=null;next.revision++;return next;
  }
@@ -30,7 +30,7 @@
   const action=actor.actions?.find(a=>a.id===request.actionId);if(!action||!Number.isFinite(action.attack_bonus)||!action.damage.length||action.damage.some(d=>!d.dice||!types.includes(d.type))||action.usage)throw Error('DND_MONSTER_ACTION_MANUAL');
   const flags=T.attackFlags(actor,target,{melee:T.actionKind(actor,action.id)==='melee'||request.context?.melee===true,allyWithin5ft:request.context?.allyWithin5ft===true,sunlight:request.context?.sunlight===true}),dice=[B.rollDie(20,random)];if(!!flags.advantage!==!!flags.disadvantage)dice.push(B.rollDie(20,random));const roll=dice.length===1?dice[0]:flags.advantage?Math.max(...dice):Math.min(...dice),hit=roll===20||roll!==1&&roll+action.attack_bonus>target.armorClass,critical=roll===20,packets=[];let damage=0,survival=null,healing=0;
   if(hit)for(const d of action.damage){const x=d.dice.replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!x)throw Error('DND_MONSTER_ACTION_MANUAL');let raw=+(x[3]||0);for(let i=0;i<Number(x[1])*(critical?2:1);i++)raw+=B.rollDie(Number(x[2]),random);packets.push({type:d.type,amount:Math.max(0,raw)});}
-  if(packets.length){const r=B.resolveDamage(target,packets,{...request.weaponProperties,critical,magical:T.magicAttack(actor)||request.weaponProperties?.magical===true,random});Object.assign(target,r.target);damage=r.damage;survival=r.survival;healing=r.healing;}
+  if(packets.length){const r=B.resolveDamage(target,packets,{...request.weaponProperties,critical,magical:T.magicAttack(actor)||request.weaponProperties?.magical===true,random});B.copyDamageResult(target,r);damage=r.damage;survival=r.survival;healing=r.healing;}
   next.revision++;next.actionSequence++;next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,roll,dice,hit,critical,damage,survival,healing};return next;
  }
  return Object.freeze({search,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save});

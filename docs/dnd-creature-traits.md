@@ -53,6 +53,8 @@ This work includes material taken from the System Reference Document 5.1 (“SRD
 
 ## Comprobación
 
-Pruebas específicas: 25/25 aprobadas, incluidos los recorridos anteriores de conjuros/bestiario y los nuevos de rasgos. Batería D&D/portal: 264/265 aprobadas; permanece el fallo previo de la aserción del catálogo opcional del editor en dnd-medieval-editor-catalog.test.cjs.
+Pruebas específicas: 28/28 aprobadas, incluidos los recorridos anteriores de conjuros/bestiario y los nuevos de rasgos. Batería D&D/portal: 267/268 aprobadas; permanece el fallo previo de la aserción del catálogo opcional del editor en dnd-medieval-editor-catalog.test.cjs.
 
 Revisión A: validación, límites, usos, cancelaciones, no duplicación de daño, inmunidad, supervivencia y guardado. Revisión B: reglas comunes sin duplicar geometría ni crear otra fuente de daño. PASS en los comportamientos descritos y probados; NEEDS WORK en los 132 tipos de rasgo señalados como resolución del DM y en los rasgos de personaje pendientes.
+
+Revisión en Chrome: trol a 64/84 PG sin regeneración tras fuego, 74/84 en su siguiente turno, recarga conservando PG y fase activa; dragón rojo adulto con salvación fallida, decisión de Resistencia legendaria y dos usos restantes tras aceptarla. Se corrigió el selector parcial de daño para mostrar los trece tipos y propiedades de plata/adamantina.
