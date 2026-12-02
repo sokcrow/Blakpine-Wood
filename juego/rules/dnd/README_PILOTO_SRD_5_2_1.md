@@ -9,7 +9,7 @@ Este proyecto no está afiliado ni respaldado por Wizards of the Coast. La imple
 ## Contrato de personaje
 
 - `fh-dnd-sheet.js`: seis características, modificadores, competencia por nivel, 18 habilidades, seis salvaciones, CA, iniciativa, velocidad, PG, dados de golpe, ataques y recursos **por característica de clase**. La ficha está completamente separada de `FHCharacterCore` (Legacy).
-- `fh-dnd-combat.js`: ataque d20 contra CA, fallo natural 1, crítico natural 20 (doble dado), daño con tipo, resistencia, vulnerabilidad e inmunidad. Todas las tiradas del daño se originan en el coordinador. No existe una reserva universal de PE.
+- `fh-dnd-combat.js`: ataque d20 contra CA, fallo natural 1, crítico natural 20 (regla de Blakpine: dados base al máximo + tirada extra + modificador una vez), daño con tipo, resistencia, vulnerabilidad e inmunidad. Todas las tiradas del daño se originan en el coordinador. No existe una reserva universal de PE.
 - `fh-dnd-engine.js`: partida 3D del usuario. Lee la ficha DnD elegida, presenta habilidades y salvaciones, y permite atacar al blanco de entrenamiento sin destruirlo.
 - `juego/assets/fh-dnd-character-manager.js`: selección y formulario manual de fichas. Permite crear, modificar y elegir personajes distintos, sin forzar una clase ni utilizar `FHCharacterCore`.
 - `fh-dnd-save-adapter.js`: persiste `GameState.dnd` y puede importar viejos guardados v1 del prototipo, descartando cualquier propiedad `energy` / `energyCost` ficticia y datos de Sombras Legacy.

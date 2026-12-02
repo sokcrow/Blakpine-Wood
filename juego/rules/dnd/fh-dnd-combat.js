@@ -65,6 +65,16 @@
   const v=random();if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>=1)throw Error('DND_RANDOM_INVALID');
   return 1+Math.floor(v*sides);
  }
+ // Regla de Blakpine: máximo de los dados base, una tirada extra y un modificador.
+ function damageTotal(rolls,sides,bonus,{critical=false,minFace=1}={}){
+  const maximum=critical&&rolls.length?rolls.length*sides:0;
+  return Math.max(0,rolls.reduce((total,face)=>total+Math.max(minFace,face),maximum+bonus));
+ }
+ function rollDamage(count,sides,bonus,{random=Math.random,critical=false,minFace=1}={}){
+  if(!integer(count,0,100))throw Error('DND_DAMAGE_INVALID');
+  const rolls=Array.from({length:count},()=>rollDie(sides,random));
+  return damageTotal(rolls,sides,bonus,{critical,minFace});
+ }
  function attackProfile(actor){
   if(sheet.valid(actor))return sheet.attack(actor);
   if(validCombatant(actor))return {hitDie:20,attackBonus:actor.attackBonus,damageBonus:actor.damageBonus,
@@ -151,17 +161,16 @@
   if(profile.disadvantage===true&&(!validRolls(intent.dice.hitRolls,2,20)||roll!==Math.min(...intent.dice.hitRolls)))throw Error('DND_DICE_OUT_OF_RANGE');
   const total=roll+profile.attackBonus,crit=roll===20;
   const hit=rules.d20Success({roll,modifier:profile.attackBonus,dc:ac,attack:true,strictArmorClass:true});
-  const raw=hit?Math.max(0,damage.reduce((a,b)=>a+b,0)+
-   (crit?critical.reduce((a,b)=>a+b,0):0)+profile.damageBonus):0;
+  const raw=hit?damageTotal(crit?critical:damage,profile.damageDie,profile.damageBonus,{critical:crit}):0;
   let amount=mitigateDamage(target,raw,profile.damageType,{magical:profile.magical===true});
   const pools=dummy?null:absorbDamage(target,amount);
   if(pools)amount=pools.absorbed+pools.hpDamage;
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
    targetId:intent.target.id,hit,critical:hit&&crit,roll,total,armorClass:ac,
-   damageRolls:[...damage,...(crit?critical:[])],damageType:profile.damageType,
+   damageRolls:crit?[...damage.map(()=>profile.damageDie),...critical]:[...damage],damageType:profile.damageType,
    magical:profile.magical===true,damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,attackProfile,absorbDamage,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,attackProfile,absorbDamage,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });

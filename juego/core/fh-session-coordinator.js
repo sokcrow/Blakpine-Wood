@@ -194,10 +194,10 @@
          !Number.isSafeInteger(profile.damageDie)||profile.damageDie<2||
          !Number.isSafeInteger(profile.damageCount)||profile.damageCount<1||profile.damageCount>20)
          fail('DND_ACTION_UNAVAILABLE');
-        // Los 20 naturales duplican los dados de daño, nunca el modificador.
+        // Con 20 natural los dados base van al máximo; sólo se tira el grupo extra.
         const hitRolls=Array.from({length:profile.disadvantage===true?2:1},()=>roll(20));
         const hit=profile.disadvantage===true?Math.min(...hitRolls):hitRolls[0];
-        const damage=Array.from({length:profile.damageCount},()=>roll(profile.damageDie));
+        const damage=Array.from({length:profile.damageCount},()=>hit===20?profile.damageDie:roll(profile.damageDie));
         const criticalDamage=hit===20?Array.from({length:profile.damageCount},()=>roll(profile.damageDie)):[];
         const dice={hit,hitRolls,damage,criticalDamage};
         const proposal=copyDescription(rulesAdapter.evaluate({...action,dice},world,rules));
