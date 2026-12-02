@@ -9,8 +9,8 @@ function validInput(classId='fighter',speciesId='dwarf',backgroundId='sage'){
  if(classId==='rogue')input.expertise=[...R.backgrounds[backgroundId].skills,...input.skills].slice(0,2);
  return input;
 }
-test('12 clases × 9 especies × 4 trasfondos: fichas base válidas y fuente sin mutaciones',()=>{
- assert.equal(Object.keys(R.classes).length,12);assert.equal(Object.keys(R.species).length,9);assert.equal(Object.keys(R.backgrounds).length,4);
+test('13 clases × 9 especies × 4 trasfondos: fichas base válidas y fuente sin mutaciones',()=>{
+ assert.equal(Object.keys(R.classes).length,13);assert.equal(Object.keys(R.species).length,9);assert.equal(Object.keys(R.backgrounds).length,4);
  const original=JSON.stringify(R);
  for(const klass of Object.keys(R.classes))for(const species of Object.keys(R.species))for(const bg of Object.keys(R.backgrounds)){
   const input=validInput(klass,species,bg),before=JSON.stringify(input),result=M.create(input,T);
@@ -100,7 +100,8 @@ test('carga real: reglas antes de ficha, modelo antes de interfaz y asistente an
  assert.ok(html.indexOf('fh-dnd-sheet.js?')<html.indexOf('fh-dnd-creator-model.js?'));
  assert.ok(html.indexOf('fh-dnd-creator-model.js?')<html.indexOf('fh-dnd-guided-creator.js?'));
  assert.ok(html.indexOf('fh-dnd-guided-creator.js?')<html.indexOf('fh-dnd-character-manager.js?'));
- assert.match(html,/fh-dnd-guided-creator.css\?v=20261129-creator/);
+ for(const path of ['index.html','tests/fixtures/dnd-creator-preview.html']){const source=fs.readFileSync(path,'utf8');assert.ok(source.indexOf('fh-dnd-creator-strings.js')>=0&&source.indexOf('fh-dnd-creator-strings.js')<source.indexOf('fh-dnd-guided-creator.js'));}
+ assert.match(html,/fh-dnd-guided-creator.css\?v=20261202-safe-integration/);
 });
 test('equipo: dos manos y escudo son incompatibles; armadura pesada aplica el requisito de FUE',()=>{
  assert.throws(()=>M.create({...validInput(),weaponId:'greataxe',shield:true},T),/DND_WEAPON_SHIELD_CONFLICT/);

@@ -29,10 +29,11 @@
  const skillIds=['acrobatics','animalHandling','arcana','athletics','deception','history','insight','intimidation','investigation','medicine','nature','perception','performance','persuasion','religion','sleightOfHand','stealth','survival'];
  const cls=(hitDie,saves,skills,count,armor,primary)=>({hitDie,saves:saves.split(' '),skills:skills==='all'?skillIds:skills.split(' '),skillCount:count,armor:armor?armor.split(' '):[],primary:primary.split(' ')});
  const classes=freeze({
+  artificer:cls(8,'con int','arcana history investigation medicine nature perception sleightOfHand',2,'light medium shield','int'),
   barbarian:cls(12,'str con','animalHandling athletics intimidation nature perception survival',2,'light medium shield','str'),
   bard:cls(8,'dex cha','all',3,'light','cha'),
   cleric:cls(8,'wis cha','history insight medicine persuasion religion',2,'light medium shield','wis'),
-  druid:cls(8,'int wis','animalHandling arcana insight medicine nature perception religion survival',2,'light shield','wis'),
+  druid:cls(8,'int wis','animalHandling arcana insight medicine nature perception religion survival',2,'light medium shield','wis'),
   fighter:cls(10,'str con','acrobatics animalHandling athletics history insight intimidation persuasion perception survival',2,'light medium heavy shield','str dex'),
   monk:cls(8,'str dex','acrobatics athletics history insight religion stealth',2,'','dex wis'),
   paladin:cls(10,'wis cha','athletics insight intimidation medicine persuasion religion',2,'light medium heavy shield','str cha'),

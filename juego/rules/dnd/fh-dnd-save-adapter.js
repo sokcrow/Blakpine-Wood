@@ -49,10 +49,12 @@
     // La ficha editada por su dueño es la fuente de clase, atributos y ataques.
     // La partida guardada conserva PG actuales y condiciones del personaje.
     const old=next.player;
+    const sameGrant=old.features?.startingEquipment&&character.features?.startingEquipment&&JSON.stringify(old.features.startingEquipment)===JSON.stringify(character.features.startingEquipment);
     next.player={...copy(character),
      hp:Math.min(character.maxHp,old.hp),temporaryHp:old.temporaryHp,
      deathSaves:copy(old.deathSaves),conditions:copy(old.conditions),
-     exhaustion:old.exhaustion};
+     exhaustion:old.exhaustion,...(old.abolethDisease?{abolethDisease:copy(old.abolethDisease)}:{}),...(old.creatureEnvironment?{creatureEnvironment:copy(old.creatureEnvironment)}:{}),...(old.mucousCloud?{mucousCloud:copy(old.mucousCloud)}:{}),...(sameGrant&&old.inventory?{inventory:copy(old.inventory),...(character.attacks.some(a=>a.id===old.activeAttackId)?{activeAttackId:old.activeAttackId}:{})}:{})};
+    if(old.classId===next.player.classId&&old.features?.capacityUses){const C=typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):globalThis.FHDndCapacities;next.player=C.carry(old,next.player);}
     if(!combat.validState(next))throw Error('DND_SAVE_INVALID');
    }
    return next;

@@ -7,10 +7,12 @@
   ?require('./fh-dnd-combat.js'):root.FHDndCombat;
  const sheet=typeof module==='object'&&module.exports
   ?require('./fh-dnd-sheet.js'):root.FHDndSheet;
- const api=factory(coordinator,combat,sheet);
+ const capacities=typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):root.FHDndCapacities;
+ const bestiary=typeof module==='object'&&module.exports?require('./fh-dnd-bestiary.js'):root.FHDndBestiary;
+ const api=factory(coordinator,combat,sheet,capacities,bestiary);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndEngine=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(coordinator,combat,sheet){
+})(typeof globalThis!=='undefined'?globalThis:this,function(coordinator,combat,sheet,capacities,bestiary){
  'use strict';
  // La ficha activa DnD pertenece al reglamento, nunca a recursos/scores Legacy.
  function readStats(player){return sheet.overview(player);}
@@ -28,7 +30,7 @@
   if(!gameState.dnd)gameState.dnd=combat.initialState();
   if(!combat.validState(gameState.dnd))throw Error('DND_STATE_INVALID');
   const state=gameState.dnd,playerId=identity.characterId;
-  let closed=false,hud=null,clockHud=null,sequence=0;
+  let closed=false,hud=null,clockHud=null,sequence=0,stopEncounter=()=>{};
   const publicRolls=new Map();
   const classic=()=>state.preferences?.damageNotation==='dice';
   const rollUI=doc&&globalThis.FHDndRollUI&&globalThis.FH_DND_ROLL_TEXT?
@@ -36,7 +38,7 @@
   const overhead=doc&&globalThis.FHDndCombatOverhead&&globalThis.FH_DND_OVERHEAD_TEXT?
    globalThis.FHDndCombatOverhead.create({document:doc,ownerId:playerId,text:globalThis.FH_DND_OVERHEAD_TEXT,
     reduced:()=>doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true}):null;
-  let selectedTargetId=null;
+  let selectedTargetId=null,encounterRevision=-1;
   const targetFeedback=doc&&globalThis.FHDndTargetFeedback&&globalThis.FH_DND_TARGET_TEXT?globalThis.FHDndTargetFeedback.create({document:doc,text:globalThis.FH_DND_TARGET_TEXT,readHead:readTargetHead}):null;
   let statsVisible=false;
   function updateOverhead(){
@@ -137,12 +139,42 @@
     row.append(el('span','dnd-stat-icon','⚔'),weapon,bonus);attacks.append(row);
    }
    for(const entry of stats.damageEntries){const row=el('div','dnd-attack-row dnd-effect-row'),content=el('div','dnd-weapon');content.append(el('strong','',entry.name),el('small','',(entry.kind==='spell'?U.spell:U.trait)+' · '+(T.damageTypes?.[entry.damageType]||entry.damageType||U.damage)),damageNode(entry.range));row.append(content);attacks.append(row);}
+   const racial=stats.features?.race,RT=globalThis.FH_DND_RACE_TEXT;
+   let raceDetails=null;
+   if(racial?.edition==='2014'&&RT){
+    raceDetails=el('details','dnd-sheet-details');raceDetails.append(el('summary','',RT.title+' · '+RT.races[racial.speciesId]+(racial.subraceId?' · '+RT.variants[racial.subraceId]:'')));
+    raceDetails.append(el('p','',RT.size+': '+RT.sizes[racial.size]),el('p','',RT.darkvision+': '+racial.darkvisionFt+' '+U.feet),el('p','',RT.languages+': '+racial.languages.map(id=>RT.languageNames[id]||id).join(', ')));
+    raceDetails.append(el('p','',RT.resistances+': '+(racial.resistances.map(id=>RT.damageTypes[id]||id).join(', ')||RT.noResistance)));
+    for(const id of racial.traits){const trait=RT.traits[id];if(trait)raceDetails.append(el('strong','',trait[0]),el('p','',trait[1]));}
+    for(const spell of racial.spells||[])raceDetails.append(el('p','',RT.spells+': '+(RT.spellNames[spell.id]||spell.id)+' · '+RT.dc+' '+spell.dc+' · '+RT.dm));
+    if(racial.breath)raceDetails.append(el('p','',RT.breath+': '+racial.breath.damageCount+'d'+racial.breath.damageDie+' · '+RT.dc+' '+racial.breath.dc+' · '+RT.dm));
+    raceDetails.append(el('p','',RT.scope));
+   }
+   const background=stats.features?.background,BT=globalThis.FH_DND_BACKGROUND_TEXT;
+   let backgroundDetails=null;
+   if(background?.edition==='2014'&&BT){
+    backgroundDetails=el('details','dnd-sheet-details');const feature=BT.features[background.feature];
+    backgroundDetails.append(el('summary','',BT.title+' · '+BT.names[background.id]),el('strong','',feature[0]+' · '+BT.dm),el('p','',feature[1]),el('p','',BT.equipment+': '+background.equipment.map(id=>BT.items[id]||BT.toolNames[id]).join(', ')),el('p','',BT.gold+': '+(globalThis.FH_DND_KIT_TEXT?.balance({cp:0,sp:0,ep:0,gp:background.goldGp,pp:0,...background.coins})||background.goldGp+' PO')),el('p','',BT.scope));
+   }
+   let possessions=null;const KT=globalThis.FH_DND_KIT_TEXT;
+   if(stats.inventory&&KT){possessions=el('details','dnd-sheet-details');const coins=stats.inventory.coins;possessions.append(el('summary','',KT.bag+' · '+KT.balance(coins)),el('p','',KT.wallet(coins)));const list=el('div','dnd-sheet-detail-grid');for(const item of stats.inventory.items){const row=el('div','dnd-sheet-detail-line');row.append(el('span','',KT.name(item.id)),el('strong','',item.quantity));list.append(row);}possessions.append(list,el('p','',KT.scope));}
+   for(const spell of background?.spells||[])if(backgroundDetails)backgroundDetails.append(el('p','',(RT?.spellNames[spell.id]||spell.id)+' · '+(T.saveName?.(spell.ability)||spell.ability)+' · '+(RT?.dc||'CD')+' '+spell.dc+' · '+BT.dm));
+   let classDetails=null;const CT=globalThis.FH_DND_CONTENT_TEXT,SC=globalThis.FH_DND_SUBCLASS_TEXT;const cls=stats.features?.class;if(cls&&CT){classDetails=el('details','dnd-sheet-details');classDetails.append(el('summary','',CT.classFeatures+(cls.subclassId?' · '+SC?.[cls.subclassId]:'')),el('p','',CT.attacksPerAction(cls.extraAttack)),el('p','',CT.classScope));for(const f of cls.optional||[])classDetails.append(el('strong','',CT.optionalNames[f.id]),el('p','',CT.optionalCopy[f.id]));if(stats.spellcasting){classDetails.append(el('strong','',CT.classMagic+' · '+CT.spellDc+' '+stats.spellcasting.dc));for(const spell of stats.spellcasting.spells||[])classDetails.append(el('p','',CT.spellNames[spell.id]+' · '+CT.level+' '+spell.spellLevel));}}
+   let featDetails=null,capacityDetails=null;const FT=globalThis.FH_DND_FEAT_TEXT;
+   if(FT&&(stats.features?.feats||[]).length){featDetails=el('details','dnd-sheet-details');featDetails.append(el('summary','',FT.feats));for(const feat of stats.features.feats){featDetails.append(el('strong','',FT.names[feat.id]),el('p','',FT.copy[feat.id]));if(feat.style)featDetails.append(el('p','',FT.styles[feat.style]));if(feat.invocation)featDetails.append(el('p','',FT.invocations[feat.invocation]));for(const id of feat.metamagic||[])featDetails.append(el('p','',FT.metamagics[id]));for(const spell of feat.spells||[])featDetails.append(el('p','',(FT.spells[spell.id]||RT?.spellNames[spell.id]||spell.id)+' · '+RT.dc+' '+spell.dc));}featDetails.append(el('p','',FT.scope));}
+   if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
+    capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
+    const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
+    for(const balance of balances){const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)),use);capacityDetails.append(row);}
+    capacityDetails.append(el('p','',FT.restHelp));for(const [kind,label]of [['short-rest',FT.shortRest],['long-rest',FT.longRest]]){const rest=el('button','',label);rest.type='button';rest.onclick=()=>commitCapacity(p=>capacities.recover(p,kind));capacityDetails.append(rest);}
+   }}
    const open=Array.from(host.querySelectorAll('details'),node=>node.open);
    host.replaceChildren(header,vital,el('h5','dnd-group-title',U.abilities),attrs,
-    details,attacks);
+    details,attacks,...(raceDetails?[raceDetails]:[]),...(backgroundDetails?[backgroundDetails]:[]),...(possessions?[possessions]:[]),...(classDetails?[classDetails]:[]),...(featDetails?[featDetails]:[]),...(capacityDetails?[capacityDetails]:[]));
    host.querySelectorAll('details').forEach((node,index)=>{node.open=!!open[index]});
   }
   function updateHud(){
+   if(state.revision!==encounterRevision){stopEncounter.refresh?.();encounterRevision=state.revision;}
    rollUI?.tick();
    for(const ui of publicRolls.values())ui.tick();
    updateOverhead();
@@ -224,6 +256,9 @@
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
   }
+  function commitCreature(next){if(closed)throw Error('DND_ENGINE_CLOSED');for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}
+  function creatureAction(request){if(closed)throw Error('DND_ENGINE_CLOSED');return commitCreature(bestiary.strike(state,{...request,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??state.revision},{confirmed:true,random}));}
+  function creatureTurn(request){if(closed)throw Error('DND_ENGINE_CLOSED');const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time});commitCreature(next);if(time&&next.creatureTurns.round>round){if(time.view().mode==='rounds')time.endRound();else time.action();save();updateHud();}return state;}
   // Estas tiradas usan el mismo reglamento que ataques y no consumen PE.
   function rollTest(kind,id,dc=12,options={}){
    if(closed||!sheet.valid(state.player))return null;
@@ -334,6 +369,7 @@
    skillRow.append(field(t.skillSelect,skillSelect),skillButton);
    tests.append(make('summary','',U.tests),field(t.dc,dc),saveRow,skillRow,help);
    sidebar.append(action,tests);
+   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time});
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
@@ -358,12 +394,14 @@
   }
   return Object.freeze({
    tick(){if(!closed)updateHud();},
-   attack:requestAttack,targetInfo,rollSave:(id,dc,options)=>rollTest('save',id,dc,options),
+   attack:requestAttack,targetInfo,creatureAction,creatureTurn,
+   addCreature:(monsterId,id)=>commitCreature(bestiary.add(state,monsterId,id)),
+   observeCreature:(monsterId,notes)=>commitCreature(bestiary.recordObservation(state,monsterId,{notes})),rollSave:(id,dc,options)=>rollTest('save',id,dc,options),
    rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
    close(){if(closed)return;closed=true;session.close();
-    detachFocus?.();
+    detachFocus?.();stopEncounter();
     for(const ui of publicRolls.values())ui.close();publicRolls.clear();
     targetFeedback?.close();
     overhead?.close();
