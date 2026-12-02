@@ -2,6 +2,19 @@
 (function(root,factory){const n=typeof module==='object'&&module.exports;const api=factory(n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits);if(n)module.exports=api;else root.FHDndBestiary=api;})(globalThis,function(D,B,T){
  'use strict';const copy=v=>JSON.parse(JSON.stringify(v)),types=['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder'];
  function damageRange(parts){let min=0,max=0;for(const d of parts||[]){if(/^\d+$/.test(String(d.dice))){const flat=Number(d.dice);if(!Number.isSafeInteger(flat)||flat>100000)throw Error('DND_DAMAGE_INVALID');min+=flat;max+=flat;continue;}const m=String(d.dice||'').replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!m||+m[1]<1||+m[1]>100||+m[2]<2||+m[2]>100)throw Error('DND_DAMAGE_INVALID');min+=Math.max(0,+m[1]+ +(m[3]||0));max+=Math.max(0,+m[1]*+m[2]+ +(m[3]||0));}return {min,max};}
+ function rechargeProbability(usage,referenceLabel=''){
+  if(usage?.type==='recharge on roll'){
+   const die=typeof usage.dice==='string'&&/^1d([2-9]|[1-9]\d)$/.exec(usage.dice);
+   const faces=die?Number(die[1]):0,min=usage.min_value;
+   return Number.isInteger(min)&&min>=1&&min<=faces?(faces-min+1)/faces:null;
+  }
+  if(usage!=null)return null;
+  // Algunas acciones manuales del SRD solo traen la recarga en su encabezado.
+  const printed=referenceLabel.match(/\(\s*recarga\s+([1-6])(?:\s*[–-]\s*([1-6]))?\s*\)/i);
+  if(!printed)return null;
+  const min=Number(printed[1]),max=Number(printed[2]||printed[1]);
+  return max>=min?(max-min+1)/6:null;
+ }
  function attackPlan(actor,actionId){const actions=actor.actions||[],action=actions.find(a=>a.id===actionId);if(!action)throw Error('DND_MONSTER_ACTION_MANUAL');if(Number.isFinite(action.attack_bonus)&&action.damage?.length&&!action.usage)return [action];if(action.originalName!=='Multiattack'||action.multiattack_type!=='actions'||!action.actions?.length)throw Error('DND_MONSTER_ACTION_MANUAL');const plan=[];for(const part of action.actions){const item=actions.find(a=>a.originalName===part.action_name);if(!item||!Number.isSafeInteger(part.count)||part.count<1||part.count>10||!Number.isFinite(item.attack_bonus)||!item.damage?.length||item.usage)throw Error('DND_MONSTER_ACTION_MANUAL');for(let i=0;i<part.count;i++)plan.push(item);}if(plan.length>20)throw Error('DND_MONSTER_ACTION_MANUAL');return plan;}
  function damageParts(actor,action){return actor.bestiaryId==='aboleth'&&action.id==='action-1'?action.damage.filter(d=>d.type==='bludgeoning'):action.damage;}
  function rangeByType(actor,plan,{includeDice=false}={}){
@@ -66,5 +79,5 @@
   next.revision++;next.actionSequence++;next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,roll,dice,hit,critical,damage,survival,healing,damageBreakdown,diseaseSave,mucusSave};return next;
  }
  function strike(state,request,options={}){if(!options.confirmed||!B.validState(state)||!request||request.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>120||(state.encounterActions||[]).includes(request.id))throw Error('DND_ENCOUNTER_INVALID');const actor=state.actors[request.actorId];if(!actor)throw Error('DND_ENCOUNTER_INVALID');const plan=attackPlan(actor,request.actionId);let next=state;const attacks=[];for(let i=0;i<plan.length;i++){const target=request.targetId==='player'?next.player:next.actors[request.targetId];if(i&&target?.hp===0)break;next=strikeOne(next,{...request,id:request.id+':'+i,revision:next.revision,actionId:plan[i].id},options);attacks.push(next.lastEncounterAction);}next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);if(request.targetId==='player')next=recordObservation(next,actor.bestiaryId,{notes:next.bestiary?.entries?.['species-'+actor.bestiaryId]?.notes||'',actionId:request.actionId});next.lastEncounterAction={...next.lastEncounterAction,id:request.id,actionId:request.actionId,attacks,damage:attacks.reduce((n,a)=>n+a.damage,0),hit:attacks.some(a=>a.hit)};return next;}
- return Object.freeze({search,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
+ return Object.freeze({search,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
 });

@@ -50,10 +50,15 @@
    return line;
   }
   const actionText=root.FH_DND_BESTIARY_ACTION_TEXT;
-  function actionLine(host,label,reference,automaticAttackBonus,magical=false){
-   const line=el('p');
-   if(!reference){line.textContent=label;host.append(line);return line;}
-   const [name,body]=reference,trigger=el('button',label),panel=el('div');
+  const clearNumericRecharge=label=>label.replace(/\s*\(\s*recarga\s+[1-6](?:\s*[–-]\s*[1-6])?\s*\)/i,'').trim();
+  function actionLine(host,label,reference,automaticAttackBonus,magical=false,usage){
+   const line=el('p'),rawName=reference?.[0]||label;
+   const chance=B.rechargeProbability?.(usage,rawName)??null;
+   const recharge=chance===null?'':' · '+Math.round(chance*100)+' % de probabilidad de recargar';
+   const name=chance===null?rawName:clearNumericRecharge(rawName);
+   if(chance!==null)label=clearNumericRecharge(label);
+   if(!reference){line.textContent=label+recharge;host.append(line);return line;}
+   const [,body]=reference,trigger=el('button',label),panel=el('div');
    trigger.type='button';trigger.className='dnd-bestiary-action-help';
    trigger.style.cssText='appearance:none;display:inline;border:0;background:transparent;color:inherit;cursor:pointer;font:inherit;padding:0;margin:0;min-height:0;text-align:inherit;text-decoration:underline;text-underline-offset:.16em';
    panel.hidden=true;panel.id='dnd-bestiary-action-description-'+(++actionHelpSequence);panel.className='dnd-bestiary-action-description';
@@ -63,6 +68,7 @@
     if(panel.hidden&&!panel.firstChild){
      const qualifier=name.match(/\(([^()]+)\)$/)?.[1];
      if(qualifier&&name!==label)panel.append(el('p',qualifier[0].toUpperCase()+qualifier.slice(1)+'.'));
+     if(chance!==null)panel.append(el('p','Si la acción está gastada, se comprueba al inicio del turno. También se recupera tras un descanso corto o largo.'));
      for(const paragraph of body.split('\n')){
       const prose=el('p');
       if(damageUI?.appendReference)damageUI.appendReference(prose,paragraph,{magical});else prose.textContent=paragraph;
@@ -76,7 +82,7 @@
     }
     panel.hidden=!panel.hidden;trigger.setAttribute('aria-expanded',String(!panel.hidden));
    });
-   line.append(trigger);host.append(line,panel);return line;
+   line.append(trigger);if(recharge)line.append(doc.createTextNode(recharge));host.append(line,panel);return line;
   }
   const timings=[
    ['action','Acciones','Las acciones del turno de la criatura.'],
@@ -150,7 +156,7 @@
    };
    for(const [i,a] of (actor.actions||[]).entries()){
     const reference=table?.actions[a.id],label=actionName(actor,a,T.action+' '+(i+1));
-    const group=groupFor('action'),line=actionLine(group,label,reference,a.attack_bonus,TR.magicAttack(actor)||a.magical===true);
+    const group=groupFor('action'),line=actionLine(group,label,reference,a.attack_bonus,TR.magicAttack(actor)||a.magical===true,a.usage);
     if(multiattack(a))strikeLines(group,actor,referenceStrikes(actor,a));
     else simpleActionRanges(line,actor,a);
     const bonus=bonusSteps[actor.bestiaryId]?.[a.originalName];
