@@ -2,10 +2,10 @@
 (function(root,factory){
  'use strict';
  const api=factory(typeof module==='object'&&module.exports?
-  require('../../assets/fh-weather-core.js'):root.FHWeatherCore);
+  require('../../assets/fh-weather-core.js'):root.FHWeatherCore,typeof module==='object'&&module.exports?require('./fh-dnd-bestiary.js'):root.FHDndBestiary);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndClock=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(weather){
+})(typeof globalThis!=='undefined'?globalThis:this,function(weather,bestiary){
  'use strict';
  function create({gameState,readSpeed=()=>30,beforeAdvance=()=>{},changed=()=>{}}={}){
   if(!gameState||!weather?.advanceClock)throw Error('DND_CLOCK_INVALID');
@@ -18,6 +18,7 @@
   function advance(seconds,persist=true){
    if(!Number.isFinite(seconds)||seconds<=0||seconds>86400)return false;
    beforeAdvance();
+   if(gameState.dnd&&bestiary&&Object.values(gameState.dnd.actors||{}).concat(gameState.dnd.player).some(a=>a?.mucousCloud||a?.abolethDisease)){const next=bestiary.elapse(gameState.dnd,seconds);Object.assign(gameState.dnd,next);}
    weather.advanceClock(gameState,seconds/60);
    changed(persist);return true;
   }
