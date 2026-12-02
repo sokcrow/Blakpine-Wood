@@ -9,8 +9,8 @@ function validInput(classId='fighter',speciesId='dwarf',backgroundId='sage'){
  if(classId==='rogue')input.expertise=[...R.backgrounds[backgroundId].skills,...input.skills].slice(0,2);
  return input;
 }
-test('12 clases × 9 especies × 4 trasfondos: fichas base válidas y fuente sin mutaciones',()=>{
- assert.equal(Object.keys(R.classes).length,12);assert.equal(Object.keys(R.species).length,9);assert.equal(Object.keys(R.backgrounds).length,4);
+test('13 clases × 9 especies × 4 trasfondos: fichas base válidas y fuente sin mutaciones',()=>{
+ assert.equal(Object.keys(R.classes).length,13);assert.equal(Object.keys(R.species).length,9);assert.equal(Object.keys(R.backgrounds).length,4);
  const original=JSON.stringify(R);
  for(const klass of Object.keys(R.classes))for(const species of Object.keys(R.species))for(const bg of Object.keys(R.backgrounds)){
   const input=validInput(klass,species,bg),before=JSON.stringify(input),result=M.create(input,T);

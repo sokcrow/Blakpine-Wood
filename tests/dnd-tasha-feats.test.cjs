@@ -7,7 +7,7 @@ function lineage(id='tough',choices={}){
 }
 test('las 30 dotes de suplementos tienen fuente, requisitos, texto y elecciones resolubles',()=>{
  assert.equal(Object.values(F.catalog).filter(d=>d.source==='tasha').length,15);assert.equal(Object.values(F.catalog).filter(d=>d.source==='xanathar').length,15);
- for(const [id,d]of Object.entries(F.catalog)){
+ for(const [id,d]of Object.entries(F.catalog).filter(([,d])=>['tasha','xanathar'].includes(d.source))){
   const species=d.races?.[0]||(d.requires==='dwarf-or-small'?'gnome':'human'),base=A.catalog[species],sub=d.subraces?.[0]||Object.keys(base.variants||{})[0]||'';
   const race=A.options(species,sub),skills=['arcana','history'];const c={ability:d.abilities?.[0],skill:'acrobatics',expertise:'history',tool:'cooks',language:'abyssal',cantrip:F.cantripLists[d.cantripList]?.[0],spell:F.spellLists[d.spellList]?.[0],style:'archery',invocation:'eldritch-sight',metamagic:['subtle','twinned']};
   const context={race,classId:d.requires==='martial'?'fighter':'wizard',scores:{str:10,dex:10,con:10,int:10,wis:10,cha:10},skills};
@@ -60,7 +60,7 @@ test('los nuevos recursos se cargan antes del creador y el motor en los tres pun
  const fs=require('node:fs'),vm=require('node:vm');
  for(const path of ['index.html','tests/fixtures/dnd-creator-preview.html']){const text=fs.readFileSync(path,'utf8');assert.ok(text.indexOf('fh-dnd-feats.js')<text.indexOf('fh-dnd-creator-model.js'));assert.ok(text.includes('fh-dnd-capacities.js'));}
  const hook=fs.readFileSync('juego/core/fh-multimode-save-hook.js','utf8');assert.ok(hook.indexOf("'rules/dnd/fh-dnd-capacities.js'")<hook.indexOf("'rules/dnd/fh-dnd-engine.js'"));
- const globals={};for(const file of ['fh-dnd-rules.js','fh-dnd-supplements.js','fh-dnd-feats.js','fh-dnd-races.js','fh-dnd-ability-methods.js','fh-dnd-backgrounds.js','fh-dnd-starting-equipment.js','fh-dnd-sheet.js','fh-dnd-creator-model.js'])vm.runInNewContext(fs.readFileSync('juego/rules/dnd/'+file,'utf8'),globals);assert.ok(globals.FHDndCreatorModel.create(lineage(),T).character);
+ const globals={};for(const file of ['fh-dnd-rules.js', 'fh-dnd-content-2014.js', 'fh-dnd-extra-spell-data.js', 'fh-dnd-supplements.js', 'fh-dnd-backgrounds.js', 'fh-dnd-starting-equipment.js', 'fh-dnd-feats.js', 'fh-dnd-origin-culture.js', 'fh-dnd-races.js', 'fh-dnd-ability-methods.js', 'fh-dnd-capacities.js', 'fh-dnd-sheet.js', 'fh-dnd-subclasses.js', 'fh-dnd-progression.js', 'fh-dnd-creator-model.js'])vm.runInNewContext(fs.readFileSync('juego/rules/dnd/'+file,'utf8'),globals);assert.ok(globals.FHDndCreatorModel.create(lineage(),T).character);
 });
 
 test('humano variante reemplaza +1 a todo, permite CAR y aplica Prodigio con sus elecciones',()=>{

@@ -82,6 +82,21 @@
   const absorbed=Math.min(temporaryHp,amount),hpDamage=Math.min(target.hp,amount-absorbed);
   return Object.freeze({hp:target.hp-hpDamage,temporaryHp:temporaryHp-absorbed,absorbed,hpDamage});
  }
+ function mitigateDamage(target,raw,type,{magical=false,silvered=false,adamantine=false,spell=false,good=false,ignoreResistance=false}={}){
+  if(!integer(raw,0,1000000)||!damageTypes.includes(type))throw Error('DND_DAMAGE_INVALID');
+  const conditional=(list)=>list.some(rule=>{
+   if(rule==='damage from spells')return spell;
+   if(rule==='piercing from magic weapons wielded by good creatures')return type==='piercing'&&magical&&good&&!spell;
+   if(!rule.includes(type)||!rule.includes('nonmagical')||magical)return false;
+   if(rule.includes('silvered')&&silvered||rule.includes('adamantine')&&adamantine)return false;
+   return ['bludgeoning','piercing','slashing'].includes(type);
+  });
+  let amount=raw;const f=target.features||{},armorId=f.creation?.input?.armorId;
+  if(!magical&&['bludgeoning','piercing','slashing'].includes(type)&&f.feats?.some(x=>x.id==='heavy-armor-master')&&rules.armor[armorId]?.type==='heavy')amount=Math.max(0,amount-3);
+  if((target.immunities||[]).includes(type)||conditional(target.conditionalDefenses?.immunities||[]))return 0;
+  if(!ignoreResistance&&([...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
+  if((target.vulnerabilities||[]).includes(type))amount*=2;return amount;
+ }
  function validRolls(values,number,sides){
   return Array.isArray(values)&&values.length===number&&values.every(n=>integer(n,1,sides));
  }
@@ -111,11 +126,7 @@
   const hit=rules.d20Success({roll,modifier:profile.attackBonus,dc:ac,attack:true,strictArmorClass:true});
   const raw=hit?Math.max(0,damage.reduce((a,b)=>a+b,0)+
    (crit?critical.reduce((a,b)=>a+b,0):0)+profile.damageBonus):0;
-  const immunities=target.immunities||[],resistances=[...(target.resistances||[]),...(sheet.valid(target)?target.features?.race?.resistances||[]:[])],
-   vulnerabilities=target.vulnerabilities||[];
-  let amount=immunities.includes(profile.damageType)?0:raw;
-  if(resistances.includes(profile.damageType))amount=Math.floor(amount/2);
-  if(vulnerabilities.includes(profile.damageType))amount*=2;
+  let amount=mitigateDamage(target,raw,profile.damageType,{magical:profile.magical===true});
   const pools=dummy?null:absorbDamage(target,amount);
   if(pools)amount=pools.absorbed+pools.hpDamage;
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
@@ -125,5 +136,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,attackProfile,absorbDamage,evaluate});
+  validCombatant,validTrainingTarget,rollDie,attackProfile,absorbDamage,mitigateDamage,evaluate});
 });

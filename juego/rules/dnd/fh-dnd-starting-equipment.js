@@ -27,6 +27,7 @@
  const focus=slot('focus',fixed('component-pouch'),pick('arcane'));
  const martialSet=slot('weapons',pick('martial',1,'weapon-shield',[['shield',1]]),pick('martial',2,'two-martial'));
  const catalog=freeze({
+  artificer:{fixed:[['lightCrossbow',1],['crossbow-bolt',20],['thieves-kit',1],['dungeoneers-pack',1]],slots:[slot('weapons',pick('simple',2)),slot('armor',fixed('studded-leather'),fixed('scale-mail'))]},
   barbarian:{fixed:[['explorers-pack',1],['javelin',4]],slots:[slot('weapon',fixed('greataxe'),pick('martialMelee')),slot('backup',fixed('handaxe',2),pick('simple'))]},
   bard:{fixed:[['leather',1],['dagger',1]],slots:[slot('weapon',fixed('rapier'),fixed('longsword'),pick('simple')),pack('diplomats-pack','entertainers-pack'),slot('instrument',fixed('lute'),pick('instrument'))]},
   cleric:{fixed:[['shield',1]],slots:[slot('weapon',fixed('mace'),option('warhammer',[['warhammer',1]],null,1,'warhammer')),slot('armor',fixed('scale-mail'),fixed('leather'),option('chain',[['chain',1]],null,1,'heavy')),slot('backup',option('crossbow-bolts',[['lightCrossbow',1],['crossbow-bolt',20]]),pick('simple')),pack('priests-pack','explorers-pack'),slot('symbol',pick('holy'))]},

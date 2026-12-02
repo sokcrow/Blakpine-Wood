@@ -7,7 +7,7 @@ test('el motor real carga el CSS de ficha sin reactivar el HUD Legacy retirado',
  assert.match(head,/<link rel="stylesheet" href="https:\/\/example.test\/juego\/rules\/dnd\/fh-dnd-sheet.css\?v=20261130-target-feedback">/);
  assert.doesNotMatch(head,/fh-status-hud.css/);
  const index=fs.readFileSync('index.html','utf8');
- assert.match(index,/fh-multimode-save-hook.js\?v=20261202-tasha-feats/);
+ assert.match(index,/fh-multimode-save-hook.js\?v=20261202-progression/);
  for(const script of result.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))if(script[1].trim())new vm.Script(script[1]);
 });
 test('la prueba visual usa el menú y el motor de ficha reales sin escribir partidas',()=>{

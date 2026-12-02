@@ -1,5 +1,5 @@
 /* Razas base 2014. Datos y elecciones puros; no consulta DOM ni fichas ajenas. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules,typeof module==='object'&&module.exports?require('./fh-dnd-supplements.js'):root.FHDndSupplements);if(typeof module==='object'&&module.exports)module.exports=api;else root.FHDndRaces=api;})(typeof globalThis!=='undefined'?globalThis:this,function(R,S){
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules,typeof module==='object'&&module.exports?require('./fh-dnd-supplements.js'):root.FHDndSupplements,typeof module==='object'&&module.exports?require('./fh-dnd-origin-culture.js'):root.FHDndOriginCulture);if(typeof module==='object'&&module.exports)module.exports=api;else root.FHDndRaces=api;})(typeof globalThis!=='undefined'?globalThis:this,function(R,S,Culture){
  'use strict';
  const freeze=o=>{if(o&&typeof o==='object'){Object.values(o).forEach(freeze);Object.freeze(o);}return o;};
  const own=(o,k)=>Object.hasOwn(o,k)?o[k]:null,copy=o=>JSON.parse(JSON.stringify(o)),fail=code=>{throw Error(code);};
@@ -23,7 +23,7 @@
  for(const [id,variants]of Object.entries(S.variants)){catalog[id].variants={...(catalog[id].variants||{}),...copy(variants)};if(id==='tiefling')catalog[id].optionalVariants=true;}
  catalog.human.variants={'variant-human':{replaceBonuses:true,bonuses:{},abilityChoices:2,abilityAllowed:R.abilities,maxAbility:20,skillChoices:1,featSlots:1,traits:['variant-human']}};catalog.human.optionalVariants=true;
  freeze(catalog);
- function options(speciesId,subraceId,c={}){
+ function options(speciesId,subraceId,c={},validateCulture=false){
   const base=own(catalog,speciesId);if(!base)fail('DND_RACE_UNKNOWN');
   const variant=base.variants?(subraceId?own(base.variants,subraceId):base.optionalVariants?{}:null):{};
   if(!variant)fail(base.optionalVariants&&subraceId?'DND_SUBRACE_INVALID':'DND_SUBRACE_REQUIRED');if(!base.variants&&subraceId)fail('DND_SUBRACE_INVALID');
@@ -37,7 +37,7 @@
   if(result.tranceTraining){if(c.trainingKind==='tool'&&S.tools.includes(c.trainingId))result.tools.push(c.trainingId);if(c.trainingKind==='weapon'&&S.trainingWeapons.includes(c.trainingId))result.weapons.push(c.trainingId);}
   if(result.customLineage){result.darkvisionFt=c.variableTrait==='darkvision'?60:0;result.skillChoices=c.variableTrait==='skill'?1:0;result.featSlots=1;result.maxAbility=20;}
   if(c.originMode==='tasha'&&!result.flexibleAbilities&&!result.customLineage){result.customizedOrigin=true;result.maxAbility=20;}
-  return result;
+  return Culture.apply(result,c,validateCulture);
  }
  function abilityBonuses(race,c={},validate=true){
   let bonus={...race.bonuses};
@@ -59,7 +59,7 @@
  function choose(values,count,allowed,code){if(!Array.isArray(values)||values.length!==count||new Set(values).size!==values.length||!values.every(id=>allowed.includes(id)))fail(code);return values;}
  function resolve(input,{level=1}={}){
   if(!Number.isSafeInteger(level)||level<1||level>20)fail('DND_LEVEL_INVALID');
-  const c=input.raceChoices||{},race=options(input.speciesId,input.subraceId,c);race.bonuses=abilityBonuses(race,c);if(c.originMode&&!['standard','tasha'].includes(c.originMode))fail('DND_TASHA_ABILITY_CHOICES');if(race.customLineage&&!['skill','darkvision'].includes(c.variableTrait))fail('DND_TASHA_VARIABLE_TRAIT');
+  const c=input.raceChoices||{},race=options(input.speciesId,input.subraceId,c,true);race.bonuses=abilityBonuses(race,c);if(c.originMode&&!['standard','tasha'].includes(c.originMode))fail('DND_TASHA_ABILITY_CHOICES');if(race.customLineage&&!['skill','darkvision'].includes(c.variableTrait))fail('DND_TASHA_VARIABLE_TRAIT');
   if(race.sizeChoices){if(!race.sizeChoices.includes(c.size))fail('DND_RACE_SIZE_REQUIRED');race.size=c.size;}
   if(race.seasonChoice){if(!S.seasons.includes(c.season))fail('DND_RACE_SEASON_REQUIRED');race.season=c.season;}
   if(race.spellAbilityChoice&&!['int','wis','cha'].includes(c.spellAbility))fail('DND_RACE_SPELL_ABILITY');
@@ -67,7 +67,7 @@
   if(race.tranceTraining&&!(c.trainingKind==='weapon'&&S.trainingWeapons.includes(c.trainingId)||c.trainingKind==='tool'&&S.tools.includes(c.trainingId)))fail('DND_RACE_TRAINING_REQUIRED');
   race.languages.push(...choose(c.languages||[],race.extraLanguages,languages.filter(id=>!race.languages.includes(id)),'DND_RACE_LANGUAGES_INVALID'));
   race.skills.push(...choose(c.skills||[],race.skillChoices,R.skillIds,'DND_RACE_SKILLS_INVALID'));
-  race.tools.push(...choose(c.tools||[],race.toolChoices,race.toolAllowed,'DND_RACE_TOOLS_INVALID'));
+  const chosenTools=choose(c.tools||[],race.toolChoices,race.toolAllowed,'DND_RACE_TOOLS_INVALID');race.tools.push(...chosenTools.filter(id=>!id.startsWith('weapon:')));race.weapons=[...new Set([...race.weapons,...chosenTools.filter(id=>id.startsWith('weapon:')).map(id=>id.slice(7))])];
   race.spells=[];
   const spell=(id,ability,minLevel=1,spellLevel=0,uses=null)=>{if(level>=minLevel)race.spells.push({id,ability,spellLevel,uses,recovery:uses?'long-rest':null,resolution:'dm'});};
   if(race.cantripChoice){if(!cantrips.includes(c.cantrip))fail('DND_RACE_CANTRIP_INVALID');spell(c.cantrip,'int');}

@@ -24,12 +24,12 @@ function inputFor(id,variant='',bg='sailor',klass='fighter'){
  input.armorId=resolved.naturalArmor?.always?'none':K.ownedArmor(kit.inventory)[0]||'none';input.weaponId=resolved.naturalAttacks?.[0]?.id||K.ownedWeapons(kit.inventory)[0];input.shield=K.hasShield(kit.inventory)&&!M.weaponCatalog(resolved)[input.weaponId].twoHanded;
  input.defenseMode=resolved.naturalArmor&&(resolved.naturalArmor.always||input.armorId==='none')?'racial':input.armorId==='none'&&['barbarian','monk'].includes(klass)?klass:'armor';return input;
 }
-test('todos los orígenes × 17 trasfondos × 12 clases crean fichas y kits válidos sin mutaciones',()=>{
+test('todos los orígenes × 17 trasfondos × 13 clases crean fichas y kits válidos sin mutaciones',()=>{
  let count=0;const before=JSON.stringify(D);assert.equal(Object.keys(A.races).length,9);assert.equal(Object.keys(B.catalog).length,13);
  for(const [id,v]of leaves)for(const bg of Object.keys(B.all))for(const klass of Object.keys(R.classes)){
   const input=inputFor(id,v,bg,klass),snapshot=JSON.stringify(input);let built;try{built=M.create(input,T);}catch(e){throw Error([id,v,bg,klass,e.message].join(' / '));}
   assert.ok(S.valid(built.character));assert.equal(JSON.stringify(input),snapshot);assert.equal(built.character.features.race.source,A.options(id,v).source);count++;
- }assert.equal(JSON.stringify(D),before);assert.equal(count,leaves.length*17*12);
+ }assert.equal(JSON.stringify(D),before);assert.equal(count,leaves.length*17*13);
 });
 test('tortle: CA 17 sin DES, escudo +2 y garras; autognomo sin armadura 13 + DES',()=>{
  const tortle=inputFor('tortle');let p=M.create(tortle,T).character;assert.equal(p.armorClass,19);assert.equal(p.attacks.find(a=>a.id==='tortle-claws').damageDie,4);

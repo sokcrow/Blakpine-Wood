@@ -5,7 +5,7 @@
   title:'Personajes de D&D',intro:'Elige una ficha guardada o crea una nueva. Cada personaje tiene sus propias características y guardado. No se asignan clases automáticamente.',
   chooseClass:'Elige tu clase', identity:'Tu personaje', advanced:'Personalizar ficha de campaña',
   changeClass:'Cambiar clase',create:'Crear otro personaje',enter:'Entrar en partida',
-  classThemes:{barbarian:'Furia y resistencia',bard:'Música e inspiración',cleric:'Fe y protección',druid:'Naturaleza y transformación',fighter:'Armas y disciplina',monk:'Agilidad y concentración',paladin:'Juramento y defensa',ranger:'Rastreo y supervivencia',rogue:'Sigilo y precisión',sorcerer:'Magia innata',warlock:'Pactos y secretos',wizard:'Estudio y conjuros'},
+  classThemes:{artificer:'Invención y magia',barbarian:'Furia y resistencia',bard:'Música e inspiración',cleric:'Fe y protección',druid:'Naturaleza y transformación',fighter:'Armas y disciplina',monk:'Agilidad y concentración',paladin:'Juramento y defensa',ranger:'Rastreo y supervivencia',rogue:'Sigilo y precisión',sorcerer:'Magia innata',warlock:'Pactos y secretos',wizard:'Estudio y conjuros'},
   choose:'Personaje guardado',newCharacter:'Crear personaje nuevo',name:'Nombre',
   classId:'Clase',classPlaceholder:'Selecciona una clase',level:'Nivel',
   background:'Trasfondo',species:'Especie',abilities:'Seis características',
@@ -37,7 +37,7 @@
    stealth:'Sigilo',survival:'Supervivencia'
   }),
   classes:Object.freeze({
-   barbarian:'Bárbaro',bard:'Bardo',cleric:'Clérigo',druid:'Druida',
+   artificer:'Artífice',barbarian:'Bárbaro',bard:'Bardo',cleric:'Clérigo',druid:'Druida',
    fighter:'Guerrero',monk:'Monje',paladin:'Paladín',ranger:'Explorador',
    rogue:'Pícaro',sorcerer:'Hechicero',warlock:'Brujo',wizard:'Mago'
   })
