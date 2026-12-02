@@ -195,8 +195,10 @@
          !Number.isSafeInteger(profile.damageCount)||profile.damageCount<1||profile.damageCount>20)
          fail('DND_ACTION_UNAVAILABLE');
         // Con 20 natural los dados base van al máximo; sólo se tira el grupo extra.
-        const hitRolls=Array.from({length:profile.disadvantage===true?2:1},()=>roll(20));
-        const hit=profile.disadvantage===true?Math.min(...hitRolls):hitRolls[0];
+        const flags=rulesAdapter.attackRollFlags?.(world.actor,world.target,{disadvantage:profile.disadvantage})||
+         {advantage:false,disadvantage:profile.disadvantage===true};
+        const hitRolls=Array.from({length:flags.advantage!==flags.disadvantage?2:1},()=>roll(20));
+        const hit=hitRolls.length===1?hitRolls[0]:flags.advantage?Math.max(...hitRolls):Math.min(...hitRolls);
         const damage=Array.from({length:profile.damageCount},()=>hit===20?profile.damageDie:roll(profile.damageDie));
         const criticalDamage=hit===20?Array.from({length:profile.damageCount},()=>roll(profile.damageDie)):[];
         const dice={hit,hitRolls,damage,criticalDamage};
