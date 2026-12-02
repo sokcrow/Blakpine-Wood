@@ -22,15 +22,15 @@ const url=process.argv[2]||'http://127.0.0.1:8917/juego/dnd-workbench.html';
    }
    for(const [name,n,usage,spell,effect] of [
     ['acólito',6,/Nivel 1 \(3 espacios\)/,/^Curar heridas$/i,/recupera 1d8/i],
-    ['mago',16,/Nivel 5 \(1 espacio\)/,/^Bola de fuego$/i,/8d6 de fuego/i],
+    ['mago',16,/Nivel 5 \(1 espacio\)/,/^Bola de fuego$/i,/8–48 de fuego/i],
     ['drow',3,/1 vez al día por conjuro/,/^Fuego feérico$/i,/ventaja/i]
    ]){
     const {details}=await open(name);const list=details.locator('.dnd-creature-spells');const btn=list.getByRole('button',{name:spell});
     await btn.waitFor();assert.equal(await list.getByRole('button').count(),n);assert.match(await list.innerText(),usage);
     if(name==='mago')assert.match(await list.innerText(),/Lanzador de nivel 9.*CD 14.*\+6 al ataque/);
     assert.equal(await btn.locator('span').evaluate(el=>getComputedStyle(el).textDecorationLine),'underline');
-    if(mobile)await btn.tap();else{await p.keyboard.press('Tab');await btn.focus();}
-    assert.match(await list.getByRole('tooltip').innerText(),effect);
+    if(mobile)await btn.tap();else{await btn.focus();await p.keyboard.press('Enter');}
+    assert.match(await details.locator('.dnd-creature-spell-detail').innerText(),effect);
     if(mobile)await btn.tap();else await p.keyboard.press('Escape');
     assert.equal(await btn.getAttribute('aria-expanded'),'false');
    }

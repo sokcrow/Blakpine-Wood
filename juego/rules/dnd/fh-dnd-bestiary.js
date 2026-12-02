@@ -4,12 +4,12 @@
  function damageRange(parts){let min=0,max=0;for(const d of parts||[]){if(/^\d+$/.test(String(d.dice))){const flat=Number(d.dice);if(!Number.isSafeInteger(flat)||flat>100000)throw Error('DND_DAMAGE_INVALID');min+=flat;max+=flat;continue;}const m=String(d.dice||'').replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!m||+m[1]<1||+m[1]>100||+m[2]<2||+m[2]>100)throw Error('DND_DAMAGE_INVALID');min+=Math.max(0,+m[1]+ +(m[3]||0));max+=Math.max(0,+m[1]*+m[2]+ +(m[3]||0));}return {min,max};}
  function attackPlan(actor,actionId){const actions=actor.actions||[],action=actions.find(a=>a.id===actionId);if(!action)throw Error('DND_MONSTER_ACTION_MANUAL');if(Number.isFinite(action.attack_bonus)&&action.damage?.length&&!action.usage)return [action];if(action.originalName!=='Multiattack'||action.multiattack_type!=='actions'||!action.actions?.length)throw Error('DND_MONSTER_ACTION_MANUAL');const plan=[];for(const part of action.actions){const item=actions.find(a=>a.originalName===part.action_name);if(!item||!Number.isSafeInteger(part.count)||part.count<1||part.count>10||!Number.isFinite(item.attack_bonus)||!item.damage?.length||item.usage)throw Error('DND_MONSTER_ACTION_MANUAL');for(let i=0;i<part.count;i++)plan.push(item);}if(plan.length>20)throw Error('DND_MONSTER_ACTION_MANUAL');return plan;}
  function damageParts(actor,action){return actor.bestiaryId==='aboleth'&&action.id==='action-1'?action.damage.filter(d=>d.type==='bludgeoning'):action.damage;}
- function rangeByType(actor,plan){
+ function rangeByType(actor,plan,{includeDice=false}={}){
   const ranges=new Map(),magical=T.magicAttack(actor);
   for(const action of plan)for(const part of damageParts(actor,action)){
    const isMagic=magical||action.magical===true||part.magical===true,key=part.type+'|'+isMagic;
    const row=ranges.get(key)||{type:part.type,magical:isMagic,min:0,max:0};
-   const r=damageRange([part]);row.min+=r.min;row.max+=r.max;ranges.set(key,row);
+   const r=damageRange([part]);row.min+=r.min;row.max+=r.max;if(includeDice)(row.dice??=[]).push(String(part.dice).replace(/\s/g,''));ranges.set(key,row);
   }
   return [...ranges.values()];
  }
