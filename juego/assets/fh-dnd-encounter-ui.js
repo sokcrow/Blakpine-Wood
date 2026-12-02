@@ -11,37 +11,39 @@
   function stat(id,value){
    const [name,abbrev]=headers[id],wrap=el('span'),help=damageUI?.hint;
    const button=el(help?'button':'span');wrap.className='dnd-bestiary-stat';wrap.dataset.stat=id;
-   wrap.style.cssText='display:inline-flex;align-items:flex-start;flex-wrap:wrap;gap:.25em;max-width:100%';
-   button.className='dnd-bestiary-stat-chip';button.setAttribute('aria-label',name+': '+value);
+   wrap.style.whiteSpace='nowrap';
+   button.className='dnd-bestiary-stat-value';button.setAttribute('aria-label',name+': '+value);
    if(help)button.type='button';
-   button.style.cssText='display:inline-flex;align-items:center;gap:.25em;min-height:38px;min-width:45px;padding:.12em .32em;border:1px solid #796c49;border-radius:.35em;color:inherit;background:transparent;font:inherit;white-space:nowrap';
    const fallback=el('span',abbrev);fallback.setAttribute('aria-hidden','true');
    if(assetScript){
-    const img=el('img');img.src=new URL('dnd-icons/'+id+'.png',assetScript).href;img.alt='';img.width=24;img.height=24;img.loading='lazy';img.decoding='async';img.style.objectFit='contain';
+    const img=el('img');img.src=new URL('dnd-icons/'+id+'.png',assetScript).href;img.alt='';img.width=24;img.height=24;img.loading='lazy';img.decoding='async';img.style.cssText='object-fit:contain;vertical-align:middle';
     fallback.hidden=true;
     img.addEventListener('error',()=>{img.hidden=true;fallback.hidden=false;},{once:true});
     button.append(img);
    }
-   button.append(fallback,el('strong',value));
+   const number=el('strong',value);
+   if(help)damageUI.underline(number);
+   button.append(fallback,doc.createTextNode(' '),number);
    if(help)return help(doc,wrap,button,name+': '+value);
    wrap.append(button);return wrap;
   }
   function statRow(pairs,kind){
-   const row=el('div');row.className='dnd-bestiary-stats';row.dataset.stats=kind;
-   row.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:.3em;margin:.45em 0';
-   for(const [key,value]of pairs)if(value!==undefined)row.append(stat(key,value));
+   const row=el('p');row.className='dnd-bestiary-stats';row.dataset.stats=kind;
+   for(const [key,value]of pairs)if(value!==undefined){
+    if(row.firstChild)row.append(doc.createTextNode(' · '));
+    row.append(headers[key]?stat(key,value):el('span',value));
+   }
    return row;
   }
 
   const typeName=id=>damageUI?.name(id,X.damageTypes[id])||X.damageTypes[id]||id;
   const damageLabel=(row,id,magical=false)=>{if(damageUI)row.append(damageUI.label(doc,id,typeName(id),{magical}));else row.append(el('span',typeName(id)));};
   function rangeLines(line,byType,showEach=true){
-   for(const part of byType||[]){
-    line.append(doc.createTextNode(' · '));
-    const group=el('span');group.className='dnd-damage-range-component';
-    group.style.cssText='display:inline-flex;align-items:center;gap:.35em;max-width:100%;vertical-align:middle';
+   for(const [i,part] of (byType||[]).entries()){
+    line.append(doc.createTextNode(i?' + ':' · '));
+    const group=el('span');group.className='dnd-damage-range-component';group.style.whiteSpace='nowrap';
     damageLabel(group,part.type,part.magical);
-    if(showEach){const value=el('span',X.range(part));value.style.whiteSpace='nowrap';group.append(value);}
+    if(showEach)group.append(doc.createTextNode(' '+X.range(part)));
     line.append(group);
    }
    return line;
@@ -76,7 +78,7 @@
    if(state.lastSpell)damageResult(state.lastSpell,true);
    if(dm){if(damageUI)box.append(damageUI.guide(doc));const book=el('details'),summary=el('summary',T.title+' · 334');book.append(summary);const query=el('input');query.type='search';query.setAttribute('aria-label',T.search);query.placeholder=T.search;
     const type=select([['',T.allTypes],...Object.entries(T.types)]),cr=el('input');cr.type='number';cr.min='0';cr.max='30';cr.step='0.125';cr.value='30';const results=el('div');results.className='dnd-bestiary-results';
-    const filter=()=>{results.replaceChildren();for(const m of B.search({query:query.value,type:type.value,maxCr:cr.value},T.names)){const card=el('details');card.append(el('summary',T.names[m.id]+' · VD '+m.cr),statRow([['ac',m.armorClass],['hp',m.hp]],'vital'),el('p',T.types[m.type]),statRow(abilityIds.map(id=>[id,m.abilities[id]]),'abilities'),...['resistances','immunities','vulnerabilities'].filter(k=>m[k].length).map(k=>tags(m[k],T[k]+': ',{...T.defenseNames,...root.FH_DND_RACE_TEXT?.damageTypes})),...m.actions.map((a,i)=>{let label=T.actionNames[a.originalName]||T.action+' '+(i+1);const actor={bestiaryId:m.id,actions:m.actions};let plan=[a],count='';if(a.originalName==='Multiattack'){try{plan=B.attackPlan(actor,a.id);count=' · '+X.attackCount(plan.length);}catch{plan=[];}}
+    const filter=()=>{results.replaceChildren();for(const m of B.search({query:query.value,type:type.value,maxCr:cr.value},T.names)){const card=el('details');card.append(el('summary',T.names[m.id]+' · VD '+m.cr),statRow([['ac',m.armorClass],['hp',m.hp],['type',T.types[m.type]]],'vital'),statRow(abilityIds.map(id=>[id,m.abilities[id]]),'abilities'),...['resistances','immunities','vulnerabilities'].filter(k=>m[k].length).map(k=>tags(m[k],T[k]+': ',{...T.defenseNames,...root.FH_DND_RACE_TEXT?.damageTypes})),...m.actions.map((a,i)=>{let label=T.actionNames[a.originalName]||T.action+' '+(i+1);const actor={bestiaryId:m.id,actions:m.actions};let plan=[a],count='';if(a.originalName==='Multiattack'){try{plan=B.attackPlan(actor,a.id);count=' · '+X.attackCount(plan.length);}catch{plan=[];}}
      const parts=B.rangeByType(actor,plan);const overall=B.damageRange(plan.flatMap(item=>B.damageParts(actor,item)));
      if(parts.length)label+=count+' · '+(parts.length>1?'Total ':'')+X.range(overall);
      return rangeLines(el('p',label),parts,parts.length>1);}),button(T.add,()=>commit(B.add(read(),m.id,'creature-'+(root.crypto?.randomUUID?.()||Date.now().toString(36))))));UI?.view({host:card,actor:{bestiaryId:m.id},document:doc});results.append(card);}};query.oninput=filter;type.onchange=filter;cr.oninput=filter;book.append(query,type,field(T.challenge,cr),results);filter();box.append(book);
