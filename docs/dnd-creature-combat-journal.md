@@ -1,8 +1,8 @@
 # Combate de criaturas y diario
 
-La ficha de combate presenta efectos breves y rangos de daño. Los enlaces a PDFs, los estados de implementación y la atribución extensa quedan fuera de la pantalla de juego. Para consultar una regla completa, el DM puede abrir el detalle de una acción, rasgo o conjuro desde el Bestiario sin ejecutarlo. El material completo y su crédito se mantienen en `dnd-creature-traits.md` y en los datos de referencia. Los ajustes de PG quedan plegados.
+El Bestiario es un catálogo de solo consulta. No crea encuentros, tira dados, cambia PG, registra turnos ni pide marcar el entorno. El enlace histórico `juego/dnd-workbench.html` se mantiene y no lee ni modifica los datos de encuentros guardados. Los enlaces a PDFs, los estados de implementación y la atribución extensa quedan fuera de la pantalla de juego. Para consultar una regla completa, el DM puede abrir el detalle de una acción, rasgo o conjuro desde el Bestiario sin ejecutarlo. El material completo y su crédito se mantienen en `dnd-creature-traits.md` y en los datos de referencia.
 
-El rango visible procede de las mismas expresiones que resuelven el daño. Tentáculo del aboleth: 7–17; cola: 8–23; sus tres tentáculos: 21–51. Se conservan los dados internamente, los componentes, críticos, resistencias y PG temporales. El detalle de referencia muestra el mínimo y máximo antes de defensas por cada tipo, no el promedio del SRD. Si el daño es fijo se muestra un solo valor. En un multiataque se enumeran los golpes y sus rangos por impacto, sin sumarlos en la ficha. Las pérdidas directas de PG no se etiquetan como daño de un tipo. Se admiten daños fijos, como el 1 de un murciélago.
+El rango visible procede de las mismas expresiones que resuelven el daño. Tentáculo del aboleth: 7–17; cola: 8–23; su multiataque indica tres impactos de 7–17 cada uno. Se conservan los dados internamente, los componentes, críticos, resistencias y PG temporales. El detalle de referencia muestra el mínimo y máximo antes de defensas por cada tipo, no el promedio del SRD. Si el daño es fijo se muestra un solo valor. En un multiataque se enumeran los golpes y sus rangos por impacto, sin sumarlos en la ficha. Las pérdidas directas de PG no se etiquetan como daño de un tipo. Se admiten daños fijos, como el 1 de un murciélago.
 
 ## Lectura de defensas
 
@@ -14,7 +14,13 @@ Las fichas separan acciones, acciones adicionales, reacciones, legendarias y con
 
 ## Recargas de acciones
 
-La referencia presenta la probabilidad de recarga en lugar de las caras del dado: 5–6 equivale a 33 % redondeado, 4–6 a 50 % y solo 6 a 17 % redondeado. El DM la comprueba al inicio del turno si la acción está gastada. La vista no automatiza la recarga ni modifica acciones con usos diarios o recarga por descanso.
+La referencia presenta la probabilidad de recarga en lugar de las caras del dado: 5–6 equivale a 33 % redondeado, 4–6 a 50 % y solo 6 a 17 % redondeado. La regla comprueba la recarga al inicio del turno si la acción está gastada. La vista no automatiza la recarga ni modifica acciones con usos diarios o recarga por descanso.
+
+## Contrato para el combate 3D
+
+El modo de juego resolverá las tiradas y aplicará los resultados a partir de los datos de la criatura (p. ej. salvación de Destreza CD 11). El mapa determinará el contexto: luz ambiental y luz solar directa no son lo mismo, y la iluminación artificial de una cueva no cuenta como sol. Lo mismo aplica a oscuridad, agua y otros estados del entorno. El Bestiario explica las condiciones de cada rasgo, no las decide.
+
+Cuando un cálculo de daño dé un valor fraccionario, se redondea hacia abajo. Ejemplos: 1,5 se convierte en 1; 7 con resistencia da 3,5 y se aplican 3; 17 con resistencia da 8,5 y se aplican 8. Esta regla queda anotada para la integración 3D; el cambio de catálogo no la implementa ni añade tiradas de combate.
 
 ## Acciones conectadas
 

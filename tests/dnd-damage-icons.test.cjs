@@ -44,7 +44,7 @@ test('carga D&D antes de las superficies y no en el visor Moon aislado',()=>{
  const workbench=fs.readFileSync('juego/dnd-workbench.html','utf8');
  const hook=fs.readFileSync('juego/core/fh-multimode-save-hook.js','utf8');
  const moon=fs.readFileSync('juego/rules/moon-system/fh-moon-preview-hook.js','utf8');
- assert.ok(workbench.indexOf('fh-dnd-damage-ui.js')<workbench.indexOf('fh-dnd-encounter-ui.js'));
+ assert.ok(workbench.indexOf('fh-dnd-damage-ui.js')<workbench.indexOf('fh-dnd-bestiary-ui.js'));
  assert.ok(hook.indexOf('fh-dnd-damage-ui.js')<hook.indexOf('fh-dnd-engine.js'));
  assert.doesNotMatch(moon,/fh-dnd-damage-ui/);
 });

@@ -7,8 +7,7 @@ const url=process.argv[2]||'http://127.0.0.1:8000/juego/dnd-workbench.html';
   const page=await b.newPage(mobile?{...devices['Pixel 7'],ignoreHTTPSErrors:true}:{viewport:{width:1280,height:720},ignoreHTTPSErrors:true});page.setDefaultTimeout(12000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(url,{waitUntil:'domcontentloaded'});
-  await page.locator('#encounter details > summary').filter({hasText:/Bestiario.*334/}).first().click();
-  const input=page.locator('#encounter input[type=search]');
+  const input=page.locator('#bestiario input[type=search]');
   await input.fill('Águila gigante');
   const card=page.locator('.dnd-bestiary-results > details').filter({hasText:'Águila gigante'}).first();
   await card.locator(':scope > summary').click();
@@ -39,6 +38,7 @@ const url=process.argv[2]||'http://127.0.0.1:8000/juego/dnd-workbench.html';
   const ico=magical.locator('img');await page.waitForFunction(el=>el.complete&&el.naturalWidth===1254,await ico.elementHandle());
   assert.match(await ico.getAttribute('src'),/\/bludgeoning-magical\.png$/);
   assert.match(await magical.locator('..').getByRole('tooltip').innerText(),/^Contundente:/);
+  await page.goto(new URL('character-creator.html',url).href,{waitUntil:'domcontentloaded'});
   assert.deepEqual(await page.evaluate(()=>{
    const target={conditionalDefenses:{resistances:['slashing from nonmagical attacks']}};
    return [false,true].map(magical=>FHDndCombat.mitigateDamage(target,10,'slashing',{magical}))

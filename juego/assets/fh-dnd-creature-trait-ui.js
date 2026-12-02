@@ -128,7 +128,7 @@
   }
   for(const [kind,spells] of groups)spellList(doc,groupFor(kind),spells,kind);
  }
- function view({host,actor,document:doc=host.ownerDocument}){
+ function view({host,actor,document:doc=host.ownerDocument,catalog=false}){
   const T=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT;if(!T||!X)return;
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
   const entries=T.entries(actor);if(!entries.length)return;const section=el('details');section.append(el('summary',X.title+' · '+entries.length));
@@ -146,7 +146,7 @@
     const slots=Object.entries(t.spellcasting.slots).map(([k,count])=>'nivel '+k+': '+count).join(', ');
     if(slots)stats.push('espacios por nivel: '+slots);
     row.append(el('p',stats.join(' · ') + '.'));
-    row.append(el('small','Consultá los conjuros en sus grupos de acciones. Los efectos de referencia se muestran en su nivel base; no se descuentan espacios ni usos automáticamente.'));
+    if(!catalog)row.append(el('small','Consultá los conjuros en sus grupos de acciones. Los efectos de referencia se muestran en su nivel base; no se descuentan espacios ni usos automáticamente.'));
    }
    else{
     const summary=X.combatSummary(t,ref);
@@ -160,7 +160,9 @@
      row.append(toggle,full);
     }
    }
-   if(t.usage)row.append(el('small',X.remaining+': '+T.remaining(actor,t.id)));
+   if(t.usage&&!catalog)row.append(el('small',X.remaining+': '+T.remaining(actor,t.id)));
+   if(catalog&&t.usage?.type==='per day')row.append(el('small',t.usage.times+(t.usage.times===1?' vez':' veces')+' al día'));
+   if(catalog&&t.usage?.type==='recharge after rest')row.append(el('small','Se recupera tras un descanso corto o largo.'));
    section.append(row);
   }
   host.append(section);
