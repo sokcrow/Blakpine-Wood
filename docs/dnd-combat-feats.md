@@ -28,6 +28,16 @@ Estos son conteos de opciones seleccionables, no de automatizaciones completas. 
 
 La concentración sigue comprobándose tras resolver el daño; no se tira si fue anulado por completo. Resolución enchufada a los golpes de criaturas y conjuros que ya aplican daño real. No se da por existente el combate espacial del jugador contra criaturas: el blanco seleccionable del mapa sigue siendo el maniquí. Referencia para la [salvación de concentración 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spellcasting).
 
+## Tanda de combate y rol: decisiones situacionales
+
+| Dote | Automático | Límite |
+| --- | --- | --- |
+| Actor (2014) | Con la dote, el panel de pruebas ofrece «me hago pasar por otra persona» en Engaño o Interpretación. Al marcarlo, el juego prepara la tirada con ventaja y conserva la cancelación con desventaja. | El jugador o DM declara la situación. La imitación de voces y su adjudicación no son automáticas. |
+| Puntería élfica (Xanathar) | En una tirada de ataque con ventaja efectiva y DES, INT, SAB o CAR, se vuelve a tirar el dado menor; equivale a tomar el mayor entre tres. El coordinador y los ataques de conjuro usan la misma regla. | No se activa para FUE, pruebas, salvaciones ni ventaja cancelada. No se adivina el atributo de un golpe si el catálogo de criatura solo aporta un bono fijo. |
+| Segunda oportunidad (Xanathar) | Ante un ataque conectado de una criatura visible que impacta, el jugador puede aceptar y hacer que repita. Se usan la reacción y el saldo de la dote solo al confirmar. El saldo se recupera al abrir otro combate o con descanso; la reacción normal vuelve al turno propio. | En pruebas 3D la visibilidad es la línea geométrica del marcador provisional. No se aplica a salvaciones, trampas, tiradas de ataque de conjuros de enemigos aún no conectadas o golpes sin atacante localizado. No se gasta desde un botón genérico. |
+
+Fuentes: [Actor en decisiones de rol](https://www.dndbeyond.com/posts/1675-how-to-build-and-play-a-changeling), [Puntería élfica](https://www.dndbeyond.com/posts/1386-fey-wanderer-ranger-guide-features-how-to-build?page=2), [dotes raciales de Xanathar](https://www.dndbeyond.com/sources/dnd/xgte). Observador ya añade +5 a Percepción e Investigación pasivas en la ficha; leer labios continúa bajo adjudicación.
+
 ## Siguiente dependencia del combate base
 
-Una ruta de combate por turnos debe identificar a quien actúa, al objetivo, su alcance real y si ya gastaron reacción o acción adicional, y aplicar/retirar condiciones. Esto desbloquea dotes como Centinela (reacción y detener movimiento), Triturador (desplazamiento y efecto tras crítico) y Segunda oportunidad (reacción y recuperación). Se prueba junto al actor provisional en el mapa 3D existente, conservando la separación de D&D, Moon y Legacy. No requiere habilitar escalada ni sustituir el editor.
+Una ruta de combate por turnos debe identificar a quien actúa, al objetivo, su alcance real y si ya gastaron reacción o acción adicional, y aplicar/retirar condiciones. El contador de reacciones ya funciona. Para Centinela falta el evento de salir del alcance y distinguir a quién ataca el enemigo. Para Triturador falta elegir un destino legal y aplicar desplazamiento/efecto de crítico. Ninguno se considera listo solo porque esté disponible en el creador. Se prueba junto al actor provisional en el mapa 3D existente, conservando la separación de D&D, Moon y Legacy. No requiere habilitar escalada ni sustituir el editor.

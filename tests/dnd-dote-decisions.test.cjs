@@ -1,0 +1,62 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),d='../juego/rules/dnd/';
+const S=require(d+'fh-dnd-sheet'),B=require(d+'fh-dnd-combat'),K=require(d+'fh-dnd-bestiary'),M=require(d+'fh-dnd-spell-actions'),C=require(d+'fh-dnd-capacities');
+const die=(...seq)=>{let i=0;return ()=>{a.ok(i<seq.length,'no sobran tiradas');return seq[i++];};};
+function pc(id){
+ const p=S.createPilot();p.hp=p.maxHp=60;
+ p.features.feats=[{id,...(id==='second-chance'?{resource:{uses:1,recovery:'initiative-or-rest'}}:{})}];
+ return p;
+}
+const ctx={scene:'impersonation',dc:12};
+test('Actor: sólo usa ventaja en Engaño o Interpretación al suplantar',()=>{
+ const p=pc('actor');
+ for(const id of ['deception','performance']){
+  const r=S.testD20(p,'skill',id,{...ctx,dice:[1,19]});a.equal(r.roll,19);
+  a.throws(()=>S.testD20(p,'skill',id,{...ctx,dice:[19]}),/DND_PHYSICAL_DICE_INVALID/);
+  a.equal(S.testD20(p,'skill',id,{...ctx,disadvantage:true,dice:[8]}).roll,8);
+ }
+ a.deepEqual(S.testD20(p,'skill','persuasion',{...ctx,dice:[10]}).dice,[10]);
+ a.deepEqual(S.testD20(p,'skill','performance',{dc:12,dice:[1]}).dice,[1]);
+ a.deepEqual(S.testD20(S.createPilot(),'skill','deception',{...ctx,dice:[15]}).dice,[15]);
+});
+test('Puntería élfica: tres dados en ataque con ventaja y DES/INT/SAB/CAR, nunca sin ventaja o con FUE',()=>{
+ const p=pc('elven-accuracy'),target={conditions:['restrained']};
+ for(const ability of ['dex','int','wis','cha'])a.equal(B.rollAttack(p,target,{ability,random:die(0,.3,.99)}).roll,20);
+ a.equal(B.rollAttack(p,target,{ability:'str',random:die(0,.3)}).dice.length,2);
+ a.equal(B.rollAttack(p,target,{ability:'dex',disadvantage:true,random:die(0)}).dice.length,1);
+ a.equal(B.rollAttack(p,{}, {ability:'dex',random:die(0)}).dice.length,1);
+ a.equal(B.savingThrow(p,'dex',12,{advantage:true,random:die(.2,.3)}).dice.length,2);
+});
+test('Puntería élfica se aplica a la tirada de ataque de un conjuro con ventaja',()=>{
+ const p=pc('elven-accuracy');p.spellcasting={spells:[{id:'fire-bolt',ability:'int',dc:13,attackBonus:6}]};
+ const s=K.add(B.initialState(p),'goblin','g');
+ s.actors.g.conditions=['restrained'];s.actors.g.hp=s.actors.g.maxHp=60;
+ const result=M.cast(s,{id:'fire',revision:s.revision,actorId:'player',targetConfirmed:true,spellId:'fire-bolt',targets:['g'],components:{verbal:true,somatic:true}},{random:die(0,.1,.99,0)});
+ a.equal(result.lastSpell.events[0].roll,20);a.equal(result.lastSpell.events[0].damage,11);
+});
+const start=(s,actorId)=>K.turn(s,{id:'s'+s.revision,revision:s.revision,actorId,phase:'start'});
+const end=(s,actorId)=>K.turn(s,{id:'e'+s.revision,revision:s.revision,actorId,phase:'end'});
+const initial=()=>K.add(B.initialState(pc('second-chance')),'goblin','a');
+const request=(s,{sees=true}={})=>({id:'h'+s.revision,revision:s.revision,actorId:'a',targetId:'player',actionId:'action-0',context:{targetSeesAttacker:sees}});
+const remaining=s=>C.balances(s.player).find(b=>b.key==='feat:second-chance').remaining;
+test('Segunda oportunidad se ofrece al impacto visible y gasta uso y reacción sólo si se acepta',()=>{
+ const s=start(initial(),'a');
+ let prompts=0;const chooseReaction=event=>{prompts++;a.equal(event.id,'second-chance');return true;};
+ const hit=K.strike(s,request(s),{confirmed:true,random:die(.99,0),chooseReaction});
+ a.equal(prompts,1);a.equal(hit.lastEncounterAction.hit,false);a.equal(hit.player.hp,60);
+ a.deepEqual(hit.lastEncounterAction.reaction,{id:'second-chance',originalRoll:20});
+ a.equal(remaining(hit),0);a.equal(remaining(s),1);a.equal(K.canReact(hit,'player'),false);
+ const next=start(end(hit,'a'),'player');a.equal(K.canReact(next,'player'),true);
+ a.equal(remaining(next),0,'el turno no devuelve el uso especial');
+ const resumed=end(next,'player'),fresh=start(K.endEncounter(resumed,{id:'end',revision:resumed.revision}),'a');
+ a.equal(remaining(fresh),1);
+});
+test('Segunda oportunidad no se ofrece tras fallo, sin línea de visión ni con reacción ya gastada',()=>{
+ const s=start(initial(),'a'),fail=()=>a.fail('no se debe ofrecer');
+ for(const [state,opts,random]of [[s,{},die(0)],[s,{sees:false},die(.99,0)],[K.spendReaction(s,{id:'spent',revision:s.revision,actorId:'player'}),{},die(.99,0)]]){
+  const n=K.strike(state,request(state,opts),{confirmed:true,random,chooseReaction:fail});
+  a.equal(remaining(n),1);a.equal(n.lastEncounterAction.reaction,undefined);
+ }
+ const n=K.strike(s,request(s),{confirmed:true,random:die(.99,0),chooseReaction:()=>false});
+ a.equal(n.lastEncounterAction.hit,true);a.equal(K.canReact(n,'player'),true);a.equal(remaining(n),1);
+});

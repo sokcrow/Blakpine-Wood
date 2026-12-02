@@ -12,7 +12,10 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(u.includes('/three')&&u.endsWith('.js'))return r.fulfill({path:path.resolve(__dirname,'../juego/assets/vendor/three.min.js'),contentType:'application/javascript'});
     return r.abort();
    });
+   page.setDefaultTimeout(15000);
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   let reaction='dismiss',prompts=0;
+   page.on('dialog',async d=>{if(d.message().includes('Segunda oportunidad'))prompts++;await d[reaction]();});
    await page.addInitScript(mobile=>{
     // Verifica el camino sin fullscreen: Chromium headless puede ocultar el creador fuera de la capa fullscreen.
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
@@ -22,7 +25,8 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
    await page.evaluate(map=>{
-    const p=FHDndSheet.createPilot();p.name='Prueba de Telaraña';
+    const p=FHDndSheet.createPilot();p.name='Prueba de Telaraña';p.speciesId='halfling';
+    p.features.feats=[{id:'actor'},{id:'second-chance',resource:{uses:1,recovery:'initiative-or-rest'}}];
     FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
     // El marcador neutro sitúa la ficha provisional sin añadir IA, modelos ni otro mapa.
     const marker=map.floors[0].items.find(i=>i.id==='dummy_dnd');marker.id='spider-test';marker.blocksMovement=false;
@@ -59,8 +63,29 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    if(mobile)await button.tap();else await button.click();
    assert.equal(await body.evaluate(()=>FHDndCombatSession.canMove()),true);
    assert.equal(await button.isVisible(),false);
+   assert.equal(prompts,1,'el primer impacto ofreció reacción, pero se rechazó');
+   await frame.locator('.dnd-test-panel > summary').click();
+   const skill=frame.locator('.dnd-test-panel select').nth(1);
+   const actor=frame.getByLabel('Actor: me hago pasar por otra persona');
+   await skill.selectOption('persuasion');assert.equal(await actor.isVisible(),false);
+   await skill.selectOption('deception');await actor.check();
+   await frame.locator('.dnd-test-panel .dnd-roll-row').last().getByRole('button').click();
+   const rollDialog=frame.getByRole('dialog',{name:'Tirada D20'});
+   assert.match(await rollDialog.innerText(),/Ventaja/);
+   await rollDialog.getByRole('button',{name:'Cancelar'}).click();
+   reaction='accept';
+   const after=await body.evaluate(()=>{
+    const s=FHDndCombatSession;
+    s.creatureTurn({actorId:'player',phase:'end'});s.endEncounter();
+    window.dndWebTestDice=[.99,.99,0];
+    s.creatureTurn({actorId:'spider-test',phase:'start'});
+    const n=s.creatureAction({actorId:'spider-test',targetId:'player',actionId:'action-1'});
+    return {hit:n.lastEncounterAction.hit,reaction:n.lastEncounterAction.reaction?.id,canMove:s.canMove(),canReact:s.canReact('player')};
+   });
+   assert.deepEqual(after,{hit:false,reaction:'second-chance',canMove:true,canReact:false});
+   assert.equal(prompts,2);
    assert.deepEqual(errors,[]);
-   console.log((mobile?'Móvil emulado horizontal':'Escritorio')+': Telaraña → Apresado → Fuerza CD 12, reacción recuperada en turno propio.');
+   console.log((mobile?'Móvil emulado horizontal':'Escritorio')+': Telaraña → Apresado → Fuerza CD 12, Actor prepara ventaja y Segunda oportunidad evita el segundo impacto.');
    await page.close();
   }
  }finally{await browser.close();}
