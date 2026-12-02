@@ -10,6 +10,7 @@
    overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-labelledby','dnd-creator-title');
    const panel=doc.createElement('section');panel.className='dnd-creator-panel';overlay.append(panel);doc.body.append(overlay);
    const node=(tag,cls,text)=>{const e=doc.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=String(text);return e;};
+   const classIcon=(id,size)=>{const img=node('img','dnd-class-icon');img.alt='';img.width=size;img.height=size;img.loading='lazy';img.decoding='async';img.src=new URL('./juego/assets/dnd-icons/classes/'+id+'.png',doc.baseURI).href;return img;};
    const close=(value,finish=true)=>{if(closed)return;closed=true;doc.removeEventListener('keydown',onKey);overlay.remove();doc.body.style.overflow=previousOverflow;previous?.focus?.();if(finish)resolve(value);};
    function onKey(e){if(e.key==='Escape'){e.preventDefault();close(null);}if(e.key==='Tab'){
     const all=Array.from(panel.querySelectorAll('button,select,input,summary')).filter(n=>!n.disabled&&!n.hidden&&n.getClientRects().length),first=all[0],last=all.at(-1);
@@ -48,7 +49,7 @@
      }
      const grid=node('div','dnd-class-cards');for(const [id,klass]of Object.entries(R.classes)){
       const b=button(C.classes[id],()=>{state={...M.initial(),name:state.name,classId:id};const priority=[...new Set([...klass.primary,'con','dex',...R.abilities])];[15,14,13,12,10,8].forEach((n,i)=>state.abilities[priority[i]]=n);step=1;render(true);});
-      b.append(node('small','',C.classThemes[id]+' · d'+klass.hitDie));grid.append(b);
+      const title=node('span','dnd-class-title');title.append(classIcon(id,40),node('span','',C.classes[id]));b.replaceChildren(title,node('small','',C.classThemes[id]+' · d'+klass.hitDie));grid.append(b);
      }main.append(grid);
      if(advanced)main.append(button(T.advanced,()=>{close(null,false);try{Promise.resolve(advanced()).then(resolve,()=>resolve(null));}catch{resolve(null);}}));
     }else if(step===1){
@@ -85,7 +86,8 @@
     let result=null;try{result=M.create(state,T);}catch{}
     if(result){
      const summary=node('dl','dnd-creator-summary');
-     for(const [name,value]of [[C.classId,C.classes[state.classId]],[T.hp,result.character.hp],[T.ac,result.character.armorClass],[T.pb,'+'+result.proficiency],[T.hd,'1d'+result.hitDice.sides],[T.speed,result.character.speedFt+' '+T.feet]])summary.append(node('dt','',name),node('dd','',value));aside.append(summary);
+     const classValue=node('dd','dnd-class-summary');classValue.append(classIcon(state.classId,24),node('span','',C.classes[state.classId]));summary.append(node('dt','',C.classId),classValue);
+     for(const [name,value]of [[T.hp,result.character.hp],[T.ac,result.character.armorClass],[T.pb,'+'+result.proficiency],[T.hd,'1d'+result.hitDice.sides],[T.speed,result.character.speedFt+' '+T.feet]])summary.append(node('dt','',name),node('dd','',value));aside.append(summary);
      if(step===5){
       const stats=node('dl','dnd-creator-summary');for(const [id,n]of Object.entries(result.character.abilities))stats.append(node('dt','',abilityName(id)),node('dd','',n+' ('+(R.modifier(n)>=0?'+':'')+R.modifier(n)+')'));main.append(stats);
       main.append(node('h4','',T.calculation),node('p','',T.ac+': '+result.armor.parts.join(' + ')+' = '+result.armor.value),node('p','',T.references+': '+T.feats[R.backgrounds[state.backgroundId].feat]));
