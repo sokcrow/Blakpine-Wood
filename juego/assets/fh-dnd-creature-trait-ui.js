@@ -1,10 +1,78 @@
 /* DM trait decisions and turn controls. Rendering contains no duplicate rules. */
 (function(root){'use strict';
+ const abilityNames={str:'Fuerza',dex:'Destreza',con:'Constitución',int:'Inteligencia',wis:'Sabiduría',cha:'Carisma'};
+ function spellList(doc,section,casting,casterLevel){
+  const H=root.FHDndDamageUI,names=root.FH_DND_CONTENT_TEXT?.spellNames||{},effects=root.FHDndCreatureSpellReference||{};
+  const add=(node,copy)=>node.append(doc.createTextNode(copy));
+  const groups=new Map(),atWill={title:'A voluntad',order:0},cantrips={title:'Trucos (a voluntad)',order:1};
+  const profile=[casterLevel?'Lanzador de nivel '+casterLevel:null,abilityNames[casting.ability],
+   Number.isFinite(casting.dc)?'CD '+casting.dc:null,
+   Number.isFinite(casting.attackBonus)&&casting.attackBonus!==0?(casting.attackBonus>0?'+':'')+casting.attackBonus+' al ataque de conjuro':null
+  ].filter(Boolean);
+  for(const spell of casting.spells){
+   const usage=spell.usage,level=spell.level,count=casting.slots[level];let group;
+   if(usage?.type==='at will')group=atWill;
+   else if(usage?.type==='per day')group={title:usage.times+' '+(usage.times===1?'vez':'veces')+' al día por conjuro',order:20+usage.times};
+   else if(level===0)group=cantrips;
+   else group={title:'Nivel '+level+(count?' ('+count+' '+(count===1?'espacio':'espacios')+')':''),order:level+2};
+   if(!groups.has(group.order))groups.set(group.order,{...group,spells:[]});
+   groups.get(group.order).spells.push(spell);
+  }
+  const label=doc.createElement('p');label.className='dnd-creature-spells';section.append(label);
+  const components=casting.components.map(part=>({V:'verbal',S:'somático',M:'material'}[part])).filter(Boolean);
+  if(components.length)profile.push('componentes '+components.join(', ')+(components.includes('material')?'':' (sin materiales)'));
+  else if(casting.components.length===0)profile.push('sin componentes');
+  if(profile.length)add(label,profile.join(' · ')+'. ');
+  for(const [i,group] of [...groups.values()].sort((a,b)=>a.order-b.order).entries()){
+   if(i)add(label,'; ');
+   add(label,group.title+': ');
+   for(const [j,spell] of group.spells.entries()){
+    if(j)add(label,', ');
+    const name=names[spell.id]||spell.id;
+    if(!effects[spell.id]||!H?.hint){add(label,name);continue;}
+    const wrap=doc.createElement('span'),toggle=doc.createElement('button'),term=doc.createElement('span');
+    wrap.className='dnd-creature-spell';wrap.dataset.spell=spell.id;
+    toggle.type='button';term.textContent=name;H.underline(term);toggle.append(term);
+    label.append(H.hint(doc,wrap,toggle,effects[spell.id]));
+   }
+  }
+  add(label,'.');
+  const note=doc.createElement('small');note.textContent='Consulta del DM. Los efectos se muestran en su nivel base; no se descuentan espacios ni usos automáticamente.';section.append(note);
+ }
  function view({host,actor,document:doc=host.ownerDocument}){
-  const T=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT,C=root.FH_DND_CONTENT_TEXT,R=root.FH_DND_RACE_TEXT;if(!T||!X)return;
+  const T=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT;if(!T||!X)return;
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
   const entries=T.entries(actor);if(!entries.length)return;const section=el('details');section.append(el('summary',X.title+' · '+entries.length));
-  for(const t of entries){const row=el('section'),ref=X.references[actor.bestiaryId]?.[t.id];row.append(el('strong',ref?.name||X.names[t.id]),el('p',X.combatSummary(t,ref)));if(t.usage)row.append(el('small',X.remaining+': '+T.remaining(actor,t.id)));section.append(row);}host.append(section);
+  const delayed=[];
+  for(const t of entries){
+   const row=el('section'),ref=X.references[actor.bestiaryId]?.[t.id];
+   row.append(el('strong',ref?.name||X.names[t.id]));
+   if(t.spellcasting?.spells.length){
+    // La lista y los usos son datos estructurados; este dato opcional solo se publica si la ficha lo declara.
+    const level=ref?.text?.match(/lanzador(?:a)? de conjuros de nivel (\d+)/i)?.[1];
+    delayed.push(()=>spellList(doc,row,t.spellcasting,level));
+   }
+   else{
+    const summary=X.combatSummary(t,ref);
+    if(summary)row.append(el('p',summary));
+    if(ref?.text&&ref.text!==summary){
+     const toggle=el('button','Ver detalle'),full=el('p',ref.text);
+     toggle.type='button';toggle.className='dnd-creature-trait-detail';full.hidden=true;
+     toggle.style.cssText='appearance:none;vertical-align:baseline;min-height:0;min-width:0;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:.16em';
+     toggle.setAttribute('aria-expanded','false');
+     toggle.onclick=()=>{full.hidden=!full.hidden;toggle.textContent=full.hidden?'Ver detalle':'Ocultar detalle';toggle.setAttribute('aria-expanded',String(!full.hidden));};
+     row.append(toggle,full);
+    }
+   }
+   if(t.usage)row.append(el('small',X.remaining+': '+T.remaining(actor,t.id)));
+   section.append(row);
+  }
+  if(delayed.length)section.addEventListener('toggle',function populate(){
+   if(!section.open)return;
+   section.removeEventListener('toggle',populate);
+   delayed.forEach(render=>render());
+  });
+  host.append(section);
  }
 
  function choose(info){const X=root.FH_DND_CREATURE_TRAIT_TEXT,B=root.FH_DND_BESTIARY_TEXT;return root.confirm(X.legendaryPrompt(B.names[info.target?.bestiaryId]||B.names[info.bestiaryId]||X.title,info.total,info.dc,info.remaining));}

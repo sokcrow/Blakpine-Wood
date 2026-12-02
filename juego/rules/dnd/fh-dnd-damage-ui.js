@@ -17,6 +17,21 @@
   bludgeoning:['Contundente','Un golpe de impacto, como el de un martillo o una caída.']
  });
  const physical=new Set(['piercing','slashing','bludgeoning']);
+ const nonmagicalWeapons='bludgeoning, piercing, and slashing from nonmagical weapons';
+ const allPhysical=['bludgeoning','piercing','slashing'];
+ const defenseGroups=new Map([
+  [nonmagicalWeapons,[allPhysical,'normal','']],
+  ['bludgeoning, piercing, and slashing from nonmagical attacks (from stoneskin)',[allPhysical,'normal',' (Piel pétrea)']],
+  [nonmagicalWeapons+" that aren't silvered",[allPhysical,'normal',' de armas sin plata']],
+  [nonmagicalWeapons+" that aren't adamantine",[allPhysical,'normal',' de armas sin adamantina']],
+  ["piercing and slashing from nonmagical weapons that aren't adamantine",[['piercing','slashing'],'normal',' de armas sin adamantina']],
+  ['piercing from magic weapons wielded by good creatures',[['piercing'],'magical',' de armas empuñadas por criaturas buenas']]
+ ]);
+ const defenseHelp={
+  normal:'Esta defensa solo se aplica frente a ataques no mágicos.',
+  magical:'Esta defensa solo se aplica frente a armas mágicas.',
+  both:'Esta defensa se aplica al daño de este tipo, sea mágico o no.'
+ };
  const active=new WeakMap();let tipId=0;
  const inlineControl='appearance:none;display:inline-block;vertical-align:baseline;min-height:0;min-width:0;margin:0;padding:0;border:0;border-radius:0;color:inherit;background:none;font:inherit;cursor:pointer;text-align:inherit;white-space:nowrap';
  const own=id=>Object.hasOwn(catalog,id)?catalog[id]:null;
@@ -30,17 +45,20 @@
   img.style.cssText='display:inline-block;object-fit:contain;vertical-align:middle;flex:none';
   img.addEventListener('error',()=>{img.hidden=true;img.style.display='none';},{once:true});return img;
  }
- function label(doc,id,fallback,{interactive=true,magical=false}={}){
+ function label(doc,id,fallback,{interactive=true,magical=false,defense=null}={}){
   const span=doc.createElement('span');span.className='dnd-damage-label';
   span.style.cssText='display:inline;white-space:nowrap';
   const entry=own(id),button=interactive&&entry?doc.createElement('button'):null,content=button||span;
-  const symbol=icon(doc,id,22,{magical});if(symbol)content.append(symbol);
-  if(symbol)content.append(doc.createTextNode(' '));
+  const variants=defense==='both'?[false,true]:[defense==='magical'||magical];
+  for(const variant of variants){
+   const symbol=icon(doc,id,22,{magical:variant});
+   if(symbol)content.append(symbol,doc.createTextNode(' '));
+  }
   const text=doc.createElement('span');text.textContent=name(id,fallback);content.append(text);
   if(!button)return span;
   button.type='button';button.className='dnd-damage-toggle';
   underline(text);
-  return hint(doc,span,button,entry[0]+': '+entry[1]);
+  return hint(doc,span,button,entry[0]+': '+entry[1]+(defense?' '+defenseHelp[defense]:''));
  }
  function underline(node){node.style.cssText+=';text-decoration:underline;text-underline-offset:.16em';}
  function hint(doc,span,button,description){
@@ -98,6 +116,21 @@
   }
   return host;
  }
+ function appendDefenses(host,ids,names={}){
+  const doc=host.ownerDocument;
+  for(const [index,id] of ids.entries()){
+   if(index)host.append(doc.createTextNode('; '));
+   const group=defenseGroups.get(id);
+   if(!group){host.append(label(doc,id,names[id],{defense:physical.has(id)?'both':null}));continue;}
+   const [types,defense,qualifier]=group;
+   for(const [i,type] of types.entries()){
+    if(i)host.append(doc.createTextNode(i===types.length-1?' y ':', '));
+    host.append(label(doc,type,names[type],{defense}));
+   }
+   if(qualifier)host.append(doc.createTextNode(qualifier));
+  }
+  return host;
+ }
  function selected(select,types=id=>[id],names={}){
   const doc=select.ownerDocument,wrap=doc.createElement('span');
   const refresh=()=>{const list=types(select.value).filter(Boolean);wrap.hidden=!list.length;wrap.replaceChildren();appendTypes(wrap,list,names);};
@@ -108,6 +141,7 @@
  function guide(doc){
   const details=doc.createElement('details');details.className='dnd-damage-guide';
   const heading=doc.createElement('summary');heading.textContent='Guía visual de tipos de daño';details.append(heading);
+  const key=doc.createElement('p');key.textContent='En daño físico: gris para ataques no mágicos, azul para armas mágicas. En una defensa, ambos iconos indican que aplica al tipo de daño sin importar su origen mágico.';details.append(key);
   for(const [id,[title,description]] of Object.entries(catalog)){
    const item=doc.createElement('details'),summary=doc.createElement('summary');summary.append(label(doc,id,undefined,{interactive:false}));item.append(summary);
    const text=doc.createElement('p');text.textContent=description;item.append(text);
@@ -116,7 +150,7 @@
   }
   return details;
  }
- const api=Object.freeze({catalog,name,icon,label,appendTypes,selected,guide,original,hint,underline});
+ const api=Object.freeze({catalog,name,icon,label,appendTypes,appendDefenses,selected,guide,original,hint,underline});
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndDamageUI=api;
 })(globalThis);
