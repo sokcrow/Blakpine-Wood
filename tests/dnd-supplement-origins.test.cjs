@@ -4,7 +4,8 @@ const P='../juego/rules/dnd/',D=require(P+'fh-dnd-supplements.js'),A=require(P+'
 const leaves=Object.entries(A.catalog).flatMap(([id,r])=>r.variants?[...(r.optionalVariants?[[id,'']]:[]),...Object.keys(r.variants).map(v=>[id,v])]:[[id,'']]);
 function inputFor(id,variant='',bg='sailor',klass='fighter'){
  const input={...M.initial({ancestryRules:'2014',backgroundRules:'2014',startingEquipment:true}),name:'Origen',classId:klass,speciesId:id,subraceId:variant,backgroundId:bg};
- let race=A.options(id,variant),c=input.raceChoices;
+ let race=A.options(id,variant),c=input.raceChoices;if(race.featSlots)input.featSelections=[{id:'tough',choices:{}}];
+ if(id==='custom-lineage'){c.variableTrait='darkvision';input.featSelections=[{id:'tough',choices:{}}];}
  Object.assign(c,{size:race.sizeChoices?.[0]||'',bonusMode:'two-one',plusTwo:'str',plusOne:'dex',spellAbility:'wis',season:'autumn',trainingKind:race.tranceTraining?'weapon':'skill',trainingId:race.tranceTraining?'warhammer':''});
  race=A.options(id,variant,c);c.abilities=race.flexibleAbilities?[]:R.abilities.filter(id=>id!=='cha').slice(0,race.abilityChoices);
  c.languages=A.languages.filter(id=>!race.languages.includes(id)).slice(0,race.extraLanguages);c.tools=race.toolAllowed.filter(id=>!race.tools.includes(id)).slice(0,race.toolChoices);
@@ -18,6 +19,7 @@ function inputFor(id,variant='',bg='sailor',klass='fighter'){
  c.skills=R.skillIds.filter(id=>!context.fixed.includes(id)&&!input.skills.includes(id)).slice(0,race.skillChoices);
  input.raceSkillReplacements=R.skillIds.filter(id=>!context.fixed.includes(id)&&!input.skills.includes(id)&&!c.skills.includes(id)).slice(0,context.duplicates);
  if(klass==='rogue')input.expertise=[...context.fixed,...input.skills,...c.skills].slice(0,2);
+ if(bg==='wildspacer'&&race.featSlots)input.featSelections=[{id:'crusher',choices:{ability:'str'}}];
  const resolved=A.resolve(input),ctx={race:resolved,training:M.equipment(input).armor};input.equipmentChoices=K.defaults(klass,bg,ctx);const kit=K.resolve(input,M.background(input,{validate:true,race:resolved}),ctx);
  input.armorId=resolved.naturalArmor?.always?'none':K.ownedArmor(kit.inventory)[0]||'none';input.weaponId=resolved.naturalAttacks?.[0]?.id||K.ownedWeapons(kit.inventory)[0];input.shield=K.hasShield(kit.inventory)&&!M.weaponCatalog(resolved)[input.weaponId].twoHanded;
  input.defenseMode=resolved.naturalArmor&&(resolved.naturalArmor.always||input.armorId==='none')?'racial':input.armorId==='none'&&['barbarian','monk'].includes(klass)?klass:'armor';return input;
