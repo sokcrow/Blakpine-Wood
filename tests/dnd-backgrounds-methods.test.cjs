@@ -25,12 +25,12 @@ test('puntos y matriz conservan las reglas; personalizados requieren criterio y 
  const custom={str:18,dex:18,con:18,int:18,wis:18,cha:18};assert.throws(()=>V.validate(custom,'custom'),/DND_CUSTOM_NOTE_REQUIRED/);assert.equal(V.validate(custom,'custom',{customNote:'Valores indicados por el DM'}).authenticated,false);
  for(const n of [0,31,2.5,NaN])assert.throws(()=>V.validate({...custom,str:n},'custom',{customNote:'DM'}),/DND_CUSTOM_ABILITIES_INVALID/);
 });
-test('13 trasfondos × 14 orígenes × 12 clases: elecciones, competencias, idioma, equipo y fuente',()=>{
+test('13 trasfondos × 14 orígenes × 13 clases: elecciones, competencias, idioma, equipo y fuente',()=>{
  assert.equal(Object.keys(B.catalog).length,13);const before=JSON.stringify(B.catalog);let count=0;
  for(const [race,base]of Object.entries(A.races))for(const sub of base.variants?Object.keys(base.variants):[''])for(const bg of Object.keys(B.catalog))for(const cls of Object.keys(R.classes)){
   const i=inputFor(race,sub,bg,cls),snapshot=JSON.stringify(i),p=M.create(i,T).character;count++;assert.ok(S.valid(p));assert.equal(p.features.background.edition,'2014');assert.equal(p.features.background.source,'phb-2014');assert.equal(p.features.background.featureResolution,'dm');assert.ok(BT.features[p.features.background.feature]);assert.ok(BT.names[bg]);assert.equal(new Set(p.skillProficiencies).size,p.skillProficiencies.length);assert.equal(new Set(p.languages).size,p.languages.length);assert.equal(new Set(p.tools).size,p.tools.length);assert.ok(p.features.background.equipment.every(id=>typeof id==='string'&&(BT.items[id]||BT.toolNames[id])));assert.equal(JSON.stringify(i),snapshot);
  }
- assert.equal(count,2184);assert.equal(JSON.stringify(B.catalog),before);
+ assert.equal(count,2366);assert.equal(JSON.stringify(B.catalog),before);
 });
 test('Erudito 2014 tiene dos idiomas, sin herramienta ni dote 2024; Marinero concede Atletismo',()=>{
  const p=M.create(inputFor(),T).character;assert.equal(p.features.background.languages.length,2);assert.deepEqual(p.features.background.tools,[]);assert.ok(!p.tools.includes('calligrapher'));assert.equal(p.features.creation.references.backgroundFeat,null);

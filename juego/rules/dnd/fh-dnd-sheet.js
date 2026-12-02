@@ -21,13 +21,13 @@
  const proficiency=rules.proficiency;
  const profBonus=(sheet,kind,id)=>rules.proficiencyFor({level:sheet.level,mode:
   kind==='save'?(sheet.saveProficiencies.includes(id)?'trained':'none'):
-   kind==='skill'?(sheet.expertise.includes(id)?'expertise':sheet.skillProficiencies.includes(id)?'trained':'none'):'none'});
+   kind==='skill'?(sheet.expertise.includes(id)?'expertise':sheet.skillProficiencies.includes(id)?'trained':sheet.features?.class?.jackOfAllTrades?'half':'none'):sheet.features?.class?.jackOfAllTrades?'half':'none'});
  function bonus(sheet,kind,id){
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
   const ability=kind==='skill'?SKILLS[id]:id;
   if(!ABILITIES.includes(ability)||kind==='skill'&&!Object.hasOwn(SKILLS,id)||
    !['skill','save','ability'].includes(kind))throw Error('DND_TEST_INVALID');
-  return modifier(sheet.abilities[ability])+(kind==='ability'?0:profBonus(sheet,kind,id));
+  return modifier(sheet.abilities[ability])+profBonus(sheet,kind,id);
  }
  function rollD20({advantage=false,disadvantage=false,random=Math.random}={}){
   if(typeof random!=='function')throw Error('DND_RANDOM_INVALID');
@@ -154,7 +154,7 @@
   if(!weapon)throw Error('DND_WEAPON_UNKNOWN');
   const ability=weapon.finesse===true?(sheet.abilities.dex>sheet.abilities.str?'dex':'str'):weapon.ability;
   const m=modifier(sheet.abilities[ability]);
-  const styles=(sheet.features?.feats||[]).map(f=>f.style),twoWeapon=styles.includes('two-weapon-fighting');
+  const styles=[...(sheet.features?.class?.styles||[]),...(sheet.features?.feats||[]).map(f=>f.style)],twoWeapon=styles.includes('two-weapon-fighting');
   const kit=sheet.features?.creation?.input;
   const dueling=styles.includes('dueling')&&weapon.ranged!==true&&!weapon.natural&&!weapon.twoHanded&&kit?.weaponId===id;
   const damageBonus=(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);

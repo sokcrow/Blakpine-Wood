@@ -1,3 +1,4 @@
+import { mountCharacters } from './characters.js';
 import { campaignAccess } from './cartridge-access.js';
 import { mountMapLibrary, clearMapLibraries, confirmDiscardMapLibraries } from './map-library.js';
 import { C, cartridgeError } from './cartridge-strings.js';
@@ -52,6 +53,7 @@ let fb=null, auth=null, db=null, user=null, initError=null, epoch=0, busy=false,
 let stopLobbyListeners=()=>{};
 let stopMapLibrary=()=>{};
 let stopGameRoom=()=>{};
+let stopCharacters=()=>{};
 const gameStore=()=>playStore(fb.fs,db,()=>user?.uid===auth?.currentUser?.uid?user?.uid:null);
 let activeMapHash=location.hash;
 const ownName=()=>visibleDisplayName(chosenName || user?.displayName,S.unnamed);
@@ -489,11 +491,13 @@ async function campaign(ticket,id,dmRequested) {
       (v.revoked?'<small>'+S.revoked+'</small>':
         v.expiresAt?.toMillis?.()<=Date.now()?'<small>'+S.expired+'</small>':
         button(S.revoke,'revoke-'+i))+'</li>').join('')+'</ul></section></div>':'')+
+    (c.ruleset==='dnd'&&c.status==='active'?'<section id="campaign-characters" class="panel"></section>':'')+
     '<section id="campaign-lobby" class="pending lobby-panel" aria-label="'+S.lobbyTitle+'"><p role="status">'+S.lobbyLoading+'</p></section>'+
     '<section class="pending"><h2>'+S.inactive+'</h2><p>'+S.noMulti+'</p>'+
     '<div class="actions">'+button(S.sync,'sync',true)+'</div></section>';
   wireAction('refresh',()=>render());
   watchCampaignLobby(ticket,id,dm,c.status!=='active',memberNames);
+  if(c.ruleset==='dnd'&&c.status==='active')stopCharacters=mountCharacters({host:document.getElementById('campaign-characters'),fs,db,campaignId:id,uid:user.uid,dm,members,memberNames,isCurrent:()=>ticket===epoch&&user?.uid===auth?.currentUser?.uid});
   if(!dm)return;
   wireAction('invite',async()=>{
     const code=makeInvitationCode();
@@ -559,6 +563,7 @@ async function render() {
   stopMapLibrary=()=>{};activeMapHash=location.hash;
   const ticket=++epoch;
   stopGameRoom();stopGameRoom=()=>{};
+  stopCharacters();stopCharacters=()=>{};
   stopLobbyListeners();stopLobbyListeners=()=>{};
   app.setAttribute('aria-busy','true');
   nav.innerHTML=link(S.home,'#inicio')+

@@ -29,7 +29,7 @@
   if(!gameState.dnd)gameState.dnd=combat.initialState();
   if(!combat.validState(gameState.dnd))throw Error('DND_STATE_INVALID');
   const state=gameState.dnd,playerId=identity.characterId;
-  let closed=false,hud=null,clockHud=null,sequence=0;
+  let closed=false,hud=null,clockHud=null,sequence=0,stopEncounter=()=>{};
   const publicRolls=new Map();
   const classic=()=>state.preferences?.damageNotation==='dice';
   const rollUI=doc&&globalThis.FHDndRollUI&&globalThis.FH_DND_ROLL_TEXT?
@@ -158,17 +158,18 @@
    let possessions=null;const KT=globalThis.FH_DND_KIT_TEXT;
    if(stats.inventory&&KT){possessions=el('details','dnd-sheet-details');const coins=stats.inventory.coins;possessions.append(el('summary','',KT.bag+' · '+KT.balance(coins)),el('p','',KT.wallet(coins)));const list=el('div','dnd-sheet-detail-grid');for(const item of stats.inventory.items){const row=el('div','dnd-sheet-detail-line');row.append(el('span','',KT.name(item.id)),el('strong','',item.quantity));list.append(row);}possessions.append(list,el('p','',KT.scope));}
    for(const spell of background?.spells||[])if(backgroundDetails)backgroundDetails.append(el('p','',(RT?.spellNames[spell.id]||spell.id)+' · '+(T.saveName?.(spell.ability)||spell.ability)+' · '+(RT?.dc||'CD')+' '+spell.dc+' · '+BT.dm));
+   let classDetails=null;const CT=globalThis.FH_DND_CONTENT_TEXT,SC=globalThis.FH_DND_SUBCLASS_TEXT;const cls=stats.features?.class;if(cls&&CT){classDetails=el('details','dnd-sheet-details');classDetails.append(el('summary','',CT.classFeatures+(cls.subclassId?' · '+SC?.[cls.subclassId]:'')),el('p','',CT.attacksPerAction(cls.extraAttack)),el('p','',CT.classScope));if(stats.spellcasting){classDetails.append(el('strong','',CT.classMagic+' · '+CT.spellDc+' '+stats.spellcasting.dc));for(const spell of stats.spellcasting.spells||[])classDetails.append(el('p','',CT.spellNames[spell.id]+' · '+CT.level+' '+spell.spellLevel));}}
    let featDetails=null,capacityDetails=null;const FT=globalThis.FH_DND_FEAT_TEXT;
    if(FT&&(stats.features?.feats||[]).length){featDetails=el('details','dnd-sheet-details');featDetails.append(el('summary','',FT.feats));for(const feat of stats.features.feats){featDetails.append(el('strong','',FT.names[feat.id]),el('p','',FT.copy[feat.id]));if(feat.style)featDetails.append(el('p','',FT.styles[feat.style]));if(feat.invocation)featDetails.append(el('p','',FT.invocations[feat.invocation]));for(const id of feat.metamagic||[])featDetails.append(el('p','',FT.metamagics[id]));for(const spell of feat.spells||[])featDetails.append(el('p','',(FT.spells[spell.id]||RT?.spellNames[spell.id]||spell.id)+' · '+RT.dc+' '+spell.dc));}featDetails.append(el('p','',FT.scope));}
    if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
-    for(const balance of balances){const row=el('div','dnd-sheet-detail-line'),name=FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)),use);capacityDetails.append(row);}
+    for(const balance of balances){const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):CT?.resources[balance.id])||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)),use);capacityDetails.append(row);}
     capacityDetails.append(el('p','',FT.restHelp));for(const [kind,label]of [['short-rest',FT.shortRest],['long-rest',FT.longRest]]){const rest=el('button','',label);rest.type='button';rest.onclick=()=>commitCapacity(p=>capacities.recover(p,kind));capacityDetails.append(rest);}
    }}
    const open=Array.from(host.querySelectorAll('details'),node=>node.open);
    host.replaceChildren(header,vital,el('h5','dnd-group-title',U.abilities),attrs,
-    details,attacks,...(raceDetails?[raceDetails]:[]),...(backgroundDetails?[backgroundDetails]:[]),...(possessions?[possessions]:[]),...(featDetails?[featDetails]:[]),...(capacityDetails?[capacityDetails]:[]));
+    details,attacks,...(raceDetails?[raceDetails]:[]),...(backgroundDetails?[backgroundDetails]:[]),...(possessions?[possessions]:[]),...(classDetails?[classDetails]:[]),...(featDetails?[featDetails]:[]),...(capacityDetails?[capacityDetails]:[]));
    host.querySelectorAll('details').forEach((node,index)=>{node.open=!!open[index]});
   }
   function updateHud(){
@@ -363,6 +364,7 @@
    skillRow.append(field(t.skillSelect,skillSelect),skillButton);
    tests.append(make('summary','',U.tests),field(t.dc,dc),saveRow,skillRow,help);
    sidebar.append(action,tests);
+   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time});
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
@@ -392,7 +394,7 @@
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
    close(){if(closed)return;closed=true;session.close();
-    detachFocus?.();
+    detachFocus?.();stopEncounter();
     for(const ui of publicRolls.values())ui.close();publicRolls.clear();
     targetFeedback?.close();
     overhead?.close();
