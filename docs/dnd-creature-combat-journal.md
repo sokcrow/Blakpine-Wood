@@ -26,8 +26,10 @@ Los otros 64 multiataques, Esclavizar y acciones legendarias todavía necesitan 
 
 ## Validación
 
-63/63 pruebas específicas de combate, rasgos, conjuros, reloj y sesión aprobadas. Incluyen el rango, daño fijo, multiataques, no repetición, enfermedad, curas, inmunidad, persistencia, registro del diario, ejecución desde la sesión y regeneración sin doble descuento temporal. Todos los componentes de daño del catálogo producen rangos válidos.
+64/64 pruebas específicas de combate, rasgos, conjuros, reloj y sesión aprobadas. Incluyen el rango, daño fijo, multiataques, no repetición, enfermedad, curas, inmunidad, persistencia, registro del diario, ejecución desde la sesión y regeneración sin doble descuento temporal. Todos los componentes de daño del catálogo producen rangos válidos.
 
 Revisión A: PASS en transacciones, validación, duración y persistencia comprobadas. Revisión B: PASS en uso de los resolutores y reloj compartidos y separación de texto. NEEDS WORK en los límites enumerados arriba. Se conservan HUD HP/CA, mapas v1, Legacy/Moon, colisiones, sprites y reglas de acceso existentes.
 
-Batería D&D/portal: 288/289 aprobadas. Permanece el fallo previo del catálogo opcional del editor en `tests/dnd-medieval-editor-catalog.test.cjs`. Se actualizó la aserción de caché del motor al nuevo recurso; la comprobación del orden de carga sigue activa. Sintaxis y `git diff --check` aprobados.
+Batería D&D/portal: 289/290 aprobadas. Permanece el fallo previo del catálogo opcional del editor en `tests/dnd-medieval-editor-catalog.test.cjs`. Se actualizó la aserción de caché del motor al nuevo recurso; la comprobación del orden de carga sigue activa. Sintaxis y `git diff --check` aprobados.
+
+Chrome sobre el commit publicado: rangos 7–17, 8–23 y 21–51; rasgos del aboleth breves y sin enlaces. El trol regeneró de 74 a 84 PG al iniciar su turno. Un multiataque del aboleth le causó 36 de daño (84 → 48 PG) y aplicó la enfermedad del tentáculo automáticamente. Tras recargar se conservaron los 48 PG y la enfermedad.
