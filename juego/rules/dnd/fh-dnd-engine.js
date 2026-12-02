@@ -18,7 +18,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null}={}){
+  random=Math.random,time=null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:()=>window.confirm('¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -167,7 +167,7 @@
    if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
-    for(const balance of balances){const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)),use);capacityDetails.append(row);}
+    for(const balance of balances){const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(balance.key!=='feat:second-chance')row.append(use);capacityDetails.append(row);}
     capacityDetails.append(el('p','',FT.restHelp));for(const [kind,label]of [['short-rest',FT.shortRest],['long-rest',FT.longRest]]){const rest=el('button','',label);rest.type='button';rest.onclick=()=>commitCapacity(p=>capacities.recover(p,kind));capacityDetails.append(rest);}
    }}
    const open=Array.from(host.querySelectorAll('details'),node=>node.open);
@@ -190,6 +190,9 @@
    hud.escape.hidden=!web;
    hud.escape.style.display=web?'':'none';
    hud.escape.disabled=closed||!bestiary.ownActionAvailable(state,'player');
+   hud.actorOption.hidden=!sheet.canUseActor(state.player,hud.skillSelect.value);
+   hud.actorOption.style.display=hud.actorOption.hidden?'none':'';
+   if(hud.actorOption.hidden)hud.impersonation.checked=false;
    const overview={...readStats(state.player),speedFt:combat.movementSpeed(state.player)},statsKey=JSON.stringify([overview,classic()]);
    if(statsKey!==hud.statsKey){renderDndSheet(hud.stats,overview);hud.statsKey=statsKey;}
    const targets=targetPort.list(),key=targets.map(value=>value.id).join('\u0000');
@@ -268,8 +271,12 @@
    if(closed)throw Error('DND_ENGINE_CLOSED');
    const web=bestiary.webAction(state.actors[request.actorId],request.actionId);
    // Telaraña en el mapa sólo usa posiciones y visibilidad de su adaptador.
-   const spatial=web?{context:readWebContext(request.actorId,request.targetId,player())}:null;
-   const next=commitCreature(bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??state.revision},{confirmed:true,random}));
+   const sight=request.targetId==='player'?readWebContext(request.actorId,request.targetId,player()):null;
+   const spatial={context:{...(web?{}:request.context),...(web&&sight?sight:{}),targetSeesAttacker:sight?.visible===true}};
+   const revision=state.revision;
+   const resolved=bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??revision},{confirmed:true,random,chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
+   if(closed||state.revision!==revision)throw Error('DND_ACTION_REVOKED');
+   const next=commitCreature(resolved);
    if(web&&request.targetId==='player')notice(next.lastEncounterAction.web.applied?'Apresado por telaraña.':'La telaraña no te apresa.',2600);
    return next;
   }
@@ -296,7 +303,7 @@
    if(closed)return null;if(!rollUI){if(doc?.defaultView){notice(globalThis.FH_DND_TEXT?.rollUnavailable||'',1800);return null;}return rollTest(kind,id,dc,options);}
    try{
     const revision=state.revision,modifier=sheet.bonus(state.player,kind,id);
-    const testOptions={advantage:options.advantage===true,disadvantage:options.disadvantage===true};
+    const testOptions=sheet.testFlags(state.player,kind,id,options);
     const label=kind==='save'?globalThis.FH_DND_TEXT?.saveName?.(id):globalThis.FH_DND_TEXT?.skillName?.(id);
     globalThis.FHPlayerMenu?.close?.(false);
     return rollUI.request({label,modifier,dc,knownDifficulty:options.knownDifficulty!==false,outcomeOnly:options.focus===true,onCancel:options.onCancel,...testOptions},physicalDice=>{
@@ -393,7 +400,11 @@
    const saveRow=make('div','dnd-roll-row'),skillRow=make('div','dnd-roll-row');
    saveRow.append(field(t.saveSelect,saveSelect),saveButton);
    skillRow.append(field(t.skillSelect,skillSelect),skillButton);
+   const impersonation=make('input','dnd-impersonation');impersonation.type='checkbox';
+   const actorOption=field('Actor: me hago pasar por otra persona',impersonation);
+   skillRow.append(actorOption);
    tests.append(make('summary','',U.tests),field(t.dc,dc),saveRow,skillRow,help);
+   skillSelect.addEventListener('change',updateHud);
    sidebar.append(action,tests);
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time});
@@ -413,9 +424,9 @@
    });
    button.addEventListener('click',()=>requestAttack(select.value||undefined));
    saveButton.addEventListener('click',()=>rollTest('save',saveSelect.value,Number(dc.value)));
-   skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value)));
+   skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,button,escape,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,button,escape,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
@@ -423,6 +434,7 @@
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
    canMove:()=>!closed&&combat.movementSpeed(state.player)>0,
    canReact:id=>!closed&&bestiary.canReact(state,id),
+   endEncounter:()=>commitCreature(bestiary.endEncounter(state,{id:sessionId+':end-encounter:'+(++sequence),revision:state.revision})),
    spendReaction:(actorId,id)=>commitCreature(bestiary.spendReaction(state,{actorId,id:id||sessionId+':reaction:'+(++sequence),revision:state.revision})),
    addCreature:(monsterId,id)=>commitCreature(bestiary.add(state,monsterId,id)),
    observeCreature:(monsterId,notes)=>commitCreature(bestiary.recordObservation(state,monsterId,{notes})),rollSave:(id,dc,options)=>rollTest('save',id,dc,options),

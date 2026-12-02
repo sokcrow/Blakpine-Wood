@@ -1,5 +1,5 @@
 /* Catálogo mecánico SRD 5.1 y ejemplares independientes para encuentros del DM. */
-(function(root,factory){const n=typeof module==='object'&&module.exports;const api=factory(n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits);if(n)module.exports=api;else root.FHDndBestiary=api;})(globalThis,function(D,B,T){
+(function(root,factory){const n=typeof module==='object'&&module.exports;const api=factory(n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits,n?require('./fh-dnd-capacities.js'):root.FHDndCapacities);if(n)module.exports=api;else root.FHDndBestiary=api;})(globalThis,function(D,B,T,C){
  'use strict';const copy=v=>JSON.parse(JSON.stringify(v)),types=['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder'];
  function damageRange(parts){let min=0,max=0;for(const d of parts||[]){if(/^\d+$/.test(String(d.dice))){const flat=Number(d.dice);if(!Number.isSafeInteger(flat)||flat>100000)throw Error('DND_DAMAGE_INVALID');min+=flat;max+=flat;continue;}const m=String(d.dice||'').replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!m||+m[1]<1||+m[1]>100||+m[2]<2||+m[2]>100)throw Error('DND_DAMAGE_INVALID');min+=Math.max(0,+m[1]+ +(m[3]||0));max+=Math.max(0,+m[1]*+m[2]+ +(m[3]||0));}return {min,max};}
  function rechargeProbability(usage,referenceLabel=''){
@@ -68,7 +68,30 @@
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
   return next;
  }
- function rollWeb(state,request,{random=Math.random,confirmed=false}={}){
+ const secondChanceKey='feat:second-chance';
+ function secondChanceBalance(actor){return actor?.features?.feats?.some(f=>f.id==='second-chance')?
+  C?.balances(actor).find(r=>r.key===secondChanceKey)?.remaining||0:0;}
+ function attackHit(roll,bonus,ac){return roll===20||roll!==1&&roll+bonus>ac;}
+ function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction}){
+  const first=B.rollAttack(source,target,{...flags,random}),hit=attackHit(first.roll,bonus,target.armorClass);
+  if(!hit||request.context?.targetSeesAttacker!==true||!canReact(state,request.targetId)||
+    typeof chooseReaction!=='function'||!secondChanceBalance(target)||
+    chooseReaction(Object.freeze({id:'second-chance',actorId:request.targetId,attackerId:request.actorId}))!==true)
+   return {...first,hit};
+  const second=B.rollAttack(source,target,{...flags,random});
+  target.features=C.spend(target,secondChanceKey).features;
+  consumeTurnResource(state,'reactionsUsed',request.targetId);
+  return {...second,hit:attackHit(second.roll,bonus,target.armorClass),reaction:{id:'second-chance',originalRoll:first.roll}};
+ }
+ function endEncounter(state,request){
+  if(!validEvent(state,request)||!state.creatureTurns||state.creatureTurns.active)throw Error('DND_TURN_INVALID');
+  const next=copy(state);
+  delete next.creatureTurns;
+  next.revision++;
+  next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
+  return next;
+ }
+ function rollWeb(state,request,{random=Math.random,confirmed=false,chooseReaction=null}={}){
   if(!confirmed||!validEvent(state,request)||!ownActionAvailable(state,request.actorId))throw Error('DND_WEB_UNAVAILABLE');
   const source=actorAt(state,request.actorId),target=actorAt(state,request.targetId),action=webAction(source,request.actionId);
   const c=request.context;
@@ -76,15 +99,14 @@
   if(!action||source.webSpent||!target||source===target||target.hp===0||target.classId==='unassigned'||
     c?.visible!==true||!Number.isFinite(c.distanceFt)||c.distanceFt<0||c.distanceFt>60)throw Error('DND_WEB_UNAVAILABLE');
   const next=copy(state),victim=actorAt(next,request.targetId);
-  const {roll,dice}=B.rollAttack(source,target,{disadvantage:c.distanceFt>30,random});
-  const hit=roll===20||roll!==1&&roll+action.attack_bonus>target.armorClass;
+  const {roll,dice,hit,reaction}=rollAgainst(next,request,{disadvantage:c.distanceFt>30},action.attack_bonus,actorAt(next,request.actorId),victim,{random,chooseReaction});
   const immune=target.conditionImmunities?.includes('restrained')===true;
   if(hit&&!immune&&!victim.webRestraint)victim.webRestraint={sourceId:request.actorId};
   actorAt(next,request.actorId).webSpent=true;
   consumeTurnResource(next,'actionsUsed',request.actorId);
   next.revision++;next.actionSequence++;
   next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);
-  next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,actionId:action.id,roll,dice,hit,damage:0,web:{applied:hit&&!immune,immune:hit&&immune}};
+  next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,actionId:action.id,roll,dice,hit,damage:0,...(reaction?{reaction}:{}),web:{applied:hit&&!immune,immune:hit&&immune}};
   return next;
  }
  function escapeWeb(state,request,{random=Math.random}={}){
@@ -101,7 +123,9 @@
  function validTurns(state){const t=state.creatureTurns;if(t===undefined)return true;return t&&t.version===1&&Array.isArray(t.order)&&t.order.length>0&&new Set(t.order).size===t.order.length&&t.order.every(id=>id==='player'?state.player.classId!=='unassigned':Object.hasOwn(state.actors,id))&&Number.isSafeInteger(t.at)&&t.at>=0&&t.at<t.order.length&&Number.isSafeInteger(t.round)&&t.round>=1&&typeof t.active==='boolean';}
  function turn(state,request,{random=Math.random,externalClock=false}={}){if(!B.validState(state)||!validTurns(state)||request?.revision!==state.revision||!['start','end'].includes(request.phase)||typeof request.id!=='string'||!request.id||request.id.length>160||(state.traitActions||[]).includes(request.id))throw Error('DND_TURN_INVALID');
   if(request.environment!==undefined&&(!request.environment||Array.isArray(request.environment)||Object.entries(request.environment).some(([k,v])=>!['sunlight','runningWater'].includes(k)||typeof v!=='boolean')))throw Error('DND_TURN_INVALID');
-  const next=copy(state);if(!next.creatureTurns){const order=[...Object.keys(next.actors),...(next.player.classId==='unassigned'?[]:['player'])];if(!order.length)throw Error('DND_TURN_INVALID');next.creatureTurns={version:1,order,at:0,round:1,active:false};}
+  const next=copy(state);if(!next.creatureTurns){const order=[...Object.keys(next.actors),...(next.player.classId==='unassigned'?[]:['player'])];if(!order.length)throw Error('DND_TURN_INVALID');next.creatureTurns={version:1,order,at:0,round:1,active:false};
+   for(const id of order){const actor=actorAt(next,id);if(actor.features?.feats?.some(f=>f.id==='second-chance')&&C)actor.features=C.recover(actor,'initiative').features;}
+  }
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
   if(request.phase==='start'){const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    for(const key of ['actionsUsed','reactionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
@@ -129,21 +153,21 @@
   next.lastMucousCloud={actorId:request.actorId,targetId:request.targetId,...save,hours};next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;
  }
 
- function strikeOne(state,request,{random=Math.random,confirmed=false}={}){
+ function strikeOne(state,request,{random=Math.random,confirmed=false,chooseReaction=null}={}){
   if(!confirmed||!B.validState(state)||request?.revision!==state.revision||typeof request.id!=='string'||!request.id||(state.encounterActions||[]).includes(request.id))throw Error('DND_ENCOUNTER_INVALID');
   const next=copy(state),actor=next.actors[request.actorId],target=request.targetId==='player'?next.player:next.actors[request.targetId];if(!actor||!target||actor.hp===0||target.hp===0||actor===target)throw Error('DND_ENCOUNTER_INVALID');
   if(state.creatureTurns&&(!state.creatureTurns.active||state.creatureTurns.order[state.creatureTurns.at]!==request.actorId))throw Error('DND_TURN_INVALID');
   const action=actor.actions?.find(a=>a.id===request.actionId);if(!action||!Number.isFinite(action.attack_bonus)||!action.damage.length||action.damage.some(d=>!d.dice||!types.includes(d.type))||action.usage)throw Error('DND_MONSTER_ACTION_MANUAL');
   const flags=T.attackFlags(actor,target,{melee:T.actionKind(actor,action.id)==='melee'||request.context?.melee===true,allyWithin5ft:request.context?.allyWithin5ft===true,sunlight:request.context?.sunlight===true});
-  const {roll,dice}=B.rollAttack(actor,target,{...flags,random}),hit=roll===20||roll!==1&&roll+action.attack_bonus>target.armorClass,critical=roll===20,packets=[];let damage=0,survival=null,healing=0,damageBreakdown=[];
+  const {roll,dice,hit,reaction}=rollAgainst(next,request,flags,action.attack_bonus,actor,target,{random,chooseReaction}),critical=roll===20,packets=[];let damage=0,survival=null,healing=0,damageBreakdown=[];
   // Older saves include the tentacle's delayed disease damage in the attack array.
   // It is not impact damage: do not roll or apply that acid component here.
   if(hit)for(const d of damageParts(actor,action)){if(/^\d+$/.test(d.dice)){const flat=Number(d.dice);if(!Number.isSafeInteger(flat)||flat>100000)throw Error('DND_MONSTER_ACTION_MANUAL');packets.push({type:d.type,amount:flat});continue;}const x=d.dice.replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!x)throw Error('DND_MONSTER_ACTION_MANUAL');packets.push({type:d.type,amount:B.rollDamage(Number(x[1]),Number(x[2]),+(x[3]||0),{random,critical}),rolledDice:true});}
   if(packets.length){const r=B.resolveDamage(target,packets,{...request.weaponProperties,sourceActor:actor,critical,magical:T.magicAttack(actor)||request.weaponProperties?.magical===true,random});B.copyDamageResult(target,r);damage=r.damage;survival=r.survival;healing=r.healing;damageBreakdown=r.damageBreakdown;}
   let diseaseSave=null;if(hit&&actor.bestiaryId==='aboleth'&&action.id==='action-1'&&target.hp>0&&!target.abolethDisease&&!T.diseaseImmune(target)){diseaseSave=B.savingThrow(target,'con',14,{random});if(!diseaseSave.success)target.abolethDisease={version:1,elapsedSeconds:0,drySeconds:0,active:false};}
   let mucusSave=null;if(hit&&!T.diseaseImmune(actor)&&T.get(target,'mucous-cloud')&&target.creatureEnvironment?.underwater&&T.actionKind(actor,action.id)==='melee'&&Number.isFinite(request.context?.distanceFt)&&request.context.distanceFt>=0&&request.context.distanceFt<=5){mucusSave=B.savingThrow(actor,'con',14,{random});if(!mucusSave.success)actor.mucousCloud={version:1,breathing:'water-only',remainingSeconds:Math.max(actor.mucousCloud?.remainingSeconds||0,B.rollDie(4,random)*3600)};}
-  next.revision++;next.actionSequence++;next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,roll,dice,hit,critical,damage,survival,healing,damageBreakdown,diseaseSave,mucusSave};return next;
+  next.revision++;next.actionSequence++;next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,roll,dice,hit,critical,damage,survival,healing,damageBreakdown,diseaseSave,mucusSave,...(reaction?{reaction}:{})};return next;
  }
  function strike(state,request,options={}){if(!options.confirmed||!B.validState(state)||!request||request.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>120||(state.encounterActions||[]).includes(request.id))throw Error('DND_ENCOUNTER_INVALID');const actor=state.actors[request.actorId];if(!actor)throw Error('DND_ENCOUNTER_INVALID');if(webAction(actor,request.actionId))return rollWeb(state,request,options);if(state.creatureTurns&&!ownActionAvailable(state,request.actorId))throw Error('DND_TURN_INVALID');const plan=attackPlan(actor,request.actionId);let next=state;const attacks=[];for(let i=0;i<plan.length;i++){const target=request.targetId==='player'?next.player:next.actors[request.targetId];if(i&&target?.hp===0)break;next=strikeOne(next,{...request,id:request.id+':'+i,revision:next.revision,actionId:plan[i].id},options);attacks.push(next.lastEncounterAction);}next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);if(request.targetId==='player')next=recordObservation(next,actor.bestiaryId,{notes:next.bestiary?.entries?.['species-'+actor.bestiaryId]?.notes||'',actionId:request.actionId});if(next.creatureTurns)consumeTurnResource(next,'actionsUsed',request.actorId);next.lastEncounterAction={...next.lastEncounterAction,id:request.id,actionId:request.actionId,attacks,damage:attacks.reduce((n,a)=>n+a.damage,0),hit:attacks.some(a=>a.hit)};return next;}
- return Object.freeze({search,webAction,canReact,spendReaction,ownActionAvailable,escapeWeb,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
+ return Object.freeze({search,webAction,canReact,spendReaction,endEncounter,ownActionAvailable,escapeWeb,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
 });

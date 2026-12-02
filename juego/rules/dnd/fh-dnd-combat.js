@@ -83,8 +83,14 @@
   return {advantage:advantage===true||sheet.restrained(target),
    disadvantage:disadvantage===true||sheet.restrained(actor)};
  }
- function rollAttack(actor,target,{random=Math.random,...flags}={}){
-  return sheet.rollD20({...attackRollFlags(actor,target,flags),random});
+ function attackRollCount(actor,flags,ability){
+  if(flags.advantage===flags.disadvantage)return 1;
+  return flags.advantage&&['dex','int','wis','cha'].includes(ability)&&hasFeat(actor,'elven-accuracy')?3:2;
+ }
+ function rollAttack(actor,target,{random=Math.random,ability,...flags}={}){
+  const resolved=attackRollFlags(actor,target,flags),count=attackRollCount(actor,resolved,ability);
+  const dice=Array.from({length:count},()=>rollDie(20,random));
+  return {dice,roll:dice.length===1?dice[0]:resolved.advantage?Math.max(...dice):Math.min(...dice)};
  }
  function attackProfile(actor){
   if(sheet.valid(actor))return sheet.attack(actor);
@@ -175,7 +181,8 @@
    (roll===20?!validRolls(critical,profile.damageCount,profile.damageDie):
     !Array.isArray(critical)||critical.length!==0))throw Error('DND_DICE_OUT_OF_RANGE');
   const flags=attackRollFlags(actor,target,{disadvantage:profile.disadvantage});
-  if(flags.advantage!==flags.disadvantage&&(!validRolls(intent.dice.hitRolls,2,20)||
+  const diceCount=attackRollCount(actor,flags,profile.ability);
+  if(diceCount>1&&(!validRolls(intent.dice.hitRolls,diceCount,20)||
    roll!==(flags.advantage?Math.max(...intent.dice.hitRolls):Math.min(...intent.dice.hitRolls))))throw Error('DND_DICE_OUT_OF_RANGE');
   const total=roll+profile.attackBonus,crit=roll===20;
   const hit=rules.d20Success({roll,modifier:profile.attackBonus,dc:ac,attack:true,strictArmorClass:true});
@@ -191,5 +198,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,movementSpeed,attackProfile,absorbDamage,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,movementSpeed,attackProfile,absorbDamage,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });
