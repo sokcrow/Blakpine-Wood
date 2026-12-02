@@ -45,16 +45,19 @@
   img.style.cssText='display:inline-block;object-fit:contain;vertical-align:middle;flex:none';
   img.addEventListener('error',()=>{img.hidden=true;img.style.display='none';},{once:true});return img;
  }
- function label(doc,id,fallback,{interactive=true,magical=false,defense=null}={}){
+ function label(doc,id,fallback,{interactive=true,magical=false,defense=null,visibleText}={}){
   const span=doc.createElement('span');span.className='dnd-damage-label';
   span.style.cssText='display:inline;white-space:nowrap';
   const entry=own(id),button=interactive&&entry?doc.createElement('button'):null,content=button||span;
   const variants=defense==='both'?[false,true]:[defense==='magical'||magical];
   for(const variant of variants){
    const symbol=icon(doc,id,22,{magical:variant});
-   if(symbol)content.append(symbol,doc.createTextNode(' '));
+   if(symbol){
+    content.append(symbol);
+    if(visibleText!==undefined)symbol.style.marginInlineEnd='.22em';else content.append(doc.createTextNode(' '));
+   }
   }
-  const text=doc.createElement('span');text.textContent=name(id,fallback);content.append(text);
+  const text=doc.createElement('span');text.textContent=visibleText??name(id,fallback);content.append(text);
   if(!button)return span;
   button.type='button';button.className='dnd-damage-toggle';
   underline(text);
@@ -63,7 +66,8 @@
  function underline(node){node.style.cssText+=';text-decoration:underline;text-underline-offset:.16em';}
  function hint(doc,span,button,description){
   const tip=doc.createElement('span');tip.id='dnd-ui-tip-'+(++tipId);tip.hidden=true;
-  tip.setAttribute('role','tooltip');tip.textContent=description;
+  tip.setAttribute('role','tooltip');
+  if(typeof description==='function')description(tip);else tip.textContent=description;
   const topLayer=typeof tip.showPopover==='function';
   if(topLayer)tip.setAttribute('popover','manual');
   tip.style.cssText='position:fixed;inset:auto;z-index:10000;margin:0;width:max-content;max-width:min(24rem,calc(100vw - 16px));box-sizing:border-box;padding:.4em .65em;border:1px solid #aca17b;border-radius:.35em;background:#221f17;color:#fff5dd;font-size:.82em;line-height:1.35;white-space:normal;overflow-wrap:anywhere';
@@ -131,6 +135,86 @@
   }
   return host;
  }
+ // La ficha conserva el texto fuente; solo convierte términos de reglas en ayudas de lectura.
+ const statuses=[
+  ['charmed','hechizad[oa]s?','No puede atacar ni perjudicar al hechizador, que tiene ventaja en las pruebas sociales contra la criatura.'],
+  ['frightened','asustad[oa]s?','Tiene desventaja en ataques y pruebas mientras vea la fuente del miedo y no puede acercarse a ella voluntariamente.'],
+  ['restrained','apresad[oa]s?','Su velocidad es 0. Sus ataques y salvaciones de Destreza tienen desventaja; los ataques contra ella tienen ventaja.'],
+  ['grappled','agarrad[oa]s?','Su velocidad es 0. El agarre termina si quien lo mantiene queda incapacitado o si el objetivo sale de su alcance.'],
+  ['deafened','ensordecid[oa]s?','No puede oír y falla automáticamente las pruebas que requieren audición.'],
+  ['blinded','(?:cegad[oa]|cieg[oa])s?','No puede ver y falla las pruebas que requieren visión. Sus ataques tienen desventaja y los ataques contra ella tienen ventaja.'],
+  ['poisoned','envenenad[oa]s?','Tiene desventaja en tiradas de ataque y pruebas de característica.'],
+  ['paralyzed','paralizad[oa]s?','Está incapacitada, no puede moverse ni hablar y falla las salvaciones de Fuerza y Destreza. Los ataques contra ella tienen ventaja y los impactos desde 1,5 m son críticos.'],
+  ['stunned','aturdid[oa]s?','Está incapacitada y no puede moverse. Falla las salvaciones de Fuerza y Destreza y los ataques contra ella tienen ventaja.'],
+  ['petrified','petrificad[oa]s?','Se transforma en materia sólida. No actúa ni se mueve, falla salvaciones de Fuerza y Destreza y normalmente resiste todo daño.'],
+  ['incapacitated','incapacitad[oa]s?','No puede realizar acciones ni reacciones.'],
+  ['unconscious','inconscientes?','Está incapacitada, cae derribada, suelta lo que sostiene y no percibe su entorno. Falla salvaciones de Fuerza y Destreza; los impactos desde 1,5 m son críticos.'],
+  ['invisible','invisibles?','No se puede ver sin magia o un sentido especial. Sus ataques tienen ventaja y los ataques contra ella tienen desventaja.'],
+  ['prone','derribad[oa]s?','Se mueve arrastrándose hasta levantarse. Tiene desventaja en sus ataques. Contra ella, atacar desde 1,5 m da ventaja; desde más lejos, desventaja.'],
+  ['exhaustion','agotamiento','Los niveles de agotamiento se acumulan y añaden penalizaciones progresivas.']
+ ];
+ const damageWords=new Map([...Object.entries(catalog).map(([id,[title]])=>[title.toLowerCase(),id]),['relámpago','lightning']]);
+ const conditionWords=statuses.map(([id,word,help])=>[id,new RegExp('^(?:'+word+')$','iu'),help]);
+ const hpWords='(?:puntos? de golpe|PG)(?: temporales?)?';
+ const wordStart='(?<![\\p{L}\\p{N}_])',wordEnd='(?![\\p{L}\\p{N}_])';
+ const typeWords='(?:'+[...damageWords.keys()].join('|')+')'+wordEnd;
+ const damagePhrase='(?:daños?|\\d+d\\d+(?:[+−-]\\d+)?)\\s+(?:de\\s+)?'+typeWords+'(?:(?:\\s*,\\s*|\\s+(?:y|o|u|e)\\s+)(?:de\\s+)?'+typeWords+')*';
+ const referenceTerms=new RegExp(wordStart+'(?:(?<damage>'+damagePhrase+')|(?<hp>'+hpWords+')|(?<status>'+statuses.map(entry=>entry[1]).join('|')+'))'+wordEnd,'giu');
+ const damageToken=new RegExp(wordStart+typeWords,'giu');
+ function referenceSegments(copy){
+  copy=String(copy??'');
+  const parts=[];let start=0;
+  const plain=text=>{if(text)parts.push({text});};
+  for(const match of copy.matchAll(referenceTerms)){
+   plain(copy.slice(start,match.index));
+   if(match.groups.damage){
+    let at=0;
+    for(const token of match[0].matchAll(damageToken)){
+     plain(match[0].slice(at,token.index));
+     parts.push({text:token[0],kind:'damage',id:damageWords.get(token[0].toLowerCase())});
+     at=token.index+token[0].length;
+    }
+    plain(match[0].slice(at));
+   }else if(match.groups.hp){
+    const temporary=/ temporales?$/iu.test(match[0]);
+    parts.push({text:match[0],kind:'hp',id:'hp',...(temporary?{help:'Los PG temporales absorben daño antes que los PG actuales y no se suman entre sí.'}:{})});
+   }
+   else{
+    const [id,,help]=conditionWords.find(([,re])=>re.test(match[0]));
+    parts.push({text:match[0],kind:'status',id,help});
+   }
+   start=match.index+match[0].length;
+  }
+  plain(copy.slice(start));
+  return parts;
+ }
+ function appendReference(host,copy,{interactive=true,magical=false}={}){
+  const doc=host.ownerDocument;
+  for(const part of referenceSegments(copy)){
+   if(!part.kind){host.append(doc.createTextNode(part.text));continue;}
+   if(part.kind==='damage'){
+    host.append(label(doc,part.id,undefined,{interactive,magical,visibleText:part.text}));
+    continue;
+   }
+   const wrap=doc.createElement('span');
+   wrap.dataset.ruleTerm=part.id;
+   if(part.kind==='hp')wrap.style.whiteSpace='nowrap';
+   const control=interactive?doc.createElement('button'):wrap;
+   if(interactive)control.type='button';
+   if(part.kind==='hp'&&script){
+    const image=doc.createElement('img');
+    image.src=new URL('../../assets/dnd-icons/hp.png',script).href;
+    image.width=22;image.height=22;image.alt='';image.loading='lazy';image.decoding='async';
+    image.style.cssText='object-fit:contain;vertical-align:middle;margin-inline-end:.22em';
+    image.addEventListener('error',()=>{image.hidden=true;},{once:true});
+    control.append(image);
+   }
+   const term=doc.createElement('span');term.textContent=part.text;control.append(term);
+   if(interactive){underline(term);hint(doc,wrap,control,part.help||'Puntos de golpe (PG): indican cuánto daño puede soportar una criatura antes de llegar a 0.');}
+   host.append(wrap);
+  }
+  return host;
+ }
  function selected(select,types=id=>[id],names={}){
   const doc=select.ownerDocument,wrap=doc.createElement('span');
   const refresh=()=>{const list=types(select.value).filter(Boolean);wrap.hidden=!list.length;wrap.replaceChildren();appendTypes(wrap,list,names);};
@@ -150,7 +234,7 @@
   }
   return details;
  }
- const api=Object.freeze({catalog,name,icon,label,appendTypes,appendDefenses,selected,guide,original,hint,underline});
+ const api=Object.freeze({catalog,name,icon,label,appendTypes,appendDefenses,appendReference,referenceSegments,selected,guide,original,hint,underline});
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndDamageUI=api;
 })(globalThis);
