@@ -60,17 +60,17 @@
  // No-prerequisite invocations; restricted invocations require the warlock progression system.
  const invocations=freeze(['armor-of-shadows','beast-speech','beguiling-influence','devils-sight','eldritch-mind','eldritch-sight','eyes-of-rune-keeper','fiendish-vigor','gaze-of-two-minds','mask-of-many-faces','misty-visions']);
  const spellcasters=['bard','cleric','druid','sorcerer','warlock','wizard','artificer'];
- function eligible(id,{race,classId,level=1,scores={},armor=[]}={}){
+ function eligible(id,{race,classId,level=1,scores={},armor=[],hasSpellcasting=false}={}){
   const d=Object.hasOwn(catalog,id)?catalog[id]:null;if(!d||!race)return false;
   if(d.minimum&&!Object.entries(d.minimum).every(([id,n])=>scores[id]>=n))return false;
   if(d.ritualCaster&&!(scores.int>=13||scores.wis>=13))return false;
   if(d.armorRequirement&&![...(R.classes[classId]?.armor||[]),...(race.armor||[]),...armor].includes(d.armorRequirement))return false;
-  if(d.requires==='spell'&&!spellcasters.includes(classId)&&!(['paladin','ranger'].includes(classId)&&level>=2)&&!race.spells?.length&&!race.cantripChoice&&!race.cantripChoices&&!race.spellList?.some(s=>s.minLevel<=level)&&!['tiefling'].includes(race.speciesId)&&!(race.speciesId==='elf'&&race.subraceId==='drow')&&!(race.speciesId==='gnome'&&race.subraceId==='forest'))return false;
+  if(d.requires==='spell'&&!hasSpellcasting&&!spellcasters.includes(classId)&&!(['paladin','ranger'].includes(classId)&&level>=2)&&!race.spells?.length&&!race.cantripChoice&&!race.cantripChoices&&!race.spellList?.some(s=>s.minLevel<=level)&&!['tiefling'].includes(race.speciesId)&&!(race.speciesId==='elf'&&race.subraceId==='drow')&&!(race.speciesId==='gnome'&&race.subraceId==='forest'))return false;
   const types=[race.speciesId,...(race.countsAs||[])];
   if(d.races&&!d.races.some(r=>types.includes(r)))return false;
   if(d.subraces&&!d.subraces.includes(race.subraceId))return false;
   if(d.requires==='dwarf-or-small'&&race.speciesId!=='dwarf'&&race.size!=='small')return false;
-  if(d.requires==='spellcasting'&&!spellcasters.includes(classId)&&!(['paladin','ranger'].includes(classId)&&level>=2))return false;
+  if(d.requires==='spellcasting'&&!hasSpellcasting&&!spellcasters.includes(classId)&&!(['paladin','ranger'].includes(classId)&&level>=2))return false;
   if(d.requires==='martial'&&!['barbarian','fighter','paladin','ranger','bard','rogue','monk'].includes(classId)&&!race.weapons?.length)return false;
   return true;
  }

@@ -183,12 +183,12 @@
   return Object.freeze({name:sheet.name||'Personaje',classId:sheet.classId,level:sheet.level,backgroundId:sheet.backgroundId,
    abilities:Object.fromEntries(ABILITIES.map(id=>[id,{score:sheet.abilities[id],modifier:modifier(sheet.abilities[id])}])),
    proficiency:proficiency(sheet.level),armorClass:sheet.armorClass,
-   initiative:modifier(sheet.abilities.dex),speedFt:sheet.speedFt,
+   initiative:modifier(sheet.abilities.dex)+(sheet.features?.feats||[]).reduce((n,f)=>n+(f.initiative||0),0),speedFt:sheet.speedFt,
    hp:sheet.hp,maxHp:sheet.maxHp,temporaryHp:sheet.temporaryHp,
    hitDice:{...sheet.hitDice},
    saves:Object.fromEntries(ABILITIES.map(id=>[id,bonus(sheet,'save',id)])),
    skills:Object.fromEntries(Object.keys(SKILLS).map(id=>[id,bonus(sheet,'skill',id)])),
-   passivePerception:10+bonus(sheet,'skill','perception'),
+   passivePerception:10+bonus(sheet,'skill','perception')+(sheet.features?.feats||[]).reduce((n,f)=>n+(f.passive||0),0),passiveInvestigation:10+bonus(sheet,'skill','investigation')+(sheet.features?.feats||[]).reduce((n,f)=>n+(f.passive||0),0),
    attacks:sheet.attacks.map(w=>attack(sheet,w.id)),
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
