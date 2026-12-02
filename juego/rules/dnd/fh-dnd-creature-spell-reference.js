@@ -2,7 +2,11 @@
    https://dnd.wizards.com/resources/systems-reference-document
    https://creativecommons.org/licenses/by/4.0/
    Consulta de ficha; no interviene en la resolución de conjuros. */
-(function(root){
+(function(root,factory){
+ const common=typeof module==='object'&&module.exports;
+ const api=factory(common?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,common?require('./fh-dnd-creature-trait-data.js'):root.FHDndCreatureTraitData);
+ if(common)module.exports=api;else root.FHDndCreatureSpellReference=api;
+})(globalThis,function(catalog,traitData){
  'use strict';
  const effects=Object.freeze(Object.fromEntries(`
 acid-arrow|Ataque a distancia de conjuro. Inflige 4d4 de ácido al impactar y 2d4 al final del siguiente turno del objetivo. Si falla el ataque, inflige la mitad del daño inicial y nada después.
@@ -134,6 +138,84 @@ water-breathing|Hasta diez criaturas voluntarias pueden respirar bajo el agua du
 wind-walk|Hasta diez criaturas voluntarias se vuelven nubes, vuelan rápido y resisten daño no mágico. Solo pueden correr o invertir la transformación, que tarda un minuto.
 zone-of-truth|Salvación de Carisma al entrar o empezar turno. Quien falle no puede mentir deliberadamente en el área, pero puede callar o esquivar preguntas.
 `.trim().split('\n').map(line=>line.split('|'))));
- if(typeof module==='object'&&module.exports)module.exports=effects;
- else root.FHDndCreatureSpellReference=effects;
-})(globalThis);
+ // Datos de consulta. Los disparadores distinguen una salvación inicial de otra opción
+ // del conjuro (p. ej. tocar a un objetivo involuntario) o del efecto en turnos siguientes.
+ const timingValues=Object.freeze({
+  '1 action':Object.freeze({kind:'action',amount:1,unit:'action'}),
+  '1 bonus action':Object.freeze({kind:'bonus',amount:1,unit:'bonus-action'}),
+  '1 reaction':Object.freeze({kind:'reaction',amount:1,unit:'reaction'}),
+  '1 minute':Object.freeze({kind:'casting',amount:1,unit:'minute'}),
+  '10 minutes':Object.freeze({kind:'casting',amount:10,unit:'minute'}),
+  '1 hour':Object.freeze({kind:'casting',amount:1,unit:'hour'})
+ });
+ const specialSaves={
+  'detect-thoughts':['wis','probe'],levitate:['con','unwilling'],light:['dex','held-by-hostile'],
+  'dispel-evil-and-good':['cha','dismiss'],scrying:['wis','creature-target'],
+  'enlarge-reduce':['con','unwilling'],'plane-shift':['cha','unwilling'],
+  'heat-metal':['con','held-or-worn'],sanctuary:['wis','incoming-attack'],
+  contagion:['con','later-turns'],'ray-of-enfeeblement':['con','later-turns'],
+  'power-word-stun':['con','later-turns'],'spirit-guardians':['wis','enter-or-start'],
+  'zone-of-truth':['cha','enter-or-start']
+ };
+ const inspectionSpells=new Set(['disguise-self','major-image','minor-illusion']);
+ const restoreSpells=new Set(['greater-restoration','lesser-restoration','protection-from-poison','remove-curse']);
+ const automaticDamage=new Set(['magic-missile','fire-shield']);
+ const revivalSpells=new Set(['raise-dead','resurrection']);
+ const abilityKeys=new Set(['str','dex','con','int','wis','cha']);
+ const nothing=Object.freeze([]);
+ const result=(kind,data={})=>Object.freeze({kind,...data});
+ const finite=n=>Number.isFinite(n)?n:null;
+ function classify(id,spell,casting,modifier){
+  if(!Object.hasOwn(effects,id))return result('unknown');
+  if(!spell)return result('unknown');
+  if(id==='cure-wounds'||id==='goodberry'){
+   const dice=spell.heal_at_slot_level?.[spell.level]?.replace(/\s*\+\s*MOD\b/i,'')||null;
+   return result('healing',id==='goodberry'?{fixed:1}:{dice,modifier});
+  }
+  if(revivalSpells.has(id))return result('revival');
+  if(restoreSpells.has(id))return result('restoration');
+  if(id==='spare-the-dying')return result('stabilize');
+  if(automaticDamage.has(id))return result('automatic-damage');
+  if(id==='sleep')return result('hp-pool',{dice:'5d8'});
+  if(id==='power-word-kill')return result('hp-threshold',{maximum:100});
+  if(id==='telekinesis')return result('contest',{check:Object.freeze({ability:casting.ability,modifier,opposedAbility:'str'})});
+  if(id==='counterspell'||id==='dispel-magic')return result('conditional-check',{
+   check:Object.freeze({ability:casting.ability,modifier,dcBase:10,dcVariable:'target-spell-level',trigger:'above-slot-level'})
+  });
+  if(inspectionSpells.has(id))return result('inspection',{
+   check:Object.freeze({ability:'int',skill:'investigation',dc:finite(casting.dc),trigger:'examine-illusion'})
+  });
+  const [ability,trigger]=specialSaves[id]||[spell.dc?.dc_type?.index,'initial'];
+  const save=abilityKeys.has(ability)?Object.freeze({ability,dc:finite(casting.dc),trigger}):null;
+  const range=spell.attack_type||(id==='dispel-evil-and-good'?'melee':null);
+  const attack=range?Object.freeze({range,bonus:finite(casting.attackBonus),trigger:id==='dispel-evil-and-good'?'dismiss':id==='plane-shift'?'unwilling':'initial'}):null;
+  const hp=id==='power-word-stun'?{hpMaximum:150}:{};
+  if(attack&&save)return result('attack-save',{attack,save});
+  if(attack)return result('attack',{attack});
+  if(save)return result('save',{save,...hp});
+  return result('utility');
+ }
+ function forCreature(actor){
+  const id=typeof actor==='string'?actor:actor?.bestiaryId;
+  const traits=Object.hasOwn(traitData||{},id)?traitData[id]:nothing,monster=catalog?.monsters?.[id];
+  if(!monster||!Array.isArray(traits))return nothing;
+  const rows=[];
+  for(const {id:sourceTrait,spellcasting:casting} of traits){
+   if(!casting?.spells.length)continue;
+   const score=actor?.abilities?.[casting.ability]??monster.abilities?.[casting.ability];
+   const modifier=Number.isInteger(score)?Math.floor((score-10)/2):null;
+   for(const grant of casting.spells){
+    const definition=catalog.spells[grant.id],level=definition?.level??grant.level;
+    let usage;
+    if(grant.usage?.type==='per day')usage={type:'per-day',times:grant.usage.times};
+    else if(grant.usage?.type==='at will'||level===0)usage={type:'at-will'};
+    else if(sourceTrait==='spellcasting'&&Number.isInteger(casting.slots?.[grant.level]))usage={type:'slots',level:grant.level,count:casting.slots[grant.level]};
+    else usage={type:'unlisted'};
+    const timing=timingValues[definition?.casting_time]||Object.freeze({kind:'casting',amount:null,unit:null});
+    rows.push(Object.freeze({id:grant.id,sourceTrait,level,timing,usage:Object.freeze(usage),modifier,resolution:classify(grant.id,definition,casting,modifier)}));
+   }
+  }
+  return Object.freeze(rows);
+ }
+ return Object.freeze({effects,forCreature});
+});

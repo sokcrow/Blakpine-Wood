@@ -2,18 +2,7 @@
 (function(root){'use strict';
  let spellDetailSequence=0;
  const abilityNames={str:'Fuerza',dex:'Destreza',con:'Constitución',int:'Inteligencia',wis:'Sabiduría',cha:'Carisma'};
- const castingTimes={
-  '1 action':['action','1 acción'],
-  '1 bonus action':['bonus','1 acción adicional'],
-  '1 reaction':['reaction','1 reacción'],
-  '1 minute':['casting','1 minuto'],
-  '10 minutes':['casting','10 minutos'],
-  '1 hour':['casting','1 hora']
- };
- const additionalSpellSaves={'detect-thoughts':'wis',levitate:'con','power-word-stun':'con',sanctuary:'wis'};
- const spellEntries=actor=>(root.FHDndCreatureTraits?.entries(actor)||[]).filter(t=>t.spellcasting?.spells.length);
- const hasSpells=actor=>spellEntries(actor).length>0;
- const timing=spell=>castingTimes[spell?.casting_time]||['casting',''];
+ const hasSpells=actor=>(root.FHDndCreatureSpellReference?.forCreature(actor).length||0)>0;
  const sign=n=>(n>=0?'+':'')+n;
  function profile(actor,casting,casterLevel){
   const actorScore=actor.abilities?.[casting.ability],monster=root.FHDndContent2014?.monsters?.[actor.bestiaryId],
@@ -28,11 +17,38 @@
   ].filter(Boolean);
   return {modifier,stats};
  }
- function contextualEffect(copy,id,spell,casting){
-  const ability=abilityNames[additionalSpellSaves[id]||spell.dc?.dc_type?.index];
+ const when={
+  'probe':'al profundizar',unwilling:'si el objetivo no quiere','held-by-hostile':'si un hostil lleva el objeto',
+  dismiss:'al desterrar','creature-target':'contra una criatura','held-or-worn':'si lleva el objeto',
+  'incoming-attack':'para el atacante','later-turns':'posterior','enter-or-start':'al entrar o empezar turno'
+ };
+ const saveLabel=(save,qualify=true)=>'Salvación de '+abilityNames[save.ability]+(save.dc!==null?' CD '+save.dc:'')+
+  (qualify&&when[save.trigger]?' ('+when[save.trigger]+')':'');
+ const attackLabel=attack=>'Ataque de conjuro'+(attack.bonus!==null?' '+sign(attack.bonus):'');
+ function resolutionLabel(r){
+  switch(r.kind){
+   case 'attack':return attackLabel(r.attack);
+   case 'save':return (r.hpMaximum?'Hasta '+r.hpMaximum+' PG · ':'')+saveLabel(r.save);
+   case 'attack-save':return attackLabel(r.attack)+' y '+saveLabel(r.save).replace(/^S/,'s');
+   case 'healing':return 'Curación';
+   case 'revival':return 'Devuelve la vida';
+   case 'restoration':return 'Quita afecciones';
+   case 'stabilize':return 'Estabiliza sin curar PG';
+   case 'contest':return 'Prueba enfrentada: '+abilityNames[r.check.ability]+' contra '+abilityNames[r.check.opposedAbility];
+   case 'conditional-check':return 'Prueba de '+abilityNames[r.check.ability]+' si supera el nivel del espacio';
+   case 'inspection':return 'Ilusión; Investigación para descubrirla'+(r.check.dc!==null?' (CD '+r.check.dc+')':'');
+   case 'hp-pool':return 'Tirada de PG; sin ataque ni salvación';
+   case 'hp-threshold':return 'Afecta con '+r.maximum+' PG o menos; sin salvación';
+   case 'automatic-damage':return 'Daño sin tirada de ataque ni salvación';
+   case 'utility':return 'Sin ataque ni salvación';
+   default:return 'Resolución sin clasificar';
+  }
+ }
+ function contextualEffect(copy,row){
+  const {id,resolution:{save,attack,check,kind}}=row;
   let result=copy;
-  if(ability&&Number.isFinite(casting.dc)){
-   const dc='CD '+casting.dc;
+  if(save?.dc!==null&&save?.dc!==undefined){
+   const dc='CD '+save.dc,ability=abilityNames[save.ability];
    switch(id){
     case 'dispel-evil-and-good':
      result+=' Para devolver a una criatura a su plano, primero debe impactarla con un ataque de conjuro cuerpo a cuerpo; aquella puede evitarlo con una salvación de Carisma '+dc+'.';break;
@@ -43,82 +59,74 @@
     case 'scrying':
      result=result.replace('una salvación de Sabiduría modificada por el vínculo','una salvación de Sabiduría '+dc+' cuya tirada se modifica según el vínculo');break;
     default:{
-     const save=new RegExp('(salvaci[oó](?:n|nes) de '+ability+')','i');
-     result=save.test(result)?result.replace(save,'$1 '+dc):result+' Salvación de '+ability+' '+dc+'.';
+     const pattern=new RegExp('(salvaci[oó](?:n|nes) de '+ability+')','i');
+     result=pattern.test(result)?result.replace(pattern,'$1 '+dc):result+' '+saveLabel(save,false)+'.';
     }
    }
   }
-  if((spell.attack_type||id==='dispel-evil-and-good')&&Number.isFinite(casting.attackBonus)){
-   result+=' Ataque de conjuro: '+sign(casting.attackBonus)+'.';
-  }
+  if(attack&&attack.bonus!==null)result+=' Ataque de conjuro: '+sign(attack.bonus)+'.';
+  if(kind==='inspection'&&check.dc!==null)result+=' Una criatura que examina la ilusión puede descubrirla con una prueba de Inteligencia (Investigación) CD '+check.dc+'.';
+  if(kind==='conditional-check')result+=' Para esa prueba, la CD es '+check.dcBase+' + el nivel del conjuro objetivo.';
   return result;
  }
- function spellList(doc,section,casting,spells,modifier,timingKind){
-  const H=root.FHDndDamageUI,names=root.FH_DND_CONTENT_TEXT?.spellNames||{},effects=root.FHDndCreatureSpellReference||{};
-  const add=(node,copy)=>node.append(doc.createTextNode(copy));
-  const groups=new Map(),atWill={title:'A voluntad',order:0},cantrips={title:'Trucos (a voluntad)',order:1};
-  for(const {grant,definition} of spells){
-   const usage=grant.usage,level=grant.level,count=casting.slots[level];let group;
-   if(usage?.type==='at will')group=atWill;
-   else if(usage?.type==='per day')group={title:usage.times+' '+(usage.times===1?'vez':'veces')+' al día por conjuro',order:20+usage.times};
-   else if(level===0)group=cantrips;
-   else group={title:'Nivel '+level+(count?' ('+count+' '+(count===1?'espacio':'espacios')+')':''),order:level+2};
-   if(!groups.has(group.order))groups.set(group.order,{...group,spells:[]});
-   groups.get(group.order).spells.push({grant,definition});
-  }
-  const label=doc.createElement('p'),detail=doc.createElement('p');
-  label.className='dnd-creature-spells';detail.className='dnd-creature-spell-detail';
-  detail.id='dnd-creature-spell-detail-'+(++spellDetailSequence);detail.hidden=true;section.append(label,detail);
-  let activeSpell=null;
-  const closeSpell=()=>{activeSpell?.setAttribute('aria-expanded','false');activeSpell=null;detail.hidden=true;};
-  detail.addEventListener('keydown',event=>{
-   if(event.key==='Escape'&&activeSpell&&!event.defaultPrevented){
-    const previous=activeSpell;closeSpell();previous.focus();
-   }
-  });
-  add(label,'Conjuros · ');
-  for(const [i,group] of [...groups.values()].sort((a,b)=>a.order-b.order).entries()){
-   if(i)add(label,'; ');
-   add(label,group.title+': ');
-   for(const [j,{grant,definition}] of group.spells.entries()){
-    if(j)add(label,', ');
-    const name=names[grant.id]||grant.id;
-    if(!effects[grant.id])add(label,name);
+ function spellList(doc,section,spells,timingKind){
+  const H=root.FHDndDamageUI,names=root.FH_DND_CONTENT_TEXT?.spellNames||{},effects=root.FHDndCreatureSpellReference.effects;
+  const el=(tag,content)=>{const n=doc.createElement(tag);if(content!==undefined)n.textContent=content;return n;};
+  const levels=new Map(),block=el('div');
+  block.className='dnd-creature-spells';block.append(el('p','Conjuros'));section.append(block);
+  for(const row of spells){if(!levels.has(row.level))levels.set(row.level,[]);levels.get(row.level).push(row);}
+  let active=null;
+  const closeSpell=()=>{if(!active)return;active.toggle.setAttribute('aria-expanded','false');active.detail.hidden=true;active=null;};
+  for(const [level,rows] of [...levels.entries()].sort((a,b)=>a[0]-b[0])){
+   const seq=++spellDetailSequence,group=el('div'),list=el('ul');
+   group.className='dnd-creature-spell-level';group.dataset.level=String(level);
+   const slots=rows.find(row=>row.usage.type==='slots')?.usage.count;
+   const heading=el('strong',level===0?'Trucos':'Nivel '+level+(slots?' ('+slots+' '+(slots===1?'espacio':'espacios')+')':''));
+   heading.id='dnd-creature-spell-level-'+seq;list.setAttribute('aria-labelledby',heading.id);
+   list.style.cssText='margin:.25em 0 .65em;padding-inline-start:1.25em';
+   group.append(heading,list);block.append(group);
+   for(const row of rows){
+    const uid=++spellDetailSequence,item=el('li'),name=names[row.id]||row.id;
+    item.className='dnd-creature-spell';item.dataset.spell=row.id;item.dataset.resolution=row.resolution.kind;
+    const parts=[resolutionLabel(row.resolution)];
+    if(row.usage.type==='at-will')parts.push('a voluntad');
+    if(row.usage.type==='per-day')parts.push(row.usage.times+' '+(row.usage.times===1?'vez':'veces')+' al día');
+    if(timingKind==='casting'&&row.timing.amount!==null)parts.push(row.timing.amount+' '+(row.timing.unit==='hour'?'hora':'minuto')+(row.timing.amount===1?'':'s'));
+    const meta=el('span',' · '+parts.join(' · '));
+    meta.className='dnd-creature-spell-resolution';meta.id='dnd-creature-spell-resolution-'+uid;
+    const effect=effects[row.id];
+    if(!effect)item.append(el('span',name),meta);
     else{
-     const wrap=doc.createElement('span'),toggle=doc.createElement('button'),term=doc.createElement('span');
-     wrap.className='dnd-creature-spell';wrap.dataset.spell=grant.id;
-     toggle.type='button';term.textContent=name;H?.underline(term);toggle.append(term);
+     const detail=el('p'),toggle=el('button'),term=el('span',name);
+     detail.id='dnd-creature-spell-detail-'+uid;detail.className='dnd-creature-spell-detail';detail.hidden=true;
+     toggle.type='button';toggle.className='dnd-creature-spell-toggle';H?.underline(term);toggle.append(term);
      toggle.style.cssText='appearance:none;border:0;background:none;color:inherit;font:inherit;cursor:pointer;margin:0;padding:0;min-height:0';
-     toggle.setAttribute('aria-controls',detail.id);toggle.setAttribute('aria-expanded','false');
+     toggle.setAttribute('aria-controls',detail.id);toggle.setAttribute('aria-describedby',meta.id);toggle.setAttribute('aria-expanded','false');
      toggle.onclick=()=>{
-      if(activeSpell===toggle){closeSpell();return;}
-      activeSpell?.setAttribute('aria-expanded','false');activeSpell=toggle;toggle.setAttribute('aria-expanded','true');
+      if(active?.toggle===toggle){closeSpell();return;}
+      closeSpell();active={toggle,detail};toggle.setAttribute('aria-expanded','true');
       detail.replaceChildren();detail.hidden=false;
-      const copy=contextualEffect(effects[grant.id],grant.id,definition,casting);
-      if(H?.appendReference)H.appendReference(detail,copy,{spellModifier:modifier});else detail.textContent=copy;
+      const copy=contextualEffect(effect,row);
+      if(H?.appendReference)H.appendReference(detail,copy,{spellModifier:row.modifier});else detail.textContent=copy;
      };
-     toggle.onkeydown=event=>{if(event.key==='Escape'&&activeSpell===toggle)closeSpell();};
-     wrap.append(toggle);label.append(wrap);
+     toggle.onkeydown=event=>{if(event.key==='Escape'&&active?.toggle===toggle)closeSpell();};
+     detail.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&active?.toggle===toggle&&!event.defaultPrevented){closeSpell();toggle.focus();}
+     });
+     item.append(toggle,meta,detail);
     }
-    if(timingKind==='casting'){
-     const [,time]=timing(definition);if(time)add(label,' ('+time+')');
-    }
+    list.append(item);
    }
   }
-  add(label,'.');
  }
  function addSpells({actor,document:doc,groupFor}){
-  const definitions=root.FHDndContent2014?.spells||{};
-  for(const {spellcasting:casting} of spellEntries(actor)){
-   const groups=new Map();
-   for(const grant of casting.spells){
-    const definition=definitions[grant.id]||{},[kind]=timing(definition);
-    if(!groups.has(kind))groups.set(kind,[]);
-    groups.get(kind).push({grant,definition});
-   }
-   const {modifier}=profile(actor,casting);
-   for(const [kind,spells] of groups)spellList(doc,groupFor(kind),casting,spells,modifier,kind);
+  const groups=new Map();
+  for(const row of root.FHDndCreatureSpellReference?.forCreature(actor)||[]){
+   const kind=row.timing.kind;
+   if(!groups.has(kind))groups.set(kind,[]);
+   groups.get(kind).push(row);
   }
+  for(const [kind,spells] of groups)spellList(doc,groupFor(kind),spells,kind);
  }
  function view({host,actor,document:doc=host.ownerDocument}){
   const T=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT;if(!T||!X)return;
