@@ -13,6 +13,7 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(sheet,rules,traits){
  'use strict';
  const integer=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
+ const hasFeat=(actor,id)=>Array.isArray(actor?.features?.feats)&&actor.features.feats.some(feat=>feat?.id===id);
  const nonempty=v=>typeof v==='string'&&v.trim().length>0;
  const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.getPrototypeOf(v)===Object.prototype;
  const damageTypes=Object.freeze(['acid','bludgeoning','cold','fire','force','lightning','necrotic',
@@ -117,18 +118,23 @@
   return {dice,roll,bonus,dc,success,legendaryUsed};
  }
  // One typed damage pipeline for encounter attacks, spells and explicit DM damage.
- function resolveDamage(target,packets,{critical=false,holyWater=false,random=Math.random,...properties}={}){
+ function resolveDamage(target,packets,{critical=false,holyWater=false,sourceActor=null,random=Math.random,...properties}={}){
   if(!validCombatant(target)&&!sheet.valid(target)||!Array.isArray(packets)||packets.length>100||!packets.every(p=>damageTypes.includes(p.type)&&integer(p.amount,0,1000000)))throw Error('DND_DAMAGE_INVALID');
   const next=JSON.parse(JSON.stringify(target)),types=[],damageBreakdown=[];let damage=0,healing=0;
   for(const packet of packets){
    const event={type:packet.type,rolled:packet.amount,applied:0,healing:0,magical:properties.magical===true};
    if(traits?.absorption(next,packet.type)){if(traits.mayHeal(next)){event.healing=Math.min(packet.amount,next.maxHp-next.hp);next.hp+=event.healing;healing+=event.healing;}}
-   else {event.applied=mitigateDamage(next,packet.amount,packet.type,{...properties,ignoreResistance:packet.ignoreResistance===true});if(event.applied>0)types.push(packet.type);damage+=event.applied;}
+   else {event.applied=mitigateDamage(next,packet.amount,packet.type,{...properties,ignoreResistance:packet.ignoreResistance===true||(packet.rolledDice===true&&packet.type==='poison'&&hasFeat(sourceActor,'poisoner'))});if(event.applied>0)types.push(packet.type);damage+=event.applied;}
    damageBreakdown.push(event);
   }
   const pools=absorbDamage(next,damage);next.hp=pools.hp;next.temporaryHp=pools.temporaryHp;
   const survival=traits?.afterDamage(next,target,{amount:damage,types,critical,holyWater},sides=>rollDie(sides,random))||null;
-  if(damage&&next.spellcasting?.concentration){if(next.hp===0||!savingThrow(next,'con',Math.max(10,Math.floor(damage/2)),{random}).success)next.spellcasting.concentration=null;}
+  if(damage&&next.spellcasting?.concentration){
+   // Dotes 2014: sólo en esta salvación provocada por daño, no en CON general.
+   if(next.hp===0||!savingThrow(next,'con',Math.max(10,Math.floor(damage/2)),{
+    advantage:hasFeat(next,'war-caster'),disadvantage:hasFeat(sourceActor,'mage-slayer'),random
+   }).success)next.spellcasting.concentration=null;
+  }
   return {target:next,damage,healing,damageBreakdown,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival};
  }
  // Commit only fields produced by the resolver; saved actor metadata is never
@@ -162,7 +168,8 @@
   const total=roll+profile.attackBonus,crit=roll===20;
   const hit=rules.d20Success({roll,modifier:profile.attackBonus,dc:ac,attack:true,strictArmorClass:true});
   const raw=hit?damageTotal(crit?critical:damage,profile.damageDie,profile.damageBonus,{critical:crit}):0;
-  let amount=mitigateDamage(target,raw,profile.damageType,{magical:profile.magical===true});
+  let amount=mitigateDamage(target,raw,profile.damageType,{magical:profile.magical===true,
+   ignoreResistance:profile.damageType==='poison'&&hasFeat(actor,'poisoner')});
   const pools=dummy?null:absorbDamage(target,amount);
   if(pools)amount=pools.absorbed+pools.hpDamage;
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
