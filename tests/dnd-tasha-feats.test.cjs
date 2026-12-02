@@ -76,3 +76,7 @@ test('no duplica Dureza concedida por el trasfondo',()=>{
 test('el guardado rechaza saldos de capacidad alterados antes de entrar al motor',()=>{
  const p=M.create(lineage('fey-touched',{ability:'wis',spell:'bless'}),T).character;p.features.capacityUses={'feat:fey-touched:misty-step':2};assert.equal(S.valid(p),false);p.features.capacityUses={'feat:fey-touched:misty-step':-1};assert.equal(S.valid(p),false);p.features.capacityUses={'feat:fey-touched:misty-step':1};assert.equal(S.valid(p),true);
 });
+
+test('humano variante limita sus aumentos raciales a 20 incluso con Dureza',()=>{
+ const input=lineage();input.speciesId='human';input.subraceId='variant-human';input.method='custom';input.customNote='Acordado con DM';input.abilities.str=20;input.raceChoices={abilities:['str','cha'],languages:['elvish'],skills:['stealth'],tools:[]};assert.throws(()=>M.create(input,T),/DND_RACE_MAX_ABILITY/);
+});

@@ -21,7 +21,7 @@
  const manual=freeze(['breath-weapon','stonecunning','fey-ancestry','trance','high-elf-cantrip','mask-of-the-wild','sunlight-sensitivity','drow-magic','gnome-cunning','natural-illusionist','speak-with-small-beasts','artificers-lore','tinker','lucky','brave','halfling-nimbleness','naturally-stealthy','relentless-endurance','savage-attacks','infernal-legacy','dwarven-resilience','stout-resilience']);
  const catalog=copy(races);Object.assign(catalog,copy(S.races),{'custom-lineage':{source:'tasha',pdfPage:10,bonuses:{},customLineage:true,sizeChoices:['small','medium'],languages:['common'],extraLanguages:1,traits:['custom-lineage']}});
  for(const [id,variants]of Object.entries(S.variants)){catalog[id].variants={...(catalog[id].variants||{}),...copy(variants)};if(id==='tiefling')catalog[id].optionalVariants=true;}
- catalog.human.variants={'variant-human':{replaceBonuses:true,bonuses:{},abilityChoices:2,abilityAllowed:R.abilities,skillChoices:1,featSlots:1,traits:['variant-human']}};catalog.human.optionalVariants=true;
+ catalog.human.variants={'variant-human':{replaceBonuses:true,bonuses:{},abilityChoices:2,abilityAllowed:R.abilities,maxAbility:20,skillChoices:1,featSlots:1,traits:['variant-human']}};catalog.human.optionalVariants=true;
  freeze(catalog);
  function options(speciesId,subraceId,c={}){
   const base=own(catalog,speciesId);if(!base)fail('DND_RACE_UNKNOWN');

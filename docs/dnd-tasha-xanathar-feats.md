@@ -29,9 +29,10 @@ Los botones registran el gasto; los efectos sobre objetivos, posición, iluminac
 ## Verificación
 
 - Matriz de 8.568 combinaciones: 42 orígenes × 17 trasfondos × 12 clases, con fichas e inventarios válidos.
-- Pruebas de las 30 dotes, requisitos raciales/de clase, límite 20, pericias, elecciones y recuperación independiente de recursos.
+- 68/68 pruebas específicas aprobadas: 30 dotes, requisitos raciales/de clase, límite 20, pericias, elecciones, fichas, inventarios y recuperación independiente de recursos.
 - Chrome: personaje Lira, guerrero/linaje Pequeño/Marinero/Toque feérico, guardado con FUE 17 y SAB 11; Paso brumoso y Bendecir con usos independientes.
-- Chrome a 390 px: Mara, guerrero/linaje Pequeño/Marinero/Agilidad de los bajitos, DES 15, habilidad Acrobacias, guardado completo. Sin desbordamiento horizontal en la selección de dotes. Se corrigió que la vista previa omitía los +5 pies de esta dote.
+- Chrome: Vera, humano variante/guerrero/Marinero/Prodigio, guardado con FUE 16, CAR 9, Sigilo racial, Arcanos, pericia en Historia, útiles de cocinero y dracónico.
+- Chrome a 390 px: Mara, guerrero/linaje Pequeño/Marinero/Agilidad de los bajitos, DES 15, habilidad Acrobacias, guardado completo. Sin desbordamiento horizontal en la selección de dotes. Se corrigió que la vista previa omitía los +5 pies de esta dote; se volvió a verificar en la revisión publicada, donde muestra 35 pies.
 - Ficha real: gastar Paso brumoso deja su saldo en 0/1 y Bendecir en 1/1; descanso corto mantiene el gasto y descanso largo lo recupera.
 - Suite D&D: 201 pruebas, 200 aprobadas y el fallo previo del Portal, ajeno a esta entrega.
 
