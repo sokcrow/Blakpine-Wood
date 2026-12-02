@@ -27,13 +27,25 @@ const url=process.argv[2]||'http://127.0.0.1:8911/juego/dnd-workbench.html';
    assert.match(body,/Tercer rugido.*8–80.*derribadas/);
    if(mobile)await roar.tap();else await p.keyboard.press('Space');
    assert.equal(await roar.getAttribute('aria-expanded'),'false');
+   for(const [name,action,percentage] of [['elemental de aire','Torbellino',50],['ankheg','Rociada ácida',17],['diablo del hielo','Muro de hielo',17]]){
+    const card=await cardNamed(name);
+    const button=card.getByRole('button',{name:action,exact:true});
+    assert.match(await button.locator('..').innerText(),new RegExp(percentage+' % de probabilidad de recargar'));
+    assert.doesNotMatch(await button.locator('..').innerText(),/Recarga [456]/i);
+   }
+   const chain=await cardNamed('diablo de las cadenas');
+   await chain.getByRole('button',{name:'Animar cadenas',exact:true}).click();
+   assert.match(await chain.locator('.dnd-bestiary-action-description:visible').innerText(),/descanso corto o largo/i);
+   assert.doesNotMatch(await chain.innerText(),/% de probabilidad de recargar/);
    const spider=await cardNamed('araña gigante');
    const web=spider.getByRole('button',{name:'Telaraña',exact:true});await web.click();
-   assert.match(await spider.locator('.dnd-bestiary-action-description:visible').innerText(),/Recarga 5–6[^]*apresado[^]*Fuerza con CD 12/);
+   assert.match(await web.locator('..').innerText(),/33 % de probabilidad de recargar/);
+   assert.match(await spider.locator('.dnd-bestiary-action-description:visible').innerText(),/inicio del turno[^]*apresado[^]*Fuerza con CD 12/);
    await spider.getByRole('button',{name:'Añadir al encuentro'}).click();
    const actor=p.locator('#encounter article').filter({hasText:'Araña gigante'}).first();
    await actor.locator('details > summary').filter({hasText:'Referencia de acciones'}).click();
-   await actor.getByRole('button',{name:'Telaraña',exact:true}).click();
+   const actorWeb=actor.getByRole('button',{name:'Telaraña',exact:true});await actorWeb.click();
+   assert.match(await actorWeb.locator('..').innerText(),/33 % de probabilidad de recargar/);
    assert.match(await actor.locator('.dnd-bestiary-action-description:visible').innerText(),/apresado/);
    assert.deepEqual(errors,[]);
    console.log(mobile?'Pixel 7':'Escritorio', 'Rugido y Telaraña; ayuda del DM sin ejecutar acciones');

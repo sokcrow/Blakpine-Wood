@@ -12,6 +12,10 @@ Las defensas físicas condicionadas a ataques no mágicos muestran cada tipo por
 
 Las fichas separan acciones, acciones adicionales, reacciones, legendarias y conjuros con otros tiempos de lanzamiento. Los conjuros se consultan con su CD y modificador, según el perfil de la criatura. El texto abrevia puntos de golpe como PG y presenta el alcance en pies (`ft`). Las curaciones con tirada muestran el rango en verde y exponen el modificador en la ayuda.
 
+## Recargas de acciones
+
+La referencia presenta la probabilidad de recarga en lugar de las caras del dado: 5–6 equivale a 33 % redondeado, 4–6 a 50 % y solo 6 a 17 % redondeado. El DM la comprueba al inicio del turno si la acción está gastada. La vista no automatiza la recarga ni modifica acciones con usos diarios o recarga por descanso.
+
 ## Acciones conectadas
 
 El resolutor ejecuta los multiataques compuestos exclusivamente por ataques directos: 84 de los 148 registros de multiataque del catálogo. Cada golpe tira, impacta y aplica daño por separado. Un objetivo a cero no recibe los golpes restantes. Se rechazan las peticiones repetidas y los multiataques que contienen capacidades aún no modeladas, antes de ejecutar un fragmento.
