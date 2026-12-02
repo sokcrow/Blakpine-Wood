@@ -1,6 +1,6 @@
 /* Panel local del DM: catálogo, ejemplares persistentes y acciones mágicas. */
 (function(root){'use strict';
- const headers={ac:['Clase de armadura','CA','⬡'],hp:['Puntos de golpe','PG','♥'],str:['Fuerza','FUE'],dex:['Destreza','DES'],con:['Constitución','CON'],int:['Inteligencia','INT'],wis:['Sabiduría','SAB'],cha:['Carisma','CAR']};
+ const headers={ac:['Clase de armadura','CA'],hp:['Puntos de golpe','PG'],str:['Fuerza','FUE'],dex:['Destreza','DES'],con:['Constitución','CON'],int:['Inteligencia','INT'],wis:['Sabiduría','SAB'],cha:['Carisma','CAR']};
  const abilityIds=['str','dex','con','int','wis','cha'];
  const assetScript=root.document?.currentScript?.src;
  function mount({host,document:doc=host.ownerDocument,read,write,notice=()=>{},dm=false}){
@@ -9,15 +9,14 @@
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},button=(label,run)=>{const n=el('button',label);n.type='button';n.onclick=()=>{try{run();}catch(e){notice(e.message==='DND_SPELL_EFFECT_MANUAL'?T.manualSpell:T.error);} };return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
   const damageUI=root.FHDndDamageUI;
   function stat(id,value){
-   const [name,abbrev,glyph]=headers[id],wrap=el('span'),help=damageUI?.hint;
+   const [name,abbrev]=headers[id],wrap=el('span'),help=damageUI?.hint;
    const button=el(help?'button':'span');wrap.className='dnd-bestiary-stat';wrap.dataset.stat=id;
    wrap.style.cssText='display:inline-flex;align-items:flex-start;flex-wrap:wrap;gap:.25em;max-width:100%';
    button.className='dnd-bestiary-stat-chip';button.setAttribute('aria-label',name+': '+value);
    if(help)button.type='button';
    button.style.cssText='display:inline-flex;align-items:center;gap:.25em;min-height:38px;min-width:45px;padding:.12em .32em;border:1px solid #796c49;border-radius:.35em;color:inherit;background:transparent;font:inherit;white-space:nowrap';
-   const fallback=el('span',glyph||abbrev);fallback.setAttribute('aria-hidden','true');
-   if(glyph)fallback.style.color=id==='hp'?'#f28f8b':'#e0c481';
-   if(!glyph&&assetScript){
+   const fallback=el('span',abbrev);fallback.setAttribute('aria-hidden','true');
+   if(assetScript){
     const img=el('img');img.src=new URL('dnd-icons/'+id+'.png',assetScript).href;img.alt='';img.width=24;img.height=24;img.loading='lazy';img.decoding='async';img.style.objectFit='contain';
     fallback.hidden=true;
     img.addEventListener('error',()=>{img.hidden=true;fallback.hidden=false;},{once:true});
