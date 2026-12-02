@@ -16,7 +16,7 @@ banishment|Salvación de Carisma. El objetivo es desterrado hasta 1 minuto con c
 barkskin|Con concentración, la CA del objetivo no puede bajar de 16 durante hasta una hora.
 bestow-curse|Salvación de Sabiduría al tocar. Aplica una maldición elegida: penaliza una característica, dificulta atacar al lanzador, puede hacerle perder su acción o añade daño necrótico.
 blade-barrier|Crea un muro de cuchillas y terreno difícil. Al entrar por primera vez en un turno o comenzarlo dentro, salvación de Destreza contra 6d10 cortante, mitad si tiene éxito.
-bless|Hasta tres criaturas elegidas suman 1d4 a sus ataques y salvaciones mientras dure la concentración.
+bless|Hasta tres criaturas elegidas suman 1d4 a sus tiradas de ataque y de salvación mientras dure la concentración.
 blight|Salvación de Constitución contra 8d8 necrótico, mitad si tiene éxito. No afecta a autómatas ni muertos vivientes; es más potente contra plantas.
 blindness-deafness|Salvación de Constitución. Deja al objetivo ciego o ensordecido hasta 1 minuto. Repite la salvación al final de cada turno.
 blur|Con concentración, los ataques contra el lanzador tienen desventaja si dependen de verlo y no pueden ver a través de la ilusión.

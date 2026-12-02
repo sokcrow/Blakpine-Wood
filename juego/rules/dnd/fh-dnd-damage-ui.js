@@ -170,6 +170,8 @@
  const reduceMax=/PG máximos\s+(?:se\s+)?reduc\p{L}*\s+en\s*$/iu;
  const damageDelta=/daño[^.!?]{0,65}(?:aument|increment|reduc)\p{L}*\s+en\s*$/iu;
  const recover=/\b(?:recuper\p{L}*|restaur\p{L}*|san(?:a|an|e|en|ará|arán))\s+(?:(?:mágicamente|inmediatamente|hasta|al menos)\s+)*$/iu;
+ const rollBonusBefore=/\b(?:suma[n]?|añade[n]?)\s*$/iu;
+ const rollBonusAfter=/^\s+a\s+(?:sus|las?)\s+(?:tiradas? de (?:ataque|salvación)|ataques? y salvaciones)/iu;
  function referenceUnits(copy){
   return String(copy??'').replace(/(\d+(?:[,.]\d+)?(?:\s*(?:–|a|o|y|×|x|por|\/)\s*\d+(?:[,.]\d+)?)*)\s*(?:metros?|m)(?![\p{L}\p{N}_])(?:\s+(cuadrados?|cúbicos?))?/giu,(whole,dimensions,unit)=>{
    const exponent=/^cuadrad/i.test(unit||'')?2:/^cúbic/i.test(unit||'')?3:1;
@@ -187,8 +189,9 @@
    const after=source.slice(offset+matched.length),before=source.slice(Math.max(0,offset-100),offset);
    const hp=followingHp.test(after)||reduceMax.test(before);
    const delta=damageDelta.test(before);
-   const mode=hp?(recover.test(before)?'heal':'loss'):delta&&/herida/iu.test(before)?'loss':'damage';
-   if((!hp&&!delta&&!followingDamage.test(after))||(fixed&&mode!=='heal')||(withModifier&&!Number.isInteger(spellModifier)))return matched;
+   const bonus=!hp&&!delta&&!fixed&&rollBonusBefore.test(before)&&rollBonusAfter.test(after);
+   const mode=bonus?'bonus':hp?(recover.test(before)?'heal':'loss'):delta&&/herida/iu.test(before)?'loss':'damage';
+   if((!hp&&!delta&&!bonus&&!followingDamage.test(after))||(fixed&&mode!=='heal')||(withModifier&&!Number.isInteger(spellModifier)))return matched;
    const dice=(withAverage||diceOnly||fixed).replace(/−/g,'-').replace(/\s/g,'')+(withModifier&&spellModifier?(spellModifier>0?'+':'')+spellModifier:'');
    try{
     const {min,max}=calculate([{dice}]);
@@ -204,12 +207,12 @@
  function rangeLabel(doc,text,dice,{interactive=true,mode='damage'}={}){
   const rolled=dice?.some(d=>String(d).includes('d'));
   if(!rolled&&mode!=='heal')return doc.createTextNode(text);
-  const wrap=doc.createElement('span');wrap.className=mode==='heal'?'dnd-healing-range':'dnd-damage-roll-range';wrap.style.whiteSpace='nowrap';
+  const wrap=doc.createElement('span');wrap.className=mode==='heal'?'dnd-healing-range':mode==='bonus'?'dnd-roll-bonus-range':'dnd-damage-roll-range';wrap.style.whiteSpace='nowrap';
   if(mode==='heal')wrap.style.color='#91e1a8';
   if(!interactive||!rolled){wrap.textContent=text;return wrap;}
   const control=doc.createElement('button'),term=doc.createElement('span');
   control.type='button';term.textContent=text;underline(term);control.append(term);
-  const kind=mode==='heal'?'de curación':mode==='loss'?'de pérdida de PG':'de daño';
+  const kind=mode==='heal'?'de curación':mode==='loss'?'de pérdida de PG':mode==='bonus'?'de bonificación':'de daño';
   return hint(doc,wrap,control,'Tirada '+kind+': '+(mode==='heal'?dice.map(item=>item.replace(/([+-])/g,' $1 ')):dice).join(' + ')+'.'+(mode==='damage'?' Rango antes de defensas.':''));
  }
  function referenceSegments(copy){

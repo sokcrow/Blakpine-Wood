@@ -43,3 +43,9 @@ test('Los conjuros de curación usan el modificador real cuando está disponible
  equal(referenceDamageRanges(text,damageRange,{spellModifier:-1}),'Al tocar a una criatura recupera 0–7 PG.');
  equal(referenceDamageRanges(text,damageRange),'Al tocar a una criatura recupera 1d8 + modificador de lanzamiento PG.');
 });
+
+test('Bendecir muestra el rango de bonificación, no un daño ni una duración',()=>{
+ const {effects}=require('../juego/rules/dnd/fh-dnd-creature-spell-reference');
+ equal(referenceDamageRanges(effects.bless,damageRange),'Hasta tres criaturas elegidas suman 1–4 a sus tiradas de ataque y de salvación mientras dure la concentración.');
+ equal(referenceDamageRanges('Dura 1d4 turnos y suma 1d4 al daño del arma.',damageRange),'Dura 1d4 turnos y suma 1d4 al daño del arma.');
+});
