@@ -16,12 +16,22 @@
   const next=copy(state);if(!next.creatureTurns){const order=[...Object.keys(next.actors),...(next.player.classId==='unassigned'?[]:['player'])];if(!order.length)throw Error('DND_TURN_INVALID');next.creatureTurns={version:1,order,at:0,round:1,active:false};}
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
   if(request.phase==='start'){const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;t.active=true;next.lastTraitEvent={id:'start-turn',actorId:id,round:t.round,events:result.events};}
-  else{t.active=false;t.at++;if(t.at>=t.order.length){t.at=0;t.round++;}next.lastTraitEvent={id:'end-turn',actorId:id};}
+  else{t.active=false;t.at++;if(t.at>=t.order.length){t.at=0;t.round++;elapseMucus(next,6);}next.lastTraitEvent={id:'end-turn',actorId:id};}
   next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;
  }
  function remove(state,id){if(!B.validState(state)||!Object.hasOwn(state.actors,id))throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),t=next.creatureTurns;if(t){const index=t.order.indexOf(id);if(t.active&&index===t.at)throw Error('DND_TURN_INVALID');t.order=t.order.filter(k=>k!==id);if(!t.order.length)delete next.creatureTurns;else if(index<t.at)t.at--;else if(t.at>=t.order.length){t.at=0;t.round++;}}delete next.actors[id];next.revision++;return next;}
  function save(state,request,{random=Math.random,chooseLegendary=null}={}){if(!B.validState(state)||request?.revision!==state.revision||typeof request.id!=='string'||!request.id||(state.traitActions||[]).includes(request.id))throw Error('DND_SAVE_INVALID');const next=copy(state),actor=next.actors[request.actorId];if(!actor)throw Error('DND_SAVE_INVALID');next.lastCreatureSave={actorId:request.actorId,...B.savingThrow(actor,request.ability,request.dc,{magical:request.magical===true,sunlight:request.sunlight===true,chooseLegendary,random})};next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;}
  function recover(state,id,kind){if(!B.validState(state)||!Object.hasOwn(state.actors,id)||state.creatureTurns?.active)throw Error('DND_TURN_INVALID');const next=copy(state);next.actors[id]=T.recover(next.actors[id],kind);next.revision++;return next;}
+
+ function elapseMucus(state,seconds){for(const actor of [state.player,...Object.values(state.actors)])if(actor.mucousCloud){actor.mucousCloud.remainingSeconds-=seconds;if(actor.mucousCloud.remainingSeconds<=0)delete actor.mucousCloud;}}
+ function advanceTime(state,seconds){if(!B.validState(state)||!Number.isSafeInteger(seconds)||seconds<1||seconds>86400||state.creatureTurns?.active)throw Error('DND_TURN_INVALID');const next=copy(state);elapseMucus(next,seconds);next.revision++;return next;}
+ function mucousCloud(state,request,{random=Math.random,chooseLegendary=null}={}){
+  if(!B.validState(state)||request?.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>160||(state.traitActions||[]).includes(request.id)||request.underwater!==true||!['touch','melee-hit'].includes(request.trigger)||request.trigger==='melee-hit'&&request.within5ft!==true)throw Error('DND_TRAIT_TRIGGER_INVALID');
+  const next=copy(state),source=next.actors[request.actorId],target=request.targetId==='player'?next.player:next.actors[request.targetId];
+  if(!source||!T.get(source,'mucous-cloud')||!target||target===source||source.hp===0||target.hp===0||request.targetId==='player'&&target.classId==='unassigned')throw Error('DND_TRAIT_TRIGGER_INVALID');
+  const save=B.savingThrow(target,'con',14,{random,chooseLegendary});let hours=0;if(!save.success){hours=B.rollDie(4,random);target.mucousCloud={version:1,breathing:'water-only',remainingSeconds:Math.max(target.mucousCloud?.remainingSeconds||0,hours*3600)};}
+  next.lastMucousCloud={actorId:request.actorId,targetId:request.targetId,...save,hours};next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;
+ }
 
  function strike(state,request,{random=Math.random,confirmed=false}={}){
   if(!confirmed||!B.validState(state)||request?.revision!==state.revision||typeof request.id!=='string'||!request.id||(state.encounterActions||[]).includes(request.id))throw Error('DND_ENCOUNTER_INVALID');
@@ -29,9 +39,12 @@
   if(state.creatureTurns&&(!state.creatureTurns.active||state.creatureTurns.order[state.creatureTurns.at]!==request.actorId))throw Error('DND_TURN_INVALID');
   const action=actor.actions?.find(a=>a.id===request.actionId);if(!action||!Number.isFinite(action.attack_bonus)||!action.damage.length||action.damage.some(d=>!d.dice||!types.includes(d.type))||action.usage)throw Error('DND_MONSTER_ACTION_MANUAL');
   const flags=T.attackFlags(actor,target,{melee:T.actionKind(actor,action.id)==='melee'||request.context?.melee===true,allyWithin5ft:request.context?.allyWithin5ft===true,sunlight:request.context?.sunlight===true}),dice=[B.rollDie(20,random)];if(!!flags.advantage!==!!flags.disadvantage)dice.push(B.rollDie(20,random));const roll=dice.length===1?dice[0]:flags.advantage?Math.max(...dice):Math.min(...dice),hit=roll===20||roll!==1&&roll+action.attack_bonus>target.armorClass,critical=roll===20,packets=[];let damage=0,survival=null,healing=0;
-  if(hit)for(const d of action.damage){const x=d.dice.replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!x)throw Error('DND_MONSTER_ACTION_MANUAL');let raw=+(x[3]||0);for(let i=0;i<Number(x[1])*(critical?2:1);i++)raw+=B.rollDie(Number(x[2]),random);packets.push({type:d.type,amount:Math.max(0,raw)});}
+  // Older saves include the tentacle's delayed disease damage in the attack array.
+  // It is not impact damage: do not roll or apply that acid component here.
+  const damageParts=actor.bestiaryId==='aboleth'&&action.id==='action-1'?action.damage.filter(d=>d.type==='bludgeoning'):action.damage;
+  if(hit)for(const d of damageParts){const x=d.dice.replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!x)throw Error('DND_MONSTER_ACTION_MANUAL');let raw=+(x[3]||0);for(let i=0;i<Number(x[1])*(critical?2:1);i++)raw+=B.rollDie(Number(x[2]),random);packets.push({type:d.type,amount:Math.max(0,raw)});}
   if(packets.length){const r=B.resolveDamage(target,packets,{...request.weaponProperties,critical,magical:T.magicAttack(actor)||request.weaponProperties?.magical===true,random});B.copyDamageResult(target,r);damage=r.damage;survival=r.survival;healing=r.healing;}
-  next.revision++;next.actionSequence++;next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,roll,dice,hit,critical,damage,survival,healing};return next;
+  next.revision++;next.actionSequence++;next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,roll,dice,hit,critical,damage,survival,healing,...(hit&&actor.bestiaryId==='aboleth'&&action.id==='action-1'?{pendingEffect:'aboleth-tentacle-disease'}:{})};return next;
  }
- return Object.freeze({search,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save});
+ return Object.freeze({search,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime});
 });
