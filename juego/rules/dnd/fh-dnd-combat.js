@@ -109,14 +109,17 @@
  // One typed damage pipeline for encounter attacks, spells and explicit DM damage.
  function resolveDamage(target,packets,{critical=false,holyWater=false,random=Math.random,...properties}={}){
   if(!validCombatant(target)&&!sheet.valid(target)||!Array.isArray(packets)||packets.length>100||!packets.every(p=>damageTypes.includes(p.type)&&integer(p.amount,0,1000000)))throw Error('DND_DAMAGE_INVALID');
-  const next=JSON.parse(JSON.stringify(target)),types=[];let damage=0,healing=0;
-  for(const packet of packets){if(traits?.absorption(next,packet.type)){if(traits.mayHeal(next)){const gain=Math.min(packet.amount,next.maxHp-next.hp);next.hp+=gain;healing+=gain;}continue;}
-   const amount=mitigateDamage(next,packet.amount,packet.type,{...properties,ignoreResistance:packet.ignoreResistance===true});if(amount>0)types.push(packet.type);damage+=amount;
+  const next=JSON.parse(JSON.stringify(target)),types=[],damageBreakdown=[];let damage=0,healing=0;
+  for(const packet of packets){
+   const event={type:packet.type,rolled:packet.amount,applied:0,healing:0,magical:properties.magical===true};
+   if(traits?.absorption(next,packet.type)){if(traits.mayHeal(next)){event.healing=Math.min(packet.amount,next.maxHp-next.hp);next.hp+=event.healing;healing+=event.healing;}}
+   else {event.applied=mitigateDamage(next,packet.amount,packet.type,{...properties,ignoreResistance:packet.ignoreResistance===true});if(event.applied>0)types.push(packet.type);damage+=event.applied;}
+   damageBreakdown.push(event);
   }
   const pools=absorbDamage(next,damage);next.hp=pools.hp;next.temporaryHp=pools.temporaryHp;
   const survival=traits?.afterDamage(next,target,{amount:damage,types,critical,holyWater},sides=>rollDie(sides,random))||null;
   if(damage&&next.spellcasting?.concentration){if(next.hp===0||!savingThrow(next,'con',Math.max(10,Math.floor(damage/2)),{random}).success)next.spellcasting.concentration=null;}
-  return {target:next,damage,healing,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival};
+  return {target:next,damage,healing,damageBreakdown,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival};
  }
  // Commit only fields produced by the resolver; saved actor metadata is never
  // assigned wholesale onto a live object (including user-controlled keys).
