@@ -13,6 +13,7 @@ const exe=process.env.LUMEN_CHROMIUM_PATH||undefined;
    await page.locator('#encounter input[type=search]').fill('araña gigante');
    const card=page.locator('.dnd-bestiary-results > details').filter({hasText:/Araña gigante/}).first();
    await card.locator(':scope > summary').click();
+   assert.equal(await card.evaluate(el=>getComputedStyle(el).borderLeftWidth),'0px');
    const attrs=card.locator('[data-stats="abilities"]');
    await attrs.scrollIntoViewIfNeeded();
    assert.equal(await attrs.locator('img').count(),6);
@@ -24,9 +25,15 @@ const exe=process.env.LUMEN_CHROMIUM_PATH||undefined;
     assert.equal(await chip.locator('strong').innerText(),value);
     assert.equal(await chip.locator('button').getAttribute('aria-label'),label+': '+value);
    }
+   assert.equal(await attrs.evaluate(el=>getComputedStyle(el).display),'block');
+   assert.deepEqual(await attrs.locator('button').evaluateAll(buttons=>buttons.map(b=>[
+    getComputedStyle(b).borderTopWidth,getComputedStyle(b).backgroundColor,getComputedStyle(b.querySelector('strong')).textDecorationLine
+   ])),Array.from({length:6},()=>['0px','rgba(0, 0, 0, 0)','underline']));
    const hit=attrs.getByRole('button',{name:'Fuerza: 14'});
+   const before=await attrs.evaluate(el=>el.offsetHeight);
    if(mobile)await hit.tap();else{await page.keyboard.press('Tab');await hit.focus();}
-   const tip=attrs.getByRole('tooltip');assert.equal(await tip.innerText(),'Fuerza: 14');
+   const tip=attrs.getByRole('tooltip');assert.equal(await tip.innerText(),'Fuerza: 14');assert.equal(await attrs.evaluate(el=>el.offsetHeight),before);
+   const tipBounds=await tip.boundingBox();assert.ok(tipBounds.x>=0&&tipBounds.x+tipBounds.width<=w&&tipBounds.y>=0&&tipBounds.y+tipBounds.height<=h);
    const bounds=await card.evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,scroll:el.scrollWidth,client:el.clientWidth}));assert.ok(bounds.left>=0&&bounds.right<=w+1&&bounds.scroll<=bounds.client+1);
    if(mobile)await hit.tap();else await page.keyboard.press('Escape');
    assert.equal(await hit.getAttribute('aria-expanded'),'false');

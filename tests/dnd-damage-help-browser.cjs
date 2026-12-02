@@ -15,9 +15,12 @@ const url=process.argv[2]||'http://127.0.0.1:8000/juego/dnd-workbench.html';
   for(const [attack,range,type,id] of [['Pico','4–9','Perforante','piercing'],['Zarpas','5–15','Cortante','slashing']]){
    const row=card.locator('p').filter({hasText:new RegExp('^'+attack+' · '+range+' ·')}).first();
    const tag=row.getByRole('button',{name:type,exact:true});await tag.scrollIntoViewIfNeeded();
+   const before=await row.evaluate(el=>el.offsetHeight);
+   assert.deepEqual(await tag.evaluate(el=>[getComputedStyle(el).borderTopWidth,getComputedStyle(el).backgroundColor,getComputedStyle(el.lastElementChild).textDecorationLine]),['0px','rgba(0, 0, 0, 0)','underline']);
    if(mobile)await tag.tap();else {await page.keyboard.press("Tab");await tag.focus();}
    assert.equal(await tag.getAttribute('aria-expanded'),'true');
-   const tip=row.getByRole('tooltip');assert.match(await tip.innerText(),new RegExp('^'+type+' no mágico:'));
+   const tip=row.getByRole('tooltip');assert.match(await tip.innerText(),new RegExp('^'+type+':'));
+   assert.equal(await row.evaluate(el=>el.offsetHeight),before);
    const ico=tag.locator('img');await page.waitForFunction(el=>el.complete&&el.naturalWidth===1254,await ico.elementHandle());
    assert.match(await ico.getAttribute('src'),new RegExp('/'+id+'\\.png$'));
    if(mobile)await tag.tap();else await page.keyboard.press('Escape');
@@ -30,7 +33,12 @@ const url=process.argv[2]||'http://127.0.0.1:8000/juego/dnd-workbench.html';
   if(mobile)await magical.tap();else {await page.keyboard.press("Tab");await magical.focus();}
   const ico=magical.locator('img');await page.waitForFunction(el=>el.complete&&el.naturalWidth===1254,await ico.elementHandle());
   assert.match(await ico.getAttribute('src'),/\/bludgeoning-magical\.png$/);
-  assert.match(await magical.locator('..').getByRole('tooltip').innerText(),/^Contundente mágico:/);
+  assert.match(await magical.locator('..').getByRole('tooltip').innerText(),/^Contundente:/);
+  assert.deepEqual(await page.evaluate(()=>{
+   const target={conditionalDefenses:{resistances:['slashing from nonmagical attacks']}};
+   return [false,true].map(magical=>FHDndCombat.mitigateDamage(target,10,'slashing',{magical}))
+    .concat(FHDndCombat.mitigateDamage({resistances:['slashing']},10,'slashing',{magical:true}));
+  }),[5,10,5]);
   assert.deepEqual(errors,[]);
   console.log(mobile?'Pixel 7 emulado, toque':'Escritorio, foco y Escape','Pico, Zarpas y Deva OK');
   await page.close();
