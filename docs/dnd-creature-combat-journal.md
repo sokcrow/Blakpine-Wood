@@ -22,6 +22,10 @@ El modo de juego resolverá las tiradas y aplicará los resultados a partir de l
 
 Cuando un cálculo de daño dé un valor fraccionario, se redondea hacia abajo. Ejemplos: 1,5 se convierte en 1; 7 con resistencia da 3,5 y se aplican 3; 17 con resistencia da 8,5 y se aplican 8. Esta regla queda anotada para la integración 3D; el cambio de catálogo no la implementa ni añade tiradas de combate.
 
+## Golpes críticos de Blakpine
+
+Con un 20 natural en una tirada de ataque, el daño es el máximo de sus dados base más una tirada del mismo grupo de dados, con el modificador aplicado una sola vez. Ejemplo: `1d8 + 3` se convierte en `8 + 1d8 + 3` (12–19), antes de defensas. Se aplica por componente de daño del impacto, también en ataques de criaturas y de conjuro. El daño fijo no se duplica. Las salvaciones y los efectos sin tirada de ataque no son críticos. La resistencia reduce el daño después y redondea hacia abajo.
+
 ## Acciones conectadas
 
 El resolutor ejecuta los multiataques compuestos exclusivamente por ataques directos: 84 de los 148 registros de multiataque del catálogo. Cada golpe tira, impacta y aplica daño por separado. Un objetivo a cero no recibe los golpes restantes. Se rechazan las peticiones repetidas y los multiataques que contienen capacidades aún no modeladas, antes de ejecutar un fragmento.

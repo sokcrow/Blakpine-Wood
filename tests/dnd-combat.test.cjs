@@ -51,7 +51,7 @@ test('d20: competencias, pruebas, salvaciones, 1/20 no son autofallo/autoéxito 
  assert.throws(()=>sheet.testD20(player,'save','str',{dc:0}),/DND_DC_INVALID/);
 });
 
-test('D&D ataque: contra CA, 1 siempre falla, 20 siempre acierta y duplica dados',()=>{
+test('D&D ataque: contra CA, 1 siempre falla, 20 siempre acierta y maximiza los dados base',()=>{
  const state=combat.initialState(sheet.createPilot()),actor=state.player;
  const enemy=combat.combatant({hp:50,armorClass:19});
  const intent={rulesetId:'dnd',action:'attack',actionId:'uno',
@@ -60,8 +60,9 @@ test('D&D ataque: contra CA, 1 siempre falla, 20 siempre acierta y duplica dados
  const result=dice=>combat.evaluate({...intent,dice},world,state);
  assert.equal(result({hit:13,damage:[5],criticalDamage:[]}).hit,false); // 13+5 < 19
  assert.equal(result({hit:1,damage:[8],criticalDamage:[]}).hit,false);
- const crit=result({hit:20,damage:[8],criticalDamage:[7]});
+ const crit=result({hit:20,damage:[1],criticalDamage:[7]}); // El resolutor no confía en el dado base de un crítico.
  assert.equal(crit.hit,true);assert.equal(crit.critical,true);assert.equal(crit.damage,18);
+ assert.deepEqual(crit.damageRolls,[8,7]);
  assert.equal(crit.total,25);assert.equal(crit.armorClass,19);
  assert.equal(Object.hasOwn(crit,'cost'),false);
  assert.throws(()=>result({hit:21,damage:[8],criticalDamage:[]}),/DND_DICE_OUT_OF_RANGE/);
@@ -187,6 +188,24 @@ test('DnD → coordinador → Dummy: tirada y crítico con PG del blanco intacto
  assert.equal(t.game.horror,undefined);assert.equal(t.game.dnd.player.energy,undefined);
  t.session.close();
 });
+test('Crítico mínimo en el maniquí: máximo base + una tirada extra + modificador una vez',()=>{
+ let calls=0;
+ const t=trainingEngine({random:()=>calls++===0?.999:0});
+ const result=t.session.attack('dummy-1');
+ assert.equal(result.critical,true);
+ assert.deepEqual(result.damageRolls,[8,1]);
+ assert.equal(result.damage,12);
+ assert.equal(calls,2); // un d20 y sólo el d8 extra
+ assert.equal(t.runtime.get('dummy-1').hp,1);
+ assert.equal(t.writes,1);
+ t.session.close();
+});
+test('Varios dados se maximizan, penalización y daño fijo no se duplican',()=>{
+ let count=0;
+ assert.equal(combat.rollDamage(2,6,-2,{critical:true,random:()=>{count++;return 0;}}),12);
+ assert.equal(count,2);
+ assert.equal(combat.rollDamage(0,undefined,5,{critical:true,random:()=>assert.fail('no tira dado')}),5);
+});
 test('DnD: 1 natural falla frente al blanco y no descuenta su PG',()=>{
  const t=trainingEngine({random:()=>0});
  const result=t.session.attack('dummy-1');
@@ -269,7 +288,7 @@ test('Coordinador deduplica el mismo actionId y aplica una vez',()=>{
   revision:0,actor:{kind:'player',id:'hero'},target:{kind:'training_dummy',id:'dummy-1'}};
  const cap={authorize:()=>true,execute:()=>null};
  const first=port.requestAttack(intent,cap),again=port.requestAttack(intent,cap);
- assert.equal(first,again);assert.equal(rolls,3);
+ assert.equal(first,again);assert.equal(rolls,2);
  assert.equal(t.runtime.get('dummy-1').hitsReceived,1);
  port.close();
 });

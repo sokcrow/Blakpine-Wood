@@ -11,3 +11,29 @@ test('efecto complejo exige DM; concentración sustituida y rota por daño sin g
 test('pacto: subir el nivel de espacio no restaura usos; conservar concentración al guardar y subir',()=>{const old=player();old.spellcasting.recovery='short-or-long-rest';old.spellcasting.slots={1:2};old.features.capacityUses={'class:slot:1':2};old.spellcasting.concentration={spellId:'hex'};const next=player();next.spellcasting.recovery='short-or-long-rest';next.spellcasting.slots={2:2};const carried=C.carry(old,next);a.equal(C.balances(carried).find(b=>b.key==='class:slot:2').remaining,0);a.equal(carried.spellcasting.concentration.spellId,'hex');a.equal(C.balances(C.recover(carried,'short-rest')).find(b=>b.key==='class:slot:2').remaining,2);});
 test('defensas condicionadas y armaduras: magia/plata/adamantina respetan la excepción, daño de conjuros y reducción de 3',()=>{const t=K.instantiate('werewolf-hybrid');a.equal(B.mitigateDamage(t,10,'slashing'),0);a.equal(B.mitigateDamage(t,10,'slashing',{silvered:true}),10);a.equal(B.mitigateDamage(t,10,'slashing',{magical:true}),10);const p=player();p.features={creation:{input:{armorId:'plate'}},feats:[{id:'heavy-armor-master'}]};a.equal(B.mitigateDamage(p,10,'slashing'),7);a.equal(B.mitigateDamage(p,10,'slashing',{magical:true}),10);const r=K.instantiate('rakshasa');a.equal(B.mitigateDamage(r,10,'slashing'),0);});
 test('criatura del encuentro: ataque real con empate fallido, crítico y protección frente a repetición',()=>{const s=state();s.player.armorClass=15;const r={id:'a',revision:s.revision,actorId:'goblin',actionId:'action-0',targetId:'player'};let n=K.strike(s,r,{confirmed:true,random:()=>.5});a.equal(n.lastEncounterAction.hit,false);a.equal(n.player.hp,20);n=K.strike(s,r,{confirmed:true,random:()=>.999});a.equal(n.lastEncounterAction.critical,true);a.equal(n.player.hp,6);a.throws(()=>K.strike(n,r,{confirmed:true}));a.equal(s.player.hp,20);});
+
+test('Crítico bajo de Rayo de fuego: maximiza ambos dados base y tira dos dados extra',()=>{
+ const s=state();let calls=0;
+ const n=M.cast(s,req(s,'fire-bolt'),{random:()=>calls++===0?.999:0});
+ a.equal(calls,3);
+ a.equal(n.lastSpell.events[0].critical,true);
+ a.equal(n.lastSpell.events[0].damage,22); // 20 + 1 + 1
+ a.equal(n.actors.goblin.hp,78);
+ a.equal(M.dice('1d8+MOD',3,()=>0,true),12);
+ a.equal(M.dice('1d8+MOD',3,()=>0,false),4);
+});
+test('Crítico mixto del ankheg: rango base máximo por tipo, resistencia después y hacia abajo',()=>{
+ const s=state();
+ s.actors.ankheg=K.instantiate('ankheg');
+ s.actors.goblin.resistances=['acid'];
+ const bite=s.actors.ankheg.actions.find(a=>a.originalName==='Bite');
+ const request={id:'crit',revision:s.revision,actorId:'ankheg',targetId:'goblin',actionId:bite.id};
+ let calls=0;
+ const n=K.strike(s,request,{confirmed:true,random:()=>calls++===0?.999:0});
+ const event=n.lastEncounterAction;
+ a.equal(event.critical,true);
+ a.equal(calls,4);
+ a.deepEqual(event.damageBreakdown.map(p=>[p.type,p.rolled,p.applied]),[['slashing',17,17],['acid',7,3]]);
+ a.equal(event.damage,20);
+ a.equal(n.actors.goblin.hp,80);
+});
