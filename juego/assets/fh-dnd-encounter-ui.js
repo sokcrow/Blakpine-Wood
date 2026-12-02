@@ -85,11 +85,11 @@
    line.append(trigger);if(recharge)line.append(doc.createTextNode(recharge));host.append(line,panel);return line;
   }
   const timings=[
-   ['action','Acciones','Las acciones del turno de la criatura.'],
-   ['bonus','Acciones adicionales','Solo cuando un rasgo, una acción o un conjuro permite usarlas.'],
-   ['reaction','Reacciones','Se usan cuando ocurre el desencadenante indicado.'],
+   ['action','Acciones'],
+   ['bonus','Acciones adicionales'],
+   ['reaction','Reacciones'],
    ['legendary','Acciones legendarias','Se usan al final del turno de otra criatura, con el coste indicado; se recuperan al inicio del turno propio.'],
-   ['casting','Conjuros con otros tiempos','El tiempo concreto aparece al abrir cada conjuro.']
+   ['casting','Conjuros con otros tiempos']
   ];
   // Estas entradas son pasos adicionales de una acción normal, no alternativas que sustituyen la acción inicial.
   const bonusSteps={
@@ -151,7 +151,6 @@
     if(!timing)return host;
     const group=el('div');group.className='dnd-bestiary-action-group';group.dataset.timing=kind;
     group.setAttribute('role','group');group.setAttribute('aria-label',timing[1]);
-    group.append(el('strong',timing[1]));
     groups.set(kind,group);return group;
    };
    for(const [i,a] of (actor.actions||[]).entries()){
@@ -172,9 +171,11 @@
     if(kind&&ref.text)actionLine(groupFor(kind),ref.name,[ref.name,ref.text,ref.page]);
    }
    UI?.addSpells?.({actor,document:doc,groupFor});
-   for(const [kind,,help] of timings)if(groups.has(kind)){
+   for(const [kind,title,help] of timings){
     const group=groups.get(kind);
-    if(kind!=='action')group.firstChild.after(el('p',help));
+    if(!group||![...group.children].some(child=>!child.hidden&&child.textContent.trim()))continue;
+    if(help)group.prepend(el('p',help));
+    group.prepend(el('strong',title));
     host.append(group);
    }
   }

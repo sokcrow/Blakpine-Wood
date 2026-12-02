@@ -10,7 +10,7 @@ Las defensas físicas condicionadas a ataques no mágicos muestran cada tipo por
 
 ## Lectura de conjuros y curación
 
-Las fichas separan acciones, acciones adicionales, reacciones, legendarias y conjuros con otros tiempos de lanzamiento. Los conjuros se consultan con su CD y modificador, según el perfil de la criatura. El texto abrevia puntos de golpe como PG y presenta el alcance en pies (`ft`). Las curaciones con tirada muestran el rango en verde y exponen el modificador en la ayuda.
+Las fichas separan acciones, acciones adicionales, reacciones, legendarias y conjuros con otros tiempos de lanzamiento. No se muestran encabezados sin opciones concretas. Dentro de cada tiempo de lanzamiento se separan trucos y niveles; cada conjuro tiene su propia entrada y declara si usa un ataque, una salvación, una curación u otra resolución. El tipo de acción, nivel, uso y resolución se consultan en `FHDndCreatureSpellReference.forCreature(ejemplar)`: una entrada por conjuro de criatura, sin tener que interpretar el texto de la ficha. Esta consulta no lanza conjuros ni consume espacios. El texto abrevia puntos de golpe como PG y presenta el alcance en pies (`ft`). Las curaciones con tirada muestran el rango en verde y exponen el modificador en la ayuda.
 
 ## Recargas de acciones
 

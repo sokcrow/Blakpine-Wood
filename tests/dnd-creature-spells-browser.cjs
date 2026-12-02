@@ -21,7 +21,7 @@ const url=process.argv[2]||'http://127.0.0.1:8917/juego/dnd-workbench.html';
     await details.locator(':scope > summary').click();
     return {card,details};
    }
-   const spellButton=(host,timing,id)=>host.locator('[data-timing="'+timing+'"] [data-spell="'+id+'"] button');
+   const spellButton=(host,timing,id)=>host.locator('[data-timing="'+timing+'"] [data-spell="'+id+'"] > .dnd-creature-spell-toggle');
    async function openSpell(card,timing,id,assertion){
     const btn=spellButton(card,timing,id);
     assert.equal(await btn.locator('span').evaluate(el=>getComputedStyle(el).textDecorationLine),'underline');
@@ -35,23 +35,36 @@ const url=process.argv[2]||'http://127.0.0.1:8917/juego/dnd-workbench.html';
    for(const [name,n,usage,timing,id,effect] of [
     ['acólito',6,/Nivel 1 \(3 espacios\)/,'action','sacred-flame',/Destreza CD 12/],
     ['mago',16,/Nivel 5 \(1 espacio\)/,'action','fireball',/Destreza CD 14.*8–48 de fuego/i],
-    ['drow',3,/1 vez al día por conjuro/,'action','faerie-fire',/Destreza CD 11.*ventaja/i]
+    ['drow',3,/1 vez al día/,'action','faerie-fire',/Destreza CD 11.*ventaja/i]
    ]){
     const {card,details}=await open(name),list=card.locator('.dnd-creature-spells');
     assert.equal(await details.locator('[data-spell]').count(),0,'no se duplica la lista en Rasgos');
     assert.equal(await card.locator('[data-spell]').count(),n);
+    const visibleRows=card.locator('.dnd-creature-spell-level > ul > li[data-spell]');
+    assert.equal(await visibleRows.count(),n);
+    assert.equal(await visibleRows.filter({has:p.locator('.dnd-creature-spell-resolution')}).count(),n);
     assert.match((await list.allInnerTexts()).join(' '),usage);
+    const checkRow=spellButton(card,timing,id).locator('..');
+    assert.match(await checkRow.locator('.dnd-creature-spell-resolution').innerText(),/Salvación de Destreza CD (11|12|14)/);
     if(name==='mago'){
      assert.match(await details.innerText(),/Lanzador de nivel 9.*Inteligencia \(\+3\).*CD 14.*\+6 al ataque/);
+     assert.equal(await spellButton(card,'action','fire-bolt').locator('..').getAttribute('data-resolution'),'attack');
+     assert.match(await spellButton(card,'action','fire-bolt').locator('..').innerText(),/Ataque de conjuro \+6/);
+     assert.match(await spellButton(card,'action','magic-missile').locator('..').innerText(),/sin tirada de ataque/);
+     assert.equal(await card.locator('[data-timing="reaction"] [data-level="3"] [data-spell="counterspell"]').count(),1);
+     assert.equal(await card.locator('[data-timing="bonus"] [data-level="2"] [data-spell="misty-step"]').count(),1);
      await openSpell(card,'action','fire-bolt',shows(/Ataque de conjuro: \+6/));
      await openSpell(card,'bonus','misty-step',shows(/30 ft/));
      await openSpell(card,'reaction','counterspell',async detail=>{
       assert.match(await detail.innerText(),/prueba con la característica de lanzamiento/);
       assert.doesNotMatch(await detail.innerText(),/CD 14/);
+      assert.match(await detail.innerText(),/CD es 10 \+ el nivel/);
      });
      await openSpell(card,'reaction','shield',shows(/\+5 a CA/));
     }
     if(name==='acólito'){
+     assert.match(await spellButton(card,'action','cure-wounds').locator('..').innerText(),/Curación/);
+     assert.match(await spellButton(card,'action','thaumaturgy').locator('..').innerText(),/Sin ataque ni salvación/);
      await openSpell(card,'action','cure-wounds',async detail=>{
       const heal=detail.locator('.dnd-healing-range');
       assert.match(await detail.innerText(),/recupera 3–10 PG/i);
@@ -67,7 +80,7 @@ const url=process.argv[2]||'http://127.0.0.1:8917/juego/dnd-workbench.html';
    }
    let {card,details}=await open('deva');
    const longer=card.locator('[data-timing="casting"] .dnd-creature-spells');
-   assert.match(await longer.innerText(),/1 minuto.*1 hora|1 hora.*1 minuto/);
+   assert.match(await longer.innerText(),/1 minuto.*1 hora|1 hora.*1 minuto/s);
    await openSpell(card,'casting','raise-dead',shows(/1 PG/));
    ({card}=await open('gigante de las nubes'));
    await openSpell(card,'action','telekinesis',async detail=>{
