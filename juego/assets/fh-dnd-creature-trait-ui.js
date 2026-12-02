@@ -4,25 +4,16 @@
   const T=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT,C=root.FH_DND_CONTENT_TEXT,R=root.FH_DND_RACE_TEXT;if(!T||!X)return;
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
   const entries=T.entries(actor);if(!entries.length)return;const section=el('details');section.append(el('summary',X.title+' · '+entries.length));
-  for(const t of entries){const row=el('section'),mode=T.status(t.id),ref=X.references[actor.bestiaryId]?.[t.id],aboleth=actor.bestiaryId==='aboleth';
-   const status=t.id==='amphibious'?X.passive:aboleth&&t.id==='probing-telepathy'?X.narrative:aboleth&&t.id==='mucous-cloud'?X.mucusScope:X[mode];
-   row.append(el('strong',ref?.name||X.names[t.id]),el('small',status),el('p',ref?.text||X.copy[t.id]||X.manualHelp));
-   if(ref){const link=el('a',ref.page?X.referenceLabel(ref.page):X.adaptedReference);link.href=ref.url||X.referenceSource+'#page='+ref.page;link.target='_blank';link.rel='noopener noreferrer';row.append(link);}
-   if(aboleth&&t.id==='probing-telepathy')row.append(el('p',X.telepathyHelp));
-   else if(t.id!=='amphibious'&&!(aboleth&&t.id==='mucous-cloud'))row.append(el('p',mode==='manual'?X.manualScope:mode==='supported'?X.automatedScope:X.copy[t.id]||X[mode]));
-   if(t.rule?.hp)row.append(el('p',X.regeneration(t.rule.hp,t.rule.minimumHp,t.rule.blockedBy.map(id=>X.damageTypes[id]||X.holyWater))));if(t.rule?.threshold)row.append(el('p',X.threshold(t.rule.threshold)));if(t.usage)row.append(el('p',X.remaining+': '+T.remaining(actor,t.id)));
-   if(t.spellcasting){const s=t.spellcasting;row.append(el('p',X.dc+' '+s.dc));for(const spell of s.spells)row.append(el('p',(C?.spellNames[spell.id]||X.spellReference)+' · '+X.level+' '+spell.level+(spell.usage?.times?' · '+X.perDay(spell.usage.times):'')));}
-   section.append(row);
-  }section.append(el('small',X.srdAttribution));host.append(section);
-  if(actor.bestiaryId==='aboleth'){const actions=el('details');actions.append(el('summary',X.actionsReference),el('p',X.abolethActionScope));for(const a of X.abolethActions)actions.append(el('h4',a.name),el('p',a.text));host.append(actions);}
+  for(const t of entries){const row=el('section'),ref=X.references[actor.bestiaryId]?.[t.id];row.append(el('strong',ref?.name||X.names[t.id]),el('p',X.combatSummary(t,ref)));if(t.usage)row.append(el('small',X.remaining+': '+T.remaining(actor,t.id)));section.append(row);}host.append(section);
  }
+
  function choose(info){const X=root.FH_DND_CREATURE_TRAIT_TEXT,B=root.FH_DND_BESTIARY_TEXT;return root.confirm(X.legendaryPrompt(B.names[info.target?.bestiaryId]||B.names[info.bestiaryId]||X.title,info.total,info.dc,info.remaining));}
  function turns({host,read,commit,document:doc=host.ownerDocument}){
   const X=root.FH_DND_CREATURE_TRAIT_TEXT,B=root.FH_DND_BESTIARY_TEXT,K=root.FHDndBestiary,state=read();if(!Object.keys(state.actors).length&&state.player.classId==='unassigned')return;
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;},section=el('section');section.className='dnd-creature-turns';section.append(el('h3',X.turns));const t=state.creatureTurns,id=t?.order[t.at]||Object.keys(state.actors)[0]||'player';section.append(el('p',X.round+' '+(t?.round||1)+' · '+(id==='player'?B.self:B.names[state.actors[id]?.bestiaryId])));
   const sunlight=el('input'),water=el('input');sunlight.type=water.type='checkbox';section.append(field(X.sunlight,sunlight),field(X.runningWater,water));
   const button=el('button',t?.active?X.endTurn:X.startTurn);button.type='button';button.onclick=()=>{try{const s=read();commit(K.turn(s,{id:'turn-'+root.crypto.randomUUID(),revision:s.revision,phase:s.creatureTurns?.active?'end':'start',environment:{sunlight:sunlight.checked,runningWater:water.checked}}));}catch{host.dispatchEvent(new CustomEvent('dnd-trait-error',{bubbles:true}));}};section.append(button);host.append(section);
-  const affected=[['player',state.player],...Object.entries(state.actors)].filter(([,a])=>a.mucousCloud);if(affected.length){for(const [key,a] of affected)section.append(el('p',X.mucusActive(key==='player'?B.self:B.names[a.bestiaryId]||key,a.mucousCloud.remainingSeconds)));section.append(el('p',X.timeHelp));const advance=el('button',X.advanceHour);advance.type='button';advance.disabled=!!t?.active;advance.onclick=()=>{try{commit(K.advanceTime(read(),3600));}catch{host.dispatchEvent(new CustomEvent('dnd-trait-error',{bubbles:true}));}};section.append(advance);}
+  const affected=[['player',state.player],...Object.entries(state.actors)].filter(([,a])=>a.mucousCloud);if(affected.length){for(const [key,a] of affected)section.append(el('p',X.mucusActive(key==='player'?B.self:B.names[a.bestiaryId]||key,a.mucousCloud.remainingSeconds)));const advance=el('button',X.advanceHour);advance.type='button';advance.disabled=!!t?.active;advance.onclick=()=>{try{commit(K.advanceTime(read(),3600));}catch{host.dispatchEvent(new CustomEvent('dnd-trait-error',{bubbles:true}));}};section.append(advance);}
  }
  function controls({host,id,read,commit,notice,document:doc=host.ownerDocument}){
   const T=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT,K=root.FHDndBestiary,actor=read().actors[id];view({host,actor,document:doc});

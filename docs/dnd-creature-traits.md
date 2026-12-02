@@ -1,4 +1,6 @@
-# Rasgos de criaturas: reglas consultables y alcance real
+# Rasgos de criaturas: referencia interna y alcance
+
+La interfaz de combate usa ahora resúmenes breves y rangos; las fuentes y descripciones extensas de este documento se mantienen como referencia interna. La conexión de acciones, enfermedades, reloj y diario se describe en `dnd-creature-combat-journal.md`. Los apartados siguientes documentan el estado anterior de #277 y su procedencia.
 
 La primera integración (#276) conservaba 551 registros de rasgos, pero mostraba una ayuda genérica para muchos de ellos. «Resolución del DM» no explicaba al DM qué hacer. Esta corrección sustituye esa ayuda por reglas completas en español y una referencia de procedencia por registro.
 

@@ -8,10 +8,11 @@
  const sheet=typeof module==='object'&&module.exports
   ?require('./fh-dnd-sheet.js'):root.FHDndSheet;
  const capacities=typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):root.FHDndCapacities;
- const api=factory(coordinator,combat,sheet,capacities);
+ const bestiary=typeof module==='object'&&module.exports?require('./fh-dnd-bestiary.js'):root.FHDndBestiary;
+ const api=factory(coordinator,combat,sheet,capacities,bestiary);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndEngine=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(coordinator,combat,sheet,capacities){
+})(typeof globalThis!=='undefined'?globalThis:this,function(coordinator,combat,sheet,capacities,bestiary){
  'use strict';
  // La ficha activa DnD pertenece al reglamento, nunca a recursos/scores Legacy.
  function readStats(player){return sheet.overview(player);}
@@ -37,7 +38,7 @@
   const overhead=doc&&globalThis.FHDndCombatOverhead&&globalThis.FH_DND_OVERHEAD_TEXT?
    globalThis.FHDndCombatOverhead.create({document:doc,ownerId:playerId,text:globalThis.FH_DND_OVERHEAD_TEXT,
     reduced:()=>doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true}):null;
-  let selectedTargetId=null;
+  let selectedTargetId=null,encounterRevision=-1;
   const targetFeedback=doc&&globalThis.FHDndTargetFeedback&&globalThis.FH_DND_TARGET_TEXT?globalThis.FHDndTargetFeedback.create({document:doc,text:globalThis.FH_DND_TARGET_TEXT,readHead:readTargetHead}):null;
   let statsVisible=false;
   function updateOverhead(){
@@ -173,6 +174,7 @@
    host.querySelectorAll('details').forEach((node,index)=>{node.open=!!open[index]});
   }
   function updateHud(){
+   if(state.revision!==encounterRevision){stopEncounter.refresh?.();encounterRevision=state.revision;}
    rollUI?.tick();
    for(const ui of publicRolls.values())ui.tick();
    updateOverhead();
@@ -254,6 +256,9 @@
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
   }
+  function commitCreature(next){if(closed)throw Error('DND_ENGINE_CLOSED');for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}
+  function creatureAction(request){if(closed)throw Error('DND_ENGINE_CLOSED');return commitCreature(bestiary.strike(state,{...request,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??state.revision},{confirmed:true,random}));}
+  function creatureTurn(request){if(closed)throw Error('DND_ENGINE_CLOSED');const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time});commitCreature(next);if(time&&next.creatureTurns.round>round){if(time.view().mode==='rounds')time.endRound();else time.action();save();updateHud();}return state;}
   // Estas tiradas usan el mismo reglamento que ataques y no consumen PE.
   function rollTest(kind,id,dc=12,options={}){
    if(closed||!sheet.valid(state.player))return null;
@@ -389,7 +394,9 @@
   }
   return Object.freeze({
    tick(){if(!closed)updateHud();},
-   attack:requestAttack,targetInfo,rollSave:(id,dc,options)=>rollTest('save',id,dc,options),
+   attack:requestAttack,targetInfo,creatureAction,creatureTurn,
+   addCreature:(monsterId,id)=>commitCreature(bestiary.add(state,monsterId,id)),
+   observeCreature:(monsterId,notes)=>commitCreature(bestiary.recordObservation(state,monsterId,{notes})),rollSave:(id,dc,options)=>rollTest('save',id,dc,options),
    rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
