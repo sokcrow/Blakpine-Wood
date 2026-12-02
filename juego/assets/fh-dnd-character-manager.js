@@ -337,7 +337,7 @@
       expertise:previous?.sheet?.expertise||[],
       attacks:attacksData,activeAttackId:attacksData.some(a=>a.id===previous?.sheet?.activeAttackId)?
        previous.sheet.activeAttackId:attacksData[0]?.id,
-      features:featureData,spellcasting:spellData,
+      features:featureData,spellcasting:spellData,...(previous?.sheet?.inventory?{inventory:previous.sheet.inventory}:{}),
       tools:previous?.sheet?.tools||[],languages:previous?.sheet?.languages||[],
       temporaryHp:previous?.sheet?.temporaryHp||0,
       deathSaves:previous?.sheet?.deathSaves||{successes:0,failures:0},

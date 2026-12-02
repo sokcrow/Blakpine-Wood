@@ -1,0 +1,56 @@
+/* Libro de usos por capacidad. No simula el efecto del conjuro ni modifica el mapa. */
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.FHDndCapacities=api;})(globalThis,function(){
+ 'use strict';const copy=v=>JSON.parse(JSON.stringify(v)),fail=code=>{throw Error(code);};
+ function definitions(character){
+  const f=character.features||{},out=[];
+  const add=(key,id,entry)=>{if(Number.isSafeInteger(entry?.uses)&&entry.uses>0&&['long-rest','short-or-long-rest','initiative-or-rest'].includes(entry.recovery))out.push({key,id,max:entry.uses,recovery:entry.recovery,source:entry.source||null});};
+  for(const [origin,spells]of [['race',f.race?.spells],['background',f.background?.spells],...(f.feats||[]).map(feat=>['feat:'+feat.id,feat.spells])])for(const spell of spells||[])add(origin+':'+spell.id,spell.id,spell);
+  if(f.race?.breath)add('race:breath','breath-weapon',f.race.breath);
+  if(f.race?.feyStep)add('race:fey-step','fey-step',f.race.feyStep);
+  if(f.race?.traits?.includes('raven-queen-blessing'))add('race:raven-queen-blessing','raven-queen-blessing',{uses:1,recovery:'long-rest'});
+  for(const feat of f.feats||[])if(feat.resource)add('feat:'+feat.id,feat.id,feat.resource);
+  const cls=f.class,l=character.level,mod=id=>Math.floor((character.abilities[id]-10)/2),resource=(id,uses,recovery='long-rest')=>add('class:'+id,id,{uses,recovery});
+  for(const [n,uses]of Object.entries(character.spellcasting?.slots||{}))add('class:slot:'+n,'spell-slot-'+n,{uses,recovery:character.spellcasting.recovery||'long-rest'});
+  if(cls){const sp=cls.specific||{},optional=cls.choices?.optionalFeatures||[];
+   if(optional.includes('favored-foe'))resource('favored-foe',2+Math.floor((l-1)/4));
+   if(optional.includes('natures-veil'))resource('natures-veil',2+Math.floor((l-1)/4));
+   if(optional.includes('deft-explorer')&&l>=10)resource('tireless',2+Math.floor((l-1)/4));
+   if(optional.includes('harness-divine-power-cleric'))resource('harness-divine-power',l>=18?3:l>=6?2:1);
+   if(optional.includes('harness-divine-power-paladin'))resource('harness-divine-power',l>=15?3:l>=7?2:1);
+   if(optional.includes('primal-awareness'))for(const [at,id]of [[3,'speak-with-animals'],[5,'beast-sense'],[9,'speak-with-plants'],[13,'locate-creature'],[17,'commune-with-nature']])if(l>=at)resource('primal-awareness-'+id,1);
+
+   if(cls.classId==='barbarian'&&l<20)resource('rage',sp.rage_count);
+   if(cls.classId==='bard')resource('bardic-inspiration',Math.max(1,mod('cha')),l>=5?'short-or-long-rest':'long-rest');
+   if(cls.classId==='cleric'&&l>=2)resource('channel-divinity',sp.channel_divinity_charges,'short-or-long-rest');
+   if(cls.classId==='druid'&&l>=2&&l<20)resource('wild-shape',2,'short-or-long-rest');
+   if(cls.classId==='fighter'){resource('second-wind',1,'short-or-long-rest');if(l>=2)resource('action-surge',sp.action_surges,'short-or-long-rest');if(l>=9)resource('indomitable',sp.indomitable_uses);}
+   if(cls.classId==='monk'&&l>=2)resource('ki',sp.ki_points,'short-or-long-rest');
+   if(cls.classId==='paladin'){resource('lay-on-hands',5*l);resource('divine-sense',Math.max(1,1+mod('cha')));if(l>=3)resource('channel-divinity',1,'short-or-long-rest');}
+   if(cls.classId==='sorcerer'&&l>=2)resource('sorcery-points',sp.sorcery_points);
+   if(cls.classId==='wizard')resource('arcane-recovery',1);
+   if(cls.classId==='artificer'&&l>=7)resource('flash-of-genius',Math.max(1,mod('int')));
+   if(cls.subclassId==='celestial')resource('healing-light',l+1);
+   if(cls.subclassId==='peace')resource('emboldening-bond',2+Math.floor((l-1)/4));
+   if(cls.subclassId==='wild-magic-sorcerer')resource('tides-of-chaos',1);
+   if(cls.subclassId==='bladesinging')resource('bladesong',2+Math.floor((l-1)/4));
+   for(const [n,id]of Object.entries(cls.choices?.arcanum||{}))if(id)resource('arcanum-'+n,1);
+  }
+  return out;
+ }
+ function balances(character){
+  const saved=character.features?.capacityUses||{};
+  return definitions(character).map(d=>{const used=Object.hasOwn(saved,d.key)?saved[d.key]:0;if(!Number.isSafeInteger(used)||used<0||used>d.max)fail('DND_CAPACITY_INVALID');return {...d,used,remaining:d.max-used};});
+ }
+ function spend(character,key,amount=1){
+  const balance=balances(character).find(d=>d.key===key);if(!balance)fail('DND_CAPACITY_INVALID');if(!Number.isSafeInteger(amount)||amount<1)fail('DND_CAPACITY_INVALID');if(balance.remaining<amount)fail('DND_CAPACITY_EMPTY');
+  const next=copy(character);next.features.capacityUses={...(next.features.capacityUses||{}),[key]:balance.used+amount};return next;
+ }
+ function carry(previous,next){const out=copy(next),used={},old=previous.features?.capacityUses||{},pact=previous.spellcasting?.recovery==='short-or-long-rest'&&next.spellcasting?.recovery==='short-or-long-rest';const pactUsed=pact?Object.entries(old).filter(([k])=>k.startsWith('class:slot:')).reduce((n,[,v])=>n+v,0):0;for(const d of definitions(next))used[d.key]=Math.min(d.max,pact&&d.key.startsWith('class:slot:')?pactUsed:old[d.key]||0);out.features={...out.features,capacityUses:used};if(previous.spellcasting?.concentration&&out.spellcasting)out.spellcasting.concentration=copy(previous.spellcasting.concentration);return out;}
+ function recover(character,kind){
+  if(!['short-rest','long-rest','initiative'].includes(kind))fail('DND_CAPACITY_INVALID');
+  const next=copy(character),used={...(next.features?.capacityUses||{})};
+  for(const d of balances(character))if(kind==='long-rest'||kind==='short-rest'&&d.recovery!=='long-rest'||kind==='initiative'&&d.recovery==='initiative-or-rest')used[d.key]=0;
+  next.features={...next.features,capacityUses:used};return next;
+ }
+ return Object.freeze({definitions,balances,spend,recover,carry});
+});

@@ -1,0 +1,90 @@
+/* Razas base 2014. Datos y elecciones puros; no consulta DOM ni fichas ajenas. */
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules,typeof module==='object'&&module.exports?require('./fh-dnd-supplements.js'):root.FHDndSupplements,typeof module==='object'&&module.exports?require('./fh-dnd-origin-culture.js'):root.FHDndOriginCulture);if(typeof module==='object'&&module.exports)module.exports=api;else root.FHDndRaces=api;})(typeof globalThis!=='undefined'?globalThis:this,function(R,S,Culture){
+ 'use strict';
+ const freeze=o=>{if(o&&typeof o==='object'){Object.values(o).forEach(freeze);Object.freeze(o);}return o;};
+ const own=(o,k)=>Object.hasOwn(o,k)?o[k]:null,copy=o=>JSON.parse(JSON.stringify(o)),fail=code=>{throw Error(code);};
+ const languages=freeze(['gith','aquan','common','dwarvish','elvish','giant','gnomish','goblin','halfling','orc','abyssal','celestial','draconic','deep-speech','infernal','primordial','sylvan','undercommon']);
+ const cantrips=freeze(['acid-splash','blade-ward','chill-touch','dancing-lights','fire-bolt','friends','light','mage-hand','mending','message','minor-illusion','poison-spray','prestidigitation','ray-of-frost','shocking-grasp','true-strike']);
+ const dragonAncestries=freeze({black:['acid','dex','line'],blue:['lightning','dex','line'],brass:['fire','dex','line'],bronze:['lightning','dex','line'],copper:['acid','dex','line'],gold:['fire','dex','cone'],green:['poison','con','cone'],red:['fire','dex','cone'],silver:['cold','con','cone'],white:['cold','con','cone']});
+ const elfWeapons=['longsword','shortsword','shortbow','longbow'];
+ const races=freeze({
+  dragonborn:{bonuses:{str:2,cha:1},languages:['common','draconic'],traits:['draconic-ancestry','breath-weapon','damage-resistance']},
+  dwarf:{bonuses:{con:2},speedFt:25,darkvisionFt:60,languages:['common','dwarvish'],weapons:['battleaxe','handaxe','lightHammer','warhammer'],ignoreArmorSpeed:true,resistances:['poison'],traits:['darkvision','dwarven-resilience','dwarven-combat-training','tool-proficiency','stonecunning'],variants:{hill:{bonuses:{wis:1},hpPerLevel:1,traits:['dwarven-toughness']},mountain:{bonuses:{str:2},armor:['light','medium'],traits:['dwarven-armor-training']}}},
+  elf:{bonuses:{dex:2},darkvisionFt:60,languages:['common','elvish'],skills:['perception'],traits:['darkvision','keen-senses','fey-ancestry','trance'],variants:{high:{bonuses:{int:1},weapons:elfWeapons,extraLanguages:1,cantripChoice:true,traits:['elf-weapon-training','high-elf-cantrip']},wood:{bonuses:{wis:1},weapons:elfWeapons,speedFt:35,traits:['elf-weapon-training','mask-of-the-wild']},drow:{bonuses:{cha:1},darkvisionFt:120,weapons:['rapier','shortsword','handCrossbow'],traits:['sunlight-sensitivity','drow-magic','drow-weapon-training']}}},
+  gnome:{bonuses:{int:2},size:'small',speedFt:25,darkvisionFt:60,languages:['common','gnomish'],traits:['darkvision','gnome-cunning'],variants:{forest:{bonuses:{dex:1},traits:['natural-illusionist','speak-with-small-beasts']},rock:{bonuses:{con:1},tools:['tinkers'],traits:['artificers-lore','tinker']}}},
+  halfling:{bonuses:{dex:2},size:'small',speedFt:25,languages:['common','halfling'],traits:['lucky','brave','halfling-nimbleness'],variants:{lightfoot:{bonuses:{cha:1},traits:['naturally-stealthy']},stout:{bonuses:{con:1},resistances:['poison'],traits:['stout-resilience']}}},
+  human:{bonuses:{str:1,dex:1,con:1,int:1,wis:1,cha:1},languages:['common'],extraLanguages:1,traits:[]},
+  'half-elf':{bonuses:{cha:2},darkvisionFt:60,languages:['common','elvish'],extraLanguages:1,abilityChoices:2,skillChoices:2,traits:['darkvision','fey-ancestry','skill-versatility']},
+  'half-orc':{bonuses:{str:2,con:1},darkvisionFt:60,languages:['common','orc'],skills:['intimidation'],traits:['darkvision','menacing','relentless-endurance','savage-attacks']},
+  tiefling:{bonuses:{int:1,cha:2},darkvisionFt:60,languages:['common','infernal'],resistances:['fire'],traits:['darkvision','hellish-resistance','infernal-legacy']}
+ });
+ const manual=freeze(['breath-weapon','stonecunning','fey-ancestry','trance','high-elf-cantrip','mask-of-the-wild','sunlight-sensitivity','drow-magic','gnome-cunning','natural-illusionist','speak-with-small-beasts','artificers-lore','tinker','lucky','brave','halfling-nimbleness','naturally-stealthy','relentless-endurance','savage-attacks','infernal-legacy','dwarven-resilience','stout-resilience']);
+ const catalog=copy(races);Object.assign(catalog,copy(S.races),{'custom-lineage':{source:'tasha',pdfPage:10,bonuses:{},customLineage:true,sizeChoices:['small','medium'],languages:['common'],extraLanguages:1,traits:['custom-lineage']}});
+ for(const [id,variants]of Object.entries(S.variants)){catalog[id].variants={...(catalog[id].variants||{}),...copy(variants)};if(id==='tiefling')catalog[id].optionalVariants=true;}
+ catalog.human.variants={'variant-human':{replaceBonuses:true,bonuses:{},abilityChoices:2,abilityAllowed:R.abilities,maxAbility:20,skillChoices:1,featSlots:1,traits:['variant-human']}};catalog.human.optionalVariants=true;
+ freeze(catalog);
+ function options(speciesId,subraceId,c={},validateCulture=false){
+  const base=own(catalog,speciesId);if(!base)fail('DND_RACE_UNKNOWN');
+  const variant=base.variants?(subraceId?own(base.variants,subraceId):base.optionalVariants?{}:null):{};
+  if(!variant)fail(base.optionalVariants&&subraceId?'DND_SUBRACE_INVALID':'DND_SUBRACE_REQUIRED');if(!base.variants&&subraceId)fail('DND_SUBRACE_INVALID');
+  const result={edition:'2014',source:variant.source||base.source||'phb-2014',pdfPage:variant.pdfPage||base.pdfPage||null,speciesId,subraceId:subraceId||null,size:base.size||'medium',speedFt:variant.speedFt??base.speedFt??30,darkvisionFt:variant.darkvisionFt??base.darkvisionFt??0,hpPerLevel:variant.hpPerLevel||0,ignoreArmorSpeed:base.ignoreArmorSpeed===true,bonuses:variant.replaceBonuses?{...variant.bonuses}:{...base.bonuses,...variant.bonuses}};
+  for(const key of ['languages','skills','tools','weapons','armor','resistances','traits'])result[key]=[...new Set([...(base[key]||[]),...(variant[key]||[])])];
+  result.traits=result.traits.filter(id=>!(variant.removeTraits||[]).includes(id));
+  for(const key of ['extraLanguages','abilityChoices','skillChoices','toolChoices'])result[key]=variant[key]??base[key]??0;
+  for(const key of ['flexibleAbilities','maxAbility','sizeChoices','creatureType','countsAs','naturalArmor','naturalAttacks','climbFt','swimFt','seasonChoice','spellAbilityChoice','spellList','cantripChoices','trainingChoice','tranceTraining','customLineage','featSlots','abilityAllowed'])result[key]=copy(variant[key]??base[key]??null);
+  if(result.sizeChoices?.includes(c.size))result.size=c.size;result.creatureType=result.creatureType||'humanoid';result.toolChoices=speciesId==='dwarf'?1:result.toolChoices;result.toolAllowed=variant.toolAllowed||base.toolAllowed||['smiths','brewers','masons'];result.cantripChoice=variant.cantripChoice===true;
+  if(result.trainingChoice){result.skillChoices=c.trainingKind==='tool'?0:1;result.toolChoices=c.trainingKind==='tool'?1:0;result.toolAllowed=S.tools;}
+  if(result.tranceTraining){if(c.trainingKind==='tool'&&S.tools.includes(c.trainingId))result.tools.push(c.trainingId);if(c.trainingKind==='weapon'&&S.trainingWeapons.includes(c.trainingId))result.weapons.push(c.trainingId);}
+  if(result.customLineage){result.darkvisionFt=c.variableTrait==='darkvision'?60:0;result.skillChoices=c.variableTrait==='skill'?1:0;result.featSlots=1;result.maxAbility=20;}
+  if(c.originMode==='tasha'&&!result.flexibleAbilities&&!result.customLineage){result.customizedOrigin=true;result.maxAbility=20;}
+  return Culture.apply(result,c,validateCulture);
+ }
+ function abilityBonuses(race,c={},validate=true){
+  let bonus={...race.bonuses};
+  if(race.customLineage){if(validate&&!R.abilities.includes(c.plusTwo))fail('DND_TASHA_ABILITY_CHOICES');return R.abilities.includes(c.plusTwo)?{[c.plusTwo]:2}:{};}
+  if(race.customizedOrigin){
+   const values=Object.values(bonus);for(let i=0;i<race.abilityChoices;i++)values.push(1);
+   const targets=c.originAbilities||[];
+   if(validate&&(targets.length!==values.length||new Set(targets).size!==targets.length||!targets.every(id=>R.abilities.includes(id))))fail('DND_TASHA_ABILITY_CHOICES');
+   bonus={};values.forEach((n,i)=>{if(R.abilities.includes(targets[i]))bonus[targets[i]]=n;});return bonus;
+  }
+  if(race.flexibleAbilities){
+   if(c.bonusMode==='three-one'){if(validate)choose(c.abilities||[],3,R.abilities,'DND_RACE_FLEXIBLE_ABILITIES');for(const id of c.abilities||[])if(R.abilities.includes(id))bonus[id]=(bonus[id]||0)+1;}
+   else {if(validate&&((c.bonusMode&&c.bonusMode!=='two-one')||!R.abilities.includes(c.plusTwo)||!R.abilities.includes(c.plusOne)||c.plusTwo===c.plusOne||(c.abilities||[]).length))fail('DND_RACE_FLEXIBLE_ABILITIES');if(R.abilities.includes(c.plusTwo))bonus[c.plusTwo]=(bonus[c.plusTwo]||0)+2;if(R.abilities.includes(c.plusOne))bonus[c.plusOne]=(bonus[c.plusOne]||0)+1;}
+  }else {if(validate)choose(c.abilities||[],race.abilityChoices,race.abilityAllowed||R.abilities.filter(id=>id!=='cha'),'DND_RACE_ABILITIES_INVALID');for(const id of c.abilities||[])if(R.abilities.includes(id))bonus[id]=(bonus[id]||0)+1;}
+  return bonus;
+ }
+ // Validation of an early step may defer attributes/skills chosen in later steps.
+ function deferred(input,{abilities=false,skills=false}={}){const c={...input.raceChoices},race=options(input.speciesId,input.subraceId,c);if(abilities){if(race.customLineage)c.plusTwo='str';if(race.customizedOrigin)c.originAbilities=R.abilities.slice(0,Object.keys(race.bonuses).length+race.abilityChoices);c.abilities=race.flexibleAbilities?[]:(race.abilityAllowed||R.abilities.filter(id=>id!=='cha')).slice(0,race.abilityChoices);if(race.flexibleAbilities)Object.assign(c,{bonusMode:'two-one',plusTwo:'str',plusOne:'dex'});}if(skills)c.skills=R.skillIds.slice(0,race.skillChoices);return {...input,raceChoices:c};}
+ function choose(values,count,allowed,code){if(!Array.isArray(values)||values.length!==count||new Set(values).size!==values.length||!values.every(id=>allowed.includes(id)))fail(code);return values;}
+ function resolve(input,{level=1}={}){
+  if(!Number.isSafeInteger(level)||level<1||level>20)fail('DND_LEVEL_INVALID');
+  const c=input.raceChoices||{},race=options(input.speciesId,input.subraceId,c,true);race.bonuses=abilityBonuses(race,c);if(c.originMode&&!['standard','tasha'].includes(c.originMode))fail('DND_TASHA_ABILITY_CHOICES');if(race.customLineage&&!['skill','darkvision'].includes(c.variableTrait))fail('DND_TASHA_VARIABLE_TRAIT');
+  if(race.sizeChoices){if(!race.sizeChoices.includes(c.size))fail('DND_RACE_SIZE_REQUIRED');race.size=c.size;}
+  if(race.seasonChoice){if(!S.seasons.includes(c.season))fail('DND_RACE_SEASON_REQUIRED');race.season=c.season;}
+  if(race.spellAbilityChoice&&!['int','wis','cha'].includes(c.spellAbility))fail('DND_RACE_SPELL_ABILITY');
+  if(race.trainingChoice&&!['skill','tool'].includes(c.trainingKind))fail('DND_RACE_TRAINING_REQUIRED');
+  if(race.tranceTraining&&!(c.trainingKind==='weapon'&&S.trainingWeapons.includes(c.trainingId)||c.trainingKind==='tool'&&S.tools.includes(c.trainingId)))fail('DND_RACE_TRAINING_REQUIRED');
+  race.languages.push(...choose(c.languages||[],race.extraLanguages,languages.filter(id=>!race.languages.includes(id)),'DND_RACE_LANGUAGES_INVALID'));
+  race.skills.push(...choose(c.skills||[],race.skillChoices,R.skillIds,'DND_RACE_SKILLS_INVALID'));
+  const chosenTools=choose(c.tools||[],race.toolChoices,race.toolAllowed,'DND_RACE_TOOLS_INVALID');race.tools.push(...chosenTools.filter(id=>!id.startsWith('weapon:')));race.weapons=[...new Set([...race.weapons,...chosenTools.filter(id=>id.startsWith('weapon:')).map(id=>id.slice(7))])];
+  race.spells=[];
+  const spell=(id,ability,minLevel=1,spellLevel=0,uses=null)=>{if(level>=minLevel)race.spells.push({id,ability,spellLevel,uses,recovery:uses?'long-rest':null,resolution:'dm'});};
+  if(race.cantripChoice){if(!cantrips.includes(c.cantrip))fail('DND_RACE_CANTRIP_INVALID');spell(c.cantrip,'int');}
+  if(race.cantripChoices){if(!race.cantripChoices.includes(c.cantrip))fail('DND_RACE_CANTRIP_INVALID');spell(c.cantrip,c.spellAbility);}
+  for(const s of race.spellList||[]){if(level>=s.minLevel){const ability=s.ability==='choice'?c.spellAbility:s.ability;race.spells.push({...s,ability,resolution:'dm'});}}
+  if(input.speciesId==='dragonborn'){
+   const ancestry=own(dragonAncestries,c.ancestry);if(!ancestry)fail('DND_DRAGON_ANCESTRY_REQUIRED');
+   const [damageType,save,shape]=ancestry;race.ancestry=c.ancestry;race.resistances=[damageType];
+   race.breath={damageType,save,shape,rangeFt:shape==='line'?30:15,widthFt:shape==='line'?5:null,damageCount:level>=16?5:level>=11?4:level>=6?3:2,damageDie:6,dcAbility:'con',uses:1,recovery:'short-or-long-rest',resolution:'dm'};
+  }
+  if(input.speciesId==='elf'&&input.subraceId==='drow'){spell('dancing-lights','cha');spell('faerie-fire','cha',3,1,1);spell('darkness','cha',5,2,1);}
+  if(input.speciesId==='gnome'&&input.subraceId==='forest')spell('minor-illusion','int');
+  if(input.speciesId==='tiefling'&&!race.spellList){spell('thaumaturgy','cha');spell('hellish-rebuke','cha',3,2,1);spell('darkness','cha',5,2,1);}
+  if(race.seasonChoice)race.feyStep={rangeFt:30,uses:1,recovery:'short-or-long-rest',action:'bonus',season:race.season,effect:level>=3?copy(S.seasonEffects[race.season]):null,dcAbility:'cha',resolution:'dm'};
+  race.manualTraits=race.traits.filter(id=>manual.includes(id)||race.source!=='phb-2014');
+  return race;
+ }
+ function spellcasting(race,scores,level){return race.spells.map(s=>({...s,dc:8+R.modifier(scores[s.ability])+R.proficiency(level),attackBonus:R.modifier(scores[s.ability])+R.proficiency(level)}));}
+ return freeze({version:'phb-2014-races-v1',races,catalog,languages,cantrips,dragonAncestries,options,abilityBonuses,deferred,resolve,spellcasting,copy});
+});

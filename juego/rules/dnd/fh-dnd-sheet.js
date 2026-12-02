@@ -3,10 +3,10 @@
  */
 (function(root,factory){
  'use strict';
- const api=factory(typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules);
+ const api=factory(typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules,typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):root.FHDndCapacities);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndSheet=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(rules){
+})(typeof globalThis!=='undefined'?globalThis:this,function(rules,capacities){
  'use strict';
  const ABILITIES=Object.freeze(['str','dex','con','int','wis','cha']);
  const SKILLS=Object.freeze({
@@ -21,13 +21,13 @@
  const proficiency=rules.proficiency;
  const profBonus=(sheet,kind,id)=>rules.proficiencyFor({level:sheet.level,mode:
   kind==='save'?(sheet.saveProficiencies.includes(id)?'trained':'none'):
-   kind==='skill'?(sheet.expertise.includes(id)?'expertise':sheet.skillProficiencies.includes(id)?'trained':'none'):'none'});
+   kind==='skill'?(sheet.expertise.includes(id)?'expertise':sheet.skillProficiencies.includes(id)?'trained':sheet.features?.class?.jackOfAllTrades?'half':'none'):sheet.features?.class?.jackOfAllTrades?'half':'none'});
  function bonus(sheet,kind,id){
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
   const ability=kind==='skill'?SKILLS[id]:id;
   if(!ABILITIES.includes(ability)||kind==='skill'&&!Object.hasOwn(SKILLS,id)||
    !['skill','save','ability'].includes(kind))throw Error('DND_TEST_INVALID');
-  return modifier(sheet.abilities[ability])+(kind==='ability'?0:profBonus(sheet,kind,id));
+  return modifier(sheet.abilities[ability])+profBonus(sheet,kind,id);
  }
  function rollD20({advantage=false,disadvantage=false,random=Math.random}={}){
   if(typeof random!=='function')throw Error('DND_RANDOM_INVALID');
@@ -55,7 +55,7 @@
    speedFt=30,hitDice,saveProficiencies=[],skillProficiencies=[],
    expertise=[],attacks,activeAttackId=attacks?.[0]?.id,
    backgroundId='custom',speciesId='custom',temporaryHp=0,
-   spellcasting=null,features={},tools=[],languages=[],
+   spellcasting=null,features={},tools=[],languages=[],inventory,
    deathSaves={successes:0,failures:0},conditions=[],exhaustion=0,
    senses={},heroicInspiration=false}=input;
   if(typeof name!=='string'||!name.trim()||name.length>100||
@@ -73,7 +73,7 @@
    saveProficiencies:clone(saveProficiencies),skillProficiencies:clone(skillProficiencies),
    expertise:clone(expertise),tools:clone(tools),languages:clone(languages),
    hp,maxHp,temporaryHp,armorClass,speedFt,hitDice:clone(hitDice),
-   attacks:clone(attacks),activeAttackId,features:clone(features),
+   attacks:clone(attacks),activeAttackId,features:clone(features),...(inventory!==undefined?{inventory:clone(inventory)}:{}),
    spellcasting:clone(spellcasting),deathSaves:clone(deathSaves),
    conditions:clone(conditions),exhaustion,senses:clone(senses),heroicInspiration};
   if(!valid(p))throw Error('DND_CHARACTER_INPUT_INVALID');
@@ -113,6 +113,13 @@
    senses:{darkvisionFt:0},heroicInspiration:false
   };
  }
+ function validInventory(value){
+  return !!value&&value.version===1&&Array.isArray(value.items)&&value.items.length<=500&&
+   value.items.every(i=>i&&typeof i.id==='string'&&/^[a-zA-Z][a-zA-Z0-9-]{0,79}$/.test(i.id)&&int(i.quantity,0,100000)&&Array.isArray(i.sources)&&i.sources.every(s=>['class','background'].includes(s)))&&
+   new Set(value.items.map(i=>i.id)).size===value.items.length&&value.coins&&
+   ['cp','sp','ep','gp','pp'].every(k=>int(value.coins[k],0,100000000));
+ }
+ function validCapacityUses(p){if(p?.features?.capacityUses===undefined)return true;if(!capacities||!p.features.capacityUses||Array.isArray(p.features.capacityUses)||typeof p.features.capacityUses!=='object')return false;try{return Object.values(p.features.capacityUses).every(n=>Number.isSafeInteger(n)&&n>=0)&&!!capacities.balances(p);}catch{return false;}}
  function valid(p){
   return p&&p.kind==='dnd-character-2024-v1'&&p.rules==='srd-5.2.1'&&
    typeof p.classId==='string'&&int(p.level,1,20)&&
@@ -132,7 +139,8 @@
    int(p.hitDice.available,0,p.hitDice.total)&&
    p.deathSaves&&int(p.deathSaves.successes,0,3)&&int(p.deathSaves.failures,0,3)&&
    Array.isArray(p.conditions)&&int(p.exhaustion,0,6)&&
-   (p.spellcasting===null||typeof p.spellcasting==='object');
+   (p.inventory===undefined||validInventory(p.inventory))&&
+   (p.spellcasting===null||typeof p.spellcasting==='object')&&validCapacityUses(p);
  }
  // One damage descriptor serves weapons, configured traits and configured spells.
  function damageRange({damageCount,damageDie,damageBonus=0}={}){
@@ -146,10 +154,12 @@
   if(!weapon)throw Error('DND_WEAPON_UNKNOWN');
   const ability=weapon.finesse===true?(sheet.abilities.dex>sheet.abilities.str?'dex':'str'):weapon.ability;
   const m=modifier(sheet.abilities[ability]);
-  const damageBonus=offHand&&weapon.offHandModifier!==true?Math.min(0,m):m;
+  const styles=[...(sheet.features?.class?.styles||[]),...(sheet.features?.feats||[]).map(f=>f.style)],twoWeapon=styles.includes('two-weapon-fighting');
+  const dueling=styles.includes('dueling')&&weapon.ranged!==true&&!weapon.natural&&!weapon.twoHanded&&sheet.activeAttackId===id;
+  const damageBonus=(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);
   return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
-   magical:weapon.magical===true,disadvantage:weapon.heavy===true&&sheet.abilities[weapon.ranged===true?'dex':'str']<13,
-   attackBonus:m+(weapon.proficient?proficiency(sheet.level):0),
+   magical:weapon.magical===true,disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
+   attackBonus:m+(weapon.proficient?proficiency(sheet.level):0)+(styles.includes('archery')&&weapon.ranged===true?2:0),
    damageBonus,damageCount:weapon.damageCount,damageDie:weapon.damageDie,
    range:damageRange({...weapon,damageBonus}),
    offHand:!offHand&&weapon.light===true?attack(sheet,id,{offHand:true}):null,
@@ -172,15 +182,15 @@
   return Object.freeze({name:sheet.name||'Personaje',classId:sheet.classId,level:sheet.level,backgroundId:sheet.backgroundId,
    abilities:Object.fromEntries(ABILITIES.map(id=>[id,{score:sheet.abilities[id],modifier:modifier(sheet.abilities[id])}])),
    proficiency:proficiency(sheet.level),armorClass:sheet.armorClass,
-   initiative:modifier(sheet.abilities.dex),speedFt:sheet.speedFt,
+   initiative:modifier(sheet.abilities.dex)+(sheet.features?.feats||[]).reduce((n,f)=>n+(f.initiative||0),0),speedFt:sheet.speedFt,
    hp:sheet.hp,maxHp:sheet.maxHp,temporaryHp:sheet.temporaryHp,
    hitDice:{...sheet.hitDice},
    saves:Object.fromEntries(ABILITIES.map(id=>[id,bonus(sheet,'save',id)])),
    skills:Object.fromEntries(Object.keys(SKILLS).map(id=>[id,bonus(sheet,'skill',id)])),
-   passivePerception:10+bonus(sheet,'skill','perception'),
+   passivePerception:10+bonus(sheet,'skill','perception')+(sheet.features?.feats||[]).reduce((n,f)=>n+(f.passive||0),0),passiveInvestigation:10+bonus(sheet,'skill','investigation')+(sheet.features?.feats||[]).reduce((n,f)=>n+(f.passive||0),0),
    attacks:sheet.attacks.map(w=>attack(sheet,w.id)),
-   damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
+   ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
  return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,rollD20,testD20,
-  createCharacter,createUnassigned,createPilot,valid,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
+  createCharacter,createUnassigned,createPilot,valid,validInventory,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });

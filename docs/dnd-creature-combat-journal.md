@@ -1,0 +1,35 @@
+# Combate de criaturas y diario
+
+La ficha de combate presenta efectos breves y rangos de daño. Los enlaces a PDFs, los párrafos de referencia, los estados de implementación y la atribución extensa salen de la pantalla de juego. El material completo y su crédito se mantienen en `dnd-creature-traits.md` y en los datos de referencia. Los ajustes de PG quedan plegados.
+
+El rango visible procede de las mismas expresiones que resuelven el daño. Tentáculo del aboleth: 7–17; cola: 8–23; sus tres tentáculos: 21–51. Se conservan los dados internamente, los componentes, críticos, resistencias y PG temporales. Se admiten daños fijos, como el 1 de un murciélago.
+
+## Acciones conectadas
+
+El resolutor ejecuta los multiataques compuestos exclusivamente por ataques directos: 84 de los 148 registros de multiataque del catálogo. Cada golpe tira, impacta y aplica daño por separado. Un objetivo a cero no recibe los golpes restantes. Se rechazan las peticiones repetidas y los multiataques que contienen capacidades aún no modeladas, antes de ejecutar un fragmento.
+
+El tentáculo del aboleth hace su salvación de CON CD 14 automáticamente después de impactar. Si falla, registra su enfermedad. Transcurrido un minuto bloquea curación fuera del agua; cada diez minutos en seco aplica el ácido por el cálculo compartido. Estar sumergido o humedecer la piel evita ese daño. Curar elimina la enfermedad antes de restaurar PG; Restablecimiento menor la cura antes de activarse, o después si se lanza con espacio de nivel 6 o superior. Las inmunidades a enfermedades de paladín y monje se respetan.
+
+Nube mucosa reacciona a un impacto cuerpo a cuerpo contra un aboleth sumergido cuando el contexto sitúa al atacante a 1,5 m o menos. Resuelve CON CD 14 y duración sin pedir otra salvación manual. El control de contacto continúa disponible para contactos sin ataque. El encuentro sin posiciones confirma la distancia; no se deduce geometría inexistente.
+
+`FHDndEngine` conecta incorporación, acciones y turnos de criaturas con el estado y guardado de la sesión. Los inicios de turno usan la regeneración compartida. El reloj de juego hace progresar las enfermedades al moverse, esperar o terminar una ronda, con un solo descuento por ronda. Los cambios refrescan el diario del menú de jugador.
+
+## Diario
+
+Cuando una criatura ejecuta un ataque contra el jugador, se registra esa acción y su rango bajo su especie. El diario permite guardar notas personales. No incorpora CA ni el resto de la ficha oculta. Guarda sus observaciones en el estado D&D v1; las anotaciones y los rangos nuevos se validan. La ficha del creador no elimina las enfermedades de la partida al restaurarse.
+
+## Límites
+
+Esta entrega conecta las mecánicas descritas con la sesión del motor. No crea modelos 3D, spawns ni una IA que decida cuándo atacar. El puerto de ataques del mapa aún está limitado al blanco de entrenamiento. Las acciones de criaturas se ejecutan por los comandos de sesión y en la mesa del DM; esto no se presenta como combate automático de enemigos colocados en el mapa.
+
+Los otros 64 multiataques, Esclavizar y acciones legendarias todavía necesitan implementación específica. Tampoco se automatizan todos los 152 tipos de rasgo por sustituir sus descripciones. La respiración restringida queda guardada; la asfixia sigue pendiente. No se alteran permisos de campaña ni se habilita autoridad de DM en el menú del jugador.
+
+## Validación
+
+64/64 pruebas específicas de combate, rasgos, conjuros, reloj y sesión aprobadas. Incluyen el rango, daño fijo, multiataques, no repetición, enfermedad, curas, inmunidad, persistencia, registro del diario, ejecución desde la sesión y regeneración sin doble descuento temporal. Todos los componentes de daño del catálogo producen rangos válidos.
+
+Revisión A: PASS en transacciones, validación, duración y persistencia comprobadas. Revisión B: PASS en uso de los resolutores y reloj compartidos y separación de texto. NEEDS WORK en los límites enumerados arriba. Se conservan HUD HP/CA, mapas v1, Legacy/Moon, colisiones, sprites y reglas de acceso existentes.
+
+Batería D&D/portal: 289/290 aprobadas. Permanece el fallo previo del catálogo opcional del editor en `tests/dnd-medieval-editor-catalog.test.cjs`. Se actualizó la aserción de caché del motor al nuevo recurso; la comprobación del orden de carga sigue activa. Sintaxis y `git diff --check` aprobados.
+
+Chrome sobre el commit publicado: rangos 7–17, 8–23 y 21–51; rasgos del aboleth breves y sin enlaces. El trol regeneró de 74 a 84 PG al iniciar su turno. Un multiataque del aboleth le causó 36 de daño (84 → 48 PG) y aplicó la enfermedad del tentáculo automáticamente. Tras recargar se conservaron los 48 PG y la enfermedad.

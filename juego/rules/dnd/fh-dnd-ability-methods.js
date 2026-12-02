@@ -1,0 +1,29 @@
+/* Generación de características base; los aumentos de origen se aplican después. */
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules);if(typeof module==='object'&&module.exports)module.exports=api;else root.FHDndAbilityMethods=api;})(typeof globalThis!=='undefined'?globalThis:this,function(R){
+ 'use strict';
+ const fail=code=>{throw Error(code);},integer=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
+ function result(dice){
+  if(!Array.isArray(dice)||dice.length!==4||!dice.every(n=>integer(n,1,6)))fail('DND_ABILITY_DICE_INVALID');
+  const discardIndex=dice.indexOf(Math.min(...dice));
+  return {dice:[...dice],discardIndex,value:dice.reduce((a,b)=>a+b,0)-dice[discardIndex]};
+ }
+ function generate(random=Math.random){
+  if(typeof random!=='function')fail('DND_RANDOM_INVALID');
+  return Array.from({length:6},()=>result(Array.from({length:4},()=>{const n=random();if(typeof n!=='number'||!Number.isFinite(n)||n<0||n>=1)fail('DND_RANDOM_INVALID');return 1+Math.floor(n*6);})))
+ }
+ function validate(scores,method,options={}){
+  if(method==='point-buy'||method==='standard-array')return R.abilityBudget(scores,method);
+  if(!scores||!R.abilities.every(k=>integer(scores[k],1,method==='custom'?30:18)))fail('DND_CUSTOM_ABILITIES_INVALID');
+  if(method==='custom'){
+   if(typeof options.customNote!=='string'||!options.customNote.trim()||options.customNote.trim().length>300)fail('DND_CUSTOM_NOTE_REQUIRED');
+   return {spent:null,remaining:0,authority:'dm-agreement',authenticated:false};
+  }
+  if(method!=='rolled-4d6')fail('DND_ABILITY_METHOD_INVALID');
+  const rolls=options.rolls;if(!Array.isArray(rolls)||rolls.length!==6)fail('DND_ABILITY_ROLLS_REQUIRED');
+  const totals=rolls.map(row=>{const checked=result(row?.dice);if(row.discardIndex!==checked.discardIndex||row.value!==checked.value)fail('DND_ABILITY_DICE_INVALID');return checked.value;});
+  const sorted=a=>a.slice().sort((a,b)=>a-b).join(',');
+  if(sorted(R.abilities.map(k=>scores[k]))!==sorted(totals))fail('DND_ABILITY_ASSIGNMENT_INVALID');
+  return {spent:null,remaining:0,rolls:rolls.map(row=>result(row.dice))};
+ }
+ return Object.freeze({generate,result,validate,methods:Object.freeze(['point-buy','rolled-4d6','standard-array','custom'])});
+});
