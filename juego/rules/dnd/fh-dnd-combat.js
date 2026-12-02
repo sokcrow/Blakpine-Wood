@@ -6,10 +6,11 @@
  'use strict';
  const sheet=typeof module==='object'&&module.exports?require('./fh-dnd-sheet.js'):root.FHDndSheet;
  const rules=typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules;
- const api=factory(sheet,rules);
+ const traits=typeof module==='object'&&module.exports?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits;
+ const api=factory(sheet,rules,traits);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndCombat=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(sheet,rules){
+})(typeof globalThis!=='undefined'?globalThis:this,function(sheet,rules,traits){
  'use strict';
  const integer=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
  const nonempty=v=>typeof v==='string'&&v.trim().length>0;
@@ -39,7 +40,7 @@
    integer(v.attackBonus,-100,100)&&integer(v.damageBonus,-100,100)&&
    integer(v.damageDie,2,100)&&integer(v.damageCount,1,20)&&damageTypes.includes(v.damageType)&&
    ['resistances','vulnerabilities','immunities'].every(key=>Array.isArray(v[key])&&
-    v[key].every(x=>damageTypes.includes(x)));
+    v[key].every(x=>damageTypes.includes(x)))&&(!traits||traits.valid(v));
  }
  function initialState(player=null){
   const chosen=player===null?sheet.createUnassigned():player;
@@ -51,7 +52,7 @@
   return plain(state)&&integer(state.revision,0,Number.MAX_SAFE_INTEGER)&&
    integer(state.actionSequence,0,Number.MAX_SAFE_INTEGER)&&
    Number.isFinite(state.lastPlayerMinute)&&sheet.valid(state.player)&&
-   plain(state.actors)&&Object.entries(state.actors).every(([id,actor])=>nonempty(id)&&
+   plain(state.actors)&&(!traits||traits.validEncounter(state))&&Object.entries(state.actors).every(([id,actor])=>nonempty(id)&&
     (validCombatant(actor)||sheet.valid(actor)));
  }
  function validTrainingTarget(v){
@@ -97,6 +98,26 @@
   if(!ignoreResistance&&([...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
   if((target.vulnerabilities||[]).includes(type))amount*=2;return amount;
  }
+ function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,random=Math.random}={}){
+  if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
+  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage,dis=disadvantage||flags.disadvantage,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
+  const roll=dice.length===1?dice[0]:adv?Math.max(...dice):Math.min(...dice),bonus=sheet.valid(target)?sheet.bonus(target,'save',ability):target.saveBonuses?.[ability]??rules.modifier(target.abilities[ability]);
+  let success=roll+bonus>=dc,legendaryUsed=false;
+  if(!success&&(legendaryResistance||traits?.remaining(target,'legendary-resistance')>0&&typeof chooseLegendary==='function'&&chooseLegendary({roll,total:roll+bonus,dc,remaining:traits.remaining(target,'legendary-resistance')})===true)){if(!traits?.get(target,'legendary-resistance'))throw Error('DND_TRAIT_INVALID');traits.use(target,'legendary-resistance');success=true;legendaryUsed=true;}
+  return {dice,roll,bonus,dc,success,legendaryUsed};
+ }
+ // One typed damage pipeline for encounter attacks, spells and explicit DM damage.
+ function resolveDamage(target,packets,{critical=false,holyWater=false,random=Math.random,...properties}={}){
+  if(!validCombatant(target)&&!sheet.valid(target)||!Array.isArray(packets)||packets.length>100||!packets.every(p=>damageTypes.includes(p.type)&&integer(p.amount,0,1000000)))throw Error('DND_DAMAGE_INVALID');
+  const next=JSON.parse(JSON.stringify(target)),types=[];let damage=0,healing=0;
+  for(const packet of packets){if(traits?.absorption(next,packet.type)){if(traits.mayHeal(next)){const gain=Math.min(packet.amount,next.maxHp-next.hp);next.hp+=gain;healing+=gain;}continue;}
+   const amount=mitigateDamage(next,packet.amount,packet.type,{...properties,ignoreResistance:packet.ignoreResistance===true});if(amount>0)types.push(packet.type);damage+=amount;
+  }
+  const pools=absorbDamage(next,damage);next.hp=pools.hp;next.temporaryHp=pools.temporaryHp;
+  const survival=traits?.afterDamage(next,target,{amount:damage,types,critical,holyWater},sides=>rollDie(sides,random))||null;
+  if(damage&&next.spellcasting?.concentration){if(next.hp===0||!savingThrow(next,'con',Math.max(10,Math.floor(damage/2)),{random}).success)next.spellcasting.concentration=null;}
+  return {target:next,damage,healing,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival};
+ }
  function validRolls(values,number,sides){
   return Array.isArray(values)&&values.length===number&&values.every(n=>integer(n,1,sides));
  }
@@ -136,5 +157,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,attackProfile,absorbDamage,mitigateDamage,evaluate});
+  validCombatant,validTrainingTarget,rollDie,attackProfile,absorbDamage,mitigateDamage,savingThrow,resolveDamage,evaluate});
 });
