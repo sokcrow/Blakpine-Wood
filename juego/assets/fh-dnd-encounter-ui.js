@@ -49,7 +49,7 @@
    return line;
   }
   const actionText=root.FH_DND_BESTIARY_ACTION_TEXT;
-  function actionLine(host,label,reference,automaticAttackBonus){
+  function actionLine(host,label,reference,automaticAttackBonus,magical=false){
    const line=el('p');
    if(!reference){line.textContent=label;host.append(line);return line;}
    const [name,body]=reference,trigger=el('button',label),panel=el('div');
@@ -62,7 +62,11 @@
     if(panel.hidden&&!panel.firstChild){
      const qualifier=name.match(/\(([^()]+)\)$/)?.[1];
      if(qualifier&&name!==label)panel.append(el('p',qualifier[0].toUpperCase()+qualifier.slice(1)+'.'));
-     for(const paragraph of body.split('\n'))panel.append(el('p',paragraph));
+     for(const paragraph of body.split('\n')){
+      const prose=el('p');
+      if(damageUI?.appendReference)damageUI.appendReference(prose,paragraph,{magical});else prose.textContent=paragraph;
+      panel.append(prose);
+     }
      const sourceAttack=body.match(/([+−-]\d+) a impactar/);
      if(sourceAttack&&Number(sourceAttack[1].replace('−','-'))!==automaticAttackBonus&&Number.isFinite(automaticAttackBonus)){
       const bonus=(automaticAttackBonus<0?'':'+')+automaticAttackBonus;
@@ -83,7 +87,7 @@
      try{plan=B.attackPlan(actor,a.id);count=' · '+X.attackCount(plan.length);}catch{plan=[];}
     }
     const parts=B.rangeByType(actor,plan),overall=B.damageRange(plan.flatMap(item=>B.damageParts(actor,item)));
-    const line=actionLine(host,label,reference,a.attack_bonus);
+    const line=actionLine(host,label,reference,a.attack_bonus,TR.magicAttack(actor)||a.magical===true);
     if(parts.length)line.append(doc.createTextNode(count+' · '+(parts.length>1?'Total ':'')+X.range(overall)));
     rangeLines(line,parts,parts.length>1);
    }

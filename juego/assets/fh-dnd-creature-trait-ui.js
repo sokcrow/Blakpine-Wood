@@ -33,7 +33,7 @@
     const wrap=doc.createElement('span'),toggle=doc.createElement('button'),term=doc.createElement('span');
     wrap.className='dnd-creature-spell';wrap.dataset.spell=spell.id;
     toggle.type='button';term.textContent=name;H.underline(term);toggle.append(term);
-    label.append(H.hint(doc,wrap,toggle,effects[spell.id]));
+    label.append(H.hint(doc,wrap,toggle,H.appendReference?node=>H.appendReference(node,effects[spell.id],{interactive:false}):effects[spell.id]));
    }
   }
   add(label,'.');
@@ -43,7 +43,10 @@
   const T=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT;if(!T||!X)return;
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
   const entries=T.entries(actor);if(!entries.length)return;const section=el('details');section.append(el('summary',X.title+' · '+entries.length));
-  const delayed=[];
+  const delayed=[],renderProse=(node,copy)=>{
+   if(root.FHDndDamageUI?.appendReference)root.FHDndDamageUI.appendReference(node,copy);else node.textContent=copy;
+   return node;
+  };
   for(const t of entries){
    const row=el('section'),ref=X.references[actor.bestiaryId]?.[t.id];
    row.append(el('strong',ref?.name||X.names[t.id]));
@@ -54,13 +57,13 @@
    }
    else{
     const summary=X.combatSummary(t,ref);
-    if(summary)row.append(el('p',summary));
+    if(summary)row.append(renderProse(el('p'),summary));
     if(ref?.text&&ref.text!==summary){
-     const toggle=el('button','Ver detalle'),full=el('p',ref.text);
+     const toggle=el('button','Ver detalle'),full=el('p');
      toggle.type='button';toggle.className='dnd-creature-trait-detail';full.hidden=true;
      toggle.style.cssText='appearance:none;vertical-align:baseline;min-height:0;min-width:0;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:.16em';
      toggle.setAttribute('aria-expanded','false');
-     toggle.onclick=()=>{full.hidden=!full.hidden;toggle.textContent=full.hidden?'Ver detalle':'Ocultar detalle';toggle.setAttribute('aria-expanded',String(!full.hidden));};
+     toggle.onclick=()=>{if(full.hidden&&!full.firstChild)renderProse(full,ref.text);full.hidden=!full.hidden;toggle.textContent=full.hidden?'Ver detalle':'Ocultar detalle';toggle.setAttribute('aria-expanded',String(!full.hidden));};
      row.append(toggle,full);
     }
    }
