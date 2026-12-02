@@ -19,9 +19,12 @@ test('La ficha muestra límites por componente sin presentar el promedio como da
   ['Inflige 10 (2d6 + 3) de daño cortante más 3 (1d6) de daño de ácido.','Inflige 5–15 de daño cortante más 1–6 de daño de ácido.'],
   ['Inflige 8d6 de fuego o la mitad al superar la salvación.','Inflige 8–48 de fuego o la mitad al superar la salvación.'],
   ['1 punto de daño perforante.','1 punto de daño perforante.'],
-  ['Dura 5 (1d10) minutos; recupera 5 (1d10) puntos de golpe.','Dura 5 (1d10) minutos; recupera 5 (1d10) puntos de golpe.'],
+  ['Dura 5 (1d10) minutos; recupera 5 (1d10) puntos de golpe.','Dura 5 (1d10) minutos; recupera 1–10 PG.'],
   ['Aplica 1d4 al daño de sus armas.','Aplica 1d4 al daño de sus armas.'],
-  ['Inflige 1d4 − 2 de daño contundente.','Inflige 0–2 de daño contundente.']
+  ['Inflige 1d4 − 2 de daño contundente.','Inflige 0–2 de daño contundente.'],
+  ['Perderá 5 (1d10) puntos de golpe; el daño causado por la herida aumenta en 5 (1d10).','Perderá 1–10 PG; el daño causado por la herida aumenta en 1–10.'],
+  ['Cambia sus puntos de golpe máximos y ataca a 3 o 6 m.','Cambia sus PG máximos y ataca a 10 o 20 ft.'],
+  ['A 1,5 m, cubre 9 metros cuadrados.','A 5 ft, cubre 100 ft².']
  ];
  for(const [source,result] of examples)equal(referenceDamageRanges(source,damageRange),result);
  equal(referenceSegments('8–48 de fuego').find(x=>x.kind==='damage').id,'fire');
@@ -32,4 +35,11 @@ test('El detalle de dados respeta cada tipo sin cambiar lo guardado en el diario
  const normal=B.rangeByType(actor,plan),withDice=B.rangeByType(actor,plan,{includeDice:true});
  deepEqual(withDice.map(({dice,...part})=>part),normal);
  deepEqual(withDice.map(({dice})=>dice),[['2d6+3'],['1d6']]);
+});
+
+test('Los conjuros de curación usan el modificador real cuando está disponible',()=>{
+ const text='Al tocar a una criatura recupera 1d8 + modificador de lanzamiento de PG.';
+ equal(referenceDamageRanges(text,damageRange,{spellModifier:2}),'Al tocar a una criatura recupera 3–10 PG.');
+ equal(referenceDamageRanges(text,damageRange,{spellModifier:-1}),'Al tocar a una criatura recupera 0–7 PG.');
+ equal(referenceDamageRanges(text,damageRange),'Al tocar a una criatura recupera 1d8 + modificador de lanzamiento PG.');
 });

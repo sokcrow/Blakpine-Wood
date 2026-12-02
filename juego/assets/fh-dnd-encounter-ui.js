@@ -78,25 +78,97 @@
    });
    line.append(trigger);host.append(line,panel);return line;
   }
-  function creatureActionReference(host,actor){
-   const table=actionText?.[actor.bestiaryId];
-   for(const [i,a] of (actor.actions||[]).entries()){
-    const reference=table?.actions[a.id];
-    const label=T.actionNames[a.originalName]||reference?.[0]||T.action+' '+(i+1);
-    let plan=[a],count='';
-    if(a.originalName==='Multiattack'){
-     try{plan=B.attackPlan(actor,a.id);count=' · '+X.attackCount(plan.length);}catch{plan=[];}
-    }
-    const parts=B.rangeByType(actor,plan,{includeDice:true}),packets=plan.flatMap(item=>B.damageParts(actor,item)),overall=B.damageRange(packets);
-    const line=actionLine(host,label,reference,a.attack_bonus,TR.magicAttack(actor)||a.magical===true);
-    if(parts.length)line.append(doc.createTextNode(count+' · '+(parts.length>1?'Total ':'')),rangeView(overall,packets.map(part=>part.dice)));
-    rangeLines(line,parts,parts.length>1);
+  const timings=[
+   ['action','Acciones','Las acciones del turno de la criatura.'],
+   ['bonus','Acciones adicionales','Solo cuando un rasgo, una acción o un conjuro permite usarlas.'],
+   ['reaction','Reacciones','Se usan cuando ocurre el desencadenante indicado.'],
+   ['legendary','Acciones legendarias','Se usan al final del turno de otra criatura, con el coste indicado; se recuperan al inicio del turno propio.'],
+   ['casting','Conjuros con otros tiempos','El tiempo concreto aparece al abrir cada conjuro.']
+  ];
+  // Estas entradas son pasos adicionales de una acción normal, no alternativas que sustituyen la acción inicial.
+  const bonusSteps={
+   'clay-golem':{Haste:'Golpe durante Acelerar'},
+   'dryad':{'Fey Charm':'Terminar el encanto feérico'},
+   'ghost':{Possession:'Terminar la posesión'},
+   'giant-octopus':{'Ink Cloud':'Correr después de la nube de tinta'},
+   'green-hag':{'Illusory Appearance':'Terminar la apariencia ilusoria'},
+   'harpy':{'Luring Song':'Mantener la canción tentadora'},
+   'octopus':{'Ink Cloud':'Correr después de la nube de tinta'},
+   'sea-hag':{'Illusory Appearance':'Terminar la apariencia ilusoria'},
+   'solar':{'Flying Sword':'Dar una orden a la espada voladora'},
+   'treant':{'Animate Trees':'Devolver el árbol a su estado inanimado'},
+   'vampire-bat':{Charm:'Terminar el hechizo','Children of the Night':'Desconvocar a las bestias'},
+   'vampire-vampire':{Charm:'Terminar el hechizo','Children of the Night':'Desconvocar a las bestias'}
+  };
+  const bonusTraits=new Set(['trampling-charge','rampage','nimble-escape','pounce','ignited-illumination','aggressive','ethereal-jaunt','divine-eminence','shadow-stealth','cunning-action','consume-life','variable-illumination']);
+  const multiattack=a=>a?.originalName==='Multiattack';
+  const actionName=(actor,action,fallback=T.action)=>T.actionNames[action?.originalName]||actionText?.[actor.bestiaryId]?.actions[action?.id]?.[0]||fallback;
+  function strikeGroups(plan){
+   const groups=[];
+   for(const item of plan){
+    const group=groups[groups.length-1];
+    if(group?.item.id===item.id)group.count++;
+    else groups.push({item,count:1});
    }
-   for(const ref of table?.extra||[])actionLine(host,ref[0],ref);
-   for(const [key,title] of [['reactions','Reacciones'],['legendary','Acciones legendarias']]){
-    if(!table?.[key]?.length)continue;
-    const group=el('div');group.append(el('strong',title));
-    for(const ref of table[key])actionLine(group,ref[0],ref);
+   return groups;
+  }
+  function referenceStrikes(actor,action){
+   try{return strikeGroups(B.attackPlan(actor,action.id));}catch{
+    // El texto del SRD conserva condiciones/opciones que un plan no modela.
+    // Si es una lista fija, se pueden mostrar los golpes explícitos sin deducir las otras opciones.
+    if(action.multiattack_type!=='actions'||!action.actions?.length||action.options)return [];
+    const declared=action.actions.map(part=>({item:actor.actions.find(item=>item.originalName===part.action_name),count:part.count}));
+    if(declared.some(({item,count})=>!item||!Number.isSafeInteger(count)||count<1||count>10))return [];
+    return declared.filter(({item})=>Number.isFinite(item.attack_bonus)&&item.damage?.length);
+   }
+  }
+  function strikeLines(host,actor,groups){
+   const list=el('div');list.className='dnd-bestiary-multiattack-hits';
+   for(const {item,count} of groups){
+    const line=el('p',count+' × '+actionName(actor,item));line.className='dnd-bestiary-multiattack-hit';
+    rangeLines(line,B.rangeByType(actor,[item],{includeDice:true}));
+    if(count>1)line.append(doc.createTextNode(' por impacto'));
+    list.append(line);
+   }
+   if(list.firstChild)host.append(list);
+  }
+  function simpleActionRanges(line,actor,a){
+   const packets=B.damageParts(actor,a),parts=B.rangeByType(actor,[a],{includeDice:true});
+   if(parts.length)line.append(doc.createTextNode(' · '+(parts.length>1?'Total ':'')),rangeView(B.damageRange(packets),packets.map(part=>part.dice)));
+   rangeLines(line,parts,parts.length>1);
+  }
+  function creatureActionReference(host,actor){
+   const table=actionText?.[actor.bestiaryId],groups=new Map();
+   const groupFor=kind=>{
+    if(groups.has(kind))return groups.get(kind);
+    const timing=timings.find(([key])=>key===kind);
+    if(!timing)return host;
+    const group=el('div');group.className='dnd-bestiary-action-group';group.dataset.timing=kind;
+    group.setAttribute('role','group');group.setAttribute('aria-label',timing[1]);
+    group.append(el('strong',timing[1]));
+    groups.set(kind,group);return group;
+   };
+   for(const [i,a] of (actor.actions||[]).entries()){
+    const reference=table?.actions[a.id],label=actionName(actor,a,T.action+' '+(i+1));
+    const group=groupFor('action'),line=actionLine(group,label,reference,a.attack_bonus,TR.magicAttack(actor)||a.magical===true);
+    if(multiattack(a))strikeLines(group,actor,referenceStrikes(actor,a));
+    else simpleActionRanges(line,actor,a);
+    const bonus=bonusSteps[actor.bestiaryId]?.[a.originalName];
+    if(bonus&&reference)actionLine(groupFor('bonus'),bonus,[bonus,reference[1],reference[2]]);
+   }
+   for(const ref of table?.extra||[])actionLine(groupFor('action'),ref[0],ref);
+   for(const [key,kind] of [['reactions','reaction'],['legendary','legendary']]){
+    for(const ref of table?.[key]||[])actionLine(groupFor(kind),ref[0],ref);
+   }
+   const traits=root.FH_DND_CREATURE_TRAIT_TEXT?.references?.[actor.bestiaryId];
+   for(const [trait,ref] of Object.entries(traits||{})){
+    const kind=bonusTraits.has(trait)?'bonus':trait==='reactive-heads'?'reaction':null;
+    if(kind&&ref.text)actionLine(groupFor(kind),ref.name,[ref.name,ref.text,ref.page]);
+   }
+   UI?.addSpells?.({actor,document:doc,groupFor});
+   for(const [kind,,help] of timings)if(groups.has(kind)){
+    const group=groups.get(kind);
+    if(kind!=='action')group.firstChild.after(el('p',help));
     host.append(group);
    }
   }
@@ -105,8 +177,25 @@
    details.addEventListener('toggle',show);
   }
   function attackRangeLabel(actor,action){
-   const plan=B.attackPlan(actor,action.id),parts=B.rangeByType(actor,plan);
-   return X.range(B.actionRange(actor,action.id))+(parts.length>1?' total ('+parts.map(p=>typeName(p.type)+' '+X.range(p)).join(' · ')+')':'')+(plan.length>1?' · '+X.attackCount(plan.length):'');
+   const plan=B.attackPlan(actor,action.id);
+   if(multiattack(action))return strikeGroups(plan).map(({item,count})=>count+' × '+actionName(actor,item)).join(', ');
+   const parts=B.rangeByType(actor,plan);
+   return X.range(B.actionRange(actor,action.id))+(parts.length>1?' total ('+parts.map(p=>typeName(p.type)+' '+X.range(p)).join(' · ')+')':'');
+  }
+  function showSelectedAttack(select,actor){
+   const preview=el('div');preview.className='dnd-bestiary-selected-attack';
+   const refresh=()=>{
+    preview.replaceChildren();
+    const action=actor.actions.find(a=>a.id===select.value);if(!action)return;
+    const plan=B.attackPlan(actor,action.id);
+    if(multiattack(action))strikeLines(preview,actor,strikeGroups(plan));
+    else{
+     const parts=B.rangeByType(actor,plan,{includeDice:true}),line=el('p');
+     if(damageUI)damageUI.appendTypes(line,parts,X.damageTypes);else line.textContent=parts.map(part=>typeName(part.type)).join(', ');
+     preview.append(line);
+    }
+   };
+   refresh();select.addEventListener('change',refresh);return preview;
   }
   function damageResult(action,spell=false){
    const hits=spell?action.events:action.attacks||[action];if(!Array.isArray(hits))return;const visible=hits.filter(hit=>hit&&(dm||hit.targetId==='player')&&Array.isArray(hit.damageBreakdown)&&hit.damageBreakdown.length);
@@ -152,21 +241,41 @@
     UI?.turns({host:box,document:doc,read,commit});
     const encounter=el('details');encounter.open=true;encounter.append(el('summary',T.encounter));if(!Object.keys(state.actors).length)encounter.append(el('p',T.empty));
     for(const [id,actor]of Object.entries(state.actors)){const row=el('article');row.append(el('strong',T.names[actor.bestiaryId]||T.self),statRow([['hp',actor.hp+'/'+actor.maxHp],['ac',actor.armorClass]],'vital'));const dtype=select(Object.entries(X.damageTypes)),magical=el('input'),critical=el('input'),silvered=el('input'),adamantine=el('input');for(const c of [magical,critical,silvered,adamantine])c.type='checkbox';const amount=el('input');amount.type='number';amount.min='0';amount.max='100000';amount.value='1';const adjustment=el('details');adjustment.append(el('summary',X.adjustHp));adjustment.append(field(T.amount,amount),field(X.typedDamage,dtype),field(X.magical,magical),field(X.critical,critical),field(X.silvered,silvered),field(X.adamantine,adamantine),button(T.damage,()=>commit(B.adjust(read(),id,Number(amount.value),false,{type:dtype.value,magical:magical.checked,critical:critical.checked,silvered:silvered.checked,adamantine:adamantine.checked}))),button(T.heal,()=>commit(B.adjust(read(),id,Number(amount.value),true))),button(T.remove,()=>commit(B.remove(read(),id))));const damagePreview=damageUI?.selected(dtype,type=>[{type,magical:magical.checked}],X.damageTypes);magical.addEventListener('change',()=>damagePreview?.refresh());row.append(adjustment);const actions=B.availableActions(actor);
-     if(actions.length){const action=select(actions.map(a=>[a.id,(T.actionNames[a.originalName]||T.action)+' · '+attackRangeLabel(actor,a)])),target=select([...(state.player.classId==='unassigned'?[]:[['player',T.self]]),...Object.entries(state.actors).filter(([other])=>other!==id).map(([other,a])=>[other,T.names[a.bestiaryId]||other])]),confirmed=el('input'),ally=el('input'),sun=el('input'),melee=el('input'),close=el('input');for(const c of [confirmed,ally,sun,melee,close])c.type='checkbox';melee.checked=TR.actionKind(actor,action.value)==='melee';action.onchange=()=>melee.checked=TR.actionKind(actor,action.value)==='melee';const actionField=field(T.action,action);damageUI?.selected(action,key=>B.rangeByType(actor,B.attackPlan(actor,key),{includeDice:true}),X.damageTypes);row.append(actionField,field(T.target,target),field(X.ally,ally),field(X.sunlight,sun),field(X.melee,melee),...(Object.values(state.actors).some(a=>TR.get(a,'mucous-cloud'))?[field(X.closeRange,close)]:[]),field(X.confirmAction,confirmed),button(T.attack,()=>{const s=read(),next=B.strike(s,{id:'attack-'+root.crypto.randomUUID(),revision:s.revision,actorId:id,actionId:action.value,targetId:target.value,context:{allyWithin5ft:ally.checked,sunlight:sun.checked,melee:melee.checked,...(close.checked?{distanceFt:5}:{})}},{confirmed:confirmed.checked});commit(next);notice((next.lastEncounterAction.hit?T.hit:T.miss)+' · '+T.damage+' '+next.lastEncounterAction.damage+(next.lastEncounterAction.pendingEffect?' · '+X.pendingEffects[next.lastEncounterAction.pendingEffect]:''));}));}
-     if(actionText?.[actor.bestiaryId]){const reference=el('details');reference.append(el('summary','Referencia de acciones'));onOpen(reference,()=>creatureActionReference(reference,actor));row.append(reference);}
+     if(actions.length){const action=select(actions.map(a=>[a.id,actionName(actor,a)+' · '+attackRangeLabel(actor,a)])),target=select([...(state.player.classId==='unassigned'?[]:[['player',T.self]]),...Object.entries(state.actors).filter(([other])=>other!==id).map(([other,a])=>[other,T.names[a.bestiaryId]||other])]),confirmed=el('input'),ally=el('input'),sun=el('input'),melee=el('input'),close=el('input');for(const c of [confirmed,ally,sun,melee,close])c.type='checkbox';melee.checked=TR.actionKind(actor,action.value)==='melee';action.onchange=()=>melee.checked=TR.actionKind(actor,action.value)==='melee';const actionField=field(T.action,action);row.append(actionField,showSelectedAttack(action,actor),field(T.target,target),field(X.ally,ally),field(X.sunlight,sun),field(X.melee,melee),...(Object.values(state.actors).some(a=>TR.get(a,'mucous-cloud'))?[field(damageUI?.referenceUnits?.(X.closeRange)||X.closeRange,close)]:[]),field(X.confirmAction,confirmed),button(T.attack,()=>{const s=read(),next=B.strike(s,{id:'attack-'+root.crypto.randomUUID(),revision:s.revision,actorId:id,actionId:action.value,targetId:target.value,context:{allyWithin5ft:ally.checked,sunlight:sun.checked,melee:melee.checked,...(close.checked?{distanceFt:5}:{})}},{confirmed:confirmed.checked});commit(next);const result=next.lastEncounterAction;
+     if(multiattack(actor.actions.find(a=>a.id===result.actionId))){
+      const impacts=result.attacks.filter(attack=>attack.hit).length;
+      notice(X.attackCount(result.attacks.length)+' · '+impacts+' '+(impacts===1?'impacto':'impactos'));
+     }else notice((result.hit?T.hit:T.miss)+' · '+T.damage+' '+result.damage+(result.pendingEffect?' · '+X.pendingEffects[result.pendingEffect]:''));}));}
+     if(actionText?.[actor.bestiaryId]||UI?.hasSpells?.(actor)){const reference=el('details');reference.append(el('summary','Referencia de acciones'));onOpen(reference,()=>creatureActionReference(reference,actor));row.append(reference);}
      const submerged=el('input');submerged.type='checkbox';submerged.checked=actor.creatureEnvironment?.underwater===true;submerged.onchange=()=>commit(B.setEnvironment(read(),id,submerged.checked));row.append(field(X.underwater,submerged));if(actor.abolethDisease)row.append(el('p',X.disease),button(X.moisten,()=>commit(B.moistenSkin(read(),id))));UI?.controls({host:row,id,read,commit,notice,document:doc});encounter.append(row);}box.append(encounter);
    }
-   const records=Object.values(state.bestiary?.carried===true?state.bestiary.entries||{}:{}).filter(e=>e?.monsterId&&Object.hasOwn(D.monsters,e.monsterId));if(records.length){const journal=el('details');journal.className='dnd-bestiary-journal';journal.append(el('summary',X.journalTitle));for(const entry of records){const page=el('section'),notes=el('textarea');notes.value=entry.notes||'';notes.maxLength=4000;page.append(el('h4',T.names[entry.monsterId]));for(const attack of Object.values(entry.attacks||{})){const original=D.monsters[entry.monsterId].actions.find(a=>a.id===attack.actionId);const line=el('p',(T.actionNames[original?.originalName]||T.action)+' · '+(attack.byType?.length>1?'Total ':''));
+   const records=Object.values(state.bestiary?.carried===true?state.bestiary.entries||{}:{}).filter(e=>e?.monsterId&&Object.hasOwn(D.monsters,e.monsterId));if(records.length){const journal=el('details');journal.className='dnd-bestiary-journal';journal.append(el('summary',X.journalTitle));for(const entry of records){const page=el('section'),notes=el('textarea');notes.value=entry.notes||'';notes.maxLength=4000;page.append(el('h4',T.names[entry.monsterId]));for(const attack of Object.values(entry.attacks||{})){
+    const profile={bestiaryId:entry.monsterId,actions:D.monsters[entry.monsterId].actions};
+    const original=profile.actions.find(a=>a.id===attack.actionId),name=actionName(profile,original);
+    if(multiattack(original)||(attack.count>1&&!original)){
+     const container=el('div');container.className='dnd-bestiary-journal-multiattack';container.append(el('p',name));
+     let matched=false;
+     if(original)try{
+      const plan=B.attackPlan(profile,original.id);
+      const range=B.damageRange(plan.flatMap(item=>B.damageParts(profile,item))),live=B.rangeByType(profile,plan);
+      const sameTypes=!attack.byType||(attack.byType.length===live.length&&attack.byType.every(part=>live.some(x=>x.type===part.type&&x.magical===part.magical&&x.min===part.min&&x.max===part.max)));
+      if(attack.count===plan.length&&attack.min===range.min&&attack.max===range.max&&sameTypes){strikeLines(container,profile,strikeGroups(plan));matched=true;}
+     }catch{/* No se atribuyen al encuentro antiguo golpes no confirmados. */}
+     if(!matched)container.append(el('p','No hay un desglose por golpe en esta observación.'));
+     page.append(container);continue;
+    }
+    const line=el('p',name+' · '+(attack.byType?.length>1?'Total ':''));
     let totalDice,parts=attack.byType;
     if(original)try{
-     const profile={bestiaryId:entry.monsterId,actions:D.monsters[entry.monsterId].actions},plan=B.attackPlan(profile,original.id);
+     const plan=B.attackPlan(profile,original.id);
      const packets=plan.flatMap(item=>B.damageParts(profile,item)),range=B.damageRange(packets),live=B.rangeByType(profile,plan,{includeDice:true});
      if(attack.min===range.min&&attack.max===range.max&&attack.count===plan.length){
       totalDice=packets.map(item=>item.dice);
       parts=parts?.map(part=>({...part,dice:live.find(item=>item.type===part.type&&item.magical===part.magical&&item.min===part.min&&item.max===part.max)?.dice}));
      }
     }catch{/* Un apunte anterior conserva sus números aunque cambie el catálogo. */}
-    line.append(rangeView(attack,totalDice));page.append(rangeLines(line,parts,parts?.length>1));}page.append(field(X.notes,notes),button(X.saveNotes,()=>{commit(B.recordObservation(read(),entry.monsterId,{notes:notes.value}));notice(X.journalSaved);}));journal.append(page);}box.append(journal);}
+    line.append(rangeView(attack,totalDice));page.append(rangeLines(line,parts,parts?.length>1));
+   }page.append(field(X.notes,notes),button(X.saveNotes,()=>{commit(B.recordObservation(read(),entry.monsterId,{notes:notes.value}));notice(X.journalSaved);}));journal.append(page);}box.append(journal);}
    if(state.player.spellcasting?.concentration){const line=el('p',T.concentration+': '+CT.spellNames[state.player.spellcasting.concentration.spellId]);line.append(button(T.endConcentration,()=>{const next=JSON.parse(JSON.stringify(read()));next.player.spellcasting.concentration=null;next.revision++;commit(next);}));box.append(line);}
    const grants=M.grants(state.player);if(!grants.length)return;const magic=el('details');magic.append(el('summary',T.spell));const spells=select(grants.map(s=>[s.origin+'|'+s.id,CT.spellNames[s.id]||s.id])),targets=select([['player',T.self],...Object.entries(state.actors).map(([id,a])=>[id,T.names[a.bestiaryId]||id])]),slot=el('input');slot.type='number';slot.min='0';slot.max='9';const components=el('input');components.type='checkbox';const acceptSpell=el('input'),sunlight=el('input');acceptSpell.type=sunlight.type='checkbox';const costly=el('input');costly.type='checkbox';const confirm=el('input');confirm.type='checkbox';const innate=el('input');innate.type='checkbox';const ritual=el('input');ritual.type='checkbox';const restoration=select([['',X.chooseEffect],['disease',X.cureDisease]]);restoration.hidden=true;const sync=()=>{restoration.hidden=spells.value.split('|')[1]!=='lesser-restoration';slot.value=D.spells[spells.value.split('|')[1]].level;};spells.onchange=sync;sync();
    magic.append(field(T.spell,spells),field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets),field(T.slot,slot),restoration,...(dm?[field(X.acceptSpell,acceptSpell),field(X.sunlight,sunlight)]:[]),field(T.components,components),field(T.costly,costly),field(T.confirm,confirm),field(T.innate,innate),field(T.ritual,ritual),button(T.cast,()=>{const [origin,spellId]=spells.value.split('|'),s=read();commit(M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,...(spellId==='lesser-restoration'&&restoration.value?{restore:restoration.value}:{}),slotLevel:Number(slot.value),targets:[targets.value],innate:innate.checked,ritual:ritual.checked,components:{verbal:components.checked,somatic:components.checked,material:components.checked,costlyMaterial:costly.checked,consumedMaterial:costly.checked},targetConfirmed:confirm.checked,...(dm?{traitDecisions:{[targets.value]:{acceptSpell:acceptSpell.checked}},environment:{sunlight:sunlight.checked}}:{})},{dm,chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})}));notice(T.spellDone);}));

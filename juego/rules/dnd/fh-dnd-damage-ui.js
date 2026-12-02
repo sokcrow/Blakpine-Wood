@@ -163,31 +163,54 @@
  const referenceTerms=new RegExp(wordStart+'(?:(?<damage>'+damagePhrase+')|(?<hp>'+hpWords+')|(?<status>'+statuses.map(entry=>entry[1]).join('|')+'))'+wordEnd,'giu');
  const damageToken=new RegExp(wordStart+typeWords,'giu');
  const damageDice='\\d+d\\d+(?:\\s*[+−-]\\s*\\d+)?';
- const rolledDamage=new RegExp(wordStart+
-  '(?:\\d+\\s*\\(('+damageDice+')\\)|('+damageDice+'))'+
-  '(?=\\s+(?:de\\s+)?(?:daños?'+wordEnd+'|'+typeWords+'))','giu');
- function referenceDamagePresentation(copy,calculate=root.FHDndBestiary?.damageRange){
-  const source=String(copy??''),ranges=[];let shift=0;
+ const averageOrDice='(?:\\d+\\s*\\(('+damageDice+')\\)|('+damageDice+')(\\s*\\+\\s*(?:el\\s+)?modificador de lanzamiento)?|(\\d+))';
+ const effectNumbers=new RegExp(wordStart+averageOrDice+wordEnd,'giu');
+ const followingDamage=new RegExp('^\\s+(?:de\\s+)?(?:daños?'+wordEnd+'|'+typeWords+')','iu');
+ const followingHp=/^\s+(?:de\s+)?PG(?![\p{L}\p{N}_])/iu;
+ const reduceMax=/PG máximos\s+(?:se\s+)?reduc\p{L}*\s+en\s*$/iu;
+ const damageDelta=/daño[^.!?]{0,65}(?:aument|increment|reduc)\p{L}*\s+en\s*$/iu;
+ const recover=/\b(?:recuper\p{L}*|restaur\p{L}*|san(?:a|an|e|en|ará|arán))\s+(?:(?:mágicamente|inmediatamente|hasta|al menos)\s+)*$/iu;
+ function referenceUnits(copy){
+  return String(copy??'').replace(/(\d+(?:[,.]\d+)?(?:\s*(?:–|a|o|y|×|x|por|\/)\s*\d+(?:[,.]\d+)?)*)\s*(?:metros?|m)(?![\p{L}\p{N}_])(?:\s+(cuadrados?|cúbicos?))?/giu,(whole,dimensions,unit)=>{
+   const exponent=/^cuadrad/i.test(unit||'')?2:/^cúbic/i.test(unit||'')?3:1;
+   const numbers=dimensions.replace(/\d+(?:[,.]\d+)?/g,number=>{
+    const feet=Number((Number(number.replace(',','.'))*(10/3)**exponent).toFixed(2));
+    return String(feet).replace('.',',');
+   });
+   return numbers+' ft'+(exponent===2?'²':exponent===3?'³':'');
+  });
+ }
+ function referenceDamagePresentation(copy,calculate=root.FHDndBestiary?.damageRange,{spellModifier}={}){
+  const source=referenceUnits(copy).replace(/\bpuntos? de golpe\b/giu,'PG').replace(/(modificador de lanzamiento) de (?=PG\b)/giu,'$1 '),ranges=[];let shift=0;
   if(!calculate)return {text:source,ranges};
-  const text=source.replace(rolledDamage,(matched,withAverage,diceOnly,offset)=>{
-   const dice=(withAverage||diceOnly).replace(/−/g,'-').replace(/\s/g,'');
+  const text=source.replace(effectNumbers,(matched,withAverage,diceOnly,withModifier,fixed,offset)=>{
+   const after=source.slice(offset+matched.length),before=source.slice(Math.max(0,offset-100),offset);
+   const hp=followingHp.test(after)||reduceMax.test(before);
+   const delta=damageDelta.test(before);
+   const mode=hp?(recover.test(before)?'heal':'loss'):delta&&/herida/iu.test(before)?'loss':'damage';
+   if((!hp&&!delta&&!followingDamage.test(after))||(fixed&&mode!=='heal')||(withModifier&&!Number.isInteger(spellModifier)))return matched;
+   const dice=(withAverage||diceOnly||fixed).replace(/−/g,'-').replace(/\s/g,'')+(withModifier&&spellModifier?(spellModifier>0?'+':'')+spellModifier:'');
    try{
     const {min,max}=calculate([{dice}]);
     const text=min===max?String(min):min+'–'+max;
-    if(min!==max)ranges.push({start:offset+shift,end:offset+shift+text.length,text,dice:[dice]});
+    if(min!==max||mode==='heal')ranges.push({start:offset+shift,end:offset+shift+text.length,text,dice:[dice],mode});
     shift+=text.length-matched.length;
     return text;
    }catch{return matched;}
   });
   return {text,ranges};
  }
- function referenceDamageRanges(copy,calculate){return referenceDamagePresentation(copy,calculate).text;}
- function rangeLabel(doc,text,dice,{interactive=true}={}){
-  if(!interactive||!dice?.some(d=>String(d).includes('d')))return doc.createTextNode(text);
-  const wrap=doc.createElement('span'),control=doc.createElement('button'),term=doc.createElement('span');
-  wrap.className='dnd-damage-roll-range';wrap.style.whiteSpace='nowrap';
+ function referenceDamageRanges(copy,calculate,options){return referenceDamagePresentation(copy,calculate,options).text;}
+ function rangeLabel(doc,text,dice,{interactive=true,mode='damage'}={}){
+  const rolled=dice?.some(d=>String(d).includes('d'));
+  if(!rolled&&mode!=='heal')return doc.createTextNode(text);
+  const wrap=doc.createElement('span');wrap.className=mode==='heal'?'dnd-healing-range':'dnd-damage-roll-range';wrap.style.whiteSpace='nowrap';
+  if(mode==='heal')wrap.style.color='#91e1a8';
+  if(!interactive||!rolled){wrap.textContent=text;return wrap;}
+  const control=doc.createElement('button'),term=doc.createElement('span');
   control.type='button';term.textContent=text;underline(term);control.append(term);
-  return hint(doc,wrap,control,'Tirada de daño: '+dice.join(' + ')+'. Rango antes de defensas.');
+  const kind=mode==='heal'?'de curación':mode==='loss'?'de pérdida de PG':'de daño';
+  return hint(doc,wrap,control,'Tirada '+kind+': '+(mode==='heal'?dice.map(item=>item.replace(/([+-])/g,' $1 ')):dice).join(' + ')+'.'+(mode==='damage'?' Rango antes de defensas.':''));
  }
  function referenceSegments(copy){
   copy=String(copy??'');
@@ -216,16 +239,16 @@
   plain(copy.slice(start));
   return parts;
  }
- function appendReference(host,copy,{interactive=true,magical=false}={}){
+ function appendReference(host,copy,{interactive=true,magical=false,spellModifier}={}){
   const doc=host.ownerDocument;
-  const {text,ranges}=referenceDamagePresentation(copy);let offset=0,index=0;
+  const {text,ranges}=referenceDamagePresentation(copy,undefined,{spellModifier});let offset=0,index=0;
   for(const part of referenceSegments(text)){
    const end=offset+part.text.length;
    if(!part.kind){
     let cursor=offset;
     while(index<ranges.length&&ranges[index].end<=end){
      const range=ranges[index++];if(range.start<cursor)continue;
-     host.append(doc.createTextNode(text.slice(cursor,range.start)),rangeLabel(doc,range.text,range.dice,{interactive}));cursor=range.end;
+     host.append(doc.createTextNode(text.slice(cursor,range.start)),rangeLabel(doc,range.text,range.dice,{interactive,mode:range.mode}));cursor=range.end;
     }
     host.append(doc.createTextNode(text.slice(cursor,end)));offset=end;continue;
    }
@@ -248,7 +271,7 @@
     control.append(image);
    }
    const term=doc.createElement('span');term.textContent=part.text;control.append(term);
-   if(interactive){underline(term);hint(doc,wrap,control,part.help||'Puntos de golpe (PG): indican cuánto daño puede soportar una criatura antes de llegar a 0.');}
+   if(interactive){underline(term);hint(doc,wrap,control,referenceUnits(part.help||'Puntos de golpe (PG): indican cuánto daño puede soportar una criatura antes de llegar a 0.'));}
    host.append(wrap);
   }
   return host;
@@ -272,7 +295,7 @@
   }
   return details;
  }
- const api=Object.freeze({catalog,name,icon,label,appendTypes,appendDefenses,appendReference,referenceSegments,referenceDamageRanges,rangeLabel,selected,guide,original,hint,underline});
+ const api=Object.freeze({catalog,name,icon,label,appendTypes,appendDefenses,appendReference,referenceSegments,referenceDamageRanges,referenceUnits,rangeLabel,selected,guide,original,hint,underline});
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndDamageUI=api;
 })(globalThis);
