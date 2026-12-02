@@ -74,6 +74,14 @@ const url=process.argv[2]||'http://127.0.0.1:8917/juego/dnd-workbench.html';
       assert.match(await heal.getByRole('tooltip').innerText(),/1d8 \+ 2/);
       if(mobile)await dice.tap();else await p.keyboard.press('Escape');
      });
+     await openSpell(card,'action','bless',async detail=>{
+      assert.match(await detail.innerText(),/suman 1–4 a sus tiradas de ataque y de salvación/);
+      assert.doesNotMatch(await detail.innerText(),/1d4/);
+      const dice=detail.getByRole('button',{name:'1–4'});
+      if(mobile)await dice.tap();else{await dice.focus();await p.keyboard.press('Enter');}
+      assert.equal(await detail.getByRole('tooltip').innerText(),'Tirada de bonificación: 1d4.');
+      if(mobile)await dice.tap();else await p.keyboard.press('Escape');
+     });
      await openSpell(card,'bonus','sanctuary',shows(/Sabiduría CD 12/));
     }
     await openSpell(card,timing,id,shows(effect));
