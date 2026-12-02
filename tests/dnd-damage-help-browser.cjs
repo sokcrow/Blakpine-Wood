@@ -29,7 +29,7 @@ const url=process.argv[2]||'http://127.0.0.1:8000/juego/dnd-workbench.html';
   await input.fill('Deva');
   const deva=page.locator('.dnd-bestiary-results > details').filter({hasText:'Deva'}).first();
   await deva.locator(':scope > summary').click();
-  const magical=deva.getByRole('button',{name:'Contundente',exact:true}).first();
+  const magical=deva.locator('.dnd-damage-range-component').getByRole('button',{name:'Contundente',exact:true}).first();
   if(mobile)await magical.tap();else {await page.keyboard.press("Tab");await magical.focus();}
   const ico=magical.locator('img');await page.waitForFunction(el=>el.complete&&el.naturalWidth===1254,await ico.elementHandle());
   assert.match(await ico.getAttribute('src'),/\/bludgeoning-magical\.png$/);

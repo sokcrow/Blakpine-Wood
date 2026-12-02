@@ -1,8 +1,12 @@
 # Combate de criaturas y diario
 
-La ficha de combate presenta efectos breves y rangos de daño. Los enlaces a PDFs, los párrafos de referencia, los estados de implementación y la atribución extensa salen de la pantalla de juego. El material completo y su crédito se mantienen en `dnd-creature-traits.md` y en los datos de referencia. Los ajustes de PG quedan plegados.
+La ficha de combate presenta efectos breves y rangos de daño. Los enlaces a PDFs, los estados de implementación y la atribución extensa quedan fuera de la pantalla de juego. Para consultar una regla completa, el DM puede abrir el detalle de una acción, rasgo o conjuro desde el Bestiario sin ejecutarlo. El material completo y su crédito se mantienen en `dnd-creature-traits.md` y en los datos de referencia. Los ajustes de PG quedan plegados.
 
 El rango visible procede de las mismas expresiones que resuelven el daño. Tentáculo del aboleth: 7–17; cola: 8–23; sus tres tentáculos: 21–51. Se conservan los dados internamente, los componentes, críticos, resistencias y PG temporales. Se admiten daños fijos, como el 1 de un murciélago.
+
+## Lectura de defensas
+
+Las defensas físicas condicionadas a ataques no mágicos muestran cada tipo por separado con el icono gris; las condicionadas a armas mágicas usan el azul. Un tipo que se defiende igual con independencia del origen muestra ambos. Las excepciones de plata, adamantina y otras condiciones permanecen en texto. Esto no modifica la resolución de ataques.
 
 ## Acciones conectadas
 
