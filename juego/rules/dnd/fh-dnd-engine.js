@@ -134,8 +134,7 @@
    const typed=(id,fallback)=>damageUI?.label(doc,id,fallback)??el('span','',fallback||id);
    for(const attack of stats.attacks){
     const row=el('div','dnd-attack-row'),weapon=el('div','dnd-weapon'),bonus=el('div','dnd-attack-bonus');
-    const damage=el('small','',U.damage+' · ');damage.append(typed(attack.damageType,T.damageTypes?.[attack.damageType]));
-    weapon.append(el('strong','',attack.weaponName),damage,damageNode(attack.range),el('small','',T.saveName?.(attack.ability)||attack.ability));
+    weapon.append(el('strong','',attack.weaponName),el('small','',U.damage),damageNode(attack.range),el('small','',T.saveName?.(attack.ability)||attack.ability),typed(attack.damageType,T.damageTypes?.[attack.damageType]));
     if(attack.disadvantage)weapon.append(el('small','',U.heavyDisadvantage));
     if(attack.offHand)weapon.append(el('small','',U.offHand),damageNode(attack.offHand.range));
     bonus.append(el('span','',U.attackBonus),el('strong','',signed(attack.attackBonus)));
