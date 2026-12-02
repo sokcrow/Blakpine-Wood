@@ -6,11 +6,11 @@ const url=process.argv[2]||'http://127.0.0.1:8904/juego/dnd-workbench.html';
   const p=await b.newPage({...devices['Pixel 7'],ignoreHTTPSErrors:true});p.setDefaultTimeout(13000);
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(url,{waitUntil:'domcontentloaded'});
-  await p.locator('#encounter details > summary').filter({hasText:/Bestiario.*334/}).first().tap();
-  await p.locator('#encounter input[type=search]').fill('ankheg');
+  await p.locator('#bestiario input[type=search]').fill('ankheg');
   const card=p.locator('.dnd-bestiary-results > details').filter({hasText:/ankheg/i}).first();await card.locator(':scope > summary').tap();
   const bite=card.locator('p').filter({hasText:/^Mordisco.*Total 6–21/});await bite.waitFor();
   const range=(await bite.innerText()).replace(/\s+/g,' ');assert.match(range,/Cortante 5–15.*Ácido 1–6/);console.log('RANGO:',range);
+  await p.goto(new URL('character-creator.html',url).href,{waitUntil:'domcontentloaded'});
   await p.evaluate(()=>{
    const B=FHDndCombat,K=FHDndBestiary;
    const s=K.add(B.initialState(FHDndSheet.createPilot()),'ankheg','insect');s.player.hp=s.player.maxHp=40;s.player.resistances=['acid'];

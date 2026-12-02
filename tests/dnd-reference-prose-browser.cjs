@@ -9,7 +9,6 @@ const url=process.argv[2]||'http://127.0.0.1:8928/juego/dnd-workbench.html';
    const p=await b.newPage(mobile?{...devices['Pixel 7'],ignoreHTTPSErrors:true}:{viewport:{width:1280,height:720},ignoreHTTPSErrors:true});
    p.setDefaultTimeout(12000);const errors=[];p.on('pageerror',e=>errors.push(e.message));
    await p.goto(url,{waitUntil:'domcontentloaded'});
-   await p.locator('#encounter summary').filter({hasText:/^Bestiario/}).click();
    const search=p.getByRole('searchbox',{name:'Buscar criatura'});
    async function creature(name){
     await search.fill(name);

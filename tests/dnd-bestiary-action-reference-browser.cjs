@@ -8,9 +8,8 @@ const url=process.argv[2]||'http://127.0.0.1:8911/juego/dnd-workbench.html';
    const p=await browser.newPage(mobile?{...devices['Pixel 7'],ignoreHTTPSErrors:true}:{viewport:{width:1280,height:720},ignoreHTTPSErrors:true});p.setDefaultTimeout(12000);
    const errors=[];p.on('pageerror',e=>errors.push(e.message));
    await p.goto(url,{waitUntil:'domcontentloaded'});
-   await p.locator('#encounter details > summary').filter({hasText:/Bestiario.*334/}).first().click();
    assert.equal(await p.locator('.dnd-bestiary-action-help').count(),0,'no crea información de fichas cerradas');
-   const input=p.locator('#encounter input[type=search]');
+   const input=p.locator('#bestiario input[type=search]');
    async function cardNamed(n){
     await input.fill(n);
     const card=p.locator('.dnd-bestiary-results>details').filter({hasText:new RegExp('^'+n,'i')}).first();
@@ -41,14 +40,8 @@ const url=process.argv[2]||'http://127.0.0.1:8911/juego/dnd-workbench.html';
    const web=spider.getByRole('button',{name:'Telaraña',exact:true});await web.click();
    assert.match(await web.locator('..').innerText(),/33 % de probabilidad de recargar/);
    assert.match(await spider.locator('.dnd-bestiary-action-description:visible').innerText(),/inicio del turno[^]*apresado[^]*Fuerza con CD 12/);
-   await spider.getByRole('button',{name:'Añadir al encuentro'}).click();
-   const actor=p.locator('#encounter article').filter({hasText:'Araña gigante'}).first();
-   await actor.locator('details > summary').filter({hasText:'Referencia de acciones'}).click();
-   const actorWeb=actor.getByRole('button',{name:'Telaraña',exact:true});await actorWeb.click();
-   assert.match(await actorWeb.locator('..').innerText(),/33 % de probabilidad de recargar/);
-   assert.match(await actor.locator('.dnd-bestiary-action-description:visible').innerText(),/apresado/);
    assert.deepEqual(errors,[]);
-   console.log(mobile?'Pixel 7':'Escritorio', 'Rugido y Telaraña; ayuda del DM sin ejecutar acciones');
+   console.log(mobile?'Pixel 7':'Escritorio', 'Rugido y Telaraña; consulta sin ejecutar acciones');
    await p.close();
   }
  }finally{await browser.close();}

@@ -10,8 +10,7 @@ const file=(id,magic=false)=>id+(magic?'-magical':'')+'.png';
    const page=await browser.newPage(mobile?{...devices['Pixel 7'],ignoreHTTPSErrors:true}:{viewport:{width:1280,height:720},ignoreHTTPSErrors:true});
    page.setDefaultTimeout(10000);
    await page.goto(url,{waitUntil:'domcontentloaded'});
-   await page.locator('#encounter summary').filter({hasText:/^Bestiario · 334/}).click();
-   const search=page.locator('#encounter input[type=search]');
+   const search=page.locator('#bestiario input[type=search]');
    for(const [creature,lineLabel,icons,qualifier,hint] of [
     ['Elemental de aire',/^Resistencias:/,['lightning.png','thunder.png',...['bludgeoning','piercing','slashing'].map(id=>file(id))],null,/solo se aplica frente a ataques no mágicos/],
     ['Diablo espinoso',/^Resistencias:/,['cold.png',...['bludgeoning','piercing','slashing'].map(id=>file(id))],/sin plata/,/solo se aplica frente a ataques no mágicos/],

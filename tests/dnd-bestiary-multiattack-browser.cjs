@@ -9,9 +9,7 @@ const url=process.argv[2]||'http://127.0.0.1:8911/juego/dnd-workbench.html';
    const p=await browser.newPage(mobile?{...devices['Pixel 7'],ignoreHTTPSErrors:true}:{viewport:{width:1280,height:720},ignoreHTTPSErrors:true});p.setDefaultTimeout(12000);
    const errs=[];p.on('pageerror',e=>errs.push(e.message));
    await p.goto(url,{waitUntil:'domcontentloaded'});
-   const book=()=>p.locator('#encounter details > summary').filter({hasText:/Bestiario.*334/}).first();
-   await book().click();
-   const input=p.locator('#encounter input[type=search]');
+   const input=p.locator('#bestiario input[type=search]');
    async function cardNamed(name){
     await input.fill(name);
     const card=p.locator('.dnd-bestiary-results > details').filter({hasText:new RegExp('^'+name,'i')}).first();
@@ -23,14 +21,6 @@ const url=process.argv[2]||'http://127.0.0.1:8911/juego/dnd-workbench.html';
    await same.waitFor();
    assert.deepEqual((await same.locator('p').allInnerTexts()).map(norm),['3 × Tentáculo · Contundente 7–17 por impacto']);
    assert.doesNotMatch(await same.innerText(),/21–51|total/i);
-   await aboleth.getByRole('button',{name:'Añadir al encuentro'}).click();
-   const actor=p.locator('#encounter article').filter({hasText:'Aboleth'}).first();
-   const action=actor.getByLabel('Acción',{exact:true});
-   await action.selectOption({label:'Multiataque · 3 × Tentáculo'});
-   assert.match(norm(await actor.locator('.dnd-bestiary-selected-attack').innerText()),/3 × Tentáculo · Contundente 7–17 por impacto/);
-   await actor.locator('details > summary').filter({hasText:'Referencia de acciones'}).click();
-   assert.match(await actor.locator('details .dnd-bestiary-multiattack-hits').innerText(),/3 × Tentáculo/);
-   await book().click();
    const bear=await cardNamed('oso lechuza');
    const mixed=bear.locator('.dnd-bestiary-multiattack-hits').first();await mixed.waitFor();
    assert.deepEqual((await mixed.locator('p').allInnerTexts()).map(norm),['1 × Pico · Perforante 6–15','1 × Garras · Cortante 7–21']);
@@ -55,6 +45,7 @@ const url=process.argv[2]||'http://127.0.0.1:8911/juego/dnd-workbench.html';
    assert.equal(await acolyte.getByRole('group',{name:'Reacciones'}).count(),0);
    const chief=await cardNamed('capitán bandido');
    await chief.getByRole('group',{name:'Reacciones'}).getByRole('button',{name:/parada/i}).waitFor();
+   await p.goto(new URL('character-creator.html',url).href,{waitUntil:'domcontentloaded'});
    // Render an actual recorded profile and a stale one in the player journal.
    await p.evaluate(()=>{
     let state=FHDndCombat.initialState(FHDndSheet.createPilot());
@@ -70,7 +61,7 @@ const url=process.argv[2]||'http://127.0.0.1:8911/juego/dnd-workbench.html';
    assert.match(norm(await diary.innerText()),/No hay un desglose por golpe en esta observación/);
    assert.doesNotMatch(await diary.innerText(),/21–51|total/i);
    assert.deepEqual(errs,[]);
-   console.log(mobile?'Pixel 7 emulado':'Escritorio','Multiataque por impacto en ficha, encuentro y diario; grupos y referencia condicional OK');
+   console.log(mobile?'Pixel 7 emulado':'Escritorio','Multiataque por impacto en ficha y diario de juego (separado); grupos y referencia condicional OK');
    await p.close();
   }
  }finally{await browser.close();}

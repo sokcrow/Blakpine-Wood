@@ -1,47 +1,33 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="../"><title>Creador D&D</title>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="../"><title>Bestiario D&amp;D</title>
 <link rel="stylesheet" href="juego/assets/fh-dnd-guided-creator.css?v=20261202-inline-bestiary">
-<style>body{background:#151811;color:#eee7d8;font:18px Georgia,serif}button{min-height:44px;padding:10px}output{display:block;margin:20px}</style></head>
-<body><h1>Creador D&D</h1><button id="openCreator">Elegir personaje</button><section id="encounter"></section><output id="result" aria-live="polite"></output><section id="savedPossessions" aria-label="Pertenencias del personaje guardado"></section>
-<script src="juego/rules/dnd/fh-dnd-rules.js?v=20261202-progression"></script>
+<style>
+body{background:#151811;color:#eee7d8;font:18px Georgia,serif;margin:0}
+main{max-width:65rem;margin-inline:auto;padding:clamp(12px,3vw,28px);overflow-wrap:anywhere}
+#bestiario summary{cursor:pointer;font-weight:700;padding:8px 0}
+#bestiario label{display:block;margin:10px 0}
+#bestiario label span{display:inline-block;margin-inline-end:8px}
+#bestiario input,#bestiario select{box-sizing:border-box;max-width:100%;min-height:42px;background:#191e18;color:#eee7d8;border:1px solid #796c49;border-radius:8px;padding:8px;font:inherit}
+#bestiario input[type=search]{width:min(100%,24rem)}
+#bestiario .dnd-bestiary-results>details+details{border-top:1px solid #796c4966}
+#bestiario details section{padding:10px 0;border-bottom:1px solid #796c4966}
+#bestiario details section>small{display:block;color:#c9ba94}
+</style></head>
+<body><main><h1>Bestiario D&amp;D</h1><div id="bestiario"></div></main>
 <script src="juego/rules/dnd/fh-dnd-content-2014.js?v=20261202-trait-reference"></script>
-<script src="juego/rules/dnd/fh-dnd-extra-spell-data.js?v=20261202-progression"></script>
 <script src="juego/rules/dnd/fh-dnd-extra-spell-strings.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-supplements.js?v=20261202-progression"></script>
 <script src="juego/rules/dnd/fh-dnd-supplement-strings.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-backgrounds.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-background-strings.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-starting-equipment.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-starting-equipment-strings.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-feats.js?v=20261202-progression"></script>
 <script src="juego/rules/dnd/fh-dnd-feat-strings.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-capacities.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-origin-culture.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-races.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-ability-methods.js?v=20261202-progression"></script>
 <script src="juego/rules/dnd/fh-dnd-race-strings.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-rules-strings.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-sheet.js?v=20261202-progression"></script>
 <script src="juego/rules/dnd/fh-dnd-content-strings.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-subclasses.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-subclass-strings.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-progression.js?v=20261202-progression"></script>
-<script src="juego/rules/dnd/fh-dnd-creator-model.js?v=20261202-progression"></script>
-<script src="juego/assets/fh-dnd-character-strings.js"></script>
-<script src="juego/assets/fh-dnd-creator-strings.js?v=20261201-player-creator"></script>
 <script src="juego/rules/dnd/fh-dnd-damage-ui.js?v=20261202-bless-range"></script>
-<script src="juego/assets/fh-dnd-guided-creator.js?v=20261202-damage-icons"></script>
-<script src="juego/assets/fh-dnd-character-manager.js?v=20261202-damage-help"></script>
-<script src="juego/rules/dnd/fh-dnd-strings.js?v=20261202-progression"></script>
 <script src="juego/rules/dnd/fh-dnd-creature-trait-data.js?v=20261202-creature-traits"></script>
 <script src="juego/rules/dnd/fh-dnd-creature-traits.js?v=20261202-damage-by-type"></script>
 <script src="juego/rules/dnd/fh-dnd-creature-trait-strings.js?v=20261202-creature-combat"></script>
-<script src="juego/rules/dnd/fh-dnd-combat.js?v=20261202-damage-by-type"></script>
-<script src="juego/rules/dnd/fh-dnd-spell-actions.js?v=20261202-damage-by-type"></script>
 <script src="juego/rules/dnd/fh-dnd-bestiary.js?v=20261202-recharge-chance"></script>
 <script src="juego/rules/dnd/fh-dnd-bestiary-strings.js?v=20261202-progression"></script>
 <script src="juego/rules/dnd/fh-dnd-bestiary-action-strings.js?v=20261202-prose-icons"></script>
 <script src="juego/rules/dnd/fh-dnd-creature-spell-reference.js?v=20261202-bless-range"></script>
-<script src="juego/assets/fh-dnd-creature-trait-ui.js?v=20261202-spell-lists"></script>
-<script src="juego/assets/fh-dnd-encounter-ui.js?v=20261202-spell-lists"></script>
-<script src="juego/assets/fh-dnd-workbench.js?v=20261202-creature-traits"></script></body></html>
+<script src="juego/assets/fh-dnd-creature-trait-ui.js?v=20261202-reference-only"></script>
+<script src="juego/assets/fh-dnd-bestiary-ui.js?v=20261202-reference-only"></script>
+<script src="juego/assets/fh-dnd-workbench.js?v=20261202-reference-only"></script></body></html>

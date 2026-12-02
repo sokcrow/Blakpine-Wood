@@ -10,8 +10,6 @@ const url=process.argv[2]||'http://127.0.0.1:8917/juego/dnd-workbench.html';
    p.setDefaultTimeout(12000);
    const errors=[];p.on('pageerror',error=>errors.push(error.message));
    await p.goto(url,{waitUntil:'domcontentloaded'});
-   const openBook=()=>p.locator('#encounter summary').filter({hasText:/^Bestiario/}).click();
-   await openBook();
    const search=p.getByRole('searchbox',{name:'Buscar criatura'});
    async function open(name){
     await search.fill(name);
@@ -100,11 +98,6 @@ const url=process.argv[2]||'http://127.0.0.1:8917/juego/dnd-workbench.html';
    const full=trait.locator('p').filter({hasText:/reflejo/});assert.equal(await full.isVisible(),false);
    await trait.getByRole('button',{name:'Ver detalle'}).click();assert.equal(await full.isVisible(),true);
    assert.match(await full.innerText(),/Constitución con CD 12.*apresada.*apart(ar|e) la mirada/s);
-   ({card}=await open('acólito'));
-   await card.getByRole('button',{name:'Añadir al encuentro'}).click();
-   const actor=p.locator('#encounter article').filter({hasText:/Acólito/}).first();
-   await actor.getByText('Referencia de acciones',{exact:true}).click();
-   await openSpell(actor,'action','cure-wounds',shows(/3–10 PG/));
    assert.deepEqual(errors,[]);console.log((mobile?'Móvil emulado':'Escritorio')+': acciones, adicionales, reacciones, tiempo largo, CD y ataque concretos, curación y rasgo completo.');
    await p.close();
   }
