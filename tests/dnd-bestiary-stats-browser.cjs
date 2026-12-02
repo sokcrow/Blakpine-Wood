@@ -30,10 +30,18 @@ const exe=process.env.LUMEN_CHROMIUM_PATH||undefined;
    const bounds=await card.evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,scroll:el.scrollWidth,client:el.clientWidth}));assert.ok(bounds.left>=0&&bounds.right<=w+1&&bounds.scroll<=bounds.client+1);
    if(mobile)await hit.tap();else await page.keyboard.press('Escape');
    assert.equal(await hit.getAttribute('aria-expanded'),'false');
-   assert.equal(await card.getByRole('button',{name:'Clase de armadura: 14'}).locator('strong').innerText(),'14');
-   assert.equal(await card.getByRole('button',{name:'Puntos de golpe: 26'}).locator('strong').innerText(),'26');
+   for(const [id,name,value] of [['ac','Clase de armadura','14'],['hp','Puntos de golpe','26']]){
+    const vital=card.getByRole('button',{name:name+': '+value});
+    const image=vital.locator('img');await image.scrollIntoViewIfNeeded();
+    await page.waitForFunction(el=>el.complete&&el.naturalWidth===256,await image.elementHandle());
+    assert.match(await image.getAttribute('src'),new RegExp('/dnd-icons/'+id+'\\.png$'));
+    assert.equal(await vital.locator('strong').innerText(),value);
+    if(mobile)await vital.tap();else{await page.keyboard.press('Tab');await vital.focus();}
+    assert.equal(await vital.locator('..').getByRole('tooltip').innerText(),name+': '+value);
+    if(mobile)await vital.tap();else await page.keyboard.press('Escape');
+   }
    assert.equal(await card.getByText('Bestia',{exact:true}).count(),1);assert.deepEqual(errors,[]);
-   console.log(w+'×'+h+': Araña gigante, seis PNG originales, ayuda y números');
+   console.log(w+'×'+h+': Araña gigante, ocho PNG originales, ayuda y números');
    await page.close();
   }
  }finally{await browser.close();}

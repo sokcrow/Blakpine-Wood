@@ -57,3 +57,12 @@ test('las 18 habilidades utilizan sus PNG originales, con equivalencias camelCas
   assert.equal(actual,skillOriginals[name],skill+' conserva el PNG original de Luminos');
  }
 });
+
+test('los PNG de PG y CA conservan los bytes originales entregados por Sok',()=>{
+ const hashes={hp:'cc09d32eb9d244b4e061e9feba99185f2be8bd6913c094cad4f59a5fbafd4f06',ac:'3ed638c82ab242db3d7e72113ac00166ade59dcb6c7bd32c951814035c67ad57'};
+ for(const [id,expected]of Object.entries(hashes)){
+  const bytes=fs.readFileSync(path.join(root,'juego/assets/dnd-icons',id+'.png'));
+  assert.equal(bytes.toString('hex',0,8),'89504e470d0a1a0a',id);
+  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),expected,id);
+ }
+});
