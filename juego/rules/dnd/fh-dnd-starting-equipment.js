@@ -12,6 +12,7 @@
  });
  const groups=freeze({simple:Object.keys(weapons).filter(id=>weapons[id].simple),simpleMelee:Object.keys(weapons).filter(id=>weapons[id].simple&&weapons[id].range===5),martial:Object.keys(weapons).filter(id=>!weapons[id].simple),martialMelee:Object.keys(weapons).filter(id=>!weapons[id].simple&&weapons[id].range<=10&&!weapons[id].ranged),instrument:B.toolGroups.instrument,arcane:['arcane-crystal','arcane-orb','arcane-rod','arcane-staff','arcane-wand'],druidic:['mistletoe','druidic-totem','druidic-staff','yew-wand'],holy:['holy-amulet','holy-emblem','holy-reliquary']});
  const packs=freeze({
+  'monster-hunters-pack':[['chest',1],['crowbar',1],['hammer',1],['wooden-stake',3],['holy-amulet',1],['holy-water',1],['manacles',1],['oil-flask',1],['tinderbox',1],['torch',3]],
   'burglars-pack':[['backpack',1],['ball-bearings-1000',1],['string-10ft',1],['bell',1],['candle',5],['crowbar',1],['hammer',1],['piton',10],['hooded-lantern',1],['oil-flask',2],['rations-day',5],['tinderbox',1],['waterskin',1],['hemp-rope-50ft',1]],
   'diplomats-pack':[['chest',1],['map-case',2],['fine-clothes',1],['ink-bottle',1],['ink-pen',1],['lamp',1],['oil-flask',2],['paper-sheet',5],['perfume-vial',1],['sealing-wax',1],['soap',1]],
   'dungeoneers-pack':[['backpack',1],['crowbar',1],['hammer',1],['piton',10],['torch',10],['tinderbox',1],['rations-day',10],['waterskin',1],['hemp-rope-50ft',1]],
@@ -68,7 +69,7 @@
    o.items.forEach(([id,n])=>add(id,n,s.id==='background'?'background':'class'));c.picks.forEach(id=>add(id,1,'class'));
   }
   for(let id of background.equipment){if(['devotional-text','dice-or-cards'].includes(id))continue;if(id==='incense-5'){add('incense-stick',5,'background');continue;}add(id,1,'background');}
-  const inventory={version:1,items:[...items.values()],coins:{cp:0,sp:0,ep:0,gp:background.goldGp,pp:0}};
+  const inventory={version:1,items:[...items.values()],coins:{cp:0,sp:0,ep:0,gp:background.goldGp,pp:0,...background.coins}};
   return {inventory,packIds,version:'srd-5.1-starting-kits-v1',classId:input.classId,backgroundId:input.backgroundId,choices:copy(chosen)};
  }
  function ownedWeapons(inventory){return inventory.items.filter(i=>i.quantity>0&&weapons[i.id]&&!weapons[i.id].noDamage).map(i=>i.id);}

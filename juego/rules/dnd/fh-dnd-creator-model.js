@@ -8,17 +8,25 @@
  function initial({ancestryRules='2024',backgroundRules='legacy',startingEquipment=false}={}){return {...(startingEquipment?{equipmentMode:'class-kit-2014',equipmentChoices:{}}:{}),ancestryRules,backgroundRules,backgroundChoices:{languages:[],tools:[]},abilityRolls:null,customNote:'',subraceId:'',raceChoices:{abilities:[],languages:[],skills:[],tools:[],cantrip:'',ancestry:''},raceSkillReplacements:[],name:'',level:1,classId:'',speciesId:'',backgroundId:'',method:'standard-array',abilities:{str:15,dex:14,con:13,int:12,wis:10,cha:8},bonusMode:'two-one',plusTwo:'',plusOne:'',skills:[],humanSkill:'',expertise:[],armorId:'none',shield:false,defenseMode:'armor',weaponId:'quarterstaff'};}
  function readBackground(input,{validate=false,race=null}={}){
   if(input.backgroundRules==='2014'&&input.ancestryRules!=='2014')fail('DND_BACKGROUND_RULES_CONFLICT');
-  if(input.backgroundRules==='2014')return validate?B.resolve(input,{knownLanguages:race?.languages||[],knownTools:race?.tools||[],languages:A.languages}):B.options(input.backgroundId);
+  if(input.backgroundRules==='2014'){if(validate)return B.resolve(input,{knownLanguages:race?.languages||[],knownTools:race?.tools||[],languages:A.languages});const bg=B.options(input.backgroundId);return {...bg,skills:[...bg.skills,...(bg.skillChoices?(input.backgroundChoices?.skills||[]):[])]};}
   if(input.backgroundRules&&input.backgroundRules!=='legacy')fail('DND_BACKGROUND_UNKNOWN');
   const old=own(R.backgrounds,input.backgroundId);return old?{...old,tools:[old.tool],languages:[]}:null;
  }
  function abilityBudget(input){return V.validate(input.abilities,input.method,{rolls:input.abilityRolls,customNote:input.customNote});}
  function skillContext(input){
-  const bg=readBackground(input),race=input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId):null;
+  const bg=readBackground(input),race=input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId,input.raceChoices):null;
   const racial=race?.skills||[],background=bg?.skills||[],fixed=[...new Set([...background,...racial])];
   return {fixed,background,racial,duplicates:background.filter(id=>racial.includes(id)).length};
  }
- function equipment(input){const race=input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId):null;return {race,armor:[...new Set([...(R.classes[input.classId]?.armor||[]),...(race?.armor||[])])]};}
+ function equipment(input){const race=input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId,input.raceChoices):null;return {race,armor:[...new Set([...(R.classes[input.classId]?.armor||[]),...(race?.armor||[])])]};}
+ function weaponCatalog(race=null){return {...weapons,...Object.fromEntries((race?.naturalAttacks||[]).map(a=>[a.id,{...a,natural:true,range:5}]))};}
+ function defense(input,scores,race=null){
+  race=race||(input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId,input.raceChoices):null);
+  if(race?.naturalArmor?.always)return R.armorClass({mode:'natural',base:race.naturalArmor.base,shield:input.shield});
+  if(input.defenseMode==='racial'){if(!race?.naturalArmor||input.armorId!=='none')fail('DND_BUILD_DEFENSE_INVALID');return R.armorClass({mode:'natural',base:race.naturalArmor.base+(race.naturalArmor.dex?R.modifier(scores.dex):0),shield:input.shield});}
+  if(input.defenseMode!=='armor'&&(input.defenseMode!==input.classId||input.armorId!=='none'||!['monk','barbarian'].includes(input.classId)))fail('DND_BUILD_DEFENSE_INVALID');
+  return R.armorClass({mode:input.defenseMode,armorId:input.armorId,dexterity:scores.dex,constitution:scores.con,wisdom:scores.wis,shield:input.shield});
+ }
  function create(input,text={}){
   if(input.level!==1)fail('DND_GUIDED_LEVEL_ONE_ONLY');
   const edition=input.ancestryRules||'2024';if(!['2014','2024'].includes(edition))fail('DND_ANCESTRY_RULES_INVALID');
@@ -31,6 +39,7 @@
   else if(input.bonusMode==='three-one')for(const id of backgroundData.abilities)scores[id]++;
   else if(input.bonusMode==='two-one'&&input.plusTwo!==input.plusOne&&backgroundData.abilities.includes(input.plusTwo)&&backgroundData.abilities.includes(input.plusOne)){scores[input.plusTwo]+=2;scores[input.plusOne]++;}
   else fail('DND_BACKGROUND_BONUS_INVALID');
+  if(race?.maxAbility&&R.abilities.some(id=>scores[id]>race.maxAbility))fail('DND_RACE_MAX_ABILITY');
   if(!R.abilities.every(id=>Number.isSafeInteger(scores[id])&&scores[id]>=1&&scores[id]<=30))fail('DND_FINAL_ABILITIES_INVALID');
   const chosen=input.skills,context=skillContext(input);
   if(!Array.isArray(chosen)||chosen.length!==klass.skillCount||new Set(chosen).size!==chosen.length||!chosen.every(id=>klass.skills.includes(id)&&!context.fixed.includes(id)))fail('DND_CLASS_SKILLS_INVALID');
@@ -49,24 +58,25 @@
   if(input.classId==='rogue'?(expertise.length!==2||new Set(expertise).size!==2||!expertise.every(id=>skills.includes(id))):expertise.length!==0)fail('DND_EXPERTISE_INVALID');
   if(input.equipmentMode&&input.equipmentMode!=='class-kit-2014')fail('DND_KIT_MODE_INVALID');
   const kit=input.equipmentMode==='class-kit-2014'?K.resolve(input,backgroundData,{race,training:equipment(input).armor}):null;
-  if(kit&&((input.armorId!=='none'&&!K.ownedArmor(kit.inventory).includes(input.armorId))||input.shield&&!K.hasShield(kit.inventory)||input.weaponId!=='unarmed'&&!K.ownedWeapons(kit.inventory).includes(input.weaponId)||input.weaponId==='unarmed'&&input.classId!=='monk'))fail('DND_KIT_NOT_OWNED');
+  if(kit&&((input.armorId!=='none'&&!K.ownedArmor(kit.inventory).includes(input.armorId))||input.shield&&!K.hasShield(kit.inventory)||input.weaponId!=='unarmed'&&!K.ownedWeapons(kit.inventory).includes(input.weaponId)&&!race?.naturalAttacks?.some(a=>a.id===input.weaponId)||input.weaponId==='unarmed'&&input.classId!=='monk'))fail('DND_KIT_NOT_OWNED');
   const armor=own(R.armor,input.armorId),training=equipment(input).armor;
   if(!armor||armor.type!=='none'&&!training.includes(armor.type)||input.shield&&!training.includes('shield'))fail('DND_ARMOR_TRAINING');
-  if(input.defenseMode!=='armor'&&(input.defenseMode!==input.classId||input.armorId!=='none'||!['monk','barbarian'].includes(input.classId)))fail('DND_BUILD_DEFENSE_INVALID');
-  const ac=R.armorClass({mode:input.defenseMode,armorId:input.armorId,dexterity:scores.dex,constitution:scores.con,wisdom:scores.wis,shield:input.shield});
-  const hd=R.playerHitDice({classId:input.classId,level:1,constitution:scores.con,extraPerLevel:species.hpPerLevel||0});
-  if(!kit&&!weaponAllowed(input.classId,input.weaponId,race))fail('DND_WEAPON_UNKNOWN');
-  const selectedWeapon=weapons[input.weaponId];if(!selectedWeapon)fail('DND_WEAPON_UNKNOWN');
+  const ac=defense(input,scores,race);
+  const hd=R.playerHitDice({classId:input.classId,level:1,constitution:scores.con,extraPerLevel:(species.hpPerLevel||0)+(backgroundData.hpPerLevel||0)});
+  if(!kit&&!weaponAllowed(input.classId,input.weaponId,race)&&!race?.naturalAttacks?.some(a=>a.id===input.weaponId))fail('DND_WEAPON_UNKNOWN');
+  const buildWeapons=weaponCatalog(race),naturalIds=(race?.naturalAttacks||[]).map(a=>a.id);
+  const selectedWeapon=buildWeapons[input.weaponId];if(!selectedWeapon)fail('DND_WEAPON_UNKNOWN');
   if(selectedWeapon.twoHanded&&input.shield)fail('DND_WEAPON_SHIELD_CONFLICT');
-  const attackIds=kit?[...K.ownedWeapons(kit.inventory).filter(id=>!input.shield||!weapons[id].twoHanded),...(input.classId==='monk'?['unarmed']:[])]:[input.weaponId];
-  const attacks=attackIds.map(id=>{const w=weapons[id];
+  const attackIds=kit?[...naturalIds,...K.ownedWeapons(kit.inventory).filter(id=>!input.shield||!weapons[id].twoHanded),...(input.classId==='monk'?['unarmed']:[])]:[input.weaponId];
+  const attacks=[...new Set(attackIds)].map(id=>{const w=buildWeapons[id];
    const monkWeapon=input.classId==='monk'&&w.range===5&&(!kit||input.armorId==='none'&&!input.shield&&(w.simple&&!w.twoHanded&&!w.heavy||id==='shortsword'||id==='unarmed'));
-   const finesse=w.ability==='finesse'||monkWeapon;
+   const finesse=w.ability==='finesse'||!w.natural&&monkWeapon;
    const ability=finesse?(scores.dex>scores.str?'dex':'str'):w.ability;
-   return {id,name:text.weaponNames?.[id]||id,ability,finesse,heavy:w.heavy===true,light:w.light===true,twoHanded:w.twoHanded===true,damageCount:w.count||1,damageDie:w.die,damageType:w.type,rangeFt:w.range,ranged:w.range>10,proficient:kit?(id==='unarmed'||K.proficient(input.classId,id,race)):true};
+   return {id,name:text.weaponNames?.[id]||id,ability,finesse,heavy:w.heavy===true,light:w.light===true,twoHanded:w.twoHanded===true,damageCount:w.count||1,damageDie:w.die,damageType:w.type,rangeFt:w.range,ranged:w.range>10,proficient:kit?(id==='unarmed'||w.natural||K.proficient(input.classId,id,race)):true};
   });
-  const character=S.createCharacter({name:input.name.trim(),classId:input.classId,level:1,backgroundId:input.backgroundId,speciesId:input.speciesId,abilities:scores,hp:hd.hp,armorClass:ac.value,speedFt:species.speed-(armor.strength&&scores.str<armor.strength&&!race?.ignoreArmorSpeed?10:0),hitDice:{sides:hd.sides,total:1,available:1},saveProficiencies:klass.saves,skillProficiencies:skills,expertise,attacks,activeAttackId:input.weaponId,...(kit?{inventory:kit.inventory}:{}),tools:[...new Set([...backgroundData.tools,...(race?.tools||[])])],languages:[...new Set([...(race?.languages||[]),...backgroundData.languages])],senses:race?{darkvisionFt:race.darkvisionFt}:{},features:{...(kit?{startingEquipment:kit}:{}),...(input.backgroundRules==='2014'?{background:backgroundData}:{}),...(race?{race:{...race,spells:A.spellcasting(race,scores,input.level),...(race.breath?{breath:{...race.breath,dc:8+R.modifier(scores.con)+R.proficiency(input.level)}}:{})}}:{}),creation:{version:1,source:race?A.version:R.version,input:JSON.parse(JSON.stringify(input)),armor:ac,references:{backgroundFeat:race||input.backgroundRules==='2014'?null:backgroundData.feat,raceRules:race?'2014':'2024',classId:input.classId,speciesId:input.speciesId},automation:['base-abilities','hp','ac','proficiencies'],pending:['class-actions','species-actions','feats','spellcasting','level-progression']} }});
+  if(backgroundData.spells)backgroundData.spells=backgroundData.spells.map(spell=>({...spell,dc:8+R.modifier(scores[spell.ability])+R.proficiency(input.level),attackBonus:R.modifier(scores[spell.ability])+R.proficiency(input.level)}));
+  const character=S.createCharacter({name:input.name.trim(),classId:input.classId,level:1,backgroundId:input.backgroundId,speciesId:input.speciesId,abilities:scores,hp:hd.hp,armorClass:ac.value,speedFt:species.speed-(armor.strength&&scores.str<armor.strength&&!race?.ignoreArmorSpeed?10:0),hitDice:{sides:hd.sides,total:1,available:1},saveProficiencies:klass.saves,skillProficiencies:skills,expertise,attacks,activeAttackId:input.weaponId,...(kit?{inventory:kit.inventory}:{}),tools:[...new Set([...backgroundData.tools,...(race?.tools||[])])],languages:[...new Set([...(race?.languages||[]),...backgroundData.languages])],senses:race?{darkvisionFt:race.darkvisionFt}:{},features:{...(backgroundData.feat?{backgroundFeats:[{id:backgroundData.feat,source:backgroundData.source,resolution:backgroundData.feat==='tough'?'automatic':'dm'}]}:{}),...(kit?{startingEquipment:kit}:{}),...(input.backgroundRules==='2014'?{background:backgroundData}:{}),...(race?{race:{...race,...(race.feyStep?{feyStep:{...race.feyStep,dc:8+R.modifier(scores.cha)+R.proficiency(input.level)}}:{}),spells:A.spellcasting(race,scores,input.level),...(race.breath?{breath:{...race.breath,dc:8+R.modifier(scores.con)+R.proficiency(input.level)}}:{})}}:{}),creation:{version:1,source:race?A.version:R.version,input:JSON.parse(JSON.stringify(input)),armor:ac,references:{backgroundFeat:race||input.backgroundRules==='2014'?null:backgroundData.feat,raceRules:race?'2014':'2024',classId:input.classId,speciesId:input.speciesId},automation:['base-abilities','hp','ac','proficiencies'],pending:['class-actions','species-actions','feats','spellcasting','level-progression']} }});
   return {character,armor:ac,hitDice:hd,proficiency:R.proficiency(1)};
  }
- return Object.freeze({initial,create,weapons,weaponAllowed,skillContext,equipment,background:readBackground,abilityBudget});
+ return Object.freeze({initial,create,weapons,weaponCatalog,defense,weaponAllowed,skillContext,equipment,background:readBackground,abilityBudget});
 });
