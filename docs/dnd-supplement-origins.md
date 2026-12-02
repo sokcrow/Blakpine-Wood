@@ -37,3 +37,5 @@ Las subclases, dotes generales, personalización opcional de Tasha, catálogo co
 ## Validación
 
 Pruebas de las 8160 combinaciones de cuarenta orígenes × diecisiete trasfondos × doce clases, además de casos específicos de defensa, aumentos, ataques naturales, reemplazo de legado, herramientas repetidas, dotes de trasfondo, monedas y persistencia. La suite completa mantiene el fallo previo del Portal, fuera de esta etapa. La revisión visual se registra en el PR después de comprobar el visualizador publicado.
+
+Chrome: cuatro recorridos completos con guardado: Taro (guerrero/tortle/Atormentado, 11 PG, CA 19 y una pieza de plata); Dara (guerrero/dhampiro/Habitante del espacio salvaje, dos habilidades de legado, +2 CON/+1 FUE, 14 PG y CA 18); Nix (mago/autognomo/Viajero astral, dos herramientas, tres aumentos distintos, trucos Guía/Luz y Bendecir, 8 PG y CA 15); Sera (mago/tiefling de Glasya/Investigador, 8 PG y CA 12, INT 15 sin sumar INT del legado base). Se comprobó el filtro por libro, el bloqueo por falta de idioma exótico y el inventario guardado. El ejemplo utiliza el gestor real con almacenamiento volátil. Pendientes teléfono físico y sesión multijugador.
