@@ -10,7 +10,8 @@ const url=process.argv[2]||'http://127.0.0.1:8917/juego/dnd-workbench.html';
    p.setDefaultTimeout(12000);
    const errors=[];p.on('pageerror',error=>errors.push(error.message));
    await p.goto(url,{waitUntil:'domcontentloaded'});
-   await p.locator('#encounter summary').filter({hasText:/^Bestiario/}).click();
+   const openBook=()=>p.locator('#encounter summary').filter({hasText:/^Bestiario/}).click();
+   await openBook();
    const search=p.getByRole('searchbox',{name:'Buscar criatura'});
    async function open(name){
     await search.fill(name);
@@ -20,25 +21,70 @@ const url=process.argv[2]||'http://127.0.0.1:8917/juego/dnd-workbench.html';
     await details.locator(':scope > summary').click();
     return {card,details};
    }
-   for(const [name,n,usage,spell,effect] of [
-    ['acólito',6,/Nivel 1 \(3 espacios\)/,/^Curar heridas$/i,/recupera 1d8/i],
-    ['mago',16,/Nivel 5 \(1 espacio\)/,/^Bola de fuego$/i,/8–48 de fuego/i],
-    ['drow',3,/1 vez al día por conjuro/,/^Fuego feérico$/i,/ventaja/i]
-   ]){
-    const {details}=await open(name);const list=details.locator('.dnd-creature-spells');const btn=list.getByRole('button',{name:spell});
-    await btn.waitFor();assert.equal(await list.getByRole('button').count(),n);assert.match(await list.innerText(),usage);
-    if(name==='mago')assert.match(await list.innerText(),/Lanzador de nivel 9.*CD 14.*\+6 al ataque/);
+   const spellButton=(host,timing,id)=>host.locator('[data-timing="'+timing+'"] [data-spell="'+id+'"] button');
+   async function openSpell(card,timing,id,assertion){
+    const btn=spellButton(card,timing,id);
     assert.equal(await btn.locator('span').evaluate(el=>getComputedStyle(el).textDecorationLine),'underline');
     if(mobile)await btn.tap();else{await btn.focus();await p.keyboard.press('Enter');}
-    assert.match(await details.locator('.dnd-creature-spell-detail').innerText(),effect);
+    const detail=card.locator('[data-timing="'+timing+'"] .dnd-creature-spell-detail:visible');
+    await assertion(detail);
     if(mobile)await btn.tap();else await p.keyboard.press('Escape');
     assert.equal(await btn.getAttribute('aria-expanded'),'false');
    }
-   const {details}=await open('basilisco');const trait=details.locator('section').filter({hasText:/Mirada Petrificadora/i});
+   const shows=(re)=>async detail=>assert.match(await detail.innerText(),re);
+   for(const [name,n,usage,timing,id,effect] of [
+    ['acólito',6,/Nivel 1 \(3 espacios\)/,'action','sacred-flame',/Destreza CD 12/],
+    ['mago',16,/Nivel 5 \(1 espacio\)/,'action','fireball',/Destreza CD 14.*8–48 de fuego/i],
+    ['drow',3,/1 vez al día por conjuro/,'action','faerie-fire',/Destreza CD 11.*ventaja/i]
+   ]){
+    const {card,details}=await open(name),list=card.locator('.dnd-creature-spells');
+    assert.equal(await details.locator('[data-spell]').count(),0,'no se duplica la lista en Rasgos');
+    assert.equal(await card.locator('[data-spell]').count(),n);
+    assert.match((await list.allInnerTexts()).join(' '),usage);
+    if(name==='mago'){
+     assert.match(await details.innerText(),/Lanzador de nivel 9.*Inteligencia \(\+3\).*CD 14.*\+6 al ataque/);
+     await openSpell(card,'action','fire-bolt',shows(/Ataque de conjuro: \+6/));
+     await openSpell(card,'bonus','misty-step',shows(/30 ft/));
+     await openSpell(card,'reaction','counterspell',async detail=>{
+      assert.match(await detail.innerText(),/prueba con la característica de lanzamiento/);
+      assert.doesNotMatch(await detail.innerText(),/CD 14/);
+     });
+     await openSpell(card,'reaction','shield',shows(/\+5 a CA/));
+    }
+    if(name==='acólito'){
+     await openSpell(card,'action','cure-wounds',async detail=>{
+      const heal=detail.locator('.dnd-healing-range');
+      assert.match(await detail.innerText(),/recupera 3–10 PG/i);
+      assert.equal(await heal.evaluate(el=>getComputedStyle(el).color),'rgb(145, 225, 168)');
+      const dice=heal.getByRole('button',{name:'3–10'});
+      if(mobile)await dice.tap();else{await dice.focus();await p.keyboard.press('Enter');}
+      assert.match(await heal.getByRole('tooltip').innerText(),/1d8 \+ 2/);
+      if(mobile)await dice.tap();else await p.keyboard.press('Escape');
+     });
+     await openSpell(card,'bonus','sanctuary',shows(/Sabiduría CD 12/));
+    }
+    await openSpell(card,timing,id,shows(effect));
+   }
+   let {card,details}=await open('deva');
+   const longer=card.locator('[data-timing="casting"] .dnd-creature-spells');
+   assert.match(await longer.innerText(),/1 minuto.*1 hora|1 hora.*1 minuto/);
+   await openSpell(card,'casting','raise-dead',shows(/1 PG/));
+   ({card}=await open('gigante de las nubes'));
+   await openSpell(card,'action','telekinesis',async detail=>{
+    assert.match(await detail.innerText(),/se enfrenta la característica de lanzamiento a la Fuerza/);
+    assert.doesNotMatch(await detail.innerText(),/CD \d+/);
+   });
+   ({details}=await open('basilisco'));
+   const trait=details.locator('section').filter({hasText:/Mirada Petrificadora/i});
    const full=trait.locator('p').filter({hasText:/reflejo/});assert.equal(await full.isVisible(),false);
    await trait.getByRole('button',{name:'Ver detalle'}).click();assert.equal(await full.isVisible(),true);
    assert.match(await full.innerText(),/Constitución con CD 12.*apresada.*apart(ar|e) la mirada/s);
-   assert.deepEqual(errors,[]);console.log((mobile?'Móvil emulado':'Escritorio')+': 25 conjuros consultables, espacios, usos y mirada petrificadora.');
+   ({card}=await open('acólito'));
+   await card.getByRole('button',{name:'Añadir al encuentro'}).click();
+   const actor=p.locator('#encounter article').filter({hasText:/Acólito/}).first();
+   await actor.getByText('Referencia de acciones',{exact:true}).click();
+   await openSpell(actor,'action','cure-wounds',shows(/3–10 PG/));
+   assert.deepEqual(errors,[]);console.log((mobile?'Móvil emulado':'Escritorio')+': acciones, adicionales, reacciones, tiempo largo, CD y ataque concretos, curación y rasgo completo.');
    await p.close();
   }
  }finally{await browser.close();}

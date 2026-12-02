@@ -2,11 +2,15 @@
 
 La ficha de combate presenta efectos breves y rangos de daño. Los enlaces a PDFs, los estados de implementación y la atribución extensa quedan fuera de la pantalla de juego. Para consultar una regla completa, el DM puede abrir el detalle de una acción, rasgo o conjuro desde el Bestiario sin ejecutarlo. El material completo y su crédito se mantienen en `dnd-creature-traits.md` y en los datos de referencia. Los ajustes de PG quedan plegados.
 
-El rango visible procede de las mismas expresiones que resuelven el daño. Tentáculo del aboleth: 7–17; cola: 8–23; sus tres tentáculos: 21–51. Se conservan los dados internamente, los componentes, críticos, resistencias y PG temporales. El detalle de referencia muestra el mínimo y máximo antes de defensas por cada tipo, no el promedio del SRD. Si el daño es fijo se muestra un solo valor. Se admiten daños fijos, como el 1 de un murciélago.
+El rango visible procede de las mismas expresiones que resuelven el daño. Tentáculo del aboleth: 7–17; cola: 8–23; sus tres tentáculos: 21–51. Se conservan los dados internamente, los componentes, críticos, resistencias y PG temporales. El detalle de referencia muestra el mínimo y máximo antes de defensas por cada tipo, no el promedio del SRD. Si el daño es fijo se muestra un solo valor. En un multiataque se enumeran los golpes y sus rangos por impacto, sin sumarlos en la ficha. Las pérdidas directas de PG no se etiquetan como daño de un tipo. Se admiten daños fijos, como el 1 de un murciélago.
 
 ## Lectura de defensas
 
 Las defensas físicas condicionadas a ataques no mágicos muestran cada tipo por separado con el icono gris; las condicionadas a armas mágicas usan el azul. Un tipo que se defiende igual con independencia del origen muestra ambos. Las excepciones de plata, adamantina y otras condiciones permanecen en texto. Esto no modifica la resolución de ataques.
+
+## Lectura de conjuros y curación
+
+Las fichas separan acciones, acciones adicionales, reacciones, legendarias y conjuros con otros tiempos de lanzamiento. Los conjuros se consultan con su CD y modificador, según el perfil de la criatura. El texto abrevia puntos de golpe como PG y presenta el alcance en pies (`ft`). Las curaciones con tirada muestran el rango en verde y exponen el modificador en la ayuda.
 
 ## Acciones conectadas
 
