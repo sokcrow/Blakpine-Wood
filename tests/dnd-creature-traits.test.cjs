@@ -26,3 +26,29 @@ test('UI: los trece tipos de daño tienen etiqueta y todas las páginas reales c
 
 test('frenesí y sensibilidad solar en ataques: el contexto real se combina sin acumular ventajas',()=>{let s=B.initialState();s=K.add(s,'sahuagin','a');s=K.add(s,'goblin','b');s.actors.b.hp--;let n=K.strike(s,{id:'a',revision:s.revision,actorId:'a',targetId:'b',actionId:'action-1'},{confirmed:true,random:roll(0,.999,0)});a.equal(n.lastEncounterAction.dice.length,2);a.equal(n.lastEncounterAction.roll,20);s=B.initialState();s=K.add(s,'kobold','a');s=K.add(s,'goblin','b');n=K.strike(s,{id:'a',revision:s.revision,actorId:'a',targetId:'b',actionId:'action-0',context:{sunlight:true}},{confirmed:true,random:roll(.999,0)});a.equal(n.lastEncounterAction.roll,1);a.equal(n.lastEncounterAction.hit,false);n=K.strike(s,{id:'b',revision:s.revision,actorId:'a',targetId:'b',actionId:'action-0',context:{sunlight:true,allyWithin5ft:true}},{confirmed:true,random:()=>.5});a.equal(n.lastEncounterAction.dice.length,1);});
 test('aplicar daño no asigna metadatos ni claves de prototipo a la ficha activa',()=>{const p=K.instantiate('goblin'),before=Object.getPrototypeOf(p),payload=JSON.parse('{"target":{"hp":2,"temporaryHp":0,"__proto__":{"injected":true},"armorClass":99}}');B.copyDamageResult(p,payload);a.equal(p.hp,2);a.equal(p.armorClass,15);a.equal(Object.getPrototypeOf(p),before);a.equal(p.injected,undefined);});
+
+test('referencias: los 551 rasgos incluyen su regla completa en español y procedencia, sin ayuda genérica',()=>{
+ let count=0;for(const [id,m]of Object.entries(Data.monsters))for(const t of T.entries(id)){const r=X.references[id]?.[t.id];a.ok(r,id+'/'+t.id);a.ok(r.name&&r.text.length>=20,id+'/'+t.id);a.ok(r.page>=282&&r.page<=437||r.url?.startsWith('https://www.dnd5eapi.co/'));a.ok(!r.text.includes(X.manualHelp));count++;}a.equal(count,551);
+ const refs=X.references.aboleth;a.match(refs['mucous-cloud'].text,/Constitución con CD 14/);a.match(refs['mucous-cloud'].text,/1d4 horas/);a.match(refs['mucous-cloud'].text,/1,5 m/);a.match(refs['probing-telepathy'].text,/telepáticamente.*puede verla/);a.match(X.references.basilisk['petrifying-gaze'].text,/CD 12/);a.match(X.references.medusa['petrifying-gaze'].text,/CD 14/);
+});
+function cloud(s,extra={}){return {id:'cloud',revision:s.revision,actorId:'target',targetId:'player',trigger:'touch',underwater:true,...extra};}
+test('aboleth: Nube mucosa tira CON CD 14, enfermedad de 1d4 horas, sin veneno ni daño y conserva entrada',()=>{
+ const s=state('aboleth'),before=JSON.stringify(s),n=K.mucousCloud(s,cloud(s),{random:roll(0,.5)});a.equal(n.lastMucousCloud.dc,14);a.equal(n.lastMucousCloud.hours,3);a.deepEqual(n.player.mucousCloud,{version:1,breathing:'water-only',remainingSeconds:10800});a.equal(n.player.hp,s.player.hp);a.deepEqual(n.player.conditions,s.player.conditions);a.equal(JSON.stringify(s),before);a.ok(B.validState(n));a.equal(Save.capture({dnd:n},{}).rules.data.player.mucousCloud.remainingSeconds,10800);
+});
+test('Nube mucosa: éxito no tira duración; no se activa en seco, sin impacto/contacto o fuera de 1,5 m',()=>{
+ const s=state('aboleth');let dice=0;const n=K.mucousCloud(s,cloud(s),{random:()=>{dice++;return .999;}});a.equal(dice,1);a.equal(n.player.mucousCloud,undefined);a.equal(n.lastMucousCloud.success,true);
+ for(const extra of [{underwater:false},{trigger:'miss'},{trigger:'melee-hit',within5ft:false},{actorId:'player'},{targetId:'missing'},{revision:999}])a.throws(()=>K.mucousCloud(s,cloud(s,extra)),/INVALID/);
+ a.throws(()=>K.mucousCloud(n,cloud(n)),/INVALID/);a.ok(K.mucousCloud(s,cloud(s,{trigger:'melee-hit',within5ft:true}),{random:()=>0}).player.mucousCloud);
+});
+test('Nube mucosa: duración avanza por ronda completa y tiempo de juego explícito, sin terminar antes',()=>{
+ let s=K.mucousCloud(state('aboleth'),cloud(state('aboleth')),{random:()=>0});s=K.advanceTime(s,3593);a.equal(s.player.mucousCloud.remainingSeconds,7);let i=0;for(const actorId of ['target','player'])for(const phase of ['start','end'])s=K.turn(s,{id:'step-'+i++,revision:s.revision,phase,actorId});a.equal(s.player.mucousCloud.remainingSeconds,1);s=K.advanceTime(s,1);a.equal(s.player.mucousCloud,undefined);a.ok(B.validState(s));
+});
+test('guardado: rechaza enfermedad alterada en jugador y criatura; duplicar exposición no suma duraciones',()=>{
+ const s=state('aboleth');s.actors.other=K.instantiate('goblin');let n=K.mucousCloud(s,cloud(s),{random:roll(0,.999)});n=K.mucousCloud(n,cloud(n,{id:'again'}),{random:()=>0});a.equal(n.player.mucousCloud.remainingSeconds,14400);const p=JSON.parse(JSON.stringify(n));p.player.mucousCloud.remainingSeconds=Infinity;a.equal(B.validState(p),false);p.player.mucousCloud=n.player.mucousCloud;p.actors.other.mucousCloud={version:1,breathing:'air',remainingSeconds:20};a.equal(B.validState(p),false);
+});
+test('tentáculo del aboleth: solo aplica contundente al impacto, incluso en guardados anteriores con ácido',()=>{
+ let s=state('aboleth');s.actors.other=K.instantiate('adult-red-dragon');a.deepEqual(s.actors.target.actions[1].damage.map(d=>d.type),['bludgeoning']);s.actors.target.actions[1].damage.push({type:'acid',dice:'1d12'});let rolls=0;const n=K.strike(s,{id:'tentacle',revision:s.revision,actorId:'target',targetId:'other',actionId:'action-1'},{confirmed:true,random:()=>{rolls++;return .999;}});a.equal(rolls,5);a.equal(n.lastEncounterAction.damage,29);a.ok(X.abolethActions.some(x=>/1d12/.test(x.text)&&/10 minutos/.test(x.text)));
+});
+test('restaurar con la ficha del creador conserva la enfermedad respiratoria del encuentro',()=>{
+ const s=state('aboleth'),n=K.mucousCloud(s,cloud(s),{random:()=>0}),restored=Save.migrate(n,caster());a.deepEqual(restored.player.mucousCloud,n.player.mucousCloud);a.ok(B.validState(restored));
+});
