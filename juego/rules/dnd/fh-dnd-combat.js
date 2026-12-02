@@ -76,6 +76,16 @@
   const rolls=Array.from({length:count},()=>rollDie(sides,random));
   return damageTotal(rolls,sides,bonus,{critical,minFace});
  }
+ function movementSpeed(actor){
+  return sheet.restrained(actor)||actor?.hp===0?0:actor?.speedFt??0;
+ }
+ function attackRollFlags(actor,target,{advantage=false,disadvantage=false}={}){
+  return {advantage:advantage===true||sheet.restrained(target),
+   disadvantage:disadvantage===true||sheet.restrained(actor)};
+ }
+ function rollAttack(actor,target,{random=Math.random,...flags}={}){
+  return sheet.rollD20({...attackRollFlags(actor,target,flags),random});
+ }
  function attackProfile(actor){
   if(sheet.valid(actor))return sheet.attack(actor);
   if(validCombatant(actor))return {hitDie:20,attackBonus:actor.attackBonus,damageBonus:actor.damageBonus,
@@ -111,7 +121,7 @@
  }
  function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,random=Math.random}={}){
   if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
-  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage,dis=disadvantage||flags.disadvantage,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
+  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage,dis=disadvantage||flags.disadvantage||ability==='dex'&&sheet.restrained(target),dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
   const roll=dice.length===1?dice[0]:adv?Math.max(...dice):Math.min(...dice),bonus=sheet.valid(target)?sheet.bonus(target,'save',ability):target.saveBonuses?.[ability]??rules.modifier(target.abilities[ability]);
   let success=roll+bonus>=dc,legendaryUsed=false;
   if(!success&&(legendaryResistance||traits?.remaining(target,'legendary-resistance')>0&&typeof chooseLegendary==='function'&&chooseLegendary({roll,total:roll+bonus,dc,remaining:traits.remaining(target,'legendary-resistance')})===true)){if(!traits?.get(target,'legendary-resistance'))throw Error('DND_TRAIT_INVALID');traits.use(target,'legendary-resistance');success=true;legendaryUsed=true;}
@@ -164,7 +174,9 @@
   if(!integer(roll,1,20)||!validRolls(damage,profile.damageCount,profile.damageDie)||
    (roll===20?!validRolls(critical,profile.damageCount,profile.damageDie):
     !Array.isArray(critical)||critical.length!==0))throw Error('DND_DICE_OUT_OF_RANGE');
-  if(profile.disadvantage===true&&(!validRolls(intent.dice.hitRolls,2,20)||roll!==Math.min(...intent.dice.hitRolls)))throw Error('DND_DICE_OUT_OF_RANGE');
+  const flags=attackRollFlags(actor,target,{disadvantage:profile.disadvantage});
+  if(flags.advantage!==flags.disadvantage&&(!validRolls(intent.dice.hitRolls,2,20)||
+   roll!==(flags.advantage?Math.max(...intent.dice.hitRolls):Math.min(...intent.dice.hitRolls))))throw Error('DND_DICE_OUT_OF_RANGE');
   const total=roll+profile.attackBonus,crit=roll===20;
   const hit=rules.d20Success({roll,modifier:profile.attackBonus,dc:ac,attack:true,strictArmorClass:true});
   const raw=hit?damageTotal(crit?critical:damage,profile.damageDie,profile.damageBonus,{critical:crit}):0;
@@ -179,5 +191,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,attackProfile,absorbDamage,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,movementSpeed,attackProfile,absorbDamage,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });

@@ -18,7 +18,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null}={}){
+  random=Math.random,time=null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -185,8 +185,12 @@
    if(!hud)return;
    clockHud?.update();
    const t=globalThis.FH_DND_TEXT;
-   hud.status.textContent=t?.status(state.player.hp,state.player.maxHp)||'';
-   const overview=readStats(state.player),statsKey=JSON.stringify([overview,classic()]);
+   const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player);
+   hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'');
+   hud.escape.hidden=!web;
+   hud.escape.style.display=web?'':'none';
+   hud.escape.disabled=closed||!bestiary.ownActionAvailable(state,'player');
+   const overview={...readStats(state.player),speedFt:combat.movementSpeed(state.player)},statsKey=JSON.stringify([overview,classic()]);
    if(statsKey!==hud.statsKey){renderDndSheet(hud.stats,overview);hud.statsKey=statsKey;}
    const targets=targetPort.list(),key=targets.map(value=>value.id).join('\u0000');
    if(key!==hud.targetsKey){
@@ -228,6 +232,7 @@
     throw Error('DND_APPLY_INVALID');
    // El puerto es el único escritor del Dummy; nunca descontar HP ni invocar defeat().
    targetPort.receiveHit(intent.target.id,result);
+   if(state.creatureTurns){const t=state.creatureTurns;t.actionsUsed=[...(t.actionsUsed||[]),'player'];}
    state.revision++;
    time?.action();
    try{save();}catch(error){
@@ -243,7 +248,7 @@
   function playerAttack(targetId){
    if(closed)return null;
    const p=player(),t=globalThis.FH_DND_TEXT;
-   if(p.inactive||p.sleeping||p.inElevator||state.player.hp===0){
+   if(p.inactive||p.sleeping||p.inElevator||state.player.hp===0||state.creatureTurns&&!bestiary.ownActionAvailable(state,'player')){
     notice(t?.unavailable||'',1500);return null;
    }
    const candidate=targetId?[targetPort.read(targetId)].filter(Boolean):targetPort.list(p);
@@ -254,12 +259,27 @@
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
     target:{kind:'training_dummy',id:targetIdChosen}};
    try{return session.requestAttack(intent,{
-    authorize:()=>!closed&&state.player.hp>0&&targetPort.canAttack(targetIdChosen,player()),
+    authorize:()=>!closed&&state.player.hp>0&&(!state.creatureTurns||bestiary.ownActionAvailable(state,'player'))&&targetPort.canAttack(targetIdChosen,player()),
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
   }
   function commitCreature(next){if(closed)throw Error('DND_ENGINE_CLOSED');for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}
-  function creatureAction(request){if(closed)throw Error('DND_ENGINE_CLOSED');return commitCreature(bestiary.strike(state,{...request,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??state.revision},{confirmed:true,random}));}
+  function creatureAction(request){
+   if(closed)throw Error('DND_ENGINE_CLOSED');
+   const web=bestiary.webAction(state.actors[request.actorId],request.actionId);
+   // Telaraña en el mapa sólo usa posiciones y visibilidad de su adaptador.
+   const spatial=web?{context:readWebContext(request.actorId,request.targetId,player())}:null;
+   const next=commitCreature(bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??state.revision},{confirmed:true,random}));
+   if(web&&request.targetId==='player')notice(next.lastEncounterAction.web.applied?'Apresado por telaraña.':'La telaraña no te apresa.',2600);
+   return next;
+  }
+  function escapeWeb(){
+   if(closed)throw Error('DND_ENGINE_CLOSED');
+   const next=commitCreature(bestiary.escapeWeb(state,{actorId:'player',id:sessionId+':escape:'+(++sequence),revision:state.revision},{random}));
+   const result=next.lastWebEscape;
+   notice((result.success?'Te soltaste de la telaraña.':'Seguís apresado.')+' Fuerza '+result.total+' / CD '+result.dc,2500);
+   return result;
+  }
   function creatureTurn(request){if(closed)throw Error('DND_ENGINE_CLOSED');const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time});commitCreature(next);if(time&&next.creatureTurns.round>round){if(time.view().mode==='rounds')time.endRound();else time.action();save();updateHud();}return state;}
   // Estas tiradas usan el mismo reglamento que ataques y no consumen PE.
   function rollTest(kind,id,dc=12,options={}){
@@ -291,7 +311,7 @@
    const book=state.bestiary,entry=book?.carried===true&&Object.hasOwn(book.entries||{},targetId)?book.entries[targetId]:null;
    const profile=sheet.attack(state.player),T=globalThis.FH_DND_TEXT;
    if(!Number.isSafeInteger(entry?.armorClass)||entry.armorClass<1||entry.armorClass>100)return Object.freeze({known:false,text:T?.unknownTarget||''});
-   const probability=sheet.hitChance(profile.attackBonus,entry.armorClass,profile.disadvantage);
+   const probability=sheet.hitChance(profile.attackBonus,entry.armorClass,combat.attackRollFlags(state.player,null,{disadvantage:profile.disadvantage}).disadvantage);
    return Object.freeze({known:true,chance:probability,text:T?.hitChance?.(probability)||''});
   }
   function receiveFocus(spec,settle){
@@ -366,6 +386,10 @@
    action.append(make('h5','dnd-group-title',U.combat),field(t.selectAttack,weapon),
     field(t.selectTarget,select),targetInfoNode,button,field(U.damageNotation,notation));
    button.className='dnd-attack-button';
+   const escape=make('button','dnd-web-escape','Soltarse de la telaraña · Fuerza CD 12');
+   escape.type='button';escape.hidden=true;
+   escape.addEventListener('click',()=>{try{escapeWeb();}catch{notice('Solo podés soltarte con una acción disponible en tu turno.',2000);}});
+   action.append(escape);
    const saveRow=make('div','dnd-roll-row'),skillRow=make('div','dnd-roll-row');
    saveRow.append(field(t.saveSelect,saveSelect),saveButton);
    skillRow.append(field(t.skillSelect,skillSelect),skillButton);
@@ -391,12 +415,15 @@
    saveButton.addEventListener('click',()=>rollTest('save',saveSelect.value,Number(dc.value)));
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value)));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,button,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,button,escape,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
    tick(){if(!closed)updateHud();},
-   attack:requestAttack,targetInfo,creatureAction,creatureTurn,
+   attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
+   canMove:()=>!closed&&combat.movementSpeed(state.player)>0,
+   canReact:id=>!closed&&bestiary.canReact(state,id),
+   spendReaction:(actorId,id)=>commitCreature(bestiary.spendReaction(state,{actorId,id:id||sessionId+':reaction:'+(++sequence),revision:state.revision})),
    addCreature:(monsterId,id)=>commitCreature(bestiary.add(state,monsterId,id)),
    observeCreature:(monsterId,notes)=>commitCreature(bestiary.recordObservation(state,monsterId,{notes})),rollSave:(id,dc,options)=>rollTest('save',id,dc,options),
    rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),

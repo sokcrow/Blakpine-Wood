@@ -35,8 +35,10 @@
   const first=one(),second=advantage!==disadvantage?one():null;
   return {roll:second===null?first:advantage?Math.max(first,second):Math.min(first,second),dice:second===null?[first]:[first,second]};
  }
+ const restrained=actor=>!!actor?.webRestraint||actor?.conditions?.includes('restrained')===true;
  function testD20(sheet,kind,id,{dc,advantage=false,disadvantage=false,random=Math.random,dice:physicalDice}={}){
   if(!int(dc,1,100))throw Error('DND_DC_INVALID');
+  if(kind==='save'&&id==='dex'&&restrained(sheet))disadvantage=true;
   let resolved;
   if(physicalDice!==undefined){
    const count=advantage!==disadvantage?2:1;
@@ -191,6 +193,6 @@
    attacks:sheet.attacks.map(w=>attack(sheet,w.id)),
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
- return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,rollD20,testD20,
+ return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,rollD20,testD20,restrained,
   createCharacter,createUnassigned,createPilot,valid,validInventory,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });
