@@ -1,10 +1,39 @@
 /* Panel local del DM: catálogo, ejemplares persistentes y acciones mágicas. */
 (function(root){'use strict';
+ const headers={ac:['Clase de armadura','CA','⬡'],hp:['Puntos de golpe','PG','♥'],str:['Fuerza','FUE'],dex:['Destreza','DES'],con:['Constitución','CON'],int:['Inteligencia','INT'],wis:['Sabiduría','SAB'],cha:['Carisma','CAR']};
+ const abilityIds=['str','dex','con','int','wis','cha'];
+ const assetScript=root.document?.currentScript?.src;
  function mount({host,document:doc=host.ownerDocument,read,write,notice=()=>{},dm=false}){
   const TR=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT,UI=root.FHDndCreatureTraitUI;const T=root.FH_DND_BESTIARY_TEXT,D=root.FHDndContent2014,B=root.FHDndBestiary,M=root.FHDndSpellActions,CT=root.FH_DND_CONTENT_TEXT;
   if(!T||!D||!B||!M)return ()=>{};let closed=false;
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},button=(label,run)=>{const n=el('button',label);n.type='button';n.onclick=()=>{try{run();}catch(e){notice(e.message==='DND_SPELL_EFFECT_MANUAL'?T.manualSpell:T.error);} };return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
   const damageUI=root.FHDndDamageUI;
+  function stat(id,value){
+   const [name,abbrev,glyph]=headers[id],wrap=el('span'),help=damageUI?.hint;
+   const button=el(help?'button':'span');wrap.className='dnd-bestiary-stat';wrap.dataset.stat=id;
+   wrap.style.cssText='display:inline-flex;align-items:flex-start;flex-wrap:wrap;gap:.25em;max-width:100%';
+   button.className='dnd-bestiary-stat-chip';button.setAttribute('aria-label',name+': '+value);
+   if(help)button.type='button';
+   button.style.cssText='display:inline-flex;align-items:center;gap:.25em;min-height:38px;min-width:45px;padding:.12em .32em;border:1px solid #796c49;border-radius:.35em;color:inherit;background:transparent;font:inherit;white-space:nowrap';
+   const fallback=el('span',glyph||abbrev);fallback.setAttribute('aria-hidden','true');
+   if(glyph)fallback.style.color=id==='hp'?'#f28f8b':'#e0c481';
+   if(!glyph&&assetScript){
+    const img=el('img');img.src=new URL('dnd-icons/'+id+'.png',assetScript).href;img.alt='';img.width=24;img.height=24;img.loading='lazy';img.decoding='async';img.style.objectFit='contain';
+    fallback.hidden=true;
+    img.addEventListener('error',()=>{img.hidden=true;fallback.hidden=false;},{once:true});
+    button.append(img);
+   }
+   button.append(fallback,el('strong',value));
+   if(help)return help(doc,wrap,button,name+': '+value);
+   wrap.append(button);return wrap;
+  }
+  function statRow(pairs,kind){
+   const row=el('div');row.className='dnd-bestiary-stats';row.dataset.stats=kind;
+   row.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:.3em;margin:.45em 0';
+   for(const [key,value]of pairs)if(value!==undefined)row.append(stat(key,value));
+   return row;
+  }
+
   const typeName=id=>damageUI?.name(id,X.damageTypes[id])||X.damageTypes[id]||id;
   const damageLabel=(row,id,magical=false)=>{if(damageUI)row.append(damageUI.label(doc,id,typeName(id),{magical}));else row.append(el('span',typeName(id)));};
   function rangeLines(line,byType,showEach=true){
@@ -48,13 +77,13 @@
    if(state.lastSpell)damageResult(state.lastSpell,true);
    if(dm){if(damageUI)box.append(damageUI.guide(doc));const book=el('details'),summary=el('summary',T.title+' · 334');book.append(summary);const query=el('input');query.type='search';query.setAttribute('aria-label',T.search);query.placeholder=T.search;
     const type=select([['',T.allTypes],...Object.entries(T.types)]),cr=el('input');cr.type='number';cr.min='0';cr.max='30';cr.step='0.125';cr.value='30';const results=el('div');results.className='dnd-bestiary-results';
-    const filter=()=>{results.replaceChildren();for(const m of B.search({query:query.value,type:type.value,maxCr:cr.value},T.names)){const card=el('details');card.append(el('summary',T.names[m.id]+' · VD '+m.cr),el('p',T.ac+' '+m.armorClass+' · '+T.hp+' '+m.hp+' · '+T.types[m.type]),el('p',Object.entries(m.abilities).map(([k,v])=>(root.FH_DND_TEXT?.saveName?.(k)||k.toUpperCase())+' '+v).join(' · ')),...['resistances','immunities','vulnerabilities'].filter(k=>m[k].length).map(k=>tags(m[k],T[k]+': ',{...T.defenseNames,...root.FH_DND_RACE_TEXT?.damageTypes})),...m.actions.map((a,i)=>{let label=T.actionNames[a.originalName]||T.action+' '+(i+1);const actor={bestiaryId:m.id,actions:m.actions};let plan=[a],count='';if(a.originalName==='Multiattack'){try{plan=B.attackPlan(actor,a.id);count=' · '+X.attackCount(plan.length);}catch{plan=[];}}
+    const filter=()=>{results.replaceChildren();for(const m of B.search({query:query.value,type:type.value,maxCr:cr.value},T.names)){const card=el('details');card.append(el('summary',T.names[m.id]+' · VD '+m.cr),statRow([['ac',m.armorClass],['hp',m.hp]],'vital'),el('p',T.types[m.type]),statRow(abilityIds.map(id=>[id,m.abilities[id]]),'abilities'),...['resistances','immunities','vulnerabilities'].filter(k=>m[k].length).map(k=>tags(m[k],T[k]+': ',{...T.defenseNames,...root.FH_DND_RACE_TEXT?.damageTypes})),...m.actions.map((a,i)=>{let label=T.actionNames[a.originalName]||T.action+' '+(i+1);const actor={bestiaryId:m.id,actions:m.actions};let plan=[a],count='';if(a.originalName==='Multiattack'){try{plan=B.attackPlan(actor,a.id);count=' · '+X.attackCount(plan.length);}catch{plan=[];}}
      const parts=B.rangeByType(actor,plan);const overall=B.damageRange(plan.flatMap(item=>B.damageParts(actor,item)));
      if(parts.length)label+=count+' · '+(parts.length>1?'Total ':'')+X.range(overall);
      return rangeLines(el('p',label),parts,parts.length>1);}),button(T.add,()=>commit(B.add(read(),m.id,'creature-'+(root.crypto?.randomUUID?.()||Date.now().toString(36))))));UI?.view({host:card,actor:{bestiaryId:m.id},document:doc});results.append(card);}};query.oninput=filter;type.onchange=filter;cr.oninput=filter;book.append(query,type,field(T.challenge,cr),results);filter();box.append(book);
     UI?.turns({host:box,document:doc,read,commit});
     const encounter=el('details');encounter.open=true;encounter.append(el('summary',T.encounter));if(!Object.keys(state.actors).length)encounter.append(el('p',T.empty));
-    for(const [id,actor]of Object.entries(state.actors)){const row=el('article');row.append(el('strong',T.names[actor.bestiaryId]||T.self),el('p',T.hp+' '+actor.hp+'/'+actor.maxHp+' · '+T.ac+' '+actor.armorClass));const dtype=select(Object.entries(X.damageTypes)),magical=el('input'),critical=el('input'),silvered=el('input'),adamantine=el('input');for(const c of [magical,critical,silvered,adamantine])c.type='checkbox';const amount=el('input');amount.type='number';amount.min='0';amount.max='100000';amount.value='1';const adjustment=el('details');adjustment.append(el('summary',X.adjustHp));adjustment.append(field(T.amount,amount),field(X.typedDamage,dtype),field(X.magical,magical),field(X.critical,critical),field(X.silvered,silvered),field(X.adamantine,adamantine),button(T.damage,()=>commit(B.adjust(read(),id,Number(amount.value),false,{type:dtype.value,magical:magical.checked,critical:critical.checked,silvered:silvered.checked,adamantine:adamantine.checked}))),button(T.heal,()=>commit(B.adjust(read(),id,Number(amount.value),true))),button(T.remove,()=>commit(B.remove(read(),id))));const damagePreview=damageUI?.selected(dtype,type=>[{type,magical:magical.checked}],X.damageTypes);magical.addEventListener('change',()=>damagePreview?.refresh());row.append(adjustment);const actions=B.availableActions(actor);
+    for(const [id,actor]of Object.entries(state.actors)){const row=el('article');row.append(el('strong',T.names[actor.bestiaryId]||T.self),statRow([['hp',actor.hp+'/'+actor.maxHp],['ac',actor.armorClass]],'vital'));const dtype=select(Object.entries(X.damageTypes)),magical=el('input'),critical=el('input'),silvered=el('input'),adamantine=el('input');for(const c of [magical,critical,silvered,adamantine])c.type='checkbox';const amount=el('input');amount.type='number';amount.min='0';amount.max='100000';amount.value='1';const adjustment=el('details');adjustment.append(el('summary',X.adjustHp));adjustment.append(field(T.amount,amount),field(X.typedDamage,dtype),field(X.magical,magical),field(X.critical,critical),field(X.silvered,silvered),field(X.adamantine,adamantine),button(T.damage,()=>commit(B.adjust(read(),id,Number(amount.value),false,{type:dtype.value,magical:magical.checked,critical:critical.checked,silvered:silvered.checked,adamantine:adamantine.checked}))),button(T.heal,()=>commit(B.adjust(read(),id,Number(amount.value),true))),button(T.remove,()=>commit(B.remove(read(),id))));const damagePreview=damageUI?.selected(dtype,type=>[{type,magical:magical.checked}],X.damageTypes);magical.addEventListener('change',()=>damagePreview?.refresh());row.append(adjustment);const actions=B.availableActions(actor);
      if(actions.length){const action=select(actions.map(a=>[a.id,(T.actionNames[a.originalName]||T.action)+' · '+attackRangeLabel(actor,a)])),target=select([...(state.player.classId==='unassigned'?[]:[['player',T.self]]),...Object.entries(state.actors).filter(([other])=>other!==id).map(([other,a])=>[other,T.names[a.bestiaryId]||other])]),confirmed=el('input'),ally=el('input'),sun=el('input'),melee=el('input'),close=el('input');for(const c of [confirmed,ally,sun,melee,close])c.type='checkbox';melee.checked=TR.actionKind(actor,action.value)==='melee';action.onchange=()=>melee.checked=TR.actionKind(actor,action.value)==='melee';const actionField=field(T.action,action);damageUI?.selected(action,key=>B.rangeByType(actor,B.attackPlan(actor,key)),X.damageTypes);row.append(actionField,field(T.target,target),field(X.ally,ally),field(X.sunlight,sun),field(X.melee,melee),...(Object.values(state.actors).some(a=>TR.get(a,'mucous-cloud'))?[field(X.closeRange,close)]:[]),field(X.confirmAction,confirmed),button(T.attack,()=>{const s=read(),next=B.strike(s,{id:'attack-'+root.crypto.randomUUID(),revision:s.revision,actorId:id,actionId:action.value,targetId:target.value,context:{allyWithin5ft:ally.checked,sunlight:sun.checked,melee:melee.checked,...(close.checked?{distanceFt:5}:{})}},{confirmed:confirmed.checked});commit(next);notice((next.lastEncounterAction.hit?T.hit:T.miss)+' · '+T.damage+' '+next.lastEncounterAction.damage+(next.lastEncounterAction.pendingEffect?' · '+X.pendingEffects[next.lastEncounterAction.pendingEffect]:''));}));}
      const submerged=el('input');submerged.type='checkbox';submerged.checked=actor.creatureEnvironment?.underwater===true;submerged.onchange=()=>commit(B.setEnvironment(read(),id,submerged.checked));row.append(field(X.underwater,submerged));if(actor.abolethDisease)row.append(el('p',X.disease),button(X.moisten,()=>commit(B.moistenSkin(read(),id))));UI?.controls({host:row,id,read,commit,notice,document:doc});encounter.append(row);}box.append(encounter);
    }

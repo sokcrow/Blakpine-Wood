@@ -38,8 +38,11 @@
   if(!button)return span;
   button.type='button';button.className='dnd-damage-toggle';
   button.style.cssText='display:inline-flex;align-items:center;gap:.3em;min-height:36px;padding:.16em .4em;border:1px solid currentColor;border-radius:.35em;color:inherit;background:transparent;font:inherit;cursor:pointer;text-align:left';
-  const tip=doc.createElement('span');tip.id='dnd-damage-tip-'+(++tipId);tip.hidden=true;
-  tip.setAttribute('role','tooltip');tip.textContent=entry[0]+(physical.has(id)?(magical===true?' mágico':' no mágico'):'')+': '+entry[1];
+  return hint(doc,span,button,entry[0]+(physical.has(id)?(magical===true?' mágico':' no mágico'):'')+': '+entry[1]);
+ }
+ function hint(doc,span,button,description){
+  const tip=doc.createElement('span');tip.id='dnd-ui-tip-'+(++tipId);tip.hidden=true;
+  tip.setAttribute('role','tooltip');tip.textContent=description;
   tip.style.cssText='flex-basis:100%;max-width:24rem;box-sizing:border-box;padding:.4em .65em;border:1px solid #aca17b;border-radius:.35em;background:#221f17;color:#fff5dd;font-size:.82em;line-height:1.35;overflow-wrap:anywhere';
   button.setAttribute('aria-describedby',tip.id);button.setAttribute('aria-expanded','false');
   let pinned=false,hovered=false;
@@ -82,7 +85,7 @@
   }
   return details;
  }
- const api=Object.freeze({catalog,name,icon,label,appendTypes,selected,guide,original});
+ const api=Object.freeze({catalog,name,icon,label,appendTypes,selected,guide,original,hint});
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndDamageUI=api;
 })(globalThis);
