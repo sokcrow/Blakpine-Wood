@@ -1,5 +1,6 @@
 /* DM trait decisions and turn controls. Rendering contains no duplicate rules. */
 (function(root){'use strict';
+ let spellDetailSequence=0;
  const abilityNames={str:'Fuerza',dex:'Destreza',con:'Constitución',int:'Inteligencia',wis:'Sabiduría',cha:'Carisma'};
  function spellList(doc,section,casting,casterLevel){
   const H=root.FHDndDamageUI,names=root.FH_DND_CONTENT_TEXT?.spellNames||{},effects=root.FHDndCreatureSpellReference||{};
@@ -18,7 +19,16 @@
    if(!groups.has(group.order))groups.set(group.order,{...group,spells:[]});
    groups.get(group.order).spells.push(spell);
   }
-  const label=doc.createElement('p');label.className='dnd-creature-spells';section.append(label);
+  const label=doc.createElement('p'),detail=doc.createElement('p');
+  label.className='dnd-creature-spells';detail.className='dnd-creature-spell-detail';
+  detail.id='dnd-creature-spell-detail-'+(++spellDetailSequence);detail.hidden=true;section.append(label,detail);
+  let activeSpell=null;
+  const closeSpell=()=>{activeSpell?.setAttribute('aria-expanded','false');activeSpell=null;detail.hidden=true;};
+  detail.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&activeSpell&&!event.defaultPrevented){
+    const previous=activeSpell;closeSpell();previous.focus();
+   }
+  });
   const components=casting.components.map(part=>({V:'verbal',S:'somático',M:'material'}[part])).filter(Boolean);
   if(components.length)profile.push('componentes '+components.join(', ')+(components.includes('material')?'':' (sin materiales)'));
   else if(casting.components.length===0)profile.push('sin componentes');
@@ -33,7 +43,16 @@
     const wrap=doc.createElement('span'),toggle=doc.createElement('button'),term=doc.createElement('span');
     wrap.className='dnd-creature-spell';wrap.dataset.spell=spell.id;
     toggle.type='button';term.textContent=name;H.underline(term);toggle.append(term);
-    label.append(H.hint(doc,wrap,toggle,H.appendReference?node=>H.appendReference(node,effects[spell.id],{interactive:false}):effects[spell.id]));
+    toggle.style.cssText='appearance:none;border:0;background:none;color:inherit;font:inherit;cursor:pointer;margin:0;padding:0;min-height:0';
+    toggle.setAttribute('aria-controls',detail.id);toggle.setAttribute('aria-expanded','false');
+    toggle.onclick=()=>{
+     if(activeSpell===toggle){closeSpell();return;}
+     activeSpell?.setAttribute('aria-expanded','false');activeSpell=toggle;toggle.setAttribute('aria-expanded','true');
+     detail.replaceChildren();detail.hidden=false;
+     if(H.appendReference)H.appendReference(detail,effects[spell.id]);else detail.textContent=effects[spell.id];
+    };
+    toggle.onkeydown=event=>{if(event.key==='Escape'&&activeSpell===toggle)closeSpell();};
+    wrap.append(toggle);label.append(wrap);
    }
   }
   add(label,'.');

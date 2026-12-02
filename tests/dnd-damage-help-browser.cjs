@@ -13,8 +13,13 @@ const url=process.argv[2]||'http://127.0.0.1:8000/juego/dnd-workbench.html';
   const card=page.locator('.dnd-bestiary-results > details').filter({hasText:'Águila gigante'}).first();
   await card.locator(':scope > summary').click();
   for(const [attack,range,type,id] of [['Pico','4–9','Perforante','piercing'],['Zarpas','5–15','Cortante','slashing']]){
-   const row=card.locator('p').filter({hasText:new RegExp('^'+attack+' · '+range+' ·')}).first();
+   const row=card.locator('p').filter({has:page.getByRole('button',{name:attack,exact:true})}).first();
    const tag=row.getByRole('button',{name:type,exact:true});await tag.scrollIntoViewIfNeeded();
+   assert.match(await row.innerText(),new RegExp('^'+attack+' · '+range+' ·'));
+   const roll=row.getByRole('button',{name:range,exact:true});
+   if(mobile)await roll.tap();else {await page.keyboard.press('Tab');await roll.focus();}
+   assert.match(await roll.locator('..').getByRole('tooltip').innerText(),attack==='Pico'?/1d6\+3/:/2d6\+3/);
+   if(mobile)await roll.tap();else await page.keyboard.press('Escape');
    const before=await row.evaluate(el=>el.offsetHeight);
    assert.deepEqual(await tag.evaluate(el=>[getComputedStyle(el).borderTopWidth,getComputedStyle(el).backgroundColor,getComputedStyle(el.lastElementChild).textDecorationLine]),['0px','rgba(0, 0, 0, 0)','underline']);
    if(mobile)await tag.tap();else {await page.keyboard.press("Tab");await tag.focus();}

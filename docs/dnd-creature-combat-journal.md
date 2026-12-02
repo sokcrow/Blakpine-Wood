@@ -2,7 +2,7 @@
 
 La ficha de combate presenta efectos breves y rangos de daño. Los enlaces a PDFs, los estados de implementación y la atribución extensa quedan fuera de la pantalla de juego. Para consultar una regla completa, el DM puede abrir el detalle de una acción, rasgo o conjuro desde el Bestiario sin ejecutarlo. El material completo y su crédito se mantienen en `dnd-creature-traits.md` y en los datos de referencia. Los ajustes de PG quedan plegados.
 
-El rango visible procede de las mismas expresiones que resuelven el daño. Tentáculo del aboleth: 7–17; cola: 8–23; sus tres tentáculos: 21–51. Se conservan los dados internamente, los componentes, críticos, resistencias y PG temporales. Se admiten daños fijos, como el 1 de un murciélago.
+El rango visible procede de las mismas expresiones que resuelven el daño. Tentáculo del aboleth: 7–17; cola: 8–23; sus tres tentáculos: 21–51. Se conservan los dados internamente, los componentes, críticos, resistencias y PG temporales. El detalle de referencia muestra el mínimo y máximo antes de defensas por cada tipo, no el promedio del SRD. Si el daño es fijo se muestra un solo valor. Se admiten daños fijos, como el 1 de un murciélago.
 
 ## Lectura de defensas
 

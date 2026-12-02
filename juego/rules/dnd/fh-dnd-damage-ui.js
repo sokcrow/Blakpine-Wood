@@ -117,6 +117,7 @@
    if(seen.has(key))continue;seen.add(key);
    if(!first)host.append(doc.createTextNode(', '));
    first=false;host.append(label(doc,id,names[id],{magical}));
+   if(item?.dice&&Number.isInteger(item.min)&&Number.isInteger(item.max))host.append(doc.createTextNode(' '),rangeLabel(doc,item.min===item.max?String(item.min):item.min+'–'+item.max,item.dice));
   }
   return host;
  }
@@ -158,9 +159,36 @@
  const hpWords='(?:puntos? de golpe|PG)(?: temporales?)?';
  const wordStart='(?<![\\p{L}\\p{N}_])',wordEnd='(?![\\p{L}\\p{N}_])';
  const typeWords='(?:'+[...damageWords.keys()].join('|')+')'+wordEnd;
- const damagePhrase='(?:daños?|\\d+d\\d+(?:[+−-]\\d+)?)\\s+(?:de\\s+)?'+typeWords+'(?:(?:\\s*,\\s*|\\s+(?:y|o|u|e)\\s+)(?:de\\s+)?'+typeWords+')*';
+ const damagePhrase='(?:daños?|\\d+d\\d+(?:[+−-]\\d+)?|\\d+–\\d+)\\s+(?:de\\s+)?'+typeWords+'(?:(?:\\s*,\\s*|\\s+(?:y|o|u|e)\\s+)(?:de\\s+)?'+typeWords+')*';
  const referenceTerms=new RegExp(wordStart+'(?:(?<damage>'+damagePhrase+')|(?<hp>'+hpWords+')|(?<status>'+statuses.map(entry=>entry[1]).join('|')+'))'+wordEnd,'giu');
  const damageToken=new RegExp(wordStart+typeWords,'giu');
+ const damageDice='\\d+d\\d+(?:\\s*[+−-]\\s*\\d+)?';
+ const rolledDamage=new RegExp(wordStart+
+  '(?:\\d+\\s*\\(('+damageDice+')\\)|('+damageDice+'))'+
+  '(?=\\s+(?:de\\s+)?(?:daños?'+wordEnd+'|'+typeWords+'))','giu');
+ function referenceDamagePresentation(copy,calculate=root.FHDndBestiary?.damageRange){
+  const source=String(copy??''),ranges=[];let shift=0;
+  if(!calculate)return {text:source,ranges};
+  const text=source.replace(rolledDamage,(matched,withAverage,diceOnly,offset)=>{
+   const dice=(withAverage||diceOnly).replace(/−/g,'-').replace(/\s/g,'');
+   try{
+    const {min,max}=calculate([{dice}]);
+    const text=min===max?String(min):min+'–'+max;
+    if(min!==max)ranges.push({start:offset+shift,end:offset+shift+text.length,text,dice:[dice]});
+    shift+=text.length-matched.length;
+    return text;
+   }catch{return matched;}
+  });
+  return {text,ranges};
+ }
+ function referenceDamageRanges(copy,calculate){return referenceDamagePresentation(copy,calculate).text;}
+ function rangeLabel(doc,text,dice,{interactive=true}={}){
+  if(!interactive||!dice?.some(d=>String(d).includes('d')))return doc.createTextNode(text);
+  const wrap=doc.createElement('span'),control=doc.createElement('button'),term=doc.createElement('span');
+  wrap.className='dnd-damage-roll-range';wrap.style.whiteSpace='nowrap';
+  control.type='button';term.textContent=text;underline(term);control.append(term);
+  return hint(doc,wrap,control,'Tirada de daño: '+dice.join(' + ')+'. Rango antes de defensas.');
+ }
  function referenceSegments(copy){
   copy=String(copy??'');
   const parts=[];let start=0;
@@ -190,8 +218,18 @@
  }
  function appendReference(host,copy,{interactive=true,magical=false}={}){
   const doc=host.ownerDocument;
-  for(const part of referenceSegments(copy)){
-   if(!part.kind){host.append(doc.createTextNode(part.text));continue;}
+  const {text,ranges}=referenceDamagePresentation(copy);let offset=0,index=0;
+  for(const part of referenceSegments(text)){
+   const end=offset+part.text.length;
+   if(!part.kind){
+    let cursor=offset;
+    while(index<ranges.length&&ranges[index].end<=end){
+     const range=ranges[index++];if(range.start<cursor)continue;
+     host.append(doc.createTextNode(text.slice(cursor,range.start)),rangeLabel(doc,range.text,range.dice,{interactive}));cursor=range.end;
+    }
+    host.append(doc.createTextNode(text.slice(cursor,end)));offset=end;continue;
+   }
+   offset=end;
    if(part.kind==='damage'){
     host.append(label(doc,part.id,undefined,{interactive,magical,visibleText:part.text}));
     continue;
@@ -234,7 +272,7 @@
   }
   return details;
  }
- const api=Object.freeze({catalog,name,icon,label,appendTypes,appendDefenses,appendReference,referenceSegments,selected,guide,original,hint,underline});
+ const api=Object.freeze({catalog,name,icon,label,appendTypes,appendDefenses,appendReference,referenceSegments,referenceDamageRanges,rangeLabel,selected,guide,original,hint,underline});
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndDamageUI=api;
 })(globalThis);

@@ -24,7 +24,7 @@ const url=process.argv[2]||'http://127.0.0.1:8911/juego/dnd-workbench.html';
    const body=await panel.innerText();
    assert.match(body,/3\/día/);assert.match(body,/Primer rugido.*CD 18.*asustadas durante 1 minuto/);
    assert.match(body,/Segundo rugido.*ensordecidas.*paralizada/);
-   assert.match(body,/Tercer rugido.*8d10.*derribadas/);
+   assert.match(body,/Tercer rugido.*8–80.*derribadas/);
    if(mobile)await roar.tap();else await p.keyboard.press('Space');
    assert.equal(await roar.getAttribute('aria-expanded'),'false');
    const spider=await cardNamed('araña gigante');
