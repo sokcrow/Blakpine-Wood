@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="../../">
+<title>Prueba visual · Ficha D&D</title>
+<link rel="stylesheet" href="juego/assets/fh-player-menu.css?v=20261122-modules1">
+<link rel="stylesheet" href="juego/assets/fh-hud-redesign.css?v=20261106-hud-redesign">
+<link rel="stylesheet" href="juego/assets/fh-game-ui.css?v=20261113-single-item-frame-1">
+<link rel="stylesheet" href="juego/assets/fh-mobile-menus.css?v=20261107-mobile-ui-75">
+<link rel="stylesheet" href="juego/assets/fh-location-hud.css?v=20261111-location-divider-1">
+<link rel="stylesheet" href="juego/rules/dnd/fh-dnd-sheet.css?v=20261130-target-feedback">
+<style>html,body{margin:0;min-height:100%;background:#141510;color:#eee9dd}.fixture-label{position:fixed;bottom:0;margin:0;font:11px Georgia,serif;color:#b7b3a9} [hidden]{display:none!important}</style>
+</head>
+<body>
+<!-- Prueba aislada del componente REAL con datos de ejemplo. No arranca WebGL,
+     no escribe partidas ni crea un modo alternativo de juego. -->
+<div id="hud" class="fh-location-hud">Ficha de ejemplo</div>
+<button id="inventoryToggle" hidden>0/10</button><div id="hudOptions" hidden></div>
+<p class="fixture-label">Prueba visual · Datos de ejemplo</p>
+<script src="juego/assets/fh-player-menu-strings.js"></script>
+<script src="juego/assets/fh-hud-frame.js"></script>
+<script src="juego/assets/fh-player-menu.js"></script>
+<script src="juego/core/fh-session-coordinator.js?v=20261130-target-feedback"></script>
+<script src="juego/assets/fh-weather-core.js?v=20261124-dnd-time"></script>
+<script src="juego/assets/fh-dnd-character-strings.js"></script>
+<script src="juego/rules/dnd/fh-dnd-rules.js?v=20261130-target-feedback"></script>
+<script src="juego/rules/dnd/fh-dnd-rules-strings.js?v=20261129-creator"></script>
+<script src="juego/rules/dnd/fh-dnd-supplements.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-supplement-strings.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-feats.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-feat-strings.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-capacities.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-races.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-ability-methods.js?v=20261201-backgrounds-methods"></script>
+<script src="juego/rules/dnd/fh-dnd-backgrounds.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-background-strings.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-starting-equipment.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-starting-equipment-strings.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-race-strings.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-sheet.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-creator-model.js?v=20261202-tasha-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-combat.js?v=20261130-target-feedback"></script>
+<script src="juego/rules/dnd/fh-dnd-strings.js?v=20261130-target-feedback"></script>
+<script src="juego/rules/dnd/fh-dnd-clock.js?v=20261129-creator"></script>
+<link rel="stylesheet" href="juego/rules/dnd/fh-dnd-roll-ui.css?v=20261130-target-feedback"><script src="juego/rules/dnd/fh-dnd-roll-strings.js?v=20261130-target-feedback"></script><script src="juego/vendor/cannon-es-0.20.0.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-d20-renderer.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-dice-physics.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-roll-ui.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-engine.js?v=20261202-tasha-feats"></script>
+<script>
+window.addEventListener('DOMContentLoaded',()=>{
+ const input={...FHDndCreatorModel.initial({ancestryRules:'2014',backgroundRules:'2014',startingEquipment:true}),name:'Eira Valebosque',classId:'fighter',speciesId:'custom-lineage',backgroundId:'sailor',raceChoices:{abilities:[],languages:['elvish'],skills:[],tools:[],size:'small',plusTwo:'str',variableTrait:'darkvision'},featSelections:[{id:'fey-touched',choices:{ability:'wis',spell:'bless'}}],skills:['acrobatics','history'],armorId:'chain',shield:true,weaponId:'battleaxe'};
+ input.equipmentChoices=FHDndStartingEquipment.defaults('fighter','sailor');input.equipmentChoices.weapons.picks=['battleaxe'];
+ const state={dnd:FHDndCombat.initialState(FHDndCreatorModel.create(input,FH_DND_RULES_TEXT).character),clock:{year:2026,month:11,day:24,minutes:480}};
+ state.dnd.player.name='Eira Valebosque';
+ const time=FHDndClock.create({gameState:state});
+ const session=FHDndEngine.create({gameState:state,time,sessionId:'visual-fixture',
+  identity:{characterId:'fixture',rulesetId:'dnd'},readPlayer:()=>({floor:0,x:0,z:0}),readMinute:time.minute,
+  targetPort:{read:()=>null,list:()=>[],canAttack:()=>false,receiveHit(){}},
+  save(){},notice(message){document.querySelector('.fixture-label').textContent=message;},
+  setStatusView:view=>FHPlayerMenu.setStatusView(view)});
+ FHPlayerMenu.openSection('status');
+ window.addEventListener('pagehide',()=>session.close(),{once:true});
+});
+</script>
+</body>
+</html>

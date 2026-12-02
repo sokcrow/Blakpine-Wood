@@ -5,6 +5,7 @@ const leaves=Object.entries(A.catalog).flatMap(([id,r])=>r.variants?[...(r.optio
 function inputFor(id,variant='',bg='sailor',klass='fighter'){
  const input={...M.initial({ancestryRules:'2014',backgroundRules:'2014',startingEquipment:true}),name:'Origen',classId:klass,speciesId:id,subraceId:variant,backgroundId:bg};
  let race=A.options(id,variant),c=input.raceChoices;
+ if(id==='custom-lineage'){c.variableTrait='darkvision';input.featSelections=[{id:'tough',choices:{}}];}
  Object.assign(c,{size:race.sizeChoices?.[0]||'',bonusMode:'two-one',plusTwo:'str',plusOne:'dex',spellAbility:'wis',season:'autumn',trainingKind:race.tranceTraining?'weapon':'skill',trainingId:race.tranceTraining?'warhammer':''});
  race=A.options(id,variant,c);c.abilities=race.flexibleAbilities?[]:R.abilities.filter(id=>id!=='cha').slice(0,race.abilityChoices);
  c.languages=A.languages.filter(id=>!race.languages.includes(id)).slice(0,race.extraLanguages);c.tools=race.toolAllowed.filter(id=>!race.tools.includes(id)).slice(0,race.toolChoices);

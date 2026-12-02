@@ -69,7 +69,7 @@ test('navegador sin dado cargado no hace una tirada automática',()=>{
 });
 test('motor ensamblado carga dado antes del motor y bloquea movimiento durante el diálogo',()=>{
  const {html}=require('./helpers/forest-engine.cjs')();const patched=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
- assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-target-feedback')<patched.indexOf('fh-dnd-engine.js?v=20261202-supplement-origins'));
+ assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261130-target-feedback')<patched.indexOf('fh-dnd-engine.js?v=20261202-tasha-feats'));
  assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-target-feedback')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-target-feedback'));
  assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-target-feedback')<patched.indexOf('fh-dnd-roll-ui.js?v=20261130-target-feedback'));
  assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-target-feedback'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));

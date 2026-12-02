@@ -153,10 +153,13 @@
   if(!weapon)throw Error('DND_WEAPON_UNKNOWN');
   const ability=weapon.finesse===true?(sheet.abilities.dex>sheet.abilities.str?'dex':'str'):weapon.ability;
   const m=modifier(sheet.abilities[ability]);
-  const damageBonus=offHand&&weapon.offHandModifier!==true?Math.min(0,m):m;
+  const styles=(sheet.features?.feats||[]).map(f=>f.style),twoWeapon=styles.includes('two-weapon-fighting');
+  const kit=sheet.features?.creation?.input;
+  const dueling=styles.includes('dueling')&&weapon.ranged!==true&&!weapon.natural&&!weapon.twoHanded&&kit?.weaponId===id;
+  const damageBonus=(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);
   return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
    magical:weapon.magical===true,disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
-   attackBonus:m+(weapon.proficient?proficiency(sheet.level):0),
+   attackBonus:m+(weapon.proficient?proficiency(sheet.level):0)+(styles.includes('archery')&&weapon.ranged===true?2:0),
    damageBonus,damageCount:weapon.damageCount,damageDie:weapon.damageDie,
    range:damageRange({...weapon,damageBonus}),
    offHand:!offHand&&weapon.light===true?attack(sheet,id,{offHand:true}):null,
