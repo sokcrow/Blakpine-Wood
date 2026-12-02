@@ -131,16 +131,16 @@
    const attacks=el('div','dnd-sheet-attacks');
    attacks.append(el('strong','dnd-group-title',U.attacks));
    const damageUI=globalThis.FHDndDamageUI;
-   const typed=(id,fallback)=>damageUI?.label(doc,id,fallback)??el('span','',fallback||id);
+   const typed=(id,fallback,magical=false)=>damageUI?.label(doc,id,fallback,{magical})??el('span','',fallback||id);
    for(const attack of stats.attacks){
     const row=el('div','dnd-attack-row'),weapon=el('div','dnd-weapon'),bonus=el('div','dnd-attack-bonus');
-    weapon.append(el('strong','',attack.weaponName),el('small','',U.damage),damageNode(attack.range),el('small','',T.saveName?.(attack.ability)||attack.ability),typed(attack.damageType,T.damageTypes?.[attack.damageType]));
+    weapon.append(el('strong','',attack.weaponName),el('small','',U.damage),damageNode(attack.range),el('small','',T.saveName?.(attack.ability)||attack.ability),typed(attack.damageType,T.damageTypes?.[attack.damageType],attack.magical));
     if(attack.disadvantage)weapon.append(el('small','',U.heavyDisadvantage));
     if(attack.offHand)weapon.append(el('small','',U.offHand),damageNode(attack.offHand.range));
     bonus.append(el('span','',U.attackBonus),el('strong','',signed(attack.attackBonus)));
     row.append(el('span','dnd-stat-icon','⚔'),weapon,bonus);attacks.append(row);
    }
-   for(const entry of stats.damageEntries){const row=el('div','dnd-attack-row dnd-effect-row'),content=el('div','dnd-weapon');const caption=el('small','',(entry.kind==='spell'?U.spell:U.trait)+' · ');caption.append(typed(entry.damageType,T.damageTypes?.[entry.damageType]||U.damage));content.append(el('strong','',entry.name),caption,damageNode(entry.range));row.append(content);attacks.append(row);}
+   for(const entry of stats.damageEntries){const row=el('div','dnd-attack-row dnd-effect-row'),content=el('div','dnd-weapon');const caption=el('small','',(entry.kind==='spell'?U.spell:U.trait)+' · ');caption.append(typed(entry.damageType,T.damageTypes?.[entry.damageType]||U.damage,entry.magical));content.append(el('strong','',entry.name),caption,damageNode(entry.range));row.append(content);attacks.append(row);}
    const racial=stats.features?.race,RT=globalThis.FH_DND_RACE_TEXT;
    let raceDetails=null;
    if(racial?.edition==='2014'&&RT){

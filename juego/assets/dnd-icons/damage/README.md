@@ -14,5 +14,11 @@ PNG originales, sin redibujar, redimensionar ni recomprimir. El juego carga las 
 | lightning | Rayo | https://imgur.com/N4AWBuY |
 | thunder | Trueno | https://imgur.com/qOpy5oM |
 | poison | Veneno | https://imgur.com/Q8BvHWs |
+| piercing | Perforante no mágico | https://imgur.com/bym6BHe |
+| slashing | Cortante no mágico | https://imgur.com/KKoYa9m |
+| bludgeoning | Contundente no mágico | https://imgur.com/RUG5yTT |
+| piercing-magical | Perforante mágico | https://imgur.com/Rsu2dM5 |
+| slashing-magical | Cortante mágico | https://imgur.com/nnG07jG |
+| bludgeoning-magical | Contundente mágico | https://imgur.com/WnchThR |
 
-Contundente, perforante y cortante conservan su etiqueta de texto: no se proporcionó una imagen para esos tipos.
+Las variantes mágicas se usan solo con la marca de daño mágico o un rasgo que indica armas mágicas. Los iconos de los demás tipos no cambian.
