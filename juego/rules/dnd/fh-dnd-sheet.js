@@ -3,10 +3,10 @@
  */
 (function(root,factory){
  'use strict';
- const api=factory(typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules);
+ const api=factory(typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules,typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):root.FHDndCapacities);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndSheet=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(rules){
+})(typeof globalThis!=='undefined'?globalThis:this,function(rules,capacities){
  'use strict';
  const ABILITIES=Object.freeze(['str','dex','con','int','wis','cha']);
  const SKILLS=Object.freeze({
@@ -119,6 +119,7 @@
    new Set(value.items.map(i=>i.id)).size===value.items.length&&value.coins&&
    ['cp','sp','ep','gp','pp'].every(k=>int(value.coins[k],0,100000000));
  }
+ function validCapacityUses(p){if(p?.features?.capacityUses===undefined)return true;if(!capacities||!p.features.capacityUses||Array.isArray(p.features.capacityUses)||typeof p.features.capacityUses!=='object')return false;try{return Object.values(p.features.capacityUses).every(n=>Number.isSafeInteger(n)&&n>=0)&&!!capacities.balances(p);}catch{return false;}}
  function valid(p){
   return p&&p.kind==='dnd-character-2024-v1'&&p.rules==='srd-5.2.1'&&
    typeof p.classId==='string'&&int(p.level,1,20)&&
@@ -139,7 +140,7 @@
    p.deathSaves&&int(p.deathSaves.successes,0,3)&&int(p.deathSaves.failures,0,3)&&
    Array.isArray(p.conditions)&&int(p.exhaustion,0,6)&&
    (p.inventory===undefined||validInventory(p.inventory))&&
-   (p.spellcasting===null||typeof p.spellcasting==='object');
+   (p.spellcasting===null||typeof p.spellcasting==='object')&&validCapacityUses(p);
  }
  // One damage descriptor serves weapons, configured traits and configured spells.
  function damageRange({damageCount,damageDie,damageBonus=0}={}){

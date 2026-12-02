@@ -21,16 +21,17 @@
  const manual=freeze(['breath-weapon','stonecunning','fey-ancestry','trance','high-elf-cantrip','mask-of-the-wild','sunlight-sensitivity','drow-magic','gnome-cunning','natural-illusionist','speak-with-small-beasts','artificers-lore','tinker','lucky','brave','halfling-nimbleness','naturally-stealthy','relentless-endurance','savage-attacks','infernal-legacy','dwarven-resilience','stout-resilience']);
  const catalog=copy(races);Object.assign(catalog,copy(S.races),{'custom-lineage':{source:'tasha',pdfPage:10,bonuses:{},customLineage:true,sizeChoices:['small','medium'],languages:['common'],extraLanguages:1,traits:['custom-lineage']}});
  for(const [id,variants]of Object.entries(S.variants)){catalog[id].variants={...(catalog[id].variants||{}),...copy(variants)};if(id==='tiefling')catalog[id].optionalVariants=true;}
+ catalog.human.variants={'variant-human':{replaceBonuses:true,bonuses:{},abilityChoices:2,abilityAllowed:R.abilities,skillChoices:1,featSlots:1,traits:['variant-human']}};catalog.human.optionalVariants=true;
  freeze(catalog);
  function options(speciesId,subraceId,c={}){
   const base=own(catalog,speciesId);if(!base)fail('DND_RACE_UNKNOWN');
   const variant=base.variants?(subraceId?own(base.variants,subraceId):base.optionalVariants?{}:null):{};
-  if(!variant)fail('DND_SUBRACE_REQUIRED');if(!base.variants&&subraceId)fail('DND_SUBRACE_INVALID');
+  if(!variant)fail(base.optionalVariants&&subraceId?'DND_SUBRACE_INVALID':'DND_SUBRACE_REQUIRED');if(!base.variants&&subraceId)fail('DND_SUBRACE_INVALID');
   const result={edition:'2014',source:variant.source||base.source||'phb-2014',pdfPage:variant.pdfPage||base.pdfPage||null,speciesId,subraceId:subraceId||null,size:base.size||'medium',speedFt:variant.speedFt??base.speedFt??30,darkvisionFt:variant.darkvisionFt??base.darkvisionFt??0,hpPerLevel:variant.hpPerLevel||0,ignoreArmorSpeed:base.ignoreArmorSpeed===true,bonuses:variant.replaceBonuses?{...variant.bonuses}:{...base.bonuses,...variant.bonuses}};
   for(const key of ['languages','skills','tools','weapons','armor','resistances','traits'])result[key]=[...new Set([...(base[key]||[]),...(variant[key]||[])])];
   result.traits=result.traits.filter(id=>!(variant.removeTraits||[]).includes(id));
   for(const key of ['extraLanguages','abilityChoices','skillChoices','toolChoices'])result[key]=variant[key]??base[key]??0;
-  for(const key of ['flexibleAbilities','maxAbility','sizeChoices','creatureType','countsAs','naturalArmor','naturalAttacks','climbFt','swimFt','seasonChoice','spellAbilityChoice','spellList','cantripChoices','trainingChoice','tranceTraining','customLineage'])result[key]=copy(variant[key]??base[key]??null);
+  for(const key of ['flexibleAbilities','maxAbility','sizeChoices','creatureType','countsAs','naturalArmor','naturalAttacks','climbFt','swimFt','seasonChoice','spellAbilityChoice','spellList','cantripChoices','trainingChoice','tranceTraining','customLineage','featSlots','abilityAllowed'])result[key]=copy(variant[key]??base[key]??null);
   if(result.sizeChoices?.includes(c.size))result.size=c.size;result.creatureType=result.creatureType||'humanoid';result.toolChoices=speciesId==='dwarf'?1:result.toolChoices;result.toolAllowed=variant.toolAllowed||base.toolAllowed||['smiths','brewers','masons'];result.cantripChoice=variant.cantripChoice===true;
   if(result.trainingChoice){result.skillChoices=c.trainingKind==='tool'?0:1;result.toolChoices=c.trainingKind==='tool'?1:0;result.toolAllowed=S.tools;}
   if(result.tranceTraining){if(c.trainingKind==='tool'&&S.tools.includes(c.trainingId))result.tools.push(c.trainingId);if(c.trainingKind==='weapon'&&S.trainingWeapons.includes(c.trainingId))result.weapons.push(c.trainingId);}
@@ -50,11 +51,11 @@
   if(race.flexibleAbilities){
    if(c.bonusMode==='three-one'){if(validate)choose(c.abilities||[],3,R.abilities,'DND_RACE_FLEXIBLE_ABILITIES');for(const id of c.abilities||[])if(R.abilities.includes(id))bonus[id]=(bonus[id]||0)+1;}
    else {if(validate&&((c.bonusMode&&c.bonusMode!=='two-one')||!R.abilities.includes(c.plusTwo)||!R.abilities.includes(c.plusOne)||c.plusTwo===c.plusOne||(c.abilities||[]).length))fail('DND_RACE_FLEXIBLE_ABILITIES');if(R.abilities.includes(c.plusTwo))bonus[c.plusTwo]=(bonus[c.plusTwo]||0)+2;if(R.abilities.includes(c.plusOne))bonus[c.plusOne]=(bonus[c.plusOne]||0)+1;}
-  }else {if(validate)choose(c.abilities||[],race.abilityChoices,R.abilities.filter(id=>id!=='cha'),'DND_RACE_ABILITIES_INVALID');for(const id of c.abilities||[])if(R.abilities.includes(id))bonus[id]=(bonus[id]||0)+1;}
+  }else {if(validate)choose(c.abilities||[],race.abilityChoices,race.abilityAllowed||R.abilities.filter(id=>id!=='cha'),'DND_RACE_ABILITIES_INVALID');for(const id of c.abilities||[])if(R.abilities.includes(id))bonus[id]=(bonus[id]||0)+1;}
   return bonus;
  }
  // Validation of an early step may defer attributes/skills chosen in later steps.
- function deferred(input,{abilities=false,skills=false}={}){const c={...input.raceChoices},race=options(input.speciesId,input.subraceId,c);if(abilities){if(race.customLineage)c.plusTwo='str';if(race.customizedOrigin)c.originAbilities=R.abilities.slice(0,Object.keys(race.bonuses).length+race.abilityChoices);c.abilities=race.flexibleAbilities?[]:R.abilities.filter(id=>id!=='cha').slice(0,race.abilityChoices);if(race.flexibleAbilities)Object.assign(c,{bonusMode:'two-one',plusTwo:'str',plusOne:'dex'});}if(skills)c.skills=R.skillIds.slice(0,race.skillChoices);return {...input,raceChoices:c};}
+ function deferred(input,{abilities=false,skills=false}={}){const c={...input.raceChoices},race=options(input.speciesId,input.subraceId,c);if(abilities){if(race.customLineage)c.plusTwo='str';if(race.customizedOrigin)c.originAbilities=R.abilities.slice(0,Object.keys(race.bonuses).length+race.abilityChoices);c.abilities=race.flexibleAbilities?[]:(race.abilityAllowed||R.abilities.filter(id=>id!=='cha')).slice(0,race.abilityChoices);if(race.flexibleAbilities)Object.assign(c,{bonusMode:'two-one',plusTwo:'str',plusOne:'dex'});}if(skills)c.skills=R.skillIds.slice(0,race.skillChoices);return {...input,raceChoices:c};}
  function choose(values,count,allowed,code){if(!Array.isArray(values)||values.length!==count||new Set(values).size!==values.length||!values.every(id=>allowed.includes(id)))fail(code);return values;}
  function resolve(input,{level=1}={}){
   if(!Number.isSafeInteger(level)||level<1||level>20)fail('DND_LEVEL_INVALID');

@@ -52,3 +52,27 @@ test('metamagia no admite duplicados y los puntos solo se recuperan al descansar
  assert.throws(()=>F.resolve({id:'metamagic-adept',choices:{metamagic:['subtle','subtle']}},context),/DND_FEAT_CHOICES/);
  const result=F.resolve({id:'metamagic-adept',choices:{metamagic:['subtle','twinned']}},context);assert.equal(result.resource.uses,2);assert.equal(result.resource.restriction,'metamagic-only');
 });
+
+test('Agilidad de los bajitos incrementa movimiento, atributo y habilidad',()=>{
+ const input=lineage('squat-nimbleness',{ability:'dex',skill:'acrobatics'});input.skills=['history','insight'];const p=M.create(input,T).character;assert.equal(p.speedFt,35);assert.equal(p.abilities.dex,15);assert.ok(p.skillProficiencies.includes('acrobatics'));
+});
+test('los nuevos recursos se cargan antes del creador y el motor en los tres puntos de entrada',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ for(const path of ['index.html','tests/fixtures/dnd-creator-preview.html']){const text=fs.readFileSync(path,'utf8');assert.ok(text.indexOf('fh-dnd-feats.js')<text.indexOf('fh-dnd-creator-model.js'));assert.ok(text.includes('fh-dnd-capacities.js'));}
+ const hook=fs.readFileSync('juego/core/fh-multimode-save-hook.js','utf8');assert.ok(hook.indexOf("'rules/dnd/fh-dnd-capacities.js'")<hook.indexOf("'rules/dnd/fh-dnd-engine.js'"));
+ const globals={};for(const file of ['fh-dnd-rules.js','fh-dnd-supplements.js','fh-dnd-feats.js','fh-dnd-races.js','fh-dnd-ability-methods.js','fh-dnd-backgrounds.js','fh-dnd-starting-equipment.js','fh-dnd-sheet.js','fh-dnd-creator-model.js'])vm.runInNewContext(fs.readFileSync('juego/rules/dnd/'+file,'utf8'),globals);assert.ok(globals.FHDndCreatorModel.create(lineage(),T).character);
+});
+
+test('humano variante reemplaza +1 a todo, permite CAR y aplica Prodigio con sus elecciones',()=>{
+ const input=lineage('prodigy',{skill:'arcana',expertise:'history',tool:'cooks',language:'draconic'});input.speciesId='human';input.subraceId='variant-human';input.raceChoices={abilities:['str','cha'],languages:['elvish'],skills:['stealth'],tools:[]};const p=M.create(input,T).character;
+ assert.equal(p.abilities.str,16);assert.equal(p.abilities.cha,9);assert.equal(p.abilities.dex,14);assert.ok(p.expertise.includes('history'));assert.ok(p.tools.includes('cooks'));assert.ok(p.languages.includes('draconic'));assert.ok(p.skillProficiencies.includes('stealth'));
+ input.featSelections=[];assert.throws(()=>M.create(input,T),/DND_FEAT_COUNT/);
+});
+
+test('no duplica Dureza concedida por el trasfondo',()=>{
+ const input=lineage();input.backgroundId='wildspacer';input.skills=['acrobatics','history'];input.equipmentChoices=K.defaults('fighter','wildspacer');input.equipmentChoices.weapons.picks=['battleaxe'];assert.throws(()=>M.create(input,T),/DND_FEAT_DUPLICATE/);
+});
+
+test('el guardado rechaza saldos de capacidad alterados antes de entrar al motor',()=>{
+ const p=M.create(lineage('fey-touched',{ability:'wis',spell:'bless'}),T).character;p.features.capacityUses={'feat:fey-touched:misty-step':2};assert.equal(S.valid(p),false);p.features.capacityUses={'feat:fey-touched:misty-step':-1};assert.equal(S.valid(p),false);p.features.capacityUses={'feat:fey-touched:misty-step':1};assert.equal(S.valid(p),true);
+});

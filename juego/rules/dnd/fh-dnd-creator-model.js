@@ -58,6 +58,7 @@
   if(input.classId==='rogue'?(expertise.length!==2||new Set(expertise).size!==2||!expertise.every(id=>skills.includes(id))):expertise.length!==0)fail('DND_EXPERTISE_INVALID');
   const selections=input.featSelections||[];
   if(!Array.isArray(selections)||selections.length!==(race?.featSlots||0))fail('DND_FEAT_COUNT');
+  if(selections.some(f=>f?.id===backgroundData.feat))fail('DND_FEAT_DUPLICATE');
   const feats=selections.map(selection=>F.resolve(selection,{race,classId:input.classId,level:1,scores,skills,expertise,tools:[...backgroundData.tools,...(race?.tools||[])],languages:[...backgroundData.languages,...(race?.languages||[])]}));
   for(const feat of feats){for(const [id,n]of Object.entries(feat.bonuses))scores[id]+=n;skills.push(...feat.skills);expertise.push(...feat.expertise);if(race){race.resistances=[...new Set([...race.resistances,...feat.resistances])];race.speedFt+=feat.speedFt;if(feat.naturalArmor)race.naturalArmor=feat.naturalArmor;if(feat.naturalAttack)race.naturalAttacks=[...(race.naturalAttacks||[]),feat.naturalAttack];}}
   const featHp=feats.reduce((n,f)=>n+f.hpPerLevel,0);
