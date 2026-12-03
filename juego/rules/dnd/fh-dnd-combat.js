@@ -79,9 +79,9 @@
  function movementSpeed(actor){
   return sheet.restrained(actor)||actor?.hp===0?0:actor?.speedFt??0;
  }
- function attackRollFlags(actor,target,{advantage=false,disadvantage=false}={}){
+ function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false}={}){
   return {advantage:advantage===true||sheet.restrained(target),
-   disadvantage:disadvantage===true||sheet.restrained(actor)};
+   disadvantage:disadvantage===true||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;
@@ -142,7 +142,7 @@
  }
  function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,random=Math.random}={}){
   if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
-  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage,dis=disadvantage||flags.disadvantage||ability==='dex'&&sheet.restrained(target),dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
+  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||flags.disadvantage||ability==='dex'&&sheet.restrained(target),dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
   const roll=dice.length===1?dice[0]:adv?Math.max(...dice):Math.min(...dice),bonus=sheet.valid(target)?sheet.bonus(target,'save',ability):target.saveBonuses?.[ability]??rules.modifier(target.abilities[ability]);
   let success=roll+bonus>=dc,legendaryUsed=false;
   if(!success&&(legendaryResistance||traits?.remaining(target,'legendary-resistance')>0&&typeof chooseLegendary==='function'&&chooseLegendary({roll,total:roll+bonus,dc,remaining:traits.remaining(target,'legendary-resistance')})===true)){if(!traits?.get(target,'legendary-resistance'))throw Error('DND_TRAIT_INVALID');traits.use(target,'legendary-resistance');success=true;legendaryUsed=true;}
@@ -170,7 +170,7 @@
  }
  // Commit only fields produced by the resolver; saved actor metadata is never
  // assigned wholesale onto a live object (including user-controlled keys).
- function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;target.temporaryHp=next.temporaryHp;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
+ function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;target.temporaryHp=next.temporaryHp;if(!sheet.dodgeEligible(target))delete target.dodging;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
  function validRolls(values,number,sides){
   return Array.isArray(values)&&values.length===number&&values.every(n=>integer(n,1,sides));
  }
@@ -233,5 +233,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,movementSpeed,attackProfile,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });

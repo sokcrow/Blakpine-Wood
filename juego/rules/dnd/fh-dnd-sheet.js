@@ -36,6 +36,9 @@
   return {roll:second===null?first:advantage?Math.max(first,second):Math.min(first,second),dice:second===null?[first]:[first,second]};
  }
  const restrained=actor=>!!actor?.webRestraint||actor?.conditions?.includes('restrained')===true;
+ const dodgeEligible=actor=>!!actor&&actor.hp>0&&actor.speedFt>0&&!restrained(actor)&&
+  !['grappled','incapacitated','paralyzed','petrified','stunned','unconscious'].some(id=>actor.conditions?.includes(id));
+ const dodgeActive=actor=>actor?.dodging===true&&dodgeEligible(actor);
  function canUseActor(actor,skill){
   return ['deception','performance'].includes(skill)&&actor?.features?.feats?.some(f=>f.id==='actor')===true;
  }
@@ -43,7 +46,7 @@
   const armor=rules.armor[actor?.features?.creation?.input?.armorId];
   const noisyArmor=kind==='skill'&&id==='stealth'&&armor?.stealthDisadvantage===true&&
    !(armor.type==='medium'&&actor.features?.feats?.some(f=>f.id==='medium-armor-master'));
-  return {advantage:advantage===true||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
+  return {advantage:advantage===true||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
    disadvantage:disadvantage===true||noisyArmor||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){
@@ -203,6 +206,6 @@
    attacks:sheet.attacks.map(w=>attack(sheet,w.id)),
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
- return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,rollD20,testD20,testFlags,canUseActor,restrained,
+ return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,rollD20,testD20,testFlags,canUseActor,restrained,dodgeEligible,dodgeActive,
   createCharacter,createUnassigned,createPilot,valid,validInventory,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });

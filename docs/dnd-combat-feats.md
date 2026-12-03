@@ -64,3 +64,7 @@ En la práctica individual del mapa 3D, abrí **Estado → Tiempo D&D → Rondas
 ## Duro: recuperación con dados de golpe
 
 En **Estado → Descansos**, el jugador confirma que el DM dio por completado el descanso corto. Puede gastar dados uno por uno y ver los PG recuperados. Duro conserva el mayor entre el resultado más CON y el doble del modificador de CON (mínimo 2). No excede los PG máximos; el saldo gastado queda en la partida. El descanso largo confirmado recupera hasta la mitad del total de dados (mínimo uno). El DM sigue decidiendo la duración y la elegibilidad del descanso; confirmarlo no mueve el reloj. [Descansos de 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/adventuring#Resting).
+
+## Fortaleza enana: Esquivar
+
+En **Estado → Tiempo D&D → Rondas**, **Esquivar** gasta la acción. Hasta que empiece el siguiente turno propio, añade ventaja a salvaciones de DES; los ataques de criaturas visibles para quien está esquivando tiran con desventaja. Si el personaje queda incapacitado o su velocidad baja a 0 por una condición conectada, pierde el beneficio. Con Fortaleza enana el jugador puede gastar un dado de golpe para curarse al tomar la acción, sin gastar el dado al rechazar. Los ataques enemigos de conjuro manuales aún no se resuelven por esta vía. [Acción Esquivar de 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat#Dodge) · [Dotes raciales](https://www.dndbeyond.com/sources/dnd/xgte).
