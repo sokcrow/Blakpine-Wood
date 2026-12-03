@@ -34,7 +34,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Experto en armaduras medias (`moderately-armored`) | +1 FUE/DES, armadura intermedia y escudos | Núcleo de competencia y equipamiento al subir de nivel ya verificado. |
 | Combatiente montado (`mounted-combatant`) | Ficha y requisitos | Monturas, ventaja por tamaño, desviar ataques y protección en salvaciones DES. |
 | Observador (`observant`) | +1 INT/SAB y +5 a Percepción e Investigación pasivas | Adjudicar lectura de labios con visibilidad e idioma comprensible. |
-| Maestro de armas de asta (`polearm-master`) | Oportunidad al entrar en alcance con arma compatible en la práctica 3D | Ataque adicional con el extremo del arma y conexión a enemigos de campaña. |
+| Maestro de armas de asta (`polearm-master`) | Oportunidad al entrar en alcance; golpe de acción adicional con el extremo del arma (1d4 contundente) tras Atacar con arma compatible, en práctica 3D | Conexión a enemigos de campaña. |
 | Resistente (`resilient`) | +1 y competencia de la salvación elegida | Núcleo de ficha y tirada disponible. |
 | Lanzador ritual (`ritual-caster`) | Clase y dos rituales iniciales con acceso ritual | Copiar rituales válidos, límites de nivel, coste/tiempo y resolución compleja. |
 | Atacante salvaje (`savage-attacker`) | Ficha y requisitos | Ofrecer repetir los dados del arma cuerpo a cuerpo una vez por turno y elegir paquete; excluir daño extra. |

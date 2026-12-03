@@ -1,0 +1,69 @@
+'use strict';
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
+const map=require('../forest-horror/maps/DEMO_DnD_Iluminacion.json');
+const base=process.argv[2]||'http://127.0.0.1:8917/';
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-gpu-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader',...(base.startsWith('https:')&&process.env.HTTPS_PROXY?['--proxy-server='+process.env.HTTPS_PROXY]:[])]});
+ try{
+  const mobile=!!process.env.DND_TEST_MOBILE;
+  const page=await browser.newPage({viewport:mobile?{width:844,height:390}:{width:1280,height:720},hasTouch:mobile,ignoreHTTPSErrors:true});
+  await page.route('**/*',r=>{
+   const u=r.request().url();if(u.startsWith(base)||u.startsWith('data:'))return r.continue();
+   if(u.includes('/three')&&u.endsWith('.js'))return r.fulfill({path:path.resolve(__dirname,'../juego/assets/vendor/three.min.js'),contentType:'application/javascript'});
+   return r.abort();
+  });
+  await page.addInitScript(mobile=>{
+   localStorage.setItem('fh_editor_help_seen_v2','1');const random=Math.random;
+   if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
+   Math.random=()=>window.testRolls?.length?window.testRolls.shift():random();
+  },mobile);
+  await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
+  await page.evaluate(map=>{
+   const p=FHDndSheet.createPilot();p.name='Guerrera con guja';p.features.feats=[{id:'polearm-master'}];
+   for(const id of ['glaive','halberd','pike'])p.attacks.push({...p.attacks[0],id,name:{glaive:'Guja',halberd:'Alabarda',pike:'Pica'}[id],rangeFt:10,damageDie:10,damageType:'slashing'});
+   p.activeAttackId='glaive';
+   FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
+   const floor=map.floors[0],marker=floor.items.find(i=>i.id==='dummy_dnd'),spawn=floor.items.find(i=>i.type==='spawn');
+   marker.x=spawn.x+.6;marker.y=spawn.y;marker.blocksMovement=false;
+   importProject(map);
+  },map);
+  const modes=page.locator('#fhModesBtn');if(!await modes.isVisible())await page.locator('#subbar > .fh-overflow-toggle').click();
+  await modes.click();await page.locator('#fhModesDndLocal').click();
+  const gate=page.locator('#play3dLandscapeStart');if(await gate.isVisible())await gate.click();
+  const dialog=page.locator('#fh-dnd-guided-creator');await dialog.locator('.dnd-saved-characters > summary').click();await dialog.getByRole('button',{name:'Jugar con esta ficha',exact:true}).click();
+  await page.waitForFunction(()=>preview3DRunning,{},{timeout:60000});
+  const frame=page.frameLocator('#play3dFrame');
+  await frame.locator('#fhMenuToggle').click();
+  await frame.getByRole('tab',{name:'Estado',exact:true}).click();
+  const attack=frame.getByRole('button',{name:'Atacar (F)',exact:true});
+  await frame.locator('.dnd-action-panel select').nth(1).selectOption('dummy_dnd');
+  const weapons=frame.locator('.dnd-action-panel select').nth(0);
+  const butt=frame.getByRole('button',{name:'Golpear con el extremo del arma (acción adicional)',exact:true});
+  const clock=frame.locator('.fh-dnd-clock');
+  const body=frame.locator('body');
+  const rolls=values=>body.evaluate((_,values)=>{window.testRolls=values;},values);
+  const click=async element=>{if(mobile)await element.tap();else await element.click();};
+  await body.evaluate(()=>{window.testDamage=[];new MutationObserver(records=>{
+   for(const record of records)for(const el of record.addedNodes)
+    if(el.classList?.contains('dnd-target-float'))window.testDamage.push(el.textContent.trim());
+  }).observe(document.body,{childList:true});});
+  assert.equal(await butt.isDisabled(),true);
+  await click(clock.getByRole('button',{name:'Rondas',exact:true}));
+  assert.equal(await butt.isDisabled(),true);
+  await rolls([0,.6]);await click(attack); // Un fallo también cuenta como haber usado Atacar.
+  assert.equal(await butt.isEnabled(),true);
+  await weapons.selectOption('halberd');assert.equal(await butt.isDisabled(),true);
+  await weapons.selectOption('glaive');assert.equal(await butt.isEnabled(),true);
+  await rolls([.99,0]);await click(butt); // máximo d4 + d4(1) + FUE 3 = 8.
+  assert.deepEqual(await body.evaluate(()=>window.testDamage),['Fallo','8']);
+  assert.equal(await butt.isDisabled(),true);
+  assert.equal(await attack.isDisabled(),true);
+  assert.equal(await body.evaluate(()=>FHDndCombatSession.canReact('player')),true);
+  await click(clock.getByRole('button',{name:'Cerrar ronda (+6 s)',exact:true}));
+  assert.equal(await butt.isDisabled(),true);
+  await rolls([.75,0]);await click(attack);
+  assert.equal(await butt.isEnabled(),true);
+  await weapons.selectOption('pike');assert.equal(await butt.isVisible(),false);
+  console.log((mobile?'Móvil horizontal emulado':'Escritorio')+': el extremo de la guja usa d4 + FUE, gasta una acción adicional y no la reacción.');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
