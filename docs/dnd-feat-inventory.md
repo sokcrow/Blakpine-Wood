@@ -49,7 +49,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Luchador de taberna (`tavern-brawler`) | +1 FUE/CON | Dado de ataque desarmado, competencia improvisada y agarre adicional después del impacto. |
 | Dureza (`tough`) | +2 PG por nivel, también en progresión | Verificada en 3D local: nivel 4→5, PG actuales y descanso largo. |
 | Lanzador de guerra (`war-caster`) | Ventaja en salvación de concentración por daño | Componentes somáticos con manos ocupadas y conjuro como reacción de oportunidad. |
-| Maestro de armas (`weapon-master`) | +1 FUE/DES y armas elegidas | Núcleo de selección, equipamiento y bono al subir de nivel ya verificado. |
+| Maestro de armas (`weapon-master`) | +1 FUE/DES y armas elegidas | Verificada al subir de nivel y en 3D local: cuatro armas, +1 DES y bono de ataque con la lanza existente. |
 
 ## El caldero de Tasha para todo
 

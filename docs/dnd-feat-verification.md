@@ -14,9 +14,10 @@
 | Experto en armaduras ligeras | Al subir a nivel 4, +1 DES y acceso a cuero (CA 14); no concede escudo. |
 | Experto en armaduras medias | Al subir a nivel 8 tras obtener competencia ligera, +1 FUE, acceso a coraza y escudo (CA 18), con límite +2 DES. |
 | Experto en armaduras pesadas | Al subir a nivel 12 tras obtener competencia media, +1 FUE, acceso a cota de malla (CA 16 o 18 con el escudo de la dote anterior), sin sumar DES. |
+| Maestro de armas | +1 DES y cuatro competencias distintas al subir a nivel 4, sin recibir objetos. La misma tirada de lanza que empata CA 10 sin dote supera la CA con el +2 de competencia. [Prueba 3D](../tests/dnd-weapon-training-3d-browser.cjs), escritorio y móvil horizontal emulado. |
 
 Pruebas de Dureza, Resistente y Experto en habilidades: [partida local 3D](../tests/dnd-passive-feats-3d-browser.cjs), escritorio 1280×720 y táctil horizontal emulado 844×390. Reglas de [D&D Beyond, entradas Legacy](https://www.dndbeyond.com/feats).
 
 Pruebas de las tres competencias de armadura: [subir de nivel, equipar y entrar al mapa local 3D](../tests/dnd-armor-training-3d-browser.cjs), escritorio 1280×720 y táctil horizontal emulado 844×390. Se exige posesión o confirmar una entrega del DM en el flujo local. La dote por sí sola no añade ningún objeto.
 
-**Piso confirmado: 10 de 72.** Las otras 62 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
+**Piso confirmado: 11 de 72.** Las otras 61 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
