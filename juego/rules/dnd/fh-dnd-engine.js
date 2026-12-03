@@ -341,7 +341,7 @@
     const actor=practiceActor(),pools=combat.absorbDamage(actor,result.damage);
     if(result.defeated!==(pools.hp===0)||result.hpDamage!==pools.hpDamage||result.temporaryHpDamage!==pools.absorbed)
      throw Error('DND_APPLY_INVALID');
-    actor.hp=pools.hp;actor.temporaryHp=pools.temporaryHp;
+    actor.hp=pools.hp;actor.temporaryHp=pools.temporaryHp;combat.applySlasher(state,actor,result);
    }
    if(['great-weapon-master','great-weapon-bonus-power'].includes(intent.attackMode)&&hud)hud.power.checked=false;
    if(state.creatureTurns){
@@ -368,6 +368,9 @@
   const session=coordinator.create().bindDndCombat({sessionId,playerId,rulesAdapter:combat,
    readContext:context,readWorld:world,apply,
    roll:sides=>combat.rollDie(sides,random)});
+  function chooseSlasher(){
+   return doc?.defaultView?.confirm?.('Rebanador: ¿Reducir la velocidad de la criatura en 10 ft hasta el inicio de tu próximo turno?')===true;
+  }
   function chooseSavage({phase,original,rolled}){
    const sum=values=>values.reduce((total,value)=>total+value,0),first=sum(original);
    const message=phase==='offer'?'Atacante salvaje: tus dados de arma suman '+first+'. ¿Volver a tirarlos?':
@@ -399,7 +402,7 @@
     target:{kind:target.type,id:targetIdChosen}};
    try{return session.requestAttack(intent,{
     authorize:()=>!closed&&mode()===attackMode&&state.player.hp>0&&actionAvailable()&&canTarget(targetIdChosen,player(),activeMeleeReach()),
-    choosePiercer,chooseSavage,
+    choosePiercer,chooseSavage,chooseSlasher,
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
   }
@@ -434,13 +437,15 @@
    const panel=hud.practice,t=state.creatureTurns,moversTurn=!!t?.active&&t.order[t.at]===practiceId;
    panel.start.hidden=!!actor;
    panel.start.disabled=!!t||state.player.hp===0||state.player.classId==='unassigned'||Object.keys(state.actors).length>0;
-   for(const button of panel.moves){button.hidden=!actor;button.disabled=!moversTurn||actor.hp===0||button.dataset.walk==='1'&&!!t.practiceStopped||button.dataset.disengage==='1'&&!bestiary.ownActionAvailable(state,practiceId);}
+   for(const button of panel.moves){button.hidden=!actor;button.disabled=!moversTurn||actor.hp===0||button.dataset.walk==='1'&&(!!t.practiceStopped||combat.movementSpeed(actor)<=(t.practiceMovedFt||0)+1e-7)||button.dataset.disengage==='1'&&!bestiary.ownActionAvailable(state,practiceId);}
    panel.advance.hidden=panel.finish.hidden=!actor;
    panel.advance.disabled=!(actor?.hp>0);
    const result=actor&&state.lastOpportunity;
    const text=actor?(actor.hp===0?'Criatura derrotada':moversTurn?'Turno de la criatura':'Tu turno')+' · criatura: '+actor.hp+'/'+actor.maxHp+' PG'+
     (result?.attack?(result.attack.hit?' · Reacción: impacto, '+result.attack.damage+' PG':' · Reacción: fallo')+(result.attack.sentinel?' · Centinela: movimiento detenido':''):''):'';
-   if(panel.status.textContent!==text)panel.status.textContent=text;
+   const effect=actor?.slasher,details=(effect?.slow?' · Velocidad: '+combat.movementSpeed(actor)+' ft (−10 ft)':'')+
+    (effect?.disadvantage?' · Desventaja en ataques':'');
+   if(panel.status.textContent!==text+details)panel.status.textContent=text+details;
   }
   function startPractice(){
    if(!practiceMap||closed)return;
@@ -458,7 +463,7 @@
    if(length<=1e-7||step<=1e-7)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
    const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
    const next=bestiary.movePracticeCreature(state,{actorId:practiceId,to,movement,disengage,revision,id:sessionId+':oa-move:'+(++sequence)},{
-    origin,canTraverse:practiceMap.canTraverse,canSee:practiceMap.canSee,random,choosePiercer,chooseSavage,
+    origin,canTraverse:practiceMap.canTraverse,canSee:practiceMap.canSee,random,choosePiercer,chooseSavage,chooseSlasher,
     choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: la criatura entra en tu alcance. ':sentinel?'Centinela: la criatura sale de tu alcance. ':'La criatura sale de tu alcance. ')+'¿Gastar tu reacción en un ataque de oportunidad?')
    });
    if(!closed&&state.revision===revision)commitCreature(next);

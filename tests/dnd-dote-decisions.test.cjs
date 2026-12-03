@@ -324,3 +324,32 @@ test('Atacante salvaje también se gasta en oportunidad, y mantiene la primera t
  a.deepEqual(calls[1].rolled,[2]);a.equal(result.lastOpportunity.attack.damage,1);
  a.deepEqual(result.creatureTurns.savageUsed,['player']);
 });
+
+test('Rebanador: velocidad opcional, desventaja por crítico independiente y duración hasta el turno propio',()=>{
+ let s=opportunities(['slasher']);const id='opportunity-goblin',target=s.actors[id];
+ const critical={hit:true,critical:true,damageType:'slashing'};
+ B.applySlasher(s,target,{...critical,damageType:'bludgeoning'});
+ a.equal(target.slasher,undefined);
+ B.applySlasher(s,target,critical);
+ a.equal(B.movementSpeed(target),30);a.equal(B.attackRollFlags(target,s.player).disadvantage,true);
+ a.equal(B.slasherSlowAvailable(s.player,s,critical),true);
+ B.applySlasher(s,target,{...critical,slasherSlow:true});
+ a.equal(B.movementSpeed(target),20);a.equal(B.slasherSlowAvailable(s.player,s,critical),false);
+ a.equal(B.rollAttack(target,s.player,{random:die(.9,0)}).roll,1);
+ a.equal(B.rollAttack(target,s.player,{advantage:true,random:die(.9,0)}).roll,19);
+ s=end(s,id);
+ const fresh=start(s,'player');
+ a.equal(fresh.actors[id].slasher,undefined);a.equal(B.movementSpeed(fresh.actors[id]),30);
+ a.equal(B.slasherSlowAvailable(fresh.player,fresh,critical),true);
+});
+test('Rebanador en oportunidad limita el paso en progreso sin retroceder al goblin',()=>{
+ const s=opportunities(['slasher']);const id='opportunity-goblin';
+ s.player.attacks[0].damageType='slashing';s.creatureTurns.practiceMovedFt=18;
+ const next=K.movePracticeCreature(s,{actorId:id,to:{floor:0,x:9*.3048,z:0},movement:'walk',revision:s.revision,id:'slow-oa'},{
+  origin:{floor:0,x:0,z:0},choose:()=>true,chooseSlasher:()=>true,canTraverse:()=>true,canSee:()=>true,random:die(.7,0)
+ });
+ a.ok(Math.abs(next.lastOpportunity.position.x-6*.3048)<1e-8);
+ a.equal(B.movementSpeed(next.actors[id]),20);a.equal(next.creatureTurns.practiceMovedFt,20);
+ a.equal(K.canReact(next,'player'),false);
+ a.equal(moveOpportunity(next,11,{movement:'forced'}).lastOpportunity.position.x,11*.3048);
+});

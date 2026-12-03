@@ -218,11 +218,13 @@
          if(operation.choosePiercer(Object.freeze({value,sides:profile.damageDie,rolled:Object.freeze(rolled.slice())}))===true)
           dice.piercerReroll={index,face:roll(profile.damageDie)};
         }
-        const proposal=copyDescription(rulesAdapter.evaluate({...action,dice},world,rules));
+        let proposal=copyDescription(rulesAdapter.evaluate({...action,dice},world,rules));
         if(!proposal||proposal.rulesetId!=='dnd'||proposal.actionId!==action.actionId||
          proposal.actorId!==action.actor.id||proposal.targetId!==action.target.id||
          !Number.isSafeInteger(proposal.damage)||proposal.damage<0||
          typeof proposal.hit!=='boolean'||typeof proposal.critical!=='boolean')fail('DND_RESULT_INVALID');
+        if(action.actor.kind==='player'&&action.target.kind==='creature'&&typeof operation.chooseSlasher==='function'&&
+           rulesAdapter.slasherSlowAvailable?.(world.actor,rules,proposal)&&operation.chooseSlasher()===true)proposal=Object.freeze({...proposal,slasherSlow:true});
         const current=readContext();
         if(closed||current?.sessionId!==sessionId||current.playerId!==playerId||
          current.rulesetId!=='dnd'||current.revision!==action.revision||

@@ -128,7 +128,7 @@
   next.actors[id].opportunityPractice={position:{floor:where.floor,x:where.x,z:where.z},attitude:'hostile'};
   return next;
  }
- function movePracticeCreature(state,request,{origin,canTraverse,canSee,choose,choosePiercer,chooseSavage,random=Math.random}={}){
+ function movePracticeCreature(state,request,{origin,canTraverse,canSee,choose,choosePiercer,chooseSavage,chooseSlasher,random=Math.random}={}){
   const t=state.creatureTurns,actor=state.actors?.[request.actorId],from=actor?.opportunityPractice?.position,to=request.to;
   if(!validEvent(state,request)||!t?.active||t.order[t.at]!==request.actorId||!canAct(actor)||
    !position(origin)||!position(from)||!position(to)||from.floor!==to.floor||origin.floor!==from.floor||
@@ -168,7 +168,19 @@
      const raw=Math.max(0,rolled.reduce((sum,face)=>sum+face,base+profile.damageBonus));
      const result=B.resolveDamage(mover,[{type:profile.damageType,amount:raw,rolledDice:true}],{sourceActor:reactor,attack:true,magical:profile.magical===true,critical,random});
      B.copyDamageResult(mover,result);damage=result.damage;
+     const trigger={hit,critical,damageType:profile.damageType,defeated:mover.hp===0};
+     if(typeof chooseSlasher==='function'&&B.slasherSlowAvailable(next.player,next,trigger)&&chooseSlasher()===true)trigger.slasherSlow=true;
+     B.applySlasher(next,mover,trigger);
      if(sentinel||mover.hp===0){ending=event.position;turns.practiceStopped=true;}
+     else if(trigger.slasherSlow){
+      // La criatura ya alcanzó el límite al provocar. No deshacer movimiento gastado.
+      const crossed=Math.hypot(event.position.x-from.x,event.position.z-from.z)/.3048;
+      const remaining=Math.max(crossed,B.movementSpeed(mover)-used);
+      if(remaining<distance-1e-7){
+       const fraction=remaining/distance;
+       ending={floor:from.floor,x:from.x+(to.x-from.x)*fraction,z:from.z+(to.z-from.z)*fraction};
+      }
+     }
     }
     consumeTurnResource(next,'reactionsUsed','player');
     attack={kind:event.kind,roll:roll.roll,hit,damage,stopped:ending!==to,sentinel:sentinel&&hit,...(savageUsed?{savageUsed:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{})};
@@ -186,7 +198,7 @@
   if(!validEvent(state,request)||!state.creatureTurns||state.creatureTurns.active)throw Error('DND_TURN_INVALID');
   const next=copy(state);
   delete next.creatureTurns;
-  for(const actor of [next.player,...Object.values(next.actors)])delete actor.dodging;
+  for(const actor of [next.player,...Object.values(next.actors)]){delete actor.dodging;delete actor.slasher;}
   next.revision++;
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
   return next;
@@ -246,8 +258,8 @@
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
   if(request.phase==='start'){const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
-   delete t.piercerUsed;delete t.savageUsed;
-   if(id==='player'){delete t.polearmPrimary;delete t.greatWeaponFollowup;}
+   delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;
+   if(id==='player'){delete t.polearmPrimary;delete t.greatWeaponFollowup;for(const target of Object.values(next.actors))delete target.slasher;}
    if(actor.opportunityPractice){delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
    if(result.actor.webSpent===true&&result.actor.hp>0){
     const die=B.rollDie(6,random),success=die>=5;
