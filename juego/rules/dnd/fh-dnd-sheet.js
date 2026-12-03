@@ -40,8 +40,11 @@
   return ['deception','performance'].includes(skill)&&actor?.features?.feats?.some(f=>f.id==='actor')===true;
  }
  function testFlags(actor,kind,id,{advantage=false,disadvantage=false,scene}={}){
+  const armor=rules.armor[actor?.features?.creation?.input?.armorId];
+  const noisyArmor=kind==='skill'&&id==='stealth'&&armor?.stealthDisadvantage===true&&
+   !(armor.type==='medium'&&actor.features?.feats?.some(f=>f.id==='medium-armor-master'));
   return {advantage:advantage===true||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
-   disadvantage:disadvantage===true||(kind==='save'&&id==='dex'&&restrained(actor))};
+   disadvantage:disadvantage===true||noisyArmor||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){
   if(!int(dc,1,100))throw Error('DND_DC_INVALID');

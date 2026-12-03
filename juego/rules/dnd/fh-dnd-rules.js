@@ -51,9 +51,9 @@
   soldier:{abilities:['str','dex','con'],skills:['athletics','intimidation'],feat:'savage-attacker',tool:'gaming-set'}
  });
  const armor=freeze({
-  none:{type:'none',base:10,dexCap:null},padded:{type:'light',base:11,dexCap:null},leather:{type:'light',base:11,dexCap:null},'studded-leather':{type:'light',base:12,dexCap:null},
-  hide:{type:'medium',base:12,dexCap:2},'chain-shirt':{type:'medium',base:13,dexCap:2},'scale-mail':{type:'medium',base:14,dexCap:2},breastplate:{type:'medium',base:14,dexCap:2},'half-plate':{type:'medium',base:15,dexCap:2},
-  ring:{type:'heavy',base:14,dexCap:0},chain:{type:'heavy',base:16,dexCap:0,strength:13},splint:{type:'heavy',base:17,dexCap:0,strength:15},plate:{type:'heavy',base:18,dexCap:0,strength:15}
+  none:{type:'none',base:10,dexCap:null},padded:{type:'light',stealthDisadvantage:true,base:11,dexCap:null},leather:{type:'light',base:11,dexCap:null},'studded-leather':{type:'light',base:12,dexCap:null},
+  hide:{type:'medium',base:12,dexCap:2},'chain-shirt':{type:'medium',base:13,dexCap:2},'scale-mail':{type:'medium',stealthDisadvantage:true,base:14,dexCap:2},breastplate:{type:'medium',base:14,dexCap:2},'half-plate':{type:'medium',stealthDisadvantage:true,base:15,dexCap:2},
+  ring:{type:'heavy',stealthDisadvantage:true,base:14,dexCap:0},chain:{type:'heavy',stealthDisadvantage:true,base:16,dexCap:0,strength:13},splint:{type:'heavy',stealthDisadvantage:true,base:17,dexCap:0,strength:15},plate:{type:'heavy',stealthDisadvantage:true,base:18,dexCap:0,strength:15}
  });
  function armorClass({mode='armor',armorId='none',dexterity=10,constitution=10,wisdom=10,shield=false,base=10,bonus=0}={}){
   const dex=modifier(dexterity);if(typeof shield!=='boolean'||!integer(bonus,-30,30))fail('DND_AC_INVALID');

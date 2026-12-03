@@ -20,7 +20,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Maestro de armas a dos manos (`great-weapon-master`) | Ficha y requisitos | Opción −5/+10 con arma pesada competente, ataque adicional por crítico o reducir a 0. |
 | Sanador (`healer`) | Ficha y requisitos | Cargos de equipo, estabilizar con 1 PG y curación con límite por objetivo. |
 | Experto en armaduras pesadas (`heavily-armored`) | +1 FUE y competencia en pesada | Núcleo de competencia y equipamiento al subir de nivel ya verificado. |
-| Maestro de armaduras pesadas (`heavy-armor-master`) | +1 FUE y reducción de 3 en daño físico no mágico con armadura pesada | Restringir la reducción a la fuente física que especifica la dote, no caídas u otros efectos no mágicos. |
+| Maestro de armaduras pesadas (`heavy-armor-master`) | +1 FUE y reducción de 3 en daño contundente, perforante o cortante de ataques no mágicos con armadura pesada | El daño ambiental, los conjuros y los ataques mágicos no obtienen la reducción. |
 | Líder inspirador (`inspiring-leader`) | Requisito CAR 13 | Duración, aliados, PG temporales y límite de beneficio por descanso para cada objetivo. |
 | Mente aguda (`keen-mind`) | +1 INT | Norte, tiempo hasta amanecer/ocaso y recuerdo dentro de un mes, sin inventar datos del mapa. |
 | Experto en armaduras ligeras (`lightly-armored`) | +1 FUE/DES y competencia ligera | Núcleo de competencia y equipamiento al subir de nivel ya verificado. |
@@ -29,7 +29,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Asesino de magos (`mage-slayer`) | Desventaja para el objetivo que se concentra al recibir daño del portador | Reacción por conjuro en alcance y ventaja contra conjuros de lanzador cercano. |
 | Iniciado en la magia (`magic-initiate`) | Clase, dos trucos, conjuro nivel 1 y saldo | Los efectos complejos dependen del catálogo de conjuros y de la vía de lanzamiento aplicable. |
 | Adepto marcial (`martial-adept`) | Dos maniobras y dado/uso registrado | Disparadores, momento de gasto, efecto y CD de cada maniobra. |
-| Maestro de armaduras medias (`medium-armor-master`) | Hasta +3 DES en CA con armadura intermedia | Eliminar la desventaja de Sigilo que causa esa armadura. |
+| Maestro de armaduras medias (`medium-armor-master`) | Hasta +3 DES en CA con armadura intermedia; elimina la desventaja de Sigilo causada por esa armadura | Otras fuentes de desventaja permanecen. |
 | Móvil (`mobile`) | +10 ft en ficha y cálculo del reloj | Correr en terreno difícil y evitar oportunidad de quienes atacaste cuerpo a cuerpo. |
 | Experto en armaduras medias (`moderately-armored`) | +1 FUE/DES, armadura intermedia y escudos | Núcleo de competencia y equipamiento al subir de nivel ya verificado. |
 | Combatiente montado (`mounted-combatant`) | Ficha y requisitos | Monturas, ventaja por tamaño, desviar ataques y protección en salvaciones DES. |

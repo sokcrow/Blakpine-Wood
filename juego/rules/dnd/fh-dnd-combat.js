@@ -110,7 +110,7 @@
   const absorbed=Math.min(temporaryHp,amount),hpDamage=Math.min(target.hp,amount-absorbed);
   return Object.freeze({hp:target.hp-hpDamage,temporaryHp:temporaryHp-absorbed,absorbed,hpDamage});
  }
- function mitigateDamage(target,raw,type,{magical=false,silvered=false,adamantine=false,spell=false,good=false,ignoreResistance=false}={}){
+ function mitigateDamage(target,raw,type,{magical=false,silvered=false,adamantine=false,spell=false,attack=false,good=false,ignoreResistance=false}={}){
   if(!integer(raw,0,1000000)||!damageTypes.includes(type))throw Error('DND_DAMAGE_INVALID');
   const conditional=(list)=>list.some(rule=>{
    if(rule==='damage from spells')return spell;
@@ -120,7 +120,7 @@
    return ['bludgeoning','piercing','slashing'].includes(type);
   });
   let amount=raw;const f=target.features||{},armorId=f.creation?.input?.armorId;
-  if(!magical&&['bludgeoning','piercing','slashing'].includes(type)&&f.feats?.some(x=>x.id==='heavy-armor-master')&&rules.armor[armorId]?.type==='heavy')amount=Math.max(0,amount-3);
+  if(attack===true&&!spell&&!magical&&['bludgeoning','piercing','slashing'].includes(type)&&f.feats?.some(x=>x.id==='heavy-armor-master')&&rules.armor[armorId]?.type==='heavy')amount=Math.max(0,amount-3);
   if((target.immunities||[]).includes(type)||conditional(target.conditionalDefenses?.immunities||[]))return 0;
   if(!ignoreResistance&&([...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
   if((target.vulnerabilities||[]).includes(type))amount*=2;return amount;
@@ -138,9 +138,9 @@
   if(!validCombatant(target)&&!sheet.valid(target)||!Array.isArray(packets)||packets.length>100||!packets.every(p=>damageTypes.includes(p.type)&&integer(p.amount,0,1000000)))throw Error('DND_DAMAGE_INVALID');
   const next=JSON.parse(JSON.stringify(target)),types=[],damageBreakdown=[];let damage=0,healing=0;
   for(const packet of packets){
-   const event={type:packet.type,rolled:packet.amount,applied:0,healing:0,magical:properties.magical===true};
+   const event={type:packet.type,rolled:packet.amount,applied:0,healing:0,magical:properties.magical===true||packet.magical===true};
    if(traits?.absorption(next,packet.type)){if(traits.mayHeal(next)){event.healing=Math.min(packet.amount,next.maxHp-next.hp);next.hp+=event.healing;healing+=event.healing;}}
-   else {event.applied=mitigateDamage(next,packet.amount,packet.type,{...properties,ignoreResistance:packet.ignoreResistance===true||(packet.rolledDice===true&&packet.type==='poison'&&hasFeat(sourceActor,'poisoner'))});if(event.applied>0)types.push(packet.type);damage+=event.applied;}
+   else {event.applied=mitigateDamage(next,packet.amount,packet.type,{...properties,magical:event.magical,ignoreResistance:packet.ignoreResistance===true||(packet.rolledDice===true&&packet.type==='poison'&&hasFeat(sourceActor,'poisoner'))});if(event.applied>0)types.push(packet.type);damage+=event.applied;}
    damageBreakdown.push(event);
   }
   const pools=absorbDamage(next,damage);next.hp=pools.hp;next.temporaryHp=pools.temporaryHp;
@@ -207,7 +207,7 @@
   const base=crit?damage.map(()=>profile.damageDie):[];
   // El dado de Perforador nunca aumenta la parte base maximizada del crítico.
   const raw=hit?Math.max(0,[...base,...rolled].reduce((n,x)=>n+x,profile.damageBonus)):0;
-  let amount=mitigateDamage(target,raw,profile.damageType,{magical:profile.magical===true,
+  let amount=mitigateDamage(target,raw,profile.damageType,{attack:true,magical:profile.magical===true,
    ignoreResistance:profile.damageType==='poison'&&hasFeat(actor,'poisoner')});
   const pools=dummy?null:absorbDamage(target,amount);
   if(pools)amount=pools.absorbed+pools.hpDamage;
