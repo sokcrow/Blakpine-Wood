@@ -159,6 +159,15 @@
  function validRolls(values,number,sides){
   return Array.isArray(values)&&values.length===number&&values.every(n=>integer(n,1,sides));
  }
+ function attackHits(profile,target,roll){
+  return rules.d20Success({roll,modifier:profile.attackBonus,dc:armorClass(target),attack:true,strictArmorClass:true});
+ }
+ const piercerCritical=(actor,profile,critical)=>critical&&profile.damageType==='piercing'&&hasFeat(actor,'piercer');
+ function canRerollPiercer(actor,profile,state,actorKey){
+  const turns=state?.creatureTurns;
+  return profile.damageType==='piercing'&&hasFeat(actor,'piercer')&&!!turns?.active&&
+   turns.order.includes(actorKey)&&!turns.piercerUsed?.includes(actorKey);
+ }
  // Resolución pura: los dados ya fueron proporcionados por el coordinador.
  function evaluate(intent,world,state){
   if(!plain(intent)||intent.rulesetId!=='dnd'||intent.action!=='attack'||
@@ -185,18 +194,29 @@
   if(diceCount>1&&(!validRolls(intent.dice.hitRolls,diceCount,20)||
    roll!==(flags.advantage?Math.max(...intent.dice.hitRolls):Math.min(...intent.dice.hitRolls))))throw Error('DND_DICE_OUT_OF_RANGE');
   const total=roll+profile.attackBonus,crit=roll===20;
-  const hit=rules.d20Success({roll,modifier:profile.attackBonus,dc:ac,attack:true,strictArmorClass:true});
-  const raw=hit?damageTotal(crit?critical:damage,profile.damageDie,profile.damageBonus,{critical:crit}):0;
+  const hit=attackHits(profile,target,roll),rolled=[...(crit?critical:damage)];
+  const expected=piercerCritical(actor,profile,crit),extra=intent.dice.piercerCritical,reroll=intent.dice.piercerReroll;
+  if(expected?!integer(extra,1,profile.damageDie):extra!==undefined)throw Error('DND_DICE_OUT_OF_RANGE');
+  if(expected)rolled.push(extra);
+  if(reroll!==undefined){
+   const actorKey=intent.actor.kind==='player'?'player':intent.actor.id;
+   if(!hit||!canRerollPiercer(actor,profile,state,actorKey)||!plain(reroll)||
+    !integer(reroll.index,0,rolled.length-1)||!integer(reroll.face,1,profile.damageDie))throw Error('DND_DICE_OUT_OF_RANGE');
+   rolled[reroll.index]=reroll.face;
+  }
+  const base=crit?damage.map(()=>profile.damageDie):[];
+  // El dado de Perforador nunca aumenta la parte base maximizada del crítico.
+  const raw=hit?Math.max(0,[...base,...rolled].reduce((n,x)=>n+x,profile.damageBonus)):0;
   let amount=mitigateDamage(target,raw,profile.damageType,{magical:profile.magical===true,
    ignoreResistance:profile.damageType==='poison'&&hasFeat(actor,'poisoner')});
   const pools=dummy?null:absorbDamage(target,amount);
   if(pools)amount=pools.absorbed+pools.hpDamage;
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
    targetId:intent.target.id,hit,critical:hit&&crit,roll,total,armorClass:ac,
-   damageRolls:crit?[...damage.map(()=>profile.damageDie),...critical]:[...damage],damageType:profile.damageType,
+   damageRolls:[...base,...rolled],...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,movementSpeed,attackProfile,absorbDamage,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,movementSpeed,attackProfile,absorbDamage,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });

@@ -235,7 +235,7 @@
     throw Error('DND_APPLY_INVALID');
    // El puerto es el único escritor del Dummy; nunca descontar HP ni invocar defeat().
    targetPort.receiveHit(intent.target.id,result);
-   if(state.creatureTurns){const t=state.creatureTurns;t.actionsUsed=[...(t.actionsUsed||[]),'player'];}
+   if(state.creatureTurns){const t=state.creatureTurns;t.actionsUsed=[...(t.actionsUsed||[]),'player'];if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];}
    state.revision++;
    time?.action();
    try{save();}catch(error){
@@ -263,6 +263,7 @@
     target:{kind:'training_dummy',id:targetIdChosen}};
    try{return session.requestAttack(intent,{
     authorize:()=>!closed&&state.player.hp>0&&(!state.creatureTurns||bestiary.ownActionAvailable(state,'player'))&&targetPort.canAttack(targetIdChosen,player()),
+    choosePiercer:({value,sides})=>!!doc?.defaultView?.confirm?.('¿Usar Perforador y volver a tirar el '+value+' (d'+sides+')? Se usa el nuevo resultado aunque sea menor.'),
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
   }

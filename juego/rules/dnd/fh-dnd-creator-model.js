@@ -18,7 +18,11 @@
   const racial=race?.skills||[],background=bg?.skills||[],fixed=[...new Set([...background,...racial])];
   return {fixed,background,racial,duplicates:background.filter(id=>racial.includes(id)).length};
  }
- function equipment(input){const race=input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId,input.raceChoices):null;return {race,armor:[...new Set([...(R.classes[input.classId]?.armor||[]),...(race?.armor||[]),...P.training(input),...(input.featSelections||[]).flatMap(f=>F.catalog[f.id]?.armor||[])])]};}
+ function equipment(input){
+  const origin=input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId,input.raceChoices):null,grants=P.equipmentGrants(input,origin);
+  const race=origin?{...origin,armor:[...new Set([...origin.armor,...grants.armor])],weapons:[...new Set([...origin.weapons,...grants.weapons])]}:null;
+  return {race,armor:[...new Set([...(R.classes[input.classId]?.armor||[]),...(race?.armor||[]),...P.training(input)])]};
+ }
  function weaponCatalog(race=null){return {...weapons,...Object.fromEntries((race?.naturalAttacks||[]).map(a=>[a.id,{...a,natural:true,range:5}]))};}
  function defense(input,scores,race=null){
   race=race||(input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId,input.raceChoices):null);
@@ -60,17 +64,19 @@
   const selections=input.featSelections||[];
   if(!Array.isArray(selections)||selections.length!==(race?.featSlots||0))fail('DND_FEAT_COUNT');
   if(selections.some(f=>f?.id===backgroundData.feat))fail('DND_FEAT_DUPLICATE');
-  const feats=selections.map(selection=>F.resolve(selection,{race,classId:input.classId,level:1,armor:P.training(input),scores,skills,expertise,tools:[...backgroundData.tools,...(race?.tools||[])],languages:[...backgroundData.languages,...(race?.languages||[])]}));
+  const feats=selections.map(selection=>F.resolve(selection,{race,classId:input.classId,level:1,armor:P.training(input,1),scores,skills,expertise,tools:[...backgroundData.tools,...(race?.tools||[])],languages:[...backgroundData.languages,...(race?.languages||[])]}));
   for(const feat of feats){for(const [id,n]of Object.entries(feat.bonuses))scores[id]+=n;skills.push(...feat.skills);expertise.push(...feat.expertise);if(race){race.armor=[...new Set([...race.armor,...(feat.armor||[])])];race.weapons=[...new Set([...race.weapons,...(feat.weapons||[])])];race.resistances=[...new Set([...race.resistances,...feat.resistances])];race.speedFt+=feat.speedFt;if(feat.naturalArmor)race.naturalArmor=feat.naturalArmor;if(feat.naturalAttack)race.naturalAttacks=[...(race.naturalAttacks||[]),feat.naturalAttack];}}
   const featHp=feats.reduce((n,f)=>n+f.hpPerLevel,0);
   if(input.equipmentMode&&input.equipmentMode!=='class-kit-2014')fail('DND_KIT_MODE_INVALID');
-  const kit=input.equipmentMode==='class-kit-2014'?K.resolve(input,backgroundData,{race,training:equipment(input).armor}):null;
+  // El equipo de destino puede depender de futuras mejoras en la ficha base reconstruida.
+  // Las proficiencias del ataque base siguen utilizando solo la raza ya resuelta a nivel 1.
+  const projected=equipment(input),kit=input.equipmentMode==='class-kit-2014'?K.resolve(input,backgroundData,{race:projected.race,training:projected.armor}):null;
   if(kit&&((input.armorId!=='none'&&!K.ownedArmor(kit.inventory).includes(input.armorId))||input.shield&&!K.hasShield(kit.inventory)||input.weaponId!=='unarmed'&&!K.ownedWeapons(kit.inventory).includes(input.weaponId)&&!race?.naturalAttacks?.some(a=>a.id===input.weaponId)||input.weaponId==='unarmed'&&input.classId!=='monk'))fail('DND_KIT_NOT_OWNED');
-  const armor=own(R.armor,input.armorId),training=equipment(input).armor;
+  const armor=own(R.armor,input.armorId),training=projected.armor;
   if(!armor||armor.type!=='none'&&!training.includes(armor.type)||input.shield&&!training.includes('shield'))fail('DND_ARMOR_TRAINING');
   const ac=defense(input,scores,race);if(armor.type==='medium'&&R.modifier(scores.dex)>2&&feats.some(f=>f.id==='medium-armor-master'))ac.value++;if(feats.some(f=>f.style==='defense')&&input.armorId!=='none'){ac.value++;ac.parts.push(1);}
   const hd=R.playerHitDice({classId:input.classId,level:1,constitution:scores.con,extraPerLevel:(species.hpPerLevel||0)+(backgroundData.hpPerLevel||0)+featHp});
-  if(!kit&&!weaponAllowed(input.classId,input.weaponId,race)&&!race?.naturalAttacks?.some(a=>a.id===input.weaponId))fail('DND_WEAPON_UNKNOWN');
+  if(!kit&&!weaponAllowed(input.classId,input.weaponId,projected.race)&&!race?.naturalAttacks?.some(a=>a.id===input.weaponId))fail('DND_WEAPON_UNKNOWN');
   const buildWeapons=weaponCatalog(race),naturalIds=(race?.naturalAttacks||[]).map(a=>a.id);
   const selectedWeapon=buildWeapons[input.weaponId];if(!selectedWeapon)fail('DND_WEAPON_UNKNOWN');
   if(selectedWeapon.twoHanded&&input.shield)fail('DND_WEAPON_SHIELD_CONFLICT');
@@ -79,7 +85,7 @@
    const monkWeapon=input.classId==='monk'&&w.range===5&&(!kit||input.armorId==='none'&&!input.shield&&(w.simple&&!w.twoHanded&&!w.heavy||id==='shortsword'||id==='unarmed'));
    const finesse=w.ability==='finesse'||!w.natural&&monkWeapon;
    const ability=finesse?(scores.dex>scores.str?'dex':'str'):w.ability;
-   return {id,name:text.weaponNames?.[id]||id,ability,finesse,natural:w.natural===true||id==='unarmed',heavy:w.heavy===true,light:w.light===true,twoHanded:w.twoHanded===true,damageCount:w.count||1,damageDie:w.die,damageType:w.type,rangeFt:w.range,ranged:w.range>10,proficient:kit?(id==='unarmed'||w.natural||K.proficient(input.classId,id,race)):true};
+   return {id,name:text.weaponNames?.[id]||id,ability,finesse,natural:w.natural===true||id==='unarmed',heavy:w.heavy===true,light:w.light===true,twoHanded:w.twoHanded===true,damageCount:w.count||1,damageDie:w.die,damageType:w.type,rangeFt:w.range,ranged:w.range>10,proficient:kit?(id==='unarmed'||w.natural||K.proficient(input.classId,id,race)):(w.natural||weaponAllowed(input.classId,id,race))};
   });
   if(backgroundData.spells)backgroundData.spells=backgroundData.spells.map(spell=>({...spell,dc:8+R.modifier(scores[spell.ability])+R.proficiency(input.level),attackBonus:R.modifier(scores[spell.ability])+R.proficiency(input.level)}));
   const character=S.createCharacter({name:input.name.trim(),classId:input.classId,level:1,backgroundId:input.backgroundId,speciesId:input.speciesId,abilities:scores,hp:hd.hp,armorClass:ac.value,speedFt:(race?.speedFt||species.speed)-(armor.strength&&scores.str<armor.strength&&!race?.ignoreArmorSpeed?10:0),hitDice:{sides:hd.sides,total:1,available:1},saveProficiencies:[...new Set([...klass.saves,...feats.flatMap(f=>f.saves||[])])],skillProficiencies:skills,expertise,attacks,activeAttackId:input.weaponId,...(kit?{inventory:kit.inventory}:{}),tools:[...new Set([...backgroundData.tools,...(race?.tools||[]),...feats.flatMap(f=>f.tools)])],languages:[...new Set([...(race?.languages||[]),...backgroundData.languages,...feats.flatMap(f=>f.languages)])],senses:race?{darkvisionFt:race.darkvisionFt,...(feats.some(f=>f.devilsSightFt)?{devilsSightFt:120}:{})}:{},features:{...(feats.length?{feats:feats.map(feat=>({...feat,spells:feat.spells.map(spell=>({...spell,dc:8+R.modifier(scores[spell.ability])+2,attackBonus:R.modifier(scores[spell.ability])+2}))}))}:{}),...(backgroundData.feat?{backgroundFeats:[{id:backgroundData.feat,source:backgroundData.source,resolution:backgroundData.feat==='tough'?'automatic':'dm'}]}:{}),...(kit?{startingEquipment:kit}:{}),...(input.backgroundRules==='2014'?{background:backgroundData}:{}),...(race?{race:{...race,...(race.feyStep?{feyStep:{...race.feyStep,dc:8+R.modifier(scores.cha)+R.proficiency(input.level)}}:{}),spells:A.spellcasting(race,scores,input.level),...(race.breath?{breath:{...race.breath,dc:8+R.modifier(scores.con)+R.proficiency(input.level)}}:{})}}:{}),creation:{version:1,source:race?A.version:R.version,input:JSON.parse(JSON.stringify(input)),armor:ac,references:{backgroundFeat:race||input.backgroundRules==='2014'?null:backgroundData.feat,raceRules:race?'2014':'2024',classId:input.classId,speciesId:input.speciesId},automation:['base-abilities','hp','ac','proficiencies'],pending:['class-actions','species-actions','feats','spellcasting','level-progression']} }});
