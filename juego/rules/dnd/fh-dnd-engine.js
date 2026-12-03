@@ -217,14 +217,22 @@
     details,attacks,...(raceDetails?[raceDetails]:[]),...(backgroundDetails?[backgroundDetails]:[]),...(possessions?[possessions]:[]),...(classDetails?[classDetails]:[]),...(featDetails?[featDetails]:[]),...(capacityDetails?[capacityDetails]:[]),...(restDetails?[restDetails]:[]));
    host.querySelectorAll('details').forEach((node,index)=>{node.open=!!open[index]});
   }
+  function activeMeleeReach(){
+   const weapon=state.player.attacks?.find(a=>a.id===state.player.activeAttackId);
+   // Las fichas antiguas no siempre tienen `ranged`. No convertir su alcance
+   // de proyectil/lanzamiento en alcance cuerpo a cuerpo.
+   return weapon&&weapon.ranged!==true&&!weapon.longRangeFt&&weapon.rangeFt<=10?weapon.rangeFt:null;
+  }
   function updateHud(){
    if(state.revision!==encounterRevision){stopEncounter.refresh?.();encounterRevision=state.revision;}
    rollUI?.tick();
    for(const ui of publicRolls.values())ui.tick();
    updateOverhead();
-   if(targetFeedback){const id=hud?.select.value||selectedTargetId,reachable=id&&targetPort.canAttack(id,player()),book=state.bestiary,entry=book?.carried===true?book.entries?.[id]:null;
-    targetFeedback.update(reachable?{id,health:globalThis.FHDndTargetFeedback.health(targetPort.health?.(id)),knownArmorClass:entry?.armorClass}:null);}
-   if(!hud)return;
+   if(!hud){
+    if(targetFeedback){const id=selectedTargetId,book=state.bestiary,entry=book?.carried===true?book.entries?.[id]:null;
+     targetFeedback.update(id&&targetPort.canAttack(id,player(),activeMeleeReach())?{id,health:globalThis.FHDndTargetFeedback.health(targetPort.health?.(id)),knownArmorClass:entry?.armorClass}:null);}
+    return;
+   }
    clockHud?.update();
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player);
@@ -264,8 +272,16 @@
    }
    hud.weapon.value=state.player.activeAttackId;
    hud.weapon.disabled=closed||weapons.length<=1;
-   hud.button.disabled=closed||state.player.hp===0||targets.length===0||!!state.creatureTurns&&!bestiary.ownActionAvailable(state,'player');
-   hud.targetInfo.textContent=targetInfo(hud.select.value)?.text||'';
+   const powerAllowed=combat.canPowerAttack(state.player);
+   hud.powerField.hidden=!powerAllowed;hud.powerField.style.display=powerAllowed?'':'none';
+   hud.power.disabled=!powerAllowed;
+   if(!powerAllowed)hud.power.checked=false;
+   const id=hud.select.value,p=player(),reachFt=activeMeleeReach(),reachable=!!id&&targetPort.canAttack(id,p,reachFt);
+   if(targetFeedback){const book=state.bestiary,entry=book?.carried===true?book.entries?.[id]:null;
+    targetFeedback.update(reachable?{id,health:globalThis.FHDndTargetFeedback.health(targetPort.health?.(id)),knownArmorClass:entry?.armorClass}:null);}
+   hud.button.disabled=closed||state.player.hp===0||!reachable||!!state.creatureTurns&&!bestiary.ownActionAvailable(state,'player');
+   const distance=reachFt===null||reachable||!id?null:targetPort.distanceFt?.(id,p);
+   hud.targetInfo.textContent=reachFt!==null&&typeof distance==='number'&&distance>reachFt+1e-8?'Fuera de alcance ('+reachFt+' ft)':targetInfo(id)?.text||'';
   }
   function show(result){
    if(closed)return;
@@ -281,6 +297,7 @@
     throw Error('DND_APPLY_INVALID');
    // El puerto es el único escritor del Dummy; nunca descontar HP ni invocar defeat().
    targetPort.receiveHit(intent.target.id,result);
+   if(intent.attackMode==='great-weapon-master'&&hud)hud.power.checked=false;
    if(state.creatureTurns){const t=state.creatureTurns;t.actionsUsed=[...(t.actionsUsed||[]),'player'];if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];}
    state.revision++;
    time?.action();
@@ -300,15 +317,17 @@
    if(p.inactive||p.sleeping||p.inElevator||state.player.hp===0||state.creatureTurns&&!bestiary.ownActionAvailable(state,'player')){
     notice(t?.unavailable||'',1500);return null;
    }
-   const candidate=targetId?[targetPort.read(targetId)].filter(Boolean):targetPort.list(p);
-   const target=candidate.find(value=>targetPort.canAttack(value.id,p));
+   const reachFt=activeMeleeReach();
+   const candidate=targetId?[targetPort.read(targetId)].filter(Boolean):targetPort.list(p,reachFt);
+   const target=candidate.find(value=>targetPort.canAttack(value.id,p,reachFt));
    if(!target){notice(t?.empty||'',1500);return null;}
    const targetIdChosen=target.id;selectedTargetId=targetIdChosen;
-   const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),
+   const attackMode=selectedAttackMode();
+   const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),...(attackMode?{attackMode}:{}),
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
     target:{kind:'training_dummy',id:targetIdChosen}};
    try{return session.requestAttack(intent,{
-    authorize:()=>!closed&&state.player.hp>0&&(!state.creatureTurns||bestiary.ownActionAvailable(state,'player'))&&targetPort.canAttack(targetIdChosen,player()),
+    authorize:()=>!closed&&selectedAttackMode()===attackMode&&state.player.hp>0&&(!state.creatureTurns||bestiary.ownActionAvailable(state,'player'))&&targetPort.canAttack(targetIdChosen,player(),activeMeleeReach()),
     choosePiercer:({value,sides})=>!!doc?.defaultView?.confirm?.('¿Usar Perforador y volver a tirar el '+value+' (d'+sides+')? Se usa el nuevo resultado aunque sea menor.'),
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
@@ -391,10 +410,11 @@
    }catch{notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
   }
   // Only explicit bestiary knowledge authorizes a percentage. Never infer hidden CA.
+  function selectedAttackMode(){return hud?.power.checked&&combat.canPowerAttack(state.player)?'great-weapon-master':undefined;}
   function targetInfo(targetId){
    if(!targetId||!targetPort.read(targetId))return null;
    const book=state.bestiary,entry=book?.carried===true&&Object.hasOwn(book.entries||{},targetId)?book.entries[targetId]:null;
-   const profile=sheet.attack(state.player),T=globalThis.FH_DND_TEXT;
+   const profile=combat.attackProfile(state.player,{attackMode:selectedAttackMode()}),T=globalThis.FH_DND_TEXT;
    if(!Number.isSafeInteger(entry?.armorClass)||entry.armorClass<1||entry.armorClass>100)return Object.freeze({known:false,text:T?.unknownTarget||''});
    const probability=sheet.hitChance(profile.attackBonus,entry.armorClass,combat.attackRollFlags(state.player,null,{disadvantage:profile.disadvantage}).disadvantage);
    return Object.freeze({known:true,chance:probability,text:T?.hitChance?.(probability)||''});
@@ -468,7 +488,10 @@
    const notation=doc.createElement('select');notation.setAttribute('aria-label',U.damageNotation);
    for(const [value,label]of [['range',U.rangeNotation],['dice',U.diceNotation]]){const option=make('option','',label);option.value=value;notation.append(option);}
    notation.value=classic()?'dice':'range';notation.addEventListener('change',()=>{state.preferences={...state.preferences,damageNotation:notation.value==='dice'?'dice':'range'};try{save();}catch{}updateHud();});
-   action.append(make('h5','dnd-group-title',U.combat),field(t.selectAttack,weapon),
+   const power=make('input','dnd-power-attack');power.type='checkbox';
+   const powerField=field('Maestro de armas a dos manos: −5 al ataque, +10 al daño',power);
+   power.addEventListener('change',updateHud);
+   action.append(make('h5','dnd-group-title',U.combat),field(t.selectAttack,weapon),powerField,
     field(t.selectTarget,select),targetInfoNode,button,field(U.damageNotation,notation));
    button.className='dnd-attack-button';
    const escape=make('button','dnd-web-escape','Soltarse de la telaraña · Fuerza CD 12');
@@ -510,7 +533,7 @@
    layout.append(stats,sidebar);box.append(title,status,layout);
    weapon.addEventListener('change',()=>{
     if(closed||!state.player.attacks.some(a=>a.id===weapon.value))return;
-    state.player.activeAttackId=weapon.value;
+    state.player.activeAttackId=weapon.value;power.checked=false;
     state.revision++;try{save();}catch(error){console.error('[DnD] Guardado de arma:',error);}
     updateHud();
    });
@@ -518,7 +541,7 @@
    saveButton.addEventListener('click',()=>rollTest('save',saveSelect.value,Number(dc.value)));
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,button,escape,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,power,powerField,button,escape,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({

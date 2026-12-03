@@ -7,6 +7,7 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
  'use strict';
  const finite=n=>typeof n==='number'&&Number.isFinite(n);
+ const metersPerFoot=.3048;
  const point=p=>p&&Number.isInteger(p.floor)&&p.floor>=0&&finite(p.x)&&finite(p.z);
  function create({readRuntime,canContact,canSee,maxDistanceMeters}={}){
   if(typeof readRuntime!=='function'||typeof canContact!=='function'||
@@ -25,20 +26,26 @@
     return null;
    return Object.freeze({id,type:'training_dummy',floor:position.floor,x:position.x,z:position.z});
   }
-  function canAttack(id,player){
+  function distanceFt(id,player){
+   const target=read(id);
+   if(!target||!point(player)||target.floor!==player.floor)return null;
+   return Math.hypot(player.x-target.x,player.z-target.z)/metersPerFoot;
+  }
+  function canAttack(id,player,reachFt=null){
    const target=read(id);
    if(!target||!point(player)||target.floor!==player.floor||
     player.inactive===true||player.sleeping===true||player.inElevator===true)return false;
    const distance=Math.hypot(player.x-target.x,player.z-target.z);
-   if(distance>maxDistanceMeters)return false;
+   const limit=reachFt===null?maxDistanceMeters:finite(reachFt)&&reachFt>0?reachFt*metersPerFoot:0;
+   if(limit<=0||distance>limit+1e-9)return false;
    return canContact(player,target)===true&&canSee(player,target)===true;
   }
-  function list(player){
+  function list(player,reachFt=null){
    const source=runtime();
    if(!source)return [];
    const available=source.list().map(unit=>read(unit.id)).filter(Boolean);
    if(!player)return available;
-   return available.filter(unit=>canAttack(unit.id,player))
+   return available.filter(unit=>canAttack(unit.id,player,reachFt))
     .sort((a,b)=>Math.hypot(player.x-a.x,player.z-a.z)-Math.hypot(player.x-b.x,player.z-b.z));
   }
   function receiveHit(id,result){
@@ -48,7 +55,7 @@
    return runtime().receiveHit(id,{hit:result.hit,damage:result.damage});
   }
   function health(id){if(!read(id))return null;const unit=runtime().get(id);return {hp:unit.hp,maxHp:unit.maxHp};}
-  return Object.freeze({read,list,canAttack,receiveHit,health});
+  return Object.freeze({read,list,canAttack,distanceFt,receiveHit,health});
  }
  return Object.freeze({create});
 });

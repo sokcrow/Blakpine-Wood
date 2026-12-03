@@ -92,7 +92,17 @@
   const dice=Array.from({length:count},()=>rollDie(20,random));
   return {dice,roll:dice.length===1?dice[0]:resolved.advantage?Math.max(...dice):Math.min(...dice)};
  }
- function attackProfile(actor){
+ function canPowerAttack(actor){
+  const weapon=actor?.attacks?.find(a=>a.id===actor.activeAttackId);
+  return hasFeat(actor,'great-weapon-master')&&weapon?.heavy===true&&weapon.proficient===true&&
+   weapon.ranged!==true&&weapon.natural!==true&&!weapon.longRangeFt&&weapon.rangeFt<=10;
+ }
+ function attackProfile(actor,{attackMode}={}){
+  if(attackMode!==undefined){
+   if(attackMode!=='great-weapon-master'||!canPowerAttack(actor)||!sheet.valid(actor))throw Error('DND_ATTACK_MODE_UNAVAILABLE');
+   const profile=sheet.attack(actor);
+   return {...profile,attackBonus:profile.attackBonus-5,damageBonus:profile.damageBonus+10};
+  }
   if(sheet.valid(actor))return sheet.attack(actor);
   if(validCombatant(actor))return {hitDie:20,attackBonus:actor.attackBonus,damageBonus:actor.damageBonus,
    damageDie:actor.damageDie,damageCount:actor.damageCount,damageType:actor.damageType};
@@ -194,7 +204,7 @@
    !nonempty(intent.actor.id)||!nonempty(intent.target.id)||!validState(state)||
    !plain(world)||!plain(intent.dice))throw Error('DND_INTENT_INVALID');
   const actor=world.actor,target=world.target,dummy=intent.target.kind==='training_dummy';
-  const profile=attackProfile(actor),ac=armorClass(target);
+  const profile=attackProfile(actor,{attackMode:intent.attackMode}),ac=armorClass(target);
   if(!integer(actor.hp,0,100000)||actor.hp===0||target.hp===0)throw Error('DND_ACTION_UNAVAILABLE');
   if(dummy&&!validTrainingTarget(target))throw Error('DND_TARGET_INVALID');
   if(intent.actor.kind==='player'&&!sheet.valid(actor)||
@@ -233,5 +243,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });

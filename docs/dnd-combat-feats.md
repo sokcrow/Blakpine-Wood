@@ -68,3 +68,9 @@ En **Estado → Descansos**, el jugador confirma que el DM dio por completado el
 ## Fortaleza enana: Esquivar
 
 En **Estado → Tiempo D&D → Rondas**, **Esquivar** gasta la acción. Hasta que empiece el siguiente turno propio, añade ventaja a salvaciones de DES; los ataques de criaturas visibles para quien está esquivando tiran con desventaja. Si el personaje queda incapacitado o su velocidad baja a 0 por una condición conectada, pierde el beneficio. Con Fortaleza enana el jugador puede gastar un dado de golpe para curarse al tomar la acción, sin gastar el dado al rechazar. Los ataques enemigos de conjuro manuales aún no se resuelven por esta vía. [Acción Esquivar de 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat#Dodge) · [Dotes raciales](https://www.dndbeyond.com/sources/dnd/xgte).
+
+## Base de alcance cuerpo a cuerpo
+En el mapa 3D de D&D el maniquí comprueba la distancia real, en pies, contra el alcance cuerpo a cuerpo del arma activa. El mayal llega a 5 ft y la guja a 10 ft; estar justo en el límite cuenta como estar alcanzable. Una pared o un piso distinto siguen bloqueando el golpe. No se habilitan nuevas distancias para proyectiles. Esta base no activa Centinela ni Maestro de armas de asta: aún hacen falta criaturas móviles y eventos validados de entrada y salida. Referencia: [alcance según arma, reglas de 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat#MeleeAttacks).
+
+## Maestro de armas a dos manos: ataque potente
+Antes de un ataque desde Estado, el jugador con la dote puede marcar −5 al ataque y +10 al daño si empuña un arma pesada cuerpo a cuerpo con la que tiene competencia. El +10 se suma una sola vez, incluso en crítico; no se aplica al fallo y se vuelve a elegir para el siguiente ataque. El ataque adicional por crítico o por dejar una criatura en 0 PG sigue pendiente.

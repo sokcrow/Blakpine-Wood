@@ -335,3 +335,49 @@ test('ataque contra jugador con HP temporal resuelve absorción y derrota con HP
  const overflow=run(10);assert.equal(overflow.damage,10);assert.equal(overflow.temporaryHpDamage,8);assert.equal(overflow.hpDamage,2);assert.equal(overflow.defeated,false);
  assert.equal(run(20).defeated,true);
 });
+
+test('el mapa valida el alcance cuerpo a cuerpo del arma, incluidos sus límites y los pisos',()=>{
+ const {port,physics}=trainingScene(),dummyId='dummy-1',me={floor:0,x:0,z:0},d=port.read(dummyId);
+ me.z=d.z;me.x=d.x+1.524;
+ assert.equal(port.canAttack(dummyId,me,5),true);
+ me.x=d.x+2.286;
+ assert.ok(Math.abs(port.distanceFt(dummyId,me)-7.5)<1e-8);
+ assert.equal(port.canAttack(dummyId,me,5),false);
+ assert.deepEqual(port.list(me,5),[]);
+ assert.equal(port.canAttack(dummyId,me,10),true);
+ assert.deepEqual(port.list(me,10).map(t=>t.id),[dummyId]);
+ me.x=d.x+3.048;assert.equal(port.canAttack(dummyId,me,10),true);
+ me.x+=.01;assert.equal(port.canAttack(dummyId,me,10),false);
+ me.x=d.x+2.286;me.floor=1;assert.equal(port.canAttack(dummyId,me,10),false);
+ assert.equal(port.distanceFt(dummyId,me),null);
+ me.floor=0;physics.visible=false;assert.equal(port.canAttack(dummyId,me,10),false);
+ physics.visible=true;physics.contact=false;assert.equal(port.canAttack(dummyId,me,10),false);
+ assert.equal(port.canAttack(dummyId,me,NaN),false);
+});
+test('un ataque fallido por alcance no gasta dados ni escribe la partida; el mayal y la guja difieren',()=>{
+ let dice=0;const t=trainingEngine({random:()=>{dice++;return .4;}});
+ const p=t.game.dnd.player,d=t.port.read('dummy-1');t.actor.x=d.x+2.286;
+ p.attacks.push({...p.attacks[0],id:'glaive',name:'Guja',rangeFt:10});
+ assert.equal(t.session.attack('dummy-1'),null);assert.equal(dice,0);assert.equal(t.writes,0);
+ p.activeAttackId='glaive';assert.ok(t.session.attack('dummy-1'));assert.ok(dice>0);assert.equal(t.writes,1);
+ p.activeAttackId='javelin';assert.equal(t.session.attack('dummy-1'),null);
+ t.session.close();
+});
+
+test('ataque potente: −5 en tirada y +10 una sola vez si impacta; un empate sigue fallando',()=>{
+ const p=sheet.createPilot();p.features.feats=[{id:'great-weapon-master'}];p.activeAttackId='greatsword';
+ const s=combat.initialState(p),target=combat.combatant({hp:100,armorClass:10});
+ const actor=s.player,base={rulesetId:'dnd',action:'attack',actionId:'power',actor:{kind:'player',id:'p'},target:{kind:'creature',id:'t'}};
+ const result=(hit,attackMode)=>combat.evaluate({...base,attackMode,dice:{hit,damage:[3,3],criticalDamage:hit===20?[2,2]:[]}},{actor,target},s);
+ assert.equal(combat.canPowerAttack(actor),true);
+ assert.equal(result(10).damage,9);
+ const miss=result(10,'great-weapon-master');assert.deepEqual([miss.hit,miss.total,miss.damage],[false,10,0]);
+ assert.equal(result(15,'great-weapon-master').damage,19);
+ assert.equal(result(20,'great-weapon-master').damage,29);
+ const blade=actor.attacks.find(a=>a.id==='greatsword');blade.proficient=false;
+ assert.throws(()=>result(20,'great-weapon-master'),/DND_ATTACK_MODE_UNAVAILABLE/);
+ blade.proficient=true;blade.ranged=true;
+ assert.throws(()=>result(20,'great-weapon-master'),/DND_ATTACK_MODE_UNAVAILABLE/);
+ blade.ranged=false;actor.activeAttackId='flail';
+ assert.throws(()=>result(20,'great-weapon-master'),/DND_ATTACK_MODE_UNAVAILABLE/);
+});
