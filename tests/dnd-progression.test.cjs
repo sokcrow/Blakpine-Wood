@@ -102,3 +102,23 @@ test('Lingüista de nivel 4 concede +1 INT y tres idiomas nuevos; el cifrado usa
  for(const lang of ['draconic','dwarvish','orc'])assert.ok(p.languages.includes(lang));
  assert.equal(require(dir+'fh-dnd-ciphers.js').compose(p,'Una clave del puerto',()=>.25).dc,p.abilities.int+R.proficiency(4));
 });
+
+test('equipo defensivo al subir: exige tenencia y permiso del flujo, sin alterar oro, kit ni PG perdidos',()=>{
+ const b=input('wizard',3),p=M.create(b,T).character,next=input('wizard',4);
+ next.progression.advancements[4]={kind:'feat',feat:{id:'lightly-armored',choices:{ability:'dex'}}};
+ next.armorId='leather';next.backgroundChoices.toolReplacements=[];p.hp-=3;p.inventory.coins.gp=2;
+ assert.throws(()=>P.advance(p,next,T),/DND_PROGRESSION_INVALID/);
+ assert.throws(()=>P.advance(p,next,T,{allowDefenseChange:true}),/DND_KIT_NOT_OWNED/);
+ p.inventory.items.push({id:'leather',quantity:1,sources:[]});
+ assert.throws(()=>M.create(next,T),/DND_KIT_NOT_OWNED/);
+ assert.doesNotThrow(()=>M.create(next,T,{ownedDefense:p.inventory}));
+ const result=P.advance(p,next,T,{allowDefenseChange:true});
+ assert.equal(result.armorClass,14);
+ assert.equal(result.hp,result.maxHp-3);
+ assert.deepEqual(result.inventory,p.inventory);
+ assert.deepEqual(result.features.creation.input.equipmentChoices,p.features.creation.input.equipmentChoices);
+ const noShield={...next,shield:true};
+ assert.throws(()=>P.advance(p,noShield,T,{allowDefenseChange:true}),/DND_KIT_NOT_OWNED/);
+ p.inventory.items.push({id:'shield',quantity:1,sources:[]});
+ assert.throws(()=>P.advance(p,noShield,T,{allowDefenseChange:true}),/DND_ARMOR_TRAINING/);
+});

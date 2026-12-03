@@ -70,7 +70,7 @@
   let library;
   try{library=registry(storage);}
   catch(error){return Promise.reject(error);}
-  if(!manual&&root.FHDndGuidedCreator?.open)return root.FHDndGuidedCreator.open({document:doc,library,
+  if(!manual&&root.FHDndGuidedCreator?.open)return root.FHDndGuidedCreator.open({document:doc,library,localArmorProgression:true,
    advanced:()=>ensureCharacter({document:doc,storage,manual:true})});
   const T=globalThis.FH_DND_CHARACTER_TEXT||{};
   return new Promise(resolve=>{

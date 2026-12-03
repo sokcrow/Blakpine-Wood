@@ -21,11 +21,11 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Apresador (`grappler`) | Requisito FUE 13 | Agarre con origen, ventaja contra criatura agarrada y acción de inmovilizar a ambas. |
 | Maestro de armas a dos manos (`great-weapon-master`) | Opción −5/+10 con arma pesada cuerpo a cuerpo competente; ataque adicional tras crítico o reducir a 0 PG con arma cuerpo a cuerpo en práctica 3D | Prueba contra criaturas de campaña. |
 | Sanador (`healer`) | Ficha y requisitos | Cargos de equipo, estabilizar con 1 PG y curación con límite por objetivo. |
-| Experto en armaduras pesadas (`heavily-armored`) | +1 FUE y competencia en pesada | Núcleo de competencia y equipamiento al subir de nivel ya verificado. |
+| Experto en armaduras pesadas (`heavily-armored`) | +1 FUE y competencia en pesada | Verificada al subir de nivel y en 3D local: cota de malla y requisito de competencia media. |
 | Maestro de armaduras pesadas (`heavy-armor-master`) | +1 FUE y reducción de 3 en daño contundente, perforante o cortante de ataques no mágicos con armadura pesada | El daño ambiental, los conjuros y los ataques mágicos no obtienen la reducción. |
 | Líder inspirador (`inspiring-leader`) | Requisito CAR 13 | Duración, aliados, PG temporales y límite de beneficio por descanso para cada objetivo. |
 | Mente aguda (`keen-mind`) | +1 INT | Norte, tiempo hasta amanecer/ocaso y recuerdo dentro de un mes, sin inventar datos del mapa. |
-| Experto en armaduras ligeras (`lightly-armored`) | +1 FUE/DES y competencia ligera | Núcleo de competencia y equipamiento al subir de nivel ya verificado. |
+| Experto en armaduras ligeras (`lightly-armored`) | +1 FUE/DES y competencia ligera | Verificada al subir de nivel y en 3D local: cuero, sin escudo. |
 | Lingüista (`linguist`) | +1 INT y tres idiomas; creación, registro y resolución de cifrados en la mesa local | El DM confirma enseñanza o magia. No se comparte el original entre navegadores ni se sincroniza con campaña online. |
 | Afortunado (`lucky`) | Tres usos por descanso largo | Ofrecer antes del resultado, tirar d20 adicional y permitir elegir para ataque, prueba, salvación o ataque recibido. |
 | Asesino de magos (`mage-slayer`) | Desventaja para el objetivo que se concentra al recibir daño del portador | Reacción por conjuro en alcance y ventaja contra conjuros de lanzador cercano. |
@@ -33,7 +33,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Adepto marcial (`martial-adept`) | Dos maniobras y dado/uso registrado | Disparadores, momento de gasto, efecto y CD de cada maniobra. |
 | Maestro de armaduras medias (`medium-armor-master`) | Hasta +3 DES en CA con armadura intermedia; elimina la desventaja de Sigilo causada por esa armadura | Otras fuentes de desventaja permanecen. |
 | Móvil (`mobile`) | +10 ft en ficha y cálculo del reloj | Correr en terreno difícil y evitar oportunidad de quienes atacaste cuerpo a cuerpo. |
-| Experto en armaduras medias (`moderately-armored`) | +1 FUE/DES, armadura intermedia y escudos | Núcleo de competencia y equipamiento al subir de nivel ya verificado. |
+| Experto en armaduras medias (`moderately-armored`) | +1 FUE/DES, armadura intermedia y escudos | Verificada al subir de nivel y en 3D local: coraza, escudo y requisito de competencia ligera. |
 | Combatiente montado (`mounted-combatant`) | Ficha y requisitos | Monturas, ventaja por tamaño, desviar ataques y protección en salvaciones DES. |
 | Observador (`observant`) | +1 INT/SAB y +5 a Percepción e Investigación pasivas | Adjudicar lectura de labios con visibilidad e idioma comprensible. |
 | Maestro de armas de asta (`polearm-master`) | Oportunidad al entrar en alcance; golpe de acción adicional con el extremo del arma (1d4 contundente) tras Atacar con arma compatible, en práctica 3D | Conexión a enemigos de campaña. |
