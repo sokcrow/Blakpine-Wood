@@ -41,6 +41,8 @@
  const dodgeEligible=actor=>!!actor&&actor.hp>0&&actor.speedFt>0&&!restrained(actor)&&
   !['grappled','incapacitated','paralyzed','petrified','stunned','unconscious'].some(id=>actor.conditions?.includes(id));
  const dodgeActive=actor=>actor?.dodging===true&&dodgeEligible(actor);
+ const dragonClawsExtended=p=>p?.features?.dragonClawsExtended===true||
+  (p?.features?.dragonClawsExtended!==false&&p?.activeAttackId==='dragon-claws');
  function canUseActor(actor,skill){
   return ['deception','performance'].includes(skill)&&actor?.features?.feats?.some(f=>f.id==='actor')===true;
  }
@@ -210,6 +212,6 @@
    attacks:sheet.attacks.map(w=>attack(sheet,w.id)),
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
- return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,infernalPoisonSave,canUseActor,restrained,dodgeEligible,dodgeActive,
+ return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
   createCharacter,createUnassigned,createPilot,valid,validInventory,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });

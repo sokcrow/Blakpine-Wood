@@ -146,3 +146,14 @@ test('Hábil y Prodigio aplican herramientas sin añadir objetos y rechazan repe
  const rogue=input('rogue',4);rogue.progression.advancements[4]={kind:'feat',feat:{id:'skilled',choices:{proficiencies:['tool:thieves','skill:medicine','tool:carpenters']}}};
  assert.throws(()=>M.create(rogue,T),/DND_FEAT_CHOICES/);
 });
+
+test('Piel dracónica: la fórmula 13 + DES no se suma a una armadura y conserva el escudo',()=>{
+ const b=input('fighter',4);b.speciesId='dragonborn';b.raceChoices.languages=[];b.raceChoices.ancestry='red';
+ b.progression.advancements[4]={kind:'feat',feat:{id:'dragon-hide',choices:{ability:'str'}}};
+ b.armorId='none';b.shield=false;
+ const p=M.create(b,T).character,neutral=13+R.modifier(p.abilities.dex);
+ assert.equal(p.armorClass,neutral);
+ assert.equal(p.attacks.find(a=>a.id==='dragon-claws').damageDie,4);
+ b.shield=true;assert.equal(M.create(b,T).character.armorClass,neutral+2);
+ b.armorId='chain';assert.equal(M.create(b,T).character.armorClass,19);
+});
