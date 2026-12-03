@@ -17,7 +17,7 @@
   time:Object.freeze({
    title:'Tiempo D&D',exploration:'Exploración',rounds:'Rondas',endRound:'Cerrar ronda (+6 s)',
    helpTitle:'Cómo avanza el tiempo',
-   help:'Tiempo de esta partida local. Explorar cuenta la distancia recorrida y 6 s por interacción realizada. En rondas, cierra la ronda una sola vez después de los turnos; moverte y actuar no suman tiempo adicional. Las tiradas de habilidad y salvación por sí solas no consumen tiempo. Avanzar horas no recupera PG ni recursos automáticamente.',
+   help:'Tiempo de esta partida local. Explorar cuenta la distancia recorrida y 6 s por interacción realizada. En práctica individual, Rondas inicia tu turno. Cerrar ronda recupera tu acción para el siguiente turno y avanza 6 s. Moverte y actuar durante la ronda no agregan tiempo. Las tiradas de habilidad y salvación por sí solas no consumen tiempo. Avanzar horas no recupera PG ni recursos automáticamente.',
    wait:minutes=>minutes===480?'Avanzar 8 h (descanso)':minutes===60?'Avanzar 1 h (descanso)':'Esperar '+minutes+' min',
    status:v=>v.day+'/'+v.month+'/'+v.year+' · '+[v.hour,v.minute,v.second].map(n=>String(n).padStart(2,'0')).join(':')+
     ' · '+(v.mode==='rounds'?'Ronda '+v.round:'Exploración')

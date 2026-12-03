@@ -218,7 +218,7 @@
    }
    hud.weapon.value=state.player.activeAttackId;
    hud.weapon.disabled=closed||weapons.length<=1;
-   hud.button.disabled=closed||state.player.hp===0||targets.length===0;
+   hud.button.disabled=closed||state.player.hp===0||targets.length===0||!!state.creatureTurns&&!bestiary.ownActionAvailable(state,'player');
    hud.targetInfo.textContent=targetInfo(hud.select.value)?.text||'';
   }
   function show(result){
@@ -288,7 +288,36 @@
    notice((result.success?'Te soltaste de la telaraña.':'Seguís apresado.')+' Fuerza '+result.total+' / CD '+result.dc,2500);
    return result;
   }
-  function creatureTurn(request){if(closed)throw Error('DND_ENGINE_CLOSED');const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time});commitCreature(next);if(time&&next.creatureTurns.round>round){if(time.view().mode==='rounds')time.endRound();else time.action();save();updateHud();}return state;}
+  function creatureTurn(request,{advanceClock=true}={}){if(closed)throw Error('DND_ENGINE_CLOSED');const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time});commitCreature(next);if(advanceClock&&time&&next.creatureTurns.round>round){if(time.view().mode==='rounds')time.endRound();else time.action();save();updateHud();}return state;}
+  // Los controles del reloj sólo conducen turnos de práctica local de un jugador.
+  // Un encuentro con otras unidades mantiene su propio director y orden.
+  function soloTurn(){
+   const order=state.creatureTurns?.order;
+   return order?.length===1&&order[0]==='player';
+  }
+  function startSoloTurn(){
+   if(!state.creatureTurns&&Object.keys(state.actors).length===0&&state.player.classId!=='unassigned'&&state.player.hp>0)
+    creatureTurn({actorId:'player',phase:'start'});
+  }
+  function clockControl(mode){
+   if(closed)return;
+   if(mode==='rounds'){
+    startSoloTurn();
+    time.setMode('rounds');
+    return;
+   }
+   if(soloTurn()){
+    if(state.creatureTurns.active)creatureTurn({actorId:'player',phase:'end'},{advanceClock:false});
+    commitCreature(bestiary.endEncounter(state,{id:sessionId+':end-encounter:'+(++sequence),revision:state.revision}));
+   }
+   time.setMode('exploration');
+  }
+  function finishClockRound(){
+   if(closed)return;
+   if(!soloTurn()){if(time.endRound())startSoloTurn();return;}
+   if(state.creatureTurns.active)creatureTurn({actorId:'player',phase:'end'});
+   creatureTurn({actorId:'player',phase:'start'});
+  }
   // Estas tiradas usan el mismo reglamento que ataques y no consumen PE.
   function rollTest(kind,id,dc=12,options={}){
    if(closed||!sheet.valid(state.player))return null;
@@ -408,7 +437,7 @@
    skillSelect.addEventListener('change',updateHud);
    sidebar.append(action,tests);
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false})||(()=>{});
-   clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time});
+   clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
     const glossary=make('details','dnd-glossary');glossary.append(make('summary','',glossaryText.glossary));

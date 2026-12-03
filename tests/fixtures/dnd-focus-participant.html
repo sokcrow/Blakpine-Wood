@@ -9,7 +9,7 @@
 <script src="juego/rules/dnd/fh-dnd-combat.js?v=20261202-dnd-piercer"></script><script src="juego/rules/dnd/fh-dnd-strings.js?v=20261130-target-feedback"></script>
 <script src="juego/rules/dnd/fh-dnd-combat-overhead-strings.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-combat-overhead.js?v=20261130-target-feedback"></script>
 <script src="juego/rules/dnd/fh-dnd-roll-strings.js?v=20261130-target-feedback"></script><script src="juego/vendor/cannon-es-0.20.0.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-d20-renderer.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-dice-physics.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-roll-ui.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-damage-ui.js?v=20261202-creature-readability"></script>
-<script src="juego/rules/dnd/fh-dnd-engine.js?v=20261202-dnd-piercer"></script><script>
+<script src="juego/rules/dnd/fh-dnd-engine.js?v=20261203-dnd-play-turn"></script><script>
 const T=FH_DND_TEXT.demo,id=new URLSearchParams(location.search).get('id')||'a',names={a:'Eira',b:'Bram',c:'Cora'};
 document.getElementById('who').textContent=names[id];
 for(const key of Object.keys(names)){const actor=document.createElement('div');actor.className='actor';actor.id='actor-'+key;actor.append(document.createTextNode('♟'));const name=document.createElement('small');name.textContent=names[key];actor.append(name);document.getElementById('actors').append(actor);}

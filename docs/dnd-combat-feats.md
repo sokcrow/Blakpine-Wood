@@ -52,3 +52,5 @@ Con Tasha (base 2014), el crítico de arma que inflige daño perforante incorpor
 ## Entrenamiento obtenido al subir de nivel
 
 Las dotes que conceden competencia en armadura ligera, intermedia, pesada, escudo o armas concretas ahora se aplican al equipo de destino cuando se adquieren en una mejora. Una elección posterior no habilita retroactivamente un prerrequisito anterior, y elegir cuatro armas no extiende la competencia al resto del grupo. La prueba conserva el inventario previo en el ascenso.
+
+En la práctica individual del mapa 3D, abrí **Estado → Tiempo D&D → Rondas**. **Cerrar ronda (+6 s)** gira al siguiente turno y vuelve a habilitar el ataque. **Exploración** termina esa práctica por turnos sin avanzar el reloj. Los golpes de exploración no consumen usos por turno ni ofrecen repetir Perforador. Esto no incorpora iniciativa de varios combatientes ni turnos de enemigos.

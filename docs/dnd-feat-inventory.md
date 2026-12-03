@@ -61,7 +61,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Iniciado en combate (`fighting-initiate`) | Selección y estilos Defensa, Tiro con arco, Duelista y modificador de dos armas | Efectos de los demás estilos, maniobra de Técnica superior y sustitución. |
 | Artillero (`gunner`) | +1 DES e indicador de armas de fuego | Armas de fuego y competencia/carga/proximidad en modo autorizado. |
 | Adepto de la metamagia (`metamagic-adept`) | Dos opciones y dos puntos reservados | Opción de lanzamiento y coste/efecto de cada metamagia; sustitución válida. |
-| Perforador (`piercer`) | En el ataque de arma: dado adicional en crítico perforante; repetición opcional con coste por turno | Extender el mismo efecto a otros ataques perforantes cuando estén conectados, sin marcar conjuros manuales como listos. |
+| Perforador (`piercer`) | En el ataque de arma: dado adicional en crítico perforante; repetición opcional una vez por turno en Estado → Tiempo D&D → Rondas | Extender el mismo efecto a otros ataques perforantes cuando estén conectados, sin marcar conjuros manuales como listos. |
 | Envenenador (`poisoner`) | Competencia y veneno tirado atraviesa resistencia | Crafteo, consumir dosis, aplicar con acción adicional, caducidad y estado Envenenado. |
 | Toque sombrío (`shadow-touched`) | +1 mental, Invisibilidad, conjuro adicional y usos | Automatizar invisibilidad, sus condiciones de fin y conjuros complejos. |
 | Experto en habilidades (`skill-expert`) | +1, habilidad y pericia aplicadas a tiradas | Núcleo de ficha y prueba disponible. |
