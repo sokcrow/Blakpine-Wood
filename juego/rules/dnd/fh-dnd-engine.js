@@ -18,7 +18,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null,practiceMap=null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(event.id==='defensive-duelist'?'¿Usar Duelista defensivo y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
+  random=Math.random,time=null,practiceMap=null,readYaw=()=>null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(event.id==='defensive-duelist'?'¿Usar Duelista defensivo y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -30,7 +30,7 @@
   if(!gameState.dnd)gameState.dnd=combat.initialState();
   if(!combat.validState(gameState.dnd))throw Error('DND_STATE_INVALID');
   const state=gameState.dnd,playerId=identity.characterId;
-  let closed=false,hud=null,clockHud=null,sequence=0,restWindow=null,stopEncounter=()=>{};
+  let closed=false,hud=null,clockHud=null,keenMind=null,sequence=0,restWindow=null,stopEncounter=()=>{};
   const restEligible=()=>!closed&&!state.creatureTurns&&time?.view().mode!=='rounds'&&state.player.classId!=='unassigned'&&state.player.hp>0;
  const hitDieWindow=()=>restEligible()&&restWindow!==null&&restWindow.revision===state.revision&&restWindow.minute===readMinute();
  function commitRest(next,{opening=false}={}){
@@ -268,7 +268,7 @@
      targetFeedback.update(id&&canTarget(id,player(),activeMeleeReach())?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
     return;
    }
-   clockHud?.update();
+   clockHud?.update();keenMind?.update();
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player);
    hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'');
@@ -697,7 +697,13 @@
     const advance=control('Pasar turno de práctica',advancePractice),finish=control('Finalizar práctica',finishPractice);
     panel.append(status);sidebar.append(panel);practice={start,moves,advance,finish,status};
    }
+   const poisonContext=make('input');poisonContext.type='checkbox';
+   poisonContext.setAttribute('aria-label','Esta salvación evita quedar Envenenado');
+   if(sheet.infernalPoisonSave(state.player,true))tests.append(field('Esta salvación evita quedar Envenenado',poisonContext));
    sidebar.append(action,tests);
+   keenMind=globalThis.FHDndKeenMind?.mount({document:doc,host:sidebar,readActor:()=>state.player,
+    readClock:()=>time?.view(),readYaw,cycle:()=>globalThis.FHNaturalLight?.daylightCycle,
+    scope:[identity.mapId,playerId]});
    const toolIds=[...new Set([...(globalThis.FHDndSupplements?.tools||[]),...(Array.isArray(state.player.tools)?state.player.tools:[])])];
    if(toolIds.length){
     const tools=make('details','dnd-sheet-details dnd-tool-check'),tool=make('select'),ability=make('select'),roll=make('button','','Tirar con herramienta');
@@ -742,7 +748,10 @@
     updateHud();
    });
    button.addEventListener('click',()=>requestAttack(select.value||undefined));
-   saveButton.addEventListener('click',()=>rollTest('save',saveSelect.value,Number(dc.value)));
+   saveButton.addEventListener('click',()=>{
+    rollTest('save',saveSelect.value,Number(dc.value),{preventsPoisoned:poisonContext.checked});
+    poisonContext.checked=false;
+   });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
    hud={box,status,stats,select,weapon,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();

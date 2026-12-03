@@ -258,7 +258,7 @@ test('el adaptador 3D no incorpora shaders de brillo natural adicional',()=>{
  assert.doesNotMatch(source,/totalEmissiveRadiance|uFHNaturalColor|ambient\.intensity|onBeforeCompile/);
  assert.doesNotMatch(html,/fhNatural\?\.attach/);
  assert.match(html,/fhNatural\?\.paintSight/);
- assert.match(html,/fh-natural-light\.js\?v=20261110-patio1/);
+ assert.match(html,/fh-natural-light\.js\?v=20261203-dnd-keen-infernal/);
 });
 
 test('el adaptador 3D registra el módulo sin modificar los fragmentos Base64',()=>{
