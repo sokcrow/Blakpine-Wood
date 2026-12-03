@@ -342,6 +342,11 @@
     if(result.defeated!==(pools.hp===0)||result.hpDamage!==pools.hpDamage||result.temporaryHpDamage!==pools.absorbed)
      throw Error('DND_APPLY_INVALID');
     actor.hp=pools.hp;actor.temporaryHp=pools.temporaryHp;combat.applySlasher(state,actor,result);
+    bestiary.applyCrusherCritical(state,actor,result);
+    if(result.crusherDirection){
+     const move=crusherOptions(result).find(option=>option.id===result.crusherDirection);
+     if(move){actor.opportunityPractice.position=move.to;state.creatureTurns.crusherUsed=true;}
+    }
    }
    if(['great-weapon-master','great-weapon-bonus-power'].includes(intent.attackMode)&&hud)hud.power.checked=false;
    if(state.creatureTurns){
@@ -368,6 +373,20 @@
   const session=coordinator.create().bindDndCombat({sessionId,playerId,rulesAdapter:combat,
    readContext:context,readWorld:world,apply,
    roll:sides=>combat.rollDie(sides,random)});
+  function isPracticePositionOccupied(to){
+   return targetPort.list().some(t=>t.floor===to.floor&&Math.hypot(t.x-to.x,t.z-to.z)<.55);
+  }
+  function crusherOptions(result){
+   const target=practiceActor();
+   return target&&practiceMap?bestiary.crusherDestinations(state,target,target.opportunityPractice.position,result,{
+    origin:player(),canTraverse:practiceMap.canTraverse,isOccupied:isPracticePositionOccupied
+   }):[];
+  }
+  function chooseCrusher(options){
+   if(!options.length)return null;
+   const directions=options.map(({id,label})=>id+' · '+label).join('\n');
+   return doc?.defaultView?.prompt?.('Triturador: elige una dirección libre para mover al goblin 5 ft.\n'+directions,'')?.trim()||null;
+  }
   function chooseSlasher(){
    return doc?.defaultView?.confirm?.('Rebanador: ¿Reducir la velocidad de la criatura en 10 ft hasta el inicio de tu próximo turno?')===true;
   }
@@ -402,7 +421,7 @@
     target:{kind:target.type,id:targetIdChosen}};
    try{return session.requestAttack(intent,{
     authorize:()=>!closed&&mode()===attackMode&&state.player.hp>0&&actionAvailable()&&canTarget(targetIdChosen,player(),activeMeleeReach()),
-    choosePiercer,chooseSavage,chooseSlasher,
+    choosePiercer,chooseSavage,chooseSlasher,chooseCrusher:result=>chooseCrusher(crusherOptions(result)),
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
   }
@@ -444,7 +463,7 @@
    const text=actor?(actor.hp===0?'Criatura derrotada':moversTurn?'Turno de la criatura':'Tu turno')+' · criatura: '+actor.hp+'/'+actor.maxHp+' PG'+
     (result?.attack?(result.attack.hit?' · Reacción: impacto, '+result.attack.damage+' PG':' · Reacción: fallo')+(result.attack.sentinel?' · Centinela: movimiento detenido':''):''):'';
    const effect=actor?.slasher,details=(effect?.slow?' · Velocidad: '+combat.movementSpeed(actor)+' ft (−10 ft)':'')+
-    (effect?.disadvantage?' · Desventaja en ataques':'');
+    (effect?.disadvantage?' · Desventaja en ataques':'')+(actor?.crusherAdvantage?' · Ventaja al atacarla':'');
    if(panel.status.textContent!==text+details)panel.status.textContent=text+details;
   }
   function startPractice(){
@@ -463,7 +482,7 @@
    if(length<=1e-7||step<=1e-7)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
    const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
    const next=bestiary.movePracticeCreature(state,{actorId:practiceId,to,movement,disengage,revision,id:sessionId+':oa-move:'+(++sequence)},{
-    origin,canTraverse:practiceMap.canTraverse,canSee:practiceMap.canSee,random,choosePiercer,chooseSavage,chooseSlasher,
+    origin,canTraverse:practiceMap.canTraverse,canSee:practiceMap.canSee,random,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied:isPracticePositionOccupied,
     choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: la criatura entra en tu alcance. ':sentinel?'Centinela: la criatura sale de tu alcance. ':'La criatura sale de tu alcance. ')+'¿Gastar tu reacción en un ataque de oportunidad?')
    });
    if(!closed&&state.revision===revision)commitCreature(next);

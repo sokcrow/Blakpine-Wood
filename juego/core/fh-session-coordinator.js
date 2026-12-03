@@ -225,6 +225,11 @@
          typeof proposal.hit!=='boolean'||typeof proposal.critical!=='boolean')fail('DND_RESULT_INVALID');
         if(action.actor.kind==='player'&&action.target.kind==='creature'&&typeof operation.chooseSlasher==='function'&&
            rulesAdapter.slasherSlowAvailable?.(world.actor,rules,proposal)&&operation.chooseSlasher()===true)proposal=Object.freeze({...proposal,slasherSlow:true});
+        if(action.actor.kind==='player'&&action.target.kind==='creature'&&typeof operation.chooseCrusher==='function'&&
+           rulesAdapter.crusherHit?.(rules,proposal)){
+         const direction=operation.chooseCrusher(proposal);
+         if(typeof direction==='string'&&/^[1-8]$/.test(direction))proposal=Object.freeze({...proposal,crusherDirection:direction});
+        }
         const current=readContext();
         if(closed||current?.sessionId!==sessionId||current.playerId!==playerId||
          current.rulesetId!=='dnd'||current.revision!==action.revision||

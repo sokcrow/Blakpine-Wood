@@ -80,7 +80,7 @@
   return sheet.restrained(actor)||actor?.hp===0?0:Math.max(0,(actor?.speedFt??0)-(actor?.slasher?.slow===true?10:0));
  }
  function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false}={}){
-  return {advantage:advantage===true||sheet.restrained(target),
+  return {advantage:advantage===true||target?.crusherAdvantage===true||sheet.restrained(target),
    disadvantage:disadvantage===true||actor?.slasher?.disadvantage===true||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
@@ -231,6 +231,11 @@
   return profile.damageType==='piercing'&&hasFeat(actor,'piercer')&&!!turns?.active&&
    turns.order.includes(actorKey)&&!turns.piercerUsed?.includes(actorKey);
  }
+ function crusherHit(state,result){
+  const t=state?.creatureTurns;
+  return !!t?.active&&t.order.includes('player')&&hasFeat(state.player,'crusher')&&result?.hit===true&&
+   result.damageType==='bludgeoning'&&result.defeated!==true;
+ }
  function slasherHit(actor,state,result){
   const t=state?.creatureTurns;
   return !!t?.active&&t.order.includes('player')&&hasFeat(actor,'slasher')&&result?.hit===true&&
@@ -312,5 +317,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });
