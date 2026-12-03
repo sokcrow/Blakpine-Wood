@@ -80,7 +80,12 @@
   const d=catalog[selection.id],c=selection.choices||{},out={id:selection.id,source:d.source,pdfPage:d.pdfPage,choices:JSON.parse(JSON.stringify(c)),bonuses:{},skills:[],expertise:[],tools:[...(d.tools||[])],languages:[...(d.languages||[])],resistances:d.resistances||[],speedFt:d.speedFt||0,hpPerLevel:d.hpPerLevel||0,spells:[],resolution:'mixed',...(d.firearms?{firearms:true}:{})};
   const choose=(id,list)=>{if(!list.includes(id))fail('DND_FEAT_CHOICES');return id;};
   if(d.abilities){const ability=choose(c.ability,d.abilities);if(scores[ability]>=20)fail('DND_FEAT_ABILITY_CAP');out.bonuses[ability]=1;}
-  if(d.skill){choose(c.skill,d.skillAllowed||R.skillIds);if(skills.includes(c.skill))fail('DND_FEAT_SKILL_DUPLICATE');out.skills.push(c.skill);}
+  if(d.skill){
+   choose(c.skill,d.skillAllowed||R.skillIds);
+   const trained=skills.includes(c.skill),both=selection.id==='squat-nimbleness'&&d.skillAllowed.every(id=>skills.includes(id));
+   if(trained&&!both)fail('DND_FEAT_SKILL_DUPLICATE');
+   if(!trained)out.skills.push(c.skill);
+  }
   if(d.expertise){choose(c.expertise,[...skills,...out.skills].filter(id=>!expertise.includes(id)));out.expertise.push(c.expertise);}
   if(d.tool){choose(c.tool,S.tools.filter(id=>!tools.includes(id)));if(selection.id==='artificer-initiate'&&!['alchemists','brewers','calligraphers','carpenters','cartographers','cobblers','cooks','glassblowers','jewelers','leatherworkers','masons','painters','potters','smiths','tinkers','weavers','woodcarvers'].includes(c.tool))fail('DND_FEAT_CHOICES');out.tools.push(c.tool);}
   if(d.language){choose(c.language,['common','dwarvish','elvish','giant','gnomish','goblin','halfling','orc','abyssal','celestial','draconic','deep-speech','infernal','primordial','sylvan','undercommon'].filter(id=>!languages.includes(id)));out.languages.push(c.language);}

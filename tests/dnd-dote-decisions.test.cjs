@@ -159,7 +159,7 @@ const dodgeFixture=(feat='dwarven-fortitude')=>{
 const takeDodge=(s,options={})=>K.dodge(s,{actorId:'player',id:'dodge'+s.revision,revision:s.revision},options);
 test('Fortaleza enana: confirmar cura y gasta un dado; rechazar gasta solo la acción',()=>{
  const s=dodgeFixture(),accepted=takeDodge(s,{chooseHitDie:()=>true,random:die(.2)});
- a.deepEqual(accepted.lastDodge,{actorId:'player',active:true,hitDie:{roll:3,mod:3,minimum:0,healed:6}});
+ a.deepEqual(accepted.lastDodge,{actorId:'player',active:true,hitDie:{roll:3,mod:3,minimum:1,healed:6}});
  a.equal(accepted.player.hp,26);a.equal(accepted.player.hitDice.available,0);a.equal(K.ownActionAvailable(accepted,'player'),false);
  a.throws(()=>takeDodge(accepted,{random:die()}),/DND_DODGE_UNAVAILABLE/);
  const declined=takeDodge(s,{chooseHitDie:()=>false,random:die()});

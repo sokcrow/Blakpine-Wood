@@ -273,7 +273,11 @@
 
       main.append(node('strong','',FT.names[selection.id]),node('p','',FT.copy[selection.id]));
       const skills=[...M.skillContext(state).fixed,...state.skills,...state.raceChoices.skills,...state.raceSkillReplacements];
-      if(definition.skill)select(prefix+FT.skill,[['',T.noSelection],...(definition.skillAllowed||R.skillIds).filter(id=>!skills.includes(id)).map(id=>[id,skillName(id)])],choices.skill,id=>{choices.skill=id;choices.expertise='';});
+      if(definition.skill){
+       const allowed=definition.skillAllowed||R.skillIds,available=allowed.filter(id=>!skills.includes(id));
+       const options=selection.id==='squat-nimbleness'&&!available.length?allowed:available;
+       select(prefix+FT.skill,[['',T.noSelection],...options.map(id=>[id,skillName(id)])],choices.skill,id=>{choices.skill=id;choices.expertise='';});
+      }
       if(definition.expertise)select(prefix+FT.expertise,[['',T.noSelection],...[...skills,...(choices.skill?[choices.skill]:[])].filter(id=>!state.expertise.includes(id)).map(id=>[id,skillName(id)])],choices.expertise,id=>choices.expertise=id);
       const knownTools=[...(origin.tools||[]),...state.raceChoices.tools,...(M.background(state).tools||[]),...state.backgroundChoices.tools,...P.baseTools(state)];
       if(definition.tool)select(prefix+FT.tool,[['',T.noSelection],...SUP.tools.filter(id=>!knownTools.includes(id)&&(selection.id!=='artificer-initiate'||B.toolGroups.artisan.includes(id))).map(id=>[id,BT.toolNames[id]])],choices.tool,id=>choices.tool=id);

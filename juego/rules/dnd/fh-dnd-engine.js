@@ -309,8 +309,8 @@
    }
    clockHud?.update();keenMind?.update();
    const t=globalThis.FH_DND_TEXT;
-   const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player);
-   hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'');
+   const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
+   hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'');
    hud.escape.hidden=!web;
    hud.escape.style.display=web?'':'none';
    hud.escape.disabled=closed||!bestiary.ownActionAvailable(state,'player');
@@ -321,6 +321,13 @@
    hud.actorOption.hidden=!sheet.canUseActor(state.player,hud.skillSelect.value);
    hud.actorOption.style.display=hud.actorOption.hidden?'none':'';
    if(hud.actorOption.hidden)hud.impersonation.checked=false;
+   if(hud.grapple){
+    const stateText=grabbed?'Agarrado · 0 ft':'Sin agarre';
+    if(hud.grapple.status.textContent!==stateText)hud.grapple.status.textContent=stateText;
+    hud.grapple.apply.disabled=closed||grabbed||state.player.hp<=0||state.player.classId==='unassigned';
+    hud.grapple.release.disabled=closed||!grabbed;
+    hud.grapple.check.disabled=closed||!globalThis.FHDndGrapple.canEscape(state);
+   }
    const overview={...readStats(state.player),speedFt:combat.movementSpeed(state.player)},statsKey=JSON.stringify([overview,classic(),restEligible(),hitDieWindow()]);
    if(statsKey!==hud.statsKey){renderDndSheet(hud.stats,overview);hud.statsKey=statsKey;}
    const targets=listTargets(),key=targets.map(value=>value.id).join('\u0000');
@@ -749,6 +756,34 @@
    poisonContext.setAttribute('aria-label','Esta salvación evita quedar Envenenado');
    if(sheet.infernalPoisonSave(state.player,true))tests.append(field('Esta salvación evita quedar Envenenado',poisonContext));
    sidebar.append(action,tests);
+   let grapple=null;
+   if(globalThis.FHDndGrapple){
+    const G=globalThis.FHDndGrapple,section=make('details','dnd-sheet-details dnd-grapple');
+    section.append(make('summary','','Agarre de mesa'));
+    const grabStatus=make('p','dnd-target-info',''),result=make('p','dnd-target-info','');result.setAttribute('role','status');
+    const skill=make('select');skill.setAttribute('aria-label','Habilidad para zafarse');
+    for(const id of ['athletics','acrobatics']){const opt=make('option','',t.skillName?.(id)||id);opt.value=id;skill.append(opt);}
+    const rival=make('input');rival.type='number';rival.min='-30';rival.max='100';rival.step='1';rival.setAttribute('aria-label','Total de Atletismo del rival');
+    const set=value=>{try{commitCreature(G.setGrapple(state,value));result.textContent=value?'El agarre impide que te muevas.':'El agarre terminó.';}catch{result.textContent='No se guardó el cambio de agarre.';}};
+    const apply=make('button','','El DM confirma el agarre'),release=make('button','','El DM da por terminado el agarre'),check=make('button','','Zafarse del agarre');
+    for(const b of [apply,release,check])b.type='button';
+    apply.onclick=()=>set(true);release.onclick=()=>set(false);
+    check.onclick=()=>{
+     if(rival.value===''){result.textContent='El DM indica el total de la prueba de Atletismo de quien te agarra.';return;}
+     try{
+      const next=G.escape(state,{skill:skill.value,opposingTotal:Number(rival.value),random});
+      const resolved=commitCreature(next).lastGrappleEscape;
+      time?.action();
+      result.textContent=(t.skillName?.(resolved.skill)||resolved.skill)+': '+resolved.dice.join('/')+
+       (resolved.dice.length>1?' → '+resolved.roll:'')+(resolved.bonus<0?' − ':' + ')+Math.abs(resolved.bonus)+' = '+resolved.total+
+       ' contra '+resolved.opposingTotal+'. '+(resolved.success?'Te zafaste.':resolved.tie?'Empate: sigues agarrado.':'Sigues agarrado.');
+     }catch{result.textContent='Necesitas una acción disponible y un total válido del rival.';}
+    };
+    section.append(make('p','dnd-target-info','El DM confirma un agarre de la escena. Para zafarte, usa una acción y supera el Atletismo de quien te agarra.'),
+     grabStatus,apply,release,field('Habilidad para zafarse',skill),field('Total de Atletismo del rival',rival),check,result);
+    sidebar.append(section);grapple={status:grabStatus,apply,release,check};
+   }
+
    const fey=make('button','','Paso brumoso · Elegir destino'),feyBalance=make('p','dnd-fey-balance','');
    fey.type='button';fey.onclick=startFeyStep;
    if(teleportWorld&&globalThis.FHDndFeyStep?.balance(state.player)){
@@ -809,7 +844,7 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,claws,fey,feyBalance,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,grapple,claws,fey,feyBalance,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
