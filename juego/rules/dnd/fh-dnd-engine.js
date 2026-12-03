@@ -30,8 +30,19 @@
   if(!gameState.dnd)gameState.dnd=combat.initialState();
   if(!combat.validState(gameState.dnd))throw Error('DND_STATE_INVALID');
   const state=gameState.dnd,playerId=identity.characterId;
-  let closed=false,hud=null,clockHud=null,sequence=0,stopEncounter=()=>{};
-  const publicRolls=new Map();
+  let closed=false,hud=null,clockHud=null,sequence=0,restWindow=null,stopEncounter=()=>{};
+  const restEligible=()=>!closed&&!state.creatureTurns&&time?.view().mode!=='rounds'&&state.player.classId!=='unassigned'&&state.player.hp>0;
+ const hitDieWindow=()=>restEligible()&&restWindow!==null&&restWindow.revision===state.revision&&restWindow.minute===readMinute();
+ function commitRest(next,{opening=false}={}){
+  const priorPlayer=state.player,priorRevision=state.revision,priorWindow=restWindow;
+  try{
+   state.player=next;state.revision++;
+   restWindow=opening?{revision:state.revision,minute:readMinute()}:null;
+   save();
+  }catch(error){state.player=priorPlayer;state.revision=priorRevision;restWindow=priorWindow;throw error;}
+  updateHud();
+ }
+ const publicRolls=new Map();
   const classic=()=>state.preferences?.damageNotation==='dice';
   const rollUI=doc&&globalThis.FHDndRollUI&&globalThis.FH_DND_ROLL_TEXT?
    globalThis.FHDndRollUI.create({document:doc,text:globalThis.FH_DND_ROLL_TEXT,readHead}):null;
@@ -168,11 +179,42 @@
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
     for(const balance of balances){const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(balance.key!=='feat:second-chance')row.append(use);capacityDetails.append(row);}
-    capacityDetails.append(el('p','',FT.restHelp));for(const [kind,label]of [['short-rest',FT.shortRest],['long-rest',FT.longRest]]){const rest=el('button','',label);rest.type='button';rest.onclick=()=>commitCapacity(p=>capacities.recover(p,kind));capacityDetails.append(rest);}
    }}
+   let restDetails=null;
+   if(FT&&capacities&&state.player.classId!=='unassigned'){
+    restDetails=el('details','dnd-sheet-details');
+    restDetails.append(el('summary','','Descansos'),el('p','',FT.restHelp));
+    for(const [kind,label]of [['short-rest',FT.shortRest],['long-rest',FT.longRest]]){
+     const rest=el('button','',label);rest.type='button';rest.disabled=!restEligible();
+     rest.onclick=()=>{
+      if(!restEligible())return;
+      try{const next=capacities.recover(state.player,kind);
+       commitRest(kind==='long-rest'?combat.longRestVitals(next):next,{opening:kind==='short-rest'});
+       notice(kind==='short-rest'?'Descanso corto confirmado. Podés gastar dados de golpe.':'Descanso largo confirmado.');
+      }catch{notice(FT.storageError);}
+     };
+     restDetails.append(rest);
+    }
+    if(hitDieWindow()){
+     const hp=state.player;
+     const use=el('button','','Gastar un dado de golpe (d'+hp.hitDice.sides+')');
+     use.type='button';use.disabled=!hp.hitDice.available||hp.hp===hp.maxHp;
+     use.onclick=()=>{
+      if(!hitDieWindow())return;
+      try{
+       const {player:next,roll,mod,minimum,healed}=combat.spendHitDie(state.player,{random});
+       commitRest(next,{opening:true});
+       const duro=minimum>roll+mod?' · Duro: mínimo '+minimum:'';
+       notice('Dado de golpe: '+roll+' '+(mod<0?'−':'+')+' '+Math.abs(mod)+duro+' · '+healed+' PG recuperados.',2600);
+      }catch(error){notice(error.message==='DND_HIT_DIE_UNAVAILABLE'?'No podés curarte con dados de golpe ahora.':FT.storageError);}
+     };
+     const finish=el('button','','Cerrar recuperación');finish.type='button';finish.onclick=()=>{restWindow=null;updateHud();};
+     restDetails.append(el('p','',hp.hitDice.available+' / '+hp.hitDice.total+' dados de golpe disponibles'),use,finish);
+    }
+   }
    const open=Array.from(host.querySelectorAll('details'),node=>node.open);
    host.replaceChildren(header,vital,el('h5','dnd-group-title',U.abilities),attrs,
-    details,attacks,...(raceDetails?[raceDetails]:[]),...(backgroundDetails?[backgroundDetails]:[]),...(possessions?[possessions]:[]),...(classDetails?[classDetails]:[]),...(featDetails?[featDetails]:[]),...(capacityDetails?[capacityDetails]:[]));
+    details,attacks,...(raceDetails?[raceDetails]:[]),...(backgroundDetails?[backgroundDetails]:[]),...(possessions?[possessions]:[]),...(classDetails?[classDetails]:[]),...(featDetails?[featDetails]:[]),...(capacityDetails?[capacityDetails]:[]),...(restDetails?[restDetails]:[]));
    host.querySelectorAll('details').forEach((node,index)=>{node.open=!!open[index]});
   }
   function updateHud(){
@@ -193,7 +235,7 @@
    hud.actorOption.hidden=!sheet.canUseActor(state.player,hud.skillSelect.value);
    hud.actorOption.style.display=hud.actorOption.hidden?'none':'';
    if(hud.actorOption.hidden)hud.impersonation.checked=false;
-   const overview={...readStats(state.player),speedFt:combat.movementSpeed(state.player)},statsKey=JSON.stringify([overview,classic()]);
+   const overview={...readStats(state.player),speedFt:combat.movementSpeed(state.player)},statsKey=JSON.stringify([overview,classic(),restEligible(),hitDieWindow()]);
    if(statsKey!==hud.statsKey){renderDndSheet(hud.stats,overview);hud.statsKey=statsKey;}
    const targets=targetPort.list(),key=targets.map(value=>value.id).join('\u0000');
    if(key!==hud.targetsKey){

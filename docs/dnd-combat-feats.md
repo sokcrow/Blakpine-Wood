@@ -60,3 +60,7 @@ En la práctica individual del mapa 3D, abrí **Estado → Tiempo D&D → Rondas
 
 - **Armaduras medias:** cota de escamas y media armadura normalmente dan desventaja en Sigilo. La dote suprime esa fuente sin quitar otras, y mantiene el máximo de +3 DES a la CA. No quita el ruido de una armadura pesada. [Tabla de armaduras 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/equipment#ArmorandShields).
 - **Armaduras pesadas:** resta 3 al daño físico elegible de un ataque no mágico, no al daño por caída u otra fuente que no sea un ataque. La reducción conserva el orden anterior de Blakpine: antes de la resistencia. [Errata del Manual del Jugador 2014](https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014#Feats).
+
+## Duro: recuperación con dados de golpe
+
+En **Estado → Descansos**, el jugador confirma que el DM dio por completado el descanso corto. Puede gastar dados uno por uno y ver los PG recuperados. Duro conserva el mayor entre el resultado más CON y el doble del modificador de CON (mínimo 2). No excede los PG máximos; el saldo gastado queda en la partida. El descanso largo confirmado recupera hasta la mitad del total de dados (mínimo uno). El DM sigue decidiendo la duración y la elegibilidad del descanso; confirmarlo no mueve el reloj. [Descansos de 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/adventuring#Resting).

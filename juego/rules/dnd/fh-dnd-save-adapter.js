@@ -54,6 +54,10 @@
      hp:Math.min(character.maxHp,old.hp),temporaryHp:old.temporaryHp,
      deathSaves:copy(old.deathSaves),conditions:copy(old.conditions),
      exhaustion:old.exhaustion,...(old.webRestraint?{webRestraint:copy(old.webRestraint)}:{}),...(old.abolethDisease?{abolethDisease:copy(old.abolethDisease)}:{}),...(old.creatureEnvironment?{creatureEnvironment:copy(old.creatureEnvironment)}:{}),...(old.mucousCloud?{mucousCloud:copy(old.mucousCloud)}:{}),...(sameGrant&&old.inventory?{inventory:copy(old.inventory),...(character.attacks.some(a=>a.id===old.activeAttackId)?{activeAttackId:old.activeAttackId}:{})}:{})};
+    if(old.classId===next.player.classId&&old.hitDice.sides===next.player.hitDice.sides){
+     const available=Math.max(0,next.player.hitDice.total-(old.hitDice.total-old.hitDice.available));
+     next.player.hitDice={...next.player.hitDice,available};
+    }
     if(old.classId===next.player.classId&&old.features?.capacityUses){const C=typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):globalThis.FHDndCapacities;next.player=C.carry(old,next.player);}
     if(!combat.validState(next))throw Error('DND_SAVE_INVALID');
    }

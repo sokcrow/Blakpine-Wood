@@ -129,3 +129,25 @@ test('Maestro de armaduras pesadas distingue un golpe real de caída y aplica re
  a.equal(B.resolveDamage(p,[{...packet[0],magical:true}],{attack:true}).damage,4);
  a.equal(B.resolveDamage({...p,features:{...p.features,creation:{input:{armorId:'half-plate'}}}},packet,{attack:true}).damage,4);
 });
+
+test('Duro corrige la curación del dado+CON sin cambiar el dado ni curar sobre el máximo',()=>{
+ const p=pc('durable');p.hp=20;p.abilities.con=16;p.hitDice={sides:10,total:3,available:2};
+ let n=B.spendHitDie(p,{random:die(0)});a.equal(n.roll,1);a.equal(n.minimum,6);a.equal(n.healed,6);
+ a.equal(n.player.hitDice.available,1);a.equal(p.hitDice.available,2);
+ a.equal(B.spendHitDie({...p,features:{}},{random:die(0)}).healed,4);
+ a.equal(B.spendHitDie(p,{random:die(.99)}).healed,13);
+ a.equal(B.spendHitDie({...p,abilities:{...p.abilities,con:8}},{random:die(0)}).healed,2);
+ a.equal(B.spendHitDie({...p,hp:59},{random:die(0)}).healed,1);
+ a.throws(()=>B.spendHitDie({...p,hitDice:{...p.hitDice,available:0}},{random:die()}),/DND_HIT_DIE_UNAVAILABLE/);
+});
+test('los dados gastados persisten al reabrir; un descanso largo devuelve la mitad hacia abajo',()=>{
+ const p=pc('durable');p.level=5;p.hitDice={sides:10,total:5,available:1};p.hp=17;
+ const s=B.initialState(p);
+ const save=require(d+'fh-dnd-save-adapter');
+ const roster={...p,hitDice:{...p.hitDice,available:5}};
+ a.equal(save.migrate(s,roster).player.hitDice.available,1);
+ a.equal(save.migrate(s,{...roster,level:6,hitDice:{sides:10,total:6,available:6}}).player.hitDice.available,2);
+ const n=B.longRestVitals(p);a.equal(n.hitDice.available,3);a.equal(n.hp,p.maxHp);
+ a.equal(B.longRestVitals({...p,hitDice:{sides:10,total:1,available:0}}).hitDice.available,1);
+ a.throws(()=>B.longRestVitals({...p,hp:0}),/DND_REST_UNAVAILABLE/);
+});
