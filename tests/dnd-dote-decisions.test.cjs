@@ -218,3 +218,37 @@ test('Maestro de armas de asta ofrece entrada con guja; arma incompatible, salid
  const f=opportunities(['polearm-master']);const outside=moveOpportunity(f,9,{movement:'forced',choose:no});
  a.equal(moveOpportunity(outside,4,{choose:no}).lastOpportunity.attack,null);
 });
+
+function polearmTurn(weapon='glaive'){
+ const p=pc('polearm-master');p.hp=40;
+ p.attacks.push({...p.attacks[0],id:weapon,damageDie:10,damageType:'slashing',rangeFt:weapon==='glaive'||weapon==='pike'?10:5});
+ p.activeAttackId=weapon;
+ return start(B.initialState(p),'player');
+}
+test('golpe de arma de asta: requiere Atacar con la misma arma en turno propio y consume otra ranura',()=>{
+ const s=polearmTurn(),mode={attackMode:'polearm-butt',state:s};
+ a.equal(B.canPolearmFollowup(s.player,s),false);
+ a.throws(()=>B.attackProfile(s.player,mode),/DND_BONUS_ACTION_UNAVAILABLE/);
+ s.creatureTurns.actionsUsed=['player'];s.creatureTurns.polearmPrimary='glaive';
+ const profile=B.attackProfile(s.player,mode);
+ a.deepEqual([profile.attackBonus,profile.damageCount,profile.damageDie,profile.damageType,profile.damageBonus],[5,1,4,'bludgeoning',3]);
+ const target=K.instantiate('goblin'),intent={rulesetId:'dnd',action:'attack',actionId:'butt',attackMode:'polearm-butt',actor:{kind:'player',id:'p'},target:{kind:'creature',id:'a'},dice:{hit:20,damage:[4],criticalDamage:[1]}};
+ target.hp=target.maxHp=20;a.equal(B.evaluate(intent,{actor:s.player,target},s).damage,8);
+ a.equal(K.canReact(s,'player'),true);
+ s.player.activeAttackId='flail';a.equal(B.canPolearmFollowup(s.player,s),false);
+ s.player.activeAttackId='glaive';s.creatureTurns.bonusActionsUsed=['player'];
+ a.throws(()=>B.evaluate(intent,{actor:s.player,target},s),/DND_BONUS_ACTION_UNAVAILABLE/);
+ const n=start(end(s,'player'),'player');
+ a.equal(B.bonusActionAvailable(n,'player'),true);a.equal(B.canPolearmFollowup(n.player,n),false);
+ for(const id of ['glaive','halberd','quarterstaff','spear'])a.equal(B.polearmBonusWeapon(polearmTurn(id).player),id);
+ a.equal(B.polearmBonusWeapon(polearmTurn('pike').player),null);
+});
+test('un conjuro de acción adicional y el extremo del arma comparten la misma ranura',()=>{
+ const s=polearmTurn();s.creatureTurns.actionsUsed=['player'];s.creatureTurns.polearmPrimary='glaive';
+ s.player.spellcasting={ability:'wis',slots:{1:2},spells:[{id:'healing-word',ability:'wis',dc:12}]};
+ const req={id:'heal',revision:s.revision,actorId:'player',spellId:'healing-word',targets:['player'],targetConfirmed:true,components:{verbal:true}};
+ const n=M.cast(s,req,{random:die(.5)});
+ a.equal(B.canPolearmFollowup(n.player,n),false);a.equal(K.canReact(n,'player'),true);
+ s.creatureTurns.bonusActionsUsed=['player'];
+ a.throws(()=>M.cast(s,req,{random:die()}),/DND_BONUS_ACTION_UNAVAILABLE/);
+});

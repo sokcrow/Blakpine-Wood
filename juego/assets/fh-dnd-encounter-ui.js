@@ -3,7 +3,7 @@
  function mount({host,document:doc=host.ownerDocument,read,write,notice=()=>{},dm=false}){
   const TR=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT,UI=root.FHDndCreatureTraitUI;const T=root.FH_DND_BESTIARY_TEXT,D=root.FHDndContent2014,B=root.FHDndBestiary,M=root.FHDndSpellActions,CT=root.FH_DND_CONTENT_TEXT;
   if(!T||!D||!B||!M||!root.FHDndBestiaryUI)return ()=>{};let closed=false;
-  const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},button=(label,run)=>{const n=el('button',label);n.type='button';n.onclick=()=>{try{run();}catch(e){notice(e.message==='DND_SPELL_EFFECT_MANUAL'?T.manualSpell:T.error);} };return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
+  const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},button=(label,run)=>{const n=el('button',label);n.type='button';n.onclick=()=>{try{run();}catch(e){notice(e.message==='DND_SPELL_EFFECT_MANUAL'?T.manualSpell:e.message==='DND_BONUS_ACTION_UNAVAILABLE'?'No tenés una acción adicional disponible en este turno.':T.error);} };return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
   const damageUI=root.FHDndDamageUI;
   const {statRow,typeName,damageLabel,rangeView,rangeLines,actionText,multiattack,actionName,strikeGroups,strikeLines,creatureActionReference,onOpen}=root.FHDndBestiaryUI.viewHelpers(doc,{showRuntimeNotes:true});
   function attackRangeLabel(actor,action){

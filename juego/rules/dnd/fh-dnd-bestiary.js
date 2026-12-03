@@ -233,8 +233,9 @@
   }
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
   if(request.phase==='start'){const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
-   for(const key of ['actionsUsed','reactionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
+   for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
    delete t.piercerUsed;
+   if(id==='player')delete t.polearmPrimary;
    if(actor.opportunityPractice){delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
    if(result.actor.webSpent===true&&result.actor.hp>0){
     const die=B.rollDie(6,random),success=die>=5;
@@ -245,7 +246,7 @@
   else{t.active=false;t.at++;if(t.at>=t.order.length){t.at=0;t.round++;if(!externalClock)elapseEffects(next,6,random);}next.lastTraitEvent={id:'end-turn',actorId:id};}
   next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;
  }
- function remove(state,id){if(!B.validState(state)||!Object.hasOwn(state.actors,id))throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),t=next.creatureTurns;if(t){const index=t.order.indexOf(id);if(t.active&&index===t.at)throw Error('DND_TURN_INVALID');t.order=t.order.filter(k=>k!==id);for(const key of ['actionsUsed','reactionsUsed','piercerUsed'])if(t[key])t[key]=t[key].filter(k=>k!==id);if(!t.order.length)delete next.creatureTurns;else if(index<t.at)t.at--;else if(t.at>=t.order.length){t.at=0;t.round++;}}delete next.actors[id];next.revision++;return next;}
+ function remove(state,id){if(!B.validState(state)||!Object.hasOwn(state.actors,id))throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),t=next.creatureTurns;if(t){const index=t.order.indexOf(id);if(t.active&&index===t.at)throw Error('DND_TURN_INVALID');t.order=t.order.filter(k=>k!==id);for(const key of ['actionsUsed','reactionsUsed','piercerUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(k=>k!==id);if(!t.order.length)delete next.creatureTurns;else if(index<t.at)t.at--;else if(t.at>=t.order.length){t.at=0;t.round++;}}delete next.actors[id];next.revision++;return next;}
  function save(state,request,{random=Math.random,chooseLegendary=null}={}){if(!B.validState(state)||request?.revision!==state.revision||typeof request.id!=='string'||!request.id||(state.traitActions||[]).includes(request.id))throw Error('DND_SAVE_INVALID');const next=copy(state),actor=next.actors[request.actorId];if(!actor)throw Error('DND_SAVE_INVALID');next.lastCreatureSave={actorId:request.actorId,...B.savingThrow(actor,request.ability,request.dc,{magical:request.magical===true,sunlight:request.sunlight===true,chooseLegendary,random})};next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;}
  function recover(state,id,kind){if(!B.validState(state)||!Object.hasOwn(state.actors,id)||state.creatureTurns?.active)throw Error('DND_TURN_INVALID');const next=copy(state);next.actors[id]=T.recover(next.actors[id],kind);next.revision++;return next;}
 

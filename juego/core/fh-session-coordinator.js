@@ -155,7 +155,7 @@
        let action;
        try{action=copyDescription(intent);}catch{fail('DND_INTENT_INVALID');}
        if(!action||action.sessionId!==sessionId||action.rulesetId!=='dnd'||
-        action.action!=='attack'||action.attackMode!==undefined&&action.attackMode!=='great-weapon-master'||typeof action.actionId!=='string'||!action.actionId.trim()||
+        action.action!=='attack'||action.attackMode!==undefined&&!['great-weapon-master','polearm-butt'].includes(action.attackMode)||action.attackMode==='polearm-butt'&&action.actor?.kind!=='player'||typeof action.actionId!=='string'||!action.actionId.trim()||
         !Number.isSafeInteger(action.revision)||action.revision<0||
         !action.actor||!action.target||
         !['player','creature'].includes(action.actor.kind)||
@@ -189,7 +189,7 @@
         const world=copyDescription(readWorld(action));
         const rules=copyDescription(before.state);
         const profile=world?.actor&&typeof rulesAdapter.attackProfile==='function'?
-         rulesAdapter.attackProfile(world.actor,{attackMode:action.attackMode}):null;
+         rulesAdapter.attackProfile(world.actor,{attackMode:action.attackMode,state:rules}):null;
         if(!profile||!Number.isSafeInteger(profile.hitDie)||profile.hitDie!==20||
          !Number.isSafeInteger(profile.damageDie)||profile.damageDie<2||
          !Number.isSafeInteger(profile.damageCount)||profile.damageCount<1||profile.damageCount>20)
