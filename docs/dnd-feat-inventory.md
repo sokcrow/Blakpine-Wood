@@ -17,7 +17,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Duro (`durable`) | +1 CON y mínimo de curación en cada dado de golpe que se gasta tras confirmar descanso corto | Solo usa dados disponibles; no excede los PG máximos. El DM confirma el descanso. |
 | Adepto elemental (`elemental-adept`) | Conjuros automáticos: 1 cuenta como 2 e ignora resistencia del tipo seleccionado | Expandir con los conjuros que aún son manuales y conservar inmunidad. |
 | Apresador (`grappler`) | Requisito FUE 13 | Agarre con origen, ventaja contra criatura agarrada y acción de inmovilizar a ambas. |
-| Maestro de armas a dos manos (`great-weapon-master`) | Opción −5/+10 con arma pesada cuerpo a cuerpo competente | Ataque adicional por crítico o por reducir a una criatura a 0 PG. |
+| Maestro de armas a dos manos (`great-weapon-master`) | Opción −5/+10 con arma pesada cuerpo a cuerpo competente; ataque adicional tras crítico cuerpo a cuerpo en práctica 3D | Ataque adicional por reducir a una criatura a 0 PG y prueba contra criaturas de campaña. |
 | Sanador (`healer`) | Ficha y requisitos | Cargos de equipo, estabilizar con 1 PG y curación con límite por objetivo. |
 | Experto en armaduras pesadas (`heavily-armored`) | +1 FUE y competencia en pesada | Núcleo de competencia y equipamiento al subir de nivel ya verificado. |
 | Maestro de armaduras pesadas (`heavy-armor-master`) | +1 FUE y reducción de 3 en daño contundente, perforante o cortante de ataques no mágicos con armadura pesada | El daño ambiental, los conjuros y los ataques mágicos no obtienen la reducción. |

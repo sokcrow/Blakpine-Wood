@@ -252,3 +252,34 @@ test('un conjuro de acción adicional y el extremo del arma comparten la misma r
  s.creatureTurns.bonusActionsUsed=['player'];
  a.throws(()=>M.cast(s,req,{random:die()}),/DND_BONUS_ACTION_UNAVAILABLE/);
 });
+test('Maestro de armas a dos manos: solo un impacto crítico o una derrota con arma cuerpo a cuerpo durante el turno propio',()=>{
+ const s=polearmTurn();s.player.features.feats.push({id:'great-weapon-master'});
+ const critical={hit:true,critical:true},defeat={hit:true,defeated:true},p=s.player;
+ for(const result of [critical,defeat])a.equal(B.grantsGreatWeaponFollowup(p,s,result),true);
+ for(const result of [{hit:true},{hit:false,critical:true}])a.equal(B.grantsGreatWeaponFollowup(p,s,result),false);
+ for(const id of ['flail','javelin','unarmed']){
+  p.activeAttackId=id;
+  a.equal(B.grantsGreatWeaponFollowup(p,s,critical),id==='flail');
+ }
+ p.activeAttackId='glaive';s.creatureTurns.active=false;
+ a.equal(B.grantsGreatWeaponFollowup(p,s,critical),false);
+});
+test('Maestro de armas a dos manos: golpe adicional normal o potente, bloqueado por acción adicional gastada, conjuros o fin de turno',()=>{
+ const s=polearmTurn();s.player.features.feats.push({id:'great-weapon-master'});
+ const p=s.player,w=p.attacks.find(w=>w.id==='glaive');w.heavy=true;
+ const normal={attackMode:'great-weapon-bonus',state:s},power={attackMode:'great-weapon-bonus-power',state:s};
+ a.throws(()=>B.attackProfile(p,normal),/DND_BONUS_ACTION_UNAVAILABLE/);
+ s.creatureTurns.greatWeaponFollowup=true;
+ a.equal(B.attackProfile(p,normal).damageDie,10);
+ a.equal(B.attackProfile(p,power).damageBonus,B.attackProfile(p,normal).damageBonus+10);
+ a.equal(B.attackProfile(p,power).attackBonus,B.attackProfile(p,normal).attackBonus-5);
+ p.activeAttackId='flail';a.equal(B.attackProfile(p,normal).damageDie,8);
+ a.throws(()=>B.attackProfile(p,power),/DND_ATTACK_MODE_UNAVAILABLE/);
+ p.conditions=['incapacitated'];a.equal(B.canGreatWeaponFollowup(p,s),false);p.conditions=[];
+ p.spellcasting={ability:'wis',slots:{1:2},spells:[{id:'healing-word',ability:'wis',dc:12}]};
+ const n=M.cast(s,{id:'heal-over-bonus',revision:s.revision,actorId:'player',spellId:'healing-word',targets:['player'],targetConfirmed:true,components:{verbal:true}},{random:die(.5)});
+ a.equal(B.canGreatWeaponFollowup(n.player,n),false);a.equal(K.canReact(n,'player'),true);
+ const next=start(end(s,'player'),'player');
+ a.equal(next.creatureTurns.greatWeaponFollowup,undefined);
+ a.equal(B.canGreatWeaponFollowup(next.player,next),false);
+});
