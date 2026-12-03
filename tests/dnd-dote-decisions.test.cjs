@@ -98,3 +98,34 @@ test('Elegir entre Duelista defensivo y Segunda oportunidad no encadena reaccion
  a.deepEqual(seen,['defensive-duelist','second-chance']);a.equal(n.lastEncounterAction.reaction.id,'second-chance');a.equal(remaining(n),0);
  const d=strikeDuel(s);a.equal(d.lastEncounterAction.reaction.id,'defensive-duelist');a.equal(remaining(d),1);
 });
+
+function armorProfile(id,feat){
+ const p=pc(feat);p.features.creation={input:{armorId:id}};
+ return p;
+}
+test('Maestro de armaduras medias suprime sólo el Sigilo de la armadura media que lo causa',()=>{
+ for(const id of ['scale-mail','half-plate']){
+  const noise=armorProfile(id,'tough'),master=armorProfile(id,'medium-armor-master');
+  a.equal(S.testD20(noise,'skill','stealth',{dc:12,dice:[7,18]}).roll,7);
+  a.equal(S.testD20(master,'skill','stealth',{dc:12,dice:[18]}).roll,18);
+  a.equal(S.testD20(master,'skill','stealth',{dc:12,dice:[7,18],disadvantage:true}).roll,7);
+  a.equal(S.testD20(noise,'skill','stealth',{dc:12,dice:[18],advantage:true}).roll,18);
+  a.equal(S.testD20(noise,'skill','deception',{dc:12,dice:[18]}).roll,18);
+ }
+ for(const id of ['padded','chain','plate'])a.equal(S.testFlags(armorProfile(id,'medium-armor-master'),'skill','stealth').disadvantage,true);
+ for(const id of ['breastplate','chain-shirt','none'])a.equal(S.testFlags(armorProfile(id,'tough'),'skill','stealth').disadvantage,false);
+});
+test('Maestro de armaduras pesadas distingue un golpe real de caída y aplica reducción antes de resistencia',()=>{
+ const p=armorProfile('chain','heavy-armor-master'),s=duelReady(p);
+ const strike=opts=>K.strike(s,{...request(s),...opts},{confirmed:true,random:die(.7,.4)});
+ a.equal(strike().lastEncounterAction.damage,2); // cimitarra: 1d6 (3) + 2, menos 3
+ a.equal(strike({weaponProperties:{magical:true}}).lastEncounterAction.damage,5);
+ const fall=K.adjust(s,'player',9,false,{type:'bludgeoning'});
+ a.equal(fall.player.hp,p.hp-9);
+ p.resistances=['bludgeoning'];const packet=[{type:'bludgeoning',amount:8}];
+ a.equal(B.resolveDamage(p,packet,{attack:true}).damage,2);
+ a.equal(B.resolveDamage(p,packet,{attack:true,magical:true}).damage,4);
+ a.equal(B.resolveDamage(p,packet,{attack:true,spell:true}).damage,4);
+ a.equal(B.resolveDamage(p,[{...packet[0],magical:true}],{attack:true}).damage,4);
+ a.equal(B.resolveDamage({...p,features:{...p.features,creation:{input:{armorId:'half-plate'}}}},packet,{attack:true}).damage,4);
+});
