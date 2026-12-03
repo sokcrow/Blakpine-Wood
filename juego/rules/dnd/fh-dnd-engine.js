@@ -18,7 +18,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:()=>window.confirm('¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
+  random=Math.random,time=null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(event.id==='defensive-duelist'?'¿Usar Duelista defensivo y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -279,6 +279,8 @@
    if(closed||state.revision!==revision)throw Error('DND_ACTION_REVOKED');
    const next=commitCreature(resolved);
    if(web&&request.targetId==='player')notice(next.lastEncounterAction.web.applied?'Apresado por telaraña.':'La telaraña no te apresa.',2600);
+   const duel=next.lastEncounterAction.attacks?.find(a=>a.targetId==='player'&&a.reaction?.id==='defensive-duelist');
+   if(duel)notice(duel.hit?'Duelista defensivo: el ataque todavía impacta.':'Duelista defensivo: evitaste el impacto.',2600);
    return next;
   }
   function escapeWeb(){
