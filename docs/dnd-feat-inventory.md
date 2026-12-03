@@ -37,7 +37,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Combatiente montado (`mounted-combatant`) | Ficha y requisitos | Monturas, ventaja por tamaño, desviar ataques y protección en salvaciones DES. |
 | Observador (`observant`) | +1 INT/SAB y +5 a Percepción e Investigación pasivas | Adjudicar lectura de labios con visibilidad e idioma comprensible. |
 | Maestro de armas de asta (`polearm-master`) | Oportunidad al entrar en alcance; golpe de acción adicional con el extremo del arma (1d4 contundente) tras Atacar con arma compatible, en práctica 3D | Conexión a enemigos de campaña. |
-| Resistente (`resilient`) | +1 y competencia de la salvación elegida | Núcleo de ficha y tirada disponible. |
+| Resistente (`resilient`) | +1 y competencia de la salvación elegida | Verificada en 3D local: +1 al atributo y bono en la salvación elegida. |
 | Lanzador ritual (`ritual-caster`) | Clase y dos rituales iniciales con acceso ritual | Copiar rituales válidos, límites de nivel, coste/tiempo y resolución compleja. |
 | Atacante salvaje (`savage-attacker`) | Repetición opcional del grupo de dados de arma cuerpo a cuerpo y elección del resultado, una vez por turno en práctica 3D | Integración de campaña. |
 | Centinela (`sentinel`) | En la práctica 3D: oportunidad al salir, incluso tras Destrabarse; un impacto detiene el movimiento | Reacción cuando una criatura cercana ataca a otro objetivo y conexión a enemigos de campaña. |
@@ -47,7 +47,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Merodeador (`skulker`) | Requisito DES 13 | Esconderse con ocultación ligera, no revelarse al fallar ataque a distancia y visión en luz tenue. |
 | Francotirador de conjuros (`spell-sniper`) | Truco de ataque elegido | Doblar alcance del ataque de conjuro e ignorar coberturas parciales. |
 | Luchador de taberna (`tavern-brawler`) | +1 FUE/CON | Dado de ataque desarmado, competencia improvisada y agarre adicional después del impacto. |
-| Dureza (`tough`) | +2 PG por nivel, también en progresión | Núcleo de ficha disponible. |
+| Dureza (`tough`) | +2 PG por nivel, también en progresión | Verificada en 3D local: nivel 4→5, PG actuales y descanso largo. |
 | Lanzador de guerra (`war-caster`) | Ventaja en salvación de concentración por daño | Componentes somáticos con manos ocupadas y conjuro como reacción de oportunidad. |
 | Maestro de armas (`weapon-master`) | +1 FUE/DES y armas elegidas | Núcleo de selección, equipamiento y bono al subir de nivel ya verificado. |
 
@@ -66,7 +66,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Perforador (`piercer`) | En el ataque de arma: dado adicional en crítico perforante; repetición opcional una vez por turno en Rondas y en ataques de oportunidad de práctica | Extender el mismo efecto a otros ataques perforantes cuando estén conectados, sin marcar conjuros manuales como listos. |
 | Envenenador (`poisoner`) | Competencia y veneno tirado atraviesa resistencia | Crafteo, consumir dosis, aplicar con acción adicional, caducidad y estado Envenenado. |
 | Toque sombrío (`shadow-touched`) | +1 mental, Invisibilidad, conjuro adicional y usos | Automatizar invisibilidad, sus condiciones de fin y conjuros complejos. |
-| Experto en habilidades (`skill-expert`) | +1, habilidad y pericia aplicadas a tiradas | Núcleo de ficha y prueba disponible. |
+| Experto en habilidades (`skill-expert`) | +1, habilidad y pericia aplicadas a tiradas | Verificada en 3D local: +1, competencia y pericia en una tirada. |
 | Rebanador (`slasher`) | +1 FUE/DES; velocidad −10 ft opcional una vez por turno y desventaja en ataques tras crítico en práctica 3D | Integración de campaña. |
 | Telequinético (`telekinetic`) | +1 mental y grant de Mano de mago | Alcance y componentes propios, empuje/tracción de 5 ft, salvación, geometría y acción adicional. |
 | Telepático (`telepathic`) | +1 mental, Detectar pensamientos y saldo | Comunicación/idiomas y efecto real; cotejar componentes en uso gratuito frente a espacios. |

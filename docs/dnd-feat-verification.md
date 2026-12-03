@@ -1,6 +1,6 @@
 # Contador de dotes verificadas de Blakpine
 
-**Total: 72 dotes** en [el inventario](dnd-feat-inventory.md). Este es un piso comprobado, no una cuenta de nombres en el catálogo. Se suma una dote cuando están implementados todos sus efectos del reglamento y se probó el flujo de juego donde se usan. Las decisiones legítimas del DM no necesitan automatizar la ficción; el juego debe ofrecer una forma de ejecutarlas. Las reglas de combate conectadas únicamente a un blanco o encuentro de entrenamiento no cuentan como completas. El conteo no certifica el modo de campaña online, que todavía no comparte todos estos flujos.
+**Total: 72 dotes** en [el inventario](dnd-feat-inventory.md), un ID único por entrada del catálogo (42 del Manual 2014, 15 de Tasha y 15 de Xanathar). Este es un piso comprobado, no una cuenta de nombres en el catálogo. Se suma una dote cuando están implementados todos sus efectos del reglamento y se probó el flujo de juego donde se usan. Las decisiones legítimas del DM no necesitan automatizar la ficción; el juego debe ofrecer una forma de ejecutarlas. Las reglas de combate conectadas únicamente a un blanco o encuentro de entrenamiento no cuentan como completas. El conteo no certifica el modo de campaña online, que todavía no comparte todos estos flujos.
 
 | Dote completa en su flujo local | Evidencia |
 | --- | --- |
@@ -8,5 +8,10 @@
 | Maestro de armaduras pesadas | [PR #304](https://github.com/sokcrow/Blakpine-Wood/pull/304): daño de ataque físico no mágico, exclusiones y orden con resistencia. |
 | Duro | [PR #305](https://github.com/sokcrow/Blakpine-Wood/pull/305): opción funciona en el flujo de descanso, límites y persistencia. |
 | Lingüista | Progresión para INT e idiomas, y creación, descifrado y reapertura en Estado de un mapa local; el original no se comparte en el cartucho. |
+| Dureza | +8 PG máximos al obtenerla a nivel 4; +10 a nivel 5 frente a la ficha sin dote. Mantiene los PG perdidos al subir y permite recuperar hasta el nuevo máximo en descanso largo. |
+| Resistente | +1 SAB y competencia en esa salvación. Con SAB 12 y competencia +2, un 10 logra CD 13 y un 9 falla. |
+| Experto en habilidades | +1 SAB; nueva competencia y pericia en Medicina. El D20 de la partida utiliza SAB +1 y doble competencia (+4). |
 
-**Piso confirmado: 4 de 72.** Las otras 68 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
+Pruebas para las tres últimas: [partida local 3D](../tests/dnd-passive-feats-3d-browser.cjs), escritorio 1280×720 y táctil horizontal emulado 844×390. Reglas de [D&D Beyond, entradas Legacy](https://www.dndbeyond.com/feats).
+
+**Piso confirmado: 7 de 72.** Las otras 65 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
