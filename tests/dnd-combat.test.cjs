@@ -381,3 +381,30 @@ test('ataque potente: −5 en tirada y +10 una sola vez si impacta; un empate si
  blade.ranged=false;actor.activeAttackId='flail';
  assert.throws(()=>result(20,'great-weapon-master'),/DND_ATTACK_MODE_UNAVAILABLE/);
 });
+
+test('un blanco de práctica vive en el estado D&D y comprueba la línea y el turno antes de usar dados',()=>{
+ const bestiary=require('../juego/rules/dnd/fh-dnd-bestiary.js'),scene=trainingScene(),hero=sheet.createPilot();
+ hero.features.feats=[{id:'great-weapon-master'}];
+ const targetId='opportunity-goblin',player={floor:0,x:0,z:0};
+ const game={dnd:bestiary.practiceCreature(combat.initialState(hero),targetId,{floor:0,x:1,z:0})};
+ let see=false,reads=0,writes=0;
+ const engine=dndEngine({targetPort:scene.port,gameState:game,identity:id,sessionId:'practice',
+  readPlayer:()=>player,readMinute:()=>0,save:()=>writes++,notice:()=>{},
+  practiceMap:{canSee:()=>see,render(){}},random:()=>{reads++;return .75;},document:null});
+ engine.creatureTurn({phase:'start'});
+ assert.equal(engine.attack(targetId),null,'no hay permiso durante el turno del goblin');
+ engine.creatureTurn({phase:'end'});engine.creatureTurn({phase:'start'});
+ const before=writes;
+ assert.equal(engine.attack(targetId),null,'una pared bloquea aunque esté a alcance');
+ see=true;player.floor=1;
+ assert.equal(engine.attack(targetId),null,'otro piso bloquea');
+ assert.equal(reads,0);assert.equal(writes,before);
+ player.floor=0;
+ const result=engine.attack(targetId);
+ assert.equal(result.critical,false);assert.equal(result.defeated,true);
+ assert.equal(game.dnd.actors[targetId].hp,0);
+ assert.equal(game.dnd.creatureTurns.greatWeaponFollowup,true);
+ assert.equal(engine.attack(targetId),null);
+ assert.equal(scene.runtime.get('dummy-1').hitsReceived,0);
+ engine.close();
+});
