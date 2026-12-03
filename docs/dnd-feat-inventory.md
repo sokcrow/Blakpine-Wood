@@ -65,7 +65,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Envenenador (`poisoner`) | Competencia y veneno tirado atraviesa resistencia | Crafteo, consumir dosis, aplicar con acción adicional, caducidad y estado Envenenado. |
 | Toque sombrío (`shadow-touched`) | +1 mental, Invisibilidad, conjuro adicional y usos | Automatizar invisibilidad, sus condiciones de fin y conjuros complejos. |
 | Experto en habilidades (`skill-expert`) | +1, habilidad y pericia aplicadas a tiradas | Núcleo de ficha y prueba disponible. |
-| Rebanador (`slasher`) | +1 FUE/DES | Reducir velocidad una vez por turno y desventaja en ataques de víctima tras crítico, con expiración. |
+| Rebanador (`slasher`) | +1 FUE/DES; velocidad −10 ft opcional una vez por turno y desventaja en ataques tras crítico en práctica 3D | Integración de campaña. |
 | Telequinético (`telekinetic`) | +1 mental y grant de Mano de mago | Alcance y componentes propios, empuje/tracción de 5 ft, salvación, geometría y acción adicional. |
 | Telepático (`telepathic`) | +1 mental, Detectar pensamientos y saldo | Comunicación/idiomas y efecto real; cotejar componentes en uso gratuito frente a espacios. |
 
