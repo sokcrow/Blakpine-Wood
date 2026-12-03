@@ -353,6 +353,7 @@
      if(weapon)t.polearmPrimary=weapon;else delete t.polearmPrimary;
      if(combat.grantsGreatWeaponFollowup(state.player,state,result))t.greatWeaponFollowup=true;
     }
+    if(result.savageUsed)t.savageUsed=[...(t.savageUsed||[]),'player'];
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
    state.revision++;
@@ -367,6 +368,12 @@
   const session=coordinator.create().bindDndCombat({sessionId,playerId,rulesAdapter:combat,
    readContext:context,readWorld:world,apply,
    roll:sides=>combat.rollDie(sides,random)});
+  function chooseSavage({phase,original,rolled}){
+   const sum=values=>values.reduce((total,value)=>total+value,0),first=sum(original);
+   const message=phase==='offer'?'Atacante salvaje: tus dados de arma suman '+first+'. ¿Volver a tirarlos?':
+    'Atacante salvaje: original '+first+' | nueva tirada '+sum(rolled)+'. Acepta para usar la nueva; cancela para conservar la original.';
+   return doc?.defaultView?.confirm?.(message)===true;
+  }
   function choosePiercer({value,sides}){
    return doc?.defaultView?.confirm?.('¿Usar Perforador y volver a tirar el '+value+' (d'+sides+')? Se usa el nuevo resultado aunque sea menor.')===true;
   }
@@ -392,7 +399,7 @@
     target:{kind:target.type,id:targetIdChosen}};
    try{return session.requestAttack(intent,{
     authorize:()=>!closed&&mode()===attackMode&&state.player.hp>0&&actionAvailable()&&canTarget(targetIdChosen,player(),activeMeleeReach()),
-    choosePiercer,
+    choosePiercer,chooseSavage,
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
   }
@@ -451,7 +458,7 @@
    if(length<=1e-7||step<=1e-7)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
    const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
    const next=bestiary.movePracticeCreature(state,{actorId:practiceId,to,movement,disengage,revision,id:sessionId+':oa-move:'+(++sequence)},{
-    origin,canTraverse:practiceMap.canTraverse,canSee:practiceMap.canSee,random,choosePiercer,
+    origin,canTraverse:practiceMap.canTraverse,canSee:practiceMap.canSee,random,choosePiercer,chooseSavage,
     choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: la criatura entra en tu alcance. ':sentinel?'Centinela: la criatura sale de tu alcance. ':'La criatura sale de tu alcance. ')+'¿Gastar tu reacción en un ataque de oportunidad?')
    });
    if(!closed&&state.revision===revision)commitCreature(next);

@@ -205,9 +205,15 @@
         const dice={hit,hitRolls,damage,criticalDamage};
         if(rulesAdapter.piercerCritical?.(world.actor,profile,hit===20))dice.piercerCritical=roll(profile.damageDie);
         const actorKey=action.actor.kind==='player'?'player':action.actor.id;
-        if(typeof operation.choosePiercer==='function'&&rulesAdapter.attackHits?.(profile,world.target,hit)&&
+        const landed=rulesAdapter.attackHits?.(profile,world.target,hit);
+        const original=hit===20?criticalDamage:damage;
+        if(landed&&rulesAdapter.canRerollSavage?.(world.actor,rules,actorKey)){
+         const savage=rulesAdapter.chooseSavageDamage(original,profile.damageDie,operation.chooseSavage,roll);
+         if(savage)dice.savage=savage;
+        }
+        if(typeof operation.choosePiercer==='function'&&landed&&
           rulesAdapter.canRerollPiercer?.(world.actor,profile,rules,actorKey)){
-         const rolled=[...(hit===20?criticalDamage:damage),...(dice.piercerCritical===undefined?[]:[dice.piercerCritical])];
+         const rolled=[...(dice.savage?.useNew?dice.savage.rolled:original),...(dice.piercerCritical===undefined?[]:[dice.piercerCritical])];
          const value=Math.min(...rolled),index=rolled.indexOf(value);
          if(operation.choosePiercer(Object.freeze({value,sides:profile.damageDie,rolled:Object.freeze(rolled.slice())}))===true)
           dice.piercerReroll={index,face:roll(profile.damageDie)};

@@ -128,7 +128,7 @@
   next.actors[id].opportunityPractice={position:{floor:where.floor,x:where.x,z:where.z},attitude:'hostile'};
   return next;
  }
- function movePracticeCreature(state,request,{origin,canTraverse,canSee,choose,choosePiercer,random=Math.random}={}){
+ function movePracticeCreature(state,request,{origin,canTraverse,canSee,choose,choosePiercer,chooseSavage,random=Math.random}={}){
   const t=state.creatureTurns,actor=state.actors?.[request.actorId],from=actor?.opportunityPractice?.position,to=request.to;
   if(!validEvent(state,request)||!t?.active||t.order[t.at]!==request.actorId||!canAct(actor)||
    !position(origin)||!position(from)||!position(to)||from.floor!==to.floor||origin.floor!==from.floor||
@@ -151,10 +151,12 @@
     const meleeActor=weapon.meleeThrown?{...reactor,attacks:reactor.attacks.map(a=>a.id===reactor.activeAttackId?{...a,ranged:false,rangeFt:5,longRangeFt:null}:a)}:reactor;
     const profile=B.attackProfile(meleeActor),roll=B.rollAttack(reactor,mover,{random,ability:profile.ability,disadvantage:profile.disadvantage});
     const hit=B.attackHits(profile,mover,roll.roll),critical=roll.roll===20;
-    let damage=0,piercerRerolled=false;
+    let damage=0,piercerRerolled=false,savageUsed=false;
     if(hit){
      const die=()=>B.rollDie(profile.damageDie,random);
-     const rolled=Array.from({length:profile.damageCount},die);
+     let rolled=Array.from({length:profile.damageCount},die);
+     const savage=B.canRerollSavage(meleeActor,next,'player')?B.chooseSavageDamage(rolled,profile.damageDie,chooseSavage,die):null;
+     if(savage){if(savage.useNew)rolled=savage.rolled;savageUsed=true;consumeTurnResource(next,'savageUsed','player');}
      if(B.piercerCritical(reactor,profile,critical))rolled.push(die());
      if(typeof choosePiercer==='function'&&B.canRerollPiercer(reactor,profile,next,'player')){
       const value=Math.min(...rolled),index=rolled.indexOf(value);
@@ -169,7 +171,7 @@
      if(sentinel||mover.hp===0){ending=event.position;turns.practiceStopped=true;}
     }
     consumeTurnResource(next,'reactionsUsed','player');
-    attack={kind:event.kind,roll:roll.roll,hit,damage,stopped:ending!==to,sentinel:sentinel&&hit,...(piercerRerolled?{piercerRerolled:true}:{})};
+    attack={kind:event.kind,roll:roll.roll,hit,damage,stopped:ending!==to,sentinel:sentinel&&hit,...(savageUsed?{savageUsed:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{})};
     break;
    }
   }
@@ -244,7 +246,7 @@
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
   if(request.phase==='start'){const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
-   delete t.piercerUsed;
+   delete t.piercerUsed;delete t.savageUsed;
    if(id==='player'){delete t.polearmPrimary;delete t.greatWeaponFollowup;}
    if(actor.opportunityPractice){delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
    if(result.actor.webSpent===true&&result.actor.hp>0){

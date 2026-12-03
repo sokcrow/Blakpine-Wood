@@ -299,3 +299,28 @@ test('Perforador ofrece repetir un dado en ataque de oportunidad que impacta, no
  const crit=moveOpportunity(s,9,{random:die(.99,.5,.25,0),choosePiercer:({rolled})=>{a.deepEqual(rolled,[4,2]);return true;}});
  a.equal(crit.lastOpportunity.attack.damage,11); // 6 fijo, 4 del crítico, dado de la dote repetido a 1.
 });
+
+test('Atacante salvaje valida los dados de arma, preserva el máximo crítico y no repite el dado extra de Perforador',()=>{
+ const p=pc('savage-attacker');p.features.feats.push({id:'piercer'});
+ const weapon=p.attacks.find(w=>w.id===p.activeAttackId);weapon.damageType='piercing';weapon.damageCount=2;weapon.damageDie=6;
+ const s=start(B.initialState(p),'player'),target=K.instantiate('goblin');target.hp=target.maxHp=100;
+ const action={rulesetId:'dnd',action:'attack',actionId:'savage',actor:{kind:'player',id:'hero'},target:{kind:'creature',id:'a'},
+  dice:{hit:20,damage:[6,6],criticalDamage:[1,2],piercerCritical:5,savage:{rolled:[4,4],useNew:true}}};
+ const run=()=>B.evaluate(action,{actor:s.player,target},s);
+ a.deepEqual(run().damageRolls,[6,6,4,4,5]);
+ action.dice.savage.useNew=false;a.deepEqual(run().damageRolls,[6,6,1,2,5]);a.equal(run().savageUsed,true);
+ s.creatureTurns.savageUsed=['player'];a.throws(run,/DND_DICE_OUT_OF_RANGE/);
+ const next=start(end(s,'player'),'player');a.equal(B.canRerollSavage(next.player,next,'player'),true);
+ next.player.activeAttackId='javelin';a.equal(B.canRerollSavage(next.player,next,'player'),false);
+ next.player.activeAttackId='unarmed';a.equal(B.canRerollSavage(next.player,next,'player'),false);
+});
+test('Atacante salvaje también se gasta en oportunidad, y mantiene la primera tirada si así se elige',()=>{
+ const s=opportunities(['savage-attacker']),calls=[];
+ const result=K.movePracticeCreature(s,{actorId:'opportunity-goblin',to:{floor:0,x:9*.3048,z:0},movement:'walk',revision:s.revision,id:'savage-oa'},{
+  origin:{floor:0,x:0,z:0},choose:()=>true,canTraverse:()=>true,canSee:()=>true,random:die(.7,0,.99),
+  chooseSavage:e=>{calls.push(e);return e.phase==='offer';}
+ });
+ a.deepEqual(calls.map(x=>x.phase),['offer','resolve']);
+ a.deepEqual(calls[1].rolled,[2]);a.equal(result.lastOpportunity.attack.damage,1);
+ a.deepEqual(result.creatureTurns.savageUsed,['player']);
+});
