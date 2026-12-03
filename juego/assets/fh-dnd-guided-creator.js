@@ -1,15 +1,30 @@
 /* Asistente de ficha base. El reglamento y la persistencia pertenecen a sus módulos. */
 (function(root){
  'use strict';
- function open({document:doc=window.document,library,advanced,draft=null}={}){
+ function open({document:doc=window.document,library,advanced,draft=null,localArmorProgression=false}={}){
   const R=root.FHDndRules,M=root.FHDndCreatorModel,T=root.FH_DND_RULES_TEXT,C=root.FH_DND_CHARACTER_TEXT,A=root.FHDndRaces,U=root.FH_DND_RACE_TEXT,B=root.FHDndBackgrounds,BT=root.FH_DND_BACKGROUND_TEXT,V=root.FHDndAbilityMethods,X=root.FH_DND_CREATOR_TEXT,K=root.FHDndStartingEquipment,KT=root.FH_DND_KIT_TEXT,SUP=root.FHDndSupplements,ST=root.FH_DND_SUPPLEMENT_TEXT,F=root.FHDndFeats,FT=root.FH_DND_FEAT_TEXT,P=root.FHDndProgression,DATA=root.FHDndContent2014,CT=root.FH_DND_CONTENT_TEXT,SUB=root.FHDndSubclasses,SUBT=root.FH_DND_SUBCLASS_TEXT,CULT=root.FHDndOriginCulture;
   if(!R||!M||!T||!A||!U||!B||!BT||!V||!X||!K||!KT||!SUP||!ST||!F||!FT||!P||!DATA||!CT||!SUB||!SUBT||!library)throw Error('DND_CREATOR_UNAVAILABLE');
   return new Promise(resolve=>{
-   let selectedAbility=null,kitKey='',raceBook='all',backgroundBook='all',featBook='all',subclassBook='all',editing=null;const spellQueries={};
+   let dmReceivedArmor=false,selectedAbility=null,kitKey='',raceBook='all',backgroundBook='all',featBook='all',subclassBook='all',editing=null;const spellQueries={};
    let state=M.initial({ancestryRules:'2014',backgroundRules:'2014',startingEquipment:true}),step=0,closed=false,selectedProfile=library.current()?.id||library.list()[0]?.id;
    state.progression=P.initial();
    if(draft?.sheet?.features?.creation?.input){state=JSON.parse(JSON.stringify(draft.sheet.features.creation.input));editing=draft;}
-   function build(){const result=M.create(state,T);if(editing&&P.level(state)>editing.sheet.level)result.character=P.advance(editing.sheet,state,T);return result;}
+   function levelingInventory(){return localArmorProgression&&editing&&P.level(state)>editing.sheet.level?editing.sheet.inventory:null;}
+   function defenseInventory(){
+    const existing=levelingInventory();if(!existing)return null;
+    const inventory=JSON.parse(JSON.stringify(existing));
+    if(dmReceivedArmor){
+     const receive=id=>{const item=inventory.items.find(i=>i.id===id);if(item)item.quantity=1;else inventory.items.push({id,quantity:1,sources:[]});};
+     if(state.armorId!=='none'&&!K.ownedArmor(inventory).includes(state.armorId))receive(state.armorId);
+     if(state.shield&&!K.hasShield(inventory))receive('shield');
+    }
+    return inventory;
+   }
+   function build(){
+    const ownedDefense=defenseInventory(),result=M.create(state,T,{ownedDefense});
+    if(editing&&P.level(state)>editing.sheet.level)result.character=P.advance(ownedDefense?{...editing.sheet,inventory:ownedDefense}:editing.sheet,state,T,{allowDefenseChange:!!ownedDefense});
+    return result;
+   }
    const previous=doc.activeElement,previousOverflow=doc.body.style.overflow,overlay=doc.createElement('div');overlay.id='fh-dnd-guided-creator';doc.body.style.overflow='hidden';
    overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-labelledby','dnd-creator-title');
    const panel=doc.createElement('section');panel.className='dnd-creator-panel';overlay.append(panel);doc.body.append(overlay);
@@ -32,11 +47,12 @@
     const nextKey=[state.classId,state.backgroundId,state.progression?.subclassId].join('|'),reset=nextKey!==kitKey&&!editing;
     if(reset)state.equipmentChoices=K.defaults(state.classId,state.backgroundId,kitContext());
     let kit;try{kit=currentKit();}catch{state.equipmentChoices=K.defaults(state.classId,state.backgroundId,kitContext());kit=currentKit();}
-    const race=kitContext().race,armor=race?.naturalArmor?.always?[]:K.ownedArmor(kit.inventory).filter(id=>kitContext().training.includes(R.armor[id].type)),weapons=[...(race?.naturalAttacks||[]).map(a=>a.id),...K.ownedWeapons(kit.inventory)];
+    const defense=defenseInventory()||kit.inventory;
+    const race=kitContext().race,armor=race?.naturalArmor?.always?[]:K.ownedArmor(defense).filter(id=>kitContext().training.includes(R.armor[id].type)),weapons=[...(race?.naturalAttacks||[]).map(a=>a.id),...K.ownedWeapons(kit.inventory)];
     if(reset||state.armorId!=='none'&&!armor.includes(state.armorId))state.armorId=armor[0]||'none';
     if(reset||!weapons.includes(state.weaponId)&&!(state.classId==='monk'&&state.weaponId==='unarmed'))state.weaponId=weapons[0]||(state.classId==='monk'?'unarmed':'');
     if(reset)state.shield=K.hasShield(kit.inventory)&&!M.weaponCatalog(kitContext().race)[state.weaponId]?.twoHanded;
-    if(!K.hasShield(kit.inventory)||M.weapons[state.weaponId]?.twoHanded)state.shield=false;
+    if(!K.hasShield(defense)||M.weapons[state.weaponId]?.twoHanded)state.shield=false;
     if(race?.naturalArmor?.always)state.armorId='none';
     if(reset||state.armorId!=='none')state.defenseMode=state.armorId==='none'&&['monk','barbarian'].includes(state.classId)?state.classId:'armor';
     if(state.armorId==='none'&&race?.naturalArmor&&(reset||race.naturalArmor.always))state.defenseMode='racial';
@@ -100,10 +116,10 @@
     }
     if(step===0){
      const records=library.list();
-     if(records.length){const saved=node('details','dnd-saved-characters');saved.append(node('summary','',X.library));main.append(saved);select(T.existing,records.map(p=>[p.id,p.name]),selectedProfile,id=>selectedProfile=id);saved.append(main.lastChild,button(T.useExisting,()=>close(library.select(selectedProfile))),button(CT.levelUp,()=>{const profile=library.list().find(p=>p.id===selectedProfile);if(!profile?.sheet.features?.progression||profile.sheet.level>=20)fail('DND_PROGRESSION_INVALID');editing=profile;state=JSON.parse(JSON.stringify(profile.sheet.features.creation.input));state.progression.level=profile.sheet.level+1;kitKey='';step=0;render(true);}));}
+     if(records.length){const saved=node('details','dnd-saved-characters');saved.append(node('summary','',X.library));main.append(saved);select(T.existing,records.map(p=>[p.id,p.name]),selectedProfile,id=>selectedProfile=id);saved.append(main.lastChild,button(T.useExisting,()=>close(library.select(selectedProfile))),button(CT.levelUp,()=>{const profile=library.list().find(p=>p.id===selectedProfile);if(!profile?.sheet.features?.progression||profile.sheet.level>=20)fail('DND_PROGRESSION_INVALID');editing=profile;dmReceivedArmor=false;state=JSON.parse(JSON.stringify(profile.sheet.features.creation.input));state.progression.level=profile.sheet.level+1;kitKey='';step=0;render(true);}));}
      const grid=cards(C.classId,Object.entries(C.classes),state.classId,id=>{
       if(id===state.classId)return;const klass=R.classes[id];state.classId=id;state.progression=P.initial();
-   if(draft?.sheet?.features?.creation?.input){state=JSON.parse(JSON.stringify(draft.sheet.features.creation.input));editing=draft;}editing=null;state.featSelections=[];state.skills=[];state.expertise=[];state.armorId='none';state.shield=false;state.defenseMode='armor';state.weaponId=id==='monk'?'unarmed':'quarterstaff';
+   if(draft?.sheet?.features?.creation?.input){state=JSON.parse(JSON.stringify(draft.sheet.features.creation.input));editing=draft;}editing=null;dmReceivedArmor=false;state.featSelections=[];state.skills=[];state.expertise=[];state.armorId='none';state.shield=false;state.defenseMode='armor';state.weaponId=id==='monk'?'unarmed':'quarterstaff';
       const priority=[...new Set([...klass.primary,'con','dex',...R.abilities])];if(state.method==='standard-array')[15,14,13,12,10,8].forEach((n,i)=>state.abilities[priority[i]]=n);
      },X.classCopy,'dnd-class-cards');
      [...grid.children].forEach((b,i)=>{const id=Object.keys(C.classes)[i];b.prepend(emblem(id));b.append(node('span','dnd-card-meta',X.primary+': '+R.classes[id].primary.map(abilityName).join(' · ')));});
@@ -240,8 +256,15 @@
       }
       main.append(node('h4','',KT.equipped));
      }
-     main.append(node('h4','',T.armor));cards(T.armor,Object.entries(R.armor).filter(([id,a])=>a.type==='none'||!equipment.race?.naturalArmor?.always&&equipment.armor.includes(a.type)&&(!usesKit||K.ownedArmor(kit.inventory).includes(id))).map(([id])=>[id,T.armorNames[id]]),state.armorId,id=>{state.armorId=id;state.defenseMode='armor';}, {},'dnd-equipment-cards');
-     if(equipment.armor.includes('shield')&&(!usesKit||K.hasShield(kit.inventory))&&!M.weaponCatalog(kitContext().race)[state.weaponId]?.twoHanded&&state.defenseMode!=='monk'){const e=node('input');e.type='checkbox';e.checked=state.shield;e.onchange=()=>{state.shield=e.checked;render();};field(T.shield,e);}
+     const owned=levelingInventory()||kit?.inventory;
+     if(levelingInventory()){
+      const confirmed=node('input');confirmed.type='checkbox';confirmed.checked=dmReceivedArmor;
+      confirmed.onchange=()=>{dmReceivedArmor=confirmed.checked;render();};
+      field('El DM confirmó la entrega de armadura o escudo',confirmed);
+      main.append(node('p','dnd-creator-hint','Equipa lo que ya tienes. Si el DM confirmó una entrega, la pieza que elijas se registrará en tu inventario al guardar. La dote no concede equipo.'));
+     }
+     main.append(node('h4','',T.armor));cards(T.armor,Object.entries(R.armor).filter(([id,a])=>a.type==='none'||!equipment.race?.naturalArmor?.always&&equipment.armor.includes(a.type)&&(!usesKit||dmReceivedArmor||K.ownedArmor(owned).includes(id))).map(([id])=>[id,T.armorNames[id]]),state.armorId,id=>{state.armorId=id;state.defenseMode='armor';}, {},'dnd-equipment-cards');
+     if(equipment.armor.includes('shield')&&(!usesKit||dmReceivedArmor||K.hasShield(owned))&&!M.weaponCatalog(kitContext().race)[state.weaponId]?.twoHanded&&state.defenseMode!=='monk'){const e=node('input');e.type='checkbox';e.checked=state.shield;e.onchange=()=>{state.shield=e.checked;render();};field(T.shield,e);}
      if(state.armorId==='none'&&(['monk','barbarian'].includes(state.classId)||equipment.race?.naturalArmor||P.subclass(state)?.naturalArmor)&&!equipment.race?.naturalArmor?.always)cards(T.formula,[['armor',T.armorModes.armor],...(['monk','barbarian'].includes(state.classId)?[[state.classId,T.armorModes[state.classId]]]:[]),...(equipment.race?.naturalArmor?[['racial',ST.racialDefense]]:[]),...(P.subclass(state)?.naturalArmor?[['draconic',CT.draconicDefense]]:[])],state.defenseMode,id=>{state.defenseMode=id;if(id==='monk')state.shield=false;},{},'dnd-method-cards');
      main.append(node('h4','',T.weapon));cards(T.weapon,Object.keys(availableWeapons).filter(id=>equipment.race?.naturalAttacks?.some(a=>a.id===id)||(usesKit?(K.ownedWeapons(kit.inventory).includes(id)||state.classId==='monk'&&id==='unarmed'):M.weaponAllowed(state.classId,id,equipment.race))).map(id=>[id,T.weaponNames[id]]),state.weaponId,id=>{state.weaponId=id;if(availableWeapons[id].twoHanded)state.shield=false;},Object.fromEntries(Object.entries(availableWeapons).map(([id,w])=>[id,(w.count||1)+'d'+w.die+' · '+w.range+' '+T.feet+(usesKit&&id!=='unarmed'&&!w.natural&&!K.proficient(state.classId,id,equipment.race)?' · '+KT.notTrained:'')])),'dnd-equipment-cards');
     }
@@ -328,7 +351,7 @@
     }
     if(step===6&&state.featSelections.length){main.append(node('h4','',FT.feats));for(const f of state.featSelections)main.append(node('strong','',FT.names[f.id]),node('p','',FT.copy[f.id]),node('p','dnd-creator-hint',FT.scope));}
     function belongings(inventory){const wallet=node('p','dnd-kit-coins',KT.balance(inventory.coins));wallet.setAttribute('aria-label',ST.coins+': '+KT.balance(inventory.coins));const bag=node('details','dnd-kit-bag');bag.append(node('summary','',KT.packContents));const list=node('ul');for(const item of inventory.items){const line=node('li');line.append(node('span','',KT.name(item.id)),node('strong','',item.quantity));list.append(line);}bag.append(list,node('small','dnd-creator-hint',KT.scope));main.append(wallet,bag);}
-    if(step===5&&state.equipmentMode==='class-kit-2014'){if(state.shield)main.append(node('p','dnd-creator-hint',KT.shieldHelp));belongings(currentKit().inventory);}
+    if(step===5&&state.equipmentMode==='class-kit-2014'){if(state.shield)main.append(node('p','dnd-creator-hint',KT.shieldHelp));belongings(defenseInventory()||currentKit().inventory);}
     let result=null;try{result=build();}catch{}
     if(step===6&&result?.character.inventory)belongings(result.character.inventory);
     if(step===6&&result?.character){const p=result.character,cls=p.features?.class;if(cls){const detail=node('details','dnd-creator-glossary');detail.open=true;detail.append(node('summary','',CT.classFeatures+(cls.subclassId?' · '+SUBT[cls.subclassId]:'')),node('p','',CT.level+' '+p.level+' · '+CT.attacksPerAction(cls.extraAttack)));if(p.spellcasting){detail.append(node('h4','',CT.classMagic+' · '+CT.spellDc+' '+p.spellcasting.dc));for(const [n,v]of Object.entries(p.spellcasting.slots))detail.append(node('p','',CT.slots(n)+' · '+v));for(const spell of p.spellcasting.spells)detail.append(node('p','',CT.spellNames[spell.id]+' · '+CT.level+' '+spell.spellLevel));}if(cls.choices.pact)detail.append(node('p','',CT.pacts[cls.choices.pact]));for(const id of cls.choices.invocations||[])detail.append(node('p','',CT.invocationNames[id]||FT.invocations[id]));for(const id of cls.choices.metamagic||[])detail.append(node('p','',FT.metamagics[id]));for(const f of cls.optional||[])detail.append(node('strong','',CT.optionalNames[f.id]),node('p','',CT.optionalCopy[f.id]));main.append(detail);}}

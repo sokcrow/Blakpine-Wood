@@ -89,7 +89,9 @@
   for(const attack of p.attacks)if(featWeapons.has(attack.id))attack.proficient=true;
   if(!p.inventory&&p.attacks.find(attack=>attack.id===p.activeAttackId)?.proficient===false)fail('DND_WEAPON_UNKNOWN');
 
-  p.speedFt=base.speedFt+(optional.includes('deft-explorer')&&l>=6?5:0)+(p.classId==='barbarian'&&l>=5&&R.armor[input.armorId].type!=='heavy'?10:0)+(p.classId==='monk'&&input.armorId==='none'&&!input.shield?table.specific.unarmored_movement||0:0)+feats.filter(f=>f.gainedAt).reduce((n,f)=>n+(f.speedFt||0),0);
+  const initialArmor=R.armor[base.features.creation.input.armorId];
+  const insufficient=(item,str)=>item?.strength&&str<item.strength&&!p.features.race.ignoreArmorSpeed?10:0;
+  p.speedFt=base.speedFt+insufficient(initialArmor,base.abilities.str)-insufficient(armor,scores.str)+(optional.includes('deft-explorer')&&l>=6?5:0)+(p.classId==='barbarian'&&l>=5&&R.armor[input.armorId].type!=='heavy'?10:0)+(p.classId==='monk'&&input.armorId==='none'&&!input.shield?table.specific.unarmored_movement||0:0)+feats.filter(f=>f.gainedAt).reduce((n,f)=>n+(f.speedFt||0),0);
   const ac=R.armorClass({mode:input.defenseMode==='draconic'?'mage-armor':input.defenseMode==='racial'?'natural':input.defenseMode,armorId:input.armorId,dexterity:scores.dex,constitution:scores.con,wisdom:scores.wis,shield:input.shield,base:p.features.race.naturalArmor?.base||10});
   if(input.defenseMode==='racial'){const nat=p.features.race.naturalArmor;if(!nat)fail('DND_BUILD_DEFENSE_INVALID');ac.value=nat.base+(nat.dex?R.modifier(scores.dex):0)+(input.shield?2:0);}if(p.features.race.naturalArmor?.always)ac.value=p.features.race.naturalArmor.base+(input.shield?2:0);
   if(input.defenseMode==='draconic'&&(sub?.id!=='draconic'||input.armorId!=='none'))fail('DND_BUILD_DEFENSE_INVALID');
@@ -107,8 +109,18 @@
   p.features.progression={version:1,edition:'2014',config:copy(config),base:copy(base)};p.features.creation.input=copy(input);p.features.creation.automation.push('level-progression','class-spell-selection');p.features.creation.pending=['conditional-class-actions','conditional-species-actions','conditional-feat-actions','complex-spell-effects'];
   if(!S.valid(p))fail('DND_PROGRESSION_INVALID');return p;
  }
- function advance(character,input,text={}){const prior=character.features?.progression;if(!prior||level(input)<=character.level)fail('DND_PROGRESSION_INVALID');if(character.classId!==input.classId)fail('DND_PROGRESSION_INVALID');for(const [n,choice]of Object.entries(prior.config.advancements||{}))if(Number(n)<=character.level&&JSON.stringify(choice)!==JSON.stringify(input.progression.advancements?.[n]))fail('DND_PROGRESSION_ASI');if(prior.config.hpMethod==='rolled'&&prior.config.hpRolls.some((n,i)=>input.progression.hpRolls?.[i]!==n))fail('DND_LEVEL_ROLLS');const original=character.features.creation.input;
- for(const k of Object.keys(original))if(k!=='progression'&&JSON.stringify(original[k])!==JSON.stringify(input[k]))fail('DND_PROGRESSION_INVALID');
+ function advance(character,input,text={},{allowDefenseChange=false}={}){const prior=character.features?.progression;if(!prior||level(input)<=character.level)fail('DND_PROGRESSION_INVALID');if(character.classId!==input.classId)fail('DND_PROGRESSION_INVALID');for(const [n,choice]of Object.entries(prior.config.advancements||{}))if(Number(n)<=character.level&&JSON.stringify(choice)!==JSON.stringify(input.progression.advancements?.[n]))fail('DND_PROGRESSION_ASI');if(prior.config.hpMethod==='rolled'&&prior.config.hpRolls.some((n,i)=>input.progression.hpRolls?.[i]!==n))fail('DND_LEVEL_ROLLS');const original=character.features.creation.input;
+ const equipment=['armorId','shield','defenseMode'];
+ const defenseChanged=equipment.some(k=>input[k]!==original[k]);
+ const owns=id=>character.inventory?.items?.some(item=>item.id===id&&item.quantity>0);
+ if(defenseChanged&&!allowDefenseChange)fail('DND_PROGRESSION_INVALID');
+ if(defenseChanged&&(!S.validInventory(character.inventory)||(input.armorId!=='none'&&!owns(input.armorId))||(input.shield&&!owns('shield')&&!owns('wooden-shield'))||input.weaponId!==original.weaponId||input.shield&&character.attacks.some(a=>a.id===input.weaponId&&a.twoHanded)))fail('DND_KIT_NOT_OWNED');
+ // Fichas anteriores pueden omitir la lista opcional vacía que el formulario añade.
+ const comparable=(key,value)=>{
+  if(key!=='backgroundChoices'||!Array.isArray(value?.toolReplacements)||value.toolReplacements.length)return value;
+  const choices={...value};delete choices.toolReplacements;return choices;
+ };
+ for(const k of Object.keys(original))if(k!=='progression'&&!equipment.includes(k)&&JSON.stringify(comparable(k,original[k]))!==JSON.stringify(comparable(k,input[k])))fail('DND_PROGRESSION_INVALID');
  if(prior.config.subclassId&&prior.config.subclassId!==input.progression.subclassId||prior.config.hpMethod!==input.progression.hpMethod)fail('DND_PROGRESSION_INVALID');
  const before=prior.config.choices||{},after=input.progression.choices||{},opt=after.optionalFeatures||[],asi=asiLevels(character.classId,level(input)).some(n=>n>character.level);
  const same=k=>JSON.stringify(before[k]||[])===JSON.stringify(after[k]||[]);

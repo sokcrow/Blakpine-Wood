@@ -32,7 +32,7 @@
   if(input.defenseMode!=='armor'&&(input.defenseMode!==input.classId||input.armorId!=='none'||!['monk','barbarian'].includes(input.classId)))fail('DND_BUILD_DEFENSE_INVALID');
   return R.armorClass({mode:input.defenseMode,armorId:input.armorId,dexterity:scores.dex,constitution:scores.con,wisdom:scores.wis,shield:input.shield});
  }
- function create(input,text={}){
+ function create(input,text={},{ownedDefense=null}={}){
   if(input.level!==1)fail('DND_GUIDED_LEVEL_ONE_ONLY');
   const edition=input.ancestryRules||'2024';if(!['2014','2024'].includes(edition))fail('DND_ANCESTRY_RULES_INVALID');
   const race=edition==='2014'?A.resolve(input,{level:input.level}):null;
@@ -71,7 +71,7 @@
   // El equipo de destino puede depender de futuras mejoras en la ficha base reconstruida.
   // Las proficiencias del ataque base siguen utilizando solo la raza ya resuelta a nivel 1.
   const projected=equipment(input),kit=input.equipmentMode==='class-kit-2014'?K.resolve(input,backgroundData,{race:projected.race,training:projected.armor}):null;
-  if(kit&&((input.armorId!=='none'&&!K.ownedArmor(kit.inventory).includes(input.armorId))||input.shield&&!K.hasShield(kit.inventory)||input.weaponId!=='unarmed'&&!K.ownedWeapons(kit.inventory).includes(input.weaponId)&&!race?.naturalAttacks?.some(a=>a.id===input.weaponId)||input.weaponId==='unarmed'&&input.classId!=='monk'))fail('DND_KIT_NOT_OWNED');
+  if(kit&&((input.armorId!=='none'&&!K.ownedArmor(ownedDefense||kit.inventory).includes(input.armorId))||input.shield&&!K.hasShield(ownedDefense||kit.inventory)||input.weaponId!=='unarmed'&&!K.ownedWeapons(kit.inventory).includes(input.weaponId)&&!race?.naturalAttacks?.some(a=>a.id===input.weaponId)||input.weaponId==='unarmed'&&input.classId!=='monk'))fail('DND_KIT_NOT_OWNED');
   const armor=own(R.armor,input.armorId),training=projected.armor;
   if(!armor||armor.type!=='none'&&!training.includes(armor.type)||input.shield&&!training.includes('shield'))fail('DND_ARMOR_TRAINING');
   const ac=defense(input,scores,race);if(armor.type==='medium'&&R.modifier(scores.dex)>2&&feats.some(f=>f.id==='medium-armor-master'))ac.value++;if(feats.some(f=>f.style==='defense')&&input.armorId!=='none'){ac.value++;ac.parts.push(1);}
