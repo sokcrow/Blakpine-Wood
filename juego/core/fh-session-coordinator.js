@@ -155,7 +155,7 @@
        let action;
        try{action=copyDescription(intent);}catch{fail('DND_INTENT_INVALID');}
        if(!action||action.sessionId!==sessionId||action.rulesetId!=='dnd'||
-        action.action!=='attack'||action.attackMode!==undefined&&!['great-weapon-master','polearm-butt'].includes(action.attackMode)||action.attackMode==='polearm-butt'&&action.actor?.kind!=='player'||typeof action.actionId!=='string'||!action.actionId.trim()||
+        action.action!=='attack'||action.attackMode!==undefined&&!['great-weapon-master','polearm-butt','great-weapon-bonus','great-weapon-bonus-power'].includes(action.attackMode)||(action.attackMode!==undefined&&action.attackMode!=='great-weapon-master'&&action.actor?.kind!=='player')||typeof action.actionId!=='string'||!action.actionId.trim()||
         !Number.isSafeInteger(action.revision)||action.revision<0||
         !action.actor||!action.target||
         !['player','creature'].includes(action.actor.kind)||

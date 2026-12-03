@@ -92,10 +92,23 @@
   const dice=Array.from({length:count},()=>rollDie(20,random));
   return {dice,roll:dice.length===1?dice[0]:resolved.advantage?Math.max(...dice):Math.min(...dice)};
  }
+ function activeMeleeWeapon(actor){
+  const w=actor?.attacks?.find(a=>a.id===actor.activeAttackId);
+  return w&&w.id!=='unarmed'&&w.natural!==true&&w.ranged!==true&&!w.longRangeFt&&w.rangeFt>0&&w.rangeFt<=10?w:null;
+ }
  function canPowerAttack(actor){
-  const weapon=actor?.attacks?.find(a=>a.id===actor.activeAttackId);
-  return hasFeat(actor,'great-weapon-master')&&weapon?.heavy===true&&weapon.proficient===true&&
-   weapon.ranged!==true&&weapon.natural!==true&&!weapon.longRangeFt&&weapon.rangeFt<=10;
+  const weapon=activeMeleeWeapon(actor);
+  return hasFeat(actor,'great-weapon-master')&&weapon?.heavy===true&&weapon.proficient===true;
+ }
+ function isGreatWeaponBonus(mode){return mode==='great-weapon-bonus'||mode==='great-weapon-bonus-power';}
+ function isBonusWeaponAttack(mode){return mode==='polearm-butt'||isGreatWeaponBonus(mode);}
+ function canGreatWeaponFollowup(actor,state){
+  return !!activeMeleeWeapon(actor)&&hasFeat(actor,'great-weapon-master')&&
+   bonusActionAvailable(state,'player')&&state.creatureTurns.greatWeaponFollowup===true;
+ }
+ function grantsGreatWeaponFollowup(actor,state,result){
+  return hasFeat(actor,'great-weapon-master')&&!!activeMeleeWeapon(actor)&&
+   bonusActionAvailable(state,'player')&&result?.hit===true&&(result.critical===true||result.defeated===true);
  }
  function polearmBonusWeapon(actor){
   if(!hasFeat(actor,'polearm-master'))return null;
@@ -119,8 +132,12 @@
    return {...profile,damageCount:1,damageDie:4,damageType:'bludgeoning',
     range:sheet.damageRange({damageCount:1,damageDie:4,damageBonus:profile.damageBonus})};
   }
+  if(isGreatWeaponBonus(attackMode)){
+   if(!sheet.valid(actor)||!canGreatWeaponFollowup(actor,state))throw Error('DND_BONUS_ACTION_UNAVAILABLE');
+   if(attackMode==='great-weapon-bonus')return sheet.attack(actor);
+  }
   if(attackMode!==undefined){
-   if(attackMode!=='great-weapon-master'||!canPowerAttack(actor)||!sheet.valid(actor))throw Error('DND_ATTACK_MODE_UNAVAILABLE');
+   if(!['great-weapon-master','great-weapon-bonus-power'].includes(attackMode)||!canPowerAttack(actor)||!sheet.valid(actor))throw Error('DND_ATTACK_MODE_UNAVAILABLE');
    const profile=sheet.attack(actor);
    return {...profile,attackBonus:profile.attackBonus-5,damageBonus:profile.damageBonus+10};
   }
@@ -225,7 +242,7 @@
    !nonempty(intent.actor.id)||!nonempty(intent.target.id)||!validState(state)||
    !plain(world)||!plain(intent.dice))throw Error('DND_INTENT_INVALID');
   const actor=world.actor,target=world.target,dummy=intent.target.kind==='training_dummy';
-  if(intent.attackMode==='polearm-butt'&&intent.actor.kind!=='player')throw Error('DND_BONUS_ACTION_UNAVAILABLE');
+  if(isBonusWeaponAttack(intent.attackMode)&&intent.actor.kind!=='player')throw Error('DND_BONUS_ACTION_UNAVAILABLE');
   const profile=attackProfile(actor,{attackMode:intent.attackMode,state}),ac=armorClass(target);
   if(!integer(actor.hp,0,100000)||actor.hp===0||target.hp===0)throw Error('DND_ACTION_UNAVAILABLE');
   if(dummy&&!validTrainingTarget(target))throw Error('DND_TARGET_INVALID');
@@ -265,5 +282,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });

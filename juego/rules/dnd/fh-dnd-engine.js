@@ -284,6 +284,9 @@
    const polearm=!!combat.polearmBonusWeapon(state.player);
    hud.polearm.hidden=!polearm;hud.polearm.style.display=polearm?'':'none';
    hud.polearm.disabled=closed||!reachable||!combat.canPolearmFollowup(state.player,state);
+   const greatWeaponReady=combat.canGreatWeaponFollowup(state.player,state);
+   hud.greatWeaponBonus.hidden=!greatWeaponReady;hud.greatWeaponBonus.style.display=greatWeaponReady?'':'none';
+   hud.greatWeaponBonus.disabled=closed||!reachable||!greatWeaponReady;
    const distance=reachFt===null||reachable||!id?null:targetPort.distanceFt?.(id,p);
    hud.targetInfo.textContent=reachFt!==null&&typeof distance==='number'&&distance>reachFt+1e-8?'Fuera de alcance ('+reachFt+' ft)':targetInfo(id)?.text||'';
   }
@@ -301,14 +304,15 @@
     throw Error('DND_APPLY_INVALID');
    // El puerto es el único escritor del Dummy; nunca descontar HP ni invocar defeat().
    targetPort.receiveHit(intent.target.id,result);
-   if(intent.attackMode==='great-weapon-master'&&hud)hud.power.checked=false;
+   if(['great-weapon-master','great-weapon-bonus-power'].includes(intent.attackMode)&&hud)hud.power.checked=false;
    if(state.creatureTurns){
     const t=state.creatureTurns;
-    if(intent.attackMode==='polearm-butt')t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
+    if(combat.isBonusWeaponAttack(intent.attackMode))t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
     else{
      t.actionsUsed=[...(t.actionsUsed||[]),'player'];
      const weapon=combat.polearmBonusWeapon(state.player);
      if(weapon)t.polearmPrimary=weapon;else delete t.polearmPrimary;
+     if(combat.grantsGreatWeaponFollowup(state.player,state,result))t.greatWeaponFollowup=true;
     }
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
@@ -324,10 +328,11 @@
   const session=coordinator.create().bindDndCombat({sessionId,playerId,rulesAdapter:combat,
    readContext:context,readWorld:world,apply,
    roll:sides=>combat.rollDie(sides,random)});
-  function playerAttack(targetId,followup=false){
+  function playerAttack(targetId,followup){
    if(closed)return null;
    const p=player(),t=globalThis.FH_DND_TEXT;
-   const actionAvailable=()=>followup?combat.canPolearmFollowup(state.player,state):
+   const actionAvailable=()=>followup==='polearm'?combat.canPolearmFollowup(state.player,state):
+    followup==='great-weapon'?combat.canGreatWeaponFollowup(state.player,state):
     !state.creatureTurns||bestiary.ownActionAvailable(state,'player');
    if(p.inactive||p.sleeping||p.inElevator||state.player.hp===0||!actionAvailable()){
     notice(t?.unavailable||'',1500);return null;
@@ -337,12 +342,14 @@
    const target=candidate.find(value=>targetPort.canAttack(value.id,p,reachFt));
    if(!target){notice(t?.empty||'',1500);return null;}
    const targetIdChosen=target.id;selectedTargetId=targetIdChosen;
-   const attackMode=followup?'polearm-butt':selectedAttackMode();
+   const mode=()=>followup==='polearm'?'polearm-butt':followup==='great-weapon'?
+    (selectedAttackMode()?'great-weapon-bonus-power':'great-weapon-bonus'):selectedAttackMode();
+   const attackMode=mode();
    const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),...(attackMode?{attackMode}:{}),
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
     target:{kind:'training_dummy',id:targetIdChosen}};
    try{return session.requestAttack(intent,{
-    authorize:()=>!closed&&(followup||selectedAttackMode()===attackMode)&&state.player.hp>0&&actionAvailable()&&targetPort.canAttack(targetIdChosen,player(),activeMeleeReach()),
+    authorize:()=>!closed&&mode()===attackMode&&state.player.hp>0&&actionAvailable()&&targetPort.canAttack(targetIdChosen,player(),activeMeleeReach()),
     choosePiercer:({value,sides})=>!!doc?.defaultView?.confirm?.('¿Usar Perforador y volver a tirar el '+value+' (d'+sides+')? Se usa el nuevo resultado aunque sea menor.'),
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
@@ -580,8 +587,11 @@
    };
    const dodgeStatus=make('small','dnd-dodge-status','Esquivando hasta tu próximo turno');
    const polearm=make('button','dnd-polearm-butt','Golpear con el extremo del arma (acción adicional)');
-   polearm.type='button';polearm.onclick=()=>playerAttack(select.value||undefined,true);
-   action.append(polearm,escape,dodgeButton,dodgeStatus);
+   polearm.type='button';polearm.onclick=()=>playerAttack(select.value||undefined,'polearm');
+   const greatWeaponBonus=make('button','dnd-great-weapon-bonus','Atacar de nuevo (acción adicional)');
+   greatWeaponBonus.type='button';greatWeaponBonus.title='Maestro de armas a dos manos';
+   greatWeaponBonus.onclick=()=>playerAttack(select.value||undefined,'great-weapon');
+   action.append(polearm,greatWeaponBonus,escape,dodgeButton,dodgeStatus);
    const saveRow=make('div','dnd-roll-row'),skillRow=make('div','dnd-roll-row');
    saveRow.append(field(t.saveSelect,saveSelect),saveButton);
    skillRow.append(field(t.skillSelect,skillSelect),skillButton);
@@ -630,7 +640,7 @@
    saveButton.addEventListener('click',()=>rollTest('save',saveSelect.value,Number(dc.value)));
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,power,powerField,button,escape,polearm,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
