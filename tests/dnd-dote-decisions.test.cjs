@@ -190,8 +190,8 @@ function opportunities(ids=[],weapon='flail'){
  p.activeAttackId=weapon;p.attacks.find(a=>a.id===weapon).damageDie=2;
  return start(K.practiceCreature(B.initialState(p),'opportunity-goblin',{floor:0,x:1.2192,z:0}),'opportunity-goblin');
 }
-function moveOpportunity(s,feet,{movement='walk',disengage=false,canSee=()=>true,canTraverse=()=>true,choose=()=>true,random=die(.7,0)}={}){
- return K.movePracticeCreature(s,{actorId:'opportunity-goblin',to:{floor:0,x:feet*.3048,z:0},movement,disengage,revision:s.revision,id:'m'+s.revision},{origin:{floor:0,x:0,z:0},canTraverse,canSee,choose,random});
+function moveOpportunity(s,feet,{movement='walk',disengage=false,canSee=()=>true,canTraverse=()=>true,choose=()=>true,choosePiercer,random=die(.7,0)}={}){
+ return K.movePracticeCreature(s,{actorId:'opportunity-goblin',to:{floor:0,x:feet*.3048,z:0},movement,disengage,revision:s.revision,id:'m'+s.revision},{origin:{floor:0,x:0,z:0},canTraverse,canSee,choose,choosePiercer,random});
 }
 test('salir andando ofrece reacción; empujón, teleportación, pérdida de vista y Destrabarse no',()=>{
  const s=opportunities(),reject=()=>a.fail('no debe ofrecer');
@@ -282,4 +282,20 @@ test('Maestro de armas a dos manos: golpe adicional normal o potente, bloqueado 
  const next=start(end(s,'player'),'player');
  a.equal(next.creatureTurns.greatWeaponFollowup,undefined);
  a.equal(B.canGreatWeaponFollowup(next.player,next),false);
+});
+test('Perforador ofrece repetir un dado en ataque de oportunidad que impacta, no al fallar',()=>{
+ const s=opportunities(['piercer']);const w=s.player.attacks.find(a=>a.id===s.player.activeAttackId);
+ w.damageType='piercing';w.damageDie=6;
+ const accepted=moveOpportunity(s,9,{random:die(.7,.5,0),choosePiercer:({value})=>{a.equal(value,4);return true;}});
+ a.equal(accepted.lastOpportunity.attack.damage,1);
+ a.equal(accepted.lastOpportunity.attack.piercerRerolled,true);
+ a.deepEqual(accepted.creatureTurns.piercerUsed,['player']);
+ const rejected=moveOpportunity(s,9,{random:die(.7,.5),choosePiercer:()=>false});
+ a.equal(rejected.lastOpportunity.attack.damage,4);a.equal(rejected.creatureTurns.piercerUsed,undefined);
+ const no=()=>a.fail('no repetir');moveOpportunity(s,9,{random:die(0),choosePiercer:no});
+ w.damageType='bludgeoning';moveOpportunity(s,9,{random:die(.7,.5),choosePiercer:no});
+ w.damageType='piercing';s.creatureTurns.piercerUsed=['player'];moveOpportunity(s,9,{random:die(.7,.5),choosePiercer:no});
+ delete s.creatureTurns.piercerUsed;s.actors['opportunity-goblin'].hp=s.actors['opportunity-goblin'].maxHp=20;
+ const crit=moveOpportunity(s,9,{random:die(.99,.5,.25,0),choosePiercer:({rolled})=>{a.deepEqual(rolled,[4,2]);return true;}});
+ a.equal(crit.lastOpportunity.attack.damage,11); // 6 fijo, 4 del crítico, dado de la dote repetido a 1.
 });

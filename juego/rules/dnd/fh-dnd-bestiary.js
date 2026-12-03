@@ -128,7 +128,7 @@
   next.actors[id].opportunityPractice={position:{floor:where.floor,x:where.x,z:where.z},attitude:'hostile'};
   return next;
  }
- function movePracticeCreature(state,request,{origin,canTraverse,canSee,choose,random=Math.random}={}){
+ function movePracticeCreature(state,request,{origin,canTraverse,canSee,choose,choosePiercer,random=Math.random}={}){
   const t=state.creatureTurns,actor=state.actors?.[request.actorId],from=actor?.opportunityPractice?.position,to=request.to;
   if(!validEvent(state,request)||!t?.active||t.order[t.at]!==request.actorId||!canAct(actor)||
    !position(origin)||!position(from)||!position(to)||from.floor!==to.floor||origin.floor!==from.floor||
@@ -151,15 +151,25 @@
     const meleeActor=weapon.meleeThrown?{...reactor,attacks:reactor.attacks.map(a=>a.id===reactor.activeAttackId?{...a,ranged:false,rangeFt:5,longRangeFt:null}:a)}:reactor;
     const profile=B.attackProfile(meleeActor),roll=B.rollAttack(reactor,mover,{random,ability:profile.ability,disadvantage:profile.disadvantage});
     const hit=B.attackHits(profile,mover,roll.roll),critical=roll.roll===20;
-    let damage=0;
-    if(hit){const raw=B.rollDamage(profile.damageCount,profile.damageDie,profile.damageBonus,{random,critical})+
-      (B.piercerCritical(reactor,profile,critical)?B.rollDie(profile.damageDie,random):0);
+    let damage=0,piercerRerolled=false;
+    if(hit){
+     const die=()=>B.rollDie(profile.damageDie,random);
+     const rolled=Array.from({length:profile.damageCount},die);
+     if(B.piercerCritical(reactor,profile,critical))rolled.push(die());
+     if(typeof choosePiercer==='function'&&B.canRerollPiercer(reactor,profile,next,'player')){
+      const value=Math.min(...rolled),index=rolled.indexOf(value);
+      if(choosePiercer(Object.freeze({value,sides:profile.damageDie,rolled:Object.freeze([...rolled])}))===true){
+       rolled[index]=die();piercerRerolled=true;consumeTurnResource(next,'piercerUsed','player');
+      }
+     }
+     const base=critical?profile.damageCount*profile.damageDie:0;
+     const raw=Math.max(0,rolled.reduce((sum,face)=>sum+face,base+profile.damageBonus));
      const result=B.resolveDamage(mover,[{type:profile.damageType,amount:raw,rolledDice:true}],{sourceActor:reactor,attack:true,magical:profile.magical===true,critical,random});
      B.copyDamageResult(mover,result);damage=result.damage;
      if(sentinel||mover.hp===0){ending=event.position;turns.practiceStopped=true;}
     }
     consumeTurnResource(next,'reactionsUsed','player');
-    attack={kind:event.kind,roll:roll.roll,hit,damage,stopped:ending!==to,sentinel:sentinel&&hit};
+    attack={kind:event.kind,roll:roll.roll,hit,damage,stopped:ending!==to,sentinel:sentinel&&hit,...(piercerRerolled?{piercerRerolled:true}:{})};
     break;
    }
   }
