@@ -14,8 +14,8 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    });
    page.setDefaultTimeout(15000);
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
-   let reaction='dismiss',prompts=0;
-   page.on('dialog',async d=>{if(d.message().includes('Segunda oportunidad'))prompts++;await d[reaction]();});
+   let reaction='dismiss',prompts=0,duelPrompts=0;
+   page.on('dialog',async d=>{if(d.message().includes('Segunda oportunidad'))prompts++;if(d.message().includes('Duelista defensivo'))duelPrompts++;await d[reaction]();});
    await page.addInitScript(mobile=>{
     // Verifica el camino sin fullscreen: Chromium headless puede ocultar el creador fuera de la capa fullscreen.
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
@@ -26,7 +26,9 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
    await page.evaluate(map=>{
     const p=FHDndSheet.createPilot();p.name='Prueba de Telaraña';p.speciesId='halfling';
-    p.features.feats=[{id:'actor'},{id:'second-chance',resource:{uses:1,recovery:'initiative-or-rest'}}];
+    p.features.feats=[{id:'actor'},{id:'defensive-duelist'},{id:'second-chance',resource:{uses:1,recovery:'initiative-or-rest'}}];
+    p.attacks.push({id:'rapier',name:'Estoque',ability:'dex',finesse:true,damageCount:1,damageDie:8,damageType:'piercing',rangeFt:5,proficient:true});
+    p.activeAttackId='rapier';
     FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
     // El marcador neutro sitúa la ficha provisional sin añadir IA, modelos ni otro mapa.
     const marker=map.floors[0].items.find(i=>i.id==='dummy_dnd');marker.id='spider-test';marker.blocksMovement=false;
@@ -83,9 +85,21 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     return {hit:n.lastEncounterAction.hit,reaction:n.lastEncounterAction.reaction?.id,canMove:s.canMove(),canReact:s.canReact('player')};
    });
    assert.deepEqual(after,{hit:false,reaction:'second-chance',canMove:true,canReact:false});
-   assert.equal(prompts,2);
+   assert.equal(prompts,2);assert.equal(duelPrompts,0,'la telaraña no activa Duelista defensivo');
+   const parry=await body.evaluate(()=>{
+    const s=FHDndCombatSession;
+    s.creatureTurn({actorId:'spider-test',phase:'end'});
+    s.creatureTurn({actorId:'player',phase:'start'});
+    s.creatureTurn({actorId:'player',phase:'end'});
+    s.creatureTurn({actorId:'spider-test',phase:'start'});
+    window.dndWebTestDice=[.61]; // 13 + 5: impacta CA 17, falla con bonif. +2.
+    const n=s.creatureAction({actorId:'spider-test',targetId:'player',actionId:'action-0'});
+    return {hit:n.lastEncounterAction.hit,reaction:n.lastEncounterAction.reaction,ca:n.player.armorClass,canReact:s.canReact('player')};
+   });
+   assert.deepEqual(parry,{hit:false,reaction:{id:'defensive-duelist',acBonus:2},ca:17,canReact:false});
+   assert.equal(duelPrompts,1);assert.equal(prompts,2);
    assert.deepEqual(errors,[]);
-   console.log((mobile?'Móvil emulado horizontal':'Escritorio')+': Telaraña → Apresado → Fuerza CD 12, Actor prepara ventaja y Segunda oportunidad evita el segundo impacto.');
+   console.log((mobile?'Móvil emulado horizontal':'Escritorio')+': Telaraña → Apresado → Fuerza CD 12, Actor prepara ventaja y las reacciones Segunda oportunidad y Duelista defensivo evitan impactos.');
    await page.close();
   }
  }finally{await browser.close();}

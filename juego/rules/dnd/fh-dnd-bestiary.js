@@ -1,5 +1,5 @@
 /* Catálogo mecánico SRD 5.1 y ejemplares independientes para encuentros del DM. */
-(function(root,factory){const n=typeof module==='object'&&module.exports;const api=factory(n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits,n?require('./fh-dnd-capacities.js'):root.FHDndCapacities);if(n)module.exports=api;else root.FHDndBestiary=api;})(globalThis,function(D,B,T,C){
+(function(root,factory){const n=typeof module==='object'&&module.exports;const api=factory(n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits,n?require('./fh-dnd-capacities.js'):root.FHDndCapacities,n?require('./fh-dnd-starting-equipment.js'):root.FHDndStartingEquipment,n?require('./fh-dnd-rules.js'):root.FHDndRules);if(n)module.exports=api;else root.FHDndBestiary=api;})(globalThis,function(D,B,T,C,K,R){
  'use strict';const copy=v=>JSON.parse(JSON.stringify(v)),types=['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder'];
  function damageRange(parts){let min=0,max=0;for(const d of parts||[]){if(/^\d+$/.test(String(d.dice))){const flat=Number(d.dice);if(!Number.isSafeInteger(flat)||flat>100000)throw Error('DND_DAMAGE_INVALID');min+=flat;max+=flat;continue;}const m=String(d.dice||'').replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!m||+m[1]<1||+m[1]>100||+m[2]<2||+m[2]>100)throw Error('DND_DAMAGE_INVALID');min+=Math.max(0,+m[1]+ +(m[3]||0));max+=Math.max(0,+m[1]*+m[2]+ +(m[3]||0));}return {min,max};}
  function rechargeProbability(usage,referenceLabel=''){
@@ -72,12 +72,26 @@
  function secondChanceBalance(actor){return actor?.features?.feats?.some(f=>f.id==='second-chance')?
   C?.balances(actor).find(r=>r.key===secondChanceKey)?.remaining||0:0;}
  function attackHit(roll,bonus,ac){return roll===20||roll!==1&&roll+bonus>ac;}
- function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction}){
+ function duelistBonus(target){
+  if(!(target.abilities?.dex>=13)||!target.features?.feats?.some(f=>f.id==='defensive-duelist'))return 0;
+  const equipped=target.attacks?.find(weapon=>weapon.id===target.activeAttackId);
+  if(!equipped?.proficient||equipped.natural)return 0;
+  // Martial Arts can also set the sheet's finesse flag. That changes the ability,
+  // not the properties of a catalog weapon. Manual weapons keep their own flag.
+  const known=Object.hasOwn(K?.weapons||{},equipped.id)?K.weapons[equipped.id]:null;
+  return (known?known.ability==='finesse':equipped.finesse===true)?R.proficiency(target.level):0;
+ }
+ function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction,melee=false}){
   const first=B.rollAttack(source,target,{...flags,random}),hit=attackHit(first.roll,bonus,target.armorClass);
-  if(!hit||request.context?.targetSeesAttacker!==true||!canReact(state,request.targetId)||
-    typeof chooseReaction!=='function'||!secondChanceBalance(target)||
-    chooseReaction(Object.freeze({id:'second-chance',actorId:request.targetId,attackerId:request.actorId}))!==true)
-   return {...first,hit};
+  if(!hit||!canReact(state,request.targetId)||typeof chooseReaction!=='function')return {...first,hit};
+  const event={actorId:request.targetId,attackerId:request.actorId};
+  const acBonus=melee?duelistBonus(target):0;
+  if(acBonus&&chooseReaction(Object.freeze({...event,id:'defensive-duelist',acBonus}))===true){
+   consumeTurnResource(state,'reactionsUsed',request.targetId);
+   return {...first,hit:attackHit(first.roll,bonus,target.armorClass+acBonus),reaction:{id:'defensive-duelist',acBonus}};
+  }
+  if(request.context?.targetSeesAttacker!==true||!secondChanceBalance(target)||
+    chooseReaction(Object.freeze({...event,id:'second-chance'}))!==true)return {...first,hit};
   const second=B.rollAttack(source,target,{...flags,random});
   target.features=C.spend(target,secondChanceKey).features;
   consumeTurnResource(state,'reactionsUsed',request.targetId);
@@ -159,8 +173,9 @@
   const next=copy(state),actor=next.actors[request.actorId],target=request.targetId==='player'?next.player:next.actors[request.targetId];if(!actor||!target||actor.hp===0||target.hp===0||actor===target)throw Error('DND_ENCOUNTER_INVALID');
   if(state.creatureTurns&&(!state.creatureTurns.active||state.creatureTurns.order[state.creatureTurns.at]!==request.actorId))throw Error('DND_TURN_INVALID');
   const action=actor.actions?.find(a=>a.id===request.actionId);if(!action||!Number.isFinite(action.attack_bonus)||!action.damage.length||action.damage.some(d=>!d.dice||!types.includes(d.type))||action.usage)throw Error('DND_MONSTER_ACTION_MANUAL');
-  const flags=T.attackFlags(actor,target,{melee:T.actionKind(actor,action.id)==='melee'||request.context?.melee===true,allyWithin5ft:request.context?.allyWithin5ft===true,sunlight:request.context?.sunlight===true});
-  const {roll,dice,hit,reaction}=rollAgainst(next,request,flags,action.attack_bonus,actor,target,{random,chooseReaction}),critical=roll===20,packets=[];let damage=0,survival=null,healing=0,damageBreakdown=[];
+  const kind=T.actionKind(actor,action.id),melee=kind==='melee'||(kind==='both'&&request.context?.melee===true);
+  const flags=T.attackFlags(actor,target,{melee:kind==='melee'||request.context?.melee===true,allyWithin5ft:request.context?.allyWithin5ft===true,sunlight:request.context?.sunlight===true});
+  const {roll,dice,hit,reaction}=rollAgainst(next,request,flags,action.attack_bonus,actor,target,{random,chooseReaction,melee}),critical=roll===20,packets=[];let damage=0,survival=null,healing=0,damageBreakdown=[];
   // Older saves include the tentacle's delayed disease damage in the attack array.
   // It is not impact damage: do not roll or apply that acid component here.
   if(hit)for(const d of damageParts(actor,action)){if(/^\d+$/.test(d.dice)){const flat=Number(d.dice);if(!Number.isSafeInteger(flat)||flat>100000)throw Error('DND_MONSTER_ACTION_MANUAL');packets.push({type:d.type,amount:flat});continue;}const x=d.dice.replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!x)throw Error('DND_MONSTER_ACTION_MANUAL');packets.push({type:d.type,amount:B.rollDamage(Number(x[1]),Number(x[2]),+(x[3]||0),{random,critical}),rolledDice:true});}

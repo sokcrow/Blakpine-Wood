@@ -11,7 +11,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Atleta (`athlete`) | +1 FUE o DES | Costo de levantarse, escalada y carrera corta para saltar; la verticalidad sigue fuera de alcance. |
 | Cargador (`charger`) | Ficha y requisitos | Detectar carrera recta tras Correr; ataque o empujón como acción adicional. |
 | Experto en ballestas (`crossbow-expert`) | Ficha y requisitos | Carga, desventaja por proximidad y disparo adicional de ballesta de mano. |
-| Duelista defensivo (`defensive-duelist`) | Requisito DES 13 | Reacción frente a ataque cuerpo a cuerpo que impacta, con arma sutil competente; sumar competencia a CA solo para ese impacto. |
+| Duelista defensivo (`defensive-duelist`) | Requisito DES 13; reacción opcional con arma sutil empuñada y competente, suma competencia a CA solo frente a ese impacto cuerpo a cuerpo | Conectada a ataques de criaturas que resuelve la partida; conjuros enemigos cuerpo a cuerpo y variantes de ataque sin clasificación todavía manuales. |
 | Combatiente con dos armas (`dual-wielder`) | Ficha y requisitos | CA con dos armas equipadas, armas no ligeras y desenfundar/guardar ambas. |
 | Explorador de mazmorras (`dungeon-delver`) | Ficha y requisitos | Búsqueda de puertas secretas, salvaciones y daño de trampas, excepción de ritmo de viaje. |
 | Duro (`durable`) | +1 CON | Aplicar mínimo de recuperación a cada dado gastado en un descanso. |

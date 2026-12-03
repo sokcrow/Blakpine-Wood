@@ -60,3 +60,41 @@ test('Segunda oportunidad no se ofrece tras fallo, sin línea de visión ni con 
  const n=K.strike(s,request(s),{confirmed:true,random:die(.99,0),chooseReaction:()=>false});
  a.equal(n.lastEncounterAction.hit,true);a.equal(K.canReact(n,'player'),true);a.equal(remaining(n),1);
 });
+
+function duelist({id='rapier',proficient=true,natural=false,level=5,secondChance=false}={}){
+ const p=pc('defensive-duelist');p.level=level;
+ p.attacks.push({id,name:'Arma de prueba',ability:'dex',finesse:true,damageCount:1,damageDie:6,damageType:'piercing',rangeFt:5,proficient,natural});
+ p.activeAttackId=id;
+ if(secondChance)p.features.feats.push(pc('second-chance').features.feats[0]);
+ return p;
+}
+const duelReady=p=>start(K.add(B.initialState(p),'goblin','a'),'a');
+function strikeDuel(s,{actionId='action-0',roll=.65,chooseReaction=()=>true,context={}}={}){
+ return K.strike(s,{...request(s),actionId,context:{...request(s).context,...context}},
+  {confirmed:true,random:die(roll,0,0),chooseReaction});
+}
+test('Duelista defensivo usa competencia para evitar un impacto cuerpo a cuerpo sin modificar la CA',()=>{
+ const s=duelReady(duelist());let prompts=0;
+ const n=strikeDuel(s,{chooseReaction:event=>{prompts++;a.equal(event.id,'defensive-duelist');a.equal(event.acBonus,3);return true;}});
+ a.equal(prompts,1);a.equal(n.lastEncounterAction.hit,false);
+ a.deepEqual(n.lastEncounterAction.reaction,{id:'defensive-duelist',acBonus:3});
+ a.equal(n.player.armorClass,s.player.armorClass);a.equal(n.player.hp,60);
+ a.equal(K.canReact(n,'player'),false);a.equal(K.canReact(start(end(n,'a'),'player'),'player'),true);
+});
+test('Duelista defensivo no ofrece reacción en fallos, ataques a distancia, sin arma apta o si ya se gastó',()=>{
+ const s=duelReady(duelist()),fail=()=>a.fail('no se debe ofrecer');
+ for(const [state,opts]of [[s,{actionId:'action-1',context:{melee:true}}],[s,{roll:0}],
+  [duelReady(duelist({proficient:false})),{}],[duelReady(duelist({id:'quarterstaff'})),{}],
+  [duelReady(duelist({id:'natural-test',natural:true})),{}],
+  [K.spendReaction(s,{id:'spent-duel',revision:s.revision,actorId:'player'}),{}]]){
+  a.equal(strikeDuel(state,{...opts,chooseReaction:fail}).lastEncounterAction.reaction,undefined);
+ }
+ const n=strikeDuel(s,{chooseReaction:()=>false});a.equal(n.lastEncounterAction.hit,true);a.equal(K.canReact(n,'player'),true);
+ const crit=strikeDuel(s,{roll:.99});a.equal(crit.lastEncounterAction.hit,true);a.equal(crit.lastEncounterAction.critical,true);
+});
+test('Elegir entre Duelista defensivo y Segunda oportunidad no encadena reacciones',()=>{
+ const s=duelReady(duelist({secondChance:true})),seen=[];
+ const n=strikeDuel(s,{chooseReaction:e=>{seen.push(e.id);return e.id==='second-chance';}});
+ a.deepEqual(seen,['defensive-duelist','second-chance']);a.equal(n.lastEncounterAction.reaction.id,'second-chance');a.equal(remaining(n),0);
+ const d=strikeDuel(s);a.equal(d.lastEncounterAction.reaction.id,'defensive-duelist');a.equal(remaining(d),1);
+});
