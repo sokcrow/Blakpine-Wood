@@ -94,3 +94,11 @@ test('Maestro de armas aplica al ataque guardado al avanzar de nivel sin modific
  assert.equal(S.attack(q).attackBonus,S.attack(previous).attackBonus+R.proficiency(4));
  assert.deepEqual(q.inventory,previous.inventory);
 });
+
+test('Lingüista de nivel 4 concede +1 INT y tres idiomas nuevos; el cifrado usa esa INT final',()=>{
+ const b=input('fighter',4);b.progression.advancements[4]={kind:'feat',feat:{id:'linguist',choices:{ability:'int',languages:['draconic','dwarvish','orc']}}};
+ const p=M.create(b,T).character;
+ assert.equal(p.abilities.int,A.resolve(b).bonuses.int+b.abilities.int+1);
+ for(const lang of ['draconic','dwarvish','orc'])assert.ok(p.languages.includes(lang));
+ assert.equal(require(dir+'fh-dnd-ciphers.js').compose(p,'Una clave del puerto',()=>.25).dc,p.abilities.int+R.proficiency(4));
+});
