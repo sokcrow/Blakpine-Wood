@@ -18,7 +18,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(event.id==='defensive-duelist'?'¿Usar Duelista defensivo y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
+  random=Math.random,time=null,practiceMap=null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(event.id==='defensive-duelist'?'¿Usar Duelista defensivo y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -228,6 +228,7 @@
    rollUI?.tick();
    for(const ui of publicRolls.values())ui.tick();
    updateOverhead();
+   updatePractice();
    if(!hud){
     if(targetFeedback){const id=selectedTargetId,book=state.bestiary,entry=book?.carried===true?book.entries?.[id]:null;
      targetFeedback.update(id&&targetPort.canAttack(id,player(),activeMeleeReach())?{id,health:globalThis.FHDndTargetFeedback.health(targetPort.health?.(id)),knownArmorClass:entry?.armorClass}:null);}
@@ -356,6 +357,57 @@
    return result;
   }
   function creatureTurn(request,{advanceClock=true}={}){if(closed)throw Error('DND_ENGINE_CLOSED');const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time});commitCreature(next);if(advanceClock&&time&&next.creatureTurns.round>round){if(time.view().mode==='rounds')time.endRound();else time.action();save();updateHud();}return state;}
+  const practiceId='opportunity-goblin';
+  let practiceMarker=null;
+  const practiceActor=()=>state.actors?.[practiceId]?.opportunityPractice?state.actors[practiceId]:null;
+  function updatePractice(){
+   const actor=practiceActor(),pos=actor?.opportunityPractice.position,key=pos||null;
+   if(key!==practiceMarker){practiceMap?.render(pos||null);practiceMarker=key;}
+   if(!hud?.practice)return;
+   const panel=hud.practice,t=state.creatureTurns,moversTurn=!!t?.active&&t.order[t.at]===practiceId;
+   panel.start.hidden=!!actor;
+   panel.start.disabled=!!t||state.player.hp===0||state.player.classId==='unassigned'||Object.keys(state.actors).length>0;
+   for(const button of panel.moves){button.hidden=!actor;button.disabled=!moversTurn||actor.hp===0||button.dataset.walk==='1'&&!!t.practiceStopped||button.dataset.disengage==='1'&&!bestiary.ownActionAvailable(state,practiceId);}
+   panel.advance.hidden=panel.finish.hidden=!actor;
+   panel.advance.disabled=!(actor?.hp>0);
+   const result=actor&&state.lastOpportunity;
+   const text=actor?(moversTurn?'Turno de la criatura':'Tu turno')+' · criatura: '+actor.hp+'/'+actor.maxHp+' PG'+
+    (result?.attack?(result.attack.hit?' · Reacción: impacto, '+result.attack.damage+' PG':' · Reacción: fallo')+(result.attack.sentinel?' · Centinela: movimiento detenido':''):''):'';
+   if(panel.status.textContent!==text)panel.status.textContent=text;
+  }
+  function startPractice(){
+   if(!practiceMap||closed)return;
+   const p=player(),where=practiceMap.start(p);
+   if(!where||p.inactive||p.sleeping||p.inElevator)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+   const actor=bestiary.practiceCreature(state,practiceId,where);
+   delete actor.lastOpportunity;
+   const next=bestiary.turn(actor,{phase:'start',actorId:practiceId,revision:actor.revision,id:sessionId+':oa-start:'+(++sequence)},{random,externalClock:true});
+   commitCreature(next);time?.setMode('rounds');
+  }
+  function stepPractice(direction,movement='walk',disengage=false){
+   const actor=practiceActor(),from=actor?.opportunityPractice.position,origin=player(),revision=state.revision;
+   if(!from||origin.inactive||origin.sleeping||origin.inElevator)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+   const x=from.x-origin.x,z=from.z-origin.z,length=Math.hypot(x,z),step=direction>0?1.524:Math.min(1.524,length-.65);
+   if(length<=1e-7||step<=1e-7)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+   const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
+   const next=bestiary.movePracticeCreature(state,{actorId:practiceId,to,movement,disengage,revision,id:sessionId+':oa-move:'+(++sequence)},{
+    origin,canTraverse:practiceMap.canTraverse,canSee:practiceMap.canSee,random,
+    choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: la criatura entra en tu alcance. ':sentinel?'Centinela: la criatura sale de tu alcance. ':'La criatura sale de tu alcance. ')+'¿Gastar tu reacción en un ataque de oportunidad?')
+   });
+   if(!closed&&state.revision===revision)commitCreature(next);
+  }
+  function advancePractice(){
+   if(!practiceActor()||!state.creatureTurns?.active)return;
+   creatureTurn({phase:'end'});
+   creatureTurn({phase:'start'});
+  }
+  function finishPractice(){
+   if(!practiceActor())return;
+   if(state.creatureTurns?.active)creatureTurn({phase:'end'},{advanceClock:false});
+   if(state.creatureTurns)commitCreature(bestiary.endEncounter(state,{revision:state.revision,id:sessionId+':oa-end:'+(++sequence)}));
+   const next=bestiary.remove(state,practiceId);delete next.lastOpportunity;
+   commitCreature(next);time?.setMode('exploration');
+  }
   // Los controles del reloj sólo conducen turnos de práctica local de un jugador.
   // Un encuentro con otras unidades mantiene su propio director y orden.
   function soloTurn(){
@@ -368,6 +420,7 @@
   }
   function clockControl(mode){
    if(closed)return;
+   if(practiceActor()&&mode==='exploration'){finishPractice();return;}
    if(mode==='rounds'){
     startSoloTurn();
     time.setMode('rounds');
@@ -381,6 +434,7 @@
   }
   function finishClockRound(){
    if(closed)return;
+   if(practiceActor()){advancePractice();return;}
    if(!soloTurn()){if(time.endRound())startSoloTurn();return;}
    if(state.creatureTurns.active)creatureTurn({actorId:'player',phase:'end'});
    creatureTurn({actorId:'player',phase:'start'});
@@ -520,6 +574,25 @@
    skillRow.append(actorOption);
    tests.append(make('summary','',U.tests),field(t.dc,dc),saveRow,skillRow,help);
    skillSelect.addEventListener('change',updateHud);
+   let practice=null;
+   if(practiceMap){
+    const panel=make('details','dnd-opportunity-practice'),status=make('p','','');
+    status.setAttribute('role','status');
+    panel.append(make('summary','','Práctica de oportunidades'),make('p','','Ensayo local: mueve a la criatura hostil y decide si reaccionar. No modifica el Bestiario.'));
+    const control=(label,fn)=>{
+     const b=make('button','',label);b.type='button';
+     b.addEventListener('click',()=>{try{fn();}catch{notice('Ese paso no es válido: comprobá el turno, la distancia y los obstáculos.',2400);}});
+     panel.append(b);return b;
+    };
+    const start=control('Iniciar práctica de oportunidades',startPractice);
+    const moves=[control('Acercar criatura 5 ft',()=>stepPractice(-1)),control('Alejar criatura 5 ft',()=>stepPractice(1)),
+     control('Destrabarse y alejar 5 ft',()=>stepPractice(1,'walk',true)),control('Empujar criatura 5 ft',()=>stepPractice(1,'forced')),
+     control('Teleportar criatura 5 ft',()=>stepPractice(1,'teleport'))];
+    for(const b of moves.slice(0,3))b.dataset.walk='1';
+    moves[2].dataset.disengage='1';
+    const advance=control('Pasar turno de práctica',advancePractice),finish=control('Finalizar práctica',finishPractice);
+    panel.append(status);sidebar.append(panel);practice={start,moves,advance,finish,status};
+   }
    sidebar.append(action,tests);
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
@@ -541,7 +614,7 @@
    saveButton.addEventListener('click',()=>rollTest('save',saveSelect.value,Number(dc.value)));
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,power,powerField,button,escape,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,power,powerField,button,escape,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
@@ -561,6 +634,7 @@
     for(const ui of publicRolls.values())ui.close();publicRolls.clear();
     targetFeedback?.close();
     overhead?.close();
+    practiceMap?.render(null);
     rollUI?.close();
     clockHud?.close();
     if(hud){setStatusView?.(null);hud.box.remove();doc.removeEventListener('keydown',onKey);}}

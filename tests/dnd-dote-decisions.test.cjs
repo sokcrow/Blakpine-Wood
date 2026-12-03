@@ -183,3 +183,38 @@ test('Esquivar da DES con ventaja, ataques visibles en desventaja, y termina al 
  a.equal(S.testFlags({...dodged.player,webRestraint:{sourceId:'a'}},'save','dex').advantage,false);
  a.equal(S.testFlags({...dodged.player,conditions:['incapacitated']},'save','dex').advantage,false);
 });
+
+function opportunities(ids=[],weapon='flail'){
+ const p=pc(ids[0]||'tough');p.abilities.str=10;p.features.feats=ids.map(id=>({id}));
+ if(weapon!=='flail')p.attacks.push({...p.attacks[0],id:weapon,rangeFt:10});
+ p.activeAttackId=weapon;p.attacks.find(a=>a.id===weapon).damageDie=2;
+ return start(K.practiceCreature(B.initialState(p),'opportunity-goblin',{floor:0,x:1.2192,z:0}),'opportunity-goblin');
+}
+function moveOpportunity(s,feet,{movement='walk',disengage=false,canSee=()=>true,canTraverse=()=>true,choose=()=>true,random=die(.7,0)}={}){
+ return K.movePracticeCreature(s,{actorId:'opportunity-goblin',to:{floor:0,x:feet*.3048,z:0},movement,disengage,revision:s.revision,id:'m'+s.revision},{origin:{floor:0,x:0,z:0},canTraverse,canSee,choose,random});
+}
+test('salir andando ofrece reacción; empujón, teleportación, pérdida de vista y Destrabarse no',()=>{
+ const s=opportunities(),reject=()=>a.fail('no debe ofrecer');
+ const fired=moveOpportunity(s,9);a.deepEqual(fired.lastOpportunity.attack,{kind:'exit',roll:15,hit:true,damage:1,stopped:false,sentinel:false});
+ a.equal(fired.lastOpportunity.hp,6);a.equal(K.canReact(fired,'player'),false);
+ for(const opts of [{movement:'forced'},{movement:'teleport'},{canSee:()=>false},{disengage:true}])a.equal(moveOpportunity(s,9,{...opts,choose:reject,random:die()}).lastOpportunity.attack,null);
+ a.throws(()=>moveOpportunity(s,9,{canTraverse:()=>false,choose:reject}),/DND_OPPORTUNITY_UNAVAILABLE/);
+ const declined=moveOpportunity(s,9,{choose:()=>false,random:die()});a.equal(K.canReact(declined,'player'),true);
+ const later=start(end(fired,'opportunity-goblin'),'player');a.equal(K.canReact(later,'player'),true);
+});
+test('Centinela conserva oportunidad tras Destrabarse y solo detiene al impactar',()=>{
+ const s=opportunities(['sentinel']),n=moveOpportunity(s,9,{disengage:true});
+ a.equal(n.lastOpportunity.position.x,5*.3048);a.equal(n.lastOpportunity.attack.sentinel,true);
+ a.throws(()=>moveOpportunity(n,9),/DND_OPPORTUNITY_UNAVAILABLE/);
+ const miss=moveOpportunity(s,9,{disengage:true,random:die(0)});a.equal(miss.lastOpportunity.position.x,9*.3048);
+ a.equal(miss.lastOpportunity.attack.sentinel,false);a.equal(K.canReact(miss,'player'),false);
+});
+test('Maestro de armas de asta ofrece entrada con guja; arma incompatible, salida no cruzada y Destrabarse no ofrecen',()=>{
+ const s=opportunities(['polearm-master'],'glaive'),no=()=>a.fail('no debe ofrecer');
+ const nine=moveOpportunity(s,9,{choose:no}),fourteen=moveOpportunity(nine,14,{movement:'forced',choose:no});
+ a.equal(moveOpportunity(fourteen,9).lastOpportunity.attack.kind,'entry');
+ const d=opportunities(['polearm-master','sentinel'],'glaive'),m=moveOpportunity(moveOpportunity(d,9,{choose:no}),14,{movement:'forced',choose:no});
+ a.equal(moveOpportunity(m,9,{disengage:true,choose:no}).lastOpportunity.attack,null);
+ const f=opportunities(['polearm-master']);const outside=moveOpportunity(f,9,{movement:'forced',choose:no});
+ a.equal(moveOpportunity(outside,4,{choose:no}).lastOpportunity.attack,null);
+});

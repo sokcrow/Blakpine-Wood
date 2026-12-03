@@ -99,6 +99,77 @@
   consumeTurnResource(state,'reactionsUsed',request.targetId);
   return {...second,hit:attackHit(second.roll,bonus,target.armorClass),reaction:{id:'second-chance',originalRoll:first.roll}};
  }
+ // Las posiciones proceden del adaptador del mapa, no del catálogo.
+ const position=p=>p&&Number.isInteger(p.floor)&&p.floor>=0&&Number.isFinite(p.x)&&Number.isFinite(p.z);
+ const hasFeat=(actor,id)=>actor.features?.feats?.some(f=>f.id===id)===true;
+ function opportunityWeapon(actor){
+  const weapon=actor.attacks?.find(w=>w.id===actor.activeAttackId);
+  if(!weapon)return null;
+  const meleeThrown=['dagger','handaxe','lightHammer','javelin','spear','trident'].includes(weapon.id);
+  const reach=meleeThrown?5:!weapon.ranged&&!weapon.longRangeFt&&weapon.rangeFt<=10?weapon.rangeFt:null;
+  return reach>0?{reach,meleeThrown,entry:hasFeat(actor,'polearm-master')&&['glaive','halberd','pike','quarterstaff','spear'].includes(weapon.id)}:null;
+ }
+ function reachCrossings(origin,from,to,reach){
+  const x=from.x-origin.x,z=from.z-origin.z,dx=to.x-from.x,dz=to.z-from.z;
+  const a=dx*dx+dz*dz,b=2*(x*dx+z*dz),c=x*x+z*z-(reach*.3048)**2;
+  const disc=b*b-4*a*c;
+  if(!(a>0&&disc>1e-12))return [];
+  const q=Math.sqrt(disc);
+  // Salir desde el borde (t=0) provoca; llegar y quedarse en el borde no es una salida.
+  const entry=(-b-q)/(2*a),exit=(-b+q)/(2*a),epsilon=1e-9;
+  return [
+   ...(entry>epsilon&&entry<=1+epsilon?[{kind:'entry',t:Math.min(1,entry)}]:[]),
+   ...(exit>=-epsilon&&exit<1-epsilon?[{kind:'exit',t:Math.max(0,exit)}]:[])
+  ].map(({kind,t})=>({kind,t,position:{floor:from.floor,x:from.x+dx*t,z:from.z+dz*t}}));
+ }
+ function practiceCreature(state,id,where){
+  if(!position(where)||state.creatureTurns||Object.keys(state.actors).length||!canAct(state.player)||state.player.classId==='unassigned')throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+  const next=add(state,'goblin',id);
+  next.actors[id].opportunityPractice={position:{floor:where.floor,x:where.x,z:where.z},attitude:'hostile'};
+  return next;
+ }
+ function movePracticeCreature(state,request,{origin,canTraverse,canSee,choose,random=Math.random}={}){
+  const t=state.creatureTurns,actor=state.actors?.[request.actorId],from=actor?.opportunityPractice?.position,to=request.to;
+  if(!validEvent(state,request)||!t?.active||t.order[t.at]!==request.actorId||!canAct(actor)||
+   !position(origin)||!position(from)||!position(to)||from.floor!==to.floor||origin.floor!==from.floor||
+   !['walk','forced','teleport'].includes(request.movement)||typeof canTraverse!=='function'||typeof canSee!=='function')throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+  const walking=request.movement==='walk',distance=Math.hypot(to.x-from.x,to.z-from.z)/.3048;
+  const used=t.practiceMovedFt||0;
+  if(distance<1e-7||distance>5.000001||walking&&(t.practiceStopped||distance+used>B.movementSpeed(actor)+1e-7)||
+   canTraverse(from,to,request.movement)!==true||Math.hypot(to.x-origin.x,to.z-origin.z)<.55)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+  if(request.disengage&&(!walking||!ownActionAvailable(state,request.actorId)))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+  const next=copy(state),mover=next.actors[request.actorId],turns=next.creatureTurns,reactor=next.player;
+  if(request.disengage){consumeTurnResource(next,'actionsUsed',request.actorId);turns.practiceDisengaged=true;}
+  let ending=to,attack=null;
+  const weapon=opportunityWeapon(reactor),sentinel=hasFeat(reactor,'sentinel');
+  if(walking&&mover.opportunityPractice.attitude==='hostile'&&weapon&&canReact(next,'player')&&
+   typeof choose==='function'&&
+   !reactor.conditions?.includes('blinded')&&!mover.conditions?.includes('invisible')){
+   for(const event of reachCrossings(origin,from,to,weapon.reach)){
+    if(event.kind==='entry'&&!weapon.entry||turns.practiceDisengaged&&!(sentinel&&event.kind==='exit')||!canSee(origin,event.position)||
+     choose(Object.freeze({kind:event.kind,reach:weapon.reach,sentinel,polearm:event.kind==='entry'}))!==true)continue;
+    const meleeActor=weapon.meleeThrown?{...reactor,attacks:reactor.attacks.map(a=>a.id===reactor.activeAttackId?{...a,ranged:false,rangeFt:5,longRangeFt:null}:a)}:reactor;
+    const profile=B.attackProfile(meleeActor),roll=B.rollAttack(reactor,mover,{random,ability:profile.ability,disadvantage:profile.disadvantage});
+    const hit=B.attackHits(profile,mover,roll.roll),critical=roll.roll===20;
+    let damage=0;
+    if(hit){const raw=B.rollDamage(profile.damageCount,profile.damageDie,profile.damageBonus,{random,critical})+
+      (B.piercerCritical(reactor,profile,critical)?B.rollDie(profile.damageDie,random):0);
+     const result=B.resolveDamage(mover,[{type:profile.damageType,amount:raw,rolledDice:true}],{sourceActor:reactor,attack:true,magical:profile.magical===true,critical,random});
+     B.copyDamageResult(mover,result);damage=result.damage;
+     if(sentinel||mover.hp===0){ending=event.position;turns.practiceStopped=true;}
+    }
+    consumeTurnResource(next,'reactionsUsed','player');
+    attack={kind:event.kind,roll:roll.roll,hit,damage,stopped:ending!==to,sentinel:sentinel&&hit};
+    break;
+   }
+  }
+  mover.opportunityPractice.position={floor:ending.floor,x:ending.x,z:ending.z};
+  if(walking)turns.practiceMovedFt=used+Math.hypot(ending.x-from.x,ending.z-from.z)/.3048;
+  next.revision++;next.actionSequence++;
+  next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
+  next.lastOpportunity={targetId:request.actorId,position:mover.opportunityPractice.position,attack,hp:mover.hp};
+  return next;
+ }
  function endEncounter(state,request){
   if(!validEvent(state,request)||!state.creatureTurns||state.creatureTurns.active)throw Error('DND_TURN_INVALID');
   const next=copy(state);
@@ -164,6 +235,7 @@
   if(request.phase==='start'){const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    for(const key of ['actionsUsed','reactionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
    delete t.piercerUsed;
+   if(actor.opportunityPractice){delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
    if(result.actor.webSpent===true&&result.actor.hp>0){
     const die=B.rollDie(6,random),success=die>=5;
     if(success)delete result.actor.webSpent;
@@ -205,5 +277,5 @@
   next.revision++;next.actionSequence++;next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,roll,dice,hit,critical,damage,survival,healing,damageBreakdown,diseaseSave,mucusSave,...(reaction?{reaction}:{})};return next;
  }
  function strike(state,request,options={}){if(!options.confirmed||!B.validState(state)||!request||request.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>120||(state.encounterActions||[]).includes(request.id))throw Error('DND_ENCOUNTER_INVALID');const actor=state.actors[request.actorId];if(!actor)throw Error('DND_ENCOUNTER_INVALID');if(webAction(actor,request.actionId))return rollWeb(state,request,options);if(state.creatureTurns&&!ownActionAvailable(state,request.actorId))throw Error('DND_TURN_INVALID');const plan=attackPlan(actor,request.actionId);let next=state;const attacks=[];for(let i=0;i<plan.length;i++){const target=request.targetId==='player'?next.player:next.actors[request.targetId];if(i&&target?.hp===0)break;next=strikeOne(next,{...request,id:request.id+':'+i,revision:next.revision,actionId:plan[i].id},options);attacks.push(next.lastEncounterAction);}next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);if(request.targetId==='player')next=recordObservation(next,actor.bestiaryId,{notes:next.bestiary?.entries?.['species-'+actor.bestiaryId]?.notes||'',actionId:request.actionId});if(next.creatureTurns)consumeTurnResource(next,'actionsUsed',request.actorId);next.lastEncounterAction={...next.lastEncounterAction,id:request.id,actionId:request.actionId,attacks,damage:attacks.reduce((n,a)=>n+a.damage,0),hit:attacks.some(a=>a.hit)};return next;}
- return Object.freeze({search,webAction,canReact,spendReaction,endEncounter,ownActionAvailable,dodge,escapeWeb,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
+ return Object.freeze({search,webAction,practiceCreature,movePracticeCreature,reachCrossings,canReact,spendReaction,endEncounter,ownActionAvailable,dodge,escapeWeb,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
 });
