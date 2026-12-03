@@ -122,3 +122,27 @@ test('equipo defensivo al subir: exige tenencia y permiso del flujo, sin alterar
  p.inventory.items.push({id:'shield',quantity:1,sources:[]});
  assert.throws(()=>P.advance(p,noShield,T,{allowDefenseChange:true}),/DND_ARMOR_TRAINING/);
 });
+
+test('Hábil y Prodigio aplican herramientas sin añadir objetos y rechazan repetir competencias existentes',()=>{
+ const b=input('fighter',4);
+ b.progression.advancements[4]={kind:'feat',feat:{id:'prodigy',choices:{skill:'medicine',expertise:'athletics',tool:'cooks',language:'draconic'}}};
+ const p=M.create(b,T).character;
+ assert.equal(S.bonus(p,'skill','medicine'),2);
+ assert.equal(S.bonus(p,'skill','athletics'),R.modifier(p.abilities.str)+4);
+ assert.ok(p.languages.includes('draconic'));
+ assert.equal(p.inventory.items.some(i=>i.id==='cooks'),false);
+ assert.equal(S.bonus(p,'tool','cooks',{ability:'int'}),3);
+ assert.equal(S.bonus(p,'tool','cooks',{ability:'str'}),5);
+ assert.equal(S.bonus(p,'tool','smiths',{ability:'int'}),1);
+ const dice=[9];
+ assert.equal(S.testD20(p,'tool','cooks',{ability:'int',dc:12,dice}).success,true);
+ assert.equal(S.testD20(p,'tool','smiths',{ability:'int',dc:12,dice}).success,false);
+ assert.throws(()=>S.bonus(p,'tool','cooks'),/DND_TEST_INVALID/);
+ const other=input('fighter',4);
+ other.progression.advancements[4]={kind:'feat',feat:{id:'skilled',choices:{proficiencies:['tool:smiths','skill:medicine','tool:carpenters']}}};
+ const q=M.create(other,T).character;
+ assert.deepEqual(q.features.feats[0].tools,['smiths','carpenters']);
+ assert.deepEqual(q.features.feats[0].skills,['medicine']);
+ const rogue=input('rogue',4);rogue.progression.advancements[4]={kind:'feat',feat:{id:'skilled',choices:{proficiencies:['tool:thieves','skill:medicine','tool:carpenters']}}};
+ assert.throws(()=>M.create(rogue,T),/DND_FEAT_CHOICES/);
+});

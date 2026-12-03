@@ -19,14 +19,16 @@
  const int=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
  const modifier=rules.modifier;
  const proficiency=rules.proficiency;
+ const trainedTool=(sheet,id)=>Array.isArray(sheet?.tools)&&sheet.tools.includes(id);
  const profBonus=(sheet,kind,id)=>rules.proficiencyFor({level:sheet.level,mode:
-  kind==='save'?(sheet.saveProficiencies.includes(id)?'trained':'none'):
+  kind==='tool'&&trainedTool(sheet,id)?'trained':kind==='save'?(sheet.saveProficiencies.includes(id)?'trained':'none'):
    kind==='skill'?(sheet.expertise.includes(id)?'expertise':sheet.skillProficiencies.includes(id)?'trained':sheet.features?.class?.jackOfAllTrades?'half':'none'):sheet.features?.class?.jackOfAllTrades?'half':'none'});
- function bonus(sheet,kind,id){
+ function bonus(sheet,kind,id,{ability:toolAbility}={}){
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
-  const ability=kind==='skill'?SKILLS[id]:id;
+  const ability=kind==='skill'?SKILLS[id]:kind==='tool'?toolAbility:id;
   if(!ABILITIES.includes(ability)||kind==='skill'&&!Object.hasOwn(SKILLS,id)||
-   !['skill','save','ability'].includes(kind))throw Error('DND_TEST_INVALID');
+   kind==='tool'&&(typeof id!=='string'||!/^[a-z][a-z0-9_-]{0,79}$/.test(id))||
+   !['skill','save','ability','tool'].includes(kind))throw Error('DND_TEST_INVALID');
   return modifier(sheet.abilities[ability])+profBonus(sheet,kind,id);
  }
  function rollD20({advantage=false,disadvantage=false,random=Math.random}={}){
@@ -59,7 +61,7 @@
    resolved={roll:count===1?physicalDice[0]:advantage?Math.max(...physicalDice):Math.min(...physicalDice),dice:[...physicalDice]};
   }else resolved=rollD20({advantage,disadvantage,random});
   const {roll,dice}=resolved;
-  const mod=bonus(sheet,kind,id),total=roll+mod;
+  const mod=bonus(sheet,kind,id,options),total=roll+mod;
   // 20/1 naturales automáticos sólo en tiradas de ataque, no en pruebas ni salvaciones.
   return Object.freeze({kind,id,roll,dice,modifier:mod,total,dc,success:rules.d20Success({roll,modifier:mod,dc})});
  }
@@ -206,6 +208,6 @@
    attacks:sheet.attacks.map(w=>attack(sheet,w.id)),
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
- return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,rollD20,testD20,testFlags,canUseActor,restrained,dodgeEligible,dodgeActive,
+ return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,canUseActor,restrained,dodgeEligible,dodgeActive,
   createCharacter,createUnassigned,createPilot,valid,validInventory,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });

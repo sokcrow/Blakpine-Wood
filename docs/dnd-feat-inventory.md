@@ -43,7 +43,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Centinela (`sentinel`) | En la práctica 3D: oportunidad al salir, incluso tras Destrabarse; un impacto detiene el movimiento | Reacción cuando una criatura cercana ataca a otro objetivo y conexión a enemigos de campaña. |
 | Tirador de primera (`sharpshooter`) | Ficha y requisitos | Cobertura, largo alcance y opción −5/+10 con arma a distancia competente. |
 | Maestro de escudos (`shield-master`) | Ficha y requisitos | Empujón adicional y salvaciones/reacción de escudo en los casos que correspondan. |
-| Hábil (`skilled`) | Tres competencias de habilidad/herramienta | Núcleo de ficha; el DM pide la prueba según contexto. |
+| Hábil (`skilled`) | Tres competencias de habilidad/herramienta | Verificada en 3D local; el DM confirma acceso a la herramienta y decide característica y CD. |
 | Merodeador (`skulker`) | Requisito DES 13 | Esconderse con ocultación ligera, no revelarse al fallar ataque a distancia y visión en luz tenue. |
 | Francotirador de conjuros (`spell-sniper`) | Truco de ataque elegido | Doblar alcance del ataque de conjuro e ignorar coberturas parciales. |
 | Luchador de taberna (`tavern-brawler`) | +1 FUE/CON | Dado de ataque desarmado, competencia improvisada y agarre adicional después del impacto. |
@@ -86,7 +86,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Llamas de Phlegethos (`flames-phlegethos`) | +1 INT/CAR | Opción de repetir unos de daño de fuego de conjuro, duración y represalia del aura. |
 | Constitución infernal (`infernal-constitution`) | +1 CON, resistencias al frío y veneno | Ventaja contra adquirir el estado Envenenado. |
 | Furia orca (`orcish-fury`) | +1 y recurso por descanso | Dado adicional opcional y reacción tras activar el rasgo racial correspondiente. |
-| Prodigio (`prodigy`) | Habilidad, herramienta, idioma y pericia | Núcleo de ficha y prueba disponible. |
+| Prodigio (`prodigy`) | Habilidad, herramienta, idioma y pericia | Verificada en 3D local, con idioma visible en Estado y D20 para las competencias. |
 | Segunda oportunidad (`second-chance`) | +1 y repetición opcional de ataques de criaturas visibles conectadas | Extender a ataques de conjuro enemigos cuando esas vías tengan posición/visibilidad y flujo de reacción. |
 | Agilidad de los bajitos (`squat-nimbleness`) | +1, habilidad y +5 ft | Ventaja en pruebas pertinentes para liberarse de un agarre. |
 | Magia de los elfos de los bosques (`wood-elf-magic`) | Truco y lanzamientos de Zancada prodigiosa y Pasar sin rastro | Efectos temporales de velocidad, Sigilo de grupo y rastros. |

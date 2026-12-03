@@ -243,9 +243,12 @@
      restDetails.append(el('p','',hp.hitDice.available+' / '+hp.hitDice.total+' dados de golpe disponibles'),use,finish);
     }
    }
+   const languages=Array.isArray(state.player.languages)?state.player.languages:[];
+   const languageDetails=languages.length?el('details','dnd-sheet-details dnd-known-languages'):null;
+   if(languageDetails)languageDetails.append(el('summary','','Idiomas conocidos'),el('p','',languages.map(id=>RT?.languageNames?.[id]||id).join(', ')));
    const open=Array.from(host.querySelectorAll('details'),node=>node.open);
    host.replaceChildren(header,vital,el('h5','dnd-group-title',U.abilities),attrs,
-    details,attacks,...(raceDetails?[raceDetails]:[]),...(backgroundDetails?[backgroundDetails]:[]),...(possessions?[possessions]:[]),...(classDetails?[classDetails]:[]),...(featDetails?[featDetails]:[]),...(capacityDetails?[capacityDetails]:[]),...(restDetails?[restDetails]:[]));
+    details,attacks,...(languageDetails?[languageDetails]:[]),...(raceDetails?[raceDetails]:[]),...(backgroundDetails?[backgroundDetails]:[]),...(possessions?[possessions]:[]),...(classDetails?[classDetails]:[]),...(featDetails?[featDetails]:[]),...(capacityDetails?[capacityDetails]:[]),...(restDetails?[restDetails]:[]));
    host.querySelectorAll('details').forEach((node,index)=>{node.open=!!open[index]});
   }
   function activeMeleeReach(){
@@ -531,12 +534,17 @@
    creatureTurn({actorId:'player',phase:'start'});
   }
   // Estas tiradas usan el mismo reglamento que ataques y no consumen PE.
+  function toolName(id){return globalThis.FH_DND_BACKGROUND_TEXT?.toolNames?.[id]||id;}
+  function testLabel(kind,id,options){
+   const text=globalThis.FH_DND_TEXT;
+   if(kind==='tool')return toolName(id)+' ('+(text?.saveName?.(options.ability)||options.ability)+')';
+   return kind==='save'?(text?.saveName?.(id)||id):(text?.skillName?.(id)||id);
+  }
   function rollTest(kind,id,dc=12,options={}){
    if(closed||!sheet.valid(state.player))return null;
    try{
     const result=sheet.testD20(state.player,kind,id,{dc,random,...options});
-    const label=kind==='save'?(globalThis.FH_DND_TEXT?.saveName?.(id)||id):
-     (globalThis.FH_DND_TEXT?.skillName?.(id)||id);
+    const label=testLabel(kind,id,options);
     if(!options.focus){notice(globalThis.FH_DND_TEXT?.automaticResult?.(result)||'',1800);rollUI?.show?.(label,result);}
     return result;
    }catch(error){notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
@@ -544,13 +552,13 @@
   function requestTest(kind,id,dc=12,options={}){
    if(closed)return null;if(!rollUI){if(doc?.defaultView){notice(globalThis.FH_DND_TEXT?.rollUnavailable||'',1800);return null;}return rollTest(kind,id,dc,options);}
    try{
-    const revision=state.revision,modifier=sheet.bonus(state.player,kind,id);
+    const revision=state.revision,modifier=sheet.bonus(state.player,kind,id,options);
     const testOptions=sheet.testFlags(state.player,kind,id,options);
-    const label=kind==='save'?globalThis.FH_DND_TEXT?.saveName?.(id):globalThis.FH_DND_TEXT?.skillName?.(id);
+    const label=testLabel(kind,id,options);
     globalThis.FHPlayerMenu?.close?.(false);
     return rollUI.request({label,modifier,dc,knownDifficulty:options.knownDifficulty!==false,outcomeOnly:options.focus===true,onCancel:options.onCancel,...testOptions},physicalDice=>{
-     if(closed||state.revision!==revision||sheet.bonus(state.player,kind,id)!==modifier){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);options.onCancel?.();return null;}
-     const result=rollTest(kind,id,dc,{...testOptions,focus:options.focus===true,...(physicalDice?{dice:physicalDice}:{})});options.onResult?.(result);return result;
+     if(closed||state.revision!==revision||sheet.bonus(state.player,kind,id,options)!==modifier){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);options.onCancel?.();return null;}
+     const result=rollTest(kind,id,dc,{...testOptions,ability:options.ability,focus:options.focus===true,...(physicalDice?{dice:physicalDice}:{})});options.onResult?.(result);return result;
     });
    }catch{notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
   }
@@ -690,6 +698,31 @@
     panel.append(status);sidebar.append(panel);practice={start,moves,advance,finish,status};
    }
    sidebar.append(action,tests);
+   const toolIds=[...new Set([...(globalThis.FHDndSupplements?.tools||[]),...(Array.isArray(state.player.tools)?state.player.tools:[])])];
+   if(toolIds.length){
+    const tools=make('details','dnd-sheet-details dnd-tool-check'),tool=make('select'),ability=make('select'),roll=make('button','','Tirar con herramienta');
+    const toolDc=make('input'),summary=make('p','dnd-target-info','');
+    toolDc.type='number';toolDc.min='1';toolDc.max='100';toolDc.value='12';
+    tool.setAttribute('aria-label','Herramienta');
+    ability.setAttribute('aria-label','Característica de la prueba');
+    toolDc.setAttribute('aria-label','Dificultad de herramienta (CD)');
+    const addOption=(list,id,label)=>{const option=make('option','',label);option.value=id;list.append(option);};
+    addOption(tool,'','Elige una herramienta');
+    addOption(ability,'','Elige la característica');
+    for(const id of toolIds.sort((a,b)=>toolName(a).localeCompare(toolName(b),'es')))addOption(tool,id,toolName(id));
+    for(const id of sheet.ABILITIES)addOption(ability,id,t.saveName?.(id)||id);
+    roll.type='button';roll.disabled=true;
+    const update=()=>{
+     roll.disabled=!tool.value||!ability.value;
+     summary.textContent=tool.value?(sheet.trainedTool(state.player,tool.value)?'Con competencia':'Sin competencia'):'';
+    };
+    tool.onchange=ability.onchange=update;
+    roll.onclick=()=>requestTest('tool',tool.value,Number(toolDc.value),{ability:ability.value});
+    tools.append(make('summary','','Pruebas con herramientas'),
+     make('p','dnd-target-info','El DM confirma que tienes acceso a la herramienta y decide qué característica y dificultad usar. Solo se aplica una competencia.'),
+     field('Herramienta',tool),field('Característica de la prueba',ability),field('Dificultad de herramienta (CD)',toolDc),summary,roll);
+    sidebar.append(tools);
+   }
    globalThis.FHDndCiphers?.mount({document:doc,host:sidebar,actor:state.player,authorId:playerId,random});
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
