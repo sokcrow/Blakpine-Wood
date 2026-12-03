@@ -2,6 +2,8 @@
 
 Verificación del código y del alcance de cada dote, no sustituto del texto de su libro. **Ficha**, saldo y ejecución son capas distintas. El inventario cubre la base 2014, Tasha y Xanathar; no agrega 2024 ni homebrew. Las reglas de rol con contexto narrativo deben conservar la decisión del jugador o del DM. Ver [fuentes y cobertura](dnd-combat-feats.md).
 
+[Contador de dotes verificadas](dnd-feat-verification.md).
+
 ## Manual del Jugador 2014
 
 | Dote | Implementado | Pendiente o alcance |
@@ -24,7 +26,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Líder inspirador (`inspiring-leader`) | Requisito CAR 13 | Duración, aliados, PG temporales y límite de beneficio por descanso para cada objetivo. |
 | Mente aguda (`keen-mind`) | +1 INT | Norte, tiempo hasta amanecer/ocaso y recuerdo dentro de un mes, sin inventar datos del mapa. |
 | Experto en armaduras ligeras (`lightly-armored`) | +1 FUE/DES y competencia ligera | Núcleo de competencia y equipamiento al subir de nivel ya verificado. |
-| Lingüista (`linguist`) | +1 INT y tres idiomas | Crear/verificar cifrados; el mundo o DM aporta contexto. |
+| Lingüista (`linguist`) | +1 INT y tres idiomas; creación, registro y resolución de cifrados en la mesa local | El DM confirma enseñanza o magia. No se comparte el original entre navegadores ni se sincroniza con campaña online. |
 | Afortunado (`lucky`) | Tres usos por descanso largo | Ofrecer antes del resultado, tirar d20 adicional y permitir elegir para ataque, prueba, salvación o ataque recibido. |
 | Asesino de magos (`mage-slayer`) | Desventaja para el objetivo que se concentra al recibir daño del portador | Reacción por conjuro en alcance y ventaja contra conjuros de lanzador cercano. |
 | Iniciado en la magia (`magic-initiate`) | Clase, dos trucos, conjuro nivel 1 y saldo | Los efectos complejos dependen del catálogo de conjuros y de la vía de lanzamiento aplicable. |
