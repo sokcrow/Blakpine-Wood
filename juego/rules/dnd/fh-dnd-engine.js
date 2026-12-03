@@ -232,6 +232,10 @@
    hud.escape.hidden=!web;
    hud.escape.style.display=web?'':'none';
    hud.escape.disabled=closed||!bestiary.ownActionAvailable(state,'player');
+   hud.dodge.hidden=!state.creatureTurns;hud.dodge.style.display=hud.dodge.hidden?'none':'';
+   hud.dodge.disabled=closed||!bestiary.ownActionAvailable(state,'player');
+   hud.dodgeStatus.hidden=!sheet.dodgeActive(state.player);
+   hud.dodgeStatus.style.display=hud.dodgeStatus.hidden?'none':'';
    hud.actorOption.hidden=!sheet.canUseActor(state.player,hud.skillSelect.value);
    hud.actorOption.style.display=hud.actorOption.hidden?'none':'';
    if(hud.actorOption.hidden)hud.impersonation.checked=false;
@@ -470,7 +474,21 @@
    const escape=make('button','dnd-web-escape','Soltarse de la telaraña · Fuerza CD 12');
    escape.type='button';escape.hidden=true;
    escape.addEventListener('click',()=>{try{escapeWeb();}catch{notice('Solo podés soltarte con una acción disponible en tu turno.',2000);}});
-   action.append(escape);
+   const dodgeButton=make('button','dnd-dodge','Esquivar');dodgeButton.type='button';
+   dodgeButton.onclick=()=>{
+    if(closed)return;const revision=state.revision;
+    try{
+     const next=bestiary.dodge(state,{revision,actorId:'player',id:sessionId+':dodge:'+(++sequence)},{
+      random,chooseHitDie:({sides})=>doc.defaultView?.confirm?.('¿Gastar un dado de golpe (d'+sides+') para curarte con Fortaleza enana?')
+     });
+     if(closed||state.revision!==revision)return;
+     const result=commitCreature(next).lastDodge;
+     const healed=result.hitDie?' Fortaleza enana: recuperaste '+result.hitDie.healed+' PG.':'';
+     notice((result.active?'Esquivás hasta el inicio de tu próximo turno.':'Gastaste tu acción en Esquivar, pero no obtenés la defensa.')+healed,2700);
+    }catch{notice('No tenés una acción disponible para Esquivar.',2000);}
+   };
+   const dodgeStatus=make('small','dnd-dodge-status','Esquivando hasta tu próximo turno');
+   action.append(escape,dodgeButton,dodgeStatus);
    const saveRow=make('div','dnd-roll-row'),skillRow=make('div','dnd-roll-row');
    saveRow.append(field(t.saveSelect,saveSelect),saveButton);
    skillRow.append(field(t.skillSelect,skillSelect),skillButton);
@@ -500,7 +518,7 @@
    saveButton.addEventListener('click',()=>rollTest('save',saveSelect.value,Number(dc.value)));
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,button,escape,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,button,escape,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({

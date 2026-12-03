@@ -151,3 +151,35 @@ test('los dados gastados persisten al reabrir; un descanso largo devuelve la mit
  a.equal(B.longRestVitals({...p,hitDice:{sides:10,total:1,available:0}}).hitDice.available,1);
  a.throws(()=>B.longRestVitals({...p,hp:0}),/DND_REST_UNAVAILABLE/);
 });
+
+const dodgeFixture=(feat='dwarven-fortitude')=>{
+ const p=pc(feat);p.hp=20;p.abilities.con=16;
+ return start(end(start(K.add(B.initialState(p),'goblin','a'),'a'),'a'),'player');
+};
+const takeDodge=(s,options={})=>K.dodge(s,{actorId:'player',id:'dodge'+s.revision,revision:s.revision},options);
+test('Fortaleza enana: confirmar cura y gasta un dado; rechazar gasta solo la acción',()=>{
+ const s=dodgeFixture(),accepted=takeDodge(s,{chooseHitDie:()=>true,random:die(.2)});
+ a.deepEqual(accepted.lastDodge,{actorId:'player',active:true,hitDie:{roll:3,mod:3,minimum:0,healed:6}});
+ a.equal(accepted.player.hp,26);a.equal(accepted.player.hitDice.available,0);a.equal(K.ownActionAvailable(accepted,'player'),false);
+ a.throws(()=>takeDodge(accepted,{random:die()}),/DND_DODGE_UNAVAILABLE/);
+ const declined=takeDodge(s,{chooseHitDie:()=>false,random:die()});
+ a.equal(declined.player.hitDice.available,1);a.equal(declined.player.hp,20);a.equal(declined.lastDodge.hitDie,null);
+ a.equal(K.ownActionAvailable(declined,'player'),false);
+ const ordinary=takeDodge(dodgeFixture('tough'),{chooseHitDie:()=>a.fail('no ofrecer')});
+ a.equal(ordinary.player.dodging,true);a.equal(ordinary.player.hitDice.available,1);
+});
+test('Esquivar da DES con ventaja, ataques visibles en desventaja, y termina al próximo turno propio',()=>{
+ const dodged=takeDodge(dodgeFixture());
+ a.equal(S.testD20(dodged.player,'save','dex',{dc:12,dice:[1,15]}).roll,15);
+ a.equal(B.savingThrow(dodged.player,'dex',12,{random:die(0,.7)}).roll,15);
+ a.equal(S.testD20(dodged.player,'save','con',{dc:12,dice:[12]}).roll,12);
+ const between=start(end(dodged,'player'),'a');
+ const seen=K.strike(between,request(between),{confirmed:true,random:die(.65,0)});
+ a.equal(seen.lastEncounterAction.hit,false);a.deepEqual(seen.lastEncounterAction.dice,[14,1]);
+ const unseen=K.strike(between,request(between,{sees:false}),{confirmed:true,random:die(.65,0)});
+ a.equal(unseen.lastEncounterAction.hit,true);a.deepEqual(unseen.lastEncounterAction.dice,[14]);
+ a.equal(B.attackRollFlags(between.actors.a,{...between.player,conditions:['blinded']},{targetSeesAttacker:true}).disadvantage,false);
+ const next=start(end(seen,'a'),'player');a.equal(next.player.dodging,undefined);
+ a.equal(S.testFlags({...dodged.player,webRestraint:{sourceId:'a'}},'save','dex').advantage,false);
+ a.equal(S.testFlags({...dodged.player,conditions:['incapacitated']},'save','dex').advantage,false);
+});

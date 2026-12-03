@@ -77,7 +77,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Miedo dracónico (`dragon-fear`) | +1 y saldo de aliento compartido | Rugido alternativo, elegir criaturas, CD con CAR y ciclo de Asustado. |
 | Piel dracónica (`dragon-hide`) | +1, armadura natural y garras disponibles | Núcleo de ficha, defensa y ataque disponible. |
 | Alta magia drow (`drow-high-magic`) | Detectar magia a voluntad, Levitar y Disipar magia con saldos | Detección, posición y comprobación real de disipación. |
-| Fortaleza enana (`dwarven-fortitude`) | +1 CON | Acción Esquivar y gasto de un dado de golpe para curarse. |
+| Fortaleza enana (`dwarven-fortitude`) | +1 CON; al usar Esquivar durante un turno ofrece gastar un dado de golpe y curarse | Funciona en práctica por turnos y ataques de criaturas conectados. No amplía las vías manuales de combate. |
 | Precisión élfica (`elven-accuracy`) | +1 y repetición efectiva en ataque con ventaja y DES/INT/SAB/CAR | Núcleo en las vías de ataque conectadas; no inventar atributo de golpes sin esa ficha. |
 | Desvanecerse (`fade-away`) | +1 y saldo por descanso | Reacción al recibir daño, Invisibilidad y condiciones de fin. |
 | Teletransportación feérica (`fey-teleportation`) | +1, silvano y Paso brumoso con saldo | Desplazamiento legal y visible sobre el mapa. |
