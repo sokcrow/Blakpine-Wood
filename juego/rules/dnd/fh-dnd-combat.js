@@ -231,6 +231,17 @@
   return profile.damageType==='piercing'&&hasFeat(actor,'piercer')&&!!turns?.active&&
    turns.order.includes(actorKey)&&!turns.piercerUsed?.includes(actorKey);
  }
+ function canRerollSavage(actor,state,actorKey){
+  const t=state?.creatureTurns;
+  return !!t?.active&&t.order.includes(actorKey)&&!t.savageUsed?.includes(actorKey)&&
+   hasFeat(actor,'savage-attacker')&&!!activeMeleeWeapon(actor);
+ }
+ function chooseSavageDamage(original,sides,choose,roll){
+  if(typeof choose!=='function'||choose({phase:'offer',sides,original:Object.freeze([...original])})!==true)return null;
+  const rolled=original.map(()=>roll(sides));
+  const useNew=choose({phase:'resolve',sides,original:Object.freeze([...original]),rolled:Object.freeze([...rolled])})===true;
+  return {rolled,useNew};
+ }
  // Resolución pura: los dados ya fueron proporcionados por el coordinador.
  function evaluate(intent,world,state){
   if(!plain(intent)||intent.rulesetId!=='dnd'||intent.action!=='attack'||
@@ -258,12 +269,15 @@
   if(diceCount>1&&(!validRolls(intent.dice.hitRolls,diceCount,20)||
    roll!==(flags.advantage?Math.max(...intent.dice.hitRolls):Math.min(...intent.dice.hitRolls))))throw Error('DND_DICE_OUT_OF_RANGE');
   const total=roll+profile.attackBonus,crit=roll===20;
-  const hit=attackHits(profile,target,roll),rolled=[...(crit?critical:damage)];
+  const hit=attackHits(profile,target,roll),actorKey=intent.actor.kind==='player'?'player':intent.actor.id;
+  const savage=intent.dice.savage;
+  if(savage!==undefined&&(!hit||!canRerollSavage(actor,state,actorKey)||!plain(savage)||
+   typeof savage.useNew!=='boolean'||!validRolls(savage.rolled,profile.damageCount,profile.damageDie)))throw Error('DND_DICE_OUT_OF_RANGE');
+  const rolled=[...(savage?.useNew?savage.rolled:crit?critical:damage)];
   const expected=piercerCritical(actor,profile,crit),extra=intent.dice.piercerCritical,reroll=intent.dice.piercerReroll;
   if(expected?!integer(extra,1,profile.damageDie):extra!==undefined)throw Error('DND_DICE_OUT_OF_RANGE');
   if(expected)rolled.push(extra);
   if(reroll!==undefined){
-   const actorKey=intent.actor.kind==='player'?'player':intent.actor.id;
    if(!hit||!canRerollPiercer(actor,profile,state,actorKey)||!plain(reroll)||
     !integer(reroll.index,0,rolled.length-1)||!integer(reroll.face,1,profile.damageDie))throw Error('DND_DICE_OUT_OF_RANGE');
    rolled[reroll.index]=reroll.face;
@@ -277,10 +291,10 @@
   if(pools)amount=pools.absorbed+pools.hpDamage;
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
    targetId:intent.target.id,hit,critical:hit&&crit,roll,total,armorClass:ac,
-   damageRolls:[...base,...rolled],...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
+   damageRolls:[...base,...rolled],...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,canRerollSavage,chooseSavageDamage,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });

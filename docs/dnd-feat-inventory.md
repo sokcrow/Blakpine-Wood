@@ -37,7 +37,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Maestro de armas de asta (`polearm-master`) | Oportunidad al entrar en alcance; golpe de acción adicional con el extremo del arma (1d4 contundente) tras Atacar con arma compatible, en práctica 3D | Conexión a enemigos de campaña. |
 | Resistente (`resilient`) | +1 y competencia de la salvación elegida | Núcleo de ficha y tirada disponible. |
 | Lanzador ritual (`ritual-caster`) | Clase y dos rituales iniciales con acceso ritual | Copiar rituales válidos, límites de nivel, coste/tiempo y resolución compleja. |
-| Atacante salvaje (`savage-attacker`) | Ficha y requisitos | Ofrecer repetir los dados del arma cuerpo a cuerpo una vez por turno y elegir paquete; excluir daño extra. |
+| Atacante salvaje (`savage-attacker`) | Repetición opcional del grupo de dados de arma cuerpo a cuerpo y elección del resultado, una vez por turno en práctica 3D | Integración de campaña. |
 | Centinela (`sentinel`) | En la práctica 3D: oportunidad al salir, incluso tras Destrabarse; un impacto detiene el movimiento | Reacción cuando una criatura cercana ataca a otro objetivo y conexión a enemigos de campaña. |
 | Tirador de primera (`sharpshooter`) | Ficha y requisitos | Cobertura, largo alcance y opción −5/+10 con arma a distancia competente. |
 | Maestro de escudos (`shield-master`) | Ficha y requisitos | Empujón adicional y salvaciones/reacción de escudo en los casos que correspondan. |
