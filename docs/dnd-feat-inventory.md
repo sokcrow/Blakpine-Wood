@@ -55,7 +55,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | --- | --- | --- |
 | Iniciado artífice (`artificer-initiate`) | Herramienta, truco, conjuro y saldo de INT | Usar herramienta elegida como foco en los conjuros compatibles; efectos complejos. |
 | Chef (`chef`) | +1 CON/SAB y útiles de cocina | Descanso con dados de golpe y preparación/consumo/expiración de bocados que dan PG temporales. |
-| Triturador (`crusher`) | +1 FUE/CON | Empujar 5 ft una vez por turno con impacto contundente/objetivo elegible; ventaja contra objetivo tras crítico. |
+| Triturador (`crusher`) | +1 FUE/CON; desplazamiento opcional de 5 ft y ventaja al atacar al objetivo tras un crítico contundente en práctica 3D | Integración de campaña. |
 | Adepto sobrenatural (`eldritch-adept`) | Invocaciones básicas, ciertos conjuros y proficiencias registrados | Invocaciones ligadas a requisitos y efectos de visión/lectura/concentración; sustitución al subir. |
 | Toque feérico (`fey-touched`) | +1 mental, conjuros y saldos independientes | Paso brumoso y otros efectos que necesiten objetivo o posición. |
 | Iniciado en combate (`fighting-initiate`) | Selección y estilos Defensa, Tiro con arco, Duelista y modificador de dos armas | Efectos de los demás estilos, maniobra de Técnica superior y sustitución. |

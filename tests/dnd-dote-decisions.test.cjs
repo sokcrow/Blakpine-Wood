@@ -353,3 +353,38 @@ test('Rebanador en oportunidad limita el paso en progreso sin retroceder al gobl
  a.equal(K.canReact(next,'player'),false);
  a.equal(moveOpportunity(next,11,{movement:'forced'}).lastOpportunity.position.x,11*.3048);
 });
+
+test('Triturador ofrece espacios a 5 ft libres y del mismo piso, no un blanco más de una talla mayor',()=>{
+ const s=opportunities(['crusher']),target=s.actors['opportunity-goblin'];
+ const options={origin:{floor:0,x:0,z:0},isOccupied:to=>to.x>2,canTraverse:(_from,to,mode)=>mode==='forced'&&to.z>0};
+ const hit={hit:true,damageType:'bludgeoning'},from=target.opportunityPractice.position;
+ const list=()=>K.crusherDestinations(s,target,from,hit,options);
+ a.deepEqual(list().map(v=>v.id),['5','6']);
+ assertScale(list(),from);
+ s.player.features.race={size:'tiny'};a.equal(list().length,2);
+ target.bestiaryId='ogre';a.equal(list().length,0);
+ target.bestiaryId='goblin';s.creatureTurns.crusherUsed=true;a.equal(list().length,0);
+ function assertScale(entries,origin){for(const {to} of entries){a.equal(to.floor,origin.floor);a.ok(Math.abs(Math.hypot(to.x-origin.x,to.z-origin.z)-1.524)<1e-8);}}
+});
+test('Triturador: crítico da ventaja contra el blanco independientemente de moverlo, hasta el turno propio',()=>{
+ let s=opportunities(['crusher']);const id='opportunity-goblin',target=s.actors[id];
+ K.applyCrusherCritical(s,target,{hit:true,critical:true,damageType:'bludgeoning'});
+ a.equal(B.rollAttack(s.player,target,{random:die(0,.9)}).roll,19);
+ a.equal(B.attackRollFlags(target,s.player).advantage,false);
+ a.equal(B.rollAttack(s.player,target,{random:die(0,.9),disadvantage:true}).roll,1);
+ s=start(end(s,id),'player');
+ a.equal(s.actors[id].crusherAdvantage,undefined);
+});
+test('Triturador en oportunidad desplaza desde el punto de reacción y no gasta movimiento voluntario adicional',()=>{
+ const s=opportunities(['crusher']),id='opportunity-goblin';
+ const make=chooseCrusher=>K.movePracticeCreature(s,{actorId:id,to:{floor:0,x:9*.3048,z:0},movement:'walk',revision:s.revision,id:'push-crusher'},{
+  origin:{floor:0,x:0,z:0},choose:()=>true,chooseCrusher,canTraverse:()=>true,canSee:()=>true,random:die(.7,0)
+ });
+ const result=make(()=> '3');
+ a.equal(result.lastOpportunity.attack.crusherMoved,true);
+ a.ok(Math.abs(result.lastOpportunity.position.x-10*.3048)<1e-8);
+ a.ok(Math.abs(result.creatureTurns.practiceMovedFt-1)<1e-8);
+ a.equal(result.creatureTurns.crusherUsed,true);a.equal(K.canReact(result,'player'),false);
+ const canceled=make(()=>null);a.equal(canceled.creatureTurns.crusherUsed,undefined);
+ a.ok(Math.abs(canceled.lastOpportunity.position.x-9*.3048)<1e-8);
+});
