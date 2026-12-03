@@ -77,7 +77,7 @@
   return damageTotal(rolls,sides,bonus,{critical,minFace});
  }
  function movementSpeed(actor){
-  return sheet.restrained(actor)||actor?.hp===0?0:Math.max(0,(actor?.speedFt??0)-(actor?.slasher?.slow===true?10:0));
+  return sheet.restrained(actor)||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,(actor?.speedFt??0)-(actor?.slasher?.slow===true?10:0));
  }
  function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false}={}){
   return {advantage:advantage===true||target?.crusherAdvantage===true||sheet.restrained(target),
@@ -159,11 +159,11 @@
   const absorbed=Math.min(temporaryHp,amount),hpDamage=Math.min(target.hp,amount-absorbed);
   return Object.freeze({hp:target.hp-hpDamage,temporaryHp:temporaryHp-absorbed,absorbed,hpDamage});
  }
- function spendHitDie(target,{random=Math.random}={}){
+ function spendHitDie(target,{random=Math.random,dwarvenFortitude=false}={}){
   if(!sheet.valid(target)||target.classId==='unassigned'||target.hp===0||target.hp===target.maxHp||!target.hitDice.available||traits?.mayHeal(target)===false)
    throw Error('DND_HIT_DIE_UNAVAILABLE');
   const roll=rollDie(target.hitDice.sides,random),mod=rules.modifier(target.abilities.con);
-  const minimum=hasFeat(target,'durable')?Math.max(2,2*mod):0;
+  const minimum=Math.max(dwarvenFortitude&&hasFeat(target,'dwarven-fortitude')?1:0,hasFeat(target,'durable')?Math.max(2,2*mod):0);
   const total=Math.max(minimum,roll+mod),healed=Math.min(total,target.maxHp-target.hp);
   const player={...target,hp:target.hp+healed,hitDice:{...target.hitDice,available:target.hitDice.available-1}};
   return {player,roll,mod,minimum,healed};

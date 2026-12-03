@@ -23,6 +23,8 @@
 | Constitución infernal | +1 CON; resistencia a frío y veneno, preservando la resistencia racial al fuego; ventaja al marcar una salvación para evitar el estado Envenenado, no al salvar contra solo daño de veneno. |
 | Piel dracónica | +1 FUE/CON/CAR, CA 13 + DES solo sin armadura, compatible con escudo. Extiende/retrae sin gastar acción y ataca con garras: dado de 4 + FUE de daño cortante. |
 | Teletransportación feérica | +1 INT/CAR, silvano y un Paso brumoso. En el mapa local, elige suelo visible y libre a un máximo de 30 ft en el piso activo; usa acción adicional cuando hay turnos y recupera el uso en descanso corto o largo. |
+| Fortaleza enana | +1 CON y gasto opcional de un dado de golpe al Esquivar en combate; cura como mínimo 1 PG y no puede pasar el máximo. Rechazar no gasta el dado y la acción ocurre igual. |
+| Agilidad de los bajitos | +1 FUE/DES, +5 ft, competencia en Acrobacias o Atletismo y ventaja al usar cualquiera de las dos para zafarse. El agarre reduce la velocidad a 0 ft; un empate no suelta al personaje y el intento gasta la acción en Rondas. |
 
 Pruebas de Dureza, Resistente y Experto en habilidades: [partida local 3D](../tests/dnd-passive-feats-3d-browser.cjs), escritorio 1280×720 y táctil horizontal emulado 844×390. Reglas de [D&D Beyond, entradas Legacy](https://www.dndbeyond.com/feats).
 
@@ -36,4 +38,6 @@ Mente aguda y Constitución infernal: [prueba 3D local desde la subida de nivel]
 
 Piel dracónica y Teletransportación feérica: [prueba 3D desde el creador](../tests/dnd-fey-dragon-3d-browser.cjs), escritorio 1280×720 y móvil horizontal emulado 844×390. El selector de [Paso brumoso 2014](https://www.dndbeyond.com/spells/2195-misty-step) no cambia de piso, no consume uso al cancelar y rechaza espacios ocupados.
 
-**Piso confirmado: 19 de 72.** Las otras 53 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
+Fortaleza enana y Agilidad de los bajitos: [prueba en partida 3D local](../tests/dnd-grapple-fortitude-3d-browser.cjs), escritorio 1280×720 y horizontal táctil emulado 844×390. Los agarres de escena los confirma el DM; no se agrega una IA de agarres. El escape sigue las [pruebas enfrentadas de combate de 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat#Grappling).
+
+**Piso confirmado: 21 de 72.** Las otras 51 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.

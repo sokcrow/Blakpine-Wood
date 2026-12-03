@@ -255,7 +255,7 @@
   let hitDie=null;
   if(actor.features?.feats?.some(f=>f.id==='dwarven-fortitude')&&actor.hitDice?.available>0&&actor.hp<actor.maxHp&&T.mayHeal(actor)&&
     typeof chooseHitDie==='function'&&chooseHitDie(Object.freeze({sides:actor.hitDice.sides,available:actor.hitDice.available}))===true){
-   const {player,roll,mod,minimum,healed}=B.spendHitDie(actor,{random});
+   const {player,roll,mod,minimum,healed}=B.spendHitDie(actor,{random,dwarvenFortitude:true});
    actor.hp=player.hp;actor.hitDice=player.hitDice;hitDie={roll,mod,minimum,healed};
   }
   consumeTurnResource(next,'actionsUsed',request.actorId);

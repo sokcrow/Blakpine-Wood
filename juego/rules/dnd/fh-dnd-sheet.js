@@ -50,9 +50,11 @@
  function testFlags(actor,kind,id,{advantage=false,disadvantage=false,scene,preventsPoisoned=false}={}){
 
   const armor=rules.armor[actor?.features?.creation?.input?.armorId];
+  const nimbleEscape=kind==='skill'&&scene==='escape-grapple'&&['athletics','acrobatics'].includes(id)&&
+   actor?.conditions?.includes('grappled')===true&&actor.features?.feats?.some(f=>f.id==='squat-nimbleness')===true;
   const noisyArmor=kind==='skill'&&id==='stealth'&&armor?.stealthDisadvantage===true&&
    !(armor.type==='medium'&&actor.features?.feats?.some(f=>f.id==='medium-armor-master'));
-  return {advantage:advantage===true||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
+  return {advantage:advantage===true||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
    disadvantage:disadvantage===true||noisyArmor||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){

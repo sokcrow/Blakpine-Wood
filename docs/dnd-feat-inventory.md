@@ -79,7 +79,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Miedo dracónico (`dragon-fear`) | +1 y saldo de aliento compartido | Rugido alternativo, elegir criaturas, CD con CAR y ciclo de Asustado. |
 | Piel dracónica (`dragon-hide`) | +1 FUE/CON/CAR, CA natural y garras retráctiles | Verificada en 3D local: CA 13 + DES sin armadura, escudo compatible, garras extensibles sin gastar acción. |
 | Alta magia drow (`drow-high-magic`) | Detectar magia a voluntad, Levitar y Disipar magia con saldos | Detección, posición y comprobación real de disipación. |
-| Fortaleza enana (`dwarven-fortitude`) | +1 CON; al usar Esquivar durante un turno ofrece gastar un dado de golpe y curarse | Funciona en práctica por turnos y ataques de criaturas conectados. No amplía las vías manuales de combate. |
+| Fortaleza enana (`dwarven-fortitude`) | +1 CON; al usar Esquivar durante un turno ofrece gastar un dado de golpe y curarse | Verificada en el flujo normal de Rondas y Esquivar en 3D local; mínimo de 1 PG, sin pasar el máximo. |
 | Precisión élfica (`elven-accuracy`) | +1 y repetición efectiva en ataque con ventaja y DES/INT/SAB/CAR | Núcleo en las vías de ataque conectadas; no inventar atributo de golpes sin esa ficha. |
 | Desvanecerse (`fade-away`) | +1 y saldo por descanso | Reacción al recibir daño, Invisibilidad y condiciones de fin. |
 | Teletransportación feérica (`fey-teleportation`) | +1 INT/CAR, silvano y Paso brumoso recuperable en descanso corto o largo | Verificada en 3D local: acción adicional, suelo visible y libre hasta 30 ft en el piso activo. Los pisos no se cruzan por este flujo. |
@@ -88,5 +88,5 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Furia orca (`orcish-fury`) | +1 y recurso por descanso | Dado adicional opcional y reacción tras activar el rasgo racial correspondiente. |
 | Prodigio (`prodigy`) | Habilidad, herramienta, idioma y pericia | Verificada en 3D local, con idioma visible en Estado y D20 para las competencias. |
 | Segunda oportunidad (`second-chance`) | +1 y repetición opcional de ataques de criaturas visibles conectadas | Extender a ataques de conjuro enemigos cuando esas vías tengan posición/visibilidad y flujo de reacción. |
-| Agilidad de los bajitos (`squat-nimbleness`) | +1, habilidad y +5 ft | Ventaja en pruebas pertinentes para liberarse de un agarre. |
+| Agilidad de los bajitos (`squat-nimbleness`) | +1 FUE/DES, Acrobacias o Atletismo, +5 ft y ventaja al escapar de un agarre | Verificada en 3D local. Se requiere la acción; empate conserva el agarre. El DM confirma inicio y fin externos. |
 | Magia de los elfos de los bosques (`wood-elf-magic`) | Truco y lanzamientos de Zancada prodigiosa y Pasar sin rastro | Efectos temporales de velocidad, Sigilo de grupo y rastros. |
