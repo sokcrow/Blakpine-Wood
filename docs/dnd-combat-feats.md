@@ -48,7 +48,7 @@ Una ruta de combate por turnos debe identificar a quien actúa, al objetivo, su 
 
 ## Perforador: dados de arma
 
-Con Tasha (base 2014), el crítico de arma que inflige daño perforante incorpora un dado tirado adicional. No aumenta el máximo base del crítico de Blakpine ni vuelve a sumar el modificador. Después de acertar, en una partida con turnos activos se puede aceptar repetir el menor de los dados **tirados** de ese daño, no uno de los dados fijados al máximo. Se conserva el nuevo resultado incluso si es peor. El coordinador pide confirmación, resuelve una vez y, si se aceptó, registra el uso para ese turno. Los daños de otros tipos y ataques sin la dote siguen sin este efecto. No cambia los conjuros perforantes que todavía no se resuelven en partida. [Resumen del editor de Tasha](https://www.dndbeyond.com/posts/919-no-mean-feat-fifteen-new-feats-from-tashas).
+Con Tasha (base 2014), el crítico de arma que inflige daño perforante incorpora un dado tirado adicional. No aumenta el máximo base del crítico de Blakpine ni vuelve a sumar el modificador. Después de acertar, en una partida con turnos activos se puede aceptar repetir el menor de los dados **tirados** de ese daño, no uno de los dados fijados al máximo. Se conserva el nuevo resultado incluso si es peor. El coordinador pide confirmación, resuelve una vez y, si se aceptó, registra el uso para ese turno. También se ofrece al acertar un ataque de oportunidad perforante en la práctica 3D. Los daños de otros tipos y ataques sin la dote siguen sin este efecto. No cambia los conjuros perforantes que todavía no se resuelven en partida. [Resumen del editor de Tasha](https://www.dndbeyond.com/posts/919-no-mean-feat-fifteen-new-feats-from-tashas).
 
 ## Entrenamiento obtenido al subir de nivel
 

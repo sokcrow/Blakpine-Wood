@@ -7,16 +7,16 @@
 </main>
 <script src="juego/assets/fh-interaction-strings.js?v=20261129-own-stats"></script>
 <script src="juego/assets/fh-safe-lock.js"></script><script src="juego/assets/fh-interaction-radial.js"></script>
-<script src="juego/core/fh-session-coordinator.js?v=20261203-dnd-practice-target"></script>
+<script src="juego/core/fh-session-coordinator.js?v=20261203-dnd-piercer-reaction"></script>
 <script src="juego/assets/fh-dnd-character-strings.js"></script>
 <script src="juego/rules/dnd/fh-dnd-rules.js?v=20261203-dnd-armor-rules"></script><script src="juego/rules/dnd/fh-dnd-sheet.js?v=20261203-dnd-dodge"></script>
 <script src="juego/rules/dnd/fh-dnd-creature-trait-data.js?v=20261202-creature-traits"></script>
 <script src="juego/rules/dnd/fh-dnd-creature-traits.js?v=20261202-dnd-piercer"></script>
 <script src="juego/rules/dnd/fh-dnd-creature-trait-strings.js?v=20261202-creature-combat"></script>
-<script src="juego/rules/dnd/fh-dnd-combat.js?v=20261203-dnd-practice-target"></script><script src="juego/rules/dnd/fh-dnd-strings.js?v=20261130-target-feedback"></script>
+<script src="juego/rules/dnd/fh-dnd-combat.js?v=20261203-dnd-piercer-reaction"></script><script src="juego/rules/dnd/fh-dnd-strings.js?v=20261130-target-feedback"></script>
 <script src="juego/rules/dnd/fh-dnd-combat-overhead-strings.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-combat-overhead.js?v=20261130-target-feedback"></script>
 <script src="juego/rules/dnd/fh-dnd-roll-strings.js?v=20261130-target-feedback"></script><script src="juego/vendor/cannon-es-0.20.0.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-d20-renderer.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-dice-physics.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-roll-ui.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-damage-ui.js?v=20261202-creature-readability"></script>
-<script src="juego/rules/dnd/fh-dnd-engine.js?v=20261203-dnd-practice-target"></script><script>
+<script src="juego/rules/dnd/fh-dnd-engine.js?v=20261203-dnd-piercer-reaction"></script><script>
 const state={dnd:FHDndCombat.initialState(FHDndSheet.createPilot())};
 const base={name:'Eira',hp:32,maxHp:40,temporaryHp:8,armorClass:16};Object.assign(state.dnd.player,base);state.dnd.actors={};
 const session=FHDndEngine.create({document,gameState:state,identity:{characterId:'self',rulesetId:'dnd'},sessionId:'fixture-toggle',
