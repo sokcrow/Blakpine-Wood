@@ -18,7 +18,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null,practiceMap=null,readYaw=()=>null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(event.id==='defensive-duelist'?'¿Usar Duelista defensivo y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
+  random=Math.random,time=null,practiceMap=null,teleportWorld=null,readYaw=()=>null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(event.id==='defensive-duelist'?'¿Usar Duelista defensivo y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -30,7 +30,46 @@
   if(!gameState.dnd)gameState.dnd=combat.initialState();
   if(!combat.validState(gameState.dnd))throw Error('DND_STATE_INVALID');
   const state=gameState.dnd,playerId=identity.characterId;
-  let closed=false,hud=null,clockHud=null,keenMind=null,sequence=0,restWindow=null,stopEncounter=()=>{};
+  let closed=false,hud=null,clockHud=null,keenMind=null,sequence=0,restWindow=null,stopEncounter=()=>{},closeFeyPicker=null;
+  function startFeyStep(){
+   const fey=globalThis.FHDndFeyStep;
+   if(closed||!fey||!teleportWorld||!fey.balance(state.player)?.remaining)return;
+   closeFeyPicker?.();
+   globalThis.FHPlayerMenu?.close?.(false);
+   const world={...teleportWorld,canOccupy:target=>teleportWorld.canOccupy(target)&&!Object.values(state.actors).some(a=>{
+    const p=a.opportunityPractice?.position;
+    return a.hp>0&&p?.floor===target.floor&&Math.hypot(p.x-target.x,p.z-target.z)<.7;
+   })};
+   closeFeyPicker=fey.picker(doc,world,readPlayer,target=>{
+    let plan;
+    try{plan=fey.prepare(state,readPlayer(),target,world);}catch(e){return e.message;}
+    const snapshot={player:state.player,turns:state.creatureTurns,revision:state.revision};
+    let undo=()=>{};
+    try{
+     undo=world.move(target);state.player=plan.player;
+     if(plan.turns)state.creatureTurns=plan.turns;
+     state.revision++;save();
+    }catch{
+     undo();state.player=snapshot.player;state.revision=snapshot.revision;
+     if(snapshot.turns)state.creatureTurns=snapshot.turns;else delete state.creatureTurns;
+     return 'No se pudo guardar el destino; no se gastó el uso.';
+    }
+    time?.action();updateHud();notice('Paso brumoso: cambiaste de posición.',2000);
+    return null;
+   });
+  }
+  function toggleClaws(){
+   const p=state.player;
+   if(closed||!p.features?.feats?.some(f=>f.id==='dragon-hide')||!p.attacks.some(a=>a.id==='dragon-claws'))return;
+   const next={...p,features:{...p.features,dragonClawsExtended:!sheet.dragonClawsExtended(p)}};
+   if(!next.features.dragonClawsExtended&&next.activeAttackId==='dragon-claws'){
+    const fallback=next.attacks.find(a=>a.id!=='dragon-claws');if(!fallback)return;
+    next.activeAttackId=fallback.id;
+   }
+   const revision=state.revision;state.player=next;state.revision++;
+   try{save();}catch{state.player=p;state.revision=revision;notice('No se guardó el cambio de las garras.');}
+   updateHud();
+  }
   const restEligible=()=>!closed&&!state.creatureTurns&&time?.view().mode!=='rounds'&&state.player.classId!=='unassigned'&&state.player.hp>0;
  const hitDieWindow=()=>restEligible()&&restWindow!==null&&restWindow.revision===state.revision&&restWindow.minute===readMinute();
  function commitRest(next,{opening=false}={}){
@@ -209,7 +248,7 @@
    if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
-    for(const balance of balances){const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(balance.key!=='feat:second-chance')row.append(use);capacityDetails.append(row);}
+    for(const balance of balances){if(teleportWorld&&balance.key===globalThis.FHDndFeyStep?.key)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(balance.key!=='feat:second-chance')row.append(use);capacityDetails.append(row);}
    }}
    let restDetails=null;
    if(FT&&capacities&&state.player.classId!=='unassigned'){
@@ -297,7 +336,7 @@
     hud.targetsKey=key;
    }
    hud.select.disabled=closed||targets.length===0;
-   const weapons=state.player.attacks||[],weaponKey=weapons.map(a=>a.id).join('\u0000');
+   const weapons=(state.player.attacks||[]).filter(a=>a.id!=='dragon-claws'||sheet.dragonClawsExtended(state.player)),weaponKey=weapons.map(a=>a.id).join('\u0000');
    if(weaponKey!==hud.weaponKey){
     const options=weapons.map(attack=>{
      const item=doc.createElement('option');
@@ -305,6 +344,12 @@
     });
     hud.weapon.replaceChildren(...options);hud.weaponKey=weaponKey;
    }
+   const extended=sheet.dragonClawsExtended(state.player);
+   hud.claws.textContent=extended?'Retraer garras dracónicas':'Extender garras dracónicas';
+   hud.claws.setAttribute('aria-pressed',String(extended));
+   const fey=globalThis.FHDndFeyStep?.balance(state.player);
+   hud.fey.disabled=closed||!fey?.remaining||!!state.creatureTurns&&!combat.bonusActionAvailable(state,'player');
+   hud.feyBalance.textContent=fey?fey.remaining+' / '+fey.max+' usos · descanso corto o largo':'';
    hud.weapon.value=state.player.activeAttackId;
    hud.weapon.disabled=closed||weapons.length<=1;
    const powerAllowed=combat.canPowerAttack(state.player);
@@ -669,6 +714,9 @@
    const greatWeaponBonus=make('button','dnd-great-weapon-bonus','Atacar de nuevo (acción adicional)');
    greatWeaponBonus.type='button';greatWeaponBonus.title='Maestro de armas a dos manos';
    greatWeaponBonus.onclick=()=>playerAttack(select.value||undefined,'great-weapon');
+   const claws=make('button','','Extender garras dracónicas');
+   claws.type='button';claws.onclick=toggleClaws;
+   if(state.player.features?.feats?.some(f=>f.id==='dragon-hide'))action.append(claws);
    action.append(polearm,greatWeaponBonus,escape,dodgeButton,dodgeStatus);
    const saveRow=make('div','dnd-roll-row'),skillRow=make('div','dnd-roll-row');
    saveRow.append(field(t.saveSelect,saveSelect),saveButton);
@@ -701,6 +749,13 @@
    poisonContext.setAttribute('aria-label','Esta salvación evita quedar Envenenado');
    if(sheet.infernalPoisonSave(state.player,true))tests.append(field('Esta salvación evita quedar Envenenado',poisonContext));
    sidebar.append(action,tests);
+   const fey=make('button','','Paso brumoso · Elegir destino'),feyBalance=make('p','dnd-fey-balance','');
+   fey.type='button';fey.onclick=startFeyStep;
+   if(teleportWorld&&globalThis.FHDndFeyStep?.balance(state.player)){
+    const section=make('details','dnd-sheet-details dnd-fey-step');
+    section.append(make('summary','','Teletransportación feérica'),feyBalance,fey);sidebar.append(section);
+   }
+
    keenMind=globalThis.FHDndKeenMind?.mount({document:doc,host:sidebar,readActor:()=>state.player,
     readClock:()=>time?.view(),readYaw,cycle:()=>globalThis.FHNaturalLight?.daylightCycle,
     scope:[identity.mapId,playerId]});
@@ -742,7 +797,7 @@
    }
    layout.append(stats,sidebar);box.append(title,status,layout);
    weapon.addEventListener('change',()=>{
-    if(closed||!state.player.attacks.some(a=>a.id===weapon.value))return;
+    if(closed||!state.player.attacks.some(a=>a.id===weapon.value)||weapon.value==='dragon-claws'&&!sheet.dragonClawsExtended(state.player))return;
     state.player.activeAttackId=weapon.value;power.checked=false;
     state.revision++;try{save();}catch(error){console.error('[DnD] Guardado de arma:',error);}
     updateHud();
@@ -754,7 +809,7 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,claws,fey,feyBalance,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
@@ -769,7 +824,7 @@
    rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
-   close(){if(closed)return;closed=true;session.close();
+   close(){if(closed)return;closed=true;closeFeyPicker?.();session.close();
     detachFocus?.();stopEncounter();
     for(const ui of publicRolls.values())ui.close();publicRolls.clear();
     targetFeedback?.close();

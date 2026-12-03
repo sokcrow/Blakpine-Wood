@@ -126,6 +126,7 @@
   return !!weapon&&bonusActionAvailable(state,'player')&&t.actionsUsed?.includes('player')===true&&t.polearmPrimary===weapon;
  }
  function attackProfile(actor,{attackMode,state}={}){
+  if(actor?.activeAttackId==='dragon-claws'&&!sheet.dragonClawsExtended(actor))throw Error('DND_ATTACK_INVALID');
   if(attackMode==='polearm-butt'){
    if(!sheet.valid(actor)||!canPolearmFollowup(actor,state))throw Error('DND_BONUS_ACTION_UNAVAILABLE');
    const profile=sheet.attack(actor);

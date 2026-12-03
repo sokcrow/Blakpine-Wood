@@ -1,0 +1,61 @@
+/* Paso brumoso del Alto Elfo (Teletransportación feérica, D&D 2014). */
+(function(root,factory){
+ const node=typeof module==='object'&&module.exports;
+ const api=factory(node?require('./fh-dnd-capacities.js'):root.FHDndCapacities,
+  node?require('./fh-dnd-combat.js'):root.FHDndCombat);
+ if(node)module.exports=api;else root.FHDndFeyStep=api;
+})(globalThis,function(C,B){
+ 'use strict';
+ const key='feat:fey-teleportation:misty-step',range=30*.3048;
+ const balance=actor=>C.balances(actor).find(r=>r.key===key);
+ const point=p=>p&&Number.isInteger(p.floor)&&Number.isFinite(p.x)&&Number.isFinite(p.z);
+ function reason(state,from,to,world){
+  const p=state.player;
+  if(!balance(p)?.remaining)return 'No queda un uso de Paso brumoso. Se recupera con un descanso.';
+  if(!point(from)||from.inactive||from.inElevator||from.sleeping||from.anchored||p.hp<=0||
+   p.conditions?.some(c=>['blinded','incapacitated','paralyzed','stunned','petrified','unconscious','silenced'].includes(c)))
+   return 'No puedes lanzar Paso brumoso en esta situación.';
+  if(state.creatureTurns&&!B.bonusActionAvailable(state,'player'))return 'No tienes una acción adicional disponible en tu turno.';
+  if(!point(to)||to.floor!==from.floor)return 'Elige suelo del piso que estás jugando.';
+  const distance=Math.hypot(to.x-from.x,to.z-from.z);
+  if(distance<.10||distance>range+1e-7)return 'Elige otro punto a no más de 30 ft.';
+  if(!world?.canSee(from,to))return 'No puedes ver el destino.';
+  if(!world?.canOccupy(to))return 'El destino está ocupado o no tiene suelo libre.';
+  return null;
+ }
+ function prepare(state,from,to,world){
+  const error=reason(state,from,to,world);if(error)throw Error(error);
+  const player=C.spend(state.player,key);delete player.webRestraint;
+  const turns=state.creatureTurns?{...state.creatureTurns,bonusActionsUsed:[...(state.creatureTurns.bonusActionsUsed||[]),'player']}:null;
+  return {player,turns};
+ }
+ function picker(doc,world,readFrom,tryDestination){
+  const el=(tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
+  const overlay=el('div');overlay.className='dnd-fey-picker';overlay.style.cssText='position:fixed;inset:0;z-index:99999;touch-action:none;cursor:crosshair';
+  overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Destino de Paso brumoso');
+  const bar=el('div');bar.style.cssText='position:absolute;inset:auto 0 0;background:#161b2b;color:white;padding:8px 12px max(8px,env(safe-area-inset-bottom));cursor:default';
+  const message=el('p','Toca un punto visible y libre, a no más de 30 ft.');message.setAttribute('role','status');
+  const quick=el('div');quick.style.cssText='display:flex;gap:4px;flex-wrap:wrap';
+  const prior=doc.activeElement;
+  const close=()=>{if(!overlay.isConnected)return;doc.removeEventListener('keydown',escape,true);overlay.remove();prior?.focus?.();};
+  const escape=e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();}};
+  function choose(to){
+   if(!to){message.textContent='No seleccionaste suelo.';return;}
+   const error=tryDestination(to);
+   if(error)message.textContent=error;else close();
+  }
+  const button=(text,run)=>{const e=el('button',text);e.type='button';e.style.minHeight='44px';e.onclick=run;return e;};
+  for(const [name,x,z]of [['arriba',0,-1],['derecha',1,0],['abajo',0,1],['izquierda',-1,0]]){
+   quick.append(button('5 ft '+name+' en el plano',()=>{
+    const at=readFrom();choose({floor:at.floor,x:at.x+x*1.524,z:at.z+z*1.524});
+   }));
+  }
+  const cancel=button('Cancelar Paso brumoso',close);
+  bar.append(message,quick,cancel);overlay.append(bar);
+  overlay.onclick=e=>{if(e.target===overlay)choose(world.pick(e.clientX,e.clientY));};
+  for(const name of ['pointerdown','pointerup','click','wheel','touchstart','touchend'])overlay.addEventListener(name,e=>e.stopPropagation());
+  doc.addEventListener('keydown',escape,true);doc.body.append(overlay);cancel.focus();
+  return close;
+ }
+ return Object.freeze({key,balance,reason,prepare,picker});
+});
