@@ -188,9 +188,9 @@
   if(!ignoreResistance&&([...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
   if((target.vulnerabilities||[]).includes(type))amount*=2;return amount;
  }
- function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,random=Math.random}={}){
+ function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,preventsPoisoned=false,random=Math.random}={}){
   if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
-  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||flags.disadvantage||ability==='dex'&&sheet.restrained(target),dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
+  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||flags.disadvantage||ability==='dex'&&sheet.restrained(target),dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
   const roll=dice.length===1?dice[0]:adv?Math.max(...dice):Math.min(...dice),bonus=sheet.valid(target)?sheet.bonus(target,'save',ability):target.saveBonuses?.[ability]??rules.modifier(target.abilities[ability]);
   let success=roll+bonus>=dc,legendaryUsed=false;
   if(!success&&(legendaryResistance||traits?.remaining(target,'legendary-resistance')>0&&typeof chooseLegendary==='function'&&chooseLegendary({roll,total:roll+bonus,dc,remaining:traits.remaining(target,'legendary-resistance')})===true)){if(!traits?.get(target,'legendary-resistance'))throw Error('DND_TRAIT_INVALID');traits.use(target,'legendary-resistance');success=true;legendaryUsed=true;}

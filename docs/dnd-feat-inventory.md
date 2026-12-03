@@ -24,7 +24,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Experto en armaduras pesadas (`heavily-armored`) | +1 FUE y competencia en pesada | Verificada al subir de nivel y en 3D local: cota de malla y requisito de competencia media. |
 | Maestro de armaduras pesadas (`heavy-armor-master`) | +1 FUE y reducción de 3 en daño contundente, perforante o cortante de ataques no mágicos con armadura pesada | El daño ambiental, los conjuros y los ataques mágicos no obtienen la reducción. |
 | Líder inspirador (`inspiring-leader`) | Requisito CAR 13 | Duración, aliados, PG temporales y límite de beneficio por descanso para cada objetivo. |
-| Mente aguda (`keen-mind`) | +1 INT | Norte, tiempo hasta amanecer/ocaso y recuerdo dentro de un mes, sin inventar datos del mapa. |
+| Mente aguda (`keen-mind`) | +1 INT, norte relativo a la vista, próximos amanecer/ocaso y registro del último mes | Verificada en 3D local. El DM define el norte del plano; los horarios salen del ciclo de iluminación de la partida. |
 | Experto en armaduras ligeras (`lightly-armored`) | +1 FUE/DES y competencia ligera | Verificada al subir de nivel y en 3D local: cuero, sin escudo. |
 | Lingüista (`linguist`) | +1 INT y tres idiomas; creación, registro y resolución de cifrados en la mesa local | El DM confirma enseñanza o magia. No se comparte el original entre navegadores ni se sincroniza con campaña online. |
 | Afortunado (`lucky`) | Tres usos por descanso largo | Ofrecer antes del resultado, tirar d20 adicional y permitir elegir para ataque, prueba, salvación o ataque recibido. |
@@ -84,7 +84,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Desvanecerse (`fade-away`) | +1 y saldo por descanso | Reacción al recibir daño, Invisibilidad y condiciones de fin. |
 | Teletransportación feérica (`fey-teleportation`) | +1, silvano y Paso brumoso con saldo | Desplazamiento legal y visible sobre el mapa. |
 | Llamas de Phlegethos (`flames-phlegethos`) | +1 INT/CAR | Opción de repetir unos de daño de fuego de conjuro, duración y represalia del aura. |
-| Constitución infernal (`infernal-constitution`) | +1 CON, resistencias al frío y veneno | Ventaja contra adquirir el estado Envenenado. |
+| Constitución infernal (`infernal-constitution`) | +1 CON, resistencias al frío y veneno y ventaja al salvar contra quedar Envenenado | Verificada en 3D local. La resistencia mitiga daño; la ventaja no se aplica a una tirada por solo recibir daño de veneno. |
 | Furia orca (`orcish-fury`) | +1 y recurso por descanso | Dado adicional opcional y reacción tras activar el rasgo racial correspondiente. |
 | Prodigio (`prodigy`) | Habilidad, herramienta, idioma y pericia | Verificada en 3D local, con idioma visible en Estado y D20 para las competencias. |
 | Segunda oportunidad (`second-chance`) | +1 y repetición opcional de ataques de criaturas visibles conectadas | Extender a ataques de conjuro enemigos cuando esas vías tengan posición/visibilidad y flujo de reacción. |

@@ -15,10 +15,11 @@
  const PORTALS=new Set(['window','door','peephole_door','door_electronic','electronic_door']);
  const OUTER_BOUNDARIES=new Set([...WALLS,...PORTALS]);
  const transparentDoor=(item,resolve)=>!!(resolve?.(item)??(item.transparent===true||['glass','storefront'].includes(item.variant)));
+ const daylightCycle=Object.freeze({sunrise:342,sunset:1152});
  function lightAt(minutes){
   const h=((finite(minutes,480)%1440)+1440)%1440/60;
-  const rise=smooth((h-5.7)/3.5);
-  const set=smooth((19.2-h)/3.2);
+  const rise=smooth((h-daylightCycle.sunrise/60)/3.5);
+  const set=smooth((daylightCycle.sunset/60-h)/3.2);
   const sun=rise*set;
   // La luna tiene una fracción de la potencia máxima solar, sin simular fases todavía.
   const moon=.13*(1-smooth((h-5.6)/1.7))+
@@ -259,5 +260,5 @@
    dispose:()=>{atlasMasks.clear();atlasCanvas.clear();atlasSignature.clear()},
    access:()=>atlasMasks.get(current)||null};
  }
- return Object.freeze({lightAt,sightStrength,naturalVisionRadius,isBasement,computeAccess,createRuntime});
+ return Object.freeze({daylightCycle,lightAt,sightStrength,naturalVisionRadius,isBasement,computeAccess,createRuntime});
 });

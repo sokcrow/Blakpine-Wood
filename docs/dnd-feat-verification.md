@@ -19,6 +19,8 @@
 | Hábil | Tres elecciones distintas que pueden mezclar habilidades y herramientas. Se probaron Medicina (+2), herrería con FUE (+5) y carpintería con INT (+3), sin añadir equipo. |
 | Observador | +1 INT o SAB, +5 a Percepción e Investigación pasivas; lee labios sin tirada si ve la boca hablando y conoce el idioma. |
 | Actor | +1 CAR y ventaja en Engaño/Interpretación al hacerse pasar por otra persona; registra voces y sonidos escuchados durante al menos un minuto y resuelve Engaño contra Perspicacia del oyente, con empate sin cambio. |
+| Mente aguda | +1 INT; norte relativo a la vista con referencia del mapa confirmada por el DM; próximos amanecer y ocaso calculados del ciclo real de la partida; registro local que recupera recuerdos del último mes. |
+| Constitución infernal | +1 CON; resistencia a frío y veneno, preservando la resistencia racial al fuego; ventaja al marcar una salvación para evitar el estado Envenenado, no al salvar contra solo daño de veneno. |
 
 Pruebas de Dureza, Resistente y Experto en habilidades: [partida local 3D](../tests/dnd-passive-feats-3d-browser.cjs), escritorio 1280×720 y táctil horizontal emulado 844×390. Reglas de [D&D Beyond, entradas Legacy](https://www.dndbeyond.com/feats).
 
@@ -28,4 +30,6 @@ Prodigio y Hábil: [pruebas desde el creador hasta el D20 local en 3D](../tests/
 
 Observador y Actor: [escenas 3D locales](../tests/dnd-scene-feats-3d-browser.cjs), escritorio 1280×720 y móvil horizontal emulado 844×390. El DM confirma las condiciones de escena. Las imitaciones se guardan en el navegador de ese personaje, sin audio ni sincronización. Referencia de [pruebas enfrentadas de 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/using-ability-scores#Contests).
 
-**Piso confirmado: 15 de 72.** Las otras 57 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
+Mente aguda y Constitución infernal: [prueba 3D local desde la subida de nivel](../tests/dnd-keen-infernal-3d-browser.cjs), escritorio 1280×720 y móvil horizontal emulado 844×390. Mente aguda conserva orientación y recuerdos en ese navegador y mapa; no extrae automáticamente el diálogo de la mesa. Constitución infernal usa las defensas comunes en ataques y una salvación de jugador con contexto indicado por el DM; no automatiza todos los efectos de veneno del bestiario.
+
+**Piso confirmado: 17 de 72.** Las otras 55 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
