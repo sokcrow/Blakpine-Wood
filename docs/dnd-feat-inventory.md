@@ -8,7 +8,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 
 | Dote | Implementado | Pendiente o alcance |
 | --- | --- | --- |
-| Actor (`actor`) | +1 CAR y ventaja contextual en Engaño/Interpretación | Condiciones de imitación de voz, duración de estudio y adjudicación de identidad. |
+| Actor (`actor`) | +1 CAR, ventaja contextual en Engaño/Interpretación, registro de voces y sonidos y prueba enfrentada de imitación | Verificada en 3D local. El DM confirma 60 s de escucha y define al oyente. Sin grabaciones. |
 | Alerta (`alert`) | +5 iniciativa en ficha | Motor de iniciativa/sorpresa; quitar ventaja concedida solo por atacante no visto. |
 | Atleta (`athlete`) | +1 FUE o DES | Costo de levantarse, escalada y carrera corta para saltar; la verticalidad sigue fuera de alcance. |
 | Cargador (`charger`) | Ficha y requisitos | Detectar carrera recta tras Correr; ataque o empujón como acción adicional. |
@@ -35,7 +35,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Móvil (`mobile`) | +10 ft en ficha y cálculo del reloj | Correr en terreno difícil y evitar oportunidad de quienes atacaste cuerpo a cuerpo. |
 | Experto en armaduras medias (`moderately-armored`) | +1 FUE/DES, armadura intermedia y escudos | Verificada al subir de nivel y en 3D local: coraza, escudo y requisito de competencia ligera. |
 | Combatiente montado (`mounted-combatant`) | Ficha y requisitos | Monturas, ventaja por tamaño, desviar ataques y protección en salvaciones DES. |
-| Observador (`observant`) | +1 INT/SAB y +5 a Percepción e Investigación pasivas | Adjudicar lectura de labios con visibilidad e idioma comprensible. |
+| Observador (`observant`) | +1 INT/SAB, +5 a Percepción e Investigación pasivas y lectura de labios sin tirada | Verificada en 3D local. El DM confirma visibilidad e idioma y revela lo dicho. |
 | Maestro de armas de asta (`polearm-master`) | Oportunidad al entrar en alcance; golpe de acción adicional con el extremo del arma (1d4 contundente) tras Atacar con arma compatible, en práctica 3D | Conexión a enemigos de campaña. |
 | Resistente (`resilient`) | +1 y competencia de la salvación elegida | Verificada en 3D local: +1 al atributo y bono en la salvación elegida. |
 | Lanzador ritual (`ritual-caster`) | Clase y dos rituales iniciales con acceso ritual | Copiar rituales válidos, límites de nivel, coste/tiempo y resolución compleja. |

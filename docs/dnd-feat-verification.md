@@ -17,6 +17,8 @@
 | Maestro de armas | +1 DES y cuatro competencias distintas al subir a nivel 4, sin recibir objetos. La misma tirada de lanza que empata CA 10 sin dote supera la CA con el +2 de competencia. [Prueba 3D](../tests/dnd-weapon-training-3d-browser.cjs), escritorio y móvil horizontal emulado. |
 | Prodigio | Competencia en Medicina y cocina, pericia en Atletismo y Dracónico visible en Estado. La tirada usa +7 en Atletismo, +2 en Medicina y +3 con cocina e INT en la ficha de prueba. |
 | Hábil | Tres elecciones distintas que pueden mezclar habilidades y herramientas. Se probaron Medicina (+2), herrería con FUE (+5) y carpintería con INT (+3), sin añadir equipo. |
+| Observador | +1 INT o SAB, +5 a Percepción e Investigación pasivas; lee labios sin tirada si ve la boca hablando y conoce el idioma. |
+| Actor | +1 CAR y ventaja en Engaño/Interpretación al hacerse pasar por otra persona; registra voces y sonidos escuchados durante al menos un minuto y resuelve Engaño contra Perspicacia del oyente, con empate sin cambio. |
 
 Pruebas de Dureza, Resistente y Experto en habilidades: [partida local 3D](../tests/dnd-passive-feats-3d-browser.cjs), escritorio 1280×720 y táctil horizontal emulado 844×390. Reglas de [D&D Beyond, entradas Legacy](https://www.dndbeyond.com/feats).
 
@@ -24,4 +26,6 @@ Pruebas de las tres competencias de armadura: [subir de nivel, equipar y entrar 
 
 Prodigio y Hábil: [pruebas desde el creador hasta el D20 local en 3D](../tests/dnd-proficiency-feats-3d-browser.cjs), escritorio 1280×720 y móvil horizontal emulado 844×390. El DM confirma acceso a la herramienta y elige característica y CD; el juego usa la competencia de esa herramienta sin duplicarla ni conceder objetos, según [Equipo, reglas básicas de 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/equipment#Tools).
 
-**Piso confirmado: 13 de 72.** Las otras 59 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
+Observador y Actor: [escenas 3D locales](../tests/dnd-scene-feats-3d-browser.cjs), escritorio 1280×720 y móvil horizontal emulado 844×390. El DM confirma las condiciones de escena. Las imitaciones se guardan en el navegador de ese personaje, sin audio ni sincronización. Referencia de [pruebas enfrentadas de 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/using-ability-scores#Contests).
+
+**Piso confirmado: 15 de 72.** Las otras 57 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
