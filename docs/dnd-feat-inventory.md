@@ -14,7 +14,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Duelista defensivo (`defensive-duelist`) | Requisito DES 13; reacción opcional con arma sutil empuñada y competente, suma competencia a CA solo frente a ese impacto cuerpo a cuerpo | Conectada a ataques de criaturas que resuelve la partida; conjuros enemigos cuerpo a cuerpo y variantes de ataque sin clasificación todavía manuales. |
 | Combatiente con dos armas (`dual-wielder`) | Ficha y requisitos | CA con dos armas equipadas, armas no ligeras y desenfundar/guardar ambas. |
 | Explorador de mazmorras (`dungeon-delver`) | Ficha y requisitos | Búsqueda de puertas secretas, salvaciones y daño de trampas, excepción de ritmo de viaje. |
-| Duro (`durable`) | +1 CON | Aplicar mínimo de recuperación a cada dado gastado en un descanso. |
+| Duro (`durable`) | +1 CON y mínimo de curación en cada dado de golpe que se gasta tras confirmar descanso corto | Solo usa dados disponibles; no excede los PG máximos. El DM confirma el descanso. |
 | Adepto elemental (`elemental-adept`) | Conjuros automáticos: 1 cuenta como 2 e ignora resistencia del tipo seleccionado | Expandir con los conjuros que aún son manuales y conservar inmunidad. |
 | Apresador (`grappler`) | Requisito FUE 13 | Agarre con origen, ventaja contra criatura agarrada y acción de inmovilizar a ambas. |
 | Maestro de armas a dos manos (`great-weapon-master`) | Ficha y requisitos | Opción −5/+10 con arma pesada competente, ataque adicional por crítico o reducir a 0. |

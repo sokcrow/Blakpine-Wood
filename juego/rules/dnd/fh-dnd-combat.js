@@ -110,6 +110,21 @@
   const absorbed=Math.min(temporaryHp,amount),hpDamage=Math.min(target.hp,amount-absorbed);
   return Object.freeze({hp:target.hp-hpDamage,temporaryHp:temporaryHp-absorbed,absorbed,hpDamage});
  }
+ function spendHitDie(target,{random=Math.random}={}){
+  if(!sheet.valid(target)||target.classId==='unassigned'||target.hp===0||target.hp===target.maxHp||!target.hitDice.available||traits?.mayHeal(target)===false)
+   throw Error('DND_HIT_DIE_UNAVAILABLE');
+  const roll=rollDie(target.hitDice.sides,random),mod=rules.modifier(target.abilities.con);
+  const minimum=hasFeat(target,'durable')?Math.max(2,2*mod):0;
+  const total=Math.max(minimum,roll+mod),healed=Math.min(total,target.maxHp-target.hp);
+  const player={...target,hp:target.hp+healed,hitDice:{...target.hitDice,available:target.hitDice.available-1}};
+  return {player,roll,mod,minimum,healed};
+ }
+ function longRestVitals(target){
+  if(!sheet.valid(target)||target.classId==='unassigned'||target.hp===0)throw Error('DND_REST_UNAVAILABLE');
+  const dice=target.hitDice,count=Math.max(1,Math.floor(dice.total/2));
+  return {...target,hp:traits?.mayHeal(target)===false?target.hp:target.maxHp,
+   hitDice:{...dice,available:Math.min(dice.total,dice.available+count)}};
+ }
  function mitigateDamage(target,raw,type,{magical=false,silvered=false,adamantine=false,spell=false,attack=false,good=false,ignoreResistance=false}={}){
   if(!integer(raw,0,1000000)||!damageTypes.includes(type))throw Error('DND_DAMAGE_INVALID');
   const conditional=(list)=>list.some(rule=>{
@@ -218,5 +233,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,movementSpeed,attackProfile,absorbDamage,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,movementSpeed,attackProfile,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });
