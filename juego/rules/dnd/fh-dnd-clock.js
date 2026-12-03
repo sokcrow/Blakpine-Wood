@@ -44,7 +44,7 @@
    minute:()=>weather.absoluteMinute(gameState.clock)
   });
  }
- function mount({clock,host,document:doc,text}={}){
+ function mount({clock,host,document:doc,text,onMode=mode=>clock.setMode(mode),onRound=()=>clock.endRound()}={}){
   if(!clock||!host||!doc||!text)return null;
   const box=doc.createElement('section'),title=doc.createElement('h4'),
    status=doc.createElement('output'),help=doc.createElement('p'),
@@ -59,9 +59,9 @@
   const add=(label,action,kind)=>{const button=doc.createElement('button');button.type='button';
    button.textContent=label;button.style.minHeight='44px';button.addEventListener('click',()=>{action();update();});
    (kind==='wait'?waits:kind==='end'?box:modes).append(button);buttons.push({button,kind});};
-  add(text.exploration,()=>clock.setMode('exploration'),'exploration');
-  add(text.rounds,()=>clock.setMode('rounds'),'rounds');
-  add(text.endRound,()=>clock.endRound(),'end');
+  add(text.exploration,()=>onMode('exploration'),'exploration');
+  add(text.rounds,()=>onMode('rounds'),'rounds');
+  add(text.endRound,onRound,'end');
   for(const minutes of [1,10,60,480])add(text.wait(minutes),()=>clock.wait(minutes),'wait');
   function update(){const value=clock.view();status.textContent=text.status(value);
    for(const {button,kind}of buttons)button.disabled=kind==='wait'?value.mode==='rounds':
