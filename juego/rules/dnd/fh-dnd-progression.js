@@ -16,7 +16,26 @@
  function toolSlots(classId){return classId==='artificer'?[artis]:classId==='bard'?[instruments,instruments,instruments]:classId==='monk'?[[...artis,...instruments]]:[];}
  function baseTools(input,validate=false){if(!input.progression)return [];const fixed=input.classId==='artificer'?['thieves','tinkers']:input.classId==='rogue'?['thieves']:input.classId==='druid'?['herbalism']:[],selected=input.progression.choices?.tools||[],slots=toolSlots(input.classId);
   if(validate&&(selected.length!==slots.length||new Set(selected).size!==selected.length||!selected.every((id,i)=>slots[i].includes(id)&&!fixed.includes(id))))fail('DND_CLASS_CHOICES');return [...fixed,...selected.filter((id,i)=>slots[i]?.includes(id))];}
- function training(input){const sub=subclass(input);return sub?.armor||[];}
+ function training(input,at=level(input)){const sub=subclass(input);return sub&&sub.minLevel<=at?sub.armor||[]:[];}
+ // Proyecta solo opciones de equipo; apply verifica de nuevo todas las decisiones de progresión.
+ function equipmentGrants(input,race,at=level(input)){
+  const armor=[],weapons=[];if(!race)return {armor,weapons};
+  const grant=(selection,n)=>{
+   const def=selection&&own(F.catalog,selection.id);
+   if(!def?.armor&&!def?.weaponCount)return;
+   try{
+    const f=F.resolve(selection,{race,classId:input.classId,level:n,scores:input.abilities||{},armor:[...training(input,n),...armor]});
+    if(f.armor)armor.push(...f.armor);
+    if(f.weapons)weapons.push(...f.weapons);
+   }catch{/* Una selección incompleta no habilita equipos. */}
+  };
+  for(const selection of (input.featSelections||[]).slice(0,race.featSlots||0))grant(selection,1);
+  for(const n of asiLevels(input.classId,Math.min(at,level(input)))){
+   const advancement=input.progression?.advancements?.[n];
+   if(advancement?.kind==='feat')grant(advancement.feat,n);
+  }
+  return {armor:[...new Set(armor)],weapons:[...new Set(weapons)]};
+ }
  function spells(classId,maxLevel,sub=null){return Object.values(D.spells).filter(s=>s.level<=maxLevel&&(s.classes.includes(classId)||sub?.expandedSpells?.some(e=>canonical(e.id)===s.id)||sub?.id==='divine-soul'&&s.classes.includes('cleric')||['eldritch-knight','arcane-trickster'].includes(sub?.id)&&s.classes.includes('wizard')||classId==='artificer'&&(s.level===0?F.cantripLists.artificer:F.spellLists.artificer).includes(s.id)));}
  function magic(classId,l,scores,sub=null){const table=row(classId,l),third=['eldritch-knight','arcane-trickster'].includes(sub?.id),casting=third?{...D.levels.wizard[Math.ceil(l/3)].casting,cantrips_known:(classId==='rogue'?3:2)+(l>=10?1:0),spells_known:3+[4,7,8,10,11,13,14,16,19,20].filter(n=>l>=n).length}:table.casting;if(!casting||!Object.keys(casting).some(k=>k.startsWith('spell_slots')&&casting[k]>0))return null;const ability=third?'int':castAbility[classId],slots={};for(let n=1;n<=9;n++)if(casting['spell_slots_level_'+n]>0)slots[n]=casting['spell_slots_level_'+n];const maxLevel=Math.max(0,...Object.keys(slots).map(Number)),prepared=['artificer','cleric','druid','paladin','wizard'].includes(classId);return {ability,slots,maxLevel,cantrips:casting.cantrips_known||0,known:casting.spells_known||0,prepared:prepared?Math.max(1,R.modifier(scores[ability])+(classId==='artificer'||classId==='paladin'?Math.floor(l/2):l)):0,book:classId==='wizard'?6+2*(l-1):0,third,pact:classId==='warlock',bonusSpells:(sub?.bonusSpells||[]).filter(s=>s.level<=l)};}
  function validateList(ids,number,allowed){if(!Array.isArray(ids)||ids.length!==number||new Set(ids).size!==ids.length||!ids.every(id=>allowed.includes(id)))fail('DND_CLASS_SPELLS');return ids;}
@@ -26,7 +45,7 @@
   const l=config.level,sub=subclass(input,true),choices=config.choices||{},scores={...p.abilities},feats=[...(p.features.feats||[])],expected=asiLevels(p.classId,l),chosen=config.advancements||{};
   if(Object.keys(chosen).some(n=>!expected.includes(Number(n))))fail('DND_PROGRESSION_ASI');
   for(const n of expected){const c=chosen[n];if(!c)fail('DND_PROGRESSION_ASI');if(c.kind==='asi'){if(!Array.isArray(c.abilities)||c.abilities.length!==2||!c.abilities.every(id=>R.abilities.includes(id)))fail('DND_PROGRESSION_ASI');for(const id of c.abilities){if(scores[id]>=20)fail('DND_PROGRESSION_ASI');scores[id]++;}}
-   else if(c.kind==='feat'){if(feats.some(f=>f.id===c.feat?.id&&(!F.catalog[f.id]?.repeatable||f.element===c.feat?.choices?.element))||p.features.backgroundFeats?.some(f=>f.id===c.feat?.id))fail('DND_FEAT_DUPLICATE');const f=F.resolve(c.feat,{race:p.features.race,classId:p.classId,level:n,hasSpellcasting:['eldritch-knight','arcane-trickster'].includes(sub?.id),armor:training(input),scores,skills:p.skillProficiencies,expertise:p.expertise,tools:p.tools,languages:p.languages});feats.push({...f,gainedAt:n});for(const [id,v]of Object.entries(f.bonuses))scores[id]+=v;p.skillProficiencies.push(...f.skills);p.expertise.push(...f.expertise);p.tools.push(...f.tools);p.languages.push(...f.languages);p.saveProficiencies=[...new Set([...p.saveProficiencies,...(f.saves||[])])];p.features.race.armor=[...new Set([...p.features.race.armor,...(f.armor||[])])];p.features.race.weapons=[...new Set([...p.features.race.weapons,...(f.weapons||[])])];if(f.naturalArmor)p.features.race.naturalArmor=copy(f.naturalArmor);if(f.naturalAttack)p.attacks.push({id:f.naturalAttack.id,name:text.weaponNames?.[f.naturalAttack.id]||text.weaponNames?.unarmed||f.naturalAttack.id,ability:f.naturalAttack.ability,damageDie:f.naturalAttack.die,damageCount:1,damageType:f.naturalAttack.type,rangeFt:5,proficient:true,natural:true});p.features.race.resistances=[...new Set([...p.features.race.resistances,...f.resistances])];}
+   else if(c.kind==='feat'){if(feats.some(f=>f.id===c.feat?.id&&(!F.catalog[f.id]?.repeatable||f.element===c.feat?.choices?.element))||p.features.backgroundFeats?.some(f=>f.id===c.feat?.id))fail('DND_FEAT_DUPLICATE');const f=F.resolve(c.feat,{race:p.features.race,classId:p.classId,level:n,hasSpellcasting:['eldritch-knight','arcane-trickster'].includes(sub?.id),armor:training(input,n),scores,skills:p.skillProficiencies,expertise:p.expertise,tools:p.tools,languages:p.languages});feats.push({...f,gainedAt:n});for(const [id,v]of Object.entries(f.bonuses))scores[id]+=v;p.skillProficiencies.push(...f.skills);p.expertise.push(...f.expertise);p.tools.push(...f.tools);p.languages.push(...f.languages);p.saveProficiencies=[...new Set([...p.saveProficiencies,...(f.saves||[])])];p.features.race.armor=[...new Set([...p.features.race.armor,...(f.armor||[])])];p.features.race.weapons=[...new Set([...p.features.race.weapons,...(f.weapons||[])])];if(f.naturalArmor)p.features.race.naturalArmor=copy(f.naturalArmor);if(f.naturalAttack)p.attacks.push({id:f.naturalAttack.id,name:text.weaponNames?.[f.naturalAttack.id]||text.weaponNames?.unarmed||f.naturalAttack.id,ability:f.naturalAttack.ability,damageDie:f.naturalAttack.die,damageCount:1,damageType:f.naturalAttack.type,rangeFt:5,proficient:true,natural:true});p.features.race.resistances=[...new Set([...p.features.race.resistances,...f.resistances])];}
    else fail('DND_PROGRESSION_ASI');
   }
   if(p.classId==='barbarian'&&l===20){scores.str=Math.min(24,scores.str+4);scores.con=Math.min(24,scores.con+4);}
@@ -64,6 +83,12 @@
   const hpFeat=feats.reduce((n,f)=>n+(f.hpPerLevel||0),0),extra=(p.features.race.hpPerLevel||0)+(p.features.background?.hpPerLevel||0)+hpFeat+(sub?.hpPerLevel||0);
   const hd=R.playerHitDice({classId:p.classId,level:l,constitution:scores.con,method:config.hpMethod||'fixed',rolls:config.hpRolls||[],extraPerLevel:extra});
   p.level=l;p.abilities=scores;p.maxHp=hd.hp;p.hp=hd.hp;p.hitDice={sides:hd.sides,total:l,available:l};
+  const armor=own(R.armor,input.armorId),trained=[...(R.classes[p.classId]?.armor||[]),...(p.features.race.armor||[]),...training(input,l)];
+  if(!armor||armor.type!=='none'&&!trained.includes(armor.type)||input.shield&&!trained.includes('shield'))fail('DND_ARMOR_TRAINING');
+  const featWeapons=new Set(feats.flatMap(f=>f.weapons||[]));
+  for(const attack of p.attacks)if(featWeapons.has(attack.id))attack.proficient=true;
+  if(!p.inventory&&p.attacks.find(attack=>attack.id===p.activeAttackId)?.proficient===false)fail('DND_WEAPON_UNKNOWN');
+
   p.speedFt=base.speedFt+(optional.includes('deft-explorer')&&l>=6?5:0)+(p.classId==='barbarian'&&l>=5&&R.armor[input.armorId].type!=='heavy'?10:0)+(p.classId==='monk'&&input.armorId==='none'&&!input.shield?table.specific.unarmored_movement||0:0)+feats.filter(f=>f.gainedAt).reduce((n,f)=>n+(f.speedFt||0),0);
   const ac=R.armorClass({mode:input.defenseMode==='draconic'?'mage-armor':input.defenseMode==='racial'?'natural':input.defenseMode,armorId:input.armorId,dexterity:scores.dex,constitution:scores.con,wisdom:scores.wis,shield:input.shield,base:p.features.race.naturalArmor?.base||10});
   if(input.defenseMode==='racial'){const nat=p.features.race.naturalArmor;if(!nat)fail('DND_BUILD_DEFENSE_INVALID');ac.value=nat.base+(nat.dex?R.modifier(scores.dex):0)+(input.shield?2:0);}if(p.features.race.naturalArmor?.always)ac.value=p.features.race.naturalArmor.base+(input.shield?2:0);
@@ -95,5 +120,5 @@
  retained('cantrips',versatileCantrip?1:0);retained('spellbook');retained('secrets');retained('spells',level(input)-character.level);retained('metamagic',asi&&opt.includes('sorcerous-versatility')?1:0);
  for(const [n,id]of Object.entries(before.arcanum||{}))if(after.arcanum?.[n]!==id&&!(asi&&opt.includes('eldritch-versatility')&&level(input)>=16))fail('DND_CLASS_CHOICES');
  const next=apply(prior.base,input,text);if(character.inventory)next.inventory=copy(character.inventory);next.hp=Math.max(0,next.maxHp-(character.maxHp-character.hp));next.temporaryHp=character.temporaryHp;next.conditions=copy(character.conditions);next.exhaustion=character.exhaustion;next.deathSaves=copy(character.deathSaves);next.hitDice.available=Math.min(next.hitDice.total,character.hitDice.available+next.level-character.level);const carried=C.carry(character,next);next.features=carried.features;next.spellcasting=carried.spellcasting;if(!S.valid(next))fail('DND_PROGRESSION_INVALID');return next;}
- return Object.freeze({initial,level,row,asiLevels,subclass,toolSlots,baseTools,training,spells,magic,apply,advance,canonical,invocations,optionalFeatures,optionalOptions});
+ return Object.freeze({initial,level,row,asiLevels,subclass,toolSlots,baseTools,training,equipmentGrants,spells,magic,apply,advance,canonical,invocations,optionalFeatures,optionalOptions});
 });

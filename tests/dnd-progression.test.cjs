@@ -32,3 +32,65 @@ test('la progresión recalcula el ataque y la CD de un conjuro de trasfondo',()=
  const grant=P.apply(base,b,T).features.background.spells[0];
  assert.equal(grant.attackBonus,R.modifier(p.abilities.wis)+3);assert.equal(grant.dc,8+grant.attackBonus);
 });
+
+test('armaduras de dote en mejoras: equipo final válido sin conceder la competencia al origen',()=>{
+ const b=input('wizard',4);b.progression.advancements[4]={kind:'feat',feat:{id:'lightly-armored',choices:{ability:'dex'}}};
+ b.equipmentMode=undefined;b.shield=false;b.armorId='leather';b.weaponId='dagger';
+ assert.ok(M.equipment(b).armor.includes('light'));
+ const p=M.create(b,T).character;
+ assert.equal(p.armorClass,11+R.modifier(p.abilities.dex));
+ assert.ok(p.features.race.armor.includes('light'));
+ assert.ok(!p.features.progression.base.features.race.armor.includes('light'));
+ const premature=structuredClone(b);premature.progression.level=3;
+ assert.ok(!M.equipment(premature).armor.includes('light'));
+ assert.throws(()=>M.create(premature,T),/DND_ARMOR_TRAINING|DND_PROGRESSION_ASI/);
+});
+
+test('armadura media y pesada de mejoras requieren su entrenamiento en niveles anteriores',()=>{
+ const b=input('wizard',12);b.equipmentMode=undefined;b.shield=true;b.armorId='chain';b.weaponId='dagger';
+ b.progression.advancements={
+  4:{kind:'feat',feat:{id:'lightly-armored',choices:{ability:'dex'}}},
+  8:{kind:'feat',feat:{id:'moderately-armored',choices:{ability:'dex'}}},
+  12:{kind:'feat',feat:{id:'heavily-armored',choices:{ability:'str'}}}
+ };
+ let p;
+ assert.deepEqual(P.equipmentGrants(b,A.options(b.speciesId,b.subraceId,b.raceChoices),7).armor,['light']);
+ assert.doesNotThrow(()=>{p=M.create(b,T).character;});
+ assert.equal(p.armorClass,R.armor.chain.base+2);
+ assert.deepEqual(p.features.feats.map(f=>[f.id,f.gainedAt]),[['lightly-armored',4],['moderately-armored',8],['heavily-armored',12]]);
+ const backwards=structuredClone(b);
+ [backwards.progression.advancements[4],backwards.progression.advancements[12]]=[backwards.progression.advancements[12],backwards.progression.advancements[4]];
+ backwards.armorId='none';backwards.shield=false;
+ assert.ok(!M.equipment(backwards).armor.includes('heavy'));
+ assert.throws(()=>M.create(backwards,T),/DND_FEAT_PREREQUISITE/);
+});
+
+test('Maestro de armas: disponibilidad y bono de competencia específicos al arma elegida, a partir de la mejora',()=>{
+ const b=input('wizard',4);b.equipmentMode=undefined;b.shield=false;b.armorId='none';b.weaponId='longsword';
+ b.progression.advancements[4]={kind:'feat',feat:{id:'weapon-master',choices:{ability:'dex',weapons:['longsword','longbow','shortbow','shortsword']}}};
+ assert.ok(M.weaponAllowed('wizard','longsword',M.equipment(b).race));
+ assert.ok(!M.weaponAllowed('wizard','greatsword',M.equipment(b).race));
+ const p=M.create(b,T).character;
+ assert.deepEqual(p.features.feats[0].weapons,['longsword','longbow','shortbow','shortsword']);
+ assert.equal(p.attacks.find(a=>a.id==='longsword').proficient,true);
+ assert.equal(p.features.progression.base.attacks.find(a=>a.id==='longsword').proficient,false);
+ assert.equal(S.attack(p).attackBonus,R.modifier(p.abilities.str)+R.proficiency(4));
+ const missingChoice=structuredClone(b);missingChoice.progression.advancements[4].feat.choices.weapons.pop();
+ assert.ok(!M.weaponAllowed('wizard','longsword',M.equipment(missingChoice).race));
+ assert.throws(()=>M.create(missingChoice,T),/DND_WEAPON_UNKNOWN|DND_FEAT_CHOICES/);
+});
+
+test('Maestro de armas aplica al ataque guardado al avanzar de nivel sin modificar el inventario',()=>{
+ const b=input('sorcerer',3);b.equipmentChoices.weapon={option:'simple',picks:['spear']};
+ const kit=K.resolve(b,M.background(b,{validate:true,race:A.resolve(b)}),{race:A.resolve(b),training:M.equipment(b).armor});
+ assert.ok(K.ownedWeapons(kit.inventory).includes('spear'));
+ b.weaponId='spear';const previous=M.create(b,T).character;
+ assert.equal(previous.attacks.find(a=>a.id==='spear').proficient,false);
+ const next=structuredClone(b);next.progression.level=4;
+ next.progression.advancements[4]={kind:'feat',feat:{id:'weapon-master',choices:{ability:'dex',weapons:['spear','longsword','longbow','shortsword']}}};
+ next.progression.choices=structuredClone(input('sorcerer',4).progression.choices);
+ const q=P.advance(previous,next,T);
+ assert.equal(q.attacks.find(a=>a.id==='spear').proficient,true);
+ assert.equal(S.attack(q).attackBonus,S.attack(previous).attackBonus+R.proficiency(4));
+ assert.deepEqual(q.inventory,previous.inventory);
+});

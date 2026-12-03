@@ -1,0 +1,90 @@
+# Inventario de efectos de las 72 dotes D&D de Blakpine
+
+Verificación del código y del alcance de cada dote, no sustituto del texto de su libro. **Ficha**, saldo y ejecución son capas distintas. El inventario cubre la base 2014, Tasha y Xanathar; no agrega 2024 ni homebrew. Las reglas de rol con contexto narrativo deben conservar la decisión del jugador o del DM. Ver [fuentes y cobertura](dnd-combat-feats.md).
+
+## Manual del Jugador 2014
+
+| Dote | Implementado | Pendiente o alcance |
+| --- | --- | --- |
+| Actor (`actor`) | +1 CAR y ventaja contextual en Engaño/Interpretación | Condiciones de imitación de voz, duración de estudio y adjudicación de identidad. |
+| Alerta (`alert`) | +5 iniciativa en ficha | Motor de iniciativa/sorpresa; quitar ventaja concedida solo por atacante no visto. |
+| Atleta (`athlete`) | +1 FUE o DES | Costo de levantarse, escalada y carrera corta para saltar; la verticalidad sigue fuera de alcance. |
+| Cargador (`charger`) | Ficha y requisitos | Detectar carrera recta tras Correr; ataque o empujón como acción adicional. |
+| Experto en ballestas (`crossbow-expert`) | Ficha y requisitos | Carga, desventaja por proximidad y disparo adicional de ballesta de mano. |
+| Duelista defensivo (`defensive-duelist`) | Requisito DES 13 | Reacción frente a ataque cuerpo a cuerpo que impacta, con arma sutil competente; sumar competencia a CA solo para ese impacto. |
+| Combatiente con dos armas (`dual-wielder`) | Ficha y requisitos | CA con dos armas equipadas, armas no ligeras y desenfundar/guardar ambas. |
+| Explorador de mazmorras (`dungeon-delver`) | Ficha y requisitos | Búsqueda de puertas secretas, salvaciones y daño de trampas, excepción de ritmo de viaje. |
+| Duro (`durable`) | +1 CON | Aplicar mínimo de recuperación a cada dado gastado en un descanso. |
+| Adepto elemental (`elemental-adept`) | Conjuros automáticos: 1 cuenta como 2 e ignora resistencia del tipo seleccionado | Expandir con los conjuros que aún son manuales y conservar inmunidad. |
+| Apresador (`grappler`) | Requisito FUE 13 | Agarre con origen, ventaja contra criatura agarrada y acción de inmovilizar a ambas. |
+| Maestro de armas a dos manos (`great-weapon-master`) | Ficha y requisitos | Opción −5/+10 con arma pesada competente, ataque adicional por crítico o reducir a 0. |
+| Sanador (`healer`) | Ficha y requisitos | Cargos de equipo, estabilizar con 1 PG y curación con límite por objetivo. |
+| Experto en armaduras pesadas (`heavily-armored`) | +1 FUE y competencia en pesada | Núcleo de competencia y equipamiento al subir de nivel ya verificado. |
+| Maestro de armaduras pesadas (`heavy-armor-master`) | +1 FUE y reducción de 3 en daño físico no mágico con armadura pesada | Restringir la reducción a la fuente física que especifica la dote, no caídas u otros efectos no mágicos. |
+| Líder inspirador (`inspiring-leader`) | Requisito CAR 13 | Duración, aliados, PG temporales y límite de beneficio por descanso para cada objetivo. |
+| Mente aguda (`keen-mind`) | +1 INT | Norte, tiempo hasta amanecer/ocaso y recuerdo dentro de un mes, sin inventar datos del mapa. |
+| Experto en armaduras ligeras (`lightly-armored`) | +1 FUE/DES y competencia ligera | Núcleo de competencia y equipamiento al subir de nivel ya verificado. |
+| Lingüista (`linguist`) | +1 INT y tres idiomas | Crear/verificar cifrados; el mundo o DM aporta contexto. |
+| Afortunado (`lucky`) | Tres usos por descanso largo | Ofrecer antes del resultado, tirar d20 adicional y permitir elegir para ataque, prueba, salvación o ataque recibido. |
+| Asesino de magos (`mage-slayer`) | Desventaja para el objetivo que se concentra al recibir daño del portador | Reacción por conjuro en alcance y ventaja contra conjuros de lanzador cercano. |
+| Iniciado en la magia (`magic-initiate`) | Clase, dos trucos, conjuro nivel 1 y saldo | Los efectos complejos dependen del catálogo de conjuros y de la vía de lanzamiento aplicable. |
+| Adepto marcial (`martial-adept`) | Dos maniobras y dado/uso registrado | Disparadores, momento de gasto, efecto y CD de cada maniobra. |
+| Maestro de armaduras medias (`medium-armor-master`) | Hasta +3 DES en CA con armadura intermedia | Eliminar la desventaja de Sigilo que causa esa armadura. |
+| Móvil (`mobile`) | +10 ft en ficha y cálculo del reloj | Correr en terreno difícil y evitar oportunidad de quienes atacaste cuerpo a cuerpo. |
+| Experto en armaduras medias (`moderately-armored`) | +1 FUE/DES, armadura intermedia y escudos | Núcleo de competencia y equipamiento al subir de nivel ya verificado. |
+| Combatiente montado (`mounted-combatant`) | Ficha y requisitos | Monturas, ventaja por tamaño, desviar ataques y protección en salvaciones DES. |
+| Observador (`observant`) | +1 INT/SAB y +5 a Percepción e Investigación pasivas | Adjudicar lectura de labios con visibilidad e idioma comprensible. |
+| Maestro de armas de asta (`polearm-master`) | Ficha y requisitos | Ataque adicional al usar armas compatibles, oportunidad al entrar en alcance. |
+| Resistente (`resilient`) | +1 y competencia de la salvación elegida | Núcleo de ficha y tirada disponible. |
+| Lanzador ritual (`ritual-caster`) | Clase y dos rituales iniciales con acceso ritual | Copiar rituales válidos, límites de nivel, coste/tiempo y resolución compleja. |
+| Atacante salvaje (`savage-attacker`) | Ficha y requisitos | Ofrecer repetir los dados del arma cuerpo a cuerpo una vez por turno y elegir paquete; excluir daño extra. |
+| Centinela (`sentinel`) | Ya existe gasto y recuperación de reacción | Detectar salida de alcance, Destrabarse, objetivo atacado y aplicar detención al impactar. |
+| Tirador de primera (`sharpshooter`) | Ficha y requisitos | Cobertura, largo alcance y opción −5/+10 con arma a distancia competente. |
+| Maestro de escudos (`shield-master`) | Ficha y requisitos | Empujón adicional y salvaciones/reacción de escudo en los casos que correspondan. |
+| Hábil (`skilled`) | Tres competencias de habilidad/herramienta | Núcleo de ficha; el DM pide la prueba según contexto. |
+| Merodeador (`skulker`) | Requisito DES 13 | Esconderse con ocultación ligera, no revelarse al fallar ataque a distancia y visión en luz tenue. |
+| Francotirador de conjuros (`spell-sniper`) | Truco de ataque elegido | Doblar alcance del ataque de conjuro e ignorar coberturas parciales. |
+| Luchador de taberna (`tavern-brawler`) | +1 FUE/CON | Dado de ataque desarmado, competencia improvisada y agarre adicional después del impacto. |
+| Dureza (`tough`) | +2 PG por nivel, también en progresión | Núcleo de ficha disponible. |
+| Lanzador de guerra (`war-caster`) | Ventaja en salvación de concentración por daño | Componentes somáticos con manos ocupadas y conjuro como reacción de oportunidad. |
+| Maestro de armas (`weapon-master`) | +1 FUE/DES y armas elegidas | Núcleo de selección, equipamiento y bono al subir de nivel ya verificado. |
+
+## El caldero de Tasha para todo
+
+| Dote | Implementado | Pendiente o alcance |
+| --- | --- | --- |
+| Iniciado artífice (`artificer-initiate`) | Herramienta, truco, conjuro y saldo de INT | Usar herramienta elegida como foco en los conjuros compatibles; efectos complejos. |
+| Chef (`chef`) | +1 CON/SAB y útiles de cocina | Descanso con dados de golpe y preparación/consumo/expiración de bocados que dan PG temporales. |
+| Triturador (`crusher`) | +1 FUE/CON | Empujar 5 ft una vez por turno con impacto contundente/objetivo elegible; ventaja contra objetivo tras crítico. |
+| Adepto sobrenatural (`eldritch-adept`) | Invocaciones básicas, ciertos conjuros y proficiencias registrados | Invocaciones ligadas a requisitos y efectos de visión/lectura/concentración; sustitución al subir. |
+| Toque feérico (`fey-touched`) | +1 mental, conjuros y saldos independientes | Paso brumoso y otros efectos que necesiten objetivo o posición. |
+| Iniciado en combate (`fighting-initiate`) | Selección y estilos Defensa, Tiro con arco, Duelista y modificador de dos armas | Efectos de los demás estilos, maniobra de Técnica superior y sustitución. |
+| Artillero (`gunner`) | +1 DES e indicador de armas de fuego | Armas de fuego y competencia/carga/proximidad en modo autorizado. |
+| Adepto de la metamagia (`metamagic-adept`) | Dos opciones y dos puntos reservados | Opción de lanzamiento y coste/efecto de cada metamagia; sustitución válida. |
+| Perforador (`piercer`) | En el ataque de arma: dado adicional en crítico perforante; repetición opcional con coste por turno | Extender el mismo efecto a otros ataques perforantes cuando estén conectados, sin marcar conjuros manuales como listos. |
+| Envenenador (`poisoner`) | Competencia y veneno tirado atraviesa resistencia | Crafteo, consumir dosis, aplicar con acción adicional, caducidad y estado Envenenado. |
+| Toque sombrío (`shadow-touched`) | +1 mental, Invisibilidad, conjuro adicional y usos | Automatizar invisibilidad, sus condiciones de fin y conjuros complejos. |
+| Experto en habilidades (`skill-expert`) | +1, habilidad y pericia aplicadas a tiradas | Núcleo de ficha y prueba disponible. |
+| Rebanador (`slasher`) | +1 FUE/DES | Reducir velocidad una vez por turno y desventaja en ataques de víctima tras crítico, con expiración. |
+| Telequinético (`telekinetic`) | +1 mental y grant de Mano de mago | Alcance y componentes propios, empuje/tracción de 5 ft, salvación, geometría y acción adicional. |
+| Telepático (`telepathic`) | +1 mental, Detectar pensamientos y saldo | Comunicación/idiomas y efecto real; cotejar componentes en uso gratuito frente a espacios. |
+
+## Guía de Xanathar para todo
+
+| Dote | Implementado | Pendiente o alcance |
+| --- | --- | --- |
+| Suerte abundante (`bountiful-luck`) | Requisito de mediano | Reacción ante 1 natural de aliado visible/en alcance; suspender suerte racial durante el tiempo correspondiente. |
+| Miedo dracónico (`dragon-fear`) | +1 y saldo de aliento compartido | Rugido alternativo, elegir criaturas, CD con CAR y ciclo de Asustado. |
+| Piel dracónica (`dragon-hide`) | +1, armadura natural y garras disponibles | Núcleo de ficha, defensa y ataque disponible. |
+| Alta magia drow (`drow-high-magic`) | Detectar magia a voluntad, Levitar y Disipar magia con saldos | Detección, posición y comprobación real de disipación. |
+| Fortaleza enana (`dwarven-fortitude`) | +1 CON | Acción Esquivar y gasto de un dado de golpe para curarse. |
+| Precisión élfica (`elven-accuracy`) | +1 y repetición efectiva en ataque con ventaja y DES/INT/SAB/CAR | Núcleo en las vías de ataque conectadas; no inventar atributo de golpes sin esa ficha. |
+| Desvanecerse (`fade-away`) | +1 y saldo por descanso | Reacción al recibir daño, Invisibilidad y condiciones de fin. |
+| Teletransportación feérica (`fey-teleportation`) | +1, silvano y Paso brumoso con saldo | Desplazamiento legal y visible sobre el mapa. |
+| Llamas de Phlegethos (`flames-phlegethos`) | +1 INT/CAR | Opción de repetir unos de daño de fuego de conjuro, duración y represalia del aura. |
+| Constitución infernal (`infernal-constitution`) | +1 CON, resistencias al frío y veneno | Ventaja contra adquirir el estado Envenenado. |
+| Furia orca (`orcish-fury`) | +1 y recurso por descanso | Dado adicional opcional y reacción tras activar el rasgo racial correspondiente. |
+| Prodigio (`prodigy`) | Habilidad, herramienta, idioma y pericia | Núcleo de ficha y prueba disponible. |
+| Segunda oportunidad (`second-chance`) | +1 y repetición opcional de ataques de criaturas visibles conectadas | Extender a ataques de conjuro enemigos cuando esas vías tengan posición/visibilidad y flujo de reacción. |
+| Agilidad de los bajitos (`squat-nimbleness`) | +1, habilidad y +5 ft | Ventaja en pruebas pertinentes para liberarse de un agarre. |
+| Magia de los elfos de los bosques (`wood-elf-magic`) | Truco y lanzamientos de Zancada prodigiosa y Pasar sin rastro | Efectos temporales de velocidad, Sigilo de grupo y rastros. |

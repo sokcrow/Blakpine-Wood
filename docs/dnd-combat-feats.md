@@ -12,6 +12,8 @@ Prioridad: el combate base funciona antes de introducir escalada, verticalidad, 
 
 Estos son conteos de opciones seleccionables, no de automatizaciones completas. [Fuentes y progresión](dnd-content-sources.md); [registro de los PDF de Tasha y Xanathar](dnd-tasha-xanathar-feats.md). No se replican páginas ni textos editoriales. El tesoro de dragones de Fizban añade [tres dotes dracónicas oficiales](https://www.dndbeyond.com/sources/dnd/ftod) y no es requisito del núcleo PHB/Tasha/Xanathar; puede ser el siguiente suplemento si se elige ampliar. Las dotes asociadas a un escenario no se vuelven opciones universales por añadir un libro.
 
+[Inventario individual de las 72 dotes: efectos conectados y faltantes](dnd-feat-inventory.md).
+
 ## Qué significa automatizada
 
 - **Ficha:** requisitos, elección, guardado y beneficios siempre activos, por ejemplo Dureza (+2 PG por nivel) y Móvil (+10 ft en la ficha y para el cálculo del reloj). No implica implementar todos los beneficios de una dote; Móvil no concede evasión automática de ataques de oportunidad.
@@ -41,3 +43,12 @@ Fuentes: [Actor en decisiones de rol](https://www.dndbeyond.com/posts/1675-how-t
 ## Siguiente dependencia del combate base
 
 Una ruta de combate por turnos debe identificar a quien actúa, al objetivo, su alcance real y si ya gastaron reacción o acción adicional, y aplicar/retirar condiciones. El contador de reacciones ya funciona. Para Centinela falta el evento de salir del alcance y distinguir a quién ataca el enemigo. Para Triturador falta elegir un destino legal y aplicar desplazamiento/efecto de crítico. Ninguno se considera listo solo porque esté disponible en el creador. Se prueba junto al actor provisional en el mapa 3D existente, conservando la separación de D&D, Moon y Legacy. No requiere habilitar escalada ni sustituir el editor.
+
+
+## Perforador: dados de arma
+
+Con Tasha (base 2014), el crítico de arma que inflige daño perforante incorpora un dado tirado adicional. No aumenta el máximo base del crítico de Blakpine ni vuelve a sumar el modificador. Después de acertar, en una partida con turnos activos se puede aceptar repetir el menor de los dados **tirados** de ese daño, no uno de los dados fijados al máximo. Se conserva el nuevo resultado incluso si es peor. El coordinador pide confirmación, resuelve una vez y, si se aceptó, registra el uso para ese turno. Los daños de otros tipos y ataques sin la dote siguen sin este efecto. No cambia los conjuros perforantes que todavía no se resuelven en partida. [Resumen del editor de Tasha](https://www.dndbeyond.com/posts/919-no-mean-feat-fifteen-new-feats-from-tashas).
+
+## Entrenamiento obtenido al subir de nivel
+
+Las dotes que conceden competencia en armadura ligera, intermedia, pesada, escudo o armas concretas ahora se aplican al equipo de destino cuando se adquieren en una mejora. Una elección posterior no habilita retroactivamente un prerrequisito anterior, y elegir cuatro armas no extiende la competencia al resto del grupo. La prueba conserva el inventario previo en el ascenso.
