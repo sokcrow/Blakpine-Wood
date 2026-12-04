@@ -15,7 +15,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Experto en ballestas (`crossbow-expert`) | Ficha y requisitos | Carga, desventaja por proximidad y disparo adicional de ballesta de mano. |
 | Duelista defensivo (`defensive-duelist`) | Requisito DES 13; reacción opcional con arma sutil empuñada y competente, suma competencia a CA solo frente a ese impacto cuerpo a cuerpo | Verificada frente a criatura real del mapa. Las vías de conjuros de criatura sin tirada conectada siguen siendo de mesa. |
 | Combatiente con dos armas (`dual-wielder`) | Ficha y requisitos | CA con dos armas equipadas, armas no ligeras y desenfundar/guardar ambas. |
-| Explorador de mazmorras (`dungeon-delver`) | Ficha y requisitos | Búsqueda de puertas secretas, salvaciones y daño de trampas, excepción de ritmo de viaje. |
+| Explorador de mazmorras (`dungeon-delver`) | Ventaja al buscar puertas secretas y al salvar contra trampas, resistencia al daño de trampas, ignora −5 de Percepción pasiva por ritmo rápido | Verificada en partida local. El DM confirma el origen y decide qué revela una búsqueda; no abre ni desarma automáticamente. |
 | Duro (`durable`) | +1 CON y mínimo de curación en cada dado de golpe que se gasta tras confirmar descanso corto | Solo usa dados disponibles; no excede los PG máximos. El DM confirma el descanso. |
 | Adepto elemental (`elemental-adept`) | Conjuros conectados: 1 cuenta como 2 e ignora resistencia del tipo seleccionado | Verificada en partida local con Proyectil de fuego contra resistencia e inmunidad. Los conjuros todavía manuales no se automatizan. |
 | Apresador (`grappler`) | Requisito FUE 13, ventaja al atacar a la criatura que se tiene agarrada e inmovilización enfrentada | Verificada en 3D local contra participantes reales. Inmovilizar aplica Apresado a ambos hasta que se suelta el agarre. |
@@ -69,7 +69,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Experto en habilidades (`skill-expert`) | +1, habilidad y pericia aplicadas a tiradas | Verificada en 3D local: +1, competencia y pericia en una tirada. |
 | Rebanador (`slasher`) | +1 FUE/DES; velocidad −10 ft opcional una vez por turno y desventaja en ataques tras crítico | Verificada en partida local 3D con reducción de velocidad, desventaja en la tirada real y expiración. |
 | Telequinético (`telekinetic`) | +1 mental, Mano de mago invisible sin componentes, empuje 5 ft con FUE o fallo voluntario | Verificada en partida local con movimiento forzado y una puerta real del mapa. |
-| Telepático (`telepathic`) | +1 mental, Detectar pensamientos y saldo | Comunicación/idiomas y efecto real; cotejar componentes en uso gratuito frente a espacios. |
+| Telepático (`telepathic`) | +1 mental; mensaje unidireccional en idioma compartido a 60 ft; Detectar pensamientos con uso gratuito o espacio | Verificada en partida local con criatura del mapa. El juego determina alcance, recursos, salvación, prueba enfrentada y concentración; el DM adjudica barreras, idiomas y contenido. |
 
 ## Guía de Xanathar para todo
 
