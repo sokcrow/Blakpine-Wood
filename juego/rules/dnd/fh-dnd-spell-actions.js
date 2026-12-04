@@ -1,7 +1,7 @@
 /* Acciones mágicas 2014: transacción pura, recursos y resolución explícita del DM. */
 (function(root,factory){const n=typeof module==='object'&&module.exports;if(n)require('./fh-dnd-extra-spell-data.js');const api=factory(n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,n?require('./fh-dnd-capacities.js'):root.FHDndCapacities,n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-sheet.js'):root.FHDndSheet,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits);if(n)module.exports=api;else root.FHDndSpellActions=api;})(globalThis,function(D,C,B,S,T){
  'use strict';const copy=v=>JSON.parse(JSON.stringify(v)),fail=c=>{throw Error(c);},int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
- const aliases={'detect-evil-good':'detect-evil-and-good','protection-evil-good':'protection-from-evil-and-good','create-destroy-water':'create-or-destroy-water','tashas-hideous-laughter':'hideous-laughter'};
+ const aliases={'purify-food-drink':'purify-food-and-drink','detect-evil-good':'detect-evil-and-good','protection-evil-good':'protection-from-evil-and-good','create-destroy-water':'create-or-destroy-water','tashas-hideous-laughter':'hideous-laughter'};
  const automatic=new Set(['fire-bolt','ray-of-frost','chill-touch','shocking-grasp','acid-splash','poison-spray','sacred-flame','thorn-whip','eldritch-blast','burning-hands','thunderwave','fireball','lightning-bolt','inflict-wounds','guiding-bolt','chromatic-orb','ice-knife','cure-wounds','healing-word','mass-healing-word','mass-cure-wounds','heal','scorching-ray','magic-missile','disintegrate']);
  // Spells with secondary effects or choices remain DM adjudicated until each is modelled.
  for(const id of ['chill-touch','shocking-grasp','thorn-whip','guiding-bolt','chromatic-orb','ice-knife','disintegrate','ray-of-frost'])automatic.delete(id);
@@ -13,6 +13,10 @@
    feet*(range!=='Touch'&&p.features?.feats?.some(f=>f.id==='spell-sniper')?2:1):null};
  }
  function grants(p){const out=[...(p.spellcasting?.spells||[]).map(s=>({...s,origin:'class',...(p.features?.class?.choices?.arcanum?.[s.spellLevel]===s.id?{resourceKey:'class:arcanum-'+s.spellLevel,slotCasting:false,uses:1}:{})}))];for(const [origin,ss]of [['race',p.features?.race?.spells],['background',p.features?.background?.spells],...(p.features?.feats||[]).map(f=>['feat:'+f.id,f.spells])])for(const s of ss||[])out.push({...s,id:aliases[s.id]||s.id,origin,resourceKey:origin+':'+s.id});if(p.classId==='wizard')for(const id of p.spellcasting?.spellbook||[])if(D.spells[id]?.ritual&&!out.some(s=>s.id===id))out.push({id,ability:'int',dc:p.spellcasting.dc,attackBonus:p.spellcasting.attackBonus,origin:'class',ritualOnly:true});
+  for(const g of out)if(g.origin==='feat:magic-initiate'){
+   const klass=p.features.feats.find(f=>f.id==='magic-initiate').choices?.magicClass;
+   g.slotCasting=p.classId===klass&&(!['wizard','cleric','druid'].includes(klass)||p.spellcasting?.spells?.some(k=>k.id===g.id));
+  }
   for(const g of out)if(p.features?.class?.choices?.optionalFeatures?.includes('primal-awareness')&&['speak-with-animals','beast-sense','speak-with-plants','locate-creature','commune-with-nature'].includes(g.id)&&g.origin==='class'){g.resourceKey='class:primal-awareness-'+g.id;g.uses=1;}
   return out.filter(s=>Object.hasOwn(D.spells,s.id));}
  function diceSpec(formula,mod){const x=String(formula).replace(/\s/g,'').replace(/MOD/g,String(mod)).match(/^(?:(\d+)d(\d+))?([+-]?\d+)?$/);if(!x)fail('DND_SPELL_EFFECT_MANUAL');const n=+(x[1]||0),sides=+x[2],flat=+(x[3]||0);if(n>100||n&&(!int(sides,2,100)))fail('DND_SPELL_INVALID');return {n,sides,flat};}
@@ -26,7 +30,25 @@
  }
  function formula(table,level){const keys=Object.keys(table||{}).map(Number).filter(n=>n<=level);if(!keys.length)fail('DND_SPELL_EFFECT_MANUAL');return table[Math.max(...keys)];}
  function mitigate(target,raw,type,options={}){return B.mitigateDamage(target,raw,type,{magical:true,spell:true,...options});}
+ const initiate=grant=>['feat:magic-initiate','feat:artificer-initiate'].includes(grant?.origin);
+ function initiateMethods(p,grant){
+  if(!initiate(grant))return [];
+  const level=D.spells[grant.id]?.level,balances=C.balances(p);
+  if(level===0)return [{id:'cantrip',level,remaining:null}];
+  if(level!==1)return [];
+  const free=balances.find(b=>b.key===grant.resourceKey);
+  return [...(free?.remaining?[{id:'free',level,remaining:free.remaining}]:[]),
+   ...(grant.slotCasting===false?[]:balances.filter(b=>b.remaining&&b.key.startsWith('class:slot:')&&+b.key.split(':').at(-1)>=level)
+    .map(b=>({id:b.key,level:+b.key.split(':').at(-1),remaining:b.remaining})))];
+ }
  const has=(p,id)=>p.features?.feats?.some(f=>f.id===id)===true;
+ const needsMaterial=(p,grant,spell)=>!grant.ignoreComponents&&!grant.ignoreMaterial&&
+  (spell.components.includes('M')||p.classId==='artificer'&&grant.origin==='class');
+ function artisanFocus(p,grant){
+  const tool=p.features?.feats?.find(f=>f.id==='artificer-initiate')?.choices?.tool,spell=D.spells[grant?.id];
+  return tool&&grant?.ability==='int'&&spell&&p.tools?.includes(tool)&&needsMaterial(p,grant,spell)&&!(spell.materialGp>0||spell.consumed)?tool:null;
+ }
+
  function opportunityRange(actor,id){
   const s=D.spells[id];
   if(!s||s.casting_time!=='1 action'||s.area_of_effect||!automatic.has(id)||['acid-splash','mass-cure-wounds'].includes(id))return null;
@@ -60,11 +82,20 @@
   if(takesAttackAction&&state.creatureTurns&&(!state.creatureTurns.active||state.creatureTurns.order[state.creatureTurns.at]!==request.actorId||
    state.creatureTurns.actionsUsed?.includes(request.actorId)))fail('DND_SPELL_UNAVAILABLE');
   if(!int(level,spell.level,9)||spell.level===0&&level!==0)fail('DND_SPELL_SLOT');
-  const confirmation=request.components;if(!grant.ignoreComponents&&(!confirmation||spell.components.includes('V')&&confirmation.verbal!==true||
+  const confirmation=request.components,focus=confirmation?.artisanTool;
+  const fullHands=request.actorId==='player'&&arms?.somaticHandsFull(actor);
+  if(focus&&(!confirmation.focusConfirmed||focus!==artisanFocus(actor,grant)||fullHands))fail('DND_SPELL_FOCUS');
+  const material=needsMaterial(actor,grant,spell);
+  if(!grant.ignoreComponents&&(!confirmation||spell.components.includes('V')&&confirmation.verbal!==true||
    spell.components.includes('S')&&(confirmation.somatic!==true||
-    request.actorId==='player'&&arms?.somaticHandsFull(actor)&&!has(actor,'war-caster')&&
-     !(spell.components.includes('M')&&!grant.ignoreMaterial&&confirmation.materialHand===true))||(spell.components.includes('M')||actor.classId==='artificer'&&grant.origin==='class')&&!grant.ignoreMaterial&&confirmation.material!==true))fail('DND_SPELL_COMPONENTS');
-  if(!grant.ignoreComponents&&(spell.materialGp>0&&confirmation?.costlyMaterial!==true||spell.consumed&&confirmation?.consumedMaterial!==true))fail('DND_SPELL_COMPONENTS');
+    fullHands&&!has(actor,'war-caster')&&!(material&&confirmation.materialHand===true))||
+   material&&!focus&&confirmation.material!==true||
+   spell.materialGp>0&&confirmation.costlyMaterial!==true||spell.consumed&&confirmation.consumedMaterial!==true))fail('DND_SPELL_COMPONENTS');
+  if(initiate(grant)&&(request.ritual||!initiateMethods(actor,grant).some(m=>m.level===level&&m.id===(level===0?'cantrip':request.innate?'free':'class:slot:'+level))))fail('DND_SPELL_SLOT');
+  const tableReaction=initiate(grant)&&request.manual&&dm&&/^1 reaction/i.test(spell.casting_time);
+  if(tableReaction&&(!next.creatureTurns?.active||!next.creatureTurns.order.includes(request.actorId)||
+   next.creatureTurns.reactionsUsed?.includes(request.actorId)||request.triggerConfirmed!==true))fail('DND_SPELL_UNAVAILABLE');
+  if(initiate(grant)&&next.creatureTurns&&!tableReaction&&!['1 action','1 bonus action'].includes(spell.casting_time))fail('DND_SPELL_UNAVAILABLE');
   if(request.ritual&&(!spell.ritual||!['wizard','cleric','druid','bard','artificer'].includes(actor.classId)&&!grant.ritualOnly&&!(actor.classId==='warlock'&&actor.features?.class?.choices?.pact==='chain'&&spell.id==='find-familiar')))fail('DND_SPELL_RITUAL');
   if(grant.ritualOnly&&!request.ritual)fail('DND_SPELL_RITUAL');
   let resource=null;const atWill=grant.origin!=='class'&&grant.uses===null&&!grant.ritualOnly;
@@ -125,10 +156,11 @@
   if(attackRange(actor,spell.id)||spell.dc||events.some(e=>e.damage>0)||request.offensive===true&&dm)B.breakFade(actor);
   if(request.ignite===true)B.lightFlames(next,request.actorId,request.now);
   if(resource){const spent=C.spend(actor,resource.key);Object.assign(actor,spent);}if(spell.concentration){actor.spellcasting=actor.spellcasting||{};actor.spellcasting.concentration={spellId:spell.id,targets:[...ids],duration:spell.duration,actionId:request.id};}
-  if(reacts)next.creatureTurns.reactionsUsed=[...(next.creatureTurns.reactionsUsed||[]),request.actorId];
+  if(reacts||tableReaction)next.creatureTurns.reactionsUsed=[...(next.creatureTurns.reactionsUsed||[]),request.actorId];
   if(next.creatureTurns&&takesAttackAction)next.creatureTurns.actionsUsed=[...(next.creatureTurns.actionsUsed||[]),request.actorId];
   if(next.creatureTurns&&spell.casting_time==='1 bonus action')next.creatureTurns.bonusActionsUsed=[...(next.creatureTurns.bonusActionsUsed||[]),request.actorId];
-  next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,ritual:request.ritual===true,castingTime:reacts?'reaction':spell.casting_time,...(flamesRerolls?{flamesRerolls}:{}),...(request.ignite===true?{ignited:true}:{})};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
+  next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,ritual:request.ritual===true,castingTime:reacts||tableReaction?'reaction':spell.casting_time,
+   ...(initiate(grant)?{origin:grant.origin,castResource:resource?.key||null}:{}),...(focus?{focusTool:focus}:{}),...(flamesRerolls?{flamesRerolls}:{}),...(request.ignite===true?{ignited:true}:{})};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
- return Object.freeze({grants,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
+ return Object.freeze({grants,initiate,initiateMethods,artisanFocus,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
 });

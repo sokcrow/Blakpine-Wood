@@ -29,7 +29,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Lingüista (`linguist`) | +1 INT y tres idiomas; creación, registro y resolución de cifrados en la mesa local | El DM confirma enseñanza o magia. No se comparte el original entre navegadores ni se sincroniza con campaña online. |
 | Afortunado (`lucky`) | Tres puntos por descanso largo. D20 adicional y elección antes del resultado en ataques propios, pruebas, salvaciones y ataques recibidos | Verificada en partida local. Con ventaja/desventaja puede elegir cualquiera de los dados de una tirada propia, según Sage Advice 2014. |
 | Asesino de magos (`mage-slayer`) | Desventaja para mantener concentración tras recibir tu daño; a 5 ft o menos, ventaja al salvar contra el conjuro de la criatura y reacción de arma después de que lance | Verificado en partida local. El DM confirma áreas y objetivos; los demás efectos de conjuros de criaturas se adjudican en mesa. |
-| Iniciado en la magia (`magic-initiate`) | Clase, dos trucos, conjuro nivel 1 y saldo | Los efectos complejos dependen del catálogo de conjuros y de la vía de lanzamiento aplicable. |
+| Iniciado en la magia (`magic-initiate`) | Dos trucos de la clase elegida y un conjuro de nivel 1 con su atributo. Uso gratuito por descanso largo y espacios sólo si coinciden clase y reglas de lanzamiento | Verificado en partida local; conjuros no automatizados se adjudican en mesa y se registra su lanzamiento. |
 | Adepto marcial (`martial-adept`) | Dos maniobras y dado/uso registrado | Disparadores, momento de gasto, efecto y CD de cada maniobra. |
 | Maestro de armaduras medias (`medium-armor-master`) | Hasta +3 DES en CA con armadura intermedia; elimina la desventaja de Sigilo causada por esa armadura | Otras fuentes de desventaja permanecen. |
 | Móvil (`mobile`) | +10 ft, ignora costo adicional de terreno difícil en un turno en que Corre y evita oportunidad de las criaturas a las que atacó cuerpo a cuerpo en ese turno | Verificada en partida local con terreno confirmado por el DM y dos ogros, incluso al fallar el ataque. |
@@ -55,7 +55,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 
 | Dote | Implementado | Pendiente o alcance |
 | --- | --- | --- |
-| Iniciado artífice (`artificer-initiate`) | Herramienta, truco, conjuro y saldo de INT | Usar herramienta elegida como foco en los conjuros compatibles; efectos complejos. |
+| Iniciado artífice (`artificer-initiate`) | Truco y conjuro de artífice con INT, uso gratuito por descanso largo y espacios propios de cualquier clase. Competencia en útiles elegidos y uso como foco de INT para material común | El DM confirma que están en mano. La dote no añade útiles al inventario ni sustituye materiales con coste o consumo. |
 | Chef (`chef`) | +1 CON/SAB, útiles de cocina, comida de descanso corto y bocados temporales | Verificada en partida local con DG, curación, acción adicional y caducidad en el reloj de la partida. |
 | Triturador (`crusher`) | +1 FUE/CON; desplazamiento opcional de 5 ft y ventaja al atacar al objetivo tras un crítico contundente | Verificada en partida local 3D con criatura de mapa, posiciones y alcance reales. |
 | Adepto sobrenatural (`eldritch-adept`) | Invocaciones básicas, ciertos conjuros y proficiencias registrados | Invocaciones ligadas a requisitos y efectos de visión/lectura/concentración; sustitución al subir. |
