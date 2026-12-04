@@ -417,6 +417,16 @@
     const moving=!closed&&t?.active&&actor?.mapParticipant&&actor.hp>0&&!t.practiceStopped&&combat.movementSpeed(actor)>(t.practiceMovedFt||0)+1e-7;
     g.near.disabled=g.away.disabled=!moving;
     g.disengage.disabled=!moving||!bestiary.ownActionAvailable(state,t.order[t.at]);
+    const actorId=actor?.mapParticipant?.instanceId;
+    const effects=actor?.mapParticipant?'Velocidad: '+combat.movementSpeed(actor)+' ft'+(actor.slasher?.disadvantage?' · Desventaja en ataques':'')+
+     (actor.crusherAdvantage?' · Ventaja al atacarla':''):'';
+    if(g.effects.textContent!==effects)g.effects.textContent=effects;
+    const actions=actorId?simpleMapStrikes(actor):[];
+    const targets=actorId?mapStrikeTargets(actorId):[];
+    syncMapSelect(g.strikes,actions,'Ataque cuerpo a cuerpo');
+    syncMapSelect(g.strikeTargets,targets,'Blanco confirmado por el DM');
+    g.strike.disabled=!actorId||!bestiary.ownActionAvailable(state,actorId)||
+     !mapStrikeContext(actorId,g.strikeTargets.value,g.strikes.value);
    }
    const polearm=!!combat.polearmBonusWeapon(state.player);
    hud.polearm.hidden=!polearm;hud.polearm.style.display=polearm?'':'none';
@@ -451,7 +461,15 @@
     bestiary.applyCrusherCritical(state,actor,result);
     if(result.crusherDirection){
      const move=crusherOptions(result).find(option=>option.id===result.crusherDirection);
-     if(move){actor.opportunityPractice.position=move.to;state.creatureTurns.crusherUsed=true;}
+     if(move){
+      const marker=actor.mapParticipant||actor.opportunityPractice;
+      marker.position=move.to;
+      state.creatureTurns.crusherUsed=true;
+      if(participants&&actor.mapParticipant){
+       const check=participants.checkLink(state,player());
+       if(check!==state){state.player=check.player;state.actors=check.actors;}
+      }
+     }
     }
    }
    if(['great-weapon-master','great-weapon-bonus-power'].includes(intent.attackMode)&&hud)hud.power.checked=false;
@@ -485,16 +503,26 @@
   function isPracticePositionOccupied(to){
    return targetPort.list().some(t=>t.floor===to.floor&&Math.hypot(t.x-to.x,t.z-to.z)<.55);
   }
+  function mapPositionOccupied(id,b,a=b){
+   return mapIds().some(k=>{
+    const other=state.actors[k],p=other.mapParticipant.position;
+    if(k===id||other.hp<=0||p.floor!==b.floor)return false;
+    const dx=b.x-a.x,dz=b.z-a.z,span=dx*dx+dz*dz,f=span?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/span)):0;
+    return Math.hypot(p.x-a.x-f*dx,p.z-a.z-f*dz)<.762-1e-8;
+   });
+  }
   function crusherOptions(result){
-   const target=practiceActor();
-   return target&&practiceMap?bestiary.crusherDestinations(state,target,target.opportunityPractice.position,result,{
-    origin:player(),canTraverse:practiceMap.canTraverse,isOccupied:isPracticePositionOccupied
-   }):[];
+   const id=result.targetId,target=creatureFor(id),point=target?.mapParticipant?.position||target?.opportunityPractice?.position;
+   if(!point||!practiceMap)return [];
+   return bestiary.crusherDestinations(state,target,point,result,{
+    origin:player(),canTraverse:(a,b,mode)=>!mapPositionOccupied(id,b,a)&&practiceMap.canTraverse(a,b,mode),
+    isOccupied:p=>mapPositionOccupied(id,p)||isPracticePositionOccupied(p)
+   });
   }
   function chooseCrusher(options){
    if(!options.length)return null;
    const directions=options.map(({id,label})=>id+' · '+label).join('\n');
-   return doc?.defaultView?.prompt?.('Triturador: elige una dirección libre para mover al goblin 5 ft.\n'+directions,'')?.trim()||null;
+   return doc?.defaultView?.prompt?.('Triturador: elige una dirección libre para mover a la criatura 5 ft.\n'+directions,'')?.trim()||null;
   }
   function chooseSlasher(){
    return doc?.defaultView?.confirm?.('Rebanador: ¿Reducir la velocidad de la criatura en 10 ft hasta el inicio de tu próximo turno?')===true;
@@ -543,7 +571,8 @@
    if(closed)throw Error('DND_ENGINE_CLOSED');
    const web=bestiary.webAction(state.actors[request.actorId],request.actionId);
    // Telaraña en el mapa sólo usa posiciones y visibilidad de su adaptador.
-   const sight=request.targetId==='player'?readWebContext(request.actorId,request.targetId,player()):null;
+   const sight=request.targetId==='player'?(mapActor(request.actorId)?
+    {visible:request.context?.targetSeesAttacker===true}:readWebContext(request.actorId,request.targetId,player())):null;
    const spatial={context:{...(web?{}:request.context),...(web&&sight?sight:{}),targetSeesAttacker:sight?.visible===true}};
    const revision=state.revision;
    const resolved=bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??revision},{confirmed:true,random,chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
@@ -600,6 +629,44 @@
    });
    if(!closed&&state.revision===revision)commitCreature(next);
   }
+  const simpleMapStrikeCache=new WeakMap();
+  function simpleMapStrikes(actor){
+   if(!simpleMapStrikeCache.has(actor))simpleMapStrikeCache.set(actor,participants.simpleMelee(actor,globalThis.FH_DND_BESTIARY_ACTION_TEXT));
+   return simpleMapStrikeCache.get(actor);
+  }
+  function mapStrikeTargets(actorId){
+   return [...(state.player.hp>0?[{id:'player',label:'Tu personaje'}]:[]),...mapIds().filter(id=>id!==actorId)
+    .map(readTarget).filter(Boolean)];
+  }
+  function syncMapSelect(select,rows,placeholder){
+   const key=JSON.stringify(rows.map(({id,label})=>[id,label]));
+   if(select.dataset.options===key)return;
+   const old=select.value;
+   select.replaceChildren();select.dataset.options=key;
+   for(const [id,label]of [['',placeholder],...rows.map(({id,label})=>[id,label])]){
+    const option=doc.createElement('option');option.value=id;option.textContent=label;select.append(option);
+   }
+   if(rows.some(r=>r.id===old))select.value=old;
+  }
+  function mapStrikeContext(actorId,targetId,actionId){
+   const actor=mapActor(actorId);
+   if(!actor||!targetId||!actionId||actorId===targetId)return null;
+   const action=simpleMapStrikes(actor).find(a=>a.id===actionId),from=actor.mapParticipant.position,
+    to=targetId==='player'?player():mapActor(targetId)?.hp>0?readTarget(targetId):null;
+   if(!action||!to||to.inactive||to.sleeping||to.inElevator||from.floor!==to.floor)return null;
+   const distanceFt=participants.distance(from,to);
+   if(distanceFt>action.reach+1e-8||!practiceMap.canTraverse(from,to,'attack'))return null;
+   return {melee:true,distanceFt,targetSeesAttacker:targetId==='player'?teleportWorld.canSee(to,from):false};
+  }
+  function mapCreatureStrike(panel){
+   const t=state.creatureTurns,actorId=t?.order[t.at],targetId=panel.strikeTargets.value,actionId=panel.strikes.value;
+   const context=mapStrikeContext(actorId,targetId,actionId);
+   try{
+    if(!context||!bestiary.ownActionAvailable(state,actorId))throw Error();
+    const next=creatureAction({actorId,targetId,actionId,context}),hit=next.lastEncounterAction;
+    panel.result.textContent='Tirada: '+(hit.dice||[hit.roll]).join(' y ')+'. '+(hit.hit?'Impacto: '+hit.damage+' PG.':'Fallo.');
+   }catch{panel.result.textContent='No se pudo ejecutar ese ataque. Revisa alcance, obstáculos y turno.';}
+  }
   function stepMapCreature(direction,disengage,result){
    try{
     const t=state.creatureTurns,id=t?.order[t.at],actor=mapActor(id),from=actor?.mapParticipant.position,origin=player(),revision=state.revision;
@@ -609,12 +676,7 @@
       direction>0?Infinity:length-.77);
     if(step<=1e-7||length<=1e-7)throw Error();
     const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
-    const occupied=(b,a=b)=>mapIds().some(k=>{
-     const other=state.actors[k],p=other.mapParticipant.position;
-     if(k===id||other.hp<=0||p.floor!==b.floor)return false;
-     const dx=b.x-a.x,dz=b.z-a.z,span=dx*dx+dz*dz,f=span?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/span)):0;
-     return Math.hypot(p.x-a.x-f*dx,p.z-a.z-f*dz)<.762-1e-8;
-    });
+    const occupied=(b,a=b)=>mapPositionOccupied(id,b,a);
     const next=bestiary.moveCreature(state,{actorId:id,to,movement:'walk',disengage,revision,id:sessionId+':map-move:'+(++sequence)},{
      origin,canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),canSee:teleportWorld.canSee,
      choose:({kind})=>doc.defaultView?.confirm?.('La criatura '+(kind==='entry'?'entra en':'sale de')+' tu alcance. ¿Gastar tu reacción en un ataque de oportunidad?'),
@@ -893,8 +955,14 @@
     const near=control('Acercar criatura del turno',()=>stepMapCreature(-1,false,result)),
      away=control('Alejar criatura del turno',()=>stepMapCreature(1,false,result)),
      disengage=control('Destrabarse y alejar criatura del turno',()=>stepMapCreature(1,true,result));
-    details.append(drop,near,away,disengage,result);sidebar.append(details);
-    mapEncounter={turn,place,grab,pin,bonus,drop,near,away,disengage};
+    const effects=make('p','dnd-target-info'),strikes=make('select'),strikeTargets=make('select');
+    const strike=control('Ejecutar ataque de criatura',()=>mapCreatureStrike(mapEncounter));
+    strikes.setAttribute('aria-label','Ataque de la criatura del turno');
+    strikeTargets.setAttribute('aria-label','Blanco del ataque de criatura');
+    strikes.onchange=strikeTargets.onchange=updateHud;
+    details.append(drop,near,away,disengage,effects,field('Ataque de la criatura del turno',strikes),
+     field('Blanco del ataque de criatura',strikeTargets),strike,result);sidebar.append(details);
+    mapEncounter={turn,place,grab,pin,bonus,drop,near,away,disengage,effects,strikes,strikeTargets,strike,result};
    }
 
    let grapple=null;

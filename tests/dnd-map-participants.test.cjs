@@ -67,3 +67,25 @@ test('Las reacciones de mapa solo ocurren al cruzar alcance con movimiento propi
   a.deepEqual(s.actors.enemy.mapParticipant.position,other);
  }
 });
+
+test('El DM sólo puede elegir ataques cuerpo a cuerpo simples, con alcance extraído del SRD',()=>{
+ const rules=require('../juego/rules/dnd/fh-dnd-bestiary-action-strings');
+ a.deepEqual(M.simpleMelee(E.instantiate('goblin'),rules),[{id:'action-0',label:'Cimitarra',reach:5}]);
+ a.equal(M.simpleMelee(E.instantiate('ogre'),rules).find(x=>x.id==='action-0').reach,5);
+ a.equal(M.simpleMelee(E.instantiate('giant-spider'),rules).length,0);
+ a.ok(M.simpleMelee(E.instantiate('adult-black-dragon'),rules).every(x=>x.id!=='action-0'));
+});
+test('Triturador crítico beneficia a otra criatura que ataque al blanco y no al atacante original',()=>{
+ const p=S.createPilot();p.features.feats=[{id:'crusher'}];
+ let s=M.place(B.initialState(p),{id:'ogre',species:'ogre',relation:'hostile',position:other},world);
+ s=M.start(M.place(s,{id:'goblin',species:'goblin',relation:'ally',position:{...other,x:4.524}},world),'start');
+ E.applyCrusherCritical(s,s.actors.ogre,{hit:true,critical:true,damageType:'bludgeoning'});
+ s.creatureTurns.at=2;
+ const rolls=[.05,.85,0];
+ const next=E.strike(s,{actorId:'goblin',targetId:'ogre',actionId:'action-0',revision:s.revision,id:'goblin-strike'},{confirmed:true,random:()=>rolls.shift()});
+ a.deepEqual(next.lastEncounterAction.dice,[2,18]);a.equal(next.lastEncounterAction.roll,18);
+ a.equal(next.actors.ogre.hp,56);a.equal(rolls.length,0);
+ const done=E.turn(next,{phase:'end',revision:next.revision,id:'end'});
+ const reset=E.turn(done,{phase:'start',revision:done.revision,id:'player'});
+ a.equal(reset.actors.ogre.crusherAdvantage,undefined);
+});

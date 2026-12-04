@@ -24,6 +24,17 @@
   const next=E.add(s,species,id);next.actors[id].mapParticipant={version:1,position:pos(position),relation,instanceId:id};
   return next;
  }
+ // Alcance de acciones simples descritas por el SRD traducido; las acciones con
+ // efectos secundarios, multiataque y selección a distancia siguen en manos del DM.
+ function simpleMelee(actor,refs){
+  return E.availableActions(actor).flatMap(a=>{
+   const [label,rule]=refs?.[actor.bestiaryId]?.actions?.[a.id]||[];
+   const m=rule?.match(/^Ataque con arma cuerpo a cuerpo(?: o a distancia)?: [+-]\d+ a impactar, alcance (\d+(?:,\d+)?) m(?: o \d+\/\d+ m a distancia)?, un objetivo\. Impacto: [^.]+\.$/i);
+   if(!m)return [];
+   const ft=Number(m[1].replace(',','.'))/.3;
+   return Number.isInteger(ft)&&ft>0&&ft<=60?[{id:a.id,label,reach:ft}]:[];
+  });
+ }
  function start(s,id){
   if(s.creatureTurns||!ids(s).some(k=>s.actors[k].hp>0)||s.player.hp<=0||s.player.classId==='unassigned')
    fail('DND_PARTICIPANT_TURNS');
@@ -80,5 +91,5 @@
   next.lastMapGrapple={mode,targetId,success,player,opponent};
   return next;
  }
- return Object.freeze({relations,participant,ids,place,start,drop,checkLink,check,attempt,distance});
+ return Object.freeze({relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
 });

@@ -57,7 +57,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | --- | --- | --- |
 | Iniciado artífice (`artificer-initiate`) | Herramienta, truco, conjuro y saldo de INT | Usar herramienta elegida como foco en los conjuros compatibles; efectos complejos. |
 | Chef (`chef`) | +1 CON/SAB y útiles de cocina | Descanso con dados de golpe y preparación/consumo/expiración de bocados que dan PG temporales. |
-| Triturador (`crusher`) | +1 FUE/CON; desplazamiento opcional de 5 ft y ventaja al atacar al objetivo tras un crítico contundente en práctica 3D | Integración de campaña. |
+| Triturador (`crusher`) | +1 FUE/CON; desplazamiento opcional de 5 ft y ventaja al atacar al objetivo tras un crítico contundente | Verificada en partida local 3D con criatura de mapa, posiciones y alcance reales. |
 | Adepto sobrenatural (`eldritch-adept`) | Invocaciones básicas, ciertos conjuros y proficiencias registrados | Invocaciones ligadas a requisitos y efectos de visión/lectura/concentración; sustitución al subir. |
 | Toque feérico (`fey-touched`) | +1 mental, conjuros y saldos independientes | Paso brumoso y otros efectos que necesiten objetivo o posición. |
 | Iniciado en combate (`fighting-initiate`) | Selección y estilos Defensa, Tiro con arco, Duelista y modificador de dos armas | Efectos de los demás estilos, maniobra de Técnica superior y sustitución. |
@@ -67,7 +67,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Envenenador (`poisoner`) | Competencia y veneno tirado atraviesa resistencia | Crafteo, consumir dosis, aplicar con acción adicional, caducidad y estado Envenenado. |
 | Toque sombrío (`shadow-touched`) | +1 mental, Invisibilidad, conjuro adicional y usos | Automatizar invisibilidad, sus condiciones de fin y conjuros complejos. |
 | Experto en habilidades (`skill-expert`) | +1, habilidad y pericia aplicadas a tiradas | Verificada en 3D local: +1, competencia y pericia en una tirada. |
-| Rebanador (`slasher`) | +1 FUE/DES; velocidad −10 ft opcional una vez por turno y desventaja en ataques tras crítico en práctica 3D | Integración de campaña. |
+| Rebanador (`slasher`) | +1 FUE/DES; velocidad −10 ft opcional una vez por turno y desventaja en ataques tras crítico | Verificada en partida local 3D con reducción de velocidad, desventaja en la tirada real y expiración. |
 | Telequinético (`telekinetic`) | +1 mental y grant de Mano de mago | Alcance y componentes propios, empuje/tracción de 5 ft, salvación, geometría y acción adicional. |
 | Telepático (`telepathic`) | +1 mental, Detectar pensamientos y saldo | Comunicación/idiomas y efecto real; cotejar componentes en uso gratuito frente a espacios. |
 

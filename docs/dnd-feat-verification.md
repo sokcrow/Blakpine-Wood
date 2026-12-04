@@ -29,6 +29,8 @@
 | Luchador de taberna | +1 FUE/CON, daño base desarmado de 1–4 y competencia con objetos improvisados; un impacto desarmado o improvisado habilita el agarre como acción adicional contra ese mismo blanco en tu turno. |
 | Atacante salvaje | En ataques cuerpo a cuerpo con arma y oportunidades de la partida local, permite repetir el grupo de dados y elegir entre ambas tiradas. Una vez por turno; no altera el modificador ni los dados ajenos al arma. |
 | Perforador | +1 FUE/DES; un crítico perforante añade un dado tirado, además del máximo base y los dados del crítico. Una vez por turno eliges un dado y conservas su nueva cara. Probado con estoque y Látigo de espinas contra una criatura del mapa que pierde PG reales. |
+| Rebanador | +1 FUE/DES, −10 ft de velocidad opcional una vez por turno en un impacto cortante y desventaja al atacar tras un crítico cortante. Ambos caducan al empezar tu siguiente turno. |
+| Triturador | +1 FUE/CON, movimiento forzado opcional de 5 ft una vez por turno hacia espacio libre, con límite de tamaño. Tras un crítico contundente los ataques contra el blanco tienen ventaja hasta el inicio de tu siguiente turno. |
 
 Pruebas de Dureza, Resistente y Experto en habilidades: [partida local 3D](../tests/dnd-passive-feats-3d-browser.cjs), escritorio 1280×720 y táctil horizontal emulado 844×390. Reglas de [D&D Beyond, entradas Legacy](https://www.dndbeyond.com/feats).
 
@@ -48,4 +50,6 @@ Apresador y Luchador de taberna: [prueba de criaturas colocadas en partida 3D lo
 
 Atacante salvaje y Perforador: [prueba de daño y reacciones en partida 3D](../tests/dnd-map-damage-feats-3d-browser.cjs), escritorio 1280×720 y horizontal táctil emulado 844×390. El DM dirige el paso de la criatura del turno; al salir del alcance sólo provoca una criatura hostil que se mueve por sí misma y que puedes ver. Los empujes, la teletransportación y las criaturas neutrales no disparan esa reacción. El arrastre opcional de Látigo de espinas sigue siendo de mesa; se resuelve su impacto mágico y los PG en el mapa. [Sage Advice 2014: Atacante salvaje](https://www.dndbeyond.com/sources/dnd/sac/sage-advice-compendium#SavageAttacker).
 
-**Piso confirmado: 25 de 72.** Las otras 47 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
+Rebanador y Triturador: [prueba contra una criatura del mapa en Rondas](../tests/dnd-map-impact-feats-3d-browser.cjs), escritorio 1280×720 y horizontal táctil emulado 844×390. El DM elige un blanco explícito y dirige ataques de criatura cuerpo a cuerpo simples del SRD; no presupone hostilidad ni automatiza multiataques, disparos o efectos especiales. El empujón cambia alcance y posición sin provocar otra reacción. [Dotes de Tasha, D&D Beyond](https://www.dndbeyond.com/posts/919-no-mean-feat-fifteen-new-feats-from-tashas).
+
+**Piso confirmado: 27 de 72.** Las otras 45 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
