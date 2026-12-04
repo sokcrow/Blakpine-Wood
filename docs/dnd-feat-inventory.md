@@ -76,7 +76,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Dote | Implementado | Pendiente o alcance |
 | --- | --- | --- |
 | Suerte abundante (`bountiful-luck`) | Requisito de mediano | Reacción ante 1 natural de aliado visible/en alcance; suspender suerte racial durante el tiempo correspondiente. |
-| Miedo dracónico (`dragon-fear`) | +1 y saldo de aliento compartido | Rugido alternativo, elegir criaturas, CD con CAR y ciclo de Asustado. |
+| Miedo dracónico (`dragon-fear`) | +1 FUE/CON/CAR, rugido a 30 ft con CD de CAR y saldo compartido con el aliento; Asustado y nueva salvación por daño | Verificada en mapa local. El DM confirma blancos, sentidos y área del aliento. |
 | Piel dracónica (`dragon-hide`) | +1 FUE/CON/CAR, CA natural y garras retráctiles | Verificada en 3D local: CA 13 + DES sin armadura, escudo compatible, garras extensibles sin gastar acción. |
 | Alta magia drow (`drow-high-magic`) | Detectar magia a voluntad, Levitar y Disipar magia con saldos | Detección, posición y comprobación real de disipación. |
 | Fortaleza enana (`dwarven-fortitude`) | +1 CON; al usar Esquivar durante un turno ofrece gastar un dado de golpe y curarse | Verificada en el flujo normal de Rondas y Esquivar en 3D local; mínimo de 1 PG, sin pasar el máximo. |
@@ -85,7 +85,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Teletransportación feérica (`fey-teleportation`) | +1 INT/CAR, silvano y Paso brumoso recuperable en descanso corto o largo | Verificada en 3D local: acción adicional, suelo visible y libre hasta 30 ft en el piso activo. Los pisos no se cruzan por este flujo. |
 | Llamas de Phlegethos (`flames-phlegethos`) | +1 INT/CAR | Opción de repetir unos de daño de fuego de conjuro, duración y represalia del aura. |
 | Constitución infernal (`infernal-constitution`) | +1 CON, resistencias al frío y veneno y ventaja al salvar contra quedar Envenenado | Verificada en 3D local. La resistencia mitiga daño; la ventaja no se aplica a una tirada por solo recibir daño de veneno. |
-| Furia orca (`orcish-fury`) | +1 y recurso por descanso | Dado adicional opcional y reacción tras activar el rasgo racial correspondiente. |
+| Furia orca (`orcish-fury`) | +1 FUE/CON; dado del arma tras impactar una vez por descanso corto o largo; reacción tras Aguante incansable | Verificada en mapa local con ataque entrante, 1 PG en vez de 0 y contraataque inmediato. |
 | Prodigio (`prodigy`) | Habilidad, herramienta, idioma y pericia | Verificada en 3D local, con idioma visible en Estado y D20 para las competencias. |
 | Segunda oportunidad (`second-chance`) | +1 DES/CON/CAR y repetición opcional del impacto de una criatura visible | Verificada contra criatura real del mapa; un uso por iniciativa o descanso, compartido con la reacción. No certifica las vías de conjuros de criatura aún sin tirada conectada. |
 | Agilidad de los bajitos (`squat-nimbleness`) | +1 FUE/DES, Acrobacias o Atletismo, +5 ft y ventaja al escapar de un agarre | Verificada en 3D local. Se requiere la acción; empate conserva el agarre. El DM confirma inicio y fin externos. |

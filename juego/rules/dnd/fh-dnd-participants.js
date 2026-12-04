@@ -79,13 +79,13 @@
   const size=String(D.monsters[a.bestiaryId]?.size||'medium').toLowerCase(),pSize=sizes.indexOf(sizeOfPlayer(s.player));
   return !held(s)&&pSize>=0&&sizes.indexOf(size)>=0&&sizes.indexOf(size)<=pSize+1;
  }
- function attempt(s,{targetId,position,mode='grab',freeHand,opponentSkill,random=Math.random}={}){
+ function attempt(s,{targetId,position,mode='grab',freeHand,opponentSkill,fearSourceVisible=false,random=Math.random}={}){
   if(!['grab','bonus','pin'].includes(mode)||!check(s,targetId,position,mode)||
    (mode!=='pin'&&freeHand!==true)||!['athletics','acrobatics'].includes(opponentSkill))fail('DND_GRAPPLE_ATTACK');
   const next=JSON.parse(JSON.stringify(s)),p=next.player,a=next.actors[targetId],t=next.creatureTurns;
   let player=null,opponent=null;
   if(canFight(a)){
-   const f=S.testFlags(p,'skill','athletics'),d=S.rollD20({...f,random}),e=S.rollD20({random,disadvantage:S.poisoned(a)});
+   const f=S.testFlags(p,'skill','athletics'),d=S.rollD20({...f,random}),e=S.rollD20({random,disadvantage:S.poisoned(a)||!!a.dragonFear&&fearSourceVisible===true});
    player={...d,total:d.roll+S.bonus(p,'skill','athletics')};
    const training=D.monsters[a.bestiaryId]?.proficiencies?.['skill-'+opponentSkill];
    opponent={...e,total:e.roll+(training??S.modifier(a.abilities[S.SKILLS[opponentSkill]]))};
@@ -120,7 +120,7 @@
    total=roll.roll+S.bonus(p,'skill','athletics');
    if(!canFight(actor))success=true;
    else{
-    const test=S.rollD20({disadvantage:S.poisoned(actor),random});
+    const test=S.rollD20({disadvantage:S.poisoned(actor)||!!actor.dragonFear&&canSee(to,from),random});
     opposing=test.roll+(D.monsters[actor.bestiaryId]?.proficiencies?.['skill-'+skill]??S.modifier(actor.abilities[S.SKILLS[skill]]));
     success=total>opposing;
    }
@@ -150,7 +150,7 @@
   n.actors[id].conditions=n.actors[id].conditions.filter(c=>c!=='prone');
   n.creatureTurns.practiceMovedFt=(t.practiceMovedFt||0)+cost;n.revision++;return n;
  }
- function shieldCheck(s,{dc,amount,type,onlyYou=false,half=false,random=Math.random,chooseReaction}={}){
+ function shieldCheck(s,{dc,amount,type,onlyYou=false,half=false,random=Math.random,chooseReaction,chooseEndurance}={}){
   if(!B.validState(s)||!shield(s.player)||s.player.hp<=0||!Number.isInteger(dc)||dc<1||dc>30||
    !Number.isInteger(amount)||amount<0||amount>1000)fail('DND_SHIELD');
   const n=JSON.parse(JSON.stringify(s)),bonusModifier=onlyYou?2:0;
@@ -158,9 +158,9 @@
   let damage=save.success?(half?Math.floor(amount/2):0):amount;
   const blocked=save.success&&half&&damage>0&&E.canReact(n,'player')&&chooseReaction?.()===true;
   if(blocked){n.creatureTurns.reactionsUsed=[...(n.creatureTurns.reactionsUsed||[]),'player'];damage=0;}
-  const result=B.resolveDamage(n.player,[{type,amount:damage}],{random});
+  const result=B.resolveDamage(n.player,[{type,amount:damage}],{random,chooseEndurance});
   B.copyDamageResult(n.player,result);n.revision++;
-  return {state:n,save,extra:bonusModifier,blocked,damage:result.damage};
+  return {state:n,save,extra:bonusModifier,blocked,damage:result.damage,survival:result.survival};
  }
  function handRange(p){if(!kin(p))return 0;return [p.spellcasting?.spells,p.features?.race?.spells,p.features?.background?.spells,
   ...(p.features?.feats||[]).filter(f=>f.id!=='telekinetic').map(f=>f.spells)].some(list=>list?.some(s=>s.id==='mage-hand'))?60:30;}
