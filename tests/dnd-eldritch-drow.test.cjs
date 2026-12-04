@@ -166,6 +166,10 @@ test('Cadenas de Carceri rechaza tipos impropios, paraliza objetivos permitidos 
  assert.throws(()=>warlockCast(n,'hold-monster'),/DND_INVOCATION_TARGET/);
  assert.ok(S.repeatWarlockSave(n,'enemy',()=>.99)[0].ended);assert.ok(!n.actors.enemy.conditions.includes('paralyzed'));
  assert.ok(warlockCast(s,'hold-monster',{random:()=>.99}).player.invocationTargets['chains-of-carceri'].includes('enemy'));
+ const warded=JSON.parse(JSON.stringify(s));warded.actors.enemy.warlockEffects={'freedom-of-movement':{expires:260}};
+ const resisted=warlockCast(warded,'hold-monster');
+ assert.equal(resisted.lastSpell.scene.events[0].immune,true);
+ assert.equal(resisted.actors.enemy.conditions.includes('paralyzed'),false);
 });
 test('Ralentizar valida el área, reduce velocidad/CA, impide reacciones y permite otra salvación al final',()=>{
  let s=withEnemy(hexer('mire-the-mind',8,8));
@@ -369,4 +373,64 @@ test('Manto de sombras: brujo 15, Invisibilidad a nivel base sin espacios y con 
  const again=S.cast(n,{...req,id:'shroud-2',revision:n.revision},{dm:true});
  assert.equal(again.player.spellVeil.actionId,'shroud-2');
  assert.deepEqual(again.player.features.capacityUses,s.player.features.capacityUses);
+});
+
+test('Escape del embaucador: uso propio por descanso largo, protección mágica y 5 ft para salir de agarre',()=>{
+ const F=require(path+'fh-dnd-feats'),E=require(path+'fh-dnd-bestiary'),Move=require(path+'fh-dnd-movement-feats'),G=require(path+'fh-dnd-grapple'),C=require(path+'fh-dnd-capacities');
+ const b=input('warlock',8);b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'tricksters-escape'}}};
+ assert.equal(F.invocationOptions('warlock',6,{}).includes('tricksters-escape'),false);
+ let s=P.start(withEnemy(M.create(b,T).character),'free-start');s=G.setGrapple(s,true);
+ const req={id:'free',revision:s.revision,actorId:'player',targetId:'player',origin:'feat:eldritch-adept',
+  spellId:'freedom-of-movement',targetConfirmed:true,now:100,distance:0,visible:true,components:{verbal:true,somatic:true,material:true}};
+ assert.throws(()=>S.castSceneMagic(s,{...req,targetId:'enemy'},{dm:true}),/DND_SCENE_TARGET/);
+ const n=S.castSceneMagic(s,req,{dm:true});
+ assert.equal(n.player.spellcasting.concentration,null);
+ assert.equal(n.player.features.capacityUses['feat:eldritch-adept:freedom-of-movement'],1);
+ assert.equal(n.player.features.capacityUses['class:slot:4'],undefined);
+ const migrated=require(path+'fh-dnd-save-adapter').migrate(n,s.player);
+ assert.equal(D.freedomOfMovement(migrated.player),true);
+ assert.equal(D.movementSpeed(n.player),0);
+ assert.throws(()=>Move.escapeFreedom(n,'table',{nonmagical:false}),/DND_FREEDOM_ESCAPE/);
+ const free=Move.escapeFreedom(n,'table',{nonmagical:true});
+ assert.equal(D.movementSpeed(free.player),30);
+ assert.equal(Move.budget(free).used,5);
+ assert.equal(E.ownActionAvailable(free,'player'),false,'sólo el lanzamiento usó la acción');
+ const move=Move.changeGround(free,{floor:0,x:1,z:1},true);
+ assert.equal(Move.record(move,{floor:0,x:.95,z:1},{floor:0,x:1.1,z:1}),true);
+ assert.equal(move.creatureTurns.tacticalMovement.roughFeet,0);
+ move.player.warlockEffects.slow={expires:999};
+ assert.equal(D.movementSpeed(move.player),30);
+ assert.throws(()=>S.castSceneMagic(move,{...req,id:'free-2',revision:move.revision},{dm:true}),/DND_SPELL_SLOT/);
+ assert.equal(S.syncWarlockEffects(move,160),true);
+ assert.equal(D.movementSpeed(move.player),15);
+ assert.equal(C.balances(C.recover(move.player,'short-rest')).find(e=>e.key==='feat:eldritch-adept:freedom-of-movement').remaining,0);
+ assert.equal(C.balances(C.recover(move.player,'long-rest')).find(e=>e.key==='feat:eldritch-adept:freedom-of-movement').remaining,1);
+});
+test('Don de las profundidades: respira y nada siempre, presta respiración 24 h sin gastar espacio',()=>{
+ const Move=require(path+'fh-dnd-movement-feats'),F=require(path+'fh-dnd-feats');
+ const b=input('warlock',8);b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'gift-of-the-depths'}}};
+ assert.equal(F.invocationOptions('wizard',8,{}).includes('gift-of-the-depths'),false);
+ assert.equal(F.invocationOptions('warlock',4,{}).includes('gift-of-the-depths'),false);
+ const s=withEnemy(M.create(b,T).character),req={id:'depths',revision:s.revision,actorId:'player',targetId:'enemy',
+  origin:'feat:eldritch-adept',spellId:'water-breathing',targetConfirmed:true,now:100,
+  components:{verbal:true,somatic:true,material:true}};
+ const target={id:'enemy',distance:30,visible:true,willing:true};
+ for(const bad of [{distance:31},{visible:false},{willing:false}])
+  assert.throws(()=>S.castSceneMagic(s,{...req,affected:[{...target,...bad}]},{dm:true}),/DND_SCENE_TARGET/);
+ assert.equal(D.breathesUnderwater(s.player),true);
+ const n=S.castSceneMagic(s,{...req,affected:[target]},{dm:true});
+ assert.equal(n.player.features.capacityUses['feat:eldritch-adept:water-breathing'],1);
+ assert.equal(n.player.features.capacityUses['class:slot:4'],undefined);
+ assert.equal(D.breathesUnderwater(n.actors.enemy),true);
+ assert.equal(D.swimsAtWalkSpeed(n.actors.enemy),false);
+ assert.equal(S.syncWarlockEffects(n,1539),false);
+ assert.equal(S.syncWarlockEffects(n,1540),true);
+ assert.equal(D.breathesUnderwater(n.actors.enemy),false);
+ assert.equal(D.breathesUnderwater(n.player),true);
+ const a={floor:0,x:.7,z:.5},to={floor:0,x:.7+.3048,z:.5};
+ const battle=Move.changeGround(P.start(n,'depths-start'),a,true,'waterGround');
+ const control=JSON.parse(JSON.stringify(battle));control.player.features.feats=[];
+ Move.record(battle,a,to);Move.record(control,a,to);
+ assert.equal(Math.round(Move.budget(battle).used),1);
+ assert.equal(Math.round(Move.budget(control).used),2);
 });

@@ -122,8 +122,12 @@
 
  const attackPenalty=(actor,roll)=>hasWarlockEffect(actor,'bane')?roll(4):0;
  const curseDamageFrom=(target,id)=>target?.warlockEffects?.['bestow-curse']?.mode==='damage'&&target.warlockEffects['bestow-curse'].owner===id;
+ const freedomOfMovement=a=>hasWarlockEffect(a,'freedom-of-movement');
+ const aquaticAdaptation=a=>a?.warlockEffects?.['alter-self']?.form==='aquatic';
+ const swimsAtWalkSpeed=a=>a?.features?.feats?.some(f=>f.invocation==='gift-of-the-depths')===true||aquaticAdaptation(a);
+ const breathesUnderwater=a=>swimsAtWalkSpeed(a)||hasWarlockEffect(a,'water-breathing');
  function movementSpeed(actor){
-  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.speedFt??0)+(actor?.longstride?10:0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy?10:0))/(hasWarlockEffect(actor,'slow')?2:1)));
+  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.speedFt??0)+(actor?.longstride?10:0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)));
  }
  const invisible=actor=>!!actor?.warlockShroud||!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true;
  const hiddenFrom=(actor,id)=>typeof id==='string'&&Array.isArray(actor?.hiddenFrom?.ids)&&actor.hiddenFrom.ids.includes(id);
@@ -712,7 +716,7 @@
    damageRolls:[...base,...rolled,...extras],...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(bane?{bane}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,...(overkill!==null?{overkill}:{}),...(drink?{pactNecrotic:necrotic}:{}),...(cursed?{curseNecrotic:curse}:{}),damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
- return Object.freeze({eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
+ return Object.freeze({freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
   validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

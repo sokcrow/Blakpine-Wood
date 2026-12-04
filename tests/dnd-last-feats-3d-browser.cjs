@@ -24,11 +24,13 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',enabled=mode==='gunner';
-   const b=input(lance||pact||smite||shroud?'warlock':'fighter',shroud?16:lance||pact||smite?8:5);b.name='Últimas dotes · '+mode;b.shield=false;
+   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',enabled=mode==='gunner';
+   const b=input(lance||pact||smite||shroud||depths||freedom?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom?8:5);b.name='Últimas dotes · '+mode;b.shield=false;
    if(lance){
     b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
     b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'lance-of-lethargy'}}};
+   }else if(depths||freedom){
+    b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:depths?'gift-of-the-depths':'tricksters-escape'}}};
    }else if(shroud){
     b.progression.advancements[16]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'shroud-of-shadow'}}};
    }else if(smite){
@@ -85,6 +87,41 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
 
 
    const dnd=()=>body.evaluate(()=>ForestHorrorGame.gameState.dnd);
+   if(depths||freedom){
+    await place('goblin','ally',['arriba'],25);
+    const magic=frame.locator('.dnd-scene-magic'),motion=frame.locator('.dnd-tactical-movement');
+    if(freedom){
+     await click(button('Rondas'));
+     const grapple=frame.locator('.dnd-grapple');await open(grapple);
+     await click(button('El DM confirma el agarre'));
+     assert.ok((await dnd()).player.conditions.includes('grappled'));
+    }
+    await open(magic);
+    const spell=depths?'water-breathing':'freedom-of-movement';
+    await magic.getByLabel('Conjuro de dote',{exact:true}).selectOption('feat:eldritch-adept|'+spell);
+    const components=magic.getByRole('checkbox',{name:'Confirmo los componentes requeridos',exact:true});
+    await components.check();
+    if(depths)dialogQueue.push('1,2',true);
+    await click(button('Lanzar magia de dote'));
+    let n=await dnd();
+    assert.equal(n.player.features.capacityUses?.['feat:eldritch-adept:'+spell],1,JSON.stringify({events,output:await magic.getByRole('status').innerText(),spell:n.lastSpell}));
+    assert.equal(n.player.features.capacityUses['class:slot:4']??0,0);
+    assert.equal(n.player.spellcasting.concentration,null);
+    if(depths){
+     assert.ok(n.actors['map-creature-1'].warlockEffects[spell]);
+     await open(motion);
+     assert.match(await motion.innerText(),/Nado: 30 ft/);
+     await click(button('Marcar o quitar agua en mi casilla · DM'));
+     assert.equal((await dnd()).waterGround.length,1);
+    }else{
+     await open(motion);
+     dialogQueue.push(true);await click(button('Zafarte con Libertad de movimiento (5 ft)'));
+     n=await dnd();assert.equal(n.player.conditions.includes('grappled'),false);
+     assert.equal(n.creatureTurns.tacticalMovement.escapeFeet,5);
+     assert.equal(n.creatureTurns.actionsUsed.filter(id=>id==='player').length,1);
+    }
+    console.log((depths?'Don de las profundidades: nado y respiración propia, respiración a dos blancos, sin espacio':'Escape del embaucador: se zafa por 5 ft sin tirar ni gastar otra acción'),mobile?'844x390':'1280x720');return;
+   }
    if(shroud){
     await place("goblin","ally",["arriba"],25);
     const resources=(await dnd()).player.features.capacityUses;

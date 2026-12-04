@@ -63,7 +63,7 @@
   const extra=classId==='warlock'?Object.entries(D.features).filter(([key,f])=>f.parent==='eldritch-invocations'&&f.prerequisites.every(r=>
    r.type==='level'?level>=r.level:r.type==='spell'?(choices.cantrips||[]).includes(r.spell.split('/').at(-1)):
    r.type==='feature'?level>=3&&r.feature.endsWith('pact-of-the-'+choices.pact):false)).map(([id])=>id.replace('eldritch-invocation-','').replace('eyes-of-the-rune-keeper','eyes-of-rune-keeper')):[];
-  const xanathar=classId==='warlock'?[...(level>=15?['shroud-of-shadow']:[]),...((choices.cantrips||[]).includes('eldritch-blast')?['grasp-of-hadar','lance-of-lethargy']:[]),
+  const xanathar=classId==='warlock'?[...(level>=15?['shroud-of-shadow']:[]),...(level>=7?['tricksters-escape']:[]),...(level>=5?['gift-of-the-depths']:[]),...((choices.cantrips||[]).includes('eldritch-blast')?['grasp-of-hadar','lance-of-lethargy']:[]),
    ...(level>=3&&choices.pact==='blade'?['improved-pact-weapon',...(level>=5?['eldritch-smite']:[])]:[])]:[];
   return [...new Set([...invocations,'thief-of-five-fates',...extra,...xanathar])].filter(id=>classId!=='warlock'||!choices.invocations?.includes(id));
  }
@@ -71,6 +71,8 @@
  const warlockSpells=freeze({
   'thief-of-five-fates':{id:'bane',pact:true},
   'shroud-of-shadow':{id:'invisibility'},
+  'tricksters-escape':{id:'freedom-of-movement',self:true,free:true},
+  'gift-of-the-depths':{id:'water-breathing',free:true},
   'mire-the-mind':{id:'slow',pact:true},
   'sign-of-ill-omen':{id:'bestow-curse',pact:true},
   'bewitching-whispers':{id:'compulsion',pact:true},
@@ -87,7 +89,7 @@
  function restrictedSpell(id){
   const m=Object.hasOwn(warlockSpells,id)?warlockSpells[id]:null,def=m&&D.spells[m.id];
   if(!def)return null;
-  return {id:m.id,spellLevel:def.level,ability:'cha',uses:m.pact?1:null,recovery:m.pact?'long-rest':null,slotCasting:false,
+  return {id:m.id,spellLevel:def.level,ability:'cha',uses:m.pact||m.free?1:null,recovery:m.pact||m.free?'long-rest':null,slotCasting:false,
    pactRequired:m.pact===true,selfOnly:m.self===true,ignoreMaterial:m.noMaterial===true,perTarget:m.limitedTarget===true,warlockInvocation:id,resolution:'mixed'};
  }
  const spellcasters=['bard','cleric','druid','sorcerer','warlock','wizard','artificer'];

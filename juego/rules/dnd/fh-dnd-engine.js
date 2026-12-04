@@ -1304,7 +1304,7 @@
    const panel=el('details'),info=el('p',''),result=el('p',''),buttons=[];panel.className='dnd-sheet-details dnd-tactical-movement';
    result.setAttribute('role','status');
    panel.append(el('summary','Movimiento táctico · DM'),info,
-    el('p','Puedes caminar con los controles normales o dar pasos de hasta 5 ft en el plano. El DM marca las casillas de terreno difícil. Correr usa una acción.'));
+    el('p','Puedes caminar con los controles normales o dar pasos de hasta 5 ft en el plano. El DM marca las casillas de terreno difícil o agua. Correr usa una acción.'));
    const button=(label,run)=>{
     const b=el('button',label);b.type='button';b.onclick=()=>{try{const t=run();if(t)result.textContent=t;}catch{result.textContent='No se aplicó. Revisa turno, movimiento y alcance.';}};
     panel.append(b);return b;
@@ -1318,6 +1318,21 @@
    const ground=button('Marcar o quitar terreno difícil en mi casilla',()=>{
     const p=player();if(p.inactive||p.sleeping||p.inElevator)throw Error();
     const n=commitCreature(motion.changeGround(state,p,true));return motion.rough(n,p)?'Casilla marcada como terreno difícil.':'Casilla sin terreno difícil.';
+   });
+   const water=button('Marcar o quitar agua en mi casilla · DM',()=>{
+    const p=player();if(p.inactive||p.sleeping||p.inElevator)throw Error();
+    const n=commitCreature(motion.changeGround(state,p,true,'waterGround'));
+    return motion.water(n,p)?'Casilla marcada como agua.':'Casilla sin agua.';
+   });
+   const escapeFree=button('Zafarte con Libertad de movimiento (5 ft)',()=>{
+    const kinds=[...(state.player.conditions?.includes('grappled')?['table']:[]),...(state.player.webRestraint?['web']:[]),
+     ...(state.player.conditions?.includes('restrained')?['restraint']:[])];
+    const labels={table:'agarre',web:'telaraña',restraint:'atadura'};
+    const raw=kinds.length>1?doc.defaultView?.prompt?.('¿De qué sujeción te liberas? '+kinds.map((k,i)=>(i+1)+' · '+labels[k]).join(' / '),'1'):'1';
+    const kind=kinds[Number(raw)-1];
+    if(!kind||!doc.defaultView?.confirm?.('DM: ¿'+labels[kind]+' no mágico?'))return;
+    commitCreature(motion.escapeFreedom(state,kind,{nonmagical:true}));
+    return 'Te zafaste sin tirar ni gastar una acción. Usaste 5 ft.';
    });
    for(const [label,x,z] of [['derecha',5,0],['izquierda',-5,0],['arriba',0,-5],['abajo',0,5]])
     buttons.push(button('Caminar hasta 5 ft: '+label,()=>{
@@ -1380,10 +1395,15 @@
    panel.append(result);host.append(panel);
    return {update(){
     const p=player(),r=motion.budget(state),active=motion.enabled(state)&&motion.own(state),live=!!state.creatureTurns;
+    const free=combat.freedomOfMovement(state.player);
+    water.disabled=!state.player.hp;escapeFree.hidden=!(free&&(state.player.webRestraint||state.player.conditions?.some(c=>c==='grappled'||c==='restrained')));
+    escapeFree.disabled=!motion.own(state);
     const standing=state.player.conditions?.includes('prone');stand.hidden=!standing;stand.disabled=!active||r.left<(athlete?5:combat.movementSpeed(state.player)/2);
     if(athlete){fall.disabled=!live||standing;jumpLong.disabled=jumpHigh.disabled=!active||standing;climb.disabled=!state.player.hp;}
     info.textContent=(live?'Movimiento: '+(Math.round(r.used*100)/100)+' de '+r.limit+' ft gastados. ':'')+
-     (motion.rough(state,p)?'Estás en terreno difícil. ':'')+(motion.climbing(state,p)?'Tramo de trepa. ':'')+
+     (motion.rough(state,p)?'Estás en terreno difícil. ':'')+
+     (motion.water(state,p)?'Casilla de agua. ':'')+(combat.swimsAtWalkSpeed(state.player)?'Nado: '+combat.movementSpeed(state.player)+' ft. ':'')+
+     (combat.breathesUnderwater(state.player)?'Puedes respirar bajo el agua. ':'')+(free?'Libertad de movimiento activa. ':'')+(motion.climbing(state,p)?'Tramo de trepa. ':'')+
      (athlete&&active?'Carrera recta: '+Math.round((state.creatureTurns.tacticalMovement?.run||0)*100)/100+' ft. ':'')+
      (charger&&state.creatureTurns?.dashAction?'Tramo recto tras Correr: '+Math.round(r.straight*100)/100+' ft.':'')+
      (state.creatureTurns?.mobileProtected?.length?' Móvil evita oportunidades de '+state.creatureTurns.mobileProtected.length+' criatura(s) atacada(s).':'');
@@ -2125,7 +2145,7 @@
       if(distance>rule.range+1e-8||id!=='player'&&!participantMap.canReach(p,to))return [];
       return [{id,distance,visible:id==='player'||teleportWorld.canSee(p,to)&&!combat.invisible(mapActor(id))}];
      });
-     const max=g.id==='bane'?2+mode.level:g.id==='slow'?6:['compulsion','confusion'].includes(g.id)?24:1;
+     const max=g.id==='water-breathing'?10:g.id==='bane'?2+mode.level:g.id==='slow'?6:['compulsion','confusion'].includes(g.id)?24:1;
      let ids=[g.selfOnly||['alter-self','arcane-eye','conjure-elemental'].includes(g.id)?'player':target.value];
      if(max>1){
       const list=rows.map((x,i)=>(i+1)+' · '+name(x.id)+(x.id===target.value?' (seleccionado)':''));
@@ -2134,6 +2154,10 @@
       ids=selected.split(',').map(n=>rows[Number(n.trim())-1]?.id);
      }
      const affected=ids.map(id=>rows.find(x=>x.id===id));if(affected.some(x=>!x))return 'Elige blancos en alcance.';
+     if(g.id==='water-breathing'){
+      if(!view.confirm('DM: ¿todos los blancos elegidos están dispuestos y visibles?'))return;
+      for(const x of affected)x.willing=true;
+     }
      const areaConfirmed=!['slow','confusion'].includes(g.id)||view.confirm(g.id==='slow'?'¿Todos están en un mismo cubo de 40 ft dentro del alcance?':'¿Todos están en el radio de 10 ft del punto elegido?');
      if(!areaConfirmed)return;
      if(g.id==='compulsion'&&!view.confirm('¿Los blancos te oyen? Excluye a quienes no puedan oírte.'))return;
@@ -2166,6 +2190,8 @@
       if(n.lastSpell.delayed)return delayText(n.lastSpell.delayed);
       if(corpse)return 'Puedes hacer cinco preguntas al cadáver durante 10 min. La respuesta la decide el DM.';
       if(g.id==='conjure-elemental'){advanceMinutes(1);return 'Elemental aliado colocado durante hasta una hora. Si pierdes concentración, se vuelve hostil.';}
+      if(g.id==='water-breathing')return n.lastSpell.scene.events.filter(e=>e.applied).map(e=>name(e.targetId)).join(', ')+': respiran bajo el agua durante 24 h.';
+      if(g.id==='freedom-of-movement')return 'Libertad de movimiento dura una hora y no requiere concentración.';
       if(g.id==='arcane-eye')return 'Ojo arcano colocado. Usa su vista y muévelo hasta 30 ft por acción.';
       if(g.id==='alter-self')return form.form==='aquatic'?'Adaptación acuática: respiras bajo el agua y nadas a tu velocidad.':
        form.form==='weapons'?'Garras mágicas disponibles en Ataques.':'Nuevo aspecto: '+form.appearance+'.';

@@ -7,7 +7,7 @@
  'use strict';
  const ft=.3048,epsilon=1e-7;
  const has=(p,id)=>p?.features?.feats?.some(f=>f.id===id)===true;
- const enabled=s=>has(s.player,'mobile')||has(s.player,'charger')||has(s.player,'athlete')||s.player.conditions?.includes('prone')||(s.climbGround?.length||0)>0||B.maneuvers(s.player).includes('bait-and-switch')||!!s.player.evasiveAC||!!s.player.longstride||!!s.creatureTurns?.tacticalMovement||(s.difficultGround?.length||0)>0;
+ const enabled=s=>(s.waterGround?.length||0)>0||B.freedomOfMovement(s.player)||has(s.player,'mobile')||has(s.player,'charger')||has(s.player,'athlete')||s.player.conditions?.includes('prone')||(s.climbGround?.length||0)>0||B.maneuvers(s.player).includes('bait-and-switch')||!!s.player.evasiveAC||!!s.player.longstride||!!s.creatureTurns?.tacticalMovement||(s.difficultGround?.length||0)>0;
  const turn=s=>s.creatureTurns;
  const own=s=>turn(s)?.active&&turn(s).order[turn(s).at]==='player'&&!turn(s).surprised?.includes('player')&&
   !s.player.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
@@ -18,18 +18,19 @@
  function changeGround(s,at,approved,key='difficultGround'){
   if(!at)throw Error('DND_GROUND');
   const t=ground(at);
-  if(!['difficultGround','climbGround'].includes(key)||!approved||!Number.isInteger(t.floor)||!Number.isInteger(t.x)||!Number.isInteger(t.z))throw Error('DND_GROUND');
+  if(!['difficultGround','climbGround','waterGround'].includes(key)||!approved||!Number.isInteger(t.floor)||!Number.isInteger(t.x)||!Number.isInteger(t.z))throw Error('DND_GROUND');
   const n=JSON.parse(JSON.stringify(s)),old=n[key]||[];
   if(old.length>=128&&!old.some(x=>same(x,t)))throw Error('DND_GROUND');
   n[key]=old.some(x=>same(x,t))?old.filter(x=>!same(x,t)):[...old,t];
   n.revision++;return n;
  }
- const movement=s=>turn(s)?.tacticalMovement||{feet:0,roughFeet:0,crawlFeet:0,climbFeet:0,standFeet:0,straight:0,run:0};
+ const movement=s=>turn(s)?.tacticalMovement||{feet:0,roughFeet:0,crawlFeet:0,climbFeet:0,swimFeet:0,escapeFeet:0,standFeet:0,straight:0,run:0};
  const climbing=(s,p)=>(s.climbGround||[]).some(tile=>same(tile,ground(p)));
+ const water=(s,p)=>(s.waterGround||[]).some(tile=>same(tile,ground(p)));
  const midpoint=(a,b)=>({floor:a.floor,x:(a.x+b.x)/2,z:(a.z+b.z)/2});
  function budget(s){
   const t=turn(s),m=movement(s),base=B.movementSpeed(s.player),limit=base*(t?.dashAction?2:1);
-  const used=m.feet+(m.crawlFeet||0)+(m.climbFeet||0)+(m.standFeet||0)+(t?.dashAction&&has(s.player,'mobile')?0:m.roughFeet);
+  const used=m.feet+(m.crawlFeet||0)+(m.climbFeet||0)+(m.swimFeet||0)+(m.escapeFeet||0)+(m.standFeet||0)+(t?.dashAction&&has(s.player,'mobile')?0:m.roughFeet);
   return {limit,used,left:Math.max(0,limit-used),feet:m.feet,roughFeet:m.roughFeet,straight:m.straight};
  }
  function dash(s){
@@ -39,14 +40,27 @@
   if(t.tacticalMovement)t.tacticalMovement.straight=0;
   n.revision++;n.actionSequence++;return n;
  }
- const penalty=(s,a,b)=>rough(s,{floor:a.floor,x:(a.x+b.x)/2,z:(a.z+b.z)/2})?1:0;
+ const penalty=(s,a,b)=>rough(s,midpoint(a,b))&&!B.freedomOfMovement(s.player)?1:0;
+ const swimPenalty=(s,a,b)=>water(s,midpoint(a,b))&&!B.freedomOfMovement(s.player)&&!B.swimsAtWalkSpeed(s.player)?1:0;
+ function escapeFreedom(s,kind,{nonmagical=false}={}){
+  if(!nonmagical||!B.freedomOfMovement(s.player)||!own(s)||!s.player.hp||
+   !['table','web','restraint'].includes(kind))throw Error('DND_FREEDOM_ESCAPE');
+  const n=JSON.parse(JSON.stringify(s)),p=n.player;
+  if(kind==='table'&&p.conditions?.includes('grappled'))p.conditions=p.conditions.filter(c=>c!=='grappled');
+  else if(kind==='web'&&p.webRestraint)delete p.webRestraint;
+  else if(kind==='restraint'&&p.conditions?.includes('restrained'))p.conditions=p.conditions.filter(c=>c!=='restrained');
+  else throw Error('DND_FREEDOM_ESCAPE');
+  if(budget(n).left<5-epsilon)throw Error('DND_FREEDOM_ESCAPE');
+  const m=movement(n);m.escapeFeet=(m.escapeFeet||0)+5;m.run=m.straight=0;
+  n.creatureTurns.tacticalMovement=m;n.revision++;return n;
+ }
  function fraction(s,a,b){
   if(!turn(s)||!enabled(s))return 1;
   if(!own(s))return 0;
   const distance=measured(a,b),up=climbing(s,midpoint(a,b));
   if(up&&s.player.conditions?.includes('prone'))return 0;
   const factor=1+(s.player.conditions?.includes('prone')?1:0)+(up&&!has(s.player,'athlete')?1:0)+
-   (turn(s).dashAction&&has(s.player,'mobile')?0:penalty(s,a,b));
+   (turn(s).dashAction&&has(s.player,'mobile')?0:penalty(s,a,b))+swimPenalty(s,a,b);
   return distance>epsilon?Math.min(1,budget(s).left/distance/factor):0;
  }
  function record(s,from,to){
@@ -56,7 +70,7 @@
   const t=turn(s),m=movement(s),u=dx/(dist*ft),v=dz/(dist*ft);
   const continuous=m.last&&measured(m.last,from)<1e-3;
   const aligned=continuous&&u*m.u+v*m.v>.999;
-  m.feet+=dist;m.roughFeet+=dist*penalty(s,from,to);if(s.player.conditions?.includes('prone'))m.crawlFeet=(m.crawlFeet||0)+dist;
+  m.feet+=dist;m.roughFeet+=dist*penalty(s,from,to);m.swimFeet=(m.swimFeet||0)+dist*swimPenalty(s,from,to);if(s.player.conditions?.includes('prone'))m.crawlFeet=(m.crawlFeet||0)+dist;
   const up=climbing(s,midpoint(from,to)),prone=s.player.conditions?.includes('prone');
   if(up&&!has(s.player,'athlete'))m.climbFeet=(m.climbFeet||0)+dist;
   m.run=up||prone?0:(aligned?m.run||0:0)+dist;
@@ -103,5 +117,5 @@
   }
   return options.sort((a,b)=>a.t-b.t);
  }
- return Object.freeze({enabled,own,rough,climbing,changeGround,stand,jump,budget,dash,fraction,record,resetStraight,protect,departures});
+ return Object.freeze({enabled,own,rough,climbing,water,changeGround,stand,escapeFreedom,jump,budget,dash,fraction,record,resetStraight,protect,departures});
 });

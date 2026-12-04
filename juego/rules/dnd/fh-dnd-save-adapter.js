@@ -75,6 +75,12 @@
      const ids=old.hiddenFrom.ids.filter(id=>typeof id==='string'&&next.actors[id]?.mapParticipant).slice(0,64);
      if(ids.length)next.player.hiddenFrom={ids,score:old.hiddenFrom.score};
     }
+    for(const [spell,level] of [['freedom-of-movement',4],['water-breathing',3]]){
+     const e=old.warlockEffects?.[spell];
+     if(e&&Number.isFinite(e.expires)&&e.level===level&&typeof e.owner==='string'&&typeof e.actionId==='string'&&
+      (e.owner==='player'||next.actors[e.owner])&&e.concentrating===false)next.player.warlockEffects={
+       ...next.player.warlockEffects,[spell]:{owner:e.owner,actionId:e.actionId,expires:e.expires,level,concentrating:false}};
+    }
     if(Number.isFinite(old.longstride?.expires))next.player.longstride={expires:old.longstride.expires};
     if(Array.isArray(old.ritualCopies)&&old.features?.feats?.find(f=>f.id==='ritual-caster')?.choices?.magicClass===
      character.features?.feats?.find(f=>f.id==='ritual-caster')?.choices?.magicClass)next.player.ritualCopies=old.ritualCopies.filter(id=>typeof id==='string').slice(0,100);
