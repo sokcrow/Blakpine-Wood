@@ -533,6 +533,10 @@
     'Atacante salvaje: original '+first+' | nueva tirada '+sum(rolled)+'. Acepta para usar la nueva; cancela para conservar la original.';
    return doc?.defaultView?.confirm?.(message)===true;
   }
+  function chooseElven(dice){
+   const selected=doc?.defaultView?.prompt?.('Precisión élfica: elige qué dado de ventaja repetir (o cancela).\n1 · '+dice[0]+'\n2 · '+dice[1],'')?.trim();
+   return selected==='1'?0:selected==='2'?1:null;
+  }
   function choosePiercer({value,sides,rolled}){
    const view=doc?.defaultView;
    if(rolled.length===1)return view?.confirm?.('¿Usar Perforador y volver a tirar el '+value+' (d'+sides+')? Se usa el nuevo resultado aunque sea menor.')===true;
@@ -562,7 +566,7 @@
     target:{kind:target.type,id:targetIdChosen}};
    try{return session.requestAttack(intent,{
     authorize:()=>!closed&&mode()===attackMode&&state.player.hp>0&&actionAvailable()&&canTarget(targetIdChosen,player(),activeMeleeReach()),
-    choosePiercer,chooseSavage,chooseSlasher,chooseCrusher:result=>chooseCrusher(crusherOptions(result)),
+    chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher:result=>chooseCrusher(crusherOptions(result)),
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
   }
@@ -581,7 +585,7 @@
     resolved=bestiary.sentinelRetaliation(resolved,{
      origin:player(),canSee:teleportWorld.canSee,
      choose:()=>doc?.defaultView?.confirm?.('Centinela: la criatura atacó a otro blanco. ¿Gastar tu reacción para atacarla?'),
-     random,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,
+     random,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,
      canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
     });
    }
@@ -633,7 +637,7 @@
    if(length<=1e-7||step<=1e-7)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
    const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
    const next=bestiary.movePracticeCreature(state,{actorId:practiceId,to,movement,disengage,revision,id:sessionId+':oa-move:'+(++sequence)},{
-    origin,canTraverse:practiceMap.canTraverse,canSee:practiceMap.canSee,random,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied:isPracticePositionOccupied,
+    origin,canTraverse:practiceMap.canTraverse,canSee:practiceMap.canSee,random,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied:isPracticePositionOccupied,
     choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: la criatura entra en tu alcance. ':sentinel?'Centinela: la criatura sale de tu alcance. ':'La criatura sale de tu alcance. ')+'¿Gastar tu reacción en un ataque de oportunidad?')
    });
    if(!closed&&state.revision===revision)commitCreature(next);
@@ -694,7 +698,7 @@
     const next=bestiary.moveCreature(state,{actorId:id,to,movement:'walk',disengage,revision,id:sessionId+':map-move:'+(++sequence)},{
      origin,canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),canSee:teleportWorld.canSee,
      choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: ':sentinel?'Centinela: ':'')+'La criatura '+(kind==='entry'?'entra en':'sale de')+' tu alcance. ¿Gastar tu reacción en un ataque de oportunidad?'),
-     random,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
+     random,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
     });
     if(closed||state.revision!==revision)throw Error();
     const move=commitCreature(next).lastOpportunity;
@@ -1044,7 +1048,7 @@
    }
    globalThis.FHDndSceneFeats?.mount({document:doc,host:sidebar,readActor:()=>state.player,authorId:playerId,random});
    globalThis.FHDndCiphers?.mount({document:doc,host:sidebar,actor:state.player,authorId:playerId,random});
-   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,choosePiercer,canWhip:id=>{const target=readTarget(id),origin=player();return !!target&&canTarget(id,origin,30)&&teleportWorld?.canSee?.(origin,target)===true;}})||(()=>{});
+   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,canWhip:id=>{const target=readTarget(id),origin=player();return !!target&&canTarget(id,origin,30)&&teleportWorld?.canSee?.(origin,target)===true;}})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){

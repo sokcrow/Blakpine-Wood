@@ -87,10 +87,20 @@
   if(flags.advantage===flags.disadvantage)return 1;
   return flags.advantage&&['dex','int','wis','cha'].includes(ability)&&hasFeat(actor,'elven-accuracy')?3:2;
  }
- function rollAttack(actor,target,{random=Math.random,ability,...flags}={}){
+ function rollHitDice(count,advantage,roll,chooseElven){
+  if(count===3&&typeof chooseElven==='function'){
+   const dice=[roll(20),roll(20)];
+   const choice=chooseElven(Object.freeze([...dice]));
+   if(choice!==0&&choice!==1)return {dice,roll:Math.max(...dice),elvenIndex:null};
+   dice.push(roll(20));
+   return {dice,roll:Math.max(dice[1-choice],dice[2]),elvenIndex:choice};
+  }
+  const dice=Array.from({length:count},()=>roll(20));
+  return {dice,roll:dice.length===1?dice[0]:advantage?Math.max(...dice):Math.min(...dice)};
+ }
+ function rollAttack(actor,target,{random=Math.random,ability,chooseElven,...flags}={}){
   const resolved=attackRollFlags(actor,target,flags),count=attackRollCount(actor,resolved,ability);
-  const dice=Array.from({length:count},()=>rollDie(20,random));
-  return {dice,roll:dice.length===1?dice[0]:resolved.advantage?Math.max(...dice):Math.min(...dice)};
+  return rollHitDice(count,resolved.advantage,sides=>rollDie(sides,random),chooseElven);
  }
  function activeMeleeWeapon(actor){
   const w=actor?.attacks?.find(a=>a.id===actor.activeAttackId);
@@ -296,8 +306,12 @@
     !Array.isArray(critical)||critical.length!==0))throw Error('DND_DICE_OUT_OF_RANGE');
   const flags=attackRollFlags(actor,target,{disadvantage:profile.disadvantage});
   const diceCount=attackRollCount(actor,flags,profile.ability);
-  if(diceCount>1&&(!validRolls(intent.dice.hitRolls,diceCount,20)||
-   roll!==(flags.advantage?Math.max(...intent.dice.hitRolls):Math.min(...intent.dice.hitRolls))))throw Error('DND_DICE_OUT_OF_RANGE');
+  const index=intent.dice.elvenIndex,hitDice=intent.dice.hitRolls;
+  if(index!==undefined){
+   if(diceCount!==3||!(index===null||index===0||index===1)||!validRolls(hitDice,index===null?2:3,20)||
+    roll!==(index===null?Math.max(...hitDice):Math.max(hitDice[1-index],hitDice[2])))throw Error('DND_DICE_OUT_OF_RANGE');
+  }else if(diceCount>1&&(!validRolls(hitDice,diceCount,20)||
+   roll!==(flags.advantage?Math.max(...hitDice):Math.min(...hitDice))))throw Error('DND_DICE_OUT_OF_RANGE');
   const total=roll+profile.attackBonus,crit=roll===20;
   const hit=attackHits(profile,target,roll),actorKey=intent.actor.kind==='player'?'player':intent.actor.id;
   const savage=intent.dice.savage;
@@ -326,5 +340,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });

@@ -388,3 +388,28 @@ test('Triturador en oportunidad desplaza desde el punto de reacción y no gasta 
  const canceled=make(()=>null);a.equal(canceled.creatureTurns.crusherUsed,undefined);
  a.ok(Math.abs(canceled.lastOpportunity.position.x-9*.3048)<1e-8);
 });
+test('Precisión élfica: una elección real reemplaza (no conserva) el dado elegido, cancelar no gasta otro D20',()=>{
+ const p=pc('elven-accuracy'),target={conditions:['restrained']};
+ const chooseElven=dice=>{a.deepEqual(dice,[2,18]);return 1;};
+ a.deepEqual(B.rollAttack(p,target,{ability:'dex',random:die(.05,.85,0),chooseElven}),{dice:[2,18,1],roll:2,elvenIndex:1});
+ a.deepEqual(B.rollAttack(p,target,{ability:'dex',random:die(.05,.85),chooseElven:()=>null}),{dice:[2,18],roll:18,elvenIndex:null});
+ for(const {ability,disadvantage}of [{ability:'str',disadvantage:false},{ability:'dex',disadvantage:true}]){
+  B.rollAttack(p,target,{ability,disadvantage,random:die(.05,.85),chooseElven:()=>a.fail('ataque no elegible')});
+ }
+ p.attacks[0].ability='dex';
+ const foe={...B.combatant({hp:60}),conditions:['restrained']},state=B.initialState(p);
+ const base={rulesetId:'dnd',action:'attack',actionId:'elf',actor:{kind:'player',id:'hero'},target:{kind:'creature',id:'foe'}};
+ const evaluate=dice=>B.evaluate({...base,dice}, {actor:p,target:foe},state);
+ const dice={hit:2,hitRolls:[2,18,1],elvenIndex:1,damage:[1],criticalDamage:[]};
+ a.equal(evaluate(dice).hit,false);
+ a.throws(()=>evaluate({...dice,hit:18}),/DND_DICE_OUT_OF_RANGE/);
+ a.equal(evaluate({...dice,hit:18,hitRolls:[2,18],elvenIndex:null}).hit,true);
+});
+test('Precisión élfica ofrece también la decisión en un ataque de conjuro con ventaja',()=>{
+ const p=pc('elven-accuracy');p.spellcasting={spells:[{id:'fire-bolt',ability:'int',dc:13,attackBonus:6}]};
+ const s=K.add(B.initialState(p),'goblin','g');
+ s.actors.g.conditions=['restrained'];
+ const result=M.cast(s,{id:'fire-opt',revision:s.revision,actorId:'player',targetConfirmed:true,spellId:'fire-bolt',targets:['g'],components:{verbal:true,somatic:true}},
+  {random:die(.05,.85,0),chooseElven:d=>{a.deepEqual(d,[2,18]);return 1;}});
+ a.equal(result.lastSpell.events[0].roll,2);a.equal(result.lastSpell.events[0].damage,0);
+});

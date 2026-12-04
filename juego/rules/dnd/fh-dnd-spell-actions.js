@@ -12,7 +12,7 @@
  function dice(formula,mod,random,critical=false,minFace=1){const {n,sides,flat}=diceSpec(formula,mod);return B.rollDamage(n,sides,flat,{random,critical,minFace});}
  function formula(table,level){const keys=Object.keys(table||{}).map(Number).filter(n=>n<=level);if(!keys.length)fail('DND_SPELL_EFFECT_MANUAL');return table[Math.max(...keys)];}
  function mitigate(target,raw,type,options={}){return B.mitigateDamage(target,raw,type,{magical:true,spell:true,...options});}
- function cast(state,request,{random=Math.random,dm=false,chooseLegendary=null,choosePiercer=null}={}){
+ function cast(state,request,{random=Math.random,dm=false,chooseLegendary=null,chooseElven=null,choosePiercer=null}={}){
   if(!B.validState(state)||!request||request.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>160||(state.spellActions||[]).includes(request.id))fail('DND_SPELL_STALE');
   const next=copy(state),actor=request.actorId==='player'?next.player:next.actors[request.actorId];if(!actor||!S.valid(actor)||actor.hp===0)fail('DND_SPELL_UNAVAILABLE');
   const grant=grants(actor).find(s=>s.id===request.spellId&&(!request.origin||s.origin===request.origin));if(!grant)fail('DND_SPELL_UNKNOWN');const spell=D.spells[grant.id],level=request.slotLevel??spell.level;
@@ -51,7 +51,7 @@
    else if(manual){const o=request.outcomes[at];if(!o||o.targetId!==targetId||!int(o.damage||0,0,100000)||!int(o.healing||0,0,100000)||o.damage&&o.healing||o.damage&&!['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder'].includes(o.type))fail('DND_SPELL_INVALID');if(o.damage)packets.push({type:o.type,amount:o.damage});healing=o.healing||0;if(o.conditions){if(!Array.isArray(o.conditions)||!o.conditions.every(c=>['blinded','charmed','deafened','frightened','grappled','incapacitated','invisible','paralyzed','petrified','poisoned','prone','restrained','stunned','unconscious'].includes(c)))fail('DND_SPELL_INVALID');conditions=o.conditions;}}
    else if(spell.heal_at_slot_level){if(['undead','construct'].includes(target.creatureType))fail('DND_SPELL_TARGET');healing=T.mayHeal(target)?dice(formula(spell.heal_at_slot_level,level),mod,random)+(actor.features?.class?.subclassId==='life'?2+level:0):0;}
    else{
-    if(spell.attack_type||spell.id==='scorching-ray'){roll=B.rollAttack(actor,target,{random,ability:grant.ability}).roll;critical=roll===20;hit=roll===20||roll!==1&&roll+(grant.attackBonus??dc-8)>target.armorClass;}
+    if(spell.attack_type||spell.id==='scorching-ray'){roll=B.rollAttack(actor,target,{random,ability:grant.ability,chooseElven}).roll;critical=roll===20;hit=roll===20||roll!==1&&roll+(grant.attackBonus??dc-8)>target.armorClass;}
     if(spell.dc){const save=B.savingThrow(target,spell.dc.dc_type.index,dc,{magical:true,legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,sunlight:request.environment?.sunlight===true,random});roll=save.roll;saved=save.success;}
     if(hit)for(const [j,d]of (spell.damage||[]).entries()){const expression=formula(d.damage_at_slot_level||d.damage_at_character_level,d.damage_at_slot_level?level:actor.level);
      const profile={damageType:d.type};let raw;

@@ -146,10 +146,10 @@
   next.actors[id].opportunityPractice={position:{floor:where.floor,x:where.x,z:where.z},attitude:'hostile'};
   return next;
  }
- function reactWithMelee(next,mover,weapon,{random=Math.random,choosePiercer,chooseSavage,chooseSlasher}={}){
+ function reactWithMelee(next,mover,weapon,{random=Math.random,chooseElven,choosePiercer,chooseSavage,chooseSlasher}={}){
   const reactor=next.player;
   const meleeActor=weapon.meleeThrown?{...reactor,attacks:reactor.attacks.map(a=>a.id===reactor.activeAttackId?{...a,ranged:false,rangeFt:5,longRangeFt:null}:a)}:reactor;
-  const profile=B.attackProfile(meleeActor),roll=B.rollAttack(reactor,mover,{random,ability:profile.ability,disadvantage:profile.disadvantage});
+  const profile=B.attackProfile(meleeActor),roll=B.rollAttack(reactor,mover,{random,ability:profile.ability,chooseElven,disadvantage:profile.disadvantage});
   const hit=B.attackHits(profile,mover,roll.roll),critical=roll.roll===20;
   let damage=0,piercerRerolled=false,savageUsed=false,trigger=null;
   if(hit){
@@ -196,7 +196,7 @@
   next.revision++;next.actionSequence++;
   return next;
  }
- function moveCreature(state,request,{origin,canTraverse,canSee,choose,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied,random=Math.random}={}){
+ function moveCreature(state,request,{origin,canTraverse,canSee,choose,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied,random=Math.random}={}){
   const t=state.creatureTurns,actor=state.actors?.[request.actorId],marker=actor?.mapParticipant?.version===1?'mapParticipant':'opportunityPractice',
    from=actor?.[marker]?.position,to=request.to;
   if(!validEvent(state,request)||!t?.active||t.order[t.at]!==request.actorId||!canAct(actor)||
@@ -217,7 +217,7 @@
    for(const event of reachCrossings(origin,from,to,weapon.reach)){
     if(event.kind==='entry'&&!weapon.entry||turns.practiceDisengaged&&!(sentinel&&event.kind==='exit')||!canSee(origin,event.position)||
      choose(Object.freeze({kind:event.kind,reach:weapon.reach,sentinel,polearm:event.kind==='entry'}))!==true)continue;
-    const {trigger,...rolled}=reactWithMelee(next,mover,weapon,{random,choosePiercer,chooseSavage,chooseSlasher});
+    const {trigger,...rolled}=reactWithMelee(next,mover,weapon,{random,chooseElven,choosePiercer,chooseSavage,chooseSlasher});
     let crusherMoved=false;
     if(rolled.hit){
      const options=typeof chooseCrusher==='function'?crusherDestinations(next,mover,event.position,trigger,{origin,canTraverse,isOccupied}):[];
