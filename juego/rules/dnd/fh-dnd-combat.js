@@ -81,7 +81,7 @@
  }
  function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false,unseenAttacker=false}={}){
   return {advantage:advantage===true||(unseenAttacker===true&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
-   disadvantage:disadvantage===true||target?.mapRangedDisadvantage===true||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
+   disadvantage:disadvantage===true||target?.mapRangedDisadvantage===true||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;
@@ -135,7 +135,18 @@
   const weapon=polearmBonusWeapon(actor),t=state?.creatureTurns;
   return !!weapon&&bonusActionAvailable(state,'player')&&t.actionsUsed?.includes('player')===true&&t.polearmPrimary===weapon;
  }
- function attackProfile(actor,{attackMode,state}={}){
+ function canSharpshoot(actor){
+  const weapon=actor?.attacks?.find(w=>w.id===actor.activeAttackId);
+  return hasFeat(actor,'sharpshooter')&&sheet.rangedWeapon(weapon)&&weapon.proficient===true;
+ }
+ function ignoresCover(actor,{ranged=false,spell=false}={}){
+  return ranged&&(spell?hasFeat(actor,'spell-sniper'):hasFeat(actor,'sharpshooter'));
+ }
+ const coverBonus=(cover,ignored=false)=>!ignored&&(cover==='half'||cover==='three-quarters')?(cover==='half'?2:5):0;
+ function attackProfile(actor,options={}){
+  const base=baseAttackProfile(actor,options);return {...base,ignoresCover:ignoresCover(actor,{ranged:base.ranged})};
+ }
+ function baseAttackProfile(actor,{attackMode,state}={}){
   if(actor?.activeAttackId==='dragon-claws'&&!sheet.dragonClawsExtended(actor))throw Error('DND_ATTACK_INVALID');
   if(attackMode==='polearm-butt'){
    if(!sheet.valid(actor)||!canPolearmFollowup(actor,state))throw Error('DND_BONUS_ACTION_UNAVAILABLE');
@@ -146,6 +157,11 @@
   if(isGreatWeaponBonus(attackMode)){
    if(!sheet.valid(actor)||!canGreatWeaponFollowup(actor,state))throw Error('DND_BONUS_ACTION_UNAVAILABLE');
    if(attackMode==='great-weapon-bonus')return sheet.attack(actor);
+  }
+  if(attackMode==='sharpshooter'){
+   if(!sheet.valid(actor)||!canSharpshoot(actor))throw Error('DND_ATTACK_MODE_UNAVAILABLE');
+   const profile=sheet.attack(actor);
+   return {...profile,attackBonus:profile.attackBonus-5,damageBonus:profile.damageBonus+10};
   }
   if(attackMode!==undefined){
    if(!['great-weapon-master','great-weapon-bonus-power'].includes(attackMode)||!canPowerAttack(actor)||!sheet.valid(actor))throw Error('DND_ATTACK_MODE_UNAVAILABLE');
@@ -292,7 +308,7 @@
   return Array.isArray(values)&&values.length===number&&values.every(n=>integer(n,1,sides));
  }
  function attackHits(profile,target,roll){
-  return rules.d20Success({roll,modifier:profile.attackBonus,dc:armorClass(target),attack:true,strictArmorClass:true});
+  return target.attackCover!=='full'&&rules.d20Success({roll,modifier:profile.attackBonus,dc:armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover),attack:true,strictArmorClass:true});
  }
  const piercerCritical=(actor,profile,critical)=>critical&&profile.damageType==='piercing'&&hasFeat(actor,'piercer');
  function canRerollPiercer(actor,profile,state,actorKey){
@@ -352,7 +368,7 @@
    !plain(world)||!plain(intent.dice))throw Error('DND_INTENT_INVALID');
   const actor=world.actor,target=world.target,dummy=intent.target.kind==='training_dummy';
   if(isBonusWeaponAttack(intent.attackMode)&&intent.actor.kind!=='player')throw Error('DND_BONUS_ACTION_UNAVAILABLE');
-  const profile=attackProfile(actor,{attackMode:intent.attackMode,state}),ac=armorClass(target);
+  const profile=attackProfile(actor,{attackMode:intent.attackMode,state}),ac=armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover);
   if(!integer(actor.hp,0,100000)||actor.hp===0||target.hp===0)throw Error('DND_ACTION_UNAVAILABLE');
   if(dummy&&!validTrainingTarget(target))throw Error('DND_TARGET_INVALID');
   if(intent.actor.kind==='player'&&!sheet.valid(actor)||
@@ -398,5 +414,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

@@ -29,7 +29,7 @@
   const turns=state.creatureTurns?{...state.creatureTurns,bonusActionsUsed:[...(state.creatureTurns.bonusActionsUsed||[]),'player']}:null;
   return {player,turns};
  }
- function picker(doc,world,readFrom,tryDestination,{title="Destino de Paso brumoso",prompt="Toca un punto visible y libre, a no más de 30 ft.",cancelLabel="Cancelar Paso brumoso"}={}){
+ function picker(doc,world,readFrom,tryDestination,{title="Destino de Paso brumoso",prompt="Toca un punto visible y libre, a no más de 30 ft.",cancelLabel="Cancelar Paso brumoso",quickDistances=[5]}={}){
   const el=(tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
   const overlay=el('div');overlay.className='dnd-fey-picker';overlay.style.cssText='position:fixed;inset:0;z-index:99999;touch-action:none;cursor:crosshair';
   overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label',title);
@@ -45,9 +45,9 @@
    if(error)message.textContent=error;else close();
   }
   const button=(text,run)=>{const e=el('button',text);e.type='button';e.style.minHeight='44px';e.onclick=run;return e;};
-  for(const [name,x,z]of [['arriba',0,-1],['derecha',1,0],['abajo',0,1],['izquierda',-1,0]]){
-   quick.append(button('5 ft '+name+' en el plano',()=>{
-    const at=readFrom();choose({floor:at.floor,x:at.x+x*1.524,z:at.z+z*1.524});
+  for(const ft of quickDistances)for(const [name,x,z]of [['arriba',0,-1],['derecha',1,0],['abajo',0,1],['izquierda',-1,0]]){
+   quick.append(button(ft+' ft '+name+' en el plano',()=>{
+    const at=readFrom();choose({floor:at.floor,x:at.x+x*ft*.3048,z:at.z+z*ft*.3048});
    }));
   }
   const cancel=button(cancelLabel,close);

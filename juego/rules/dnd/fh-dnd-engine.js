@@ -117,13 +117,13 @@
    closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);
    closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,readPlayer,to=>{
     const at=readPlayer(),near=participants.distance(at,to);
-    if(!Number.isFinite(near)||near<2.5||near>30||!teleportWorld.canSee(at,to))
+    if(!Number.isFinite(near)||near<2.5||near>30+1e-8||!teleportWorld.canSee(at,to))
       return 'Elige un punto visible y libre en este piso, entre 2.5 y 30 ft.';
     let number=1;while(Object.hasOwn(state.actors,'map-creature-'+number))number++;
     try{commitCreature(participants.place(state,{id:'map-creature-'+number,species,relation,position:to},teleportWorld));}
     catch{return 'No se pudo colocar una criatura en ese punto.';}
     result.textContent='Criatura colocada.';return null;
-   },{title:'Colocar criatura del mapa',prompt:'Elige suelo visible y libre. La relación se guarda con la criatura.',cancelLabel:'Cancelar colocación'});
+   },{title:'Colocar criatura del mapa',prompt:'Elige suelo visible y libre. La relación se guarda con la criatura.',cancelLabel:'Cancelar colocación',quickDistances:[5,25,30]});
   }
   function readTarget(id){
    const actor=creatureFor(id);
@@ -140,7 +140,7 @@
   function canTarget(id,p,reach){
    if(!creatureFor(id))return targetPort.canAttack(id,p,reach);
    const target=readTarget(id),distance=targetDistance(id,p);
-   return !!target&&!p.inactive&&!p.sleeping&&!p.inElevator&&typeof distance==='number'&&
+   return mapActor(id)?.mapParticipant.cover!=='full'&&!!target&&!p.inactive&&!p.sleeping&&!p.inElevator&&typeof distance==='number'&&
     distance<=(reach??(mapActor(id)?(combat.attackProfile(state.player).longRangeFt||combat.attackProfile(state.player).rangeFt):combat.attackProfile(state.player).rangeFt))+1e-8&&(mapActor(id)?participantMap.canReach(p,target):practiceMap?.canSee(p,target))===true;
   }
   function listTargets(p,reach){
@@ -169,15 +169,31 @@
    return {sessionId,playerId,rulesetId:'dnd',revision:state.revision,minute:readMinute(),
     player:player(),state};
   }
+  function adjacentHostile(){
+   const p=player();
+   return mapIds().some(id=>{
+    const actor=mapActor(id);
+    return actor?.mapParticipant.relation==='hostile'&&!actor.conditions?.some(c=>['blinded','incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))&&
+     canTarget(id,p,5);
+   });
+  }
+  function spellAttackContext(spellId,id){
+   const attack=globalThis.FHDndSpellActions?.attackRange(state.player,spellId);
+   if(!attack)return undefined;
+   if(id==='player')return {id,distance:0,cover:'none',adjacentHostile:adjacentHostile()};
+   const p=player(),target=readTarget(id),distance=targetDistance(id,p);
+   if(!target||!Number.isFinite(distance)||!canTarget(id,p,attack.feet??1000)||spellId==='thorn-whip'&&!teleportWorld?.canSee?.(p,target))return null;
+   return {id,distance,cover:mapActor(id)?.mapParticipant.cover||'none',adjacentHostile:adjacentHostile()};
+  }
   function world(intent){
    if(intent.actor.kind!=='player')return null;
    const target=readTarget(intent.target.id);
    if(!target||target.type!==intent.target.kind)return null;
    if(target.type==='creature'){
     const actual=creatureFor(target.id),weapon=state.player.attacks.find(a=>a.id===state.player.activeAttackId);
-    const long=mapActor(target.id)&&weapon?.ranged===true&&targetDistance(target.id,player())>weapon.rangeFt;
-    const adjacent=mapActor(target.id)&&weapon?.ranged===true&&mapIds().some(id=>mapActor(id).mapParticipant.relation==='hostile'&&canTarget(id,player(),5));
-    return {actor:state.player,target:long||adjacent?{...actual,mapRangedDisadvantage:true}:actual};
+    const ranged=sheet.rangedAttack(weapon)&&!!mapActor(target.id);
+    return {actor:state.player,target:{...actual,attackCover:actual.mapParticipant?.cover||'none',
+     rangedBeyondNormal:ranged&&targetDistance(target.id,player())>weapon.rangeFt+1e-8,mapRangedDisadvantage:ranged&&adjacentHostile()}};
    }
    // Sólo blanco indestructible de entrenamiento; usa CA 10 para las tiradas.
    return {actor:state.player,target:{type:'training_dummy',hp:1,maxHp:1,
@@ -399,11 +415,16 @@
    hud.feyBalance.textContent=fey?fey.remaining+' / '+fey.max+' usos · descanso corto o largo':'';
    hud.weapon.value=state.player.activeAttackId;
    hud.weapon.disabled=closed||weapons.length<=1;
-   const powerAllowed=combat.canPowerAttack(state.player);
+   const powerAllowed=combat.canPowerAttack(state.player)||combat.canSharpshoot(state.player);
+   const powerLabel=(combat.canSharpshoot(state.player)?'Tirador de primera':'Maestro de armas a dos manos')+': −5 al ataque, +10 al daño';
+   if(hud.powerField.children[0]&&hud.powerField.children[0].textContent!==powerLabel)hud.powerField.children[0].textContent=powerLabel;
+   if(hud.powerLabel!==powerLabel){hud.powerLabel=powerLabel;hud.power.setAttribute('aria-label',powerLabel);}
    hud.powerField.hidden=!powerAllowed;hud.powerField.style.display=powerAllowed?'':'none';
    hud.power.disabled=!powerAllowed;
    if(!powerAllowed)hud.power.checked=false;
    const id=hud.select.value,p=player(),reachFt=activeMeleeReach(),reachable=!!id&&canTarget(id,p,reachFt);
+   hud.cover.disabled=!mapActor(id);
+   hud.cover.value=mapActor(id)?.mapParticipant.cover||'none';
    if(targetFeedback){const book=state.bestiary,entry=book?.carried===true?book.entries?.[id]:null;
     targetFeedback.update(reachable?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
    hud.button.disabled=closed||state.player.hp===0||!reachable||!!state.creatureTurns&&!bestiary.ownActionAvailable(state,'player');
@@ -482,7 +503,7 @@
      }
     }
    }
-   if(['great-weapon-master','great-weapon-bonus-power'].includes(intent.attackMode)&&hud)hud.power.checked=false;
+   if(['great-weapon-master','great-weapon-bonus-power','sharpshooter'].includes(intent.attackMode)&&hud)hud.power.checked=false;
    if(state.creatureTurns){
     const t=state.creatureTurns;
     if(combat.isBonusWeaponAttack(intent.attackMode))t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
@@ -570,7 +591,7 @@
    if(!target){notice(t?.empty||'',1500);return null;}
    const targetIdChosen=target.id;selectedTargetId=targetIdChosen;
    const mode=()=>followup==='polearm'?'polearm-butt':followup==='great-weapon'?
-    (selectedAttackMode()?'great-weapon-bonus-power':'great-weapon-bonus'):selectedAttackMode();
+    (selectedAttackMode()==='great-weapon-master'?'great-weapon-bonus-power':'great-weapon-bonus'):selectedAttackMode();
    const attackMode=mode();
    const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),...(attackMode?{attackMode}:{}),
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
@@ -1003,7 +1024,7 @@
    }catch{notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
   }
   // Only explicit bestiary knowledge authorizes a percentage. Never infer hidden CA.
-  function selectedAttackMode(){return hud?.power.checked&&combat.canPowerAttack(state.player)?'great-weapon-master':undefined;}
+  function selectedAttackMode(){return hud?.power.checked?(combat.canSharpshoot(state.player)?'sharpshooter':combat.canPowerAttack(state.player)?'great-weapon-master':undefined):undefined;}
   function targetInfo(targetId){
    if(!targetId||!readTarget(targetId))return null;
    const book=state.bestiary,entry=book?.carried===true&&Object.hasOwn(book.entries||{},targetId)?book.entries[targetId]:null;
@@ -1083,9 +1104,18 @@
    notation.value=classic()?'dice':'range';notation.addEventListener('change',()=>{state.preferences={...state.preferences,damageNotation:notation.value==='dice'?'dice':'range'};try{save();}catch{}updateHud();});
    const power=make('input','dnd-power-attack');power.type='checkbox';
    const powerField=field('Maestro de armas a dos manos: −5 al ataque, +10 al daño',power);
+   const cover=make('select','dnd-target-cover');cover.setAttribute('aria-label','Cobertura del blanco frente a ti · DM');
+   for(const [id,text]of [['none','Sin cobertura'],['half','Media cobertura (+2 a CA)'],['three-quarters','Tres cuartos (+5 a CA)'],['full','Total: impide apuntar']]){
+    const option=make('option','',text);option.value=id;cover.append(option);
+   }
+   cover.onchange=()=>{
+    const actor=mapActor(select.value);if(!actor)return;
+    actor.mapParticipant.cover=cover.value;state.revision++;
+    try{save();}catch{}updateHud();
+   };
    power.addEventListener('change',updateHud);
    action.append(make('h5','dnd-group-title',U.combat),field(t.selectAttack,weapon),powerField,
-    field(t.selectTarget,select),targetInfoNode,button,field(U.damageNotation,notation));
+    field(t.selectTarget,select),field('Cobertura del blanco frente a ti · DM',cover),targetInfoNode,button,field(U.damageNotation,notation));
    button.className='dnd-attack-button';
    const escape=make('button','dnd-web-escape','Soltarse de la telaraña · Fuerza CD 12');
    escape.type='button';escape.hidden=true;
@@ -1265,7 +1295,7 @@
    }
    globalThis.FHDndSceneFeats?.mount({document:doc,host:sidebar,readActor:()=>state.player,authorId:playerId,random});
    globalThis.FHDndCiphers?.mount({document:doc,host:sidebar,actor:state.player,authorId:playerId,random});
-   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,canWhip:id=>{const target=readTarget(id),origin=player();return !!target&&canTarget(id,origin,30)&&teleportWorld?.canSee?.(origin,target)===true;}})||(()=>{});
+   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
@@ -1289,7 +1319,7 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,healerPanel,grapple,claws,fey,feyBalance,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,healerPanel,grapple,claws,fey,feyBalance,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({

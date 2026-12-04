@@ -41,11 +41,11 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Lanzador ritual (`ritual-caster`) | Clase y dos rituales iniciales con acceso ritual | Copiar rituales válidos, límites de nivel, coste/tiempo y resolución compleja. |
 | Atacante salvaje (`savage-attacker`) | Repetición opcional del grupo de dados de arma cuerpo a cuerpo y elección del resultado, una vez por turno | Verificada en partida local con criatura de mapa, en ataque propio y de oportunidad. |
 | Centinela (`sentinel`) | Oportunidad al salir incluso tras Destrabarse, velocidad 0 ft tras impacto, y represalia a 5 ft tras un ataque a otro blanco | Verificada en partida local con dos criaturas reales del mapa. La represalia no detiene al atacante. |
-| Tirador de primera (`sharpshooter`) | Ficha y requisitos | Cobertura, largo alcance y opción −5/+10 con arma a distancia competente. |
+| Tirador de primera (`sharpshooter`) | Largo alcance sin desventaja, ignora cubierta parcial, −5/+10 opcional con arma a distancia competente | Verificada en partida local con dardo a 25 ft y cobertura parcial/total. |
 | Maestro de escudos (`shield-master`) | Ficha y requisitos | Empujón adicional y salvaciones/reacción de escudo en los casos que correspondan. |
 | Hábil (`skilled`) | Tres competencias de habilidad/herramienta | Verificada en 3D local; el DM confirma acceso a la herramienta y decide característica y CD. |
 | Merodeador (`skulker`) | Requisito DES 13 | Esconderse con ocultación ligera, no revelarse al fallar ataque a distancia y visión en luz tenue. |
-| Francotirador de conjuros (`spell-sniper`) | Truco de ataque elegido | Doblar alcance del ataque de conjuro e ignorar coberturas parciales. |
+| Francotirador de conjuros (`spell-sniper`) | Truco de ataque por clase, alcance numérico duplicado y ataques a distancia ignoran cobertura parcial | Verificada en partida local con Látigo de espinas y Proyectil de fuego. |
 | Luchador de taberna (`tavern-brawler`) | +1 FUE/CON, dado de 4 desarmado, competencia con improvisadas y agarre adicional tras impactar | Verificada en 3D local. El DM adjudica el objeto usado; no se añaden objetos ni se concede agarre gratuito. |
 | Dureza (`tough`) | +2 PG por nivel, también en progresión | Verificada en 3D local: nivel 4→5, PG actuales y descanso largo. |
 | Lanzador de guerra (`war-caster`) | Ventaja en salvación de concentración por daño | Componentes somáticos con manos ocupadas y conjuro como reacción de oportunidad. |
