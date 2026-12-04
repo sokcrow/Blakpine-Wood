@@ -81,8 +81,10 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    await click(magic.getByLabel('Confirmo los componentes requeridos',{exact:true}));
    if(armor){
     await spell.selectOption('feat:eldritch-adept|mage-armor');await click(button('Lanzar magia de dote'));
-    assert.ok((await dnd()).player.invocationEffects['mage-armor']);
-    assert.match(await magic.getByRole('status').textContent(),/CA 15/);
+    const mage=(await dnd()).player;
+    assert.ok(mage.invocationEffects['mage-armor']);const expected=13+Math.floor((mage.abilities.dex-10)/2);
+    assert.equal(expected,16,'la bonificación racial drow debe llegar a la fórmula');
+    assert.match(await magic.getByRole('status').textContent(),new RegExp('CA '+expected));
    }
    await spell.selectOption((armor?'feat:drow-high-magic':'feat:eldritch-adept')+'|detect-magic');
    await click(button('Lanzar magia de dote'));

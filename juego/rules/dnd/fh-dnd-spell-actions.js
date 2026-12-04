@@ -359,7 +359,7 @@
      const context=reacts?opportunity:request.mapAttack;
      if(context&&(context.id!==targetId||context.cover==='full'||Number.isFinite(attack.feet)&&
       (!Number.isFinite(context.distance)||context.distance<0||context.distance>attack.feet+1e-8)))fail('DND_SPELL_TARGET');
-     roll=B.rollAttack(actor,target,{random,ability:grant.ability,chooseElven,chooseLuck,distanceFt:context?.distance,sourceSeen:context?.targetSeesCaster===true,unseenAttacker:B.hiddenFrom(actor,targetId),disadvantage:attack.ranged&&context?.adjacentHostile===true&&!actor.features?.feats?.some(f=>f.id==='crossbow-expert')}).roll;
+     roll=B.rollAttack(actor,target,{random,ability:grant.ability,chooseElven,chooseLuck,distanceFt:context?.distance,sourceSeen:context?.targetSeesCaster===true,unseenAttacker:B.hiddenFrom(actor,targetId),disadvantage:context?.attackCannotSee===true||attack.ranged&&context?.adjacentHostile===true&&!actor.features?.feats?.some(f=>f.id==='crossbow-expert')}).roll;
      critical=roll===20;
      const ac=S.effectiveArmorClass(target)+B.coverBonus(context?.cover,B.ignoresCover(actor,{ranged:attack.ranged,spell:true}));
      hit=roll===20||roll!==1&&roll+(grant.attackBonus??dc-8)>ac;

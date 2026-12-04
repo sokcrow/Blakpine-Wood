@@ -113,3 +113,16 @@ test('Descarga agonizante agrega CAR a cada impacto y Lanza sobrenatural da 300 
   targetConfirmed:true,components:{verbal:true,somatic:true}},{random:()=>rolls.shift()??0});
  assert.equal(n.lastSpell.events[0].damage,4);assert.equal(n.lastSpell.events[0].repelling,true);
 });
+test('Mirada de dos mentes exige humanoide dispuesto y cobra las acciones; sin vista prestada hay desventaja',()=>{
+ let s=D.initialState(wizard('gaze-of-two-minds'));
+ s=P.place(s,{id:'subject',species:'goblin',relation:'ally',position:{x:2,z:2,floor:0}},{canOccupy:()=>true});
+ const E=require(path+'fh-dnd-bestiary');
+ s=P.start(s,'begin');
+ const req={targetId:'subject',distance:5,now:100,consent:true};
+ assert.throws(()=>S.borrowSenses(s,{...req,consent:false}),/DND_INVOCATION_GAZE/);
+ assert.throws(()=>S.borrowSenses(s,{...req,distance:6}),/DND_INVOCATION_GAZE/);
+ const n=S.borrowSenses(s,req);
+ assert.equal(S.gazeSubject(n,100),'subject');assert.deepEqual(n.creatureTurns.actionsUsed,['player']);
+ assert.throws(()=>S.borrowSenses(n,{...req,extend:true}),/DND_SPELL_UNAVAILABLE/);
+ assert.equal(D.attackRollFlags(n.player,{...n.actors.subject,attackCannotSee:true}).disadvantage,true);
+});

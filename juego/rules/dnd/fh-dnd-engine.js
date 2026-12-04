@@ -183,6 +183,14 @@
      (!combat.invisible(state.player)||bestiary.seesInvisible(actor,targetDistance(id,p)))&&canTarget(id,p,5);
    });
   }
+  // null conserva la visión normal; booleano describe la línea de visión prestada.
+  function borrowedSight(id){
+   const subject=globalThis.FHDndSpellActions?.gazeSubject(state,readMinute());
+   if(!subject)return null;
+   const from=mapActor(subject)?.mapParticipant?.position,to=readTarget(id),a=mapActor(id);
+   if(!from||!to||mapActor(subject)?.conditions?.includes('blinded')||!Number.isFinite(participants.distance(from,to)))return false;
+   return (!combat.invisible(a)||bestiary.seesInvisible(mapActor(subject),participants.distance(from,to)))&&teleportWorld.canSee(from,to);
+  }
   function spellAttackContext(spellId,id,checkRange=false){
    if(['invisibility','longstrider'].includes(spellId))return id==='player'||mapActor(id)&&canTarget(id,player(),5)?{id}:null;
    if(spellId==='pass-without-trace')return id==='player'||mapActor(id)?.hp>0&&participants.distance(player(),mapActor(id).mapParticipant.position)<=30+1e-8?{id}:null;
@@ -195,8 +203,9 @@
    }
    if(id==='player')return {id,distance:0,cover:'none',adjacentHostile:adjacentHostile()};
    const p=player(),target=readTarget(id),distance=targetDistance(id,p);
-   if(!target||!Number.isFinite(distance)||!canTarget(id,p,attack.feet??1000)||spellId==='thorn-whip'&&!teleportWorld?.canSee?.(p,target))return null;
-   return {id,distance,cover:mapActor(id)?.mapParticipant.cover||'none',adjacentHostile:adjacentHostile(),
+   const borrowed=borrowedSight(id);
+   if(!target||!Number.isFinite(distance)||!canTarget(id,p,attack.feet??1000)||spellId==='thorn-whip'&&!(borrowed??teleportWorld?.canSee?.(p,target)))return null;
+   return {id,distance,cover:mapActor(id)?.mapParticipant.cover||'none',adjacentHostile:adjacentHostile(),attackCannotSee:borrowed===false,
     targetSeesCaster:bestiary.seesInvisible(mapActor(id),distance)};
   }
   function world(intent){
@@ -209,7 +218,7 @@
     const thrown=['throw-weapon','throw-offhand'].includes(intent.attackMode)||intent.attackMode==='martial-prepared'&&state.player.martialPrepared?.id==='quick-toss'?arms?.throwRange(weapon):null;
     const ranged=(!!thrown||sheet.rangedAttack(weapon))&&!!mapActor(target.id);
     return {actor:state.player,target:{...actual,attackCover:actual.mapParticipant?.cover||'none',attackDistance:targetDistance(target.id,player()),attackAttackerSeen:bestiary.seesInvisible(actual,targetDistance(target.id,player())),
-     rangedBeyondNormal:ranged&&targetDistance(target.id,player())>(thrown?.[0]||weapon.rangeFt)+1e-8,mapRangedDisadvantage:ranged&&adjacentHostile()}};
+     attackCannotSee:borrowedSight(target.id)===false,rangedBeyondNormal:ranged&&targetDistance(target.id,player())>(thrown?.[0]||weapon.rangeFt)+1e-8,mapRangedDisadvantage:ranged&&adjacentHostile()}};
    }
    // Sólo blanco indestructible de entrenamiento; usa CA 10 para las tiradas.
    return {actor:state.player,target:{type:'training_dummy',hp:1,maxHp:1,
@@ -937,7 +946,7 @@
    const distanceFt=participants.distance(from,to);
    if(distanceFt>action.reach+1e-8||!practiceMap.canTraverse(from,to,'attack'))return null;
    const playerTarget=targetId==='player',blindSense=playerTarget&&!dmUnseen&&combat.hasStyle(state.player,'blind-fighting')&&distanceFt<=10+1e-8,
-    visible=playerTarget&&!dmUnseen&&(blindSense||!state.player.conditions?.includes('blinded')&&!combat.invisible(actor)&&teleportWorld.canSee(to,from)===true);
+    visible=playerTarget&&!dmUnseen&&(borrowedSight(actorId)??(blindSense||!state.player.conditions?.includes('blinded')&&!combat.invisible(actor)&&teleportWorld.canSee(to,from)===true));
    return {melee:true,distanceFt,targetSeesAttacker:visible,unseenAttacker:playerTarget&&!visible,
     fearSourceVisible:!!(actor.dragonFear||actor.martialFear)&&canSeeFearSource(actor),
     guardNearAlly:!playerTarget&&!!state.actors[targetId]?.mapParticipant&&participants.distance(player(),to)<=5+1e-8,
