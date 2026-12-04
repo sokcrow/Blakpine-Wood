@@ -99,11 +99,12 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     assert.equal(s.actors[foe].spellcasting?.concentration,null);
    }else{
     const spellMenu=frame.getByRole('button',{name:'Lanzar conjuro',exact:true});
-    const details=frame.locator('details').filter({has:spellMenu}).last();await open(details);
+    const details=frame.locator('.dnd-encounter details').filter({has:frame.getByText('Conjuro',{exact:true})});
+    await open(details);
     const selects=details.locator('select');
     await selects.nth(0).selectOption('class|fire-bolt');await selects.nth(1).selectOption(foe);
-    const boxes=details.locator('input[type=checkbox]');
-    await click(boxes.nth(1));await click(boxes.nth(4));
+    await click(details.getByLabel('Confirmar componentes verbales, somáticos y materiales disponibles',{exact:true}));
+    await click(details.getByLabel('Confirmar alcance, visibilidad y requisitos del objetivo',{exact:true}));
     await rolls([.96,.91,0]);await click(spellMenu);
     let s=await dnd();
     assert.equal(s.lastSpell?.spellId,'fire-bolt',JSON.stringify(s.lastSpell));
