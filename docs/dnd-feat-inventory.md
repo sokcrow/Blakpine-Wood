@@ -19,7 +19,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Duro (`durable`) | +1 CON y mínimo de curación en cada dado de golpe que se gasta tras confirmar descanso corto | Solo usa dados disponibles; no excede los PG máximos. El DM confirma el descanso. |
 | Adepto elemental (`elemental-adept`) | Conjuros automáticos: 1 cuenta como 2 e ignora resistencia del tipo seleccionado | Expandir con los conjuros que aún son manuales y conservar inmunidad. |
 | Apresador (`grappler`) | Requisito FUE 13, ventaja al atacar a la criatura que se tiene agarrada e inmovilización enfrentada | Verificada en 3D local contra participantes reales. Inmovilizar aplica Apresado a ambos hasta que se suelta el agarre. |
-| Maestro de armas a dos manos (`great-weapon-master`) | Opción −5/+10 con arma pesada cuerpo a cuerpo competente; ataque adicional tras crítico o reducir a 0 PG con arma cuerpo a cuerpo en práctica 3D | Prueba contra criaturas de campaña. |
+| Maestro de armas a dos manos (`great-weapon-master`) | Opción −5/+10 con arma pesada cuerpo a cuerpo competente; ataque adicional tras crítico o reducir a 0 PG con arma cuerpo a cuerpo | Verificada en partida local contra dos criaturas del mapa con PG reales; no encadena acciones adicionales. |
 | Sanador (`healer`) | Ficha y requisitos | Cargos de equipo, estabilizar con 1 PG y curación con límite por objetivo. |
 | Experto en armaduras pesadas (`heavily-armored`) | +1 FUE y competencia en pesada | Verificada al subir de nivel y en 3D local: cota de malla y requisito de competencia media. |
 | Maestro de armaduras pesadas (`heavy-armor-master`) | +1 FUE y reducción de 3 en daño contundente, perforante o cortante de ataques no mágicos con armadura pesada | El daño ambiental, los conjuros y los ataques mágicos no obtienen la reducción. |
@@ -80,7 +80,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Piel dracónica (`dragon-hide`) | +1 FUE/CON/CAR, CA natural y garras retráctiles | Verificada en 3D local: CA 13 + DES sin armadura, escudo compatible, garras extensibles sin gastar acción. |
 | Alta magia drow (`drow-high-magic`) | Detectar magia a voluntad, Levitar y Disipar magia con saldos | Detección, posición y comprobación real de disipación. |
 | Fortaleza enana (`dwarven-fortitude`) | +1 CON; al usar Esquivar durante un turno ofrece gastar un dado de golpe y curarse | Verificada en el flujo normal de Rondas y Esquivar en 3D local; mínimo de 1 PG, sin pasar el máximo. |
-| Precisión élfica (`elven-accuracy`) | +1 y repetición efectiva en ataque con ventaja y DES/INT/SAB/CAR | Núcleo en las vías de ataque conectadas; no inventar atributo de golpes sin esa ficha. |
+| Precisión élfica (`elven-accuracy`) | +1 DES/INT/SAB/CAR y elección opcional de un dado en ataques con ventaja que usen esos atributos | Verificada en partida local con estoque y en las reglas del conjuro de ataque; no aplica a salvaciones ni a ventaja cancelada. |
 | Desvanecerse (`fade-away`) | +1 y saldo por descanso | Reacción al recibir daño, Invisibilidad y condiciones de fin. |
 | Teletransportación feérica (`fey-teleportation`) | +1 INT/CAR, silvano y Paso brumoso recuperable en descanso corto o largo | Verificada en 3D local: acción adicional, suelo visible y libre hasta 30 ft en el piso activo. Los pisos no se cruzan por este flujo. |
 | Llamas de Phlegethos (`flames-phlegethos`) | +1 INT/CAR | Opción de repetir unos de daño de fuego de conjuro, duración y represalia del aura. |
