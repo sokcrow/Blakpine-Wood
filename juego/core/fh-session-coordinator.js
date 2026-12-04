@@ -208,17 +208,34 @@
         const dice={hit,hitRolls,damage,criticalDamage,...(chosen?.elvenIndex!==undefined?{elvenIndex:chosen.elvenIndex}:{}),...(chosen?.lucky?{lucky:chosen.lucky}:{})};
         if(rulesAdapter.piercerCritical?.(world.actor,profile,hit===20))dice.piercerCritical=roll(profile.damageDie);
         const actorKey=action.actor.kind==='player'?'player':action.actor.id;
-        const landed=rulesAdapter.attackHits?.(profile,world.target,hit);
+        const feint=world.actor.martialFeint?.targetId===action.target.id||action.attackMode==='martial-prepared';
+        const sources=!feint&&hit!==1&&hit!==20&&action.actor.kind==='player'?rulesAdapter.superiority?.(world.actor,'precision-attack')||[]:[];
+        if(sources.length&&operation.choosePrecision){
+         const key=operation.choosePrecision({roll:hit,total:hit+profile.attackBonus,sources});
+         if(sources.some(x=>x.key===key))dice.precision={key,face:roll(6)};
+        }
+        const landed=rulesAdapter.attackHits?.(dice.precision?{...profile,attackBonus:profile.attackBonus+dice.precision.face}:profile,world.target,hit);
         const original=hit===20?criticalDamage:damage;
+        if(landed&&!feint&&!dice.precision&&action.actor.kind==='player'&&operation.chooseHitManeuver){
+         const menu=rulesAdapter.hitManeuvers?.(world.actor,rules,world.target,profile)||[];
+         const selected=menu.length&&operation.chooseHitManeuver({menu});
+         if(menu.some(k=>k.id===selected?.id&&k.key===selected?.key)&&['str','dex'].includes(selected.ability))
+          dice.maneuver={id:selected.id,key:selected.key,ability:selected.ability,face:roll(6),...(hit===20&&selected.id!=='sweeping-attack'?{criticalFace:roll(6)}:{})};
+        }
         if(landed&&rulesAdapter.canRerollSavage?.(world.actor,rules,actorKey)){
          const savage=rulesAdapter.chooseSavageDamage(original,profile.damageDie,operation.chooseSavage,roll);
          if(savage)dice.savage=savage;
+        }
+        if(landed&&rulesAdapter.weaponReroll?.(profile,world.actor)){
+         const picked=dice.savage?.useNew?dice.savage.rolled:original;
+         const rerolls=picked.map((face,index)=>face<=2&&operation.chooseWeaponReroll?.({face,index,sides:profile.damageDie})===true?roll(profile.damageDie):null);
+         if(rerolls.some(x=>x!==null))dice.weaponRerolls=rerolls;
         }
         if(landed&&rulesAdapter.canOrcFury?.(world.actor,profile)&&operation.chooseOrcFury?.()===true)
          dice.orcFury=roll(profile.damageDie);
         if(typeof operation.choosePiercer==='function'&&landed&&
           rulesAdapter.canRerollPiercer?.(world.actor,profile,rules,actorKey)){
-         const rolled=[...(dice.savage?.useNew?dice.savage.rolled:original),...(dice.piercerCritical===undefined?[]:[dice.piercerCritical]),...(dice.orcFury===undefined?[]:[dice.orcFury])];
+         const rolled=[...(dice.savage?.useNew?dice.savage.rolled:original).map((v,i)=>dice.weaponRerolls?.[i]??v),...(dice.piercerCritical===undefined?[]:[dice.piercerCritical]),...(dice.orcFury===undefined?[]:[dice.orcFury])];
          const index=rulesAdapter.choosePiercerDie(rolled,profile.damageDie,operation.choosePiercer);
          if(index!==null)
           dice.piercerReroll={index,face:roll(profile.damageDie)};

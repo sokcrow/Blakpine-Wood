@@ -143,7 +143,7 @@
   const missileRoll=!manual&&spell.id==='magic-missile'?dice('1d4+1',mod,random):null;
   const areaRolls=!manual&&spell.area_of_effect?(spell.damage||[]).map(d=>dice(formula(d.damage_at_slot_level||d.damage_at_character_level,d.damage_at_slot_level?level:actor.level),mod,random,false,actor.features?.feats?.some(f=>f.id==='elemental-adept'&&f.element===d.type)?2:1,onOne(d))):null;
   for(let i=0;i<(manual?ids.length:Math.max(ids.length,rays));i++){
-   const at=i%ids.length,target=targets[at],targetId=ids[at],packets=[],decision=request.traitDecisions?.[targetId]||{};if(!T.acceptsSpell(target,level,decision.acceptSpell===true)){events.push({targetId,blocked:true,damage:0,healing:0});continue;}let damage=0,healing=0,hit=true,critical=false,saved=false,roll=null,conditions=null,piercerRerolled=false;
+   const at=i%ids.length,target=targets[at],targetId=ids[at],packets=[],decision=request.traitDecisions?.[targetId]||{};if(!T.acceptsSpell(target,level,decision.acceptSpell===true)){events.push({targetId,blocked:true,damage:0,healing:0});continue;}let damage=0,healing=0,hit=true,critical=false,saved=false,roll=null,conditions=null,piercerRerolled=false,feintDie=0;
    if(spell.id==='heal'||diseaseCure){delete target.mucousCloud;if(spell.id==='heal'||!target.abolethDisease?.active||level>=6)delete target.abolethDisease;}
    if(diseaseCure){}
    else if(manual){const o=request.outcomes[at];if(!o||o.targetId!==targetId||!int(o.damage||0,0,100000)||!int(o.healing||0,0,100000)||o.damage&&o.healing||o.damage&&!['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder'].includes(o.type))fail('DND_SPELL_INVALID');if(o.damage)packets.push({type:o.type,amount:o.damage});healing=o.healing||0;if(o.conditions){if(!Array.isArray(o.conditions)||!o.conditions.every(c=>['blinded','charmed','deafened','frightened','grappled','incapacitated','invisible','paralyzed','petrified','poisoned','prone','restrained','stunned','unconscious'].includes(c)))fail('DND_SPELL_INVALID');conditions=o.conditions;}}
@@ -158,6 +158,8 @@
      critical=roll===20;
      const ac=S.effectiveArmorClass(target)+B.coverBonus(context?.cover,B.ignoresCover(actor,{ranged:attack.ranged,spell:true}));
      hit=roll===20||roll!==1&&roll+(grant.attackBonus??dc-8)>ac;
+     if(actor.martialFeint?.targetId===targetId){feintDie=actor.martialFeint.face;delete actor.martialFeint;}
+
     }
     if(spell.dc){const save=B.savingThrow(target,spell.dc.dc_type.index,dc,{magical:true,legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,sunlight:request.environment?.sunlight===true,random,
      chooseLuck:targetId==='player'?chooseLuck:undefined,
@@ -175,6 +177,7 @@
       raw=Math.max(0,rolled.reduce((sum,face)=>sum+face,flat+(critical?n*sides:0)));
      }else raw=spell.id==='magic-missile'?missileRoll:areaRolls?areaRolls[j]:dice(expression,mod,random,critical,actor.features?.feats?.some(f=>f.id==='elemental-adept'&&f.element===d.type)?2:1,onOne(d));if(spell.dc)raw=Math.floor(raw*T.saveDamage(target,{ability:spell.dc.dc_type.index,halfOnSuccess:spell.dc.dc_success==='half',success:saved}));packets.push({type:d.type,amount:raw,rolledDice:true,ignoreResistance:actor.features?.feats?.some(f=>f.id==='elemental-adept'&&f.element===d.type)});}
    }
+   if(hit&&feintDie&&packets.length)packets[0].amount+=feintDie+(critical?B.rollDie(6,random):0);
    let absorptionHealing=0,survival=null,damageBreakdown=[];if(packets.length){const resolved=B.resolveDamage(target,packets,{sourceActor:actor,critical,magical:true,spell:true,holyWater:request.holyWater===true,random,chooseLuck:targetId==='player'?chooseLuck:undefined});B.copyDamageResult(target,resolved);damage=resolved.damage;absorptionHealing=resolved.healing;survival=resolved.survival;damageBreakdown=resolved.damageBreakdown;}
    if(healing&&T.mayHeal(target))target.hp=Math.min(target.maxHp,target.hp+healing);else if(!T.mayHeal(target))healing=0;
    if(conditions?.some(c=>target.conditionImmunities?.includes(c)))fail('DND_SPELL_TARGET');if(conditions){target.conditions=[...new Set([...(target.conditions||[]),...conditions])];if(!B.dodgeEligible(target))delete target.dodging;}

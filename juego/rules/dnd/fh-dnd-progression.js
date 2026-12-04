@@ -99,6 +99,9 @@
   if(input.armorId==='none')for(const f of feats)if(f.naturalArmor)ac.value=Math.max(ac.value,f.naturalArmor.base+(f.naturalArmor.dex?R.modifier(scores.dex):0)+(input.shield?2:0));
   if(R.armor[input.armorId].type==='medium'&&feats.some(f=>f.id==='medium-armor-master')&&R.modifier(scores.dex)>2)ac.value++;
   const styles=[...(l>=styleLevel?[choices.style]:[]),...feats.map(f=>f.style).filter(Boolean)];if(styles.includes('defense')&&input.armorId!=='none')ac.value++;p.armorClass=ac.value;
+  if(styles.includes('unarmed-fighting')&&!p.attacks.some(x=>x.id==='unarmed'))p.attacks.push({
+   id:'unarmed',name:text.weaponNames?.unarmed||'Golpe sin armas',ability:'str',finesse:false,natural:true,heavy:false,light:false,twoHanded:false,
+   damageCount:1,damageDie:4,damageType:'bludgeoning',rangeFt:5,ranged:false,proficient:true});
   p.features.feats=feats.map(f=>({...f,spells:(f.spells||[]).map(s=>({...s,dc:8+R.modifier(scores[s.ability])+R.proficiency(l),attackBonus:R.modifier(scores[s.ability])+R.proficiency(l)}))}));
   if(p.features.background?.spells)p.features.background.spells=p.features.background.spells.map(s=>({...s,dc:8+R.modifier(scores[s.ability])+R.proficiency(l),attackBonus:R.modifier(scores[s.ability])+R.proficiency(l)}));
   const racial=A.resolve({...input,raceChoices:input.raceChoices},{level:l});p.features.race={...p.features.race,spells:A.spellcasting(racial,scores,l),...(racial.breath?{breath:{...racial.breath,dc:8+R.modifier(scores.con)+R.proficiency(l)}}:{}),...(racial.feyStep?{feyStep:{...racial.feyStep,dc:8+R.modifier(scores.cha)+R.proficiency(l)}}:{})};
@@ -110,7 +113,13 @@
   p.features.progression={version:1,edition:'2014',config:copy(config),base:copy(base)};p.features.creation.input=copy(input);p.features.creation.automation.push('level-progression','class-spell-selection');p.features.creation.pending=['conditional-class-actions','conditional-species-actions','conditional-feat-actions','complex-spell-effects'];
   if(!S.valid(p))fail('DND_PROGRESSION_INVALID');return p;
  }
- function advance(character,input,text={},{allowDefenseChange=false}={}){const prior=character.features?.progression;if(!prior||level(input)<=character.level)fail('DND_PROGRESSION_INVALID');if(character.classId!==input.classId)fail('DND_PROGRESSION_INVALID');for(const [n,choice]of Object.entries(prior.config.advancements||{}))if(Number(n)<=character.level&&JSON.stringify(choice)!==JSON.stringify(input.progression.advancements?.[n]))fail('DND_PROGRESSION_ASI');if(prior.config.hpMethod==='rolled'&&prior.config.hpRolls.some((n,i)=>input.progression.hpRolls?.[i]!==n))fail('DND_LEVEL_ROLLS');const original=character.features.creation.input;
+ function advance(character,input,text={},{allowDefenseChange=false}={}){const prior=character.features?.progression;if(!prior||level(input)<=character.level)fail('DND_PROGRESSION_INVALID');if(character.classId!==input.classId)fail('DND_PROGRESSION_INVALID');for(const [n,choice]of Object.entries(prior.config.advancements||{}))if(Number(n)<=character.level&&JSON.stringify(choice)!==JSON.stringify(input.progression.advancements?.[n])){
+  const after=input.progression.advancements?.[n],sameFeat=choice.kind==='feat'&&choice.feat?.id==='fighting-initiate'&&after?.kind==='feat'&&after.feat?.id==='fighting-initiate';
+  const allowed=sameFeat&&F.styles.includes(after.feat.choices?.style)&&after.feat.choices.style!==choice.feat.choices?.style&&
+   asiLevels(character.classId,level(input)).some(x=>x>character.level)&&
+   Object.keys(after.feat.choices||{}).every(k=>['style','maneuver'].includes(k));
+  if(!allowed)fail('DND_PROGRESSION_ASI');
+ }if(prior.config.hpMethod==='rolled'&&prior.config.hpRolls.some((n,i)=>input.progression.hpRolls?.[i]!==n))fail('DND_LEVEL_ROLLS');const original=character.features.creation.input;
  const equipment=['armorId','shield','defenseMode'];
  const defenseChanged=equipment.some(k=>input[k]!==original[k]);
  const owns=id=>character.inventory?.items?.some(item=>item.id===id&&item.quantity>0);

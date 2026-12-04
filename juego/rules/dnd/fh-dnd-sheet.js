@@ -191,6 +191,7 @@
  const effectiveArmorClass=actor=>actor.armorClass+(arms?.armorBonus(actor)||0);
  const rangedWeapon=weapon=>!!weapon&&Object.hasOwn(rangedLong,weapon.id);
  const rangedAttack=weapon=>!!weapon&&(rangedWeapon(weapon)||weapon.ranged===true||Number.isFinite(weapon.longRangeFt));
+ const versatile=Object.freeze({battleaxe:10,longsword:10,warhammer:10,quarterstaff:8,spear:8,trident:8});
  function attack(sheet,id=sheet.activeAttackId,{offHand=false}={}){
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
   const weapon=sheet.attacks.find(x=>x.id===id);
@@ -198,13 +199,17 @@
   const ability=weapon.finesse===true?(sheet.abilities.dex>sheet.abilities.str?'dex':'str'):weapon.ability;
   const m=modifier(sheet.abilities[ability]);
   const styles=[...(sheet.features?.class?.styles||[]),...(sheet.features?.feats||[]).map(f=>f.style)],twoWeapon=styles.includes('two-weapon-fighting');
-  const dueling=styles.includes('dueling')&&(!arms?.managed(sheet)||arms.held(sheet).filter(Boolean).length===1)&&weapon.ranged!==true&&!weapon.natural&&!weapon.improvised&&!weapon.twoHanded&&sheet.activeAttackId===id;
+  const grip=sheet.twoHandGrip===id&&!sheet.features?.creation?.input?.shield&&arms?.held(sheet).filter(Boolean).length===1&&
+    arms.held(sheet).includes(id)?versatile[id]:0;
+  const dueling=!grip&&styles.includes('dueling')&&weapon.id!=='unarmed'&&(!arms?.managed(sheet)||arms.held(sheet).filter(Boolean).length===1)&&weapon.ranged!==true&&!weapon.natural&&!weapon.improvised&&!weapon.twoHanded&&sheet.activeAttackId===id;
+  const unarmed=weapon.id==='unarmed'&&styles.includes('unarmed-fighting'),usesArms=arms?.held(sheet).some(Boolean)||sheet.features?.creation?.input?.shield===true;
+  const damageDie=unarmed?Math.max(usesArms?6:8,weapon.damageDie):grip||weapon.damageDie;
   const damageBonus=(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);
   return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
    magical:weapon.magical===true,disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
    attackBonus:m+(weapon.proficient?proficiency(sheet.level):0)+(styles.includes('archery')&&weapon.ranged===true&&!weapon.improvised?2:0),
-   damageBonus,damageCount:weapon.damageCount,damageDie:weapon.damageDie,
-   range:damageRange({...weapon,damageBonus}),
+   damageBonus,damageCount:weapon.damageCount,damageDie,twoHanded:weapon.twoHanded===true||!!grip,
+   range:damageRange({...weapon,damageDie,damageBonus}),
    offHand:!offHand&&weapon.light===true?attack(sheet,id,{offHand:true}):null,
    damageType:weapon.damageType,ranged:rangedAttack(weapon),rangeFt:weapon.rangeFt,longRangeFt:weapon.longRangeFt||rangedLong[id]||null});
  }
@@ -234,6 +239,6 @@
    attacks:sheet.attacks.map(w=>attack(sheet,w.id)),
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
- return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,poisoned,rangedWeapon,rangedAttack,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
+ return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,poisoned,rangedWeapon,rangedAttack,versatile,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
   createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,effectiveArmorClass,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });
