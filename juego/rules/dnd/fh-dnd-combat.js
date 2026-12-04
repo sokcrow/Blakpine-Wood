@@ -109,7 +109,7 @@
  }
  function expireTimed(actor,{round=null,now=null,hasTurns=false}={}){
   let changed=false;
-  for(const key of ['fadeAway','phlegethos']){
+  for(const key of ['fadeAway','phlegethos','bountifulLock']){
    const r=actor?.[key];
    if(r&&(!actor.hp||Number.isFinite(round)&&Number.isFinite(r.round)&&round>=r.round||
     (!hasTurns||r.round===null)&&Number.isFinite(now)&&Number.isFinite(r.until)&&now+1e-8>=r.until)){
@@ -139,9 +139,55 @@
   const dice=Array.from({length:count},()=>roll(20));
   return {dice,roll:dice.length===1?dice[0]:advantage?Math.max(...dice):Math.min(...dice)};
  }
- function rollAttack(actor,target,{random=Math.random,ability,chooseElven,...flags}={}){
+ const luckyKey='feat:lucky';
+ const luckyRemaining=p=>hasFeat(p,'lucky')?(capacities?.balances(p).find(x=>x.key===luckyKey)?.remaining||0):0;
+ const racialLucky=p=>p?.features?.race?.traits?.includes('lucky')===true&&!p.bountifulLock;
+ const selectedD20=(dice,advantage)=>dice.length===1?dice[0]:advantage?Math.max(...dice):Math.min(...dice);
+ const effectiveDice=r=>Number.isInteger(r.elvenIndex)?[r.dice[1-r.elvenIndex],r.dice[2]]:[...r.dice];
+ function usedLuck(p){p.features=capacities.spend(p,luckyKey).features;}
+ function rerollOne(r,advantage,random){
+  const pool=effectiveDice(r),active=pool.indexOf(1);
+  if(active<0||r.oneRerolled)return r;
+  const index=Number.isInteger(r.elvenIndex)?(active===0?1-r.elvenIndex:2):active;
+  const dice=[...r.dice],from=[...dice];dice[index]=rollDie(20,random);
+  const replacement={...r,dice};
+  return {...replacement,roll:selectedD20(effectiveDice(replacement),advantage),oneRerolled:{index,from}};
+ }
+ function ownFortune(actor,r,{advantage=false,choose,kind='ataque',random=Math.random,commit=true}={}){
+  if(typeof choose!=='function')return r;
+  let result=r;
+  if(racialLucky(actor)&&!r.oneRerolled&&effectiveDice(r).includes(1)&&
+   choose({phase:'race',kind,dice:effectiveDice(r)})===true)result=rerollOne(r,advantage,random);
+  if(!luckyRemaining(actor))return result;
+  const dice=effectiveDice(result),base=result.roll;
+  if(choose({phase:'offer',kind,dice,original:base})!==true)return result;
+  const extra=rollDie(20,random),pool=[...dice,extra],pickChosen=choose({phase:'pick',kind,dice:pool,original:base});
+  const pick=integer(pickChosen,0,pool.length-1)?pickChosen:dice.indexOf(base);
+  if(commit)usedLuck(actor);
+  return {...result,roll:pool[pick],lucky:{extra,pick,original:base}};
+ }
+ function incomingFortune(target,r,{choose,random=Math.random}={}){
+  if(typeof choose!=='function'||!target.hp||!luckyRemaining(target)||
+   choose({phase:'offer',kind:'ataque recibido',dice:[r.roll],original:r.roll})!==true)return r;
+  const extra=rollDie(20,random),pick=choose({phase:'pick',kind:'ataque recibido',dice:[r.roll,extra],original:r.roll})===1?1:0;
+  usedLuck(target);
+  return {...r,roll:r.lucky?r.lucky.original:pick===1?extra:r.roll,
+   incomingLucky:{extra,pick,original:r.roll,cancelled:!!r.lucky}};
+ }
+ function tryBountiful(s,id,r,{advantage=false,visible=false,choose,now,random=Math.random,kind='tirada de aliado'}={}){
+  const t=s.creatureTurns,p=s.player,actor=s.actors[id];
+  if(!actor?.hp||actor.mapParticipant?.relation!=='ally'||visible!==true||!hasFeat(p,'bountiful-luck')||
+   !p.hp||(t?(!t.active||!t.order.includes('player')||t.reactionsUsed?.includes('player')||t.surprised?.includes('player')):(!Number.isFinite(now)||!!p.bountifulLock))||
+   p.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
+   r.oneRerolled||!effectiveDice(r).includes(1)||choose?.({phase:'ally',kind,id,dice:effectiveDice(r)})!==true)return r;
+  const result=rerollOne(r,advantage,random);p.bountifulLock=markTimed(s,'player',now);
+  if(t)t.reactionsUsed=[...(t.reactionsUsed||[]),'player'];
+  return {...result,bountiful:true};
+ }
+ function rollAttack(actor,target,{random=Math.random,ability,chooseElven,chooseLuck,allyFortune,...flags}={}){
   const resolved=attackRollFlags(actor,target,flags),count=attackRollCount(actor,resolved,ability);
-  return rollHitDice(count,resolved.advantage,sides=>rollDie(sides,random),chooseElven);
+  const r=rollHitDice(count,resolved.advantage,sides=>rollDie(sides,random),chooseElven);
+  return ownFortune(actor,allyFortune?.(r,resolved.advantage)||r,{advantage:resolved.advantage,choose:chooseLuck,random});
  }
  function activeMeleeWeapon(actor){
   const w=actor?.attacks?.find(a=>a.id===actor.activeAttackId);
@@ -300,16 +346,18 @@
   if(!ignoreResistance&&(trap&&hasFeat(target,'dungeon-delver')||[...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
   if((target.vulnerabilities||[]).includes(type))amount*=2;return amount;
  }
- function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,preventsPoisoned=false,bonusModifier=0,random=Math.random}={}){
+ function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,preventsPoisoned=false,bonusModifier=0,random=Math.random,chooseLuck,allyFortune}={}){
   if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||!integer(bonusModifier,0,10)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
   const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||flags.disadvantage||ability==='dex'&&sheet.restrained(target),dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
-  const roll=dice.length===1?dice[0]:adv?Math.max(...dice):Math.min(...dice),bonus=bonusModifier+(sheet.valid(target)?sheet.bonus(target,'save',ability):target.saveBonuses?.[ability]??rules.modifier(target.abilities[ability]));
+  const raw={dice,roll:selectedD20(dice,adv)};
+  const fortune=ownFortune(target,allyFortune?.(raw,adv)||raw,{advantage:adv,choose:chooseLuck,random,kind:'salvación'});
+  const roll=fortune.roll,bonus=bonusModifier+(sheet.valid(target)?sheet.bonus(target,'save',ability):target.saveBonuses?.[ability]??rules.modifier(target.abilities[ability]));
   let success=roll+bonus>=dc,legendaryUsed=false;
   if(!success&&(legendaryResistance||traits?.remaining(target,'legendary-resistance')>0&&typeof chooseLegendary==='function'&&chooseLegendary({roll,total:roll+bonus,dc,remaining:traits.remaining(target,'legendary-resistance')})===true)){if(!traits?.get(target,'legendary-resistance'))throw Error('DND_TRAIT_INVALID');traits.use(target,'legendary-resistance');success=true;legendaryUsed=true;}
-  return {dice,roll,bonus,dc,success,legendaryUsed};
+  return {dice:fortune.dice,roll,bonus,dc,success,legendaryUsed,...(fortune.lucky?{lucky:fortune.lucky}:{}),...(fortune.bountiful?{bountiful:true}:{}),...(fortune.oneRerolled?{oneRerolled:fortune.oneRerolled}:{})};
  }
  // One typed damage pipeline for encounter attacks, spells and explicit DM damage.
- function resolveDamage(target,packets,{critical=false,holyWater=false,sourceActor=null,random=Math.random,chooseEndurance,...properties}={}){
+ function resolveDamage(target,packets,{critical=false,holyWater=false,sourceActor=null,random=Math.random,chooseEndurance,chooseLuck,...properties}={}){
   if(!validCombatant(target)&&!sheet.valid(target)||!Array.isArray(packets)||packets.length>100||!packets.every(p=>damageTypes.includes(p.type)&&integer(p.amount,0,1000000)))throw Error('DND_DAMAGE_INVALID');
   const next=JSON.parse(JSON.stringify(target)),types=[],damageBreakdown=[];let damage=0,healing=0;
   for(const packet of packets){
@@ -329,7 +377,7 @@
   if(damage&&next.spellcasting?.concentration){
    // Dotes 2014: sólo en esta salvación provocada por daño, no en CON general.
    if(next.hp===0||!savingThrow(next,'con',Math.max(10,Math.floor(damage/2)),{
-    advantage:hasFeat(next,'war-caster'),disadvantage:hasFeat(sourceActor,'mage-slayer'),random
+    advantage:hasFeat(next,'war-caster'),disadvantage:hasFeat(sourceActor,'mage-slayer'),random,chooseLuck
    }).success)next.spellcasting.concentration=null;
   }
   return {target:next,damage,healing,damageBreakdown,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival,fearSave};
@@ -345,7 +393,7 @@
  }
  function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;
   if(next.dragonFear)target.dragonFear=next.dragonFear;else delete target.dragonFear;
-  if(result.survival?.id==='relentless-endurance')target.features=next.features;target.temporaryHp=next.temporaryHp;if(!sheet.dodgeEligible(target))delete target.dodging;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
+  if(result.survival?.id==='relentless-endurance'||next.features?.capacityUses?.[luckyKey]!==target.features?.capacityUses?.[luckyKey])target.features=next.features;target.temporaryHp=next.temporaryHp;if(!sheet.dodgeEligible(target))delete target.dodging;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
  // Dote de Tasha: consumibles de juego, separados de conjuros y de la munición general.
  const coinValues={pp:1000,gp:100,ep:50,sp:10,cp:1};
  function poisonBalance(state,now){
@@ -481,12 +529,18 @@
     !Array.isArray(critical)||critical.length!==0))throw Error('DND_DICE_OUT_OF_RANGE');
   const flags=attackRollFlags(actor,target,{disadvantage:profile.disadvantage});
   const diceCount=attackRollCount(actor,flags,profile.ability);
-  const index=intent.dice.elvenIndex,hitDice=intent.dice.hitRolls;
+  const index=intent.dice.elvenIndex,hitDice=intent.dice.hitRolls,luck=intent.dice.lucky,baseRoll=luck?.original??roll;
+  if(luck!==undefined){
+   if(!luckyRemaining(actor)||!Array.isArray(hitDice)||!integer(luck.extra,1,20)||!integer(baseRoll,1,20))throw Error('DND_DICE_OUT_OF_RANGE');
+   const pool=[...effectiveDice({dice:hitDice,elvenIndex:index}),luck.extra];
+   if(!integer(luck.pick,0,pool.length-1)||pool[luck.pick]!==roll)throw Error('DND_DICE_OUT_OF_RANGE');
+  }
   if(index!==undefined){
    if(diceCount!==3||!(index===null||index===0||index===1)||!validRolls(hitDice,index===null?2:3,20)||
-    roll!==(index===null?Math.max(...hitDice):Math.max(hitDice[1-index],hitDice[2])))throw Error('DND_DICE_OUT_OF_RANGE');
+    baseRoll!==(index===null?Math.max(...hitDice):Math.max(hitDice[1-index],hitDice[2])))throw Error('DND_DICE_OUT_OF_RANGE');
   }else if(diceCount>1&&(!validRolls(hitDice,diceCount,20)||
-   roll!==(flags.advantage?Math.max(...hitDice):Math.min(...hitDice))))throw Error('DND_DICE_OUT_OF_RANGE');
+   baseRoll!==(flags.advantage?Math.max(...hitDice):Math.min(...hitDice))))throw Error('DND_DICE_OUT_OF_RANGE');
+  if(luck&&diceCount===1&&(!validRolls(hitDice,1,20)||hitDice[0]!==baseRoll))throw Error('DND_DICE_OUT_OF_RANGE');
   const total=roll+profile.attackBonus,crit=roll===20;
   const hit=attackHits(profile,target,roll),actorKey=intent.actor.kind==='player'?'player':intent.actor.id;
   const savage=intent.dice.savage;
@@ -514,10 +568,10 @@
   if(pools)amount=pools.absorbed+pools.hpDamage;
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
    targetId:intent.target.id,hit,critical:hit&&crit,roll,total,armorClass:ac,
-   damageRolls:[...base,...rolled],...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
+   damageRolls:[...base,...rolled],...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

@@ -24,13 +24,13 @@
    throw Error('DND_GRAPPLE_INVALID');
   return {...state,player:withGrapple(state.player,value),revision:state.revision+1};
  }
- function escape(state,{skill,opposingTotal,random=Math.random}={}){
+ function escape(state,{skill,opposingTotal,chooseLuck,random=Math.random}={}){
   if(!B.validState(state)||!canEscape(state)||!options.includes(skill)||!validTotal(opposingTotal))throw Error('DND_GRAPPLE_ESCAPE_INVALID');
   const flags=S.testFlags(state.player,'skill',skill,{scene:'escape-grapple'});
-  const die=S.rollD20({...flags,random}),bonus=S.bonus(state.player,'skill',skill),total=die.roll+bonus;
+  const actor={...state.player},die=B.ownFortune(actor,S.rollD20({...flags,random}),{advantage:flags.advantage,choose:chooseLuck,kind:'prueba',random}),bonus=S.bonus(state.player,'skill',skill),total=die.roll+bonus;
   const success=total>opposingTotal;
   const creatureTurns=state.creatureTurns?{...state.creatureTurns,actionsUsed:[...(state.creatureTurns.actionsUsed||[]),'player']}:null;
-  return {...state,...(creatureTurns?{creatureTurns}:{}),player:success?withGrapple(state.player,false):state.player,
+  return {...state,...(creatureTurns?{creatureTurns}:{}),player:success?withGrapple(actor,false):actor,
    revision:state.revision+1,actionSequence:state.actionSequence+1,
    lastGrappleEscape:{skill,...die,bonus,total,opposingTotal,success,tie:total===opposingTotal}};
  }

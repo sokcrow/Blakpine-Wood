@@ -198,12 +198,14 @@
         const flags=rulesAdapter.attackRollFlags?.(world.actor,world.target,{disadvantage:profile.disadvantage})||
          {advantage:false,disadvantage:profile.disadvantage===true};
         const count=rulesAdapter.attackRollCount?.(world.actor,flags,profile.ability)??(flags.advantage!==flags.disadvantage?2:1);
-        const chosen=rulesAdapter.rollHitDice?.(count,flags.advantage,roll,operation.chooseElven);
+        const initial=rulesAdapter.rollHitDice?.(count,flags.advantage,roll,operation.chooseElven);
+        const chosen=initial&&(rulesAdapter.ownFortune?.(world.actor,initial,{advantage:flags.advantage,choose:operation.chooseLuck,
+         random:()=>((roll(20)-.5)/20),commit:false})||initial);
         const hitRolls=chosen?.dice??Array.from({length:count},()=>roll(20));
         const hit=chosen?.roll??(hitRolls.length===1?hitRolls[0]:flags.advantage?Math.max(...hitRolls):Math.min(...hitRolls));
         const damage=Array.from({length:profile.damageCount},()=>hit===20?profile.damageDie:roll(profile.damageDie));
         const criticalDamage=hit===20?Array.from({length:profile.damageCount},()=>roll(profile.damageDie)):[];
-        const dice={hit,hitRolls,damage,criticalDamage,...(chosen?.elvenIndex!==undefined?{elvenIndex:chosen.elvenIndex}:{})};
+        const dice={hit,hitRolls,damage,criticalDamage,...(chosen?.elvenIndex!==undefined?{elvenIndex:chosen.elvenIndex}:{}),...(chosen?.lucky?{lucky:chosen.lucky}:{})};
         if(rulesAdapter.piercerCritical?.(world.actor,profile,hit===20))dice.piercerCritical=roll(profile.damageDie);
         const actorKey=action.actor.kind==='player'?'player':action.actor.id;
         const landed=rulesAdapter.attackHits?.(profile,world.target,hit);

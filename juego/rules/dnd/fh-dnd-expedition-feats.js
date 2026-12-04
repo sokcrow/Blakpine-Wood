@@ -17,12 +17,13 @@
   if(s.creatureTurns)s.creatureTurns.actionsUsed=[...(s.creatureTurns.actionsUsed||[]),id];
   s.revision++;s.actionSequence++;
  }
- function test(p,kind,id,advantage,dc,random){
-  const flags=S.testFlags(p,kind,id),r=S.rollD20({...flags,advantage:flags.advantage||advantage,random});
+ function test(p,kind,id,advantage,dc,random,chooseLuck){
+  const flags=S.testFlags(p,kind,id),adv=flags.advantage||advantage,r=B.ownFortune(p,S.rollD20({...flags,advantage:adv,random}),
+   {advantage:adv,choose:chooseLuck,kind:'prueba',random});
   const total=r.roll+S.bonus(p,kind,id);
   return {...r,total,dc,success:total>=dc};
  }
- function explore(s,{mode,subject,skill,dc,fast=false,advantage=false,disadvantage=false,confirmed=false,random=Math.random}={}){
+ function explore(s,{mode,subject,skill,dc,fast=false,advantage=false,disadvantage=false,confirmed=false,chooseLuck,random=Math.random}={}){
   const p=s.player,delver=!!feat(p,'dungeon-delver');
   if(!confirmed||!int(dc,1,40)||!canAct(p))throw Error('DND_EXPEDITION');
   if(mode==='passive'){
@@ -32,18 +33,19 @@
   }
   if(mode!=='search'||!['door','other'].includes(subject)||!['perception','investigation'].includes(skill)||!canSpend(s,'player'))throw Error('DND_EXPEDITION');
   const next=copy(s);
-  const r=test(p,'skill',skill,delver&&subject==='door',dc,random);
+  const r=test(next.player,'skill',skill,delver&&subject==='door',dc,random,chooseLuck);
   spend(next,'player');return {...r,state:next};
  }
- function hazard(s,{source,ability,dc,onSuccess,packets,magical=false,confirmed=false,chooseEndurance,chooseFade,now,random=Math.random}={}){
+ function hazard(s,{source,ability,dc,onSuccess,packets,magical=false,confirmed=false,chooseEndurance,chooseFade,chooseLuck,now,random=Math.random}={}){
   if(!B.validState(s)||!s.player.hp||!confirmed||!['trap','other'].includes(source)||
    !['none',...S.ABILITIES].includes(ability)||ability!=='none'&&(!int(dc,1,40)||!['half','none','full'].includes(onSuccess))||
    !Array.isArray(packets)||!packets.length||packets.length>13||
    new Set(packets.map(p=>p.type)).size!==packets.length||!packets.every(p=>int(p.amount,0,1000)))throw Error('DND_EXPEDITION');
   const tf=source==='trap',advantage=tf&&!!feat(s.player,'dungeon-delver');
-  const save=ability==='none'?null:B.savingThrow(s.player,ability,dc,{advantage,magical,random});
+  const next=copy(s);
+  const save=ability==='none'?null:B.savingThrow(next.player,ability,dc,{advantage,magical,random,chooseLuck});
   const scaled=packets.map(p=>({...p,amount:!save?.success||onSuccess==='full'?p.amount:onSuccess==='half'?Math.floor(p.amount/2):0}));
-  const next=copy(s),resolved=B.resolveDamage(next.player,scaled,{trap:tf,magical,random,chooseEndurance});
+  const resolved=B.resolveDamage(next.player,scaled,{trap:tf,magical,random,chooseEndurance,chooseLuck});
   B.copyDamageResult(next.player,resolved);B.tryFade(next,'player',resolved.damage,{chooseFade,now});next.revision++;
   return {state:next,save,damage:resolved.damage,hpDamage:resolved.hpDamage,survival:resolved.survival,breakdown:resolved.damageBreakdown};
  }
@@ -58,7 +60,7 @@
   return feat(s.player,'telepathic')&&canAct(s.player)&&Number.isFinite(now)&&x?.spellId==='detect-thoughts'&&
    x?.origin==='feat:telepathic'&&Number.isFinite(x.expires)&&x.expires>now&&Array.isArray(x.targets)&&Array.isArray(x.found)?x:null;
  }
- function thoughts(s,{kind,cast,slot,components,now,target,targets=[],spoken=false,clearMaterial=false,confirmed=false,random=Math.random}={}){
+ function thoughts(s,{kind,cast,slot,components,now,target,targets=[],spoken=false,clearMaterial=false,confirmed=false,chooseLuck,allyFortune,random=Math.random}={}){
   if(!B.validState(s)||!feat(s.player,'telepathic')||!canAct(s.player)||!Number.isFinite(now)||
    !['start','focus','seek','probe','contest','end'].includes(kind))throw Error('DND_THOUGHTS');
   const p=s.player,prior=active(s,now),starting=cast==='free'||cast==='slot',actorId=kind==='contest'?target?.id:'player';
@@ -88,7 +90,7 @@
     x.targets=[target.id];
    }else{
     const dc=8+S.proficiency(p.level)+S.modifier(p.abilities[grant.ability]);
-    save=B.savingThrow(d,'wis',dc,{magical:true,random});x.probed=true;done=save.success;
+    save=B.savingThrow(n.actors[target.id],'wis',dc,{magical:true,random,allyFortune:(r,adv)=>allyFortune?.(n,target.id,r,adv,'salvación de aliado')||r});x.probed=true;done=save.success;
    }
   }else if(kind==='seek'){
    if(!clearMaterial||!Array.isArray(targets)||targets.length>24)throw Error('DND_THOUGHTS_BARRIER');
@@ -96,7 +98,9 @@
    x.found=[...new Set([...x.found,...found])];
   }else if(kind==='contest'){
    if(!x.probed||x.targets[0]!==target?.id||!eligible(target,spoken))throw Error('DND_THOUGHTS_TARGET');
-   const a=S.rollD20({random,disadvantage:S.poisoned(d)}),b=S.rollD20({...S.testFlags(p,'ability','int'),random});
+   const base=S.rollD20({random,disadvantage:S.poisoned(d)}),flags=S.testFlags(p,'ability','int'),
+    a=allyFortune?.(n,target.id,base,false,'prueba de aliado')||base,
+    b=B.ownFortune(n.player,S.rollD20({...flags,random}),{advantage:flags.advantage,choose:chooseLuck,kind:'prueba',random});
    contest={creature:a.roll+S.modifier(d.abilities.int),caster:b.roll+S.bonus(p,'ability','int')};
    done=contest.creature>contest.caster;
   }else if(kind==='end')done=true;
@@ -104,7 +108,7 @@
   if(kind==='end')n.revision++;else spend(n,actorId);
   return {state:n,done,save,contest,found};
  }
- function mount({document:doc,host,read,now,rows,commit,advance,chooseEndurance,onEndurance,chooseFade,damageNames={},random=Math.random}){
+ function mount({document:doc,host,read,now,rows,commit,advance,chooseEndurance,onEndurance,chooseFade,chooseLuck,allyFortune,damageNames={},random=Math.random}){
   const make=(tag,label)=>{const n=doc.createElement(tag);if(label!==undefined)n.textContent=label;return n;};
   const field=(name,el)=>{const l=make('label');l.className='dnd-field';el.setAttribute('aria-label',name);l.append(make('span',name),el);return l;};
   const opts=(el,options)=>{const current=el.value;el.replaceChildren(...options.map(([value,label])=>{
@@ -129,7 +133,7 @@
   const expRun=mode=>{
    try{
     const result=explore(read(),{mode,subject:subject.value,skill:skill.value,dc:Number(dc.value),fast:fast.checked,
-     confirmed:confirmed.checked,random});
+     confirmed:confirmed.checked,random,chooseLuck});
     if(result.state)commitAction(result.state);
     a.textContent=(mode==='search'?rollText(result):'Percepción pasiva '+result.total+(result.penalty?' (−5 por ritmo rápido)':'')+' contra CD '+result.dc)+
      (result.success?'. El DM indica qué percibes.':'. No detectas nada con esta prueba.');
@@ -159,7 +163,7 @@
    try{
     const packets=damageRows.filter(x=>x.amount.value!=='').map(x=>({type:x.type.value,amount:Number(x.amount.value)}));
     const x=hazard(read(),{source:hazardType.value,ability:saving.value,dc:Number(tdc.value),onSuccess:half.value,packets,
-     magical:magical.checked,confirmed:armed.checked,random,chooseEndurance,chooseFade,now:now()});
+     magical:magical.checked,confirmed:armed.checked,random,chooseEndurance,chooseFade,chooseLuck,now:now()});
     commit(x.state);if(x.survival?.id==='relentless-endurance')onEndurance?.();
     r.textContent=(x.save?'Salvación '+rollText({...x.save,total:x.save.roll+x.save.bonus})+(x.save.success?' superada. ':' fallida. '):'')+
      x.breakdown.map(q=>q.applied+' '+typeOpts.find(([id])=>q.type===id)[1].toLowerCase()).join(' + ')+'. Pierdes '+x.hpDamage+' PG.';
@@ -197,7 +201,7 @@
     const x=thoughts(read(),{kind,cast:starting?(choice==='free'?'free':'slot'):null,
      slot:Number(choice),components:components.checked,now:now(),target:actual(),
      targets:byId.filter(o=>selected.has(o.id)).map(o=>({...o,spoken:true})),
-     spoken:spoken.checked,clearMaterial:material.checked,confirmed:consent.checked,random});
+     spoken:spoken.checked,clearMaterial:material.checked,confirmed:consent.checked,random,chooseLuck,allyFortune});
     if(kind==='end')commit(x.state);else commitAction(x.state);
     if(kind==='focus')thought.textContent='Sin salvación: el DM te cuenta el pensamiento superficial actual.';
     else if(kind==='probe')thought.textContent='Salvación SAB: '+rollText({...x.save,total:x.save.roll+x.save.bonus})+

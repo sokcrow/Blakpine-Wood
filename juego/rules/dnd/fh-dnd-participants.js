@@ -35,17 +35,23 @@
    return Number.isInteger(ft)&&ft>0&&ft<=60?[{id:a.id,label,reach:ft}]:[];
   });
  }
- function start(s,id,{rollInitiative=false,surprise=false,random=Math.random}={}){
+ function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune}={}){
   if(s.creatureTurns||!ids(s).some(k=>s.actors[k].hp>0)||s.player.hp<=0||s.player.classId==='unassigned')
    fail('DND_PARTICIPANT_TURNS');
   let order=['player',...ids(s).filter(k=>s.actors[k].hp>0)];
+  const basis=rollInitiative?JSON.parse(JSON.stringify(s)):s;
   const initiative=rollInitiative?order.map(id=>{
-   const a=id==='player'?s.player:s.actors[id],roll=B.rollDie(20,random),
+   const a=id==='player'?basis.player:basis.actors[id],first=B.rollDie(20,random),raw={roll:first,dice:[first]},
+    fate=id==='player'?B.ownFortune(a,raw,{choose:chooseLuck,kind:'iniciativa',random}):allyFortune?.(basis,id,raw,false,'iniciativa de aliado')||raw,
+    roll=fate.roll,
     modifier=S.modifier(a.abilities.dex),alert=has(a,'alert')?5:0;
    return {id,roll,modifier,alert,total:roll+modifier+alert};
   }).sort((a,b)=>b.total-a.total):null;
-  if(initiative)order=initiative.map(row=>row.id);
-  const next=E.turn(s,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order});
+  if(initiative){
+   order=initiative.map(row=>row.id);
+   if(basis.player.bountifulLock&&!s.player.bountifulLock)basis.player.bountifulLock.round=1;
+  }
+  const next=E.turn(basis,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order});
   const protectedByAlert=surprise&&has(s.player,'alert')&&!s.player.conditions?.includes('unconscious');
   if(initiative)next.creatureTurns.initiative=initiative;
   if(surprise&&!protectedByAlert)next.creatureTurns.surprised=['player'];
@@ -79,13 +85,15 @@
   const size=String(D.monsters[a.bestiaryId]?.size||'medium').toLowerCase(),pSize=sizes.indexOf(sizeOfPlayer(s.player));
   return !held(s)&&pSize>=0&&sizes.indexOf(size)>=0&&sizes.indexOf(size)<=pSize+1;
  }
- function attempt(s,{targetId,position,mode='grab',freeHand,opponentSkill,fearSourceVisible=false,random=Math.random}={}){
+ function attempt(s,{targetId,position,mode='grab',freeHand,opponentSkill,fearSourceVisible=false,chooseLuck,allyFortune,random=Math.random}={}){
   if(!['grab','bonus','pin'].includes(mode)||!check(s,targetId,position,mode)||
    (mode!=='pin'&&freeHand!==true)||!['athletics','acrobatics'].includes(opponentSkill))fail('DND_GRAPPLE_ATTACK');
   const next=JSON.parse(JSON.stringify(s)),p=next.player,a=next.actors[targetId],t=next.creatureTurns;
   let player=null,opponent=null;
   if(canFight(a)){
-   const f=S.testFlags(p,'skill','athletics'),d=S.rollD20({...f,random}),e=S.rollD20({random,disadvantage:S.poisoned(a)||!!a.dragonFear&&fearSourceVisible===true});
+   const f=S.testFlags(p,'skill','athletics'),d=B.ownFortune(p,S.rollD20({...f,random}),{advantage:f.advantage,choose:chooseLuck,random,kind:'prueba'}),
+    raw=S.rollD20({random,disadvantage:S.poisoned(a)||!!a.dragonFear&&fearSourceVisible===true}),
+    e=allyFortune?.(next,targetId,raw,false,'prueba de aliado')||raw;
    player={...d,total:d.roll+S.bonus(p,'skill','athletics')};
    const training=D.monsters[a.bestiaryId]?.proficiencies?.['skill-'+opponentSkill];
    opponent={...e,total:e.roll+(training??S.modifier(a.abilities[S.SKILLS[opponentSkill]]))};
@@ -105,7 +113,7 @@
  const shield=p=>has(p,'shield-master')&&p.features?.creation?.input?.shield===true&&
   !p.attacks.find(w=>w.id===p.activeAttackId)?.twoHanded;
  const kin=p=>p.features?.feats?.find(f=>f.id==='telekinetic')?.spells?.find(s=>s.id==='mage-hand')?.ability;
- function maneuver(s,id,{mode,from,choice,pushFt,skill='athletics',willing=false,canSee=()=>false,canMove=()=>false,random=Math.random}={}){
+ function maneuver(s,id,{mode,from,choice,pushFt,skill='athletics',willing=false,canSee=()=>false,canMove=()=>false,chooseLuck,allyFortune,random=Math.random}={}){
   const actor=participant(s,id),to=actor?.mapParticipant.position,range=distance(from,to),p=s.player,k=kin(p);
   const brute=mode==='shield'||mode==='charger',charge=mode==='charger',allowed=brute?5:30;
   if(!B.validState(s)||!actor?.hp||range<=1e-8||range>allowed+1e-8||!canFight(p)||!['shield','telekinetic','charger'].includes(mode)||
@@ -117,7 +125,8 @@
   const n=JSON.parse(JSON.stringify(s)),mover=n.actors[id],t=n.creatureTurns;
   let total=null,opposing=null,success=false;
   if(brute){
-   const roll=S.rollD20({...S.testFlags(p,'skill','athletics'),random});
+   const flags=S.testFlags(n.player,'skill','athletics'),raw=S.rollD20({...flags,random});
+   const roll=B.ownFortune(n.player,raw,{advantage:flags.advantage,choose:chooseLuck,kind:'prueba',random});
    total=roll.roll+S.bonus(p,'skill','athletics');
    if(!canFight(actor))success=true;
    else{
@@ -127,7 +136,8 @@
    }
   }else{
    opposing=8+S.proficiency(p.level)+S.modifier(p.abilities[k]);
-   const save=willing?null:B.savingThrow(mover,'str',opposing,{random});
+   const save=willing?null:B.savingThrow(mover,'str',opposing,{random,
+    allyFortune:(r,adv)=>allyFortune?.(n,id,r,adv,'salvación de aliado')||r});
    total=save?save.roll+save.bonus:null;success=!save||!save.success;
   }
   let moved=false,prone=false,pushed=0;
@@ -151,15 +161,15 @@
   n.actors[id].conditions=n.actors[id].conditions.filter(c=>c!=='prone');
   n.creatureTurns.practiceMovedFt=(t.practiceMovedFt||0)+cost;n.revision++;return n;
  }
- function shieldCheck(s,{dc,amount,type,onlyYou=false,half=false,random=Math.random,chooseReaction,chooseEndurance,chooseFade,now}={}){
+ function shieldCheck(s,{dc,amount,type,onlyYou=false,half=false,random=Math.random,chooseReaction,chooseEndurance,chooseFade,chooseLuck,now}={}){
   if(!B.validState(s)||!shield(s.player)||s.player.hp<=0||!Number.isInteger(dc)||dc<1||dc>30||
    !Number.isInteger(amount)||amount<0||amount>1000)fail('DND_SHIELD');
   const n=JSON.parse(JSON.stringify(s)),bonusModifier=onlyYou?2:0;
-  const save=B.savingThrow(n.player,'dex',dc,{random,bonusModifier});
+  const save=B.savingThrow(n.player,'dex',dc,{random,bonusModifier,chooseLuck});
   let damage=save.success?(half?Math.floor(amount/2):0):amount;
   const blocked=save.success&&half&&damage>0&&E.canReact(n,'player')&&chooseReaction?.()===true;
   if(blocked){n.creatureTurns.reactionsUsed=[...(n.creatureTurns.reactionsUsed||[]),'player'];damage=0;}
-  const result=B.resolveDamage(n.player,[{type,amount:damage}],{random,chooseEndurance});
+  const result=B.resolveDamage(n.player,[{type,amount:damage}],{random,chooseEndurance,chooseLuck});
   B.copyDamageResult(n.player,result);B.tryFade(n,'player',result.damage,{chooseFade,now});n.revision++;
   return {state:n,save,extra:bonusModifier,blocked,damage:result.damage,survival:result.survival};
  }
