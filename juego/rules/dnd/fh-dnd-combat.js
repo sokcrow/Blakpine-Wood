@@ -83,8 +83,8 @@
  }
  const invisible=actor=>!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true;
  const hiddenFrom=(actor,id)=>typeof id==='string'&&Array.isArray(actor?.hiddenFrom?.ids)&&actor.hiddenFrom.ids.includes(id);
- function reveal(actor,{ranged=false,hit=true}={}){
-  if(actor?.hiddenFrom&&(!ranged||hit||!hasFeat(actor,'skulker')))delete actor.hiddenFrom;
+ function reveal(actor,{ranged=false,hit=true,targetId=null}={}){
+  if(actor?.hiddenFrom&&(!ranged||hit||!hasFeat(actor,'skulker')||!hiddenFrom(actor,targetId)))delete actor.hiddenFrom;
  }
  function breakSpellVeil(actor){if(actor?.spellVeil)delete actor.spellVeil;}
  function syncSpellVeil(s,now){

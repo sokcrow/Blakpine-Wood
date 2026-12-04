@@ -182,8 +182,7 @@
   }
   if(attackRange(actor,spell.id)||spell.dc||events.some(e=>e.damage>0)||request.offensive===true&&dm)B.breakFade(actor);
   B.breakSpellVeil(actor);
-  const hiddenAttack=attackRange(actor,spell.id);if(hiddenAttack)B.reveal(actor,{ranged:hiddenAttack.ranged,hit:events.some(x=>x.hit)});
-  else if(spell.components.includes('V')||spell.dc)B.reveal(actor);
+  if(attackRange(actor,spell.id)||spell.components.includes('V')||spell.dc)B.reveal(actor);
   if(request.ritual&&actor.spellcasting)actor.spellcasting.concentration=null;
   if(request.ignite===true)B.lightFlames(next,request.actorId,request.now);
   if(resource){const spent=C.spend(actor,resource.key);Object.assign(actor,spent);}if(spell.concentration){actor.spellcasting=actor.spellcasting||{};actor.spellcasting.concentration={spellId:spell.id,targets:[...ids],duration:spell.duration,actionId:request.id,...((veil||trace)?{expires:request.now+60}:{})};}

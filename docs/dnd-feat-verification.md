@@ -68,7 +68,7 @@
 | Lanzador ritual | INT o SAB 13, libro con dos rituales de nivel 1 de la clase elegida. Copia una fuente escrita hasta la mitad de su nivel redondeada arriba; gasta 50 PO y 2 h por nivel del conjuro. Lanzamiento como ritual sin espacio, tiempo base +10 minutos. |
 | Magia de los elfos de los bosques | Truco de druida con SAB, Zancada prodigiosa y Pasar sin rastro, un uso de cada conjuro por descanso largo. +10 ft una hora; +10 a Sigilo de los elegidos cubiertos y sin rastros no mágicos durante la concentración. |
 | Atleta | +1 FUE/DES. Levantarse cuesta 5 ft, trepar no añade costo de trepa, y bastan 5 ft de carrera recta previa para salto con carrera. El movimiento y el aterrizaje se comprueban en plano. |
-| Merodeador | DES 13. Sigilo frente a Percepción pasiva con ocultación ligera efectiva; el fallo a distancia no revela posición, el impacto sí. No tiene desventaja de Percepción visual provocada sólo por penumbra. |
+| Merodeador | DES 13. Sigilo frente a Percepción pasiva con ocultación ligera efectiva; fallar con un arma a distancia contra una criatura de la que estás oculto no te delata; acertarle sí. No tiene desventaja de Percepción visual provocada sólo por penumbra. |
 
 Pruebas de Dureza, Resistente y Experto en habilidades: [partida local 3D](../tests/dnd-passive-feats-3d-browser.cjs), escritorio 1280×720 y táctil horizontal emulado 844×390. Reglas de [D&D Beyond, entradas Legacy](https://www.dndbeyond.com/feats).
 

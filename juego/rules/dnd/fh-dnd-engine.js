@@ -568,7 +568,7 @@
     if(result.savageUsed)t.savageUsed=[...(t.savageUsed||[]),'player'];
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
-   combat.breakFade(state.player);combat.reveal(state.player,{ranged:sheet.rangedAttack(usedWeapon)||['throw-weapon','throw-offhand'].includes(intent.attackMode),hit:result.hit});combat.breakSpellVeil(state.player);combat.syncSpellVeil(state,readMinute());
+   combat.breakFade(state.player);combat.reveal(state.player,{ranged:sheet.rangedAttack(usedWeapon)||['throw-weapon','throw-offhand'].includes(intent.attackMode),hit:result.hit,targetId:id});combat.breakSpellVeil(state.player);combat.syncSpellVeil(state,readMinute());
    if(['throw-weapon','throw-offhand'].includes(intent.attackMode))arms.removeThrown(state,usedWeapon,target);
    if(poison)recordPoison(id,poison);
    state.revision++;

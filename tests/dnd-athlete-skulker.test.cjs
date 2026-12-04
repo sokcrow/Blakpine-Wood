@@ -37,9 +37,10 @@ test('Atleta usa una carrera medida de 5 ft y paga su salto; sin dote necesita 1
 test('Merodeador conserva posición al fallar a distancia, no en impacto o fallo cuerpo a cuerpo',()=>{
  const s=make();s.player.hiddenFrom={ids:['ogre'],score:15};
  a.equal(B.attackRollFlags(s.player,s.actors.ogre).advantage,true);
- B.reveal(s.player,{ranged:true,hit:false});a.equal(B.hiddenFrom(s.player,'ogre'),true);
+ B.reveal(s.player,{ranged:true,hit:false,targetId:'ogre'});a.equal(B.hiddenFrom(s.player,'ogre'),true);
  a.equal(B.hiddenFrom(Save.migrate(s,s.player).player,'ogre'),true);
  B.reveal(s.player,{ranged:true,hit:true});a.equal(B.hiddenFrom(s.player,'ogre'),false);
+ s.player.hiddenFrom={ids:['ogre'],score:15};B.reveal(s.player,{ranged:true,hit:false,targetId:'another'});a.equal(B.hiddenFrom(s.player,'ogre'),false);
  s.player.hiddenFrom={ids:['ogre'],score:15};B.reveal(s.player,{hit:false});a.equal(B.hiddenFrom(s.player,'ogre'),false);
 });
 test('La luz tenue no penaliza Percepción visual de Merodeador; niebla ligera sí',()=>{
