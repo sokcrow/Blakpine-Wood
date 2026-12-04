@@ -16,13 +16,18 @@
   .filter(b=>Number.isFinite(b.expires)&&b.expires>now&&Number.isSafeInteger(b.count)&&b.count>0&&b.count<=6&&Number.isInteger(b.bonus)&&b.bonus>=2&&b.bonus<=6)
   .sort((a,b)=>a.expires-b.expires);
  function ready(s,ids,cap){return Array.isArray(ids)&&ids.length>0&&ids.length<=cap&&new Set(ids).size===ids.length&&ids.every(id=>alive(s,id));}
- function inspire(s,ids,{confirmed=false,inReach=()=>false}={}){
+ function inspire(s,ids,{confirmed=false,inReach=()=>false,choose}={}){
   if(s.creatureTurns||!alive(s,'player')||!has(s,'inspiring-leader')||s.player.abilities.cha<13||!confirmed||
    !ready(s,ids,6)||ids.some(id=>get(s,id).inspiredByLeader===true||
     id!=='player'&&(get(s,id).mapParticipant.relation==='hostile'||!inReach(id))))fail();
-  const n=snapshot(s),bonus=Math.max(0,s.player.level+R.modifier(s.player.abilities.cha));
-  for(const id of ids){const a=get(n,id);a.temporaryHp=Math.max(a.temporaryHp,bonus);a.inspiredByLeader=true;}
-  return {state:n,bonus};
+  const n=snapshot(s),bonus=s.player.level+R.modifier(s.player.abilities.cha),results=[];
+  for(const id of ids){
+   const a=get(n,id),current=a.temporaryHp;
+   const accepted=!current||choose?.(Object.freeze({id,current,offered:bonus}))==='replace';
+   if(accepted){a.temporaryHp=bonus;a.inspiredByLeader=true;}
+   results.push({id,accepted,temporaryHp:a.temporaryHp});
+  }
+  return {state:n,bonus,results};
  }
  function rested(s,ids,{long=false}={}){
   if(s.creatureTurns||!has(s,'inspiring-leader')||!ready(s,ids,24)||ids.includes('player'))fail();
@@ -45,15 +50,16 @@
   n.partySupport.snacks=[...batches(s,now),{count:bonus,bonus,expires}];
   return {state:n,count:bonus};
  }
- function eat(s,id,now){
+ function eat(s,id,now,{choose}={}){
   if(!has(s,'chef')||!alive(s,id)||s.creatureTurns&&!B.bonusActionAvailable(s,id))fail();
   const active=batches(s,now);if(!active.length)fail();
   const n=snapshot(s),a=get(n,id),[first,...remaining]=active,bonus=first.bonus;
-  if(a.temporaryHp>=bonus)fail();
-  a.temporaryHp=bonus;
+  const current=a.temporaryHp,choice=current?choose?.(Object.freeze({id,current,offered:bonus})):'replace';
+  if(choice!=='replace'&&choice!=='keep')return {state:s,bonus,choice:'cancel',temporaryHp:current};
+  if(choice==='replace')a.temporaryHp=bonus;
   n.partySupport.snacks=first.count===1?remaining:[{...first,count:first.count-1},...remaining];
   if(n.creatureTurns)n.creatureTurns.bonusActionsUsed=[...(n.creatureTurns.bonusActionsUsed||[]),id];
-  return {state:n,bonus};
+  return {state:n,bonus,choice,temporaryHp:a.temporaryHp};
  }
  return Object.freeze({has,batches,inspire,rested,meal,bake,eat});
 });

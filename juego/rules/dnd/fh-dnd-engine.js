@@ -702,9 +702,10 @@
     const willing=option('El DM confirma que son amistosos, quieren escuchar y pueden verme u oírme y entenderme');
     inspire=button('Dar discurso de 10 min',()=>{
      if(!restEligible())throw Error();
-     const ids=selected(),plan=F.inspire(state,ids,{confirmed:willing.checked,inReach:reach});
+     const ids=selected(),plan=F.inspire(state,ids,{confirmed:willing.checked,inReach:reach,
+      choose:({id,current,offered})=>doc.defaultView?.confirm?.(label(id)+' tiene '+current+' PG temporales. ¿Reemplazarlos por los '+offered+' del discurso? Cancela para conservar los de antes.')===true?'replace':'keep'});
      commitCreature(plan.state);time.wait(10);
-     return ids.length+' participantes reciben hasta '+plan.bonus+' PG temporales. No se suman a los que ya tienen.';
+     return plan.results.map(x=>label(x.id)+(x.accepted?' recibe ':' conserva ')+x.temporaryHp+' PG temporales.').join(' ');
     });
     const rested=(long=false)=>{
      const ids=selected();if(!restEligible())throw Error();
@@ -736,8 +737,13 @@
     });
     eat=button('Comer un bocado (acción adicional)',()=>{
      const ids=selected();if(ids.length!==1)throw Error();
-     const id=ids[0],plan=F.eat(state,id,readMinute());commitCreature(plan.state);time.action();
-     return label(id)+' recibe '+plan.bonus+' PG temporales.';
+     const id=ids[0],plan=F.eat(state,id,readMinute(),{choose:({current,offered})=>{
+      const pick=doc.defaultView?.prompt?.(label(id)+' tiene '+current+' PG temporales. El bocado da '+offered+'.\n1 · Comer y reemplazar\n2 · Comer y conservar\nCancela para no comer.','')?.trim();
+      return pick==='1'?'replace':pick==='2'?'keep':'cancel';
+     }});
+     if(plan.choice==='cancel')return 'No se comió el bocado. No se gastó la acción adicional.';
+     commitCreature(plan.state);time.action();
+     return label(id)+(plan.choice==='keep'?' come y conserva ':' recibe ')+plan.temporaryHp+' PG temporales.';
     });
    }
    host.append(section);section.append(feedback);
