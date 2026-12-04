@@ -106,7 +106,7 @@
    if(mode==='pin'){a.pinnedByPlayer=true;delete p.dodging;}
   }
   const used=mode==='bonus'?'bonusActionsUsed':'actionsUsed';
-  t[used]=[...(t[used]||[]),'player'];B.breakFade(p);next.revision++;next.actionSequence++;
+  t[used]=[...(t[used]||[]),'player'];B.breakFade(p);B.breakSpellVeil(p);B.syncSpellVeil(next);next.revision++;next.actionSequence++;
   next.lastMapGrapple={mode,targetId,success,player,opponent};
   return next;
  }
@@ -150,7 +150,7 @@
    }
   }
   if(t)t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
-  B.breakFade(n.player);n.revision++;
+  B.breakFade(n.player);if(brute){B.breakSpellVeil(n.player);B.syncSpellVeil(n);}n.revision++;
   return {state:n,total,opposing,success,moved,prone,pushed};
  }
  function stand(s,id){
@@ -186,7 +186,7 @@
    mode!=='use'&&(distance(from,to)>range+1e-8||!clear(mode==='cast'?from:h.position,to)||
     mode==='move'&&distance(h.position,to)>30+1e-8))fail('DND_MAGE_HAND');
   const n=JSON.parse(JSON.stringify(s));
-  if(mode==='cast')n.mageHand={position:pos(to),expires:now+1,invisible:true};
+  if(mode==='cast'){n.mageHand={position:pos(to),expires:now+1,invisible:true};B.breakSpellVeil(n.player);B.syncSpellVeil(n,now);}
   if(mode==='move')n.mageHand.position=pos(to);
   if(n.creatureTurns)n.creatureTurns.actionsUsed=[...(n.creatureTurns.actionsUsed||[]),'player'];
   n.revision++;return n;

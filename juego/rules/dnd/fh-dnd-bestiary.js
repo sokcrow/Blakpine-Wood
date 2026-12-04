@@ -187,7 +187,7 @@
    B.applySlasher(next,mover,trigger);applyCrusherCritical(next,mover,trigger);
    poison=B.consumePoisonHit(next,mover,{now,random});trigger.defeated=mover.hp===0;
   }
-  B.breakFade(reactor);consumeTurnResource(next,'reactionsUsed','player');
+  B.breakFade(reactor);B.breakSpellVeil(reactor);B.syncSpellVeil(next,now);consumeTurnResource(next,'reactionsUsed','player');
   return {roll:roll.roll,hit,damage,trigger,...(roll.lucky?{lucky:roll.lucky}:{}),...(orcFuryUsed?{orcFuryUsed:true}:{}),...(poison?{poison}:{}),...(savageUsed?{savageUsed:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{})};
  }
  // Esta represalia no es un ataque de oportunidad; ocurre al terminar el ataque que la provocó.
@@ -268,12 +268,14 @@
    const outcome=B.resolveDamage(target,packets,{sourceActor:caster,magical:true,spell:true,random,chooseLuck,chooseEndurance});
    B.copyDamageResult(target,outcome);({damage,survival,damageBreakdown}=outcome);
   }
+  B.breakSpellVeil(caster);
   if(option.max!==null)caster.mapSpellUses={...caster.mapSpellUses,[key]:(caster.mapSpellUses?.[key]||0)+1};
   if(spell.concentration){
    const span=/^Up to (\d+) (minute|hour)/i.exec(spell.duration);
    caster.spellcasting={...caster.spellcasting,concentration:{spellId:spell.id,duration:spell.duration,actionId:request.id,
     ...(span?{remainingSeconds:Number(span[1])*(span[2].toLowerCase()==='hour'?3600:60)}:{})}};
   }
+  B.syncSpellVeil(next);
   consumeTurnResource(next,option.bonus?'bonusActionsUsed':'actionsUsed',request.actorId);
   next.revision++;next.actionSequence++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
   next.lastMapSpell={revision:next.revision,actorId:request.actorId,spellId:spell.id,save,damage,survival,damageBreakdown,shieldBlocked,manual:!option.direct||!request.affectsPlayer};
@@ -385,7 +387,7 @@
   const {roll,dice,hit,reaction,incomingLucky,bountiful}=rollAgainst(next,request,{disadvantage:c.distanceFt>30},action.attack_bonus,actorAt(next,request.actorId),victim,{random,chooseReaction,chooseLuck,allyFortune});
   const immune=target.conditionImmunities?.includes('restrained')===true;
   if(hit&&!immune&&!victim.webRestraint){victim.webRestraint={sourceId:request.actorId};delete victim.dodging;}
-  actorAt(next,request.actorId).webSpent=true;
+  actorAt(next,request.actorId).webSpent=true;B.breakSpellVeil(actorAt(next,request.actorId));B.syncSpellVeil(next,now);
   consumeTurnResource(next,'actionsUsed',request.actorId);
   next.revision++;next.actionSequence++;
   next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);
@@ -514,6 +516,7 @@
   let diseaseSave=null;if(hit&&actor.bestiaryId==='aboleth'&&action.id==='action-1'&&target.hp>0&&!target.abolethDisease&&!T.diseaseImmune(target)){diseaseSave=B.savingThrow(target,'con',14,{random,chooseLuck:request.targetId==='player'?chooseLuck:undefined,
    allyFortune:(r,adv)=>allyFortune?.(next,request.targetId,r,adv,'salvación de aliado')||r});if(!diseaseSave.success)target.abolethDisease={version:1,elapsedSeconds:0,drySeconds:0,active:false};}
   let mucusSave=null;if(hit&&!T.diseaseImmune(actor)&&T.get(target,'mucous-cloud')&&target.creatureEnvironment?.underwater&&T.actionKind(actor,action.id)==='melee'&&Number.isFinite(request.context?.distanceFt)&&request.context.distanceFt>=0&&request.context.distanceFt<=5){mucusSave=B.savingThrow(actor,'con',14,{random});if(!mucusSave.success)actor.mucousCloud={version:1,breathing:'water-only',remainingSeconds:Math.max(actor.mucousCloud?.remainingSeconds||0,B.rollDie(4,random)*3600)};}
+  B.breakSpellVeil(actor);B.syncSpellVeil(next,now);
   next.revision++;next.actionSequence++;next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,roll,dice,hit,critical,damage,survival,healing,damageBreakdown,diseaseSave,mucusSave,...(incomingLucky?{incomingLucky}:{}),...(bountiful?{bountiful:true}:{}),
    ...(oneRerolled?{oneRerolled}:{}),...(flare?{phlegethos:flare}:{}),...(fade?{fadeAway:true}:{}),...(reaction?{reaction}:{})};return next;
  }

@@ -68,6 +68,8 @@
      next.player.hitDice={...next.player.hitDice,available};
     }
     if(old.classId===next.player.classId&&old.features?.capacityUses){const C=typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):globalThis.FHDndCapacities;next.player=C.carry(old,next.player);}
+    if(old.spellVeil)next.player.spellVeil=copy(old.spellVeil);
+    combat.syncSpellVeil(next);
     if(!combat.validState(next))throw Error('DND_SAVE_INVALID');
    }
    return next;

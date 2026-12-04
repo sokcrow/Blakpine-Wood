@@ -34,7 +34,8 @@
   let closed=false,hud=null,clockHud=null,keenMind=null,sequence=0,restWindow=null,stopEncounter=()=>{},closeFeyPicker=null;
   function startFeyStep(){
    const fey=globalThis.FHDndFeyStep;
-   if(closed||!fey||!teleportWorld||!fey.balance(state.player)?.remaining)return;
+   const resource=hud?.feyMethod?.value||fey?.key;
+   if(closed||!fey||!teleportWorld||!fey.options(state.player).some(x=>x.key===resource))return;
    closeFeyPicker?.();
    globalThis.FHPlayerMenu?.close?.(false);
    const world={...teleportWorld,canOccupy:target=>teleportWorld.canOccupy(target)&&!Object.values(state.actors).some(a=>{
@@ -43,7 +44,7 @@
    })};
    closeFeyPicker=fey.picker(doc,world,readPlayer,target=>{
     let plan;
-    try{plan=fey.prepare(state,readPlayer(),target,world);}catch(e){return e.message;}
+    try{plan=fey.prepare(state,readPlayer(),target,world,resource);}catch(e){return e.message;}
     const snapshot={player:state.player,turns:state.creatureTurns,revision:state.revision};
     let undo=()=>{};
     try{
@@ -55,6 +56,8 @@
      if(snapshot.turns)state.creatureTurns=snapshot.turns;else delete state.creatureTurns;
      return 'No se pudo guardar el destino; no se gastó el uso.';
     }
+    // Lanzar Paso brumoso termina Invisibilidad sobre su propio blanco, no Desvanecerse.
+    if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}
     time?.action();updateHud();notice('Paso brumoso: cambiaste de posición.',2000);
     return null;
    });
@@ -181,6 +184,7 @@
    });
   }
   function spellAttackContext(spellId,id,checkRange=false){
+   if(spellId==='invisibility')return id==='player'||mapActor(id)&&canTarget(id,player(),5)?{id}:null;
    const attack=globalThis.FHDndSpellActions?.attackRange(state.player,spellId),def=globalThis.FHDndContent2014?.spells[spellId];
    if(!attack){
     if(!checkRange||!def||def.area_of_effect||id==='player')return undefined;
@@ -314,7 +318,7 @@
    if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
-    for(const balance of balances){if(teleportWorld&&balance.key===globalThis.FHDndFeyStep?.key||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate):/.test(balance.key))row.append(use);capacityDetails.append(row);}
+    for(const balance of balances){if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched):/.test(balance.key))row.append(use);capacityDetails.append(row);}
    }}
    let restDetails=null;
    if(FT&&capacities&&state.player.classId!=='unassigned'){
@@ -378,7 +382,7 @@
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
    hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'')+(state.creatureTurns?.surprised?.includes('player')?' · Sorprendido':'')+
-    (state.player.fadeAway?' · Invisible (Desvanecerse)':'')+(combat.flamesActive(state.player)?' · Llamas: luz brillante 30 ft y tenue 30 ft más':'');
+    (state.player.fadeAway?' · Invisible (Desvanecerse)':'')+(state.player.spellVeil?' · Invisible (conjuro)':'')+(combat.flamesActive(state.player)?' · Llamas: luz brillante 30 ft y tenue 30 ft más':'');
    hud.escape.hidden=!web;
    hud.escape.style.display=web?'':'none';
    hud.escape.disabled=closed||!bestiary.ownActionAvailable(state,'player');
@@ -422,9 +426,18 @@
    const extended=sheet.dragonClawsExtended(state.player);
    hud.claws.textContent=extended?'Retraer garras dracónicas':'Extender garras dracónicas';
    hud.claws.setAttribute('aria-pressed',String(extended));
-   const fey=globalThis.FHDndFeyStep?.balance(state.player);
-   hud.fey.disabled=closed||!fey?.remaining||!!state.creatureTurns&&!combat.bonusActionAvailable(state,'player');
-   hud.feyBalance.textContent=fey?fey.remaining+' / '+fey.max+' usos · descanso corto o largo':'';
+   const step=globalThis.FHDndFeyStep,picks=step?.options(state.player)||[];
+   const touched=step?.touched(state.player),fey=step?.balance(state.player);
+   if(hud.feyMethod){
+    syncMapSelect(hud.feyMethod,picks.map(x=>({id:x.key,label:x.key===step.key?'Teletransportación feérica · uso gratis':
+     x.key===step.touchedKey?'Toque feérico · uso gratis':'Espacio de nivel '+x.key.split(':').at(-1)+' ('+x.remaining+' disponibles)'})),'Elige cómo lanzar');
+    if(!hud.feyMethod.value&&picks.length)hud.feyMethod.value=picks[0].key;
+    hud.feyMethod.disabled=!picks.length;
+   }
+   hud.fey.disabled=closed||!picks.length||!!state.creatureTurns&&!combat.bonusActionAvailable(state,'player');
+   const touchedBalance=touched&&capacities.balances(state.player).find(x=>x.key===step.touchedKey);
+   hud.feyBalance.textContent=[fey?fey.remaining+' / '+fey.max+' uso del alto elfo · descanso corto o largo':'',
+    touchedBalance?touchedBalance.remaining+' / '+touchedBalance.max+' uso de Toque feérico · descanso largo':''].filter(Boolean).join(' · ');
    hud.weapon.value=state.player.activeAttackId;
    hud.weapon.disabled=closed||weapons.length<=1;
    const powerAllowed=combat.canPowerAttack(state.player)||combat.canSharpshoot(state.player);
@@ -554,7 +567,7 @@
     if(result.savageUsed)t.savageUsed=[...(t.savageUsed||[]),'player'];
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
-   combat.breakFade(state.player);
+   combat.breakFade(state.player);combat.breakSpellVeil(state.player);combat.syncSpellVeil(state,readMinute());
    if(['throw-weapon','throw-offhand'].includes(intent.attackMode))arms.removeThrown(state,usedWeapon,target);
    if(poison)recordPoison(id,poison);
    state.revision++;
@@ -661,7 +674,7 @@
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
   }
-  function commitCreature(next){if(closed)throw Error('DND_ENGINE_CLOSED');for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}
+  function commitCreature(next){if(closed)throw Error('DND_ENGINE_CLOSED');combat.syncSpellVeil(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}
   function chooseLuck(info){
    const view=doc?.defaultView,dice=info.dice.join(' / ');
    if(info.phase==='race')return view?.confirm?.('Suerte de mediano ('+info.kind+'): '+dice+'. ¿Repetir un 1 natural? Debes conservar el nuevo dado.')===true;
@@ -1818,10 +1831,16 @@
    }
 
    const fey=make('button','','Paso brumoso · Elegir destino'),feyBalance=make('p','dnd-fey-balance','');
+   let feyMethod=null;const step=globalThis.FHDndFeyStep,hasTouched=step?.touched(state.player);
    fey.type='button';fey.onclick=startFeyStep;
-   if(teleportWorld&&globalThis.FHDndFeyStep?.balance(state.player)){
+   if(teleportWorld&&(step?.balance(state.player)||hasTouched)){
     const section=make('details','dnd-sheet-details dnd-fey-step');
-    section.append(make('summary','','Teletransportación feérica'),feyBalance,fey);sidebar.append(section);
+    section.append(make('summary','',hasTouched?'Toque feérico · Paso brumoso':'Teletransportación feérica'),feyBalance);
+    if(hasTouched){
+     feyMethod=make('select');feyMethod.setAttribute('aria-label','Cómo lanzar Paso brumoso');
+     section.append(field('Cómo lanzar Paso brumoso',feyMethod));
+    }
+    section.append(fey);sidebar.append(section);
    }
 
    keenMind=globalThis.FHDndKeenMind?.mount({document:doc,host:sidebar,readActor:()=>state.player,
@@ -1856,7 +1875,9 @@
    globalThis.FHDndCiphers?.mount({document:doc,host:sidebar,actor:state.player,authorId:playerId,random});
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{const spell=globalThis.FHDndSpellActions?.attackRange(next.player,next.lastSpell?.spellId);
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
-    motion?.resetStraight(next);Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,readMinute,spellAttackContext})||(()=>{});
+    const cast=old.lastSpell?.id!==next.lastSpell?.id;
+    if(cast)motion?.resetStraight(next);combat.syncSpellVeil(next,readMinute());Object.assign(state,next);save();
+    if(cast&&next.lastSpell?.ritual)time?.wait(10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,readMinute,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
    const expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar),motionPanel=mountMovement(sidebar),luckPanel=mountLuck(sidebar);
@@ -1881,11 +1902,11 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
-   tick(){if(!closed){expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();syncMapGrapple();updateHud();}},
+   tick(){if(!closed){expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
    walkFraction:(a,b)=>motion?.fraction(state,a,b)??1,walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&

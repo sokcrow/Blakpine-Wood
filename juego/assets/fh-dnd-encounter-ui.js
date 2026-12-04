@@ -6,7 +6,7 @@
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},button=(label,run)=>{const n=el('button',label);n.type='button';n.onclick=()=>{try{run();}catch(e){notice(e.message==='DND_SPELL_EFFECT_MANUAL'?T.manualSpell:e.message==='DND_BONUS_ACTION_UNAVAILABLE'?'No tenés una acción adicional disponible en este turno.':T.error);} };return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
   const damageUI=root.FHDndDamageUI;
   const featNames=root.FH_DND_FEAT_TEXT?.names||{};
-  const featTitle=grant=>featNames[grant.origin.slice(5)]||({'feat:magic-initiate':'Iniciado en la magia','feat:artificer-initiate':'Iniciado artífice'})[grant.origin];
+  const featTitle=grant=>featNames[grant.origin.slice(5)]||({'feat:magic-initiate':'Iniciado en la magia','feat:artificer-initiate':'Iniciado artífice','feat:fey-touched':'Toque feérico','feat:shadow-touched':'Toque sombrío'})[grant.origin];
   const {statRow,typeName,damageLabel,rangeView,rangeLines,actionText,multiattack,actionName,strikeGroups,strikeLines,creatureActionReference,onOpen}=root.FHDndBestiaryUI.viewHelpers(doc,{showRuntimeNotes:true});
   function attackRangeLabel(actor,action){
    const plan=B.attackPlan(actor,action.id);
@@ -92,7 +92,7 @@
     line.append(rangeView(attack,totalDice));page.append(rangeLines(line,parts,parts?.length>1));
    }page.append(field(X.notes,notes),button(X.saveNotes,()=>{commit(B.recordObservation(read(),entry.monsterId,{notes:notes.value}));notice(X.journalSaved);}));journal.append(page);}box.append(journal);}
    if(state.player.spellcasting?.concentration){const line=el('p',T.concentration+': '+CT.spellNames[state.player.spellcasting.concentration.spellId]);line.append(button(T.endConcentration,()=>{const next=JSON.parse(JSON.stringify(read()));next.player.spellcasting.concentration=null;next.revision++;commit(next);}));box.append(line);}
-   const grants=M.grants(state.player).filter(s=>s.origin!=='feat:telepathic'||s.id!=='detect-thoughts');if(!grants.length)return;const magic=el('details');magic.append(el('summary',T.spell));const spells=select(grants.map(s=>[s.origin+'|'+s.id,(CT.spellNames[s.id]||s.id)+(M.initiate(s)?' · '+featTitle(s):'')])),targets=select([['player',T.self],...Object.entries(state.actors).map(([id,a])=>[id,T.names[a.bestiaryId]||id])]),slot=el('input');slot.type='number';slot.min='0';slot.max='9';const components=el('input'),materialHand=el('input');components.type=materialHand.type='checkbox';const acceptSpell=el('input'),sunlight=el('input');acceptSpell.type=sunlight.type='checkbox';const costly=el('input');costly.type='checkbox';const confirm=el('input');confirm.type='checkbox';const innate=el('input');innate.type='checkbox';const ritual=el('input');ritual.type='checkbox';const restoration=select([['',X.chooseEffect],['disease',X.cureDisease]]);restoration.hidden=true;const whipNote=el('p','Látigo de espinas: se resuelve el impacto perforante. El DM decide el arrastre opcional por separado.');
+   const grants=M.grants(state.player).filter(s=>(s.origin!=='feat:telepathic'||s.id!=='detect-thoughts')&&!(s.id==='misty-step'&&['feat:fey-touched','feat:fey-teleportation'].includes(s.origin)));if(!grants.length)return;const magic=el('details');magic.append(el('summary',T.spell));const spells=select(grants.map(s=>[s.origin+'|'+s.id,(CT.spellNames[s.id]||s.id)+(M.initiate(s)?' · '+featTitle(s):'')])),targets=select([['player',T.self],...Object.entries(state.actors).map(([id,a])=>[id,T.names[a.bestiaryId]||id])]),slot=el('input');slot.type='number';slot.min='0';slot.max='9';const components=el('input'),materialHand=el('input');components.type=materialHand.type='checkbox';const acceptSpell=el('input'),sunlight=el('input');acceptSpell.type=sunlight.type='checkbox';const costly=el('input');costly.type='checkbox';const confirm=el('input');confirm.type='checkbox';const innate=el('input');innate.type='checkbox';const ritual=el('input');ritual.type='checkbox';const restoration=select([['',X.chooseEffect],['disease',X.cureDisease]]);restoration.hidden=true;const whipNote=el('p','Látigo de espinas: se resuelve el impacto perforante. El DM decide el arrastre opcional por separado.');
    const aura=el('input');aura.type='checkbox';
    const auraField=field('Encender Llamas de Phlegethos al lanzar',aura);
    const phlegethos=state.player.features?.feats?.some(f=>f.id==='flames-phlegethos');
@@ -103,6 +103,18 @@
    const focusName=el('p','');
    const selectGrant=()=>grants.find(s=>s.origin+'|'+s.id===spells.value);
    const slotField=field(T.slot,slot),innateField=field(T.innate,innate),ritualField=field(T.ritual,ritual);
+   const extraVeil=el('fieldset'),additional=Object.keys(state.actors).concat('player').map(id=>{
+    const opt=el('input');opt.type='checkbox';opt.value=id;
+    return {opt,label:field(id==='player'?'Añadir a tu personaje':'Añadir '+(T.names[state.actors[id].bestiaryId]||id)+' · '+id,opt)};
+   });
+   extraVeil.append(el('legend','Otros blancos de Invisibilidad al subir el nivel'),...additional.map(x=>x.label));
+   function showExtra(){
+    const g=selectGrant(),mode=M.initiate(g)?M.initiateMethods(state.player,g).find(m=>m.id===casting.value):null;
+    const visible=g?.id==='invisibility'&&(mode?.level??Number(slot.value))>2;
+    extraVeil.hidden=!visible;extraVeil.style.display=visible?'':'none';
+    for(const {opt,label}of additional){label.hidden=opt.value===targets.value;label.style.display=label.hidden?'none':'';if(!visible||label.hidden)opt.checked=false;}
+   }
+   casting.onchange=targets.onchange=slot.oninput=showExtra;
    const castButton=button(T.cast,()=>{
     const picked=selectGrant(),{origin,id:spellId}=picked,s=read(),spell=D.spells[spellId];
     const mapAttack=spellAttackContext?.(spellId,targets.value,M.initiate(picked));
@@ -110,7 +122,9 @@
     if(!spellAttackContext&&spellId==='thorn-whip'&&canWhip&&!canWhip(targets.value)){notice('El Látigo de espinas necesita una criatura visible y en alcance.');return;}
     const isInitiate=M.initiate(picked),choice=isInitiate?M.initiateMethods(s.player,picked).find(m=>m.id===casting.value):null;
     if(isInitiate&&!choice)return;
-    const focus=focusBox.checked?M.artisanFocus(s.player,picked):null,spellTarget=targets.value;
+    const focus=focusBox.checked?M.artisanFocus(s.player,picked):null,spellTarget=targets.value,
+     veil=spellId==='invisibility',ids=[spellTarget,...(!extraVeil.hidden?additional.filter(x=>x.opt.checked).map(x=>x.opt.value):[])];
+    if(veil&&ids.some(id=>spellAttackContext?.(spellId,id,true)===null)){notice('Debes poder tocar a todos los blancos de Invisibilidad.');return;}
     const adjudicate=isInitiate&&!M.automatic(spellId)&&spellId!=='thorn-whip';
     const reaction=/^1 reaction/i.test(spell.casting_time);
     if(adjudicate&&(!components.checked||!confirm.checked)){notice('Confirma primero los componentes y el objetivo del conjuro.');return;}
@@ -119,7 +133,7 @@
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
     commit(M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,
      ...(spellId==='lesser-restoration'&&restoration.value?{restore:restoration.value}:{}),
-     slotLevel:choice?.level??Number(slot.value),targets:[spellTarget],innate:isInitiate?choice.id==='free':innate.checked,
+     slotLevel:choice?.level??Number(slot.value),targets:ids,...(veil?{now:readMinute(),touchConfirmed:ids}:{}),innate:isInitiate?choice.id==='free':innate.checked,
      ritual:!isInitiate&&ritual.checked,components:{verbal:components.checked,somatic:components.checked,material:components.checked&&!focus,
       materialHand:materialHand.checked,costlyMaterial:costly.checked,consumedMaterial:costly.checked,...(focus?{artisanTool:focus,focusConfirmed:true}:{})},
      targetConfirmed:confirm.checked,...(!auraField.hidden&&aura.checked?{ignite:true,now:readMinute()}:{}),...(mapAttack?{mapAttack}:{}),
@@ -143,9 +157,10 @@
     castButton.disabled=isInitiate&&!modes.length;
     modeHelp.textContent=modes.length?(M.automatic(g.id)||g.id==='thorn-whip'?'':'El DM aplica en mesa los efectos no automatizados.'):
      'Sin lanzamiento disponible. El uso gratuito vuelve con un descanso largo. Iniciado en la magia sólo usa espacios de la clase elegida y sigue las reglas de preparación de esa clase.';
+    showExtra();
     focusName.textContent=focus?'Foco de INT: '+(root.FH_DND_BACKGROUND_TEXT?.toolNames?.[focus]||focus)+'. Elige esta opción sólo si puedes empuñar el útil. No sustituye materiales con coste ni consumibles.':'';
    };spells.onchange=sync;sync();
-   magic.append(field(T.spell,spells),field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets),slotField,modeLine,modeHelp,
+   magic.append(field(T.spell,spells),field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets),extraVeil,slotField,modeLine,modeHelp,
     restoration,whipNote,rangeInfo,auraField,...(dm?[field(X.acceptSpell,acceptSpell),field(X.sunlight,sunlight)]:[]),
     field(T.components,components),focusName,focusLine,field('El material o foco ya está en la mano (o en el escudo)',materialHand),
     field(T.costly,costly),field(T.confirm,confirm),innateField,ritualField,castButton);
