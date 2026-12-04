@@ -49,15 +49,16 @@
   return ['deception','performance'].includes(skill)&&actor?.features?.feats?.some(f=>f.id==='actor')===true;
  }
  const infernalPoisonSave=(actor,preventsPoisoned)=>preventsPoisoned===true&&actor?.features?.feats?.some(f=>f.id==='infernal-constitution')===true;
- function testFlags(actor,kind,id,{advantage=false,disadvantage=false,scene,preventsPoisoned=false,visualLight}={}){
+ function testFlags(actor,kind,id,{advantage=false,disadvantage=false,scene,preventsPoisoned=false,visualLight,ability}={}){
 
   const armor=rules.armor[actor?.features?.creation?.input?.armorId];
   const nimbleEscape=kind==='skill'&&scene==='escape-grapple'&&['athletics','acrobatics'].includes(id)&&
    actor?.conditions?.includes('grappled')===true&&actor.features?.feats?.some(f=>f.id==='squat-nimbleness')===true;
   const noisyArmor=kind==='skill'&&id==='stealth'&&armor?.stealthDisadvantage===true&&
    !(armor.type==='medium'&&actor.features?.feats?.some(f=>f.id==='medium-armor-master'));
+  const curse=actor.warlockEffects?.['bestow-curse'],testedAbility=kind==='skill'?SKILLS[id]:kind==='tool'?ability:id;
   return {advantage:advantage===true||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
-   disadvantage:disadvantage===true||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
+   disadvantage:disadvantage===true||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
     ||visualLight==='dim'&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){
@@ -188,7 +189,11 @@
  }
  const rangedLong=Object.freeze({dart:60,sling:120,shortbow:320,longbow:600,
   lightCrossbow:320,handCrossbow:120,heavyCrossbow:400,blowgun:100,net:15});
- const effectiveArmorClass=actor=>actor.armorClass+(arms?.armorBonus(actor)||0);
+ const effectiveArmorClass=actor=>{
+  const outfit=actor.features?.creation?.input,magic=actor.invocationEffects?.['mage-armor']&&(!outfit?.armorId||outfit.armorId==='none');
+  const total=magic?Math.max(actor.armorClass,13+Math.floor((actor.abilities.dex-10)/2)+(outfit?.shield?2:0)):actor.armorClass;
+  return Math.max(1,total+(arms?.armorBonus(actor)||0)-(actor.warlockEffects?.slow?2:0));
+ };
  const rangedWeapon=weapon=>!!weapon&&Object.hasOwn(rangedLong,weapon.id);
  const rangedAttack=weapon=>!!weapon&&(rangedWeapon(weapon)||weapon.ranged===true||Number.isFinite(weapon.longRangeFt));
  const versatile=Object.freeze({battleaxe:10,longsword:10,warhammer:10,quarterstaff:8,spear:8,trident:8});
@@ -204,11 +209,12 @@
   const dueling=!grip&&styles.includes('dueling')&&weapon.id!=='unarmed'&&(!arms?.managed(sheet)||arms.held(sheet).filter(Boolean).length===1)&&weapon.ranged!==true&&!weapon.natural&&!weapon.improvised&&!weapon.twoHanded&&sheet.activeAttackId===id;
   const unarmed=weapon.id==='unarmed'&&styles.includes('unarmed-fighting'),usesArms=arms?.held(sheet).some(Boolean)||sheet.features?.creation?.input?.shield===true;
   const damageDie=unarmed?Math.max(usesArms?6:8,weapon.damageDie):grip||weapon.damageDie;
-  const damageBonus=(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);
+  const extra=weapon.altered===true&&sheet.warlockEffects?.['alter-self']?.form==='weapons'?1:0;
+  const damageBonus=extra+(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);
   return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
-   magical:weapon.magical===true,disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
-   attackBonus:m+(weapon.proficient?proficiency(sheet.level):0)+(styles.includes('archery')&&weapon.ranged===true&&!weapon.improvised?2:0),
-   damageBonus,damageCount:weapon.damageCount,damageDie,twoHanded:weapon.twoHanded===true||!!grip,
+   magical:weapon.magical===true||sheet.pactWeaponId===id&&sheet.features?.class?.choices?.pact==='blade',disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
+   attackBonus:Number.isFinite(weapon.formAttack)?weapon.formAttack:m+extra+(weapon.proficient?proficiency(sheet.level):0)+(styles.includes('archery')&&weapon.ranged===true&&!weapon.improvised?2:0),
+   damageBonus:Number.isFinite(weapon.formDamage)?weapon.formDamage:damageBonus,damageCount:weapon.damageCount,damageDie,twoHanded:weapon.twoHanded===true||!!grip,
    range:damageRange({...weapon,damageDie,damageBonus}),
    offHand:!offHand&&weapon.light===true?attack(sheet,id,{offHand:true}):null,
    damageType:weapon.damageType,ranged:rangedAttack(weapon),rangeFt:weapon.rangeFt,longRangeFt:weapon.longRangeFt||rangedLong[id]||null});

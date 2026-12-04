@@ -100,12 +100,35 @@
   const rolls=Array.from({length:count},()=>rollDie(sides,random));
   return damageTotal(rolls,sides,bonus,{critical,minFace});
  }
- function movementSpeed(actor){
-  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,(actor?.speedFt??0)+(actor?.longstride?10:0)-(actor?.slasher?.slow===true?10:0));
+ const hasWarlockEffect=(a,id)=>!!a?.warlockEffects?.[id];
+ // El turno propio siguiente siempre cae en la ronda siguiente, incluso con un solo participante.
+ function delayedSpell(state,id){
+  const t=state.creatureTurns,x=t?.delayedSpells?.[id];
+  return x&&['spell','creature'].includes(x.kind)&&typeof x.spellId==='string'&&t.order.includes(id)&&Number.isSafeInteger(x.round)&&x.round>=t.round?x:null;
  }
- const invisible=actor=>!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true;
+ function delaySpell(state,id,identity,roll){
+  const t=state.creatureTurns,record={...identity,roll,round:t.round+1};
+  t.delayedSpells={...t.delayedSpells,[id]:record};
+  return record;
+ }
+ function clearDelayedSpell(state,id){
+  const t=state.creatureTurns;if(!t?.delayedSpells?.[id])return;
+  delete t.delayedSpells[id];if(!Object.keys(t.delayedSpells).length)delete t.delayedSpells;
+ }
+ function completingSpell(state,id,identity){
+  const t=state.creatureTurns,x=delayedSpell(state,id);
+  return !!(x&&t.active&&t.order[t.at]===id&&x.round===t.round&&Object.entries(identity).every(([k,v])=>x[k]===v));
+ }
+
+ const attackPenalty=(actor,roll)=>hasWarlockEffect(actor,'bane')?roll(4):0;
+ const curseDamageFrom=(target,id)=>target?.warlockEffects?.['bestow-curse']?.mode==='damage'&&target.warlockEffects['bestow-curse'].owner===id;
+ function movementSpeed(actor){
+  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.speedFt??0)+(actor?.longstride?10:0)-(actor?.slasher?.slow===true?10:0))/(hasWarlockEffect(actor,'slow')?2:1)));
+ }
+ const invisible=actor=>!!actor?.warlockShroud||!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true;
  const hiddenFrom=(actor,id)=>typeof id==='string'&&Array.isArray(actor?.hiddenFrom?.ids)&&actor.hiddenFrom.ids.includes(id);
  function reveal(actor,{ranged=false,hit=true,targetId=null}={}){
+  if(actor?.warlockShroud)delete actor.warlockShroud;
   if(actor?.hiddenFrom&&(!ranged||hit||!hasFeat(actor,'skulker')||!hiddenFrom(actor,targetId)))delete actor.hiddenFrom;
  }
  function breakSpellVeil(actor){if(actor?.spellVeil)delete actor.spellVeil;}
@@ -172,8 +195,8 @@
   sourceSeen=target?.attackAttackerSeen===true,distanceFt=target?.attackDistance}={}){
   const prone=target?.conditions?.includes('prone')===true;
   const blindSense=hasStyle(actor,'blind-fighting')&&Number.isFinite(distanceFt)&&distanceFt<=10+1e-8;
-  return {advantage:actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen)&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
-   disadvantage:disadvantage===true||invisible(target)&&!attackerSeesTarget&&!blindSense||actor?.conditions?.includes('blinded')===true&&!blindSense||actor?.dragonFear&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!hasFeat(actor,'crossbow-expert')||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
+  return {advantage:target?.conditions?.includes('paralyzed')===true||actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen)&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
+   disadvantage:disadvantage===true||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense||actor?.conditions?.includes('blinded')===true&&!blindSense||actor?.dragonFear&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!hasFeat(actor,'crossbow-expert')||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;
@@ -285,7 +308,7 @@
  }
  function bonusActionAvailable(state,id){
   const t=state?.creatureTurns,actor=id==='player'?state?.player:state?.actors?.[id];
-  return !!t?.active&&t.order[t.at]===id&&!t.surprised?.includes(id)&&!t.bonusActionsUsed?.includes(id)&&actor?.hp>0&&
+  return !!t?.active&&t.order[t.at]===id&&!t.surprised?.includes(id)&&!t.bonusActionsUsed?.includes(id)&&!(hasWarlockEffect(actor,'slow')&&t.actionsUsed?.includes(id))&&actor?.hp>0&&
    !['incapacitated','paralyzed','stunned','unconscious','petrified'].some(c=>actor.conditions?.includes(c));
  }
  function canPolearmFollowup(actor,state){
@@ -413,13 +436,16 @@
  }
  function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,preventsPoisoned=false,bonusModifier=0,random=Math.random,chooseLuck,allyFortune}={}){
   if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||!integer(bonusModifier,0,10)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
-  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||flags.disadvantage||ability==='dex'&&sheet.restrained(target),dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
+  if(['str','dex'].includes(ability)&&target.conditions?.some(c=>['paralyzed','stunned','unconscious','petrified'].includes(c)))
+   return {dice:[],roll:null,bonus:0,dc,success:false,automatic:true};
+  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||flags.disadvantage||ability==='dex'&&sheet.restrained(target)||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
   const raw={dice,roll:selectedD20(dice,adv)};
   const fortune=ownFortune(target,allyFortune?.(raw,adv)||raw,{advantage:adv,choose:chooseLuck,random,kind:'salvación'});
-  const roll=fortune.roll,bonus=bonusModifier+(sheet.valid(target)?sheet.bonus(target,'save',ability):target.saveBonuses?.[ability]??rules.modifier(target.abilities[ability]));
+  const roll=fortune.roll,bane=attackPenalty(target,sides=>rollDie(sides,random)),
+   bonus=bonusModifier+(sheet.valid(target)?sheet.bonus(target,'save',ability):target.saveBonuses?.[ability]??rules.modifier(target.abilities[ability]))-bane-(ability==='dex'&&hasWarlockEffect(target,'slow')?2:0);
   let success=roll+bonus>=dc,legendaryUsed=false;
   if(!success&&(legendaryResistance||traits?.remaining(target,'legendary-resistance')>0&&typeof chooseLegendary==='function'&&chooseLegendary({roll,total:roll+bonus,dc,remaining:traits.remaining(target,'legendary-resistance')})===true)){if(!traits?.get(target,'legendary-resistance'))throw Error('DND_TRAIT_INVALID');traits.use(target,'legendary-resistance');success=true;legendaryUsed=true;}
-  return {dice:fortune.dice,roll,bonus,dc,success,legendaryUsed,...(fortune.lucky?{lucky:fortune.lucky}:{}),...(fortune.bountiful?{bountiful:true}:{}),...(fortune.oneRerolled?{oneRerolled:fortune.oneRerolled}:{})};
+  return {dice:fortune.dice,roll,bonus,dc,success,legendaryUsed,...(bane?{bane}:{}),...(fortune.lucky?{lucky:fortune.lucky}:{}),...(fortune.bountiful?{bountiful:true}:{}),...(fortune.oneRerolled?{oneRerolled:fortune.oneRerolled}:{})};
  }
  // One typed damage pipeline for encounter attacks, spells and explicit DM damage.
  function resolveDamage(target,packets,{critical=false,holyWater=false,sourceActor=null,random=Math.random,chooseEndurance,chooseLuck,...properties}={}){
@@ -432,6 +458,7 @@
    damageBreakdown.push(event);
   }
   const pools=absorbDamage(next,damage);next.hp=pools.hp;next.temporaryHp=pools.temporaryHp;
+  if(next.warlockEffects?.polymorph&&next.hp===0)next.warlockEffects.polymorph.overflow=Math.max(0,damage-pools.absorbed-target.hp);
   let survival=traits?.afterDamage(next,target,{amount:damage,types,critical,holyWater},sides=>rollDie(sides,random))||null;
   if(damage&&target.hp>0&&next.hp===0&&damage-pools.absorbed-target.hp<target.maxHp&&sheet.valid(next)&&
    capacities?.balances(next).some(x=>x.key==='race:relentless-endurance'&&x.remaining>0)&&chooseEndurance?.()===true){
@@ -442,7 +469,8 @@
   if(damage&&next.spellcasting?.concentration){
    // Dotes 2014: sólo en esta salvación provocada por daño, no en CON general.
    if(next.hp===0||!savingThrow(next,'con',Math.max(10,Math.floor(damage/2)),{
-    advantage:hasFeat(next,'war-caster'),disadvantage:hasFeat(sourceActor,'mage-slayer'),random,chooseLuck
+    advantage:hasFeat(next,'war-caster')||next.features?.feats?.some(f=>f.invocation==='eldritch-mind')||next.features?.class?.choices?.invocations?.includes('eldritch-mind'),
+    disadvantage:hasFeat(sourceActor,'mage-slayer'),random,chooseLuck
    }).success)next.spellcasting.concentration=null;
   }
   return {target:next,damage,healing,damageBreakdown,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival,fearSave};
@@ -458,7 +486,7 @@
  }
  function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;
   if(next.dragonFear)target.dragonFear=next.dragonFear;else delete target.dragonFear;
-  if(result.survival?.id==='relentless-endurance'||next.features?.capacityUses?.[luckyKey]!==target.features?.capacityUses?.[luckyKey])target.features=next.features;target.temporaryHp=next.temporaryHp;if(!sheet.dodgeEligible(target))delete target.dodging;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
+  if(result.survival?.id==='relentless-endurance'||next.features?.capacityUses?.[luckyKey]!==target.features?.capacityUses?.[luckyKey])target.features=next.features;target.temporaryHp=next.temporaryHp;if(target.warlockEffects?.polymorph&&next.warlockEffects?.polymorph)target.warlockEffects.polymorph.overflow=next.warlockEffects.polymorph.overflow;if(!sheet.dodgeEligible(target))delete target.dodging;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
  // Dote de Tasha: consumibles de juego, separados de conjuros y de la munición general.
  const coinValues={pp:1000,gp:100,ep:50,sp:10,cp:1};
  function poisonBalance(state,now){
@@ -520,6 +548,7 @@
  function validRolls(values,number,sides){
   return Array.isArray(values)&&values.length===number&&values.every(n=>integer(n,1,sides));
  }
+ const paralyzedCritical=(target,hit,distance=target?.attackDistance)=>hit===true&&target?.conditions?.includes('paralyzed')===true&&Number.isFinite(distance)&&distance<=5+1e-8;
  function attackHits(profile,target,roll){
   return target.attackCover!=='full'&&rules.d20Success({roll,modifier:profile.attackBonus,dc:armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover),attack:true,strictArmorClass:true});
  }
@@ -613,8 +642,10 @@
   if(precision!==undefined&&(prep||feint||!plain(precision)||!integer(precision.face,1,6)||
    !superiority(actor,'precision-attack').some(x=>x.key===precision.key)||roll===1||roll===20||
    intent.actor.kind!=='player'))throw Error('DND_PRECISION');
-  const total=roll+profile.attackBonus+(precision?.face||0),crit=roll===20;
-  const hit=attackHits(precision?{...profile,attackBonus:profile.attackBonus+precision.face}:profile,target,roll),actorKey=intent.actor.kind==='player'?'player':intent.actor.id;
+  const bane=intent.dice.bane??0;
+  if(hasWarlockEffect(actor,'bane')?!integer(bane,1,4):bane!==0)throw Error('DND_DICE_OUT_OF_RANGE');
+  const attackBonus=profile.attackBonus+(precision?.face||0)-bane,total=roll+attackBonus;
+  const hit=attackHits({...profile,attackBonus},target,roll),crit=roll===20||paralyzedCritical(target,hit),actorKey=intent.actor.kind==='player'?'player':intent.actor.id;
   if(maneuver!==undefined&&(!hit||prep||feint||precision!==undefined||!plain(maneuver)||!integer(maneuver.face,1,6)||
     !['str','dex'].includes(maneuver.ability)||!hitManeuvers(actor,state,target,profile).some(x=>x.key===maneuver.key&&x.id===maneuver.id)||
     (crit&&maneuver.id!=='sweeping-attack'?!integer(maneuver.criticalFace,1,6):maneuver.criticalFace!==undefined)))throw Error('DND_MANEUVER');
@@ -643,14 +674,23 @@
   const raw=hit?Math.max(0,[...base,...rolled,...extras].reduce((n,x)=>n+x,profile.damageBonus)):0;
   let amount=mitigateDamage(target,raw,profile.damageType,{attack:true,magical:profile.magical===true,
    ignoreResistance:profile.damageType==='poison'&&hasFeat(actor,'poisoner')});
+  const drink=hit&&actor.pactWeaponId===profile.id&&
+   (actor.features?.feats?.some(f=>f.invocation==='lifedrinker')||actor.features?.class?.choices?.invocations?.includes('lifedrinker'));
+  const necrotic=drink?mitigateDamage(target,Math.max(1,rules.modifier(actor.abilities.cha)),'necrotic',{magical:true,attack:true}):0;
+  if(necrotic)amount+=necrotic;
+  const cursed=hit&&curseDamageFrom(target,actorKey),curseDice=intent.dice.curseDamage;
+  if(cursed?!validRolls(curseDice,crit?2:1,8):curseDice!==undefined)throw Error('DND_DICE_OUT_OF_RANGE');
+  const curse=cursed?mitigateDamage(target,curseDice.reduce((sum,n)=>sum+n,0),'necrotic',{magical:true,attack:true}):0;
+  amount+=curse;
+  const overkill=target.warlockEffects?.polymorph?Math.max(0,amount-(target.temporaryHp||0)-target.hp):null;
   const pools=dummy?null:absorbDamage(target,amount);
   if(pools)amount=pools.absorbed+pools.hpDamage;
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
    targetId:intent.target.id,hit,critical:hit&&crit,roll,total,armorClass:ac,
-   damageRolls:[...base,...rolled,...extras],...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
-   magical:profile.magical===true,damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
+   damageRolls:[...base,...rolled,...extras],...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(bane?{bane}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
+   magical:profile.magical===true,...(overkill!==null?{overkill}:{}),...(drink?{pactNecrotic:necrotic}:{}),...(cursed?{curseNecrotic:curse}:{}),damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
- return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
+ return Object.freeze({hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
   validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

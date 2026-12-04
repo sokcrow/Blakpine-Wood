@@ -77,7 +77,7 @@
    !Number.isFinite(feet)||feet<=0||!from||!Number.isFinite(dx)||!Number.isFinite(dz)||Math.abs(Math.hypot(dx,dz)-1)>epsilon)throw Error('DND_JUMP');
   const m=movement(s),need=has(s.player,'athlete')?5:10,aligned=!!m.last&&measured(m.last,from)<1e-3&&m.u*dx+m.v*dz>.999;
   const running=aligned&&m.run>=need-epsilon,str=s.player.abilities.str;
-  const limit=(kind==='long'?str:Math.max(0,3+Math.floor((str-10)/2)))*(running?1:.5);
+  const limit=(kind==='long'?str:Math.max(0,3+Math.floor((str-10)/2)))*(running?1:.5)*(s.player.warlockEffects?.jump?3:1);
   if(feet>budget(s).left+epsilon||feet>limit+epsilon)throw Error('Salto de '+(running?'carrera':'parado')+': máximo '+limit+' ft con el movimiento disponible.');
   const to=kind==='long'?{floor:from.floor,x:from.x+dx*feet*ft,z:from.z+dz*feet*ft}:from;
   if(kind==='long'&&(clear?.(from,to)!==true||occupy?.(to)!==true))throw Error('Bloqueo o aterrizaje ocupado.');

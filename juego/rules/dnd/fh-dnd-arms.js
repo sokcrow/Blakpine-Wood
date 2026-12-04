@@ -65,12 +65,14 @@
   if(t)n.creatureTurns.weaponInteraction=true;
   n.revision++;return n;
  }
- function attackLimit(p){
-  const amount=p.features?.class?.extraAttack;
+ function attackLimit(p,w){
+  if(p.warlockEffects?.slow)return 1;
+  const thr=p.features?.class?.choices?.invocations?.includes('thirsting-blade')||p.features?.feats?.some(f=>f.invocation==='thirsting-blade');
+  const amount=Math.max(p.features?.class?.extraAttack??1,thr&&w?.id&&p.pactWeaponId===w.id?2:1);
   return Number.isInteger(amount)&&amount>=1&&amount<=4?amount:1;
  }
  function canAttackMore(p,t,w){
-  return managed(p)&&!!t?.weaponAttackCount&&t.weaponAttackCount<attackLimit(p)&&
+  return managed(p)&&!!t?.weaponAttackCount&&t.weaponAttackCount<attackLimit(p,w)&&
    (!crossbows.has(w?.id)||!t.loadingShots?.includes(w.id)||has(p,'crossbow-expert')&&w.proficient===true);
  }
  function recordAttack(p,t,w){

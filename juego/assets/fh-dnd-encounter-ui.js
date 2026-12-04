@@ -92,7 +92,9 @@
     line.append(rangeView(attack,totalDice));page.append(rangeLines(line,parts,parts?.length>1));
    }page.append(field(X.notes,notes),button(X.saveNotes,()=>{commit(B.recordObservation(read(),entry.monsterId,{notes:notes.value}));notice(X.journalSaved);}));journal.append(page);}box.append(journal);}
    if(state.player.spellcasting?.concentration){const line=el('p',T.concentration+': '+CT.spellNames[state.player.spellcasting.concentration.spellId]);line.append(button(T.endConcentration,()=>{const next=JSON.parse(JSON.stringify(read()));next.player.spellcasting.concentration=null;next.revision++;commit(next);}));box.append(line);}
-   const grants=M.grants(state.player).filter(s=>(s.origin!=='feat:telepathic'||s.id!=='detect-thoughts')&&!(s.id==='misty-step'&&['feat:fey-touched','feat:fey-teleportation'].includes(s.origin)));if(!grants.length)return;const magic=el('details');magic.append(el('summary',T.spell));const spells=select(grants.map(s=>[s.origin+'|'+s.id,(CT.spellNames[s.id]||s.id)+(M.initiate(s)||s.origin==='feat:ritual-caster'?' · '+featTitle(s):'')])),targets=select([['player',T.self],...Object.entries(state.actors).map(([id,a])=>[id,T.names[a.bestiaryId]||id])]),slot=el('input');slot.type='number';slot.min='0';slot.max='9';const components=el('input'),materialHand=el('input');components.type=materialHand.type='checkbox';const acceptSpell=el('input'),sunlight=el('input');acceptSpell.type=sunlight.type='checkbox';const costly=el('input');costly.type='checkbox';const confirm=el('input');confirm.type='checkbox';const innate=el('input');innate.type='checkbox';const ritual=el('input');ritual.type='checkbox';const restoration=select([['',X.chooseEffect],['disease',X.cureDisease]]);restoration.hidden=true;const whipNote=el('p','Látigo de espinas: se resuelve el impacto perforante. El DM decide el arrastre opcional por separado.');
+   const C=root.FHDndCombat,pending=C?.delayedSpell(state,'player');
+   const completing=pending?.kind==='spell'&&C.completingSpell(state,'player',{kind:'spell'});
+   const grants=M.grants(state.player).filter(s=>!M.sceneSpell(s.id,s.origin)&&(s.origin!=='feat:telepathic'||s.id!=='detect-thoughts')&&!(s.id==='misty-step'&&['feat:fey-touched','feat:fey-teleportation'].includes(s.origin)));if(!grants.length)return;const magic=el('details');magic.append(el('summary',T.spell));const spells=select(grants.map(s=>[s.origin+'|'+s.id,(CT.spellNames[s.id]||s.id)+(M.initiate(s)||s.origin==='feat:ritual-caster'?' · '+featTitle(s):'')])),targets=select([['player',T.self],...Object.entries(state.actors).map(([id,a])=>[id,T.names[a.bestiaryId]||id])]),slot=el('input');slot.type='number';slot.min='0';slot.max='9';const components=el('input'),materialHand=el('input');components.type=materialHand.type='checkbox';const acceptSpell=el('input'),sunlight=el('input');acceptSpell.type=sunlight.type='checkbox';const costly=el('input');costly.type='checkbox';const confirm=el('input');confirm.type='checkbox';const innate=el('input');innate.type='checkbox';const ritual=el('input');ritual.type='checkbox';const restoration=select([['',X.chooseEffect],['disease',X.cureDisease]]);restoration.hidden=true;const whipNote=el('p','Látigo de espinas: se resuelve el impacto perforante. El DM decide el arrastre opcional por separado.');
    const aura=el('input');aura.type='checkbox';
    const auraField=field('Encender Llamas de Phlegethos al lanzar',aura);
    const phlegethos=state.player.features?.feats?.some(f=>f.id==='flames-phlegethos');
@@ -117,12 +119,14 @@
     for(const {opt,label}of additional){label.hidden=opt.value===targets.value;label.style.display=label.hidden?'none':'';if(!visible||label.hidden)opt.checked=false;}
    }
    casting.onchange=targets.onchange=slot.oninput=showExtra;
+   const delayN=el('p','');
+   const isPending=()=>completing&&spells.value===pending.origin+'|'+pending.spellId;
    const castButton=button(T.cast,()=>{
     const picked=selectGrant(),{origin,id:spellId}=picked,s=read(),spell=D.spells[spellId];
     const mapAttack=spellAttackContext?.(spellId,targets.value,M.initiate(picked));
     if(mapAttack===null){notice('El blanco está fuera del alcance, no es visible o tiene cobertura total.');return;}
     if(!spellAttackContext&&spellId==='thorn-whip'&&canWhip&&!canWhip(targets.value)){notice('El Látigo de espinas necesita una criatura visible y en alcance.');return;}
-    const isInitiate=M.initiate(picked),choice=isInitiate?M.initiateMethods(s.player,picked).find(m=>m.id===casting.value):null;
+    const isInitiate=M.initiate(picked),finishing=isPending(),choice=isInitiate?(finishing?{id:pending.innate?'free':'class:slot:'+pending.level,level:pending.level}:M.initiateMethods(s.player,picked).find(m=>m.id===casting.value)):null;
     if(isInitiate&&!choice)return;
     const focus=focusBox.checked?M.artisanFocus(s.player,picked):null,spellTarget=targets.value,
      veil=['invisibility','longstrider'].includes(spellId),trace=spellId==='pass-without-trace',ids=[spellTarget,...(!extraVeil.hidden?additional.filter(x=>x.opt.checked).map(x=>x.opt.value):[])];
@@ -135,7 +139,7 @@
     if(adjudicate&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
      'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
-    commit(M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,
+    const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,
      ...(spellId==='lesser-restoration'&&restoration.value?{restore:restoration.value}:{}),
      slotLevel:choice?.level??Number(slot.value),targets:ids,...(veil?{now:readMinute(),touchConfirmed:ids}:trace?{now:readMinute(),nearConfirmed:ids}:{}),innate:isInitiate?choice.id==='free':innate.checked,
      ritual:isRitual,components:{verbal:components.checked,somatic:components.checked,material:components.checked&&!focus,
@@ -143,7 +147,9 @@
      targetConfirmed:confirm.checked,...(!auraField.hidden&&aura.checked?{ignite:true,now:readMinute()}:{}),...(mapAttack?{mapAttack}:{}),
      ...(spellId==='thorn-whip'?{whipAttack:true}:{}),...(dm?{traitDecisions:{[spellTarget]:{acceptSpell:acceptSpell.checked}},environment:{sunlight:sunlight.checked}}:{}),
      ...(adjudicate?{manual:true,triggerConfirmed:reaction,outcomes:[{targetId:spellTarget}]}:{})},
-     {dm:dm||adjudicate,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})}));
+     {dm:dm||adjudicate,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
+    commit(result);
+    if(result.lastSpell.delayed){notice('Ralentizar ('+result.lastSpell.delayed.roll+' en el d20): requiere la acción de tu siguiente turno.');return;}
     notice(adjudicate?'Lanzamiento registrado. El DM aplica el efecto de mesa.':T.spellDone);
    });
    const sync=()=>{
@@ -158,13 +164,21 @@
     const replacement=select(modes.map(m=>[m.id,m.id==='cantrip'?'Truco, sin gasto':m.id==='free'?'Uso gratuito de la dote (1 disponible)':
      'Espacio de nivel '+m.level+' ('+m.remaining+' disponibles)']));
     casting.replaceChildren(...replacement.children);casting.value=modes[0]?.id||'';casting.disabled=!modes.length;
-    castButton.disabled=isInitiate&&!modes.length;
-    modeHelp.textContent=modes.length?(M.automatic(g.id)||g.id==='thorn-whip'?'':'El DM aplica en mesa los efectos no automatizados.'):
+    const finishing=isPending();
+    if(finishing){slot.value=pending.level;innate.checked=pending.innate;slot.disabled=true;innate.disabled=true;}
+    else {slot.disabled=false;innate.disabled=false;}
+    castButton.textContent=finishing?'Completar conjuro retrasado':T.cast;
+    castButton.disabled=isInitiate&&!modes.length&&!finishing;
+    delayN.textContent=pending?.kind==='spell'&&grants.some(s=>s.id===pending.spellId&&s.origin===pending.origin)?
+     'Ralentizar: '+(CT.spellNames[pending.spellId]||pending.spellId)+' requiere la acción de tu siguiente turno. Elige el blanco al completar.':'';
+    if(finishing)modeHelp.textContent='El espacio o uso ya fue gastado; sólo falta completar el conjuro.';
+
+    if(!finishing)modeHelp.textContent=modes.length?(M.automatic(g.id)||g.id==='thorn-whip'?'':'El DM aplica en mesa los efectos no automatizados.'):
      'Sin lanzamiento disponible. El uso gratuito vuelve con un descanso largo. Iniciado en la magia sólo usa espacios de la clase elegida y sigue las reglas de preparación de esa clase.';
     showExtra();
     focusName.textContent=focus?'Foco de INT: '+(root.FH_DND_BACKGROUND_TEXT?.toolNames?.[focus]||focus)+'. Elige esta opción sólo si puedes empuñar el útil. No sustituye materiales con coste ni consumibles.':'';
-   };spells.onchange=sync;sync();
-   magic.append(field(T.spell,spells),field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets),extraVeil,slotField,modeLine,modeHelp,
+   };spells.onchange=sync;if(completing&&grants.some(g=>g.origin===pending.origin&&g.id===pending.spellId))spells.value=pending.origin+'|'+pending.spellId;sync();
+   magic.append(delayN,field(T.spell,spells),field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets),extraVeil,slotField,modeLine,modeHelp,
     restoration,whipNote,rangeInfo,auraField,...(dm?[field(X.acceptSpell,acceptSpell),field(X.sunlight,sunlight)]:[]),
     field(T.components,components),focusName,focusLine,field('El material o foco ya está en la mano (o en el escudo)',materialHand),
     field(T.costly,costly),field(T.confirm,confirm),innateField,ritualField,castButton);

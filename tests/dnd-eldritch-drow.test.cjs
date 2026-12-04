@@ -1,0 +1,253 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),path='../juego/rules/dnd/';
+const D=require(path+'fh-dnd-combat'),M=require(path+'fh-dnd-creator-model'),T=require(path+'fh-dnd-rules-strings'),P=require(path+'fh-dnd-participants'),S=require(path+'fh-dnd-spell-actions');
+const {input}=require('./dnd-progression.test.cjs');
+function wizard(invocation){
+ const b=input('wizard',4);b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation}}};return M.create(b,T).character;
+}
+test('Mente sobrenatural: ventaja sólo al mantener concentración al recibir daño',()=>{
+ const p=wizard('eldritch-mind'),control=wizard('eldritch-sight');
+ const use=x=>{x.spellcasting.concentration={spellId:'detect-magic',actionId:'detect',targets:['player']};let i=0;return D.resolveDamage(x,[{type:'force',amount:1}],{random:()=>i++?0.95:0}).target;};
+ assert.ok(use(p).spellcasting.concentration);assert.equal(use(control).spellcasting.concentration,null);
+ assert.equal(D.savingThrow(p,'con',10,{random:()=>0}).success,false);
+});
+test('Una invocación que especifica sólo sobre sí no puede beneficiar a otro participante',()=>{
+ const p=wizard('armor-of-shadows');
+ const state=P.place(D.initialState(p),{id:'ally',species:'goblin',relation:'ally',position:{floor:0,x:2,z:2}},{canOccupy:()=>true});
+ const request={actorId:'player',id:'armor',revision:state.revision,spellId:'mage-armor',origin:'feat:eldritch-adept',targetId:'ally',now:100,targetConfirmed:true,components:{verbal:true,somatic:true}};
+ assert.throws(()=>S.castSceneMagic(state,request,{dm:true}),/DND_INVOCATION_ARMOR/);
+ const n=S.castSceneMagic(state,{...request,targetId:'player'},{dm:true});
+ const sheet=require(path+'fh-dnd-sheet');
+ assert.equal(sheet.effectiveArmorClass(n.player),15);assert.equal(S.expireInvocations(n,580),true);assert.equal(sheet.effectiveArmorClass(n.player),12);
+});
+function scene(){
+ const p=wizard('eldritch-sight');
+ const F=require(path+'fh-dnd-feats');
+ p.features.feats.push(F.resolve({id:'drow-high-magic'},{race:{speciesId:'elf',subraceId:'drow'},classId:p.classId,scores:p.abilities}));
+ return P.place(D.initialState(p),{id:'ally',species:'goblin',relation:'ally',position:{floor:0,x:2,z:2}},{canOccupy:()=>true});
+}
+function cast(s,spellId,id,extra={}){
+ return S.castSceneMagic(s,{actorId:'player',targetId:spellId==='detect-magic'?'player':'ally',spellId,id,revision:s.revision,
+  origin:'feat:drow-high-magic',targetConfirmed:true,innate:true,distance:5,visible:true,now:100,
+  components:{verbal:true,somatic:true,material:true},...extra},{dm:true,random:extra.random||(()=>0)});
+}
+test('Detectar magia a voluntad distingue presencia, aura que se ve, muros y duración',()=>{
+ let s=scene();s=S.recordSceneMagic(s,{id:'charm',targetId:'ally',name:'charm-person',school:'enchantment',level:1},true);
+ s=cast(s,'detect-magic','detect');
+ const read=(data,more={})=>S.senseSceneMagic(s,{now:100,context:()=>({distance:30,visible:false,barriers:[],...data}),...more});
+ assert.equal(read({}),true);assert.deepEqual(read({},{aura:true}),[]);
+ assert.equal(read({visible:true},{aura:true})[0].school,'enchantment');
+ assert.equal(read({distance:30.1}),false);
+ assert.equal(read({barriers:[{material:'stone',inches:11}]}),true);
+ assert.equal(read({barriers:[{material:'stone',inches:12}]}),false);
+ assert.equal(read({barriers:[{material:'wood',inches:35}]}),true);
+ assert.equal(read({barriers:[{material:'lead',inches:.001}]}),false);
+ assert.throws(()=>read({},{now:110}),/DND_SCENE_DETECT/);
+ s=cast(s,'detect-magic','detect-again',{now:111});assert.equal(s.player.spellcasting.concentration.expires,121);
+});
+test('Disipar magia no borra magia inherente; acaba nivel bajo y exige CAR sin competencia para nivel alto',()=>{
+ let s=scene();
+ for(const [id,level]of [['low',3],['high',4],['item',null]])s=S.recordSceneMagic(s,{id,targetId:'ally',name:id,level},true);
+ const fail=cast(s,'dispel-magic','dispel-low',{random:()=>.6});
+ assert.deepEqual(fail.lastSpell.scene.results.map(x=>[x.id,x.ended]),[['low',true],['high',false]]);
+ assert.deepEqual(fail.sceneMagic.map(e=>e.id),['high','item']);
+ assert.throws(()=>cast(fail,'dispel-magic','spent'),/DND_SPELL_SLOT/);
+ const ok=cast(s,'dispel-magic','dispel-high',{random:()=>.75,effectId:'high'});
+ assert.deepEqual(ok.lastSpell.scene.results.map(x=>[x.id,x.ended]),[['high',true]]);
+ assert.deepEqual(ok.sceneMagic.map(e=>e.id),['low','item']);
+});
+test('Levitar tiene alcance y límite de peso, salvación de CON, duración y descenso',()=>{
+ const s=scene(),r={weightLb:180,willing:true,feet:15};
+ assert.throws(()=>cast(s,'levitate','heavy',{...r,weightLb:501}),/DND_SCENE_TARGET/);
+ assert.throws(()=>cast(s,'levitate','far',{...r,distance:61}),/DND_SCENE_TARGET/);
+ const n=cast(s,'levitate','lift',r);
+ assert.deepEqual(S.liftInfo(n,'ally',101),{owner:'player',feet:15,expires:110});
+ assert.equal(S.liftInfo(n,'ally',110),null);
+ assert.equal(S.liftInfo(S.shiftLift(n,{id:'ally',now:101,delta:-15,confirmed:true}),'ally',101).feet,0);
+ const resisted=cast(s,'levitate','save',{...r,willing:false,random:()=>.99});
+ assert.equal(resisted.lastSpell.scene.save.success,true);
+ assert.equal(S.liftInfo(resisted,'ally',101),null);
+ assert.throws(()=>cast(resisted,'levitate','spent',r),/DND_SPELL_SLOT/);
+});
+test('Un objeto no mágico puede levitar, pero no genera aura antes del lanzamiento',()=>{
+ let s=scene(),m={id:'vase',name:'Vasija',targetId:'prop',point:{x:2,z:3,floor:0},mundane:true};
+ s=S.recordSceneMagic(s,m,true);assert.deepEqual(S.sceneEffects(s,100),[]);
+ s=cast(s,'levitate','object',{targetId:'prop:vase',weightLb:55,willing:true});
+ assert.equal(S.liftInfo(s,'prop:vase',100).feet,20);
+ const hit=S.sceneEffects(s,100)[0];assert.deepEqual(hit.point,m.point);
+ s=cast(s,'dispel-magic','remove-object-lift',{targetId:'prop:vase',effectId:hit.id});
+ assert.equal(S.liftInfo(s,'prop:vase',100),null);assert.equal(S.propAt(s,'prop:vase').name,'Vasija');
+});
+test('Adepto sobrenatural: otro nivel permite cambiar la invocación y retirar su competencia',()=>{
+ const b=input('wizard',4);b.skills=['arcana','history'];
+ b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'beguiling-influence'}}};
+ const p=M.create(b,T).character;assert.ok(p.skillProficiencies.includes('deception'));
+ const n=structuredClone(b),c=input('wizard',5).progression.choices;n.progression.level=5;n.progression.choices={...c,adeptInvocation:'eldritch-mind'};
+ const Q=require(path+'fh-dnd-progression');const after=Q.advance(p,n,T);
+ assert.equal(after.features.feats[0].invocation,'eldritch-mind');assert.ok(!after.skillProficiencies.includes('deception'));
+ const F=require(path+'fh-dnd-feats');
+ assert.ok(!F.invocationOptions('wizard',20,{cantrips:['eldritch-blast']}).includes('agonizing-blast'));
+ assert.ok(!F.invocationOptions('warlock',5,{cantrips:[]}).includes('agonizing-blast'));
+ assert.ok(F.invocationOptions('warlock',5,{cantrips:['eldritch-blast']}).includes('agonizing-blast'));
+});
+test('Vigor infernal ofrece conservar el total existente o usar su propio total',()=>{
+ const p=wizard('fiendish-vigor');p.temporaryHp=9;const s=D.initialState(p);
+ const go=replace=>S.castSceneMagic(s,{actorId:'player',targetId:'player',origin:'feat:eldritch-adept',spellId:'false-life',id:'vigor',revision:s.revision,
+  now:100,targetConfirmed:true,components:{verbal:true,somatic:true}},{dm:true,random:()=>0,chooseTemporaryHp:()=>replace});
+ const keep=go(false);assert.equal(keep.player.temporaryHp,9);assert.equal(S.expireInvocations(keep,160),false);
+ const r=go(true);assert.equal(r.player.temporaryHp,5);assert.equal(S.expireInvocations(r,160),true);assert.equal(r.player.temporaryHp,0);
+});
+test('Visión del diablo sólo cambia oscuridad y llega a 120 ft; ojos leen escritura visible',()=>{
+ const p=wizard('devils-sight');for(const light of ['dark','magical-dark'])assert.equal(S.invocationSight(p,{light,distance:120}),true);
+ assert.equal(S.invocationSight(p,{light:'dim',distance:10}),false);assert.equal(S.invocationSight(p,{light:'dark',distance:120.1}),false);
+ const e=D.initialState(wizard('eyes-of-rune-keeper'));
+ assert.throws(()=>S.transcribeWriting(e,{original:'Runa',meaning:'Paso',confirmed:true}),/DND_INVOCATION_RUNES/);
+ assert.equal(S.transcribeWriting(e,{original:'Runa',meaning:'Paso',visible:true,confirmed:true}).player.invocationWriting.meaning,'Paso');
+});
+test('Descarga agonizante agrega CAR a cada impacto y Lanza sobrenatural da 300 ft',()=>{
+ const b=input('warlock',4);b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
+ b.progression.choices.invocations=['eldritch-spear','repelling-blast'];b.abilities={str:8,dex:14,con:13,int:12,wis:10,cha:15};b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'agonizing-blast'}}};
+ const p=M.create(b,T).character;assert.equal(S.attackRange(p,'eldritch-blast').feet,300);
+ const s=P.place(D.initialState(p),{id:'enemy',species:'ogre',relation:'hostile',position:{floor:0,x:2,z:2}},{canOccupy:()=>true});
+ const rolls=[.85,0],n=S.cast(s,{actorId:'player',id:'blast',revision:s.revision,spellId:'eldritch-blast',targets:['enemy'],
+  targetConfirmed:true,components:{verbal:true,somatic:true}},{random:()=>rolls.shift()??0});
+ assert.equal(n.lastSpell.events[0].damage,4);assert.equal(n.lastSpell.events[0].repelling,true);
+});
+test('Mirada de dos mentes exige humanoide dispuesto y cobra las acciones; sin vista prestada hay desventaja',()=>{
+ let s=D.initialState(wizard('gaze-of-two-minds'));
+ s=P.place(s,{id:'subject',species:'goblin',relation:'ally',position:{x:2,z:2,floor:0}},{canOccupy:()=>true});
+ const E=require(path+'fh-dnd-bestiary');
+ s=P.start(s,'begin');
+ const req={targetId:'subject',distance:5,now:100,consent:true};
+ assert.throws(()=>S.borrowSenses(s,{...req,consent:false}),/DND_INVOCATION_GAZE/);
+ assert.throws(()=>S.borrowSenses(s,{...req,distance:6}),/DND_INVOCATION_GAZE/);
+ const n=S.borrowSenses(s,req);
+ assert.equal(S.gazeSubject(n,100),'subject');assert.deepEqual(n.creatureTurns.actionsUsed,['player']);
+ assert.throws(()=>S.borrowSenses(n,{...req,extend:true}),/DND_SPELL_UNAVAILABLE/);
+ assert.equal(D.attackRollFlags(n.player,{...n.actors.subject,attackCannotSee:true}).disadvantage,true);
+});
+function hexer(invocation,level=4,gained=4){
+ const b=input('warlock',level);if(invocation==='chains-of-carceri')b.progression.choices.pact='chain';b.progression.advancements[gained]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation}}};
+ b.progression.choices.invocations=b.progression.choices.invocations.map(id=>id===invocation?'devils-sight':id);
+ return M.create(b,T).character;
+}
+function warlockCast(s,spell,{id='enemy',random=()=>0,list=null,now=200,areaConfirmed=true}={}){
+ return S.castSceneMagic(s,{id:'invoke-'+spell+'-'+s.revision,revision:s.revision,actorId:'player',targetId:id,spellId:spell,origin:'feat:eldritch-adept',
+  distance:5,visible:true,targetConfirmed:true,components:{verbal:true,somatic:true,material:true},now,affected:list,areaConfirmed},{dm:true,random});
+}
+function withEnemy(p,species='ogre'){
+ return P.place(D.initialState(p),{id:'enemy',species,relation:'hostile',position:{x:2,z:2,floor:0}},{canOccupy:()=>true});
+}
+test('Perdición exige espacio de Pacto y uso separado; concentración y descanso no confunden los dos',()=>{
+ const C=require(path+'fh-dnd-capacities');const p=hexer('thief-of-five-fates'),s=withEnemy(p);
+ const n=warlockCast(s,'bane');
+ assert.equal(n.lastSpell.scene.slotSpent,'class:slot:2');
+ assert.ok(n.actors.enemy.warlockEffects.bane);
+ assert.equal(n.player.features.capacityUses['class:slot:2'],1);
+ assert.equal(n.player.features.capacityUses['feat:eldritch-adept:bane'],1);
+ let i=0;
+ assert.equal(D.savingThrow(n.actors.enemy,'wis',10,{random:()=>i++===0?.55:.9}).bane,4);
+ assert.equal(D.attackPenalty(n.actors.enemy,()=>2),2);
+ n.player=C.recover(n.player,'short-rest');
+ assert.throws(()=>warlockCast(n,'bane'),/DND_INVOCATION_PACT/);
+ n.player=C.recover(n.player,'long-rest');
+ assert.ok(warlockCast(n,'bane').actors.enemy.warlockEffects.bane);
+ n.player.spellcasting.concentration=null;
+ assert.equal(S.syncWarlockEffects(n,201),true);assert.ok(!n.actors.enemy.warlockEffects?.bane);
+ assert.throws(()=>warlockCast(withEnemy(wizard('thief-of-five-fates')),'bane'),/DND_INVOCATION_PACT/);
+});
+test('Cadenas de Carceri rechaza tipos impropios, paraliza objetivos permitidos y marca un uso por criatura',()=>{
+ const s=withEnemy(hexer('chains-of-carceri',16,16),'dretch');
+ const fail=withEnemy(hexer('chains-of-carceri',16,16));
+ assert.throws(()=>warlockCast(fail,'hold-monster'),/DND_INVOCATION_TARGET/);
+ const n=warlockCast(s,'hold-monster');assert.ok(n.actors.enemy.conditions.includes('paralyzed'));
+ assert.ok(D.attackRollFlags(n.player,n.actors.enemy).advantage);
+ assert.equal(D.savingThrow(n.actors.enemy,'str',5,{random:()=>.99}).success,false);
+ assert.throws(()=>warlockCast(n,'hold-monster'),/DND_INVOCATION_TARGET/);
+ assert.ok(S.repeatWarlockSave(n,'enemy',()=>.99)[0].ended);assert.ok(!n.actors.enemy.conditions.includes('paralyzed'));
+ assert.ok(warlockCast(s,'hold-monster',{random:()=>.99}).player.invocationTargets['chains-of-carceri'].includes('enemy'));
+});
+test('Ralentizar valida el área, reduce velocidad/CA, impide reacciones y permite otra salvación al final',()=>{
+ let s=withEnemy(hexer('mire-the-mind',8,8));
+ assert.throws(()=>warlockCast(s,'slow',{areaConfirmed:false}),/DND_INVOCATION_AREA/);
+ const n=warlockCast(s,'slow');assert.equal(D.movementSpeed(n.actors.enemy),20);assert.equal(D.armorClass(n.actors.enemy),9);
+ const E=require(path+'fh-dnd-bestiary'),battle=P.start(n,'start');
+ assert.equal(E.canReact(battle,'enemy'),false);
+ assert.ok(S.repeatWarlockSave(n,'enemy',()=>.99)[0].ended);assert.equal(D.movementSpeed(n.actors.enemy),40);
+});
+test('Un elemental invocado ocupa un lugar, tiene PG, se vuelve hostil sin concentración y desaparece al vencer',()=>{
+ const p=hexer('minions-of-chaos',12,12),s=withEnemy(p),position={x:5,z:2,floor:0};
+ const n=S.castSceneMagic(s,{id:'elemental',revision:s.revision,actorId:'player',targetId:'player',distance:0,visible:true,
+  spellId:'conjure-elemental',origin:'feat:eldritch-adept',point:position,pointDistance:25,elementConfirmed:true,elemental:'fire-elemental',canPlace:()=>true,
+  now:200,targetConfirmed:true,components:{verbal:true,somatic:true,material:true}},{dm:true,random:()=>0});
+ const id='summoned-elemental-1';assert.equal(n.actors[id].mapParticipant.relation,'ally');assert.ok(n.actors[id].hp>1);
+ assert.deepEqual(n.actors[id].mapParticipant.position,position);
+ n.player.spellcasting.concentration=null;S.syncWarlockEffects(n,205);
+ assert.equal(n.actors[id].mapParticipant.relation,'hostile');
+ S.syncWarlockEffects(n,260);assert.equal(n.actors[id].hp,0);
+});
+test('Polimorfar transforma una criatura real y devuelve el exceso a sus PG originales',()=>{
+ const p=hexer('sculptor-of-flesh',8,8),s=withEnemy(p),old=s.actors.enemy.hp;
+ let n=S.castSceneMagic(s,{id:'poly',revision:s.revision,actorId:'player',targetId:'enemy',distance:5,visible:true,willing:true,
+  spellId:'polymorph',origin:'feat:eldritch-adept',beast:'wolf',bodyFits:true,now:200,targetConfirmed:true,components:{verbal:true,somatic:true,material:true}},
+  {dm:true,random:()=>0});
+ assert.equal(n.actors.enemy.bestiaryId,'wolf');assert.ok(n.actors.enemy.hp<old);
+ const E=require(path+'fh-dnd-bestiary');n=E.adjust(n,'enemy',n.actors.enemy.hp+3);
+ S.syncWarlockEffects(n,201);assert.equal(n.actors.enemy.bestiaryId,'ogre');assert.equal(n.actors.enemy.hp,old-3);
+});
+test('Polimorfar el propio PJ da un ataque de bestia, impide lanzar y restaura ficha y ataque al finalizar',()=>{
+ const p=hexer('sculptor-of-flesh',8,8),s=withEnemy(p);
+ const n=S.castSceneMagic(s,{id:'poly-pc',revision:s.revision,actorId:'player',targetId:'player',distance:0,visible:true,willing:true,
+  spellId:'polymorph',origin:'feat:eldritch-adept',beast:'wolf',bodyFits:true,now:200,targetConfirmed:true,components:{verbal:true,somatic:true,material:true}},
+  {dm:true,random:()=>0});
+ assert.equal(n.player.bestiaryId,'wolf');assert.match(n.player.activeAttackId,/^beast-form/);assert.ok(D.validState(n));
+ assert.throws(()=>warlockCast(n,'polymorph'),/DND_INVOCATION_PACT/);
+ n.player.spellcasting.concentration=null;S.syncWarlockEffects(n,201);assert.equal(n.player.activeAttackId,p.activeAttackId);
+});
+test('Libro de secretos antiguos ofrece rituales de varias clases y copia con oro real',()=>{
+ const b=input('warlock',4);b.progression.choices.pact='tome';b.progression.choices.tome=['druidcraft','light','mage-hand'];
+ b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'book-of-ancient-secrets',rituals:['detect-magic','purify-food-and-drink']}}};
+ const p=M.create(b,T).character,book=S.ritualBook(p);assert.equal(book.klass,'any');
+ assert.deepEqual(book.known,['detect-magic','purify-food-and-drink']);p.inventory.coins.gp=100;
+ const r=S.copyRitual(D.initialState(p),'augury',{written:true});assert.equal(r.cost,100);assert.equal(r.minutes,240);
+ assert.ok(S.grants(r.state.player).some(x=>x.id==='augury'&&x.origin==='feat:eldritch-adept'&&x.ritualOnly));
+});
+test('Ralentizar posterga el efecto de una invocación incluso si gasta el último espacio',()=>{
+ const E=require(path+'fh-dnd-bestiary'),s=P.start(withEnemy(hexer('thief-of-five-fates')),'start-bane',{rollInitiative:false});
+ s.player.warlockEffects={slow:{owner:'enemy',expires:999,save:'wis',dc:99}};
+ s.player.features.capacityUses={'class:slot:2':1};
+ const pending=warlockCast(s,'bane',{random:()=>.5});
+ assert.equal(pending.lastSpell.delayed.roll,11);
+ assert.equal(pending.lastSpell.scene,undefined);
+ assert.equal(pending.actors.enemy.warlockEffects?.bane,undefined);
+ assert.equal(pending.player.features.capacityUses['class:slot:2'],2);
+ const pass=state=>{
+  const n=E.turn(state,{id:'end-'+state.revision,phase:'end',revision:state.revision});
+  return E.turn(n,{id:'start-'+n.revision,phase:'start',revision:n.revision});
+ };
+ const finished=warlockCast(pass(pass(pending)),'bane',{random:()=>0});
+ assert.ok(finished.actors.enemy.warlockEffects.bane);
+ assert.equal(finished.player.features.capacityUses['class:slot:2'],2);
+ assert.equal(finished.player.features.capacityUses['feat:eldritch-adept:bane'],1);
+});
+test('Abrazo de Hadar requiere brujo y Descarga sobrenatural, y mueve 10 ft como máximo una vez en su turno',()=>{
+ const f=require(path+'fh-dnd-feats');
+ assert.ok(!f.invocationOptions('wizard',8,{cantrips:['eldritch-blast']}).includes('grasp-of-hadar'));
+ assert.ok(!f.invocationOptions('warlock',8,{cantrips:['mage-hand']}).includes('grasp-of-hadar'));
+ const b=input('warlock',8);
+ b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
+ b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'grasp-of-hadar'}}};
+ const from={floor:0,x:1,z:2};
+ const p=M.create(b,T).character,base=withEnemy(p);base.actors.enemy.mapParticipant.position.x=1+20*.3048;
+ const state=P.start(base,'grasp-round');
+ let i=0;const result=S.cast(state,{actorId:'player',id:'two-beams',revision:state.revision,spellId:'eldritch-blast',targets:['enemy'],
+  targetConfirmed:true,components:{verbal:true,somatic:true}},{random:()=>[.99,0,.99,0][i++]??0});
+ assert.equal(result.lastSpell.events.filter(e=>e.hadarGrasp).length,2);
+ assert.equal(S.applyGrasp(result,0,from,()=>false),false);
+ assert.equal(result.creatureTurns.graspUsed,undefined);
+ const pos=result.actors.enemy.mapParticipant.position;
+ assert.equal(S.applyGrasp(result,1,from,()=>true),true);
+ assert.ok(Math.abs(P.distance(pos,result.actors.enemy.mapParticipant.position)-10)<1e-8);
+ assert.equal(result.lastSpell.events[1].pulledFt,10);
+ assert.equal(S.applyGrasp(result,0,from,()=>true),false);
+});

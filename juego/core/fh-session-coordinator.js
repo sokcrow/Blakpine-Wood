@@ -203,10 +203,11 @@
          random:()=>((roll(20)-.5)/20),commit:false})||initial);
         const hitRolls=chosen?.dice??Array.from({length:count},()=>roll(20));
         const hit=chosen?.roll??(hitRolls.length===1?hitRolls[0]:flags.advantage?Math.max(...hitRolls):Math.min(...hitRolls));
-        const damage=Array.from({length:profile.damageCount},()=>hit===20?profile.damageDie:roll(profile.damageDie));
-        const criticalDamage=hit===20?Array.from({length:profile.damageCount},()=>roll(profile.damageDie)):[];
+        const willUseCritical=hit===20||rulesAdapter.paralyzedCritical?.(world.target,rulesAdapter.attackHits?.(profile,world.target,hit));
+        const damage=Array.from({length:profile.damageCount},()=>willUseCritical?profile.damageDie:roll(profile.damageDie));
+        const criticalDamage=willUseCritical?Array.from({length:profile.damageCount},()=>roll(profile.damageDie)):[];
         const dice={hit,hitRolls,damage,criticalDamage,...(chosen?.elvenIndex!==undefined?{elvenIndex:chosen.elvenIndex}:{}),...(chosen?.lucky?{lucky:chosen.lucky}:{})};
-        if(rulesAdapter.piercerCritical?.(world.actor,profile,hit===20))dice.piercerCritical=roll(profile.damageDie);
+        if(rulesAdapter.piercerCritical?.(world.actor,profile,willUseCritical))dice.piercerCritical=roll(profile.damageDie);
         const actorKey=action.actor.kind==='player'?'player':action.actor.id;
         const feint=world.actor.martialFeint?.targetId===action.target.id||action.attackMode==='martial-prepared';
         const sources=!feint&&hit!==1&&hit!==20&&action.actor.kind==='player'?rulesAdapter.superiority?.(world.actor,'precision-attack')||[]:[];
@@ -214,13 +215,23 @@
          const key=operation.choosePrecision({roll:hit,total:hit+profile.attackBonus,sources});
          if(sources.some(x=>x.key===key))dice.precision={key,face:roll(6)};
         }
-        const landed=rulesAdapter.attackHits?.(dice.precision?{...profile,attackBonus:profile.attackBonus+dice.precision.face}:profile,world.target,hit);
-        const original=hit===20?criticalDamage:damage;
+        const bane=rulesAdapter.attackPenalty?.(world.actor,roll)||0;
+        if(bane)dice.bane=bane;
+        const landed=rulesAdapter.attackHits?.({...profile,attackBonus:profile.attackBonus+(dice.precision?.face||0)-bane},world.target,hit);
+        const critical=hit===20||rulesAdapter.paralyzedCritical?.(world.target,landed);
+        if(!!critical!==!!willUseCritical){
+         dice.damage=Array.from({length:profile.damageCount},()=>critical?profile.damageDie:roll(profile.damageDie));
+         dice.criticalDamage=critical?Array.from({length:profile.damageCount},()=>roll(profile.damageDie)):[];
+         if(rulesAdapter.piercerCritical?.(world.actor,profile,critical))dice.piercerCritical=roll(profile.damageDie);
+         else delete dice.piercerCritical;
+        }
+        if(landed&&rulesAdapter.curseDamageFrom?.(world.target,actorKey))dice.curseDamage=Array.from({length:critical?2:1},()=>roll(8));
+        const original=critical?dice.criticalDamage:dice.damage;
         if(landed&&!feint&&!dice.precision&&action.actor.kind==='player'&&operation.chooseHitManeuver){
          const menu=rulesAdapter.hitManeuvers?.(world.actor,rules,world.target,profile)||[];
          const selected=menu.length&&operation.chooseHitManeuver({menu});
          if(menu.some(k=>k.id===selected?.id&&k.key===selected?.key)&&['str','dex'].includes(selected.ability))
-          dice.maneuver={id:selected.id,key:selected.key,ability:selected.ability,face:roll(6),...(hit===20&&selected.id!=='sweeping-attack'?{criticalFace:roll(6)}:{})};
+          dice.maneuver={id:selected.id,key:selected.key,ability:selected.ability,face:roll(6),...(critical&&selected.id!=='sweeping-attack'?{criticalFace:roll(6)}:{})};
         }
         if(landed&&rulesAdapter.canRerollSavage?.(world.actor,rules,actorKey)){
          const savage=rulesAdapter.chooseSavageDamage(original,profile.damageDie,operation.chooseSavage,roll);
