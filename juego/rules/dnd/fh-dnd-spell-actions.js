@@ -5,6 +5,13 @@
  const automatic=new Set(['fire-bolt','ray-of-frost','chill-touch','shocking-grasp','acid-splash','poison-spray','sacred-flame','thorn-whip','eldritch-blast','burning-hands','thunderwave','fireball','lightning-bolt','inflict-wounds','guiding-bolt','chromatic-orb','ice-knife','cure-wounds','healing-word','mass-healing-word','mass-cure-wounds','heal','scorching-ray','magic-missile','disintegrate']);
  // Spells with secondary effects or choices remain DM adjudicated until each is modelled.
  for(const id of ['chill-touch','shocking-grasp','thorn-whip','guiding-bolt','chromatic-orb','ice-knife','disintegrate','ray-of-frost'])automatic.delete(id);
+ function attackRange(p,id){
+  const spell=D.spells[id],attack=spell?.attack_type||(id==='scorching-ray'?'ranged':null);
+  if(!attack)return null;
+  const range=spell?.range,feet=range==='Touch'?5:Number(String(range).match(/^(\d+) feet?$/i)?.[1]);
+  return {ranged:attack==='ranged',feet:Number.isFinite(feet)?
+   feet*(range!=='Touch'&&p.features?.feats?.some(f=>f.id==='spell-sniper')?2:1):null};
+ }
  function grants(p){const out=[...(p.spellcasting?.spells||[]).map(s=>({...s,origin:'class',...(p.features?.class?.choices?.arcanum?.[s.spellLevel]===s.id?{resourceKey:'class:arcanum-'+s.spellLevel,slotCasting:false,uses:1}:{})}))];for(const [origin,ss]of [['race',p.features?.race?.spells],['background',p.features?.background?.spells],...(p.features?.feats||[]).map(f=>['feat:'+f.id,f.spells])])for(const s of ss||[])out.push({...s,id:aliases[s.id]||s.id,origin,resourceKey:origin+':'+s.id});if(p.classId==='wizard')for(const id of p.spellcasting?.spellbook||[])if(D.spells[id]?.ritual&&!out.some(s=>s.id===id))out.push({id,ability:'int',dc:p.spellcasting.dc,attackBonus:p.spellcasting.attackBonus,origin:'class',ritualOnly:true});
   for(const g of out)if(p.features?.class?.choices?.optionalFeatures?.includes('primal-awareness')&&['speak-with-animals','beast-sense','speak-with-plants','locate-creature','commune-with-nature'].includes(g.id)&&g.origin==='class'){g.resourceKey='class:primal-awareness-'+g.id;g.uses=1;}
   return out.filter(s=>Object.hasOwn(D.spells,s.id));}
@@ -21,7 +28,8 @@
   // Interfaz de mesa: sólo el impacto del látigo. El DM decide si aplica el arrastre opcional.
   const whipAttack=request.whipAttack===true&&spell.id==='thorn-whip'&&!request.manual&&!request.ritual;
   if(request.whipAttack&&!whipAttack)fail('DND_SPELL_INVALID');
-  if(whipAttack&&state.creatureTurns&&(!state.creatureTurns.active||state.creatureTurns.order[state.creatureTurns.at]!==request.actorId||
+  const takesAttackAction=!!attackRange(actor,spell.id)&&spell.casting_time==='1 action';
+  if(takesAttackAction&&state.creatureTurns&&(!state.creatureTurns.active||state.creatureTurns.order[state.creatureTurns.at]!==request.actorId||
    state.creatureTurns.actionsUsed?.includes(request.actorId)))fail('DND_SPELL_UNAVAILABLE');
   if(!int(level,spell.level,9)||spell.level===0&&level!==0)fail('DND_SPELL_SLOT');
   const confirmation=request.components;if(!grant.ignoreComponents&&(!confirmation||spell.components.includes('V')&&confirmation.verbal!==true||spell.components.includes('S')&&confirmation.somatic!==true||(spell.components.includes('M')||actor.classId==='artificer'&&grant.origin==='class')&&!grant.ignoreMaterial&&confirmation.material!==true))fail('DND_SPELL_COMPONENTS');
@@ -52,7 +60,16 @@
    else if(manual){const o=request.outcomes[at];if(!o||o.targetId!==targetId||!int(o.damage||0,0,100000)||!int(o.healing||0,0,100000)||o.damage&&o.healing||o.damage&&!['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder'].includes(o.type))fail('DND_SPELL_INVALID');if(o.damage)packets.push({type:o.type,amount:o.damage});healing=o.healing||0;if(o.conditions){if(!Array.isArray(o.conditions)||!o.conditions.every(c=>['blinded','charmed','deafened','frightened','grappled','incapacitated','invisible','paralyzed','petrified','poisoned','prone','restrained','stunned','unconscious'].includes(c)))fail('DND_SPELL_INVALID');conditions=o.conditions;}}
    else if(spell.heal_at_slot_level){if(['undead','construct'].includes(target.creatureType))fail('DND_SPELL_TARGET');healing=T.mayHeal(target)?dice(formula(spell.heal_at_slot_level,level),mod,random)+(actor.features?.class?.subclassId==='life'?2+level:0):0;}
    else{
-    if(spell.attack_type||spell.id==='scorching-ray'){roll=B.rollAttack(actor,target,{random,ability:grant.ability,chooseElven}).roll;critical=roll===20;hit=roll===20||roll!==1&&roll+(grant.attackBonus??dc-8)>target.armorClass;}
+    const attack=attackRange(actor,spell.id);
+    if(attack){
+     const context=request.mapAttack;
+     if(context&&(context.id!==targetId||context.cover==='full'||Number.isFinite(attack.feet)&&
+      (!Number.isFinite(context.distance)||context.distance<0||context.distance>attack.feet+1e-8)))fail('DND_SPELL_TARGET');
+     roll=B.rollAttack(actor,target,{random,ability:grant.ability,chooseElven,disadvantage:attack.ranged&&context?.adjacentHostile===true}).roll;
+     critical=roll===20;
+     const ac=target.armorClass+B.coverBonus(context?.cover,B.ignoresCover(actor,{ranged:attack.ranged,spell:true}));
+     hit=roll===20||roll!==1&&roll+(grant.attackBonus??dc-8)>ac;
+    }
     if(spell.dc){const save=B.savingThrow(target,spell.dc.dc_type.index,dc,{magical:true,legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,sunlight:request.environment?.sunlight===true,random});roll=save.roll;saved=save.success;}
     if(hit)for(const [j,d]of (spell.damage||[]).entries()){const expression=formula(d.damage_at_slot_level||d.damage_at_character_level,d.damage_at_slot_level?level:actor.level);
      const profile={damageType:d.type};let raw;
@@ -73,9 +90,9 @@
    events.push({targetId,hit,critical,saved,roll,damage,healing,absorptionHealing,survival,damageBreakdown,...(piercerRerolled?{piercerRerolled:true}:{})});
   }
   if(resource){const spent=C.spend(actor,resource.key);Object.assign(actor,spent);}if(spell.concentration){actor.spellcasting=actor.spellcasting||{};actor.spellcasting.concentration={spellId:spell.id,targets:[...ids],duration:spell.duration,actionId:request.id};}
-  if(next.creatureTurns&&whipAttack)next.creatureTurns.actionsUsed=[...(next.creatureTurns.actionsUsed||[]),request.actorId];
+  if(next.creatureTurns&&takesAttackAction)next.creatureTurns.actionsUsed=[...(next.creatureTurns.actionsUsed||[]),request.actorId];
   if(next.creatureTurns&&spell.casting_time==='1 bonus action')next.creatureTurns.bonusActionsUsed=[...(next.creatureTurns.bonusActionsUsed||[]),request.actorId];
   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,ritual:request.ritual===true,castingTime:spell.casting_time};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
- return Object.freeze({grants,cast,dice,mitigate,automatic:id=>automatic.has(id)});
+ return Object.freeze({grants,cast,dice,attackRange,mitigate,automatic:id=>automatic.has(id)});
 });

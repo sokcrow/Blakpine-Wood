@@ -184,6 +184,10 @@
    }
   }
  }
+ const rangedLong=Object.freeze({dart:60,sling:120,shortbow:320,longbow:600,
+  lightCrossbow:320,handCrossbow:120,heavyCrossbow:400,blowgun:100,net:15});
+ const rangedWeapon=weapon=>!!weapon&&Object.hasOwn(rangedLong,weapon.id);
+ const rangedAttack=weapon=>!!weapon&&(rangedWeapon(weapon)||weapon.ranged===true||Number.isFinite(weapon.longRangeFt));
  function attack(sheet,id=sheet.activeAttackId,{offHand=false}={}){
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
   const weapon=sheet.attacks.find(x=>x.id===id);
@@ -199,7 +203,7 @@
    damageBonus,damageCount:weapon.damageCount,damageDie:weapon.damageDie,
    range:damageRange({...weapon,damageBonus}),
    offHand:!offHand&&weapon.light===true?attack(sheet,id,{offHand:true}):null,
-   damageType:weapon.damageType,rangeFt:weapon.rangeFt,longRangeFt:weapon.longRangeFt||null});
+   damageType:weapon.damageType,ranged:rangedAttack(weapon),rangeFt:weapon.rangeFt,longRangeFt:weapon.longRangeFt||rangedLong[id]||null});
  }
  function damageEntries(sheet){
   const entries=[];
@@ -227,6 +231,6 @@
    attacks:sheet.attacks.map(w=>attack(sheet,w.id)),
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
- return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,poisoned,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
+ return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,poisoned,rangedWeapon,rangedAttack,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
   createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });
