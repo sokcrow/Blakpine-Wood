@@ -742,3 +742,56 @@ test('Mirada fantasmal dura un minuto, consume acción y concentración y queda 
  S.syncWarlockEffects(n,201);assert.equal(n.player.spellcasting.concentration,null);
  assert.equal(C.balances(C.recover(n.player,'short-rest')).find(x=>x.key==='invocation:ghostly-gaze').remaining,1);
 });
+
+test('Inversión de Cadena: ritual, 40 ft, acción adicional, impacto mágico, CD del brujo y resistencia por reacción',()=>{
+ const b=input('warlock',8);b.method='custom';b.customNote='Prueba de familiar';b.abilities.cha=16;
+ b.progression.choices.pact='chain';b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'investment-of-the-chain-master'}}};
+ const p=M.create(b,T).character,E=require(path+'fh-dnd-bestiary');p.inventory.coins={cp:0,sp:0,ep:0,gp:20,pp:0};
+ const origin={floor:0,x:2,z:.476},point={floor:0,x:3.524,z:2},id='new-familiar';
+ const opts={canPlace:()=>true,canReach:()=>true};
+ const validated=withEnemy(p,'gargoyle');
+ const r={form:'imp',medium:'swim',ritual:true,id,origin,position:point,confirmed:true};
+ assert.throws(()=>S.investFamiliar(validated,{...r,confirmed:false},opts),/DND_CHAIN_INVESTMENT/);
+ let n=S.investFamiliar(validated,r,opts);
+ assert.equal(n.player.inventory.coins.gp,10);
+ assert.equal(n.lastInvestment.castingMinutes,70);
+ assert.equal(n.player.features.capacityUses?.['class:slot:4']??0,0);
+ assert.equal(n.player.chainFamiliarId,id);
+ assert.equal(D.movementSpeed(n.actors[id]),20);
+ n=S.familiarTravelMode(n,true);assert.equal(D.movementSpeed(n.actors[id]),40);
+ n=P.start(n,'familiar-turns',{rollInitiative:false});
+ const given=S.commandFamiliar(n);
+ assert.ok(given.creatureTurns.bonusActionsUsed.includes('player'));
+ for(const t of [n,given])t.creatureTurns.at=t.creatureTurns.order.indexOf(id);
+ const strike=s=>E.strike(s,{id:'sting-test',revision:s.revision,actorId:id,targetId:'enemy',actionId:'action-0',
+   context:{distanceFt:5,melee:true}},{confirmed:true,random:(()=>{const rolls=[.9,0,.2,0,0,0];return ()=>rolls.shift()??0;})()});
+ assert.throws(()=>strike(n),/DND_CHAIN_INVESTMENT/);
+ const fire=strike(given);
+ assert.equal(fire.lastInvestmentSave.dc,p.spellcasting.dc);
+ assert.equal(fire.lastEncounterAction.damageBreakdown[0].magical,true);
+ assert.ok(fire.actors.enemy.hp<n.actors.enemy.hp);
+ const f=fire.actors[id],damage=D.resolveTurnDamage(fire,id,[{type:'thunder',amount:9}],{chooseFamiliarResistance:()=>true});
+ assert.equal(damage.damage,4);assert.ok(fire.creatureTurns.reactionsUsed.includes('player'));
+ const repeated=D.resolveTurnDamage(fire,id,[{type:'thunder',amount:9}],{chooseFamiliarResistance:()=>true});
+ assert.equal(repeated.damage,9);
+ assert.ok(f.hp>0);
+});
+
+test('Una página del Tomo protege a un solo firmante y no impide muerte instantánea',()=>{
+ const b=input('warlock',12),c=b.progression.choices,key='invocation:gift-of-the-protectors';
+ c.pact='tome';c.tome=['guidance','light','message'];
+ c.invocations=c.invocations.map(id=>['thirsting-blade','lifedrinker'].includes(id)?'devils-sight':id);
+ b.progression.advancements[12]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'gift-of-the-protectors'}}};
+ const C=require(path+'fh-dnd-capacities'),s=withEnemy(M.create(b,T).character);
+ const n=S.editProtector(S.editProtector(s,{id:'player',touch:true,confirmed:true}),{id:'enemy',touch:true,confirmed:true});
+ const hp=n.actors.enemy.hp;
+ assert.equal(D.resolveTurnDamage(n,'enemy',[{type:'force',amount:hp*2}]).target.hp,0);
+ assert.equal(C.balances(n.player).find(x=>x.key===key).remaining,1);
+ const saved=D.resolveTurnDamage(n,'enemy',[{type:'force',amount:hp}]);
+ assert.equal(saved.target.hp,1);assert.equal(saved.survival.id,'gift-of-the-protectors');
+ assert.equal(D.resolveTurnDamage(n,'player',[{type:'force',amount:n.player.hp}]).target.hp,0);
+ n.player=C.recover(n.player,'long-rest');
+ const erased=S.editProtector(n,{id:'enemy',erase:true,confirmed:true});
+ assert.equal(D.resolveTurnDamage(erased,'enemy',[{type:'force',amount:hp}]).target.hp,0);
+ assert.equal(D.resolveTurnDamage(erased,'player',[{type:'force',amount:erased.player.hp}]).target.hp,1);
+});

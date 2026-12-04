@@ -243,12 +243,72 @@
   const n=copy(state);n.player.pactWeaponId=id;
   if(t)n.creatureTurns.actionsUsed=[...(t.actionsUsed||[]),'player'];n.revision++;return n;
  }
+ const familiarForms=Object.freeze(['bat','cat','crab','frog','hawk','lizard','octopus','owl','poisonous-snake','fish-quipper','rat','raven','sea-horse','spider','weasel','imp','pseudodragon','quasit','sprite','quipper']);
  function bindFamiliar(state,{id,confirmed}){
   const a=actorAt(state,id),caster=state.player;
-  const forms=['bat','cat','crab','frog','hawk','lizard','octopus','owl','poisonous-snake','fish-quipper','rat','raven','sea-horse','spider','weasel','imp','pseudodragon','quasit','sprite','quipper'];
+  const forms=familiarForms;
   if(!['voice-of-the-chain-master','gift-of-the-ever-living-ones'].some(id=>knowsInvocation(caster,id))||caster.features?.class?.choices?.pact!=='chain'||
    !a?.hp||a.mapParticipant?.relation!=='ally'||!forms.includes(a.bestiaryId)||confirmed!==true)fail('DND_INVOCATION_FAMILIAR');
   const n=copy(state);n.player.chainFamiliarId=id;n.revision++;return n;
+ }
+ function protectorsPage(p){
+  return p.classId==='warlock'&&p.level>=9&&p.features?.class?.choices?.pact==='tome'&&knowsInvocation(p,'gift-of-the-protectors');
+ }
+ function editProtector(state,{id,erase=false,touch,confirmed}){
+  const p=state.player,t=state.creatureTurns,ids=p.protectorsPage?.ids||[],a=actorAt(state,id),writer=erase?'player':id,actor=erase?p:a;
+  if(!protectorsPage(p)||!heldConcentration(actor)||confirmed!==true||erase&&!ids.includes(id)||
+   !erase&&(!a?.hp||touch!==true||ids.includes(id)||ids.length>=S.proficiency(p.level))||
+   t&&(!t.active||t.order[t.at]!==writer||t.actionsUsed?.includes(writer)||t.surprised?.includes(writer)))fail('DND_PROTECTORS_PAGE');
+  const n=copy(state);n.player.protectorsPage={ids:erase?ids.filter(k=>k!==id):[...ids,id]};
+  if(t)n.creatureTurns.actionsUsed=[...(t.actionsUsed||[]),writer];
+  n.revision++;return n;
+ }
+ function canInvestFamiliar(p){
+  return p.classId==='warlock'&&p.level>=3&&p.features?.class?.choices?.pact==='chain'&&knowsInvocation(p,'investment-of-the-chain-master');
+ }
+ function investFamiliar(state,{form,medium,ritual=true,slotKey,origin,position,id,confirmed},{canPlace,canReach}={}){
+  const actor=state.player,A=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):globalThis.FHDndArms;
+  if(!canInvestFamiliar(actor)||!heldConcentration(actor)||actor.conditions?.includes('silenced')||A?.somaticHandsFull(actor)||
+   state.creatureTurns||!familiarForms.includes(form)||!D.monsters[form]||!['swim','fly'].includes(medium)||confirmed!==true||
+   hexFeet(origin,position)>10+1e-8||hexFeet(origin,position)<2.5||canReach?.(origin,position)!==true)
+   fail('DND_CHAIN_INVESTMENT');
+  const coins=B.spendCoins(actor.inventory?.coins,1000);
+  if(!coins)fail('DND_CHAIN_MATERIAL');
+  const n=copy(state),older=n.actors[actor.chainFamiliarId];
+  if(older?.chainBond?.owner==='player')delete n.actors[actor.chainFamiliarId];
+  if(!ritual&&(!slotKey?.startsWith('class:slot:')||!C.balances(actor).some(x=>x.key===slotKey&&x.remaining)))fail('DND_SPELL_SLOT');
+  n.player=ritual?n.player:C.spend(n.player,slotKey);
+  if(n.player.spellcasting)n.player.spellcasting.concentration=null;
+  n.player.inventory.coins=coins;n.player.chainFamiliarId=id;
+  B.breakSpellVeil(n.player);delete n.player.warlockShroud;
+  const P=typeof module==='object'&&module.exports?require('./fh-dnd-participants.js'):globalThis.FHDndParticipants;
+  const placed=P.place(n,{id,species:form,relation:'ally',position},{canOccupy:canPlace});
+  const f=placed.actors[id];f.chainBond={owner:'player',invested:true,medium,activeMode:'walk',nativeFt:parseInt(D.monsters[form]?.speed?.[medium])||0};
+  placed.lastInvestment={id,form,medium,castingMinutes:ritual?70:60};
+  return placed;
+ }
+ function commandFamiliar(state){
+  const p=state.player,t=state.creatureTurns,id=p.chainFamiliarId,f=actorAt(state,id);
+  if(!canInvestFamiliar(p)||!B.investedFamiliar(state,id)||!f?.hp||
+   !B.bonusActionAvailable(state,'player')||!t.order.includes(id))fail('DND_CHAIN_INVESTMENT');
+  const n=copy(state);
+  n.creatureTurns.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
+  n.actors[id].chainBond.attackOrder=true;
+  n.revision++;return n;
+ }
+ function wakeFamiliarVenom(state,id,{touch}={}){
+  const p=state.player,t=state.creatureTurns,target=actorAt(state,id);
+  if(id==='player'||!heldConcentration(p)||touch!==true||!target?.hp||!target.chainVenom?.ownsSleep||
+   t&&(!t.active||t.order[t.at]!=='player'||t.actionsUsed?.includes('player')))fail('DND_CHAIN_INVESTMENT');
+  const n=copy(state);B.awakenChainVenom(actorAt(n,id));
+  if(t)n.creatureTurns.actionsUsed=[...(t.actionsUsed||[]),'player'];
+  n.revision++;return n;
+ }
+ function familiarTravelMode(state,enabled){
+  const p=state.player,id=p.chainFamiliarId,f=actorAt(state,id),t=state.creatureTurns;
+  if(!B.investedFamiliar(state,id)||typeof enabled!=='boolean'||t&&(!t.active||t.order[t.at]!==id))fail('DND_CHAIN_INVESTMENT');
+  const n=copy(state),e=n.actors[id].chainBond;
+  e.activeMode=enabled?e.medium:'walk';n.revision++;return n;
  }
  // El familiar no necesita línea de visión: sólo vínculo vivo y distancia.
  function livingGift(state,origin){
@@ -399,6 +459,10 @@
    }
   }
   for(const [id,a] of [['player',state.player],...Object.entries(state.actors)]){
+   if(a.chainBond?.invested&&(state.player.chainFamiliarId!==id||!canInvestFamiliar(state.player))){
+    a.chainBond.invested=false;a.chainBond.activeMode='walk';delete a.chainBond.attackOrder;mutated=true;
+   }
+   if(a.chainVenom&&Number.isFinite(now)&&a.chainVenom.expires<=now){B.endChainVenom(a);mutated=true;}
    if(a.raisedUndead?.controlled&&Number.isFinite(now)&&a.raisedUndead.expires<=now){
     a.raisedUndead.controlled=false;delete a.raisedUndead.order;
     a.mapParticipant.relation='neutral';mutated=true;
@@ -872,7 +936,7 @@
  function rememberSpellTiming(t,id,entry){
   if(t?.active&&t.order[t.at]===id)t.spellTimings={...t.spellTimings,[id]:[...(t.spellTimings?.[id]||[]),entry]};
  }
- function cast(state,request,{random=Math.random,dm=false,chooseLegendary=null,chooseElven=null,choosePiercer=null,chooseFlamesDie=null,chooseLuck,allyFortune,chooseEmpowered,chooseSeeking,chooseTomb,playerPosition=null,opportunity=null,scene=false,arms=(typeof module==="object"&&module.exports?require("./fh-dnd-arms.js"):globalThis.FHDndArms)}={}){
+ function cast(state,request,{random=Math.random,dm=false,chooseLegendary=null,chooseElven=null,choosePiercer=null,chooseFlamesDie=null,chooseLuck,allyFortune,chooseEmpowered,chooseSeeking,chooseTomb,chooseFamiliarResistance,playerPosition=null,opportunity=null,scene=false,arms=(typeof module==="object"&&module.exports?require("./fh-dnd-arms.js"):globalThis.FHDndArms)}={}){
   if(!B.validState(state)||!request||request.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>160||(state.spellActions||[]).includes(request.id))fail('DND_SPELL_STALE');
   const next=copy(state),actor=request.actorId==='player'?next.player:next.actors[request.actorId];if(!actor||!S.valid(actor)||actor.hp===0||actor.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c)))fail('DND_SPELL_UNAVAILABLE');
   if(next.creatureTurns?.surprised?.includes(request.actorId)||actor.warlockEffects?.polymorph)fail('DND_SPELL_UNAVAILABLE');
@@ -1073,7 +1137,7 @@
     packets.push({type:'necrotic',amount:B.rollDie(6,random)+(critical?6:0),magical:true});
    if(hit&&packets.length&&B.curseDamageFrom(target,request.actorId))packets.push({type:'necrotic',amount:B.rollDie(8,random)+(critical?B.rollDie(8,random):0)});
    if(hit&&feintDie&&packets.length)packets[0].amount+=feintDie+(critical?B.rollDie(6,random):0);
-   let absorptionHealing=0,survival=null,damageBreakdown=[];if(packets.length){const resolved=B.resolveTurnDamage(next,targetId,packets,{chooseTomb,sourceActor:actor,critical,magical:true,spell:true,now:request.now,holyWater:request.holyWater===true,random,chooseLuck:targetId==='player'?chooseLuck:undefined});B.copyDamageResult(target,resolved);damage=resolved.damage;absorptionHealing=resolved.healing;survival=resolved.survival;damageBreakdown=resolved.damageBreakdown;}
+   let absorptionHealing=0,survival=null,damageBreakdown=[];if(packets.length){const resolved=B.resolveTurnDamage(next,targetId,packets,{chooseTomb,chooseFamiliarResistance,sourceActor:actor,critical,magical:true,spell:true,now:request.now,holyWater:request.holyWater===true,random,chooseLuck:targetId==='player'?chooseLuck:undefined});B.copyDamageResult(target,resolved);damage=resolved.damage;absorptionHealing=resolved.healing;survival=resolved.survival;damageBreakdown=resolved.damageBreakdown;}
    if(healing&&T.mayHeal(target))target.hp=Math.min(target.maxHp,target.hp+healing);else if(!T.mayHeal(target))healing=0;
    if(conditions?.some(c=>target.conditionImmunities?.includes(c)))fail('DND_SPELL_TARGET');if(conditions){target.conditions=[...new Set([...(target.conditions||[]),...conditions])];if(!B.dodgeEligible(target))delete target.dodging;}
    events.push({targetId,hit,critical,saved,roll,damage,healing,absorptionHealing,survival,damageBreakdown,...(hit&&!manual&&spell.id==='eldritch-blast'&&knowsInvocation(actor,'repelling-blast')?{repelling:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{}),
@@ -1097,5 +1161,5 @@
   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,ritual:request.ritual===true,...(request.ritual?{ritualMinutes:10+(spell.casting_time==='1 action'?.1:(Number(/^(\d+)/.exec(spell.casting_time)?.[1])||0)*(spell.casting_time.includes('hour')?60:1))}:{}),castingTime:reacts||tableReaction?'reaction':castingTime,
    ...(initiate(grant)?{origin:grant.origin,castResource:resource?.key||null}:{}),...(focus?{focusTool:focus}:weaponFocus?{pactFocus:true}:{}),...(flamesRerolls?{flamesRerolls}:{}),...(request.ignite===true?{ignited:true}:{}),...(completing?{completedDelay:true}:{}),...(metamagic||poweredDice||seekingUsed?{metamagic,metamagicCost:(completing?0:reserved)+(poweredDice?1:0)+(seekingUsed?2:0),poweredDice,seekingUsed,...(transmuted?{transmuted:{from,to}}:{})}:{})};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
- return Object.freeze({ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
+ return Object.freeze({protectorsPage,editProtector,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
 });

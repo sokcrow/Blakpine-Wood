@@ -24,9 +24,16 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb'||mode==='tomb-explore',gift=mode==='gift'||mode==='gift-control',nativeHex=mode.startsWith('hex-'),bladeHex=mode.startsWith('blade-'),hex=nativeHex||bladeHex||mode==='maddening'||mode==='relentless',undying=mode.startsWith('undying'),bones=mode==='undying-bones',waterAttack=mode.startsWith('water-attack-'),waterFree=mode==='water-attack-free',ghost=mode==='ghost',enabled=mode==='gunner';
-   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift||hex||undying||waterAttack||ghost?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift||hex||undying||waterAttack||ghost?8:5,bladeHex?'hexblade':null);b.name='Últimas dotes · '+mode;b.shield=false;
-   if(ghost){
+   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb'||mode==='tomb-explore',gift=mode==='gift'||mode==='gift-control',nativeHex=mode.startsWith('hex-'),bladeHex=mode.startsWith('blade-'),hex=nativeHex||bladeHex||mode==='maddening'||mode==='relentless',undying=mode.startsWith('undying'),bones=mode==='undying-bones',waterAttack=mode.startsWith('water-attack-'),waterFree=mode==='water-attack-free',ghost=mode==='ghost',investment=mode==='investment',protectors=mode==='protectors',enabled=mode==='gunner';
+   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift||hex||undying||waterAttack||ghost||investment||protectors?'warlock':'fighter',protectors?12:shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift||hex||undying||waterAttack||ghost||investment||protectors?8:5,bladeHex?'hexblade':null);b.name='Últimas dotes · '+mode;b.shield=false;
+   if(protectors){
+    const c=b.progression.choices;c.pact='tome';c.tome=['guidance','light','message'];
+    c.invocations=c.invocations.map(id=>['thirsting-blade','lifedrinker'].includes(id)?'devils-sight':id);
+    b.progression.advancements[12]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'gift-of-the-protectors'}}};
+   }else if(investment){
+    b.progression.choices.pact='chain';
+    b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'investment-of-the-chain-master'}}};
+   }else if(ghost){
     b.weaponId='lightCrossbow';
     b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'ghostly-gaze'}}};
    }else if(waterAttack){
@@ -114,6 +121,62 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
 
 
    const dnd=()=>body.evaluate(()=>ForestHorrorGame.gameState.dnd);
+   if(protectors){
+    const inv=frame.locator('.dnd-invocation-senses');await open(inv);
+    await inv.getByLabel('Nombre para la página de protectores').selectOption('player');
+    dialogQueue.push(true);await click(button('Escribir nombre en la página (acción del firmante)'));
+    const before=await dnd();assert.deepEqual(before.player.protectorsPage?.ids,['player']);
+    const p=frame.locator('.dnd-expedition');await open(p);
+    const traps=p.locator('details').filter({hasText:'Resolver trampa o peligro'});await open(traps);
+    await traps.getByLabel('Salvación del peligro').selectOption('none');
+    await traps.getByLabel('Daño antes de salvación y resistencias 1').fill(String(before.player.hp));
+    await traps.getByLabel('El DM confirma que el peligro afecta a mi personaje').check();
+    await click(button('Resolver daño del peligro'));
+    const first=await dnd();
+    assert.equal(first.player.hp,1);assert.equal(first.player.features.capacityUses['invocation:gift-of-the-protectors'],1);
+    assert.equal(first.lastProtectorSave?.id,'player');
+    await traps.getByLabel('Daño antes de salvación y resistencias 1').fill('1');
+    await traps.getByLabel('El DM confirma que el peligro afecta a mi personaje').check();
+    await click(button('Resolver daño del peligro'));
+    assert.equal((await dnd()).player.hp,0);
+    console.log('Don de los protectores: la página salvó al firmante a 1 PG una vez; el siguiente peligro sí lo dejó a 0.',mobile?'844x390':'1280x720');return;
+   }
+   if(investment){
+    await place('deva','hostile',['derecha'],5);
+    const inv=frame.locator('.dnd-invocation-senses');await open(inv);
+    await inv.getByLabel('Forma de familiar').selectOption('imp');
+    await inv.getByLabel('Velocidad concedida al familiar').selectOption('swim');
+    dialogQueue.push(true);await click(button('Encontrar e investir familiar'));
+    const picker=frame.getByRole('dialog',{name:'Posición del familiar de la Cadena'});
+    await click(picker.getByRole('button',{name:'10 ft derecha en el plano'}));
+    await picker.waitFor({state:'detached'});await menu();
+    let n=await dnd(),id=n.player.chainFamiliarId;
+    assert.ok(n.actors[id]?.chainBond.invested);
+    assert.equal(n.lastInvestment.castingMinutes,70);
+    assert.equal(n.player.features.capacityUses?.['class:slot:4']??0,0);
+    await click(button('Rondas'));await open(inv);
+    await click(button('Ordenar al familiar que ataque (acción adicional)'));
+    n=await dnd();assert.ok(n.creatureTurns.bonusActionsUsed.includes('player'));
+    const pass=frame.getByRole('button',{name:/Cerrar ronda/});await click(pass);await open(panel);
+    await panel.getByLabel('Ataque de la criatura del turno').selectOption('action-1');
+    await panel.getByLabel('Blanco del ataque de criatura').selectOption(id);
+    const hp=n.actors[id].hp;dialogQueue.push(true);await rolls([.85,0,0,0,0,0]);
+    await click(button('Ejecutar ataque de criatura'));
+    n=await dnd();assert.ok(n.creatureTurns.reactionsUsed?.includes('player'),JSON.stringify({events,strike:n.lastEncounterAction,status:await panel.getByRole('status').textContent()}));
+    assert.equal(n.actors[id].hp,hp-4);
+    await click(pass);await open(inv);
+    dialogQueue.push(true);await click(button('Alternar marcha y velocidad concedida del familiar · DM'));
+    const speed=await body.evaluate((_,f)=>FHDndCombat.movementSpeed(ForestHorrorGame.gameState.dnd.actors[f]),id);
+    assert.equal(speed,40);
+    await open(panel);
+    await panel.getByLabel('Ataque de la criatura del turno').selectOption('action-0');
+    await panel.getByLabel('Blanco del ataque de criatura').selectOption('map-creature-1');
+    await rolls([.85,0,.2,0,0,0]);await click(button('Ejecutar ataque de criatura'));
+    n=await dnd();
+    assert.equal(n.lastInvestmentSave?.dc,n.player.spellcasting.dc);
+    assert.equal(n.lastEncounterAction.damageBreakdown[0].magical,true);
+    console.log('Inversión del Maestro de la Cadena: ritual real, nado 40 ft, resistencia por reacción y aguijón mágico con CD del brujo.',mobile?'844x390':'1280x720');return;
+   }
    if(ghost){
     await body.evaluate(()=>{
      const state=ForestHorrorGame.gameState.dnd;let s=state;

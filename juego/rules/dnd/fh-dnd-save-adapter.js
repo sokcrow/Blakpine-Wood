@@ -76,6 +76,9 @@
      ['voice-of-the-chain-master','gift-of-the-ever-living-ones'].some(id=>
       character.features?.class?.choices?.invocations?.includes(id)||character.features?.feats?.some(f=>f.invocation===id)))
      next.player.chainFamiliarId=old.chainFamiliarId;
+    if(character.classId==='warlock'&&character.level>=9&&character.features?.class?.choices?.pact==='tome'&&Array.isArray(old.protectorsPage?.ids)&&
+     (character.features?.feats?.some(f=>f.invocation==='gift-of-the-protectors')||character.features?.class?.choices?.invocations?.includes('gift-of-the-protectors')))
+     next.player.protectorsPage={ids:[...new Set(old.protectorsPage.ids.filter(id=>id==='player'||typeof id==='string'&&Object.hasOwn(next.actors,id)))].slice(0,Math.ceil(character.level/4)+1)};
     if(old.spellVeil)next.player.spellVeil=copy(old.spellVeil);
     if(character.features?.feats?.some(f=>f.id==='skulker')&&Array.isArray(old.hiddenFrom?.ids)&&Number.isFinite(old.hiddenFrom.score)){
      const ids=old.hiddenFrom.ids.filter(id=>typeof id==='string'&&next.actors[id]?.mapParticipant).slice(0,64);
