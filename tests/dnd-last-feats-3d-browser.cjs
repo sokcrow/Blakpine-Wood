@@ -24,11 +24,14 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',enabled=mode==='gunner';
-   const b=input(lance||pact||smite||shroud||depths||freedom?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom?8:5);b.name='Últimas dotes · '+mode;b.shield=false;
+   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb',enabled=mode==='gunner';
+   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom||flies||tomb?8:5);b.name='Últimas dotes · '+mode;b.shield=false;
    if(lance){
     b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
     b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'lance-of-lethargy'}}};
+   }else if(flies||tomb){
+    b.abilities.cha=16;b.method='custom';b.customNote='Prueba de invocación';
+    b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:flies?'cloak-of-flies':'tomb-of-levistus'}}};
    }else if(depths||freedom){
     b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:depths?'gift-of-the-depths':'tricksters-escape'}}};
    }else if(shroud){
@@ -87,6 +90,39 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
 
 
    const dnd=()=>body.evaluate(()=>ForestHorrorGame.gameState.dnd);
+   if(flies||tomb){
+    await place(flies?'goblin':'ogre',flies?'ally':'hostile',['arriba','derecha'],5);
+    const pass=frame.getByRole('button',{name:/Cerrar ronda/});
+    await click(button('Rondas'));
+    if(flies){
+     const hp=(await dnd()).actors['map-creature-1'].hp;
+     const invocations=frame.locator('.dnd-invocation-senses');await open(invocations);
+     await click(button('Activar Manto de moscas (acción adicional)'));
+     let n=await dnd();assert.equal(n.actors['map-creature-1'].hp,hp);
+     assert.equal(n.player.features.capacityUses['invocation:cloak-of-flies'],1);
+     await click(pass);n=await dnd();
+     assert.equal(n.actors['map-creature-1'].hp,hp-3,JSON.stringify({e:n.lastTraitEvent,pos:n.actors['map-creature-1'].mapParticipant.position}));
+     await click(pass);await open(invocations);await click(button('Disipar Manto de moscas (acción adicional)'));
+     assert.equal((await dnd()).player.cloakOfFlies,undefined);await click(pass);
+     assert.equal((await dnd()).actors['map-creature-1'].hp,hp-3);
+    }else{
+     const hp=(await dnd()).player.hp;
+     await click(pass);await open(panel);
+     await panel.getByLabel('Ataque de la criatura del turno',{exact:true}).selectOption('action-0');
+     await panel.getByLabel('Blanco del ataque de criatura',{exact:true}).selectOption('player');
+     dialogQueue.push(true);await rolls([.85,0,0]);
+     await click(panel.getByRole('button',{name:'Ejecutar ataque de criatura'}));
+     let n=await dnd();assert.ok(n.player.tombOfLevistus,JSON.stringify({events,strike:n.lastEncounterAction}));
+     assert.equal(n.player.temporaryHp,80-n.lastEncounterAction.damage);
+     assert.equal(n.player.hp,hp);
+     assert.ok(n.player.conditions.includes('incapacitated'));
+     await click(pass);assert.ok((await dnd()).player.tombOfLevistus);
+     await click(pass);n=await dnd();assert.equal(n.player.tombOfLevistus,undefined);
+     assert.equal(n.player.temporaryHp,0);
+     assert.equal(n.player.conditions.includes('incapacitated'),false);
+    }
+    console.log((flies?'Manto de moscas: el aliado pierde 3 PG al empezar su turno, sin daño al activar ni después de disipar':'Tumba de Levistus: reacción, PG temporales absorben el golpe y el hielo cae al final del siguiente turno propio'),mobile?'844x390':'1280x720');return;
+   }
    if(depths||freedom){
     await place('goblin','ally',['arriba'],25);
     const magic=frame.locator('.dnd-scene-magic'),motion=frame.locator('.dnd-tactical-movement');

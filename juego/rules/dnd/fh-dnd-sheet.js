@@ -57,8 +57,10 @@
   const noisyArmor=kind==='skill'&&id==='stealth'&&armor?.stealthDisadvantage===true&&
    !(armor.type==='medium'&&actor.features?.feats?.some(f=>f.id==='medium-armor-master'));
   const curse=actor.warlockEffects?.['bestow-curse'],testedAbility=kind==='skill'?SKILLS[id]:kind==='tool'?ability:id;
-  return {advantage:advantage===true||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
-   disadvantage:disadvantage===true||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
+  const flies=!!actor.cloakOfFlies&&actor.hp>0&&!actor.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
+  const intimidating=kind==='skill'&&id==='intimidation';
+  return {advantage:advantage===true||flies&&intimidating||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
+   disadvantage:disadvantage===true||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
     ||visualLight==='dim'&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){

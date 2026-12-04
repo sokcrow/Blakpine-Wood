@@ -1,6 +1,6 @@
 /* Acciones y resultados de partida. El Bestiario de consulta se monta aparte. */
 (function(root){'use strict';
- function mount({host,document:doc=host.ownerDocument,read,write,notice=()=>{},dm=false,chooseElven=null,choosePiercer=null,canWhip=null,spellAttackContext=null,chooseFlamesDie=null,chooseLuck,allyFortune,readMinute=()=>null}){
+ function mount({host,document:doc=host.ownerDocument,read,write,notice=()=>{},dm=false,chooseElven=null,choosePiercer=null,canWhip=null,spellAttackContext=null,chooseFlamesDie=null,chooseLuck,allyFortune,chooseTomb,readMinute=()=>null}){
   const TR=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT,UI=root.FHDndCreatureTraitUI;const T=root.FH_DND_BESTIARY_TEXT,D=root.FHDndContent2014,B=root.FHDndBestiary,M=root.FHDndSpellActions,CT=root.FH_DND_CONTENT_TEXT;
   if(!T||!D||!B||!M||!root.FHDndBestiaryUI)return ()=>{};let closed=false;
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},button=(label,run)=>{const n=el('button',label);n.type='button';n.onclick=()=>{try{run();}catch(e){notice(e.message==='DND_METAMAGIC_TIMING'?'Una magia de acción adicional sólo permite otro truco de una acción en ese turno.':e.message==='DND_METAMAGIC_POINTS'?'No quedan puntos de hechicería suficientes.':e.message==='DND_SPELL_EFFECT_MANUAL'?T.manualSpell:e.message==='DND_BONUS_ACTION_UNAVAILABLE'?'No tenés una acción adicional disponible en este turno.':T.error);} };return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
@@ -188,7 +188,7 @@
      targetConfirmed:confirm.checked,...(!auraField.hidden&&aura.checked?{ignite:true,now:readMinute()}:{}),...(mapAttack?{mapAttack}:{}),
      ...(spellId==='thorn-whip'?{whipAttack:true}:{}),...(dm?{traitDecisions:{[spellTarget]:{acceptSpell:acceptSpell.checked}},environment:{sunlight:sunlight.checked}}:{}),
      ...(adjudicate?{manual:true,triggerConfirmed:reaction,outcomes:[{targetId:spellTarget}]}:{})},
-     {dm:dm||adjudicate,chooseEmpowered:info=>maybeRepeat(info),chooseSeeking:info=>maybeRepeat(info)[0],chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
+     {dm:dm||adjudicate,chooseEmpowered:info=>maybeRepeat(info),chooseSeeking:info=>maybeRepeat(info)[0],chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
     commit(result);
     if(result.lastSpell.delayed){notice('Ralentizar ('+result.lastSpell.delayed.roll+' en el d20): requiere la acción de tu siguiente turno.');return;}
     notice(adjudicate?'Lanzamiento registrado. El DM aplica el efecto de mesa.':T.spellDone);

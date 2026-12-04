@@ -35,7 +35,7 @@
    return Number.isInteger(ft)&&ft>0&&ft<=60?[{id:a.id,label,reach:ft}]:[];
   });
  }
- function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune,chooseManeuver}={}){
+ function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune,chooseManeuver,fliesInRange}={}){
   if(s.creatureTurns||!ids(s).some(k=>s.actors[k].hp>0)||s.player.hp<=0||s.player.classId==='unassigned')
    fail('DND_PARTICIPANT_TURNS');
   const riding=riderMount(s),controlled=riding?.mode==='controlled'?riding.id:null;
@@ -58,7 +58,7 @@
    order.splice(z+1,0,controlled);
    if(initiative){const pc=initiative[z];initiative.splice(z+1,0,{id:controlled,roll:pc.roll,modifier:pc.modifier,alert:pc.alert,total:pc.total,mountInitiative:true});}
   }
-  const next=E.turn(basis,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order});
+  const next=E.turn(basis,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order,fliesInRange,random});
   const protectedByAlert=surprise&&has(s.player,'alert')&&!s.player.conditions?.includes('unconscious');
   if(initiative)next.creatureTurns.initiative=initiative;
   if(surprise&&!protectedByAlert)next.creatureTurns.surprised=['player'];
@@ -288,7 +288,7 @@
   n.actors[id].conditions=n.actors[id].conditions.filter(c=>c!=='prone');
   n.creatureTurns.practiceMovedFt=(t.practiceMovedFt||0)+cost;n.revision++;return n;
  }
- function shieldCheck(s,{dc,amount,type,onlyYou=false,half=false,random=Math.random,chooseReaction,chooseEndurance,chooseFade,chooseLuck,now}={}){
+ function shieldCheck(s,{dc,amount,type,onlyYou=false,half=false,random=Math.random,chooseReaction,chooseEndurance,chooseFade,chooseLuck,now,chooseTomb}={}){
   if(!B.validState(s)||!shield(s.player)||s.player.hp<=0||!Number.isInteger(dc)||dc<1||dc>30||
    !Number.isInteger(amount)||amount<0||amount>1000)fail('DND_SHIELD');
   const n=JSON.parse(JSON.stringify(s)),bonusModifier=onlyYou?2:0;
@@ -296,7 +296,7 @@
   let damage=save.success?(half?Math.floor(amount/2):0):amount;
   const blocked=save.success&&half&&damage>0&&E.canReact(n,'player')&&chooseReaction?.()===true;
   if(blocked){n.creatureTurns.reactionsUsed=[...(n.creatureTurns.reactionsUsed||[]),'player'];damage=0;}
-  const result=B.resolveDamage(n.player,[{type,amount:damage}],{random,chooseEndurance,chooseLuck});
+  const result=B.resolveTurnDamage(n,'player',[{type,amount:damage}],{random,chooseEndurance,chooseLuck,chooseTomb});
   B.copyDamageResult(n.player,result);B.tryFade(n,'player',result.damage,{chooseFade,now});n.revision++;
   return {state:n,save,extra:bonusModifier,blocked,damage:result.damage,survival:result.survival};
  }

@@ -127,7 +127,7 @@
  const swimsAtWalkSpeed=a=>a?.features?.feats?.some(f=>f.invocation==='gift-of-the-depths')===true||aquaticAdaptation(a);
  const breathesUnderwater=a=>swimsAtWalkSpeed(a)||hasWarlockEffect(a,'water-breathing');
  function movementSpeed(actor){
-  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.speedFt??0)+(actor?.longstride?10:0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)));
+  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.tombOfLevistus||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.speedFt??0)+(actor?.longstride?10:0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)));
  }
  const invisible=actor=>!!actor?.warlockShroud||!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true;
  const hiddenFrom=(actor,id)=>typeof id==='string'&&Array.isArray(actor?.hiddenFrom?.ids)&&actor.hiddenFrom.ids.includes(id);
@@ -458,7 +458,7 @@
   if(attack===true&&!spell&&!magical&&['bludgeoning','piercing','slashing'].includes(type)&&f.feats?.some(x=>x.id==='heavy-armor-master')&&rules.armor[armorId]?.type==='heavy')amount=Math.max(0,amount-3);
   if((target.immunities||[]).includes(type)||conditional(target.conditionalDefenses?.immunities||[]))return 0;
   if(!ignoreResistance&&(trap&&hasFeat(target,'dungeon-delver')||[...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
-  if((target.vulnerabilities||[]).includes(type))amount*=2;return amount;
+  if((target.vulnerabilities||[]).includes(type)||type==='fire'&&target.tombOfLevistus)amount*=2;return amount;
  }
  function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,preventsPoisoned=false,bonusModifier=0,random=Math.random,chooseLuck,allyFortune}={}){
   if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||!integer(bonusModifier,0,10)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
@@ -473,8 +473,37 @@
   if(!success&&(legendaryResistance||traits?.remaining(target,'legendary-resistance')>0&&typeof chooseLegendary==='function'&&chooseLegendary({roll,total:roll+bonus,dc,remaining:traits.remaining(target,'legendary-resistance')})===true)){if(!traits?.get(target,'legendary-resistance'))throw Error('DND_TRAIT_INVALID');traits.use(target,'legendary-resistance');success=true;legendaryUsed=true;}
   return {dice:fortune.dice,roll,bonus,dc,success,legendaryUsed,...(bane?{bane}:{}),...(fortune.lucky?{lucky:fortune.lucky}:{}),...(fortune.bountiful?{bountiful:true}:{}),...(fortune.oneRerolled?{oneRerolled:fortune.oneRerolled}:{})};
  }
+ const tombKey='invocation:tomb-of-levistus';
+ function endTomb(actor){
+  if(!actor?.tombOfLevistus)return false;
+  if(actor.tombOfLevistus.ownsPool)actor.temporaryHp=0;
+  if(!actor.tombOfLevistus.hadIncapacitated)actor.conditions=actor.conditions.filter(c=>c!=='incapacitated');
+  delete actor.tombOfLevistus;return true;
+ }
+ function resolveTurnDamage(state,id,packets,{chooseTomb,...opts}={}){
+  const a=id==='player'?state.player:state.actors[id],t=state.creatureTurns;
+  const at=t?.order?.indexOf(id)??-1;
+  const ready=t?.active&&at>=0&&!t.reactionsUsed?.includes(id)&&!t.surprised?.includes(id)&&!a.tombOfLevistus&&
+   a.hp>0&&!a.conditions?.some(c=>['incapacitated','unconscious','paralyzed','stunned','petrified'].includes(c))&&
+   !hasWarlockEffect(a,'slow')&&!hasWarlockEffect(a,'confusion')&&
+   capacities?.balances(a).some(x=>x.key===tombKey&&x.remaining>0)&&typeof chooseTomb==='function';
+  const result=resolveDamage(a,packets,{...opts,...(ready?{tombOffer:{choose:chooseTomb,endRound:t.round+(t.at>=at?1:0)}}:{})});
+  if(result.tomb)t.reactionsUsed=[...(t.reactionsUsed||[]),id];
+  return result;
+ }
+ function setCloakOfFlies(state,enable){
+  const p=state.player,t=state.creatureTurns,key='invocation:cloak-of-flies';
+  if(!validState(state)||typeof enable!=='boolean'||!!p.cloakOfFlies===enable||p.hp<=0||
+   p.conditions?.some(c=>['incapacitated','unconscious','paralyzed','stunned','petrified'].includes(c))||
+   t&&!bonusActionAvailable(state,'player')||enable&&!capacities?.balances(p).some(x=>x.key===key&&x.remaining))throw Error('DND_CLOAK_FLIES');
+  const n=JSON.parse(JSON.stringify(state));
+  if(enable){n.player.features=capacities.spend(n.player,key).features;n.player.cloakOfFlies=true;}else delete n.player.cloakOfFlies;
+  if(t)n.creatureTurns.bonusActionsUsed=[...(n.creatureTurns.bonusActionsUsed||[]),'player'];
+  delete n.player.warlockShroud;n.revision++;n.actionSequence++;
+  return n;
+ }
  // One typed damage pipeline for encounter attacks, spells and explicit DM damage.
- function resolveDamage(target,packets,{critical=false,holyWater=false,sourceActor=null,random=Math.random,chooseEndurance,chooseLuck,...properties}={}){
+ function resolveDamage(target,packets,{critical=false,holyWater=false,sourceActor=null,random=Math.random,chooseEndurance,chooseLuck,tombOffer,...properties}={}){
   if(!validCombatant(target)&&!sheet.valid(target)||!Array.isArray(packets)||packets.length>100||!packets.every(p=>damageTypes.includes(p.type)&&integer(p.amount,0,1000000)))throw Error('DND_DAMAGE_INVALID');
   const next=JSON.parse(JSON.stringify(target)),types=[],damageBreakdown=[];let damage=0,healing=0;
   for(const packet of packets){
@@ -483,7 +512,21 @@
    else {event.applied=mitigateDamage(next,packet.amount,packet.type,{...properties,magical:event.magical,ignoreResistance:packet.ignoreResistance===true||(packet.rolledDice===true&&packet.type==='poison'&&hasFeat(sourceActor,'poisoner'))});if(event.applied>0)types.push(packet.type);damage+=event.applied;}
    damageBreakdown.push(event);
   }
+  const pad=10*next.level;
+  const tomb=damage>0&&tombOffer?.choose?.({damage,temporaryHp:pad,current:next.temporaryHp})===true;
+  if(tomb){
+   next.features=capacities.spend(next,tombKey).features;
+   next.tombOfLevistus={endRound:tombOffer.endRound,ownsPool:true,hadIncapacitated:next.conditions?.includes('incapacitated')===true};
+   next.temporaryHp=pad;
+   // La antigua reserva no se junta con el hielo ni conserva su temporizador.
+   if(next.invocationEffects?.['false-life'])delete next.invocationEffects['false-life'];
+  }
   const pools=absorbDamage(next,damage);next.hp=pools.hp;next.temporaryHp=pools.temporaryHp;
+  if(tomb){
+   next.conditions=[...new Set([...(next.conditions||[]),'incapacitated'])];
+   if(next.spellcasting)next.spellcasting.concentration=null;
+   delete next.cloakOfFlies;delete next.warlockShroud;delete next.dodging;
+  }
   if(next.warlockEffects?.polymorph&&next.hp===0)next.warlockEffects.polymorph.overflow=Math.max(0,damage-pools.absorbed-target.hp);
   let survival=traits?.afterDamage(next,target,{amount:damage,types,critical,holyWater},sides=>rollDie(sides,random))||null;
   if(damage&&target.hp>0&&next.hp===0&&damage-pools.absorbed-target.hp<target.maxHp&&sheet.valid(next)&&
@@ -499,7 +542,7 @@
     disadvantage:hasFeat(sourceActor,'mage-slayer'),random,chooseLuck
    }).success)next.spellcasting.concentration=null;
   }
-  return {target:next,damage,healing,damageBreakdown,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival,fearSave};
+  return {target:next,damage,healing,damageBreakdown,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival,fearSave,...(tomb?{tomb:{absorbed:pools.absorbed,remaining:pools.temporaryHp,endRound:tombOffer.endRound}}:{})};
  }
  // Commit only fields produced by the resolver; saved actor metadata is never
  // assigned wholesale onto a live object (including user-controlled keys).
@@ -511,6 +554,10 @@
   return save;
  }
  function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;
+  if(result.tomb){
+   target.conditions=next.conditions;target.tombOfLevistus=next.tombOfLevistus;target.features=next.features;
+   delete target.cloakOfFlies;delete target.warlockShroud;delete target.invocationEffects?.['false-life'];
+  }
   if(next.dragonFear)target.dragonFear=next.dragonFear;else delete target.dragonFear;
   if(result.survival?.id==='relentless-endurance'||next.features?.capacityUses?.[luckyKey]!==target.features?.capacityUses?.[luckyKey])target.features=next.features;target.temporaryHp=next.temporaryHp;if(target.warlockEffects?.polymorph&&next.warlockEffects?.polymorph)target.warlockEffects.polymorph.overflow=next.warlockEffects.polymorph.overflow;if(!sheet.dodgeEligible(target))delete target.dodging;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
  // Dote de Tasha: consumibles de juego, separados de conjuros y de la munición general.
@@ -716,7 +763,7 @@
    damageRolls:[...base,...rolled,...extras],...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(bane?{bane}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,...(overkill!==null?{overkill}:{}),...(drink?{pactNecrotic:necrotic}:{}),...(cursed?{curseNecrotic:curse}:{}),damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
- return Object.freeze({freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
+ return Object.freeze({endTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
   validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

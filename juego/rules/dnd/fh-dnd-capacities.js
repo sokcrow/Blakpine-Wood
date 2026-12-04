@@ -10,6 +10,8 @@
   if(f.race?.feyStep)add('race:fey-step','fey-step',f.race.feyStep);
   if(f.race?.traits?.includes('raven-queen-blessing'))add('race:raven-queen-blessing','raven-queen-blessing',{uses:1,recovery:'long-rest'});
   for(const feat of f.feats||[])if(feat.resource)add('feat:'+feat.id,feat.id,feat.resource);
+  if(character.classId==='warlock'&&character.level>=5)for(const id of ['cloak-of-flies','tomb-of-levistus'])
+   if(f.feats?.some(feat=>feat.invocation===id)||f.class?.choices?.invocations?.includes(id))add('invocation:'+id,id,{uses:1,recovery:'short-or-long-rest'});
   const cls=f.class,l=character.level,mod=id=>Math.floor((character.abilities[id]-10)/2),resource=(id,uses,recovery='long-rest')=>add('class:'+id,id,{uses,recovery});
   for(const [n,uses]of Object.entries(character.spellcasting?.slots||{}))add('class:slot:'+n,'spell-slot-'+n,{uses,recovery:character.spellcasting.recovery||'long-rest'});
   if(cls){const sp=cls.specific||{},optional=cls.choices?.optionalFeatures||[];

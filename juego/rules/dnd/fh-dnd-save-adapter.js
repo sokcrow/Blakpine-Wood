@@ -81,6 +81,15 @@
       (e.owner==='player'||next.actors[e.owner])&&e.concentrating===false)next.player.warlockEffects={
        ...next.player.warlockEffects,[spell]:{owner:e.owner,actionId:e.actionId,expires:e.expires,level,concentrating:false}};
     }
+    const tomb=old.tombOfLevistus;
+    if(tomb&&next.creatureTurns&&Number.isSafeInteger(tomb.endRound)&&
+     tomb.endRound>=next.creatureTurns.round&&tomb.endRound<=next.creatureTurns.round+1&&
+     typeof tomb.ownsPool==='boolean'&&typeof tomb.hadIncapacitated==='boolean'&&old.conditions.includes('incapacitated'))
+     next.player.tombOfLevistus={...tomb};
+    else if(tomb){next.player.tombOfLevistus=tomb;combat.endTomb(next.player);}
+    if(old.cloakOfFlies===true&&old.classId===next.player.classId&&
+     (character.features?.feats?.some(f=>f.invocation==='cloak-of-flies')||character.features?.class?.choices?.invocations?.includes('cloak-of-flies'))&&
+     next.player.hp>0&&!next.player.conditions.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c)))next.player.cloakOfFlies=true;
     if(Number.isFinite(old.longstride?.expires))next.player.longstride={expires:old.longstride.expires};
     if(Array.isArray(old.ritualCopies)&&old.features?.feats?.find(f=>f.id==='ritual-caster')?.choices?.magicClass===
      character.features?.feats?.find(f=>f.id==='ritual-caster')?.choices?.magicClass)next.player.ritualCopies=old.ritualCopies.filter(id=>typeof id==='string').slice(0,100);
