@@ -85,6 +85,7 @@
   p.level=l;p.abilities=scores;p.maxHp=hd.hp;p.hp=hd.hp;p.hitDice={sides:hd.sides,total:l,available:l};
   const armor=own(R.armor,input.armorId),trained=[...(R.classes[p.classId]?.armor||[]),...(p.features.race.armor||[]),...training(input,l)];
   if(!armor||armor.type!=='none'&&!trained.includes(armor.type)||input.shield&&!trained.includes('shield'))fail('DND_ARMOR_TRAINING');
+  if(feats.some(f=>f.id==='tavern-brawler'))S.addTavernAttacks(p.attacks);
   const featWeapons=new Set(feats.flatMap(f=>f.weapons||[]));
   for(const attack of p.attacks)if(featWeapons.has(attack.id))attack.proficient=true;
   if(!p.inventory&&p.attacks.find(attack=>attack.id===p.activeAttackId)?.proficient===false)fail('DND_WEAPON_UNKNOWN');

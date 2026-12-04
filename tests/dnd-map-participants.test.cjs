@@ -1,0 +1,51 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const S=require('../juego/rules/dnd/fh-dnd-sheet'),B=require('../juego/rules/dnd/fh-dnd-combat'),
+ E=require('../juego/rules/dnd/fh-dnd-bestiary'),M=require('../juego/rules/dnd/fh-dnd-participants');
+const world={canOccupy:()=>true},position={floor:0,x:3,z:3},other={floor:0,x:3,z:4.524};
+const dice=(...values)=>()=>{a.ok(values.length);return (values.shift()-.5)/20;};
+const scene=(id='grappler',species='goblin')=>{
+ const p=S.createPilot();p.features.feats=[{id}];p.abilities.str=16;
+ return M.start(M.place(B.initialState(p),{id:'enemy',species,relation:'neutral',position:other},world),'start');
+};
+test('Criauras del mapa independientes, con PG reales y relación explícita',()=>{
+ const p=S.createPilot(),base=B.initialState(p);
+ for(const relation of ['ally','neutral','hostile']){
+  const s=M.place(base,{id:'one',species:'goblin',relation,position},world);
+  a.equal(M.participant(s,'one').hp,7);
+  a.equal(M.participant(s,'one').mapParticipant.relation,relation);
+  a.throws(()=>M.place(s,{id:'two',species:'goblin',relation,position},world),/DND_PARTICIPANT_PLACEMENT/);
+ }
+ a.throws(()=>M.place(base,{id:'bad',species:'goblin',position},world),/DND_PARTICIPANT_PLACEMENT/);
+});
+test('Apresador: ventaja solo contra su criatura agarrada; inmovilizar restringe a ambas',()=>{
+ let s=scene();
+ a.throws(()=>M.attempt(s,{targetId:'enemy',position,opponentSkill:'acrobatics',random:dice(18,5)}),/DND_GRAPPLE_ATTACK/);
+ s=M.attempt(s,{targetId:'enemy',position,freeHand:true,opponentSkill:'acrobatics',random:dice(18,5)});
+ a.equal(B.movementSpeed(s.actors.enemy),0);a.equal(B.attackRollFlags(s.player,s.actors.enemy).advantage,true);
+ a.equal(B.attackRollFlags(s.player,E.instantiate('goblin')).advantage,false);
+ a.equal(M.check(s,'enemy',position,'pin'),false);
+ s.creatureTurns.actionsUsed=[];
+ s=M.attempt(s,{targetId:'enemy',position,mode:'pin',opponentSkill:'acrobatics',random:dice(18,5)});
+ a.equal(S.restrained(s.player),true);a.equal(S.restrained(s.actors.enemy),true);
+ s=M.drop(s);a.equal(S.restrained(s.player),false);a.equal(B.movementSpeed(s.actors.enemy),30);
+});
+test('El agarre respeta tamaño, alcance y empate; se suelta si se sale del alcance',()=>{
+ a.equal(M.check(scene('grappler','adult-red-dragon'),'enemy',position,'grab'),false);
+ const s=scene(),attempt={targetId:'enemy',position,freeHand:true,opponentSkill:'acrobatics'};
+ const tie=M.attempt(s,{...attempt,random:dice(9,12)});
+ a.equal(tie.lastMapGrapple.success,false);
+ const grabbed=M.attempt(s,{...attempt,random:dice(18,5)});
+ a.notEqual(M.checkLink(grabbed,{...position,x:20}),grabbed);
+});
+test('Taberna concede dado de 4, competencia improvisada y agarre solo tras impacto en turno',()=>{
+ const s=scene('tavern-brawler');S.addTavernAttacks(s.player.attacks);
+ a.equal(S.attack(s.player,'unarmed').damageDie,4);
+ a.equal(S.attack(s.player,'improvised-slashing-thrown').longRangeFt,60);
+ a.equal(S.attack(s.player,'improvised-piercing').attackBonus,5);
+ a.equal(M.check(s,'enemy',position,'bonus'),false);
+ s.creatureTurns.actionsUsed=['player'];s.creatureTurns.tavernTarget='enemy';
+ const next=M.attempt(s,{targetId:'enemy',position,mode:'bonus',freeHand:true,opponentSkill:'athletics',random:dice(18,5)});
+ a.equal(next.lastMapGrapple.success,true);a.deepEqual(next.creatureTurns.bonusActionsUsed,['player']);
+ a.equal(M.check(next,'enemy',position,'bonus'),false);
+});

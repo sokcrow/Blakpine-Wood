@@ -77,11 +77,11 @@
   return damageTotal(rolls,sides,bonus,{critical,minFace});
  }
  function movementSpeed(actor){
-  return sheet.restrained(actor)||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,(actor?.speedFt??0)-(actor?.slasher?.slow===true?10:0));
+  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,(actor?.speedFt??0)-(actor?.slasher?.slow===true?10:0));
  }
  function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false}={}){
-  return {advantage:advantage===true||target?.crusherAdvantage===true||sheet.restrained(target),
-   disadvantage:disadvantage===true||actor?.slasher?.disadvantage===true||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
+  return {advantage:advantage===true||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
+   disadvantage:disadvantage===true||target?.mapRangedDisadvantage===true||actor?.slasher?.disadvantage===true||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;

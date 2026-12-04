@@ -29,12 +29,12 @@
   const turns=state.creatureTurns?{...state.creatureTurns,bonusActionsUsed:[...(state.creatureTurns.bonusActionsUsed||[]),'player']}:null;
   return {player,turns};
  }
- function picker(doc,world,readFrom,tryDestination){
+ function picker(doc,world,readFrom,tryDestination,{title="Destino de Paso brumoso",prompt="Toca un punto visible y libre, a no más de 30 ft.",cancelLabel="Cancelar Paso brumoso"}={}){
   const el=(tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
   const overlay=el('div');overlay.className='dnd-fey-picker';overlay.style.cssText='position:fixed;inset:0;z-index:99999;touch-action:none;cursor:crosshair';
-  overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Destino de Paso brumoso');
+  overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label',title);
   const bar=el('div');bar.style.cssText='position:absolute;inset:auto 0 0;background:#161b2b;color:white;padding:8px 12px max(8px,env(safe-area-inset-bottom));cursor:default';
-  const message=el('p','Toca un punto visible y libre, a no más de 30 ft.');message.setAttribute('role','status');
+  const message=el('p',prompt);message.setAttribute('role','status');
   const quick=el('div');quick.style.cssText='display:flex;gap:4px;flex-wrap:wrap';
   const prior=doc.activeElement;
   const close=()=>{if(!overlay.isConnected)return;doc.removeEventListener('keydown',escape,true);overlay.remove();prior?.focus?.();};
@@ -50,7 +50,7 @@
     const at=readFrom();choose({floor:at.floor,x:at.x+x*1.524,z:at.z+z*1.524});
    }));
   }
-  const cancel=button('Cancelar Paso brumoso',close);
+  const cancel=button(cancelLabel,close);
   bar.append(message,quick,cancel);overlay.append(bar);
   overlay.onclick=e=>{if(e.target===overlay)choose(world.pick(e.clientX,e.clientY));};
   for(const name of ['pointerdown','pointerup','click','wheel','touchstart','touchend'])overlay.addEventListener(name,e=>e.stopPropagation());

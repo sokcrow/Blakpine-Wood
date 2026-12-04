@@ -18,7 +18,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Explorador de mazmorras (`dungeon-delver`) | Ficha y requisitos | Búsqueda de puertas secretas, salvaciones y daño de trampas, excepción de ritmo de viaje. |
 | Duro (`durable`) | +1 CON y mínimo de curación en cada dado de golpe que se gasta tras confirmar descanso corto | Solo usa dados disponibles; no excede los PG máximos. El DM confirma el descanso. |
 | Adepto elemental (`elemental-adept`) | Conjuros automáticos: 1 cuenta como 2 e ignora resistencia del tipo seleccionado | Expandir con los conjuros que aún son manuales y conservar inmunidad. |
-| Apresador (`grappler`) | Requisito FUE 13 | Agarre con origen, ventaja contra criatura agarrada y acción de inmovilizar a ambas. |
+| Apresador (`grappler`) | Requisito FUE 13, ventaja al atacar a la criatura que se tiene agarrada e inmovilización enfrentada | Verificada en 3D local contra participantes reales. Inmovilizar aplica Apresado a ambos hasta que se suelta el agarre. |
 | Maestro de armas a dos manos (`great-weapon-master`) | Opción −5/+10 con arma pesada cuerpo a cuerpo competente; ataque adicional tras crítico o reducir a 0 PG con arma cuerpo a cuerpo en práctica 3D | Prueba contra criaturas de campaña. |
 | Sanador (`healer`) | Ficha y requisitos | Cargos de equipo, estabilizar con 1 PG y curación con límite por objetivo. |
 | Experto en armaduras pesadas (`heavily-armored`) | +1 FUE y competencia en pesada | Verificada al subir de nivel y en 3D local: cota de malla y requisito de competencia media. |
@@ -46,7 +46,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Hábil (`skilled`) | Tres competencias de habilidad/herramienta | Verificada en 3D local; el DM confirma acceso a la herramienta y decide característica y CD. |
 | Merodeador (`skulker`) | Requisito DES 13 | Esconderse con ocultación ligera, no revelarse al fallar ataque a distancia y visión en luz tenue. |
 | Francotirador de conjuros (`spell-sniper`) | Truco de ataque elegido | Doblar alcance del ataque de conjuro e ignorar coberturas parciales. |
-| Luchador de taberna (`tavern-brawler`) | +1 FUE/CON | Dado de ataque desarmado, competencia improvisada y agarre adicional después del impacto. |
+| Luchador de taberna (`tavern-brawler`) | +1 FUE/CON, dado de 4 desarmado, competencia con improvisadas y agarre adicional tras impactar | Verificada en 3D local. El DM adjudica el objeto usado; no se añaden objetos ni se concede agarre gratuito. |
 | Dureza (`tough`) | +2 PG por nivel, también en progresión | Verificada en 3D local: nivel 4→5, PG actuales y descanso largo. |
 | Lanzador de guerra (`war-caster`) | Ventaja en salvación de concentración por daño | Componentes somáticos con manos ocupadas y conjuro como reacción de oportunidad. |
 | Maestro de armas (`weapon-master`) | +1 FUE/DES y armas elegidas | Verificada al subir de nivel y en 3D local: cuatro armas, +1 DES y bono de ataque con la lanza existente. |

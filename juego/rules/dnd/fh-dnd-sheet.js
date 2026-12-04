@@ -37,8 +37,8 @@
   const first=one(),second=advantage!==disadvantage?one():null;
   return {roll:second===null?first:advantage?Math.max(first,second):Math.min(first,second),dice:second===null?[first]:[first,second]};
  }
- const restrained=actor=>!!actor?.webRestraint||actor?.conditions?.includes('restrained')===true;
- const dodgeEligible=actor=>!!actor&&actor.hp>0&&actor.speedFt>0&&!restrained(actor)&&
+ const restrained=actor=>!!actor?.webRestraint||actor?.pinnedByPlayer===true||actor?.grappleLink?.pinned===true||actor?.conditions?.includes('restrained')===true;
+ const dodgeEligible=actor=>!!actor&&actor.hp>0&&actor.speedFt>0&&!restrained(actor)&&actor.heldByPlayer!==true&&
   !['grappled','incapacitated','paralyzed','petrified','stunned','unconscious'].some(id=>actor.conditions?.includes(id));
  const dodgeActive=actor=>actor?.dodging===true&&dodgeEligible(actor);
  const dragonClawsExtended=p=>p?.features?.dragonClawsExtended===true||
@@ -171,6 +171,18 @@
   return Object.freeze({min:Math.max(0,damageCount+damageBonus),max:Math.max(0,damageCount*damageDie+damageBonus),
    dice:damageCount+'D'+damageDie+(damageBonus===0?'':(damageBonus>0?' + ':' − ')+Math.abs(damageBonus))});
  }
+ function addTavernAttacks(attacks){
+  const fist=attacks.find(a=>a.id==='unarmed');
+  if(fist)fist.damageDie=Math.max(4,fist.damageDie);
+  else attacks.push({id:'unarmed',name:'Golpe sin armas',ability:'str',damageCount:1,damageDie:4,damageType:'bludgeoning',rangeFt:5,proficient:true,natural:true});
+  for(const [type,label]of [['bludgeoning','contundente'],['slashing','cortante'],['piercing','perforante']]){
+   for(const ranged of [false,true]){
+    const id='improvised-'+type+(ranged?'-thrown':'');
+    if(!attacks.some(a=>a.id===id))attacks.push({id,improvised:true,ranged,name:'Objeto improvisado '+label+(ranged?' · lanzado':''),ability:'str',
+     damageCount:1,damageDie:4,damageType:type,rangeFt:ranged?20:5,...(ranged?{longRangeFt:60}:{}),proficient:true});
+   }
+  }
+ }
  function attack(sheet,id=sheet.activeAttackId,{offHand=false}={}){
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
   const weapon=sheet.attacks.find(x=>x.id===id);
@@ -178,11 +190,11 @@
   const ability=weapon.finesse===true?(sheet.abilities.dex>sheet.abilities.str?'dex':'str'):weapon.ability;
   const m=modifier(sheet.abilities[ability]);
   const styles=[...(sheet.features?.class?.styles||[]),...(sheet.features?.feats||[]).map(f=>f.style)],twoWeapon=styles.includes('two-weapon-fighting');
-  const dueling=styles.includes('dueling')&&weapon.ranged!==true&&!weapon.natural&&!weapon.twoHanded&&sheet.activeAttackId===id;
+  const dueling=styles.includes('dueling')&&weapon.ranged!==true&&!weapon.natural&&!weapon.improvised&&!weapon.twoHanded&&sheet.activeAttackId===id;
   const damageBonus=(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);
   return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
    magical:weapon.magical===true,disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
-   attackBonus:m+(weapon.proficient?proficiency(sheet.level):0)+(styles.includes('archery')&&weapon.ranged===true?2:0),
+   attackBonus:m+(weapon.proficient?proficiency(sheet.level):0)+(styles.includes('archery')&&weapon.ranged===true&&!weapon.improvised?2:0),
    damageBonus,damageCount:weapon.damageCount,damageDie:weapon.damageDie,
    range:damageRange({...weapon,damageBonus}),
    offHand:!offHand&&weapon.light===true?attack(sheet,id,{offHand:true}):null,
@@ -215,5 +227,5 @@
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
  return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
-  createCharacter,createUnassigned,createPilot,valid,validInventory,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
+  createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });
