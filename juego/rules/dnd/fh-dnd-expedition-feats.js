@@ -36,16 +36,16 @@
   const r=test(next.player,'skill',skill,delver&&subject==='door',dc,random,chooseLuck);
   spend(next,'player');return {...r,state:next};
  }
- function hazard(s,{source,ability,dc,onSuccess,packets,magical=false,confirmed=false,chooseEndurance,chooseFade,chooseLuck,now,random=Math.random}={}){
+ function hazard(s,{source,ability,dc,onSuccess,packets,magical=false,confirmed=false,chooseEndurance,chooseFade,chooseLuck,now,chooseTomb,chooseTalisman,random=Math.random}={}){
   if(!B.validState(s)||!s.player.hp||!confirmed||!['trap','other'].includes(source)||
    !['none',...S.ABILITIES].includes(ability)||ability!=='none'&&(!int(dc,1,40)||!['half','none','full'].includes(onSuccess))||
    !Array.isArray(packets)||!packets.length||packets.length>13||
    new Set(packets.map(p=>p.type)).size!==packets.length||!packets.every(p=>int(p.amount,0,1000)))throw Error('DND_EXPEDITION');
   const tf=source==='trap',advantage=tf&&!!feat(s.player,'dungeon-delver');
   const next=copy(s);
-  const save=ability==='none'?null:B.savingThrow(next.player,ability,dc,{advantage,magical,random,chooseLuck});
+  const save=ability==='none'?null:B.talismanRoll(next,'player','save',B.savingThrow(next.player,ability,dc,{advantage,magical,random,chooseLuck}),{choose:chooseTalisman,random});
   const scaled=packets.map(p=>({...p,amount:!save?.success||onSuccess==='full'?p.amount:onSuccess==='half'?Math.floor(p.amount/2):0}));
-  const resolved=B.resolveDamage(next.player,scaled,{trap:tf,magical,random,chooseEndurance,chooseLuck});
+  const resolved=B.resolveTurnDamage(next,'player',scaled,{trap:tf,magical,random,chooseEndurance,chooseLuck,chooseTomb,now});
   B.copyDamageResult(next.player,resolved);B.tryFade(next,'player',resolved.damage,{chooseFade,now});next.revision++;
   return {state:next,save,damage:resolved.damage,hpDamage:resolved.hpDamage,survival:resolved.survival,breakdown:resolved.damageBreakdown};
  }
@@ -109,7 +109,7 @@
   if(kind==='end')n.revision++;else spend(n,actorId);
   return {state:n,done,save,contest,found};
  }
- function mount({document:doc,host,read,now,rows,commit,advance,chooseEndurance,onEndurance,chooseFade,chooseLuck,allyFortune,damageNames={},random=Math.random}){
+ function mount({document:doc,host,read,now,rows,commit,advance,chooseEndurance,chooseTomb,chooseTalisman,onEndurance,chooseFade,chooseLuck,allyFortune,damageNames={},random=Math.random}){
   const make=(tag,label)=>{const n=doc.createElement(tag);if(label!==undefined)n.textContent=label;return n;};
   const field=(name,el)=>{const l=make('label');l.className='dnd-field';el.setAttribute('aria-label',name);l.append(make('span',name),el);return l;};
   const opts=(el,options)=>{const current=el.value;el.replaceChildren(...options.map(([value,label])=>{
@@ -164,7 +164,7 @@
    try{
     const packets=damageRows.filter(x=>x.amount.value!=='').map(x=>({type:x.type.value,amount:Number(x.amount.value)}));
     const x=hazard(read(),{source:hazardType.value,ability:saving.value,dc:Number(tdc.value),onSuccess:half.value,packets,
-     magical:magical.checked,confirmed:armed.checked,random,chooseEndurance,chooseFade,chooseLuck,now:now()});
+     magical:magical.checked,confirmed:armed.checked,random,chooseEndurance,chooseTomb,chooseTalisman,chooseFade,chooseLuck,now:now()});
     commit(x.state);if(x.survival?.id==='relentless-endurance')onEndurance?.();
     r.textContent=(x.save?'Salvación '+rollText({...x.save,total:x.save.roll+x.save.bonus})+(x.save.success?' superada. ':' fallida. '):'')+
      x.breakdown.map(q=>q.applied+' '+typeOpts.find(([id])=>q.type===id)[1].toLowerCase()).join(' + ')+'. Pierdes '+x.hpDamage+' PG.';

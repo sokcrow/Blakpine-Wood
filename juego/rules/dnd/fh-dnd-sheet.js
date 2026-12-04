@@ -56,10 +56,12 @@
    actor?.conditions?.includes('grappled')===true&&actor.features?.feats?.some(f=>f.id==='squat-nimbleness')===true;
   const noisyArmor=kind==='skill'&&id==='stealth'&&armor?.stealthDisadvantage===true&&
    !(armor.type==='medium'&&actor.features?.feats?.some(f=>f.id==='medium-armor-master'));
-  const curse=actor.warlockEffects?.['bestow-curse'],testedAbility=kind==='skill'?SKILLS[id]:kind==='tool'?ability:id;
-  return {advantage:advantage===true||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
-   disadvantage:disadvantage===true||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
-    ||visualLight==='dim'&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
+  const curse=actor.warlockEffects?.['bestow-curse'],hex=actor.warlockEffects?.hex,testedAbility=kind==='skill'?SKILLS[id]:kind==='tool'?ability:id;
+  const flies=!!actor.cloakOfFlies&&actor.hp>0&&!actor.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
+  const intimidating=kind==='skill'&&id==='intimidation';
+  return {advantage:advantage===true||flies&&intimidating||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
+   disadvantage:disadvantage===true||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
+    ||visualLight==='dim'&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||kind!=='save'&&hex?.ability===testedAbility||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){
   if(!int(dc,1,100))throw Error('DND_DC_INVALID');
@@ -142,7 +144,7 @@
  }
  function validInventory(value){
   return !!value&&value.version===1&&Array.isArray(value.items)&&value.items.length<=500&&
-   value.items.every(i=>i&&typeof i.id==='string'&&/^[a-zA-Z][a-zA-Z0-9-]{0,79}$/.test(i.id)&&int(i.quantity,0,100000)&&Array.isArray(i.sources)&&i.sources.every(s=>['class','background'].includes(s)))&&
+   value.items.every(i=>i&&typeof i.id==='string'&&/^[a-zA-Z][a-zA-Z0-9-]{0,79}$/.test(i.id)&&int(i.quantity,0,100000)&&Array.isArray(i.sources)&&i.sources.every(s=>['class','background','dm','pact'].includes(s)))&&
    new Set(value.items.map(i=>i.id)).size===value.items.length&&value.coins&&
    ['cp','sp','ep','gp','pp'].every(k=>int(value.coins[k],0,100000000));
  }
@@ -160,7 +162,7 @@
    int(p.speedFt,0,1000)&&Array.isArray(p.attacks)&&
    p.attacks.length>0&&p.attacks.every(a=>typeof a.id==='string'&&
     ABILITIES.includes(a.ability)&&int(a.damageCount,1,20)&&int(a.damageDie,2,100)&&
-    typeof a.damageType==='string'&&int(a.rangeFt,1,1000))&&
+    typeof a.damageType==='string'&&int(a.rangeFt,1,1000)&&(!arms?.isGamePowder(a)||arms.validGamePowder(a)))&&
    p.attacks.some(a=>a.id===p.activeAttackId)&&
    p.hitDice&&int(p.hitDice.sides,2,100)&&int(p.hitDice.total,1,20)&&
    int(p.hitDice.available,0,p.hitDice.total)&&
@@ -210,10 +212,13 @@
   const unarmed=weapon.id==='unarmed'&&styles.includes('unarmed-fighting'),usesArms=arms?.held(sheet).some(Boolean)||sheet.features?.creation?.input?.shield===true;
   const damageDie=unarmed?Math.max(usesArms?6:8,weapon.damageDie):grip||weapon.damageDie;
   const extra=weapon.altered===true&&sheet.warlockEffects?.['alter-self']?.form==='weapons'?1:0;
-  const damageBonus=extra+(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);
+  const improved=sheet.pactWeaponId===id&&sheet.features?.class?.choices?.pact==='blade'&&
+   (sheet.features?.class?.choices?.invocations?.includes('improved-pact-weapon')||sheet.features?.feats?.some(f=>f.invocation==='improved-pact-weapon'))&&
+   !weapon.magicBonus?1:0;
+  const damageBonus=extra+improved+(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);
   return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
    magical:weapon.magical===true||sheet.pactWeaponId===id&&sheet.features?.class?.choices?.pact==='blade',disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
-   attackBonus:Number.isFinite(weapon.formAttack)?weapon.formAttack:m+extra+(weapon.proficient?proficiency(sheet.level):0)+(styles.includes('archery')&&weapon.ranged===true&&!weapon.improvised?2:0),
+   attackBonus:Number.isFinite(weapon.formAttack)?weapon.formAttack:m+extra+improved+((arms?.isGamePowder(weapon)?sheet.features?.feats?.some(f=>f.id==='gunner'):weapon.proficient)?proficiency(sheet.level):0)+(styles.includes('archery')&&weapon.ranged===true&&!weapon.improvised?2:0),
    damageBonus:Number.isFinite(weapon.formDamage)?weapon.formDamage:damageBonus,damageCount:weapon.damageCount,damageDie,twoHanded:weapon.twoHanded===true||!!grip,
    range:damageRange({...weapon,damageDie,damageBonus}),
    offHand:!offHand&&weapon.light===true?attack(sheet,id,{offHand:true}):null,

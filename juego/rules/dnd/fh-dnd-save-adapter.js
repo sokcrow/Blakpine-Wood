@@ -68,11 +68,53 @@
      next.player.hitDice={...next.player.hitDice,available};
     }
     if(old.classId===next.player.classId&&old.features?.capacityUses){const C=typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):globalThis.FHDndCapacities;next.player=C.carry(old,next.player);}
+    const A=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):globalThis.FHDndArms;
+    if(A)next.player=A.carryGamePowder(old,next.player);
+    if(character.classId==='warlock'&&character.features?.class?.choices?.pact==='chain'&&
+     typeof old.chainFamiliarId==='string'&&Object.hasOwn(next.actors,old.chainFamiliarId)&&
+     next.actors[old.chainFamiliarId].mapParticipant?.relation==='ally'&&
+     ['voice-of-the-chain-master','gift-of-the-ever-living-ones'].some(id=>
+      character.features?.class?.choices?.invocations?.includes(id)||character.features?.feats?.some(f=>f.invocation===id)))
+     next.player.chainFamiliarId=old.chainFamiliarId;
+    if(character.classId==='warlock'&&character.features?.class?.choices?.pact==='talisman'&&
+     (old.talismanWearer==='player'||typeof old.talismanWearer==='string'&&Object.hasOwn(next.actors,old.talismanWearer)))
+     next.player.talismanWearer=old.talismanWearer;
+    if(character.classId==='warlock'&&character.level>=9&&character.features?.class?.choices?.pact==='tome'&&Array.isArray(old.protectorsPage?.ids)&&
+     (character.features?.feats?.some(f=>f.invocation==='gift-of-the-protectors')||character.features?.class?.choices?.invocations?.includes('gift-of-the-protectors')))
+     next.player.protectorsPage={ids:[...new Set(old.protectorsPage.ids.filter(id=>id==='player'||typeof id==='string'&&Object.hasOwn(next.actors,id)))].slice(0,Math.ceil(character.level/4)+1)};
+    if(character.classId==='warlock'&&character.level>=5&&character.features?.class?.choices?.pact==='tome'&&Array.isArray(old.scribePage?.ids)&&
+     (character.features?.feats?.some(f=>f.invocation==='far-scribe')||character.features?.class?.choices?.invocations?.includes('far-scribe')))
+     next.player.scribePage={ids:[...new Set(old.scribePage.ids.filter(id=>typeof id==='string'&&Object.hasOwn(next.actors,id)))].slice(0,Math.ceil(character.level/4)+1),
+      messages:copy((Array.isArray(old.scribePage.messages)?old.scribePage.messages:[]).filter(e=>typeof e?.message==='string'&&e.message.length<=800&&
+       Number.isFinite(e.expires)&&Object.hasOwn(next.actors,e.id)).slice(-32))};
+    if(old.forcedSleep&&Number.isFinite(old.forcedSleep.expires)&&typeof old.forcedSleep.ownsSleep==='boolean'){
+     next.player.forcedSleep=copy(old.forcedSleep);
+     if(combat.aspectOfMoon(next.player))combat.endForcedSleep(next.player);
+    }
+    if(Number.isFinite(old.lastAspectRest))next.player.lastAspectRest=old.lastAspectRest;
     if(old.spellVeil)next.player.spellVeil=copy(old.spellVeil);
     if(character.features?.feats?.some(f=>f.id==='skulker')&&Array.isArray(old.hiddenFrom?.ids)&&Number.isFinite(old.hiddenFrom.score)){
      const ids=old.hiddenFrom.ids.filter(id=>typeof id==='string'&&next.actors[id]?.mapParticipant).slice(0,64);
      if(ids.length)next.player.hiddenFrom={ids,score:old.hiddenFrom.score};
     }
+    for(const [spell,level] of [['freedom-of-movement',4],['water-breathing',3]]){
+     const e=old.warlockEffects?.[spell];
+     if(e&&Number.isFinite(e.expires)&&e.level===level&&typeof e.owner==='string'&&typeof e.actionId==='string'&&
+      (e.owner==='player'||next.actors[e.owner])&&e.concentrating===false)next.player.warlockEffects={
+       ...next.player.warlockEffects,[spell]:{owner:e.owner,actionId:e.actionId,expires:e.expires,level,concentrating:false}};
+    }
+    const tomb=old.tombOfLevistus;
+    if(tomb&&next.creatureTurns&&Number.isSafeInteger(tomb.endRound)&&
+     tomb.endRound>=next.creatureTurns.round&&tomb.endRound<=next.creatureTurns.round+1&&
+     typeof tomb.ownsPool==='boolean'&&typeof tomb.hadIncapacitated==='boolean'&&old.conditions.includes('incapacitated'))
+     next.player.tombOfLevistus={...tomb};
+    else if(tomb&&!next.creatureTurns&&Number.isFinite(tomb.endMinute)&&tomb.endMinute>=0&&
+     typeof tomb.ownsPool==='boolean'&&typeof tomb.hadIncapacitated==='boolean'&&old.conditions.includes('incapacitated'))
+     next.player.tombOfLevistus={endMinute:tomb.endMinute,ownsPool:tomb.ownsPool,hadIncapacitated:tomb.hadIncapacitated};
+    else if(tomb){next.player.tombOfLevistus=tomb;combat.endTomb(next.player);}
+    if(old.cloakOfFlies===true&&old.classId===next.player.classId&&
+     (character.features?.feats?.some(f=>f.invocation==='cloak-of-flies')||character.features?.class?.choices?.invocations?.includes('cloak-of-flies'))&&
+     next.player.hp>0&&!next.player.conditions.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c)))next.player.cloakOfFlies=true;
     if(Number.isFinite(old.longstride?.expires))next.player.longstride={expires:old.longstride.expires};
     if(Array.isArray(old.ritualCopies)&&old.features?.feats?.find(f=>f.id==='ritual-caster')?.choices?.magicClass===
      character.features?.feats?.find(f=>f.id==='ritual-caster')?.choices?.magicClass)next.player.ritualCopies=old.ritualCopies.filter(id=>typeof id==='string').slice(0,100);

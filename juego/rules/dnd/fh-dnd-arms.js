@@ -4,16 +4,24 @@
 })(globalThis,function(){
  'use strict';
  const has=(p,id)=>p?.features?.feats?.some(f=>f.id===id)===true;
+ const gamePowderId='dnd-fantasy-powder',gameAmmoId='dnd-fantasy-ammo';
+ const conjuredPactId='dnd-pact-weapon',pactFormsRanged=Object.freeze({shortbow:320,longbow:600,lightCrossbow:320,heavyCrossbow:400});
+ const formId=w=>w?.id===conjuredPactId?w.pactForm:w?.id;
+ const isGamePowder=w=>w?.id===gamePowderId;
+ const num=(v,lo,hi)=>Number.isSafeInteger(v)&&v>=lo&&v<=hi;
+ const validGamePowder=w=>isGamePowder(w)&&w?.tableProfile===true&&w.ability==='dex'&&w.ranged===true&&w.damageType==='piercing'&&
+  typeof w.name==='string'&&w.name.length>0&&w.name.length<=48&&num(w.damageCount,1,4)&&[4,6,8,10,12].includes(w.damageDie)&&
+  num(w.rangeFt,5,300)&&num(w.longRangeFt,w.rangeFt,1000)&&typeof w.loading==='boolean'&&typeof w.twoHanded==='boolean';
  const style=(p,id)=>p.features?.class?.styles?.includes(id)||p.features?.feats?.some(f=>f.style===id);
- const managed=p=>!!p?.attacks&&(has(p,'dual-wielder')||has(p,'crossbow-expert')||style(p,'thrown-weapon-fighting')||style(p,'unarmed-fighting')||Array.isArray(p.hands));
+ const managed=p=>!!p?.attacks&&(has(p,'dual-wielder')||has(p,'crossbow-expert')||style(p,'thrown-weapon-fighting')||style(p,'unarmed-fighting')||p.attacks.some(w=>isGamePowder(w)||w.id===conjuredPactId)||Array.isArray(p.hands));
  const shield=p=>p.features?.creation?.input?.shield===true;
  const thrownRange=Object.freeze({dagger:[20,60],handaxe:[20,60],lightHammer:[20,60],javelin:[30,120],spear:[20,60],trident:[20,60],dart:[20,60]});
  const throwRange=w=>w&&Object.hasOwn(thrownRange,w.id)?thrownRange[w.id]:null;
  const crossbows=new Set(['lightCrossbow','handCrossbow','heavyCrossbow']);
  const weapon=(p,id)=>p.attacks?.find(w=>w.id===id);
  const item=(p,id)=>p.inventory?.items?.find(x=>x.id===id);
- const requiresTwo=w=>w?.twoHanded===true||w?.id==='lance'; // El montaje aún no está conectado al mapa.
- const handheld=w=>!!w&&w.id!=='unarmed'&&!w.natural&&!w.improvised&&!requiresTwo(w);
+ const requiresTwo=w=>w?.twoHanded===true||formId(w)==='lance'; // El montaje aún no está conectado al mapa.
+ const handheld=w=>!!w&&w.id!=='unarmed'&&!w.natural&&!w.improvised&&!isGamePowder(w)&&!requiresTwo(w);
  const melee=w=>handheld(w)&&!w.ranged&&!w.longRangeFt&&w.rangeFt<=10;
  function held(p){
   const h=p.hands;
@@ -34,14 +42,49 @@
   const h=held(p);return !shield(p)&&h.filter(w=>w!==null).length===1&&h.includes(id);
  };
  function hasBolt(p){return (item(p,'crossbow-bolt')?.quantity||0)>0;}
+ function grantGamePowder(s,{name,damageCount,damageDie,rangeFt,longRangeFt,loading,twoHanded,ammo,confirmed=false}={}){
+  const p=s.player,profile={id:gamePowderId,name:typeof name==='string'?name.trim():'',tableProfile:true,ability:'dex',ranged:true,
+   damageType:'piercing',damageCount,damageDie,rangeFt,longRangeFt,loading,twoHanded,proficient:false};
+  if(s.creatureTurns||!p?.inventory||p.hp<=0||p.classId==='unassigned'||confirmed!==true||!num(ammo,0,999)||
+   !validGamePowder(profile))throw Error('DND_FANTASY_GEAR');
+  const n=JSON.parse(JSON.stringify(s)),a=n.player;
+  a.attacks=a.attacks.filter(x=>!isGamePowder(x));a.attacks.push(profile);
+  const rows=a.inventory.items.filter(x=>x.id!==gamePowderId&&x.id!==gameAmmoId);
+  rows.push({id:gamePowderId,quantity:1,sources:['dm']},{id:gameAmmoId,quantity:ammo,sources:['dm']});
+  a.inventory.items=rows;
+  if(Array.isArray(a.hands)&&twoHanded&&a.hands.includes(gamePowderId)){
+   a.hands=a.hands.map(id=>id===gamePowderId?null:id);
+   if(a.activeAttackId===gamePowderId)a.activeAttackId=a.hands.find(Boolean)||a.attacks.find(w=>w.id==='unarmed')?.id||a.attacks[0].id;
+  }
+  n.revision++;return n;
+ }
+ function carryGamePowder(previous,next){
+  const w=previous.attacks?.find(validGamePowder),owns=item(previous,gamePowderId);
+  if(!w||owns?.quantity!==1||!owns.sources?.includes('dm')||!next.inventory)return next;
+  const a=JSON.parse(JSON.stringify(next));
+  a.inventory.items=a.inventory.items.filter(x=>x.id!==gamePowderId&&x.id!==gameAmmoId);
+  a.inventory.items.push({id:gamePowderId,quantity:1,sources:['dm']},
+   {id:gameAmmoId,quantity:item(previous,gameAmmoId)?.quantity||0,sources:['dm']});
+  a.attacks=a.attacks.filter(x=>!isGamePowder(x));a.attacks.push({...w,proficient:false});
+  if(Array.isArray(previous.hands)&&previous.hands.includes(gamePowderId)){
+   const h=previous.hands.map(id=>a.attacks.some(x=>x.id===id)&&item(a,id)?.quantity?id:null);
+   if(!w.twoHanded||!shield(a))a.hands=h;
+   if(previous.activeAttackId===gamePowderId&&held(a).includes(gamePowderId))a.activeAttackId=gamePowderId;
+  }
+  return a;
+ }
  function fireAllowed(p,w){
   if(!canUse(p,w))return false;
-  return !managed(p)||!crossbows.has(w.id)||freeHand(p,w.id)&&hasBolt(p);
+  if(isGamePowder(w))return validGamePowder(w)&&item(p,gamePowderId)?.quantity===1&&item(p,gameAmmoId)?.quantity>0&&
+   (requiresTwo(w)?!shield(p)&&held(p).filter(Boolean).length===1:freeHand(p,w.id));
+    if(w.id===conjuredPactId&&['shortbow','longbow'].includes(formId(w)))return !!item(p,'arrow')?.quantity;
+  return !managed(p)||!crossbows.has(formId(w))||(w.id===conjuredPactId&&requiresTwo(w)?!shield(p)&&held(p).filter(Boolean).length===1:freeHand(p,w.id))&&hasBolt(p);
  }
  function expend(p,w){
-  if(!managed(p)||!crossbows.has(w.id))return;
+  const usesBow=w?.id===conjuredPactId&&['shortbow','longbow'].includes(formId(w));
+  if(!managed(p)||!w||!crossbows.has(formId(w))&&!isGamePowder(w)&&!usesBow)return;
   if(!fireAllowed(p,w))throw Error('DND_CROSSBOW_UNAVAILABLE');
-  const row=item(p,'crossbow-bolt');
+  const row=item(p,isGamePowder(w)?gameAmmoId:usesBow?'arrow':'crossbow-bolt');
   if(row.quantity===1)p.inventory.items=p.inventory.items.filter(x=>x!==row);
   else row.quantity--;
  }
@@ -71,14 +114,16 @@
   const amount=Math.max(p.features?.class?.extraAttack??1,thr&&w?.id&&p.pactWeaponId===w.id?2:1);
   return Number.isInteger(amount)&&amount>=1&&amount<=4?amount:1;
  }
+ const usingLoading=(p,w)=>crossbows.has(formId(w))?!(has(p,'crossbow-expert')&&w.proficient===true):
+  isGamePowder(w)&&w.loading&&!has(p,'gunner');
  function canAttackMore(p,t,w){
   return managed(p)&&!!t?.weaponAttackCount&&t.weaponAttackCount<attackLimit(p,w)&&
-   (!crossbows.has(w?.id)||!t.loadingShots?.includes(w.id)||has(p,'crossbow-expert')&&w.proficient===true);
+   (!usingLoading(p,w)||!t.loadingShots?.includes(w.id));
  }
  function recordAttack(p,t,w){
   if(!managed(p))return;
   t.weaponAttackCount=(t.weaponAttackCount||0)+1;
-  if(crossbows.has(w.id)&&!(has(p,'crossbow-expert')&&w.proficient===true))t.loadingShots=[...(t.loadingShots||[]),w.id];
+  if(usingLoading(p,w))t.loadingShots=[...(t.loadingShots||[]),w.id];
   if(handheld(w)){const h=handOf(p,w.id);if(h!==-1)t.armsTriggers=[...(t.armsTriggers||[]),{id:w.id,hand:h}];}
  }
  function bonusWeapon(p,t,mode){
@@ -131,5 +176,5 @@
   n.revision++;return n;
  }
  const somaticHandsFull=p=>{const h=held(p);return shield(p)?h.some(Boolean):h.every(Boolean);};
- return Object.freeze({somaticHandsFull,managed,held,canUse,usablePrimary,armorBonus,crossbows,fireAllowed,expend,canAttackMore,recordAttack,bonusWeapon,configure,drawToThrow,throwRange,removeThrown,recover});
+ return Object.freeze({conjuredPactId,pactFormsRanged,gamePowderId,gameAmmoId,isGamePowder,validGamePowder,grantGamePowder,carryGamePowder,somaticHandsFull,managed,held,canUse,usablePrimary,armorBonus,crossbows,fireAllowed,expend,canAttackMore,recordAttack,bonusWeapon,configure,drawToThrow,throwRange,removeThrown,recover});
 });

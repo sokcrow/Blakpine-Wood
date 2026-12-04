@@ -195,7 +195,7 @@
          !Number.isSafeInteger(profile.damageCount)||profile.damageCount<1||profile.damageCount>20)
          fail('DND_ACTION_UNAVAILABLE');
         // Con 20 natural los dados base van al máximo; sólo se tira el grupo extra.
-        const flags=rulesAdapter.attackRollFlags?.(world.actor,world.target,{disadvantage:profile.disadvantage})||
+        const flags=rulesAdapter.attackRollFlags?.(world.actor,world.target,{disadvantage:profile.disadvantage===true||rulesAdapter.waterWeapon?.(world.actor,profile,world.target.attackDistance)?.disadvantage===true})||
          {advantage:false,disadvantage:profile.disadvantage===true};
         const count=rulesAdapter.attackRollCount?.(world.actor,flags,profile.ability)??(flags.advantage!==flags.disadvantage?2:1);
         const initial=rulesAdapter.rollHitDice?.(count,flags.advantage,roll,operation.chooseElven);
@@ -203,28 +203,30 @@
          random:()=>((roll(20)-.5)/20),commit:false})||initial);
         const hitRolls=chosen?.dice??Array.from({length:count},()=>roll(20));
         const hit=chosen?.roll??(hitRolls.length===1?hitRolls[0]:flags.advantage?Math.max(...hitRolls):Math.min(...hitRolls));
-        const willUseCritical=hit===20||rulesAdapter.paralyzedCritical?.(world.target,rulesAdapter.attackHits?.(profile,world.target,hit));
+        const actorKey=action.actor.kind==='player'?'player':action.actor.id;
+        const facesCrit=(rulesAdapter.attackCritical?.(world.target,world.actor,actorKey,hit)??(hit===20))&&world.target?.attackCover!=='full'&&!rulesAdapter.waterWeapon?.(world.actor,profile,world.target.attackDistance)?.autoMiss;
+        const willUseCritical=facesCrit||rulesAdapter.paralyzedCritical?.(world.target,rulesAdapter.attackHits?.(profile,world.target,hit,world.actor,actorKey));
         const damage=Array.from({length:profile.damageCount},()=>willUseCritical?profile.damageDie:roll(profile.damageDie));
         const criticalDamage=willUseCritical?Array.from({length:profile.damageCount},()=>roll(profile.damageDie)):[];
         const dice={hit,hitRolls,damage,criticalDamage,...(chosen?.elvenIndex!==undefined?{elvenIndex:chosen.elvenIndex}:{}),...(chosen?.lucky?{lucky:chosen.lucky}:{})};
         if(rulesAdapter.piercerCritical?.(world.actor,profile,willUseCritical))dice.piercerCritical=roll(profile.damageDie);
-        const actorKey=action.actor.kind==='player'?'player':action.actor.id;
         const feint=world.actor.martialFeint?.targetId===action.target.id||action.attackMode==='martial-prepared';
-        const sources=!feint&&hit!==1&&hit!==20&&action.actor.kind==='player'?rulesAdapter.superiority?.(world.actor,'precision-attack')||[]:[];
+        const sources=!feint&&hit!==1&&!facesCrit&&action.actor.kind==='player'?rulesAdapter.superiority?.(world.actor,'precision-attack')||[]:[];
         if(sources.length&&operation.choosePrecision){
          const key=operation.choosePrecision({roll:hit,total:hit+profile.attackBonus,sources});
          if(sources.some(x=>x.key===key))dice.precision={key,face:roll(6)};
         }
         const bane=rulesAdapter.attackPenalty?.(world.actor,roll)||0;
         if(bane)dice.bane=bane;
-        const landed=rulesAdapter.attackHits?.({...profile,attackBonus:profile.attackBonus+(dice.precision?.face||0)-bane},world.target,hit);
-        const critical=hit===20||rulesAdapter.paralyzedCritical?.(world.target,landed);
+        const landed=rulesAdapter.attackHits?.({...profile,attackBonus:profile.attackBonus+(dice.precision?.face||0)-bane},world.target,hit,world.actor,actorKey);
+        const critical=facesCrit||rulesAdapter.paralyzedCritical?.(world.target,landed);
         if(!!critical!==!!willUseCritical){
          dice.damage=Array.from({length:profile.damageCount},()=>critical?profile.damageDie:roll(profile.damageDie));
          dice.criticalDamage=critical?Array.from({length:profile.damageCount},()=>roll(profile.damageDie)):[];
          if(rulesAdapter.piercerCritical?.(world.actor,profile,critical))dice.piercerCritical=roll(profile.damageDie);
          else delete dice.piercerCritical;
         }
+        if(landed&&rulesAdapter.hexDamageFrom?.(world.target,world.actor,actorKey))dice.hexDamage=roll(6);
         if(landed&&rulesAdapter.curseDamageFrom?.(world.target,actorKey))dice.curseDamage=Array.from({length:critical?2:1},()=>roll(8));
         const original=critical?dice.criticalDamage:dice.damage;
         if(landed&&!feint&&!dice.precision&&action.actor.kind==='player'&&operation.chooseHitManeuver){

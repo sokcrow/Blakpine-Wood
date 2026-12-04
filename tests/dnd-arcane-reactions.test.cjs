@@ -110,3 +110,11 @@ test('Ralentizar en una criatura: alcanza a gastar su último espacio, y elige l
  assert.equal(end.actors.enemy.mapSpellUses['spellcasting:slot:3'],3);
  assert.equal(B.delayedSpell(end,'enemy'),null);
 });
+test('Artillero de D&D quita la desventaja por vecino hostil, no la de ocultación',()=>{
+ const s=make(),target={...s.actors.enemy,mapRangedDisadvantage:true};
+ assert.equal(B.attackRollFlags(s.player,target).disadvantage,true);
+ s.player.features.feats.push({id:'gunner'});
+ assert.equal(B.ignoresNearRangePenalty(s.player),true);
+ assert.equal(B.attackRollFlags(s.player,target).disadvantage,false);
+ assert.equal(B.attackRollFlags(s.player,{...target,conditions:['invisible']},{attackerSeesTarget:false}).disadvantage,true);
+});

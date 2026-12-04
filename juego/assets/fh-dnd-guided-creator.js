@@ -289,7 +289,7 @@
        main.append(node('p','dnd-creator-hint','Al recibir una nueva mejora puedes conservar o cambiar el estilo de Iniciado en combate. Selecciona uno que no tengas.'));
        select(prefix+FT.style,[['',T.noSelection],...F.styles.map(id=>[id,FT.styles[id]])],choices.style,id=>choices.style=id);if(choices.style==='superior-technique')select(prefix+FT.maneuver,[['',T.noSelection],...Object.entries(FT.maneuvers)],choices.maneuver,id=>choices.maneuver=id);}
       if(definition.invocation){
-       const list=(at)=>F.invocationOptions(state.classId,at,state.progression?.choices);
+       const list=(at)=>F.invocationOptions(state.classId,at,{...state.progression?.choices,subclassId:state.progression?.subclassId});
        const label=id=>FT.invocations[id]||CT.invocationNames[id]||id;
        let effective=choices.invocation,book=choices;
        if(editing&&P.level(state)>editing.sheet.level&&gainedAt<=editing.sheet.level){

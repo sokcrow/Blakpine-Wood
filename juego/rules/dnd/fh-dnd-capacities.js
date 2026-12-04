@@ -10,6 +10,24 @@
   if(f.race?.feyStep)add('race:fey-step','fey-step',f.race.feyStep);
   if(f.race?.traits?.includes('raven-queen-blessing'))add('race:raven-queen-blessing','raven-queen-blessing',{uses:1,recovery:'long-rest'});
   for(const feat of f.feats||[])if(feat.resource)add('feat:'+feat.id,feat.id,feat.resource);
+  if(character.classId==='warlock'&&character.level>=5&&f.class?.choices?.invocations?.includes('sign-of-ill-omen'))add('invocation:sign-of-ill-omen','bestow-curse',{uses:1,recovery:'long-rest'});
+  if(character.classId==='warlock'&&character.level>=5)for(const id of ['cloak-of-flies','tomb-of-levistus'])
+   if(f.feats?.some(feat=>feat.invocation===id)||f.class?.choices?.invocations?.includes(id))add('invocation:'+id,id,{uses:1,recovery:'short-or-long-rest'});
+  if(character.classId==='warlock'&&character.level>=7&&(f.feats?.some(x=>x.invocation==='ghostly-gaze')||f.class?.choices?.invocations?.includes('ghostly-gaze')))
+   add('invocation:ghostly-gaze','ghostly-gaze',{uses:1,recovery:'short-or-long-rest'});
+  if(character.classId==='warlock'&&character.level>=5&&[...(f.feats||[]).map(x=>x.invocation),...(f.class?.choices?.invocations||[])].includes('undying-servitude'))
+   add('invocation:undying-servitude','undying-servitude',{uses:1,recovery:'long-rest'});
+  if(character.classId==='warlock'&&character.level>=9&&f.class?.choices?.pact==='tome'&&
+   (f.feats?.some(x=>x.invocation==='gift-of-the-protectors')||f.class?.choices?.invocations?.includes('gift-of-the-protectors')))
+   add('invocation:gift-of-the-protectors','gift-of-the-protectors',{uses:1,recovery:'long-rest'});
+  if(character.classId==='warlock'&&character.level>=3&&f.class?.choices?.pact==='talisman'){
+   const pb=Math.ceil(character.level/4)+1;
+   add('class:talisman-checks','talisman-checks',{uses:pb,recovery:'long-rest'});
+   if(character.level>=12&&(f.feats?.some(x=>x.invocation==='bond-of-the-talisman')||f.class?.choices?.invocations?.includes('bond-of-the-talisman')))
+    add('invocation:bond-of-the-talisman','bond-of-the-talisman',{uses:pb,recovery:'long-rest'});
+   if(character.level>=7&&(f.feats?.some(x=>x.invocation==='protection-of-the-talisman')||f.class?.choices?.invocations?.includes('protection-of-the-talisman')))
+    add('invocation:protection-of-the-talisman','protection-of-the-talisman',{uses:pb,recovery:'long-rest'});
+  }
   const cls=f.class,l=character.level,mod=id=>Math.floor((character.abilities[id]-10)/2),resource=(id,uses,recovery='long-rest')=>add('class:'+id,id,{uses,recovery});
   for(const [n,uses]of Object.entries(character.spellcasting?.slots||{}))add('class:slot:'+n,'spell-slot-'+n,{uses,recovery:character.spellcasting.recovery||'long-rest'});
   if(cls){const sp=cls.specific||{},optional=cls.choices?.optionalFeatures||[];
@@ -30,6 +48,7 @@
    if(cls.classId==='sorcerer'&&l>=2)resource('sorcery-points',sp.sorcery_points);
    if(cls.classId==='wizard')resource('arcane-recovery',1);
    if(cls.classId==='artificer'&&l>=7)resource('flash-of-genius',Math.max(1,mod('int')));
+   if(cls.classId==='warlock'&&cls.subclassId==='hexblade')resource('hexblade-curse',1,'short-or-long-rest');
    if(cls.subclassId==='celestial')resource('healing-light',l+1);
    if(cls.subclassId==='peace')resource('emboldening-bond',2+Math.floor((l-1)/4));
    if(cls.subclassId==='wild-magic-sorcerer')resource('tides-of-chaos',1);

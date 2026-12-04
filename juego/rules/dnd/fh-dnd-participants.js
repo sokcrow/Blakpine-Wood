@@ -35,7 +35,7 @@
    return Number.isInteger(ft)&&ft>0&&ft<=60?[{id:a.id,label,reach:ft}]:[];
   });
  }
- function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune,chooseManeuver}={}){
+ function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune,chooseManeuver,fliesInRange}={}){
   if(s.creatureTurns||!ids(s).some(k=>s.actors[k].hp>0)||s.player.hp<=0||s.player.classId==='unassigned')
    fail('DND_PARTICIPANT_TURNS');
   const riding=riderMount(s),controlled=riding?.mode==='controlled'?riding.id:null;
@@ -58,8 +58,13 @@
    order.splice(z+1,0,controlled);
    if(initiative){const pc=initiative[z];initiative.splice(z+1,0,{id:controlled,roll:pc.roll,modifier:pc.modifier,alert:pc.alert,total:pc.total,mountInitiative:true});}
   }
-  const next=E.turn(basis,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order});
+  const next=E.turn(basis,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order,fliesInRange,random});
   const protectedByAlert=surprise&&has(s.player,'alert')&&!s.player.conditions?.includes('unconscious');
+  next.creatureTurns.startedAtRevision=s.revision;
+  for(const id of next.creatureTurns.order){
+   const a=id==='player'?next.player:next.actors[id],t=a?.tombOfLevistus;
+   if(Number.isFinite(t?.endMinute)){delete t.endMinute;t.endRound=next.creatureTurns.round;}
+  }
   if(initiative)next.creatureTurns.initiative=initiative;
   if(surprise&&!protectedByAlert)next.creatureTurns.surprised=['player'];
   if(protectedByAlert)next.creatureTurns.alertPreventedSurprise=true;
@@ -288,7 +293,7 @@
   n.actors[id].conditions=n.actors[id].conditions.filter(c=>c!=='prone');
   n.creatureTurns.practiceMovedFt=(t.practiceMovedFt||0)+cost;n.revision++;return n;
  }
- function shieldCheck(s,{dc,amount,type,onlyYou=false,half=false,random=Math.random,chooseReaction,chooseEndurance,chooseFade,chooseLuck,now}={}){
+ function shieldCheck(s,{dc,amount,type,onlyYou=false,half=false,random=Math.random,chooseReaction,chooseEndurance,chooseFade,chooseLuck,now,chooseTomb}={}){
   if(!B.validState(s)||!shield(s.player)||s.player.hp<=0||!Number.isInteger(dc)||dc<1||dc>30||
    !Number.isInteger(amount)||amount<0||amount>1000)fail('DND_SHIELD');
   const n=JSON.parse(JSON.stringify(s)),bonusModifier=onlyYou?2:0;
@@ -296,7 +301,7 @@
   let damage=save.success?(half?Math.floor(amount/2):0):amount;
   const blocked=save.success&&half&&damage>0&&E.canReact(n,'player')&&chooseReaction?.()===true;
   if(blocked){n.creatureTurns.reactionsUsed=[...(n.creatureTurns.reactionsUsed||[]),'player'];damage=0;}
-  const result=B.resolveDamage(n.player,[{type,amount:damage}],{random,chooseEndurance,chooseLuck});
+  const result=B.resolveTurnDamage(n,'player',[{type,amount:damage}],{random,chooseEndurance,chooseLuck,chooseTomb});
   B.copyDamageResult(n.player,result);B.tryFade(n,'player',result.damage,{chooseFade,now});n.revision++;
   return {state:n,save,extra:bonusModifier,blocked,damage:result.damage,survival:result.survival};
  }
@@ -325,7 +330,7 @@
   if(!paid)fail('DND_HEALER_GOLD');
   const n=JSON.parse(JSON.stringify(s));n.player.inventory.coins=paid;n.healerKitUses=healerUses(s)+10;n.revision++;return n;
  }
- function useKit(s,id,mode,{inReach=false,aliveAtZero=false,random=Math.random}={}){
+ function useKit(s,id,mode,{inReach=false,aliveAtZero=false,random=Math.random,maximizeHealingDice=false}={}){
   const a=id==='player'?s.player:participant(s,id),canHeal=mode==='heal',inCombat=!!s.creatureTurns;
   if(!B.validState(s)||!has(s.player,'healer')||!canFight(s.player)||!a||!inReach||!healerUses(s)||
    (inCombat&&!E.ownActionAvailable(s,'player'))||!['first-aid','heal'].includes(mode)||
@@ -334,7 +339,7 @@
   const hd=id==='player'?a.hitDice?.total:parseInt(D.monsters[a.bestiaryId]?.hitDice,10);
   if(canHeal&&!(hd>0))fail('DND_HEALER');
   const n=JSON.parse(JSON.stringify(s)),target=id==='player'?n.player:n.actors[id],
-   rolled=canHeal?B.rollDie(6,random):null,amount=canHeal?rolled+4+hd:1;
+   rolled=canHeal?(id==='player'&&maximizeHealingDice===true?6:B.rollDie(6,random)):null,amount=canHeal?rolled+4+hd:1;
   const heal=globalThis.FHDndCreatureTraits||(typeof module==='object'&&module.exports?require('./fh-dnd-creature-traits'):null);
   if(heal?.mayHeal(target)!==false)target.hp=Math.min(target.maxHp,target.hp+amount);
   if(target.hp>0&&a.hp===0){
