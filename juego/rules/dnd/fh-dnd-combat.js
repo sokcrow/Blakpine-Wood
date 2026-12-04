@@ -167,7 +167,11 @@
    !t.reactionsUsed?.includes('player')&&!t.surprised?.includes('player')&&
    !p.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c));
  }
- function isBonusWeaponAttack(mode){return mode==='polearm-butt'||isGreatWeaponBonus(mode)||isHandBonus(mode);}
+ function chargerReady(actor,s){
+  return hasFeat(actor,'charger')&&s?.creatureTurns?.dashAction===true&&bonusActionAvailable(s,'player');
+ }
+ const chargeRun=s=>(s?.creatureTurns?.tacticalMovement?.straight||0)>=10-1e-6;
+ function isBonusWeaponAttack(mode){return mode==='polearm-butt'||mode==='charger-hit'||isGreatWeaponBonus(mode)||isHandBonus(mode);}
  function canGreatWeaponFollowup(actor,state){
   return !!activeMeleeWeapon(actor)&&hasFeat(actor,'great-weapon-master')&&
    bonusActionAvailable(state,'player')&&state.creatureTurns.greatWeaponFollowup===true;
@@ -204,6 +208,13 @@
  }
  function baseAttackProfile(actor,{attackMode,state}={}){
   if(actor?.activeAttackId==='dragon-claws'&&!sheet.dragonClawsExtended(actor))throw Error('DND_ATTACK_INVALID');
+  if(attackMode==='charger-hit'){
+   const w=actor.attacks?.find(x=>x.id===actor.activeAttackId);
+   if(!sheet.valid(actor)||!chargerReady(actor,state)||!w||sheet.rangedAttack(w)||w.rangeFt>10||
+    arms?.canUse(actor,w)===false)throw Error('DND_CHARGER');
+   const base=sheet.attack(actor);
+   return chargeRun(state)?{...base,damageBonus:base.damageBonus+5}:base;
+  }
   if(attackMode==='orcish-reaction'){
    if(!sheet.valid(actor)||!canOrcReply(state))throw Error('DND_REACTION_UNAVAILABLE');
    const w=actor.attacks.find(w=>w.id===actor.activeAttackId);
@@ -508,5 +519,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,afterFearDamage,invisible,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });
