@@ -30,6 +30,14 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    if(fire){const q=b.progression.choices;if(!q.cantrips.includes('fire-bolt'))q.cantrips[0]='fire-bolt';q.prepared.push(q.spellbook.find(x=>!q.prepared.includes(x)));}
    b.progression.advancements[4]={kind:'feat',feat:{id,choices:{ability:fire?'int':'dex'}}};
    const setup=await page.evaluate(({b,map})=>{
+    // Observador de prueba de la escena real: sólo expone lecturas de variables
+    // del cierre del motor, sin modificar luz, materiales ni estado de juego.
+    const adapter=window.FHMultimodeSaveHook;
+    window.FHMultimodeSaveHook={...adapter,patch(...args){
+     const html=adapter.patch(...args),anchor='window.ForestHorrorGame={source:';
+     if(html.split(anchor).length!==2)throw Error('Falta el límite del observador visual');
+     return html.replace(anchor,'window.__readDndVisuals=()=>({sight:sightParameters(),lamp:roomDynamicLights.at(-1).distance,opacity:heroMaterial.opacity});\n'+anchor);
+    }};
     const p=FHDndCreatorModel.create(b,FH_DND_RULES_TEXT).character;
     FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
     const floor=map.floors[0],spawn=floor.items.find(x=>x.type==='spawn');
@@ -100,16 +108,16 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     assert.ok(s.player.phlegethos);
     const lit=await body.evaluate(()=>[30,31,60,61].map(n=>FHDndCombat.lightAt(window.ForestHorrorGame.gameState.dnd.player,n)));
     assert.deepEqual(lit,['bright','dim','dim','none']);
-    assert.deepEqual(await body.evaluate(()=>{const p=sightParameters();return [p.base,p.dim];}),[9.144,18.288]);
+    assert.deepEqual(await body.evaluate(()=>{const p=window.__readDndVisuals().sight;return [p.base,p.dim];}),[9.144,18.288]);
     await frame.locator('body').evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    assert.equal(await body.evaluate(()=>roomDynamicLights.at(-1).distance),18.288);
+    assert.equal(await body.evaluate(()=>window.__readDndVisuals().lamp),18.288);
     await pass.scrollIntoViewIfNeeded();await click(pass);
     await monsterAttack([.9,0,0,.99]);
     s=await dnd();assert.equal(s.lastEncounterAction.phlegethos.damage,4);
     assert.equal(before.actors['map-creature-1'].hp-s.actors['map-creature-1'].hp,11);
     await click(pass);assert.ok((await dnd()).player.phlegethos);
     await click(pass);assert.equal((await dnd()).player.phlegethos,undefined);
-    assert.equal(await body.evaluate(()=>sightParameters().phlegethosRange||null),null);
+    assert.equal(await body.evaluate(()=>window.__readDndVisuals().sight.phlegethosRange||null),null);
     assert.deepEqual(events.map(x=>x.split(':')[0]),['Llamas de Phlegethos']);
    }else{
     await click(pass);
@@ -120,7 +128,7 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     assert.ok(s.creatureTurns.reactionsUsed.includes('player'));
     await frame.getByText(/Invisible \(Desvanecerse\)/).waitFor();
     await frame.locator('body').evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    assert.equal(await body.evaluate(()=>heroMaterial.opacity),.43);
+    assert.equal(await body.evaluate(()=>window.__readDndVisuals().opacity),.43);
     await click(pass);
     assert.ok((await dnd()).player.fadeAway);
     await rolls([0,.9,0]);await click(attack);
