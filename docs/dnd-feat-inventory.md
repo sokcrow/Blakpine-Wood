@@ -23,7 +23,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Sanador (`healer`) | Ficha y requisitos | Cargos de equipo, estabilizar con 1 PG y curación con límite por objetivo. |
 | Experto en armaduras pesadas (`heavily-armored`) | +1 FUE y competencia en pesada | Verificada al subir de nivel y en 3D local: cota de malla y requisito de competencia media. |
 | Maestro de armaduras pesadas (`heavy-armor-master`) | +1 FUE y reducción de 3 en daño contundente, perforante o cortante de ataques no mágicos con armadura pesada | El daño ambiental, los conjuros y los ataques mágicos no obtienen la reducción. |
-| Líder inspirador (`inspiring-leader`) | Requisito CAR 13 | Duración, aliados, PG temporales y límite de beneficio por descanso para cada objetivo. |
+| Líder inspirador (`inspiring-leader`) | CAR 13, 10 min, hasta seis amistosos a 30 ft, PG temporales igual a nivel + CAR | Verificada en partida local; requisitos narrativos confirmados por el DM y límite independiente por descanso. |
 | Mente aguda (`keen-mind`) | +1 INT, norte relativo a la vista, próximos amanecer/ocaso y registro del último mes | Verificada en 3D local. El DM define el norte del plano; los horarios salen del ciclo de iluminación de la partida. |
 | Experto en armaduras ligeras (`lightly-armored`) | +1 FUE/DES y competencia ligera | Verificada al subir de nivel y en 3D local: cuero, sin escudo. |
 | Lingüista (`linguist`) | +1 INT y tres idiomas; creación, registro y resolución de cifrados en la mesa local | El DM confirma enseñanza o magia. No se comparte el original entre navegadores ni se sincroniza con campaña online. |
@@ -56,7 +56,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Dote | Implementado | Pendiente o alcance |
 | --- | --- | --- |
 | Iniciado artífice (`artificer-initiate`) | Herramienta, truco, conjuro y saldo de INT | Usar herramienta elegida como foco en los conjuros compatibles; efectos complejos. |
-| Chef (`chef`) | +1 CON/SAB y útiles de cocina | Descanso con dados de golpe y preparación/consumo/expiración de bocados que dan PG temporales. |
+| Chef (`chef`) | +1 CON/SAB, útiles de cocina, comida de descanso corto y bocados temporales | Verificada en partida local con DG, curación, acción adicional y caducidad en el reloj de la partida. |
 | Triturador (`crusher`) | +1 FUE/CON; desplazamiento opcional de 5 ft y ventaja al atacar al objetivo tras un crítico contundente | Verificada en partida local 3D con criatura de mapa, posiciones y alcance reales. |
 | Adepto sobrenatural (`eldritch-adept`) | Invocaciones básicas, ciertos conjuros y proficiencias registrados | Invocaciones ligadas a requisitos y efectos de visión/lectura/concentración; sustitución al subir. |
 | Toque feérico (`fey-touched`) | +1 mental, conjuros y saldos independientes | Paso brumoso y otros efectos que necesiten objetivo o posición. |
