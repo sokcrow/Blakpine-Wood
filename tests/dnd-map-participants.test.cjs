@@ -106,3 +106,28 @@ test('Segunda oportunidad se recupera al iniciar combate del mapa, no al pasar d
  a.equal(left(rearmed),0);a.ok(E.canReact(rearmed,'player'));
  for(const rest of ['short-rest','long-rest'])a.equal(left({player:C.recover(rearmed.player,rest)}),1);
 });
+test('Centinela: represalia después del ataque, sin frenar al atacante, sólo contra otro blanco a 5 ft',()=>{
+ const p=S.createPilot();p.features.feats=[{id:'sentinel'}];
+ const enemyAt=other,friendAt={...other,x:4.524};
+ const prep=M.place(B.initialState(p),{id:'ogre',species:'ogre',relation:'hostile',position:enemyAt},world);
+ const s=M.start(M.place(prep,{id:'goblin',species:'goblin',relation:'ally',position:friendAt},world),'start');
+ const ended=E.turn(s,{phase:'end',revision:s.revision,id:'end'});
+ const started=E.turn(ended,{phase:'start',revision:ended.revision,id:'start-ogre'});
+ const queue=[.85,0,0];
+ const base=E.strike(started,{actorId:'ogre',targetId:'goblin',actionId:'action-0',revision:started.revision,id:'attack'},
+  {confirmed:true,random:()=>queue.shift()});
+ a.equal(base.actors.goblin.hp,1);a.equal(base.actors.ogre.hp,59);
+ const options={origin:position,canSee:()=>true,choose:()=>true,random:(()=>{const dice=[.85,0];return ()=>dice.shift();})()};
+ for(const variant of [
+  {...options,origin:{...position,z:0}},{...options,choose:()=>false},{...options,canSee:()=>false}
+ ])a.equal(E.sentinelRetaliation(base,variant),base);
+ a.equal(E.sentinelRetaliation({...base,lastEncounterAction:{...base.lastEncounterAction,targetId:'player'}},options).lastEncounterAction.sentinelRetaliation,undefined);
+ const protectedTarget={...base,actors:{...base.actors,goblin:{...base.actors.goblin,features:{feats:[{id:'sentinel'}]}}}};
+ a.equal(E.sentinelRetaliation(protectedTarget,options),protectedTarget);
+ const result=E.sentinelRetaliation(base,options);
+ a.equal(result.actors.goblin.hp,1);a.equal(result.actors.ogre.hp,55);
+ a.equal(result.lastEncounterAction.sentinelRetaliation.hit,true);
+ a.equal(result.creatureTurns.practiceStopped,undefined);
+ a.ok(!E.canReact(result,'player'));
+ a.equal(E.sentinelRetaliation(result,options),result);
+});
