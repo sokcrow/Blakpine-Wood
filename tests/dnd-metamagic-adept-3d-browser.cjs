@@ -42,6 +42,7 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     b.progression.choices.metamagic=['distant','quickened'];
     b.progression.choices.spells=['magic-missile','burning-hands','sleep','shield','invisibility'];
    }else{
+    b.shield=false;
     if(!b.progression.choices.prepared.includes('cure-wounds'))b.progression.choices.prepared[0]='cure-wounds';
     if(!b.progression.choices.cantrips.includes('sacred-flame'))b.progression.choices.cantrips[0]='sacred-flame';
    }
