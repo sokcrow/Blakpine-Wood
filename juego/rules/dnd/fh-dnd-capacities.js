@@ -33,6 +33,7 @@
    if(cls.classId==='sorcerer'&&l>=2)resource('sorcery-points',sp.sorcery_points);
    if(cls.classId==='wizard')resource('arcane-recovery',1);
    if(cls.classId==='artificer'&&l>=7)resource('flash-of-genius',Math.max(1,mod('int')));
+   if(cls.classId==='warlock'&&cls.subclassId==='hexblade')resource('hexblade-curse',1,'short-or-long-rest');
    if(cls.subclassId==='celestial')resource('healing-light',l+1);
    if(cls.subclassId==='peace')resource('emboldening-bond',2+Math.floor((l-1)/4));
    if(cls.subclassId==='wild-magic-sorcerer')resource('tides-of-chaos',1);

@@ -24,19 +24,20 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb',gift=mode==='gift'||mode==='gift-control',nativeHex=mode.startsWith('hex-'),hex=nativeHex||mode==='maddening'||mode==='relentless',enabled=mode==='gunner';
-   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift||hex?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift||hex?8:5);b.name='Últimas dotes · '+mode;b.shield=false;
+   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb',gift=mode==='gift'||mode==='gift-control',nativeHex=mode.startsWith('hex-'),bladeHex=mode.startsWith('blade-'),hex=nativeHex||bladeHex||mode==='maddening'||mode==='relentless',enabled=mode==='gunner';
+   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift||hex?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift||hex?8:5,bladeHex?'hexblade':null);b.name='Últimas dotes · '+mode;b.shield=false;
    if(lance){
     b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
     b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'lance-of-lethargy'}}};
    }else if(hex){
     b.abilities.cha=16;b.method='custom';b.customNote='Invocaciones de maldición';
-    if(!nativeHex)b.progression.choices.invocations[b.progression.choices.invocations.length-1]='sign-of-ill-omen';
+    if(bladeHex)b.progression.subclassId='hexblade';
+    else if(!nativeHex)b.progression.choices.invocations[b.progression.choices.invocations.length-1]='sign-of-ill-omen';
     else{
      if(!b.progression.choices.spells.includes('hex'))b.progression.choices.spells[0]='hex';
      if(!b.progression.choices.cantrips.includes('eldritch-blast'))b.progression.choices.cantrips[0]='eldritch-blast';
     }
-    b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:mode.replace(/^hex-/,'')+'-hex'}}};
+    b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:mode.replace(/^(?:hex|blade)-/,'')+'-hex'}}};
    }else if(gift){
     b.progression.choices.pact='chain';
     b.progression.advancements[4]={kind:'feat',feat:{id:'magic-initiate',choices:{magicClass:'cleric',cantrips:['sacred-flame','thaumaturgy'],spell:'cure-wounds'}}};
@@ -107,16 +108,29 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     await place('ogre','hostile',['derecha'],5);
     await click(button('Rondas'));
     const magic=frame.locator('.dnd-scene-magic');
-    await open(magic);
-    await magic.getByLabel('Conjuro de dote').selectOption(nativeHex?'class|hex':'invocation:sign-of-ill-omen|bestow-curse');
-    await magic.getByLabel('Participante o blanco').selectOption('map-creature-1');
-    await magic.getByRole('checkbox',{name:'Confirmo los componentes requeridos',exact:true}).check();
-    dialogQueue.push(nativeHex?'5':'2');await rolls([0]);await click(button('Lanzar magia de dote'));
-    const old=await dnd(),foe='map-creature-1',readPos=()=>body.evaluate(()=>ForestHorrorGame.gameState.player);
-    assert.ok(old.actors[foe].warlockEffects?.[nativeHex?'hex':'bestow-curse'],JSON.stringify({events,spell:old.lastSpell,message:await magic.getByRole('status').innerText()}));
+    const foe='map-creature-1',readPos=()=>body.evaluate(()=>ForestHorrorGame.gameState.player);
+    if(bladeHex){
+     const panel=frame.locator('.dnd-invocation-senses');await open(panel);
+     await panel.getByLabel('Criatura para invocación').selectOption(foe);
+     await click(button('Maldecir con la Espada Maldita (acción adicional)'));
+    }else{
+     await open(magic);
+     await magic.getByLabel('Conjuro de dote').selectOption(nativeHex?'class|hex':'invocation:sign-of-ill-omen|bestow-curse');
+     await magic.getByLabel('Participante o blanco').selectOption(foe);
+     await magic.getByRole('checkbox',{name:'Confirmo los componentes requeridos',exact:true}).check();
+     dialogQueue.push(nativeHex?'5':'2');await rolls([0]);await click(button('Lanzar magia de dote'));
+    }
+    const old=await dnd(),name=bladeHex?'hexblade-curse':nativeHex?'hex':'bestow-curse';
+    assert.ok(old.actors[foe].warlockEffects?.[name],JSON.stringify({events,spell:old.lastSpell}));
     if(nativeHex){
      assert.equal(old.actors[foe].warlockEffects.hex.ability,'wis');
      assert.equal(old.lastSpell.scene.duration,480);
+    }
+    if(bladeHex){
+     assert.equal(old.player.spellcasting.concentration,null);
+     assert.equal(old.player.features.capacityUses['class:hexblade-curse'],1);
+    }
+    if(nativeHex||bladeHex){
      const pass=frame.getByRole('button',{name:/Cerrar ronda/});
      await click(pass);await click(pass);
     }
@@ -142,8 +156,8 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     }
     const n=await dnd();
     assert.ok(n.creatureTurns.bonusActionsUsed.includes('player'));
-    assert.equal(n.player.features.capacityUses['class:slot:4'],1);
-    console.log('Invocación:',mode,nativeHex?'sobre Maleficio real:':'sobre Signo de mal agüero real:',JSON.stringify(n.lastHexInvocation),mobile?'844x390':'1280x720');return;
+    assert.equal(n.player.features.capacityUses['class:slot:4']??0,bladeHex?0:1);
+    console.log('Invocación:',mode,bladeHex?'sobre Espada Maldita real:':nativeHex?'sobre Maleficio real:':'sobre Signo de mal agüero real:',JSON.stringify(n.lastHexInvocation),mobile?'844x390':'1280x720');return;
    }
    if(gift){
     assert.equal((await dnd()).player.hp,1,'fixture: PG iniciales');

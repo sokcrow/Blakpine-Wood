@@ -126,6 +126,10 @@
   const e=target?.warlockEffects?.hex,c=actor?.spellcasting?.concentration;
   return !!(e&&e.owner===id&&actor.hp>0&&c?.spellId==='hex'&&c.actionId===e.actionId);
  };
+ const hexblade=(target,actor,id='player')=>actor?.classId==='warlock'&&actor.features?.class?.subclassId==='hexblade'&&actor.hp>0&&
+  !actor.conditions?.some(c=>['incapacitated','unconscious','paralyzed','stunned','petrified'].includes(c))&&target?.warlockEffects?.['hexblade-curse']?.owner===id;
+ const hexbladeDamage=(target,actor,id)=>hexblade(target,actor,id)?rules.proficiency(actor.level):0;
+ const attackCritical=(target,actor,id,roll)=>roll===20||roll===19&&hexblade(target,actor,id);
  const freedomOfMovement=a=>hasWarlockEffect(a,'freedom-of-movement');
  const aquaticAdaptation=a=>a?.warlockEffects?.['alter-self']?.form==='aquatic';
  const swimsAtWalkSpeed=a=>a?.features?.feats?.some(f=>f.invocation==='gift-of-the-depths')===true||aquaticAdaptation(a);
@@ -626,8 +630,8 @@
   return Array.isArray(values)&&values.length===number&&values.every(n=>integer(n,1,sides));
  }
  const paralyzedCritical=(target,hit,distance=target?.attackDistance)=>hit===true&&target?.conditions?.includes('paralyzed')===true&&Number.isFinite(distance)&&distance<=5+1e-8;
- function attackHits(profile,target,roll){
-  return target.attackCover!=='full'&&rules.d20Success({roll,modifier:profile.attackBonus,dc:armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover),attack:true,strictArmorClass:true});
+ function attackHits(profile,target,roll,actor,id){
+  return target.attackCover!=='full'&&(attackCritical(target,actor,id,roll)||rules.d20Success({roll,modifier:profile.attackBonus,dc:armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover),attack:true,strictArmorClass:true}));
  }
  const piercerCritical=(actor,profile,critical)=>critical&&profile.damageType==='piercing'&&hasFeat(actor,'piercer');
  function canRerollPiercer(actor,profile,state,actorKey){
@@ -695,9 +699,7 @@
   if(intent.actor.kind==='player'&&arms?.managed(actor)&&!arms.fireAllowed(actor,actor.attacks.find(w=>w.id===profile.id)))throw Error('DND_CROSSBOW_UNAVAILABLE');
   const roll=intent.dice.hit;
   const damage=intent.dice.damage,critical=intent.dice.criticalDamage;
-  if(!integer(roll,1,20)||!validRolls(damage,profile.damageCount,profile.damageDie)||
-   (roll===20?!validRolls(critical,profile.damageCount,profile.damageDie):
-    !Array.isArray(critical)||critical.length!==0))throw Error('DND_DICE_OUT_OF_RANGE');
+  if(!integer(roll,1,20)||!validRolls(damage,profile.damageCount,profile.damageDie))throw Error('DND_DICE_OUT_OF_RANGE');
   const flags=attackRollFlags(actor,target,{disadvantage:profile.disadvantage});
   const diceCount=attackRollCount(actor,flags,profile.ability);
   const index=intent.dice.elvenIndex,hitDice=intent.dice.hitRolls,luck=intent.dice.lucky,baseRoll=luck?.original??roll;
@@ -722,7 +724,9 @@
   const bane=intent.dice.bane??0;
   if(hasWarlockEffect(actor,'bane')?!integer(bane,1,4):bane!==0)throw Error('DND_DICE_OUT_OF_RANGE');
   const attackBonus=profile.attackBonus+(precision?.face||0)-bane,total=roll+attackBonus;
-  const hit=attackHits({...profile,attackBonus},target,roll),crit=roll===20||paralyzedCritical(target,hit),actorKey=intent.actor.kind==='player'?'player':intent.actor.id;
+  const actorKey=intent.actor.kind==='player'?'player':intent.actor.id,hit=attackHits({...profile,attackBonus},target,roll,actor,actorKey),
+   crit=hit&&(attackCritical(target,actor,actorKey,roll)||paralyzedCritical(target,hit));
+  if(crit?!validRolls(critical,profile.damageCount,profile.damageDie):!Array.isArray(critical)||critical.length!==0)throw Error('DND_DICE_OUT_OF_RANGE');
   if(maneuver!==undefined&&(!hit||prep||feint||precision!==undefined||!plain(maneuver)||!integer(maneuver.face,1,6)||
     !['str','dex'].includes(maneuver.ability)||!hitManeuvers(actor,state,target,profile).some(x=>x.key===maneuver.key&&x.id===maneuver.id)||
     (crit&&maneuver.id!=='sweeping-attack'?!integer(maneuver.criticalFace,1,6):maneuver.criticalFace!==undefined)))throw Error('DND_MANEUVER');
@@ -748,7 +752,7 @@
   if(fury!==undefined&&crit)base.push(profile.damageDie);
   // El dado de Perforador nunca aumenta la parte base maximizada del crítico.
   const extras=maneuver&&maneuver.id!=='sweeping-attack'?(crit?[maneuver.face,maneuver.criticalFace]:[maneuver.face]):feint&&hit?[feint.face]:prep&&hit?[prep.face]:[];
-  const raw=hit?Math.max(0,[...base,...rolled,...extras].reduce((n,x)=>n+x,profile.damageBonus)):0;
+  const raw=hit?Math.max(0,[...base,...rolled,...extras].reduce((n,x)=>n+x,profile.damageBonus+hexbladeDamage(target,actor,actorKey))):0;
   let amount=mitigateDamage(target,raw,profile.damageType,{attack:true,magical:profile.magical===true,
    ignoreResistance:profile.damageType==='poison'&&hasFeat(actor,'poisoner')});
   const drink=hit&&actor.pactWeaponId===profile.id&&
@@ -770,7 +774,7 @@
    damageRolls:[...base,...rolled,...extras],...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(bane?{bane}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,...(overkill!==null?{overkill}:{}),...(drink?{pactNecrotic:necrotic}:{}),...(cursed?{curseNecrotic:curse}:{}),...(hexed?{hexNecrotic}:{}),damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
- return Object.freeze({endTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
+ return Object.freeze({endTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
   validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

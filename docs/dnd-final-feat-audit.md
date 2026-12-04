@@ -27,6 +27,8 @@ node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ maddening
 DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ relentless
 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ hex-maddening
 DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ hex-relentless
+node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ blade-maddening
+DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ blade-relentless
 node --test --test-concurrency=2 tests/dnd-*.test.cjs
 ```
 
@@ -49,9 +51,11 @@ node --test --test-concurrency=2 tests/dnd-*.test.cjs
 
 | Las dos invocaciones con Maleficio 2014 | Brujo 8 que conoce Maleficio y no necesita Signo de mal agüero. Lanza Maleficio sobre un ogro visible, elige SAB y gasta un espacio de nivel 4. La concentración se registra por 8 h. Pasa al siguiente turno del brujo y usa la invocación: 3 PG psíquicos a cada blanco elegido en el recorrido enloquecedor; en el implacable, rechazo sin coste de la casilla ocupada y salto de 10 ft a una libre. Los controles de reglas verifican el traslado de la marca después de caer a 0 PG, sin volver a gastar espacio, y que el daño necrótico extra exige un impacto con tirada de ataque. |
 
+| Las dos invocaciones con la Maldición de la Espada Maldita | Un brujo de la subclase Espada Maldita inicia la maldición con acción adicional, a 30 ft, un minuto, sin concentración ni espacio. Al turno siguiente, enloquecedora causa 3 PG al ogro y a otro blanco elegido; implacable rechaza la casilla ocupada y mueve 10 ft sólo al brujo. Pruebas de reglas: daño de competencia, crítico de 19 sólo al blanco maldito, curación al caer la criatura de mapa y traslado de nivel 14 en vez de curar. |
+
 ## Qué falta cotejar e implementar
 
-- **Xanathar:** Aspect of the Moon y Ghostly Gaze no tienen recorrido certificado en Blakpine. Maddening Hex y Relentless Hex tienen recorrido con Maleficio (Hex) y Signo de mal agüero; falta conectarlas a la Maldición de la Espada Maldita.
+- **Xanathar:** Aspect of the Moon y Ghostly Gaze no tienen recorrido certificado en Blakpine. Maddening Hex y Relentless Hex tienen recorridos con Maleficio (Hex), Signo de mal agüero y Maldición de la Espada Maldita.
 - **Don de los que viven eternamente:** dados de golpe y Curar heridas tienen recorridos reproducibles. Kit de sanador, comida de Chef y Fortaleza enana están conectados al mismo criterio; no se certifican pociones, curación adjudicada manualmente ni distancia entre pisos.
 - **Flujos fuera de Rondas:** la reacción de Tumba se ofrece en el daño tipado conectado y con un turno activo. No se certifican daños al azar de la exploración sin turno.
 - **Bordes acuáticos:** el plano del DM no introduce buceo vertical, asfixia automática ni la matriz de ataques bajo el agua. Escape del embaucador todavía no certifica la parte de ataques bajo el agua.
@@ -67,3 +71,5 @@ Don de los que viven eternamente: [ficha de D&D Beyond con la regla de Xanathar 
 Maldiciones: [ficha de D&D Beyond con las dos invocaciones de Xanathar (p. 57)](https://www.dndbeyond.com/sheet-pdfs/CrazyGods3600_108049416.pdf#page=2).
 
 Maleficio 2014: [guía editorial de D&D Beyond de 2018](https://www.dndbeyond.com/posts/392-warlock-101-a-beginners-guide-to-eldritch-might) (concentración y nuevo blanco si cae el anterior) y [guía editorial de 2023](https://www.dndbeyond.com/posts/1487-warlock-201-the-best-spells-for-warlocks) (impacto y desventaja en pruebas, no en salvaciones). El enlace al conjuro Legacy dirige a la tienda fuera de una cuenta con acceso. No se tomó la duración de 2.º nivel de la versión 2024.
+
+Espada Maldita: [ficha D&D Beyond con la Maldición (XGtE p. 55)](https://www.dndbeyond.com/sheet-pdfs/CrazyGods3600_108049416.pdf#page=2) y [Maestro de maldiciones (XGtE p. 56)](https://www.dndbeyond.com/sheet-pdfs/caineporter_37326068.pdf#page=3). Esta entrega no certifica los demás rasgos del patrón.

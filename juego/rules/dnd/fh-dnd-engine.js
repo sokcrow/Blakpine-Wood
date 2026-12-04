@@ -77,14 +77,18 @@
   const maximizeHealingDice=()=>globalThis.FHDndSpellActions?.livingGift(state,player())===true;
   const restEligible=()=>!closed&&!state.creatureTurns&&time?.view().mode!=='rounds'&&state.player.classId!=='unassigned'&&state.player.hp>0;
  const hitDieWindow=()=>restEligible()&&restWindow!==null&&restWindow.revision===state.revision&&restWindow.minute===readMinute();
- function commitRest(next,{opening=false,spent=false,support}={}){
-  const priorPlayer=state.player,priorRevision=state.revision,priorWindow=restWindow,priorSupport=state.partySupport;
+ function commitRest(next,{opening=false,spent=false,support,expireHexblade=false}={}){
+  const priorPlayer=state.player,priorRevision=state.revision,priorWindow=restWindow,priorSupport=state.partySupport,priorActors=state.actors;
   try{
    state.player=next;state.revision++;
+   if(expireHexblade&&Object.values(state.actors).some(a=>a.warlockEffects?.['hexblade-curse'])){
+    state.actors=JSON.parse(JSON.stringify(state.actors));
+    globalThis.FHDndSpellActions?.syncHexblade(state,readMinute()+1);
+   }
    if(support!==undefined)state.partySupport=support;
    restWindow=opening?{revision:state.revision,minute:readMinute(),spent,mealUsed:spent&&priorWindow?.mealUsed===true}:null;
    save();
-  }catch(error){state.player=priorPlayer;state.revision=priorRevision;restWindow=priorWindow;if(priorSupport===undefined)delete state.partySupport;else state.partySupport=priorSupport;throw error;}
+  }catch(error){state.player=priorPlayer;state.revision=priorRevision;state.actors=priorActors;restWindow=priorWindow;if(priorSupport===undefined)delete state.partySupport;else state.partySupport=priorSupport;throw error;}
   updateHud();
  }
  const publicRolls=new Map();
@@ -339,7 +343,7 @@
    if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
-    for(const balance of balances){if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky','feat:martial-adept','feat:fighting-initiate','feat:metamagic-adept'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched|wood-elf-magic):/.test(balance.key))row.append(use);capacityDetails.append(row);}
+    for(const balance of balances){if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['class:hexblade-curse','feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky','feat:martial-adept','feat:fighting-initiate','feat:metamagic-adept'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched|wood-elf-magic):/.test(balance.key))row.append(use);capacityDetails.append(row);}
    }}
    let restDetails=null;
    if(FT&&capacities&&state.player.classId!=='unassigned'){
@@ -351,7 +355,7 @@
       if(!restEligible())return;
       try{const next=capacities.recover(state.player,kind);
        delete next.inspiredByLeader;delete next.healerTreated;
-       commitRest(kind==='long-rest'?combat.longRestVitals(next):next,{opening:kind==='short-rest'});
+       commitRest(kind==='long-rest'?combat.longRestVitals(next):next,{opening:kind==='short-rest',expireHexblade:true});
        notice(kind==='short-rest'?'Descanso corto confirmado. Podés gastar dados de golpe.':'Descanso largo confirmado.');
       }catch{notice(FT.storageError);}
      };
@@ -617,6 +621,7 @@
    combat.breakFade(state.player);combat.reveal(state.player,{ranged:sheet.rangedAttack(usedWeapon)||isThrow,hit:result.hit,targetId:id});combat.breakSpellVeil(state.player);combat.syncSpellVeil(state,readMinute());
    if(isThrow)arms.removeThrown(state,usedWeapon,target);
    if(poison)recordPoison(id,poison);
+   syncCurses(state,readMinute());
    state.revision++;
    time?.action();
    try{save();}catch(error){
@@ -861,6 +866,19 @@
     try{save();}catch{};notice('La montura cayó o se movió. El DM adjudica una casilla libre para el jinete derribado.',2500);
    }
   }
+  function syncCurses(next,now){
+   const M=globalThis.FHDndSpellActions;
+   const helped=M?.syncHexblade(next,now,{
+    origin:player(),canSee:teleportWorld?.canSee,
+    chooseTransfer:ids=>{
+     const view=doc?.defaultView,names=ids.map((id,i)=>(i+1)+' '+creatureLabel(next.actors[id]));
+     const answer=view?.prompt?.('Maestro de maldiciones: elige un nuevo blanco a 30 ft o cancela para recuperar PG. '+names.join(' · '),'');
+     const index=Number(answer);
+     return Number.isInteger(index)&&index>0?ids[index-1]:null;
+    },onHeal:hp=>notice('Maldición de la Espada Maldita: recuperas '+hp+' PG.',2400)
+   });
+   return M?.syncWarlockEffects(next,now)===true||helped===true;
+  }
   function commitCreature(next){if(closed)throw Error('DND_ENGINE_CLOSED');
    if(next.player.hp===0||next.player.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c)))delete next.player.cloakOfFlies;
    if(state.player.warlockShroud&&next.player.warlockShroud){
@@ -868,7 +886,7 @@
     if(state.lastSpell?.id!==next.lastSpell?.id||(!t?.actionsUsed?.includes('player')&&n?.actionsUsed?.includes('player'))||
        (!t?.reactionsUsed?.includes('player')&&n?.reactionsUsed?.includes('player')))delete next.player.warlockShroud;
    }
-   combat.syncSpellVeil(next,readMinute());globalThis.FHDndSpellActions?.syncWarlockEffects(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}
+   combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}
   function chooseLuck(info){
    const view=doc?.defaultView,dice=info.dice.join(' / ');
    if(info.phase==='race')return view?.confirm?.('Suerte de mediano ('+info.kind+'): '+dice+'. ¿Repetir un 1 natural? Debes conservar el nuevo dado.')===true;
@@ -2101,7 +2119,7 @@
   }
   function expireWoodMagic(){
    const now=readMinute(),M=globalThis.FHDndSpellActions;let changed=M?.expireInvocations(state,now)===true;
-   if(M?.syncWarlockEffects(state,now))changed=true;
+   if(syncCurses(state,now))changed=true;
    for(const actor of [state.player,...Object.values(state.actors)])if(actor.longstride&&actor.longstride.expires<=now){delete actor.longstride;changed=true;}
    const c=state.player.spellcasting?.concentration;
    if(['pass-without-trace','detect-magic','levitate'].includes(c?.spellId)&&c.expires<=now){state.player.spellcasting.concentration=null;changed=true;}
@@ -2512,7 +2530,8 @@
    if(!M)return null;
    const eyes=known('eyes-of-rune-keeper'),gaze=known('gaze-of-two-minds'),sight=known('devils-sight'),witch=known('witch-sight'),chain=known('voice-of-the-chain-master'),shade=known('one-with-shadows'),blade=state.player.classId==='warlock'&&state.player.features?.class?.choices?.pact==='blade';
    const cloak=known('cloak-of-flies'),tomb=known('tomb-of-levistus'),gift=known('gift-of-the-ever-living-ones');
-   const maddening=known('maddening-hex'),relentless=known('relentless-hex'),curse=maddening||relentless;
+   const hexblade=state.player.classId==='warlock'&&state.player.features?.class?.subclassId==='hexblade';
+   const maddening=known('maddening-hex'),relentless=known('relentless-hex'),curse=maddening||relentless||hexblade;
    if(!eyes&&!gaze&&!sight&&!blade&&!witch&&!chain&&!shade&&!cloak&&!tomb&&!gift&&!curse)return null;
    const el=(tag,copy)=>{const n=doc.createElement(tag);if(copy)n.textContent=copy;return n;};
    const field=(copy,n)=>{const l=el('label',copy);n.setAttribute('aria-label',copy);l.append(n);return l;};
@@ -2533,6 +2552,11 @@
     box.append(toggleFlies);
    }
    if(gaze||sight||witch||chain||gift||curse)box.append(field('Criatura para invocación',target));
+   if(hexblade)box.append(button('Maldecir con la Espada Maldita (acción adicional)',()=>{
+    const id=target.value,n=M.startHexblade(state,{id,origin:player(),now:readMinute()},{canSee:teleportWorld?.canSee});
+    commitCreature(n);if(!state.creatureTurns)time?.action();
+    return label(id)+' queda bajo Maldición de la Espada Maldita durante 1 minuto, sin concentración.';
+   }));
    if(curse){
     const prepare=(kind,id,options={})=>M.hexInvocation(state,{kind,id,now:readMinute(),origin:player(),...options},{
      canSee:(a,b)=>teleportWorld.canSee(a,b),
@@ -2541,7 +2565,7 @@
     });
     if(maddening)box.append(button('Maldición enloquecedora (acción adicional)',()=>{
      const id=target.value,anchor=M.hexAnchor(state,id,readMinute());
-     if(!anchor)return 'Elige una criatura bajo tu Maleficio o tu Signo de mal agüero.';
+     if(!anchor)return 'Elige una criatura con una de tus maldiciones activas.';
      const at=anchor.mapParticipant.position;
      const ids=['player',...mapIds().filter(k=>k!==id&&mapActor(k).hp>0)].filter(k=>
       participants.distance(at,k==='player'?player():mapActor(k).mapParticipant.position)<=5+1e-8);
@@ -2560,7 +2584,7 @@
      return n.lastHexInvocation.events.map(x=>(x.id==='player'?'Tú':label(x.id))+': '+x.damage+' PG psíquicos').join(' · ');
     }));
     if(relentless)box.append(button('Maldición implacable (acción adicional)',()=>{
-     const id=target.value;if(!M.hexAnchor(state,id,readMinute()))return 'Elige una criatura bajo tu Maleficio o tu Signo de mal agüero.';
+     const id=target.value;if(!M.hexAnchor(state,id,readMinute()))return 'Elige una criatura con una de tus maldiciones activas.';
      closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);
      closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,player,to=>{
       let n;
@@ -3193,7 +3217,7 @@
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{const spell=globalThis.FHDndSpellActions?.attackRange(next.player,next.lastSpell?.spellId);
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
     const cast=old.lastSpell?.id!==next.lastSpell?.id;
-    if(cast){motion?.resetStraight(next);repelFromEldritchBlast(next);}combat.syncSpellVeil(next,readMinute());globalThis.FHDndSpellActions?.syncWarlockEffects(next,readMinute());Object.assign(state,next);save();
+    if(cast){motion?.resetStraight(next);repelFromEldritchBlast(next);}combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());Object.assign(state,next);save();
     if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,readPlayerPosition:player,readMinute,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const mountPanel=mountRidingPanel(sidebar),fantasyGear=mountFantasyGear(sidebar),partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);

@@ -51,10 +51,10 @@
   const adeptOverride=choices.adeptInvocation;
   const canCastAt=at=>['eldritch-knight','arcane-trickster'].includes(sub?.id)&&at>=sub.minLevel;
   const resolveFeat=(selection,at,activeSkills=p.skillProficiencies)=>F.resolve(selection,{
-   race:p.features.race,classId:p.classId,level:at,hasSpellcasting:canCastAt(at),invocationChoices:choices,
+   race:p.features.race,classId:p.classId,level:at,hasSpellcasting:canCastAt(at),invocationChoices:{...choices,subclassId:sub?.id},
    armor:training(input,at),scores,skills:activeSkills,expertise:p.expertise,tools:p.tools,languages:p.languages});
   if(adeptOverride!=null){
-   if(typeof adeptOverride!=='string'||l<2||!F.invocationOptions(p.classId,l,choices).includes(adeptOverride)||
+   if(typeof adeptOverride!=='string'||l<2||!F.invocationOptions(p.classId,l,{...choices,subclassId:sub?.id}).includes(adeptOverride)||
       !feats.some(f=>f.id==='eldritch-adept')&&!Object.values(chosen).some(c=>c.kind==='feat'&&c.feat?.id==='eldritch-adept'))fail('DND_FEAT_CHOICES');
    const at=feats.findIndex(f=>f.id==='eldritch-adept');
    if(at>=0){

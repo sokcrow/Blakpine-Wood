@@ -176,10 +176,10 @@
   const reactor=next.player;
   const meleeActor=weapon.meleeThrown?{...reactor,attacks:reactor.attacks.map(a=>a.id===reactor.activeAttackId?{...a,ranged:false,rangeFt:5,longRangeFt:null}:a)}:reactor;
   const profile=B.attackProfile(meleeActor),roll=B.rollAttack(reactor,mover,{random,ability:profile.ability,chooseElven,chooseLuck,sourceSeen:seesInvisible(mover,weapon.reach),disadvantage:profile.disadvantage});
-  const picks=roll.roll!==1&&roll.roll!==20?B.superiority(reactor,'precision-attack'):[];
+  const picks=roll.roll!==1&&!B.attackCritical(mover,reactor,'player',roll.roll)?B.superiority(reactor,'precision-attack'):[];
   const key=picks.length?choosePrecision?.({roll:roll.roll,total:roll.roll+profile.attackBonus,sources:picks}):null;
   const precision=picks.some(x=>x.key===key)?B.spendManeuver(reactor,'precision-attack',{choose:()=>key,random}):null;
-  const hit=B.attackHits(precision?{...profile,attackBonus:profile.attackBonus+precision.face}:profile,mover,roll.roll),critical=roll.roll===20;
+  const hit=B.attackHits(precision?{...profile,attackBonus:profile.attackBonus+precision.face}:profile,mover,roll.roll,reactor,'player'),critical=hit&&B.attackCritical(mover,reactor,'player',roll.roll);
   let damage=0,piercerRerolled=false,savageUsed=false,orcFuryUsed=false,trigger=null,poison=null,smite=null;
   if(hit){
    const die=()=>B.rollDie(profile.damageDie,random);
@@ -198,8 +198,10 @@
     }
    }
    const base=critical?(profile.damageCount+(orcFuryUsed?1:0))*profile.damageDie:0;
-   const raw=Math.max(0,rolled.reduce((sum,face)=>sum+face,base+profile.damageBonus));
-   const result=B.resolveDamage(mover,[{type:profile.damageType,amount:raw,rolledDice:true}],{sourceActor:reactor,attack:true,magical:profile.magical===true,critical,random});
+   const raw=Math.max(0,rolled.reduce((sum,face)=>sum+face,base+profile.damageBonus+B.hexbladeDamage(mover,reactor,'player')));
+   const packets=[{type:profile.damageType,amount:raw,rolledDice:true}];
+   if(B.hexDamageFrom(mover,reactor,'player'))packets.push({type:'necrotic',amount:B.rollDie(6,random)+(critical?6:0),magical:true});
+   const result=B.resolveDamage(mover,packets,{sourceActor:reactor,attack:true,magical:profile.magical===true,critical,random});
    B.copyDamageResult(mover,result);damage=result.damage;
    trigger={hit,critical,damageType:profile.damageType,defeated:mover.hp===0};
    if(typeof chooseSlasher==='function'&&B.slasherSlowAvailable(next.player,next,trigger)&&chooseSlasher()===true)trigger.slasherSlow=true;

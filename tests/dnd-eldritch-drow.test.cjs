@@ -604,3 +604,37 @@ test('Maleficio 2014 habilita las invocaciones: tirada de ataque, rasgo, caída 
  assert.equal(moved.player.spellcasting.concentration,null);
  assert.equal(S.hexAnchor(moved,'near',1200),null);
 });
+
+test('Espada Maldita: acción adicional, bonificador, crítico con 19, curación y Maestro de maldiciones',()=>{
+ const b=input('warlock',16,'hexblade'),id='maddening-hex';
+ b.progression.subclassId='hexblade';b.abilities.cha=16;b.method='custom';b.customNote='Prueba de maldiciones';
+ b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:id}}};
+ if(!b.progression.choices.cantrips.includes('eldritch-blast'))b.progression.choices.cantrips[0]='eldritch-blast';
+ const caster=M.create(b,T).character;caster.hp=10;
+ const initial=P.place(withEnemy(caster),{id:'other',species:'ogre',relation:'hostile',position:{floor:0,x:3.524,z:2}},{canOccupy:()=>true});
+ const origin={floor:0,x:2,z:.476},options={origin,canSee:()=>true};
+ assert.throws(()=>S.startHexblade(initial,{id:'enemy',origin,now:0},{canSee:()=>false}),/DND_HEXBLADE/);
+ let n=S.startHexblade(initial,{id:'enemy',origin,now:0},options);
+ assert.equal(n.player.features.capacityUses['class:hexblade-curse'],1);
+ assert.ok(S.hexAnchor(n,'enemy',.4));
+ assert.equal(S.hexAnchor(n,'other',.4),null);
+ assert.equal(n.player.spellcasting.concentration,null);
+ assert.equal(D.attackCritical(n.actors.enemy,n.player,'player',19),true);
+ assert.equal(D.attackCritical(n.actors.other,n.player,'player',19),false);
+ assert.equal(D.hexbladeDamage(n.actors.enemy,n.player,'player'),5);
+ const roll=[.91,0,.91,0,.91,0];
+ const blast=S.cast(n,{id:'hexblade-crit',revision:n.revision,actorId:'player',origin:'class',spellId:'eldritch-blast',targets:['enemy'],targetConfirmed:true,
+  components:{verbal:true,somatic:true}},{random:()=>roll.shift()??0});
+ assert.equal(blast.lastSpell.events[0].roll,19);assert.equal(blast.lastSpell.events[0].critical,true);
+ assert.equal(blast.lastSpell.events[0].damageBreakdown[0].rolled,19,'10 máximo + 1 extra + 5 competencia + 3 por Descarga agonizante');
+ n.actors.enemy.hp=0;
+ const heal=JSON.parse(JSON.stringify(n));assert.equal(S.syncHexblade(heal,.4,options),true);
+ assert.equal(heal.player.hp,10+caster.level+Math.floor((caster.abilities.cha-10)/2));
+ S.syncHexblade(n,.4,{...options,chooseTransfer:ids=>ids[0]});
+ assert.equal(n.player.hp,10);
+ assert.equal(n.actors.other.warlockEffects['hexblade-curse'].expires,1);
+ assert.equal(n.player.features.capacityUses['class:hexblade-curse'],1);
+ assert.ok(S.hexAnchor(n,'other',.4));
+ S.syncHexblade(n,1,options);
+ assert.equal(S.hexAnchor(n,'other',1),null);
+});
