@@ -3,10 +3,11 @@
  */
 (function(root,factory){
  'use strict';
- const api=factory(typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules,typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):root.FHDndCapacities);
+ const api=factory(typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules,typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):root.FHDndCapacities,
+  typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):root.FHDndArms);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndSheet=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(rules,capacities){
+})(typeof globalThis!=='undefined'?globalThis:this,function(rules,capacities,arms){
  'use strict';
  const ABILITIES=Object.freeze(['str','dex','con','int','wis','cha']);
  const SKILLS=Object.freeze({
@@ -186,6 +187,7 @@
  }
  const rangedLong=Object.freeze({dart:60,sling:120,shortbow:320,longbow:600,
   lightCrossbow:320,handCrossbow:120,heavyCrossbow:400,blowgun:100,net:15});
+ const effectiveArmorClass=actor=>actor.armorClass+(arms?.armorBonus(actor)||0);
  const rangedWeapon=weapon=>!!weapon&&Object.hasOwn(rangedLong,weapon.id);
  const rangedAttack=weapon=>!!weapon&&(rangedWeapon(weapon)||weapon.ranged===true||Number.isFinite(weapon.longRangeFt));
  function attack(sheet,id=sheet.activeAttackId,{offHand=false}={}){
@@ -195,7 +197,7 @@
   const ability=weapon.finesse===true?(sheet.abilities.dex>sheet.abilities.str?'dex':'str'):weapon.ability;
   const m=modifier(sheet.abilities[ability]);
   const styles=[...(sheet.features?.class?.styles||[]),...(sheet.features?.feats||[]).map(f=>f.style)],twoWeapon=styles.includes('two-weapon-fighting');
-  const dueling=styles.includes('dueling')&&weapon.ranged!==true&&!weapon.natural&&!weapon.improvised&&!weapon.twoHanded&&sheet.activeAttackId===id;
+  const dueling=styles.includes('dueling')&&(!arms?.managed(sheet)||arms.held(sheet).filter(Boolean).length===1)&&weapon.ranged!==true&&!weapon.natural&&!weapon.improvised&&!weapon.twoHanded&&sheet.activeAttackId===id;
   const damageBonus=(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);
   return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
    magical:weapon.magical===true,disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
@@ -221,7 +223,7 @@
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
   return Object.freeze({name:sheet.name||'Personaje',classId:sheet.classId,level:sheet.level,backgroundId:sheet.backgroundId,
    abilities:Object.fromEntries(ABILITIES.map(id=>[id,{score:sheet.abilities[id],modifier:modifier(sheet.abilities[id])}])),
-   proficiency:proficiency(sheet.level),armorClass:sheet.armorClass,
+   proficiency:proficiency(sheet.level),armorClass:effectiveArmorClass(sheet),
    initiative:modifier(sheet.abilities.dex)+(sheet.features?.feats||[]).reduce((n,f)=>n+(f.initiative||0),0),speedFt:sheet.speedFt,
    hp:sheet.hp,maxHp:sheet.maxHp,temporaryHp:sheet.temporaryHp,
    hitDice:{...sheet.hitDice},
@@ -232,5 +234,5 @@
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
  return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,poisoned,rangedWeapon,rangedAttack,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
-  createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
+  createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,effectiveArmorClass,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });
