@@ -38,7 +38,8 @@
  function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune,chooseManeuver}={}){
   if(s.creatureTurns||!ids(s).some(k=>s.actors[k].hp>0)||s.player.hp<=0||s.player.classId==='unassigned')
    fail('DND_PARTICIPANT_TURNS');
-  let order=['player',...ids(s).filter(k=>s.actors[k].hp>0)];
+  const riding=riderMount(s),controlled=riding?.mode==='controlled'?riding.id:null;
+  let order=['player',...ids(s).filter(k=>s.actors[k].hp>0&&k!==controlled)];
   const basis=rollInitiative?JSON.parse(JSON.stringify(s)):s;
   const initiative=rollInitiative?order.map(id=>{
    const a=id==='player'?basis.player:basis.actors[id],first=B.rollDie(20,random),raw={roll:first,dice:[first]},
@@ -51,6 +52,11 @@
   if(initiative){
    order=initiative.map(row=>row.id);
    if(basis.player.bountifulLock&&!s.player.bountifulLock)basis.player.bountifulLock.round=1;
+  }
+  if(controlled){
+   const z=order.indexOf('player');
+   order.splice(z+1,0,controlled);
+   if(initiative){const pc=initiative[z];initiative.splice(z+1,0,{id:controlled,roll:pc.roll,modifier:pc.modifier,alert:pc.alert,total:pc.total,mountInitiative:true});}
   }
   const next=E.turn(basis,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order});
   const protectedByAlert=surprise&&has(s.player,'alert')&&!s.player.conditions?.includes('unconscious');
@@ -158,6 +164,122 @@
   B.breakFade(n.player);if(brute){B.reveal(n.player);B.breakSpellVeil(n.player);B.syncSpellVeil(n);}n.revision++;
   return {state:n,total,opposing,success,moved,prone,pushed};
  }
+ // Montura de partida, no criatura decorativa: la relación guarda el ID real de mapa.
+ const creatureSize=a=>sizes.indexOf(String(D.monsters[a?.bestiaryId]?.size||'').toLowerCase());
+ function riderMount(s){
+  const link=s.player.mountedOn,a=link&&participant(s,link.id);
+  return a?.hp&&['controlled','independent'].includes(link.mode)?{...link,actor:a}:null;
+ }
+ function mounting(s,{mountId,mode,riderPoint,to,remainingFt,consent,bodyFits,trained,canOccupy}={}){
+  const t=s.creatureTurns,prev=riderMount(s),gettingOff=mountId===null;
+  const mount=gettingOff?prev?.actor:participant(s,mountId);
+  const cost=B.movementSpeed(s.player)/2;
+  if(!B.validState(s)||!canFight(s.player)||s.player.conditions?.includes('prone')||s.player.grappleLink||
+   !mount?.hp||cost<=0||!Number.isFinite(remainingFt)||remainingFt<cost||
+   t&&(!t.active||t.order[t.at]!=='player'||t.surprised?.includes('player')||t.mountedShift))fail('DND_MOUNT');
+  const here=mount.mapParticipant.position;
+  if(gettingOff){
+   const step=distance(here,to);
+   if(distance(here,riderPoint)>1e-6||step<1.81||step>5+1e-8||canOccupy?.(to,here)!==true)fail('DND_MOUNT_DESTINATION');
+  }else if(prev||mount.mapParticipant.relation==='hostile'||!canFight(mount)||mount.conditions?.includes('prone')||
+   !['controlled','independent'].includes(mode)||mode==='controlled'&&trained!==true||consent!==true||bodyFits!==true||
+   creatureSize(mount)<=sizeOfPlayer(s.player)||distance(riderPoint,here)>5+1e-8||canOccupy?.(here,riderPoint,mountId)!==true)
+   fail('DND_MOUNT');
+  const n=JSON.parse(JSON.stringify(s)),turn=n.creatureTurns;
+  if(gettingOff)delete n.player.mountedOn;
+  else n.player.mountedOn={id:mountId,mode,point:pos(here)};
+  if(turn){
+   if(!gettingOff&&mode==='controlled'){
+    const alreadyActed=turn.order.indexOf(mountId)<turn.at;
+    turn.order=turn.order.filter(id=>id!==mountId);
+    turn.at=turn.order.indexOf('player');turn.order.splice(turn.at+1,0,mountId);
+    if(alreadyActed)turn.mountTurnNotBefore=turn.round+1;
+   }
+   turn.mountedShift=true;
+   const m=turn.tacticalMovement||(turn.tacticalMovement={feet:0,roughFeet:0,straight:0,run:0});
+   m.standFeet=(m.standFeet||0)+cost;m.straight=m.run=0;
+  }
+  n.revision++;
+  return {state:n,to:pos(gettingOff?to:here),cost};
+ }
+ function mountTerrainCost(from,to,isDifficult){
+  const feet=distance(from,to);
+  if(!Number.isFinite(feet)||feet<=0||feet>300||typeof isDifficult!=='function')return 0;
+  const cuts=[0,1],grid=1.524;
+  for(const axis of ['x','z']){
+   const a=from[axis],b=to[axis],d=b-a;
+   if(Math.abs(d)<1e-9)continue;
+   for(let k=Math.floor(Math.min(a,b)/grid)+1;k*grid<Math.max(a,b);k++){
+    const t=(k*grid-a)/d;if(t>0&&t<1)cuts.push(t);
+   }
+  }
+  cuts.sort((a,b)=>a-b);
+  return cuts.slice(1).reduce((sum,t,i)=>{
+   const begin=cuts[i],at=(begin+t)/2;
+   return sum+(isDifficult({floor:from.floor,x:from.x+(to.x-from.x)*at,z:from.z+(to.z-from.z)*at})?(t-begin)*feet:0);
+  },0);
+ }
+ function mountTravel(s,{riderPoint,to,action=null,confirmed=false,canTraverse,roughCost=0}={}){
+  const mount=riderMount(s),t=s.creatureTurns;
+  if(!mount||!canFight(s.player)||!canFight(mount.actor)||mount.actor.conditions?.includes('prone')||confirmed!==true||
+   distance(riderPoint,mount.actor.mapParticipant.position)>1e-6||
+   t&&(!t.active||t.order[t.at]!==mount.id||t.practiceStopped||t.mountTurnNotBefore>t.round)||
+   action!==null&&(!t||mount.mode!=='controlled'||!['dash','disengage','dodge'].includes(action)||!E.ownActionAvailable(s,mount.id)))fail('DND_MOUNT_TRAVEL');
+  const point=mount.actor.mapParticipant.position,feet=to?distance(point,to):0;
+  if(!to&&!action||to&&(!Number.isFinite(feet)||feet<1e-7||canTraverse?.(point,to,mount.id)!==true)||
+   !Number.isFinite(roughCost)||roughCost<0||roughCost>feet)fail('DND_MOUNT_TRAVEL');
+  const limit=B.movementSpeed(mount.actor)*(action==='dash'||t?.mountDash?2:1);
+  if((t?.practiceMovedFt||0)+feet+roughCost>limit+1e-8)fail('DND_MOUNT_TRAVEL');
+  const n=JSON.parse(JSON.stringify(s)),turn=n.creatureTurns;
+  if(to){n.actors[mount.id].mapParticipant.position=pos(to);n.player.mountedOn.point=pos(to);}
+  if(turn){
+   turn.practiceMovedFt=(turn.practiceMovedFt||0)+feet+roughCost;
+   if(action){
+    turn.actionsUsed=[...(turn.actionsUsed||[]),mount.id];
+    if(action==='dash')turn.mountDash=true;
+    if(action==='disengage')turn.practiceDisengaged=true;
+    if(action==='dodge')n.actors[mount.id].dodging=true;
+   }
+  }
+  n.revision++;return {state:n,to:pos(to||point),feet,limit};
+ }
+ function settleMount(s,{cause,riderPoint,landing=[],clear,random=Math.random,chooseReaction,chooseLuck}={}){
+  const link=s.player.mountedOn,actor=link&&participant(s,link.id),here=actor?.mapParticipant.position;
+  if(!here||!['mount-prone','rider-prone','forced'].includes(cause)||!point(riderPoint)||riderPoint.floor!==here.floor||
+   cause==='mount-prone'&&actor.hp>0&&!actor.conditions?.includes('prone')||
+   cause==='rider-prone'&&!s.player.conditions?.includes('prone')||
+   cause==='forced'&&distance(riderPoint,here)<1e-6)fail('DND_MOUNT_FALL');
+  let save=null;
+  if(cause!=='mount-prone'&&s.player.hp>0)save=B.savingThrow(s.player,'dex',10,{random,chooseLuck});
+  const candidate=JSON.parse(JSON.stringify(s)),t=candidate.creatureTurns;
+  if(save?.success){
+   candidate.player.mountedOn.point=pos(here);
+   if(cause==='rider-prone')candidate.player.mountedOn.proneCheck=true;
+   candidate.revision++;return {state:candidate,to:pos(here),stayed:true,save,prone:candidate.player.conditions?.includes('prone')===true};
+  }
+  const safe=landing.find(p=>distance(p,here)>=1.81&&distance(p,here)<=5+1e-8&&clear?.(here,p,link.id)===true);
+  if(!safe)fail('DND_MOUNT_FALL_SPACE');
+  const standing=cause==='mount-prone'&&E.canReact(s,'player')&&chooseReaction?.()===true;
+  if(standing)t.reactionsUsed=[...(t.reactionsUsed||[]),'player'];
+  else candidate.player.conditions=[...new Set([...(candidate.player.conditions||[]),'prone'])];
+  delete candidate.player.mountedOn;candidate.revision++;
+  return {state:candidate,to:pos(safe),stayed:false,save,prone:!standing};
+ }
+ function mountedMeleeAdvantage(s,targetId){
+  const mount=riderMount(s),target=participant(s,targetId);
+  return !!(mount&&canFight(s.player)&&has(s.player,'mounted-combatant')&&target?.hp&&targetId!==mount.id&&
+   !target.mountedOn&&creatureSize(target)>=0&&creatureSize(target)<creatureSize(mount.actor));
+ }
+ function redirectMountAttack(s,targetId,choose){
+  const mount=riderMount(s);
+  return mount?.id===targetId&&canFight(s.player)&&has(s.player,'mounted-combatant')&&choose?.()===true?'player':targetId;
+ }
+ function mountedDamageAfterSave(s,targetId,{total,ability,halfOnSuccess,success}={}){
+  if(!Number.isSafeInteger(total)||total<0||typeof success!=='boolean')fail('DND_MOUNT_DAMAGE');
+  if(riderMount(s)?.id===targetId&&canFight(s.player)&&has(s.player,'mounted-combatant')&&ability==='dex'&&halfOnSuccess===true)
+   return success?0:Math.floor(total/2);
+  return success&&halfOnSuccess===true?Math.floor(total/2):total;
+ }
  function stand(s,id){
   const actor=participant(s,id),t=s.creatureTurns,cost=B.movementSpeed(actor)/2;
   if(!actor?.conditions?.includes('prone')||!t?.active||t.order[t.at]!==id||!canFight(actor)||!cost||
@@ -229,5 +351,5 @@
   if(!B.validState(s)||!has(s.player,'healer')||s.creatureTurns||!participant(s,id)?.hp)fail('DND_HEALER');
   const n=JSON.parse(JSON.stringify(s));delete n.actors[id].healerTreated;n.revision++;return n;
  }
- return Object.freeze({shield,kin,maneuver,stand,shieldCheck,handRange,activeHand,handAction,healerUses,buyKit,useKit,recoverTreatment,relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
+ return Object.freeze({riderMount,mounting,mountTravel,mountTerrainCost,settleMount,mountedMeleeAdvantage,redirectMountAttack,mountedDamageAfterSave,shield,kin,maneuver,stand,shieldCheck,handRange,activeHand,handAction,healerUses,buyKit,useKit,recoverTreatment,relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
 });

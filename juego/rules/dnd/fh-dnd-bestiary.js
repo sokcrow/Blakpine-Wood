@@ -259,14 +259,19 @@
  }
  function mapSpell(state,request,{origin,canReach,confirmed=false,dice,random=Math.random,chooseLuck,chooseEndurance,chooseShield}={}){
   const source=state.actors[request.actorId],from=source?.mapParticipant?.position;
+  if(state.player.mountedOn?.id===request.actorId&&state.player.mountedOn.mode==='controlled')throw Error('DND_MAP_SPELL_UNAVAILABLE');
   const pending=B.delayedSpell(state,request.actorId),due=pending?.round===state.creatureTurns?.round?pending:null;
   const option=mapSpellOptions(source,due).find(x=>x.id===request.spellId&&x.source===request.source);
   if(!confirmed||!validEvent(state,request)||!option||!(option.bonus?B.bonusActionAvailable(state,request.actorId):ownActionAvailable(state,request.actorId))||
    !position(origin)||!position(from)||from.floor!==origin.floor)throw Error('DND_MAP_SPELL_UNAVAILABLE');
   const distance=Math.hypot(from.x-origin.x,from.z-origin.z)/.3048,{spell,level,dc,key,saveAbility}=option;
-  if(request.affectsPlayer){
+  const P=typeof module==='object'&&module.exports?require('./fh-dnd-participants.js'):globalThis.FHDndParticipants;
+  const mount=request.affectsMount===true?P?.riderMount?.(state):null;
+  if(request.affectsMount===true&&(!mount||!option.direct||!spell.area_of_effect||saveAbility!=='dex'||
+   P.distance(origin,mount.actor.mapParticipant.position)>1e-6))throw Error('DND_MAP_SPELL_TARGET');
+  if(request.affectsPlayer||mount){
    const reach=spell.range==='Self'?spell.area_of_effect?.size:spell.range==='Touch'?5:Number(/^(\d+) feet?$/.exec(spell.range)?.[1])+(spell.area_of_effect?.size||0);
-   if(!saveAbility||!state.player.hp||(Number.isFinite(reach)&&distance>reach+1e-8)||
+   if(!saveAbility||(request.affectsPlayer&&!state.player.hp)||(Number.isFinite(reach)&&distance>reach+1e-8)||
     (!spell.area_of_effect&&canReach?.(from,origin)!==true))throw Error('DND_MAP_SPELL_TARGET');
   }
   const next=copy(state),caster=next.actors[request.actorId],target=next.player;
@@ -291,17 +296,30 @@
    save=B.savingThrow(target,saveAbility,dc,{magical:true,advantage,random,chooseLuck,
     bonusModifier:shield&&saveAbility==='dex'&&!spell.area_of_effect&&request.onlyPlayer===true?2:0});save.mageSlayer=advantage;
   }
-  if(option.direct&&save){
-   shieldBlocked=shield&&saveAbility==='dex'&&save.success&&spell.dc.dc_success==='half'&&canReact(next,'player')&&chooseShield?.()===true;
+  let mountResult=null;
+  if(option.direct&&(save||mount)){
+   const mountSave=mount?B.savingThrow(next.actors[mount.id],saveAbility,dc,{magical:true,random}):null;
+   shieldBlocked=shield&&saveAbility==='dex'&&save?.success===true&&spell.dc.dc_success==='half'&&canReact(next,'player')&&chooseShield?.()===true;
    if(shieldBlocked)consumeTurnResource(next,'reactionsUsed','player');
    const packets=spell.damage.map(part=>{
     const table=part.damage_at_slot_level||part.damage_at_character_level,max=part.damage_at_slot_level?level:option.casterLevel||1;
     const expression=table[Math.max(...Object.keys(table).map(Number).filter(k=>k<=max))];
     const raw=dice(expression,0,random);
-    return {type:part.type,amount:shieldBlocked?0:save.success?(spell.dc.dc_success==='half'?Math.floor(raw/2):0):raw};
+    return {type:part.type,raw};
    });
-   const outcome=B.resolveDamage(target,packets,{sourceActor:caster,magical:true,spell:true,random,chooseLuck,chooseEndurance});
-   B.copyDamageResult(target,outcome);({damage,survival,damageBreakdown}=outcome);
+   const half=spell.dc.dc_success==='half';
+   if(save){
+    const own=packets.map(({type,raw})=>({type,amount:shieldBlocked?0:save.success?(half?Math.floor(raw/2):0):raw}));
+    const outcome=B.resolveDamage(target,own,{sourceActor:caster,magical:true,spell:true,random,chooseLuck,chooseEndurance});
+    B.copyDamageResult(target,outcome);({damage,survival,damageBreakdown}=outcome);
+   }
+   if(mountSave){
+    const mounted=next.actors[mount.id],parts=packets.map(({type,raw})=>({type,amount:mountSave.success&&!half?0:
+     P.mountedDamageAfterSave(state,mount.id,{total:raw,ability:saveAbility,halfOnSuccess:half,success:mountSave.success})}));
+    const outcome=B.resolveDamage(mounted,parts,{sourceActor:caster,magical:true,spell:true,random});
+    B.copyDamageResult(mounted,outcome);
+    mountResult={targetId:mount.id,save:mountSave,damage:outcome.damage,damageBreakdown:outcome.damageBreakdown};
+   }
   }
   B.breakSpellVeil(caster);
   if(!completing&&option.max!==null)caster.mapSpellUses={...caster.mapSpellUses,[key]:(caster.mapSpellUses?.[key]||0)+1};
@@ -313,7 +331,7 @@
   B.syncSpellVeil(next);
   consumeTurnResource(next,option.bonus?'bonusActionsUsed':'actionsUsed',request.actorId);
   next.revision++;next.actionSequence++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
-  next.lastMapSpell={revision:next.revision,actorId:request.actorId,spellId:spell.id,save,damage,survival,damageBreakdown,shieldBlocked,manual:!option.direct||!request.affectsPlayer};
+  next.lastMapSpell={revision:next.revision,actorId:request.actorId,spellId:spell.id,save,damage,survival,damageBreakdown,shieldBlocked,manual:!option.direct||!request.affectsPlayer&&!mountResult,...(mountResult?{mountResult}:{})};
   return next;
  }
  function mageSlayerReply(state,sourceId,{origin,canReach,choose,chooseCrusher,canTraverse,isOccupied,...choices}={}){
@@ -470,10 +488,11 @@
   }
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
   if(request.phase==='start'){delete next.lastWarlockTurn;const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
+   if(t.spellTimings?.[id])delete t.spellTimings[id];
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
    delete t.martialPickedUp;delete t.levitationShift;delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
-   if(id==='player'){delete t.graspUsed;delete next.player.martialBait;delete t.martialAttacks;delete t.martialHitTarget;for(const a of Object.values(next.actors)){delete a.martialDistracted;delete a.martialBait;}delete t.polearmPrimary;delete t.playerAttacked;delete t.tacticalMovement;delete t.dashAction;delete t.mobileProtected;delete t.playerDisengaged;delete t.weaponInteraction;delete t.weaponAttackCount;delete t.loadingShots;delete t.armsTriggers;delete t.greatWeaponFollowup;delete t.tavernTarget;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
-   if(actor.opportunityPractice||actor.mapParticipant){delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
+   if(id==='player'){delete t.mountedShift;delete t.graspUsed;delete next.player.martialBait;delete t.martialAttacks;delete t.martialHitTarget;for(const a of Object.values(next.actors)){delete a.martialDistracted;delete a.martialBait;}delete t.polearmPrimary;delete t.playerAttacked;delete t.tacticalMovement;delete t.dashAction;delete t.mobileProtected;delete t.playerDisengaged;delete t.weaponInteraction;delete t.weaponAttackCount;delete t.loadingShots;delete t.armsTriggers;delete t.greatWeaponFollowup;delete t.tavernTarget;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
+   if(actor.opportunityPractice||actor.mapParticipant){delete t.mountDash;delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
    if(result.actor.webSpent===true&&result.actor.hp>0){
     const die=B.rollDie(6,random),success=die>=5;
     if(success)delete result.actor.webSpent;
@@ -595,7 +614,7 @@
   next.revision++;next.actionSequence++;next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,roll,dice,hit,critical,damage,survival,healing,damageBreakdown,diseaseSave,mucusSave,...(fightingGuard?{fightingGuard}:{}),...(intercepted?{intercepted}:{}),...(parry?{parry}:{}),...(incomingLucky?{incomingLucky}:{}),...(bountiful?{bountiful:true}:{}),
    ...(oneRerolled?{oneRerolled}:{}),...(flare?{phlegethos:flare}:{}),...(fade?{fadeAway:true}:{}),...(reaction?{reaction}:{})};return next;
  }
- function strike(state,request,options={}){if(request?.departure===true||request?.commanded===true||!options.confirmed||!B.validState(state)||!request||request.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>120||(state.encounterActions||[]).includes(request.id))throw Error('DND_ENCOUNTER_INVALID');const actor=state.actors[request.actorId];if(!actor)throw Error('DND_ENCOUNTER_INVALID');if(webAction(actor,request.actionId))return rollWeb(state,request,options);if(state.creatureTurns&&!ownActionAvailable(state,request.actorId))throw Error('DND_TURN_INVALID');const originalPlan=attackPlan(actor,request.actionId),plan=B.hasWarlockEffect(actor,'slow')?originalPlan.slice(0,1):originalPlan;let next=state;const attacks=[];for(let i=0;i<plan.length;i++){const target=request.targetId==='player'?next.player:next.actors[request.targetId];if(i&&(target?.hp===0||!next.actors[request.actorId]?.hp))break;next=strikeOne(next,{...request,id:request.id+':'+i,revision:next.revision,actionId:plan[i].id},options);attacks.push(next.lastEncounterAction);}next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);if(request.targetId==='player')next=recordObservation(next,actor.bestiaryId,{notes:next.bestiary?.entries?.['species-'+actor.bestiaryId]?.notes||'',actionId:request.actionId});if(next.creatureTurns)consumeTurnResource(next,'actionsUsed',request.actorId);next.lastEncounterAction={...next.lastEncounterAction,id:request.id,actionId:request.actionId,attacks,damage:attacks.reduce((n,a)=>n+a.damage,0),hit:attacks.some(a=>a.hit)};return next;}
+ function strike(state,request,options={}){if(request?.departure===true||request?.commanded===true||!options.confirmed||!B.validState(state)||!request||request.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>120||(state.encounterActions||[]).includes(request.id))throw Error('DND_ENCOUNTER_INVALID');const actor=state.actors[request.actorId];if(!actor||state.player.mountedOn?.id===request.actorId&&state.player.mountedOn.mode==='controlled')throw Error('DND_ENCOUNTER_INVALID');if(webAction(actor,request.actionId))return rollWeb(state,request,options);if(state.creatureTurns&&!ownActionAvailable(state,request.actorId))throw Error('DND_TURN_INVALID');const originalPlan=attackPlan(actor,request.actionId),plan=B.hasWarlockEffect(actor,'slow')?originalPlan.slice(0,1):originalPlan;let next=state;const attacks=[];for(let i=0;i<plan.length;i++){const target=request.targetId==='player'?next.player:next.actors[request.targetId];if(i&&(target?.hp===0||!next.actors[request.actorId]?.hp))break;next=strikeOne(next,{...request,id:request.id+':'+i,revision:next.revision,actionId:plan[i].id},options);attacks.push(next.lastEncounterAction);}next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);if(request.targetId==='player')next=recordObservation(next,actor.bestiaryId,{notes:next.bestiary?.entries?.['species-'+actor.bestiaryId]?.notes||'',actionId:request.actionId});if(next.creatureTurns)consumeTurnResource(next,'actionsUsed',request.actorId);next.lastEncounterAction={...next.lastEncounterAction,id:request.id,actionId:request.actionId,attacks,damage:attacks.reduce((n,a)=>n+a.damage,0),hit:attacks.some(a=>a.hit)};return next;}
  function commandStrike(state,request,{chooseManeuver,random=Math.random,...options}={}){
   const t=state.creatureTurns,ally=state.actors[request.actorId],p=state.player;
   if(!validEvent(state,request)||!options.confirmed||!B.bonusActionAvailable(state,'player')||
@@ -611,9 +630,12 @@
   return hit;
  }
  function departureStrike(state,request,options){
-  if(!state.creatureTurns?.active||state.creatureTurns.order[state.creatureTurns.at]!=='player'||!options?.confirmed||
-   !canReact(state,request.actorId)||state.creatureTurns.mobileProtected?.includes(request.actorId))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
-  const next=strikeOne(state,{...request,departure:true,targetId:'player'},options);
+  const t=state.creatureTurns,mounted=request.mountedTravel===true,
+   rider=state.player.mountedOn,active=t?.order[t.at],targetId=mounted?request.targetId:'player';
+  if(!t?.active||!options?.confirmed||!canReact(state,request.actorId)||
+    (mounted?(!rider||active!==rider.id||t.practiceDisengaged||targetId!=='player'&&targetId!==rider.id):active!=='player')||
+    !mounted&&t.mobileProtected?.includes(request.actorId))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+  const next=strikeOne(state,{...request,departure:true,targetId},options);
   consumeTurnResource(next,'reactionsUsed',request.actorId);
   return next;
  }
