@@ -13,7 +13,7 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    page.setDefaultTimeout(17000);
    page.on('dialog',async d=>{
     prompts.push(d.message());const a=answers.shift();
-    if(typeof a==="string")await d.accept(a);else await d.dismiss();
+    if(typeof a==="string"||a===true)await d.accept(typeof a==="string"?a:undefined);else await d.dismiss();
    });
    await page.route('**/*',r=>{
     const url=r.request().url();
@@ -111,7 +111,16 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     await click(button('Rondas'));
     await doFeat('Comer un bocado (acción adicional)');assert.match(await output.innerText(),/recibe 2 PG temporales/);
     await doFeat('Comer un bocado (acción adicional)');assert.match(await output.innerText(),/No se aplicó/);
+    await click(waitRound);await click(waitRound);
+    answers=[null];await doFeat('Comer un bocado (acción adicional)');
+    assert.match(await output.innerText(),/No se comió.*No se gastó/);
+    assert.match(await section.innerText(),/Bocados disponibles: 1/);
+    answers=['2'];await doFeat('Comer un bocado (acción adicional)');
+    assert.match(await output.innerText(),/come y conserva 2 PG temporales/);
+    assert.match(await section.innerText(),/Bocados disponibles: 0/);
+    assert.match(prompts.at(-1),/Comer y reemplazar[\s\S]*Comer y conservar/);
     await click(button('Exploración'));
+    await doFeat('Preparar bocados (1 h)');
     await click(frame.getByRole('button',{name:/Avanzar 8 h|Esperar 480 min/}));
     assert.match(await section.innerText(),/Bocados disponibles: 0/);
    }else{
@@ -119,13 +128,18 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     const confirmation=section.getByRole('checkbox',{name:/amistosos, quieren escuchar/});
     await doFeat('Dar discurso de 10 min');assert.match(await output.innerText(),/No se aplicó/);
     await confirmation.check();
-    await doFeat('Dar discurso de 10 min');assert.match(await output.innerText(),/2 participantes.*6 PG temporales/);
+    await doFeat('Dar discurso de 10 min');assert.match(await output.innerText(),/Tu personaje recibe 6 PG temporales.*Aliada.*recibe 6 PG temporales/);
     await doFeat('Dar discurso de 10 min');assert.match(await output.innerText(),/No se aplicó/);
     await open(rests);await click(rests.getByRole('button',{name:'Confirmar descanso corto'}));
     await doFeat('Dar discurso de 10 min');assert.match(await output.innerText(),/No se aplicó/);
     await self.uncheck();await doFeat('Confirmar descanso corto de criaturas');
     assert.match(await output.innerText(),/pueden volver/);
-    await self.check();await doFeat('Dar discurso de 10 min');assert.match(await output.innerText(),/2 participantes.*6 PG temporales/);
+    await self.check();answers=[false,true];await doFeat('Dar discurso de 10 min');
+    assert.match(await output.innerText(),/Tu personaje conserva 6 PG temporales.*Aliada.*recibe 6 PG temporales/);
+    assert.match(prompts.at(-2),/Tu personaje tiene 6 PG temporales/);
+    await other.uncheck();answers=[true];await doFeat('Dar discurso de 10 min');
+    assert.match(await output.innerText(),/Tu personaje recibe 6 PG temporales/);
+    await doFeat('Dar discurso de 10 min');assert.match(await output.innerText(),/No se aplicó/);
    }
    console.log((mobile?'844×390 táctil emulado':'1280×720 escritorio')+': '+id+' verificado en partida real');
    await page.close();
