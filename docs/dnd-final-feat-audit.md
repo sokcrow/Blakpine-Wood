@@ -34,6 +34,8 @@ DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956
 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ water-attack-control
 DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ water-attack-free
 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ tomb-explore
+node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ ghost
+DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ ghost
 node --test --test-concurrency=2 tests/dnd-*.test.cjs
 ```
 
@@ -62,9 +64,11 @@ node --test --test-concurrency=2 tests/dnd-*.test.cjs
 | Ataques en inmersión completa | Marca la inmersión desde Movimiento táctico. Garrote: sin Libertad de movimiento falla con desventaja y con Libertad impacta con la misma secuencia. Las pruebas de reglas también cubren armas permitidas, velocidad de nado, fallo automático a distancia larga dentro del agua y resistencia a fuego de una criatura sumergida. Una casilla de agua no activa inmersión completa por sí sola. |
 | Tumba fuera de Rondas | Exploración y trampas → Resolver trampa o peligro. Fuego de 5 PG: al aceptar la reacción, 80 PG temporales pasan a 75 sin duplicar ese daño inicial. Un segundo golpe baja a 65. El hielo desaparece con el reloj ficticio; si se entra en Rondas, vence al terminar el primer turno propio. |
 
+| Mirada fantasmal | Activar con acción y concentración. La vista espectral dibuja bordes de paredes y puertas del plano y siluetas de criaturas a 30 ft, incluso tras un sólido, sin quitar la cobertura. No revela invisibles ni otros pisos. Dura un minuto; abandonar la concentración la apaga. Un uso por descanso corto o largo. |
+
 ## Qué falta cotejar e implementar
 
-- **Xanathar:** Aspect of the Moon y Ghostly Gaze no tienen recorrido certificado en Blakpine. Maddening Hex y Relentless Hex tienen recorridos con Maleficio (Hex), Signo de mal agüero y Maldición de la Espada Maldita.
+- **Xanathar:** Aspecto de la Luna no tiene recorrido certificado en Blakpine. Mirada fantasmal cuenta con representación de criaturas y estructuras del mismo piso; no se certifica ver a través de pisos, oscuridad mágica especial ni objetos no representados en el mapa. Maddening Hex y Relentless Hex tienen recorridos con Maleficio (Hex), Signo de mal agüero y Maldición de la Espada Maldita.
 - **Don de los que viven eternamente:** dados de golpe y Curar heridas tienen recorridos reproducibles. Kit de sanador, comida de Chef y Fortaleza enana están conectados al mismo criterio; no se certifican pociones, curación adjudicada manualmente ni distancia entre pisos.
 - **Tumba fuera de Rondas:** la reacción está conectada a daño tipado de la exploración y vence tras dos pulsos de 6 s del reloj ficticio si no se entra en turnos. No se certifican fuentes de daño externas a ese circuito.
 - **Bordes acuáticos:** el DM declara inmersión completa; no se infiere de una casilla de agua. Sin buceo vertical ni asfixia automática. Se verifica arma de PJ y acciones simples de criatura; los ataques especiales o que cruzan la superficie se adjudican en mesa.
@@ -84,3 +88,5 @@ Maleficio 2014: [guía editorial de D&D Beyond de 2018](https://www.dndbeyond.co
 Espada Maldita: [ficha D&D Beyond con la Maldición (XGtE p. 55)](https://www.dndbeyond.com/sheet-pdfs/CrazyGods3600_108049416.pdf#page=2) y [Maestro de maldiciones (XGtE p. 56)](https://www.dndbeyond.com/sheet-pdfs/caineporter_37326068.pdf#page=3). Esta entrega no certifica los demás rasgos del patrón.
 
 [Servidumbre inmortal, Tasha p. 71, ficha de D&D Beyond](https://www.dndbeyond.com/sheet-pdfs/CrazyGods3600_108049416.pdf#page=2) y [Animar a los muertos, reglas 2014](https://www.dndbeyond.com/spells/1996-animate-dead). [Combate bajo el agua 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat#UnderwaterCombat).
+
+[Mirada fantasmal, ficha de D&D Beyond, Xanathar p. 56](https://www.dndbeyond.com/sheet-pdfs/Cybergoth02_124012664.pdf#page=2) y [Jeremy Crawford sobre concentración y visión espectral](https://www.dndbeyond.com/posts/106-new-eldritch-invocations-in-xanathars-guide-to).

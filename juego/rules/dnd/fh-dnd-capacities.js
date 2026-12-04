@@ -13,6 +13,8 @@
   if(character.classId==='warlock'&&character.level>=5&&f.class?.choices?.invocations?.includes('sign-of-ill-omen'))add('invocation:sign-of-ill-omen','bestow-curse',{uses:1,recovery:'long-rest'});
   if(character.classId==='warlock'&&character.level>=5)for(const id of ['cloak-of-flies','tomb-of-levistus'])
    if(f.feats?.some(feat=>feat.invocation===id)||f.class?.choices?.invocations?.includes(id))add('invocation:'+id,id,{uses:1,recovery:'short-or-long-rest'});
+  if(character.classId==='warlock'&&character.level>=7&&(f.feats?.some(x=>x.invocation==='ghostly-gaze')||f.class?.choices?.invocations?.includes('ghostly-gaze')))
+   add('invocation:ghostly-gaze','ghostly-gaze',{uses:1,recovery:'short-or-long-rest'});
   if(character.classId==='warlock'&&character.level>=5&&[...(f.feats||[]).map(x=>x.invocation),...(f.class?.choices?.invocations||[])].includes('undying-servitude'))
    add('invocation:undying-servitude','undying-servitude',{uses:1,recovery:'long-rest'});
   const cls=f.class,l=character.level,mod=id=>Math.floor((character.abilities[id]-10)/2),resource=(id,uses,recovery='long-rest')=>add('class:'+id,id,{uses,recovery});

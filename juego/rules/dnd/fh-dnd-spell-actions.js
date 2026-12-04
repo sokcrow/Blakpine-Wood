@@ -387,6 +387,9 @@
  function syncWarlockEffects(state,now){
   let mutated=false;
   const hx=state.player.spellcasting?.concentration;
+  if(hx?.spellId==='ghostly-gaze'&&(!heldConcentration(state.player)||Number.isFinite(now)&&hx.expires<=now)){
+   state.player.spellcasting.concentration=null;mutated=true;
+  }
   if(hx?.spellId==='hex'){
    if(!heldConcentration(state.player)||Number.isFinite(now)&&hx.expires<=now){
     state.player.spellcasting.concentration=null;mutated=true;
@@ -465,6 +468,32 @@
   n.lastHexInvocation={kind,id,events,...(destination&&kind==='relentless-hex'?{destination:copy(destination)}:{})};
   n.revision++;
   return n;
+ }
+ function ghostGazeActive(state,now){
+  const p=state.player,c=p.spellcasting?.concentration;
+  return p.classId==='warlock'&&p.level>=7&&knowsInvocation(p,'ghostly-gaze')&&heldConcentration(p)&&
+   !p.conditions?.includes('blinded')&&c?.spellId==='ghostly-gaze'&&Number.isFinite(now)&&c.expires>now;
+ }
+ function ghostSight(state,id,origin,now){
+  if(!ghostGazeActive(state,now)||origin?.inactive||origin?.sleeping||origin?.inElevator)return false;
+  const a=actorAt(state,id);
+  return !!a?.hp&&!B.invisible(a)&&!B.hiddenFrom(a,'player')&&hexFeet(origin,a.mapParticipant?.position)<=30+1e-8;
+ }
+ function startGhostGaze(state,now){
+  const p=state.player,t=state.creatureTurns,key='invocation:ghostly-gaze';
+  if(!heldConcentration(p)||p.conditions?.includes('blinded')||!knowsInvocation(p,'ghostly-gaze')||!Number.isFinite(now)||
+   !C.balances(p).some(x=>x.key===key&&x.remaining>0)||t&&(!t.active||t.order[t.at]!=='player'||t.surprised?.includes('player')||
+    t.actionsUsed?.includes('player')||B.hasWarlockEffect(p,'slow')&&t.bonusActionsUsed?.includes('player')))fail('DND_GHOSTLY_GAZE');
+  const n=copy(state);n.player=C.spend(n.player,key);
+  n.player.spellcasting={...n.player.spellcasting,concentration:{spellId:'ghostly-gaze',targets:[],expires:now+1}};
+  if(t)n.creatureTurns.actionsUsed=[...(t.actionsUsed||[]),'player'];
+  delete n.player.warlockShroud;
+  syncWarlockEffects(n,now);
+  n.revision++;return n;
+ }
+ function endGhostGaze(state){
+  if(state.player.spellcasting?.concentration?.spellId!=='ghostly-gaze')fail('DND_GHOSTLY_GAZE');
+  const n=copy(state);n.player.spellcasting.concentration=null;n.revision++;return n;
  }
  function hexbladeTarget(state,id,origin,canSee){
   const a=typeof id==='string'&&id!=='player'&&actorAt(state,id),p=state.player,point=a?.mapParticipant?.position;
@@ -1068,5 +1097,5 @@
   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,ritual:request.ritual===true,...(request.ritual?{ritualMinutes:10+(spell.casting_time==='1 action'?.1:(Number(/^(\d+)/.exec(spell.casting_time)?.[1])||0)*(spell.casting_time.includes('hour')?60:1))}:{}),castingTime:reacts||tableReaction?'reaction':castingTime,
    ...(initiate(grant)?{origin:grant.origin,castResource:resource?.key||null}:{}),...(focus?{focusTool:focus}:weaponFocus?{pactFocus:true}:{}),...(flamesRerolls?{flamesRerolls}:{}),...(request.ignite===true?{ignited:true}:{}),...(completing?{completedDelay:true}:{}),...(metamagic||poweredDice||seekingUsed?{metamagic,metamagicCost:(completing?0:reserved)+(poweredDice?1:0)+(seekingUsed?2:0),poweredDice,seekingUsed,...(transmuted?{transmuted:{from,to}}:{})}:{})};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
- return Object.freeze({registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
+ return Object.freeze({ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
 });

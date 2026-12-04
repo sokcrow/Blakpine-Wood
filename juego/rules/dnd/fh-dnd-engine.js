@@ -114,8 +114,11 @@
   let mapRenderKey=null;
   function refreshMap(){
    if(!participants)return;
-   const rows=mapIds().map(id=>{const a=mapActor(id);return {id,...a.mapParticipant,alive:a.hp>0};});
-   const key=JSON.stringify(rows);if(key!==mapRenderKey){participantMap.render(rows);mapRenderKey=key;}
+   const M=globalThis.FHDndSpellActions,p=player(),now=readMinute(),spectral=M?.ghostGazeActive(state,now)===true;
+   const rows=mapIds().map(id=>{const a=mapActor(id);return {id,...a.mapParticipant,alive:a.hp>0,
+    spectral:spectral&&M.ghostSight(state,id,p,now)&&(!teleportWorld?.canSee(p,a.mapParticipant.position)||a.mapParticipant.cover==='full')};});
+   const up=spectral?{x:p.x,z:p.z,floor:p.floor}:null;
+   const key=JSON.stringify([rows,up]);if(key!==mapRenderKey){participantMap.render(rows,up);mapRenderKey=key;}
   }
   function syncMapGrapple(){
    if(!participants||!state.player.grappleLink)return;
@@ -343,7 +346,7 @@
    if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
-    for(const balance of balances){if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['class:hexblade-curse','invocation:undying-servitude','feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky','feat:martial-adept','feat:fighting-initiate','feat:metamagic-adept'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched|wood-elf-magic):/.test(balance.key))row.append(use);capacityDetails.append(row);}
+    for(const balance of balances){if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['class:hexblade-curse','invocation:undying-servitude','invocation:ghostly-gaze','feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky','feat:martial-adept','feat:fighting-initiate','feat:metamagic-adept'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched|wood-elf-magic):/.test(balance.key))row.append(use);capacityDetails.append(row);}
    }}
    let restDetails=null;
    if(FT&&capacities&&state.player.classId!=='unassigned'){
@@ -2613,8 +2616,9 @@
    const eyes=known('eyes-of-rune-keeper'),gaze=known('gaze-of-two-minds'),sight=known('devils-sight'),witch=known('witch-sight'),chain=known('voice-of-the-chain-master'),shade=known('one-with-shadows'),blade=state.player.classId==='warlock'&&state.player.features?.class?.choices?.pact==='blade';
    const cloak=known('cloak-of-flies'),tomb=known('tomb-of-levistus'),gift=known('gift-of-the-ever-living-ones');
    const hexblade=state.player.classId==='warlock'&&state.player.features?.class?.subclassId==='hexblade';
+   const ghost=known('ghostly-gaze');
    const maddening=known('maddening-hex'),relentless=known('relentless-hex'),curse=maddening||relentless||hexblade;
-   if(!eyes&&!gaze&&!sight&&!blade&&!witch&&!chain&&!shade&&!cloak&&!tomb&&!gift&&!curse)return null;
+   if(!eyes&&!gaze&&!sight&&!blade&&!witch&&!chain&&!shade&&!cloak&&!tomb&&!gift&&!curse&&!ghost)return null;
    const el=(tag,copy)=>{const n=doc.createElement(tag);if(copy)n.textContent=copy;return n;};
    const field=(copy,n)=>{const l=el('label',copy);n.setAttribute('aria-label',copy);l.append(n);return l;};
    const box=el('details'),target=el('select'),status=el('p'),result=el('p');
@@ -2623,7 +2627,7 @@
    const button=(copy,run)=>{const n=el('button',copy);n.type='button';n.onclick=()=>{try{
     const text=run();if(typeof text==='string')result.textContent=text;
    }catch(e){result.textContent=e.message==='DND_SPELL_UNAVAILABLE'?'Necesitas poder gastar tu acción.':'La invocación no se puede aplicar en estas condiciones.';}};return n;};
-   box.append(el('summary',cloak||tomb||gift||curse?'Invocaciones sobrenaturales':'Invocaciones · Lectura y sentidos'),status);
+   box.append(el('summary',cloak||tomb||gift||curse||ghost?'Invocaciones sobrenaturales':'Invocaciones · Lectura y sentidos'),status);
    let toggleFlies=null;
    if(cloak){
     toggleFlies=button('Activar Manto de moscas (acción adicional)',()=>{
@@ -2634,6 +2638,17 @@
     box.append(toggleFlies);
    }
    if(gaze||sight||witch||chain||gift||curse)box.append(field('Criatura para invocación',target));
+   let gazeStart=null,gazeStop=null;
+   if(ghost){
+    gazeStart=button('Activar Mirada fantasmal (acción)',()=>{
+     if(state.player.spellcasting?.concentration&&!view.confirm('¿Abandonas tu concentración actual para usar Mirada fantasmal?'))return;
+     commitCreature(M.startGhostGaze(state,readMinute()));
+     if(!state.creatureTurns)time?.action();
+     return 'Vista espectral y visión en la oscuridad a 30 ft por un minuto. Las paredes siguen dando cobertura.';
+    });
+    gazeStop=button('Terminar Mirada fantasmal',()=>{commitCreature(M.endGhostGaze(state));return 'Terminaste tu concentración.';});
+    box.append(gazeStart,gazeStop);
+   }
    if(hexblade)box.append(button('Maldecir con la Espada Maldita (acción adicional)',()=>{
     const id=target.value,n=M.startHexblade(state,{id,origin:player(),now:readMinute()},{canSee:teleportWorld?.canSee});
     commitCreature(n);if(!state.creatureTurns)time?.action();
@@ -2773,8 +2788,10 @@
      toggleFlies.textContent=state.player.cloakOfFlies?'Disipar Manto de moscas (acción adicional)':'Activar Manto de moscas (acción adicional)';
      toggleFlies.disabled=(!state.player.cloakOfFlies&&!available('cloak-of-flies'))||!!state.creatureTurns&&!combat.bonusActionAvailable(state,'player');
     }
+    const seeingGhost=ghost&&M.ghostGazeActive(state,readMinute());
+    if(gazeStart){gazeStart.disabled=!available('ghostly-gaze')||!!state.creatureTurns&&!bestiary.ownActionAvailable(state,'player');gazeStop.hidden=!seeingGhost;}
     const link=M.gazeSubject(state,readMinute()),writing=state.player.invocationWriting;
-    status.textContent=[...(link?['Vínculo con '+label(link)]:[]),...(writing?['Última lectura: '+writing.meaning]:[]),
+    status.textContent=[...(ghost?[seeingGhost?'Mirada fantasmal activa · 30 ft, concentración.':'Mirada fantasmal · '+available('ghostly-gaze')+'/1 por descanso corto o largo.']:[]),...(link?['Vínculo con '+label(link)]:[]),...(writing?['Última lectura: '+writing.meaning]:[]),
      ...(gift?[M.livingGift(state,player())?'Don de los que viven eternamente: dados de tus curaciones al máximo.':'Don de los que viven eternamente: requiere familiar vinculado a 100 ft o menos.']:[]),
      ...(cloak?[state.player.cloakOfFlies?'Manto de moscas: aura de 5 ft, ventaja en Intimidación y desventaja en las otras pruebas de CAR.':'Manto de moscas: '+available('cloak-of-flies')+'/1 por descanso corto o largo.']:[]),
      ...(tomb?[state.player.tombOfLevistus?'Tumba de Levistus: hielo activo; velocidad 0, incapacitado y vulnerable al fuego.':'Tumba de Levistus: '+available('tomb-of-levistus')+'/1; se ofrece al recibir daño con reacción disponible, también en exploración.']:[])].join(' · ');

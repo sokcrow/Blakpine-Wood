@@ -725,3 +725,20 @@ test('La pila de huesos es un blanco de mapa de un solo uso y sólo crea un esqu
  assert.equal(raised.undeadBones.length,0);
  assert.equal(raised.actors[raised.lastUndying.created].bestiaryId,'skeleton');
 });
+
+test('Mirada fantasmal dura un minuto, consume acción y concentración y queda limitada a 30 ft',()=>{
+ const C=require(path+'fh-dnd-capacities'),origin={floor:0,x:2,z:0},p=hexer('ghostly-gaze',8,8);
+ const initial=P.start(withEnemy(p),'ghost-rounds',{rollInitiative:false});
+ initial.player.spellcasting.concentration={spellId:'invisibility',expires:300,targets:['player']};
+ const n=S.startGhostGaze(initial,200);
+ assert.equal(n.player.spellcasting.concentration.spellId,'ghostly-gaze');
+ assert.equal(n.player.spellcasting.concentration.expires,201);
+ assert.ok(n.creatureTurns.actionsUsed.includes('player'));
+ assert.ok(S.ghostSight(n,'enemy',origin,200.9));
+ assert.equal(S.ghostSight(n,'enemy',{...origin,z:-8},200.9),false);
+ assert.equal(S.ghostSight(n,'enemy',{...origin,floor:1},200.9),false);
+ n.actors.enemy.conditions.push('invisible');
+ assert.equal(S.ghostSight(n,'enemy',origin,200.9),false);
+ S.syncWarlockEffects(n,201);assert.equal(n.player.spellcasting.concentration,null);
+ assert.equal(C.balances(C.recover(n.player,'short-rest')).find(x=>x.key==='invocation:ghostly-gaze').remaining,1);
+});

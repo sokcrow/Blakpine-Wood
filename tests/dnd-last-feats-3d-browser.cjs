@@ -24,9 +24,12 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb'||mode==='tomb-explore',gift=mode==='gift'||mode==='gift-control',nativeHex=mode.startsWith('hex-'),bladeHex=mode.startsWith('blade-'),hex=nativeHex||bladeHex||mode==='maddening'||mode==='relentless',undying=mode.startsWith('undying'),bones=mode==='undying-bones',waterAttack=mode.startsWith('water-attack-'),waterFree=mode==='water-attack-free',enabled=mode==='gunner';
-   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift||hex||undying||waterAttack?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift||hex||undying||waterAttack?8:5,bladeHex?'hexblade':null);b.name='Últimas dotes · '+mode;b.shield=false;
-   if(waterAttack){
+   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb'||mode==='tomb-explore',gift=mode==='gift'||mode==='gift-control',nativeHex=mode.startsWith('hex-'),bladeHex=mode.startsWith('blade-'),hex=nativeHex||bladeHex||mode==='maddening'||mode==='relentless',undying=mode.startsWith('undying'),bones=mode==='undying-bones',waterAttack=mode.startsWith('water-attack-'),waterFree=mode==='water-attack-free',ghost=mode==='ghost',enabled=mode==='gunner';
+   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift||hex||undying||waterAttack||ghost?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift||hex||undying||waterAttack||ghost?8:5,bladeHex?'hexblade':null);b.name='Últimas dotes · '+mode;b.shield=false;
+   if(ghost){
+    b.weaponId='lightCrossbow';
+    b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'ghostly-gaze'}}};
+   }else if(waterAttack){
     b.weaponId='club';
     if(waterFree)b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'tricksters-escape'}}};
    }else if(undying){
@@ -63,17 +66,18 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(!b.progression.choices.spells.includes('invisibility'))b.progression.choices.spells[2]='invisibility';
     b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'improved-pact-weapon'}}};
    }else if(enabled)b.progression.advancements[4]={kind:'feat',feat:{id:'gunner',choices:{ability:'dex'}}};
-   await page.evaluate(({b,map,gift})=>{
+   await page.evaluate(({b,map,gift,ghost})=>{
     const p=FHDndCreatorModel.create(b,FH_DND_RULES_TEXT).character;
     if(gift)p.hp=1;
     FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
     const floor=map.floors[0],spawn=floor.items.find(x=>x.type==='spawn');
     floor.items=[{...floor.items.find(x=>x.type==='room'),x:1,y:1,w:29,h:23,blocksViewOutside:false},{...spawn,x:3,y:12}];
+    if(ghost)floor.items.push({id:'pared_espectral_real',type:'wall',a:{x:4,y:6},b:{x:4,y:17},heightFt:10,widthFt:0});
     map.initialGameState.player={floorId:floor.id,x:3.5*1.524,z:12.5*1.524};
     map.initialGameState.clock={year:2026,month:6,day:1,minutes:720};
     importProject(map);
 
-   },{b,map,gift});
+   },{b,map,gift,ghost});
    const click=el=>mobile?el.tap():el.click();
    const modes=page.locator('#fhModesBtn');if(!await modes.isVisible())await click(page.locator('#subbar > .fh-overflow-toggle'));
    await click(modes);await click(page.locator('#fhModesDndLocal'));
@@ -110,6 +114,32 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
 
 
    const dnd=()=>body.evaluate(()=>ForestHorrorGame.gameState.dnd);
+   if(ghost){
+    await body.evaluate(()=>{
+     const state=ForestHorrorGame.gameState.dnd;let s=state;
+     for(const [id,x] of [['behind-wall',5.5],['far-from-gaze',12.5]])s=FHDndParticipants.place(s,
+      {id,species:'goblin',relation:'hostile',position:{x:x*1.524,z:12.5*1.524,floor:0}},{canOccupy:()=>true});
+     Object.assign(state,s);
+    });
+    const canvas=frame.locator('canvas[data-fh-spectral-creatures]');
+    assert.equal(await canvas.getAttribute('data-fh-spectral-creatures'),'0');
+    const panel=frame.locator('.dnd-invocation-senses');await open(panel);
+    await click(button('Activar Mirada fantasmal (acción)'));
+    await frame.locator('canvas[data-fh-spectral-creatures="1"]').waitFor({state:'visible'});
+    let n=await dnd();assert.equal(n.player.spellcasting.concentration.spellId,'ghostly-gaze');
+    assert.equal(n.player.features.capacityUses['invocation:ghostly-gaze'],1);
+    assert.ok(Number(await canvas.getAttribute('data-fh-spectral-edges'))>0);
+    const profile=await body.evaluate(()=>FHDndCombat.attackProfile(ForestHorrorGame.gameState.dnd.player));
+    assert.equal(profile.id,'lightCrossbow');assert.ok(profile.rangeFt>=10);
+    const a=frame.locator('.dnd-action-panel');await a.locator('select').nth(1).selectOption('behind-wall');
+    assert.equal(await a.getByRole('button',{name:'Atacar (F)'}).isEnabled(),false);
+    await open(panel);await click(button('Terminar Mirada fantasmal'));
+    await frame.locator('canvas[data-fh-spectral-creatures="0"]').waitFor({state:'visible'});
+    n=await dnd();assert.equal(n.player.spellcasting.concentration,null);
+    await click(button('Esperar 1 min'));
+    assert.equal(await canvas.getAttribute('data-fh-spectral-edges'),'0');
+    console.log('Mirada fantasmal: silueta a 10 ft tras muro real, blanco a 45 ft no aparece, muro cubre ataque y la vista termina con la concentración.',mobile?'844x390':'1280x720');return;
+   }
    if(waterAttack){
     await place('ogre','hostile',['derecha'],5);
     const motion=frame.locator('.dnd-tactical-movement');await open(motion);
