@@ -72,13 +72,14 @@
   }
   const restEligible=()=>!closed&&!state.creatureTurns&&time?.view().mode!=='rounds'&&state.player.classId!=='unassigned'&&state.player.hp>0;
  const hitDieWindow=()=>restEligible()&&restWindow!==null&&restWindow.revision===state.revision&&restWindow.minute===readMinute();
- function commitRest(next,{opening=false}={}){
-  const priorPlayer=state.player,priorRevision=state.revision,priorWindow=restWindow;
+ function commitRest(next,{opening=false,spent=false,support}={}){
+  const priorPlayer=state.player,priorRevision=state.revision,priorWindow=restWindow,priorSupport=state.partySupport;
   try{
    state.player=next;state.revision++;
-   restWindow=opening?{revision:state.revision,minute:readMinute()}:null;
+   if(support!==undefined)state.partySupport=support;
+   restWindow=opening?{revision:state.revision,minute:readMinute(),spent,mealUsed:spent&&priorWindow?.mealUsed===true}:null;
    save();
-  }catch(error){state.player=priorPlayer;state.revision=priorRevision;restWindow=priorWindow;throw error;}
+  }catch(error){state.player=priorPlayer;state.revision=priorRevision;restWindow=priorWindow;if(priorSupport===undefined)delete state.partySupport;else state.partySupport=priorSupport;throw error;}
   updateHud();
  }
  const publicRolls=new Map();
@@ -297,6 +298,7 @@
      rest.onclick=()=>{
       if(!restEligible())return;
       try{const next=capacities.recover(state.player,kind);
+       delete next.inspiredByLeader;
        commitRest(kind==='long-rest'?combat.longRestVitals(next):next,{opening:kind==='short-rest'});
        notice(kind==='short-rest'?'Descanso corto confirmado. Podés gastar dados de golpe.':'Descanso largo confirmado.');
       }catch{notice(FT.storageError);}
@@ -311,7 +313,7 @@
       if(!hitDieWindow())return;
       try{
        const {player:next,roll,mod,minimum,healed}=combat.spendHitDie(state.player,{random});
-       commitRest(next,{opening:true});
+       commitRest(next,{opening:true,spent:true});
        const duro=minimum>roll+mod?' · Duro: mínimo '+minimum:'';
        notice('Dado de golpe: '+roll+' '+(mod<0?'−':'+')+' '+Math.abs(mod)+duro+' · '+healed+' PG recuperados.',2600);
       }catch(error){notice(error.message==='DND_HIT_DIE_UNAVAILABLE'?'No podés curarte con dados de golpe ahora.':FT.storageError);}
@@ -345,7 +347,7 @@
      targetFeedback.update(id&&canTarget(id,player(),activeMeleeReach())?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
     return;
    }
-   clockHud?.update();keenMind?.update();refreshMap();
+   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
    hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'');
@@ -671,6 +673,94 @@
    if(distanceFt>action.reach+1e-8||!practiceMap.canTraverse(from,to,'attack'))return null;
    return {melee:true,distanceFt,targetSeesAttacker:targetId==='player'&&!state.player.conditions?.includes('blinded')&&
     !actor.conditions?.includes('invisible')&&teleportWorld.canSee(to,from)===true};
+  }
+  function mountPartyFeats(host){
+   const F=globalThis.FHDndPartyFeats,leader=F?.has(state,'inspiring-leader'),chef=F?.has(state,'chef');
+   if(!time||!F||!(leader||chef))return null;
+   const el=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
+   const section=el('details');section.className='dnd-sheet-details dnd-party-feats';
+   section.append(el('summary',leader&&chef?'Líder inspirador y Chef':leader?'Líder inspirador':'Chef'));
+   const all=el('fieldset'),feedback=el('p'),counts=el('p');
+   all.append(el('legend','Participantes que el DM confirma'));feedback.setAttribute('role','status');feedback.className='dnd-target-info';
+   section.append(all,counts);
+   const selected=()=>Array.from(all.querySelectorAll('input:checked'),n=>n.value);
+   const option=text=>{
+    const label=el('label'),input=el('input');input.type='checkbox';input.setAttribute('aria-label',text);
+    label.append(input,doc.createTextNode(' '+text));section.append(label,el('br'));return input;
+   };
+   const button=(label,run)=>{
+    const n=el('button',label);n.type='button';n.onclick=()=>{
+     try{feedback.textContent=run();}
+     catch{feedback.textContent='No se aplicó. Revisa los participantes, los requisitos y el turno.';}
+    };
+    section.append(n);return n;
+   };
+   const label=id=>id==='player'?'Tu personaje':readTarget(id)?.label||id;
+   const reach=id=>participants?.distance(readPlayer(),readTarget(id))<=30+1e-8;
+   let inspire=null,recover=null,recoverLong=null,meal=null,hour=null,long=null,eat=null,key=null;
+   if(leader){
+    const willing=option('El DM confirma que son amistosos, quieren escuchar y pueden verme u oírme y entenderme');
+    inspire=button('Dar discurso de 10 min',()=>{
+     if(!restEligible())throw Error();
+     const ids=selected(),plan=F.inspire(state,ids,{confirmed:willing.checked,inReach:reach});
+     commitCreature(plan.state);time.wait(10);
+     return ids.length+' participantes reciben hasta '+plan.bonus+' PG temporales. No se suman a los que ya tienen.';
+    });
+    const rested=(long=false)=>{
+     const ids=selected();if(!restEligible())throw Error();
+     commitCreature(F.rested(state,ids,{long}));
+     return 'Queda registrado su descanso '+(long?'largo':'corto')+'; pueden volver a beneficiarse del discurso.';
+    };
+    recover=button('Confirmar descanso corto de criaturas',()=>rested());
+    recoverLong=button('Confirmar descanso largo de criaturas',()=>rested(true));
+   }
+   if(chef){
+    const supplies=option('El DM confirma ingredientes y útiles de cocinero');
+    const spent=option('El DM confirma que las criaturas elegidas comieron y gastaron un dado de golpe en este descanso');
+    meal=button('Servir comida del descanso corto',()=>{
+     const ids=selected(),prior=restWindow,plan=F.meal(state,ids,{confirmed:supplies.checked&&spent.checked,
+      window:hitDieWindow(),playerSpent:prior?.spent===true,already:prior?.mealUsed===true,random});
+     commitCreature(plan.state);
+     restWindow={...prior,revision:state.revision,mealUsed:true};
+     updateHud();
+     return plan.results.map(x=>label(x.id)+': '+x.healed+' PG recuperados (dado: '+x.rolled+')').join(' · ');
+    });
+    hour=button('Preparar bocados (1 h)',()=>{
+     if(!restEligible())throw Error();const plan=F.bake(state,readMinute(),{confirmed:supplies.checked});
+     commitCreature(plan.state);time.wait(60);return plan.count+' bocados preparados. Duran 8 h desde que terminas.';
+    });
+    long=button('Descansar 8 h y preparar bocados',()=>{
+     if(!restEligible())throw Error();const plan=F.bake(state,readMinute()+480,{confirmed:supplies.checked,mode:'rest'});
+     const next=combat.longRestVitals(capacities.recover(state.player,'long-rest'));delete next.inspiredByLeader;
+     commitRest(next,{support:plan.state.partySupport});time.wait(480);return plan.count+' bocados preparados al terminar el descanso largo.';
+    });
+    eat=button('Comer un bocado (acción adicional)',()=>{
+     const ids=selected();if(ids.length!==1)throw Error();
+     const id=ids[0],plan=F.eat(state,id,readMinute());commitCreature(plan.state);time.action();
+     return label(id)+' recibe '+plan.bonus+' PG temporales.';
+    });
+   }
+   host.append(section);section.append(feedback);
+   return {update(){
+    const ids=['player',...mapIds().filter(id=>state.actors[id].hp>0)];
+    const rows=ids.map(id=>[id,label(id)]),newKey=JSON.stringify(rows);
+    if(newKey!==key){
+     const previous=new Set(selected());
+     for(const child of Array.from(all.children).slice(1))child.remove();
+     for(const [id,name] of rows){
+      const item=el('label'),box=el('input');box.type='checkbox';box.value=id;box.checked=previous.has(id);
+      box.setAttribute('aria-label',name);item.append(box,doc.createTextNode(' '+name));all.append(item,el('br'));
+     }
+     key=newKey;
+    }
+    const total=chef?F.batches(state,readMinute()).reduce((n,x)=>n+x.count,0):0;
+    const text=chef?'Bocados disponibles: '+total+'. Caducan 8 h después de la preparación.':'Hasta seis participantes a 30 ft o menos (puedes incluirte).';
+    if(counts.textContent!==text)counts.textContent=text;
+    if(inspire)inspire.disabled=recover.disabled=recoverLong.disabled=!restEligible();
+    if(meal)meal.disabled=!hitDieWindow()||restWindow?.mealUsed===true;
+    if(hour)hour.disabled=long.disabled=!restEligible();
+    if(eat)eat.disabled=!total;
+   }};
   }
   function mapCreatureStrike(panel){
    const t=state.creatureTurns,actorId=t?.order[t.at],targetId=panel.strikeTargets.value,actionId=panel.strikes.value;
@@ -1050,6 +1140,7 @@
    globalThis.FHDndCiphers?.mount({document:doc,host:sidebar,actor:state.player,authorId:playerId,random});
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,canWhip:id=>{const target=readTarget(id),origin=player();return !!target&&canTarget(id,origin,30)&&teleportWorld?.canSee?.(origin,target)===true;}})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
+   const partyPanel=mountPartyFeats(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
     const glossary=make('details','dnd-glossary');glossary.append(make('summary','',glossaryText.glossary));
@@ -1071,7 +1162,7 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,grapple,claws,fey,feyBalance,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,grapple,claws,fey,feyBalance,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
