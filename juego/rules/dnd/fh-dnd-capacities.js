@@ -20,6 +20,12 @@
   if(character.classId==='warlock'&&character.level>=9&&f.class?.choices?.pact==='tome'&&
    (f.feats?.some(x=>x.invocation==='gift-of-the-protectors')||f.class?.choices?.invocations?.includes('gift-of-the-protectors')))
    add('invocation:gift-of-the-protectors','gift-of-the-protectors',{uses:1,recovery:'long-rest'});
+  if(character.classId==='warlock'&&character.level>=3&&f.class?.choices?.pact==='talisman'){
+   const pb=Math.ceil(character.level/4)+1;
+   add('class:talisman-checks','talisman-checks',{uses:pb,recovery:'long-rest'});
+   if(character.level>=7&&(f.feats?.some(x=>x.invocation==='protection-of-the-talisman')||f.class?.choices?.invocations?.includes('protection-of-the-talisman')))
+    add('invocation:protection-of-the-talisman','protection-of-the-talisman',{uses:pb,recovery:'long-rest'});
+  }
   const cls=f.class,l=character.level,mod=id=>Math.floor((character.abilities[id]-10)/2),resource=(id,uses,recovery='long-rest')=>add('class:'+id,id,{uses,recovery});
   for(const [n,uses]of Object.entries(character.spellcasting?.slots||{}))add('class:slot:'+n,'spell-slot-'+n,{uses,recovery:character.spellcasting.recovery||'long-rest'});
   if(cls){const sp=cls.specific||{},optional=cls.choices?.optionalFeatures||[];

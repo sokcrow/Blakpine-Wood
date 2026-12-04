@@ -131,6 +131,24 @@
  const hexbladeDamage=(target,actor,id)=>hexblade(target,actor,id)?rules.proficiency(actor.level):0;
  const attackCritical=(target,actor,id,roll)=>roll===20||roll===19&&hexblade(target,actor,id);
  const freedomOfMovement=a=>hasWarlockEffect(a,'freedom-of-movement');
+ function talismanWearer(state){
+  const p=state.player;
+  if(p.classId!=='warlock'||p.level<3||p.features?.class?.choices?.pact!=='talisman'||!p.hp)return null;
+  const id=Object.hasOwn(p,'talismanWearer')?p.talismanWearer:'player';
+  return id==='player'||typeof id==='string'&&Object.hasOwn(state.actors,id)?id:null;
+ }
+ function talismanRoll(state,id,kind,result,{choose,random=Math.random}={}){
+  if(!result||result.success!==false||talismanWearer(state)!==id||!['check','save'].includes(kind)||
+   typeof choose!=='function'||!Number.isFinite(result.dc))return result;
+  const p=state.player,key=kind==='check'?'class:talisman-checks':'invocation:protection-of-the-talisman';
+  const actor=id==='player'?p:state.actors[id];
+  if(!actor?.hp||!capacities.balances(p).some(x=>x.key===key&&x.remaining>0))return result;
+  const modifier=result.modifier??result.bonus,total=result.total??(result.roll+modifier);
+  if(!Number.isFinite(total)||total>=result.dc||choose({id,kind,total,dc:result.dc})!==true)return result;
+  const n=capacities.spend(p,key),extra=rollDie(4,random);
+  state.player.features=n.features;
+  return {...result,total:total+extra,...(result.modifier!=null?{modifier:modifier+extra}:{bonus:modifier+extra}),talisman:extra,success:total+extra>=result.dc};
+ }
  const submerged=actor=>actor?.creatureEnvironment?.underwater===true;
  function investedFamiliar(state,id){
   const p=state?.player,a=typeof id==='string'&&state.actors?.[id];
@@ -855,7 +873,7 @@
    damageRolls:[...base,...rolled,...extras],...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(bane?{bane}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,...(overkill!==null?{overkill}:{}),...(drink?{pactNecrotic:necrotic}:{}),...(cursed?{curseNecrotic:curse}:{}),...(hexed?{hexNecrotic}:{}),damage:amount,damageBeforePool,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
- return Object.freeze({saveProtector,awakenChainVenom,endChainVenom,applyChainVenom,investedFamiliar,waterWeapon,submerged,endTomb,expireTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
+ return Object.freeze({talismanWearer,talismanRoll,saveProtector,awakenChainVenom,endChainVenom,applyChainVenom,investedFamiliar,waterWeapon,submerged,endTomb,expireTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
   validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

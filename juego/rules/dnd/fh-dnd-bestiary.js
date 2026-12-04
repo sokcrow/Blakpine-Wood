@@ -263,7 +263,7 @@
   return mapSpellCatalog.get(species).filter(option=>option.max===null||(actor.mapSpellUses?.[option.key]||0)<option.max||
    pending?.kind==='creature'&&pending.spellId===option.id&&pending.source===option.source);
  }
- function mapSpell(state,request,{origin,canReach,confirmed=false,dice,random=Math.random,chooseLuck,chooseEndurance,chooseShield,chooseTomb,now}={}){
+ function mapSpell(state,request,{origin,canReach,confirmed=false,dice,random=Math.random,chooseLuck,chooseEndurance,chooseShield,chooseTomb,chooseTalisman,now}={}){
   const source=state.actors[request.actorId],from=source?.mapParticipant?.position;
   if(state.player.mountedOn?.id===request.actorId&&state.player.mountedOn.mode==='controlled')throw Error('DND_MAP_SPELL_UNAVAILABLE');
   const pending=B.delayedSpell(state,request.actorId),due=pending?.round===state.creatureTurns?.round?pending:null;
@@ -299,12 +299,12 @@
   const shield=hasFeat(target,'shield-master')&&target.features?.creation?.input?.shield===true;
   if(request.affectsPlayer){
    const advantage=hasFeat(target,'mage-slayer')&&distance<=5+1e-8;
-   save=B.savingThrow(target,saveAbility,dc,{magical:true,advantage,random,chooseLuck,
-    bonusModifier:shield&&saveAbility==='dex'&&!spell.area_of_effect&&request.onlyPlayer===true?2:0});save.mageSlayer=advantage;
+   save=B.talismanRoll(next,'player','save',B.savingThrow(target,saveAbility,dc,{magical:true,advantage,random,chooseLuck,
+    bonusModifier:shield&&saveAbility==='dex'&&!spell.area_of_effect&&request.onlyPlayer===true?2:0}),{choose:chooseTalisman,random});save.mageSlayer=advantage;
   }
   let mountResult=null,tomb=null;
   if(option.direct&&(save||mount)){
-   const mountSave=mount?B.savingThrow(next.actors[mount.id],saveAbility,dc,{magical:true,random}):null;
+   const mountSave=mount?B.talismanRoll(next,mount.id,'save',B.savingThrow(next.actors[mount.id],saveAbility,dc,{magical:true,random}),{choose:chooseTalisman,random}):null;
    shieldBlocked=shield&&saveAbility==='dex'&&save?.success===true&&spell.dc.dc_success==='half'&&canReact(next,'player')&&chooseShield?.()===true;
    if(shieldBlocked)consumeTurnResource(next,'reactionsUsed','player');
    const packets=spell.damage.map(part=>{

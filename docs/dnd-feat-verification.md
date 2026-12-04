@@ -164,3 +164,5 @@ Dentro del borrador de Adepto, Maldición enloquecedora y Maldición implacable 
 El mismo borrador añade Servidumbre inmortal sobre restos del mapa, ataques con inmersión explícita y Tumba de Levistus en peligros de exploración, y Mirada fantasmal en el plano del mismo piso. También se verifican en borrador Inversión del Maestro de la Cadena y Don de los protectores. Sigue sin cambiar el total publicado.
 
 [Guía de auditoría de la última pareja](dnd-final-feat-audit.md): pruebas reproducibles, fuentes y opciones pendientes.
+
+En el mismo borrador: Pacto del Talismán con portador real, Protección posterior a un fallo de salvación y Reprimenda tras impacto simple de criatura del mapa. Adepto sigue sin contabilizarse mientras tenga invocaciones pendientes.

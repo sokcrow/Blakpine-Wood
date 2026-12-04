@@ -795,3 +795,38 @@ test('Una página del Tomo protege a un solo firmante y no impide muerte instant
  assert.equal(D.resolveTurnDamage(erased,'enemy',[{type:'force',amount:hp}]).target.hp,0);
  assert.equal(D.resolveTurnDamage(erased,'player',[{type:'force',amount:erased.player.hp}]).target.hp,1);
 });
+
+test('Talismán: recarga usos, salva sólo al portador y responde a impacto real con daño y empuje',()=>{
+ const b=input('warlock',12),c=b.progression.choices;
+ c.pact='talisman';
+ b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'protection-of-the-talisman'}}};
+ // Los descensos de prueba y salvación son parte de la misma joya; cada beneficio conserva su contador.
+ const C=require(path+'fh-dnd-capacities'),p=M.create(b,T).character,n=withEnemy(p);
+ assert.equal(D.talismanWearer(n),'player');
+ const old={success:false,roll:3,bonus:1,dc:7};
+ const save=D.talismanRoll(n,'player','save',old,{choose:()=>true,random:()=>.999});
+ assert.equal(save.talisman,4);assert.equal(save.success,true);
+ assert.equal(n.player.features.capacityUses['invocation:protection-of-the-talisman'],1);
+ assert.equal(n.player.features.capacityUses['class:talisman-checks']??0,0);
+ assert.equal(D.talismanRoll(n,'enemy','check',old,{choose:()=>true,random:()=>.999}),old);
+ const moved=S.assignTalisman(n,'enemy',{touch:true,confirmed:true});
+ assert.equal(D.talismanRoll(moved,'player','save',old,{choose:()=>true}),old);
+ const after=D.talismanRoll(moved,'enemy','check',old,{choose:()=>true,random:()=>.999});
+ assert.equal(after.talisman,4);assert.equal(after.success,true);
+ const recovered=C.recover(moved.player,'long-rest');
+ assert.equal(C.balances(recovered).find(x=>x.key==='class:talisman-checks').remaining,4);
+ const r=input('warlock',8);r.progression.choices.pact='talisman';
+ r.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'rebuke-of-the-talisman'}}};
+ const m=P.start(withEnemy(M.create(r,T).character),'talisman-rounds',{rollInitiative:false});
+ const r0={origin:{x:2,z:.476,floor:0},feet:10,now:60};
+ m.lastEncounterAction={id:'hit-holder',actorId:'enemy',targetId:'player',hit:false};
+ const opts={canSee:()=>true,canMove:()=>true};
+ assert.equal(S.rebukeTalisman(m,r0,opts),m);
+ m.lastEncounterAction.hit=true;
+ assert.equal(S.rebukeTalisman(m,r0,{...opts,canSee:()=>false}),m);
+ const q=S.rebukeTalisman(m,r0,opts);
+ assert.equal(q.lastRebuke.damage,3);
+ assert.equal(q.lastRebuke.pushed,10);
+ assert.ok(q.creatureTurns.reactionsUsed.includes('player'));
+ assert.equal(S.rebukeTalisman(q,r0,opts),q);
+});

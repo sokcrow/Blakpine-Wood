@@ -533,6 +533,42 @@
   n.revision++;
   return n;
  }
+ function assignTalisman(state,id,{touch,confirmed}={}){
+  const p=state.player,t=state.creatureTurns,old=B.talismanWearer(state),recipient=id==='player'?p:actorAt(state,id);
+  if(old==null||id===old||!recipient?.hp||!heldConcentration(p)||touch!==true||confirmed!==true||
+   t&&(!t.active||t.order[t.at]!=='player'||t.weaponInteraction))fail('DND_TALISMAN');
+  const n=copy(state);n.player.talismanWearer=id;
+  if(t)n.creatureTurns.weaponInteraction=true;
+  n.revision++;return n;
+ }
+ function rebukeTalisman(state,{origin,feet=0,now},{canSee,canMove,choose,random=Math.random}={}){
+  const p=state.player,t=state.creatureTurns,attack=state.lastEncounterAction,holder=B.talismanWearer(state),
+   source=attack&&actorAt(state,attack.actorId),from=source?.mapParticipant?.position,
+   held=holder==='player'?origin:actorAt(state,holder)?.mapParticipant?.position;
+  if(!holder||attack?.targetId!==holder||attack.hit!==true||!attack.id||attack.attacks?.length>1||state.lastRebuke?.attackId===attack.id||
+   !knowsInvocation(p,'rebuke-of-the-talisman')||!heldConcentration(p)||!t?.active||!t.order.includes('player')||
+   t.reactionsUsed?.includes('player')||t.surprised?.includes('player')||B.hasWarlockEffect(p,'slow')||B.hasWarlockEffect(p,'confusion')||
+   origin?.inactive||origin?.sleeping||origin?.inElevator||p.conditions?.includes('blinded')||!source?.hp||
+   B.invisible(source)||B.hiddenFrom(source,'player')||hexFeet(origin,from)>30+1e-8||canSee?.(origin,from)!==true||!hexPoint(held))
+   return state;
+  const amount=S.proficiency(p.level);
+  const plan=typeof choose==='function'?choose({actorId:attack.actorId,targetId:holder,amount}):feet;
+  if(plan===false||plan===null||!Number.isFinite(plan)||plan<0||plan>10)return state;
+  const n=copy(state),target=n.actors[attack.actorId];
+  n.creatureTurns.reactionsUsed=[...(t.reactionsUsed||[]),'player'];
+  const outcome=B.resolveTurnDamage(n,attack.actorId,[{type:'psychic',amount}],{magical:true,now,random,sourceActor:n.player});
+  B.copyDamageResult(target,outcome);
+  const dx=from.x-held.x,dz=from.z-held.z,m=Math.hypot(dx,dz);
+  let pushed=0;
+  if(plan&&target.hp>0&&m>1e-8){
+   for(let ft=plan;ft>0;ft=Math.floor((ft-.001)/5)*5){
+    const destination={floor:from.floor,x:from.x+dx/m*ft*.3048,z:from.z+dz/m*ft*.3048};
+    if(canMove?.(from,destination,attack.actorId)===true){target.mapParticipant.position=destination;pushed=ft;break;}
+   }
+  }
+  n.lastRebuke={attackId:attack.id,attackerId:attack.actorId,holderId:holder,damage:outcome.damage,pushed};n.revision++;
+  return n;
+ }
  function ghostGazeActive(state,now){
   const p=state.player,c=p.spellcasting?.concentration;
   return p.classId==='warlock'&&p.level>=7&&knowsInvocation(p,'ghostly-gaze')&&heldConcentration(p)&&
@@ -936,7 +972,7 @@
  function rememberSpellTiming(t,id,entry){
   if(t?.active&&t.order[t.at]===id)t.spellTimings={...t.spellTimings,[id]:[...(t.spellTimings?.[id]||[]),entry]};
  }
- function cast(state,request,{random=Math.random,dm=false,chooseLegendary=null,chooseElven=null,choosePiercer=null,chooseFlamesDie=null,chooseLuck,allyFortune,chooseEmpowered,chooseSeeking,chooseTomb,chooseFamiliarResistance,playerPosition=null,opportunity=null,scene=false,arms=(typeof module==="object"&&module.exports?require("./fh-dnd-arms.js"):globalThis.FHDndArms)}={}){
+ function cast(state,request,{random=Math.random,dm=false,chooseLegendary=null,chooseElven=null,choosePiercer=null,chooseFlamesDie=null,chooseLuck,allyFortune,chooseEmpowered,chooseSeeking,chooseTomb,chooseFamiliarResistance,chooseTalisman,playerPosition=null,opportunity=null,scene=false,arms=(typeof module==="object"&&module.exports?require("./fh-dnd-arms.js"):globalThis.FHDndArms)}={}){
   if(!B.validState(state)||!request||request.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>160||(state.spellActions||[]).includes(request.id))fail('DND_SPELL_STALE');
   const next=copy(state),actor=request.actorId==='player'?next.player:next.actors[request.actorId];if(!actor||!S.valid(actor)||actor.hp===0||actor.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c)))fail('DND_SPELL_UNAVAILABLE');
   if(next.creatureTurns?.surprised?.includes(request.actorId)||actor.warlockEffects?.polymorph)fail('DND_SPELL_UNAVAILABLE');
@@ -1113,10 +1149,10 @@
      if(actor.martialFeint?.targetId===targetId){feintDie=actor.martialFeint.face;delete actor.martialFeint;}
 
     }
-    if(spell.dc){const save=protectedIds.includes(targetId)?{roll:null,success:true}:B.savingThrow(target,spell.dc.dc_type.index,dc,
+    if(spell.dc){const save=protectedIds.includes(targetId)?{roll:null,success:true}:B.talismanRoll(next,targetId,'save',B.savingThrow(target,spell.dc.dc_type.index,dc,
      {magical:true,disadvantage:metamagic==='heightened'&&request.heightenedTarget===targetId,legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,sunlight:request.environment?.sunlight===true,random,
      chooseLuck:targetId==='player'?chooseLuck:undefined,
-     allyFortune:(r,adv)=>allyFortune?.(next,targetId,r,adv,'salvación de aliado')||r});roll=save.roll;saved=save.success;}
+     allyFortune:(r,adv)=>allyFortune?.(next,targetId,r,adv,'salvación de aliado')||r}),{choose:chooseTalisman,random});roll=save.roll;saved=save.success;}
     if(hit)for(const [j,d]of damageParts.entries()){const expression=formula(d.damage_at_slot_level||d.damage_at_character_level,d.damage_at_slot_level?level:actor.level);
      const profile={damageType:d.type};let raw;
      if(d.type==='piercing'&&spell.attack_type&&actor.features?.feats?.some(f=>f.id==='piercer')){
@@ -1161,5 +1197,5 @@
   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,ritual:request.ritual===true,...(request.ritual?{ritualMinutes:10+(spell.casting_time==='1 action'?.1:(Number(/^(\d+)/.exec(spell.casting_time)?.[1])||0)*(spell.casting_time.includes('hour')?60:1))}:{}),castingTime:reacts||tableReaction?'reaction':castingTime,
    ...(initiate(grant)?{origin:grant.origin,castResource:resource?.key||null}:{}),...(focus?{focusTool:focus}:weaponFocus?{pactFocus:true}:{}),...(flamesRerolls?{flamesRerolls}:{}),...(request.ignite===true?{ignited:true}:{}),...(completing?{completedDelay:true}:{}),...(metamagic||poweredDice||seekingUsed?{metamagic,metamagicCost:(completing?0:reserved)+(poweredDice?1:0)+(seekingUsed?2:0),poweredDice,seekingUsed,...(transmuted?{transmuted:{from,to}}:{})}:{})};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
- return Object.freeze({protectorsPage,editProtector,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
+ return Object.freeze({assignTalisman,rebukeTalisman,protectorsPage,editProtector,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
 });

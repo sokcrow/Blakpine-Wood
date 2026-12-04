@@ -24,9 +24,12 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb'||mode==='tomb-explore',gift=mode==='gift'||mode==='gift-control',nativeHex=mode.startsWith('hex-'),bladeHex=mode.startsWith('blade-'),hex=nativeHex||bladeHex||mode==='maddening'||mode==='relentless',undying=mode.startsWith('undying'),bones=mode==='undying-bones',waterAttack=mode.startsWith('water-attack-'),waterFree=mode==='water-attack-free',ghost=mode==='ghost',investment=mode==='investment',protectors=mode==='protectors',enabled=mode==='gunner';
-   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift||hex||undying||waterAttack||ghost||investment||protectors?'warlock':'fighter',protectors?12:shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift||hex||undying||waterAttack||ghost||investment||protectors?8:5,bladeHex?'hexblade':null);b.name='Últimas dotes · '+mode;b.shield=false;
-   if(protectors){
+   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb'||mode==='tomb-explore',gift=mode==='gift'||mode==='gift-control',nativeHex=mode.startsWith('hex-'),bladeHex=mode.startsWith('blade-'),hex=nativeHex||bladeHex||mode==='maddening'||mode==='relentless',undying=mode.startsWith('undying'),bones=mode==='undying-bones',waterAttack=mode.startsWith('water-attack-'),waterFree=mode==='water-attack-free',ghost=mode==='ghost',investment=mode==='investment',protectors=mode==='protectors',tal=mode.startsWith('tal-'),enabled=mode==='gunner';
+   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift||hex||undying||waterAttack||ghost||investment||protectors||tal?'warlock':'fighter',protectors?12:shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift||hex||undying||waterAttack||ghost||investment||protectors||tal?8:5,bladeHex?'hexblade':null);b.name='Últimas dotes · '+mode;b.shield=false;
+   if(tal){
+    b.progression.choices.pact='talisman';
+    b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:mode==='tal-protection'?'protection-of-the-talisman':'rebuke-of-the-talisman'}}};
+   }else if(protectors){
     const c=b.progression.choices;c.pact='tome';c.tome=['guidance','light','message'];
     c.invocations=c.invocations.map(id=>['thirsting-blade','lifedrinker'].includes(id)?'devils-sight':id);
     b.progression.advancements[12]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'gift-of-the-protectors'}}};
@@ -121,6 +124,36 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
 
 
    const dnd=()=>body.evaluate(()=>ForestHorrorGame.gameState.dnd);
+   if(tal){
+    const hp=(await dnd()).player.hp;
+    if(mode==='tal-protection'){
+     const exp=frame.locator('.dnd-expedition');await open(exp);
+     const trap=exp.locator('details').filter({hasText:'Resolver trampa o peligro'});await open(trap);
+     await trap.getByLabel('Salvación del peligro').selectOption('dex');
+     await trap.getByLabel('CD del peligro').fill('4');
+     await trap.getByLabel('Daño si supera la salvación').selectOption('none');
+     await trap.getByLabel('Daño antes de salvación y resistencias 1').fill('8');
+     await trap.getByLabel('El DM confirma que el peligro afecta a mi personaje').check();
+     dialogQueue.push(true);await rolls([0,.999]);await click(button('Resolver daño del peligro'));
+     const n=await dnd();
+     assert.equal(n.player.hp,hp);
+     assert.equal(n.player.features.capacityUses?.['invocation:protection-of-the-talisman'],1,JSON.stringify({events,element:await trap.getByRole('status').innerText()}));
+    }else{
+     await place('ogre','hostile',['derecha'],5);
+     await click(button('Rondas'));await click(frame.getByRole('button',{name:/Cerrar ronda/}));await open(panel);
+     await panel.getByLabel('Ataque de la criatura del turno').selectOption('action-0');
+     await panel.getByLabel('Blanco del ataque de criatura').selectOption('player');
+     const old=await dnd(),x=old.actors['map-creature-1'].mapParticipant.position.x;
+     dialogQueue.push(true,'10');await rolls([.85,0,0]);await click(button('Ejecutar ataque de criatura'));
+     const n=await dnd();
+     assert.ok(n.player.hp<hp);
+     assert.equal(n.lastRebuke?.pushed,10,JSON.stringify({events,hit:n.lastEncounterAction,rebuke:n.lastRebuke}));
+     assert.ok(Math.abs((n.actors['map-creature-1'].mapParticipant.position.x-x)/.3048-10)<1e-5);
+     assert.equal(n.actors['map-creature-1'].hp,old.actors['map-creature-1'].hp-3);
+     assert.ok(n.creatureTurns.reactionsUsed.includes('player'));
+    }
+    console.log('Talismán:',mode,mobile?'844x390':'1280x720');return;
+   }
    if(protectors){
     const inv=frame.locator('.dnd-invocation-senses');await open(inv);
     await inv.getByLabel('Nombre para la página de protectores').selectOption('player');
