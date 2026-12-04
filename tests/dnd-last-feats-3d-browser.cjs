@@ -1,0 +1,158 @@
+'use strict';
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
+const {input}=require('./dnd-progression.test.cjs');
+const map=require('../forest-horror/maps/DEMO_DnD_Iluminacion.json');
+const base=process.argv[2]||'http://127.0.0.1:8917/';
+(async()=>{
+ const mobile=!!process.env.DND_TEST_MOBILE;
+ const browser=await chromium.launch({executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-gpu-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader',...(base.startsWith('https:')&&process.env.HTTPS_PROXY?['--proxy-server='+process.env.HTTPS_PROXY]:[])]});
+ try{
+  {
+   const page=await browser.newPage({viewport:mobile?{width:844,height:390}:{width:1280,height:720},hasTouch:mobile,ignoreHTTPSErrors:true});
+   page.setDefaultTimeout(20000);
+   const dialogQueue=[],events=[];
+   page.on('dialog',async d=>{events.push(d.message());const answer=dialogQueue.shift();if(answer===true||typeof answer==='string')await d.accept(typeof answer==='string'?answer:undefined);else await d.dismiss();});
+   await page.route('**/*',r=>{
+    const url=r.request().url();
+    if(url.startsWith(base)||url.startsWith('data:'))return r.continue();
+    if(url.includes('/three')&&url.endsWith('.js'))return r.fulfill({path:path.resolve(__dirname,'../juego/assets/vendor/three.min.js'),contentType:'application/javascript'});
+    return r.abort();
+   });
+   await page.addInitScript(mobile=>{
+    localStorage.setItem('fh_editor_help_seen_v2','1');
+    const random=Math.random;Math.random=()=>window.testSceneDice?.length?window.testSceneDice.shift():random();
+    if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
+   },mobile);
+   await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
+   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',enabled=mode==='gunner';
+   const b=input(lance||pact?'warlock':'fighter',lance||pact?8:5);b.name='Últimas dotes · '+mode;b.shield=false;
+   if(lance){
+    b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
+    b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'lance-of-lethargy'}}};
+   }else if(pact){
+    b.progression.choices.pact='blade';
+    if(!b.progression.choices.spells.includes('invisibility'))b.progression.choices.spells[2]='invisibility';
+    b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'improved-pact-weapon'}}};
+   }else if(enabled)b.progression.advancements[4]={kind:'feat',feat:{id:'gunner',choices:{ability:'dex'}}};
+   await page.evaluate(({b,map})=>{
+    const p=FHDndCreatorModel.create(b,FH_DND_RULES_TEXT).character;
+    FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
+    const floor=map.floors[0],spawn=floor.items.find(x=>x.type==='spawn');
+    floor.items=[{...floor.items.find(x=>x.type==='room'),x:1,y:1,w:29,h:23,blocksViewOutside:false},{...spawn,x:3,y:12}];
+    map.initialGameState.player={floorId:floor.id,x:3.5*1.524,z:12.5*1.524};
+    map.initialGameState.clock={year:2026,month:6,day:1,minutes:720};
+    importProject(map);
+
+   },{b,map});
+   const click=el=>mobile?el.tap():el.click();
+   const modes=page.locator('#fhModesBtn');if(!await modes.isVisible())await click(page.locator('#subbar > .fh-overflow-toggle'));
+   await click(modes);await click(page.locator('#fhModesDndLocal'));
+   const start=page.locator('#play3dLandscapeStart');if(await start.isVisible())await click(start);
+   const dialog=page.locator('#fh-dnd-guided-creator');
+   await click(dialog.locator('.dnd-saved-characters > summary'));
+   await click(dialog.getByRole('button',{name:'Jugar con esta ficha',exact:true}));
+   await dialog.waitFor({state:'detached'});
+   await page.waitForFunction(()=>preview3DRunning,{},{timeout:60000});
+   let frame=page.frameLocator('#play3dFrame');
+   const menu=async()=>{
+    const status=frame.getByRole('tab',{name:'Estado',exact:true});
+    if(!await status.isVisible())await click(frame.locator('#fhMenuToggle'));
+    if((await status.getAttribute('aria-selected'))!=='true')await click(status);
+   };
+   const open=async(panel)=>{if((await panel.getAttribute('open'))===null)await click(panel.locator('summary').first());};
+   await menu();
+   const body=frame.locator('body');
+   const rolls=values=>body.evaluate((_,v)=>{window.testSceneDice=v;},values);
+   const button=name=>frame.getByRole('button',{name,exact:true});
+   const panel=frame.locator('.dnd-map-participants');
+   const place=async(species,relation,choices,feet)=>{
+    await open(panel);
+    await panel.getByLabel('Criatura de D&D',{exact:true}).selectOption(species);
+    await panel.getByLabel('Relación de la criatura',{exact:true}).selectOption(relation);
+    await click(panel.getByRole('button',{name:'Colocar criatura en el mapa'}));
+    const picker=frame.getByRole('dialog',{name:'Colocar criatura del mapa'});
+    for(const dir of choices){
+     await click(picker.getByRole('button',{name:feet+' ft '+dir+' en el plano',exact:true}));
+     if(!await picker.count())break;
+    }
+    await picker.waitFor({state:'detached'});await menu();await open(panel);
+   };
+
+
+   const dnd=()=>body.evaluate(()=>ForestHorrorGame.gameState.dnd);
+   if(pact){
+    await place('goblin','ally',['arriba'],25);
+    const attackPanel=frame.locator('.dnd-action-panel');
+    await attackPanel.locator('select').first().selectOption('dagger');
+    const senses=frame.locator('.dnd-invocation-senses');await open(senses);
+    await senses.getByLabel('Forma del arma del Pacto',{exact:true}).selectOption('longsword');
+    await click(button('Manifestar arma del Pacto'));
+    let n=await dnd();assert.equal(n.player.pactWeaponId,'dnd-pact-weapon',JSON.stringify({status:await senses.getByRole('status').innerText()}));
+    assert.equal(n.player.hands.filter(Boolean).length,2);
+    const out=await body.evaluate(()=>({spell:FH_DND_BESTIARY_TEXT.spell,cast:FH_DND_BESTIARY_TEXT.cast,components:FH_DND_BESTIARY_TEXT.components,
+     confirm:FH_DND_BESTIARY_TEXT.confirm,target:FH_DND_TEXT?.selectTarget||FH_DND_BESTIARY_TEXT.confirm,slot:FH_DND_BESTIARY_TEXT.slot}));
+    const p=frame.locator('.dnd-encounter details').filter({has:frame.getByLabel(out.spell,{exact:true})});await open(p);
+    await p.getByLabel(out.spell,{exact:true}).selectOption('class|invisibility');
+    await p.getByLabel(out.target,{exact:true}).selectOption('player');
+    await p.getByLabel(out.slot,{exact:true}).fill('4');
+    await click(p.getByRole('checkbox',{name:out.components,exact:true}));await click(p.getByRole('checkbox',{name:out.confirm,exact:true}));
+    await click(p.getByRole('checkbox',{name:'Usar el arma del Pacto como foco arcano',exact:true}));
+    await click(p.getByRole('button',{name:out.cast,exact:true}));
+    n=await dnd();assert.equal(n.lastSpell?.pactFocus,true,JSON.stringify(n.lastSpell));assert.ok(n.player.spellVeil);
+    console.log('Arma del Pacto mejorada se manifiesta y sirve de foco de Invisibilidad con ambas manos ocupadas',mobile?'844x390':'1280x720');return;
+   }
+   if(lance){
+    await place('ogre','hostile',['arriba'],25);await click(button('Rondas'));
+    const pass=frame.getByRole('button',{name:/Cerrar ronda/});
+    const out=await body.evaluate(()=>({spell:FH_DND_BESTIARY_TEXT.spell,cast:FH_DND_BESTIARY_TEXT.cast,components:FH_DND_BESTIARY_TEXT.components,
+     confirm:FH_DND_BESTIARY_TEXT.confirm,target:FH_DND_TEXT?.selectTarget||FH_DND_BESTIARY_TEXT.confirm}));
+    const p=frame.locator('.dnd-encounter details').filter({has:frame.getByLabel(out.spell,{exact:true})});
+    await open(p);
+    await p.getByLabel(out.spell,{exact:true}).selectOption('class|eldritch-blast');
+    await p.getByLabel(out.target,{exact:true}).selectOption('map-creature-1');
+    await click(p.getByRole('checkbox',{name:out.components,exact:true}));await click(p.getByRole('checkbox',{name:out.confirm,exact:true}));
+    dialogQueue.push(true);await rolls([.85,0,.85,0]);await click(p.getByRole('button',{name:out.cast,exact:true}));
+    const n=await dnd();assert.equal(n.lastSpell?.events.filter(e=>e.lethargyUntilRound).length,1,JSON.stringify(n.lastSpell));
+    const speed=()=>body.evaluate(()=>FHDndCombat.movementSpeed(ForestHorrorGame.gameState.dnd.actors['map-creature-1']));
+    assert.equal(await speed(),30);
+    for(let x=0;x<2;x++)await click(pass);assert.equal(await speed(),30);
+    await click(pass);assert.equal(await speed(),40);
+    console.log('Lanza del letargo: 40→30 ft y vuelve a 40 al cerrar el siguiente turno propio',mobile?'844x390':'1280x720');return;
+   }
+   await place('goblin','hostile',['derecha'],5);
+   await place('ogre','hostile',['arriba'],25);
+   const gear=frame.locator('.dnd-fantasy-gear');await open(gear);
+   await gear.getByLabel('Nombre del arma ficticia').fill('Objeto de pólvora de tablero');
+   await gear.getByLabel('Cantidad de dados de daño').fill('1');
+   await gear.getByLabel('Dado de daño del juego').selectOption('6');
+   await gear.getByLabel('Alcance normal en ft').fill('35');
+   await gear.getByLabel('Alcance largo en ft').fill('70');
+   await gear.getByLabel('Unidades de munición ficticia').fill('2');await click(gear.getByLabel('Propiedad Cargar',{exact:true}));
+   dialogQueue.push(true);await click(button('Entregar ficha de arma ficticia (DM)'));
+   let state=await dnd();assert.ok(state.player.attacks.some(w=>w.id==='dnd-fantasy-powder'),JSON.stringify({event:events.at(-1),result:await gear.getByRole('status').innerText()}));
+   const arms=frame.locator('.dnd-arms');await open(arms);
+   await click(button('Guardar mano principal'));
+   await arms.getByLabel('Elige arma para mano principal',{exact:true}).selectOption('dnd-fantasy-powder');
+   await click(button('Desenfundar mano principal'));
+   state=await dnd();assert.equal(state.player.activeAttackId,'dnd-fantasy-powder');
+   const bonus=await body.evaluate(()=>({profile:FHDndSheet.attack(ForestHorrorGame.gameState.dnd.player).attackBonus,base:FHDndSheet.modifier(ForestHorrorGame.gameState.dnd.player.abilities.dex)}));
+   assert.equal(bonus.profile-bonus.base,enabled?3:0);
+   const p=frame.locator('.dnd-action-panel'),target=p.locator('select').nth(1),attack=p.getByRole('button',{name:'Atacar (F)'});
+   await click(button('Rondas'));await target.selectOption('map-creature-2');
+   const hp=(await dnd()).actors['map-creature-2'].hp;
+   await rolls([.85,0,0]);await click(attack);
+   const n=await dnd();assert.equal(n.player.inventory.items.find(i=>i.id==='dnd-fantasy-ammo').quantity,1);
+   if(enabled){
+    assert.ok(n.actors['map-creature-2'].hp<hp);
+    assert.ok(await attack.isEnabled());
+    await rolls([.85,0]);await click(attack);
+    assert.equal((await dnd()).player.inventory.items.find(i=>i.id==='dnd-fantasy-ammo')?.quantity??0,0);
+    assert.ok(await attack.isDisabled());
+   }else{
+    assert.equal(n.actors['map-creature-2'].hp,hp);
+    assert.ok(await attack.isDisabled());
+   }
+   console.log((enabled?'Artillero: competencia, hostil cercano sin desventaja, Cargar no impide el segundo ataque y gasta saldo real':'Control: sin competencia, desventaja por hostil cercano y Cargar impide segundo ataque'),mobile?'844x390':'1280x720');
+  }
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

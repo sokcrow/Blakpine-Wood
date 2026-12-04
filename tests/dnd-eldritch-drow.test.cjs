@@ -264,3 +264,63 @@ test('Metamagia con Alta magia drow: Detectar dura 20 min y Levitar puede elegir
  assert.equal(raised.player.features.capacityUses['feat:metamagic-adept'],2);
  assert.equal(raised.player.features.capacityUses['feat:drow-high-magic:levitate'],1);
 });
+test('Lanza del letargo reduce 10 ft una vez y dura hasta cerrar el turno propio siguiente',()=>{
+ const b=input('warlock',8);
+ b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
+ b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'lance-of-lethargy'}}};
+ const E=require(path+'fh-dnd-bestiary'),state=P.start(withEnemy(M.create(b,T).character),'start-lance');
+ const n=S.cast(state,{id:'bolt',revision:state.revision,actorId:'player',spellId:'eldritch-blast',targets:['enemy'],targetConfirmed:true,
+  components:{verbal:true,somatic:true}},{random:()=>.9});
+ assert.equal(n.lastSpell.events.filter(e=>e.lethargyHit).length,2);
+ assert.equal(S.applyLethargy(n,0,false),false);
+ assert.equal(S.applyLethargy(n,1,true),true);
+ assert.equal(D.movementSpeed(n.actors.enemy),30);
+ assert.equal(S.applyLethargy(n,0,true),false);
+ const end=(s,phase)=>E.turn(s,{id:phase+'-'+s.revision,phase,revision:s.revision});
+ let next=n;
+ for(const phase of ['end','start','end','start'])next=end(next,phase);
+ assert.equal(D.movementSpeed(next.actors.enemy),30);
+ next=end(next,'end');assert.equal(D.movementSpeed(next.actors.enemy),40);
+});
+test('Arma del Pacto mejorada amplía formas, competencia, tiradas y foco de brujo',()=>{
+ const A=require(path+'fh-dnd-arms'),Sh=require(path+'fh-dnd-sheet'),F=require(path+'fh-dnd-feats');
+ const build=improved=>{
+  const b=input('warlock',8);
+  b.shield=false;b.progression.choices.pact='blade';
+  if(!b.progression.choices.spells.includes('hex'))b.progression.choices.spells[0]='hex';
+  b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:improved?'improved-pact-weapon':'eldritch-mind'}}};
+  return A.configure(withEnemy(M.create(b,T).character),{change:'stow',hand:0,planned:['','']});
+ };
+ const s=build(true),control=build(false);
+ assert.ok(!F.invocationOptions('warlock',8,{pact:'chain'}).includes('improved-pact-weapon'));
+ assert.ok(S.pactForms(s.player).includes('longbow'));
+ assert.throws(()=>S.manifestPactWeapon(control,{form:'longbow',confirmed:true}),/DND_INVOCATION_BLADE/);
+ const plain=S.manifestPactWeapon(control,{form:'longsword',confirmed:true}),extra=S.manifestPactWeapon(s,{form:'longsword',confirmed:true});
+ assert.equal(Sh.attack(extra.player).attackBonus-Sh.attack(plain.player).attackBonus,1);
+ assert.equal(Sh.attack(extra.player).damageBonus-Sh.attack(plain.player).damageBonus,1);
+ const bow=S.manifestPactWeapon(extra,{form:'longbow',confirmed:true});
+ assert.equal(bow.player.activeAttackId,A.conjuredPactId);assert.equal(Sh.attack(bow.player).ranged,true);
+ assert.equal(bow.player.inventory.items.filter(i=>i.id===A.conjuredPactId).length,1);
+ assert.equal(A.fireAllowed(bow.player,bow.player.attacks.find(w=>w.id===A.conjuredPactId)),false,'manifestar no otorga munición');
+ const req={id:'hex',actorId:'player',origin:'class',spellId:'hex',slotLevel:Number(Object.keys(bow.player.spellcasting.slots)[0]),targets:['enemy'],targetConfirmed:true,manual:true,outcomes:[{targetId:'enemy'}],components:{verbal:true,somatic:true,pactFocus:true}};
+ const n=S.cast(bow,{...req,revision:bow.revision},{dm:true});
+ assert.equal(n.lastSpell.pactFocus,true);
+ assert.throws(()=>S.cast(plain,{...req,revision:plain.revision},{dm:true}),/DND_SPELL_FOCUS/);
+});
+test('Castigo sobrenatural pide impacto y espacio de Pacto, gasta uno por turno y derriba según tamaño',()=>{
+ const A=require(path+'fh-dnd-arms'),E=require(path+'fh-dnd-bestiary');
+ const b=input('warlock',8);b.shield=false;b.progression.choices.pact='blade';
+ b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'eldritch-smite'}}};
+ const setup=A.configure(withEnemy(M.create(b,T).character),{change:'stow',hand:0,planned:['','']});
+ const s=P.start(S.manifestPactWeapon(setup,{form:'longsword',confirmed:true}),'smite-turn');
+ const options={weaponId:A.conjuredPactId,hit:true,size:'large',choose:()=>true,random:()=>0};
+ assert.equal(D.eldritchSmite(s,'enemy',{...options,hit:false}),null);
+ assert.equal(D.eldritchSmite(s,'enemy',{...options,choose:()=>false}),null);
+ const n=D.eldritchSmite(s,'enemy',options);
+ assert.equal(n.level,4);assert.equal(n.damage,5);assert.equal(n.prone,true);
+ assert.equal(s.actors.enemy.conditions.includes('prone'),true);
+ assert.equal(s.player.features.capacityUses['class:slot:4'],1);
+ assert.equal(D.eldritchSmite(s,'enemy',options),null);
+ let x=s;for(const phase of ['end','start'])x=E.turn(x,{id:phase+'-'+x.revision,phase,revision:x.revision});
+ assert.equal(D.eldritchSmite(x,'enemy',{...options,size:'gargantuan'}).prone,false);
+});

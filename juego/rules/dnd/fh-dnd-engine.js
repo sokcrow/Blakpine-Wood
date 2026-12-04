@@ -176,7 +176,7 @@
   }
   function adjacentHostile(){
    const p=player();
-   if(state.player.features?.feats?.some(f=>f.id==='crossbow-expert'))return false;
+   if(combat.ignoresNearRangePenalty(state.player))return false;
    return mapIds().some(id=>{
     const actor=mapActor(id);
     return actor?.mapParticipant.relation==='hostile'&&!actor.conditions?.some(c=>['blinded','incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))&&
@@ -527,7 +527,7 @@
    hud.greatWeaponBonus.hidden=!greatWeaponReady;hud.greatWeaponBonus.style.display=greatWeaponReady?'':'none';
    hud.greatWeaponBonus.disabled=closed||!reachable||!greatWeaponReady;
    const distance=reachFt===null||reachable||!id?null:targetDistance(id,p);
-   hud.motionPanel?.update();hud.luckPanel?.update();hud.martialPanel?.update();hud.skulker?.update();hud.woodRitual?.update();hud.sceneMagic?.update();hud.invocationSenses?.update();hud.mountPanel?.update();
+   hud.motionPanel?.update();hud.luckPanel?.update();hud.martialPanel?.update();hud.skulker?.update();hud.woodRitual?.update();hud.sceneMagic?.update();hud.invocationSenses?.update();hud.mountPanel?.update();hud.fantasyGear?.update();
    hud.targetInfo.textContent=reachFt!==null&&typeof distance==='number'&&distance>reachFt+1e-8?'Fuera de alcance ('+reachFt+' ft)':targetInfo(id)?.text||'';
   }
   function show(result){
@@ -546,7 +546,7 @@
     throw Error('DND_APPLY_INVALID');
    const p=state.player,prep=intent.attackMode==='martial-prepared'?p.martialPrepared:null,isThrow=prep?.id==='quick-toss'||['throw-weapon','throw-offhand'].includes(intent.attackMode),usedWeapon=combat.handBonusWeapon(p,state,intent.attackMode)||p.attacks.find(a=>a.id===p.activeAttackId);
    arms?.expend(p,usedWeapon);
-   let poison=null;
+   let poison=null,smite=null;
    if(result.luckyUsed)combat.usedLuck(p);
    if(result.precision)p.features=capacities.spend(p,result.precision.key).features;
    if(result.maneuver)p.features=capacities.spend(p,result.maneuver.key).features;
@@ -566,6 +566,12 @@
      throw Error('DND_APPLY_INVALID');
     if(actor.warlockEffects?.polymorph&&pools.hp===0)actor.warlockEffects.polymorph.overflow=Math.max(0,result.overkill||0);
     actor.hp=pools.hp;actor.temporaryHp=pools.temporaryHp;
+    if(result.hit&&actor.hp>0&&actor.mapParticipant){
+     smite=combat.eldritchSmite(state,id,{weaponId:usedWeapon?.id,hit:true,critical:result.critical,
+      size:globalThis.FHDndContent2014?.monsters?.[actor.bestiaryId]?.size,random,
+      choose:({level,count})=>doc.defaultView?.confirm?.('Castigo sobrenatural: ¿gastar un espacio de Pacto de nivel '+level+' para añadir '+count+'–'+(count*8)+' PG de fuerza?')===true});
+     if(smite)state.lastEldritchSmite={targetId:id,...smite};
+    }
     if(result.maneuver)resolveMartialHit(actor,id,result.maneuver,result);
     const fearSave=combat.afterFearDamage(actor,result.damage,random);
     if(fearSave)state.lastDragonRecovery={id,success:fearSave.success,total:fearSave.roll+fearSave.bonus,dc:fearSave.dc};
@@ -615,7 +621,9 @@
     // La acción ya fue aplicada: nunca reintentar por fallo de persistencia.
     console.error('[DnD] No se pudo guardar el combate:',error);
    }
-   show(result);
+   const after=smite?{...result,damage:result.damage+smite.damage,defeated:state.actors[id]?.hp===0}:result;
+   show(after);
+   if(smite)notice('Castigo sobrenatural: +'+smite.damage+' PG de fuerza'+(smite.prone?' y criatura derribada.':'.'),2300);
    return null;
   }
   const session=coordinator.create().bindDndCombat({sessionId,playerId,rulesAdapter:combat,
@@ -1424,8 +1432,34 @@
     recovery.textContent=r&&mapActor(r.id)?creatureLabel(mapActor(r.id))+': repetición por daño ('+r.total+' contra CD '+r.dc+'), '+(r.success?'ya no está Asustada.':'sigue Asustada.'):'';
    };update();return {update};
   }
+  function mountFantasyGear(host){
+   if(!arms||!state.player.inventory)return null;
+   const el=(tag,copy)=>{const n=doc.createElement(tag);if(copy)n.textContent=copy;return n;};
+   const panel=el('details'),notice=el('p');notice.setAttribute('role','status');panel.className='dnd-sheet-details dnd-fantasy-gear';
+   const field=(label,n)=>{const box=el('label',label);n.setAttribute('aria-label',label);box.append(n);return box;};
+   const number=(max)=>{const n=el('input');n.type='number';n.step='1';n.min='0';n.max=String(max);return n;};
+   const name=el('input');name.maxLength=48;name.placeholder='Nombre en la ficha';
+   const count=number(4),die=el('select'),range=number(300),long=number(1000),ammo=number(999),loading=el('input'),two=el('input');
+   for(const n of [loading,two])n.type='checkbox';
+   for(const k of [4,6,8,10,12]){const o=el('option','d'+k);o.value=String(k);die.append(o);}
+   const grant=el('button','Entregar ficha de arma ficticia (DM)');grant.type='button';
+   grant.onclick=()=>{
+    if(!doc.defaultView?.confirm?.('¿El DM confirma que esta ficha y el saldo se entregan en la partida? No forman parte del equipo inicial.'))return;
+    try{
+     commitCreature(arms.grantGamePowder(state,{name:name.value,damageCount:Number(count.value),damageDie:Number(die.value),rangeFt:Number(range.value),
+      longRangeFt:Number(long.value),ammo:Number(ammo.value),loading:loading.checked,twoHanded:two.checked,confirmed:true}));
+     notice.textContent='Ficha entregada. Equípala desde Armas empuñadas y munición.';
+    }catch{notice.textContent='Revisa los números de la ficha y sal de Rondas para entregar equipo.';}
+   };
+   panel.append(el('summary','Equipo opcional de pólvora · DM'),
+    el('p','Configura la ficha del objeto ficticio en D&D. Artillero no añade equipo ni munición, y la propiedad Cargar no es lo mismo que el saldo de munición.'),
+    field('Nombre del arma ficticia',name),field('Cantidad de dados de daño',count),field('Dado de daño del juego',die),
+    field('Alcance normal en ft',range),field('Alcance largo en ft',long),field('Unidades de munición ficticia',ammo),
+    field('Propiedad Cargar',loading),field('Propiedad Dos manos',two),grant,notice);
+   host.append(panel);return {update(){grant.disabled=closed||!!state.creatureTurns||state.player.hp===0;}};
+  }
   function mountArms(host){
-   if(!arms||!state.player.inventory||(!arms.managed(state.player)&&!combat.hasStyle(state.player,'great-weapon-fighting')&&!state.player.attacks.some(w=>arms.crossbows.has(w.id))))return null;
+   if(!arms||!state.player.inventory)return null;
    const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
    const field=(text,n)=>{const l=el('label');l.className='dnd-field';n.setAttribute('aria-label',text);l.append(el('span',text),n);return l;};
    const panel=el('details'),status=el('p',''),loadout=el('p',''),spent=el('input');spent.type='checkbox';
@@ -1475,13 +1509,16 @@
    const update=()=>{
     const p=state.player,h=arms.held(p),name=id=>p.attacks.find(w=>w.id===id)?.name||'libre';
     const bolts=p.inventory.items.find(item=>item.id==='crossbow-bolt')?.quantity||0;
+    const ammo=p.inventory.items.find(item=>item.id===arms.gameAmmoId)?.quantity||0;
+    const fantasy=p.attacks.some(arms.isGamePowder);
+    panel.hidden=!arms.managed(p)&&!combat.hasStyle(p,'great-weapon-fighting')&&!p.attacks.some(w=>arms.crossbows.has(w.id));
     if(gripButton)gripButton.disabled=!sheet.versatile[p.activeAttackId]||!!p.features?.creation?.input?.shield||h.filter(Boolean).length!==1||!h.includes(p.activeAttackId);
     if(throwSelect){
      syncMapSelect(throwSelect,p.attacks.filter(w=>arms.throwRange(w)&&p.inventory.items.some(i=>i.id===w.id&&i.quantity>0)).map(w=>({id:w.id,label:w.name})),'Elige arma arrojadiza');
      throwButton.disabled=!!state.creatureTurns&&!bestiary.ownActionAvailable(state,'player')&&!arms.canAttackMore(p,state.creatureTurns,p.attacks.find(w=>w.id===throwSelect.value));
     }
     const value='Principal: '+name(h[0])+' · Secundaria: '+(p.features?.creation?.input?.shield?'escudo':name(h[1]))+
-      ' · Virotes: '+bolts+(arms.armorBonus(p)?' · +1 CA por Combatiente con dos armas':'');
+      ' · Virotes: '+bolts+(fantasy?' · Munición de ficha: '+ammo:'')+(arms.armorBonus(p)?' · +1 CA por Combatiente con dos armas':'');
     if(loadout.textContent!==value)loadout.textContent=value;
     const dual=p.features?.feats?.some(f=>f.id==='dual-wielder');
     for(const {hand,b} of buttons)if(hand===2){b.hidden=!dual;b.style.display=dual?'':'none';}
@@ -2393,7 +2430,8 @@
   }
   function mountInvocationSenses(host){
    const M=globalThis.FHDndSpellActions,known=id=>M?.knowsInvocation(state.player,id);
-   const eyes=known('eyes-of-rune-keeper'),gaze=known('gaze-of-two-minds'),sight=known('devils-sight'),witch=known('witch-sight'),chain=known('voice-of-the-chain-master'),shade=known('one-with-shadows'),blade=known('lifedrinker')||known('thirsting-blade');
+   if(!M)return null;
+   const eyes=known('eyes-of-rune-keeper'),gaze=known('gaze-of-two-minds'),sight=known('devils-sight'),witch=known('witch-sight'),chain=known('voice-of-the-chain-master'),shade=known('one-with-shadows'),blade=state.player.classId==='warlock'&&state.player.features?.class?.choices?.pact==='blade';
    if(!eyes&&!gaze&&!sight&&!blade&&!witch&&!chain&&!shade)return null;
    const el=(tag,copy)=>{const n=doc.createElement(tag);if(copy)n.textContent=copy;return n;};
    const field=(copy,n)=>{const l=el('label',copy);n.setAttribute('aria-label',copy);l.append(n);return l;};
@@ -2405,11 +2443,22 @@
    }catch(e){result.textContent=e.message==='DND_SPELL_UNAVAILABLE'?'Necesitas poder gastar tu acción.':'La invocación no se puede aplicar en estas condiciones.';}};return n;};
    box.append(el('summary','Invocaciones · Lectura y sentidos'),status);
    if(gaze||sight||witch||chain)box.append(field('Criatura para invocación',target));
-   if(blade)box.append(button('Preparar arma del Pacto',()=>{
-    const id=state.player.activeAttackId;if(!view.confirm('¿Manifestar esta forma de arma del Pacto en la mano? Si ya es tu arma mágica vinculada, el DM confirma el ritual previo.'))return;
-    commitCreature(M.bondPactWeapon(state,{id,confirmed:true}));
-    return 'Arma del Pacto: '+(state.player.attacks.find(w=>w.id===id)?.name||id)+'.';
-   }));
+   if(blade){
+    const form=el('select');form.setAttribute('aria-label','Forma del arma del Pacto');
+    syncMapSelect(form,M.pactForms(state.player).map(id=>({id,label:globalThis.FH_DND_TEXT?.weaponNames?.[id]||id})),'Elige una forma');
+    const f=el('label','Forma del arma del Pacto');f.append(form);
+    box.append(f,button('Manifestar arma del Pacto',()=>{
+     if(!form.value)return 'Elige una forma. Deja una mano libre.';
+     commitCreature(M.manifestPactWeapon(state,{form:form.value,confirmed:true}));
+     return 'Arma manifestada; no se entregó un objeto de inventario permanente.';
+    }),button('Vincular arma mágica del inventario (DM)',()=>{
+     const id=state.player.activeAttackId,w=state.player.attacks.find(x=>x.id===id);
+     if(!w?.magical||w.id===arms?.conjuredPactId)return 'Selecciona un arma mágica que estés empuñando.';
+     if(!view.confirm('¿El DM confirma que terminaste el ritual de una hora para vincular esta arma?'))return;
+     commitCreature(M.bondPactWeapon(state,{id,confirmed:true}));
+     return 'Arma mágica vinculada: '+w.name+'.';
+    }));
+   }
    if(shade)box.append(button('Fundirse con las sombras (acción)',()=>{
     const raw=view.prompt('Iluminación confirmada por el DM: 1 luz tenue, 2 oscuridad.','1');
     if(!['1','2'].includes(raw))return;
@@ -2976,6 +3025,9 @@
    function repelFromEldritchBlast(next){
     const from=player(),M=globalThis.FHDndSpellActions;
     for(const [i,e] of (next.lastSpell?.events||[]).entries()){
+     if(e.lethargyHit&&!next.creatureTurns?.lanceUsed&&next.actors[e.targetId]?.hp>0&&
+      doc.defaultView?.confirm?.('Lanza del letargo: ¿reducir 10 ft la velocidad de '+creatureLabel(next.actors[e.targetId])+' hasta el final de tu siguiente turno?'))
+      M.applyLethargy(next,i,true);
      if(e.hadarGrasp&&practiceMap){
       const plan=M.graspDestination(next,i,from);
       if(plan&&doc.defaultView?.confirm?.('Abrazo de Hadar: ¿atraer a '+creatureLabel(next.actors[e.targetId])+' 10 ft en línea recta?')){
@@ -3003,7 +3055,7 @@
     if(cast){motion?.resetStraight(next);repelFromEldritchBlast(next);}combat.syncSpellVeil(next,readMinute());globalThis.FHDndSpellActions?.syncWarlockEffects(next,readMinute());Object.assign(state,next);save();
     if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,readMinute,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
-   const mountPanel=mountRidingPanel(sidebar),partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
+   const mountPanel=mountRidingPanel(sidebar),fantasyGear=mountFantasyGear(sidebar),partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
    const invocationSenses=mountInvocationSenses(sidebar),sceneMagic=mountSceneMagic(sidebar),woodRitual=mountRitualAndWood(sidebar),skulker=mountSkulker(sidebar),martialPanel=mountMartial(sidebar);
    const expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar),motionPanel=mountMovement(sidebar),luckPanel=mountLuck(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
@@ -3027,7 +3079,7 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null,visualLight:skillSelect.value==='perception'&&visualDim.checked?'dim':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,mountPanel,invocationSenses,sceneMagic,woodRitual,skulker,martialPanel,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,mountPanel,fantasyGear,invocationSenses,sceneMagic,woodRitual,skulker,martialPanel,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
