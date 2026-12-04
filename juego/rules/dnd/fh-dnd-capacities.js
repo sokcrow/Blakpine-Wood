@@ -23,6 +23,8 @@
   if(character.classId==='warlock'&&character.level>=3&&f.class?.choices?.pact==='talisman'){
    const pb=Math.ceil(character.level/4)+1;
    add('class:talisman-checks','talisman-checks',{uses:pb,recovery:'long-rest'});
+   if(character.level>=12&&(f.feats?.some(x=>x.invocation==='bond-of-the-talisman')||f.class?.choices?.invocations?.includes('bond-of-the-talisman')))
+    add('invocation:bond-of-the-talisman','bond-of-the-talisman',{uses:pb,recovery:'long-rest'});
    if(character.level>=7&&(f.feats?.some(x=>x.invocation==='protection-of-the-talisman')||f.class?.choices?.invocations?.includes('protection-of-the-talisman')))
     add('invocation:protection-of-the-talisman','protection-of-the-talisman',{uses:pb,recovery:'long-rest'});
   }

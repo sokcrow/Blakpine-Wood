@@ -82,6 +82,16 @@
     if(character.classId==='warlock'&&character.level>=9&&character.features?.class?.choices?.pact==='tome'&&Array.isArray(old.protectorsPage?.ids)&&
      (character.features?.feats?.some(f=>f.invocation==='gift-of-the-protectors')||character.features?.class?.choices?.invocations?.includes('gift-of-the-protectors')))
      next.player.protectorsPage={ids:[...new Set(old.protectorsPage.ids.filter(id=>id==='player'||typeof id==='string'&&Object.hasOwn(next.actors,id)))].slice(0,Math.ceil(character.level/4)+1)};
+    if(character.classId==='warlock'&&character.level>=5&&character.features?.class?.choices?.pact==='tome'&&Array.isArray(old.scribePage?.ids)&&
+     (character.features?.feats?.some(f=>f.invocation==='far-scribe')||character.features?.class?.choices?.invocations?.includes('far-scribe')))
+     next.player.scribePage={ids:[...new Set(old.scribePage.ids.filter(id=>typeof id==='string'&&Object.hasOwn(next.actors,id)))].slice(0,Math.ceil(character.level/4)+1),
+      messages:copy((Array.isArray(old.scribePage.messages)?old.scribePage.messages:[]).filter(e=>typeof e?.message==='string'&&e.message.length<=800&&
+       Number.isFinite(e.expires)&&Object.hasOwn(next.actors,e.id)).slice(-32))};
+    if(old.forcedSleep&&Number.isFinite(old.forcedSleep.expires)&&typeof old.forcedSleep.ownsSleep==='boolean'){
+     next.player.forcedSleep=copy(old.forcedSleep);
+     if(combat.aspectOfMoon(next.player))combat.endForcedSleep(next.player);
+    }
+    if(Number.isFinite(old.lastAspectRest))next.player.lastAspectRest=old.lastAspectRest;
     if(old.spellVeil)next.player.spellVeil=copy(old.spellVeil);
     if(character.features?.feats?.some(f=>f.id==='skulker')&&Array.isArray(old.hiddenFrom?.ids)&&Number.isFinite(old.hiddenFrom.score)){
      const ids=old.hiddenFrom.ids.filter(id=>typeof id==='string'&&next.actors[id]?.mapParticipant).slice(0,64);

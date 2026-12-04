@@ -830,3 +830,62 @@ test('Talismán: recarga usos, salva sólo al portador y responde a impacto real
  assert.ok(q.creatureTurns.reactionsUsed.includes('player'));
  assert.equal(S.rebukeTalisman(q,r0,opts),q);
 });
+
+test('Vínculo del Talismán: el portador real y el brujo comparten usos para teleportarse a la casilla libre más próxima',()=>{
+ const b=input('warlock',12),c=b.progression.choices;c.pact='talisman';
+ b.progression.advancements[12]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'bond-of-the-talisman'}}};
+ const C=require(path+'fh-dnd-capacities'),key='invocation:bond-of-the-talisman',p=M.create(b,T).character,raw=withEnemy(p);
+ const origin={x:10,z:10,floor:0},options={origin,mover:'player',confirmed:true,canOccupy:()=>true};
+ assert.throws(()=>S.bondTalisman(raw,options),/DND_TALISMAN_BOND/);
+ const state=S.assignTalisman(raw,'enemy',{touch:true,confirmed:true});
+ const dest=state.actors.enemy.mapParticipant.position;
+ const n=S.bondTalisman(state,{...options,canOccupy:d=>Math.abs(d.x-dest.x)>1});
+ assert.ok(Math.abs(Math.hypot(n.lastTalismanBond.to.x-dest.x,n.lastTalismanBond.to.z-dest.z)-1.524)<1e-8);
+ assert.equal(C.balances(n.player).find(x=>x.key===key).remaining,3);
+ const round=P.start(n,'bond-round',{rollInitiative:false});
+ assert.throws(()=>S.bondTalisman(round,{...options,mover:'enemy'}),/DND_TALISMAN_BOND/);
+ const reply=S.bondTalisman(n,{...options,mover:'enemy'});
+ assert.deepEqual(reply.actors.enemy.mapParticipant.position,reply.lastTalismanBond.to);
+ assert.equal(C.balances(reply.player).find(x=>x.key===key).remaining,2);
+ assert.equal(C.balances(C.recover(reply.player,'short-rest')).find(x=>x.key===key).remaining,2);
+ assert.equal(C.balances(C.recover(reply.player,'long-rest')).find(x=>x.key===key).remaining,4);
+ assert.throws(()=>S.bondTalisman(n,{...options,origin:{...origin,floor:1}}),/DND_TALISMAN_BOND/);
+ assert.throws(()=>S.bondTalisman(n,{...options,canOccupy:()=>false}),/DND_TALISMAN_BOND_DESTINATION/);
+});
+
+test('Escriba lejano: firmas separadas, palabra escrita sin espacio, respuesta voluntaria y borrado tras 1 min',()=>{
+ const b=input('warlock',8),c=b.progression.choices;c.pact='tome';c.tome=['guidance','light','message'];
+ c.invocations=c.invocations.map(id=>id==='thirsting-blade'?'devils-sight':id);
+ b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'far-scribe'}}};
+ const s=withEnemy(M.create(b,T).character),talk={id:'enemy',now:60,message:'Nos vemos pronto.',confirmed:true};
+ assert.throws(()=>S.sendScribe(s,talk),/DND_SCRIBE_MESSAGE/);
+ const n=S.editScribe(s,{id:'enemy',touch:true,confirmed:true});
+ assert.throws(()=>S.sendScribe(n,{...talk,message:'uno '.repeat(26)}),/DND_SCRIBE_MESSAGE/);
+ const out=S.sendScribe(n,talk),note=out.player.scribePage.messages[0];
+ assert.equal(note.delivered,true);assert.deepEqual(out.player.features.capacityUses,n.player.features.capacityUses);
+ const nope=S.sendScribe(n,{...talk,otherPlane:true},()=>0);
+ assert.equal(nope.player.scribePage.messages[0].delivered,false);
+ assert.throws(()=>S.replyScribe(nope,{sequence:note.sequence,reply:'No.',now:60,confirmed:true}),/DND_SCRIBE_REPLY/);
+ const answered=S.replyScribe(out,{sequence:note.sequence,reply:'Aquí estoy.',now:60,confirmed:true});
+ assert.equal(answered.player.scribePage.messages[0].reply,'Aquí estoy.');
+ assert.equal(S.expireInvocations(answered,60.99),false);
+ assert.equal(S.expireInvocations(answered,61),true);
+ assert.equal(answered.player.scribePage.messages.length,0);
+ const erased=S.editScribe(answered,{id:'enemy',erase:true,touch:true,confirmed:true});
+ assert.equal(erased.player.scribePage.ids.length,0);
+});
+
+test('Aspecto de la Luna impide sólo sueño impuesto, no caída a 0 PG ni el veneno',()=>{
+ const b=input('warlock',8),c=b.progression.choices;c.pact='tome';c.tome=['guidance','light','message'];
+ c.invocations=c.invocations.map(id=>id==='thirsting-blade'?'devils-sight':id);
+ b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'aspect-of-the-moon'}}};
+ const s=withEnemy(M.create(b,T).character);
+ assert.equal(D.forcedSleep(s.player,{now:20,duration:1}),false);
+ assert.equal(D.applyChainVenom(s.player,{expires:21,dc:13,sleep:true,repeat:false}),true);
+ assert.equal(s.player.conditions.includes('poisoned'),true);
+ assert.equal(s.player.conditions.includes('unconscious'),false);
+ assert.equal(D.resolveTurnDamage(s,'player',[{type:'force',amount:s.player.hp}]).target.hp,0);
+ assert.equal(D.forcedSleep(s.actors.enemy,{now:20,duration:1}),true);
+ assert.equal(s.actors.enemy.conditions.includes('unconscious'),true);
+ S.expireInvocations(s,21);assert.equal(s.actors.enemy.conditions.includes('unconscious'),false);
+});

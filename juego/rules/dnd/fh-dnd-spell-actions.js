@@ -263,6 +263,41 @@
   if(t)n.creatureTurns.actionsUsed=[...(t.actionsUsed||[]),writer];
   n.revision++;return n;
  }
+ function scribePage(p){
+  return p.classId==='warlock'&&p.level>=5&&p.features?.class?.choices?.pact==='tome'&&knowsInvocation(p,'far-scribe');
+ }
+ function bookAction(state,id){
+  const a=actorAt(state,id),t=state.creatureTurns;
+  return heldConcentration(a)&&(!t||t.active&&t.order[t.at]===id&&!t.actionsUsed?.includes(id)&&
+   !t.surprised?.includes(id)&&!(B.hasWarlockEffect(a,'slow')&&t.bonusActionsUsed?.includes(id)));
+ }
+ function editScribe(state,{id,erase=false,touch,confirmed}={}){
+  const p=state.player,ids=p.scribePage?.ids||[],writer=erase?'player':id;
+  if(!scribePage(p)||!bookAction(state,writer)||touch!==true||confirmed!==true||
+   (erase?!ids.includes(id):id==='player'||ids.includes(id)||ids.length>=S.proficiency(p.level)))fail('DND_SCRIBE_PAGE');
+  const n=copy(state);n.player.scribePage={ids:erase?ids.filter(k=>k!==id):[...ids,id],messages:n.player.scribePage?.messages||[]};
+  if(n.creatureTurns)n.creatureTurns.actionsUsed=[...(n.creatureTurns.actionsUsed||[]),writer];
+  n.revision++;return n;
+ }
+ const scribeWords=raw=>typeof raw==='string'&&raw.length<=800&&raw.trim()&&raw.trim().split(/\s+/u).length<=25?raw.trim():null;
+ function sendScribe(state,{id,message,now,otherPlane=false,confirmed}={},random=Math.random){
+  const p=state.player,text=scribeWords(message);
+  if(!scribePage(p)||!bookAction(state,'player')||!p.scribePage?.ids?.includes(id)||
+   !actorAt(state,id)?.hp||!Number.isFinite(now)||!text||confirmed!==true)fail('DND_SCRIBE_MESSAGE');
+  const n=copy(state),page=n.player.scribePage,delivered=!otherPlane||B.rollDie(100,random)>5;
+  const entry={id,message:text,expires:now+1,sequence:n.revision+1,delivered,replied:false};
+  page.messages=[...page.messages.filter(e=>e.expires>now),entry].slice(-32);
+  if(n.creatureTurns)n.creatureTurns.actionsUsed=[...(n.creatureTurns.actionsUsed||[]),'player'];
+  B.breakSpellVeil(n.player);B.syncSpellVeil(n);
+  n.revision++;return n;
+ }
+ function replyScribe(state,{sequence,reply,now,confirmed}={}){
+  const text=scribeWords(reply),e=state.player.scribePage?.messages?.find(e=>e.sequence===sequence);
+  if(!scribePage(state.player)||!e?.delivered||e.replied||!heldConcentration(actorAt(state,e.id))||!Number.isFinite(now)||
+   e.expires<=now||!text||confirmed!==true)fail('DND_SCRIBE_REPLY');
+  const n=copy(state),row=n.player.scribePage.messages.find(e=>e.sequence===sequence);
+  row.replied=true;row.reply=text;n.revision++;return n;
+ }
  function canInvestFamiliar(p){
   return p.classId==='warlock'&&p.level>=3&&p.features?.class?.choices?.pact==='chain'&&knowsInvocation(p,'investment-of-the-chain-master');
  }
@@ -377,8 +412,11 @@
  }
  function expireInvocations(state,now){
   let changed=false;
+  const page=state.player.scribePage;
+  if(page?.messages?.some(e=>e.expires<=now)){page.messages=page.messages.filter(e=>e.expires>now);changed=true;}
   if(state.player.borrowedSenses&&!gazeSubject(state,now)){delete state.player.borrowedSenses;changed=true;}
   for(const a of [state.player,...Object.values(state.actors)]){
+   if(a.forcedSleep?.expires<=now&&B.endForcedSleep(a))changed=true;
    for(const [key,e] of Object.entries(a.invocationEffects||{})){
     if(e.expires>now&&(key!=='mage-armor'||!a.features?.creation?.input?.armorId||a.features.creation.input.armorId==='none'))continue;
     delete a.invocationEffects[key];if(key==='false-life')a.temporaryHp=0;changed=true;
@@ -540,6 +578,35 @@
   const n=copy(state);n.player.talismanWearer=id;
   if(t)n.creatureTurns.weaponInteraction=true;
   n.revision++;return n;
+ }
+ function bondTalisman(state,{origin,mover,confirmed,canOccupy}={}){
+  const p=state.player,t=state.creatureTurns,bearer=B.talismanWearer(state),a=actorAt(state,bearer),
+   key='invocation:bond-of-the-talisman',other=a?.mapParticipant?.position,
+   moving=mover==='player'?p:a,anchor=mover==='player'?other:origin;
+  if(!bearer||bearer==='player'||(mover!=='player'&&mover!==bearer)||!a||a.creatureTraitState?.dead||p.creatureTraitState?.dead||
+   !heldConcentration(moving)||!hexPoint(origin)||!hexPoint(other)||origin.floor!==other.floor||
+   (origin.inactive||origin.sleeping)&&mover==='player'||origin.inElevator||p.mountedOn&&mover==='player'||confirmed!==true||
+   !C.balances(p).some(x=>x.key===key&&x.remaining>0)||
+   t&&(!t.active||t.order[t.at]!==mover||t.actionsUsed?.includes(mover)||t.surprised?.includes(mover)||
+    B.hasWarlockEffect(moving,'slow')&&t.bonusActionsUsed?.includes(mover)))fail('DND_TALISMAN_BOND');
+  const space=1.524,candidates=[];
+  for(let i=-16;i<=16;i++)for(let j=-16;j<=16;j++){
+   if(i||j)candidates.push({i,j,distance:i*i+j*j});
+  }
+  candidates.sort((a,b)=>a.distance-b.distance||a.j-b.j||a.i-b.i);
+  let to=null;
+  for(const step of candidates){
+   const dest={floor:anchor.floor,x:anchor.x+step.i*space,z:anchor.z+step.j*space};
+   const initial=mover==='player'?origin:other;
+   if(hexFeet(initial,dest)<2.5)continue;
+   if(canOccupy?.(dest,mover)===true){to=dest;break;}
+  }
+  if(!to)fail('DND_TALISMAN_BOND_DESTINATION');
+  const n=copy(state);n.player=C.spend(n.player,key);
+  if(mover!=='player')n.actors[mover].mapParticipant.position=to;
+  if(t)n.creatureTurns.actionsUsed=[...(t.actionsUsed||[]),mover];
+  delete (mover==='player'?n.player:n.actors[mover]).webRestraint;
+  n.lastTalismanBond={mover,to};n.revision++;return n;
  }
  function rebukeTalisman(state,{origin,feet=0,now},{canSee,canMove,choose,random=Math.random}={}){
   const p=state.player,t=state.creatureTurns,attack=state.lastEncounterAction,holder=B.talismanWearer(state),
@@ -1197,5 +1264,5 @@
   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,ritual:request.ritual===true,...(request.ritual?{ritualMinutes:10+(spell.casting_time==='1 action'?.1:(Number(/^(\d+)/.exec(spell.casting_time)?.[1])||0)*(spell.casting_time.includes('hour')?60:1))}:{}),castingTime:reacts||tableReaction?'reaction':castingTime,
    ...(initiate(grant)?{origin:grant.origin,castResource:resource?.key||null}:{}),...(focus?{focusTool:focus}:weaponFocus?{pactFocus:true}:{}),...(flamesRerolls?{flamesRerolls}:{}),...(request.ignite===true?{ignited:true}:{}),...(completing?{completedDelay:true}:{}),...(metamagic||poweredDice||seekingUsed?{metamagic,metamagicCost:(completing?0:reserved)+(poweredDice?1:0)+(seekingUsed?2:0),poweredDice,seekingUsed,...(transmuted?{transmuted:{from,to}}:{})}:{})};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
- return Object.freeze({assignTalisman,rebukeTalisman,protectorsPage,editProtector,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
+ return Object.freeze({assignTalisman,bondTalisman,rebukeTalisman,protectorsPage,editProtector,scribePage,editScribe,sendScribe,replyScribe,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
 });

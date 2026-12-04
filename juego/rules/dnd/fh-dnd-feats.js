@@ -65,8 +65,8 @@
    r.type==='feature'?level>=3&&r.feature.endsWith('pact-of-the-'+choices.pact):false)).map(([id])=>id.replace('eldritch-invocation-','').replace('eyes-of-the-rune-keeper','eyes-of-rune-keeper')):[];
   const xanathar=classId==='warlock'?[...(level>=15?['shroud-of-shadow']:[]),...(level>=7?['tricksters-escape','ghostly-gaze']:[]),...(level>=5?['gift-of-the-depths','cloak-of-flies','tomb-of-levistus','undying-servitude']:[]),...((choices.cantrips||[]).includes('eldritch-blast')?['grasp-of-hadar','lance-of-lethargy']:[]),
    ...((choices.invocations?.includes('sign-of-ill-omen')||choices.spells?.includes('hex')||choices.subclassId==='hexblade')?[...(level>=5?['maddening-hex']:[]),...(level>=7?['relentless-hex']:[])]:[]),
-   ...(level>=9&&choices.pact==='tome'?['gift-of-the-protectors']:[]),
-   ...(level>=3&&choices.pact==='talisman'?['rebuke-of-the-talisman',...(level>=7?['protection-of-the-talisman']:[])]:[]),
+   ...(level>=3&&choices.pact==='tome'?['aspect-of-the-moon',...(level>=5?['far-scribe']:[]),...(level>=9?['gift-of-the-protectors']:[])]:[]),
+   ...(level>=3&&choices.pact==='talisman'?['rebuke-of-the-talisman',...(level>=7?['protection-of-the-talisman']:[]),...(level>=12?['bond-of-the-talisman']:[])]:[]),
    ...(level>=3&&choices.pact==='chain'?['gift-of-the-ever-living-ones','investment-of-the-chain-master']:[]),
    ...(level>=3&&choices.pact==='blade'?['improved-pact-weapon',...(level>=5?['eldritch-smite']:[])]:[])]:[];
   return [...new Set([...invocations,'thief-of-five-fates',...extra,...xanathar])].filter(id=>classId!=='warlock'||!choices.invocations?.includes(id));

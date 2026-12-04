@@ -528,7 +528,7 @@
  function awakenChainVenom(actor){
   if(!actor?.chainVenom?.ownsSleep)return false;
   actor.chainVenom.ownsSleep=false;
-  if(actor.hp>0)actor.conditions=(actor.conditions||[]).filter(c=>c!=='unconscious');
+  if(actor.hp>0&&!actor.forcedSleep?.ownsSleep)actor.conditions=(actor.conditions||[]).filter(c=>c!=='unconscious');
   return true;
  }
  function endChainVenom(actor){
@@ -538,12 +538,30 @@
   delete actor.chainVenom;
   return true;
  }
+ function aspectOfMoon(actor){
+  return actor?.classId==='warlock'&&actor.level>=3&&actor.features?.class?.choices?.pact==='tome'&&
+   (actor.features?.class?.choices?.invocations?.includes('aspect-of-the-moon')||
+    actor.features?.feats?.some(f=>f.invocation==='aspect-of-the-moon'))===true;
+ }
+ function endForcedSleep(actor){
+  if(!actor?.forcedSleep)return false;
+  const {ownsSleep}=actor.forcedSleep;delete actor.forcedSleep;
+  if(ownsSleep&&actor.hp>0&&!actor.chainVenom?.ownsSleep)
+   actor.conditions=(actor.conditions||[]).filter(c=>c!=='unconscious');
+  return true;
+ }
+ function forcedSleep(actor,{now,duration}={}){
+  if(!actor?.hp||!Number.isFinite(now)||!Number.isFinite(duration)||duration<=0||duration>1440)throw Error('DND_FORCED_SLEEP');
+  if(aspectOfMoon(actor)||actor.conditionImmunities?.includes('unconscious'))return false;
+  const prior=actor.forcedSleep;
+  actor.forcedSleep={expires:Math.max(now+duration,prior?.expires??now),ownsSleep:prior?.ownsSleep??!actor.conditions?.includes('unconscious')};
+  actor.conditions=[...new Set([...(actor.conditions||[]),'unconscious'])];return true;
+ }
  function applyChainVenom(actor,{expires,dc,sleep,repeat}){
   if(!actor?.hp||!Number.isFinite(expires)||actor.conditionImmunities?.includes('poisoned'))return false;
   const prior=actor.chainVenom,poison=actor.conditions?.includes('poisoned'),asleep=actor.conditions?.includes('unconscious');
   const canSleep=sleep===true&&!actor.conditionImmunities?.includes('unconscious')&&
-   !actor.features?.class?.choices?.invocations?.includes('aspect-of-the-moon')&&
-   !actor.features?.feats?.some(x=>x.invocation==='aspect-of-the-moon');
+   !aspectOfMoon(actor);
   actor.chainVenom={expires:Math.max(expires,prior?.expires??expires),dc,repeat:repeat===true,ownsPoison:prior?.ownsPoison||!poison,
    ownsSleep:prior?.ownsSleep||canSleep&&!asleep};
   actor.conditions=[...new Set([...(actor.conditions||[]),'poisoned',...(canSleep?['unconscious']:[])])];
@@ -873,7 +891,7 @@
    damageRolls:[...base,...rolled,...extras],...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(bane?{bane}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,...(overkill!==null?{overkill}:{}),...(drink?{pactNecrotic:necrotic}:{}),...(cursed?{curseNecrotic:curse}:{}),...(hexed?{hexNecrotic}:{}),damage:amount,damageBeforePool,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
- return Object.freeze({talismanWearer,talismanRoll,saveProtector,awakenChainVenom,endChainVenom,applyChainVenom,investedFamiliar,waterWeapon,submerged,endTomb,expireTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
+ return Object.freeze({aspectOfMoon,forcedSleep,endForcedSleep,talismanWearer,talismanRoll,saveProtector,awakenChainVenom,endChainVenom,applyChainVenom,investedFamiliar,waterWeapon,submerged,endTomb,expireTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
   validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

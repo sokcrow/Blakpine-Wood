@@ -346,7 +346,7 @@
    if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
-    for(const balance of balances){if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['class:hexblade-curse','invocation:undying-servitude','invocation:ghostly-gaze','invocation:gift-of-the-protectors','class:talisman-checks','invocation:protection-of-the-talisman','feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky','feat:martial-adept','feat:fighting-initiate','feat:metamagic-adept'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched|wood-elf-magic):/.test(balance.key))row.append(use);capacityDetails.append(row);}
+    for(const balance of balances){if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['class:hexblade-curse','invocation:undying-servitude','invocation:ghostly-gaze','invocation:gift-of-the-protectors','class:talisman-checks','invocation:protection-of-the-talisman','invocation:bond-of-the-talisman','feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky','feat:martial-adept','feat:fighting-initiate','feat:metamagic-adept'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched|wood-elf-magic):/.test(balance.key))row.append(use);capacityDetails.append(row);}
    }}
    let restDetails=null;
    if(FT&&capacities&&state.player.classId!=='unassigned'){
@@ -363,6 +363,27 @@
       }catch{notice(FT.storageError);}
      };
      restDetails.append(rest);
+    }
+    if(combat.aspectOfMoon(state.player)){
+     const vigil=el('button','','Aspecto de la Luna: descanso en vigilia (8 h)');vigil.type='button';
+     const canVigil=()=>restEligible()&&!player().sleeping&&!player().inactive&&
+      !state.player.conditions?.some(c=>['unconscious','incapacitated','stunned','paralyzed','petrified'].includes(c));
+     vigil.disabled=!canVigil();
+     vigil.onclick=()=>{
+      if(!canVigil())return;
+      const minute=readMinute();
+      if(!Number.isFinite(minute)||minute+480-(state.player.lastAspectRest??-Infinity)<1440){
+       notice('Todavía no puedes completar otro descanso largo en el reloj de partida.');return;
+      }
+      if(!doc.defaultView?.confirm?.('DM: ¿puede completar 8 horas de actividad ligera sin interrupciones que invaliden el descanso largo?'))return;
+      try{
+       if(!time.wait(480))return;
+       const next=combat.longRestVitals(capacities.recover(state.player,'long-rest'));
+       delete next.inspiredByLeader;delete next.healerTreated;next.lastAspectRest=readMinute();
+       commitRest(next,{expireHexblade:true});notice('Descanso largo completado después de 8 horas en vigilia.');
+      }catch{notice(FT.storageError);}
+     };
+     restDetails.append(vigil);
     }
     if(hitDieWindow()){
      const hp=state.player;
@@ -2647,19 +2668,20 @@
    const investment=M.canInvestFamiliar(state.player);
    const hexblade=state.player.classId==='warlock'&&state.player.features?.class?.subclassId==='hexblade';
    const talisman=combat.talismanWearer(state)!==null;
-   const protectors=M.protectorsPage(state.player);
+   const protectors=M.protectorsPage(state.player),scribe=M.scribePage(state.player);
    const ghost=known('ghostly-gaze');
    const maddening=known('maddening-hex'),relentless=known('relentless-hex'),curse=maddening||relentless||hexblade;
-   if(!eyes&&!gaze&&!sight&&!blade&&!witch&&!chain&&!shade&&!cloak&&!tomb&&!gift&&!curse&&!ghost&&!investment&&!protectors&&!talisman)return null;
+   if(!eyes&&!gaze&&!sight&&!blade&&!witch&&!chain&&!shade&&!cloak&&!tomb&&!gift&&!curse&&!ghost&&!investment&&!protectors&&!talisman&&!scribe&&!combat.aspectOfMoon(state.player))return null;
    const el=(tag,copy)=>{const n=doc.createElement(tag);if(copy)n.textContent=copy;return n;};
    const field=(copy,n)=>{const l=el('label',copy);n.setAttribute('aria-label',copy);l.append(n);return l;};
    const box=el('details'),target=el('select'),status=el('p'),result=el('p');
    box.className='dnd-sheet-details dnd-invocation-senses';result.setAttribute('role','status');
-   const label=id=>creatureLabel(mapActor(id))+' · '+id,view=doc.defaultView;
+   const label=id=>(mapActor(id)?creatureLabel(mapActor(id)):'Criatura')+' · '+id,view=doc.defaultView;
    const button=(copy,run)=>{const n=el('button',copy);n.type='button';n.onclick=()=>{try{
     const text=run();if(typeof text==='string')result.textContent=text;
    }catch(e){result.textContent=e.message==='DND_SPELL_UNAVAILABLE'?'Necesitas poder gastar tu acción.':'La invocación no se puede aplicar en estas condiciones.';}};return n;};
-   box.append(el('summary',cloak||tomb||gift||curse||ghost||investment||protectors||talisman?'Invocaciones sobrenaturales':'Invocaciones · Lectura y sentidos'),status);
+   box.append(el('summary',cloak||tomb||gift||curse||ghost||investment||protectors||talisman||scribe?'Invocaciones sobrenaturales':'Invocaciones · Lectura y sentidos'),status);
+   if(combat.aspectOfMoon(state.player))box.append(el('p','Aspecto de la Luna: no necesitas dormir y no te pueden obligar a hacerlo. La vigilia de 8 horas está en Descansos.'));
    let toggleFlies=null;
    if(cloak){
     toggleFlies=button('Activar Manto de moscas (acción adicional)',()=>{
@@ -2712,7 +2734,7 @@
       return 'Despierta; el veneno no termina por despertarla.';
      }));
    }
-   let wearerMenu=null;
+   let wearerMenu=null,bondPlayer=null,bondWearer=null;
    if(talisman){
     wearerMenu=el('select');box.append(field('Nuevo portador del talismán',wearerMenu));
     box.append(button('Pasar o recuperar el talismán',()=>{
@@ -2724,6 +2746,21 @@
      if(!accessible(holder)||!accessible(id)||!view.confirm('DM: ¿la persona que lo lleva y quien lo recibe están al alcance y dispuestos?'))return;
      commitCreature(M.assignTalisman(state,id,{touch:true,confirmed:true}));return 'Talismán entregado: sólo protege a su portador actual.';
     }));
+   }
+   if(talisman&&M.knowsInvocation(state.player,'bond-of-the-talisman')){
+    const jump=mover=>{
+     const origin=player();
+     if(!view.confirm('DM: ¿ambos están en el mismo plano? Se usa la casilla libre más cercana en el piso jugable actual.'))return;
+     const n=M.bondTalisman(state,{origin,mover,confirmed:true,canOccupy:(pos,id)=>teleportWorld.canOccupy(pos)&&
+      !mapPositionOccupied(id,pos)&&participants.distance(origin,pos)>=2.5-1e-8});
+     const undo=mover==='player'?teleportWorld.move(n.lastTalismanBond.to):null;
+     try{commitCreature(n);}catch(err){undo?.();throw err;}
+     if(!state.creatureTurns)time?.action();
+     return 'Vínculo del Talismán: llegó sin caminar a la casilla libre más cercana.';
+    };
+    bondPlayer=button('Vínculo del Talismán: ir al portador (acción)',()=>jump('player'));
+    bondWearer=button('Vínculo del Talismán: traer al portador (su acción)',()=>jump(combat.talismanWearer(state)));
+    box.append(bondPlayer,bondWearer);
    }
    let writeName=null,eraseName=null,pageList=null;
    if(protectors){
@@ -2741,6 +2778,38 @@
      return 'Nombre borrado.';
     });
     box.append(writeName,eraseName);
+   }
+   let scribeTarget=null,letterId=null,scribeLetter=null;
+   if(scribe){
+    scribeTarget=el('select');letterId=el('select');
+    const text=el('input'),reply=el('input'),cross=el('input');
+    text.maxLength=reply.maxLength=800;cross.type='checkbox';scribeLetter=el('p');scribeLetter.setAttribute('aria-live','polite');
+    box.append(field('Nombre para Escriba lejano',scribeTarget),
+     button('Firmar página de Escriba lejano (acción del firmante)',()=>{
+      const id=scribeTarget.value,to=mapActor(id)?.mapParticipant?.position,from=player();
+      const touch=!!to&&participants.distance(from,to)<=5+1e-8&&practiceMap.canTraverse(from,to,'touch');
+      if(!touch||!view.confirm('DM: ¿la criatura acepta firmar y tiene el Libro de las Sombras al alcance?'))return;
+      commitCreature(M.editScribe(state,{id,touch,confirmed:true}));if(!state.creatureTurns)time?.action();
+      return 'Firma anotada.';
+     }),
+     button('Borrar firma de Escriba lejano (acción del brujo)',()=>{
+      const id=scribeTarget.value;if(!id||!view.confirm('¿Estás tocando el Libro de las Sombras?'))return;
+      commitCreature(M.editScribe(state,{id,erase:true,touch:true,confirmed:true}));if(!state.creatureTurns)time?.action();
+      return 'Firma borrada.';
+     }),field('Mensaje escrito (máximo 25 palabras)',text),field('El destinatario está en otro plano · DM',cross),
+     button('Enviar por el Libro de las Sombras (acción)',()=>{
+      const id=scribeTarget.value;
+      if(!id||!view.confirm('DM: ¿tienes el libro y el brujo puede hacer los componentes verbales y somáticos de Enviar?'))return;
+      commitCreature(M.sendScribe(state,{id,message:text.value,now:readMinute(),otherPlane:cross.checked,confirmed:true},random));
+      if(!state.creatureTurns)time?.action();text.value='';
+      return 'Mensaje escrito. El DM dirige su recepción y respuesta.';
+     }),scribeLetter,field('Intercambio para responder',letterId),field('Respuesta inmediata · DM (máximo 25 palabras)',reply),
+     button('Anotar la respuesta inmediata · DM',()=>{
+      const sequence=+letterId.value;
+      if(!sequence||!view.confirm('DM: ¿es la respuesta inmediata y voluntaria de la criatura?'))return;
+      commitCreature(M.replyScribe(state,{sequence,reply:reply.value,now:readMinute(),confirmed:true}));reply.value='';
+      return 'Respuesta anotada en el Libro de las Sombras.';
+     }));
    }
    let gazeStart=null,gazeStop=null;
    if(ghost){
@@ -2901,6 +2970,13 @@
      syncMapSelect(pageList,[{id:'player',label:'Tú'+(listed.includes('player')?' · inscrito':'')},
       ...mapIds().map(id=>({id,label:label(id)+(listed.includes(id)?' · inscrito':'')}))],'Elige firmante');
     }
+    if(scribeTarget){
+     const page=state.player.scribePage,ids=page?.ids||[];
+     syncMapSelect(scribeTarget,mapIds().filter(id=>mapActor(id)?.hp>0||ids.includes(id)).map(id=>({id,label:label(id)+(ids.includes(id)?' · firma':'')})),'Elige una criatura');
+     const live=(page?.messages||[]).filter(e=>e.expires>readMinute());
+     syncMapSelect(letterId,live.filter(e=>e.delivered&&!e.replied&&mapActor(e.id)?.hp>0).map(e=>({id:String(e.sequence),label:label(e.id)+' · intercambio '+e.sequence})),'Elige un intercambio');
+     scribeLetter.textContent=live.map(e=>label(e.id)+': '+e.message+(e.delivered?(e.reply?' · Respuesta: '+e.reply:''):' · No llegó al otro plano.')).join(' | ')||'No hay escritura activa.';
+    }
     const owned=investment&&combat.investedFamiliar(state,state.player.chainFamiliarId);
     if(summonFamiliar)summonFamiliar.disabled=!!state.creatureTurns;
     if(attackOrder)attackOrder.disabled=!owned||!combat.bonusActionAvailable(state,'player');
@@ -2910,8 +2986,13 @@
     const link=M.gazeSubject(state,readMinute()),writing=state.player.invocationWriting;
     const pages=state.player.protectorsPage?.ids||[];
     const bearer=combat.talismanWearer(state),left=capacities.balances(state.player).find(x=>x.key==='class:talisman-checks');
+    if(bondPlayer){
+     const ready=!!bearer&&bearer!=='player'&&mapActor(bearer)?.hp>0&&available('bond-of-the-talisman')>0;
+     bondPlayer.disabled=!ready||!!state.creatureTurns&&!bestiary.ownActionAvailable(state,'player');
+     bondWearer.disabled=!ready||!!state.creatureTurns&&!bestiary.ownActionAvailable(state,bearer);
+    }
     status.textContent=[...(wearerMenu?[bearer==='player'?'Llevas el talismán.':bearer?'Talismán: '+label(bearer)+'.':'Sin portador.',
-     'Pruebas: '+(left?.remaining??0)+'/'+(left?.max??0)+' · salvaciones: '+available('protection-of-the-talisman')+'.']:[]),...(protectors?['Don de los protectores: '+pages.length+'/'+sheet.proficiency(state.player.level)+' nombres · '+available('gift-of-the-protectors')+'/1.']:[]),...(ghost?[seeingGhost?'Mirada fantasmal activa · 30 ft, concentración.':'Mirada fantasmal · '+available('ghostly-gaze')+'/1 por descanso corto o largo.']:[]),...(link?['Vínculo con '+label(link)]:[]),...(writing?['Última lectura: '+writing.meaning]:[]),
+     'Pruebas: '+(left?.remaining??0)+'/'+(left?.max??0)+' · salvaciones: '+available('protection-of-the-talisman')+(bondPlayer?' · traslados: '+available('bond-of-the-talisman'):'')+'.']:[]),...(protectors?['Don de los protectores: '+pages.length+'/'+sheet.proficiency(state.player.level)+' nombres · '+available('gift-of-the-protectors')+'/1.']:[]),...(ghost?[seeingGhost?'Mirada fantasmal activa · 30 ft, concentración.':'Mirada fantasmal · '+available('ghostly-gaze')+'/1 por descanso corto o largo.']:[]),...(link?['Vínculo con '+label(link)]:[]),...(writing?['Última lectura: '+writing.meaning]:[]),
      ...(gift?[M.livingGift(state,player())?'Don de los que viven eternamente: dados de tus curaciones al máximo.':'Don de los que viven eternamente: requiere familiar vinculado a 100 ft o menos.']:[]),
      ...(cloak?[state.player.cloakOfFlies?'Manto de moscas: aura de 5 ft, ventaja en Intimidación y desventaja en las otras pruebas de CAR.':'Manto de moscas: '+available('cloak-of-flies')+'/1 por descanso corto o largo.']:[]),
      ...(tomb?[state.player.tombOfLevistus?'Tumba de Levistus: hielo activo; velocidad 0, incapacitado y vulnerable al fuego.':'Tumba de Levistus: '+available('tomb-of-levistus')+'/1; se ofrece al recibir daño con reacción disponible, también en exploración.']:[])].join(' · ');
@@ -3443,6 +3524,27 @@
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const mountPanel=mountRidingPanel(sidebar),fantasyGear=mountFantasyGear(sidebar),partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
    const invocationSenses=mountInvocationSenses(sidebar),undyingPanel=mountUndying(sidebar),sceneMagic=mountSceneMagic(sidebar),woodRitual=mountRitualAndWood(sidebar),skulker=mountSkulker(sidebar),martialPanel=mountMartial(sidebar);
+   if(state.player.classId!=='unassigned'){
+    const box=doc.createElement('details'),summary=doc.createElement('summary'),help=doc.createElement('p'),input=doc.createElement('input'),result=doc.createElement('p');
+    box.className='dnd-sheet-details dnd-forced-sleep';summary.textContent='Sueño impuesto · DM';
+    help.textContent='Sólo si un efecto de mesa causa sueño. No representa caída a 0 PG ni otras causas de inconsciencia.';
+    input.type='number';input.min='0.1';input.max='1440';input.step='0.1';input.value='1';input.setAttribute('aria-label','Minutos de sueño impuesto');
+    result.setAttribute('role','status');
+    const control=(text,run)=>{const b=doc.createElement('button');b.type='button';b.textContent=text;b.onclick=run;return b;};
+    box.append(summary,help,input,control('Resolver sueño impuesto por un efecto · DM',()=>{
+     if(!doc.defaultView?.confirm?.('DM: ¿el efecto ya se resolvió y obliga al personaje a dormir?'))return;
+     const n=JSON.parse(JSON.stringify(state));
+     try{
+      if(!combat.forcedSleep(n.player,{now:readMinute(),duration:+input.value})){
+       result.textContent=combat.aspectOfMoon(n.player)?'Aspecto de la Luna impide el sueño.':'El personaje resiste el sueño.';return;
+      }
+      n.revision++;commitCreature(n);result.textContent='Sueño impuesto aplicado.';
+     }catch{result.textContent='No se pudo aplicar el sueño impuesto.';}
+    }),control('Terminar sueño impuesto · DM',()=>{
+     const n=JSON.parse(JSON.stringify(state));if(!combat.endForcedSleep(n.player))return;
+     n.revision++;commitCreature(n);result.textContent='Terminó el sueño impuesto.';
+    }),result);sidebar.append(box);
+   }
    const expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar),motionPanel=mountMovement(sidebar),luckPanel=mountLuck(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
