@@ -79,7 +79,7 @@
   return damageTotal(rolls,sides,bonus,{critical,minFace});
  }
  function movementSpeed(actor){
-  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,(actor?.speedFt??0)-(actor?.slasher?.slow===true?10:0));
+  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,(actor?.speedFt??0)+(actor?.longstride?10:0)-(actor?.slasher?.slow===true?10:0));
  }
  const invisible=actor=>!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true;
  function breakSpellVeil(actor){if(actor?.spellVeil)delete actor.spellVeil;}

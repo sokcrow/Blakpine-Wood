@@ -184,7 +184,8 @@
    });
   }
   function spellAttackContext(spellId,id,checkRange=false){
-   if(spellId==='invisibility')return id==='player'||mapActor(id)&&canTarget(id,player(),5)?{id}:null;
+   if(['invisibility','longstrider'].includes(spellId))return id==='player'||mapActor(id)&&canTarget(id,player(),5)?{id}:null;
+   if(spellId==='pass-without-trace')return id==='player'||mapActor(id)?.hp>0&&participants.distance(player(),mapActor(id).mapParticipant.position)<=30+1e-8?{id}:null;
    const attack=globalThis.FHDndSpellActions?.attackRange(state.player,spellId),def=globalThis.FHDndContent2014?.spells[spellId];
    if(!attack){
     if(!checkRange||!def||def.area_of_effect||id==='player')return undefined;
@@ -318,7 +319,7 @@
    if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
-    for(const balance of balances){if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched):/.test(balance.key))row.append(use);capacityDetails.append(row);}
+    for(const balance of balances){if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched|wood-elf-magic):/.test(balance.key))row.append(use);capacityDetails.append(row);}
    }}
    let restDetails=null;
    if(FT&&capacities&&state.player.classId!=='unassigned'){
@@ -499,7 +500,7 @@
    hud.greatWeaponBonus.hidden=!greatWeaponReady;hud.greatWeaponBonus.style.display=greatWeaponReady?'':'none';
    hud.greatWeaponBonus.disabled=closed||!reachable||!greatWeaponReady;
    const distance=reachFt===null||reachable||!id?null:targetDistance(id,p);
-   hud.motionPanel?.update();hud.luckPanel?.update();
+   hud.motionPanel?.update();hud.luckPanel?.update();hud.woodRitual?.update();
    hud.targetInfo.textContent=reachFt!==null&&typeof distance==='number'&&distance>reachFt+1e-8?'Fuera de alcance ('+reachFt+' ft)':targetInfo(id)?.text||'';
   }
   function show(result){
@@ -1555,10 +1556,88 @@
    if(kind==='tool')return toolName(id)+' ('+(text?.saveName?.(options.ability)||options.ability)+')';
    return kind==='save'?(text?.saveName?.(id)||id):(text?.skillName?.(id)||id);
   }
+  function traceActive(id){
+   const c=state.player.spellcasting?.concentration;
+   return c?.spellId==='pass-without-trace'&&c.expires>readMinute()&&state.player.hp>0&&
+    !state.player.conditions?.some(x=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(x))&&
+    c.targets.includes(id)&&(id==='player'||mapActor(id)?.hp>0&&participants.distance(player(),mapActor(id).mapParticipant.position)<=30+1e-8);
+  }
+  function advanceMinutes(minutes){
+   if(!time||!Number.isFinite(minutes))return;
+   while(minutes>480){if(!time.wait(480))return;minutes-=480;}
+   if(minutes>0)time.wait(minutes);
+  }
+  function expireWoodMagic(){
+   const now=readMinute();let changed=false;
+   for(const actor of [state.player,...Object.values(state.actors)])if(actor.longstride&&actor.longstride.expires<=now){delete actor.longstride;changed=true;}
+   const c=state.player.spellcasting?.concentration;
+   if(c?.spellId==='pass-without-trace'&&c.expires<=now){state.player.spellcasting.concentration=null;changed=true;}
+   if(changed){state.revision++;try{save();}catch{}}
+  }
+  function mountRitualAndWood(host){
+   const M=globalThis.FHDndSpellActions,el=(name,value)=>{const n=doc.createElement(name);if(value)n.textContent=value;return n;};
+   const button=(title,run)=>{const b=el('button',title);b.type='button';b.onclick=run;return b;};
+   const field=(name,input)=>{const label=el('label',name);input.setAttribute('aria-label',name);label.append(input);return label;};
+   const name=id=>globalThis.FH_DND_CONTENT_TEXT?.spellNames?.[id]||id;
+   if(!M)return null;
+   const book=M.ritualBook(state.player);let known,rituals,confirm,copy,group,allies,check,dc,tracks,memo,groupResult;
+   if(book){
+    const box=el('details');box.className='dnd-sheet-details dnd-ritual-book';known=el('p');rituals=el('select');confirm=el('input');confirm.type='checkbox';
+    const notice=el('p');notice.setAttribute('role','status');
+    copy=button('Copiar ritual al libro',()=>{
+     try{const r=M.copyRitual(state,rituals.value,{written:confirm.checked});
+      commitCreature(r.state);advanceMinutes(r.minutes);confirm.checked=false;notice.textContent='Copiado: '+r.cost+' PO y '+r.minutes/60+' h.';
+     }catch(e){notice.textContent=e.message==='DND_RITUAL_GOLD'?'No tienes suficientes monedas.':'El DM debe confirmar una fuente escrita; sólo se copia fuera de Rondas.';}
+    });
+    rituals.onchange=confirm.onchange=()=>updateHud();
+    box.append(el('summary','Libro de Lanzador ritual'),known,field('Ritual de fuente escrita',rituals),field('El DM confirma una fuente escrita y tiempo para copiar',confirm),copy,notice);host.append(box);
+   }
+   if(state.player.features?.feats?.some(f=>f.id==='wood-elf-magic')){
+    group=el('details');group.className='dnd-sheet-details dnd-trace-group';
+    allies=el('fieldset');dc=el('input');dc.type='number';dc.min='1';dc.max='100';dc.value='15';tracks=el('p');groupResult=el('p');groupResult.setAttribute('role','status');
+    check=button('Tirar Sigilo del grupo',()=>{
+     const value=Number(dc.value),ids=[...allies.querySelectorAll('input:checked')].map(n=>n.value);
+     if(!Number.isSafeInteger(value)||value<1||value>100||!ids.length){groupResult.textContent='Elige participantes y la CD de Sigilo.';return;}
+     let successes=0;
+     const rows=ids.map(id=>{
+      const covered=traceActive(id),who=id==='player'?state.player:mapActor(id),bonus=covered?10:0;
+      const pc=id==='player'?rollTest('skill','stealth',value,{focus:true}):null;
+      const nominal=globalThis.FHDndContent2014?.monsters?.[who.bestiaryId]?.proficiencies?.['skill-stealth']??Math.floor((who.abilities.dex-10)/2);
+      const die=()=>combat.rollDie(20,random),rolls=pc?pc.dice:[die(),...(sheet.poisoned(who)?[die()]:[])];
+      const total=pc?.total??Math.min(...rolls)+nominal+bonus;
+      if(total>=value)successes++;
+      return (id==='player'?'Tu personaje':creatureLabel(who))+' '+total+(covered?' (+10)':'')+' · '+(total>=value?'éxito':'fallo');
+     });
+     groupResult.textContent=(successes*2>=ids.length?'El grupo supera la CD. ':'El grupo no supera la CD. ')+rows.join(' / ')+'.';
+    });
+    group.append(el('summary','Pasar sin rastro · Sigilo del grupo'),tracks,allies,field('CD de Sigilo del grupo',dc),check,groupResult);host.append(group);
+   }
+   return {update(){
+    if(known){
+     const b=M.ritualBook(state.player);known.textContent='Libro de '+(globalThis.FH_DND_CONTENT_TEXT?.classNames?.[b.klass]||b.klass)+
+      ': '+b.known.concat(b.copied).map(name).join(', ')+'. Nivel máximo para copiar: '+b.level+'.';
+     syncMapSelect(rituals,b.options.map(x=>({id:x.id,label:name(x.id)+' · '+x.level*50+' PO · '+x.level*2+' h'})),'Elige un ritual escrito');
+     copy.disabled=!!state.creatureTurns||!rituals.value||!confirm.checked;
+    }
+    if(group){
+     const ids=['player',...mapIds().filter(id=>mapActor(id)?.hp>0)],key=ids.join('|');
+     if(key!==memo){
+      const previous=new Set([...allies.querySelectorAll('input:checked')].map(n=>n.value));
+      allies.replaceChildren(...ids.map(id=>{const n=el('input');n.type='checkbox';n.value=id;n.checked=memo===undefined?id==='player':previous.has(id);
+       return field(id==='player'?'Tu personaje':creatureLabel(mapActor(id))+' · '+id,n);}));
+      memo=key;
+     }
+     const names=ids.filter(traceActive).map(id=>id==='player'?'Tu personaje':creatureLabel(mapActor(id)));
+     tracks.textContent=names.length?names.join(', ')+': +10 a Sigilo. Sólo dejan rastros por medios mágicos.':'No hay participantes cubiertos por el conjuro.';
+    }
+   }};
+  }
   function rollTest(kind,id,dc=12,options={}){
    if(closed||!sheet.valid(state.player))return null;
    try{
-    const raw=sheet.testD20(state.player,kind,id,{dc,random,...options});
+    const base=sheet.testD20(state.player,kind,id,{dc,random,...options});
+    const bonus=kind==='skill'&&id==='stealth'&&traceActive('player')?10:0;
+    const raw=bonus?{...base,modifier:base.modifier+bonus,total:base.total+bonus,success:base.total+bonus>=dc}:base;
     const fate=pcFortune(raw,sheet.testFlags(state.player,kind,id,options),kind==='save'?'salvación':'prueba');
     const result=fate===raw?raw:{...fate,total:fate.roll+raw.modifier,success:fate.roll+raw.modifier>=raw.dc};
     const label=testLabel(kind,id,options);
@@ -1877,9 +1956,10 @@
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
     const cast=old.lastSpell?.id!==next.lastSpell?.id;
     if(cast)motion?.resetStraight(next);combat.syncSpellVeil(next,readMinute());Object.assign(state,next);save();
-    if(cast&&next.lastSpell?.ritual)time?.wait(10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,readMinute,spellAttackContext})||(()=>{});
+    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,readMinute,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
+   const woodRitual=mountRitualAndWood(sidebar);
    const expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar),motionPanel=mountMovement(sidebar),luckPanel=mountLuck(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
@@ -1902,11 +1982,11 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,woodRitual,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
-   tick(){if(!closed){expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();updateHud();}},
+   tick(){if(!closed){expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();expireWoodMagic();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
    walkFraction:(a,b)=>motion?.fraction(state,a,b)??1,walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&

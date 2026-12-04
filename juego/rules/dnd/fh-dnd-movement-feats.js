@@ -7,7 +7,7 @@
  'use strict';
  const ft=.3048,epsilon=1e-7;
  const has=(p,id)=>p?.features?.feats?.some(f=>f.id===id)===true;
- const enabled=s=>has(s.player,'mobile')||has(s.player,'charger')||(s.difficultGround?.length||0)>0;
+ const enabled=s=>has(s.player,'mobile')||has(s.player,'charger')||!!s.player.longstride||!!s.creatureTurns?.tacticalMovement||(s.difficultGround?.length||0)>0;
  const turn=s=>s.creatureTurns;
  const own=s=>turn(s)?.active&&turn(s).order[turn(s).at]==='player'&&!turn(s).surprised?.includes('player')&&
   !s.player.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
