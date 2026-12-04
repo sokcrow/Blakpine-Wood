@@ -49,11 +49,11 @@
  }
  function ownActionAvailable(state,id){
   const t=state.creatureTurns;
-  return !!t?.active&&t.order[t.at]===id&&!t.actionsUsed?.includes(id)&&canAct(actorAt(state,id));
+  return !!t?.active&&t.order[t.at]===id&&!t.surprised?.includes(id)&&!t.actionsUsed?.includes(id)&&canAct(actorAt(state,id));
  }
  function canReact(state,id){
   const t=state.creatureTurns;
-  return !!t?.active&&t.order.includes(id)&&!t.reactionsUsed?.includes(id)&&canAct(actorAt(state,id));
+  return !!t?.active&&t.order.includes(id)&&!t.surprised?.includes(id)&&!t.reactionsUsed?.includes(id)&&canAct(actorAt(state,id));
  }
  function consumeTurnResource(state,key,id){
   const t=state.creatureTurns;
@@ -83,7 +83,7 @@
   return (known?known.ability==='finesse':equipped.finesse===true)?R.proficiency(target.level):0;
  }
  function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction,melee=false}){
-  const rollFlags={...flags,targetSeesAttacker:request.context?.targetSeesAttacker===true,random};
+  const rollFlags={...flags,targetSeesAttacker:request.context?.targetSeesAttacker===true,unseenAttacker:request.context?.unseenAttacker===true,random};
   const first=B.rollAttack(source,target,rollFlags),hit=attackHit(first.roll,bonus,target.armorClass);
   if(!hit||!canReact(state,request.targetId)||typeof chooseReaction!=='function')return {...first,hit};
   const event={actorId:request.targetId,attackerId:request.actorId};
@@ -328,6 +328,7 @@
    }
    t.active=true;next.lastTraitEvent={id:'start-turn',actorId:id,round:t.round,events:result.events};}
   else{
+   if(t.surprised)t.surprised=t.surprised.filter(k=>k!==id);
    if(id==='player')for(const target of Object.values(next.actors)){
     if(target.poisonerEffect?.turnEnds===1)delete target.poisonerEffect;
     else if(target.poisonerEffect?.turnEnds===2)target.poisonerEffect.turnEnds=1;

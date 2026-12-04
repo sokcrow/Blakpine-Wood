@@ -79,8 +79,8 @@
  function movementSpeed(actor){
   return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,(actor?.speedFt??0)-(actor?.slasher?.slow===true?10:0));
  }
- function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false}={}){
-  return {advantage:advantage===true||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
+ function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false,unseenAttacker=false}={}){
+  return {advantage:advantage===true||(unseenAttacker===true&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
    disadvantage:disadvantage===true||target?.mapRangedDisadvantage===true||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
@@ -128,7 +128,7 @@
  }
  function bonusActionAvailable(state,id){
   const t=state?.creatureTurns,actor=id==='player'?state?.player:state?.actors?.[id];
-  return !!t?.active&&t.order[t.at]===id&&!t.bonusActionsUsed?.includes(id)&&actor?.hp>0&&
+  return !!t?.active&&t.order[t.at]===id&&!t.surprised?.includes(id)&&!t.bonusActionsUsed?.includes(id)&&actor?.hp>0&&
    !['incapacitated','paralyzed','stunned','unconscious','petrified'].some(c=>actor.conditions?.includes(c));
  }
  function canPolearmFollowup(actor,state){
@@ -241,19 +241,25 @@
  function craftPoison(state,{confirmed=false,now}={}){
   if(!validState(state)||state.creatureTurns||state.player.hp<=0||!hasFeat(state.player,'poisoner')||
    !sheet.trainedTool(state.player,'poisoners')||!state.player.inventory||!confirmed||!Number.isFinite(now))throw Error('DND_POISON_SUPPLIES');
-  const paid={...state.player.inventory.coins};let missing=5000;
+  const paid=spendCoins(state.player.inventory.coins,5000);
+  if(!paid)throw Error('DND_POISON_GOLD');
+  const n=JSON.parse(JSON.stringify(state)),count=rules.proficiency(n.player.level),balance=poisonBalance(n,now+60);
+  if(balance.doses+count>100000)throw Error('DND_POISON_SUPPLIES');
+  n.player.inventory.coins=paid;n.poisoner={...balance,doses:balance.doses+count};n.revision++;return {state:n,count};
+ }
+ function spendCoins(coins,cost){
+  const paid={...coins};let missing=cost;
+  if(!integer(cost,0,1000000)||!Object.keys(coinValues).every(unit=>integer(paid[unit],0,100000000)))return null;
   for(const [unit,value]of Object.entries(coinValues)){
    const used=Math.min(paid[unit],Math.floor(missing/value));paid[unit]-=used;missing-=used*value;
   }
   if(missing>0){
    const larger=Object.entries(coinValues).reverse().find(([unit,value])=>paid[unit]>0&&value>=missing);
-   if(!larger)throw Error('DND_POISON_GOLD');
+   if(!larger)return null;
    paid[larger[0]]--;let change=larger[1]-missing;
    for(const [unit,value]of Object.entries(coinValues)){paid[unit]+=Math.floor(change/value);change%=value;}
   }
-  const n=JSON.parse(JSON.stringify(state)),count=rules.proficiency(n.player.level),balance=poisonBalance(n,now+60);
-  if(balance.doses+count>100000)throw Error('DND_POISON_SUPPLIES');
-  n.player.inventory.coins=paid;n.poisoner={...balance,doses:balance.doses+count};n.revision++;return {state:n,count};
+  return paid;
  }
  function coatPoison(state,now){
   const player=state.player,id=player.activeAttackId,b=poisonBalance(state,now);
@@ -392,5 +398,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

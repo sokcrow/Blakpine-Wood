@@ -35,11 +35,22 @@
    return Number.isInteger(ft)&&ft>0&&ft<=60?[{id:a.id,label,reach:ft}]:[];
   });
  }
- function start(s,id){
+ function start(s,id,{rollInitiative=false,surprise=false,random=Math.random}={}){
   if(s.creatureTurns||!ids(s).some(k=>s.actors[k].hp>0)||s.player.hp<=0||s.player.classId==='unassigned')
    fail('DND_PARTICIPANT_TURNS');
-  return E.turn(s,{id,actorId:'player',phase:'start',revision:s.revision},
-   {externalClock:true,initialOrder:['player',...ids(s).filter(k=>s.actors[k].hp>0)]});
+  let order=['player',...ids(s).filter(k=>s.actors[k].hp>0)];
+  const initiative=rollInitiative?order.map(id=>{
+   const a=id==='player'?s.player:s.actors[id],roll=B.rollDie(20,random),
+    modifier=S.modifier(a.abilities.dex),alert=has(a,'alert')?5:0;
+   return {id,roll,modifier,alert,total:roll+modifier+alert};
+  }).sort((a,b)=>b.total-a.total):null;
+  if(initiative)order=initiative.map(row=>row.id);
+  const next=E.turn(s,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order});
+  const protectedByAlert=surprise&&has(s.player,'alert')&&!s.player.conditions?.includes('unconscious');
+  if(initiative)next.creatureTurns.initiative=initiative;
+  if(surprise&&!protectedByAlert)next.creatureTurns.surprised=['player'];
+  if(protectedByAlert)next.creatureTurns.alertPreventedSurprise=true;
+  return next;
  }
  const canFight=(p)=>!!p&&p.hp>0&&!p.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c));
  const held=s=>s.player.grappleLink&&participant(s,s.player.grappleLink.targetId);
@@ -91,5 +102,38 @@
   next.lastMapGrapple={mode,targetId,success,player,opponent};
   return next;
  }
- return Object.freeze({relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
+ const healerUses=s=>Number.isSafeInteger(s.healerKitUses)&&s.healerKitUses>=0?s.healerKitUses:0;
+ function buyKit(s,{approved=false}={}){
+  if(!B.validState(s)||!has(s.player,'healer')||!approved||s.creatureTurns||!canFight(s.player)||healerUses(s)>99990)fail('DND_HEALER');
+  const paid=B.spendCoins(s.player.inventory?.coins,500);
+  if(!paid)fail('DND_HEALER_GOLD');
+  const n=JSON.parse(JSON.stringify(s));n.player.inventory.coins=paid;n.healerKitUses=healerUses(s)+10;n.revision++;return n;
+ }
+ function useKit(s,id,mode,{inReach=false,aliveAtZero=false,random=Math.random}={}){
+  const a=id==='player'?s.player:participant(s,id),canHeal=mode==='heal',inCombat=!!s.creatureTurns;
+  if(!B.validState(s)||!has(s.player,'healer')||!canFight(s.player)||!a||!inReach||!healerUses(s)||
+   (inCombat&&!E.ownActionAvailable(s,'player'))||!['first-aid','heal'].includes(mode)||
+   (a.hp===0&&!aliveAtZero)||(!canHeal&&a.hp!==0)||
+   (canHeal&&(a.hp>=a.maxHp||a.healerTreated===true)))fail('DND_HEALER');
+  const hd=id==='player'?a.hitDice?.total:parseInt(D.monsters[a.bestiaryId]?.hitDice,10);
+  if(canHeal&&!(hd>0))fail('DND_HEALER');
+  const n=JSON.parse(JSON.stringify(s)),target=id==='player'?n.player:n.actors[id],
+   rolled=canHeal?B.rollDie(6,random):null,amount=canHeal?rolled+4+hd:1;
+  const heal=globalThis.FHDndCreatureTraits||(typeof module==='object'&&module.exports?require('./fh-dnd-creature-traits'):null);
+  if(heal?.mayHeal(target)!==false)target.hp=Math.min(target.maxHp,target.hp+amount);
+  if(target.hp>0&&a.hp===0){
+   target.conditions=(target.conditions||[]).filter(c=>c!=='unconscious');
+   if(target.deathSaves)target.deathSaves={successes:0,failures:0};
+  }
+  if(canHeal)target.healerTreated=true;
+  n.healerKitUses=healerUses(s)-1;
+  if(inCombat)n.creatureTurns.actionsUsed=[...(n.creatureTurns.actionsUsed||[]),'player'];
+  n.revision++;
+  return {state:n,amount:target.hp-a.hp,rolled,hd:canHeal?hd:null};
+ }
+ function recoverTreatment(s,id){
+  if(!B.validState(s)||!has(s.player,'healer')||s.creatureTurns||!participant(s,id)?.hp)fail('DND_HEALER');
+  const n=JSON.parse(JSON.stringify(s));delete n.actors[id].healerTreated;n.revision++;return n;
+ }
+ return Object.freeze({healerUses,buyKit,useKit,recoverTreatment,relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
 });
