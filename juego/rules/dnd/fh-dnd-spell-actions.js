@@ -484,8 +484,9 @@
   if(invocationSpell(spellId,request.origin))return castInvocation(state,request,{random,chooseTemporaryHp});
   const caster=actorAt(state,actorId),actualTarget=actorAt(state,targetId),prop=propAt(state,targetId),effects=sceneEffects(state,now);
   const isDetect=spellId==='detect-magic',isLevitate=spellId==='levitate';
+  const maxDistance=spellReach(caster,spellId,request.metamagic),duration=request.metamagic==='extended'?20:10;
   const matches=!isDetect&&!isLevitate?effects.filter(e=>request.effectId?e.id===request.effectId:(actualTarget||prop)&&e.targetId===targetId):[];
-  if(isDetect?targetId!==actorId:!Number.isFinite(distance)||distance<0||distance>(isLevitate?60:120)+1e-8||
+  if(isDetect?targetId!==actorId:!Number.isFinite(distance)||distance<0||distance>maxDistance+1e-8||
      isLevitate&&(!actualTarget&&!prop||request.visible!==true||!Number.isFinite(weightLb)||weightLb<=0||weightLb>500||typeof willing!=='boolean')||
      !isLevitate&&!actualTarget&&!prop&&!matches.length)fail('DND_SCENE_TARGET');
   // Reusar turno, componentes, saldo de dote y protecciones del lanzador.
@@ -493,7 +494,7 @@
   const n=cast(state,{...request,targets:[id],manual:true,outcomes:[{targetId:id}]},{random,dm:true,scene:true});
   if(n.lastSpell.delayed)return n;
   const p=actorAt(n,actorId),c=p.spellcasting?.concentration;
-  if(isDetect){c.expires=now+10;n.lastSpell.scene={kind:'detect'};}
+  if(isDetect){c.expires=now+duration;n.lastSpell.scene={kind:'detect',duration};}
   else if(isLevitate){
    const grant=grants(caster).find(g=>g.id===spellId&&g.origin===request.origin);
    const dc=grant.dc??8+Math.floor((caster.abilities[grant.ability]-10)/2)+Math.ceil(caster.level/4)+1;
@@ -501,8 +502,8 @@
    const feet=request.feet??20;
    if(!Number.isInteger(feet)||feet<1||feet>20)fail('DND_SCENE_TARGET');
    if(save?.success||n.lastSpell.events[0]?.blocked)p.spellcasting.concentration=null;
-   else Object.assign(c,{expires:now+10,feet,targets:[targetId]});
-   n.lastSpell.scene={kind:'levitate',lifted:!save?.success&&!n.lastSpell.events[0]?.blocked,save,feet};
+   else Object.assign(c,{expires:now+duration,feet,targets:[targetId]});
+   n.lastSpell.scene={kind:'levitate',lifted:!save?.success&&!n.lastSpell.events[0]?.blocked,save,feet,duration};
   }else{
    const results=[],level=slotLevel??3,ability=grants(caster).find(g=>g.id===spellId&&g.origin===request.origin).ability;
    for(const e of matches.filter(e=>Number.isInteger(e.level))){
@@ -570,7 +571,7 @@
    const cost=id==='subtle'||id==='distant'&&Number.isFinite(spellReach(actor,spell.id))||
     id==='transmuted'&&automatic.has(spell.id)&&spell.damage?.some(p=>transmutable.includes(p.type))||
     id==='careful'&&automatic.has(spell.id)&&!!spell.dc||
-    id==='extended'&&['invisibility','longstrider','pass-without-trace'].includes(spell.id)?1:
+    id==='extended'&&['invisibility','longstrider','pass-without-trace','detect-magic','levitate'].includes(spell.id)?1:
     id==='quickened'&&spell.casting_time==='1 action'?2:id==='heightened'&&automatic.has(spell.id)&&!!spell.dc?3:
     id==='empowered'&&automatic.has(spell.id)&&!!spell.damage?.length?1:
     id==='seeking'&&automatic.has(spell.id)&&!!attackRange(actor,spell.id)?2:

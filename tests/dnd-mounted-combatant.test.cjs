@@ -93,3 +93,9 @@ test('Si empujan a la montura, el jinete salva DES CD 10 para seguir o cae en un
  const reaction=P.settleMount(s,{...r,cause:'mount-prone',riderPoint:at(10),chooseReaction:()=>true});
  assert.equal(reaction.prone,false);assert.ok(reaction.state.creatureTurns.reactionsUsed.includes('player'));
 });
+test('Trayecto montado: el terreno difícil consume sus pies del recorrido, no los del jinete',()=>{
+ const a={floor:0,x:.762,z:.762},b={...a,x:3.81};
+ const extra=P.mountTerrainCost(a,b,p=>p.x>=1.524&&p.x<3.048);
+ assert.ok(Math.abs(extra-5)<1e-8);
+ assert.equal(P.mountTerrainCost(a,{...b,floor:1},()=>true),0);
+});

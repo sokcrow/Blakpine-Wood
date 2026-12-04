@@ -202,6 +202,23 @@
   n.revision++;
   return {state:n,to:pos(gettingOff?to:here),cost};
  }
+ function mountTerrainCost(from,to,isDifficult){
+  const feet=distance(from,to);
+  if(!Number.isFinite(feet)||feet<=0||feet>300||typeof isDifficult!=='function')return 0;
+  const cuts=[0,1],grid=1.524;
+  for(const axis of ['x','z']){
+   const a=from[axis],b=to[axis],d=b-a;
+   if(Math.abs(d)<1e-9)continue;
+   for(let k=Math.floor(Math.min(a,b)/grid)+1;k*grid<Math.max(a,b);k++){
+    const t=(k*grid-a)/d;if(t>0&&t<1)cuts.push(t);
+   }
+  }
+  cuts.sort((a,b)=>a-b);
+  return cuts.slice(1).reduce((sum,t,i)=>{
+   const begin=cuts[i],at=(begin+t)/2;
+   return sum+(isDifficult({floor:from.floor,x:from.x+(to.x-from.x)*at,z:from.z+(to.z-from.z)*at})?(t-begin)*feet:0);
+  },0);
+ }
  function mountTravel(s,{riderPoint,to,action=null,confirmed=false,canTraverse,roughCost=0}={}){
   const mount=riderMount(s),t=s.creatureTurns;
   if(!mount||!canFight(s.player)||!canFight(mount.actor)||mount.actor.conditions?.includes('prone')||confirmed!==true||
@@ -334,5 +351,5 @@
   if(!B.validState(s)||!has(s.player,'healer')||s.creatureTurns||!participant(s,id)?.hp)fail('DND_HEALER');
   const n=JSON.parse(JSON.stringify(s));delete n.actors[id].healerTreated;n.revision++;return n;
  }
- return Object.freeze({riderMount,mounting,mountTravel,settleMount,mountedMeleeAdvantage,redirectMountAttack,mountedDamageAfterSave,shield,kin,maneuver,stand,shieldCheck,handRange,activeHand,handAction,healerUses,buyKit,useKit,recoverTreatment,relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
+ return Object.freeze({riderMount,mounting,mountTravel,mountTerrainCost,settleMount,mountedMeleeAdvantage,redirectMountAttack,mountedDamageAfterSave,shield,kin,maneuver,stand,shieldCheck,handRange,activeHand,handAction,healerUses,buyKit,useKit,recoverTreatment,relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
 });

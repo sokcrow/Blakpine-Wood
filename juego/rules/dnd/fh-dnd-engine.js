@@ -2044,7 +2044,7 @@
    const el=(tag,copy)=>{const n=doc.createElement(tag);if(copy)n.textContent=copy;return n;};
    const field=(copy,n)=>{const l=el('label',copy);n.setAttribute('aria-label',copy);l.append(n);return l;};
    const check=()=>{const n=el('input');n.type='checkbox';return n;};
-   const box=el('details'),prep=el('select'),target=el('select'),magicTarget=el('select'),components=check(),hand=check();
+   const box=el('details'),prep=el('select'),target=el('select'),magicTarget=el('select'),metaSelect=el('select'),components=check(),hand=check();
    const readout=el('p'),result=el('p');result.setAttribute('role','status');box.className='dnd-sheet-details dnd-scene-magic';
    const view=doc.defaultView,name=id=>id==='player'?'Tu personaje':mapActor(id)?creatureLabel(mapActor(id))+' · '+id:M.propAt(state,id)?.name||id;
    const coords=id=>id==='player'?player():mapActor(id)?.mapParticipant?.position||M.propAt(state,id)?.point;
@@ -2069,7 +2069,10 @@
    };
    const delayText=d=>'Ralentizar ('+d.roll+' en el d20): vuelve a seleccionar '+(names[d.spellId]||d.spellId)+' y usa la acción del siguiente turno para completarlo.';
    const cast=button('Lanzar magia de dote',()=>{
-    const g=selected();if(!g||!components.checked)return 'Primero confirma voz, gestos y materiales requeridos.';
+    const g=selected();
+    if(!g)return 'Elige un conjuro.';
+    const metamagic=g.origin==='feat:drow-high-magic'?(metaSelect.value||undefined):undefined;
+    if(!components.checked&&metamagic!=='subtle')return 'Primero confirma voz, gestos y materiales requeridos.';
     if(M.advancedInvocation(g.id,g.origin)){
      const rule=M.controlInvocations[g.id],p=player(),mode=M.invocationCastMode(state.player,g,state);
      if(g.pactRequired&&(!mode.pact||!mode.remaining))throw Error('DND_INVOCATION_PACT');
@@ -2177,7 +2180,7 @@
     if(g.id==='dispel-magic'&&magicTarget.value){chosen=effect(magicTarget.value);if(!chosen)return 'Ese efecto ya no está activo.';id=chosen.targetId;}
     const to=chosen?.point||coords(id),distance=to?participants.distance(p,to):Infinity;
     const s=g.id==='levitate';let weightLb,willing,feet;
-    if(g.id!=='detect-magic'&&(!to||!Number.isFinite(distance)||distance>(s?60:120)+1e-8||id!=='player'&&!participantMap?.canReach(p,to)))return 'Blanco fuera del alcance o con cobertura total.';
+    if(g.id!=='detect-magic'&&(!to||!Number.isFinite(distance)||distance>M.spellReach(state.player,g.id,metamagic)+1e-8||id!=='player'&&!participantMap?.canReach(p,to)))return 'Blanco fuera del alcance o con cobertura total.';
     if(s){
      const weight=view.prompt('Peso total del blanco en libras (máximo 500 lb), confirmado por el DM.','');
      if(weight===null||!weight.trim())return;
@@ -2186,13 +2189,13 @@
      willing=id==='player'||!!M.propAt(state,id)||view.confirm('¿El blanco está dispuesto? Si no, hace salvación de CON.');
     }
     const visible=id==='player'||teleportWorld.canSee(p,to)&&!combat.invisible(mapActor(id));
-    const n=M.castSceneMagic(state,{id:sessionId+':scene-magic:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,
+    const n=M.castSceneMagic(state,{id:sessionId+':scene-magic:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,metamagic,
      slotLevel:spell.level,innate:g.uses!=null,now:readMinute(),targetId:id,effectId:chosen?.id,distance,weightLb,feet,willing,visible,
-     targetConfirmed:true,components:{verbal:true,somatic:true,material:true,materialHand:hand.checked}},{dm:true,random});
+     targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked}},{dm:true,random});
     commitCreature(n);if(!state.creatureTurns)time?.action();
     if(n.lastSpell.delayed)return delayText(n.lastSpell.delayed);
     const x=n.lastSpell.scene;
-    if(x.kind==='detect')return 'Detectar magia activo durante hasta 10 min. Pulsa Sentir magia o Leer auras.';
+    if(x.kind==='detect')return 'Detectar magia activo durante hasta '+x.duration+' min. Pulsa Sentir magia o Leer auras.';
     if(x.kind==='levitate')return x.lifted?name(id)+' queda a '+x.feet+' ft. Al terminar, desciende suavemente.':'El blanco no se eleva'+(x.save?' (superó su salvación de CON).':'.');
     return x.results.length?x.results.map(v=>(names[v.name]||v.name)+': '+(v.ended?'disipado':'sigue activo')+(v.roll===null?' (automático)':' ('+v.total+' contra CD '+v.dc+')')).join(' / '):'No termina ningún conjuro. Disipar magia no destruye objetos mágicos.';
    });
@@ -2343,13 +2346,21 @@
    });
    prep.onchange=target.onchange=magicTarget.onchange=()=>updateHud();
    box.append(el('summary','Magia de dote · Escena'),el('p','Alcance y cobertura desde el mapa. El DM confirma barreras, peso y altura; el motor no cambia de piso por Levitar.'),
-    field('Conjuro de dote',prep),field('Participante o blanco',target),field('Efecto concreto para Disipar magia',magicTarget),
+    field('Conjuro de dote',prep),field('Participante o blanco',target),field('Efecto concreto para Disipar magia',magicTarget),field('Metamagia de escena',metaSelect),
     field('Confirmo los componentes requeridos',components),field('El material o foco ya está en la mano',hand),cast,readout,
     button('Sentir magia',()=>aura(false)),button('Leer auras (acción)',()=>aura(true)),register,prop,raise,hold,illusion,moveImage,talk,question,alter,seeEye,moveEye,compulsion,walkSpell,result);
    host.append(box);
    return {update(){
     const bal=capacities.balances(state.player);
     syncMapSelect(prep,grants.map(g=>({id:g.origin+'|'+g.id,label:(names[g.id]||g.id)+' · '+(g.pactRequired?(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1 y espacio de Pacto':g.perTarget?'1 por blanco':g.uses==null?'a voluntad':(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1')})),'Elige un conjuro');
+    const chosen=selected(),namesMeta=globalThis.FH_DND_FEAT_TEXT?.metamagics||{};
+    const options=chosen?.origin==='feat:drow-high-magic'?M.metamagicOptions(state.player,chosen.id).filter(o=>['extended','distant','subtle','quickened'].includes(o.id)):[];
+    syncMapSelect(metaSelect,options.map(o=>({id:o.id,label:(namesMeta[o.id]||o.id)+' · '+o.cost+' pts'})),'Sin metamagia');
+    metaSelect.parentElement.hidden=!options.length;
+    for(const o of metaSelect.options){
+     const option=options.find(x=>x.id===o.value),pending=combat.delayedSpell(state,'player');
+     o.disabled=!!option&&option.remaining<option.cost&&!(pending?.metamagic===o.value&&pending.spellId===chosen.id);
+    }
     const props=(state.sceneMagic||[]).filter(e=>e.targetId==='prop').map(e=>'prop:'+e.id);
     syncMapSelect(target,[{id:'player',label:name('player')},...[...mapIds(),...props].map(id=>({id,label:name(id)}))],'Elige un blanco');
     const effects=sources();const dispel=selected()?.id==='dispel-magic';
@@ -2892,7 +2903,8 @@
       {confirmed:true,random,chooseEndurance,chooseFade,chooseLuck,allyFortune,now:readMinute(),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
      if(!next.player.hp||!next.actors[riding.id].hp){
       stop=e.position;next.actors[riding.id].mapParticipant.position=stop;next.player.mountedOn.point=stop;
-      next.creatureTurns.practiceMovedFt=(t.practiceMovedFt||0)+participants.distance(origin,stop);
+      next.creatureTurns.practiceMovedFt=(t.practiceMovedFt||0)+participants.distance(origin,stop)+
+       participants.mountTerrainCost(origin,stop,p=>motion?.rough(state,p));
       break;
      }
     }
@@ -2938,7 +2950,8 @@
     }));
     const walk=btn('Mover la montura y al jinete',()=>choosePoint('Elegir destino de la montura',player,to=>{
      try{
-      const origin=player(),plan=mountDepartures(participants.mountTravel(state,{riderPoint:origin,to,confirmed:true,canTraverse:clear}),origin);
+      const origin=player(),roughCost=participants.mountTerrainCost(origin,to,p=>motion?.rough(state,p));
+      const plan=mountDepartures(participants.mountTravel(state,{riderPoint:origin,to,confirmed:true,canTraverse:clear,roughCost}),origin);
       use(plan,true);result.textContent='La montura y el jinete avanzaron '+Math.round(plan.feet*100)/100+' ft.';return null;
      }catch{return 'No hay paso o falta movimiento en el turno de la montura.';}
     }));

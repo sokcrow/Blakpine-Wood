@@ -251,3 +251,16 @@ test('Abrazo de Hadar requiere brujo y Descarga sobrenatural, y mueve 10 ft como
  assert.equal(result.lastSpell.events[1].pulledFt,10);
  assert.equal(S.applyGrasp(result,0,from,()=>true),false);
 });
+test('Metamagia con Alta magia drow: Detectar dura 20 min y Levitar puede elegirse hasta 120 ft',()=>{
+ const baseline=scene(),F=require(path+'fh-dnd-feats');
+ baseline.player.features.feats.push(F.resolve({id:'metamagic-adept',choices:{metamagic:['extended','distant']}},
+  {race:baseline.player.features.race,classId:baseline.player.classId,level:4,scores:baseline.player.abilities}));
+ const n=cast(baseline,'detect-magic','extended',{metamagic:'extended'});
+ assert.equal(n.player.spellcasting.concentration.expires,120);
+ assert.equal(n.player.features.capacityUses['feat:metamagic-adept'],1);
+ assert.throws(()=>cast(n,'levitate','too-far',{distance:121,willing:true,weightLb:100,metamagic:'distant'}),/DND_SCENE_TARGET/);
+ const raised=cast(n,'levitate','distant',{distance:120,willing:true,weightLb:100,metamagic:'distant'});
+ assert.equal(raised.lastSpell.scene.lifted,true);
+ assert.equal(raised.player.features.capacityUses['feat:metamagic-adept'],2);
+ assert.equal(raised.player.features.capacityUses['feat:drow-high-magic:levitate'],1);
+});

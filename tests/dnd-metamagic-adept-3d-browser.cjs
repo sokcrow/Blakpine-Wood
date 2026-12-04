@@ -4,7 +4,7 @@ const {input}=require('./dnd-progression.test.cjs');
 const map=require('../forest-horror/maps/DEMO_DnD_Iluminacion.json');
 const base=process.argv[2]||'http://127.0.0.1:8917/';
 (async()=>{
- const mobile=!!process.env.DND_TEST_MOBILE;
+ const mobile=!!process.env.DND_TEST_MOBILE,scene=process.argv[3]==='scene',twinned=process.argv[3]==='twinned',seeking=process.argv[3]==='seeking';
  const browser=await chromium.launch({executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-gpu-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader',...(base.startsWith('https:')&&process.env.HTTPS_PROXY?['--proxy-server='+process.env.HTTPS_PROXY]:[])]});
  try{
   {
@@ -24,11 +24,16 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const b=input('wizard',4);b.name='Metamagia de prueba';
-   b.progression.advancements[4]={kind:'feat',feat:{id:'metamagic-adept',choices:{metamagic:['quickened','subtle']}}};
+   const b=input('wizard',scene?8:4);b.name='Metamagia de prueba';
+   b.progression.advancements[4]={kind:'feat',feat:{id:'metamagic-adept',choices:{metamagic:scene?['extended','distant']:twinned?['twinned','distant']:seeking?['seeking','empowered']:['quickened','subtle']}}};
    b.progression.choices.cantrips=['ray-of-frost','fire-bolt','mage-hand','chill-touch'];
    b.progression.choices.spellbook[0]='magic-missile';
    b.progression.choices.prepared=b.progression.choices.spellbook.slice(0,b.progression.choices.prepared.length);
+   if(twinned){b.progression.choices.spellbook[8]='invisibility';b.progression.choices.prepared[b.progression.choices.prepared.length-1]='invisibility';}
+   if(scene){
+    b.speciesId='elf';b.subraceId='drow';b.raceChoices.languages=[];b.raceSkillReplacements=['stealth'];
+    b.progression.advancements[8]={kind:'feat',feat:{id:'drow-high-magic'}};
+   }
    await page.evaluate(({b,map})=>{
     const p=FHDndCreatorModel.create(b,FH_DND_RULES_TEXT).character;
     FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
@@ -74,8 +79,22 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    };
 
 
-   await place('ogre','hostile',['derecha'],25);
+   if(twinned){
+    await place('goblin','ally',['derecha'],5);await place('goblin','ally',['izquierda'],5);
+   }else await place('ogre','hostile',['derecha'],25);
    const dnd=()=>body.evaluate(()=>ForestHorrorGame.gameState.dnd);
+   if(scene){
+    const magic=frame.locator('.dnd-scene-magic');await open(magic);
+    await magic.getByLabel('Conjuro de dote',{exact:true}).selectOption('feat:drow-high-magic|detect-magic');
+    await magic.getByLabel('Metamagia de escena',{exact:true}).selectOption('extended');
+    await click(magic.getByLabel('Confirmo los componentes requeridos',{exact:true}));
+    await click(button('Lanzar magia de dote'));
+    const n=await dnd(),last=n.lastSpell;
+    assert.equal(last?.scene?.duration,20,JSON.stringify({last,result:await magic.getByRole('status').innerText()}));
+    assert.equal(n.player.features.capacityUses['feat:metamagic-adept'],1);
+    assert.match(await magic.getByRole('status').innerText(),/20 min/);
+    console.log('Prolongado duplica Detectar magia de Alta magia drow a 20 minutos de escena con un punto',mobile?'844x390':'1280x720');return;
+   }
    const names=await body.evaluate(()=>({spell:FH_DND_BESTIARY_TEXT.spell,cast:FH_DND_BESTIARY_TEXT.cast,components:FH_DND_BESTIARY_TEXT.components,confirm:FH_DND_BESTIARY_TEXT.confirm,target:FH_DND_TEXT.selectTarget||FH_DND_BESTIARY_TEXT.confirm}));
    const ui=frame.locator('.dnd-encounter details').filter({has:frame.getByLabel(names.spell,{exact:true})});
    async function cast(id,mode,dice,components){
@@ -89,6 +108,27 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     await rolls(dice);await click(ui.getByRole('button',{name:names.cast,exact:true}));
    }
    await click(button('Rondas'));
+   if(seeking){
+    dialogQueue.push('1');await cast('fire-bolt','seeking',[0,.85,0],true);
+    const n=await dnd();assert.equal(n.lastSpell?.events[0].hit,true,JSON.stringify(n.lastSpell));
+    assert.equal(n.lastSpell?.seekingUsed,true);assert.equal(n.player.features.capacityUses['feat:metamagic-adept'],2);
+    console.log('Buscador repite el d20 fallido, hace impacto y gasta dos puntos',mobile?'844x390':'1280x720');return;
+   }
+   if(twinned){
+    await open(ui);
+    await ui.getByLabel(names.spell,{exact:true}).selectOption('class|invisibility');
+    await ui.getByLabel(names.target,{exact:true}).selectOption('map-creature-1');
+    await ui.getByLabel('Metamagia del lanzamiento',{exact:true}).selectOption('twinned');
+    await click(ui.locator('input[value="map-creature-2"]'));
+    await click(ui.getByRole('checkbox',{name:names.components,exact:true}));
+    await click(ui.getByRole('checkbox',{name:names.confirm,exact:true}));
+    await click(ui.getByRole('button',{name:names.cast,exact:true}));
+    const n=await dnd();assert.equal(n.player.spellcasting.concentration?.targets.length,2,JSON.stringify(n.lastSpell));
+    assert.ok(n.actors['map-creature-1'].spellVeil&&n.actors['map-creature-2'].spellVeil);
+    assert.equal(n.player.features.capacityUses['class:slot:2'],1);
+    assert.equal(n.player.features.capacityUses['feat:metamagic-adept'],2);
+    console.log('Gemelo aplica Invisibilidad a dos criaturas con una concentración, un espacio y dos puntos',mobile?'844x390':'1280x720');return;
+   }
    if(process.argv[3]==='subtle'){
     const revision=(await dnd()).revision;
     await cast('fire-bolt','',[.85,0],false);
