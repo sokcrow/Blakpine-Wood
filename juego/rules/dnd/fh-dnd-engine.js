@@ -418,7 +418,7 @@
     g.near.disabled=g.away.disabled=!moving;
     g.disengage.disabled=!moving||!bestiary.ownActionAvailable(state,t.order[t.at]);
     const actorId=actor?.mapParticipant?.instanceId;
-    const effects=actor?.mapParticipant?'Velocidad: '+combat.movementSpeed(actor)+' ft'+(actor.slasher?.disadvantage?' · Desventaja en ataques':'')+
+    const effects=actor?.mapParticipant?'Velocidad: '+(t?.practiceStopped&&t.active?0:combat.movementSpeed(actor))+' ft'+(actor.slasher?.disadvantage?' · Desventaja en ataques':'')+
      (actor.crusherAdvantage?' · Ventaja al atacarla':''):'';
     if(g.effects.textContent!==effects)g.effects.textContent=effects;
     const actions=actorId?simpleMapStrikes(actor):[];
@@ -575,7 +575,16 @@
     {visible:request.context?.targetSeesAttacker===true}:readWebContext(request.actorId,request.targetId,player())):null;
    const spatial={context:{...(web?{}:request.context),...(web&&sight?sight:{}),targetSeesAttacker:sight?.visible===true}};
    const revision=state.revision;
-   const resolved=bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??revision},{confirmed:true,random,chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
+   let resolved=bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??revision},{confirmed:true,random,chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
+   if(mapActor(request.actorId)&&practiceMap&&teleportWorld){
+    const id=request.actorId,occupied=(b,a=b)=>mapPositionOccupied(id,b,a);
+    resolved=bestiary.sentinelRetaliation(resolved,{
+     origin:player(),canSee:teleportWorld.canSee,
+     choose:()=>doc?.defaultView?.confirm?.('Centinela: la criatura atacó a otro blanco. ¿Gastar tu reacción para atacarla?'),
+     random,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,
+     canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
+    });
+   }
    if(closed||state.revision!==revision)throw Error('DND_ACTION_REVOKED');
    const next=commitCreature(resolved);
    if(web&&request.targetId==='player')notice(next.lastEncounterAction.web.applied?'Apresado por telaraña.':'La telaraña no te apresa.',2600);
@@ -667,7 +676,9 @@
     const next=creatureAction({actorId,targetId,actionId,context}),hit=next.lastEncounterAction;
     const reaction=hit.reaction?.id==='defensive-duelist'?'Duelista defensivo: CA +'+hit.reaction.acBonus+' sólo contra este ataque. ':
      hit.reaction?.id==='second-chance'?'Segunda oportunidad: '+hit.reaction.originalRoll+' → '+hit.roll+'. ':'';
-    panel.result.textContent=reaction+'Tirada: '+(hit.dice||[hit.roll]).join(' y ')+'. '+(hit.hit?'Impacto: '+hit.damage+' PG.':'Fallo.');
+    const sentinel=hit.sentinelRetaliation;
+    panel.result.textContent=reaction+'Tirada: '+(hit.dice||[hit.roll]).join(' y ')+'. '+(hit.hit?'Impacto: '+hit.damage+' PG.':'Fallo.')+
+     (sentinel?' Centinela: '+(sentinel.hit?'impacto de '+sentinel.damage+' PG.':'fallo.'):'');
    }catch{panel.result.textContent='No se pudo ejecutar ese ataque. Revisa alcance, obstáculos y turno.';}
   }
   function stepMapCreature(direction,disengage,result){
@@ -682,7 +693,7 @@
     const occupied=(b,a=b)=>mapPositionOccupied(id,b,a);
     const next=bestiary.moveCreature(state,{actorId:id,to,movement:'walk',disengage,revision,id:sessionId+':map-move:'+(++sequence)},{
      origin,canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),canSee:teleportWorld.canSee,
-     choose:({kind})=>doc.defaultView?.confirm?.('La criatura '+(kind==='entry'?'entra en':'sale de')+' tu alcance. ¿Gastar tu reacción en un ataque de oportunidad?'),
+     choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: ':sentinel?'Centinela: ':'')+'La criatura '+(kind==='entry'?'entra en':'sale de')+' tu alcance. ¿Gastar tu reacción en un ataque de oportunidad?'),
      random,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
     });
     if(closed||state.revision!==revision)throw Error();

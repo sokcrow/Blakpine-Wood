@@ -33,6 +33,8 @@
 | Triturador | +1 FUE/CON, movimiento forzado opcional de 5 ft una vez por turno hacia espacio libre, con límite de tamaño. Tras un crítico contundente los ataques contra el blanco tienen ventaja hasta el inicio de tu siguiente turno. |
 | Duelista defensivo | Requiere DES 13; reacción con un arma sutil que empuñas y con la que tienes competencia. Suma competencia a CA para ese impacto cuerpo a cuerpo; nunca cambia de forma permanente la CA. |
 | Segunda oportunidad | Mediano, +1 DES/CON/CAR. Ante un ataque de criatura visible que acertó, permite gastar reacción y exigir una nueva tirada. Recupera el uso al iniciar combate o al terminar descanso corto o largo, no por pasar de ronda. |
+| Centinela | En una oportunidad al salir del alcance, ni Destrabarse evita el ataque; si impacta pone la velocidad en 0 ft durante el resto del turno. Con una criatura atacante a 5 ft, permite reaccionar después de que ataque a otro blanco que no tenga Centinela; esa reacción no es de oportunidad. |
+| Maestro de armas de asta | Golpe adicional de 1–4 contundente más el mismo modificador después de Atacar con un arma compatible; al empuñar un asta válida, reacciona cuando una criatura hostil entra por su propio movimiento en su alcance real. |
 
 Pruebas de Dureza, Resistente y Experto en habilidades: [partida local 3D](../tests/dnd-passive-feats-3d-browser.cjs), escritorio 1280×720 y táctil horizontal emulado 844×390. Reglas de [D&D Beyond, entradas Legacy](https://www.dndbeyond.com/feats).
 
@@ -56,4 +58,6 @@ Rebanador y Triturador: [prueba contra una criatura del mapa en Rondas](../tests
 
 Duelista defensivo y Segunda oportunidad: [ataques reales de criatura en partida 3D local](../tests/dnd-map-reactions-3d-browser.cjs), escritorio 1280×720 y táctil horizontal emulado 844×390. Se reactiva la recuperación de inicio en el orden dirigido por el DM. El control de atacar de una criatura sigue limitado a los ataques simples conectados; no certifica conjuros de ataque que todavía no se pueden lanzar desde su ficha de encuentro.
 
-**Piso confirmado: 29 de 72.** Las otras 43 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
+Centinela y Maestro de armas de asta: [oportunidades y represalias contra participantes del mapa](../tests/dnd-map-sentinel-polearm-3d-browser.cjs), escritorio 1280×720 y táctil horizontal emulado 844×390. El DM mueve al participante o dirige su ataque simple. No se genera oportunidad por aparecer, empuje o teletransporte. La represalia de Centinela ocurre después del ataque, de acuerdo con [Sage Advice 2014](https://www.dndbeyond.com/sources/dnd/sac/sage-advice-compendium); las armas de asta siguen la [errata del Manual 2014](https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014#PolearmMasterp168). La pica da oportunidad de entrada, no el golpe adicional del extremo.
+
+**Piso confirmado: 31 de 72.** Las otras 41 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.

@@ -36,11 +36,11 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Experto en armaduras medias (`moderately-armored`) | +1 FUE/DES, armadura intermedia y escudos | Verificada al subir de nivel y en 3D local: coraza, escudo y requisito de competencia ligera. |
 | Combatiente montado (`mounted-combatant`) | Ficha y requisitos | Monturas, ventaja por tamaño, desviar ataques y protección en salvaciones DES. |
 | Observador (`observant`) | +1 INT/SAB, +5 a Percepción e Investigación pasivas y lectura de labios sin tirada | Verificada en 3D local. El DM confirma visibilidad e idioma y revela lo dicho. |
-| Maestro de armas de asta (`polearm-master`) | Oportunidad al entrar en alcance; golpe de acción adicional con el extremo del arma (1d4 contundente) tras Atacar con arma compatible, en práctica 3D | Conexión a enemigos de campaña. |
+| Maestro de armas de asta (`polearm-master`) | Oportunidad al entrar en alcance; golpe de acción adicional con el extremo del arma (1d4 contundente) tras Atacar con arma compatible | Verificada en partida local con lanza y una criatura hostil del mapa. |
 | Resistente (`resilient`) | +1 y competencia de la salvación elegida | Verificada en 3D local: +1 al atributo y bono en la salvación elegida. |
 | Lanzador ritual (`ritual-caster`) | Clase y dos rituales iniciales con acceso ritual | Copiar rituales válidos, límites de nivel, coste/tiempo y resolución compleja. |
 | Atacante salvaje (`savage-attacker`) | Repetición opcional del grupo de dados de arma cuerpo a cuerpo y elección del resultado, una vez por turno | Verificada en partida local con criatura de mapa, en ataque propio y de oportunidad. |
-| Centinela (`sentinel`) | En la práctica 3D: oportunidad al salir, incluso tras Destrabarse; un impacto detiene el movimiento | Reacción cuando una criatura cercana ataca a otro objetivo y conexión a enemigos de campaña. |
+| Centinela (`sentinel`) | Oportunidad al salir incluso tras Destrabarse, velocidad 0 ft tras impacto, y represalia a 5 ft tras un ataque a otro blanco | Verificada en partida local con dos criaturas reales del mapa. La represalia no detiene al atacante. |
 | Tirador de primera (`sharpshooter`) | Ficha y requisitos | Cobertura, largo alcance y opción −5/+10 con arma a distancia competente. |
 | Maestro de escudos (`shield-master`) | Ficha y requisitos | Empujón adicional y salvaciones/reacción de escudo en los casos que correspondan. |
 | Hábil (`skilled`) | Tres competencias de habilidad/herramienta | Verificada en 3D local; el DM confirma acceso a la herramienta y decide característica y CD. |
