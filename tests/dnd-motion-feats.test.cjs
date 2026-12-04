@@ -51,3 +51,11 @@ test('Cargador sólo tras Correr; +5 en tramo recto, normal si giras, empujón d
  a.equal(B.attackProfile(s.player,{attackMode:'charger-hit',state:s}).damageBonus,mild.damageBonus);
  a.throws(()=>P.maneuver(s,'ogre',opts),/DND_SHOVE/);
 });
+test('Destrabarse no se conserva para el turno siguiente',()=>{
+ let s=make('mobile',[['ogre',at(25)]]);
+ s.creatureTurns.playerDisengaged=true;
+ for(const phase of ['end','start','end','start'])
+  s=E.turn(s,{id:'advance-'+s.revision,phase,revision:s.revision});
+ a.equal(s.creatureTurns.order[s.creatureTurns.at],'player');
+ a.equal(s.creatureTurns.playerDisengaged,undefined);
+});
