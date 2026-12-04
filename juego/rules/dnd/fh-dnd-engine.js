@@ -205,7 +205,7 @@
      if(id==='player')return {id,distance:0,cover:'none'};
      return canTarget(id,p,feet)?{id,distance:targetDistance(id,p),cover:mapActor(id)?.mapParticipant.cover||'none'}:null;
     }
-    if(!checkRange||!def||def.area_of_effect||id==='player')return undefined;
+    if((!checkRange&&def?.range!=='Touch')||!def||def.area_of_effect||id==='player')return undefined;
     if(def.range==='Self')return null;
     const feet=def.range==='Touch'?5:Number(/^(\d+) feet?$/.exec(def.range)?.[1]);
     return Number.isFinite(feet)&&!canTarget(id,player(),feet)?null:undefined;

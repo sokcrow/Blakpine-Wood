@@ -24,12 +24,27 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const b=input('wizard',scene?8:4);b.name='Metamagia de prueba';
-   b.progression.advancements[4]={kind:'feat',feat:{id:'metamagic-adept',choices:{metamagic:scene?['extended','distant']:twinned?['twinned','distant']:seeking?['seeking','empowered']:['quickened','subtle']}}};
-   b.progression.choices.cantrips=['ray-of-frost','fire-bolt','mage-hand','chill-touch'];
-   b.progression.choices.spellbook[0]='magic-missile';
-   b.progression.choices.prepared=b.progression.choices.spellbook.slice(0,b.progression.choices.prepared.length);
-   if(twinned){b.progression.choices.spellbook[8]='invisibility';b.progression.choices.prepared[b.progression.choices.prepared.length-1]='invisibility';}
+   const mode=process.argv[3];
+   const b=input(mode==='heightened'?'sorcerer':mode==='distant'?'cleric':'wizard',scene?8:4);b.name='Metamagia de prueba';
+   b.progression.advancements[4]={kind:'feat',feat:{id:'metamagic-adept',choices:{metamagic:scene?['extended','distant']:twinned?['twinned','distant']:seeking?['seeking','empowered']:mode==='heightened'?['heightened','subtle']:mode==='distant'?['distant','subtle']:
+    mode==='careful'?['careful','subtle']:mode==='transmuted'?['transmuted','subtle']:mode==='empowered'?['empowered','subtle']:['quickened','subtle']}}};
+   if(b.classId==='wizard'){
+    b.progression.choices.cantrips=['ray-of-frost','fire-bolt','mage-hand','chill-touch'];
+    b.progression.choices.spellbook[0]='magic-missile';
+    b.progression.choices.prepared=b.progression.choices.spellbook.slice(0,b.progression.choices.prepared.length);
+    if(twinned){b.progression.choices.spellbook[8]='invisibility';b.progression.choices.prepared[b.progression.choices.prepared.length-1]='invisibility';}
+    if(mode==='careful'){
+     const i=b.progression.choices.spellbook.indexOf('burning-hands');
+     if(i<0)b.progression.choices.spellbook[2]='burning-hands';
+     if(!b.progression.choices.prepared.includes('burning-hands'))b.progression.choices.prepared[2]='burning-hands';
+    }
+   }else if(mode==='heightened'){
+    b.progression.choices.metamagic=['distant','quickened'];
+    b.progression.choices.spells=['magic-missile','burning-hands','sleep','shield','invisibility'];
+   }else{
+    if(!b.progression.choices.prepared.includes('cure-wounds'))b.progression.choices.prepared[0]='cure-wounds';
+    if(!b.progression.choices.cantrips.includes('sacred-flame'))b.progression.choices.cantrips[0]='sacred-flame';
+   }
    if(scene){
     b.speciesId='elf';b.subraceId='drow';b.raceChoices.languages=[];b.raceSkillReplacements=['stealth'];
     b.progression.advancements[8]={kind:'feat',feat:{id:'drow-high-magic'}};
@@ -81,7 +96,9 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
 
    if(twinned){
     await place('goblin','ally',['derecha'],5);await place('goblin','ally',['izquierda'],5);
-   }else await place('ogre','hostile',['derecha'],25);
+   }else if(mode==='distant')await place('goblin','ally',['derecha'],25);
+   else if(mode==='transmuted')await place('fire-elemental','hostile',['derecha'],25);
+   else await place('ogre','hostile',['derecha'],mode==='heightened'||mode==='careful'?5:25);
    const dnd=()=>body.evaluate(()=>ForestHorrorGame.gameState.dnd);
    if(scene){
     const magic=frame.locator('.dnd-scene-magic');await open(magic);
@@ -97,17 +114,51 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    }
    const names=await body.evaluate(()=>({spell:FH_DND_BESTIARY_TEXT.spell,cast:FH_DND_BESTIARY_TEXT.cast,components:FH_DND_BESTIARY_TEXT.components,confirm:FH_DND_BESTIARY_TEXT.confirm,target:FH_DND_TEXT.selectTarget||FH_DND_BESTIARY_TEXT.confirm}));
    const ui=frame.locator('.dnd-encounter details').filter({has:frame.getByLabel(names.spell,{exact:true})});
-   async function cast(id,mode,dice,components){
+   async function cast(id,mode,dice,components,form=async()=>{}){
     await open(ui);
     await ui.getByLabel(names.spell,{exact:true}).selectOption('class|'+id);
     await ui.getByLabel(names.target,{exact:true}).selectOption('map-creature-1');
-    await ui.getByLabel('Metamagia del lanzamiento',{exact:true}).selectOption(mode);
-    if(components)await click(ui.getByRole('checkbox',{name:names.components,exact:true}));
+    const choose=ui.getByLabel('Metamagia del lanzamiento',{exact:true});
+    if(mode!==''||await choose.isVisible())await choose.selectOption(mode);
+    await form();
+    const parts=ui.getByRole('checkbox',{name:names.components,exact:true});
+    if(components&&!await parts.isChecked())await click(parts);
     const confirm=ui.getByRole('checkbox',{name:names.confirm,exact:true});
     if(!await confirm.isChecked())await click(confirm);
     await rolls(dice);await click(ui.getByRole('button',{name:names.cast,exact:true}));
    }
+   if(mode==='distant'){
+    const before=(await dnd()).actors['map-creature-1'].hp;
+    await body.evaluate(()=>{
+     const s=ForestHorrorGame.gameState.dnd;
+     Object.assign(s,FHDndBestiary.adjust(s,'map-creature-1',1));
+    });
+    const hurt=await dnd();assert.equal(hurt.actors['map-creature-1'].hp,before-1);
+    await cast('cure-wounds','',[],true);
+    assert.equal((await dnd()).revision,hurt.revision);
+    await cast('cure-wounds','distant',[0],true);
+    const n=await dnd();assert.equal(n.lastSpell?.metamagic,'distant',JSON.stringify(n.lastSpell));
+    assert.equal(n.actors['map-creature-1'].hp,before);
+    console.log('Distante cura desde 25 ft a una criatura real, fuera del alcance de toque',mobile?'844x390':'1280x720');return;
+   }
    await click(button('Rondas'));
+   if(mode==='careful'||mode==='heightened'){
+    if(mode==='careful')dialogQueue.push(true);
+    await cast('burning-hands',mode,mode==='careful'?[0,0,0]:[0,0,0,.99,0],true);
+    const n=await dnd(),e=n.lastSpell?.events[0];
+    assert.equal(e?.saved,mode==='careful',JSON.stringify(n.lastSpell));
+    assert.equal(e.damage,mode==='careful'?1:3);
+    console.log(mode==='careful'?'Cuidadoso supera la salvación y conserva el medio daño de 1 PG':'Elevado convierte un éxito inicial en fallo y usa los saldos correctos',mobile?'844x390':'1280x720');return;
+   }
+   if(mode==='empowered'||mode==='transmuted'){
+    if(mode==='empowered')dialogQueue.push('1');
+    await cast('fire-bolt',mode,mode==='empowered'?[.85,.6,0]:[.85,0],true,
+     async()=>{if(mode==='transmuted')await ui.getByLabel('Nuevo tipo de daño',{exact:true}).selectOption('cold');});
+    const n=await dnd();assert.equal(n.lastSpell?.events[0].damage,1,JSON.stringify(n.lastSpell));
+    if(mode==='transmuted')assert.equal(n.lastSpell.events[0].damageBreakdown[0].type,'cold');
+    else assert.equal(n.lastSpell.poweredDice,1);
+    console.log(mode==='empowered'?'Potenciado acepta el dado nuevo incluso cuando es menor':'Transmutado aplica frío al elemental inmune al fuego',mobile?'844x390':'1280x720');return;
+   }
    if(seeking){
     dialogQueue.push('1');await cast('fire-bolt','seeking',[0,.85,0],true);
     const n=await dnd();assert.equal(n.lastSpell?.events[0].hit,true,JSON.stringify(n.lastSpell));
