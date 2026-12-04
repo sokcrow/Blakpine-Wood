@@ -6,7 +6,7 @@
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},button=(label,run)=>{const n=el('button',label);n.type='button';n.onclick=()=>{try{run();}catch(e){notice(e.message==='DND_SPELL_EFFECT_MANUAL'?T.manualSpell:e.message==='DND_BONUS_ACTION_UNAVAILABLE'?'No tenés una acción adicional disponible en este turno.':T.error);} };return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
   const damageUI=root.FHDndDamageUI;
   const featNames=root.FH_DND_FEAT_TEXT?.names||{};
-  const featTitle=grant=>featNames[grant.origin.slice(5)]||({'feat:magic-initiate':'Iniciado en la magia','feat:artificer-initiate':'Iniciado artífice','feat:fey-touched':'Toque feérico','feat:shadow-touched':'Toque sombrío'})[grant.origin];
+  const featTitle=grant=>featNames[grant.origin.slice(5)]||({'feat:magic-initiate':'Iniciado en la magia','feat:artificer-initiate':'Iniciado artífice','feat:fey-touched':'Toque feérico','feat:shadow-touched':'Toque sombrío','feat:wood-elf-magic':'Magia de los elfos de los bosques','feat:ritual-caster':'Lanzador ritual'})[grant.origin];
   const {statRow,typeName,damageLabel,rangeView,rangeLines,actionText,multiattack,actionName,strikeGroups,strikeLines,creatureActionReference,onOpen}=root.FHDndBestiaryUI.viewHelpers(doc,{showRuntimeNotes:true});
   function attackRangeLabel(actor,action){
    const plan=B.attackPlan(actor,action.id);
@@ -92,7 +92,7 @@
     line.append(rangeView(attack,totalDice));page.append(rangeLines(line,parts,parts?.length>1));
    }page.append(field(X.notes,notes),button(X.saveNotes,()=>{commit(B.recordObservation(read(),entry.monsterId,{notes:notes.value}));notice(X.journalSaved);}));journal.append(page);}box.append(journal);}
    if(state.player.spellcasting?.concentration){const line=el('p',T.concentration+': '+CT.spellNames[state.player.spellcasting.concentration.spellId]);line.append(button(T.endConcentration,()=>{const next=JSON.parse(JSON.stringify(read()));next.player.spellcasting.concentration=null;next.revision++;commit(next);}));box.append(line);}
-   const grants=M.grants(state.player).filter(s=>(s.origin!=='feat:telepathic'||s.id!=='detect-thoughts')&&!(s.id==='misty-step'&&['feat:fey-touched','feat:fey-teleportation'].includes(s.origin)));if(!grants.length)return;const magic=el('details');magic.append(el('summary',T.spell));const spells=select(grants.map(s=>[s.origin+'|'+s.id,(CT.spellNames[s.id]||s.id)+(M.initiate(s)?' · '+featTitle(s):'')])),targets=select([['player',T.self],...Object.entries(state.actors).map(([id,a])=>[id,T.names[a.bestiaryId]||id])]),slot=el('input');slot.type='number';slot.min='0';slot.max='9';const components=el('input'),materialHand=el('input');components.type=materialHand.type='checkbox';const acceptSpell=el('input'),sunlight=el('input');acceptSpell.type=sunlight.type='checkbox';const costly=el('input');costly.type='checkbox';const confirm=el('input');confirm.type='checkbox';const innate=el('input');innate.type='checkbox';const ritual=el('input');ritual.type='checkbox';const restoration=select([['',X.chooseEffect],['disease',X.cureDisease]]);restoration.hidden=true;const whipNote=el('p','Látigo de espinas: se resuelve el impacto perforante. El DM decide el arrastre opcional por separado.');
+   const grants=M.grants(state.player).filter(s=>(s.origin!=='feat:telepathic'||s.id!=='detect-thoughts')&&!(s.id==='misty-step'&&['feat:fey-touched','feat:fey-teleportation'].includes(s.origin)));if(!grants.length)return;const magic=el('details');magic.append(el('summary',T.spell));const spells=select(grants.map(s=>[s.origin+'|'+s.id,(CT.spellNames[s.id]||s.id)+(M.initiate(s)||s.origin==='feat:ritual-caster'?' · '+featTitle(s):'')])),targets=select([['player',T.self],...Object.entries(state.actors).map(([id,a])=>[id,T.names[a.bestiaryId]||id])]),slot=el('input');slot.type='number';slot.min='0';slot.max='9';const components=el('input'),materialHand=el('input');components.type=materialHand.type='checkbox';const acceptSpell=el('input'),sunlight=el('input');acceptSpell.type=sunlight.type='checkbox';const costly=el('input');costly.type='checkbox';const confirm=el('input');confirm.type='checkbox';const innate=el('input');innate.type='checkbox';const ritual=el('input');ritual.type='checkbox';const restoration=select([['',X.chooseEffect],['disease',X.cureDisease]]);restoration.hidden=true;const whipNote=el('p','Látigo de espinas: se resuelve el impacto perforante. El DM decide el arrastre opcional por separado.');
    const aura=el('input');aura.type='checkbox';
    const auraField=field('Encender Llamas de Phlegethos al lanzar',aura);
    const phlegethos=state.player.features?.feats?.some(f=>f.id==='flames-phlegethos');
@@ -107,10 +107,12 @@
     const opt=el('input');opt.type='checkbox';opt.value=id;
     return {opt,label:field(id==='player'?'Añadir a tu personaje':'Añadir '+(T.names[state.actors[id].bestiaryId]||id)+' · '+id,opt)};
    });
-   extraVeil.append(el('legend','Otros blancos de Invisibilidad al subir el nivel'),...additional.map(x=>x.label));
+   const extraLegend=el('legend','');extraVeil.append(extraLegend,...additional.map(x=>x.label));
    function showExtra(){
     const g=selectGrant(),mode=M.initiate(g)?M.initiateMethods(state.player,g).find(m=>m.id===casting.value):null;
-    const visible=g?.id==='invisibility'&&(mode?.level??Number(slot.value))>2;
+    const level=mode?.level??Number(slot.value);
+    const visible=g?.id==='invisibility'&&level>2||g?.id==='longstrider'&&level>1||g?.id==='pass-without-trace';
+    extraLegend.textContent=g?.id==='pass-without-trace'?'Añadir compañeros a Pasar sin rastro':'Otros blancos al usar un espacio de nivel superior';
     extraVeil.hidden=!visible;extraVeil.style.display=visible?'':'none';
     for(const {opt,label}of additional){label.hidden=opt.value===targets.value;label.style.display=label.hidden?'none':'';if(!visible||label.hidden)opt.checked=false;}
    }
@@ -123,18 +125,20 @@
     const isInitiate=M.initiate(picked),choice=isInitiate?M.initiateMethods(s.player,picked).find(m=>m.id===casting.value):null;
     if(isInitiate&&!choice)return;
     const focus=focusBox.checked?M.artisanFocus(s.player,picked):null,spellTarget=targets.value,
-     veil=spellId==='invisibility',ids=[spellTarget,...(!extraVeil.hidden?additional.filter(x=>x.opt.checked).map(x=>x.opt.value):[])];
-    if(veil&&ids.some(id=>spellAttackContext?.(spellId,id,true)===null)){notice('Debes poder tocar a todos los blancos de Invisibilidad.');return;}
-    const adjudicate=isInitiate&&!M.automatic(spellId)&&spellId!=='thorn-whip';
+     veil=['invisibility','longstrider'].includes(spellId),trace=spellId==='pass-without-trace',ids=[spellTarget,...(!extraVeil.hidden?additional.filter(x=>x.opt.checked).map(x=>x.opt.value):[])];
+    if((veil||trace)&&ids.some(id=>spellAttackContext?.(spellId,id,true)===null)){notice(veil?'Debes tocar a todos los blancos.':'Los compañeros deben estar a 30 ft o menos.');return;}
+    const isRitual=picked.ritualOnly===true||!isInitiate&&ritual.checked;
+    const adjudicate=(isInitiate&&!M.automatic(spellId)&&spellId!=='thorn-whip')||isRitual;
+    if(isRitual&&s.creatureTurns){notice('Sal de Rondas y confirma que puedes concentrarte durante el ritual.');return;}
     const reaction=/^1 reaction/i.test(spell.casting_time);
     if(adjudicate&&(!components.checked||!confirm.checked)){notice('Confirma primero los componentes y el objetivo del conjuro.');return;}
-    if(adjudicate&&doc.defaultView?.confirm?.(reaction?
+    if(adjudicate&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
      'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
     commit(M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,
      ...(spellId==='lesser-restoration'&&restoration.value?{restore:restoration.value}:{}),
-     slotLevel:choice?.level??Number(slot.value),targets:ids,...(veil?{now:readMinute(),touchConfirmed:ids}:{}),innate:isInitiate?choice.id==='free':innate.checked,
-     ritual:!isInitiate&&ritual.checked,components:{verbal:components.checked,somatic:components.checked,material:components.checked&&!focus,
+     slotLevel:choice?.level??Number(slot.value),targets:ids,...(veil?{now:readMinute(),touchConfirmed:ids}:trace?{now:readMinute(),nearConfirmed:ids}:{}),innate:isInitiate?choice.id==='free':innate.checked,
+     ritual:isRitual,components:{verbal:components.checked,somatic:components.checked,material:components.checked&&!focus,
       materialHand:materialHand.checked,costlyMaterial:costly.checked,consumedMaterial:costly.checked,...(focus?{artisanTool:focus,focusConfirmed:true}:{})},
      targetConfirmed:confirm.checked,...(!auraField.hidden&&aura.checked?{ignite:true,now:readMinute()}:{}),...(mapAttack?{mapAttack}:{}),
      ...(spellId==='thorn-whip'?{whipAttack:true}:{}),...(dm?{traitDecisions:{[spellTarget]:{acceptSpell:acceptSpell.checked}},environment:{sunlight:sunlight.checked}}:{}),
@@ -148,7 +152,7 @@
     whipNote.hidden=g.id!=='thorn-whip';restoration.hidden=g.id!=='lesser-restoration';
     slot.value=spell.level;aura.checked=false;focusBox.checked=false;innate.checked=false;ritual.checked=false;
     const modes=M.initiateMethods(state.player,g),bars=[[modeLine,!isInitiate],[modeHelp,!isInitiate],[slotField,isInitiate],
-     [innateField,isInitiate],[ritualField,isInitiate],[focusLine,!focus],[focusName,!focus],
+     [innateField,isInitiate||g.ritualOnly],[ritualField,isInitiate||g.ritualOnly],[focusLine,!focus],[focusName,!focus],
      [auraField,!phlegethos||!(spell.damage||[]).some(d=>d.type==='fire')]];
     for(const [node,hidden]of bars){node.hidden=hidden;node.style.display=hidden?'none':'';}
     const replacement=select(modes.map(m=>[m.id,m.id==='cantrip'?'Truco, sin gasto':m.id==='free'?'Uso gratuito de la dote (1 disponible)':
