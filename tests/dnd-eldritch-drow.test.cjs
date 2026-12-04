@@ -526,3 +526,38 @@ test('Don de los que viven eternamente: alcance 100 ft, Pacto de la Cadena y cur
  s.actors.familiar.hp=0;
  assert.equal(S.livingGift(s,origin),false);
 });
+
+for(const kind of ['maddening-hex','relentless-hex'])test(kind+' usa una maldición activa propia y sólo una acción adicional',()=>{
+ const b=input('warlock',8);
+ b.abilities.cha=16;b.method='custom';b.customNote='Prueba de invocaciones';
+ b.progression.choices.invocations[b.progression.choices.invocations.length-1]='sign-of-ill-omen';
+ b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:kind}}};
+ const caster=M.create(b,T).character,origin={x:2,z:.476,floor:0},foe={x:2,z:2,floor:0},dst={x:2,z:3.524,floor:0};
+ let s=withEnemy(caster);
+ s=P.place(s,{id:'ally',species:'ogre',relation:'ally',position:{x:3.524,z:2,floor:0}},{canOccupy:()=>true});
+ const opts={canSee:()=>true,canOccupy:()=>true,random:()=>0};
+ const request={kind,id:'enemy',origin,now:200,selected:['ally'],destination:dst};
+ assert.throws(()=>S.hexInvocation(s,request,opts),/DND_HEX_ANCHOR/);
+ s=S.castSceneMagic(s,{id:'sign',revision:s.revision,actorId:'player',origin:'invocation:sign-of-ill-omen',spellId:'bestow-curse',targetId:'enemy',
+   distance:5,visible:true,targetConfirmed:true,curseMode:'attacks',components:{verbal:true,somatic:true},now:200},{dm:true,random:()=>0});
+ assert.equal(s.actors.enemy.warlockEffects['bestow-curse'].owner,'player');
+ assert.equal(s.player.features.capacityUses['class:slot:4'],1);
+ assert.equal(s.player.features.capacityUses['invocation:sign-of-ill-omen'],1);
+ s=P.start(s,'hex-rondas',{rollInitiative:false});
+ const noSight={...opts,canSee:()=>false};assert.throws(()=>S.hexInvocation(s,request,noSight),/DND_HEX_ANCHOR/);
+ assert.throws(()=>S.hexInvocation(s,{...request,now:210},opts),/DND_HEX_ANCHOR/);
+ if(kind==='maddening-hex'){
+  assert.throws(()=>S.hexInvocation(s,{...request,origin:{...origin,z:-10}},opts),/DND_HEX_TARGET/);
+  const n=S.hexInvocation(s,request,opts);
+  for(const id of ['ally','enemy'])assert.equal(n.actors[id].hp,s.actors[id].hp-3);
+  assert.throws(()=>S.hexInvocation(n,request,opts),/DND_HEX_ANCHOR/);
+ }else{
+  assert.throws(()=>S.hexInvocation(s,{...request,destination:foe},{...opts,canOccupy:()=>false}),/DND_HEX_DESTINATION/);
+  assert.throws(()=>S.hexInvocation(s,{...request,destination:{...dst,z:8}},opts),/DND_HEX_DESTINATION/);
+  const n=S.hexInvocation(s,request,opts);
+  assert.deepEqual(n.lastHexInvocation.destination,dst);
+  assert.deepEqual(n.actors.enemy.mapParticipant.position,foe);
+  assert.ok(n.creatureTurns.bonusActionsUsed.includes('player'));
+  assert.throws(()=>S.hexInvocation(n,request,opts),/DND_HEX_ANCHOR/);
+ }
+});

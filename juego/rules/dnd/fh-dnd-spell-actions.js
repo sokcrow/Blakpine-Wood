@@ -22,6 +22,11 @@
    g.slotCasting=p.classId===klass&&(!['wizard','cleric','druid'].includes(klass)||p.spellcasting?.spells?.some(k=>k.id===g.id));
   }
   for(const g of out)if(p.features?.class?.choices?.optionalFeatures?.includes('primal-awareness')&&['speak-with-animals','beast-sense','speak-with-plants','locate-creature','commune-with-nature'].includes(g.id)&&g.origin==='class'){g.resourceKey='class:primal-awareness-'+g.id;g.uses=1;}
+  if(p.classId==='warlock'&&p.level>=5&&p.features?.class?.choices?.invocations?.includes('sign-of-ill-omen')){
+   const feat=typeof module==='object'&&module.exports?require('./fh-dnd-feats.js'):globalThis.FHDndFeats;
+   const curse=feat?.restrictedSpell('sign-of-ill-omen');
+   if(curse)out.push({...curse,origin:'invocation:sign-of-ill-omen',resourceKey:'invocation:sign-of-ill-omen'});
+  }
   const book=ritualBook(p);
   if(book)for(const id of book.copied)out.push({id,origin:book.origin,ability:book.ability,spellLevel:D.spells[id].level,ritualOnly:true,slotCasting:false});
   return out.filter(s=>Object.hasOwn(D.spells,s.id));}
@@ -83,7 +88,7 @@
  const sceneSchools=['abjuration','conjuration','divination','enchantment','evocation','illusion','necromancy','transmutation'];
  const sceneOrigins=['feat:drow-high-magic','feat:eldritch-adept'];
  const invocationSpell=(id,origin)=>origin==='feat:eldritch-adept'&&['mage-armor','false-life','speak-with-animals','disguise-self','silent-image'].includes(id);
- const advancedInvocation=(id,origin)=>origin==='feat:eldritch-adept'&&['bane','slow','hold-monster','compulsion','confusion','bestow-curse','polymorph','conjure-elemental','jump','speak-with-dead','alter-self','arcane-eye','freedom-of-movement','water-breathing'].includes(id);
+ const advancedInvocation=(id,origin)=>id==='bestow-curse'&&origin==='invocation:sign-of-ill-omen'||origin==='feat:eldritch-adept'&&['bane','slow','hold-monster','compulsion','confusion','bestow-curse','polymorph','conjure-elemental','jump','speak-with-dead','alter-self','arcane-eye','freedom-of-movement','water-breathing'].includes(id);
  function invocationCastMode(actor,grant,state,actorId='player'){
   if(!grant)return null;
   const pending=state&&B.delayedSpell(state,actorId);
@@ -407,6 +412,43 @@
    events.push({spell,ended:save.success,roll:save.roll,total:save.roll+save.bonus,dc:e.dc});
   }
   return events;
+ }
+ // Ancla: únicamente la maldición activa que lanzó este brujo; nunca una marca manual.
+ function hexAnchor(state,id,now){
+  const a=typeof id==='string'&&id!=='player'?actorAt(state,id):null,e=a&&warlockEffect(a,'bestow-curse'),caster=state.player;
+  if(!a?.hp||!a.mapParticipant?.position||!e||e.owner!=='player'||!Number.isFinite(now)||e.expires<=now)return null;
+  const c=caster.spellcasting?.concentration;
+  if(e.concentrating&&(!heldConcentration(caster)||c?.actionId!==e.actionId||!c?.targets?.includes(id)))return null;
+  return a;
+ }
+ const hexPoint=p=>Number.isInteger(p?.floor)&&Number.isFinite(p.x)&&Number.isFinite(p.z);
+ const hexFeet=(a,b)=>hexPoint(a)&&hexPoint(b)&&a.floor===b.floor?Math.hypot(a.x-b.x,a.z-b.z)/.3048:Infinity;
+ function hexInvocation(state,{kind,id,now,origin,selected=[],destination},{canSee,canOccupy,chooseTomb,random=Math.random}={}){
+  const p=state.player,a=hexAnchor(state,id,now),at=a?.mapParticipant.position,t=state.creatureTurns;
+  if(!['maddening-hex','relentless-hex'].includes(kind)||p.classId!=='warlock'||p.level<(kind==='maddening-hex'?5:7)||
+   !knowsInvocation(p,kind)||!heldConcentration(p)||!a||!hexPoint(origin)||origin.inactive||origin.sleeping||origin.inElevator||
+   p.conditions?.includes('blinded')||B.invisible(a)||a.mapParticipant.cover==='full'||!Number.isFinite(hexFeet(origin,at))||
+   canSee?.(origin,at)!==true||t&&!B.bonusActionAvailable(state,'player'))fail('DND_HEX_ANCHOR');
+  if(kind==='maddening-hex'){
+   if(hexFeet(origin,at)>30+1e-8||!Array.isArray(selected)||selected.length>64||new Set(selected).size!==selected.length||selected.includes(id)||
+    selected.some(key=>{const b=actorAt(state,key);return !b?.hp||hexFeet(at,key==='player'?origin:b.mapParticipant?.position)>5+1e-8;}))fail('DND_HEX_TARGET');
+  }else{
+   if(origin.anchored||p.mountedOn||hexFeet(origin,destination)<.1||hexFeet(origin,destination)>30+1e-8||
+    hexFeet(at,destination)>5+1e-8||canSee?.(origin,destination)!==true||canOccupy?.(destination)!==true)fail('DND_HEX_DESTINATION');
+  }
+  const n=copy(state),events=[];
+  if(t)n.creatureTurns.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
+  if(kind==='maddening-hex'){
+   const amount=Math.max(1,Math.floor((p.abilities.cha-10)/2));
+   for(const key of [id,...selected]){
+    const target=actorAt(n,key),damage=B.resolveTurnDamage(n,key,[{type:'psychic',amount}],{magical:true,chooseTomb,random,sourceActor:n.player});
+    B.copyDamageResult(target,damage);
+    events.push({id:key,damage:damage.damage});
+   }
+  }else{delete n.player.webRestraint;B.reveal(n.player);}
+  n.lastHexInvocation={kind,id,events,...(destination&&kind==='relentless-hex'?{destination:copy(destination)}:{})};
+  n.revision++;
+  return n;
  }
  function castWarlockInvocation(state,request,{random}){
   const caster=actorAt(state,request.actorId),grant=caster&&grants(caster).find(g=>g.id===request.spellId&&g.origin===request.origin),rule=controlInvocations[request.spellId];
@@ -869,5 +911,5 @@
   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,ritual:request.ritual===true,...(request.ritual?{ritualMinutes:10+(spell.casting_time==='1 action'?.1:(Number(/^(\d+)/.exec(spell.casting_time)?.[1])||0)*(spell.casting_time.includes('hour')?60:1))}:{}),castingTime:reacts||tableReaction?'reaction':castingTime,
    ...(initiate(grant)?{origin:grant.origin,castResource:resource?.key||null}:{}),...(focus?{focusTool:focus}:weaponFocus?{pactFocus:true}:{}),...(flamesRerolls?{flamesRerolls}:{}),...(request.ignite===true?{ignited:true}:{}),...(completing?{completedDelay:true}:{}),...(metamagic||poweredDice||seekingUsed?{metamagic,metamagicCost:(completing?0:reserved)+(poweredDice?1:0)+(seekingUsed?2:0),poweredDice,seekingUsed,...(transmuted?{transmuted:{from,to}}:{})}:{})};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
- return Object.freeze({grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
+ return Object.freeze({hexAnchor,hexInvocation,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
 });

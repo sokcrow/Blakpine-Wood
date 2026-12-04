@@ -2478,7 +2478,8 @@
    if(!M)return null;
    const eyes=known('eyes-of-rune-keeper'),gaze=known('gaze-of-two-minds'),sight=known('devils-sight'),witch=known('witch-sight'),chain=known('voice-of-the-chain-master'),shade=known('one-with-shadows'),blade=state.player.classId==='warlock'&&state.player.features?.class?.choices?.pact==='blade';
    const cloak=known('cloak-of-flies'),tomb=known('tomb-of-levistus'),gift=known('gift-of-the-ever-living-ones');
-   if(!eyes&&!gaze&&!sight&&!blade&&!witch&&!chain&&!shade&&!cloak&&!tomb&&!gift)return null;
+   const maddening=known('maddening-hex'),relentless=known('relentless-hex'),curse=maddening||relentless;
+   if(!eyes&&!gaze&&!sight&&!blade&&!witch&&!chain&&!shade&&!cloak&&!tomb&&!gift&&!curse)return null;
    const el=(tag,copy)=>{const n=doc.createElement(tag);if(copy)n.textContent=copy;return n;};
    const field=(copy,n)=>{const l=el('label',copy);n.setAttribute('aria-label',copy);l.append(n);return l;};
    const box=el('details'),target=el('select'),status=el('p'),result=el('p');
@@ -2487,7 +2488,7 @@
    const button=(copy,run)=>{const n=el('button',copy);n.type='button';n.onclick=()=>{try{
     const text=run();if(typeof text==='string')result.textContent=text;
    }catch(e){result.textContent=e.message==='DND_SPELL_UNAVAILABLE'?'Necesitas poder gastar tu acción.':'La invocación no se puede aplicar en estas condiciones.';}};return n;};
-   box.append(el('summary',cloak||tomb||gift?'Invocaciones sobrenaturales':'Invocaciones · Lectura y sentidos'),status);
+   box.append(el('summary',cloak||tomb||gift||curse?'Invocaciones sobrenaturales':'Invocaciones · Lectura y sentidos'),status);
    let toggleFlies=null;
    if(cloak){
     toggleFlies=button('Activar Manto de moscas (acción adicional)',()=>{
@@ -2497,7 +2498,48 @@
     });
     box.append(toggleFlies);
    }
-   if(gaze||sight||witch||chain||gift)box.append(field('Criatura para invocación',target));
+   if(gaze||sight||witch||chain||gift||curse)box.append(field('Criatura para invocación',target));
+   if(curse){
+    const prepare=(kind,id,options={})=>M.hexInvocation(state,{kind,id,now:readMinute(),origin:player(),...options},{
+     canSee:(a,b)=>teleportWorld.canSee(a,b),
+     canOccupy:p=>teleportWorld.canOccupy(p)&&!mapPositionOccupied(null,p)&&!isPracticePositionOccupied(p),
+     chooseTomb,random
+    });
+    if(maddening)box.append(button('Maldición enloquecedora (acción adicional)',()=>{
+     const id=target.value,anchor=M.hexAnchor(state,id,readMinute());
+     if(!anchor)return 'Elige una criatura bajo tu Signo de mal agüero.';
+     const at=anchor.mapParticipant.position;
+     const ids=['player',...mapIds().filter(k=>k!==id&&mapActor(k).hp>0)].filter(k=>
+      participants.distance(at,k==='player'?player():mapActor(k).mapParticipant.position)<=5+1e-8);
+     let selected=[];
+     if(ids.length){
+      const raw=view.prompt('Reciben daño la criatura maldita y los blancos que elijas hasta 5 ft de ella. Escribe sus números separados por comas o deja vacío: '+ids.map((k,i)=>(i+1)+' '+(k==='player'?'Tú':label(k))).join(' · '),'');
+      if(raw===null)return;
+      if(raw.trim()){
+       const picks=raw.split(',').map(x=>Number(x.trim()));
+       if(picks.some(i=>!Number.isInteger(i)||i<1||i>ids.length)||new Set(picks).size!==picks.length)return 'La selección no es válida; no se gastó la acción.';
+       selected=picks.map(i=>ids[i-1]);
+      }
+     }
+     const n=prepare('maddening-hex',id,{selected});
+     commitCreature(n);if(!state.creatureTurns)time?.action();
+     return n.lastHexInvocation.events.map(x=>(x.id==='player'?'Tú':label(x.id))+': '+x.damage+' PG psíquicos').join(' · ');
+    }));
+    if(relentless)box.append(button('Maldición implacable (acción adicional)',()=>{
+     const id=target.value;if(!M.hexAnchor(state,id,readMinute()))return 'Elige una criatura bajo tu Signo de mal agüero.';
+     closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);
+     closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,player,to=>{
+      let n;
+      try{n=prepare('relentless-hex',id,{destination:to});}
+      catch(e){return e.message==='DND_HEX_ANCHOR'?'No ves al blanco con tu maldición activa o falta la acción adicional.':'Elige suelo visible y libre a 30 ft de ti y a 5 ft de la criatura maldita.';}
+      const prior=JSON.parse(JSON.stringify(state));let undo;
+      try{undo=teleportWorld.move(to);commitCreature(n);}
+      catch{undo?.();for(const k of Object.keys(state))if(!Object.hasOwn(prior,k))delete state[k];Object.assign(state,prior);return 'No se guardó el salto; no se gastó la acción.';}
+      if(!state.creatureTurns)time?.action();notice('Maldición implacable: cambiaste de posición.',2000);
+      return null;
+     },{title:'Destino de Maldición implacable',prompt:'Elige suelo visible y libre a 30 ft de ti y a 5 ft del blanco maldito.',cancelLabel:'Cancelar Maldición implacable',quickDistances:[5,10,25,30]});
+    }));
+   }
    if(blade){
     const form=el('select');form.setAttribute('aria-label','Forma del arma del Pacto');
     syncMapSelect(form,M.pactForms(state.player).map(id=>({id,label:globalThis.FH_DND_TEXT?.weaponNames?.[id]||id})),'Elige una forma');
@@ -2585,7 +2627,7 @@
    }));
    box.append(result);host.append(box);
    return {update(){
-    if(gaze||sight||witch||chain||gift)syncMapSelect(target,mapIds().filter(id=>mapActor(id)?.hp>0).map(id=>({id,label:label(id)})),'Elige una criatura');
+    if(gaze||sight||witch||chain||gift||curse)syncMapSelect(target,mapIds().filter(id=>mapActor(id)?.hp>0).map(id=>({id,label:label(id)})),'Elige una criatura');
     const available=id=>capacities.balances(state.player).find(b=>b.key==='invocation:'+id)?.remaining||0;
     if(toggleFlies){
      toggleFlies.textContent=state.player.cloakOfFlies?'Disipar Manto de moscas (acción adicional)':'Activar Manto de moscas (acción adicional)';

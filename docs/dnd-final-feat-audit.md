@@ -23,6 +23,8 @@ node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ flies
 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ tomb
 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ gift
 DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ gift-control
+node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ maddening
+DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ relentless
 node --test --test-concurrency=2 tests/dnd-*.test.cjs
 ```
 
@@ -40,9 +42,12 @@ node --test --test-concurrency=2 tests/dnd-*.test.cjs
 
 | Don de los que viven eternamente | Brujo del Pacto de la Cadena, lechuza aliada a 5 ft. Estado → Invocaciones sobrenaturales → selecciona la lechuza → Vincular a tu familiar. Con CON +2 y SAB +0, el descanso con dado de golpe cura 10 PG y Curar heridas 8 PG; sin el vínculo la misma tirada baja cura 3 y 1 PG. Pruebas de reglas: 100 ft inclusive, fuera de alcance, otro piso, familiar caído y curación de otro blanco. No otorga las acciones de Voz del Maestro de la Cadena. |
 
+| Maldición enloquecedora con Signo de mal agüero | El ogro falla la salvación de Imponer maldición. Si queda visible a 30 ft, usa una acción adicional: recibe CAR (mínimo 1) de daño psíquico; escoge por separado criaturas a 5 ft del ogro, incluido tu personaje si está ahí. La tirada de salvación corresponde al conjuro previo, no a la invocación. |
+| Maldición implacable con Signo de mal agüero | Sobre el ogro visible y ya maldito, elige un destino visible libre a 30 ft de ti y 5 ft del blanco. La casilla ocupada se rechaza sin gastar la acción; saltar a una vecina válida gasta sólo la acción adicional y no mueve al ogro. |
+
 ## Qué falta cotejar e implementar
 
-- **Xanathar:** Aspect of the Moon, Ghostly Gaze, Maddening Hex y Relentless Hex no tienen recorrido certificado en Blakpine.
+- **Xanathar:** Aspect of the Moon y Ghostly Gaze no tienen recorrido certificado en Blakpine. Maddening Hex y Relentless Hex tienen recorrido con Signo de mal agüero; falta conectarlas al conjuro Hex y a la Maldición de la Espada Maldita.
 - **Don de los que viven eternamente:** dados de golpe y Curar heridas tienen recorridos reproducibles. Kit de sanador, comida de Chef y Fortaleza enana están conectados al mismo criterio; no se certifican pociones, curación adjudicada manualmente ni distancia entre pisos.
 - **Flujos fuera de Rondas:** la reacción de Tumba se ofrece en el daño tipado conectado y con un turno activo. No se certifican daños al azar de la exploración sin turno.
 - **Bordes acuáticos:** el plano del DM no introduce buceo vertical, asfixia automática ni la matriz de ataques bajo el agua. Escape del embaucador todavía no certifica la parte de ataques bajo el agua.
@@ -54,3 +59,5 @@ Fuentes: [reglas de brujo 2014](https://www.dndbeyond.com/sources/dnd/basic-rule
 Para este par: [Manto en D&D Beyond (XGtE p. 56)](https://www.dndbeyond.com/sheet-pdfs/Stripsicle_135422282.pdf#page=2) y [Tumba en D&D Beyond (XGtE p. 57)](https://www.dndbeyond.com/sheet-pdfs/9875phz7rz_93798360.pdf#page=2).
 
 Don de los que viven eternamente: [ficha de D&D Beyond con la regla de Xanathar (p. 57)](https://www.dndbeyond.com/sheet-pdfs/Parzill_118309829.pdf#page=3).
+
+Maldiciones: [ficha de D&D Beyond con las dos invocaciones de Xanathar (p. 57)](https://www.dndbeyond.com/sheet-pdfs/CrazyGods3600_108049416.pdf#page=2).

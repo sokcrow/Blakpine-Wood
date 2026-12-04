@@ -24,11 +24,15 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb',gift=mode==='gift'||mode==='gift-control',enabled=mode==='gunner';
-   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift?8:5);b.name='Últimas dotes · '+mode;b.shield=false;
+   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb',gift=mode==='gift'||mode==='gift-control',hex=mode==='maddening'||mode==='relentless',enabled=mode==='gunner';
+   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift||hex?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift||hex?8:5);b.name='Últimas dotes · '+mode;b.shield=false;
    if(lance){
     b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
     b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'lance-of-lethargy'}}};
+   }else if(hex){
+    b.abilities.cha=16;b.method='custom';b.customNote='Invocaciones de maldición';
+    b.progression.choices.invocations[b.progression.choices.invocations.length-1]='sign-of-ill-omen';
+    b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:mode+'-hex'}}};
    }else if(gift){
     b.progression.choices.pact='chain';
     b.progression.advancements[4]={kind:'feat',feat:{id:'magic-initiate',choices:{magicClass:'cleric',cantrips:['sacred-flame','thaumaturgy'],spell:'cure-wounds'}}};
@@ -95,6 +99,42 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
 
 
    const dnd=()=>body.evaluate(()=>ForestHorrorGame.gameState.dnd);
+   if(hex){
+    await place('ogre','hostile',['derecha'],5);
+    await click(button('Rondas'));
+    const magic=frame.locator('.dnd-scene-magic');
+    await open(magic);
+    await magic.getByLabel('Conjuro de dote').selectOption('invocation:sign-of-ill-omen|bestow-curse');
+    await magic.getByLabel('Participante o blanco').selectOption('map-creature-1');
+    await magic.getByRole('checkbox',{name:'Confirmo los componentes requeridos',exact:true}).check();
+    dialogQueue.push('2');await rolls([0]);await click(button('Lanzar magia de dote'));
+    const old=await dnd(),foe='map-creature-1',readPos=()=>body.evaluate(()=>ForestHorrorGame.gameState.player);
+    assert.ok(old.actors[foe].warlockEffects?.['bestow-curse'],JSON.stringify({events,spell:old.lastSpell,message:await magic.getByRole('status').innerText()}));
+    const pos=await readPos(),invocations=frame.locator('.dnd-invocation-senses');await open(invocations);
+    await invocations.getByLabel('Criatura para invocación').selectOption(foe);
+    if(mode==='maddening'){
+     dialogQueue.push('1');
+     await click(button('Maldición enloquecedora (acción adicional)'));
+     const next=await dnd();
+     assert.deepEqual(next.lastHexInvocation?.events,[{id:foe,damage:3},{id:'player',damage:3}]);
+     assert.equal(next.actors[foe].hp,old.actors[foe].hp-3);
+     assert.equal(next.player.hp,old.player.hp-3);
+    }else{
+     await click(button('Maldición implacable (acción adicional)'));
+     const picker=frame.getByRole('dialog',{name:'Destino de Maldición implacable'});
+     await click(picker.getByRole('button',{name:'5 ft derecha en el plano',exact:true}));
+     assert.match(await picker.getByRole('status').innerText(),/visible y libre/);
+     assert.equal((await dnd()).creatureTurns.bonusActionsUsed?.includes('player')??false,false);
+     await click(picker.getByRole('button',{name:'10 ft derecha en el plano',exact:true}));
+     await picker.waitFor({state:'detached'});
+     const next=await dnd(),to=await readPos();assert.ok(Math.abs((to.x-pos.x)/.3048-10)<1e-5);
+     assert.deepEqual(next.actors[foe].mapParticipant.position,old.actors[foe].mapParticipant.position);
+    }
+    const n=await dnd();
+    assert.ok(n.creatureTurns.bonusActionsUsed.includes('player'));
+    assert.equal(n.player.features.capacityUses['class:slot:4'],1);
+    console.log('Invocación:',mode,'sobre Signo de mal agüero real:',JSON.stringify(n.lastHexInvocation),mobile?'844x390':'1280x720');return;
+   }
    if(gift){
     assert.equal((await dnd()).player.hp,1,'fixture: PG iniciales');
     await place('owl','ally',['arriba'],5);
