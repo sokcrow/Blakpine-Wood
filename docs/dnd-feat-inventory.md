@@ -10,7 +10,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | --- | --- | --- |
 | Actor (`actor`) | +1 CAR, ventaja contextual en Engaño/Interpretación, registro de voces y sonidos y prueba enfrentada de imitación | Verificada en 3D local. El DM confirma 60 s de escucha y define al oyente. Sin grabaciones. |
 | Alerta (`alert`) | +5 iniciativa, inmunidad a sorpresa consciente, sin ventaja contra ti sólo por no ver al atacante | Verificada en partida local frente a ataques de criatura conectados y contra control sin la dote. |
-| Atleta (`athlete`) | +1 FUE o DES | Costo de levantarse, escalada y carrera corta para saltar; la verticalidad sigue fuera de alcance. |
+| Atleta (`athlete`) | +1 FUE/DES; levantarse cuesta 5 ft, trepar no cobra extra por trepa, carrera de 5 ft para salto | Verificado en el motor local: el DM marca trepa y adjudica altura sin cambiar de piso. |
 | Cargador (`charger`) | Tras Correr, ataque cuerpo a cuerpo con arma o derribo/empujón como acción adicional; tramo recto real de al menos 10 ft para +5 al impactar o empujar hasta 10 ft | Verificada en partida local. Un cambio de dirección reinicia el tramo, y sólo se usa una acción adicional. |
 | Experto en ballestas (`crossbow-expert`) | Ignora Carga al dominar la ballesta, ignora desventaja por enemigo cercano y ofrece disparo adicional con ballesta de mano tras Atacar con arma a una mano | Verificada en partida local con PG y virotes reales. No omite munición, mano libre, largo alcance ni cobertura. |
 | Duelista defensivo (`defensive-duelist`) | Requisito DES 13; reacción opcional con arma sutil empuñada y competente, suma competencia a CA solo frente a ese impacto cuerpo a cuerpo | Verificada frente a criatura real del mapa. Las vías de conjuros de criatura sin tirada conectada siguen siendo de mesa. |
@@ -44,7 +44,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Tirador de primera (`sharpshooter`) | Largo alcance sin desventaja, ignora cubierta parcial, −5/+10 opcional con arma a distancia competente | Verificada en partida local con dardo a 25 ft y cobertura parcial/total. |
 | Maestro de escudos (`shield-master`) | Empujar o derribar después de Atacar; +2 a DES de blanco único y reacción ante medio daño | Verificada en partida local; el DM confirma el efecto para resolverlo. |
 | Hábil (`skilled`) | Tres competencias de habilidad/herramienta | Verificada en 3D local; el DM confirma acceso a la herramienta y decide característica y CD. |
-| Merodeador (`skulker`) | Requisito DES 13 | Esconderse con ocultación ligera, no revelarse al fallar ataque a distancia y visión en luz tenue. |
+| Merodeador (`skulker`) | DES 13; se oculta con ocultación ligera efectiva, conserva posición con fallo a distancia y no tiene desventaja visual de Percepción por luz tenue | Verificado en el mapa con Sigilo frente a Percepción pasiva; el DM confirma ocultación, sentidos y ruido. |
 | Francotirador de conjuros (`spell-sniper`) | Truco de ataque por clase, alcance numérico duplicado y ataques a distancia ignoran cobertura parcial | Verificada en partida local con Látigo de espinas y Proyectil de fuego. |
 | Luchador de taberna (`tavern-brawler`) | +1 FUE/CON, dado de 4 desarmado, competencia con improvisadas y agarre adicional tras impactar | Verificada en 3D local. El DM adjudica el objeto usado; no se añaden objetos ni se concede agarre gratuito. |
 | Dureza (`tough`) | +2 PG por nivel, también en progresión | Verificada en 3D local: nivel 4→5, PG actuales y descanso largo. |

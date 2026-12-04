@@ -48,7 +48,7 @@
     const snapshot={player:state.player,turns:state.creatureTurns,revision:state.revision};
     let undo=()=>{};
     try{
-     undo=world.move(target);state.player=plan.player;
+     undo=world.move(target);state.player=plan.player;combat.reveal(state.player);
      if(plan.turns)state.creatureTurns=plan.turns;
      state.revision++;save();
     }catch{
@@ -383,7 +383,7 @@
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
    hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'')+(state.creatureTurns?.surprised?.includes('player')?' · Sorprendido':'')+
-    (state.player.fadeAway?' · Invisible (Desvanecerse)':'')+(state.player.spellVeil?' · Invisible (conjuro)':'')+(combat.flamesActive(state.player)?' · Llamas: luz brillante 30 ft y tenue 30 ft más':'');
+    (state.player.hiddenFrom?.ids.length?' · Oculto ante '+state.player.hiddenFrom.ids.length+' criatura(s)':'')+(state.player.fadeAway?' · Invisible (Desvanecerse)':'')+(state.player.spellVeil?' · Invisible (conjuro)':'')+(combat.flamesActive(state.player)?' · Llamas: luz brillante 30 ft y tenue 30 ft más':'');
    hud.escape.hidden=!web;
    hud.escape.style.display=web?'':'none';
    hud.escape.disabled=closed||!bestiary.ownActionAvailable(state,'player');
@@ -500,7 +500,7 @@
    hud.greatWeaponBonus.hidden=!greatWeaponReady;hud.greatWeaponBonus.style.display=greatWeaponReady?'':'none';
    hud.greatWeaponBonus.disabled=closed||!reachable||!greatWeaponReady;
    const distance=reachFt===null||reachable||!id?null:targetDistance(id,p);
-   hud.motionPanel?.update();hud.luckPanel?.update();hud.woodRitual?.update();
+   hud.motionPanel?.update();hud.luckPanel?.update();hud.skulker?.update();hud.woodRitual?.update();
    hud.targetInfo.textContent=reachFt!==null&&typeof distance==='number'&&distance>reachFt+1e-8?'Fuera de alcance ('+reachFt+' ft)':targetInfo(id)?.text||'';
   }
   function show(result){
@@ -568,7 +568,7 @@
     if(result.savageUsed)t.savageUsed=[...(t.savageUsed||[]),'player'];
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
-   combat.breakFade(state.player);combat.breakSpellVeil(state.player);combat.syncSpellVeil(state,readMinute());
+   combat.breakFade(state.player);combat.reveal(state.player,{ranged:sheet.rangedAttack(usedWeapon)||['throw-weapon','throw-offhand'].includes(intent.attackMode),hit:result.hit});combat.breakSpellVeil(state.player);combat.syncSpellVeil(state,readMinute());
    if(['throw-weapon','throw-offhand'].includes(intent.attackMode))arms.removeThrown(state,usedWeapon,target);
    if(poison)recordPoison(id,poison);
    state.revision++;
@@ -854,6 +854,7 @@
   }
   let currentWalk=[];
   function trackWalk(a,b){
+   if(state.player.hiddenFrom&&!hideTile(b)){combat.reveal(state.player);state.revision++;}
    if(!motion?.record(state,a,b))return;
    const last=currentWalk.at(-1);
    if(last){
@@ -865,7 +866,7 @@
   function finishWalk(from,to){
    const route=currentWalk;currentWalk=[];
    if(!motion||!motion.enabled(state)||!state.creatureTurns||!route.length)return;
-   const seen=(actor,a,b)=>!actor.conditions?.includes('blinded')&&
+   const seen=(actor,a,b)=>!actor.conditions?.includes('blinded')&&!combat.hiddenFrom(state.player,actor.mapParticipant?.instanceId)&&
     (!combat.invisible(state.player)||bestiary.seesInvisible(actor,participants.distance(a,b)))&&practiceMap.canTraverse(a,b,'attack');
    const departed=route.flatMap(step=>motion.departures(state,step.from,step.to,simpleMapStrikes,seen)),done=new Set();
    if(state.creatureTurns.playerDisengaged)return;
@@ -885,6 +886,57 @@
      notice(creatureLabel(actor)+(result.hit?' hizo '+result.damage+' PG de oportunidad.':' falló su oportunidad.'),2400);
     }catch{}
    }
+  }
+  const hideCell=p=>p&&Number.isInteger(p.floor)&&Number.isFinite(p.x)&&Number.isFinite(p.z)?
+   p.floor+':'+Math.floor((p.x+1e-7)/1.524)+':'+Math.floor((p.z+1e-7)/1.524):null;
+  function hideTile(p){const cell=hideCell(p);return cell&&(state.hideGround||[]).find(x=>x.cell===cell)?.kind;}
+  function mountSkulker(host){
+   if(!participants||!state.player.features?.feats?.some(f=>f.id==='skulker'))return null;
+   const el=(tag,text)=>{const node=doc.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
+   const field=(name,x)=>{const l=el('label',name);x.setAttribute('aria-label',name);l.append(x);return l;};
+   const panel=el('details'),kind=el('select'),enemies=el('fieldset'),info=el('p',''),result=el('p','');panel.className='dnd-sheet-details dnd-skulker';
+   result.setAttribute('role','status');let key='';
+   for(const [v,label]of [['light','Ocultación ligera (penumbra, follaje o niebla)'],['heavy','Ocultación intensa'],['none','Quitar marca']]){
+    const o=el('option',label);o.value=v;kind.append(o);
+   }
+   const button=(name,run)=>{const x=el('button',name);x.type='button';x.onclick=()=>{try{run();}catch{result.textContent='No se pudo aplicar: revisa posición, ocultación y turno.';}};return x;};
+   const mark=button('Marcar ocultación efectiva en tu casilla · DM',()=>{
+    const cell=hideCell(player());if(!cell)throw Error();
+    const n=JSON.parse(JSON.stringify(state)),kindAt=kind.value;
+    n.hideGround=(n.hideGround||[]).filter(x=>x.cell!==cell);
+    if(kindAt!=='none'){if(n.hideGround.length>=128)throw Error();n.hideGround.push({cell,kind:kindAt});}
+    else combat.reveal(n.player);
+    n.revision++;commitCreature(n);result.textContent='Casilla: '+(kindAt==='light'?'ocultación ligera':kindAt==='heavy'?'ocultación intensa':'sin marca')+'.';
+   });
+   const hide=button('Ocultarte ante las criaturas elegidas',()=>{
+    const cell=hideTile(player()),t=state.creatureTurns,
+     ids=[...enemies.querySelectorAll('input:checked')].map(x=>x.value).filter(id=>mapActor(id)?.hp>0&&mapActor(id).mapParticipant.position.floor===player().floor);
+    if(!cell||!state.player.hp||!ids.length||t&&!bestiary.ownActionAvailable(state,'player'))throw Error();
+    const roll=rollTest('skill','stealth',1,{focus:true});if(!roll)throw Error();
+    const found=ids.filter(id=>{const a=mapActor(id),m=globalThis.FHDndContent2014?.monsters?.[a.bestiaryId];
+     const passive=Number(m?.senses?.passive_perception)||10+Math.floor((a.abilities.wis-10)/2);
+     return roll.total>passive;
+    });
+    const n=JSON.parse(JSON.stringify(state));if(found.length)n.player.hiddenFrom={ids:found,score:roll.total};else combat.reveal(n.player);
+    if(n.creatureTurns)n.creatureTurns.actionsUsed=[...(n.creatureTurns.actionsUsed||[]),'player'];
+    n.revision++;commitCreature(n);time?.action();
+    result.textContent='Sigilo '+roll.total+'. '+(found.length?'Oculto ante '+found.map(id=>creatureLabel(mapActor(id))).join(', ')+'.':'Las criaturas te detectaron.');
+   });
+   const remove=button('Revelar tu posición · DM',()=>{if(!state.player.hiddenFrom)return;const n=JSON.parse(JSON.stringify(state));combat.reveal(n.player);n.revision++;commitCreature(n);result.textContent='Tu posición es conocida.';});
+   panel.append(el('summary','Merodeador · Ocultación y Sigilo'),
+    el('p','Marca sólo la ocultación efectiva frente a las criaturas que eliges. El DM toma en cuenta sentidos, luz y ruido. Si sales a suelo sin marca, te descubren.'),
+    field('Ocultación efectiva · DM',kind),mark,enemies,hide,remove,info,result);host.append(panel);
+   return {update(){
+    const ids=mapIds().filter(id=>mapActor(id)?.hp>0&&mapActor(id).mapParticipant.relation==='hostile'),k=ids.join('|');
+    if(k!==key){
+     const previous=new Set([...enemies.querySelectorAll('input:checked')].map(x=>x.value));
+     enemies.replaceChildren(...ids.map(id=>{const x=el('input');x.type='checkbox';x.value=id;x.checked=previous.has(id);return field(creatureLabel(mapActor(id))+' · '+id,x);}));key=k;
+    }
+    const msg=state.player.hiddenFrom?.ids.length?'Oculto: '+state.player.hiddenFrom.ids.map(id=>creatureLabel(mapActor(id))).join(', ')+'.':'No estás oculto.';
+    if(info.textContent!==msg)info.textContent=msg;
+    hide.disabled=!hideTile(player())||!ids.length||!!state.creatureTurns&&!bestiary.ownActionAvailable(state,'player');
+    remove.disabled=!state.player.hiddenFrom;
+   }};
   }
   function mountLuck(host){
    if(!participants||!state.player.features?.feats?.some(f=>f.id==='bountiful-luck'))return null;
@@ -944,6 +996,42 @@
      const moved=teleportWorld.walkFeet(x,z);
      if(!moved)throw Error();try{save();}catch{}updateHud();return 'Avanzaste '+(Math.round(moved/.3048*100)/100)+' ft.';
     }));
+   const athlete=state.player.features?.feats?.some(f=>f.id==='athlete');
+   const stand=button('Levantarte del suelo',()=>{const x=motion.stand(state);commitCreature(x.state);return 'Te levantaste gastando '+x.cost+' ft.';});
+   let climb,fall,jumpLong,jumpHigh,jumpFeet,jumpDirection,approve;
+   if(athlete){
+    fall=button('El DM confirma que caíste al suelo',()=>{
+     if(!state.creatureTurns||!state.player.hp)throw Error();
+     const n=JSON.parse(JSON.stringify(state));n.player.conditions=[...new Set([...(n.player.conditions||[]),'prone'])];
+     motion.resetStraight(n);n.revision++;commitCreature(n);return 'Tu personaje queda Derribado.';
+    });
+    climb=button('Marcar o quitar tramo de trepa en tu casilla · DM',()=>{
+     const p=player(),n=motion.changeGround(state,p,true,'climbGround');commitCreature(n);return motion.climbing(n,p)?'Tramo de trepa marcado. Atleta sólo gasta la distancia real.':'Tramo de trepa quitado.';
+    });
+    const field=(name,n)=>{const l=el('label',name);n.setAttribute('aria-label',name);l.append(n);return l;};
+    jumpFeet=el('input');jumpFeet.type='number';jumpFeet.min='0.5';jumpFeet.max='40';jumpFeet.step='0.5';jumpFeet.value='5';
+    jumpDirection=el('select');const dirs={arriba:[0,-1],derecha:[1,0],abajo:[0,1],izquierda:[-1,0]};
+    for(const id of Object.keys(dirs)){const o=el('option',id);o.value=id;jumpDirection.append(o);}
+    approve=el('input');approve.type='checkbox';
+    panel.append(field('Distancia o altura del salto en ft',jumpFeet),field('Dirección de la carrera',jumpDirection),field('El DM confirma que el salto y el aterrizaje son posibles',approve));
+    const go=kind=>{
+     const from=player(),[dx,dz]=dirs[jumpDirection.value],jump=motion.jump(state,{from,kind,dx,dz,feet:Number(jumpFeet.value),confirmed:approve.checked,
+      clear:(a,b)=>practiceMap.canTraverse(a,b,'jump'),
+      occupy:p=>teleportWorld.canOccupy(p)&&!mapIds().some(id=>{const a=mapActor(id),b=a.mapParticipant.position;return a.hp>0&&b.floor===p.floor&&participants.distance(b,p)<2.3;})});
+     if(kind==='long'){
+      const undo=teleportWorld.move(jump.to);
+      try{
+       if(!hideTile(jump.to))combat.reveal(jump.state.player);
+       commitCreature(jump.state);
+      }catch(e){undo();throw e;}
+      currentWalk=[{from,to:jump.to}];finishWalk(from,jump.to);
+     }else commitCreature(jump.state);
+     approve.checked=false;
+     return (kind==='high'?'Altura de ':'Distancia de ')+jump.feet+' ft '+(jump.running?'con carrera':'desde parado')+'; máximo '+jump.limit+' ft.';
+    };
+    jumpLong=button('Saltar en longitud',()=>go('long'));
+    jumpHigh=button('Resolver salto de altura · DM',()=>go('high'));
+   }
    const charger=state.player.features?.feats?.some(f=>f.id==='charger'),moves=[];
    if(charger){
     const hit=button('Atacar de Cargador (acción adicional)',()=>playerAttack(hud.select.value||undefined,'charger-hit')&&'Ataque de Cargador resuelto.');
@@ -963,8 +1051,11 @@
    panel.append(result);host.append(panel);
    return {update(){
     const p=player(),r=motion.budget(state),active=motion.enabled(state)&&motion.own(state),live=!!state.creatureTurns;
+    const standing=state.player.conditions?.includes('prone');stand.hidden=!standing;stand.disabled=!active||r.left<(athlete?5:combat.movementSpeed(state.player)/2);
+    if(athlete){fall.disabled=!live||standing;jumpLong.disabled=jumpHigh.disabled=!active||standing;climb.disabled=!state.player.hp;}
     info.textContent=(live?'Movimiento: '+(Math.round(r.used*100)/100)+' de '+r.limit+' ft gastados. ':'')+
-     (motion.rough(state,p)?'Estás en terreno difícil. ':'')+
+     (motion.rough(state,p)?'Estás en terreno difícil. ':'')+(motion.climbing(state,p)?'Tramo de trepa. ':'')+
+     (athlete&&active?'Carrera recta: '+Math.round((state.creatureTurns.tacticalMovement?.run||0)*100)/100+' ft. ':'')+
      (charger&&state.creatureTurns?.dashAction?'Tramo recto tras Correr: '+Math.round(r.straight*100)/100+' ft.':'')+
      (state.creatureTurns?.mobileProtected?.length?' Móvil evita oportunidades de '+state.creatureTurns.mobileProtected.length+' criatura(s) atacada(s).':'');
     dash.disabled=!active||!bestiary.ownActionAvailable(state,'player')||r.limit<=0;
@@ -1788,7 +1879,10 @@
    skillRow.append(field(t.skillSelect,skillSelect),skillButton);
    const impersonation=make('input','dnd-impersonation');impersonation.type='checkbox';
    const actorOption=field('Actor: me hago pasar por otra persona',impersonation);
-   skillRow.append(actorOption);
+   const visualDim=make('input');visualDim.type='checkbox';
+   const dimField=field('Percepción visual en luz tenue',visualDim);
+   visualDim.setAttribute('aria-label','Percepción visual en luz tenue');
+   skillRow.append(actorOption,dimField);
    tests.append(make('summary','',U.tests),field(t.dc,dc),saveRow,skillRow,help);
    skillSelect.addEventListener('change',updateHud);
    let practice=null;
@@ -1959,7 +2053,7 @@
     if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,readMinute,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
-   const woodRitual=mountRitualAndWood(sidebar);
+   const woodRitual=mountRitualAndWood(sidebar),skulker=mountSkulker(sidebar);
    const expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar),motionPanel=mountMovement(sidebar),luckPanel=mountLuck(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
@@ -1980,9 +2074,9 @@
     rollTest('save',saveSelect.value,Number(dc.value),{preventsPoisoned:poisonContext.checked});
     poisonContext.checked=false;
    });
-   skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
+   skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null,visualLight:skillSelect.value==='perception'&&visualDim.checked?'dim':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,woodRitual,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,woodRitual,skulker,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
