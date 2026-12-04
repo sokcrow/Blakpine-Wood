@@ -18,7 +18,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null,practiceMap=null,teleportWorld=null,readYaw=()=>null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(event.id==='defensive-duelist'?'¿Usar Duelista defensivo y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
+  random=Math.random,time=null,practiceMap=null,teleportWorld=null,participantMap=null,readYaw=()=>null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(event.id==='defensive-duelist'?'¿Usar Duelista defensivo y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -37,7 +37,7 @@
    closeFeyPicker?.();
    globalThis.FHPlayerMenu?.close?.(false);
    const world={...teleportWorld,canOccupy:target=>teleportWorld.canOccupy(target)&&!Object.values(state.actors).some(a=>{
-    const p=a.opportunityPractice?.position;
+    const p=a.mapParticipant?.position||a.opportunityPractice?.position;
     return a.hp>0&&p?.floor===target.floor&&Math.hypot(p.x-target.x,p.z-target.z)<.7;
    })};
    closeFeyPicker=fey.picker(doc,world,readPlayer,target=>{
@@ -92,34 +92,67 @@
   const practiceId='opportunity-goblin';
   let practiceMarker=null;
   const practiceActor=()=>state.actors?.[practiceId]?.opportunityPractice?state.actors[practiceId]:null;
+  const participants=participantMap?globalThis.FHDndParticipants:null;
+  const mapActor=id=>participants?.participant(state,id);
+  const creatureFor=id=>id===practiceId?practiceActor():mapActor(id);
+  const mapIds=()=>participants?.ids(state)||[];
+  const creatureLabel=p=>globalThis.FH_DND_BESTIARY_TEXT?.names?.[p.bestiaryId]||p.bestiaryId;
+  function occupied(floor,x,z){return mapIds().some(id=>{const a=mapActor(id),p=a.mapParticipant.position;
+   return a.hp>0&&p.floor===floor&&Math.hypot(x-p.x,z-p.z)<.62;
+  });}
+  let mapRenderKey=null;
+  function refreshMap(){
+   if(!participants)return;
+   const rows=mapIds().map(id=>{const a=mapActor(id);return {id,...a.mapParticipant,alive:a.hp>0};});
+   const key=JSON.stringify(rows);if(key!==mapRenderKey){participantMap.render(rows);mapRenderKey=key;}
+  }
+  function syncMapGrapple(){
+   if(!participants||!state.player.grappleLink)return;
+   const next=participants.checkLink(state,readPlayer());
+   if(next!==state)try{commitCreature(next);}catch{}
+  }
+  function placeMapCreature(species,relation,result){
+   if(!participants||!teleportWorld||!species||!relation||state.creatureTurns)return;
+   closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);
+   closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,readPlayer,to=>{
+    const at=readPlayer(),near=participants.distance(at,to);
+    if(!Number.isFinite(near)||near<2.5||near>30||!teleportWorld.canSee(at,to))
+      return 'Elige un punto visible y libre en este piso, entre 2.5 y 30 ft.';
+    let number=1;while(Object.hasOwn(state.actors,'map-creature-'+number))number++;
+    try{commitCreature(participants.place(state,{id:'map-creature-'+number,species,relation,position:to},teleportWorld));}
+    catch{return 'No se pudo colocar una criatura en ese punto.';}
+    result.textContent='Criatura colocada.';return null;
+   },{title:'Colocar criatura del mapa',prompt:'Elige suelo visible y libre. La relación se guarda con la criatura.',cancelLabel:'Cancelar colocación'});
+  }
   function readTarget(id){
-   const actor=id===practiceId?practiceActor():null;
+   const actor=creatureFor(id);
    if(!actor){const dummy=targetPort.read(id);return dummy?{...dummy,type:'training_dummy'}:null;}
-   const pos=actor.opportunityPractice.position;
-   return actor?.hp>0&&practiceMap&&pos?{id,type:'creature',...pos,label:'Goblin de práctica'}:null;
+   const pos=actor.mapParticipant?.position||actor.opportunityPractice?.position;
+   if(actor.hp<=0||!pos)return null;
+   return {id,type:'creature',...pos,label:actor.mapParticipant?creatureLabel(actor)+' · '+participants.relations[actor.mapParticipant.relation]+' · '+id:'Goblin de práctica'};
   }
   function targetDistance(id,p){
-   if(id!==practiceId||!practiceActor())return targetPort.distanceFt?.(id,p);
+   if(!creatureFor(id))return targetPort.distanceFt?.(id,p);
    const target=readTarget(id);
    return target&&p.floor===target.floor?Math.hypot(p.x-target.x,p.z-target.z)/.3048:null;
   }
   function canTarget(id,p,reach){
-   if(id!==practiceId||!practiceActor())return targetPort.canAttack(id,p,reach);
+   if(!creatureFor(id))return targetPort.canAttack(id,p,reach);
    const target=readTarget(id),distance=targetDistance(id,p);
    return !!target&&!p.inactive&&!p.sleeping&&!p.inElevator&&typeof distance==='number'&&
-    distance<=(reach??combat.attackProfile(state.player).rangeFt)+1e-8&&practiceMap.canSee(p,target)===true;
+    distance<=(reach??(mapActor(id)?(combat.attackProfile(state.player).longRangeFt||combat.attackProfile(state.player).rangeFt):combat.attackProfile(state.player).rangeFt))+1e-8&&(mapActor(id)?participantMap.canReach(p,target):practiceMap?.canSee(p,target))===true;
   }
   function listTargets(p,reach){
    const list=targetPort.list(p,reach);
-   if(!practiceActor())return list;
-   const other=list.filter(t=>t.id!==practiceId),actor=readTarget(practiceId);
-   return actor&&(!p||canTarget(practiceId,p,reach))?[...other,actor]:other;
+   const creatures=[...mapIds(),...(practiceActor()?[practiceId]:[])].map(readTarget)
+    .filter(t=>t&&(!p||canTarget(t.id,p,reach)));
+   return [...list,...creatures];
   }
   function targetHealth(id){
-   const actor=id===practiceId?practiceActor():null;
+   const actor=creatureFor(id);
    return actor?{hp:actor.hp,maxHp:actor.maxHp}:targetPort.health?.(id);
   }
-  const targetFeedback=doc&&globalThis.FHDndTargetFeedback&&globalThis.FH_DND_TARGET_TEXT?globalThis.FHDndTargetFeedback.create({document:doc,text:globalThis.FH_DND_TARGET_TEXT,readHead:id=>id===practiceId?practiceMap?.readHead?.():readTargetHead(id)}):null;
+  const targetFeedback=doc&&globalThis.FHDndTargetFeedback&&globalThis.FH_DND_TARGET_TEXT?globalThis.FHDndTargetFeedback.create({document:doc,text:globalThis.FH_DND_TARGET_TEXT,readHead:id=>id===practiceId?practiceMap?.readHead?.():mapActor(id)?participantMap.readHead(id):readTargetHead(id)}):null;
   let statsVisible=false;
   function updateOverhead(){
    if(!overhead)return;
@@ -139,7 +172,12 @@
    if(intent.actor.kind!=='player')return null;
    const target=readTarget(intent.target.id);
    if(!target||target.type!==intent.target.kind)return null;
-   if(target.type==='creature')return {actor:state.player,target:practiceActor()};
+   if(target.type==='creature'){
+    const actual=creatureFor(target.id),weapon=state.player.attacks.find(a=>a.id===state.player.activeAttackId);
+    const long=mapActor(target.id)&&weapon?.ranged===true&&targetDistance(target.id,player())>weapon.rangeFt;
+    const adjacent=mapActor(target.id)&&weapon?.ranged===true&&mapIds().some(id=>mapActor(id).mapParticipant.relation==='hostile'&&canTarget(id,player(),5));
+    return {actor:state.player,target:long||adjacent?{...actual,mapRangedDisadvantage:true}:actual};
+   }
    // Sólo blanco indestructible de entrenamiento; usa CA 10 para las tiradas.
    return {actor:state.player,target:{type:'training_dummy',hp:1,maxHp:1,
     armorClass:combat.defaults.trainingAc,resistances:[],vulnerabilities:[],immunities:[]}};
@@ -307,7 +345,7 @@
      targetFeedback.update(id&&canTarget(id,player(),activeMeleeReach())?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
     return;
    }
-   clockHud?.update();keenMind?.update();
+   clockHud?.update();keenMind?.update();refreshMap();
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
    hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'');
@@ -367,6 +405,15 @@
    if(targetFeedback){const book=state.bestiary,entry=book?.carried===true?book.entries?.[id]:null;
     targetFeedback.update(reachable?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
    hud.button.disabled=closed||state.player.hp===0||!reachable||!!state.creatureTurns&&!bestiary.ownActionAvailable(state,'player');
+   if(hud.mapEncounter){
+    const g=hud.mapEncounter,selected=!!mapActor(id)&&canTarget(id,p,5);
+    const text=state.creatureTurns?.active?'Turno: '+(state.creatureTurns.order[state.creatureTurns.at]==='player'?'tu personaje':
+     (readTarget(state.creatureTurns.order[state.creatureTurns.at])?.label||'criatura fuera de combate')):'Sin turnos activos';
+    if(g.turn.textContent!==text)g.turn.textContent=text;
+    g.place.disabled=closed||!!state.creatureTurns;
+    for(const mode of ['grab','pin','bonus'])g[mode].disabled=!selected||!participants.check(state,id,p,mode);
+    g.drop.disabled=!state.player.grappleLink;
+   }
    const polearm=!!combat.polearmBonusWeapon(state.player);
    hud.polearm.hidden=!polearm;hud.polearm.style.display=polearm?'':'none';
    hud.polearm.disabled=closed||!reachable||!combat.canPolearmFollowup(state.player,state);
@@ -393,7 +440,7 @@
     // El puerto es el único escritor del Dummy; nunca descontar PG ni invocar defeat().
     targetPort.receiveHit(id,result);
    }else{
-    const actor=practiceActor(),pools=combat.absorbDamage(actor,result.damage);
+    const actor=creatureFor(id),pools=combat.absorbDamage(actor,result.damage);
     if(result.defeated!==(pools.hp===0)||result.hpDamage!==pools.hpDamage||result.temporaryHpDamage!==pools.absorbed)
      throw Error('DND_APPLY_INVALID');
     actor.hp=pools.hp;actor.temporaryHp=pools.temporaryHp;combat.applySlasher(state,actor,result);
@@ -413,6 +460,9 @@
      if(weapon)t.polearmPrimary=weapon;else delete t.polearmPrimary;
      if(combat.grantsGreatWeaponFollowup(state.player,state,result))t.greatWeaponFollowup=true;
     }
+    if(result.hit&&!result.defeated&&mapActor(id)&&state.player.features?.feats?.some(f=>f.id==='tavern-brawler')&&
+      (state.player.activeAttackId==='unarmed'||state.player.attacks.some(a=>a.id===state.player.activeAttackId&&a.improvised)))t.tavernTarget=id;
+    if(result.defeated&&state.player.grappleLink?.targetId===id){delete state.player.grappleLink;delete state.actors[id].heldByPlayer;delete state.actors[id].pinnedByPlayer;}
     if(result.savageUsed)t.savageUsed=[...(t.savageUsed||[]),'player'];
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
@@ -568,12 +618,14 @@
    if(closed)return;
    if(practiceActor()&&mode==='exploration'){finishPractice();return;}
    if(mode==='rounds'){
-    startSoloTurn();
+    if(!state.creatureTurns&&mapIds().some(id=>state.actors[id].hp>0)){
+     try{commitCreature(participants.start(state,sessionId+':map-start:'+(++sequence)));}catch{return;}
+    }else startSoloTurn();
     time.setMode('rounds');
     return;
    }
-   if(soloTurn()){
-    if(state.creatureTurns.active)creatureTurn({actorId:'player',phase:'end'},{advanceClock:false});
+   if(soloTurn()||state.creatureTurns?.order?.some(id=>mapActor(id))){
+    if(state.creatureTurns.active)creatureTurn({actorId:state.creatureTurns.order[state.creatureTurns.at],phase:'end'},{advanceClock:false});
     commitCreature(bestiary.endEncounter(state,{id:sessionId+':end-encounter:'+(++sequence),revision:state.revision}));
    }
    time.setMode('exploration');
@@ -581,6 +633,18 @@
   function finishClockRound(){
    if(closed)return;
    if(practiceActor()){advancePractice();return;}
+   if(state.creatureTurns?.active&&state.creatureTurns.order.some(id=>mapActor(id))){
+    const oldRound=state.creatureTurns.round,current=state.creatureTurns.order[state.creatureTurns.at];
+    creatureTurn({actorId:current,phase:'end'},{advanceClock:false});
+    let remaining=state.creatureTurns.order.length;
+    while(remaining--&&state.creatureTurns.order[state.creatureTurns.at]!=='player'&&
+      !state.actors[state.creatureTurns.order[state.creatureTurns.at]]?.hp){
+     const id=state.creatureTurns.order[state.creatureTurns.at];
+     creatureTurn({actorId:id,phase:'start'},{advanceClock:false});creatureTurn({actorId:id,phase:'end'},{advanceClock:false});
+    }
+    if(state.creatureTurns.round>oldRound)time.endRound();
+    creatureTurn({actorId:state.creatureTurns.order[state.creatureTurns.at],phase:'start'},{advanceClock:false});return;
+   }
    if(!soloTurn()){if(time.endRound())startSoloTurn();return;}
    if(state.creatureTurns.active)creatureTurn({actorId:'player',phase:'end'});
    creatureTurn({actorId:'player',phase:'start'});
@@ -756,6 +820,46 @@
    poisonContext.setAttribute('aria-label','Esta salvación evita quedar Envenenado');
    if(sheet.infernalPoisonSave(state.player,true))tests.append(field('Esta salvación evita quedar Envenenado',poisonContext));
    sidebar.append(action,tests);
+   let mapEncounter=null;
+   if(participants&&teleportWorld&&globalThis.FHDndFeyStep){
+    const details=make('details','dnd-sheet-details dnd-map-participants'),catalog=make('select'),relation=make('select'),
+     turn=make('p','dnd-target-info'),result=make('p','dnd-target-info');
+    result.setAttribute('role','status');
+    function addOption(list,id,text){const o=make('option','',text);o.value=id;list.append(o);}
+    catalog.setAttribute('aria-label','Criatura de D&D');relation.setAttribute('aria-label','Relación de la criatura');
+    addOption(catalog,'','Elige una criatura');addOption(relation,'','Elige una relación');
+    const names=globalThis.FH_DND_BESTIARY_TEXT?.names||{};
+    for(const m of bestiary.search({},names))addOption(catalog,m.id,names[m.id]||m.id);
+    for(const [id,name]of Object.entries(participants.relations))addOption(relation,id,name);
+    const control=(text,run)=>{const b=make('button','',text);b.type='button';b.onclick=run;return b;};
+    const place=control('Colocar criatura en el mapa',()=>{
+     if(!catalog.value||!relation.value){result.textContent='Elige especie y relación.';return;}
+     placeMapCreature(catalog.value,relation.value,result);
+    });
+    const free=make('input');free.type='checkbox';free.setAttribute('aria-label','El DM confirma una mano libre');
+    const oppose=make('select');oppose.setAttribute('aria-label','Defensa de la criatura');
+    addOption(oppose,'athletics','Atletismo');addOption(oppose,'acrobatics','Acrobacias');
+    function tryHold(mode){
+     try{
+      if(!canTarget(hud.select.value,readPlayer(),5))throw Error();
+      const resolved=commitCreature(participants.attempt(state,{targetId:hud.select.value,position:readPlayer(),mode,freeHand:free.checked,opponentSkill:oppose.value,random})).lastMapGrapple;
+      const scores=resolved.player?'Atletismo '+resolved.player.total+' contra '+resolved.opponent.total+'. ':'La criatura no puede oponerse. ';
+      result.textContent=scores+(resolved.success?(mode==='pin'?'Ambos quedan Apresados.':'La criatura queda Agarrada.'):'No cambió el agarre.');
+     }catch{result.textContent='Necesitas una criatura válida, en alcance y una acción disponible. Confirma una mano libre para agarrar.';}
+    }
+    const grab=control('Agarrar criatura',()=>tryHold('grab')),
+     pin=control('Inmovilizar a la criatura agarrada',()=>tryHold('pin')),
+     bonus=control('Agarrar como acción adicional',()=>tryHold('bonus')),
+     drop=control('Soltar criatura',()=>{try{commitCreature(participants.drop(state));result.textContent='Soltaste a la criatura.';}catch{}});
+    details.append(make('summary','','Criaturas del mapa · DM'),turn,field('Criatura de D&D',catalog),
+     field('Relación de la criatura',relation),place,make('p','dnd-target-info','Selecciona el blanco en Combate. El DM confirma una mano libre y elige Atletismo o Acrobacias para la criatura.'),
+     field('El DM confirma una mano libre',free),field('Defensa de la criatura',oppose),grab);
+    if(state.player.features?.feats?.some(f=>f.id==='grappler'))details.append(pin);
+    if(state.player.features?.feats?.some(f=>f.id==='tavern-brawler'))details.append(bonus);
+    details.append(drop,result);sidebar.append(details);
+    mapEncounter={turn,place,grab,pin,bonus,drop};
+   }
+
    let grapple=null;
    if(globalThis.FHDndGrapple){
     const G=globalThis.FHDndGrapple,section=make('details','dnd-sheet-details dnd-grapple');
@@ -844,13 +948,13 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,grapple,claws,fey,feyBalance,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,grapple,claws,fey,feyBalance,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
-   tick(){if(!closed)updateHud();},
+   tick(){if(!closed){syncMapGrapple();updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
-   canMove:()=>!closed&&combat.movementSpeed(state.player)>0,
+   canMove:()=>!closed&&combat.movementSpeed(state.player)>0,occupied,
    canReact:id=>!closed&&bestiary.canReact(state,id),
    endEncounter:()=>commitCreature(bestiary.endEncounter(state,{id:sessionId+':end-encounter:'+(++sequence),revision:state.revision})),
    spendReaction:(actorId,id)=>commitCreature(bestiary.spendReaction(state,{actorId,id:id||sessionId+':reaction:'+(++sequence),revision:state.revision})),
@@ -859,7 +963,7 @@
    rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
-   close(){if(closed)return;closed=true;closeFeyPicker?.();session.close();
+   close(){if(closed)return;closed=true;closeFeyPicker?.();participantMap?.clear?.();session.close();
     detachFocus?.();stopEncounter();
     for(const ui of publicRolls.values())ui.close();publicRolls.clear();
     targetFeedback?.close();

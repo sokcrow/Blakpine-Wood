@@ -285,7 +285,7 @@
   if(request.phase==='start'){const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
    delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
-   if(id==='player'){delete t.polearmPrimary;delete t.greatWeaponFollowup;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
+   if(id==='player'){delete t.polearmPrimary;delete t.greatWeaponFollowup;delete t.tavernTarget;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
    if(actor.opportunityPractice){delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
    if(result.actor.webSpent===true&&result.actor.hp>0){
     const die=B.rollDie(6,random),success=die>=5;
