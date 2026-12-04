@@ -56,7 +56,13 @@
      exhaustion:old.exhaustion,...(old.healerTreated===true?{healerTreated:true}:{}),...(old.inspiredByLeader===true?{inspiredByLeader:true}:{}),...(old.webRestraint?{webRestraint:copy(old.webRestraint)}:{}),...(old.abolethDisease?{abolethDisease:copy(old.abolethDisease)}:{}),...(old.creatureEnvironment?{creatureEnvironment:copy(old.creatureEnvironment)}:{}),...(old.mucousCloud?{mucousCloud:copy(old.mucousCloud)}:{}),...(sameGrant&&old.inventory?{inventory:copy(old.inventory),...(character.attacks.some(a=>a.id===old.activeAttackId)?{activeAttackId:old.activeAttackId}:{})}:{})};
     if(sameGrant&&old.inventory&&Array.isArray(old.hands)&&old.hands.length===2)
      next.player.hands=old.hands.map(id=>typeof id==='string'&&character.attacks.some(a=>a.id===id)?id:null);
-    if(next.creatureTurns&&old.dodging===true&&combat.dodgeEligible(next.player))next.player.dodging=true;
+    for(const [key,feat] of [['fadeAway','fade-away'],['phlegethos','flames-phlegethos']]){
+    const effect=old[key];
+    if(effect&&(effect.until===null||Number.isFinite(effect.until))&&
+     (effect.round===null||Number.isSafeInteger(effect.round)&&effect.round>=1)&&
+     character.features?.feats?.some(f=>f.id===feat))next.player[key]={until:effect.until,round:effect.round};
+   }
+   if(next.creatureTurns&&old.dodging===true&&combat.dodgeEligible(next.player))next.player.dodging=true;
     if(old.classId===next.player.classId&&old.hitDice.sides===next.player.hitDice.sides){
      const available=Math.max(0,next.player.hitDice.total-(old.hitDice.total-old.hitDice.available));
      next.player.hitDice={...next.player.hitDice,available};

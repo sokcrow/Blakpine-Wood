@@ -81,10 +81,48 @@
  function movementSpeed(actor){
   return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,(actor?.speedFt??0)-(actor?.slasher?.slow===true?10:0));
  }
- function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false,unseenAttacker=false,fearSourceVisible=false,distanceFt=target?.attackDistance}={}){
+ const invisible=actor=>!!actor?.fadeAway||actor?.conditions?.includes('invisible')===true;
+ function markTimed(s,id,now){
+  const t=s.creatureTurns,i=t?.order.indexOf(id)??-1;
+  return {until:Number.isFinite(now)?now+.2:null,round:t?.active&&i>=0?t.round+(i<=t.at?1:0):null};
+ }
+ function breakFade(actor){if(actor?.fadeAway)delete actor.fadeAway;}
+ function tryFade(s,id,damage,{now,chooseFade}={}){
+  const actor=id==='player'?s.player:s.actors[id],t=s.creatureTurns;
+  if(!(damage>0)||!actor?.hp||!hasFeat(actor,'fade-away')||actor.fadeAway||
+   t&&(!t.active||!t.order.includes(id)||t.reactionsUsed?.includes(id)||t.surprised?.includes(id))||
+   actor.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
+   !t&&!Number.isFinite(now)||!capacities?.balances(actor).some(b=>b.key==='feat:fade-away'&&b.remaining>0)||
+   chooseFade?.()!==true)return false;
+  actor.features=capacities.spend(actor,'feat:fade-away').features;actor.fadeAway=markTimed(s,id,now);
+  if(t)t.reactionsUsed=[...(t.reactionsUsed||[]),id];
+  return true;
+ }
+ function flamesActive(actor){return !!actor?.phlegethos&&actor.hp>0;}
+ function lightAt(actor,feet){
+  return !flamesActive(actor)||!Number.isFinite(feet)||feet<0||feet>60?'none':feet<=30?'bright':'dim';
+ }
+ function lightFlames(s,id,now){
+  const actor=id==='player'?s.player:s.actors[id];
+  if(!hasFeat(actor,'flames-phlegethos')||!actor.hp)return false;
+  actor.phlegethos=markTimed(s,id,now);return true;
+ }
+ function expireTimed(actor,{round=null,now=null,hasTurns=false}={}){
+  let changed=false;
+  for(const key of ['fadeAway','phlegethos']){
+   const r=actor?.[key];
+   if(r&&(!actor.hp||Number.isFinite(round)&&Number.isFinite(r.round)&&round>=r.round||
+    (!hasTurns||r.round===null)&&Number.isFinite(now)&&Number.isFinite(r.until)&&now+1e-8>=r.until)){
+    delete actor[key];changed=true;
+   }
+  }
+  return changed;
+ }
+ function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false,unseenAttacker=false,fearSourceVisible=false,attackerSeesTarget=target?.attackTargetSeen===true,
+  sourceSeen=target?.attackAttackerSeen===true,distanceFt=target?.attackDistance}={}){
   const prone=target?.conditions?.includes('prone')===true;
-  return {advantage:prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||(unseenAttacker===true&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
-   disadvantage:disadvantage===true||actor?.dragonFear&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!hasFeat(actor,'crossbow-expert')||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
+  return {advantage:prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||((unseenAttacker===true||invisible(actor)&&!sourceSeen)&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
+   disadvantage:disadvantage===true||invisible(target)&&!attackerSeesTarget||actor?.dragonFear&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!hasFeat(actor,'crossbow-expert')||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;
@@ -470,5 +508,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,afterFearDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,afterFearDamage,invisible,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });
