@@ -17,6 +17,7 @@
   stealth:'dex',survival:'wis'
  });
  const int=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
+ const poisoned=actor=>actor?.conditions?.includes('poisoned')===true||!!actor?.poisonerEffect;
  const modifier=rules.modifier;
  const proficiency=rules.proficiency;
  const trainedTool=(sheet,id)=>Array.isArray(sheet?.tools)&&sheet.tools.includes(id);
@@ -55,7 +56,7 @@
   const noisyArmor=kind==='skill'&&id==='stealth'&&armor?.stealthDisadvantage===true&&
    !(armor.type==='medium'&&actor.features?.feats?.some(f=>f.id==='medium-armor-master'));
   return {advantage:advantage===true||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
-   disadvantage:disadvantage===true||noisyArmor||(kind==='save'&&id==='dex'&&restrained(actor))};
+   disadvantage:disadvantage===true||noisyArmor||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){
   if(!int(dc,1,100))throw Error('DND_DC_INVALID');
@@ -226,6 +227,6 @@
    attacks:sheet.attacks.map(w=>attack(sheet,w.id)),
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
- return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
+ return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,poisoned,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
   createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });
