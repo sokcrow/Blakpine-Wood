@@ -110,7 +110,13 @@
   p.features.progression={version:1,edition:'2014',config:copy(config),base:copy(base)};p.features.creation.input=copy(input);p.features.creation.automation.push('level-progression','class-spell-selection');p.features.creation.pending=['conditional-class-actions','conditional-species-actions','conditional-feat-actions','complex-spell-effects'];
   if(!S.valid(p))fail('DND_PROGRESSION_INVALID');return p;
  }
- function advance(character,input,text={},{allowDefenseChange=false}={}){const prior=character.features?.progression;if(!prior||level(input)<=character.level)fail('DND_PROGRESSION_INVALID');if(character.classId!==input.classId)fail('DND_PROGRESSION_INVALID');for(const [n,choice]of Object.entries(prior.config.advancements||{}))if(Number(n)<=character.level&&JSON.stringify(choice)!==JSON.stringify(input.progression.advancements?.[n]))fail('DND_PROGRESSION_ASI');if(prior.config.hpMethod==='rolled'&&prior.config.hpRolls.some((n,i)=>input.progression.hpRolls?.[i]!==n))fail('DND_LEVEL_ROLLS');const original=character.features.creation.input;
+ function advance(character,input,text={},{allowDefenseChange=false}={}){const prior=character.features?.progression;if(!prior||level(input)<=character.level)fail('DND_PROGRESSION_INVALID');if(character.classId!==input.classId)fail('DND_PROGRESSION_INVALID');for(const [n,choice]of Object.entries(prior.config.advancements||{}))if(Number(n)<=character.level&&JSON.stringify(choice)!==JSON.stringify(input.progression.advancements?.[n])){
+  const after=input.progression.advancements?.[n],sameFeat=choice.kind==='feat'&&choice.feat?.id==='fighting-initiate'&&after?.kind==='feat'&&after.feat?.id==='fighting-initiate';
+  const allowed=sameFeat&&F.styles.includes(after.feat.choices?.style)&&after.feat.choices.style!==choice.feat.choices?.style&&
+   asiLevels(character.classId,level(input)).some(x=>x>character.level)&&
+   Object.keys(after.feat.choices||{}).every(k=>['style','maneuver'].includes(k));
+  if(!allowed)fail('DND_PROGRESSION_ASI');
+ }if(prior.config.hpMethod==='rolled'&&prior.config.hpRolls.some((n,i)=>input.progression.hpRolls?.[i]!==n))fail('DND_LEVEL_ROLLS');const original=character.features.creation.input;
  const equipment=['armorId','shield','defenseMode'];
  const defenseChanged=equipment.some(k=>input[k]!==original[k]);
  const owns=id=>character.inventory?.items?.some(item=>item.id===id&&item.quantity>0);

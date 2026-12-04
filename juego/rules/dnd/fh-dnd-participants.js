@@ -35,7 +35,7 @@
    return Number.isInteger(ft)&&ft>0&&ft<=60?[{id:a.id,label,reach:ft}]:[];
   });
  }
- function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune}={}){
+ function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune,chooseManeuver}={}){
   if(s.creatureTurns||!ids(s).some(k=>s.actors[k].hp>0)||s.player.hp<=0||s.player.classId==='unassigned')
    fail('DND_PARTICIPANT_TURNS');
   let order=['player',...ids(s).filter(k=>s.actors[k].hp>0)];
@@ -45,7 +45,8 @@
     fate=id==='player'?B.ownFortune(a,raw,{choose:chooseLuck,kind:'iniciativa',random}):allyFortune?.(basis,id,raw,false,'iniciativa de aliado')||raw,
     roll=fate.roll,
     modifier=S.modifier(a.abilities.dex),alert=has(a,'alert')?5:0;
-   return {id,roll,modifier,alert,total:roll+modifier+alert};
+   const ambush=id==='player'?B.spendManeuver(a,'ambush',{choose:chooseManeuver,random}):null;
+   return {id,roll,modifier,alert,...(ambush?{ambush:ambush.face}:{}),total:roll+modifier+alert+(ambush?.face||0)};
   }).sort((a,b)=>b.total-a.total):null;
   if(initiative){
    order=initiative.map(row=>row.id);

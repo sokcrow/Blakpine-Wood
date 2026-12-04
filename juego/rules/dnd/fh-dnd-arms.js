@@ -4,9 +4,10 @@
 })(globalThis,function(){
  'use strict';
  const has=(p,id)=>p?.features?.feats?.some(f=>f.id===id)===true;
- const managed=p=>!!p?.attacks&&(has(p,'dual-wielder')||has(p,'crossbow-expert')||Array.isArray(p.hands));
+ const style=(p,id)=>p.features?.class?.styles?.includes(id)||p.features?.feats?.some(f=>f.style===id);
+ const managed=p=>!!p?.attacks&&(has(p,'dual-wielder')||has(p,'crossbow-expert')||style(p,'thrown-weapon-fighting')||style(p,'unarmed-fighting')||Array.isArray(p.hands));
  const shield=p=>p.features?.creation?.input?.shield===true;
- const thrownRange=Object.freeze({dagger:[20,60],handaxe:[20,60],lightHammer:[20,60],javelin:[30,120],spear:[20,60],trident:[20,60]});
+ const thrownRange=Object.freeze({dagger:[20,60],handaxe:[20,60],lightHammer:[20,60],javelin:[30,120],spear:[20,60],trident:[20,60],dart:[20,60]});
  const throwRange=w=>w&&Object.hasOwn(thrownRange,w.id)?thrownRange[w.id]:null;
  const crossbows=new Set(['lightCrossbow','handCrossbow','heavyCrossbow']);
  const weapon=(p,id)=>p.attacks?.find(w=>w.id===id);
@@ -91,6 +92,16 @@
  function usablePrimary(p,id){
   const w=weapon(p,id);return canUse(p,w);
  }
+ function drawToThrow(s,id){
+  const p=s.player,h=held(p),w=weapon(p,id),t=s.creatureTurns;
+  if(!style(p,'thrown-weapon-fighting')||!throwRange(w)||!item(p,id)?.quantity||!p.hp||
+   t&&(!t.active||t.order[t.at]!=='player'||t.surprised?.includes('player')))throw Error('DND_THROW_UNAVAILABLE');
+  if(h.includes(id))return {...JSON.parse(JSON.stringify(s)),player:{...JSON.parse(JSON.stringify(p)),activeAttackId:id}};
+  const index=h.findIndex((v,i)=>v===null&&(i===0||!shield(p)&&!h[0]||!shield(p)&&!requiresTwo(weapon(p,h[0]))));
+  if(index<0)throw Error('DND_HANDS');
+  h[index]=id;
+  const n=JSON.parse(JSON.stringify(s));n.player.hands=h;n.player.activeAttackId=id;return n;
+ }
  function configure(s,{change,hand,planned,spendAction=false}={}){
   const p=s.player,t=s.creatureTurns,h=held(p);
   if(!p.inventory||!p.hp||p.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
@@ -113,10 +124,10 @@
   if(h[1]!==null&&shield(p)||h.every(Boolean)&&(h.some(id=>requiresTwo(weapon(p,id)))||h[0]===h[1]&&item(p,h[0]).quantity<2)||
    h[1]!==null&&requiresTwo(weapon(p,h[1]))||h[0]!==null&&shield(p)&&requiresTwo(weapon(p,h[0])))throw Error('DND_HANDS');
   const n=JSON.parse(JSON.stringify(s));n.player.hands=h;
-  if(!usablePrimary(n.player,n.player.activeAttackId)&&h.some(Boolean))n.player.activeAttackId=h.find(Boolean);
+  if(!usablePrimary(n.player,n.player.activeAttackId))n.player.activeAttackId=h.find(Boolean)||n.player.attacks.find(a=>a.id==='unarmed')?.id||n.player.activeAttackId;
   if(t){if(spendAction)n.creatureTurns.actionsUsed=[...(t.actionsUsed||[]),'player'];else n.creatureTurns.weaponInteraction=true;}
   n.revision++;return n;
  }
  const somaticHandsFull=p=>{const h=held(p);return shield(p)?h.some(Boolean):h.every(Boolean);};
- return Object.freeze({somaticHandsFull,managed,held,canUse,usablePrimary,armorBonus,crossbows,fireAllowed,expend,canAttackMore,recordAttack,bonusWeapon,configure,throwRange,removeThrown,recover});
+ return Object.freeze({somaticHandsFull,managed,held,canUse,usablePrimary,armorBonus,crossbows,fireAllowed,expend,canAttackMore,recordAttack,bonusWeapon,configure,drawToThrow,throwRange,removeThrown,recover});
 });
