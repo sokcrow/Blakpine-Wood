@@ -4,7 +4,7 @@ const {input}=require('./dnd-progression.test.cjs');
 const map=require('../forest-horror/maps/DEMO_DnD_Iluminacion.json');
 const base=process.argv[2]||'http://127.0.0.1:8917/';
 (async()=>{
- const mobile=!!process.env.DND_TEST_MOBILE,armor=process.argv[3]==='armor',warlock=process.argv[3]==='warlock',poly=process.argv[3]==='poly';
+ const mobile=!!process.env.DND_TEST_MOBILE,armor=process.argv[3]==='armor',warlock=process.argv[3]==='warlock',poly=process.argv[3]==='poly',slow=process.argv[3]==='slow';
  const browser=await chromium.launch({executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-gpu-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader',...(base.startsWith('https:')&&process.env.HTTPS_PROXY?['--proxy-server='+process.env.HTTPS_PROXY]:[])]});
  try{
   {
@@ -24,10 +24,10 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const b=input(warlock||poly?'warlock':'wizard',warlock?4:8);b.name='Adepto sobrenatural y Alta magia drow';
-   if(!warlock&&!poly){b.speciesId='elf';b.subraceId='drow';b.raceChoices.languages=[];b.raceSkillReplacements=['stealth'];
+   const b=input(warlock||poly||slow?'warlock':'wizard',warlock?4:8);b.name='Adepto sobrenatural y Alta magia drow';
+   if(!warlock&&!poly&&!slow){b.speciesId='elf';b.subraceId='drow';b.raceChoices.languages=[];b.raceSkillReplacements=['stealth'];
     b.progression.advancements[8]={kind:'feat',feat:{id:'drow-high-magic'}};}
-   b.progression.advancements[poly?8:4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:poly?'sculptor-of-flesh':warlock?'thief-of-five-fates':armor?'armor-of-shadows':'eldritch-sight'}}};
+   b.progression.advancements[poly||slow?8:4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:poly?'sculptor-of-flesh':slow?'mire-the-mind':warlock?'thief-of-five-fates':armor?'armor-of-shadows':'eldritch-sight'}}};
    const FH_TEST_BLESS=await page.evaluate(({b,map})=>{
     const p=FHDndCreatorModel.create(b,FH_DND_RULES_TEXT).character;
     FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
@@ -71,11 +71,40 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     }
     await picker.waitFor({state:'detached'});await menu();await open(panel);
    };
-   await place('goblin','ally',['derecha'],5);
+   await place(slow?'mage':'goblin',slow?'hostile':'ally',['derecha'],5);
    const dnd=()=>body.evaluate(()=>window.ForestHorrorGame.gameState.dnd);
    const magic=frame.locator('.dnd-scene-magic');await open(magic);
    const target=magic.getByLabel('Participante o blanco',{exact:true}),spell=magic.getByLabel('Conjuro de dote',{exact:true});
    await target.selectOption('map-creature-1');
+   if(slow){
+    await rolls([.95,0]);await click(panel.getByRole('button',{name:'Tirar iniciativa y empezar combate'}));
+    const pass=frame.getByRole('button',{name:/Cerrar ronda/});
+    let n=await dnd();assert.equal(n.creatureTurns.order[n.creatureTurns.at],'player');
+    await open(magic);
+    await click(magic.getByLabel('Confirmo los componentes requeridos',{exact:true}));
+    await spell.selectOption('feat:eldritch-adept|slow');await target.selectOption('map-creature-1');
+    dialogQueue.push('2',true);await rolls([0]);await click(button('Lanzar magia de dote'));
+    n=await dnd();assert.ok(n.actors['map-creature-1'].warlockEffects.slow,JSON.stringify({last:n.lastSpell,events,order:n.creatureTurns}));
+    await click(pass);await open(panel);
+    const npc=frame.locator('.dnd-map-spells');await open(npc);
+    await npc.getByLabel('Conjuro de la criatura del turno').selectOption('spellcasting|fireball');
+    await npc.getByLabel('Resolver salvación de mi personaje contra este conjuro').check();
+    dialogQueue.push(true);await rolls([.50]);await click(button('Resolver conjuro de criatura'));
+    n=await dnd();const hp=n.player.hp;
+    assert.equal(n.lastMapSpell.delayed.roll,11);assert.equal(n.player.hp,n.player.maxHp);
+    assert.equal(n.actors['map-creature-1'].mapSpellUses['spellcasting:slot:3'],1);
+    await rolls([.95]);await click(pass);
+    n=await dnd();assert.equal(n.actors['map-creature-1'].warlockEffects?.slow,undefined);
+    await click(pass);await open(panel);await open(npc);
+    await npc.getByLabel('Conjuro de la criatura del turno').selectOption('spellcasting|fireball');
+    await npc.getByLabel('Resolver salvación de mi personaje contra este conjuro').check();
+    dialogQueue.push(true);await rolls([0,...Array(8).fill(0)]);await click(button('Completar conjuro retrasado de criatura'));
+    n=await dnd();assert.equal(n.player.hp,hp-8);
+    assert.equal(n.actors['map-creature-1'].mapSpellUses['spellcasting:slot:3'],1);
+    assert.equal(n.creatureTurns.delayedSpells,undefined);
+    console.log('Ralentizar: mago en mapa difiere un conjuro, supera la salvación y completa con una sola ranura y dos acciones OK',mobile?'844x390':'1280x720');
+    return;
+   }
    if(poly){
     const wolfOption=await body.evaluate(()=>Object.values(FHDndContent2014.monsters).filter(m=>m.type==='beast'&&m.cr<=FHDndContent2014.monsters.goblin.cr).findIndex(m=>m.id==='wolf')+1);
     assert.ok(wolfOption>0);

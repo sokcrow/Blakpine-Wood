@@ -212,3 +212,21 @@ test('Libro de secretos antiguos ofrece rituales de varias clases y copia con or
  const r=S.copyRitual(D.initialState(p),'augury',{written:true});assert.equal(r.cost,100);assert.equal(r.minutes,240);
  assert.ok(S.grants(r.state.player).some(x=>x.id==='augury'&&x.origin==='feat:eldritch-adept'&&x.ritualOnly));
 });
+test('Ralentizar posterga el efecto de una invocación incluso si gasta el último espacio',()=>{
+ const E=require(path+'fh-dnd-bestiary'),s=P.start(withEnemy(hexer('thief-of-five-fates')),'start-bane',{rollInitiative:false});
+ s.player.warlockEffects={slow:{owner:'enemy',expires:999,save:'wis',dc:99}};
+ s.player.features.capacityUses={'class:slot:2':1};
+ const pending=warlockCast(s,'bane',{random:()=>.5});
+ assert.equal(pending.lastSpell.delayed.roll,11);
+ assert.equal(pending.lastSpell.scene,undefined);
+ assert.equal(pending.actors.enemy.warlockEffects?.bane,undefined);
+ assert.equal(pending.player.features.capacityUses['class:slot:2'],2);
+ const pass=state=>{
+  const n=E.turn(state,{id:'end-'+state.revision,phase:'end',revision:state.revision});
+  return E.turn(n,{id:'start-'+n.revision,phase:'start',revision:n.revision});
+ };
+ const finished=warlockCast(pass(pass(pending)),'bane',{random:()=>0});
+ assert.ok(finished.actors.enemy.warlockEffects.bane);
+ assert.equal(finished.player.features.capacityUses['class:slot:2'],2);
+ assert.equal(finished.player.features.capacityUses['feat:eldritch-adept:bane'],1);
+});

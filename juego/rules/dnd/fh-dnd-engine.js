@@ -494,10 +494,13 @@
     const targets=actorId?mapStrikeTargets(actorId):[];
     syncMapSelect(g.strikes,actions,'Ataque cuerpo a cuerpo');
     syncMapSelect(g.strikeTargets,targets,'Blanco confirmado por el DM');
-    const spells=bestiary.mapSpellOptions(actor);
+    const delayed=actorId&&combat.delayedSpell(state,actorId),due=delayed?.round===t?.round?delayed:null;
+    const spells=bestiary.mapSpellOptions(actor,due);
     syncMapSelect(g.npcSpells,spells.map(x=>({id:x.source+'|'+x.id,label:globalThis.FH_DND_CONTENT_TEXT?.spellNames?.[x.id]||x.id})),'Conjuro de esta criatura');
     const option=spells.find(x=>x.source+'|'+x.id===g.npcSpells.value);
     g.npcSpellPanel.hidden=spells.length===0;
+    const finishing=due?.kind==='creature'&&option?.id===due.spellId&&option?.source===due.source;
+    g.npcCast.textContent=finishing?'Completar conjuro retrasado de criatura':'Resolver conjuro de criatura';
     g.npcCast.disabled=!option||!(option.bonus?combat.bonusActionAvailable(state,actorId):bestiary.ownActionAvailable(state,actorId));
     g.npcAffects.disabled=!option?.saveAbility;
     g.strike.disabled=!actorId||!bestiary.ownActionAvailable(state,actorId)||
@@ -1788,7 +1791,8 @@
   function mapCreatureSpell(panel){
    const t=state.creatureTurns,id=t?.order[t.at],origin=player(),revision=state.revision;
    const [source,spellId]=panel.npcSpells.value.split('|'),actor=mapActor(id);
-   const option=bestiary.mapSpellOptions(actor).find(x=>x.id===spellId&&x.source===source);
+   const pending=id&&combat.delayedSpell(state,id),due=pending?.round===t?.round?pending:null;
+   const option=bestiary.mapSpellOptions(actor,due).find(x=>x.id===spellId&&x.source===source);
    if(!option)return;
    const label=globalThis.FH_DND_CONTENT_TEXT?.spellNames?.[spellId]||spellId;
    const affectsPlayer=!!option.saveAbility&&panel.npcAffects.checked;
@@ -1796,7 +1800,7 @@
    try{
     if(!doc.defaultView?.confirm?.(affectsPlayer?
      label+': el DM confirma componentes, alcance y que el conjuro alcanza a tu personaje. Los demás efectos se resuelven en mesa.':
-     label+': el DM confirma que el conjuro ya se resolvió en mesa y que no queda por tirar una salvación inicial de tu personaje.'))return;
+     label+': el DM confirma que puede lanzarlo. Los efectos de mesa se aplican sólo al completarlo.'))return;
     const onlyPlayer=affectsPlayer&&option.saveAbility==='dex'&&!option.spell.area_of_effect&&participants.shield(state.player)&&
      doc.defaultView?.confirm?.('Maestro de escudos: ¿es tu personaje el único blanco del conjuro?')===true;
     let next=bestiary.mapSpell(state,{id:sessionId+':map-spell:'+(++sequence),revision,actorId:id,source,spellId,affectsPlayer,onlyPlayer},
@@ -1811,6 +1815,10 @@
     if(closed||state.revision!==revision)throw Error();
     const result=commitCreature(next).lastMapSpell;
     panel.npcAffects.checked=false;
+    if(result.delayed){
+     panel.result.textContent=label+': Ralentizar ('+result.delayed.roll+' en el d20). Reserva la acción de su siguiente turno para completarlo.';
+     return;
+    }
     panel.result.textContent=label+' resuelto. '+(result.save?
      (result.save.mageSlayer?'Asesino de magos: ventaja por lanzador a 5 ft o menos. ':'')+
      'Salvación '+result.save.dice.join('/')+' contra CD '+result.save.dc+': '+(result.save.success?'éxito. ':'fallo. ')+
@@ -2007,10 +2015,11 @@
     if(appearance===null||form==='appearance'&&!appearance.trim())return null;
     return {form,appearance:appearance.trim().slice(0,240)};
    };
+   const delayText=d=>'Ralentizar ('+d.roll+' en el d20): vuelve a seleccionar '+(names[d.spellId]||d.spellId)+' y usa la acción del siguiente turno para completarlo.';
    const cast=button('Lanzar magia de dote',()=>{
     const g=selected();if(!g||!components.checked)return 'Primero confirma voz, gestos y materiales requeridos.';
     if(M.advancedInvocation(g.id,g.origin)){
-     const rule=M.controlInvocations[g.id],p=player(),mode=M.invocationCastMode(state.player,g);
+     const rule=M.controlInvocations[g.id],p=player(),mode=M.invocationCastMode(state.player,g,state);
      if(g.pactRequired&&(!mode.pact||!mode.remaining))throw Error('DND_INVOCATION_PACT');
      const rows=['player',...mapIds()].filter(id=>g.id==='speak-with-dead'?id!=='player'&&mapActor(id)?.hp===0:id==='player'||mapActor(id)?.hp>0).flatMap(id=>{
       const to=coords(id),distance=to?participants.distance(p,to):Infinity;
@@ -2055,6 +2064,7 @@
        areaConfirmed,curseMode,curseAbility,point,pointDistance,beast,bodyFits,canSpeak:corpse,...form,...options,
        components:{verbal:true,somatic:true,material:true,materialHand:hand.checked}},{dm:true,random});
       commitCreature(n);if(!state.creatureTurns)time?.action();
+      if(n.lastSpell.delayed)return delayText(n.lastSpell.delayed);
       if(corpse)return 'Puedes hacer cinco preguntas al cadáver durante 10 min. La respuesta la decide el DM.';
       if(g.id==='conjure-elemental'){advanceMinutes(1);return 'Elemental aliado colocado durante hasta una hora. Si pierdes concentración, se vuelve hostil.';}
       if(g.id==='arcane-eye')return 'Ojo arcano colocado. Usa su vista y muévelo hasta 30 ft por acción.';
@@ -2097,6 +2107,7 @@
        components:{verbal:true,somatic:true,material:true,materialHand:hand.checked},description:message?.trim().slice(0,240),point,distance},
        {dm:true,random,chooseTemporaryHp:({current,amount})=>view.confirm('Tienes '+current+' PG temporales. ¿Reemplazar por '+amount+'?')});
       commitCreature(n);if(!n.creatureTurns)time?.action();
+      if(n.lastSpell.delayed)return delayText(n.lastSpell.delayed);
       return g.id==='mage-armor'?'Armadura de sombras: CA '+sheet.effectiveArmorClass(n.player)+' durante hasta 8 h sin armadura.':
        g.id==='false-life'?'PG temporales actuales: '+n.player.temporaryHp+'.':
        g.id==='speak-with-animals'?'Habla bestial: durante 10 min puedes hablar con bestias; el DM responde según lo que sepan.':
@@ -2127,6 +2138,7 @@
      slotLevel:spell.level,innate:g.uses!=null,now:readMinute(),targetId:id,effectId:chosen?.id,distance,weightLb,feet,willing,visible,
      targetConfirmed:true,components:{verbal:true,somatic:true,material:true,materialHand:hand.checked}},{dm:true,random});
     commitCreature(n);if(!state.creatureTurns)time?.action();
+    if(n.lastSpell.delayed)return delayText(n.lastSpell.delayed);
     const x=n.lastSpell.scene;
     if(x.kind==='detect')return 'Detectar magia activo durante hasta 10 min. Pulsa Sentir magia o Leer auras.';
     if(x.kind==='levitate')return x.lifted?name(id)+' queda a '+x.feet+' ft. Al terminar, desciende suavemente.':'El blanco no se eleva'+(x.save?' (superó su salvación de CON).':'.');
@@ -2293,8 +2305,12 @@
     magicTarget.parentElement.hidden=!dispel;
     const lifted=['player',...mapIds(),...props].flatMap(id=>{const v=M.liftInfo(state,id,readMinute());return v?[name(id)+' levita a '+v.feet+' ft']:[];});
     const c=state.player.spellcasting?.concentration;
+    const delayed=combat.delayedSpell(state,'player'),g=selected();
+    const matches=delayed?.kind==='spell'&&g?.id===delayed.spellId&&g?.origin===delayed.origin;
+    const completing=matches&&combat.completingSpell(state,'player',{kind:'spell',spellId:g.id,origin:g.origin});
+    cast.textContent=completing?'Completar magia de dote retrasada':'Lanzar magia de dote';
     const marks=['player',...mapIds()].flatMap(id=>Object.entries((id==='player'?state.player:mapActor(id))?.warlockEffects||{}).map(([spell])=>name(id)+': '+(names[spell]||spell)));
-    readout.textContent=[...(c?.spellId==='detect-magic'&&c.expires>readMinute()?['Detectar magia: '+Math.ceil(c.expires-readMinute())+' min restantes']:[]),...lifted,...marks].join(' · ');
+    readout.textContent=[...(c?.spellId==='detect-magic'&&c.expires>readMinute()?['Detectar magia: '+Math.ceil(c.expires-readMinute())+' min restantes']:[]),...lifted,...marks,...(matches?[delayText(delayed)]:[])].join(' · ');
     raise.hidden=!M.liftInfo(state,target.value,readMinute());hold.hidden=raise.hidden||!!M.propAt(state,target.value);
     moveImage.hidden=!M.invocationIllusion(state.player,'silent-image',readMinute());
     illusion.hidden=moveImage.hidden&&!M.invocationIllusion(state.player,'disguise-self',readMinute());

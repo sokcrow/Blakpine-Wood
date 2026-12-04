@@ -79,3 +79,34 @@ test('Ventaja de Lanzador de guerra sólo para concentración por daño',()=>{
  assert.equal(damaged(a,rand(0)).spellcasting.concentration,null);
  assert.deepEqual(B.savingThrow(p,'con',10,{random:rand(0)}).dice,[1]);
 });
+test('Ralentizar en el PJ: 10 se resuelve; 11 difiere, mantiene recurso único y permite elegir otro blanco',()=>{
+ const s=make();s.player.warlockEffects={slow:{owner:'enemy',expires:999,save:'wis',dc:99}};
+ const target=P.place(B.initialState(s.player),{id:'other',species:'ogre',relation:'ally',position:position(10)},{canOccupy:()=>true}).actors.other;
+ s.actors.other=target;
+ const now=cast(s,'magic-missile',{},{random:rand(.45,0)});
+ assert.equal(now.lastSpell.delayed,undefined);assert.equal(now.lastSpell.events.length,3);
+ const waiting=cast(s,'magic-missile',{},{random:rand(.5)});
+ assert.equal(waiting.lastSpell.delayed.roll,11);assert.equal(waiting.lastSpell.events.length,0);
+ assert.equal(waiting.actors.enemy.hp,s.actors.enemy.hp);
+ assert.equal(waiting.player.features.capacityUses['class:slot:1'],1);
+ assert.throws(()=>cast(waiting,'magic-missile'),/DND_SPELL_UNAVAILABLE/);
+ const turn=pass(pass(waiting));
+ const ended=cast(turn,'magic-missile',{targets:['player']},{random:rand(0)});
+ assert.equal(ended.lastSpell.completedDelay,true);assert.equal(ended.lastSpell.events[0].targetId,'player');
+ assert.equal(ended.player.features.capacityUses['class:slot:1'],1);
+ assert.equal(B.delayedSpell(ended,'player'),null);
+ const wasted=pass(pass(turn));
+ assert.equal(B.delayedSpell(wasted,'player'),null);assert.equal(wasted.player.features.capacityUses['class:slot:1'],1);
+});
+test('Ralentizar en una criatura: alcanza a gastar su último espacio, y elige los blancos sólo al concluir',()=>{
+ const s=pass(make('mage-slayer'));s.actors.enemy.warlockEffects={slow:{owner:'player',expires:999,save:'wis',dc:99}};
+ s.actors.enemy.mapSpellUses={'spellcasting:slot:3':2};
+ const n=npc(s,'fireball',{},{random:rand(.5)});
+ assert.equal(n.lastMapSpell.delayed.roll,11);
+ assert.equal(n.player.hp,s.player.hp);assert.equal(n.actors.enemy.mapSpellUses['spellcasting:slot:3'],3);
+ assert.equal(E.mageSlayerReply(n,'enemy',{origin,canReach,choose:()=>{throw Error('No debe ofrecer una reacción al conjuro pendiente');}}),n);
+ const turn=pass(pass(n)),end=npc(turn,'fireball',{affectsPlayer:true},{random:rand(0,0,...Array(8).fill(0))});
+ assert.equal(end.lastMapSpell.damage,8);
+ assert.equal(end.actors.enemy.mapSpellUses['spellcasting:slot:3'],3);
+ assert.equal(B.delayedSpell(end,'enemy'),null);
+});

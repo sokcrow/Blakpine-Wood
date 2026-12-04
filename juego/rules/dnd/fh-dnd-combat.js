@@ -101,6 +101,25 @@
   return damageTotal(rolls,sides,bonus,{critical,minFace});
  }
  const hasWarlockEffect=(a,id)=>!!a?.warlockEffects?.[id];
+ // El turno propio siguiente siempre cae en la ronda siguiente, incluso con un solo participante.
+ function delayedSpell(state,id){
+  const t=state.creatureTurns,x=t?.delayedSpells?.[id];
+  return x&&['spell','creature'].includes(x.kind)&&typeof x.spellId==='string'&&t.order.includes(id)&&Number.isSafeInteger(x.round)&&x.round>=t.round?x:null;
+ }
+ function delaySpell(state,id,identity,roll){
+  const t=state.creatureTurns,record={...identity,roll,round:t.round+1};
+  t.delayedSpells={...t.delayedSpells,[id]:record};
+  return record;
+ }
+ function clearDelayedSpell(state,id){
+  const t=state.creatureTurns;if(!t?.delayedSpells?.[id])return;
+  delete t.delayedSpells[id];if(!Object.keys(t.delayedSpells).length)delete t.delayedSpells;
+ }
+ function completingSpell(state,id,identity){
+  const t=state.creatureTurns,x=delayedSpell(state,id);
+  return !!(x&&t.active&&t.order[t.at]===id&&x.round===t.round&&Object.entries(identity).every(([k,v])=>x[k]===v));
+ }
+
  const attackPenalty=(actor,roll)=>hasWarlockEffect(actor,'bane')?roll(4):0;
  const curseDamageFrom=(target,id)=>target?.warlockEffects?.['bestow-curse']?.mode==='damage'&&target.warlockEffects['bestow-curse'].owner===id;
  function movementSpeed(actor){
@@ -671,7 +690,7 @@
    damageRolls:[...base,...rolled,...extras],...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(bane?{bane}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,...(overkill!==null?{overkill}:{}),...(drink?{pactNecrotic:necrotic}:{}),...(cursed?{curseNecrotic:curse}:{}),damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
- return Object.freeze({hasWarlockEffect,attackPenalty,curseDamageFrom,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
+ return Object.freeze({hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
   validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });
