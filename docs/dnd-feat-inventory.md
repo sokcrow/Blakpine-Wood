@@ -42,7 +42,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Atacante salvaje (`savage-attacker`) | Repetición opcional del grupo de dados de arma cuerpo a cuerpo y elección del resultado, una vez por turno | Verificada en partida local con criatura de mapa, en ataque propio y de oportunidad. |
 | Centinela (`sentinel`) | Oportunidad al salir incluso tras Destrabarse, velocidad 0 ft tras impacto, y represalia a 5 ft tras un ataque a otro blanco | Verificada en partida local con dos criaturas reales del mapa. La represalia no detiene al atacante. |
 | Tirador de primera (`sharpshooter`) | Largo alcance sin desventaja, ignora cubierta parcial, −5/+10 opcional con arma a distancia competente | Verificada en partida local con dardo a 25 ft y cobertura parcial/total. |
-| Maestro de escudos (`shield-master`) | Ficha y requisitos | Empujón adicional y salvaciones/reacción de escudo en los casos que correspondan. |
+| Maestro de escudos (`shield-master`) | Empujar o derribar después de Atacar; +2 a DES de blanco único y reacción ante medio daño | Verificada en partida local; el DM confirma el efecto para resolverlo. |
 | Hábil (`skilled`) | Tres competencias de habilidad/herramienta | Verificada en 3D local; el DM confirma acceso a la herramienta y decide característica y CD. |
 | Merodeador (`skulker`) | Requisito DES 13 | Esconderse con ocultación ligera, no revelarse al fallar ataque a distancia y visión en luz tenue. |
 | Francotirador de conjuros (`spell-sniper`) | Truco de ataque por clase, alcance numérico duplicado y ataques a distancia ignoran cobertura parcial | Verificada en partida local con Látigo de espinas y Proyectil de fuego. |
@@ -68,7 +68,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Toque sombrío (`shadow-touched`) | +1 mental, Invisibilidad, conjuro adicional y usos | Automatizar invisibilidad, sus condiciones de fin y conjuros complejos. |
 | Experto en habilidades (`skill-expert`) | +1, habilidad y pericia aplicadas a tiradas | Verificada en 3D local: +1, competencia y pericia en una tirada. |
 | Rebanador (`slasher`) | +1 FUE/DES; velocidad −10 ft opcional una vez por turno y desventaja en ataques tras crítico | Verificada en partida local 3D con reducción de velocidad, desventaja en la tirada real y expiración. |
-| Telequinético (`telekinetic`) | +1 mental y grant de Mano de mago | Alcance y componentes propios, empuje/tracción de 5 ft, salvación, geometría y acción adicional. |
+| Telequinético (`telekinetic`) | +1 mental, Mano de mago invisible sin componentes, empuje 5 ft con FUE o fallo voluntario | Verificada en partida local con movimiento forzado y una puerta real del mapa. |
 | Telepático (`telepathic`) | +1 mental, Detectar pensamientos y saldo | Comunicación/idiomas y efecto real; cotejar componentes en uso gratuito frente a espacios. |
 
 ## Guía de Xanathar para todo

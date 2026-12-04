@@ -102,6 +102,84 @@
   next.lastMapGrapple={mode,targetId,success,player,opponent};
   return next;
  }
+ const shield=p=>has(p,'shield-master')&&p.features?.creation?.input?.shield===true&&
+  !p.attacks.find(w=>w.id===p.activeAttackId)?.twoHanded;
+ const kin=p=>p.features?.feats?.find(f=>f.id==='telekinetic')?.spells?.find(s=>s.id==='mage-hand')?.ability;
+ function maneuver(s,id,{mode,from,choice,skill='athletics',willing=false,canSee=()=>false,canMove=()=>false,random=Math.random}={}){
+  const actor=participant(s,id),to=actor?.mapParticipant.position,range=distance(from,to),p=s.player,k=kin(p);
+  const shieldShove=mode==='shield',allowed=shieldShove?5:30;
+  if(!B.validState(s)||!actor?.hp||range<=1e-8||range>allowed+1e-8||!canFight(p)||!['shield','telekinetic'].includes(mode)||
+   !canSee(from,to)||s.creatureTurns&&!B.bonusActionAvailable(s,'player')||
+   (shieldShove?(!shield(p)||!s.creatureTurns?.playerAttacked||!['knock','away'].includes(choice)||
+    !['athletics','acrobatics'].includes(skill)||sizes.indexOf(String(D.monsters[actor.bestiaryId]?.size).toLowerCase())>sizes.indexOf(sizeOfPlayer(p))+1):
+    (!['int','wis','cha'].includes(k)||!['toward','away'].includes(choice))))fail('DND_SHOVE');
+  const n=JSON.parse(JSON.stringify(s)),mover=n.actors[id],t=n.creatureTurns;
+  let total=null,opposing=null,success=false;
+  if(shieldShove){
+   const roll=S.rollD20({...S.testFlags(p,'skill','athletics'),random});
+   total=roll.roll+S.bonus(p,'skill','athletics');
+   if(!canFight(actor))success=true;
+   else{
+    const test=S.rollD20({disadvantage:S.poisoned(actor),random});
+    opposing=test.roll+(D.monsters[actor.bestiaryId]?.proficiencies?.['skill-'+skill]??S.modifier(actor.abilities[S.SKILLS[skill]]));
+    success=total>opposing;
+   }
+  }else{
+   opposing=8+S.proficiency(p.level)+S.modifier(p.abilities[k]);
+   const save=willing?null:B.savingThrow(mover,'str',opposing,{random});
+   total=save?save.roll+save.bonus:null;success=!save||!save.success;
+  }
+  let moved=false,prone=false;
+  if(success){
+   if(choice==='knock'){
+    if(!mover.conditionImmunities?.includes('prone')){mover.conditions=[...new Set([...(mover.conditions||[]),'prone'])];prone=true;}
+   }else{
+    const factor=(choice==='away'?1:-1)*5/range,target={floor:to.floor,x:to.x+(to.x-from.x)*factor,z:to.z+(to.z-from.z)*factor};
+    if(canMove(to,target)===true){mover.mapParticipant.position=target;moved=true;}
+   }
+  }
+  if(t)t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
+  n.revision++;
+  return {state:n,total,opposing,success,moved,prone};
+ }
+ function stand(s,id){
+  const actor=participant(s,id),t=s.creatureTurns,cost=B.movementSpeed(actor)/2;
+  if(!actor?.conditions?.includes('prone')||!t?.active||t.order[t.at]!==id||!canFight(actor)||!cost||
+   t.practiceStopped||cost+(t.practiceMovedFt||0)>B.movementSpeed(actor))fail('DND_STAND');
+  const n=JSON.parse(JSON.stringify(s));
+  n.actors[id].conditions=n.actors[id].conditions.filter(c=>c!=='prone');
+  n.creatureTurns.practiceMovedFt=(t.practiceMovedFt||0)+cost;n.revision++;return n;
+ }
+ function shieldCheck(s,{dc,amount,type,onlyYou=false,half=false,random=Math.random,chooseReaction}={}){
+  if(!B.validState(s)||!shield(s.player)||s.player.hp<=0||!Number.isInteger(dc)||dc<1||dc>30||
+   !Number.isInteger(amount)||amount<0||amount>1000)fail('DND_SHIELD');
+  const n=JSON.parse(JSON.stringify(s)),bonusModifier=onlyYou?2:0;
+  const save=B.savingThrow(n.player,'dex',dc,{random,bonusModifier});
+  let damage=save.success?(half?Math.floor(amount/2):0):amount;
+  const blocked=save.success&&half&&damage>0&&E.canReact(n,'player')&&chooseReaction?.()===true;
+  if(blocked){n.creatureTurns.reactionsUsed=[...(n.creatureTurns.reactionsUsed||[]),'player'];damage=0;}
+  const result=B.resolveDamage(n.player,[{type,amount:damage}],{random});
+  B.copyDamageResult(n.player,result);n.revision++;
+  return {state:n,save,extra:bonusModifier,blocked,damage:result.damage};
+ }
+ function handRange(p){if(!kin(p))return 0;return [p.spellcasting?.spells,p.features?.race?.spells,p.features?.background?.spells,
+  ...(p.features?.feats||[]).filter(f=>f.id!=='telekinetic').map(f=>f.spells)].some(list=>list?.some(s=>s.id==='mage-hand'))?60:30;}
+ function activeHand(s,from,now){
+  const h=s.mageHand;
+  return h&&Number.isFinite(now)&&h.expires>now&&distance(from,h.position)<=handRange(s.player)+1e-8?h:null;
+ }
+ function handAction(s,{mode,from,to,now,clear=()=>false}={}){
+  const range=handRange(s.player),h=activeHand(s,from,now);
+  if(!B.validState(s)||!range||!Number.isFinite(now)||!canFight(s.player)||!['cast','move','use'].includes(mode)||
+   s.creatureTurns&&!E.ownActionAvailable(s,'player')||mode!=='cast'&&!h||
+   mode!=='use'&&(distance(from,to)>range+1e-8||!clear(mode==='cast'?from:h.position,to)||
+    mode==='move'&&distance(h.position,to)>30+1e-8))fail('DND_MAGE_HAND');
+  const n=JSON.parse(JSON.stringify(s));
+  if(mode==='cast')n.mageHand={position:pos(to),expires:now+1,invisible:true};
+  if(mode==='move')n.mageHand.position=pos(to);
+  if(n.creatureTurns)n.creatureTurns.actionsUsed=[...(n.creatureTurns.actionsUsed||[]),'player'];
+  n.revision++;return n;
+ }
  const healerUses=s=>Number.isSafeInteger(s.healerKitUses)&&s.healerKitUses>=0?s.healerKitUses:0;
  function buyKit(s,{approved=false}={}){
   if(!B.validState(s)||!has(s.player,'healer')||!approved||s.creatureTurns||!canFight(s.player)||healerUses(s)>99990)fail('DND_HEALER');
@@ -135,5 +213,5 @@
   if(!B.validState(s)||!has(s.player,'healer')||s.creatureTurns||!participant(s,id)?.hp)fail('DND_HEALER');
   const n=JSON.parse(JSON.stringify(s));delete n.actors[id].healerTreated;n.revision++;return n;
  }
- return Object.freeze({healerUses,buyKit,useKit,recoverTreatment,relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
+ return Object.freeze({shield,kin,maneuver,stand,shieldCheck,handRange,activeHand,handAction,healerUses,buyKit,useKit,recoverTreatment,relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
 });

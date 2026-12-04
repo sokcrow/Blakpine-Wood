@@ -192,7 +192,7 @@
    if(target.type==='creature'){
     const actual=creatureFor(target.id),weapon=state.player.attacks.find(a=>a.id===state.player.activeAttackId);
     const ranged=sheet.rangedAttack(weapon)&&!!mapActor(target.id);
-    return {actor:state.player,target:{...actual,attackCover:actual.mapParticipant?.cover||'none',
+    return {actor:state.player,target:{...actual,attackCover:actual.mapParticipant?.cover||'none',attackDistance:targetDistance(target.id,player()),
      rangedBeyondNormal:ranged&&targetDistance(target.id,player())>weapon.rangeFt+1e-8,mapRangedDisadvantage:ranged&&adjacentHostile()}};
    }
    // Sólo blanco indestructible de entrenamiento; usa CA 10 para las tiradas.
@@ -363,7 +363,7 @@
      targetFeedback.update(id&&canTarget(id,player(),activeMeleeReach())?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
     return;
    }
-   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();hud.healerPanel?.update();
+   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();hud.healerPanel?.update();hud.shovePanel?.update();
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
    hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'')+(state.creatureTurns?.surprised?.includes('player')?' · Sorprendido':'');
@@ -445,6 +445,7 @@
     if(g.order.textContent!==textInitiative)g.order.textContent=textInitiative;
     const moving=!closed&&t?.active&&actor?.mapParticipant&&actor.hp>0&&!t.practiceStopped&&combat.movementSpeed(actor)>(t.practiceMovedFt||0)+1e-7;
     g.near.disabled=g.away.disabled=!moving;
+    g.stand.hidden=!actor?.conditions?.includes('prone');g.stand.disabled=!moving;
     g.disengage.disabled=!moving||!bestiary.ownActionAvailable(state,t.order[t.at]);
     const actorId=actor?.mapParticipant?.instanceId;
     const effects=actor?.mapParticipant?'Velocidad: '+(t?.practiceStopped&&t.active?0:combat.movementSpeed(actor))+' ft'+(actor.slasher?.disadvantage?' · Desventaja en ataques':'')+
@@ -508,7 +509,7 @@
     const t=state.creatureTurns;
     if(combat.isBonusWeaponAttack(intent.attackMode))t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
     else{
-     t.actionsUsed=[...(t.actionsUsed||[]),'player'];
+     t.actionsUsed=[...(t.actionsUsed||[]),'player'];t.playerAttacked=true;
      const weapon=combat.polearmBonusWeapon(state.player);
      if(weapon)t.polearmPrimary=weapon;else delete t.polearmPrimary;
      if(combat.grantsGreatWeaponFollowup(state.player,state,result))t.greatWeaponFollowup=true;
@@ -706,6 +707,130 @@
    const playerTarget=targetId==='player',visible=playerTarget&&!dmUnseen&&!state.player.conditions?.includes('blinded')&&
     !actor.conditions?.includes('invisible')&&teleportWorld.canSee(to,from)===true;
    return {melee:true,distanceFt,targetSeesAttacker:visible,unseenAttacker:playerTarget&&!visible};
+  }
+  function expireMageHand(){
+   if(state.mageHand&&participants&&!participants.activeHand(state,player(),readMinute())){
+    delete state.mageHand;state.revision++;try{save();}catch{}
+   }
+  }
+  function mountShoveFeats(host){
+   const useShield=state.player.features?.feats?.some(f=>f.id==='shield-master'),useMind=participants?.handRange(state.player)>0;
+   if(!time||!participants||!teleportWorld||!(useShield||useMind))return null;
+   const el=(tag,txt='')=>{const n=doc.createElement(tag);n.textContent=txt;return n;};
+   const panel=el('details');panel.className='dnd-sheet-details dnd-shove-feats';
+   panel.append(el('summary',useShield&&useMind?'Maestro de escudos y Telequinético':useShield?'Maestro de escudos':'Telequinético'));
+   const feedback=el('p');feedback.setAttribute('role','status');
+   const placeField=(name,input)=>{
+    const label=el('label');input.setAttribute('aria-label',name);label.append(el('span',name+' '),input);panel.append(label,el('br'));return input;
+   };
+   const picker=(name,items)=>{const select=el('select');syncMapSelect(select,items.map(([id,label])=>({id,label})),name);return placeField(name,select);};
+   const toggle=name=>{const e=el('input');e.type='checkbox';return placeField(name,e);};
+   const number=(name,value,max)=>{const e=el('input');e.type='number';e.min='0';e.max=String(max);e.value=String(value);return placeField(name,e);};
+   const button=(name,run)=>{const b=el('button',name);b.type='button';b.onclick=()=>{
+    try{feedback.textContent=run()||'';}catch{feedback.textContent='No se aplicó. Revisa alcance, requisitos y acciones disponibles.';}
+   };panel.append(b);return b;};
+   const targets=picker('Blanco del empujón',[]);
+   let shieldPush=null,mentalPush=null,defend=null,cast=null,move=null,moveDoor=null,doors=null,doorButton=null,handStatus=null;
+   const push=(mode,choice,skill,willing)=>{
+    const id=targets.value,source=player(),plan=participants.maneuver(state,id,{mode,choice,skill,willing,from:source,random,
+     canSee:(a,b)=>mode==='shield'?practiceMap?.canTraverse(a,b,'touch')===true:teleportWorld.canSee(a,b),
+     canMove:(a,b)=>Math.hypot(source.x-b.x,source.z-b.z)>=.62&&!mapPositionOccupied(id,b,a)&&practiceMap?.canTraverse(a,b,'forced')===true
+    });
+    commitCreature(plan.state);time.action();
+    const score=mode==='telekinetic'?(willing?'El blanco falla voluntariamente. ':'FUE '+plan.total+' contra CD '+plan.opposing+'. '):
+     (plan.opposing===null?'':'Atletismo '+plan.total+' contra '+plan.opposing+'. ');
+    return score+(plan.prone?'La criatura queda Derribada.':plan.moved?'La criatura se movió 5 ft, sin provocar oportunidad.':plan.success?'La criatura no cambió de posición.':'La criatura resiste.');
+   };
+   if(useShield){
+    const mode=picker('Embestida con escudo',[['away','Alejar 5 ft'],['knock','Derribar']]);
+    const skill=picker('Prueba que elige el blanco',[['athletics','Atletismo'],['acrobatics','Acrobacias']]);
+    mode.value='away';skill.value='athletics';
+    shieldPush=button('Empujar con escudo (acción adicional)',()=>push('shield',mode.value,skill.value,false));
+    panel.append(el('p','Salvación de DES contra un efecto de mesa confirmado por el DM.'));
+    const dc=number('CD de la salvación de DES',14,30),damage=number('Daño antes de la salvación',10,1000);
+    const types=picker('Tipo de daño del efecto',[['fire','Fuego'],['acid','Ácido'],['cold','Frío'],['lightning','Rayo'],
+     ['thunder','Trueno'],['force','Fuerza'],['piercing','Perforante'],['bludgeoning','Contundente'],
+     ['slashing','Cortante'],['poison','Veneno'],['necrotic','Necrótico'],['psychic','Psíquico'],['radiant','Radiante']]);
+    types.value='fire';
+    const only=toggle('El efecto me tiene como único blanco'),half=toggle('Si salvo, recibo la mitad del daño');
+    defend=button('Resolver salvación con escudo',()=>{
+     const plan=participants.shieldCheck(state,{dc:Number(dc.value),amount:Number(damage.value),type:types.value,onlyYou:only.checked,half:half.checked,
+      random,chooseReaction:()=>doc.defaultView?.confirm?.('Maestro de escudos: ¿Gastar la reacción para no recibir el medio daño?')===true});
+     commitCreature(plan.state);
+     return 'DES '+(plan.save.roll+plan.save.bonus)+(plan.extra?' (incluye +2 del escudo)':'')+' contra CD '+plan.save.dc+
+      (plan.save.success?': éxito. ':': fallo. ')+(plan.blocked?'Reacción: ':'')+plan.damage+' PG de daño.';
+    });
+   }
+   if(useMind){
+    const direction=picker('Dirección telequinética',[['away','Alejar 5 ft'],['toward','Acercar 5 ft']]);
+    direction.value='away';
+    const willing=toggle('El blanco elige fallar la salvación de FUE');
+    mentalPush=button('Empujar con Telequinético (acción adicional)',()=>push('telekinetic',direction.value,null,willing.checked));
+    handStatus=el('p');handStatus.className='dnd-hand-status';panel.append(handStatus);
+    const openHand=(mode,interact=false)=>{
+     globalThis.FHPlayerMenu?.close?.(false);closeFeyPicker?.();
+     const revision=state.revision;
+     closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,readPlayer,to=>{
+      if(closed||state.revision!==revision)return 'La partida cambió; vuelve a intentarlo.';
+      try{
+       const next=participants.handAction(state,{mode,from:player(),to,now:readMinute(),
+        clear:(a,b)=>practiceMap?.canTraverse(a,b,'spell')===true});
+       let door=null;
+       if(interact){
+        const choices=teleportWorld.handDoors?.(to)||[];
+        if(!choices.length)return 'No hay una puerta desbloqueada al alcance de la mano en ese punto.';
+        if(choices.length===1)door=choices[0];
+        else{
+         const answer=doc.defaultView?.prompt?.('Puerta a accionar:\n'+choices.map((d,i)=>(i+1)+' · '+d.label).join('\n'),'')?.trim();
+         door=/^\d+$/.test(answer||'')?choices[Number(answer)-1]:null;
+         if(!door)return 'No elegiste la puerta.';
+        }
+       }
+       commitCreature(next);
+       if(door&&!teleportWorld.handDoor?.(to,door.id))throw Error();
+       time.action();
+       feedback.textContent=door?(door.open?'La mano se desplazó y cerró la puerta.':'La mano se desplazó y abrió la puerta.'):
+        mode==='cast'?'Mano de mago invisible invocada, sin componentes.':'Mano de mago desplazada.';
+       return null;
+      }catch{return 'No es posible llegar: revisa la distancia, el paso libre y la acción.';}
+     },{title:'Punto de Mano de mago',prompt:'Elige un punto libre. Alcance desde ti: '+participants.handRange(state.player)+' ft; cada movimiento hasta 30 ft.',
+      cancelLabel:'Cancelar Mano de mago',quickDistances:[5,25,30,...(participants.handRange(state.player)===60?[40]:[])]});
+    };
+    cast=button('Invocar Mano de mago invisible',()=>openHand('cast'));
+    move=button('Mover Mano de mago',()=>openHand('move'));
+    moveDoor=button('Mover la mano y accionar una puerta',()=>openHand('move',true));
+    doors=picker('Puerta desbloqueada cerca de la mano',[]);
+    doorButton=button('Abrir o cerrar con Mano de mago',()=>{
+     const hand=participants.activeHand(state,player(),readMinute()),d=teleportWorld.handDoors?.(hand?.position)?.find(x=>x.id===doors.value);
+     if(!d)throw Error();
+     const next=participants.handAction(state,{mode:'use',from:player(),now:readMinute()});
+     commitCreature(next);
+     if(!teleportWorld.handDoor?.(hand.position,d.id))throw Error();
+     time.action();return d.open?'La mano cerró la puerta.':'La mano abrió la puerta.';
+    });
+    const objects=toggle('El DM confirma un objeto de hasta 10 lb (sin activar objetos mágicos) en el punto de la mano');
+    button('Manipular un objeto de mesa con Mano de mago',()=>{
+     if(!objects.checked)throw Error();
+     commitCreature(participants.handAction(state,{mode:'use',from:player(),now:readMinute()}));
+     time.action();objects.checked=false;return 'Se gastó la acción. El DM resuelve qué sucede con el objeto.';
+    });
+   }
+   panel.append(feedback);host.append(panel);
+   return {update(){
+    syncMapSelect(targets,mapIds().map(readTarget).filter(Boolean),'Elige una criatura');
+    if(shieldPush){shieldPush.disabled=!participants.shield(state.player)||!state.creatureTurns?.playerAttacked||!combat.bonusActionAvailable(state,'player');defend.disabled=!participants.shield(state.player);}
+    if(mentalPush){
+     const h=participants.activeHand(state,player(),readMinute()),cap=participants.handRange(state.player);
+     mentalPush.disabled=!!state.creatureTurns&&!combat.bonusActionAvailable(state,'player');
+     cast.disabled=!!state.creatureTurns&&!bestiary.ownActionAvailable(state,'player');
+     move.disabled=moveDoor.disabled=!h||cast.disabled;
+     const text='Mano de mago: '+(h?'activa e invisible':'sin invocar')+' · alcance '+cap+' ft.';
+     if(handStatus.textContent!==text)handStatus.textContent=text;
+     const eligible=h?teleportWorld.handDoors?.(h.position)||[]:[];
+     syncMapSelect(doors,eligible,'Elige puerta');
+     doorButton.disabled=move.disabled||!eligible.length;
+    }
+   }};
   }
   function recordPoison(id,poison){state.lastPoison={id,...poison};}
   function expireExplorationPoison(){
@@ -914,7 +1039,7 @@
     const t=state.creatureTurns,id=t?.order[t.at],actor=mapActor(id),from=actor?.mapParticipant.position,origin=player(),revision=state.revision;
     if(closed||!from||!practiceMap||origin.inactive||origin.sleeping||origin.inElevator)throw Error();
     const x=from.x-origin.x,z=from.z-origin.z,length=Math.hypot(x,z),
-     step=Math.min(1.524,Math.max(0,combat.movementSpeed(actor)-(t.practiceMovedFt||0))*.3048,
+     step=Math.min(1.524,Math.max(0,combat.movementSpeed(actor)-(t.practiceMovedFt||0))*.3048/(actor.conditions?.includes('prone')?2:1),
       direction>0?Infinity:length-.77);
     if(step<=1e-7||length<=1e-7)throw Error();
     const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
@@ -1225,9 +1350,10 @@
     const initiative=control('Tirar iniciativa y empezar combate',()=>{
      try{startMapEncounter(true);}catch{result.textContent='Coloca una criatura con PG antes de empezar.';}
     });
-    details.append(drop,field('El DM confirma que mi personaje no detectó la emboscada',surprise),initiative,order,near,away,disengage,effects,field('Ataque de la criatura del turno',strikes),
+    const stand=control('Levantar criatura derribada',()=>{try{commitCreature(participants.stand(state,state.creatureTurns.order[state.creatureTurns.at]));result.textContent='Se levantó usando la mitad de su velocidad.';}catch{result.textContent='No puede levantarse en este turno.';}});
+    details.append(drop,stand,field('El DM confirma que mi personaje no detectó la emboscada',surprise),initiative,order,near,away,disengage,effects,field('Ataque de la criatura del turno',strikes),
      field('Blanco del ataque de criatura',strikeTargets),field('El DM confirma que mi personaje no ve a este atacante',unseen),strike,result);sidebar.append(details);
-    mapEncounter={turn,place,grab,pin,bonus,drop,near,away,disengage,effects,strikes,strikeTargets,strike,result,surprise,unseen,initiative,order};
+    mapEncounter={turn,place,grab,pin,bonus,drop,near,away,disengage,effects,strikes,strikeTargets,strike,result,surprise,unseen,initiative,order,stand};
    }
 
    let grapple=null;
@@ -1297,7 +1423,7 @@
    globalThis.FHDndCiphers?.mount({document:doc,host:sidebar,actor:state.player,authorId:playerId,random});
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
-   const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar);
+   const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
     const glossary=make('details','dnd-glossary');glossary.append(make('summary','',glossaryText.glossary));
@@ -1319,11 +1445,11 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,healerPanel,grapple,claws,fey,feyBalance,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,healerPanel,shovePanel,grapple,claws,fey,feyBalance,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
-   tick(){if(!closed){expireExplorationPoison();syncMapGrapple();updateHud();}},
+   tick(){if(!closed){expireExplorationPoison();expireMageHand();syncMapGrapple();updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
    canMove:()=>!closed&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player'),occupied,
    canReact:id=>!closed&&bestiary.canReact(state,id),
