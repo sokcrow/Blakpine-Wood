@@ -27,6 +27,8 @@
 | Agilidad de los bajitos | +1 FUE/DES, +5 ft, competencia en Acrobacias o Atletismo y ventaja al usar cualquiera de las dos para zafarse. El agarre reduce la velocidad a 0 ft; un empate no suelta al personaje y el intento gasta la acción en Rondas. |
 | Apresador | Requiere FUE 13; ventaja al atacar a una criatura que mantienes agarrada, y un intento enfrentado que deja Apresado a ambos. Soltar termina la inmovilización. |
 | Luchador de taberna | +1 FUE/CON, daño base desarmado de 1–4 y competencia con objetos improvisados; un impacto desarmado o improvisado habilita el agarre como acción adicional contra ese mismo blanco en tu turno. |
+| Atacante salvaje | En ataques cuerpo a cuerpo con arma y oportunidades de la partida local, permite repetir el grupo de dados y elegir entre ambas tiradas. Una vez por turno; no altera el modificador ni los dados ajenos al arma. |
+| Perforador | +1 FUE/DES; un crítico perforante añade un dado tirado, además del máximo base y los dados del crítico. Una vez por turno eliges un dado y conservas su nueva cara. Probado con estoque y Látigo de espinas contra una criatura del mapa que pierde PG reales. |
 
 Pruebas de Dureza, Resistente y Experto en habilidades: [partida local 3D](../tests/dnd-passive-feats-3d-browser.cjs), escritorio 1280×720 y táctil horizontal emulado 844×390. Reglas de [D&D Beyond, entradas Legacy](https://www.dndbeyond.com/feats).
 
@@ -44,4 +46,6 @@ Fortaleza enana y Agilidad de los bajitos: [prueba en partida 3D local](../tests
 
 Apresador y Luchador de taberna: [prueba de criaturas colocadas en partida 3D local](../tests/dnd-map-grapples-3d-browser.cjs), escritorio 1280×720 y horizontal táctil emulado 844×390. Las criaturas conservan PG, posición y relación; los turnos son dirigidos por el DM, sin IA nueva. El maniquí sigue siendo un blanco indestructible independiente.
 
-**Piso confirmado: 23 de 72.** Las otras 49 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.
+Atacante salvaje y Perforador: [prueba de daño y reacciones en partida 3D](../tests/dnd-map-damage-feats-3d-browser.cjs), escritorio 1280×720 y horizontal táctil emulado 844×390. El DM dirige el paso de la criatura del turno; al salir del alcance sólo provoca una criatura hostil que se mueve por sí misma y que puedes ver. Los empujes, la teletransportación y las criaturas neutrales no disparan esa reacción. El arrastre opcional de Látigo de espinas sigue siendo de mesa; se resuelve su impacto mágico y los PG en el mapa. [Sage Advice 2014: Atacante salvaje](https://www.dndbeyond.com/sources/dnd/sac/sage-advice-compendium#SavageAttacker).
+
+**Piso confirmado: 25 de 72.** Las otras 47 se mantienen pendientes de algún efecto, de integrarlo en su recorrido real o de la prueba final. Consultar la columna «Pendiente o alcance» del inventario antes de marcar otra; no inferir que una dote sin certificación carece de implementación.

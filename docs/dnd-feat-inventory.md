@@ -39,7 +39,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Maestro de armas de asta (`polearm-master`) | Oportunidad al entrar en alcance; golpe de acción adicional con el extremo del arma (1d4 contundente) tras Atacar con arma compatible, en práctica 3D | Conexión a enemigos de campaña. |
 | Resistente (`resilient`) | +1 y competencia de la salvación elegida | Verificada en 3D local: +1 al atributo y bono en la salvación elegida. |
 | Lanzador ritual (`ritual-caster`) | Clase y dos rituales iniciales con acceso ritual | Copiar rituales válidos, límites de nivel, coste/tiempo y resolución compleja. |
-| Atacante salvaje (`savage-attacker`) | Repetición opcional del grupo de dados de arma cuerpo a cuerpo y elección del resultado, una vez por turno en práctica 3D | Integración de campaña. |
+| Atacante salvaje (`savage-attacker`) | Repetición opcional del grupo de dados de arma cuerpo a cuerpo y elección del resultado, una vez por turno | Verificada en partida local con criatura de mapa, en ataque propio y de oportunidad. |
 | Centinela (`sentinel`) | En la práctica 3D: oportunidad al salir, incluso tras Destrabarse; un impacto detiene el movimiento | Reacción cuando una criatura cercana ataca a otro objetivo y conexión a enemigos de campaña. |
 | Tirador de primera (`sharpshooter`) | Ficha y requisitos | Cobertura, largo alcance y opción −5/+10 con arma a distancia competente. |
 | Maestro de escudos (`shield-master`) | Ficha y requisitos | Empujón adicional y salvaciones/reacción de escudo en los casos que correspondan. |
@@ -63,7 +63,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Iniciado en combate (`fighting-initiate`) | Selección y estilos Defensa, Tiro con arco, Duelista y modificador de dos armas | Efectos de los demás estilos, maniobra de Técnica superior y sustitución. |
 | Artillero (`gunner`) | +1 DES e indicador de armas de fuego | Armas de fuego y competencia/carga/proximidad en modo autorizado. |
 | Adepto de la metamagia (`metamagic-adept`) | Dos opciones y dos puntos reservados | Opción de lanzamiento y coste/efecto de cada metamagia; sustitución válida. |
-| Perforador (`piercer`) | En el ataque de arma: dado adicional en crítico perforante; repetición opcional una vez por turno en Rondas y en ataques de oportunidad de práctica | Extender el mismo efecto a otros ataques perforantes cuando estén conectados, sin marcar conjuros manuales como listos. |
+| Perforador (`piercer`) | +1 FUE/DES, dado perforante adicional en crítico y elección de un dado al impactar, una vez por turno | Verificada en partida local con ataques de arma, oportunidad y Látigo de espinas; el arrastre opcional del conjuro no se automatiza. |
 | Envenenador (`poisoner`) | Competencia y veneno tirado atraviesa resistencia | Crafteo, consumir dosis, aplicar con acción adicional, caducidad y estado Envenenado. |
 | Toque sombrío (`shadow-touched`) | +1 mental, Invisibilidad, conjuro adicional y usos | Automatizar invisibilidad, sus condiciones de fin y conjuros complejos. |
 | Experto en habilidades (`skill-expert`) | +1, habilidad y pericia aplicadas a tiradas | Verificada en 3D local: +1, competencia y pericia en una tirada. |

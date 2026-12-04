@@ -413,6 +413,10 @@
     g.place.disabled=closed||!!state.creatureTurns;
     for(const mode of ['grab','pin','bonus'])g[mode].disabled=!selected||!participants.check(state,id,p,mode);
     g.drop.disabled=!state.player.grappleLink;
+    const t=state.creatureTurns,actor=state.actors[t?.order[t.at]];
+    const moving=!closed&&t?.active&&actor?.mapParticipant&&actor.hp>0&&!t.practiceStopped&&combat.movementSpeed(actor)>(t.practiceMovedFt||0)+1e-7;
+    g.near.disabled=g.away.disabled=!moving;
+    g.disengage.disabled=!moving||!bestiary.ownActionAvailable(state,t.order[t.at]);
    }
    const polearm=!!combat.polearmBonusWeapon(state.player);
    hud.polearm.hidden=!polearm;hud.polearm.style.display=polearm?'':'none';
@@ -501,8 +505,12 @@
     'Atacante salvaje: original '+first+' | nueva tirada '+sum(rolled)+'. Acepta para usar la nueva; cancela para conservar la original.';
    return doc?.defaultView?.confirm?.(message)===true;
   }
-  function choosePiercer({value,sides}){
-   return doc?.defaultView?.confirm?.('¿Usar Perforador y volver a tirar el '+value+' (d'+sides+')? Se usa el nuevo resultado aunque sea menor.')===true;
+  function choosePiercer({value,sides,rolled}){
+   const view=doc?.defaultView;
+   if(rolled.length===1)return view?.confirm?.('¿Usar Perforador y volver a tirar el '+value+' (d'+sides+')? Se usa el nuevo resultado aunque sea menor.')===true;
+   const choice=view?.prompt?.('Usar Perforador: elige un dado para volverlo a tirar. Se usa el nuevo resultado aunque sea menor.\n'+
+    rolled.map((face,i)=>(i+1)+' · '+face+' (d'+sides+')').join('\n'),'')?.trim();
+   return /^\d+$/.test(choice||'')?Number(choice)-1:null;
   }
   function playerAttack(targetId,followup){
    if(closed)return null;
@@ -591,6 +599,32 @@
     choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: la criatura entra en tu alcance. ':sentinel?'Centinela: la criatura sale de tu alcance. ':'La criatura sale de tu alcance. ')+'¿Gastar tu reacción en un ataque de oportunidad?')
    });
    if(!closed&&state.revision===revision)commitCreature(next);
+  }
+  function stepMapCreature(direction,disengage,result){
+   try{
+    const t=state.creatureTurns,id=t?.order[t.at],actor=mapActor(id),from=actor?.mapParticipant.position,origin=player(),revision=state.revision;
+    if(closed||!from||!practiceMap||origin.inactive||origin.sleeping||origin.inElevator)throw Error();
+    const x=from.x-origin.x,z=from.z-origin.z,length=Math.hypot(x,z),
+     step=Math.min(1.524,Math.max(0,combat.movementSpeed(actor)-(t.practiceMovedFt||0))*.3048,
+      direction>0?Infinity:length-.77);
+    if(step<=1e-7||length<=1e-7)throw Error();
+    const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
+    const occupied=(b,a=b)=>mapIds().some(k=>{
+     const other=state.actors[k],p=other.mapParticipant.position;
+     if(k===id||other.hp<=0||p.floor!==b.floor)return false;
+     const dx=b.x-a.x,dz=b.z-a.z,span=dx*dx+dz*dz,f=span?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/span)):0;
+     return Math.hypot(p.x-a.x-f*dx,p.z-a.z-f*dz)<.762-1e-8;
+    });
+    const next=bestiary.moveCreature(state,{actorId:id,to,movement:'walk',disengage,revision,id:sessionId+':map-move:'+(++sequence)},{
+     origin,canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),canSee:teleportWorld.canSee,
+     choose:({kind})=>doc.defaultView?.confirm?.('La criatura '+(kind==='entry'?'entra en':'sale de')+' tu alcance. ¿Gastar tu reacción en un ataque de oportunidad?'),
+     random,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
+    });
+    if(closed||state.revision!==revision)throw Error();
+    const move=commitCreature(next).lastOpportunity;
+    result.textContent=(disengage?'La criatura se destrabó. ':'')+'Criatura: '+move.hp+'/'+actor.maxHp+' PG.'+
+     (move.attack?(move.attack.hit?' Reacción: impacto, '+move.attack.damage+' PG.':' Reacción: fallo.'):'');
+   }catch{result.textContent='La criatura no puede dar ese paso. Revisa el turno, la velocidad y los obstáculos.';}
   }
   function advancePractice(){
    if(!practiceActor()||!state.creatureTurns?.active)return;
@@ -856,8 +890,11 @@
      field('El DM confirma una mano libre',free),field('Defensa de la criatura',oppose),grab);
     if(state.player.features?.feats?.some(f=>f.id==='grappler'))details.append(pin);
     if(state.player.features?.feats?.some(f=>f.id==='tavern-brawler'))details.append(bonus);
-    details.append(drop,result);sidebar.append(details);
-    mapEncounter={turn,place,grab,pin,bonus,drop};
+    const near=control('Acercar criatura del turno',()=>stepMapCreature(-1,false,result)),
+     away=control('Alejar criatura del turno',()=>stepMapCreature(1,false,result)),
+     disengage=control('Destrabarse y alejar criatura del turno',()=>stepMapCreature(1,true,result));
+    details.append(drop,near,away,disengage,result);sidebar.append(details);
+    mapEncounter={turn,place,grab,pin,bonus,drop,near,away,disengage};
    }
 
    let grapple=null;
@@ -925,7 +962,7 @@
    }
    globalThis.FHDndSceneFeats?.mount({document:doc,host:sidebar,readActor:()=>state.player,authorId:playerId,random});
    globalThis.FHDndCiphers?.mount({document:doc,host:sidebar,actor:state.player,authorId:playerId,random});
-   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false})||(()=>{});
+   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,choosePiercer,canWhip:id=>{const target=readTarget(id),origin=player();return !!target&&canTarget(id,origin,30)&&teleportWorld?.canSee?.(origin,target)===true;}})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){

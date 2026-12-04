@@ -13,7 +13,7 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    return r.abort();
   });
   let dialogs=0;
-  page.on('dialog',async d=>{assert.match(d.message(),/Usar Perforador/);dialogs++;await (dialogs===1?d.dismiss():d.accept());});
+  page.on('dialog',async d=>{assert.match(d.message(),/Usar Perforador/);dialogs++;await (dialogs===1?d.dismiss():d.accept("2"));});
   await page.addInitScript(mobile=>{
    localStorage.setItem('fh_editor_help_seen_v2','1');const random=Math.random;
    if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));

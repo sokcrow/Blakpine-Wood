@@ -49,3 +49,21 @@ test('Taberna concede dado de 4, competencia improvisada y agarre solo tras impa
  a.equal(next.lastMapGrapple.success,true);a.deepEqual(next.creatureTurns.bonusActionsUsed,['player']);
  a.equal(M.check(next,'enemy',position,'bonus'),false);
 });
+test('Las reacciones de mapa solo ocurren al cruzar alcance con movimiento propio de una hostil visible',()=>{
+ const p=S.createPilot(),destination={...other,z:other.z+1.524};
+ for(const test of [{relation:'hostile'},{relation:'ally'},{relation:'neutral'},{relation:'hostile',movement:'forced'},
+  {relation:'hostile',movement:'teleport'},{relation:'hostile',disengage:true},{relation:'hostile',visible:false}]){
+  const {relation,movement='walk',visible=true,disengage=false}=test;
+  const placed=M.place(B.initialState(p),{id:'enemy',species:'ogre',relation,position:other},world);
+  const starts=M.start(placed,'start');
+  const ended=E.turn(starts,{phase:'end',revision:starts.revision,id:'end'});
+  const s=E.turn(ended,{phase:'start',revision:ended.revision,id:'foe'});
+  let offered=0;
+  const moved=E.moveCreature(s,{actorId:'enemy',to:destination,movement,disengage,revision:s.revision,id:'move'},
+   {origin:position,canTraverse:()=>true,canSee:()=>visible,choose:()=>{offered++;return true;},random:()=>.85});
+  a.equal(offered,+(relation==='hostile'&&movement==='walk'&&!disengage&&visible));
+  a.equal(moved.actors.enemy.hp<s.actors.enemy.hp,offered===1);
+  a.deepEqual(moved.actors.enemy.mapParticipant.position,destination);
+  a.deepEqual(s.actors.enemy.mapParticipant.position,other);
+ }
+});

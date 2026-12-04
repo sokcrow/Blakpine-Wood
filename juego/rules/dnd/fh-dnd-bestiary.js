@@ -146,8 +146,9 @@
   next.actors[id].opportunityPractice={position:{floor:where.floor,x:where.x,z:where.z},attitude:'hostile'};
   return next;
  }
- function movePracticeCreature(state,request,{origin,canTraverse,canSee,choose,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied,random=Math.random}={}){
-  const t=state.creatureTurns,actor=state.actors?.[request.actorId],from=actor?.opportunityPractice?.position,to=request.to;
+ function moveCreature(state,request,{origin,canTraverse,canSee,choose,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied,random=Math.random}={}){
+  const t=state.creatureTurns,actor=state.actors?.[request.actorId],marker=actor?.mapParticipant?.version===1?'mapParticipant':'opportunityPractice',
+   from=actor?.[marker]?.position,to=request.to;
   if(!validEvent(state,request)||!t?.active||t.order[t.at]!==request.actorId||!canAct(actor)||
    !position(origin)||!position(from)||!position(to)||from.floor!==to.floor||origin.floor!==from.floor||
    !['walk','forced','teleport'].includes(request.movement)||typeof canTraverse!=='function'||typeof canSee!=='function')throw Error('DND_OPPORTUNITY_UNAVAILABLE');
@@ -160,7 +161,7 @@
   if(request.disengage){consumeTurnResource(next,'actionsUsed',request.actorId);turns.practiceDisengaged=true;}
   let ending=to,attack=null,walkEnd=null;
   const weapon=opportunityWeapon(reactor),sentinel=hasFeat(reactor,'sentinel');
-  if(walking&&mover.opportunityPractice.attitude==='hostile'&&weapon&&canReact(next,'player')&&
+  if(walking&&(mover[marker].relation||mover[marker].attitude)==='hostile'&&weapon&&canReact(next,'player')&&
    typeof choose==='function'&&
    !reactor.conditions?.includes('blinded')&&!mover.conditions?.includes('invisible')){
    for(const event of reachCrossings(origin,from,to,weapon.reach)){
@@ -177,8 +178,8 @@
      if(savage){if(savage.useNew)rolled=savage.rolled;savageUsed=true;consumeTurnResource(next,'savageUsed','player');}
      if(B.piercerCritical(reactor,profile,critical))rolled.push(die());
      if(typeof choosePiercer==='function'&&B.canRerollPiercer(reactor,profile,next,'player')){
-      const value=Math.min(...rolled),index=rolled.indexOf(value);
-      if(choosePiercer(Object.freeze({value,sides:profile.damageDie,rolled:Object.freeze([...rolled])}))===true){
+      const index=B.choosePiercerDie(rolled,profile.damageDie,choosePiercer);
+      if(index!==null){
        rolled[index]=die();piercerRerolled=true;consumeTurnResource(next,'piercerUsed','player');
       }
      }
@@ -213,11 +214,11 @@
     break;
    }
   }
-  mover.opportunityPractice.position={floor:ending.floor,x:ending.x,z:ending.z};
+  mover[marker].position={floor:ending.floor,x:ending.x,z:ending.z};
   if(walking)turns.practiceMovedFt=used+Math.hypot((walkEnd||ending).x-from.x,(walkEnd||ending).z-from.z)/.3048;
   next.revision++;next.actionSequence++;
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
-  next.lastOpportunity={targetId:request.actorId,position:mover.opportunityPractice.position,attack,hp:mover.hp};
+  next.lastOpportunity={targetId:request.actorId,position:mover[marker].position,attack,hp:mover.hp};
   return next;
  }
  function endEncounter(state,request){
@@ -286,7 +287,7 @@
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
    delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
    if(id==='player'){delete t.polearmPrimary;delete t.greatWeaponFollowup;delete t.tavernTarget;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
-   if(actor.opportunityPractice){delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
+   if(actor.opportunityPractice||actor.mapParticipant){delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
    if(result.actor.webSpent===true&&result.actor.hp>0){
     const die=B.rollDie(6,random),success=die>=5;
     if(success)delete result.actor.webSpent;
@@ -328,5 +329,5 @@
   next.revision++;next.actionSequence++;next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,roll,dice,hit,critical,damage,survival,healing,damageBreakdown,diseaseSave,mucusSave,...(reaction?{reaction}:{})};return next;
  }
  function strike(state,request,options={}){if(!options.confirmed||!B.validState(state)||!request||request.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>120||(state.encounterActions||[]).includes(request.id))throw Error('DND_ENCOUNTER_INVALID');const actor=state.actors[request.actorId];if(!actor)throw Error('DND_ENCOUNTER_INVALID');if(webAction(actor,request.actionId))return rollWeb(state,request,options);if(state.creatureTurns&&!ownActionAvailable(state,request.actorId))throw Error('DND_TURN_INVALID');const plan=attackPlan(actor,request.actionId);let next=state;const attacks=[];for(let i=0;i<plan.length;i++){const target=request.targetId==='player'?next.player:next.actors[request.targetId];if(i&&target?.hp===0)break;next=strikeOne(next,{...request,id:request.id+':'+i,revision:next.revision,actionId:plan[i].id},options);attacks.push(next.lastEncounterAction);}next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);if(request.targetId==='player')next=recordObservation(next,actor.bestiaryId,{notes:next.bestiary?.entries?.['species-'+actor.bestiaryId]?.notes||'',actionId:request.actionId});if(next.creatureTurns)consumeTurnResource(next,'actionsUsed',request.actorId);next.lastEncounterAction={...next.lastEncounterAction,id:request.id,actionId:request.actionId,attacks,damage:attacks.reduce((n,a)=>n+a.damage,0),hit:attacks.some(a=>a.hit)};return next;}
- return Object.freeze({search,webAction,practiceCreature,crusherDestinations,applyCrusherCritical,movePracticeCreature,reachCrossings,canReact,spendReaction,endEncounter,ownActionAvailable,dodge,escapeWeb,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
+ return Object.freeze({search,webAction,practiceCreature,crusherDestinations,applyCrusherCritical,movePracticeCreature:moveCreature,moveCreature,reachCrossings,canReact,spendReaction,endEncounter,ownActionAvailable,dodge,escapeWeb,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
 });
