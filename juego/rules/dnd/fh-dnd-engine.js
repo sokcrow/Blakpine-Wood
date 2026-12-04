@@ -535,6 +535,7 @@
    if(closed)return;
    const t=globalThis.FH_DND_TEXT;
    const message=result.hit?t?.hit(result.roll,result.total,result.damage,result.critical):t?.miss(result.roll,result.total);
+   if(result.hexNecrotic)notice('Maleficio: '+result.hexNecrotic+' PG necróticos.',2000);
    if(result.pactNecrotic)notice('Bebedor de vida: '+result.pactNecrotic+' PG necróticos.',2000);
    if(result.precision)notice('Ataque de precisión: +'+result.precision.face+' (total '+result.total+').',2000);
    if(targetFeedback)targetFeedback.present(result);
@@ -2120,7 +2121,7 @@
    const el=(tag,copy)=>{const n=doc.createElement(tag);if(copy)n.textContent=copy;return n;};
    const field=(copy,n)=>{const l=el('label',copy);n.setAttribute('aria-label',copy);l.append(n);return l;};
    const check=()=>{const n=el('input');n.type='checkbox';return n;};
-   const box=el('details'),prep=el('select'),target=el('select'),magicTarget=el('select'),metaSelect=el('select'),components=check(),hand=check();
+   const box=el('details'),prep=el('select'),target=el('select'),magicTarget=el('select'),metaSelect=el('select'),hexMethod=el('select'),hexFocus=check(),components=check(),hand=check();
    const readout=el('p'),result=el('p');result.setAttribute('role','status');box.className='dnd-sheet-details dnd-scene-magic';
    const view=doc.defaultView,name=id=>id==='player'?'Tu personaje':mapActor(id)?creatureLabel(mapActor(id))+' · '+id:M.propAt(state,id)?.name||id;
    const coords=id=>id==='player'?player():mapActor(id)?.mapParticipant?.position||M.propAt(state,id)?.point;
@@ -2144,11 +2145,38 @@
     return {form,appearance:appearance.trim().slice(0,240)};
    };
    const delayText=d=>'Ralentizar ('+d.roll+' en el d20): vuelve a seleccionar '+(names[d.spellId]||d.spellId)+' y usa la acción del siguiente turno para completarlo.';
+   const canSeeHex=id=>{
+    const a=mapActor(id),p=player(),to=a?.mapParticipant?.position;
+    return {distance:participants.distance(p,to),visible:!!to&&!p.inactive&&!p.sleeping&&!p.inElevator&&!state.player.conditions?.includes('blinded')&&
+     teleportWorld.canSee(p,to)&&!combat.invisible(a)};
+   };
+   const moveHex=button('Trasladar Maleficio (acción adicional)',()=>{
+    const id=target.value;
+    try{
+     const n=M.transferHex(state,{id,...canSeeHex(id),now:readMinute()});
+     commitCreature(n);if(!state.creatureTurns)time?.action();
+     return 'Maleficio pasa a '+name(id)+'. Conserva su característica y duración; no gasta otro espacio.';
+    }catch(e){if(e.message!=='DND_HEX_TRANSFER')throw e;return 'El blanco anterior debe caer a 0 PG y debes poder gastar la acción adicional en un turno posterior. El nuevo blanco debe ser visible a 90 ft.';}
+   });
    const cast=button('Lanzar magia de dote',()=>{
     const g=selected();
     if(!g)return 'Elige un conjuro.';
     const metamagic=g.origin==='feat:drow-high-magic'?(metaSelect.value||undefined):undefined;
     if(!components.checked&&metamagic!=='subtle')return 'Primero confirma voz, gestos y materiales requeridos.';
+    if(g.id==='hex'){
+     const id=target.value,spatial=canSeeHex(id);
+     if(!spatial.visible||spatial.distance>90+1e-8)return 'Elige una criatura visible a no más de 90 ft.';
+     if(!hexMethod.value)return 'Elige un uso o espacio de conjuro disponible.';
+     const raw=view.prompt('Elige característica para sus pruebas: 1 FUE, 2 DES, 3 CON, 4 INT, 5 SAB, 6 CAR. No afecta salvaciones ni ataques.','5');
+     if(raw===null)return;
+     const ability={1:'str',2:'dex',3:'con',4:'int',5:'wis',6:'cha'}[raw];
+     if(!ability)return 'La característica no es válida.';
+     const n=M.castSceneMagic(state,{id:sessionId+':hex:'+(++sequence),revision:state.revision,actorId:'player',
+      spellId:'hex',targetId:id,origin:g.origin,now:readMinute(),curseAbility:ability,hexMethod:hexMethod.value,
+      ...spatial,targetConfirmed:true,components:{verbal:true,somatic:true,material:true,materialHand:hand.checked,pactFocus:!hexFocus.parentElement.hidden&&hexFocus.checked}},{dm:true,random});
+     commitCreature(n);if(!state.creatureTurns)time?.action();
+     return 'Maleficio sobre '+name(id)+' · '+ability.toUpperCase()+' en pruebas · concentración hasta '+n.lastSpell.scene.duration+' min.';
+    }
     if(M.advancedInvocation(g.id,g.origin)){
      const rule=M.controlInvocations[g.id],p=player(),mode=M.invocationCastMode(state.player,g,state);
      if(g.pactRequired&&(!mode.pact||!mode.remaining))throw Error('DND_INVOCATION_PACT');
@@ -2429,7 +2457,7 @@
    prep.onchange=target.onchange=magicTarget.onchange=()=>updateHud();
    box.append(el('summary','Magia de dote · Escena'),el('p','Alcance y cobertura desde el mapa. El DM confirma barreras, peso y altura; el motor no cambia de piso por Levitar.'),
     field('Conjuro de dote',prep),field('Participante o blanco',target),field('Efecto concreto para Disipar magia',magicTarget),field('Metamagia de escena',metaSelect),
-    field('Confirmo los componentes requeridos',components),field('El material o foco ya está en la mano',hand),cast,readout,
+    field('Cómo lanzar Maleficio',hexMethod),field('Usar mi arma del Pacto como foco de Maleficio',hexFocus),field('Confirmo los componentes requeridos',components),field('El material o foco ya está en la mano',hand),cast,moveHex,readout,
     button('Sentir magia',()=>aura(false)),button('Leer auras (acción)',()=>aura(true)),register,prop,raise,hold,illusion,moveImage,talk,question,alter,seeEye,moveEye,compulsion,walkSpell,result);
    host.append(box);
    return {update(){
@@ -2451,6 +2479,12 @@
     const lifted=['player',...mapIds(),...props].flatMap(id=>{const v=M.liftInfo(state,id,readMinute());return v?[name(id)+' levita a '+v.feet+' ft']:[];});
     const c=state.player.spellcasting?.concentration;
     const delayed=combat.delayedSpell(state,'player'),g=selected();
+    hexMethod.parentElement.hidden=g?.id!=='hex';
+    syncMapSelect(hexMethod,M.hexMethods(state.player,g).map(x=>({id:x.id,label:x.id==='free'?'Uso gratuito':'Espacio de nivel '+x.level})),'Elige un uso');
+    if(!hexMethod.value&&hexMethod.options.length===2)hexMethod.selectedIndex=1;
+    hexFocus.parentElement.hidden=g?.id!=='hex'||!M.pactFocus(state.player,g,D.spells.hex);
+    if(hexFocus.parentElement.hidden)hexFocus.checked=false;
+    moveHex.hidden=c?.spellId!=='hex'||!c.hexDrop;
     const matches=delayed?.kind==='spell'&&g?.id===delayed.spellId&&g?.origin===delayed.origin;
     const completing=matches&&combat.completingSpell(state,'player',{kind:'spell',spellId:g.id,origin:g.origin});
     cast.textContent=completing?'Completar magia de dote retrasada':'Lanzar magia de dote';
@@ -2507,7 +2541,7 @@
     });
     if(maddening)box.append(button('Maldición enloquecedora (acción adicional)',()=>{
      const id=target.value,anchor=M.hexAnchor(state,id,readMinute());
-     if(!anchor)return 'Elige una criatura bajo tu Signo de mal agüero.';
+     if(!anchor)return 'Elige una criatura bajo tu Maleficio o tu Signo de mal agüero.';
      const at=anchor.mapParticipant.position;
      const ids=['player',...mapIds().filter(k=>k!==id&&mapActor(k).hp>0)].filter(k=>
       participants.distance(at,k==='player'?player():mapActor(k).mapParticipant.position)<=5+1e-8);
@@ -2526,7 +2560,7 @@
      return n.lastHexInvocation.events.map(x=>(x.id==='player'?'Tú':label(x.id))+': '+x.damage+' PG psíquicos').join(' · ');
     }));
     if(relentless)box.append(button('Maldición implacable (acción adicional)',()=>{
-     const id=target.value;if(!M.hexAnchor(state,id,readMinute()))return 'Elige una criatura bajo tu Signo de mal agüero.';
+     const id=target.value;if(!M.hexAnchor(state,id,readMinute()))return 'Elige una criatura bajo tu Maleficio o tu Signo de mal agüero.';
      closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);
      closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,player,to=>{
       let n;

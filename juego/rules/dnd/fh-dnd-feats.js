@@ -64,7 +64,7 @@
    r.type==='level'?level>=r.level:r.type==='spell'?(choices.cantrips||[]).includes(r.spell.split('/').at(-1)):
    r.type==='feature'?level>=3&&r.feature.endsWith('pact-of-the-'+choices.pact):false)).map(([id])=>id.replace('eldritch-invocation-','').replace('eyes-of-the-rune-keeper','eyes-of-rune-keeper')):[];
   const xanathar=classId==='warlock'?[...(level>=15?['shroud-of-shadow']:[]),...(level>=7?['tricksters-escape']:[]),...(level>=5?['gift-of-the-depths','cloak-of-flies','tomb-of-levistus']:[]),...((choices.cantrips||[]).includes('eldritch-blast')?['grasp-of-hadar','lance-of-lethargy']:[]),
-   ...(choices.invocations?.includes('sign-of-ill-omen')?[...(level>=5?['maddening-hex']:[]),...(level>=7?['relentless-hex']:[])]:[]),
+   ...((choices.invocations?.includes('sign-of-ill-omen')||choices.spells?.includes('hex'))?[...(level>=5?['maddening-hex']:[]),...(level>=7?['relentless-hex']:[])]:[]),
    ...(level>=3&&choices.pact==='chain'?['gift-of-the-ever-living-ones']:[]),
    ...(level>=3&&choices.pact==='blade'?['improved-pact-weapon',...(level>=5?['eldritch-smite']:[])]:[])]:[];
   return [...new Set([...invocations,'thief-of-five-fates',...extra,...xanathar])].filter(id=>classId!=='warlock'||!choices.invocations?.includes(id));

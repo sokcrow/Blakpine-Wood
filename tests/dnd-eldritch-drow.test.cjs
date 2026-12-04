@@ -306,10 +306,11 @@ test('Arma del Pacto mejorada amplía formas, competencia, tiradas y foco de bru
  assert.equal(bow.player.activeAttackId,A.conjuredPactId);assert.equal(Sh.attack(bow.player).ranged,true);
  assert.equal(bow.player.inventory.items.filter(i=>i.id===A.conjuredPactId).length,1);
  assert.equal(A.fireAllowed(bow.player,bow.player.attacks.find(w=>w.id===A.conjuredPactId)),false,'manifestar no otorga munición');
- const req={id:'hex',actorId:'player',origin:'class',spellId:'hex',slotLevel:Number(Object.keys(bow.player.spellcasting.slots)[0]),targets:['enemy'],targetConfirmed:true,manual:true,outcomes:[{targetId:'enemy'}],components:{verbal:true,somatic:true,pactFocus:true}};
- const n=S.cast(bow,{...req,revision:bow.revision},{dm:true});
+ const req={id:'hex',actorId:'player',origin:'class',spellId:'hex',now:100,curseAbility:'wis',targetId:'enemy',targetConfirmed:true,
+  hexMethod:'class:slot:'+Object.keys(bow.player.spellcasting.slots)[0],distance:5,visible:true,components:{verbal:true,somatic:true,pactFocus:true}};
+ const n=S.castSceneMagic(bow,{...req,revision:bow.revision},{dm:true});
  assert.equal(n.lastSpell.pactFocus,true);
- assert.throws(()=>S.cast(plain,{...req,revision:plain.revision},{dm:true}),/DND_SPELL_FOCUS/);
+ assert.throws(()=>S.castSceneMagic(plain,{...req,revision:plain.revision},{dm:true}),/DND_SPELL_FOCUS/);
 });
 test('Castigo sobrenatural pide impacto y espacio de Pacto, gasta uno por turno y derriba según tamaño',()=>{
  const A=require(path+'fh-dnd-arms'),E=require(path+'fh-dnd-bestiary');
@@ -560,4 +561,46 @@ for(const kind of ['maddening-hex','relentless-hex'])test(kind+' usa una maldici
   assert.ok(n.creatureTurns.bonusActionsUsed.includes('player'));
   assert.throws(()=>S.hexInvocation(n,request,opts),/DND_HEX_ANCHOR/);
  }
+});
+
+test('Maleficio 2014 habilita las invocaciones: tirada de ataque, rasgo, caída y traslado conservan espacio y duración',()=>{
+ const b=input('warlock',8);
+ const c=b.progression.choices;
+ if(!c.spells.includes('hex'))c.spells[0]='hex';
+ if(!c.cantrips.includes('eldritch-blast'))c.cantrips[0]='eldritch-blast';
+ b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'maddening-hex'}}};
+ const caster=M.create(b,T).character;
+ const s=P.place(withEnemy(caster),{id:'near',species:'ogre',relation:'hostile',position:{floor:0,x:3.524,z:2}},{canOccupy:()=>true});
+ const req={id:'native-hex',revision:s.revision,now:720,actorId:'player',distance:5,visible:true,curseAbility:'wis',
+  spellId:'hex',origin:'class',hexMethod:'class:slot:4',targetId:'enemy',targetConfirmed:true,components:{verbal:true,somatic:true,material:true}};
+ assert.throws(()=>S.castSceneMagic(s,{...req,distance:95},{dm:true}),/DND_SCENE_TARGET/);
+ let n=S.castSceneMagic(s,req,{dm:true});
+ const spell=n.player.spellcasting.concentration;
+ assert.equal(spell.expires,1200,'a nivel 4 son 8 h, no 4 h de reglas nuevas');
+ assert.ok(S.hexAnchor(n,'enemy',720));
+ const Sh=require(path+'fh-dnd-sheet');
+ assert.equal(Sh.testFlags(n.actors.enemy,'skill','perception',{}).disadvantage,true);
+ assert.equal(Sh.testFlags(n.actors.enemy,'save','wis',{}).disadvantage,false);
+ assert.equal(D.hexDamageFrom(n.actors.enemy,n.player,'player'),true);
+ assert.equal(D.hexDamageFrom(n.actors.enemy,n.player,'near'),false);
+ const pulse=S.hexInvocation(n,{kind:'maddening-hex',id:'enemy',origin:{x:2,z:.476,floor:0},selected:['near'],now:721},{canSee:()=>true});
+ assert.equal(pulse.lastHexInvocation.events.length,2);
+ const blast=S.cast(n,{id:'blast-hex',revision:n.revision,actorId:'player',origin:'class',spellId:'eldritch-blast',targets:['enemy'],
+  targetConfirmed:true,components:{verbal:true,somatic:true}},{random:()=>.95});
+ assert.ok(blast.lastSpell.events[0].damageBreakdown.some(p=>p.type==='necrotic'&&p.rolled===12));
+ const rounds=P.start(n,'start-hex-test',{rollInitiative:false});
+ assert.throws(()=>S.transferHex(rounds,{id:'near',now:722,distance:7,visible:true}),/DND_HEX_TRANSFER/);
+ const target0=rounds.actors.enemy;target0.hp=0;
+ S.syncWarlockEffects(rounds,722);
+ assert.throws(()=>S.transferHex(rounds,{id:'near',now:722,distance:7,visible:true}),/DND_HEX_TRANSFER/);
+ rounds.creatureTurns.round++;
+ const moved=S.transferHex(rounds,{id:'near',now:723,distance:7,visible:true});
+ assert.equal(moved.player.features.capacityUses['class:slot:4'],1);
+ assert.equal(moved.player.spellcasting.concentration.expires,1200);
+ assert.equal(moved.actors.near.warlockEffects.hex.ability,'wis');
+ assert.equal(moved.actors.enemy.warlockEffects.hex,undefined);
+ assert.ok(S.hexAnchor(moved,'near',723));
+ S.syncWarlockEffects(moved,1200);
+ assert.equal(moved.player.spellcasting.concentration,null);
+ assert.equal(S.hexAnchor(moved,'near',1200),null);
 });

@@ -60,6 +60,7 @@
   }
   const next=E.turn(basis,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order,fliesInRange,random});
   const protectedByAlert=surprise&&has(s.player,'alert')&&!s.player.conditions?.includes('unconscious');
+  next.creatureTurns.startedAtRevision=s.revision;
   if(initiative)next.creatureTurns.initiative=initiative;
   if(surprise&&!protectedByAlert)next.creatureTurns.surprised=['player'];
   if(protectedByAlert)next.creatureTurns.alertPreventedSurprise=true;

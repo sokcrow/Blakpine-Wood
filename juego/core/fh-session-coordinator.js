@@ -225,6 +225,7 @@
          if(rulesAdapter.piercerCritical?.(world.actor,profile,critical))dice.piercerCritical=roll(profile.damageDie);
          else delete dice.piercerCritical;
         }
+        if(landed&&rulesAdapter.hexDamageFrom?.(world.target,world.actor,actorKey))dice.hexDamage=roll(6);
         if(landed&&rulesAdapter.curseDamageFrom?.(world.target,actorKey))dice.curseDamage=Array.from({length:critical?2:1},()=>roll(8));
         const original=critical?dice.criticalDamage:dice.damage;
         if(landed&&!feint&&!dice.precision&&action.actor.kind==='player'&&operation.chooseHitManeuver){
