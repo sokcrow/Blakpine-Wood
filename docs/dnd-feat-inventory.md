@@ -9,7 +9,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Dote | Implementado | Pendiente o alcance |
 | --- | --- | --- |
 | Actor (`actor`) | +1 CAR, ventaja contextual en Engaño/Interpretación, registro de voces y sonidos y prueba enfrentada de imitación | Verificada en 3D local. El DM confirma 60 s de escucha y define al oyente. Sin grabaciones. |
-| Alerta (`alert`) | +5 iniciativa en ficha | Motor de iniciativa/sorpresa; quitar ventaja concedida solo por atacante no visto. |
+| Alerta (`alert`) | +5 iniciativa, inmunidad a sorpresa consciente, sin ventaja contra ti sólo por no ver al atacante | Verificada en partida local frente a ataques de criatura conectados y contra control sin la dote. |
 | Atleta (`athlete`) | +1 FUE o DES | Costo de levantarse, escalada y carrera corta para saltar; la verticalidad sigue fuera de alcance. |
 | Cargador (`charger`) | Ficha y requisitos | Detectar carrera recta tras Correr; ataque o empujón como acción adicional. |
 | Experto en ballestas (`crossbow-expert`) | Ficha y requisitos | Carga, desventaja por proximidad y disparo adicional de ballesta de mano. |
@@ -20,7 +20,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Adepto elemental (`elemental-adept`) | Conjuros conectados: 1 cuenta como 2 e ignora resistencia del tipo seleccionado | Verificada en partida local con Proyectil de fuego contra resistencia e inmunidad. Los conjuros todavía manuales no se automatizan. |
 | Apresador (`grappler`) | Requisito FUE 13, ventaja al atacar a la criatura que se tiene agarrada e inmovilización enfrentada | Verificada en 3D local contra participantes reales. Inmovilizar aplica Apresado a ambos hasta que se suelta el agarre. |
 | Maestro de armas a dos manos (`great-weapon-master`) | Opción −5/+10 con arma pesada cuerpo a cuerpo competente; ataque adicional tras crítico o reducir a 0 PG con arma cuerpo a cuerpo | Verificada en partida local contra dos criaturas del mapa con PG reales; no encadena acciones adicionales. |
-| Sanador (`healer`) | Ficha y requisitos | Cargos de equipo, estabilizar con 1 PG y curación con límite por objetivo. |
+| Sanador (`healer`) | Kit 10 usos, primeros auxilios a 0 PG con recuperación de 1 PG y curación limitada por descanso individual | Verificada en partida local con criatura del mapa y carga real. |
 | Experto en armaduras pesadas (`heavily-armored`) | +1 FUE y competencia en pesada | Verificada al subir de nivel y en 3D local: cota de malla y requisito de competencia media. |
 | Maestro de armaduras pesadas (`heavy-armor-master`) | +1 FUE y reducción de 3 en daño contundente, perforante o cortante de ataques no mágicos con armadura pesada | El daño ambiental, los conjuros y los ataques mágicos no obtienen la reducción. |
 | Líder inspirador (`inspiring-leader`) | CAR 13, 10 min, hasta seis amistosos a 30 ft, PG temporales igual a nivel + CAR | Verificada en partida local; requisitos narrativos confirmados por el DM y límite independiente por descanso. |

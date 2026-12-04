@@ -298,7 +298,7 @@
      rest.onclick=()=>{
       if(!restEligible())return;
       try{const next=capacities.recover(state.player,kind);
-       delete next.inspiredByLeader;
+       delete next.inspiredByLeader;delete next.healerTreated;
        commitRest(kind==='long-rest'?combat.longRestVitals(next):next,{opening:kind==='short-rest'});
        notice(kind==='short-rest'?'Descanso corto confirmado. Podés gastar dados de golpe.':'Descanso largo confirmado.');
       }catch{notice(FT.storageError);}
@@ -347,10 +347,10 @@
      targetFeedback.update(id&&canTarget(id,player(),activeMeleeReach())?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
     return;
    }
-   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();
+   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();hud.healerPanel?.update();
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
-   hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'');
+   hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'')+(state.creatureTurns?.surprised?.includes('player')?' · Sorprendido':'');
    hud.escape.hidden=!web;
    hud.escape.style.display=web?'':'none';
    hud.escape.disabled=closed||!bestiary.ownActionAvailable(state,'player');
@@ -416,6 +416,12 @@
     for(const mode of ['grab','pin','bonus'])g[mode].disabled=!selected||!participants.check(state,id,p,mode);
     g.drop.disabled=!state.player.grappleLink;
     const t=state.creatureTurns,actor=state.actors[t?.order[t.at]];
+    g.initiative.disabled=closed||!!t||!mapIds().some(id=>state.actors[id].hp>0);
+    g.surprise.disabled=!!t;
+    const initiative=t?.initiative?.map(row=>(row.id==='player'?'Tu personaje':creatureLabel(state.actors[row.id]))+': '+row.roll+
+     (row.modifier>=0?' + ':' − ')+Math.abs(row.modifier)+(row.alert?' + 5 Alerta':'')+' = '+row.total).join(' · ')||'';
+    const textInitiative=initiative+(t?.alertPreventedSurprise?' · Alerta: no te sorprenden.':t?.surprised?.includes('player')?' · Sorprendido hasta que acabe tu primer turno.':'');
+    if(g.order.textContent!==textInitiative)g.order.textContent=textInitiative;
     const moving=!closed&&t?.active&&actor?.mapParticipant&&actor.hp>0&&!t.practiceStopped&&combat.movementSpeed(actor)>(t.practiceMovedFt||0)+1e-7;
     g.near.disabled=g.away.disabled=!moving;
     g.disengage.disabled=!moving||!bestiary.ownActionAvailable(state,t.order[t.at]);
@@ -428,7 +434,7 @@
     syncMapSelect(g.strikes,actions,'Ataque cuerpo a cuerpo');
     syncMapSelect(g.strikeTargets,targets,'Blanco confirmado por el DM');
     g.strike.disabled=!actorId||!bestiary.ownActionAvailable(state,actorId)||
-     !mapStrikeContext(actorId,g.strikeTargets.value,g.strikes.value);
+     !mapStrikeContext(actorId,g.strikeTargets.value,g.strikes.value,g.unseen.checked);
    }
    const polearm=!!combat.polearmBonusWeapon(state.player);
    hud.polearm.hidden=!polearm;hud.polearm.style.display=polearm?'':'none';
@@ -668,7 +674,7 @@
    }
    if(rows.some(r=>r.id===old))select.value=old;
   }
-  function mapStrikeContext(actorId,targetId,actionId){
+  function mapStrikeContext(actorId,targetId,actionId,dmUnseen=false){
    const actor=mapActor(actorId);
    if(!actor||!targetId||!actionId||actorId===targetId)return null;
    const action=simpleMapStrikes(actor).find(a=>a.id===actionId),from=actor.mapParticipant.position,
@@ -676,8 +682,9 @@
    if(!action||!to||to.inactive||to.sleeping||to.inElevator||from.floor!==to.floor)return null;
    const distanceFt=participants.distance(from,to);
    if(distanceFt>action.reach+1e-8||!practiceMap.canTraverse(from,to,'attack'))return null;
-   return {melee:true,distanceFt,targetSeesAttacker:targetId==='player'&&!state.player.conditions?.includes('blinded')&&
-    !actor.conditions?.includes('invisible')&&teleportWorld.canSee(to,from)===true};
+   const playerTarget=targetId==='player',visible=playerTarget&&!dmUnseen&&!state.player.conditions?.includes('blinded')&&
+    !actor.conditions?.includes('invisible')&&teleportWorld.canSee(to,from)===true;
+   return {melee:true,distanceFt,targetSeesAttacker:visible,unseenAttacker:playerTarget&&!visible};
   }
   function recordPoison(id,poison){state.lastPoison={id,...poison};}
   function expireExplorationPoison(){
@@ -687,6 +694,50 @@
     if(Number.isFinite(a.poisonerEffect?.until)&&a.poisonerEffect.until<=now){delete a.poisonerEffect;changed=true;}
    }
    if(changed){state.revision++;try{save();}catch{}}
+  }
+  function mountHealer(host){
+   if(!time||!state.player.features?.feats?.some(f=>f.id==='healer'))return null;
+   const el=(tag,txt)=>{const n=doc.createElement(tag);n.textContent=txt;return n;};
+   const panel=el('details','');panel.className='dnd-sheet-details dnd-healer';
+   const choice=el('select','');choice.setAttribute('aria-label','Paciente');
+   const status=el('p',''),uses=el('p','');status.setAttribute('role','status');
+   const alive=el('input','');alive.type='checkbox';
+   const label='El DM confirma que el paciente a 0 PG sigue vivo';alive.setAttribute('aria-label',label);
+   const aliveLabel=el('label','');aliveLabel.append(alive,doc.createTextNode(' '+label));
+   const action=(text,fn)=>{
+    const b=el('button',text);b.type='button';b.onclick=()=>{try{status.textContent=fn();}catch(e){
+     status.textContent=e.message==='DND_HEALER_GOLD'?'Faltan 5 PO en la bolsa.':'No se aplicó. Revisa el alcance, el kit, el descanso del paciente y tu acción.';
+    }};return b;
+   };
+   const buy=action('Comprar kit de sanador (5 PO, 10 usos)',()=>{
+    if(!restEligible())throw Error();
+    commitCreature(participants.buyKit(state,{approved:true}));return 'Kit de sanador comprado: 10 usos.';
+   });
+   const reach=id=>{
+    if(id==='player')return true;
+    const from=player(),to=mapActor(id)?.mapParticipant?.position;
+    return participants.distance(from,to)<=5+1e-8&&practiceMap?.canTraverse?.(from,to,'touch')===true;
+   };
+   const treat=mode=>{
+    const id=choice.value,plan=participants.useKit(state,id,mode,{inReach:reach(id),aliveAtZero:alive.checked,random});
+    commitCreature(plan.state);time.action();alive.checked=false;
+    return mode==='first-aid'?'Estabilización: '+plan.amount+' PG recuperado.':
+     'Curación: '+plan.amount+' PG (dado '+plan.rolled+' + 4 + '+plan.hd+' DG máximos).';
+   };
+   const aid=action('Estabilizar con el kit',()=>treat('first-aid')),heal=action('Curar con el kit',()=>treat('heal'));
+   const rest=action('Confirmar descanso del paciente',()=>{
+    if(!restEligible())throw Error();
+    commitCreature(participants.recoverTreatment(state,choice.value));return 'El paciente puede volver a recibir esta curación.';
+   });
+   panel.append(el('summary','Sanador'),uses,choice,aliveLabel,buy,aid,heal,rest,status);host.append(panel);
+   return {update(){
+    const available=participants.healerUses(state),txt='Usos del kit: '+available;
+    if(uses.textContent!==txt)uses.textContent=txt;
+    syncMapSelect(choice,[{id:'player',label:'Tu personaje'},...mapIds().map(id=>({id,label:creatureLabel(mapActor(id))+' · '+id}))],'Elige paciente');
+    buy.disabled=!restEligible();
+    aid.disabled=heal.disabled=!available||!!state.creatureTurns&&!bestiary.ownActionAvailable(state,'player');
+    rest.disabled=!restEligible();
+   }};
   }
   function mountPoisoner(host){
    if(!time||!state.player.features?.feats?.some(f=>f.id==='poisoner'))return null;
@@ -788,7 +839,7 @@
     });
     long=button('Descansar 8 h y preparar bocados',()=>{
      if(!restEligible())throw Error();const plan=F.bake(state,readMinute()+480,{confirmed:supplies.checked,mode:'rest'});
-     const next=combat.longRestVitals(capacities.recover(state.player,'long-rest'));delete next.inspiredByLeader;
+     const next=combat.longRestVitals(capacities.recover(state.player,'long-rest'));delete next.inspiredByLeader;delete next.healerTreated;
      commitRest(next,{support:plan.state.partySupport});time.wait(480);return plan.count+' bocados preparados al terminar el descanso largo.';
     });
     eat=button('Comer un bocado (acción adicional)',()=>{
@@ -826,13 +877,13 @@
   }
   function mapCreatureStrike(panel){
    const t=state.creatureTurns,actorId=t?.order[t.at],targetId=panel.strikeTargets.value,actionId=panel.strikes.value;
-   const context=mapStrikeContext(actorId,targetId,actionId);
+   const context=mapStrikeContext(actorId,targetId,actionId,panel.unseen.checked);
    try{
     if(!context||!bestiary.ownActionAvailable(state,actorId))throw Error();
     const next=creatureAction({actorId,targetId,actionId,context}),hit=next.lastEncounterAction;
     const reaction=hit.reaction?.id==='defensive-duelist'?'Duelista defensivo: CA +'+hit.reaction.acBonus+' sólo contra este ataque. ':
      hit.reaction?.id==='second-chance'?'Segunda oportunidad: '+hit.reaction.originalRoll+' → '+hit.roll+'. ':'';
-    const sentinel=hit.sentinelRetaliation;
+    const sentinel=hit.sentinelRetaliation;panel.unseen.checked=false;
     panel.result.textContent=reaction+'Tirada: '+(hit.dice||[hit.roll]).join(' y ')+'. '+(hit.hit?'Impacto: '+hit.damage+' PG.':'Fallo.')+
      (sentinel?' Centinela: '+(sentinel.hit?'impacto de '+sentinel.damage+' PG.':'fallo.'):'');
    }catch{panel.result.textContent='No se pudo ejecutar ese ataque. Revisa alcance, obstáculos y turno.';}
@@ -881,12 +932,18 @@
    if(!state.creatureTurns&&Object.keys(state.actors).length===0&&state.player.classId!=='unassigned'&&state.player.hp>0)
     creatureTurn({actorId:'player',phase:'start'});
   }
+  function startMapEncounter(rollInitiative){
+   const panel=hud?.mapEncounter;
+   const next=participants.start(state,sessionId+':map-start:'+(++sequence),{rollInitiative,surprise:panel?.surprise.checked===true,random});
+   if(panel)panel.surprise.checked=false;
+   commitCreature(next);time.setMode('rounds');
+  }
   function clockControl(mode){
    if(closed)return;
    if(practiceActor()&&mode==='exploration'){finishPractice();return;}
    if(mode==='rounds'){
     if(!state.creatureTurns&&mapIds().some(id=>state.actors[id].hp>0)){
-     try{commitCreature(participants.start(state,sessionId+':map-start:'+(++sequence)));}catch{return;}
+     try{startMapEncounter(false);}catch{return;}
     }else startSoloTurn();
     time.setMode('rounds');
     return;
@@ -1131,9 +1188,16 @@
     strikes.setAttribute('aria-label','Ataque de la criatura del turno');
     strikeTargets.setAttribute('aria-label','Blanco del ataque de criatura');
     strikes.onchange=strikeTargets.onchange=updateHud;
-    details.append(drop,near,away,disengage,effects,field('Ataque de la criatura del turno',strikes),
-     field('Blanco del ataque de criatura',strikeTargets),strike,result);sidebar.append(details);
-    mapEncounter={turn,place,grab,pin,bonus,drop,near,away,disengage,effects,strikes,strikeTargets,strike,result};
+    const surprise=make('input'),unseen=make('input'),order=make('p','dnd-initiative-result');
+    surprise.type=unseen.type='checkbox';
+    surprise.setAttribute('aria-label','El DM confirma que mi personaje no detectó la emboscada');
+    unseen.setAttribute('aria-label','El DM confirma que mi personaje no ve a este atacante');
+    const initiative=control('Tirar iniciativa y empezar combate',()=>{
+     try{startMapEncounter(true);}catch{result.textContent='Coloca una criatura con PG antes de empezar.';}
+    });
+    details.append(drop,field('El DM confirma que mi personaje no detectó la emboscada',surprise),initiative,order,near,away,disengage,effects,field('Ataque de la criatura del turno',strikes),
+     field('Blanco del ataque de criatura',strikeTargets),field('El DM confirma que mi personaje no ve a este atacante',unseen),strike,result);sidebar.append(details);
+    mapEncounter={turn,place,grab,pin,bonus,drop,near,away,disengage,effects,strikes,strikeTargets,strike,result,surprise,unseen,initiative,order};
    }
 
    let grapple=null;
@@ -1203,7 +1267,7 @@
    globalThis.FHDndCiphers?.mount({document:doc,host:sidebar,actor:state.player,authorId:playerId,random});
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,canWhip:id=>{const target=readTarget(id),origin=player();return !!target&&canTarget(id,origin,30)&&teleportWorld?.canSee?.(origin,target)===true;}})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
-   const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar);
+   const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
     const glossary=make('details','dnd-glossary');glossary.append(make('summary','',glossaryText.glossary));
@@ -1225,13 +1289,13 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,grapple,claws,fey,feyBalance,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,healerPanel,grapple,claws,fey,feyBalance,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
    tick(){if(!closed){expireExplorationPoison();syncMapGrapple();updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
-   canMove:()=>!closed&&combat.movementSpeed(state.player)>0,occupied,
+   canMove:()=>!closed&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player'),occupied,
    canReact:id=>!closed&&bestiary.canReact(state,id),
    endEncounter:()=>commitCreature(bestiary.endEncounter(state,{id:sessionId+':end-encounter:'+(++sequence),revision:state.revision})),
    spendReaction:(actorId,id)=>commitCreature(bestiary.spendReaction(state,{actorId,id:id||sessionId+':reaction:'+(++sequence),revision:state.revision})),
