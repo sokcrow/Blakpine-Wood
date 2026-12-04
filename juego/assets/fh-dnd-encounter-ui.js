@@ -179,7 +179,7 @@
     if(adjudicate&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
      'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
-    const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,
+    const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),
      ...(spellId==='lesser-restoration'&&restoration.value?{restore:restoration.value}:{}),
      metamagic,metamagicExtras:metaExtra.hidden||metaExtraLine.hidden||!metaExtra.value?[]:[metaExtra.value],...(metamagic==='transmuted'?{metamagicFrom:metaFrom.value,metamagicType:metaTo.value}:{}),
      ...(metamagic==='twinned'?{mapAttacks,twinnedCreatures:true}:metamagic==='careful'?{metamagicTargets}:metamagic==='heightened'?{heightenedTarget:spellTarget}:{}),slotLevel:choice?.level??Number(slot.value),targets:ids,...(veil?{now:readMinute(),touchConfirmed:ids}:trace?{now:readMinute(),nearConfirmed:ids}:{}),innate:isInitiate?choice.id==='free':innate.checked,

@@ -24,9 +24,15 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb',gift=mode==='gift'||mode==='gift-control',nativeHex=mode.startsWith('hex-'),bladeHex=mode.startsWith('blade-'),hex=nativeHex||bladeHex||mode==='maddening'||mode==='relentless',enabled=mode==='gunner';
-   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift||hex?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift||hex?8:5,bladeHex?'hexblade':null);b.name='Últimas dotes · '+mode;b.shield=false;
-   if(lance){
+   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb'||mode==='tomb-explore',gift=mode==='gift'||mode==='gift-control',nativeHex=mode.startsWith('hex-'),bladeHex=mode.startsWith('blade-'),hex=nativeHex||bladeHex||mode==='maddening'||mode==='relentless',undying=mode.startsWith('undying'),bones=mode==='undying-bones',waterAttack=mode.startsWith('water-attack-'),waterFree=mode==='water-attack-free',enabled=mode==='gunner';
+   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift||hex||undying||waterAttack?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift||hex||undying||waterAttack?8:5,bladeHex?'hexblade':null);b.name='Últimas dotes · '+mode;b.shield=false;
+   if(waterAttack){
+    b.weaponId='club';
+    if(waterFree)b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'tricksters-escape'}}};
+   }else if(undying){
+    if(!b.progression.choices.cantrips.includes('eldritch-blast'))b.progression.choices.cantrips[0]='eldritch-blast';
+    b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'undying-servitude'}}};
+   }else if(lance){
     b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
     b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'lance-of-lethargy'}}};
    }else if(hex){
@@ -104,6 +110,71 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
 
 
    const dnd=()=>body.evaluate(()=>ForestHorrorGame.gameState.dnd);
+   if(waterAttack){
+    await place('ogre','hostile',['derecha'],5);
+    const motion=frame.locator('.dnd-tactical-movement');await open(motion);
+    await click(button('Marcar o quitar inmersión completa · DM'));
+    assert.equal((await dnd()).player.creatureEnvironment.underwater,true);
+    if(waterFree){
+     const magic=frame.locator('.dnd-scene-magic');await open(magic);
+     await magic.getByLabel('Conjuro de dote').selectOption('feat:eldritch-adept|freedom-of-movement');
+     await magic.getByRole('checkbox',{name:'Confirmo los componentes requeridos'}).check();
+     await click(button('Lanzar magia de dote'));
+     assert.ok((await dnd()).player.warlockEffects?.['freedom-of-movement']);
+    }
+    const p=frame.locator('.dnd-action-panel'),target=p.locator('select').nth(1),attack=p.getByRole('button',{name:'Atacar (F)'});
+    await click(button('Rondas'));await target.selectOption('map-creature-1');
+    const hp=(await dnd()).actors['map-creature-1'].hp;
+    await rolls([.999,0,0]);await click(attack);
+    const n=await dnd();assert.ok(n.creatureTurns.actionsUsed.includes('player'));
+    if(waterFree)assert.ok(n.actors['map-creature-1'].hp<hp);
+    else assert.equal(n.actors['map-creature-1'].hp,hp);
+    console.log('Ataque sumergido con garrote:',waterFree?'impactó con Libertad de movimiento':'falló con desventaja',mobile?'844x390':'1280x720');return;
+   }
+   if(undying){
+    const und=frame.locator('.dnd-undying');
+    if(bones){
+     await open(und);dialogQueue.push(true);await click(button('Marcar pila de huesos · DM'));
+     const picker=frame.getByRole('dialog',{name:'Pila de huesos humanoides'});
+     await click(picker.getByRole('button',{name:'5 ft arriba en el plano'}));await picker.waitFor({state:'detached'});
+     await menu();await open(und);
+     const boneId=(await dnd()).undeadBones[0].id;
+     await und.getByLabel('Restos humanoides del mapa').selectOption('bones:'+boneId);
+    }else{
+     await place('goblin','hostile',['arriba'],5);
+     const out=await body.evaluate(()=>({spell:FH_DND_BESTIARY_TEXT.spell,cast:FH_DND_BESTIARY_TEXT.cast,components:FH_DND_BESTIARY_TEXT.components,
+     confirm:FH_DND_BESTIARY_TEXT.confirm,target:FH_DND_TEXT.selectTarget}));
+    const magic=frame.locator('.dnd-encounter details').filter({has:frame.getByLabel(out.spell,{exact:true})});
+    await open(magic);
+    await magic.getByLabel(out.spell,{exact:true}).selectOption('class|eldritch-blast');
+    await magic.getByLabel(out.target,{exact:true}).selectOption('map-creature-1');
+    for(const label of [out.components,out.confirm])await magic.getByRole('checkbox',{name:label,exact:true}).check();
+    await rolls(Array(24).fill(.999));await click(magic.getByRole('button',{name:out.cast,exact:true}));
+    assert.equal((await dnd()).actors['map-creature-1'].hp,0);
+     await open(und);
+     await und.getByLabel('Restos humanoides del mapa').selectOption('map-creature-1');
+     await und.getByLabel('Forma no muerta').selectOption('zombie');
+    }
+    dialogQueue.push(true);await click(button('Animar restos (1 minuto)'));
+    let n=await dnd();const id=n.lastUndying?.created;
+    assert.ok(id,JSON.stringify({events,message:await und.getByRole('status').innerText()}));
+    assert.equal(n.actors['map-creature-1'],undefined);
+    if(bones)assert.equal(n.undeadBones.length,0);
+    assert.equal(n.actors[id].bestiaryId,bones?'skeleton':'zombie');
+    assert.equal(n.actors[id].mapParticipant.relation,'ally');
+    assert.equal(n.actors[id].raisedUndead.controlled,true);
+    assert.equal(n.player.features.capacityUses['invocation:undying-servitude'],1);
+    assert.equal(n.player.features.capacityUses['class:slot:4']??0,0);
+    await place('ogre','hostile',['derecha'],5);
+    await click(button('Rondas'));await open(und);
+    await und.getByLabel('Sirviente no muerto').selectOption(id);
+    await und.getByLabel('Blanco de la orden').selectOption('map-creature-1');
+    await click(button('Ordenar ataque (acción adicional)'));
+    n=await dnd();
+    assert.equal(n.actors[id].raisedUndead.order.targetId,'map-creature-1');
+    assert.ok(n.creatureTurns.bonusActionsUsed.includes('player'));
+    console.log('Servidumbre inmortal: restos reales pasan a '+(bones?'esqueleto':'zombi')+' aliado; orden gasta acción adicional sin espacio',mobile?'844x390':'1280x720');return;
+   }
    if(hex){
     await place('ogre','hostile',['derecha'],5);
     await click(button('Rondas'));
@@ -188,6 +259,30 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     assert.equal(healed.lastSpell?.spellId,'cure-wounds');
     assert.equal(healed.player.hp-p.hp,Math.max(0,(linked?8:1)+wis));
     console.log('Don · familiar vinculado:',linked,'DG:',p.hp-1,'Curar heridas:',healed.player.hp-p.hp,mobile?'844x390':'1280x720');return;
+   }
+   if(mode==='tomb-explore'){
+    const panel=frame.locator('.dnd-expedition');await open(panel);
+    const traps=panel.locator('details').filter({hasText:'Resolver trampa o peligro'});
+    await open(traps);
+    await traps.getByLabel('Salvación del peligro').selectOption('none');
+    await traps.getByLabel('Tipo de daño 1').selectOption('fire');
+    await traps.getByLabel('Daño antes de salvación y resistencias 1').fill('5');
+    await traps.getByLabel('El DM confirma que el peligro afecta a mi personaje').check();
+    const hp=(await dnd()).player.hp;
+    dialogQueue.push(true);await click(button('Resolver daño del peligro'));
+    let n=await dnd();
+    assert.ok(Number.isFinite(n.player.tombOfLevistus?.endMinute),JSON.stringify({events,state:n.player.tombOfLevistus,report:await traps.getByRole('status').innerText()}));
+    assert.equal(n.creatureTurns,undefined);
+    assert.equal(n.player.temporaryHp,75);
+    assert.equal(n.player.hp,hp);
+    await traps.getByLabel('El DM confirma que el peligro afecta a mi personaje').check();
+    await click(button('Resolver daño del peligro'));
+    n=await dnd();assert.equal(n.player.temporaryHp,65);
+    await click(button('Esperar 1 min'));
+    await body.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    n=await dnd();assert.equal(n.player.tombOfLevistus,undefined);
+    assert.equal(n.player.temporaryHp,0);assert.equal(n.player.conditions.includes('incapacitated'),false);
+    console.log('Tumba fuera de Rondas: 80→75 por fuego inicial, 75→65 en golpe posterior, caduca con el tiempo de juego',mobile?'844x390':'1280x720');return;
    }
    if(flies||tomb){
     await place(flies?'goblin':'ogre',flies?'ally':'hostile',['arriba','derecha'],5);

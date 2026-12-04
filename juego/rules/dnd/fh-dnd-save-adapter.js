@@ -92,6 +92,9 @@
      tomb.endRound>=next.creatureTurns.round&&tomb.endRound<=next.creatureTurns.round+1&&
      typeof tomb.ownsPool==='boolean'&&typeof tomb.hadIncapacitated==='boolean'&&old.conditions.includes('incapacitated'))
      next.player.tombOfLevistus={...tomb};
+    else if(tomb&&!next.creatureTurns&&Number.isFinite(tomb.endMinute)&&tomb.endMinute>=0&&
+     typeof tomb.ownsPool==='boolean'&&typeof tomb.hadIncapacitated==='boolean'&&old.conditions.includes('incapacitated'))
+     next.player.tombOfLevistus={endMinute:tomb.endMinute,ownsPool:tomb.ownsPool,hadIncapacitated:tomb.hadIncapacitated};
     else if(tomb){next.player.tombOfLevistus=tomb;combat.endTomb(next.player);}
     if(old.cloakOfFlies===true&&old.classId===next.player.classId&&
      (character.features?.feats?.some(f=>f.invocation==='cloak-of-flies')||character.features?.class?.choices?.invocations?.includes('cloak-of-flies'))&&

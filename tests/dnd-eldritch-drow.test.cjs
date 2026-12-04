@@ -638,3 +638,90 @@ test('Espada Maldita: acción adicional, bonificador, crítico con 19, curación
  S.syncHexblade(n,1,options);
  assert.equal(S.hexAnchor(n,'other',1),null);
 });
+
+test('Servidumbre inmortal: restos, control renovable, órdenes de mapa y fin sin eliminar criatura',()=>{
+ const p=hexer('undying-servitude',8,8),capacity=require(path+'fh-dnd-capacities'),E=require(path+'fh-dnd-bestiary');
+ const base=withEnemy(p,'goblin');base.actors.enemy.hp=0;
+ const origin={floor:0,x:2,z:.476},opts={canPlace:()=>true,canReach:()=>true};
+ const request={corpseId:'enemy',origin,now:60,confirmed:true,kind:'zombie'};
+ assert.throws(()=>S.undeadSummon(base,{...request,confirmed:false},opts),/DND_UNDYING/);
+ let n=S.undeadSummon(base,request,opts);
+ const id=n.lastUndying.created,a=n.actors[id];
+ assert.equal(n.actors.enemy,undefined);assert.equal(a.bestiaryId,'zombie');
+ assert.equal(a.raisedUndead.expires,1501);assert.equal(a.mapParticipant.relation,'ally');
+ assert.equal(n.player.features.capacityUses['invocation:undying-servitude'],1);
+ assert.equal(n.player.features.capacityUses['class:slot:4']??0,0);
+ assert.throws(()=>S.undeadSummon(n,{renew:[id],origin,now:80,confirmed:true},opts),/DND_UNDYING/);
+ n.player=capacity.recover(n.player,'short-rest');
+ assert.equal(capacity.balances(n.player).find(x=>x.key==='invocation:undying-servitude').remaining,0);
+ n.player=capacity.recover(n.player,'long-rest');
+ n=S.undeadSummon(n,{renew:[id],origin,now:1440,confirmed:true},opts);
+ assert.equal(n.actors[id].raisedUndead.expires,2881);
+ n=P.place(n,{id:'opponent',species:'ogre',relation:'hostile',position:{floor:0,x:3.524,z:2}},{canOccupy:()=>true});
+ assert.throws(()=>S.undeadOrder(n,{ids:[id],origin:{...origin,z:-80},now:1441,kind:'attack',targetId:'opponent'}),/DND_UNDYING_ORDER/);
+ const rounds=P.start(n,'undying-rounds',{rollInitiative:false});
+ const ordered=S.undeadOrder(rounds,{ids:[id],origin,now:1441,kind:'attack',targetId:'opponent'});
+ assert.ok(ordered.creatureTurns.bonusActionsUsed.includes('player'));
+ assert.equal(ordered.actors[id].raisedUndead.order.targetId,'opponent');
+ assert.throws(()=>S.undeadOrder(ordered,{ids:[id],origin,now:1441,kind:'defend'}),/DND_UNDYING_ORDER/);
+ const oldHp=ordered.actors.opponent.hp;
+ for(const scene of [rounds,ordered])scene.creatureTurns.at=scene.creatureTurns.order.indexOf(id);
+ const strike=s=>E.strike(s,{id:'undead-hit',revision:s.revision,actorId:id,targetId:'opponent',actionId:'action-0',
+  context:{distanceFt:5,melee:true}},{confirmed:true,random:()=>.9});
+ assert.throws(()=>strike(rounds),/DND_UNDYING_ORDER/);assert.ok(strike(ordered).actors.opponent.hp<oldHp);
+ S.syncWarlockEffects(n,2881);
+ assert.equal(n.actors[id].raisedUndead.controlled,false);
+ assert.equal(n.actors[id].mapParticipant.relation,'neutral');
+ assert.ok(n.actors[id].hp>0);
+});
+
+test('Ataques bajo el agua: arma, nado, Libertad de movimiento y resistencia al fuego',()=>{
+ const plain=hexer('tricksters-escape',8,8);
+ plain.creatureEnvironment={underwater:true};
+ const club={id:'club',ranged:false},dagger={id:'dagger',ranged:false},bow={id:'shortbow',ranged:true,rangeFt:80};
+ const crossbow={id:'lightCrossbow',ranged:true,rangeFt:80};
+ assert.equal(D.waterWeapon(plain,club,5).disadvantage,true);
+ assert.equal(D.waterWeapon(plain,dagger,5).disadvantage,false);
+ assert.equal(D.waterWeapon(plain,bow,50).disadvantage,true);
+ assert.equal(D.waterWeapon(plain,crossbow,50).disadvantage,false);
+ assert.equal(D.waterWeapon(plain,crossbow,85).autoMiss,true);
+ const target={...withEnemy(plain).actors.enemy,attackDistance:85};
+ assert.equal(D.attackHits({...crossbow,attackBonus:50},target,20,plain,'player'),false);
+ const free=warlockCast(D.initialState(plain),'freedom-of-movement',{id:'player',list:[{id:'player',distance:0,visible:true}]}).player;
+ assert.deepEqual(D.waterWeapon(free,bow,85),{disadvantage:false,autoMiss:false});
+ assert.equal(D.attackHits({...crossbow,attackBonus:50},target,20,free,'player'),true);
+ const swimmer=hexer('gift-of-the-depths',8,8);
+ swimmer.creatureEnvironment={underwater:true};
+ assert.equal(D.waterWeapon(swimmer,club,5).disadvantage,false);
+ assert.equal(D.waterWeapon(swimmer,bow,50).disadvantage,true);
+ assert.equal(D.mitigateDamage(free,7,'fire'),3,'el conjuro no elimina la resistencia del blanco sumergido');
+ assert.equal(D.mitigateDamage(free,7,'cold'),7);
+});
+
+test('Tumba en exploración: peligro real, extinción por tiempo o siguiente turno al cambiar a Rondas',()=>{
+ const X=require(path+'fh-dnd-expedition-feats'),s=withEnemy(hexer('tomb-of-levistus',8,8));
+ const req={source:'trap',ability:'none',packets:[{type:'fire',amount:5}],now:300,confirmed:true,chooseTomb:()=>true};
+ const n=X.hazard(s,req).state;
+ assert.equal(n.player.temporaryHp,75);
+ assert.equal(n.player.tombOfLevistus.endMinute,300.2);
+ const before=X.hazard(n,{...req,now:300.1}).state;
+ assert.equal(before.player.temporaryHp,65);
+ assert.equal(D.expireTomb(before.player,300.12),false);
+ const rounds=P.start(before,'ice-initiative',{rollInitiative:false});
+ assert.equal(rounds.player.tombOfLevistus.endMinute,undefined);
+ assert.equal(rounds.player.tombOfLevistus.endRound,1);
+ assert.equal(D.expireTomb(before.player,300.2),true);
+ assert.equal(before.player.temporaryHp,0);
+ assert.equal(before.player.conditions.includes('incapacitated'),false);
+});
+
+test('La pila de huesos es un blanco de mapa de un solo uso y sólo crea un esqueleto',()=>{
+ const s=D.initialState(hexer('undying-servitude',8,8)),origin={floor:0,x:2,z:.476},position={floor:0,x:2,z:2};
+ const opts={canPlace:()=>true,canReach:()=>true};
+ const n=S.registerUndeadBones(s,{id:'pile',origin,position,confirmed:true},opts);
+ const req={bonesId:'pile',kind:'skeleton',origin,now:200,confirmed:true};
+ assert.throws(()=>S.undeadSummon(n,{...req,kind:'zombie'},opts),/DND_UNDYING_CORPSE/);
+ const raised=S.undeadSummon(n,req,opts);
+ assert.equal(raised.undeadBones.length,0);
+ assert.equal(raised.actors[raised.lastUndying.created].bestiaryId,'skeleton');
+});

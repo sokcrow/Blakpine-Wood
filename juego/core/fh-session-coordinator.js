@@ -195,7 +195,7 @@
          !Number.isSafeInteger(profile.damageCount)||profile.damageCount<1||profile.damageCount>20)
          fail('DND_ACTION_UNAVAILABLE');
         // Con 20 natural los dados base van al máximo; sólo se tira el grupo extra.
-        const flags=rulesAdapter.attackRollFlags?.(world.actor,world.target,{disadvantage:profile.disadvantage})||
+        const flags=rulesAdapter.attackRollFlags?.(world.actor,world.target,{disadvantage:profile.disadvantage===true||rulesAdapter.waterWeapon?.(world.actor,profile,world.target.attackDistance)?.disadvantage===true})||
          {advantage:false,disadvantage:profile.disadvantage===true};
         const count=rulesAdapter.attackRollCount?.(world.actor,flags,profile.ability)??(flags.advantage!==flags.disadvantage?2:1);
         const initial=rulesAdapter.rollHitDice?.(count,flags.advantage,roll,operation.chooseElven);
@@ -204,7 +204,7 @@
         const hitRolls=chosen?.dice??Array.from({length:count},()=>roll(20));
         const hit=chosen?.roll??(hitRolls.length===1?hitRolls[0]:flags.advantage?Math.max(...hitRolls):Math.min(...hitRolls));
         const actorKey=action.actor.kind==='player'?'player':action.actor.id;
-        const facesCrit=(rulesAdapter.attackCritical?.(world.target,world.actor,actorKey,hit)??(hit===20))&&world.target?.attackCover!=='full';
+        const facesCrit=(rulesAdapter.attackCritical?.(world.target,world.actor,actorKey,hit)??(hit===20))&&world.target?.attackCover!=='full'&&!rulesAdapter.waterWeapon?.(world.actor,profile,world.target.attackDistance)?.autoMiss;
         const willUseCritical=facesCrit||rulesAdapter.paralyzedCritical?.(world.target,rulesAdapter.attackHits?.(profile,world.target,hit,world.actor,actorKey));
         const damage=Array.from({length:profile.damageCount},()=>willUseCritical?profile.damageDie:roll(profile.damageDie));
         const criticalDamage=willUseCritical?Array.from({length:profile.damageCount},()=>roll(profile.damageDie)):[];

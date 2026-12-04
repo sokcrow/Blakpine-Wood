@@ -45,7 +45,7 @@
   const next=copy(s);
   const save=ability==='none'?null:B.savingThrow(next.player,ability,dc,{advantage,magical,random,chooseLuck});
   const scaled=packets.map(p=>({...p,amount:!save?.success||onSuccess==='full'?p.amount:onSuccess==='half'?Math.floor(p.amount/2):0}));
-  const resolved=B.resolveTurnDamage(next,'player',scaled,{trap:tf,magical,random,chooseEndurance,chooseLuck,chooseTomb});
+  const resolved=B.resolveTurnDamage(next,'player',scaled,{trap:tf,magical,random,chooseEndurance,chooseLuck,chooseTomb,now});
   B.copyDamageResult(next.player,resolved);B.tryFade(next,'player',resolved.damage,{chooseFade,now});next.revision++;
   return {state:next,save,damage:resolved.damage,hpDamage:resolved.hpDamage,survival:resolved.survival,breakdown:resolved.damageBreakdown};
  }

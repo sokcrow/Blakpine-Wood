@@ -343,7 +343,7 @@
    if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
-    for(const balance of balances){if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['class:hexblade-curse','feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky','feat:martial-adept','feat:fighting-initiate','feat:metamagic-adept'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched|wood-elf-magic):/.test(balance.key))row.append(use);capacityDetails.append(row);}
+    for(const balance of balances){if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['class:hexblade-curse','invocation:undying-servitude','feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky','feat:martial-adept','feat:fighting-initiate','feat:metamagic-adept'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched|wood-elf-magic):/.test(balance.key))row.append(use);capacityDetails.append(row);}
    }}
    let restDetails=null;
    if(FT&&capacities&&state.player.classId!=='unassigned'){
@@ -532,7 +532,7 @@
    hud.greatWeaponBonus.hidden=!greatWeaponReady;hud.greatWeaponBonus.style.display=greatWeaponReady?'':'none';
    hud.greatWeaponBonus.disabled=closed||!reachable||!greatWeaponReady;
    const distance=reachFt===null||reachable||!id?null:targetDistance(id,p);
-   hud.motionPanel?.update();hud.luckPanel?.update();hud.martialPanel?.update();hud.skulker?.update();hud.woodRitual?.update();hud.sceneMagic?.update();hud.invocationSenses?.update();hud.mountPanel?.update();hud.fantasyGear?.update();
+   hud.motionPanel?.update();hud.luckPanel?.update();hud.martialPanel?.update();hud.skulker?.update();hud.woodRitual?.update();hud.sceneMagic?.update();hud.invocationSenses?.update();hud.undyingPanel?.update();hud.mountPanel?.update();hud.fantasyGear?.update();
    hud.targetInfo.textContent=reachFt!==null&&typeof distance==='number'&&distance>reachFt+1e-8?'Fuera de alcance ('+reachFt+' ft)':targetInfo(id)?.text||'';
   }
   function show(result){
@@ -868,6 +868,8 @@
   }
   function syncCurses(next,now){
    const M=globalThis.FHDndSpellActions;
+   let expired=combat.expireTomb(next.player,now);
+   for(const a of Object.values(next.actors))if(combat.expireTomb(a,now))expired=true;
    const helped=M?.syncHexblade(next,now,{
     origin:player(),canSee:teleportWorld?.canSee,
     chooseTransfer:ids=>{
@@ -877,7 +879,7 @@
      return Number.isInteger(index)&&index>0?ids[index-1]:null;
     },onHeal:hp=>notice('Maldición de la Espada Maldita: recuperas '+hp+' PG.',2400)
    });
-   return M?.syncWarlockEffects(next,now)===true||helped===true;
+   return M?.syncWarlockEffects(next,now)===true||helped===true||expired;
   }
   function commitCreature(next){if(closed)throw Error('DND_ENGINE_CLOSED');
    if(next.player.hp===0||next.player.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c)))delete next.player.cloakOfFlies;
@@ -1355,6 +1357,10 @@
     const n=commitCreature(motion.changeGround(state,p,true,'waterGround'));
     return motion.water(n,p)?'Casilla marcada como agua.':'Casilla sin agua.';
    });
+   const dive=button('Marcar o quitar inmersión completa · DM',()=>{
+    const next=!combat.submerged(state.player);commitCreature(bestiary.setEnvironment(state,'player',next));
+    return next?'Inmersión completa: se aplican las reglas de ataque bajo el agua.':'Fuera de inmersión completa.';
+   });
    const escapeFree=button('Zafarte con Libertad de movimiento (5 ft)',()=>{
     const kinds=[...(state.player.conditions?.includes('grappled')?['table']:[]),...(state.player.webRestraint?['web']:[]),
      ...(state.player.conditions?.includes('restrained')?['restraint']:[])];
@@ -1427,13 +1433,13 @@
    return {update(){
     const p=player(),r=motion.budget(state),active=motion.enabled(state)&&motion.own(state),live=!!state.creatureTurns;
     const free=combat.freedomOfMovement(state.player);
-    water.disabled=!state.player.hp;escapeFree.hidden=!(free&&(state.player.webRestraint||state.player.conditions?.some(c=>c==='grappled'||c==='restrained')));
+    water.disabled=dive.disabled=!state.player.hp;escapeFree.hidden=!(free&&(state.player.webRestraint||state.player.conditions?.some(c=>c==='grappled'||c==='restrained')));
     escapeFree.disabled=!motion.own(state);
     const standing=state.player.conditions?.includes('prone');stand.hidden=!standing;stand.disabled=!active||r.left<(athlete?5:combat.movementSpeed(state.player)/2);
     if(athlete){fall.disabled=!live||standing;jumpLong.disabled=jumpHigh.disabled=!active||standing;climb.disabled=!state.player.hp;}
     info.textContent=(live?'Movimiento: '+(Math.round(r.used*100)/100)+' de '+r.limit+' ft gastados. ':'')+
      (motion.rough(state,p)?'Estás en terreno difícil. ':'')+
-     (motion.water(state,p)?'Casilla de agua. ':'')+(combat.swimsAtWalkSpeed(state.player)?'Nado: '+combat.movementSpeed(state.player)+' ft. ':'')+
+     (motion.water(state,p)?'Casilla de agua. ':'')+(combat.submerged(state.player)?'Inmersión completa. ':'')+(combat.swimsAtWalkSpeed(state.player)?'Nado: '+combat.movementSpeed(state.player)+' ft. ':'')+
      (combat.breathesUnderwater(state.player)?'Puedes respirar bajo el agua. ':'')+(free?'Libertad de movimiento activa. ':'')+(motion.climbing(state,p)?'Tramo de trepa. ':'')+
      (athlete&&active?'Carrera recta: '+Math.round((state.creatureTurns.tacticalMovement?.run||0)*100)/100+' ft. ':'')+
      (charger&&state.creatureTurns?.dashAction?'Tramo recto tras Correr: '+Math.round(r.straight*100)/100+' ft.':'')+
@@ -1922,7 +1928,9 @@
     const targetId=participants.redirectMountAttack(state,original,()=>doc.defaultView?.confirm?.('Combatiente montado: ¿hacer que el ataque te elija a ti en lugar de tu montura?'));
     const context=targetId===original?initial:mapStrikeContext(actorId,targetId,actionId,panel.unseen.checked);
     if(!context)throw Error();
-    const next=creatureAction({actorId,targetId,actionId,context}),hit=next.lastEncounterAction;
+    const order=mapActor(actorId)?.raisedUndead?.order;
+    const confirmedUndeadOrder=order?.kind==='general'&&doc.defaultView?.confirm?.('DM: ¿este ataque cumple la orden «'+order.description+'»?')===true;
+    const next=creatureAction({actorId,targetId,actionId,context,confirmedUndeadOrder}),hit=next.lastEncounterAction;
     const reaction=hit.reaction?.id==='defensive-duelist'?'Duelista defensivo: CA +'+hit.reaction.acBonus+' sólo contra este ataque. ':
      hit.reaction?.id==='second-chance'?'Segunda oportunidad: '+hit.reaction.originalRoll+' → '+hit.roll+'. ':'';
     const sentinel=hit.sentinelRetaliation;panel.unseen.checked=false;
@@ -1949,7 +1957,7 @@
     const onlyPlayer=affectsPlayer&&option.saveAbility==='dex'&&!option.spell.area_of_effect&&participants.shield(state.player)&&
      doc.defaultView?.confirm?.('Maestro de escudos: ¿es tu personaje el único blanco del conjuro?')===true;
     let next=bestiary.mapSpell(state,{id:sessionId+':map-spell:'+(++sequence),revision,actorId:id,source,spellId,affectsPlayer,affectsMount,onlyPlayer},
-     {origin,canReach,confirmed:true,dice:globalThis.FHDndSpellActions.dice,random,chooseLuck,chooseEndurance,chooseTomb,
+     {origin,canReach,confirmed:true,dice:globalThis.FHDndSpellActions.dice,random,chooseLuck,chooseEndurance,chooseTomb,now:readMinute(),
       chooseShield:()=>doc.defaultView?.confirm?.('Maestro de escudos: ya salvaste. ¿Gastar la reacción para evitar también el medio daño?')});
     if(next.lastMapSpell.damage>0&&combat.tryFade(next,'player',next.lastMapSpell.damage,{now:readMinute(),chooseFade}))next.lastMapSpell.fadeAway=true;
     const occupied=(b,a=b)=>mapPositionOccupied(id,b,a);
@@ -2525,6 +2533,80 @@
 
    }};
   }
+  function mountUndying(host){
+   const M=globalThis.FHDndSpellActions;
+   if(!M||!participants||!teleportWorld||!M.knowsInvocation(state.player,'undying-servitude')&&!mapIds().some(id=>mapActor(id)?.raisedUndead?.controlled))return null;
+   const e=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
+   const field=(name,n)=>{const label=e('label',name);n.setAttribute('aria-label',name);label.append(n);return label;};
+   const panel=e('details'),corpse=e('select'),rising=e('select'),undead=e('select'),enemy=e('select'),result=e('p'),summary=e('p');
+   panel.className='dnd-sheet-details dnd-undying';result.setAttribute('role','status');
+   syncMapSelect(rising,[{id:'zombie',label:'Zombi: cadáver'},{id:'skeleton',label:'Esqueleto: huesos'}],'Elige una forma');
+   const view=doc.defaultView,name=id=>creatureLabel(mapActor(id))+' · '+id;
+   const button=(label,run)=>{const b=e('button',label);b.type='button';b.onclick=()=>{
+    try{const text=run();if(typeof text==='string')result.textContent=text;}
+    catch(err){result.textContent=({'DND_UNDYING_ORDER':'Revisa el alcance de 60 ft y que aún tengas una acción adicional.',
+     'DND_UNDYING_RENEW':'Los sirvientes deben estar bajo control y a 10 ft cuando termine el lanzamiento.',
+     'DND_UNDYING_CORPSE':'Elige restos humanoides pequeños o medianos, accesibles a 10 ft.'})[err.message]||'No se gasta el uso: necesitas componentes, espacio libre y un minuto fuera de Rondas.';}
+   };return b;};
+   const ready=()=>mapIds().filter(id=>{const a=mapActor(id);return a?.hp&&a.raisedUndead?.controlled&&a.raisedUndead.owner==='player';});
+   const choose=(ids,line,cap)=>{
+    if(!ids.length)return null;
+    const raw=view.prompt(line+' '+ids.map((id,i)=>(i+1)+' '+name(id)).join(' · '),'1');
+    if(raw===null)return null;
+    const nums=raw.split(',').map(x=>Number(x.trim()));
+    if(nums.length>cap||nums.some(x=>!Number.isInteger(x)||x<1||x>ids.length)||new Set(nums).size!==nums.length)throw Error('DND_UNDYING_ORDER');
+    return nums.map(i=>ids[i-1]);
+   };
+   const picked=()=>corpse.value.startsWith('bones:')?corpse.value.slice(6):null;
+   const bounds={canPlace:p=>teleportWorld.canOccupy(p)&&!mapPositionOccupied(null,p),
+    canReach:(a,b)=>practiceMap?.canTraverse(a,b,'touch')===true};
+   const registerBones=button('Marcar pila de huesos · DM',()=>{
+    if(!view.confirm('¿Hay huesos de un humanoide pequeño o mediano en el suelo?'))return;
+    closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);
+    closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,player,at=>{
+     try{commitCreature(M.registerUndeadBones(state,{origin:player(),position:at,confirmed:true,id:'bones-'+state.revision},bounds));return null;}
+     catch{return 'Elige espacio libre a 10 ft de ti. No se registró otro montón.';}
+    },{title:'Pila de huesos humanoides',prompt:'Marca el suelo ocupado por los restos en el mapa.',cancelLabel:'Cancelar marcado de huesos',quickDistances:[5,10]});
+   });
+   const cast=(ids=[])=>{
+    const bonesId=ids.length?null:picked(),body=ids.length||bonesId?null:corpse.value,kind=bonesId?'skeleton':rising.value;
+    if(!ids.length&&(!body&&!bonesId||!kind))return 'Elige restos y su forma.';
+    const checks=view.confirm(ids.length?'DM: ¿puedes aportar los componentes y concentrarte durante un minuto sin interrupciones?':
+     'DM: ¿son restos de un humanoide pequeño o mediano '+(kind==='zombie'?'que conserva el cadáver':'reducido a huesos')+'? Confirma componentes y un minuto de concentración sin interrupciones.');
+    if(!checks)return;
+    const n=M.undeadSummon(state,{corpseId:body,bonesId,kind,renew:ids,origin:player(),now:readMinute(),confirmed:true},bounds);
+    commitCreature(n);advanceMinutes(1);
+    return ids.length?'Control renovado por 24 h, sin curar ni gastar un espacio.':
+     name(n.lastUndying.created)+' se alza aliado por 24 h. No se gastó espacio de conjuro.';
+   };
+   const order=(kind,ids)=>{
+    if(!ids?.length)return 'Elige sirvientes bajo tu control.';
+    const description=kind==='general'?view.prompt('Escribe una orden general. El DM dirige sus acciones conforme a ella.','Vigilar este paso.'):undefined;
+    if(kind==='general'&&!description?.trim())return;
+    commitCreature(M.undeadOrder(state,{ids,kind,origin:player(),targetId:enemy.value,description,now:readMinute()}));if(!state.creatureTurns)time?.action();
+    return 'Orden vigente para '+ids.map(name).join(', ')+'.';
+   };
+   const summon=button('Animar restos (1 minuto)',()=>cast()),renew=button('Renovar control (1 minuto)',()=>{const ids=choose(ready(),'Elige hasta cuatro sirvientes.',4);if(ids) return cast(ids);});
+   const attack=button('Ordenar ataque (acción adicional)',()=>order('attack',[undead.value].filter(Boolean)));
+   const general=button('Dar orden general (acción adicional)',()=>order('general',choose(ready(),'Elige sirvientes que recibirán la misma orden.',24)));
+   const defend=button('Ordenar defensa (acción adicional)',()=>order('defend',[undead.value].filter(Boolean)));
+   panel.append(e('summary','Servidumbre inmortal'),summary,registerBones,field('Restos humanoides del mapa',corpse),field('Forma no muerta',rising),summon,renew,
+    field('Sirviente no muerto',undead),field('Blanco de la orden',enemy),attack,general,defend,
+    e('p','La orden persiste hasta cumplirse o cambiarse. Sin una orden se defiende de quien lo ataque. Al expirar, el sirviente no desaparece: el DM dirige su conducta.'),result);
+   host.append(panel);
+   return {update(){
+    const options=(ids)=>ids.map(id=>({id,label:name(id)})),ids=ready();
+    const qty=capacities.balances(state.player).find(x=>x.key==='invocation:undying-servitude')?.remaining||0;
+    const remain=state.undeadBones||[];
+    syncMapSelect(corpse,[...options(mapIds().filter(id=>!mapActor(id).hp&&mapActor(id).creatureType==='humanoid')),
+     ...remain.map((x,i)=>({id:'bones:'+x.id,label:'Pila de huesos '+(i+1)}))],'Elige restos');
+    syncMapSelect(undead,options(ids),'Elige un sirviente');
+    syncMapSelect(enemy,options(mapIds().filter(id=>id!==undead.value&&mapActor(id).hp)),'Elige blanco');
+    summary.textContent=qty+'/1 usos por descanso largo. '+ids.map(id=>name(id)+' · '+Math.ceil(mapActor(id).raisedUndead.expires-readMinute())+' min').join(' · ');
+    summon.disabled=!!state.creatureTurns||!qty;renew.disabled=summon.disabled||!ids.length;
+    attack.disabled=defend.disabled=general.disabled=!ids.length||!!state.creatureTurns&&!combat.bonusActionAvailable(state,'player');
+   }};
+  }
   function mountInvocationSenses(host){
    const M=globalThis.FHDndSpellActions,known=id=>M?.knowsInvocation(state.player,id);
    if(!M)return null;
@@ -2695,7 +2777,7 @@
     status.textContent=[...(link?['Vínculo con '+label(link)]:[]),...(writing?['Última lectura: '+writing.meaning]:[]),
      ...(gift?[M.livingGift(state,player())?'Don de los que viven eternamente: dados de tus curaciones al máximo.':'Don de los que viven eternamente: requiere familiar vinculado a 100 ft o menos.']:[]),
      ...(cloak?[state.player.cloakOfFlies?'Manto de moscas: aura de 5 ft, ventaja en Intimidación y desventaja en las otras pruebas de CAR.':'Manto de moscas: '+available('cloak-of-flies')+'/1 por descanso corto o largo.']:[]),
-     ...(tomb?[state.player.tombOfLevistus?'Tumba de Levistus: hielo activo; velocidad 0, incapacitado y vulnerable al fuego.':'Tumba de Levistus: '+available('tomb-of-levistus')+'/1; se ofrece al recibir daño con reacción disponible.']:[])].join(' · ');
+     ...(tomb?[state.player.tombOfLevistus?'Tumba de Levistus: hielo activo; velocidad 0, incapacitado y vulnerable al fuego.':'Tumba de Levistus: '+available('tomb-of-levistus')+'/1; se ofrece al recibir daño con reacción disponible, también en exploración.']:[])].join(' · ');
    }};
   }
   function mountRitualAndWood(host){
@@ -3221,7 +3303,7 @@
     if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,readPlayerPosition:player,readMinute,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const mountPanel=mountRidingPanel(sidebar),fantasyGear=mountFantasyGear(sidebar),partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
-   const invocationSenses=mountInvocationSenses(sidebar),sceneMagic=mountSceneMagic(sidebar),woodRitual=mountRitualAndWood(sidebar),skulker=mountSkulker(sidebar),martialPanel=mountMartial(sidebar);
+   const invocationSenses=mountInvocationSenses(sidebar),undyingPanel=mountUndying(sidebar),sceneMagic=mountSceneMagic(sidebar),woodRitual=mountRitualAndWood(sidebar),skulker=mountSkulker(sidebar),martialPanel=mountMartial(sidebar);
    const expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar),motionPanel=mountMovement(sidebar),luckPanel=mountLuck(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
@@ -3244,7 +3326,7 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null,visualLight:skillSelect.value==='perception'&&visualDim.checked?'dim':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,mountPanel,fantasyGear,invocationSenses,sceneMagic,woodRitual,skulker,martialPanel,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,mountPanel,fantasyGear,invocationSenses,undyingPanel,sceneMagic,woodRitual,skulker,martialPanel,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({

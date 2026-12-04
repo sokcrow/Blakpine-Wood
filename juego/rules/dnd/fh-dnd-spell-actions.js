@@ -396,6 +396,10 @@
    }
   }
   for(const [id,a] of [['player',state.player],...Object.entries(state.actors)]){
+   if(a.raisedUndead?.controlled&&Number.isFinite(now)&&a.raisedUndead.expires<=now){
+    a.raisedUndead.controlled=false;delete a.raisedUndead.order;
+    a.mapParticipant.relation='neutral';mutated=true;
+   }
    const summon=a.summonedMagic,owner=summon&&actorAt(state,summon.owner);
    if(summon&&Number.isFinite(now)&&summon.expires<=now){
     a.hp=0;delete a.summonedMagic;mutated=true;
@@ -453,7 +457,7 @@
   if(kind==='maddening-hex'){
    const amount=Math.max(1,Math.floor((p.abilities.cha-10)/2));
    for(const key of [id,...selected]){
-    const target=actorAt(n,key),damage=B.resolveTurnDamage(n,key,[{type:'psychic',amount}],{magical:true,chooseTomb,random,sourceActor:n.player});
+    const target=actorAt(n,key),damage=B.resolveTurnDamage(n,key,[{type:'psychic',amount}],{magical:true,chooseTomb,now,random,sourceActor:n.player});
     B.copyDamageResult(target,damage);
     events.push({id:key,damage:damage.damage});
    }
@@ -498,6 +502,63 @@
    }
   }
   return changed;
+ }
+ const undyingKey='invocation:undying-servitude';
+ function registerUndeadBones(state,{origin,position,id,confirmed},{canPlace,canReach}={}){
+  if(state.creatureTurns||!heldConcentration(state.player)||!knowsInvocation(state.player,'undying-servitude')||
+   confirmed!==true||typeof id!=='string'||!id||id.length>160||hexFeet(origin,position)>10+1e-8||hexFeet(origin,position)<2.5||
+   canPlace?.(position)!==true||canReach?.(origin,position)!==true)fail('DND_UNDYING_CORPSE');
+  const bones=state.undeadBones||[];
+  if(bones.length>=24||bones.some(x=>x.id===id||hexFeet(x.position,position)<2.5))fail('DND_UNDYING_CORPSE');
+  const n=copy(state);n.undeadBones=[...bones,{id,position:copy(position)}];n.revision++;return n;
+ }
+ function undeadSummon(state,{corpseId,bonesId,origin,now,kind,renew=[],confirmed=false},{canPlace,canReach}={}){
+  const p=state.player,resources=C.balances(p),rule=C.definitions(p).some(x=>x.key===undyingKey);
+  if(!rule||!knowsInvocation(p,'undying-servitude')||!heldConcentration(p)||p.conditions?.includes('silenced')||!Number.isFinite(now)||state.creatureTurns||
+   !hexPoint(origin)||origin.inactive||origin.sleeping||origin.inElevator||confirmed!==true||
+   !resources.some(x=>x.key===undyingKey&&x.remaining))fail('DND_UNDYING');
+  const n=copy(state),complete=now+1;
+  if(Array.isArray(renew)&&renew.length){
+   if(corpseId||bonesId||renew.length>4||new Set(renew).size!==renew.length||
+    renew.some(id=>{
+     const a=actorAt(n,id),point=a?.mapParticipant?.position;
+     return a?.hp<=0||a?.raisedUndead?.owner!=='player'||!a.raisedUndead.controlled||a.raisedUndead.expires<=complete||
+      hexFeet(origin,point)>10+1e-8||canReach?.(origin,point)!==true;
+    }))fail('DND_UNDYING_RENEW');
+   for(const id of renew)n.actors[id].raisedUndead.expires=complete+1440;
+   n.lastUndying={renewed:[...renew],expires:complete+1440};
+  }else{
+   const a=typeof corpseId==='string'?actorAt(n,corpseId):null,stack=(n.undeadBones||[]).find(x=>x.id===bonesId);
+   const at=a?.mapParticipant?.position||stack?.position;
+   if((stack?!!corpseId||kind!=='skeleton':a?.hp!==0||a.creatureType!=='humanoid'||!['small','medium'].includes(D.monsters[a.bestiaryId]?.size?.toLowerCase()))||
+    !['skeleton','zombie'].includes(kind)||hexFeet(origin,at)>10+1e-8||canReach?.(origin,at)!==true)fail('DND_UNDYING_CORPSE');
+   if(stack)n.undeadBones=n.undeadBones.filter(x=>x.id!==bonesId);else delete n.actors[corpseId];
+   const P=typeof module==='object'&&module.exports?require('./fh-dnd-participants'):globalThis.FHDndParticipants;
+   let index=1;while(Object.hasOwn(n.actors,'undead-'+index))index++;
+   const id='undead-'+index,result=P.place(n,{id,species:kind,relation:'ally',position:at},{canOccupy:canPlace});
+   Object.assign(n,result);
+   n.actors[id].raisedUndead={owner:'player',controlled:true,expires:complete+1440,order:null};
+   n.lastUndying={created:id,kind,expires:complete+1440};
+  }
+  n.player=C.spend(n.player,undyingKey);
+  if(n.player.spellcasting)n.player.spellcasting.concentration=null;
+  B.breakSpellVeil(n.player);B.reveal(n.player);delete n.player.warlockShroud;
+  n.revision++;return n;
+ }
+ function undeadOrder(state,{ids,origin,now,kind,targetId,description}){
+  const p=state.player,t=state.creatureTurns,n=copy(state);
+  if(!heldConcentration(p)||!Number.isFinite(now)||!hexPoint(origin)||origin.inactive||origin.sleeping||origin.inElevator||
+   !Array.isArray(ids)||!ids.length||ids.length>24||new Set(ids).size!==ids.length||
+   !['defend','general','attack'].includes(kind)||kind==='attack'&&(!actorAt(state,targetId)?.hp||ids.includes(targetId))||
+   kind==='general'&&(typeof description!=='string'||!description.trim()||description.length>180)||
+   t&&!B.bonusActionAvailable(state,'player'))fail('DND_UNDYING_ORDER');
+  for(const id of ids){
+   const a=actorAt(n,id),e=a?.raisedUndead;
+   if(!a?.hp||e?.owner!=='player'||!e.controlled||e.expires<=now||hexFeet(origin,a.mapParticipant?.position)>60+1e-8)fail('DND_UNDYING_ORDER');
+   e.order={kind,...(kind==='attack'?{targetId}:kind==='general'?{description:description.trim()}:{} )};
+  }
+  if(t)n.creatureTurns.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
+  n.revision++;return n;
  }
  function hexMethods(actor,grant){
   if(!grant||grant.id!=='hex')return [];
@@ -983,7 +1044,7 @@
     packets.push({type:'necrotic',amount:B.rollDie(6,random)+(critical?6:0),magical:true});
    if(hit&&packets.length&&B.curseDamageFrom(target,request.actorId))packets.push({type:'necrotic',amount:B.rollDie(8,random)+(critical?B.rollDie(8,random):0)});
    if(hit&&feintDie&&packets.length)packets[0].amount+=feintDie+(critical?B.rollDie(6,random):0);
-   let absorptionHealing=0,survival=null,damageBreakdown=[];if(packets.length){const resolved=B.resolveTurnDamage(next,targetId,packets,{chooseTomb,sourceActor:actor,critical,magical:true,spell:true,holyWater:request.holyWater===true,random,chooseLuck:targetId==='player'?chooseLuck:undefined});B.copyDamageResult(target,resolved);damage=resolved.damage;absorptionHealing=resolved.healing;survival=resolved.survival;damageBreakdown=resolved.damageBreakdown;}
+   let absorptionHealing=0,survival=null,damageBreakdown=[];if(packets.length){const resolved=B.resolveTurnDamage(next,targetId,packets,{chooseTomb,sourceActor:actor,critical,magical:true,spell:true,now:request.now,holyWater:request.holyWater===true,random,chooseLuck:targetId==='player'?chooseLuck:undefined});B.copyDamageResult(target,resolved);damage=resolved.damage;absorptionHealing=resolved.healing;survival=resolved.survival;damageBreakdown=resolved.damageBreakdown;}
    if(healing&&T.mayHeal(target))target.hp=Math.min(target.maxHp,target.hp+healing);else if(!T.mayHeal(target))healing=0;
    if(conditions?.some(c=>target.conditionImmunities?.includes(c)))fail('DND_SPELL_TARGET');if(conditions){target.conditions=[...new Set([...(target.conditions||[]),...conditions])];if(!B.dodgeEligible(target))delete target.dodging;}
    events.push({targetId,hit,critical,saved,roll,damage,healing,absorptionHealing,survival,damageBreakdown,...(hit&&!manual&&spell.id==='eldritch-blast'&&knowsInvocation(actor,'repelling-blast')?{repelling:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{}),
@@ -1007,5 +1068,5 @@
   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,ritual:request.ritual===true,...(request.ritual?{ritualMinutes:10+(spell.casting_time==='1 action'?.1:(Number(/^(\d+)/.exec(spell.casting_time)?.[1])||0)*(spell.casting_time.includes('hour')?60:1))}:{}),castingTime:reacts||tableReaction?'reaction':castingTime,
    ...(initiate(grant)?{origin:grant.origin,castResource:resource?.key||null}:{}),...(focus?{focusTool:focus}:weaponFocus?{pactFocus:true}:{}),...(flamesRerolls?{flamesRerolls}:{}),...(request.ignite===true?{ignited:true}:{}),...(completing?{completedDelay:true}:{}),...(metamagic||poweredDice||seekingUsed?{metamagic,metamagicCost:(completing?0:reserved)+(poweredDice?1:0)+(seekingUsed?2:0),poweredDice,seekingUsed,...(transmuted?{transmuted:{from,to}}:{})}:{})};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
- return Object.freeze({startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
+ return Object.freeze({registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
 });

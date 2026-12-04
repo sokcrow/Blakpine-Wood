@@ -131,6 +131,16 @@
  const hexbladeDamage=(target,actor,id)=>hexblade(target,actor,id)?rules.proficiency(actor.level):0;
  const attackCritical=(target,actor,id,roll)=>roll===20||roll===19&&hexblade(target,actor,id);
  const freedomOfMovement=a=>hasWarlockEffect(a,'freedom-of-movement');
+ const submerged=actor=>actor?.creatureEnvironment?.underwater===true;
+ const waterMelee=new Set(['dagger','javelin','shortsword','spear','trident']);
+ const waterRanged=new Set(['lightCrossbow','handCrossbow','heavyCrossbow','net','javelin','spear','trident','dart']);
+ function waterWeapon(actor,profile,distance){
+  if(!profile||!submerged(actor)||freedomOfMovement(actor))return {disadvantage:false,autoMiss:false};
+  const w=actor?.attacks?.find(x=>x.id===profile.id),id=w?.pactForm||profile.id;
+  const swimmer=swimsAtWalkSpeed(actor)||profile.swims===true;
+  return {disadvantage:profile.ranged?!waterRanged.has(id):!swimmer&&!waterMelee.has(id),
+   autoMiss:profile.ranged===true&&Number.isFinite(distance)&&Number.isFinite(profile.rangeFt)&&distance>profile.rangeFt+1e-8};
+ }
  const aquaticAdaptation=a=>a?.warlockEffects?.['alter-self']?.form==='aquatic';
  const swimsAtWalkSpeed=a=>a?.features?.feats?.some(f=>f.invocation==='gift-of-the-depths')===true||aquaticAdaptation(a);
  const breathesUnderwater=a=>swimsAtWalkSpeed(a)||hasWarlockEffect(a,'water-breathing');
@@ -465,7 +475,7 @@
   let amount=raw;const f=target.features||{},armorId=f.creation?.input?.armorId;
   if(attack===true&&!spell&&!magical&&['bludgeoning','piercing','slashing'].includes(type)&&f.feats?.some(x=>x.id==='heavy-armor-master')&&rules.armor[armorId]?.type==='heavy')amount=Math.max(0,amount-3);
   if((target.immunities||[]).includes(type)||conditional(target.conditionalDefenses?.immunities||[]))return 0;
-  if(!ignoreResistance&&(trap&&hasFeat(target,'dungeon-delver')||[...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
+  if(!ignoreResistance&&(type==='fire'&&submerged(target)||trap&&hasFeat(target,'dungeon-delver')||[...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
   if((target.vulnerabilities||[]).includes(type)||type==='fire'&&target.tombOfLevistus)amount*=2;return amount;
  }
  function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,preventsPoisoned=false,bonusModifier=0,random=Math.random,chooseLuck,allyFortune}={}){
@@ -488,15 +498,21 @@
   if(!actor.tombOfLevistus.hadIncapacitated)actor.conditions=actor.conditions.filter(c=>c!=='incapacitated');
   delete actor.tombOfLevistus;return true;
  }
- function resolveTurnDamage(state,id,packets,{chooseTomb,...opts}={}){
+ function expireTomb(actor,now){
+  return Number.isFinite(actor?.tombOfLevistus?.endMinute)&&Number.isFinite(now)&&now+1e-6>=actor.tombOfLevistus.endMinute&&endTomb(actor);
+ }
+ function resolveTurnDamage(state,id,packets,{chooseTomb,now,...opts}={}){
   const a=id==='player'?state.player:state.actors[id],t=state.creatureTurns;
+  expireTomb(a,now);
   const at=t?.order?.indexOf(id)??-1;
-  const ready=t?.active&&at>=0&&!t.reactionsUsed?.includes(id)&&!t.surprised?.includes(id)&&!a.tombOfLevistus&&
+  const available=t?t.active&&at>=0&&!t.reactionsUsed?.includes(id)&&!t.surprised?.includes(id):Number.isFinite(now);
+  const ready=available&&!a.tombOfLevistus&&
    a.hp>0&&!a.conditions?.some(c=>['incapacitated','unconscious','paralyzed','stunned','petrified'].includes(c))&&
    !hasWarlockEffect(a,'slow')&&!hasWarlockEffect(a,'confusion')&&
    capacities?.balances(a).some(x=>x.key===tombKey&&x.remaining>0)&&typeof chooseTomb==='function';
-  const result=resolveDamage(a,packets,{...opts,...(ready?{tombOffer:{choose:chooseTomb,endRound:t.round+(t.at>=at?1:0)}}:{})});
-  if(result.tomb)t.reactionsUsed=[...(t.reactionsUsed||[]),id];
+  const duration=t?{endRound:t.round+(t.at>=at?1:0)}:{endMinute:now+.2};
+  const result=resolveDamage(a,packets,{...opts,...(ready?{tombOffer:{choose:chooseTomb,...duration}}:{})});
+  if(result.tomb&&t)t.reactionsUsed=[...(t.reactionsUsed||[]),id];
   return result;
  }
  function setCloakOfFlies(state,enable){
@@ -524,7 +540,7 @@
   const tomb=damage>0&&tombOffer?.choose?.({damage,temporaryHp:pad,current:next.temporaryHp})===true;
   if(tomb){
    next.features=capacities.spend(next,tombKey).features;
-   next.tombOfLevistus={endRound:tombOffer.endRound,ownsPool:true,hadIncapacitated:next.conditions?.includes('incapacitated')===true};
+   next.tombOfLevistus={...(Number.isFinite(tombOffer.endMinute)?{endMinute:tombOffer.endMinute}:{endRound:tombOffer.endRound}),ownsPool:true,hadIncapacitated:next.conditions?.includes('incapacitated')===true};
    next.temporaryHp=pad;
    // La antigua reserva no se junta con el hielo ni conserva su temporizador.
    if(next.invocationEffects?.['false-life'])delete next.invocationEffects['false-life'];
@@ -550,7 +566,7 @@
     disadvantage:hasFeat(sourceActor,'mage-slayer'),random,chooseLuck
    }).success)next.spellcasting.concentration=null;
   }
-  return {target:next,damage,healing,damageBreakdown,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival,fearSave,...(tomb?{tomb:{absorbed:pools.absorbed,remaining:pools.temporaryHp,endRound:tombOffer.endRound}}:{})};
+  return {target:next,damage,healing,damageBreakdown,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival,fearSave,...(tomb?{tomb:{absorbed:pools.absorbed,remaining:pools.temporaryHp,...(Number.isFinite(tombOffer.endMinute)?{endMinute:tombOffer.endMinute}:{endRound:tombOffer.endRound})}}:{})};
  }
  // Commit only fields produced by the resolver; saved actor metadata is never
  // assigned wholesale onto a live object (including user-controlled keys).
@@ -631,7 +647,7 @@
  }
  const paralyzedCritical=(target,hit,distance=target?.attackDistance)=>hit===true&&target?.conditions?.includes('paralyzed')===true&&Number.isFinite(distance)&&distance<=5+1e-8;
  function attackHits(profile,target,roll,actor,id){
-  return target.attackCover!=='full'&&(attackCritical(target,actor,id,roll)||rules.d20Success({roll,modifier:profile.attackBonus,dc:armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover),attack:true,strictArmorClass:true}));
+  return target.attackCover!=='full'&&!waterWeapon(actor,profile,target.attackDistance).autoMiss&&(attackCritical(target,actor,id,roll)||rules.d20Success({roll,modifier:profile.attackBonus,dc:armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover),attack:true,strictArmorClass:true}));
  }
  const piercerCritical=(actor,profile,critical)=>critical&&profile.damageType==='piercing'&&hasFeat(actor,'piercer');
  function canRerollPiercer(actor,profile,state,actorKey){
@@ -700,7 +716,7 @@
   const roll=intent.dice.hit;
   const damage=intent.dice.damage,critical=intent.dice.criticalDamage;
   if(!integer(roll,1,20)||!validRolls(damage,profile.damageCount,profile.damageDie))throw Error('DND_DICE_OUT_OF_RANGE');
-  const flags=attackRollFlags(actor,target,{disadvantage:profile.disadvantage});
+  const flags=attackRollFlags(actor,target,{disadvantage:profile.disadvantage||waterWeapon(actor,profile,target.attackDistance).disadvantage});
   const diceCount=attackRollCount(actor,flags,profile.ability);
   const index=intent.dice.elvenIndex,hitDice=intent.dice.hitRolls,luck=intent.dice.lucky,baseRoll=luck?.original??roll;
   if(luck!==undefined){
@@ -774,7 +790,7 @@
    damageRolls:[...base,...rolled,...extras],...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(bane?{bane}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,...(overkill!==null?{overkill}:{}),...(drink?{pactNecrotic:necrotic}:{}),...(cursed?{curseNecrotic:curse}:{}),...(hexed?{hexNecrotic}:{}),damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
- return Object.freeze({endTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
+ return Object.freeze({waterWeapon,submerged,endTomb,expireTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
   validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

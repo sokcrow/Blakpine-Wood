@@ -29,6 +29,11 @@ node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ hex-maddening
 DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ hex-relentless
 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ blade-maddening
 DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ blade-relentless
+node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ undying
+DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ undying-bones
+node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ water-attack-control
+DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ water-attack-free
+node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ tomb-explore
 node --test --test-concurrency=2 tests/dnd-*.test.cjs
 ```
 
@@ -53,13 +58,17 @@ node --test --test-concurrency=2 tests/dnd-*.test.cjs
 
 | Las dos invocaciones con la Maldición de la Espada Maldita | Un brujo de la subclase Espada Maldita inicia la maldición con acción adicional, a 30 ft, un minuto, sin concentración ni espacio. Al turno siguiente, enloquecedora causa 3 PG al ogro y a otro blanco elegido; implacable rechaza la casilla ocupada y mueve 10 ft sólo al brujo. Pruebas de reglas: daño de competencia, crítico de 19 sólo al blanco maldito, curación al caer la criatura de mapa y traslado de nivel 14 en vez de curar. |
 
+| Servidumbre inmortal | Derrota un humanoide pequeño o mediano. El DM confirma sus restos accesibles a 10 ft y que puedes completar los componentes durante un minuto fuera de Rondas. Aparece un zombi o esqueleto con PG y turno propios. A 60 ft puede recibir una orden con acción adicional. Las reglas rechazan ataques que contradicen su orden, limitan a un uso por descanso largo sin espacio, y permiten renovar hasta cuatro sirvientes antes de vencer. Al expirar el control, sigue vivo y pasa a decisión del DM. |
+| Ataques en inmersión completa | Marca la inmersión desde Movimiento táctico. Garrote: sin Libertad de movimiento falla con desventaja y con Libertad impacta con la misma secuencia. Las pruebas de reglas también cubren armas permitidas, velocidad de nado, fallo automático a distancia larga dentro del agua y resistencia a fuego de una criatura sumergida. Una casilla de agua no activa inmersión completa por sí sola. |
+| Tumba fuera de Rondas | Exploración y trampas → Resolver trampa o peligro. Fuego de 5 PG: al aceptar la reacción, 80 PG temporales pasan a 75 sin duplicar ese daño inicial. Un segundo golpe baja a 65. El hielo desaparece con el reloj ficticio; si se entra en Rondas, vence al terminar el primer turno propio. |
+
 ## Qué falta cotejar e implementar
 
 - **Xanathar:** Aspect of the Moon y Ghostly Gaze no tienen recorrido certificado en Blakpine. Maddening Hex y Relentless Hex tienen recorridos con Maleficio (Hex), Signo de mal agüero y Maldición de la Espada Maldita.
 - **Don de los que viven eternamente:** dados de golpe y Curar heridas tienen recorridos reproducibles. Kit de sanador, comida de Chef y Fortaleza enana están conectados al mismo criterio; no se certifican pociones, curación adjudicada manualmente ni distancia entre pisos.
-- **Flujos fuera de Rondas:** la reacción de Tumba se ofrece en el daño tipado conectado y con un turno activo. No se certifican daños al azar de la exploración sin turno.
-- **Bordes acuáticos:** el plano del DM no introduce buceo vertical, asfixia automática ni la matriz de ataques bajo el agua. Escape del embaucador todavía no certifica la parte de ataques bajo el agua.
-- **Tasha:** Mente sobrenatural sí tiene prueba de concentración. Quedan las opciones de familiar, tomo, talismán y Undying Servitude; requieren cotejar la regla final y verificar su efecto en el mapa, no sólo probar el selector.
+- **Tumba fuera de Rondas:** la reacción está conectada a daño tipado de la exploración y vence tras dos pulsos de 6 s del reloj ficticio si no se entra en turnos. No se certifican fuentes de daño externas a ese circuito.
+- **Bordes acuáticos:** el DM declara inmersión completa; no se infiere de una casilla de agua. Sin buceo vertical ni asfixia automática. Se verifica arma de PJ y acciones simples de criatura; los ataques especiales o que cruzan la superficie se adjudican en mesa.
+- **Tasha:** Mente sobrenatural sí tiene prueba de concentración. Servidumbre inmortal tiene un recorrido con restos de una criatura real en el mapa; también acepta una pila de huesos que el DM marca en el mapa, que se consume al animar al esqueleto. Quedan las opciones de familiar, tomo y talismán; requieren cotejar la regla final y verificar su efecto en el mapa, no sólo probar el selector.
 - **Pruebas fuera de alcance de esta entrega:** móvil físico, partidas online y persistencia allí. La falla preexistente Portal/Legacy se informa por separado, no se oculta en el resultado.
 
 Fuentes: [reglas de brujo 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes#EldritchInvocations), [dotes de Tasha](https://www.dndbeyond.com/posts/919-no-mean-feat-fifteen-new-feats-from-tashas), [errata oficial de Tasha](https://media.wizards.com/2021/dnd/downloads/TCE-Errata.pdf), [presentación de las invocaciones de Xanathar](https://www.dndbeyond.com/posts/106-new-eldritch-invocations-in-xanathars-guide-to), [referencia D&D Beyond con Castigo, XGtE p. 56](https://www.dndbeyond.com/sheet-pdfs/Gooei_124590375.pdf#page=2) y [referencia D&D Beyond con Manto, XGtE p. 57](https://www.dndbeyond.com/sheet-pdfs/Actionsparda_127094857.pdf#page=2). Las introducciones y los extractos no sustituyen los capítulos completos de los suplementos. No se usaron reglas de 2024 ni borradores de playtest como regla final. Para estas invocaciones: [Don (XGtE p. 57)](https://www.dndbeyond.com/sheet-pdfs/b46cractt2_73761634.pdf#page=2), [Escape (XGtE p. 57)](https://www.dndbeyond.com/sheet-pdfs/ronjdaniel_86237010.pdf#page=2), [Respirar bajo el agua 2014](https://www.dndbeyond.com/spells/2297-water-breathing) y [Libertad de movimiento 2014](https://www.dndbeyond.com/spells/2116-freedom-of-movement).
@@ -73,3 +82,5 @@ Maldiciones: [ficha de D&D Beyond con las dos invocaciones de Xanathar (p. 57)](
 Maleficio 2014: [guía editorial de D&D Beyond de 2018](https://www.dndbeyond.com/posts/392-warlock-101-a-beginners-guide-to-eldritch-might) (concentración y nuevo blanco si cae el anterior) y [guía editorial de 2023](https://www.dndbeyond.com/posts/1487-warlock-201-the-best-spells-for-warlocks) (impacto y desventaja en pruebas, no en salvaciones). El enlace al conjuro Legacy dirige a la tienda fuera de una cuenta con acceso. No se tomó la duración de 2.º nivel de la versión 2024.
 
 Espada Maldita: [ficha D&D Beyond con la Maldición (XGtE p. 55)](https://www.dndbeyond.com/sheet-pdfs/CrazyGods3600_108049416.pdf#page=2) y [Maestro de maldiciones (XGtE p. 56)](https://www.dndbeyond.com/sheet-pdfs/caineporter_37326068.pdf#page=3). Esta entrega no certifica los demás rasgos del patrón.
+
+[Servidumbre inmortal, Tasha p. 71, ficha de D&D Beyond](https://www.dndbeyond.com/sheet-pdfs/CrazyGods3600_108049416.pdf#page=2) y [Animar a los muertos, reglas 2014](https://www.dndbeyond.com/spells/1996-animate-dead). [Combate bajo el agua 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat#UnderwaterCombat).
