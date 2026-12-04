@@ -139,7 +139,7 @@
     for(const [node,hidden]of bars){node.hidden=hidden;node.style.display=hidden?'none':'';}
     const replacement=select(modes.map(m=>[m.id,m.id==='cantrip'?'Truco, sin gasto':m.id==='free'?'Uso gratuito de la dote (1 disponible)':
      'Espacio de nivel '+m.level+' ('+m.remaining+' disponibles)']));
-    casting.replaceChildren(...replacement.children);casting.disabled=!modes.length;
+    casting.replaceChildren(...replacement.children);casting.value=modes[0]?.id||'';casting.disabled=!modes.length;
     castButton.disabled=isInitiate&&!modes.length;
     modeHelp.textContent=modes.length?(M.automatic(g.id)||g.id==='thorn-whip'?'':'El DM aplica en mesa los efectos no automatizados.'):
      'Sin lanzamiento disponible. El uso gratuito vuelve con un descanso largo. Iniciado en la magia sólo usa espacios de la clase elegida y sigue las reglas de preparación de esa clase.';
