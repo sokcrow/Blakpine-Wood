@@ -70,6 +70,12 @@
     if(old.classId===next.player.classId&&old.features?.capacityUses){const C=typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):globalThis.FHDndCapacities;next.player=C.carry(old,next.player);}
     const A=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):globalThis.FHDndArms;
     if(A)next.player=A.carryGamePowder(old,next.player);
+    if(character.classId==='warlock'&&character.features?.class?.choices?.pact==='chain'&&
+     typeof old.chainFamiliarId==='string'&&Object.hasOwn(next.actors,old.chainFamiliarId)&&
+     next.actors[old.chainFamiliarId].mapParticipant?.relation==='ally'&&
+     ['voice-of-the-chain-master','gift-of-the-ever-living-ones'].some(id=>
+      character.features?.class?.choices?.invocations?.includes(id)||character.features?.feats?.some(f=>f.invocation===id)))
+     next.player.chainFamiliarId=old.chainFamiliarId;
     if(old.spellVeil)next.player.spellVeil=copy(old.spellVeil);
     if(character.features?.feats?.some(f=>f.id==='skulker')&&Array.isArray(old.hiddenFrom?.ids)&&Number.isFinite(old.hiddenFrom.score)){
      const ids=old.hiddenFrom.ids.filter(id=>typeof id==='string'&&next.actors[id]?.mapParticipant).slice(0,64);

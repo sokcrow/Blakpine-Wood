@@ -430,10 +430,10 @@
   const absorbed=Math.min(temporaryHp,amount),hpDamage=Math.min(target.hp,amount-absorbed);
   return Object.freeze({hp:target.hp-hpDamage,temporaryHp:temporaryHp-absorbed,absorbed,hpDamage});
  }
- function spendHitDie(target,{random=Math.random,dwarvenFortitude=false}={}){
+ function spendHitDie(target,{random=Math.random,dwarvenFortitude=false,maximizeHealingDice=false}={}){
   if(!sheet.valid(target)||target.classId==='unassigned'||target.hp===0||target.hp===target.maxHp||!target.hitDice.available||traits?.mayHeal(target)===false)
    throw Error('DND_HIT_DIE_UNAVAILABLE');
-  const roll=rollDie(target.hitDice.sides,random),mod=rules.modifier(target.abilities.con);
+  const roll=maximizeHealingDice===true?target.hitDice.sides:rollDie(target.hitDice.sides,random),mod=rules.modifier(target.abilities.con);
   const minimum=Math.max(dwarvenFortitude&&hasFeat(target,'dwarven-fortitude')?1:0,hasFeat(target,'durable')?Math.max(2,2*mod):0);
   const total=Math.max(minimum,roll+mod),healed=Math.min(total,target.maxHp-target.hp);
   const player={...target,hp:target.hp+healed,hitDice:{...target.hitDice,available:target.hitDice.available-1}};

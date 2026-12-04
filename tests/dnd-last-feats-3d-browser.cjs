@@ -24,11 +24,15 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb',enabled=mode==='gunner';
-   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom||flies||tomb?8:5);b.name='Últimas dotes · '+mode;b.shield=false;
+   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb',gift=mode==='gift'||mode==='gift-control',enabled=mode==='gunner';
+   const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift?'warlock':'fighter',shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift?8:5);b.name='Últimas dotes · '+mode;b.shield=false;
    if(lance){
     b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
     b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'lance-of-lethargy'}}};
+   }else if(gift){
+    b.progression.choices.pact='chain';
+    b.progression.advancements[4]={kind:'feat',feat:{id:'magic-initiate',choices:{magicClass:'cleric',cantrips:['sacred-flame','thaumaturgy'],spell:'cure-wounds'}}};
+    b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'gift-of-the-ever-living-ones'}}};
    }else if(flies||tomb){
     b.abilities.cha=16;b.method='custom';b.customNote='Prueba de invocación';
     b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:flies?'cloak-of-flies':'tomb-of-levistus'}}};
@@ -44,8 +48,9 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(!b.progression.choices.spells.includes('invisibility'))b.progression.choices.spells[2]='invisibility';
     b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'improved-pact-weapon'}}};
    }else if(enabled)b.progression.advancements[4]={kind:'feat',feat:{id:'gunner',choices:{ability:'dex'}}};
-   await page.evaluate(({b,map})=>{
+   await page.evaluate(({b,map,gift})=>{
     const p=FHDndCreatorModel.create(b,FH_DND_RULES_TEXT).character;
+    if(gift)p.hp=1;
     FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
     const floor=map.floors[0],spawn=floor.items.find(x=>x.type==='spawn');
     floor.items=[{...floor.items.find(x=>x.type==='room'),x:1,y:1,w:29,h:23,blocksViewOutside:false},{...spawn,x:3,y:12}];
@@ -53,7 +58,7 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     map.initialGameState.clock={year:2026,month:6,day:1,minutes:720};
     importProject(map);
 
-   },{b,map});
+   },{b,map,gift});
    const click=el=>mobile?el.tap():el.click();
    const modes=page.locator('#fhModesBtn');if(!await modes.isVisible())await click(page.locator('#subbar > .fh-overflow-toggle'));
    await click(modes);await click(page.locator('#fhModesDndLocal'));
@@ -90,6 +95,36 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
 
 
    const dnd=()=>body.evaluate(()=>ForestHorrorGame.gameState.dnd);
+   if(gift){
+    assert.equal((await dnd()).player.hp,1,'fixture: PG iniciales');
+    await place('owl','ally',['arriba'],5);
+    const invocations=frame.locator('.dnd-invocation-senses');await open(invocations);
+    const linked=mode==='gift';
+    if(linked){
+     await invocations.getByLabel('Criatura para invocación').selectOption('map-creature-1');
+     dialogQueue.push(true);await click(button('Vincular a tu familiar'));
+     assert.equal((await dnd()).player.chainFamiliarId,'map-creature-1');
+    }
+    assert.equal(await button('Percibir mediante tu familiar (acción)').count(),0);
+    const rests=frame.locator('details.dnd-sheet-details').filter({has:frame.locator('summary').getByText('Descansos',{exact:true})}).last();
+    await open(rests);
+    await click(button('Confirmar descanso corto'));
+    await rolls([0]);await click(button('Gastar un dado de golpe (d8)'));
+    const p=(await dnd()).player,mod=Math.floor((p.abilities.con-10)/2);
+    assert.equal(p.hp,1+Math.max(0,(linked?8:1)+mod));
+    assert.equal(p.hitDice.available,p.hitDice.total-1);
+    const labels=await body.evaluate(()=>{const t=FH_DND_BESTIARY_TEXT;return {magic:t.spell,cast:t.cast,components:t.components,confirm:t.confirm};});
+    const magic=frame.locator('.dnd-encounter details').filter({has:frame.getByText(labels.magic,{exact:true})});
+    await open(magic);
+    await magic.locator('select').nth(0).selectOption('feat:magic-initiate|cure-wounds');
+    await magic.locator('select').nth(1).selectOption('player');
+    for(const label of [labels.components,labels.confirm])await magic.getByLabel(label,{exact:true}).check();
+    await rolls([0]);await click(button(labels.cast));
+    const healed=await dnd(),wis=Math.floor((p.abilities.wis-10)/2);
+    assert.equal(healed.lastSpell?.spellId,'cure-wounds');
+    assert.equal(healed.player.hp-p.hp,Math.max(0,(linked?8:1)+wis));
+    console.log('Don · familiar vinculado:',linked,'DG:',p.hp-1,'Curar heridas:',healed.player.hp-p.hp,mobile?'844x390':'1280x720');return;
+   }
    if(flies||tomb){
     await place(flies?'goblin':'ogre',flies?'ally':'hostile',['arriba','derecha'],5);
     const pass=frame.getByRole('button',{name:/Cerrar ronda/});

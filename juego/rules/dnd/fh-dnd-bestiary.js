@@ -455,7 +455,7 @@
   next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,actionId:action.id,roll,dice,hit,damage:0,...(incomingLucky?{incomingLucky}:{}),...(bountiful?{bountiful:true}:{}),...(reaction?{reaction}:{}),web:{applied:hit&&!immune,immune:hit&&immune}};
   return next;
  }
- function dodge(state,request,{random=Math.random,chooseHitDie=null}={}){
+ function dodge(state,request,{random=Math.random,chooseHitDie=null,maximizeHealingDice=false}={}){
   if(!validEvent(state,request)||!ownActionAvailable(state,request.actorId))throw Error('DND_DODGE_UNAVAILABLE');
   const next=copy(state),actor=actorAt(next,request.actorId);
   if(B.dodgeEligible(actor))actor.dodging=true;
@@ -463,7 +463,7 @@
   let hitDie=null;
   if(actor.features?.feats?.some(f=>f.id==='dwarven-fortitude')&&actor.hitDice?.available>0&&actor.hp<actor.maxHp&&T.mayHeal(actor)&&
     typeof chooseHitDie==='function'&&chooseHitDie(Object.freeze({sides:actor.hitDice.sides,available:actor.hitDice.available}))===true){
-   const {player,roll,mod,minimum,healed}=B.spendHitDie(actor,{random,dwarvenFortitude:true});
+   const {player,roll,mod,minimum,healed}=B.spendHitDie(actor,{random,dwarvenFortitude:true,maximizeHealingDice:request.actorId==='player'&&maximizeHealingDice===true});
    actor.hp=player.hp;actor.hitDice=player.hitDice;hitDie={roll,mod,minimum,healed};
   }
   consumeTurnResource(next,'actionsUsed',request.actorId);

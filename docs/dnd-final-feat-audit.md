@@ -21,6 +21,8 @@ node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ depths
 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ freedom
 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ flies
 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ tomb
+node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ gift
+DND_TEST_MOBILE=1 node tests/dnd-last-feats-3d-browser.cjs http://127.0.0.1:8956/ gift-control
 node --test --test-concurrency=2 tests/dnd-*.test.cjs
 ```
 
@@ -36,9 +38,12 @@ node --test --test-concurrency=2 tests/dnd-*.test.cjs
 | Manto de moscas | Brujo 5+. Activar y disipar en acciones adicionales separadas; un uso por descanso corto o largo. En el mapa, una criatura aliada a 5 ft perdió 3 PG de veneno al empezar su turno, no antes ni después de disipar el aura. Las pruebas de reglas cubren inmunidad, ventaja en Intimidación y desventaja en otras pruebas de CAR, no en salvaciones. |
 | Tumba de Levistus | Brujo 5+. Al recibir daño en Rondas, la reacción ofrece 10 PG temporales por nivel de brujo; sustituyen el saldo, no se suman. El daño inicial no se duplica por fuego. Después del daño: incapacitado, sin concentración, velocidad 0 y fuego doble hasta terminar el turno propio siguiente. En la prueba con un ogro y un brujo 8, el golpe entró en la reserva de 80, no en sus PG reales. |
 
+| Don de los que viven eternamente | Brujo del Pacto de la Cadena, lechuza aliada a 5 ft. Estado → Invocaciones sobrenaturales → selecciona la lechuza → Vincular a tu familiar. Con CON +2 y SAB +0, el descanso con dado de golpe cura 10 PG y Curar heridas 8 PG; sin el vínculo la misma tirada baja cura 3 y 1 PG. Pruebas de reglas: 100 ft inclusive, fuera de alcance, otro piso, familiar caído y curación de otro blanco. No otorga las acciones de Voz del Maestro de la Cadena. |
+
 ## Qué falta cotejar e implementar
 
-- **Xanathar:** Aspect of the Moon, Ghostly Gaze, Gift of the Ever-Living Ones, Maddening Hex y Relentless Hex no tienen recorrido certificado en Blakpine.
+- **Xanathar:** Aspect of the Moon, Ghostly Gaze, Maddening Hex y Relentless Hex no tienen recorrido certificado en Blakpine.
+- **Don de los que viven eternamente:** dados de golpe y Curar heridas tienen recorridos reproducibles. Kit de sanador, comida de Chef y Fortaleza enana están conectados al mismo criterio; no se certifican pociones, curación adjudicada manualmente ni distancia entre pisos.
 - **Flujos fuera de Rondas:** la reacción de Tumba se ofrece en el daño tipado conectado y con un turno activo. No se certifican daños al azar de la exploración sin turno.
 - **Bordes acuáticos:** el plano del DM no introduce buceo vertical, asfixia automática ni la matriz de ataques bajo el agua. Escape del embaucador todavía no certifica la parte de ataques bajo el agua.
 - **Tasha:** Mente sobrenatural sí tiene prueba de concentración. Quedan las opciones de familiar, tomo, talismán y Undying Servitude; requieren cotejar la regla final y verificar su efecto en el mapa, no sólo probar el selector.
@@ -47,3 +52,5 @@ node --test --test-concurrency=2 tests/dnd-*.test.cjs
 Fuentes: [reglas de brujo 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes#EldritchInvocations), [dotes de Tasha](https://www.dndbeyond.com/posts/919-no-mean-feat-fifteen-new-feats-from-tashas), [errata oficial de Tasha](https://media.wizards.com/2021/dnd/downloads/TCE-Errata.pdf), [presentación de las invocaciones de Xanathar](https://www.dndbeyond.com/posts/106-new-eldritch-invocations-in-xanathars-guide-to), [referencia D&D Beyond con Castigo, XGtE p. 56](https://www.dndbeyond.com/sheet-pdfs/Gooei_124590375.pdf#page=2) y [referencia D&D Beyond con Manto, XGtE p. 57](https://www.dndbeyond.com/sheet-pdfs/Actionsparda_127094857.pdf#page=2). Las introducciones y los extractos no sustituyen los capítulos completos de los suplementos. No se usaron reglas de 2024 ni borradores de playtest como regla final. Para estas invocaciones: [Don (XGtE p. 57)](https://www.dndbeyond.com/sheet-pdfs/b46cractt2_73761634.pdf#page=2), [Escape (XGtE p. 57)](https://www.dndbeyond.com/sheet-pdfs/ronjdaniel_86237010.pdf#page=2), [Respirar bajo el agua 2014](https://www.dndbeyond.com/spells/2297-water-breathing) y [Libertad de movimiento 2014](https://www.dndbeyond.com/spells/2116-freedom-of-movement).
 
 Para este par: [Manto en D&D Beyond (XGtE p. 56)](https://www.dndbeyond.com/sheet-pdfs/Stripsicle_135422282.pdf#page=2) y [Tumba en D&D Beyond (XGtE p. 57)](https://www.dndbeyond.com/sheet-pdfs/9875phz7rz_93798360.pdf#page=2).
+
+Don de los que viven eternamente: [ficha de D&D Beyond con la regla de Xanathar (p. 57)](https://www.dndbeyond.com/sheet-pdfs/Parzill_118309829.pdf#page=3).

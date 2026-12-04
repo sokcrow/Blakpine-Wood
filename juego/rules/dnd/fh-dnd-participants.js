@@ -325,7 +325,7 @@
   if(!paid)fail('DND_HEALER_GOLD');
   const n=JSON.parse(JSON.stringify(s));n.player.inventory.coins=paid;n.healerKitUses=healerUses(s)+10;n.revision++;return n;
  }
- function useKit(s,id,mode,{inReach=false,aliveAtZero=false,random=Math.random}={}){
+ function useKit(s,id,mode,{inReach=false,aliveAtZero=false,random=Math.random,maximizeHealingDice=false}={}){
   const a=id==='player'?s.player:participant(s,id),canHeal=mode==='heal',inCombat=!!s.creatureTurns;
   if(!B.validState(s)||!has(s.player,'healer')||!canFight(s.player)||!a||!inReach||!healerUses(s)||
    (inCombat&&!E.ownActionAvailable(s,'player'))||!['first-aid','heal'].includes(mode)||
@@ -334,7 +334,7 @@
   const hd=id==='player'?a.hitDice?.total:parseInt(D.monsters[a.bestiaryId]?.hitDice,10);
   if(canHeal&&!(hd>0))fail('DND_HEALER');
   const n=JSON.parse(JSON.stringify(s)),target=id==='player'?n.player:n.actors[id],
-   rolled=canHeal?B.rollDie(6,random):null,amount=canHeal?rolled+4+hd:1;
+   rolled=canHeal?(id==='player'&&maximizeHealingDice===true?6:B.rollDie(6,random)):null,amount=canHeal?rolled+4+hd:1;
   const heal=globalThis.FHDndCreatureTraits||(typeof module==='object'&&module.exports?require('./fh-dnd-creature-traits'):null);
   if(heal?.mayHeal(target)!==false)target.hp=Math.min(target.maxHp,target.hp+amount);
   if(target.hp>0&&a.hp===0){

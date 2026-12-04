@@ -491,3 +491,38 @@ test('Manto de moscas: acción adicional, Intimidación, resto de CAR y daño al
  assert.equal(ended.player.features.capacityUses['invocation:cloak-of-flies'],1);
  assert.equal(C.recover(ended.player,'short-rest').features.capacityUses['invocation:cloak-of-flies'],0);
 });
+
+test('Don de los que viven eternamente: alcance 100 ft, Pacto de la Cadena y curación sólo propia',()=>{
+ const feat=require(path+'fh-dnd-feats'),id='gift-of-the-ever-living-ones';
+ assert.ok(feat.invocationOptions('warlock',4,{pact:'chain'}).includes(id));
+ assert.ok(!feat.invocationOptions('warlock',4,{pact:'blade'}).includes(id));
+ const b=input('warlock',8);
+ b.progression.choices.pact='chain';
+ b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:id}}};
+ b.progression.advancements[4]={kind:'feat',feat:{id:'magic-initiate',choices:{magicClass:'cleric',cantrips:['sacred-flame','thaumaturgy'],spell:'cure-wounds'}}};
+ const p=M.create(b,T).character;p.hp=1;
+ const origin={x:0,z:0,floor:0},position={x:30.48,z:0,floor:0};
+ let s=P.place(D.initialState(p),{id:'familiar',species:'owl',relation:'ally',position},{canOccupy:()=>true});
+ assert.equal(S.livingGift(s,origin),false);
+ s=S.bindFamiliar(s,{id:'familiar',confirmed:true});
+ assert.equal(S.livingGift(s,origin),true);
+ assert.equal(S.livingGift(s,{...origin,x:-.001}),false);
+ assert.equal(S.livingGift(s,{...origin,floor:1}),false);
+ assert.equal(D.spendHitDie(s.player,{random:()=>0,maximizeHealingDice:S.livingGift(s,origin)}).roll,8);
+ assert.equal(D.spendHitDie(s.player,{random:()=>0,maximizeHealingDice:S.livingGift(s,{...origin,floor:1})}).roll,1);
+ assert.throws(()=>S.hearFamiliar(s,{now:10,samePlane:true,confirm:true,receive:true}),/INVOCATION_FAMILIAR/);
+ s=P.place(s,{id:'ally',species:'ogre',relation:'ally',position:{x:2,z:0,floor:0}},{canOccupy:()=>true});
+ s.actors.ally.hp=11;
+ const cast=(targetId,playerPosition)=>S.cast(s,{id:'heal',revision:s.revision,actorId:'player',origin:'feat:magic-initiate',spellId:'cure-wounds',innate:true,
+  targets:[targetId],targetConfirmed:true,components:{verbal:true,somatic:true}},{playerPosition,random:()=>0});
+ const wis=Math.floor((p.abilities.wis-10)/2);
+ assert.equal(cast('player',origin).player.hp,1+8+wis);
+ assert.equal(cast('player',{...origin,x:-1}).player.hp,1+1+wis);
+ assert.equal(cast('ally',origin).actors.ally.hp,11+1+wis);
+ const refreshed=M.create({...b,name:'Otra ficha del mismo personaje'},T).character;
+ const reopened=require(path+'fh-dnd-save-adapter').migrate(s,refreshed);
+ assert.equal(reopened.player.chainFamiliarId,'familiar');
+ assert.equal(S.livingGift(reopened,origin),true);
+ s.actors.familiar.hp=0;
+ assert.equal(S.livingGift(s,origin),false);
+});

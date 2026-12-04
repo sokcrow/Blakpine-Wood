@@ -33,12 +33,12 @@
   if(s.creatureTurns||!has(s,'inspiring-leader')||!ready(s,ids,24)||ids.includes('player'))fail();
   const n=snapshot(s);for(const id of ids){const a=get(n,id);delete a.inspiredByLeader;if(long)a.temporaryHp=0;}return n;
  }
- function meal(s,ids,{confirmed=false,window=false,playerSpent=false,already=false,random=Math.random}={}){
+ function meal(s,ids,{confirmed=false,window=false,playerSpent=false,already=false,random=Math.random,maximizeHealingDice=false}={}){
   if(s.creatureTurns||!alive(s,'player')||!has(s,'chef')||!confirmed||!window||already||
    !ready(s,ids,4+pb(s))||ids.includes('player')&&!playerSpent)fail();
   const n=snapshot(s),results=[];
   for(const id of ids){
-   const a=get(n,id),rolled=B.rollDie(8,random),before=a.hp;
+   const a=get(n,id),rolled=id==='player'&&maximizeHealingDice===true?8:B.rollDie(8,random),before=a.hp;
    if(T.mayHeal(a))a.hp=Math.min(a.maxHp,a.hp+rolled);
    results.push({id,rolled,healed:a.hp-before});
   }

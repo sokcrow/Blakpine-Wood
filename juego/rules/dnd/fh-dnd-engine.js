@@ -74,6 +74,7 @@
    try{save();}catch{state.player=p;state.revision=revision;notice('No se guardó el cambio de las garras.');}
    updateHud();
   }
+  const maximizeHealingDice=()=>globalThis.FHDndSpellActions?.livingGift(state,player())===true;
   const restEligible=()=>!closed&&!state.creatureTurns&&time?.view().mode!=='rounds'&&state.player.classId!=='unassigned'&&state.player.hp>0;
  const hitDieWindow=()=>restEligible()&&restWindow!==null&&restWindow.revision===state.revision&&restWindow.minute===readMinute();
  function commitRest(next,{opening=false,spent=false,support}={}){
@@ -363,7 +364,7 @@
      use.onclick=()=>{
       if(!hitDieWindow())return;
       try{
-       const {player:next,roll,mod,minimum,healed}=combat.spendHitDie(state.player,{random});
+       const {player:next,roll,mod,minimum,healed}=combat.spendHitDie(state.player,{random,maximizeHealingDice:maximizeHealingDice()});
        commitRest(next,{opening:true,spent:true});
        const duro=minimum>roll+mod?' · Duro: mínimo '+minimum:'';
        notice('Dado de golpe: '+roll+' '+(mod<0?'−':'+')+' '+Math.abs(mod)+duro+' · '+healed+' PG recuperados.',2600);
@@ -1738,7 +1739,7 @@
     return participants.distance(from,to)<=5+1e-8&&practiceMap?.canTraverse?.(from,to,'touch')===true;
    };
    const treat=mode=>{
-    const id=choice.value,plan=participants.useKit(state,id,mode,{inReach:reach(id),aliveAtZero:alive.checked,random});
+    const id=choice.value,plan=participants.useKit(state,id,mode,{inReach:reach(id),aliveAtZero:alive.checked,random,maximizeHealingDice:maximizeHealingDice()});
     commitCreature(plan.state);time.action();alive.checked=false;
     return mode==='first-aid'?'Estabilización: '+plan.amount+' PG recuperado.':
      'Curación: '+plan.amount+' PG (dado '+plan.rolled+' + 4 + '+plan.hd+' DG máximos).';
@@ -1846,7 +1847,7 @@
     const spent=option('El DM confirma que las criaturas elegidas comieron y gastaron un dado de golpe en este descanso');
     meal=button('Servir comida del descanso corto',()=>{
      const ids=selected(),prior=restWindow,plan=F.meal(state,ids,{confirmed:supplies.checked&&spent.checked,
-      window:hitDieWindow(),playerSpent:prior?.spent===true,already:prior?.mealUsed===true,random});
+      window:hitDieWindow(),playerSpent:prior?.spent===true,already:prior?.mealUsed===true,random,maximizeHealingDice:maximizeHealingDice()});
      commitCreature(plan.state);
      restWindow={...prior,revision:state.revision,mealUsed:true};
      updateHud();
@@ -2476,8 +2477,8 @@
    const M=globalThis.FHDndSpellActions,known=id=>M?.knowsInvocation(state.player,id);
    if(!M)return null;
    const eyes=known('eyes-of-rune-keeper'),gaze=known('gaze-of-two-minds'),sight=known('devils-sight'),witch=known('witch-sight'),chain=known('voice-of-the-chain-master'),shade=known('one-with-shadows'),blade=state.player.classId==='warlock'&&state.player.features?.class?.choices?.pact==='blade';
-   const cloak=known('cloak-of-flies'),tomb=known('tomb-of-levistus');
-   if(!eyes&&!gaze&&!sight&&!blade&&!witch&&!chain&&!shade&&!cloak&&!tomb)return null;
+   const cloak=known('cloak-of-flies'),tomb=known('tomb-of-levistus'),gift=known('gift-of-the-ever-living-ones');
+   if(!eyes&&!gaze&&!sight&&!blade&&!witch&&!chain&&!shade&&!cloak&&!tomb&&!gift)return null;
    const el=(tag,copy)=>{const n=doc.createElement(tag);if(copy)n.textContent=copy;return n;};
    const field=(copy,n)=>{const l=el('label',copy);n.setAttribute('aria-label',copy);l.append(n);return l;};
    const box=el('details'),target=el('select'),status=el('p'),result=el('p');
@@ -2486,7 +2487,7 @@
    const button=(copy,run)=>{const n=el('button',copy);n.type='button';n.onclick=()=>{try{
     const text=run();if(typeof text==='string')result.textContent=text;
    }catch(e){result.textContent=e.message==='DND_SPELL_UNAVAILABLE'?'Necesitas poder gastar tu acción.':'La invocación no se puede aplicar en estas condiciones.';}};return n;};
-   box.append(el('summary',cloak||tomb?'Invocaciones sobrenaturales':'Invocaciones · Lectura y sentidos'),status);
+   box.append(el('summary',cloak||tomb||gift?'Invocaciones sobrenaturales':'Invocaciones · Lectura y sentidos'),status);
    let toggleFlies=null;
    if(cloak){
     toggleFlies=button('Activar Manto de moscas (acción adicional)',()=>{
@@ -2496,7 +2497,7 @@
     });
     box.append(toggleFlies);
    }
-   if(gaze||sight||witch||chain)box.append(field('Criatura para invocación',target));
+   if(gaze||sight||witch||chain||gift)box.append(field('Criatura para invocación',target));
    if(blade){
     const form=el('select');form.setAttribute('aria-label','Forma del arma del Pacto');
     syncMapSelect(form,M.pactForms(state.player).map(id=>({id,label:globalThis.FH_DND_TEXT?.weaponNames?.[id]||id})),'Elige una forma');
@@ -2519,12 +2520,14 @@
     commitCreature(M.oneWithShadows(state,{light:raw==='1'?'dim':'dark',confirmed:true}));
     return 'Estás invisible hasta que te muevas o tomes una acción o reacción.';
    }));
-   if(chain){
+   if(chain||gift){
     box.append(button('Vincular a tu familiar',()=>{
       if(!view.confirm('¿El aliado seleccionado es tu familiar invocado del Pacto de la Cadena?'))return;
       commitCreature(M.bindFamiliar(state,{id:target.value,confirmed:true}));return 'Familiar vinculado.';
-     }),
-     button('Percibir mediante tu familiar (acción)',()=>{
+     }));
+   }
+   if(chain){
+    box.append(button('Percibir mediante tu familiar (acción)',()=>{
       if(!view.confirm('¿Tu familiar está consciente en el mismo plano?'))return;
       commitCreature(M.hearFamiliar(state,{now:readMinute(),samePlane:true,confirm:true,receive:true}));if(!state.creatureTurns)time?.action();
       return 'Percibes desde la posición de '+label(state.player.chainFamiliarId)+', con sus sentidos.';
@@ -2582,7 +2585,7 @@
    }));
    box.append(result);host.append(box);
    return {update(){
-    if(gaze||sight||witch||chain)syncMapSelect(target,mapIds().filter(id=>mapActor(id)?.hp>0).map(id=>({id,label:label(id)})),'Elige una criatura');
+    if(gaze||sight||witch||chain||gift)syncMapSelect(target,mapIds().filter(id=>mapActor(id)?.hp>0).map(id=>({id,label:label(id)})),'Elige una criatura');
     const available=id=>capacities.balances(state.player).find(b=>b.key==='invocation:'+id)?.remaining||0;
     if(toggleFlies){
      toggleFlies.textContent=state.player.cloakOfFlies?'Disipar Manto de moscas (acción adicional)':'Activar Manto de moscas (acción adicional)';
@@ -2590,6 +2593,7 @@
     }
     const link=M.gazeSubject(state,readMinute()),writing=state.player.invocationWriting;
     status.textContent=[...(link?['Vínculo con '+label(link)]:[]),...(writing?['Última lectura: '+writing.meaning]:[]),
+     ...(gift?[M.livingGift(state,player())?'Don de los que viven eternamente: dados de tus curaciones al máximo.':'Don de los que viven eternamente: requiere familiar vinculado a 100 ft o menos.']:[]),
      ...(cloak?[state.player.cloakOfFlies?'Manto de moscas: aura de 5 ft, ventaja en Intimidación y desventaja en las otras pruebas de CAR.':'Manto de moscas: '+available('cloak-of-flies')+'/1 por descanso corto o largo.']:[]),
      ...(tomb?[state.player.tombOfLevistus?'Tumba de Levistus: hielo activo; velocidad 0, incapacitado y vulnerable al fuego.':'Tumba de Levistus: '+available('tomb-of-levistus')+'/1; se ofrece al recibir daño con reacción disponible.']:[])].join(' · ');
    }};
@@ -2786,7 +2790,7 @@
     if(closed)return;const revision=state.revision;
     try{
      const next=bestiary.dodge(state,{revision,actorId:'player',id:sessionId+':dodge:'+(++sequence)},{
-      random,chooseHitDie:({sides})=>doc.defaultView?.confirm?.('¿Gastar un dado de golpe (d'+sides+') para curarte con Fortaleza enana?')
+      random,maximizeHealingDice:maximizeHealingDice(),chooseHitDie:({sides})=>doc.defaultView?.confirm?.('¿Gastar un dado de golpe (d'+sides+') para curarte con Fortaleza enana?')
      });
      if(closed||state.revision!==revision)return;
      const result=commitCreature(next).lastDodge;
@@ -3114,7 +3118,7 @@
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
     const cast=old.lastSpell?.id!==next.lastSpell?.id;
     if(cast){motion?.resetStraight(next);repelFromEldritchBlast(next);}combat.syncSpellVeil(next,readMinute());globalThis.FHDndSpellActions?.syncWarlockEffects(next,readMinute());Object.assign(state,next);save();
-    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,readMinute,spellAttackContext})||(()=>{});
+    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,readPlayerPosition:player,readMinute,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const mountPanel=mountRidingPanel(sidebar),fantasyGear=mountFantasyGear(sidebar),partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
    const invocationSenses=mountInvocationSenses(sidebar),sceneMagic=mountSceneMagic(sidebar),woodRitual=mountRitualAndWood(sidebar),skulker=mountSkulker(sidebar),martialPanel=mountMartial(sidebar);
