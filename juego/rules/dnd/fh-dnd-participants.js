@@ -81,21 +81,25 @@
   if(!s.creatureTurns?.active||t.order[t.at]!=='player')return false;
   if(mode==='bonus'){
    if(!has(s.player,'tavern-brawler')||t.tavernTarget!==id||!B.bonusActionAvailable(s,'player'))return false;
+  }else if(mode==='martial-grab'){
+   if(t.martialHitTarget!==id||!B.superiority(s.player,'grappling-strike').length||!B.bonusActionAvailable(s,'player'))return false;
   }else if(!E.ownActionAvailable(s,'player'))return false;
   if(mode==='pin')return has(s.player,'grappler')&&s.player.grappleLink?.targetId===id&&!a.pinnedByPlayer&&!a.conditionImmunities?.includes('restrained');
   const size=String(D.monsters[a.bestiaryId]?.size||'medium').toLowerCase(),pSize=sizes.indexOf(sizeOfPlayer(s.player));
   return !held(s)&&pSize>=0&&sizes.indexOf(size)>=0&&sizes.indexOf(size)<=pSize+1;
  }
- function attempt(s,{targetId,position,mode='grab',freeHand,opponentSkill,fearSourceVisible=false,chooseLuck,allyFortune,random=Math.random}={}){
-  if(!['grab','bonus','pin'].includes(mode)||!check(s,targetId,position,mode)||
+ function attempt(s,{targetId,position,mode='grab',freeHand,opponentSkill,fearSourceVisible=false,chooseLuck,allyFortune,chooseManeuver,random=Math.random}={}){
+  if(!['grab','bonus','pin','martial-grab'].includes(mode)||!check(s,targetId,position,mode)||
    (mode!=='pin'&&freeHand!==true)||!['athletics','acrobatics'].includes(opponentSkill))fail('DND_GRAPPLE_ATTACK');
   const next=JSON.parse(JSON.stringify(s)),p=next.player,a=next.actors[targetId],t=next.creatureTurns;
+  const martial=mode==='martial-grab'?B.spendManeuver(p,'grappling-strike',{choose:chooseManeuver,random}):null;
+  if(mode==='martial-grab'&&!martial)fail('DND_GRAPPLE_ATTACK');
   let player=null,opponent=null;
   if(canFight(a)){
    const f=S.testFlags(p,'skill','athletics'),d=B.ownFortune(p,S.rollD20({...f,random}),{advantage:f.advantage,choose:chooseLuck,random,kind:'prueba'}),
     raw=S.rollD20({random,disadvantage:S.poisoned(a)||!!a.dragonFear&&fearSourceVisible===true}),
     e=allyFortune?.(next,targetId,raw,false,'prueba de aliado')||raw;
-   player={...d,total:d.roll+S.bonus(p,'skill','athletics')};
+   player={...d,total:d.roll+S.bonus(p,'skill','athletics')+(martial?.face||0)};
    const training=D.monsters[a.bestiaryId]?.proficiencies?.['skill-'+opponentSkill];
    opponent={...e,total:e.roll+(training??S.modifier(a.abilities[S.SKILLS[opponentSkill]]))};
   }
@@ -106,9 +110,9 @@
    delete a.dodging;
    if(mode==='pin'){a.pinnedByPlayer=true;delete p.dodging;}
   }
-  const used=mode==='bonus'?'bonusActionsUsed':'actionsUsed';
+  const used=['bonus','martial-grab'].includes(mode)?'bonusActionsUsed':'actionsUsed';
   t[used]=[...(t[used]||[]),'player'];B.breakFade(p);B.reveal(p);B.breakSpellVeil(p);B.syncSpellVeil(next);next.revision++;next.actionSequence++;
-  next.lastMapGrapple={mode,targetId,success,player,opponent};
+  next.lastMapGrapple={mode,targetId,success,player,opponent,...(martial?{superiority:martial.face}:{})};
   return next;
  }
  const shield=p=>has(p,'shield-master')&&p.features?.creation?.input?.shield===true&&

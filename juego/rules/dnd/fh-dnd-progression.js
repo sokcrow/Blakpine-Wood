@@ -99,6 +99,9 @@
   if(input.armorId==='none')for(const f of feats)if(f.naturalArmor)ac.value=Math.max(ac.value,f.naturalArmor.base+(f.naturalArmor.dex?R.modifier(scores.dex):0)+(input.shield?2:0));
   if(R.armor[input.armorId].type==='medium'&&feats.some(f=>f.id==='medium-armor-master')&&R.modifier(scores.dex)>2)ac.value++;
   const styles=[...(l>=styleLevel?[choices.style]:[]),...feats.map(f=>f.style).filter(Boolean)];if(styles.includes('defense')&&input.armorId!=='none')ac.value++;p.armorClass=ac.value;
+  if(styles.includes('unarmed-fighting')&&!p.attacks.some(x=>x.id==='unarmed'))p.attacks.push({
+   id:'unarmed',name:text.weaponNames?.unarmed||'Golpe sin armas',ability:'str',finesse:false,natural:true,heavy:false,light:false,twoHanded:false,
+   damageCount:1,damageDie:4,damageType:'bludgeoning',rangeFt:5,ranged:false,proficient:true});
   p.features.feats=feats.map(f=>({...f,spells:(f.spells||[]).map(s=>({...s,dc:8+R.modifier(scores[s.ability])+R.proficiency(l),attackBonus:R.modifier(scores[s.ability])+R.proficiency(l)}))}));
   if(p.features.background?.spells)p.features.background.spells=p.features.background.spells.map(s=>({...s,dc:8+R.modifier(scores[s.ability])+R.proficiency(l),attackBonus:R.modifier(scores[s.ability])+R.proficiency(l)}));
   const racial=A.resolve({...input,raceChoices:input.raceChoices},{level:l});p.features.race={...p.features.race,spells:A.spellcasting(racial,scores,l),...(racial.breath?{breath:{...racial.breath,dc:8+R.modifier(scores.con)+R.proficiency(l)}}:{}),...(racial.feyStep?{feyStep:{...racial.feyStep,dc:8+R.modifier(scores.cha)+R.proficiency(l)}}:{})};

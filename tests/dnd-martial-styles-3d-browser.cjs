@@ -7,7 +7,7 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
  const mobile=!!process.env.DND_TEST_MOBILE;
  const browser=await chromium.launch({executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-gpu-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader',...(base.startsWith('https:')&&process.env.HTTPS_PROXY?['--proxy-server='+process.env.HTTPS_PROXY]:[])]});
  try{
-  for(const id of ['martial-styles']){
+  for(const id of ['martial-styles','command-rally'].filter(x=>!process.argv[3]||x===process.argv[3])){
    const page=await browser.newPage({viewport:mobile?{width:844,height:390}:{width:1280,height:720},hasTouch:mobile,ignoreHTTPSErrors:true});
    page.setDefaultTimeout(20000);
    const dialogQueue=[],events=[];
@@ -24,10 +24,11 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
+   const command=id==='command-rally';
    const b=input('fighter',8,'champion');b.name='Adepto marcial e Iniciado en combate';
    b.equipmentMode=undefined;b.weaponId='longsword';b.shield=false;b.armorId='chain';
-   b.progression.advancements[4]={kind:'feat',feat:{id:'martial-adept',choices:{maneuvers:['precision-attack','menacing-attack']}}};
-   b.progression.advancements[8]={kind:'feat',feat:{id:'fighting-initiate',choices:{style:'superior-technique',maneuver:'trip-attack'}}};
+   b.progression.advancements[4]={kind:'feat',feat:{id:'martial-adept',choices:{maneuvers:command?['commanders-strike','feinting-attack']:['precision-attack','menacing-attack']}}};
+   b.progression.advancements[8]={kind:'feat',feat:{id:'fighting-initiate',choices:{style:'superior-technique',maneuver:command?'rally':'trip-attack'}}};
    const labels=await page.evaluate(({b,map})=>{
     const p=FHDndCreatorModel.create(b,FH_DND_RULES_TEXT).character;
     FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
@@ -72,10 +73,26 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     await picker.waitFor({state:'detached'});await menu();await open(panel);
    };
    const foe='map-creature-1',expert='feat:martial-adept',style='feat:fighting-initiate';
-   await place('ogre','hostile',['derecha'],5);
+   if(command){
+    await place('ogre','hostile',['derecha'],25);
+    await place('goblin','ally',['derecha'],30);
+   }else await place('ogre','hostile',['derecha'],5);
    const dnd=()=>body.evaluate(()=>window.ForestHorrorGame.gameState.dnd),pass=frame.getByRole('button',{name:/Cerrar ronda/});
    const initial=await dnd();await frame.locator('.dnd-action-panel select').nth(1).selectOption(foe);
    await click(button('Rondas'));
+   if(command){
+    const mdl=frame.locator('.dnd-martial');await open(mdl);
+    const ally='map-creature-2';await mdl.getByLabel('Blanco de la maniobra',{exact:true}).selectOption(ally);
+    dialogQueue.push(true,'1');await rolls([0,.9,0]);await click(button('Ordenar ataque del aliado'));
+    let st=await dnd();assert.ok(st.actors[foe].hp<initial.actors[foe].hp,JSON.stringify({hit:st.lastEncounterAction,events}));
+    assert.deepEqual(st.creatureTurns.reactionsUsed,[ally]);assert.ok(st.creatureTurns.bonusActionsUsed.includes('player'));
+    assert.equal(st.creatureTurns.martialAttacks,1);
+    await click(pass);await click(pass);await click(pass);await open(mdl);
+    await mdl.getByLabel('Blanco de la maniobra',{exact:true}).selectOption(ally);
+    dialogQueue.push(true,true);await rolls([.95]);await click(button('Reagrupar (acción adicional)'));
+    st=await dnd();assert.equal(st.actors[ally].temporaryHp,5);assert.equal(st.player.features.capacityUses[style],1);
+    console.log('Ataque del comandante y Reagrupar OK',mobile?'844x390':'1280x720');await page.close();continue;
+   }
    dialogQueue.push('1');await rolls([.175,0,0]);await click(button('Atacar (F)'));
    let st=await dnd();
    assert.ok(st.actors[foe].hp<initial.actors[foe].hp,'un 4 empata CA con +7; el D6 rescata el impacto');

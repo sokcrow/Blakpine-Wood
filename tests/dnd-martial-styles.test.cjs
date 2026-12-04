@@ -70,3 +70,33 @@ test('El estilo de Iniciado en combate sólo puede cambiar al alcanzar otra mejo
  if(Prog.asiLevels('fighter',12).includes(6)&&!withAsi.progression.advancements[6])throw Error('Fixture');
  const next=Prog.advance(before,withAsi,T);a.ok(B.hasStyle(next,'archery'));a.ok(!B.hasStyle(next,'superior-technique'));
 });
+test('Ataque del comandante gasta un ataque, acción adicional y reacción del aliado al que concede un ataque',()=>{
+ const basis=model({maneuvers:['commanders-strike','trip-attack']}).s;
+ const room=placement(placement(basis,'ogre','ogre','hostile',10),'ally','goblin','ally',5),s=P.start(room,'start');
+ const req={id:'command',revision:s.revision,actorId:'ally',targetId:'ogre',actionId:'action-0',context:{distanceFt:5,melee:true}};
+ const rng=[.9,.9,0],n=E.commandStrike(s,req,{confirmed:true,random:()=>rng.shift()??0,chooseManeuver:()=>adept});
+ a.deepEqual(n.creatureTurns.bonusActionsUsed,['player']);a.deepEqual(n.creatureTurns.reactionsUsed,['ally']);
+ a.ok(n.creatureTurns.actionsUsed.includes('player'));a.equal(n.creatureTurns.martialAttacks,1);
+ a.equal(n.player.features.capacityUses[adept],1);a.ok(n.actors.ogre.hp<s.actors.ogre.hp);
+});
+test('Versátil sólo usa dado con dos manos si tienes mano libre; combate sin armas diferencia el agarre',()=>{
+ const m=model({style:'great-weapon-fighting',weapon:'longsword'}).s.player;
+ a.equal(B.attackProfile(m).damageDie,8);m.twoHandGrip='longsword';a.equal(B.attackProfile(m).damageDie,10);
+ m.features.creation.input.shield=true;a.equal(B.attackProfile(m).damageDie,8);
+ const u=model({style:'unarmed-fighting'}).s.player;u.activeAttackId='unarmed';
+ a.equal(B.attackProfile(u).damageDie,8);u.features.creation.input.shield=true;
+ a.equal(B.attackProfile(u).damageDie,6);
+});
+test('Lucha a ciegas percibe invisibilidad sólo hasta 10 ft',()=>{
+ const p=model({style:'blind-fighting'}).s.player,t=B.combatant({hp:8});t.conditions=['invisible'];
+ a.equal(B.attackRollFlags(p,t,{distanceFt:10}).disadvantage,false);
+ a.equal(B.attackRollFlags(p,t,{distanceFt:10.1}).disadvantage,true);
+ a.equal(E.seesInvisible(p,10),true);a.equal(E.seesInvisible(p,11),false);
+});
+test('Golpe de agarre suma el dado a Atletismo y gasta acción adicional tras impacto cualificado',()=>{
+ const s=scene(model({maneuvers:['grappling-strike','trip-attack']}).s);
+ s.creatureTurns.martialHitTarget='ogre';
+ const rng=[.9,.45,0],next=P.attempt(s,{targetId:'ogre',position:pos(0),mode:'martial-grab',freeHand:true,opponentSkill:'athletics',random:()=>rng.shift()??0,chooseManeuver:()=>adept});
+ a.equal(next.lastMapGrapple.superiority,6);a.equal(next.lastMapGrapple.success,true);
+ a.deepEqual(next.creatureTurns.bonusActionsUsed,['player']);
+});

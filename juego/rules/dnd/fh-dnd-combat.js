@@ -39,7 +39,7 @@
  const maneuverDC=(actor,ability)=>8+rules.proficiency(actor.level)+rules.modifier(actor.abilities[ability]);
  function hitManeuvers(actor,state,target,profile){
   if(!state.creatureTurns||!target?.mapParticipant)return [];
-  return damageManeuvers.filter(id=>id!=='sweeping-attack'||!profile?.ranged).flatMap(id=>superiority(actor,id).map(d=>({id,key:d.key})));
+  return damageManeuvers.filter(id=>id!=='sweeping-attack'||!profile?.ranged&&Object.values(state.actors).some(a=>a.hp>0&&a.mapParticipant?.instanceId!==target.mapParticipant.instanceId&&a.mapParticipant?.position.floor===target.mapParticipant.position.floor&&Math.hypot(a.mapParticipant.position.x-target.mapParticipant.position.x,a.mapParticipant.position.z-target.mapParticipant.position.z)<=1.524+1e-8)).flatMap(id=>superiority(actor,id).map(d=>({id,key:d.key})));
  }
  const weaponReroll=(profile,actor)=>hasStyle(actor,'great-weapon-fighting')&&profile?.twoHanded===true&&!profile.ranged;
  const defaults=Object.freeze({trainingAc:10,damageDie:8,hitDie:20});
@@ -305,6 +305,19 @@
  }
  function baseAttackProfile(actor,{attackMode,state}={}){
   if(actor?.activeAttackId==='dragon-claws'&&!sheet.dragonClawsExtended(actor))throw Error('DND_ATTACK_INVALID');
+  if(attackMode==='martial-prepared'){
+   const prep=actor?.martialPrepared,w=actor?.attacks?.find(x=>x.id===actor.activeAttackId);
+   if(!prep||!w||!sheet.valid(actor))throw Error('DND_MANEUVER');
+   if(prep.id==='quick-toss'){
+    const range=arms?.throwRange(w);
+    if(!range||!bonusActionAvailable(state,'player')||arms.canUse(actor,w)===false)throw Error('DND_MANEUVER');
+    const shot=sheet.attack(actor);
+    return {...shot,ranged:true,rangeFt:range[0],longRangeFt:range[1],damageBonus:shot.damageBonus+(hasStyle(actor,'thrown-weapon-fighting')?2:0)};
+   }
+   if(!['lunging-attack','brace','riposte'].includes(prep.id)||sheet.rangedAttack(w)||w.natural||w.id==='unarmed')throw Error('DND_MANEUVER');
+   const melee=sheet.attack(actor);
+   return {...melee,rangeFt:melee.rangeFt+(prep.id==='lunging-attack'?5:0)};
+  }
   if(attackMode==='charger-hit'){
    const w=actor.attacks?.find(x=>x.id===actor.activeAttackId);
    if(!sheet.valid(actor)||!chargerReady(actor,state)||!w||sheet.rangedAttack(w)||w.rangeFt>10||
@@ -594,15 +607,17 @@
    baseRoll!==(flags.advantage?Math.max(...hitDice):Math.min(...hitDice))))throw Error('DND_DICE_OUT_OF_RANGE');
   if(luck&&diceCount===1&&(!validRolls(hitDice,1,20)||hitDice[0]!==baseRoll))throw Error('DND_DICE_OUT_OF_RANGE');
   const precision=intent.dice.precision,maneuver=intent.dice.maneuver;
-  const feint=actor.martialFeint&&actor.martialFeint.targetId===intent.target.id?actor.martialFeint:null;
-  if(precision!==undefined&&(feint||!plain(precision)||!integer(precision.face,1,6)||
+  const prep=intent.attackMode==='martial-prepared'?actor.martialPrepared:null;
+  if(prep&&prep.targetId!==intent.target.id)throw Error('DND_MANEUVER');
+  const feint=!prep&&actor.martialFeint&&actor.martialFeint.targetId===intent.target.id?actor.martialFeint:null;
+  if(precision!==undefined&&(prep||feint||!plain(precision)||!integer(precision.face,1,6)||
    !superiority(actor,'precision-attack').some(x=>x.key===precision.key)||roll===1||roll===20||
    intent.actor.kind!=='player'))throw Error('DND_PRECISION');
   const total=roll+profile.attackBonus+(precision?.face||0),crit=roll===20;
   const hit=attackHits(precision?{...profile,attackBonus:profile.attackBonus+precision.face}:profile,target,roll),actorKey=intent.actor.kind==='player'?'player':intent.actor.id;
-  if(maneuver!==undefined&&(!hit||feint||precision!==undefined||!plain(maneuver)||!integer(maneuver.face,1,6)||
+  if(maneuver!==undefined&&(!hit||prep||feint||precision!==undefined||!plain(maneuver)||!integer(maneuver.face,1,6)||
     !['str','dex'].includes(maneuver.ability)||!hitManeuvers(actor,state,target,profile).some(x=>x.key===maneuver.key&&x.id===maneuver.id)||
-    (crit?!integer(maneuver.criticalFace,1,6):maneuver.criticalFace!==undefined)))throw Error('DND_MANEUVER');
+    (crit&&maneuver.id!=='sweeping-attack'?!integer(maneuver.criticalFace,1,6):maneuver.criticalFace!==undefined)))throw Error('DND_MANEUVER');
   const savage=intent.dice.savage;
   if(savage!==undefined&&(!hit||!canRerollSavage(actor,state,actorKey)||!plain(savage)||
    typeof savage.useNew!=='boolean'||!validRolls(savage.rolled,profile.damageCount,profile.damageDie)))throw Error('DND_DICE_OUT_OF_RANGE');
@@ -624,7 +639,7 @@
   const base=crit?damage.map(()=>profile.damageDie):[];
   if(fury!==undefined&&crit)base.push(profile.damageDie);
   // El dado de Perforador nunca aumenta la parte base maximizada del crítico.
-  const extras=maneuver&&maneuver.id!=='sweeping-attack'?(crit?[maneuver.face,maneuver.criticalFace]:[maneuver.face]):feint&&hit?[feint.face]:[];
+  const extras=maneuver&&maneuver.id!=='sweeping-attack'?(crit?[maneuver.face,maneuver.criticalFace]:[maneuver.face]):feint&&hit?[feint.face]:prep&&hit?[prep.face]:[];
   const raw=hit?Math.max(0,[...base,...rolled,...extras].reduce((n,x)=>n+x,profile.damageBonus)):0;
   let amount=mitigateDamage(target,raw,profile.damageType,{attack:true,magical:profile.magical===true,
    ignoreResistance:profile.damageType==='poison'&&hasFeat(actor,'poisoner')});

@@ -92,9 +92,9 @@
  function usablePrimary(p,id){
   const w=weapon(p,id);return canUse(p,w);
  }
- function drawToThrow(s,id){
+ function drawToThrow(s,id,{technique=false}={}){
   const p=s.player,h=held(p),w=weapon(p,id),t=s.creatureTurns;
-  if(!style(p,'thrown-weapon-fighting')||!throwRange(w)||!item(p,id)?.quantity||!p.hp||
+  if(!technique&&!style(p,'thrown-weapon-fighting')||!throwRange(w)||!item(p,id)?.quantity||!p.hp||
    t&&(!t.active||t.order[t.at]!=='player'||t.surprised?.includes('player')))throw Error('DND_THROW_UNAVAILABLE');
   if(h.includes(id))return {...JSON.parse(JSON.stringify(s)),player:{...JSON.parse(JSON.stringify(p)),activeAttackId:id}};
   const index=h.findIndex((v,i)=>v===null&&(i===0||!shield(p)&&!h[0]||!shield(p)&&!requiresTwo(weapon(p,h[0]))));
