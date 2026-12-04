@@ -81,7 +81,7 @@
  }
  function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false}={}){
   return {advantage:advantage===true||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
-   disadvantage:disadvantage===true||target?.mapRangedDisadvantage===true||actor?.slasher?.disadvantage===true||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
+   disadvantage:disadvantage===true||target?.mapRangedDisadvantage===true||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;
@@ -230,6 +230,58 @@
  // Commit only fields produced by the resolver; saved actor metadata is never
  // assigned wholesale onto a live object (including user-controlled keys).
  function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;target.temporaryHp=next.temporaryHp;if(!sheet.dodgeEligible(target))delete target.dodging;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
+ // Dote de Tasha: consumibles de juego, separados de conjuros y de la munición general.
+ const coinValues={pp:1000,gp:100,ep:50,sp:10,cp:1};
+ function poisonBalance(state,now){
+  const p=state.poisoner,coats=plain(p?.coats)?p.coats:{};
+  return {doses:integer(p?.doses,0,100000)?p.doses:0,coats:Object.fromEntries(Object.entries(coats)
+   .filter(([id,until])=>state.player.attacks.some(w=>w.id===id)&&Number.isFinite(until)&&until>now))};
+ }
+ function poisonable(w){return !!w&&w.id!=='unarmed'&&!w.natural;}
+ function craftPoison(state,{confirmed=false,now}={}){
+  if(!validState(state)||state.creatureTurns||state.player.hp<=0||!hasFeat(state.player,'poisoner')||
+   !sheet.trainedTool(state.player,'poisoners')||!state.player.inventory||!confirmed||!Number.isFinite(now))throw Error('DND_POISON_SUPPLIES');
+  const paid={...state.player.inventory.coins};let missing=5000;
+  for(const [unit,value]of Object.entries(coinValues)){
+   const used=Math.min(paid[unit],Math.floor(missing/value));paid[unit]-=used;missing-=used*value;
+  }
+  if(missing>0){
+   const larger=Object.entries(coinValues).reverse().find(([unit,value])=>paid[unit]>0&&value>=missing);
+   if(!larger)throw Error('DND_POISON_GOLD');
+   paid[larger[0]]--;let change=larger[1]-missing;
+   for(const [unit,value]of Object.entries(coinValues)){paid[unit]+=Math.floor(change/value);change%=value;}
+  }
+  const n=JSON.parse(JSON.stringify(state)),count=rules.proficiency(n.player.level),balance=poisonBalance(n,now+60);
+  if(balance.doses+count>100000)throw Error('DND_POISON_SUPPLIES');
+  n.player.inventory.coins=paid;n.poisoner={...balance,doses:balance.doses+count};n.revision++;return {state:n,count};
+ }
+ function coatPoison(state,now){
+  const player=state.player,id=player.activeAttackId,b=poisonBalance(state,now);
+  if(!validState(state)||!Number.isFinite(now)||!hasFeat(player,'poisoner')||player.hp<=0||!b.doses||
+   !poisonable(player.attacks.find(w=>w.id===id))||Object.hasOwn(b.coats,id)||
+   (state.creatureTurns&&!bonusActionAvailable(state,'player')))throw Error('DND_POISON_COAT');
+  const n=JSON.parse(JSON.stringify(state));
+  n.poisoner={doses:b.doses-1,coats:{...b.coats,[id]:now+1}};
+  if(n.creatureTurns)n.creatureTurns.bonusActionsUsed=[...(n.creatureTurns.bonusActionsUsed||[]),'player'];
+  n.revision++;return n;
+ }
+ function consumePoisonHit(state,target,{now,random=Math.random}={}){
+  const p=state.player,id=p.activeAttackId;
+  if(!Number.isFinite(now)||!hasFeat(p,'poisoner')||!Object.hasOwn(poisonBalance(state,now).coats,id))return null;
+  delete state.poisoner.coats[id];
+  if(!target?.hp)return {damage:0,skipped:true};
+  const save=savingThrow(target,'con',14,{preventsPoisoned:true,random});
+  if(save.success)return {damage:0,save};
+  const rolled=rollDie(8,random)+rollDie(8,random);
+  const effect=resolveDamage(target,[{type:'poison',amount:rolled,rolledDice:true}],{sourceActor:p,random});
+  copyDamageResult(target,effect);
+  const poisoned=target.hp>0&&!target.conditionImmunities?.includes('poisoned');
+  if(poisoned){
+   const t=state.creatureTurns;
+   target.poisonerEffect=t?.active?{turnEnds:t.order[t.at]==='player'?2:1}:{until:now+.2};
+  }
+  return {damage:effect.damage,save,poisoned,immune:target.immunities?.includes('poison')===true};
+ }
  function validRolls(values,number,sides){
   return Array.isArray(values)&&values.length===number&&values.every(n=>integer(n,1,sides));
  }
@@ -340,5 +392,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

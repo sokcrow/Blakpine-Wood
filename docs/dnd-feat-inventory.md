@@ -17,7 +17,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Combatiente con dos armas (`dual-wielder`) | Ficha y requisitos | CA con dos armas equipadas, armas no ligeras y desenfundar/guardar ambas. |
 | Explorador de mazmorras (`dungeon-delver`) | Ficha y requisitos | Búsqueda de puertas secretas, salvaciones y daño de trampas, excepción de ritmo de viaje. |
 | Duro (`durable`) | +1 CON y mínimo de curación en cada dado de golpe que se gasta tras confirmar descanso corto | Solo usa dados disponibles; no excede los PG máximos. El DM confirma el descanso. |
-| Adepto elemental (`elemental-adept`) | Conjuros automáticos: 1 cuenta como 2 e ignora resistencia del tipo seleccionado | Expandir con los conjuros que aún son manuales y conservar inmunidad. |
+| Adepto elemental (`elemental-adept`) | Conjuros conectados: 1 cuenta como 2 e ignora resistencia del tipo seleccionado | Verificada en partida local con Proyectil de fuego contra resistencia e inmunidad. Los conjuros todavía manuales no se automatizan. |
 | Apresador (`grappler`) | Requisito FUE 13, ventaja al atacar a la criatura que se tiene agarrada e inmovilización enfrentada | Verificada en 3D local contra participantes reales. Inmovilizar aplica Apresado a ambos hasta que se suelta el agarre. |
 | Maestro de armas a dos manos (`great-weapon-master`) | Opción −5/+10 con arma pesada cuerpo a cuerpo competente; ataque adicional tras crítico o reducir a 0 PG con arma cuerpo a cuerpo | Verificada en partida local contra dos criaturas del mapa con PG reales; no encadena acciones adicionales. |
 | Sanador (`healer`) | Ficha y requisitos | Cargos de equipo, estabilizar con 1 PG y curación con límite por objetivo. |
@@ -64,7 +64,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Artillero (`gunner`) | +1 DES e indicador de armas de fuego | Armas de fuego y competencia/carga/proximidad en modo autorizado. |
 | Adepto de la metamagia (`metamagic-adept`) | Dos opciones y dos puntos reservados | Opción de lanzamiento y coste/efecto de cada metamagia; sustitución válida. |
 | Perforador (`piercer`) | +1 FUE/DES, dado perforante adicional en crítico y elección de un dado al impactar, una vez por turno | Verificada en partida local con ataques de arma, oportunidad y Látigo de espinas; el arrastre opcional del conjuro no se automatiza. |
-| Envenenador (`poisoner`) | Competencia y veneno tirado atraviesa resistencia | Crafteo, consumir dosis, aplicar con acción adicional, caducidad y estado Envenenado. |
+| Envenenador (`poisoner`) | Útiles, ignora resistencia de veneno tirado, dosis por competencia y capa temporal con CON CD 14 | Verificada en partida local; persiste dosis, respeta inmunidades y distingue tiempo, impacto y estado. |
 | Toque sombrío (`shadow-touched`) | +1 mental, Invisibilidad, conjuro adicional y usos | Automatizar invisibilidad, sus condiciones de fin y conjuros complejos. |
 | Experto en habilidades (`skill-expert`) | +1, habilidad y pericia aplicadas a tiradas | Verificada en 3D local: +1, competencia y pericia en una tirada. |
 | Rebanador (`slasher`) | +1 FUE/DES; velocidad −10 ft opcional una vez por turno y desventaja en ataques tras crítico | Verificada en partida local 3D con reducción de velocidad, desventaja en la tirada real y expiración. |

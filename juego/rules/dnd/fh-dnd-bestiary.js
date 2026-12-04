@@ -146,12 +146,12 @@
   next.actors[id].opportunityPractice={position:{floor:where.floor,x:where.x,z:where.z},attitude:'hostile'};
   return next;
  }
- function reactWithMelee(next,mover,weapon,{random=Math.random,chooseElven,choosePiercer,chooseSavage,chooseSlasher}={}){
+ function reactWithMelee(next,mover,weapon,{random=Math.random,chooseElven,choosePiercer,chooseSavage,chooseSlasher,now}={}){
   const reactor=next.player;
   const meleeActor=weapon.meleeThrown?{...reactor,attacks:reactor.attacks.map(a=>a.id===reactor.activeAttackId?{...a,ranged:false,rangeFt:5,longRangeFt:null}:a)}:reactor;
   const profile=B.attackProfile(meleeActor),roll=B.rollAttack(reactor,mover,{random,ability:profile.ability,chooseElven,disadvantage:profile.disadvantage});
   const hit=B.attackHits(profile,mover,roll.roll),critical=roll.roll===20;
-  let damage=0,piercerRerolled=false,savageUsed=false,trigger=null;
+  let damage=0,piercerRerolled=false,savageUsed=false,trigger=null,poison=null;
   if(hit){
    const die=()=>B.rollDie(profile.damageDie,random);
    let rolled=Array.from({length:profile.damageCount},die);
@@ -171,9 +171,10 @@
    trigger={hit,critical,damageType:profile.damageType,defeated:mover.hp===0};
    if(typeof chooseSlasher==='function'&&B.slasherSlowAvailable(next.player,next,trigger)&&chooseSlasher()===true)trigger.slasherSlow=true;
    B.applySlasher(next,mover,trigger);applyCrusherCritical(next,mover,trigger);
+   poison=B.consumePoisonHit(next,mover,{now,random});trigger.defeated=mover.hp===0;
   }
   consumeTurnResource(next,'reactionsUsed','player');
-  return {roll:roll.roll,hit,damage,trigger,...(savageUsed?{savageUsed:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{})};
+  return {roll:roll.roll,hit,damage,trigger,...(poison?{poison}:{}),...(savageUsed?{savageUsed:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{})};
  }
  // Esta represalia no es un ataque de oportunidad; ocurre al terminar el ataque que la provocó.
  function sentinelRetaliation(state,{origin,canSee,choose,chooseCrusher,canTraverse,isOccupied,...choices}={}){
@@ -196,7 +197,7 @@
   next.revision++;next.actionSequence++;
   return next;
  }
- function moveCreature(state,request,{origin,canTraverse,canSee,choose,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied,random=Math.random}={}){
+ function moveCreature(state,request,{origin,canTraverse,canSee,choose,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied,now,random=Math.random}={}){
   const t=state.creatureTurns,actor=state.actors?.[request.actorId],marker=actor?.mapParticipant?.version===1?'mapParticipant':'opportunityPractice',
    from=actor?.[marker]?.position,to=request.to;
   if(!validEvent(state,request)||!t?.active||t.order[t.at]!==request.actorId||!canAct(actor)||
@@ -217,7 +218,7 @@
    for(const event of reachCrossings(origin,from,to,weapon.reach)){
     if(event.kind==='entry'&&!weapon.entry||turns.practiceDisengaged&&!(sentinel&&event.kind==='exit')||!canSee(origin,event.position)||
      choose(Object.freeze({kind:event.kind,reach:weapon.reach,sentinel,polearm:event.kind==='entry'}))!==true)continue;
-    const {trigger,...rolled}=reactWithMelee(next,mover,weapon,{random,chooseElven,choosePiercer,chooseSavage,chooseSlasher});
+    const {trigger,...rolled}=reactWithMelee(next,mover,weapon,{random,now,chooseElven,choosePiercer,chooseSavage,chooseSlasher});
     let crusherMoved=false;
     if(rolled.hit){
      const options=typeof chooseCrusher==='function'?crusherDestinations(next,mover,event.position,trigger,{origin,canTraverse,isOccupied}):[];
@@ -254,7 +255,7 @@
   if(!validEvent(state,request)||!state.creatureTurns||state.creatureTurns.active)throw Error('DND_TURN_INVALID');
   const next=copy(state);
   delete next.creatureTurns;
-  for(const actor of [next.player,...Object.values(next.actors)]){delete actor.dodging;delete actor.slasher;delete actor.crusherAdvantage;}
+  for(const actor of [next.player,...Object.values(next.actors)]){delete actor.dodging;delete actor.slasher;delete actor.crusherAdvantage;if(actor.poisonerEffect?.turnEnds)delete actor.poisonerEffect;}
   next.revision++;
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
   return next;
@@ -326,7 +327,12 @@
     result.events.push({id:'web-recharge',die,success});
    }
    t.active=true;next.lastTraitEvent={id:'start-turn',actorId:id,round:t.round,events:result.events};}
-  else{t.active=false;t.at++;if(t.at>=t.order.length){t.at=0;t.round++;if(!externalClock)elapseEffects(next,6,random);}next.lastTraitEvent={id:'end-turn',actorId:id};}
+  else{
+   if(id==='player')for(const target of Object.values(next.actors)){
+    if(target.poisonerEffect?.turnEnds===1)delete target.poisonerEffect;
+    else if(target.poisonerEffect?.turnEnds===2)target.poisonerEffect.turnEnds=1;
+   }
+   t.active=false;t.at++;if(t.at>=t.order.length){t.at=0;t.round++;if(!externalClock)elapseEffects(next,6,random);}next.lastTraitEvent={id:'end-turn',actorId:id};}
   next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;
  }
  function remove(state,id){if(!B.validState(state)||!Object.hasOwn(state.actors,id))throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),t=next.creatureTurns;if(t){const index=t.order.indexOf(id);if(t.active&&index===t.at)throw Error('DND_TURN_INVALID');t.order=t.order.filter(k=>k!==id);for(const key of ['actionsUsed','reactionsUsed','piercerUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(k=>k!==id);if(!t.order.length)delete next.creatureTurns;else if(index<t.at)t.at--;else if(t.at>=t.order.length){t.at=0;t.round++;}}delete next.actors[id];next.revision++;return next;}

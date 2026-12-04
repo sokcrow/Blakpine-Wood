@@ -74,7 +74,7 @@
   const next=JSON.parse(JSON.stringify(s)),p=next.player,a=next.actors[targetId],t=next.creatureTurns;
   let player=null,opponent=null;
   if(canFight(a)){
-   const f=S.testFlags(p,'skill','athletics'),d=S.rollD20({...f,random}),e=S.rollD20({random});
+   const f=S.testFlags(p,'skill','athletics'),d=S.rollD20({...f,random}),e=S.rollD20({random,disadvantage:S.poisoned(a)});
    player={...d,total:d.roll+S.bonus(p,'skill','athletics')};
    const training=D.monsters[a.bestiaryId]?.proficiencies?.['skill-'+opponentSkill];
    opponent={...e,total:e.roll+(training??S.modifier(a.abilities[S.SKILLS[opponentSkill]]))};

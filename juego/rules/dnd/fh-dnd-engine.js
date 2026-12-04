@@ -347,7 +347,7 @@
      targetFeedback.update(id&&canTarget(id,player(),activeMeleeReach())?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
     return;
    }
-   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();
+   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
    hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'');
@@ -421,7 +421,7 @@
     g.disengage.disabled=!moving||!bestiary.ownActionAvailable(state,t.order[t.at]);
     const actorId=actor?.mapParticipant?.instanceId;
     const effects=actor?.mapParticipant?'Velocidad: '+(t?.practiceStopped&&t.active?0:combat.movementSpeed(actor))+' ft'+(actor.slasher?.disadvantage?' · Desventaja en ataques':'')+
-     (actor.crusherAdvantage?' · Ventaja al atacarla':''):'';
+     (actor.crusherAdvantage?' · Ventaja al atacarla':'')+(sheet.poisoned(actor)?' · Envenenada':''):'';
     if(g.effects.textContent!==effects)g.effects.textContent=effects;
     const actions=actorId?simpleMapStrikes(actor):[];
     const targets=actorId?mapStrikeTargets(actorId):[];
@@ -451,6 +451,7 @@
    const id=intent.target.id,target=readTarget(id);
    if(closed||intent.actor.kind!=='player'||!target||target.type!==intent.target.kind||result.targetId!==id)
     throw Error('DND_APPLY_INVALID');
+   let poison=null;
    if(target.type==='training_dummy'){
     if(result.defeated!==false)throw Error('DND_APPLY_INVALID');
     // El puerto es el único escritor del Dummy; nunca descontar PG ni invocar defeat().
@@ -461,6 +462,7 @@
      throw Error('DND_APPLY_INVALID');
     actor.hp=pools.hp;actor.temporaryHp=pools.temporaryHp;combat.applySlasher(state,actor,result);
     bestiary.applyCrusherCritical(state,actor,result);
+    if(result.hit)poison=combat.consumePoisonHit(state,actor,{now:readMinute(),random});
     if(result.crusherDirection){
      const move=crusherOptions(result).find(option=>option.id===result.crusherDirection);
      if(move){
@@ -486,10 +488,11 @@
     }
     if(result.hit&&!result.defeated&&mapActor(id)&&state.player.features?.feats?.some(f=>f.id==='tavern-brawler')&&
       (state.player.activeAttackId==='unarmed'||state.player.attacks.some(a=>a.id===state.player.activeAttackId&&a.improvised)))t.tavernTarget=id;
-    if(result.defeated&&state.player.grappleLink?.targetId===id){delete state.player.grappleLink;delete state.actors[id].heldByPlayer;delete state.actors[id].pinnedByPlayer;}
+    if((result.defeated||poison&&state.actors[id]?.hp===0)&&state.player.grappleLink?.targetId===id){delete state.player.grappleLink;delete state.actors[id].heldByPlayer;delete state.actors[id].pinnedByPlayer;}
     if(result.savageUsed)t.savageUsed=[...(t.savageUsed||[]),'player'];
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
+   if(poison)recordPoison(id,poison);
    state.revision++;
    time?.action();
    try{save();}catch(error){
@@ -587,11 +590,13 @@
     resolved=bestiary.sentinelRetaliation(resolved,{
      origin:player(),canSee:teleportWorld.canSee,
      choose:()=>doc?.defaultView?.confirm?.('Centinela: la criatura atacó a otro blanco. ¿Gastar tu reacción para atacarla?'),
-     random,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,
+     random,now:readMinute(),chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,
      canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
     });
    }
    if(closed||state.revision!==revision)throw Error('DND_ACTION_REVOKED');
+   const retaliation=resolved.lastEncounterAction?.sentinelRetaliation;
+   if(retaliation?.poison)resolved.lastPoison={id:retaliation.targetId,...retaliation.poison};
    const next=commitCreature(resolved);
    if(web&&request.targetId==='player')notice(next.lastEncounterAction.web.applied?'Apresado por telaraña.':'La telaraña no te apresa.',2600);
    const duel=next.lastEncounterAction.attacks?.find(a=>a.targetId==='player'&&a.reaction?.id==='defensive-duelist');
@@ -639,10 +644,10 @@
    if(length<=1e-7||step<=1e-7)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
    const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
    const next=bestiary.movePracticeCreature(state,{actorId:practiceId,to,movement,disengage,revision,id:sessionId+':oa-move:'+(++sequence)},{
-    origin,canTraverse:practiceMap.canTraverse,canSee:practiceMap.canSee,random,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied:isPracticePositionOccupied,
+    origin,canTraverse:practiceMap.canTraverse,canSee:practiceMap.canSee,random,now:readMinute(),chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied:isPracticePositionOccupied,
     choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: la criatura entra en tu alcance. ':sentinel?'Centinela: la criatura sale de tu alcance. ':'La criatura sale de tu alcance. ')+'¿Gastar tu reacción en un ataque de oportunidad?')
    });
-   if(!closed&&state.revision===revision)commitCreature(next);
+   if(!closed&&state.revision===revision){if(next.lastOpportunity?.attack?.poison)next.lastPoison={id:practiceId,...next.lastOpportunity.attack.poison};commitCreature(next);}
   }
   const simpleMapStrikeCache=new WeakMap();
   function simpleMapStrikes(actor){
@@ -673,6 +678,57 @@
    if(distanceFt>action.reach+1e-8||!practiceMap.canTraverse(from,to,'attack'))return null;
    return {melee:true,distanceFt,targetSeesAttacker:targetId==='player'&&!state.player.conditions?.includes('blinded')&&
     !actor.conditions?.includes('invisible')&&teleportWorld.canSee(to,from)===true};
+  }
+  function recordPoison(id,poison){state.lastPoison={id,...poison};}
+  function expireExplorationPoison(){
+   const now=readMinute();
+   let changed=false;
+   for(const a of Object.values(state.actors)){
+    if(Number.isFinite(a.poisonerEffect?.until)&&a.poisonerEffect.until<=now){delete a.poisonerEffect;changed=true;}
+   }
+   if(changed){state.revision++;try{save();}catch{}}
+  }
+  function mountPoisoner(host){
+   if(!time||!state.player.features?.feats?.some(f=>f.id==='poisoner'))return null;
+   const el=(tag,txt)=>{const n=doc.createElement(tag);n.textContent=txt;return n;};
+   const panel=el('details','');panel.className='dnd-sheet-details dnd-poisoner';
+   const supplies=el('input','');supplies.type='checkbox';
+   const label='El DM confirma acceso a útiles de envenenador y materiales de juego';
+   supplies.setAttribute('aria-label',label);
+   const check=el('label','');check.append(supplies,doc.createTextNode(' '+label));
+   const balance=el('p',''),status=el('p',''),impact=el('p','');
+   status.setAttribute('role','status');impact.className='dnd-poison-impact';
+   const craft=el('button','Preparar dosis (1 h y 50 PO)'),coat=el('button','Aplicar una dosis (acción adicional)');
+   craft.type=coat.type='button';
+   craft.onclick=()=>{
+    try{
+     if(!restEligible())throw Error('DND_POISON_SUPPLIES');
+     const plan=combat.craftPoison(state,{confirmed:supplies.checked,now:readMinute()});
+     commitCreature(plan.state);time.wait(60);status.textContent=plan.count+' dosis preparadas. Se gastaron 50 PO.';
+    }catch(e){status.textContent=e.message==='DND_POISON_GOLD'?'Faltan 50 PO en la bolsa.':'Confirma los útiles y materiales durante la exploración.';}
+   };
+   coat.onclick=()=>{
+    try{
+     const weapon=state.player.attacks.find(w=>w.id===state.player.activeAttackId);
+     commitCreature(combat.coatPoison(state,readMinute()));time.action();
+     status.textContent=(weapon.ranged?'Proyectil del arma activa':'Arma activa')+' preparado hasta el primer impacto o 1 min.';
+    }catch{status.textContent='No se aplicó. Revisa la dosis, el arma y tu acción adicional.';}
+   };
+   panel.append(el('summary','Envenenador'),check,craft,coat,balance,status,impact);host.append(panel);
+   return {update(){
+    const b=combat.poisonBalance(state,readMinute()),w=state.player.attacks.find(x=>x.id===state.player.activeAttackId),
+     coated=w&&Object.hasOwn(b.coats,w.id);
+    const text='Dosis: '+b.doses+(coated?' · Preparado: '+(w.name||w.id):'');
+    if(balance.textContent!==text)balance.textContent=text;
+    craft.disabled=!restEligible();
+    coat.disabled=!b.doses||!combat.poisonable(w)||coated||!!state.creatureTurns&&!combat.bonusActionAvailable(state,'player');
+    const last=state.lastPoison;
+    if(last){
+     const result=last.skipped?'Dosis consumida por el impacto.':last.save?.success?'CON '+(last.save.roll+last.save.bonus)+' contra CD 14: éxito; sin efecto.':
+      'CON '+(last.save.roll+last.save.bonus)+' contra CD 14: fallo. '+last.damage+' PG de veneno.'+(last.immune?' Inmune al daño.':'')+(last.poisoned?' Envenenada.':'');
+     if(impact.textContent!==result)impact.textContent=result;
+    }
+   }};
   }
   function mountPartyFeats(host){
    const F=globalThis.FHDndPartyFeats,leader=F?.has(state,'inspiring-leader'),chef=F?.has(state,'chef');
@@ -794,9 +850,10 @@
     const next=bestiary.moveCreature(state,{actorId:id,to,movement:'walk',disengage,revision,id:sessionId+':map-move:'+(++sequence)},{
      origin,canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),canSee:teleportWorld.canSee,
      choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: ':sentinel?'Centinela: ':'')+'La criatura '+(kind==='entry'?'entra en':'sale de')+' tu alcance. ¿Gastar tu reacción en un ataque de oportunidad?'),
-     random,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
+     random,now:readMinute(),chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
     });
     if(closed||state.revision!==revision)throw Error();
+    if(next.lastOpportunity?.attack?.poison)next.lastPoison={id,...next.lastOpportunity.attack.poison};
     const move=commitCreature(next).lastOpportunity;
     result.textContent=(disengage?'La criatura se destrabó. ':'')+'Criatura: '+move.hp+'/'+actor.maxHp+' PG.'+
      (move.attack?(move.attack.hit?' Reacción: impacto, '+move.attack.damage+' PG.':' Reacción: fallo.'):'');
@@ -1146,7 +1203,7 @@
    globalThis.FHDndCiphers?.mount({document:doc,host:sidebar,actor:state.player,authorId:playerId,random});
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,canWhip:id=>{const target=readTarget(id),origin=player();return !!target&&canTarget(id,origin,30)&&teleportWorld?.canSee?.(origin,target)===true;}})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
-   const partyPanel=mountPartyFeats(sidebar);
+   const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
     const glossary=make('details','dnd-glossary');glossary.append(make('summary','',glossaryText.glossary));
@@ -1168,11 +1225,11 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,grapple,claws,fey,feyBalance,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,grapple,claws,fey,feyBalance,power,powerField,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
-   tick(){if(!closed){syncMapGrapple();updateHud();}},
+   tick(){if(!closed){expireExplorationPoison();syncMapGrapple();updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
    canMove:()=>!closed&&combat.movementSpeed(state.player)>0,occupied,
    canReact:id=>!closed&&bestiary.canReact(state,id),
