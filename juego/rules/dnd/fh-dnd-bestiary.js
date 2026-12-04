@@ -453,7 +453,7 @@
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
   if(request.phase==='start'){const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
-   delete t.martialPickedUp;delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
+   delete t.martialPickedUp;delete t.levitationShift;delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
    if(id==='player'){delete next.player.martialBait;delete t.martialAttacks;delete t.martialHitTarget;for(const a of Object.values(next.actors)){delete a.martialDistracted;delete a.martialBait;}delete t.polearmPrimary;delete t.playerAttacked;delete t.tacticalMovement;delete t.dashAction;delete t.mobileProtected;delete t.playerDisengaged;delete t.weaponInteraction;delete t.weaponAttackCount;delete t.loadingShots;delete t.armsTriggers;delete t.greatWeaponFollowup;delete t.tavernTarget;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
    if(actor.opportunityPractice||actor.mapParticipant){delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
    if(result.actor.webSpent===true&&result.actor.hp>0){
@@ -464,6 +464,7 @@
    t.active=true;next.lastTraitEvent={id:'start-turn',actorId:id,round:t.round,events:result.events};}
   else{
    B.expireTimed(actorAt(next,id),{round:t.round,hasTurns:true});
+   if(id==='player'&&next.player.borrowedSenses?.round<=t.round)delete next.player.borrowedSenses;
    if(t.surprised)t.surprised=t.surprised.filter(k=>k!==id);
    if(id==='player')for(const target of Object.values(next.actors)){
     if(target.poisonerEffect?.turnEnds===1)delete target.poisonerEffect;

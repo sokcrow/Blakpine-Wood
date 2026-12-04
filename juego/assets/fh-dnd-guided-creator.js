@@ -268,7 +268,7 @@
      if(state.armorId==='none'&&(['monk','barbarian'].includes(state.classId)||equipment.race?.naturalArmor||P.subclass(state)?.naturalArmor)&&!equipment.race?.naturalArmor?.always)cards(T.formula,[['armor',T.armorModes.armor],...(['monk','barbarian'].includes(state.classId)?[[state.classId,T.armorModes[state.classId]]]:[]),...(equipment.race?.naturalArmor?[['racial',ST.racialDefense]]:[]),...(P.subclass(state)?.naturalArmor?[['draconic',CT.draconicDefense]]:[])],state.defenseMode,id=>{state.defenseMode=id;if(id==='monk')state.shield=false;},{},'dnd-method-cards');
      main.append(node('h4','',T.weapon));cards(T.weapon,Object.keys(availableWeapons).filter(id=>equipment.race?.naturalAttacks?.some(a=>a.id===id)||(usesKit?(K.ownedWeapons(kit.inventory).includes(id)||state.classId==='monk'&&id==='unarmed'):M.weaponAllowed(state.classId,id,equipment.race))).map(id=>[id,T.weaponNames[id]]),state.weaponId,id=>{state.weaponId=id;if(availableWeapons[id].twoHanded)state.shield=false;},Object.fromEntries(Object.entries(availableWeapons).map(([id,w])=>[id,(w.count||1)+'d'+w.die+' · '+w.range+' '+T.feet+(usesKit&&id!=='unarmed'&&!w.natural&&!K.proficient(state.classId,id,equipment.race)?' · '+KT.notTrained:'')])),'dnd-equipment-cards');
     }
-    function featFields(selection,prefix=''){
+    function featFields(selection,prefix='',gainedAt=1){
      const definition=F.catalog[selection?.id];if(!definition)return;const choices=selection.choices||(selection.choices={}),origin=raceOptions();
 
       main.append(node('strong','',FT.names[selection.id]),node('p','',FT.copy[selection.id]));
@@ -288,7 +288,15 @@
       if(definition.style){if(editing&&P.asiLevels(state.classId,P.level(state)).some(n=>n>editing.sheet.level))
        main.append(node('p','dnd-creator-hint','Al recibir una nueva mejora puedes conservar o cambiar el estilo de Iniciado en combate. Selecciona uno que no tengas.'));
        select(prefix+FT.style,[['',T.noSelection],...F.styles.map(id=>[id,FT.styles[id]])],choices.style,id=>choices.style=id);if(choices.style==='superior-technique')select(prefix+FT.maneuver,[['',T.noSelection],...Object.entries(FT.maneuvers)],choices.maneuver,id=>choices.maneuver=id);}
-      if(definition.invocation)select(prefix+FT.invocation,[['',T.noSelection],...F.invocations.map(id=>[id,FT.invocations[id]])],choices.invocation,id=>choices.invocation=id);
+      if(definition.invocation){
+       const list=(at)=>F.invocationOptions(state.classId,at,state.progression?.choices);
+       const label=id=>FT.invocations[id]||CT.invocationNames[id]||id;
+       if(editing&&P.level(state)>editing.sheet.level&&gainedAt<=editing.sheet.level){
+        const options=state.progression.choices,active=editing.sheet.features.feats?.find(f=>f.id==='eldritch-adept')?.invocation||choices.invocation;
+        main.append(node('p','dnd-creator-hint','Al subir de nivel puedes conservar o sustituir esta invocación. Los requisitos de las invocaciones restringidas se aplican al brujo.'));
+        select(prefix+'Invocación al subir de nivel',list(P.level(state)).map(id=>[id,label(id)]),options.adeptInvocation||active,id=>options.adeptInvocation=id);
+       }else select(prefix+FT.invocation,[['',T.noSelection],...list(gainedAt).map(id=>[id,label(id)])],choices.invocation,id=>choices.invocation=id);
+      }
       if(definition.element){const element=select(prefix+FT.element,[['',T.noSelection],...['acid','cold','fire','lightning','thunder'].map(id=>[id,U.damageTypes[id]])],choices.element,id=>choices.element=id);root.FHDndDamageUI?.selected(element,undefined,U.damageTypes);}
       if(definition.languageCount){choices.languages=choices.languages||[];const known=[...origin.languages,...state.raceChoices.languages,...state.backgroundChoices.languages];for(let i=0;i<definition.languageCount;i++)select(prefix+FT.language+' '+(i+1),[['',T.noSelection],...A.languages.filter(id=>!known.includes(id)&&!['gith','aquan'].includes(id)&&!choices.languages.some((v,n)=>n!==i&&v===id)).map(id=>[id,U.languageNames[id]])],choices.languages[i],id=>choices.languages[i]=id);}
       if(definition.proficiencyCount){choices.proficiencies=choices.proficiencies||[];for(let i=0;i<definition.proficiencyCount;i++){const ids=[...R.skillIds.filter(id=>!skills.includes(id)).map(id=>['skill:'+id,skillName(id)]),...SUP.tools.filter(id=>!knownTools.includes(id)).map(id=>['tool:'+id,BT.toolNames[id]])].filter(([id])=>!choices.proficiencies.some((v,n)=>n!==i&&v===id));select(prefix+FT.proficiency+' '+(i+1),[['',T.noSelection],...ids],choices.proficiencies[i],id=>choices.proficiencies[i]=id);}}
@@ -323,7 +331,7 @@
       if(step===3){main.append(node('h4','',prefix+CT.advancement));select(prefix+CT.advancement,[['asi',CT.asi],['feat',CT.feat]],chosen.kind,id=>state.progression.advancements[n]=id==='asi'?{kind:id,abilities:[]}:{kind:id,feat:{id:'',choices:{}}});
        if(chosen.kind==='asi')for(let i=0;i<2;i++)select(prefix+CT.asiAttribute+' '+(i+1),[['',T.noSelection],...R.abilities.map(id=>[id,abilityName(id)])],chosen.abilities[i],id=>chosen.abilities[i]=id);
        else{select(prefix+CT.feat,[['',T.noSelection],...Object.keys(F.catalog).filter(id=>F.eligible(id,{race:origin,classId:state.classId,level:n,hasSpellcasting:['eldritch-knight','arcane-trickster'].includes(P.subclass(state)?.id),armor:[...P.training(state,n),...P.equipmentGrants(state,origin,n-1).armor],scores:scoresNow(n)})).map(id=>[id,FT.names[id]])],chosen.feat.id,id=>chosen.feat={id,choices:{}});const d=F.catalog[chosen.feat.id];if(d?.abilities)select(prefix+FT.ability,[['',T.noSelection],...d.abilities.map(id=>[id,abilityName(id)])],chosen.feat.choices.ability,id=>chosen.feat.choices.ability=id);}
-      }else if(chosen.kind==='feat')featFields(chosen.feat,prefix);
+      }else if(chosen.kind==='feat')featFields(chosen.feat,prefix,n);
      }
      if(step===3&&P.level(state)>1){select(CT.hpMethod,[['fixed',CT.fixedHp],['rolled',CT.rolledHp]],state.progression.hpMethod,id=>{state.progression.hpMethod=id;state.progression.hpRolls=[];});if(state.progression.hpMethod==='rolled')for(let i=0;i<P.level(state)-1;i++)select(CT.hpRoll(i+2),[['',T.noSelection],...Array.from({length:R.classes[state.classId].hitDie},(_,n)=>[n+1,n+1])],state.progression.hpRolls[i],id=>state.progression.hpRolls[i]=Number(id));}
      if(step===4){

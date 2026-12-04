@@ -44,9 +44,23 @@
   const p=copy(base),config=input.progression;if(!config)return p;if(input.ancestryRules!=='2014'||!Number.isSafeInteger(config.level)||config.level<1||config.level>20)fail('DND_PROGRESSION_INVALID');
   const l=config.level,sub=subclass(input,true),choices=config.choices||{},scores={...p.abilities},feats=[...(p.features.feats||[])],expected=asiLevels(p.classId,l),chosen=config.advancements||{};
   if(Object.keys(chosen).some(n=>!expected.includes(Number(n))))fail('DND_PROGRESSION_ASI');
+  const adeptOverride=choices.adeptInvocation;
+  const canCastAt=at=>['eldritch-knight','arcane-trickster'].includes(sub?.id)&&at>=sub.minLevel;
+  const resolveFeat=(selection,at,activeSkills=p.skillProficiencies)=>F.resolve(selection,{
+   race:p.features.race,classId:p.classId,level:at,hasSpellcasting:canCastAt(at),invocationChoices:choices,
+   armor:training(input,at),scores,skills:activeSkills,expertise:p.expertise,tools:p.tools,languages:p.languages});
+  if(adeptOverride!=null){
+   if(typeof adeptOverride!=='string'||l<2||!F.invocationOptions(p.classId,l,choices).includes(adeptOverride)||
+      !feats.some(f=>f.id==='eldritch-adept')&&!Object.values(chosen).some(c=>c.kind==='feat'&&c.feat?.id==='eldritch-adept'))fail('DND_FEAT_CHOICES');
+   const at=feats.findIndex(f=>f.id==='eldritch-adept');
+   if(at>=0){
+    const old=feats[at];p.skillProficiencies=p.skillProficiencies.filter(id=>!old.skills.includes(id));
+    const f=resolveFeat({id:old.id,choices:{invocation:adeptOverride}},l);feats[at]={...f,gainedAt:old.gainedAt??1};p.skillProficiencies.push(...f.skills);
+   }
+  }
   const classTools=baseTools(input,true);p.tools=[...new Set([...p.tools,...classTools])];
   for(const n of expected){const c=chosen[n];if(!c)fail('DND_PROGRESSION_ASI');if(c.kind==='asi'){if(!Array.isArray(c.abilities)||c.abilities.length!==2||!c.abilities.every(id=>R.abilities.includes(id)))fail('DND_PROGRESSION_ASI');for(const id of c.abilities){if(scores[id]>=20)fail('DND_PROGRESSION_ASI');scores[id]++;}}
-   else if(c.kind==='feat'){if(feats.some(f=>f.id===c.feat?.id&&(!F.catalog[f.id]?.repeatable||f.element===c.feat?.choices?.element))||p.features.backgroundFeats?.some(f=>f.id===c.feat?.id))fail('DND_FEAT_DUPLICATE');const f=F.resolve(c.feat,{race:p.features.race,classId:p.classId,level:n,hasSpellcasting:['eldritch-knight','arcane-trickster'].includes(sub?.id),armor:training(input,n),scores,skills:p.skillProficiencies,expertise:p.expertise,tools:p.tools,languages:p.languages});feats.push({...f,gainedAt:n});for(const [id,v]of Object.entries(f.bonuses))scores[id]+=v;p.skillProficiencies.push(...f.skills);p.expertise.push(...f.expertise);p.tools.push(...f.tools);p.languages.push(...f.languages);p.saveProficiencies=[...new Set([...p.saveProficiencies,...(f.saves||[])])];p.features.race.armor=[...new Set([...p.features.race.armor,...(f.armor||[])])];p.features.race.weapons=[...new Set([...p.features.race.weapons,...(f.weapons||[])])];if(f.naturalArmor)p.features.race.naturalArmor=copy(f.naturalArmor);if(f.naturalAttack)p.attacks.push({id:f.naturalAttack.id,name:text.weaponNames?.[f.naturalAttack.id]||(f.naturalAttack.id==='dragon-claws'?'Garras dracónicas':text.weaponNames?.unarmed||f.naturalAttack.id),ability:f.naturalAttack.ability,damageDie:f.naturalAttack.die,damageCount:1,damageType:f.naturalAttack.type,rangeFt:5,proficient:true,natural:true});p.features.race.resistances=[...new Set([...p.features.race.resistances,...f.resistances])];}
+   else if(c.kind==='feat'){if(feats.some(f=>f.id===c.feat?.id&&(!F.catalog[f.id]?.repeatable||f.element===c.feat?.choices?.element))||p.features.backgroundFeats?.some(f=>f.id===c.feat?.id))fail('DND_FEAT_DUPLICATE');const original=resolveFeat(c.feat,n);const f=c.feat.id==='eldritch-adept'&&adeptOverride!=null?resolveFeat({id:c.feat.id,choices:{invocation:adeptOverride}},l):original;feats.push({...f,gainedAt:n});for(const [id,v]of Object.entries(f.bonuses))scores[id]+=v;p.skillProficiencies.push(...f.skills);p.expertise.push(...f.expertise);p.tools.push(...f.tools);p.languages.push(...f.languages);p.saveProficiencies=[...new Set([...p.saveProficiencies,...(f.saves||[])])];p.features.race.armor=[...new Set([...p.features.race.armor,...(f.armor||[])])];p.features.race.weapons=[...new Set([...p.features.race.weapons,...(f.weapons||[])])];if(f.naturalArmor)p.features.race.naturalArmor=copy(f.naturalArmor);if(f.naturalAttack)p.attacks.push({id:f.naturalAttack.id,name:text.weaponNames?.[f.naturalAttack.id]||(f.naturalAttack.id==='dragon-claws'?'Garras dracónicas':text.weaponNames?.unarmed||f.naturalAttack.id),ability:f.naturalAttack.ability,damageDie:f.naturalAttack.die,damageCount:1,damageType:f.naturalAttack.type,rangeFt:5,proficient:true,natural:true});p.features.race.resistances=[...new Set([...p.features.race.resistances,...f.resistances])];}
    else fail('DND_PROGRESSION_ASI');
   }
   if(p.classId==='barbarian'&&l===20){scores.str=Math.min(24,scores.str+4);scores.con=Math.min(24,scores.con+4);}
@@ -135,6 +149,7 @@
  const before=prior.config.choices||{},after=input.progression.choices||{},opt=after.optionalFeatures||[],asi=asiLevels(character.classId,level(input)).some(n=>n>character.level);
  const same=k=>JSON.stringify(before[k]||[])===JSON.stringify(after[k]||[]);
  if(!same('tools'))fail('DND_CLASS_CHOICES');
+ if(before.adeptInvocation!==after.adeptInvocation&&!character.features.feats?.some(f=>f.id==='eldritch-adept'))fail('DND_FEAT_CHOICES');
  if(before.style!==after.style&&!(asi&&opt.some(id=>id.startsWith('martial-versatility-'))))fail('DND_CLASS_CHOICES');
  if(before.pact!==after.pact&&character.level>=3&&!(asi&&opt.includes('eldritch-versatility')))fail('DND_CLASS_CHOICES');
  const retained=(key,allowed=0)=>{if((before[key]||[]).filter(id=>!(after[key]||[]).includes(id)).length>allowed)fail('DND_CLASS_CHOICES');};

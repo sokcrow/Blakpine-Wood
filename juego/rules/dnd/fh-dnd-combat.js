@@ -442,7 +442,8 @@
   if(damage&&next.spellcasting?.concentration){
    // Dotes 2014: sólo en esta salvación provocada por daño, no en CON general.
    if(next.hp===0||!savingThrow(next,'con',Math.max(10,Math.floor(damage/2)),{
-    advantage:hasFeat(next,'war-caster'),disadvantage:hasFeat(sourceActor,'mage-slayer'),random,chooseLuck
+    advantage:hasFeat(next,'war-caster')||next.features?.feats?.some(f=>f.invocation==='eldritch-mind')||next.features?.class?.choices?.invocations?.includes('eldritch-mind'),
+    disadvantage:hasFeat(sourceActor,'mage-slayer'),random,chooseLuck
    }).success)next.spellcasting.concentration=null;
   }
   return {target:next,damage,healing,damageBreakdown,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival,fearSave};

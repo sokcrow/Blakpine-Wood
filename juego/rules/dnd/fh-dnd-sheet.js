@@ -188,7 +188,11 @@
  }
  const rangedLong=Object.freeze({dart:60,sling:120,shortbow:320,longbow:600,
   lightCrossbow:320,handCrossbow:120,heavyCrossbow:400,blowgun:100,net:15});
- const effectiveArmorClass=actor=>actor.armorClass+(arms?.armorBonus(actor)||0);
+ const effectiveArmorClass=actor=>{
+  const outfit=actor.features?.creation?.input,magic=actor.invocationEffects?.['mage-armor']&&(!outfit?.armorId||outfit.armorId==='none');
+  const total=magic?Math.max(actor.armorClass,13+Math.floor((actor.abilities.dex-10)/2)+(outfit?.shield?2:0)):actor.armorClass;
+  return total+(arms?.armorBonus(actor)||0);
+ };
  const rangedWeapon=weapon=>!!weapon&&Object.hasOwn(rangedLong,weapon.id);
  const rangedAttack=weapon=>!!weapon&&(rangedWeapon(weapon)||weapon.ranged===true||Number.isFinite(weapon.longRangeFt));
  const versatile=Object.freeze({battleaxe:10,longsword:10,warhammer:10,quarterstaff:8,spear:8,trident:8});

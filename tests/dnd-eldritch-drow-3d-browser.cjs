@@ -1,0 +1,108 @@
+'use strict';
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
+const {input}=require('./dnd-progression.test.cjs');
+const map=require('../forest-horror/maps/DEMO_DnD_Iluminacion.json');
+const base=process.argv[2]||'http://127.0.0.1:8917/';
+(async()=>{
+ const mobile=!!process.env.DND_TEST_MOBILE,armor=process.argv[3]==='armor';
+ const browser=await chromium.launch({executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-gpu-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader',...(base.startsWith('https:')&&process.env.HTTPS_PROXY?['--proxy-server='+process.env.HTTPS_PROXY]:[])]});
+ try{
+  {
+   const page=await browser.newPage({viewport:mobile?{width:844,height:390}:{width:1280,height:720},hasTouch:mobile,ignoreHTTPSErrors:true});
+   page.setDefaultTimeout(20000);
+   const dialogQueue=[],events=[];
+   page.on('dialog',async d=>{events.push(d.message());const answer=dialogQueue.shift();if(answer===true||typeof answer==='string')await d.accept(typeof answer==='string'?answer:undefined);else await d.dismiss();});
+   await page.route('**/*',r=>{
+    const url=r.request().url();
+    if(url.startsWith(base)||url.startsWith('data:'))return r.continue();
+    if(url.includes('/three')&&url.endsWith('.js'))return r.fulfill({path:path.resolve(__dirname,'../juego/assets/vendor/three.min.js'),contentType:'application/javascript'});
+    return r.abort();
+   });
+   await page.addInitScript(mobile=>{
+    localStorage.setItem('fh_editor_help_seen_v2','1');
+    const random=Math.random;Math.random=()=>window.testSceneDice?.length?window.testSceneDice.shift():random();
+    if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
+   },mobile);
+   await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
+   const b=input('wizard',8);b.name='Adepto sobrenatural y Alta magia drow';
+   b.speciesId='elf';b.subraceId='drow';b.raceChoices.languages=[];b.raceSkillReplacements=['stealth'];
+   b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:armor?'armor-of-shadows':'eldritch-sight'}}};
+   b.progression.advancements[8]={kind:'feat',feat:{id:'drow-high-magic'}};
+   const FH_TEST_BLESS=await page.evaluate(({b,map})=>{
+    const p=FHDndCreatorModel.create(b,FH_DND_RULES_TEXT).character;
+    FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
+    const floor=map.floors[0],spawn=floor.items.find(x=>x.type==='spawn');
+    floor.items=[{...floor.items.find(x=>x.type==='room'),x:1,y:1,w:29,h:23,blocksViewOutside:false},{...spawn,x:3,y:12}];
+    map.initialGameState.player={floorId:floor.id,x:3.5*1.524,z:12.5*1.524};
+    map.initialGameState.clock={year:2026,month:6,day:1,minutes:720};
+    importProject(map);return FH_DND_CONTENT_TEXT.spellNames.bless;
+
+   },{b,map});
+   const click=el=>mobile?el.tap():el.click();
+   const modes=page.locator('#fhModesBtn');if(!await modes.isVisible())await click(page.locator('#subbar > .fh-overflow-toggle'));
+   await click(modes);await click(page.locator('#fhModesDndLocal'));
+   const start=page.locator('#play3dLandscapeStart');if(await start.isVisible())await click(start);
+   const dialog=page.locator('#fh-dnd-guided-creator');
+   await click(dialog.locator('.dnd-saved-characters > summary'));
+   await click(dialog.getByRole('button',{name:'Jugar con esta ficha',exact:true}));
+   await dialog.waitFor({state:'detached'});
+   await page.waitForFunction(()=>preview3DRunning,{},{timeout:60000});
+   let frame=page.frameLocator('#play3dFrame');
+   const menu=async()=>{
+    const status=frame.getByRole('tab',{name:'Estado',exact:true});
+    if(!await status.isVisible())await click(frame.locator('#fhMenuToggle'));
+    if((await status.getAttribute('aria-selected'))!=='true')await click(status);
+   };
+   const open=async(panel)=>{if((await panel.getAttribute('open'))===null)await click(panel.locator('summary').first());};
+   await menu();
+   const body=frame.locator('body');
+   const rolls=values=>body.evaluate((_,v)=>{window.testSceneDice=v;},values);
+   const button=name=>frame.getByRole('button',{name,exact:true});
+   const panel=frame.locator('.dnd-map-participants');
+   const place=async(species,relation,choices,feet)=>{
+    await open(panel);
+    await panel.getByLabel('Criatura de D&D',{exact:true}).selectOption(species);
+    await panel.getByLabel('Relación de la criatura',{exact:true}).selectOption(relation);
+    await click(panel.getByRole('button',{name:'Colocar criatura en el mapa'}));
+    const picker=frame.getByRole('dialog',{name:'Colocar criatura del mapa'});
+    for(const dir of choices){
+     await click(picker.getByRole('button',{name:feet+' ft '+dir+' en el plano',exact:true}));
+     if(!await picker.count())break;
+    }
+    await picker.waitFor({state:'detached'});await menu();await open(panel);
+   };
+   await place('goblin','ally',['derecha'],5);
+   const dnd=()=>body.evaluate(()=>window.ForestHorrorGame.gameState.dnd);
+   const magic=frame.locator('.dnd-scene-magic');await open(magic);
+   const target=magic.getByLabel('Participante o blanco',{exact:true}),spell=magic.getByLabel('Conjuro de dote',{exact:true});
+   await target.selectOption('map-creature-1');
+   dialogQueue.push(FH_TEST_BLESS,'3');await click(button('Registrar fuente mágica (DM)'));
+   dialogQueue.push('Runa permanente','');await click(button('Registrar fuente mágica (DM)'));
+   await click(magic.getByLabel('Confirmo los componentes requeridos',{exact:true}));
+   if(armor){
+    await spell.selectOption('feat:eldritch-adept|mage-armor');await click(button('Lanzar magia de dote'));
+    assert.ok((await dnd()).player.invocationEffects['mage-armor']);
+    assert.match(await magic.getByRole('status').textContent(),/CA 15/);
+   }
+   await spell.selectOption((armor?'feat:drow-high-magic':'feat:eldritch-adept')+'|detect-magic');
+   await click(button('Lanzar magia de dote'));
+   assert.equal((await dnd()).player.spellcasting.concentration.spellId,'detect-magic');
+   await click(button('Sentir magia'));
+   assert.match(await magic.getByRole('status').textContent(),/Sientes magia/);
+   await click(button('Leer auras (acción)'));
+   assert.match(await magic.getByRole('status').textContent(),/Encantamiento/);
+   await spell.selectOption('feat:drow-high-magic|dispel-magic');
+   await click(button('Lanzar magia de dote'));
+   assert.deepEqual((await dnd()).sceneMagic.map(e=>e.name),['Runa permanente']);
+   const once=await dnd();
+   await click(button('Lanzar magia de dote'));
+   assert.equal((await dnd()).revision,once.revision);assert.match(await magic.getByRole('status').textContent(),/ya se gastó/);
+   await spell.selectOption('feat:drow-high-magic|levitate');
+   dialogQueue.push('130','15',true);await click(button('Lanzar magia de dote'));
+   let n=await dnd();assert.equal(n.player.spellcasting.concentration.feet,15,JSON.stringify({last:n.lastSpell,events,reported:await magic.getByRole('status').textContent()}));
+   dialogQueue.push('-15');await click(button('Cambiar altura de Levitar'));
+   n=await dnd();assert.equal(n.player.spellcasting.concentration.feet,0);
+   console.log((armor?'Armadura de sombras, ':'')+'Detectar magia, Disipar magia y Levitar OK',mobile?'844x390':'1280x720');
+  }
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -24,7 +24,7 @@
   for(const id of ids){
    const a=get(n,id),current=a.temporaryHp;
    const accepted=!current||choose?.(Object.freeze({id,current,offered:bonus}))==='replace';
-   if(accepted){a.temporaryHp=bonus;a.inspiredByLeader=true;}
+   if(accepted){delete a.invocationEffects?.['false-life'];a.temporaryHp=bonus;a.inspiredByLeader=true;}
    results.push({id,accepted,temporaryHp:a.temporaryHp});
   }
   return {state:n,bonus,results};
@@ -56,7 +56,7 @@
   const n=snapshot(s),a=get(n,id),[first,...remaining]=active,bonus=first.bonus;
   const current=a.temporaryHp,choice=current?choose?.(Object.freeze({id,current,offered:bonus})):'replace';
   if(choice!=='replace'&&choice!=='keep')return {state:s,bonus,choice:'cancel',temporaryHp:current};
-  if(choice==='replace')a.temporaryHp=bonus;
+  if(choice==='replace'){delete a.invocationEffects?.['false-life'];a.temporaryHp=bonus;}
   n.partySupport.snacks=first.count===1?remaining:[{...first,count:first.count-1},...remaining];
   if(n.creatureTurns)n.creatureTurns.bonusActionsUsed=[...(n.creatureTurns.bonusActionsUsed||[]),id];
   return {state:n,bonus,choice,temporaryHp:a.temporaryHp};

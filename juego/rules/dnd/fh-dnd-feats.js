@@ -59,6 +59,12 @@
  const metamagic=freeze(['careful','distant','empowered','extended','heightened','quickened','seeking','subtle','transmuted','twinned']);
  // No-prerequisite invocations; restricted invocations require the warlock progression system.
  const invocations=freeze(['armor-of-shadows','beast-speech','beguiling-influence','devils-sight','eldritch-mind','eldritch-sight','eyes-of-rune-keeper','fiendish-vigor','gaze-of-two-minds','mask-of-many-faces','misty-visions']);
+ function invocationOptions(classId,level,choices={}){
+  const extra=classId==='warlock'?Object.entries(D.features).filter(([key,f])=>f.parent==='eldritch-invocations'&&f.prerequisites.every(r=>
+   r.type==='level'?level>=r.level:r.type==='spell'?(choices.cantrips||[]).includes(r.spell.split('/').at(-1)):
+   r.type==='feature'?level>=3&&r.feature.endsWith('pact-of-the-'+choices.pact):false)).map(([id])=>id.replace('eldritch-invocation-','')):[];
+  return [...new Set([...invocations,'thief-of-five-fates',...extra])].filter(id=>classId!=='warlock'||!choices.invocations?.includes(id));
+ }
  const spellcasters=['bard','cleric','druid','sorcerer','warlock','wizard','artificer'];
  function eligible(id,{race,classId,level=1,scores={},armor=[],hasSpellcasting=false}={}){
   const d=Object.hasOwn(catalog,id)?catalog[id]:null;if(!d||!race)return false;
@@ -106,11 +112,11 @@
   }
   if(d.maneuvers){if(!Array.isArray(c.maneuvers)||c.maneuvers.length!==2||new Set(c.maneuvers).size!==2||!c.maneuvers.every(id=>maneuvers.includes(id)))fail('DND_FEAT_CHOICES');out.maneuvers=[...c.maneuvers];}
   if(d.style){out.style=choose(c.style,styles);if(c.style==='superior-technique'){out.maneuver=choose(c.maneuver,maneuvers);out.resource={uses:1,die:6,recovery:'short-or-long-rest'};}}
-  if(d.invocation){out.invocation=choose(c.invocation,invocations);const granted={'armor-of-shadows':['mage-armor',1],'beast-speech':['speak-with-animals',1],'eldritch-sight':['detect-magic',1],'fiendish-vigor':['false-life',1],'mask-of-many-faces':['disguise-self',1],'misty-visions':['silent-image',1]}[out.invocation];if(granted)out.spells.push({id:granted[0],spellLevel:granted[1],ability:'cha',uses:null,recovery:null,slotCasting:false,selfOnly:['armor-of-shadows','fiendish-vigor'].includes(out.invocation),ignoreMaterial:true,resolution:'dm'});if(out.invocation==='beguiling-influence')out.skills.push(...['deception','persuasion'].filter(id=>!skills.includes(id)));if(out.invocation==='devils-sight')out.devilsSightFt=120;}
+  if(d.invocation){out.invocation=choose(c.invocation,invocationOptions(classId,level,context.invocationChoices));const granted={'armor-of-shadows':['mage-armor',1],'beast-speech':['speak-with-animals',1],'eldritch-sight':['detect-magic',1],'fiendish-vigor':['false-life',1],'mask-of-many-faces':['disguise-self',1],'misty-visions':['silent-image',1]}[out.invocation];if(granted)out.spells.push({id:granted[0],spellLevel:granted[1],ability:'cha',uses:null,recovery:null,slotCasting:false,selfOnly:['armor-of-shadows','fiendish-vigor'].includes(out.invocation),ignoreMaterial:true,resolution:'dm'});if(out.invocation==='beguiling-influence')out.skills.push(...['deception','persuasion'].filter(id=>!skills.includes(id)));if(out.invocation==='devils-sight')out.devilsSightFt=120;}
   if(d.metamagic){if(!Array.isArray(c.metamagic)||c.metamagic.length!==2||new Set(c.metamagic).size!==2||!c.metamagic.every(id=>metamagic.includes(id)))fail('DND_FEAT_CHOICES');out.metamagic=[...c.metamagic];out.resource={uses:2,recovery:'long-rest',restriction:'metamagic-only'};}
   if(d.resource)out.resource={...d.resource};
   if(d.naturalArmor)out.naturalArmor={...d.naturalArmor};if(d.naturalAttack)out.naturalAttack={...d.naturalAttack};
   return out;
  }
- return freeze({catalog,spellLists,cantripLists,styles,maneuvers,metamagic,invocations,eligible,resolve});
+ return freeze({catalog,spellLists,cantripLists,styles,maneuvers,metamagic,invocations,invocationOptions,eligible,resolve});
 });
