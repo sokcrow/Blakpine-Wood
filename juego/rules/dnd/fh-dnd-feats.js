@@ -29,7 +29,7 @@
   'shadow-touched':f('tasha',82,{abilities:mental,spellList:'shadow',spells:[['invisibility',2]]}),
   'skill-expert':f('tasha',81,{abilities:R.abilities,skill:true,expertise:true}),
   slasher:f('tasha',82,{abilities:['str','dex']}),
-  telekinetic:f('tasha',82,{abilities:mental,cantrips:['mage-hand']}),
+  telekinetic:f('tasha',82,{abilities:mental,cantrips:['mage-hand'],ignoreComponents:true}),
   telepathic:f('tasha',82,{abilities:mental,spells:[['detect-thoughts',2]],ignoreComponents:true}),
   'bountiful-luck':f('xanathar',77,{races:['halfling']}),
   'dragon-fear':f('xanathar',77,{races:['dragonborn'],abilities:['str','con','cha']}),

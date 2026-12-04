@@ -83,7 +83,7 @@
   return (known?known.ability==='finesse':equipped.finesse===true)?R.proficiency(target.level):0;
  }
  function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction,melee=false}){
-  const rollFlags={...flags,targetSeesAttacker:request.context?.targetSeesAttacker===true,unseenAttacker:request.context?.unseenAttacker===true,random};
+  const rollFlags={...flags,targetSeesAttacker:request.context?.targetSeesAttacker===true,unseenAttacker:request.context?.unseenAttacker===true,distanceFt:request.context?.distanceFt,random};
   const first=B.rollAttack(source,target,rollFlags),hit=attackHit(first.roll,bonus,target.armorClass);
   if(!hit||!canReact(state,request.targetId)||typeof chooseReaction!=='function')return {...first,hit};
   const event={actorId:request.targetId,attackerId:request.actorId};
@@ -204,8 +204,8 @@
    !position(origin)||!position(from)||!position(to)||from.floor!==to.floor||origin.floor!==from.floor||
    !['walk','forced','teleport'].includes(request.movement)||typeof canTraverse!=='function'||typeof canSee!=='function')throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   const walking=request.movement==='walk',distance=Math.hypot(to.x-from.x,to.z-from.z)/.3048;
-  const used=t.practiceMovedFt||0;
-  if(distance<1e-7||distance>5.000001||walking&&(t.practiceStopped||distance+used>B.movementSpeed(actor)+1e-7)||
+  const used=t.practiceMovedFt||0,cost=actor.conditions?.includes('prone')?2:1;
+  if(distance<1e-7||distance>5.000001||walking&&(t.practiceStopped||distance*cost+used>B.movementSpeed(actor)+1e-7)||
    canTraverse(from,to,request.movement)!==true||Math.hypot(to.x-origin.x,to.z-origin.z)<.55)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   if(request.disengage&&(!walking||!ownActionAvailable(state,request.actorId)))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   const next=copy(state),mover=next.actors[request.actorId],turns=next.creatureTurns,reactor=next.player;
@@ -233,7 +233,7 @@
      else if(trigger.slasherSlow){
       // La criatura ya alcanzó el límite al provocar. No deshacer movimiento gastado.
       const crossed=Math.hypot(event.position.x-from.x,event.position.z-from.z)/.3048;
-      const remaining=Math.max(crossed,B.movementSpeed(mover)-used);
+      const remaining=Math.max(crossed,(B.movementSpeed(mover)-used)/cost);
       if(remaining<distance-1e-7){
        const fraction=remaining/distance;
        ending={floor:from.floor,x:from.x+(to.x-from.x)*fraction,z:from.z+(to.z-from.z)*fraction};
@@ -245,7 +245,7 @@
    }
   }
   mover[marker].position={floor:ending.floor,x:ending.x,z:ending.z};
-  if(walking)turns.practiceMovedFt=used+Math.hypot((walkEnd||ending).x-from.x,(walkEnd||ending).z-from.z)/.3048;
+  if(walking)turns.practiceMovedFt=used+Math.hypot((walkEnd||ending).x-from.x,(walkEnd||ending).z-from.z)/.3048*cost;
   next.revision++;next.actionSequence++;
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
   next.lastOpportunity={targetId:request.actorId,position:mover[marker].position,attack,hp:mover.hp};
@@ -319,7 +319,7 @@
   if(request.phase==='start'){const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
    delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
-   if(id==='player'){delete t.polearmPrimary;delete t.greatWeaponFollowup;delete t.tavernTarget;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
+   if(id==='player'){delete t.polearmPrimary;delete t.playerAttacked;delete t.greatWeaponFollowup;delete t.tavernTarget;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
    if(actor.opportunityPractice||actor.mapParticipant){delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
    if(result.actor.webSpent===true&&result.actor.hp>0){
     const die=B.rollDie(6,random),success=die>=5;
