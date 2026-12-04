@@ -89,7 +89,7 @@
   });
  }
  function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction,chooseLuck,allyFortune,melee=false}){
-  const rollFlags={...flags,targetSeesAttacker:request.context?.targetSeesAttacker===true,unseenAttacker:request.context?.unseenAttacker===true,distanceFt:request.context?.distanceFt,fearSourceVisible:request.context?.fearSourceVisible===true,
+  const rollFlags={...flags,disadvantage:flags.disadvantage||B.hiddenFrom(target,request.actorId),targetSeesAttacker:request.context?.targetSeesAttacker===true,unseenAttacker:request.context?.unseenAttacker===true,distanceFt:request.context?.distanceFt,fearSourceVisible:request.context?.fearSourceVisible===true,
    attackerSeesTarget:request.context?.attackerSeesTarget===true||seesInvisible(source,request.context?.distanceFt),
    sourceSeen:request.context?.targetSeesAttacker===true,random};
   const raw=B.rollAttack(source,target,{...rollFlags,allyFortune:(r,adv)=>allyFortune?.(state,request.actorId,r,adv,'ataque de aliado')||r});
@@ -187,7 +187,7 @@
    B.applySlasher(next,mover,trigger);applyCrusherCritical(next,mover,trigger);
    poison=B.consumePoisonHit(next,mover,{now,random});trigger.defeated=mover.hp===0;
   }
-  B.breakFade(reactor);B.breakSpellVeil(reactor);B.syncSpellVeil(next,now);consumeTurnResource(next,'reactionsUsed','player');
+  B.breakFade(reactor);B.reveal(reactor);B.breakSpellVeil(reactor);B.syncSpellVeil(next,now);consumeTurnResource(next,'reactionsUsed','player');
   return {roll:roll.roll,hit,damage,trigger,...(roll.lucky?{lucky:roll.lucky}:{}),...(orcFuryUsed?{orcFuryUsed:true}:{}),...(poison?{poison}:{}),...(savageUsed?{savageUsed:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{})};
  }
  // Esta represalia no es un ataque de oportunidad; ocurre al terminar el ataque que la provocó.

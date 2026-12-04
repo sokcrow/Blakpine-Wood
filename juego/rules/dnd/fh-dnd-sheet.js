@@ -49,7 +49,7 @@
   return ['deception','performance'].includes(skill)&&actor?.features?.feats?.some(f=>f.id==='actor')===true;
  }
  const infernalPoisonSave=(actor,preventsPoisoned)=>preventsPoisoned===true&&actor?.features?.feats?.some(f=>f.id==='infernal-constitution')===true;
- function testFlags(actor,kind,id,{advantage=false,disadvantage=false,scene,preventsPoisoned=false}={}){
+ function testFlags(actor,kind,id,{advantage=false,disadvantage=false,scene,preventsPoisoned=false,visualLight}={}){
 
   const armor=rules.armor[actor?.features?.creation?.input?.armorId];
   const nimbleEscape=kind==='skill'&&scene==='escape-grapple'&&['athletics','acrobatics'].includes(id)&&
@@ -57,7 +57,8 @@
   const noisyArmor=kind==='skill'&&id==='stealth'&&armor?.stealthDisadvantage===true&&
    !(armor.type==='medium'&&actor.features?.feats?.some(f=>f.id==='medium-armor-master'));
   return {advantage:advantage===true||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
-   disadvantage:disadvantage===true||noisyArmor||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
+   disadvantage:disadvantage===true||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
+    ||visualLight==='dim'&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){
   if(!int(dc,1,100))throw Error('DND_DC_INVALID');

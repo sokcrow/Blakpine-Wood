@@ -106,7 +106,7 @@
    if(mode==='pin'){a.pinnedByPlayer=true;delete p.dodging;}
   }
   const used=mode==='bonus'?'bonusActionsUsed':'actionsUsed';
-  t[used]=[...(t[used]||[]),'player'];B.breakFade(p);B.breakSpellVeil(p);B.syncSpellVeil(next);next.revision++;next.actionSequence++;
+  t[used]=[...(t[used]||[]),'player'];B.breakFade(p);B.reveal(p);B.breakSpellVeil(p);B.syncSpellVeil(next);next.revision++;next.actionSequence++;
   next.lastMapGrapple={mode,targetId,success,player,opponent};
   return next;
  }
@@ -150,7 +150,7 @@
    }
   }
   if(t)t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
-  B.breakFade(n.player);if(brute){B.breakSpellVeil(n.player);B.syncSpellVeil(n);}n.revision++;
+  B.breakFade(n.player);if(brute){B.reveal(n.player);B.breakSpellVeil(n.player);B.syncSpellVeil(n);}n.revision++;
   return {state:n,total,opposing,success,moved,prone,pushed};
  }
  function stand(s,id){
