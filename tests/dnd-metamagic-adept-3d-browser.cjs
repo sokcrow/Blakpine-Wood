@@ -84,7 +84,8 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     await ui.getByLabel(names.target,{exact:true}).selectOption('map-creature-1');
     await ui.getByLabel('Metamagia del lanzamiento',{exact:true}).selectOption(mode);
     if(components)await click(ui.getByRole('checkbox',{name:names.components,exact:true}));
-    await click(ui.getByRole('checkbox',{name:names.confirm,exact:true}));
+    const confirm=ui.getByRole('checkbox',{name:names.confirm,exact:true});
+    if(!await confirm.isChecked())await click(confirm);
     await rolls(dice);await click(ui.getByRole('button',{name:names.cast,exact:true}));
    }
    await click(button('Rondas'));
