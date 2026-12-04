@@ -20,10 +20,10 @@
   if(!has(actor,'actor')||heard!==true||!int(seconds,60,Number.MAX_SAFE_INTEGER)||!validStudy(record))throw Error('DND_ACTOR_STUDY');
   return record;
  }
- function contest(actor,record,{insight,impersonating=false,random=Math.random}={}){
+ function contest(actor,record,{insight,impersonating=false,fortune,random=Math.random}={}){
   if(!has(actor,'actor')||!validStudy(record)||!int(insight,-30,30))throw Error('DND_ACTOR_CONTEST');
   const options=S.testFlags(actor,'skill','deception',{scene:impersonating?'impersonation':null});
-  const deception=S.rollD20({...options,random}),listener=S.rollD20({random});
+  const r=S.rollD20({...options,random}),deception=fortune?.(r,options,'prueba')||r,listener=S.rollD20({random});
   const bonus=S.bonus(actor,'skill','deception'),first=deception.roll+bonus,second=listener.roll+insight;
   return {deception:{...deception,bonus,total:first},insight:{...listener,bonus:insight,total:second},outcome:first===second?'tie':first>second?'convinced':'detected'};
  }
@@ -41,7 +41,7 @@
    try{storage.setItem(key,JSON.stringify([...data,{...record,authorId}]));}catch{throw Error('DND_ACTOR_STORAGE');}
   }};
  }
- function mount({document:doc,host,readActor,authorId,random=Math.random}){
+ function mount({document:doc,host,readActor,authorId,fortune,random=Math.random}){
   const actor=readActor();
   if(!has(actor,'actor')&&!has(actor,'observant'))return;
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -88,7 +88,7 @@
     const record=chosen.value===''?null:data.list()[Number(chosen.value)];
     const value=insight.value===''?NaN:Number(insight.value);
     try{
-     const r=contest(readActor(),record,{insight:value,impersonating:impersonating.checked,random});
+     const r=contest(readActor(),record,{insight:value,impersonating:impersonating.checked,fortune,random});
      const formula=x=>x.dice.join('/')+(x.dice.length>1?' → '+x.roll:'')+(x.bonus<0?' − ':' + ')+Math.abs(x.bonus)+' = '+x.total;
      res.textContent='Engaño: '+formula(r.deception)+' · Perspicacia: '+formula(r.insight)+'. '+{
       tie:'Empate: el oyente no cambia de parecer.',convinced:'La imitación no se delata.',detected:'El oyente detecta la imitación.'

@@ -26,7 +26,7 @@
  }
  function formula(table,level){const keys=Object.keys(table||{}).map(Number).filter(n=>n<=level);if(!keys.length)fail('DND_SPELL_EFFECT_MANUAL');return table[Math.max(...keys)];}
  function mitigate(target,raw,type,options={}){return B.mitigateDamage(target,raw,type,{magical:true,spell:true,...options});}
- function cast(state,request,{random=Math.random,dm=false,chooseLegendary=null,chooseElven=null,choosePiercer=null,chooseFlamesDie=null}={}){
+ function cast(state,request,{random=Math.random,dm=false,chooseLegendary=null,chooseElven=null,choosePiercer=null,chooseFlamesDie=null,chooseLuck,allyFortune}={}){
   if(!B.validState(state)||!request||request.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>160||(state.spellActions||[]).includes(request.id))fail('DND_SPELL_STALE');
   const next=copy(state),actor=request.actorId==='player'?next.player:next.actors[request.actorId];if(!actor||!S.valid(actor)||actor.hp===0)fail('DND_SPELL_UNAVAILABLE');
   if(next.creatureTurns?.surprised?.includes(request.actorId))fail('DND_SPELL_UNAVAILABLE');
@@ -79,12 +79,14 @@
      const context=request.mapAttack;
      if(context&&(context.id!==targetId||context.cover==='full'||Number.isFinite(attack.feet)&&
       (!Number.isFinite(context.distance)||context.distance<0||context.distance>attack.feet+1e-8)))fail('DND_SPELL_TARGET');
-     roll=B.rollAttack(actor,target,{random,ability:grant.ability,chooseElven,distanceFt:context?.distance,sourceSeen:context?.targetSeesCaster===true,disadvantage:attack.ranged&&context?.adjacentHostile===true&&!actor.features?.feats?.some(f=>f.id==='crossbow-expert')}).roll;
+     roll=B.rollAttack(actor,target,{random,ability:grant.ability,chooseElven,chooseLuck,distanceFt:context?.distance,sourceSeen:context?.targetSeesCaster===true,disadvantage:attack.ranged&&context?.adjacentHostile===true&&!actor.features?.feats?.some(f=>f.id==='crossbow-expert')}).roll;
      critical=roll===20;
      const ac=S.effectiveArmorClass(target)+B.coverBonus(context?.cover,B.ignoresCover(actor,{ranged:attack.ranged,spell:true}));
      hit=roll===20||roll!==1&&roll+(grant.attackBonus??dc-8)>ac;
     }
-    if(spell.dc){const save=B.savingThrow(target,spell.dc.dc_type.index,dc,{magical:true,legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,sunlight:request.environment?.sunlight===true,random});roll=save.roll;saved=save.success;}
+    if(spell.dc){const save=B.savingThrow(target,spell.dc.dc_type.index,dc,{magical:true,legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,sunlight:request.environment?.sunlight===true,random,
+     chooseLuck:targetId==='player'?chooseLuck:undefined,
+     allyFortune:(r,adv)=>allyFortune?.(next,targetId,r,adv,'salvación de aliado')||r});roll=save.roll;saved=save.success;}
     if(hit)for(const [j,d]of (spell.damage||[]).entries()){const expression=formula(d.damage_at_slot_level||d.damage_at_character_level,d.damage_at_slot_level?level:actor.level);
      const profile={damageType:d.type};let raw;
      if(d.type==='piercing'&&spell.attack_type&&actor.features?.feats?.some(f=>f.id==='piercer')){
@@ -98,7 +100,7 @@
       raw=Math.max(0,rolled.reduce((sum,face)=>sum+face,flat+(critical?n*sides:0)));
      }else raw=spell.id==='magic-missile'?missileRoll:areaRolls?areaRolls[j]:dice(expression,mod,random,critical,actor.features?.feats?.some(f=>f.id==='elemental-adept'&&f.element===d.type)?2:1,onOne(d));if(spell.dc)raw=Math.floor(raw*T.saveDamage(target,{ability:spell.dc.dc_type.index,halfOnSuccess:spell.dc.dc_success==='half',success:saved}));packets.push({type:d.type,amount:raw,rolledDice:true,ignoreResistance:actor.features?.feats?.some(f=>f.id==='elemental-adept'&&f.element===d.type)});}
    }
-   let absorptionHealing=0,survival=null,damageBreakdown=[];if(packets.length){const resolved=B.resolveDamage(target,packets,{sourceActor:actor,critical,magical:true,spell:true,holyWater:request.holyWater===true,random});B.copyDamageResult(target,resolved);damage=resolved.damage;absorptionHealing=resolved.healing;survival=resolved.survival;damageBreakdown=resolved.damageBreakdown;}
+   let absorptionHealing=0,survival=null,damageBreakdown=[];if(packets.length){const resolved=B.resolveDamage(target,packets,{sourceActor:actor,critical,magical:true,spell:true,holyWater:request.holyWater===true,random,chooseLuck:targetId==='player'?chooseLuck:undefined});B.copyDamageResult(target,resolved);damage=resolved.damage;absorptionHealing=resolved.healing;survival=resolved.survival;damageBreakdown=resolved.damageBreakdown;}
    if(healing&&T.mayHeal(target))target.hp=Math.min(target.maxHp,target.hp+healing);else if(!T.mayHeal(target))healing=0;
    if(conditions?.some(c=>target.conditionImmunities?.includes(c)))fail('DND_SPELL_TARGET');if(conditions){target.conditions=[...new Set([...(target.conditions||[]),...conditions])];if(!B.dodgeEligible(target))delete target.dodging;}
    events.push({targetId,hit,critical,saved,roll,damage,healing,absorptionHealing,survival,damageBreakdown,...(piercerRerolled?{piercerRerolled:true}:{})});

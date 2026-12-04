@@ -27,7 +27,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Mente aguda (`keen-mind`) | +1 INT, norte relativo a la vista, próximos amanecer/ocaso y registro del último mes | Verificada en 3D local. El DM define el norte del plano; los horarios salen del ciclo de iluminación de la partida. |
 | Experto en armaduras ligeras (`lightly-armored`) | +1 FUE/DES y competencia ligera | Verificada al subir de nivel y en 3D local: cuero, sin escudo. |
 | Lingüista (`linguist`) | +1 INT y tres idiomas; creación, registro y resolución de cifrados en la mesa local | El DM confirma enseñanza o magia. No se comparte el original entre navegadores ni se sincroniza con campaña online. |
-| Afortunado (`lucky`) | Tres usos por descanso largo | Ofrecer antes del resultado, tirar d20 adicional y permitir elegir para ataque, prueba, salvación o ataque recibido. |
+| Afortunado (`lucky`) | Tres puntos por descanso largo. D20 adicional y elección antes del resultado en ataques propios, pruebas, salvaciones y ataques recibidos | Verificada en partida local. Con ventaja/desventaja puede elegir cualquiera de los dados de una tirada propia, según Sage Advice 2014. |
 | Asesino de magos (`mage-slayer`) | Desventaja para el objetivo que se concentra al recibir daño del portador | Reacción por conjuro en alcance y ventaja contra conjuros de lanzador cercano. |
 | Iniciado en la magia (`magic-initiate`) | Clase, dos trucos, conjuro nivel 1 y saldo | Los efectos complejos dependen del catálogo de conjuros y de la vía de lanzamiento aplicable. |
 | Adepto marcial (`martial-adept`) | Dos maniobras y dado/uso registrado | Disparadores, momento de gasto, efecto y CD de cada maniobra. |
@@ -75,7 +75,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 
 | Dote | Implementado | Pendiente o alcance |
 | --- | --- | --- |
-| Suerte abundante (`bountiful-luck`) | Requisito de mediano | Reacción ante 1 natural de aliado visible/en alcance; suspender suerte racial durante el tiempo correspondiente. |
+| Suerte abundante (`bountiful-luck`) | Mediano. Reacción para repetir un 1 natural de un aliado visible a 30 ft o menos en ataque, prueba o salvación. Suspende la suerte racial hasta el fin del siguiente turno | Verificada en partida local con aliados del mapa. No consume ni suspende la dote Afortunado. |
 | Miedo dracónico (`dragon-fear`) | +1 FUE/CON/CAR, rugido a 30 ft con CD de CAR y saldo compartido con el aliento; Asustado y nueva salvación por daño | Verificada en mapa local. El DM confirma blancos, sentidos y área del aliento. |
 | Piel dracónica (`dragon-hide`) | +1 FUE/CON/CAR, CA natural y garras retráctiles | Verificada en 3D local: CA 13 + DES sin armadura, escudo compatible, garras extensibles sin gastar acción. |
 | Alta magia drow (`drow-high-magic`) | Detectar magia a voluntad, Levitar y Disipar magia con saldos | Detección, posición y comprobación real de disipación. |

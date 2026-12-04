@@ -55,7 +55,7 @@
   const next=copy(character),used={...(next.features?.capacityUses||{})};
   for(const d of balances(character))if(kind==='long-rest'||kind==='short-rest'&&d.recovery!=='long-rest'||kind==='initiative'&&d.recovery==='initiative-or-rest')used[d.key]=0;
   next.features={...next.features,capacityUses:used};
-  if(kind!=='initiative'){delete next.fadeAway;delete next.phlegethos;}
+  if(kind!=='initiative'){delete next.fadeAway;delete next.phlegethos;delete next.bountifulLock;delete next.bountifulLock;}
   if(kind!=='initiative'&&next.spellcasting?.concentration?.origin==='feat:telepathic')next.spellcasting.concentration=null;
   return next;
  }
