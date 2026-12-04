@@ -211,7 +211,89 @@
   next.revision++;next.actionSequence++;
   return next;
  }
- function moveCreature(state,request,{origin,canTraverse,canSee,choose,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,chooseOrcFury,chooseLuck,isOccupied,now,random=Math.random}={}){
+ // El DM dirige el lanzamiento; las áreas todavía se adjudican en mesa.
+ // Sólo se calculan automáticamente salvaciones iniciales de daño directo.
+ const directSaveSpells=new Set(['sacred-flame','poison-spray','burning-hands','thunderwave','fireball','lightning-bolt','cone-of-cold','flame-strike']);
+ const mapSpellCatalog=new Map();
+ function mapSpellOptions(actor){
+  if(!actor?.mapParticipant||!actor.hp)return [];
+  const species=actor.bestiaryId;
+  if(!mapSpellCatalog.has(species)){
+   const ref=typeof module==='object'&&module.exports?require('./fh-dnd-creature-spell-reference.js'):globalThis.FHDndCreatureSpellReference;
+   const references=ref?.forCreature(species)||[];
+   const options=T.entries(species).flatMap(({id,spellcasting:c})=>(c?.spells||[]).flatMap(g=>{
+    const s=D.spells[g.id],bonus=s?.casting_time==='1 bonus action';
+    if(!s||!['1 action','1 bonus action'].includes(s.casting_time)||g.id==='misty-step')return [];
+    const key=g.usage?.type==='per day'?id+':'+g.id:id+':slot:'+g.level;
+    const max=g.usage?.type==='per day'?g.usage.times:g.usage?.type==='at will'||s.level===0?null:c.slots?.[g.level];
+    if(max!==null&&!Number.isSafeInteger(max))return [];
+    const direct=directSaveSpells.has(g.id)&&!!s.dc;
+    const reference=references.find(x=>x.id===g.id&&x.sourceTrait===id)?.resolution;
+    const saveAbility=Number.isSafeInteger(c.dc)?direct?s.dc.dc_type.index:
+     reference?.kind==='save'&&reference.save.trigger==='initial'?reference.save.ability:null:null;
+    return [Object.freeze({id:g.id,key,source:id,max,spell:s,level:g.level,dc:c.dc,casterLevel:c.casterLevel||c.level,bonus,direct,saveAbility})];
+   }));
+   mapSpellCatalog.set(species,options);
+  }
+  return mapSpellCatalog.get(species).filter(option=>option.max===null||(actor.mapSpellUses?.[option.key]||0)<option.max);
+ }
+ function mapSpell(state,request,{origin,canReach,confirmed=false,dice,random=Math.random,chooseLuck,chooseEndurance,chooseShield}={}){
+  const source=state.actors[request.actorId],from=source?.mapParticipant?.position;
+  const option=mapSpellOptions(source).find(x=>x.id===request.spellId&&x.source===request.source);
+  if(!confirmed||!validEvent(state,request)||!option||!(option.bonus?B.bonusActionAvailable(state,request.actorId):ownActionAvailable(state,request.actorId))||
+   !position(origin)||!position(from)||from.floor!==origin.floor)throw Error('DND_MAP_SPELL_UNAVAILABLE');
+  const distance=Math.hypot(from.x-origin.x,from.z-origin.z)/.3048,{spell,level,dc,key,saveAbility}=option;
+  if(request.affectsPlayer){
+   const reach=spell.range==='Self'?spell.area_of_effect?.size:spell.range==='Touch'?5:Number(/^(\d+) feet?$/.exec(spell.range)?.[1])+(spell.area_of_effect?.size||0);
+   if(!saveAbility||!state.player.hp||(Number.isFinite(reach)&&distance>reach+1e-8)||
+    (!spell.area_of_effect&&canReach?.(from,origin)!==true))throw Error('DND_MAP_SPELL_TARGET');
+  }
+  const next=copy(state),caster=next.actors[request.actorId],target=next.player;
+  let save=null,damage=0,survival=null,damageBreakdown=[],shieldBlocked=false;
+  const shield=hasFeat(target,'shield-master')&&target.features?.creation?.input?.shield===true;
+  if(request.affectsPlayer){
+   const advantage=hasFeat(target,'mage-slayer')&&distance<=5+1e-8;
+   save=B.savingThrow(target,saveAbility,dc,{magical:true,advantage,random,chooseLuck,
+    bonusModifier:shield&&saveAbility==='dex'&&!spell.area_of_effect&&request.onlyPlayer===true?2:0});save.mageSlayer=advantage;
+  }
+  if(option.direct&&save){
+   shieldBlocked=shield&&saveAbility==='dex'&&save.success&&spell.dc.dc_success==='half'&&canReact(next,'player')&&chooseShield?.()===true;
+   if(shieldBlocked)consumeTurnResource(next,'reactionsUsed','player');
+   const packets=spell.damage.map(part=>{
+    const table=part.damage_at_slot_level||part.damage_at_character_level,max=part.damage_at_slot_level?level:option.casterLevel||1;
+    const expression=table[Math.max(...Object.keys(table).map(Number).filter(k=>k<=max))];
+    const raw=dice(expression,0,random);
+    return {type:part.type,amount:shieldBlocked?0:save.success?(spell.dc.dc_success==='half'?Math.floor(raw/2):0):raw};
+   });
+   const outcome=B.resolveDamage(target,packets,{sourceActor:caster,magical:true,spell:true,random,chooseLuck,chooseEndurance});
+   B.copyDamageResult(target,outcome);({damage,survival,damageBreakdown}=outcome);
+  }
+  if(option.max!==null)caster.mapSpellUses={...caster.mapSpellUses,[key]:(caster.mapSpellUses?.[key]||0)+1};
+  if(spell.concentration){
+   const span=/^Up to (\d+) (minute|hour)/i.exec(spell.duration);
+   caster.spellcasting={...caster.spellcasting,concentration:{spellId:spell.id,duration:spell.duration,actionId:request.id,
+    ...(span?{remainingSeconds:Number(span[1])*(span[2].toLowerCase()==='hour'?3600:60)}:{})}};
+  }
+  consumeTurnResource(next,option.bonus?'bonusActionsUsed':'actionsUsed',request.actorId);
+  next.revision++;next.actionSequence++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
+  next.lastMapSpell={revision:next.revision,actorId:request.actorId,spellId:spell.id,save,damage,survival,damageBreakdown,shieldBlocked,manual:!option.direct||!request.affectsPlayer};
+  return next;
+ }
+ function mageSlayerReply(state,sourceId,{origin,canReach,choose,chooseCrusher,canTraverse,isOccupied,...choices}={}){
+  const source=state.actors[sourceId],from=source?.mapParticipant?.position,weapon=opportunityWeapon(state.player);
+  if(state.lastMapSpell?.revision!==state.revision||state.lastMapSpell?.actorId!==sourceId||state.lastMapSpell.retaliation||!source?.hp||!position(origin)||!position(from)||
+   origin.floor!==from.floor||Math.hypot(origin.x-from.x,origin.z-from.z)>.3048*Math.min(5,weapon?.reach||0)+1e-8||
+   !hasFeat(state.player,'mage-slayer')||!canReact(state,'player')||canReach?.(origin,from)!==true||choose?.()!==true)return state;
+  const next=copy(state),actor=next.actors[sourceId],{trigger,...result}=reactWithMelee(next,actor,weapon,choices);
+  const options=typeof chooseCrusher==='function'?crusherDestinations(next,actor,from,trigger,{origin,canTraverse,isOccupied}):[];
+  if(options.length){
+   const selection=chooseCrusher(options.map(({id,label})=>({id,label}))),move=options.find(o=>o.id===selection);
+   if(move){actor.mapParticipant.position=move.to;next.creatureTurns.crusherUsed=true;}
+  }
+  next.lastMapSpell.retaliation=result;next.revision++;next.actionSequence++;
+  return next;
+ }
+ function moveCreature(state,request,{origin,canTraverse,canSee,choose,castOpportunity,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,chooseOrcFury,chooseLuck,isOccupied,now,random=Math.random}={}){
   const t=state.creatureTurns,actor=state.actors?.[request.actorId],marker=actor?.mapParticipant?.version===1?'mapParticipant':'opportunityPractice',
    from=actor?.[marker]?.position,to=request.to;
   if(!validEvent(state,request)||!t?.active||t.order[t.at]!==request.actorId||!canAct(actor)||
@@ -223,16 +305,29 @@
   if(distance<1e-7||distance>5.000001||walking&&(t.practiceStopped||distance*cost+used>B.movementSpeed(actor)+1e-7)||
    canTraverse(from,to,request.movement)!==true||Math.hypot(to.x-origin.x,to.z-origin.z)<.55)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   if(request.disengage&&(!walking||!ownActionAvailable(state,request.actorId)))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
-  const next=copy(state),mover=next.actors[request.actorId],turns=next.creatureTurns,reactor=next.player;
+  let next=copy(state),mover=next.actors[request.actorId],turns=next.creatureTurns;const reactor=next.player;
   if(request.disengage){consumeTurnResource(next,'actionsUsed',request.actorId);turns.practiceDisengaged=true;}
   let ending=to,attack=null,walkEnd=null;
   const weapon=opportunityWeapon(reactor),sentinel=hasFeat(reactor,'sentinel');
-  if(walking&&(mover[marker].relation||mover[marker].attitude)==='hostile'&&weapon&&canReact(next,'player')&&
-   typeof choose==='function'&&
+  const warCaster=marker==='mapParticipant'&&hasFeat(reactor,'war-caster')&&typeof castOpportunity==='function';
+  if(walking&&(mover[marker].relation||mover[marker].attitude)==='hostile'&&(weapon||warCaster)&&canReact(next,'player')&&
    !reactor.conditions?.includes('blinded')&&!B.invisible(mover)){
-   for(const event of reachCrossings(origin,from,to,weapon.reach)){
-    if(event.kind==='entry'&&!weapon.entry||turns.practiceDisengaged&&!(sentinel&&event.kind==='exit')||!canSee(origin,event.position)||
-     choose(Object.freeze({kind:event.kind,reach:weapon.reach,sentinel,polearm:event.kind==='entry'}))!==true)continue;
+   for(const event of reachCrossings(origin,from,to,weapon?.reach??5)){
+    if(event.kind==='entry'&&!weapon?.entry||turns.practiceDisengaged&&!(sentinel&&event.kind==='exit')||!canSee(origin,event.position))continue;
+    // La reacción ocurre justo antes de salir. La posición del conjuro es la del cruce,
+    // no el destino del paso. No es un ataque de oportunidad a efectos de Centinela.
+    if(event.kind==='exit'&&!turns.practiceDisengaged&&warCaster){
+     const candidate=copy(next);candidate.actors[request.actorId][marker].position=event.position;
+     const result=castOpportunity(candidate,request.actorId,event.position);
+     if(result?.creatureTurns.reactionsUsed?.includes('player')&&result.lastSpell?.castingTime==='reaction'){
+      next=result;mover=next.actors[request.actorId];turns=next.creatureTurns;
+      const events=next.lastSpell.events;
+      if(!canAct(mover)){ending=event.position;turns.practiceStopped=true;}
+      attack={kind:event.kind,spellId:next.lastSpell.spellId,hit:events.some(e=>e.hit),damage:events.reduce((n,e)=>n+e.damage,0),stopped:ending!==to};
+      break;
+     }
+    }
+    if(!weapon||choose?.(Object.freeze({kind:event.kind,reach:weapon.reach,sentinel,polearm:event.kind==='entry'}))!==true)continue;
     const {trigger,...rolled}=reactWithMelee(next,mover,weapon,{random,now,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck});
     let crusherMoved=false;
     if(rolled.hit){
@@ -380,9 +475,11 @@
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
   return next;
  }
- function recover(state,id,kind){if(!B.validState(state)||!Object.hasOwn(state.actors,id)||state.creatureTurns?.active)throw Error('DND_TURN_INVALID');const next=copy(state);next.actors[id]=T.recover(next.actors[id],kind);next.revision++;return next;}
+ function recover(state,id,kind){if(!B.validState(state)||!Object.hasOwn(state.actors,id)||state.creatureTurns?.active)throw Error('DND_TURN_INVALID');const next=copy(state);next.actors[id]=T.recover(next.actors[id],kind);if(kind==='long-rest'){delete next.actors[id].mapSpellUses;if(next.actors[id].spellcasting)next.actors[id].spellcasting.concentration=null;}next.revision++;return next;}
 
- function elapseEffects(state,seconds,random){const events=[];for(const [id,actor]of [['player',state.player],...Object.entries(state.actors)]){if(actor.mucousCloud){actor.mucousCloud.remainingSeconds-=seconds;if(actor.mucousCloud.remainingSeconds<=0)delete actor.mucousCloud;}const disease=actor.abolethDisease;if(!disease)continue;const before=disease.elapsedSeconds;disease.elapsedSeconds=Math.min(31536000,before+seconds);if(disease.elapsedSeconds>=60)disease.active=true;if(actor.creatureEnvironment?.underwater){disease.drySeconds=0;continue;}const activeSeconds=Math.max(0,disease.elapsedSeconds-Math.max(60,before));let remaining=disease.drySeconds+activeSeconds;while(remaining>=600){remaining-=600;const result=B.resolveDamage(actor,[{type:'acid',amount:B.rollDie(12,random)}],{random});B.copyDamageResult(actor,result);events.push({targetId:id,type:'acid',damage:result.damage});}disease.drySeconds=remaining;}state.lastDiseaseEvents=events;}
+ function elapseEffects(state,seconds,random){const events=[];for(const [id,actor]of [['player',state.player],...Object.entries(state.actors)]){const c=actor.spellcasting?.concentration;
+  if(Number.isFinite(c?.remainingSeconds)){c.remainingSeconds-=seconds;if(c.remainingSeconds<=0)actor.spellcasting.concentration=null;}
+  if(actor.mucousCloud){actor.mucousCloud.remainingSeconds-=seconds;if(actor.mucousCloud.remainingSeconds<=0)delete actor.mucousCloud;}const disease=actor.abolethDisease;if(!disease)continue;const before=disease.elapsedSeconds;disease.elapsedSeconds=Math.min(31536000,before+seconds);if(disease.elapsedSeconds>=60)disease.active=true;if(actor.creatureEnvironment?.underwater){disease.drySeconds=0;continue;}const activeSeconds=Math.max(0,disease.elapsedSeconds-Math.max(60,before));let remaining=disease.drySeconds+activeSeconds;while(remaining>=600){remaining-=600;const result=B.resolveDamage(actor,[{type:'acid',amount:B.rollDie(12,random)}],{random});B.copyDamageResult(actor,result);events.push({targetId:id,type:'acid',damage:result.damage});}disease.drySeconds=remaining;}state.lastDiseaseEvents=events;}
  function advanceTime(state,seconds,{random=Math.random}={}){if(!B.validState(state)||!Number.isSafeInteger(seconds)||seconds<1||seconds>86400||state.creatureTurns?.active)throw Error('DND_TURN_INVALID');const next=copy(state);elapseEffects(next,seconds,random);next.revision++;return next;}
  function elapse(state,seconds,{random=Math.random}={}){if(!B.validState(state)||!Number.isFinite(seconds)||seconds<=0||seconds>86400)throw Error('DND_TURN_INVALID');const next=copy(state);elapseEffects(next,seconds,random);next.revision++;return next;}
  function mucousCloud(state,request,{random=Math.random,chooseLegendary=null}={}){
@@ -428,5 +525,5 @@
   consumeTurnResource(next,'reactionsUsed',request.actorId);
   return next;
  }
- return Object.freeze({search,webAction,seesInvisible,departureStrike,practiceCreature,crusherDestinations,applyCrusherCritical,movePracticeCreature:moveCreature,moveCreature,sentinelRetaliation,reachCrossings,canReact,spendReaction,endEncounter,ownActionAvailable,allyTest,dodge,escapeWeb,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
+ return Object.freeze({search,webAction,seesInvisible,departureStrike,practiceCreature,crusherDestinations,applyCrusherCritical,movePracticeCreature:moveCreature,moveCreature,sentinelRetaliation,mapSpellOptions,mapSpell,mageSlayerReply,reachCrossings,canReact,spendReaction,endEncounter,ownActionAvailable,allyTest,dodge,escapeWeb,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
 });

@@ -465,6 +465,12 @@
     const targets=actorId?mapStrikeTargets(actorId):[];
     syncMapSelect(g.strikes,actions,'Ataque cuerpo a cuerpo');
     syncMapSelect(g.strikeTargets,targets,'Blanco confirmado por el DM');
+    const spells=bestiary.mapSpellOptions(actor);
+    syncMapSelect(g.npcSpells,spells.map(x=>({id:x.source+'|'+x.id,label:globalThis.FH_DND_CONTENT_TEXT?.spellNames?.[x.id]||x.id})),'Conjuro de esta criatura');
+    const option=spells.find(x=>x.source+'|'+x.id===g.npcSpells.value);
+    g.npcSpellPanel.hidden=spells.length===0;
+    g.npcCast.disabled=!option||!(option.bonus?combat.bonusActionAvailable(state,actorId):bestiary.ownActionAvailable(state,actorId));
+    g.npcAffects.disabled=!option?.saveAbility;
     g.strike.disabled=!actorId||!bestiary.ownActionAvailable(state,actorId)||
      !mapStrikeContext(actorId,g.strikeTargets.value,g.strikes.value,g.unseen.checked);
    }
@@ -1370,6 +1376,75 @@
      (sentinel?' Centinela: '+(sentinel.hit?'impacto de '+sentinel.damage+' PG.':'fallo.'):'');
    }catch{panel.result.textContent='No se pudo ejecutar ese ataque. Revisa alcance, obstáculos y turno.';}
   }
+  function mapCreatureSpell(panel){
+   const t=state.creatureTurns,id=t?.order[t.at],origin=player(),revision=state.revision;
+   const [source,spellId]=panel.npcSpells.value.split('|'),actor=mapActor(id);
+   const option=bestiary.mapSpellOptions(actor).find(x=>x.id===spellId&&x.source===source);
+   if(!option)return;
+   const label=globalThis.FH_DND_CONTENT_TEXT?.spellNames?.[spellId]||spellId;
+   const affectsPlayer=!!option.saveAbility&&panel.npcAffects.checked;
+   const canReach=(a,b)=>participantMap.canReach(a,b);
+   try{
+    if(!doc.defaultView?.confirm?.(affectsPlayer?
+     label+': el DM confirma componentes, alcance y que el conjuro alcanza a tu personaje. Los demás efectos se resuelven en mesa.':
+     label+': el DM confirma que el conjuro ya se resolvió en mesa y que no queda por tirar una salvación inicial de tu personaje.'))return;
+    const onlyPlayer=affectsPlayer&&option.saveAbility==='dex'&&!option.spell.area_of_effect&&participants.shield(state.player)&&
+     doc.defaultView?.confirm?.('Maestro de escudos: ¿es tu personaje el único blanco del conjuro?')===true;
+    let next=bestiary.mapSpell(state,{id:sessionId+':map-spell:'+(++sequence),revision,actorId:id,source,spellId,affectsPlayer,onlyPlayer},
+     {origin,canReach,confirmed:true,dice:globalThis.FHDndSpellActions.dice,random,chooseLuck,chooseEndurance,
+      chooseShield:()=>doc.defaultView?.confirm?.('Maestro de escudos: ya salvaste. ¿Gastar la reacción para evitar también el medio daño?')});
+    if(next.lastMapSpell.damage>0&&combat.tryFade(next,'player',next.lastMapSpell.damage,{now:readMinute(),chooseFade}))next.lastMapSpell.fadeAway=true;
+    const occupied=(b,a=b)=>mapPositionOccupied(id,b,a);
+    next=bestiary.mageSlayerReply(next,id,{origin,canReach,
+     choose:()=>doc.defaultView?.confirm?.('Asesino de magos: el conjuro ya se resolvió. ¿Gastar tu reacción para atacar al lanzador?'),
+     random,now:readMinute(),chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,chooseCrusher,
+     canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)});
+    if(closed||state.revision!==revision)throw Error();
+    const result=commitCreature(next).lastMapSpell;
+    panel.npcAffects.checked=false;
+    panel.result.textContent=label+' resuelto. '+(result.save?
+     (result.save.mageSlayer?'Asesino de magos: ventaja por lanzador a 5 ft o menos. ':'')+
+     'Salvación '+result.save.dice.join('/')+' contra CD '+result.save.dc+': '+(result.save.success?'éxito. ':'fallo. ')+
+     (result.manual?'El DM aplica el efecto. ':result.damage+' PG. '):'Efecto adjudicado por el DM. ')+
+     (result.shieldBlocked?'Maestro de escudos: anulaste el daño. ':'')+(result.retaliation?'Reacción: '+(result.retaliation.hit?result.retaliation.damage+' PG al lanzador.':'fallo.'):'');
+    if(result.survival?.id==='relentless-endurance')offerOrcReply();
+   }catch{panel.result.textContent='No se pudo lanzar el conjuro. Revisa turno, componentes, espacio y alcance.';}
+  }
+  function castMapOpportunity(candidate,id,where){
+   const M=globalThis.FHDndSpellActions,D=globalThis.FHDndContent2014,origin=player(),source=candidate.actors[id];
+   const distance=Math.hypot(origin.x-where.x,origin.z-where.z)/.3048,cover=source.mapParticipant.cover||'none';
+   if(cover==='full'||!participantMap.canReach(origin,where))return null;
+   const balances=capacities.balances(candidate.player),available=key=>balances.some(x=>x.key===key&&x.remaining>0);
+   const picks=M.grants(candidate.player).flatMap(grant=>{
+    const spell=D.spells[grant.id],reach=M.opportunityRange(candidate.player,grant.id);
+    if(reach===null||distance>reach+1e-8||grant.ritualOnly)return [];
+    if(spell.level===0||grant.uses===null&&grant.origin!=='class')return [{grant,level:spell.level}];
+    return [...(available(grant.resourceKey)?[{grant,level:spell.level,innate:true}]:[]),
+     ...(grant.slotCasting===false||grant.classSlotsOnly&&candidate.player.classId!==grant.classId?[]:
+      balances.filter(b=>b.remaining>0&&b.key.startsWith('class:slot:')&&Number(b.key.split(':').at(-1))>=spell.level)
+       .map(b=>({grant,level:Number(b.key.split(':').at(-1))})))];
+   });
+   if(!picks.length)return null;
+   const names=globalThis.FH_DND_CONTENT_TEXT?.spellNames||{};
+   const choice=doc.defaultView?.prompt?.('Lanzador de guerra: elige un conjuro como reacción contra la criatura que sale. Cancela para considerar un ataque normal.\n'+
+    picks.map(({grant,level,innate},i)=>(i+1)+' · '+(names[grant.id]||grant.id)+(level?' · nivel '+level:' · truco')+(innate?' · uso propio':'')).join('\n'),'');
+   const pick=picks[Number(choice)-1];if(!pick)return null;
+   const {grant,level,innate}=pick,spell=D.spells[grant.id];
+   if(!grant.ignoreComponents&&!doc.defaultView?.confirm?.('Confirma los componentes de '+(names[grant.id]||grant.id)+
+    ' ('+spell.components.join(', ')+'). Lanzador de guerra permite gestos con armas o escudo, pero no sustituye voz ni materiales'+
+    (spell.materialGp?' (coste: '+spell.materialGp+' PO)':'')+(spell.consumed?', que se consumen.':'.')))return null;
+   const ignite=candidate.player.features?.feats?.some(f=>f.id==='flames-phlegethos')&&spell.damage?.some(d=>d.type==='fire')&&doc.defaultView?.confirm?.('¿Encender Llamas de Phlegethos?');
+   try{
+    return M.cast(candidate,{id:sessionId+':wc:'+(++sequence),revision:candidate.revision,actorId:'player',spellId:grant.id,origin:grant.origin,
+     slotLevel:level,innate,targets:[id],targetConfirmed:true,components:{verbal:true,somatic:true,material:true,costlyMaterial:true,consumedMaterial:true},
+     ...(ignite?{ignite:true,now:readMinute()}:{})},
+     {random,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,opportunity:{
+      id,distance,cover,adjacentHostile:(distance<=5+1e-8&&source.hp>0&&!source.conditions?.some(c=>['blinded','incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))&&
+       (!combat.invisible(candidate.player)||bestiary.seesInvisible(source,distance)))||adjacentHostile(),
+      targetSeesCaster:bestiary.seesInvisible(source,distance)
+     }});
+   }catch{return null;}
+  }
   function stepMapCreature(direction,disengage,result){
    try{
     const t=state.creatureTurns,id=t?.order[t.at],actor=mapActor(id),from=actor?.mapParticipant.position,origin=player(),revision=state.revision;
@@ -1383,13 +1458,13 @@
     const next=bestiary.moveCreature(state,{actorId:id,to,movement:'walk',disengage,revision,id:sessionId+':map-move:'+(++sequence)},{
      origin,canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),canSee:teleportWorld.canSee,
      choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: ':sentinel?'Centinela: ':'')+'La criatura '+(kind==='entry'?'entra en':'sale de')+' tu alcance. ¿Gastar tu reacción en un ataque de oportunidad?'),
-     random,now:readMinute(),chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,chooseCrusher,isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
+     castOpportunity:castMapOpportunity,random,now:readMinute(),chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,chooseCrusher,isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
     });
     if(closed||state.revision!==revision)throw Error();
     if(next.lastOpportunity?.attack?.poison)next.lastPoison={id,...next.lastOpportunity.attack.poison};
     const move=commitCreature(next).lastOpportunity;
     result.textContent=(disengage?'La criatura se destrabó. ':'')+'Criatura: '+move.hp+'/'+actor.maxHp+' PG.'+
-     (move.attack?(move.attack.hit?' Reacción: impacto, '+move.attack.damage+' PG.':' Reacción: fallo.'):'');
+     (move.attack?(move.attack.spellId?' Lanzador de guerra: ':' Reacción: ')+(move.attack.hit?'impacto, '+move.attack.damage+' PG.':'fallo.'):'');
    }catch(e){result.textContent=e.message==='DND_DRAGON_FEAR_MOVE'?'Está Asustada y no puede acercarse a ti voluntariamente.':'La criatura no puede dar ese paso. Revisa el turno, la velocidad y los obstáculos.';}
   }
   function advancePractice(){
@@ -1698,7 +1773,15 @@
     const stand=control('Levantar criatura derribada',()=>{try{commitCreature(participants.stand(state,state.creatureTurns.order[state.creatureTurns.at]));result.textContent='Se levantó usando la mitad de su velocidad.';}catch{result.textContent='No puede levantarse en este turno.';}});
     details.append(drop,stand,field('El DM confirma que mi personaje no detectó la emboscada',surprise),initiative,order,near,away,disengage,effects,field('Ataque de la criatura del turno',strikes),
      field('Blanco del ataque de criatura',strikeTargets),field('El DM confirma que mi personaje no ve a este atacante',unseen),strike,result);sidebar.append(details);
-    mapEncounter={turn,place,grab,pin,bonus,drop,near,away,disengage,effects,strikes,strikeTargets,strike,result,surprise,unseen,initiative,order,stand};
+    const npcSpellPanel=make('details','dnd-map-spells'),npcSpells=make('select'),npcAffects=make('input');
+    npcSpells.setAttribute('aria-label','Conjuro de la criatura del turno');npcAffects.type='checkbox';
+    npcAffects.setAttribute('aria-label','Resolver salvación de mi personaje contra este conjuro');
+    npcSpells.onchange=()=>{npcAffects.checked=false;updateHud();};
+    const npcCast=control('Resolver conjuro de criatura',()=>mapCreatureSpell(mapEncounter));
+    npcSpellPanel.append(make('summary','','Conjuros de criatura · DM'),field('Conjuro de la criatura del turno',npcSpells),
+     field('Resolver salvación de mi personaje contra este conjuro',npcAffects),npcCast);
+    details.insertBefore(npcSpellPanel,result);
+    mapEncounter={npcSpellPanel,npcSpells,npcAffects,npcCast,turn,place,grab,pin,bonus,drop,near,away,disengage,effects,strikes,strikeTargets,strike,result,surprise,unseen,initiative,order,stand};
    }
 
    let grapple=null;

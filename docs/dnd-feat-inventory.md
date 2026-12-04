@@ -28,7 +28,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Experto en armaduras ligeras (`lightly-armored`) | +1 FUE/DES y competencia ligera | Verificada al subir de nivel y en 3D local: cuero, sin escudo. |
 | Lingüista (`linguist`) | +1 INT y tres idiomas; creación, registro y resolución de cifrados en la mesa local | El DM confirma enseñanza o magia. No se comparte el original entre navegadores ni se sincroniza con campaña online. |
 | Afortunado (`lucky`) | Tres puntos por descanso largo. D20 adicional y elección antes del resultado en ataques propios, pruebas, salvaciones y ataques recibidos | Verificada en partida local. Con ventaja/desventaja puede elegir cualquiera de los dados de una tirada propia, según Sage Advice 2014. |
-| Asesino de magos (`mage-slayer`) | Desventaja para el objetivo que se concentra al recibir daño del portador | Reacción por conjuro en alcance y ventaja contra conjuros de lanzador cercano. |
+| Asesino de magos (`mage-slayer`) | Desventaja para mantener concentración tras recibir tu daño; a 5 ft o menos, ventaja al salvar contra el conjuro de la criatura y reacción de arma después de que lance | Verificado en partida local. El DM confirma áreas y objetivos; los demás efectos de conjuros de criaturas se adjudican en mesa. |
 | Iniciado en la magia (`magic-initiate`) | Clase, dos trucos, conjuro nivel 1 y saldo | Los efectos complejos dependen del catálogo de conjuros y de la vía de lanzamiento aplicable. |
 | Adepto marcial (`martial-adept`) | Dos maniobras y dado/uso registrado | Disparadores, momento de gasto, efecto y CD de cada maniobra. |
 | Maestro de armaduras medias (`medium-armor-master`) | Hasta +3 DES en CA con armadura intermedia; elimina la desventaja de Sigilo causada por esa armadura | Otras fuentes de desventaja permanecen. |
@@ -48,7 +48,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Francotirador de conjuros (`spell-sniper`) | Truco de ataque por clase, alcance numérico duplicado y ataques a distancia ignoran cobertura parcial | Verificada en partida local con Látigo de espinas y Proyectil de fuego. |
 | Luchador de taberna (`tavern-brawler`) | +1 FUE/CON, dado de 4 desarmado, competencia con improvisadas y agarre adicional tras impactar | Verificada en 3D local. El DM adjudica el objeto usado; no se añaden objetos ni se concede agarre gratuito. |
 | Dureza (`tough`) | +2 PG por nivel, también en progresión | Verificada en 3D local: nivel 4→5, PG actuales y descanso largo. |
-| Lanzador de guerra (`war-caster`) | Ventaja en salvación de concentración por daño | Componentes somáticos con manos ocupadas y conjuro como reacción de oportunidad. |
+| Lanzador de guerra (`war-caster`) | Ventaja al mantener concentración por daño, gestos con armas o escudo y conjuro de una acción contra quien provoca al salir | Verificado en partida local para conjuros conectados; no ignora componentes verbales o materiales. |
 | Maestro de armas (`weapon-master`) | +1 FUE/DES y armas elegidas | Verificada al subir de nivel y en 3D local: cuatro armas, +1 DES y bono de ataque con la lanza existente. |
 
 ## El caldero de Tasha para todo

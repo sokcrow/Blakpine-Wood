@@ -117,5 +117,6 @@
   if(t){if(spendAction)n.creatureTurns.actionsUsed=[...(t.actionsUsed||[]),'player'];else n.creatureTurns.weaponInteraction=true;}
   n.revision++;return n;
  }
- return Object.freeze({managed,held,canUse,usablePrimary,armorBonus,crossbows,fireAllowed,expend,canAttackMore,recordAttack,bonusWeapon,configure,throwRange,removeThrown,recover});
+ const somaticHandsFull=p=>{const h=held(p);return shield(p)?h.some(Boolean):h.every(Boolean);};
+ return Object.freeze({somaticHandsFull,managed,held,canUse,usablePrimary,armorBonus,crossbows,fireAllowed,expend,canAttackMore,recordAttack,bonusWeapon,configure,throwRange,removeThrown,recover});
 });
