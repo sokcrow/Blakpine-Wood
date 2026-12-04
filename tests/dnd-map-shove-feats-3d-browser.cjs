@@ -37,7 +37,7 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
     const floor=map.floors[0],spawn=floor.items.find(x=>x.type==='spawn');
     floor.items=[{...floor.items.find(x=>x.type==='room'),x:1,y:1,w:29,h:23,blocksViewOutside:false},{...spawn,x:3,y:12}];
-    if(id==='telekinetic')floor.items.push({type:'door',id:'puerta-mano',a:{x:11.4,y:11.5},b:{x:11.4,y:12.5},locked:false});
+    if(id==='telekinetic')floor.items.push({type:'door',id:'puerta-mano',a:{x:12,y:12},b:{x:12,y:13},heightFt:7,widthFt:3,locked:false,open:false,doorRole:'interior'});
     map.initialGameState.clock={year:2026,month:6,day:1,minutes:720};
     importProject(map);
     return {magic:FH_DND_BESTIARY_TEXT.spell,cast:FH_DND_BESTIARY_TEXT.cast,
