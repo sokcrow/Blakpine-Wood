@@ -89,3 +89,20 @@ test('Triturador crítico beneficia a otra criatura que ataque al blanco y no al
  const reset=E.turn(done,{phase:'start',revision:done.revision,id:'player'});
  a.equal(reset.actors.ogre.crusherAdvantage,undefined);
 });
+test('Segunda oportunidad se recupera al iniciar combate del mapa, no al pasar de ronda',()=>{
+ const C=require('../juego/rules/dnd/fh-dnd-capacities.js'),key='feat:second-chance';
+ const p=S.createPilot();p.features.feats=[{id:'second-chance',resource:{uses:1,recovery:'initiative-or-rest'}}];
+ let s=M.place(B.initialState(C.spend(p,key)),{id:'goblin',species:'goblin',relation:'hostile',position:other},world);
+ const left=s=>C.balances(s.player).find(b=>b.key===key).remaining;
+ a.equal(left(s),0);
+ s=M.start(s,'new-combat');a.equal(left(s),1);
+ const end=(s,id)=>E.turn(s,{phase:'end',revision:s.revision,id});
+ const start=(s,id)=>E.turn(s,{phase:'start',revision:s.revision,id});
+ s=start(end(s,'end-player'),'start-goblin');
+ const resolved=E.strike(s,{actorId:'goblin',targetId:'player',actionId:'action-0',context:{targetSeesAttacker:true},revision:s.revision,id:'hit'},
+  {confirmed:true,random:(()=>{const rolls=[.99,0];return ()=>rolls.shift();})(),chooseReaction:e=>e.id==='second-chance'});
+ a.equal(left(resolved),0);
+ const rearmed=start(end(resolved,'end-goblin'),'start-player');
+ a.equal(left(rearmed),0);a.ok(E.canReact(rearmed,'player'));
+ for(const rest of ['short-rest','long-rest'])a.equal(left({player:C.recover(rearmed.player,rest)}),1);
+});

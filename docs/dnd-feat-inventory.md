@@ -13,7 +13,7 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Atleta (`athlete`) | +1 FUE o DES | Costo de levantarse, escalada y carrera corta para saltar; la verticalidad sigue fuera de alcance. |
 | Cargador (`charger`) | Ficha y requisitos | Detectar carrera recta tras Correr; ataque o empujón como acción adicional. |
 | Experto en ballestas (`crossbow-expert`) | Ficha y requisitos | Carga, desventaja por proximidad y disparo adicional de ballesta de mano. |
-| Duelista defensivo (`defensive-duelist`) | Requisito DES 13; reacción opcional con arma sutil empuñada y competente, suma competencia a CA solo frente a ese impacto cuerpo a cuerpo | Conectada a ataques de criaturas que resuelve la partida; conjuros enemigos cuerpo a cuerpo y variantes de ataque sin clasificación todavía manuales. |
+| Duelista defensivo (`defensive-duelist`) | Requisito DES 13; reacción opcional con arma sutil empuñada y competente, suma competencia a CA solo frente a ese impacto cuerpo a cuerpo | Verificada frente a criatura real del mapa. Las vías de conjuros de criatura sin tirada conectada siguen siendo de mesa. |
 | Combatiente con dos armas (`dual-wielder`) | Ficha y requisitos | CA con dos armas equipadas, armas no ligeras y desenfundar/guardar ambas. |
 | Explorador de mazmorras (`dungeon-delver`) | Ficha y requisitos | Búsqueda de puertas secretas, salvaciones y daño de trampas, excepción de ritmo de viaje. |
 | Duro (`durable`) | +1 CON y mínimo de curación en cada dado de golpe que se gasta tras confirmar descanso corto | Solo usa dados disponibles; no excede los PG máximos. El DM confirma el descanso. |
@@ -87,6 +87,6 @@ Verificación del código y del alcance de cada dote, no sustituto del texto de 
 | Constitución infernal (`infernal-constitution`) | +1 CON, resistencias al frío y veneno y ventaja al salvar contra quedar Envenenado | Verificada en 3D local. La resistencia mitiga daño; la ventaja no se aplica a una tirada por solo recibir daño de veneno. |
 | Furia orca (`orcish-fury`) | +1 y recurso por descanso | Dado adicional opcional y reacción tras activar el rasgo racial correspondiente. |
 | Prodigio (`prodigy`) | Habilidad, herramienta, idioma y pericia | Verificada en 3D local, con idioma visible en Estado y D20 para las competencias. |
-| Segunda oportunidad (`second-chance`) | +1 y repetición opcional de ataques de criaturas visibles conectadas | Extender a ataques de conjuro enemigos cuando esas vías tengan posición/visibilidad y flujo de reacción. |
+| Segunda oportunidad (`second-chance`) | +1 DES/CON/CAR y repetición opcional del impacto de una criatura visible | Verificada contra criatura real del mapa; un uso por iniciativa o descanso, compartido con la reacción. No certifica las vías de conjuros de criatura aún sin tirada conectada. |
 | Agilidad de los bajitos (`squat-nimbleness`) | +1 FUE/DES, Acrobacias o Atletismo, +5 ft y ventaja al escapar de un agarre | Verificada en 3D local. Se requiere la acción; empate conserva el agarre. El DM confirma inicio y fin externos. |
 | Magia de los elfos de los bosques (`wood-elf-magic`) | Truco y lanzamientos de Zancada prodigiosa y Pasar sin rastro | Efectos temporales de velocidad, Sigilo de grupo y rastros. |

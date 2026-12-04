@@ -38,8 +38,8 @@
  function start(s,id){
   if(s.creatureTurns||!ids(s).some(k=>s.actors[k].hp>0)||s.player.hp<=0||s.player.classId==='unassigned')
    fail('DND_PARTICIPANT_TURNS');
-  return E.turn({...s,creatureTurns:{version:1,order:['player',...ids(s).filter(k=>s.actors[k].hp>0)],at:0,round:1,active:false}},
-   {id,actorId:'player',phase:'start',revision:s.revision},{externalClock:true});
+  return E.turn(s,{id,actorId:'player',phase:'start',revision:s.revision},
+   {externalClock:true,initialOrder:['player',...ids(s).filter(k=>s.actors[k].hp>0)]});
  }
  const canFight=(p)=>!!p&&p.hp>0&&!p.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c));
  const held=s=>s.player.grappleLink&&participant(s,s.player.grappleLink.targetId);
