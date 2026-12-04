@@ -2815,8 +2815,18 @@
    globalThis.FHDndSceneFeats?.mount({document:doc,host:sidebar,readActor:()=>state.player,authorId:playerId,random,fortune:pcFortune});
    globalThis.FHDndCiphers?.mount({document:doc,host:sidebar,actor:state.player,authorId:playerId,random});
    function repelFromEldritchBlast(next){
-    const from=player();
-    for(const e of next.lastSpell?.events||[]){
+    const from=player(),M=globalThis.FHDndSpellActions;
+    for(const [i,e] of (next.lastSpell?.events||[]).entries()){
+     if(e.hadarGrasp&&practiceMap){
+      const plan=M.graspDestination(next,i,from);
+      if(plan&&doc.defaultView?.confirm?.('Abrazo de Hadar: ¿atraer a '+creatureLabel(next.actors[e.targetId])+' 10 ft en línea recta?')){
+       const moved=M.applyGrasp(next,i,from,({targetId,from:p,to})=>
+        !mapPositionOccupied(targetId,to,p)&&!isPracticePositionOccupied(to)&&
+        !Object.entries(next.actors).some(([id,a])=>id!==targetId&&a.hp>0&&a.mapParticipant&&participants.distance(to,a.mapParticipant.position)<2)&&
+        practiceMap.canTraverse(p,to,'forced'));
+       if(!moved)notice('El trayecto de Abrazo de Hadar está bloqueado.');
+      }
+     }
      if(!e.repelling||!mapActor(e.targetId)||!next.actors[e.targetId]?.hp)continue;
      const a=next.actors[e.targetId],p=a.mapParticipant.position,d=participants.distance(from,p);
      if(!Number.isFinite(d)||d<.01)continue;

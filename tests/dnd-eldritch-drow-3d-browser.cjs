@@ -4,7 +4,7 @@ const {input}=require('./dnd-progression.test.cjs');
 const map=require('../forest-horror/maps/DEMO_DnD_Iluminacion.json');
 const base=process.argv[2]||'http://127.0.0.1:8917/';
 (async()=>{
- const mobile=!!process.env.DND_TEST_MOBILE,armor=process.argv[3]==='armor',warlock=process.argv[3]==='warlock',poly=process.argv[3]==='poly',slow=process.argv[3]==='slow';
+ const mobile=!!process.env.DND_TEST_MOBILE,armor=process.argv[3]==='armor',warlock=process.argv[3]==='warlock',poly=process.argv[3]==='poly',slow=process.argv[3]==='slow',grasp=process.argv[3]==='grasp';
  const browser=await chromium.launch({executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-gpu-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader',...(base.startsWith('https:')&&process.env.HTTPS_PROXY?['--proxy-server='+process.env.HTTPS_PROXY]:[])]});
  try{
   {
@@ -24,10 +24,11 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const b=input(warlock||poly||slow?'warlock':'wizard',warlock?4:8);b.name='Adepto sobrenatural y Alta magia drow';
-   if(!warlock&&!poly&&!slow){b.speciesId='elf';b.subraceId='drow';b.raceChoices.languages=[];b.raceSkillReplacements=['stealth'];
+   const b=input(warlock||poly||slow||grasp?'warlock':'wizard',warlock?4:8);b.name='Adepto sobrenatural y Alta magia drow';
+   if(!warlock&&!poly&&!slow&&!grasp){b.speciesId='elf';b.subraceId='drow';b.raceChoices.languages=[];b.raceSkillReplacements=['stealth'];
     b.progression.advancements[8]={kind:'feat',feat:{id:'drow-high-magic'}};}
-   b.progression.advancements[poly||slow?8:4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:poly?'sculptor-of-flesh':slow?'mire-the-mind':warlock?'thief-of-five-fates':armor?'armor-of-shadows':'eldritch-sight'}}};
+   if(grasp)b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
+   b.progression.advancements[poly||slow||grasp?8:4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:poly?'sculptor-of-flesh':slow?'mire-the-mind':grasp?'grasp-of-hadar':warlock?'thief-of-five-fates':armor?'armor-of-shadows':'eldritch-sight'}}};
    const FH_TEST_BLESS=await page.evaluate(({b,map})=>{
     const p=FHDndCreatorModel.create(b,FH_DND_RULES_TEXT).character;
     FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
@@ -71,8 +72,27 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     }
     await picker.waitFor({state:'detached'});await menu();await open(panel);
    };
-   await place(slow?'mage':'goblin',slow?'hostile':'ally',['derecha'],5);
+   await place(slow?'mage':grasp?'ogre':'goblin',slow||grasp?'hostile':'ally',['derecha'],grasp?25:5);
    const dnd=()=>body.evaluate(()=>window.ForestHorrorGame.gameState.dnd);
+   if(grasp){
+    const out=await body.evaluate(()=>({spell:FH_DND_BESTIARY_TEXT.spell,cast:FH_DND_BESTIARY_TEXT.cast,components:FH_DND_BESTIARY_TEXT.components,
+     confirm:FH_DND_BESTIARY_TEXT.confirm,target:FH_DND_TEXT?.selectTarget||FH_DND_BESTIARY_TEXT.confirm}));
+    const before=(await dnd()).actors['map-creature-1'].mapParticipant.position;
+    await click(button('Rondas'));
+    const panel=frame.locator('.dnd-encounter details').filter({has:frame.getByLabel(out.spell,{exact:true})});
+    await open(panel);
+    await panel.getByLabel(out.spell,{exact:true}).selectOption('class|eldritch-blast');
+    await panel.getByLabel(out.target,{exact:true}).selectOption('map-creature-1');
+    await click(panel.getByLabel(out.components,{exact:true}));
+    await click(panel.getByRole('checkbox',{name:out.confirm,exact:true}));
+    dialogQueue.push(true);await rolls([.99,0,.99,0]);await click(panel.getByRole('button',{name:out.cast,exact:true}));
+    const n=await dnd(),after=n.actors['map-creature-1'].mapParticipant.position;
+    assert.equal(n.lastSpell.events.filter(e=>e.pulledFt===10).length,1,JSON.stringify({last:n.lastSpell,events}));
+    assert.ok(Math.abs(Math.hypot(after.x-before.x,after.z-before.z)/.3048-10)<1e-8);
+    assert.equal(n.creatureTurns.graspUsed,true);
+    console.log('Abrazo de Hadar mueve al ogro exactamente 10 ft sólo una vez pese a dos impactos',mobile?'844x390':'1280x720');
+    return;
+   }
    const magic=frame.locator('.dnd-scene-magic');await open(magic);
    const target=magic.getByLabel('Participante o blanco',{exact:true}),spell=magic.getByLabel('Conjuro de dote',{exact:true});
    await target.selectOption('map-creature-1');

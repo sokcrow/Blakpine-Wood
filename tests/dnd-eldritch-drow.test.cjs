@@ -230,3 +230,24 @@ test('Ralentizar posterga el efecto de una invocación incluso si gasta el últi
  assert.equal(finished.player.features.capacityUses['class:slot:2'],2);
  assert.equal(finished.player.features.capacityUses['feat:eldritch-adept:bane'],1);
 });
+test('Abrazo de Hadar requiere brujo y Descarga sobrenatural, y mueve 10 ft como máximo una vez en su turno',()=>{
+ const f=require(path+'fh-dnd-feats');
+ assert.ok(!f.invocationOptions('wizard',8,{cantrips:['eldritch-blast']}).includes('grasp-of-hadar'));
+ assert.ok(!f.invocationOptions('warlock',8,{cantrips:['mage-hand']}).includes('grasp-of-hadar'));
+ const b=input('warlock',8);
+ b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
+ b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'grasp-of-hadar'}}};
+ const from={floor:0,x:1,z:2};
+ const p=M.create(b,T).character,base=withEnemy(p);base.actors.enemy.mapParticipant.position.x=1+20*.3048;
+ const state=P.start(base,'grasp-round');
+ let i=0;const result=S.cast(state,{actorId:'player',id:'two-beams',revision:state.revision,spellId:'eldritch-blast',targets:['enemy'],
+  targetConfirmed:true,components:{verbal:true,somatic:true}},{random:()=>[.99,0,.99,0][i++]??0});
+ assert.equal(result.lastSpell.events.filter(e=>e.hadarGrasp).length,2);
+ assert.equal(S.applyGrasp(result,0,from,()=>false),false);
+ assert.equal(result.creatureTurns.graspUsed,undefined);
+ const pos=result.actors.enemy.mapParticipant.position;
+ assert.equal(S.applyGrasp(result,1,from,()=>true),true);
+ assert.ok(Math.abs(P.distance(pos,result.actors.enemy.mapParticipant.position)-10)<1e-8);
+ assert.equal(result.lastSpell.events[1].pulledFt,10);
+ assert.equal(S.applyGrasp(result,0,from,()=>true),false);
+});
