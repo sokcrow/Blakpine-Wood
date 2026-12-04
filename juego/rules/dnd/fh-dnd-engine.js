@@ -656,7 +656,8 @@
    if(!action||!to||to.inactive||to.sleeping||to.inElevator||from.floor!==to.floor)return null;
    const distanceFt=participants.distance(from,to);
    if(distanceFt>action.reach+1e-8||!practiceMap.canTraverse(from,to,'attack'))return null;
-   return {melee:true,distanceFt,targetSeesAttacker:targetId==='player'?teleportWorld.canSee(to,from):false};
+   return {melee:true,distanceFt,targetSeesAttacker:targetId==='player'&&!state.player.conditions?.includes('blinded')&&
+    !actor.conditions?.includes('invisible')&&teleportWorld.canSee(to,from)===true};
   }
   function mapCreatureStrike(panel){
    const t=state.creatureTurns,actorId=t?.order[t.at],targetId=panel.strikeTargets.value,actionId=panel.strikes.value;
@@ -664,7 +665,9 @@
    try{
     if(!context||!bestiary.ownActionAvailable(state,actorId))throw Error();
     const next=creatureAction({actorId,targetId,actionId,context}),hit=next.lastEncounterAction;
-    panel.result.textContent='Tirada: '+(hit.dice||[hit.roll]).join(' y ')+'. '+(hit.hit?'Impacto: '+hit.damage+' PG.':'Fallo.');
+    const reaction=hit.reaction?.id==='defensive-duelist'?'Duelista defensivo: CA +'+hit.reaction.acBonus+' sólo contra este ataque. ':
+     hit.reaction?.id==='second-chance'?'Segunda oportunidad: '+hit.reaction.originalRoll+' → '+hit.roll+'. ':'';
+    panel.result.textContent=reaction+'Tirada: '+(hit.dice||[hit.roll]).join(' y ')+'. '+(hit.hit?'Impacto: '+hit.damage+' PG.':'Fallo.');
    }catch{panel.result.textContent='No se pudo ejecutar ese ataque. Revisa alcance, obstáculos y turno.';}
   }
   function stepMapCreature(direction,disengage,result){

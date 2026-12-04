@@ -277,9 +277,12 @@
   return next;
  }
  function validTurns(state){const t=state.creatureTurns;if(t===undefined)return true;return t&&t.version===1&&Array.isArray(t.order)&&t.order.length>0&&new Set(t.order).size===t.order.length&&t.order.every(id=>id==='player'?state.player.classId!=='unassigned':Object.hasOwn(state.actors,id))&&Number.isSafeInteger(t.at)&&t.at>=0&&t.at<t.order.length&&Number.isSafeInteger(t.round)&&t.round>=1&&typeof t.active==='boolean';}
- function turn(state,request,{random=Math.random,externalClock=false}={}){if(!B.validState(state)||!validTurns(state)||request?.revision!==state.revision||!['start','end'].includes(request.phase)||typeof request.id!=='string'||!request.id||request.id.length>160||(state.traitActions||[]).includes(request.id))throw Error('DND_TURN_INVALID');
+ function turn(state,request,{random=Math.random,externalClock=false,initialOrder=null}={}){if(!B.validState(state)||!validTurns(state)||request?.revision!==state.revision||!['start','end'].includes(request.phase)||typeof request.id!=='string'||!request.id||request.id.length>160||(state.traitActions||[]).includes(request.id))throw Error('DND_TURN_INVALID');
   if(request.environment!==undefined&&(!request.environment||Array.isArray(request.environment)||Object.entries(request.environment).some(([k,v])=>!['sunlight','runningWater'].includes(k)||typeof v!=='boolean')))throw Error('DND_TURN_INVALID');
-  const next=copy(state);if(!next.creatureTurns){const order=[...Object.keys(next.actors),...(next.player.classId==='unassigned'?[]:['player'])];if(!order.length)throw Error('DND_TURN_INVALID');next.creatureTurns={version:1,order,at:0,round:1,active:false};
+  const next=copy(state);if(!next.creatureTurns){
+   const order=initialOrder?[...initialOrder]:[...Object.keys(next.actors),...(next.player.classId==='unassigned'?[]:['player'])];
+   next.creatureTurns={version:1,order,at:0,round:1,active:false};
+   if(!validTurns(next))throw Error('DND_TURN_INVALID');
    for(const id of order){const actor=actorAt(next,id);if(actor.features?.feats?.some(f=>f.id==='second-chance')&&C)actor.features=C.recover(actor,'initiative').features;}
   }
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
