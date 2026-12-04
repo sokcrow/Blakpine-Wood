@@ -214,8 +214,8 @@
         if(typeof operation.choosePiercer==='function'&&landed&&
           rulesAdapter.canRerollPiercer?.(world.actor,profile,rules,actorKey)){
          const rolled=[...(dice.savage?.useNew?dice.savage.rolled:original),...(dice.piercerCritical===undefined?[]:[dice.piercerCritical])];
-         const value=Math.min(...rolled),index=rolled.indexOf(value);
-         if(operation.choosePiercer(Object.freeze({value,sides:profile.damageDie,rolled:Object.freeze(rolled.slice())}))===true)
+         const index=rulesAdapter.choosePiercerDie(rolled,profile.damageDie,operation.choosePiercer);
+         if(index!==null)
           dice.piercerReroll={index,face:roll(profile.damageDie)};
         }
         let proposal=copyDescription(rulesAdapter.evaluate({...action,dice},world,rules));

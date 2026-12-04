@@ -232,6 +232,14 @@
   return profile.damageType==='piercing'&&hasFeat(actor,'piercer')&&!!turns?.active&&
    turns.order.includes(actorKey)&&!turns.piercerUsed?.includes(actorKey);
  }
+ // Mantiene la selección explícita separada de la tirada, para armas y reacciones.
+ function choosePiercerDie(rolled,sides,choose){
+  if(typeof choose!=='function'||!rolled.length)return null;
+  const value=Math.min(...rolled);
+  const option=choose(Object.freeze({value,sides,rolled:Object.freeze([...rolled])}));
+  if(option===true)return rolled.indexOf(value); // Compatibilidad con los selectores de un dado.
+  return integer(option,0,rolled.length-1)?option:null;
+ }
  function crusherHit(state,result){
   const t=state?.creatureTurns;
   return !!t?.active&&t.order.includes('player')&&hasFeat(state.player,'crusher')&&result?.hit===true&&
@@ -318,5 +326,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,evaluate});
 });

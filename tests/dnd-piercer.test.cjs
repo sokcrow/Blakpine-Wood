@@ -48,3 +48,23 @@ test('El coordinador respeta rechazar la repetición; no ofrece después de un f
   a.equal(offered,hit===1?0:1);a.equal(rolls.length,0);a.equal(r.piercerRerolled,undefined);
  }
 });
+test('Se puede elegir otro dado que el menor y cancelar con una selección inválida',()=>{
+ a.equal(B.choosePiercerDie([7,2],8,()=>0),0);
+ a.equal(B.choosePiercerDie([7,2],8,()=>1),1);
+ for(const bad of [-1,2,null,false,'0'])a.equal(B.choosePiercerDie([7,2],8,()=>bad),null);
+});
+test('Látigo de espinas aplica Perforador al ataque, no al máximo del crítico, y gasta la acción',()=>{
+ const M=require(d+'fh-dnd-spell-actions');
+ const p=S.createPilot();p.features.feats=[{id:'piercer',spells:[{id:'thorn-whip',ability:'wis',uses:null}]}];
+ const P=require(d+'fh-dnd-participants');const s=P.start(P.place(B.initialState(p),{id:'foe',species:'ogre',relation:'hostile',position:{floor:0,x:1,z:1}},{canOccupy:()=>true}),'begin');
+ const req={actorId:'player',spellId:'thorn-whip',whipAttack:true,components:{verbal:true,somatic:true,material:true},slotLevel:0,targets:['foe'],targetConfirmed:true,id:'cast',revision:s.revision};
+ const rolls=[.99,.75,.25,0];
+ const next=M.cast(s,req,{random:()=>rolls.shift(),choosePiercer:({rolled})=>{a.deepEqual(rolled,[5,2]);return 0;}});
+ const event=next.lastSpell.events[0];a.equal(event.piercerRerolled,true);a.equal(event.critical,true);a.equal(event.damage,9);
+ a.deepEqual(next.creatureTurns.actionsUsed,['player']);
+ a.deepEqual(next.creatureTurns.piercerUsed,['player']);
+ a.equal(s.actors.foe.hp-next.actors.foe.hp,9);a.equal(rolls.length,0);
+ a.throws(()=>M.cast(next,{...req,id:'second',revision:next.revision}),/DND_SPELL_UNAVAILABLE/);
+ const miss=M.cast(s,req,{random:()=>0,choosePiercer:()=>a.fail('Fallo no usa Perforador')});
+ a.equal(miss.lastSpell.events[0].damage,0);
+});
