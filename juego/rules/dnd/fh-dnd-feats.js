@@ -63,13 +63,14 @@
   const extra=classId==='warlock'?Object.entries(D.features).filter(([key,f])=>f.parent==='eldritch-invocations'&&f.prerequisites.every(r=>
    r.type==='level'?level>=r.level:r.type==='spell'?(choices.cantrips||[]).includes(r.spell.split('/').at(-1)):
    r.type==='feature'?level>=3&&r.feature.endsWith('pact-of-the-'+choices.pact):false)).map(([id])=>id.replace('eldritch-invocation-','').replace('eyes-of-the-rune-keeper','eyes-of-rune-keeper')):[];
-  const xanathar=classId==='warlock'?[...((choices.cantrips||[]).includes('eldritch-blast')?['grasp-of-hadar','lance-of-lethargy']:[]),
+  const xanathar=classId==='warlock'?[...(level>=15?['shroud-of-shadow']:[]),...((choices.cantrips||[]).includes('eldritch-blast')?['grasp-of-hadar','lance-of-lethargy']:[]),
    ...(level>=3&&choices.pact==='blade'?['improved-pact-weapon',...(level>=5?['eldritch-smite']:[])]:[])]:[];
   return [...new Set([...invocations,'thief-of-five-fates',...extra,...xanathar])].filter(id=>classId!=='warlock'||!choices.invocations?.includes(id));
  }
  // Invocaciones del Manual 2014. El uso diario y el espacio del Pacto son dos recursos distintos.
  const warlockSpells=freeze({
   'thief-of-five-fates':{id:'bane',pact:true},
+  'shroud-of-shadow':{id:'invisibility'},
   'mire-the-mind':{id:'slow',pact:true},
   'sign-of-ill-omen':{id:'bestow-curse',pact:true},
   'bewitching-whispers':{id:'compulsion',pact:true},

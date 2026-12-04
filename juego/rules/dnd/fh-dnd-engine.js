@@ -569,7 +569,7 @@
     if(result.hit&&actor.hp>0&&actor.mapParticipant){
      smite=combat.eldritchSmite(state,id,{weaponId:usedWeapon?.id,hit:true,critical:result.critical,
       size:globalThis.FHDndContent2014?.monsters?.[actor.bestiaryId]?.size,random,
-      choose:({level,count})=>doc.defaultView?.confirm?.('Castigo sobrenatural: ¿gastar un espacio de Pacto de nivel '+level+' para añadir '+count+'–'+(count*8)+' PG de fuerza?')===true});
+      choose:chooseSmite,chooseProne:chooseSmiteProne});
      if(smite)state.lastEldritchSmite={targetId:id,...smite};
     }
     if(result.maneuver)resolveMartialHit(actor,id,result.maneuver,result);
@@ -652,6 +652,12 @@
    if(!options.length)return null;
    const directions=options.map(({id,label})=>id+' · '+label).join('\n');
    return doc?.defaultView?.prompt?.('Triturador: elige una dirección libre para mover a la criatura 5 ft.\n'+directions,'')?.trim()||null;
+  }
+  function chooseSmite({level,count}){
+   return doc.defaultView?.confirm?.('Castigo sobrenatural: ¿gastar un espacio de Pacto de nivel '+level+' para añadir '+count+'–'+(count*8)+' PG de fuerza?')===true;
+  }
+  function chooseSmiteProne(){
+   return doc.defaultView?.confirm?.('Castigo sobrenatural: ¿también derribar a la criatura?')===true;
   }
   function chooseSlasher(){
    return doc?.defaultView?.confirm?.('Rebanador: ¿Reducir la velocidad de la criatura en 10 ft hasta el inicio de tu próximo turno?')===true;
@@ -919,7 +925,7 @@
     resolved=bestiary.sentinelRetaliation(resolved,{
      origin:player(),canSee:teleportWorld.canSee,
      choose:()=>doc?.defaultView?.confirm?.('Centinela: la criatura atacó a otro blanco. ¿Gastar tu reacción para atacarla?'),
-     random,now:readMinute(),chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,chooseCrusher,
+     random,now:readMinute(),chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,chooseCrusher,
      canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
     });
    }
@@ -1898,7 +1904,7 @@
     const occupied=(b,a=b)=>mapPositionOccupied(id,b,a);
     next=bestiary.mageSlayerReply(next,id,{origin,canReach,
      choose:()=>doc.defaultView?.confirm?.('Asesino de magos: el conjuro ya se resolvió. ¿Gastar tu reacción para atacar al lanzador?'),
-     random,now:readMinute(),chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,chooseCrusher,
+     random,now:readMinute(),chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,chooseCrusher,
      canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)});
     if(closed||state.revision!==revision)throw Error();
     const result=commitCreature(next).lastMapSpell;
@@ -1964,7 +1970,7 @@
     const next=bestiary.moveCreature(state,{actorId:id,to,movement:'walk',disengage,revision,id:sessionId+':map-move:'+(++sequence)},{
      origin,canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),canSee:teleportWorld.canSee,
      choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: ':sentinel?'Centinela: ':'')+'La criatura '+(kind==='entry'?'entra en':'sale de')+' tu alcance. ¿Gastar tu reacción en un ataque de oportunidad?'),
-     castOpportunity:castMapOpportunity,random,now:readMinute(),chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,chooseCrusher,isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
+     castOpportunity:castMapOpportunity,random,now:readMinute(),chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,chooseCrusher,isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
     });
     if(closed||state.revision!==revision)throw Error();
     if(next.lastOpportunity?.attack?.poison)next.lastPoison={id,...next.lastOpportunity.attack.poison};
@@ -1975,7 +1981,8 @@
      bestiary.canReact(state,'player')&&teleportWorld.canSee(origin,move.position)&&!combat.invisible(mapActor(id))&&combat.superiority(state.player,'brace').length)
      preparedManeuver('brace',id);
     result.textContent=(disengage?'La criatura se destrabó. ':'')+'Criatura: '+move.hp+'/'+actor.maxHp+' PG.'+
-     (move.attack?(move.attack.spellId?' Lanzador de guerra: ':' Reacción: ')+(move.attack.hit?'impacto, '+move.attack.damage+' PG.':'fallo.'):'');
+     (move.attack?(move.attack.spellId?' Lanzador de guerra: ':' Reacción: ')+(move.attack.hit?'impacto, '+move.attack.damage+' PG.':'fallo.'):'')+
+     (move.attack?.smite?' Castigo sobrenatural: '+move.attack.smite.damage+' PG de fuerza'+(move.attack.smite.prone?' y derribada.':'.'):'');
    }catch(e){result.textContent=e.message==='DND_DRAGON_FEAR_MOVE'?'Está Asustada y no puede acercarse a ti voluntariamente.':'La criatura no puede dar ese paso. Revisa el turno, la velocidad y los obstáculos.';}
   }
   function advancePractice(){

@@ -24,11 +24,16 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',enabled=mode==='gunner';
-   const b=input(lance||pact?'warlock':'fighter',lance||pact?8:5);b.name='Últimas dotes · '+mode;b.shield=false;
+   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',enabled=mode==='gunner';
+   const b=input(lance||pact||smite||shroud?'warlock':'fighter',shroud?16:lance||pact||smite?8:5);b.name='Últimas dotes · '+mode;b.shield=false;
    if(lance){
     b.progression.choices.cantrips=['eldritch-blast',...b.progression.choices.cantrips.filter(x=>x!=='eldritch-blast')].slice(0,b.progression.choices.cantrips.length);
     b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'lance-of-lethargy'}}};
+   }else if(shroud){
+    b.progression.advancements[16]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'shroud-of-shadow'}}};
+   }else if(smite){
+    b.progression.choices.pact='blade';
+    b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'eldritch-smite'}}};
    }else if(pact){
     b.progression.choices.pact='blade';
     if(!b.progression.choices.spells.includes('invisibility'))b.progression.choices.spells[2]='invisibility';
@@ -80,6 +85,50 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
 
 
    const dnd=()=>body.evaluate(()=>ForestHorrorGame.gameState.dnd);
+   if(shroud){
+    await place("goblin","ally",["arriba"],25);
+    const resources=(await dnd()).player.features.capacityUses;
+    const out=await body.evaluate(()=>({spell:FH_DND_BESTIARY_TEXT.spell,cast:FH_DND_BESTIARY_TEXT.cast,components:FH_DND_BESTIARY_TEXT.components,
+     confirm:FH_DND_BESTIARY_TEXT.confirm,target:FH_DND_TEXT?.selectTarget||FH_DND_BESTIARY_TEXT.confirm,slot:FH_DND_BESTIARY_TEXT.slot}));
+    const p=frame.locator('.dnd-encounter details').filter({has:frame.getByLabel(out.spell,{exact:true})});await open(p);
+    let before=null;
+    for(let i=0;i<2;i++){
+     await open(p);
+     await p.getByLabel(out.spell,{exact:true}).selectOption({label:'Invisibilidad · Manto de sombras (sin espacio)'});
+     await p.getByLabel(out.target,{exact:true}).selectOption('player');
+     await p.getByLabel(out.slot,{exact:true}).fill('2');
+     await p.getByRole('checkbox',{name:out.components,exact:true}).check();
+     await p.getByRole('checkbox',{name:out.confirm,exact:true}).check();
+     await click(p.getByRole('button',{name:out.cast,exact:true}));
+     const n=await dnd(),id=n.player.spellVeil?.actionId;
+     assert.ok(id&&id!==before,JSON.stringify({spell:n.lastSpell,events}));before=id;
+     assert.equal(n.player.spellcasting.concentration.spellId,'invisibility');
+     assert.deepEqual(n.player.features.capacityUses,resources);
+    }
+    console.log('Manto de sombras: dos Invisibilidades con concentración y sin gastar espacios',mobile?'844x390':'1280x720');return;
+   }
+   if(smite){
+    const knock=mode==='smite';
+    await place('ogre','hostile',['arriba','derecha'],5);
+    const arms=frame.locator('.dnd-arms');await open(arms);
+    await click(button('Guardar mano principal'));
+    const senses=frame.locator('.dnd-invocation-senses');await open(senses);
+    await senses.getByLabel('Forma del arma del Pacto',{exact:true}).selectOption('longsword');
+    await click(button('Manifestar arma del Pacto'));
+    await click(button('Rondas'));await click(frame.getByRole('button',{name:/Cerrar ronda/}));
+    const hp=(await dnd()).actors['map-creature-1'].hp;
+    dialogQueue.push(true,true,knock);await rolls([.85,0,0,0,0,0,0]);
+    await click(button('Alejar criatura del turno'));
+    const n=await dnd(),attack=n.lastOpportunity?.attack;
+    assert.ok(attack?.smite,JSON.stringify({attack,events,turn:n.creatureTurns}));
+    assert.equal(attack.smite.prone,knock);
+    assert.equal(attack.smite.damage,5);
+    assert.equal(n.actors['map-creature-1'].hp,hp-attack.damage);
+    assert.equal(n.actors['map-creature-1'].conditions.includes('prone'),knock);
+    assert.equal(n.player.features.capacityUses['class:slot:4'],1);
+    assert.ok(n.creatureTurns.reactionsUsed.includes('player'));
+    console.log('Castigo sobrenatural al salir del alcance: un espacio de Pacto, 5 PG de fuerza y derribo '+(knock?'aceptado':'rechazado'),mobile?'844x390':'1280x720');return;
+   }
    if(pact){
     await place('goblin','ally',['arriba'],25);
     const attackPanel=frame.locator('.dnd-action-panel');

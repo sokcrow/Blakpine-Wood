@@ -172,7 +172,7 @@
   next.actors[id].opportunityPractice={position:{floor:where.floor,x:where.x,z:where.z},attitude:'hostile'};
   return next;
  }
- function reactWithMelee(next,mover,weapon,{random=Math.random,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,now}={}){
+ function reactWithMelee(next,mover,weapon,{random=Math.random,chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,now}={}){
   const reactor=next.player;
   const meleeActor=weapon.meleeThrown?{...reactor,attacks:reactor.attacks.map(a=>a.id===reactor.activeAttackId?{...a,ranged:false,rangeFt:5,longRangeFt:null}:a)}:reactor;
   const profile=B.attackProfile(meleeActor),roll=B.rollAttack(reactor,mover,{random,ability:profile.ability,chooseElven,chooseLuck,sourceSeen:seesInvisible(mover,weapon.reach),disadvantage:profile.disadvantage});
@@ -180,7 +180,7 @@
   const key=picks.length?choosePrecision?.({roll:roll.roll,total:roll.roll+profile.attackBonus,sources:picks}):null;
   const precision=picks.some(x=>x.key===key)?B.spendManeuver(reactor,'precision-attack',{choose:()=>key,random}):null;
   const hit=B.attackHits(precision?{...profile,attackBonus:profile.attackBonus+precision.face}:profile,mover,roll.roll),critical=roll.roll===20;
-  let damage=0,piercerRerolled=false,savageUsed=false,orcFuryUsed=false,trigger=null,poison=null;
+  let damage=0,piercerRerolled=false,savageUsed=false,orcFuryUsed=false,trigger=null,poison=null,smite=null;
   if(hit){
    const die=()=>B.rollDie(profile.damageDie,random);
    let rolled=Array.from({length:profile.damageCount},die);
@@ -204,10 +204,13 @@
    trigger={hit,critical,damageType:profile.damageType,defeated:mover.hp===0};
    if(typeof chooseSlasher==='function'&&B.slasherSlowAvailable(next.player,next,trigger)&&chooseSlasher()===true)trigger.slasherSlow=true;
    B.applySlasher(next,mover,trigger);applyCrusherCritical(next,mover,trigger);
+   smite=B.eldritchSmite(next,mover.mapParticipant?.instanceId,{weaponId:reactor.activeAttackId,hit,critical,
+    size:D.monsters[mover.bestiaryId]?.size,choose:chooseSmite,chooseProne:chooseSmiteProne,random});
+   if(smite)damage+=smite.damage;
    poison=B.consumePoisonHit(next,mover,{now,random});trigger.defeated=mover.hp===0;
   }
   B.breakFade(reactor);B.reveal(reactor);B.breakSpellVeil(reactor);B.syncSpellVeil(next,now);consumeTurnResource(next,'reactionsUsed','player');
-  return {roll:roll.roll,hit,damage,trigger,...(precision?{precision}:{}),...(roll.lucky?{lucky:roll.lucky}:{}),...(orcFuryUsed?{orcFuryUsed:true}:{}),...(poison?{poison}:{}),...(savageUsed?{savageUsed:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{})};
+  return {roll:roll.roll,hit,damage,trigger,...(smite?{smite}:{}),...(precision?{precision}:{}),...(roll.lucky?{lucky:roll.lucky}:{}),...(orcFuryUsed?{orcFuryUsed:true}:{}),...(poison?{poison}:{}),...(savageUsed?{savageUsed:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{})};
  }
  // Esta represalia no es un ataque de oportunidad; ocurre al terminar el ataque que la provocó.
  function sentinelRetaliation(state,{origin,canSee,choose,chooseCrusher,canTraverse,isOccupied,...choices}={}){
@@ -348,7 +351,7 @@
   next.lastMapSpell.retaliation=result;next.revision++;next.actionSequence++;
   return next;
  }
- function moveCreature(state,request,{origin,canTraverse,canSee,choose,castOpportunity,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,isOccupied,now,random=Math.random}={}){
+ function moveCreature(state,request,{origin,canTraverse,canSee,choose,castOpportunity,chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,isOccupied,now,random=Math.random}={}){
   const t=state.creatureTurns,actor=state.actors?.[request.actorId],marker=actor?.mapParticipant?.version===1?'mapParticipant':'opportunityPractice',
    from=actor?.[marker]?.position,to=request.to;
   if(!validEvent(state,request)||!t?.active||t.order[t.at]!==request.actorId||!canAct(actor)||
@@ -362,7 +365,7 @@
   if(request.disengage&&(!walking||!ownActionAvailable(state,request.actorId)))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   let next=copy(state),mover=next.actors[request.actorId],turns=next.creatureTurns;const reactor=next.player;
   if(request.disengage){consumeTurnResource(next,'actionsUsed',request.actorId);turns.practiceDisengaged=true;}
-  let ending=to,attack=null,walkEnd=null;
+  let ending=to,attack=null,walkEnd=null,proneAt=null;
   const weapon=opportunityWeapon(reactor),sentinel=hasFeat(reactor,'sentinel');
   const warCaster=marker==='mapParticipant'&&hasFeat(reactor,'war-caster')&&typeof castOpportunity==='function';
   if(walking&&(mover[marker].relation||mover[marker].attitude)==='hostile'&&(weapon||warCaster)&&canReact(next,'player')&&
@@ -383,7 +386,9 @@
      }
     }
     if(!weapon||choose?.(Object.freeze({kind:event.kind,reach:weapon.reach,sentinel,polearm:event.kind==='entry'}))!==true)continue;
-    const {trigger,...rolled}=reactWithMelee(next,mover,weapon,{random,now,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll});
+    const {trigger,...rolled}=reactWithMelee(next,mover,weapon,{random,now,chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll});
+    const crossed=Math.hypot(event.position.x-from.x,event.position.z-from.z)/.3048;
+    if(rolled.smite?.prone)proneAt=crossed;
     let crusherMoved=false;
     if(rolled.hit){
      const options=typeof chooseCrusher==='function'?crusherDestinations(next,mover,event.position,trigger,{origin,canTraverse,isOccupied}):[];
@@ -395,10 +400,9 @@
       }
      }
      if(sentinel||mover.hp===0){if(!crusherMoved)ending=event.position;turns.practiceStopped=true;}
-     else if(trigger.slasherSlow){
+     else if(!crusherMoved&&(trigger.slasherSlow||proneAt!==null)){
       // La criatura ya alcanzó el límite al provocar. No deshacer movimiento gastado.
-      const crossed=Math.hypot(event.position.x-from.x,event.position.z-from.z)/.3048;
-      const remaining=Math.max(crossed,(B.movementSpeed(mover)-used)/cost);
+      const remaining=crossed+Math.max(0,(B.movementSpeed(mover)-used-cost*crossed)/(proneAt===null?cost:2));
       if(remaining<distance-1e-7){
        const fraction=remaining/distance;
        ending={floor:from.floor,x:from.x+(to.x-from.x)*fraction,z:from.z+(to.z-from.z)*fraction};
@@ -410,7 +414,10 @@
    }
   }
   mover[marker].position={floor:ending.floor,x:ending.x,z:ending.z};
-  if(walking)turns.practiceMovedFt=used+Math.hypot((walkEnd||ending).x-from.x,(walkEnd||ending).z-from.z)/.3048*cost;
+  if(walking){
+   const walked=Math.hypot((walkEnd||ending).x-from.x,(walkEnd||ending).z-from.z)/.3048;
+   turns.practiceMovedFt=used+walked*cost+(proneAt===null?0:Math.max(0,walked-proneAt)*(2-cost));
+  }
   next.revision++;next.actionSequence++;
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
   next.lastOpportunity={targetId:request.actorId,previous:from,movement:request.movement,position:mover[marker].position,attack,hp:mover.hp};

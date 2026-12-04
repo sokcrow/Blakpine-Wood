@@ -132,7 +132,7 @@
   if(actor?.hiddenFrom&&(!ranged||hit||!hasFeat(actor,'skulker')||!hiddenFrom(actor,targetId)))delete actor.hiddenFrom;
  }
  function breakSpellVeil(actor){if(actor?.spellVeil)delete actor.spellVeil;}
- function eldritchSmite(state,targetId,{weaponId,hit=false,critical=false,size=null,choose,random=Math.random}={}){
+ function eldritchSmite(state,targetId,{weaponId,hit=false,critical=false,size=null,choose,chooseProne,random=Math.random}={}){
   const p=state.player,t=state.creatureTurns,target=state.actors[targetId];
   const known=p.features?.feats?.some(f=>f.invocation==='eldritch-smite')||
    p.features?.class?.choices?.invocations?.includes('eldritch-smite');
@@ -148,7 +148,7 @@
   const outcome=resolveDamage(target,[{type:'force',amount:rollDamage(count,8,0,{random,critical})}],{magical:true,sourceActor:p,random});
   copyDamageResult(target,outcome);
   const prone=target.hp>0&&['tiny','small','medium','large','huge'].includes(String(size).toLowerCase())&&
-   !target.conditionImmunities?.includes('prone');
+   !target.conditionImmunities?.includes('prone')&&!target.conditions?.includes('prone')&&chooseProne?.()===true;
   if(prone)target.conditions=[...new Set([...(target.conditions||[]),'prone'])];
   return {level,damage:outcome.damage,temporaryHpDamage:outcome.temporaryHpDamage,hpDamage:outcome.hpDamage,prone,damageBreakdown:outcome.damageBreakdown};
  }

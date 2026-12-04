@@ -313,7 +313,7 @@ test('Castigo sobrenatural pide impacto y espacio de Pacto, gasta uno por turno 
  b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'eldritch-smite'}}};
  const setup=A.configure(withEnemy(M.create(b,T).character),{change:'stow',hand:0,planned:['','']});
  const s=P.start(S.manifestPactWeapon(setup,{form:'longsword',confirmed:true}),'smite-turn');
- const options={weaponId:A.conjuredPactId,hit:true,size:'large',choose:()=>true,random:()=>0};
+ const options={weaponId:A.conjuredPactId,hit:true,size:'large',choose:()=>true,chooseProne:()=>true,random:()=>0};
  assert.equal(D.eldritchSmite(s,'enemy',{...options,hit:false}),null);
  assert.equal(D.eldritchSmite(s,'enemy',{...options,choose:()=>false}),null);
  const n=D.eldritchSmite(s,'enemy',options);
@@ -322,5 +322,51 @@ test('Castigo sobrenatural pide impacto y espacio de Pacto, gasta uno por turno 
  assert.equal(s.player.features.capacityUses['class:slot:4'],1);
  assert.equal(D.eldritchSmite(s,'enemy',options),null);
  let x=s;for(const phase of ['end','start'])x=E.turn(x,{id:phase+'-'+x.revision,phase,revision:x.revision});
- assert.equal(D.eldritchSmite(x,'enemy',{...options,size:'gargantuan'}).prone,false);
+ assert.equal(D.eldritchSmite(x,'enemy',{...options,size:'gargantuan',chooseProne:()=>assert.fail('no es elegible')}).prone,false);
+});
+
+test('Castigo sobrenatural en la reacción del mapa, con derribo voluntario y tramo de arrastre',()=>{
+ const A=require(path+'fh-dnd-arms'),E=require(path+'fh-dnd-bestiary');
+ const b=input('warlock',8);b.shield=false;b.progression.choices.pact='blade';
+ b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'eldritch-smite'}}};
+ const setup=A.configure(withEnemy(M.create(b,T).character),{change:'stow',hand:0,planned:['','']});
+ let s=P.start(S.manifestPactWeapon(setup,{form:'longsword',confirmed:true}),'reaction-smite-turn');
+ for(const phase of ['end','start'])s=E.turn(s,{id:phase+'-'+s.revision,phase,revision:s.revision});
+ s.actors.enemy.mapParticipant.position={x:4*.3048,z:0,floor:0};
+ const move={actorId:'enemy',movement:'walk',revision:s.revision,id:'move-smite',to:{x:9*.3048,z:0,floor:0}};
+ const opts={origin:{x:0,z:0,floor:0},canSee:()=>true,canTraverse:()=>true,choose:()=>true,chooseSmite:()=>true};
+ const rng=()=>{let i=0;return ()=>i++===0?.8:0;};
+ const accept=E.moveCreature(s,move,{...opts,random:rng(),chooseSmiteProne:()=>true});
+ const decline=E.moveCreature(s,move,{...opts,random:rng(),chooseSmiteProne:()=>false});
+ const control=E.moveCreature(s,move,{...opts,random:rng(),chooseSmite:()=>false});
+ assert.equal(accept.lastOpportunity.attack.smite.prone,true);
+ assert.equal(decline.lastOpportunity.attack.smite.prone,false);
+ assert.equal(control.lastOpportunity.attack.smite,undefined);
+ assert.equal(accept.lastOpportunity.attack.damage,control.lastOpportunity.attack.damage+accept.lastOpportunity.attack.smite.damage);
+ assert.equal(accept.player.features.capacityUses['class:slot:4'],1);
+ assert.equal(decline.player.features.capacityUses['class:slot:4'],1);
+ assert.equal(control.player.features.capacityUses?.['class:slot:4']??0,0);
+ assert.ok(accept.creatureTurns.reactionsUsed.includes('player'));
+ assert.ok(Math.abs(accept.creatureTurns.practiceMovedFt-9)<1e-7);
+ assert.ok(Math.abs(decline.creatureTurns.practiceMovedFt-5)<1e-7);
+});
+
+test('Manto de sombras: brujo 15, Invisibilidad a nivel base sin espacios y con componentes normales',()=>{
+ const F=require(path+'fh-dnd-feats');
+ for(const [id,level] of [['wizard',15],['warlock',14]])
+  assert.equal(F.invocationOptions(id,level,{}).includes('shroud-of-shadow'),false);
+ const b=input('warlock',16);b.shield=false;
+ b.progression.advancements[16]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'shroud-of-shadow'}}};
+ const s=withEnemy(M.create(b,T).character);
+ const req={id:'shroud',revision:s.revision,actorId:'player',spellId:'invisibility',origin:'feat:eldritch-adept',
+  slotLevel:2,targets:['player'],targetConfirmed:true,now:200,components:{verbal:true,somatic:true,material:true}};
+ assert.throws(()=>S.cast(s,{...req,slotLevel:5},{dm:true}),/DND_SPELL_SLOT/);
+ assert.throws(()=>S.cast(s,{...req,components:{verbal:true,somatic:true}},{dm:true}),/DND_SPELL_COMPONENTS/);
+ const n=S.cast(s,req,{dm:true});
+ assert.equal(n.player.spellcasting.concentration.spellId,'invisibility');
+ assert.equal(n.player.spellVeil.actionId,'shroud');
+ assert.deepEqual(n.player.features.capacityUses,s.player.features.capacityUses);
+ const again=S.cast(n,{...req,id:'shroud-2',revision:n.revision},{dm:true});
+ assert.equal(again.player.spellVeil.actionId,'shroud-2');
+ assert.deepEqual(again.player.features.capacityUses,s.player.features.capacityUses);
 });
