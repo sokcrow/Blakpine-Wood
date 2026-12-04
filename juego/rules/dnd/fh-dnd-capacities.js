@@ -48,7 +48,8 @@
  }
  function carry(previous,next){const out=copy(next),used={},old=previous.features?.capacityUses||{},pact=previous.spellcasting?.recovery==='short-or-long-rest'&&next.spellcasting?.recovery==='short-or-long-rest';const pactUsed=pact?Object.entries(old).filter(([k])=>k.startsWith('class:slot:')).reduce((n,[,v])=>n+v,0):0;for(const d of definitions(next))used[d.key]=Math.min(d.max,pact&&d.key.startsWith('class:slot:')?pactUsed:old[d.key]||0);out.features={...out.features,capacityUses:used};const concentration=previous.spellcasting?.concentration;
   const localMind=concentration?.origin==='feat:telepathic';
-  if(concentration&&(localMind?out.features.feats?.some(f=>f.id==='telepathic'):out.spellcasting))
+  const veil=concentration?.spellId==='invisibility'&&Number.isFinite(concentration.expires);
+  if(concentration&&(localMind?out.features.feats?.some(f=>f.id==='telepathic'):out.spellcasting||veil&&out.features.feats?.some(f=>f.id==='shadow-touched')))
    out.spellcasting={...out.spellcasting,concentration:copy(concentration)};return out;}
  function recover(character,kind){
   if(!['short-rest','long-rest','initiative'].includes(kind))fail('DND_CAPACITY_INVALID');
@@ -56,7 +57,8 @@
   for(const d of balances(character))if(kind==='long-rest'||kind==='short-rest'&&d.recovery!=='long-rest'||kind==='initiative'&&d.recovery==='initiative-or-rest')used[d.key]=0;
   next.features={...next.features,capacityUses:used};
   if(kind!=='initiative'){delete next.fadeAway;delete next.phlegethos;delete next.bountifulLock;delete next.bountifulLock;}
-  if(kind!=='initiative'&&next.spellcasting?.concentration?.origin==='feat:telepathic')next.spellcasting.concentration=null;
+  if(kind!=='initiative'&&(next.spellcasting?.concentration?.origin==='feat:telepathic'||next.spellcasting?.concentration?.spellId==='invisibility'))next.spellcasting.concentration=null;
+  if(kind!=='initiative')delete next.spellVeil;
   return next;
  }
  return Object.freeze({definitions,balances,spend,recover,carry});

@@ -81,7 +81,31 @@
  function movementSpeed(actor){
   return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,(actor?.speedFt??0)-(actor?.slasher?.slow===true?10:0));
  }
- const invisible=actor=>!!actor?.fadeAway||actor?.conditions?.includes('invisible')===true;
+ const invisible=actor=>!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true;
+ function breakSpellVeil(actor){if(actor?.spellVeil)delete actor.spellVeil;}
+ function syncSpellVeil(s,now){
+  const entries=[['player',s.player],...Object.entries(s.actors)];
+  if(!entries.some(([,a])=>a.spellVeil||a.spellcasting?.concentration?.spellId==='invisibility'))return false;
+  const casters=Object.fromEntries(entries);let changed=false;
+  const of=a=>a?.spellcasting?.concentration;
+  const valid=a=>{const c=of(a);return c?.spellId==='invisibility'&&typeof c.actionId==='string'&&Array.isArray(c.targets)&&
+   Number.isFinite(c.expires)&&(!Number.isFinite(now)||now<c.expires)&&a.hp>0&&
+   !a.conditions?.some(x=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(x));};
+  for(const [id,a] of entries){
+   const v=a.spellVeil;if(!v)continue;
+   const caster=Object.hasOwn(casters,v.owner)?casters[v.owner]:null;
+   if(!valid(caster)||of(caster).actionId!==v.actionId||!of(caster).targets.includes(id)){
+    breakSpellVeil(a);changed=true;
+   }
+  }
+  for(const [id,a] of entries){
+   const c=of(a);if(c?.spellId!=='invisibility'||!Number.isFinite(c.expires))continue;
+   const left=valid(a)?c.targets.filter(k=>Object.hasOwn(casters,k)&&casters[k].spellVeil?.actionId===c.actionId&&casters[k].spellVeil?.owner===id):[];
+   if(!left.length){a.spellcasting.concentration=null;changed=true;}
+   else if(left.length!==c.targets.length){c.targets=left;changed=true;}
+  }
+  return changed;
+ }
  function markTimed(s,id,now){
   const t=s.creatureTurns,i=t?.order.indexOf(id)??-1;
   return {until:Number.isFinite(now)?now+.2:null,round:t?.active&&i>=0?t.round+(i<=t.at?1:0):null};
@@ -573,5 +597,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

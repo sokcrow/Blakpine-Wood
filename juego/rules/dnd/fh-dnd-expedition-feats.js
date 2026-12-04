@@ -75,10 +75,11 @@
   }
   const n=copy(s);let done=false;
   if(starting){
-   const player=n.player=C.spend(n.player,resource);
+   const player=n.player=C.spend(n.player,resource);B.breakSpellVeil(player);
    player.spellcasting={...(player.spellcasting||{}),concentration:{spellId:'detect-thoughts',origin:'feat:telepathic',
     expires:now+1,targets:[],probed:false,found:[]}};
   }
+  B.syncSpellVeil(n,now);
   const x=n.player.spellcasting.concentration,d=target&&s.actors[target.id];
   const eligible=(ref,speaks)=>ref&&s.actors[ref.id]?.mapParticipant&&s.actors[ref.id].hp>0&&
    s.actors[ref.id].abilities.int>3&&speaks&&Number.isFinite(ref.feet)&&ref.feet>=0&&ref.feet<=30+1e-8;

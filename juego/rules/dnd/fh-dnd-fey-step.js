@@ -7,11 +7,16 @@
 })(globalThis,function(C,B){
  'use strict';
  const key='feat:fey-teleportation:misty-step',range=30*.3048;
+ const touchedKey='feat:fey-touched:misty-step';
  const balance=actor=>C.balances(actor).find(r=>r.key===key);
+ const touched=actor=>actor.features?.feats?.some(f=>f.id==='fey-touched'&&f.spells?.some(s=>s.id==='misty-step'))===true;
+ function options(actor){
+  return C.balances(actor).filter(x=>x.remaining&&(x.key===key||touched(actor)&&(x.key===touchedKey||x.key.startsWith('class:slot:')&&+x.key.split(':').at(-1)>=2)));
+ }
  const point=p=>p&&Number.isInteger(p.floor)&&Number.isFinite(p.x)&&Number.isFinite(p.z);
- function reason(state,from,to,world){
+ function reason(state,from,to,world,resource=key){
   const p=state.player;
-  if(!balance(p)?.remaining)return 'No queda un uso de Paso brumoso. Se recupera con un descanso.';
+  if(!options(p).some(x=>x.key===resource))return 'No queda ese uso o espacio de Paso brumoso.';
   if(!point(from)||from.inactive||from.inElevator||from.sleeping||from.anchored||p.hp<=0||
    p.conditions?.some(c=>['blinded','incapacitated','paralyzed','stunned','petrified','unconscious','silenced'].includes(c)))
    return 'No puedes lanzar Paso brumoso en esta situación.';
@@ -23,9 +28,9 @@
   if(!world?.canOccupy(to))return 'El destino está ocupado o no tiene suelo libre.';
   return null;
  }
- function prepare(state,from,to,world){
-  const error=reason(state,from,to,world);if(error)throw Error(error);
-  const player=C.spend(state.player,key);delete player.webRestraint;
+ function prepare(state,from,to,world,resource=key){
+  const error=reason(state,from,to,world,resource);if(error)throw Error(error);
+  const player=C.spend(state.player,resource);delete player.webRestraint;B.breakSpellVeil(player);
   const turns=state.creatureTurns?{...state.creatureTurns,bonusActionsUsed:[...(state.creatureTurns.bonusActionsUsed||[]),'player']}:null;
   return {player,turns};
  }
@@ -57,5 +62,5 @@
   doc.addEventListener('keydown',escape,true);doc.body.append(overlay);cancel.focus();
   return close;
  }
- return Object.freeze({key,balance,reason,prepare,picker});
+ return Object.freeze({key,touchedKey,balance,touched,options,reason,prepare,picker});
 });
