@@ -67,6 +67,16 @@
    else if(c.kind==='feat'){if(feats.some(f=>f.id===c.feat?.id&&(!F.catalog[f.id]?.repeatable||f.element===c.feat?.choices?.element))||p.features.backgroundFeats?.some(f=>f.id===c.feat?.id))fail('DND_FEAT_DUPLICATE');const original=resolveFeat(c.feat,n);const f=c.feat.id==='eldritch-adept'&&adeptOverride!=null?resolveFeat({id:c.feat.id,choices:{invocation:adeptOverride,...(adeptOverride==='book-of-ancient-secrets'?{rituals:choices.adeptRituals}:{})}},l):original;feats.push({...f,gainedAt:n});for(const [id,v]of Object.entries(f.bonuses))scores[id]+=v;p.skillProficiencies.push(...f.skills);p.expertise.push(...f.expertise);p.tools.push(...f.tools);p.languages.push(...f.languages);p.saveProficiencies=[...new Set([...p.saveProficiencies,...(f.saves||[])])];p.features.race.armor=[...new Set([...p.features.race.armor,...(f.armor||[])])];p.features.race.weapons=[...new Set([...p.features.race.weapons,...(f.weapons||[])])];if(f.naturalArmor)p.features.race.naturalArmor=copy(f.naturalArmor);if(f.naturalAttack)p.attacks.push({id:f.naturalAttack.id,name:text.weaponNames?.[f.naturalAttack.id]||(f.naturalAttack.id==='dragon-claws'?'Garras dracónicas':text.weaponNames?.unarmed||f.naturalAttack.id),ability:f.naturalAttack.ability,damageDie:f.naturalAttack.die,damageCount:1,damageType:f.naturalAttack.type,rangeFt:5,proficient:true,natural:true});p.features.race.resistances=[...new Set([...p.features.race.resistances,...f.resistances])];}
    else fail('DND_PROGRESSION_ASI');
   }
+  const metaChanges=choices.adeptMetamagic||{};
+  if(typeof metaChanges!=='object'||Array.isArray(metaChanges))fail('DND_FEAT_CHOICES');
+  const adept=feats.find(f=>f.id==='metamagic-adept');
+  for(const [tier,change]of Object.entries(metaChanges).sort(([a],[b])=>Number(a)-Number(b))){
+   const at=Number(tier);
+   if(!adept||String(at)!==tier||at<=(adept.gainedAt??1)||!expected.includes(at)||!change||
+    !adept.metamagic.includes(change.from)||!F.metamagic.includes(change.to)||adept.metamagic.includes(change.to))fail('DND_FEAT_CHOICES');
+   adept.metamagic=adept.metamagic.map(id=>id===change.from?change.to:id);
+   adept.choices={...adept.choices,metamagic:[...adept.metamagic]};
+  }
   if(p.classId==='barbarian'&&l===20){scores.str=Math.min(24,scores.str+4);scores.con=Math.min(24,scores.con+4);}
   const styleLevel=p.classId==='fighter'?1:['paladin','ranger'].includes(p.classId)?2:99;
   if(l>=styleLevel){const styles=p.classId==='ranger'?['archery','defense','dueling','two-weapon-fighting']:p.classId==='paladin'?['defense','dueling','great-weapon-fighting','protection']:F.styles;if(!styles.includes(choices.style)||feats.some(f=>f.style===choices.style))fail('DND_CLASS_CHOICES');}
@@ -153,6 +163,9 @@
  const before=prior.config.choices||{},after=input.progression.choices||{},opt=after.optionalFeatures||[],asi=asiLevels(character.classId,level(input)).some(n=>n>character.level);
  const same=k=>JSON.stringify(before[k]||[])===JSON.stringify(after[k]||[]);
  if(!same('tools'))fail('DND_CLASS_CHOICES');
+ for(const k of new Set([...Object.keys(before.adeptMetamagic||{}),...Object.keys(after.adeptMetamagic||{})])){
+  if(Number(k)<=character.level&&JSON.stringify(before.adeptMetamagic?.[k]||null)!==JSON.stringify(after.adeptMetamagic?.[k]||null))fail('DND_FEAT_CHOICES');
+ }
  if(before.adeptInvocation!==after.adeptInvocation&&!character.features.feats?.some(f=>f.id==='eldritch-adept'))fail('DND_FEAT_CHOICES');
  if(before.style!==after.style&&!(asi&&opt.some(id=>id.startsWith('martial-versatility-'))))fail('DND_CLASS_CHOICES');
  if(before.pact!==after.pact&&character.level>=3&&!(asi&&opt.includes('eldritch-versatility')))fail('DND_CLASS_CHOICES');

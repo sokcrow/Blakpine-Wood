@@ -347,6 +347,24 @@
      if(step===4){
       const c=state.progression.choices,l=P.level(state),extra=state.classId==='rogue'&&l>=6?2:state.classId==='bard'?l>=10?4:l>=3?2:0:0;
       if(extra){const known=[...M.skillContext(state).fixed,...state.skills,...state.raceChoices.skills,...state.raceSkillReplacements];checkList(CT.extraExpertise,known.filter(id=>!state.expertise.includes(id)),c.expertise,values=>c.expertise=values,[],extra);}
+      const initialMeta=state.featSelections.find(f=>f.id==='metamagic-adept'),acquiredMeta=Object.entries(state.progression.advancements)
+       .find(([,a])=>a.kind==='feat'&&a.feat?.id==='metamagic-adept');
+      const gainedMeta=initialMeta?1:Number(acquiredMeta?.[0]),metaStart=initialMeta?.choices?.metamagic||acquiredMeta?.[1].feat.choices.metamagic;
+      if(metaStart?.length===2){
+       c.adeptMetamagic=c.adeptMetamagic||{};
+       let known=[...metaStart];
+       for(const at of P.asiLevels(state.classId,l).filter(t=>t>gainedMeta)){
+        const change=c.adeptMetamagic[at],prefix='Adepto de la metamagia · nivel '+at+' · ';
+        if(!editing||at>editing.sheet.level){
+         select(prefix+'Sustituir opción',[['','Mantener ambas'],...known.map(id=>[id,FT.metamagics[id]])],change?.from||'',id=>{
+          if(id)c.adeptMetamagic[at]={from:id,to:''};else delete c.adeptMetamagic[at];
+         });
+         if(change?.from)select(prefix+'Opción nueva',[['',T.noSelection],...F.metamagic.filter(id=>!known.includes(id)&&!(c.metamagic||[]).includes(id)).map(id=>[id,FT.metamagics[id]])],
+          change.to,id=>{c.adeptMetamagic[at]={...change,to:id};});
+        }
+        if(change?.to)known=known.map(id=>id===change.from?change.to:id);
+       }
+      }
       if(state.classId==='sorcerer'&&l>=3){const count=2+(l>=10?1:0)+(l>=17?1:0);for(let i=0;i<count;i++)select(CT.metamagic+' '+(i+1),[['',T.noSelection],...F.metamagic.map(id=>[id,FT.metamagics[id]])],c.metamagic?.[i],id=>{c.metamagic=c.metamagic||[];c.metamagic[i]=id;});}
       if(state.classId==='warlock'){
        if(l>=3)select(CT.pact,[['',T.noSelection],...Object.entries(CT.pacts)],c.pact,id=>{c.pact=id;c.invocations=[];});
