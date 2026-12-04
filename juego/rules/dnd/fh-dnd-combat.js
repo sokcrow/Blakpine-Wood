@@ -7,10 +7,11 @@
  const sheet=typeof module==='object'&&module.exports?require('./fh-dnd-sheet.js'):root.FHDndSheet;
  const rules=typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules;
  const traits=typeof module==='object'&&module.exports?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits;
- const api=factory(sheet,rules,traits);
+ const arms=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):root.FHDndArms;
+ const api=factory(sheet,rules,traits,arms);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndCombat=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(sheet,rules,traits){
+})(typeof globalThis!=='undefined'?globalThis:this,function(sheet,rules,traits,arms){
  'use strict';
  const integer=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
  const hasFeat=(actor,id)=>Array.isArray(actor?.features?.feats)&&actor.features.feats.some(feat=>feat?.id===id);
@@ -82,7 +83,7 @@
  function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false,unseenAttacker=false,distanceFt=target?.attackDistance}={}){
   const prone=target?.conditions?.includes('prone')===true;
   return {advantage:prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||(unseenAttacker===true&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
-   disadvantage:disadvantage===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
+   disadvantage:disadvantage===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!hasFeat(actor,'crossbow-expert')||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;
@@ -105,14 +106,18 @@
  }
  function activeMeleeWeapon(actor){
   const w=actor?.attacks?.find(a=>a.id===actor.activeAttackId);
-  return w&&w.id!=='unarmed'&&w.natural!==true&&w.ranged!==true&&!w.longRangeFt&&w.rangeFt>0&&w.rangeFt<=10?w:null;
+  return w&&(!arms||arms.canUse(actor,w))&&w.id!=='unarmed'&&w.natural!==true&&w.ranged!==true&&!w.longRangeFt&&w.rangeFt>0&&w.rangeFt<=10?w:null;
  }
  function canPowerAttack(actor){
   const weapon=activeMeleeWeapon(actor);
   return hasFeat(actor,'great-weapon-master')&&weapon?.heavy===true&&weapon.proficient===true;
  }
  function isGreatWeaponBonus(mode){return mode==='great-weapon-bonus'||mode==='great-weapon-bonus-power';}
- function isBonusWeaponAttack(mode){return mode==='polearm-butt'||isGreatWeaponBonus(mode);}
+ const isHandBonus=mode=>mode==='two-weapon'||mode==='hand-crossbow-bonus'||mode==='throw-offhand';
+ function handBonusWeapon(actor,state,mode){
+  return bonusActionAvailable(state,'player')?arms?.bonusWeapon(actor,state.creatureTurns,mode):null;
+ }
+ function isBonusWeaponAttack(mode){return mode==='polearm-butt'||isGreatWeaponBonus(mode)||isHandBonus(mode);}
  function canGreatWeaponFollowup(actor,state){
   return !!activeMeleeWeapon(actor)&&hasFeat(actor,'great-weapon-master')&&
    bonusActionAvailable(state,'player')&&state.creatureTurns.greatWeaponFollowup===true;
@@ -124,7 +129,7 @@
  function polearmBonusWeapon(actor){
   if(!hasFeat(actor,'polearm-master'))return null;
   const w=actor.attacks?.find(a=>a.id===actor.activeAttackId);
-  if(!w||w.ranged===true||w.natural===true||!['glaive','halberd','quarterstaff','spear'].includes(w.id))return null;
+  if(!w||arms&&!arms.canUse(actor,w)||w.ranged===true||w.natural===true||!['glaive','halberd','quarterstaff','spear'].includes(w.id))return null;
   return w.id;
  }
  function bonusActionAvailable(state,id){
@@ -149,6 +154,18 @@
  }
  function baseAttackProfile(actor,{attackMode,state}={}){
   if(actor?.activeAttackId==='dragon-claws'&&!sheet.dragonClawsExtended(actor))throw Error('DND_ATTACK_INVALID');
+  if(attackMode==='throw-weapon'){
+   const w=actor.attacks?.find(a=>a.id===actor.activeAttackId),range=arms?.throwRange(w);
+   if(!sheet.valid(actor)||!arms?.managed(actor)||!range||!arms.canUse(actor,w))throw Error('DND_THROW_UNAVAILABLE');
+   return {...sheet.attack(actor),ranged:true,rangeFt:range[0],longRangeFt:range[1]};
+  }
+  if(isHandBonus(attackMode)){
+   const weapon=handBonusWeapon(actor,state,attackMode);
+   if(!sheet.valid(actor)||!weapon)throw Error('DND_BONUS_ACTION_UNAVAILABLE');
+   const profile=sheet.attack(actor,weapon.id,{offHand:attackMode!=='hand-crossbow-bonus'});
+   const range=attackMode==='throw-offhand'?arms.throwRange(weapon):null;
+   return range?{...profile,ranged:true,rangeFt:range[0],longRangeFt:range[1]}:profile;
+  }
   if(attackMode==='polearm-butt'){
    if(!sheet.valid(actor)||!canPolearmFollowup(actor,state))throw Error('DND_BONUS_ACTION_UNAVAILABLE');
    const profile=sheet.attack(actor);
@@ -175,7 +192,7 @@
   throw Error('DND_ACTOR_INVALID');
  }
  function armorClass(target){
-  if(sheet.valid(target)||validCombatant(target)||validTrainingTarget(target))return target.armorClass;
+  if(sheet.valid(target)||validCombatant(target)||validTrainingTarget(target))return sheet.effectiveArmorClass(target);
   throw Error('DND_TARGET_INVALID');
  }
  // Pure HP pool accounting. The caller remains the only writer of the character.
@@ -288,8 +305,8 @@
   if(n.creatureTurns)n.creatureTurns.bonusActionsUsed=[...(n.creatureTurns.bonusActionsUsed||[]),'player'];
   n.revision++;return n;
  }
- function consumePoisonHit(state,target,{now,random=Math.random}={}){
-  const p=state.player,id=p.activeAttackId;
+ function consumePoisonHit(state,target,{now,weaponId=state.player.activeAttackId,random=Math.random}={}){
+  const p=state.player,id=weaponId;
   if(!Number.isFinite(now)||!hasFeat(p,'poisoner')||!Object.hasOwn(poisonBalance(state,now).coats,id))return null;
   delete state.poisoner.coats[id];
   if(!target?.hp)return {damage:0,skipped:true};
@@ -374,6 +391,7 @@
   if(dummy&&!validTrainingTarget(target))throw Error('DND_TARGET_INVALID');
   if(intent.actor.kind==='player'&&!sheet.valid(actor)||
    intent.target.kind==='player'&&!sheet.valid(target))throw Error('DND_ACTOR_INVALID');
+  if(intent.actor.kind==='player'&&arms?.managed(actor)&&!arms.fireAllowed(actor,actor.attacks.find(w=>w.id===profile.id)))throw Error('DND_CROSSBOW_UNAVAILABLE');
   const roll=intent.dice.hit;
   const damage=intent.dice.damage,critical=intent.dice.criticalDamage;
   if(!integer(roll,1,20)||!validRolls(damage,profile.damageCount,profile.damageDie)||
@@ -415,5 +433,5 @@
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

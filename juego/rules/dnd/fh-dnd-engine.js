@@ -8,11 +8,12 @@
  const sheet=typeof module==='object'&&module.exports
   ?require('./fh-dnd-sheet.js'):root.FHDndSheet;
  const capacities=typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):root.FHDndCapacities;
+ const arms=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):root.FHDndArms;
  const bestiary=typeof module==='object'&&module.exports?require('./fh-dnd-bestiary.js'):root.FHDndBestiary;
- const api=factory(coordinator,combat,sheet,capacities,bestiary);
+ const api=factory(coordinator,combat,sheet,capacities,bestiary,arms);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndEngine=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(coordinator,combat,sheet,capacities,bestiary){
+})(typeof globalThis!=='undefined'?globalThis:this,function(coordinator,combat,sheet,capacities,bestiary,arms){
  'use strict';
  // La ficha activa DnD pertenece al reglamento, nunca a recursos/scores Legacy.
  function readStats(player){return sheet.overview(player);}
@@ -171,6 +172,7 @@
   }
   function adjacentHostile(){
    const p=player();
+   if(state.player.features?.feats?.some(f=>f.id==='crossbow-expert'))return false;
    return mapIds().some(id=>{
     const actor=mapActor(id);
     return actor?.mapParticipant.relation==='hostile'&&!actor.conditions?.some(c=>['blinded','incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))&&
@@ -190,10 +192,12 @@
    const target=readTarget(intent.target.id);
    if(!target||target.type!==intent.target.kind)return null;
    if(target.type==='creature'){
-    const actual=creatureFor(target.id),weapon=state.player.attacks.find(a=>a.id===state.player.activeAttackId);
-    const ranged=sheet.rangedAttack(weapon)&&!!mapActor(target.id);
+    const actual=creatureFor(target.id),weapon=combat.handBonusWeapon(state.player,state,intent.attackMode)||
+     state.player.attacks.find(a=>a.id===state.player.activeAttackId);
+    const thrown=['throw-weapon','throw-offhand'].includes(intent.attackMode)?arms?.throwRange(weapon):null;
+    const ranged=(!!thrown||sheet.rangedAttack(weapon))&&!!mapActor(target.id);
     return {actor:state.player,target:{...actual,attackCover:actual.mapParticipant?.cover||'none',attackDistance:targetDistance(target.id,player()),
-     rangedBeyondNormal:ranged&&targetDistance(target.id,player())>weapon.rangeFt+1e-8,mapRangedDisadvantage:ranged&&adjacentHostile()}};
+     rangedBeyondNormal:ranged&&targetDistance(target.id,player())>(thrown?.[0]||weapon.rangeFt)+1e-8,mapRangedDisadvantage:ranged&&adjacentHostile()}};
    }
    // Sólo blanco indestructible de entrenamiento; usa CA 10 para las tiradas.
    return {actor:state.player,target:{type:'training_dummy',hp:1,maxHp:1,
@@ -363,7 +367,7 @@
      targetFeedback.update(id&&canTarget(id,player(),activeMeleeReach())?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
     return;
    }
-   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();hud.healerPanel?.update();hud.shovePanel?.update();hud.expeditionPanel?.update();
+   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();hud.healerPanel?.update();hud.shovePanel?.update();hud.expeditionPanel?.update();hud.armsPanel?.update();
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
    hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'')+(state.creatureTurns?.surprised?.includes('player')?' · Sorprendido':'');
@@ -399,7 +403,7 @@
     hud.targetsKey=key;
    }
    hud.select.disabled=closed||targets.length===0;
-   const weapons=(state.player.attacks||[]).filter(a=>a.id!=='dragon-claws'||sheet.dragonClawsExtended(state.player)),weaponKey=weapons.map(a=>a.id).join('\u0000');
+   const weapons=(state.player.attacks||[]).filter(a=>(a.id!=='dragon-claws'||sheet.dragonClawsExtended(state.player))&&arms?.usablePrimary(state.player,a.id)!==false),weaponKey=weapons.map(a=>a.id).join('\u0000');
    if(weaponKey!==hud.weaponKey){
     const options=weapons.map(attack=>{
      const item=doc.createElement('option');
@@ -427,7 +431,10 @@
    hud.cover.value=mapActor(id)?.mapParticipant.cover||'none';
    if(targetFeedback){const book=state.bestiary,entry=book?.carried===true?book.entries?.[id]:null;
     targetFeedback.update(reachable?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
-   hud.button.disabled=closed||state.player.hp===0||!reachable||!!state.creatureTurns&&!bestiary.ownActionAvailable(state,'player');
+   hud.button.disabled=closed||state.player.hp===0||!reachable||!canPlayerWeapon();
+   for(const [mode,btn] of Object.entries(hud.handFollowups)){
+    const range=handFollowupRange(mode);btn.hidden=!range;btn.style.display=range?'':'none';btn.disabled=!range||!id||!canTarget(id,p,range)||!canPlayerWeapon(mode);
+   }
    if(hud.mapEncounter){
     const g=hud.mapEncounter,selected=!!mapActor(id)&&canTarget(id,p,5);
     const text=state.creatureTurns?.active?'Turno: '+(state.creatureTurns.order[state.creatureTurns.at]==='player'?'tu personaje':
@@ -479,6 +486,8 @@
    const id=intent.target.id,target=readTarget(id);
    if(closed||intent.actor.kind!=='player'||!target||target.type!==intent.target.kind||result.targetId!==id)
     throw Error('DND_APPLY_INVALID');
+   const p=state.player,usedWeapon=combat.handBonusWeapon(p,state,intent.attackMode)||p.attacks.find(a=>a.id===p.activeAttackId);
+   arms?.expend(p,usedWeapon);
    let poison=null;
    if(target.type==='training_dummy'){
     if(result.defeated!==false)throw Error('DND_APPLY_INVALID');
@@ -490,7 +499,7 @@
      throw Error('DND_APPLY_INVALID');
     actor.hp=pools.hp;actor.temporaryHp=pools.temporaryHp;combat.applySlasher(state,actor,result);
     bestiary.applyCrusherCritical(state,actor,result);
-    if(result.hit)poison=combat.consumePoisonHit(state,actor,{now:readMinute(),random});
+    if(result.hit)poison=combat.consumePoisonHit(state,actor,{now:readMinute(),weaponId:usedWeapon?.id,random});
     if(result.crusherDirection){
      const move=crusherOptions(result).find(option=>option.id===result.crusherDirection);
      if(move){
@@ -509,7 +518,8 @@
     const t=state.creatureTurns;
     if(combat.isBonusWeaponAttack(intent.attackMode))t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
     else{
-     t.actionsUsed=[...(t.actionsUsed||[]),'player'];t.playerAttacked=true;
+     if(!t.actionsUsed?.includes('player'))t.actionsUsed=[...(t.actionsUsed||[]),'player'];
+     t.playerAttacked=true;arms?.recordAttack(p,t,usedWeapon);
      const weapon=combat.polearmBonusWeapon(state.player);
      if(weapon)t.polearmPrimary=weapon;else delete t.polearmPrimary;
      if(combat.grantsGreatWeaponFollowup(state.player,state,result))t.greatWeaponFollowup=true;
@@ -520,6 +530,7 @@
     if(result.savageUsed)t.savageUsed=[...(t.savageUsed||[]),'player'];
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
+   if(['throw-weapon','throw-offhand'].includes(intent.attackMode))arms.removeThrown(state,usedWeapon,target);
    if(poison)recordPoison(id,poison);
    state.revision++;
    time?.action();
@@ -577,28 +588,48 @@
     rolled.map((face,i)=>(i+1)+' · '+face+' (d'+sides+')').join('\n'),'')?.trim();
    return /^\d+$/.test(choice||'')?Number(choice)-1:null;
   }
+  const isHandFollowup=mode=>['two-weapon','hand-crossbow-bonus','throw-offhand'].includes(mode);
+  function handFollowupRange(mode){
+   if(mode==='throw-weapon'){
+    const w=state.player.attacks.find(w=>w.id===state.player.activeAttackId);return arms?.managed(state.player)&&arms.canUse(state.player,w)?arms.throwRange(w)?.[1]||null:null;
+   }
+   const weapon=combat.handBonusWeapon(state.player,state,mode);
+   if(!weapon)return null;
+   const profile=sheet.attack(state.player,weapon.id);
+   return mode==='throw-offhand'?arms.throwRange(weapon)[1]:profile.longRangeFt||profile.rangeFt;
+  }
+  function canPlayerWeapon(followup){
+   const p=state.player,w=p.attacks.find(a=>a.id===p.activeAttackId),t=state.creatureTurns;
+   if(isHandFollowup(followup))return !!combat.handBonusWeapon(p,state,followup);
+   if(arms?.fireAllowed(p,w)===false)return false;
+   if(followup==='polearm')return combat.canPolearmFollowup(p,state);
+   if(followup==='great-weapon')return combat.canGreatWeaponFollowup(p,state);
+   return !t||bestiary.ownActionAvailable(state,'player')||t.active&&t.order[t.at]==='player'&&
+    !t.surprised?.includes('player')&&p.hp>0&&!p.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))&&
+    arms?.canAttackMore(p,t,w)===true;
+  }
   function playerAttack(targetId,followup){
    if(closed)return null;
    const p=player(),t=globalThis.FH_DND_TEXT;
-   const actionAvailable=()=>followup==='polearm'?combat.canPolearmFollowup(state.player,state):
-    followup==='great-weapon'?combat.canGreatWeaponFollowup(state.player,state):
-    !state.creatureTurns||bestiary.ownActionAvailable(state,'player');
+   const actionAvailable=()=>canPlayerWeapon(followup);
+   const range=()=>handFollowupRange(followup);
+   if((isHandFollowup(followup)||followup==='throw-weapon')&&!range())return null;
    if(p.inactive||p.sleeping||p.inElevator||state.player.hp===0||!actionAvailable()){
     notice(t?.unavailable||'',1500);return null;
    }
-   const reachFt=activeMeleeReach();
+   const reachFt=range()||activeMeleeReach();
    const candidate=targetId?[readTarget(targetId)].filter(Boolean):listTargets(p,reachFt);
    const target=candidate.map(value=>readTarget(value.id)).find(value=>value&&canTarget(value.id,p,reachFt));
    if(!target){notice(t?.empty||'',1500);return null;}
    const targetIdChosen=target.id;selectedTargetId=targetIdChosen;
-   const mode=()=>followup==='polearm'?'polearm-butt':followup==='great-weapon'?
+   const mode=()=>isHandFollowup(followup)||followup==='throw-weapon'?followup:followup==='polearm'?'polearm-butt':followup==='great-weapon'?
     (selectedAttackMode()==='great-weapon-master'?'great-weapon-bonus-power':'great-weapon-bonus'):selectedAttackMode();
    const attackMode=mode();
    const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),...(attackMode?{attackMode}:{}),
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
     target:{kind:target.type,id:targetIdChosen}};
    try{return session.requestAttack(intent,{
-    authorize:()=>!closed&&mode()===attackMode&&state.player.hp>0&&actionAvailable()&&canTarget(targetIdChosen,player(),activeMeleeReach()),
+    authorize:()=>!closed&&mode()===attackMode&&state.player.hp>0&&actionAvailable()&&canTarget(targetIdChosen,player(),range()||activeMeleeReach()),
     chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher:result=>chooseCrusher(crusherOptions(result)),
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
@@ -718,6 +749,46 @@
    if(x?.origin==='feat:telepathic'&&!globalThis.FHDndExpeditionFeats?.active(state,readMinute())){
     state.player.spellcasting.concentration=null;state.revision++;try{save();}catch{}
    }
+  }
+  function mountArms(host){
+   if(!arms||!state.player.inventory||(!arms.managed(state.player)&&!state.player.attacks.some(w=>arms.crossbows.has(w.id))))return null;
+   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+   const field=(text,n)=>{const l=el('label');l.className='dnd-field';n.setAttribute('aria-label',text);l.append(el('span',text),n);return l;};
+   const panel=el('details'),status=el('p',''),loadout=el('p',''),spent=el('input');spent.type='checkbox';
+   panel.className='dnd-sheet-details dnd-arms';status.setAttribute('role','status');
+   const selects=[el('select'),el('select')],buttons=[];
+   panel.append(el('summary','Armas empuñadas y munición'),loadout,
+    el('p','Durante tu turno puedes desenfundar o guardar con una interacción. Si ya la gastaste, puedes dedicar tu acción si está disponible. La ballesta de mano requiere la otra mano libre para usar un virote.'),
+    field('Elige arma para mano principal',selects[0]),field('Elige arma para mano secundaria',selects[1]),
+    field('Usar mi acción en vez de la interacción',spent));
+   for(const [change,verb] of [['draw','Desenfundar'],['stow','Guardar']])for(const [hand,label] of [[0,'mano principal'],[1,'mano secundaria'],[2,'las dos armas']]){
+    const b=el('button',verb+' '+label);b.type='button';
+    b.onclick=()=>{
+     try{commitCreature(arms.configure(state,{change,hand,planned:selects.map(s=>s.value),spendAction:spent.checked}));spent.checked=false;status.textContent='Equipo actualizado.';}
+     catch{status.textContent='No puedes hacer ese cambio: revisa tus manos, armas en inventario y recursos del turno.';}
+    };
+    buttons.push({hand,b});panel.append(b);
+   }
+   const update=()=>{
+    const p=state.player,h=arms.held(p),name=id=>p.attacks.find(w=>w.id===id)?.name||'libre';
+    const bolts=p.inventory.items.find(item=>item.id==='crossbow-bolt')?.quantity||0;
+    const value='Principal: '+name(h[0])+' · Secundaria: '+(p.features?.creation?.input?.shield?'escudo':name(h[1]))+
+      ' · Virotes: '+bolts+(arms.armorBonus(p)?' · +1 CA por Combatiente con dos armas':'');
+    if(loadout.textContent!==value)loadout.textContent=value;
+    const dual=p.features?.feats?.some(f=>f.id==='dual-wielder');
+    for(const {hand,b} of buttons)if(hand===2){b.hidden=!dual;b.style.display=dual?'':'none';}
+    const choices=p.attacks.filter(w=>!w.natural&&!w.improvised&&w.id!=='unarmed'&&p.inventory.items.some(it=>it.id===w.id&&it.quantity>0));
+    for(const select of selects)syncMapSelect(select,choices.map(w=>({id:w.id,label:w.name})),'Selecciona un arma');
+    const drops=(state.droppedWeapons||[]).flatMap((w,index)=>w.floor===player().floor?[{id:String(index),label:name(w.id)+' · '+Math.round(participants.distance(player(),w)*10)/10+' ft'}]:[]);
+    syncMapSelect(fallen,drops,'Selecciona un arma en el suelo');recover.disabled=!fallen.value;
+   };
+   const fallen=el('select'),recover=el('button','Recoger el arma lanzada');recover.type='button';
+   panel.append(field('Arma lanzada en el suelo',fallen),recover,status);
+   recover.onclick=()=>{
+    try{if(!fallen.value)throw Error();commitCreature(arms.recover(state,Number(fallen.value),player(),teleportWorld.canSee));status.textContent='Arma recuperada en el inventario.';}
+    catch{status.textContent='Acércate a 5 ft del arma y reserva una interacción.';}
+   };
+   fallen.onchange=update;host.append(panel);update();return {update};
   }
   function mountExpeditionFeats(host){
    return globalThis.FHDndExpeditionFeats?.mount({document:doc,host,read:()=>state,now:readMinute,random,
@@ -1284,10 +1355,15 @@
    const greatWeaponBonus=make('button','dnd-great-weapon-bonus','Atacar de nuevo (acción adicional)');
    greatWeaponBonus.type='button';greatWeaponBonus.title='Maestro de armas a dos manos';
    greatWeaponBonus.onclick=()=>playerAttack(select.value||undefined,'great-weapon');
+   const handFollowups={};
+   for(const [mode,label] of [['two-weapon','Atacar con la otra arma (acción adicional)'],['hand-crossbow-bonus','Disparar ballesta de mano (acción adicional)'],['throw-weapon','Lanzar arma empuñada'],['throw-offhand','Lanzar la otra arma (acción adicional)']]){
+    const btn=make('button','dnd-hand-followup',label);btn.type='button';btn.hidden=true;
+    btn.onclick=()=>playerAttack(select.value||undefined,mode);handFollowups[mode]=btn;
+   }
    const claws=make('button','','Extender garras dracónicas');
    claws.type='button';claws.onclick=toggleClaws;
    if(state.player.features?.feats?.some(f=>f.id==='dragon-hide'))action.append(claws);
-   action.append(polearm,greatWeaponBonus,escape,dodgeButton,dodgeStatus);
+   action.append(polearm,greatWeaponBonus,...Object.values(handFollowups),escape,dodgeButton,dodgeStatus);
    const saveRow=make('div','dnd-roll-row'),skillRow=make('div','dnd-roll-row');
    saveRow.append(field(t.saveSelect,saveSelect),saveButton);
    skillRow.append(field(t.skillSelect,skillSelect),skillButton);
@@ -1444,7 +1520,7 @@
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
-   const expeditionPanel=mountExpeditionFeats(sidebar);
+   const expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
     const glossary=make('details','dnd-glossary');glossary.append(make('summary','',glossaryText.glossary));
@@ -1454,7 +1530,7 @@
    }
    layout.append(stats,sidebar);box.append(title,status,layout);
    weapon.addEventListener('change',()=>{
-    if(closed||!state.player.attacks.some(a=>a.id===weapon.value)||weapon.value==='dragon-claws'&&!sheet.dragonClawsExtended(state.player))return;
+    if(closed||!state.player.attacks.some(a=>a.id===weapon.value)||weapon.value==='dragon-claws'&&!sheet.dragonClawsExtended(state.player)||arms?.usablePrimary(state.player,weapon.value)===false)return;
     state.player.activeAttackId=weapon.value;power.checked=false;
     state.revision++;try{save();}catch(error){console.error('[DnD] Guardado de arma:',error);}
     updateHud();
@@ -1466,7 +1542,7 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,grapple,claws,fey,feyBalance,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,handFollowups,grapple,claws,fey,feyBalance,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({

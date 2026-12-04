@@ -1,5 +1,5 @@
 /* Catálogo mecánico SRD 5.1 y ejemplares independientes para encuentros del DM. */
-(function(root,factory){const n=typeof module==='object'&&module.exports;const api=factory(n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits,n?require('./fh-dnd-capacities.js'):root.FHDndCapacities,n?require('./fh-dnd-starting-equipment.js'):root.FHDndStartingEquipment,n?require('./fh-dnd-rules.js'):root.FHDndRules);if(n)module.exports=api;else root.FHDndBestiary=api;})(globalThis,function(D,B,T,C,K,R){
+(function(root,factory){const n=typeof module==='object'&&module.exports;const api=factory(n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits,n?require('./fh-dnd-capacities.js'):root.FHDndCapacities,n?require('./fh-dnd-starting-equipment.js'):root.FHDndStartingEquipment,n?require('./fh-dnd-rules.js'):root.FHDndRules,n?require('./fh-dnd-arms.js'):root.FHDndArms);if(n)module.exports=api;else root.FHDndBestiary=api;})(globalThis,function(D,B,T,C,K,R,A){
  'use strict';const copy=v=>JSON.parse(JSON.stringify(v)),types=['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder'];
  function damageRange(parts){let min=0,max=0;for(const d of parts||[]){if(/^\d+$/.test(String(d.dice))){const flat=Number(d.dice);if(!Number.isSafeInteger(flat)||flat>100000)throw Error('DND_DAMAGE_INVALID');min+=flat;max+=flat;continue;}const m=String(d.dice||'').replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!m||+m[1]<1||+m[1]>100||+m[2]<2||+m[2]>100)throw Error('DND_DAMAGE_INVALID');min+=Math.max(0,+m[1]+ +(m[3]||0));max+=Math.max(0,+m[1]*+m[2]+ +(m[3]||0));}return {min,max};}
  function rechargeProbability(usage,referenceLabel=''){
@@ -76,7 +76,7 @@
  function duelistBonus(target){
   if(!(target.abilities?.dex>=13)||!target.features?.feats?.some(f=>f.id==='defensive-duelist'))return 0;
   const equipped=target.attacks?.find(weapon=>weapon.id===target.activeAttackId);
-  if(!equipped?.proficient||equipped.natural)return 0;
+  if(!equipped?.proficient||equipped.natural||A?.canUse(target,equipped)===false)return 0;
   // Martial Arts can also set the sheet's finesse flag. That changes the ability,
   // not the properties of a catalog weapon. Manual weapons keep their own flag.
   const known=Object.hasOwn(K?.weapons||{},equipped.id)?K.weapons[equipped.id]:null;
@@ -84,20 +84,20 @@
  }
  function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction,melee=false}){
   const rollFlags={...flags,targetSeesAttacker:request.context?.targetSeesAttacker===true,unseenAttacker:request.context?.unseenAttacker===true,distanceFt:request.context?.distanceFt,random};
-  const first=B.rollAttack(source,target,rollFlags),hit=attackHit(first.roll,bonus,target.armorClass);
+  const first=B.rollAttack(source,target,rollFlags),hit=attackHit(first.roll,bonus,B.armorClass(target));
   if(!hit||!canReact(state,request.targetId)||typeof chooseReaction!=='function')return {...first,hit};
   const event={actorId:request.targetId,attackerId:request.actorId};
   const acBonus=melee?duelistBonus(target):0;
   if(acBonus&&chooseReaction(Object.freeze({...event,id:'defensive-duelist',acBonus}))===true){
    consumeTurnResource(state,'reactionsUsed',request.targetId);
-   return {...first,hit:attackHit(first.roll,bonus,target.armorClass+acBonus),reaction:{id:'defensive-duelist',acBonus}};
+   return {...first,hit:attackHit(first.roll,bonus,B.armorClass(target)+acBonus),reaction:{id:'defensive-duelist',acBonus}};
   }
   if(request.context?.targetSeesAttacker!==true||!secondChanceBalance(target)||
     chooseReaction(Object.freeze({...event,id:'second-chance'}))!==true)return {...first,hit};
   const second=B.rollAttack(source,target,rollFlags);
   target.features=C.spend(target,secondChanceKey).features;
   consumeTurnResource(state,'reactionsUsed',request.targetId);
-  return {...second,hit:attackHit(second.roll,bonus,target.armorClass),reaction:{id:'second-chance',originalRoll:first.roll}};
+  return {...second,hit:attackHit(second.roll,bonus,B.armorClass(target)),reaction:{id:'second-chance',originalRoll:first.roll}};
  }
  // Las posiciones proceden del adaptador del mapa, no del catálogo.
  const position=p=>p&&Number.isInteger(p.floor)&&p.floor>=0&&Number.isFinite(p.x)&&Number.isFinite(p.z);
@@ -124,6 +124,7 @@
   const weapon=actor.attacks?.find(w=>w.id===actor.activeAttackId);
   if(!weapon)return null;
   const meleeThrown=['dagger','handaxe','lightHammer','javelin','spear','trident'].includes(weapon.id);
+  if(A?.canUse(actor,weapon)===false)return null;
   const reach=meleeThrown?5:!weapon.ranged&&!weapon.longRangeFt&&weapon.rangeFt<=10?weapon.rangeFt:null;
   return reach>0?{reach,meleeThrown,entry:hasFeat(actor,'polearm-master')&&['glaive','halberd','pike','quarterstaff','spear'].includes(weapon.id)}:null;
  }
@@ -319,7 +320,7 @@
   if(request.phase==='start'){const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
    delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
-   if(id==='player'){delete t.polearmPrimary;delete t.playerAttacked;delete t.greatWeaponFollowup;delete t.tavernTarget;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
+   if(id==='player'){delete t.polearmPrimary;delete t.playerAttacked;delete t.weaponInteraction;delete t.weaponAttackCount;delete t.loadingShots;delete t.armsTriggers;delete t.greatWeaponFollowup;delete t.tavernTarget;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
    if(actor.opportunityPractice||actor.mapParticipant){delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
    if(result.actor.webSpent===true&&result.actor.hp>0){
     const die=B.rollDie(6,random),success=die>=5;
