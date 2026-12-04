@@ -98,7 +98,7 @@
    if(mode==='pin'){a.pinnedByPlayer=true;delete p.dodging;}
   }
   const used=mode==='bonus'?'bonusActionsUsed':'actionsUsed';
-  t[used]=[...(t[used]||[]),'player'];next.revision++;next.actionSequence++;
+  t[used]=[...(t[used]||[]),'player'];B.breakFade(p);next.revision++;next.actionSequence++;
   next.lastMapGrapple={mode,targetId,success,player,opponent};
   return next;
  }
@@ -139,7 +139,7 @@
    }
   }
   if(t)t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
-  n.revision++;
+  B.breakFade(n.player);n.revision++;
   return {state:n,total,opposing,success,moved,prone};
  }
  function stand(s,id){
@@ -150,7 +150,7 @@
   n.actors[id].conditions=n.actors[id].conditions.filter(c=>c!=='prone');
   n.creatureTurns.practiceMovedFt=(t.practiceMovedFt||0)+cost;n.revision++;return n;
  }
- function shieldCheck(s,{dc,amount,type,onlyYou=false,half=false,random=Math.random,chooseReaction,chooseEndurance}={}){
+ function shieldCheck(s,{dc,amount,type,onlyYou=false,half=false,random=Math.random,chooseReaction,chooseEndurance,chooseFade,now}={}){
   if(!B.validState(s)||!shield(s.player)||s.player.hp<=0||!Number.isInteger(dc)||dc<1||dc>30||
    !Number.isInteger(amount)||amount<0||amount>1000)fail('DND_SHIELD');
   const n=JSON.parse(JSON.stringify(s)),bonusModifier=onlyYou?2:0;
@@ -159,7 +159,7 @@
   const blocked=save.success&&half&&damage>0&&E.canReact(n,'player')&&chooseReaction?.()===true;
   if(blocked){n.creatureTurns.reactionsUsed=[...(n.creatureTurns.reactionsUsed||[]),'player'];damage=0;}
   const result=B.resolveDamage(n.player,[{type,amount:damage}],{random,chooseEndurance});
-  B.copyDamageResult(n.player,result);n.revision++;
+  B.copyDamageResult(n.player,result);B.tryFade(n,'player',result.damage,{chooseFade,now});n.revision++;
   return {state:n,save,extra:bonusModifier,blocked,damage:result.damage,survival:result.survival};
  }
  function handRange(p){if(!kin(p))return 0;return [p.spellcasting?.spells,p.features?.race?.spells,p.features?.background?.spells,

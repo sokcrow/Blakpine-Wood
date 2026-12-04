@@ -33,6 +33,7 @@
     B.copyDamageResult(actor,result);results.push({id,save,damage:result.damage});
    }
   }
+  if(results.some(x=>x.save))B.breakFade(next.player);
   if(next.creatureTurns)next.creatureTurns.actionsUsed=[...(next.creatureTurns.actionsUsed||[]),'player'];
   next.revision++;next.actionSequence++;return {state:next,results,dc};
  }

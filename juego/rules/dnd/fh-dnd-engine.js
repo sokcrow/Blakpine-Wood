@@ -176,7 +176,7 @@
    return mapIds().some(id=>{
     const actor=mapActor(id);
     return actor?.mapParticipant.relation==='hostile'&&!actor.conditions?.some(c=>['blinded','incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))&&
-     canTarget(id,p,5);
+     (!combat.invisible(state.player)||bestiary.seesInvisible(actor,targetDistance(id,p)))&&canTarget(id,p,5);
    });
   }
   function spellAttackContext(spellId,id){
@@ -185,7 +185,8 @@
    if(id==='player')return {id,distance:0,cover:'none',adjacentHostile:adjacentHostile()};
    const p=player(),target=readTarget(id),distance=targetDistance(id,p);
    if(!target||!Number.isFinite(distance)||!canTarget(id,p,attack.feet??1000)||spellId==='thorn-whip'&&!teleportWorld?.canSee?.(p,target))return null;
-   return {id,distance,cover:mapActor(id)?.mapParticipant.cover||'none',adjacentHostile:adjacentHostile()};
+   return {id,distance,cover:mapActor(id)?.mapParticipant.cover||'none',adjacentHostile:adjacentHostile(),
+    targetSeesCaster:bestiary.seesInvisible(mapActor(id),distance)};
   }
   function world(intent){
    if(intent.actor.kind!=='player')return null;
@@ -196,7 +197,7 @@
      state.player.attacks.find(a=>a.id===state.player.activeAttackId);
     const thrown=['throw-weapon','throw-offhand'].includes(intent.attackMode)?arms?.throwRange(weapon):null;
     const ranged=(!!thrown||sheet.rangedAttack(weapon))&&!!mapActor(target.id);
-    return {actor:state.player,target:{...actual,attackCover:actual.mapParticipant?.cover||'none',attackDistance:targetDistance(target.id,player()),
+    return {actor:state.player,target:{...actual,attackCover:actual.mapParticipant?.cover||'none',attackDistance:targetDistance(target.id,player()),attackAttackerSeen:bestiary.seesInvisible(actual,targetDistance(target.id,player())),
      rangedBeyondNormal:ranged&&targetDistance(target.id,player())>(thrown?.[0]||weapon.rangeFt)+1e-8,mapRangedDisadvantage:ranged&&adjacentHostile()}};
    }
    // Sólo blanco indestructible de entrenamiento; usa CA 10 para las tiradas.
@@ -307,7 +308,7 @@
    if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
-    for(const balance of balances){if(teleportWorld&&balance.key===globalThis.FHDndFeyStep?.key||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['feat:second-chance','feat:orcish-fury','race:relentless-endurance'].includes(balance.key))row.append(use);capacityDetails.append(row);}
+    for(const balance of balances){if(teleportWorld&&balance.key===globalThis.FHDndFeyStep?.key||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away'].includes(balance.key))row.append(use);capacityDetails.append(row);}
    }}
    let restDetails=null;
    if(FT&&capacities&&state.player.classId!=='unassigned'){
@@ -370,7 +371,8 @@
    clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();hud.healerPanel?.update();hud.shovePanel?.update();hud.expeditionPanel?.update();hud.armsPanel?.update();hud.ancestryPanel?.update();
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
-   hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'')+(state.creatureTurns?.surprised?.includes('player')?' · Sorprendido':'');
+   hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'')+(state.creatureTurns?.surprised?.includes('player')?' · Sorprendido':'')+
+    (state.player.fadeAway?' · Invisible (Desvanecerse)':'')+(combat.flamesActive(state.player)?' · Llamas: luz brillante 30 ft y tenue 30 ft más':'');
    hud.escape.hidden=!web;
    hud.escape.style.display=web?'':'none';
    hud.escape.disabled=closed||!bestiary.ownActionAvailable(state,'player');
@@ -535,6 +537,7 @@
     if(result.savageUsed)t.savageUsed=[...(t.savageUsed||[]),'player'];
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
+   combat.breakFade(state.player);
    if(['throw-weapon','throw-offhand'].includes(intent.attackMode))arms.removeThrown(state,usedWeapon,target);
    if(poison)recordPoison(id,poison);
    state.revision++;
@@ -642,6 +645,8 @@
   }
   function commitCreature(next){if(closed)throw Error('DND_ENGINE_CLOSED');for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}
   const chooseOrcFury=()=>doc?.defaultView?.confirm?.('Furia orca: ¿gastar un uso para sumar un dado de daño de esta arma?');
+  const chooseFade=()=>doc?.defaultView?.confirm?.('Desvanecerse: ¿gastar tu reacción y el uso para volverte Invisible?');
+  const chooseFlamesDie=({index,sides})=>doc?.defaultView?.confirm?.('Llamas de Phlegethos: dado '+(index+1)+' de '+sides+' caras salió 1. ¿Repetirlo una vez?');
   const chooseEndurance=()=>doc?.defaultView?.confirm?.('Aguante incansable: ¿gastar el uso para quedar con 1 PG en vez de caer a 0?');
   function offerOrcReply(){
    if(!state.player.features?.feats?.some(f=>f.id==='orcish-fury'))return;
@@ -666,7 +671,7 @@
     {visible:request.context?.targetSeesAttacker===true}:readWebContext(request.actorId,request.targetId,player())):null;
    const spatial={context:{...(web?{}:request.context),...(web&&sight?sight:{}),targetSeesAttacker:sight?.visible===true}};
    const revision=state.revision;
-   let resolved=bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??revision},{confirmed:true,random,chooseEndurance,chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
+   let resolved=bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??revision},{confirmed:true,random,chooseEndurance,chooseFade,now:readMinute(),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
    if(mapActor(request.actorId)&&practiceMap&&teleportWorld){
     const id=request.actorId,occupied=(b,a=b)=>mapPositionOccupied(id,b,a);
     resolved=bestiary.sentinelRetaliation(resolved,{
@@ -760,13 +765,19 @@
    const distanceFt=participants.distance(from,to);
    if(distanceFt>action.reach+1e-8||!practiceMap.canTraverse(from,to,'attack'))return null;
    const playerTarget=targetId==='player',visible=playerTarget&&!dmUnseen&&!state.player.conditions?.includes('blinded')&&
-    !actor.conditions?.includes('invisible')&&teleportWorld.canSee(to,from)===true;
+    !combat.invisible(actor)&&teleportWorld.canSee(to,from)===true;
    return {melee:true,distanceFt,targetSeesAttacker:visible,unseenAttacker:playerTarget&&!visible,
     fearSourceVisible:!!actor.dragonFear&&canSeeFearSource(actor)};
   }
   function canSeeFearSource(actor){
-   return !actor?.conditions?.includes('blinded')&&!state.player.conditions?.includes('invisible')&&
+   return !actor?.conditions?.includes('blinded')&&!combat.invisible(state.player)&&
     actor?.mapParticipant?.position&&teleportWorld?.canSee(actor.mapParticipant.position,player())===true;
+  }
+  function expireReactiveFeats(){
+   const p=state.player;if(!p.fadeAway&&!p.phlegethos)return;
+   if(combat.expireTimed(p,{now:readMinute(),hasTurns:!!state.creatureTurns})){
+    state.revision++;try{save();}catch{}
+   }
   }
   function expireDragonFear(){
    const adjusted=globalThis.FHDndAncestryCombat?.expires(state,readMinute());
@@ -874,11 +885,11 @@
       const a=mapActor(id),to=readTarget(id);
       if(!to)return [];
       const feet=participants.distance(from,to),seen=!from.inactive&&!from.sleeping&&!from.inElevator&&
-       !state.player.conditions?.includes('blinded')&&!a.conditions?.includes('invisible')&&teleportWorld?.canSee(from,to)===true;
+       !state.player.conditions?.includes('blinded')&&!combat.invisible(a)&&teleportWorld?.canSee(from,to)===true;
       return [{id,feet,seen,label:to.label}];
      });
     },
-    commit:commitCreature,chooseEndurance,onEndurance:offerOrcReply,advance:()=>{time?.action();updateHud();}});
+    commit:commitCreature,chooseEndurance,onEndurance:offerOrcReply,chooseFade,advance:()=>{time?.action();updateHud();}});
   }
   function mountShoveFeats(host){
    const useShield=state.player.features?.feats?.some(f=>f.id==='shield-master'),useMind=participants?.handRange(state.player)>0;
@@ -922,7 +933,7 @@
     const only=toggle('El efecto me tiene como único blanco'),half=toggle('Si salvo, recibo la mitad del daño');
     defend=button('Resolver salvación con escudo',()=>{
      const plan=participants.shieldCheck(state,{dc:Number(dc.value),amount:Number(damage.value),type:types.value,onlyYou:only.checked,half:half.checked,
-      random,chooseEndurance,chooseReaction:()=>doc.defaultView?.confirm?.('Maestro de escudos: ¿Gastar la reacción para no recibir el medio daño?')===true});
+      random,chooseEndurance,chooseFade,now:readMinute(),chooseReaction:()=>doc.defaultView?.confirm?.('Maestro de escudos: ¿Gastar la reacción para no recibir el medio daño?')===true});
      commitCreature(plan.state);if(plan.survival?.id==='relentless-endurance')offerOrcReply();
      return 'DES '+(plan.save.roll+plan.save.bonus)+(plan.extra?' (incluye +2 del escudo)':'')+' contra CD '+plan.save.dc+
       (plan.save.success?': éxito. ':': fallo. ')+(plan.blocked?'Reacción: ':'')+plan.damage+' PG de daño.';
@@ -1198,6 +1209,7 @@
      hit.reaction?.id==='second-chance'?'Segunda oportunidad: '+hit.reaction.originalRoll+' → '+hit.roll+'. ':'';
     const sentinel=hit.sentinelRetaliation;panel.unseen.checked=false;
     panel.result.textContent=reaction+'Tirada: '+(hit.dice||[hit.roll]).join(' y ')+'. '+(hit.hit?'Impacto: '+hit.damage+' PG.':'Fallo.')+
+     (hit.phlegethos?' Llamas: '+hit.phlegethos.damage+' PG de fuego al atacante.':'')+(hit.fadeAway?' Desvanecerse: Invisible.':'')+
      (sentinel?' Centinela: '+(sentinel.hit?'impacto de '+sentinel.damage+' PG.':'fallo.'):'');
    }catch{panel.result.textContent='No se pudo ejecutar ese ataque. Revisa alcance, obstáculos y turno.';}
   }
@@ -1593,7 +1605,7 @@
    }
    globalThis.FHDndSceneFeats?.mount({document:doc,host:sidebar,readActor:()=>state.player,authorId:playerId,random});
    globalThis.FHDndCiphers?.mount({document:doc,host:sidebar,actor:state.player,authorId:playerId,random});
-   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,spellAttackContext})||(()=>{});
+   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,readMinute,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
    const expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar);
@@ -1622,7 +1634,7 @@
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
-   tick(){if(!closed){expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();syncMapGrapple();updateHud();}},
+   tick(){if(!closed){expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();syncMapGrapple();updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
    canMove:()=>!closed&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player'),occupied,
    canReact:id=>!closed&&bestiary.canReact(state,id),

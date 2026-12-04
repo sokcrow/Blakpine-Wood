@@ -35,7 +35,7 @@
   const r=test(p,'skill',skill,delver&&subject==='door',dc,random);
   spend(next,'player');return {...r,state:next};
  }
- function hazard(s,{source,ability,dc,onSuccess,packets,magical=false,confirmed=false,chooseEndurance,random=Math.random}={}){
+ function hazard(s,{source,ability,dc,onSuccess,packets,magical=false,confirmed=false,chooseEndurance,chooseFade,now,random=Math.random}={}){
   if(!B.validState(s)||!s.player.hp||!confirmed||!['trap','other'].includes(source)||
    !['none',...S.ABILITIES].includes(ability)||ability!=='none'&&(!int(dc,1,40)||!['half','none','full'].includes(onSuccess))||
    !Array.isArray(packets)||!packets.length||packets.length>13||
@@ -44,7 +44,7 @@
   const save=ability==='none'?null:B.savingThrow(s.player,ability,dc,{advantage,magical,random});
   const scaled=packets.map(p=>({...p,amount:!save?.success||onSuccess==='full'?p.amount:onSuccess==='half'?Math.floor(p.amount/2):0}));
   const next=copy(s),resolved=B.resolveDamage(next.player,scaled,{trap:tf,magical,random,chooseEndurance});
-  B.copyDamageResult(next.player,resolved);next.revision++;
+  B.copyDamageResult(next.player,resolved);B.tryFade(next,'player',resolved.damage,{chooseFade,now});next.revision++;
   return {state:next,save,damage:resolved.damage,hpDamage:resolved.hpDamage,survival:resolved.survival,breakdown:resolved.damageBreakdown};
  }
  function speech(p,{feet,seen,language,shared,message}={}){
@@ -104,7 +104,7 @@
   if(kind==='end')n.revision++;else spend(n,actorId);
   return {state:n,done,save,contest,found};
  }
- function mount({document:doc,host,read,now,rows,commit,advance,chooseEndurance,onEndurance,damageNames={},random=Math.random}){
+ function mount({document:doc,host,read,now,rows,commit,advance,chooseEndurance,onEndurance,chooseFade,damageNames={},random=Math.random}){
   const make=(tag,label)=>{const n=doc.createElement(tag);if(label!==undefined)n.textContent=label;return n;};
   const field=(name,el)=>{const l=make('label');l.className='dnd-field';el.setAttribute('aria-label',name);l.append(make('span',name),el);return l;};
   const opts=(el,options)=>{const current=el.value;el.replaceChildren(...options.map(([value,label])=>{
@@ -159,7 +159,7 @@
    try{
     const packets=damageRows.filter(x=>x.amount.value!=='').map(x=>({type:x.type.value,amount:Number(x.amount.value)}));
     const x=hazard(read(),{source:hazardType.value,ability:saving.value,dc:Number(tdc.value),onSuccess:half.value,packets,
-     magical:magical.checked,confirmed:armed.checked,random,chooseEndurance});
+     magical:magical.checked,confirmed:armed.checked,random,chooseEndurance,chooseFade,now:now()});
     commit(x.state);if(x.survival?.id==='relentless-endurance')onEndurance?.();
     r.textContent=(x.save?'Salvación '+rollText({...x.save,total:x.save.roll+x.save.bonus})+(x.save.success?' superada. ':' fallida. '):'')+
      x.breakdown.map(q=>q.applied+' '+typeOpts.find(([id])=>q.type===id)[1].toLowerCase()).join(' + ')+'. Pierdes '+x.hpDamage+' PG.';
