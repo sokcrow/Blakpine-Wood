@@ -180,9 +180,14 @@
      (!combat.invisible(state.player)||bestiary.seesInvisible(actor,targetDistance(id,p)))&&canTarget(id,p,5);
    });
   }
-  function spellAttackContext(spellId,id){
-   const attack=globalThis.FHDndSpellActions?.attackRange(state.player,spellId);
-   if(!attack)return undefined;
+  function spellAttackContext(spellId,id,checkRange=false){
+   const attack=globalThis.FHDndSpellActions?.attackRange(state.player,spellId),def=globalThis.FHDndContent2014?.spells[spellId];
+   if(!attack){
+    if(!checkRange||!def||def.area_of_effect||id==='player')return undefined;
+    if(def.range==='Self')return null;
+    const feet=def.range==='Touch'?5:Number(/^(\d+) feet?$/.exec(def.range)?.[1]);
+    return Number.isFinite(feet)&&!canTarget(id,player(),feet)?null:undefined;
+   }
    if(id==='player')return {id,distance:0,cover:'none',adjacentHostile:adjacentHostile()};
    const p=player(),target=readTarget(id),distance=targetDistance(id,p);
    if(!target||!Number.isFinite(distance)||!canTarget(id,p,attack.feet??1000)||spellId==='thorn-whip'&&!teleportWorld?.canSee?.(p,target))return null;
@@ -309,7 +314,7 @@
    if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
-    for(const balance of balances){if(teleportWorld&&balance.key===globalThis.FHDndFeyStep?.key||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky'].includes(balance.key))row.append(use);capacityDetails.append(row);}
+    for(const balance of balances){if(teleportWorld&&balance.key===globalThis.FHDndFeyStep?.key||balance.key===globalThis.FHDndExpeditionFeats?.key||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate):/.test(balance.key))row.append(use);capacityDetails.append(row);}
    }}
    let restDetails=null;
    if(FT&&capacities&&state.player.classId!=='unassigned'){
