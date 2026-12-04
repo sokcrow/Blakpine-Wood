@@ -201,7 +201,7 @@
   return {...target,temporaryHp:0,hp:traits?.mayHeal(target)===false?target.hp:target.maxHp,
    hitDice:{...dice,available:Math.min(dice.total,dice.available+count)}};
  }
- function mitigateDamage(target,raw,type,{magical=false,silvered=false,adamantine=false,spell=false,attack=false,good=false,ignoreResistance=false}={}){
+ function mitigateDamage(target,raw,type,{magical=false,silvered=false,adamantine=false,spell=false,attack=false,good=false,ignoreResistance=false,trap=false}={}){
   if(!integer(raw,0,1000000)||!damageTypes.includes(type))throw Error('DND_DAMAGE_INVALID');
   const conditional=(list)=>list.some(rule=>{
    if(rule==='damage from spells')return spell;
@@ -213,7 +213,7 @@
   let amount=raw;const f=target.features||{},armorId=f.creation?.input?.armorId;
   if(attack===true&&!spell&&!magical&&['bludgeoning','piercing','slashing'].includes(type)&&f.feats?.some(x=>x.id==='heavy-armor-master')&&rules.armor[armorId]?.type==='heavy')amount=Math.max(0,amount-3);
   if((target.immunities||[]).includes(type)||conditional(target.conditionalDefenses?.immunities||[]))return 0;
-  if(!ignoreResistance&&([...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
+  if(!ignoreResistance&&(trap&&hasFeat(target,'dungeon-delver')||[...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
   if((target.vulnerabilities||[]).includes(type))amount*=2;return amount;
  }
  function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,preventsPoisoned=false,bonusModifier=0,random=Math.random}={}){
