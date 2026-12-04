@@ -83,7 +83,7 @@
   return (known?known.ability==='finesse':equipped.finesse===true)?R.proficiency(target.level):0;
  }
  function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction,melee=false}){
-  const rollFlags={...flags,targetSeesAttacker:request.context?.targetSeesAttacker===true,unseenAttacker:request.context?.unseenAttacker===true,distanceFt:request.context?.distanceFt,random};
+  const rollFlags={...flags,targetSeesAttacker:request.context?.targetSeesAttacker===true,unseenAttacker:request.context?.unseenAttacker===true,distanceFt:request.context?.distanceFt,fearSourceVisible:request.context?.fearSourceVisible===true,random};
   const first=B.rollAttack(source,target,rollFlags),hit=attackHit(first.roll,bonus,B.armorClass(target));
   if(!hit||!canReact(state,request.targetId)||typeof chooseReaction!=='function')return {...first,hit};
   const event={actorId:request.targetId,attackerId:request.actorId};
@@ -147,25 +147,28 @@
   next.actors[id].opportunityPractice={position:{floor:where.floor,x:where.x,z:where.z},attitude:'hostile'};
   return next;
  }
- function reactWithMelee(next,mover,weapon,{random=Math.random,chooseElven,choosePiercer,chooseSavage,chooseSlasher,now}={}){
+ function reactWithMelee(next,mover,weapon,{random=Math.random,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,now}={}){
   const reactor=next.player;
   const meleeActor=weapon.meleeThrown?{...reactor,attacks:reactor.attacks.map(a=>a.id===reactor.activeAttackId?{...a,ranged:false,rangeFt:5,longRangeFt:null}:a)}:reactor;
   const profile=B.attackProfile(meleeActor),roll=B.rollAttack(reactor,mover,{random,ability:profile.ability,chooseElven,disadvantage:profile.disadvantage});
   const hit=B.attackHits(profile,mover,roll.roll),critical=roll.roll===20;
-  let damage=0,piercerRerolled=false,savageUsed=false,trigger=null,poison=null;
+  let damage=0,piercerRerolled=false,savageUsed=false,orcFuryUsed=false,trigger=null,poison=null;
   if(hit){
    const die=()=>B.rollDie(profile.damageDie,random);
    let rolled=Array.from({length:profile.damageCount},die);
    const savage=B.canRerollSavage(meleeActor,next,'player')?B.chooseSavageDamage(rolled,profile.damageDie,chooseSavage,die):null;
    if(savage){if(savage.useNew)rolled=savage.rolled;savageUsed=true;consumeTurnResource(next,'savageUsed','player');}
    if(B.piercerCritical(reactor,profile,critical))rolled.push(die());
+   if(B.canOrcFury(reactor,profile)&&chooseOrcFury?.()===true){
+    rolled.push(die());reactor.features=C.spend(reactor,'feat:orcish-fury').features;orcFuryUsed=true;
+   }
    if(typeof choosePiercer==='function'&&B.canRerollPiercer(reactor,profile,next,'player')){
     const index=B.choosePiercerDie(rolled,profile.damageDie,choosePiercer);
     if(index!==null){
      rolled[index]=die();piercerRerolled=true;consumeTurnResource(next,'piercerUsed','player');
     }
    }
-   const base=critical?profile.damageCount*profile.damageDie:0;
+   const base=critical?(profile.damageCount+(orcFuryUsed?1:0))*profile.damageDie:0;
    const raw=Math.max(0,rolled.reduce((sum,face)=>sum+face,base+profile.damageBonus));
    const result=B.resolveDamage(mover,[{type:profile.damageType,amount:raw,rolledDice:true}],{sourceActor:reactor,attack:true,magical:profile.magical===true,critical,random});
    B.copyDamageResult(mover,result);damage=result.damage;
@@ -175,7 +178,7 @@
    poison=B.consumePoisonHit(next,mover,{now,random});trigger.defeated=mover.hp===0;
   }
   consumeTurnResource(next,'reactionsUsed','player');
-  return {roll:roll.roll,hit,damage,trigger,...(poison?{poison}:{}),...(savageUsed?{savageUsed:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{})};
+  return {roll:roll.roll,hit,damage,trigger,...(orcFuryUsed?{orcFuryUsed:true}:{}),...(poison?{poison}:{}),...(savageUsed?{savageUsed:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{})};
  }
  // Esta represalia no es un ataque de oportunidad; ocurre al terminar el ataque que la provocó.
  function sentinelRetaliation(state,{origin,canSee,choose,chooseCrusher,canTraverse,isOccupied,...choices}={}){
@@ -198,13 +201,14 @@
   next.revision++;next.actionSequence++;
   return next;
  }
- function moveCreature(state,request,{origin,canTraverse,canSee,choose,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,isOccupied,now,random=Math.random}={}){
+ function moveCreature(state,request,{origin,canTraverse,canSee,choose,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,chooseOrcFury,isOccupied,now,random=Math.random}={}){
   const t=state.creatureTurns,actor=state.actors?.[request.actorId],marker=actor?.mapParticipant?.version===1?'mapParticipant':'opportunityPractice',
    from=actor?.[marker]?.position,to=request.to;
   if(!validEvent(state,request)||!t?.active||t.order[t.at]!==request.actorId||!canAct(actor)||
    !position(origin)||!position(from)||!position(to)||from.floor!==to.floor||origin.floor!==from.floor||
    !['walk','forced','teleport'].includes(request.movement)||typeof canTraverse!=='function'||typeof canSee!=='function')throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   const walking=request.movement==='walk',distance=Math.hypot(to.x-from.x,to.z-from.z)/.3048;
+  if(walking&&actor.dragonFear&&(from.x-origin.x)*(to.x-from.x)+(from.z-origin.z)*(to.z-from.z)<-1e-8)throw Error('DND_DRAGON_FEAR_MOVE');
   const used=t.practiceMovedFt||0,cost=actor.conditions?.includes('prone')?2:1;
   if(distance<1e-7||distance>5.000001||walking&&(t.practiceStopped||distance*cost+used>B.movementSpeed(actor)+1e-7)||
    canTraverse(from,to,request.movement)!==true||Math.hypot(to.x-origin.x,to.z-origin.z)<.55)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
@@ -219,7 +223,7 @@
    for(const event of reachCrossings(origin,from,to,weapon.reach)){
     if(event.kind==='entry'&&!weapon.entry||turns.practiceDisengaged&&!(sentinel&&event.kind==='exit')||!canSee(origin,event.position)||
      choose(Object.freeze({kind:event.kind,reach:weapon.reach,sentinel,polearm:event.kind==='entry'}))!==true)continue;
-    const {trigger,...rolled}=reactWithMelee(next,mover,weapon,{random,now,chooseElven,choosePiercer,chooseSavage,chooseSlasher});
+    const {trigger,...rolled}=reactWithMelee(next,mover,weapon,{random,now,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury});
     let crusherMoved=false;
     if(rolled.hit){
      const options=typeof chooseCrusher==='function'?crusherDestinations(next,mover,event.position,trigger,{origin,canTraverse,isOccupied}):[];
@@ -261,7 +265,7 @@
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
   return next;
  }
- function rollWeb(state,request,{random=Math.random,confirmed=false,chooseReaction=null}={}){
+ function rollWeb(state,request,{random=Math.random,confirmed=false,chooseReaction=null,chooseEndurance}={}){
   if(!confirmed||!validEvent(state,request)||!ownActionAvailable(state,request.actorId))throw Error('DND_WEB_UNAVAILABLE');
   const source=actorAt(state,request.actorId),target=actorAt(state,request.targetId),action=webAction(source,request.actionId);
   const c=request.context;
@@ -352,7 +356,7 @@
   next.lastMucousCloud={actorId:request.actorId,targetId:request.targetId,...save,hours};next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;
  }
 
- function strikeOne(state,request,{random=Math.random,confirmed=false,chooseReaction=null}={}){
+ function strikeOne(state,request,{random=Math.random,confirmed=false,chooseReaction=null,chooseEndurance}={}){
   if(!confirmed||!B.validState(state)||request?.revision!==state.revision||typeof request.id!=='string'||!request.id||(state.encounterActions||[]).includes(request.id))throw Error('DND_ENCOUNTER_INVALID');
   const next=copy(state),actor=next.actors[request.actorId],target=request.targetId==='player'?next.player:next.actors[request.targetId];if(!actor||!target||actor.hp===0||target.hp===0||actor===target)throw Error('DND_ENCOUNTER_INVALID');
   if(state.creatureTurns&&(!state.creatureTurns.active||state.creatureTurns.order[state.creatureTurns.at]!==request.actorId))throw Error('DND_TURN_INVALID');
@@ -363,7 +367,7 @@
   // Older saves include the tentacle's delayed disease damage in the attack array.
   // It is not impact damage: do not roll or apply that acid component here.
   if(hit)for(const d of damageParts(actor,action)){if(/^\d+$/.test(d.dice)){const flat=Number(d.dice);if(!Number.isSafeInteger(flat)||flat>100000)throw Error('DND_MONSTER_ACTION_MANUAL');packets.push({type:d.type,amount:flat,magical:d.magical===true});continue;}const x=d.dice.replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!x)throw Error('DND_MONSTER_ACTION_MANUAL');packets.push({type:d.type,amount:B.rollDamage(Number(x[1]),Number(x[2]),+(x[3]||0),{random,critical}),rolledDice:true,magical:d.magical===true});}
-  if(packets.length){const r=B.resolveDamage(target,packets,{...request.weaponProperties,sourceActor:actor,critical,attack:true,magical:T.magicAttack(actor)||action.magical===true||request.weaponProperties?.magical===true,random});B.copyDamageResult(target,r);damage=r.damage;survival=r.survival;healing=r.healing;damageBreakdown=r.damageBreakdown;}
+  if(packets.length){const r=B.resolveDamage(target,packets,{...request.weaponProperties,sourceActor:actor,critical,attack:true,magical:T.magicAttack(actor)||action.magical===true||request.weaponProperties?.magical===true,random,chooseEndurance});B.copyDamageResult(target,r);damage=r.damage;survival=r.survival;healing=r.healing;damageBreakdown=r.damageBreakdown;}
   let diseaseSave=null;if(hit&&actor.bestiaryId==='aboleth'&&action.id==='action-1'&&target.hp>0&&!target.abolethDisease&&!T.diseaseImmune(target)){diseaseSave=B.savingThrow(target,'con',14,{random});if(!diseaseSave.success)target.abolethDisease={version:1,elapsedSeconds:0,drySeconds:0,active:false};}
   let mucusSave=null;if(hit&&!T.diseaseImmune(actor)&&T.get(target,'mucous-cloud')&&target.creatureEnvironment?.underwater&&T.actionKind(actor,action.id)==='melee'&&Number.isFinite(request.context?.distanceFt)&&request.context.distanceFt>=0&&request.context.distanceFt<=5){mucusSave=B.savingThrow(actor,'con',14,{random});if(!mucusSave.success)actor.mucousCloud={version:1,breathing:'water-only',remainingSeconds:Math.max(actor.mucousCloud?.remainingSeconds||0,B.rollDie(4,random)*3600)};}
   next.revision++;next.actionSequence++;next.encounterActions=[...(next.encounterActions||[]),request.id].slice(-200);next.lastEncounterAction={id:request.id,actorId:request.actorId,targetId:request.targetId,roll,dice,hit,critical,damage,survival,healing,damageBreakdown,diseaseSave,mucusSave,...(reaction?{reaction}:{})};return next;

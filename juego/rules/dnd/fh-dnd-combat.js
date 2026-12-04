@@ -8,10 +8,11 @@
  const rules=typeof module==='object'&&module.exports?require('./fh-dnd-rules.js'):root.FHDndRules;
  const traits=typeof module==='object'&&module.exports?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits;
  const arms=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):root.FHDndArms;
- const api=factory(sheet,rules,traits,arms);
+ const capacities=typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):root.FHDndCapacities;
+ const api=factory(sheet,rules,traits,arms,capacities);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndCombat=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(sheet,rules,traits,arms){
+})(typeof globalThis!=='undefined'?globalThis:this,function(sheet,rules,traits,arms,capacities){
  'use strict';
  const integer=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
  const hasFeat=(actor,id)=>Array.isArray(actor?.features?.feats)&&actor.features.feats.some(feat=>feat?.id===id);
@@ -80,10 +81,10 @@
  function movementSpeed(actor){
   return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.hp===0?0:Math.max(0,(actor?.speedFt??0)-(actor?.slasher?.slow===true?10:0));
  }
- function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false,unseenAttacker=false,distanceFt=target?.attackDistance}={}){
+ function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false,unseenAttacker=false,fearSourceVisible=false,distanceFt=target?.attackDistance}={}){
   const prone=target?.conditions?.includes('prone')===true;
   return {advantage:prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||(unseenAttacker===true&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
-   disadvantage:disadvantage===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!hasFeat(actor,'crossbow-expert')||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
+   disadvantage:disadvantage===true||actor?.dragonFear&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!hasFeat(actor,'crossbow-expert')||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;
@@ -116,6 +117,17 @@
  const isHandBonus=mode=>mode==='two-weapon'||mode==='hand-crossbow-bonus'||mode==='throw-offhand';
  function handBonusWeapon(actor,state,mode){
   return bonusActionAvailable(state,'player')?arms?.bonusWeapon(actor,state.creatureTurns,mode):null;
+ }
+ function canOrcFury(actor,profile){
+  const w=actor?.attacks?.find(w=>w.id===profile?.id);
+  return !!w&&w.id!=='unarmed'&&!w.natural&&hasFeat(actor,'orcish-fury')&&
+   !!capacities?.balances(actor).find(x=>x.key==='feat:orcish-fury')?.remaining;
+ }
+ function canOrcReply(s){
+  const t=s?.creatureTurns,p=s?.player;
+  return s?.orcishReply===s?.revision&&hasFeat(p,'orcish-fury')&&!!p?.hp&&!!t?.active&&t.order.includes('player')&&
+   !t.reactionsUsed?.includes('player')&&!t.surprised?.includes('player')&&
+   !p.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c));
  }
  function isBonusWeaponAttack(mode){return mode==='polearm-butt'||isGreatWeaponBonus(mode)||isHandBonus(mode);}
  function canGreatWeaponFollowup(actor,state){
@@ -154,6 +166,12 @@
  }
  function baseAttackProfile(actor,{attackMode,state}={}){
   if(actor?.activeAttackId==='dragon-claws'&&!sheet.dragonClawsExtended(actor))throw Error('DND_ATTACK_INVALID');
+  if(attackMode==='orcish-reaction'){
+   if(!sheet.valid(actor)||!canOrcReply(state))throw Error('DND_REACTION_UNAVAILABLE');
+   const w=actor.attacks.find(w=>w.id===actor.activeAttackId);
+   if(!w||w.natural||w.id==='unarmed'||arms?.fireAllowed(actor,w)===false)throw Error('DND_REACTION_UNAVAILABLE');
+   return sheet.attack(actor);
+  }
   if(attackMode==='throw-weapon'){
    const w=actor.attacks?.find(a=>a.id===actor.activeAttackId),range=arms?.throwRange(w);
    if(!sheet.valid(actor)||!arms?.managed(actor)||!range||!arms.canUse(actor,w))throw Error('DND_THROW_UNAVAILABLE');
@@ -242,7 +260,7 @@
   return {dice,roll,bonus,dc,success,legendaryUsed};
  }
  // One typed damage pipeline for encounter attacks, spells and explicit DM damage.
- function resolveDamage(target,packets,{critical=false,holyWater=false,sourceActor=null,random=Math.random,...properties}={}){
+ function resolveDamage(target,packets,{critical=false,holyWater=false,sourceActor=null,random=Math.random,chooseEndurance,...properties}={}){
   if(!validCombatant(target)&&!sheet.valid(target)||!Array.isArray(packets)||packets.length>100||!packets.every(p=>damageTypes.includes(p.type)&&integer(p.amount,0,1000000)))throw Error('DND_DAMAGE_INVALID');
   const next=JSON.parse(JSON.stringify(target)),types=[],damageBreakdown=[];let damage=0,healing=0;
   for(const packet of packets){
@@ -252,18 +270,33 @@
    damageBreakdown.push(event);
   }
   const pools=absorbDamage(next,damage);next.hp=pools.hp;next.temporaryHp=pools.temporaryHp;
-  const survival=traits?.afterDamage(next,target,{amount:damage,types,critical,holyWater},sides=>rollDie(sides,random))||null;
+  let survival=traits?.afterDamage(next,target,{amount:damage,types,critical,holyWater},sides=>rollDie(sides,random))||null;
+  if(damage&&target.hp>0&&next.hp===0&&damage-pools.absorbed-target.hp<target.maxHp&&sheet.valid(next)&&
+   capacities?.balances(next).some(x=>x.key==='race:relentless-endurance'&&x.remaining>0)&&chooseEndurance?.()===true){
+   const spent=capacities.spend(next,'race:relentless-endurance');
+   next.features=spent.features;next.hp=1;survival={id:'relentless-endurance',success:true};
+  }
+  const fearSave=afterFearDamage(next,damage,random);
   if(damage&&next.spellcasting?.concentration){
    // Dotes 2014: sólo en esta salvación provocada por daño, no en CON general.
    if(next.hp===0||!savingThrow(next,'con',Math.max(10,Math.floor(damage/2)),{
     advantage:hasFeat(next,'war-caster'),disadvantage:hasFeat(sourceActor,'mage-slayer'),random
    }).success)next.spellcasting.concentration=null;
   }
-  return {target:next,damage,healing,damageBreakdown,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival};
+  return {target:next,damage,healing,damageBreakdown,temporaryHpDamage:pools.absorbed,hpDamage:Math.max(0,target.hp-next.hp),survival,fearSave};
  }
  // Commit only fields produced by the resolver; saved actor metadata is never
  // assigned wholesale onto a live object (including user-controlled keys).
- function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;target.temporaryHp=next.temporaryHp;if(!sheet.dodgeEligible(target))delete target.dodging;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
+ function afterFearDamage(target,damage,random=Math.random){
+  if(!target.dragonFear||!damage)return null;
+  if(!target.hp){delete target.dragonFear;return null;}
+  const save=savingThrow(target,'wis',target.dragonFear.dc,{random});
+  if(save.success)delete target.dragonFear;
+  return save;
+ }
+ function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;
+  if(next.dragonFear)target.dragonFear=next.dragonFear;else delete target.dragonFear;
+  if(result.survival?.id==='relentless-endurance')target.features=next.features;target.temporaryHp=next.temporaryHp;if(!sheet.dodgeEligible(target))delete target.dodging;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
  // Dote de Tasha: consumibles de juego, separados de conjuros y de la munición general.
  const coinValues={pp:1000,gp:100,ep:50,sp:10,cp:1};
  function poisonBalance(state,now){
@@ -414,12 +447,16 @@
   const expected=piercerCritical(actor,profile,crit),extra=intent.dice.piercerCritical,reroll=intent.dice.piercerReroll;
   if(expected?!integer(extra,1,profile.damageDie):extra!==undefined)throw Error('DND_DICE_OUT_OF_RANGE');
   if(expected)rolled.push(extra);
+  const fury=intent.dice.orcFury;
+  if(fury!==undefined&&(!hit||!canOrcFury(actor,profile)||!integer(fury,1,profile.damageDie)))throw Error('DND_DICE_OUT_OF_RANGE');
+  if(fury!==undefined)rolled.push(fury);
   if(reroll!==undefined){
    if(!hit||!canRerollPiercer(actor,profile,state,actorKey)||!plain(reroll)||
     !integer(reroll.index,0,rolled.length-1)||!integer(reroll.face,1,profile.damageDie))throw Error('DND_DICE_OUT_OF_RANGE');
    rolled[reroll.index]=reroll.face;
   }
   const base=crit?damage.map(()=>profile.damageDie):[];
+  if(fury!==undefined&&crit)base.push(profile.damageDie);
   // El dado de Perforador nunca aumenta la parte base maximizada del crítico.
   const raw=hit?Math.max(0,[...base,...rolled].reduce((n,x)=>n+x,profile.damageBonus)):0;
   let amount=mitigateDamage(target,raw,profile.damageType,{attack:true,magical:profile.magical===true,
@@ -428,10 +465,10 @@
   if(pools)amount=pools.absorbed+pools.hpDamage;
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
    targetId:intent.target.id,hit,critical:hit&&crit,roll,total,armorClass:ac,
-   damageRolls:[...base,...rolled],...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
+   damageRolls:[...base,...rolled],...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,damage:amount,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
  return Object.freeze({id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
+  validCombatant,validTrainingTarget,rollDie,rollDamage,rollAttack,attackRollFlags,attackRollCount,rollHitDice,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,afterFearDamage,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

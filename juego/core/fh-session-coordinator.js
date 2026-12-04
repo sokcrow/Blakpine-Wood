@@ -155,7 +155,7 @@
        let action;
        try{action=copyDescription(intent);}catch{fail('DND_INTENT_INVALID');}
        if(!action||action.sessionId!==sessionId||action.rulesetId!=='dnd'||
-        action.action!=='attack'||action.attackMode!==undefined&&!['great-weapon-master','sharpshooter','polearm-butt','great-weapon-bonus','great-weapon-bonus-power','two-weapon','hand-crossbow-bonus','throw-offhand','throw-weapon'].includes(action.attackMode)||(action.attackMode!==undefined&&action.attackMode!=='great-weapon-master'&&action.actor?.kind!=='player')||typeof action.actionId!=='string'||!action.actionId.trim()||
+        action.action!=='attack'||action.attackMode!==undefined&&!['great-weapon-master','sharpshooter','polearm-butt','great-weapon-bonus','great-weapon-bonus-power','two-weapon','hand-crossbow-bonus','throw-offhand','throw-weapon','orcish-reaction'].includes(action.attackMode)||(action.attackMode!==undefined&&action.attackMode!=='great-weapon-master'&&action.actor?.kind!=='player')||typeof action.actionId!=='string'||!action.actionId.trim()||
         !Number.isSafeInteger(action.revision)||action.revision<0||
         !action.actor||!action.target||
         !['player','creature'].includes(action.actor.kind)||
@@ -212,9 +212,11 @@
          const savage=rulesAdapter.chooseSavageDamage(original,profile.damageDie,operation.chooseSavage,roll);
          if(savage)dice.savage=savage;
         }
+        if(landed&&rulesAdapter.canOrcFury?.(world.actor,profile)&&operation.chooseOrcFury?.()===true)
+         dice.orcFury=roll(profile.damageDie);
         if(typeof operation.choosePiercer==='function'&&landed&&
           rulesAdapter.canRerollPiercer?.(world.actor,profile,rules,actorKey)){
-         const rolled=[...(dice.savage?.useNew?dice.savage.rolled:original),...(dice.piercerCritical===undefined?[]:[dice.piercerCritical])];
+         const rolled=[...(dice.savage?.useNew?dice.savage.rolled:original),...(dice.piercerCritical===undefined?[]:[dice.piercerCritical]),...(dice.orcFury===undefined?[]:[dice.orcFury])];
          const index=rulesAdapter.choosePiercerDie(rolled,profile.damageDie,operation.choosePiercer);
          if(index!==null)
           dice.piercerReroll={index,face:roll(profile.damageDie)};
