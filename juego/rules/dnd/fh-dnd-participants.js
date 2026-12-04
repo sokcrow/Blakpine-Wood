@@ -105,17 +105,18 @@
  const shield=p=>has(p,'shield-master')&&p.features?.creation?.input?.shield===true&&
   !p.attacks.find(w=>w.id===p.activeAttackId)?.twoHanded;
  const kin=p=>p.features?.feats?.find(f=>f.id==='telekinetic')?.spells?.find(s=>s.id==='mage-hand')?.ability;
- function maneuver(s,id,{mode,from,choice,skill='athletics',willing=false,canSee=()=>false,canMove=()=>false,random=Math.random}={}){
+ function maneuver(s,id,{mode,from,choice,pushFt,skill='athletics',willing=false,canSee=()=>false,canMove=()=>false,random=Math.random}={}){
   const actor=participant(s,id),to=actor?.mapParticipant.position,range=distance(from,to),p=s.player,k=kin(p);
-  const shieldShove=mode==='shield',allowed=shieldShove?5:30;
-  if(!B.validState(s)||!actor?.hp||range<=1e-8||range>allowed+1e-8||!canFight(p)||!['shield','telekinetic'].includes(mode)||
+  const brute=mode==='shield'||mode==='charger',charge=mode==='charger',allowed=brute?5:30;
+  if(!B.validState(s)||!actor?.hp||range<=1e-8||range>allowed+1e-8||!canFight(p)||!['shield','telekinetic','charger'].includes(mode)||
    !canSee(from,to)||s.creatureTurns&&!B.bonusActionAvailable(s,'player')||
-   (shieldShove?(!shield(p)||!s.creatureTurns?.playerAttacked||!['knock','away'].includes(choice)||
+   (brute?((charge?!B.chargerReady(p,s):!shield(p)||!s.creatureTurns?.playerAttacked)||!['knock','away'].includes(choice)||
+    pushFt!==undefined&&!(charge&&B.chargeRun(s)&&pushFt===10||pushFt===5)||
     !['athletics','acrobatics'].includes(skill)||sizes.indexOf(String(D.monsters[actor.bestiaryId]?.size).toLowerCase())>sizes.indexOf(sizeOfPlayer(p))+1):
     (!['int','wis','cha'].includes(k)||!['toward','away'].includes(choice))))fail('DND_SHOVE');
   const n=JSON.parse(JSON.stringify(s)),mover=n.actors[id],t=n.creatureTurns;
   let total=null,opposing=null,success=false;
-  if(shieldShove){
+  if(brute){
    const roll=S.rollD20({...S.testFlags(p,'skill','athletics'),random});
    total=roll.roll+S.bonus(p,'skill','athletics');
    if(!canFight(actor))success=true;
@@ -129,18 +130,18 @@
    const save=willing?null:B.savingThrow(mover,'str',opposing,{random});
    total=save?save.roll+save.bonus:null;success=!save||!save.success;
   }
-  let moved=false,prone=false;
+  let moved=false,prone=false,pushed=0;
   if(success){
    if(choice==='knock'){
     if(!mover.conditionImmunities?.includes('prone')){mover.conditions=[...new Set([...(mover.conditions||[]),'prone'])];prone=true;}
    }else{
-    const factor=(choice==='away'?1:-1)*5/range,target={floor:to.floor,x:to.x+(to.x-from.x)*factor,z:to.z+(to.z-from.z)*factor};
-    if(canMove(to,target)===true){mover.mapParticipant.position=target;moved=true;}
+    const factor=(choice==='away'?1:-1)*(pushFt||5)/range,target={floor:to.floor,x:to.x+(to.x-from.x)*factor,z:to.z+(to.z-from.z)*factor};
+    if(canMove(to,target)===true){mover.mapParticipant.position=target;moved=true;pushed=pushFt||5;}
    }
   }
   if(t)t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
   B.breakFade(n.player);n.revision++;
-  return {state:n,total,opposing,success,moved,prone};
+  return {state:n,total,opposing,success,moved,prone,pushed};
  }
  function stand(s,id){
   const actor=participant(s,id),t=s.creatureTurns,cost=B.movementSpeed(actor)/2;

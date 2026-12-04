@@ -95,6 +95,7 @@
   let practiceMarker=null;
   const practiceActor=()=>state.actors?.[practiceId]?.opportunityPractice?state.actors[practiceId]:null;
   const participants=participantMap?globalThis.FHDndParticipants:null;
+  const motion=participants?globalThis.FHDndMovementFeats:null;
   const mapActor=id=>participants?.participant(state,id);
   const creatureFor=id=>id===practiceId?practiceActor():mapActor(id);
   const mapIds=()=>participants?.ids(state)||[];
@@ -368,7 +369,7 @@
      targetFeedback.update(id&&canTarget(id,player(),activeMeleeReach())?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
     return;
    }
-   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();hud.healerPanel?.update();hud.shovePanel?.update();hud.expeditionPanel?.update();hud.armsPanel?.update();hud.ancestryPanel?.update();
+   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();hud.healerPanel?.update();hud.shovePanel?.update();hud.expeditionPanel?.update();hud.armsPanel?.update();hud.ancestryPanel?.update();hud.motionPanel?.update();
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
    hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'')+(state.creatureTurns?.surprised?.includes('player')?' · Sorprendido':'')+
@@ -474,6 +475,7 @@
    hud.greatWeaponBonus.hidden=!greatWeaponReady;hud.greatWeaponBonus.style.display=greatWeaponReady?'':'none';
    hud.greatWeaponBonus.disabled=closed||!reachable||!greatWeaponReady;
    const distance=reachFt===null||reachable||!id?null:targetDistance(id,p);
+   hud.motionPanel?.update();
    hud.targetInfo.textContent=reachFt!==null&&typeof distance==='number'&&distance>reachFt+1e-8?'Fuera de alcance ('+reachFt+' ft)':targetInfo(id)?.text||'';
   }
   function show(result){
@@ -492,6 +494,9 @@
    arms?.expend(p,usedWeapon);
    let poison=null;
    if(result.orcFuryUsed)p.features=capacities.spend(p,'feat:orcish-fury').features;
+   if(mapActor(id)&&usedWeapon&&!sheet.rangedAttack(usedWeapon)&&!['throw-weapon','throw-offhand'].includes(intent.attackMode))
+    motion?.protect(state,id,true);
+   motion?.resetStraight(state);
    if(target.type==='training_dummy'){
     if(result.defeated!==false)throw Error('DND_APPLY_INVALID');
     // El puerto es el único escritor del Dummy; nunca descontar PG ni invocar defeat().
@@ -608,6 +613,7 @@
   }
   function canPlayerWeapon(followup){
    const p=state.player,w=p.attacks.find(a=>a.id===p.activeAttackId),t=state.creatureTurns;
+   if(followup==='charger-hit')return combat.chargerReady(p,state)&&!!w&&!sheet.rangedAttack(w)&&arms?.canUse(p,w)!==false;
    if(followup==='orcish-reaction')return combat.canOrcReply(state)&&arms?.fireAllowed(p,w)!==false;
    if(isHandFollowup(followup))return !!combat.handBonusWeapon(p,state,followup);
    if(arms?.fireAllowed(p,w)===false)return false;
@@ -631,7 +637,7 @@
    const target=candidate.map(value=>readTarget(value.id)).find(value=>value&&canTarget(value.id,p,reachFt));
    if(!target){notice(t?.empty||'',1500);return null;}
    const targetIdChosen=target.id;selectedTargetId=targetIdChosen;
-   const mode=()=>isHandFollowup(followup)||followup==='throw-weapon'||followup==='orcish-reaction'?followup:followup==='polearm'?'polearm-butt':followup==='great-weapon'?
+   const mode=()=>isHandFollowup(followup)||followup==='throw-weapon'||followup==='orcish-reaction'||followup==='charger-hit'?followup:followup==='polearm'?'polearm-butt':followup==='great-weapon'?
     (selectedAttackMode()==='great-weapon-master'?'great-weapon-bonus-power':'great-weapon-bonus'):selectedAttackMode();
    const attackMode=mode();
    const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),...(attackMode?{attackMode}:{}),
@@ -794,6 +800,98 @@
     state.player.spellcasting.concentration=null;state.revision++;try{save();}catch{}
    }
   }
+  let currentWalk=[];
+  function trackWalk(a,b){
+   if(!motion?.record(state,a,b))return;
+   const last=currentWalk.at(-1);
+   if(last){
+    const x=last.to.x-last.from.x,z=last.to.z-last.from.z,dx=b.x-a.x,dz=b.z-a.z;
+    if(Math.abs(x*dz-z*dx)<1e-8&&x*dx+z*dz>0){last.to=b;return;}
+   }
+   currentWalk.push({from:a,to:b});
+  }
+  function finishWalk(from,to){
+   const route=currentWalk;currentWalk=[];
+   if(!motion||!motion.enabled(state)||!state.creatureTurns||!route.length)return;
+   const seen=(actor,a,b)=>!actor.conditions?.includes('blinded')&&
+    (!combat.invisible(state.player)||bestiary.seesInvisible(actor,participants.distance(a,b)))&&practiceMap.canTraverse(a,b,'attack');
+   const departed=route.flatMap(step=>motion.departures(state,step.from,step.to,simpleMapStrikes,seen)),done=new Set();
+   if(state.creatureTurns.playerDisengaged)return;
+   for(const item of departed){
+    const actor=mapActor(item.id);
+    if(done.has(item.id)||!actor?.hp||!state.player.hp||!seen(actor,actor.mapParticipant.position,item.at))continue;
+    done.add(item.id);
+    if(doc?.defaultView?.confirm?.(creatureLabel(actor)+' puede gastar su reacción al salir de su alcance. ¿Ataque de oportunidad?')!==true)continue;
+    try{
+     const p=actor.mapParticipant.position,distanceFt=participants.distance(p,item.at),visible=!state.player.conditions?.includes('blinded')&&!combat.invisible(actor);
+     const n=bestiary.departureStrike(state,{actorId:item.id,actionId:item.action.id,id:sessionId+':departure:'+(++sequence),revision:state.revision,
+      context:{melee:true,distanceFt,targetSeesAttacker:visible,unseenAttacker:!visible,fearSourceVisible:!!actor.dragonFear&&canSeeFearSource(actor)}},
+      {confirmed:true,random,chooseEndurance,chooseFade,now:readMinute(),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
+     if(!n.player.hp)teleportWorld.move(item.at);
+     const result=commitCreature(n).lastEncounterAction;
+     if(result.survival?.id==='relentless-endurance')offerOrcReply();
+     notice(creatureLabel(actor)+(result.hit?' hizo '+result.damage+' PG de oportunidad.':' falló su oportunidad.'),2400);
+    }catch{}
+   }
+  }
+  function mountMovement(host){
+   if(!motion||!teleportWorld?.walkFeet)return null;
+   const el=(tag,txt)=>{const n=doc.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
+   const panel=el('details'),info=el('p',''),result=el('p',''),buttons=[];panel.className='dnd-sheet-details dnd-tactical-movement';
+   result.setAttribute('role','status');
+   panel.append(el('summary','Movimiento táctico · DM'),info,
+    el('p','Puedes caminar con los controles normales o dar pasos de hasta 5 ft en el plano. El DM marca las casillas de terreno difícil. Correr usa una acción.'));
+   const button=(label,run)=>{
+    const b=el('button',label);b.type='button';b.onclick=()=>{try{const t=run();if(t)result.textContent=t;}catch{result.textContent='No se aplicó. Revisa turno, movimiento y alcance.';}};
+    panel.append(b);return b;
+   };
+   const dash=button('Correr (acción)',()=>{commitCreature(motion.dash(state));return 'Correr amplió el movimiento de este turno.';});
+   const disengage=button('Destrabarse (acción)',()=>{
+    if(!bestiary.ownActionAvailable(state,'player'))throw Error();
+    const n=JSON.parse(JSON.stringify(state));n.creatureTurns.actionsUsed=[...(n.creatureTurns.actionsUsed||[]),'player'];
+    n.creatureTurns.playerDisengaged=true;motion.resetStraight(n);n.revision++;commitCreature(n);return 'Tus pasos no provocan oportunidades este turno.';
+   });
+   const ground=button('Marcar o quitar terreno difícil en mi casilla',()=>{
+    const p=player();if(p.inactive||p.sleeping||p.inElevator)throw Error();
+    const n=commitCreature(motion.changeGround(state,p,true));return motion.rough(n,p)?'Casilla marcada como terreno difícil.':'Casilla sin terreno difícil.';
+   });
+   for(const [label,x,z] of [['derecha',5,0],['izquierda',-5,0],['arriba',0,-5],['abajo',0,5]])
+    buttons.push(button('Caminar hasta 5 ft: '+label,()=>{
+     if(!motion.enabled(state)||!motion.own(state))throw Error();
+     const moved=teleportWorld.walkFeet(x,z);
+     if(!moved)throw Error();try{save();}catch{}updateHud();return 'Avanzaste '+(Math.round(moved/.3048*100)/100)+' ft.';
+    }));
+   const charger=state.player.features?.feats?.some(f=>f.id==='charger'),moves=[];
+   if(charger){
+    const hit=button('Atacar de Cargador (acción adicional)',()=>playerAttack(hud.select.value||undefined,'charger-hit')&&'Ataque de Cargador resuelto.');
+    const defense=el('select');
+    for(const [id,label]of [['athletics','Atletismo'],['acrobatics','Acrobacias']]){const o=el('option',label);o.value=id;defense.append(o);}
+    const field=el('label');field.className='dnd-field';defense.setAttribute('aria-label','Defensa contra empujón de Cargador');field.append(el('span','Defensa de la criatura'),defense);panel.append(field);
+    const shove=(choice,feet)=>{
+     const id=hud.select.value,from=player();
+     const r=participants.maneuver(state,id,{mode:'charger',choice,pushFt:feet,skill:defense.value,from,random,
+      canSee:(a,b)=>practiceMap.canTraverse(a,b,'touch'),canMove:(a,b)=>!mapPositionOccupied(id,b,a)&&practiceMap.canTraverse(a,b,'forced')});
+     commitCreature(r.state);return r.prone?'La criatura queda Derribada.':r.moved?'Empujaste '+r.pushed+' ft sin provocar oportunidad.':'La criatura no cambia de posición.';
+    };
+    moves.push({b:hit,kind:'hit'},{b:button('Derribar con Cargador (acción adicional)',()=>shove('knock')),kind:'shove'},
+     {b:button('Empujar 5 ft con Cargador (acción adicional)',()=>shove('away',5)),kind:'shove'},
+     {b:button('Empujar 10 ft con Cargador (acción adicional)',()=>shove('away',10)),kind:'long'});
+   }
+   panel.append(result);host.append(panel);
+   return {update(){
+    const p=player(),r=motion.budget(state),active=motion.enabled(state)&&motion.own(state),live=!!state.creatureTurns;
+    info.textContent=(live?'Movimiento: '+(Math.round(r.used*100)/100)+' de '+r.limit+' ft gastados. ':'')+
+     (motion.rough(state,p)?'Estás en terreno difícil. ':'')+
+     (charger&&state.creatureTurns?.dashAction?'Tramo recto tras Correr: '+Math.round(r.straight*100)/100+' ft.':'')+
+     (state.creatureTurns?.mobileProtected?.length?' Móvil evita oportunidades de '+state.creatureTurns.mobileProtected.length+' criatura(s) atacada(s).':'');
+    dash.disabled=!active||!bestiary.ownActionAvailable(state,'player')||r.limit<=0;
+    disengage.disabled=!active||!bestiary.ownActionAvailable(state,'player');
+    for(const b of buttons)b.disabled=!active||r.left<=1e-7;
+    const id=hud?.select.value,ready=combat.chargerReady(state.player,state);
+    for(const {b,kind}of moves)b.disabled=!ready||!id||(kind==='hit'?!canPlayerWeapon('charger-hit')||!canTarget(id,p,activeMeleeReach()):
+      !mapActor(id)||!canTarget(id,p,5)||kind==='long'&&!combat.chargeRun(state));
+   }};
+  }
   function mountAncestry(host){
    const A=globalThis.FHDndAncestryCombat,b=state.player.features?.race?.breath;
    if(!A||!b||!participants||!time)return null;
@@ -914,7 +1012,7 @@
      canSee:(a,b)=>mode==='shield'?practiceMap?.canTraverse(a,b,'touch')===true:teleportWorld.canSee(a,b),
      canMove:(a,b)=>Math.hypot(source.x-b.x,source.z-b.z)>=.62&&!mapPositionOccupied(id,b,a)&&practiceMap?.canTraverse(a,b,'forced')===true
     });
-    commitCreature(plan.state);time.action();
+    motion?.protect(plan.state,id,mode==='shield');motion?.resetStraight(plan.state);commitCreature(plan.state);time.action();
     const score=mode==='telekinetic'?(willing?'El blanco falla voluntariamente. ':'FUE '+plan.total+' contra CD '+plan.opposing+'. '):
      (plan.opposing===null?'':'Atletismo '+plan.total+' contra '+plan.opposing+'. ');
     return score+(plan.prone?'La criatura queda Derribada.':plan.moved?'La criatura se movió 5 ft, sin provocar oportunidad.':plan.success?'La criatura no cambió de posición.':'La criatura resiste.');
@@ -1505,7 +1603,9 @@
     function tryHold(mode){
      try{
       if(!canTarget(hud.select.value,readPlayer(),5))throw Error();
-      const resolved=commitCreature(participants.attempt(state,{targetId:hud.select.value,position:readPlayer(),mode,freeHand:free.checked,opponentSkill:oppose.value,fearSourceVisible:canSeeFearSource(mapActor(hud.select.value)),random})).lastMapGrapple;
+      const plan=participants.attempt(state,{targetId:hud.select.value,position:readPlayer(),mode,freeHand:free.checked,opponentSkill:oppose.value,fearSourceVisible:canSeeFearSource(mapActor(hud.select.value)),random});
+      motion?.protect(plan,hud.select.value,true);motion?.resetStraight(plan);
+      const resolved=commitCreature(plan).lastMapGrapple;
       const scores=resolved.player?'Atletismo '+resolved.player.total+' contra '+resolved.opponent.total+'. ':'La criatura no puede oponerse. ';
       result.textContent=scores+(resolved.success?(mode==='pin'?'Ambos quedan Apresados.':'La criatura queda Agarrada.'):'No cambió el agarre.');
      }catch{result.textContent='Necesitas una criatura válida, en alcance y una acción disponible. Confirma una mano libre para agarrar.';}
@@ -1605,10 +1705,12 @@
    }
    globalThis.FHDndSceneFeats?.mount({document:doc,host:sidebar,readActor:()=>state.player,authorId:playerId,random});
    globalThis.FHDndCiphers?.mount({document:doc,host:sidebar,actor:state.player,authorId:playerId,random});
-   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,readMinute,spellAttackContext})||(()=>{});
+   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{const spell=globalThis.FHDndSpellActions?.attackRange(next.player,next.lastSpell?.spellId);
+    if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
+    motion?.resetStraight(next);Object.assign(state,next);save();if(next.lastSpell?.ritual)time?.wait(10);else if(['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,readMinute,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
-   const expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar);
+   const expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar),motionPanel=mountMovement(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
     const glossary=make('details','dnd-glossary');glossary.append(make('summary','',glossaryText.glossary));
@@ -1630,13 +1732,15 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,handFollowups,grapple,claws,fey,feyBalance,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,handFollowups,grapple,claws,fey,feyBalance,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
    tick(){if(!closed){expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();syncMapGrapple();updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
-   canMove:()=>!closed&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player'),occupied,
+   walkFraction:(a,b)=>motion?.fraction(state,a,b)??1,walkStep:trackWalk,walkFinish:finishWalk,
+   canMove:()=>!closed&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&
+    (!state.creatureTurns||!motion?.enabled(state)||motion.own(state)&&motion.budget(state).left>1e-7),occupied,
    canReact:id=>!closed&&bestiary.canReact(state,id),
    endEncounter:()=>commitCreature(bestiary.endEncounter(state,{id:sessionId+':end-encounter:'+(++sequence),revision:state.revision})),
    spendReaction:(actorId,id)=>commitCreature(bestiary.spendReaction(state,{actorId,id:id||sessionId+':reaction:'+(++sequence),revision:state.revision})),
