@@ -4,7 +4,7 @@ const {input}=require('./dnd-progression.test.cjs');
 const map=require('../forest-horror/maps/DEMO_DnD_Iluminacion.json');
 const base=process.argv[2]||'http://127.0.0.1:8917/';
 (async()=>{
- const mobile=!!process.env.DND_TEST_MOBILE,armor=process.argv[3]==='armor';
+ const mobile=!!process.env.DND_TEST_MOBILE,armor=process.argv[3]==='armor',warlock=process.argv[3]==='warlock',poly=process.argv[3]==='poly';
  const browser=await chromium.launch({executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-gpu-sandbox','--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader',...(base.startsWith('https:')&&process.env.HTTPS_PROXY?['--proxy-server='+process.env.HTTPS_PROXY]:[])]});
  try{
   {
@@ -24,10 +24,10 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const b=input('wizard',8);b.name='Adepto sobrenatural y Alta magia drow';
-   b.speciesId='elf';b.subraceId='drow';b.raceChoices.languages=[];b.raceSkillReplacements=['stealth'];
-   b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:armor?'armor-of-shadows':'eldritch-sight'}}};
-   b.progression.advancements[8]={kind:'feat',feat:{id:'drow-high-magic'}};
+   const b=input(warlock||poly?'warlock':'wizard',warlock?4:8);b.name='Adepto sobrenatural y Alta magia drow';
+   if(!warlock&&!poly){b.speciesId='elf';b.subraceId='drow';b.raceChoices.languages=[];b.raceSkillReplacements=['stealth'];
+    b.progression.advancements[8]={kind:'feat',feat:{id:'drow-high-magic'}};}
+   b.progression.advancements[poly?8:4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:poly?'sculptor-of-flesh':warlock?'thief-of-five-fates':armor?'armor-of-shadows':'eldritch-sight'}}};
    const FH_TEST_BLESS=await page.evaluate(({b,map})=>{
     const p=FHDndCreatorModel.create(b,FH_DND_RULES_TEXT).character;
     FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
@@ -76,6 +76,37 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    const magic=frame.locator('.dnd-scene-magic');await open(magic);
    const target=magic.getByLabel('Participante o blanco',{exact:true}),spell=magic.getByLabel('Conjuro de dote',{exact:true});
    await target.selectOption('map-creature-1');
+   if(poly){
+    const wolfOption=await body.evaluate(()=>Object.values(FHDndContent2014.monsters).filter(m=>m.type==='beast'&&m.cr<=FHDndContent2014.monsters.goblin.cr).findIndex(m=>m.id==='wolf')+1);
+    assert.ok(wolfOption>0);
+    await click(magic.getByLabel('Confirmo los componentes requeridos',{exact:true}));
+    await spell.selectOption('feat:eldritch-adept|polymorph');
+    dialogQueue.push(''+wolfOption,true,true);await click(button('Lanzar magia de dote'));
+    let n=await dnd();
+    assert.equal(n.actors['map-creature-1'].bestiaryId,'wolf',JSON.stringify({last:n.lastSpell,events,note:await magic.getByRole('status').textContent()}));
+    assert.equal(n.actors['map-creature-1'].mapParticipant.relation,'ally');
+    assert.equal(n.actors['map-creature-1'].maxHp,11);
+    const end=await body.evaluate(()=>FH_DND_BESTIARY_TEXT.endConcentration);
+    await click(button(end));n=await dnd();
+    assert.equal(n.actors['map-creature-1'].bestiaryId,'goblin');
+    assert.equal(n.actors['map-creature-1'].hp,7);
+    console.log('Polimorfar en participante real y restauración al terminar concentración OK',mobile?'844x390':'1280x720');
+    return;
+   }
+   if(warlock){
+    await click(magic.getByLabel('Confirmo los componentes requeridos',{exact:true}));
+    await spell.selectOption('feat:eldritch-adept|bane');
+    dialogQueue.push('2');await rolls([0]);await click(button('Lanzar magia de dote'));
+    const after=await dnd(),slots=after.player.features.capacityUses;
+    assert.equal(after.lastSpell.scene.slotSpent,'class:slot:2',JSON.stringify({last:after.lastSpell,events,note:await magic.getByRole('status').textContent()}));
+    assert.equal(slots['feat:eldritch-adept:bane'],1);assert.equal(slots['class:slot:2'],1);
+    assert.ok(after.actors['map-creature-1'].warlockEffects.bane);
+    await click(button('Lanzar magia de dote'));
+    assert.match(await magic.getByRole('status').textContent(),/espacio del Pacto/);
+    assert.equal((await dnd()).player.features.capacityUses['class:slot:2'],1);
+    console.log('Perdición: salvación, espacio de Pacto, uso diario y segundo intento bloqueado OK',mobile?'844x390':'1280x720');
+    return;
+   }
    dialogQueue.push(FH_TEST_BLESS,'3');await click(button('Registrar fuente mágica (DM)'));
    dialogQueue.push('Runa permanente','');await click(button('Registrar fuente mágica (DM)'));
    await click(magic.getByLabel('Confirmo los componentes requeridos',{exact:true}));

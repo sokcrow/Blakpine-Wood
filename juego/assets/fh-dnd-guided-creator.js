@@ -291,11 +291,21 @@
       if(definition.invocation){
        const list=(at)=>F.invocationOptions(state.classId,at,state.progression?.choices);
        const label=id=>FT.invocations[id]||CT.invocationNames[id]||id;
+       let effective=choices.invocation,book=choices;
        if(editing&&P.level(state)>editing.sheet.level&&gainedAt<=editing.sheet.level){
         const options=state.progression.choices,active=editing.sheet.features.feats?.find(f=>f.id==='eldritch-adept')?.invocation||choices.invocation;
         main.append(node('p','dnd-creator-hint','Al subir de nivel puedes conservar o sustituir esta invocación. Los requisitos de las invocaciones restringidas se aplican al brujo.'));
         select(prefix+'Invocación al subir de nivel',list(P.level(state)).map(id=>[id,label(id)]),options.adeptInvocation||active,id=>options.adeptInvocation=id);
+        effective=options.adeptInvocation||active;
+        if(options.adeptInvocation==='book-of-ancient-secrets'){
+         options.adeptRituals=options.adeptRituals||[];book={rituals:options.adeptRituals};
+        }
        }else select(prefix+FT.invocation,[['',T.noSelection],...list(gainedAt).map(id=>[id,label(id)])],choices.invocation,id=>choices.invocation=id);
+       if(effective==='book-of-ancient-secrets'){
+        book.rituals=book.rituals||[];
+        const rituals=Object.values(DATA.spells).filter(s=>s.level===1&&s.ritual);
+        for(let i=0;i<2;i++)select(prefix+'Ritual del Libro de secretos '+(i+1),[['',T.noSelection],...rituals.filter(r=>!book.rituals.some((id,n)=>n!==i&&id===r.id)).map(r=>[r.id,spellName(r.id)])],book.rituals[i],id=>book.rituals[i]=id);
+       }
       }
       if(definition.element){const element=select(prefix+FT.element,[['',T.noSelection],...['acid','cold','fire','lightning','thunder'].map(id=>[id,U.damageTypes[id]])],choices.element,id=>choices.element=id);root.FHDndDamageUI?.selected(element,undefined,U.damageTypes);}
       if(definition.languageCount){choices.languages=choices.languages||[];const known=[...origin.languages,...state.raceChoices.languages,...state.backgroundChoices.languages];for(let i=0;i<definition.languageCount;i++)select(prefix+FT.language+' '+(i+1),[['',T.noSelection],...A.languages.filter(id=>!known.includes(id)&&!['gith','aquan'].includes(id)&&!choices.languages.some((v,n)=>n!==i&&v===id)).map(id=>[id,U.languageNames[id]])],choices.languages[i],id=>choices.languages[i]=id);}
@@ -341,6 +351,7 @@
       if(state.classId==='warlock'){
        if(l>=3)select(CT.pact,[['',T.noSelection],...Object.entries(CT.pacts)],c.pact,id=>{c.pact=id;c.invocations=[];});
        const allowed=P.invocations(l,c),count=P.row('warlock',l).specific.invocations_known||0;
+       if(c.invocations?.length>count)c.invocations=c.invocations.slice(0,count);
        for(let i=0;i<count;i++)select(CT.invocations+' '+(i+1),[['',T.noSelection],...allowed.map(id=>[id,CT.invocationNames[id]||FT.invocations[id]])],c.invocations?.[i],id=>{c.invocations=c.invocations||[];c.invocations[i]=id;});
        for(const n of [6,7,8,9])if(l>=2*n-1)select(CT.arcanum+' · '+CT.level+' '+n,[['',T.noSelection],...P.spells('warlock',n).filter(s=>s.level===n).map(s=>[s.id,CT.spellNames[s.id]])],c.arcanum?.[n],id=>{c.arcanum=c.arcanum||{};c.arcanum[n]=id;});
       }

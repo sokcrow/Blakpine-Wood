@@ -62,8 +62,30 @@
  function invocationOptions(classId,level,choices={}){
   const extra=classId==='warlock'?Object.entries(D.features).filter(([key,f])=>f.parent==='eldritch-invocations'&&f.prerequisites.every(r=>
    r.type==='level'?level>=r.level:r.type==='spell'?(choices.cantrips||[]).includes(r.spell.split('/').at(-1)):
-   r.type==='feature'?level>=3&&r.feature.endsWith('pact-of-the-'+choices.pact):false)).map(([id])=>id.replace('eldritch-invocation-','')):[];
+   r.type==='feature'?level>=3&&r.feature.endsWith('pact-of-the-'+choices.pact):false)).map(([id])=>id.replace('eldritch-invocation-','').replace('eyes-of-the-rune-keeper','eyes-of-rune-keeper')):[];
   return [...new Set([...invocations,'thief-of-five-fates',...extra])].filter(id=>classId!=='warlock'||!choices.invocations?.includes(id));
+ }
+ // Invocaciones del Manual 2014. El uso diario y el espacio del Pacto son dos recursos distintos.
+ const warlockSpells=freeze({
+  'thief-of-five-fates':{id:'bane',pact:true},
+  'mire-the-mind':{id:'slow',pact:true},
+  'sign-of-ill-omen':{id:'bestow-curse',pact:true},
+  'bewitching-whispers':{id:'compulsion',pact:true},
+  'dreadful-word':{id:'confusion',pact:true},
+  'sculptor-of-flesh':{id:'polymorph',pact:true},
+  'minions-of-chaos':{id:'conjure-elemental',pact:true},
+  'ascendant-step':{id:'levitate',self:true,noMaterial:true},
+  'otherworldly-leap':{id:'jump',self:true,noMaterial:true},
+  'whispers-of-the-grave':{id:'speak-with-dead'},
+  'chains-of-carceri':{id:'hold-monster',limitedTarget:true,noMaterial:true},
+  'master-of-myriad-forms':{id:'alter-self'},
+  'visions-of-distant-realms':{id:'arcane-eye'}
+ });
+ function restrictedSpell(id){
+  const m=Object.hasOwn(warlockSpells,id)?warlockSpells[id]:null,def=m&&D.spells[m.id];
+  if(!def)return null;
+  return {id:m.id,spellLevel:def.level,ability:'cha',uses:m.pact?1:null,recovery:m.pact?'long-rest':null,slotCasting:false,
+   pactRequired:m.pact===true,selfOnly:m.self===true,ignoreMaterial:m.noMaterial===true,perTarget:m.limitedTarget===true,warlockInvocation:id,resolution:'mixed'};
  }
  const spellcasters=['bard','cleric','druid','sorcerer','warlock','wizard','artificer'];
  function eligible(id,{race,classId,level=1,scores={},armor=[],hasSpellcasting=false}={}){
@@ -112,11 +134,16 @@
   }
   if(d.maneuvers){if(!Array.isArray(c.maneuvers)||c.maneuvers.length!==2||new Set(c.maneuvers).size!==2||!c.maneuvers.every(id=>maneuvers.includes(id)))fail('DND_FEAT_CHOICES');out.maneuvers=[...c.maneuvers];}
   if(d.style){out.style=choose(c.style,styles);if(c.style==='superior-technique'){out.maneuver=choose(c.maneuver,maneuvers);out.resource={uses:1,die:6,recovery:'short-or-long-rest'};}}
-  if(d.invocation){out.invocation=choose(c.invocation,invocationOptions(classId,level,context.invocationChoices));const granted={'armor-of-shadows':['mage-armor',1],'beast-speech':['speak-with-animals',1],'eldritch-sight':['detect-magic',1],'fiendish-vigor':['false-life',1],'mask-of-many-faces':['disguise-self',1],'misty-visions':['silent-image',1]}[out.invocation];if(granted)out.spells.push({id:granted[0],spellLevel:granted[1],ability:'cha',uses:null,recovery:null,slotCasting:false,selfOnly:['armor-of-shadows','fiendish-vigor'].includes(out.invocation),ignoreMaterial:true,resolution:'dm'});if(out.invocation==='beguiling-influence')out.skills.push(...['deception','persuasion'].filter(id=>!skills.includes(id)));if(out.invocation==='devils-sight')out.devilsSightFt=120;}
+  if(d.invocation){out.invocation=choose(c.invocation==='eyes-of-the-rune-keeper'?'eyes-of-rune-keeper':c.invocation,invocationOptions(classId,level,context.invocationChoices));const granted={'armor-of-shadows':['mage-armor',1],'beast-speech':['speak-with-animals',1],'eldritch-sight':['detect-magic',1],'fiendish-vigor':['false-life',1],'mask-of-many-faces':['disguise-self',1],'misty-visions':['silent-image',1]}[out.invocation];if(granted)out.spells.push({id:granted[0],spellLevel:granted[1],ability:'cha',uses:null,recovery:null,slotCasting:false,selfOnly:['armor-of-shadows','fiendish-vigor'].includes(out.invocation),ignoreMaterial:true,resolution:'dm'});if(out.invocation==='book-of-ancient-secrets'){
+   if(!Array.isArray(c.rituals)||c.rituals.length!==2||new Set(c.rituals).size!==2||
+    !c.rituals.every(id=>D.spells[id]?.ritual&&D.spells[id].level===1))fail('DND_FEAT_CHOICES');
+   for(const id of c.rituals)out.spells.push({id,spellLevel:1,ability:'cha',uses:null,recovery:null,slotCasting:false,ritualOnly:true,resolution:'dm'});
+  }
+  const restricted=restrictedSpell(out.invocation);if(restricted)out.spells.push(restricted);if(out.invocation==='beguiling-influence')out.skills.push(...['deception','persuasion'].filter(id=>!skills.includes(id)));if(out.invocation==='devils-sight')out.devilsSightFt=120;}
   if(d.metamagic){if(!Array.isArray(c.metamagic)||c.metamagic.length!==2||new Set(c.metamagic).size!==2||!c.metamagic.every(id=>metamagic.includes(id)))fail('DND_FEAT_CHOICES');out.metamagic=[...c.metamagic];out.resource={uses:2,recovery:'long-rest',restriction:'metamagic-only'};}
   if(d.resource)out.resource={...d.resource};
   if(d.naturalArmor)out.naturalArmor={...d.naturalArmor};if(d.naturalAttack)out.naturalAttack={...d.naturalAttack};
   return out;
  }
- return freeze({catalog,spellLists,cantripLists,styles,maneuvers,metamagic,invocations,invocationOptions,eligible,resolve});
+ return freeze({catalog,spellLists,cantripLists,styles,maneuvers,metamagic,invocations,invocationOptions,restrictedSpell,eligible,resolve});
 });

@@ -517,6 +517,7 @@
    if(closed)return;
    const t=globalThis.FH_DND_TEXT;
    const message=result.hit?t?.hit(result.roll,result.total,result.damage,result.critical):t?.miss(result.roll,result.total);
+   if(result.pactNecrotic)notice('Bebedor de vida: '+result.pactNecrotic+' PG necróticos.',2000);
    if(result.precision)notice('Ataque de precisión: +'+result.precision.face+' (total '+result.total+').',2000);
    if(targetFeedback)targetFeedback.present(result);
    else {if(message)notice(message,2400);rollUI?.show?.('',result);}
@@ -546,6 +547,7 @@
     const actor=creatureFor(id),pools=combat.absorbDamage(actor,result.damage);
     if(result.defeated!==(pools.hp===0)||result.hpDamage!==pools.hpDamage||result.temporaryHpDamage!==pools.absorbed)
      throw Error('DND_APPLY_INVALID');
+    if(actor.warlockEffects?.polymorph&&pools.hp===0)actor.warlockEffects.polymorph.overflow=Math.max(0,result.overkill||0);
     actor.hp=pools.hp;actor.temporaryHp=pools.temporaryHp;
     if(result.maneuver)resolveMartialHit(actor,id,result.maneuver,result);
     const fearSave=combat.afterFearDamage(actor,result.damage,random);
@@ -673,6 +675,9 @@
     (arms?.canAttackMore(p,t,w)===true||BCommands(p)&&t.playerAttacked&&(t.martialAttacks||0)<Math.max(1,p.features?.class?.extraAttack||1));
   }
   function playerAttack(targetId,followup){
+   const conf=state.creatureTurns?.warlockMotion;
+   if(conf?.id==='player'&&conf.kind==='random-melee'&&conf.targetId!==targetId){notice('Confusión obliga a atacar al blanco elegido por el dado.',2200);return null;}
+
    if(closed)return null;
    if(!followup&&state.player.activeAttackId==='dart'&&combat.hasStyle(state.player,'thrown-weapon-fighting'))followup='throw-weapon';
    const p=player(),t=globalThis.FH_DND_TEXT;
@@ -790,7 +795,13 @@
    return sources[n-1]?.key??null;
   }
   const chooseWeaponReroll=({face,index,sides})=>doc.defaultView?.confirm?.('Combate con armas a dos manos: dado '+(index+1)+' de '+sides+' caras sacó '+face+'. ¿Repetirlo y usar el nuevo?')===true;
-  function commitCreature(next){if(closed)throw Error('DND_ENGINE_CLOSED');combat.syncSpellVeil(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}
+  function commitCreature(next){if(closed)throw Error('DND_ENGINE_CLOSED');
+   if(state.player.warlockShroud&&next.player.warlockShroud){
+    const t=state.creatureTurns,n=next.creatureTurns;
+    if(state.lastSpell?.id!==next.lastSpell?.id||(!t?.actionsUsed?.includes('player')&&n?.actionsUsed?.includes('player'))||
+       (!t?.reactionsUsed?.includes('player')&&n?.reactionsUsed?.includes('player')))delete next.player.warlockShroud;
+   }
+   combat.syncSpellVeil(next,readMinute());globalThis.FHDndSpellActions?.syncWarlockEffects(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}
   function chooseLuck(info){
    const view=doc?.defaultView,dice=info.dice.join(' / ');
    if(info.phase==='race')return view?.confirm?.('Suerte de mediano ('+info.kind+'): '+dice+'. ¿Repetir un 1 natural? Debes conservar el nuevo dado.')===true;
@@ -879,7 +890,22 @@
     const result=combat.resolveDamage(actor,[{type:'bludgeoning',amount:combat.rollDie(4,random)}],{sourceActor:next.player,random});
     combat.copyDamageResult(actor,result);notice(creatureLabel(actor)+': '+result.damage+' PG contundentes por el agarre.',2300);
    }
-  }commitCreature(next);if(advanceClock&&time&&next.creatureTurns.round>round){if(time.view().mode==='rounds')time.endRound();else time.action();save();updateHud();}return state;}
+  }
+  const order=next.creatureTurns,conf=order.warlockMotion,actorId=order.order[order.at];
+  if(request.phase==='start'&&conf?.kind==='random-melee'){
+   const source=actorId==='player'?player():mapActor(actorId)?.mapParticipant.position;
+   const candidates=['player',...mapIds()].filter(id=>id!==actorId&&(id==='player'?next.player.hp:next.actors[id]?.hp)>0).filter(id=>{
+    const at=id==='player'?player():mapActor(id)?.mapParticipant.position;
+    return source&&at&&participants.distance(source,at)<=5+1e-8&&practiceMap.canTraverse(source,at,'attack');
+   });
+   if(candidates.length)conf.targetId=candidates[combat.rollDie(candidates.length===1?2:candidates.length,random)%candidates.length];
+   else {order.actionsUsed=[...new Set([...(order.actionsUsed||[]),actorId])];conf.kind='none';}
+  }
+  if(next.lastWarlockTurn?.kind==='repeat'&&next.lastWarlockTurn.events?.length){
+   const labels=globalThis.FH_DND_CONTENT_TEXT?.spellNames||{};
+   notice(next.lastWarlockTurn.events.map(e=>(labels[e.spell]||e.spell)+': '+(e.ended?'termina':'continúa')+' ('+e.total+' contra CD '+e.dc+')').join(' · '),3000);
+  }
+  commitCreature(next);if(advanceClock&&time&&next.creatureTurns.round>round){if(time.view().mode==='rounds')time.endRound();else time.action();save();updateHud();}return state;}
   function updatePractice(){
    const actor=practiceActor(),pos=actor?.opportunityPractice.position,key=pos||null;
    if(key!==practiceMarker){practiceMap?.render(pos||null);practiceMarker=key;}
@@ -981,6 +1007,7 @@
   }
   let currentWalk=[];
   function trackWalk(a,b){
+   if(state.player.warlockShroud&&a&&b&&(a.x!==b.x||a.z!==b.z||a.floor!==b.floor)){delete state.player.warlockShroud;state.revision++;try{save();}catch{}}
    if(state.player.hiddenFrom&&!hideTile(b)){combat.reveal(state.player);state.revision++;}
    if(!motion?.record(state,a,b))return;
    const last=currentWalk.at(-1);
@@ -1936,7 +1963,8 @@
    if(minutes>0)time.wait(minutes);
   }
   function expireWoodMagic(){
-   const now=readMinute();let changed=globalThis.FHDndSpellActions?.expireInvocations(state,now)===true;
+   const now=readMinute(),M=globalThis.FHDndSpellActions;let changed=M?.expireInvocations(state,now)===true;
+   if(M?.syncWarlockEffects(state,now))changed=true;
    for(const actor of [state.player,...Object.values(state.actors)])if(actor.longstride&&actor.longstride.expires<=now){delete actor.longstride;changed=true;}
    const c=state.player.spellcasting?.concentration;
    if(['pass-without-trace','detect-magic','levitate'].includes(c?.spellId)&&c.expires<=now){state.player.spellcasting.concentration=null;changed=true;}
@@ -1965,10 +1993,100 @@
    const selected=()=>grants.find(g=>g.origin+'|'+g.id===prep.value);
    function button(label,run){const n=el('button',label);n.type='button';n.onclick=()=>{
     try{const m=run();if(typeof m==='string')result.textContent=m;}
-    catch(e){result.textContent=({'DND_SPELL_SLOT':'El uso gratuito ya se gastó; se recupera con un descanso largo.','DND_SCENE_TARGET':'El blanco no es válido, está fuera del alcance o supera el peso permitido.','DND_SPELL_UNAVAILABLE':'No puedes lanzar el conjuro en este turno.','DND_SPELL_COMPONENTS':'Confirma que puedes aportar los componentes requeridos.','DND_SCENE_DETECT':'Primero lanza Detectar magia y mantén la concentración.','DND_SCENE_LIFT':'No puedes cambiar esa altura ahora.','DND_INVOCATION_ARMOR':'Armadura de sombras exige que no lleves armadura.'})[e.message]||'No se pudo completar. Revisa el blanco y la confirmación del DM.';}
+    catch(e){result.textContent=({'DND_SPELL_SLOT':'El uso gratuito ya se gastó; se recupera con un descanso largo.','DND_SCENE_TARGET':'El blanco no es válido, está fuera del alcance o supera el peso permitido.','DND_SPELL_UNAVAILABLE':'No puedes lanzar el conjuro en este turno.','DND_SPELL_COMPONENTS':'Confirma que puedes aportar los componentes requeridos.','DND_SCENE_DETECT':'Primero lanza Detectar magia y mantén la concentración.','DND_SCENE_LIFT':'No puedes cambiar esa altura ahora.','DND_INVOCATION_ARMOR':'Armadura de sombras exige que no lleves armadura.',
+     'DND_INVOCATION_PACT':'Necesitas un espacio del Pacto disponible y el uso de la invocación. El uso de invocación vuelve en descanso largo.',
+     'DND_INVOCATION_TARGET':'Cadenas de Carceri sólo afecta a un celestial, elemental o infernal y una vez por objetivo antes del descanso largo.',
+     'DND_INVOCATION_PENDING':'Este efecto todavía no tiene una resolución jugable completa.'})[e.message]||'No se pudo completar. Revisa el blanco y la confirmación del DM.';}
    };return n;}
+   const alterForm=()=>{
+    const raw=view.prompt('Alterar aspecto: 1 respiración acuática y nado; 2 cambiar apariencia; 3 garras mágicas de 1–6 PG con +1 al ataque y daño.','1');
+    if(raw===null)return null;
+    const form={1:'aquatic',2:'appearance',3:'weapons'}[raw];
+    if(!form)return null;
+    const appearance=form==='appearance'?view.prompt('Describe otra apariencia sin cambiar tamaño ni tipo corporal.',''):'';
+    if(appearance===null||form==='appearance'&&!appearance.trim())return null;
+    return {form,appearance:appearance.trim().slice(0,240)};
+   };
    const cast=button('Lanzar magia de dote',()=>{
     const g=selected();if(!g||!components.checked)return 'Primero confirma voz, gestos y materiales requeridos.';
+    if(M.advancedInvocation(g.id,g.origin)){
+     const rule=M.controlInvocations[g.id],p=player(),mode=M.invocationCastMode(state.player,g);
+     if(g.pactRequired&&(!mode.pact||!mode.remaining))throw Error('DND_INVOCATION_PACT');
+     const rows=['player',...mapIds()].filter(id=>g.id==='speak-with-dead'?id!=='player'&&mapActor(id)?.hp===0:id==='player'||mapActor(id)?.hp>0).flatMap(id=>{
+      const to=coords(id),distance=to?participants.distance(p,to):Infinity;
+      if(distance>rule.range+1e-8||id!=='player'&&!participantMap.canReach(p,to))return [];
+      return [{id,distance,visible:id==='player'||teleportWorld.canSee(p,to)&&!combat.invisible(mapActor(id))}];
+     });
+     const max=g.id==='bane'?2+mode.level:g.id==='slow'?6:['compulsion','confusion'].includes(g.id)?24:1;
+     let ids=[g.selfOnly||['alter-self','arcane-eye','conjure-elemental'].includes(g.id)?'player':target.value];
+     if(max>1){
+      const list=rows.map((x,i)=>(i+1)+' · '+name(x.id)+(x.id===target.value?' (seleccionado)':''));
+      const selected=view.prompt('Elige hasta '+max+' blancos, separados por comas.'+String.fromCharCode(10)+list.join(String.fromCharCode(10)),String(rows.findIndex(x=>x.id===target.value)+1||''));
+      if(selected===null)return;
+      ids=selected.split(',').map(n=>rows[Number(n.trim())-1]?.id);
+     }
+     const affected=ids.map(id=>rows.find(x=>x.id===id));if(affected.some(x=>!x))return 'Elige blancos en alcance.';
+     const areaConfirmed=!['slow','confusion'].includes(g.id)||view.confirm(g.id==='slow'?'¿Todos están en un mismo cubo de 40 ft dentro del alcance?':'¿Todos están en el radio de 10 ft del punto elegido?');
+     if(!areaConfirmed)return;
+     if(g.id==='compulsion'&&!view.confirm('¿Los blancos te oyen? Excluye a quienes no puedan oírte.'))return;
+     let curseMode,curseAbility;
+     if(g.id==='bestow-curse'){
+      const raw=view.prompt('Maldición: 1 desventaja en pruebas y salvaciones de una característica; 2 desventaja de ataques contra ti; 3 salvación SAB o pierde acción; 4 +1–8 PG necróticos de tus ataques y conjuros.','1');
+      if(raw===null)return;
+      curseMode={1:'ability',2:'attacks',3:'lost-action',4:'damage'}[raw];
+      if(curseMode==='ability'){curseAbility=view.prompt('Característica (str, dex, con, int, wis o cha).','wis');if(curseAbility===null)return;}
+     }
+     let beast,bodyFits;
+     if(g.id==='polymorph'){
+      const original=ids[0]==='player'?state.player:mapActor(ids[0]),limit=ids[0]==='player'?original.level:D.monsters[original?.bestiaryId]?.cr;
+      const choices=Object.values(D.monsters).filter(m=>m.type==='beast'&&m.cr<=limit);
+      const labels=globalThis.FH_DND_BESTIARY_TEXT?.names||{},raw=view.prompt('Elige forma de bestia (CR máximo '+limit+'): '+
+       choices.map((m,i)=>(i+1)+' '+(labels[m.id]||m.id)).join(' · '),'');
+      if(raw===null)return;beast=choices[Number(raw)-1]?.id;if(!beast)return;
+      bodyFits=view.confirm('DM: ¿la forma cabe y el blanco no es cambiaformas?');if(!bodyFits)return;
+      affected[0].willing=ids[0]==='player'||view.confirm('¿El blanco está dispuesto? Si no, hace salvación de SAB.');
+     }
+     const form=g.id==='alter-self'?alterForm():null;if(g.id==='alter-self'&&!form)return;
+     const corpse=g.id==='speak-with-dead';
+     if(corpse&&!view.confirm('¿El cadáver conserva su boca y puede responder? No puede ser un no muerto.'))return;
+     const apply=(point,pointDistance,options={})=>{
+      const n=M.castSceneMagic(state,{id:sessionId+':warlock-invocation:'+(++sequence),revision:state.revision,
+       actorId:'player',targetId:ids[0],spellId:g.id,origin:g.origin,now:readMinute(),targetConfirmed:true,affected,
+       areaConfirmed,curseMode,curseAbility,point,pointDistance,beast,bodyFits,canSpeak:corpse,...form,...options,
+       components:{verbal:true,somatic:true,material:true,materialHand:hand.checked}},{dm:true,random});
+      commitCreature(n);if(!state.creatureTurns)time?.action();
+      if(corpse)return 'Puedes hacer cinco preguntas al cadáver durante 10 min. La respuesta la decide el DM.';
+      if(g.id==='conjure-elemental'){advanceMinutes(1);return 'Elemental aliado colocado durante hasta una hora. Si pierdes concentración, se vuelve hostil.';}
+      if(g.id==='arcane-eye')return 'Ojo arcano colocado. Usa su vista y muévelo hasta 30 ft por acción.';
+      if(g.id==='alter-self')return form.form==='aquatic'?'Adaptación acuática: respiras bajo el agua y nadas a tu velocidad.':
+       form.form==='weapons'?'Garras mágicas disponibles en Ataques.':'Nuevo aspecto: '+form.appearance+'.';
+      return n.lastSpell.scene.events.map(e=>name(e.targetId)+': '+(e.applied?'afectado':e.immune?'inmune':'resistió')+
+       (e.save?' ('+(e.save.roll===null?'salvación automática':e.save.roll+e.save.bonus+' contra CD '+e.save.dc)+')':'')).join(' / ');
+     };
+     if(g.id==='conjure-elemental'){
+      if(state.creatureTurns)return 'Invocar elemental tarda un minuto; sal de Rondas antes de lanzarlo.';
+      const opts=Object.values(D.monsters).filter(x=>x.type==='elemental'&&x.cr<=mode.level),names=globalThis.FH_DND_BESTIARY_TEXT?.names||{};
+      const raw=view.prompt('Confirma el tipo elemental: '+opts.map((m,i)=>(i+1)+' '+(names[m.id]||m.id)).join(' · '),'1');
+      if(raw===null)return;const elemental=opts[Number(raw)-1]?.id;if(!elemental)return;
+      const yes=view.confirm('¿Hay un cubo de 10 ft del elemento correspondiente y un espacio libre cercano?');
+      if(!yes)return;
+      closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);
+      closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,readPlayer,to=>{
+       const d=participants.distance(player(),to);
+       if(d>90+1e-8||!teleportWorld.canSee(player(),to))return 'Elige un punto visible hasta 90 ft.';
+       try{result.textContent=apply(to,d,{elemental,elementConfirmed:true,canPlace:x=>teleportWorld.canOccupy(x)&&!mapPositionOccupied(null,x)});return null;}
+       catch{return 'Ese punto está ocupado o no hay un espacio de Pacto disponible.';}
+      },{title:'Colocar elemental invocado',prompt:'Elige un punto visible cercano al elemento.',cancelLabel:'Cancelar invocación',quickDistances:[5,25,30]});return null;
+     }
+     if(g.id==='arcane-eye'){
+      closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);
+      closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,readPlayer,to=>{
+       const d=participants.distance(player(),to);if(d>30+1e-8||!participantMap.canReach(player(),to))return 'Elige un punto libre a 30 ft o menos.';
+       try{result.textContent=apply(to,d);return null;}catch{return 'No se pudo colocar el ojo.';}
+      },{title:'Colocar Ojo arcano',prompt:'Escoge su posición inicial.',cancelLabel:'Cancelar ojo',quickDistances:[5,25,30]});return null;
+     }
+     return apply();
+    }
     if(M.invocationSpell(g.id,g.origin)){
      const message=g.id==='disguise-self'?view.prompt('Describe el disfraz. Conserva el tipo de cuerpo y no cambies más de 1 ft de estatura.',''):
        g.id==='silent-image'?view.prompt('Describe una imagen visual dentro de un cubo de 15 ft, sin sonido, olor ni tacto.',''):null;
@@ -1992,7 +2110,7 @@
       try{result.textContent=invoke(to,d);return null;}catch{return 'No puedes colocar la ilusión en este momento.';}
      },{title:'Colocar Imagen silenciosa',prompt:'Elige el punto de la imagen, sin alterar el mapa.',cancelLabel:'Cancelar imagen',quickDistances:[5,25,30]});return null;
     }
-    const spell=D.spells[g.id],p=player();let id=g.id==='detect-magic'?'player':target.value, chosen=null;
+    const spell=D.spells[g.id],p=player();let id=g.id==='detect-magic'||g.selfOnly?'player':target.value, chosen=null;
     if(g.id==='dispel-magic'&&magicTarget.value){chosen=effect(magicTarget.value);if(!chosen)return 'Ese efecto ya no está activo.';id=chosen.targetId;}
     const to=chosen?.point||coords(id),distance=to?participants.distance(p,to):Infinity;
     const s=g.id==='levitate';let weightLb,willing,feet;
@@ -2097,15 +2215,77 @@
     const n=JSON.parse(JSON.stringify(state));const talk=n.player.invocationEffects['speak-with-animals'];talk.lastExchange={id,spoken:spoken.slice(0,240),reply:reply.slice(0,240)};n.revision++;commitCreature(n);
     return name(id)+': '+(reply||'No responde.');
    });
+   const question=button('Preguntar al cadáver',()=>{
+    const id=target.value,e=mapActor(id)?.warlockEffects?.['speak-with-dead'];
+    if(!e||!(e.expires>readMinute())||e.asked?.length>=5)return 'No hay preguntas disponibles para este cadáver.';
+    const text=view.prompt('Formula una pregunta. El cadáver sólo sabe lo que conocía en vida.','');if(!text?.trim())return;
+    const answer=view.prompt('Respuesta del DM (puede ser breve, críptica o engañosa).','');if(answer===null)return;
+    const r=M.communeCorpse(state,{targetId:id,now:readMinute(),question:text.slice(0,240),answer:answer.slice(0,480),confirmed:true});
+    commitCreature(r.state);return (answer||'No responde')+' · Quedan '+r.left+' preguntas.';
+   });
+   const alter=button('Cambiar adaptación (acción)',()=>{
+    const form=alterForm();if(!form)return;
+    commitCreature(M.changeAlterForm(state,{now:readMinute(),...form}));if(!state.creatureTurns)time?.action();
+    return form.form==='aquatic'?'Respiras bajo el agua y nadas a tu velocidad.':form.form==='weapons'?'Garras mágicas disponibles.':'Nuevo aspecto: '+form.appearance+'.';
+   });
+   const seeEye=button('Examinar desde el Ojo arcano',()=>{
+    const eye=state.player.warlockEffects?.['arcane-eye'],id=target.value,to=coords(id);
+    if(!eye||!to)return 'Selecciona un blanco para examinar.';
+    const distance=participants.distance(eye.point,to);
+    if(!Number.isFinite(distance)||!teleportWorld.canSee(eye.point,to)||combat.invisible(mapActor(id)))return 'El ojo no tiene visión directa del blanco.';
+    return name(id)+' queda a '+Math.round(distance)+' ft del ojo. Su visión en la oscuridad llega a 30 ft. El DM confirma la iluminación.';
+   });
+   const moveEye=button('Mover Ojo arcano (acción)',()=>{
+    const eye=state.player.warlockEffects?.['arcane-eye'];if(!eye)return 'No hay un ojo activo.';
+    closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);
+    closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,()=>eye.point,to=>{
+     try{
+      const distance=participants.distance(eye.point,to),accessible=teleportWorld.canSee(eye.point,to)||view.confirm('¿Hay una ruta libre o un hueco de al menos 1 pulgada? No atraviesa materia sólida.');
+      if(!accessible)return 'El camino está bloqueado.';
+      commitCreature(M.moveArcaneEye(state,{now:readMinute(),point:to,distance,accessible,confirmed:true}));
+      if(!state.creatureTurns)time?.action();result.textContent='Ojo trasladado.';return null;
+     }catch{return 'Máximo 30 ft por acción y en el mismo piso.';}
+    },{title:'Mover Ojo arcano',prompt:'Elige una posición que el ojo pueda alcanzar.',cancelLabel:'Cancelar movimiento',quickDistances:[5,25,30]});return null;
+   });
+   const directionNames=['norte','noreste','este','sureste','sur','suroeste','oeste','noroeste'];
+   const compulsion=button('Marcar rumbo de Compulsión (acción adicional)',()=>{
+    const raw=view.prompt('Número de rumbo: '+directionNames.map((x,i)=>(i+1)+' '+x).join(' · '),'1');if(raw===null)return;
+    const direction=Number(raw);
+    commitCreature(M.compelDirection(state,{direction,confirmed:true}));
+    return 'En su próximo turno, los afectados se desplazan hacia '+directionNames[direction-1]+'.';
+   });
+   const walkSpell=button('Resolver desplazamiento del conjuro (DM)',()=>{
+    const t=state.creatureTurns,id=t?.order[t.at],a=id==='player'?state.player:mapActor(id);
+    const c=t?.warlockMotion,e=a?.warlockEffects?.compulsion;
+    const direction=e?.pending?e.direction:c?.id===id&&c.kind==='random-move'?c.direction:0;
+    if(!direction||!t.active)return 'No hay un movimiento impuesto por el conjuro en este turno.';
+    const limit=id==='player'?motion?.budget(state).left??combat.movementSpeed(a):Math.max(0,combat.movementSpeed(a)-(t.practiceMovedFt||0));
+    const d=directionNames[direction-1],from=id==='player'?player():a.mapParticipant.position;
+    const raw=view.prompt('Movimiento hacia '+d+': confirma distancia segura libre, hasta '+Math.floor(limit)+' ft. 0 si no hay paso.',''+Math.floor(limit));
+    if(raw===null||!raw.trim())return;
+    const ft=Number(raw);if(!Number.isFinite(ft)||ft<0||ft>limit+1e-8)return 'La distancia no es válida.';
+    const theta=(direction-1)*Math.PI/4,to={floor:from.floor,x:from.x+Math.sin(theta)*ft*.3048,z:from.z-Math.cos(theta)*ft*.3048};
+    if(ft&&(!practiceMap.canTraverse(from,to,'walk')||mapPositionOccupied(id,to,from)))return 'Trayecto bloqueado. Reduce la distancia hasta el obstáculo.';
+    let n=JSON.parse(JSON.stringify(state)),undo=null;
+    if(ft){
+     if(id==='player'){motion?.record(n,from,to);undo=teleportWorld.move(to);}
+     else {n.actors[id].mapParticipant.position=to;n.creatureTurns.practiceMovedFt=(t.practiceMovedFt||0)+ft;}
+    }
+    try{
+     if(e?.pending){const r=M.finishCompelledWalk(n,{id,confirmed:true,random});commitCreature(r.state);return name(id)+(r.save.success?' termina Compulsión.':' sigue bajo Compulsión.');}
+     delete n.creatureTurns.warlockMotion;n.revision++;commitCreature(n);
+    }catch(error){undo?.();throw error;}
+    return 'Movimiento de Confusión resuelto.';
+   });
    prep.onchange=target.onchange=magicTarget.onchange=()=>updateHud();
    box.append(el('summary','Magia de dote · Escena'),el('p','Alcance y cobertura desde el mapa. El DM confirma barreras, peso y altura; el motor no cambia de piso por Levitar.'),
     field('Conjuro de dote',prep),field('Participante o blanco',target),field('Efecto concreto para Disipar magia',magicTarget),
     field('Confirmo los componentes requeridos',components),field('El material o foco ya está en la mano',hand),cast,readout,
-    button('Sentir magia',()=>aura(false)),button('Leer auras (acción)',()=>aura(true)),register,prop,raise,hold,illusion,moveImage,talk,result);
+    button('Sentir magia',()=>aura(false)),button('Leer auras (acción)',()=>aura(true)),register,prop,raise,hold,illusion,moveImage,talk,question,alter,seeEye,moveEye,compulsion,walkSpell,result);
    host.append(box);
    return {update(){
     const bal=capacities.balances(state.player);
-    syncMapSelect(prep,grants.map(g=>({id:g.origin+'|'+g.id,label:(names[g.id]||g.id)+' · '+(g.uses==null?'a voluntad':(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1')})),'Elige un conjuro');
+    syncMapSelect(prep,grants.map(g=>({id:g.origin+'|'+g.id,label:(names[g.id]||g.id)+' · '+(g.pactRequired?(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1 y espacio de Pacto':g.perTarget?'1 por blanco':g.uses==null?'a voluntad':(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1')})),'Elige un conjuro');
     const props=(state.sceneMagic||[]).filter(e=>e.targetId==='prop').map(e=>'prop:'+e.id);
     syncMapSelect(target,[{id:'player',label:name('player')},...[...mapIds(),...props].map(id=>({id,label:name(id)}))],'Elige un blanco');
     const effects=sources();const dispel=selected()?.id==='dispel-magic';
@@ -2113,11 +2293,18 @@
     magicTarget.parentElement.hidden=!dispel;
     const lifted=['player',...mapIds(),...props].flatMap(id=>{const v=M.liftInfo(state,id,readMinute());return v?[name(id)+' levita a '+v.feet+' ft']:[];});
     const c=state.player.spellcasting?.concentration;
-    readout.textContent=[...(c?.spellId==='detect-magic'&&c.expires>readMinute()?['Detectar magia: '+Math.ceil(c.expires-readMinute())+' min restantes']:[]),...lifted].join(' · ');
+    const marks=['player',...mapIds()].flatMap(id=>Object.entries((id==='player'?state.player:mapActor(id))?.warlockEffects||{}).map(([spell])=>name(id)+': '+(names[spell]||spell)));
+    readout.textContent=[...(c?.spellId==='detect-magic'&&c.expires>readMinute()?['Detectar magia: '+Math.ceil(c.expires-readMinute())+' min restantes']:[]),...lifted,...marks].join(' · ');
     raise.hidden=!M.liftInfo(state,target.value,readMinute());hold.hidden=raise.hidden||!!M.propAt(state,target.value);
     moveImage.hidden=!M.invocationIllusion(state.player,'silent-image',readMinute());
     illusion.hidden=moveImage.hidden&&!M.invocationIllusion(state.player,'disguise-self',readMinute());
     talk.hidden=!(state.player.invocationEffects?.['speak-with-animals']?.expires>readMinute());
+    question.hidden=!mapActor(target.value)?.warlockEffects?.['speak-with-dead'];
+    alter.hidden=!state.player.warlockEffects?.['alter-self'];
+    seeEye.hidden=moveEye.hidden=!state.player.warlockEffects?.['arcane-eye'];
+    compulsion.hidden=state.player.spellcasting?.concentration?.spellId!=='compulsion';
+    const t=state.creatureTurns,id=t?.order[t.at],unit=id==='player'?state.player:mapActor(id);
+    walkSpell.hidden=!unit?.warlockEffects?.compulsion?.pending&&!(t?.warlockMotion?.kind==='random-move'&&t?.warlockMotion?.id===id);
     const disguise=M.invocationIllusion(state.player,'disguise-self',readMinute());
     if(disguise)readout.textContent+=' Disfraz activo: '+disguise.description+'.';
     const image=M.invocationIllusion(state.player,'silent-image',readMinute());
@@ -2127,8 +2314,8 @@
   }
   function mountInvocationSenses(host){
    const M=globalThis.FHDndSpellActions,known=id=>M?.knowsInvocation(state.player,id);
-   const eyes=known('eyes-of-rune-keeper'),gaze=known('gaze-of-two-minds'),sight=known('devils-sight');
-   if(!eyes&&!gaze&&!sight)return null;
+   const eyes=known('eyes-of-rune-keeper'),gaze=known('gaze-of-two-minds'),sight=known('devils-sight'),witch=known('witch-sight'),chain=known('voice-of-the-chain-master'),shade=known('one-with-shadows'),blade=known('lifedrinker')||known('thirsting-blade');
+   if(!eyes&&!gaze&&!sight&&!blade&&!witch&&!chain&&!shade)return null;
    const el=(tag,copy)=>{const n=doc.createElement(tag);if(copy)n.textContent=copy;return n;};
    const field=(copy,n)=>{const l=el('label',copy);n.setAttribute('aria-label',copy);l.append(n);return l;};
    const box=el('details'),target=el('select'),status=el('p'),result=el('p');
@@ -2138,7 +2325,43 @@
     const text=run();if(typeof text==='string')result.textContent=text;
    }catch(e){result.textContent=e.message==='DND_SPELL_UNAVAILABLE'?'Necesitas poder gastar tu acción.':'La invocación no se puede aplicar en estas condiciones.';}};return n;};
    box.append(el('summary','Invocaciones · Lectura y sentidos'),status);
-   if(gaze||sight)box.append(field('Criatura para invocación',target));
+   if(gaze||sight||witch||chain)box.append(field('Criatura para invocación',target));
+   if(blade)box.append(button('Preparar arma del Pacto',()=>{
+    const id=state.player.activeAttackId;if(!view.confirm('¿Manifestar esta forma de arma del Pacto en la mano? Si ya es tu arma mágica vinculada, el DM confirma el ritual previo.'))return;
+    commitCreature(M.bondPactWeapon(state,{id,confirmed:true}));
+    return 'Arma del Pacto: '+(state.player.attacks.find(w=>w.id===id)?.name||id)+'.';
+   }));
+   if(shade)box.append(button('Fundirse con las sombras (acción)',()=>{
+    const raw=view.prompt('Iluminación confirmada por el DM: 1 luz tenue, 2 oscuridad.','1');
+    if(!['1','2'].includes(raw))return;
+    commitCreature(M.oneWithShadows(state,{light:raw==='1'?'dim':'dark',confirmed:true}));
+    return 'Estás invisible hasta que te muevas o tomes una acción o reacción.';
+   }));
+   if(chain){
+    box.append(button('Vincular a tu familiar',()=>{
+      if(!view.confirm('¿El aliado seleccionado es tu familiar invocado del Pacto de la Cadena?'))return;
+      commitCreature(M.bindFamiliar(state,{id:target.value,confirmed:true}));return 'Familiar vinculado.';
+     }),
+     button('Percibir mediante tu familiar (acción)',()=>{
+      if(!view.confirm('¿Tu familiar está consciente en el mismo plano?'))return;
+      commitCreature(M.hearFamiliar(state,{now:readMinute(),samePlane:true,confirm:true,receive:true}));if(!state.creatureTurns)time?.action();
+      return 'Percibes desde la posición de '+label(state.player.chainFamiliarId)+', con sus sentidos.';
+     }),
+     button('Hablar con la voz del familiar',()=>{
+      if(!view.confirm('¿Está en el mismo plano y sigues percibiendo mediante él?'))return;
+      const spoken=view.prompt('¿Qué dices con tu propia voz a través del familiar?','');if(!spoken?.trim())return;
+      commitCreature(M.hearFamiliar(state,{now:readMinute(),samePlane:true,confirm:true,spoken:spoken.trim().slice(0,240)}));
+      return label(state.player.chainFamiliarId)+' transmite: '+spoken+'.';
+     }));
+   }
+   if(witch)box.append(button('Ver forma verdadera',()=>{
+    const targetId=target.value,p=player(),a=mapActor(targetId),to=a?.mapParticipant?.position;
+    if(!a||!to||!teleportWorld.canSee(p,to)||combat.invisible(a)||participants.distance(p,to)>30+1e-8)return 'Necesitas una criatura visible en 30 ft.';
+    if(!view.confirm('DM: ¿es cambiaformas o está ocultando su forma con ilusión o transmutación?'))return 'No se revela un cambio de forma.';
+    const actualForm=view.prompt('Forma verdadera confirmada por el DM.','');if(!actualForm?.trim())return;
+    commitCreature(M.witchSight(state,{targetId,distance:participants.distance(p,to),visible:true,actualForm:actualForm.trim().slice(0,240),confirmed:true}));
+    return 'Forma verdadera: '+actualForm+'.';
+   }));
    if(eyes)box.append(button('Leer escritura visible',()=>{
     if(!view.confirm('¿El personaje ve los trazos de la escritura? No activa ni desactiva sus efectos mágicos.'))return;
     const original=view.prompt('Texto o descripción de la escritura visible.','');if(!original?.trim())return;
@@ -2177,7 +2400,7 @@
    }));
    box.append(result);host.append(box);
    return {update(){
-    if(gaze||sight)syncMapSelect(target,mapIds().filter(id=>mapActor(id)?.hp>0).map(id=>({id,label:label(id)})),'Elige una criatura');
+    if(gaze||sight||witch||chain)syncMapSelect(target,mapIds().filter(id=>mapActor(id)?.hp>0).map(id=>({id,label:label(id)})),'Elige una criatura');
     const link=M.gazeSubject(state,readMinute()),writing=state.player.invocationWriting;
     status.textContent=[...(link?['Vínculo con '+label(link)]:[]),...(writing?['Última lectura: '+writing.meaning]:[])].join(' · ');
    }};
@@ -2198,7 +2421,7 @@
      }catch(e){notice.textContent=e.message==='DND_RITUAL_GOLD'?'No tienes suficientes monedas.':'El DM debe confirmar una fuente escrita; sólo se copia fuera de Rondas.';}
     });
     rituals.onchange=confirm.onchange=()=>updateHud();
-    box.append(el('summary','Libro de Lanzador ritual'),known,field('Ritual de fuente escrita',rituals),field('El DM confirma una fuente escrita y tiempo para copiar',confirm),copy,notice);host.append(box);
+    box.append(el('summary',book.klass==='any'?'Libro de secretos antiguos':'Libro de Lanzador ritual'),known,field('Ritual de fuente escrita',rituals),field('El DM confirma una fuente escrita y tiempo para copiar',confirm),copy,notice);host.append(box);
    }
    if(state.player.features?.feats?.some(f=>f.id==='wood-elf-magic')){
     group=el('details');group.className='dnd-sheet-details dnd-trace-group';
@@ -2222,7 +2445,7 @@
    }
    return {update(){
     if(known){
-     const b=M.ritualBook(state.player);known.textContent='Libro de '+(globalThis.FH_DND_CONTENT_TEXT?.classNames?.[b.klass]||b.klass)+
+     const b=M.ritualBook(state.player);known.textContent='Libro de '+(b.klass==='any'?'rituales de todas las clases':globalThis.FH_DND_CONTENT_TEXT?.classNames?.[b.klass]||b.klass)+
       ': '+b.known.concat(b.copied).map(name).join(', ')+'. Nivel máximo para copiar: '+b.level+'.';
      syncMapSelect(rituals,b.options.map(x=>({id:x.id,label:name(x.id)+' · '+x.level*50+' PO · '+x.level*2+' h'})),'Elige un ritual escrito');
      copy.disabled=!!state.creatureTurns||!rituals.value||!confirm.checked;
@@ -2592,7 +2815,7 @@
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{const spell=globalThis.FHDndSpellActions?.attackRange(next.player,next.lastSpell?.spellId);
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
     const cast=old.lastSpell?.id!==next.lastSpell?.id;
-    if(cast){motion?.resetStraight(next);repelFromEldritchBlast(next);}combat.syncSpellVeil(next,readMinute());Object.assign(state,next);save();
+    if(cast){motion?.resetStraight(next);repelFromEldritchBlast(next);}combat.syncSpellVeil(next,readMinute());globalThis.FHDndSpellActions?.syncWarlockEffects(next,readMinute());Object.assign(state,next);save();
     if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,readMinute,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
