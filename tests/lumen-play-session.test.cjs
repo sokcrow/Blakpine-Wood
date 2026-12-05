@@ -1,15 +1,17 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const cid='a'.repeat(20),context={uid:'dm',ownerUid:'dm',campaignId:cid,rulesetId:'legacy',status:'active'};
-async function fixture(){
+async function fixture(rulesetId='legacy'){
+ const ctx={...context,rulesetId};
  const cartridge=await import('../portal/cartridge.js'),play=await import('../portal/play-session.js');
  const project=JSON.parse(fs.readFileSync('forest-horror/maps/DEMO_Ascensor_5_Pisos.json'));
+ if(rulesetId==='dnd')project.createdAt='2026-12-05T00:00:00.000Z';
  project.future={unicode:'Árbol 🌲 — 地図'.repeat(40000)};project.floors[1].future={services:['water','power']};
  const validate=p=>{assert.equal(p.schema,'forest-horror-map-v1');p.validatorMutation=true;};
- const result=cartridge.changeMap(cartridge.createCartridge(context),context,validate,{name:'Sótano 🌲',project,expectedRevision:1});
- return {...play,doc:result.cartridge,mapId:result.mapId,validate,project};
+ const result=cartridge.changeMap(cartridge.createCartridge(ctx),ctx,validate,{name:'Sótano 🌲',project,expectedRevision:1});
+ return {...play,doc:result.cartridge,mapId:result.mapId,validate,project,ctx};
 }
-function memoryStore(play){
- const data=new Map([[`campaigns/${cid}`,{ownerId:'dm',ruleset:'legacy',status:'active',name:'Prueba'}]]);
+function memoryStore(play,ruleset='legacy'){
+ const data=new Map([[`campaigns/${cid}`,{ownerId:'dm',ruleset,status:'active',name:'Prueba'}]]);
  const listeners=new Map(),batches=[];let uid='dm',readHook=null;
  const snapshot=path=>({exists:()=>data.has(path),data:()=>structuredClone(data.get(path)),metadata:{fromCache:false}});
  const writes=()=>{const ops=[];return {set:(r,d)=>ops.push([r,structuredClone(d)]),commit:async()=>{batches.push(ops);for(const [r,d]of ops)data.set(r,d);}};};
@@ -97,4 +99,18 @@ test('Escuchas cierran el motor al perder permisos y se retiran todas al salir',
  const stop2=m.store.watch(cid,loaded.context,loaded.session,()=>invalid++);
  m.data.get(`campaigns/${cid}/members/player`).status='removed';m.emit(`campaigns/${cid}/members/player`);
  assert.equal(invalid,2);assert.equal(m.countListeners(),0);stop2();
+});
+
+test('D&D publica una versión marcada D&D; DM y jugador cargan el mismo mapa sin adoptar Legacy',async()=>{
+ const f=await fixture('dnd'),m=memoryStore(f,'dnd');
+ await m.store.publish(f.doc,f.ctx,f.mapId,f.validate); const host=await m.store.load(cid,f.validate);
+ m.member();m.setUid('player');const guest=await m.store.load(cid,f.validate);
+ assert.equal(host.manifest.rulesetId,'dnd');assert.equal(guest.payload.rulesetId,'dnd');
+ assert.deepEqual(guest.payload,host.payload);assert.deepEqual(guest.payload.project,f.project);
+ let ended=0;const stop=m.store.watch(cid,guest.context,guest.session,()=>ended++);
+ m.emit(`campaigns/${cid}`);assert.equal(ended,0);
+ m.data.get(`campaigns/${cid}`).ruleset='legacy';m.emit(`campaigns/${cid}`);
+ assert.equal(ended,1);await assert.rejects(()=>m.store.load(cid,f.validate),/PLAY_INVALID/);stop();
+ const bad=structuredClone(f.doc);delete bad.maps[0].project.createdAt;
+ await assert.rejects(()=>f.packMap(bad,f.ctx,f.mapId,f.validate),/PLAY_MAP_ID/);
 });

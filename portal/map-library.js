@@ -194,7 +194,7 @@ class MapLibrary {
       this.capture();if(!confirm(P.confirm))return;
       this.say(P.publishing);
       try{await this.publish(s.doc,map.mapId,this.validate);}
-      catch(error){this.say(error.message==='PLAY_TOO_LARGE'?P.large:P.firebase,true);}
+      catch(error){this.say(error.message==='PLAY_TOO_LARGE'?P.large:error.message==='PLAY_MAP_ID'?P.mapId:P.firebase,true);}
      }));controls.append(start);
     }
     row.append(controls);list.append(row);

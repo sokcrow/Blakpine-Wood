@@ -24,16 +24,18 @@ test('DnD oculta herramientas de tecnología contemporánea sin alterar los otro
  }
  for(const [cat,id] of [['furniture','misc'],['structure','door'],['areas','dirt'],['areas','cobblestone'],['areas','stairs'],['areas','spawn']])assert.equal(api.toolAllowed(cat,id,'dnd'),true,cat+'/'+id);
 });
-test('Portal transmite modo del contexto y no publica campañas DnD como Legacy',()=>{
+test('Portal transmite modo del contexto en el editor y al entrar en la sala',()=>{
  const app=fs.readFileSync(path.join(root,'portal/app.js'),'utf8');
  const workspace=fs.readFileSync(path.join(root,'portal/editor-workspace.js'),'utf8');
  const library=fs.readFileSync(path.join(root,'portal/map-library.js'),'utf8');
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
- assert.match(app,/context\.rulesetId==='legacy'\?async/);
+ assert.match(app,/publish:\['legacy','dnd'\]\.includes\(context\.rulesetId\)/);
+ const room=fs.readFileSync(path.join(root,'portal/game-room.js'),'utf8');
+ assert.match(room,/api\.setRuleset\(fresh\.context\.rulesetId\)/);
  assert.match(app,/\['legacy','dnd'\]\.includes\(c\.ruleset\)/);
  assert.match(workspace,/api\.setRuleset\(context\.rulesetId\)/);
  assert.match(library,/api\.setRuleset\(this\.context\.rulesetId\)/);
- assert.match(html,/window\.FHEditorCatalog\.setRuleset\(rulesetId\)/);
+ assert.match(html,/window\.FHEditorCatalog\?\.setRuleset\?\.\(lumenEditorRuleset\)/);
  assert.match(html,/lumenEditorRuleset==='dnd'/);
  assert.match(html,/fh-medieval-catalog\.js/);
 });

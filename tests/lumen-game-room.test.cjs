@@ -5,21 +5,21 @@ class Element{
  setAttribute(){}replaceChildren(...nodes){this.children=nodes;}remove(){this.isConnected=false;}
 }
 const tick=()=>new Promise(r=>setImmediate(r));
-async function mount({deferEntry=false}={}){
+async function mount({deferEntry=false,rulesetId='legacy',entryRuleset=rulesetId}={}){
  const nodes=[],events={};let plays=0,stops=0,loads=0,invalid,finish,resolveEntry;
  const project={schema:'forest-horror-map-v1',floors:[{future:'complete'}]};
- const bridge={validate(){},play(p,done){assert.deepEqual(p,project);plays++;finish=done;},stop(){stops++;finish?.();}};
+ const calls=[];const bridge={validate(){},setRuleset(mode){calls.push(mode);},play(p,done,options){assert.deepEqual(p,project);calls.push(options.releaseId);plays++;finish=done;},stop(){stops++;finish?.();}};
  global.window={addEventListener:(t,f)=>events[t]=f,removeEventListener:t=>delete events[t]};
  global.document={createElement:tag=>{const n=new Element();n.tag=tag;nodes.push(n);
   if(tag==='iframe'){n.contentWindow={LumenEditor:bridge};Object.defineProperty(n,'src',{set(){queueMicrotask(()=>n.onload?.());}});}
   return n;}};
- const loaded={payload:{project,mapName:'Mundo',revision:3},context:{uid:'guest'},session:{releaseId:'one'}};
- const store={load:async()=>{loads++;if(deferEntry&&loads===2)return new Promise(r=>resolveEntry=()=>r(loaded));return loaded;},
+ const loaded={payload:{project,mapName:'Mundo',revision:3},context:{uid:'guest',rulesetId},session:{releaseId:'one',roomId:'room'}};
+ const store={load:async()=>{loads++;if(deferEntry&&loads===2)return new Promise(r=>resolveEntry=()=>r(loaded));return loads===1?loaded:{...loaded,context:{...loaded.context,rulesetId:entryRuleset}};},
   watch:(_cid,_context,_session,fn)=>{invalid=fn;return ()=>stops++;}};
  const {mountGameRoom}=await import('../portal/game-room.js'),element=new Element();let current=true;
  const dispose=await mountGameRoom({element,store,campaignId:'a'.repeat(20),isCurrent:()=>current});
  await tick();await tick();
- return {element,dispose,enter:nodes.find(n=>n.tag==='button'),frame:nodes.find(n=>n.tag==='iframe'),events,
+ return {element,dispose,calls,enter:nodes.find(n=>n.tag==='button'),frame:nodes.find(n=>n.tag==='iframe'),events,
   plays:()=>plays,loads:()=>loads,close:()=>finish(),invalidate:()=>invalid(),resolve:()=>resolveEntry(),changeAccount:()=>current=false};
 }
 test('Entrada de sala carga mapa antes del motor y permite salir sin mostrar el editor',async()=>{
@@ -46,4 +46,10 @@ test('Pérdida de red cierra el iframe y bloquea reentrada hasta volver a la sal
  const m=await mount();await m.enter.onclick();m.events.offline();
  assert.equal(m.frame.hidden,true);assert.equal(m.enter.disabled,true);assert.ok(!m.element.classes.has('lumen-playing'));
  m.dispose();
+});
+
+test('La sala de prueba arranca explícitamente el motor D&D y queda aislada por versión',async()=>{
+ const m=await mount({rulesetId:'dnd'});await m.enter.onclick();assert.deepEqual(m.calls,['dnd','one']);assert.equal(m.plays(),1);m.dispose();
+ const changed=await mount({rulesetId:'dnd',entryRuleset:'legacy'});await changed.enter.onclick();
+ assert.equal(changed.plays(),0);assert.deepEqual(changed.calls,[]);changed.dispose();
 });
