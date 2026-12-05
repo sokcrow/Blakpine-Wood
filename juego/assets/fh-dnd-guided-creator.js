@@ -162,7 +162,7 @@
      portrait.onchange=()=>{const stage=aside.querySelector('.dnd-portrait-stage');if(stage)paintPortrait(stage,state.portraitUrl);};
      field(X.portrait,portrait);
      select(U.rules,[['2014',U.rules2014],['2024',U.rules2024]],state.ancestryRules,id=>{state={...M.initial({ancestryRules:id,backgroundRules:id==='2014'?'2014':'legacy',startingEquipment:id==='2014'}),classId:state.classId,name:state.name,portraitUrl:state.portraitUrl||'',...(state.abilityAttempts?{abilityAttempts:state.abilityAttempts,abilityAssignment:state.abilityAssignment,method:state.method,abilities:{...state.abilities}}:{})};});const edition=node('details','dnd-creator-tools');edition.append(node('summary','',X.rules),main.lastChild);main.append(edition);
-     if(state.ancestryRules==='2014')select(ST.source,[['all',ST.allBooks],...Object.keys(ST.books).map(id=>[id,bookLabel(id)])],raceBook,id=>raceBook=id);
+     if(state.ancestryRules==='2014')select(ST.source,[['all',ST.allBooks],...Object.keys(ST.books).filter(id=>!['scag','ai','gos','toa','wbtw','mot','bgdia'].includes(id)).map(id=>[id,bookLabel(id)])],raceBook,id=>raceBook=id);
      const raceEntries=state.ancestryRules==='2014'?Object.entries(A.catalog).filter(([id,base])=>raceBook==='all'||(base.source||'phb-2014')===raceBook||Object.values(base.variants||{}).some(v=>(v.source||base.source||'phb-2014')===raceBook)).map(([id])=>[id,U.races[id]]):Object.entries(T.speciesNames);
      cards(state.ancestryRules==='2014'?U.race:T.species,raceEntries,state.speciesId,id=>{state.speciesId=id;state.subraceId='';resetRace();},{...X.raceCopy,...ST.raceCopy});
      if(state.ancestryRules==='2014'&&state.speciesId){
@@ -196,7 +196,7 @@
 
      }
     }else if(step===2){
-     if(state.backgroundRules==='2014')select(ST.source,[['all',ST.allBooks],...['phb-2014','ravenloft','spelljammer'].map(id=>[id,bookLabel(id)])],backgroundBook,id=>backgroundBook=id);
+     if(state.backgroundRules==='2014')select(ST.source,[['all',ST.allBooks],...[...new Set(Object.keys(B.all).map(id=>B.options(id).source))].map(id=>[id,bookLabel(id)])],backgroundBook,id=>backgroundBook=id);
      const bgEntries=Object.entries(state.backgroundRules==='2014'?BT.names:T.backgroundNames).filter(([id])=>state.backgroundRules!=='2014'||backgroundBook==='all'||B.options(id).source===backgroundBook);
      cards(T.background,bgEntries,state.backgroundId,id=>{state.backgroundId=id;state.backgroundChoices={languages:[],tools:[],skills:[],spells:{cantrips:[],spell:''}};state.plusTwo=state.plusOne='';state.skills=[];state.expertise=[];state.raceChoices.skills=[];state.raceSkillReplacements=[];},{...X.backgroundCopy,...ST.backgroundCopy});
      if(state.backgroundRules==='2014')for(const [i,card]of [...main.lastChild.children].entries()){const bg=B.options(bgEntries[i][0]);card.append(node('span','dnd-card-meta',(bg.skillChoices?ST.backgroundSkills:bg.skills.map(skillName).join(' · '))));}
@@ -209,8 +209,9 @@
 
       const knownLanguages=[...(race?.languages||[]),...state.raceChoices.languages],knownTools=[...(race?.tools||[]),...state.raceChoices.tools,...P.baseTools(state)];
       const duplicateTools=bg.tools.filter(id=>knownTools.includes(id)),replacements=(state.backgroundChoices.toolReplacements||[]).slice(0,duplicateTools.length).map(id=>knownTools.includes(id)||bg.tools.includes(id)||state.backgroundChoices.tools.includes(id)?'':id);state.backgroundChoices.toolReplacements=replacements;if(duplicateTools.length){for(let i=0;i<duplicateTools.length;i++)select(ST.replaceTool+' '+(i+1),[['',T.noSelection],...SUP.tools.filter(id=>!knownTools.includes(id)&&!bg.tools.includes(id)&&!state.backgroundChoices.tools.includes(id)&&!replacements.some((v,n)=>n!==i&&v===id)).map(id=>[id,BT.toolNames[id]])],replacements[i],id=>{replacements[i]=id;state.backgroundChoices.toolReplacements=replacements;});}
-      for(let i=0;i<bg.toolSlots.length;i++)select(BT.tools+' '+(i+1),[['',T.noSelection],...B.toolGroups[bg.toolSlots[i]].filter(id=>!knownTools.includes(id)&&!bg.tools.includes(id)&&!state.backgroundChoices.tools.some((v,n)=>n!==i&&v===id)).map(id=>[id,BT.toolNames[id]])],state.backgroundChoices.tools[i],id=>state.backgroundChoices.tools[i]=id);
-      for(let i=0;i<bg.languageCount;i++)select(BT.languages+' '+(i+1),[['',T.noSelection],...A.languages.filter(id=>!knownLanguages.includes(id)&&!state.backgroundChoices.languages.some((v,n)=>n!==i&&v===id)).map(id=>[id,U.languageNames[id]])],state.backgroundChoices.languages[i],id=>state.backgroundChoices.languages[i]=id);
+      for(let i=0;i<bg.toolSlots.length;i++)select(BT.tools+' '+(i+1),[['',T.noSelection],...B.toolOptions(bg,i).filter(id=>!knownTools.includes(id)&&!bg.tools.includes(id)&&!state.backgroundChoices.tools.some((v,n)=>n!==i&&(v===id||bg.distinctToolGroups&&B.toolCategory(v)===B.toolCategory(id)))).map(id=>[id,BT.toolNames[id]])],state.backgroundChoices.tools[i],id=>state.backgroundChoices.tools[i]=id);
+      for(let i=0;i<bg.languageCount;i++)select(BT.languages+' '+(i+1),[['',T.noSelection],...B.languageOptions(bg,i,knownLanguages,A.languages).filter(id=>!knownLanguages.includes(id)&&!state.backgroundChoices.languages.some((v,n)=>n!==i&&v===id)).map(id=>[id,U.languageNames[id]])],state.backgroundChoices.languages[i],id=>state.backgroundChoices.languages[i]=id);
+      if(bg.gearChoices){state.backgroundChoices.gear=state.backgroundChoices.gear||[];bg.gearChoices.forEach((ids,i)=>select('Equipo de trasfondo '+(i+1),[['',T.noSelection],...ids.map(id=>[id,KT.name(id)])],state.backgroundChoices.gear[i],id=>state.backgroundChoices.gear[i]=id));}
      }
     }else if(step===3){
      cards(T.method,Object.entries(X.methods).map(([id,v])=>[id,v[0]]),state.method,id=>{
