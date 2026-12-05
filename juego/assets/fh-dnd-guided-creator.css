@@ -218,3 +218,7 @@
 
 #fh-dnd-guided-creator .dnd-preview-vitals>div[data-stat] span{letter-spacing:.025em;line-height:1.2;text-align:center}
 #fh-dnd-guided-creator .dnd-preview-vitals>div[data-stat="speed"] strong::after,#fh-dnd-guided-creator .dnd-preview-vitals>div[data-stat="swim"] strong::after,#fh-dnd-guided-creator .dnd-preview-vitals>div[data-stat="fly"] strong::after,#fh-dnd-guided-creator .dnd-preview-vitals>div[data-stat="climb"] strong::after{content:' ft';font-size:.42em}
+
+#fh-dnd-guided-creator .dnd-style-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));margin:8px 0 18px}
+#fh-dnd-guided-creator .dnd-style-cards .dnd-option-card{min-height:0;align-items:flex-start;text-align:left;padding:14px;gap:8px}
+#fh-dnd-guided-creator .dnd-style-cards .dnd-option-card small{white-space:normal;line-height:1.45;overflow-wrap:anywhere;display:block}
