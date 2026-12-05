@@ -231,3 +231,11 @@ test('Iniciado en combate de nivel 1 sustituye su estilo sólo en mejoras nuevas
  const none=input('fighter',4,'champion');none.progression.choices.initialFightingStyles={4:{style:'dueling'}};
  assert.throws(()=>M.create(none,T),/DND_FEAT_CHOICES/);
 });
+
+test('creación consecutiva de humano variante: dote inicial, tiradas definitivas y mejora al nivel cuatro',()=>{
+ const b=input('fighter',1);b.subraceId='variant-human';b.raceChoices.abilities=['str','con'];b.raceChoices.skills=['stealth'];b.featSelections=[{id:'tough',choices:{}}];b.progression.hpMethod='rolled';let p=M.create(b,T).character;
+ const inventory=structuredClone(p.inventory);assert.ok(p.features.feats.some(f=>f.id==='tough'));assert.equal(p.level,1);
+ for(const [level,roll]of [[2,6],[3,8],[4,4],[5,7]]){const n=structuredClone(p.features.creation.input);n.progression.level=level;n.progression.hpRolls.push(roll);if(level===3)n.progression.subclassId='champion';if(level===4)n.progression.advancements[4]={kind:'asi',abilities:['con','con']};const prev=p;p=P.advance(p,n,T);assert.equal(p.level,level);assert.ok(S.valid(p));assert.deepEqual(p.inventory,inventory);assert.deepEqual(p.features.progression.config.hpRolls,n.progression.hpRolls);assert.ok(p.features.feats.some(f=>f.id==='tough'));assert.equal(prev.level,level-1);}
+ assert.equal(p.maxHp,R.playerHitDice({classId:'fighter',level:5,constitution:p.abilities.con,method:'rolled',rolls:[6,8,4,7],extraPerLevel:2}).hp);
+ const source=require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../juego/assets/fh-dnd-guided-creator.js'),'utf8'),root={};new Function('globalThis',source)(root);const next=root.FHDndGuidedCreator.nextCreationLevel;assert.deepEqual([1,2,3,4,5].map(level=>next({level},5)),[2,3,4,5,null]);
+});
