@@ -51,13 +51,10 @@
   const t=state.creatureTurns;
   return !!t?.active&&t.order[t.at]===id&&!t.surprised?.includes(id)&&!t.actionsUsed?.includes(id)&&canAct(actorAt(state,id))&&!(B.hasWarlockEffect(actorAt(state,id),'slow')&&t.bonusActionsUsed?.includes(id));
  }
- function canReact(state,id){
-  const t=state.creatureTurns;
-  return !B.hasWarlockEffect(actorAt(state,id),'slow')&&!B.hasWarlockEffect(actorAt(state,id),'confusion')&&!!t?.active&&t.order.includes(id)&&!t.surprised?.includes(id)&&!t.reactionsUsed?.includes(id)&&canAct(actorAt(state,id));
- }
+ const canReact=(state,id)=>B.reactionAvailable(state,id);
  function consumeTurnResource(state,key,id){
   const t=state.creatureTurns;
-  t[key]=[...(t[key]||[]),id];
+  t[key]=[...new Set([...(t[key]||[]),id])];
  }
  const validEvent=(state,request)=>B.validState(state)&&request?.revision===state.revision&&typeof request.id==='string'&&request.id.length>0&&request.id.length<=120&&
   !(state.traitActions||[]).includes(request.id)&&!(state.encounterActions||[]).includes(request.id);
@@ -115,14 +112,14 @@
   const acBonus=melee?duelistBonus(target):0;
   if(acBonus&&chooseReaction(Object.freeze({...event,id:'defensive-duelist',acBonus}))===true){
    consumeTurnResource(state,'reactionsUsed',request.targetId);
-   return {...first,hit:attackHit(first.roll,net,B.armorClass(target)+acBonus),reaction:{id:'defensive-duelist',acBonus}};
+   return {...first,hit:attackHit(first.roll,net,B.armorClass(target)+extra+acBonus),reaction:{id:'defensive-duelist',acBonus}};
   }
   if(request.context?.targetSeesAttacker!==true||!secondChanceBalance(target)||
     chooseReaction(Object.freeze({...event,id:'second-chance'}))!==true)return {...first,hit};
   const second=B.rollAttack(source,target,rollFlags);
   target.features=C.spend(target,secondChanceKey).features;
   consumeTurnResource(state,'reactionsUsed',request.targetId);
-  return {...second,hit:attackHit(second.roll,bonus-B.attackPenalty(source,k=>B.rollDie(k,random)),B.armorClass(target)),reaction:{id:'second-chance',originalRoll:first.roll}};
+  return {...second,hit:attackHit(second.roll,bonus-B.attackPenalty(source,k=>B.rollDie(k,random)),B.armorClass(target)+extra),reaction:{id:'second-chance',originalRoll:first.roll}};
  }
  // Las posiciones proceden del adaptador del mapa, no del catálogo.
  const position=p=>p&&Number.isInteger(p.floor)&&p.floor>=0&&Number.isFinite(p.x)&&Number.isFinite(p.z);
@@ -503,7 +500,7 @@
    for(const id of order){const actor=actorAt(next,id);if(actor.features?.feats?.some(f=>f.id==='second-chance')&&C)actor.features=C.recover(actor,'initiative').features;}
   }
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
-  if(request.phase==='start'){delete t.eldritchSmiteUsed;delete next.lastWarlockTurn;const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
+  if(request.phase==='start'){delete t.eldritchSmiteUsed;delete next.lastWarlockTurn;const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;delete result.actor.reactionUntil;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    if(t.spellTimings?.[id])delete t.spellTimings[id];
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
    delete t.martialPickedUp;delete t.levitationShift;delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
@@ -616,7 +613,7 @@
   if(conf?.id===request.actorId&&(conf.kind==='none'||conf.kind==='random-move'||conf.kind==='random-melee'&&conf.targetId!==request.targetId))throw Error('DND_CONFUSION_ACTION');
   const action=actor.actions?.find(a=>a.id===request.actionId);if(!action||!Number.isFinite(action.attack_bonus)||!action.damage.length||action.damage.some(d=>!d.dice||!types.includes(d.type))||action.usage)throw Error('DND_MONSTER_ACTION_MANUAL');
   const kind=T.actionKind(actor,action.id),melee=kind==='melee'||(kind==='both'&&request.context?.melee===true);
-  if(request.departure===true&&(!melee||request.targetId!=='player'))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+  if(request.departure===true&&(!melee||request.targetId!=='player'&&!(request.mountedTravel===true&&request.targetId===state.player.mountedOn?.id)))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   const flags=T.attackFlags(actor,target,{melee:kind==='melee'||request.context?.melee===true,allyWithin5ft:request.context?.allyWithin5ft===true,sunlight:request.context?.sunlight===true});
   if(melee){
    const id=({dagger:'dagger',javelin:'javelin',shortsword:'shortsword',spear:'spear',trident:'trident'})[String(action.name).toLowerCase()];
@@ -705,7 +702,7 @@
    rider=state.player.mountedOn,active=t?.order[t.at],targetId=mounted?request.targetId:'player';
   if(!t?.active||!options?.confirmed||!canReact(state,request.actorId)||
     (mounted?(!rider||active!==rider.id||t.practiceDisengaged||targetId!=='player'&&targetId!==rider.id):active!=='player')||
-    !mounted&&t.mobileProtected?.includes(request.actorId))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+    !mounted&&(t.playerDisengaged||t.mobileProtected?.includes(request.actorId)))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   const next=strikeOne(state,{...request,departure:true,targetId},options);
   consumeTurnResource(next,'reactionsUsed',request.actorId);
   return next;

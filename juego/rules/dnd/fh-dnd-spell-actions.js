@@ -513,6 +513,12 @@
  }
  function syncWarlockEffects(state,now){
   let mutated=false;
+  for(const a of [state.player,...Object.values(state.actors)]){
+   const c=a.spellcasting?.concentration;
+   if(c&&(!heldConcentration(a)||Number.isFinite(now)&&Number.isFinite(c.expires)&&now+1e-8>=c.expires)){
+    a.spellcasting.concentration=null;mutated=true;
+   }
+  }
   const hx=state.player.spellcasting?.concentration;
   if(hx?.spellId==='ghostly-gaze'&&(!heldConcentration(state.player)||Number.isFinite(now)&&hx.expires<=now)){
    state.player.spellcasting.concentration=null;mutated=true;
@@ -1097,8 +1103,7 @@
    flamesRerolls++;return true;
   }:null;
   const reacts=opportunity!==null;
-  if(reacts&&(B.hasWarlockEffect(actor,'slow')||B.hasWarlockEffect(actor,'confusion')||!has(actor,'war-caster')||request.actorId!=='player'||request.manual||request.ritual||
-   !state.creatureTurns?.active||!state.creatureTurns.order.includes('player')||state.creatureTurns.reactionsUsed?.includes('player')||
+  if(reacts&&(!B.reactionAvailable(state,'player')||!has(actor,'war-caster')||request.actorId!=='player'||request.manual||request.ritual||
    state.creatureTurns.order[state.creatureTurns.at]!==opportunity.id||request.targets?.length!==1||request.targets[0]!==opportunity.id||
    next.actors[opportunity.id]?.mapParticipant?.relation!=='hostile'||opportunity.cover==='full'||
    opportunityRange(actor,spell.id)===null||!Number.isFinite(opportunity.distance)||opportunity.distance<0||
@@ -1128,9 +1133,9 @@
    material&&!focus&&!weaponFocus&&confirmation.material!==true||
    spell.materialGp>0&&confirmation.costlyMaterial!==true||spell.consumed&&confirmation.consumedMaterial!==true))fail('DND_SPELL_COMPONENTS');
   if(initiate(grant)&&(request.ritual||!completing&&!initiateMethods(actor,grant).some(m=>m.level===level&&m.id===(level===0?'cantrip':request.innate?'free':'class:slot:'+level))))fail('DND_SPELL_SLOT');
-  const tableReaction=initiate(grant)&&request.manual&&dm&&/^1 reaction/i.test(spell.casting_time);
-  if(tableReaction&&(B.hasWarlockEffect(actor,'slow')||B.hasWarlockEffect(actor,'confusion')||!next.creatureTurns?.active||!next.creatureTurns.order.includes(request.actorId)||
-   next.creatureTurns.reactionsUsed?.includes(request.actorId)||request.triggerConfirmed!==true))fail('DND_SPELL_UNAVAILABLE');
+  const tableReaction=!reacts&&/^1 reaction/i.test(spell.casting_time);
+  if(tableReaction&&(!request.manual||!dm||!B.reactionAvailable(next,request.actorId,{now:request.now,exploration:true})||request.triggerConfirmed!==true))fail('DND_SPELL_UNAVAILABLE');
+  if(reacts||tableReaction)B.markReaction(next,request.actorId,request.now);
   if(initiate(grant)&&next.creatureTurns&&!tableReaction&&!['1 action','1 bonus action'].includes(spell.casting_time))fail('DND_SPELL_UNAVAILABLE');
   if(request.ritual&&(!spell.ritual||!['wizard','cleric','druid','bard','artificer'].includes(actor.classId)&&!grant.ritualOnly&&!(actor.classId==='warlock'&&actor.features?.class?.choices?.pact==='chain'&&spell.id==='find-familiar')))fail('DND_SPELL_RITUAL');
   if(grant.ritualOnly&&!request.ritual||request.ritual&&(next.creatureTurns||level!==spell.level))fail('DND_SPELL_RITUAL');
@@ -1282,12 +1287,18 @@
   if(attackRange(actor,spell.id)||requiresVoice||spell.dc)B.reveal(actor);
   if(request.ritual&&actor.spellcasting)actor.spellcasting.concentration=null;
   if(request.ignite===true)B.lightFlames(next,request.actorId,request.now);
-  if(resource){const spent=C.spend(actor,resource.key);Object.assign(actor,spent);}if(pactSpend)Object.assign(actor,C.spend(actor,pactSpend));if(spell.concentration){actor.spellcasting=actor.spellcasting||{};actor.spellcasting.concentration={spellId:spell.id,targets:[...ids],duration:spell.duration,slotLevel:level,actionId:request.id,...((veil||trace)?{expires:request.now+durationMinutes}:{})};}
+  if(resource){const spent=C.spend(actor,resource.key);Object.assign(actor,spent);}if(pactSpend)Object.assign(actor,C.spend(actor,pactSpend));if(spell.concentration){
+   actor.spellcasting=actor.spellcasting||{};
+   const length=/^(?:Up to )?(\d+) (round|minute|hour|day)s?$/i.exec(spell.duration||'');
+   const minutes=length?Number(length[1])*({round:.1,minute:1,hour:60,day:1440}[length[2].toLowerCase()]):null;
+   const lifetime=minutes===null?null:extended?Math.min(1440,2*minutes):minutes;
+   actor.spellcasting.concentration={spellId:spell.id,targets:[...ids],duration:spell.duration,slotLevel:level,actionId:request.id,
+    ...(Number.isFinite(request.now)&&Number.isFinite(lifetime)?{expires:request.now+lifetime}:{})};
+  }
   if(veil)for(const [i,target] of targets.entries())if(!events[i]?.blocked)target.spellVeil={owner:request.actorId,actionId:request.id};
   if(stride)for(const [i,target] of targets.entries())if(!events[i]?.blocked)target.longstride={expires:request.now+durationMinutes};
   B.syncSpellVeil(next,request.now);if(!request.sceneTargets)syncWarlockEffects(next,request.now);
-  if(reacts||tableReaction)next.creatureTurns.reactionsUsed=[...(next.creatureTurns.reactionsUsed||[]),request.actorId];
-  if(next.creatureTurns&&takesAttackAction)next.creatureTurns.actionsUsed=[...(next.creatureTurns.actionsUsed||[]),request.actorId];
+   if(next.creatureTurns&&takesAttackAction)next.creatureTurns.actionsUsed=[...(next.creatureTurns.actionsUsed||[]),request.actorId];
   if(next.creatureTurns&&castingTime==='1 bonus action')next.creatureTurns.bonusActionsUsed=[...(next.creatureTurns.bonusActionsUsed||[]),request.actorId];
   rememberSpellTiming(next.creatureTurns,request.actorId,timing);
   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,ritual:request.ritual===true,...(request.ritual?{ritualMinutes:10+(spell.casting_time==='1 action'?.1:(Number(/^(\d+)/.exec(spell.casting_time)?.[1])||0)*(spell.casting_time.includes('hour')?60:1))}:{}),castingTime:reacts||tableReaction?'reaction':castingTime,

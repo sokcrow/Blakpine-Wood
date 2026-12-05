@@ -47,7 +47,11 @@ node tests/dnd-mounted-combatant-3d-browser.cjs http://127.0.0.1:8954/
 DND_TEST_MOBILE=1 node tests/dnd-mounted-combatant-3d-browser.cjs http://127.0.0.1:8954/
 ```
 
-Suite D&D: 880/881. Se mantiene la falla previa «Portal transmite modo del contexto y no publica campañas DnD como Legacy».
+Suite inicial D&D del bloque: 880/881. Se mantiene la falla previa «Portal transmite modo del contexto y no publica campañas DnD como Legacy».
+
+### Contraste con #357
+
+El #357 corrige quién puede ser blanco de una oportunidad montada y aplica Destrabarse al resolver la reacción. No corrige el cruce lateral que parte del borde: en main `5d02683` la prueba geométrica sigue obteniendo cero salidas. Son cambios complementarios. La suite nativa de ese main quedó en 909/910, con el chequeo heredado Portal/Legacy.
 
 ## Sigue pendiente para aprobar las 72
 

@@ -106,7 +106,7 @@
      return P.previewFeatContext(state,ancestry,at,{scoresAt:scoresNow,backgroundSpells});
     }
     function extraHp(){try{return (M.background(state)?.hpPerLevel||0)+(F.catalog[state.featSelections?.[0]?.id]?.hpPerLevel||0)+(P.subclass(state)?.hpPerLevel||0)+Object.values(state.progression?.advancements||{}).reduce((n,a)=>n+(a.kind==='feat'?F.catalog[a.feat?.id]?.hpPerLevel||0:0),0);}catch{return 0;}}
-    function previewDefense(scores,race){const ac=race?M.defense(state,scores,race):R.armorClass({mode:state.defenseMode,armorId:state.armorId,dexterity:scores.dex,constitution:scores.con,wisdom:scores.wis,shield:state.shield});if(state.featSelections?.some(f=>f.id==='fighting-initiate'&&f.choices?.style==='defense')&&state.armorId!=='none')ac.value++;if(state.progression?.choices?.style==='defense'&&state.armorId!=='none')ac.value++;return ac;}
+    function previewDefense(scores,race){const ac=race?M.defense(state,scores,race):R.armorClass({mode:state.defenseMode,armorId:state.armorId,dexterity:scores.dex,constitution:scores.con,wisdom:scores.wis,shield:state.shield});const initialStyle=state.featSelections?.find(f=>f.id==='fighting-initiate')?.choices?.style,changes=Object.entries(state.progression?.choices?.initialFightingStyles||{}).filter(([at])=>Number(at)<=P.level(state)).sort(([a],[b])=>Number(a)-Number(b)),effective=changes.at(-1)?.[1]?.style||initialStyle;if(effective==='defense'&&state.armorId!=='none')ac.value++;if(state.progression?.choices?.style==='defense'&&state.armorId!=='none')ac.value++;return ac;}
     function resetRace(){if(state.equipmentMode!=='class-kit-2014'){state.armorId='none';state.shield=false;state.weaponId=state.classId==='monk'?'unarmed':'quarterstaff';}state.defenseMode=state.armorId==='none'&&['monk','barbarian'].includes(state.classId)?state.classId:'armor';state.backgroundChoices={languages:[],tools:[],skills:[],spells:{cantrips:[],spell:''}};state.raceChoices={abilities:[],languages:[],skills:[],tools:[],cantrip:'',ancestry:'',size:'',spellAbility:'',bonusMode:'two-one',plusTwo:'',plusOne:'',trainingKind:'',trainingId:'',season:''};state.featSelections=[];state.raceSkillReplacements=[];state.skills=[];state.expertise=[];state.humanSkill='';}
 
 
@@ -291,9 +291,30 @@
       const spellName=id=>FT.spells[id]||U.spellNames[id]||id;
       if(definition.cantripList)select(prefix+FT.cantrip,[['',T.noSelection],...F.cantripLists[definition.cantripList].map(id=>[id,spellName(id)])],choices.cantrip,id=>choices.cantrip=id);
       if(definition.spellList)select(prefix+FT.spell,[['',T.noSelection],...F.spellLists[definition.spellList].map(id=>[id,spellName(id)])],choices.spell,id=>choices.spell=id);
-      if(definition.style){if(editing&&P.asiLevels(state.classId,P.level(state)).some(n=>n>editing.sheet.level))
-       main.append(node('p','dnd-creator-hint','Al recibir una nueva mejora puedes conservar o cambiar el estilo de Iniciado en combate. Selecciona uno que no tengas.'));
-       select(prefix+FT.style,[['',T.noSelection],...F.styles.map(id=>[id,FT.styles[id]])],choices.style,id=>choices.style=id);if(choices.style==='superior-technique')select(prefix+FT.maneuver,[['',T.noSelection],...Object.entries(FT.maneuvers)],choices.maneuver,id=>choices.maneuver=id);}
+      if(definition.style){
+       const initialStyle=gainedAt===1&&state.featSelections.includes(selection)&&state.progression;
+       const locked=initialStyle&&editing?.sheet.features.creation.input.featSelections?.some(f=>f.id==='fighting-initiate')&&P.level(state)>editing.sheet.level;
+       if(locked){
+        main.append(node('p','',FT.style+': '+(FT.styles[choices.style]||choices.style)));
+        if(choices.style==='superior-technique')main.append(node('p','',FT.maneuver+': '+(FT.maneuvers[choices.maneuver]||choices.maneuver)));
+       }else{
+        select(prefix+FT.style,[['',T.noSelection],...F.styles.map(id=>[id,FT.styles[id]])],choices.style,id=>{choices.style=id;delete choices.maneuver;});
+        if(choices.style==='superior-technique')select(prefix+FT.maneuver,[['',T.noSelection],...Object.entries(FT.maneuvers)],choices.maneuver,id=>choices.maneuver=id);
+       }
+       if(initialStyle&&choices.style&&step===4){
+        const c=state.progression.choices,changes=c.initialFightingStyles||(c.initialFightingStyles={});
+        let current=choices.style;
+        for(const at of P.asiLevels(state.classId,P.level(state))){
+         const change=changes[at],label=FT.names[selection.id]+' · '+CT.level+' '+at+' · ';
+         if(!editing||at>editing.sheet.level){
+          const classStyle=state.classId==='fighter'||['paladin','ranger'].includes(state.classId)?c.style:null;
+          select(label+FT.style,[['','Conservar '+(FT.styles[current]||current)],...F.styles.filter(id=>id!==current&&id!==classStyle).map(id=>[id,FT.styles[id]])],change?.style||'',id=>{if(id)changes[at]={style:id};else delete changes[at];});
+          if(change?.style==='superior-technique')select(label+FT.maneuver,[['',T.noSelection],...Object.entries(FT.maneuvers)],change.maneuver,id=>change.maneuver=id);
+         }
+         if(change?.style)current=change.style;
+        }
+       }
+      }
       if(definition.invocation){
        const list=(at)=>F.invocationOptions(state.classId,at,{...state.progression?.choices,subclassId:state.progression?.subclassId});
        const label=id=>FT.invocations[id]||CT.invocationNames[id]||id;

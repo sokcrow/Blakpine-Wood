@@ -96,6 +96,16 @@
    else if(c.kind==='feat'){if(feats.some(f=>f.id===c.feat?.id&&(!F.catalog[f.id]?.repeatable||f.element===c.feat?.choices?.element))||p.features.backgroundFeats?.some(f=>f.id===c.feat?.id))fail('DND_FEAT_DUPLICATE');const original=resolveFeat(c.feat,n);const f=c.feat.id==='eldritch-adept'&&adeptOverride!=null?resolveFeat({id:c.feat.id,choices:{invocation:adeptOverride,...(adeptOverride==='book-of-ancient-secrets'?{rituals:choices.adeptRituals}:{})}},l):original;priorFeats.push(original);feats.push({...f,gainedAt:n});for(const [id,v]of Object.entries(f.bonuses))scores[id]+=v;p.skillProficiencies.push(...f.skills);p.expertise.push(...f.expertise);p.tools.push(...f.tools);p.languages.push(...f.languages);p.saveProficiencies=[...new Set([...p.saveProficiencies,...(f.saves||[])])];p.features.race.armor=[...new Set([...p.features.race.armor,...(f.armor||[])])];p.features.race.weapons=[...new Set([...p.features.race.weapons,...(f.weapons||[])])];if(f.naturalArmor)p.features.race.naturalArmor=copy(f.naturalArmor);if(f.naturalAttack)p.attacks.push({id:f.naturalAttack.id,name:text.weaponNames?.[f.naturalAttack.id]||(f.naturalAttack.id==='dragon-claws'?'Garras dracónicas':text.weaponNames?.unarmed||f.naturalAttack.id),ability:f.naturalAttack.ability,damageDie:f.naturalAttack.die,damageCount:1,damageType:f.naturalAttack.type,rangeFt:5,proficient:true,natural:true});p.features.race.resistances=[...new Set([...p.features.race.resistances,...f.resistances])];}
    else fail('DND_PROGRESSION_ASI');
   }
+  const styleChanges=choices.initialFightingStyles??{};
+  if(!styleChanges||typeof styleChanges!=='object'||Array.isArray(styleChanges))fail('DND_FEAT_CHOICES');
+  const initialStyleIndex=feats.findIndex(f=>f.id==='fighting-initiate'&&!f.gainedAt);
+  for(const [tier,change] of Object.entries(styleChanges).sort(([a],[b])=>Number(a)-Number(b))){
+   const at=Number(tier),previous=feats[initialStyleIndex];
+   if(!previous||String(at)!==tier||!expected.includes(at)||!change||typeof change!=='object'||
+    Object.keys(change).some(k=>!['style','maneuver'].includes(k))||!F.styles.includes(change.style)||
+    previous.style===change.style||change.style!=='superior-technique'&&Object.hasOwn(change,'maneuver'))fail('DND_FEAT_CHOICES');
+   feats[initialStyleIndex]=resolveFeat({id:'fighting-initiate',choices:change},at);
+  }
   const metaChanges=choices.adeptMetamagic||{};
   if(typeof metaChanges!=='object'||Array.isArray(metaChanges))fail('DND_FEAT_CHOICES');
   const adept=feats.find(f=>f.id==='metamagic-adept');
@@ -194,6 +204,9 @@
  if(!same('tools'))fail('DND_CLASS_CHOICES');
  for(const k of new Set([...Object.keys(before.adeptMetamagic||{}),...Object.keys(after.adeptMetamagic||{})])){
   if(Number(k)<=character.level&&JSON.stringify(before.adeptMetamagic?.[k]||null)!==JSON.stringify(after.adeptMetamagic?.[k]||null))fail('DND_FEAT_CHOICES');
+ }
+ for(const k of new Set([...Object.keys(before.initialFightingStyles||{}),...Object.keys(after.initialFightingStyles||{})])){
+  if(Number(k)<=character.level&&JSON.stringify(before.initialFightingStyles?.[k]||null)!==JSON.stringify(after.initialFightingStyles?.[k]||null))fail('DND_FEAT_CHOICES');
  }
  if(before.adeptInvocation!==after.adeptInvocation&&!character.features.feats?.some(f=>f.id==='eldritch-adept'))fail('DND_FEAT_CHOICES');
  if(before.style!==after.style&&!(asi&&opt.some(id=>id.startsWith('martial-versatility-'))))fail('DND_CLASS_CHOICES');
