@@ -170,3 +170,10 @@
  #fh-dnd-guided-creator .dnd-creator-main,#fh-dnd-guided-creator .dnd-character-preview{border-width:14px;border-image-width:14px;padding:8px}
 }
 @media(max-width:560px){#fh-dnd-guided-creator .dnd-class-cards{grid-template-columns:repeat(2,minmax(0,1fr))}#fh-dnd-guided-creator .dnd-class-cards .dnd-option-card{min-height:162px}#fh-dnd-guided-creator .dnd-class-cards .dnd-class-emblem{width:52px;height:52px}#fh-dnd-guided-creator .dnd-creator-primary{font-size:15px;padding:9px 14px;min-width:0}#fh-dnd-guided-creator .dnd-creator-panel>h2{border-width:16px;border-image-width:16px;padding:8px 12px}}
+
+#fh-dnd-guided-creator .dnd-pending-choices{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px;border:1px solid #b68b50;background:#24162d;margin:0 0 18px}
+#fh-dnd-guided-creator .dnd-pending-choices strong{flex-basis:100%;color:#efce92;font-size:16px}
+#fh-dnd-guided-creator .dnd-pending-link{font:13px/1.4 system-ui,sans-serif;min-height:44px;text-align:left;white-space:normal}
+#fh-dnd-guided-creator .dnd-choice-pending{outline:1px solid #c89e62;outline-offset:5px;scroll-margin:20px}
+#fh-dnd-guided-creator .dnd-choice-pending legend,#fh-dnd-guided-creator .dnd-choice-pending>span{color:#f2cd91}
+#fh-dnd-guided-creator .dnd-choice-list input[type=search]{grid-column:1/-1;width:100%}
