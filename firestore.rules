@@ -42,12 +42,12 @@ service cloud.firestore {
     function releasePath(cid, rid) {
       return /databases/$(database)/documents/campaigns/$(cid)/worldReleases/$(rid);
     }
-    function activeLegacy(cid) {
+    function activePlayable(cid) {
       return get(campaignPath(cid)).data.status == 'active' &&
-        get(campaignPath(cid)).data.ruleset == 'legacy';
+        get(campaignPath(cid)).data.ruleset in ['legacy','dnd'];
     }
     function releaseReader(cid, rid) {
-      return owner(cid) || (member(cid) && activeLegacy(cid) &&
+      return owner(cid) || (member(cid) && activePlayable(cid) &&
         get(playPath(cid)).data.status == 'open' &&
         get(playPath(cid)).data.releaseId == rid &&
         get(lobbyPath(cid)).data.status == 'waiting' &&
@@ -55,9 +55,11 @@ service cloud.firestore {
         get(/databases/$(database)/documents/campaigns/$(cid)/lobbyParticipants/$(request.auth.uid)).data.roomId == get(lobbyPath(cid)).data.roomId &&
         get(/databases/$(database)/documents/campaigns/$(cid)/lobbyParticipants/$(request.auth.uid)).data.state == 'joined');
     }
-    function validRelease(data) {
+    function validRelease(cid, data) {
       return data.keys().hasAll(['formatVersion','ownerUid','cartridgeId','revision','mapId','mapName','chunkCount','byteLength','sha256','createdAt']) &&
-        data.keys().hasOnly(['formatVersion','ownerUid','cartridgeId','revision','mapId','mapName','chunkCount','byteLength','sha256','createdAt']) &&
+        data.keys().hasOnly(['formatVersion','ownerUid','cartridgeId','revision','mapId','mapName','chunkCount','byteLength','sha256','createdAt','rulesetId']) &&
+        ((get(campaignPath(cid)).data.ruleset == 'legacy' && !('rulesetId' in data)) ||
+          (get(campaignPath(cid)).data.ruleset == 'dnd' && data.rulesetId == 'dnd')) &&
         data.formatVersion == 1 && data.ownerUid == request.auth.uid &&
         data.cartridgeId is string && data.cartridgeId.size() > 0 && data.cartridgeId.size() <= 256 &&
         data.mapId is string && data.mapId.size() > 0 && data.mapId.size() <= 256 &&
@@ -182,13 +184,13 @@ service cloud.firestore {
       match /worldReleases/{rid} {
         allow get: if releaseReader(cid,rid);
         allow list: if false;
-        allow create: if owner(cid) && activeLegacy(cid) && rid.matches('^[a-f0-9-]{36}$') &&
-          validRelease(request.resource.data);
+        allow create: if owner(cid) && activePlayable(cid) && rid.matches('^[a-f0-9-]{36}$') &&
+          validRelease(cid, request.resource.data);
         allow update, delete: if false;
         match /chunks/{part} {
           allow get: if releaseReader(cid,rid);
           allow list: if false;
-          allow create: if owner(cid) && activeLegacy(cid) && rid.matches('^[a-f0-9-]{36}$') &&
+          allow create: if owner(cid) && activePlayable(cid) && rid.matches('^[a-f0-9-]{36}$') &&
             part.matches('^(0|[1-9][0-9]{0,2})$') && int(part) < 256 &&
             !exists(releasePath(cid,rid)) &&
             request.resource.data.keys().hasAll(['data']) &&
@@ -202,13 +204,14 @@ service cloud.firestore {
       match /playSession/{docId} {
         allow get: if docId == 'current' && (owner(cid) || member(cid));
         allow list: if false;
-        allow create, update: if docId == 'current' && owner(cid) && activeLegacy(cid) &&
+        allow create, update: if docId == 'current' && owner(cid) && activePlayable(cid) &&
           request.resource.data.keys().hasAll(['releaseId','roomId','status','updatedAt']) &&
           request.resource.data.keys().hasOnly(['releaseId','roomId','status','updatedAt']) &&
           request.resource.data.releaseId is string && request.resource.data.releaseId.matches('^[a-f0-9-]{36}$') &&
           request.resource.data.roomId is string && request.resource.data.roomId.matches('^[A-F0-9]{32}$') &&
           request.resource.data.status == 'open' && request.resource.data.updatedAt == request.time &&
           getAfter(releasePath(cid,request.resource.data.releaseId)).data.ownerUid == request.auth.uid &&
+          getAfter(releasePath(cid,request.resource.data.releaseId)).data.get('rulesetId','legacy') == get(campaignPath(cid)).data.ruleset &&
           getAfter(lobbyPath(cid)).data.status == 'waiting' &&
           getAfter(lobbyPath(cid)).data.roomId == request.resource.data.roomId;
         allow delete: if false;

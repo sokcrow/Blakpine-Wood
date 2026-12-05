@@ -42,6 +42,7 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
       if(!current()||invalidated)return;
       details.textContent=loaded.payload.mapName+' · '+loaded.payload.revision;
       status.textContent=P.ready;enter.disabled=false;
+      if(loaded.context.rulesetId==='dnd')help.textContent=P.dndLimitation;
       stopWatch=store.watch(campaignId,loaded.context,loaded.session,()=>close(P.closed));
       enter.onclick=async()=>{
         if(!current()||invalidated||enter.disabled)return;enter.disabled=true;status.textContent=P.loading;
@@ -49,12 +50,13 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
           // Re-read from the server at the actual entry gesture; no cached authorization.
           const fresh=await load();
           if(!current()||invalidated)return;
-          if(fresh.session.releaseId!==loaded.session.releaseId)throw Error('PLAY_CHANGED');
+          if(fresh.session.releaseId!==loaded.session.releaseId||fresh.session.roomId!==loaded.session.roomId||fresh.context.rulesetId!==loaded.context.rulesetId)throw Error('PLAY_CHANGED');
+          api.setRuleset(fresh.context.rulesetId);
           frame.hidden=false;element.classList.add('lumen-playing');
           api.play(fresh.payload.project,()=>{
             if(!current()||invalidated)return;
             frame.hidden=true;element.classList.remove('lumen-playing');status.textContent=P.returned;enter.disabled=false;
-          });
+          }, {releaseId:fresh.session.releaseId});
         }catch{if(current())close(P.closed);}
       };
     }catch(error){if(current())close(error.message==='PLAY_CLOSED'?P.waiting:P.error);}

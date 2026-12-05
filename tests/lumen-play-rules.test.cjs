@@ -80,3 +80,37 @@ test('Protocolo real en Firestore: DM e invitado reciben el mapa de 7 MiB idént
   await assert.rejects(()=>guestStore.load(cid,validate),/PLAY_ACCESS|permission/i);
  }finally{stop();await env.cleanup();}
 });
+
+test('Reglas reales: DM e invitado D&D cargan la misma versión y conservan su reglamento',{
+ skip:!process.env.FIRESTORE_EMULATOR_HOST,timeout:90000
+},async()=>{
+ const {initializeTestEnvironment,assertFails}=require('@firebase/rules-unit-testing'),sdk=require('firebase/firestore');
+ const {playStore}=await import('../portal/play-session.js'),cartridges=await import('../portal/cartridge.js');
+ const env=await initializeTestEnvironment({projectId:'demo-lumen-play',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
+ const cid='d'.repeat(20),dm=env.authenticatedContext('dm').firestore(),guest=env.authenticatedContext('guest').firestore();
+ const outsider=env.authenticatedContext('outsider').firestore(),context={uid:'dm',ownerUid:'dm',campaignId:cid,rulesetId:'dnd',status:'active'};
+ const project=JSON.parse(fs.readFileSync('forest-horror/maps/DEMO_DnD_Iluminacion.json')),validate=p=>assert.equal(p.schema,'forest-horror-map-v1');
+ let stop=()=>{};
+ try{
+  const ref=(db,...p)=>sdk.doc(db,'campaigns',cid,...p);
+  await env.withSecurityRulesDisabled(async c=>sdk.setDoc(ref(c.firestore()),{ownerId:'dm',ruleset:'dnd',status:'active',name:'Prueba D&D'}));
+  const d=cartridges.changeMap(cartridges.createCartridge(context),context,validate,{name:'Mapa D&D',project,expectedRevision:1});
+  const dmStore=playStore(sdk,dm,()=> 'dm'),guestStore=playStore(sdk,guest,()=> 'guest');
+  const release=await dmStore.publish(d.cartridge,context,d.mapId,validate),host=await dmStore.load(cid,validate);
+  await assert.rejects(()=>guestStore.load(cid,validate),/PLAY_ACCESS|permission/i);
+  await assertFails(sdk.getDocFromServer(ref(outsider,'worldReleases',release)));
+  await env.withSecurityRulesDisabled(async c=>{
+   const db=c.firestore();
+   await sdk.setDoc(ref(db,'members','guest'),{userId:'guest',status:'active'});
+   await sdk.setDoc(ref(db,'lobbyParticipants','guest'),{userId:'guest',state:'joined',roomId:host.session.roomId});
+  });
+  const pc=await guestStore.load(cid,validate);
+  assert.equal(pc.context.rulesetId,'dnd');assert.equal(pc.manifest.rulesetId,'dnd');
+  assert.deepEqual(pc.payload,host.payload);assert.deepEqual(pc.payload.project,project);
+  await assertFails(sdk.updateDoc(ref(guest,'playSession','current'),{releaseId:crypto.randomUUID(),updatedAt:sdk.serverTimestamp()}));
+  const invalid=new Promise(resolve=>{stop=guestStore.watch(cid,pc.context,pc.session,resolve);});
+  await sdk.updateDoc(ref(dm,'lobby','current'),{status:'closed',updatedAt:sdk.serverTimestamp()});
+  let timer;try{await Promise.race([invalid,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('watch timeout')),5000);})]);}finally{clearTimeout(timer);}
+  await assert.rejects(()=>guestStore.load(cid,validate),/PLAY_ACCESS|PLAY_CLOSED|permission/i);
+ }finally{stop();await env.cleanup();}
+});

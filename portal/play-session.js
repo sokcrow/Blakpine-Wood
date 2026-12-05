@@ -6,6 +6,7 @@ export const CHUNK_SIZE = 262144;
 export const MAX_CHUNKS = 256;
 const fail = () => { throw Error('PLAY_INVALID'); };
 const uid = v => typeof v === 'string' && v.length > 0 && v.length <= 256;
+export const supportsPlayRuleset = id => id === 'legacy' || id === 'dnd';
 const releaseId = v => typeof v === 'string' && /^[a-f0-9-]{36}$/.test(v);
 export async function digest(bytes) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b=>b.toString(16).padStart(2,'0')).join('');
@@ -14,7 +15,9 @@ export async function packMap(cartridge, context, mapId, validate) {
   validateCartridge(cartridge, context, validate);
   const map = cartridge.maps.find(m=>m.mapId===mapId);
   if(!map)throw Error('MAP_MISSING');
-  const payload = {formatVersion:1,campaignId:context.campaignId,ownerUid:context.uid,
+  const mode = context.rulesetId === 'dnd' ? {rulesetId:'dnd'} : {};
+  if(mode.rulesetId && (typeof map.project.createdAt!=='string' || !map.project.createdAt))throw Error('PLAY_MAP_ID');
+  const payload = {formatVersion:1,...mode,campaignId:context.campaignId,ownerUid:context.uid,
     cartridgeId:cartridge.cartridgeId,revision:cartridge.revision,mapId:map.mapId,mapName:map.name,project:copy(map.project)};
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
   if(bytes.length > CHUNK_SIZE*MAX_CHUNKS*3/4)throw Error('PLAY_TOO_LARGE');
@@ -22,19 +25,19 @@ export async function packMap(cartridge, context, mapId, validate) {
   for(let i=0;i<bytes.length;i+=8192)parts.push(String.fromCharCode(...bytes.subarray(i,i+8192)));
   const base64=btoa(parts.join('')), chunks=[];
   for(let i=0;i<base64.length;i+=CHUNK_SIZE)chunks.push(base64.slice(i,i+CHUNK_SIZE));
-  return {payload,chunks,manifest:{formatVersion:1,ownerUid:context.uid,cartridgeId:payload.cartridgeId,
+  return {payload,chunks,manifest:{formatVersion:1,...mode,ownerUid:context.uid,cartridgeId:payload.cartridgeId,
     revision:payload.revision,mapId:payload.mapId,mapName:payload.mapName,
     chunkCount:chunks.length,byteLength:bytes.length,sha256:await digest(bytes)}};
 }
 export function validManifest(m) {
-  return m?.formatVersion===1 && uid(m.ownerUid) && uid(m.cartridgeId) && uid(m.mapId) &&
+  return m?.formatVersion===1 && (m.rulesetId===undefined||m.rulesetId==='dnd') && uid(m.ownerUid) && uid(m.cartridgeId) && uid(m.mapId) &&
     typeof m.mapName==='string' && m.mapName.length>0 && m.mapName.length<=160 &&
     Number.isSafeInteger(m.revision) && m.revision>0 && Number.isInteger(m.chunkCount) &&
     m.chunkCount>0 && m.chunkCount<=MAX_CHUNKS && Number.isInteger(m.byteLength) &&
     m.byteLength>0 && m.byteLength<=CHUNK_SIZE*MAX_CHUNKS*3/4 && /^[a-f0-9]{64}$/.test(m.sha256);
 }
 export async function unpackMap(manifest, chunks, context, validate) {
-  if(!validManifest(manifest)||manifest.ownerUid!==context.ownerUid||chunks.length!==manifest.chunkCount)fail();
+  if(!supportsPlayRuleset(context.rulesetId)||!validManifest(manifest)||(manifest.rulesetId??'legacy')!==context.rulesetId||manifest.ownerUid!==context.ownerUid||chunks.length!==manifest.chunkCount)fail();
   if(chunks.some((s,i)=>typeof s!=='string'||!s.length||s.length>CHUNK_SIZE||
       (i<chunks.length-1&&s.length!==CHUNK_SIZE)||!/^[A-Za-z0-9+/]*={0,2}$/.test(s)))fail();
   let bytes;
@@ -42,8 +45,9 @@ export async function unpackMap(manifest, chunks, context, validate) {
   if(bytes.length!==manifest.byteLength||await digest(bytes)!==manifest.sha256)fail();
   let payload;
   try{payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{fail();}
-  if(payload.formatVersion!==1||payload.campaignId!==context.campaignId||payload.ownerUid!==context.ownerUid||
+  if(payload.formatVersion!==1||(payload.rulesetId??'legacy')!==context.rulesetId||payload.campaignId!==context.campaignId||payload.ownerUid!==context.ownerUid||
       ['cartridgeId','revision','mapId','mapName'].some(k=>payload[k]!==manifest[k]))fail();
+  if(context.rulesetId==='dnd'&&(typeof payload.project?.createdAt!=='string'||!payload.project.createdAt))fail();
   validate(copy(payload.project));
   return payload;
 }
@@ -58,7 +62,7 @@ export function playStore(fs,db,currentUid) {
   async function access(cid,expectedUid=currentUid()) {
     if(!expectedUid||currentUid()!==expectedUid||!/^[A-Za-z0-9]{20}$/.test(cid))throw Error('PLAY_ACCESS');
     const campaign=await server(ref(cid));
-    if(!campaign||campaign.status!=='active'||campaign.ruleset!=='legacy')throw Error('PLAY_ACCESS');
+    if(!campaign||campaign.status!=='active'||!supportsPlayRuleset(campaign.ruleset))throw Error('PLAY_ACCESS');
     const context={uid:expectedUid,ownerUid:campaign.ownerId,campaignId:cid,rulesetId:campaign.ruleset,status:campaign.status,name:campaign.name};
     if(context.uid!==context.ownerUid){
       const [member,room,participant]=await Promise.all([
@@ -74,12 +78,12 @@ export function playStore(fs,db,currentUid) {
   async function publish(cartridge, context, mapId, validate) {
     const expectedUid=context.uid;
     const fresh=await access(context.campaignId,expectedUid);
-    if(fresh.ownerUid!==expectedUid)throw Error('PLAY_ACCESS');
+    if(fresh.ownerUid!==expectedUid||fresh.rulesetId!==context.rulesetId)throw Error('PLAY_ACCESS');
     const packed=await packMap(cartridge,fresh,mapId,validate),cid=context.campaignId;
     const [previous,previousRoom]=await Promise.all([server(ref(cid,'playSession','current')),server(ref(cid,'lobby','current'))]);
     if(previous?.status==='open'&&releaseId(previous.releaseId)&&isWaitingLobby(previousRoom)&&previousRoom.roomId===previous.roomId){
       const manifest=await server(ref(cid,'worldReleases',previous.releaseId));
-      if(validManifest(manifest)&&manifest.sha256===packed.manifest.sha256){
+      if(validManifest(manifest)&&(manifest.rulesetId??'legacy')===fresh.rulesetId&&manifest.sha256===packed.manifest.sha256){
         await access(cid,expectedUid);return previous.releaseId;
       }
     }
@@ -123,7 +127,7 @@ export function playStore(fs,db,currentUid) {
     const payload=await unpackMap(manifest,chunks,context,validate);
     const latestContext=await access(cid,expectedUid);
     const [latest,latestRoom]=await Promise.all([server(ref(cid,'playSession','current')),server(ref(cid,'lobby','current'))]);
-    if(!sameSession(session,latest)||!isWaitingLobby(latestRoom)||latestRoom.roomId!==session.roomId||
+    if(latestContext.rulesetId!==context.rulesetId||!sameSession(session,latest)||!isWaitingLobby(latestRoom)||latestRoom.roomId!==session.roomId||
         (latestContext.roomId&&latestContext.roomId!==session.roomId)||currentUid()!==expectedUid)throw Error('PLAY_CHANGED');
     return {context,session,payload,manifest};
   }
@@ -136,7 +140,7 @@ export function playStore(fs,db,currentUid) {
       if(!s.metadata?.fromCache)confirmed=true;
       if(s.metadata?.fromCache||currentUid()!==context.uid||!s.exists()||!valid(s.data())){stop();onInvalid();}
     },()=>{if(live){stop();onInvalid();}}));}
-    observe(ref(cid),c=>c.status==='active'&&c.ownerId===context.ownerUid&&c.ruleset==='legacy');
+    observe(ref(cid),c=>c.status==='active'&&c.ownerId===context.ownerUid&&supportsPlayRuleset(context.rulesetId)&&c.ruleset===context.rulesetId);
     observe(ref(cid,'playSession','current'),s=>sameSession(s,session));
     observe(ref(cid,'lobby','current'),r=>isWaitingLobby(r)&&r.roomId===session.roomId);
     if(context.uid!==context.ownerUid){
