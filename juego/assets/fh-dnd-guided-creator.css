@@ -199,3 +199,8 @@
 #fh-dnd-guided-creator .dnd-roll-pool{margin-bottom:24px;border-bottom:1px solid var(--creator-line);padding-bottom:18px}
 #fh-dnd-guided-creator .dnd-roll-slot .dnd-ability-value{color:#f3d49a}
 #fh-dnd-guided-creator .dnd-roll-owner{display:block;margin:5px 0;color:#c6b8cb}
+
+#fh-dnd-guided-creator .dnd-creator-background{margin:16px 0;padding:14px;border:1px solid var(--creator-line);background:#191321}
+#fh-dnd-guided-creator .dnd-creator-background h4{margin:0 0 8px}
+#fh-dnd-guided-creator .dnd-background-feat{display:block;font-size:20px;color:#f0d29a}
+#fh-dnd-guided-creator .dnd-stat-modifier{display:block;color:#e2c083;font:11px system-ui,sans-serif}
