@@ -241,7 +241,7 @@
   return Object.freeze({name:sheet.name||'Personaje',classId:sheet.classId,level:sheet.level,backgroundId:sheet.backgroundId,
    abilities:Object.fromEntries(ABILITIES.map(id=>[id,{score:sheet.abilities[id],modifier:modifier(sheet.abilities[id])}])),
    proficiency:proficiency(sheet.level),armorClass:effectiveArmorClass(sheet),
-   initiative:modifier(sheet.abilities.dex)+(sheet.features?.feats||[]).reduce((n,f)=>n+(f.initiative||0),0),speedFt:sheet.speedFt,
+   initiative:modifier(sheet.abilities.dex)+(sheet.features?.race?.initiativeProficiency?2+Math.floor((sheet.level-1)/4):0)+(sheet.features?.feats||[]).reduce((n,f)=>n+(f.initiative||0),0),speedFt:sheet.speedFt,
    hp:sheet.hp,maxHp:sheet.maxHp,temporaryHp:sheet.temporaryHp,
    hitDice:{...sheet.hitDice},
    saves:Object.fromEntries(ABILITIES.map(id=>[id,bonus(sheet,'save',id)])),

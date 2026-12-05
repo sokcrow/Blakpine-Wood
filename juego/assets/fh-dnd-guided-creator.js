@@ -254,7 +254,8 @@
         for(const slot of race.cultureSlots||[]){const selected=state.raceChoices.proficiencySwaps?.[slot.key],label=slot.kind==='skills'?skillName(slot.id):T.weaponNames[slot.id]||BT.toolNames[slot.id]||T.armorNames[slot.id]||CT.armorKinds[slot.id]||slot.id;select(CT.replaceProficiency+' · '+label,[['',CT.keepProficiency],...CULT.targets(slot.kind,slot.id).map(t=>[t.kind+':'+t.id,t.kind==='skills'?skillName(t.id):T.weaponNames[t.id]||BT.toolNames[t.id]||t.id])],selected?selected.kind+':'+selected.id:'',value=>{state.raceChoices.proficiencySwaps=state.raceChoices.proficiencySwaps||{};if(!value)delete state.raceChoices.proficiencySwaps[slot.key];else{const [kind,id]=value.split(':');state.raceChoices.proficiencySwaps[slot.key]={kind,id};}state.skills=[];state.expertise=[];state.raceSkillReplacements=[];});}
        }
        if(race.weaponChoices){state.raceChoices.weapons=state.raceChoices.weapons||[];for(let i=0;i<race.weaponChoices;i++)select(U.raceWeapon+' '+(i+1),[['',T.noSelection],...K.groups.martial.filter(id=>!state.raceChoices.weapons.some((v,n)=>n!==i&&v===id)).map(id=>[id,T.weaponNames[id]||KT.name(id)])],state.raceChoices.weapons[i],id=>state.raceChoices.weapons[i]=id);}
-       if(race.heritageChoice)select(U.heritage,[['',T.noSelection],...Object.entries(U.heritageOptions)],state.raceChoices.heritage||'',id=>state.raceChoices.heritage=id);
+       if(race.heritageChoice)select(U.heritage,[['',T.noSelection],...Object.entries(U.heritageOptions).filter(([id])=>race.heritageChoice==='high'?['cantrip','weapons'].includes(id):id!=='cantrip')],state.raceChoices.heritage||'',id=>state.raceChoices.heritage=id);
+       if(race.feralChoice)select(U.feral,[['normal',U.normalHeritage],['feral',U.feral]],state.raceChoices.feral?'feral':'normal',id=>state.raceChoices.feral=id==='feral');
        if(race.adaptationChoices){select(U.adaptation,[['',T.noSelection],...Object.entries(U.adaptations).slice(0,3)],state.raceChoices.adaptation||'',id=>{state.raceChoices.adaptation=id;if(state.raceChoices.adaptation2===id)state.raceChoices.adaptation2='';});if(P.level(state)>=5)select(U.adaptation+' 2',[['',T.noSelection],...Object.entries(U.adaptations).filter(([id])=>id!==state.raceChoices.adaptation)],state.raceChoices.adaptation2||'',id=>state.raceChoices.adaptation2=id);}
        if(race.customLineage)select(FT.variableTrait,[['',T.noSelection],['darkvision',FT.vision],['skill',FT.skillTrait]],state.raceChoices.variableTrait,id=>{state.raceChoices.variableTrait=id;state.raceChoices.skills=[];});
        if(state.speciesId==='dragonborn'){const ancestry=select(U.ancestry,[['',T.noSelection],...Object.keys(A.ancestriesFor(race.breathVariant)).map(id=>[id,U.dragonNames[id]+' · '+U.damageTypes[A.ancestriesFor(race.breathVariant)[id][0]]])],state.raceChoices.ancestry,id=>state.raceChoices.ancestry=id);root.FHDndDamageUI?.selected(ancestry,id=>[A.ancestriesFor(race.breathVariant)[id]?.[0]],U.damageTypes);}
@@ -270,7 +271,7 @@
        for(let i=0;i<race.extraLanguages;i++)select(U.languages+' '+(i+1),[['',T.noSelection],...(race.languageAllowed||A.languages).filter(id=>!race.languages.includes(id)&&!state.raceChoices.languages.some((v,n)=>n!==i&&v===id)).map(id=>[id,U.languageNames[id]])],state.raceChoices.languages[i],id=>state.raceChoices.languages[i]=id);
        main.append(node('p','dnd-creator-hint',U.languages+': '+race.languages.map(id=>U.languageNames[id]).join(', ')));
        if(race.cantripChoice)select(U.cantrip,[['',T.noSelection],...A.cantrips.map(id=>[id,U.spellNames[id]])],state.raceChoices.cantrip,id=>state.raceChoices.cantrip=id);
-       if(state.speciesId==='human')main.append(node('p','dnd-creator-hint',U.humanScope));
+       
       }
 
      }
