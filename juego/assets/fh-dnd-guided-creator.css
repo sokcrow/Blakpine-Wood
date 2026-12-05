@@ -185,3 +185,13 @@
 #fh-dnd-guided-creator .dnd-preview-vitals>div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
 @media(max-width:850px){#fh-dnd-guided-creator .dnd-preview-vitals .dnd-stat-icon{width:24px;height:24px;margin:0 auto 2px}#fh-dnd-guided-creator .dnd-character-preview .dnd-preview-abilities{display:grid;grid-column:1/-1;grid-template-columns:repeat(6,minmax(0,1fr));margin-top:8px;text-align:center}#fh-dnd-guided-creator .dnd-preview-abilities dt{font-size:9px}#fh-dnd-guided-creator .dnd-preview-abilities dt .dnd-stat-icon{width:22px;height:22px}#fh-dnd-guided-creator .dnd-preview-abilities dd{font-size:18px}}
 @media(max-width:560px){#fh-dnd-guided-creator .dnd-character-preview .dnd-preview-abilities{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+#fh-dnd-guided-creator .dnd-rolled-total{display:block;font:40px Georgia,serif;color:#f3d49a;margin:4px 0}
+#fh-dnd-guided-creator .dnd-roll-count{display:block;color:#e2c083}
+#fh-dnd-guided-creator .dnd-attribute-attempts{display:grid;gap:5px;margin:10px 0}
+#fh-dnd-guided-creator .dnd-attempt{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px;font:12px system-ui,sans-serif;padding:7px;min-height:44px;text-align:left}
+#fh-dnd-guided-creator .dnd-attempt-dice{display:flex;gap:3px}
+#fh-dnd-guided-creator .dnd-attempt-dice>*{display:inline-grid;place-items:center;width:17px;height:21px;border:1px solid #937446;color:#ead3ac}
+#fh-dnd-guided-creator .dnd-attempt-dice del{opacity:.45}
+#fh-dnd-guided-creator .dnd-attribute-roll,#fh-dnd-guided-creator .dnd-final-roll{width:100%;background:linear-gradient(#503267,#241531);border-color:#c39b62;color:#f4d69b}
+#fh-dnd-guided-creator .dnd-roll-warning{display:grid;gap:6px;padding:8px;border:1px solid #c89959;background:#392139;font:12px/1.4 system-ui,sans-serif;color:#ffe1ac}
