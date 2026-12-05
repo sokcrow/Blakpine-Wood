@@ -1,5 +1,5 @@
 /* Guardado DnD independiente de character/stats Legacy.
- * La ficha activa es D&D 2024. Los antiguos guardados del prototipo
+ * La ficha activa usa las reglas 2014. Los antiguos guardados del prototipo
  * de 20 PG/6 PE se migran: la energía ficticia se descarta para siempre.
  */
 (function(root,factory){
@@ -70,12 +70,17 @@
     if(old.classId===next.player.classId&&old.features?.capacityUses){const C=typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):globalThis.FHDndCapacities;next.player=C.carry(old,next.player);}
     const A=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):globalThis.FHDndArms;
     if(A)next.player=A.carryGamePowder(old,next.player);
-    if(character.classId==='warlock'&&character.features?.class?.choices?.pact==='chain'&&
-     typeof old.chainFamiliarId==='string'&&Object.hasOwn(next.actors,old.chainFamiliarId)&&
-     next.actors[old.chainFamiliarId].mapParticipant?.relation==='ally'&&
-     ['voice-of-the-chain-master','gift-of-the-ever-living-ones'].some(id=>
-      character.features?.class?.choices?.invocations?.includes(id)||character.features?.feats?.some(f=>f.invocation===id)))
+    const magic=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;
+    magic?.restorePactWeapon(old,next.player);
+    const familiar=typeof old.chainFamiliarId==='string'&&Object.hasOwn(next.actors,old.chainFamiliarId)?next.actors[old.chainFamiliarId]:null;
+    if(magic&&next.player.classId==='warlock'&&next.player.level>=3&&next.player.features?.class?.choices?.pact==='chain'&&
+     familiar?.mapParticipant?.relation==='ally'&&magic.familiarForms.includes(familiar.bestiaryId)&&
+     (['voice-of-the-chain-master','gift-of-the-ever-living-ones'].some(id=>magic.knowsInvocation(next.player,id))||
+      magic.canInvestFamiliar(next.player)&&familiar.chainBond?.owner==='player'&&familiar.chainBond.invested===true))
      next.player.chainFamiliarId=old.chainFamiliarId;
+    for(const [id,actor] of Object.entries(next.actors))if(actor.chainBond?.invested&&!combat.investedFamiliar(next,id)){
+     actor.chainBond.invested=false;actor.chainBond.activeMode='walk';delete actor.chainBond.attackOrder;
+    }
     if(character.classId==='warlock'&&character.features?.class?.choices?.pact==='talisman'&&
      (old.talismanWearer==='player'||typeof old.talismanWearer==='string'&&Object.hasOwn(next.actors,old.talismanWearer)))
      next.player.talismanWearer=old.talismanWearer;

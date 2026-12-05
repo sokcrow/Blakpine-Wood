@@ -24,7 +24,7 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(mobile)Element.prototype.requestFullscreen=()=>Promise.reject(new Error('fullscreen not granted in test'));
    },mobile);
    await page.goto(base+'index.html?editor=1',{waitUntil:'domcontentloaded'});
-   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb'||mode==='tomb-explore',gift=mode==='gift'||mode==='gift-control',nativeHex=mode.startsWith('hex-'),bladeHex=mode.startsWith('blade-'),hex=nativeHex||bladeHex||mode==='maddening'||mode==='relentless',undying=mode.startsWith('undying'),bones=mode==='undying-bones',waterAttack=mode.startsWith('water-attack-'),waterFree=mode==='water-attack-free',ghost=mode==='ghost',investment=mode==='investment',protectors=mode==='protectors',tal=mode.startsWith('tal-'),book=mode.startsWith('book-'),enabled=mode==='gunner';
+   const mode=process.argv[3]||'gunner',lance=mode==='lance',pact=mode==='pact'||mode==='pact-reopen',smite=mode.startsWith('smite'),shroud=mode==='shroud',depths=mode==='depths',freedom=mode==='freedom',flies=mode==='flies',tomb=mode==='tomb'||mode==='tomb-explore',gift=mode==='gift'||mode==='gift-control',nativeHex=mode.startsWith('hex-'),bladeHex=mode.startsWith('blade-'),hex=nativeHex||bladeHex||mode==='maddening'||mode==='relentless',undying=mode.startsWith('undying'),bones=mode==='undying-bones',waterAttack=mode.startsWith('water-attack-'),waterFree=mode==='water-attack-free',ghost=mode==='ghost',investment=mode==='investment'||mode==='investment-reopen',protectors=mode==='protectors',tal=mode.startsWith('tal-'),book=mode.startsWith('book-'),enabled=mode==='gunner';
    const b=input(lance||pact||smite||shroud||depths||freedom||flies||tomb||gift||hex||undying||waterAttack||ghost||investment||protectors||tal||book?'warlock':'fighter',protectors||mode==='tal-bond'?12:shroud?16:lance||pact||smite||depths||freedom||flies||tomb||gift||hex||undying||waterAttack||ghost||investment||protectors||tal||book?8:5,bladeHex?'hexblade':null);b.name='Últimas dotes · '+mode;b.shield=false;
    if(book){
     const c=b.progression.choices;c.pact='tome';c.tome=['guidance','light','message'];
@@ -81,7 +81,7 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(!b.progression.choices.spells.includes('invisibility'))b.progression.choices.spells[2]='invisibility';
     b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'improved-pact-weapon'}}};
    }else if(enabled)b.progression.advancements[4]={kind:'feat',feat:{id:'gunner',choices:{ability:'dex'}}};
-   await page.evaluate(({b,map,gift,ghost})=>{
+   const project=await page.evaluate(({b,map,gift,ghost})=>{
     const p=FHDndCreatorModel.create(b,FH_DND_RULES_TEXT).character;
     if(gift)p.hp=1;
     FHDndCharacterManager.registry(localStorage).upsert({name:p.name,character:p});
@@ -91,7 +91,7 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     map.initialGameState.player={floorId:floor.id,x:3.5*1.524,z:12.5*1.524};
     map.initialGameState.clock={year:2026,month:6,day:1,minutes:720};
     importProject(map);
-
+    return map;
    },{b,map,gift,ghost});
    const click=el=>mobile?el.tap():el.click();
    const modes=page.locator('#fhModesBtn');if(!await modes.isVisible())await click(page.locator('#subbar > .fh-overflow-toggle'));
@@ -110,6 +110,16 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    };
    const open=async(panel)=>{if((await panel.getAttribute('open'))===null)await click(panel.locator('summary').first());};
    await menu();
+   const reopen=async()=>{
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.evaluate(map=>importProject(map),project);
+    if(!await modes.isVisible())await click(page.locator('#subbar > .fh-overflow-toggle'));
+    await click(modes);await click(page.locator('#fhModesDndLocal'));if(await start.isVisible())await click(start);
+    await click(dialog.locator('.dnd-saved-characters > summary'));
+    await click(dialog.getByRole('button',{name:'Jugar con esta ficha',exact:true}));
+    await dialog.waitFor({state:'detached'});
+    await page.waitForFunction(()=>preview3DRunning,{},{timeout:60000});await menu();
+   };
    const body=frame.locator('body');
    const rolls=values=>body.evaluate((_,v)=>{window.testSceneDice=v;},values);
    const button=name=>frame.getByRole('button',{name,exact:true});
@@ -257,6 +267,16 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     await click(button('Rondas'));await open(inv);
     await click(button('Ordenar al familiar que ataque (acción adicional)'));
     n=await dnd();assert.ok(n.creatureTurns.bonusActionsUsed.includes('player'));
+    if(mode==='investment-reopen'){
+     const coins=n.player.inventory.coins;
+     await reopen();n=await dnd();
+     assert.equal(n.player.chainFamiliarId,id);
+     assert.equal(n.actors[id]?.chainBond.invested,true);
+     assert.equal(n.actors[id]?.chainBond.attackOrder,true);
+     assert.deepEqual(n.player.inventory.coins,coins);
+     assert.ok(n.creatureTurns.bonusActionsUsed.includes('player'));
+    }
+
     const pass=frame.getByRole('button',{name:/Cerrar ronda/});await click(pass);await open(panel);
     await panel.getByLabel('Ataque de la criatura del turno').selectOption('action-1');
     await panel.getByLabel('Blanco del ataque de criatura').selectOption(id);
@@ -595,9 +615,23 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     await attackPanel.locator('select').first().selectOption('dagger');
     const senses=frame.locator('.dnd-invocation-senses');await open(senses);
     await senses.getByLabel('Forma del arma del Pacto',{exact:true}).selectOption('longsword');
+    if(mode==='pact-reopen')await click(button('Rondas'));
+    if(mode==='pact-reopen')await open(senses);
     await click(button('Manifestar arma del Pacto'));
     let n=await dnd();assert.equal(n.player.pactWeaponId,'dnd-pact-weapon',JSON.stringify({status:await senses.getByRole('status').innerText()}));
     assert.equal(n.player.hands.filter(Boolean).length,2);
+    if(mode==='pact-reopen'){
+     const before=n;
+     await reopen();n=await dnd();
+     assert.equal(n.player.pactWeaponId,'dnd-pact-weapon');
+     assert.deepEqual(n.player.hands,before.player.hands);
+     assert.equal(n.player.activeAttackId,'dnd-pact-weapon');
+     assert.equal(n.player.inventory.items.filter(i=>i.id==='dnd-pact-weapon').length,1);
+     assert.deepEqual(n.creatureTurns.actionsUsed,before.creatureTurns.actionsUsed);
+     const pass=frame.getByRole('button',{name:/Cerrar ronda/});
+     await click(pass);await click(pass);
+    }
+
     const out=await body.evaluate(()=>({spell:FH_DND_BESTIARY_TEXT.spell,cast:FH_DND_BESTIARY_TEXT.cast,components:FH_DND_BESTIARY_TEXT.components,
      confirm:FH_DND_BESTIARY_TEXT.confirm,target:FH_DND_TEXT?.selectTarget||FH_DND_BESTIARY_TEXT.confirm,slot:FH_DND_BESTIARY_TEXT.slot}));
     const p=frame.locator('.dnd-encounter details').filter({has:frame.getByLabel(out.spell,{exact:true})});await open(p);

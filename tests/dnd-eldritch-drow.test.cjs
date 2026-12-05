@@ -889,3 +889,56 @@ test('Aspecto de la Luna impide sólo sueño impuesto, no caída a 0 PG ni el ve
  assert.equal(s.actors.enemy.conditions.includes('unconscious'),true);
  S.expireInvocations(s,21);assert.equal(s.actors.enemy.conditions.includes('unconscious'),false);
 });
+
+test('Reabrir con ficha configurada conserva la Inversión, su orden y el gasto sin reinvocación',()=>{
+ const Save=require(path+'fh-dnd-save-adapter');
+ const b=input('warlock',8);b.progression.choices.pact='chain';
+ b.progression.advancements[8]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'investment-of-the-chain-master'}}};
+ const p=M.create(b,T).character;p.inventory.coins={cp:0,sp:0,ep:0,gp:20,pp:0};
+ const id='familiar-guardado',s=S.investFamiliar(withEnemy(p),{form:'imp',medium:'swim',id,origin:{floor:0,x:1.524,z:0},
+  position:{floor:0,x:0,z:0},confirmed:true},{canPlace:()=>true,canReach:()=>true});
+ const round=S.commandFamiliar(P.start(S.familiarTravelMode(s,true),'familiar-save',{rollInitiative:false}));
+ const map={__dndCharacter:{sheet:p}},packet=JSON.parse(JSON.stringify(Save.capture({dnd:round},map)));
+ const restored=Save.restore(packet.world,packet.rules.data,map).dnd;
+ S.syncWarlockEffects(restored,100);
+ assert.equal(restored.player.chainFamiliarId,id);assert.equal(restored.player.inventory.coins.gp,10);
+ assert.equal(D.investedFamiliar(restored,id),true);assert.equal(restored.actors[id].chainBond.attackOrder,true);
+ assert.equal(D.movementSpeed(restored.actors[id]),40);
+ assert.deepEqual(restored.creatureTurns.bonusActionsUsed,['player']);
+ assert.throws(()=>S.commandFamiliar(restored),/DND_CHAIN_INVESTMENT/);
+ const native=structuredClone(p);
+ native.features.feats=native.features.feats.filter(f=>f.invocation!=='investment-of-the-chain-master');
+ native.features.class.choices.invocations.push('investment-of-the-chain-master');
+ const classRestored=Save.restore(packet.world,packet.rules.data,{__dndCharacter:{sheet:native}}).dnd;
+ assert.equal(D.investedFamiliar(classRestored,id),true);
+ const changed=structuredClone(native);changed.features.class.choices.invocations.pop();
+ const removed=Save.restore(packet.world,packet.rules.data,{__dndCharacter:{sheet:changed}}).dnd;
+ assert.equal(removed.player.chainFamiliarId,undefined);assert.equal(removed.actors[id].chainBond.invested,false);
+ assert.equal(removed.actors[id].chainBond.attackOrder,undefined);
+});
+
+test('Reabrir reconstruye el arma del Pacto desde su forma, conservando manos, ataque, foco y coste',()=>{
+ const A=require(path+'fh-dnd-arms'),Save=require(path+'fh-dnd-save-adapter');
+ const b=input('warlock',8);b.shield=false;b.progression.choices.pact='blade';
+ b.progression.advancements[4]={kind:'feat',feat:{id:'eldritch-adept',choices:{invocation:'improved-pact-weapon'}}};
+ const p=M.create(b,T).character,id=A.conjuredPactId,map={__dndCharacter:{sheet:p}};
+ const start=P.start(withEnemy(p),'blade-save',{rollInitiative:false});
+ const n=S.manifestPactWeapon(start,{form:'longsword',confirmed:true});
+ const original=structuredClone(n.player.attacks.find(a=>a.id===id));
+ n.player.attacks.find(a=>a.id===id).damageDie=12;
+ const save=JSON.parse(JSON.stringify(Save.capture({dnd:n},map)));
+ const reopened=Save.restore(save.world,save.rules.data,map).dnd;
+ assert.deepEqual(reopened.player.attacks.find(a=>a.id===id),original);
+ assert.equal(reopened.player.activeAttackId,id);assert.equal(reopened.player.pactWeaponId,id);assert.ok(A.held(reopened.player).includes(id));
+ assert.ok(S.pactFocus(reopened.player,{origin:'class'},{components:['S','M']}));
+ assert.deepEqual(reopened.creatureTurns.actionsUsed,['player']);assert.equal(reopened.revision,n.revision);
+ assert.equal(reopened.player.inventory.items.filter(r=>r.id===id).length,1);
+ const bow=S.manifestPactWeapon(A.configure(withEnemy(p),{change:'stow',hand:0,planned:['','']}),{form:'longbow',confirmed:true});
+ const bowSave=Save.capture({dnd:bow},map);
+ const lost=structuredClone(p);lost.features.feats=lost.features.feats.filter(f=>f.invocation!=='improved-pact-weapon');
+ const noBow=Save.restore(bowSave.world,bowSave.rules.data,{__dndCharacter:{sheet:lost}}).dnd;
+ assert.equal(noBow.player.pactWeaponId,undefined);assert.ok(!noBow.player.inventory.items.some(r=>r.id===id));assert.ok(!A.held(noBow.player).includes(id));
+ const different=structuredClone(p);different.features.class.choices.pact='chain';
+ const noPact=Save.restore(save.world,save.rules.data,{__dndCharacter:{sheet:different}}).dnd;
+ assert.equal(noPact.player.pactWeaponId,undefined);assert.ok(!noPact.player.inventory.items.some(r=>r.id===id));
+});
