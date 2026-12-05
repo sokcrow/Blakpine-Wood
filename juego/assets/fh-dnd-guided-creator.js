@@ -8,6 +8,13 @@
   for(let i=1;i<=a.length;i++){const next=[i];for(let k=1;k<=b.length;k++)next[k]=Math.min(row[k]+1,next[k-1]+1,row[k-1]+(a[i-1]===b[k-1]?0:1));row=next;}
   return row[b.length];
  }
+ function closeWord(a,b){
+  if(Math.abs(a.length-b.length)>1)return false;
+  if(editDistance(a,b)<=1)return true;
+  if(a.length!==b.length)return false;
+  const mismatches=[];for(let i=0;i<a.length;i++)if(a[i]!==b[i])mismatches.push(i);
+  return mismatches.length===2&&mismatches[1]===mismatches[0]+1&&a[mismatches[0]]===b[mismatches[1]]&&a[mismatches[1]]===b[mismatches[0]];
+ }
  function searchScore(query,name,extra=''){
   const q=normalizeSearch(query),n=normalizeSearch(name),x=normalizeSearch(extra);
   if(!q)return 0;
@@ -22,7 +29,7 @@
     if(word===token)best=Math.max(best,weight+100);
     else if(word.startsWith(token))best=Math.max(best,weight+50);
     else if(word.includes(token))best=Math.max(best,weight);
-    else if(token.length>=4&&Math.abs(word.length-token.length)<=1&&editDistance(word,token)<=1)best=Math.max(best,weight-100);
+    else if(token.length>=4&&closeWord(word,token))best=Math.max(best,weight-100);
    }
    if(!best)return -1;total+=best;
   }
