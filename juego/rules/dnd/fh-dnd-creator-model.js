@@ -20,7 +20,7 @@
  }
  function equipment(input){
   const origin=input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId,input.raceChoices):null,grants=P.equipmentGrants(input,origin);
-  const race=origin?{...origin,armor:[...new Set([...origin.armor,...grants.armor])],weapons:[...new Set([...origin.weapons,...grants.weapons])]}:null;
+  const race=origin?{...origin,armor:[...new Set([...origin.armor,...grants.armor])],weapons:[...new Set([...origin.weapons,...grants.weapons,...P.subclassWeapons(input)])]}:null;
   return {race,armor:[...new Set([...(R.classes[input.classId]?.armor||[]),...(race?.armor||[]),...P.training(input)])]};
  }
  function weaponCatalog(race=null){return {...weapons,...Object.fromEntries((race?.naturalAttacks||[]).map(a=>[a.id,{...a,natural:true,range:5}]))};}
@@ -64,7 +64,7 @@
   const selections=input.featSelections||[];
   if(!Array.isArray(selections)||selections.length!==(race?.featSlots||0))fail('DND_FEAT_COUNT');
   if(selections.some(f=>f?.id===backgroundData.feat))fail('DND_FEAT_DUPLICATE');
-  const feats=selections.map(selection=>F.resolve(selection,{race,classId:input.classId,level:1,armor:P.training(input,1),scores,skills,expertise,tools:[...backgroundData.tools,...(race?.tools||[]),...P.baseTools(input)],languages:[...backgroundData.languages,...(race?.languages||[])]}));
+  const feats=selections.map(selection=>F.resolve(selection,{...P.featContext(input,race,1,{scores,backgroundSpells:backgroundData.spells||[]}),skills,expertise,tools:[...backgroundData.tools,...(race?.tools||[]),...P.baseTools(input)],languages:[...backgroundData.languages,...(race?.languages||[])]}));
   for(const feat of feats){for(const [id,n]of Object.entries(feat.bonuses))scores[id]+=n;skills.push(...feat.skills);expertise.push(...feat.expertise);if(race){race.armor=[...new Set([...race.armor,...(feat.armor||[])])];race.weapons=[...new Set([...race.weapons,...(feat.weapons||[])])];race.resistances=[...new Set([...race.resistances,...feat.resistances])];race.speedFt+=feat.speedFt;if(feat.naturalArmor)race.naturalArmor=feat.naturalArmor;if(feat.naturalAttack)race.naturalAttacks=[...(race.naturalAttacks||[]),feat.naturalAttack];}}
   const featHp=feats.reduce((n,f)=>n+f.hpPerLevel,0);
   if(input.equipmentMode&&input.equipmentMode!=='class-kit-2014')fail('DND_KIT_MODE_INVALID');
