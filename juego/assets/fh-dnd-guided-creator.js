@@ -86,6 +86,7 @@
     const options=map=>[['',T.noSelection],...Object.entries(map)];
     const skillName=id=>C.skillsMap[id]||id;
     const abilityName=id=>C.abilitiesMap[id]||id;
+    function statIcon(id){const img=node('img','dnd-stat-icon');img.alt='';img.width=32;img.height=32;img.decoding='async';img.src=new URL('./juego/assets/dnd-icons/'+id+'.png',doc.baseURI).href;return img;}
     const checkList=(label,ids,chosen,change,disabled=[],limit=ids.length)=>{
      const set=node('fieldset','dnd-choice-list');set.append(node('legend','',label+' · '+chosen.length+'/'+limit));
      for(const id of ids){const wrap=node('label'),check=node('input');check.type='checkbox';check.value=id;check.setAttribute('aria-label',label+': '+skillName(id));check.checked=chosen.includes(id)||disabled.includes(id);check.disabled=disabled.includes(id)||!chosen.includes(id)&&chosen.length>=limit;
@@ -225,7 +226,7 @@
       R.abilities.forEach((id,i)=>{const b=button(state.abilities[id],()=>{selectedAbility=selectedAbility===id?null:id;render();},selectedAbility===id?'is-selected':'');b.setAttribute('aria-label',X.token(state.abilities[id],i));b.setAttribute('aria-pressed',String(selectedAbility===id));pool.append(b);});main.append(pool);}
      if(state.method==='point-buy')main.append(node('output','dnd-points',X.remaining(M.abilityBudget(state).remaining)));
      const grid=node('div','dnd-creator-abilities');main.append(grid);const scores=scoresNow();
-     for(const id of R.abilities){const tile=node('section','dnd-ability-tile');tile.dataset.ability=id;tile.append(node('h4','',X.abilityCopy[id]));
+     for(const id of R.abilities){const tile=node('section','dnd-ability-tile');tile.dataset.ability=id;tile.append(statIcon(id),node('h4','',X.abilityCopy[id]));
       if(usesPool){const b=button(state.abilities[id],()=>{if(!selectedAbility)selectedAbility=id;else{const n=state.abilities[id];state.abilities[id]=state.abilities[selectedAbility];state.abilities[selectedAbility]=n;selectedAbility=null;}render();},'dnd-ability-value'+(selectedAbility===id?' is-selected':''));b.disabled=!canAssign;b.setAttribute('aria-label',selectedAbility?X.assign(state.abilities[selectedAbility],abilityName(id)):X.selectedForSwap(abilityName(id)));tile.append(b);}
       else{const controls=node('div','dnd-ability-controls'),n=state.abilities[id];
        const adjust=delta=>{const next=state.abilities[id]+delta;if(state.method==='point-buy'){const test={...state,abilities:{...state.abilities,[id]:next}};M.abilityBudget(test);}state.abilities[id]=next;render();};
@@ -454,7 +455,7 @@
      const summary=node('dl','dnd-creator-summary');
      for(const [name,value]of [[C.classId,C.classes[state.classId]],[T.hp,result.character.hp],[T.ac,result.character.armorClass],[T.pb,'+'+result.proficiency],[T.hd,result.hitDice.total+'d'+result.hitDice.sides],[T.speed,result.character.speedFt+' '+T.feet]])summary.append(node('dt','',name),node('dd','',value));aside.append(summary);
      if(step===6){
-      const stats=node('div','dnd-review-stats');for(const [id,n]of Object.entries(result.character.abilities)){const tile=node('section');tile.append(node('h4','',X.abilityCopy[id]),node('strong','',n),node('span','',(R.modifier(n)>=0?'+':'')+R.modifier(n)+' · '+X.modifier));stats.append(tile);}main.append(stats);
+      const stats=node('div','dnd-review-stats');for(const [id,n]of Object.entries(result.character.abilities)){const tile=node('section');tile.append(statIcon(id),node('h4','',X.abilityCopy[id]),node('strong','',n),node('span','',(R.modifier(n)>=0?'+':'')+R.modifier(n)+' · '+X.modifier));stats.append(tile);}main.append(stats);
       main.append(node('h4','',T.weapon),node('p','',T.weaponNames[state.weaponId]+' · '+T.armorNames[state.armorId]+(state.shield?' · '+T.shield:'')),node('h4','',X.steps[4]),node('p','',result.character.skillProficiencies.map(skillName).join(' · ')));
       const calc=node('details','dnd-creator-calculation');calc.append(node('summary','',T.calculation),node('p','',T.ac+': '+result.armor.parts.join(' + ')+' = '+result.armor.value),node('p','',state.ancestryRules==='2014'?U.raceBonuses+': '+Object.entries(result.character.features.race.bonuses).map(([id,n])=>abilityName(id)+' +'+n).join(', '):T.references+': '+T.feats[R.backgrounds[state.backgroundId].feat]));main.append(calc);
      }
@@ -479,8 +480,8 @@
     const scores=scoresNow(),race=raceOptions();let hp='—',ac='—',speed=race?.speedFt||(state.ancestryRules==='2024'?R.species[state.speciesId]?.speed:null)||'—';
     try{if(state.classId){hp=R.playerHitDice({classId:state.classId,level:P.level(state),constitution:scores.con,extraPerLevel:(race?.hpPerLevel??(state.ancestryRules==='2024'?R.species[state.speciesId]?.hpPerLevel:0)??0)+extraHp()}).hp;ac=previewDefense(scores,race).value;const armor=R.armor[state.armorId];if(typeof speed==='number')speed+=F.catalog[state.featSelections?.[0]?.id]?.speedFt||0;if(typeof speed==='number'&&armor.strength&&scores.str<armor.strength&&!race?.ignoreArmorSpeed)speed-=10;}}catch{}
     if(result){hp=result.character.hp;ac=result.character.armorClass;speed=result.character.speedFt;}
-    const vitals=node('div','dnd-preview-vitals');for(const [label,value]of [[X.hp,hp],[X.ac,ac],[X.speed,speed]]){const cell=node('div');cell.append(node('strong','',value),node('span','',label));vitals.append(cell);}preview.append(vitals,node('small','dnd-creator-hint',step===6?X.ready:X.provisional));
-    const mini=node('dl','dnd-preview-abilities');for(const id of R.abilities){const item=node('div');item.append(node('dt','',abilityName(id)),node('dd','',scores[id]));mini.append(item);}preview.append(mini);aside.prepend(preview);
+    const vitals=node('div','dnd-preview-vitals');for(const [label,value,id]of [[X.hp,hp,'hp'],[X.ac,ac,'ac'],[X.speed,speed,null]]){const cell=node('div');if(id)cell.append(statIcon(id));cell.append(node('strong','',value),node('span','',label));vitals.append(cell);}preview.append(vitals,node('small','dnd-creator-hint',step===6?X.ready:X.provisional));
+    const mini=node('dl','dnd-preview-abilities');for(const id of R.abilities){const item=node('div');const term=node('dt');term.append(statIcon(id),node('span','',abilityName(id)));item.append(term,node('dd','',scores[id]));mini.append(item);}preview.append(mini);aside.prepend(preview);
     if(step===6){const glossary=node('details','dnd-creator-glossary');glossary.append(node('summary','',X.sheetDetails));for(const id of Object.keys(R.terms)){const term=T.terms[id];glossary.append(node('h4','',term.name),node('p','',term.description),node('p','',term.formula));}glossary.append(node('p','',state.ancestryRules==='2014'?U.scope:T.scope),node('small','dnd-creator-license',T.attribution+(state.equipmentMode==='class-kit-2014'?' '+KT.attribution:'')+(state.ancestryRules==='2014'?' '+U.attribution:'')));main.append(glossary);}
     const footer=node('footer');footer.append(button(T.cancel,()=>close(null)));
     if(step===4&&pending.length){
