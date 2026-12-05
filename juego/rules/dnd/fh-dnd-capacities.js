@@ -55,6 +55,8 @@
    if(cls.subclassId==='bladesinging')resource('bladesong',2+Math.floor((l-1)/4));
    for(const [n,id]of Object.entries(cls.choices?.arcanum||{}))if(id)resource('arcanum-'+n,1);
   }
+  const E=typeof module==='object'&&module.exports?require('./fh-dnd-expanded-feats.js'):globalThis.FHDndExpandedFeats;
+  for(const r of E?.resources(character)||[])add(r.key,r.id,r);
   return out;
  }
  function balances(character){
@@ -77,7 +79,7 @@
   const next=copy(character),used={...(next.features?.capacityUses||{})};
   for(const d of balances(character))if(kind==='long-rest'||kind==='short-rest'&&d.recovery!=='long-rest'||kind==='initiative'&&d.recovery==='initiative-or-rest')used[d.key]=0;
   next.features={...next.features,capacityUses:used};
-  if(kind==='long-rest')delete next.invocationTargets;
+  if(kind==='long-rest'){delete next.invocationTargets;const E=typeof module==='object'&&module.exports?require('./fh-dnd-expanded-feats.js'):globalThis.FHDndExpandedFeats;E?.longRest(next);}
   if(kind!=='initiative'){delete next.warlockShroud;delete next.fadeAway;delete next.phlegethos;delete next.bountifulLock;delete next.reactionUntil;}
   if(kind!=='initiative'&&(next.spellcasting?.concentration?.origin==='feat:telepathic'||next.spellcasting?.concentration?.spellId==='invisibility'))next.spellcasting.concentration=null;
   if(kind!=='initiative'){

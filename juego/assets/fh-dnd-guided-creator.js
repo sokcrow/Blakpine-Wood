@@ -5,7 +5,7 @@
   const R=root.FHDndRules,M=root.FHDndCreatorModel,T=root.FH_DND_RULES_TEXT,C=root.FH_DND_CHARACTER_TEXT,A=root.FHDndRaces,U=root.FH_DND_RACE_TEXT,B=root.FHDndBackgrounds,BT=root.FH_DND_BACKGROUND_TEXT,V=root.FHDndAbilityMethods,X=root.FH_DND_CREATOR_TEXT,K=root.FHDndStartingEquipment,KT=root.FH_DND_KIT_TEXT,SUP=root.FHDndSupplements,ST=root.FH_DND_SUPPLEMENT_TEXT,F=root.FHDndFeats,FT=root.FH_DND_FEAT_TEXT,P=root.FHDndProgression,DATA=root.FHDndContent2014,CT=root.FH_DND_CONTENT_TEXT,SUB=root.FHDndSubclasses,SUBT=root.FH_DND_SUBCLASS_TEXT,CULT=root.FHDndOriginCulture;
   if(!R||!M||!T||!A||!U||!B||!BT||!V||!X||!K||!KT||!SUP||!ST||!F||!FT||!P||!DATA||!CT||!SUB||!SUBT||!library)throw Error('DND_CREATOR_UNAVAILABLE');
   return new Promise(resolve=>{
-   let dmReceivedArmor=false,selectedAbility=null,kitKey='',raceBook='all',backgroundBook='all',featBook='all',subclassBook='all',editing=null;const spellQueries={};
+   let dmReceivedArmor=false,selectedAbility=null,kitKey='',raceBook='all',backgroundBook='all',subclassBook='all',editing=null;const spellQueries={};
    let state=M.initial({ancestryRules:'2014',backgroundRules:'2014',startingEquipment:true}),step=0,closed=false,selectedProfile=library.current()?.id||library.list()[0]?.id;
    state.progression=P.initial();
    if(draft?.sheet?.features?.creation?.input){state=JSON.parse(JSON.stringify(draft.sheet.features.creation.input));editing=draft;}
@@ -129,6 +129,7 @@
       const priority=[...new Set([...klass.primary,'con','dex',...R.abilities])];if(state.method==='standard-array')[15,14,13,12,10,8].forEach((n,i)=>state.abilities[priority[i]]=n);
      },X.classCopy,'dnd-class-cards');
      [...grid.children].forEach((b,i)=>{const id=Object.keys(C.classes)[i];b.prepend(emblem(id));b.append(node('span','dnd-card-meta',X.primary+': '+R.classes[id].primary.map(abilityName).join(' · ')));});
+     if(state.ancestryRules==='2014'&&globalThis.FH_DND_EXPANDED_FEAT_TEXT){const ET=globalThis.FH_DND_EXPANDED_FEAT_TEXT;select(ET.labels.campaign,Object.entries(ET.labels.campaigns),state.campaign||'',id=>state.campaign=id);}
      if(state.progression&&state.classId){
       select(CT.level,Array.from({length:20},(_,i)=>[i+1,CT.level+' '+(i+1)]),state.progression.level,value=>{const prior=state.progression;state.progression={...P.initial(),level:Number(value),choices:{...P.initial().choices,tools:prior.choices.tools,style:prior.choices.style}};});
       const subOptions=SUB.options(state.classId,P.level(state));
@@ -278,6 +279,25 @@
      const definition=F.catalog[selection?.id];if(!definition)return;const choices=selection.choices||(selection.choices={}),origin=raceOptions();
 
       main.append(node('strong','',FT.names[selection.id]),node('p','',FT.copy[selection.id]));
+      const EF=globalThis.FHDndExpandedFeats,ET=globalThis.FH_DND_EXPANDED_FEAT_TEXT;
+      if(definition.expanded&&EF&&ET){
+       const label=id=>ET.options[id]||globalThis.FH_DND_CONTENT_TEXT?.spellNames?.[id]||FT.spells[id]||U.spellNames[id]||id;
+       const choose=(key,ids,title)=>select(prefix+title,[['',T.noSelection],...ids.map(id=>[id,label(id)])],choices[key],id=>{choices[key]=id;});
+       if(definition.castingAbility)select(prefix+ET.labels.castingAbility,[['',T.noSelection],...['int','wis','cha'].map(id=>[id,abilityName(id)])],choices.castingAbility,id=>choices.castingAbility=id);
+       const options=selection.id==='strixhaven-initiate'?['college',Object.keys(EF.colleges)]:selection.id==='initiate-of-high-sorcery'?['moon',Object.keys(EF.moons)]:selection.id==='scion-of-the-outer-planes'?['plane',Object.keys(EF.planes)]:selection.id==='divinely-favored'?['alignment',['good','neutral','evil']]:selection.id==='strike-of-the-giants'?['strike',EF.strikes]:null;
+       if(options)choose(options[0],options[1],ET.labels[options[0]]);
+       if(selection.id==='strike-of-the-giants')select(prefix+ET.labels.saveAbility,[['',T.noSelection],...['str','con'].map(id=>[id,abilityName(id)])],choices.saveAbility,id=>choices.saveAbility=id);
+       const opts=EF.spellOptions(selection.id,choices,DATA.spells);
+       if(opts.cantrips.length){
+        const count=selection.id==='strixhaven-initiate'?2:1;
+        for(let i=0;i<count;i++){const current=count===1?choices.cantrip:choices.cantrips?.[i];select(prefix+FT.cantrip+' '+(i+1),[['',T.noSelection],...opts.cantrips.filter(id=>count===1||!choices.cantrips?.some((v,n)=>n!==i&&v===id)).map(id=>[id,label(id)])],current,id=>{if(count===1)choices.cantrip=id;else{choices.cantrips??=[];choices.cantrips[i]=id;}});}
+       }
+       if(opts.spells.length){
+        const count=selection.id==='initiate-of-high-sorcery'?2:1;
+        for(let i=0;i<count;i++){const current=count===1?choices.spell:choices.spells?.[i];select(prefix+FT.spell+' '+(i+1),[['',T.noSelection],...opts.spells.filter(id=>count===1||!choices.spells?.some((v,n)=>n!==i&&v===id)).map(id=>[id,label(id)])],current,id=>{if(count===1)choices.spell=id;else{choices.spells??=[];choices.spells[i]=id;}});}
+       }
+       if(selection.id==='rune-shaper')for(let i=0;i<Math.floor(R.proficiency(gainedAt)/2);i++)select(prefix+ET.labels.rune+' '+(i+1),[['',T.noSelection],...Object.keys(EF.runes).filter(id=>!choices.runes?.some((v,n)=>n!==i&&v===id)).map(id=>[id,label(id)])],choices.runes?.[i],id=>{choices.runes??=[];choices.runes[i]=id;});
+      }
       const skills=[...M.skillContext(state).fixed,...state.skills,...state.raceChoices.skills,...state.raceSkillReplacements];
       if(definition.skill){
        const allowed=definition.skillAllowed||R.skillIds,available=allowed.filter(id=>!skills.includes(id));
@@ -356,9 +376,7 @@
      const eligible=Object.keys(F.catalog).filter(id=>id!==backgroundFeat&&F.eligible(id,requirements));
      const selection=state.featSelections[0],definition=F.catalog[selection?.id],choices=selection?.choices||{};
      if(step===3){
-      main.append(node('p','dnd-creator-hint',FT.source));
-      select(FT.book,[['all',FT.all],...['phb-2014','tasha','xanathar'].map(id=>[id,ST.books[id]])],featBook,id=>featBook=id);
-      cards(FT.choose,eligible.filter(id=>featBook==='all'||F.catalog[id].source===featBook).map(id=>[id,FT.names[id]]),selection?.id,id=>{state.featSelections=[{id,choices:{}}];},FT.copy);
+      cards(FT.choose,eligible.map(id=>[id,FT.names[id]]),selection?.id,id=>{state.featSelections=[{id,choices:{}}];},FT.copy);
       if(definition?.abilities)select(FT.ability,[['',T.noSelection],...definition.abilities.map(id=>[id,abilityName(id)])],choices.ability,id=>choices.ability=id);
      }
      if(definition&&(step===4||step===3&&P.level(state)>1&&F.prereqGrant(definition)))featFields(selection);
@@ -418,6 +436,13 @@
        if(magic.prepared)pickSpells(CT.prepared,magic.book?c.spellbook||[]:list.filter(s=>s.level>0).map(s=>s.id),'prepared',magic.prepared);
        else if(magic.known)pickSpells(CT.classSpells,list.filter(s=>s.level>0).map(s=>s.id),'spells',magic.known-(state.classId==='bard'?2*[10,14,18].filter(n=>l>=n).length:0));
       }
+     }
+    }
+    if(step===4&&state.progression&&globalThis.FHDndExpandedFeats){
+     const rune=[...state.featSelections,...Object.values(state.progression.advancements).filter(a=>a.kind==='feat').map(a=>a.feat)].find(f=>f.id==='rune-shaper');
+     if(rune){const ET=globalThis.FH_DND_EXPANDED_FEAT_TEXT,EF=globalThis.FHDndExpandedFeats,choices=state.progression.choices;
+      choices.runeChoices??=[...(rune.choices.runes||[])];
+      for(let i=0;i<Math.floor(R.proficiency(P.level(state))/2);i++)select(ET.labels.rune+' · '+CT.level+' '+P.level(state)+' · '+(i+1),[['',T.noSelection],...Object.keys(EF.runes).filter(id=>!choices.runeChoices.some((v,n)=>n!==i&&v===id)).map(id=>[id,ET.options[id]])],choices.runeChoices[i],id=>choices.runeChoices[i]=id);
      }
     }
     if(step===6&&state.featSelections.length){main.append(node('h4','',FT.feats));for(const f of state.featSelections)main.append(node('strong','',FT.names[f.id]),node('p','',FT.copy[f.id]),node('p','dnd-creator-hint',FT.scope));}

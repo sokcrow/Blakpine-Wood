@@ -62,6 +62,41 @@
     return null;
    });
   }
+  const expanded=typeof module==='object'&&module.exports?require('./fh-dnd-expanded-feats.js'):globalThis.FHDndExpandedFeats,expandedText=typeof module==='object'&&module.exports?require('./fh-dnd-expanded-feat-strings.js'):globalThis.FH_DND_EXPANDED_FEAT_TEXT;
+  if(expanded&&globalThis.FHDndContent2014)expanded.installContent(globalThis.FHDndContent2014,globalThis.FH_DND_BESTIARY_TEXT,globalThis.FH_DND_BESTIARY_ACTION_TEXT,globalThis.FHDndCreatureTraitData);
+  let expandedDestination=null,expandedPanel=null;
+  function expandedEnvironment(snapshot=state){
+   const position=id=>id==='player'?(snapshot.player.expandedFeats?.pendingPosition||player()):snapshot.actors[id]?.mapParticipant?.position;
+   const see=(from,to)=>{const a=position(from),b=position(to);return !!a&&!!b&&a.floor===b.floor&&teleportWorld?.canSee(a,b)===true&&!combat.invisible(to==='player'?snapshot.player:snapshot.actors[to]);};
+   const occupy=(to,id)=>!!teleportWorld?.canOccupy(to)&&!Object.entries(snapshot.actors).some(([key,a])=>key!==id&&a.hp>0&&a.mapParticipant&&expanded.distance(to,a.mapParticipant.position)<2.3)&&
+    (id==='player'||expanded.distance(to,position('player'))>=2.3);
+   return {now:readMinute(),random,yaw:readYaw(),position,canSee:see,canSeePoint:(from,to)=>teleportWorld?.canSee(from,to)===true,
+    canOccupy:occupy,canTraverse:(from,to)=>practiceMap?.canTraverse(from,to,'forced')===true,
+    forState:expandedEnvironment,
+    destination:range=>expandedDestination&&expanded.distance(position('player'),expandedDestination)<=range+1e-8&&occupy(expandedDestination,'player')&&teleportWorld?.canSee(position('player'),expandedDestination)?expandedDestination:null,
+    chooseChaosTarget:()=>{const ids=['player',...Object.keys(snapshot.actors)].filter(id=>id==='player'||snapshot.actors[id].hp>0&&see('player',id));const n=Number(doc.defaultView?.prompt?.(expandedText.names['cohort-of-chaos']+'\n'+ids.map((id,i)=>(i+1)+' · '+(id==='player'?expandedText.labels.own:creatureLabel(snapshot.actors[id]))).join('\n'),''));return ids[n-1]||null;},
+    choose:(id,data)=>{
+     const L=expandedText?.labels;if(!L)return false;
+     if(id==='adept-of-the-white-robes'){
+      const options=data.slots,n=Number(doc.defaultView?.prompt?.(L.ward+'\n'+options.map((x,i)=>(i+1)+' · '+globalThis.FH_DND_CONTENT_TEXT.slots(x.key.split(':').at(-1))).join('\n'),''));return options[n-1]?.key;
+     }
+     const label=({'gift-of-the-metallic-dragon':L.wings,'gift-of-the-chromatic-dragon':L.resistance,'righteous-heritor':L.soothe,'guile-of-the-cloud-giant':L.cloud,'gift-of-the-gem-dragon':L.gem,'fury-of-the-frost-giant':L.frost,'vigor-of-the-hill-giant':L.bulwark,'storm-save':expandedText.names['soul-of-the-storm-giant']+' · '+L.use})[id];
+     return !!label&&doc.defaultView?.confirm?.(label)===true;
+    }
+   };
+  }
+  function moveExpanded(next){
+   const to=next.player.expandedFeats?.pendingPosition;if(!to)return ()=>{};
+   const undo=teleportWorld.move(to);delete next.player.webRestraint;delete next.player.expandedFeats.pendingPosition;expandedDestination=null;return undo;
+  }
+  function pickExpandedDestination(done,range=30){
+   if(!teleportWorld||!globalThis.FHDndFeyStep)return;
+   closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);
+   const origin=player();closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,player,to=>{
+    const env=expandedEnvironment();if(expanded.distance(origin,to)>range+1e-8||!env.canOccupy(to,'player')||!env.canSeePoint(origin,to))return expandedText.labels.unavailable;
+    done(to);return null;
+   },{title:expandedText.labels.teleport,prompt:expandedText.labels.target,cancelLabel:expandedText.labels.cancel,quickDistances:[5,10,30]});
+  }
   function toggleClaws(){
    const p=state.player;
    if(closed||!p.features?.feats?.some(f=>f.id==='dragon-hide')||!p.attacks.some(a=>a.id==='dragon-claws'))return;
@@ -80,6 +115,8 @@
  function commitRest(next,{opening=false,spent=false,support,expireHexblade=false}={}){
   const priorPlayer=state.player,priorRevision=state.revision,priorWindow=restWindow,priorSupport=state.partySupport,priorActors=state.actors;
   try{
+   if(opening&&expanded?.get(next,'vigor-of-the-hill-giant')){next.expandedFeats??={};next.expandedFeats.shortRest={spent:false,used:false};}
+   if(spent&&next.expandedFeats?.shortRest)next.expandedFeats.shortRest.spent=true;
    state.player=next;state.revision++;
    if(expireHexblade&&Object.values(state.actors).some(a=>a.warlockEffects?.['hexblade-curse'])){
     state.actors=JSON.parse(JSON.stringify(state.actors));
@@ -346,7 +383,7 @@
    if(FT&&capacities){const balances=capacities.balances(state.player);if(balances.length){
     capacityDetails=el('details','dnd-sheet-details');capacityDetails.append(el('summary','',FT.active),el('p','',FT.spellScope));
     const commitCapacity=change=>{const previous=state.player,revision=state.revision;try{state.player=change(previous);state.revision++;save();notice(FT.used);updateHud();}catch(error){state.player=previous;state.revision=revision;notice(FT.errors[error.message]||FT.storageError);}};
-    for(const balance of balances){if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===capacities.telepathicThoughtsKey||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['class:hexblade-curse','invocation:undying-servitude','invocation:ghostly-gaze','invocation:gift-of-the-protectors','class:talisman-checks','invocation:protection-of-the-talisman','invocation:bond-of-the-talisman','feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky','feat:martial-adept','feat:fighting-initiate','feat:metamagic-adept'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched|wood-elf-magic):/.test(balance.key))row.append(use);capacityDetails.append(row);}
+    for(const balance of balances){if(expanded?.catalog[balance.key.split(':')[1]])continue;if(teleportWorld&&[globalThis.FHDndFeyStep?.key,globalThis.FHDndFeyStep?.touchedKey].includes(balance.key)||balance.key===capacities.telepathicThoughtsKey||balance.key==='race:breath'&&participants)continue;const row=el('div','dnd-sheet-detail-line'),name=(balance.id.startsWith('spell-slot-')?CT?.slots(balance.id.slice(11)):(balance.id.startsWith('arcanum-')?CT?.arcanum+' · '+CT?.level+' '+balance.id.slice(8):CT?.resources[balance.id])||(balance.id.startsWith('primal-awareness-')?CT?.spellNames[balance.id.slice(17)]:null))||FT.names[balance.id]||FT.spells[balance.id]||RT?.spellNames[balance.id]||RT?.traits[balance.id]?.[0]||balance.id;const use=el('button','',FT.use);use.type='button';use.disabled=!balance.remaining;use.setAttribute('aria-label',FT.use+' · '+name);use.onclick=()=>commitCapacity(p=>capacities.spend(p,balance.key));row.append(el('span','',name),el('strong','',FT.available(balance.remaining,balance.max)));if(!['class:hexblade-curse','invocation:undying-servitude','invocation:ghostly-gaze','invocation:gift-of-the-protectors','class:talisman-checks','invocation:protection-of-the-talisman','invocation:bond-of-the-talisman','feat:second-chance','feat:orcish-fury','race:relentless-endurance','feat:fade-away','feat:lucky','feat:martial-adept','feat:fighting-initiate','feat:metamagic-adept'].includes(balance.key)&&!/^feat:(?:magic-initiate|artificer-initiate|fey-touched|shadow-touched|wood-elf-magic):/.test(balance.key))row.append(use);capacityDetails.append(row);}
    }}
    let restDetails=null;
    if(FT&&capacities&&state.player.classId!=='unassigned'){
@@ -417,6 +454,7 @@
    return weapon&&weapon.ranged!==true&&!weapon.longRangeFt&&weapon.rangeFt<=10?weapon.rangeFt:null;
   }
   function updateHud(){
+   expandedPanel?.update();
    if(state.revision!==encounterRevision){stopEncounter.refresh?.();encounterRevision=state.revision;}
    rollUI?.tick();
    for(const ui of publicRolls.values())ui.tick();
@@ -575,9 +613,11 @@
    if(closed||intent.actor.kind!=='player'||!target||target.type!==intent.target.kind||result.targetId!==id)
     throw Error('DND_APPLY_INVALID');
    const p=state.player,prep=intent.attackMode==='martial-prepared'?p.martialPrepared:null,isThrow=prep?.id==='quick-toss'||['throw-weapon','throw-offhand'].includes(intent.attackMode),usedWeapon=combat.handBonusWeapon(p,state,intent.attackMode)||p.attacks.find(a=>a.id===p.activeAttackId);
+   expanded?.removeEffect(p,'cloud-strike');
    arms?.expend(p,usedWeapon);
    let poison=null,smite=null;
    if(result.luckyUsed)combat.usedLuck(p);
+   if(result.magicBalance)expanded?.spend(p,'adept-of-the-red-robes');
    if(result.precision)p.features=capacities.spend(p,result.precision.key).features;
    if(result.maneuver)p.features=capacities.spend(p,result.maneuver.key).features;
    if(result.feintUsed)delete p.martialFeint;
@@ -606,6 +646,8 @@
       choose:chooseSmite,chooseProne:chooseSmiteProne});
      if(smite)state.lastEldritchSmite={targetId:id,...smite};
     }
+    if(expanded){const more=expanded.onHit(state,id,{...result,thrown:isThrow},{now:readMinute(),weapon:usedWeapon,env:expandedEnvironment(),random});if(more.length){state.lastExpandedFeat={id:'impact',events:more};const extra=more.reduce((n,e)=>n+(e.damage||0),0);result={...result,damage:result.damage+extra,defeated:actor.hp===0};}}
+    if(expanded)expanded.mascotAfterDamage(state,id,expandedEnvironment());
     if(result.maneuver)resolveMartialHit(actor,id,result.maneuver,result);
     const fearSave=combat.afterFearDamage(actor,result.damage,random);
     if(fearSave)state.lastDragonRecovery={id,success:fearSave.success,total:fearSave.roll+fearSave.bonus,dc:fearSave.dc};
@@ -634,7 +676,7 @@
     else if(combat.isBonusWeaponAttack(intent.attackMode))t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];
     else{
      if(!t.actionsUsed?.includes('player'))t.actionsUsed=[...(t.actionsUsed||[]),'player'];
-     t.playerAttacked=true;t.martialAttacks=(t.martialAttacks||0)+1;arms?.recordAttack(p,t,usedWeapon);
+     t.playerAttacked=true;if(usedWeapon?.id==='doubleBladedScimitar')t.expandedBladePrimary=true;t.martialAttacks=(t.martialAttacks||0)+1;arms?.recordAttack(p,t,usedWeapon);
      const weapon=combat.polearmBonusWeapon(state.player);
      if(weapon)t.polearmPrimary=weapon;else delete t.polearmPrimary;
      if(combat.grantsGreatWeaponFollowup(state.player,state,result))t.greatWeaponFollowup=true;
@@ -646,6 +688,7 @@
     if(result.savageUsed)t.savageUsed=[...(t.savageUsed||[]),'player'];
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
+   if(expanded){if(state.player.expandedFeats?.prepared?.['squire-of-solamnia'])expanded.used(state,'squire-of-solamnia',readMinute());expanded.clearAttack(state.player);expanded.chaos(state,'player',intent.dice?.magicBalance?.original??result.roll,'attack',expandedEnvironment());}
    combat.breakFade(state.player);combat.reveal(state.player,{ranged:sheet.rangedAttack(usedWeapon)||isThrow,hit:result.hit,targetId:id});combat.breakSpellVeil(state.player);combat.syncSpellVeil(state,readMinute());
    if(isThrow)arms.removeThrown(state,usedWeapon,target);
    if(poison)recordPoison(id,poison);
@@ -916,9 +959,11 @@
     if(state.lastSpell?.id!==next.lastSpell?.id||(!t?.actionsUsed?.includes('player')&&n?.actionsUsed?.includes('player'))||
        (!t?.reactionsUsed?.includes('player')&&n?.reactionsUsed?.includes('player')))delete next.player.warlockShroud;
    }
-   combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}
+   const previous=JSON.parse(JSON.stringify(state)),undo=moveExpanded(next);try{
+   combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}catch(error){undo();for(const key of Object.keys(state))if(!Object.hasOwn(previous,key))delete state[key];Object.assign(state,previous);throw error;}}
   function chooseLuck(info){
    const view=doc?.defaultView,dice=info.dice.join(' / ');
+   if(info.phase==='balance')return view?.confirm?.(expandedText.labels.balance)===true;
    if(info.phase==='race')return view?.confirm?.('Suerte de mediano ('+info.kind+'): '+dice+'. ¿Repetir un 1 natural? Debes conservar el nuevo dado.')===true;
    if(info.phase==='ally'){
     const name=mapActor(info.id)?creatureLabel(mapActor(info.id)):'la criatura aliada';
@@ -940,7 +985,7 @@
   function pcFortune(r,flags,kind='prueba'){
    const base=state.player,actor={...base};
    const out=combat.ownFortune(actor,r,{advantage:flags?.advantage===true,choose:chooseLuck,random,kind});
-   if(out.lucky){state.player=actor;state.revision++;try{save();}catch{}updateHud();}
+   if(out.lucky||out.magicBalance){state.player=actor;state.revision++;try{save();}catch{}updateHud();}
    return out;
   }
   const chooseOrcFury=()=>doc?.defaultView?.confirm?.('Furia orca: ¿gastar un uso para sumar un dado de daño de esta arma?');
@@ -984,7 +1029,7 @@
     {visible:request.context?.targetSeesAttacker===true}:readWebContext(request.actorId,request.targetId,player())):null;
    const spatial={context:{...(web?{}:request.context),...(web&&sight?sight:{}),targetSeesAttacker:sight?.visible===true}};
    const revision=state.revision;
-   let resolved=bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??revision},{confirmed:true,random,chooseEndurance,chooseTomb,chooseFamiliarResistance,chooseFade,chooseLuck,allyFortune,now:readMinute(),chooseManeuver,chooseGuard:({kind})=>doc?.defaultView?.confirm?.(kind==='protection'?'Protección: ¿gastar tu reacción para imponer desventaja a este ataque contra esa criatura?':'Intercepción: ¿gastar la reacción para reducir el daño a esa criatura?'),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
+   let resolved=bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??revision},{confirmed:true,expandedEnv:expandedEnvironment(),random,chooseEndurance,chooseTomb,chooseFamiliarResistance,chooseFade,chooseLuck,allyFortune,now:readMinute(),chooseManeuver,chooseGuard:({kind})=>doc?.defaultView?.confirm?.(kind==='protection'?'Protección: ¿gastar tu reacción para imponer desventaja a este ataque contra esa criatura?':'Intercepción: ¿gastar la reacción para reducir el daño a esa criatura?'),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
    if(mapActor(request.actorId)&&practiceMap&&teleportWorld){
     const before=resolved.lastRebuke?.attackId;
     resolved=globalThis.FHDndSpellActions?.rebukeTalisman(resolved,{origin:player(),now:readMinute()},{
@@ -1024,7 +1069,7 @@
    notice((result.success?'Te soltaste de la telaraña.':'Seguís apresado.')+' Fuerza '+result.total+' / CD '+result.dc,2500);
    return result;
   }
-  function creatureTurn(request,{advanceClock=true}={}){if(closed)throw Error('DND_ENGINE_CLOSED');const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time,fliesInRange});if(request.phase==='start'&&next.creatureTurns.order[next.creatureTurns.at]==='player'&&combat.hasStyle(next.player,'unarmed-fighting')&&next.player.grappleLink){
+  function creatureTurn(request,{advanceClock=true}={}){if(closed)throw Error('DND_ENGINE_CLOSED');const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time,fliesInRange,expandedEnv:expandedEnvironment()});if(request.phase==='start'&&next.creatureTurns.order[next.creatureTurns.at]==='player'&&combat.hasStyle(next.player,'unarmed-fighting')&&next.player.grappleLink){
    const actor=next.actors[next.player.grappleLink.targetId];
    if(actor?.hp>0&&doc.defaultView?.confirm?.('Combate sin armas: ¿infligir 1–4 PG contundentes a la criatura que ya tienes agarrada?')===true){
     const result=combat.resolveDamage(actor,[{type:'bludgeoning',amount:combat.rollDie(4,random)}],{sourceActor:next.player,random});
@@ -2082,7 +2127,7 @@
     const next=bestiary.moveCreature(state,{actorId:id,to,movement:'walk',disengage,revision,id:sessionId+':map-move:'+(++sequence)},{
      origin,canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),canSee:teleportWorld.canSee,
      choose:({kind,sentinel,polearm})=>doc.defaultView?.confirm?.((polearm?'Maestro de armas de asta: ':sentinel?'Centinela: ':'')+'La criatura '+(kind==='entry'?'entra en':'sale de')+' tu alcance. ¿Gastar tu reacción en un ataque de oportunidad?'),
-     castOpportunity:castMapOpportunity,random,now:readMinute(),chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,chooseCrusher,isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
+     castOpportunity:castMapOpportunity,expandedEnv:expandedEnvironment(),random,now:readMinute(),chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,chooseCrusher,isOccupied:p=>occupied(p)||isPracticePositionOccupied(p)
     });
     if(closed||state.revision!==revision)throw Error();
     if(next.lastOpportunity?.attack?.poison)next.lastPoison={id,...next.lastOpportunity.attack.poison};
@@ -2121,7 +2166,7 @@
   }
   function startMapEncounter(rollInitiative){
    const panel=hud?.mapEncounter;
-   const next=participants.start(state,sessionId+':map-start:'+(++sequence),{rollInitiative,surprise:panel?.surprise.checked===true,random,chooseLuck,allyFortune,chooseManeuver,fliesInRange,now:readMinute()});
+   const next=participants.start(state,sessionId+':map-start:'+(++sequence),{rollInitiative,surprise:panel?.surprise.checked===true,expandedEnv:expandedEnvironment(),random,chooseLuck,allyFortune,chooseManeuver,fliesInRange,now:readMinute()});
    if(panel)panel.surprise.checked=false;
    commitCreature(next);time.setMode('rounds');
   }
@@ -3072,6 +3117,8 @@
     }
     result=combat.talismanRoll(state,'player',kind==='save'?'save':'check',result,{choose:chooseTalisman,random});
     if(result.talisman){state.revision++;try{save();}catch{}updateHud();}
+    if(kind!=='save'&&expanded){const after=expanded.counsel(state.player,result,{now:readMinute(),random,choose:()=>doc?.defaultView?.confirm?.(expandedText.labels.counselAsk)===true});if(after!==result){result=after;state.revision++;save();}}
+    if(kind==='save')expanded?.chaos(state,'player',result.roll,'save',expandedEnvironment());
     const label=testLabel(kind,id,options);
     if(!options.focus){notice(globalThis.FH_DND_TEXT?.automaticResult?.(result)||'',1800);rollUI?.show?.(label,result);}
     return result;
@@ -3519,9 +3566,10 @@
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{const spell=globalThis.FHDndSpellActions?.attackRange(next.player,next.lastSpell?.spellId);
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
     const cast=old.lastSpell?.id!==next.lastSpell?.id;
-    if(cast){motion?.resetStraight(next);repelFromEldritchBlast(next);}combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());Object.assign(state,next);save();
-    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext})||(()=>{});
+    if(cast){motion?.resetStraight(next);repelFromEldritchBlast(next);}moveExpanded(next);combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());Object.assign(state,next);save();
+    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readExpandedEnvironment:expandedEnvironment,readMinute,spellAttackContext})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
+   expandedPanel=globalThis.FHDndExpandedFeatUI?.mount({document:doc,host:sidebar,read:()=>state,commit:commitCreature,env:expandedEnvironment,now:readMinute,advance:advanceMinutes,onAction:()=>time?.action(),pick:pickExpandedDestination,chooseDestination:to=>{expandedDestination=to;}});
    const mountPanel=mountRidingPanel(sidebar),fantasyGear=mountFantasyGear(sidebar),partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
    const invocationSenses=mountInvocationSenses(sidebar),undyingPanel=mountUndying(sidebar),sceneMagic=mountSceneMagic(sidebar),woodRitual=mountRitualAndWood(sidebar),skulker=mountSkulker(sidebar),martialPanel=mountMartial(sidebar);
    if(state.player.classId!=='unassigned'){
@@ -3571,7 +3619,7 @@
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
-   tick(){if(!closed){expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();expireWoodMagic();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();
+   tick(){if(!closed){if(expanded?.expire(state,{now:readMinute()})){state.revision++;try{save();}catch{}}expanded?.spatial(state,expandedEnvironment());expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();expireWoodMagic();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,

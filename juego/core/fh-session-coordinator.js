@@ -208,7 +208,7 @@
         const willUseCritical=facesCrit||rulesAdapter.paralyzedCritical?.(world.target,rulesAdapter.attackHits?.(profile,world.target,hit,world.actor,actorKey));
         const damage=Array.from({length:profile.damageCount},()=>willUseCritical?profile.damageDie:roll(profile.damageDie));
         const criticalDamage=willUseCritical?Array.from({length:profile.damageCount},()=>roll(profile.damageDie)):[];
-        const dice={hit,hitRolls,damage,criticalDamage,...(chosen?.elvenIndex!==undefined?{elvenIndex:chosen.elvenIndex}:{}),...(chosen?.lucky?{lucky:chosen.lucky}:{})};
+        const dice={hit,hitRolls,damage,criticalDamage,...(chosen?.elvenIndex!==undefined?{elvenIndex:chosen.elvenIndex}:{}),...(chosen?.lucky?{lucky:chosen.lucky}:{}),...(chosen?.magicBalance?{magicBalance:chosen.magicBalance}:{})};
         if(rulesAdapter.piercerCritical?.(world.actor,profile,willUseCritical))dice.piercerCritical=roll(profile.damageDie);
         const feint=world.actor.martialFeint?.targetId===action.target.id||action.attackMode==='martial-prepared';
         const sources=!feint&&hit!==1&&!facesCrit&&action.actor.kind==='player'?rulesAdapter.superiority?.(world.actor,'precision-attack')||[]:[];

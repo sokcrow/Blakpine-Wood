@@ -73,6 +73,8 @@
     if(A)next.player=A.carryGamePowder(old,next.player);
     const magic=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;
     magic?.restorePactWeapon(old,next.player);
+    const expanded=typeof module==='object'&&module.exports?require('./fh-dnd-expanded-feats.js'):globalThis.FHDndExpandedFeats;
+    expanded?.carry(old,next.player);
     const familiar=typeof old.chainFamiliarId==='string'&&Object.hasOwn(next.actors,old.chainFamiliarId)?next.actors[old.chainFamiliarId]:null;
     if(magic&&next.player.classId==='warlock'&&next.player.level>=3&&next.player.features?.class?.choices?.pact==='chain'&&
      familiar?.mapParticipant?.relation==='ally'&&magic.familiarForms.includes(familiar.bestiaryId)&&

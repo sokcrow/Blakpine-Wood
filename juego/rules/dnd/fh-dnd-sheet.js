@@ -60,7 +60,7 @@
   const flies=!!actor.cloakOfFlies&&actor.hp>0&&!actor.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
   const intimidating=kind==='skill'&&id==='intimidation';
   return {advantage:advantage===true||flies&&intimidating||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
-   disadvantage:disadvantage===true||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
+   disadvantage:disadvantage===true||kind!=='save'&&!!actor.expandedEffects?.['battle-fury']||kind==='save'&&id==='wis'&&actor.expandedWailing===true||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
     ||visualLight==='dim'&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||kind!=='save'&&hex?.ability===testedAbility||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){
@@ -194,7 +194,8 @@
  const effectiveArmorClass=actor=>{
   const outfit=actor.features?.creation?.input,magic=actor.invocationEffects?.['mage-armor']&&(!outfit?.armorId||outfit.armorId==='none');
   const total=magic?Math.max(actor.armorClass,13+Math.floor((actor.abilities.dex-10)/2)+(outfit?.shield?2:0)):actor.armorClass;
-  return Math.max(1,total+(arms?.armorBonus(actor)||0)-(actor.warlockEffects?.slow?2:0));
+  const blade=actor.features?.feats?.some(f=>f.id==='revenant-blade')&&arms?.held(actor).includes('doubleBladedScimitar')&&!outfit?.shield?1:0;
+  return Math.max(1,total+blade+(arms?.armorBonus(actor)||0)-(actor.warlockEffects?.slow?2:0));
  };
  const rangedWeapon=weapon=>!!weapon&&Object.hasOwn(rangedLong,weapon.id);
  const rangedAttack=weapon=>!!weapon&&(rangedWeapon(weapon)||weapon.ranged===true||Number.isFinite(weapon.longRangeFt));
@@ -203,7 +204,7 @@
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
   const weapon=sheet.attacks.find(x=>x.id===id);
   if(!weapon)throw Error('DND_WEAPON_UNKNOWN');
-  const ability=weapon.finesse===true?(sheet.abilities.dex>sheet.abilities.str?'dex':'str'):weapon.ability;
+  const ability=(weapon.finesse===true||weapon.id==='doubleBladedScimitar'&&sheet.features?.feats?.some(f=>f.id==='revenant-blade'))?(sheet.abilities.dex>sheet.abilities.str?'dex':'str'):weapon.ability;
   const m=modifier(sheet.abilities[ability]);
   const styles=[...(sheet.features?.class?.styles||[]),...(sheet.features?.feats||[]).map(f=>f.style)],twoWeapon=styles.includes('two-weapon-fighting');
   const grip=sheet.twoHandGrip===id&&!sheet.features?.creation?.input?.shield&&arms?.held(sheet).filter(Boolean).length===1&&
