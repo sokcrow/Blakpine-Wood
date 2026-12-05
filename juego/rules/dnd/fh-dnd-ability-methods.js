@@ -21,10 +21,12 @@
   if(!integer(index,0,entry.rolls.length-1))fail('DND_ABILITY_ASSIGNMENT_INVALID');
   return {rolls:[...entry.rolls],selected:index};
  }
- function validateAttempts(scores,attempts){
+ function validateAttempts(scores,attempts,assignment){
   if(!attempts||typeof attempts!=='object'||Object.keys(attempts).some(k=>!R.abilities.includes(k)))fail('DND_ABILITY_DICE_INVALID');
+  const mapping=assignment??Object.fromEntries(R.abilities.map(id=>[id,id]));
+  if(!mapping||typeof mapping!=='object'||Object.keys(mapping).length!==6||new Set(R.abilities.map(id=>mapping[id])).size!==6||!R.abilities.every(id=>R.abilities.includes(mapping[id])))fail('DND_ABILITY_ASSIGNMENT_INVALID');
   for(const id of R.abilities){
-   const entry=attempts[id];
+   const entry=attempts[mapping[id]];
    if(!entry||!Array.isArray(entry.rolls)||!integer(entry.rolls.length,1,3)||!integer(entry.selected,0,entry.rolls.length-1))fail('DND_ABILITY_ROLLS_REQUIRED');
    if(entry.rolls.length===3&&entry.selected!==2)fail('DND_ABILITY_ROLLS_LOCKED');
    for(const row of entry.rolls){const checked=result(row?.dice);if(row.discardIndex!==checked.discardIndex||row.value!==checked.value)fail('DND_ABILITY_DICE_INVALID');}
@@ -44,7 +46,7 @@
    return {spent:null,remaining:0,authority:'dm-agreement',authenticated:false};
   }
   if(method!=='rolled-4d6')fail('DND_ABILITY_METHOD_INVALID');
-  if(options.attempts!=null)return validateAttempts(scores,options.attempts);
+  if(options.attempts!=null)return validateAttempts(scores,options.attempts,options.assignment);
   const rolls=options.rolls;if(!Array.isArray(rolls)||rolls.length!==6)fail('DND_ABILITY_ROLLS_REQUIRED');
   const totals=rolls.map(row=>{const checked=result(row?.dice);if(row.discardIndex!==checked.discardIndex||row.value!==checked.value)fail('DND_ABILITY_DICE_INVALID');return checked.value;});
   const sorted=a=>a.slice().sort((a,b)=>a-b).join(',');

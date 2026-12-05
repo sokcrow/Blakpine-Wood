@@ -195,3 +195,7 @@
 #fh-dnd-guided-creator .dnd-attempt-dice del{opacity:.45}
 #fh-dnd-guided-creator .dnd-attribute-roll,#fh-dnd-guided-creator .dnd-final-roll{width:100%;background:linear-gradient(#503267,#241531);border-color:#c39b62;color:#f4d69b}
 #fh-dnd-guided-creator .dnd-roll-warning{display:grid;gap:6px;padding:8px;border:1px solid #c89959;background:#392139;font:12px/1.4 system-ui,sans-serif;color:#ffe1ac}
+
+#fh-dnd-guided-creator .dnd-roll-pool{margin-bottom:24px;border-bottom:1px solid var(--creator-line);padding-bottom:18px}
+#fh-dnd-guided-creator .dnd-roll-slot .dnd-ability-value{color:#f3d49a}
+#fh-dnd-guided-creator .dnd-roll-owner{display:block;margin:5px 0;color:#c6b8cb}

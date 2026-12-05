@@ -12,7 +12,7 @@
   if(input.backgroundRules&&input.backgroundRules!=='legacy')fail('DND_BACKGROUND_UNKNOWN');
   const old=own(R.backgrounds,input.backgroundId);return old?{...old,tools:[old.tool],languages:[]}:null;
  }
- function abilityBudget(input){return V.validate(input.abilities,input.method,{rolls:input.abilityRolls,attempts:input.abilityAttempts,customNote:input.customNote});}
+ function abilityBudget(input){return V.validate(input.abilities,input.method,{rolls:input.abilityRolls,attempts:input.abilityAttempts,assignment:input.abilityAssignment,customNote:input.customNote});}
  function skillContext(input){
   const bg=readBackground(input),race=input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId,input.raceChoices):null;
   const racial=race?.skills||[],background=bg?.skills||[],fixed=[...new Set([...background,...racial])];
