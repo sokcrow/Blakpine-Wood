@@ -16,7 +16,8 @@
  function skillContext(input){
   const bg=readBackground(input),race=input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId,input.raceChoices):null;
   const racial=race?.skills||[],background=bg?.skills||[],fixed=[...new Set([...background,...racial])];
-  return {fixed,background,racial,duplicates:background.filter(id=>racial.includes(id)).length};
+  const restrictedDuplicates=race?.skillAllowed?[...new Set(input.raceChoices?.skills||[])].filter(id=>fixed.includes(id)||(input.skills||[]).includes(id)).length:0;
+  return {fixed,background,racial,duplicates:background.filter(id=>racial.includes(id)).length+restrictedDuplicates};
  }
  function equipment(input){
   const origin=input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId,input.raceChoices):null,grants=P.equipmentGrants(input,origin);
@@ -52,8 +53,8 @@
   if(!Array.isArray(chosen)||chosen.length!==klass.skillCount||new Set(chosen).size!==chosen.length||!chosen.every(id=>klass.skills.includes(id)&&!context.fixed.includes(id)))fail('DND_CLASS_SKILLS_INVALID');
   const skills=[...context.fixed,...chosen];
   if(race){
-   if(race.skills.some(id=>!context.racial.includes(id)&&skills.includes(id)))fail('DND_RACE_SKILLS_INVALID');
-   skills.push(...race.skills.filter(id=>!context.racial.includes(id)));
+   if(!race.skillAllowed&&race.skills.some(id=>!context.racial.includes(id)&&skills.includes(id)))fail('DND_RACE_SKILLS_INVALID');
+   skills.push(...race.skills.filter(id=>!skills.includes(id)));
    const replacements=input.raceSkillReplacements||[];
    if(replacements.length!==context.duplicates||new Set(replacements).size!==replacements.length||!replacements.every(id=>R.skillIds.includes(id)&&!skills.includes(id)))fail('DND_RACE_REPLACEMENT_INVALID');
    skills.push(...replacements);
