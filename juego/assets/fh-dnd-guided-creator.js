@@ -162,7 +162,7 @@
      portrait.onchange=()=>{const stage=aside.querySelector('.dnd-portrait-stage');if(stage)paintPortrait(stage,state.portraitUrl);};
      field(X.portrait,portrait);
      select(U.rules,[['2014',U.rules2014],['2024',U.rules2024]],state.ancestryRules,id=>{state={...M.initial({ancestryRules:id,backgroundRules:id==='2014'?'2014':'legacy',startingEquipment:id==='2014'}),classId:state.classId,name:state.name,portraitUrl:state.portraitUrl||'',...(state.abilityAttempts?{abilityAttempts:state.abilityAttempts,abilityAssignment:state.abilityAssignment,method:state.method,abilities:{...state.abilities}}:{})};});const edition=node('details','dnd-creator-tools');edition.append(node('summary','',X.rules),main.lastChild);main.append(edition);
-     if(state.ancestryRules==='2014')select(ST.source,[['all',ST.allBooks],...Object.keys(ST.books).filter(id=>!['scag','ai','gos','toa','wbtw','mot','bgdia'].includes(id)).map(id=>[id,bookLabel(id)])],raceBook,id=>raceBook=id);
+     if(state.ancestryRules==='2014')select(ST.source,[['all',ST.allBooks],...Object.keys(ST.books).filter(id=>!['scag','ai','gos','toa','wbtw','mot','bgdia','ravnica','strixhaven','dragonlance','eberron','planescape','many-things','giants'].includes(id)).map(id=>[id,bookLabel(id)])],raceBook,id=>raceBook=id);
      const raceEntries=state.ancestryRules==='2014'?Object.entries(A.catalog).filter(([id,base])=>raceBook==='all'||(base.source||'phb-2014')===raceBook||Object.values(base.variants||{}).some(v=>(v.source||base.source||'phb-2014')===raceBook)).map(([id])=>[id,U.races[id]]):Object.entries(T.speciesNames);
      cards(state.ancestryRules==='2014'?U.race:T.species,raceEntries,state.speciesId,id=>{state.speciesId=id;state.subraceId='';resetRace();},{...X.raceCopy,...ST.raceCopy});
      if(state.ancestryRules==='2014'&&state.speciesId){
@@ -202,7 +202,7 @@
      if(state.backgroundRules==='2014')for(const [i,card]of [...main.lastChild.children].entries()){const bg=B.options(bgEntries[i][0]);card.append(node('span','dnd-card-meta',(bg.skillChoices?ST.backgroundSkills:bg.skills.map(skillName).join(' · '))));}
      if(state.backgroundId){const name=node('input');name.type='text';name.maxLength=100;name.value=state.name;name.autocomplete='off';name.oninput=()=>{state.name=name.value;const title=aside.querySelector('.dnd-preview-name');if(title)title.textContent=state.name.trim()||X.character;};field(T.name,name);}
      if(state.backgroundRules==='2014'&&state.backgroundId){
-      const rawBg=B.options(state.backgroundId);if(rawBg.trainingChoice)select('Competencia comercial',[['',T.noSelection],['tool','Herramienta'],['language','Idioma adicional']],state.backgroundChoices.trainingMode||'',id=>{state.backgroundChoices.trainingMode=id;state.backgroundChoices.tools=[];state.backgroundChoices.languages=[];state.backgroundChoices.toolReplacements=[];});const bg=B.configure(rawBg,state.backgroundChoices);let race=null;try{race=A.options(state.speciesId,state.subraceId,state.raceChoices);}catch{}
+      const rawBg=B.options(state.backgroundId);if(rawBg.houseChoice)select('Casa',[['',T.noSelection],...Object.keys(B.houses).map(id=>[id,id[0].toUpperCase()+id.slice(1)])],state.backgroundChoices.house||'',id=>{state.backgroundChoices.house=id;state.backgroundChoices.tools=[];state.backgroundChoices.toolReplacements=[];});if(rawBg.featOptions)select('Dote de trasfondo',[['',T.noSelection],...rawBg.featOptions.map(id=>[id,FT.names[id]||id])],state.backgroundChoices.featSelection?.id||'',id=>state.backgroundChoices.featSelection={id,choices:{}});if(rawBg.trainingChoice)select('Competencia comercial',[['',T.noSelection],['tool','Herramienta'],['language','Idioma adicional']],state.backgroundChoices.trainingMode||'',id=>{state.backgroundChoices.trainingMode=id;state.backgroundChoices.tools=[];state.backgroundChoices.languages=[];state.backgroundChoices.toolReplacements=[];});const bg=B.configure(rawBg,state.backgroundChoices);let race=null;try{race=A.options(state.speciesId,state.subraceId,state.raceChoices);}catch{}
       if(bg.requiresExoticLanguage)main.append(node('p','dnd-creator-hint',ST.exoticHelp));
       if(bg.skillChoices)checkList(ST.backgroundSkills,bg.skillAllowed,state.backgroundChoices.skills||[],values=>{state.backgroundChoices.skills=values;state.skills=[];state.expertise=[];state.raceChoices.skills=[];},[],bg.skillChoices);
       if(bg.spellChoice){const spells=state.backgroundChoices.spells||{cantrips:[],spell:''};for(let i=0;i<2;i++)select(ST.backgroundCantrips+' '+(i+1),[['',T.noSelection],...SUP.clericCantrips.filter(id=>!spells.cantrips.some((v,n)=>n!==i&&v===id)).map(id=>[id,U.spellNames[id]])],spells.cantrips[i],id=>{spells.cantrips[i]=id;state.backgroundChoices.spells=spells;});select(ST.backgroundSpell,[['',T.noSelection],...SUP.clericSpells.map(id=>[id,U.spellNames[id]])],spells.spell,id=>{spells.spell=id;state.backgroundChoices.spells=spells;});}
@@ -411,6 +411,7 @@
       if(definition.metamagic){choices.metamagic=choices.metamagic||[];for(let i=0;i<2;i++)select(prefix+FT.metamagic+' '+(i+1),[['',T.noSelection],...F.metamagic.filter(id=>!choices.metamagic.some((v,n)=>n!==i&&v===id)).map(id=>[id,FT.metamagics[id]])],choices.metamagic[i],id=>choices.metamagic[i]=id);}
     }
     const origin=raceOptions();
+    if(step===4&&state.backgroundChoices.featSelection?.id)featFields(state.backgroundChoices.featSelection,'Dote de trasfondo · ');
     if(origin?.featSlots&&(step===3||step===4)){
      main.append(node('h4','',FT.title));
      const requirements=prereqs(1,origin),backgroundFeat=M.background(state)?.feat;
@@ -472,7 +473,7 @@
       if(c.optionalFeatures?.includes('primal-knowledge'))checkList(CT.optionalSkills,R.classes.barbarian.skills,c.optionalSkills||[],v=>c.optionalSkills=v,[...M.skillContext(state).fixed,...state.skills],l>=10?2:1);
       if(c.optionalFeatures?.includes('deft-explorer')){select(CT.optionalExpertise,[['',T.noSelection],...[...new Set([...M.skillContext(state).fixed,...state.skills,...state.raceChoices.skills])].filter(id=>!state.expertise.includes(id)).map(id=>[id,skillName(id)])],c.optionalExpertise,id=>c.optionalExpertise=id);for(let i=0;i<2;i++)select(CT.optionalLanguages+' '+(i+1),[['',T.noSelection],...A.languages.map(id=>[id,U.languageNames[id]])],c.optionalLanguages?.[i],id=>{c.optionalLanguages=c.optionalLanguages||[];c.optionalLanguages[i]=id;});}
       const magic=P.magic(state.classId,l,scoresNow(),P.subclass(state));
-      if(magic){main.append(node('h4','',CT.classMagic));const list=P.spells(state.classId,magic.maxLevel,P.subclass(state)),label=id=>CT.spellNames[id]||id;
+      if(magic){main.append(node('h4','',CT.classMagic));const list=P.spells(state.classId,magic.maxLevel,P.subclass(state),M.background(state)?.expandedSpells),label=id=>CT.spellNames[id]||id;
        const pickSpells=(title,ids,key,count)=>{const values=[...new Set((c[key]||[]).filter(id=>ids.includes(id)))];c[key]=values;const section=node('fieldset','dnd-choice-list');section.append(node('legend','',title+' · '+values.length+'/'+count));
         const search=node('input');search.type='search';search.value=spellQueries[title]||'';search.setAttribute('aria-label',title+' · '+CT.search);search.placeholder=CT.search;search.oninput=()=>{spellQueries[title]=search.value;render();};section.append(search);
         const query=(spellQueries[title]||'').toLocaleLowerCase('es');for(const id of ids.filter(id=>values.includes(id)||label(id).toLocaleLowerCase('es').includes(query))){const wrap=node('label'),check=node('input');check.type='checkbox';check.checked=values.includes(id);check.disabled=!check.checked&&values.length>=count;check.setAttribute('aria-label',title+': '+label(id));check.onchange=()=>{c[key]=check.checked?[...values,id]:values.filter(v=>v!==id);if(key==='spellbook')c.prepared=(c.prepared||[]).filter(v=>c.spellbook.includes(v));render();};wrap.append(check,node('span','',label(id)+' · '+CT.level+' '+DATA.spells[id].level));section.append(wrap);}main.append(section);requiredChoice(section,title,Math.abs(count-values.length),search);
@@ -504,7 +505,7 @@
      if(bg){
       const feature=BT.features[bg.feature],info=node('section','dnd-creator-background');
       if(bg.feat){
-       const name=FT.names[bg.feat]||T.feats[bg.feat]||bg.feat;
+       const name=FT.names[bg.feat]||T.feats[bg.feat]||BT.backgroundFeatNames?.[bg.feat]||bg.feat;
        info.append(node('h4','','Dote de trasfondo'),node('strong','dnd-background-feat',name));
        if(feature)info.append(node('p','',feature[1]));else if(FT.copy[bg.feat])info.append(node('p','',FT.copy[bg.feat]));
       }else if(feature){info.append(node('h4','',BT.feature),node('strong','',feature[0]),node('p','',feature[1]));}

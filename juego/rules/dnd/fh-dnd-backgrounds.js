@@ -785,6 +785,936 @@
     "woodcarvers"
    ]
   ]
+ },
+ "azorius-functionary": {
+  "source": "ravnica",
+  "skills": [
+   "insight",
+   "intimidation"
+  ],
+  "tools": [],
+  "toolSlots": [],
+  "languageCount": 2,
+  "languageChoices": [
+   null,
+   null
+  ],
+  "goldGp": 10,
+  "feature": "azorius-functionary-feature",
+  "equipment": [
+   "azorius-insignia",
+   "ink-bottle",
+   "ink-pen",
+   "fine-clothes",
+   "law-scroll",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "friends",
+   "message",
+   "command",
+   "ensnaring-strike",
+   "arcane-lock",
+   "calm-emotions",
+   "hold-person",
+   "clairvoyance",
+   "counterspell",
+   "compulsion",
+   "divination",
+   "dominate-person"
+  ]
+ },
+ "boros-legionnaire": {
+  "source": "ravnica",
+  "skills": [
+   "athletics",
+   "intimidation"
+  ],
+  "tools": [],
+  "toolSlots": [
+   "gaming"
+  ],
+  "languageCount": 1,
+  "languageChoices": [
+   null
+  ],
+  "goldGp": 2,
+  "feature": "boros-legionnaire-feature",
+  "equipment": [
+   "boros-insignia",
+   "angel-feather",
+   "company-flag",
+   "common-clothes",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "fire-bolt",
+   "sacred-flame",
+   "guiding-bolt",
+   "heroism",
+   "aid",
+   "scorching-ray",
+   "beacon-of-hope",
+   "blinding-smite",
+   "death-ward",
+   "wall-of-fire",
+   "flame-strike"
+  ]
+ },
+ "dimir-operative": {
+  "source": "ravnica",
+  "skills": [
+   "deception",
+   "stealth"
+  ],
+  "tools": [
+   "disguise"
+  ],
+  "toolSlots": [],
+  "languageCount": 1,
+  "languageChoices": [
+   null
+  ],
+  "goldGp": 0,
+  "feature": "dimir-operative-feature",
+  "equipment": [
+   "dimir-insignia",
+   "small-knife",
+   "small-knife",
+   "small-knife",
+   "common-clothes"
+  ],
+  "expandedSpells": [
+   "encode-thoughts",
+   "mage-hand",
+   "disguise-self",
+   "sleep",
+   "detect-thoughts",
+   "pass-without-trace",
+   "gaseous-form",
+   "meld-into-stone",
+   "nondetection",
+   "arcane-eye",
+   "freedom-of-movement",
+   "modify-memory"
+  ],
+  "coverChoice": true
+ },
+ "golgari-agent": {
+  "source": "ravnica",
+  "skills": [
+   "nature",
+   "survival"
+  ],
+  "tools": [
+   "poisoners"
+  ],
+  "toolSlots": [],
+  "languageCount": 1,
+  "languageChoices": [
+   null
+  ],
+  "goldGp": 10,
+  "feature": "golgari-agent-feature",
+  "equipment": [
+   "golgari-insignia",
+   "poisoners",
+   "common-clothes",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "dancing-lights",
+   "spare-the-dying",
+   "entangle",
+   "ray-of-sickness",
+   "protection-from-poison",
+   "ray-of-enfeeblement",
+   "spider-climb",
+   "animate-dead",
+   "plant-growth",
+   "giant-insect",
+   "grasping-vine",
+   "cloudkill",
+   "insect-plague"
+  ],
+  "gearChoices": [
+   [
+    "pet-beetle",
+    "pet-spider"
+   ]
+  ]
+ },
+ "gruul-anarch": {
+  "source": "ravnica",
+  "skills": [
+   "animalHandling",
+   "athletics"
+  ],
+  "tools": [
+   "herbalism"
+  ],
+  "toolSlots": [],
+  "languageCount": 1,
+  "languageChoices": [
+   [
+    "draconic",
+    "giant",
+    "goblin",
+    "sylvan"
+   ]
+  ],
+  "goldGp": 10,
+  "feature": "gruul-anarch-feature",
+  "equipment": [
+   "gruul-insignia",
+   "hunting-trap",
+   "herbalism",
+   "boar-skull",
+   "hide-cloak",
+   "travelers-clothes",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "fire-bolt",
+   "produce-flame",
+   "compelled-duel",
+   "speak-with-animals",
+   "thunderwave",
+   "beast-sense",
+   "shatter",
+   "conjure-animals",
+   "conjure-barrage",
+   "dominate-beast",
+   "stoneskin",
+   "destructive-wave"
+  ]
+ },
+ "izzet-engineer": {
+  "source": "ravnica",
+  "skills": [
+   "arcana",
+   "investigation"
+  ],
+  "tools": [],
+  "toolSlots": [
+   "artisan"
+  ],
+  "languageCount": 1,
+  "languageChoices": [
+   null
+  ],
+  "goldGp": 5,
+  "feature": "izzet-engineer-feature",
+  "equipment": [
+   "izzet-insignia",
+   "chosen-artisan-tools",
+   "experiment-remains",
+   "hammer",
+   "block-and-tackle",
+   "common-clothes",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "produce-flame",
+   "shocking-grasp",
+   "chaos-bolt",
+   "create-or-destroy-water",
+   "unseen-servant",
+   "heat-metal",
+   "rope-trick",
+   "call-lightning",
+   "elemental-weapon",
+   "glyph-of-warding",
+   "conjure-minor-elementals",
+   "divination",
+   "resilient-sphere",
+   "animate-objects",
+   "conjure-elemental"
+  ]
+ },
+ "orzhov-representative": {
+  "source": "ravnica",
+  "skills": [
+   "intimidation",
+   "religion"
+  ],
+  "tools": [],
+  "toolSlots": [],
+  "languageCount": 2,
+  "languageChoices": [
+   null,
+   null
+  ],
+  "goldGp": 10,
+  "feature": "orzhov-representative-feature",
+  "equipment": [
+   "orzhov-insignia",
+   "gold-chain",
+   "vestments",
+   "fine-clothes",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "friends",
+   "guidance",
+   "command",
+   "illusory-script",
+   "enthrall",
+   "ray-of-enfeeblement",
+   "zone-of-truth",
+   "bestow-curse",
+   "speak-with-dead",
+   "spirit-guardians",
+   "blight",
+   "death-ward",
+   "secret-chest",
+   "geas"
+  ]
+ },
+ "rakdos-cultist": {
+  "source": "ravnica",
+  "skills": [
+   "acrobatics",
+   "performance"
+  ],
+  "tools": [],
+  "toolSlots": [
+   "instrument"
+  ],
+  "languageCount": 1,
+  "languageChoices": [
+   [
+    "abyssal",
+    "giant"
+   ]
+  ],
+  "goldGp": 10,
+  "feature": "rakdos-cultist-feature",
+  "equipment": [
+   "rakdos-insignia",
+   "chosen-instrument",
+   "costume",
+   "hooded-lantern",
+   "spiked-chain",
+   "tinderbox",
+   "torch",
+   "torch",
+   "torch",
+   "torch",
+   "torch",
+   "torch",
+   "torch",
+   "torch",
+   "torch",
+   "torch",
+   "common-clothes",
+   "pouch",
+   "red-juice"
+  ],
+  "expandedSpells": [
+   "fire-bolt",
+   "vicious-mockery",
+   "burning-hands",
+   "dissonant-whispers",
+   "hellish-rebuke",
+   "crown-of-madness",
+   "enthrall",
+   "flaming-sphere",
+   "fear",
+   "haste",
+   "confusion",
+   "wall-of-fire",
+   "dominate-person"
+  ]
+ },
+ "selesnya-initiate": {
+  "source": "ravnica",
+  "skills": [
+   "nature",
+   "persuasion"
+  ],
+  "tools": [],
+  "toolSlots": [
+   "artisan-or-instrument"
+  ],
+  "languageCount": 1,
+  "languageChoices": [
+   null
+  ],
+  "goldGp": 5,
+  "feature": "selesnya-initiate-feature",
+  "equipment": [
+   "selesnya-insignia",
+   "healers-kit",
+   "robes",
+   "common-clothes",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "druidcraft",
+   "friends",
+   "animal-friendship",
+   "charm-person",
+   "aid",
+   "animal-messenger",
+   "calm-emotions",
+   "warding-bond",
+   "plant-growth",
+   "speak-with-plants",
+   "aura-of-life",
+   "conjure-minor-elementals",
+   "awaken",
+   "commune-with-nature"
+  ]
+ },
+ "simic-scientist": {
+  "source": "ravnica",
+  "skills": [
+   "arcana",
+   "medicine"
+  ],
+  "tools": [],
+  "toolSlots": [],
+  "languageCount": 2,
+  "languageChoices": [
+   null,
+   null
+  ],
+  "goldGp": 10,
+  "feature": "simic-scientist-feature",
+  "equipment": [
+   "simic-insignia",
+   "common-clothes",
+   "research-notes",
+   "ink-pen",
+   "ink-bottle",
+   "oil-flask",
+   "acid-vial",
+   "fish-scales",
+   "seaweed",
+   "jellyfish-stingers",
+   "slime-bottle",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "acid-splash",
+   "druidcraft",
+   "detect-poison-and-disease",
+   "expeditious-retreat",
+   "jump",
+   "alter-self",
+   "enhance-ability",
+   "enlarge-reduce",
+   "gaseous-form",
+   "water-breathing",
+   "wind-wall",
+   "freedom-of-movement",
+   "polymorph",
+   "creation"
+  ]
+ },
+ "lorehold-student": {
+  "source": "strixhaven",
+  "skills": [
+   "history",
+   "religion"
+  ],
+  "tools": [],
+  "toolSlots": [],
+  "languageCount": 2,
+  "languageChoices": [
+   null,
+   null
+  ],
+  "goldGp": 15,
+  "feature": "lorehold-student-feature",
+  "equipment": [
+   "ink-bottle",
+   "ink-pen",
+   "hammer",
+   "hooded-lantern",
+   "tinderbox",
+   "history-book",
+   "school-uniform",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "comprehend-languages",
+   "identify",
+   "borrowed-knowledge",
+   "locate-object",
+   "speak-with-dead",
+   "spirit-guardians",
+   "arcane-eye",
+   "stone-shape",
+   "flame-strike",
+   "legend-lore"
+  ],
+  "feat": "strixhaven-initiate",
+  "featMode": "college",
+  "cantripChoices": [
+   "light",
+   "sacred-flame",
+   "thaumaturgy"
+  ],
+  "spellClasses": [
+   "cleric",
+   "wizard"
+  ]
+ },
+ "prismari-student": {
+  "source": "strixhaven",
+  "skills": [
+   "acrobatics",
+   "performance"
+  ],
+  "tools": [],
+  "toolSlots": [
+   "artisan-or-instrument"
+  ],
+  "languageCount": 1,
+  "languageChoices": [
+   null
+  ],
+  "goldGp": 10,
+  "feature": "prismari-student-feature",
+  "equipment": [
+   "ink-bottle",
+   "ink-pen",
+   "chosen-tool-0",
+   "school-uniform",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "chromatic-orb",
+   "thunderwave",
+   "flaming-sphere",
+   "kinetic-jaunt",
+   "haste",
+   "water-walk",
+   "freedom-of-movement",
+   "wall-of-fire",
+   "cone-of-cold",
+   "conjure-elemental"
+  ],
+  "feat": "strixhaven-initiate",
+  "featMode": "college",
+  "cantripChoices": [
+   "fire-bolt",
+   "prestidigitation",
+   "ray-of-frost"
+  ],
+  "spellClasses": [
+   "druid",
+   "wizard"
+  ]
+ },
+ "quandrix-student": {
+  "source": "strixhaven",
+  "skills": [
+   "arcana",
+   "nature"
+  ],
+  "tools": [],
+  "toolSlots": [
+   "artisan"
+  ],
+  "languageCount": 1,
+  "languageChoices": [
+   null
+  ],
+  "goldGp": 15,
+  "feature": "quandrix-student-feature",
+  "equipment": [
+   "ink-bottle",
+   "ink-pen",
+   "abacus",
+   "arcane-theory-book",
+   "school-uniform",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "entangle",
+   "guiding-bolt",
+   "enlarge-reduce",
+   "vortex-warp",
+   "aura-of-vitality",
+   "haste",
+   "control-water",
+   "freedom-of-movement",
+   "circle-of-power",
+   "passwall"
+  ],
+  "feat": "strixhaven-initiate",
+  "featMode": "college",
+  "cantripChoices": [
+   "druidcraft",
+   "guidance",
+   "mage-hand"
+  ],
+  "spellClasses": [
+   "druid",
+   "wizard"
+  ]
+ },
+ "silverquill-student": {
+  "source": "strixhaven",
+  "skills": [
+   "intimidation",
+   "persuasion"
+  ],
+  "tools": [],
+  "toolSlots": [],
+  "languageCount": 2,
+  "languageChoices": [
+   null,
+   null
+  ],
+  "goldGp": 15,
+  "feature": "silverquill-student-feature",
+  "equipment": [
+   "ink-bottle",
+   "ink-pen",
+   "poetry-book",
+   "school-uniform",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "dissonant-whispers",
+   "silvery-barbs",
+   "calm-emotions",
+   "darkness",
+   "beacon-of-hope",
+   "daylight",
+   "compulsion",
+   "confusion",
+   "dominate-person",
+   "telepathic-bond"
+  ],
+  "feat": "strixhaven-initiate",
+  "featMode": "college",
+  "cantripChoices": [
+   "sacred-flame",
+   "thaumaturgy",
+   "vicious-mockery"
+  ],
+  "spellClasses": [
+   "bard",
+   "cleric"
+  ]
+ },
+ "witherbloom-student": {
+  "source": "strixhaven",
+  "skills": [
+   "nature",
+   "survival"
+  ],
+  "tools": [
+   "herbalism"
+  ],
+  "toolSlots": [],
+  "languageCount": 1,
+  "languageChoices": [
+   null
+  ],
+  "goldGp": 15,
+  "feature": "witherbloom-student-feature",
+  "equipment": [
+   "ink-bottle",
+   "ink-pen",
+   "plant-book",
+   "iron-pot",
+   "herbalism",
+   "school-uniform",
+   "pouch"
+  ],
+  "expandedSpells": [
+   "cure-wounds",
+   "inflict-wounds",
+   "lesser-restoration",
+   "wither-and-bloom",
+   "revivify",
+   "vampiric-touch",
+   "blight",
+   "death-ward",
+   "antilife-shell",
+   "greater-restoration"
+  ],
+  "feat": "strixhaven-initiate",
+  "featMode": "college",
+  "cantripChoices": [
+   "chill-touch",
+   "druidcraft",
+   "spare-the-dying"
+  ],
+  "spellClasses": [
+   "druid",
+   "wizard"
+  ]
+ },
+ "knight-of-solamnia": {
+  "source": "dragonlance",
+  "skills": [
+   "athletics",
+   "survival"
+  ],
+  "tools": [],
+  "toolSlots": [],
+  "languageCount": 2,
+  "languageChoices": [
+   null,
+   null
+  ],
+  "goldGp": 10,
+  "feature": "knight-of-solamnia-feature",
+  "equipment": [
+   "rank-insignia",
+   "playing-cards",
+   "common-clothes",
+   "pouch"
+  ],
+  "feat": "squire-of-solamnia",
+  "featMode": "squire"
+ },
+ "mage-of-high-sorcery": {
+  "source": "dragonlance",
+  "skills": [
+   "arcana",
+   "history"
+  ],
+  "tools": [],
+  "toolSlots": [],
+  "languageCount": 2,
+  "languageChoices": [
+   null,
+   null
+  ],
+  "goldGp": 10,
+  "feature": "mage-of-high-sorcery-feature",
+  "equipment": [
+   "ink-bottle",
+   "ink-pen",
+   "common-clothes",
+   "pouch"
+  ],
+  "feat": "initiate-of-high-sorcery",
+  "featMode": "moon"
+ },
+ "house-agent": {
+  "source": "eberron",
+  "skills": [
+   "investigation",
+   "persuasion"
+  ],
+  "tools": [],
+  "toolSlots": [],
+  "languageCount": 0,
+  "languageChoices": [],
+  "goldGp": 20,
+  "feature": "house-agent-feature",
+  "equipment": [
+   "fine-clothes",
+   "signet-ring",
+   "identity-papers",
+   "purse"
+  ],
+  "houseChoice": true
+ },
+ "gate-warden": {
+  "source": "planescape",
+  "skills": [
+   "persuasion",
+   "survival"
+  ],
+  "tools": [],
+  "toolSlots": [],
+  "languageCount": 2,
+  "languageChoices": [
+   null,
+   null
+  ],
+  "goldGp": 10,
+  "feature": "gate-warden-feature",
+  "equipment": [
+   "key-ring",
+   "blank-book",
+   "ink-bottle",
+   "travelers-clothes",
+   "pouch"
+  ],
+  "feat": "scion-of-the-outer-planes",
+  "featMode": "plane",
+  "gearChoices": [
+   [
+    "ink-pen",
+    "quill"
+   ]
+  ]
+ },
+ "planar-philosopher": {
+  "source": "planescape",
+  "skills": [
+   "arcana"
+  ],
+  "tools": [],
+  "toolSlots": [],
+  "languageCount": 2,
+  "languageChoices": [
+   null,
+   null
+  ],
+  "goldGp": 10,
+  "feature": "planar-philosopher-feature",
+  "equipment": [
+   "portal-key",
+   "manifesto",
+   "common-clothes",
+   "pouch"
+  ],
+  "skillChoices": 1,
+  "skillAllowed": [
+   "religion",
+   "insight",
+   "nature",
+   "intimidation",
+   "history",
+   "stealth",
+   "perception",
+   "medicine",
+   "survival",
+   "persuasion",
+   "performance",
+   "athletics"
+  ],
+  "feat": "scion-of-the-outer-planes",
+  "featMode": "plane"
+ },
+ "rewarded": {
+  "source": "many-things",
+  "skills": [
+   "insight",
+   "persuasion"
+  ],
+  "tools": [],
+  "toolSlots": [
+   "gaming"
+  ],
+  "languageCount": 1,
+  "languageChoices": [
+   null
+  ],
+  "goldGp": 18,
+  "feature": "rewarded-feature",
+  "equipment": [
+   "ink-bottle",
+   "ink-pen",
+   "paper",
+   "paper",
+   "paper",
+   "paper",
+   "paper",
+   "chosen-tool-0",
+   "signet-ring",
+   "fine-clothes",
+   "pouch"
+  ],
+  "featOptions": [
+   "lucky",
+   "magic-initiate",
+   "skilled"
+  ]
+ },
+ "ruined": {
+  "source": "many-things",
+  "skills": [
+   "stealth",
+   "survival"
+  ],
+  "tools": [],
+  "toolSlots": [
+   "gaming"
+  ],
+  "languageCount": 1,
+  "languageChoices": [
+   null
+  ],
+  "goldGp": 13,
+  "feature": "ruined-feature",
+  "equipment": [
+   "hourglass",
+   "manacles",
+   "half-empty-bottle",
+   "hunting-trap",
+   "chosen-tool-0",
+   "travelers-clothes",
+   "pouch"
+  ],
+  "featOptions": [
+   "alert",
+   "skilled",
+   "tough"
+  ]
+ },
+ "giant-foundling": {
+  "source": "giants",
+  "skills": [
+   "intimidation",
+   "survival"
+  ],
+  "tools": [],
+  "toolSlots": [],
+  "languageCount": 2,
+  "languageChoices": [
+   [
+    "giant"
+   ],
+   null
+  ],
+  "goldGp": 10,
+  "feature": "giant-foundling-feature",
+  "equipment": [
+   "backpack",
+   "travelers-clothes",
+   "pouch"
+  ],
+  "feat": "strike-of-the-giants",
+  "featMode": "giant",
+  "gearChoices": [
+   [
+    "home-stone",
+    "home-sprig"
+   ]
+  ],
+  "fixedLanguageFallback": true
+ },
+ "rune-carver": {
+  "source": "giants",
+  "skills": [
+   "history",
+   "perception"
+  ],
+  "tools": [],
+  "toolSlots": [
+   "artisan"
+  ],
+  "languageCount": 1,
+  "languageChoices": [
+   [
+    "giant"
+   ]
+  ],
+  "goldGp": 10,
+  "feature": "rune-carver-feature",
+  "equipment": [
+   "chosen-artisan-tools",
+   "small-knife",
+   "whetstone",
+   "common-clothes",
+   "pouch"
+  ],
+  "feat": "rune-shaper",
+  "featMode": "rune",
+  "fixedLanguageFallback": true
  }
 });
  const all=freeze({...catalog,...S.backgrounds,...expanded});
@@ -795,12 +1725,16 @@
  }
  function toolCategory(id){return toolGroups.gaming.includes(id)?'gaming':toolGroups.instrument.includes(id)?'instrument':id;}
  function languageOptions(bg,index,known,languages){const allowed=bg.languageChoices?.[index];if(!allowed||bg.fixedLanguageFallback&&allowed.every(id=>known.includes(id)))return languages;return languages.filter(id=>allowed.includes(id));}
+ const houses=freeze({"cannith":[["alchemists","tinkers"],[]],"deneith":[["vehicles-land"],["gaming"]],"ghallanda":[["brewers","cooks"],[]],"jorasco":[["alchemists","herbalism"],[]],"kundarak":[["tinkers","thieves"],[]],"lyrandar":[["vehicles-water","vehicles-air","navigators"],[]],"medani":[["thieves","disguise"],[]],"phiarlan":[["disguise"],["instrument"]],"sivis":[["calligraphers","forgery"],[]],"tharashk":[["thieves"],["gaming"]],"thuranni":[["poisoners"],["instrument"]],"vadalis":[["vehicles-land","herbalism"],[]]});
  function configure(bg,choices={}){
+  if(bg.houseChoice&&houses[choices.house]){const [tools,toolSlots]=houses[choices.house];return {...bg,tools:[...tools],toolSlots:[...toolSlots]};}
+  if(bg.featOptions&&bg.featOptions.includes(choices.featSelection?.id))return {...bg,feat:choices.featSelection.id};
   if(bg.trainingChoice&&choices.trainingMode==='language')return {...bg,toolSlots:[],languageCount:2};
   return bg;
  }
  function resolve(input,{knownLanguages=[],knownTools=[],languages=[]}={}){
   const choices=input.backgroundChoices||{},value=configure(options(input.backgroundId),choices),selectedTools=choices.tools||[],selectedLanguages=choices.languages||[];
+  if(value.houseChoice&&!houses[choices.house])fail('DND_BACKGROUND_HOUSE_INVALID');
   if(value.trainingChoice&&!['tool','language'].includes(choices.trainingMode))fail('DND_BACKGROUND_TOOLS_INVALID');
   if(!Array.isArray(selectedTools)||selectedTools.length!==value.toolSlots.length||new Set(selectedTools).size!==selectedTools.length||!selectedTools.every((id,i)=>toolOptions(value,i).includes(id)&&!knownTools.includes(id)&&!value.tools.includes(id)))fail('DND_BACKGROUND_TOOLS_INVALID');
   if(value.distinctToolGroups&&new Set(selectedTools.map(toolCategory)).size!==selectedTools.length)fail('DND_BACKGROUND_TOOLS_INVALID');
@@ -815,8 +1749,10 @@
   value.tools=[...value.tools,...selectedTools];value.languages=[...selectedLanguages];
   const gear=choices.gear||[];if(value.gearChoices&&(!Array.isArray(gear)||gear.length!==value.gearChoices.length||!gear.every((id,i)=>value.gearChoices[i].includes(id))))fail('DND_BACKGROUND_GEAR_INVALID');
   value.equipment=[...value.equipment,...(value.gearChoices?gear:[])].map(id=>id.startsWith('chosen-tool-')?selectedTools[Number(id.slice(12))]:id==='chosen-instrument'?selectedTools.find(t=>toolGroups.instrument.includes(t)):id==='chosen-artisan-tools'?selectedTools.find(t=>toolGroups.artisan.includes(t)):id);
+  if(value.featOptions){if(!value.featOptions.includes(choices.featSelection?.id))fail('DND_BACKGROUND_FEAT_INVALID');value.feat=choices.featSelection.id;value.featSelection=choices.featSelection;}
+  if(value.featMode)value.featChoices=choices.featChoices||{};
   value.equipment=value.equipment.flatMap(id=>id==='mule-cart'?['mule','cart']:[id]);
   return value;
  }
- return freeze({version:'phb-2014-backgrounds-v1',catalog,all,toolGroups,toolOptions,toolCategory,languageOptions,configure,options,resolve});
+ return freeze({version:'phb-2014-backgrounds-v1',catalog,all,toolGroups,toolOptions,toolCategory,languageOptions,configure,houses,options,resolve});
 });
