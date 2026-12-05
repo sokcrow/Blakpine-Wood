@@ -1384,6 +1384,14 @@
     info.textContent=state.player.bountifulLock?'Suerte de mediano suspendida hasta terminar tu próximo turno.':'Suerte de mediano disponible.';
    };update();return {update};
   }
+  const tacticalDirections=Object.freeze({derecha:[5,0],izquierda:[-5,0],arriba:[0,-5],abajo:[0,5]});
+  function walkTactical(direction){
+   if(closed||!Object.hasOwn(tacticalDirections,direction)||!motion?.enabled(state)||!motion.own(state)||!teleportWorld?.walkFeet)throw Error('DND_MOVE');
+   const moved=teleportWorld.walkFeet(...tacticalDirections[direction]);
+   if(!moved)throw Error('DND_MOVE');
+   state.revision++;try{save();}catch(error){console.warn('[DnD] Guardado de movimiento:',error);}
+   updateHud();return moved;
+  }
   function mountMovement(host){
    if(!motion||!teleportWorld?.walkFeet)return null;
    const el=(tag,txt)=>{const n=doc.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
@@ -1424,12 +1432,8 @@
     commitCreature(motion.escapeFreedom(state,kind,{nonmagical:true}));
     return 'Te zafaste sin tirar ni gastar una acción. Usaste 5 ft.';
    });
-   for(const [label,x,z] of [['derecha',5,0],['izquierda',-5,0],['arriba',0,-5],['abajo',0,5]])
-    buttons.push(button('Caminar hasta 5 ft: '+label,()=>{
-     if(!motion.enabled(state)||!motion.own(state))throw Error();
-     const moved=teleportWorld.walkFeet(x,z);
-     if(!moved)throw Error();try{save();}catch{}updateHud();return 'Avanzaste '+(Math.round(moved/.3048*100)/100)+' ft.';
-    }));
+   for(const label of Object.keys(tacticalDirections))
+    buttons.push(button('Caminar hasta 5 ft: '+label,()=> 'Avanzaste '+(Math.round(walkTactical(label)/.3048*100)/100)+' ft.'));
    const athlete=state.player.features?.feats?.some(f=>f.id==='athlete');
    const stand=button('Levantarte del suelo',()=>{const x=motion.stand(state);commitCreature(x.state);return 'Te levantaste gastando '+x.cost+' ft.';});
    let climb,fall,jumpLong,jumpHigh,jumpFeet,jumpDirection,approve;
@@ -3574,7 +3578,8 @@
    tick(){if(!closed){expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();expireWoodMagic();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();
    resolveRidingState();
    updateHud();}},
-   attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
+   attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,walkTactical,
+   tacticalPoint:()=>{const {floor,x,z}=player();return {floor,x,z};},
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&
     (!state.creatureTurns||!motion?.enabled(state)||motion.own(state)&&motion.budget(state).left>1e-7),occupied,

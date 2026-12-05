@@ -1,5 +1,5 @@
 import {copy, validateCartridge, newId} from './cartridge.js';
-import {decodeEncounter, nextEncounter} from './dnd-encounter.js';
+import {decodeEncounter, nextEncounter, DIRECTIONS, validStep} from './dnd-encounter.js';
 import {makeLobbyId, isWaitingLobby, isJoinedParticipant} from './lobby-model.js';
 
 // Immutable releases keep a slow download from mixing maps or revisions.
@@ -212,6 +212,7 @@ export function playStore(fs,db,currentUid) {
       if(!old||old.requestId!==requestId)throw Error('DND_ENCOUNTER_STALE');
       if(old.status!=='pending')return old.status;
       if(state===null){tx.set(r,{...old,status:'not-applied',updatedAt:fs.serverTimestamp()});return 'not-applied';}
+      if(old.kind==='step')throw Error('DND_ACTION_RESULT');
       const doc=(await tx.get(e)).data(),before=decodeEncounter(doc);
       if(!before||before.revision!==old.baseRevision||!before.state.creatures.some(x=>x.id===old.targetId&&!x.grappled)||
          !state.creatures?.some(x=>x.id===old.targetId&&x.grappled))throw Error('DND_ACTION_RESULT');
@@ -234,5 +235,59 @@ export function playStore(fs,db,currentUid) {
       onState(snap.exists()?snap.data():null);
     },onInvalid);
   }
-  return {access,publish,load,watch,publishEncounter,watchEncounter,submitGrapple,resolveGrapple,watchGrapple};
+  const pilotRef=(cid,s)=>ref(cid,'dndEncounter',s.roomId+'_'+s.releaseId,'controls','active');
+  async function bindPilot(cid,context,s,key){
+    const c=await actionContext(cid,context,s,true);
+    if(!(/^[a-f0-9]{64}$/).test(key))fail();
+    return fs.runTransaction(db,async tx=>{
+      if(currentUid()!==c.uid)throw Error('PLAY_ACCESS');
+      const action=(await tx.get(actionRef(cid,s))).data();
+      if(!action||action.status==='pending')throw Error('DND_ACTION_PENDING');
+      tx.set(pilotRef(cid,s),{uid:action.uid,key,updatedAt:fs.serverTimestamp()});
+    });
+  }
+  function watchPilot(cid,context,s,onState,onInvalid){
+    encounterRef(cid,s);
+    if(context.rulesetId!=='dnd')throw Error('PLAY_ACCESS');
+    let seen=false;
+    return fs.onSnapshot(pilotRef(cid,s),{includeMetadataChanges:true},snap=>{
+      if(currentUid()!==context.uid){onInvalid();return;}
+      if(snap.metadata?.hasPendingWrites)return;
+      if(snap.metadata?.fromCache){if(seen)onInvalid();return;}
+      seen=true;onState(snap.data()??null);
+    },onInvalid);
+  }
+  async function submitStep(cid,context,s,revision,direction){
+    const c=await actionContext(cid,context,s,false);
+    if(!Object.hasOwn(DIRECTIONS,direction))fail();
+    const requestId=crypto.randomUUID(),r=actionRef(cid,s);
+    return fs.runTransaction(db,async tx=>{
+      if(currentUid()!==c.uid)throw Error('PLAY_ACCESS');
+      const pilot=(await tx.get(pilotRef(cid,s))).data(),old=(await tx.get(r)).data();
+      const board=decodeEncounter((await tx.get(encounterRef(cid,s))).data());
+      if(pilot?.uid!==c.uid)throw Error('PLAY_ACCESS');
+      if(!board?.state.pilotPosition||board.revision!==revision||board.state.turn!=='player')throw Error('DND_ENCOUNTER_STALE');
+      if(old?.status==='pending')throw Error('DND_ACTION_PENDING');
+      tx.set(r,{requestId,uid:c.uid,targetId:direction,kind:'step',baseRevision:revision,status:'pending',updatedAt:fs.serverTimestamp()});
+      return requestId;
+    });
+  }
+  async function resolveStep(cid,context,s,requestId,key,state){
+    const c=await actionContext(cid,context,s,true),r=actionRef(cid,s),e=encounterRef(cid,s);
+    return fs.runTransaction(db,async tx=>{
+      if(currentUid()!==c.uid)throw Error('PLAY_ACCESS');
+      const old=(await tx.get(r)).data();
+      if(old?.requestId!==requestId||old.kind!=='step')throw Error('DND_ENCOUNTER_STALE');
+      if(old.status!=='pending')return old.status;
+      const pilot=(await tx.get(pilotRef(cid,s))).data(),doc=(await tx.get(e)).data(),before=decodeEncounter(doc);
+      if(pilot?.uid!==old.uid||pilot.key!==key||!before||before.revision!==old.baseRevision||
+         !validStep(before.state,state,old.targetId))throw Error('DND_ACTION_RESULT');
+      const next=nextEncounter(doc,old.baseRevision,state);
+      if(!next)throw Error('DND_ACTION_RESULT');
+      tx.set(e,{...next,roomId:s.roomId,releaseId:s.releaseId,updatedAt:fs.serverTimestamp()});
+      tx.set(r,{...old,status:'applied',updatedAt:fs.serverTimestamp()});
+      return 'applied';
+    });
+  }
+  return {access,publish,load,watch,publishEncounter,watchEncounter,submitGrapple,resolveGrapple,watchGrapple,bindPilot,watchPilot,submitStep,resolveStep};
 }

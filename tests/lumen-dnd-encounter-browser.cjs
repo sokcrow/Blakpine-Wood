@@ -5,10 +5,10 @@ const map=require('../forest-horror/maps/DEMO_DnD_Iluminacion.json'),{input}=req
 const base=new URL(process.argv[2]||'http://127.0.0.1:8965/').href;
 const releaseId='11111111-1111-4111-a111-111111111111';
 (async()=>{
- const {nextEncounter,decodeEncounter}=await import('../portal/dnd-encounter.js');
+ const {nextEncounter,decodeEncounter,validStep}=await import('../portal/dnd-encounter.js');
  const browser=await chromium.launch({executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,
   args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
- let stored=null,requested=null;const pages=[];
+ let stored=null,requested=null,pilot=null;const pages=[];
  const room=async(uid,mobile=false)=>{
   const c=await browser.newContext({viewport:mobile?{width:844,height:390}:{width:1280,height:720},hasTouch:mobile}),page=await c.newPage();
   await page.route('**/*',r=>{
@@ -39,6 +39,22 @@ const releaseId='11111111-1111-4111-a111-111111111111';
    await Promise.all(pages.map(p=>p.evaluate(v=>window.receiveEncounter?.(v),decoded)));
    await distribute();
   });
+  await page.exposeFunction('fixtureReadPilot',()=>pilot);
+  await page.exposeFunction('fixtureBindPilot',async key=>{
+   assert.equal(uid,'dm');pilot={uid:requested.uid,key};
+   await Promise.all(pages.map(p=>p.evaluate(v=>window.receivePilot?.(v),pilot)));
+  });
+  await page.exposeFunction('fixtureSubmitStep',async(rev,direction)=>{
+   assert.equal(uid,pilot.uid);assert.equal(stored.revision,rev);
+   requested={requestId:'step',kind:'step',uid,targetId:direction,baseRevision:rev,status:'pending'};
+   await distribute();
+  });
+  await page.exposeFunction('fixtureResolveStep',async(id,key,state)=>{
+   assert.equal(uid,'dm');assert.equal(id,requested.requestId);assert.equal(key,pilot.key);
+   assert.equal(validStep(decodeEncounter(stored).state,state,requested.targetId),true);
+   stored=nextEncounter(stored,requested.baseRevision,state);requested={...requested,status:'applied'};
+   await Promise.all(pages.map(p=>p.evaluate(v=>window.receiveEncounter?.(v),decodeEncounter(stored))));await distribute();
+  });
   await page.exposeFunction('fixturePublish',async(rev,state)=>{
    assert.equal(uid,'dm');stored=nextEncounter(stored,rev,state)||stored;
    const decoded=decodeEncounter(stored);
@@ -57,7 +73,11 @@ const releaseId='11111111-1111-4111-a111-111111111111';
      publishEncounter:(_cid,_ctx,_s,rev,state)=>window.fixturePublish(rev,state),
      watchGrapple:(_cid,_ctx,_s,receive)=>{window.receiveAction=receive;void window.fixtureReadRequest().then(receive);return ()=>{window.receiveAction=null;};},
      submitGrapple:(_cid,_ctx,_s,rev,target)=>window.fixtureSubmit(rev,target),
-     resolveGrapple:(_cid,_ctx,_s,id,state)=>window.fixtureResolve(id,state)}});
+     resolveGrapple:(_cid,_ctx,_s,id,state)=>window.fixtureResolve(id,state),
+     watchPilot:(_cid,_ctx,_s,receive)=>{window.receivePilot=receive;void window.fixtureReadPilot().then(receive);return ()=>{window.receivePilot=null;};},
+     bindPilot:(_cid,_ctx,_s,key)=>window.fixtureBindPilot(key),
+     submitStep:(_cid,_ctx,_s,rev,direction)=>window.fixtureSubmitStep(rev,direction),
+     resolveStep:(_cid,_ctx,_s,id,key,state)=>window.fixtureResolveStep(id,key,state)}});
   },{map,uid,releaseId});
   await page.waitForFunction(()=>document.querySelector('main > button')?.disabled===false);
   return page;
@@ -119,8 +139,21 @@ const releaseId='11111111-1111-4111-a111-111111111111';
   await guest.getByText(/El DM confirmó el agarre/).waitFor();
   assert.match(await host.locator('.dnd-shared-encounter pre').innerText(),/goblin.*Agarrado/);
   assert.equal(stored.revision,2);
+  const initial=decodeEncounter(stored).state.pilotPosition;
+  assert.ok(initial);
+  const step=guest.getByRole('button',{name:'Pedir paso de hasta 5 ft'});
+  assert.equal(await step.isDisabled(),true);
+  host.once('dialog',d=>d.accept());await host.getByRole('button',{name:'Vincular ficha abierta al último solicitante'}).click();
+  await guest.getByRole('combobox',{name:'Dirección del paso'}).selectOption('derecha');
+  await step.tap();
+  await host.getByText('Paso solicitado: derecha.').waitFor();
+  host.once('dialog',d=>d.accept());await host.getByRole('button',{name:'Ejecutar paso en el motor'}).click();
+  await guest.getByText(/Paso aplicado/).waitFor({timeout:10000});
+  const destination=decodeEncounter(stored).state.pilotPosition;
+  assert.ok(destination.x>initial.x);assert.equal(stored.revision,3);
+  assert.equal(await guest.locator('.dnd-shared-encounter pre').innerText(),await host.locator('.dnd-shared-encounter pre').innerText());
   await guest.evaluate(()=>window.closeFixtureRoom());
   assert.equal(await guest.locator('.dnd-shared-encounter').isHidden(),true);
-  console.log('Dos clientes: el jugador solicita, el DM ejecuta golpe y agarre en 3D y ambos observan el resultado.');
+  console.log('Dos clientes: el jugador solicita, el DM ejecuta golpe y agarre en 3D y ambos observan el agarre y el paso del PJ vinculado.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

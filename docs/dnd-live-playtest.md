@@ -31,3 +31,9 @@ Prueba del navegador: `node tests/lumen-dnd-encounter-browser.cjs http://127.0.0
 4. Ambos clientes ven el resultado confirmado. El DM no puede confirmar si el motor no muestra agarrado al blanco solicitado o si el estado compartido ya cambió. El reintento de una confirmación no duplica la revisión.
 
 La prueba de navegador usa la interfaz real y un transporte simulado. La prueba de Firestore Emulator usa dos identidades y valida tanto la transacción de confirmación como el rechazo de otra solicitud pendiente y de una confirmación hecha por el invitado. Esto no mueve piezas en el cliente del jugador, no permite otras acciones todavía y no está desplegado.
+
+## Ficha vinculada y primer paso táctico
+
+Con el PJ de ensayo abierto en el motor, el DM puede vincular esa ficha al último invitado que haya completado una solicitud. Se guarda una huella de la ficha para esta sala y versión, no su contenido. Abrir otra ficha no permite resolver el paso pendiente con ella. El DM comparte el turno y la posición inicial. El invitado vinculado elige una dirección y pide un paso de hasta 5 ft durante el turno del PJ; un invitado sin vincular no puede hacerlo.
+
+El DM confirma el paso y el motor usa el mismo desplazamiento que **Caminar hasta 5 ft**: respeta turno, presupuesto, obstáculos y reacciones; no teletransporta. El panel comparte la posición resultante. De existir una copia obsoleta, el paso se rechaza; volver a confirmar un resultado enviado no crea otra revisión. Este ensayo todavía controla un solo PJ que el DM abrió, no comparte la escena 3D ni autoriza turnos de varios personajes.

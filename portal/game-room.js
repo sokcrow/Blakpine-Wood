@@ -1,8 +1,8 @@
-import {projectEncounter} from './dnd-encounter.js';
+import {projectEncounter,DIRECTIONS,validStep} from './dnd-encounter.js';
 import {P} from './play-strings.js';
 
 export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true}) {
-  let alive=true,invalidated=false,stopWatch=()=>{},stopEncounter=()=>{},stopGrapple=()=>{},api=null;
+  let alive=true,invalidated=false,stopWatch=()=>{},stopEncounter=()=>{},stopGrapple=()=>{},stopPilot=()=>{},api=null;
   const status=document.createElement('p');status.setAttribute('role','status');status.textContent=P.loading;
   const heading=document.createElement('h1');heading.textContent=P.title;
   const details=document.createElement('p'),help=document.createElement('p');help.textContent=P.limitation;
@@ -20,7 +20,7 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
   const current=()=>alive&&isCurrent()&&element.isConnected;
   function close(text){
     invalidated=true;
-    stopWatch();stopWatch=()=>{};stopEncounter();stopEncounter=()=>{};stopGrapple();stopGrapple=()=>{};shared.hidden=true;visible.textContent='';share.disabled=true;
+    stopWatch();stopWatch=()=>{};stopEncounter();stopEncounter=()=>{};stopGrapple();stopGrapple=()=>{};stopPilot();stopPilot=()=>{};shared.hidden=true;visible.textContent='';share.disabled=true;
     api?.stop();frame.hidden=true;element.classList.remove('lumen-playing');
     enter.disabled=true;status.textContent=text;
   }
@@ -34,7 +34,7 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
   const dispose=()=>{
     if(!alive)return;alive=false;clearTimeout(timer);clearTimeout(downloadTimer);
     rejectLoad?.(Error('PLAY_CLOSED'));rejectDownload?.(Error('PLAY_CLOSED'));
-    stopWatch();stopEncounter();stopGrapple();api?.stop();frame.remove();element.classList.remove('lumen-playing');window.removeEventListener('offline',offline);
+    stopWatch();stopEncounter();stopGrapple();stopPilot();api?.stop();frame.remove();element.classList.remove('lumen-playing');window.removeEventListener('offline',offline);
   };
   // Return cleanup immediately so route/sign-in changes cancel even a slow frame load.
   void (async()=>{
@@ -64,7 +64,21 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
         const send=document.createElement('button'),resolve=document.createElement('button'),decline=document.createElement('button');
         send.textContent='Solicitar agarre de Taberna';resolve.textContent='Confirmar agarre resuelto';decline.textContent='Cerrar sin aplicar';
         const actionsEnabled=Boolean(store.watchGrapple&&store.submitGrapple&&store.resolveGrapple);
-        const capture=()=>{try{return projectEncounter(frame.contentDocument?.getElementById('play3dFrame')?.contentWindow?.ForestHorrorGame?.gameState?.dnd);}catch{return null;}};
+        const pilotEnabled=Boolean(store.bindPilot&&store.watchPilot&&store.submitStep&&store.resolveStep);
+        let pilot=null,movedStep=null;
+        const bind=document.createElement('button'),step=document.createElement('button'),direction=document.createElement('select');
+        bind.textContent='Vincular ficha abierta al último solicitante';step.textContent='Pedir paso de hasta 5 ft';
+        direction.setAttribute('aria-label','Dirección del paso');
+        for(const value of Object.keys(DIRECTIONS)){const o=document.createElement('option');o.value=value;o.textContent=value;direction.append(o);}
+        const game=()=>frame.contentDocument?.getElementById('play3dFrame')?.contentWindow;
+        const engine=()=>game()?.FHDndCombatSession;
+        const capture=()=>{try{return projectEncounter(game()?.ForestHorrorGame?.gameState?.dnd,engine()?.tacticalPoint?.()??null);}catch{return null;}};
+        const key=async session=>{
+          const id=session?.getStatus()?.characterId;
+          if(typeof id!=='string'||!id)throw Error('DND_ACTION_RESULT');
+          const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(loaded.session.roomId+':'+loaded.session.releaseId+':'+id));
+          return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+        };
         const syncButton=()=>{
           share.disabled=!known||pending||frame.hidden;
           if(!actionsEnabled)return;
@@ -79,15 +93,26 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
           send.disabled=!known||!actionsKnown||pendingAction||working||board?.state.turn!=='player'||!target.value;
           resolve.disabled=!pendingAction||working||frame.hidden||action?.baseRevision!==board?.revision;
           decline.disabled=!pendingAction||working;
-          actionStatus.textContent=pendingAction?(dm?'Solicitud de agarre: '+action.targetId+'. Resuélvela usando el motor y luego confirma aquí.':
+          if(pilotEnabled){
+            bind.disabled=frame.hidden||!action||pendingAction||working;
+            step.disabled=pilot?.uid!==loaded.context.uid||pendingAction||working||!board?.state.pilotPosition||board?.state.turn!=='player';
+          }
+          resolve.textContent=action?.kind==='step'?'Ejecutar paso en el motor':'Confirmar agarre resuelto';
+          actionStatus.textContent=pendingAction?(dm?(action.kind==='step'?'Paso solicitado: '+action.targetId+'.':'Solicitud de agarre: '+action.targetId+'. Resuélvela usando el motor y luego confirma aquí.'):
             action.uid===loaded.context.uid?'Solicitud enviada al DM.':'El DM tiene otra solicitud pendiente.'):
-            action?.status==='applied'?'El DM confirmó el agarre; el resultado está en el encuentro.':
-            action?.status==='not-applied'?'El DM cerró la solicitud sin aplicar un agarre.':'Sin solicitudes pendientes.';
+            action?.status==='applied'?(action.kind==='step'?'Paso aplicado; consulta la posición del PJ.':'El DM confirmó el agarre; el resultado está en el encuentro.'):
+            action?.status==='not-applied'?'El DM cerró la solicitud sin aplicar el efecto.':'Sin solicitudes pendientes.';
         };
         if(actionsEnabled){
           const error=document.createElement('p');error.setAttribute('role','status');
           actionPanel.append(actionStatus,...(dm?[resolve,decline]:[target,send]),error);
           shared.append(actionPanel);
+          if(pilotEnabled){
+            actionPanel.append(...(dm?[bind]:[direction,step]));
+            stopPilot=store.watchPilot(campaignId,loaded.context,loaded.session,value=>{
+              if(!current()||invalidated)return;pilot=value;syncButton();
+            },()=>close(P.closed));
+          }
           stopGrapple=store.watchGrapple(campaignId,loaded.context,loaded.session,value=>{
             if(!current()||invalidated)return;action=value;actionsKnown=true;syncButton();
           },()=>close(P.closed));
@@ -95,13 +120,34 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
             if(working||!current()||invalidated)return;
             working=true;error.textContent='';syncButton();
             try{await fn();}catch(e){if(current()&&!invalidated)error.textContent=e.message==='DND_ACTION_RESULT'?
-              'El motor debe mostrar agarrada a la criatura solicitada antes de confirmar.':
+              'El resultado del motor no coincide con la solicitud.':
               'No se aplicó: revisa la versión del encuentro y si la sala sigue abierta.';}
             finally{working=false;if(current()&&!invalidated)syncButton();}
           };
           send.onclick=()=>{if(!dm&&!send.disabled){const id=target.value,rev=board.revision;
             return runAction(()=>store.submitGrapple(campaignId,loaded.context,loaded.session,rev,id));}};
+          bind.onclick=()=>{if(dm&&!bind.disabled&&window.confirm('¿Vincular la ficha del PJ abierto al último jugador que solicitó una acción?')){
+            return runAction(async()=>store.bindPilot(campaignId,loaded.context,loaded.session,await key(engine())));}};
+          step.onclick=()=>{if(!dm&&!step.disabled){const rev=board.revision,d=direction.value;
+            return runAction(()=>store.submitStep(campaignId,loaded.context,loaded.session,rev,d));}};
           resolve.onclick=()=>{if(dm&&!resolve.disabled){const state=capture(),id=action.requestId;
+            if(action.kind==='step'){
+              if(!window.confirm('¿Ejecutar este paso con la ficha vinculada?'))return;
+              const request=action,expected=board;
+              return runAction(async()=>{
+                const session=engine(),sheetKey=await key(session);
+                if(!current()||invalidated||pilot?.key!==sheetKey||pilot.uid!==request.uid||engine()!==session||
+                   action?.requestId!==id||board?.revision!==expected.revision)throw Error('DND_ENCOUNTER_STALE');
+                if(movedStep?.id!==id){
+                  // Do not execute against a newer local turn or another position.
+                  if(JSON.stringify(capture())!==JSON.stringify(expected.state))throw Error('DND_ENCOUNTER_STALE');
+                  session.walkTactical(request.targetId);
+                  movedStep={id,state:capture()};
+                }
+                if(!validStep(expected.state,movedStep.state,request.targetId))throw Error('DND_ACTION_RESULT');
+                await store.resolveStep(campaignId,loaded.context,loaded.session,id,sheetKey,movedStep.state);
+              });
+            }
             if(!state){error.textContent='Abre el mapa y resuelve primero el agarre en el motor.';return;}
             if(!window.confirm('¿Compartir el resultado del agarre con la sala de ensayo?'))return;
             return runAction(()=>store.resolveGrapple(campaignId,loaded.context,loaded.session,id,state));}};
@@ -115,14 +161,14 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
           const {state}=result;
           const ft=n=>Math.round(n/.3048*10)/10;
           const turns=state.round?'Ronda '+state.round+' · '+(state.turn==='player'?'PJ de prueba':state.turn??'turno no compartido'):'Exploración';
-          visible.textContent=[turns,...state.creatures.map(c=>c.kind+' · '+c.id+' · '+c.hp+'/'+c.maxHp+' PG · piso '+(c.floor+1)+
+          visible.textContent=[turns,...(state.pilotPosition?['PJ · piso '+(state.pilotPosition.floor+1)+' · '+ft(state.pilotPosition.x)+', '+ft(state.pilotPosition.z)+' ft']:[]),...state.creatures.map(c=>c.kind+' · '+c.id+' · '+c.hp+'/'+c.maxHp+' PG · piso '+(c.floor+1)+
             ' · '+ft(c.x)+', '+ft(c.z)+' ft'+(c.grappled?' · Agarrado':'')+(c.restrained?' · Apresado':''))].join('\n');
         },()=>close(P.closed));
         share.onclick=async()=>{
           if(!dm||!current()||invalidated||share.disabled)return;
           const state=capture();
           if(!state){shareStatus.textContent='Abre una partida D&D y deja que el mapa termine de cargar.';return;}
-          if(!window.confirm('¿Compartir posición, PG y condiciones de todas las criaturas del mapa de ensayo con la sala?'))return;
+          if(!window.confirm('¿Compartir posición del PJ y posición, PG y condiciones de todas las criaturas del mapa de ensayo con la sala?'))return;
           pending=true;syncButton();
           try{
             const rev=await store.publishEncounter(campaignId,loaded.context,loaded.session,revision,state);

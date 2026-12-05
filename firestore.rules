@@ -240,6 +240,24 @@ service cloud.firestore {
         allow update: if owner(cid) && currentDndRoom() && validEncounterDoc(request.resource.data) &&
           request.resource.data.revision == resource.data.revision + 1 &&
           request.resource.data.engineRevision > resource.data.engineRevision;
+        function pilotPath() {
+          return /databases/$(database)/documents/campaigns/$(cid)/dndEncounter/$(id)/controls/active;
+        }
+        function requestPath() {
+          return /databases/$(database)/documents/campaigns/$(cid)/dndEncounter/$(id)/requests/current;
+        }
+        match /controls/{slot} {
+          allow get: if slot == 'active' && currentDndRoom() && releaseReader(cid,get(playPath(cid)).data.releaseId);
+          allow list, delete: if false;
+          allow create, update: if slot == 'active' && owner(cid) && currentDndRoom() &&
+            request.resource.data.keys().hasAll(['uid','key','updatedAt']) &&
+            request.resource.data.keys().hasOnly(['uid','key','updatedAt']) &&
+            request.resource.data.uid is string && request.resource.data.uid.size() <= 128 &&
+            request.resource.data.uid == get(requestPath()).data.uid &&
+            get(requestPath()).data.status in ['applied','not-applied'] &&
+            request.resource.data.key is string && request.resource.data.key.matches('^[a-f0-9]{64}$') &&
+            request.resource.data.updatedAt == request.time;
+        }
         match /requests/{slot} {
           function boardPath() {
             return /databases/$(database)/documents/campaigns/$(cid)/dndEncounter/$(id);
@@ -249,7 +267,7 @@ service cloud.firestore {
           }
           function hasRequestShape(data) {
             return data.keys().hasAll(['requestId','uid','targetId','baseRevision','status','updatedAt']) &&
-              data.keys().hasOnly(['requestId','uid','targetId','baseRevision','status','updatedAt']) &&
+              data.keys().hasOnly(['requestId','uid','targetId','baseRevision','status','updatedAt','kind']) &&
               data.requestId is string && data.requestId.matches('^[a-f0-9-]{36}$') &&
               data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
               data.targetId is string && data.targetId.matches('^[A-Za-z0-9-]{1,80}$') &&
@@ -258,7 +276,9 @@ service cloud.firestore {
           }
           function guestRequest(data) {
             return !owner(cid) && data.uid == request.auth.uid && data.status == 'pending' &&
-              data.baseRevision == get(boardPath()).data.revision;
+              data.baseRevision == get(boardPath()).data.revision &&
+              (!('kind' in data) || (data.kind == 'step' && get(pilotPath()).data.uid == request.auth.uid &&
+                data.targetId in ['derecha','izquierda','arriba','abajo']));
           }
           allow get: if canSeeSlot();
           allow list, delete: if false;
