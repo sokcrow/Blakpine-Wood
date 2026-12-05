@@ -157,3 +157,43 @@ test('Piel dracónica: la fórmula 13 + DES no se suma a una armadura y conserva
  b.shield=true;assert.equal(M.create(b,T).character.armorClass,neutral+2);
  b.armorId='chain';assert.equal(M.create(b,T).character.armorClass,19);
 });
+
+test('Iniciado en combate consulta competencia marcial real en su nivel, no mera posesión',()=>{
+ const F=require(dir+'fh-dnd-feats.js'),add=(b,n,id,choices)=>b.progression.advancements[n]={kind:'feat',feat:{id,choices}};
+ for(const [klass,sub,n] of [['warlock','hexblade',4],['cleric','war-domain',4],['druid','land',4],['artificer','battle-smith',4]]){
+  const b=input(klass,n,sub);add(b,n,'fighting-initiate',{style:'archery'});
+  assert.ok(F.eligible('fighting-initiate',P.previewFeatContext(b,A.resolve(b),n)));
+  assert.ok(M.create(b,T).character.features.feats.some(f=>f.style==='archery'),sub);
+ }
+ const b=input('warlock',4,'fiend');
+ add(b,4,'fighting-initiate',{style:'archery'});
+ assert.throws(()=>M.create(b,T),/DND_FEAT_PREREQUISITE/);
+ assert.equal(F.eligible('fighting-initiate',{classId:'wizard',race:{weapons:['handaxe']}}),false);
+ for(const [weapons,qualifies] of [[['dagger','handaxe','spear','club'],false],[['dagger','handaxe','spear','longsword'],true]]){
+  const c=input('wizard',8);add(c,4,'weapon-master',{ability:'str',weapons});add(c,8,'fighting-initiate',{style:'archery'});
+  if(qualifies)assert.ok(M.create(c,T).character.features.feats.some(f=>f.id==='fighting-initiate'));
+  else assert.throws(()=>M.create(c,T),/DND_FEAT_PREREQUISITE/);
+ }
+});
+
+test('Una dote mágica anterior habilita los tres requisitos 2014, pero no se autojustifica ni retroactúa',()=>{
+ const F=require(dir+'fh-dnd-feats.js'),add=(b,n,id,choices)=>b.progression.advancements[n]={kind:'feat',feat:{id,choices}};
+ const innate={magicClass:'wizard',cantrips:['fire-bolt','mage-hand'],spell:'shield'};
+ const gated=[['war-caster',{}],['spell-sniper',{magicClass:'wizard',cantrip:'fire-bolt'}],['elemental-adept',{element:'fire'}]];
+ for(const [id,choices] of gated){
+  const b=input('fighter',6,'champion');add(b,4,'magic-initiate',innate);add(b,6,id,choices);
+  assert.ok(F.eligible(id,P.previewFeatContext(b,A.resolve(b),6)),id);
+  assert.ok(M.create(b,T).character.features.feats.some(f=>f.id===id),id);
+  const invalid=structuredClone(b);invalid.progression.advancements[4].feat.choices.spell='wish';
+  assert.equal(F.eligible(id,P.previewFeatContext(invalid,A.resolve(invalid),6)),false);
+  add(b,4,id,choices);add(b,6,'magic-initiate',innate);
+  assert.throws(()=>M.create(b,T),/DND_FEAT_PREREQUISITE/);
+ }
+ const b=input('fighter',6,'champion');add(b,4,'magic-initiate',innate);
+ const ctx=P.previewFeatContext(b,A.resolve(b),6);
+ for(const id of ['eldritch-adept','metamagic-adept'])assert.equal(F.eligible(id,ctx),false);
+ const c=input('fighter',6,'champion');add(c,4,'telepathic',{ability:'int'});add(c,6,'war-caster',{});
+ assert.ok(M.create(c,T).character.features.feats.some(f=>f.id==='war-caster'));
+ const d=input('fighter',6,'champion');add(d,4,'ritual-caster',{magicClass:'wizard',rituals:['detect-magic','find-familiar']});add(d,6,'war-caster',{});
+ assert.ok(M.create(d,T).character.features.feats.some(f=>f.id==='war-caster'));
+});

@@ -21,6 +21,35 @@
  function baseTools(input,validate=false){if(!input.progression)return [];const fixed=input.classId==='artificer'?['thieves','tinkers']:input.classId==='rogue'?['thieves']:input.classId==='druid'?['herbalism']:[],selected=input.progression.choices?.tools||[],slots=toolSlots(input.classId);
   if(validate&&(selected.length!==slots.length||new Set(selected).size!==selected.length||!selected.every((id,i)=>slots[i].includes(id)&&!fixed.includes(id))))fail('DND_CLASS_CHOICES');return [...fixed,...selected.filter((id,i)=>slots[i]?.includes(id))];}
  function training(input,at=level(input)){const sub=subclass(input);return sub&&sub.minLevel<=at?sub.armor||[]:[];}
+ function subclassWeapons(input,at=level(input)){
+  const sub=subclass(input);if(!sub||sub.minLevel>at)return [];
+  const K=typeof module==='object'&&module.exports?require('./fh-dnd-starting-equipment.js'):globalThis.FHDndStartingEquipment;
+  return sub.martial||['valor','battle-smith'].includes(sub.id)?K.groups.martial:sub.id==='swords'?['scimitar']:[];
+ }
+ function featContext(input,race,at=1,{scores={},priorFeats=[],backgroundSpells=[],armor=training(input,at)}={}){
+  const sub=subclass(input),active=sub?.minLevel<=at?sub:null,choices=input.progression?.choices||{};
+  // Las mecánicas de dotes PHB dicen poder lanzar un conjuro; Adepto sobrenatural y metamagia
+  // conservan por separado el requisito de un rasgo de Lanzamiento de Conjuros o Magia del Pacto.
+  return {race,classId:input.classId,level:at,scores,armor,priorFeats,backgroundSpells,
+   trainedWeapons:subclassWeapons(input,at),hasSpellcasting:['eldritch-knight','arcane-trickster'].includes(active?.id),
+   invocationChoices:{...choices,subclassId:active?.id}};
+ }
+ function previewFeatContext(input,race,at,{scoresAt=()=>input.abilities||{},backgroundSpells=[]}={}){
+  const priorFeats=[];
+  const project=(selection,n)=>{
+   const def=selection&&own(F.catalog,selection.id);
+   if(!def||priorFeats.some(f=>f.id===selection.id&&!def.repeatable))return;
+   // Sólo se proyectan concesiones validables; el guardado real vuelve a validar toda la ficha.
+   if(!F.prereqGrant(def))return;
+   try{priorFeats.push(F.resolve(selection,featContext(input,race,n,{scores:scoresAt(n),priorFeats,backgroundSpells})));}catch{/* Selección incompleta. */}
+  };
+  if(at>1)for(const selection of (input.featSelections||[]).slice(0,race?.featSlots||0))project(selection,1);
+  for(const n of asiLevels(input.classId,Math.min(at-1,level(input)))){
+   const item=input.progression?.advancements?.[n];if(item?.kind==='feat')project(item.feat,n);
+  }
+  return featContext(input,race,at,{scores:scoresAt(at),priorFeats,backgroundSpells,
+   armor:[...training(input,at),...equipmentGrants(input,race,at-1).armor]});
+ }
  // Proyecta solo opciones de equipo; apply verifica de nuevo todas las decisiones de progresión.
  function equipmentGrants(input,race,at=level(input)){
   const armor=[],weapons=[];if(!race)return {armor,weapons};
@@ -49,10 +78,10 @@
   const l=config.level,sub=subclass(input,true),choices=config.choices||{},scores={...p.abilities},feats=[...(p.features.feats||[])],expected=asiLevels(p.classId,l),chosen=config.advancements||{};
   if(Object.keys(chosen).some(n=>!expected.includes(Number(n))))fail('DND_PROGRESSION_ASI');
   const adeptOverride=choices.adeptInvocation;
-  const canCastAt=at=>['eldritch-knight','arcane-trickster'].includes(sub?.id)&&at>=sub.minLevel;
+  const priorFeats=[...feats],backgroundSpells=p.features.background?.spells||[];
   const resolveFeat=(selection,at,activeSkills=p.skillProficiencies)=>F.resolve(selection,{
-   race:p.features.race,classId:p.classId,level:at,hasSpellcasting:canCastAt(at),invocationChoices:{...choices,subclassId:sub?.id},
-   armor:training(input,at),scores,skills:activeSkills,expertise:p.expertise,tools:p.tools,languages:p.languages});
+   ...featContext(input,p.features.race,at,{scores,priorFeats,backgroundSpells}),
+   skills:activeSkills,expertise:p.expertise,tools:p.tools,languages:p.languages});
   if(adeptOverride!=null){
    if(typeof adeptOverride!=='string'||l<2||!F.invocationOptions(p.classId,l,{...choices,subclassId:sub?.id}).includes(adeptOverride)||
       !feats.some(f=>f.id==='eldritch-adept')&&!Object.values(chosen).some(c=>c.kind==='feat'&&c.feat?.id==='eldritch-adept'))fail('DND_FEAT_CHOICES');
@@ -64,7 +93,7 @@
   }
   const classTools=baseTools(input,true);p.tools=[...new Set([...p.tools,...classTools])];
   for(const n of expected){const c=chosen[n];if(!c)fail('DND_PROGRESSION_ASI');if(c.kind==='asi'){if(!Array.isArray(c.abilities)||c.abilities.length!==2||!c.abilities.every(id=>R.abilities.includes(id)))fail('DND_PROGRESSION_ASI');for(const id of c.abilities){if(scores[id]>=20)fail('DND_PROGRESSION_ASI');scores[id]++;}}
-   else if(c.kind==='feat'){if(feats.some(f=>f.id===c.feat?.id&&(!F.catalog[f.id]?.repeatable||f.element===c.feat?.choices?.element))||p.features.backgroundFeats?.some(f=>f.id===c.feat?.id))fail('DND_FEAT_DUPLICATE');const original=resolveFeat(c.feat,n);const f=c.feat.id==='eldritch-adept'&&adeptOverride!=null?resolveFeat({id:c.feat.id,choices:{invocation:adeptOverride,...(adeptOverride==='book-of-ancient-secrets'?{rituals:choices.adeptRituals}:{})}},l):original;feats.push({...f,gainedAt:n});for(const [id,v]of Object.entries(f.bonuses))scores[id]+=v;p.skillProficiencies.push(...f.skills);p.expertise.push(...f.expertise);p.tools.push(...f.tools);p.languages.push(...f.languages);p.saveProficiencies=[...new Set([...p.saveProficiencies,...(f.saves||[])])];p.features.race.armor=[...new Set([...p.features.race.armor,...(f.armor||[])])];p.features.race.weapons=[...new Set([...p.features.race.weapons,...(f.weapons||[])])];if(f.naturalArmor)p.features.race.naturalArmor=copy(f.naturalArmor);if(f.naturalAttack)p.attacks.push({id:f.naturalAttack.id,name:text.weaponNames?.[f.naturalAttack.id]||(f.naturalAttack.id==='dragon-claws'?'Garras dracónicas':text.weaponNames?.unarmed||f.naturalAttack.id),ability:f.naturalAttack.ability,damageDie:f.naturalAttack.die,damageCount:1,damageType:f.naturalAttack.type,rangeFt:5,proficient:true,natural:true});p.features.race.resistances=[...new Set([...p.features.race.resistances,...f.resistances])];}
+   else if(c.kind==='feat'){if(feats.some(f=>f.id===c.feat?.id&&(!F.catalog[f.id]?.repeatable||f.element===c.feat?.choices?.element))||p.features.backgroundFeats?.some(f=>f.id===c.feat?.id))fail('DND_FEAT_DUPLICATE');const original=resolveFeat(c.feat,n);const f=c.feat.id==='eldritch-adept'&&adeptOverride!=null?resolveFeat({id:c.feat.id,choices:{invocation:adeptOverride,...(adeptOverride==='book-of-ancient-secrets'?{rituals:choices.adeptRituals}:{})}},l):original;priorFeats.push(original);feats.push({...f,gainedAt:n});for(const [id,v]of Object.entries(f.bonuses))scores[id]+=v;p.skillProficiencies.push(...f.skills);p.expertise.push(...f.expertise);p.tools.push(...f.tools);p.languages.push(...f.languages);p.saveProficiencies=[...new Set([...p.saveProficiencies,...(f.saves||[])])];p.features.race.armor=[...new Set([...p.features.race.armor,...(f.armor||[])])];p.features.race.weapons=[...new Set([...p.features.race.weapons,...(f.weapons||[])])];if(f.naturalArmor)p.features.race.naturalArmor=copy(f.naturalArmor);if(f.naturalAttack)p.attacks.push({id:f.naturalAttack.id,name:text.weaponNames?.[f.naturalAttack.id]||(f.naturalAttack.id==='dragon-claws'?'Garras dracónicas':text.weaponNames?.unarmed||f.naturalAttack.id),ability:f.naturalAttack.ability,damageDie:f.naturalAttack.die,damageCount:1,damageType:f.naturalAttack.type,rangeFt:5,proficient:true,natural:true});p.features.race.resistances=[...new Set([...p.features.race.resistances,...f.resistances])];}
    else fail('DND_PROGRESSION_ASI');
   }
   const metaChanges=choices.adeptMetamagic||{};
@@ -114,7 +143,7 @@
   const armor=own(R.armor,input.armorId),trained=[...(R.classes[p.classId]?.armor||[]),...(p.features.race.armor||[]),...training(input,l)];
   if(!armor||armor.type!=='none'&&!trained.includes(armor.type)||input.shield&&!trained.includes('shield'))fail('DND_ARMOR_TRAINING');
   if(feats.some(f=>f.id==='tavern-brawler'))S.addTavernAttacks(p.attacks);
-  const featWeapons=new Set(feats.flatMap(f=>f.weapons||[]));
+  const featWeapons=new Set([...feats.flatMap(f=>f.weapons||[]),...subclassWeapons(input,l)]);
   for(const attack of p.attacks)if(featWeapons.has(attack.id))attack.proficient=true;
   if(!p.inventory&&p.attacks.find(attack=>attack.id===p.activeAttackId)?.proficient===false)fail('DND_WEAPON_UNKNOWN');
 
@@ -177,5 +206,5 @@
  const A=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):globalThis.FHDndArms;
  if(A)next=A.carryGamePowder(character,next);
  if(!S.valid(next))fail('DND_PROGRESSION_INVALID');return next;}
- return Object.freeze({initial,level,row,asiLevels,subclass,toolSlots,baseTools,training,equipmentGrants,spells,magic,apply,advance,canonical,invocations,optionalFeatures,optionalOptions});
+ return Object.freeze({initial,level,row,asiLevels,subclass,toolSlots,baseTools,training,subclassWeapons,featContext,previewFeatContext,equipmentGrants,spells,magic,apply,advance,canonical,invocations,optionalFeatures,optionalOptions});
 });

@@ -8,7 +8,7 @@
 })(globalThis,function(S,B,E,C){
  'use strict';
  const feat=(p,id)=>p.features?.feats?.find(f=>f.id===id);
- const key='feat:telepathic:detect-thoughts';
+ const key=C.telepathicThoughtsKey;
  const int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
  const copy=v=>JSON.parse(JSON.stringify(v));
  const canAct=p=>!!p?.hp&&!p.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c));

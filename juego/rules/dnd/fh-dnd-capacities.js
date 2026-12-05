@@ -85,5 +85,6 @@
   }
   return next;
  }
- return Object.freeze({definitions,balances,spend,recover,carry});
+ const telepathicThoughtsKey='feat:telepathic:detect-thoughts';
+ return Object.freeze({telepathicThoughtsKey,definitions,balances,spend,recover,carry});
 });

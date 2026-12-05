@@ -96,19 +96,20 @@
   return {id:m.id,spellLevel:def.level,ability:'cha',uses:m.pact||m.free?1:null,recovery:m.pact||m.free?'long-rest':null,slotCasting:false,
    pactRequired:m.pact===true,selfOnly:m.self===true,ignoreMaterial:m.noMaterial===true,perTarget:m.limitedTarget===true,warlockInvocation:id,resolution:'mixed'};
  }
+ const prereqGrant=d=>!!(d&&(d.weaponCount||d.spells||d.cantrips||d.cantripList||d.atWill||d.magicInitiate||d.ritualCaster||d.attackCantrip||d.invocation));
  const spellcasters=['bard','cleric','druid','sorcerer','warlock','wizard','artificer'];
- function eligible(id,{race,classId,level=1,scores={},armor=[],hasSpellcasting=false}={}){
+ function eligible(id,{race,classId,level=1,scores={},armor=[],hasSpellcasting=false,trainedWeapons=[],priorFeats=[],backgroundSpells=[]}={}){
   const d=Object.hasOwn(catalog,id)?catalog[id]:null;if(!d||!race)return false;
   if(d.minimum&&!Object.entries(d.minimum).every(([id,n])=>scores[id]>=n))return false;
   if(d.ritualCaster&&!(scores.int>=13||scores.wis>=13))return false;
   if(d.armorRequirement&&![...(R.classes[classId]?.armor||[]),...(race.armor||[]),...armor].includes(d.armorRequirement))return false;
-  if(d.requires==='spell'&&!hasSpellcasting&&!spellcasters.includes(classId)&&!(['paladin','ranger'].includes(classId)&&level>=2)&&!race.spells?.length&&!race.cantripChoice&&!race.cantripChoices&&!race.spellList?.some(s=>s.minLevel<=level)&&!['tiefling'].includes(race.speciesId)&&!(race.speciesId==='elf'&&race.subraceId==='drow')&&!(race.speciesId==='gnome'&&race.subraceId==='forest'))return false;
+  if(d.requires==='spell'&&!priorFeats.some(f=>f.spells?.some(s=>Object.hasOwn(D.spells,s.id)))&&!backgroundSpells.some(s=>Object.hasOwn(D.spells,s.id))&&!hasSpellcasting&&!spellcasters.includes(classId)&&!(['paladin','ranger'].includes(classId)&&level>=2)&&!race.spells?.length&&!race.cantripChoice&&!race.cantripChoices&&!race.spellList?.some(s=>s.minLevel<=level)&&!['tiefling'].includes(race.speciesId)&&!(race.speciesId==='elf'&&race.subraceId==='drow')&&!(race.speciesId==='gnome'&&race.subraceId==='forest'))return false;
   const types=[race.speciesId,...(race.countsAs||[])];
   if(d.races&&!d.races.some(r=>types.includes(r)))return false;
   if(d.subraces&&!d.subraces.includes(race.subraceId))return false;
   if(d.requires==='dwarf-or-small'&&race.speciesId!=='dwarf'&&race.size!=='small')return false;
   if(d.requires==='spellcasting'&&!hasSpellcasting&&!spellcasters.includes(classId)&&!(['paladin','ranger'].includes(classId)&&level>=2))return false;
-  if(d.requires==='martial'&&!['barbarian','fighter','paladin','ranger','bard','rogue','monk'].includes(classId)&&!race.weapons?.length)return false;
+  if(d.requires==='martial'&&!K.groups.martial.some(id=>K.proficient(classId,id,race)||trainedWeapons.includes(id)||priorFeats.some(f=>f.weapons?.includes(id))))return false;
   return true;
  }
  function resolve(selection,context){
@@ -154,5 +155,5 @@
   if(d.naturalArmor)out.naturalArmor={...d.naturalArmor};if(d.naturalAttack)out.naturalAttack={...d.naturalAttack};
   return out;
  }
- return freeze({catalog,spellLists,cantripLists,styles,maneuvers,metamagic,invocations,invocationOptions,restrictedSpell,eligible,resolve});
+ return freeze({catalog,spellLists,cantripLists,styles,maneuvers,metamagic,invocations,invocationOptions,restrictedSpell,prereqGrant,eligible,resolve});
 });

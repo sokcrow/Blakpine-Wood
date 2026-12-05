@@ -96,6 +96,9 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     await exp.getByRole('status').filter({hasText:/^Salvación 1 →.*15 perforante.*15 PG/}).waitFor();
     assert.equal((await dnd()).player.hp,p.hp-18);
    }else{
+    // El saldo dedicado no tiene un botón genérico que pueda gastarlo fuera de lanzar.
+    assert.equal(await frame.getByRole('button',{name:/Usar · Detectar pensamientos/i,includeHidden:true}).count(),0);
+    assert.equal((await dnd()).player.features.capacityUses?.['feat:telepathic:detect-thoughts']||0,0);
     await place('ogre','neutral',['derecha'],25);
     const tele=frame.locator('.dnd-telepathic');await open(tele);
     await tele.getByLabel('Criatura de la escena',{exact:true}).selectOption('map-creature-1');
@@ -110,6 +113,9 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     await open(tele.locator('details').filter({hasText:'Detectar pensamientos'}));
     const chosen=tele.getByLabel('Recurso para Detectar pensamientos',{exact:true});
     await chosen.selectOption('free');
+    await click(button('Lanzar y leer superficie'));
+    assert.equal((await dnd()).player.features.capacityUses?.['feat:telepathic:detect-thoughts']||0,0);
+
     await tele.getByLabel('El DM confirma que el blanco habla al menos un idioma',{exact:true}).check();
     await tele.getByLabel('El DM confirma la intervención de Detectar pensamientos',{exact:true}).check();
     await click(button('Lanzar y leer superficie'));
