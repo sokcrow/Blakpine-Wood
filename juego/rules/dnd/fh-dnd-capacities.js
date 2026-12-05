@@ -6,6 +6,7 @@
   const add=(key,id,entry)=>{if(Number.isSafeInteger(entry?.uses)&&entry.uses>0&&['long-rest','short-or-long-rest','initiative-or-rest'].includes(entry.recovery))out.push({key,id,max:entry.uses,recovery:entry.recovery,source:entry.source||null});};
   for(const [origin,spells]of [['race',f.race?.spells],['background',f.background?.spells],...(f.feats||[]).map(feat=>['feat:'+feat.id,feat.spells])])for(const spell of spells||[])add(origin+':'+spell.id,spell.id,spell);
   if(f.race?.traits?.includes('relentless-endurance'))add('race:relentless-endurance','relentless-endurance',{uses:1,recovery:'long-rest'});
+  for(const r of [f.race?.racialResource,f.race?.levelResource])if(r&&character.level>=(r.minLevel||1))add('race:'+r.id,r.id,{...r,uses:r.uses==='proficiency'?2+Math.floor((character.level-1)/4):r.uses});
   if(f.race?.breath)add('race:breath','breath-weapon',f.race.breath);
   if(f.race?.feyStep)add('race:fey-step','fey-step',f.race.feyStep);
   if(f.race?.traits?.includes('raven-queen-blessing'))add('race:raven-queen-blessing','raven-queen-blessing',{uses:1,recovery:'long-rest'});

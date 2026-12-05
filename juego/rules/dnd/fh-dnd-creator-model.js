@@ -28,7 +28,7 @@
   race=race||(input.ancestryRules==='2014'?A.options(input.speciesId,input.subraceId,input.raceChoices):null);
   if(input.defenseMode==='draconic'){if(P.subclass(input)?.id!=='draconic'||input.armorId!=='none')fail('DND_BUILD_DEFENSE_INVALID');return R.armorClass({mode:'mage-armor',dexterity:scores.dex,shield:input.shield});}
   if(race?.naturalArmor?.always)return R.armorClass({mode:'natural',base:race.naturalArmor.base,shield:input.shield});
-  if(input.defenseMode==='racial'){if(!race?.naturalArmor||input.armorId!=='none')fail('DND_BUILD_DEFENSE_INVALID');return R.armorClass({mode:'natural',base:race.naturalArmor.base+(race.naturalArmor.dex?R.modifier(scores.dex):0),shield:input.shield});}
+  if(input.defenseMode==='racial'){if(!race?.naturalArmor||input.armorId!=='none')fail('DND_BUILD_DEFENSE_INVALID');return R.armorClass({mode:'natural',base:race.naturalArmor.base+(race.naturalArmor.ability?R.modifier(scores[race.naturalArmor.ability]):race.naturalArmor.dex?R.modifier(scores.dex):0),shield:input.shield});}
   if(input.defenseMode!=='armor'&&(input.defenseMode!==input.classId||input.armorId!=='none'||!['monk','barbarian'].includes(input.classId)))fail('DND_BUILD_DEFENSE_INVALID');
   return R.armorClass({mode:input.defenseMode,armorId:input.armorId,dexterity:scores.dex,constitution:scores.con,wisdom:scores.wis,shield:input.shield});
  }
@@ -76,7 +76,7 @@
   if(kit&&((input.armorId!=='none'&&!K.ownedArmor(ownedDefense||kit.inventory).includes(input.armorId))||input.shield&&!K.hasShield(ownedDefense||kit.inventory)||input.weaponId!=='unarmed'&&!K.ownedWeapons(kit.inventory).includes(input.weaponId)&&!race?.naturalAttacks?.some(a=>a.id===input.weaponId)||input.weaponId==='unarmed'&&input.classId!=='monk'))fail('DND_KIT_NOT_OWNED');
   const armor=own(R.armor,input.armorId),training=projected.armor;
   if(!armor||armor.type!=='none'&&!training.includes(armor.type)||input.shield&&!training.includes('shield'))fail('DND_ARMOR_TRAINING');
-  const ac=defense(input,scores,race);if(armor.type==='medium'&&R.modifier(scores.dex)>2&&feats.some(f=>f.id==='medium-armor-master'))ac.value++;if(feats.some(f=>f.style==='defense')&&input.armorId!=='none'){ac.value++;ac.parts.push(1);}
+  const ac=defense(input,scores,race);if(race?.armorBonus){ac.value+=race.armorBonus;ac.parts.push(race.armorBonus);}if(armor.type==='medium'&&R.modifier(scores.dex)>2&&feats.some(f=>f.id==='medium-armor-master'))ac.value++;if(feats.some(f=>f.style==='defense')&&input.armorId!=='none'){ac.value++;ac.parts.push(1);}
   const hd=R.playerHitDice({classId:input.classId,level:1,constitution:scores.con,extraPerLevel:(species.hpPerLevel||0)+(backgroundData.hpPerLevel||0)+featHp});
   if(!kit&&!weaponAllowed(input.classId,input.weaponId,projected.race)&&!race?.naturalAttacks?.some(a=>a.id===input.weaponId))fail('DND_WEAPON_UNKNOWN');
   const buildWeapons=weaponCatalog(race),naturalIds=(race?.naturalAttacks||[]).map(a=>a.id);
