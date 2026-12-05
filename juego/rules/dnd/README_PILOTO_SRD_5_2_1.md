@@ -6,6 +6,16 @@ Las reglas procedentes del SRD 5.2.1 se utilizan de acuerdo con **Creative Commo
 
 Este proyecto no está afiliado ni respaldado por Wizards of the Coast. La implementación y sus pruebas son propias de Blakpine-Wood. No se reproducen aquí los textos completos del SRD.
 
+## Atribuciones y licencias D&D
+
+Esta obra incluye material procedente del documento de referencia del sistema 5.2.1 (“SRD 5.2.1”) de Wizards of the Coast LLC, disponible en https://www.dndbeyond.com/srd. La licencia sobre el SRD 5.2.1 se concede de acuerdo con la licencia internacional de atribución/reconocimiento 4.0 de Creative Commons, disponible en https://creativecommons.org/licenses/by/4.0/legalcode.
+
+This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+Edición en español del SRD 5.1: https://dnd.wizards.com/es/resources/systems-reference-document. Licencia CC BY 4.0 en español: https://creativecommons.org/licenses/by/4.0/legalcode.es.
+
+Blakpine-Wood adapta las reglas, textos y presentación para su motor de juego e incorpora mecánicas propias. Estas adaptaciones no implican respaldo de Wizards of the Coast.
+
 ## Contrato de personaje
 
 - `fh-dnd-sheet.js`: seis características, modificadores, competencia por nivel, 18 habilidades, seis salvaciones, CA, iniciativa, velocidad, PG, dados de golpe, ataques y recursos **por característica de clase**. La ficha está completamente separada de `FHCharacterCore` (Legacy).

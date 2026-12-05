@@ -526,7 +526,6 @@
     if(result){hp=result.character.hp;ac=result.character.armorClass;speed=result.character.speedFt;}
     const vitals=node('div','dnd-preview-vitals');for(const [label,value,id]of [[X.hp,hp,'hp'],[X.ac,ac,'ac'],[X.speed,speed,null]]){const cell=node('div');if(id)cell.append(statIcon(id));cell.append(node('strong','',value),node('span','',label));vitals.append(cell);}preview.append(vitals);
     const mini=node('dl','dnd-preview-abilities');for(const id of R.abilities){const item=node('div');const term=node('dt');term.append(statIcon(id),node('span','',abilityName(id)));item.append(term,node('dd','',state.method==='rolled-4d6'&&state.abilityAttempts&&!state.abilityAttempts[rollMapping()[id]]?.rolls.length?'—':scores[id]));if(step===6&&result){const mod=R.modifier(scores[id]);item.append(node('small','dnd-stat-modifier',(mod>=0?'+':'')+mod));}mini.append(item);}preview.append(mini);aside.prepend(preview);
-    if(step===6)main.append(node('small','dnd-creator-license',T.attribution+(state.equipmentMode==='class-kit-2014'?' '+KT.attribution:'')+(state.ancestryRules==='2014'?' '+U.attribution:'')));
     const footer=node('footer');footer.append(button(T.cancel,()=>close(null)));
     if(step===4&&pending.length){
      const missing=node('div','dnd-pending-choices');missing.append(node('strong','','Elecciones pendientes'));
