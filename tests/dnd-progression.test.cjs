@@ -231,3 +231,21 @@ test('Iniciado en combate de nivel 1 sustituye su estilo sólo en mejoras nuevas
  const none=input('fighter',4,'champion');none.progression.choices.initialFightingStyles={4:{style:'dueling'}};
  assert.throws(()=>M.create(none,T),/DND_FEAT_CHOICES/);
 });
+
+test('Humano guerrero conserva su dote inicial y puede elegir siete más, incluidas cadenas nuevas',()=>{
+ const b=input('fighter',20);b.campaign='dragonlance';b.subraceId='variant-human';b.raceChoices.abilities=['str','dex'];b.raceChoices.skills=['stealth'];b.featSelections=[{id:'squire-of-solamnia',choices:{}}];
+ const rows={4:['knight-of-the-crown',{ability:'str'}],6:['knight-of-the-rose',{ability:'con'}],8:['knight-of-the-sword',{ability:'wis'}],12:['tough',{}],14:['resilient',{ability:'wis'}],16:['skilled',{proficiencies:['skill:arcana','skill:deception','skill:medicine']}],19:['chef',{ability:'con'}]};
+ for(const [level,[id,choices]]of Object.entries(rows))b.progression.advancements[level]={kind:'feat',feat:{id,choices}};
+ const p=M.create(b,T).character;assert.equal(p.features.feats.length,8);assert.equal(new Set(p.features.feats.map(f=>f.id)).size,8);assert.ok(S.valid(p));assert.equal(require(dir+'fh-dnd-expanded-feats').balance(p,'squire-of-solamnia'),6);
+});
+test('Subir de nivel incorpora la mejora de gigante solo si ya se eligió el golpe correcto',()=>{
+ const b=input('fighter',3);b.subraceId='variant-human';b.raceChoices.abilities=['str','dex'];b.raceChoices.skills=['stealth'];b.featSelections=[{id:'strike-of-the-giants',choices:{strike:'fire',saveAbility:'con'}}];
+ const p=M.create(b,T).character,next=structuredClone(b);next.progression.level=4;next.progression.advancements[4]={kind:'feat',feat:{id:'ember-of-the-fire-giant',choices:{ability:'con'}}};
+ const after=P.advance(p,next,T);assert.equal(after.features.feats.length,2);assert.ok(after.features.race.resistances.includes('fire'));assert.equal(after.abilities.con,p.abilities.con+1);
+ next.progression.advancements[4].feat.id='fury-of-the-frost-giant';assert.throws(()=>P.advance(p,next,T),/DND_FEAT_PREREQUISITE/);
+});
+test('Runas conocidas crecen con competencia sin conceder beneficios futuros al nivel inicial',()=>{
+ const b=input('wizard',9);b.subraceId='variant-human';b.raceChoices.abilities=['str','dex'];b.raceChoices.skills=['stealth'];b.featSelections=[{id:'rune-shaper',choices:{castingAbility:'int',runes:['fire']}}];
+ assert.throws(()=>M.create(b,T),/DND_FEAT_CHOICES/);b.progression.choices.runeChoices=['fire','frost'];const p=M.create(b,T).character;assert.deepEqual(p.features.feats[0].runes,['fire','frost']);assert.ok(S.valid(p));
+ b.featSelections[0].choices.runes=['fire','frost'];assert.throws(()=>M.create(b,T),/DND_FEAT_CHOICES/);
+});

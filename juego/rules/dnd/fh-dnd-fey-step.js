@@ -7,11 +7,11 @@
 })(globalThis,function(C,B){
  'use strict';
  const key='feat:fey-teleportation:misty-step',range=30*.3048;
- const touchedKey='feat:fey-touched:misty-step';
+ const touchedKey='feat:fey-touched:misty-step',envoyKey='feat:outlands-envoy:misty-step';
  const balance=actor=>C.balances(actor).find(r=>r.key===key);
- const touched=actor=>actor.features?.feats?.some(f=>f.id==='fey-touched'&&f.spells?.some(s=>s.id==='misty-step'))===true;
+ const touched=actor=>actor.features?.feats?.some(f=>['fey-touched','outlands-envoy'].includes(f.id)&&f.spells?.some(s=>s.id==='misty-step'))===true;
  function options(actor){
-  return C.balances(actor).filter(x=>x.remaining&&(x.key===key||touched(actor)&&(x.key===touchedKey||x.key.startsWith('class:slot:')&&+x.key.split(':').at(-1)>=2)));
+  return C.balances(actor).filter(x=>x.remaining&&(x.key===key||touched(actor)&&((x.key===touchedKey||x.key===envoyKey)||x.key.startsWith('class:slot:')&&+x.key.split(':').at(-1)>=2)));
  }
  const point=p=>p&&Number.isInteger(p.floor)&&Number.isFinite(p.x)&&Number.isFinite(p.z);
  function reason(state,from,to,world,resource=key){
@@ -30,7 +30,7 @@
  }
  function prepare(state,from,to,world,resource=key){
   const error=reason(state,from,to,world,resource);if(error)throw Error(error);
-  const player=C.spend(state.player,resource);delete player.webRestraint;B.breakSpellVeil(player);
+  const player=C.spend(state.player,resource);delete player.webRestraint;delete player.expandedEffects?.['cloud-strike'];B.breakSpellVeil(player);
   const turns=state.creatureTurns?{...state.creatureTurns,bonusActionsUsed:[...(state.creatureTurns.bonusActionsUsed||[]),'player']}:null;
   return {player,turns};
  }

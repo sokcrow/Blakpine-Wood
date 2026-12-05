@@ -35,7 +35,7 @@
    return Number.isInteger(ft)&&ft>0&&ft<=60?[{id:a.id,label,reach:ft}]:[];
   });
  }
- function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune,chooseManeuver,fliesInRange,now}={}){
+ function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune,chooseManeuver,fliesInRange,now,expandedEnv}={}){
   if(s.creatureTurns||!ids(s).some(k=>s.actors[k].hp>0)||s.player.hp<=0||s.player.classId==='unassigned')
    fail('DND_PARTICIPANT_TURNS');
   const riding=riderMount(s),controlled=riding?.mode==='controlled'?riding.id:null;
@@ -58,7 +58,7 @@
    order.splice(z+1,0,controlled);
    if(initiative){const pc=initiative[z];initiative.splice(z+1,0,{id:controlled,roll:pc.roll,modifier:pc.modifier,alert:pc.alert,total:pc.total,mountInitiative:true});}
   }
-  const next=E.turn(basis,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order,fliesInRange,random});
+  const next=E.turn(basis,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order,fliesInRange,random,expandedEnv});
   const protectedByAlert=surprise&&has(s.player,'alert')&&!s.player.conditions?.includes('unconscious');
   next.creatureTurns.startedAtRevision=s.revision;
   for(const id of next.creatureTurns.order){
@@ -184,7 +184,7 @@
  function mounting(s,{mountId,mode,riderPoint,to,remainingFt,consent,bodyFits,trained,canOccupy}={}){
   const t=s.creatureTurns,prev=riderMount(s),gettingOff=mountId===null;
   const mount=gettingOff?prev?.actor:participant(s,mountId);
-  const cost=B.movementSpeed(s.player)/2;
+  const cost=has(s.player,'squire-of-solamnia')?5:B.movementSpeed(s.player)/2;
   if(!B.validState(s)||!canFight(s.player)||s.player.conditions?.includes('prone')||s.player.grappleLink||
    !mount?.hp||cost<=0||!Number.isFinite(remainingFt)||remainingFt<cost||
    t&&(!t.active||t.order[t.at]!=='player'||t.surprised?.includes('player')||t.mountedShift))fail('DND_MOUNT');

@@ -30,7 +30,7 @@
   const sub=subclass(input),active=sub?.minLevel<=at?sub:null,choices=input.progression?.choices||{};
   // Las mecánicas de dotes PHB dicen poder lanzar un conjuro; Adepto sobrenatural y metamagia
   // conservan por separado el requisito de un rasgo de Lanzamiento de Conjuros o Magia del Pacto.
-  return {race,classId:input.classId,level:at,scores,armor,priorFeats,backgroundSpells,
+  return {race,classId:input.classId,level:at,scores,armor,priorFeats,backgroundSpells,campaign:input.campaign||'',backgroundId:input.backgroundId,
    trainedWeapons:subclassWeapons(input,at),hasSpellcasting:['eldritch-knight','arcane-trickster'].includes(active?.id),
    invocationChoices:{...choices,subclassId:active?.id}};
  }
@@ -147,6 +147,10 @@
    for(const id of [...choices.cantrips,...selected,...casting.bonusSpells.map(s=>s.id),...(optional.includes('primal-awareness')?[[3,'speak-with-animals'],[5,'beast-sense'],[9,'speak-with-plants'],[13,'locate-creature'],[17,'commune-with-nature']].filter(([n])=>l>=n).map(([,id])=>id):[])])if(D.spells[canonical(id)])knownSpells.push({id:canonical(id),spellLevel:D.spells[canonical(id)].level,ability:casting.ability,dc:8+R.modifier(scores[casting.ability])+R.proficiency(l),attackBonus:R.modifier(scores[casting.ability])+R.proficiency(l),source:'class'});
    p.spellcasting={version:1,edition:'2014',ability:casting.ability,dc:8+R.modifier(scores[casting.ability])+R.proficiency(l),attackBonus:R.modifier(scores[casting.ability])+R.proficiency(l),slots:casting.slots,recovery:casting.pact?'short-or-long-rest':'long-rest',spells:[...new Map(knownSpells.map(s=>[s.id,s])).values()],spellbook:choices.spellbook||[],concentration:null};
   }else if((choices.cantrips||[]).length||(choices.spells||[]).length||(choices.prepared||[]).length||(choices.spellbook||[]).length)fail('DND_CLASS_SPELLS');
+  const E=typeof module==='object'&&module.exports?require('./fh-dnd-expanded-feats.js'):globalThis.FHDndExpandedFeats;
+  if(feats.some(f=>f.id==='keenness-of-the-stone-giant'))p.senses={...p.senses,darkvisionFt:(p.senses?.darkvisionFt||0)+60};
+  const runeFeat=feats.find(f=>f.id==='rune-shaper');
+  if(runeFeat){const runes=choices.runeChoices??runeFeat.runes,count=Math.floor(R.proficiency(l)/2);if(!Array.isArray(runes)||runes.length!==count||new Set(runes).size!==count||!runes.every(id=>Object.hasOwn(E.runes,id)))fail('DND_FEAT_CHOICES');runeFeat.runes=[...runes];}
   const hpFeat=feats.reduce((n,f)=>n+(f.hpPerLevel||0),0),extra=(p.features.race.hpPerLevel||0)+(p.features.background?.hpPerLevel||0)+hpFeat+(sub?.hpPerLevel||0);
   const hd=R.playerHitDice({classId:p.classId,level:l,constitution:scores.con,method:config.hpMethod||'fixed',rolls:config.hpRolls||[],extraPerLevel:extra});
   p.level=l;p.abilities=scores;p.maxHp=hd.hp;p.hp=hd.hp;p.hitDice={sides:hd.sides,total:l,available:l};
@@ -180,6 +184,7 @@
   p.features.progression={version:1,edition:'2014',config:copy(config),base:copy(base)};p.features.creation.input=copy(input);p.features.creation.automation.push('level-progression','class-spell-selection');p.features.creation.pending=['conditional-class-actions','conditional-species-actions','conditional-feat-actions','complex-spell-effects'];
   if(!S.valid(p))fail('DND_PROGRESSION_INVALID');return p;
  }
+ function ECarry(old,next){const E=typeof module==='object'&&module.exports?require('./fh-dnd-expanded-feats.js'):globalThis.FHDndExpandedFeats;E?.carry(old,next);}
  function advance(character,input,text={},{allowDefenseChange=false}={}){const prior=character.features?.progression;if(!prior||level(input)<=character.level)fail('DND_PROGRESSION_INVALID');if(character.classId!==input.classId)fail('DND_PROGRESSION_INVALID');for(const [n,choice]of Object.entries(prior.config.advancements||{}))if(Number(n)<=character.level&&JSON.stringify(choice)!==JSON.stringify(input.progression.advancements?.[n])){
   const after=input.progression.advancements?.[n],sameFeat=choice.kind==='feat'&&choice.feat?.id==='fighting-initiate'&&after?.kind==='feat'&&after.feat?.id==='fighting-initiate';
   const allowed=sameFeat&&F.styles.includes(after.feat.choices?.style)&&after.feat.choices.style!==choice.feat.choices?.style&&
@@ -211,11 +216,12 @@
  if(before.adeptInvocation!==after.adeptInvocation&&!character.features.feats?.some(f=>f.id==='eldritch-adept'))fail('DND_FEAT_CHOICES');
  if(before.style!==after.style&&!(asi&&opt.some(id=>id.startsWith('martial-versatility-'))))fail('DND_CLASS_CHOICES');
  if(before.pact!==after.pact&&character.level>=3&&!(asi&&opt.includes('eldritch-versatility')))fail('DND_CLASS_CHOICES');
+ if(character.features.feats?.some(f=>f.id==='rune-shaper')){const previous=character.features.feats.find(f=>f.id==='rune-shaper').runes,nextRunes=after.runeChoices||previous;if(previous.filter(id=>!nextRunes.includes(id)).length>level(input)-character.level)fail('DND_FEAT_CHOICES');}
  const retained=(key,allowed=0)=>{if((before[key]||[]).filter(id=>!(after[key]||[]).includes(id)).length>allowed)fail('DND_CLASS_CHOICES');};
  const versatileCantrip=character.classId==='wizard'&&opt.includes('cantrip-formulas')||asi&&opt.some(id=>['cantrip-versatility-cleric','cantrip-versatility-druid','sorcerous-versatility','bardic-versatility','eldritch-versatility'].includes(id));
  retained('cantrips',versatileCantrip?1:0);retained('spellbook');retained('secrets');retained('spells',level(input)-character.level);retained('metamagic',asi&&opt.includes('sorcerous-versatility')?1:0);
  for(const [n,id]of Object.entries(before.arcanum||{}))if(after.arcanum?.[n]!==id&&!(asi&&opt.includes('eldritch-versatility')&&level(input)>=16))fail('DND_CLASS_CHOICES');
- let next=apply(prior.base,input,text);if(character.inventory)next.inventory=copy(character.inventory);next.hp=Math.max(0,next.maxHp-(character.maxHp-character.hp));next.temporaryHp=character.temporaryHp;next.conditions=copy(character.conditions);next.exhaustion=character.exhaustion;next.deathSaves=copy(character.deathSaves);next.hitDice.available=Math.min(next.hitDice.total,character.hitDice.available+next.level-character.level);const carried=C.carry(character,next);next.features=carried.features;next.spellcasting=carried.spellcasting;
+ let next=apply(prior.base,input,text);if(character.inventory)next.inventory=copy(character.inventory);next.hp=Math.max(0,next.maxHp-(character.maxHp-character.hp));next.temporaryHp=character.temporaryHp;next.conditions=copy(character.conditions);next.exhaustion=character.exhaustion;next.deathSaves=copy(character.deathSaves);next.hitDice.available=Math.min(next.hitDice.total,character.hitDice.available+next.level-character.level);ECarry(character,next);const carried=C.carry(character,next);next.features=carried.features;next.spellcasting=carried.spellcasting;
  const A=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):globalThis.FHDndArms;
  if(A)next=A.carryGamePowder(character,next);
  if(!S.valid(next))fail('DND_PROGRESSION_INVALID');return next;}
