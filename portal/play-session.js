@@ -1,4 +1,5 @@
 import {copy, validateCartridge, newId} from './cartridge.js';
+import {decodeEncounter, nextEncounter} from './dnd-encounter.js';
 import {makeLobbyId, isWaitingLobby, isJoinedParticipant} from './lobby-model.js';
 
 // Immutable releases keep a slow download from mixing maps or revisions.
@@ -149,5 +150,38 @@ export function playStore(fs,db,currentUid) {
     }
     return stop;
   }
-  return {access,publish,load,watch};
+  const encounterRef=(cid,session)=>{
+    if(!releaseId(session?.releaseId)||!(/^[A-F0-9]{32}$/).test(session?.roomId))fail();
+    return ref(cid,'dndEncounter',session.roomId+'_'+session.releaseId);
+  };
+  async function publishEncounter(cid,context,session,expectedRevision,state){
+    const fresh=await access(cid,context.uid);
+    if(fresh.rulesetId!=='dnd'||fresh.uid!==fresh.ownerUid||context.rulesetId!=='dnd')throw Error('PLAY_ACCESS');
+    const r=encounterRef(cid,session);
+    return fs.runTransaction(db,async tx=>{
+      if(currentUid()!==fresh.uid)throw Error('PLAY_ACCESS');
+      const play=await tx.get(ref(cid,'playSession','current')),lobby=await tx.get(ref(cid,'lobby','current'));
+      if(!play.exists()||!sameSession(play.data(),session)||!lobby.exists()||!isWaitingLobby(lobby.data())||
+         lobby.data().roomId!==session.roomId)throw Error('PLAY_CLOSED');
+      const old=await tx.get(r),doc=old.exists()?old.data():null;
+      const next=nextEncounter(doc,expectedRevision,state);
+      if(next)tx.set(r,{...next,releaseId:session.releaseId,roomId:session.roomId,updatedAt:fs.serverTimestamp()});
+      return next?.revision??doc?.revision;
+    });
+  }
+  function watchEncounter(cid,context,session,onState,onInvalid){
+    if(context.rulesetId!=='dnd')throw Error('PLAY_ACCESS');
+    let seen=false;
+    return fs.onSnapshot(encounterRef(cid,session),{includeMetadataChanges:true},snap=>{
+      if(currentUid()!==context.uid){onInvalid();return;}
+      if(snap.metadata?.hasPendingWrites)return;
+      if(snap.metadata?.fromCache){if(seen)onInvalid();return;}
+      seen=true;
+      if(!snap.exists()){onState(null);return;}
+      const doc=snap.data(),value=doc.releaseId===session.releaseId&&doc.roomId===session.roomId&&decodeEncounter(doc);
+      if(!value){onInvalid();return;}
+      onState(value);
+    },onInvalid);
+  }
+  return {access,publish,load,watch,publishEncounter,watchEncounter};
 }

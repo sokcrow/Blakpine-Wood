@@ -14,3 +14,11 @@ Este primer cambio **no es una partida multijugador sincronizada**. Permite que 
 2. Acciones autorizadas por participante, con envío y confirmación de un único resultado; sincronizar al menos criatura, posición, PG, turno y recursos afectados.
 3. Validar en un entorno de ensayo con dos cuentas reales: una dote que cambie el estado debe verse en ambos clientes; reconectar no debe repetir el efecto; cerrar la sala debe retirar el acceso.
 4. Publicar la app y las reglas de ese entorno por separado. GitHub Pages no publica reglas de Firestore. Ni el emulador ni dos vistas del mismo mapa certifican un despliegue o una partida en vivo.
+
+## Segundo cambio: lectura compartida del encuentro
+
+En el ensayo, el DM ejecuta la acción en el motor D&D 3D. Abre **Encuentro compartido · prueba** y confirma **Compartir estado del encuentro**. El invitado abre el mismo panel en su cliente: la lectura muestra ronda, turno, posición, PG y si los participantes del mapa están agarrados o apresados. Es una publicación manual para mapas sintéticos; comparte esos datos de todas las criaturas colocadas, así que no se debe usar con un mapa que contenga criaturas por revelar. No se envían fichas, inventarios, notas ni relaciones.
+
+El estado pertenece a una combinación de versión del mapa y sala. Repetir exactamente el mismo resultado no crea otra revisión. Una copia antigua no puede reemplazar una más reciente; el invitado sólo lee. Al cerrar la sala se retira el acceso al estado incluso si se intenta reabrir la vista. Esta sincronización sólo llega al panel; todavía no mueve miniaturas en la escena del invitado ni permite que el invitado ejecute una dote desde su cliente.
+
+Prueba del navegador: `node tests/lumen-dnd-encounter-browser.cjs http://127.0.0.1:8965/`. Ejecuta un golpe improvisado y el agarre de acción adicional de **Luchador de taberna** desde el motor real, publica la lectura y la muestra al invitado en otro contexto de Chromium. El transporte del escenario de navegador es simulado. Con Firestore Emulator, la otra prueba pasa el resultado del motor entre dos identidades del SDK y comprueba reapertura, duplicados, publicación anterior y cierre. Ninguna de las dos sustituye la prueba con dos cuentas en un entorno autorizado.

@@ -114,3 +114,55 @@ test('Reglas reales: DM e invitado D&D cargan la misma versión y conservan su r
   await assert.rejects(()=>guestStore.load(cid,validate),/PLAY_ACCESS|PLAY_CLOSED|permission/i);
  }finally{stop();await env.cleanup();}
 });
+
+test('Dos clientes D&D: el invitado observa el agarre de Taberna publicado por el DM, reabre y pierde acceso al cerrar',{
+ skip:!process.env.FIRESTORE_EMULATOR_HOST,timeout:90000
+},async()=>{
+ const {initializeTestEnvironment,assertFails}=require('@firebase/rules-unit-testing'),sdk=require('firebase/firestore');
+ const {playStore}=await import('../portal/play-session.js'),cartridges=await import('../portal/cartridge.js');
+ const {projectEncounter}=await import('../portal/dnd-encounter.js');
+ const B=require('../juego/rules/dnd/fh-dnd-combat'),S=require('../juego/rules/dnd/fh-dnd-sheet'),M=require('../juego/rules/dnd/fh-dnd-participants');
+ const env=await initializeTestEnvironment({projectId:'demo-lumen-play',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
+ const cid='x'.repeat(20),owner=env.authenticatedContext('dm').firestore(),invite=env.authenticatedContext('guest').firestore();
+ const outsider=env.authenticatedContext('other').firestore(),ref=(db,...p)=>sdk.doc(db,'campaigns',cid,...p);
+ const context={uid:'dm',ownerUid:'dm',campaignId:cid,rulesetId:'dnd',status:'active'};
+ const project=require('../forest-horror/maps/DEMO_DnD_Iluminacion.json'),validate=p=>assert.equal(p.schema,'forest-horror-map-v1');
+ const dm=playStore(sdk,owner,()=> 'dm'),guest=playStore(sdk,invite,()=> 'guest');
+ const recv=(context,session,rev)=>{
+  let stop=()=>{},timer;
+  return new Promise((resolve,reject)=>{
+   timer=setTimeout(()=>reject(Error('snapshot timeout '+rev)),8000);
+   stop=guest.watchEncounter(cid,context,session,v=>{if(v?.revision===rev)resolve(v);},()=>reject(Error('snapshot denied')));
+  }).finally(()=>{clearTimeout(timer);stop();});
+ };
+ try{
+  await env.withSecurityRulesDisabled(async c=>sdk.setDoc(ref(c.firestore()),{ownerId:'dm',ruleset:'dnd',status:'active',name:'Ensayo'}));
+  const d=cartridges.changeMap(cartridges.createCartridge(context),context,validate,{name:'Prueba',project,expectedRevision:1});
+  await dm.publish(d.cartridge,context,d.mapId,validate);
+  const host=await dm.load(cid,validate),s=host.session;
+  await env.withSecurityRulesDisabled(async c=>{
+   const db=c.firestore();
+   await sdk.setDoc(ref(db,'members','guest'),{userId:'guest',status:'active'});
+   await sdk.setDoc(ref(db,'lobbyParticipants','guest'),{userId:'guest',state:'joined',roomId:s.roomId});
+  });
+  const pc=await guest.load(cid,validate),p=S.createPilot();p.features.feats=[{id:'tavern-brawler'}];p.abilities.str=16;
+  const position={floor:0,x:3,z:3};
+  const before=M.start(M.place(B.initialState(p),{id:'enemy',species:'goblin',relation:'neutral',position:{...position,z:4.524}},{canOccupy:()=>true}),'start');
+  const seen1=recv(pc.context,s,1);
+  assert.equal(await dm.publishEncounter(cid,host.context,s,0,projectEncounter(before)),1);
+  assert.equal((await seen1).state.creatures[0].grappled,false);
+  before.creatureTurns.tavernTarget='enemy';
+  const dice=[.9,.15],after=M.attempt(before,{targetId:'enemy',position,mode:'bonus',freeHand:true,opponentSkill:'athletics',random:()=>dice.shift()});
+  const state=projectEncounter(after),seen2=recv(pc.context,s,2);
+  assert.equal(await dm.publishEncounter(cid,host.context,s,1,state),2);
+  assert.deepEqual((await seen2).state,state);assert.equal(state.creatures[0].grappled,true);
+  assert.equal(await dm.publishEncounter(cid,host.context,s,1,state),2);
+  await assert.rejects(()=>dm.publishEncounter(cid,host.context,s,2,projectEncounter(before)),/DND_ENCOUNTER_STALE/);
+  const again=await guest.load(cid,validate);assert.deepEqual((await recv(again.context,s,2)).state,state);
+  const path=db=>ref(db,'dndEncounter',s.roomId+'_'+s.releaseId);
+  await assertFails(sdk.getDocFromServer(path(outsider)));
+  await assertFails(sdk.updateDoc(path(invite),{revision:3,engineRevision:999,updatedAt:sdk.serverTimestamp()}));
+  await sdk.updateDoc(ref(owner,'lobby','current'),{status:'closed',updatedAt:sdk.serverTimestamp()});
+  await assertFails(sdk.getDocFromServer(path(invite)));await assertFails(sdk.getDocFromServer(path(owner)));
+ }finally{await env.cleanup();}
+});

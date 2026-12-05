@@ -361,3 +361,7 @@ footer{padding:22px 36px;color:var(--muted);font-size:12px;border-top:1px solid 
 .map-library .map-entry h2{font:650 17px/1.35 system-ui,sans-serif;overflow-wrap:anywhere;margin:0}
 .map-entry-actions{margin:0}
 .map-library .map-entry button+button{margin-left:0}
+
+.dnd-shared-encounter{padding:.4rem .6rem;background:#17131f;color:#f5f1ff;border:1px solid #84759c;border-radius:.5rem}
+.lumen-playing>.dnd-shared-encounter:not([hidden]){position:fixed;top:.5rem;left:50%;transform:translateX(-50%);z-index:1001;max-width:min(90vw,40rem);max-height:60dvh;overflow:auto}
+.dnd-shared-encounter pre{white-space:pre-wrap;overflow-wrap:anywhere}

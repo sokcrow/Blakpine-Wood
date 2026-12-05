@@ -216,6 +216,31 @@ service cloud.firestore {
           getAfter(lobbyPath(cid)).data.roomId == request.resource.data.roomId;
         allow delete: if false;
       }
+      // Proyección pública acotada del ensayo D&D; no admite escrituras del jugador.
+      match /dndEncounter/{id} {
+        function currentDndRoom() {
+          return activeDnd(cid) && get(playPath(cid)).data.status == 'open' &&
+            get(lobbyPath(cid)).data.status == 'waiting' &&
+            get(playPath(cid)).data.roomId == get(lobbyPath(cid)).data.roomId &&
+            id == get(playPath(cid)).data.roomId + '_' + get(playPath(cid)).data.releaseId;
+        }
+        function validEncounterDoc(data) {
+          return data.keys().hasAll(['revision','engineRevision','snapshot','releaseId','roomId','updatedAt']) &&
+            data.keys().hasOnly(['revision','engineRevision','snapshot','releaseId','roomId','updatedAt']) &&
+            data.releaseId == get(playPath(cid)).data.releaseId && data.roomId == get(playPath(cid)).data.roomId &&
+            data.revision is int && data.revision > 0 && data.revision <= 2147483647 &&
+            data.engineRevision is int && data.engineRevision >= 0 && data.engineRevision <= 2147483647 &&
+            data.snapshot is string && data.snapshot.size() > 0 && data.snapshot.size() <= 8192 &&
+            data.updatedAt == request.time;
+        }
+        allow get: if currentDndRoom() && releaseReader(cid,get(playPath(cid)).data.releaseId);
+        allow list, delete: if false;
+        allow create: if owner(cid) && currentDndRoom() && validEncounterDoc(request.resource.data) &&
+          request.resource.data.revision == 1;
+        allow update: if owner(cid) && currentDndRoom() && validEncounterDoc(request.resource.data) &&
+          request.resource.data.revision == resource.data.revision + 1 &&
+          request.resource.data.engineRevision > resource.data.engineRevision;
+      }
       // Sala de inscripción. No concede control del motor ni representa presencia.
       match /lobby/{docId} {
         allow get: if docId == 'current' && (owner(cid) || member(cid));
