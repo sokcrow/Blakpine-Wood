@@ -210,7 +210,7 @@
   if(Number(k)<=character.level&&JSON.stringify(before.initialFightingStyles?.[k]||null)!==JSON.stringify(after.initialFightingStyles?.[k]||null))fail('DND_FEAT_CHOICES');
  }
  if(before.adeptInvocation!==after.adeptInvocation&&!character.features.feats?.some(f=>f.id==='eldritch-adept'))fail('DND_FEAT_CHOICES');
- if(before.style!==after.style&&!(asi&&opt.some(id=>id.startsWith('martial-versatility-'))))fail('DND_CLASS_CHOICES');
+ if(before.style!==after.style&&!(character.level<2&&['paladin','ranger'].includes(character.classId)&&level(input)>=2)&&!(asi&&opt.some(id=>id.startsWith('martial-versatility-'))))fail('DND_CLASS_CHOICES');
  if(before.pact!==after.pact&&character.level>=3&&!(asi&&opt.includes('eldritch-versatility')))fail('DND_CLASS_CHOICES');
  const retained=(key,allowed=0)=>{if((before[key]||[]).filter(id=>!(after[key]||[]).includes(id)).length>allowed)fail('DND_CLASS_CHOICES');};
  const versatileCantrip=character.classId==='wizard'&&opt.includes('cantrip-formulas')||asi&&opt.some(id=>['cantrip-versatility-cleric','cantrip-versatility-druid','sorcerous-versatility','bardic-versatility','eldritch-versatility'].includes(id));

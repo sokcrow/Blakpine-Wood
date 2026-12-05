@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="../../"><title>Ascenso · Forja de personajes</title>
+<link rel="stylesheet" href="juego/assets/fh-dnd-guided-creator.css?v=20261202-inline-bestiary">
+<style>body{background:#151811;color:#eee7d8;font:18px Georgia,serif}button{min-height:44px;padding:10px}output{display:block;margin:20px}</style></head>
+<body><main id="ascension"></main>
+<script src="juego/rules/dnd/fh-dnd-rules.js?v=20261203-dnd-armor-rules"></script>
+<script src="juego/rules/dnd/fh-dnd-content-2014.js?v=20261202-trait-reference"></script>
+<script src="juego/rules/dnd/fh-dnd-extra-spell-data.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-extra-spell-strings.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-supplements.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-supplement-strings.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-backgrounds.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-background-strings.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-starting-equipment.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-starting-equipment-strings.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-feats.js?v=20261204-dnd-shove-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-feat-strings.js?v=20261204-dnd-shove-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-capacities.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-origin-culture.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-races.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-ability-methods.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-race-strings.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-rules-strings.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-sheet.js?v=20261204-dnd-ranged-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-content-strings.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-subclasses.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-subclass-strings.js?v=20261202-progression"></script>
+<script src="juego/rules/dnd/fh-dnd-progression.js?v=20261204-dnd-map-grapples"></script>
+<script src="juego/rules/dnd/fh-dnd-creator-model.js?v=20261204-dnd-map-grapples"></script>
+<script src="juego/assets/fh-dnd-character-strings.js"></script>
+<script src="juego/assets/fh-dnd-creator-strings.js?v=20261201-player-creator"></script>
+<script src="juego/rules/dnd/fh-dnd-damage-ui.js?v=20261202-bless-range"></script>
+<script src="juego/assets/fh-dnd-guided-creator.js?v=20261203-dnd-grapple-fortitude"></script>
+<script src="juego/assets/fh-dnd-character-manager.js?v=20261203-dnd-armor-level-up"></script>
+<script>
+(async()=>{
+const R=FHDndRules,A=FHDndRaces,K=FHDndStartingEquipment,M=FHDndCreatorModel,P=FHDndProgression,T=FH_DND_RULES_TEXT;
+const records=new Map(),storage={getItem:k=>records.get(k)||null,setItem:(k,v)=>records.set(k,v)},library=FHDndCharacterManager.registry(storage);
+const b={...M.initial({ancestryRules:'2014',backgroundRules:'2014',startingEquipment:true}),name:'Aldren',classId:'fighter',speciesId:'human',backgroundId:'sailor',raceChoices:{abilities:[],languages:['elvish'],skills:[],tools:[]},progression:P.initial()};
+b.progression.level=3;b.progression.subclassId='champion';b.progression.choices.style='defense';b.skills=R.classes.fighter.skills.filter(id=>!['athletics','perception'].includes(id)).slice(0,R.classes.fighter.skillCount);
+const race=A.resolve(b),context={race,training:M.equipment(b).armor};
+b.equipmentChoices=K.defaults('fighter','sailor',context);const kit=K.resolve(b,M.background(b,{validate:true,race}),context);
+b.armorId=K.ownedArmor(kit.inventory)[0]||'none';b.weaponId=K.ownedWeapons(kit.inventory)[0];b.shield=K.hasShield(kit.inventory)&&!M.weapons[b.weaponId]?.twoHanded;b.defenseMode='armor';
+const p=M.create(b,T).character;p.hp-=3;p.temporaryHp=4;p.hitDice.available=1;
+const profile=library.upsert({name:p.name,character:p});
+const run=async()=>{const result=await FHDndGuidedCreator.open({document,library,draft:profile,levelUp:true,localArmorProgression:true});const host=document.getElementById('ascension');host.replaceChildren();const h=document.createElement('h1');h.textContent=result?result.name+' · Nivel '+result.sheet.level:'Ascenso cancelado';host.append(h);const reset=document.createElement('button');reset.textContent='Repetir ascenso';reset.onclick=run;host.append(reset);};
+await run();
+})().catch(e=>{document.getElementById('ascension').textContent='No se pudo abrir el ascenso.';console.error(e);});
+</script></body></html>
