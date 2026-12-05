@@ -1732,7 +1732,21 @@
   if(bg.trainingChoice&&choices.trainingMode==='language')return {...bg,toolSlots:[],languageCount:2};
   return bg;
  }
- function resolve(input,{knownLanguages=[],knownTools=[],languages=[]}={}){
+ const moons=freeze({"nuitari":["dissonant-whispers","false-life","hex","ray-of-sickness"],"lunitari":["color-spray","disguise-self","feather-fall","longstrider"],"solinari":["comprehend-languages","detect-evil-and-good","protection-from-evil-and-good","shield"]}),planes=freeze({"chaotic":["poison","minor-illusion"],"evil":["necrotic","chill-touch"],"good":["radiant","sacred-flame"],"lawful":["force","guidance"],"outlands":["psychic","mage-hand"]}),runes=freeze(["armor-of-agathys","burning-hands","comprehend-languages","detect-magic","disguise-self","entangle","fog-cloud","goodberry","jump","longstrider","sanctuary","speak-with-animals","thunderwave"]);
+ function resolveSpecial(bg,choices,spells={}){
+  const c=choices.featChoices||{},mode=bg.featMode,ability=c.ability;
+  const spell=(id,l,uses=l?1:null)=>({id,spellLevel:l,ability,uses,recovery:uses?'long-rest':null,slotCasting:true,resolution:'dm'});
+  const list=(ids,n,allowed)=>Array.isArray(ids)&&ids.length===n&&new Set(ids).size===n&&ids.every(id=>allowed.includes(id));
+  if(['college','moon','plane','rune'].includes(mode)&&!['int','wis','cha'].includes(ability))fail('DND_BACKGROUND_FEAT_INVALID');
+  if(mode==='college'){const allowed=Object.values(spells).filter(s=>s.level===1&&s.classes.some(k=>bg.spellClasses.includes(k))).map(s=>s.id);if(!list(c.cantrips,2,bg.cantripChoices)||!allowed.includes(c.spell))fail('DND_BACKGROUND_FEAT_INVALID');bg.spells=[...c.cantrips.map(id=>spell(id,0)),spell(c.spell,1)];}
+  if(mode==='moon'){const allowed=Object.values(spells).filter(s=>s.level===0&&s.classes.includes('wizard')).map(s=>s.id);if(!moons[c.moon]||!list(c.spells,2,moons[c.moon])||!allowed.includes(c.cantrip))fail('DND_BACKGROUND_FEAT_INVALID');bg.spells=[spell(c.cantrip,0),...c.spells.map(id=>spell(id,1))];}
+  if(mode==='plane'){if(!planes[c.plane])fail('DND_BACKGROUND_FEAT_INVALID');const [resistance,id]=planes[c.plane];bg.resistances=[resistance];bg.spells=[{...spell(id,0),ignoreMaterial:true}];}
+  if(mode==='rune'){if(!runes.includes(c.rune))fail('DND_BACKGROUND_FEAT_INVALID');bg.spells=[spell('comprehend-languages',1,null),spell(c.rune,1)];}
+  if(mode==='giant'){if(!['cloud','fire','frost','hill','stone','storm'].includes(c.giant))fail('DND_BACKGROUND_FEAT_INVALID');bg.featResource={id:'strike-of-the-giants',kind:c.giant,uses:'proficiency',recovery:'long-rest'};}
+  if(mode==='squire')bg.featResource={id:'squire-of-solamnia',mountCostFt:5,uses:'proficiency',recovery:'long-rest',extraDamage:'1d8'};
+  bg.featChoices=c;
+ }
+ function resolve(input,{knownLanguages=[],knownTools=[],languages=[],spells={}}={}){
   const choices=input.backgroundChoices||{},value=configure(options(input.backgroundId),choices),selectedTools=choices.tools||[],selectedLanguages=choices.languages||[];
   if(value.houseChoice&&!houses[choices.house])fail('DND_BACKGROUND_HOUSE_INVALID');
   if(value.trainingChoice&&!['tool','language'].includes(choices.trainingMode))fail('DND_BACKGROUND_TOOLS_INVALID');
@@ -1750,9 +1764,9 @@
   const gear=choices.gear||[];if(value.gearChoices&&(!Array.isArray(gear)||gear.length!==value.gearChoices.length||!gear.every((id,i)=>value.gearChoices[i].includes(id))))fail('DND_BACKGROUND_GEAR_INVALID');
   value.equipment=[...value.equipment,...(value.gearChoices?gear:[])].map(id=>id.startsWith('chosen-tool-')?selectedTools[Number(id.slice(12))]:id==='chosen-instrument'?selectedTools.find(t=>toolGroups.instrument.includes(t)):id==='chosen-artisan-tools'?selectedTools.find(t=>toolGroups.artisan.includes(t)):id);
   if(value.featOptions){if(!value.featOptions.includes(choices.featSelection?.id))fail('DND_BACKGROUND_FEAT_INVALID');value.feat=choices.featSelection.id;value.featSelection=choices.featSelection;}
-  if(value.featMode)value.featChoices=choices.featChoices||{};
+  if(value.featMode)resolveSpecial(value,choices,spells);
   value.equipment=value.equipment.flatMap(id=>id==='mule-cart'?['mule','cart']:[id]);
   return value;
  }
- return freeze({version:'phb-2014-backgrounds-v1',catalog,all,toolGroups,toolOptions,toolCategory,languageOptions,configure,houses,options,resolve});
+ return freeze({version:'phb-2014-backgrounds-v1',catalog,all,toolGroups,toolOptions,toolCategory,languageOptions,configure,houses,moons,planes,runes,options,resolve});
 });
