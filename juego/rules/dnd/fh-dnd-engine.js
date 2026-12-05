@@ -68,8 +68,8 @@
   function expandedEnvironment(snapshot=state){
    const position=id=>id==='player'?(snapshot.player.expandedFeats?.pendingPosition||player()):snapshot.actors[id]?.mapParticipant?.position;
    const see=(from,to)=>{const a=position(from),b=position(to);return !!a&&!!b&&a.floor===b.floor&&teleportWorld?.canSee(a,b)===true&&!combat.invisible(to==='player'?snapshot.player:snapshot.actors[to]);};
-   const occupy=(to,id)=>!!teleportWorld?.canOccupy(to)&&!Object.entries(snapshot.actors).some(([key,a])=>key!==id&&a.hp>0&&a.mapParticipant&&expanded.distance(to,a.mapParticipant.position)<2.3)&&
-    (id==='player'||expanded.distance(to,position('player'))>=2.3);
+   const occupy=(to,id,ignoreIds=[])=>!!teleportWorld?.canOccupy(to)&&!Object.entries(snapshot.actors).some(([key,a])=>key!==id&&!ignoreIds.includes(key)&&a.hp>0&&a.mapParticipant&&expanded.distance(to,a.mapParticipant.position)<2.3)&&
+    (id==='player'||ignoreIds.includes('player')||expanded.distance(to,position('player'))>=2.3);
    return {now:readMinute(),random,yaw:readYaw(),position,canSee:see,canSeePoint:(from,to)=>teleportWorld?.canSee(from,to)===true,
     canOccupy:occupy,canTraverse:(from,to)=>practiceMap?.canTraverse(from,to,'forced')===true,
     forState:expandedEnvironment,

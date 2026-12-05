@@ -237,3 +237,29 @@ test('Reabrir conserva efectos recibidos y Consejo aunque no poseas ninguna dote
  const character=copy(s.player);delete character.expandedEffects;delete character.mascotCounsel;
  const n=Save.migrate(s,character);assert.equal(n.player.mascotCounsel.expires,20);assert.equal(n.player.expandedEffects['mascot-burst'].endsMinute,11);E.expire(n,{now:11});assert.ok(!n.player.conditions.includes('blinded'));
 });
+
+// Run the real map environment's occupancy policy, rather than an always-free stub.
+function mapEnvironment(s,{terrain=()=>true}={}){
+ const fs=require('node:fs'),vm=require('node:vm'),source=fs.readFileSync(require.resolve(dir+'fh-dnd-engine'),'utf8');
+ const start=source.indexOf('function expandedEnvironment(snapshot=state){'),end=source.indexOf('function moveExpanded(next){',start);
+ const factory=vm.runInNewContext('('+source.slice(start,end).trim()+')',{state:s,player:()=>({floor:0,x:0,z:0}),expanded:E,combat:B,readMinute:()=>10,random:()=>0,readYaw:()=>0,teleportWorld:{canOccupy:terrain,canSee:()=>true}});
+ return factory();
+}
+for(const slot of [false,true])test('Intercambio real excluye ambos ocupantes y consume '+(slot?'un espacio de nivel 2':'un uso y una acción'),()=>{
+ let s=state('strixhaven-mascot');delete s.creatureTurns;s=E.summon(s,{position:{floor:0,x:0,z:3.048},components:true},environment(s));
+ s.creatureTurns={version:1,order:['player','enemy','dnd-mascot'],at:0,round:1,active:true};
+ if(slot)E.spend(s.player,'strixhaven-mascot','swap');
+ const env=mapEnvironment(s),to=env.position('dnd-mascot'),from=env.position('player');
+ assert.equal(env.canOccupy(to,'player'),false);assert.equal(env.canOccupy(from,'dnd-mascot'),false);
+ const n=E.run(s,'strixhaven-mascot',{mode:'swap',slot:slot?'class:slot:2':undefined,now:10},env);
+ assert.deepEqual(n.player.expandedFeats.pendingPosition,{...to});assert.deepEqual(n.actors['dnd-mascot'].mapParticipant.position,{...from});
+ assert.equal(n.lastExpandedFeat.events.some(e=>e.failedSpace),false);assert.ok(n.creatureTurns.actionsUsed.includes('player'));assert.equal(E.balance(n.player,'strixhaven-mascot','swap'),0);
+ assert.equal(C.balances(n.player).find(b=>b.key==='class:slot:2').used,slot?1:0);
+});
+for(const block of ['terrain','destination','origin'])test('Intercambio conserva el bloqueo real por '+block,()=>{
+ let s=state('strixhaven-mascot');delete s.creatureTurns;s=E.summon(s,{position:{floor:0,x:0,z:3.048},components:true},environment(s));
+ if(block!=='terrain')s.actors.enemy.mapParticipant.position=block==='origin'?{floor:0,x:.1,z:0}:{floor:0,x:.1,z:3.048};
+ const env=mapEnvironment(s,{terrain:to=>block!=='terrain'||to.z!==3.048}),n=E.run(s,'strixhaven-mascot',{mode:'swap',now:10},env);
+ assert.equal(n.player.expandedFeats.pendingPosition,undefined);assert.deepEqual(n.actors['dnd-mascot'].mapParticipant.position,s.actors['dnd-mascot'].mapParticipant.position);
+ assert.equal(n.lastExpandedFeat.events[0].failedSpace,true);assert.equal(E.balance(n.player,'strixhaven-mascot','swap'),0);
+});

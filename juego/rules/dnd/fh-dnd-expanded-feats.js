@@ -261,7 +261,7 @@
   }else if(id==='strixhaven-mascot'&&mode==='swap'){
    const familiarId=p.expandedFeats?.mascotId,other=checkTarget(familiarId,60,false),from=env.position('player'),to=env.position(familiarId);
    action(n);if(balance(p,id,'swap'))consume('swap');else{const key=options.slot;if(!C.balances(p).some(b=>b.key===key&&b.remaining>0&&key.startsWith('class:slot:')&&Number(key.split(':').at(-1))>=2))fail('DND_SPELL_SLOT');p.features=C.spend(p,key).features;}
-   if(env.canOccupy(to,'player')&&env.canOccupy(from,familiarId)){other.mapParticipant.position=copy(from);p.expandedFeats.pendingPosition=copy(to);}else events.push({id,failedSpace:true});
+   if(env.canOccupy(to,'player',['player',familiarId])&&env.canOccupy(from,familiarId,['player',familiarId])){other.mapParticipant.position=copy(from);p.expandedFeats.pendingPosition=copy(to);}else events.push({id,failedSpace:true});
   }else fail('DND_FEAT_UNAVAILABLE');
   n.lastExpandedFeat={id,events,action:!(id==='rune-shaper'||id==='cartomancer'||id==='planar-wanderer'&&mode==='adaptation')};return n;
  }
