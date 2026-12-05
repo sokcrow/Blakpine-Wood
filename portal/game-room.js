@@ -2,7 +2,7 @@ import {projectEncounter} from './dnd-encounter.js';
 import {P} from './play-strings.js';
 
 export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true}) {
-  let alive=true,invalidated=false,stopWatch=()=>{},stopEncounter=()=>{},api=null;
+  let alive=true,invalidated=false,stopWatch=()=>{},stopEncounter=()=>{},stopGrapple=()=>{},api=null;
   const status=document.createElement('p');status.setAttribute('role','status');status.textContent=P.loading;
   const heading=document.createElement('h1');heading.textContent=P.title;
   const details=document.createElement('p'),help=document.createElement('p');help.textContent=P.limitation;
@@ -20,7 +20,7 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
   const current=()=>alive&&isCurrent()&&element.isConnected;
   function close(text){
     invalidated=true;
-    stopWatch();stopWatch=()=>{};stopEncounter();stopEncounter=()=>{};shared.hidden=true;visible.textContent='';share.disabled=true;
+    stopWatch();stopWatch=()=>{};stopEncounter();stopEncounter=()=>{};stopGrapple();stopGrapple=()=>{};shared.hidden=true;visible.textContent='';share.disabled=true;
     api?.stop();frame.hidden=true;element.classList.remove('lumen-playing');
     enter.disabled=true;status.textContent=text;
   }
@@ -34,7 +34,7 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
   const dispose=()=>{
     if(!alive)return;alive=false;clearTimeout(timer);clearTimeout(downloadTimer);
     rejectLoad?.(Error('PLAY_CLOSED'));rejectDownload?.(Error('PLAY_CLOSED'));
-    stopWatch();stopEncounter();api?.stop();frame.remove();element.classList.remove('lumen-playing');window.removeEventListener('offline',offline);
+    stopWatch();stopEncounter();stopGrapple();api?.stop();frame.remove();element.classList.remove('lumen-playing');window.removeEventListener('offline',offline);
   };
   // Return cleanup immediately so route/sign-in changes cancel even a slow frame load.
   void (async()=>{
@@ -57,10 +57,60 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
         const dm=loaded.context.uid===loaded.context.ownerUid;
         if(dm){share.hidden=false;shared.append(share,shareStatus);}
         visible.textContent='Esperando el primer estado del DM.';
-        const syncButton=()=>{share.disabled=!known||pending||frame.hidden;};
+        let action=null,board=null,working=false,actionsKnown=false;
+        const actionPanel=document.createElement('section'),actionStatus=document.createElement('p');
+        actionStatus.setAttribute('role','status');
+        const target=document.createElement('select');target.setAttribute('aria-label','Criatura para la solicitud de agarre');
+        const send=document.createElement('button'),resolve=document.createElement('button'),decline=document.createElement('button');
+        send.textContent='Solicitar agarre de Taberna';resolve.textContent='Confirmar agarre resuelto';decline.textContent='Cerrar sin aplicar';
+        const actionsEnabled=Boolean(store.watchGrapple&&store.submitGrapple&&store.resolveGrapple);
+        const capture=()=>{try{return projectEncounter(frame.contentDocument?.getElementById('play3dFrame')?.contentWindow?.ForestHorrorGame?.gameState?.dnd);}catch{return null;}};
+        const syncButton=()=>{
+          share.disabled=!known||pending||frame.hidden;
+          if(!actionsEnabled)return;
+          const pendingAction=action?.status==='pending';
+          const previous=target.value;
+          target.replaceChildren();
+          for(const c of board?.state.creatures||[]){
+            if(c.hp<=0||c.grappled)continue;
+            const opt=document.createElement('option');opt.value=c.id;opt.textContent=c.kind+' · '+c.id;target.append(opt);
+          }
+          if(Array.from(target.options).some(x=>x.value===previous))target.value=previous;
+          send.disabled=!known||!actionsKnown||pendingAction||working||board?.state.turn!=='player'||!target.value;
+          resolve.disabled=!pendingAction||working||frame.hidden||action?.baseRevision!==board?.revision;
+          decline.disabled=!pendingAction||working;
+          actionStatus.textContent=pendingAction?(dm?'Solicitud de agarre: '+action.targetId+'. Resuélvela usando el motor y luego confirma aquí.':
+            action.uid===loaded.context.uid?'Solicitud enviada al DM.':'El DM tiene otra solicitud pendiente.'):
+            action?.status==='applied'?'El DM confirmó el agarre; el resultado está en el encuentro.':
+            action?.status==='not-applied'?'El DM cerró la solicitud sin aplicar un agarre.':'Sin solicitudes pendientes.';
+        };
+        if(actionsEnabled){
+          const error=document.createElement('p');error.setAttribute('role','status');
+          actionPanel.append(actionStatus,...(dm?[resolve,decline]:[target,send]),error);
+          shared.append(actionPanel);
+          stopGrapple=store.watchGrapple(campaignId,loaded.context,loaded.session,value=>{
+            if(!current()||invalidated)return;action=value;actionsKnown=true;syncButton();
+          },()=>close(P.closed));
+          const runAction=async(fn)=>{
+            if(working||!current()||invalidated)return;
+            working=true;error.textContent='';syncButton();
+            try{await fn();}catch(e){if(current()&&!invalidated)error.textContent=e.message==='DND_ACTION_RESULT'?
+              'El motor debe mostrar agarrada a la criatura solicitada antes de confirmar.':
+              'No se aplicó: revisa la versión del encuentro y si la sala sigue abierta.';}
+            finally{working=false;if(current()&&!invalidated)syncButton();}
+          };
+          send.onclick=()=>{if(!dm&&!send.disabled){const id=target.value,rev=board.revision;
+            return runAction(()=>store.submitGrapple(campaignId,loaded.context,loaded.session,rev,id));}};
+          resolve.onclick=()=>{if(dm&&!resolve.disabled){const state=capture(),id=action.requestId;
+            if(!state){error.textContent='Abre el mapa y resuelve primero el agarre en el motor.';return;}
+            if(!window.confirm('¿Compartir el resultado del agarre con la sala de ensayo?'))return;
+            return runAction(()=>store.resolveGrapple(campaignId,loaded.context,loaded.session,id,state));}};
+          decline.onclick=()=>{if(dm&&!decline.disabled){const id=action.requestId;
+            return runAction(()=>store.resolveGrapple(campaignId,loaded.context,loaded.session,id));}};
+        }
         stopEncounter=store.watchEncounter(campaignId,loaded.context,loaded.session,result=>{
           if(!current()||invalidated)return;
-          known=true;revision=Math.max(revision,result?.revision??0);syncButton();
+          known=true;board=result;revision=Math.max(revision,result?.revision??0);syncButton();
           if(!result)return;
           const {state}=result;
           const ft=n=>Math.round(n/.3048*10)/10;
@@ -70,8 +120,7 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
         },()=>close(P.closed));
         share.onclick=async()=>{
           if(!dm||!current()||invalidated||share.disabled)return;
-          let state;
-          try{state=projectEncounter(frame.contentDocument?.getElementById('play3dFrame')?.contentWindow?.ForestHorrorGame?.gameState?.dnd);}catch{}
+          const state=capture();
           if(!state){shareStatus.textContent='Abre una partida D&D y deja que el mapa termine de cargar.';return;}
           if(!window.confirm('¿Compartir posición, PG y condiciones de todas las criaturas del mapa de ensayo con la sala?'))return;
           pending=true;syncButton();

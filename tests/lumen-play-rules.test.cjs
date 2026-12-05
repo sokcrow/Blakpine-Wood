@@ -151,10 +151,18 @@ test('Dos clientes D&D: el invitado observa el agarre de Taberna publicado por e
   const seen1=recv(pc.context,s,1);
   assert.equal(await dm.publishEncounter(cid,host.context,s,0,projectEncounter(before)),1);
   assert.equal((await seen1).state.creatures[0].grappled,false);
+  const declined=await guest.submitGrapple(cid,pc.context,s,1,'enemy');
+  assert.equal(await dm.resolveGrapple(cid,host.context,s,declined),'not-applied');
+  assert.equal((await recv(pc.context,s,1)).state.creatures[0].grappled,false);
+  const request=await guest.submitGrapple(cid,pc.context,s,1,'enemy');
+  await assert.rejects(()=>guest.submitGrapple(cid,pc.context,s,1,'enemy'),/DND_ACTION_PENDING/);
+  await assert.rejects(()=>guest.resolveGrapple(cid,pc.context,s,request),/PLAY_ACCESS/);
+  await assert.rejects(()=>dm.resolveGrapple(cid,host.context,s,request,projectEncounter(before)),/DND_ACTION_RESULT/);
   before.creatureTurns.tavernTarget='enemy';
   const dice=[.9,.15],after=M.attempt(before,{targetId:'enemy',position,mode:'bonus',freeHand:true,opponentSkill:'athletics',random:()=>dice.shift()});
   const state=projectEncounter(after),seen2=recv(pc.context,s,2);
-  assert.equal(await dm.publishEncounter(cid,host.context,s,1,state),2);
+  assert.equal(await dm.resolveGrapple(cid,host.context,s,request,state),'applied');
+  assert.equal(await dm.resolveGrapple(cid,host.context,s,request,state),'applied');
   assert.deepEqual((await seen2).state,state);assert.equal(state.creatures[0].grappled,true);
   assert.equal(await dm.publishEncounter(cid,host.context,s,1,state),2);
   await assert.rejects(()=>dm.publishEncounter(cid,host.context,s,2,projectEncounter(before)),/DND_ENCOUNTER_STALE/);
@@ -164,5 +172,6 @@ test('Dos clientes D&D: el invitado observa el agarre de Taberna publicado por e
   await assertFails(sdk.updateDoc(path(invite),{revision:3,engineRevision:999,updatedAt:sdk.serverTimestamp()}));
   await sdk.updateDoc(ref(owner,'lobby','current'),{status:'closed',updatedAt:sdk.serverTimestamp()});
   await assertFails(sdk.getDocFromServer(path(invite)));await assertFails(sdk.getDocFromServer(path(owner)));
+  await assertFails(sdk.getDocFromServer(ref(invite,'dndEncounter',s.roomId+'_'+s.releaseId,'requests','current')));
  }finally{await env.cleanup();}
 });

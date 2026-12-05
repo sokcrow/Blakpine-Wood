@@ -8,7 +8,7 @@ const releaseId='11111111-1111-4111-a111-111111111111';
  const {nextEncounter,decodeEncounter}=await import('../portal/dnd-encounter.js');
  const browser=await chromium.launch({executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,
   args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
- let stored=null;const pages=[];
+ let stored=null,requested=null;const pages=[];
  const room=async(uid,mobile=false)=>{
   const c=await browser.newContext({viewport:mobile?{width:844,height:390}:{width:1280,height:720},hasTouch:mobile}),page=await c.newPage();
   await page.route('**/*',r=>{
@@ -23,6 +23,22 @@ const releaseId='11111111-1111-4111-a111-111111111111';
    const random=Math.random;Math.random=()=>window.testSceneDice?.length?window.testSceneDice.shift():random();
   });
   await page.exposeFunction('fixtureRead',()=>stored&&decodeEncounter(stored));
+  await page.exposeFunction('fixtureReadRequest',()=>requested);
+  const distribute=()=>Promise.all(pages.map(p=>p.evaluate(v=>window.receiveAction?.(v),requested)));
+  await page.exposeFunction('fixtureSubmit',async(rev,targetId)=>{
+   assert.equal(uid,'player');assert.equal(stored.revision,rev);assert.equal(requested,null);
+   requested={requestId:'test',uid,targetId,baseRevision:rev,status:'pending'};await distribute();
+  });
+  await page.exposeFunction('fixtureResolve',async(id,state)=>{
+   assert.equal(uid,'dm');assert.equal(requested.requestId,id);
+   assert.equal(requested.status,'pending');
+   assert.ok(state.creatures.some(x=>x.id===requested.targetId&&x.grappled));
+   stored=nextEncounter(stored,requested.baseRevision,state);
+   const decoded=decodeEncounter(stored);
+   requested={...requested,status:'applied'};
+   await Promise.all(pages.map(p=>p.evaluate(v=>window.receiveEncounter?.(v),decoded)));
+   await distribute();
+  });
   await page.exposeFunction('fixturePublish',async(rev,state)=>{
    assert.equal(uid,'dm');stored=nextEncounter(stored,rev,state)||stored;
    const decoded=decodeEncounter(stored);
@@ -38,7 +54,10 @@ const releaseId='11111111-1111-4111-a111-111111111111';
    await mountGameRoom({element:document.querySelector('main'),campaignId:'a'.repeat(20),
     store:{load:async(_cid,validate)=>{validate(map);return loaded;},watch:(_cid,_ctx,_s,close)=>{window.closeFixtureRoom=close;return ()=>{};},
      watchEncounter:(_cid,_ctx,_s,receive)=>{window.receiveEncounter=receive;void window.fixtureRead().then(receive);return ()=>{window.receiveEncounter=null;};},
-     publishEncounter:(_cid,_ctx,_s,rev,state)=>window.fixturePublish(rev,state)}});
+     publishEncounter:(_cid,_ctx,_s,rev,state)=>window.fixturePublish(rev,state),
+     watchGrapple:(_cid,_ctx,_s,receive)=>{window.receiveAction=receive;void window.fixtureReadRequest().then(receive);return ()=>{window.receiveAction=null;};},
+     submitGrapple:(_cid,_ctx,_s,rev,target)=>window.fixtureSubmit(rev,target),
+     resolveGrapple:(_cid,_ctx,_s,id,state)=>window.fixtureResolve(id,state)}});
   },{map,uid,releaseId});
   await page.waitForFunction(()=>document.querySelector('main > button')?.disabled===false);
   return page;
@@ -81,20 +100,27 @@ const releaseId='11111111-1111-4111-a111-111111111111';
   await panel.getByLabel('Defensa de la criatura').selectOption('acrobatics');
   const roll=panel.getByRole('button',{name:'Agarrar como acción adicional'}),rolls=values=>scene.locator('body').evaluate((_,v)=>{window.testSceneDice=v;},values);
   assert.equal(await roll.isDisabled(),true);
+  const summary=host.locator('.dnd-shared-encounter summary');
+  await summary.click();
+  host.once('dialog',d=>d.accept());await host.getByRole('button',{name:'Compartir estado del encuentro'}).click();
+  await guest.getByRole('combobox',{name:'Criatura para la solicitud de agarre'}).selectOption('map-creature-1');
+  await guest.getByRole('button',{name:'Solicitar agarre de Taberna'}).tap();
+  await host.getByText(/Solicitud de agarre: map-creature-1/).waitFor();
+  await summary.click();
+  await menu();await open();
   await action.locator('select').first().selectOption('improvised-bludgeoning');
   await rolls([.8,0]);await action.getByRole('button',{name:'Atacar (F)'}).click();
   assert.equal(await roll.isDisabled(),false);
   await rolls([.75,.25]);await roll.click();
   assert.match(await panel.getByRole('status').innerText(),/La criatura queda Agarrada/);
   await host.locator('.dnd-shared-encounter summary').click();
-  host.once('dialog',d=>d.accept());await host.getByRole('button',{name:'Compartir estado del encuentro'}).click();
+  host.once('dialog',d=>d.accept());await host.getByRole('button',{name:'Confirmar agarre resuelto'}).click();
   await guest.locator('.dnd-shared-encounter pre').filter({hasText:/goblin.*Agarrado/}).waitFor();
+  await guest.getByText(/El DM confirmó el agarre/).waitFor();
   assert.match(await host.locator('.dnd-shared-encounter pre').innerText(),/goblin.*Agarrado/);
-  assert.equal(stored.revision,1);
-  host.once('dialog',d=>d.accept());await host.getByRole('button',{name:'Compartir estado del encuentro'}).click();
-  assert.equal(stored.revision,1);
+  assert.equal(stored.revision,2);
   await guest.evaluate(()=>window.closeFixtureRoom());
   assert.equal(await guest.locator('.dnd-shared-encounter').isHidden(),true);
-  console.log('Dos clientes: ataque improvisado, agarre adicional y lectura compartida; duplicado y cierre comprobados.');
+  console.log('Dos clientes: el jugador solicita, el DM ejecuta golpe y agarre en 3D y ambos observan el resultado.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

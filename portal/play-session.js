@@ -183,5 +183,56 @@ export function playStore(fs,db,currentUid) {
       onState(value);
     },onInvalid);
   }
-  return {access,publish,load,watch,publishEncounter,watchEncounter};
+  const actionRef=(cid,session)=>ref(cid,'dndEncounter',session.roomId+'_'+session.releaseId,'requests','current');
+  async function actionContext(cid,context,session,wantsOwner){
+    encounterRef(cid,session);
+    const c=await access(cid,context.uid);
+    if(c.rulesetId!=='dnd'||(c.uid===c.ownerUid)!==wantsOwner)throw Error('PLAY_ACCESS');
+    return c;
+  }
+  async function submitGrapple(cid,context,session,expectedRevision,targetId){
+    const c=await actionContext(cid,context,session,false),r=actionRef(cid,session);
+    const requestId=crypto.randomUUID();
+    return fs.runTransaction(db,async tx=>{
+      if(currentUid()!==c.uid)throw Error('PLAY_ACCESS');
+      const board=await tx.get(encounterRef(cid,session)),previous=await tx.get(r);
+      const v=board.exists()&&decodeEncounter(board.data()),old=previous.data();
+      if(!v||v.revision!==expectedRevision||v.state.turn!=='player'||
+         !v.state.creatures.some(x=>x.id===targetId&&x.hp>0&&!x.grappled))throw Error('DND_ENCOUNTER_STALE');
+      if(old?.status==='pending')throw Error('DND_ACTION_PENDING');
+      tx.set(r,{requestId,uid:c.uid,targetId,baseRevision:expectedRevision,status:'pending',updatedAt:fs.serverTimestamp()});
+      return requestId;
+    });
+  }
+  async function resolveGrapple(cid,context,session,requestId,state=null){
+    const c=await actionContext(cid,context,session,true),r=actionRef(cid,session),e=encounterRef(cid,session);
+    return fs.runTransaction(db,async tx=>{
+      if(currentUid()!==c.uid)throw Error('PLAY_ACCESS');
+      const old=(await tx.get(r)).data();
+      if(!old||old.requestId!==requestId)throw Error('DND_ENCOUNTER_STALE');
+      if(old.status!=='pending')return old.status;
+      if(state===null){tx.set(r,{...old,status:'not-applied',updatedAt:fs.serverTimestamp()});return 'not-applied';}
+      const doc=(await tx.get(e)).data(),before=decodeEncounter(doc);
+      if(!before||before.revision!==old.baseRevision||!before.state.creatures.some(x=>x.id===old.targetId&&!x.grappled)||
+         !state.creatures?.some(x=>x.id===old.targetId&&x.grappled))throw Error('DND_ACTION_RESULT');
+      const next=nextEncounter(doc,old.baseRevision,state);
+      if(!next)throw Error('DND_ACTION_RESULT');
+      tx.set(e,{...next,roomId:session.roomId,releaseId:session.releaseId,updatedAt:fs.serverTimestamp()});
+      tx.set(r,{...old,status:'applied',updatedAt:fs.serverTimestamp()});
+      return 'applied';
+    });
+  }
+  function watchGrapple(cid,context,session,onState,onInvalid){
+    encounterRef(cid,session);
+    if(context.rulesetId!=='dnd')throw Error('PLAY_ACCESS');
+    let seen=false;
+    return fs.onSnapshot(actionRef(cid,session),{includeMetadataChanges:true},snap=>{
+      if(currentUid()!==context.uid){onInvalid();return;}
+      if(snap.metadata?.hasPendingWrites)return;
+      if(snap.metadata?.fromCache){if(seen)onInvalid();return;}
+      seen=true;
+      onState(snap.exists()?snap.data():null);
+    },onInvalid);
+  }
+  return {access,publish,load,watch,publishEncounter,watchEncounter,submitGrapple,resolveGrapple,watchGrapple};
 }

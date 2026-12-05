@@ -240,6 +240,40 @@ service cloud.firestore {
         allow update: if owner(cid) && currentDndRoom() && validEncounterDoc(request.resource.data) &&
           request.resource.data.revision == resource.data.revision + 1 &&
           request.resource.data.engineRevision > resource.data.engineRevision;
+        match /requests/{slot} {
+          function boardPath() {
+            return /databases/$(database)/documents/campaigns/$(cid)/dndEncounter/$(id);
+          }
+          function canSeeSlot() {
+            return slot == 'current' && currentDndRoom() && releaseReader(cid,get(playPath(cid)).data.releaseId);
+          }
+          function hasRequestShape(data) {
+            return data.keys().hasAll(['requestId','uid','targetId','baseRevision','status','updatedAt']) &&
+              data.keys().hasOnly(['requestId','uid','targetId','baseRevision','status','updatedAt']) &&
+              data.requestId is string && data.requestId.matches('^[a-f0-9-]{36}$') &&
+              data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+              data.targetId is string && data.targetId.matches('^[A-Za-z0-9-]{1,80}$') &&
+              data.baseRevision is int && data.baseRevision > 0 &&
+              data.updatedAt == request.time;
+          }
+          function guestRequest(data) {
+            return !owner(cid) && data.uid == request.auth.uid && data.status == 'pending' &&
+              data.baseRevision == get(boardPath()).data.revision;
+          }
+          allow get: if canSeeSlot();
+          allow list, delete: if false;
+          allow create: if canSeeSlot() && hasRequestShape(request.resource.data) && guestRequest(request.resource.data);
+          allow update: if canSeeSlot() && hasRequestShape(request.resource.data) && (
+            (resource.data.status != 'pending' && guestRequest(request.resource.data) &&
+              request.resource.data.requestId != resource.data.requestId) ||
+            (owner(cid) && resource.data.status == 'pending' &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt']) &&
+              (request.resource.data.status == 'not-applied' ||
+                (request.resource.data.status == 'applied' &&
+                  get(boardPath()).data.revision == resource.data.baseRevision &&
+                  getAfter(boardPath()).data.revision == resource.data.baseRevision + 1)))
+          );
+        }
       }
       // Sala de inscripción. No concede control del motor ni representa presencia.
       match /lobby/{docId} {

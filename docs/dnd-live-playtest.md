@@ -22,3 +22,12 @@ En el ensayo, el DM ejecuta la acción en el motor D&D 3D. Abre **Encuentro comp
 El estado pertenece a una combinación de versión del mapa y sala. Repetir exactamente el mismo resultado no crea otra revisión. Una copia antigua no puede reemplazar una más reciente; el invitado sólo lee. Al cerrar la sala se retira el acceso al estado incluso si se intenta reabrir la vista. Esta sincronización sólo llega al panel; todavía no mueve miniaturas en la escena del invitado ni permite que el invitado ejecute una dote desde su cliente.
 
 Prueba del navegador: `node tests/lumen-dnd-encounter-browser.cjs http://127.0.0.1:8965/`. Ejecuta un golpe improvisado y el agarre de acción adicional de **Luchador de taberna** desde el motor real, publica la lectura y la muestra al invitado en otro contexto de Chromium. El transporte del escenario de navegador es simulado. Con Firestore Emulator, la otra prueba pasa el resultado del motor entre dos identidades del SDK y comprueba reapertura, duplicados, publicación anterior y cierre. Ninguna de las dos sustituye la prueba con dos cuentas en un entorno autorizado.
+
+## Primera acción solicitada por el jugador
+
+1. El DM coloca una criatura y abre Rondas en el mapa de ensayo. Comparte el estado inicial desde el panel.
+2. El jugador elige una criatura visible en ese panel y pulsa **Solicitar agarre de Taberna**. Es una petición al DM, no una tirada ni una acción ya gastada. Sólo hay una solicitud pendiente por sala.
+3. El DM usa la ficha de ensayo con Luchador de taberna, resuelve el golpe y el agarre de acción adicional en el motor, y pulsa **Confirmar agarre resuelto**. Si no se aplica, puede cerrar la solicitud sin alterar el encuentro.
+4. Ambos clientes ven el resultado confirmado. El DM no puede confirmar si el motor no muestra agarrado al blanco solicitado o si el estado compartido ya cambió. El reintento de una confirmación no duplica la revisión.
+
+La prueba de navegador usa la interfaz real y un transporte simulado. La prueba de Firestore Emulator usa dos identidades y valida tanto la transacción de confirmación como el rechazo de otra solicitud pendiente y de una confirmación hecha por el invitado. Esto no mueve piezas en el cliente del jugador, no permite otras acciones todavía y no está desplegado.
