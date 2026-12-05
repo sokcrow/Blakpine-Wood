@@ -107,6 +107,19 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    assert.equal((await dnd()).dnd.creatureTurns.order[(await dnd()).dnd.creatureTurns.at],'map-creature-1');
    await open(mounted);await click(button('Correr con la montura'));
    assert.equal((await dnd()).dnd.creatureTurns.mountDash,true);
+   // El goblin empieza a 5 ft a la derecha. Ir hacia arriba sale del alcance justo en el borde.
+   const departureStart=events.length,departureHorse=(await dnd()).dnd.actors['map-creature-1'].hp;
+   dialogQueue.push(true,false,true); // oportunidad, destinar a la montura, desviar al jinete
+   await rolls([.9,0]);
+   await click(button('Mover la montura y al jinete'));await pick('Elegir destino de la montura','arriba');
+   n=await dnd();assertTogether(n);
+   assert.match(events[departureStart]||'',/ataque de oportunidad/i,'una salida lateral desde el borde debe provocar');
+   assert.equal(n.dnd.lastEncounterAction?.targetId,'player');
+   assert.equal(n.dnd.actors['map-creature-1'].hp,departureHorse);
+   assert.ok(n.dnd.creatureTurns.reactionsUsed.includes('map-creature-2'));
+   assert.ok(!n.dnd.creatureTurns.reactionsUsed.includes('player'));
+   await click(button('Mover la montura y al jinete'));await pick('Elegir destino de la montura','abajo');
+
    await click(pass);await open(panel);
    await panel.getByLabel('Ataque de la criatura del turno',{exact:true}).selectOption('action-0');
    await panel.getByLabel('Blanco del ataque de criatura',{exact:true}).selectOption('map-creature-1');
