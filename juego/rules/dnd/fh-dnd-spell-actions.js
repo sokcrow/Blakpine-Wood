@@ -207,21 +207,50 @@
   return Object.entries(K?.weapons||{}).filter(([id,w])=>!w.noDamage&&
    (w.range<=10&&!w.ranged||maybeRanged&&Object.hasOwn(A.pactFormsRanged,id))).map(([id])=>id);
  }
- function manifestPactWeapon(state,{form,confirmed=false}={}){
+ function pactProfile(p,form){
   const A=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):globalThis.FHDndArms;
   const K=typeof module==='object'&&module.exports?require('./fh-dnd-starting-equipment.js'):globalThis.FHDndStartingEquipment;
-  const p=state.player,t=state.creatureTurns,id=A.conjuredPactId,h=A.held(p).map(x=>x===id?null:x);
-  if(p.classId!=='warlock'||p.features?.class?.choices?.pact!=='blade'||!heldConcentration(p)||!p.inventory||confirmed!==true||
-   !pactForms(p).includes(form))fail('DND_INVOCATION_BLADE');
-  if(t&&(!t.active||t.order[t.at]!=='player'||t.actionsUsed?.includes('player')||t.surprised?.includes('player')||
-   B.hasWarlockEffect(p,'slow')&&t.bonusActionsUsed?.includes('player')))fail('DND_SPELL_UNAVAILABLE');
-  const def=K.weapons[form],r=Object.hasOwn(A.pactFormsRanged,form),shield=p.features?.creation?.input?.shield===true;
-  const two=def.twoHanded===true||form==='lance'&&!p.mountedOn;
-  if(h.every(Boolean)||shield&&h[0]||two&&(shield||h.some(Boolean))||p.attacks.some(w=>h.includes(w.id)&&(w.twoHanded||w.id==='lance'&&!p.mountedOn)))fail('DND_INVOCATION_BLADE');
-  const n=copy(state),a=n.player,weapon={id,pactForm:form,name:'Arma del Pacto · '+(globalThis.FH_DND_TEXT?.weaponNames?.[form]||form),
+  if(p.classId!=='warlock'||p.level<3||p.features?.class?.choices?.pact!=='blade'||!pactForms(p).includes(form))return null;
+  const def=K.weapons[form],r=Object.hasOwn(A.pactFormsRanged,form);
+  return {id:A.conjuredPactId,pactForm:form,name:'Arma del Pacto · '+(globalThis.FH_DND_TEXT?.weaponNames?.[form]||form),
    ability:def.ability==='finesse'?'str':def.ability,finesse:def.ability==='finesse',damageCount:def.count||1,damageDie:def.die,
    damageType:def.type,rangeFt:def.range,...(r?{longRangeFt:A.pactFormsRanged[form]}:{}),ranged:r,
-   twoHanded:two,heavy:def.heavy===true,light:def.light===true,proficient:true,magical:true};
+   twoHanded:def.twoHanded===true||form==='lance'&&!p.mountedOn,heavy:def.heavy===true,light:def.light===true,proficient:true,magical:true};
+ }
+ // Rehidrata una manifestación válida sin ejecutar otra acción ni confiar en estadísticas guardadas.
+ function restorePactWeapon(previous,p){
+  const A=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):globalThis.FHDndArms,id=A.conjuredPactId;
+  if(!p.inventory)return;
+  const saved=previous.attacks?.find(w=>w.id===id);
+  const rows=previous.inventory?.items?.filter(x=>x.id===id);
+  const weapon=rows?.length===1&&rows[0].quantity===1&&rows[0].sources?.includes('pact')?pactProfile(p,saved?.pactForm):null;
+  p.inventory.items=p.inventory.items.filter(x=>x.id!==id);
+  p.attacks=p.attacks.filter(w=>w.id!==id);
+  if(weapon){
+   p.attacks.push(weapon);p.inventory.items.push({id,quantity:1,sources:['pact']});
+   if(Array.isArray(previous.hands)&&previous.hands.includes(id)){
+    const available=w=>p.attacks.some(x=>x.id===w)&&p.inventory.items.some(x=>x.id===w&&x.quantity>0);
+    const h=previous.hands.map(w=>available(w)?w:null);
+    const fallback=A.held(p);
+    p.hands=h;
+    if(!A.held(p).includes(id))p.hands=fallback;
+   }
+   if(previous.activeAttackId===id&&A.held(p).includes(id))p.activeAttackId=id;
+  }
+  const bound=previous.pactWeaponId,pact=p.classId==='warlock'&&p.level>=3&&p.features?.class?.choices?.pact==='blade';
+  const w=p.attacks.find(x=>x.id===bound),owns=p.inventory.items.some(x=>x.id===bound&&x.quantity>0);
+  if(pact&&owns&&w&&!w.natural&&!w.improvised&&(bound===id||!S.rangedAttack(w)||knowsInvocation(p,'improved-pact-weapon')))
+   p.pactWeaponId=bound;
+ }
+ function manifestPactWeapon(state,{form,confirmed=false}={}){
+  const A=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):globalThis.FHDndArms;
+  const p=state.player,t=state.creatureTurns,id=A.conjuredPactId,h=A.held(p).map(x=>x===id?null:x),weapon=pactProfile(p,form);
+  if(!weapon||!heldConcentration(p)||!p.inventory||confirmed!==true)fail('DND_INVOCATION_BLADE');
+  if(t&&(!t.active||t.order[t.at]!=='player'||t.actionsUsed?.includes('player')||t.surprised?.includes('player')||
+   B.hasWarlockEffect(p,'slow')&&t.bonusActionsUsed?.includes('player')))fail('DND_SPELL_UNAVAILABLE');
+  const shield=p.features?.creation?.input?.shield===true;
+  if(h.every(Boolean)||shield&&h[0]||weapon.twoHanded&&(shield||h.some(Boolean))||p.attacks.some(w=>h.includes(w.id)&&(w.twoHanded||w.id==='lance'&&!p.mountedOn)))fail('DND_INVOCATION_BLADE');
+  const n=copy(state),a=n.player;
   a.attacks=[...a.attacks.filter(w=>w.id!==id),weapon];
   a.inventory.items=[...a.inventory.items.filter(i=>i.id!==id),{id,quantity:1,sources:['pact']}];
   h[h[0]===null?0:1]=id;a.hands=h;a.activeAttackId=id;a.pactWeaponId=id;
@@ -1264,5 +1293,5 @@
   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,ritual:request.ritual===true,...(request.ritual?{ritualMinutes:10+(spell.casting_time==='1 action'?.1:(Number(/^(\d+)/.exec(spell.casting_time)?.[1])||0)*(spell.casting_time.includes('hour')?60:1))}:{}),castingTime:reacts||tableReaction?'reaction':castingTime,
    ...(initiate(grant)?{origin:grant.origin,castResource:resource?.key||null}:{}),...(focus?{focusTool:focus}:weaponFocus?{pactFocus:true}:{}),...(flamesRerolls?{flamesRerolls}:{}),...(request.ignite===true?{ignited:true}:{}),...(completing?{completedDelay:true}:{}),...(metamagic||poweredDice||seekingUsed?{metamagic,metamagicCost:(completing?0:reserved)+(poweredDice?1:0)+(seekingUsed?2:0),poweredDice,seekingUsed,...(transmuted?{transmuted:{from,to}}:{})}:{})};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
- return Object.freeze({assignTalisman,bondTalisman,rebukeTalisman,protectorsPage,editProtector,scribePage,editScribe,sendScribe,replyScribe,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
+ return Object.freeze({assignTalisman,bondTalisman,rebukeTalisman,protectorsPage,editProtector,scribePage,editScribe,sendScribe,replyScribe,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,restorePactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
 });
