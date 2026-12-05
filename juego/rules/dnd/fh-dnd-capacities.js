@@ -9,6 +9,7 @@
   if(f.race?.breath)add('race:breath','breath-weapon',f.race.breath);
   if(f.race?.feyStep)add('race:fey-step','fey-step',f.race.feyStep);
   if(f.race?.traits?.includes('raven-queen-blessing'))add('race:raven-queen-blessing','raven-queen-blessing',{uses:1,recovery:'long-rest'});
+  if(f.background?.featResource){const r=f.background.featResource;add('background:'+r.id,r.id,{...r,uses:r.uses==='proficiency'?2+Math.floor((character.level-1)/4):r.uses});}
   for(const feat of f.feats||[])if(feat.resource)add('feat:'+feat.id,feat.id,feat.resource);
   if(character.classId==='warlock'&&character.level>=5&&f.class?.choices?.invocations?.includes('sign-of-ill-omen'))add('invocation:sign-of-ill-omen','bestow-curse',{uses:1,recovery:'long-rest'});
   if(character.classId==='warlock'&&character.level>=5)for(const id of ['cloak-of-flies','tomb-of-levistus'])

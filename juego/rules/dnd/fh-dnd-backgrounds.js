@@ -1305,8 +1305,8 @@
    "ray-of-frost"
   ],
   "spellClasses": [
-   "druid",
-   "wizard"
+   "bard",
+   "sorcerer"
   ]
  },
  "quandrix-student": {
@@ -1725,14 +1725,14 @@
  }
  function toolCategory(id){return toolGroups.gaming.includes(id)?'gaming':toolGroups.instrument.includes(id)?'instrument':id;}
  function languageOptions(bg,index,known,languages){const allowed=bg.languageChoices?.[index];if(!allowed||bg.fixedLanguageFallback&&allowed.every(id=>known.includes(id)))return languages;return languages.filter(id=>allowed.includes(id));}
- const houses=freeze({"cannith":[["alchemists","tinkers"],[]],"deneith":[["vehicles-land"],["gaming"]],"ghallanda":[["brewers","cooks"],[]],"jorasco":[["alchemists","herbalism"],[]],"kundarak":[["tinkers","thieves"],[]],"lyrandar":[["vehicles-water","vehicles-air","navigators"],[]],"medani":[["thieves","disguise"],[]],"phiarlan":[["disguise"],["instrument"]],"sivis":[["calligraphers","forgery"],[]],"tharashk":[["thieves"],["gaming"]],"thuranni":[["poisoners"],["instrument"]],"vadalis":[["vehicles-land","herbalism"],[]]});
+ const houses=freeze({"cannith":[["alchemists","tinkers"],[]],"deneith":[["vehicles-land"],["gaming"]],"ghallanda":[["brewers","cooks"],[]],"jorasco":[["alchemists","herbalism"],[]],"kundarak":[["tinkers","thieves"],[]],"lyrandar":[["vehicles-water","vehicles-air","navigators"],[]],"orien":[["vehicles-land","navigators"],[]],"medani":[["thieves","disguise"],[]],"phiarlan":[["disguise"],["instrument"]],"sivis":[["calligraphers","forgery"],[]],"tharashk":[["thieves"],["gaming"]],"thuranni":[["poisoners"],["instrument"]],"vadalis":[["vehicles-land","herbalism"],[]]});
  function configure(bg,choices={}){
   if(bg.houseChoice&&houses[choices.house]){const [tools,toolSlots]=houses[choices.house];return {...bg,tools:[...tools],toolSlots:[...toolSlots]};}
   if(bg.featOptions&&bg.featOptions.includes(choices.featSelection?.id))return {...bg,feat:choices.featSelection.id};
   if(bg.trainingChoice&&choices.trainingMode==='language')return {...bg,toolSlots:[],languageCount:2};
   return bg;
  }
- const moons=freeze({"nuitari":["dissonant-whispers","false-life","hex","ray-of-sickness"],"lunitari":["color-spray","disguise-self","feather-fall","longstrider"],"solinari":["comprehend-languages","detect-evil-and-good","protection-from-evil-and-good","shield"]}),planes=freeze({"chaotic":["poison","minor-illusion"],"evil":["necrotic","chill-touch"],"good":["radiant","sacred-flame"],"lawful":["force","guidance"],"outlands":["psychic","mage-hand"]}),runes=freeze(["armor-of-agathys","burning-hands","comprehend-languages","detect-magic","disguise-self","entangle","fog-cloud","goodberry","jump","longstrider","sanctuary","speak-with-animals","thunderwave"]);
+ const moons=freeze({"nuitari":["dissonant-whispers","false-life","hex","ray-of-sickness"],"lunitari":["color-spray","disguise-self","feather-fall","longstrider"],"solinari":["comprehend-languages","detect-evil-and-good","protection-from-evil-and-good","shield"]}),planes=freeze({"chaotic":["poison","minor-illusion"],"evil":["necrotic","chill-touch"],"good":["radiant","sacred-flame"],"lawful":["force","guidance"],"outlands":["psychic","mage-hand"]}),runes=freeze(["armor-of-agathys","burning-hands","inflict-wounds","chromatic-orb","command","disguise-self","entangle","fog-cloud","goodberry","longstrider","sanctuary","speak-with-animals","thunderwave"]);
  function resolveSpecial(bg,choices,spells={}){
   const c=choices.featChoices||{},mode=bg.featMode,ability=c.ability;
   const spell=(id,l,uses=l?1:null)=>({id,spellLevel:l,ability,uses,recovery:uses?'long-rest':null,slotCasting:true,resolution:'dm'});
@@ -1741,13 +1741,14 @@
   if(mode==='college'){const allowed=Object.values(spells).filter(s=>s.level===1&&s.classes.some(k=>bg.spellClasses.includes(k))).map(s=>s.id);if(!list(c.cantrips,2,bg.cantripChoices)||!allowed.includes(c.spell))fail('DND_BACKGROUND_FEAT_INVALID');bg.spells=[...c.cantrips.map(id=>spell(id,0)),spell(c.spell,1)];}
   if(mode==='moon'){const allowed=Object.values(spells).filter(s=>s.level===0&&s.classes.includes('wizard')).map(s=>s.id);if(!moons[c.moon]||!list(c.spells,2,moons[c.moon])||!allowed.includes(c.cantrip))fail('DND_BACKGROUND_FEAT_INVALID');bg.spells=[spell(c.cantrip,0),...c.spells.map(id=>spell(id,1))];}
   if(mode==='plane'){if(!planes[c.plane])fail('DND_BACKGROUND_FEAT_INVALID');const [resistance,id]=planes[c.plane];bg.resistances=[resistance];bg.spells=[{...spell(id,0),ignoreMaterial:true}];}
-  if(mode==='rune'){if(!runes.includes(c.rune))fail('DND_BACKGROUND_FEAT_INVALID');bg.spells=[spell('comprehend-languages',1,null),spell(c.rune,1)];}
+  if(mode==='rune'){if(!runes.includes(c.rune))fail('DND_BACKGROUND_FEAT_INVALID');bg.spells=[spell('comprehend-languages',1),{...spell(c.rune,1),ignoreMaterial:true,rune:true}];}
   if(mode==='giant'){if(!['cloud','fire','frost','hill','stone','storm'].includes(c.giant))fail('DND_BACKGROUND_FEAT_INVALID');bg.featResource={id:'strike-of-the-giants',kind:c.giant,uses:'proficiency',recovery:'long-rest'};}
   if(mode==='squire')bg.featResource={id:'squire-of-solamnia',mountCostFt:5,uses:'proficiency',recovery:'long-rest',extraDamage:'1d8'};
   bg.featChoices=c;
  }
  function resolve(input,{knownLanguages=[],knownTools=[],languages=[],spells={}}={}){
   const choices=input.backgroundChoices||{},value=configure(options(input.backgroundId),choices),selectedTools=choices.tools||[],selectedLanguages=choices.languages||[];
+  if(value.coverChoice&&!Object.keys(expanded).some(id=>id===choices.cover&&expanded[id].source==='ravnica'&&id!=='dimir-operative'))fail('DND_BACKGROUND_COVER_INVALID');
   if(value.houseChoice&&!houses[choices.house])fail('DND_BACKGROUND_HOUSE_INVALID');
   if(value.trainingChoice&&!['tool','language'].includes(choices.trainingMode))fail('DND_BACKGROUND_TOOLS_INVALID');
   if(!Array.isArray(selectedTools)||selectedTools.length!==value.toolSlots.length||new Set(selectedTools).size!==selectedTools.length||!selectedTools.every((id,i)=>toolOptions(value,i).includes(id)&&!knownTools.includes(id)&&!value.tools.includes(id)))fail('DND_BACKGROUND_TOOLS_INVALID');
@@ -1765,6 +1766,7 @@
   value.equipment=[...value.equipment,...(value.gearChoices?gear:[])].map(id=>id.startsWith('chosen-tool-')?selectedTools[Number(id.slice(12))]:id==='chosen-instrument'?selectedTools.find(t=>toolGroups.instrument.includes(t)):id==='chosen-artisan-tools'?selectedTools.find(t=>toolGroups.artisan.includes(t)):id);
   if(value.featOptions){if(!value.featOptions.includes(choices.featSelection?.id))fail('DND_BACKGROUND_FEAT_INVALID');value.feat=choices.featSelection.id;value.featSelection=choices.featSelection;}
   if(value.featMode)resolveSpecial(value,choices,spells);
+  if(value.coverChoice){const cover=options(choices.cover);const coverGear=choices.coverGear||[];if(coverGear.length!==(cover.gearChoices||[]).length||coverGear.some((id,i)=>!cover.gearChoices[i].includes(id)))fail('DND_BACKGROUND_GEAR_INVALID');const items=[...cover.equipment,...coverGear];const requires=items.some(id=>id==='chosen-instrument'||id==='chosen-artisan-tools');if(requires&&!toolOptions(cover,0).includes(choices.coverTool))fail('DND_BACKGROUND_GEAR_INVALID');value.equipment.push(...items.map(id=>id==='chosen-instrument'||id==='chosen-artisan-tools'?choices.coverTool:id));value.goldGp+=cover.goldGp;value.cover=choices.cover;}
   value.equipment=value.equipment.flatMap(id=>id==='mule-cart'?['mule','cart']:[id]);
   return value;
  }
