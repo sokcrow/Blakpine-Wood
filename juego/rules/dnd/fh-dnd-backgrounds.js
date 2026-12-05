@@ -156,14 +156,15 @@
   "toolSlots": [
    "artisan"
   ],
-  "languageCount": 2,
-  "goldGp": 15,
+  "languageCount": 1,
+  "goldGp": 5,
   "feature": "clan-crafter-feature",
   "equipment": [
    "chosen-artisan-tools",
    "chisel",
    "travelers-clothes",
-   "pouch"
+   "pouch",
+   "gem-10gp"
   ],
   "languageChoices": [
    [
@@ -349,8 +350,8 @@
   "goldGp": 20,
   "feature": "urban-bounty-hunter-feature",
   "equipment": [
-   "common-clothes",
-   "pouch"
+   "pouch",
+   "common-clothes"
   ],
   "skillChoices": 2,
   "skillAllowed": [
@@ -377,8 +378,13 @@
   "equipment": [
    "hunting-trap",
    "travelers-clothes",
-   "totem",
    "pouch"
+  ],
+  "gearChoices": [
+   [
+    "totem",
+    "tribal-tattoos"
+   ]
   ]
  },
  "waterdhavian-noble": {
@@ -423,7 +429,6 @@
   "equipment": [
    "disguise-kit",
    "fine-clothes",
-   "family-token",
    "pouch"
   ]
  },
@@ -442,7 +447,7 @@
   "feature": "failed-merchant-feature",
   "equipment": [
    "chosen-artisan-tools",
-   "merchant-ledger",
+   "merchants-scale",
    "fine-clothes",
    "pouch"
   ]
@@ -521,6 +526,12 @@
    "net",
    "travelers-clothes",
    "pouch"
+  ],
+  "gearChoices": [
+   [
+    "fishing-lure",
+    "wading-boots"
+   ]
   ]
  },
  "marine": {
@@ -732,18 +743,65 @@
    "costume",
    "pouch"
   ]
+ },
+ "guild-merchant": {
+  "source": "phb-2014",
+  "skills": [
+   "insight",
+   "persuasion"
+  ],
+  "tools": [],
+  "toolSlots": [
+   "artisan-or-navigator"
+  ],
+  "languageCount": 1,
+  "goldGp": 15,
+  "feature": "guild-membership",
+  "equipment": [
+   "guild-letter",
+   "travelers-clothes",
+   "pouch"
+  ],
+  "trainingChoice": true,
+  "gearChoices": [
+   [
+    "mule-cart",
+    "alchemists",
+    "brewers",
+    "calligraphers",
+    "carpenters",
+    "cartographers",
+    "cobblers",
+    "cooks",
+    "glassblowers",
+    "jewelers",
+    "leatherworkers",
+    "masons",
+    "painters",
+    "potters",
+    "smiths",
+    "tinkers",
+    "weavers",
+    "woodcarvers"
+   ]
+  ]
  }
 });
  const all=freeze({...catalog,...S.backgrounds,...expanded});
  function options(id){const found=own(all,id);if(!found)fail('DND_BACKGROUND_UNKNOWN');return {...copy(found),id,edition:'2014',source:found.source||'phb-2014',featureResolution:'dm',equipmentDelivery:'sheet-only'};}
  function toolOptions(bg,index){const slot=bg.toolSlots[index],groups=toolGroups;
-  const choices={'instrument-or-gaming':[...groups.instrument,...groups.gaming],'artisan-or-instrument':[...groups.artisan,...groups.instrument],bounty:[...groups.gaming,...groups.instrument,'thieves'],'cartographer-or-navigator':['cartographers','navigators'],'disguise-or-instrument':['disguise',...groups.instrument]};
+  const choices={'instrument-or-gaming':[...groups.instrument,...groups.gaming],'artisan-or-instrument':[...groups.artisan,...groups.instrument],bounty:[...groups.gaming,...groups.instrument,'thieves'],'cartographer-or-navigator':['cartographers','navigators'],'artisan-or-navigator':[...groups.artisan,'navigators'],'disguise-or-instrument':['disguise',...groups.instrument]};
   return groups[slot]||choices[slot]||[];
  }
  function toolCategory(id){return toolGroups.gaming.includes(id)?'gaming':toolGroups.instrument.includes(id)?'instrument':id;}
  function languageOptions(bg,index,known,languages){const allowed=bg.languageChoices?.[index];if(!allowed||bg.fixedLanguageFallback&&allowed.every(id=>known.includes(id)))return languages;return languages.filter(id=>allowed.includes(id));}
+ function configure(bg,choices={}){
+  if(bg.trainingChoice&&choices.trainingMode==='language')return {...bg,toolSlots:[],languageCount:2};
+  return bg;
+ }
  function resolve(input,{knownLanguages=[],knownTools=[],languages=[]}={}){
-  const value=options(input.backgroundId),choices=input.backgroundChoices||{},selectedTools=choices.tools||[],selectedLanguages=choices.languages||[];
+  const choices=input.backgroundChoices||{},value=configure(options(input.backgroundId),choices),selectedTools=choices.tools||[],selectedLanguages=choices.languages||[];
+  if(value.trainingChoice&&!['tool','language'].includes(choices.trainingMode))fail('DND_BACKGROUND_TOOLS_INVALID');
   if(!Array.isArray(selectedTools)||selectedTools.length!==value.toolSlots.length||new Set(selectedTools).size!==selectedTools.length||!selectedTools.every((id,i)=>toolOptions(value,i).includes(id)&&!knownTools.includes(id)&&!value.tools.includes(id)))fail('DND_BACKGROUND_TOOLS_INVALID');
   if(value.distinctToolGroups&&new Set(selectedTools.map(toolCategory)).size!==selectedTools.length)fail('DND_BACKGROUND_TOOLS_INVALID');
   if(!Array.isArray(selectedLanguages)||selectedLanguages.length!==value.languageCount||new Set(selectedLanguages).size!==selectedLanguages.length||!selectedLanguages.every((id,i)=>languageOptions(value,i,knownLanguages,languages).includes(id)&&!knownLanguages.includes(id)))fail('DND_BACKGROUND_LANGUAGES_INVALID');
@@ -757,7 +815,8 @@
   value.tools=[...value.tools,...selectedTools];value.languages=[...selectedLanguages];
   const gear=choices.gear||[];if(value.gearChoices&&(!Array.isArray(gear)||gear.length!==value.gearChoices.length||!gear.every((id,i)=>value.gearChoices[i].includes(id))))fail('DND_BACKGROUND_GEAR_INVALID');
   value.equipment=[...value.equipment,...(value.gearChoices?gear:[])].map(id=>id.startsWith('chosen-tool-')?selectedTools[Number(id.slice(12))]:id==='chosen-instrument'?selectedTools.find(t=>toolGroups.instrument.includes(t)):id==='chosen-artisan-tools'?selectedTools.find(t=>toolGroups.artisan.includes(t)):id);
+  value.equipment=value.equipment.flatMap(id=>id==='mule-cart'?['mule','cart']:[id]);
   return value;
  }
- return freeze({version:'phb-2014-backgrounds-v1',catalog,all,toolGroups,toolOptions,toolCategory,languageOptions,options,resolve});
+ return freeze({version:'phb-2014-backgrounds-v1',catalog,all,toolGroups,toolOptions,toolCategory,languageOptions,configure,options,resolve});
 });
