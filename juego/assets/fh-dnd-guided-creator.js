@@ -76,10 +76,13 @@
     const nav=node('ol','dnd-creator-steps');X.steps.forEach((label,i)=>{const li=node('li',i===step?'active':i<step?'complete':'');const b=node('button','');b.append(node('span','dnd-step-numeral',String(i+1).padStart(2,'0')),node('span','dnd-step-label',label));b.type='button';b.disabled=i>step;b.onclick=()=>{step=i;render(true);};li.append(b);if(i===step)b.setAttribute('aria-current','step');nav.append(li);});
     const content=node('div','dnd-creator-content'),main=node('section','dnd-creator-main'),aside=node('aside','dnd-creator-aside');
     const error=node('p','dnd-creator-error');error.setAttribute('role','alert');
+    const pending=[];
+    function requiredChoice(host,label,missing,focusTarget=host){if(!missing)return;host.classList.add('dnd-choice-pending');pending.push({label,missing,host,focusTarget});}
+    function goToChoice(item){for(let e=item.host;e&&e!==main;e=e.parentElement)if(e.tagName==='DETAILS')e.open=true;item.host.scrollIntoView({block:'center',behavior:'auto'});item.focusTarget?.focus({preventScroll:true});}
     const showError=e=>{error.textContent=CT.errors[e.message]||FT.errors[e.message]||ST.errors[e.message]||KT.errors[e.message]||X.errors[e.message]||BT.errors[e.message]||U.errors[e.message]||T.errors[e.message]||T.invalid;error.tabIndex=-1;error.focus();};
     const button=(label,action,cls='')=>{const e=node('button',cls,label);e.type='button';e.onclick=()=>{try{action();}catch(err){showError(err);}};return e;};
     function field(label,e){const wrap=node('label','dnd-creator-field');if(!e.hasAttribute('aria-label'))e.setAttribute('aria-label',label);wrap.append(node('span','',label),e);main.append(wrap);return e;}
-    function select(label,options,value,change){const e=node('select');e.setAttribute('aria-label',label);for(const [id,name]of options){const o=node('option','',name);o.value=String(id);e.append(o);}e.value=String(value??'');e.onchange=()=>{change(e.value);render();};field(label,e);return e;}
+    function select(label,options,value,change){const e=node('select');e.setAttribute('aria-label',label);for(const [id,name]of options){const o=node('option','',name);o.value=String(id);e.append(o);}e.value=String(value??'');e.onchange=()=>{change(e.value);render();};field(label,e);if(step===4&&options.some(([id])=>String(id)==='')&&!e.value&&!label.includes('Sustituir opción')&&!options.some(([id,name])=>id===''&&String(name).startsWith('Conservar')))requiredChoice(e.parentElement,label,1,e);return e;}
     const options=map=>[['',T.noSelection],...Object.entries(map)];
     const skillName=id=>C.skillsMap[id]||id;
     const abilityName=id=>C.abilitiesMap[id]||id;
@@ -90,6 +93,7 @@
       const icon=node('img');icon.alt='';icon.width=24;icon.height=24;icon.loading='lazy';icon.src=new URL('./juego/assets/dnd-icons/skills/'+id.replace(/[A-Z]/g,c=>'_'+c.toLowerCase())+'.png',doc.baseURI).href;
       wrap.append(check,icon,node('span','',skillName(id)));set.append(wrap);
      }main.append(set);
+     if(step===4){const valid=new Set(chosen.filter(id=>ids.includes(id)&&!disabled.includes(id)));requiredChoice(set,label,Math.abs(limit-valid.size),set.querySelector('input:not(:disabled)')||set);}
     };
     const kicker=node('p','dnd-creator-eyebrow',X.eyebrow);
     main.append(node('p','dnd-creator-chapter',String(step+1).padStart(2,'0')+' / 07'),node('h3','',X.headings[step]),node('p','dnd-creator-hint',X.hints[step]));
@@ -257,9 +261,9 @@
      main.append(node('p','',T.backgroundSkills+': '+bg.skills.map(skillName).join(', ')));
      const context=M.skillContext(state),race=state.ancestryRules==='2014'?A.options(state.speciesId,state.subraceId,state.raceChoices):null;
      if(race?.skills.length)main.append(node('p','',U.raceSkills+': '+race.skills.map(skillName).join(', ')));
-     checkList(T.skills(klass.skillCount),klass.skills,state.skills,values=>{state.skills=values;state.expertise=[];state.humanSkill='';state.raceChoices.skills=[];state.raceSkillReplacements=[];},context.fixed,klass.skillCount);
+     checkList(T.skills(klass.skillCount),klass.skills,state.skills,values=>{state.skills=values;const occupied=[...context.fixed,...values];state.raceChoices.skills=(state.raceChoices.skills||[]).filter(id=>!occupied.includes(id));occupied.push(...state.raceChoices.skills);state.raceSkillReplacements=state.raceSkillReplacements.filter(id=>!occupied.includes(id));occupied.push(...state.raceSkillReplacements);if(occupied.includes(state.humanSkill))state.humanSkill='';state.expertise=state.expertise.filter(id=>occupied.includes(id)||id===state.humanSkill);if(state.progression)state.progression.choices.expertise=(state.progression.choices.expertise||[]).filter(id=>(occupied.includes(id)||id===state.humanSkill)&&!state.expertise.includes(id));},context.fixed,klass.skillCount);
      const known=[...context.fixed,...state.skills];
-     if(race?.skillChoices)checkList(state.speciesId==='half-elf'?U.skillChoices:ST.skillChoices,R.skillIds.filter(id=>!known.includes(id)),state.raceChoices.skills,values=>{state.raceChoices.skills=values;state.raceSkillReplacements=[];state.expertise=[];},[],race.skillChoices);
+     if(race?.skillChoices)checkList(state.speciesId==='half-elf'?U.skillChoices:ST.skillChoices,R.skillIds.filter(id=>!known.includes(id)),state.raceChoices.skills,values=>{state.raceChoices.skills=values;const occupied=[...context.fixed,...state.skills,...values];state.raceSkillReplacements=state.raceSkillReplacements.filter(id=>!occupied.includes(id));state.expertise=state.expertise.filter(id=>occupied.includes(id)||state.raceSkillReplacements.includes(id));},[],race.skillChoices);
      known.push(...(race?state.raceChoices.skills:[]));
      if(race&&context.duplicates)checkList(U.replacements,R.skillIds.filter(id=>!known.includes(id)),state.raceSkillReplacements,values=>{state.raceSkillReplacements=values;state.expertise=[];},[],context.duplicates);
      known.push(...state.raceSkillReplacements);
@@ -386,7 +390,13 @@
      }
      if(step===3&&P.level(state)>1){select(CT.hpMethod,[['fixed',CT.fixedHp],['rolled',CT.rolledHp]],state.progression.hpMethod,id=>{state.progression.hpMethod=id;state.progression.hpRolls=[];});if(state.progression.hpMethod==='rolled')for(let i=0;i<P.level(state)-1;i++)select(CT.hpRoll(i+2),[['',T.noSelection],...Array.from({length:R.classes[state.classId].hitDie},(_,n)=>[n+1,n+1])],state.progression.hpRolls[i],id=>state.progression.hpRolls[i]=Number(id));}
      if(step===4){
-      const c=state.progression.choices,l=P.level(state),extra=state.classId==='rogue'&&l>=6?2:state.classId==='bard'?l>=10?4:l>=3?2:0:0;
+      const c=state.progression.choices,l=P.level(state);
+       if(state.classId==='fighter'||['paladin','ranger'].includes(state.classId)&&l>=2){
+        const styles=state.classId==='ranger'?['archery','defense','dueling','two-weapon-fighting']:state.classId==='paladin'?['defense','dueling','great-weapon-fighting','protection']:['archery','defense','dueling','great-weapon-fighting','protection','two-weapon-fighting'];
+        const featStyles=[...state.featSelections,...Object.values(state.progression.advancements).filter(a=>a.kind==='feat').map(a=>a.feat)].filter(f=>f?.id==='fighting-initiate').map(f=>f.choices?.style);
+        select(CT.style,[['',T.noSelection],...styles.filter(id=>!featStyles.includes(id)).map(id=>[id,FT.styles[id]])],c.style,id=>c.style=id);
+       }
+       const extra=state.classId==='rogue'&&l>=6?2:state.classId==='bard'?l>=10?4:l>=3?2:0:0;
       if(extra){const known=[...M.skillContext(state).fixed,...state.skills,...state.raceChoices.skills,...state.raceSkillReplacements];checkList(CT.extraExpertise,known.filter(id=>!state.expertise.includes(id)),c.expertise,values=>c.expertise=values,[],extra);}
       const initialMeta=state.featSelections.find(f=>f.id==='metamagic-adept'),acquiredMeta=Object.entries(state.progression.advancements)
        .find(([,a])=>a.kind==='feat'&&a.feat?.id==='metamagic-adept');
@@ -406,12 +416,12 @@
         if(change?.to)known=known.map(id=>id===change.from?change.to:id);
        }
       }
-      if(state.classId==='sorcerer'&&l>=3){const count=2+(l>=10?1:0)+(l>=17?1:0);for(let i=0;i<count;i++)select(CT.metamagic+' '+(i+1),[['',T.noSelection],...F.metamagic.map(id=>[id,FT.metamagics[id]])],c.metamagic?.[i],id=>{c.metamagic=c.metamagic||[];c.metamagic[i]=id;});}
+      if(state.classId==='sorcerer'&&l>=3){const count=2+(l>=10?1:0)+(l>=17?1:0);for(let i=0;i<count;i++)select(CT.metamagic+' '+(i+1),[['',T.noSelection],...F.metamagic.filter(id=>!(c.metamagic||[]).some((v,n)=>n!==i&&v===id)).map(id=>[id,FT.metamagics[id]])],c.metamagic?.[i],id=>{c.metamagic=c.metamagic||[];c.metamagic[i]=id;});}
       if(state.classId==='warlock'){
        if(l>=3)select(CT.pact,[['',T.noSelection],...Object.entries(CT.pacts)],c.pact,id=>{c.pact=id;c.invocations=[];});
        const allowed=P.invocations(l,c),count=P.row('warlock',l).specific.invocations_known||0;
        if(c.invocations?.length>count)c.invocations=c.invocations.slice(0,count);
-       for(let i=0;i<count;i++)select(CT.invocations+' '+(i+1),[['',T.noSelection],...allowed.map(id=>[id,CT.invocationNames[id]||FT.invocations[id]])],c.invocations?.[i],id=>{c.invocations=c.invocations||[];c.invocations[i]=id;});
+       for(let i=0;i<count;i++)select(CT.invocations+' '+(i+1),[['',T.noSelection],...allowed.filter(id=>!(c.invocations||[]).some((v,n)=>n!==i&&v===id)).map(id=>[id,CT.invocationNames[id]||FT.invocations[id]])],c.invocations?.[i],id=>{c.invocations=c.invocations||[];c.invocations[i]=id;});
        for(const n of [6,7,8,9])if(l>=2*n-1)select(CT.arcanum+' · '+CT.level+' '+n,[['',T.noSelection],...P.spells('warlock',n).filter(s=>s.level===n).map(s=>[s.id,CT.spellNames[s.id]])],c.arcanum?.[n],id=>{c.arcanum=c.arcanum||{};c.arcanum[n]=id;});
       }
       const optional=P.optionalOptions(state.classId,l);if(optional.length){const section=node('details','dnd-creator-glossary');section.append(node('summary','',CT.optionalTitle),node('p','',CT.optionalHelp));for(const f of optional){if(f.id==='primal-companion'&&P.subclass(state)?.id!=='beast-master')continue;const label=node('label','dnd-creator-field'),check=node('input');check.type='checkbox';check.checked=(c.optionalFeatures||[]).includes(f.id);check.setAttribute('aria-label',CT.optionalNames[f.id]);check.onchange=()=>{c.optionalFeatures=check.checked?[...(c.optionalFeatures||[]),f.id]:(c.optionalFeatures||[]).filter(id=>id!==f.id);render();};label.append(check,node('strong','',CT.optionalNames[f.id]),node('small','',CT.optionalCopy[f.id]));section.append(label);}main.append(section);}
@@ -419,9 +429,9 @@
       if(c.optionalFeatures?.includes('deft-explorer')){select(CT.optionalExpertise,[['',T.noSelection],...[...new Set([...M.skillContext(state).fixed,...state.skills,...state.raceChoices.skills])].filter(id=>!state.expertise.includes(id)).map(id=>[id,skillName(id)])],c.optionalExpertise,id=>c.optionalExpertise=id);for(let i=0;i<2;i++)select(CT.optionalLanguages+' '+(i+1),[['',T.noSelection],...A.languages.map(id=>[id,U.languageNames[id]])],c.optionalLanguages?.[i],id=>{c.optionalLanguages=c.optionalLanguages||[];c.optionalLanguages[i]=id;});}
       const magic=P.magic(state.classId,l,scoresNow(),P.subclass(state));
       if(magic){main.append(node('h4','',CT.classMagic));const list=P.spells(state.classId,magic.maxLevel,P.subclass(state)),label=id=>CT.spellNames[id]||id;
-       const pickSpells=(title,ids,key,count)=>{const values=c[key]||[],section=node('fieldset','dnd-choice-list');section.append(node('legend','',title+' · '+values.length+'/'+count));
+       const pickSpells=(title,ids,key,count)=>{const values=[...new Set((c[key]||[]).filter(id=>ids.includes(id)))];c[key]=values;const section=node('fieldset','dnd-choice-list');section.append(node('legend','',title+' · '+values.length+'/'+count));
         const search=node('input');search.type='search';search.value=spellQueries[title]||'';search.setAttribute('aria-label',title+' · '+CT.search);search.placeholder=CT.search;search.oninput=()=>{spellQueries[title]=search.value;render();};section.append(search);
-        const query=(spellQueries[title]||'').toLocaleLowerCase('es');for(const id of ids.filter(id=>values.includes(id)||label(id).toLocaleLowerCase('es').includes(query))){const wrap=node('label'),check=node('input');check.type='checkbox';check.checked=values.includes(id);check.disabled=!check.checked&&values.length>=count;check.setAttribute('aria-label',title+': '+label(id));check.onchange=()=>{c[key]=check.checked?[...values,id]:values.filter(v=>v!==id);render();};wrap.append(check,node('span','',label(id)+' · '+CT.level+' '+DATA.spells[id].level));section.append(wrap);}main.append(section);
+        const query=(spellQueries[title]||'').toLocaleLowerCase('es');for(const id of ids.filter(id=>values.includes(id)||label(id).toLocaleLowerCase('es').includes(query))){const wrap=node('label'),check=node('input');check.type='checkbox';check.checked=values.includes(id);check.disabled=!check.checked&&values.length>=count;check.setAttribute('aria-label',title+': '+label(id));check.onchange=()=>{c[key]=check.checked?[...values,id]:values.filter(v=>v!==id);if(key==='spellbook')c.prepared=(c.prepared||[]).filter(v=>c.spellbook.includes(v));render();};wrap.append(check,node('span','',label(id)+' · '+CT.level+' '+DATA.spells[id].level));section.append(wrap);}main.append(section);requiredChoice(section,title,Math.abs(count-values.length),search);
        };
        if(state.classId==='warlock'&&c.pact==='tome')pickSpells(CT.tome,Object.values(DATA.spells).filter(s=>!s.level).map(s=>s.id),'tome',3);
        const secrets=state.classId==='bard'?(P.subclass(state)?.id==='lore'&&l>=6?2:0)+2*[10,14,18].filter(n=>l>=n).length:0;
@@ -473,6 +483,11 @@
     const mini=node('dl','dnd-preview-abilities');for(const id of R.abilities){const item=node('div');item.append(node('dt','',abilityName(id)),node('dd','',scores[id]));mini.append(item);}preview.append(mini);aside.prepend(preview);
     if(step===6){const glossary=node('details','dnd-creator-glossary');glossary.append(node('summary','',X.sheetDetails));for(const id of Object.keys(R.terms)){const term=T.terms[id];glossary.append(node('h4','',term.name),node('p','',term.description),node('p','',term.formula));}glossary.append(node('p','',state.ancestryRules==='2014'?U.scope:T.scope),node('small','dnd-creator-license',T.attribution+(state.equipmentMode==='class-kit-2014'?' '+KT.attribution:'')+(state.ancestryRules==='2014'?' '+U.attribution:'')));main.append(glossary);}
     const footer=node('footer');footer.append(button(T.cancel,()=>close(null)));
+    if(step===4&&pending.length){
+     const missing=node('div','dnd-pending-choices');missing.append(node('strong','','Elecciones pendientes'));
+     for(const item of pending)missing.append(button(item.label+' · '+item.missing,()=>goToChoice(item),'dnd-pending-link'));
+     main.prepend(missing);
+    }
     if(step>0)footer.append(button(T.back,()=>{step--;render(true);}));
     footer.append(button(X.next[step],()=>{
      if(step===0){if(!R.classes[state.classId])fail('DND_CLASS_UNKNOWN');if(state.progression){P.subclass(state,true);P.baseTools(state,true);}}
@@ -480,7 +495,12 @@
      if(step===2){let race=null;if(state.ancestryRules==='2014')race=A.resolve(A.deferred(state,{abilities:true,skills:true}));if(!M.background(state,{validate:true,race}))fail('DND_BACKGROUND_UNKNOWN');}
      if(step===3&&raceOptions()?.featSlots){const selected=state.featSelections[0],d=F.catalog[selected?.id];if(!d||!F.eligible(selected.id,prereqs(1)))fail('DND_FEAT_PREREQUISITE');if(d.abilities&&!d.abilities.includes(selected.choices.ability))fail('DND_FEAT_CHOICES');}
      if(step===3){if(M.abilityBudget(state).remaining!==0)fail('DND_POINT_BUY_UNSPENT');if(!R.abilities.every(id=>Number.isSafeInteger(scoresNow()[id])&&scoresNow()[id]>=1&&scoresNow()[id]<=30))fail('DND_FINAL_ABILITIES_INVALID');if(state.ancestryRules==='2014'){A.resolve(A.deferred(state,{skills:true}));const race=raceOptions();if(race.maxAbility&&Object.values(scoresNow()).some(n=>n>race.maxAbility))fail('DND_RACE_MAX_ABILITY');}else {const bg=M.background(state);if(state.bonusMode==='two-one'&&(state.plusTwo===state.plusOne||!bg.abilities.includes(state.plusTwo)||!bg.abilities.includes(state.plusOne)))fail('DND_BACKGROUND_BONUS_INVALID');}}
-     if(step>=4){const built=build();if(step===6){try{close(library.upsert({...(editing?{id:editing.id}:{}),name:built.character.name,character:built.character}));}catch{error.textContent=C.storageError;}return;}}
+     if(step===4&&pending.length){goToChoice(pending[0]);return;}
+     if(step>=4){let built;try{built=build();}catch(e){
+      if(step===4&&['DND_KIT_NOT_OWNED','DND_ARMOR_TRAINING','DND_BUILD_DEFENSE_INVALID','DND_WEAPON_UNKNOWN','DND_WEAPON_SHIELD_CONFLICT'].includes(e.message)){step++;render(true);return;}
+      if(step===4&&['DND_PROGRESSION_ASI','DND_LEVEL_ROLLS'].includes(e.message)){step=3;render(true);const alert=panel.querySelector('.dnd-creator-error');alert.textContent=CT.errors[e.message];alert.tabIndex=-1;alert.focus();return;}
+      throw e;
+     }if(step===6){try{close(library.upsert({...(editing?{id:editing.id}:{}),name:built.character.name,character:built.character}));}catch{error.textContent=C.storageError;}return;}}
      step++;render(true);
     },'dnd-creator-primary'));
     content.append(main,aside);panel.append(kicker,heading,nav,content,error,footer);
