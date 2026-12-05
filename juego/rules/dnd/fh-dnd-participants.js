@@ -35,7 +35,7 @@
    return Number.isInteger(ft)&&ft>0&&ft<=60?[{id:a.id,label,reach:ft}]:[];
   });
  }
- function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune,chooseManeuver,fliesInRange}={}){
+ function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune,chooseManeuver,fliesInRange,now}={}){
   if(s.creatureTurns||!ids(s).some(k=>s.actors[k].hp>0)||s.player.hp<=0||s.player.classId==='unassigned')
    fail('DND_PARTICIPANT_TURNS');
   const riding=riderMount(s),controlled=riding?.mode==='controlled'?riding.id:null;
@@ -66,6 +66,12 @@
    if(Number.isFinite(t?.endMinute)){delete t.endMinute;t.endRound=next.creatureTurns.round;}
   }
   if(initiative)next.creatureTurns.initiative=initiative;
+  // Una reacción de exploración no se recupera al iniciar las rondas de otro actor.
+  if(Number.isFinite(now))for(const id of order){
+   if(id===order[0])continue;
+   const a=id==='player'?next.player:next.actors[id];
+   if(Number.isFinite(a.reactionUntil)&&now+1e-8<a.reactionUntil)B.markReaction(next,id,now);
+  }
   if(surprise&&!protectedByAlert)next.creatureTurns.surprised=['player'];
   if(protectedByAlert)next.creatureTurns.alertPreventedSurprise=true;
   return next;

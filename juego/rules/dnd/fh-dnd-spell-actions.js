@@ -1097,8 +1097,7 @@
    flamesRerolls++;return true;
   }:null;
   const reacts=opportunity!==null;
-  if(reacts&&(B.hasWarlockEffect(actor,'slow')||B.hasWarlockEffect(actor,'confusion')||!has(actor,'war-caster')||request.actorId!=='player'||request.manual||request.ritual||
-   !state.creatureTurns?.active||!state.creatureTurns.order.includes('player')||state.creatureTurns.reactionsUsed?.includes('player')||
+  if(reacts&&(!B.reactionAvailable(state,'player')||!has(actor,'war-caster')||request.actorId!=='player'||request.manual||request.ritual||
    state.creatureTurns.order[state.creatureTurns.at]!==opportunity.id||request.targets?.length!==1||request.targets[0]!==opportunity.id||
    next.actors[opportunity.id]?.mapParticipant?.relation!=='hostile'||opportunity.cover==='full'||
    opportunityRange(actor,spell.id)===null||!Number.isFinite(opportunity.distance)||opportunity.distance<0||
@@ -1129,8 +1128,7 @@
    spell.materialGp>0&&confirmation.costlyMaterial!==true||spell.consumed&&confirmation.consumedMaterial!==true))fail('DND_SPELL_COMPONENTS');
   if(initiate(grant)&&(request.ritual||!completing&&!initiateMethods(actor,grant).some(m=>m.level===level&&m.id===(level===0?'cantrip':request.innate?'free':'class:slot:'+level))))fail('DND_SPELL_SLOT');
   const tableReaction=initiate(grant)&&request.manual&&dm&&/^1 reaction/i.test(spell.casting_time);
-  if(tableReaction&&(B.hasWarlockEffect(actor,'slow')||B.hasWarlockEffect(actor,'confusion')||!next.creatureTurns?.active||!next.creatureTurns.order.includes(request.actorId)||
-   next.creatureTurns.reactionsUsed?.includes(request.actorId)||request.triggerConfirmed!==true))fail('DND_SPELL_UNAVAILABLE');
+  if(tableReaction&&(!B.reactionAvailable(next,request.actorId)||request.triggerConfirmed!==true))fail('DND_SPELL_UNAVAILABLE');
   if(initiate(grant)&&next.creatureTurns&&!tableReaction&&!['1 action','1 bonus action'].includes(spell.casting_time))fail('DND_SPELL_UNAVAILABLE');
   if(request.ritual&&(!spell.ritual||!['wizard','cleric','druid','bard','artificer'].includes(actor.classId)&&!grant.ritualOnly&&!(actor.classId==='warlock'&&actor.features?.class?.choices?.pact==='chain'&&spell.id==='find-familiar')))fail('DND_SPELL_RITUAL');
   if(grant.ritualOnly&&!request.ritual||request.ritual&&(next.creatureTurns||level!==spell.level))fail('DND_SPELL_RITUAL');

@@ -2121,7 +2121,7 @@
   }
   function startMapEncounter(rollInitiative){
    const panel=hud?.mapEncounter;
-   const next=participants.start(state,sessionId+':map-start:'+(++sequence),{rollInitiative,surprise:panel?.surprise.checked===true,random,chooseLuck,allyFortune,chooseManeuver,fliesInRange});
+   const next=participants.start(state,sessionId+':map-start:'+(++sequence),{rollInitiative,surprise:panel?.surprise.checked===true,random,chooseLuck,allyFortune,chooseManeuver,fliesInRange,now:readMinute()});
    if(panel)panel.surprise.checked=false;
    commitCreature(next);time.setMode('rounds');
   }

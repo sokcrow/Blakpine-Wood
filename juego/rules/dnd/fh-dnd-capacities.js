@@ -69,7 +69,8 @@
   const localMind=concentration?.origin==='feat:telepathic';
   const veil=concentration?.spellId==='invisibility'&&Number.isFinite(concentration.expires);
   const trace=concentration?.spellId==='pass-without-trace'&&Number.isFinite(concentration.expires);
-  if(concentration&&(localMind?out.features.feats?.some(f=>f.id==='telepathic'):out.spellcasting||veil&&out.features.feats?.some(f=>f.id==='shadow-touched')||trace&&out.features.feats?.some(f=>f.id==='wood-elf-magic')))
+  const granted=[out.features?.race?.spells,out.features?.background?.spells,...(out.features?.feats||[]).map(f=>f.spells)].some(spells=>spells?.some(s=>s.id===concentration?.spellId));
+  if(concentration&&(localMind?out.features.feats?.some(f=>f.id==='telepathic'):out.spellcasting||granted||veil&&out.features.feats?.some(f=>f.id==='shadow-touched')||trace&&out.features.feats?.some(f=>f.id==='wood-elf-magic')))
    out.spellcasting={...out.spellcasting,concentration:copy(concentration)};return out;}
  function recover(character,kind){
   if(!['short-rest','long-rest','initiative'].includes(kind))fail('DND_CAPACITY_INVALID');
@@ -77,7 +78,7 @@
   for(const d of balances(character))if(kind==='long-rest'||kind==='short-rest'&&d.recovery!=='long-rest'||kind==='initiative'&&d.recovery==='initiative-or-rest')used[d.key]=0;
   next.features={...next.features,capacityUses:used};
   if(kind==='long-rest')delete next.invocationTargets;
-  if(kind!=='initiative'){delete next.warlockShroud;delete next.fadeAway;delete next.phlegethos;delete next.bountifulLock;delete next.bountifulLock;}
+  if(kind!=='initiative'){delete next.warlockShroud;delete next.fadeAway;delete next.phlegethos;delete next.bountifulLock;delete next.reactionUntil;}
   if(kind!=='initiative'&&(next.spellcasting?.concentration?.origin==='feat:telepathic'||next.spellcasting?.concentration?.spellId==='invisibility'))next.spellcasting.concentration=null;
   if(kind!=='initiative'){
    delete next.spellVeil;delete next.longstride;
