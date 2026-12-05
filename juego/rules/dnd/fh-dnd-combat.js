@@ -226,15 +226,25 @@
   return {until:Number.isFinite(now)?now+.2:null,round:t?.active&&i>=0?t.round+(i<=t.at?1:0):null};
  }
  function breakFade(actor){if(actor?.fadeAway)delete actor.fadeAway;}
+ function reactionAvailable(s,id,{now,exploration=false}={}){
+  const t=s?.creatureTurns,a=id==='player'?s?.player:s?.actors?.[id];
+  if(!a?.hp||a.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
+   hasWarlockEffect(a,'slow')||hasWarlockEffect(a,'confusion'))return false;
+  return t?!!t.active&&t.order.includes(id)&&!t.reactionsUsed?.includes(id)&&!t.surprised?.includes(id):
+   exploration&&Number.isFinite(now)&&!(Number.isFinite(a.reactionUntil)&&now+1e-8<a.reactionUntil);
+ }
+ function markReaction(s,id,now){
+  const t=s.creatureTurns,a=id==='player'?s.player:s.actors[id];
+  if(t)t.reactionsUsed=[...new Set([...(t.reactionsUsed||[]),id])];
+  else if(a&&Number.isFinite(now))a.reactionUntil=now+.1;
+ }
  function tryFade(s,id,damage,{now,chooseFade}={}){
-  const actor=id==='player'?s.player:s.actors[id],t=s.creatureTurns;
+  const actor=id==='player'?s.player:s.actors[id];
   if(!(damage>0)||!actor?.hp||!hasFeat(actor,'fade-away')||actor.fadeAway||
-   t&&(!t.active||!t.order.includes(id)||t.reactionsUsed?.includes(id)||t.surprised?.includes(id))||
-   actor.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
-   !t&&!Number.isFinite(now)||!capacities?.balances(actor).some(b=>b.key==='feat:fade-away'&&b.remaining>0)||
+   !reactionAvailable(s,id,{now,exploration:true})||!capacities?.balances(actor).some(b=>b.key==='feat:fade-away'&&b.remaining>0)||
    chooseFade?.()!==true)return false;
   actor.features=capacities.spend(actor,'feat:fade-away').features;actor.fadeAway=markTimed(s,id,now);
-  if(t)t.reactionsUsed=[...(t.reactionsUsed||[]),id];
+  markReaction(s,id,now);
   return true;
  }
  function flamesActive(actor){return !!actor?.phlegethos&&actor.hp>0;}
@@ -317,13 +327,12 @@
    incomingLucky:{extra,pick,original:r.roll,cancelled:!!r.lucky}};
  }
  function tryBountiful(s,id,r,{advantage=false,visible=false,choose,now,random=Math.random,kind='tirada de aliado'}={}){
-  const t=s.creatureTurns,p=s.player,actor=s.actors[id];
+  const p=s.player,actor=s.actors[id];
   if(!actor?.hp||actor.mapParticipant?.relation!=='ally'||visible!==true||!hasFeat(p,'bountiful-luck')||
-   !p.hp||(t?(!t.active||!t.order.includes('player')||t.reactionsUsed?.includes('player')||t.surprised?.includes('player')):(!Number.isFinite(now)||!!p.bountifulLock))||
-   p.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
+   !reactionAvailable(s,'player',{now,exploration:true})||
    r.oneRerolled||!effectiveDice(r).includes(1)||choose?.({phase:'ally',kind,id,dice:effectiveDice(r)})!==true)return r;
   const result=rerollOne(r,advantage,random);p.bountifulLock=markTimed(s,'player',now);
-  if(t)t.reactionsUsed=[...(t.reactionsUsed||[]),'player'];
+  markReaction(s,'player',now);
   return {...result,bountiful:true};
  }
  function rollAttack(actor,target,{random=Math.random,ability,chooseElven,chooseLuck,allyFortune,...flags}={}){
@@ -350,10 +359,7 @@
    !!capacities?.balances(actor).find(x=>x.key==='feat:orcish-fury')?.remaining;
  }
  function canOrcReply(s){
-  const t=s?.creatureTurns,p=s?.player;
-  return s?.orcishReply===s?.revision&&hasFeat(p,'orcish-fury')&&!!p?.hp&&!!t?.active&&t.order.includes('player')&&
-   !t.reactionsUsed?.includes('player')&&!t.surprised?.includes('player')&&
-   !p.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c));
+  return !!s&&s.orcishReply===s.revision&&hasFeat(s.player,'orcish-fury')&&reactionAvailable(s,'player');
  }
  function chargerReady(actor,s){
   return hasFeat(actor,'charger')&&s?.creatureTurns?.dashAction===true&&bonusActionAvailable(s,'player');
@@ -583,15 +589,10 @@
   const a=id==='player'?state.player:state.actors[id],t=state.creatureTurns;
   expireTomb(a,now);
   const at=t?.order?.indexOf(id)??-1;
-  const available=t?t.active&&at>=0&&!t.reactionsUsed?.includes(id)&&!t.surprised?.includes(id):Number.isFinite(now);
-  const ready=available&&!a.tombOfLevistus&&
-   a.hp>0&&!a.conditions?.some(c=>['incapacitated','unconscious','paralyzed','stunned','petrified'].includes(c))&&
-   !hasWarlockEffect(a,'slow')&&!hasWarlockEffect(a,'confusion')&&
+  const ready=reactionAvailable(state,id,{now,exploration:true})&&!a.tombOfLevistus&&
    capacities?.balances(a).some(x=>x.key===tombKey&&x.remaining>0)&&typeof chooseTomb==='function';
   const duration=t?{endRound:t.round+(t.at>=at?1:0)}:{endMinute:now+.2};
-  const p=state.player,playerReady=t?.active&&t.order.includes('player')&&!t.reactionsUsed?.includes('player')&&
-   !t.surprised?.includes('player')&&p.hp>0&&!p.conditions?.some(c=>['incapacitated','unconscious','paralyzed','stunned','petrified'].includes(c))&&
-   !hasWarlockEffect(p,'slow')&&!hasWarlockEffect(p,'confusion');
+  const playerReady=reactionAvailable(state,'player');
   const canFavor=playerReady&&investedFamiliar(state,id)&&typeof chooseFamiliarResistance==='function';
   const result=resolveDamage(a,packets,{...opts,...(ready?{tombOffer:{choose:chooseTomb,...duration}}:{}),
    ...(canFavor?{familiarOffer:damage=>chooseFamiliarResistance({id,damage})}:{})});
@@ -599,8 +600,11 @@
    result.survival={id:'gift-of-the-protectors',success:true};
    result.hpDamage=Math.max(0,a.hp-1);
   }
-  if(result.tomb&&t)t.reactionsUsed=[...(t.reactionsUsed||[]),id];
-  if(result.familiarProtected)t.reactionsUsed=[...(t.reactionsUsed||[]),'player'];
+  if(result.tomb){
+   if(t)markReaction(state,id,now);
+   else if(Number.isFinite(now))result.target.reactionUntil=now+.1;
+  }
+  if(result.familiarProtected)markReaction(state,'player',now);
   return result;
  }
  function setCloakOfFlies(state,enable){
@@ -680,6 +684,7 @@
  function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;
   if(result.tomb){
    target.conditions=next.conditions;target.tombOfLevistus=next.tombOfLevistus;target.features=next.features;
+   if(Number.isFinite(next.reactionUntil))target.reactionUntil=next.reactionUntil;
    delete target.cloakOfFlies;delete target.warlockShroud;delete target.invocationEffects?.['false-life'];
   }
   if(target.chainVenom&&next.chainVenom){target.chainVenom=next.chainVenom;target.conditions=next.conditions;}
@@ -893,5 +898,5 @@
  }
  return Object.freeze({aspectOfMoon,forcedSleep,endForcedSleep,talismanWearer,talismanRoll,saveProtector,awakenChainVenom,endChainVenom,applyChainVenom,investedFamiliar,waterWeapon,submerged,endTomb,expireTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
+  validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,reactionAvailable,markReaction,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });
