@@ -1,6 +1,6 @@
 /* Fichas de consulta del Bestiario, sin estado ni operaciones de combate. */
 (function(root){'use strict';
- const headers={ac:['Clase de armadura','CA'],hp:['Puntos de golpe','PG'],str:['Fuerza','FUE'],dex:['Destreza','DES'],con:['Constitución','CON'],int:['Inteligencia','INT'],wis:['Sabiduría','SAB'],cha:['Carisma','CAR']};
+ const headers={'temp-hp':['PG temporales','PG temp.'],speed:['Marcha','Marcha'],swim:['Natación','Nado'],fly:['Vuelo','Vuelo'],climb:['Trepa','Trepa'],ac:['Clase de armadura','CA'],hp:['Puntos de golpe','PG'],str:['Fuerza','FUE'],dex:['Destreza','DES'],con:['Constitución','CON'],int:['Inteligencia','INT'],wis:['Sabiduría','SAB'],cha:['Carisma','CAR']};
  const abilityIds=['str','dex','con','int','wis','cha'];
  const assetScript=root.document?.currentScript?.src;let actionHelpSequence=0;
  function viewHelpers(doc,{showRuntimeNotes=false}={}){
@@ -9,7 +9,7 @@
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
   const damageUI=root.FHDndDamageUI;
   function stat(id,value){
-   const [name,abbrev]=headers[id],wrap=el('span'),help=damageUI?.hint;
+   const [name,abbrev]=headers[id],wrap=el('span'),help=['temp-hp','speed','swim','fly','climb'].includes(id)?null:damageUI?.hint;
    const button=el(help?'button':'span');wrap.className='dnd-bestiary-stat';wrap.dataset.stat=id;
    wrap.style.whiteSpace='nowrap';
    button.className='dnd-bestiary-stat-value';button.setAttribute('aria-label',name+': '+value);
@@ -26,6 +26,11 @@
    button.append(fallback,doc.createTextNode(' '),number);
    if(help)return help(doc,wrap,button,name+': '+value);
    wrap.append(button);return wrap;
+  }
+  function movementStats(speed={},walk){
+   const ft=v=>{const n=typeof v==='number'?v:parseInt(v,10);return Number.isFinite(n)&&n>=0?n:undefined;};
+   const ground=ft(walk??speed?.walk);const pairs=ground===undefined?[]:[['speed',ground+' pies']];
+   for(const id of ['swim','fly','climb']){const n=ft(speed?.[id]);if(n>0)pairs.push([id,n+' pies'+(id==='fly'&&/hover/i.test(String(speed[id]))?' (flotar)':'')]);}return pairs;
   }
   function statRow(pairs,kind){
    const row=el('p');row.className='dnd-bestiary-stats';row.dataset.stats=kind;
@@ -184,7 +189,7 @@
    details.addEventListener('toggle',show);
   }
   const tags=(ids,prefix='',fallback={})=>{const line=el('p',prefix);if(damageUI)damageUI.appendDefenses(line,ids,fallback);else line.textContent+=ids.map(id=>fallback[id]||id).join(', ');return line;};
-  return {statRow,typeName,damageLabel,rangeView,rangeLines,actionText,multiattack,actionName,strikeGroups,strikeLines,creatureActionReference,onOpen,tags};
+  return {statRow,movementStats,typeName,damageLabel,rangeView,rangeLines,actionText,multiattack,actionName,strikeGroups,strikeLines,creatureActionReference,onOpen,tags};
  }
  function mount({host,document:doc=host.ownerDocument}){
   const T=root.FH_DND_BESTIARY_TEXT,B=root.FHDndBestiary,UI=root.FHDndCreatureTraitUI,damageUI=root.FHDndDamageUI;
@@ -192,7 +197,7 @@
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
   const field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
   const select=entries=>{const n=el('select');for(const [id,name]of entries){const o=el('option',name);o.value=id;n.append(o);}return n;};
-  const {statRow,creatureActionReference,onOpen,tags}=viewHelpers(doc);
+  const {statRow,movementStats,creatureActionReference,onOpen,tags}=viewHelpers(doc);
   const box=el('div');host.append(box);
   if(damageUI)box.append(damageUI.guide(doc));const book=el('section');const query=el('input');query.type='search';query.setAttribute('aria-label',T.search);query.placeholder=T.search;
     const type=select([['',T.allTypes],...Object.entries(T.types)]),cr=el('input');cr.type='number';cr.min='0';cr.max='30';cr.step='0.125';cr.value='30';const results=el('div');results.className='dnd-bestiary-results';
@@ -205,7 +210,7 @@
       const card=el('details');card.append(el('summary',(T.names[m.id]||m.id)+' · VD '+m.cr));
       onOpen(card,()=>{
        const actor={bestiaryId:m.id,actions:m.actions};
-       card.append(statRow([['ac',m.armorClass],['hp',m.hp],['type',T.types[m.type]]],'vital'),statRow(abilityIds.map(id=>[id,m.abilities[id]]),'abilities'),...['resistances','immunities','vulnerabilities'].filter(k=>m[k].length).map(k=>tags(m[k],T[k]+': ',{...T.defenseNames,...root.FH_DND_RACE_TEXT?.damageTypes})));
+       card.append(statRow([['ac',m.armorClass],['hp',m.hp],['type',T.types[m.type]]],'vital'),statRow(movementStats(m.speed),'movement'),statRow(abilityIds.map(id=>[id,m.abilities[id]]),'abilities'),...['resistances','immunities','vulnerabilities'].filter(k=>m[k].length).map(k=>tags(m[k],T[k]+': ',{...T.defenseNames,...root.FH_DND_RACE_TEXT?.damageTypes})));
        creatureActionReference(card,actor);
        UI?.view({host:card,actor,document:doc,catalog:true});
       });

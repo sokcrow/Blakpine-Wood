@@ -1,6 +1,7 @@
 /* Asistente de ficha base. El reglamento y la persistencia pertenecen a sus módulos. */
 (function(root){
  'use strict';
+ const assetScript=root.document?.currentScript?.src;
  // Índice de búsqueda: únicamente nombres y beneficios, nunca metadatos editoriales.
  const normalizeSearch=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
  function editDistance(a,b){
@@ -146,7 +147,7 @@
     const options=map=>[['',T.noSelection],...Object.entries(map)];
     const skillName=id=>C.skillsMap[id]||id;
     const abilityName=id=>C.abilitiesMap[id]||id;
-    function statIcon(id){const img=node('img','dnd-stat-icon');img.alt='';img.width=32;img.height=32;img.decoding='async';img.src=new URL('./juego/assets/dnd-icons/'+id+'.png',doc.baseURI).href;return img;}
+    function statIcon(id){const img=node('img','dnd-stat-icon');img.alt='';img.width=32;img.height=32;img.decoding='async';img.src=assetScript?new URL('dnd-icons/'+id+'.png',assetScript).href:new URL('./juego/assets/dnd-icons/'+id+'.png',doc.baseURI).href;return img;}
     const checkList=(label,ids,chosen,change,disabled=[],limit=ids.length)=>{
      const set=node('fieldset','dnd-choice-list');set.append(node('legend','',label+' · '+chosen.length+'/'+limit));
      for(const id of ids){const wrap=node('label'),check=node('input');check.type='checkbox';check.value=id;check.setAttribute('aria-label',label+': '+skillName(id));check.checked=chosen.includes(id)||disabled.includes(id);check.disabled=disabled.includes(id)||!chosen.includes(id)&&chosen.length>=limit;
@@ -604,7 +605,6 @@
      if(race){
       const traits=node('section','dnd-creator-race');traits.append(node('h4','',U.title));
       traits.append(node('p','',U.size+': '+U.sizes[race.size]),node('p','',U.darkvision+': '+race.darkvisionFt+' '+T.feet));
-      for(const [label,value]of [[U.fly,race.flyFt],[U.swim,race.swimFt],[U.climb,race.climbFt]])if(value)traits.append(node('p','',label+': '+value+' '+T.feet));
       if(race.resistances.length)traits.append(node('p','',U.resistances+': '+race.resistances.map(id=>U.damageTypes[id]||id).join(' · ')));if(race.immunities?.length)traits.append(node('p','',U.immune+': '+race.immunities.map(id=>U.damageTypes[id]||id).join(' · ')));
       for(const id of race.traits){const t=U.traits[id];if(t)traits.append(node('h4','',t[0]),node('p','',t[1]));}
       if(step===1||step===6)main.append(traits);
@@ -614,7 +614,9 @@
     const scores=result?.character.abilities||scoresNow(),race=raceOptions();let hp='—',ac='—',speed=race?.speedFt||(state.ancestryRules==='2024'?R.species[state.speciesId]?.speed:null)||'—';
     try{if(state.classId){hp=R.playerHitDice({classId:state.classId,level:P.level(state),constitution:scores.con,extraPerLevel:(race?.hpPerLevel??(state.ancestryRules==='2024'?R.species[state.speciesId]?.hpPerLevel:0)??0)+extraHp()}).hp;ac=previewDefense(scores,race).value;const armor=R.armor[state.armorId];if(typeof speed==='number')speed+=F.catalog[state.featSelections?.[0]?.id]?.speedFt||0;if(typeof speed==='number'&&armor.strength&&scores.str<armor.strength&&!race?.ignoreArmorSpeed)speed-=10;}}catch{}
     if(result){hp=result.character.hp;ac=result.character.armorClass;speed=result.character.speedFt;}
-    const vitals=node('div','dnd-preview-vitals');for(const [label,value,id]of [[X.hp,hp,'hp'],[X.ac,ac,'ac'],[X.speed,speed,null]]){const cell=node('div');if(id)cell.append(statIcon(id));cell.append(node('strong','',value),node('span','',label));vitals.append(cell);}preview.append(vitals);
+    const vitals=node('div','dnd-preview-vitals');const movement=result?.character.features?.race||race||{};const temp=result?.character.temporaryHp||editing?.sheet?.temporaryHp||0;
+    const stats=[[X.hp,hp,'hp'],[X.ac,ac,'ac'],['Marcha',speed,'speed'],...[[U.swim,movement.swimFt,'swim'],[U.fly,movement.flyFt,'fly'],[U.climb,movement.climbFt,'climb']].filter(([,n])=>Number(n)>0),...(temp>0?[['PG temporales',temp,'temp-hp']]:[])];
+    for(const [label,value,id]of stats){const cell=node('div');cell.dataset.stat=id;cell.append(statIcon(id),node('strong','',value),node('span','',label));if(['speed','swim','fly','climb'].includes(id))cell.setAttribute('aria-label',label+': '+value+' '+T.feet);vitals.append(cell);}preview.append(vitals);
     const mini=node('dl','dnd-preview-abilities');for(const id of R.abilities){const item=node('div');const term=node('dt');term.append(statIcon(id),node('span','',abilityName(id)));item.append(term,node('dd','',state.method==='rolled-4d6'&&state.abilityAttempts&&!state.abilityAttempts[rollMapping()[id]]?.rolls.length?'—':scores[id]));if(step===6&&result){const mod=R.modifier(scores[id]);item.append(node('small','dnd-stat-modifier',(mod>=0?'+':'')+mod));}mini.append(item);}preview.append(mini);aside.prepend(preview);
     const footer=node('footer');footer.append(button(T.cancel,()=>close(null)));
     if(step===4&&pending.length){

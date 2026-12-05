@@ -11,6 +11,7 @@
  else root.FHDndCharacterManager=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(sheet,rules,root){
  'use strict';
+ const assetScript=root.document?.currentScript?.src;
  const KEY='fh_dnd_characters_v1',ACTIVE='fh_dnd_active_character_v1';
  const text=v=>typeof v==='string'&&v.trim().length>0;
  const idValid=id=>typeof id==='string'&&/^dnd_[A-Za-z0-9_-]{8,90}$/.test(id);
@@ -88,6 +89,7 @@
     const label=doc.createElement('h3');label.textContent=textValue;
     label.style.cssText='font-size:15px;margin:8px 0 0';full.append(label);
    }
+   function sharedStatIcon(id){const icon=doc.createElement('img');icon.alt='';icon.width=24;icon.height=24;icon.loading='lazy';icon.decoding='async';icon.style.cssText='object-fit:contain;vertical-align:middle;margin-right:4px';icon.src=assetScript?new URL('dnd-icons/'+id+'.png',assetScript).href:new URL('./juego/assets/dnd-icons/'+id+'.png',doc.baseURI).href;return icon;}
    function field(labelText,control,holder=fields){
     const label=doc.createElement('label');
     label.style.cssText='display:grid;gap:4px;font-size:13px;color:#e5e7eb';
@@ -129,7 +131,7 @@
    const hp=input('number',1,1,100000),maxHp=input('number',1,1,100000);
    const ac=input('number',10,1,100),speed=input('number',30,0,1000);
    field(T.hitPoints||'PG actuales',hp);field(T.maxHitPoints||'PG máximos',maxHp);
-   field(T.armor||'CA',ac);field(T.speed||'Velocidad',speed);
+   field(T.armor||'CA',ac);field(T.speed||'Velocidad',speed);speed.parentElement.querySelector('span').prepend(sharedStatIcon('speed'));
    const die=input('number',8,2,100),diceTotal=input('number',1,1,20),
     diceAvail=input('number',1,0,20);
    field(T.hitDie||'Dado de golpe',die);
@@ -262,8 +264,10 @@
    function showCharacter(){
     heading.textContent=T.identity;classGrid.hidden=true;identity.hidden=false;
     advanced.hidden=false;play.hidden=false;change.hidden=false;summary.hidden=false;
-    summary.textContent=[klass.selectedOptions[0]?.textContent,T.level+' '+level.value,
-     'PG '+hp.value+'/'+maxHp.value,'CA '+ac.value].join(' · ');
+    summary.textContent=[klass.selectedOptions[0]?.textContent,T.level+' '+level.value,'PG '+hp.value+'/'+maxHp.value,'CA '+ac.value].join(' · ');
+    const savedSheet=library.list().find(p=>p.id===choices.value)?.sheet;let race=savedSheet?.features?.race||{};try{race=JSON.parse(features.value)?.race||race;}catch{}
+    const stats=[['speed','Marcha',Number(speed.value)],['swim','Natación',race.swimFt],['fly','Vuelo',race.flyFt],['climb','Trepa',race.climbFt],['temp-hp','PG temporales',savedSheet?.temporaryHp]];
+    for(const [id,label,n]of stats){if(!Number.isFinite(n)||(id!=='speed'&&n<=0))continue;const cell=doc.createElement('span');cell.style.whiteSpace='nowrap';cell.setAttribute('aria-label',label+': '+n+(id==='temp-hp'?'':' pies'));cell.append(sharedStatIcon(id),doc.createTextNode(String(n)+(id==='temp-hp'?'':' pies')));summary.append(doc.createTextNode(' · '),cell);}
    }
    for(const [id,label] of Object.entries(T.classes)){
     const card=button(label,()=>{

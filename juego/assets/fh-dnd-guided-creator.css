@@ -215,3 +215,6 @@
 #fh-dnd-guided-creator .dnd-choice-list>.dnd-catalog-search,#fh-dnd-guided-creator .dnd-spell-results{grid-column:1/-1}
 #fh-dnd-guided-creator .dnd-spell-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media(max-width:560px){#fh-dnd-guided-creator .dnd-spell-results{grid-template-columns:minmax(0,1fr)}}
+
+#fh-dnd-guided-creator .dnd-preview-vitals>div[data-stat] span{letter-spacing:.025em;line-height:1.2;text-align:center}
+#fh-dnd-guided-creator .dnd-preview-vitals>div[data-stat="speed"] strong::after,#fh-dnd-guided-creator .dnd-preview-vitals>div[data-stat="swim"] strong::after,#fh-dnd-guided-creator .dnd-preview-vitals>div[data-stat="fly"] strong::after,#fh-dnd-guided-creator .dnd-preview-vitals>div[data-stat="climb"] strong::after{content:' ft';font-size:.42em}

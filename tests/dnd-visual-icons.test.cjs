@@ -66,3 +66,8 @@ test('los PNG de PG y CA conservan los bytes originales entregados por Sok',()=>
   assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),expected,id);
  }
 });
+
+test('iconos universales de vida y movimiento mantienen dimensiones y blobs verificados',()=>{
+ const icons={"temp-hp":"1303d0fb6e6d2dad163a641f425b9a1a26b3a398","speed":"2aa4e6dcab45e5d4d93c46ec55dbecc25bd8f116","swim":"550cc71e7b0d3b02ec9170a2cd8876c8644b9ad6","fly":"427f14c367ceef2f5dee22aca0abdc618b2bf204","climb":"236908a182c2c4003418183cb97adce3a94d6445"};
+ for(const [id,sha]of Object.entries(icons)){const bytes=fs.readFileSync(path.join(root,'juego/assets/dnd-icons',id+'.png'));assert.equal(bytes.readUInt32BE(16),256);assert.equal(bytes.readUInt32BE(20),256);assert.equal(crypto.createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),sha);}
+});
