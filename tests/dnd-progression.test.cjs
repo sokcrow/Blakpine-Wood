@@ -197,3 +197,37 @@ test('Una dote mágica anterior habilita los tres requisitos 2014, pero no se au
  const d=input('fighter',6,'champion');add(d,4,'ritual-caster',{magicClass:'wizard',rituals:['detect-magic','find-familiar']});add(d,6,'war-caster',{});
  assert.ok(M.create(d,T).character.features.feats.some(f=>f.id==='war-caster'));
 });
+
+test('Iniciado en combate de nivel 1 sustituye su estilo sólo en mejoras nuevas y conserva el historial',()=>{
+ const C=require(dir+'fh-dnd-capacities.js'),key='feat:fighting-initiate';
+ const b=input('fighter',1);
+ b.speciesId='custom-lineage';b.raceChoices={abilities:[],languages:['elvish'],skills:[],tools:[],size:'small',plusTwo:'str',variableTrait:'darkvision'};
+ b.featSelections=[{id:'fighting-initiate',choices:{style:'superior-technique',maneuver:'trip-attack'}}];
+ const initial=M.create(b,T).character,spent=C.spend(initial,key),style=p=>p.features.feats.find(f=>f.id==='fighting-initiate');
+ const next=structuredClone(b);next.progression.level=4;next.progression.subclassId='champion';next.progression.advancements[4]={kind:'asi',abilities:['dex','dex']};
+ next.progression.choices.initialFightingStyles={4:{style:'dueling'}};
+ const out=P.advance(spent,next,T);
+ assert.equal(style(out).style,'dueling');assert.equal(style(out).resource,undefined);assert.equal(style(out).maneuver,undefined);
+ assert.ok(!C.balances(out).some(x=>x.key===key));assert.ok(out.features.class.styles.includes('dueling'));
+ assert.ok(!out.features.class.styles.includes('superior-technique'));
+ assert.equal(style(M.create(out.features.creation.input,T).character).style,'dueling');
+ assert.equal(style(initial).style,'superior-technique');assert.equal(out.features.creation.input.featSelections[0].choices.style,'superior-technique');
+ const bad=structuredClone(next);bad.progression.choices.initialFightingStyles={3:{style:'dueling'}};
+ assert.throws(()=>P.advance(spent,bad,T),/DND_FEAT_CHOICES/);
+ bad.progression.choices.initialFightingStyles={4:{style:'defense'}};
+ assert.throws(()=>P.advance(spent,bad,T),/DND_CLASS_CHOICES/);
+ bad.progression.choices.initialFightingStyles={4:{style:'superior-technique',maneuver:'parry'}};
+ assert.throws(()=>P.advance(spent,bad,T),/DND_FEAT_CHOICES/);
+ const later=structuredClone(next);later.progression.level=5;
+ later.progression.choices.initialFightingStyles[4]={style:'archery'};
+ assert.throws(()=>P.advance(out,later,T),/DND_FEAT_CHOICES/);
+ later.progression.choices.initialFightingStyles[4]={style:'dueling'};
+ assert.equal(style(P.advance(out,later,T)).style,'dueling');
+ later.progression.level=6;later.progression.advancements[6]={kind:'asi',abilities:['con','con']};
+ later.progression.choices.initialFightingStyles[6]={style:'superior-technique',maneuver:'parry'};
+ const back=P.advance(out,later,T);
+ assert.equal(style(back).style,'superior-technique');assert.equal(style(back).maneuver,'parry');
+ assert.equal(C.balances(back).find(x=>x.key===key).remaining,1);
+ const none=input('fighter',4,'champion');none.progression.choices.initialFightingStyles={4:{style:'dueling'}};
+ assert.throws(()=>M.create(none,T),/DND_FEAT_CHOICES/);
+});
