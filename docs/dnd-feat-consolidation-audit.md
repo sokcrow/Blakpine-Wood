@@ -25,6 +25,34 @@ node tests/dnd-expedition-feats-3d-browser.cjs http://127.0.0.1:8954/ telepathic
 # Repetir con DND_TEST_MOBILE=1 para 844×390 emulado.
 ```
 
+## Segundo bloque: acciones, reacciones y movimiento
+
+Pruebas con participantes de mapa y PG reales en la partida local. Los escenarios siguientes vuelven a comprobar partes del recorrido; no equivalen a certificar todas las dotes ni a aprobar el multijugador.
+
+| Dote o sistema | Qué se comprobó |
+| --- | --- |
+| Centinela | Al impactar durante la salida se detiene el desplazamiento incluso si el ogro se Destrabó. La represalia porque el ogro golpeó a un aliado es distinta y no detiene al ogro. |
+| Maestro de armas de asta | Reacción de entrada a alcance con lanza y ataque de acción adicional con el extremo. |
+| Móvil | Un ataque cuerpo a cuerpo fallido aún protege de ese ogro; el segundo conserva su oportunidad. Correr elimina el recargo del terreno difícil. |
+| Afortunado | El punto se gasta al elegir el dado antes del resultado de un ataque propio, una salvación o un ataque recibido; este último no gasta reacción. |
+| Atleta y Merodeador | Levantarse por 5 ft, trepar sin recargo de trepa y carrera de 5 ft antes del salto. Merodeador conserva la posición oculta al fallar el disparo y elimina la desventaja por luz tenue. |
+| Apresador | Agarra e inmoviliza a una criatura del mapa. Inmovilizar y soltar actualizan las condiciones de ambos. |
+| Combatiente montado | Movimiento compartido, ventaja contra criatura menor, desvío de ataque sin usar la reacción del jinete, y daño nulo o medio de un área con salvación de DES aplicable. |
+
+**Regresión de alcance, reproducida con una montura:** si el caballo empieza exactamente a 5 ft del goblin y sale hacia un lado, el cálculo anterior devuelve cero cruces. La partida omite la oportunidad aunque el caballo se salga del alcance. El cálculo ahora detecta esa salida en el punto de partida, pero no crea una reacción para un trayecto que sólo roza el límite desde fuera. Según las [reglas de combate de 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat), la oportunidad es del adversario y puede dirigirse al jinete o la montura. Combatiente montado permite desviar al jinete un ataque dirigido a su montura.
+
+```sh
+node --test tests/dnd-mounted-combatant.test.cjs
+node tests/dnd-mounted-combatant-3d-browser.cjs http://127.0.0.1:8954/
+DND_TEST_MOBILE=1 node tests/dnd-mounted-combatant-3d-browser.cjs http://127.0.0.1:8954/
+```
+
+Suite inicial D&D del bloque: 880/881. Se mantiene la falla previa «Portal transmite modo del contexto y no publica campañas DnD como Legacy».
+
+### Contraste con #357
+
+El #357 corrige quién puede ser blanco de una oportunidad montada y aplica Destrabarse al resolver la reacción. No corrige el cruce lateral que parte del borde: en main `5d02683` la prueba geométrica sigue obteniendo cero salidas. Son cambios complementarios. La suite nativa de ese main quedó en 909/910, con el chequeo heredado Portal/Legacy.
+
 ## Sigue pendiente para aprobar las 72
 
 - Economía de acciones: pruebas cruzadas de acciones adicionales, reacciones, interceptación del movimiento y Afortunado antes de resolver.
