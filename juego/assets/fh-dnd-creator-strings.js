@@ -1,5 +1,6 @@
 /* Voz del recorrido de creación; las reglas permanecen en sus catálogos. */
 (function(root){'use strict';root.FH_DND_CREATOR_TEXT=Object.freeze({
+ searchRace:'Buscar raza…',searchSubrace:'Buscar variante…',searchBackground:'Buscar trasfondo…',searchFeat:'Buscar dote…',searchOption:label=>'Buscar '+label.toLocaleLowerCase('es')+'…',noSearchResults:'No se encontraron coincidencias.',competencies:'Competencias',tools:'Herramientas',chooseSkills:n=>'Elige '+n+' habilidad'+(n===1?'':'es'),chooseTools:n=>'Elige '+n+' herramienta'+(n===1?'':'s'),languagesCount:n=>n+' idioma'+(n===1?'':'s'),backgroundFeat:'Dote de trasfondo',
  title:'Forja de personajes',portrait:'Imagen del personaje (URL)',eyebrow:'BLAKPINE WOOD · PERSONAJES',
  steps:['Clase','Raza','Trasfondo','Atributos','Habilidades','Equipo','Tu personaje'],
  headings:['¿Cómo vas a enfrentarte al mundo?','Dale un origen a tu personaje.','¿Quién eras antes de esta aventura?','Decide dónde destaca tu personaje.','¿Qué sabes hacer mejor?','Prepárate para el camino.','Este es tu personaje.'],
