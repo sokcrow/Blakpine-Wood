@@ -95,7 +95,8 @@
   const rawDamage=spell.projectiles?.damage||spell.damage||[],scaleChoice=effectChoice??rawDamage.find(p=>p.scaleChoice)?.type;
   const damage=rawDamage.map(part=>damagePart(part,part.scaleChoice&&part.type!==scaleChoice?{...context,slotLevel:spell.level}:context));
   const healingFormula=spell.healing_scaling?scaledFormula(spell.healing_scaling,context):threshold(spell.heal_at_slot_level,level);let healing=null;if(healingFormula!==null){try{healing={known:true,formula:healingFormula,...parseDice(healingFormula,mod)};}catch{healing={known:false};}}
-  const temporaryHp=spell.temporary_hp_scaling?parseDice(scaledFormula(spell.temporary_hp_scaling,context),mod):null;
+  const hpPool=spell.hp_pool_scaling?parseDice(scaledFormula(spell.hp_pool_scaling,context),mod):null;
+  const temporaryHp=spell.temporary_hp_scaling&&(!spell.temporary_hp_choice||effectChoice===spell.temporary_hp_choice)?parseDice(scaledFormula(spell.temporary_hp_scaling,context),mod):null;
   const maxHpBoost=spell.max_hp_scaling?scalar(spell.max_hp_scaling,context):null;
   let area=null;
   if(spell.area_of_effect){const def=spell.area_of_effect;area={shape:def.type,sizeFt:scalar(def.size_scaling??def.size,context),widthFt:scalar(def.width??(def.type==='line'?5:def.size),context),heightFt:scalar(def.height??(['line','cube'].includes(def.type)?(def.type==='line'?5:def.size):null),context),anchor:spell.area_anchor??'origin'};
@@ -104,7 +105,7 @@
   const targeting={kind:spell.targeting?.kind??(area?'area':String(spell.range).trim()==='Self'?'self':'creature'),max:scalar(spell.targeting?.count??(area?501:spell.projectiles?count:1),context),...(spell.targeting||{})};
   delete targeting.count;
   if(metamagic==='twinned')targeting.max=2;
-  return {spellId:spell.id,slotLevel:level,characterLevel,modifier:mod,damage,damageRecipient:spell.damage_recipient??'target',healing,temporaryHp,maxHpBoost,duration:duration(spell,level,metamagic),range:range(spell,actor,{metamagic,rangeModifiers}),area,targeting,attackType:spell.attack_type||null,effects:spell.on_impact||[],
+  return {spellId:spell.id,slotLevel:level,characterLevel,modifier:mod,damage,damageRecipient:spell.damage_recipient??'target',hpPool,healing,temporaryHp,maxHpBoost,duration:duration(spell,level,metamagic),range:range(spell,actor,{metamagic,rangeModifiers}),area,targeting,attackType:spell.attack_type||null,effects:spell.on_impact||[],
    projectiles:{count,individual:!!spell.projectiles,sharedDamageRoll:spell.projectiles?.sharedDamageRoll===true,blockedBy:spell.projectiles?.blockedBy||[]},
    damageTotal:damage.every(p=>p.known)?{min:damage.reduce((n,p)=>n+damageBounds(p).min,0)*count,max:damage.reduce((n,p)=>n+damageBounds(p).max,0)*count}:null};
  }

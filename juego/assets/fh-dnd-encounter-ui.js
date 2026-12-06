@@ -101,7 +101,7 @@
    const rangeInfo=el('p','');rangeInfo.className='dnd-spell-attack-range';
    const P=root.FHDndSpellProfile,ST=root.FH_DND_SPELL_TEXT,profileInfo=el('p',''),shotBox=el('fieldset'),shotLegend=el('legend',ST.projectiles),shotRemaining=el('p',''),shotRows=[];
    shotBox.append(shotLegend,shotRemaining);shotBox.hidden=true;
-   const castProfile=()=>{const g=selectGrant(),mode=M.initiate(g)?M.initiateMethods(state.player,g).find(m=>m.id===casting.value):null;try{return P.resolve(state.player,g.id,{slotLevel:mode?.level??Number(slot.value),metamagic:metaPick.value||null,ability:g.ability});}catch{return null;}};
+   const castProfile=()=>{const g=selectGrant(),mode=M.initiate(g)?M.initiateMethods(state.player,g).find(m=>m.id===casting.value):null;try{return P.resolve(state.player,g.id,{slotLevel:mode?.level??Number(slot.value),metamagic:metaPick.value||null,ability:g.ability,effectChoice:restoration.value||null});}catch{return null;}};
    function updateRemaining(){const p=castProfile();if(!p)return;const used=shotRows.reduce((n,row)=>n+Number(row.input.value||0),0);shotRemaining.textContent=ST.remaining(p.projectiles.count-used);castButton.disabled=M.initiate(selectGrant())&&!M.initiateMethods(state.player,selectGrant()).length&&!isPending()||p.projectiles.individual&&(used!==p.projectiles.count||shotRows.some(row=>!Number.isSafeInteger(Number(row.input.value))||Number(row.input.value)<0||row.input.disabled&&Number(row.input.value)>0));}
    function updateProfile(){
     const p=castProfile();profileInfo.textContent='';rangeInfo.textContent='';
@@ -109,6 +109,7 @@
     castButton.disabled=M.initiate(selectGrant())&&!M.initiateMethods(state.player,selectGrant()).length&&!isPending()||!p.area&&!targets.value;
     const parts=[],range=v=>v.min+' – '+v.max;
     if(p.damage.length&&p.damageTotal){parts.push(ST.damage+': '+range(p.damageTotal));if(p.projectiles.individual)parts.push(ST.perProjectile+': '+range({min:p.damage.reduce((n,d)=>n+d.min,0),max:p.damage.reduce((n,d)=>n+d.max,0)}));}
+    if(p.hpPool)parts.push(ST.hpPool+': '+range(p.hpPool));
     if(p.healing?.known)parts.push(ST.healing+': '+range(p.healing));
     if(p.temporaryHp)parts.push(ST.temporaryHp+': '+range(p.temporaryHp));
     if(p.maxHpBoost)parts.push(ST.maxHpBoost+': +'+p.maxHpBoost);
@@ -198,12 +199,12 @@
     }
     const isRitual=picked.ritualOnly===true||!isInitiate&&ritual.checked;
     const reaction=/^1 reaction/i.test(spell.casting_time);
-    const adjudicate=(isInitiate&&!M.automatic(spellId)&&spellId!=='thorn-whip')||isRitual&&!spell.automatic_ritual||reaction;
+    const adjudicate=(isInitiate&&!M.automatic(spellId)&&spellId!=='thorn-whip')||isRitual&&!spell.automatic_ritual||reaction&&!M.automatic(spellId);
     if(isRitual&&s.creatureTurns){notice('Sal de Rondas y confirma que puedes concentrarte durante el ritual.');return;}
     if(spell.automatic_long_cast&&(s.creatureTurns||doc.defaultView?.confirm?.(ST.longCastComplete(spell.automatic_long_cast))!==true))return;
-    if(adjudicate&&(!components.checked||!confirm.checked)){notice('Confirma primero los componentes y el objetivo del conjuro.');return;}
-    if(adjudicate&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
-     'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
+    if((adjudicate||reaction)&&(!components.checked||!confirm.checked)){notice('Confirma primero los componentes y el objetivo del conjuro.');return;}
+    if((adjudicate||reaction)&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
+     M.automatic(spellId)?'¿Confirmar el disparador de la reacción?':'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
     const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),...(spatial?{spatial}:{}),
      ...(groups?{projectileAllocation:groups,mapAttacks}:{}),
@@ -214,8 +215,8 @@
       materialHand:materialHand.checked,pactFocus:!pactLine.hidden&&pactBox.checked,costlyMaterial:costly.checked,consumedMaterial:costly.checked,...(focus?{artisanTool:focus,focusConfirmed:true}:{})},
      targetConfirmed:confirm.checked,...(!auraField.hidden&&aura.checked?{ignite:true,now:readMinute()}:{}),...(mapAttack?{mapAttack}:{}),
      ...(spellId==='thorn-whip'?{whipAttack:true}:{}),...(dm?{traitDecisions:{[spellTarget]:{acceptSpell:acceptSpell.checked}},environment:{sunlight:sunlight.checked}}:{}),
-     ...(adjudicate?{manual:true,triggerConfirmed:reaction,outcomes:[{targetId:spellTarget}]}:{})},
-     {dm:dm||adjudicate,world:spellWorld,chooseStandReaction:()=>doc.defaultView?.confirm?.(ST.standReaction)===true,chooseTemporaryHp:({current,amount})=>doc.defaultView?.confirm?.(ST.replaceTemporaryHp(current,amount))===true,chooseEmpowered:info=>maybeRepeat(info),chooseSeeking:info=>maybeRepeat(info)[0],chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,playerPosition:readPlayerPosition(),chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
+     ...(reaction?{triggerConfirmed:true}:{}),...(adjudicate?{manual:true,outcomes:[{targetId:spellTarget}]}:{})},
+     {dm:dm||adjudicate||reaction,world:spellWorld,chooseStandReaction:()=>doc.defaultView?.confirm?.(ST.standReaction)===true,chooseTemporaryHp:({current,amount})=>doc.defaultView?.confirm?.(ST.replaceTemporaryHp(current,amount))===true,chooseEmpowered:info=>maybeRepeat(info),chooseSeeking:info=>maybeRepeat(info)[0],chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,playerPosition:readPlayerPosition(),chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
     commit(result);
     if(result.lastSpell.delayed){notice('Ralentizar ('+result.lastSpell.delayed.roll+' en el d20): requiere la acción de tu siguiente turno.');return;}
     notice(adjudicate?'Lanzamiento registrado. El DM aplica el efecto de mesa.':T.spellDone);
