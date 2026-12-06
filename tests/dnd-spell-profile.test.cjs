@@ -2,7 +2,7 @@
 const {test}=require('node:test'),a=require('node:assert/strict');
 const P=require('../juego/rules/dnd/fh-dnd-spell-profile.js'),D=require('../juego/rules/dnd/fh-dnd-content-2014.js'),M=require('../juego/rules/dnd/fh-dnd-spell-actions.js'),S=require('../juego/rules/dnd/fh-dnd-sheet.js'),B=require('../juego/rules/dnd/fh-dnd-combat.js'),K=require('../juego/rules/dnd/fh-dnd-bestiary.js'),W=require('../juego/rules/dnd/fh-dnd-spell-spatial.js');
 const actor={level:5,abilities:{int:16},features:{feats:[]}};
-function setup(){const s=B.initialState(S.createCharacter({name:'Mago',classId:'wizard',level:5,abilities:{str:10,dex:10,con:14,int:16,wis:10,cha:10},hp:20,armorClass:12,hitDice:{sides:6,total:5,available:5},attacks:[{id:'staff',name:'Bastón',ability:'str',proficient:true,damageDie:6,damageCount:1,damageType:'bludgeoning',rangeFt:5}],spellcasting:{slots:{1:4,2:3,3:2},recovery:'long-rest',spells:['magic-missile','scorching-ray','acid-splash','longstrider'].map(id=>({id,ability:'int',dc:14,attackBonus:6}))}}));for(const [id,x]of [['a',3],['b',4]]){s.actors[id]=K.instantiate('ogre');s.actors[id].hp=s.actors[id].maxHp=100;s.actors[id].mapParticipant={version:1,relation:'hostile',position:{x,z:0,floor:0}};}return s;}
+function setup(){const s=B.initialState(S.createCharacter({name:'Mago',classId:'wizard',level:5,abilities:{str:10,dex:10,con:14,int:16,wis:10,cha:10},hp:20,armorClass:12,hitDice:{sides:6,total:5,available:5},attacks:[{id:'staff',name:'Bastón',ability:'str',proficient:true,damageDie:6,damageCount:1,damageType:'bludgeoning',rangeFt:5}],spellcasting:{slots:{1:4,2:3,3:2},recovery:'long-rest',spells:['magic-missile','scorching-ray','acid-splash','longstrider','xge-tanido-por-los-muertos','xge-horno-de-aganazzar','xge-nube-de-bolas-de-nieve-de-sn-lloc'].map(id=>({id,ability:'int',dc:14,attackBonus:6}))}}));for(const [id,x]of [['a',3],['b',4]]){s.actors[id]=K.instantiate('ogre');s.actors[id].hp=s.actors[id].maxHp=100;s.actors[id].mapParticipant={version:1,relation:'hostile',position:{x,z:0,floor:0}};}return s;}
 const world={point:p=>({x:p.x,y:p.floor*4+(p.y||0),z:p.z}),playerPosition:()=>({x:0,z:0,floor:0}),canSee:()=>true,canAffect:()=>true,cover:()=> 'none'};
 const req=(s,id='magic-missile')=>({id:'cast',revision:s.revision,actorId:'player',spellId:id,slotLevel:D.spells[id].level,targets:['a','b'],targetConfirmed:true,now:1,components:{verbal:true,somatic:true,material:true},projectileAllocation:[{targetId:'a',count:2},{targetId:'b',count:1}]});
 test('dados internos y límites visibles: 3d4, incremento 1d4 y total 4–16',()=>{
@@ -78,4 +78,41 @@ test('familia de trucos comparte umbrales y mantiene su cantidad de dados',()=>{
  }
  a.equal(P.resolve(actor,'sword-burst').area.sizeFt,5);
  a.equal(P.resolve(actor,'primal-savagery').targeting.additionalRangeFt,5);
+});
+
+test('variantes de dado por estado del blanco comparten el perfil y muestran los límites reales',()=>{
+ for(const [level,count]of [[1,1],[5,2],[11,3],[17,4]]){
+  const p=P.resolve({...actor,level},'xge-tanido-por-los-muertos');
+  a.deepEqual(p.damageTotal,{min:count,max:count*12});
+  a.deepEqual(P.damageForTarget(p.damage[0],{hp:100,maxHp:100}).terms,[{count,sides:8}]);
+  a.deepEqual(P.damageForTarget(p.damage[0],{hp:99,maxHp:100}).terms,[{count,sides:12}]);
+ }
+ const p=P.resolve(actor,'xge-tanido-por-los-muertos');
+ a.equal(P.damageForTarget(p.damage[0],{hp:100,maxHp:100,temporaryHp:20}).max,16);
+ a.equal(M.automatic('xge-tanido-por-los-muertos'),true);
+});
+test('Tañido por los muertos escoge el daño antes de resolverlo y la salvación exitosa lo evita',()=>{
+ const id='xge-tanido-por-los-muertos',s=setup(),request={id:'toll',revision:s.revision,actorId:'player',spellId:id,slotLevel:0,targets:['a'],targetConfirmed:true,now:1,components:{verbal:true,somatic:true,material:true}};
+ const values=[0,.999,.999],n=M.cast(s,request,{world,random:()=>values.shift()??0});
+ a.equal(n.lastSpell.events[0].damage,16);
+ s.actors.a.hp=99;
+ const wounded=[0,.999,.999],w=M.cast(s,request,{world,random:()=>wounded.shift()??0});a.equal(w.lastSpell.events[0].damage,24);
+ const saved=M.cast(s,request,{world,random:()=>.999});a.equal(saved.lastSpell.events[0].saved,true);a.equal(saved.lastSpell.events[0].damage,0);
+});
+test('línea y esfera de daño instantáneo comparten la geometría y el incremento',()=>{
+ const line='xge-horno-de-aganazzar',sphere='xge-nube-de-bolas-de-nieve-de-sn-lloc';
+ a.equal(M.automatic(line),true);a.equal(M.automatic(sphere),true);
+ a.deepEqual(P.resolve(actor,line,{slotLevel:3}).damageTotal,{min:4,max:32});
+ a.deepEqual(P.resolve(actor,sphere,{slotLevel:3}).damageTotal,{min:4,max:24});
+ const s=setup(),from={x:0,z:0,floor:0},to={x:8,z:0,floor:0};
+ const l=W.area(D.spells[line],from,to,world);
+ a.equal(l.volume.contains({x:8,y:0,z:0}),true);
+ a.equal(l.volume.contains({x:8,y:0,z:1}),false);
+ a.equal(l.volume.contains({x:10,y:0,z:0}),false);
+ const area=W.area(D.spells[sphere],from,{x:3,z:0,floor:0},world);
+ a.equal(area.volume.contains({x:4,y:0,z:0}),true);
+ a.equal(area.volume.contains({x:5,y:0,z:0}),false);
+ const request={id:'snow',revision:s.revision,actorId:'player',spellId:sphere,slotLevel:2,spatial:{point:{x:3,z:0,floor:0}},targetConfirmed:true,now:1,components:{verbal:true,somatic:true,material:true}};
+ const values=[.999,.999,.999,0,.999],n=M.cast(s,request,{world,random:()=>values.shift()??0});
+ a.deepEqual(n.lastSpell.events.map(e=>e.damage),[18,9]);a.equal(n.player.features.capacityUses['class:slot:2'],1);
 });

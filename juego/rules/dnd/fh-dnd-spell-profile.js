@@ -36,7 +36,27 @@
  function damagePart(part,context){
   const formula=part.dice_scaling?scaledFormula(part.dice_scaling,context):part.formula??threshold(part.damage_at_slot_level,context.slotLevel)??threshold(part.damage_at_character_level,context.characterLevel);
   if(formula===null||formula===undefined)return {type:part.type,known:false};
-  try{return {type:part.type,known:true,formula,...parseDice(formula,context.modifier)};}catch{return {type:part.type,known:false,formula};}
+  try{
+   const base={type:part.type,known:true,formula,...parseDice(formula,context.modifier)};
+   if(part.variants?.length){
+    base.variants=part.variants.map(({when,...variant})=>{
+     if(!Object.hasOwn(targetPredicates,when))fail('DND_SPELL_DAMAGE_VARIANT');
+     const resolved=damagePart({...variant,type:part.type},context);
+     if(!resolved.known)fail('DND_SPELL_DAMAGE_VARIANT');
+     return {...resolved,when};
+    });
+   }
+   return base;
+  }catch{return {type:part.type,known:false,formula};}
+ }
+ const targetPredicates=Object.freeze({wounded:target=>Number.isFinite(target?.hp)&&Number.isFinite(target?.maxHp)&&target.hp<target.maxHp});
+ function damageForTarget(part,target){
+  const variant=part.variants?.find(v=>targetPredicates[v.when]?.(target));
+  return variant?{...variant,type:part.type}:part;
+ }
+ function damageBounds(part){
+  const alternatives=[part,...(part.variants||[])];
+  return {min:Math.min(...alternatives.map(p=>p.min)),max:Math.max(...alternatives.map(p=>p.max))};
  }
  function duration(spell,slotLevel,metamagic=null){
   let minutes=null,permanent=false,concentration=spell.concentration===true;
@@ -83,7 +103,7 @@
   if(metamagic==='twinned')targeting.max=2;
   return {spellId:spell.id,slotLevel:level,characterLevel,modifier:mod,damage,healing,duration:duration(spell,level,metamagic),range:range(spell,actor,{metamagic,rangeModifiers}),area,targeting,attackType:spell.attack_type||null,effects:spell.on_impact||[],
    projectiles:{count,individual:!!spell.projectiles,sharedDamageRoll:spell.projectiles?.sharedDamageRoll===true,blockedBy:spell.projectiles?.blockedBy||[]},
-   damageTotal:damage.every(p=>p.known)?{min:damage.reduce((n,p)=>n+p.min,0)*count,max:damage.reduce((n,p)=>n+p.max,0)*count}:null};
+   damageTotal:damage.every(p=>p.known)?{min:damage.reduce((n,p)=>n+damageBounds(p).min,0)*count,max:damage.reduce((n,p)=>n+damageBounds(p).max,0)*count}:null};
  }
  function allocation(profile,groups){
   if(!Array.isArray(groups)||!groups.length||groups.length>100)fail('DND_SPELL_ALLOCATION');const shots=[];
@@ -96,5 +116,5 @@
   const min=next.damageTotal.min-current.damageTotal.min,max=next.damageTotal.max-current.damageTotal.max;
   return min>=0&&max>=min&&max>0?{min,max}:null;
  }
- return Object.freeze({threshold,scalar,parseDice,scaledFormula,rollDice,range,duration,resolve,allocation,increase});
+ return Object.freeze({threshold,scalar,parseDice,scaledFormula,rollDice,damageForTarget,damageBounds,range,duration,resolve,allocation,increase});
 });
