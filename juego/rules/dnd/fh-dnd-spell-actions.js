@@ -117,7 +117,7 @@
    if(heldConcentration(a)&&spell&&Array.isArray(c.targets)&&(c.expires==null||c.expires>now))
     for(const id of c.targets){const prop=propAt(state,id);if(actorAt(state,id)||prop)active.push({id:'concentration:'+who+':'+id,name:spell.id,school:spell.school,targetId:id,level:c.slotLevel||spell.level,owner:who,actionId:c.actionId,kind:'concentration',...(prop?{point:prop.point}:c.point?{point:c.point}:{})});}
    for(const [key,e] of Object.entries(a.invocationEffects||{}))if(e.expires>now&&D.spells[key]&&!D.spells[key].concentration)active.push({id:'invocation:'+key+':'+who,name:key,targetId:who,school:D.spells[key].school,level:D.spells[key].level,kind:'invocation'});
-   for(const [key,e] of Object.entries(a.warlockEffects||{}))if((e.expires===null||e.expires>now)&&D.spells[key]&&!e.concentrating)
+   for(const [key,e] of Object.entries(a.warlockEffects||{}))if(e.expires>now&&D.spells[key]&&!e.concentrating)
     active.push({id:'warlock:'+key+':'+who,name:key,targetId:who,school:D.spells[key].school,
      level:e.level??D.spells[key].level,kind:'warlock'});
    if(a.longstride?.expires>now)active.push({id:'stride:'+who,name:'longstrider',targetId:who,school:'transmutation',level:1,kind:'stride'});

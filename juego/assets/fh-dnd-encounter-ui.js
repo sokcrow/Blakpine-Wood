@@ -110,6 +110,7 @@
     const parts=[],range=v=>v.min+' – '+v.max;
     if(p.damage.length&&p.damageTotal){parts.push(ST.damage+': '+range(p.damageTotal));if(p.projectiles.individual)parts.push(ST.perProjectile+': '+range({min:p.damage.reduce((n,d)=>n+d.min,0),max:p.damage.reduce((n,d)=>n+d.max,0)}));}
     if(p.healing?.known)parts.push(ST.healing+': '+range(p.healing));
+    if(p.temporaryHp)parts.push(ST.temporaryHp+': '+range(p.temporaryHp));
     const added=P.increase(state.player,p.spellId,{slotLevel:p.slotLevel,ability:selectGrant().ability,metamagic:metaPick.value||null});if(added)parts.push(ST.increase(added.min,added.max));
     if(p.duration.permanent)parts.push(ST.permanent);else if(p.duration.minutes>0)parts.push(ST.duration(p.duration.minutes));
     if(!p.area&&!p.projectiles.individual)parts.push(ST.targetLimit(p.targeting.max));
