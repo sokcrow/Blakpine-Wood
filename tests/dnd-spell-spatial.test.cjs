@@ -33,3 +33,17 @@ test('alcance, pisos, cobertura y punto inválido rechazan sin consumir ni tirar
  for(const point of [p(1000),p(3,0,0,1),{x:3,z:0,floor:0,y:NaN}])assert.throws(()=>M.cast(s,request(s,'fireball',point),{world,random:()=>{rolls++;return 0;}}));
  assert.throws(()=>M.cast(s,{...request(s,'fire-bolt'),targets:['far']},{world:{...world,cover:()=> 'full'}}));assert.equal(rolls,0);assert.equal(JSON.stringify(s),before);
 });
+test('validación espacial conserva la desventaja por hostil adyacente',()=>{
+ const s=state();s.actors.near.armorClass=10;let calls=0;
+ const req={...request(s,'fire-bolt'),targets:['near'],mapAttack:{id:'near',distance:0,cover:'none',adjacentHostile:true}};
+ const n=M.cast(s,req,{world,random:()=>{calls++;return calls===1?.999:0;}});
+ assert.equal(n.lastSpell.events[0].hit,false);assert.equal(calls,2);assert.equal(n.actors.near.hp,100);
+});
+test('alcances con espacios del catálogo suplementario mantienen sus dimensiones',()=>{
+ assert.equal(M.spellReach(state().player,'create-bonfire'),60);
+});
+test('Cuidadoso puede proteger al lanzador dentro de un área calculada por el mapa',()=>{
+ const s=state();s.player.features.feats=[{id:'metamagic-adept',metamagic:['careful','subtle'],resource:{uses:2,recovery:'long-rest'}}];
+ const n=M.cast(s,{...request(s,'fireball',p(3)),metamagic:'careful',metamagicTargets:['player']},{world,random:()=>0});
+ assert.equal(n.lastSpell.events.find(e=>e.targetId==='player').saved,true);assert.equal(n.actors.near.hp,92);
+});

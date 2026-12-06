@@ -22,7 +22,7 @@
   }
   height.oninput=preview;
   overlay.onclick=e=>{if(e.target===overlay){selected=world.pick(e.clientX,e.clientY);preview();}};
-  accept.onclick=()=>{if(accept.disabled)return;try{confirm({point:{...selected,y:Number(height.value)*.3048}});close();}catch{status.textContent=T.invalid;}};
+  accept.onclick=()=>{if(closed||accept.disabled)return;try{confirm({point:{...selected,y:Number(height.value)*.3048}});close();}catch{status.textContent=T.invalid;}};
   cancel.onclick=close;bar.append(status,heightLabel,accept,cancel);overlay.append(bar);
   for(const name of ['pointerdown','pointerup','click','wheel','touchstart','touchend'])overlay.addEventListener(name,e=>e.stopPropagation());
   doc.addEventListener('keydown',key,true);closeMenu();doc.body.append(overlay);cancel.focus();return close;

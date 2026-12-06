@@ -159,7 +159,7 @@
     const isInitiate=M.initiate(picked),finishing=isPending(),choice=isInitiate?(finishing?{id:pending.innate?'free':'class:slot:'+pending.level,level:pending.level}:M.initiateMethods(s.player,picked).find(m=>m.id===casting.value)):null;
     if(isInitiate&&!choice)return;
     const focus=focusBox.checked?M.artisanFocus(s.player,picked):null,spellTarget=targets.value,
-     veil=['invisibility','longstrider'].includes(spellId),trace=spellId==='pass-without-trace',ids=[spellTarget,...(!extraVeil.hidden?additional.filter(x=>x.opt.checked).map(x=>x.opt.value):[])];
+     veil=['invisibility','longstrider'].includes(spellId),trace=spellId==='pass-without-trace',ids=spatial&&spellWorld?root.FHDndSpellSpatial.resolve(s,{actorId:'player',spellId,spatial},spellWorld,M.spellReach(s.player,spellId,metamagic)).targets:[spellTarget,...(!extraVeil.hidden?additional.filter(x=>x.opt.checked).map(x=>x.opt.value):[])];
     if((veil||trace)&&ids.some(id=>spellAttackContext?.(spellId,id,true,metamagic)===null)){notice(veil?(metamagic==='distant'?'Todos los blancos deben estar a 30 ft o menos.':'Debes tocar a todos los blancos.'):'Los compañeros deben estar a 30 ft o menos.');return;}
     const mapAttacks={};let metamagicTargets=[];
     if(metamagic==='twinned'){
@@ -168,7 +168,7 @@
     }
     if(metamagic==='careful'){
      const limit=Math.max(1,Math.floor((s.player.abilities.cha-10)/2));
-     for(const id of ids)if(metamagicTargets.length<limit&&id!=='player'&&doc.defaultView?.confirm?.('¿Proteger de la salvación a '+(T.names[s.actors[id]?.bestiaryId]||id)+'?'))metamagicTargets.push(id);
+     for(const id of ids)if(metamagicTargets.length<limit&&doc.defaultView?.confirm?.('¿Proteger de la salvación a '+(id==='player'?T.self:T.names[s.actors[id]?.bestiaryId]||id)+'?'))metamagicTargets.push(id);
      if(!metamagicTargets.length){notice('No elegiste blancos que proteger; no se gastó el punto.');return;}
     }
     const isRitual=picked.ritualOnly===true||!isInitiate&&ritual.checked;
@@ -199,6 +199,23 @@
      pickSpellArea({spellId:spell.id,actorId:'player',metamagic:metaPick.value||undefined},castSpell);
     }else castSpell();
    });
+   const targetField=field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets);
+   function refreshTargets(){
+    const g=selectGrant(),spell=D.spells[g.id];
+    targetField.hidden=!!spellWorld&&!!spell.area_of_effect&&metaPick.value!=='heightened';
+    if(spellWorld&&!spell.area_of_effect){
+     for(const option of targets.options){
+      try{root.FHDndSpellSpatial.resolve(read(),{spellId:g.id,actorId:'player',targets:[option.value]},spellWorld,M.spellReach(state.player,g.id,metaPick.value||null));
+       const actor=option.value==='player'?state.player:state.actors[option.value];option.disabled=!!spell.heal_at_slot_level&&['undead','construct'].includes(actor?.creatureType);
+      }catch{option.disabled=true;}
+     }
+     if(targets.selectedOptions[0]?.disabled)targets.value=[...targets.options].find(option=>!option.disabled)?.value||'';
+     if(!targets.value)castButton.disabled=true;
+    }
+   }
+   metaPick.addEventListener('change',()=>{
+    const g=selectGrant();castButton.disabled=M.initiate(g)&&!M.initiateMethods(read().player,g).length&&!isPending();refreshTargets();
+   });
    const sync=()=>{
     const g=selectGrant(),spell=D.spells[g.id],profile=M.attackRange?.(state.player,g.id),isInitiate=M.initiate(g),focus=M.artisanFocus(state.player,g);
     rangeInfo.textContent=Number.isFinite(profile?.feet)?'Alcance del ataque: '+profile.feet+' ft.':'';
@@ -224,6 +241,7 @@
     else {slot.disabled=false;innate.disabled=false;}
     castButton.textContent=finishing?'Completar conjuro retrasado':T.cast;
     castButton.disabled=isInitiate&&!modes.length&&!finishing;
+    refreshTargets();
     delayN.textContent=pending?.kind==='spell'&&grants.some(s=>s.id===pending.spellId&&s.origin===pending.origin)?
      'Ralentizar: '+(CT.spellNames[pending.spellId]||pending.spellId)+' requiere la acción de tu siguiente turno. Elige el blanco al completar.':'';
     if(finishing)modeHelp.textContent='El espacio o uso ya fue gastado; sólo falta completar el conjuro.';
@@ -233,7 +251,7 @@
     showExtra();
     focusName.textContent=focus?'Foco de INT: '+(root.FH_DND_BACKGROUND_TEXT?.toolNames?.[focus]||focus)+'. Elige esta opción sólo si puedes empuñar el útil. No sustituye materiales con coste ni consumibles.':'';
    };spells.onchange=sync;if(completing&&grants.some(g=>g.origin===pending.origin&&g.id===pending.spellId))spells.value=pending.origin+'|'+pending.spellId;sync();
-   magic.append(delayN,field(T.spell,spells),field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets),extraVeil,slotField,modeLine,modeHelp,
+   magic.append(delayN,field(T.spell,spells),targetField,extraVeil,slotField,modeLine,modeHelp,
     restoration,whipNote,rangeInfo,metaLine,metaExtraLine,metaTip,metaFromLine,metaToLine,auraField,...(dm?[field(X.acceptSpell,acceptSpell),field(X.sunlight,sunlight)]:[]),
     field(T.components,components),focusName,focusLine,pactLine,field('El material o foco ya está en la mano (o en el escudo)',materialHand),
     field(T.costly,costly),field(T.confirm,confirm),innateField,ritualField,castButton);

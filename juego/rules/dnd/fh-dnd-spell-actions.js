@@ -7,7 +7,7 @@
  // Spells with secondary effects or choices remain DM adjudicated until each is modelled.
  for(const id of ['thorn-whip','chromatic-orb','ice-knife','disintegrate'])automatic.delete(id);
  function spellReach(p,id,metamagic=null){
-  const spell=D.spells[id],range=spell?.range;
+  const spell=D.spells[id],range=spell?.range?.trim();
   if(range==='Touch')return metamagic==='distant'?30:5;
   const attack=spell?.attack_type||(id==='scorching-ray'?'ranged':null);
   const feet=id==='eldritch-blast'&&knowsInvocation(p,'eldritch-spear')?300:Number(String(range).match(/^(\d+) feet?$/i)?.[1]);
@@ -1086,6 +1086,7 @@
    const W=typeof module==='object'&&module.exports?require('./fh-dnd-spell-spatial.js'):globalThis.FHDndSpellSpatial;
    const caster=request.actorId==='player'?state.player:state.actors[request.actorId];
    spatial=W.resolve(state,request,world,caster?spellReach(caster,request.spellId,request.metamagic):null);
+   for(const id of spatial.targets){const old=request.mapAttacks?.[id]||(request.mapAttack?.id===id?request.mapAttack:{});spatial.contexts[id]={...old,...spatial.contexts[id]};}
    request={...request,targets:spatial.targets,targetConfirmed:true,mapAttacks:spatial.contexts,
     mapAttack:spatial.contexts[spatial.targets[0]]};
   }
@@ -1201,7 +1202,7 @@
   if(!twinned&&!veil&&!stride&&!trace&&!request.sceneTargets&&ids.length>rays&&!spell.area_of_effect&&!spell.heal_at_slot_level)fail('DND_SPELL_TARGET');
   const protectedIds=metamagic==='careful'?request.metamagicTargets:[];
   if(!Array.isArray(protectedIds)||metamagic==='careful'&&(!protectedIds.length||protectedIds.length>Math.max(1,Math.floor((actor.abilities.cha-10)/2))||
-   new Set(protectedIds).size!==protectedIds.length||protectedIds.some(id=>id===request.actorId||!ids.includes(id)))||
+   new Set(protectedIds).size!==protectedIds.length||protectedIds.some(id=>!ids.includes(id)))||
    metamagic==='heightened'&&!ids.includes(request.heightenedTarget)||manual&&['careful','heightened','twinned'].includes(metamagic))fail('DND_METAMAGIC_OPTION');
   if(reserved&&!completing)Object.assign(actor,payMetamagic(actor,reserved));
   let poweredDice=0,seekingUsed=false;

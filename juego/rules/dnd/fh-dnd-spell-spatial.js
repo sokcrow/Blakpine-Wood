@@ -20,7 +20,7 @@
   if(!world||['point','playerPosition','canSee','canAffect'].some(k=>typeof world[k]!=='function'))fail();
   const spell=D.spells[request.spellId],from=position(state,request.actorId,world);
   if(!spell||!from||from.inactive||from.sleeping||from.inElevator)fail();
-  const source=world.point(from),range=reach??(spell.range==='Touch'?5:Number(/^(\d+) feet?$/.exec(spell.range)?.[1]));
+  const source=world.point(from),range=reach??(spell.range==='Touch'?5:Number(/^(\d+) feet?$/.exec(spell.range.trim())?.[1]));
   if(!G.point(source))fail();
   if(spell.area_of_effect){
    const to=request.spatial?.point;if(!to)fail();

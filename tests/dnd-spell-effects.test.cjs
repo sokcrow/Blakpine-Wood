@@ -44,3 +44,15 @@ test('Onda atronadora: empuje cambia posiciones sin atravesar obstáculos ni rep
  const n=cast(s,'thunderwave',{spatial:{point:{floor:0,x:10,z:0}}},{world,random:()=>0});a.ok(n.actors.foe.mapParticipant.position.x>3);a.ok(n.actors.foe.mapParticipant.position.x<=5);a.equal(n.lastSpell.moves.length,1);a.equal(s.actors.foe.mapParticipant.position.x,3);
  a.throws(()=>M.cast(n,{id:n.lastSpell.id,revision:n.revision,actorId:'player',spellId:'thunderwave'}),/STALE/);
 });
+test('inicio de turno real retira la penalización antes de actuar y Rayo guía no dura dos ataques',()=>{
+ const s=state();s.creatureTurns={version:1,order:['player','foe'],at:0,round:1,active:true};
+ let n=cast(s,'ray-of-frost');
+ n=K.turn(n,{id:'end-player',revision:n.revision,phase:'end'});n=K.turn(n,{id:'start-foe',revision:n.revision,phase:'start'});a.equal(B.movementSpeed(n.actors.foe),30);
+ n=K.turn(n,{id:'end-foe',revision:n.revision,phase:'end'});n=K.turn(n,{id:'start-player',revision:n.revision,phase:'start'});a.equal(B.movementSpeed(n.actors.foe),40);
+});
+test('Agarre electrizante reconoce las armaduras metálicas del catálogo y no Cuero',()=>{
+ for(const [armor,expected] of [['chain-shirt',2],['half-plate',2],['chain',2],['leather',1]]){
+  const s=state();s.actors.foe.features={creation:{input:{armorId:armor}}};let calls=0;
+  cast(s,'shocking-grasp',{}, {random:()=>{calls++;return 0;}});a.equal(calls,expected,armor);
+ }
+});
