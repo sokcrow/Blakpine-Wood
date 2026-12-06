@@ -1,20 +1,16 @@
 /* Acciones mágicas 2014: transacción pura, recursos y resolución explícita del DM. */
-(function(root,factory){const n=typeof module==='object'&&module.exports;if(n)require('./fh-dnd-extra-spell-data.js');const api=factory(n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,n?require('./fh-dnd-capacities.js'):root.FHDndCapacities,n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-sheet.js'):root.FHDndSheet,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits);if(n)module.exports=api;else root.FHDndSpellActions=api;})(globalThis,function(D,C,B,S,T){
+(function(root,factory){const n=typeof module==='object'&&module.exports;if(n)require('./fh-dnd-extra-spell-data.js');const api=factory(n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,n?require('./fh-dnd-capacities.js'):root.FHDndCapacities,n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-sheet.js'):root.FHDndSheet,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits,n?require('./fh-dnd-spell-profile.js'):root.FHDndSpellProfile);if(n)module.exports=api;else root.FHDndSpellActions=api;})(globalThis,function(D,C,B,S,T,P){
  'use strict';const copy=v=>JSON.parse(JSON.stringify(v)),fail=c=>{throw Error(c);},int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
  const aliases={'purify-food-drink':'purify-food-and-drink','detect-evil-good':'detect-evil-and-good','protection-evil-good':'protection-from-evil-and-good','create-destroy-water':'create-or-destroy-water','tashas-hideous-laughter':'hideous-laughter'};
- const armorSpellMinutes=Object.freeze({'mage-armor':480,'shield-of-faith':10,barkskin:60,haste:1,'warding-bond':60,shield:.1});
+ const armorSpells=new Set(['mage-armor','shield-of-faith','barkskin','haste','warding-bond','shield']);
  const automatic=new Set(['mage-armor','shield-of-faith','barkskin','fire-bolt','ray-of-frost','chill-touch','shocking-grasp','acid-splash','poison-spray','sacred-flame','thorn-whip','eldritch-blast','invisibility','longstrider','pass-without-trace','burning-hands','thunderwave','fireball','lightning-bolt','inflict-wounds','guiding-bolt','chromatic-orb','ice-knife','cure-wounds','healing-word','mass-healing-word','mass-cure-wounds','heal','cloud-of-daggers','scorching-ray','magic-missile','disintegrate']);
  // Spells with secondary effects or choices remain DM adjudicated until each is modelled.
  for(const id of ['thorn-whip','chromatic-orb','ice-knife','disintegrate'])automatic.delete(id);
  function spellReach(p,id,metamagic=null){
-  const spell=D.spells[id],range=spell?.range?.trim();
-  if(range==='Touch')return metamagic==='distant'?30:5;
-  const attack=spell?.attack_type||(id==='scorching-ray'?'ranged':null);
-  const feet=id==='eldritch-blast'&&knowsInvocation(p,'eldritch-spear')?300:Number(String(range).match(/^(\d+) feet?$/i)?.[1]);
-  return Number.isFinite(feet)?feet*(metamagic==='distant'?2:1)*(attack&&p.features?.feats?.some(f=>f.id==='spell-sniper')?2:1):null;
+  const spell=D.spells[id];if(!spell)return null;const result=P.range(spell,p,{metamagic});return result.kind==='self'?null:result.feet;
  }
  function attackRange(p,id,metamagic=null){
-  const spell=D.spells[id],attack=spell?.attack_type||(id==='scorching-ray'?'ranged':null);
+  const spell=D.spells[id],attack=spell?.attack_type;
   return attack?{ranged:attack==='ranged',feet:spellReach(p,id,metamagic)}:null;
  }
  function grants(p){const out=[...(p.spellcasting?.spells||[]).map(s=>({...s,origin:'class',...(p.features?.class?.choices?.arcanum?.[s.spellLevel]===s.id?{resourceKey:'class:arcanum-'+s.spellLevel,slotCasting:false,uses:1}:{})}))];for(const [origin,ss]of [['race',p.features?.race?.spells],['background',p.features?.background?.spells],...(p.features?.feats||[]).map(f=>['feat:'+f.id,f.spells])])for(const s of ss||[])out.push({...s,id:aliases[s.id]||s.id,origin,resourceKey:origin+':'+s.id});if(p.classId==='wizard')for(const id of p.spellcasting?.spellbook||[])if(D.spells[id]?.ritual&&!out.some(s=>s.id===id))out.push({id,ability:'int',dc:p.spellcasting.dc,attackBonus:p.spellcasting.attackBonus,origin:'class',ritualOnly:true});
@@ -31,16 +27,18 @@
   const book=ritualBook(p);
   if(book)for(const id of book.copied)out.push({id,origin:book.origin,ability:book.ability,spellLevel:D.spells[id].level,ritualOnly:true,slotCasting:false});
   return out.filter(s=>Object.hasOwn(D.spells,s.id));}
- function diceSpec(formula,mod){const x=String(formula).replace(/\s/g,'').replace(/MOD/g,String(mod)).match(/^(?:(\d+)d(\d+))?([+-]?\d+)?$/);if(!x)fail('DND_SPELL_EFFECT_MANUAL');const n=+(x[1]||0),sides=+x[2],flat=+(x[3]||0);if(n>100||n&&(!int(sides,2,100)))fail('DND_SPELL_INVALID');return {n,sides,flat};}
+ function diceSpec(formula,mod){let spec;try{spec=P.parseDice(formula,mod);}catch{fail('DND_SPELL_EFFECT_MANUAL');}if(spec.terms.length>1)fail('DND_SPELL_EFFECT_MANUAL');return {n:spec.terms[0]?.count||0,sides:spec.terms[0]?.sides,flat:spec.flat};}
  function dice(formula,mod,random,critical=false,minFace=1,one=null,after=null){
-  const {n,sides,flat}=diceSpec(formula,mod);
-  if(!one&&!after)return B.rollDamage(n,sides,flat,{random,critical,minFace});
-  const faces=Array.from({length:n},(_,index)=>{
-   const v=B.rollDie(sides,random);return v===1&&one?.({index,sides})===true?B.rollDie(sides,random):v;
-  });
-  return B.damageTotal(after?.(faces,sides)||faces,sides,flat,{critical,minFace});
+  let spec;try{spec=P.parseDice(formula,mod);}catch{fail('DND_SPELL_EFFECT_MANUAL');}
+  let total=spec.flat;
+  for(const {count:n,sides}of spec.terms){
+   if(!one&&!after){total+=B.rollDamage(n,sides,0,{random,critical,minFace});continue;}
+   const faces=Array.from({length:n},(_,index)=>{const v=B.rollDie(sides,random);return v===1&&one?.({index,sides})===true?B.rollDie(sides,random):v;});
+   total+=B.damageTotal(after?.(faces,sides)||faces,sides,0,{critical,minFace});
+  }
+  return Math.max(0,total);
  }
- function formula(table,level){const keys=Object.keys(table||{}).map(Number).filter(n=>n<=level);if(!keys.length)fail('DND_SPELL_EFFECT_MANUAL');return table[Math.max(...keys)];}
+ function formula(table,level){const result=P.threshold(table,level);if(result===null)fail('DND_SPELL_EFFECT_MANUAL');return result;}
  function mitigate(target,raw,type,options={}){return B.mitigateDamage(target,raw,type,{magical:true,spell:true,...options});}
  function ritualBook(p){
   const tome=p.features?.feats?.find(f=>f.id==='eldritch-adept'&&f.invocation==='book-of-ancient-secrets');
@@ -817,7 +815,7 @@
   if(!method)fail('DND_SPELL_SLOT');
   const n=cast(state,{...request,slotLevel:method.level,innate:method.id==='free',targets:[targetId],manual:true,
    sceneTargets:true,outcomes:[{targetId}]},{random,dm:true,scene:true});
-  const c=n.player.spellcasting?.concentration,duration=method.level>=5?1440:method.level>=3?480:60;
+  const c=n.player.spellcasting?.concentration,duration=P.resolve(p,'hex',{slotLevel:method.level,metamagic:request.metamagic}).duration.minutes;
   Object.assign(c,{expires:now+duration,ability:curseAbility});syncWarlockEffects(n,now);
   if(!n.lastSpell.events[0]?.blocked){
    const a=actorAt(n,targetId);
@@ -875,8 +873,8 @@
   const n=cast(state,{...request,slotLevel:mode.level,innate:grant.uses!=null,manual:true,sceneTargets:true,targets:ids,outcomes},{random,dm:true,scene:true});
   if(n.lastSpell.delayed)return n;
   const owner=actorAt(n,actorId),spell=D.spells[spellId],dc=grant.dc??8+Math.floor((caster.abilities[grant.ability]-10)/2)+Math.ceil(caster.level/4)+1;
-  let duration=rule.duration,concentrating=spell.concentration===true;
-  if(spellId==='bestow-curse'&&mode.level>=4){duration=mode.level===4?10:480;if(mode.level>=5){concentrating=false;owner.spellcasting.concentration=caster.spellcasting?.concentration||null;}}
+  const lifetime=P.resolve(caster,spell,{slotLevel:mode.level,metamagic:request.metamagic}).duration,duration=lifetime.minutes,concentrating=lifetime.concentration;
+  if(!Number.isFinite(duration))fail('DND_SPELL_EFFECT_MANUAL');
   const events=choices.map((x,i)=>{
    const a=actorAt(n,x.id),immune=!!(n.lastSpell.events[i]?.blocked||rule.condition&&(a.conditionImmunities?.includes(rule.condition)||['paralyzed','restrained'].includes(rule.condition)&&B.freedomOfMovement(a))||['compulsion'].includes(spellId)&&a.conditionImmunities?.includes('charmed'));
    const saves=rule.save&&!(spellId==='polymorph'&&x.willing===true)&&!immune;
@@ -966,7 +964,7 @@
   if(invocationSpell(spellId,request.origin))return castInvocation(state,request,{random,chooseTemporaryHp});
   const caster=actorAt(state,actorId),actualTarget=actorAt(state,targetId),prop=propAt(state,targetId),effects=sceneEffects(state,now);
   const isDetect=spellId==='detect-magic',isLevitate=spellId==='levitate';
-  const maxDistance=spellReach(caster,spellId,request.metamagic),duration=request.metamagic==='extended'?20:10;
+  const maxDistance=spellReach(caster,spellId,request.metamagic),duration=P.resolve(caster,spellId,{slotLevel,metamagic:request.metamagic}).duration.minutes;
   const matches=!isDetect&&!isLevitate?effects.filter(e=>request.effectId?e.id===request.effectId:(actualTarget||prop)&&e.targetId===targetId):[];
   if(isDetect?targetId!==actorId:!Number.isFinite(distance)||distance<0||distance>maxDistance+1e-8||
      isLevitate&&(!actualTarget&&!prop||request.visible!==true||!Number.isFinite(weightLb)||weightLb<=0||weightLb>500||typeof willing!=='boolean')||
@@ -1059,11 +1057,11 @@
    const cost=id==='subtle'||id==='distant'&&Number.isFinite(spellReach(actor,spell.id))||
     id==='transmuted'&&automatic.has(spell.id)&&spell.damage?.some(p=>transmutable.includes(p.type))||
     id==='careful'&&automatic.has(spell.id)&&!!spell.dc||
-    id==='extended'&&['invisibility','longstrider','pass-without-trace','detect-magic','levitate','cloud-of-daggers'].includes(spell.id)?1:
+    id==='extended'&&P.duration(spell,level).minutes>=1?1:
     id==='quickened'&&spell.casting_time==='1 action'?2:id==='heightened'&&automatic.has(spell.id)&&!!spell.dc?3:
     id==='empowered'&&!spell.effect_timing&&automatic.has(spell.id)&&!!spell.damage?.length?1:
     id==='seeking'&&automatic.has(spell.id)&&!!attackRange(actor,spell.id)?2:
-    id==='twinned'&&twinCandidates.has(spell.id)&&automatic.has(spell.id)&&!(['invisibility','longstrider'].includes(spell.id)&&level>spell.level)?Math.max(1,level):0;
+    id==='twinned'&&twinCandidates.has(spell.id)&&automatic.has(spell.id)&&P.resolve(actor,spell,{slotLevel:level}).targeting.max===1?Math.max(1,level):0;
    return cost?[{id,cost,remaining}]:[];
   });
  }
@@ -1115,7 +1113,8 @@
   if(request.whipAttack&&!whipAttack)fail('DND_SPELL_INVALID');
   const transmuted=metamagic==='transmuted',from=request.metamagicFrom,to=request.metamagicType;
   if(transmuted&&(request.manual||!transmutable.includes(from)||!transmutable.includes(to)||from===to||!spell.damage?.some(p=>p.type===from)))fail('DND_METAMAGIC_OPTION');
-  const damageParts=(spell.damage||[]).map(p=>transmuted&&p.type===from?{...p,type:to}:p);
+  const profile=P.resolve(actor,spell.id,{slotLevel:level,metamagic,ability:grant.ability});
+  const damageParts=(spell.projectiles?.damage||spell.damage||[]).map(p=>transmuted&&p.type===from?{...p,type:to}:p);
   const fireSpell=damageParts.some(d=>d.type==='fire'),phlegethos=actor.features?.feats?.some(f=>f.id==='flames-phlegethos')===true;
   if(request.ignite===true&&(!fireSpell||!phlegethos||!next.creatureTurns&&!Number.isFinite(request.now)))fail('DND_FLAMES');
   let flamesRerolls=0;
@@ -1176,16 +1175,16 @@
   if(veil&&!Number.isFinite(request.now))fail('DND_SPELL_TARGET');
   const ids=request.targets;if(!Array.isArray(ids)||!ids.length&&!spatial?.area||ids.length>50||new Set(ids).size!==ids.length)fail('DND_SPELL_TARGET');
   if(twinned&&(ids.length!==2||request.twinnedCreatures!==true))fail('DND_METAMAGIC_OPTION');
-  if(veil&&(!twinned&&ids.length>level-1||!ids.every(id=>id===request.actorId||request.touchConfirmed?.includes(id))))fail('DND_SPELL_TARGET');
-  if(stride&&(!twinned&&ids.length>level||!ids.every(id=>id===request.actorId||request.touchConfirmed?.includes(id))))fail('DND_SPELL_TARGET');
+  if(veil&&(!twinned&&ids.length>profile.targeting.max||!ids.every(id=>id===request.actorId||request.touchConfirmed?.includes(id))))fail('DND_SPELL_TARGET');
+  if(stride&&(!twinned&&ids.length>profile.targeting.max||!ids.every(id=>id===request.actorId||request.touchConfirmed?.includes(id))))fail('DND_SPELL_TARGET');
   if(trace&&!ids.every(id=>id===request.actorId||request.nearConfirmed?.includes(id)))fail('DND_SPELL_TARGET');
-  if(!twinned&&!veil&&!stride&&!trace&&!request.sceneTargets&&!spell.area_of_effect&&!['mass-healing-word','mass-cure-wounds','magic-missile','eldritch-blast','scorching-ray'].includes(spell.id)&&ids.length!==1)fail('DND_SPELL_TARGET');
+  if(!request.sceneTargets&&!spell.area_of_effect&&ids.length>profile.targeting.max)fail('DND_SPELL_TARGET');
   if(grant.selfOnly&&(ids.length!==1||ids[0]!==request.actorId))fail('DND_SPELL_SELF_ONLY');
   const targets=ids.map(id=>id==='player'?next.player:next.actors[id]);if(targets.some(t=>!t||!B.validCombatant(t)&&!S.valid(t)))fail('DND_SPELL_TARGET');
   // Position, visibility, target type and costly inventory must be confirmed by the DM,
   // not inferred from absent sprites or unchecked client geometry.
   if(request.targetConfirmed!==true)fail('DND_SPELL_TARGET');
-  if(Object.hasOwn(armorSpellMinutes,spell.id)){
+  if(armorSpells.has(spell.id)){
    if(!Number.isFinite(request.now)||ids.length!==1)fail('DND_SPELL_TARGET');
    if(spell.id==='shield'&&(ids[0]!==request.actorId||request.triggerConfirmed!==true))fail('DND_SPELL_TARGET');
    if(spell.id==='mage-armor'&&targets.some(a=>a.features?.creation?.input?.armorId&&a.features.creation.input.armorId!=='none'))fail('DND_SPELL_TARGET');
@@ -1200,9 +1199,10 @@
   if(request.manual&&!dm)fail('DND_SPELL_EFFECT_MANUAL');
   if(request.traitDecisions&&!dm)fail('DND_TRAIT_DM_REQUIRED');
   const diseaseCure=spell.id==='lesser-restoration'&&request.restore==='disease';const manual=request.manual===true||!automatic.has(spell.id)&&!diseaseCure&&!whipAttack||request.ritual||!['1 action','1 bonus action'].includes(spell.casting_time);if(manual&&(!dm||!Array.isArray(request.outcomes)||request.outcomes.length!==ids.length))fail('DND_SPELL_EFFECT_MANUAL');
-  const durationMinutes=extended?120:60,mod=Math.floor((actor.abilities[grant.ability]-10)/2),dc=grant.dc||8+mod+Math.ceil(actor.level/4)+1,events=[];
-  let rays=spell.id==='eldritch-blast'?1+[5,11,17].filter(n=>actor.level>=n).length:spell.id==='scorching-ray'?level+1:spell.id==='magic-missile'?level+2:1;
-  if(!twinned&&!veil&&!stride&&!trace&&!request.sceneTargets&&ids.length>rays&&!spell.area_of_effect&&!spell.heal_at_slot_level)fail('DND_SPELL_TARGET');
+  const durationMinutes=profile.duration.minutes,mod=Math.floor((actor.abilities[grant.ability]-10)/2),dc=grant.dc||8+mod+Math.ceil(actor.level/4)+1,events=[];
+  const rays=profile.projectiles.count;
+  const shots=request.projectileAllocation===undefined?null:P.allocation(profile,request.projectileAllocation);
+  if(shots&&(!profile.projectiles.individual||shots.some(id=>!ids.includes(id))||ids.some(id=>!shots.includes(id))))fail('DND_SPELL_ALLOCATION');
   const protectedIds=metamagic==='careful'?request.metamagicTargets:[];
   if(!Array.isArray(protectedIds)||metamagic==='careful'&&(!protectedIds.length||protectedIds.length>Math.max(1,Math.floor((actor.abilities.cha-10)/2))||
    new Set(protectedIds).size!==protectedIds.length||protectedIds.some(id=>!ids.includes(id)))||
@@ -1240,20 +1240,20 @@
     }
    }
   }
-  const missileRoll=!manual&&spell.id==='magic-missile'?dice('1d4+1',mod,random,false,1,null,after):null;
-  const areaRolls=!zone&&!manual&&spell.area_of_effect?damageParts.map(d=>dice(formula(d.damage_at_slot_level||d.damage_at_character_level,d.damage_at_slot_level?level:actor.level),mod,random,false,actor.features?.feats?.some(f=>f.id==='elemental-adept'&&f.element===d.type)?2:1,onOne(d),after)):null;
+  const missileRoll=!manual&&profile.projectiles.sharedDamageRoll?dice(profile.damage[0].formula,mod,random,false,1,null,after):null;
+  const areaRolls=!zone&&!manual&&spell.area_of_effect?damageParts.map(d=>dice(d.formula??P.threshold(d.damage_at_slot_level,level)??P.threshold(d.damage_at_character_level,actor.level),mod,random,false,actor.features?.feats?.some(f=>f.id==='elemental-adept'&&f.element===d.type)?2:1,onOne(d),after)):null;
   for(let i=0;i<(zone?0:manual||spatial?.area?ids.length:Math.max(ids.length,rays));i++){
-   const at=i%ids.length,target=targets[at],targetId=ids[at],packets=[],decision=request.traitDecisions?.[targetId]||{};if(!T.acceptsSpell(target,level,decision.acceptSpell===true)){events.push({targetId,blocked:true,damage:0,healing:0});continue;}let damage=0,healing=0,hit=true,critical=false,saved=false,roll=null,conditions=null,piercerRerolled=false,feintDie=0;
+   const at=shots?ids.indexOf(shots[i]):i%ids.length,target=targets[at],targetId=ids[at],packets=[],decision=request.traitDecisions?.[targetId]||{};if(!T.acceptsSpell(target,level,decision.acceptSpell===true)){events.push({targetId,blocked:true,damage:0,healing:0});continue;}let damage=0,healing=0,hit=true,critical=false,saved=false,roll=null,conditions=null,piercerRerolled=false,feintDie=0;
    if(spell.id==='heal'||diseaseCure){delete target.mucousCloud;if(spell.id==='heal'||!target.abolethDisease?.active||level>=6)delete target.abolethDisease;}
    if(spell.id==='magic-missile'&&target.warlockEffects?.shield){hit=false;}
    else if(diseaseCure){}
    else if(manual){const o=request.outcomes[at];if(!o||o.targetId!==targetId||!int(o.damage||0,0,100000)||!int(o.healing||0,0,100000)||o.damage&&o.healing||o.damage&&!['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder'].includes(o.type))fail('DND_SPELL_INVALID');if(o.damage)packets.push({type:o.type,amount:o.damage});healing=o.healing||0;if(o.conditions){if(!Array.isArray(o.conditions)||!o.conditions.every(c=>['blinded','charmed','deafened','frightened','grappled','incapacitated','invisible','paralyzed','petrified','poisoned','prone','restrained','stunned','unconscious'].includes(c)))fail('DND_SPELL_INVALID');conditions=o.conditions;}}
-   else if(spell.heal_at_slot_level){if(['undead','construct'].includes(target.creatureType))fail('DND_SPELL_TARGET');const hpFormula=formula(spell.heal_at_slot_level,level),spec=diceSpec(hpFormula,mod);
+   else if(spell.heal_at_slot_level){if(['undead','construct'].includes(target.creatureType))fail('DND_SPELL_TARGET');const hpFormula=profile.healing.formula,spec=diceSpec(hpFormula,mod);
     healing=T.mayHeal(target)?(targetId==='player'&&livingGift(next,playerPosition)?Math.max(0,spec.n*(spec.sides||0)+spec.flat):dice(hpFormula,mod,random))+(actor.features?.class?.subclassId==='life'?2+level:0):0;}
    else{
     const attack=attackRange(actor,spell.id,metamagic);
     if(attack){
-     const context=reacts?opportunity:twinned||spatial?request.mapAttacks?.[targetId]:request.mapAttack;
+     const context=reacts?opportunity:twinned||spatial||shots?request.mapAttacks?.[targetId]??(request.mapAttack?.id===targetId?request.mapAttack:null):request.mapAttack;
      if(context&&(context.id!==targetId||context.cover==='full'||Number.isFinite(attack.feet)&&
       (!Number.isFinite(context.distance)||context.distance<0||context.distance>attack.feet+1e-8)))fail('DND_SPELL_TARGET');
      const metalArmor=['chain-shirt','scale-mail','breastplate','half-plate','ring','chain','splint','plate'].includes(target.features?.creation?.input?.armorId);
@@ -1284,7 +1284,7 @@
      {magical:true,bonusModifier:spell.dc.dc_type.index==='dex'?B.coverBonus(spatial?.contexts[targetId]?.cover):0,disadvantage:metamagic==='heightened'&&request.heightenedTarget===targetId,legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,sunlight:request.environment?.sunlight===true,random,
      chooseLuck:targetId==='player'?chooseLuck:undefined,
      allyFortune:(r,adv)=>allyFortune?.(next,targetId,r,adv,'salvación de aliado')||r}),{choose:chooseTalisman,random});roll=save.roll;saved=save.success;}
-    if(hit)for(const [j,d]of damageParts.entries()){const expression=formula(d.damage_at_slot_level||d.damage_at_character_level,d.damage_at_slot_level?level:actor.level);
+    if(hit)for(const [j,d]of damageParts.entries()){const expression=d.formula??P.threshold(d.damage_at_slot_level,level)??P.threshold(d.damage_at_character_level,actor.level);
      const profile={damageType:d.type};let raw;
      if(d.type==='piercing'&&spell.attack_type&&actor.features?.feats?.some(f=>f.id==='piercer')){
       const {n,sides,flat}=diceSpec(expression,mod),rolled=Array.from({length:n},()=>B.rollDie(sides,random));
@@ -1330,18 +1330,16 @@
   if(attackRange(actor,spell.id)||requiresVoice||spell.dc)B.reveal(actor);
   if(request.ritual&&actor.spellcasting)actor.spellcasting.concentration=null;
   if(request.ignite===true)B.lightFlames(next,request.actorId,request.now);
-  if(resource){const spent=C.spend(actor,resource.key);Object.assign(actor,spent);}if(pactSpend)Object.assign(actor,C.spend(actor,pactSpend));if(spell.concentration){
+  if(resource){const spent=C.spend(actor,resource.key);Object.assign(actor,spent);}if(pactSpend)Object.assign(actor,C.spend(actor,pactSpend));if(profile.duration.concentration){
    actor.spellcasting=actor.spellcasting||{};
-   const length=/^(?:Up to )?(\d+) (round|minute|hour|day)s?$/i.exec(spell.duration||'');
-   const minutes=length?Number(length[1])*({round:.1,minute:1,hour:60,day:1440}[length[2].toLowerCase()]):null;
-   const lifetime=minutes===null?null:extended?Math.min(1440,2*minutes):minutes;
+   const lifetime=profile.duration.minutes;
    actor.spellcasting.concentration={spellId:spell.id,targets:[...ids],duration:spell.duration,slotLevel:level,actionId:request.id,
     ...(Number.isFinite(request.now)&&Number.isFinite(lifetime)?{expires:request.now+lifetime}:{})};
   }
-  if(Object.hasOwn(armorSpellMinutes,spell.id))for(const [i,target] of targets.entries()){
+  if(armorSpells.has(spell.id))for(const [i,target] of targets.entries()){
    if(events[i]?.blocked)continue;
    const effects=target.warlockEffects||(target.warlockEffects={});
-   effects[spell.id]={owner:request.actorId,actionId:request.id,level,concentrating:spell.concentration===true,expires:request.now+armorSpellMinutes[spell.id]};
+   effects[spell.id]={owner:request.actorId,actionId:request.id,level,concentrating:profile.duration.concentration,expires:request.now+durationMinutes};
    if(spell.id==='shield'&&next.creatureTurns)effects.shield.untilTurnStart=true;
   }
   if(veil)for(const [i,target] of targets.entries())if(!events[i]?.blocked)target.spellVeil={owner:request.actorId,actionId:request.id};

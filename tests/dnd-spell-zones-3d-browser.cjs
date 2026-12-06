@@ -71,7 +71,7 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
    await picker.dispatchEvent('click',{clientX:bounds.width/2,clientY:bounds.height*.55});
    const confirm=picker.getByRole('button',{name:'Confirmar lanzamiento'});assert.equal(await confirm.isEnabled(),true,await picker.innerText());
    await rolls(Array(100).fill(0));await click(confirm);await picker.waitFor({state:'detached'});
-   let s=await dnd();assert.equal(s.spellZones.length,1);assert.equal(s.spellZones[0].spellId,'cloud-of-daggers');assert.equal(s.lastSpell.events.length,0);assert.equal(s.player.features.capacityUses['class:slot:2'],1);
+   let s=await dnd();assert.equal(s.spellZones?.length,1,JSON.stringify({events,errors,lastSpell:s.lastSpell,now:s.player.spellcasting}));assert.equal(s.spellZones[0].spellId,'cloud-of-daggers');assert.equal(s.lastSpell.events.length,0);assert.equal(s.player.features.capacityUses['class:slot:2'],1);
    await view.evaluate(()=>FHDndCombatSession.tick());
    await menu();await frame.getByRole('button',{name:'Terminar concentración',exact:true}).waitFor();
    await click(frame.getByRole('button',{name:'Terminar concentración',exact:true}));s=await dnd();assert.equal(s.spellZones,undefined);assert.equal(s.player.spellcasting.concentration,null);

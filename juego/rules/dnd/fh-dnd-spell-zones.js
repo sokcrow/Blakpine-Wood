@@ -1,5 +1,5 @@
 /* Zonas D&D persistentes. Usa el volumen neutral y la resolución de daño existente. */
-(function(root,factory){const n=typeof module==='object'&&module.exports;if(n)require('./fh-dnd-extra-spell-data.js');const api=factory(n?require('../../core/fh-spatial-area.js'):root.FHSpatialArea,n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,()=>n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits);if(n)module.exports=api;else root.FHDndSpellZones=api;})(globalThis,function(G,D,combat,T){
+(function(root,factory){const n=typeof module==='object'&&module.exports;if(n)require('./fh-dnd-extra-spell-data.js');const api=factory(n?require('../../core/fh-spatial-area.js'):root.FHSpatialArea,n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,()=>n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits,n?require('./fh-dnd-spell-profile.js'):root.FHDndSpellProfile);if(n)module.exports=api;else root.FHDndSpellZones=api;})(globalThis,function(G,D,combat,T,P){
  'use strict';
  const copy=v=>JSON.parse(JSON.stringify(v)),own=(m,id)=>Object.hasOwn(m,id)?m[id]:null;
  const set=(m,id,v)=>Object.defineProperty(m,id,{value:v,enumerable:true,writable:true,configurable:true});
@@ -52,10 +52,10 @@
   const peers=(s.spellZones||[]).filter(other=>other.spellId===z.spellId&&inside(s,other,id,world,at));
   const strongest=peers.reduce((best,item)=>!best||item.level>=best.level?item:best,null);
   if(strongest&&strongest!==z)return null;
-  const table=D.spells[z.spellId]?.damage?.[0]?.damage_at_slot_level,expression=table?.[z.level],match=/^(\d+)d(\d+)$/.exec(expression||'');
-  if(!match)throw Error('DND_SPELL_ZONE_DAMAGE');
-  const B=combat(),raw=B.rollDamage(Number(match[1]),Number(match[2]),0,{random:options.random});
-  const result=B.resolveTurnDamage(s,id,[{type:'slashing',amount:raw,rolledDice:true}],{sourceActor:actor(s,z.owner),magical:true,spell:true,now,random:options.random,chooseTomb:options.chooseTomb,chooseFamiliarResistance:options.chooseFamiliarResistance,chooseLuck:id==='player'?options.chooseLuck:undefined,chooseEndurance:id==='player'?options.chooseEndurance:undefined});
+  const part=P.resolve(owner,z.spellId,{slotLevel:z.level}).damage[0];
+  if(!part?.known)throw Error('DND_SPELL_ZONE_DAMAGE');
+  const B=combat(),raw=Math.max(0,part.flat+part.terms.reduce((sum,t)=>sum+B.rollDamage(t.count,t.sides,0,{random:options.random}),0));
+  const result=B.resolveTurnDamage(s,id,[{type:part.type,amount:raw,rolledDice:true}],{sourceActor:actor(s,z.owner),magical:true,spell:true,now,random:options.random,chooseTomb:options.chooseTomb,chooseFamiliarResistance:options.chooseFamiliarResistance,chooseLuck:id==='player'?options.chooseLuck:undefined,chooseEndurance:id==='player'?options.chooseEndurance:undefined});
   B.copyDamageResult(a,result);
   return {zoneId:z.id,spellId:z.spellId,targetId:id,trigger,damage:result.damage,damageBreakdown:result.damageBreakdown};
  }

@@ -99,6 +99,25 @@
    const auraField=field('Encender Llamas de Phlegethos al lanzar',aura);
    const phlegethos=state.player.features?.feats?.some(f=>f.id==='flames-phlegethos');
    const rangeInfo=el('p','');rangeInfo.className='dnd-spell-attack-range';
+   const P=root.FHDndSpellProfile,ST=root.FH_DND_SPELL_TEXT,profileInfo=el('p',''),shotBox=el('fieldset'),shotLegend=el('legend',ST.projectiles),shotRemaining=el('p',''),shotRows=[];
+   shotBox.append(shotLegend,shotRemaining);shotBox.hidden=true;
+   const castProfile=()=>{const g=selectGrant(),mode=M.initiate(g)?M.initiateMethods(state.player,g).find(m=>m.id===casting.value):null;try{return P.resolve(state.player,g.id,{slotLevel:mode?.level??Number(slot.value),metamagic:metaPick.value||null,ability:g.ability});}catch{return null;}};
+   function updateRemaining(){const p=castProfile();if(!p)return;const used=shotRows.reduce((n,row)=>n+Number(row.input.value||0),0);shotRemaining.textContent=ST.remaining(p.projectiles.count-used);castButton.disabled=M.initiate(selectGrant())&&!M.initiateMethods(state.player,selectGrant()).length&&!isPending()||p.projectiles.individual&&(used!==p.projectiles.count||shotRows.some(row=>!Number.isSafeInteger(Number(row.input.value))||Number(row.input.value)<0||row.input.disabled&&Number(row.input.value)>0));}
+   function updateProfile(){
+    const p=castProfile();profileInfo.textContent='';rangeInfo.textContent='';
+    if(!p){castButton.disabled=true;shotBox.hidden=true;return;}
+    castButton.disabled=M.initiate(selectGrant())&&!M.initiateMethods(state.player,selectGrant()).length&&!isPending()||!p.area&&!targets.value;
+    const parts=[],range=v=>v.min+' – '+v.max;
+    if(p.damage.length&&p.damageTotal){parts.push(ST.damage+': '+range(p.damageTotal));if(p.projectiles.individual)parts.push(ST.perProjectile+': '+range({min:p.damage.reduce((n,d)=>n+d.min,0),max:p.damage.reduce((n,d)=>n+d.max,0)}));}
+    if(p.healing?.known)parts.push(ST.healing+': '+range(p.healing));
+    const added=P.increase(state.player,p.spellId,{slotLevel:p.slotLevel,ability:selectGrant().ability,metamagic:metaPick.value||null});if(added)parts.push(ST.increase(added.min,added.max));
+    if(p.duration.permanent)parts.push(ST.permanent);else if(p.duration.minutes>0)parts.push(ST.duration(p.duration.minutes));
+    if(!p.area&&!p.projectiles.individual)parts.push(ST.targetLimit(p.targeting.max));
+    profileInfo.textContent=parts.join(' · ');rangeInfo.textContent=p.range.kind==='self'?ST.selfRange:Number.isFinite(p.range.feet)?ST.range(p.range.feet):'';
+    shotBox.hidden=!p.projectiles.individual;
+    for(const row of shotRows){row.input.max=p.projectiles.count;row.input.disabled=[...targets.options].find(o=>o.value===row.id)?.disabled===true;row.label.hidden=row.input.disabled;row.input.value=row.id===targets.value&&!row.input.disabled?p.projectiles.count:0;}
+    if(p.projectiles.individual)updateRemaining();
+   }
    const casting=select([]),modeLine=field('Cómo lanzar el conjuro de la dote',casting),modeHelp=el('p','');
    const focusBox=el('input');focusBox.type='checkbox';
    const focusLine=field('El DM confirma que tengo los útiles elegidos en la mano',focusBox);
@@ -113,13 +132,15 @@
    const extraLegend=el('legend','');extraVeil.append(extraLegend,...additional.map(x=>x.label));
    function showExtra(){
     const g=selectGrant(),mode=M.initiate(g)?M.initiateMethods(state.player,g).find(m=>m.id===casting.value):null;
-    const level=mode?.level??Number(slot.value);
     const wantTargets=metaPick.value==='twinned'||['careful','heightened'].includes(metaPick.value)&&!!D.spells[g?.id]?.area_of_effect;
-    const visible=wantTargets||g?.id==='invisibility'&&level>2||g?.id==='longstrider'&&level>1||g?.id==='pass-without-trace';
+    const p=castProfile(),visible=wantTargets||!p?.area&&!p?.projectiles.individual&&p?.targeting.max>1;
     extraLegend.textContent=metaPick.value==='twinned'?'Elige exactamente otro blanco válido':wantTargets?'Añade blancos en el área (el DM confirma cuáles)':
      g?.id==='pass-without-trace'?'Añadir compañeros a Pasar sin rastro':'Otros blancos al usar un espacio de nivel superior';
     extraVeil.hidden=!visible;extraVeil.style.display=visible?'':'none';
-    for(const {opt,label}of additional){label.hidden=opt.value===targets.value;label.style.display=label.hidden?'none':'';if(!visible||label.hidden)opt.checked=false;}
+    for(const {opt,label}of additional){label.hidden=opt.value===targets.value;label.style.display=label.hidden?'none':'';if(!visible||label.hidden)opt.checked=false;
+     if(spellWorld&&p&&!p.area&&opt.value!==targets.value){try{root.FHDndSpellSpatial.resolve(read(),{spellId:g.id,actorId:'player',slotLevel:p.slotLevel,metamagic:metaPick.value||null,targets:[targets.value,opt.value]},spellWorld,M.spellReach(state.player,g.id,metaPick.value||null));opt.disabled=false;}catch{opt.disabled=true;opt.checked=false;}}
+    }
+    refreshTargets();updateProfile();
    }
    casting.onchange=targets.onchange=slot.oninput=showExtra;
    const metaPick=select([]),metaLine=field('Metamagia del lanzamiento',metaPick),metaTip=el('p','');
@@ -153,18 +174,20 @@
    const isPending=()=>completing&&spells.value===pending.origin+'|'+pending.spellId;
    function castSpell(spatial=null){
     const picked=selectGrant(),{origin,id:spellId}=picked,s=read(),spell=D.spells[spellId],metamagic=metaPick.value||undefined;
+    const profile=castProfile(),groups=profile?.projectiles.individual?shotRows.filter(row=>Number(row.input.value)>0).map(row=>({targetId:row.id,count:Number(row.input.value)})):null;
+    if(groups){try{P.allocation(profile,groups);}catch{notice(ST.allocationInvalid);return;}}
     const mapAttack=spell.area_of_effect&&spellWorld?undefined:spellAttackContext?.(spellId,targets.value,M.initiate(picked),metamagic);
     if(mapAttack===null){notice('El blanco está fuera del alcance, no es visible o tiene cobertura total.');return;}
     if(!spellAttackContext&&spellId==='thorn-whip'&&canWhip&&!canWhip(targets.value)){notice('El Látigo de espinas necesita una criatura visible y en alcance.');return;}
     const isInitiate=M.initiate(picked),finishing=isPending(),choice=isInitiate?(finishing?{id:pending.innate?'free':'class:slot:'+pending.level,level:pending.level}:M.initiateMethods(s.player,picked).find(m=>m.id===casting.value)):null;
     if(isInitiate&&!choice)return;
     const focus=focusBox.checked?M.artisanFocus(s.player,picked):null,spellTarget=targets.value,
-     veil=['invisibility','longstrider'].includes(spellId),trace=spellId==='pass-without-trace',ids=spatial&&spellWorld?root.FHDndSpellSpatial.resolve(s,{actorId:'player',spellId,spatial},spellWorld,M.spellReach(s.player,spellId,metamagic)).targets:[spellTarget,...(!extraVeil.hidden?additional.filter(x=>x.opt.checked).map(x=>x.opt.value):[])];
+     veil=['invisibility','longstrider'].includes(spellId),trace=spellId==='pass-without-trace',ids=groups?groups.map(g=>g.targetId):spatial&&spellWorld?root.FHDndSpellSpatial.resolve(s,{actorId:'player',spellId,spatial},spellWorld,M.spellReach(s.player,spellId,metamagic)).targets:[spellTarget,...(!extraVeil.hidden?additional.filter(x=>x.opt.checked).map(x=>x.opt.value):[])];
     if((veil||trace)&&ids.some(id=>spellAttackContext?.(spellId,id,true,metamagic)===null)){notice(veil?(metamagic==='distant'?'Todos los blancos deben estar a 30 ft o menos.':'Debes tocar a todos los blancos.'):'Los compañeros deben estar a 30 ft o menos.');return;}
     const mapAttacks={};let metamagicTargets=[];
-    if(metamagic==='twinned'){
-     if(ids.length!==2){notice('Elige dos criaturas distintas.');return;}
-     for(const id of ids){const info=spellAttackContext?.(spellId,id,true);if(info===null){notice('Uno de los blancos queda fuera de alcance.');return;}if(info)mapAttacks[id]=info;}
+    if(metamagic==='twinned'||groups){
+     if(metamagic==='twinned'&&ids.length!==2){notice('Elige dos criaturas distintas.');return;}
+     for(const id of ids){const info=spellAttackContext?.(spellId,id,true,metamagic);if(info===null){notice('Uno de los blancos queda fuera de alcance.');return;}if(info)mapAttacks[id]=info;}
     }
     if(metamagic==='careful'){
      const limit=Math.max(1,Math.floor((s.player.abilities.cha-10)/2));
@@ -180,6 +203,7 @@
      'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
     const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),...(spatial?{spatial}:{}),
+     ...(groups?{projectileAllocation:groups,mapAttacks}:{}),
      ...(spellId==='lesser-restoration'&&restoration.value?{restore:restoration.value}:{}),
      metamagic,metamagicExtras:metaExtra.hidden||metaExtraLine.hidden||!metaExtra.value?[]:[metaExtra.value],...(metamagic==='transmuted'?{metamagicFrom:metaFrom.value,metamagicType:metaTo.value}:{}),
      ...(metamagic==='twinned'?{mapAttacks,twinnedCreatures:true}:metamagic==='careful'?{metamagicTargets}:metamagic==='heightened'?{heightenedTarget:spellTarget}:{}),slotLevel:choice?.level??Number(slot.value),targets:ids,...(veil?{now:readMinute(),touchConfirmed:ids}:trace?{now:readMinute(),nearConfirmed:ids}:{}),innate:isInitiate?choice.id==='free':innate.checked,
@@ -200,12 +224,14 @@
     }else castSpell();
    });
    const targetField=field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets);
+   for(const option of targets.options){const input=el('input');input.type='number';input.min='0';input.step='1';input.value='0';const label=field(option.textContent+' · '+ST.shots,input);shotRows.push({id:option.value,input,label});input.oninput=updateRemaining;shotBox.append(label);}
+   shotBox.append(button(ST.cancel,()=>{for(const row of shotRows)row.input.value='0';updateRemaining();}));
    function refreshTargets(){
     const g=selectGrant(),spell=D.spells[g.id];
-    targetField.hidden=!!spellWorld&&!!spell.area_of_effect&&metaPick.value!=='heightened';
+    targetField.hidden=castProfile()?.projectiles.individual===true||!!spellWorld&&!!spell.area_of_effect&&metaPick.value!=='heightened';
     if(spellWorld&&!spell.area_of_effect){
      for(const option of targets.options){
-      try{root.FHDndSpellSpatial.resolve(read(),{spellId:g.id,actorId:'player',targets:[option.value]},spellWorld,M.spellReach(state.player,g.id,metaPick.value||null));
+      try{root.FHDndSpellSpatial.resolve(read(),{spellId:g.id,actorId:'player',slotLevel:castProfile()?.slotLevel,metamagic:metaPick.value||null,targets:[option.value]},spellWorld,M.spellReach(state.player,g.id,metaPick.value||null));
        const actor=option.value==='player'?state.player:state.actors[option.value];option.disabled=!!spell.heal_at_slot_level&&['undead','construct'].includes(actor?.creatureType);
       }catch{option.disabled=true;}
      }
@@ -217,10 +243,9 @@
     const g=selectGrant();castButton.disabled=M.initiate(g)&&!M.initiateMethods(read().player,g).length&&!isPending();refreshTargets();
    });
    const sync=()=>{
-    const g=selectGrant(),spell=D.spells[g.id],profile=M.attackRange?.(state.player,g.id),isInitiate=M.initiate(g),focus=M.artisanFocus(state.player,g);
-    rangeInfo.textContent=Number.isFinite(profile?.feet)?'Alcance del ataque: '+profile.feet+' ft.':'';
+    const g=selectGrant(),spell=D.spells[g.id],isInitiate=M.initiate(g),focus=M.artisanFocus(state.player,g);
     whipNote.hidden=g.id!=='thorn-whip';restoration.hidden=g.id!=='lesser-restoration';
-    slot.value=spell.level;aura.checked=false;focusBox.checked=false;pactBox.checked=false;innate.checked=false;ritual.checked=false;
+    slot.min=String(spell.level);slot.max=spell.level===0?'0':'9';slot.value=spell.level;aura.checked=false;focusBox.checked=false;pactBox.checked=false;innate.checked=false;ritual.checked=false;
     const modes=M.initiateMethods(state.player,g),bars=[[modeLine,!isInitiate],[modeHelp,!isInitiate],[slotField,isInitiate],
      [innateField,isInitiate||g.ritualOnly],[ritualField,isInitiate||g.ritualOnly],[focusLine,!focus],[focusName,!focus],[pactLine,!M.pactFocus(state.player,g,spell)],
      [auraField,!phlegethos||!(spell.damage||[]).some(d=>d.type==='fire')]];
@@ -251,7 +276,7 @@
     showExtra();
     focusName.textContent=focus?'Foco de INT: '+(root.FH_DND_BACKGROUND_TEXT?.toolNames?.[focus]||focus)+'. Elige esta opción sólo si puedes empuñar el útil. No sustituye materiales con coste ni consumibles.':'';
    };spells.onchange=sync;if(completing&&grants.some(g=>g.origin===pending.origin&&g.id===pending.spellId))spells.value=pending.origin+'|'+pending.spellId;sync();
-   magic.append(delayN,field(T.spell,spells),targetField,extraVeil,slotField,modeLine,modeHelp,
+   magic.append(delayN,field(T.spell,spells),targetField,extraVeil,shotBox,profileInfo,slotField,modeLine,modeHelp,
     restoration,whipNote,rangeInfo,metaLine,metaExtraLine,metaTip,metaFromLine,metaToLine,auraField,...(dm?[field(X.acceptSpell,acceptSpell),field(X.sunlight,sunlight)]:[]),
     field(T.components,components),focusName,focusLine,pactLine,field('El material o foco ya está en la mano (o en el escudo)',materialHand),
     field(T.costly,costly),field(T.confirm,confirm),innateField,ritualField,castButton);
