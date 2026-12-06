@@ -3,7 +3,7 @@
  'use strict';const copy=v=>JSON.parse(JSON.stringify(v)),fail=c=>{throw Error(c);},int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
  const aliases={'purify-food-drink':'purify-food-and-drink','detect-evil-good':'detect-evil-and-good','protection-evil-good':'protection-from-evil-and-good','create-destroy-water':'create-or-destroy-water','tashas-hideous-laughter':'hideous-laughter'};
  const armorSpellMinutes=Object.freeze({'mage-armor':480,'shield-of-faith':10,barkskin:60,haste:1,'warding-bond':60,shield:.1});
- const automatic=new Set(['mage-armor','shield-of-faith','barkskin','fire-bolt','ray-of-frost','chill-touch','shocking-grasp','acid-splash','poison-spray','sacred-flame','thorn-whip','eldritch-blast','invisibility','longstrider','pass-without-trace','burning-hands','thunderwave','fireball','lightning-bolt','inflict-wounds','guiding-bolt','chromatic-orb','ice-knife','cure-wounds','healing-word','mass-healing-word','mass-cure-wounds','heal','scorching-ray','magic-missile','disintegrate']);
+ const automatic=new Set(['mage-armor','shield-of-faith','barkskin','fire-bolt','ray-of-frost','chill-touch','shocking-grasp','acid-splash','poison-spray','sacred-flame','thorn-whip','eldritch-blast','invisibility','longstrider','pass-without-trace','burning-hands','thunderwave','fireball','lightning-bolt','inflict-wounds','guiding-bolt','chromatic-orb','ice-knife','cure-wounds','healing-word','mass-healing-word','mass-cure-wounds','heal','cloud-of-daggers','scorching-ray','magic-missile','disintegrate']);
  // Spells with secondary effects or choices remain DM adjudicated until each is modelled.
  for(const id of ['thorn-whip','chromatic-orb','ice-knife','disintegrate'])automatic.delete(id);
  function spellReach(p,id,metamagic=null){
@@ -1059,9 +1059,9 @@
    const cost=id==='subtle'||id==='distant'&&Number.isFinite(spellReach(actor,spell.id))||
     id==='transmuted'&&automatic.has(spell.id)&&spell.damage?.some(p=>transmutable.includes(p.type))||
     id==='careful'&&automatic.has(spell.id)&&!!spell.dc||
-    id==='extended'&&['invisibility','longstrider','pass-without-trace','detect-magic','levitate'].includes(spell.id)?1:
+    id==='extended'&&['invisibility','longstrider','pass-without-trace','detect-magic','levitate','cloud-of-daggers'].includes(spell.id)?1:
     id==='quickened'&&spell.casting_time==='1 action'?2:id==='heightened'&&automatic.has(spell.id)&&!!spell.dc?3:
-    id==='empowered'&&automatic.has(spell.id)&&!!spell.damage?.length?1:
+    id==='empowered'&&!spell.effect_timing&&automatic.has(spell.id)&&!!spell.damage?.length?1:
     id==='seeking'&&automatic.has(spell.id)&&!!attackRange(actor,spell.id)?2:
     id==='twinned'&&twinCandidates.has(spell.id)&&automatic.has(spell.id)&&!(['invisibility','longstrider'].includes(spell.id)&&level>spell.level)?Math.max(1,level):0;
    return cost?[{id,cost,remaining}]:[];
@@ -1096,6 +1096,9 @@
   if(['chill-touch','shocking-grasp','guiding-bolt','ray-of-frost'].includes(request.spellId)&&!Number.isFinite(request.now))fail('DND_SPELL_TARGET');
   if(actor.shellDefense||next.creatureTurns?.surprised?.includes(request.actorId)||actor.warlockEffects?.polymorph)fail('DND_SPELL_UNAVAILABLE');
   const grant=grants(actor).find(s=>s.id===request.spellId&&(!request.origin||s.origin===request.origin));if(!grant)fail('DND_SPELL_UNKNOWN');if(grant.origin==='feat:telepathic'&&grant.id==='detect-thoughts')fail('DND_SPELL_USE_TELEPATHIC');const spell=D.spells[grant.id],level=request.slotLevel??spell.level;
+  const Z=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
+  const zone=Z?.supported(spell.id)===true&&!request.manual;
+  if(zone&&(!world||!spatial?.area||!Number.isFinite(request.now)||request.ritual))fail('DND_SPELL_SPATIAL');
   if(sceneSpell(spell.id,grant.origin)&&!scene)fail('DND_SPELL_USE_SCENE');
   if(actor.arcaneDeflection&&spell.level>0)fail('DND_SPELL_UNAVAILABLE');
   if(spell.id==='misty-step'&&['feat:fey-touched','feat:fey-teleportation'].includes(grant.origin))fail('DND_SPELL_DESTINATION');
@@ -1238,8 +1241,8 @@
    }
   }
   const missileRoll=!manual&&spell.id==='magic-missile'?dice('1d4+1',mod,random,false,1,null,after):null;
-  const areaRolls=!manual&&spell.area_of_effect?damageParts.map(d=>dice(formula(d.damage_at_slot_level||d.damage_at_character_level,d.damage_at_slot_level?level:actor.level),mod,random,false,actor.features?.feats?.some(f=>f.id==='elemental-adept'&&f.element===d.type)?2:1,onOne(d),after)):null;
-  for(let i=0;i<(manual||spatial?.area?ids.length:Math.max(ids.length,rays));i++){
+  const areaRolls=!zone&&!manual&&spell.area_of_effect?damageParts.map(d=>dice(formula(d.damage_at_slot_level||d.damage_at_character_level,d.damage_at_slot_level?level:actor.level),mod,random,false,actor.features?.feats?.some(f=>f.id==='elemental-adept'&&f.element===d.type)?2:1,onOne(d),after)):null;
+  for(let i=0;i<(zone?0:manual||spatial?.area?ids.length:Math.max(ids.length,rays));i++){
    const at=i%ids.length,target=targets[at],targetId=ids[at],packets=[],decision=request.traitDecisions?.[targetId]||{};if(!T.acceptsSpell(target,level,decision.acceptSpell===true)){events.push({targetId,blocked:true,damage:0,healing:0});continue;}let damage=0,healing=0,hit=true,critical=false,saved=false,roll=null,conditions=null,piercerRerolled=false,feintDie=0;
    if(spell.id==='heal'||diseaseCure){delete target.mucousCloud;if(spell.id==='heal'||!target.abolethDisease?.active||level>=6)delete target.abolethDisease;}
    if(spell.id==='magic-missile'&&target.warlockEffects?.shield){hit=false;}
@@ -1343,6 +1346,8 @@
   }
   if(veil)for(const [i,target] of targets.entries())if(!events[i]?.blocked)target.spellVeil={owner:request.actorId,actionId:request.id};
   if(stride)for(const [i,target] of targets.entries())if(!events[i]?.blocked)target.longstride={expires:request.now+durationMinutes};
+  if(zone)Z.create(next,request,spatial.area,world);
+  Z?.expire(next,request.now);
   B.syncSpellVeil(next,request.now);if(!request.sceneTargets)syncWarlockEffects(next,request.now);
    if(next.creatureTurns&&takesAttackAction)next.creatureTurns.actionsUsed=[...(next.creatureTurns.actionsUsed||[]),request.actorId];
   if(next.creatureTurns&&castingTime==='1 bonus action')next.creatureTurns.bonusActionsUsed=[...(next.creatureTurns.bonusActionsUsed||[]),request.actorId];

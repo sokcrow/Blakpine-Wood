@@ -7,8 +7,8 @@
   const source=world.point(from),destination=world.point(to);
   if(!G.point(source)||!G.point(destination))fail();
   const self=spell.range==='Self',shape=def.type;
-  const direction={x:destination.x-source.x,y:destination.y-source.y,z:destination.z-source.z};
-  const origin=self?source:destination;
+  const direction=spell.area_anchor==='center'?{x:0,y:0,z:1}:{x:destination.x-source.x,y:destination.y-source.y,z:destination.z-source.z};
+  const origin=spell.area_anchor==='center'?{...destination,z:destination.z-def.size*ft/2}:self?source:destination;
   if(!['sphere','cone','cube','line','cylinder'].includes(shape))fail();
   const spec={shape,origin,direction:shape==='sphere'||shape==='cylinder'?{x:0,y:0,z:1}:direction,size:def.size*ft};
   if(shape==='line'){spec.width=5*ft;spec.height=5*ft;}
@@ -24,7 +24,7 @@
   if(!G.point(source))fail();
   if(spell.area_of_effect){
    const to=request.spatial?.point;if(!to)fail();
-   if(spell.range!=='Self'&&(!Number.isFinite(range)||G.distance(source,world.point(to))>range*ft+1e-7||world.canSee(from,to)!==true||world.canAffect(from,to)!==true))fail();
+   if(spell.range!=='Self'&&(!Number.isFinite(range)||G.distance(source,world.point(to))>range*ft+1e-7||spell.requires_sight!==false&&world.canSee(from,to)!==true||world.canAffect(from,to)!==true))fail();
    const field=area(spell,from,to,world),targets=[],contexts={};
    for(const id of ['player',...Object.keys(state.actors)]){
     const at=position(state,id,world);if(!at)continue;

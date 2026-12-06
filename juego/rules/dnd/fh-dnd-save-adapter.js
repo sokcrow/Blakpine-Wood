@@ -125,6 +125,8 @@
     if(Number.isFinite(old.longstride?.expires))next.player.longstride={expires:old.longstride.expires};
     if(Array.isArray(old.ritualCopies)&&old.features?.feats?.find(f=>f.id==='ritual-caster')?.choices?.magicClass===
      character.features?.feats?.find(f=>f.id==='ritual-caster')?.choices?.magicClass)next.player.ritualCopies=old.ritualCopies.filter(id=>typeof id==='string').slice(0,100);
+    const zones=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
+    zones?.expire(next);
     combat.syncSpellVeil(next);
     if(!combat.validState(next))throw Error('DND_SAVE_INVALID');
    }

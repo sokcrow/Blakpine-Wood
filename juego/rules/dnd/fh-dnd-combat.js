@@ -75,6 +75,8 @@
    player:JSON.parse(JSON.stringify(chosen)),actors:{}};
  }
  function validState(state){
+  const zones=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
+  if(zones&&!zones.valid(state?.spellZones))return false;
   return plain(state)&&integer(state.revision,0,Number.MAX_SAFE_INTEGER)&&
    integer(state.actionSequence,0,Number.MAX_SAFE_INTEGER)&&
    Number.isFinite(state.lastPlayerMinute)&&sheet.valid(state.player)&&

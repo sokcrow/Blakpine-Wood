@@ -31,6 +31,17 @@
    if(shape==='cone')return Math.hypot(b,c)<=a/2+epsilon;
    return Math.abs(b)<=w/2+epsilon&&Math.abs(c)<=h/2+epsilon;
   }
+  function segmentEntry(from,to){
+   if(!point(from)||!point(to))return null;
+   const start=subtract(from,o),delta=subtract(to,from);let lo=0,hi=1;
+   const clip=(value,change,min,max)=>{
+    if(Math.abs(change)<1e-12)return value>=min-epsilon&&value<=max+epsilon;
+    let a=(min-value)/change,b=(max-value)/change;if(a>b)[a,b]=[b,a];lo=Math.max(lo,a);hi=Math.min(hi,b);return lo<=hi+epsilon;
+   };
+   if(shape!=='cube'&&shape!=='line')throw Error('SPATIAL_SEGMENT_SHAPE');
+   if(!clip(dot(start,axis),dot(delta,axis),0,size)||!clip(dot(start,right),dot(delta,right),-w/2,w/2)||!clip(dot(start,up),dot(delta,up),-h/2,h/2)||lo>1||hi<0)return null;
+   return {x:from.x+delta.x*Math.max(0,lo),y:from.y+delta.y*Math.max(0,lo),z:from.z+delta.z*Math.max(0,lo),fraction:Math.max(0,lo)};
+  }
   function edges(){
    const lines=[],line=(a,b)=>lines.push([a,b]);
    if(shape==='sphere'||shape==='radius'||shape==='cylinder'){
@@ -47,7 +58,7 @@
    }
    return lines;
   }
-  return Object.freeze({contains,edges});
+  return Object.freeze({contains,edges,segmentEntry});
  }
  return Object.freeze({point,distance,create});
 });

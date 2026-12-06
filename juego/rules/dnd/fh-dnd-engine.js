@@ -125,6 +125,30 @@
   function occupied(floor,x,z){return mapIds().some(id=>{const a=mapActor(id),p=a.mapParticipant.position;
    return a.hp>0&&p.floor===floor&&Math.hypot(x-p.x,z-p.z)<.62;
   });}
+  const zones=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
+  const zoneWorld=teleportWorld?{...teleportWorld,playerPosition:player}:null;
+  let zoneRenderKey=null;
+  function renderSpellZones(){
+   if(!zoneWorld?.renderSpellZones||!zones)return;
+   const list=zones.visuals(state,readMinute()),key=JSON.stringify(list);
+   if(key!==zoneRenderKey){zoneWorld.renderSpellZones(list);zoneRenderKey=key;}
+   zoneWorld.animateSpellZones?.();
+  }
+  function syncSpellZones(next,route=null){
+   if(!zones||!zoneWorld)return false;
+   const options={world:zoneWorld,now:readMinute(),random,chooseTomb,chooseFamiliarResistance,chooseLuck,chooseEndurance};
+   let changed=false;
+   if(route)changed=zones.sync(next,{...options,route}).changed;
+   else if(next!==state){
+    if(next.lastOpportunity&&JSON.stringify(next.lastOpportunity)!==JSON.stringify(state.lastOpportunity)){
+     const m=next.lastOpportunity;
+     changed=zones.sync(next,{...options,route:{id:m.targetId,from:m.previous,to:m.position,kind:m.movement}}).changed;
+    }
+    if(next.lastSpell?.id!==state.lastSpell?.id)for(const m of next.lastSpell?.moves||[])
+     if(zones.sync(next,{...options,route:{...m,kind:'forced'}}).changed)changed=true;
+   }
+   return zones.sync(next,options).changed||changed;
+  }
   let mapRenderKey=null;
   function refreshMap(){
    if(!participants)return;
@@ -947,7 +971,7 @@
     if(state.lastSpell?.id!==next.lastSpell?.id||(!t?.actionsUsed?.includes('player')&&n?.actionsUsed?.includes('player'))||
        (!t?.reactionsUsed?.includes('player')&&n?.reactionsUsed?.includes('player')))delete next.player.warlockShroud;
    }
-   combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();updateHud();return next;}
+   syncSpellZones(next);combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());zones?.expire(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();renderSpellZones();updateHud();return next;}
   function chooseLuck(info){
    const view=doc?.defaultView,dice=info.dice.join(' / ');
    if(info.phase==='race')return view?.confirm?.('Suerte de mediano ('+info.kind+'): '+dice+'. ¿Repetir un 1 natural? Debes conservar el nuevo dado.')===true;
@@ -1212,6 +1236,7 @@
   }
   let currentWalk=[];
   function trackWalk(a,b){
+   if(syncSpellZones(state,{id:'player',from:a,to:b,kind:'walk'})){state.revision++;try{save();}catch{}renderSpellZones();}
    if(state.player.warlockShroud&&a&&b&&(a.x!==b.x||a.z!==b.z||a.floor!==b.floor)){delete state.player.warlockShroud;state.revision++;try{save();}catch{}}
    if(state.player.hiddenFrom&&!hideTile(b)){combat.reveal(state.player);state.revision++;}
    if(!motion?.record(state,a,b))return;
@@ -3576,6 +3601,7 @@
         !mapPositionOccupied(targetId,to,p)&&!isPracticePositionOccupied(to)&&
         !Object.entries(next.actors).some(([id,a])=>id!==targetId&&a.hp>0&&a.mapParticipant&&participants.distance(to,a.mapParticipant.position)<2)&&
         practiceMap.canTraverse(p,to,'forced'));
+       if(moved)(next.lastSpell.moves||(next.lastSpell.moves=[])).push({id:plan.targetId,from:plan.from,to:plan.to,feet:10});
        if(!moved)notice('El trayecto de Abrazo de Hadar está bloqueado.');
       }
      }
@@ -3588,12 +3614,13 @@
      const to={x:p.x+(p.x-from.x)*feet/d,z:p.z+(p.z-from.z)*feet/d,floor:p.floor};
      if(mapPositionOccupied(e.targetId,to,p)||Object.entries(next.actors).some(([id,q])=>id!==e.targetId&&q.hp>0&&q.mapParticipant&&participants.distance(to,q.mapParticipant.position)<2)||!practiceMap.canTraverse(p,to,'forced')){notice('El empuje solicitado está bloqueado.');continue;}
      a.mapParticipant.position=to;e.pushedFt=feet;
+     (next.lastSpell.moves||(next.lastSpell.moves=[])).push({id:e.targetId,from:p,to,feet});
     }
    }
    stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));let undoSpellMove=null;try{const spell=globalThis.FHDndSpellActions?.attackRange(next.player,next.lastSpell?.spellId);
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
     const cast=old.lastSpell?.id!==next.lastSpell?.id;
-    if(cast){const move=next.lastSpell?.moves?.find(m=>m.id==='player');if(move)undoSpellMove=teleportWorld.move(move.to);motion?.resetStraight(next);repelFromEldritchBlast(next);}combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());Object.assign(state,next);save();
+    if(cast){const move=next.lastSpell?.moves?.find(m=>m.id==='player');if(move)undoSpellMove=teleportWorld.move(move.to);motion?.resetStraight(next);repelFromEldritchBlast(next);}syncSpellZones(next);combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());zones?.expire(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();renderSpellZones();
     if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){undoSpellMove?.();Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext,
     spellWorld:teleportWorld?{...teleportWorld,playerPosition:player,canMove:(from,to,id,next)=>{
      if(!practiceMap?.canTraverse(from,to,'forced')||!teleportWorld.canOccupy(to)||isPracticePositionOccupied(to))return false;
@@ -3654,7 +3681,7 @@
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
-   tick(){if(!closed){expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();expireWoodMagic();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();
+   tick(){if(!closed){if(syncSpellZones(state)){state.revision++;try{save();}catch{}}renderSpellZones();expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();expireWoodMagic();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
@@ -3669,7 +3696,7 @@
    rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
-   close(){if(closed)return;closed=true;closeFeyPicker?.();participantMap?.clear?.();session.close();
+   close(){if(closed)return;closed=true;closeFeyPicker?.();zoneWorld?.renderSpellZones?.([]);participantMap?.clear?.();session.close();
     detachFocus?.();stopEncounter();
     for(const ui of publicRolls.values())ui.close();publicRolls.clear();
     targetFeedback?.close();
