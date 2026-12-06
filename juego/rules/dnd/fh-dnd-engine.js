@@ -3591,7 +3591,11 @@
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
     const cast=old.lastSpell?.id!==next.lastSpell?.id;
     if(cast){motion?.resetStraight(next);repelFromEldritchBlast(next);}combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());Object.assign(state,next);save();
-    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext})||(()=>{});
+    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext,
+    spellWorld:teleportWorld?{...teleportWorld,playerPosition:player}:null,
+    pickSpellArea:teleportWorld&&globalThis.FHDndSpellPicker?(request,confirm)=>{
+     closeFeyPicker?.();closeFeyPicker=globalThis.FHDndSpellPicker.open({document:doc,world:{...teleportWorld,playerPosition:player},read:()=>state,request,confirm,closeMenu:()=>globalThis.FHPlayerMenu?.close?.(false)});
+    }:null})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const mountPanel=mountRidingPanel(sidebar),fantasyGear=mountFantasyGear(sidebar),partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
    const invocationSenses=mountInvocationSenses(sidebar),undyingPanel=mountUndying(sidebar),sceneMagic=mountSceneMagic(sidebar),woodRitual=mountRitualAndWood(sidebar),skulker=mountSkulker(sidebar),martialPanel=mountMartial(sidebar);

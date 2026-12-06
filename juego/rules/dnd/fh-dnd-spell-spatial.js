@@ -1,0 +1,51 @@
+/* Pies y objetivos D&D; el puerto del mundo resuelve obstáculos. */
+(function(root,factory){const n=typeof module==='object'&&module.exports,api=factory(n?require('../../core/fh-spatial-area.js'):root.FHSpatialArea,n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014);if(n)module.exports=api;else root.FHDndSpellSpatial=api;})(globalThis,function(G,D){
+ 'use strict';const ft=.3048,fail=()=>{throw Error('DND_SPELL_SPATIAL');};
+ const position=(s,id,world)=>id==='player'?world.playerPosition():s.actors[id]?.mapParticipant?.position;
+ function area(spell,from,to,world){
+  const def=spell.area_of_effect;if(!def)return null;
+  const source=world.point(from),destination=world.point(to);
+  if(!G.point(source)||!G.point(destination))fail();
+  const self=spell.range==='Self',shape=def.type;
+  const direction={x:destination.x-source.x,y:destination.y-source.y,z:destination.z-source.z};
+  const origin=self?source:destination;
+  if(!['sphere','cone','cube','line','cylinder'].includes(shape))fail();
+  const spec={shape,origin,direction:shape==='sphere'||shape==='cylinder'?{x:0,y:0,z:1}:direction,size:def.size*ft};
+  if(shape==='line'){spec.width=5*ft;spec.height=5*ft;}
+  if(shape==='cylinder')spec.height=(spell.id==='moonbeam'?40:10)*ft;
+  if(shape==='cube')spec.width=spec.height=def.size*ft;
+  return {spec,volume:G.create(spec),origin:self?from:to};
+ }
+ function resolve(state,request,world,reach){
+  if(!world||['point','playerPosition','canSee','canAffect'].some(k=>typeof world[k]!=='function'))fail();
+  const spell=D.spells[request.spellId],from=position(state,request.actorId,world);
+  if(!spell||!from||from.inactive||from.sleeping||from.inElevator)fail();
+  const source=world.point(from),range=reach??(spell.range==='Touch'?5:Number(/^(\d+) feet?$/.exec(spell.range)?.[1]));
+  if(!G.point(source))fail();
+  if(spell.area_of_effect){
+   const to=request.spatial?.point;if(!to)fail();
+   if(spell.range!=='Self'&&(!Number.isFinite(range)||G.distance(source,world.point(to))>range*ft+1e-7||world.canSee(from,to)!==true||world.canAffect(from,to)!==true))fail();
+   const field=area(spell,from,to,world),targets=[],contexts={};
+   for(const id of ['player',...Object.keys(state.actors)]){
+    const at=position(state,id,world);if(!at)continue;
+    if(spell.range==='Self'&&id===request.actorId)continue;
+    if(!field.volume.contains(world.point(at))||world.canAffect(field.origin,at)!==true)continue;
+    const cover=world.cover?.(field.origin,at,id)??'none';if(cover==='full')continue;
+    targets.push(id);contexts[id]={id,distance:G.distance(source,world.point(at))/ft,cover};
+   }
+   return {targets,contexts,area:field.spec};
+  }
+  const targets=request.targets;if(!Array.isArray(targets)||!targets.length)fail();
+  const contexts={};
+  for(const id of targets){
+   const to=position(state,id,world);if(!to)fail();
+   const distance=G.distance(source,world.point(to))/ft;
+   if(spell.range==='Self'?id!==request.actorId:!Number.isFinite(range)||distance>range+1e-7||world.canAffect(from,to)!==true)fail();
+   if(spell.range!=='Self'&&spell.range!=='Touch'&&world.canSee(from,to)!==true)fail();
+   const cover=world.cover?.(from,to,id)??'none';if(cover==='full')fail();
+   contexts[id]={id,distance,cover};
+  }
+  return {targets:[...targets],contexts,area:null};
+ }
+ return Object.freeze({area,resolve,position});
+});

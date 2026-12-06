@@ -1,6 +1,6 @@
 /* Acciones y resultados de partida. El Bestiario de consulta se monta aparte. */
 (function(root){'use strict';
- function mount({host,document:doc=host.ownerDocument,read,write,notice=()=>{},dm=false,chooseElven=null,choosePiercer=null,canWhip=null,spellAttackContext=null,chooseFlamesDie=null,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition=()=>null,readMinute=()=>null}){
+ function mount({host,document:doc=host.ownerDocument,read,write,notice=()=>{},dm=false,chooseElven=null,choosePiercer=null,canWhip=null,spellAttackContext=null,spellWorld=null,pickSpellArea=null,chooseFlamesDie=null,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition=()=>null,readMinute=()=>null}){
   const TR=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT,UI=root.FHDndCreatureTraitUI;const T=root.FH_DND_BESTIARY_TEXT,D=root.FHDndContent2014,B=root.FHDndBestiary,M=root.FHDndSpellActions,CT=root.FH_DND_CONTENT_TEXT;
   if(!T||!D||!B||!M||!root.FHDndBestiaryUI)return ()=>{};let closed=false;
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},button=(label,run)=>{const n=el('button',label);n.type='button';n.onclick=()=>{try{run();}catch(e){notice(e.message==='DND_METAMAGIC_TIMING'?'Una magia de acción adicional sólo permite otro truco de una acción en ese turno.':e.message==='DND_METAMAGIC_POINTS'?'No quedan puntos de hechicería suficientes.':e.message==='DND_SPELL_EFFECT_MANUAL'?T.manualSpell:e.message==='DND_BONUS_ACTION_UNAVAILABLE'?'No tenés una acción adicional disponible en este turno.':T.error);} };return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
@@ -151,9 +151,9 @@
    };
    const delayN=el('p','');
    const isPending=()=>completing&&spells.value===pending.origin+'|'+pending.spellId;
-   const castButton=button(T.cast,()=>{
+   function castSpell(spatial=null){
     const picked=selectGrant(),{origin,id:spellId}=picked,s=read(),spell=D.spells[spellId],metamagic=metaPick.value||undefined;
-    const mapAttack=spellAttackContext?.(spellId,targets.value,M.initiate(picked),metamagic);
+    const mapAttack=spell.area_of_effect&&spellWorld?undefined:spellAttackContext?.(spellId,targets.value,M.initiate(picked),metamagic);
     if(mapAttack===null){notice('El blanco está fuera del alcance, no es visible o tiene cobertura total.');return;}
     if(!spellAttackContext&&spellId==='thorn-whip'&&canWhip&&!canWhip(targets.value)){notice('El Látigo de espinas necesita una criatura visible y en alcance.');return;}
     const isInitiate=M.initiate(picked),finishing=isPending(),choice=isInitiate?(finishing?{id:pending.innate?'free':'class:slot:'+pending.level,level:pending.level}:M.initiateMethods(s.player,picked).find(m=>m.id===casting.value)):null;
@@ -179,7 +179,7 @@
     if(adjudicate&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
      'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
-    const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),
+    const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),...(spatial?{spatial}:{}),
      ...(spellId==='lesser-restoration'&&restoration.value?{restore:restoration.value}:{}),
      metamagic,metamagicExtras:metaExtra.hidden||metaExtraLine.hidden||!metaExtra.value?[]:[metaExtra.value],...(metamagic==='transmuted'?{metamagicFrom:metaFrom.value,metamagicType:metaTo.value}:{}),
      ...(metamagic==='twinned'?{mapAttacks,twinnedCreatures:true}:metamagic==='careful'?{metamagicTargets}:metamagic==='heightened'?{heightenedTarget:spellTarget}:{}),slotLevel:choice?.level??Number(slot.value),targets:ids,...(veil?{now:readMinute(),touchConfirmed:ids}:trace?{now:readMinute(),nearConfirmed:ids}:{}),innate:isInitiate?choice.id==='free':innate.checked,
@@ -188,10 +188,16 @@
      targetConfirmed:confirm.checked,...(!auraField.hidden&&aura.checked?{ignite:true,now:readMinute()}:{}),...(mapAttack?{mapAttack}:{}),
      ...(spellId==='thorn-whip'?{whipAttack:true}:{}),...(dm?{traitDecisions:{[spellTarget]:{acceptSpell:acceptSpell.checked}},environment:{sunlight:sunlight.checked}}:{}),
      ...(adjudicate?{manual:true,triggerConfirmed:reaction,outcomes:[{targetId:spellTarget}]}:{})},
-     {dm:dm||adjudicate,chooseEmpowered:info=>maybeRepeat(info),chooseSeeking:info=>maybeRepeat(info)[0],chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,playerPosition:readPlayerPosition(),chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
+     {dm:dm||adjudicate,world:spellWorld,chooseEmpowered:info=>maybeRepeat(info),chooseSeeking:info=>maybeRepeat(info)[0],chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,playerPosition:readPlayerPosition(),chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
     commit(result);
     if(result.lastSpell.delayed){notice('Ralentizar ('+result.lastSpell.delayed.roll+' en el d20): requiere la acción de tu siguiente turno.');return;}
     notice(adjudicate?'Lanzamiento registrado. El DM aplica el efecto de mesa.':T.spellDone);
+   }
+   const castButton=button(T.cast,()=>{
+    const spell=D.spells[selectGrant()?.id];
+    if(spell?.area_of_effect&&pickSpellArea){
+     pickSpellArea({spellId:spell.id,actorId:'player',metamagic:metaPick.value||undefined},castSpell);
+    }else castSpell();
    });
    const sync=()=>{
     const g=selectGrant(),spell=D.spells[g.id],profile=M.attackRange?.(state.player,g.id),isInitiate=M.initiate(g),focus=M.artisanFocus(state.player,g);
