@@ -565,6 +565,7 @@
     result.events.push({id:'web-recharge',die,success});
    }
    const activeActor=actorAt(next,id),curse=activeActor.warlockEffects?.['bestow-curse'];
+   if(activeActor.hp>0)spellEffects?.refreshTurnTemporaryHp(activeActor);
    if(!canAct(next.player))delete next.player.cloakOfFlies;
    if(id!=='player'&&next.player.cloakOfFlies&&activeActor.hp>0&&activeActor.mapParticipant&&fliesInRange?.(id,next)===true){
     const poison=Math.max(0,R.modifier(next.player.abilities.cha));
@@ -625,7 +626,7 @@
   else{
    const ability=S.SKILLS[key]||key;
    if(!S.ABILITIES.includes(ability))throw Error('DND_ALLY_TEST');
-   const effectApi=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;opts.advantage=opts.advantage||effectApi?.statusFlag(actor,'allD20Advantage')===true;
+   const effectApi=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;opts.advantage=opts.advantage||effectApi?.statusFlag(actor,'allD20Advantage')===true||effectApi?.checkAdvantage(actor,ability)===true;opts.disadvantage=opts.disadvantage||effectApi?.statusFlag(actor,'checkDisadvantage')===true;
    const r=fortune(S.rollD20(opts),opts.advantage),skills=D.monsters[actor.bestiaryId]?.proficiencies||{};
    const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
    const bonus=(skills['skill-'+key.replace(/([A-Z])/g,'-$1').toLowerCase()]??S.modifier(actor.abilities[ability]))+(E?.rollModifier(actor,n=>B.rollDie(n,random),'check')||0);

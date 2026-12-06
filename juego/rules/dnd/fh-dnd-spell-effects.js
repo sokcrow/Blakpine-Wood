@@ -42,7 +42,7 @@
    return rule&&(rule.scopes||['attack','save','concentration']).includes(scope)&&Number.isSafeInteger(rule.sides)&&rule.sides>=2&&rule.sides<=100&&[-1,1].includes(rule.sign)?[rule]:[];
   });
  }
- function rollModifier(actor,roll,scope='attack'){return rollModifiers(actor,scope).reduce((sum,r)=>sum+r.sign*roll(r.sides),0);}
+ function rollModifier(actor,roll,scope='attack'){const rules=rollModifiers(actor,scope);const total=rules.reduce((sum,r)=>sum+r.sign*roll(r.sides),0);for(const [id,e]of Object.entries(actor?.warlockEffects||{}))if(e.rollModifier?.once&&rules.includes(e.rollModifier))removeStatus(actor,id);return total;}
  function modifierBounds(actor){
   return rollModifiers(actor).reduce((v,r)=>({min:v.min+(r.sign===1?1:-r.sides),max:v.max+(r.sign===1?r.sides:-1)}),{min:0,max:0});
  }
@@ -53,6 +53,11 @@
  const checkFloor=(actor,ability,roll)=>Math.max(roll,...Object.values(actor?.warlockEffects||{}).filter(e=>e.checkFloor?.ability===ability).map(e=>e.checkFloor.minimum));
  const fearOwners=actor=>Object.values(actor?.warlockEffects||{}).filter(e=>statusConditions(e).includes('frightened')).map(e=>e.owner);
  const fearedSource=(actor,sourceId)=>fearOwners(actor).includes(sourceId);
+ const checkAdvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.checkAdvantage?.includes(ability));
+ const saveDisadvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.saveDisadvantage?.includes(ability));
+ const speedCap=actor=>Math.min(Infinity,...Object.values(actor?.warlockEffects||{}).map(e=>Number.isFinite(e.speedCap)?e.speedCap:Infinity));
+ const weaponDamageFraction=(actor,ability)=>ability==='str'?Math.min(1,...Object.values(actor?.warlockEffects||{}).map(e=>Number.isFinite(e.strengthWeaponDamageFraction)?e.strengthWeaponDamageFraction:1)):1;
+ function refreshTurnTemporaryHp(actor){const amount=Math.max(0,...Object.values(actor?.warlockEffects||{}).map(e=>e.turnTemporaryHp||0));if(amount<=(actor.temporaryHp||0))return false;if(actor.tombOfLevistus)actor.tombOfLevistus.ownsPool=false;delete actor.invocationEffects?.['false-life'];actor.temporaryHp=amount;return true;}
  const saveAdvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.saveAdvantage?.includes(ability));
  function statusConditions(effect){return effect.conditions??(effect.condition?[effect.condition]:[]);}
  function removeStatus(actor,id){
@@ -98,5 +103,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,statusFlag,statusConditions,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,weaponDamageFraction,refreshTurnTemporaryHp,statusFlag,statusConditions,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,valid,undeadDisadvantage,speedPenalty,push});
 });

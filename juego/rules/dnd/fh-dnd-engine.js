@@ -3160,7 +3160,8 @@
   function rollTest(kind,id,dc=12,options={}){
    if(closed||!sheet.valid(state.player))return null;
    try{
-    const base=sheet.testD20(state.player,kind,id,{dc,random,...options});
+    const beforeEffects=JSON.stringify(state.player.warlockEffects),base=sheet.testD20(state.player,kind,id,{dc,random,...options});
+    if(beforeEffects!==JSON.stringify(state.player.warlockEffects)){syncCurses(state,readMinute());state.revision++;try{save();}catch{}updateHud();}
     const bonus=kind==='skill'&&id==='stealth'&&traceActive('player')?10:0;
     const raw=bonus?{...base,modifier:base.modifier+bonus,total:base.total+bonus,success:base.total+bonus>=dc}:base;
     const fate=pcFortune(raw,sheet.testFlags(state.player,kind,id,options),kind==='save'?'salvación':'prueba');
