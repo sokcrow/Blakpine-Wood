@@ -123,7 +123,7 @@
   return !!(x&&t.active&&t.order[t.at]===id&&x.round===t.round&&Object.entries(identity).every(([k,v])=>x[k]===v));
  }
 
- const attackPenalty=(actor,roll)=>-(effects?.rollModifier(actor,roll)??(hasWarlockEffect(actor,'bane')?-roll(4):0));
+ const attackPenalty=(actor,roll)=>-(effects?.rollModifier(actor,roll)??(hasWarlockEffect(actor,'bane')?-roll(4):0))||0;
  const curseDamageFrom=(target,id)=>target?.warlockEffects?.['bestow-curse']?.mode==='damage'&&target.warlockEffects['bestow-curse'].owner===id;
  const hexDamageFrom=(target,actor,id)=>{
   const e=target?.warlockEffects?.hex,c=actor?.spellcasting?.concentration;
@@ -512,14 +512,14 @@
   let amount=raw;const f=target.features||{},armorId=f.creation?.input?.armorId;
   if(attack===true&&!spell&&!magical&&['bludgeoning','piercing','slashing'].includes(type)&&f.feats?.some(x=>x.id==='heavy-armor-master')&&rules.armor[armorId]?.type==='heavy')amount=Math.max(0,amount-3);
   if((target.immunities||[]).includes(type)||conditional(target.conditionalDefenses?.immunities||[]))return 0;
-  if(!ignoreResistance&&(allResistance||attack&&!spell&&effects?.has(target,'weapon-resistance')&&['bludgeoning','piercing','slashing'].includes(type)||type==='fire'&&submerged(target)||trap&&hasFeat(target,'dungeon-delver')||[...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
+  if(!ignoreResistance&&(allResistance||effects?.resistance(target,type)||attack&&!spell&&effects?.has(target,'weapon-resistance')&&['bludgeoning','piercing','slashing'].includes(type)||type==='fire'&&submerged(target)||trap&&hasFeat(target,'dungeon-delver')||[...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
   if((target.vulnerabilities||[]).includes(type)||type==='fire'&&target.tombOfLevistus)amount*=2;return amount;
  }
  function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,preventsPoisoned=false,bonusModifier=0,random=Math.random,chooseLuck,allyFortune}={}){
   if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||!integer(bonusModifier,0,10)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
   if(['str','dex'].includes(ability)&&target.conditions?.some(c=>['paralyzed','stunned','unconscious','petrified'].includes(c)))
    return {dice:[],roll:null,bonus:0,dc,success:false,automatic:true};
-  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||!!target.shellDefense&&['str','con'].includes(ability)||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||!!target.shellDefense&&ability==='dex'||flags.disadvantage||ability==='dex'&&sheet.restrained(target)||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
+  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||effects?.saveAdvantage(target,ability)||!!target.shellDefense&&['str','con'].includes(ability)||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||!!target.shellDefense&&ability==='dex'||flags.disadvantage||ability==='dex'&&sheet.restrained(target)||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
   const raw={dice,roll:selectedD20(dice,adv)};
   const fortune=ownFortune(target,allyFortune?.(raw,adv)||raw,{advantage:adv,choose:chooseLuck,random,kind:'salvación'});
   const roll=fortune.roll,bane=attackPenalty(target,sides=>rollDie(sides,random)),spellPenalty=effects?.consumeSavePenalty(target,sides=>rollDie(sides,random))||0,

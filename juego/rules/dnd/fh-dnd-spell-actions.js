@@ -517,7 +517,7 @@
   delete actor.warlockEffects[id];
  }
  function applyStatus(state,targetId,spell,rule,{owner,actionId,level,now,dc,duration,choice,random,saveOptions={}}){
-  const a=actorAt(state,targetId),condition=rule.condition??(rule.choices?choice:null);
+  const a=actorAt(state,targetId),condition=rule.condition??(rule.choices&&!rule.resistanceChoice?choice:null);
   if(!a?.hp||condition&&(a.conditionImmunities?.includes(condition)||['paralyzed','restrained'].includes(condition)&&B.freedomOfMovement(a)))return false;
   if(rule.save&&B.savingThrow(a,rule.save,dc,{...saveOptions,magical:true,preventsPoisoned:condition==='poisoned',random}).success)return false;
   const minutes=rule.durationMinutes??duration.minutes;
@@ -525,6 +525,8 @@
   removeWarlockEffect(a,spell.id);
   const e={owner,actionId,level,expires:now+minutes,concentrating:duration.concentration,
    ...(rule.rollModifier?{rollModifier:copy(rule.rollModifier)}:{}),
+   ...(rule.resistanceChoice?{resistances:[choice]}:rule.resistances?{resistances:[...rule.resistances]}:{}),
+   ...(rule.saveAdvantage?{saveAdvantage:[...rule.saveAdvantage]}:{}),
    ...(rule.repeatSave?{repeatSave:true,save:spell.dc.dc_type.index,dc}:{}),
    ...(condition?{condition,hadCondition:a.conditions?.includes(condition)===true}:{})};
   const t=state.creatureTurns,at=t?.order.indexOf(owner);
@@ -1292,7 +1294,7 @@
   }
   for(let i=0;i<(zone?0:manual||spatial?.area?ids.length:Math.max(ids.length,rays));i++){
    const at=shots?ids.indexOf(shots[i]):i%ids.length,target=targets[at],targetId=ids[at],packets=[],decision=request.traitDecisions?.[targetId]||{};if(!T.acceptsSpell(target,level,decision.acceptSpell===true)){events.push({targetId,blocked:true,damage:0,healing:0});continue;}let damage=0,healing=0,hit=true,critical=false,saved=false,roll=null,conditions=null,piercerRerolled=false,feintDie=0;
-   if(spell.id==='heal'||diseaseCure){delete target.mucousCloud;if(spell.id==='heal'||!target.abolethDisease?.active||level>=6)delete target.abolethDisease;}
+   if(spell.id==='heal'||diseaseCure&&manual)cleanseCondition(target,'disease',level);
    if(profile.projectiles.blockedBy.some(effect=>target.warlockEffects?.[effect])){hit=false;}
    else if(diseaseCure){}
    else if(manual){const o=request.outcomes[at];if(!o||o.targetId!==targetId||!int(o.damage||0,0,100000)||!int(o.healing||0,0,100000)||o.damage&&o.healing||o.damage&&!['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder'].includes(o.type))fail('DND_SPELL_INVALID');if(o.damage)packets.push({type:o.type,amount:o.damage});healing=o.healing||0;if(o.conditions){if(!Array.isArray(o.conditions)||!o.conditions.every(c=>['blinded','charmed','deafened','frightened','grappled','incapacitated','invisible','paralyzed','petrified','poisoned','prone','restrained','stunned','unconscious'].includes(c)))fail('DND_SPELL_INVALID');conditions=o.conditions;}}

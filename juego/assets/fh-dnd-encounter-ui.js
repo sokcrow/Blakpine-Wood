@@ -136,11 +136,11 @@
     const p=castProfile(),visible=wantTargets||!p?.area&&!p?.projectiles.individual&&p?.targeting.max>1;
     extraLegend.textContent=metaPick.value==='twinned'?'Elige exactamente otro blanco válido':wantTargets?'Añade blancos en el área (el DM confirma cuáles)':
      g?.id==='pass-without-trace'?'Añadir compañeros a Pasar sin rastro':ST.additionalTargets;
-    extraVeil.hidden=!visible;extraVeil.style.display=visible?'':'none';
+    extraVeil.hidden=!visible;extraVeil.style.display=visible?'':'none';refreshTargets();
     for(const {opt,label}of additional){label.hidden=opt.value===targets.value;label.style.display=label.hidden?'none':'';if(!visible||label.hidden)opt.checked=false;
      if(spellWorld&&p&&!p.area&&opt.value!==targets.value){try{root.FHDndSpellSpatial.resolve(read(),{spellId:g.id,actorId:'player',slotLevel:p.slotLevel,metamagic:metaPick.value||null,targets:[targets.value,opt.value]},spellWorld,M.spellReach(state.player,g.id,metaPick.value||null));opt.disabled=false;}catch{opt.disabled=true;opt.checked=false;}}
     }
-    refreshTargets();updateProfile();
+    updateProfile();
    }
    casting.onchange=targets.onchange=slot.oninput=showExtra;
    const metaPick=select([]),metaLine=field('Metamagia del lanzamiento',metaPick),metaTip=el('p','');
