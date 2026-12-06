@@ -514,7 +514,7 @@
   let amount=raw;const f=target.features||{},armorId=f.creation?.input?.armorId;
   if(attack===true&&!spell&&!magical&&['bludgeoning','piercing','slashing'].includes(type)&&f.feats?.some(x=>x.id==='heavy-armor-master')&&rules.armor[armorId]?.type==='heavy')amount=Math.max(0,amount-3);
   if(effects?.statusFlag(target,'allDamageImmunity')||effects?.immunity(target,type)||(target.immunities||[]).includes(type)||conditional(target.conditionalDefenses?.immunities||[]))return 0;
-  if(!ignoreResistance&&(allResistance||effects?.resistance(target,type,{magical:magical||spell})||attack&&!spell&&effects?.has(target,'weapon-resistance')&&['bludgeoning','piercing','slashing'].includes(type)||type==='fire'&&submerged(target)||trap&&hasFeat(target,'dungeon-delver')||[...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
+  if(!ignoreResistance&&(allResistance||effects?.resistance(target,type,{magical:magical||spell,attack:attack&&!spell})||attack&&!spell&&effects?.has(target,'weapon-resistance')&&['bludgeoning','piercing','slashing'].includes(type)||type==='fire'&&submerged(target)||trap&&hasFeat(target,'dungeon-delver')||[...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
   if((target.vulnerabilities||[]).includes(type)||type==='fire'&&target.tombOfLevistus)amount*=2;return amount;
  }
  function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,preventsPoisoned=false,concentration=false,bonusModifier=0,random=Math.random,chooseLuck,allyFortune}={}){

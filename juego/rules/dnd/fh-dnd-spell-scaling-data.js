@@ -18,7 +18,7 @@
   'prayer-of-healing':{targeting:{kind:'creature',count:6,unaffectedCreatureTypes:['undead','construct'],sharedHealingRoll:true},healing_scaling:{base:'2d8+MOD',perSlot:'1d8'},automatic_long_cast:10},
   'foresight':{automatic_long_cast:1,on_impact:[{kind:'status',allD20Advantage:true,attacksAgainstDisadvantage:true,cannotBeSurprised:true}]},
   'xge-inundacion-de-energia-negativa':{range:'60 feet',casting_time:'1 action',duration:'Instantaneous',dc:half('con'),damage:[{type:'necrotic',formula:'5d12'}],on_impact:[{kind:'damage-alternative',creatureTypes:['undead'],temporaryHpFraction:.5},{kind:'defeat-state',state:'negative-energy-death',excludedCreatureTypes:['undead']}]},
-  'xge-indumentaria-de-piedra':{range:'Self',casting_time:'1 action',duration:'Up to 10 minutes',on_impact:[{kind:'status',resistances:weaponDamage,ignoreStoneTerrain:true}]},
+  'xge-indumentaria-de-piedra':{range:'Self',casting_time:'1 action',duration:'Up to 10 minutes',on_impact:[{kind:'status',nonmagicalAttackResistances:weaponDamage,ignoreStoneTerrain:true}]},
   'greater-invisibility':{on_impact:[{kind:'status',condition:'invisible'}]},
   'mind-blank':{on_impact:[{kind:'status',immunities:['psychic'],conditionImmunities:['charmed'],mindProtected:true}]},
   'glibness':{on_impact:[{kind:'status',checkFloor:{ability:'cha',minimum:15},truthProtected:true}]},
