@@ -103,12 +103,19 @@
   const raw=B.rollAttack(source,target,{...rollFlags,allyFortune:(r,adv)=>allyFortune?.(state,request.actorId,r,adv,'ataque de aliado')||r});
   if(guard)raw.fightingGuard='protection';
   const first=request.targetId==='player'?B.incomingFortune(target,raw,{choose:chooseLuck,random}):raw;
-  const extra=(request.context?.evasiveAC||0)+(target.martialBait?.ac||0);
+  const extra=(target.evasiveAC||request.context?.evasiveAC||0)+(target.martialBait?.ac||0);
   const bane=B.attackPenalty(source,k=>B.rollDie(k,random)),net=bonus-bane;
   if(bane)first.bane=bane;
   const hit=attackHit(first.roll,net,B.armorClass(target)+extra);
   if(!hit||!canReact(state,request.targetId)||typeof chooseReaction!=='function')return {...first,hit};
   const event={actorId:request.targetId,attackerId:request.actorId};
+  if(target.features?.class?.subclassId==='war-magic'&&target.level>=2&&first.roll!==20&&
+   chooseReaction(Object.freeze({...event,id:'arcane-deflection',acBonus:2}))===true){
+   consumeTurnResource(state,'reactionsUsed',request.targetId);
+   const turns=state.creatureTurns,at=turns.order.indexOf(request.targetId);
+   target.arcaneDeflection={untilRound:turns.round+(at<=turns.at?1:0)};
+   return {...first,hit:attackHit(first.roll,net,B.armorClass(target)+extra+2),reaction:{id:'arcane-deflection',acBonus:2}};
+  }
   const acBonus=melee?duelistBonus(target):0;
   if(acBonus&&chooseReaction(Object.freeze({...event,id:'defensive-duelist',acBonus}))===true){
    consumeTurnResource(state,'reactionsUsed',request.targetId);
@@ -431,7 +438,7 @@
    if(Number.isFinite(effect.until))effect.round=null;else delete a[key];
   }
   delete next.creatureTurns;
-  for(const actor of [next.player,...Object.values(next.actors)])B.endTomb(actor);
+  for(const actor of [next.player,...Object.values(next.actors)]){B.endTomb(actor);if(actor.warlockEffects?.shield?.untilTurnStart)delete actor.warlockEffects.shield;delete actor.arcaneDeflection;}
   for(const actor of [next.player,...Object.values(next.actors)]){delete actor.dodging;delete actor.slasher;delete actor.crusherAdvantage;if(actor.poisonerEffect?.turnEnds)delete actor.poisonerEffect;}
   next.revision++;
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
@@ -495,7 +502,7 @@
    for(const id of order){const actor=actorAt(next,id);if(actor.features?.feats?.some(f=>f.id==='second-chance')&&C)actor.features=C.recover(actor,'initiative').features;}
   }
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
-  if(request.phase==='start'){delete t.eldritchSmiteUsed;delete next.lastWarlockTurn;const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;delete result.actor.reactionUntil;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
+  if(request.phase==='start'){delete t.eldritchSmiteUsed;delete next.lastWarlockTurn;const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;delete result.actor.reactionUntil;if(result.actor.warlockEffects?.shield)delete result.actor.warlockEffects.shield;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    if(t.spellTimings?.[id])delete t.spellTimings[id];
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
    delete t.martialPickedUp;delete t.levitationShift;delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
@@ -531,6 +538,7 @@
    t.active=true;next.lastTraitEvent={id:'start-turn',actorId:id,round:t.round,events:result.events};}
   else{
    const ending=actorAt(next,id);
+   if(ending.arcaneDeflection?.untilRound<=t.round)delete ending.arcaneDeflection;
    if(ending.chainVenom?.repeat&&ending.hp>0&&B.savingThrow(ending,'con',ending.chainVenom.dc,{random}).success)
     B.endChainVenom(ending);
    if(ending.tombOfLevistus?.endRound<=t.round)B.endTomb(ending);

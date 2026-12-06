@@ -2,7 +2,8 @@
 (function(root,factory){const n=typeof module==='object'&&module.exports;if(n)require('./fh-dnd-extra-spell-data.js');const api=factory(n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,n?require('./fh-dnd-capacities.js'):root.FHDndCapacities,n?require('./fh-dnd-combat.js'):root.FHDndCombat,n?require('./fh-dnd-sheet.js'):root.FHDndSheet,n?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits);if(n)module.exports=api;else root.FHDndSpellActions=api;})(globalThis,function(D,C,B,S,T){
  'use strict';const copy=v=>JSON.parse(JSON.stringify(v)),fail=c=>{throw Error(c);},int=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
  const aliases={'purify-food-drink':'purify-food-and-drink','detect-evil-good':'detect-evil-and-good','protection-evil-good':'protection-from-evil-and-good','create-destroy-water':'create-or-destroy-water','tashas-hideous-laughter':'hideous-laughter'};
- const automatic=new Set(['fire-bolt','ray-of-frost','chill-touch','shocking-grasp','acid-splash','poison-spray','sacred-flame','thorn-whip','eldritch-blast','invisibility','longstrider','pass-without-trace','burning-hands','thunderwave','fireball','lightning-bolt','inflict-wounds','guiding-bolt','chromatic-orb','ice-knife','cure-wounds','healing-word','mass-healing-word','mass-cure-wounds','heal','scorching-ray','magic-missile','disintegrate']);
+ const armorSpellMinutes=Object.freeze({'mage-armor':480,'shield-of-faith':10,barkskin:60,haste:1,'warding-bond':60,shield:.1});
+ const automatic=new Set(['mage-armor','shield-of-faith','barkskin','fire-bolt','ray-of-frost','chill-touch','shocking-grasp','acid-splash','poison-spray','sacred-flame','thorn-whip','eldritch-blast','invisibility','longstrider','pass-without-trace','burning-hands','thunderwave','fireball','lightning-bolt','inflict-wounds','guiding-bolt','chromatic-orb','ice-knife','cure-wounds','healing-word','mass-healing-word','mass-cure-wounds','heal','scorching-ray','magic-missile','disintegrate']);
  // Spells with secondary effects or choices remain DM adjudicated until each is modelled.
  for(const id of ['chill-touch','shocking-grasp','thorn-whip','guiding-bolt','chromatic-orb','ice-knife','disintegrate','ray-of-frost'])automatic.delete(id);
  function spellReach(p,id,metamagic=null){
@@ -548,7 +549,7 @@
    }
    for(const [key,e]of Object.entries(a.warlockEffects||{})){
     const owner=actorAt(state,e.owner),c=owner?.spellcasting?.concentration;
-    if(key==='polymorph'&&a.hp===0||Number.isFinite(now)&&e.expires<=now||e.concentrating&&(!heldConcentration(owner)||c?.actionId!==e.actionId||!c?.targets?.includes(id))){
+    if(key==='polymorph'&&a.hp===0||key==='mage-armor'&&a.features?.creation?.input?.armorId&&a.features.creation.input.armorId!=='none'||key==='warding-bond'&&(!owner?.hp||!a.hp)||Number.isFinite(now)&&e.expires<=now&&!(key==='shield'&&e.untilTurnStart&&state.creatureTurns)||e.concentrating&&(!heldConcentration(owner)||c?.actionId!==e.actionId||!c?.targets?.includes(id))){
      removeWarlockEffect(a,key);mutated=true;
     }
    }
@@ -1080,6 +1081,7 @@
   if(next.creatureTurns?.surprised?.includes(request.actorId)||actor.warlockEffects?.polymorph)fail('DND_SPELL_UNAVAILABLE');
   const grant=grants(actor).find(s=>s.id===request.spellId&&(!request.origin||s.origin===request.origin));if(!grant)fail('DND_SPELL_UNKNOWN');if(grant.origin==='feat:telepathic'&&grant.id==='detect-thoughts')fail('DND_SPELL_USE_TELEPATHIC');const spell=D.spells[grant.id],level=request.slotLevel??spell.level;
   if(sceneSpell(spell.id,grant.origin)&&!scene)fail('DND_SPELL_USE_SCENE');
+  if(actor.arcaneDeflection&&spell.level>0)fail('DND_SPELL_UNAVAILABLE');
   if(spell.id==='misty-step'&&['feat:fey-touched','feat:fey-teleportation'].includes(grant.origin))fail('DND_SPELL_DESTINATION');
   const metamagic=request.metamagic??null,meta=metamagicOptions(actor,spell.id,level).find(o=>o.id===metamagic),
    subtle=metamagic==='subtle',quickened=metamagic==='quickened',twinned=metamagic==='twinned',extended=metamagic==='extended',castingTime=quickened?'1 bonus action':spell.casting_time;
@@ -1164,6 +1166,12 @@
   // Position, visibility, target type and costly inventory must be confirmed by the DM,
   // not inferred from absent sprites or unchecked client geometry.
   if(request.targetConfirmed!==true)fail('DND_SPELL_TARGET');
+  if(Object.hasOwn(armorSpellMinutes,spell.id)){
+   if(!Number.isFinite(request.now)||ids.length!==1)fail('DND_SPELL_TARGET');
+   if(spell.id==='shield'&&(ids[0]!==request.actorId||request.triggerConfirmed!==true))fail('DND_SPELL_TARGET');
+   if(spell.id==='mage-armor'&&targets.some(a=>a.features?.creation?.input?.armorId&&a.features.creation.input.armorId!=='none'))fail('DND_SPELL_TARGET');
+   if(spell.id==='warding-bond'&&ids[0]===request.actorId)fail('DND_SPELL_TARGET');
+  }
   if(metamagic==='distant'&&request.mapAttack){
    const {id,distance,cover}=request.mapAttack,range=spellReach(actor,spell.id,'distant');
    if(id!==ids[0]||cover==='full'||!Number.isFinite(distance)||distance<0||distance>range+1e-8)fail('DND_SPELL_TARGET');
@@ -1294,6 +1302,12 @@
    const lifetime=minutes===null?null:extended?Math.min(1440,2*minutes):minutes;
    actor.spellcasting.concentration={spellId:spell.id,targets:[...ids],duration:spell.duration,slotLevel:level,actionId:request.id,
     ...(Number.isFinite(request.now)&&Number.isFinite(lifetime)?{expires:request.now+lifetime}:{})};
+  }
+  if(Object.hasOwn(armorSpellMinutes,spell.id))for(const [i,target] of targets.entries()){
+   if(events[i]?.blocked)continue;
+   const effects=target.warlockEffects||(target.warlockEffects={});
+   effects[spell.id]={owner:request.actorId,actionId:request.id,level,concentrating:spell.concentration===true,expires:request.now+armorSpellMinutes[spell.id]};
+   if(spell.id==='shield'&&next.creatureTurns)effects.shield.untilTurnStart=true;
   }
   if(veil)for(const [i,target] of targets.entries())if(!events[i]?.blocked)target.spellVeil={owner:request.actorId,actionId:request.id};
   if(stride)for(const [i,target] of targets.entries())if(!events[i]?.blocked)target.longstride={expires:request.now+durationMinutes};

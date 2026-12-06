@@ -192,9 +192,17 @@
  const rangedLong=Object.freeze({dart:60,sling:120,shortbow:320,longbow:600,
   lightCrossbow:320,handCrossbow:120,heavyCrossbow:400,blowgun:100,net:15});
  const effectiveArmorClass=actor=>{
-  const outfit=actor.features?.creation?.input,magic=actor.invocationEffects?.['mage-armor']&&(!outfit?.armorId||outfit.armorId==='none');
-  const total=magic?Math.max(actor.armorClass,13+Math.floor((actor.abilities.dex-10)/2)+(outfit?.shield?2:0)):actor.armorClass;
-  return Math.max(1,total+(arms?.armorBonus(actor)||0)-(actor.warlockEffects?.slow?2:0));
+  const outfit=actor.features?.creation?.input,fx=actor.warlockEffects||{},sub=actor.features?.class?.subclassId;
+  const armored=!!outfit?.armorId&&outfit.armorId!=='none',armor=rules.armor[outfit?.armorId],shield=outfit?.shield===true;
+  const magic=(actor.invocationEffects?.['mage-armor']||fx['mage-armor'])&&!armored;
+  const mod=id=>Math.floor(((actor.abilities?.[id]??10)-10)/2);
+  const capable=actor.hp>0&&!actor.conditions?.some(x=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(x));
+  let total=magic?Math.max(actor.armorClass,13+mod('dex')+(shield?2:0)+(actor.features?.race?.armorBonus||0)):actor.armorClass;
+  if(sub==='forge'&&actor.level>=6&&armor?.type==='heavy')total++;
+  if(sub==='war-magic'&&actor.level>=10&&actor.spellcasting?.concentration&&capable)total+=2;
+  total+=(arms?.armorBonus(actor)||0)+(fx['shield-of-faith']?2:0)+(fx.haste?2:0)+(fx['warding-bond']?1:0)+(fx.shield?5:0)-(fx.slow?2:0);
+  if(fx.barkskin)total=Math.max(16,total);
+  return Math.max(1,total);
  };
  const rangedWeapon=weapon=>!!weapon&&Object.hasOwn(rangedLong,weapon.id);
  const rangedAttack=weapon=>!!weapon&&(rangedWeapon(weapon)||weapon.ranged===true||Number.isFinite(weapon.longRangeFt));

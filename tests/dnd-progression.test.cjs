@@ -268,3 +268,13 @@ test('PG: ascensos bloquean historial anterior y conservan tiradas heredadas',()
  const missing=structuredClone(next);delete missing.progression.hpAttempts[1];assert.throws(()=>P.advance(second,missing,T),/DND_LEVEL_ROLLS/);
  assert.equal(P.advance(second,next,T).level,3);
 });
+
+
+test('CA efectiva: conjuros y rasgos pasivos de subclase',()=>{
+ const base={armorClass:12,hp:20,level:10,abilities:{dex:14,int:18},features:{creation:{input:{armorId:'none',shield:false}},class:{subclassId:'war-magic'}},spellcasting:{concentration:{spellId:'haste'}}};
+ assert.equal(S.effectiveArmorClass(base),14);
+ const p=structuredClone(base);p.warlockEffects={'mage-armor':{},'shield-of-faith':{},haste:{},shield:{}};assert.equal(S.effectiveArmorClass(p),26);
+ delete p.spellcasting.concentration;assert.equal(S.effectiveArmorClass(p),24);
+ const bark={...base,spellcasting:null,warlockEffects:{barkskin:{},'shield-of-faith':{}}};assert.equal(S.effectiveArmorClass(bark),16);
+ const forge={...base,armorClass:18,features:{class:{subclassId:'forge'},creation:{input:{armorId:'plate'}}}};assert.equal(S.effectiveArmorClass(forge),19);
+});
