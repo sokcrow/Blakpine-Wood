@@ -304,3 +304,11 @@ test('Parada ágil: requiere un arma Kensei cuerpo a cuerpo empuñada',()=>{
  assert.equal(S.effectiveArmorClass(a),17);a.hands=[null,null];assert.equal(S.effectiveArmorClass(a),15);
  assert.equal(P.kenseiCount(17),5);assert.ok(P.kenseiOptions(1).includes('longbow'));assert.ok(!P.kenseiOptions(0).includes('greatsword'));
 });
+
+
+test('Encantamientos de CA: propiedad, equipo y bonificación de Defensa Mejorada',()=>{
+ const a={classId:'artificer',level:10,armorClass:16,hp:20,inventory:{items:[{id:'scale-mail',quantity:1},{id:'shield',quantity:1}]},features:{class:{choices:{defenseInfusions:['enhanced-defense','repulsion-shield']}},creation:{input:{armorId:'scale-mail',shield:true}}}};
+ const b=S.enchantAtRest(a,{'enhanced-defense':'scale-mail','repulsion-shield':'shield'},600);assert.equal(S.effectiveArmorClass(b),19);b.features.creation.input.shield=false;assert.equal(S.effectiveArmorClass(b),18);
+ assert.throws(()=>S.enchantAtRest(a,{'enhanced-defense':'shield','repulsion-shield':'shield'},600),/DND_ENCHANTMENT/);
+ const f={...a,classId:'cleric',level:1,features:{...a.features,class:{subclassId:'forge'}}};assert.equal(S.effectiveArmorClass(S.enchantAtRest(f,{forge:'scale-mail'},600)),17);
+});

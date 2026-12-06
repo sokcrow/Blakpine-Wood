@@ -200,6 +200,33 @@
   const chosen=actor.features.class.choices?.kenseiWeapons||[];
   return (arms?.held(actor)||[]).some(id=>chosen.includes(id)&&actor.attacks?.some(w=>w.id===id&&!rangedAttack(w)));
  };
+ const enchantmentKnown=(actor,id)=>actor.classId==='artificer'&&actor.level>=(id==='repulsion-shield'?6:2)&&actor.features?.class?.choices?.defenseInfusions?.includes(id)===true;
+ const enchantmentOptions=(actor,kind)=>{
+  const weapon=id=>actor.attacks?.find(w=>w.id===id&&!w.natural&&!w.improvised&&!w.magical&&!w.magicBonus&&id!==actor.pactWeaponId);
+  const armor=id=>id!=='none'&&rules.armor[id]?.type!=='none'&&Object.hasOwn(rules.armor,id);
+  if(kind==='forge'&&!(actor.features?.class?.subclassId==='forge'&&actor.level>=1)||kind!=='forge'&&!enchantmentKnown(actor,kind))return [];
+  return (actor.inventory?.items||[]).filter(i=>i.quantity===1&&!i.magical&&!i.magicBonus&&
+    (kind==='forge'?(armor(i.id)||weapon(i.id)):kind==='enhanced-defense'?(armor(i.id)||i.id==='shield'||i.id==='wooden-shield'):kind==='repulsion-shield'&&['shield','wooden-shield'].includes(i.id))).map(i=>i.id);
+ };
+ const activeEnchantment=(actor,kind)=>{
+  const entry=actor.features?.defenseEnchantments?.[kind];
+  return entry&&enchantmentOptions(actor,kind).includes(entry.itemId)?entry:null;
+ };
+ const enchantedShield=(actor,kind)=>{
+  const entry=activeEnchantment(actor,kind);
+  if(!actor.features?.creation?.input?.shield||!entry||!['shield','wooden-shield'].includes(entry.itemId))return false;
+  return (actor.inventory?.items||[]).filter(i=>['shield','wooden-shield'].includes(i.id)&&i.quantity>0).reduce((n,i)=>n+i.quantity,0)===1;
+ };
+ function enchantAtRest(actor,selection,now){
+  if(!selection||!Number.isFinite(now))throw Error('DND_ENCHANTMENT');
+  const result=JSON.parse(JSON.stringify(actor)),old=actor.features?.defenseEnchantments||{},next={};
+  for(const kind of ['forge','enhanced-defense','repulsion-shield']){
+   const id=selection[kind];if(id==null||id==='')continue;
+   if(!enchantmentOptions(actor,kind).includes(id)||Object.values(next).some(x=>x.itemId===id))throw Error('DND_ENCHANTMENT');
+   next[kind]=old[kind]?.itemId===id?JSON.parse(JSON.stringify(old[kind])):{itemId:id,...(kind==='repulsion-shield'?{charges:4,dawn:Math.floor((now-360)/1440)}:{})};
+  }
+  result.features={...result.features,defenseEnchantments:next};return result;
+ }
  const effectiveArmorClass=actor=>{
   const outfit=actor.features?.creation?.input,fx=actor.warlockEffects||{},sub=actor.features?.class?.subclassId;
   const armored=!!outfit?.armorId&&outfit.armorId!=='none',armor=rules.armor[outfit?.armorId],shield=outfit?.shield===true;
@@ -210,6 +237,9 @@
   if(sub==='forge'&&actor.level>=6&&armor?.type==='heavy')total++;
   if(bladesongActive(actor))total+=Math.max(1,mod('int'));
   if(kenseiParryActive(actor))total+=2;
+  if(armored&&activeEnchantment(actor,'forge')?.itemId===outfit.armorId)total++;
+  if(armored&&activeEnchantment(actor,'enhanced-defense')?.itemId===outfit.armorId||enchantedShield(actor,'enhanced-defense'))total+=actor.level>=10?2:1;
+  if(enchantedShield(actor,'repulsion-shield'))total++;
   if(actor.shellDefense&&actor.features?.race?.traits?.includes('tortle-shell'))total+=4;
   if(sub==='swords'&&actor.level>=3&&Number.isSafeInteger(actor.defensiveFlourish?.face)&&actor.defensiveFlourish.face>=1&&actor.defensiveFlourish.face<=12)total+=actor.defensiveFlourish.face;
   if(sub==='war-magic'&&actor.level>=10&&actor.spellcasting?.concentration&&capable)total+=2;
@@ -232,13 +262,14 @@
   const dueling=!grip&&styles.includes('dueling')&&weapon.id!=='unarmed'&&(!arms?.managed(sheet)||arms.held(sheet).filter(Boolean).length===1)&&weapon.ranged!==true&&!weapon.natural&&!weapon.improvised&&!weapon.twoHanded&&sheet.activeAttackId===id;
   const unarmed=weapon.id==='unarmed'&&styles.includes('unarmed-fighting'),usesArms=arms?.held(sheet).some(Boolean)||sheet.features?.creation?.input?.shield===true;
   const damageDie=unarmed?Math.max(usesArms?6:8,weapon.damageDie):grip||weapon.damageDie;
-  const extra=weapon.altered===true&&sheet.warlockEffects?.['alter-self']?.form==='weapons'?1:0;
+  const forge=activeEnchantment(sheet,'forge')?.itemId===id?1:0;
+  const extra=(weapon.altered===true&&sheet.warlockEffects?.['alter-self']?.form==='weapons'?1:0)+forge;
   const improved=sheet.pactWeaponId===id&&sheet.features?.class?.choices?.pact==='blade'&&
    (sheet.features?.class?.choices?.invocations?.includes('improved-pact-weapon')||sheet.features?.feats?.some(f=>f.invocation==='improved-pact-weapon'))&&
    !weapon.magicBonus?1:0;
   const damageBonus=extra+improved+(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);
   return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
-   magical:weapon.magical===true||sheet.pactWeaponId===id&&sheet.features?.class?.choices?.pact==='blade',disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
+   magical:!!forge||weapon.magical===true||sheet.pactWeaponId===id&&sheet.features?.class?.choices?.pact==='blade',disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
    attackBonus:Number.isFinite(weapon.formAttack)?weapon.formAttack:m+extra+improved+((arms?.isGamePowder(weapon)?sheet.features?.feats?.some(f=>f.id==='gunner'):weapon.proficient)?proficiency(sheet.level):0)+(styles.includes('archery')&&weapon.ranged===true&&!weapon.improvised?2:0),
    damageBonus:Number.isFinite(weapon.formDamage)?weapon.formDamage:damageBonus,damageCount:weapon.damageCount,damageDie,twoHanded:weapon.twoHanded===true||!!grip,
    range:damageRange({...weapon,damageDie,damageBonus}),
@@ -272,5 +303,5 @@
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
  return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,poisoned,rangedWeapon,rangedAttack,versatile,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
-  createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,effectiveArmorClass,bladesongActive,kenseiParryActive,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
+  createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,effectiveArmorClass,bladesongActive,kenseiParryActive,enchantmentKnown,enchantmentOptions,activeEnchantment,enchantedShield,enchantAtRest,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });

@@ -68,7 +68,9 @@
   const balance=balances(character).find(d=>d.key===key);if(!balance)fail('DND_CAPACITY_INVALID');if(!Number.isSafeInteger(amount)||amount<1)fail('DND_CAPACITY_INVALID');if(balance.remaining<amount)fail('DND_CAPACITY_EMPTY');
   const next=copy(character);next.features.capacityUses={...(next.features.capacityUses||{}),[key]:balance.used+amount};return next;
  }
- function carry(previous,next){const out=copy(next),used={},old=previous.features?.capacityUses||{},pact=previous.spellcasting?.recovery==='short-or-long-rest'&&next.spellcasting?.recovery==='short-or-long-rest';const pactUsed=pact?Object.entries(old).filter(([k])=>k.startsWith('class:slot:')).reduce((n,[,v])=>n+v,0):0;for(const d of definitions(next))used[d.key]=Math.min(d.max,pact&&d.key.startsWith('class:slot:')?pactUsed:old[d.key]||0);out.features={...out.features,capacityUses:used};const concentration=previous.spellcasting?.concentration;
+ function carry(previous,next){const out=copy(next),used={},old=previous.features?.capacityUses||{},pact=previous.spellcasting?.recovery==='short-or-long-rest'&&next.spellcasting?.recovery==='short-or-long-rest';const pactUsed=pact?Object.entries(old).filter(([k])=>k.startsWith('class:slot:')).reduce((n,[,v])=>n+v,0):0;for(const d of definitions(next))used[d.key]=Math.min(d.max,pact&&d.key.startsWith('class:slot:')?pactUsed:old[d.key]||0);out.features={...out.features,capacityUses:used};
+  if(previous.features?.defenseEnchantments)out.features.defenseEnchantments=copy(previous.features.defenseEnchantments);
+  const concentration=previous.spellcasting?.concentration;
   const localMind=concentration?.origin==='feat:telepathic';
   const veil=concentration?.spellId==='invisibility'&&Number.isFinite(concentration.expires);
   const trace=concentration?.spellId==='pass-without-trace'&&Number.isFinite(concentration.expires);

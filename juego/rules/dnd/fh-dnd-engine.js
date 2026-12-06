@@ -77,7 +77,21 @@
   const maximizeHealingDice=()=>globalThis.FHDndSpellActions?.livingGift(state,player())===true;
   const restEligible=()=>!closed&&!state.creatureTurns&&time?.view().mode!=='rounds'&&state.player.classId!=='unassigned'&&state.player.hp>0;
  const hitDieWindow=()=>restEligible()&&restWindow!==null&&restWindow.revision===state.revision&&restWindow.minute===readMinute();
- function commitRest(next,{opening=false,spent=false,support,expireHexblade=false}={}){
+ function prepareDefensiveEnchantments(next){
+  const view=doc?.defaultView,now=readMinute(),existing=next.features?.defenseEnchantments||{},selection={};
+  if(!view||!Number.isFinite(now))return next;
+  const names=globalThis.FH_DND_RULES_TEXT;
+  for(const [kind,label]of [['forge','Bendición de la Forja'],['enhanced-defense','Defensa Mejorada'],['repulsion-shield','Escudo Repulsor']]){
+   const items=sheet.enchantmentOptions(next,kind).filter(id=>!Object.values(selection).includes(id));
+   if(!items.length)continue;
+   const old=existing[kind]?.itemId,chosen=view.prompt?.(label+'\n0 · Ninguno\n'+items.map((id,i)=>(i+1)+' · '+(names?.weaponNames?.[id]||names?.armorNames?.[id]||id)).join('\n'),String(items.includes(old)?items.indexOf(old)+1:0));
+   if(chosen==null){if(items.includes(old)&&kind!=='forge')selection[kind]=old;continue;}
+   if(/^\d+$/.test(chosen)&&items[Number(chosen)-1])selection[kind]=items[Number(chosen)-1];
+  }
+  return sheet.enchantAtRest(next,selection,now);
+ }
+ function commitRest(next,{opening=false,spent=false,support,expireHexblade=false,longRest=false}={}){
+  if(longRest)next=prepareDefensiveEnchantments(next);
   const priorPlayer=state.player,priorRevision=state.revision,priorWindow=restWindow,priorSupport=state.partySupport,priorActors=state.actors;
   try{
    state.player=next;state.revision++;
@@ -358,7 +372,7 @@
       if(!restEligible())return;
       try{const next=capacities.recover(state.player,kind);
        delete next.inspiredByLeader;delete next.healerTreated;
-       commitRest(kind==='long-rest'?combat.longRestVitals(next):next,{opening:kind==='short-rest',expireHexblade:true});
+       commitRest(kind==='long-rest'?combat.longRestVitals(next):next,{opening:kind==='short-rest',expireHexblade:true,longRest:kind==='long-rest'});
        notice(kind==='short-rest'?'Descanso corto confirmado. Podés gastar dados de golpe.':'Descanso largo confirmado.');
       }catch{notice(FT.storageError);}
      };
@@ -380,7 +394,7 @@
        if(!time.wait(480))return;
        const next=combat.longRestVitals(capacities.recover(state.player,'long-rest'));
        delete next.inspiredByLeader;delete next.healerTreated;next.lastAspectRest=readMinute();
-       commitRest(next,{expireHexblade:true});notice('Descanso largo completado después de 8 horas en vigilia.');
+       commitRest(next,{expireHexblade:true,longRest:true});notice('Descanso largo completado después de 8 horas en vigilia.');
       }catch{notice(FT.storageError);}
      };
      restDetails.append(vigil);
@@ -1976,7 +1990,7 @@
     long=button('Descansar 8 h y preparar bocados',()=>{
      if(!restEligible())throw Error();const plan=F.bake(state,readMinute()+480,{confirmed:supplies.checked,mode:'rest'});
      const next=combat.longRestVitals(capacities.recover(state.player,'long-rest'));delete next.inspiredByLeader;delete next.healerTreated;
-     commitRest(next,{support:plan.state.partySupport});time.wait(480);return plan.count+' bocados preparados al terminar el descanso largo.';
+     commitRest(next,{support:plan.state.partySupport,longRest:true});time.wait(480);return plan.count+' bocados preparados al terminar el descanso largo.';
     });
     eat=button('Comer un bocado (acción adicional)',()=>{
      const ids=selected();if(ids.length!==1)throw Error();

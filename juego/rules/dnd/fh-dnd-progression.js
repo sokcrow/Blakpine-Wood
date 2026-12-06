@@ -88,6 +88,7 @@
   const p=copy(base),config=input.progression;if(!config)return p;if(input.ancestryRules!=='2014'||!Number.isSafeInteger(config.level)||config.level<1||config.level>20)fail('DND_PROGRESSION_INVALID');
   const l=config.level,sub=subclass(input,true),choices=config.choices||{},scores={...p.abilities},feats=[...(p.features.feats||[])],expected=asiLevels(p.classId,l),chosen=config.advancements||{};
   if(sub?.id==='kensei')kenseiWeapons(input,l,true);
+  if(choices.defenseInfusions!==undefined&&(!Array.isArray(choices.defenseInfusions)||new Set(choices.defenseInfusions).size!==choices.defenseInfusions.length||choices.defenseInfusions.some(id=>p.classId!=='artificer'||!(id==='enhanced-defense'&&l>=2||id==='repulsion-shield'&&l>=6))))fail('DND_CLASS_CHOICES');
   if(Object.keys(chosen).some(n=>!expected.includes(Number(n))))fail('DND_PROGRESSION_ASI');
   const adeptOverride=choices.adeptInvocation;
   const priorFeats=[...feats],backgroundSpells=p.features.background?.spells||[];
