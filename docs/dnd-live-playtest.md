@@ -37,3 +37,9 @@ La prueba de navegador usa la interfaz real y un transporte simulado. La prueba 
 Con el PJ de ensayo abierto en el motor, el DM puede vincular esa ficha al último invitado que haya completado una solicitud. Se guarda una huella de la ficha para esta sala y versión, no su contenido. Abrir otra ficha no permite resolver el paso pendiente con ella. El DM comparte el turno y la posición inicial. El invitado vinculado elige una dirección y pide un paso de hasta 5 ft durante el turno del PJ; un invitado sin vincular no puede hacerlo.
 
 El DM confirma el paso y el motor usa el mismo desplazamiento que **Caminar hasta 5 ft**: respeta turno, presupuesto, obstáculos y reacciones; no teletransporta. El panel comparte la posición resultante. De existir una copia obsoleta, el paso se rechaza; volver a confirmar un resultado enviado no crea otra revisión. Este ensayo todavía controla un solo PJ que el DM abrió, no comparte la escena 3D ni autoriza turnos de varios personajes.
+
+## Reintento tras una publicación interrumpida
+
+El paso resuelve el agarre que se rompe por distancia antes de capturar el resultado. Si falla la publicación, la pestaña del DM conserva el resultado pendiente. Recargar esa misma pestaña y abrir la misma ficha permite confirmar el resultado ya guardado, siempre que coincidan la solicitud, revisión, ficha y estado del motor. No vuelve a ejecutar el paso ni aplica otra revisión. Una posición, ficha o revisión distinta no se publica automáticamente; el recibo no se comparte entre dispositivos ni sustituye el guardado del motor.
+
+La sala carga el catálogo de 105 de `main` y la corrección del borde de alcance para el ensayo; las pruebas locales no certifican todas las dotes ni sustituyen una sala desplegada.

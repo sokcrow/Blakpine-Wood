@@ -24,7 +24,7 @@ test('La ruta real de arranque aísla el almacenamiento del motor y conserva sin
 });
 test('Mensajes de guardado del cartucho no escriben claves Legacy; el editor independiente conserva su guardado',()=>{
  function run(lumenCartridgeMode){let listener,writes=0,selected=0;const child={};
-  const context=vm.createContext({lumenCartridgeMode,preview3DActive:true,play3DFrame:{contentWindow:child},previewSaveSession:null,
+  const context=vm.createContext({lumenCartridgeMode,preview3DActive:true,play3DFrame:{contentWindow:child},previewSaveSession:null,previewMoonPractice:false,
    project:{},ForestShared:{gameSaveKey:()=> 'legacy-key'},window:{addEventListener:(_name,fn)=>listener=fn,
     FHCharacterCreation:{current:()=>({id:'character'}),selectMapSave:()=>{selected++;return 'save';}}},safeStorage:()=>writes++});
   vm.runInContext(extract("window.addEventListener('message',e=>{","// Fullscreen se solicita"),context);

@@ -66,6 +66,15 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
         const actionsEnabled=Boolean(store.watchGrapple&&store.submitGrapple&&store.resolveGrapple);
         const pilotEnabled=Boolean(store.bindPilot&&store.watchPilot&&store.submitStep&&store.resolveStep);
         let pilot=null,movedStep=null;
+        // A local step can precede acknowledgement by Firestore. Keep its receipt
+        // across reloads of this tab, for this DM and this release only.
+        const receiptKey=JSON.stringify(['dnd-step',campaignId,loaded.session.roomId,loaded.session.releaseId,loaded.context.uid]);
+        const loadStep=()=>{try{return movedStep??JSON.parse(sessionStorage.getItem(receiptKey));}catch{return movedStep;}};
+        const saveStep=value=>{
+          movedStep=value;
+          try{if(value)sessionStorage.setItem(receiptKey,JSON.stringify(value));
+            else sessionStorage.removeItem(receiptKey);}catch{/* storage may be disabled */}
+        };
         const bind=document.createElement('button'),step=document.createElement('button'),direction=document.createElement('select');
         bind.textContent='Vincular ficha abierta al último solicitante';step.textContent='Pedir paso de hasta 5 ft';
         direction.setAttribute('aria-label','Dirección del paso');
@@ -80,7 +89,8 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
           return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
         };
         const syncButton=()=>{
-          share.disabled=!known||pending||frame.hidden;
+          const receipt=dm&&action?.kind==='step'&&action.status==='pending'&&loadStep()?.id===action.requestId;
+          share.disabled=!known||pending||frame.hidden||Boolean(receipt);
           if(!actionsEnabled)return;
           const pendingAction=action?.status==='pending';
           const previous=target.value;
@@ -92,7 +102,7 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
           if(Array.from(target.options).some(x=>x.value===previous))target.value=previous;
           send.disabled=!known||!actionsKnown||pendingAction||working||board?.state.turn!=='player'||!target.value;
           resolve.disabled=!pendingAction||working||frame.hidden||action?.baseRevision!==board?.revision;
-          decline.disabled=!pendingAction||working;
+          decline.disabled=!pendingAction||working||Boolean(receipt);
           if(pilotEnabled){
             bind.disabled=frame.hidden||!action||pendingAction||working;
             step.disabled=pilot?.uid!==loaded.context.uid||pendingAction||working||!board?.state.pilotPosition||board?.state.turn!=='player';
@@ -138,14 +148,22 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
                 const session=engine(),sheetKey=await key(session);
                 if(!current()||invalidated||pilot?.key!==sheetKey||pilot.uid!==request.uid||engine()!==session||
                    action?.requestId!==id||board?.revision!==expected.revision)throw Error('DND_ENCOUNTER_STALE');
-                if(movedStep?.id!==id){
+                let receipt=loadStep();
+                const snapshot=capture();
+                const same=(left,right)=>JSON.stringify(left)===JSON.stringify(right);
+                if(receipt?.id===id){
+                  if(receipt.revision!==expected.revision||receipt.key!==sheetKey||
+                     !same(snapshot,receipt.state))throw Error('DND_ENCOUNTER_STALE');
+                }else{
                   // Do not execute against a newer local turn or another position.
-                  if(JSON.stringify(capture())!==JSON.stringify(expected.state))throw Error('DND_ENCOUNTER_STALE');
+                  if(!same(snapshot,expected.state))throw Error('DND_ENCOUNTER_STALE');
                   session.walkTactical(request.targetId);
-                  movedStep={id,state:capture()};
+                  receipt={id,revision:expected.revision,key:sheetKey,state:capture()};
+                  saveStep(receipt);
                 }
-                if(!validStep(expected.state,movedStep.state,request.targetId))throw Error('DND_ACTION_RESULT');
-                await store.resolveStep(campaignId,loaded.context,loaded.session,id,sheetKey,movedStep.state);
+                if(!validStep(expected.state,receipt.state,request.targetId))throw Error('DND_ACTION_RESULT');
+                await store.resolveStep(campaignId,loaded.context,loaded.session,id,sheetKey,receipt.state);
+                saveStep(null);
               });
             }
             if(!state){error.textContent='Abre el mapa y resuelve primero el agarre en el motor.';return;}

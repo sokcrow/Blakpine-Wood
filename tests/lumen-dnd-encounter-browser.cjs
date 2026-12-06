@@ -8,7 +8,7 @@ const releaseId='11111111-1111-4111-a111-111111111111';
  const {nextEncounter,decodeEncounter,validStep}=await import('../portal/dnd-encounter.js');
  const browser=await chromium.launch({executablePath:process.env.LUMEN_CHROMIUM_PATH||undefined,
   args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
- let stored=null,requested=null,pilot=null;const pages=[];
+ let stored=null,requested=null,pilot=null,stepAttempts=0;const pages=[];
  const room=async(uid,mobile=false)=>{
   const c=await browser.newContext({viewport:mobile?{width:844,height:390}:{width:1280,height:720},hasTouch:mobile}),page=await c.newPage();
   await page.route('**/*',r=>{
@@ -52,6 +52,8 @@ const releaseId='11111111-1111-4111-a111-111111111111';
   await page.exposeFunction('fixtureResolveStep',async(id,key,state)=>{
    assert.equal(uid,'dm');assert.equal(id,requested.requestId);assert.equal(key,pilot.key);
    assert.equal(validStep(decodeEncounter(stored).state,state,requested.targetId),true);
+   assert.equal(state.creatures.find(c=>c.id==='map-creature-1').grappled,false,'Salir del alcance termina el agarre antes de publicar');
+   if(++stepAttempts===1)throw Error('simulated failure before commit');
    stored=nextEncounter(stored,requested.baseRevision,state);requested={...requested,status:'applied'};
    await Promise.all(pages.map(p=>p.evaluate(v=>window.receiveEncounter?.(v),decodeEncounter(stored))));await distribute();
   });
@@ -63,11 +65,11 @@ const releaseId='11111111-1111-4111-a111-111111111111';
   });
   pages.push(page);
   await page.goto(base+'portal/__encounter_test');
-  await page.evaluate(async({map,uid,releaseId})=>{
+  const mount=()=>page.evaluate(async({map,uid,releaseId})=>{
    const {mountGameRoom}=await import('./game-room.js');
    const loaded={context:{rulesetId:'dnd',ownerUid:'dm',uid},session:{roomId:'A'.repeat(32),releaseId,status:'open'},
     payload:{mapName:'Mapa de ensayo',revision:1,project:map}};
-   await mountGameRoom({element:document.querySelector('main'),campaignId:'a'.repeat(20),
+   window.disposeFixtureRoom=await mountGameRoom({element:document.querySelector('main'),campaignId:'a'.repeat(20),
     store:{load:async(_cid,validate)=>{validate(map);return loaded;},watch:(_cid,_ctx,_s,close)=>{window.closeFixtureRoom=close;return ()=>{};},
      watchEncounter:(_cid,_ctx,_s,receive)=>{window.receiveEncounter=receive;void window.fixtureRead().then(receive);return ()=>{window.receiveEncounter=null;};},
      publishEncounter:(_cid,_ctx,_s,rev,state)=>window.fixturePublish(rev,state),
@@ -79,6 +81,7 @@ const releaseId='11111111-1111-4111-a111-111111111111';
      submitStep:(_cid,_ctx,_s,rev,direction)=>window.fixtureSubmitStep(rev,direction),
      resolveStep:(_cid,_ctx,_s,id,key,state)=>window.fixtureResolveStep(id,key,state)}});
   },{map,uid,releaseId});
+  await mount();page.mountFixtureRoom=mount;
   await page.waitForFunction(()=>document.querySelector('main > button')?.disabled===false);
   return page;
  };
@@ -98,6 +101,12 @@ const releaseId='11111111-1111-4111-a111-111111111111';
   await creator.getByRole('button',{name:'Jugar con esta ficha',exact:true}).click();
   await f.waitForFunction(()=>preview3DRunning,null,{timeout:55000});
   const scene=shell.frameLocator('#play3dFrame'),button=name=>scene.getByRole('button',{name,exact:true});
+  const catalog=await scene.locator('body').evaluate(()=>({
+    count:Object.keys(FHDndFeats.catalog).length,
+    chromatic:FH_DND_EXPANDED_FEAT_TEXT.names['gift-of-the-chromatic-dragon'],
+    expandedUI:typeof FHDndExpandedFeatUI.mount
+  }));
+  assert.deepEqual(catalog,{count:105,chromatic:'Don del dragón cromático',expandedUI:'function'});
   const menu=async()=>{
    const tab=scene.getByRole('tab',{name:'Estado',exact:true});
    if(!await tab.isVisible())await scene.locator('#fhMenuToggle').click();
@@ -148,12 +157,36 @@ const releaseId='11111111-1111-4111-a111-111111111111';
   await step.tap();
   await host.getByText('Paso solicitado: derecha.').waitFor();
   host.once('dialog',d=>d.accept());await host.getByRole('button',{name:'Ejecutar paso en el motor'}).click();
+  await host.getByText(/No se aplicó/).waitFor({timeout:10000});
+  assert.equal(stepAttempts,1);assert.equal(stored.revision,2);
+  const readPoint=()=>shell.frameLocator('#play3dFrame').locator('body').evaluate(()=>FHDndCombatSession.tacticalPoint());
+  const moved=await readPoint();assert.ok(moved.x>initial.x);
+  await host.reload({waitUntil:'domcontentloaded'});
+  await host.mountFixtureRoom();
+  await host.getByRole('button',{name:'Entrar al mapa',exact:true}).click();
+  await creator.locator('.dnd-saved-characters > summary').click();
+  await creator.getByRole('button',{name:'Jugar con esta ficha',exact:true}).click();
+  const reopened=host.frames().find(f=>f.url().includes('lumenPlayer=1'));
+  await reopened.waitForFunction(()=>preview3DRunning,null,{timeout:55000});
+  assert.deepEqual(await readPoint(),moved);
+  const restored=await shell.frameLocator('#play3dFrame').locator('body').evaluate(async()=>{
+    const {projectEncounter}=await import(new URL('portal/dnd-encounter.js',document.baseURI).href);
+    return projectEncounter(ForestHorrorGame.gameState.dnd,FHDndCombatSession.tacticalPoint());
+  });
+  const receipt=await host.evaluate(()=>JSON.parse(Object.entries(sessionStorage).find(([k])=>k.includes('dnd-step'))?.[1]??'null'));
+  assert.ok(receipt,'Se conserva el recibo de la solicitud pendiente');
+  assert.deepEqual(restored,receipt.state);
+  await host.locator('.dnd-shared-encounter summary').click();
+  await host.getByText('Paso solicitado: derecha.').waitFor();
+  host.once('dialog',d=>d.accept());await host.getByRole('button',{name:'Ejecutar paso en el motor'}).click();
   await guest.getByText(/Paso aplicado/).waitFor({timeout:10000});
+  assert.deepEqual(await readPoint(),moved);
+  assert.equal(stepAttempts,2);
   const destination=decodeEncounter(stored).state.pilotPosition;
   assert.ok(destination.x>initial.x);assert.equal(stored.revision,3);
   assert.equal(await guest.locator('.dnd-shared-encounter pre').innerText(),await host.locator('.dnd-shared-encounter pre').innerText());
   await guest.evaluate(()=>window.closeFixtureRoom());
   assert.equal(await guest.locator('.dnd-shared-encounter').isHidden(),true);
-  console.log('Dos clientes: el jugador solicita, el DM ejecuta golpe y agarre en 3D y ambos observan el agarre y el paso del PJ vinculado.');
+  console.log('Dos clientes: el jugador solicita, el DM ejecuta golpe y agarre en 3D y ambos observan el agarre y el paso único del PJ tras recargar al DM y recuperar un fallo de red.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

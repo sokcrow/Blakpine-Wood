@@ -1,15 +1,16 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="../../"><title>Participante · Prueba focus</title>
 <link rel="stylesheet" href="juego/rules/dnd/fh-dnd-sheet.css?v=20261130-target-feedback"><link rel="stylesheet" href="juego/rules/dnd/fh-dnd-roll-ui.css?v=20261130-target-feedback"><style>body{margin:0;padding:12px;background:#10150f;color:#eee;font:16px Georgia,serif}.stage{height:190px;display:flex;justify-content:space-around;align-items:end;border:1px solid #777;padding-bottom:20px;margin:16px 0}.actor{font-size:45px;text-align:center}.actor small{display:block;font:14px Georgia,serif}button{padding:12px;background:#080808;color:#eee;border:1px solid #aaa;cursor:pointer}.fh-dnd-status .dnd-sheet-layout{display:block}.dnd-roll-panel{max-height:95dvh;overflow:auto}.dnd-roll-die{height:210px!important}.dnd-roll-die canvas{height:210px!important;width:210px!important}.dnd-roll-panel{padding:12px!important;gap:4px!important}.dnd-roll-result{z-index:20}</style></head><body><h2 id="who"></h2><div class="stage" id="actors"></div><button id="attack"></button><button id="save"></button><label><input type="checkbox" id="book"><span id="bookLabel"></span></label><p id="notice" role="status"></p><div id="sheet"></div>
-<script src="juego/core/fh-session-coordinator.js?v=20261204-dnd-ranged-feats"></script>
+<script src="juego/core/fh-session-coordinator.js?v=20261205-expanded-feats"></script>
 <script src="juego/assets/fh-dnd-character-strings.js"></script>
-<script src="juego/rules/dnd/fh-dnd-rules.js?v=20261203-dnd-armor-rules"></script><script src="juego/rules/dnd/fh-dnd-sheet.js?v=20261204-dnd-ranged-feats"></script>
-<script src="juego/rules/dnd/fh-dnd-creature-trait-data.js?v=20261202-creature-traits"></script>
+<script src="juego/rules/dnd/fh-dnd-rules.js?v=20261203-dnd-armor-rules"></script><script src="juego/rules/dnd/fh-dnd-sheet.js?v=20261205-expanded-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-creature-trait-data.js?v=20261205-expanded-feats"></script>
 <script src="juego/rules/dnd/fh-dnd-creature-traits.js?v=20261202-dnd-piercer"></script>
 <script src="juego/rules/dnd/fh-dnd-creature-trait-strings.js?v=20261202-creature-combat"></script>
-<script src="juego/rules/dnd/fh-dnd-combat.js?v=20261204-dnd-shove-feats"></script><script src="juego/rules/dnd/fh-dnd-strings.js?v=20261130-target-feedback"></script>
+<script src="juego/rules/dnd/fh-dnd-combat.js?v=20261205-expanded-feats"></script><script src="juego/rules/dnd/fh-dnd-strings.js?v=20261130-target-feedback"></script>
 <script src="juego/rules/dnd/fh-dnd-combat-overhead-strings.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-combat-overhead.js?v=20261130-target-feedback"></script>
 <script src="juego/rules/dnd/fh-dnd-roll-strings.js?v=20261130-target-feedback"></script><script src="juego/vendor/cannon-es-0.20.0.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-d20-renderer.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-dice-physics.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-roll-ui.js?v=20261130-target-feedback"></script><script src="juego/rules/dnd/fh-dnd-damage-ui.js?v=20261202-creature-readability"></script>
-<script src="juego/rules/dnd/fh-dnd-engine.js?v=20261204-dnd-shove-feats"></script><script>
+<script src="juego/assets/fh-dnd-expanded-feat-ui.js?v=20261205-expanded-feats"></script>
+<script src="juego/rules/dnd/fh-dnd-engine.js?v=20261205-expanded-feats"></script><script>
 const T=FH_DND_TEXT.demo,id=new URLSearchParams(location.search).get('id')||'a',names={a:'Eira',b:'Bram',c:'Cora'};
 document.getElementById('who').textContent=names[id];
 for(const key of Object.keys(names)){const actor=document.createElement('div');actor.className='actor';actor.id='actor-'+key;actor.append(document.createTextNode('♟'));const name=document.createElement('small');name.textContent=names[key];actor.append(name);document.getElementById('actors').append(actor);}

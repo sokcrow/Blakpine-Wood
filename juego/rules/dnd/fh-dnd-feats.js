@@ -4,7 +4,8 @@
  const freeze=o=>{if(o&&typeof o==='object'){Object.values(o).forEach(freeze);Object.freeze(o);}return o;};
  const fail=code=>{throw Error(code);};const mental=['int','wis','cha'];
  const f=(source,pdfPage,extra={})=>({source,pdfPage,...extra});
- const catalog=freeze({
+ const E=typeof module==='object'&&module.exports?require('./fh-dnd-expanded-feats.js'):globalThis.FHDndExpandedFeats;
+ const catalog=freeze({...(E?.catalog||{}),
   actor:f('phb-2014',null,{abilities:['cha']}),alert:f('phb-2014',null,{initiative:5}),athlete:f('phb-2014',null,{abilities:['str','dex']}),charger:f('phb-2014',null,{}),
   'crossbow-expert':f('phb-2014',null,{}),'defensive-duelist':f('phb-2014',null,{minimum:{dex:13}}),'dual-wielder':f('phb-2014',null,{}),'dungeon-delver':f('phb-2014',null,{}),durable:f('phb-2014',null,{abilities:['con']}),
   'elemental-adept':f('phb-2014',null,{requires:'spell',element:true,repeatable:true}),grappler:f('phb-2014',null,{minimum:{str:13}}),'great-weapon-master':f('phb-2014',null,{}),healer:f('phb-2014',null,{}),
@@ -96,9 +97,9 @@
   return {id:m.id,spellLevel:def.level,ability:'cha',uses:m.pact||m.free?1:null,recovery:m.pact||m.free?'long-rest':null,slotCasting:false,
    pactRequired:m.pact===true,selfOnly:m.self===true,ignoreMaterial:m.noMaterial===true,perTarget:m.limitedTarget===true,warlockInvocation:id,resolution:'mixed'};
  }
- const prereqGrant=d=>!!(d&&(d.weaponCount||d.spells||d.cantrips||d.cantripList||d.atWill||d.magicInitiate||d.ritualCaster||d.attackCantrip||d.invocation));
+ const prereqGrant=d=>!!(d&&(d.expanded||d.weaponCount||d.spells||d.cantrips||d.cantripList||d.atWill||d.magicInitiate||d.ritualCaster||d.attackCantrip||d.invocation));
  const spellcasters=['bard','cleric','druid','sorcerer','warlock','wizard','artificer'];
- function eligible(id,{race,classId,level=1,scores={},armor=[],hasSpellcasting=false,trainedWeapons=[],priorFeats=[],backgroundSpells=[]}={}){
+ function eligible(id,{race,classId,level=1,scores={},armor=[],hasSpellcasting=false,trainedWeapons=[],priorFeats=[],backgroundSpells=[],...extra}={}){
   const d=Object.hasOwn(catalog,id)?catalog[id]:null;if(!d||!race)return false;
   if(d.minimum&&!Object.entries(d.minimum).every(([id,n])=>scores[id]>=n))return false;
   if(d.ritualCaster&&!(scores.int>=13||scores.wis>=13))return false;
@@ -110,7 +111,8 @@
   if(d.requires==='dwarf-or-small'&&race.speciesId!=='dwarf'&&race.size!=='small')return false;
   if(d.requires==='spellcasting'&&!hasSpellcasting&&!spellcasters.includes(classId)&&!(['paladin','ranger'].includes(classId)&&level>=2))return false;
   if(d.requires==='martial'&&!K.groups.martial.some(id=>K.proficient(classId,id,race)||trainedWeapons.includes(id)||priorFeats.some(f=>f.weapons?.includes(id))))return false;
-  return true;
+  const martial=K.groups.martial.some(id=>K.proficient(classId,id,race)||trainedWeapons.includes(id)||priorFeats.some(f=>f.weapons?.includes(id)));
+  return !E||E.eligible(id,{race,classId,level,scores,armor,hasSpellcasting,trainedWeapons,priorFeats,backgroundSpells,...extra},martial);
  }
  function resolve(selection,context){
   const {race,classId,scores,skills=[],expertise=[],tools=[],languages=[],level=1}=context;
@@ -153,7 +155,7 @@
   if(d.metamagic){if(!Array.isArray(c.metamagic)||c.metamagic.length!==2||new Set(c.metamagic).size!==2||!c.metamagic.every(id=>metamagic.includes(id)))fail('DND_FEAT_CHOICES');out.metamagic=[...c.metamagic];out.resource={uses:2,recovery:'long-rest',restriction:'metamagic-only'};}
   if(d.resource)out.resource={...d.resource};
   if(d.naturalArmor)out.naturalArmor={...d.naturalArmor};if(d.naturalAttack)out.naturalAttack={...d.naturalAttack};
-  return out;
+  return E?.resolve(out,selection,context,D.spells)||out;
  }
  return freeze({catalog,spellLists,cantripLists,styles,maneuvers,metamagic,invocations,invocationOptions,restrictedSpell,prereqGrant,eligible,resolve});
 });

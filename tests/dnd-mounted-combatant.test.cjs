@@ -99,3 +99,12 @@ test('Trayecto montado: el terreno difícil consume sus pies del recorrido, no l
  assert.ok(Math.abs(extra-5)<1e-8);
  assert.equal(P.mountTerrainCost(a,{...b,floor:1},()=>true),0);
 });
+
+test('Salir de lado desde el límite provoca sin inventar una entrada al rozar desde fuera',()=>{
+ const origin=at(0),edge=at(5),lateral={...edge,z:edge.z+1.524};
+ assert.deepEqual(E.reachCrossings(origin,edge,lateral,5),[{kind:'exit',t:0,position:edge}]);
+ assert.deepEqual(E.reachCrossings(origin,{...edge,z:edge.z-1.524},lateral,5),[]);
+ assert.deepEqual(E.reachCrossings(origin,origin,edge,5),[]);
+ assert.deepEqual(E.reachCrossings(origin,edge,edge,5),[]);
+ assert.deepEqual(E.reachCrossings(origin,edge,origin,5),[]);
+});
