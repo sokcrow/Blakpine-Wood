@@ -19,7 +19,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null,practiceMap=null,teleportWorld=null,participantMap=null,readYaw=()=>null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(['defensive-duelist','arcane-deflection','shield'].includes(event.id)?'¿Usar '+(event.id==='shield'?'Escudo (nivel '+event.slotLevel+')':event.id==='arcane-deflection'?'Desvío Arcano':'Duelista defensivo')+' y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
+  random=Math.random,time=null,practiceMap=null,teleportWorld=null,participantMap=null,readYaw=()=>null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(['defensive-duelist','arcane-deflection','shield','glorious-defense'].includes(event.id)?'¿Usar '+(event.id==='shield'?'Escudo (nivel '+event.slotLevel+')':event.id==='arcane-deflection'?'Desvío Arcano':event.id==='glorious-defense'?'Defensa Gloriosa':'Duelista defensivo')+' y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -1009,6 +1009,9 @@
     })||resolved;
     if(resolved.lastRebuke?.attackId!==before){const r=resolved.lastRebuke;notice('Reprimenda del Talismán: '+r.damage+' PG psíquicos'+(r.pushed?' y '+r.pushed+' ft de empuje.':'.'),2600);}
     const id=request.actorId,occupied=(b,a=b)=>mapPositionOccupied(id,b,a);
+    resolved=bestiary.gloriousCounter(resolved,{origin:player(),canSee:(a,b)=>teleportWorld.canSee(a,b)&&practiceMap.canTraverse(a,b,'attack'),
+     choose:()=>doc?.defaultView?.confirm?.('Defensa Gloriosa: ¿contraatacar?')===true,
+     random,now:readMinute(),chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll});
     resolved=bestiary.sentinelRetaliation(resolved,{
      origin:player(),canSee:teleportWorld.canSee,
      choose:()=>doc?.defaultView?.confirm?.('Centinela: la criatura atacó a otro blanco. ¿Gastar tu reacción para atacarla?'),
@@ -1136,7 +1139,9 @@
     visible=playerTarget&&!dmUnseen&&(borrowedSight(actorId)??(blindSense||!state.player.conditions?.includes('blinded')&&!combat.invisible(actor)&&teleportWorld.canSee(to,from)===true));
    return {melee:!action.ranged,distanceFt,targetSeesAttacker:visible,unseenAttacker:playerTarget&&!visible,
     fearSourceVisible:!!(actor.dragonFear||actor.martialFear)&&canSeeFearSource(actor),
-    guardNearAlly:!playerTarget&&!!state.actors[targetId]?.mapParticipant&&participants.distance(player(),to)<=5+1e-8,
+    gloryNearTarget:!playerTarget&&player().floor===to.floor&&participants.distance(player(),to)<=10+1e-8,
+     gloryTargetVisible:!playerTarget&&!state.player.conditions?.includes('blinded')&&!combat.invisible(state.actors[targetId])&&teleportWorld.canSee(player(),to)===true,
+     guardNearAlly:!playerTarget&&!!state.actors[targetId]?.mapParticipant&&participants.distance(player(),to)<=5+1e-8,
     guardCanSee:(!state.player.conditions?.includes('blinded')||combat.hasStyle(state.player,'blind-fighting')&&participants.distance(player(),from)<=10+1e-8)&&
      (!combat.invisible(actor)||bestiary.seesInvisible(state.player,participants.distance(player(),from)))&&
      (teleportWorld.canSee(player(),from)===true||combat.hasStyle(state.player,'blind-fighting')&&participants.distance(player(),from)<=10+1e-8&&practiceMap.canTraverse(player(),from,'attack'))};
@@ -1272,7 +1277,7 @@
   function mountShellDefense(host){
    if(!state.player.features?.race?.traits?.includes('tortle-shell'))return null;
    const button=doc.createElement('button');button.type='button';host.append(button);
-   const allowed=()=>{const p=state.player;return p.hp>0&&!p.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c))&&(!state.creatureTurns||(p.shellDefense?combat.bonusActionAvailable(state,'player'):bestiary.ownActionAvailable(state,'player')));};
+   const allowed=()=>{const p=state.player;return p.hp>0&&!p.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c))&&(!state.creatureTurns||(p.shellDefense?combat.bonusActionAvailable(state,'player',{exitShell:true}):bestiary.ownActionAvailable(state,'player')));};
    const update=()=>{button.textContent=state.player.shellDefense?'Salir del caparazón (acción adicional)':'Retraerse en el caparazón (acción)';button.disabled=!allowed();};
    button.onclick=()=>{if(!allowed())return;const n=JSON.parse(JSON.stringify(state)),p=n.player,t=n.creatureTurns;
     if(p.shellDefense){delete p.shellDefense;if(t)t.bonusActionsUsed=[...new Set([...(t.bonusActionsUsed||[]),'player'])];}

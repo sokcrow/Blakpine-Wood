@@ -122,7 +122,19 @@
   const bane=B.attackPenalty(source,k=>B.rollDie(k,random)),net=bonus-bane;
   if(bane)first.bane=bane;
   const hit=attackHit(first.roll,net,B.armorClass(target)+extra);
-  if(!hit||!canReact(state,request.targetId)||typeof chooseReaction!=='function')return {...first,hit};
+  if(!hit||typeof chooseReaction!=='function')return {...first,hit};
+  const paladin=state.player,glory=paladin.features?.class?.subclassId==='glory'&&paladin.level>=15&&canReact(state,'player')&&
+   (request.targetId==='player'?request.context?.targetSeesAttacker===true:request.context?.gloryNearTarget===true&&request.context?.gloryTargetVisible===true)&&
+   C.balances(paladin).some(x=>x.key==='class:glorious-defense'&&x.remaining>0);
+  if(glory&&first.roll!==20){
+   const acBonus=Math.max(1,R.modifier(paladin.abilities.cha));
+   if(chooseReaction(Object.freeze({id:'glorious-defense',actorId:'player',attackerId:request.actorId,targetId:request.targetId,acBonus}))===true){
+    paladin.features=C.spend(paladin,'class:glorious-defense').features;consumeTurnResource(state,'reactionsUsed','player');
+    const stillHits=attackHit(first.roll,net,B.armorClass(target)+extra+acBonus);
+    return {...first,hit:stillHits,reaction:{id:'glorious-defense',acBonus,prevented:!stillHits}};
+   }
+  }
+  if(!canReact(state,request.targetId))return {...first,hit};
   const event={actorId:request.targetId,attackerId:request.actorId};
   const shieldResource=shieldReactionResource(target);
   if(shieldResource&&first.roll!==20&&chooseReaction(Object.freeze({...event,id:'shield',acBonus:5,slotLevel:shieldResource.level}))===true){
@@ -241,6 +253,16 @@
   }
   B.breakFade(reactor);B.reveal(reactor);B.breakSpellVeil(reactor);B.syncSpellVeil(next,now);consumeTurnResource(next,'reactionsUsed','player');
   return {roll:roll.roll,hit,damage,trigger,...(smite?{smite}:{}),...(precision?{precision}:{}),...(roll.lucky?{lucky:roll.lucky}:{}),...(orcFuryUsed?{orcFuryUsed:true}:{}),...(poison?{poison}:{}),...(savageUsed?{savageUsed:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{})};
+ }
+ function gloriousCounter(state,{origin,canSee,choose,...choices}={}){
+  const attack=state.lastEncounterAction,p=state.player;
+  if(!attack?.attacks?.some(a=>a.reaction?.id==='glorious-defense'&&a.reaction.prevented)||attack.gloriousCounter||!canAct(p))return state;
+  const source=state.actors[attack.actorId],from=source?.mapParticipant?.position,weapon=opportunityWeapon(p);
+  if(!source?.hp||!weapon||!position(origin)||!position(from)||from.floor!==origin.floor||
+   Math.hypot(from.x-origin.x,from.z-origin.z)>.3048*weapon.reach+1e-8||typeof canSee!=='function'||!canSee(origin,from)||choose?.()!==true)return state;
+  const next=copy(state),resolved=reactWithMelee(next,next.actors[attack.actorId],weapon,choices),{trigger,...result}=resolved;
+  next.lastEncounterAction.gloriousCounter={targetId:attack.actorId,...result};next.revision++;next.actionSequence++;
+  return next;
  }
  // Esta represalia no es un ataque de oportunidad; ocurre al terminar el ataque que la provocó.
  function sentinelRetaliation(state,{origin,canSee,choose,chooseCrusher,canTraverse,isOccupied,...choices}={}){
@@ -733,5 +755,5 @@
   consumeTurnResource(next,'reactionsUsed',request.actorId);
   return next;
  }
- return Object.freeze({search,webAction,seesInvisible,departureStrike,commandStrike,practiceCreature,crusherDestinations,applyCrusherCritical,movePracticeCreature:moveCreature,moveCreature,sentinelRetaliation,mapSpellOptions,mapSpell,mageSlayerReply,reachCrossings,canReact,spendReaction,endEncounter,ownActionAvailable,allyTest,dodge,escapeWeb,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
+ return Object.freeze({search,webAction,seesInvisible,departureStrike,commandStrike,practiceCreature,crusherDestinations,applyCrusherCritical,movePracticeCreature:moveCreature,moveCreature,sentinelRetaliation,gloriousCounter,mapSpellOptions,mapSpell,mageSlayerReply,reachCrossings,canReact,spendReaction,endEncounter,ownActionAvailable,allyTest,dodge,escapeWeb,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
 });

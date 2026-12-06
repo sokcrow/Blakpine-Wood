@@ -381,9 +381,9 @@
   if(!w||arms&&!arms.canUse(actor,w)||w.ranged===true||w.natural===true||!['glaive','halberd','quarterstaff','spear'].includes(w.id))return null;
   return w.id;
  }
- function bonusActionAvailable(state,id){
+ function bonusActionAvailable(state,id,{exitShell=false}={}){
   const t=state?.creatureTurns,actor=id==='player'?state?.player:state?.actors?.[id];
-  return !!t?.active&&t.order[t.at]===id&&!t.surprised?.includes(id)&&!t.bonusActionsUsed?.includes(id)&&!(hasWarlockEffect(actor,'slow')&&t.actionsUsed?.includes(id))&&actor?.hp>0&&
+  return !!t?.active&&t.order[t.at]===id&&(!actor?.shellDefense||exitShell)&&!t.surprised?.includes(id)&&!t.bonusActionsUsed?.includes(id)&&!(hasWarlockEffect(actor,'slow')&&t.actionsUsed?.includes(id))&&actor?.hp>0&&
    !['incapacitated','paralyzed','stunned','unconscious','petrified'].some(c=>actor.conditions?.includes(c));
  }
  function canPolearmFollowup(actor,state){
@@ -823,7 +823,7 @@
   const actor=world.actor,target=world.target,dummy=intent.target.kind==='training_dummy';
   if(isBonusWeaponAttack(intent.attackMode)&&intent.actor.kind!=='player')throw Error('DND_BONUS_ACTION_UNAVAILABLE');
   const profile=attackProfile(actor,{attackMode:intent.attackMode,state}),ac=armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover);
-  if(!integer(actor.hp,0,100000)||actor.hp===0||target.hp===0)throw Error('DND_ACTION_UNAVAILABLE');
+  if(!integer(actor.hp,0,100000)||actor.hp===0||actor.shellDefense||target.hp===0)throw Error('DND_ACTION_UNAVAILABLE');
   if(dummy&&!validTrainingTarget(target))throw Error('DND_TARGET_INVALID');
   if(intent.actor.kind==='player'&&!sheet.valid(actor)||
    intent.target.kind==='player'&&!sheet.valid(target))throw Error('DND_ACTOR_INVALID');
@@ -885,7 +885,7 @@
   if(fury!==undefined&&crit)base.push(profile.damageDie);
   // El dado de Perforador nunca aumenta la parte base maximizada del crítico.
   const extras=maneuver&&maneuver.id!=='sweeping-attack'?(crit?[maneuver.face,maneuver.criticalFace]:[maneuver.face]):feint&&hit?[feint.face]:prep&&hit?[prep.face]:[];
-  if(flourish)extras.push(flourish.face);
+  if(flourish)extras.push(flourish.face,...(crit?[flourish.sides]:[]));
   const raw=hit?Math.max(0,[...base,...rolled,...extras].reduce((n,x)=>n+x,profile.damageBonus+hexbladeDamage(target,actor,actorKey))):0;
   let amount=mitigateDamage(target,raw,profile.damageType,{attack:true,magical:profile.magical===true,
    ignoreResistance:profile.damageType==='poison'&&hasFeat(actor,'poisoner')});

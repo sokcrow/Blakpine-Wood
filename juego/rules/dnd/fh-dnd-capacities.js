@@ -55,6 +55,7 @@
    if(cls.subclassId==='peace')resource('emboldening-bond',2+Math.floor((l-1)/4));
    if(cls.subclassId==='wild-magic-sorcerer')resource('tides-of-chaos',1);
    if(cls.subclassId==='bladesinging')resource('bladesong',2+Math.floor((l-1)/4));
+   if(cls.subclassId==='glory'&&l>=15)resource('glorious-defense',Math.max(1,mod('cha')));
    for(const [n,id]of Object.entries(cls.choices?.arcanum||{}))if(id)resource('arcanum-'+n,1);
   }
   return out;
