@@ -7,7 +7,8 @@
  const position=(s,id,w)=>id==='player'?w.playerPosition():actor(s,id)?.mapParticipant?.position;
  const point=p=>p&&Number.isSafeInteger(p.floor)&&p.floor>=0&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&(p.y===undefined||Number.isFinite(p.y));
  const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
- const supported=id=>id==='cloud-of-daggers';
+ const triggers=id=>D.spells[id]?.zone_triggers??(id==='cloud-of-daggers'?['entry','start']:[]);
+ const supported=id=>triggers(id).length>0;
  const maintains=a=>a?.hp>0&&!a.conditions?.some(k=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(k));
  const cache=new WeakMap(),volume=z=>{if(!cache.has(z))cache.set(z,G.create(z.area));return cache.get(z);};
  function turnKey(s,now){const t=s.creatureTurns;if(!t)return 'e:'+Math.floor(now*10+1e-7);if(!Number.isSafeInteger(t.zoneEpoch))t.zoneEpoch=s.revision;return 't:'+t.zoneEpoch+':'+t.round+':'+t.at;}
@@ -15,8 +16,9 @@
   if(zones===undefined)return true;
   if(!Array.isArray(zones)||zones.length>32||new Set(zones.map(z=>z?.id)).size!==zones.length)return false;
   return zones.every(z=>{
-   if(!z||z.version!==1||!supported(z.spellId)||typeof z.id!=='string'||!z.id||z.id.length>160||typeof z.owner!=='string'||!z.owner||!Number.isSafeInteger(z.level)||z.level<2||z.level>9||!point(z.point)||!Number.isFinite(z.createdAt)||!Number.isFinite(z.expires)||z.expires<=z.createdAt||z.expires>z.createdAt+2||!Number.isFinite(z.nextPulse)||z.nextPulse<z.createdAt+.099999||z.nextPulse>z.expires+.100001||!['rounds','exploration'].includes(z.mode)||typeof z.turnSeen!=='string')return false;
-   if(!z.area||z.area.shape!=='cube'||Math.abs(z.area.size-1.524)>1e-9||!G.point(z.area.origin)||!G.point(z.area.direction)||!Number.isFinite(z.area.width)||!Number.isFinite(z.area.height)||Math.abs(z.area.width-1.524)>1e-9||Math.abs(z.area.height-1.524)>1e-9)return false;
+   if(!z||z.version!==1||!supported(z.spellId)||typeof z.id!=='string'||!z.id||z.id.length>160||typeof z.owner!=='string'||!z.owner||!Number.isSafeInteger(z.level)||z.level<D.spells[z.spellId].level||z.level>9||D.spells[z.spellId].level===0&&z.level!==0||!point(z.point)||!Number.isFinite(z.createdAt)||!Number.isFinite(z.expires)||z.expires<=z.createdAt||z.expires>z.createdAt+Math.max(P.resolve({level:1},z.spellId,{slotLevel:z.level,metamagic:'extended'}).duration.minutes,0)+1e-7||!Number.isFinite(z.nextPulse)||z.nextPulse<z.createdAt+.099999||z.nextPulse>z.expires+.100001||!['rounds','exploration'].includes(z.mode)||typeof z.turnSeen!=='string')return false;
+   const def=P.resolve({level:1},z.spellId,{slotLevel:z.level}).area,near=(a,b)=>Number.isFinite(a)&&Math.abs(a-b*.3048)<1e-8;
+   if(!def||!z.area||z.area.shape!==def.shape||!near(z.area.size,def.sizeFt)||!G.point(z.area.origin)||!G.point(z.area.direction)||(['cube','line','cylinder'].includes(def.shape)&&!near(z.area.height,def.heightFt))||(['cube','line'].includes(def.shape)&&!near(z.area.width,def.widthFt))||z.dc!==undefined&&(!Number.isSafeInteger(z.dc)||z.dc<1||z.dc>100)||D.spells[z.spellId].dc&&z.dc===undefined||z.lastEndEvent!==undefined&&typeof z.lastEndEvent!=='string')return false;
    try{volume(z);}catch{return false;}
    return ['lastEntry','lastStart','positions'].every(k=>plain(z[k])&&Object.keys(z[k]).length<=501&&Object.values(z[k]).every(v=>k==='positions'?point(v):typeof v==='string'&&v.length<=100));
   });
@@ -34,13 +36,16 @@
   if(!s.spellZones.length)delete s.spellZones;
   return old.length!==(s.spellZones?.length||0);
  }
- function create(s,request,area,world){
+ function create(s,request,area,world,{dc,random=Math.random,...choices}={}){
   if(!supported(request.spellId)||!area||!world||!Number.isFinite(request.now))throw Error('DND_SPELL_ZONE');
   const a=actor(s,request.actorId),c=a?.spellcasting?.concentration;if(c?.actionId!==request.id||!Number.isFinite(c.expires))throw Error('DND_SPELL_ZONE');
   expire(s,request.now);
   const positions=Object.fromEntries(ids(s).flatMap(id=>{const at=position(s,id,world);return point(at)?[[id,copy(at)]]:[];}));
-  const z={version:1,id:request.id,spellId:request.spellId,owner:request.actorId,level:request.slotLevel??D.spells[request.spellId].level,point:copy(request.spatial.point),area:copy(area),createdAt:request.now,expires:c.expires,nextPulse:request.now+.1,mode:s.creatureTurns?'rounds':'exploration',turnSeen:turnKey(s,request.now),positions,lastEntry:{},lastStart:{}};
+  const z={version:1,id:request.id,spellId:request.spellId,owner:request.actorId,level:request.slotLevel??D.spells[request.spellId].level,point:copy(request.spatial.point),area:copy(area),createdAt:request.now,expires:c.expires,nextPulse:request.now+.1,mode:s.creatureTurns?'rounds':'exploration',turnSeen:turnKey(s,request.now),positions,lastEntry:{},lastStart:{},...(D.spells[request.spellId].dc?{dc}:{}),...(s.lastTraitEvent?.id==='end-turn'&&s.traitActions?.length?{lastEndEvent:s.traitActions.at(-1)}:{})};
   const next=[...(s.spellZones||[]),z];if(!valid(next))throw Error('DND_SPELL_ZONE');s.spellZones=next;
+  const events=[];
+  if(triggers(z.spellId).includes('creation'))for(const id of ids(s))if(inside(s,z,id,world)){const e=strike(s,z,id,'creation',z.turnSeen,request.now,{random,...choices},world);if(e)events.push(e);}
+  expire(s,request.now);return events;
  }
  function inside(s,z,id,world,at=position(s,id,world)){
   return point(at)&&at.floor===z.point.floor&&volume(z).contains(world.point(at))&&world.canAffect(z.point,at)===true;
@@ -48,16 +53,19 @@
  function strike(s,z,id,trigger,key,now,options,world,at=position(s,id,world)){
   const owner=actor(s,z.owner);if(!maintains(owner)||owner.spellcasting?.concentration?.actionId!==z.id)return null;
   const a=actor(s,id);if(!a||a.creatureTraitState?.dead||!T.acceptsSpell(a,z.level))return null;
-  const marks=trigger==='entry'?z.lastEntry:z.lastStart;if(own(marks,id)===key)return null;set(marks,id,key);
+  if(!triggers(z.spellId).includes(trigger))return null;
+  const marks=trigger==='entry'?z.lastEntry:z.lastStart,keyed=trigger==='creation'||trigger==='end'?trigger+':'+key:key;if(own(marks,id)===keyed)return null;set(marks,id,keyed);
   const peers=(s.spellZones||[]).filter(other=>other.spellId===z.spellId&&inside(s,other,id,world,at));
   const strongest=peers.reduce((best,item)=>!best||item.level>=best.level?item:best,null);
   if(strongest&&strongest!==z)return null;
-  const part=P.resolve(owner,z.spellId,{slotLevel:z.level}).damage[0];
+  const spell=D.spells[z.spellId],part=P.resolve(owner,z.spellId,{slotLevel:z.level}).damage[0];
   if(!part?.known)throw Error('DND_SPELL_ZONE_DAMAGE');
   const B=combat(),raw=P.rollDice(part,t=>B.rollDamage(t.count,t.sides,0,{random:options.random}));
-  const result=B.resolveTurnDamage(s,id,[{type:part.type,amount:raw,rolledDice:true}],{sourceActor:actor(s,z.owner),magical:true,spell:true,now,random:options.random,chooseTomb:options.chooseTomb,chooseFamiliarResistance:options.chooseFamiliarResistance,chooseLuck:id==='player'?options.chooseLuck:undefined,chooseEndurance:id==='player'?options.chooseEndurance:undefined});
+  const ability=spell.dc?.dc_type?.index,saved=ability?B.savingThrow(a,ability,z.dc,{magical:true,disadvantage:spell.save_disadvantage_shapechangers===true&&(a.shapechanger===true||D.monsters?.[a.bestiaryId]?.traitNames?.includes('Shapechanger')),random:options.random,chooseLuck:id==='player'?options.chooseLuck:undefined}).success:false;
+  const amount=ability?Math.floor(raw*T.saveDamage(a,{ability,halfOnSuccess:spell.dc.dc_success==='half',success:saved})):raw;
+  const result=B.resolveTurnDamage(s,id,[{type:part.type,amount,rolledDice:true}],{sourceActor:actor(s,z.owner),magical:true,spell:true,now,random:options.random,chooseTomb:options.chooseTomb,chooseFamiliarResistance:options.chooseFamiliarResistance,chooseLuck:id==='player'?options.chooseLuck:undefined,chooseEndurance:id==='player'?options.chooseEndurance:undefined});
   B.copyDamageResult(a,result);
-  return {zoneId:z.id,spellId:z.spellId,targetId:id,trigger,damage:result.damage,damageBreakdown:result.damageBreakdown};
+  return {zoneId:z.id,spellId:z.spellId,targetId:id,trigger,saved,damage:result.damage,damageBreakdown:result.damageBreakdown};
  }
  function sync(s,{world,now,route=null,random=Math.random,...choices}={}){
   let changed=expire(s);const events=[];
@@ -68,6 +76,8 @@
    if(!s.spellZones?.includes(z))continue;
    if(z.mode!==mode){z.mode=mode;z.nextPulse=now+.1;changed=true;}
    const live=now+1e-8<z.expires,start=live&&!!s.creatureTurns?.active&&z.turnSeen!==key;
+   const endId=s.lastTraitEvent?.id==='end-turn'&&s.creatureTurns&&!s.creatureTurns.active?s.lastTraitEvent.actorId:null,endEvent=endId?s.traitActions?.at(-1):null;
+   if(live&&endEvent&&endEvent!==z.lastEndEvent){z.lastEndEvent=endEvent;changed=true;if(inside(s,z,endId,world)){const e=strike(s,z,endId,'end',endEvent,now,options,world);if(e)events.push(e);}}
    if(start){z.turnSeen=key;changed=true;}
    for(const id of route?[route.id]:ids(s)){
     const at=route?.id===id?route.to:position(s,id,world),before=route?.id===id?route.from:own(z.positions,id);
@@ -86,7 +96,7 @@
     const last=Math.min(now,z.expires-1e-7);let count=0;
     while(z.nextPulse<=last+1e-8&&count++<20){
      const pulseKey='e:'+Math.floor(z.nextPulse*10+1e-7);
-     for(const id of ids(s))if(inside(s,z,id,world)){const e=strike(s,z,id,'start',pulseKey,z.nextPulse,options,world);if(e)events.push(e);}
+     for(const id of ids(s))if(inside(s,z,id,world)){const e=strike(s,z,id,triggers(z.spellId).includes('start')?'start':'end',pulseKey,z.nextPulse,options,world);if(e)events.push(e);}
      z.nextPulse+=.1;
     }
     changed=true;

@@ -1365,7 +1365,7 @@
    }
    if(hit&&!manual&&!saved){
     for(const effect of profile.effects){
-     if(['push','status','cleanse','damage-choice','temporary-hp','defeat-state','condition','defeat','scale-choice','restore-full-hp','stand-reaction','reduce-max-hp','damage-alternative'].includes(effect.kind)||effect.creatureTypes&&!effect.creatureTypes.includes(target.creatureType))continue;
+     if(['push','status','cleanse','damage-choice','temporary-hp','defeat-state','condition','defeat','scale-choice','restore-full-hp','stand-reaction','reduce-max-hp','damage-alternative','heal-caster-from-damage'].includes(effect.kind)||effect.creatureTypes&&!effect.creatureTypes.includes(target.creatureType))continue;
      E?.apply(next,targetId,{kind:effect.kind,amount:effect.amount??0,phase:effect.phase??'start',turn:effect.turn??'owner',spellId:spell.id,owner:request.actorId,actionId:request.id,now:request.now});
     }
    }
@@ -1381,6 +1381,7 @@
      if(effect.kind==='status'&&(!effect.requiresSight||!world||world.canSee((targetId==='player'?world.playerPosition():target.mapParticipant?.position),spatial?.area?request.spatial.point:(request.actorId==='player'?world.playerPosition():actor.mapParticipant?.position))===true)&&(!effect.conditions?.some(c=>E.conditionImmune(target,c,actor))))applyStatus(next,targetId,spell,effect,{owner:request.actorId,actionId:request.id,level,now:request.now+(request.ritual&&spell.automatic_ritual?10.1:0),dc,duration:profile.duration,choice,random,maxHpBoost:profile.maxHpBoost,saveOptions:{legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,chooseLuck:targetId==='player'?chooseLuck:undefined}});
      else if(effect.kind==='cleanse')for(const condition of effect.conditions??[effect.condition??choice])cleanseCondition(target,condition,level);
      else if(effect.kind==='reduce-max-hp'&&target.hp&&damage>0){const previous=target.warlockEffects?.[spell.id]?.maxHpReduction||0,amount=Math.min(target.maxHp+previous-1,Math.max(previous,damage));if(amount>0){target.maxHp+=previous-amount;target.hp=Math.min(target.hp,target.maxHp);(target.warlockEffects||(target.warlockEffects={}))[spell.id]={owner:request.actorId,actionId:request.id,level,concentrating:false,expires:request.now+effect.durationMinutes,maxHpReduction:amount};}}
+     else if(effect.kind==='heal-caster-from-damage'&&T.mayHeal(actor)){const amount=Math.floor(damageBreakdown.filter(p=>p.type===effect.damageType).reduce((n,p)=>n+p.applied,0)*effect.fraction);actor.hp=Math.min(actor.maxHp,actor.hp+amount);}
      else if(effect.kind==='restore-full-hp'&&T.mayHeal(target)){healing=target.maxHp-target.hp;target.hp=target.maxHp;}
      else if(effect.kind==='stand-reaction'&&target.conditions?.includes('prone')&&B.reactionAvailable(next,targetId,{now:request.now,exploration:true})&&chooseStandReaction?.({targetId})===true){B.markReaction(next,targetId,request.now);target.conditions=target.conditions.filter(c=>c!=='prone');}
      else if(effect.kind==='condition'&&target.hp&&!E.conditionImmune(target,effect.condition,actor)){target.conditions=[...new Set([...(target.conditions||[]),effect.condition])];if(!B.dodgeEligible(target))delete target.dodging;}
@@ -1422,7 +1423,7 @@
   }
   if(veil)for(const [i,target] of targets.entries())if(!events[i]?.blocked)target.spellVeil={owner:request.actorId,actionId:request.id};
   if(stride)for(const [i,target] of targets.entries())if(!events[i]?.blocked)target.longstride={expires:request.now+durationMinutes};
-  if(zone)Z.create(next,request,spatial.area,world);
+  if(zone)events.push(...Z.create(next,request,spatial.area,world,{dc,random,chooseTomb,chooseFamiliarResistance,chooseLuck}));
   Z?.expire(next,request.now);
   B.syncSpellVeil(next,request.now);if(!request.sceneTargets)syncWarlockEffects(next,request.now);
    if(next.creatureTurns&&takesAttackAction)next.creatureTurns.actionsUsed=[...(next.creatureTurns.actionsUsed||[]),request.actorId];
