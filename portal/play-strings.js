@@ -7,8 +7,10 @@ export const P=Object.freeze({
   closed:'La partida se cerró, cambió de mapa o tu acceso dejó de estar disponible. Vuelve a la sala.',
   error:'No se pudo cargar el mapa. No se abrió una copia incompleta. Reintenta desde la sala.',
   large:'El mapa supera el tamaño admitido para compartirlo en esta partida (48 MiB). El cartucho local se conserva completo.',
+  mapId:'Este mapa D&D no tiene un identificador de partida. Guarda una copia desde el editor antes de compartirlo.',
   firebase:'No se pudo publicar la partida. Comprueba la conexión y que las reglas de Firestore estén actualizadas.',
   limitation:'Todos entran al mapa publicado por el DM. Los movimientos, puertas y demás acciones todavía se ejecutan de forma independiente.',
+  dndLimitation:'Prueba D&D: el jugador con ficha vinculada puede pedir un paso que el DM ejecuta en el motor 3D. El invitado vinculado ve un marcador dorado con la posición aprobada; su ficha y su miniatura local no cambian.',
   returned:'Saliste del mapa. Puedes volver a entrar a la versión publicada.',
   confirm:'¿Abrir una partida con este mapa? Los miembros inscritos podrán cargar esta versión. Los cambios posteriores del editor requieren volver a abrir la partida.',
 });

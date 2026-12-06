@@ -226,7 +226,7 @@ window.FHMultimodeSaveAdapters=Object.freeze({dnd:window.FHDndSaveAdapter});</sc
 <script src="./juego/core/fh-multimode-save-identity.js?v=20261117-persist32"></script>
 <script src="./juego/core/fh-multimode-persistence.js?v=20261117-persist32"></script>
 <script src="./juego/rules/dnd/fh-dnd-party-feats.js?v=20261204-dnd-feats-complete"></script>
-<script src="./juego/core/fh-multimode-save-hook.js?v=20261205-expanded-feats"></script>
+<script src="./juego/core/fh-multimode-save-hook.js?v=20261206-dnd-room-marker"></script>
 <script src="./juego/core/fh-multimode-save-strings.js?v=20261117-persist32"></script>
 <script src="./juego/assets/fh-preview-strings.js?v=20261113-door-safety"></script>
 <script src="./juego/assets/fh-preview-diagnostics.js?v=20261123-dnd-menu"></script>
@@ -5682,15 +5682,17 @@ if(typeof lumenCartridgeMode!=='undefined'&&lumenCartridgeMode){
   changed:()=>lumenEditorChanged,
   saved(){dirty=false;status(window.LUMEN_CARTRIDGE_TEXT?.working||'LUMEN');},
   setActions(actions){lumenEditorActions=actions;},
-  play(raw,onClose){
+  play(raw,onClose,options){
    validate(raw);
+   if(options&&(!/^[0-9a-f-]{36}$/.test(options.releaseId)))throw Error('PLAY_INVALID');
    if(lumenEditorRuleset==='dnd'&&(typeof raw.createdAt!=='string'||!raw.createdAt)){
+    if(options)throw Error('DND_MAP_ID_MISSING');
     toast(window.FH_MULTIMODE_TEXT.mapIdMissing);return;
    }
    this.stop();
    lumenPlaySession={onClose};
    window.FHMultimodeSaveSelection=lumenEditorRuleset==='dnd'?
-    {mapId:raw.createdAt,rulesetId:'dnd',rulesetVersion:1,saveId:'principal'}:null;
+    {mapId:raw.createdAt,rulesetId:'dnd',rulesetVersion:1,saveId:options?'sala-'+options.releaseId:'principal'}:null;
    preview3DSelectedMap=clone(raw);
    launch3DPreview();
   },

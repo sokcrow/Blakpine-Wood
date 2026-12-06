@@ -155,8 +155,13 @@
  function reachCrossings(origin,from,to,reach){
   const x=from.x-origin.x,z=from.z-origin.z,dx=to.x-from.x,dz=to.z-from.z;
   const a=dx*dx+dz*dz,b=2*(x*dx+z*dz),c=x*x+z*z-(reach*.3048)**2;
+  if(!(a>0))return [];
+  // Desde el borde, moverse de lado también sale del alcance (raíz doble en t=0).
+  // Rozar el borde en mitad del trayecto, viniendo desde fuera, no provoca.
+  if(Math.abs(c)<=1e-9&&b>=-1e-9&&a+b+c>1e-9)
+   return [{kind:'exit',t:0,position:{floor:from.floor,x:from.x,z:from.z}}];
   const disc=b*b-4*a*c;
-  if(!(a>0&&disc>1e-12))return [];
+  if(!(disc>1e-12))return [];
   const q=Math.sqrt(disc);
   // Salir desde el borde (t=0) provoca; llegar y quedarse en el borde no es una salida.
   const entry=(-b-q)/(2*a),exit=(-b+q)/(2*a),epsilon=1e-9;
