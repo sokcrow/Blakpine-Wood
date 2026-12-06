@@ -278,3 +278,12 @@ test('CA efectiva: conjuros y rasgos pasivos de subclase',()=>{
  const bark={...base,spellcasting:null,warlockEffects:{barkskin:{},'shield-of-faith':{}}};assert.equal(S.effectiveArmorClass(bark),16);
  const forge={...base,armorClass:18,features:{class:{subclassId:'forge'},creation:{input:{armorId:'plate'}}}};assert.equal(S.effectiveArmorClass(forge),19);
 });
+
+
+test('Canto de Espadas: CA y velocidad dependen de equipo válido y estado activo',()=>{
+ const b=input('wizard',2,'bladesinging');b.armorId='none';b.shield=false;b.defenseMode='armor';
+ const p=M.create(b,T).character,base=S.effectiveArmorClass(p);
+ p.bladesong={expires:1};assert.equal(S.effectiveArmorClass(p),base+Math.max(1,R.modifier(p.abilities.int)));
+ assert.equal(require(dir+'fh-dnd-combat.js').movementSpeed(p),p.speedFt+10);
+ p.features.creation.input.shield=true;assert.equal(S.effectiveArmorClass(p),base);
+});

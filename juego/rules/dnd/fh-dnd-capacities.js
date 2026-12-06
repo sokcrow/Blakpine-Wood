@@ -80,7 +80,7 @@
   for(const d of balances(character))if(kind==='long-rest'||kind==='short-rest'&&d.recovery!=='long-rest'||kind==='initiative'&&d.recovery==='initiative-or-rest')used[d.key]=0;
   next.features={...next.features,capacityUses:used};
   if(kind==='long-rest')delete next.invocationTargets;
-  if(kind!=='initiative'){delete next.warlockShroud;delete next.fadeAway;delete next.phlegethos;delete next.bountifulLock;delete next.reactionUntil;}
+  if(kind!=='initiative'){delete next.bladesong;delete next.arcaneDeflection;delete next.warlockShroud;delete next.fadeAway;delete next.phlegethos;delete next.bountifulLock;delete next.reactionUntil;}
   if(kind!=='initiative'&&(next.spellcasting?.concentration?.origin==='feat:telepathic'||next.spellcasting?.concentration?.spellId==='invisibility'))next.spellcasting.concentration=null;
   if(kind!=='initiative'){
    delete next.spellVeil;delete next.longstride;

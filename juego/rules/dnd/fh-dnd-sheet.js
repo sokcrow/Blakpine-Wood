@@ -59,7 +59,7 @@
   const curse=actor.warlockEffects?.['bestow-curse'],hex=actor.warlockEffects?.hex,testedAbility=kind==='skill'?SKILLS[id]:kind==='tool'?ability:id;
   const flies=!!actor.cloakOfFlies&&actor.hp>0&&!actor.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
   const intimidating=kind==='skill'&&id==='intimidation';
-  return {advantage:advantage===true||flies&&intimidating||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
+  return {advantage:advantage===true||kind==='skill'&&id==='acrobatics'&&bladesongActive(actor)||flies&&intimidating||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
    disadvantage:disadvantage===true||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
     ||visualLight==='dim'&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||kind!=='save'&&hex?.ability===testedAbility||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
@@ -191,6 +191,10 @@
  }
  const rangedLong=Object.freeze({dart:60,sling:120,shortbow:320,longbow:600,
   lightCrossbow:320,handCrossbow:120,heavyCrossbow:400,blowgun:100,net:15});
+ const bladesongActive=actor=>{
+  const outfit=actor.features?.creation?.input,armor=rules.armor[outfit?.armorId];
+  return !!actor.bladesong&&actor.features?.class?.subclassId==='bladesinging'&&actor.level>=2&&actor.hp>0&&!outfit?.shield&&!['medium','heavy'].includes(armor?.type)&&!actor.conditions?.some(x=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(x));
+ };
  const effectiveArmorClass=actor=>{
   const outfit=actor.features?.creation?.input,fx=actor.warlockEffects||{},sub=actor.features?.class?.subclassId;
   const armored=!!outfit?.armorId&&outfit.armorId!=='none',armor=rules.armor[outfit?.armorId],shield=outfit?.shield===true;
@@ -199,6 +203,7 @@
   const capable=actor.hp>0&&!actor.conditions?.some(x=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(x));
   let total=magic?Math.max(actor.armorClass,13+mod('dex')+(shield?2:0)+(actor.features?.race?.armorBonus||0)):actor.armorClass;
   if(sub==='forge'&&actor.level>=6&&armor?.type==='heavy')total++;
+  if(bladesongActive(actor))total+=Math.max(1,mod('int'));
   if(sub==='war-magic'&&actor.level>=10&&actor.spellcasting?.concentration&&capable)total+=2;
   total+=(arms?.armorBonus(actor)||0)+(fx['shield-of-faith']?2:0)+(fx.haste?2:0)+(fx['warding-bond']?1:0)+(fx.shield?5:0)-(fx.slow?2:0);
   if(fx.barkskin)total=Math.max(16,total);
@@ -259,5 +264,5 @@
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
  return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,poisoned,rangedWeapon,rangedAttack,versatile,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
-  createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,effectiveArmorClass,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
+  createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,effectiveArmorClass,bladesongActive,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });

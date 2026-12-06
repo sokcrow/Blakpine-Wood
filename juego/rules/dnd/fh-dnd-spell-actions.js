@@ -544,6 +544,7 @@
     a.raisedUndead.controlled=false;delete a.raisedUndead.order;
     a.mapParticipant.relation='neutral';mutated=true;
    }
+   if(a.bladesong&&(!S.bladesongActive(a)||Number.isFinite(now)&&a.bladesong.expires<=now)){delete a.bladesong;mutated=true;}
    const summon=a.summonedMagic,owner=summon&&actorAt(state,summon.owner);
    if(summon&&Number.isFinite(now)&&summon.expires<=now){
     a.hp=0;delete a.summonedMagic;mutated=true;

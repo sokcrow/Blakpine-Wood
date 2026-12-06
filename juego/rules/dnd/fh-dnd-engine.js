@@ -427,7 +427,7 @@
      targetFeedback.update(id&&canTarget(id,player(),activeMeleeReach())?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
     return;
    }
-   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();hud.healerPanel?.update();hud.shovePanel?.update();hud.expeditionPanel?.update();hud.armsPanel?.update();hud.ancestryPanel?.update();hud.motionPanel?.update();
+   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();hud.healerPanel?.update();hud.shovePanel?.update();hud.expeditionPanel?.update();hud.armsPanel?.update();hud.ancestryPanel?.update();hud.motionPanel?.update();hud.bladesongPanel?.update();
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
    hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'')+(state.creatureTurns?.surprised?.includes('player')?' · Sorprendido':'')+
@@ -575,6 +575,7 @@
    if(closed||intent.actor.kind!=='player'||!target||target.type!==intent.target.kind||result.targetId!==id)
     throw Error('DND_APPLY_INVALID');
    const p=state.player,prep=intent.attackMode==='martial-prepared'?p.martialPrepared:null,isThrow=prep?.id==='quick-toss'||['throw-weapon','throw-offhand'].includes(intent.attackMode),usedWeapon=combat.handBonusWeapon(p,state,intent.attackMode)||p.attacks.find(a=>a.id===p.activeAttackId);
+   if(p.bladesong&&usedWeapon&&(usedWeapon.twoHanded===true||sheet.attack(p,usedWeapon.id).twoHanded===true))delete p.bladesong;
    arms?.expend(p,usedWeapon);
    let poison=null,smite=null;
    if(result.luckyUsed)combat.usedLuck(p);
@@ -1258,6 +1259,14 @@
    }catch{state.player=previous;return null;}
   }
   const BSource=(p,id)=>combat.spendManeuver(p,id,{choose:chooseManeuver,random});
+  function mountBladesong(host){
+   if(state.player.features?.class?.subclassId!=='bladesinging')return null;
+   const b=doc.createElement('button');b.type='button';host.append(b);
+   const canStart=()=>{const p=state.player,o=p.features?.creation?.input,a=globalThis.FHDndRules?.armor[o?.armorId];return p.hp>0&&!o?.shield&&!['medium','heavy'].includes(a?.type)&&!p.conditions?.some(x=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(x))&&(!state.creatureTurns||combat.bonusActionAvailable(state,'player'))&&capacities.balances(p).some(x=>x.key==='class:bladesong'&&x.remaining>0)&&Number.isFinite(readMinute());};
+   const update=()=>{const active=sheet.bladesongActive(state.player);b.textContent=active?'Terminar Canto de Espadas':'Canto de Espadas (acción adicional)';b.disabled=!active&&!canStart();};
+   b.onclick=()=>{const n=JSON.parse(JSON.stringify(state));if(sheet.bladesongActive(n.player))delete n.player.bladesong;else{if(!canStart())return;n.player=capacities.spend(n.player,'class:bladesong');n.player.bladesong={expires:readMinute()+1};if(n.creatureTurns)n.creatureTurns.bonusActionsUsed=[...new Set([...(n.creatureTurns.bonusActionsUsed||[]),'player'])];}n.revision++;commitCreature(n);update();};
+   update();return {update};
+  }
   function mountMartial(host){
    if(!participants||!combat.maneuvers(state.player).length)return null;
    const el=(tag,value)=>{const n=doc.createElement(tag);if(value)n.textContent=value;return n;};
@@ -3545,7 +3554,7 @@
      n.revision++;commitCreature(n);result.textContent='Terminó el sueño impuesto.';
     }),result);sidebar.append(box);
    }
-   const expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar),motionPanel=mountMovement(sidebar),luckPanel=mountLuck(sidebar);
+   const bladesongPanel=mountBladesong(sidebar),expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar),motionPanel=mountMovement(sidebar),luckPanel=mountLuck(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
     const glossary=make('details','dnd-glossary');glossary.append(make('summary','',glossaryText.glossary));
@@ -3567,7 +3576,7 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null,visualLight:skillSelect.value==='perception'&&visualDim.checked?'dim':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,mountPanel,fantasyGear,invocationSenses,undyingPanel,sceneMagic,woodRitual,skulker,martialPanel,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,mountPanel,fantasyGear,invocationSenses,undyingPanel,sceneMagic,woodRitual,skulker,martialPanel,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,bladesongPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({
