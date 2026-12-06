@@ -1,7 +1,19 @@
 /* Parámetros declarativos 2014. La aritmética pertenece al perfil compartido. */
 (function(root,factory){const n=typeof module==='object'&&module.exports,api=factory(n?require('./fh-dnd-extra-spell-data.js'):root.FHDndContent2014);if(n)module.exports=api;else root.FHDndContent2014=api;})(globalThis,function(D){
  'use strict';
+ // La habilitación declara una ruta existente; no certifica efectos ambientales pendientes.
+ const automaticIds=['mage-armor','shield-of-faith','barkskin','fire-bolt','ray-of-frost','chill-touch','shocking-grasp','acid-splash','poison-spray','sacred-flame','eldritch-blast','invisibility','longstrider','pass-without-trace','burning-hands','thunderwave','fireball','lightning-bolt','inflict-wounds','guiding-bolt','cure-wounds','healing-word','mass-healing-word','mass-cure-wounds','heal','cloud-of-daggers','scorching-ray','magic-missile','circle-of-death','arms-of-hadar'];
  const entries={
+  'ray-of-frost':{on_impact:[{kind:'speed-reduction',amount:10}]},
+  'chill-touch':{on_impact:[{kind:'no-healing'},{kind:'undead-disadvantage',creatureTypes:['undead'],phase:'end'}]},
+  'shocking-grasp':{on_impact:[{kind:'no-reactions'}],attack_advantage:'metal-armor'},
+  'guiding-bolt':{on_impact:[{kind:'next-attack-advantage',phase:'end'}]},
+  'thunderwave':{on_impact:[{kind:'push',amount:10}]},
+  'circle-of-death':{damage:[{type:'necrotic',dice_scaling:{base:'8d6',perSlot:'2d6'}}]},
+  'arms-of-hadar':{area_of_effect:{type:'sphere',size:10},damage:[{type:'necrotic',dice_scaling:{base:'2d6',perSlot:'1d6'}}],on_impact:[{kind:'no-reactions'}]},
+  'ray-of-sickness':{damage:[{type:'poison',dice_scaling:{base:'2d8',perSlot:'1d8'}}]},
+  'dissonant-whispers':{damage:[{type:'psychic',dice_scaling:{base:'3d6',perSlot:'1d6'}}]},
+  'witch-bolt':{damage:[{type:'lightning',dice_scaling:{base:'1d12',perSlot:'1d12'}}]},
   'eldritch-blast':{projectiles:{count:{byCharacterLevel:{1:1,5:2,11:3,17:4}}},range_features:[{source:'eldritch-spear',operation:'set',feet:300}]},
   'scorching-ray':{attack_type:'ranged',projectiles:{count:{base:3,perSlot:1}}},
   'magic-missile':{projectiles:{count:{base:3,perSlot:1},sharedDamageRoll:true,blockedBy:['shield'],damage:[{type:'force',formula:'1d4+1'}]}},
@@ -38,5 +50,6 @@
   'sleet-storm':{area_of_effect:{type:'cylinder',size:40,height:20}}
  };
  for(const [id,patch]of Object.entries(entries))if(D.spells[id])Object.assign(D.spells[id],patch);
+ for(const id of automaticIds)if(D.spells[id])D.spells[id].automaticResolution=true;
  return D;
 });

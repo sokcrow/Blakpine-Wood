@@ -17,8 +17,24 @@
   if(!Number.isSafeInteger(flat)||Math.abs(flat)>100000||terms.reduce((n,t)=>n+t.count,0)>100)fail('DND_SPELL_DICE');
   return {terms,flat,min:Math.max(0,flat+terms.reduce((n,t)=>n+t.count,0)),max:Math.max(0,flat+terms.reduce((n,t)=>n+t.count*t.sides,0))};
  }
+ function scaledFormula(rule,context){
+  const base=String(rule.base),step=rule.perSlot?Math.max(0,context.slotLevel-(rule.baseLevel??context.baseLevel)):rule.characterLevels?rule.characterLevels.filter(level=>context.characterLevel>=level).length:0;
+  const baseSpec=parseDice(base,context.modifier);
+  const increment=rule.perSlot??rule.perCharacterStep;
+  if(!increment||!step)return base;
+  const extra=parseDice(increment,0),terms=new Map();
+  for(const {count,sides}of baseSpec.terms)terms.set(sides,(terms.get(sides)||0)+count);
+  for(const {count,sides}of extra.terms)terms.set(sides,(terms.get(sides)||0)+count*step);
+  const flat=baseSpec.flat+extra.flat*step;
+  const result=[...terms].map(([sides,count])=>count+'d'+sides).join('+');
+  return result?(result+(flat>0?'+'+flat:flat<0?String(flat):'')):String(flat);
+ }
+ function rollDice(spec,rollTerm){
+  if(!spec||spec.known===false||!Array.isArray(spec.terms))fail('DND_SPELL_DICE');
+  return Math.max(0,spec.flat+spec.terms.reduce((sum,term)=>sum+rollTerm(term),0));
+ }
  function damagePart(part,context){
-  const formula=part.formula??threshold(part.damage_at_slot_level,context.slotLevel)??threshold(part.damage_at_character_level,context.characterLevel);
+  const formula=part.dice_scaling?scaledFormula(part.dice_scaling,context):part.formula??threshold(part.damage_at_slot_level,context.slotLevel)??threshold(part.damage_at_character_level,context.characterLevel);
   if(formula===null||formula===undefined)return {type:part.type,known:false};
   try{return {type:part.type,known:true,formula,...parseDice(formula,context.modifier)};}catch{return {type:part.type,known:false,formula};}
  }
@@ -57,7 +73,7 @@
   const mod=modifier??(ability&&Number.isFinite(actor.abilities?.[ability])?Math.floor((actor.abilities[ability]-10)/2):0),context={slotLevel:level,characterLevel,baseLevel:spell.level,modifier:mod};
   const count=scalar(spell.projectiles?.count??1,context);if(!integer(count,1,100))fail('DND_SPELL_PROJECTILES');
   const damage=(spell.projectiles?.damage||spell.damage||[]).map(part=>damagePart(part,context));
-  const healingFormula=threshold(spell.heal_at_slot_level,level);let healing=null;if(healingFormula!==null){try{healing={known:true,formula:healingFormula,...parseDice(healingFormula,mod)};}catch{healing={known:false};}}
+  const healingFormula=spell.healing_scaling?scaledFormula(spell.healing_scaling,context):threshold(spell.heal_at_slot_level,level);let healing=null;if(healingFormula!==null){try{healing={known:true,formula:healingFormula,...parseDice(healingFormula,mod)};}catch{healing={known:false};}}
   let area=null;
   if(spell.area_of_effect){const def=spell.area_of_effect;area={shape:def.type,sizeFt:scalar(def.size_scaling??def.size,context),widthFt:scalar(def.width??(def.type==='line'?5:def.size),context),heightFt:scalar(def.height??(['line','cube'].includes(def.type)?(def.type==='line'?5:def.size):null),context),anchor:spell.area_anchor??'origin'};
    for(const m of areaModifiers){if(!Number.isFinite(m.feet)||!['sizeFt','widthFt','heightFt'].includes(m.dimension))fail('DND_SPELL_AREA_MODIFIER');area[m.dimension]=(area[m.dimension]||0)+m.feet;}
@@ -65,7 +81,7 @@
   const targeting={kind:spell.targeting?.kind??(area?'area':String(spell.range).trim()==='Self'?'self':'creature'),max:scalar(spell.targeting?.count??(area?501:spell.projectiles?count:1),context),...(spell.targeting||{})};
   delete targeting.count;
   if(metamagic==='twinned')targeting.max=2;
-  return {spellId:spell.id,slotLevel:level,characterLevel,modifier:mod,damage,healing,duration:duration(spell,level,metamagic),range:range(spell,actor,{metamagic,rangeModifiers}),area,targeting,attackType:spell.attack_type||null,
+  return {spellId:spell.id,slotLevel:level,characterLevel,modifier:mod,damage,healing,duration:duration(spell,level,metamagic),range:range(spell,actor,{metamagic,rangeModifiers}),area,targeting,attackType:spell.attack_type||null,effects:spell.on_impact||[],
    projectiles:{count,individual:!!spell.projectiles,sharedDamageRoll:spell.projectiles?.sharedDamageRoll===true,blockedBy:spell.projectiles?.blockedBy||[]},
    damageTotal:damage.every(p=>p.known)?{min:damage.reduce((n,p)=>n+p.min,0)*count,max:damage.reduce((n,p)=>n+p.max,0)*count}:null};
  }
@@ -80,5 +96,5 @@
   const min=next.damageTotal.min-current.damageTotal.min,max=next.damageTotal.max-current.damageTotal.max;
   return min>=0&&max>=min&&max>0?{min,max}:null;
  }
- return Object.freeze({threshold,scalar,parseDice,range,duration,resolve,allocation,increase});
+ return Object.freeze({threshold,scalar,parseDice,scaledFormula,rollDice,range,duration,resolve,allocation,increase});
 });

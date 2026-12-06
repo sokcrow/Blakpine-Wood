@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),a=require('node:assert/strict'),d='../juego/rules/dnd/';
 const B=require(d+'fh-dnd-combat.js'),S=require(d+'fh-dnd-sheet.js'),M=require(d+'fh-dnd-spell-actions.js'),E=require(d+'fh-dnd-spell-effects.js'),K=require(d+'fh-dnd-bestiary.js'),T=require(d+'fh-dnd-creature-traits.js'),D=require(d+'fh-dnd-content-2014.js'),A=require(d+'fh-dnd-save-adapter.js');
-function state(){const s=B.initialState(S.createCharacter({name:'Prueba',classId:'wizard',level:5,abilities:{str:10,dex:10,con:14,int:16,wis:10,cha:10},hp:20,armorClass:12,hitDice:{sides:6,total:5,available:5},attacks:[{id:'staff',name:'Bastón',ability:'str',proficient:true,damageDie:6,damageCount:1,damageType:'bludgeoning',rangeFt:5}],spellcasting:{slots:{1:4,2:3,3:2},recovery:'long-rest',spells:['ray-of-frost','chill-touch','shocking-grasp','guiding-bolt','cure-wounds','thunderwave'].map(id=>({id,ability:'int',dc:14,attackBonus:6}))}}));s.actors.foe=K.instantiate('ogre');s.actors.foe.hp=s.actors.foe.maxHp=100;return s;}
+function state(){const s=B.initialState(S.createCharacter({name:'Prueba',classId:'wizard',level:5,abilities:{str:10,dex:10,con:14,int:16,wis:10,cha:10},hp:20,armorClass:12,hitDice:{sides:6,total:5,available:5},attacks:[{id:'staff',name:'Bastón',ability:'str',proficient:true,damageDie:6,damageCount:1,damageType:'bludgeoning',rangeFt:5}],spellcasting:{slots:{1:4,2:3,3:2},recovery:'long-rest',spells:['ray-of-frost','chill-touch','shocking-grasp','guiding-bolt','cure-wounds','thunderwave','arms-of-hadar'].map(id=>({id,ability:'int',dc:14,attackBonus:6}))}}));s.actors.foe=K.instantiate('ogre');s.actors.foe.hp=s.actors.foe.maxHp=100;return s;}
 function cast(s,id,extra={},options={}){return M.cast(s,{id:'cast-'+s.revision,revision:s.revision,actorId:'player',spellId:id,targets:['foe'],now:10,slotLevel:D.spells[id].level,components:{verbal:true,somatic:true,material:true},targetConfirmed:true,...extra},{random:()=>.8,...options});}
 test('Rayo de escarcha: impacto reduce velocidad, fallo no y copias no acumulan',()=>{
  const s=state(),n=cast(s,'ray-of-frost');a.equal(B.movementSpeed(n.actors.foe),30);a.equal(B.movementSpeed(s.actors.foe),40);
@@ -55,4 +55,11 @@ test('Agarre electrizante reconoce las armaduras metálicas del catálogo y no C
   const s=state();s.actors.foe.features={creation:{input:{armorId:armor}}};let calls=0;
   cast(s,'shocking-grasp',{}, {random:()=>{calls++;return 0;}});a.equal(calls,expected,armor);
  }
+});
+
+test('Brazos de Hadar usa el componente de bloqueo de reacciones en fallo de salvación',()=>{
+ const s=state();const n=cast(s,'arms-of-hadar',{}, {random:()=>0});a.equal(n.lastSpell.events[0].saved,false);a.equal(n.lastSpell.events[0].damage,2);
+ a.equal(B.reactionAvailable(n,'foe',{now:10,exploration:true}),false);
+ const saved=cast(s,'arms-of-hadar',{}, {random:()=>.999});a.equal(saved.lastSpell.events[0].saved,true);a.equal(saved.lastSpell.events[0].damage,6);
+ a.equal(B.reactionAvailable(saved,'foe',{now:10,exploration:true}),true);
 });

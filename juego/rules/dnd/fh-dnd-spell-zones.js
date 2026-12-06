@@ -54,7 +54,7 @@
   if(strongest&&strongest!==z)return null;
   const part=P.resolve(owner,z.spellId,{slotLevel:z.level}).damage[0];
   if(!part?.known)throw Error('DND_SPELL_ZONE_DAMAGE');
-  const B=combat(),raw=Math.max(0,part.flat+part.terms.reduce((sum,t)=>sum+B.rollDamage(t.count,t.sides,0,{random:options.random}),0));
+  const B=combat(),raw=P.rollDice(part,t=>B.rollDamage(t.count,t.sides,0,{random:options.random}));
   const result=B.resolveTurnDamage(s,id,[{type:part.type,amount:raw,rolledDice:true}],{sourceActor:actor(s,z.owner),magical:true,spell:true,now,random:options.random,chooseTomb:options.chooseTomb,chooseFamiliarResistance:options.chooseFamiliarResistance,chooseLuck:id==='player'?options.chooseLuck:undefined,chooseEndurance:id==='player'?options.chooseEndurance:undefined});
   B.copyDamageResult(a,result);
   return {zoneId:z.id,spellId:z.spellId,targetId:id,trigger,damage:result.damage,damageBreakdown:result.damageBreakdown};

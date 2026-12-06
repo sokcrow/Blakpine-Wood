@@ -14,7 +14,7 @@ test('todo el catálogo conserva tablas y umbrales de daño sin multiplicarlos p
  for(const spell of Object.values(D.spells))for(let level=spell.level;level<=9;level++){
   if(spell.level===0&&level>0)break;
   const p=P.resolve(actor,spell,{slotLevel:level,ability:'int'});
-  for(const [i,part]of p.damage.entries())if(part.known){const def=(spell.projectiles?.damage||spell.damage)[i],formula=def.formula??P.threshold(def.damage_at_slot_level,level)??P.threshold(def.damage_at_character_level,actor.level);a.deepEqual({min:part.min,max:part.max},{min:P.parseDice(formula,3).min,max:P.parseDice(formula,3).max});}
+  for(const [i,part]of p.damage.entries())if(part.known){const def=(spell.projectiles?.damage||spell.damage)[i],formula=def.dice_scaling?P.scaledFormula(def.dice_scaling,{slotLevel:level,baseLevel:spell.level,characterLevel:actor.level,modifier:3}):def.formula??P.threshold(def.damage_at_slot_level,level)??P.threshold(def.damage_at_character_level,actor.level);a.deepEqual({min:part.min,max:part.max},{min:P.parseDice(formula,3).min,max:P.parseDice(formula,3).max});}
  }
 });
 test('proyectiles por personaje y por espacio; Rayo de fuego conserva un solo impacto',()=>{
@@ -55,4 +55,18 @@ test('cada rayo tiene su ataque; cobertura de un objetivo invalida toda la desca
 
 test('curación con modificador negativo usa el mismo analizador que su rango visible',()=>{
  a.equal(M.dice('1d8 + MOD',-2,()=>0),0);a.equal(M.dice('1d8 + MOD',-2,()=>.999),6);a.equal(M.dice('2d8 + 1d6',0,()=>0),3);a.deepEqual(P.parseDice('1d8 + MOD',-2),{terms:[{count:1,sides:8}],flat:-2,min:0,max:6});
+});
+
+test('incrementos declarativos por espacio, personaje, dado mixto y curación',()=>{
+ const example={id:'example',level:1,range:'60 feet',duration:'Instantaneous',damage:[{type:'fire',dice_scaling:{base:'3d4',perSlot:'1d4'}}],healing_scaling:{base:'1d8+MOD',perSlot:'1d8'}};
+ const p=P.resolve(actor,example,{slotLevel:3,ability:'int'});
+ a.deepEqual(p.damageTotal,{min:5,max:20});a.deepEqual(p.damage[0].terms,[{count:5,sides:4}]);
+ a.equal(p.healing.min,6);a.equal(p.healing.max,27);a.equal(P.rollDice(p.healing,t=>t.count),6);
+ const cantrip={...example,level:0,healing_scaling:null,damage:[{type:'fire',dice_scaling:{base:'1d6+1d4',characterLevels:[5,11,17],perCharacterStep:'1d6'}}]};
+ a.deepEqual(P.resolve({...actor,level:11},cantrip).damageTotal,{min:4,max:22});
+ a.deepEqual(P.resolve(actor,'circle-of-death',{slotLevel:9}).damageTotal,{min:14,max:84});
+ a.deepEqual(P.resolve(actor,'arms-of-hadar',{slotLevel:3}).damageTotal,{min:4,max:24});
+ a.equal(P.resolve(actor,'arms-of-hadar').area.sizeFt,10);
+ a.equal(M.automatic('circle-of-death'),true);a.equal(M.automatic('arms-of-hadar'),true);
+ a.equal(M.automatic('ray-of-sickness'),false);a.equal(M.automatic('witch-bolt'),false);
 });
