@@ -46,6 +46,8 @@
  function modifierBounds(actor){
   return rollModifiers(actor).reduce((v,r)=>({min:v.min+(r.sign===1?1:-r.sides),max:v.max+(r.sign===1?r.sides:-1)}),{min:0,max:0});
  }
+ const resistanceSuppressed=(actor,type)=>Object.values(actor?.warlockEffects||{}).some(e=>e.suppressedResistances?.includes(type));
+ const armorBonus=actor=>Object.values(actor?.warlockEffects||{}).reduce((total,e)=>total+(Number.isFinite(e.armorBonus)?e.armorBonus:0),0);
  const resistance=(actor,type,{magical=false,attack=false}={})=>Object.values(actor?.warlockEffects||{}).some(e=>e.resistances?.includes(type)||!magical&&(e.nonmagicalResistances?.includes(type)||attack&&e.nonmagicalAttackResistances?.includes(type))||Array.isArray(e.resistAllExcept)&&!e.resistAllExcept.includes(type));
  const immunity=(actor,type)=>Object.values(actor?.warlockEffects||{}).some(e=>e.immunities?.includes(type));
  const wardedAgainst=(actor,source)=>Object.values(actor?.warlockEffects||{}).some(e=>e.wardedTypes?.includes(source?.creatureType));
@@ -103,5 +105,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,weaponDamageFraction,refreshTurnTemporaryHp,statusFlag,statusConditions,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,weaponDamageFraction,refreshTurnTemporaryHp,statusFlag,statusConditions,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,valid,undeadDisadvantage,speedPenalty,push});
 });

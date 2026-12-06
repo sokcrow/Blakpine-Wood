@@ -256,7 +256,8 @@
   if(actor.shellDefense&&actor.features?.race?.traits?.includes('tortle-shell'))total+=4;
   if(sub==='swords'&&actor.level>=3&&Number.isSafeInteger(actor.defensiveFlourish?.face)&&actor.defensiveFlourish.face>=1&&actor.defensiveFlourish.face<=12)total+=actor.defensiveFlourish.face;
   if(sub==='war-magic'&&actor.level>=10&&actor.spellcasting?.concentration&&capable)total+=2;
-  total+=(arms?.armorBonus(actor)||0)+(fx['shield-of-faith']?2:0)+(fx.haste?2:0)+(fx['warding-bond']?1:0)+(fx.shield?5:0)-(fx.slow?2:0);
+  const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
+  total+=(E?.armorBonus(actor)||0)+(arms?.armorBonus(actor)||0)+(fx['shield-of-faith']?2:0)+(fx.haste?2:0)+(fx['warding-bond']?1:0)+(fx.shield?5:0)-(fx.slow?2:0);
   if(fx.barkskin)total=Math.max(16,total);
   return Math.max(1,total);
  };
