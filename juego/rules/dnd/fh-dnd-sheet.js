@@ -195,6 +195,11 @@
   const outfit=actor.features?.creation?.input,armor=rules.armor[outfit?.armorId];
   return !!actor.bladesong&&actor.features?.class?.subclassId==='bladesinging'&&actor.level>=2&&actor.hp>0&&!outfit?.shield&&!['medium','heavy'].includes(armor?.type)&&!actor.conditions?.some(x=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(x));
  };
+ const kenseiParryActive=actor=>{
+  if(!actor.agileParry||actor.features?.class?.subclassId!=='kensei'||actor.level<3)return false;
+  const chosen=actor.features.class.choices?.kenseiWeapons||[];
+  return (arms?.held(actor)||[]).some(id=>chosen.includes(id)&&actor.attacks?.some(w=>w.id===id&&!rangedAttack(w)));
+ };
  const effectiveArmorClass=actor=>{
   const outfit=actor.features?.creation?.input,fx=actor.warlockEffects||{},sub=actor.features?.class?.subclassId;
   const armored=!!outfit?.armorId&&outfit.armorId!=='none',armor=rules.armor[outfit?.armorId],shield=outfit?.shield===true;
@@ -204,6 +209,7 @@
   let total=magic?Math.max(actor.armorClass,13+mod('dex')+(shield?2:0)+(actor.features?.race?.armorBonus||0)):actor.armorClass;
   if(sub==='forge'&&actor.level>=6&&armor?.type==='heavy')total++;
   if(bladesongActive(actor))total+=Math.max(1,mod('int'));
+  if(kenseiParryActive(actor))total+=2;
   if(actor.shellDefense&&actor.features?.race?.traits?.includes('tortle-shell'))total+=4;
   if(sub==='swords'&&actor.level>=3&&Number.isSafeInteger(actor.defensiveFlourish?.face)&&actor.defensiveFlourish.face>=1&&actor.defensiveFlourish.face<=12)total+=actor.defensiveFlourish.face;
   if(sub==='war-magic'&&actor.level>=10&&actor.spellcasting?.concentration&&capable)total+=2;
@@ -266,5 +272,5 @@
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
  return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,poisoned,rangedWeapon,rangedAttack,versatile,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
-  createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,effectiveArmorClass,bladesongActive,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
+  createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,effectiveArmorClass,bladesongActive,kenseiParryActive,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });

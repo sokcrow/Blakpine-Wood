@@ -21,10 +21,21 @@
  function baseTools(input,validate=false){if(!input.progression)return [];const fixed=input.classId==='artificer'?['thieves','tinkers']:input.classId==='rogue'?['thieves']:input.classId==='druid'?['herbalism']:[],selected=input.progression.choices?.tools||[],slots=toolSlots(input.classId);
   if(validate&&(selected.length!==slots.length||new Set(selected).size!==selected.length||!selected.every((id,i)=>slots[i].includes(id)&&!fixed.includes(id))))fail('DND_CLASS_CHOICES');return [...fixed,...selected.filter((id,i)=>slots[i]?.includes(id))];}
  function training(input,at=level(input)){const sub=subclass(input);return sub&&sub.minLevel<=at?sub.armor||[]:[];}
+ function kenseiOptions(index){
+  const K=typeof module==='object'&&module.exports?require('./fh-dnd-starting-equipment.js'):globalThis.FHDndStartingEquipment;
+  return Object.entries(K.weapons).filter(([id,w])=>!w.noDamage&&(!w.heavy||id==='longbow')&&(index>1||((w.range>10||w.ranged===true)===(index===1)))).map(([id])=>id);
+ }
+ function kenseiCount(at){return at<3?0:2+[6,11,17].filter(n=>at>=n).length;}
+ function kenseiWeapons(input,at=level(input),validate=false){
+  if(subclass(input)?.id!=='kensei')return [];
+  const all=input.progression?.choices?.kenseiWeapons||[],count=kenseiCount(at),list=all.slice(0,count);
+  if(validate&&all.length&&(all.length!==count||new Set(list).size!==list.length||list.some((id,i)=>!kenseiOptions(i).includes(id))))fail('DND_CLASS_CHOICES');
+  return list.filter((id,i)=>kenseiOptions(i).includes(id));
+ }
  function subclassWeapons(input,at=level(input)){
   const sub=subclass(input);if(!sub||sub.minLevel>at)return [];
   const K=typeof module==='object'&&module.exports?require('./fh-dnd-starting-equipment.js'):globalThis.FHDndStartingEquipment;
-  return sub.martial||['valor','battle-smith'].includes(sub.id)?K.groups.martial:sub.id==='swords'?['scimitar']:[];
+  return sub.id==='kensei'?kenseiWeapons(input,at):sub.martial||['valor','battle-smith'].includes(sub.id)?K.groups.martial:sub.id==='swords'?['scimitar']:[];
  }
  function featContext(input,race,at=1,{scores={},priorFeats=[],backgroundSpells=[],armor=training(input,at)}={}){
   const sub=subclass(input),active=sub?.minLevel<=at?sub:null,choices=input.progression?.choices||{};
@@ -76,6 +87,7 @@
  function apply(base,input,text={}){
   const p=copy(base),config=input.progression;if(!config)return p;if(input.ancestryRules!=='2014'||!Number.isSafeInteger(config.level)||config.level<1||config.level>20)fail('DND_PROGRESSION_INVALID');
   const l=config.level,sub=subclass(input,true),choices=config.choices||{},scores={...p.abilities},feats=[...(p.features.feats||[])],expected=asiLevels(p.classId,l),chosen=config.advancements||{};
+  if(sub?.id==='kensei')kenseiWeapons(input,l,true);
   if(Object.keys(chosen).some(n=>!expected.includes(Number(n))))fail('DND_PROGRESSION_ASI');
   const adeptOverride=choices.adeptInvocation;
   const priorFeats=[...feats],backgroundSpells=p.features.background?.spells||[];
@@ -173,7 +185,7 @@
   p.features.feats=feats.map(f=>({...f,spells:(f.spells||[]).map(s=>({...s,dc:8+R.modifier(scores[s.ability])+R.proficiency(l),attackBonus:R.modifier(scores[s.ability])+R.proficiency(l)}))}));
   if(p.features.background?.spells)p.features.background.spells=p.features.background.spells.map(s=>({...s,dc:8+R.modifier(scores[s.ability])+R.proficiency(l),attackBonus:R.modifier(scores[s.ability])+R.proficiency(l)}));
   p.features.race={...p.features.race,size:racial.size,telepathyFt:racial.telepathyFt,amphibious:racial.amphibious,flyFt:racial.flyFt,climbFt:racial.climbFt,swimFt:racial.swimFt,armorBonus:racial.armorBonus,adaptation2:racial.adaptation2,spells:A.spellcasting(racial,scores,l),...(racial.breath?{breath:{...racial.breath,dc:8+R.modifier(scores.con)+R.proficiency(l)}}:{}),...(racial.feyStep?{feyStep:{...racial.feyStep,dc:8+R.modifier(scores.cha)+R.proficiency(l)}}:{})};
-  if(p.classId==='monk'&&input.armorId==='none'&&!input.shield){for(const attack of p.attacks)if(attack.id==='unarmed'||!attack.twoHanded&&!attack.heavy&&(attack.rangeFt===5&&attack.proficient)){attack.damageDie=attack.id==='unarmed'?table.specific.martial_arts.dice_value:Math.max(attack.damageDie,table.specific.martial_arts.dice_value);attack.finesse=true;}}
+  if(p.classId==='monk'&&input.armorId==='none'&&!input.shield){for(const attack of p.attacks)if(attack.id==='unarmed'||!attack.twoHanded&&!attack.heavy&&((attack.rangeFt===5||sub?.id==='kensei'&&kenseiWeapons(input,l).includes(attack.id))&&attack.proficient)){attack.damageDie=attack.id==='unarmed'?table.specific.martial_arts.dice_value:Math.max(attack.damageDie,table.specific.martial_arts.dice_value);attack.finesse=true;}}
   if(p.classId==='monk'&&l>=14)p.saveProficiencies=[...R.abilities];
   p.features.class={edition:'2014',classId:p.classId,subclassId:sub?.id||null,source:p.classId==='artificer'?'tasha':'phb-2014',level:l,styles,specific:copy(table.specific),features:[...new Set(Array.from({length:l},(_,i)=>row(p.classId,i+1).features).flat())].filter(id=>!optional.some(key=>optionalFeatures[key].replaces.some(replaced=>id===replaced||id.startsWith(replaced+'-')))),subclassTiers:(sub?.tiers||[]).filter(n=>n<=l),extraAttack:p.classId==='fighter'?1+(table.specific.extra_attacks||0):(['barbarian','monk','paladin','ranger'].includes(p.classId)&&l>=5||['valor','swords'].includes(sub?.id)&&l>=6||['armorer','battle-smith'].includes(sub?.id)&&l>=5||sub?.id==='bladesinging'&&l>=6)?2:1,tools:classTools,choices:copy(choices)};
   p.features.class.optional=optional.map(id=>({id,...optionalFeatures[id]}));if(optional.includes('deft-explorer')&&l>=6)p.features.class.movement={climb:p.speedFt,swim:p.speedFt};
@@ -209,6 +221,7 @@
  const before=prior.config.choices||{},after=input.progression.choices||{},opt=after.optionalFeatures||[],asi=asiLevels(character.classId,level(input)).some(n=>n>character.level);
  const same=k=>JSON.stringify(before[k]||[])===JSON.stringify(after[k]||[]);
  if(!same('tools'))fail('DND_CLASS_CHOICES');
+ if((before.kenseiWeapons||[]).some((id,i)=>after.kenseiWeapons?.[i]!==id))fail('DND_CLASS_CHOICES');
  for(const k of new Set([...Object.keys(before.adeptMetamagic||{}),...Object.keys(after.adeptMetamagic||{})])){
   if(Number(k)<=character.level&&JSON.stringify(before.adeptMetamagic?.[k]||null)!==JSON.stringify(after.adeptMetamagic?.[k]||null))fail('DND_FEAT_CHOICES');
  }
@@ -226,5 +239,5 @@
  const A=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):globalThis.FHDndArms;
  if(A)next=A.carryGamePowder(character,next);
  if(!S.valid(next))fail('DND_PROGRESSION_INVALID');return next;}
- return Object.freeze({initial,level,row,asiLevels,subclass,toolSlots,baseTools,training,subclassWeapons,featContext,previewFeatContext,equipmentGrants,spells,magic,apply,advance,canonical,invocations,optionalFeatures,optionalOptions});
+ return Object.freeze({initial,level,row,asiLevels,subclass,toolSlots,baseTools,training,subclassWeapons,kenseiOptions,kenseiCount,kenseiWeapons,featContext,previewFeatContext,equipmentGrants,spells,magic,apply,advance,canonical,invocations,optionalFeatures,optionalOptions});
 });

@@ -13,7 +13,7 @@
   typeof w.name==='string'&&w.name.length>0&&w.name.length<=48&&num(w.damageCount,1,4)&&[4,6,8,10,12].includes(w.damageDie)&&
   num(w.rangeFt,5,300)&&num(w.longRangeFt,w.rangeFt,1000)&&typeof w.loading==='boolean'&&typeof w.twoHanded==='boolean';
  const style=(p,id)=>p.features?.class?.styles?.includes(id)||p.features?.feats?.some(f=>f.style===id);
- const managed=p=>!!p?.attacks&&(has(p,'dual-wielder')||has(p,'crossbow-expert')||style(p,'thrown-weapon-fighting')||style(p,'unarmed-fighting')||p.attacks.some(w=>isGamePowder(w)||w.id===conjuredPactId)||Array.isArray(p.hands));
+ const managed=p=>!!p?.attacks&&(p.features?.class?.subclassId==='kensei'||has(p,'dual-wielder')||has(p,'crossbow-expert')||style(p,'thrown-weapon-fighting')||style(p,'unarmed-fighting')||p.attacks.some(w=>isGamePowder(w)||w.id===conjuredPactId)||Array.isArray(p.hands));
  const shield=p=>p.features?.creation?.input?.shield===true;
  const thrownRange=Object.freeze({dagger:[20,60],handaxe:[20,60],lightHammer:[20,60],javelin:[30,120],spear:[20,60],trident:[20,60],dart:[20,60]});
  const throwRange=w=>w&&Object.hasOwn(thrownRange,w.id)?thrownRange[w.id]:null;

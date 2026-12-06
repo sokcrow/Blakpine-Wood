@@ -641,6 +641,9 @@
     else{
      if(!t.actionsUsed?.includes('player'))t.actionsUsed=[...(t.actionsUsed||[]),'player'];
      t.playerAttacked=true;t.martialAttacks=(t.martialAttacks||0)+1;arms?.recordAttack(p,t,usedWeapon);
+      if(p.features?.class?.subclassId==='kensei'&&usedWeapon?.id==='unarmed'&&t.active&&t.order[t.at]==='player'){
+       p.agileParry=true;if(!sheet.kenseiParryActive(p))delete p.agileParry;
+      }
      const weapon=combat.polearmBonusWeapon(state.player);
      if(weapon)t.polearmPrimary=weapon;else delete t.polearmPrimary;
      if(combat.grantsGreatWeaponFollowup(state.player,state,result))t.greatWeaponFollowup=true;
@@ -731,7 +734,7 @@
    const profile=sheet.attack(state.player,weapon.id);
    return mode==='throw-offhand'?arms.throwRange(weapon)[1]:profile.longRangeFt||profile.rangeFt;
   }
-  const BCommands=p=>combat.maneuvers(p).length>0;
+  const BCommands=p=>combat.maneuvers(p).length>0||p.features?.class?.subclassId==='kensei';
   function canPlayerWeapon(followup){
    const p=state.player,w=p.attacks.find(a=>a.id===p.activeAttackId),t=state.creatureTurns;
    if(p.shellDefense)return false;
@@ -3591,6 +3594,7 @@
    layout.append(stats,sidebar);box.append(title,status,layout);
    weapon.addEventListener('change',()=>{
     if(closed||!state.player.attacks.some(a=>a.id===weapon.value)||weapon.value==='dragon-claws'&&!sheet.dragonClawsExtended(state.player)||arms?.usablePrimary(state.player,weapon.value)===false)return;
+    if(state.player.features?.class?.subclassId==='kensei'&&!Array.isArray(state.player.hands))state.player.hands=arms.held(state.player);
     state.player.activeAttackId=weapon.value;power.checked=false;
     state.revision++;try{save();}catch(error){console.error('[DnD] Guardado de arma:',error);}
     updateHud();

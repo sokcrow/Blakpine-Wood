@@ -297,3 +297,10 @@ test('CA: Tortle retraído y Floritura defensiva no alteran la CA base',()=>{
  assert.equal(S.effectiveArmorClass(b),23);
  assert.equal(require(dir+'fh-dnd-combat.js').movementSpeed({...a,shellDefense:true,speedFt:30}),0);
 });
+
+
+test('Parada ágil: requiere un arma Kensei cuerpo a cuerpo empuñada',()=>{
+ const a={armorClass:15,hp:20,level:3,activeAttackId:'unarmed',hands:['shortsword',null],inventory:{items:[{id:'shortsword',quantity:1}]},attacks:[{id:'shortsword',rangeFt:5},{id:'unarmed',natural:true}],features:{class:{subclassId:'kensei',choices:{kenseiWeapons:['shortsword','longbow']}}},agileParry:true};
+ assert.equal(S.effectiveArmorClass(a),17);a.hands=[null,null];assert.equal(S.effectiveArmorClass(a),15);
+ assert.equal(P.kenseiCount(17),5);assert.ok(P.kenseiOptions(1).includes('longbow'));assert.ok(!P.kenseiOptions(0).includes('greatsword'));
+});
