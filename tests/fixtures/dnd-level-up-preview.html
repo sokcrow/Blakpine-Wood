@@ -43,7 +43,7 @@ b.equipmentChoices=K.defaults('fighter','sailor',context);const kit=K.resolve(b,
 b.armorId=K.ownedArmor(kit.inventory)[0]||'none';b.weaponId=K.ownedWeapons(kit.inventory)[0];b.shield=K.hasShield(kit.inventory)&&!M.weapons[b.weaponId]?.twoHanded;b.defenseMode='armor';
 const p=M.create(b,T).character;p.hp-=3;p.temporaryHp=4;p.hitDice.available=1;
 const profile=library.upsert({name:p.name,character:p});
-const run=async()=>{const result=await FHDndGuidedCreator.open({document,library,draft:profile,levelUp:true,localArmorProgression:true});const host=document.getElementById('ascension');host.replaceChildren();const h=document.createElement('h1');h.textContent=result?result.name+' · Nivel '+result.sheet.level:'Ascenso cancelado';host.append(h);const reset=document.createElement('button');reset.textContent='Repetir ascenso';reset.onclick=run;host.append(reset);};
+const run=async()=>{await FHDndGuidedCreator.open({document,library,draft:library.current(),levelUp:true,localArmorProgression:true,stayOnCompletion:true});return FHDndGuidedCreator.open({document,library,localArmorProgression:true,stayOnCompletion:true});};
 await run();
 })().catch(e=>{document.getElementById('ascension').textContent='No se pudo abrir el ascenso.';console.error(e);});
 </script></body></html>

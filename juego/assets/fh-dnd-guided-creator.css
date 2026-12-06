@@ -231,3 +231,7 @@
 #fh-dnd-guided-creator .dnd-target-levels .dnd-option-card{min-height:44px;padding:6px;justify-content:center;align-items:center}
 #fh-dnd-guided-creator .dnd-target-levels .dnd-card-mark{display:none}
 #fh-dnd-guided-creator .dnd-level-target{color:var(--creator-gold)}
+
+#fh-dnd-guided-creator .dnd-target-levels .dnd-option-card{min-height:60px;font-size:22px;border-radius:0;background:linear-gradient(145deg,#2c2036,#15101d)}
+#fh-dnd-guided-creator .dnd-target-levels .is-selected{color:#ffe5ac}
+#fh-dnd-guided-creator .dnd-creator-primary:disabled{opacity:.4;cursor:not-allowed}

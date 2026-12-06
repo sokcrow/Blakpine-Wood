@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="../../"><title>Creador D&D · Prueba guiada</title>
 <link rel="stylesheet" href="juego/assets/fh-dnd-guided-creator.css?v=20261202-inline-bestiary">
-<style>body{background:#151811;color:#eee7d8;font:18px Georgia,serif}button{min-height:44px;padding:10px}output{display:block;margin:20px}</style></head>
-<body><h1>Creador D&D · Datos de prueba</h1><button id="openCreator">Abrir creador</button><output id="result" aria-live="polite"></output><section id="savedPossessions" aria-label="Pertenencias del personaje guardado"></section>
+<style>html,body{margin:0;min-height:100%;background:#100c17;color:#f1ebdf}</style></head>
+<body>
 <script src="juego/rules/dnd/fh-dnd-rules.js?v=20261203-dnd-armor-rules"></script>
 <script src="juego/rules/dnd/fh-dnd-content-2014.js?v=20261202-trait-reference"></script>
 <script src="juego/rules/dnd/fh-dnd-extra-spell-data.js?v=20261202-progression"></script>
@@ -33,13 +33,8 @@
 <script src="juego/assets/fh-dnd-guided-creator.js?v=20261203-dnd-grapple-fortitude"></script>
 <script src="juego/assets/fh-dnd-character-manager.js?v=20261203-dnd-armor-level-up"></script>
 <script>
-// Almacenamiento volátil del ejemplo: no accede a fichas reales ni a localStorage.
 const records=new Map(),storage={getItem:key=>records.get(key)||null,setItem:(key,value)=>records.set(key,value)};
-document.getElementById('openCreator').onclick=async()=>{
- const result=await FHDndCharacterManager.ensureCharacter({storage});
- document.getElementById('result').textContent=result?result.name+' · '+FH_DND_CHARACTER_TEXT.classes[result.sheet.classId]+' · PG '+result.sheet.hp+' · CA '+result.sheet.armorClass:'Creación cancelada';
- const host=document.getElementById('savedPossessions');host.replaceChildren();
- if(result?.sheet.inventory){const inventory=result.sheet.inventory,title=document.createElement('h2');title.textContent=FH_DND_KIT_TEXT.bag+' · '+FH_DND_KIT_TEXT.balance(inventory.coins);const list=document.createElement('ul');for(const item of inventory.items){const row=document.createElement('li');row.textContent=FH_DND_KIT_TEXT.name(item.id)+' ×'+item.quantity;list.append(row);}host.append(title,list);}
-};
-document.getElementById('openCreator').click();
+const library=FHDndCharacterManager.registry(storage);
+async function enterForge(){await FHDndGuidedCreator.open({document,library,localArmorProgression:true,stayOnCompletion:true});return enterForge();}
+enterForge();
 </script></body></html>
