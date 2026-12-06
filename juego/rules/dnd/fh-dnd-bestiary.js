@@ -221,7 +221,8 @@
   const picks=roll.roll!==1&&!B.attackCritical(mover,reactor,'player',roll.roll)?B.superiority(reactor,'precision-attack'):[];
   const key=picks.length?choosePrecision?.({roll:roll.roll,total:roll.roll+profile.attackBonus,sources:picks}):null;
   const precision=picks.some(x=>x.key===key)?B.spendManeuver(reactor,'precision-attack',{choose:()=>key,random}):null;
-  const hit=B.attackHits(precision?{...profile,attackBonus:profile.attackBonus+precision.face}:profile,mover,roll.roll,reactor,'player'),critical=hit&&B.attackCritical(mover,reactor,'player',roll.roll);
+  const penalty=B.attackPenalty(reactor,k=>B.rollDie(k,random));
+  const hit=B.attackHits({...profile,attackBonus:profile.attackBonus+(precision?.face||0)-penalty},mover,roll.roll,reactor,'player'),critical=hit&&B.attackCritical(mover,reactor,'player',roll.roll);
   let damage=0,piercerRerolled=false,savageUsed=false,orcFuryUsed=false,trigger=null,poison=null,smite=null;
   if(hit){
    const die=()=>B.rollDie(profile.damageDie,random);
@@ -595,6 +596,7 @@
    const S=globalThis.FHDndSpellActions||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):null);
    const pending=B.delayedSpell(next,id);
    if(pending?.round===t.round)B.clearDelayedSpell(next,id);
+   S?.expireTurnStatuses(next,id,'end',t.round);
    const effects=S?.repeatWarlockSave(next,id,random)||[];
    if(effects.length)next.lastWarlockTurn={kind:'repeat',actorId:id,events:effects};else delete next.lastWarlockTurn;
    if(id==='player')for(const a of Object.values(next.actors))if(a.lanceLethargy?.untilRound<=t.round)delete a.lanceLethargy;

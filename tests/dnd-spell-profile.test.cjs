@@ -68,7 +68,7 @@ test('incrementos declarativos por espacio, personaje, dado mixto y curación',(
  a.deepEqual(P.resolve(actor,'arms-of-hadar',{slotLevel:3}).damageTotal,{min:4,max:24});
  a.equal(P.resolve(actor,'arms-of-hadar').area.sizeFt,10);
  a.equal(M.automatic('circle-of-death'),true);a.equal(M.automatic('arms-of-hadar'),true);
- a.equal(M.automatic('ray-of-sickness'),false);a.equal(M.automatic('witch-bolt'),false);
+ a.equal(M.automatic('ray-of-sickness'),true);a.equal(M.automatic('witch-bolt'),false);
 });
 
 test('familia de trucos comparte umbrales y mantiene su cantidad de dados',()=>{
@@ -115,4 +115,16 @@ test('línea y esfera de daño instantáneo comparten la geometría y el increme
  const request={id:'snow',revision:s.revision,actorId:'player',spellId:sphere,slotLevel:2,spatial:{point:{x:3,z:0,floor:0}},targetConfirmed:true,now:1,components:{verbal:true,somatic:true,material:true}};
  const values=[.999,.999,.999,0,.999],n=M.cast(s,request,{world,random:()=>values.shift()??0});
  a.deepEqual(n.lastSpell.events.map(e=>e.damage),[18,9]);a.equal(n.player.features.capacityUses['class:slot:2'],1);
+});
+
+test('diez conjuros registrados comparten efectos, selección y dados',()=>{
+ for(const id of ["thunderclap","xge-palabra-de-resplandor","hold-person","hold-monster","bane","bless","ray-of-sickness","blade-ward","blindness-deafness","lesser-restoration"])a.equal(M.automatic(id),true,id);
+ a.deepEqual(P.resolve(actor,'thunderclap').damageTotal,{min:2,max:12});
+ a.deepEqual(P.resolve(actor,'xge-palabra-de-resplandor').damageTotal,{min:2,max:12});
+ a.equal(P.resolve(actor,'xge-palabra-de-resplandor').targeting.max,50);
+ a.equal(P.resolve(actor,'hold-person',{slotLevel:4}).targeting.max,3);
+ a.equal(P.resolve(actor,'hold-monster',{slotLevel:7}).targeting.max,3);
+ a.equal(P.resolve(actor,'bless',{slotLevel:3}).targeting.max,5);
+ a.equal(P.resolve(actor,'bane',{slotLevel:3}).targeting.max,5);
+ a.deepEqual(P.resolve(actor,'ray-of-sickness',{slotLevel:3}).damageTotal,{min:4,max:32});
 });

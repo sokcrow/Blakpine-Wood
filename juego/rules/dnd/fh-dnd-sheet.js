@@ -73,7 +73,8 @@
    resolved={roll:count===1?physicalDice[0]:advantage?Math.max(...physicalDice):Math.min(...physicalDice),dice:[...physicalDice]};
   }else resolved=rollD20({advantage,disadvantage,random});
   const {roll,dice}=resolved;
-  const mod=bonus(sheet,kind,id,options),total=roll+mod;
+  const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
+  const mod=bonus(sheet,kind,id,options)+(kind==='save'?E?.rollModifier(sheet,n=>1+Math.floor(random()*n))||0:0),total=roll+mod;
   // 20/1 naturales automáticos sólo en tiradas de ataque, no en pruebas ni salvaciones.
   return Object.freeze({kind,id,roll,dice,modifier:mod,total,dc,success:rules.d20Success({roll,modifier:mod,dc})});
  }

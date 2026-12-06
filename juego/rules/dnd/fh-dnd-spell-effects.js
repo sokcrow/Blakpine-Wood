@@ -1,6 +1,6 @@
 /* Efectos temporales serializables. La fase se refiere al turno del lanzador. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.FHDndSpellEffects=api;})(globalThis,function(){
- 'use strict';const kinds=['speed-reduction','no-healing','no-reactions','next-attack-advantage','undead-disadvantage','next-attack-disadvantage','next-weapon-disadvantage','next-save-penalty'];
+ 'use strict';const kinds=['speed-reduction','no-healing','no-reactions','next-attack-advantage','undead-disadvantage','next-attack-disadvantage','next-weapon-disadvantage','next-save-penalty','weapon-resistance'];
  const entries=a=>Array.isArray(a?.spellEffects)?a.spellEffects:[];
  const has=(a,kind)=>entries(a).some(e=>e.kind===kind);
  function apply(state,targetId,{kind,spellId,owner,actionId,now,phase='start',amount=0,turn='owner'}){
@@ -35,6 +35,17 @@
  }
  function valid(value){return value===undefined||Array.isArray(value)&&value.length<=100&&value.every(e=>e&&e.version===1&&kinds.includes(e.kind)&&typeof e.owner==='string'&&typeof e.spellId==='string'&&typeof e.actionId==='string'&&(e.turnActor===undefined||typeof e.turnActor==='string'&&e.turnActor.length>0)&&Number.isFinite(e.expires)&&['start','end'].includes(e.phase)&&(e.untilRound===null||Number.isSafeInteger(e.untilRound)&&e.untilRound>=1)&&Number.isFinite(e.amount)&&e.amount>=0&&e.amount<=100&&(e.kind!=='next-save-penalty'||Number.isSafeInteger(e.amount)&&e.amount>=2));}
  function undeadDisadvantage(actor,target){const id=target?.mapParticipant?.instanceId||(target?.classId?'player':null);return actor?.creatureType==='undead'&&entries(actor).some(e=>e.kind==='undead-disadvantage'&&e.owner===id);}
+ // El registro antiguo de Perdición sigue siendo compatible con las partidas guardadas.
+ function rollModifiers(actor){
+  return Object.entries(actor?.warlockEffects||{}).flatMap(([id,e])=>{
+   const rule=e.rollModifier??(id==='bane'?{sides:4,sign:-1}:null);
+   return rule&&Number.isSafeInteger(rule.sides)&&rule.sides>=2&&rule.sides<=100&&[-1,1].includes(rule.sign)?[rule]:[];
+  });
+ }
+ function rollModifier(actor,roll){return rollModifiers(actor).reduce((sum,r)=>sum+r.sign*roll(r.sides),0);}
+ function modifierBounds(actor){
+  return rollModifiers(actor).reduce((v,r)=>({min:v.min+(r.sign===1?1:-r.sides),max:v.max+(r.sign===1?r.sides:-1)}),{min:0,max:0});
+ }
  const speedPenalty=a=>Math.max(0,...entries(a).filter(e=>e.kind==='speed-reduction').map(e=>e.amount));
  function push(state,id,origin,feet,world){
   const from=id==='player'?world.playerPosition():state.actors[id]?.mapParticipant?.position;
@@ -48,5 +59,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,valid,undeadDisadvantage,speedPenalty,push});
 });

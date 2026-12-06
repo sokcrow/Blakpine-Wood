@@ -45,7 +45,8 @@
    if(rules.creatureTypes&&!rules.creatureTypes.includes(creatureType)||rules.excludedCreatureTypes?.includes(creatureType))fail();
    const distance=G.distance(source,world.point(to))/ft;
    if(spell.range==='Self'?(rules.selfRadiusFt?distance>rules.selfRadiusFt+1e-7:rules.additionalRangeFt?distance>rules.additionalRangeFt+1e-7:id!==request.actorId):!Number.isFinite(range)||distance>range+1e-7||world.canAffect(from,to)!==true)fail();
-   if(spell.range!=='Self'&&spell.range!=='Touch'&&world.canSee(from,to)!==true)fail();
+   if((spell.range!=='Self'&&spell.range!=='Touch'||rules.requiresSight)&&world.canSee(from,to)!==true)fail();
+   if(spell.range==='Self'&&id!==request.actorId&&world.canAffect(from,to)!==true)fail();
    const cover=world.cover?.(from,to,id)??'none';if(cover==='full')fail();
    if(rules.withinEachOtherFt&&targets.some(other=>G.distance(world.point(to),world.point(position(state,other,world)))/ft>rules.withinEachOtherFt+1e-7))fail();
    contexts[id]={id,distance,cover};
