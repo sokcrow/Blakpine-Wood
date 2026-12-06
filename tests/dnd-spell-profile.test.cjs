@@ -70,3 +70,12 @@ test('incrementos declarativos por espacio, personaje, dado mixto y curación',(
  a.equal(M.automatic('circle-of-death'),true);a.equal(M.automatic('arms-of-hadar'),true);
  a.equal(M.automatic('ray-of-sickness'),false);a.equal(M.automatic('witch-bolt'),false);
 });
+
+test('familia de trucos comparte umbrales y mantiene su cantidad de dados',()=>{
+ for(const [id,sides]of [['vicious-mockery',4],['frostbite',6],['mind-sliver',6],['sword-burst',6],['primal-savagery',10]]){
+  for(const [level,count]of [[1,1],[5,2],[11,3],[17,4]])a.deepEqual(P.resolve({...actor,level},id).damageTotal,{min:count,max:count*sides});
+  a.equal(M.automatic(id),true);
+ }
+ a.equal(P.resolve(actor,'sword-burst').area.sizeFt,5);
+ a.equal(P.resolve(actor,'primal-savagery').targeting.additionalRangeFt,5);
+});

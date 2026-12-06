@@ -117,6 +117,7 @@
   if(target.martialDistracted&&request.actorId!=='player'){rollFlags.advantage=true;delete target.martialDistracted;}
   const raw=B.rollAttack(source,target,{...rollFlags,allyFortune:(r,adv)=>allyFortune?.(state,request.actorId,r,adv,'ataque de aliado')||r});
   if(raw.guided)rollFlags.advantage=true;
+  if(raw.disrupted)rollFlags.disadvantage=true;
   if(guard)raw.fightingGuard='protection';
   const first=request.targetId==='player'?B.incomingFortune(target,raw,{choose:chooseLuck,random}):raw;
   const extra=(target.evasiveAC||request.context?.evasiveAC||0)+(target.martialBait?.ac||0);

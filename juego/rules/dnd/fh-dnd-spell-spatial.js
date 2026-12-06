@@ -40,7 +40,7 @@
   const targets=request.targets;if(!Array.isArray(targets)||!targets.length||targets.length>profile.targeting.max||new Set(targets).size!==targets.length)fail();
   const contexts={};
   for(const id of targets){
-   const to=position(state,id,world),target=id==='player'?state.player:state.actors[id],rules=profile.targeting;if(!to||!target)fail();
+   const to=position(state,id,world),target=id==='player'?state.player:state.actors[id],rules=profile.targeting;if(!to||!target||rules.excludeSelf&&id===request.actorId)fail();
    const creatureType=target.creatureType||(id==='player'?'humanoid':null);
    if(rules.creatureTypes&&!rules.creatureTypes.includes(creatureType)||rules.excludedCreatureTypes?.includes(creatureType))fail();
    const distance=G.distance(source,world.point(to))/ft;

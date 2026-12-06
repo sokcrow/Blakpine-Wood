@@ -2,15 +2,22 @@
 (function(root,factory){const n=typeof module==='object'&&module.exports,api=factory(n?require('./fh-dnd-extra-spell-data.js'):root.FHDndContent2014);if(n)module.exports=api;else root.FHDndContent2014=api;})(globalThis,function(D){
  'use strict';
  // La habilitación declara una ruta existente; no certifica efectos ambientales pendientes.
- const automaticIds=['mage-armor','shield-of-faith','barkskin','fire-bolt','ray-of-frost','chill-touch','shocking-grasp','acid-splash','poison-spray','sacred-flame','eldritch-blast','invisibility','longstrider','pass-without-trace','burning-hands','thunderwave','fireball','lightning-bolt','inflict-wounds','guiding-bolt','cure-wounds','healing-word','mass-healing-word','mass-cure-wounds','heal','cloud-of-daggers','scorching-ray','magic-missile','circle-of-death','arms-of-hadar'];
+ const automaticIds=['mage-armor','shield-of-faith','barkskin','fire-bolt','ray-of-frost','chill-touch','shocking-grasp','acid-splash','poison-spray','sacred-flame','eldritch-blast','invisibility','longstrider','pass-without-trace','burning-hands','thunderwave','fireball','lightning-bolt','inflict-wounds','guiding-bolt','cure-wounds','healing-word','mass-healing-word','mass-cure-wounds','heal','cloud-of-daggers','scorching-ray','magic-missile','circle-of-death','arms-of-hadar','vicious-mockery','frostbite','mind-sliver','sword-burst','primal-savagery'];
+ const cantripDamage=(type,sides)=>[{type,dice_scaling:{base:'1d'+sides,characterLevels:[5,11,17],perCharacterStep:'1d'+sides}}];
+ const save=ability=>({dc_type:{index:ability},dc_success:'none'});
  const entries={
+  'vicious-mockery':{on_impact:[{kind:'next-attack-disadvantage',phase:'end',turn:'target'}]},
+  'frostbite':{range:'60 feet',casting_time:'1 action',duration:'Instantaneous',manualEffects:false,dc:save('con'),damage:cantripDamage('cold',6),on_impact:[{kind:'next-weapon-disadvantage',phase:'end',turn:'target'}]},
+  'mind-sliver':{range:'60 feet',casting_time:'1 action',duration:'1 round',manualEffects:false,dc:save('int'),damage:cantripDamage('psychic',6),on_impact:[{kind:'next-save-penalty',amount:4,phase:'end'}]},
+  'sword-burst':{range:'Self',casting_time:'1 action',duration:'Instantaneous',manualEffects:false,area_of_effect:{type:'sphere',size:5},dc:save('dex'),damage:cantripDamage('force',6)},
+  'primal-savagery':{range:'Self',casting_time:'1 action',duration:'Instantaneous',manualEffects:false,attack_type:'melee',targeting:{kind:'creature',count:1,additionalRangeFt:5,excludeSelf:true},damage:cantripDamage('acid',10)},
   'ray-of-frost':{on_impact:[{kind:'speed-reduction',amount:10}]},
   'chill-touch':{on_impact:[{kind:'no-healing'},{kind:'undead-disadvantage',creatureTypes:['undead'],phase:'end'}]},
   'shocking-grasp':{on_impact:[{kind:'no-reactions'}],attack_advantage:'metal-armor'},
   'guiding-bolt':{on_impact:[{kind:'next-attack-advantage',phase:'end'}]},
   'thunderwave':{on_impact:[{kind:'push',amount:10}]},
   'circle-of-death':{damage:[{type:'necrotic',dice_scaling:{base:'8d6',perSlot:'2d6'}}]},
-  'arms-of-hadar':{area_of_effect:{type:'sphere',size:10},damage:[{type:'necrotic',dice_scaling:{base:'2d6',perSlot:'1d6'}}],on_impact:[{kind:'no-reactions'}]},
+  'arms-of-hadar':{area_of_effect:{type:'sphere',size:10},damage:[{type:'necrotic',dice_scaling:{base:'2d6',perSlot:'1d6'}}],on_impact:[{kind:'no-reactions',turn:'target'}]},
   'ray-of-sickness':{damage:[{type:'poison',dice_scaling:{base:'2d8',perSlot:'1d8'}}]},
   'dissonant-whispers':{damage:[{type:'psychic',dice_scaling:{base:'3d6',perSlot:'1d6'}}]},
   'witch-bolt':{damage:[{type:'lightning',dice_scaling:{base:'1d12',perSlot:'1d12'}}]},

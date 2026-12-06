@@ -9,7 +9,7 @@
  }
  function attackRange(p,id,metamagic=null){
   const spell=D.spells[id],attack=spell?.attack_type;
-  return attack?{ranged:attack==='ranged',feet:spellReach(p,id,metamagic)}:null;
+  return attack?{ranged:attack==='ranged',feet:spellReach(p,id,metamagic)??spell.targeting?.additionalRangeFt??null}:null;
  }
  function grants(p){const out=[...(p.spellcasting?.spells||[]).map(s=>({...s,origin:'class',...(p.features?.class?.choices?.arcanum?.[s.spellLevel]===s.id?{resourceKey:'class:arcanum-'+s.spellLevel,slotCasting:false,uses:1}:{})}))];for(const [origin,ss]of [['race',p.features?.race?.spells],['background',p.features?.background?.spells],...(p.features?.feats||[]).map(f=>['feat:'+f.id,f.spells])])for(const s of ss||[])out.push({...s,id:aliases[s.id]||s.id,origin,resourceKey:origin+':'+s.id});if(p.classId==='wizard')for(const id of p.spellcasting?.spellbook||[])if(D.spells[id]?.ritual&&!out.some(s=>s.id===id))out.push({id,ability:'int',dc:p.spellcasting.dc,attackBonus:p.spellcasting.attackBonus,origin:'class',ritualOnly:true});
   for(const g of out)if(g.origin==='feat:magic-initiate'){
@@ -1178,6 +1178,7 @@
   if(stride&&(!twinned&&ids.length>profile.targeting.max||!ids.every(id=>id===request.actorId||request.touchConfirmed?.includes(id))))fail('DND_SPELL_TARGET');
   if(trace&&!ids.every(id=>id===request.actorId||request.nearConfirmed?.includes(id)))fail('DND_SPELL_TARGET');
   if(!request.sceneTargets&&!spell.area_of_effect&&ids.length>profile.targeting.max)fail('DND_SPELL_TARGET');
+  if(profile.targeting.excludeSelf&&ids.includes(request.actorId))fail('DND_SPELL_TARGET');
   if(grant.selfOnly&&(ids.length!==1||ids[0]!==request.actorId))fail('DND_SPELL_SELF_ONLY');
   const targets=ids.map(id=>id==='player'?next.player:next.actors[id]);if(targets.some(t=>!t||!B.validCombatant(t)&&!S.valid(t)))fail('DND_SPELL_TARGET');
   // Position, visibility, target type and costly inventory must be confirmed by the DM,
@@ -1256,9 +1257,10 @@
      if(context&&(context.id!==targetId||context.cover==='full'||Number.isFinite(attack.feet)&&
       (!Number.isFinite(context.distance)||context.distance<0||context.distance>attack.feet+1e-8)))fail('DND_SPELL_TARGET');
      const metalArmor=['chain-shirt','scale-mail','breastplate','half-plate','ring','chain','splint','plate'].includes(target.features?.creation?.input?.armorId);
-     const flags={advantage:context?.mountedAdvantage===true&&attack.ranged===false||spell.attack_advantage==='metal-armor'&&metalArmor,distanceFt:context?.distance,sourceSeen:context?.targetSeesCaster===true,unseenAttacker:B.hiddenFrom(actor,targetId),disadvantage:context?.attackCannotSee===true||attack.ranged&&context?.adjacentHostile===true&&!B.ignoresNearRangePenalty(actor)};
+     const flags={attackKind:'spell',advantage:context?.mountedAdvantage===true&&attack.ranged===false||spell.attack_advantage==='metal-armor'&&metalArmor,distanceFt:context?.distance,sourceSeen:context?.targetSeesCaster===true,unseenAttacker:B.hiddenFrom(actor,targetId),disadvantage:context?.attackCannotSee===true||attack.ranged&&context?.adjacentHostile===true&&!B.ignoresNearRangePenalty(actor)};
      const rolled=B.rollAttack(actor,target,{random,ability:grant.ability,chooseElven,chooseLuck,...flags});
      if(rolled.guided)flags.advantage=true;
+     if(rolled.disrupted)flags.disadvantage=true;
      roll=rolled.roll;
      const ac=S.effectiveArmorClass(target)+B.coverBonus(context?.cover,B.ignoresCover(actor,{ranged:attack.ranged,spell:true}));
      let penalty=roll===20||roll===1?null:B.attackPenalty(actor,k=>B.rollDie(k,random));
@@ -1300,7 +1302,7 @@
    if(hit&&!manual&&!saved){
     for(const effect of profile.effects){
      if(effect.kind==='push'||effect.creatureTypes&&!effect.creatureTypes.includes(target.creatureType))continue;
-     E?.apply(next,targetId,{kind:effect.kind,amount:effect.amount??0,phase:effect.phase??'start',spellId:spell.id,owner:request.actorId,actionId:request.id,now:request.now});
+     E?.apply(next,targetId,{kind:effect.kind,amount:effect.amount??0,phase:effect.phase??'start',turn:effect.turn??'owner',spellId:spell.id,owner:request.actorId,actionId:request.id,now:request.now});
     }
    }
    if(hit&&spell.id==='eldritch-blast'&&!manual&&knowsInvocation(actor,'agonizing-blast')&&packets.length)

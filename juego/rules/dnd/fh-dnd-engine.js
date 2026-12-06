@@ -694,6 +694,7 @@
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
    if(mapActor(id))globalThis.FHDndSpellEffects?.consumeAttack(state.actors[id]);
+   globalThis.FHDndSpellEffects?.consumeAttackPenalty(state.player,'weapon');
    combat.breakFade(state.player);combat.reveal(state.player,{ranged:sheet.rangedAttack(usedWeapon)||isThrow,hit:result.hit,targetId:id});combat.breakSpellVeil(state.player);combat.syncSpellVeil(state,readMinute());
    if(isThrow)arms.removeThrown(state,usedWeapon,target);
    if(poison)recordPoison(id,poison);
