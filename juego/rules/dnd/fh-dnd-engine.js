@@ -559,7 +559,7 @@
     const textInitiative=initiative+(t?.alertPreventedSurprise?' · Alerta: no te sorprenden.':t?.surprised?.includes('player')?' · Sorprendido hasta que acabe tu primer turno.':'');
     if(g.order.textContent!==textInitiative)g.order.textContent=textInitiative;
     const moving=!closed&&t?.active&&participants.riderMount(state)?.id!==actor?.mapParticipant?.instanceId&&actor?.mapParticipant&&actor.hp>0&&!t.practiceStopped&&combat.movementSpeed(actor)>(t.practiceMovedFt||0)+1e-7;
-    g.away.disabled=!moving;g.near.disabled=!moving||!!actor?.dragonFear;
+    g.away.disabled=!moving;g.near.disabled=!moving||!!actor?.dragonFear||globalThis.FHDndSpellEffects?.fearedSource(actor,'player')===true;
     g.rearm.hidden=!actor?.martialDisarmed;g.rearm.disabled=!t?.active||!actor?.hp||t.martialPickedUp===actor?.mapParticipant?.instanceId;
     g.stand.hidden=!actor?.conditions?.includes('prone');g.stand.disabled=!moving;
     g.disengage.disabled=!moving||!bestiary.ownActionAvailable(state,t.order[t.at]);
@@ -1202,7 +1202,7 @@
    const playerTarget=targetId==='player',blindSense=playerTarget&&!dmUnseen&&combat.hasStyle(state.player,'blind-fighting')&&distanceFt<=10+1e-8,
     visible=playerTarget&&!dmUnseen&&(borrowedSight(actorId)??(blindSense||!state.player.conditions?.includes('blinded')&&!combat.invisible(actor)&&teleportWorld.canSee(to,from)===true));
    return {melee:!action.ranged,distanceFt,targetSeesAttacker:visible,unseenAttacker:playerTarget&&!visible,
-    fearSourceVisible:!!(actor.dragonFear||actor.martialFear)&&canSeeFearSource(actor),
+    fearSourceVisible:!!(actor.dragonFear||actor.martialFear||globalThis.FHDndSpellEffects?.fearedSource(actor,'player'))&&canSeeFearSource(actor),
     gloryNearTarget:!playerTarget&&player().floor===to.floor&&participants.distance(player(),to)<=10+1e-8,
      gloryTargetVisible:!playerTarget&&!state.player.conditions?.includes('blinded')&&!combat.invisible(state.actors[targetId])&&teleportWorld.canSee(player(),to)===true,
      guardNearAlly:!playerTarget&&!!state.actors[targetId]?.mapParticipant&&participants.distance(player(),to)<=5+1e-8,
@@ -1264,7 +1264,7 @@
     try{
      const p=actor.mapParticipant.position,distanceFt=participants.distance(p,item.at),visible=!state.player.conditions?.includes('blinded')&&!combat.invisible(actor);
      const n=bestiary.departureStrike(state,{actorId:item.id,actionId:item.action.id,id:sessionId+':departure:'+(++sequence),revision:state.revision,
-      context:{melee:true,distanceFt,evasiveAC:state.player.evasiveAC||0,targetSeesAttacker:visible,unseenAttacker:!visible,fearSourceVisible:!!(actor.dragonFear||actor.martialFear)&&canSeeFearSource(actor)}},
+      context:{melee:true,distanceFt,evasiveAC:state.player.evasiveAC||0,targetSeesAttacker:visible,unseenAttacker:!visible,fearSourceVisible:!!(actor.dragonFear||actor.martialFear||globalThis.FHDndSpellEffects?.fearedSource(actor,'player'))&&canSeeFearSource(actor)}},
       {confirmed:true,random,chooseEndurance,chooseTomb,chooseFade,chooseLuck,allyFortune,now:readMinute(),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event),repulsionDestination,afterRepulsionReach});
      if(!n.player.hp)teleportWorld.move(item.at);
      const result=commitCreature(n).lastEncounterAction;
@@ -3165,6 +3165,7 @@
     const raw=bonus?{...base,modifier:base.modifier+bonus,total:base.total+bonus,success:base.total+bonus>=dc}:base;
     const fate=pcFortune(raw,sheet.testFlags(state.player,kind,id,options),kind==='save'?'salvación':'prueba');
     let result=fate===raw?raw:{...fate,total:fate.roll+raw.modifier,success:fate.roll+raw.modifier>=raw.dc};
+    if(kind!=='save'){const ability=kind==='skill'?sheet.SKILLS[id]:kind==='tool'?options.ability:id,roll=globalThis.FHDndSpellEffects?.checkFloor(state.player,ability,result.roll)??result.roll;result={...result,roll,total:roll+result.modifier,success:roll+result.modifier>=dc};}
     const m=kind==='skill'&&combat.skillManeuver(id)?combat.spendManeuver(state.player,combat.skillManeuver(id),{choose:chooseManeuver,random}):null;
     if(m){
      const total=result.total+m.face;

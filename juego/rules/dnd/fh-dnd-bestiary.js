@@ -414,7 +414,7 @@
    !position(origin)||!position(from)||!position(to)||from.floor!==to.floor||origin.floor!==from.floor||
    !['walk','forced','teleport'].includes(request.movement)||typeof canTraverse!=='function'||typeof canSee!=='function')throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   const walking=request.movement==='walk',distance=Math.hypot(to.x-from.x,to.z-from.z)/.3048;
-  if(walking&&(actor.dragonFear||actor.martialFear)&&(from.x-origin.x)*(to.x-from.x)+(from.z-origin.z)*(to.z-from.z)<-1e-8)throw Error('DND_DRAGON_FEAR_MOVE');
+  if(walking&&(actor.dragonFear||actor.martialFear||((typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.fearedSource(actor,'player')))&&(from.x-origin.x)*(to.x-from.x)+(from.z-origin.z)*(to.z-from.z)<-1e-8)throw Error('DND_DRAGON_FEAR_MOVE');
   const used=t.practiceMovedFt||0,cost=actor.conditions?.includes('prone')?2:1;
   if(distance<1e-7||distance>5.000001||walking&&(t.practiceStopped||distance*cost+used>B.movementSpeed(actor)+1e-7)||
    canTraverse(from,to,request.movement)!==true||Math.hypot(to.x-origin.x,to.z-origin.z)<.55)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
@@ -628,7 +628,8 @@
    const r=fortune(S.rollD20(opts),opts.advantage),skills=D.monsters[actor.bestiaryId]?.proficiencies||{};
    const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
    const bonus=(skills['skill-'+key.replace(/([A-Z])/g,'-$1').toLowerCase()]??S.modifier(actor.abilities[ability]))+(E?.rollModifier(actor,n=>B.rollDie(n,random),'check')||0);
-   result={...r,bonus,dc:request.dc,success:r.roll+bonus>=request.dc};
+   const roll=E?.checkFloor(actor,ability,r.roll)??r.roll;
+   result={...r,roll,bonus,dc:request.dc,success:roll+bonus>=request.dc};
   }
   next.lastAllyTest={id,kind:request.kind,...result};next.revision++;
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);

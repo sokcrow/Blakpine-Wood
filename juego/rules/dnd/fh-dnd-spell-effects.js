@@ -46,7 +46,13 @@
  function modifierBounds(actor){
   return rollModifiers(actor).reduce((v,r)=>({min:v.min+(r.sign===1?1:-r.sides),max:v.max+(r.sign===1?r.sides:-1)}),{min:0,max:0});
  }
- const resistance=(actor,type)=>Object.values(actor?.warlockEffects||{}).some(e=>e.resistances?.includes(type));
+ const resistance=(actor,type,{magical=false}={})=>Object.values(actor?.warlockEffects||{}).some(e=>e.resistances?.includes(type)||!magical&&e.nonmagicalResistances?.includes(type)||Array.isArray(e.resistAllExcept)&&!e.resistAllExcept.includes(type));
+ const immunity=(actor,type)=>Object.values(actor?.warlockEffects||{}).some(e=>e.immunities?.includes(type));
+ const wardedAgainst=(actor,source)=>Object.values(actor?.warlockEffects||{}).some(e=>e.wardedTypes?.includes(source?.creatureType));
+ const conditionImmune=(actor,condition,source)=>actor?.conditionImmunities?.includes(condition)===true||Object.values(actor?.warlockEffects||{}).some(e=>e.conditionImmunities?.includes(condition)||e.wardedTypes?.includes(source?.creatureType)&&e.wardedConditions?.includes(condition));
+ const checkFloor=(actor,ability,roll)=>Math.max(roll,...Object.values(actor?.warlockEffects||{}).filter(e=>e.checkFloor?.ability===ability).map(e=>e.checkFloor.minimum));
+ const fearOwners=actor=>Object.values(actor?.warlockEffects||{}).filter(e=>statusConditions(e).includes('frightened')).map(e=>e.owner);
+ const fearedSource=(actor,sourceId)=>fearOwners(actor).includes(sourceId);
  const saveAdvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.saveAdvantage?.includes(ability));
  function statusConditions(effect){return effect.conditions??(effect.condition?[effect.condition]:[]);}
  function removeStatus(actor,id){
@@ -81,5 +87,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,saveAdvantage,statusFlag,statusConditions,removeStatus,onDamage,jumpMultiplier,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,statusFlag,statusConditions,removeStatus,onDamage,jumpMultiplier,valid,undeadDisadvantage,speedPenalty,push});
 });
