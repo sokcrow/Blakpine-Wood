@@ -15,13 +15,13 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
   const shareStatus=document.createElement('p');shareStatus.setAttribute('role','status');
   share.textContent='Compartir estado del encuentro';share.hidden=true;share.disabled=true;
   shared.replaceChildren(summary,visible);
-  let refreshShare=()=>{};
+  let refreshShare=()=>{},clearVisual=()=>{};
   element.replaceChildren(heading,status,details,enter,help,frame,shared);
   const current=()=>alive&&isCurrent()&&element.isConnected;
   function close(text){
     invalidated=true;
     stopWatch();stopWatch=()=>{};stopEncounter();stopEncounter=()=>{};stopGrapple();stopGrapple=()=>{};stopPilot();stopPilot=()=>{};shared.hidden=true;visible.textContent='';share.disabled=true;
-    api?.stop();frame.hidden=true;element.classList.remove('lumen-playing');
+    clearVisual();api?.stop();frame.hidden=true;element.classList.remove('lumen-playing');
     enter.disabled=true;status.textContent=text;
   }
   const offline=()=>close(P.closed);window.addEventListener('offline',offline);
@@ -34,7 +34,7 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
   const dispose=()=>{
     if(!alive)return;alive=false;clearTimeout(timer);clearTimeout(downloadTimer);
     rejectLoad?.(Error('PLAY_CLOSED'));rejectDownload?.(Error('PLAY_CLOSED'));
-    stopWatch();stopEncounter();stopGrapple();stopPilot();api?.stop();frame.remove();element.classList.remove('lumen-playing');window.removeEventListener('offline',offline);
+    stopWatch();stopEncounter();stopGrapple();stopPilot();clearVisual();api?.stop();frame.remove();element.classList.remove('lumen-playing');window.removeEventListener('offline',offline);
   };
   // Return cleanup immediately so route/sign-in changes cancel even a slow frame load.
   void (async()=>{
@@ -79,8 +79,32 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
         bind.textContent='Vincular ficha abierta al último solicitante';step.textContent='Pedir paso de hasta 5 ft';
         direction.setAttribute('aria-label','Dirección del paso');
         for(const value of Object.keys(DIRECTIONS)){const o=document.createElement('option');o.value=value;o.textContent=value;direction.append(o);}
-        const game=()=>frame.contentDocument?.getElementById('play3dFrame')?.contentWindow;
+        const gameFrame=()=>frame.contentDocument?.getElementById('play3dFrame');
+        const game=()=>gameFrame()?.contentWindow;
         const engine=()=>game()?.FHDndCombatSession;
+        // Rendering is a guest-side overlay, not a combat action or a local-save write.
+        let visual=null,visualKey='',visualTimer=null,visualFrame=null;
+        const clearMarker=()=>{clearTimeout(visualTimer);visualTimer=null;visual?.clear();visual=null;visualKey='';};
+        clearVisual=()=>{clearMarker();visualFrame?.removeEventListener('load',refreshVisual);visualFrame=null;};
+        const refreshVisual=()=>{
+          if(dm||!pilotEnabled||frame.hidden||!current()||invalidated){clearVisual();return;}
+          const nested=gameFrame();
+          if(visualFrame!==nested){
+            visualFrame?.removeEventListener('load',refreshVisual);
+            visualFrame=nested;nested?.addEventListener('load',refreshVisual);
+          }
+          const point=pilot?.uid===loaded.context.uid?board?.state.pilotPosition:null;
+          if(!point){clearMarker();return;}
+          const active=nested?.contentWindow?.FHDndRoomPilotVisual;
+          if(!active){
+            if(nested?.hasAttribute('srcdoc')&&visualTimer===null)visualTimer=setTimeout(()=>{visualTimer=null;refreshVisual();},200);
+            return;
+          }
+          const k=JSON.stringify(point);
+          if(visual===active&&k===visualKey)return;
+          if(visual!==active)clearMarker();
+          visual=active;visualKey=k;visual.render(point);
+        };
         const capture=()=>{try{return projectEncounter(game()?.ForestHorrorGame?.gameState?.dnd,engine()?.tacticalPoint?.()??null);}catch{return null;}};
         const key=async session=>{
           const id=session?.getStatus()?.characterId;
@@ -120,7 +144,7 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
           if(pilotEnabled){
             actionPanel.append(...(dm?[bind]:[direction,step]));
             stopPilot=store.watchPilot(campaignId,loaded.context,loaded.session,value=>{
-              if(!current()||invalidated)return;pilot=value;syncButton();
+              if(!current()||invalidated)return;pilot=value;syncButton();refreshVisual();
             },()=>close(P.closed));
           }
           stopGrapple=store.watchGrapple(campaignId,loaded.context,loaded.session,value=>{
@@ -174,8 +198,9 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
         }
         stopEncounter=store.watchEncounter(campaignId,loaded.context,loaded.session,result=>{
           if(!current()||invalidated)return;
-          known=true;board=result;revision=Math.max(revision,result?.revision??0);syncButton();
-          if(!result)return;
+          if(result&&result.revision<revision)return;
+          known=true;board=result;revision=Math.max(revision,result?.revision??0);syncButton();refreshVisual();
+          if(!result){visible.textContent='Esperando el primer estado del DM.';return;}
           const {state}=result;
           const ft=n=>Math.round(n/.3048*10)/10;
           const turns=state.round?'Ronda '+state.round+' · '+(state.turn==='player'?'PJ de prueba':state.turn??'turno no compartido'):'Exploración';
@@ -195,7 +220,7 @@ export async function mountGameRoom({element,store,campaignId,isCurrent=()=>true
             'Esta copia ya no es la más reciente. No se reemplazó el estado compartido.':'No se pudo compartir el estado.';}
           finally{pending=false;syncButton();}
         };
-        refreshShare=syncButton;
+        refreshShare=()=>{syncButton();refreshVisual();};
       }
 
       enter.onclick=async()=>{

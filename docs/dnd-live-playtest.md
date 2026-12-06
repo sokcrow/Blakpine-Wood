@@ -43,3 +43,7 @@ El DM confirma el paso y el motor usa el mismo desplazamiento que **Caminar hast
 El paso resuelve el agarre que se rompe por distancia antes de capturar el resultado. Si falla la publicación, la pestaña del DM conserva el resultado pendiente. Recargar esa misma pestaña y abrir la misma ficha permite confirmar el resultado ya guardado, siempre que coincidan la solicitud, revisión, ficha y estado del motor. No vuelve a ejecutar el paso ni aplica otra revisión. Una posición, ficha o revisión distinta no se publica automáticamente; el recibo no se comparte entre dispositivos ni sustituye el guardado del motor.
 
 La sala carga el catálogo de 105 de `main` y la corrección del borde de alcance para el ensayo; las pruebas locales no certifican todas las dotes ni sustituyen una sala desplegada.
+
+## Marcador en la escena del invitado
+
+El invitado vinculado ve un marcador dorado en el piso y la posición que el DM publicó para el PJ. Se actualiza sólo con el estado confirmado; un paso pendiente de publicar no mueve el marcador. Es una referencia visual, no la ficha local del invitado: no colisiona, no gasta acciones y no altera su partida. Si se retira el vínculo, se sale del mapa o se cierra la sala, se quita el modelo de la escena. El marcador no da control directo del PJ ni sincroniza el resto de miniaturas.

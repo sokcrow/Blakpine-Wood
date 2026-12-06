@@ -133,7 +133,19 @@ return restored;
         "}):window.FHLegacyEngineSession.create({");
       once('window.FHLegacyCombatSession=fhLegacySession;',
         "window.FHLegacyCombatSession=fhLegacySession;\n"+
-        "if(DATA.__multimodeSave?.identity.rulesetId==='dnd')window.FHDndCombatSession=fhLegacySession;");
+        "if(DATA.__multimodeSave?.identity.rulesetId==='dnd')window.FHDndCombatSession=fhLegacySession;\n"+
+        "if(DATA.__multimodeSave?.identity.rulesetId==='dnd'&&DATA.__multimodeSave.identity.saveId.startsWith('sala-')){\n"+
+        " let marker=null;const clear=()=>{if(!marker)return;marker.parent?.remove(marker);marker.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});marker=null;};\n"+
+        " window.FHDndRoomPilotVisual=Object.freeze({\n"+
+        "  render(p){if(!p||!Number.isInteger(p.floor)||p.floor<0||!stories[p.floor]||!Number.isFinite(p.x)||!Number.isFinite(p.z)){clear();return;}\n"+
+        "   if(!marker){marker=new THREE.Group();marker.name='PJ vinculado · referencia de sala';\n"+
+        "    const base=new THREE.Mesh(new THREE.RingGeometry(.46,.56,24),new THREE.MeshBasicMaterial({color:0xffcc56,side:THREE.DoubleSide}));base.rotation.x=-Math.PI/2;base.position.y=.035;marker.add(base);\n"+
+        "    const pawn=new THREE.Mesh(new THREE.CylinderGeometry(.13,.26,.72,12),new THREE.MeshBasicMaterial({color:0xffcc56,transparent:true,opacity:.55,depthWrite:false}));pawn.position.y=.38;marker.add(pawn);\n"+
+        "    const head=new THREE.Mesh(new THREE.SphereGeometry(.16,12,8),new THREE.MeshBasicMaterial({color:0xffcc56,transparent:true,opacity:.7,depthWrite:false}));head.position.y=.86;marker.add(head);\n"+
+        "   }if(marker.parent!==stories[p.floor])stories[p.floor].add(marker);marker.position.set(p.x,0,p.z);\n"+
+        "  },clear,position:()=>marker?.parent?{floor:stories.indexOf(marker.parent),x:marker.position.x,z:marker.position.z}:null\n"+
+        " });\n"+
+        "}");
     }else if(doc.includes('const fhHorror=window.FHShadowAI?.createRuntime({')){
       throw Error('DND_ENGINE_COMBAT_HOOK_MISMATCH');
     }
