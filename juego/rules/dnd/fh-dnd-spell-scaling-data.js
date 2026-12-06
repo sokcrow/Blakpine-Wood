@@ -12,7 +12,7 @@
  const domination={kind:'status',condition:'charmed',saveOnDamage:true,saveOnDamageAdvantage:false};
  const recurringFear={kind:'status',condition:'frightened',repeatSave:true,damageOnFailedRepeat:true};
  const entries={
-  'sleep':{damage:[],hp_pool_scaling:{base:'5d8',perSlot:'2d8'},pool_exclusions:{types:['undead'],immunities:['charmed','unconscious'],magicalSleep:true},on_impact:[{kind:'status',condition:'unconscious',endOnDamage:true}]},
+  'sleep':{damage:[],hp_pool_scaling:{base:'5d8',perSlot:'2d8'},pool_exclusions:{types:['undead'],immunities:['charmed','unconscious'],conditions:['unconscious'],magicalSleep:true},on_impact:[{kind:'status',condition:'unconscious',endOnDamage:true}]},
   'color-spray':{damage:[],hp_pool_scaling:{base:'6d10',perSlot:'2d10'},pool_exclusions:{immunities:['blinded'],conditions:['blinded']},on_impact:[{kind:'status',condition:'blinded',turnExpiry:'end'}]},
   'divine-word':{targeting:{kind:'creature',count:50,excludeSelf:true},save_auto_success_conditions:['deafened'],on_impact:[{kind:'status',hpBands:[{minHp:21,maxHp:30,conditions:['blinded','deafened','stunned'],durationMinutes:60},{minHp:31,maxHp:40,conditions:['blinded','deafened'],durationMinutes:10},{minHp:41,maxHp:50,conditions:['deafened'],durationMinutes:1}]},{kind:'defeat',maxTargetHp:20}]},
   'shield':{},

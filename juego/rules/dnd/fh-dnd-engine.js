@@ -1255,7 +1255,7 @@
    const seen=(actor,a,b)=>!actor.conditions?.includes('blinded')&&!combat.hiddenFrom(state.player,actor.mapParticipant?.instanceId)&&
     (!combat.invisible(state.player)||bestiary.seesInvisible(actor,participants.distance(a,b)))&&practiceMap.canTraverse(a,b,'attack');
    const departed=route.flatMap(step=>motion.departures(state,step.from,step.to,simpleMapStrikes,seen)),done=new Set();
-   if(!state.creatureTurns.playerDisengaged){
+   if(!state.creatureTurns.playerDisengaged&&!globalThis.FHDndSpellEffects?.statusFlag(state.player,'ignoreOpportunityAttacks')){
    for(const item of departed){
     const actor=mapActor(item.id);
     if(done.has(item.id)||!actor?.hp||!state.player.hp||!seen(actor,actor.mapParticipant.position,item.at))continue;

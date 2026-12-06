@@ -424,7 +424,7 @@
   let ending=to,attack=null,walkEnd=null,proneAt=null;
   const weapon=opportunityWeapon(reactor),sentinel=hasFeat(reactor,'sentinel');
   const warCaster=marker==='mapParticipant'&&hasFeat(reactor,'war-caster')&&typeof castOpportunity==='function';
-  if(walking&&(mover[marker].relation||mover[marker].attitude)==='hostile'&&(weapon||warCaster)&&canReact(next,'player')&&
+  if(walking&&!(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.statusFlag(mover,'ignoreOpportunityAttacks')&&(mover[marker].relation||mover[marker].attitude)==='hostile'&&(weapon||warCaster)&&canReact(next,'player')&&
    !reactor.conditions?.includes('blinded')&&!B.invisible(mover)){
    for(const event of reachCrossings(origin,from,to,weapon?.reach??5)){
     if(event.kind==='entry'&&!weapon?.entry||turns.practiceDisengaged&&!(sentinel&&event.kind==='exit')||!canSee(origin,event.position))continue;
@@ -774,7 +774,7 @@
    rider=state.player.mountedOn,active=t?.order[t.at],targetId=mounted?request.targetId:'player';
   if(!t?.active||!options?.confirmed||!canReact(state,request.actorId)||
     (mounted?(!rider||active!==rider.id||t.practiceDisengaged||targetId!=='player'&&targetId!==rider.id):active!=='player')||
-    !mounted&&(t.playerDisengaged||t.mobileProtected?.includes(request.actorId)))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+    !mounted&&(t.playerDisengaged||t.mobileProtected?.includes(request.actorId)||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.statusFlag(state.player,'ignoreOpportunityAttacks')))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   const next=strikeOne(state,{...request,departure:true,targetId},options);
   consumeTurnResource(next,'reactionsUsed',request.actorId);
   return next;
