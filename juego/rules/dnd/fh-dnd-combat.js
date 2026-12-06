@@ -9,10 +9,11 @@
  const traits=typeof module==='object'&&module.exports?require('./fh-dnd-creature-traits.js'):root.FHDndCreatureTraits;
  const arms=typeof module==='object'&&module.exports?require('./fh-dnd-arms.js'):root.FHDndArms;
  const capacities=typeof module==='object'&&module.exports?require('./fh-dnd-capacities.js'):root.FHDndCapacities;
- const api=factory(sheet,rules,traits,arms,capacities);
+ const effects=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):root.FHDndSpellEffects;
+ const api=factory(sheet,rules,traits,arms,capacities,effects);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.FHDndCombat=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(sheet,rules,traits,arms,capacities){
+})(typeof globalThis!=='undefined'?globalThis:this,function(sheet,rules,traits,arms,capacities,effects){
  'use strict';
  const integer=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
  const hasFeat=(actor,id)=>Array.isArray(actor?.features?.feats)&&actor.features.feats.some(feat=>feat?.id===id);
@@ -170,7 +171,7 @@
  const breathesUnderwater=a=>swimsAtWalkSpeed(a)||hasWarlockEffect(a,'water-breathing');
  function movementSpeed(actor){
   if(actor?.shellDefense)return 0;
-  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.tombOfLevistus||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.chainBond?.invested&&actor.chainBond.activeMode===actor.chainBond.medium?Math.max(40,actor.chainBond.nativeFt||0):actor?.speedFt??0)+(actor?.longstride?10:0)+(sheet.bladesongActive(actor)?10:0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)));
+  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.tombOfLevistus||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.chainBond?.invested&&actor.chainBond.activeMode===actor.chainBond.medium?Math.max(40,actor.chainBond.nativeFt||0):actor?.speedFt??0)+(actor?.longstride?10:0)+(sheet.bladesongActive(actor)?10:0)-(effects?.speedPenalty(actor)||0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)));
  }
  const invisible=actor=>!!actor?.warlockShroud||!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true;
  const hiddenFrom=(actor,id)=>typeof id==='string'&&Array.isArray(actor?.hiddenFrom?.ids)&&actor.hiddenFrom.ids.includes(id);
@@ -229,7 +230,7 @@
  function breakFade(actor){if(actor?.fadeAway)delete actor.fadeAway;}
  function reactionAvailable(s,id,{now,exploration=false}={}){
   const t=s?.creatureTurns,a=id==='player'?s?.player:s?.actors?.[id];
-  if(!a?.hp||a.shellDefense||a.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
+  if(!a?.hp||effects?.has(a,'no-reactions')||a.shellDefense||a.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
    hasWarlockEffect(a,'slow')||hasWarlockEffect(a,'confusion'))return false;
   return t?!!t.active&&t.order.includes(id)&&!t.reactionsUsed?.includes(id)&&!t.surprised?.includes(id):
    exploration&&Number.isFinite(now)&&!(Number.isFinite(a.reactionUntil)&&now+1e-8<a.reactionUntil);
@@ -274,8 +275,8 @@
   sourceSeen=target?.attackAttackerSeen===true,distanceFt=target?.attackDistance}={}){
   const prone=target?.conditions?.includes('prone')===true;
   const blindSense=hasStyle(actor,'blind-fighting')&&Number.isFinite(distanceFt)&&distanceFt<=10+1e-8;
-  return {advantage:target?.conditions?.includes('paralyzed')===true||actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||target?.attackMountedAdvantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen)&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
-   disadvantage:disadvantage===true||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense||actor?.conditions?.includes('blinded')===true&&!blindSense||actor?.dragonFear&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!ignoresNearRangePenalty(actor)||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
+  return {advantage:effects?.has(target,'next-attack-advantage')||target?.conditions?.includes('paralyzed')===true||actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||target?.attackMountedAdvantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen)&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
+   disadvantage:disadvantage===true||effects?.undeadDisadvantage(actor,target)||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense||actor?.conditions?.includes('blinded')===true&&!blindSense||actor?.dragonFear&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!ignoresNearRangePenalty(actor)||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;
@@ -339,7 +340,9 @@
  function rollAttack(actor,target,{random=Math.random,ability,chooseElven,chooseLuck,allyFortune,...flags}={}){
   const resolved=attackRollFlags(actor,target,flags),count=attackRollCount(actor,resolved,ability);
   const r=rollHitDice(count,resolved.advantage,sides=>rollDie(sides,random),chooseElven);
-  return ownFortune(actor,allyFortune?.(r,resolved.advantage)||r,{advantage:resolved.advantage,choose:chooseLuck,random});
+  const result=ownFortune(actor,allyFortune?.(r,resolved.advantage)||r,{advantage:resolved.advantage,choose:chooseLuck,random});
+  if(effects?.consumeAttack(target))result.guided=true;
+  return result;
  }
  function activeMeleeWeapon(actor){
   const w=actor?.attacks?.find(a=>a.id===actor.activeAttackId);

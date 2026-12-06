@@ -669,6 +669,7 @@
     if(result.savageUsed)t.savageUsed=[...(t.savageUsed||[]),'player'];
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
+   if(mapActor(id))globalThis.FHDndSpellEffects?.consumeAttack(state.actors[id]);
    combat.breakFade(state.player);combat.reveal(state.player,{ranged:sheet.rangedAttack(usedWeapon)||isThrow,hit:result.hit,targetId:id});combat.breakSpellVeil(state.player);combat.syncSpellVeil(state,readMinute());
    if(isThrow)arms.removeThrown(state,usedWeapon,target);
    if(poison)recordPoison(id,poison);
@@ -925,6 +926,7 @@
   function syncCurses(next,now){
    const M=globalThis.FHDndSpellActions;
    let expired=combat.expireTomb(next.player,now);
+   if(globalThis.FHDndSpellEffects?.expire(next,{now}))expired=true;
    if(sheet.rechargeRepulsionShield(next.player,now,sides=>combat.rollDie(sides,random)))expired=true;
    for(const a of Object.values(next.actors))if(combat.expireTomb(a,now))expired=true;
    const helped=M?.syncHexblade(next,now,{
@@ -1187,6 +1189,7 @@
     actor?.mapParticipant?.position&&teleportWorld?.canSee(actor.mapParticipant.position,player())===true;
   }
   function expireReactiveFeats(){
+   if(globalThis.FHDndSpellEffects?.expire(state,{now:readMinute()})){state.revision++;try{save();}catch{}}
    const p=state.player;if(!p.fadeAway&&!p.phlegethos&&!p.bountifulLock)return;
    if(combat.expireTimed(p,{now:readMinute(),hasTurns:!!state.creatureTurns})){
     state.revision++;try{save();}catch{}
@@ -3587,12 +3590,16 @@
      a.mapParticipant.position=to;e.pushedFt=feet;
     }
    }
-   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));try{const spell=globalThis.FHDndSpellActions?.attackRange(next.player,next.lastSpell?.spellId);
+   stopEncounter=globalThis.FHDndEncounterUI?.mount({host:sidebar,document:doc,read:()=>state,write:next=>{const old=JSON.parse(JSON.stringify(state));let undoSpellMove=null;try{const spell=globalThis.FHDndSpellActions?.attackRange(next.player,next.lastSpell?.spellId);
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
     const cast=old.lastSpell?.id!==next.lastSpell?.id;
-    if(cast){motion?.resetStraight(next);repelFromEldritchBlast(next);}combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());Object.assign(state,next);save();
-    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext,
-    spellWorld:teleportWorld?{...teleportWorld,playerPosition:player}:null,
+    if(cast){const move=next.lastSpell?.moves?.find(m=>m.id==='player');if(move)undoSpellMove=teleportWorld.move(move.to);motion?.resetStraight(next);repelFromEldritchBlast(next);}combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());Object.assign(state,next);save();
+    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){undoSpellMove?.();Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext,
+    spellWorld:teleportWorld?{...teleportWorld,playerPosition:player,canMove:(from,to,id,next)=>{
+     if(!practiceMap?.canTraverse(from,to,'forced')||!teleportWorld.canOccupy(to)||isPracticePositionOccupied(to))return false;
+     if(id!=='player'&&participants.distance(to,player())<2)return false;
+     return !Object.entries(next.actors).some(([other,a])=>other!==id&&a.hp>0&&a.mapParticipant&&participants.distance(to,a.mapParticipant.position)<2);
+    }}:null,
     pickSpellArea:teleportWorld&&globalThis.FHDndSpellPicker?(request,confirm)=>{
      closeFeyPicker?.();closeFeyPicker=globalThis.FHDndSpellPicker.open({document:doc,world:{...teleportWorld,playerPosition:player},read:()=>state,request,confirm,closeMenu:()=>globalThis.FHPlayerMenu?.close?.(false)});
     }:null})||(()=>{});

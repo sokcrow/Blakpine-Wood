@@ -116,6 +116,7 @@
   if(guard){rollFlags.disadvantage=true;consumeTurnResource(state,'reactionsUsed','player');}
   if(target.martialDistracted&&request.actorId!=='player'){rollFlags.advantage=true;delete target.martialDistracted;}
   const raw=B.rollAttack(source,target,{...rollFlags,allyFortune:(r,adv)=>allyFortune?.(state,request.actorId,r,adv,'ataque de aliado')||r});
+  if(raw.guided)rollFlags.advantage=true;
   if(guard)raw.fightingGuard='protection';
   const first=request.targetId==='player'?B.incomingFortune(target,raw,{choose:chooseLuck,random}):raw;
   const extra=(target.evasiveAC||request.context?.evasiveAC||0)+(target.martialBait?.ac||0);
@@ -547,6 +548,8 @@
    for(const id of order){const actor=actorAt(next,id);if(actor.features?.feats?.some(f=>f.id==='second-chance')&&C)actor.features=C.recover(actor,'initiative').features;}
   }
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
+  const spellEffects=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
+  spellEffects?.expire(next,{actorId:id,phase:request.phase,round:t.round});
   if(request.phase==='start'){delete t.eldritchSmiteUsed;delete next.lastWarlockTurn;const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;delete result.actor.defensiveFlourish;delete result.actor.agileParry;delete result.actor.reactionUntil;if(result.actor.warlockEffects?.shield)delete result.actor.warlockEffects.shield;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    if(t.spellTimings?.[id])delete t.spellTimings[id];
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);

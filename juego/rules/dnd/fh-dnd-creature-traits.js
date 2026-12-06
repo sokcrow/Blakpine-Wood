@@ -8,7 +8,7 @@
  function get(actor,id){return entries(actor).find(t=>t.id===id)||null;}
  function actionKind(actor,id){return own(own(D.actionKinds,actor?.bestiaryId)||{},id)||'other';}
  function status(id){return automatic.has(id)?'supported':embedded.has(id)?'included':'manual';}
- function valid(actor){const web=actor?.webRestraint;
+ function valid(actor){const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;if(E&&!E.valid(actor?.spellEffects))return false;const web=actor?.webRestraint;
   if(web!==undefined&&(!web||typeof web!=='object'||Array.isArray(web)||typeof web.sourceId!=='string'||!web.sourceId||web.sourceId.length>80))return false;
   if(actor?.webSpent!==undefined&&(actor.bestiaryId!=='giant-spider'||typeof actor.webSpent!=='boolean'))return false;
   const d=actor?.abolethDisease;if(d!==undefined&&(!d||d.version!==1||!Number.isFinite(d.elapsedSeconds)||d.elapsedSeconds<0||d.elapsedSeconds>31536000||!Number.isFinite(d.drySeconds)||d.drySeconds<0||d.drySeconds>=600||typeof d.active!=='boolean'||d.active!==(d.elapsedSeconds>=60)))return false;const env=actor?.creatureEnvironment;if(env!==undefined&&(!env||typeof env.underwater!=='boolean'))return false;const e=actor?.mucousCloud;if(e!==undefined&&(!e||typeof e!=='object'||Array.isArray(e)||e.version!==1||e.breathing!=='water-only'||!Number.isFinite(e.remainingSeconds)||e.remainingSeconds<=0||e.remainingSeconds>14400))return false;
@@ -26,7 +26,7 @@
  function remaining(actor,id){const t=get(actor,id);if(!t)return 0;return (id==='relentless'?1:t.usage?.type==='per day'?t.usage.times:0)-(actor.creatureTraitState?.used?.[id]||0);}
  function use(actor,id){if(remaining(actor,id)<=0)throw Error('DND_TRAIT_EMPTY');runtime(actor).used[id]=(runtime(actor).used[id]||0)+1;}
  function diseaseImmune(actor){return actor?.classId==='paladin'&&actor.level>=3||actor?.classId==='monk'&&actor.level>=10;}
- function mayHeal(actor){return !(actor.abolethDisease?.active&&!actor.creatureEnvironment?.underwater)&&!get(actor,'swarm')&&!actor.creatureTraitState?.dead;}
+ function mayHeal(actor){if(actor.spellEffects?.some(e=>e.kind==='no-healing'))return false;return !(actor.abolethDisease?.active&&!actor.creatureEnvironment?.underwater)&&!get(actor,'swarm')&&!actor.creatureTraitState?.dead;}
  function acceptsSpell(actor,level,accept=false){const t=get(actor,'limited-magic-immunity');return !t||level>t.rule.spellLevel||accept===true;}
  function magicAttack(actor){return ['magic-weapons','angelic-weapons','hellish-weapons'].some(id=>get(actor,id));}
  function saveFlags(actor,{magical=false,sunlight=false}={}){return {advantage:magical&&!!(get(actor,'magic-resistance')||get(actor,'limited-magic-immunity')),disadvantage:sunlight&&!!get(actor,'sunlight-weakness')};}

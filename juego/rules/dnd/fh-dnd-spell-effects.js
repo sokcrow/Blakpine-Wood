@@ -1,0 +1,43 @@
+/* Efectos temporales serializables. La fase se refiere al turno del lanzador. */
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.FHDndSpellEffects=api;})(globalThis,function(){
+ 'use strict';const kinds=['speed-reduction','no-healing','no-reactions','next-attack-advantage','undead-disadvantage'];
+ const entries=a=>Array.isArray(a?.spellEffects)?a.spellEffects:[];
+ const has=(a,kind)=>entries(a).some(e=>e.kind===kind);
+ function apply(state,targetId,{kind,spellId,owner,actionId,now,phase='start',amount=0}){
+  const target=targetId==='player'?state.player:state.actors[targetId],t=state.creatureTurns;
+  if(!target||!kinds.includes(kind)||!Number.isFinite(now)||!['start','end'].includes(phase))throw Error('DND_SPELL_EFFECT');
+  const at=t?.order.indexOf(owner),untilRound=t&&at>=0?t.round+(at<=t.at?1:0):null;
+  // No se acumulan varias copias del mismo conjuro sobre una criatura.
+  target.spellEffects=[...entries(target).filter(e=>e.spellId!==spellId||e.kind!==kind),{version:1,kind,spellId,owner,actionId,expires:now+.1,phase,untilRound,amount}];
+ }
+ function consumeAttack(target){const old=entries(target);if(!old.some(e=>e.kind==='next-attack-advantage'))return false;target.spellEffects=old.filter(e=>e.kind!=='next-attack-advantage');if(!target.spellEffects.length)delete target.spellEffects;return true;}
+ function expire(state,{now=null,actorId=null,phase=null,round=null}={}){
+  let changed=false;
+  for(const a of [state.player,...Object.values(state.actors)]){
+   const old=entries(a);if(!old.length)continue;
+   const next=old.filter(e=>{
+    if(e.owner!=='player'&&!Object.hasOwn(state.actors,e.owner))return false;
+    if(Number.isFinite(now)&&(!state.creatureTurns||e.untilRound===null)&&now+1e-8>=e.expires)return false;
+    return !(actorId===e.owner&&phase===e.phase&&(e.untilRound===null||Number.isFinite(round)&&round>=e.untilRound));
+   });
+   if(next.length!==old.length){changed=true;if(next.length)a.spellEffects=next;else delete a.spellEffects;}
+  }
+  return changed;
+ }
+ function valid(value){return value===undefined||Array.isArray(value)&&value.length<=100&&value.every(e=>e&&e.version===1&&kinds.includes(e.kind)&&typeof e.owner==='string'&&typeof e.spellId==='string'&&typeof e.actionId==='string'&&Number.isFinite(e.expires)&&['start','end'].includes(e.phase)&&(e.untilRound===null||Number.isSafeInteger(e.untilRound)&&e.untilRound>=1)&&Number.isFinite(e.amount)&&e.amount>=0&&e.amount<=100);}
+ function undeadDisadvantage(actor,target){const id=target?.mapParticipant?.instanceId||(target?.classId?'player':null);return actor?.creatureType==='undead'&&entries(actor).some(e=>e.kind==='undead-disadvantage'&&e.owner===id);}
+ const speedPenalty=a=>Math.max(0,...entries(a).filter(e=>e.kind==='speed-reduction').map(e=>e.amount));
+ function push(state,id,origin,feet,world){
+  const from=id==='player'?world.playerPosition():state.actors[id]?.mapParticipant?.position;
+  if(!from||!origin||origin.floor!==from.floor||typeof world.canMove!=='function')return null;
+  const dx=from.x-origin.x,dz=from.z-origin.z,d=Math.hypot(dx,dz);if(d<1e-7)return null;
+  for(let distance=feet;distance>=.5;distance-=.5){
+   const to={...from,x:from.x+dx/d*distance*.3048,z:from.z+dz/d*distance*.3048};
+   if(world.canMove(from,to,id,state)!==true)continue;
+   if(id!=='player')state.actors[id].mapParticipant.position=to;
+   return {id,from:{...from},to,feet:distance};
+  }
+  return null;
+ }
+ return Object.freeze({entries,has,apply,expire,consumeAttack,valid,undeadDisadvantage,speedPenalty,push});
+});

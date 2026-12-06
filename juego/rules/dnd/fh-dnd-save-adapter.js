@@ -56,6 +56,7 @@
      exhaustion:old.exhaustion,...(old.healerTreated===true?{healerTreated:true}:{}),...(old.inspiredByLeader===true?{inspiredByLeader:true}:{}),...(old.webRestraint?{webRestraint:copy(old.webRestraint)}:{}),...(old.abolethDisease?{abolethDisease:copy(old.abolethDisease)}:{}),...(old.creatureEnvironment?{creatureEnvironment:copy(old.creatureEnvironment)}:{}),...(old.mucousCloud?{mucousCloud:copy(old.mucousCloud)}:{}),...(sameGrant&&old.inventory?{inventory:copy(old.inventory),...(character.attacks.some(a=>a.id===old.activeAttackId)?{activeAttackId:old.activeAttackId}:{})}:{})};
     if(sameGrant&&old.inventory&&Array.isArray(old.hands)&&old.hands.length===2)
      next.player.hands=old.hands.map(id=>typeof id==='string'&&character.attacks.some(a=>a.id===id)?id:null);
+    if(Array.isArray(old.spellEffects))next.player.spellEffects=copy(old.spellEffects);
     if(Number.isFinite(old.reactionUntil)&&old.reactionUntil>=0)next.player.reactionUntil=old.reactionUntil;
     for(const [key,feat] of [['fadeAway','fade-away'],['phlegethos','flames-phlegethos'],['bountifulLock','bountiful-luck']]){
     const effect=old[key];

@@ -1,0 +1,46 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),d='../juego/rules/dnd/';
+const B=require(d+'fh-dnd-combat.js'),S=require(d+'fh-dnd-sheet.js'),M=require(d+'fh-dnd-spell-actions.js'),E=require(d+'fh-dnd-spell-effects.js'),K=require(d+'fh-dnd-bestiary.js'),T=require(d+'fh-dnd-creature-traits.js'),D=require(d+'fh-dnd-content-2014.js'),A=require(d+'fh-dnd-save-adapter.js');
+function state(){const s=B.initialState(S.createCharacter({name:'Prueba',classId:'wizard',level:5,abilities:{str:10,dex:10,con:14,int:16,wis:10,cha:10},hp:20,armorClass:12,hitDice:{sides:6,total:5,available:5},attacks:[{id:'staff',name:'Bastón',ability:'str',proficient:true,damageDie:6,damageCount:1,damageType:'bludgeoning',rangeFt:5}],spellcasting:{slots:{1:4,2:3,3:2},recovery:'long-rest',spells:['ray-of-frost','chill-touch','shocking-grasp','guiding-bolt','cure-wounds','thunderwave'].map(id=>({id,ability:'int',dc:14,attackBonus:6}))}}));s.actors.foe=K.instantiate('ogre');s.actors.foe.hp=s.actors.foe.maxHp=100;return s;}
+function cast(s,id,extra={},options={}){return M.cast(s,{id:'cast-'+s.revision,revision:s.revision,actorId:'player',spellId:id,targets:['foe'],now:10,slotLevel:D.spells[id].level,components:{verbal:true,somatic:true,material:true},targetConfirmed:true,...extra},{random:()=>.8,...options});}
+test('Rayo de escarcha: impacto reduce velocidad, fallo no y copias no acumulan',()=>{
+ const s=state(),n=cast(s,'ray-of-frost');a.equal(B.movementSpeed(n.actors.foe),30);a.equal(B.movementSpeed(s.actors.foe),40);
+ const two=cast(n,'ray-of-frost');a.equal(B.movementSpeed(two.actors.foe),30);a.equal(two.actors.foe.spellEffects.length,1);
+ const miss=cast(s,'ray-of-frost',{}, {random:()=>0});a.equal(B.movementSpeed(miss.actors.foe),40);
+ E.expire(two,{now:10.1});a.equal(B.movementSpeed(two.actors.foe),40);
+});
+test('Toque helado impide curación, conjuros, absorción y regeneración; termina con el reloj',()=>{
+ const n=cast(state(),'chill-touch');a.equal(T.mayHeal(n.actors.foe),false);const hp=n.actors.foe.hp;
+ const healed=cast(n,'cure-wounds');a.equal(healed.actors.foe.hp,hp);a.equal(healed.lastSpell.events[0].healing,0);
+ E.expire(n,{now:10.1});a.equal(T.mayHeal(n.actors.foe),true);
+});
+test('Toque helado: los muertos vivientes atacan al lanzador con desventaja',()=>{
+ const s=state();s.actors.foe.creatureType='undead';const n=cast(s,'chill-touch');
+ a.equal(B.attackRollFlags(n.actors.foe,n.player).disadvantage,true);a.equal(B.attackRollFlags(n.actors.foe,K.instantiate('goblin')).disadvantage,false);
+});
+test('Agarre electrizante bloquea reacciones hasta el siguiente inicio del lanzador',()=>{
+ const n=cast(state(),'shocking-grasp');a.equal(B.reactionAvailable(n,'foe',{now:10,exploration:true}),false);
+ E.expire(n,{now:10.1});a.equal(B.reactionAvailable(n,'foe',{now:10.1,exploration:true}),true);
+});
+test('Rayo guía da ventaja al siguiente ataque, incluso si falla; no dura dos ataques',()=>{
+ const n=cast(state(),'guiding-bolt');a.equal(B.attackRollFlags(n.player,n.actors.foe).advantage,true);let calls=0;
+ const r=B.rollAttack(n.player,n.actors.foe,{random:()=>{calls++;return 0;}});a.equal(r.roll,1);a.equal(calls,2);a.equal(r.guided,true);a.equal(B.attackRollFlags(n.player,n.actors.foe).advantage,false);
+});
+test('duración por fase del lanzador y guardado/carga, sin quitar estados ajenos',()=>{
+ const s=state();s.creatureTurns={version:1,order:['player','foe'],at:0,round:1,active:true};
+ const n=cast(s,'ray-of-frost');n.actors.foe.conditions=['poisoned'];
+ a.equal(E.expire(n,{actorId:'foe',phase:'start',round:2}),false);a.equal(E.expire(n,{actorId:'player',phase:'end',round:1}),false);a.equal(E.expire(n,{now:1000}),false);
+ const loaded=A.migrate(JSON.parse(JSON.stringify(n)),n.player);a.equal(B.movementSpeed(loaded.actors.foe),30);
+ a.equal(E.expire(loaded,{actorId:'player',phase:'start',round:2}),true);a.equal(B.movementSpeed(loaded.actors.foe),40);a.deepEqual(loaded.actors.foe.conditions,['poisoned']);
+});
+test('efectos del jugador se conservan al reconstruir su ficha y datos malformados se rechazan',()=>{
+ const s=state();E.apply(s,'player',{kind:'speed-reduction',amount:10,spellId:'ray-of-frost',owner:'foe',actionId:'a',now:10});
+ a.deepEqual(A.migrate(JSON.parse(JSON.stringify(s)),state().player).player.spellEffects,s.player.spellEffects);
+ s.player.spellEffects[0].expires=null;a.equal(B.validState(s),false);
+});
+test('Onda atronadora: empuje cambia posiciones sin atravesar obstáculos ni repetir acción',()=>{
+ const s=state();s.actors.foe.mapParticipant={version:1,position:{floor:0,x:3,z:0},relation:'hostile',instanceId:'foe'};
+ const world={playerPosition:()=>({floor:0,x:0,z:0}),point:p=>p?{x:p.x,y:0,z:p.z}:null,canSee:()=>true,canAffect:()=>true,canMove:(from,to)=>to.x<=5};
+ const n=cast(s,'thunderwave',{spatial:{point:{floor:0,x:10,z:0}}},{world,random:()=>0});a.ok(n.actors.foe.mapParticipant.position.x>3);a.ok(n.actors.foe.mapParticipant.position.x<=5);a.equal(n.lastSpell.moves.length,1);a.equal(s.actors.foe.mapParticipant.position.x,3);
+ a.throws(()=>M.cast(n,{id:n.lastSpell.id,revision:n.revision,actorId:'player',spellId:'thunderwave'}),/STALE/);
+});
