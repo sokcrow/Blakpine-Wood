@@ -239,3 +239,32 @@ test('creación consecutiva de humano variante: dote inicial, tiradas definitiva
  assert.equal(p.maxHp,R.playerHitDice({classId:'fighter',level:5,constitution:p.abilities.con,method:'rolled',rolls:[6,8,4,7],extraPerLevel:2}).hp);
  const source=require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../juego/assets/fh-dnd-guided-creator.js'),'utf8'),root={};new Function('globalThis',source)(root);const next=root.FHDndGuidedCreator.nextCreationLevel;assert.deepEqual([1,2,3,4,5].map(level=>next({level},5)),[2,3,4,5,null]);
 });
+
+
+test('PG: dos resultados elegibles y tercero obligatorio para cada dado de clase',()=>{
+ for(const sides of [6,8,10,12]){
+  let a=R.rollHpAttempt(sides,undefined,()=>0);
+  a=R.rollHpAttempt(sides,a,()=>0.999);
+  assert.equal(R.hpAttemptValue(a,sides),1);
+  a=R.chooseHpAttempt(sides,a,1);assert.equal(R.hpAttemptValue(a,sides),sides);
+  a=R.rollHpAttempt(sides,a,()=>0.25);assert.equal(a.selected,2);
+  assert.throws(()=>R.chooseHpAttempt(sides,a,0),/DND_HP_ROLLS_INVALID/);
+  assert.throws(()=>R.rollHpAttempt(sides,a),/DND_HP_ROLLS_INVALID/);
+ }
+ const opts={classId:'barbarian',level:2,constitution:18,method:'rolled',rolls:[8],attempts:{0:{rolls:[1,8],selected:1}}};
+ assert.deepEqual(R.playerHitDice(opts).gains,[16,12]);
+ assert.throws(()=>R.playerHitDice({...opts,attempts:{0:{rolls:[1,8,3],selected:1}}}),/DND_HP_ROLLS_INVALID/);
+ assert.throws(()=>R.playerHitDice({...opts,rolls:[1]}),/DND_HP_ROLLS_INVALID/);
+ assert.equal(R.armorClass({mode:'barbarian',dexterity:16,constitution:18}).value,17);
+ assert.equal(R.armorClass({mode:'barbarian',dexterity:16,constitution:18,shield:true}).value,19);
+});
+test('PG: ascensos bloquean historial anterior y conservan tiradas heredadas',()=>{
+ const b=input('barbarian',1);b.progression.hpMethod='rolled';b.progression.hpAttempts={};
+ const first=M.create(b,T).character;
+ const n=structuredClone(first.features.creation.input);n.progression.level=2;n.progression.hpRolls=[8];n.progression.hpAttempts={0:{rolls:[1,8],selected:1}};
+ const second=P.advance(first,n,T);assert.equal(second.features.progression.config.hpRolls[0],8);
+ const next=structuredClone(second.features.creation.input);next.progression.level=3;next.progression.subclassId=Sub.options('barbarian',3)[0].id;next.progression.hpRolls.push(7);next.progression.hpAttempts[1]={rolls:[7],selected:0};
+ const altered=structuredClone(next);altered.progression.hpAttempts[0].rolls[0]=2;assert.throws(()=>P.advance(second,altered,T),/DND_LEVEL_ROLLS/);
+ const missing=structuredClone(next);delete missing.progression.hpAttempts[1];assert.throws(()=>P.advance(second,missing,T),/DND_LEVEL_ROLLS/);
+ assert.equal(P.advance(second,next,T).level,3);
+});

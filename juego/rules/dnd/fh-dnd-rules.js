@@ -70,10 +70,30 @@
   else fail('DND_AC_MODE_INVALID');
   return {value:ac+(shield?2:0)+bonus,mode,armorId,parts:[...parts,shield?2:0,bonus]};
  }
- function playerHitDice({classId,level,constitution,method='fixed',rolls=[],extraPerLevel=0}={}){
+ function hpAttemptValue(entry,sides){
+  if(!integer(sides,2,100)||!entry||!Array.isArray(entry.rolls)||!integer(entry.rolls.length,1,3)||!entry.rolls.every(n=>integer(n,1,sides))||!integer(entry.selected,0,entry.rolls.length-1)||entry.rolls.length===3&&entry.selected!==2)fail('DND_HP_ROLLS_INVALID');
+  return entry.rolls[entry.selected];
+ }
+ function rollHpAttempt(sides,entry={rolls:[],selected:null},random=Math.random){
+  if(!integer(sides,2,100)||typeof random!=='function')fail('DND_HP_ROLLS_INVALID');
+  if(entry.rolls.length)hpAttemptValue(entry,sides);
+  if(entry.rolls.length>=3)fail('DND_HP_ROLLS_INVALID');
+  const n=random();if(typeof n!=='number'||!Number.isFinite(n)||n<0||n>=1)fail('DND_RANDOM_INVALID');
+  const rolls=[...entry.rolls,1+Math.floor(n*sides)];
+  return {rolls,selected:rolls.length===3?2:entry.selected??0};
+ }
+ function chooseHpAttempt(sides,entry,index){
+  hpAttemptValue(entry,sides);
+  const next={rolls:[...entry.rolls],selected:index};hpAttemptValue(next,sides);return next;
+ }
+ function playerHitDice({classId,level,constitution,method='fixed',rolls=[],attempts=null,extraPerLevel=0}={}){
   const klass=own(classes,classId);if(!klass)fail('DND_CLASS_UNKNOWN');if(!integer(level,1,20)||!integer(extraPerLevel,0,20))fail('DND_HIT_DICE_INVALID');
   const con=modifier(constitution),sides=klass.hitDie;
   if(!['fixed','rolled'].includes(method)||method==='rolled'&&(!Array.isArray(rolls)||rolls.length!==level-1||!rolls.every(n=>integer(n,1,sides))))fail('DND_HP_ROLLS_INVALID');
+  if(attempts!=null){
+   if(method!=='rolled'||typeof attempts!=='object'||Array.isArray(attempts))fail('DND_HP_ROLLS_INVALID');
+   for(const [key,entry] of Object.entries(attempts)){const i=Number(key);if(String(i)!==key||!integer(i,0,level-2)||hpAttemptValue(entry,sides)!==rolls[i])fail('DND_HP_ROLLS_INVALID');}
+  }
   const gains=Array.from({length:level},(_,i)=>Math.max(1,(i===0?sides:method==='fixed'?sides/2+1:rolls[i-1])+con)+extraPerLevel);
   return {sides,total:level,available:level,hp:gains.reduce((a,b)=>a+b,0),gains};
  }
@@ -101,5 +121,5 @@
  });
  const normalize=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
  function term(alias){const key=normalize(alias);return Object.entries(terms).map(([id,value])=>({id,...value})).find(t=>normalize(t.id)===key||t.aliases.some(a=>normalize(a)===key))||null;}
- return freeze({version:'srd-5.2.1',abilities,skillIds,classes,species,backgrounds,armor,monsterDice,terms,term,modifier,proficiency,proficiencyFor,armorClass,playerHitDice,monsterHitDice,abilityBudget,d20Success,d20Chance});
+ return freeze({version:'srd-5.2.1',abilities,skillIds,classes,species,backgrounds,armor,monsterDice,terms,term,modifier,proficiency,proficiencyFor,armorClass,playerHitDice,rollHpAttempt,chooseHpAttempt,hpAttemptValue,monsterHitDice,abilityBudget,d20Success,d20Chance});
 });

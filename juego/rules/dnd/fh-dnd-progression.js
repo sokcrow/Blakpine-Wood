@@ -148,7 +148,7 @@
    p.spellcasting={version:1,edition:'2014',ability:casting.ability,dc:8+R.modifier(scores[casting.ability])+R.proficiency(l),attackBonus:R.modifier(scores[casting.ability])+R.proficiency(l),slots:casting.slots,recovery:casting.pact?'short-or-long-rest':'long-rest',spells:[...new Map(knownSpells.map(s=>[s.id,s])).values()],spellbook:choices.spellbook||[],concentration:null};
   }else if((choices.cantrips||[]).length||(choices.spells||[]).length||(choices.prepared||[]).length||(choices.spellbook||[]).length)fail('DND_CLASS_SPELLS');
   const hpFeat=feats.reduce((n,f)=>n+(f.hpPerLevel||0),0),extra=(p.features.race.hpPerLevel||0)+(p.features.background?.hpPerLevel||0)+hpFeat+(sub?.hpPerLevel||0);
-  const hd=R.playerHitDice({classId:p.classId,level:l,constitution:scores.con,method:config.hpMethod||'fixed',rolls:config.hpRolls||[],extraPerLevel:extra});
+  const hd=R.playerHitDice({classId:p.classId,level:l,constitution:scores.con,method:config.hpMethod||'fixed',rolls:config.hpRolls||[],attempts:config.hpAttempts,extraPerLevel:extra});
   p.level=l;p.abilities=scores;p.maxHp=hd.hp;p.hp=hd.hp;p.hitDice={sides:hd.sides,total:l,available:l};
   const armor=own(R.armor,input.armorId),trained=[...(R.classes[p.classId]?.armor||[]),...(p.features.race.armor||[]),...training(input,l)];
   if(!armor||armor.type!=='none'&&!trained.includes(armor.type)||input.shield&&!trained.includes('shield'))fail('DND_ARMOR_TRAINING');
@@ -187,7 +187,13 @@
    asiLevels(character.classId,level(input)).some(x=>x>character.level)&&
    Object.keys(after.feat.choices||{}).every(k=>['style','maneuver'].includes(k));
   if(!allowed)fail('DND_PROGRESSION_ASI');
- }if(prior.config.hpMethod==='rolled'&&prior.config.hpRolls.some((n,i)=>input.progression.hpRolls?.[i]!==n))fail('DND_LEVEL_ROLLS');const original=character.features.creation.input;
+ }if(prior.config.hpMethod==='rolled'&&prior.config.hpRolls.some((n,i)=>input.progression.hpRolls?.[i]!==n))fail('DND_LEVEL_ROLLS');
+  const priorAttempts=prior.config.hpAttempts||{},nextAttempts=input.progression.hpAttempts;
+  for(const [i,entry] of Object.entries(priorAttempts))if(JSON.stringify(entry)!==JSON.stringify(nextAttempts?.[i]))fail('DND_LEVEL_ROLLS');
+  if(prior.config.hpMethod==='rolled'&&(prior.config.hpAttempts!=null||nextAttempts!=null)){
+   for(let i=character.level-1;i<level(input)-1;i++)if(!nextAttempts?.[i])fail('DND_LEVEL_ROLLS');
+  }
+  const original=character.features.creation.input;
  const equipment=['armorId','shield','defenseMode'];
  const defenseChanged=equipment.some(k=>input[k]!==original[k]);
  const owns=id=>character.inventory?.items?.some(item=>item.id===id&&item.quantity>0);
