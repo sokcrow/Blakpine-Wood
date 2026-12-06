@@ -48,6 +48,7 @@
  }
  const resistance=(actor,type)=>Object.values(actor?.warlockEffects||{}).some(e=>e.resistances?.includes(type));
  const saveAdvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.saveAdvantage?.includes(ability));
+ const statusFlag=(actor,flag)=>Object.values(actor?.warlockEffects||{}).some(e=>e[flag]===true);
  const speedPenalty=a=>Math.max(0,...entries(a).filter(e=>e.kind==='speed-reduction').map(e=>e.amount));
  function push(state,id,origin,feet,world){
   const from=id==='player'?world.playerPosition():state.actors[id]?.mapParticipant?.position;
@@ -61,5 +62,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,saveAdvantage,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,saveAdvantage,statusFlag,valid,undeadDisadvantage,speedPenalty,push});
 });

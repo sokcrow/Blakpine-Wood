@@ -94,6 +94,7 @@
   const count=scalar(spell.projectiles?.count??1,context);if(!integer(count,1,100))fail('DND_SPELL_PROJECTILES');
   const damage=(spell.projectiles?.damage||spell.damage||[]).map(part=>damagePart(part,context));
   const healingFormula=spell.healing_scaling?scaledFormula(spell.healing_scaling,context):threshold(spell.heal_at_slot_level,level);let healing=null;if(healingFormula!==null){try{healing={known:true,formula:healingFormula,...parseDice(healingFormula,mod)};}catch{healing={known:false};}}
+  const temporaryHp=spell.temporary_hp_scaling?parseDice(scaledFormula(spell.temporary_hp_scaling,context),mod):null;
   let area=null;
   if(spell.area_of_effect){const def=spell.area_of_effect;area={shape:def.type,sizeFt:scalar(def.size_scaling??def.size,context),widthFt:scalar(def.width??(def.type==='line'?5:def.size),context),heightFt:scalar(def.height??(['line','cube'].includes(def.type)?(def.type==='line'?5:def.size):null),context),anchor:spell.area_anchor??'origin'};
    for(const m of areaModifiers){if(!Number.isFinite(m.feet)||!['sizeFt','widthFt','heightFt'].includes(m.dimension))fail('DND_SPELL_AREA_MODIFIER');area[m.dimension]=(area[m.dimension]||0)+m.feet;}
@@ -101,7 +102,7 @@
   const targeting={kind:spell.targeting?.kind??(area?'area':String(spell.range).trim()==='Self'?'self':'creature'),max:scalar(spell.targeting?.count??(area?501:spell.projectiles?count:1),context),...(spell.targeting||{})};
   delete targeting.count;
   if(metamagic==='twinned')targeting.max=2;
-  return {spellId:spell.id,slotLevel:level,characterLevel,modifier:mod,damage,healing,duration:duration(spell,level,metamagic),range:range(spell,actor,{metamagic,rangeModifiers}),area,targeting,attackType:spell.attack_type||null,effects:spell.on_impact||[],
+  return {spellId:spell.id,slotLevel:level,characterLevel,modifier:mod,damage,healing,temporaryHp,duration:duration(spell,level,metamagic),range:range(spell,actor,{metamagic,rangeModifiers}),area,targeting,attackType:spell.attack_type||null,effects:spell.on_impact||[],
    projectiles:{count,individual:!!spell.projectiles,sharedDamageRoll:spell.projectiles?.sharedDamageRoll===true,blockedBy:spell.projectiles?.blockedBy||[]},
    damageTotal:damage.every(p=>p.known)?{min:damage.reduce((n,p)=>n+damageBounds(p).min,0)*count,max:damage.reduce((n,p)=>n+damageBounds(p).max,0)*count}:null};
  }

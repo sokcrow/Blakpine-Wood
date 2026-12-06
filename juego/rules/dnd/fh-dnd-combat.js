@@ -277,8 +277,10 @@
   sourceSeen=target?.attackAttackerSeen===true,distanceFt=target?.attackDistance,attackKind='weapon'}={}){
   const prone=target?.conditions?.includes('prone')===true;
   const blindSense=hasStyle(actor,'blind-fighting')&&Number.isFinite(distanceFt)&&distanceFt<=10+1e-8;
+  const D=typeof module==='object'&&module.exports?require('./fh-dnd-content-2014.js'):globalThis.FHDndContent2014,senses=D?.monsters?.[actor?.bestiaryId]?.senses;
+  const ignoresVisual=blindSense||Number.isFinite(distanceFt)&&['blindsight','truesight'].some(key=>{const range=Number(String(senses?.[key]||'').match(/^(\\d+) ft/)?.[1]);return range>0&&distanceFt<=range+1e-8;});
   return {advantage:effects?.has(target,'next-attack-advantage')||target?.conditions?.some(c=>['paralyzed','blinded','stunned','unconscious','petrified'].includes(c))===true||actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||target?.attackMountedAdvantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen)&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
-   disadvantage:disadvantage===true||effects?.attackDisadvantage(actor,attackKind)||effects?.undeadDisadvantage(actor,target)||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense||actor?.conditions?.includes('blinded')===true&&!blindSense||actor?.dragonFear&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!ignoresNearRangePenalty(actor)||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
+   disadvantage:disadvantage===true||effects?.statusFlag(target,'visualDisadvantage')&&!ignoresVisual||effects?.attackDisadvantage(actor,attackKind)||effects?.undeadDisadvantage(actor,target)||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense||actor?.conditions?.includes('blinded')===true&&!blindSense||actor?.dragonFear&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!ignoresNearRangePenalty(actor)||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;
@@ -488,7 +490,7 @@
  function spendHitDie(target,{random=Math.random,dwarvenFortitude=false,maximizeHealingDice=false}={}){
   if(!sheet.valid(target)||target.classId==='unassigned'||target.hp===0||target.hp===target.maxHp||!target.hitDice.available||traits?.mayHeal(target)===false)
    throw Error('DND_HIT_DIE_UNAVAILABLE');
-  const roll=maximizeHealingDice===true?target.hitDice.sides:rollDie(target.hitDice.sides,random),mod=rules.modifier(target.abilities.con);
+  const roll=maximizeHealingDice===true||effects?.statusFlag(target,'maximizeHealing')?target.hitDice.sides:rollDie(target.hitDice.sides,random),mod=rules.modifier(target.abilities.con);
   const minimum=Math.max(dwarvenFortitude&&hasFeat(target,'dwarven-fortitude')?1:0,hasFeat(target,'durable')?Math.max(2,2*mod):0);
   const total=Math.max(minimum,roll+mod),healed=Math.min(total,target.maxHp-target.hp);
   const player={...target,hp:target.hp+healed,hitDice:{...target.hitDice,available:target.hitDice.available-1}};
@@ -511,7 +513,7 @@
   });
   let amount=raw;const f=target.features||{},armorId=f.creation?.input?.armorId;
   if(attack===true&&!spell&&!magical&&['bludgeoning','piercing','slashing'].includes(type)&&f.feats?.some(x=>x.id==='heavy-armor-master')&&rules.armor[armorId]?.type==='heavy')amount=Math.max(0,amount-3);
-  if((target.immunities||[]).includes(type)||conditional(target.conditionalDefenses?.immunities||[]))return 0;
+  if(effects?.statusFlag(target,'allDamageImmunity')||(target.immunities||[]).includes(type)||conditional(target.conditionalDefenses?.immunities||[]))return 0;
   if(!ignoreResistance&&(allResistance||effects?.resistance(target,type)||attack&&!spell&&effects?.has(target,'weapon-resistance')&&['bludgeoning','piercing','slashing'].includes(type)||type==='fire'&&submerged(target)||trap&&hasFeat(target,'dungeon-delver')||[...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
   if((target.vulnerabilities||[]).includes(type)||type==='fire'&&target.tombOfLevistus)amount*=2;return amount;
  }
@@ -519,7 +521,7 @@
   if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||!integer(bonusModifier,0,10)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
   if(['str','dex'].includes(ability)&&target.conditions?.some(c=>['paralyzed','stunned','unconscious','petrified'].includes(c)))
    return {dice:[],roll:null,bonus:0,dc,success:false,automatic:true};
-  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||effects?.saveAdvantage(target,ability)||!!target.shellDefense&&['str','con'].includes(ability)||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||!!target.shellDefense&&ability==='dex'||flags.disadvantage||ability==='dex'&&sheet.restrained(target)||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
+  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||preventsPoisoned&&effects?.statusFlag(target,'poisonSaveAdvantage')||effects?.saveAdvantage(target,ability)||!!target.shellDefense&&['str','con'].includes(ability)||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||!!target.shellDefense&&ability==='dex'||flags.disadvantage||ability==='dex'&&sheet.restrained(target)||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
   const raw={dice,roll:selectedD20(dice,adv)};
   const fortune=ownFortune(target,allyFortune?.(raw,adv)||raw,{advantage:adv,choose:chooseLuck,random,kind:'salvación'});
   const roll=fortune.roll,bane=attackPenalty(target,sides=>rollDie(sides,random)),spellPenalty=effects?.consumeSavePenalty(target,sides=>rollDie(sides,random))||0,
