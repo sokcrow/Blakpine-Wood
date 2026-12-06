@@ -111,6 +111,7 @@
     if(p.damage.length&&p.damageTotal){parts.push(ST.damage+': '+range(p.damageTotal));if(p.projectiles.individual)parts.push(ST.perProjectile+': '+range({min:p.damage.reduce((n,d)=>n+d.min,0),max:p.damage.reduce((n,d)=>n+d.max,0)}));}
     if(p.healing?.known)parts.push(ST.healing+': '+range(p.healing));
     if(p.temporaryHp)parts.push(ST.temporaryHp+': '+range(p.temporaryHp));
+    if(p.maxHpBoost)parts.push(ST.maxHpBoost+': +'+p.maxHpBoost);
     const added=P.increase(state.player,p.spellId,{slotLevel:p.slotLevel,ability:selectGrant().ability,metamagic:metaPick.value||null});if(added)parts.push(ST.increase(added.min,added.max));
     if(p.duration.permanent)parts.push(ST.permanent);else if(p.duration.minutes>0)parts.push(ST.duration(p.duration.minutes));
     if(!p.area&&!p.projectiles.individual)parts.push(ST.targetLimit(p.targeting.max));
@@ -197,7 +198,7 @@
     }
     const isRitual=picked.ritualOnly===true||!isInitiate&&ritual.checked;
     const reaction=/^1 reaction/i.test(spell.casting_time);
-    const adjudicate=(isInitiate&&!M.automatic(spellId)&&spellId!=='thorn-whip')||isRitual||reaction;
+    const adjudicate=(isInitiate&&!M.automatic(spellId)&&spellId!=='thorn-whip')||isRitual&&!spell.automatic_ritual||reaction;
     if(isRitual&&s.creatureTurns){notice('Sal de Rondas y confirma que puedes concentrarte durante el ritual.');return;}
     if(adjudicate&&(!components.checked||!confirm.checked)){notice('Confirma primero los componentes y el objetivo del conjuro.');return;}
     if(adjudicate&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
@@ -213,7 +214,7 @@
      targetConfirmed:confirm.checked,...(!auraField.hidden&&aura.checked?{ignite:true,now:readMinute()}:{}),...(mapAttack?{mapAttack}:{}),
      ...(spellId==='thorn-whip'?{whipAttack:true}:{}),...(dm?{traitDecisions:{[spellTarget]:{acceptSpell:acceptSpell.checked}},environment:{sunlight:sunlight.checked}}:{}),
      ...(adjudicate?{manual:true,triggerConfirmed:reaction,outcomes:[{targetId:spellTarget}]}:{})},
-     {dm:dm||adjudicate,world:spellWorld,chooseTemporaryHp:({current,amount})=>doc.defaultView?.confirm?.(ST.replaceTemporaryHp(current,amount))===true,chooseEmpowered:info=>maybeRepeat(info),chooseSeeking:info=>maybeRepeat(info)[0],chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,playerPosition:readPlayerPosition(),chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
+     {dm:dm||adjudicate,world:spellWorld,chooseStandReaction:()=>doc.defaultView?.confirm?.(ST.standReaction)===true,chooseTemporaryHp:({current,amount})=>doc.defaultView?.confirm?.(ST.replaceTemporaryHp(current,amount))===true,chooseEmpowered:info=>maybeRepeat(info),chooseSeeking:info=>maybeRepeat(info)[0],chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,playerPosition:readPlayerPosition(),chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
     commit(result);
     if(result.lastSpell.delayed){notice('Ralentizar ('+result.lastSpell.delayed.roll+' en el d20): requiere la acción de tu siguiente turno.');return;}
     notice(adjudicate?'Lanzamiento registrado. El DM aplica el efecto de mesa.':T.spellDone);

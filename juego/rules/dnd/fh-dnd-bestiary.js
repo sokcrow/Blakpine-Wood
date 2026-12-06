@@ -80,6 +80,7 @@
   return (known?known.ability==='finesse':equipped.finesse===true)?R.proficiency(target.level):0;
  }
  function seesInvisible(actor,feet){
+  const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;if(E?.statusFlag(actor,'seeInvisible'))return true;
   if(B.hasStyle(actor,'blind-fighting')&&Number.isFinite(feet)&&feet<=10+1e-8)return true;
   const senses=D.monsters[actor?.bestiaryId]?.senses;
   return Number.isFinite(feet)&&['blindsight','truesight'].some(key=>{

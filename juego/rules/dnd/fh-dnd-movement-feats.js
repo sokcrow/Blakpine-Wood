@@ -7,7 +7,7 @@
  'use strict';
  const ft=.3048,epsilon=1e-7;
  const has=(p,id)=>p?.features?.feats?.some(f=>f.id===id)===true;
- const enabled=s=>!!s.creatureTurns?.order?.some(id=>s.actors[id]?.mapParticipant)||(s.waterGround?.length||0)>0||B.freedomOfMovement(s.player)||has(s.player,'mobile')||has(s.player,'charger')||has(s.player,'athlete')||s.player.conditions?.includes('prone')||(s.climbGround?.length||0)>0||B.maneuvers(s.player).includes('bait-and-switch')||!!s.player.evasiveAC||!!s.player.longstride||!!s.creatureTurns?.tacticalMovement||(s.difficultGround?.length||0)>0;
+ const enabled=s=>!!s.creatureTurns?.order?.some(id=>s.actors[id]?.mapParticipant)||(s.waterGround?.length||0)>0||B.freedomOfMovement(s.player)||!!s.player.warlockEffects?.jump||has(s.player,'mobile')||has(s.player,'charger')||has(s.player,'athlete')||s.player.conditions?.includes('prone')||(s.climbGround?.length||0)>0||B.maneuvers(s.player).includes('bait-and-switch')||!!s.player.evasiveAC||!!s.player.longstride||!!s.creatureTurns?.tacticalMovement||(s.difficultGround?.length||0)>0;
  const turn=s=>s.creatureTurns;
  const own=s=>turn(s)?.active&&turn(s).order[turn(s).at]==='player'&&!turn(s).surprised?.includes('player')&&
   !s.player.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
@@ -91,7 +91,7 @@
    !Number.isFinite(feet)||feet<=0||!from||!Number.isFinite(dx)||!Number.isFinite(dz)||Math.abs(Math.hypot(dx,dz)-1)>epsilon)throw Error('DND_JUMP');
   const m=movement(s),need=has(s.player,'athlete')?5:10,aligned=!!m.last&&measured(m.last,from)<1e-3&&m.u*dx+m.v*dz>.999;
   const running=aligned&&m.run>=need-epsilon,str=s.player.abilities.str;
-  const limit=(kind==='long'?str:Math.max(0,3+Math.floor((str-10)/2)))*(running?1:.5)*(s.player.warlockEffects?.jump?3:1);
+  const limit=(kind==='long'?str:Math.max(0,3+Math.floor((str-10)/2)))*(running?1:.5)*((typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.jumpMultiplier(s.player)||1);
   if(feet>budget(s).left+epsilon||feet>limit+epsilon)throw Error('Salto de '+(running?'carrera':'parado')+': máximo '+limit+' ft con el movimiento disponible.');
   const to=kind==='long'?{floor:from.floor,x:from.x+dx*feet*ft,z:from.z+dz*feet*ft}:from;
   if(kind==='long'&&(clear?.(from,to)!==true||occupy?.(to)!==true))throw Error('Bloqueo o aterrizaje ocupado.');

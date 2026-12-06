@@ -57,6 +57,7 @@
    if(other){if(other[1].conditions)other[1].hadConditions=(other[1].hadConditions||[]).filter(c=>c!==condition);else other[1].hadCondition=false;}
    else actor.conditions=(actor.conditions||[]).filter(c=>c!==condition);
   }
+  if(Number.isFinite(effect.maxHpBoost)&&effect.maxHpBoost>0){actor.maxHp=Math.max(1,actor.maxHp-effect.maxHpBoost);actor.hp=Math.max(0,Math.min(actor.maxHp,actor.hp-effect.maxHpBoost));}
   delete actor.warlockEffects[id];return true;
  }
  function onDamage(actor,amount,save){
@@ -66,6 +67,7 @@
   }return changed;
  }
  const statusFlag=(actor,flag)=>Object.values(actor?.warlockEffects||{}).some(e=>e[flag]===true);
+ const jumpMultiplier=actor=>Math.max(1,...Object.values(actor?.warlockEffects||{}).map(e=>e.jumpMultiplier||1),actor?.warlockEffects?.jump?3:1);
  const speedPenalty=a=>Math.max(0,...entries(a).filter(e=>e.kind==='speed-reduction').map(e=>e.amount));
  function push(state,id,origin,feet,world){
   const from=id==='player'?world.playerPosition():state.actors[id]?.mapParticipant?.position;
@@ -79,5 +81,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,saveAdvantage,statusFlag,statusConditions,removeStatus,onDamage,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,saveAdvantage,statusFlag,statusConditions,removeStatus,onDamage,jumpMultiplier,valid,undeadDisadvantage,speedPenalty,push});
 });
