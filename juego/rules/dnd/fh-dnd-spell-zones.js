@@ -58,14 +58,15 @@
   const peers=(s.spellZones||[]).filter(other=>other.spellId===z.spellId&&inside(s,other,id,world,at));
   const strongest=peers.reduce((best,item)=>!best||item.level>=best.level?item:best,null);
   if(strongest&&strongest!==z)return null;
-  const spell=D.spells[z.spellId],part=P.resolve(owner,z.spellId,{slotLevel:z.level}).damage[0];
-  if(!part?.known)throw Error('DND_SPELL_ZONE_DAMAGE');
-  const B=combat(),raw=P.rollDice(part,t=>B.rollDamage(t.count,t.sides,0,{random:options.random}));
-  const ability=spell.dc?.dc_type?.index,saved=ability?B.savingThrow(a,ability,z.dc,{magical:true,disadvantage:spell.save_disadvantage_shapechangers===true&&(a.shapechanger===true||D.monsters?.[a.bestiaryId]?.traitNames?.includes('Shapechanger')),random:options.random,chooseLuck:id==='player'?options.chooseLuck:undefined}).success:false;
-  const amount=ability?Math.floor(raw*T.saveDamage(a,{ability,halfOnSuccess:spell.dc.dc_success==='half',success:saved})):raw;
-  const result=B.resolveTurnDamage(s,id,[{type:part.type,amount,rolledDice:true}],{sourceActor:actor(s,z.owner),magical:true,spell:true,now,random:options.random,chooseTomb:options.chooseTomb,chooseFamiliarResistance:options.chooseFamiliarResistance,chooseLuck:id==='player'?options.chooseLuck:undefined,chooseEndurance:id==='player'?options.chooseEndurance:undefined});
-  B.copyDamageResult(a,result);
-  return {zoneId:z.id,spellId:z.spellId,targetId:id,trigger,saved,damage:result.damage,damageBreakdown:result.damageBreakdown};
+  const spell=D.spells[z.spellId],profile=P.resolve(owner,z.spellId,{slotLevel:z.level}),rule=spell.zone_rules?.[trigger]||{},B=combat(),E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
+  if(spell.zone_max_size&&!E.sizeAllowed({...a,size:a.size??D.monsters?.[a.bestiaryId]?.size},spell.zone_max_size))return null;
+  const ability=rule.save===false?null:spell.dc?.dc_type?.index,held=rule.autoFailIfRestrained&&a.warlockEffects?.[z.spellId]?.actionId===z.id;
+  const saved=ability&&!held?B.savingThrow(a,ability,z.dc,{magical:true,disadvantage:spell.save_disadvantage_shapechangers===true&&(a.shapechanger===true||D.monsters?.[a.bestiaryId]?.traitNames?.includes('Shapechanger')),random:options.random,chooseLuck:id==='player'?options.chooseLuck:undefined}).success:false;
+  const packets=profile.damage.map(part=>{if(!part.known)throw Error('DND_SPELL_ZONE_DAMAGE');const raw=P.rollDice(part,t=>B.rollDamage(t.count,t.sides,0,{random:options.random}));return {type:part.type,amount:ability?Math.floor(raw*T.saveDamage(a,{ability,halfOnSuccess:spell.dc.dc_success==='half',success:saved})):raw,rolledDice:true};});
+  let damage=0,damageBreakdown=[];
+  if(packets.length){const result=B.resolveTurnDamage(s,id,packets,{sourceActor:owner,magical:true,spell:true,now,random:options.random,chooseTomb:options.chooseTomb,chooseFamiliarResistance:options.chooseFamiliarResistance,chooseLuck:id==='player'?options.chooseLuck:undefined,chooseEndurance:id==='player'?options.chooseEndurance:undefined});B.copyDamageResult(a,result);damage=result.damage;damageBreakdown=result.damageBreakdown;}
+  if(!saved&&rule.status!==false&&owner.spellcasting?.concentration?.actionId===z.id&&a.hp>0){const A=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;for(const effect of profile.effects.filter(e=>e.kind==='status')){if(a.warlockEffects?.[z.spellId]?.actionId===z.id)continue;if(A?.applyStatus(s,id,spell,effect,{owner:z.owner,actionId:z.id,level:z.level,now,dc:z.dc,duration:{...profile.duration,minutes:Math.min(profile.duration.minutes,z.expires-now)},random:options.random})){const c=owner.spellcasting.concentration;c.targets=[...new Set([...(c.targets||[]),id])];}}}
+  return {zoneId:z.id,spellId:z.spellId,targetId:id,trigger,saved,damage,damageBreakdown};
  }
  function sync(s,{world,now,route=null,random=Math.random,...choices}={}){
   let changed=expire(s);const events=[];
@@ -83,6 +84,7 @@
     const at=route?.id===id?route.to:position(s,id,world),before=route?.id===id?route.from:own(z.positions,id);
     if(!point(at))continue;
     const isInside=inside(s,z,id,world,at),wasInside=before&&inside(s,z,id,world,before);
+    if(!isInside&&actor(s,id)?.warlockEffects?.[z.spellId]?.actionId===z.id&&actor(s,id).warlockEffects[z.spellId].zoneBound){const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;E.removeStatus(actor(s,id),z.spellId);changed=true;}
     let crossed=isInside&&!wasInside,entryPoint=at;
     if(!wasInside&&before&&before.floor===at.floor&&at.floor===z.point.floor&&route?.id===id&&route.kind!=='teleport'){
      const hit=volume(z).segmentEntry(world.point(before),world.point(at));

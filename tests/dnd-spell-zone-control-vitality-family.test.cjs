@@ -1,0 +1,7 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),P=require('../juego/rules/dnd/fh-dnd-spell-profile.js'),D=require('../juego/rules/dnd/fh-dnd-spell-scaling-data.js'),E=require('../juego/rules/dnd/fh-dnd-spell-effects.js'),Z=require('../juego/rules/dnd/fh-dnd-spell-zones.js');
+const ids=["black-tentacles","web","xge-esfera-acuosa","xge-torbellino","xge-muro-de-luz","xge-transferir-vida","xge-cabezadita","produce-flame","feeblemind","spare-the-dying"];
+test('diez perfiles declarativos',()=>{for(const id of ids){a.ok(D.spells[id].automaticResolution,id);a.ok(P.resolve({level:17},id).damage.every(d=>d.known));}});
+test('transferencia, daño de truco y escalado',()=>{const p=P.resolve({level:17},'xge-transferir-vida',{slotLevel:5});a.equal(p.damageRecipient,'caster');a.equal(p.damageTotal.max,48);a.equal(P.resolve({level:17},'produce-flame').damageTotal.max,32);a.equal(P.resolve({level:17},'xge-cabezadita',{slotLevel:5}).targeting.max,5);a.equal(P.resolve({level:17},'xge-muro-de-luz',{slotLevel:7}).damageTotal.max,48);});
+test('zonas de control sin daño obligatorio',()=>{a.equal(P.resolve({level:17},'web').damage.length,0);for(const id of ['black-tentacles','web','xge-esfera-acuosa','xge-torbellino','xge-muro-de-luz'])a.ok(Z.supported(id));});
+test('reducción y recuperación de atributos',()=>{const p={abilities:{int:18,cha:14},warlockEffects:{f:{}}};E.applyAbilityOverrides(p,p.warlockEffects.f,{int:1,cha:1});a.deepEqual(p.abilities,{int:1,cha:1});a.ok(E.removeStatus(p,'f'));a.deepEqual(p.abilities,{int:18,cha:14});});

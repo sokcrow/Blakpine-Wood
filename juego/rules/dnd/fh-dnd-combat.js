@@ -633,11 +633,11 @@
   const next=JSON.parse(JSON.stringify(target)),types=[],damageBreakdown=[];let damage=0,healing=0;
   for(const packet of packets){
    const event={type:packet.type,rolled:packet.amount,applied:0,healing:0,magical:properties.magical===true||packet.magical===true};
-   if(traits?.absorption(next,packet.type)){if(traits.mayHeal(next)){event.healing=Math.min(packet.amount,next.maxHp-next.hp);next.hp+=event.healing;healing+=event.healing;}}
+   if(!packet.unmitigated&&traits?.absorption(next,packet.type)){if(traits.mayHeal(next)){event.healing=Math.min(packet.amount,next.maxHp-next.hp);next.hp+=event.healing;healing+=event.healing;}}
    else {const ignoreResistance=packet.ignoreResistance===true||(packet.rolledDice===true&&packet.type==='poison'&&hasFeat(sourceActor,'poisoner'));
     const options={...properties,magical:event.magical,ignoreResistance};
-    event.applied=mitigateDamage(next,packet.amount,packet.type,options);
-    if(familiarOffer)event.familiarApplied=mitigateDamage(next,packet.amount,packet.type,{...options,allResistance:true});
+    event.applied=packet.unmitigated?packet.amount:mitigateDamage(next,packet.amount,packet.type,options);
+    if(familiarOffer&&!packet.unmitigated)event.familiarApplied=mitigateDamage(next,packet.amount,packet.type,{...options,allResistance:true});
     damage+=event.applied;}
    damageBreakdown.push(event);
   }
@@ -697,7 +697,7 @@
  function afterStatusDamage(target,damage,random=Math.random,sourceIds=[]){return effects?.onDamage(target,damage,e=>savingThrow(target,e.save,e.dc,{magical:true,advantage:e.saveOnDamageAdvantage!==false,random}).success,sourceIds)===true;}
  function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;
   if(next.spellEffects)target.spellEffects=next.spellEffects;else delete target.spellEffects;
-  if(result.statusChanged||JSON.stringify(target.warlockEffects)!==JSON.stringify(next.warlockEffects)){target.conditions=next.conditions;target.warlockEffects=next.warlockEffects;}
+  if(result.statusChanged||JSON.stringify(target.warlockEffects)!==JSON.stringify(next.warlockEffects)){target.conditions=next.conditions;target.warlockEffects=next.warlockEffects;target.abilities=next.abilities;}
   if(result.tomb){
    target.conditions=next.conditions;target.tombOfLevistus=next.tombOfLevistus;target.features=next.features;
    if(Number.isFinite(next.reactionUntil))target.reactionUntil=next.reactionUntil;
