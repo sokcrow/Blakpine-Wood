@@ -427,7 +427,7 @@
      targetFeedback.update(id&&canTarget(id,player(),activeMeleeReach())?{id,health:globalThis.FHDndTargetFeedback.health(targetHealth(id)),knownArmorClass:entry?.armorClass}:null);}
     return;
    }
-   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();hud.healerPanel?.update();hud.shovePanel?.update();hud.expeditionPanel?.update();hud.armsPanel?.update();hud.ancestryPanel?.update();hud.motionPanel?.update();hud.bladesongPanel?.update();
+   clockHud?.update();keenMind?.update();refreshMap();hud.partyPanel?.update();hud.poisonPanel?.update();hud.healerPanel?.update();hud.shovePanel?.update();hud.expeditionPanel?.update();hud.armsPanel?.update();hud.ancestryPanel?.update();hud.motionPanel?.update();hud.bladesongPanel?.update();hud.shellPanel?.update();
    const t=globalThis.FH_DND_TEXT;
    const web=!!state.player.webRestraint,restrained=sheet.restrained(state.player),grabbed=globalThis.FHDndGrapple?.grabbed(state.player);
    hud.status.textContent=(t?.status(state.player.hp,state.player.maxHp)||'')+(restrained?' · Apresado':'')+(grabbed?' · Agarrado':'')+(state.creatureTurns?.surprised?.includes('player')?' · Sorprendido':'')+
@@ -578,7 +578,12 @@
    if(p.bladesong&&usedWeapon&&(usedWeapon.twoHanded===true||sheet.attack(p,usedWeapon.id).twoHanded===true))delete p.bladesong;
    arms?.expend(p,usedWeapon);
    let poison=null,smite=null;
-   if(result.luckyUsed)combat.usedLuck(p);
+   if(result.defensiveFlourish){
+     const f=result.defensiveFlourish;if(f.key)p.features=capacities.spend(p,f.key).features;
+     p.defensiveFlourish={face:f.face};state.creatureTurns.defensiveFlourishUsed=true;
+     notice('Floritura defensiva: +'+f.face+' CA',2200);
+    }
+    if(result.luckyUsed)combat.usedLuck(p);
    if(result.precision)p.features=capacities.spend(p,result.precision.key).features;
    if(result.maneuver)p.features=capacities.spend(p,result.maneuver.key).features;
    if(result.feintUsed)delete p.martialFeint;
@@ -729,6 +734,7 @@
   const BCommands=p=>combat.maneuvers(p).length>0;
   function canPlayerWeapon(followup){
    const p=state.player,w=p.attacks.find(a=>a.id===p.activeAttackId),t=state.creatureTurns;
+   if(p.shellDefense)return false;
    if(t&&BCommands(p)&&!followup&&t.playerAttacked&&(t.martialAttacks||0)>=Math.max(1,p.features?.class?.extraAttack||1))return false;
    if(followup==='charger-hit')return combat.chargerReady(p,state)&&!!w&&!sheet.rangedAttack(w)&&arms?.canUse(p,w)!==false;
    if(followup==='martial-prepared'){const id=p.martialPrepared?.id;return id==='quick-toss'?combat.bonusActionAvailable(state,'player'):id==='brace'||id==='riposte'?bestiary.canReact(state,'player'):id==='lunging-attack'&&!!state.creatureTurns&&canPlayerWeapon();}
@@ -767,7 +773,11 @@
     target:{kind:target.type,id:targetIdChosen}};
    try{return session.requestAttack(intent,{
     authorize:()=>!closed&&mode()===attackMode&&state.player.hp>0&&actionAvailable()&&canTarget(targetIdChosen,player(),range()||activeMeleeReach()),
-    chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseHitManeuver,chooseWeaponReroll,chooseCrusher:result=>chooseCrusher(crusherOptions(result)),
+    chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseHitManeuver,chooseDefensiveFlourish:({choices})=>{
+     const free=choices.find(x=>x.key===null),paid=choices.find(x=>x.key!==null);
+     if(free&&paid){const answer=doc?.defaultView?.prompt?.('Floritura defensiva: 1 · gastar inspiración (d'+paid.sides+'), 2 · d6 sin gastar','2');return answer==='1'?paid:answer==='2'?free:null;}
+     const pick=choices[0];return doc?.defaultView?.confirm?.('¿Usar Floritura defensiva (d'+pick.sides+(pick.key?', gastar inspiración':'')+')?')===true?pick:null;
+    },chooseWeaponReroll,chooseCrusher:result=>chooseCrusher(crusherOptions(result)),
     execute:()=>null
    });}catch(error){notice(t?.unknown||'',1500);return null;}
   }
@@ -1259,6 +1269,17 @@
    }catch{state.player=previous;return null;}
   }
   const BSource=(p,id)=>combat.spendManeuver(p,id,{choose:chooseManeuver,random});
+  function mountShellDefense(host){
+   if(!state.player.features?.race?.traits?.includes('tortle-shell'))return null;
+   const button=doc.createElement('button');button.type='button';host.append(button);
+   const allowed=()=>{const p=state.player;return p.hp>0&&!p.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c))&&(!state.creatureTurns||(p.shellDefense?combat.bonusActionAvailable(state,'player'):bestiary.ownActionAvailable(state,'player')));};
+   const update=()=>{button.textContent=state.player.shellDefense?'Salir del caparazón (acción adicional)':'Retraerse en el caparazón (acción)';button.disabled=!allowed();};
+   button.onclick=()=>{if(!allowed())return;const n=JSON.parse(JSON.stringify(state)),p=n.player,t=n.creatureTurns;
+    if(p.shellDefense){delete p.shellDefense;if(t)t.bonusActionsUsed=[...new Set([...(t.bonusActionsUsed||[]),'player'])];}
+    else{p.shellDefense=true;p.conditions=[...new Set([...(p.conditions||[]),'prone'])];delete p.dodging;if(t)t.actionsUsed=[...new Set([...(t.actionsUsed||[]),'player'])];}
+    n.revision++;commitCreature(n);update();};
+   update();return {update};
+  }
   function mountBladesong(host){
    if(state.player.features?.class?.subclassId!=='bladesinging')return null;
    const b=doc.createElement('button');b.type='button';host.append(b);
@@ -3554,7 +3575,7 @@
      n.revision++;commitCreature(n);result.textContent='Terminó el sueño impuesto.';
     }),result);sidebar.append(box);
    }
-   const bladesongPanel=mountBladesong(sidebar),expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar),motionPanel=mountMovement(sidebar),luckPanel=mountLuck(sidebar);
+   const shellPanel=mountShellDefense(sidebar),bladesongPanel=mountBladesong(sidebar),expeditionPanel=mountExpeditionFeats(sidebar),armsPanel=mountArms(sidebar),ancestryPanel=mountAncestry(sidebar),motionPanel=mountMovement(sidebar),luckPanel=mountLuck(sidebar);
    const glossaryText=globalThis.FH_DND_RULES_TEXT;
    if(glossaryText){
     const glossary=make('details','dnd-glossary');glossary.append(make('summary','',glossaryText.glossary));
@@ -3576,7 +3597,7 @@
    });
    skillButton.addEventListener('click',()=>requestTest('skill',skillSelect.value,Number(dc.value),{scene:!actorOption.hidden&&impersonation.checked?'impersonation':null,visualLight:skillSelect.value==='perception'&&visualDim.checked?'dim':null}));
    doc.addEventListener('keydown',onKey);
-   hud={box,status,stats,select,weapon,mapEncounter,mountPanel,fantasyGear,invocationSenses,undyingPanel,sceneMagic,woodRitual,skulker,martialPanel,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,bladesongPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
+   hud={box,status,stats,select,weapon,mapEncounter,mountPanel,fantasyGear,invocationSenses,undyingPanel,sceneMagic,woodRitual,skulker,martialPanel,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,bladesongPanel,shellPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
   }
   return Object.freeze({

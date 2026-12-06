@@ -287,3 +287,13 @@ test('Canto de Espadas: CA y velocidad dependen de equipo válido y estado activ
  assert.equal(require(dir+'fh-dnd-combat.js').movementSpeed(p),p.speedFt+10);
  p.features.creation.input.shield=true;assert.equal(S.effectiveArmorClass(p),base);
 });
+
+
+test('CA: Tortle retraído y Floritura defensiva no alteran la CA base',()=>{
+ const a={armorClass:17,hp:10,level:3,abilities:{dex:12},features:{race:{traits:['tortle-shell']}}};
+ assert.equal(S.effectiveArmorClass({...a,shellDefense:true}),21);
+ assert.equal(S.effectiveArmorClass(a),17);
+ const b={...a,features:{class:{subclassId:'swords'}},defensiveFlourish:{face:6}};
+ assert.equal(S.effectiveArmorClass(b),23);
+ assert.equal(require(dir+'fh-dnd-combat.js').movementSpeed({...a,shellDefense:true,speedFt:30}),0);
+});

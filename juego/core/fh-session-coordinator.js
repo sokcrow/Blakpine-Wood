@@ -229,6 +229,12 @@
         if(landed&&rulesAdapter.hexDamageFrom?.(world.target,world.actor,actorKey))dice.hexDamage=roll(6);
         if(landed&&rulesAdapter.curseDamageFrom?.(world.target,actorKey))dice.curseDamage=Array.from({length:critical?2:1},()=>roll(8));
         const original=critical?dice.criticalDamage:dice.damage;
+        if(landed&&action.actor.kind==='player'&&!rulesAdapter.isBonusWeaponAttack?.(action.attackMode)&&action.attackMode!=='orcish-reaction'&&(action.attackMode!=='martial-prepared'||world.actor.martialPrepared?.id==='lunging-attack')){
+         const choices=rulesAdapter.defensiveFlourishDie?.(world.actor,rules)||[];
+         const selected=choices.length&&operation.chooseDefensiveFlourish?.({choices});
+         const option=choices.find(x=>x.key===selected?.key&&x.sides===selected?.sides);
+         if(option)dice.defensiveFlourish={...option,face:roll(option.sides)};
+        }
         if(landed&&!feint&&!dice.precision&&action.actor.kind==='player'&&operation.chooseHitManeuver){
          const menu=rulesAdapter.hitManeuvers?.(world.actor,rules,world.target,profile)||[];
          const selected=menu.length&&operation.chooseHitManeuver({menu});

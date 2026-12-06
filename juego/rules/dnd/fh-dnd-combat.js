@@ -169,6 +169,7 @@
  const swimsAtWalkSpeed=a=>a?.features?.feats?.some(f=>f.invocation==='gift-of-the-depths')===true||aquaticAdaptation(a);
  const breathesUnderwater=a=>swimsAtWalkSpeed(a)||hasWarlockEffect(a,'water-breathing');
  function movementSpeed(actor){
+  if(actor?.shellDefense)return 0;
   return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.tombOfLevistus||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.chainBond?.invested&&actor.chainBond.activeMode===actor.chainBond.medium?Math.max(40,actor.chainBond.nativeFt||0):actor?.speedFt??0)+(actor?.longstride?10:0)+(sheet.bladesongActive(actor)?10:0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)));
  }
  const invisible=actor=>!!actor?.warlockShroud||!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true;
@@ -228,7 +229,7 @@
  function breakFade(actor){if(actor?.fadeAway)delete actor.fadeAway;}
  function reactionAvailable(s,id,{now,exploration=false}={}){
   const t=s?.creatureTurns,a=id==='player'?s?.player:s?.actors?.[id];
-  if(!a?.hp||a.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
+  if(!a?.hp||a.shellDefense||a.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
    hasWarlockEffect(a,'slow')||hasWarlockEffect(a,'confusion'))return false;
   return t?!!t.active&&t.order.includes(id)&&!t.reactionsUsed?.includes(id)&&!t.surprised?.includes(id):
    exploration&&Number.isFinite(now)&&!(Number.isFinite(a.reactionUntil)&&now+1e-8<a.reactionUntil);
@@ -512,7 +513,7 @@
   if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||!integer(bonusModifier,0,10)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
   if(['str','dex'].includes(ability)&&target.conditions?.some(c=>['paralyzed','stunned','unconscious','petrified'].includes(c)))
    return {dice:[],roll:null,bonus:0,dc,success:false,automatic:true};
-  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||flags.disadvantage||ability==='dex'&&sheet.restrained(target)||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
+  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||!!target.shellDefense&&['str','con'].includes(ability)||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||!!target.shellDefense&&ability==='dex'||flags.disadvantage||ability==='dex'&&sheet.restrained(target)||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
   const raw={dice,roll:selectedD20(dice,adv)};
   const fortune=ownFortune(target,allyFortune?.(raw,adv)||raw,{advantage:adv,choose:chooseLuck,random,kind:'salvación'});
   const roll=fortune.roll,bane=attackPenalty(target,sides=>rollDie(sides,random)),
@@ -802,6 +803,14 @@
   return {rolled,useNew};
  }
  // Resolución pura: los dados ya fueron proporcionados por el coordinador.
+ function defensiveFlourishDie(actor,state){
+  const t=state?.creatureTurns;
+  if(actor?.features?.class?.subclassId!=='swords'||actor.level<3||!t?.active||t.order[t.at]!=='player'||t.defensiveFlourishUsed)return [];
+  const options=[],sides=actor.level>=15?12:actor.level>=10?10:actor.level>=5?8:6;
+  if(capacities?.balances(actor).some(b=>b.key==='class:bardic-inspiration'&&b.remaining>0))options.push({sides,key:'class:bardic-inspiration'});
+  if(actor.level>=14)options.push({sides:6,key:null});
+  return options;
+ }
  function evaluate(intent,world,state){
   if(!plain(intent)||intent.rulesetId!=='dnd'||intent.action!=='attack'||
    !nonempty(intent.actionId)||!plain(intent.actor)||!plain(intent.target)||
@@ -852,6 +861,8 @@
   if(maneuver!==undefined&&(!hit||prep||feint||precision!==undefined||!plain(maneuver)||!integer(maneuver.face,1,6)||
     !['str','dex'].includes(maneuver.ability)||!hitManeuvers(actor,state,target,profile).some(x=>x.key===maneuver.key&&x.id===maneuver.id)||
     (crit&&maneuver.id!=='sweeping-attack'?!integer(maneuver.criticalFace,1,6):maneuver.criticalFace!==undefined)))throw Error('DND_MANEUVER');
+  const flourish=intent.dice.defensiveFlourish;
+  if(flourish!==undefined&&(!hit||intent.actor.kind!=='player'||isBonusWeaponAttack(intent.attackMode)||intent.attackMode==='orcish-reaction'||intent.attackMode==='martial-prepared'&&prep?.id!=='lunging-attack'||!plain(flourish)||!defensiveFlourishDie(actor,state).some(x=>x.key===flourish.key&&x.sides===flourish.sides)||!integer(flourish.face,1,flourish.sides)))throw Error('DND_FLOURISH');
   const savage=intent.dice.savage;
   if(savage!==undefined&&(!hit||!canRerollSavage(actor,state,actorKey)||!plain(savage)||
    typeof savage.useNew!=='boolean'||!validRolls(savage.rolled,profile.damageCount,profile.damageDie)))throw Error('DND_DICE_OUT_OF_RANGE');
@@ -874,6 +885,7 @@
   if(fury!==undefined&&crit)base.push(profile.damageDie);
   // El dado de Perforador nunca aumenta la parte base maximizada del crítico.
   const extras=maneuver&&maneuver.id!=='sweeping-attack'?(crit?[maneuver.face,maneuver.criticalFace]:[maneuver.face]):feint&&hit?[feint.face]:prep&&hit?[prep.face]:[];
+  if(flourish)extras.push(flourish.face);
   const raw=hit?Math.max(0,[...base,...rolled,...extras].reduce((n,x)=>n+x,profile.damageBonus+hexbladeDamage(target,actor,actorKey))):0;
   let amount=mitigateDamage(target,raw,profile.damageType,{attack:true,magical:profile.magical===true,
    ignoreResistance:profile.damageType==='poison'&&hasFeat(actor,'poisoner')});
@@ -893,10 +905,10 @@
   if(pools)amount=pools.absorbed+pools.hpDamage;
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
    targetId:intent.target.id,hit,critical:hit&&crit,roll,total,armorClass:ac,
-   damageRolls:[...base,...rolled,...extras],...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(bane?{bane}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
+   damageRolls:[...base,...rolled,...extras],...(flourish?{defensiveFlourish:{...flourish}}:{}),...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(bane?{bane}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,...(overkill!==null?{overkill}:{}),...(drink?{pactNecrotic:necrotic}:{}),...(cursed?{curseNecrotic:curse}:{}),...(hexed?{hexNecrotic}:{}),damage:amount,damageBeforePool,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
  return Object.freeze({aspectOfMoon,forcedSleep,endForcedSleep,talismanWearer,talismanRoll,saveProtector,awakenChainVenom,endChainVenom,applyChainVenom,investedFamiliar,waterWeapon,submerged,endTomb,expireTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,reactionAvailable,markReaction,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
+  validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,reactionAvailable,markReaction,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,defensiveFlourishDie,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

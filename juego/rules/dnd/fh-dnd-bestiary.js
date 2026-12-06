@@ -45,7 +45,7 @@
  const webAction=(actor,actionId)=>actor?.bestiaryId==='giant-spider'&&
   actor.actions?.find(a=>a.id===actionId&&a.originalName==='Web')||null;
  function canAct(actor){
-  return !!actor&&actor.hp>0&&!['incapacitated','paralyzed','stunned','unconscious','petrified'].some(id=>actor.conditions?.includes(id));
+  return !!actor&&actor.hp>0&&!actor.shellDefense&&!['incapacitated','paralyzed','stunned','unconscious','petrified'].some(id=>actor.conditions?.includes(id));
  }
  function ownActionAvailable(state,id){
   const t=state.creatureTurns;
@@ -461,7 +461,7 @@
    if(Number.isFinite(effect.until))effect.round=null;else delete a[key];
   }
   delete next.creatureTurns;
-  for(const actor of [next.player,...Object.values(next.actors)]){B.endTomb(actor);if(actor.warlockEffects?.shield?.untilTurnStart)delete actor.warlockEffects.shield;delete actor.arcaneDeflection;}
+  for(const actor of [next.player,...Object.values(next.actors)]){B.endTomb(actor);delete actor.defensiveFlourish;if(actor.warlockEffects?.shield?.untilTurnStart)delete actor.warlockEffects.shield;delete actor.arcaneDeflection;}
   for(const actor of [next.player,...Object.values(next.actors)]){delete actor.dodging;delete actor.slasher;delete actor.crusherAdvantage;if(actor.poisonerEffect?.turnEnds)delete actor.poisonerEffect;}
   next.revision++;
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
@@ -525,10 +525,10 @@
    for(const id of order){const actor=actorAt(next,id);if(actor.features?.feats?.some(f=>f.id==='second-chance')&&C)actor.features=C.recover(actor,'initiative').features;}
   }
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
-  if(request.phase==='start'){delete t.eldritchSmiteUsed;delete next.lastWarlockTurn;const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;delete result.actor.reactionUntil;if(result.actor.warlockEffects?.shield)delete result.actor.warlockEffects.shield;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
+  if(request.phase==='start'){delete t.eldritchSmiteUsed;delete next.lastWarlockTurn;const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;delete result.actor.defensiveFlourish;delete result.actor.reactionUntil;if(result.actor.warlockEffects?.shield)delete result.actor.warlockEffects.shield;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    if(t.spellTimings?.[id])delete t.spellTimings[id];
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
-   delete t.martialPickedUp;delete t.levitationShift;delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
+   delete t.martialPickedUp;delete t.defensiveFlourishUsed;delete t.levitationShift;delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
    if(id==='player'){delete t.mountedShift;delete t.graspUsed;delete t.lanceUsed;delete next.player.martialBait;delete t.martialAttacks;delete t.martialHitTarget;for(const a of Object.values(next.actors)){delete a.martialDistracted;delete a.martialBait;}delete t.polearmPrimary;delete t.playerAttacked;delete t.tacticalMovement;delete t.dashAction;delete t.mobileProtected;delete t.playerDisengaged;delete t.weaponInteraction;delete t.weaponAttackCount;delete t.loadingShots;delete t.armsTriggers;delete t.greatWeaponFollowup;delete t.tavernTarget;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
    if(actor.opportunityPractice||actor.mapParticipant){delete t.mountDash;delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
    if(result.actor.webSpent===true&&result.actor.hp>0){

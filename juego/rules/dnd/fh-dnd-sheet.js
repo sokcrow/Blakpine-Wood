@@ -59,8 +59,8 @@
   const curse=actor.warlockEffects?.['bestow-curse'],hex=actor.warlockEffects?.hex,testedAbility=kind==='skill'?SKILLS[id]:kind==='tool'?ability:id;
   const flies=!!actor.cloakOfFlies&&actor.hp>0&&!actor.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
   const intimidating=kind==='skill'&&id==='intimidation';
-  return {advantage:advantage===true||kind==='skill'&&id==='acrobatics'&&bladesongActive(actor)||flies&&intimidating||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
-   disadvantage:disadvantage===true||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
+  return {advantage:advantage===true||kind==='save'&&['str','con'].includes(id)&&!!actor.shellDefense||kind==='skill'&&id==='acrobatics'&&bladesongActive(actor)||flies&&intimidating||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
+   disadvantage:disadvantage===true||kind==='save'&&id==='dex'&&!!actor.shellDefense||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
     ||visualLight==='dim'&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||kind!=='save'&&hex?.ability===testedAbility||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){
@@ -204,6 +204,8 @@
   let total=magic?Math.max(actor.armorClass,13+mod('dex')+(shield?2:0)+(actor.features?.race?.armorBonus||0)):actor.armorClass;
   if(sub==='forge'&&actor.level>=6&&armor?.type==='heavy')total++;
   if(bladesongActive(actor))total+=Math.max(1,mod('int'));
+  if(actor.shellDefense&&actor.features?.race?.traits?.includes('tortle-shell'))total+=4;
+  if(sub==='swords'&&actor.level>=3&&Number.isSafeInteger(actor.defensiveFlourish?.face)&&actor.defensiveFlourish.face>=1&&actor.defensiveFlourish.face<=12)total+=actor.defensiveFlourish.face;
   if(sub==='war-magic'&&actor.level>=10&&actor.spellcasting?.concentration&&capable)total+=2;
   total+=(arms?.armorBonus(actor)||0)+(fx['shield-of-faith']?2:0)+(fx.haste?2:0)+(fx['warding-bond']?1:0)+(fx.shield?5:0)-(fx.slow?2:0);
   if(fx.barkskin)total=Math.max(16,total);
