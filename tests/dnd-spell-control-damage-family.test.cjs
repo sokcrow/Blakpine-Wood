@@ -1,0 +1,8 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const P=require('../juego/rules/dnd/fh-dnd-spell-profile.js'),D=require('../juego/rules/dnd/fh-dnd-content-2014.js'),M=require('../juego/rules/dnd/fh-dnd-spell-actions.js');
+const ids=["freezing-sphere","wind-wall","dissonant-whispers","fear","entangle","xge-prision-mental","xge-esfera-vitriolica","xge-indumentaria-de-hielo","xge-indumentaria-de-llamas","tashas-mind-whip"];
+test('familia declarativa: 10 rutas registradas y dados conocidos',()=>{for(const id of ids){a.ok(M.automatic(id),id);const p=P.resolve({level:17},id);a.ok(p.damage.every(d=>d.known),id);}});
+test('escalado compartido: esferas y susurros',()=>{a.deepEqual(P.resolve({level:17},ids[0],{slotLevel:7}).damageTotal,{min:11,max:66});a.deepEqual(P.resolve({level:17},ids[6],{slotLevel:5}).damageTotal,{min:12,max:48});a.deepEqual(P.resolve({level:17},ids[2],{slotLevel:3}).damageTotal,{min:5,max:30});});
+test('geometría de muro, miedo y enmarañar',()=>{a.deepEqual(P.resolve({level:17},ids[1]).area,{shape:'line',sizeFt:50,widthFt:1,heightFt:15,anchor:'origin'});a.equal(P.resolve({level:17},ids[3]).area.shape,'cone');a.equal(P.resolve({level:17},ids[4]).area.anchor,'center');});
+test('defensas y control declarados',()=>{a.deepEqual(P.resolve({level:17},ids[7]).effects[0].immunities,['cold']);a.deepEqual(P.resolve({level:17},ids[8]).effects[0].resistances,['cold']);a.equal(P.resolve({level:17},ids[5]).effects[0].condition,'restrained');a.equal(P.resolve({level:17},ids[9],{slotLevel:4}).targeting.max,3);a.deepEqual(D.spells[ids[2]].save_auto_success_conditions,['deafened']);a.equal(D.spells[ids[5]].dc.dc_success,'full');});
