@@ -312,3 +312,12 @@ test('Encantamientos de CA: propiedad, equipo y bonificación de Defensa Mejorad
  assert.throws(()=>S.enchantAtRest(a,{'enhanced-defense':'shield','repulsion-shield':'shield'},600),/DND_ENCHANTMENT/);
  const f={...a,classId:'cleric',level:1,features:{...a.features,class:{subclassId:'forge'}}};assert.equal(S.effectiveArmorClass(S.enchantAtRest(f,{forge:'scale-mail'},600)),17);
 });
+
+
+test('Escudo Repulsor: cuatro cargas y recuperación de 1d4 al amanecer',()=>{
+ const a={classId:'artificer',level:6,armorClass:16,hp:20,inventory:{items:[{id:'shield',quantity:1}]},features:{class:{choices:{defenseInfusions:['repulsion-shield']}},creation:{input:{armorId:'none',shield:true}}}};
+ const b=S.enchantAtRest(a,{'repulsion-shield':'shield'},600);
+ assert.equal(S.spendRepulsionShield(b),3);assert.equal(S.spendRepulsionShield(b),2);assert.equal(S.rechargeRepulsionShield(b,1000,()=>4),false);
+ assert.equal(S.rechargeRepulsionShield(b,1800,()=>1),true);assert.equal(S.activeEnchantment(b,'repulsion-shield').charges,3);
+ b.features.creation.input.shield=false;assert.throws(()=>S.spendRepulsionShield(b),/DND_ENCHANTMENT/);
+});

@@ -217,6 +217,17 @@
   if(!actor.features?.creation?.input?.shield||!entry||!['shield','wooden-shield'].includes(entry.itemId))return false;
   return (actor.inventory?.items||[]).filter(i=>['shield','wooden-shield'].includes(i.id)&&i.quantity>0).reduce((n,i)=>n+i.quantity,0)===1;
  };
+ function rechargeRepulsionShield(actor,now,roll){
+  const entry=activeEnchantment(actor,'repulsion-shield'),dawn=Math.floor((now-360)/1440);
+  if(!entry||!Number.isFinite(now)||!Number.isSafeInteger(entry.dawn)||dawn<=entry.dawn)return false;
+  for(let i=entry.dawn;i<dawn&&entry.charges<4;i++){const face=roll(4);if(!int(face,1,4))throw Error('DND_DICE_OUT_OF_RANGE');entry.charges=Math.min(4,entry.charges+face);}
+  entry.dawn=dawn;return true;
+ }
+ function spendRepulsionShield(actor){
+  const entry=activeEnchantment(actor,'repulsion-shield');
+  if(!enchantedShield(actor,'repulsion-shield')||!int(entry?.charges,1,4))throw Error('DND_ENCHANTMENT');
+  entry.charges--;return entry.charges;
+ }
  function enchantAtRest(actor,selection,now){
   if(!selection||!Number.isFinite(now))throw Error('DND_ENCHANTMENT');
   const result=JSON.parse(JSON.stringify(actor)),old=actor.features?.defenseEnchantments||{},next={};
@@ -303,5 +314,5 @@
    ...(sheet.inventory?{inventory:sheet.inventory}:{}),damageEntries:damageEntries(sheet),features:sheet.features,spellcasting:sheet.spellcasting});
  }
  return Object.freeze({ABILITIES,SKILLS,modifier,proficiency,bonus,trainedTool,rollD20,testD20,testFlags,poisoned,rangedWeapon,rangedAttack,versatile,infernalPoisonSave,dragonClawsExtended,canUseActor,restrained,dodgeEligible,dodgeActive,
-  createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,effectiveArmorClass,bladesongActive,kenseiParryActive,enchantmentKnown,enchantmentOptions,activeEnchantment,enchantedShield,enchantAtRest,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
+  createCharacter,createUnassigned,createPilot,valid,validInventory,addTavernAttacks,attack,damageRange,damageEntries,effectiveArmorClass,bladesongActive,kenseiParryActive,enchantmentKnown,enchantmentOptions,activeEnchantment,enchantedShield,rechargeRepulsionShield,spendRepulsionShield,enchantAtRest,hitChance:(modifier,dc,disadvantage=false)=>rules.d20Chance({modifier,dc,attack:true,strictArmorClass:true,disadvantage}),overview});
 });

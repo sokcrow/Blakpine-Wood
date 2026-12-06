@@ -925,6 +925,7 @@
   function syncCurses(next,now){
    const M=globalThis.FHDndSpellActions;
    let expired=combat.expireTomb(next.player,now);
+   if(sheet.rechargeRepulsionShield(next.player,now,sides=>combat.rollDie(sides,random)))expired=true;
    for(const a of Object.values(next.actors))if(combat.expireTomb(a,now))expired=true;
    const helped=M?.syncHexblade(next,now,{
     origin:player(),canSee:teleportWorld?.canSee,
@@ -1004,6 +1005,22 @@
     if(target)playerAttack(target.id,'orcish-reaction');
    }finally{delete state.orcishReply;}
   }
+  function repulsionDestination(next,id){
+   const a=next.actors[id],from=a?.mapParticipant?.position,origin=player();
+   if(!from||!origin||from.floor!==origin.floor||!practiceMap)return null;
+   const dx=from.x-origin.x,dz=from.z-origin.z,len=Math.hypot(dx,dz);if(len<1e-8)return null;
+   const entry=sheet.activeEnchantment(next.player,'repulsion-shield');
+   const raw=doc?.defaultView?.prompt?.('Escudo Repulsor · '+entry.charges+'/4 cargas. Empujar de 1 a 15 ft (reacción).','15');
+   const feet=Number(raw);if(raw==null||!Number.isFinite(feet)||feet<=0||feet>15)return null;
+   const to={floor:from.floor,x:from.x+dx/len*feet*.3048,z:from.z+dz/len*feet*.3048};
+   if(!practiceMap.canTraverse(from,to,'forced')||mapPositionOccupied(id,to,from)||isPracticePositionOccupied(to)||teleportWorld?.canOccupy?.(to)===false)return null;
+   return {to,feet};
+  }
+  function afterRepulsionReach(next,id,targetId,actionId){
+   const actor=next.actors[id],from=actor?.mapParticipant?.position,to=targetId==='player'?player():next.actors[targetId]?.mapParticipant?.position;
+   const action=simpleMapStrikes(actor).find(a=>a.id===actionId);
+   return !!from&&!!to&&!!action&&from.floor===to.floor&&participants.distance(from,to)<=action.reach+1e-8&&practiceMap.canTraverse(from,to,'attack');
+  }
   function creatureAction(request){
    if(closed)throw Error('DND_ENGINE_CLOSED');
    const web=bestiary.webAction(state.actors[request.actorId],request.actionId);
@@ -1012,7 +1029,7 @@
     {visible:request.context?.targetSeesAttacker===true}:readWebContext(request.actorId,request.targetId,player())):null;
    const spatial={context:{...(web?{}:request.context),...(web&&sight?sight:{}),targetSeesAttacker:sight?.visible===true}};
    const revision=state.revision;
-   let resolved=bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??revision},{confirmed:true,random,chooseEndurance,chooseTomb,chooseFamiliarResistance,chooseFade,chooseLuck,allyFortune,now:readMinute(),chooseManeuver,chooseGuard:({kind})=>doc?.defaultView?.confirm?.(kind==='protection'?'Protección: ¿gastar tu reacción para imponer desventaja a este ataque contra esa criatura?':'Intercepción: ¿gastar la reacción para reducir el daño a esa criatura?'),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
+   let resolved=bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??revision},{confirmed:true,random,chooseEndurance,chooseTomb,chooseFamiliarResistance,chooseFade,chooseLuck,allyFortune,now:readMinute(),chooseManeuver,chooseGuard:({kind})=>doc?.defaultView?.confirm?.(kind==='protection'?'Protección: ¿gastar tu reacción para imponer desventaja a este ataque contra esa criatura?':'Intercepción: ¿gastar la reacción para reducir el daño a esa criatura?'),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event),repulsionDestination,afterRepulsionReach});
    if(mapActor(request.actorId)&&practiceMap&&teleportWorld){
     const before=resolved.lastRebuke?.attackId;
     resolved=globalThis.FHDndSpellActions?.rebukeTalisman(resolved,{origin:player(),now:readMinute()},{
@@ -1040,6 +1057,8 @@
    const retaliation=resolved.lastEncounterAction?.sentinelRetaliation;
    if(retaliation?.poison)resolved.lastPoison={id:retaliation.targetId,...retaliation.poison};
    const next=commitCreature(resolved);
+   const repulse=next.lastEncounterAction.attacks?.find(a=>a.repulsion)?.repulsion;
+   if(repulse)notice('Escudo Repulsor: '+repulse.feet+' ft · '+repulse.charges+'/4 cargas',2200);
    if(request.targetId==='player'&&request.context?.melee&&next.lastEncounterAction.attacks?.some(a=>!a.hit)&&bestiary.canReact(state,'player')&&mapActor(request.actorId)?.hp>0&&canTarget(request.actorId,player(),activeMeleeReach())&&combat.superiority(state.player,'riposte').length)
     preparedManeuver('riposte',request.actorId);
    if(next.lastEncounterAction.attacks?.some(a=>a.targetId==='player'&&a.survival?.id==='relentless-endurance'))offerOrcReply();
@@ -1216,7 +1235,7 @@
      const p=actor.mapParticipant.position,distanceFt=participants.distance(p,item.at),visible=!state.player.conditions?.includes('blinded')&&!combat.invisible(actor);
      const n=bestiary.departureStrike(state,{actorId:item.id,actionId:item.action.id,id:sessionId+':departure:'+(++sequence),revision:state.revision,
       context:{melee:true,distanceFt,evasiveAC:state.player.evasiveAC||0,targetSeesAttacker:visible,unseenAttacker:!visible,fearSourceVisible:!!(actor.dragonFear||actor.martialFear)&&canSeeFearSource(actor)}},
-      {confirmed:true,random,chooseEndurance,chooseTomb,chooseFade,chooseLuck,allyFortune,now:readMinute(),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
+      {confirmed:true,random,chooseEndurance,chooseTomb,chooseFade,chooseLuck,allyFortune,now:readMinute(),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event),repulsionDestination,afterRepulsionReach});
      if(!n.player.hp)teleportWorld.move(item.at);
      const result=commitCreature(n).lastEncounterAction;
      if(result.survival?.id==='relentless-endurance')offerOrcReply();
@@ -3468,7 +3487,7 @@
       !next.actors[riding.id].conditions?.includes('blinded')&&!combat.invisible(npc);
      next=bestiary.departureStrike(next,{actorId:e.id,targetId,actionId:e.action.id,id:sessionId+':mount-oa:'+(++sequence),revision:next.revision,mountedTravel:true,
       context:{melee:true,distanceFt:participants.distance(at,e.position),targetSeesAttacker:visible,unseenAttacker:!visible}},
-      {confirmed:true,random,chooseEndurance,chooseTomb,chooseFade,chooseLuck,allyFortune,now:readMinute(),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event)});
+      {confirmed:true,random,chooseEndurance,chooseTomb,chooseFade,chooseLuck,allyFortune,now:readMinute(),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event),repulsionDestination,afterRepulsionReach});
      if(!next.player.hp||!next.actors[riding.id].hp){
       stop=e.position;next.actors[riding.id].mapParticipant.position=stop;next.player.mountedOn.point=stop;
       next.creatureTurns.practiceMovedFt=(t.practiceMovedFt||0)+participants.distance(origin,stop)+
