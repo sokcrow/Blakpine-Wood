@@ -93,7 +93,22 @@
    request.context?.guardNearAlly===true&&B.hasStyle(p,kind)&&
    (kind==='protection'?shield:shield||h.some(id=>id&&Object.hasOwn(K.weapons,id)));
  }
- function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction,chooseLuck,allyFortune,chooseGuard,melee=false}){
+ function shieldReactionResource(actor){
+  if(!S.valid(actor)||actor.arcaneDeflection||actor.warlockEffects?.shield)return null;
+  const spells=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;
+  const grants=spells?.grants(actor).filter(g=>g.id==='shield'&&!g.ritualOnly)||[],balances=C.balances(actor);
+  for(const g of grants){
+   if(!g.ignoreComponents&&(actor.conditions?.includes('silenced')||A?.somaticHandsFull(actor)&&!actor.features?.feats?.some(f=>f.id==='war-caster')))continue;
+   if(g.uses===null&&g.origin!=='class')return {key:null,level:1};
+   const innate=balances.find(x=>x.key===g.resourceKey&&x.remaining>0);
+   if(innate)return {key:innate.key,level:1};
+   if(g.slotCasting===false||g.classSlotsOnly&&actor.classId!==g.classId)continue;
+   const slot=balances.filter(x=>x.key.startsWith('class:slot:')&&x.remaining>0).sort((a,b)=>Number(a.key.split(':').at(-1))-Number(b.key.split(':').at(-1)))[0];
+   if(slot)return {key:slot.key,level:Number(slot.key.split(':').at(-1))};
+  }
+  return null;
+ }
+ function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction,chooseLuck,allyFortune,chooseGuard,melee=false,now}){
   const rollFlags={...flags,disadvantage:flags.disadvantage||request.context?.underwaterDisadvantage===true||B.hiddenFrom(target,request.actorId)||source.martialGoad&&request.targetId!=='player'||source.martialFear&&request.context?.fearSourceVisible===true,targetSeesAttacker:request.context?.targetSeesAttacker===true,unseenAttacker:request.context?.unseenAttacker===true,distanceFt:request.context?.distanceFt,fearSourceVisible:request.context?.fearSourceVisible===true,
    attackerSeesTarget:request.context?.attackerSeesTarget===true||seesInvisible(source,request.context?.distanceFt),
    sourceSeen:request.context?.targetSeesAttacker===true,random};
@@ -109,6 +124,14 @@
   const hit=attackHit(first.roll,net,B.armorClass(target)+extra);
   if(!hit||!canReact(state,request.targetId)||typeof chooseReaction!=='function')return {...first,hit};
   const event={actorId:request.targetId,attackerId:request.actorId};
+  const shieldResource=shieldReactionResource(target);
+  if(shieldResource&&first.roll!==20&&chooseReaction(Object.freeze({...event,id:'shield',acBonus:5,slotLevel:shieldResource.level}))===true){
+   if(shieldResource.key)target.features=C.spend(target,shieldResource.key).features;
+   consumeTurnResource(state,'reactionsUsed',request.targetId);
+   (target.warlockEffects||(target.warlockEffects={})).shield={owner:request.targetId,actionId:request.id+':shield',level:shieldResource.level,concentrating:false,expires:Number.isFinite(now)?now+.1:Number.MAX_SAFE_INTEGER,untilTurnStart:true};
+   B.breakFade(target);B.breakSpellVeil(target);B.reveal(target);
+   return {...first,hit:attackHit(first.roll,net,B.armorClass(target)+extra),reaction:{id:'shield',acBonus:5}};
+  }
   if(target.features?.class?.subclassId==='war-magic'&&target.level>=2&&first.roll!==20&&
    chooseReaction(Object.freeze({...event,id:'arcane-deflection',acBonus:2}))===true){
    consumeTurnResource(state,'reactionsUsed',request.targetId);
@@ -624,7 +647,7 @@
    if(B.waterWeapon(actor,{id,ranged:false,swims},request.context?.distanceFt).disadvantage)
     request={...request,context:{...request.context,underwaterDisadvantage:true}};
   }
-  const {roll,dice,hit,reaction,incomingLucky,bountiful,oneRerolled,fightingGuard,bane}=rollAgainst(next,request,flags,action.attack_bonus,actor,target,{random,chooseReaction,chooseLuck,allyFortune,chooseGuard,melee}),critical=hit&&(roll===20||target.conditions?.includes('paralyzed')&&request.context?.distanceFt<=5+1e-8),packets=[];let damage=0,survival=null,healing=0,damageBreakdown=[],flare=null,fade=false,tomb=null;
+  const {roll,dice,hit,reaction,incomingLucky,bountiful,oneRerolled,fightingGuard,bane}=rollAgainst(next,request,flags,action.attack_bonus,actor,target,{random,chooseReaction,chooseLuck,allyFortune,chooseGuard,melee,now}),critical=hit&&(roll===20||target.conditions?.includes('paralyzed')&&request.context?.distanceFt<=5+1e-8),packets=[];let damage=0,survival=null,healing=0,damageBreakdown=[],flare=null,fade=false,tomb=null;
   // Older saves include the tentacle's delayed disease damage in the attack array.
   // It is not impact damage: do not roll or apply that acid component here.
   if(hit)for(const d of damageParts(actor,action)){if(/^\d+$/.test(d.dice)){const flat=Number(d.dice);if(!Number.isSafeInteger(flat)||flat>100000)throw Error('DND_MONSTER_ACTION_MANUAL');packets.push({type:d.type,amount:flat,magical:d.magical===true});continue;}const x=d.dice.replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!x)throw Error('DND_MONSTER_ACTION_MANUAL');packets.push({type:d.type,amount:B.rollDamage(Number(x[1]),Number(x[2]),+(x[3]||0),{random,critical}),rolledDice:true,magical:d.magical===true});}

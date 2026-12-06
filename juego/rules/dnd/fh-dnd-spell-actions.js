@@ -176,7 +176,10 @@
    result={...result,temporaryHp:a.temporaryHp,replaced:replace};
   }else if(spellId==='silent-image'){
    Object.assign(a.spellcasting.concentration,{expires:now+10,point:copy(point),description,seenThrough:[]});
-  }else flags[spellId]={expires:now+(spellId==='mage-armor'?480:spellId==='disguise-self'?60:10),...(description?{description,seenThrough:[]}:{})};
+  }else {
+   flags[spellId]={expires:now+(spellId==='mage-armor'?480:spellId==='disguise-self'?60:10),...(description?{description,seenThrough:[]}:{})};
+   if(spellId==='mage-armor'&&a.warlockEffects)delete a.warlockEffects['mage-armor'];
+  }
   next.lastSpell.scene=result;return next;
  }
  const knowsInvocation=(actor,id)=>actor?.features?.feats?.some(f=>f.invocation===id)||actor?.features?.class?.choices?.invocations?.includes(id)||false;
@@ -1226,7 +1229,8 @@
   for(let i=0;i<(manual?ids.length:Math.max(ids.length,rays));i++){
    const at=i%ids.length,target=targets[at],targetId=ids[at],packets=[],decision=request.traitDecisions?.[targetId]||{};if(!T.acceptsSpell(target,level,decision.acceptSpell===true)){events.push({targetId,blocked:true,damage:0,healing:0});continue;}let damage=0,healing=0,hit=true,critical=false,saved=false,roll=null,conditions=null,piercerRerolled=false,feintDie=0;
    if(spell.id==='heal'||diseaseCure){delete target.mucousCloud;if(spell.id==='heal'||!target.abolethDisease?.active||level>=6)delete target.abolethDisease;}
-   if(diseaseCure){}
+   if(spell.id==='magic-missile'&&target.warlockEffects?.shield){hit=false;}
+   else if(diseaseCure){}
    else if(manual){const o=request.outcomes[at];if(!o||o.targetId!==targetId||!int(o.damage||0,0,100000)||!int(o.healing||0,0,100000)||o.damage&&o.healing||o.damage&&!['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder'].includes(o.type))fail('DND_SPELL_INVALID');if(o.damage)packets.push({type:o.type,amount:o.damage});healing=o.healing||0;if(o.conditions){if(!Array.isArray(o.conditions)||!o.conditions.every(c=>['blinded','charmed','deafened','frightened','grappled','incapacitated','invisible','paralyzed','petrified','poisoned','prone','restrained','stunned','unconscious'].includes(c)))fail('DND_SPELL_INVALID');conditions=o.conditions;}}
    else if(spell.heal_at_slot_level){if(['undead','construct'].includes(target.creatureType))fail('DND_SPELL_TARGET');const hpFormula=formula(spell.heal_at_slot_level,level),spec=diceSpec(hpFormula,mod);
     healing=T.mayHeal(target)?(targetId==='player'&&livingGift(next,playerPosition)?Math.max(0,spec.n*(spec.sides||0)+spec.flat):dice(hpFormula,mod,random))+(actor.features?.class?.subclassId==='life'?2+level:0):0;}

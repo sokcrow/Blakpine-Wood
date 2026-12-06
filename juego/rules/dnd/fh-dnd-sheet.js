@@ -31,7 +31,7 @@
   if(!ABILITIES.includes(ability)||kind==='skill'&&!Object.hasOwn(SKILLS,id)||
    kind==='tool'&&(typeof id!=='string'||!/^[a-z][a-z0-9_-]{0,79}$/.test(id))||
    !['skill','save','ability','tool'].includes(kind))throw Error('DND_TEST_INVALID');
-  return modifier(sheet.abilities[ability])+profBonus(sheet,kind,id);
+  return modifier(sheet.abilities[ability])+profBonus(sheet,kind,id)+(kind==='save'&&sheet.features?.class?.subclassId==='war-magic'&&sheet.level>=10&&sheet.spellcasting?.concentration&&sheet.hp>0&&!sheet.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c))?2:0)+(kind==='save'&&sheet.warlockEffects?.['warding-bond']?1:0);
  }
  function rollD20({advantage=false,disadvantage=false,random=Math.random}={}){
   if(typeof random!=='function')throw Error('DND_RANDOM_INVALID');

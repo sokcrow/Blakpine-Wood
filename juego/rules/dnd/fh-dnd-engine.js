@@ -19,7 +19,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null,practiceMap=null,teleportWorld=null,participantMap=null,readYaw=()=>null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(['defensive-duelist','arcane-deflection'].includes(event.id)?'¿Usar '+(event.id==='arcane-deflection'?'Desvío Arcano':'Duelista defensivo')+' y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
+  random=Math.random,time=null,practiceMap=null,teleportWorld=null,participantMap=null,readYaw=()=>null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(['defensive-duelist','arcane-deflection','shield'].includes(event.id)?'¿Usar '+(event.id==='shield'?'Escudo (nivel '+event.slotLevel+')':event.id==='arcane-deflection'?'Desvío Arcano':'Duelista defensivo')+' y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -1013,8 +1013,8 @@
     preparedManeuver('riposte',request.actorId);
    if(next.lastEncounterAction.attacks?.some(a=>a.targetId==='player'&&a.survival?.id==='relentless-endurance'))offerOrcReply();
    if(web&&request.targetId==='player')notice(next.lastEncounterAction.web.applied?'Apresado por telaraña.':'La telaraña no te apresa.',2600);
-   const duel=next.lastEncounterAction.attacks?.find(a=>a.targetId==='player'&&a.reaction?.id==='defensive-duelist');
-   if(duel)notice(duel.hit?'Duelista defensivo: el ataque todavía impacta.':'Duelista defensivo: evitaste el impacto.',2600);
+   const duel=next.lastEncounterAction.attacks?.find(a=>a.targetId==='player'&&['defensive-duelist','arcane-deflection','shield'].includes(a.reaction?.id));
+   if(duel){const name={'defensive-duelist':'Duelista defensivo','arcane-deflection':'Desvío Arcano',shield:'Escudo'}[duel.reaction.id];notice(name+(duel.hit?': el ataque todavía impacta.':': evitaste el impacto.'),2600);}
    return next;
   }
   function escapeWeb(){
