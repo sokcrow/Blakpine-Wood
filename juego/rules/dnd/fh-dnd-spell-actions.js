@@ -531,7 +531,7 @@
    ...(rule.saveAdvantage?{saveAdvantage:[...rule.saveAdvantage]}:{}),
    ...Object.fromEntries(['immunities','conditionImmunities','wardedTypes','wardedConditions','nonmagicalResistances','nonmagicalAttackResistances','resistAllExcept','checkFloor'].filter(key=>rule[key]!==undefined).map(key=>[key,copy(rule[key])])),
    ...(rule.repeatSave?{repeatSave:true,save:typeof rule.repeatSave==='string'?rule.repeatSave:spell.dc.dc_type.index,dc}:{}),
-   ...Object.fromEntries(['visualDisadvantage','allDamageImmunity','poisonSaveAdvantage','maximizeHealing','deathSaveAdvantage','speedZero','endOnDamage','saveOnDamage','revealed','tracked','seeInvisible','mindProtected','truthProtected','feignedDeath','endOnSourceDamage','allD20Advantage','attacksAgainstDisadvantage','cannotBeSurprised','ignoreStoneTerrain'].filter(key=>rule[key]===true).map(key=>[key,true])),
+   ...Object.fromEntries(['visualDisadvantage','allDamageImmunity','poisonSaveAdvantage','maximizeHealing','deathSaveAdvantage','speedZero','endOnDamage','saveOnDamage','revealed','tracked','seeInvisible','mindProtected','truthProtected','feignedDeath','endOnSourceDamage','allD20Advantage','attacksAgainstDisadvantage','cannotBeSurprised','ignoreStoneTerrain','preventDeath','rangedAttacksAgainstDisadvantage'].filter(key=>rule[key]===true).map(key=>[key,true])),
    ...(rule.conditions?{conditions:[...conditions],hadConditions:conditions.filter(c=>a.conditions?.includes(c))}:condition?{condition,hadCondition:a.conditions?.includes(condition)===true}:{})};
   const t=state.creatureTurns,at=t?.order.indexOf(owner);
   if(rule.turnExpiry&&t&&at>=0)e.turnExpiry={phase:rule.turnExpiry,round:t.round+(at<=t.at?1:0)};
@@ -1321,7 +1321,7 @@
      if(context&&(context.id!==targetId||context.cover==='full'||Number.isFinite(attack.feet)&&
       (!Number.isFinite(context.distance)||context.distance<0||context.distance>attack.feet+1e-8)))fail('DND_SPELL_TARGET');
      const metalArmor=['chain-shirt','scale-mail','breastplate','half-plate','ring','chain','splint','plate'].includes(target.features?.creation?.input?.armorId);
-     const flags={attackKind:'spell',advantage:context?.mountedAdvantage===true&&attack.ranged===false||spell.attack_advantage==='metal-armor'&&metalArmor,distanceFt:context?.distance,sourceSeen:context?.targetSeesCaster===true,unseenAttacker:B.hiddenFrom(actor,targetId),disadvantage:context?.attackCannotSee===true||attack.ranged&&context?.adjacentHostile===true&&!B.ignoresNearRangePenalty(actor)};
+     const flags={attackKind:'spell',ranged:attack.ranged,advantage:context?.mountedAdvantage===true&&attack.ranged===false||spell.attack_advantage==='metal-armor'&&metalArmor,distanceFt:context?.distance,sourceSeen:context?.targetSeesCaster===true,unseenAttacker:B.hiddenFrom(actor,targetId),disadvantage:context?.attackCannotSee===true||attack.ranged&&context?.adjacentHostile===true&&!B.ignoresNearRangePenalty(actor)};
      const rolled=B.rollAttack(actor,target,{random,ability:grant.ability,chooseElven,chooseLuck,...flags});
      if(rolled.guided)flags.advantage=true;
      if(rolled.disrupted)flags.disadvantage=true;
@@ -1349,7 +1349,7 @@
      {magical:true,advantage:spell.save_advantage_if_fighting===true&&!!state.creatureTurns&&(targetId==='player'?request.actorId!=='player'&&actor.mapParticipant?.relation==='hostile':request.actorId==='player'?target.mapParticipant?.relation==='hostile':actor.mapParticipant?.relation!==target.mapParticipant?.relation),bonusModifier:spell.dc.dc_type.index==='dex'?B.coverBonus(spatial?.contexts[targetId]?.cover):0,disadvantage:spell.save_disadvantage_materials?.includes(target.material)||spell.save_disadvantage_monsters?.includes(target.bestiaryId)||spell.save_disadvantage_types?.includes(target.creatureType)||metamagic==='heightened'&&request.heightenedTarget===targetId,legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,sunlight:request.environment?.sunlight===true,random,
      chooseLuck:targetId==='player'?chooseLuck:undefined,
      allyFortune:(r,adv)=>allyFortune?.(next,targetId,r,adv,'salvación de aliado')||r}),{choose:chooseTalisman,random});roll=save.roll;saved=save.success;}
-    if(hit)for(const [j,part]of damageParts.entries()){const d=P.damageForTarget(part,target);if(!d.known)fail('DND_SPELL_EFFECT_MANUAL');
+    if(hit||spell.miss_damage_fraction>0)for(const [j,part]of damageParts.entries()){const d=P.damageForTarget(part,target);if(!d.known)fail('DND_SPELL_EFFECT_MANUAL');
      const piercerProfile={damageType:d.type};let raw;
      if(d.type==='piercing'&&spell.attack_type&&d.terms.length===1&&actor.features?.feats?.some(f=>f.id==='piercer')){
       const {count:n,sides}=d.terms[0],flat=d.flat,rolled=Array.from({length:n},()=>B.rollDie(sides,random));
@@ -1361,7 +1361,7 @@
       }
        const final=after?.(rolled,sides)||rolled;
       raw=Math.max(0,final.reduce((sum,face)=>sum+face,flat+(critical?n*sides:0)));
-     }else raw=spell.max_damage_types?.includes(target.creatureType)?d.max:profile.projectiles.sharedDamageRoll?missileRoll:areaRolls?areaDamage(j,d):rollPart(d,critical);if(j===0&&d.terms.length)raw+=B.hexbladeDamage(target,actor,request.actorId);if(spell.dc&&!(saved&&spell.dc.dc_success==='full'))raw=Math.floor(raw*T.saveDamage(target,{ability:spell.dc.dc_type.index,halfOnSuccess:spell.dc.dc_success==='half',success:saved}));packets.push({type:d.type,amount:raw,rolledDice:true,ignoreResistance:actor.features?.feats?.some(f=>f.id==='elemental-adept'&&f.element===d.type)});}
+     }else raw=spell.max_damage_types?.includes(target.creatureType)?d.max:profile.projectiles.sharedDamageRoll?missileRoll:areaRolls?areaDamage(j,d):rollPart(d,critical);if(!hit)raw=Math.floor(raw*spell.miss_damage_fraction);else if(j===0&&d.terms.length)raw+=B.hexbladeDamage(target,actor,request.actorId);if(spell.dc&&!(saved&&spell.dc.dc_success==='full'))raw=Math.floor(raw*T.saveDamage(target,{ability:spell.dc.dc_type.index,halfOnSuccess:spell.dc.dc_success==='half',success:saved}));packets.push({type:d.type,amount:raw,rolledDice:true,ignoreResistance:actor.features?.feats?.some(f=>f.id==='elemental-adept'&&f.element===d.type)});}
    }
    if(hit&&!manual&&!saved){
     for(const effect of profile.effects){
@@ -1384,7 +1384,7 @@
      else if(effect.kind==='restore-full-hp'&&T.mayHeal(target)){healing=target.maxHp-target.hp;target.hp=target.maxHp;}
      else if(effect.kind==='stand-reaction'&&target.conditions?.includes('prone')&&B.reactionAvailable(next,targetId,{now:request.now,exploration:true})&&chooseStandReaction?.({targetId})===true){B.markReaction(next,targetId,request.now);target.conditions=target.conditions.filter(c=>c!=='prone');}
      else if(effect.kind==='condition'&&target.hp&&!E.conditionImmune(target,effect.condition,actor)){target.conditions=[...new Set([...(target.conditions||[]),effect.condition])];if(!B.dodgeEligible(target))delete target.dodging;}
-     else if(effect.kind==='defeat'&&target.hp>0&&target.hp<=effect.maxTargetHp){target.hp=0;target.temporaryHp=0;target.creatureTraitState={...(target.creatureTraitState||{version:1,used:{},regenerationBlocked:[]}),dead:true};if(target.spellcasting)target.spellcasting.concentration=null;}
+     else if(effect.kind==='defeat'&&target.hp>0&&target.hp<=effect.maxTargetHp){if(E.consumeStatusFlag(target,'preventDeath'))continue;target.hp=0;target.temporaryHp=0;target.creatureTraitState={...(target.creatureTraitState||{version:1,used:{},regenerationBlocked:[]}),dead:true};if(target.spellcasting)target.spellcasting.concentration=null;}
      else if(effect.kind==='temporary-hp'){const amount=rollSpec(profile.temporaryHp,random),current=target.temporaryHp||0;if(!current||chooseTemporaryHp?.({current,amount})===true){if(target.tombOfLevistus)target.tombOfLevistus.ownsPool=false;target.temporaryHp=amount;(target.invocationEffects||(target.invocationEffects={}))[spell.id]={expires:request.now+durationMinutes};}}
 
     }

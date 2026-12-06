@@ -274,13 +274,13 @@
  // Las dos dotes comparten esta regla de videojuego, no las reglas de recarga.
  const ignoresNearRangePenalty=a=>hasFeat(a,'crossbow-expert')||hasFeat(a,'gunner');
  function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false,unseenAttacker=false,fearSourceVisible=false,attackerSeesTarget=target?.attackTargetSeen===true,
-  sourceSeen=target?.attackAttackerSeen===true,distanceFt=target?.attackDistance,attackKind='weapon'}={}){
+  sourceSeen=target?.attackAttackerSeen===true,distanceFt=target?.attackDistance,attackKind='weapon',ranged=false}={}){
   const prone=target?.conditions?.includes('prone')===true;
   const blindSense=hasStyle(actor,'blind-fighting')&&Number.isFinite(distanceFt)&&distanceFt<=10+1e-8;
   const D=typeof module==='object'&&module.exports?require('./fh-dnd-content-2014.js'):globalThis.FHDndContent2014,senses=D?.monsters?.[actor?.bestiaryId]?.senses;
   const ignoresVisual=blindSense||Number.isFinite(distanceFt)&&['blindsight','truesight'].some(key=>{const range=Number(String(senses?.[key]||'').match(/^(\\d+) ft/)?.[1]);return range>0&&distanceFt<=range+1e-8;});
   return {advantage:effects?.statusFlag(actor,'allD20Advantage')||effects?.statusFlag(target,'revealed')&&!actor?.conditions?.includes('blinded')&&!target?.attackCannotSee||effects?.has(target,'next-attack-advantage')||target?.conditions?.some(c=>['paralyzed','blinded','stunned','unconscious','petrified'].includes(c))===true||actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||target?.attackMountedAdvantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen&&!effects?.statusFlag(target,'seeInvisible'))&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
-   disadvantage:disadvantage===true||effects?.statusFlag(target,'attacksAgainstDisadvantage')||effects?.wardedAgainst(target,actor)||effects?.statusFlag(target,'visualDisadvantage')&&!ignoresVisual||effects?.attackDisadvantage(actor,attackKind)||effects?.undeadDisadvantage(actor,target)||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense&&!effects?.statusFlag(actor,'seeInvisible')||actor?.conditions?.includes('blinded')===true&&!blindSense||(actor?.dragonFear||effects?.fearOwners(actor).length)&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!ignoresNearRangePenalty(actor)||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
+   disadvantage:disadvantage===true||ranged&&effects?.statusFlag(target,'rangedAttacksAgainstDisadvantage')||effects?.statusFlag(target,'attacksAgainstDisadvantage')||effects?.wardedAgainst(target,actor)||effects?.statusFlag(target,'visualDisadvantage')&&!ignoresVisual||effects?.attackDisadvantage(actor,attackKind)||effects?.undeadDisadvantage(actor,target)||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense&&!effects?.statusFlag(actor,'seeInvisible')||actor?.conditions?.includes('blinded')===true&&!blindSense||(actor?.dragonFear||effects?.fearOwners(actor).length)&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!ignoresNearRangePenalty(actor)||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;
@@ -666,14 +666,16 @@
    delete next.cloakOfFlies;delete next.warlockShroud;delete next.dodging;
   }
   if(next.warlockEffects?.polymorph&&next.hp===0)next.warlockEffects.polymorph.overflow=Math.max(0,damage-pools.absorbed-target.hp);
-  let survival=traits?.afterDamage(next,target,{amount:damage,types,critical,holyWater},sides=>rollDie(sides,random))||null;
+  const wardUsed=damage>0&&target.hp>0&&next.hp===0&&effects?.consumeStatusFlag(next,'preventDeath');
+  if(wardUsed)next.hp=1;
+  let survival=wardUsed?{id:'death-ward',success:true}:traits?.afterDamage(next,target,{amount:damage,types,critical,holyWater},sides=>rollDie(sides,random))||null;
   if(damage&&target.hp>0&&next.hp===0&&damage-pools.absorbed-target.hp<target.maxHp&&sheet.valid(next)&&
    capacities?.balances(next).some(x=>x.key==='race:relentless-endurance'&&x.remaining>0)&&chooseEndurance?.()===true){
    const spent=capacities.spend(next,'race:relentless-endurance');
    next.features=spent.features;next.hp=1;survival={id:'relentless-endurance',success:true};
   }
   const fearSave=afterFearDamage(next,damage,random);
-  const statusChanged=afterStatusDamage(next,damage,random,sourceIds);
+  const statusChanged=afterStatusDamage(next,damage,random,sourceIds)||wardUsed===true;
   if(damage&&next.spellcasting?.concentration){
    // Dotes 2014: sólo en esta salvación provocada por daño, no en CON general.
    if(next.hp===0||!savingThrow(next,'con',Math.max(10,Math.floor(damage/2)),{
@@ -845,7 +847,7 @@
   const roll=intent.dice.hit;
   const damage=intent.dice.damage,critical=intent.dice.criticalDamage;
   if(!integer(roll,1,20)||!validRolls(damage,profile.damageCount,profile.damageDie))throw Error('DND_DICE_OUT_OF_RANGE');
-  const flags=attackRollFlags(actor,target,{disadvantage:profile.disadvantage||waterWeapon(actor,profile,target.attackDistance).disadvantage});
+  const flags=attackRollFlags(actor,target,{ranged:profile.ranged===true,disadvantage:profile.disadvantage||waterWeapon(actor,profile,target.attackDistance).disadvantage});
   const diceCount=attackRollCount(actor,flags,profile.ability);
   const index=intent.dice.elvenIndex,hitDice=intent.dice.hitRolls,luck=intent.dice.lucky,baseRoll=luck?.original??roll;
   if(luck!==undefined){

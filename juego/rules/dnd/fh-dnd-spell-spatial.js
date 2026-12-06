@@ -38,16 +38,19 @@
    return {targets,contexts,area:field.spec};
   }
   const targets=request.targets;if(!Array.isArray(targets)||!targets.length||targets.length>profile.targeting.max||new Set(targets).size!==targets.length)fail();
-  const contexts={};
+  const contexts={},first=profile.targeting.withinFirstTargetFt?position(state,targets[0],world):null;
+  if(profile.targeting.withinFirstTargetFt&&!first)fail();
   for(const id of targets){
    const to=position(state,id,world),target=id==='player'?state.player:state.actors[id],rules=profile.targeting;if(!to||!target||rules.excludeSelf&&id===request.actorId)fail();
    const creatureType=target.creatureType||(id==='player'?'humanoid':null);
    if(rules.creatureTypes&&!rules.creatureTypes.includes(creatureType)||rules.excludedCreatureTypes?.includes(creatureType))fail();
    const distance=G.distance(source,world.point(to))/ft;
-   if(spell.range==='Self'?(rules.selfRadiusFt?distance>rules.selfRadiusFt+1e-7:rules.additionalRangeFt?distance>rules.additionalRangeFt+1e-7:id!==request.actorId):!Number.isFinite(range)||distance>range+1e-7||world.canAffect(from,to)!==true)fail();
-   if((spell.range!=='Self'&&spell.range!=='Touch'||rules.requiresSight)&&world.canSee(from,to)!==true)fail();
+   const chained=first&&id!==targets[0],origin=chained?first:from;
+   if(chained){if(G.distance(world.point(first),world.point(to))/ft>rules.withinFirstTargetFt+1e-7||world.canAffect(first,to)!==true)fail();}
+   else if(spell.range==='Self'?(rules.selfRadiusFt?distance>rules.selfRadiusFt+1e-7:rules.additionalRangeFt?distance>rules.additionalRangeFt+1e-7:id!==request.actorId):!Number.isFinite(range)||distance>range+1e-7||world.canAffect(from,to)!==true)fail();
+   if(!chained&&(spell.range!=='Self'&&spell.range!=='Touch'||rules.requiresSight)&&world.canSee(from,to)!==true)fail();
    if(spell.range==='Self'&&id!==request.actorId&&world.canAffect(from,to)!==true)fail();
-   const cover=world.cover?.(from,to,id)??'none';if(cover==='full')fail();
+   const cover=world.cover?.(origin,to,id)??'none';if(cover==='full')fail();
    if(rules.withinEachOtherFt&&targets.some(other=>G.distance(world.point(to),world.point(position(state,other,world)))/ft>rules.withinEachOtherFt+1e-7))fail();
    contexts[id]={id,distance,cover};
   }
