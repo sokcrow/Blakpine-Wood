@@ -531,8 +531,9 @@
    ...(rule.saveAdvantage?{saveAdvantage:[...rule.saveAdvantage]}:{}),
    ...(rule.abilityChoice?{checkAdvantage:[choice]}:{}),...(rule.turnTemporaryHp?{turnTemporaryHp:Math.max(0,casterModifier)}:{}),
    ...Object.fromEntries(['immunities','conditionImmunities','wardedTypes','wardedConditions','nonmagicalResistances','nonmagicalAttackResistances','resistAllExcept','checkFloor','saveDisadvantage','speedCap','strengthWeaponDamageFraction'].filter(key=>rule[key]!==undefined).map(key=>[key,copy(rule[key])])),
-   ...(rule.repeatSave?{repeatSave:true,save:typeof rule.repeatSave==='string'?rule.repeatSave:spell.dc.dc_type.index,dc}:{}),
-   ...Object.fromEntries(['visualDisadvantage','allDamageImmunity','poisonSaveAdvantage','maximizeHealing','deathSaveAdvantage','speedZero','endOnDamage','saveOnDamage','revealed','tracked','seeInvisible','mindProtected','truthProtected','feignedDeath','endOnSourceDamage','allD20Advantage','attacksAgainstDisadvantage','cannotBeSurprised','ignoreStoneTerrain','preventDeath','rangedAttacksAgainstDisadvantage','attackDisadvantage','checkDisadvantage','attacksAgainstAdvantage'].filter(key=>rule[key]===true).map(key=>[key,true])),
+   ...(rule.repeatSave||rule.saveOnDamage?{...(rule.repeatSave?{repeatSave:true}:{}),save:typeof rule.repeatSave==='string'?rule.repeatSave:spell.dc.dc_type.index,dc}:{}),
+   ...(rule.saveOnDamageAdvantage===false?{saveOnDamageAdvantage:false}:{}),
+   ...Object.fromEntries(['visualDisadvantage','allDamageImmunity','poisonSaveAdvantage','maximizeHealing','deathSaveAdvantage','speedZero','endOnDamage','saveOnDamage','revealed','tracked','seeInvisible','mindProtected','truthProtected','feignedDeath','endOnSourceDamage','allD20Advantage','attacksAgainstDisadvantage','cannotBeSurprised','ignoreStoneTerrain','preventDeath','rangedAttacksAgainstDisadvantage','attackDisadvantage','checkDisadvantage','attacksAgainstAdvantage','damageOnFailedRepeat','cannotAttack','cannotCast'].filter(key=>rule[key]===true).map(key=>[key,true])),
    ...(rule.conditions?{conditions:[...conditions],hadConditions:conditions.filter(c=>a.conditions?.includes(c))}:condition?{condition,hadCondition:a.conditions?.includes(condition)===true}:{})};
   const t=state.creatureTurns,at=t?.order.indexOf(owner);
   if(rule.turnExpiry&&t&&at>=0)e.turnExpiry={phase:rule.turnExpiry,round:t.round+(at<=t.at?1:0)};
@@ -541,6 +542,9 @@
   return true;
  }
  function cleanseCondition(target,choice,level){
+  if(choice==='exhaustion'){target.exhaustion=Math.max(0,(target.exhaustion||0)-1);return;}
+  if(choice==='max-hp-reduction'){const entry=Object.entries(target.warlockEffects||{}).find(([,e])=>e.maxHpReduction>0);if(entry)removeWarlockEffect(target,entry[0]);return;}
+  if(choice==='curse'||choice==='curse-one'){const entries=Object.keys(target.warlockEffects||{}).filter(id=>['hex','bestow-curse'].includes(id));for(const id of choice==='curse-one'?entries.slice(0,1):entries)removeWarlockEffect(target,id);return;}
   if(choice==='disease'){
    delete target.mucousCloud;if(!target.abolethDisease?.active||level>=6)delete target.abolethDisease;
    for(const [id,e]of Object.entries(target.warlockEffects||{}))if(e.maxHpReduction)removeWarlockEffect(target,id);
@@ -605,9 +609,13 @@
   const events=[];
   for(const [spell,e] of Object.entries(actor.warlockEffects||{})){
    if(!e.repeatSave&&!controlInvocations[spell]?.repeat)continue;
+   const source=actorAt(state,e.owner);
+   if(e.concentrating&&(!heldConcentration(source)||source?.spellcasting?.concentration?.actionId!==e.actionId)){removeWarlockEffect(actor,spell);continue;}
    const save=B.savingThrow(actor,e.save,e.dc,{magical:true,random});
    if(save.success)removeWarlockEffect(actor,spell);
-   events.push({spell,ended:save.success,roll:save.roll,total:save.roll+save.bonus,dc:e.dc});
+   let damage=0;
+   if(!save.success&&e.damageOnFailedRepeat&&source&&actor.hp>0){const packets=P.resolve(source,spell,{slotLevel:e.level}).damage.map(p=>({type:p.type,amount:P.rollDice(p,t=>B.rollDamage(t.count,t.sides,0,{random})),rolledDice:true}));const result=B.resolveTurnDamage(state,id,packets,{sourceActor:source,magical:true,spell:true,random});B.copyDamageResult(actor,result);damage=result.damage;}
+   events.push({spell,ended:save.success,roll:save.roll,total:save.roll+save.bonus,dc:e.dc,...(e.damageOnFailedRepeat?{damage}:{})});
   }
   return events;
  }
@@ -1134,7 +1142,7 @@
   const next=copy(state),actor=request.actorId==='player'?next.player:next.actors[request.actorId];if(!actor||!S.valid(actor)||actor.hp===0||actor.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c)))fail('DND_SPELL_UNAVAILABLE');
   const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
   E?.expire(next,{now:request.now});
-  if(actor.shellDefense||next.creatureTurns?.surprised?.includes(request.actorId)||actor.warlockEffects?.polymorph)fail('DND_SPELL_UNAVAILABLE');
+  if(E.statusFlag(actor,'cannotCast')||actor.shellDefense||next.creatureTurns?.surprised?.includes(request.actorId)||actor.warlockEffects?.polymorph)fail('DND_SPELL_UNAVAILABLE');
   const grant=grants(actor).find(s=>s.id===request.spellId&&(!request.origin||s.origin===request.origin));if(!grant)fail('DND_SPELL_UNKNOWN');if(grant.origin==='feat:telepathic'&&grant.id==='detect-thoughts')fail('DND_SPELL_USE_TELEPATHIC');const spell=D.spells[grant.id],level=request.slotLevel??spell.level;
   if(spell.on_impact?.some(e=>e.kind!=='push')&&!Number.isFinite(request.now))fail('DND_SPELL_TARGET');
   const Z=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
@@ -1350,7 +1358,7 @@
      {magical:true,advantage:spell.save_advantage_if_fighting===true&&!!state.creatureTurns&&(targetId==='player'?request.actorId!=='player'&&actor.mapParticipant?.relation==='hostile':request.actorId==='player'?target.mapParticipant?.relation==='hostile':actor.mapParticipant?.relation!==target.mapParticipant?.relation),bonusModifier:spell.dc.dc_type.index==='dex'?B.coverBonus(spatial?.contexts[targetId]?.cover):0,disadvantage:spell.save_disadvantage_materials?.includes(target.material)||spell.save_disadvantage_monsters?.includes(target.bestiaryId)||spell.save_disadvantage_types?.includes(target.creatureType)||metamagic==='heightened'&&request.heightenedTarget===targetId,legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,sunlight:request.environment?.sunlight===true,random,
      chooseLuck:targetId==='player'?chooseLuck:undefined,
      allyFortune:(r,adv)=>allyFortune?.(next,targetId,r,adv,'salvación de aliado')||r}),{choose:chooseTalisman,random});roll=save.roll;saved=save.success;}
-    if(hit||spell.miss_damage_fraction>0)for(const [j,part]of damageParts.entries()){const d=P.damageForTarget(part,target);if(!d.known)fail('DND_SPELL_EFFECT_MANUAL');
+    if(spell.effect_timing!=='repeat-save'&&(hit||spell.miss_damage_fraction>0))for(const [j,part]of damageParts.entries()){const d=P.damageForTarget(part,target);if(!d.known)fail('DND_SPELL_EFFECT_MANUAL');
      const piercerProfile={damageType:d.type};let raw;
      if(d.type==='piercing'&&spell.attack_type&&d.terms.length===1&&actor.features?.feats?.some(f=>f.id==='piercer')){
       const {count:n,sides}=d.terms[0],flat=d.flat,rolled=Array.from({length:n},()=>B.rollDie(sides,random));

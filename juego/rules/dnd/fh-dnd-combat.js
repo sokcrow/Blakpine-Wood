@@ -694,7 +694,7 @@
   if(save.success)delete target.dragonFear;
   return save;
  }
- function afterStatusDamage(target,damage,random=Math.random,sourceIds=[]){return effects?.onDamage(target,damage,e=>savingThrow(target,e.save,e.dc,{magical:true,advantage:true,random}).success,sourceIds)===true;}
+ function afterStatusDamage(target,damage,random=Math.random,sourceIds=[]){return effects?.onDamage(target,damage,e=>savingThrow(target,e.save,e.dc,{magical:true,advantage:e.saveOnDamageAdvantage!==false,random}).success,sourceIds)===true;}
  function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;
   if(next.spellEffects)target.spellEffects=next.spellEffects;else delete target.spellEffects;
   if(result.statusChanged||JSON.stringify(target.warlockEffects)!==JSON.stringify(next.warlockEffects)){target.conditions=next.conditions;target.warlockEffects=next.warlockEffects;}
@@ -836,7 +836,7 @@
    !nonempty(intent.actor.id)||!nonempty(intent.target.id)||!validState(state)||
    !plain(world)||!plain(intent.dice))throw Error('DND_INTENT_INVALID');
   const actor=world.actor,target=world.target,dummy=intent.target.kind==='training_dummy';
-  if(effects?.charmedBy(actor,intent.target.kind==='player'?'player':intent.target.id))throw Error('DND_ACTION_UNAVAILABLE');
+  if(effects?.statusFlag(actor,'cannotAttack')||effects?.charmedBy(actor,intent.target.kind==='player'?'player':intent.target.id))throw Error('DND_ACTION_UNAVAILABLE');
   if(isBonusWeaponAttack(intent.attackMode)&&intent.actor.kind!=='player')throw Error('DND_BONUS_ACTION_UNAVAILABLE');
   const profile=attackProfile(actor,{attackMode:intent.attackMode,state}),ac=armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover);
   if(!integer(actor.hp,0,100000)||actor.hp===0||actor.shellDefense||target.hp===0)throw Error('DND_ACTION_UNAVAILABLE');
