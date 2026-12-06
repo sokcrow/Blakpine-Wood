@@ -64,13 +64,23 @@
    else actor.conditions=(actor.conditions||[]).filter(c=>c!==condition);
   }
   if(Number.isFinite(effect.maxHpBoost)&&effect.maxHpBoost>0){actor.maxHp=Math.max(1,actor.maxHp-effect.maxHpBoost);actor.hp=Math.max(0,Math.min(actor.maxHp,actor.hp-effect.maxHpBoost));}
+  if(Number.isFinite(effect.maxHpReduction)&&effect.maxHpReduction>0)actor.maxHp+=effect.maxHpReduction;
   delete actor.warlockEffects[id];return true;
  }
- function onDamage(actor,amount,save){
+ function onDamage(actor,amount,save,sourceIds=[]){
   if(!amount)return false;let changed=false;
   for(const [id,e] of Object.entries(actor.warlockEffects||{})){
-   if(e.endOnDamage||e.saveOnDamage&&save(e)){removeStatus(actor,id);changed=true;}
+   if(e.endOnDamage||e.endOnSourceDamage&&sourceIds.includes(e.owner)||e.saveOnDamage&&save(e)){removeStatus(actor,id);changed=true;}
   }return changed;
+ }
+ const charmedBy=(actor,id)=>typeof id==='string'&&Object.values(actor?.warlockEffects||{}).some(e=>e.owner===id&&statusConditions(e).includes('charmed'));
+ const maxHpDelta=actor=>Object.values(actor?.warlockEffects||{}).reduce((n,e)=>n+(e.maxHpBoost||0)-(e.maxHpReduction||0),0);
+ function damageSources(state,source){
+  const entries=[['player',state.player],...Object.entries(state.actors||{})];
+  const id=entries.find(([id,a])=>a===source)?.[0]??source?.mapParticipant?.instanceId;
+  if(!id)return [];
+  const relation=id==='player'?'ally':source?.mapParticipant?.relation;
+  return entries.filter(([key,a])=>key===id||relation&&relation!=='neutral'&&(key==='player'?'ally':a.mapParticipant?.relation)===relation).map(([key])=>key);
  }
  const statusFlag=(actor,flag)=>Object.values(actor?.warlockEffects||{}).some(e=>e[flag]===true);
  const jumpMultiplier=actor=>Math.max(1,...Object.values(actor?.warlockEffects||{}).map(e=>e.jumpMultiplier||1),actor?.warlockEffects?.jump?3:1);
@@ -87,5 +97,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,statusFlag,statusConditions,removeStatus,onDamage,jumpMultiplier,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,statusFlag,statusConditions,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,valid,undeadDisadvantage,speedPenalty,push});
 });

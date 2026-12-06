@@ -58,7 +58,7 @@
   return obj;
  }
  function validCombatant(v){
-  if(v?.hitDice){try{const d=rules.monsterHitDice({...v.hitDice,constitution:v.abilities?.con});if(d.hp!==v.maxHp||d.hp!==v.hitDice.hp||d.sides!==v.hitDice.sides||d.constitutionBonus!==v.hitDice.constitutionBonus)return false;}catch{return false;}}
+  if(v?.hitDice){try{const d=rules.monsterHitDice({...v.hitDice,constitution:v.abilities?.con});if(d.hp+(effects?.maxHpDelta(v)||0)!==v.maxHp||d.hp!==v.hitDice.hp||d.sides!==v.hitDice.sides||d.constitutionBonus!==v.hitDice.constitutionBonus)return false;}catch{return false;}}
   return plain(v)&&v.kind==='dnd-monster-v1'&&integer(v.hp,0,100000)&&
    integer(v.maxHp,1,100000)&&v.hp<=v.maxHp&&
    integer(v.armorClass,1,100)&&integer(v.speedFt,0,1000)&&
@@ -279,8 +279,8 @@
   const blindSense=hasStyle(actor,'blind-fighting')&&Number.isFinite(distanceFt)&&distanceFt<=10+1e-8;
   const D=typeof module==='object'&&module.exports?require('./fh-dnd-content-2014.js'):globalThis.FHDndContent2014,senses=D?.monsters?.[actor?.bestiaryId]?.senses;
   const ignoresVisual=blindSense||Number.isFinite(distanceFt)&&['blindsight','truesight'].some(key=>{const range=Number(String(senses?.[key]||'').match(/^(\\d+) ft/)?.[1]);return range>0&&distanceFt<=range+1e-8;});
-  return {advantage:effects?.statusFlag(target,'revealed')&&!actor?.conditions?.includes('blinded')&&!target?.attackCannotSee||effects?.has(target,'next-attack-advantage')||target?.conditions?.some(c=>['paralyzed','blinded','stunned','unconscious','petrified'].includes(c))===true||actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||target?.attackMountedAdvantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen&&!effects?.statusFlag(target,'seeInvisible'))&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
-   disadvantage:disadvantage===true||effects?.wardedAgainst(target,actor)||effects?.statusFlag(target,'visualDisadvantage')&&!ignoresVisual||effects?.attackDisadvantage(actor,attackKind)||effects?.undeadDisadvantage(actor,target)||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense&&!effects?.statusFlag(actor,'seeInvisible')||actor?.conditions?.includes('blinded')===true&&!blindSense||(actor?.dragonFear||effects?.fearOwners(actor).length)&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!ignoresNearRangePenalty(actor)||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
+  return {advantage:effects?.statusFlag(actor,'allD20Advantage')||effects?.statusFlag(target,'revealed')&&!actor?.conditions?.includes('blinded')&&!target?.attackCannotSee||effects?.has(target,'next-attack-advantage')||target?.conditions?.some(c=>['paralyzed','blinded','stunned','unconscious','petrified'].includes(c))===true||actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||target?.attackMountedAdvantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen&&!effects?.statusFlag(target,'seeInvisible'))&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
+   disadvantage:disadvantage===true||effects?.statusFlag(target,'attacksAgainstDisadvantage')||effects?.wardedAgainst(target,actor)||effects?.statusFlag(target,'visualDisadvantage')&&!ignoresVisual||effects?.attackDisadvantage(actor,attackKind)||effects?.undeadDisadvantage(actor,target)||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense&&!effects?.statusFlag(actor,'seeInvisible')||actor?.conditions?.includes('blinded')===true&&!blindSense||(actor?.dragonFear||effects?.fearOwners(actor).length)&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!ignoresNearRangePenalty(actor)||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;
@@ -521,7 +521,7 @@
   if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||!integer(bonusModifier,0,10)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
   if(['str','dex'].includes(ability)&&target.conditions?.some(c=>['paralyzed','stunned','unconscious','petrified'].includes(c)))
    return {dice:[],roll:null,bonus:0,dc,success:false,automatic:true};
-  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||preventsPoisoned&&effects?.statusFlag(target,'poisonSaveAdvantage')||effects?.saveAdvantage(target,ability)||!!target.shellDefense&&['str','con'].includes(ability)||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||!!target.shellDefense&&ability==='dex'||flags.disadvantage||ability==='dex'&&sheet.restrained(target)||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
+  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||effects?.statusFlag(target,'allD20Advantage')||preventsPoisoned&&effects?.statusFlag(target,'poisonSaveAdvantage')||effects?.saveAdvantage(target,ability)||!!target.shellDefense&&['str','con'].includes(ability)||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||!!target.shellDefense&&ability==='dex'||flags.disadvantage||ability==='dex'&&sheet.restrained(target)||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
   const raw={dice,roll:selectedD20(dice,adv)};
   const fortune=ownFortune(target,allyFortune?.(raw,adv)||raw,{advantage:adv,choose:chooseLuck,random,kind:'salvación'});
   const roll=fortune.roll,bane=-(effects?.rollModifier(target,sides=>rollDie(sides,random),concentration?'concentration':'save')??0)||0,spellPenalty=effects?.consumeSavePenalty(target,sides=>rollDie(sides,random))||0,
@@ -603,7 +603,7 @@
   const duration=t?{endRound:t.round+(t.at>=at?1:0)}:{endMinute:now+.2};
   const playerReady=reactionAvailable(state,'player');
   const canFavor=playerReady&&investedFamiliar(state,id)&&typeof chooseFamiliarResistance==='function';
-  const result=resolveDamage(a,packets,{...opts,...(ready?{tombOffer:{choose:chooseTomb,...duration}}:{}),
+  const result=resolveDamage(a,packets,{...opts,sourceIds:effects?.damageSources(state,opts.sourceActor)||[],...(ready?{tombOffer:{choose:chooseTomb,...duration}}:{}),
    ...(canFavor?{familiarOffer:damage=>chooseFamiliarResistance({id,damage})}:{})});
   if(saveProtector(state,id,a,result.target,result.damage)){
    result.survival={id:'gift-of-the-protectors',success:true};
@@ -628,7 +628,7 @@
   return n;
  }
  // One typed damage pipeline for encounter attacks, spells and explicit DM damage.
- function resolveDamage(target,packets,{critical=false,holyWater=false,sourceActor=null,random=Math.random,chooseEndurance,chooseLuck,tombOffer,familiarOffer,...properties}={}){
+ function resolveDamage(target,packets,{critical=false,holyWater=false,sourceActor=null,random=Math.random,chooseEndurance,chooseLuck,tombOffer,familiarOffer,sourceIds=[],minimumHp=0,...properties}={}){
   if(!validCombatant(target)&&!sheet.valid(target)||!Array.isArray(packets)||packets.length>100||!packets.every(p=>damageTypes.includes(p.type)&&integer(p.amount,0,1000000)))throw Error('DND_DAMAGE_INVALID');
   const next=JSON.parse(JSON.stringify(target)),types=[],damageBreakdown=[];let damage=0,healing=0;
   for(const packet of packets){
@@ -657,6 +657,7 @@
    // La antigua reserva no se junta con el hielo ni conserva su temporizador.
    if(next.invocationEffects?.['false-life'])delete next.invocationEffects['false-life'];
   }
+  if(minimumHp>0&&next.hp>0){let remaining=Math.min(damage,Math.max(0,next.hp-minimumHp)+(next.temporaryHp||0));damage=remaining;for(const event of damageBreakdown){event.applied=Math.min(event.applied,remaining);remaining-=event.applied;}}
   const pools=absorbDamage(next,damage);next.hp=pools.hp;next.temporaryHp=pools.temporaryHp;
   if(damage>0)awakenChainVenom(next);
   if(tomb){
@@ -672,7 +673,7 @@
    next.features=spent.features;next.hp=1;survival={id:'relentless-endurance',success:true};
   }
   const fearSave=afterFearDamage(next,damage,random);
-  const statusChanged=afterStatusDamage(next,damage,random);
+  const statusChanged=afterStatusDamage(next,damage,random,sourceIds);
   if(damage&&next.spellcasting?.concentration){
    // Dotes 2014: sólo en esta salvación provocada por daño, no en CON general.
    if(next.hp===0||!savingThrow(next,'con',Math.max(10,Math.floor(damage/2)),{
@@ -691,7 +692,7 @@
   if(save.success)delete target.dragonFear;
   return save;
  }
- function afterStatusDamage(target,damage,random=Math.random){return effects?.onDamage(target,damage,e=>savingThrow(target,e.save,e.dc,{magical:true,advantage:true,random}).success)===true;}
+ function afterStatusDamage(target,damage,random=Math.random,sourceIds=[]){return effects?.onDamage(target,damage,e=>savingThrow(target,e.save,e.dc,{magical:true,advantage:true,random}).success,sourceIds)===true;}
  function copyDamageResult(target,result){const next=result.target;target.hp=next.hp;
   if(next.spellEffects)target.spellEffects=next.spellEffects;else delete target.spellEffects;
   if(result.statusChanged){target.conditions=next.conditions;target.warlockEffects=next.warlockEffects;}
@@ -833,6 +834,7 @@
    !nonempty(intent.actor.id)||!nonempty(intent.target.id)||!validState(state)||
    !plain(world)||!plain(intent.dice))throw Error('DND_INTENT_INVALID');
   const actor=world.actor,target=world.target,dummy=intent.target.kind==='training_dummy';
+  if(effects?.charmedBy(actor,intent.target.kind==='player'?'player':intent.target.id))throw Error('DND_ACTION_UNAVAILABLE');
   if(isBonusWeaponAttack(intent.attackMode)&&intent.actor.kind!=='player')throw Error('DND_BONUS_ACTION_UNAVAILABLE');
   const profile=attackProfile(actor,{attackMode:intent.attackMode,state}),ac=armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover);
   if(!integer(actor.hp,0,100000)||actor.hp===0||actor.shellDefense||target.hp===0)throw Error('DND_ACTION_UNAVAILABLE');

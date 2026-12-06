@@ -651,7 +651,7 @@
      if(smite)state.lastEldritchSmite={targetId:id,...smite};
     }
     if(result.maneuver)resolveMartialHit(actor,id,result.maneuver,result);
-    combat.afterStatusDamage(actor,result.damage,random);
+    combat.afterStatusDamage(actor,result.damage,random,globalThis.FHDndSpellEffects?.damageSources(state,state.player)||['player']);
     const fearSave=combat.afterFearDamage(actor,result.damage,random);
     if(fearSave)state.lastDragonRecovery={id,success:fearSave.success,total:fearSave.roll+fearSave.bonus,dc:fearSave.dc};
     combat.applySlasher(state,actor,result);

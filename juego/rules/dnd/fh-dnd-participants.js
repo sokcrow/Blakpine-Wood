@@ -72,7 +72,7 @@
    const a=id==='player'?next.player:next.actors[id];
    if(Number.isFinite(a.reactionUntil)&&now+1e-8<a.reactionUntil)B.markReaction(next,id,now);
   }
-  if(surprise&&!protectedByAlert)next.creatureTurns.surprised=['player'];
+  if(surprise&&!protectedByAlert&&!(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.statusFlag(next.player,'cannotBeSurprised'))next.creatureTurns.surprised=['player'];
   if(protectedByAlert)next.creatureTurns.alertPreventedSurprise=true;
   return next;
  }
