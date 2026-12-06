@@ -566,6 +566,7 @@
    }
    const activeActor=actorAt(next,id),curse=activeActor.warlockEffects?.['bestow-curse'];
    if(activeActor.hp>0)spellEffects?.refreshTurnTemporaryHp(activeActor);
+   const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;result.events.push(...(spellActions?.tickStatusDamage(next,id,'start',random)||[]));
    if(!canAct(next.player))delete next.player.cloakOfFlies;
    if(id!=='player'&&next.player.cloakOfFlies&&activeActor.hp>0&&activeActor.mapParticipant&&fliesInRange?.(id,next)===true){
     const poison=Math.max(0,R.modifier(next.player.abilities.cha));

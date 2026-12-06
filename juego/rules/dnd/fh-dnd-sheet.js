@@ -24,7 +24,7 @@
  const trainedTool=(sheet,id)=>Array.isArray(sheet?.tools)&&sheet.tools.includes(id);
  const profBonus=(sheet,kind,id)=>rules.proficiencyFor({level:sheet.level,mode:
   kind==='tool'&&trainedTool(sheet,id)?'trained':kind==='save'?(sheet.saveProficiencies.includes(id)?'trained':'none'):
-   kind==='skill'?(sheet.expertise.includes(id)?'expertise':sheet.skillProficiencies.includes(id)?'trained':sheet.features?.class?.jackOfAllTrades?'half':'none'):sheet.features?.class?.jackOfAllTrades?'half':'none'});
+   kind==='skill'?((sheet.expertise.includes(id)||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.skillExpertise(sheet,id))?'expertise':sheet.skillProficiencies.includes(id)?'trained':sheet.features?.class?.jackOfAllTrades?'half':'none'):sheet.features?.class?.jackOfAllTrades?'half':'none'});
  function bonus(sheet,kind,id,{ability:toolAbility}={}){
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
   const ability=kind==='skill'?SKILLS[id]:kind==='tool'?toolAbility:id;

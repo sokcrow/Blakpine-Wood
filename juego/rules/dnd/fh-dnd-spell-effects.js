@@ -57,6 +57,9 @@
  const fearedSource=(actor,sourceId)=>fearOwners(actor).includes(sourceId);
  const checkAdvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.checkAdvantage?.includes(ability));
  const saveDisadvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.saveDisadvantage?.includes(ability));
+ const speedMultiplier=actor=>Math.max(1,...Object.values(actor?.warlockEffects||{}).map(e=>Number.isFinite(e.speedMultiplier)?e.speedMultiplier:1));
+ const skillExpertise=(actor,skill)=>actor?.skillProficiencies?.includes(skill)===true&&Object.values(actor?.warlockEffects||{}).some(e=>e.skillExpertise===skill);
+ const sizeAllowed=(actor,maxSize)=>{if(!maxSize)return true;const sizes=['tiny','small','medium','large','huge','gargantuan'],size=String(actor?.size??actor?.features?.race?.size??'medium').toLowerCase();return sizes.includes(size)&&sizes.indexOf(size)<=sizes.indexOf(maxSize);};
  const speedCap=actor=>Math.min(Infinity,...Object.values(actor?.warlockEffects||{}).map(e=>Number.isFinite(e.speedCap)?e.speedCap:Infinity));
  const weaponDamageFraction=(actor,ability)=>ability==='str'?Math.min(1,...Object.values(actor?.warlockEffects||{}).map(e=>Number.isFinite(e.strengthWeaponDamageFraction)?e.strengthWeaponDamageFraction:1)):1;
  function refreshTurnTemporaryHp(actor){const amount=Math.max(0,...Object.values(actor?.warlockEffects||{}).map(e=>e.turnTemporaryHp||0));if(amount<=(actor.temporaryHp||0))return false;if(actor.tombOfLevistus)actor.tombOfLevistus.ownsPool=false;delete actor.invocationEffects?.['false-life'];actor.temporaryHp=amount;return true;}
@@ -105,5 +108,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,weaponDamageFraction,refreshTurnTemporaryHp,statusFlag,statusConditions,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,speedMultiplier,skillExpertise,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,statusFlag,statusConditions,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,valid,undeadDisadvantage,speedPenalty,push});
 });
