@@ -1293,11 +1293,11 @@
      chooseLuck:targetId==='player'?chooseLuck:undefined,
      allyFortune:(r,adv)=>allyFortune?.(next,targetId,r,adv,'salvación de aliado')||r}),{choose:chooseTalisman,random});roll=save.roll;saved=save.success;}
     if(hit)for(const [j,part]of damageParts.entries()){const d=P.damageForTarget(part,target);if(!d.known)fail('DND_SPELL_EFFECT_MANUAL');
-     const profile={damageType:d.type};let raw;
+     const piercerProfile={damageType:d.type};let raw;
      if(d.type==='piercing'&&spell.attack_type&&d.terms.length===1&&actor.features?.feats?.some(f=>f.id==='piercer')){
       const {count:n,sides}=d.terms[0],flat=d.flat,rolled=Array.from({length:n},()=>B.rollDie(sides,random));
-      if(n&&B.piercerCritical(actor,profile,critical))rolled.push(B.rollDie(sides,random));
-      if(B.canRerollPiercer(actor,profile,next,request.actorId)){
+      if(n&&B.piercerCritical(actor,piercerProfile,critical))rolled.push(B.rollDie(sides,random));
+      if(B.canRerollPiercer(actor,piercerProfile,next,request.actorId)){
        const at=B.choosePiercerDie(rolled,sides,choosePiercer);
        if(at!==null){rolled[at]=B.rollDie(sides,random);piercerRerolled=true;
         const t=next.creatureTurns;t.piercerUsed=[...(t.piercerUsed||[]),request.actorId];}
