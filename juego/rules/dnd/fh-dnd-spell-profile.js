@@ -87,12 +87,13 @@
   }
   if(!Number.isFinite(feet)||feet<0)fail('DND_SPELL_RANGE_MODIFIER');return {kind,feet};
  }
- function resolve(actor,id,{slotLevel,metamagic=null,ability,modifier=null,rangeModifiers=[],areaModifiers=[]}={}){
+ function resolve(actor,id,{slotLevel,metamagic=null,ability,modifier=null,rangeModifiers=[],areaModifiers=[],effectChoice=null}={}){
   const spell=typeof id==='string'?D.spells[id]:id;if(!spell)fail('DND_SPELL_UNKNOWN');
   const level=slotLevel??spell.level,characterLevel=actor?.level??1;if(!integer(level,spell.level,9)||spell.level===0&&level!==0)fail('DND_SPELL_SLOT');
   const mod=modifier??(ability&&Number.isFinite(actor.abilities?.[ability])?Math.floor((actor.abilities[ability]-10)/2):0),context={slotLevel:level,characterLevel,baseLevel:spell.level,modifier:mod};
   const count=scalar(spell.projectiles?.count??1,context);if(!integer(count,1,100))fail('DND_SPELL_PROJECTILES');
-  const damage=(spell.projectiles?.damage||spell.damage||[]).map(part=>damagePart(part,context));
+  const rawDamage=spell.projectiles?.damage||spell.damage||[],scaleChoice=effectChoice??rawDamage.find(p=>p.scaleChoice)?.type;
+  const damage=rawDamage.map(part=>damagePart(part,part.scaleChoice&&part.type!==scaleChoice?{...context,slotLevel:spell.level}:context));
   const healingFormula=spell.healing_scaling?scaledFormula(spell.healing_scaling,context):threshold(spell.heal_at_slot_level,level);let healing=null;if(healingFormula!==null){try{healing={known:true,formula:healingFormula,...parseDice(healingFormula,mod)};}catch{healing={known:false};}}
   const temporaryHp=spell.temporary_hp_scaling?parseDice(scaledFormula(spell.temporary_hp_scaling,context),mod):null;
   let area=null;

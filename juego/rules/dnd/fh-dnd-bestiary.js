@@ -625,7 +625,8 @@
    const ability=S.SKILLS[key]||key;
    if(!S.ABILITIES.includes(ability))throw Error('DND_ALLY_TEST');
    const r=fortune(S.rollD20(opts),opts.advantage),skills=D.monsters[actor.bestiaryId]?.proficiencies||{};
-   const bonus=skills['skill-'+key.replace(/([A-Z])/g,'-$1').toLowerCase()]??S.modifier(actor.abilities[ability]);
+   const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
+   const bonus=(skills['skill-'+key.replace(/([A-Z])/g,'-$1').toLowerCase()]??S.modifier(actor.abilities[ability]))+(E?.rollModifier(actor,n=>B.rollDie(n,random),'check')||0);
    result={...r,bonus,dc:request.dc,success:r.roll+bonus>=request.dc};
   }
   next.lastAllyTest={id,kind:request.kind,...result};next.revision++;

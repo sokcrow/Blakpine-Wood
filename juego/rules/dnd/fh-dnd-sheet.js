@@ -74,7 +74,7 @@
   }else resolved=rollD20({advantage,disadvantage,random});
   const {roll,dice}=resolved;
   const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
-  const mod=bonus(sheet,kind,id,options)+(kind==='save'?E?.rollModifier(sheet,n=>1+Math.floor(random()*n))||0:0),total=roll+mod;
+  const mod=bonus(sheet,kind,id,options)+(E?.rollModifier(sheet,n=>1+Math.floor(random()*n),kind==='save'?'save':'check')||0),total=roll+mod;
   // 20/1 naturales automáticos sólo en tiradas de ataque, no en pruebas ni salvaciones.
   return Object.freeze({kind,id,roll,dice,modifier:mod,total,dc,success:rules.d20Success({roll,modifier:mod,dc})});
  }

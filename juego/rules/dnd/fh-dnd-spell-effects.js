@@ -36,18 +36,35 @@
  function valid(value){return value===undefined||Array.isArray(value)&&value.length<=100&&value.every(e=>e&&e.version===1&&kinds.includes(e.kind)&&typeof e.owner==='string'&&typeof e.spellId==='string'&&typeof e.actionId==='string'&&(e.turnActor===undefined||typeof e.turnActor==='string'&&e.turnActor.length>0)&&Number.isFinite(e.expires)&&['start','end'].includes(e.phase)&&(e.untilRound===null||Number.isSafeInteger(e.untilRound)&&e.untilRound>=1)&&Number.isFinite(e.amount)&&e.amount>=0&&e.amount<=100&&(e.kind!=='next-save-penalty'||Number.isSafeInteger(e.amount)&&e.amount>=2));}
  function undeadDisadvantage(actor,target){const id=target?.mapParticipant?.instanceId||(target?.classId?'player':null);return actor?.creatureType==='undead'&&entries(actor).some(e=>e.kind==='undead-disadvantage'&&e.owner===id);}
  // El registro antiguo de Perdición sigue siendo compatible con las partidas guardadas.
- function rollModifiers(actor){
+ function rollModifiers(actor,scope='attack'){
   return Object.entries(actor?.warlockEffects||{}).flatMap(([id,e])=>{
    const rule=e.rollModifier??(id==='bane'?{sides:4,sign:-1}:null);
-   return rule&&Number.isSafeInteger(rule.sides)&&rule.sides>=2&&rule.sides<=100&&[-1,1].includes(rule.sign)?[rule]:[];
+   return rule&&(rule.scopes||['attack','save','concentration']).includes(scope)&&Number.isSafeInteger(rule.sides)&&rule.sides>=2&&rule.sides<=100&&[-1,1].includes(rule.sign)?[rule]:[];
   });
  }
- function rollModifier(actor,roll){return rollModifiers(actor).reduce((sum,r)=>sum+r.sign*roll(r.sides),0);}
+ function rollModifier(actor,roll,scope='attack'){return rollModifiers(actor,scope).reduce((sum,r)=>sum+r.sign*roll(r.sides),0);}
  function modifierBounds(actor){
   return rollModifiers(actor).reduce((v,r)=>({min:v.min+(r.sign===1?1:-r.sides),max:v.max+(r.sign===1?r.sides:-1)}),{min:0,max:0});
  }
  const resistance=(actor,type)=>Object.values(actor?.warlockEffects||{}).some(e=>e.resistances?.includes(type));
  const saveAdvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.saveAdvantage?.includes(ability));
+ function statusConditions(effect){return effect.conditions??(effect.condition?[effect.condition]:[]);}
+ function removeStatus(actor,id){
+  const effect=actor.warlockEffects?.[id];if(!effect)return false;
+  for(const condition of statusConditions(effect)){
+   if(effect.hadConditions?.includes(condition)||!effect.conditions&&effect.hadCondition)continue;
+   const other=Object.entries(actor.warlockEffects||{}).find(([key,e])=>key!==id&&statusConditions(e).includes(condition));
+   if(other){if(other[1].conditions)other[1].hadConditions=(other[1].hadConditions||[]).filter(c=>c!==condition);else other[1].hadCondition=false;}
+   else actor.conditions=(actor.conditions||[]).filter(c=>c!==condition);
+  }
+  delete actor.warlockEffects[id];return true;
+ }
+ function onDamage(actor,amount,save){
+  if(!amount)return false;let changed=false;
+  for(const [id,e] of Object.entries(actor.warlockEffects||{})){
+   if(e.endOnDamage||e.saveOnDamage&&save(e)){removeStatus(actor,id);changed=true;}
+  }return changed;
+ }
  const statusFlag=(actor,flag)=>Object.values(actor?.warlockEffects||{}).some(e=>e[flag]===true);
  const speedPenalty=a=>Math.max(0,...entries(a).filter(e=>e.kind==='speed-reduction').map(e=>e.amount));
  function push(state,id,origin,feet,world){
@@ -62,5 +79,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,saveAdvantage,statusFlag,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,saveAdvantage,statusFlag,statusConditions,removeStatus,onDamage,valid,undeadDisadvantage,speedPenalty,push});
 });

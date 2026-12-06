@@ -2,10 +2,20 @@
 (function(root,factory){const n=typeof module==='object'&&module.exports,api=factory(n?require('./fh-dnd-extra-spell-data.js'):root.FHDndContent2014);if(n)module.exports=api;else root.FHDndContent2014=api;})(globalThis,function(D){
  'use strict';
  // La habilitación declara una ruta existente; no certifica efectos ambientales pendientes.
- const automaticIds=['mage-armor','shield-of-faith','barkskin','fire-bolt','ray-of-frost','chill-touch','shocking-grasp','acid-splash','poison-spray','sacred-flame','eldritch-blast','invisibility','longstrider','pass-without-trace','burning-hands','thunderwave','fireball','lightning-bolt','inflict-wounds','guiding-bolt','cure-wounds','healing-word','mass-healing-word','mass-cure-wounds','heal','cloud-of-daggers','scorching-ray','magic-missile','circle-of-death','arms-of-hadar','vicious-mockery','frostbite','mind-sliver','sword-burst','primal-savagery','xge-tanido-por-los-muertos','xge-horno-de-aganazzar','xge-nube-de-bolas-de-nieve-de-sn-lloc','thunderclap','xge-palabra-de-resplandor','hold-person','hold-monster','bane','bless','ray-of-sickness','blade-ward','blindness-deafness','lesser-restoration','protection-from-energy','intellect-fortress','blur','protection-from-poison','xge-invulnerabilidad','chromatic-orb','beacon-of-hope','power-word-stun','sunburst','cone-of-cold','blight','false-life'];
+ const automaticIds=['mage-armor','shield-of-faith','barkskin','fire-bolt','ray-of-frost','chill-touch','shocking-grasp','acid-splash','poison-spray','sacred-flame','eldritch-blast','invisibility','longstrider','pass-without-trace','burning-hands','thunderwave','fireball','lightning-bolt','inflict-wounds','guiding-bolt','cure-wounds','healing-word','mass-healing-word','mass-cure-wounds','heal','cloud-of-daggers','scorching-ray','magic-missile','circle-of-death','arms-of-hadar','vicious-mockery','frostbite','mind-sliver','sword-burst','primal-savagery','xge-tanido-por-los-muertos','xge-horno-de-aganazzar','xge-nube-de-bolas-de-nieve-de-sn-lloc','thunderclap','xge-palabra-de-resplandor','hold-person','hold-monster','bane','bless','ray-of-sickness','blade-ward','blindness-deafness','lesser-restoration','protection-from-energy','intellect-fortress','blur','protection-from-poison','xge-invulnerabilidad','chromatic-orb','beacon-of-hope','power-word-stun','sunburst','cone-of-cold','blight','false-life','destructive-wave','flame-strike','xge-marchitamiento-horrible-de-abi-dalzim','xge-grito-psiquico','xge-estatica-sinaptica','power-word-kill','faerie-fire','hypnotic-pattern','hideous-laughter','xge-clavo-mental'];
  const cantripDamage=(type,sides)=>[{type,dice_scaling:{base:'1d'+sides,characterLevels:[5,11,17],perCharacterStep:'1d'+sides}}];
  const save=ability=>({dc_type:{index:ability},dc_success:'none'});
+ const half=ability=>({dc_type:{index:ability},dc_success:'half'});
  const entries={
+  'destructive-wave':{targeting:{kind:'creature',count:50,selfRadiusFt:30,excludeSelf:true,sharedDamageRoll:true},dc:half('con'),damage:[{type:'thunder',formula:'5d6'},{type:'radiant',formula:'5d6'}],on_impact:[{kind:'damage-choice',part:1,choices:['radiant','necrotic']},{kind:'condition',condition:'prone'}]},
+  'xge-marchitamiento-horrible-de-abi-dalzim':{range:'150 feet',casting_time:'1 action',duration:'Instantaneous',area_of_effect:{type:'cube',size:30},dc:half('con'),damage:[{type:'necrotic',formula:'12d8'}],targeting:{unaffectedCreatureTypes:['undead','construct']},save_disadvantage_types:['plant'],save_disadvantage_monsters:['water-elemental']},
+  'xge-grito-psiquico':{range:'90 feet',casting_time:'1 action',duration:'Instantaneous',targeting:{kind:'creature',count:10,excludeSelf:true,minIntelligence:3,sharedDamageRoll:true},dc:half('int'),damage:[{type:'psychic',formula:'14d6'}],on_impact:[{kind:'status',condition:'stunned',untilSave:true,repeatSave:true},{kind:'defeat-state',state:'head-burst'}]},
+  'xge-estatica-sinaptica':{range:'120 feet',casting_time:'1 action',duration:'Instantaneous',area_of_effect:{type:'sphere',size:20},targeting:{minIntelligence:3},dc:half('int'),damage:[{type:'psychic',formula:'8d6'}],on_impact:[{kind:'status',durationMinutes:1,repeatSave:true,rollModifier:{sides:6,sign:-1,scopes:['attack','check','concentration']}}]},
+  'power-word-kill':{on_impact:[{kind:'defeat',maxTargetHp:100}]},
+  'faerie-fire':{area_anchor:'center',on_impact:[{kind:'status',revealed:true}]},
+  'hypnotic-pattern':{area_of_effect:{type:'cube',size:30},area_anchor:'center',on_impact:[{kind:'status',conditions:['charmed','incapacitated'],speedZero:true,endOnDamage:true,requiresSight:true}]},
+  'hideous-laughter':{targeting:{kind:'creature',count:1,minIntelligence:5},on_impact:[{kind:'status',condition:'incapacitated',speedZero:true,repeatSave:true,saveOnDamage:true},{kind:'condition',condition:'prone'}]},
+  'xge-clavo-mental':{range:'60 feet',casting_time:'1 action',duration:'Up to 1 hour',dc:half('wis'),damage:[{type:'psychic',dice_scaling:{base:'3d8',perSlot:'1d8'}}],on_impact:[{kind:'status',tracked:true}]},
   'blur':{on_impact:[{kind:'status',visualDisadvantage:true}]},
   'protection-from-poison':{on_impact:[{kind:'cleanse',condition:'poisoned'},{kind:'status',resistances:['poison'],poisonSaveAdvantage:true}]},
   'xge-invulnerabilidad':{range:'Self',casting_time:'1 action',duration:'Up to 10 minutes',on_impact:[{kind:'status',allDamageImmunity:true}]},
@@ -72,7 +82,7 @@
   'hunters-mark':{duration_at_slot_level:{1:{minutes:60},3:{minutes:480},5:{minutes:1440}}},
   'magic-circle':{duration_scaling:{baseMinutes:60,perSlotMinutes:60}},
   'moonbeam':{area_of_effect:{type:'cylinder',size:5,height:40}},
-  'flame-strike':{area_of_effect:{type:'cylinder',size:10,height:40}},
+  'flame-strike':{area_of_effect:{type:'cylinder',size:10,height:40},damage:[{type:'fire',dice_scaling:{base:'4d6',perSlot:'1d6'},scaleChoice:true},{type:'radiant',dice_scaling:{base:'4d6',perSlot:'1d6'},scaleChoice:true}],on_impact:[{kind:'scale-choice',choices:['fire','radiant']}]},
   'sleet-storm':{area_of_effect:{type:'cylinder',size:40,height:20}}
  };
  for(const [id,patch]of Object.entries(entries))if(D.spells[id])Object.assign(D.spells[id],patch);
