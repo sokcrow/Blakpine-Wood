@@ -347,7 +347,7 @@
   const resolved=attackRollFlags(actor,target,{...flags,ability}),count=attackRollCount(actor,resolved,ability);
   const r=rollHitDice(count,resolved.advantage,sides=>rollDie(sides,random),chooseElven);
   const result=ownFortune(actor,allyFortune?.(r,resolved.advantage)||r,{advantage:resolved.advantage,choose:chooseLuck,random});
-  if(effects?.consumeAttack(target)||effects?.consumeTargetedAdvantage(actor,target))result.guided=true;
+  const guided=effects?.consumeAttack(target),targeted=effects?.consumeTargetedAdvantage(actor,target);if(guided||targeted)result.guided=true;
   if(effects?.consumeAttackPenalty(actor,flags.attackKind))result.disrupted=true;
   return result;
  }

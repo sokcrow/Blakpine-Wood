@@ -1497,7 +1497,7 @@
     const b=el('button',label);b.type='button';b.onclick=()=>{try{const t=run();if(t)result.textContent=t;}catch{result.textContent='No se aplicó. Revisa turno, movimiento y alcance.';}};
     panel.append(b);return b;
    };
-   const dash=button('Correr',()=>{const bonus=!bestiary.ownActionAvailable(state,'player')&&globalThis.FHDndSpellEffects?.statusFlag(state.player,'bonusDash');commitCreature(motion.dash(state,{bonus}));return 'Correr amplió el movimiento de este turno.';});
+   const dash=button('Correr',()=>{const bonus=globalThis.FHDndSpellEffects?.statusFlag(state.player,'bonusDash')&&combat.bonusActionAvailable(state,'player');commitCreature(motion.dash(state,{bonus}));return 'Correr amplió el movimiento de este turno.';});
    const disengage=button('Destrabarse (acción)',()=>{
     if(!bestiary.ownActionAvailable(state,'player'))throw Error();
     const n=JSON.parse(JSON.stringify(state));n.creatureTurns.actionsUsed=[...(n.creatureTurns.actionsUsed||[]),'player'];
