@@ -90,6 +90,7 @@ function runNegativeFixture(changes) {
     const mapFile = resolve(tempRoot, 'forest-horror/maps/DEMO_Interacciones.json');
     mkdirSync(dirname(mapFile), { recursive: true });
     writeFileSync(mapFile, JSON.stringify({ schema: 'forest-horror-map-v1' }));
+    cpSync(resolve(root, 'forest-horror/maps/DEMO_DnD_Iluminacion.json'), resolve(tempRoot, 'forest-horror/maps/DEMO_DnD_Iluminacion.json'));
     const modify = (path, edit) => {
       const filename = resolve(tempRoot, path);
       const document = JSON.parse(readFileSync(filename, 'utf8'));

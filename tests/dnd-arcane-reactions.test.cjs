@@ -16,7 +16,7 @@ function pass(s){
  return E.turn(m,{phase:'start',id:'start-'+m.revision,revision:m.revision});
 }
 const comp={verbal:true,somatic:true,material:true};
-const cast=(s,spellId,params={},opts={})=>M.cast(s,{id:'pc-'+s.revision,revision:s.revision,actorId:'player',spellId,targets:['enemy'],components:comp,targetConfirmed:true,...params},opts);
+const cast=(s,spellId,params={},opts={})=>M.cast(s,{id:'pc-'+s.revision,revision:s.revision,actorId:'player',spellId,now:1,targets:['enemy'],components:comp,targetConfirmed:true,...params},opts);
 const npc=(s,spellId,params={},opts={})=>E.mapSpell(s,{id:'npc-'+s.revision,revision:s.revision,actorId:'enemy',source:'spellcasting',spellId,...params},{confirmed:true,origin,canReach,dice:M.dice,...opts});
 const move=(s,opts={})=>E.moveCreature(s,{id:'move-'+s.revision,actorId:'enemy',to:position(10),movement:'walk',revision:s.revision},{origin,canSee:canReach,canTraverse:canReach,...opts});
 test('Lanzador de guerra libera S con escudo y arma, no sustituye V o M',()=>{
@@ -26,7 +26,7 @@ test('Lanzador de guerra libera S con escudo y arma, no sustituye V o M',()=>{
  const n=cast(war,'fire-bolt',{},{random:rand(0)});
  assert.deepEqual(n.creatureTurns.actionsUsed,['player']);
  assert.throws(()=>cast(war,'fire-bolt',{components:{somatic:true}}),/DND_SPELL_COMPONENTS/);
- assert.throws(()=>cast(war,'chromatic-orb',{components:{somatic:true,verbal:true}}),/DND_SPELL_COMPONENTS/);
+ assert.throws(()=>cast(war,'chromatic-orb',{effectChoice:'fire',components:{somatic:true,verbal:true}}),/DND_SPELL_COMPONENTS/);
 });
 test('Lanzador de guerra: conjuro al salir del alcance, sólo contra quien provoca, un espacio y una reacción',()=>{
  const s=pass(make()),candidate={id:'enemy',distance:5,cover:'none'};

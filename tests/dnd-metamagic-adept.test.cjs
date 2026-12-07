@@ -21,7 +21,7 @@ function setup(choices=['quickened','subtle'],klass='wizard'){
  const state=P.place(B.initialState(F.create(b,T).character),{id:'ogre',species:'ogre',relation:'hostile',position:{x:10,z:10,floor:0}},{canOccupy:()=>true});
  return P.start(state,'turn');
 }
-const metamagic=(s,spell,mode,opts={})=>S.cast(s,{id:'spell-'+s.revision,revision:s.revision,actorId:'player',spellId:spell,origin:'class',
+const metamagic=(s,spell,mode,opts={})=>S.cast(s,{id:'spell-'+s.revision,revision:s.revision,actorId:'player',spellId:spell,now:1,origin:'class',
  metamagic:mode,targets:['ogre'],targetConfirmed:true,components:{verbal:true,somatic:true,material:true},...opts},{random:dice(.8,0)});
 test('Acelerar gasta los dos puntos de la dote y un espacio, pero sólo la acción adicional',()=>{
  const s=setup(),n=metamagic(s,'magic-missile','quickened');

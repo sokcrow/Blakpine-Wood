@@ -51,8 +51,8 @@ test('moderno valida y conserva mapa real completo y unidades sin conversiones',
 
 test('sin mapa devuelve configuración válida declarativa sin consultar mapas ni reglas', async () => {
   for (const id of ['distopia', 'villa-medieval']) {
-    const paths = [];
-    const result = await create({ readJson(p) { paths.push(p); return readJson(p); }, validate }).prepare(profile(id));
+    const paths = [],input=profile(id);delete input.map;
+    const result = await create({ readJson(p) { paths.push(p); return readJson(p); }, validate }).prepare(input);
     assert.deepEqual(result.scenario, { status: 'declarative-only' });
     assert.deepEqual(paths, ['contratos/multimodo/v1/perfil-mundo.schema.json']);
   }
@@ -170,7 +170,9 @@ test('IA 2 consume cargador real con adaptador sintético; planned y falta mapa 
   assert.equal(result.worldDescription.profile.id, 'ciudad-moderna');
   await rejectsCode(coordinator.prepare({ ...selection, worldProfile: 'contratos/multimodo/ejemplos/mundos/distopia.json' }), 'WORLD_MAP_MISSING');
   const official = createCoordinator({ readSelection: input => readSelection(input, { readJson, validate }), worldLoader: loader });
-  await rejectsCode(official.prepare(selection), 'RULESET_NOT_IMPLEMENTED');
+  await rejectsCode(official.prepare(selection), 'RULES_ADAPTER_MISSING');
+  const planned=createCoordinator({readSelection:input=>readSelection(input,{readJson:p=>{const data=readJson(p);if(p===selection.rulesetManifest)data.status='planned';return data;},validate}),worldLoader:loader});
+  await rejectsCode(planned.prepare(selection),'RULESET_NOT_IMPLEMENTED');
 });
 
 test('script clásico carga y lee perfil sin DOM/Three/require ni acceso implícito a almacenamiento', async () => {
