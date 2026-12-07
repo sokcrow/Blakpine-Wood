@@ -644,6 +644,7 @@
     actor.hp=pools.hp;actor.temporaryHp=pools.temporaryHp;
     const savedByPage=combat.saveProtector(state,id,before,actor,result.damageBeforePool);
     if(savedByPage){result={...result,defeated:false,hpDamage:Math.max(0,before.hp-1),damage:Math.max(0,result.damage-1)};notice('Don de los protectores: '+creatureLabel(actor)+' queda en 1 PG.',2200);}
+    if(result.hit){const A=globalThis.FHDndSpellActions,riders=A?.attackRiders(state,'player',id,{weapon:usedWeapon?.id!=='unarmed',melee:!isThrow&&!sheet.rangedAttack(usedWeapon),weaponType:result.damageType,distanceFt:mapActor(id)?targetDistance(id,player()):Infinity,critical:result.critical,now:readMinute(),random});if(riders){if(riders.packets.length&&actor.hp>0){const r=combat.resolveTurnDamage(state,id,riders.packets,{sourceActor:p,attack:true,magical:true,critical:result.critical,now:readMinute(),random});combat.copyDamageResult(actor,r);result={...result,damage:result.damage+r.damage,damageBeforePool:result.damageBeforePool+r.damage,temporaryHpDamage:result.temporaryHpDamage+r.temporaryHpDamage,hpDamage:result.hpDamage+r.hpDamage,defeated:actor.hp===0};}A.finishAttackRiders(state,'player',id,riders,{now:readMinute(),random});}}
     if(result.hit&&actor.hp>0&&actor.mapParticipant){
      smite=combat.eldritchSmite(state,id,{weaponId:usedWeapon?.id,hit:true,critical:result.critical,
       size:globalThis.FHDndContent2014?.monsters?.[actor.bestiaryId]?.size,random,

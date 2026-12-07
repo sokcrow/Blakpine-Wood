@@ -245,8 +245,9 @@
    const raw=Math.max(0,rolled.reduce((sum,face)=>sum+face,base+profile.damageBonus+B.hexbladeDamage(mover,reactor,'player')));
    const packets=[{type:profile.damageType,amount:raw,rolledDice:true}];
    if(B.hexDamageFrom(mover,reactor,'player'))packets.push({type:'necrotic',amount:B.rollDie(6,random)+(critical?6:0),magical:true});
+   const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions,riders=spellActions?.attackRiders(next,'player',mover.mapParticipant?.instanceId??Object.keys(next.actors).find(id=>next.actors[id]===mover),{weapon:true,melee:true,weaponType:profile.damageType,distanceFt:weapon.reach,critical,now,random});if(riders)packets.push(...riders.packets);
    const result=B.resolveDamage(mover,packets,{sourceActor:reactor,attack:true,magical:profile.magical===true,critical,random});
-   B.copyDamageResult(mover,result);damage=result.damage;
+   B.copyDamageResult(mover,result);damage=result.damage;if(riders)spellActions.finishAttackRiders(next,'player',mover.mapParticipant?.instanceId??Object.keys(next.actors).find(id=>next.actors[id]===mover),riders,{now,random});
    trigger={hit,critical,damageType:profile.damageType,defeated:mover.hp===0};
    if(typeof chooseSlasher==='function'&&B.slasherSlowAvailable(next.player,next,trigger)&&chooseSlasher()===true)trigger.slasherSlow=true;
    B.applySlasher(next,mover,trigger);applyCrusherCritical(next,mover,trigger);
@@ -726,7 +727,9 @@
    }
   }
   const burnOnHit=B.flamesActive(target);
+  const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions,riders=hit?spellActions?.attackRiders(next,request.actorId,request.targetId,{weapon:['melee','ranged','both'].includes(kind),melee,weaponType:packets[0]?.type,distanceFt:request.context?.distanceFt,critical,now,random}):null;if(riders)packets.push(...riders.packets);
   if(packets.length){const r=B.resolveTurnDamage(next,request.targetId,packets,{...request.weaponProperties,chooseTomb,chooseFamiliarResistance,now,sourceActor:actor,critical,attack:true,magical:T.magicAttack(actor)||action.magical===true||request.weaponProperties?.magical===true,random,chooseEndurance,chooseLuck:request.targetId==='player'?chooseLuck:undefined});B.copyDamageResult(target,r);damage=r.damage;survival=r.survival;healing=r.healing;damageBreakdown=r.damageBreakdown;tomb=r.tomb;}
+  if(riders)spellActions.finishAttackRiders(next,request.actorId,request.targetId,riders,{now,random});
   const reach=request.context?.distanceFt;
   if(hit&&melee&&Number.isFinite(reach)&&reach<=5+1e-8&&burnOnHit){
    const face=B.rollDie(4,random),r=B.resolveDamage(actor,[{type:'fire',amount:face}],{sourceActor:target,magical:true,random});
