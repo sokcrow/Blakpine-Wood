@@ -28,3 +28,10 @@ test('el marcador del dragón se reconstruye al moverlo, sin dagas ajenas al con
  const z={id:'dragon',spellId:'xge-dragon-ilusorio',point:{floor:0,x:0,z:0},area:{shape:'sphere',origin:{x:0,y:0,z:0},size:2.286}};world.renderSpellZones([z]);a.equal(stories[0].children[0].children.length,1);const first=stories[0].children[0];
  z.point.x=5;z.area.origin.x=5;world.renderSpellZones([z]);a.equal(stories[0].children.length,1);a.notEqual(stories[0].children[0],first);a.equal(stories[0].children[0].userData.center.x,5);world.renderSpellZones([]);a.equal(stories[0].children.length,0);
 });
+test('armas persistentes: malla única, posición y piso; movimiento, expiración y limpieza',()=>{
+ const {html}=setup(),from=html.indexOf('zoneModels:new Map()'),to=html.indexOf('handDoors(p)',from),stories=[new THREE.Group(),new THREE.Group()];
+ const context=vm.createContext({THREE,window:{FHSpatialArea:G},stories,currentFloor:0,floorElev:[0,4],performance:{now:()=>5000}}),world=vm.runInContext('({'+html.slice(from,to)+'})',context);
+ const z={id:'blade',spellId:'blade-of-disaster',weapon:true,point:{floor:0,x:4,z:2,y:1},area:{shape:'sphere',origin:{x:4,y:1,z:2},size:1.524}};
+ world.renderSpellZones([z]);const first=stories[0].children[0];a.equal(first.children.length,3);a.equal(first.children[0].type,'Mesh');a.equal(first.position.x,4);a.equal(first.position.y,1.6);const before=first.children.map(c=>c.position.toArray());world.animateSpellZones();a.deepEqual(first.children.map(c=>c.position.toArray()),before);
+ let disposed=0;first.traverse(o=>{if(o.geometry)o.geometry.addEventListener('dispose',()=>disposed++);});z.point={floor:1,x:9,z:3};world.renderSpellZones([z]);a.equal(disposed,3);a.equal(stories[0].children.length,0);a.equal(stories[1].children.length,1);a.equal(stories[1].children[0].visible,false);a.equal(stories[1].children[0].position.x,9);context.currentFloor=1;world.renderSpellZones([z]);a.equal(stories[1].children[0].visible,true);world.renderSpellZones([]);a.equal(stories[1].children.length,0);a.equal(world.zoneModels.size,0);
+});

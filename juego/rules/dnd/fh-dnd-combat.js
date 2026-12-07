@@ -77,6 +77,8 @@
  function validState(state){
   const zones=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
   if(zones&&!zones.valid(state?.spellZones))return false;
+  const weapons=typeof module==='object'&&module.exports?require('./fh-dnd-spell-weapons.js'):globalThis.FHDndSpellWeapons;
+  if(weapons&&!weapons.valid(state))return false;
   return plain(state)&&integer(state.revision,0,Number.MAX_SAFE_INTEGER)&&
    integer(state.actionSequence,0,Number.MAX_SAFE_INTEGER)&&
    Number.isFinite(state.lastPlayerMinute)&&sheet.valid(state.player)&&
@@ -283,12 +285,12 @@
  // Las dos dotes comparten esta regla de videojuego, no las reglas de recarga.
  const ignoresNearRangePenalty=a=>hasFeat(a,'crossbow-expert')||hasFeat(a,'gunner');
  function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false,unseenAttacker=false,fearSourceVisible=false,attackerSeesTarget=target?.attackTargetSeen===true,
-  sourceSeen=target?.attackAttackerSeen===true,distanceFt=target?.attackDistance,attackKind='weapon',ranged=false,ability=null}={}){
+  sourceSeen=target?.attackAttackerSeen===true,distanceFt=target?.attackDistance,sensesDistanceFt=distanceFt,attackKind='weapon',ranged=false,ability=null}={}){
   const prone=target?.conditions?.includes('prone')===true;
-  const blindSense=hasStyle(actor,'blind-fighting')&&Number.isFinite(distanceFt)&&distanceFt<=10+1e-8;
+  const blindSense=hasStyle(actor,'blind-fighting')&&Number.isFinite(sensesDistanceFt)&&sensesDistanceFt<=10+1e-8;
   const D=typeof module==='object'&&module.exports?require('./fh-dnd-content-2014.js'):globalThis.FHDndContent2014,senses=D?.monsters?.[actor?.bestiaryId]?.senses;
-  const trueSight=Number.isFinite(distanceFt)&&distanceFt<=(effects?.truesightFt(actor)||0)&&effects?.truesightFt(actor)>0;
-  const ignoresVisual=blindSense||trueSight||Number.isFinite(distanceFt)&&['blindsight','truesight'].some(key=>{const range=Number(String(senses?.[key]||'').match(/^(\\d+) ft/)?.[1]);return range>0&&distanceFt<=range+1e-8;});
+  const trueSight=Number.isFinite(sensesDistanceFt)&&sensesDistanceFt<=(effects?.truesightFt(actor)||0)&&effects?.truesightFt(actor)>0;
+  const ignoresVisual=blindSense||trueSight||Number.isFinite(sensesDistanceFt)&&['blindsight','truesight'].some(key=>{const range=Number(String(senses?.[key]||'').match(/^(\\d+) ft/)?.[1]);return range>0&&sensesDistanceFt<=range+1e-8;});
   return {advantage:effects?.targetedAdvantage(actor,target)||effects?.attackAdvantageAbility(actor,ability)||attackKind==='weapon'&&effects?.statusFlag(actor,'weaponAttackAdvantage')||effects?.statusFlag(actor,'allD20Advantage')||effects?.statusFlag(target,'attacksAgainstAdvantage')||effects?.statusFlag(target,'revealed')&&!actor?.conditions?.includes('blinded')&&!target?.attackCannotSee||effects?.has(target,'next-attack-advantage')||target?.conditions?.some(c=>['paralyzed','blinded','stunned','unconscious','petrified'].includes(c))===true||actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||target?.attackMountedAdvantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen&&!effects?.statusFlag(target,'seeInvisible'))&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
    disadvantage:disadvantage===true||effects?.duelDisadvantage(actor,target?.mapParticipant?.instanceId??(target?.classId?'player':null))||effects?.statusFlag(actor,'attackDisadvantage')||ranged&&effects?.statusFlag(target,'rangedAttacksAgainstDisadvantage')||effects?.statusFlag(target,'attacksAgainstDisadvantage')||effects?.wardedAgainst(target,actor)||effects?.statusFlag(target,'visualDisadvantage')&&!ignoresVisual||effects?.attackDisadvantage(actor,attackKind)||effects?.undeadDisadvantage(actor,target)||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense&&!trueSight&&!effects?.statusFlag(actor,'seeInvisible')||actor?.conditions?.includes('blinded')===true&&!blindSense||(actor?.dragonFear||effects?.fearOwners(actor).length)&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!ignoresNearRangePenalty(actor)||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }

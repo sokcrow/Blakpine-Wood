@@ -91,6 +91,8 @@
     }catch{/* Un apunte anterior conserva sus números aunque cambie el catálogo. */}
     line.append(rangeView(attack,totalDice));page.append(rangeLines(line,parts,parts?.length>1));
    }page.append(field(X.notes,notes),button(X.saveNotes,()=>{commit(B.recordObservation(read(),entry.monsterId,{notes:notes.value}));notice(X.journalSaved);}));journal.append(page);}box.append(journal);}
+   function chooseWardTarget({candidates}){const raw=doc.defaultView?.prompt?.(root.FH_DND_SPELL_TEXT.sanctuaryRedirect+'\n'+candidates.map((id,i)=>(i+1)+' · '+(id==='player'?read().player.name:read().actors[id]?.name||CT.monsterNames?.[read().actors[id]?.bestiaryId]||id)).join('\n'),'');return candidates[Number(raw)-1]??null;}
+   if(pickSpellArea&&spellWorld)for(const w of state.spellWeapons||[]){if(w.owner!=='player'||!root.FHDndSpellWeapons.active(state,w,readMinute()))continue;const direct=button(root.FH_DND_SPELL_TEXT.weaponDirect+' · '+(CT.spellNames[w.spellId]||w.spellId),()=>pickSpellArea({spellId:w.spellId,actorId:'player',weaponId:w.id,weaponMode:'move',now:readMinute()},spatial=>{const s=read();commit(M.weaponAction(s,{id:'weapon-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',weaponId:w.id,now:readMinute(),destination:spatial.point,weaponTargets:spatial.weaponTargets||[]},{world:spellWorld,chooseElven,chooseLuck,chooseTomb,chooseFamiliarResistance,chooseSanctuary:chooseWardTarget,chooseSeeking:info=>maybeRepeat(info)[0]}));}));direct.disabled=!!state.creatureTurns&&!root.FHDndCombat.bonusActionAvailable(state,'player');box.append(direct);}
    const dragon=state.player.spellcasting?.concentration?.dragon,STDragon=root.FH_DND_SPELL_TEXT;
    if(dragon&&pickSpellArea){
     const run=(spatial,direction)=>{const s=read();commit(M.dragonAction(s,{id:'dragon-'+s.revision,revision:s.revision,actorId:'player',now:readMinute(),destination:spatial.point,...(direction?{direction:direction.point}:{})},{world:spellWorld,random:Math.random,chooseLuck,chooseTomb,chooseFamiliarResistance}));};
@@ -117,16 +119,16 @@
    function updateProfile(){
     const p=castProfile();profileInfo.textContent='';rangeInfo.textContent='';
     if(!p){castButton.disabled=true;shotBox.hidden=true;return;}
-    castButton.disabled=M.initiate(selectGrant())&&!M.initiateMethods(state.player,selectGrant()).length&&!isPending()||!p.area&&!targets.value;
+    castButton.disabled=M.initiate(selectGrant())&&!M.initiateMethods(state.player,selectGrant()).length&&!isPending()||!p.area&&!D.spells[selectGrant().id].spell_weapon&&!targets.value;
     const parts=[],range=v=>v.min+' – '+v.max;
-    if(p.damage.length&&p.damageTotal){parts.push(ST.damage+': '+range(p.damageTotal));if(p.projectiles.individual)parts.push(ST.perProjectile+': '+range({min:p.damage.reduce((n,d)=>n+d.min,0),max:p.damage.reduce((n,d)=>n+d.max,0)}));}
+    if(p.damage.length&&p.damageTotal){parts.push((D.spells[p.spellId].spell_weapon?ST.damagePerAttack:ST.damage)+': '+range(p.damageTotal));if(p.projectiles.individual)parts.push(ST.perProjectile+': '+range({min:p.damage.reduce((n,d)=>n+d.min,0),max:p.damage.reduce((n,d)=>n+d.max,0)}));}
     if(p.hpPool)parts.push(ST.hpPool+': '+range(p.hpPool));
     if(p.healing?.known)parts.push(ST.healing+': '+range(p.healing));
     if(p.temporaryHp)parts.push(ST.temporaryHp+': '+range(p.temporaryHp));
     if(p.maxHpBoost)parts.push(ST.maxHpBoost+': +'+p.maxHpBoost);
     const added=P.increase(state.player,p.spellId,{slotLevel:p.slotLevel,ability:selectGrant().ability,metamagic:metaPick.value||null});if(added)parts.push(ST.increase(added.min,added.max));
     if(p.duration.permanent)parts.push(ST.permanent);else if(p.duration.minutes>0)parts.push(ST.duration(p.duration.minutes));
-    if(!p.area&&!p.projectiles.individual)parts.push(ST.targetLimit(p.targeting.max));
+    if(!p.area&&!p.projectiles.individual&&!D.spells[p.spellId].spell_weapon)parts.push(ST.targetLimit(p.targeting.max));
     profileInfo.textContent=parts.join(' · ');rangeInfo.textContent=p.range.kind==='self'?ST.selfRange:Number.isFinite(p.range.feet)?ST.range(p.range.feet):'';
     shotBox.hidden=!p.projectiles.individual;
     for(const row of shotRows){row.input.max=p.projectiles.count;row.input.disabled=[...targets.options].find(o=>o.value===row.id)?.disabled===true;row.label.hidden=row.input.disabled;row.input.value=row.id===targets.value&&!row.input.disabled?p.projectiles.count:0;}
@@ -147,7 +149,7 @@
    function showExtra(){
     const g=selectGrant(),mode=M.initiate(g)?M.initiateMethods(state.player,g).find(m=>m.id===casting.value):null;
     const wantTargets=metaPick.value==='twinned'||['careful','heightened'].includes(metaPick.value)&&!!D.spells[g?.id]?.area_of_effect;
-    const p=castProfile(),selectArea=p?.targeting.selectInArea===true,visible=wantTargets||selectArea||!p?.area&&!p?.projectiles.individual&&p?.targeting.max>1;
+    const p=castProfile(),selectArea=p?.targeting.selectInArea===true,visible=!D.spells[g.id].spell_weapon&&(wantTargets||selectArea||!p?.area&&!p?.projectiles.individual&&p?.targeting.max>1);
     extraLegend.textContent=metaPick.value==='twinned'?'Elige exactamente otro blanco válido':wantTargets?'Añade blancos en el área (el DM confirma cuáles)':
      g?.id==='pass-without-trace'?'Añadir compañeros a Pasar sin rastro':ST.additionalTargets;
     extraVeil.hidden=!visible;extraVeil.style.display=visible?'':'none';refreshTargets();
@@ -159,11 +161,11 @@
    casting.onchange=targets.onchange=slot.oninput=showExtra;
    const metaPick=select([]),metaLine=field('Metamagia del lanzamiento',metaPick),metaTip=el('p','');
    const metaExtra=select([]),metaExtraLine=field('Metamagia adicional (si se dispara)',metaExtra);
-   const maybeRepeat=({faces,cap=1})=>{
+   function maybeRepeat({faces,cap=1}){
     const input=doc.defaultView?.prompt?.('Dados: '+faces.map((v,i)=>(i+1)+': '+v).join(' · ')+'; elige '+(cap===1?'uno':'hasta '+cap+' separados por coma')+' para repetir o cancela.','');
     if(!input?.trim())return [];
     return input.split(',').map(n=>/^[1-9][0-9]*$/.test(n.trim())?Number(n)-1:-1);
-   };
+   }
    const metaFrom=select([]),metaTo=select([]),metaFromLine=field('Daño que cambia',metaFrom),metaToLine=field('Nuevo tipo de daño',metaTo);
    const types=values=>values.map(id=>[id,X.damageTypes[id]||id]);
    metaFrom.onchange=()=>{metaTo.replaceChildren(...select(types(M.transmutable.filter(id=>id!==metaFrom.value))).children);};
@@ -190,13 +192,13 @@
     const picked=selectGrant(),{origin,id:spellId}=picked,s=read(),spell=D.spells[spellId],metamagic=metaPick.value||undefined;
     const profile=castProfile();if(profile?.effects.some(e=>e.choices&&!e.choices.includes(restoration.value))){notice(ST.chooseEffect);return;}const groups=profile?.projectiles.individual?shotRows.filter(row=>Number(row.input.value)>0).map(row=>({targetId:row.id,count:Number(row.input.value)})):null;
     if(groups){try{P.allocation(profile,groups);}catch{notice(ST.allocationInvalid);return;}}
-    const mapAttack=spell.area_of_effect&&spellWorld?undefined:spellAttackContext?.(spellId,targets.value,M.initiate(picked),metamagic);
+    const mapAttack=(spell.area_of_effect||spell.spell_weapon)&&spellWorld?undefined:spellAttackContext?.(spellId,targets.value,M.initiate(picked),metamagic);
     if(mapAttack===null){notice('El blanco está fuera del alcance, no es visible o tiene cobertura total.');return;}
     if(!spellAttackContext&&spellId==='thorn-whip'&&canWhip&&!canWhip(targets.value)){notice('El Látigo de espinas necesita una criatura visible y en alcance.');return;}
     const isInitiate=M.initiate(picked),finishing=isPending(),choice=isInitiate?(finishing?{id:pending.innate?'free':'class:slot:'+pending.level,level:pending.level}:M.initiateMethods(s.player,picked).find(m=>m.id===casting.value)):null;
     if(isInitiate&&!choice)return;
     const focus=focusBox.checked?M.artisanFocus(s.player,picked):null,spellTarget=targets.value,
-     veil=['invisibility','longstrider'].includes(spellId),trace=spellId==='pass-without-trace',ids=groups?groups.map(g=>g.targetId):spatial&&spellWorld?root.FHDndSpellSpatial.resolve(s,{actorId:'player',spellId,spatial},spellWorld,M.spellReach(s.player,spellId,metamagic)).targets:[spellTarget,...(!extraVeil.hidden?additional.filter(x=>x.opt.checked).map(x=>x.opt.value):[])];
+     veil=['invisibility','longstrider'].includes(spellId),trace=spellId==='pass-without-trace',ids=spell.spell_weapon?[...new Set(spatial?.weaponTargets||[])]:groups?groups.map(g=>g.targetId):spatial&&spellWorld?root.FHDndSpellSpatial.resolve(s,{actorId:'player',spellId,spatial},spellWorld,M.spellReach(s.player,spellId,metamagic)).targets:[spellTarget,...(!extraVeil.hidden?additional.filter(x=>x.opt.checked).map(x=>x.opt.value):[])];
     if((veil||trace)&&ids.some(id=>spellAttackContext?.(spellId,id,true,metamagic)===null)){notice(veil?(metamagic==='distant'?'Todos los blancos deben estar a 30 ft o menos.':'Debes tocar a todos los blancos.'):'Los compañeros deben estar a 30 ft o menos.');return;}
     if(profile?.targeting.selectInArea&&spatial&&spellWorld){const chosen=additional.filter(x=>x.opt.checked).map(x=>x.opt.value);if(chosen.length>profile.targeting.max||chosen.some(id=>!ids.includes(id))){notice(ST.blocked);return;}if(chosen.length)ids.splice(0,ids.length,...chosen);else if(ids.length>profile.targeting.max){notice(ST.targetLimit(profile.targeting.max));return;}}
     const mapAttacks={};let metamagicTargets=[];
@@ -218,7 +220,7 @@
     if((adjudicate||reaction)&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
      M.automatic(spellId)?'¿Confirmar el disparador de la reacción?':'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
-    const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),...(spatial?{spatial}:{}),
+    const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),...(spatial?{spatial,...(spell.spell_weapon?{weaponTargets:spatial.weaponTargets||[]}:{} )}:{}),
      ...(groups?{projectileAllocation:groups,mapAttacks}:{}),
      ...(profile?.effects.some(e=>e.choices)?{effectChoice:restoration.value}:{}),
      metamagic,metamagicExtras:metaExtra.hidden||metaExtraLine.hidden||!metaExtra.value?[]:[metaExtra.value],...(metamagic==='transmuted'?{metamagicFrom:metaFrom.value,metamagicType:metaTo.value}:{}),
@@ -228,15 +230,15 @@
      targetConfirmed:confirm.checked,...(!auraField.hidden&&aura.checked?{ignite:true,now:readMinute()}:{}),...(mapAttack?{mapAttack}:{}),
      ...(spellId==='thorn-whip'?{whipAttack:true}:{}),...(dm?{traitDecisions:{[spellTarget]:{acceptSpell:acceptSpell.checked}},environment:{sunlight:sunlight.checked}}:{}),
      ...(reaction?{triggerConfirmed:true}:{}),...(adjudicate?{manual:true,outcomes:[{targetId:spellTarget}]}:{})},
-     {dm:dm||adjudicate||reaction,world:spellWorld,chooseHealingAllocation:({total,targets})=>{let remaining=total;const shares=[];for(const t of targets){const max=Math.min(remaining,t.maxHp-t.hp);if(max===0){shares.push(0);continue;}const actor=t.id==='player'?read().player:read().actors[t.id],raw=doc.defaultView?.prompt?.(ST.healingShare(actor?.name||T.names[actor?.bestiaryId]||t.id,remaining,max),String(max));if(raw===null||raw===undefined)return null;const amount=Number(raw);if(!raw.trim()||!Number.isSafeInteger(amount)||amount<0||amount>max)throw Error('DND_SPELL_ALLOCATION');shares.push(amount);remaining-=amount;}return shares;},chooseSanctuary:({candidates})=>{const raw=doc.defaultView?.prompt?.(ST.sanctuaryRedirect+'\n'+candidates.map((id,i)=>(i+1)+' · '+(id==='player'?read().player.name:read().actors[id]?.name||CT.monsterNames?.[read().actors[id]?.bestiaryId]||id)).join('\n'),'');return candidates[Number(raw)-1]??null;},chooseStandReaction:()=>doc.defaultView?.confirm?.(ST.standReaction)===true,chooseTemporaryHp:({current,amount})=>doc.defaultView?.confirm?.(ST.replaceTemporaryHp(current,amount))===true,chooseEmpowered:info=>maybeRepeat(info),chooseSeeking:info=>maybeRepeat(info)[0],chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,playerPosition:readPlayerPosition(),chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
+     {dm:dm||adjudicate||reaction,world:spellWorld,chooseHealingAllocation:({total,targets})=>{let remaining=total;const shares=[];for(const t of targets){const max=Math.min(remaining,t.maxHp-t.hp);if(max===0){shares.push(0);continue;}const actor=t.id==='player'?read().player:read().actors[t.id],raw=doc.defaultView?.prompt?.(ST.healingShare(actor?.name||T.names[actor?.bestiaryId]||t.id,remaining,max),String(max));if(raw===null||raw===undefined)return null;const amount=Number(raw);if(!raw.trim()||!Number.isSafeInteger(amount)||amount<0||amount>max)throw Error('DND_SPELL_ALLOCATION');shares.push(amount);remaining-=amount;}return shares;},chooseSanctuary:chooseWardTarget,chooseStandReaction:()=>doc.defaultView?.confirm?.(ST.standReaction)===true,chooseTemporaryHp:({current,amount})=>doc.defaultView?.confirm?.(ST.replaceTemporaryHp(current,amount))===true,chooseEmpowered:info=>maybeRepeat(info),chooseSeeking:info=>maybeRepeat(info)[0],chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,playerPosition:readPlayerPosition(),chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
     commit(result);
     if(result.lastSpell.delayed){notice('Ralentizar ('+result.lastSpell.delayed.roll+' en el d20): requiere la acción de tu siguiente turno.');return;}
     notice(adjudicate?'Lanzamiento registrado. El DM aplica el efecto de mesa.':T.spellDone);
    }
    const castButton=button(T.cast,()=>{
     const spell=D.spells[selectGrant()?.id];
-    if(spell?.area_of_effect&&pickSpellArea){
-     pickSpellArea({spellId:spell.id,actorId:'player',metamagic:metaPick.value||undefined},castSpell);
+    if((spell?.area_of_effect||spell?.spell_weapon)&&pickSpellArea){
+     pickSpellArea({spellId:spell.id,actorId:'player',...(spell.spell_weapon?{weaponMode:'create'}:{}),metamagic:metaPick.value||undefined},castSpell);
     }else castSpell();
    });
    const targetField=field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets);
@@ -244,8 +246,8 @@
    shotBox.append(button(ST.cancel,()=>{for(const row of shotRows)row.input.value='0';updateRemaining();}));
    function refreshTargets(){
     const g=selectGrant(),spell=D.spells[g.id];
-    targetField.hidden=castProfile()?.projectiles.individual===true||!!spellWorld&&!!spell.area_of_effect&&metaPick.value!=='heightened';
-    if(spellWorld&&!spell.area_of_effect){
+    targetField.hidden=!!spell.spell_weapon||castProfile()?.projectiles.individual===true||!!spellWorld&&!!spell.area_of_effect&&metaPick.value!=='heightened';
+    if(spellWorld&&!spell.area_of_effect&&!spell.spell_weapon){
      for(const option of targets.options){
       try{root.FHDndSpellSpatial.resolve(read(),{spellId:g.id,actorId:'player',slotLevel:castProfile()?.slotLevel,metamagic:metaPick.value||null,targets:[option.value]},spellWorld,M.spellReach(state.player,g.id,metaPick.value||null));
        const actor=option.value==='player'?state.player:state.actors[option.value];option.disabled=!!spell.heal_at_slot_level&&['undead','construct'].includes(actor?.creatureType);

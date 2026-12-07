@@ -3,7 +3,8 @@
  function open({document:doc,world,read,request,confirm,resolvePlan=null,closeMenu=()=>{}}){
   const T=root.FH_DND_SPELL_TEXT,W=root.FHDndSpellSpatial,M=root.FHDndSpellActions;
   const overlay=doc.createElement('div'),bar=doc.createElement('div'),accept=doc.createElement('button'),cancel=doc.createElement('button'),status=doc.createElement('p'),height=doc.createElement('input');
-  const previous=doc.activeElement;let selected=null,closed=false;
+  const previous=doc.activeElement;let selected=null,closed=false,weaponChoices=[];
+  const attacks=doc.createElement('div');
   overlay.className='dnd-fey-picker';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-label',T.area);overlay.setAttribute('aria-modal','true');
   overlay.style.cssText='position:fixed;inset:0;z-index:99999;touch-action:none;cursor:crosshair';
   bar.className='dnd-sheet-details';bar.style.cssText='position:absolute;inset:auto 0 0;background:#111015;padding:12px;cursor:default';
@@ -17,13 +18,20 @@
    accept.disabled=true;world.previewArea(null);if(!selected)return;
    try{const y=Number(height.value);if(!Number.isFinite(y)||y<0||y>1000)throw Error();
     const point={...selected,y:y*.3048},state=read(),plan=resolvePlan?resolvePlan(state,point):W.resolve(state,{...request,spatial:{point}},world,M.spellReach(state.player,request.spellId,request.metamagic));
-    world.previewArea(plan.area);accept.disabled=false;status.textContent='';
+    world.previewArea(plan.area);
+    if(plan.weaponTargets){const old=weaponChoices.map(s=>s.value);attacks.textContent='';weaponChoices=[];
+     for(let i=0;i<plan.weaponTargets.count;i++){const select=doc.createElement('select'),label=doc.createElement('label'),empty=doc.createElement('option');empty.value='';empty.textContent=T.noAttack;select.append(empty);
+      for(const candidate of plan.weaponTargets.candidates){const option=doc.createElement('option');option.value=candidate.id;option.textContent=candidate.label;select.append(option);}
+      select.value=plan.weaponTargets.candidates.some(c=>c.id===old[i])?old[i]:'';select.setAttribute('aria-label',T.weaponAttack(i+1));label.append(doc.createTextNode(T.weaponAttack(i+1)),select);attacks.append(label);weaponChoices.push(select);
+     }
+    }
+    accept.disabled=false;status.textContent='';
    }catch{status.textContent=T.invalid;}
   }
   height.oninput=preview;
   overlay.onclick=e=>{if(e.target===overlay){selected=world.pick(e.clientX,e.clientY);preview();}};
-  accept.onclick=()=>{if(closed||accept.disabled)return;try{confirm({point:{...selected,y:Number(height.value)*.3048}});close();}catch{status.textContent=T.invalid;}};
-  cancel.onclick=close;bar.append(status,heightLabel,accept,cancel);overlay.append(bar);
+  accept.onclick=()=>{if(closed||accept.disabled)return;try{confirm({point:{...selected,y:Number(height.value)*.3048},...(weaponChoices.length?{weaponTargets:weaponChoices.map(s=>s.value).filter(Boolean)}:{})});close();}catch{status.textContent=T.invalid;}};
+  cancel.onclick=close;bar.append(status,heightLabel,attacks,accept,cancel);overlay.append(bar);
   for(const name of ['pointerdown','pointerup','click','wheel','touchstart','touchend'])overlay.addEventListener(name,e=>e.stopPropagation());
   doc.addEventListener('keydown',key,true);closeMenu();doc.body.append(overlay);cancel.focus();return close;
  }
