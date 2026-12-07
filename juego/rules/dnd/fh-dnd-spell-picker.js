@@ -1,6 +1,6 @@
 /* Selección transitoria: sólo confirmar ejecuta la transacción del conjuro. */
 (function(root){'use strict';
- function open({document:doc,world,read,request,confirm,closeMenu=()=>{}}){
+ function open({document:doc,world,read,request,confirm,resolvePlan=null,closeMenu=()=>{}}){
   const T=root.FH_DND_SPELL_TEXT,W=root.FHDndSpellSpatial,M=root.FHDndSpellActions;
   const overlay=doc.createElement('div'),bar=doc.createElement('div'),accept=doc.createElement('button'),cancel=doc.createElement('button'),status=doc.createElement('p'),height=doc.createElement('input');
   const previous=doc.activeElement;let selected=null,closed=false;
@@ -16,7 +16,7 @@
   function preview(){
    accept.disabled=true;world.previewArea(null);if(!selected)return;
    try{const y=Number(height.value);if(!Number.isFinite(y)||y<0||y>1000)throw Error();
-    const point={...selected,y:y*.3048},state=read(),plan=W.resolve(state,{...request,spatial:{point}},world,M.spellReach(state.player,request.spellId,request.metamagic));
+    const point={...selected,y:y*.3048},state=read(),plan=resolvePlan?resolvePlan(state,point):W.resolve(state,{...request,spatial:{point}},world,M.spellReach(state.player,request.spellId,request.metamagic));
     world.previewArea(plan.area);accept.disabled=false;status.textContent='';
    }catch{status.textContent=T.invalid;}
   }

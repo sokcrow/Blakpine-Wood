@@ -14,7 +14,7 @@ test('todo el catálogo conserva tablas y umbrales de daño sin multiplicarlos p
  for(const spell of Object.values(D.spells))for(let level=spell.level;level<=9;level++){
   if(spell.level===0&&level>0)break;
   const p=P.resolve(actor,spell,{slotLevel:level,ability:'int'});
-  for(const [i,part]of p.damage.entries())if(part.known){const def=(spell.projectiles?.damage||spell.damage)[i],formula=def.dice_scaling?P.scaledFormula(def.dice_scaling,{slotLevel:level,baseLevel:spell.level,characterLevel:actor.level,modifier:3}):def.formula??P.threshold(def.damage_at_slot_level,level)??P.threshold(def.damage_at_character_level,actor.level);a.deepEqual({min:part.min,max:part.max},{min:P.parseDice(formula,3).min,max:P.parseDice(formula,3).max});}
+  for(const [i,part]of p.damage.entries())if(part.known){const def=(spell.projectiles?.damage||spell.damage)[i],formula=def.dice_scaling?P.scaledFormula(def.dice_scaling,{slotLevel:def.scaleChoice&&def.type!==(spell.damage||[]).find(p=>p.scaleChoice)?.type?spell.level:level,baseLevel:spell.level,characterLevel:actor.level,modifier:3}):def.formula??P.threshold(def.damage_at_slot_level,level)??P.threshold(def.damage_at_character_level,actor.level);a.deepEqual({min:part.min,max:part.max},{min:P.parseDice(formula,3).min,max:P.parseDice(formula,3).max});}
  }
 });
 test('proyectiles por personaje y por espacio; Rayo de fuego conserva un solo impacto',()=>{
@@ -68,7 +68,7 @@ test('incrementos declarativos por espacio, personaje, dado mixto y curación',(
  a.deepEqual(P.resolve(actor,'arms-of-hadar',{slotLevel:3}).damageTotal,{min:4,max:24});
  a.equal(P.resolve(actor,'arms-of-hadar').area.sizeFt,10);
  a.equal(M.automatic('circle-of-death'),true);a.equal(M.automatic('arms-of-hadar'),true);
- a.equal(M.automatic('ray-of-sickness'),true);a.equal(M.automatic('witch-bolt'),false);
+ a.equal(M.automatic('ray-of-sickness'),true);a.equal(M.automatic('witch-bolt'),true);
 });
 
 test('familia de trucos comparte umbrales y mantiene su cantidad de dados',()=>{

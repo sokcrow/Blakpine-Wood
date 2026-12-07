@@ -109,8 +109,8 @@
   }
   return null;
  }
- function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction,chooseLuck,allyFortune,chooseGuard,melee=false,now}){
-  if(!B.sanctuaryAllows(source,target,{random}))return {roll:0,dice:[],hit:false,bane:0};
+ function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction,chooseLuck,allyFortune,chooseGuard,melee=false,now,sanctuaryResolved=false,sanctuaryBlocked=false}){
+  if(sanctuaryBlocked||!sanctuaryResolved&&!B.sanctuaryAllows(source,target,{random}))return {roll:0,dice:[],hit:false,bane:0};
   const rollFlags={...flags,disadvantage:flags.disadvantage||request.context?.underwaterDisadvantage===true||B.hiddenFrom(target,request.actorId)||source.martialGoad&&request.targetId!=='player'||source.martialFear&&request.context?.fearSourceVisible===true,targetSeesAttacker:request.context?.targetSeesAttacker===true,unseenAttacker:request.context?.unseenAttacker===true,distanceFt:request.context?.distanceFt,fearSourceVisible:request.context?.fearSourceVisible===true,
    attackerSeesTarget:request.context?.attackerSeesTarget===true||seesInvisible(source,request.context?.distanceFt),
    sourceSeen:request.context?.targetSeesAttacker===true,random};
@@ -655,9 +655,9 @@
   next.lastMucousCloud={actorId:request.actorId,targetId:request.targetId,...save,hours};next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;
  }
 
- function strikeOne(state,request,{random=Math.random,confirmed=false,chooseGuard,chooseManeuver,chooseReaction=null,chooseEndurance,chooseFade,chooseLuck,allyFortune,now,chooseTomb,chooseFamiliarResistance,repulsionDestination}={}){
+ function strikeOne(state,request,{chooseSanctuary,sanctuaryCandidates,random=Math.random,confirmed=false,chooseGuard,chooseManeuver,chooseReaction=null,chooseEndurance,chooseFade,chooseLuck,allyFortune,now,chooseTomb,chooseFamiliarResistance,repulsionDestination}={}){
   if(!confirmed||!B.validState(state)||request?.revision!==state.revision||typeof request.id!=='string'||!request.id||(state.encounterActions||[]).includes(request.id))throw Error('DND_ENCOUNTER_INVALID');
-  const next=copy(state),actor=next.actors[request.actorId],target=request.targetId==='player'?next.player:next.actors[request.targetId];if(!actor||!target||actor.hp===0||target.hp===0||actor===target||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.charmedBy(actor,request.targetId))throw Error('DND_ENCOUNTER_INVALID');
+  const next=copy(state),actor=next.actors[request.actorId];let target=request.targetId==='player'?next.player:next.actors[request.targetId];if(!actor||!target||actor.hp===0||target.hp===0||actor===target||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.charmedBy(actor,request.targetId))throw Error('DND_ENCOUNTER_INVALID');
   if(state.creatureTurns&&(request.departure===true||request.commanded===true?!canReact(state,request.actorId):(!state.creatureTurns.active||state.creatureTurns.order[state.creatureTurns.at]!==request.actorId)))throw Error('DND_TURN_INVALID');
   delete next.lastInvestmentSave;
   const invested=B.investedFamiliar(next,request.actorId);
@@ -676,6 +676,8 @@
   const action=actor.actions?.find(a=>a.id===request.actionId);if(!action||!Number.isFinite(action.attack_bonus)||!action.damage.length||action.damage.some(d=>!d.dice||!types.includes(d.type))||action.usage)throw Error('DND_MONSTER_ACTION_MANUAL');
   const kind=T.actionKind(actor,action.id),melee=kind==='melee'||(kind==='both'&&request.context?.melee===true);
   if(request.departure===true&&(!melee||request.targetId!=='player'&&!(request.mountedTravel===true&&request.targetId===state.player.mountedOn?.id)))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+  const eligible=sanctuaryCandidates?.(next,request)||[],redirect=B.sanctuaryTarget(actor,request.targetId,{targetAt:id=>id==='player'?next.player:next.actors[id],candidates:eligible.map(x=>x.id),choose:chooseSanctuary,random}),sanctuaryBlocked=redirect===null;
+  if(redirect!==null&&redirect!==request.targetId){request={...request,targetId:redirect,context:eligible.find(x=>x.id===redirect).context};target=request.targetId==='player'?next.player:next.actors[request.targetId];}
   const flags=T.attackFlags(actor,target,{melee:kind==='melee'||request.context?.melee===true,allyWithin5ft:request.context?.allyWithin5ft===true,sunlight:request.context?.sunlight===true});
   if(melee){
    const id=({dagger:'dagger',javelin:'javelin',shortsword:'shortsword',spear:'spear',trident:'trident'})[String(action.name).toLowerCase()];
@@ -683,7 +685,7 @@
    if(B.waterWeapon(actor,{id,ranged:false,swims},request.context?.distanceFt).disadvantage)
     request={...request,context:{...request.context,underwaterDisadvantage:true}};
   }
-  const {roll,dice,hit,reaction,incomingLucky,bountiful,oneRerolled,fightingGuard,bane}=rollAgainst(next,request,flags,action.attack_bonus,actor,target,{random,chooseReaction,chooseLuck,allyFortune,chooseGuard,melee,now}),critical=hit&&(roll===20||target.conditions?.includes('paralyzed')&&request.context?.distanceFt<=5+1e-8),packets=[];let damage=0,survival=null,healing=0,damageBreakdown=[],flare=null,fade=false,tomb=null;
+  const {roll,dice,hit,reaction,incomingLucky,bountiful,oneRerolled,fightingGuard,bane}=rollAgainst(next,request,flags,action.attack_bonus,actor,target,{random,chooseReaction,chooseLuck,allyFortune,chooseGuard,melee,now,sanctuaryResolved:true,sanctuaryBlocked}),critical=hit&&(roll===20||target.conditions?.includes('paralyzed')&&request.context?.distanceFt<=5+1e-8),packets=[];let damage=0,survival=null,healing=0,damageBreakdown=[],flare=null,fade=false,tomb=null;
   // Older saves include the tentacle's delayed disease damage in the attack array.
   // It is not impact damage: do not roll or apply that acid component here.
   if(hit)for(const d of damageParts(actor,action)){if(/^\d+$/.test(d.dice)){const flat=Number(d.dice);if(!Number.isSafeInteger(flat)||flat>100000)throw Error('DND_MONSTER_ACTION_MANUAL');packets.push({type:d.type,amount:flat,magical:d.magical===true});continue;}const x=d.dice.replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!x)throw Error('DND_MONSTER_ACTION_MANUAL');packets.push({type:d.type,amount:B.rollDamage(Number(x[1]),Number(x[2]),+(x[3]||0),{random,critical}),rolledDice:true,magical:d.magical===true});}

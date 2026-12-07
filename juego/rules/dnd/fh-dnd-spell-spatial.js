@@ -31,7 +31,7 @@
    for(const id of ['player',...Object.keys(state.actors)]){
     const at=position(state,id,world);if(!at)continue;
     if(spell.range==='Self'&&id===request.actorId)continue;
-    if(!field.volume.contains(world.point(at))||world.canAffect(field.origin,at)!==true)continue;
+    if(spell.followup?world.canSee(at,to)!==true:!field.volume.contains(world.point(at))||world.canAffect(field.origin,at)!==true)continue;
     const cover=world.cover?.(field.origin,at,id)??'none';if(cover==='full')continue;
     targets.push(id);contexts[id]={id,distance:G.distance(source,world.point(at))/ft,cover};
    }
@@ -48,7 +48,7 @@
    const distance=G.distance(source,world.point(to))/ft;
    const chained=first&&id!==targets[0],origin=chained?first:from;
    if(chained){if(G.distance(world.point(first),world.point(to))/ft>rules.withinFirstTargetFt+1e-7||world.canAffect(first,to)!==true)fail();}
-   else if(spell.range==='Self'?(rules.selfRadiusFt?distance>rules.selfRadiusFt+1e-7:rules.additionalRangeFt?distance>rules.additionalRangeFt+1e-7:id!==request.actorId):!Number.isFinite(range)||distance>range+1e-7||world.canAffect(from,to)!==true)fail();
+   else if(spell.range==='Self'?(rules.selfRadiusFt?distance>rules.selfRadiusFt+1e-7:rules.additionalRangeFt?distance>rules.additionalRangeFt+1e-7:!rules.socialFocus&&id!==request.actorId):!Number.isFinite(range)||distance>range+1e-7||world.canAffect(from,to)!==true)fail();
    if(!chained&&(spell.range!=='Self'&&spell.range!=='Touch'||rules.requiresSight)&&world.canSee(from,to)!==true)fail();
    if(spell.range==='Self'&&id!==request.actorId&&world.canAffect(from,to)!==true)fail();
    const cover=world.cover?.(origin,to,id)??'none';if(cover==='full')fail();

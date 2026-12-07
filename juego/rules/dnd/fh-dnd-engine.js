@@ -127,18 +127,20 @@
   });}
   const zones=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
   const zoneWorld=teleportWorld?{...teleportWorld,playerPosition:player}:null;
-  let zoneRenderKey=null;
+  let zoneRenderKey=null,lightRenderKey=null;
   function renderSpellZones(){
+   const lights=globalThis.FHDndSpellActions?.spellLights(state,zoneWorld,readMinute())||[],lightKey=JSON.stringify(lights);
+   if(lightKey!==lightRenderKey){zoneWorld?.renderSpellLights?.(lights);lightRenderKey=lightKey;}
    if(!zoneWorld?.renderSpellZones||!zones)return;
-   const list=zones.visuals(state,readMinute()),key=JSON.stringify(list);
+   const list=zones.visuals(state,readMinute());for(const [id,a]of [['player',state.player],...Object.entries(state.actors)]){const c=a.spellcasting?.concentration;if(c?.dragon&&c.expires>readMinute()){const p=c.dragon.point;list.push({id:c.actionId,spellId:c.spellId,point:p,area:{shape:'sphere',origin:zoneWorld.point(p),size:2.286}});}}const key=JSON.stringify(list);
    if(key!==zoneRenderKey){zoneWorld.renderSpellZones(list);zoneRenderKey=key;}
    zoneWorld.animateSpellZones?.();
   }
   function syncSpellZones(next,route=null){
    if(!zones||!zoneWorld)return false;
    const options={world:zoneWorld,now:readMinute(),random,chooseTomb,chooseFamiliarResistance,chooseLuck,chooseEndurance};
-   let changed=false;
-   if(route)changed=zones.sync(next,{...options,route}).changed;
+   let changed=globalThis.FHDndSpellActions?.syncAuras(next,zoneWorld,readMinute(),{random})===true;
+   if(route)changed=zones.sync(next,{...options,route}).changed||changed;
    else if(next!==state){
     if(next.lastOpportunity&&JSON.stringify(next.lastOpportunity)!==JSON.stringify(state.lastOpportunity)){
      const m=next.lastOpportunity;
@@ -614,7 +616,7 @@
     throw Error('DND_APPLY_INVALID');
    const p=state.player,prep=intent.attackMode==='martial-prepared'?p.martialPrepared:null,isThrow=prep?.id==='quick-toss'||['throw-weapon','throw-offhand'].includes(intent.attackMode),usedWeapon=combat.handBonusWeapon(p,state,intent.attackMode)||p.attacks.find(a=>a.id===p.activeAttackId);
    if(p.bladesong&&usedWeapon&&(usedWeapon.twoHanded===true||sheet.attack(p,usedWeapon.id).twoHanded===true))delete p.bladesong;
-   arms?.expend(p,usedWeapon);
+   if(!result.blocked)arms?.expend(p,usedWeapon);
    let poison=null,smite=null;
    if(result.defensiveFlourish){
      const f=result.defensiveFlourish;if(f.key)p.features=capacities.spend(p,f.key).features;
@@ -625,7 +627,7 @@
    if(result.precision)p.features=capacities.spend(p,result.precision.key).features;
    if(result.maneuver)p.features=capacities.spend(p,result.maneuver.key).features;
    if(result.feintUsed)delete p.martialFeint;
-   if(prep)delete p.martialPrepared;
+   if(prep&&!result.blocked)delete p.martialPrepared;
    if(result.orcFuryUsed)p.features=capacities.spend(p,'feat:orcish-fury').features;
    if(mapActor(id)&&usedWeapon&&!sheet.rangedAttack(usedWeapon)&&!isThrow)
     motion?.protect(state,id,true);
@@ -635,7 +637,7 @@
     // El puerto es el único escritor del Dummy; nunca descontar PG ni invocar defeat().
     targetPort.receiveHit(id,result);
    }else{
-    const actor=creatureFor(id);if(!combat.sanctuaryAllows(p,actor,{random}))result={...result,hit:false,critical:false,damage:0,damageBeforePool:0,temporaryHpDamage:0,hpDamage:0,defeated:false,maneuver:null};const pools=combat.absorbDamage(actor,result.damage);
+    const actor=creatureFor(id);const pools=combat.absorbDamage(actor,result.damage);
     if(result.defeated!==(pools.hp===0)||result.hpDamage!==pools.hpDamage||result.temporaryHpDamage!==pools.absorbed)
      throw Error('DND_APPLY_INVALID');
     if(result.damage>0)combat.awakenChainVenom(actor);
@@ -695,10 +697,10 @@
     if(result.savageUsed)t.savageUsed=[...(t.savageUsed||[]),'player'];
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
-   if(mapActor(id)){globalThis.FHDndSpellEffects?.consumeAttack(state.actors[id]);globalThis.FHDndSpellEffects?.consumeTargetedAdvantage(state.player,state.actors[id]);}globalThis.FHDndSpellEffects?.consumeStatusFlag(state.player,'sanctuaryWard');
-   globalThis.FHDndSpellEffects?.consumeAttackPenalty(state.player,'weapon');
-   combat.breakFade(state.player);combat.reveal(state.player,{ranged:sheet.rangedAttack(usedWeapon)||isThrow,hit:result.hit,targetId:id});combat.breakSpellVeil(state.player);combat.syncSpellVeil(state,readMinute());
-   if(isThrow)arms.removeThrown(state,usedWeapon,target);
+   if(!result.blocked&&mapActor(id)){globalThis.FHDndSpellEffects?.consumeAttack(state.actors[id]);globalThis.FHDndSpellEffects?.consumeTargetedAdvantage(state.player,state.actors[id]);}if(!result.blocked)globalThis.FHDndSpellEffects?.consumeStatusFlag(state.player,'sanctuaryWard');
+   if(!result.blocked)globalThis.FHDndSpellEffects?.consumeAttackPenalty(state.player,'weapon');
+   if(!result.blocked){combat.breakFade(state.player);combat.reveal(state.player,{ranged:sheet.rangedAttack(usedWeapon)||isThrow,hit:result.hit,targetId:id});combat.breakSpellVeil(state.player);}combat.syncSpellVeil(state,readMinute());
+   if(isThrow&&!result.blocked)arms.removeThrown(state,usedWeapon,target);
    if(poison)recordPoison(id,poison);
    syncCurses(state,readMinute());
    state.revision++;
@@ -792,6 +794,10 @@
     !t.surprised?.includes('player')&&p.hp>0&&!p.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))&&
     (arms?.canAttackMore(p,t,w)===true||BCommands(p)&&t.playerAttacked&&(t.martialAttacks||0)<Math.max(1,p.features?.class?.extraAttack||1));
   }
+  function chooseSanctuary({candidates}){
+   const T=globalThis.FH_DND_SPELL_TEXT,answer=doc?.defaultView?.prompt?.(T.sanctuaryRedirect+'\n'+candidates.map((id,i)=>(i+1)+' · '+(id==='player'?state.player.name:(state.actors[id]?creatureLabel(state.actors[id]):id))).join('\n'),'');
+   return candidates[Number(answer)-1]??null;
+  }
   function playerAttack(targetId,followup){
    const conf=state.creatureTurns?.warlockMotion;
    if(conf?.id==='player'&&conf.kind==='random-melee'&&conf.targetId!==targetId){notice('Confusión obliga a atacar al blanco elegido por el dado.',2200);return null;}
@@ -807,8 +813,10 @@
    }
    const reachFt=range()||activeMeleeReach();
    const candidate=targetId?[readTarget(targetId)].filter(Boolean):listTargets(p,reachFt);
-   const target=candidate.map(value=>readTarget(value.id)).find(value=>value&&canTarget(value.id,p,reachFt));
+   let target=candidate.map(value=>readTarget(value.id)).find(value=>value&&canTarget(value.id,p,reachFt));
    if(!target){notice(t?.empty||'',1500);return null;}
+   const originalTarget=target,wardTarget=combat.sanctuaryTarget(state.player,target.id,{targetAt:id=>creatureFor(id)||{hp:1},candidates:listTargets(p,reachFt).map(t=>t.id),choose:chooseSanctuary,random});
+   if(wardTarget!==null)target=readTarget(wardTarget);
    const targetIdChosen=target.id;selectedTargetId=targetIdChosen;
    const mode=()=>isHandFollowup(followup)||followup==='throw-weapon'||followup==='orcish-reaction'||followup==='charger-hit'||followup==='martial-prepared'?followup:followup==='polearm'?'polearm-butt':followup==='great-weapon'?
     (selectedAttackMode()==='great-weapon-master'?'great-weapon-bonus-power':'great-weapon-bonus'):selectedAttackMode();
@@ -816,6 +824,7 @@
    const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),...(attackMode?{attackMode}:{}),
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
     target:{kind:target.type,id:targetIdChosen}};
+   if(wardTarget===null){const profile=combat.attackProfile(state.player,{attackMode,state});apply({rulesetId:'dnd',actionId:intent.actionId,actorId:playerId,targetId:originalTarget.id,blocked:true,hit:false,critical:false,roll:0,total:0,damage:0,damageBeforePool:0,temporaryHpDamage:0,hpDamage:0,defeated:false,damageType:profile.damageType},intent);return null;}
    try{return session.requestAttack(intent,{
     authorize:()=>!closed&&mode()===attackMode&&state.player.hp>0&&actionAvailable()&&canTarget(targetIdChosen,player(),range()||activeMeleeReach()),
     chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseHitManeuver,chooseDefensiveFlourish:({choices})=>{
@@ -1058,7 +1067,7 @@
     {visible:request.context?.targetSeesAttacker===true}:readWebContext(request.actorId,request.targetId,player())):null;
    const spatial={context:{...(web?{}:request.context),...(web&&sight?sight:{}),targetSeesAttacker:sight?.visible===true}};
    const revision=state.revision;
-   let resolved=bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??revision},{confirmed:true,random,chooseEndurance,chooseTomb,chooseFamiliarResistance,chooseFade,chooseLuck,allyFortune,now:readMinute(),chooseManeuver,chooseGuard:({kind})=>doc?.defaultView?.confirm?.(kind==='protection'?'Protección: ¿gastar tu reacción para imponer desventaja a este ataque contra esa criatura?':'Intercepción: ¿gastar la reacción para reducir el daño a esa criatura?'),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event),repulsionDestination,afterRepulsionReach});
+   let resolved=bestiary.strike(state,{...request,...spatial,id:request.id||sessionId+':creature:'+(++sequence),revision:request.revision??revision},{confirmed:true,random,chooseSanctuary,sanctuaryCandidates:(s,r)=>['player',...mapIds()].flatMap(id=>{const c=id!==r.actorId&&mapStrikeContext(r.actorId,id,r.actionId,false);return c?[{id,context:c}]:[];}),chooseEndurance,chooseTomb,chooseFamiliarResistance,chooseFade,chooseLuck,allyFortune,now:readMinute(),chooseManeuver,chooseGuard:({kind})=>doc?.defaultView?.confirm?.(kind==='protection'?'Protección: ¿gastar tu reacción para imponer desventaja a este ataque contra esa criatura?':'Intercepción: ¿gastar la reacción para reducir el daño a esa criatura?'),chooseReaction:event=>event.actorId==='player'&&chooseReaction?.(event),repulsionDestination,afterRepulsionReach});
    if(mapActor(request.actorId)&&practiceMap&&teleportWorld){
     const before=resolved.lastRebuke?.attackId;
     resolved=globalThis.FHDndSpellActions?.rebukeTalisman(resolved,{origin:player(),now:readMinute()},{
@@ -3182,6 +3191,7 @@
    }catch(error){notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
   }
   function requestTest(kind,id,dc=12,options={}){
+   options={subjectId:hud?.select?.value,...options};
    if(closed)return null;if(!rollUI){if(doc?.defaultView){notice(globalThis.FH_DND_TEXT?.rollUnavailable||'',1800);return null;}return rollTest(kind,id,dc,options);}
    try{
     const revision=state.revision,modifier=sheet.bonus(state.player,kind,id,options);
@@ -3190,7 +3200,7 @@
     globalThis.FHPlayerMenu?.close?.(false);
     return rollUI.request({label,modifier,dc,knownDifficulty:options.knownDifficulty!==false,outcomeOnly:options.focus===true,onCancel:options.onCancel,...testOptions},physicalDice=>{
      if(closed||state.revision!==revision||sheet.bonus(state.player,kind,id,options)!==modifier){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);options.onCancel?.();return null;}
-     const result=rollTest(kind,id,dc,{...testOptions,ability:options.ability,focus:options.focus===true,...(physicalDice?{dice:physicalDice}:{})});options.onResult?.(result);return result;
+     const result=rollTest(kind,id,dc,{...testOptions,ability:options.ability,subjectId:options.subjectId,focus:options.focus===true,...(physicalDice?{dice:physicalDice}:{})});options.onResult?.(result);return result;
     });
    }catch{notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
   }
@@ -3633,7 +3643,7 @@
      return !Object.entries(next.actors).some(([other,a])=>other!==id&&a.hp>0&&a.mapParticipant&&participants.distance(to,a.mapParticipant.position)<2);
     }}:null,
     pickSpellArea:teleportWorld&&globalThis.FHDndSpellPicker?(request,confirm)=>{
-     closeFeyPicker?.();closeFeyPicker=globalThis.FHDndSpellPicker.open({document:doc,world:{...teleportWorld,playerPosition:player},read:()=>state,request,confirm,closeMenu:()=>globalThis.FHPlayerMenu?.close?.(false)});
+     closeFeyPicker?.();closeFeyPicker=globalThis.FHDndSpellPicker.open({document:doc,world:{...teleportWorld,playerPosition:player},read:()=>state,request,confirm,resolvePlan:request.dragonMode?(s,point)=>{const M=globalThis.FHDndSpellActions,plan=M.dragonPlan(s,{actorId:request.actorId,...(request.dragonMode==='move'?{destination:point}:{destination:request.destination,direction:point})},{...teleportWorld,playerPosition:player});return {area:plan.area??{shape:'sphere',origin:teleportWorld.point(plan.point),size:2.286}};}:null,closeMenu:()=>globalThis.FHPlayerMenu?.close?.(false)});
     }:null})||(()=>{});
    clockHud=globalThis.FHDndClock?.mount({clock:time,host:sidebar,document:doc,text:t.time,onMode:clockControl,onRound:finishClockRound});
    const mountPanel=mountRidingPanel(sidebar),fantasyGear=mountFantasyGear(sidebar),partyPanel=mountPartyFeats(sidebar),poisonPanel=mountPoisoner(sidebar),healerPanel=mountHealer(sidebar),shovePanel=mountShoveFeats(sidebar);
@@ -3701,7 +3711,7 @@
    rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
-   close(){if(closed)return;closed=true;closeFeyPicker?.();zoneWorld?.renderSpellZones?.([]);participantMap?.clear?.();session.close();
+   close(){if(closed)return;closed=true;closeFeyPicker?.();zoneWorld?.renderSpellZones?.([]);zoneWorld?.renderSpellLights?.([]);participantMap?.clear?.();session.close();
     detachFocus?.();stopEncounter();
     for(const ui of publicRolls.values())ui.close();publicRolls.clear();
     targetFeedback?.close();

@@ -15,12 +15,12 @@
   'mass-heal':{targeting:{kind:'creature',count:50,excludedCreatureTypes:['undead','construct']},shared_healing_budget:true,on_impact:[{kind:'cleanse',conditions:['blinded','deafened','disease']}]},
   'nondetection':{on_impact:[{kind:'status',divinationProtected:true}]},
   'darkvision':{on_impact:[{kind:'status',darkvisionFt:60}]},
-  'friends':{on_impact:[{kind:'status',checkAdvantage:['cha']}]},
+  'friends':{targeting:{kind:'creature',count:1,excludeSelf:true,socialFocus:true},on_impact:[{kind:'status',hostileOnEnd:true}]},
   'expeditious-retreat':{on_impact:[{kind:'status',bonusDash:true}]},
   'true-strike':{targeting:{kind:'creature',count:1,excludeSelf:true},on_impact:[{kind:'status',nextTurnAttackAdvantage:true,turnExpiry:'end'}]},
-  'crusaders-mantle':{targeting:{kind:'creature',count:50,selfRadiusFt:30},effect_timing:'attack-hit',damage:[{type:'radiant',formula:'1d4'}],attack_rider:{weapon:true,scope:'granted'},on_impact:[{kind:'status'}]},
+  'crusaders-mantle':{aura:{radiusFt:30,allies:true},targeting:{kind:'creature',count:50,selfRadiusFt:30},effect_timing:'attack-hit',damage:[{type:'radiant',formula:'1d4'}],attack_rider:{weapon:true,scope:'granted'},on_impact:[{kind:'status'}]},
   'xge-arma-sagrada':{range:'Touch',casting_time:'1 bonus action',duration:'Up to 1 hour',effect_timing:'attack-hit',damage:[{type:'radiant',formula:'2d8'}],attack_rider:{weapon:true,scope:'granted',boundWeapon:true},on_impact:[{kind:'status',bindActiveWeapon:true}]},
-  'xge-dragon-ilusorio':{range:'120 feet',casting_time:'1 action',duration:'Up to 1 minute',area_of_effect:{type:'sphere',size:60},dc:save('wis'),on_impact:[{kind:'status',condition:'frightened',requiresSight:true}]},
+  'xge-dragon-ilusorio':{range:'120 feet',casting_time:'1 action',duration:'Up to 1 minute',area_of_effect:{type:'sphere',size:60},dc:save('wis'),followup:{area_of_effect:{type:'cone',size:60},dc:half('int'),damage:[{type:'variable',formula:'7d6'}],moveFt:60},on_impact:[{kind:'status',condition:'frightened',requiresSight:true,repeatSave:true,repeatWithoutSight:true,choices:['acid','cold','fire','lightning','necrotic','poison']}]},
   'sanctuary':{on_impact:[{kind:'status',sanctuaryWard:true}]},
   'divine-favor':{effect_timing:'attack-hit',damage:[{type:'radiant',formula:'1d4'}],attack_rider:{weapon:true},on_impact:[{kind:'status'}]},
   'branding-smite':{effect_timing:'attack-hit',damage:[{type:'radiant',dice_scaling:{base:'2d6',perSlot:'1d6'}}],attack_rider:{weapon:true,once:true,status:{condition:null,seeMark:true}},on_impact:[{kind:'status'}]},
@@ -31,7 +31,7 @@
   'thunderous-smite':{effect_timing:'attack-hit',damage:[{type:'thunder',formula:'2d6'}],attack_rider:{weapon:true,melee:true,once:true,proneSave:'str'},on_impact:[{kind:'status'}]},
   'wrathful-smite':{effect_timing:'attack-hit',damage:[{type:'psychic',formula:'1d6'}],attack_rider:{weapon:true,melee:true,once:true,status:{condition:'frightened',save:'wis'}},on_impact:[{kind:'status'}]},
   'spirit-shroud':{range:'Self',casting_time:'1 bonus action',duration:'Up to 1 minute',effect_timing:'attack-hit',damage:[{type:'radiant',damage_at_slot_level:{3:'1d8',5:'2d8',7:'3d8',9:'4d8'}}],attack_rider:{withinFt:10,status:{noHealing:true,durationMinutes:.1,turnExpiry:'start',nonconcentrating:true}},on_impact:[{kind:'status',choices:['radiant','necrotic','cold'],statusChoices:{radiant:{riderDamageType:'radiant'},necrotic:{riderDamageType:'necrotic'},cold:{riderDamageType:'cold'}}}]},
-  'circle-of-power':{area_of_effect:null,targeting:{kind:'creature',count:50,selfRadiusFt:30},on_impact:[{kind:'status',magicalSaveAdvantage:true,magicalSaveNoHalfDamage:true}]},
+  'circle-of-power':{aura:{radiusFt:30,allies:true},area_of_effect:null,targeting:{kind:'creature',count:50,selfRadiusFt:30},on_impact:[{kind:'status',magicalSaveAdvantage:true,magicalSaveNoHalfDamage:true}]},
   'borrowed-knowledge':{on_impact:[{kind:'status',choices:["acrobatics","animalHandling","arcana","athletics","deception","history","insight","intimidation","investigation","medicine","nature","perception","performance","persuasion","religion","sleightOfHand","stealth","survival"],skillProficiencyChoice:true}]},
   'stinking-cloud':{zone_triggers:['start'],zone_rules:{start:{skipPoisonImmune:true,consumeAction:true}}},
   'hunger-of-hadar':{area_of_effect:{type:'sphere',size:20},dc:save('dex'),damage:[{type:'cold',formula:'2d6'},{type:'acid',formula:'2d6'}],zone_triggers:['creation','entry','start','end'],zone_rules:{creation:{save:false,damageTypes:[]},entry:{save:false,damageTypes:[]},start:{save:false,damageTypes:['cold']},end:{damageTypes:['acid'],status:false}},on_impact:[{kind:'status',condition:'blinded',zoneBound:true}]},
@@ -77,8 +77,8 @@
   'xge-esfera-tormentosa':{range:'150 feet',casting_time:'1 action',duration:'Up to 1 minute',area_of_effect:{type:'sphere',size:20},dc:save('str'),damage:[{type:'bludgeoning',dice_scaling:{base:'2d6',perSlot:'1d6'}}],effect_timing:'creation-end',zone_triggers:['creation','end']},
   'xge-voragine':{range:'120 feet',casting_time:'1 action',duration:'Up to 1 minute',area_of_effect:{type:'cylinder',size:30,height:5},dc:save('str'),damage:[{type:'bludgeoning',formula:'6d6'}],effect_timing:'start',zone_triggers:['start']},
   'xge-fulgor-nauseabundo':{range:'120 feet',casting_time:'1 action',duration:'Up to 10 minutes',area_of_effect:{type:'sphere',size:30},dc:save('con'),damage:[{type:'radiant',formula:'4d10'}],effect_timing:'entry-or-start',zone_triggers:['entry','start']},
-  'aura-of-life':{area_of_effect:null,targeting:{kind:'creature',count:50,selfRadiusFt:30},on_impact:[{kind:'status',resistances:['necrotic'],preventMaxHpReduction:true}]},
-  'aura-of-purity':{area_of_effect:null,targeting:{kind:'creature',count:50,selfRadiusFt:30},on_impact:[{kind:'status',resistances:['poison'],poisonSaveAdvantage:true,diseaseImmune:true}]},
+  'aura-of-life':{aura:{radiusFt:30,allies:true,revive:true},area_of_effect:null,targeting:{kind:'creature',count:50,selfRadiusFt:30},on_impact:[{kind:'status',resistances:['necrotic'],preventMaxHpReduction:true}]},
+  'aura-of-purity':{aura:{radiusFt:30,allies:true},area_of_effect:null,targeting:{kind:'creature',count:50,selfRadiusFt:30},on_impact:[{kind:'status',resistances:['poison'],poisonSaveAdvantage:true,diseaseImmune:true,conditionSaveAdvantage:['blinded','charmed','deafened','frightened','paralyzed','poisoned','stunned']}]},
   'gust':{range:'30 feet',casting_time:'1 action',duration:'Instantaneous',targeting:{kind:'creature',count:1,excludeSelf:true},dc:save('str'),on_impact:[{kind:'push',amount:5,maxSize:'medium'}]},
   'xge-agotamiento':{range:'60 feet',casting_time:'1 action',duration:'Up to 1 minute',dc:half('dex'),damage:[{type:'necrotic',dice_scaling:{base:'4d8',perSlot:'1d8'}}],concentration_requires_failed_save:true,on_impact:[{kind:'heal-caster-from-damage',damageType:'necrotic',fraction:.5,evenOnSave:true}]},
   'xge-perdicion-elemental':{range:'90 feet',casting_time:'1 action',duration:'Up to 1 minute',targeting:{kind:'creature',count:{base:1,perSlot:1},withinEachOtherFt:30},dc:save('con'),on_impact:[{kind:'status',choices:['acid','cold','fire','lightning','thunder'],suppressResistanceChoice:true}]},
@@ -239,6 +239,7 @@
   'flame-strike':{area_of_effect:{type:'cylinder',size:10,height:40},damage:[{type:'fire',dice_scaling:{base:'4d6',perSlot:'1d6'},scaleChoice:true},{type:'radiant',dice_scaling:{base:'4d6',perSlot:'1d6'},scaleChoice:true}],on_impact:[{kind:'scale-choice',choices:['fire','radiant']}]},
   'sleet-storm':{area_of_effect:{type:'cylinder',size:40,height:20},dc:save('dex'),zone_triggers:['entry','start'],zone_rules:{entry:{condition:'prone'},start:{condition:'prone'}}}
  };
+ for(const [id,light]of Object.entries({'fire-shield':{brightFt:10,dimFt:10},'holy-aura':{brightFt:0,dimFt:5},'xge-arma-sagrada':{brightFt:30,dimFt:30},'xge-muro-de-luz':{brightFt:60,dimFt:60},'xge-fulgor-nauseabundo':{brightFt:0,dimFt:30},'moonbeam':{brightFt:0,dimFt:5},'xge-amanecer':{brightFt:30,dimFt:0},'xge-indumentaria-de-llamas':{brightFt:30,dimFt:30},'create-bonfire':{brightFt:20,dimFt:20}}))entries[id]={...entries[id],light};
  for(const [id,patch]of Object.entries(entries))if(D.spells[id])Object.assign(D.spells[id],patch);
  for(const id of automaticIds)if(D.spells[id])D.spells[id].automaticResolution=true;
  return D;

@@ -109,6 +109,10 @@
    projectiles:{count,individual:!!spell.projectiles,sharedDamageRoll:spell.projectiles?.sharedDamageRoll===true,blockedBy:spell.projectiles?.blockedBy||[]},
    damageTotal:damage.every(p=>p.known)?{min:damage.reduce((n,p)=>n+damageBounds(p).min,0)*count,max:damage.reduce((n,p)=>n+damageBounds(p).max,0)*count}:null};
  }
+ function followup(actor,id,options={}){
+  const spell=D.spells[id];if(!spell?.followup)fail('DND_SPELL_FOLLOWUP');
+  return resolve(actor,{...spell,...spell.followup,range:'Self',duration:'Instantaneous',concentration:false,on_impact:[]},options);
+ }
  function allocation(profile,groups){
   if(!Array.isArray(groups)||!groups.length||groups.length>100)fail('DND_SPELL_ALLOCATION');const shots=[];
   for(const g of groups){if(!g||typeof g.targetId!=='string'||!g.targetId||!integer(g.count,1,profile.projectiles.count))fail('DND_SPELL_ALLOCATION');for(let i=0;i<g.count;i++)shots.push(g.targetId);}
@@ -120,5 +124,5 @@
   const min=next.damageTotal.min-current.damageTotal.min,max=next.damageTotal.max-current.damageTotal.max;
   return min>=0&&max>=min&&max>0?{min,max}:null;
  }
- return Object.freeze({threshold,scalar,parseDice,scaledFormula,rollDice,damageForTarget,damageBounds,range,duration,resolve,allocation,increase});
+ return Object.freeze({followup,threshold,scalar,parseDice,scaledFormula,rollDice,damageForTarget,damageBounds,range,duration,resolve,allocation,increase});
 });

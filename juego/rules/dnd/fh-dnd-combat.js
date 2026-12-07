@@ -80,7 +80,7 @@
   return plain(state)&&integer(state.revision,0,Number.MAX_SAFE_INTEGER)&&
    integer(state.actionSequence,0,Number.MAX_SAFE_INTEGER)&&
    Number.isFinite(state.lastPlayerMinute)&&sheet.valid(state.player)&&
-   plain(state.actors)&&(!traits||traits.validEncounter(state))&&Object.entries(state.actors).every(([id,actor])=>nonempty(id)&&
+   plain(state.actors)&&[state.player,...Object.values(state.actors)].every(a=>effects?.validConcentration(a.spellcasting?.concentration)!==false)&&(!traits||traits.validEncounter(state))&&Object.entries(state.actors).every(([id,actor])=>nonempty(id)&&
     (validCombatant(actor)||sheet.valid(actor)));
  }
  function validTrainingTarget(v){
@@ -230,6 +230,14 @@
   return {until:Number.isFinite(now)?now+.2:null,round:t?.active&&i>=0?t.round+(i<=t.at?1:0):null};
  }
  function breakFade(actor){if(actor?.fadeAway)delete actor.fadeAway;}
+ function sanctuaryTarget(actor,targetId,{targetAt,candidates=[],choose,random=Math.random}={}){
+  const rejected=new Set();let id=targetId;
+  while(id!==null){const target=targetAt(id);if(!target)return null;if(sanctuaryAllows(actor,target,{random}))return id;
+   rejected.add(id);const remaining=candidates.filter(key=>!rejected.has(key)&&targetAt(key)?.hp>0&&targetAt(key)!==actor&&!effects?.charmedBy(actor,key));
+   const selected=remaining.length&&typeof choose==='function'?choose({blocked:id,candidates:remaining}):null;
+   if(!remaining.includes(selected))return null;id=selected;
+  }return null;
+ }
  function sanctuaryAllows(actor,target,{random=Math.random}={}){if(actor===target)return true;const e=Object.values(target?.warlockEffects||{}).find(e=>e.sanctuaryWard);return !e||savingThrow(actor,'wis',e.dc,{magical:true,random}).success;}
  function reactionAvailable(s,id,{now,exploration=false}={}){
   const t=s?.creatureTurns,a=id==='player'?s?.player:s?.actors?.[id];
@@ -519,11 +527,11 @@
   if(!ignoreResistance&&!effects?.resistanceSuppressed(target,type)&&(allResistance||effects?.resistance(target,type,{magical:magical||spell,attack:attack&&!spell})||attack&&!spell&&effects?.has(target,'weapon-resistance')&&['bludgeoning','piercing','slashing'].includes(type)||type==='fire'&&submerged(target)||trap&&hasFeat(target,'dungeon-delver')||[...target.resistances||[],...f.race?.resistances||[]].includes(type)||conditional(target.conditionalDefenses?.resistances||[])))amount=Math.floor(amount/2);
   if((target.vulnerabilities||[]).includes(type)||type==='fire'&&target.tombOfLevistus)amount*=2;return amount;
  }
- function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,preventsPoisoned=false,concentration=false,bonusModifier=0,random=Math.random,chooseLuck,allyFortune}={}){
+ function savingThrow(target,ability,dc,{magical=false,sunlight=false,advantage=false,disadvantage=false,legendaryResistance=false,chooseLegendary=null,preventsPoisoned=false,conditions=[],concentration=false,bonusModifier=0,random=Math.random,chooseLuck,allyFortune}={}){
   if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||!integer(bonusModifier,0,10)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
   if(['str','dex'].includes(ability)&&target.conditions?.some(c=>['paralyzed','stunned','unconscious','petrified'].includes(c)))
    return {dice:[],roll:null,bonus:0,dc,success:false,automatic:true};
-  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||magical&&effects?.statusFlag(target,'magicalSaveAdvantage')||effects?.statusFlag(target,'allD20Advantage')||preventsPoisoned&&effects?.statusFlag(target,'poisonSaveAdvantage')||effects?.saveAdvantage(target,ability)||!!target.shellDefense&&['str','con'].includes(ability)||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||effects?.saveDisadvantage(target,ability)||!!target.shellDefense&&ability==='dex'||flags.disadvantage||ability==='dex'&&sheet.restrained(target)||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
+  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||Object.values(target.warlockEffects||{}).some(e=>e.conditionSaveAdvantage?.some(c=>conditions.includes(c)))||magical&&effects?.statusFlag(target,'magicalSaveAdvantage')||effects?.statusFlag(target,'allD20Advantage')||preventsPoisoned&&effects?.statusFlag(target,'poisonSaveAdvantage')||effects?.saveAdvantage(target,ability)||!!target.shellDefense&&['str','con'].includes(ability)||flags.advantage||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||effects?.saveDisadvantage(target,ability)||!!target.shellDefense&&ability==='dex'||flags.disadvantage||ability==='dex'&&sheet.restrained(target)||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
   const raw={dice,roll:selectedD20(dice,adv)};
   const fortune=ownFortune(target,allyFortune?.(raw,adv)||raw,{advantage:adv,choose:chooseLuck,random,kind:'salvación'});
   const roll=fortune.roll,bane=-(effects?.rollModifier(target,sides=>rollDie(sides,random),concentration?'concentration':'save')??0)||0,spellPenalty=effects?.consumeSavePenalty(target,sides=>rollDie(sides,random))||0,
@@ -927,7 +935,7 @@
    damageRolls:[...base,...rolled,...extras],...(flourish?{defensiveFlourish:{...flourish}}:{}),...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(bane?{bane}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
    magical:profile.magical===true,...(overkill!==null?{overkill}:{}),...(drink?{pactNecrotic:necrotic}:{}),...(cursed?{curseNecrotic:curse}:{}),...(hexed?{hexNecrotic}:{}),damage:amount,damageBeforePool,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
- return Object.freeze({sanctuaryAllows,aspectOfMoon,forcedSleep,endForcedSleep,talismanWearer,talismanRoll,saveProtector,awakenChainVenom,endChainVenom,applyChainVenom,investedFamiliar,waterWeapon,submerged,endTomb,expireTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
+ return Object.freeze({sanctuaryTarget,sanctuaryAllows,aspectOfMoon,forcedSleep,endForcedSleep,talismanWearer,talismanRoll,saveProtector,awakenChainVenom,endChainVenom,applyChainVenom,investedFamiliar,waterWeapon,submerged,endTomb,expireTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
   validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,afterStatusDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,reactionAvailable,markReaction,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,defensiveFlourishDie,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

@@ -33,6 +33,12 @@
   }
   return changed;
  }
+ function validConcentration(c){
+  if(c?.socialTarget!==undefined&&(typeof c.socialTarget!=='string'||!c.socialTarget))return false;
+  if(c?.dragon===undefined)return true;
+  const d=c.dragon,p=d?.point;
+  return c.spellId==='xge-dragon-ilusorio'&&Number.isFinite(c.expires)&&p&&Number.isSafeInteger(p.floor)&&p.floor>=0&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&(p.y===undefined||Number.isFinite(p.y))&&['acid','cold','fire','lightning','necrotic','poison'].includes(d.type)&&Number.isSafeInteger(d.dc)&&d.dc>=1&&d.dc<=100&&(d.lastUsedAt===undefined||Number.isFinite(d.lastUsedAt))&&Array.isArray(d.disbelieved)&&d.disbelieved.length<=501&&d.disbelieved.every(id=>typeof id==='string'&&id.length>0&&id.length<=160);
+ }
  function valid(value){return value===undefined||Array.isArray(value)&&value.length<=100&&value.every(e=>e&&e.version===1&&kinds.includes(e.kind)&&typeof e.owner==='string'&&typeof e.spellId==='string'&&typeof e.actionId==='string'&&(e.turnActor===undefined||typeof e.turnActor==='string'&&e.turnActor.length>0)&&Number.isFinite(e.expires)&&['start','end'].includes(e.phase)&&(e.untilRound===null||Number.isSafeInteger(e.untilRound)&&e.untilRound>=1)&&Number.isFinite(e.amount)&&e.amount>=0&&e.amount<=100&&(e.kind!=='next-save-penalty'||Number.isSafeInteger(e.amount)&&e.amount>=2));}
  function undeadDisadvantage(actor,target){const id=target?.mapParticipant?.instanceId||(target?.classId?'player':null);return actor?.creatureType==='undead'&&entries(actor).some(e=>e.kind==='undead-disadvantage'&&e.owner===id);}
  // El registro antiguo de Perdición sigue siendo compatible con las partidas guardadas.
@@ -67,7 +73,10 @@
  const targetedAdvantage=(actor,target)=>{const e=Object.values(target?.warlockEffects||{}).find(e=>e.nextTurnAttackAdvantage&&e.attackReady&&!e.attackUsed&&actor?.spellcasting?.concentration?.actionId===e.actionId);return !!e;};
  function consumeTargetedAdvantage(actor,target){const entry=Object.entries(target?.warlockEffects||{}).find(([,e])=>e.nextTurnAttackAdvantage&&e.attackReady&&!e.attackUsed&&actor?.spellcasting?.concentration?.actionId===e.actionId);if(!entry)return false;removeStatus(target,entry[0]);actor.spellcasting.concentration=null;return true;}
  function readyTargetedAdvantage(state,id){const source=id==='player'?state.player:state.actors[id];for(const a of [state.player,...Object.values(state.actors)])for(const e of Object.values(a.warlockEffects||{}))if(e.nextTurnAttackAdvantage&&e.owner===id&&source?.spellcasting?.concentration?.actionId===e.actionId)e.attackReady=true;}
- function allocateHealing(targets,total){let left=total;return targets.map(a=>{const amount=Math.min(left,Math.max(0,a.maxHp-a.hp));left-=amount;return amount;});}
+ function allocateHealing(targets,total,shares=null){
+  if(shares!==null){if(!Array.isArray(shares)||shares.length!==targets.length||shares.some((n,i)=>!Number.isSafeInteger(n)||n<0||n>Math.max(0,targets[i].maxHp-targets[i].hp))||shares.reduce((n,x)=>n+x,0)>total)throw Error('DND_SPELL_ALLOCATION');return [...shares];}
+  let left=total;return targets.map(a=>{const amount=Math.min(left,Math.max(0,a.maxHp-a.hp));left-=amount;return amount;});
+ }
  const skillProficiency=(actor,skill)=>Object.values(actor?.warlockEffects||{}).some(e=>e.skillProficiency===skill);
  const skillDisadvantage=(actor,skill,subjectId)=>Object.values(actor?.warlockEffects||{}).some(e=>e.skillDisadvantage?.includes(skill)&&(!e.skillDisadvantageExceptOwner||subjectId!==e.owner));
  const truesightFt=actor=>Math.max(0,...Object.values(actor?.warlockEffects||{}).map(e=>e.truesightFt||0));
@@ -82,6 +91,7 @@
  function applyAbilityOverrides(actor,e,overrides){e.originalAbilities={};for(const [key,value]of Object.entries(overrides)){if(!Number.isSafeInteger(actor.abilities?.[key])||!Number.isSafeInteger(value)||value<1||value>30)continue;e.originalAbilities[key]=actor.abilities[key];actor.abilities[key]=value;}}
  function removeStatus(actor,id){
   const effect=actor.warlockEffects?.[id];if(!effect)return false;
+  if(effect.hostileOnEnd){if(effect.owner==='player'&&actor.mapParticipant)actor.mapParticipant.relation='hostile';actor.socialHostility={owner:effect.owner,spellId:id};}
   for(const condition of statusConditions(effect)){
    if(effect.hadConditions?.includes(condition)||!effect.conditions&&effect.hadCondition)continue;
    const other=Object.entries(actor.warlockEffects||{}).find(([key,e])=>key!==id&&statusConditions(e).includes(condition));
@@ -125,5 +135,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,speedBonus,attackAdvantageAbility,duelDisadvantage,selectHpPool,speedMultiplier,skillExpertise,skillProficiency,darkvisionFt,targetedAdvantage,consumeTargetedAdvantage,readyTargetedAdvantage,allocateHealing,attackRiderSources,skillDisadvantage,truesightFt,advanceSaveProgress,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,statusFlag,statusConditions,applyAbilityOverrides,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,speedBonus,attackAdvantageAbility,duelDisadvantage,selectHpPool,speedMultiplier,skillExpertise,skillProficiency,darkvisionFt,targetedAdvantage,consumeTargetedAdvantage,readyTargetedAdvantage,allocateHealing,attackRiderSources,skillDisadvantage,truesightFt,advanceSaveProgress,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,statusFlag,statusConditions,applyAbilityOverrides,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,validConcentration,valid,undeadDisadvantage,speedPenalty,push});
 });
