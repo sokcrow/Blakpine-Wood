@@ -46,4 +46,5 @@ test('previsualización de dos impactos usa el puerto real y limpia toda la geom
  const {html}=setup(),from=html.indexOf('previewArea(spec)'),to=html.indexOf('spellLightModels:new Map()',from),scene=new THREE.Scene();
  const context=vm.createContext({THREE,window:{FHSpatialArea:G},scene}),world=vm.runInContext('({'+html.slice(from,to)+'})',context),areas=[0,3].map(x=>({shape:'sphere',origin:{x,y:0,z:0},size:1.524}));
  world.previewArea(areas);a.equal(scene.children.length,1);const model=scene.children[0];a.equal(model.geometry.attributes.position.count,areas.reduce((n,v)=>n+G.create(v).edges().length*2,0));world.previewArea(null);a.equal(scene.children.length,0);a.equal(world.areaPreview,null);
+ world.previewArea({shape:'union',areas:[...areas,...areas]});a.equal(scene.children.length,1);a.equal(scene.children[0].geometry.attributes.position.count,areas.reduce((n,v)=>n+G.create(v).edges().length*4,0));world.previewArea(null);a.equal(scene.children.length,0);
 });

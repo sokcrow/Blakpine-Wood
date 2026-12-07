@@ -120,6 +120,7 @@
    const rangeInfo=el('p','');rangeInfo.className='dnd-spell-attack-range';
    const P=root.FHDndSpellProfile,ST=root.FH_DND_SPELL_TEXT,profileInfo=el('p',''),shotBox=el('fieldset'),shotLegend=el('legend',ST.projectiles),shotRemaining=el('p',''),shotRows=[];
    shotBox.append(shotLegend,shotRemaining);shotBox.hidden=true;
+   const areaCount=select(Array.from({length:10},(_,i)=>[String(i+1),String(i+1)])),areaCountField=field(ST.areaCount,areaCount),sparePlants=el('input');sparePlants.type='checkbox';const sparePlantsField=field(ST.sparePlants,sparePlants);areaCountField.hidden=sparePlantsField.hidden=true;
    const orbCastCount=select([['0','0'],['1','1'],['2','2']]),orbCastField=field(ST.initialMeteors,orbCastCount);orbCastField.hidden=true;
    const castProfile=()=>{const g=selectGrant(),mode=M.initiate(g)?M.initiateMethods(state.player,g).find(m=>m.id===casting.value):null;try{return P.resolve(state.player,g.id,{slotLevel:mode?.level??Number(slot.value),metamagic:metaPick.value||null,ability:g.ability,effectChoice:restoration.value||null});}catch{return null;}};
    function updateRemaining(){const p=castProfile();if(!p)return;const used=shotRows.reduce((n,row)=>n+Number(row.input.value||0),0);shotRemaining.textContent=ST.remaining(p.projectiles.count-used);castButton.disabled=M.initiate(selectGrant())&&!M.initiateMethods(state.player,selectGrant()).length&&!isPending()||p.projectiles.individual&&(used!==p.projectiles.count||shotRows.some(row=>!Number.isSafeInteger(Number(row.input.value))||Number(row.input.value)<0||row.input.disabled&&Number(row.input.value)>0));}
@@ -129,6 +130,7 @@
     castButton.disabled=M.initiate(selectGrant())&&!M.initiateMethods(state.player,selectGrant()).length&&!isPending()||!p.area&&!D.spells[selectGrant().id].spell_weapon&&!D.spells[selectGrant().id].spell_orbs&&!targets.value;
     const parts=[],range=v=>v.min+' – '+v.max;
     if(p.damage.length&&p.damageTotal){parts.push((D.spells[p.spellId].spell_weapon?ST.damagePerAttack:ST.damage)+': '+range(p.damageTotal));if(p.projectiles.individual)parts.push(ST.perProjectile+': '+range({min:p.damage.reduce((n,d)=>n+d.min,0),max:p.damage.reduce((n,d)=>n+d.max,0)}));}
+    if(p.areaSelection)parts.push(ST.areaNumber(p.areaSelection.min,p.areaSelection.max));
     if(p.orbs){const action=P.followup(state.player,p.spellId,{slotLevel:p.slotLevel,ability:selectGrant().ability});parts.push(ST.orbReserve(p.orbs.count),ST.perProjectile+': '+range(action.damageTotal));}
     if(p.hpPool)parts.push(ST.hpPool+': '+range(p.hpPool));
     if(p.healing?.known)parts.push(ST.healing+': '+range(p.healing));
@@ -228,7 +230,7 @@
     if((adjudicate||reaction)&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
      M.automatic(spellId)?'¿Confirmar el disparador de la reacción?':'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
-    const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),...(spell.spell_orbs?{orbPoints:spatial?.points||[]}:{}),...(spatial?{spatial,...(spell.spell_weapon?{weaponTargets:spatial.weaponTargets||[]}:{} )}:{}),
+    const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),...(spell.spare_plants?{sparePlants:sparePlants.checked}:{}),...(spell.spell_orbs?{orbPoints:spatial?.points||[]}:{}),...(spatial?{spatial,...(spell.spell_weapon?{weaponTargets:spatial.weaponTargets||[]}:{} )}:{}),
      ...(groups?{projectileAllocation:groups,mapAttacks}:{}),
      ...(profile?.effects.some(e=>e.choices)?{effectChoice:restoration.value}:{}),
      metamagic,metamagicExtras:metaExtra.hidden||metaExtraLine.hidden||!metaExtra.value?[]:[metaExtra.value],...(metamagic==='transmuted'?{metamagicFrom:metaFrom.value,metamagicType:metaTo.value}:{}),
@@ -245,7 +247,8 @@
    }
    const castButton=button(T.cast,()=>{
     const spell=D.spells[selectGrant()?.id];
-    if(spell?.spell_orbs&&!spell.spell_orbs.ranged&&Number(orbCastCount.value)>0&&pickSpellArea){pickSpellArea({spellId:spell.id,actorId:'player',orbMode:'create',slotLevel:castProfile().slotLevel,pointCount:Number(orbCastCount.value),now:readMinute()},castSpell);}
+    if(spell?.area_selection&&pickSpellArea){pickSpellArea({spellId:spell.id,actorId:'player',multiArea:true,pointCount:Number(areaCount.value),slotLevel:castProfile().slotLevel,metamagic:metaPick.value||undefined,sparePlants:spell.spare_plants?sparePlants.checked:undefined},castSpell);}
+    else if(spell?.spell_orbs&&!spell.spell_orbs.ranged&&Number(orbCastCount.value)>0&&pickSpellArea){pickSpellArea({spellId:spell.id,actorId:'player',orbMode:'create',slotLevel:castProfile().slotLevel,pointCount:Number(orbCastCount.value),now:readMinute()},castSpell);}
     else if((spell?.area_of_effect||spell?.spell_weapon)&&pickSpellArea){
      pickSpellArea({spellId:spell.id,actorId:'player',...(spell.spell_weapon?{weaponMode:'create'}:{}),metamagic:metaPick.value||undefined},castSpell);
     }else castSpell();
@@ -272,7 +275,7 @@
    const sync=()=>{
     const g=selectGrant(),spell=D.spells[g.id],isInitiate=M.initiate(g),focus=M.artisanFocus(state.player,g);
     whipNote.hidden=g.id!=='thorn-whip';const choices=spell.on_impact?.find(e=>e.choices)?.choices||[];restoration.hidden=!choices.length;restoration.replaceChildren(...select([['',ST.chooseEffect],...choices.map(id=>[id,ST.effectChoices[id]])]).children);
-    slot.min=String(spell.level);slot.max=spell.level===0?'0':'9';slot.value=spell.level;orbCastCount.value='0';orbCastField.hidden=!spell.spell_orbs||spell.spell_orbs.ranged;aura.checked=false;focusBox.checked=false;pactBox.checked=false;innate.checked=false;ritual.checked=false;
+    slot.min=String(spell.level);slot.max=spell.level===0?'0':'9';slot.value=spell.level;areaCount.value=String(spell.area_selection?.max??1);areaCountField.hidden=!spell.area_selection||spell.area_selection.min===spell.area_selection.max;areaCount.replaceChildren(...select(Array.from({length:spell.area_selection?(spell.area_selection.max-spell.area_selection.min+1):1},(_,i)=>[String((spell.area_selection?.min??1)+i),String((spell.area_selection?.min??1)+i)])).children);areaCount.value=String(spell.area_selection?.max??1);sparePlants.checked=false;sparePlantsField.hidden=!spell.spare_plants;orbCastCount.value='0';orbCastField.hidden=!spell.spell_orbs||spell.spell_orbs.ranged;aura.checked=false;focusBox.checked=false;pactBox.checked=false;innate.checked=false;ritual.checked=false;
     const modes=M.initiateMethods(state.player,g),bars=[[modeLine,!isInitiate],[modeHelp,!isInitiate],[slotField,isInitiate],
      [innateField,isInitiate||g.ritualOnly],[ritualField,isInitiate||g.ritualOnly],[focusLine,!focus],[focusName,!focus],[pactLine,!M.pactFocus(state.player,g,spell)],
      [auraField,!phlegethos||!(spell.damage||spell.spell_orbs?.action.damage||[]).some(d=>d.type==='fire')]];
@@ -303,7 +306,7 @@
     showExtra();
     focusName.textContent=focus?'Foco de INT: '+(root.FH_DND_BACKGROUND_TEXT?.toolNames?.[focus]||focus)+'. Elige esta opción sólo si puedes empuñar el útil. No sustituye materiales con coste ni consumibles.':'';
    };spells.onchange=sync;if(completing&&grants.some(g=>g.origin===pending.origin&&g.id===pending.spellId))spells.value=pending.origin+'|'+pending.spellId;sync();
-   magic.append(delayN,field(T.spell,spells),orbCastField,targetField,extraVeil,shotBox,profileInfo,slotField,modeLine,modeHelp,
+   magic.append(delayN,field(T.spell,spells),areaCountField,sparePlantsField,orbCastField,targetField,extraVeil,shotBox,profileInfo,slotField,modeLine,modeHelp,
     restoration,whipNote,rangeInfo,metaLine,metaExtraLine,metaTip,metaFromLine,metaToLine,auraField,...(dm?[field(X.acceptSpell,acceptSpell),field(X.sunlight,sunlight)]:[]),
     field(T.components,components),focusName,focusLine,pactLine,field('El material o foco ya está en la mano (o en el escudo)',materialHand),
     field(T.costly,costly),field(T.confirm,confirm),innateField,ritualField,castButton);

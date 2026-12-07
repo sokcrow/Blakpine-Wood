@@ -105,7 +105,7 @@
   const targeting={kind:spell.targeting?.kind??(area?'area':String(spell.range).trim()==='Self'?'self':'creature'),max:scalar(spell.targeting?.count??(area?501:spell.projectiles?count:1),context),...(spell.targeting||{})};
   delete targeting.count;
   if(metamagic==='twinned')targeting.max=2;
-  return {spellId:spell.id,slotLevel:level,characterLevel,modifier:mod,damage,...(spell.spell_orbs?{orbs:{count:scalar(spell.spell_orbs.charges,context)}}:{}),damageRecipient:spell.damage_recipient??'target',hpPool,healing,temporaryHp,maxHpBoost,duration:duration(spell,level,metamagic),range:range(spell,actor,{metamagic,rangeModifiers}),area,targeting,attackType:spell.attack_type||null,effects:spell.on_impact||[],
+  return {spellId:spell.id,slotLevel:level,characterLevel,modifier:mod,damage,...(spell.spell_orbs?{orbs:{count:scalar(spell.spell_orbs.charges,context)}}:{}),damageRecipient:spell.damage_recipient??'target',hpPool,healing,temporaryHp,maxHpBoost,duration:duration(spell,level,metamagic),range:range(spell,actor,{metamagic,rangeModifiers}),area,...(spell.area_selection?{areaSelection:{...spell.area_selection}}:{}),targeting,attackType:spell.attack_type||null,effects:spell.on_impact||[],
    projectiles:{count,individual:!!spell.projectiles,sharedDamageRoll:spell.projectiles?.sharedDamageRoll===true,blockedBy:spell.projectiles?.blockedBy||[]},
    damageTotal:damage.every(p=>p.known)?{min:damage.reduce((n,p)=>n+damageBounds(p).min,0)*count,max:damage.reduce((n,p)=>n+damageBounds(p).max,0)*count}:null};
  }

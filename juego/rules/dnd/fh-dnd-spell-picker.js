@@ -5,8 +5,9 @@
   const overlay=doc.createElement('div'),bar=doc.createElement('div'),accept=doc.createElement('button'),cancel=doc.createElement('button'),status=doc.createElement('p'),height=doc.createElement('input');
   const previous=doc.activeElement;let selected=null,closed=false,weaponChoices=[];
   const selectedPoints=[],pointCount=request.pointCount??1;
-  if(!Number.isInteger(pointCount)||pointCount<1||pointCount>2)throw Error('DND_SPELL_ALLOCATION');
+  if(!Number.isInteger(pointCount)||pointCount<1||pointCount>10)throw Error('DND_SPELL_ALLOCATION');
   const attacks=doc.createElement('div');
+  const previousPoint=doc.createElement('button');previousPoint.type='button';previousPoint.textContent=T.previousImpact;previousPoint.disabled=true;
   overlay.className='dnd-fey-picker';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-label',T.area);overlay.setAttribute('aria-modal','true');
   overlay.style.cssText='position:fixed;inset:0;z-index:99999;touch-action:none;cursor:crosshair';
   bar.className='dnd-sheet-details';bar.style.cssText='position:absolute;inset:auto 0 0;background:#111015;padding:12px;cursor:default';
@@ -34,9 +35,10 @@
   overlay.onclick=e=>{if(e.target===overlay){selected=world.pick(e.clientX,e.clientY);preview();}};
   if(pointCount>1)accept.textContent=T.nextImpact;
   accept.onclick=()=>{if(closed||accept.disabled)return;try{const point={...selected,y:Number(height.value)*.3048};
-   if(selectedPoints.length+1<pointCount){selectedPoints.push(point);selected=null;accept.disabled=true;accept.textContent=T.confirm;status.textContent=T.impactNumber(selectedPoints.length+1,pointCount);return;}
+   if(selectedPoints.length+1<pointCount){selectedPoints.push(point);selected=null;previousPoint.disabled=false;accept.disabled=true;accept.textContent=selectedPoints.length+1<pointCount?T.nextImpact:T.confirm;status.textContent=T.impactNumber(selectedPoints.length+1,pointCount);return;}
    confirm({point,...(request.pointCount?{points:[...selectedPoints,point]}:{}),...(weaponChoices.length?{weaponTargets:weaponChoices.map(s=>s.value).filter(Boolean)}:{})});close();}catch{status.textContent=T.invalid;}};
-  cancel.onclick=close;bar.append(status,heightLabel,attacks,accept,cancel);overlay.append(bar);
+  previousPoint.onclick=()=>{if(!selectedPoints.length)return;selected=selectedPoints.pop();height.value=String((selected.y||0)/.3048);previousPoint.disabled=!selectedPoints.length;accept.textContent=selectedPoints.length+1<pointCount?T.nextImpact:T.confirm;preview();};
+  cancel.onclick=close;bar.append(status,heightLabel,attacks,accept,cancel);if(pointCount>1)bar.append(previousPoint);overlay.append(bar);
   for(const name of ['pointerdown','pointerup','click','wheel','touchstart','touchend'])overlay.addEventListener(name,e=>e.stopPropagation());
   doc.addEventListener('keydown',key,true);closeMenu();doc.body.append(overlay);cancel.focus();return close;
  }
