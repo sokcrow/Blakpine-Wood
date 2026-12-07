@@ -29,14 +29,15 @@
  const water=(s,p)=>(s.waterGround||[]).some(tile=>same(tile,ground(p)));
  const midpoint=(a,b)=>({floor:a.floor,x:(a.x+b.x)/2,z:(a.z+b.z)/2});
  function budget(s){
-  const t=turn(s),m=movement(s),base=B.movementSpeed(s.player),limit=base*(t?.dashAction?2:1);
+  const t=turn(s),m=movement(s),base=B.movementSpeed(s.player),limit=base*(1+(t?.dashAction?1:0)+(t?.bonusDashAction?1:0));
   const used=m.feet+(m.crawlFeet||0)+(m.climbFeet||0)+(m.swimFeet||0)+(m.escapeFeet||0)+(m.standFeet||0)+(t?.dashAction&&has(s.player,'mobile')?0:m.roughFeet);
   return {limit,used,left:Math.max(0,limit-used),feet:m.feet,roughFeet:m.roughFeet,straight:m.straight};
  }
- function dash(s){
-  if(!enabled(s)||!own(s)||!E.ownActionAvailable(s,'player')||B.movementSpeed(s.player)<=0)throw Error('DND_DASH');
+ function dash(s,{bonus=false}={}){
+  const effects=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
+  if(!enabled(s)||!own(s)||!(bonus?effects?.statusFlag(s.player,'bonusDash')&&B.bonusActionAvailable(s,'player'):E.ownActionAvailable(s,'player'))||B.movementSpeed(s.player)<=0)throw Error('DND_DASH');
   const n=JSON.parse(JSON.stringify(s)),t=turn(n);
-  t.actionsUsed=[...(t.actionsUsed||[]),'player'];t.dashAction=true;
+  if(bonus){t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),'player'];t.bonusDashAction=true;}else{t.actionsUsed=[...(t.actionsUsed||[]),'player'];t.dashAction=true;}
   if(t.tacticalMovement)t.tacticalMovement.straight=0;
   n.revision++;n.actionSequence++;return n;
  }

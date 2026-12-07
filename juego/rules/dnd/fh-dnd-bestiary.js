@@ -110,6 +110,7 @@
   return null;
  }
  function rollAgainst(state,request,flags,bonus,source,target,{random,chooseReaction,chooseLuck,allyFortune,chooseGuard,melee=false,now}){
+  if(!B.sanctuaryAllows(source,target,{random}))return {roll:0,dice:[],hit:false,bane:0};
   const rollFlags={...flags,disadvantage:flags.disadvantage||request.context?.underwaterDisadvantage===true||B.hiddenFrom(target,request.actorId)||source.martialGoad&&request.targetId!=='player'||source.martialFear&&request.context?.fearSourceVisible===true,targetSeesAttacker:request.context?.targetSeesAttacker===true,unseenAttacker:request.context?.unseenAttacker===true,distanceFt:request.context?.distanceFt,fearSourceVisible:request.context?.fearSourceVisible===true,
    attackerSeesTarget:request.context?.attackerSeesTarget===true||seesInvisible(source,request.context?.distanceFt),
    sourceSeen:request.context?.targetSeesAttacker===true,random};
@@ -245,7 +246,7 @@
    const raw=Math.max(0,rolled.reduce((sum,face)=>sum+face,base+profile.damageBonus+B.hexbladeDamage(mover,reactor,'player')));
    const packets=[{type:profile.damageType,amount:raw,rolledDice:true}];
    if(B.hexDamageFrom(mover,reactor,'player'))packets.push({type:'necrotic',amount:B.rollDie(6,random)+(critical?6:0),magical:true});
-   const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions,riders=spellActions?.attackRiders(next,'player',mover.mapParticipant?.instanceId??Object.keys(next.actors).find(id=>next.actors[id]===mover),{weapon:true,melee:true,weaponType:profile.damageType,distanceFt:weapon.reach,critical,now,random});if(riders)packets.push(...riders.packets);
+   const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions,riders=spellActions?.attackRiders(next,'player',mover.mapParticipant?.instanceId??Object.keys(next.actors).find(id=>next.actors[id]===mover),{weapon:true,melee:true,weaponType:profile.damageType,weaponId:profile.id,distanceFt:weapon.reach,critical,now,random});if(riders)packets.push(...riders.packets);
    const result=B.resolveDamage(mover,packets,{sourceActor:reactor,attack:true,magical:profile.magical===true,critical,random});
    B.copyDamageResult(mover,result);damage=result.damage;if(riders)spellActions.finishAttackRiders(next,'player',mover.mapParticipant?.instanceId??Object.keys(next.actors).find(id=>next.actors[id]===mover),riders,{now,random});
    trigger={hit,critical,damageType:profile.damageType,defeated:mover.hp===0};
@@ -558,7 +559,7 @@
    if(t.spellTimings?.[id])delete t.spellTimings[id];
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
    delete t.martialPickedUp;delete t.defensiveFlourishUsed;delete t.levitationShift;delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
-   if(id==='player'){delete t.mountedShift;delete t.graspUsed;delete t.lanceUsed;delete next.player.martialBait;delete t.martialAttacks;delete t.martialHitTarget;for(const a of Object.values(next.actors)){delete a.martialDistracted;delete a.martialBait;}delete t.polearmPrimary;delete t.playerAttacked;delete t.tacticalMovement;delete t.dashAction;delete t.mobileProtected;delete t.playerDisengaged;delete t.weaponInteraction;delete t.weaponAttackCount;delete t.loadingShots;delete t.armsTriggers;delete t.greatWeaponFollowup;delete t.tavernTarget;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
+   if(id==='player'){delete t.mountedShift;delete t.graspUsed;delete t.lanceUsed;delete next.player.martialBait;delete t.martialAttacks;delete t.martialHitTarget;for(const a of Object.values(next.actors)){delete a.martialDistracted;delete a.martialBait;}delete t.polearmPrimary;delete t.playerAttacked;delete t.tacticalMovement;delete t.dashAction;delete t.bonusDashAction;delete t.mobileProtected;delete t.playerDisengaged;delete t.weaponInteraction;delete t.weaponAttackCount;delete t.loadingShots;delete t.armsTriggers;delete t.greatWeaponFollowup;delete t.tavernTarget;for(const target of Object.values(next.actors)){delete target.slasher;delete target.crusherAdvantage;}}
    if(actor.opportunityPractice||actor.mapParticipant){delete t.mountDash;delete t.practiceMovedFt;delete t.practiceStopped;delete t.practiceDisengaged;}
    if(result.actor.webSpent===true&&result.actor.hp>0){
     const die=B.rollDie(6,random),success=die>=5;
@@ -566,7 +567,7 @@
     result.events.push({id:'web-recharge',die,success});
    }
    const activeActor=actorAt(next,id),curse=activeActor.warlockEffects?.['bestow-curse'];
-   if(activeActor.hp>0)spellEffects?.refreshTurnTemporaryHp(activeActor);
+   if(activeActor.hp>0)spellEffects?.refreshTurnTemporaryHp(activeActor);spellEffects?.readyTargetedAdvantage(next,id);
    const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;spellActions?.applyTurnCommands(next,id);result.events.push(...(spellActions?.tickStatusDamage(next,id,'start',random)||[]));
    if(!canAct(next.player))delete next.player.cloakOfFlies;
    if(id!=='player'&&next.player.cloakOfFlies&&activeActor.hp>0&&activeActor.mapParticipant&&fliesInRange?.(id,next)===true){
@@ -727,6 +728,7 @@
    }
   }
   const burnOnHit=B.flamesActive(target);
+  (typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.consumeStatusFlag(actor,'sanctuaryWard');
   const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions,riders=hit?spellActions?.attackRiders(next,request.actorId,request.targetId,{weapon:['melee','ranged','both'].includes(kind),melee,weaponType:packets[0]?.type,distanceFt:request.context?.distanceFt,critical,now,random}):null;if(riders)packets.push(...riders.packets);
   if(packets.length){const r=B.resolveTurnDamage(next,request.targetId,packets,{...request.weaponProperties,chooseTomb,chooseFamiliarResistance,now,sourceActor:actor,critical,attack:true,magical:T.magicAttack(actor)||action.magical===true||request.weaponProperties?.magical===true,random,chooseEndurance,chooseLuck:request.targetId==='player'?chooseLuck:undefined});B.copyDamageResult(target,r);damage=r.damage;survival=r.survival;healing=r.healing;damageBreakdown=r.damageBreakdown;tomb=r.tomb;}
   if(riders)spellActions.finishAttackRiders(next,request.actorId,request.targetId,riders,{now,random});

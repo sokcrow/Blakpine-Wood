@@ -49,7 +49,7 @@
   return ['deception','performance'].includes(skill)&&actor?.features?.feats?.some(f=>f.id==='actor')===true;
  }
  const infernalPoisonSave=(actor,preventsPoisoned)=>preventsPoisoned===true&&actor?.features?.feats?.some(f=>f.id==='infernal-constitution')===true;
- function testFlags(actor,kind,id,{advantage=false,disadvantage=false,scene,preventsPoisoned=false,visualLight,ability,fearSourceVisible=false,subjectId}={}){
+ function testFlags(actor,kind,id,{advantage=false,disadvantage=false,scene,preventsPoisoned=false,visualLight,ability,fearSourceVisible=false,subjectId,visualDistanceFt}={}){
 
   const armor=rules.armor[actor?.features?.creation?.input?.armorId];
   const nimbleEscape=kind==='skill'&&scene==='escape-grapple'&&['athletics','acrobatics'].includes(id)&&
@@ -61,7 +61,7 @@
   const intimidating=kind==='skill'&&id==='intimidation',E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
   return {advantage:advantage===true||E?.statusFlag(actor,'allD20Advantage')||kind!=='save'&&E?.checkAdvantage(actor,testedAbility)||kind==='save'&&(E?.saveAdvantage(actor,id)||preventsPoisoned&&E?.statusFlag(actor,'poisonSaveAdvantage'))||kind==='save'&&['str','con'].includes(id)&&!!actor.shellDefense||kind==='skill'&&id==='acrobatics'&&bladesongActive(actor)||flies&&intimidating||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
    disadvantage:disadvantage===true||kind==='skill'&&E?.skillDisadvantage(actor,id,subjectId)||kind==='save'&&E?.saveDisadvantage(actor,id)||kind!=='save'&&E?.statusFlag(actor,'checkDisadvantage')||kind!=='save'&&fearSourceVisible&&E?.fearOwners(actor).length>0||kind==='save'&&id==='dex'&&!!actor.shellDefense||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
-    ||visualLight==='dim'&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||kind!=='save'&&hex?.ability===testedAbility||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
+    ||visualLight==='darkness'&&(!Number.isFinite(visualDistanceFt)||visualDistanceFt>(E?.darkvisionFt(actor)||0))||visualLight==='darkness'&&Number.isFinite(visualDistanceFt)&&visualDistanceFt<=(E?.darkvisionFt(actor)||0)&&!actor.features?.feats?.some(f=>f.id==='skulker')||visualLight==='dim'&&!(Number.isFinite(visualDistanceFt)&&visualDistanceFt<=(E?.darkvisionFt(actor)||0)&&(E?.darkvisionFt(actor)||0)>0)&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||kind!=='save'&&hex?.ability===testedAbility||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){
   if(!int(dc,1,100))throw Error('DND_DC_INVALID');

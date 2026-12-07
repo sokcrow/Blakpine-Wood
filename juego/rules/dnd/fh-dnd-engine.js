@@ -635,7 +635,7 @@
     // El puerto es el único escritor del Dummy; nunca descontar PG ni invocar defeat().
     targetPort.receiveHit(id,result);
    }else{
-    const actor=creatureFor(id),pools=combat.absorbDamage(actor,result.damage);
+    const actor=creatureFor(id);if(!combat.sanctuaryAllows(p,actor,{random}))result={...result,hit:false,critical:false,damage:0,damageBeforePool:0,temporaryHpDamage:0,hpDamage:0,defeated:false,maneuver:null};const pools=combat.absorbDamage(actor,result.damage);
     if(result.defeated!==(pools.hp===0)||result.hpDamage!==pools.hpDamage||result.temporaryHpDamage!==pools.absorbed)
      throw Error('DND_APPLY_INVALID');
     if(result.damage>0)combat.awakenChainVenom(actor);
@@ -644,7 +644,7 @@
     actor.hp=pools.hp;actor.temporaryHp=pools.temporaryHp;
     const savedByPage=combat.saveProtector(state,id,before,actor,result.damageBeforePool);
     if(savedByPage){result={...result,defeated:false,hpDamage:Math.max(0,before.hp-1),damage:Math.max(0,result.damage-1)};notice('Don de los protectores: '+creatureLabel(actor)+' queda en 1 PG.',2200);}
-    if(result.hit){const A=globalThis.FHDndSpellActions,riders=A?.attackRiders(state,'player',id,{weapon:usedWeapon?.id!=='unarmed',melee:!isThrow&&!sheet.rangedAttack(usedWeapon),weaponType:result.damageType,distanceFt:mapActor(id)?targetDistance(id,player()):Infinity,critical:result.critical,now:readMinute(),random});if(riders){if(riders.packets.length&&actor.hp>0){const r=combat.resolveTurnDamage(state,id,riders.packets,{sourceActor:p,attack:true,magical:true,critical:result.critical,now:readMinute(),random});combat.copyDamageResult(actor,r);result={...result,damage:result.damage+r.damage,damageBeforePool:result.damageBeforePool+r.damage,temporaryHpDamage:result.temporaryHpDamage+r.temporaryHpDamage,hpDamage:result.hpDamage+r.hpDamage,defeated:actor.hp===0};}A.finishAttackRiders(state,'player',id,riders,{now:readMinute(),random});}}
+    if(result.hit){const A=globalThis.FHDndSpellActions,riders=A?.attackRiders(state,'player',id,{weapon:usedWeapon?.id!=='unarmed',melee:!isThrow&&!sheet.rangedAttack(usedWeapon),weaponType:result.damageType,weaponId:usedWeapon?.id,distanceFt:mapActor(id)?targetDistance(id,player()):Infinity,critical:result.critical,now:readMinute(),random});if(riders){if(riders.packets.length&&actor.hp>0){const r=combat.resolveTurnDamage(state,id,riders.packets,{sourceActor:p,attack:true,magical:true,critical:result.critical,now:readMinute(),random});combat.copyDamageResult(actor,r);result={...result,damage:result.damage+r.damage,damageBeforePool:result.damageBeforePool+r.damage,temporaryHpDamage:result.temporaryHpDamage+r.temporaryHpDamage,hpDamage:result.hpDamage+r.hpDamage,defeated:actor.hp===0};}A.finishAttackRiders(state,'player',id,riders,{now:readMinute(),random});}}
     if(result.hit&&actor.hp>0&&actor.mapParticipant){
      smite=combat.eldritchSmite(state,id,{weaponId:usedWeapon?.id,hit:true,critical:result.critical,
       size:globalThis.FHDndContent2014?.monsters?.[actor.bestiaryId]?.size,random,
@@ -695,7 +695,7 @@
     if(result.savageUsed)t.savageUsed=[...(t.savageUsed||[]),'player'];
     if(result.piercerRerolled)t.piercerUsed=[...(t.piercerUsed||[]),'player'];
    }
-   if(mapActor(id))globalThis.FHDndSpellEffects?.consumeAttack(state.actors[id]);
+   if(mapActor(id)){globalThis.FHDndSpellEffects?.consumeAttack(state.actors[id]);globalThis.FHDndSpellEffects?.consumeTargetedAdvantage(state.player,state.actors[id]);}globalThis.FHDndSpellEffects?.consumeStatusFlag(state.player,'sanctuaryWard');
    globalThis.FHDndSpellEffects?.consumeAttackPenalty(state.player,'weapon');
    combat.breakFade(state.player);combat.reveal(state.player,{ranged:sheet.rangedAttack(usedWeapon)||isThrow,hit:result.hit,targetId:id});combat.breakSpellVeil(state.player);combat.syncSpellVeil(state,readMinute());
    if(isThrow)arms.removeThrown(state,usedWeapon,target);
@@ -1497,7 +1497,7 @@
     const b=el('button',label);b.type='button';b.onclick=()=>{try{const t=run();if(t)result.textContent=t;}catch{result.textContent='No se aplicó. Revisa turno, movimiento y alcance.';}};
     panel.append(b);return b;
    };
-   const dash=button('Correr (acción)',()=>{commitCreature(motion.dash(state));return 'Correr amplió el movimiento de este turno.';});
+   const dash=button('Correr',()=>{const bonus=!bestiary.ownActionAvailable(state,'player')&&globalThis.FHDndSpellEffects?.statusFlag(state.player,'bonusDash');commitCreature(motion.dash(state,{bonus}));return 'Correr amplió el movimiento de este turno.';});
    const disengage=button('Destrabarse (acción)',()=>{
     if(!bestiary.ownActionAvailable(state,'player'))throw Error();
     const n=JSON.parse(JSON.stringify(state));n.creatureTurns.actionsUsed=[...(n.creatureTurns.actionsUsed||[]),'player'];
@@ -1599,7 +1599,7 @@
      (athlete&&active?'Carrera recta: '+Math.round((state.creatureTurns.tacticalMovement?.run||0)*100)/100+' ft. ':'')+
      (charger&&state.creatureTurns?.dashAction?'Tramo recto tras Correr: '+Math.round(r.straight*100)/100+' ft.':'')+
      (state.creatureTurns?.mobileProtected?.length?' Móvil evita oportunidades de '+state.creatureTurns.mobileProtected.length+' criatura(s) atacada(s).':'');
-    dash.disabled=!active||!bestiary.ownActionAvailable(state,'player')||r.limit<=0;
+    dash.disabled=!active||!bestiary.ownActionAvailable(state,'player')&&!(globalThis.FHDndSpellEffects?.statusFlag(state.player,'bonusDash')&&combat.bonusActionAvailable(state,'player'))||r.limit<=0;
     disengage.disabled=!active||!bestiary.ownActionAvailable(state,'player');
     for(const b of buttons)b.disabled=!active||r.left<=1e-7;
     const id=hud?.select.value,ready=combat.chargerReady(state.player,state);
