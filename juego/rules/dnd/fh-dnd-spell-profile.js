@@ -75,7 +75,7 @@
   const raw=String(spell.range||'').trim(),r=/^(\d+(?:\.\d+)?)\s*(feet?|miles?)$/i.exec(raw);
   const kind=raw==='Self'?'self':raw==='Touch'?'touch':r?'feet':/^Sight$/i.test(raw)?'sight':'special';
   let feet=kind==='self'?0:kind==='touch'?5:r?Number(r[1])*(r[2].toLowerCase().startsWith('mile')?5280:1):null;
-  if(kind==='self'||feet===null)return {kind,feet};
+  if(kind==='self'||feet===null||spell.fixed_effect_range)return {kind,feet};
   const sources=invocationIds(actor),modifiers=[...(spell.range_features||[]).filter(m=>sources.has(m.source)),...(actor.spellcasting?.rangeModifiers||[]),...rangeModifiers];
   for(const m of modifiers.filter(m=>m.operation==='set')){if(!Number.isFinite(m.feet)||m.feet<0)fail('DND_SPELL_RANGE_MODIFIER');feet=m.feet;}
   for(const m of modifiers.filter(m=>m.operation==='add')){if(!Number.isFinite(m.feet))fail('DND_SPELL_RANGE_MODIFIER');feet+=m.feet;}
@@ -105,13 +105,13 @@
   const targeting={kind:spell.targeting?.kind??(area?'area':String(spell.range).trim()==='Self'?'self':'creature'),max:scalar(spell.targeting?.count??(area?501:spell.projectiles?count:1),context),...(spell.targeting||{})};
   delete targeting.count;
   if(metamagic==='twinned')targeting.max=2;
-  return {spellId:spell.id,slotLevel:level,characterLevel,modifier:mod,damage,damageRecipient:spell.damage_recipient??'target',hpPool,healing,temporaryHp,maxHpBoost,duration:duration(spell,level,metamagic),range:range(spell,actor,{metamagic,rangeModifiers}),area,targeting,attackType:spell.attack_type||null,effects:spell.on_impact||[],
+  return {spellId:spell.id,slotLevel:level,characterLevel,modifier:mod,damage,...(spell.spell_orbs?{orbs:{count:scalar(spell.spell_orbs.charges,context)}}:{}),damageRecipient:spell.damage_recipient??'target',hpPool,healing,temporaryHp,maxHpBoost,duration:duration(spell,level,metamagic),range:range(spell,actor,{metamagic,rangeModifiers}),area,targeting,attackType:spell.attack_type||null,effects:spell.on_impact||[],
    projectiles:{count,individual:!!spell.projectiles,sharedDamageRoll:spell.projectiles?.sharedDamageRoll===true,blockedBy:spell.projectiles?.blockedBy||[]},
    damageTotal:damage.every(p=>p.known)?{min:damage.reduce((n,p)=>n+damageBounds(p).min,0)*count,max:damage.reduce((n,p)=>n+damageBounds(p).max,0)*count}:null};
  }
  function followup(actor,id,options={}){
-  const spell=D.spells[id];if(!spell?.followup)fail('DND_SPELL_FOLLOWUP');
-  return resolve(actor,{...spell,...spell.followup,range:'Self',duration:'Instantaneous',concentration:false,on_impact:[]},options);
+  const spell=D.spells[id],action=spell?.followup??spell?.spell_orbs?.action;if(!action)fail('DND_SPELL_FOLLOWUP');
+  return resolve(actor,{...spell,...action,range:action.range??'Self',duration:'Instantaneous',concentration:false,on_impact:[]},options);
  }
  function allocation(profile,groups){
   if(!Array.isArray(groups)||!groups.length||groups.length>100)fail('DND_SPELL_ALLOCATION');const shots=[];

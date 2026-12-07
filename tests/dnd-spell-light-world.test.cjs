@@ -35,3 +35,15 @@ test('armas persistentes: malla única, posición y piso; movimiento, expiració
  world.renderSpellZones([z]);const first=stories[0].children[0];a.equal(first.children.length,3);a.equal(first.children[0].type,'Mesh');a.equal(first.position.x,4);a.equal(first.position.y,1.6);const before=first.children.map(c=>c.position.toArray());world.animateSpellZones();a.deepEqual(first.children.map(c=>c.position.toArray()),before);
  let disposed=0;first.traverse(o=>{if(o.geometry)o.geometry.addEventListener('dispose',()=>disposed++);});z.point={floor:1,x:9,z:3};world.renderSpellZones([z]);a.equal(disposed,3);a.equal(stories[0].children.length,0);a.equal(stories[1].children.length,1);a.equal(stories[1].children[0].visible,false);a.equal(stories[1].children[0].position.x,9);context.currentFloor=1;world.renderSpellZones([z]);a.equal(stories[1].children[0].visible,true);world.renderSpellZones([]);a.equal(stories[1].children.length,0);a.equal(world.zoneModels.size,0);
 });
+test('órbitas: una esfera por proyectil, movimiento sin recrear mallas y consumo visible',()=>{
+ const {html}=setup(),from=html.indexOf('zoneModels:new Map()'),to=html.indexOf('handDoors(p)',from),stories=[new THREE.Group(),new THREE.Group()];
+ const context=vm.createContext({THREE,window:{FHSpatialArea:G},stories,currentFloor:0,floorElev:[0,4],performance:{now:()=>5000}}),world=vm.runInContext('({'+html.slice(from,to)+'})',context);
+ const z={id:'stars',spellId:'xge-corona-de-estrellas',point:{floor:0,x:4,z:2},orbs:7};world.renderSpellZones([z]);const first=stories[0].children[0],geometry=first.children[0].geometry;a.equal(first.children.length,7);a.ok(first.children.every(o=>o.type==='Mesh'));
+ z.point={floor:1,x:9,z:3};world.renderSpellZones([z]);world.animateSpellZones();a.equal(stories[0].children.length,0);a.equal(stories[1].children[0],first);a.equal(first.children[0].geometry,geometry);a.ok(Math.abs(first.children[0].position.x-9)<=.5);a.equal(first.visible,false);
+ let disposed=0;first.traverse(o=>{if(o.geometry)o.geometry.addEventListener('dispose',()=>disposed++);});z.orbs=3;world.renderSpellZones([z]);a.equal(disposed,7);a.equal(stories[1].children[0].children.length,3);world.renderSpellZones([]);a.equal(stories[1].children.length,0);
+});
+test('previsualización de dos impactos usa el puerto real y limpia toda la geometría',()=>{
+ const {html}=setup(),from=html.indexOf('previewArea(spec)'),to=html.indexOf('spellLightModels:new Map()',from),scene=new THREE.Scene();
+ const context=vm.createContext({THREE,window:{FHSpatialArea:G},scene}),world=vm.runInContext('({'+html.slice(from,to)+'})',context),areas=[0,3].map(x=>({shape:'sphere',origin:{x,y:0,z:0},size:1.524}));
+ world.previewArea(areas);a.equal(scene.children.length,1);const model=scene.children[0];a.equal(model.geometry.attributes.position.count,areas.reduce((n,v)=>n+G.create(v).edges().length*2,0));world.previewArea(null);a.equal(scene.children.length,0);a.equal(world.areaPreview,null);
+});

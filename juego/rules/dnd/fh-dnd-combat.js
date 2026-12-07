@@ -79,6 +79,8 @@
   if(zones&&!zones.valid(state?.spellZones))return false;
   const weapons=typeof module==='object'&&module.exports?require('./fh-dnd-spell-weapons.js'):globalThis.FHDndSpellWeapons;
   if(weapons&&!weapons.valid(state))return false;
+  const orbs=typeof module==='object'&&module.exports?require('./fh-dnd-spell-orbs.js'):globalThis.FHDndSpellOrbs;
+  if(orbs&&!orbs.valid(state))return false;
   return plain(state)&&integer(state.revision,0,Number.MAX_SAFE_INTEGER)&&
    integer(state.actionSequence,0,Number.MAX_SAFE_INTEGER)&&
    Number.isFinite(state.lastPlayerMinute)&&sheet.valid(state.player)&&

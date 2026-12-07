@@ -15,8 +15,8 @@
  function active(state,w,now){const a=actorAt(state,w.owner);return a&&w.expires>now&&(!D.spells[w.spellId].concentration||capable(a)&&a.spellcasting?.concentration?.actionId===w.id);}
  function expire(state,now){if(!Number.isFinite(now)||!state.spellWeapons)return false;const live=state.spellWeapons.filter(w=>active(state,w,now));if(live.length===state.spellWeapons.length)return false;state.spellWeapons=live;return true;}
  function targets(state,owner,spellId,where,world){
-  const E=moduleFor('spell-effects','FHDndSpellEffects'),source=actorAt(state,owner);
-  return ['player',...Object.keys(state.actors)].filter(id=>{const a=actorAt(state,id),p=id==='player'?world.playerPosition():a.mapParticipant?.position;return !!p&&!a.creatureTraitState?.dead&&!E.charmedBy(source,id)&&distance(world,where,p)<=5+1e-7&&world.canAffect(where,p)===true;});
+  const E=moduleFor('spell-effects','FHDndSpellEffects'),source=actorAt(state,owner),rule=D.spells[spellId]?.spell_weapon??D.spells[spellId]?.spell_orbs;
+  return ['player',...Object.keys(state.actors)].filter(id=>{const a=actorAt(state,id),p=id==='player'?world.playerPosition():a.mapParticipant?.position;return !!p&&!a.creatureTraitState?.dead&&!E.charmedBy(source,id)&&distance(world,where,p)<=(rule?.rangeFt??5)+1e-7&&world.canAffect(where,p)===true&&(!rule?.ranged||world.cover?.(where,p,id)!=='full');});
  }
  function plan(state,request,world,{initial=false,rangeFt}={}){
   if(!world||['point','playerPosition','canSee','canAffect'].some(k=>typeof world[k]!=='function'))fail('DND_SPELL_SPATIAL');
@@ -37,7 +37,7 @@
   rows.push(w);state.spellWeapons=rows;return w;
  }
  function strike(state,w,chosen,{world,now,random=Math.random,chooseSanctuary,chooseElven,chooseLuck,chooseTomb,chooseFamiliarResistance,chooseSeeking,canSeek=()=>false,spendSeeking,attackRiders,finishAttackRiders,rollSpec}={}){
-  const B=moduleFor('combat','FHDndCombat'),S=moduleFor('sheet','FHDndSheet'),T=moduleFor('creature-traits','FHDndCreatureTraits'),E=moduleFor('spell-effects','FHDndSpellEffects'),actor=actorAt(state,w.owner),rule=D.spells[w.spellId].spell_weapon,profile=P.resolve(actor,w.spellId,{slotLevel:w.slotLevel,ability:w.ability}),events=[];
+  const B=moduleFor('combat','FHDndCombat'),S=moduleFor('sheet','FHDndSheet'),T=moduleFor('creature-traits','FHDndCreatureTraits'),E=moduleFor('spell-effects','FHDndSpellEffects'),actor=actorAt(state,w.owner),rule=D.spells[w.spellId].spell_weapon??D.spells[w.spellId].spell_orbs,profile=(rule.ranged?P.followup:P.resolve)(actor,w.spellId,{slotLevel:w.slotLevel,ability:w.ability}),events=[];
   const caster=w.owner==='player'?world.playerPosition():actor.mapParticipant.position;
   const reveal=()=>{B.breakFade(actor);B.breakSpellVeil(actor);B.reveal(actor);delete actor.warlockShroud;E.consumeStatusFlag(actor,'sanctuaryWard');};
   let attempted=false,seekingUsed=false;
@@ -48,11 +48,12 @@
    if(id===null){events.push({targetId:original,blocked:true,damage:0});continue;}
    const target=actorAt(state,id),at=id==='player'?world.playerPosition():target.mapParticipant.position,range=distance(world,w.point,at),casterRange=distance(world,caster,at);
    if(!T.acceptsSpell(target,w.slotLevel)){events.push({targetId:id,blocked:true,damage:0});continue;}
-   const flags={attackKind:'spell',ranged:false,distanceFt:range,sensesDistanceFt:casterRange,targetSeesAttacker:world.canSee(at,caster)===true&&!B.invisible(actor)&&!B.hiddenFrom(actor,id),unseenAttacker:B.hiddenFrom(actor,id),disadvantage:world.canSee(caster,at)!==true};
+   const nearHostile=rule.ranged&&['player',...Object.keys(state.actors)].some(id=>{const a=actorAt(state,id),at=id==='player'?world.playerPosition():a.mapParticipant?.position;return id!==w.owner&&capable(a)&&at&&(id==='player'?'ally':a.mapParticipant?.relation)!==(w.owner==='player'?'ally':actor.mapParticipant?.relation)&&(id==='player'?'ally':a.mapParticipant?.relation)!=='neutral'&&distance(world,caster,at)<=5+1e-7&&world.canSee(at,caster)===true&&!a.conditions?.includes('blinded')&&(!B.invisible(actor)||E.statusFlag(a,'seeInvisible'))&&!B.hiddenFrom(actor,id);});
+   const flags={attackKind:'spell',ranged:rule.ranged===true,distanceFt:range,sensesDistanceFt:casterRange,targetSeesAttacker:world.canSee(at,caster)===true&&!B.invisible(actor)&&!B.hiddenFrom(actor,id),unseenAttacker:B.hiddenFrom(actor,id),disadvantage:world.canSee(caster,at)!==true||nearHostile&&!B.ignoresNearRangePenalty(actor)};
    const rolled=B.rollAttack(actor,target,{random,ability:w.ability,chooseElven,chooseLuck,...flags});
    if(rolled.guided)flags.advantage=true;if(rolled.disrupted)flags.disadvantage=true;
    let roll=rolled.roll,penalty=roll===20||roll===1?null:B.attackPenalty(actor,k=>B.rollDie(k,random)),rerolled=false;
-   const ac=S.effectiveArmorClass(target),special=r=>rule.criticalAt!==undefined&&r>=rule.criticalAt;
+   const ac=S.effectiveArmorClass(target)+(rule.ranged?B.coverBonus(world.cover?.(caster,at,id)??'none',B.ignoresCover(actor,{ranged:true,spell:true})):0),special=r=>rule.criticalAt!==undefined&&r>=rule.criticalAt;
    const hits=r=>special(r)||B.attackCritical(target,actor,w.owner,r)||r!==1&&r+w.attackBonus-(penalty??0)>ac;
    if(!hits(roll)&&!seekingUsed&&!rolled.lucky&&canSeek(actor)&&typeof chooseSeeking==='function'){
     const pool=Number.isInteger(rolled.elvenIndex)?[rolled.dice[1-rolled.elvenIndex],rolled.dice[2]]:[...rolled.dice],index=chooseSeeking({faces:[...pool],roll,ac,targetId:id});
@@ -65,7 +66,7 @@
     if(B.curseDamageFrom(target,w.owner))packets.push({type:'necrotic',amount:B.rollDie(8,random)+(critical?B.rollDie(8,random):0)});
    }
    if(hit&&feint&&packets.length)packets[0].amount+=feint+(critical?B.rollDie(6,random):0);
-   const riders=hit?attackRiders(state,w.owner,id,{weapon:false,melee:true,distanceFt:casterRange,critical,now,random}):null;if(riders)packets.push(...riders.packets);
+   const riders=hit?attackRiders(state,w.owner,id,{weapon:false,melee:!rule.ranged,distanceFt:casterRange,critical,now,random}):null;if(riders)packets.push(...riders.packets);
    const damage=packets.length?B.resolveTurnDamage(state,id,packets,{sourceActor:actor,critical,magical:true,spell:true,now,random,chooseTomb,chooseFamiliarResistance,chooseLuck:id==='player'?chooseLuck:undefined}):{damage:0,damageBreakdown:[]};if(packets.length)B.copyDamageResult(target,damage);
    if(riders)finishAttackRiders(state,w.owner,id,riders,{now,random});events.push({targetId:id,roll,hit,critical,...(rerolled?{seekingUsed:true}:{}),damage:damage.damage,damageBreakdown:damage.damageBreakdown});
   }
