@@ -26,7 +26,7 @@
  function remaining(actor,id){const t=get(actor,id);if(!t)return 0;return (id==='relentless'?1:t.usage?.type==='per day'?t.usage.times:0)-(actor.creatureTraitState?.used?.[id]||0);}
  function use(actor,id){if(remaining(actor,id)<=0)throw Error('DND_TRAIT_EMPTY');runtime(actor).used[id]=(runtime(actor).used[id]||0)+1;}
  function diseaseImmune(actor){return actor?.classId==='paladin'&&actor.level>=3||actor?.classId==='monk'&&actor.level>=10;}
- function mayHeal(actor){if(actor.spellEffects?.some(e=>e.kind==='no-healing'))return false;return !(actor.abolethDisease?.active&&!actor.creatureEnvironment?.underwater)&&!get(actor,'swarm')&&!actor.creatureTraitState?.dead;}
+ function mayHeal(actor){if(actor.spellEffects?.some(e=>e.kind==='no-healing')||Object.values(actor.warlockEffects||{}).some(e=>e.noHealing))return false;return !(actor.abolethDisease?.active&&!actor.creatureEnvironment?.underwater)&&!get(actor,'swarm')&&!actor.creatureTraitState?.dead;}
  function acceptsSpell(actor,level,accept=false){const t=get(actor,'limited-magic-immunity');return !t||level>t.rule.spellLevel||accept===true;}
  function magicAttack(actor){return ['magic-weapons','angelic-weapons','hellish-weapons'].some(id=>get(actor,id));}
  function saveFlags(actor,{magical=false,sunlight=false}={}){return {advantage:magical&&!!(get(actor,'magic-resistance')||get(actor,'limited-magic-immunity')||Object.values(actor?.warlockEffects||{}).some(e=>e.magicalSaveAdvantage)),disadvantage:sunlight&&!!get(actor,'sunlight-weakness')};}

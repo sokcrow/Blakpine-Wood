@@ -175,7 +175,7 @@
   if(actor?.shellDefense||effects?.statusFlag(actor,'speedZero'))return 0;
   return Math.min(effects?.speedCap(actor)??Infinity,(effects?.speedMultiplier(actor)??1)*(sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.some(c=>['grappled','paralyzed','petrified','stunned','unconscious'].includes(c))||actor?.tombOfLevistus||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.chainBond?.invested&&actor.chainBond.activeMode===actor.chainBond.medium?Math.max(40,actor.chainBond.nativeFt||0):actor?.speedFt??0)+(actor?.longstride?10:0)+(effects?.speedBonus(actor)||0)+(sheet.bladesongActive(actor)?10:0)-(effects?.speedPenalty(actor)||0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)))));
  }
- const invisible=actor=>!effects?.statusFlag(actor,'revealed')&&(!!actor?.warlockShroud||!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true);
+ const invisible=actor=>!effects?.statusFlag(actor,'revealed')&&!effects?.statusFlag(actor,'seeMark')&&(!!actor?.warlockShroud||!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true);
  const hiddenFrom=(actor,id)=>typeof id==='string'&&Array.isArray(actor?.hiddenFrom?.ids)&&actor.hiddenFrom.ids.includes(id);
  function reveal(actor,{ranged=false,hit=true,targetId=null}={}){
   if(actor?.warlockShroud)delete actor.warlockShroud;
@@ -232,7 +232,7 @@
  function breakFade(actor){if(actor?.fadeAway)delete actor.fadeAway;}
  function reactionAvailable(s,id,{now,exploration=false}={}){
   const t=s?.creatureTurns,a=id==='player'?s?.player:s?.actors?.[id];
-  if(!a?.hp||effects?.has(a,'no-reactions')||a.shellDefense||a.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
+  if(!a?.hp||effects?.has(a,'no-reactions')||effects?.statusFlag(a,'noReaction')||a.shellDefense||a.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
    hasWarlockEffect(a,'slow')||hasWarlockEffect(a,'confusion'))return false;
   return t?!!t.active&&t.order.includes(id)&&!t.reactionsUsed?.includes(id)&&!t.surprised?.includes(id):
    exploration&&Number.isFinite(now)&&!(Number.isFinite(a.reactionUntil)&&now+1e-8<a.reactionUntil);
