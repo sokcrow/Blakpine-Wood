@@ -62,6 +62,10 @@
  const duelDisadvantage=(actor,targetId)=>typeof targetId==='string'&&Object.values(actor?.warlockEffects||{}).some(e=>e.duelDisadvantage&&e.owner!==targetId);
  function selectHpPool(targets,budget,eligible=()=>true){const selected=[];for(const {id,actor}of targets.filter(t=>t.actor?.hp>0&&eligible(t.actor,t.id)).sort((a,b)=>a.actor.hp-b.actor.hp)){if(actor.hp>budget)break;selected.push(id);budget-=actor.hp;}return selected;}
  const speedMultiplier=actor=>Math.max(1,...Object.values(actor?.warlockEffects||{}).map(e=>Number.isFinite(e.speedMultiplier)?e.speedMultiplier:1));
+ const skillProficiency=(actor,skill)=>Object.values(actor?.warlockEffects||{}).some(e=>e.skillProficiency===skill);
+ const skillDisadvantage=(actor,skill,subjectId)=>Object.values(actor?.warlockEffects||{}).some(e=>e.skillDisadvantage?.includes(skill)&&(!e.skillDisadvantageExceptOwner||subjectId!==e.owner));
+ const truesightFt=actor=>Math.max(0,...Object.values(actor?.warlockEffects||{}).map(e=>e.truesightFt||0));
+ function advanceSaveProgress(effect,success){const p=effect.saveProgress;if(!p)return null;const k=success?'successes':'failures';effect.saveCounts={successes:0,failures:0,...effect.saveCounts};effect.saveCounts[k]++;return effect.saveCounts.successes>=p.successes?'end':effect.saveCounts.failures>=p.failures?'transform':'continue';}
  const skillExpertise=(actor,skill)=>actor?.skillProficiencies?.includes(skill)===true&&Object.values(actor?.warlockEffects||{}).some(e=>e.skillExpertise===skill);
  const sizeAllowed=(actor,maxSize)=>{if(!maxSize)return true;const sizes=['tiny','small','medium','large','huge','gargantuan'],size=String(actor?.size??actor?.features?.race?.size??'medium').toLowerCase();return sizes.includes(size)&&sizes.indexOf(size)<=sizes.indexOf(maxSize);};
  const speedCap=actor=>Math.min(Infinity,...Object.values(actor?.warlockEffects||{}).map(e=>Number.isFinite(e.speedCap)?e.speedCap:Infinity));
@@ -115,5 +119,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,speedBonus,attackAdvantageAbility,duelDisadvantage,selectHpPool,speedMultiplier,skillExpertise,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,statusFlag,statusConditions,applyAbilityOverrides,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,speedBonus,attackAdvantageAbility,duelDisadvantage,selectHpPool,speedMultiplier,skillExpertise,skillProficiency,skillDisadvantage,truesightFt,advanceSaveProgress,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,statusFlag,statusConditions,applyAbilityOverrides,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,valid,undeadDisadvantage,speedPenalty,push});
 });

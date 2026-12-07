@@ -60,9 +60,12 @@
   if(strongest&&strongest!==z)return null;
   const spell=D.spells[z.spellId],profile=P.resolve(owner,z.spellId,{slotLevel:z.level}),rule=spell.zone_rules?.[trigger]||{},B=combat(),E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
   if(spell.zone_max_size&&!E.sizeAllowed({...a,size:a.size??D.monsters?.[a.bestiaryId]?.size},spell.zone_max_size))return null;
+  if(rule.skipPoisonImmune&&(a.immunities?.includes('poison')||E.immunity(a,'poison')))return null;
   const ability=rule.save===false?null:spell.dc?.dc_type?.index,held=rule.autoFailIfRestrained&&a.warlockEffects?.[z.spellId]?.actionId===z.id;
   const saved=ability&&!held?B.savingThrow(a,ability,z.dc,{magical:true,disadvantage:spell.save_disadvantage_shapechangers===true&&(a.shapechanger===true||D.monsters?.[a.bestiaryId]?.traitNames?.includes('Shapechanger')),random:options.random,chooseLuck:id==='player'?options.chooseLuck:undefined}).success:false;
-  const packets=profile.damage.map(part=>{if(!part.known)throw Error('DND_SPELL_ZONE_DAMAGE');const raw=P.rollDice(part,t=>B.rollDamage(t.count,t.sides,0,{random:options.random}));return {type:part.type,amount:ability?Math.floor(raw*T.saveDamage(a,{ability,halfOnSuccess:spell.dc.dc_success==='half',success:saved})):raw,rolledDice:true};});
+  if(!saved&&rule.consumeAction&&s.creatureTurns?.active&&s.creatureTurns.order[s.creatureTurns.at]===id)s.creatureTurns.actionsUsed=[...new Set([...(s.creatureTurns.actionsUsed||[]),id])];
+  if(!saved&&rule.condition&&a.hp>0&&!E.conditionImmune(a,rule.condition,owner)){a.conditions=[...new Set([...(a.conditions||[]),rule.condition])];if(!B.dodgeEligible(a))delete a.dodging;}
+  const packets=profile.damage.filter(p=>!rule.damageTypes||rule.damageTypes.includes(p.type)).map(part=>{if(!part.known)throw Error('DND_SPELL_ZONE_DAMAGE');const raw=P.rollDice(part,t=>B.rollDamage(t.count,t.sides,0,{random:options.random}));return {type:part.type,amount:ability?Math.floor(raw*T.saveDamage(a,{ability,halfOnSuccess:spell.dc.dc_success==='half',success:saved,magical:true})):raw,rolledDice:true};});
   let damage=0,damageBreakdown=[];
   if(packets.length){const result=B.resolveTurnDamage(s,id,packets,{sourceActor:owner,magical:true,spell:true,now,random:options.random,chooseTomb:options.chooseTomb,chooseFamiliarResistance:options.chooseFamiliarResistance,chooseLuck:id==='player'?options.chooseLuck:undefined,chooseEndurance:id==='player'?options.chooseEndurance:undefined});B.copyDamageResult(a,result);damage=result.damage;damageBreakdown=result.damageBreakdown;}
   if(!saved&&rule.status!==false&&owner.spellcasting?.concentration?.actionId===z.id&&a.hp>0){const A=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;for(const effect of profile.effects.filter(e=>e.kind==='status')){if(a.warlockEffects?.[z.spellId]?.actionId===z.id)continue;if(A?.applyStatus(s,id,spell,effect,{owner:z.owner,actionId:z.id,level:z.level,now,dc:z.dc,duration:{...profile.duration,minutes:Math.min(profile.duration.minutes,z.expires-now)},random:options.random})){const c=owner.spellcasting.concentration;c.targets=[...new Set([...(c.targets||[]),id])];}}}
@@ -98,7 +101,7 @@
     const last=Math.min(now,z.expires-1e-7);let count=0;
     while(z.nextPulse<=last+1e-8&&count++<20){
      const pulseKey='e:'+Math.floor(z.nextPulse*10+1e-7);
-     for(const id of ids(s))if(inside(s,z,id,world)){const e=strike(s,z,id,triggers(z.spellId).includes('start')?'start':'end',pulseKey,z.nextPulse,options,world);if(e)events.push(e);}
+     for(const id of ids(s))if(inside(s,z,id,world)){const phases=D.spells[z.spellId].zone_rules?.start&&D.spells[z.spellId].zone_rules?.end?['start','end']:[triggers(z.spellId).includes('start')?'start':'end'];for(const phase of phases){const e=strike(s,z,id,phase,pulseKey,z.nextPulse,options,world);if(e)events.push(e);}}
      z.nextPulse+=.1;
     }
     changed=true;

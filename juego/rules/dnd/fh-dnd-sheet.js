@@ -24,7 +24,7 @@
  const trainedTool=(sheet,id)=>Array.isArray(sheet?.tools)&&sheet.tools.includes(id);
  const profBonus=(sheet,kind,id)=>rules.proficiencyFor({level:sheet.level,mode:
   kind==='tool'&&trainedTool(sheet,id)?'trained':kind==='save'?(sheet.saveProficiencies.includes(id)?'trained':'none'):
-   kind==='skill'?((sheet.expertise.includes(id)||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.skillExpertise(sheet,id))?'expertise':sheet.skillProficiencies.includes(id)?'trained':sheet.features?.class?.jackOfAllTrades?'half':'none'):sheet.features?.class?.jackOfAllTrades?'half':'none'});
+   kind==='skill'?((sheet.expertise.includes(id)||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.skillExpertise(sheet,id))?'expertise':(sheet.skillProficiencies.includes(id)||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.skillProficiency(sheet,id))?'trained':sheet.features?.class?.jackOfAllTrades?'half':'none'):sheet.features?.class?.jackOfAllTrades?'half':'none'});
  function bonus(sheet,kind,id,{ability:toolAbility}={}){
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
   const ability=kind==='skill'?SKILLS[id]:kind==='tool'?toolAbility:id;
@@ -49,7 +49,7 @@
   return ['deception','performance'].includes(skill)&&actor?.features?.feats?.some(f=>f.id==='actor')===true;
  }
  const infernalPoisonSave=(actor,preventsPoisoned)=>preventsPoisoned===true&&actor?.features?.feats?.some(f=>f.id==='infernal-constitution')===true;
- function testFlags(actor,kind,id,{advantage=false,disadvantage=false,scene,preventsPoisoned=false,visualLight,ability,fearSourceVisible=false}={}){
+ function testFlags(actor,kind,id,{advantage=false,disadvantage=false,scene,preventsPoisoned=false,visualLight,ability,fearSourceVisible=false,subjectId}={}){
 
   const armor=rules.armor[actor?.features?.creation?.input?.armorId];
   const nimbleEscape=kind==='skill'&&scene==='escape-grapple'&&['athletics','acrobatics'].includes(id)&&
@@ -60,7 +60,7 @@
   const flies=!!actor.cloakOfFlies&&actor.hp>0&&!actor.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
   const intimidating=kind==='skill'&&id==='intimidation',E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
   return {advantage:advantage===true||E?.statusFlag(actor,'allD20Advantage')||kind!=='save'&&E?.checkAdvantage(actor,testedAbility)||kind==='save'&&(E?.saveAdvantage(actor,id)||preventsPoisoned&&E?.statusFlag(actor,'poisonSaveAdvantage'))||kind==='save'&&['str','con'].includes(id)&&!!actor.shellDefense||kind==='skill'&&id==='acrobatics'&&bladesongActive(actor)||flies&&intimidating||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
-   disadvantage:disadvantage===true||kind==='save'&&E?.saveDisadvantage(actor,id)||kind!=='save'&&E?.statusFlag(actor,'checkDisadvantage')||kind!=='save'&&fearSourceVisible&&E?.fearOwners(actor).length>0||kind==='save'&&id==='dex'&&!!actor.shellDefense||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
+   disadvantage:disadvantage===true||kind==='skill'&&E?.skillDisadvantage(actor,id,subjectId)||kind==='save'&&E?.saveDisadvantage(actor,id)||kind!=='save'&&E?.statusFlag(actor,'checkDisadvantage')||kind!=='save'&&fearSourceVisible&&E?.fearOwners(actor).length>0||kind==='save'&&id==='dex'&&!!actor.shellDefense||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
     ||visualLight==='dim'&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||kind!=='save'&&hex?.ability===testedAbility||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){

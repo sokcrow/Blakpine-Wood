@@ -29,8 +29,8 @@
  function mayHeal(actor){if(actor.spellEffects?.some(e=>e.kind==='no-healing'))return false;return !(actor.abolethDisease?.active&&!actor.creatureEnvironment?.underwater)&&!get(actor,'swarm')&&!actor.creatureTraitState?.dead;}
  function acceptsSpell(actor,level,accept=false){const t=get(actor,'limited-magic-immunity');return !t||level>t.rule.spellLevel||accept===true;}
  function magicAttack(actor){return ['magic-weapons','angelic-weapons','hellish-weapons'].some(id=>get(actor,id));}
- function saveFlags(actor,{magical=false,sunlight=false}={}){return {advantage:magical&&!!(get(actor,'magic-resistance')||get(actor,'limited-magic-immunity')),disadvantage:sunlight&&!!get(actor,'sunlight-weakness')};}
- function saveDamage(actor,{ability,halfOnSuccess,success}){return get(actor,'evasion')&&ability==='dex'&&halfOnSuccess?(success?0:.5):success?(halfOnSuccess ? .5 : 0):1;}
+ function saveFlags(actor,{magical=false,sunlight=false}={}){return {advantage:magical&&!!(get(actor,'magic-resistance')||get(actor,'limited-magic-immunity')||Object.values(actor?.warlockEffects||{}).some(e=>e.magicalSaveAdvantage)),disadvantage:sunlight&&!!get(actor,'sunlight-weakness')};}
+ function saveDamage(actor,{ability,halfOnSuccess,success,magical=false}){if(magical&&success&&halfOnSuccess&&Object.values(actor?.warlockEffects||{}).some(e=>e.magicalSaveNoHalfDamage))return 0;return get(actor,'evasion')&&ability==='dex'&&halfOnSuccess?(success?0:.5):success?(halfOnSuccess ? .5 : 0):1;}
  function attackFlags(actor,target,{melee=false,allyWithin5ft=false,sunlight=false}={}){return {advantage:!!(get(actor,'pack-tactics')&&allyWithin5ft||get(actor,'blood-frenzy')&&melee&&target.hp<target.maxHp),disadvantage:sunlight&&!!(get(actor,'sunlight-sensitivity')||get(actor,'sunlight-weakness'))};}
  function absorption(actor,type){return entries(actor).some(t=>t.id.endsWith('-absorption')&&t.rule.type===type);}
  function afterDamage(actor,before,{amount,types=[],critical=false,holyWater=false},roll){

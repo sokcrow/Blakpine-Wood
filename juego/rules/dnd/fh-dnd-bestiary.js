@@ -80,7 +80,7 @@
   return (known?known.ability==='finesse':equipped.finesse===true)?R.proficiency(target.level):0;
  }
  function seesInvisible(actor,feet){
-  const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;if(E?.statusFlag(actor,'seeInvisible'))return true;
+  const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;if(E?.statusFlag(actor,'seeInvisible')||Number.isFinite(feet)&&E?.truesightFt(actor)>0&&feet<=E.truesightFt(actor))return true;
   if(B.hasStyle(actor,'blind-fighting')&&Number.isFinite(feet)&&feet<=10+1e-8)return true;
   const senses=D.monsters[actor?.bestiaryId]?.senses;
   return Number.isFinite(feet)&&['blindsight','truesight'].some(key=>{
@@ -566,7 +566,7 @@
    }
    const activeActor=actorAt(next,id),curse=activeActor.warlockEffects?.['bestow-curse'];
    if(activeActor.hp>0)spellEffects?.refreshTurnTemporaryHp(activeActor);
-   const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;result.events.push(...(spellActions?.tickStatusDamage(next,id,'start',random)||[]));
+   const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;spellActions?.applyTurnCommands(next,id);result.events.push(...(spellActions?.tickStatusDamage(next,id,'start',random)||[]));
    if(!canAct(next.player))delete next.player.cloakOfFlies;
    if(id!=='player'&&next.player.cloakOfFlies&&activeActor.hp>0&&activeActor.mapParticipant&&fliesInRange?.(id,next)===true){
     const poison=Math.max(0,R.modifier(next.player.abilities.cha));
