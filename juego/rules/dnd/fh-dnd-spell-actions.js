@@ -539,7 +539,7 @@
    ...Object.fromEntries(['visualDisadvantage','allDamageImmunity','poisonSaveAdvantage','maximizeHealing','deathSaveAdvantage','speedZero','endOnDamage','saveOnDamage','revealed','tracked','seeInvisible','mindProtected','truthProtected','feignedDeath','endOnSourceDamage','allD20Advantage','attacksAgainstDisadvantage','cannotBeSurprised','ignoreStoneTerrain','preventDeath','rangedAttacksAgainstDisadvantage','attackDisadvantage','checkDisadvantage','attacksAgainstAdvantage','damageOnFailedRepeat','cannotAttack','cannotCast','weaponAttackAdvantage','preventMaxHpReduction','diseaseImmune','zoneBound','ignoreOpportunityAttacks','duelDisadvantage'].filter(key=>rule[key]===true).map(key=>[key,true])),
    ...(rule.conditions?{conditions:[...conditions],hadConditions:conditions.filter(c=>a.conditions?.includes(c))}:condition?{condition,hadCondition:a.conditions?.includes(condition)===true}:{})};
   const t=state.creatureTurns,expiryActor=rule.turnExpiryTarget?targetId:owner,at=t?.order.indexOf(expiryActor);
-  if(rule.turnExpiry&&t&&at>=0)e.turnExpiry={phase:rule.turnExpiry,round:t.round+(at<t.at||at===t.at&&rule.turnExpiry==='start'?1:0),...(rule.turnExpiryTarget?{actorId:targetId}:{})};
+  if(rule.turnExpiry&&t&&at>=0)e.turnExpiry={phase:rule.turnExpiry,round:t.round+(at<=t.at?1:0),...(rule.turnExpiryTarget?{actorId:targetId}:{})};
   if(conditions.length){a.conditions=[...new Set([...(a.conditions||[]),...conditions])];if(!B.dodgeEligible(a))delete a.dodging;}
   if(rule.abilityOverrides)E.applyAbilityOverrides(a,e,rule.abilityOverrides);
   (a.warlockEffects||(a.warlockEffects={}))[spell.id]=e;
