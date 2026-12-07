@@ -136,11 +136,11 @@
    function showExtra(){
     const g=selectGrant(),mode=M.initiate(g)?M.initiateMethods(state.player,g).find(m=>m.id===casting.value):null;
     const wantTargets=metaPick.value==='twinned'||['careful','heightened'].includes(metaPick.value)&&!!D.spells[g?.id]?.area_of_effect;
-    const p=castProfile(),visible=wantTargets||!p?.area&&!p?.projectiles.individual&&p?.targeting.max>1;
+    const p=castProfile(),selectArea=p?.targeting.selectInArea===true,visible=wantTargets||selectArea||!p?.area&&!p?.projectiles.individual&&p?.targeting.max>1;
     extraLegend.textContent=metaPick.value==='twinned'?'Elige exactamente otro blanco válido':wantTargets?'Añade blancos en el área (el DM confirma cuáles)':
      g?.id==='pass-without-trace'?'Añadir compañeros a Pasar sin rastro':ST.additionalTargets;
     extraVeil.hidden=!visible;extraVeil.style.display=visible?'':'none';refreshTargets();
-    for(const {opt,label}of additional){label.hidden=opt.value===targets.value;label.style.display=label.hidden?'none':'';if(!visible||label.hidden)opt.checked=false;
+    for(const {opt,label}of additional){label.hidden=!selectArea&&opt.value===targets.value;label.style.display=label.hidden?'none':'';if(!visible||label.hidden)opt.checked=false;
      if(spellWorld&&p&&!p.area&&opt.value!==targets.value){try{root.FHDndSpellSpatial.resolve(read(),{spellId:g.id,actorId:'player',slotLevel:p.slotLevel,metamagic:metaPick.value||null,targets:[targets.value,opt.value]},spellWorld,M.spellReach(state.player,g.id,metaPick.value||null));opt.disabled=false;}catch{opt.disabled=true;opt.checked=false;}}
     }
     updateProfile();
@@ -187,6 +187,7 @@
     const focus=focusBox.checked?M.artisanFocus(s.player,picked):null,spellTarget=targets.value,
      veil=['invisibility','longstrider'].includes(spellId),trace=spellId==='pass-without-trace',ids=groups?groups.map(g=>g.targetId):spatial&&spellWorld?root.FHDndSpellSpatial.resolve(s,{actorId:'player',spellId,spatial},spellWorld,M.spellReach(s.player,spellId,metamagic)).targets:[spellTarget,...(!extraVeil.hidden?additional.filter(x=>x.opt.checked).map(x=>x.opt.value):[])];
     if((veil||trace)&&ids.some(id=>spellAttackContext?.(spellId,id,true,metamagic)===null)){notice(veil?(metamagic==='distant'?'Todos los blancos deben estar a 30 ft o menos.':'Debes tocar a todos los blancos.'):'Los compañeros deben estar a 30 ft o menos.');return;}
+    if(profile?.targeting.selectInArea&&spatial&&spellWorld){const chosen=additional.filter(x=>x.opt.checked).map(x=>x.opt.value);if(chosen.length>profile.targeting.max||chosen.some(id=>!ids.includes(id))){notice(ST.blocked);return;}if(chosen.length)ids.splice(0,ids.length,...chosen);else if(ids.length>profile.targeting.max){notice(ST.targetLimit(profile.targeting.max));return;}}
     const mapAttacks={};let metamagicTargets=[];
     if(metamagic==='twinned'||groups){
      if(metamagic==='twinned'&&ids.length!==2){notice('Elige dos criaturas distintas.');return;}

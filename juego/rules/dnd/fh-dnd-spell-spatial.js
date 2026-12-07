@@ -35,6 +35,7 @@
     const cover=world.cover?.(field.origin,at,id)??'none';if(cover==='full')continue;
     targets.push(id);contexts[id]={id,distance:G.distance(source,world.point(at))/ft,cover};
    }
+   if(profile.targeting.selectInArea&&request.targets!==undefined){const chosen=request.targets;if(!Array.isArray(chosen)||chosen.length>profile.targeting.max||new Set(chosen).size!==chosen.length||chosen.some(id=>!targets.includes(id)))fail();return {targets:[...chosen],contexts:Object.fromEntries(chosen.map(id=>[id,contexts[id]])),area:field.spec};}
    return {targets,contexts,area:field.spec};
   }
   const targets=request.targets;if(!Array.isArray(targets)||!targets.length||targets.length>profile.targeting.max||new Set(targets).size!==targets.length)fail();

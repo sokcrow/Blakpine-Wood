@@ -102,12 +102,13 @@
  function consumeStatusFlag(actor,flag){const id=Object.keys(actor?.warlockEffects||{}).find(key=>actor.warlockEffects[key][flag]===true);return id!==undefined&&removeStatus(actor,id);}
  const jumpMultiplier=actor=>Math.max(1,...Object.values(actor?.warlockEffects||{}).map(e=>e.jumpMultiplier||1),actor?.warlockEffects?.jump?3:1);
  const speedPenalty=a=>Math.max(0,...entries(a).filter(e=>e.kind==='speed-reduction').map(e=>e.amount));
- function push(state,id,origin,feet,world){
+ function push(state,id,origin,feet,world,{toward=false,stopWithinFt=0}={}){
   const from=id==='player'?world.playerPosition():state.actors[id]?.mapParticipant?.position;
   if(!from||!origin||origin.floor!==from.floor||typeof world.canMove!=='function')return null;
   const dx=from.x-origin.x,dz=from.z-origin.z,d=Math.hypot(dx,dz);if(d<1e-7)return null;
-  for(let distance=feet;distance>=.5;distance-=.5){
-   const to={...from,x:from.x+dx/d*distance*.3048,z:from.z+dz/d*distance*.3048};
+  const limit=toward?Math.min(feet,Math.max(0,d/.3048-stopWithinFt)):feet,sign=toward?-1:1;
+  for(let distance=limit;distance>=.000001;distance-=.5){
+   const to={...from,x:from.x+sign*dx/d*distance*.3048,z:from.z+sign*dz/d*distance*.3048};
    if(world.canMove(from,to,id,state)!==true)continue;
    if(id!=='player')state.actors[id].mapParticipant.position=to;
    return {id,from:{...from},to,feet:distance};
