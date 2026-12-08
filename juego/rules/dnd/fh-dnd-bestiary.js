@@ -681,6 +681,7 @@
   const eligible=sanctuaryCandidates?.(next,request)||[],redirect=B.sanctuaryTarget(actor,request.targetId,{targetAt:id=>id==='player'?next.player:next.actors[id],candidates:eligible.map(x=>x.id),choose:chooseSanctuary,random}),sanctuaryBlocked=redirect===null;
   if(redirect!==null&&redirect!==request.targetId){request={...request,targetId:redirect,context:eligible.find(x=>x.id===redirect).context};target=request.targetId==='player'?next.player:next.actors[request.targetId];}
   const flags=T.attackFlags(actor,target,{melee:kind==='melee'||request.context?.melee===true,allyWithin5ft:request.context?.allyWithin5ft===true,sunlight:request.context?.sunlight===true});
+  if(request.context?.beastBondAdvantage===true&&actor.creatureType==='beast'&&actor.warlockEffects?.['beast-bond'])flags.advantage=true;
   if(melee){
    const id=({dagger:'dagger',javelin:'javelin',shortsword:'shortsword',spear:'spear',trident:'trident'})[String(action.name).toLowerCase()];
    const swims=(parseInt(D.monsters[actor.bestiaryId]?.speed?.swim)||0)>0;

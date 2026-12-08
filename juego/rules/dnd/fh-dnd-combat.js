@@ -525,7 +525,8 @@
  function longRestVitals(target){
   if(!sheet.valid(target)||target.classId==='unassigned'||target.hp===0)throw Error('DND_REST_UNAVAILABLE');
   const dice=target.hitDice,count=Math.max(1,Math.floor(dice.total/2));
-  return {...target,temporaryHp:0,hp:traits?.mayHeal(target)===false?target.hp:target.maxHp,
+  const next=JSON.parse(JSON.stringify(target));delete next.divinationUses;effects?.removeStatus(next,'contact-other-plane');
+  return {...next,temporaryHp:0,hp:traits?.mayHeal(next)===false?next.hp:next.maxHp,
    hitDice:{...dice,available:Math.min(dice.total,dice.available+count)}};
  }
  function mitigateDamage(target,raw,type,{magical=false,silvered=false,adamantine=false,spell=false,attack=false,good=false,ignoreResistance=false,trap=false,allResistance=false}={}){

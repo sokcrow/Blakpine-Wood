@@ -1216,6 +1216,7 @@
    const playerTarget=targetId==='player',blindSense=playerTarget&&!dmUnseen&&combat.hasStyle(state.player,'blind-fighting')&&distanceFt<=10+1e-8,
     visible=playerTarget&&!dmUnseen&&(borrowedSight(actorId)??(blindSense||!state.player.conditions?.includes('blinded')&&!combat.invisible(actor)&&teleportWorld.canSee(to,from)===true));
    return {melee:!action.ranged,distanceFt,targetSeesAttacker:visible,unseenAttacker:playerTarget&&!visible,
+    beastBondAdvantage:globalThis.FHDndSpellActions?.beastBondAdvantage(state,actorId,targetId,readMinute(),zoneWorld)===true,
     fearSourceVisible:!!(actor.dragonFear||actor.martialFear||globalThis.FHDndSpellEffects?.fearedSource(actor,'player'))&&canSeeFearSource(actor),
     gloryNearTarget:!playerTarget&&player().floor===to.floor&&participants.distance(player(),to)<=10+1e-8,
      gloryTargetVisible:!playerTarget&&!state.player.conditions?.includes('blinded')&&!combat.invisible(state.actors[targetId])&&teleportWorld.canSee(player(),to)===true,
@@ -2513,12 +2514,51 @@
       chosen.push(unit);pick();return null;
      },{title:ST.summonPosition(chosen.length+1,plan.count,labels[species[chosen.length]]||species[chosen.length]),prompt:ST.summonFree,cancelLabel:ST.summonCancel,quickDistances:[5,10,20]});};pick();return null;
     }
+    if(['message','consult'].includes(D.spells[g.id]?.scene_cast)){
+     const def=D.spells[g.id],rule=def.consult||def.message,isConsult=!!def.consult;
+     if(def.automatic_long_cast&&(state.creatureTurns||!view.confirm(ST.longCastComplete(def.automatic_long_cast))))return;
+     const request={id:sessionId+':scene-query:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:mode.level,innate:mode.innate,ritual:mode.ritual===true,metamagic,now:readMinute(),targetId:target.value,targetConfirmed:true,castingCompleted:!!def.automatic_long_cast,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}};
+     if(isConsult){
+      request.questions=[];
+      if(rule.kind==='nature'){
+       const raw=view.prompt(ST.consultNaturePlace,'1');if(raw===null)return;request.environment=({1:'outdoors',2:'underground',3:'constructed'})[raw];if(!request.environment)return ST.consultInvalid;
+       const topics=view.prompt(ST.consultNatureTopics,'1,2,3');if(topics===null)return;
+       request.questions=topics.split(',').map(x=>ST.natureTopics[Number(x.trim())-1]?.id);if(request.questions.length!==3||request.questions.some(x=>!x)||new Set(request.questions).size!==3)return ST.consultInvalid;
+      }else{
+       for(let i=0;i<rule.count;i++){const q=view.prompt(ST.consultQuestion(rule.kind,i+1,rule.count),'');if(q===null)return;if(!q.trim())break;request.questions.push(q);}
+       if(!request.questions.length)return;
+       if(rule.kind==='legend')request.legendary=view.confirm(ST.consultLegendary);
+      }
+     }else{
+      if(!target.value||target.value==='player')return ST.communicationInvalid;
+      request.message=view.prompt(ST.messagePrompt(rule.maxWords),'');if(request.message===null||!request.message.trim())return;
+      if(rule.familiar){request.familiar=view.confirm(ST.locateFamiliar);if(!request.familiar)return;request.samePlane=view.confirm(ST.samePlane);}
+      if(rule.barriers){const to=coords(target.value),from=player();if(!to)return ST.communicationInvalid;if(zoneWorld.canAffect(from,to)!==true){request.familiar=view.confirm(ST.locateFamiliar);if(!request.familiar)return;request.knownBeyond=view.confirm(ST.messageBeyond);if(!request.knownBeyond)return;if(!zoneWorld.senseBarriers)request.clearMessagePath=view.confirm(ST.messageClearPath);}}
+     }
+     let n=M.castSceneMagic(state,request,{world:zoneWorld,random,dm:true}),scene=n.lastSpell.scene;
+     if(n.lastSpell.delayed){commitCreature(n);sceneTiming(n);return delayText(n.lastSpell.delayed);}
+     if(scene.kind==='message'&&scene.delivered){
+      const reply=view.prompt(ST.messageReply(rule.maxWords),'');if(reply?.trim()&&(!rule.maxWords||reply.trim().split(/\s+/).length<=rule.maxWords))n=M.answerScene(n,{revision:n.revision,actionId:n.lastSpell.id,answers:[reply]});else n=M.answerScene(n,{revision:n.revision,actionId:n.lastSpell.id,answers:[]});
+     }else if(scene.kind==='consult'&&!scene.answered){
+      const answers=[];for(let i=0;i<scene.questions.length;i++){
+       const q=rule.kind==='nature'?ST.natureTopics.find(x=>x.id===scene.questions[i])?.label:scene.questions[i];
+       const raw=view.prompt(ST.consultAnswer(rule.kind,q,scene.unreliable,scene.radiusFt),'');if(raw===null||!raw.trim())break;
+       const value=rule.kind==='omen'?ST.omenIds[Number(raw)-1]:raw.trim();if(!value||rule.kind==='word'&&value.split(/\s+/).length!==1)break;answers.push(value);
+      }
+      if(answers.length===scene.questions.length)n=M.answerScene(n,{revision:n.revision,actionId:n.lastSpell.id,answers});
+     }
+     commitCreature(n);sceneTiming(n);scene=n.lastSpell.scene;
+     if(scene.kind==='message')return scene.delivered?(scene.reply?name(scene.targetId)+': '+scene.reply:ST.communicationSent):ST.messageLost;
+     if(scene.failed)return ST.consultFailure(scene.damage);
+     return scene.answers?.length?scene.answers.map(a=>ST.omenLabels[a]||a).join(' · '):ST.consultNoAnswer;
+    }
     if(['survey','connection'].includes(D.spells[g.id]?.scene_cast)){
      const def=D.spells[g.id],rule=def.connection,ids=rule?.mode==='group'?Array.from(target.options).filter(o=>o.selected&&o.value).map(o=>o.value):[target.value];
-     const familiar=def.survey?.kind==='locate'?view.confirm(ST.locateFamiliar):false;if(def.survey?.kind==='locate'&&!familiar)return;
+     const needsFamiliar=def.survey?.kind==='locate'||rule?.familiar, familiar=needsFamiliar?view.confirm(ST.locateFamiliar):false;if(needsFamiliar&&!familiar)return;
+     const samePlane=!rule?.unlimited||view.confirm(ST.samePlane);if(!samePlane)return;
      const willingTargets=rule?.willing||rule?.telepathy?ids.filter(id=>id==='player'||view.confirm(ST.connectionWilling(name(id)))):[];
      if(def.automatic_long_cast&&!view.confirm(ST.longCastComplete(def.automatic_long_cast)))return;
-     const n=M.castSceneMagic(state,{id:sessionId+':scene-link:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:mode?.level??def.level,innate:mode?.innate===true,ritual:mode?.ritual===true,metamagic,now:readMinute(),targetId:target.value,connectionTargets:ids,willingTargets,familiar,castingCompleted:!!def.automatic_long_cast,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}},{world:zoneWorld,random,dm:true});
+     const n=M.castSceneMagic(state,{id:sessionId+':scene-link:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:mode?.level??def.level,innate:mode?.innate===true,ritual:mode?.ritual===true,metamagic,now:readMinute(),targetId:target.value,connectionTargets:ids,willingTargets,familiar,samePlane,castingCompleted:!!def.automatic_long_cast,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}},{world:zoneWorld,random,dm:true});
      commitCreature(n);sceneTiming(n);if(n.lastSpell.delayed)return delayText(n.lastSpell.delayed);
      return n.lastSpell.scene?.rows?surveyText(n.lastSpell.scene.rows):def.survey?surveyText(M.sceneSurvey(state,{now:readMinute()},zoneWorld)):ST.connectionActive;
     }
@@ -2579,7 +2619,7 @@
    const survey=button(ST.surveyAction,()=>surveyText(M.sceneSurvey(state,{now:readMinute()},zoneWorld)));
    const linkHeal=button(ST.vitalityHeal,()=>{const n=M.connectionAction(state,{spellId:'aura-of-vitality',targetId:target.value,now:readMinute(),revision:state.revision},{world:zoneWorld,random});commitCreature(n);if(!n.creatureTurns)time?.action();return ST.vitalityResult(name(n.lastConnection.targetId),n.lastConnection.healing);});
    const linkSense=button(ST.beastSense,()=>{const e=M.connectionActive(state,'player','beast-sense',readMinute()),n=M.connectionAction(state,{spellId:'beast-sense',enable:!e?.borrowing,now:readMinute(),revision:state.revision},{world:zoneWorld,random});commitCreature(n);if(!n.creatureTurns&&n.lastConnection.borrowing)time?.action();return n.lastConnection.borrowing?ST.beastSenseOn:ST.beastSenseOff;});
-   const communicate=button(ST.communicationAction,()=>{const id=target.value;if(!mapActor(id))return ST.communicationInvalid;const now=readMinute(),to=coords(id),from=player(),telepathy=M.communication(state,{speakerId:'player',listenerId:id,mode:'telepathy',now,samePlane:true}),heard=!!to&&(zoneWorld.canHear?.(from,to)??(participants.distance(from,to)<=30&&zoneWorld.canAffect(from,to)));const language=view.prompt(ST.communicationLanguage,'common');if(language===null)return;const outgoing=telepathy||M.communication(state,{speakerId:'player',listenerId:id,language,mode:'speech',now,heard}),incoming=telepathy||M.communication(state,{speakerId:id,listenerId:'player',language,mode:'speech',now,heard});if(!incoming&&!outgoing)return ST.communicationInvalid;const msg=outgoing?view.prompt(ST.communicationSay,''):'';if(msg===null)return;const reply=incoming?view.prompt(ST.communicationReply,''):'';if(reply===null)return;return incoming?name(id)+': '+reply:ST.communicationSent;});
+   const communicate=button(ST.communicationAction,()=>{const id=target.value;if(!state.actors[id]?.hp)return ST.communicationInvalid;const now=readMinute(),to=coords(id),from=player(),telepathy=M.communication(state,{speakerId:'player',listenerId:id,mode:'telepathy',now,samePlane:true,world:zoneWorld}),heard=!!to&&(zoneWorld.canHear?.(from,to)??(participants.distance(from,to)<=30&&zoneWorld.canAffect(from,to)));const language=telepathy?'':view.prompt(ST.communicationLanguage,'common');if(language===null)return;const outgoing=telepathy||M.communication(state,{speakerId:'player',listenerId:id,language,mode:'speech',now,heard}),incoming=telepathy||M.communication(state,{speakerId:id,listenerId:'player',language,mode:'speech',now,heard});if(!incoming&&!outgoing)return ST.communicationInvalid;const msg=outgoing?view.prompt(ST.communicationSay,''):'';if(msg===null)return;const reply=incoming?view.prompt(ST.communicationReply,''):'';if(reply===null)return;return incoming?name(id)+': '+reply:ST.communicationSent;});
    const aura=flag=>{
     const p=player();
     const context=e=>{
@@ -2736,7 +2776,7 @@
    return {update(){
     const bal=capacities.balances(state.player);
     syncMapSelect(prep,grants.map(g=>({id:g.origin+'|'+g.id,label:(names[g.id]||g.id)+' · '+(g.pactRequired?(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1 y espacio de Pacto':g.perTarget?'1 por blanco':M.sceneResource(g.id,g.origin)?(g.origin==='class'?ST.controlClass:ST.controlSpell):g.uses==null?'a voluntad':(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1')})),'Elige un conjuro');
-    const chosen=selected(),controlModes=M.controlCastModes(state.player,chosen,state);controlMethod.parentElement.hidden=!chosen||!M.sceneResource(chosen.id,chosen.origin);sceneCost.parentElement.hidden=!chosen||!D.spells[chosen.id]?.materialGp||!['light','survey','summon'].includes(D.spells[chosen.id]?.scene_cast);syncMapSelect(controlMethod,controlModes.map(m=>({id:m.id,label:m.ritual?ST.sceneRitual:m.id==='cantrip'||m.id==='will'?ST.sceneAtWill:m.innate?ST.controlFree:ST.controlSlot(m.level,m.remaining)})),ST.noControlResource);if(!controlMethod.value&&controlMethod.options.length>1)controlMethod.selectedIndex=1;
+    const chosen=selected(),controlModes=M.controlCastModes(state.player,chosen,state);controlMethod.parentElement.hidden=!chosen||!M.sceneResource(chosen.id,chosen.origin);sceneCost.parentElement.hidden=!chosen||!D.spells[chosen.id]?.materialGp||!['light','survey','summon','message','consult','connection'].includes(D.spells[chosen.id]?.scene_cast);syncMapSelect(controlMethod,controlModes.map(m=>({id:m.id,label:m.ritual?ST.sceneRitual:m.id==='cantrip'||m.id==='will'?ST.sceneAtWill:m.innate?ST.controlFree:ST.controlSlot(m.level,m.remaining)})),ST.noControlResource);if(!controlMethod.value&&controlMethod.options.length>1)controlMethod.selectedIndex=1;
     const namesMeta=globalThis.FH_DND_FEAT_TEXT?.metamagics||{};
     const options=chosen?.origin==='feat:drow-high-magic'||chosen&&M.sceneResource(chosen.id,chosen.origin)?M.metamagicOptions(state.player,chosen.id).filter(o=>['extended','distant','subtle','quickened'].includes(o.id)):[];
     syncMapSelect(metaSelect,options.map(o=>({id:o.id,label:(namesMeta[o.id]||o.id)+' · '+o.cost+' pts'})),'Sin metamagia');
@@ -2747,7 +2787,7 @@
     }
     const props=(state.sceneMagic||[]).filter(e=>e.targetId==='prop'&&(e.expires==null||e.expires>readMinute())).map(e=>'prop:'+e.id);
     const tp=D.spells[selected()?.id]?.teleport,wasMultiple=target.multiple;target.multiple=tp?.mode==='group'||D.spells[selected()?.id]?.connection?.mode==='group';if(wasMultiple!==target.multiple){target.dataset.options='';target.size=target.multiple?(D.spells[selected()?.id]?.connection?.count||5):1;}
-    syncMapSelect(target,[{id:'player',label:name('player')},...[...mapIds(),...(tp||D.spells[selected()?.id]?.connection?[]:props)].map(id=>({id,label:name(id)}))],selected()?.id==='daylight'?ST.daylightPoint:tp?.mode==='passenger'?ST.teleportSolo:'Elige un blanco');
+    const selectedDef=D.spells[selected()?.id],remote=selectedDef?.connection?.unlimited||selectedDef?.message&&!selectedDef.message.distance;syncMapSelect(target,[{id:'player',label:name('player')},...[...(remote?Object.keys(state.actors).filter(id=>state.actors[id].hp>0):mapIds()),...(tp||selectedDef?.connection||selectedDef?.message?[]:props)].map(id=>({id,label:state.actors[id]&&!mapActor(id)?creatureLabel(state.actors[id]):name(id)}))],selected()?.id==='daylight'?ST.daylightPoint:tp?.mode==='passenger'?ST.teleportSolo:'Elige un blanco');
     farStep.hidden=!(state.player.spellcasting?.concentration?.spellId==='xge-paso-lejano'&&state.player.spellcasting.concentration.expires>readMinute());
     const effects=sources();const dispel=selected()?.id==='dispel-magic';
     syncMapSelect(magicTarget,dispel?effects.filter(e=>Number.isInteger(e.level)).map(e=>({id:e.id,label:(names[e.name]||e.name)+' · '+name(e.targetId)})):[],'Sin efecto concreto: elige a la criatura');
@@ -2770,7 +2810,7 @@
     moveImage.hidden=!M.invocationIllusion(state.player,'silent-image',readMinute());
     illusion.hidden=moveImage.hidden&&!M.invocationIllusion(state.player,'disguise-self',readMinute());
     talk.hidden=!(state.player.invocationEffects?.['speak-with-animals']?.expires>readMinute());
-    survey.hidden=!(D.spells[c?.spellId]?.survey&&c.expires>readMinute());linkHeal.hidden=!M.connectionActive(state,'player','aura-of-vitality',readMinute());const beastLink=M.connectionActive(state,'player','beast-sense',readMinute());linkSense.hidden=!beastLink;linkSense.textContent=beastLink?.borrowing?ST.beastSenseStop:ST.beastSense;communicate.hidden=!['comprehend-languages','tongues','telepathic-bond'].some(id=>M.connectionActive(state,'player',id,readMinute()))&&!M.connectionActive(state,target.value,'tongues',readMinute());
+    survey.hidden=!(D.spells[c?.spellId]?.survey&&c.expires>readMinute());linkHeal.hidden=!M.connectionActive(state,'player','aura-of-vitality',readMinute());const beastLink=M.connectionActive(state,'player','beast-sense',readMinute());linkSense.hidden=!beastLink;linkSense.textContent=beastLink?.borrowing?ST.beastSenseStop:ST.beastSense;communicate.hidden=!['comprehend-languages','tongues','telepathic-bond','telepathy','beast-bond'].some(id=>M.connectionActive(state,'player',id,readMinute()))&&!M.connectionActive(state,target.value,'tongues',readMinute());
     question.hidden=!mapActor(target.value)?.warlockEffects?.['speak-with-dead'];
     alter.hidden=!state.player.warlockEffects?.['alter-self'];
     seeEye.hidden=moveEye.hidden=!state.player.warlockEffects?.['arcane-eye'];
