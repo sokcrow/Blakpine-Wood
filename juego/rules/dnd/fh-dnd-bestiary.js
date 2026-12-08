@@ -190,7 +190,7 @@
  }
  function opportunityWeapon(actor){
   const weapon=actor.attacks?.find(w=>w.id===actor.activeAttackId);
-  if(!weapon)return null;
+  if(!weapon||weapon.spellAttack||weapon.spellGenerated&&actor.warlockEffects?.[weapon.spellGenerated]?.dormant)return null;
   const meleeThrown=['dagger','handaxe','lightHammer','javelin','spear','trident'].includes(weapon.id);
   if(A?.canUse(actor,weapon)===false)return null;
   const reach=meleeThrown?5:!weapon.ranged&&!weapon.longRangeFt&&weapon.rangeFt<=10?weapon.rangeFt:null;
@@ -243,8 +243,9 @@
     }
    }
    const base=critical?(profile.damageCount+(orcFuryUsed?1:0))*profile.damageDie:0;
-   const raw=Math.max(0,rolled.reduce((sum,face)=>sum+face,base+profile.damageBonus+B.hexbladeDamage(mover,reactor,'player')));
-   const packets=[{type:profile.damageType,amount:raw,rolledDice:true}];
+   const weaponExtras=B.weaponSpellDice(reactor,profile),extraRolls=weaponExtras.map(d=>B.rollDamage(d.count,d.sides,0,{random,critical:critical&&d.sign>0})),sizeAt=weaponExtras.findIndex(d=>d.id==='enlarge-reduce'),sizeDamage=sizeAt<0?0:weaponExtras[sizeAt].sign*extraRolls[sizeAt];
+   const raw=Math.max(sizeDamage<0?1:0,sizeDamage+rolled.reduce((sum,face)=>sum+face,base+profile.damageBonus+B.hexbladeDamage(mover,reactor,'player')));
+   const packets=[{type:profile.damageType,amount:raw,rolledDice:true}];for(let i=0;i<weaponExtras.length;i++)if(weaponExtras[i].id!=='enlarge-reduce')packets.push({type:weaponExtras[i].type,amount:extraRolls[i],magical:true,rolledDice:true});
    if(B.hexDamageFrom(mover,reactor,'player'))packets.push({type:'necrotic',amount:B.rollDie(6,random)+(critical?6:0),magical:true});
    const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions,riders=spellActions?.attackRiders(next,'player',mover.mapParticipant?.instanceId??Object.keys(next.actors).find(id=>next.actors[id]===mover),{weapon:true,melee:true,weaponType:profile.damageType,weaponId:profile.id,distanceFt:weapon.reach,critical,now,random});if(riders)packets.push(...riders.packets);
    const result=B.resolveDamage(mover,packets,{sourceActor:reactor,attack:true,magical:profile.magical===true,critical,random});
@@ -629,7 +630,7 @@
   else{
    const ability=S.SKILLS[key]||key;
    if(!S.ABILITIES.includes(ability))throw Error('DND_ALLY_TEST');
-   const effectApi=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;opts.advantage=opts.advantage||effectApi?.statusFlag(actor,'allD20Advantage')===true||effectApi?.checkAdvantage(actor,ability)===true;opts.disadvantage=opts.disadvantage||effectApi?.statusFlag(actor,'checkDisadvantage')===true;
+   const effectApi=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;opts.advantage=opts.advantage||effectApi?.statusFlag(actor,'allD20Advantage')===true||effectApi?.checkAdvantage(actor,ability)===true;opts.disadvantage=opts.disadvantage||effectApi?.statusFlag(actor,'checkDisadvantage')===true||Object.values(actor.warlockEffects||{}).some(e=>e.checkDisadvantageAbilities?.includes(ability));
    const r=fortune(S.rollD20(opts),opts.advantage),skills=D.monsters[actor.bestiaryId]?.proficiencies||{};
    const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
    const bonus=(skills['skill-'+key.replace(/([A-Z])/g,'-$1').toLowerCase()]??S.modifier(actor.abilities[ability]))+(E?.rollModifier(actor,n=>B.rollDie(n,random),'check')||0);
@@ -689,6 +690,7 @@
   // Older saves include the tentacle's delayed disease damage in the attack array.
   // It is not impact damage: do not roll or apply that acid component here.
   if(hit)for(const d of damageParts(actor,action)){if(/^\d+$/.test(d.dice)){const flat=Number(d.dice);if(!Number.isSafeInteger(flat)||flat>100000)throw Error('DND_MONSTER_ACTION_MANUAL');packets.push({type:d.type,amount:flat,magical:d.magical===true});continue;}const x=d.dice.replace(/\s/g,'').match(/^(\d+)d(\d+)([+-]\d+)?$/);if(!x)throw Error('DND_MONSTER_ACTION_MANUAL');packets.push({type:d.type,amount:B.rollDamage(Number(x[1]),Number(x[2]),+(x[3]||0),{random,critical}),rolledDice:true,magical:d.magical===true});}
+  if(hit&&melee&&actor.warlockEffects?.['enlarge-reduce']&&action.weapon_enlarge===true&&packets.length){const e=actor.warlockEffects['enlarge-reduce'];packets[0].amount=Math.max(e.sizeShift<0?1:0,packets[0].amount+e.sizeShift*B.rollDamage(1,4,0,{random,critical:critical&&e.sizeShift>0}));}
   if(hit&&B.curseDamageFrom(target,request.actorId))packets.push({type:'necrotic',amount:B.rollDie(8,random)+(critical?B.rollDie(8,random):0),magical:true});
   let investmentSave=null,venom=null;
   if(hit&&invested){

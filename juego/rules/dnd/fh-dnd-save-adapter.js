@@ -59,9 +59,13 @@
     const catalog=typeof module==='object'&&module.exports?require('./fh-dnd-spell-scaling-data.js'):globalThis.FHDndContent2014;
     for(const [id,e]of Object.entries(old.warlockEffects||{})){
      const spell=catalog.spells[id];
-     if((spell?.aura||spell?.light||['friends','sanctuary','true-strike'].includes(id))&&typeof e.owner==='string'&&typeof e.actionId==='string'&&Number.isFinite(e.expires)&&Number.isSafeInteger(e.level)&&e.level>=spell.level&&e.level<=9&&(e.owner==='player'||Object.hasOwn(next.actors,e.owner)))
+     if((spell?.aura||spell?.light||spell?.weapon_enchantment||id==='enlarge-reduce'||['friends','sanctuary','true-strike'].includes(id))&&typeof e.owner==='string'&&typeof e.actionId==='string'&&Number.isFinite(e.expires)&&Number.isSafeInteger(e.level)&&e.level>=spell.level&&e.level<=9&&(e.owner==='player'||Object.hasOwn(next.actors,e.owner)))
       (next.player.warlockEffects||(next.player.warlockEffects={}))[id]=copy(e);
     }
+    for(const w of old.attacks.filter(w=>w.spellGenerated))if(next.player.warlockEffects?.[w.spellGenerated]?.generatedAttackId===w.id&&!next.player.attacks.some(a=>a.id===w.id))next.player.attacks.push(copy(w));
+    if(next.player.warlockEffects?.['enlarge-reduce'])next.player.size=old.size;
+    if(old.attacks.some(w=>w.spellGenerated&&w.id===old.activeAttackId)&&next.player.attacks.some(w=>w.id===old.activeAttackId))next.player.activeAttackId=old.activeAttackId;
+    if(Array.isArray(old.hands)&&old.hands.some(id=>old.attacks.some(w=>w.spellGenerated&&w.id===id)))next.player.hands=old.hands.map(id=>next.player.attacks.some(w=>w.id===id)?id:null);
     if(Array.isArray(old.spellEffects))next.player.spellEffects=copy(old.spellEffects);
     if(Number.isFinite(old.reactionUntil)&&old.reactionUntil>=0)next.player.reactionUntil=old.reactionUntil;
     for(const [key,feat] of [['fadeAway','fade-away'],['phlegethos','flames-phlegethos'],['bountifulLock','bountiful-luck']]){

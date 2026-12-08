@@ -101,6 +101,8 @@
   if(Number.isFinite(effect.maxHpBoost)&&effect.maxHpBoost>0){actor.maxHp=Math.max(1,actor.maxHp-effect.maxHpBoost);actor.hp=Math.max(0,Math.min(actor.maxHp,actor.hp-effect.maxHpBoost));}
   if(Number.isFinite(effect.maxHpReduction)&&effect.maxHpReduction>0)actor.maxHp+=effect.maxHpReduction;
   if(effect.originalAbilities)for(const [key,value]of Object.entries(effect.originalAbilities))actor.abilities[key]=value;
+  if(effect.sizeShift){if(effect.originalSize===null)delete actor.size;else actor.size=effect.originalSize;}
+  if(effect.generatedAttackId){const attackId=effect.generatedAttackId;actor.attacks=actor.attacks.filter(w=>w.id!==attackId);if(Array.isArray(actor.hands))actor.hands=actor.hands.map(w=>w===attackId?null:w);if(actor.activeAttackId===attackId)actor.activeAttackId=actor.attacks.find(w=>w.id===effect.previousAttackId)?.id??actor.attacks[0]?.id;}
   delete actor.warlockEffects[id];return true;
  }
  function onDamage(actor,amount,save,sourceIds=[]){

@@ -89,7 +89,7 @@
   return a&&(!canFight(s.player)||a.hp<=0||distance(playerPosition,a.mapParticipant.position)>5+1e-8)?drop(s):s;
  }
  function sizeOfPlayer(p){
-  return p.features?.race?.size||(p.speciesId==='halfling'||p.speciesId==='gnome'?'small':'medium');
+  return p.size||p.features?.race?.size||(p.speciesId==='halfling'||p.speciesId==='gnome'?'small':'medium');
  }
  function check(s,id,point,mode='grab'){
   const a=participant(s,id),t=s.creatureTurns;
@@ -102,7 +102,7 @@
    if(t.martialHitTarget!==id||!B.superiority(s.player,'grappling-strike').length||!B.bonusActionAvailable(s,'player'))return false;
   }else if(!E.ownActionAvailable(s,'player'))return false;
   if(mode==='pin')return has(s.player,'grappler')&&s.player.grappleLink?.targetId===id&&!a.pinnedByPlayer&&!a.conditionImmunities?.includes('restrained');
-  const size=String(D.monsters[a.bestiaryId]?.size||'medium').toLowerCase(),pSize=sizes.indexOf(sizeOfPlayer(s.player));
+  const size=String(a.size??D.monsters[a.bestiaryId]?.size??'medium').toLowerCase(),pSize=sizes.indexOf(sizeOfPlayer(s.player));
   return !held(s)&&pSize>=0&&sizes.indexOf(size)>=0&&sizes.indexOf(size)<=pSize+1;
  }
  function attempt(s,{targetId,position,mode='grab',freeHand,opponentSkill,fearSourceVisible=false,chooseLuck,allyFortune,chooseManeuver,random=Math.random}={}){
@@ -114,7 +114,7 @@
   let player=null,opponent=null;
   if(canFight(a)){
    const f=S.testFlags(p,'skill','athletics'),d=B.ownFortune(p,S.rollD20({...f,random}),{advantage:f.advantage,choose:chooseLuck,random,kind:'prueba'}),
-    raw=S.rollD20({random,disadvantage:S.poisoned(a)||!!a.dragonFear&&fearSourceVisible===true}),
+    raw=S.rollD20({...S.testFlags(a,'skill',opponentSkill,{fearSourceVisible}),random}),
     e=allyFortune?.(next,targetId,raw,false,'prueba de aliado')||raw;
    player={...d,total:d.roll+S.bonus(p,'skill','athletics')+(martial?.face||0)};
    const training=D.monsters[a.bestiaryId]?.proficiencies?.['skill-'+opponentSkill];
@@ -142,7 +142,7 @@
    !canSee(from,to)||s.creatureTurns&&!B.bonusActionAvailable(s,'player')||
    (brute?((charge?!B.chargerReady(p,s):!shield(p)||!s.creatureTurns?.playerAttacked)||!['knock','away'].includes(choice)||
     pushFt!==undefined&&!(charge&&B.chargeRun(s)&&pushFt===10||pushFt===5)||
-    !['athletics','acrobatics'].includes(skill)||sizes.indexOf(String(D.monsters[actor.bestiaryId]?.size).toLowerCase())>sizes.indexOf(sizeOfPlayer(p))+1):
+    !['athletics','acrobatics'].includes(skill)||sizes.indexOf(String((actor.size??D.monsters[actor.bestiaryId]?.size)).toLowerCase())>sizes.indexOf(sizeOfPlayer(p))+1):
     (!['int','wis','cha'].includes(k)||!['toward','away'].includes(choice))))fail('DND_SHOVE');
   const n=JSON.parse(JSON.stringify(s)),mover=n.actors[id],t=n.creatureTurns;
   let total=null,opposing=null,success=false;
@@ -152,7 +152,7 @@
    total=roll.roll+S.bonus(p,'skill','athletics');
    if(!canFight(actor))success=true;
    else{
-    const test=S.rollD20({disadvantage:S.poisoned(actor)||!!actor.dragonFear&&canSee(to,from),random});
+    const test=S.rollD20({...S.testFlags(actor,'skill',skill,{fearSourceVisible:canSee(to,from)}),random});
     opposing=test.roll+(D.monsters[actor.bestiaryId]?.proficiencies?.['skill-'+skill]??S.modifier(actor.abilities[S.SKILLS[skill]]));
     success=total>opposing;
    }
@@ -176,7 +176,7 @@
   return {state:n,total,opposing,success,moved,prone,pushed};
  }
  // Montura de partida, no criatura decorativa: la relación guarda el ID real de mapa.
- const creatureSize=a=>sizes.indexOf(String(D.monsters[a?.bestiaryId]?.size||'').toLowerCase());
+ const creatureSize=a=>sizes.indexOf(String(a?.size??D.monsters[a?.bestiaryId]?.size??'').toLowerCase());
  function riderMount(s){
   const link=s.player.mountedOn,a=link&&participant(s,link.id);
   return a?.hp&&['controlled','independent'].includes(link.mode)?{...link,actor:a}:null;

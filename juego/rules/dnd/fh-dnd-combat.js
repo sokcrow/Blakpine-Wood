@@ -75,6 +75,7 @@
    player:JSON.parse(JSON.stringify(chosen)),actors:{}};
  }
  function validState(state){
+  const ws=typeof module==='object'&&module.exports?require('./fh-dnd-weapon-spells.js'):globalThis.FHDndWeaponSpells;if(ws&&!ws.valid(state))return false;
   const zones=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
   if(zones&&!zones.valid(state?.spellZones))return false;
   const weapons=typeof module==='object'&&module.exports?require('./fh-dnd-spell-weapons.js'):globalThis.FHDndSpellWeapons;
@@ -293,7 +294,7 @@
   const D=typeof module==='object'&&module.exports?require('./fh-dnd-content-2014.js'):globalThis.FHDndContent2014,senses=D?.monsters?.[actor?.bestiaryId]?.senses;
   const trueSight=Number.isFinite(sensesDistanceFt)&&sensesDistanceFt<=(effects?.truesightFt(actor)||0)&&effects?.truesightFt(actor)>0;
   const ignoresVisual=blindSense||trueSight||Number.isFinite(sensesDistanceFt)&&['blindsight','truesight'].some(key=>{const range=Number(String(senses?.[key]||'').match(/^(\\d+) ft/)?.[1]);return range>0&&sensesDistanceFt<=range+1e-8;});
-  return {advantage:effects?.targetedAdvantage(actor,target)||effects?.attackAdvantageAbility(actor,ability)||attackKind==='weapon'&&effects?.statusFlag(actor,'weaponAttackAdvantage')||effects?.statusFlag(actor,'allD20Advantage')||effects?.statusFlag(target,'attacksAgainstAdvantage')||effects?.statusFlag(target,'revealed')&&!actor?.conditions?.includes('blinded')&&!target?.attackCannotSee||effects?.has(target,'next-attack-advantage')||target?.conditions?.some(c=>['paralyzed','blinded','stunned','unconscious','petrified'].includes(c))===true||actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||target?.attackMountedAdvantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen&&!effects?.statusFlag(target,'seeInvisible'))&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
+  return {advantage:attackKind==='weapon'&&actor.attacks?.some(w=>w.id===actor.activeAttackId&&w.spellGenerated==='xge-hoja-sombria')&&['dim','darkness'].includes(target?.visualLight)||effects?.targetedAdvantage(actor,target)||effects?.attackAdvantageAbility(actor,ability)||attackKind==='weapon'&&effects?.statusFlag(actor,'weaponAttackAdvantage')||effects?.statusFlag(actor,'allD20Advantage')||effects?.statusFlag(target,'attacksAgainstAdvantage')||effects?.statusFlag(target,'revealed')&&!actor?.conditions?.includes('blinded')&&!target?.attackCannotSee||effects?.has(target,'next-attack-advantage')||target?.conditions?.some(c=>['paralyzed','blinded','stunned','unconscious','petrified'].includes(c))===true||actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||target?.attackMountedAdvantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen&&!effects?.statusFlag(target,'seeInvisible'))&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
    disadvantage:disadvantage===true||effects?.duelDisadvantage(actor,target?.mapParticipant?.instanceId??(target?.classId?'player':null))||effects?.statusFlag(actor,'attackDisadvantage')||ranged&&effects?.statusFlag(target,'rangedAttacksAgainstDisadvantage')||effects?.statusFlag(target,'attacksAgainstDisadvantage')||effects?.wardedAgainst(target,actor)||effects?.statusFlag(target,'visualDisadvantage')&&!ignoresVisual||effects?.attackDisadvantage(actor,attackKind)||effects?.undeadDisadvantage(actor,target)||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense&&!trueSight&&!effects?.statusFlag(actor,'seeInvisible')||actor?.conditions?.includes('blinded')===true&&!blindSense||(actor?.dragonFear||effects?.fearOwners(actor).length)&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!ignoresNearRangePenalty(actor)||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
@@ -365,7 +366,7 @@
  }
  function activeMeleeWeapon(actor){
   const w=actor?.attacks?.find(a=>a.id===actor.activeAttackId);
-  return w&&(!arms||arms.canUse(actor,w))&&w.id!=='unarmed'&&w.natural!==true&&w.ranged!==true&&!w.longRangeFt&&w.rangeFt>0&&w.rangeFt<=10?w:null;
+  return w&&(!arms||arms.canUse(actor,w))&&w.id!=='unarmed'&&!w.spellAttack&&w.natural!==true&&w.ranged!==true&&!w.longRangeFt&&w.rangeFt>0&&w.rangeFt<=10?w:null;
  }
  function canPowerAttack(actor){
   const weapon=activeMeleeWeapon(actor);
@@ -378,7 +379,7 @@
  }
  function canOrcFury(actor,profile){
   const w=actor?.attacks?.find(w=>w.id===profile?.id);
-  return !!w&&w.id!=='unarmed'&&!w.natural&&hasFeat(actor,'orcish-fury')&&
+  return !!w&&!w.spellAttack&&w.id!=='unarmed'&&!w.natural&&hasFeat(actor,'orcish-fury')&&
    !!capacities?.balances(actor).find(x=>x.key==='feat:orcish-fury')?.remaining;
  }
  function canOrcReply(s){
@@ -489,6 +490,7 @@
    damageDie:actor.damageDie,damageCount:actor.damageCount,damageType:actor.damageType};
   throw Error('DND_ACTOR_INVALID');
  }
+ function weaponSpellDice(actor,profile){const W=typeof module==='object'&&module.exports?require('./fh-dnd-weapon-spells.js'):globalThis.FHDndWeaponSpells;return W?.extraDice(actor,profile)||[];}
  function armorClass(target){
   if(sheet.valid(target)||validCombatant(target)||validTrainingTarget(target))return sheet.effectiveArmorClass(target);
   throw Error('DND_TARGET_INVALID');
@@ -852,7 +854,7 @@
   const actor=world.actor,target=world.target,dummy=intent.target.kind==='training_dummy';
   if(effects?.statusFlag(actor,'cannotAttack')||effects?.charmedBy(actor,intent.target.kind==='player'?'player':intent.target.id))throw Error('DND_ACTION_UNAVAILABLE');
   if(isBonusWeaponAttack(intent.attackMode)&&intent.actor.kind!=='player')throw Error('DND_BONUS_ACTION_UNAVAILABLE');
-  const profile=attackProfile(actor,{attackMode:intent.attackMode,state}),ac=armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover);
+  const profile=attackProfile(actor,{attackMode:intent.attackMode,state});if(profile.unavailable||profile.spellAttack&&intent.attackMode)throw Error('DND_ACTION_UNAVAILABLE');const ac=armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover);
   if(!integer(actor.hp,0,100000)||actor.hp===0||actor.shellDefense||target.hp===0)throw Error('DND_ACTION_UNAVAILABLE');
   if(dummy&&!validTrainingTarget(target))throw Error('DND_TARGET_INVALID');
   if(intent.actor.kind==='player'&&!sheet.valid(actor)||
@@ -861,7 +863,7 @@
   const roll=intent.dice.hit;
   const damage=intent.dice.damage,critical=intent.dice.criticalDamage;
   if(!integer(roll,1,20)||!validRolls(damage,profile.damageCount,profile.damageDie))throw Error('DND_DICE_OUT_OF_RANGE');
-  const flags=attackRollFlags(actor,target,{ability:profile.ability,ranged:profile.ranged===true,disadvantage:profile.disadvantage||waterWeapon(actor,profile,target.attackDistance).disadvantage});
+  const flags=attackRollFlags(actor,target,{attackKind:profile.spellAttack?'spell':'weapon',ability:profile.ability,ranged:profile.ranged===true,disadvantage:profile.disadvantage||waterWeapon(actor,profile,target.attackDistance).disadvantage});
   const diceCount=attackRollCount(actor,flags,profile.ability);
   const index=intent.dice.elvenIndex,hitDice=intent.dice.hitRolls,luck=intent.dice.lucky,baseRoll=luck?.original??roll;
   if(luck!==undefined){
@@ -917,9 +919,13 @@
   // El dado de Perforador nunca aumenta la parte base maximizada del crítico.
   const extras=maneuver&&maneuver.id!=='sweeping-attack'?(crit?[maneuver.face,maneuver.criticalFace]:[maneuver.face]):feint&&hit?[feint.face]:prep&&hit?[prep.face]:[];
   if(flourish)extras.push(flourish.face,...(crit?[flourish.sides]:[]));
-  const raw=hit?Math.floor(Math.max(0,[...base,...rolled,...extras].reduce((n,x)=>n+x,profile.damageBonus+hexbladeDamage(target,actor,actorKey)))*(effects?.weaponDamageFraction(actor,profile.ability)??1)):0;
+  const spellExtras=weaponSpellDice(actor,profile),spellFaces=intent.dice.weaponSpells;
+  if(hit&&spellExtras.length?(!Array.isArray(spellFaces)||spellFaces.length!==spellExtras.length||spellExtras.some((d,i)=>!validRolls(spellFaces[i],d.count,d.sides))):spellFaces!==undefined)throw Error('DND_DICE_OUT_OF_RANGE');
+  const sizeIndex=spellExtras.findIndex(d=>d.id==='enlarge-reduce'),sizeRule=spellExtras[sizeIndex],sizeDamage=hit&&sizeRule?sizeRule.sign*(spellFaces[sizeIndex].reduce((n,v)=>n+v,0)+(crit&&sizeRule.sign>0?sizeRule.count*sizeRule.sides:0)):0;
+  const raw=hit?Math.floor(Math.max(sizeRule?.sign<0?1:0,[...base,...rolled,...extras].reduce((n,x)=>n+x,profile.damageBonus+hexbladeDamage(target,actor,actorKey)+sizeDamage))*(effects?.weaponDamageFraction(actor,profile.ability)??1)):0;
   let amount=mitigateDamage(target,raw,profile.damageType,{attack:true,magical:profile.magical===true,
    ignoreResistance:profile.damageType==='poison'&&hasFeat(actor,'poisoner')});
+  if(hit)for(let i=0;i<spellExtras.length;i++){const d=spellExtras[i];if(d.id==='enlarge-reduce')continue;amount+=mitigateDamage(target,spellFaces[i].reduce((n,v)=>n+v,0)+(crit?d.count*d.sides:0),d.type,{attack:true,magical:true});}
   const drink=hit&&actor.pactWeaponId===profile.id&&
    (actor.features?.feats?.some(f=>f.invocation==='lifedrinker')||actor.features?.class?.choices?.invocations?.includes('lifedrinker'));
   const necrotic=drink?mitigateDamage(target,Math.max(1,rules.modifier(actor.abilities.cha)),'necrotic',{magical:true,attack:true}):0;
@@ -941,5 +947,5 @@
  }
  return Object.freeze({sanctuaryTarget,sanctuaryAllows,aspectOfMoon,forcedSleep,endForcedSleep,talismanWearer,talismanRoll,saveProtector,awakenChainVenom,endChainVenom,applyChainVenom,investedFamiliar,waterWeapon,submerged,endTomb,expireTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
-  validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,afterStatusDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,reactionAvailable,markReaction,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,defensiveFlourishDie,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
+  weaponSpellDice,validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,attackRollFlags,attackRollCount,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,afterStatusDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,reactionAvailable,markReaction,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,defensiveFlourishDie,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });

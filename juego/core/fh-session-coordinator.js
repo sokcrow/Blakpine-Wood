@@ -195,7 +195,7 @@
          !Number.isSafeInteger(profile.damageCount)||profile.damageCount<1||profile.damageCount>20)
          fail('DND_ACTION_UNAVAILABLE');
         // Con 20 natural los dados base van al máximo; sólo se tira el grupo extra.
-        const flags=rulesAdapter.attackRollFlags?.(world.actor,world.target,{disadvantage:profile.disadvantage===true||rulesAdapter.waterWeapon?.(world.actor,profile,world.target.attackDistance)?.disadvantage===true})||
+        const flags=rulesAdapter.attackRollFlags?.(world.actor,world.target,{ability:profile.ability,ranged:profile.ranged===true,attackKind:profile.spellAttack?'spell':'weapon',disadvantage:profile.disadvantage===true||rulesAdapter.waterWeapon?.(world.actor,profile,world.target.attackDistance)?.disadvantage===true})||
          {advantage:false,disadvantage:profile.disadvantage===true};
         const count=rulesAdapter.attackRollCount?.(world.actor,flags,profile.ability)??(flags.advantage!==flags.disadvantage?2:1);
         const initial=rulesAdapter.rollHitDice?.(count,flags.advantage,roll,operation.chooseElven);
@@ -228,6 +228,7 @@
         }
         if(landed&&rulesAdapter.hexDamageFrom?.(world.target,world.actor,actorKey))dice.hexDamage=roll(6);
         if(landed&&rulesAdapter.curseDamageFrom?.(world.target,actorKey))dice.curseDamage=Array.from({length:critical?2:1},()=>roll(8));
+        const extraDice=landed?rulesAdapter.weaponSpellDice?.(world.actor,profile)||[]:[];if(extraDice.length)dice.weaponSpells=extraDice.map(d=>Array.from({length:d.count},()=>roll(d.sides)));
         const original=critical?dice.criticalDamage:dice.damage;
         if(landed&&action.actor.kind==='player'&&!rulesAdapter.isBonusWeaponAttack?.(action.attackMode)&&action.attackMode!=='orcish-reaction'&&(action.attackMode!=='martial-prepared'||world.actor.martialPrepared?.id==='lunging-attack')){
          const choices=rulesAdapter.defensiveFlourishDie?.(world.actor,rules)||[];

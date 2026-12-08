@@ -60,7 +60,7 @@
   const flies=!!actor.cloakOfFlies&&actor.hp>0&&!actor.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
   const intimidating=kind==='skill'&&id==='intimidation',E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
   return {advantage:advantage===true||kind!=='save'&&testedAbility==='cha'&&typeof subjectId==='string'&&actor.spellcasting?.concentration?.spellId==='friends'&&actor.spellcasting.concentration.socialTarget===subjectId||E?.statusFlag(actor,'allD20Advantage')||kind!=='save'&&E?.checkAdvantage(actor,testedAbility)||kind==='save'&&(E?.saveAdvantage(actor,id)||preventsPoisoned&&E?.statusFlag(actor,'poisonSaveAdvantage'))||kind==='save'&&['str','con'].includes(id)&&!!actor.shellDefense||kind==='skill'&&id==='acrobatics'&&bladesongActive(actor)||flies&&intimidating||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
-   disadvantage:disadvantage===true||kind==='skill'&&E?.skillDisadvantage(actor,id,subjectId)||kind==='save'&&E?.saveDisadvantage(actor,id)||kind!=='save'&&E?.statusFlag(actor,'checkDisadvantage')||kind!=='save'&&fearSourceVisible&&E?.fearOwners(actor).length>0||kind==='save'&&id==='dex'&&!!actor.shellDefense||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
+   disadvantage:disadvantage===true||kind==='skill'&&E?.skillDisadvantage(actor,id,subjectId)||kind==='save'&&E?.saveDisadvantage(actor,id)||kind!=='save'&&(E?.statusFlag(actor,'checkDisadvantage')||Object.values(actor.warlockEffects||{}).some(e=>e.checkDisadvantageAbilities?.includes(testedAbility)))||kind!=='save'&&fearSourceVisible&&E?.fearOwners(actor).length>0||kind==='save'&&id==='dex'&&!!actor.shellDefense||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
     ||visualLight==='darkness'&&(!Number.isFinite(visualDistanceFt)||visualDistanceFt>(E?.darkvisionFt(actor)||0))||visualLight==='darkness'&&Number.isFinite(visualDistanceFt)&&visualDistanceFt<=(E?.darkvisionFt(actor)||0)&&!actor.features?.feats?.some(f=>f.id==='skulker')||visualLight==='dim'&&!(Number.isFinite(visualDistanceFt)&&visualDistanceFt<=(E?.darkvisionFt(actor)||0)&&(E?.darkvisionFt(actor)||0)>0)&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||kind!=='save'&&hex?.ability===testedAbility||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){
@@ -282,13 +282,14 @@
    (sheet.features?.class?.choices?.invocations?.includes('improved-pact-weapon')||sheet.features?.feats?.some(f=>f.invocation==='improved-pact-weapon'))&&
    !weapon.magicBonus?1:0;
   const damageBonus=extra+improved+(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);
-  return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
+  const result={id,weaponName:weapon.name,hitDie:20,ability,
    magical:!!forge||weapon.magical===true||sheet.pactWeaponId===id&&sheet.features?.class?.choices?.pact==='blade',disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
    attackBonus:Number.isFinite(weapon.formAttack)?weapon.formAttack:m+extra+improved+((arms?.isGamePowder(weapon)?sheet.features?.feats?.some(f=>f.id==='gunner'):weapon.proficient)?proficiency(sheet.level):0)+(styles.includes('archery')&&weapon.ranged===true&&!weapon.improvised?2:0),
    damageBonus:Number.isFinite(weapon.formDamage)?weapon.formDamage:damageBonus,damageCount:weapon.damageCount,damageDie,twoHanded:weapon.twoHanded===true||!!grip,
    range:damageRange({...weapon,damageDie,damageBonus}),
    offHand:!offHand&&weapon.light===true?attack(sheet,id,{offHand:true}):null,
-   damageType:weapon.damageType,ranged:rangedAttack(weapon),rangeFt:weapon.rangeFt,longRangeFt:weapon.longRangeFt||rangedLong[id]||null});
+   damageType:weapon.damageType,ranged:rangedAttack(weapon),rangeFt:weapon.rangeFt,longRangeFt:weapon.longRangeFt||rangedLong[id]||null};
+  const W=typeof module==='object'&&module.exports?require('./fh-dnd-weapon-spells.js'):globalThis.FHDndWeaponSpells;return Object.freeze(W?W.profile(sheet,result,weapon,{offHand,twoWeapon}):result);
  }
  function damageEntries(sheet){
   const entries=[];
