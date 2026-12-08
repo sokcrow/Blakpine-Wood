@@ -238,12 +238,13 @@
     const reaction=/^1 reaction/i.test(spell.casting_time);
     const adjudicate=(isInitiate&&!M.automatic(spellId)&&spellId!=='thorn-whip')||isRitual&&!spell.automatic_ritual||reaction&&!M.automatic(spellId);
     if(isRitual&&s.creatureTurns){notice('Sal de Rondas y confirma que puedes concentrarte durante el ritual.');return;}
-    if(spell.automatic_long_cast&&(s.creatureTurns||doc.defaultView?.confirm?.(ST.longCastComplete(spell.automatic_long_cast))!==true))return;
+    if(spell.automatic_long_cast&&(s.creatureTurns||doc.defaultView?.confirm?.(ST.longCastComplete(spell.automatic_long_cast+(spell.completion_minutes||0)))!==true))return;
     if((adjudicate||reaction)&&(!components.checked||!confirm.checked)){notice('Confirma primero los componentes y el objetivo del conjuro.');return;}
     if((adjudicate||reaction)&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
      M.automatic(spellId)?'¿Confirmar el disparador de la reacción?':'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
-    const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),...(spell.spare_plants?{sparePlants:sparePlants.checked}:{}),...(spell.spell_orbs?{orbPoints:spatial?.points||[]}:{}),...(spatial?{spatial,...(spell.spell_weapon?{weaponTargets:spatial.weaponTargets||[]}:{} )}:{}),
+    const zoneExemptions=spell.zone_exemptions?Object.keys(s.actors).filter(id=>doc.defaultView?.confirm?.(ST.zoneExempt(s.actors[id].name||T.names[s.actors[id].bestiaryId]||id))===true):undefined;
+    const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),...(zoneExemptions?{zoneExemptions}:{}),...(spell.spare_plants?{sparePlants:sparePlants.checked}:{}),...(spell.spell_orbs?{orbPoints:spatial?.points||[]}:{}),...(spatial?{spatial,...(spell.spell_weapon?{weaponTargets:spatial.weaponTargets||[]}:{} )}:{}),
      ...(spell.weapon_enchantment?{weaponId:weaponPick.value,ammoCount:Number(ammoCount.value)}:{}),...(spellId==='enlarge-reduce'||spell.willing_required?{willingTargets:willing.checked?[...ids]:[]}:{}),
      ...(groups?{projectileAllocation:groups,mapAttacks}:{}),
      ...(profile?.effects.some(e=>e.choices)?{effectChoice:restoration.value}:{}),

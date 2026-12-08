@@ -262,7 +262,7 @@
    const p=player(),target=readTarget(id),distance=targetDistance(id,p);
    const borrowed=borrowedSight(id);
    if(!target||!Number.isFinite(distance)||!canTarget(id,p,attack.feet??1000)||spellId==='thorn-whip'&&!(borrowed??teleportWorld?.canSee?.(p,target)))return null;
-   return {id,distance,cover:mapActor(id)?.mapParticipant.cover||'none',adjacentHostile:adjacentHostile(),attackCannotSee:borrowed===false,
+   return {id,distance,cover:mapActor(id)?.mapParticipant.cover||'none',adjacentHostile:adjacentHostile(),attackCannotSee:borrowed===false||zones?.obscures(state,p,target,zoneWorld,state.player,readMinute())===true,
     mountedAdvantage:attack.ranged===false&&participants?.mountedMeleeAdvantage(state,id),
     targetSeesCaster:bestiary.seesInvisible(mapActor(id),distance)};
   }
@@ -646,7 +646,7 @@
     actor.hp=pools.hp;actor.temporaryHp=pools.temporaryHp;
     const savedByPage=combat.saveProtector(state,id,before,actor,result.damageBeforePool);
     if(savedByPage){result={...result,defeated:false,hpDamage:Math.max(0,before.hp-1),damage:Math.max(0,result.damage-1)};notice('Don de los protectores: '+creatureLabel(actor)+' queda en 1 PG.',2200);}
-    if(result.hit){const A=globalThis.FHDndSpellActions,riders=A?.attackRiders(state,'player',id,{weapon:usedWeapon?.id!=='unarmed'&&!usedWeapon?.spellAttack,melee:!isThrow&&!sheet.rangedAttack(usedWeapon),weaponType:result.damageType,weaponId:usedWeapon?.id,distanceFt:mapActor(id)?targetDistance(id,player()):Infinity,critical:result.critical,now:readMinute(),random});if(riders){if(riders.packets.length&&actor.hp>0){const r=combat.resolveTurnDamage(state,id,riders.packets,{sourceActor:p,attack:true,magical:true,critical:result.critical,now:readMinute(),random});combat.copyDamageResult(actor,r);result={...result,damage:result.damage+r.damage,damageBeforePool:result.damageBeforePool+r.damage,temporaryHpDamage:result.temporaryHpDamage+r.temporaryHpDamage,hpDamage:result.hpDamage+r.hpDamage,defeated:actor.hp===0};}A.finishAttackRiders(state,'player',id,riders,{now:readMinute(),random});}}
+    if(result.hit){const A=globalThis.FHDndSpellActions,riders=A?.attackRiders(state,'player',id,{weapon:usedWeapon?.id!=='unarmed'&&!usedWeapon?.spellAttack,melee:!isThrow&&!sheet.rangedAttack(usedWeapon),weaponType:result.damageType,weaponId:usedWeapon?.id,distanceFt:mapActor(id)?targetDistance(id,player()):Infinity,critical:result.critical,now:readMinute(),random});if(riders){if(riders.packets.length&&actor.hp>0){const r=combat.resolveTurnDamage(state,id,riders.packets,{sourceActor:p,attack:true,magical:true,critical:result.critical,now:readMinute(),random});combat.copyDamageResult(actor,r);result={...result,damage:result.damage+r.damage,damageBeforePool:result.damageBeforePool+r.damage,temporaryHpDamage:result.temporaryHpDamage+r.temporaryHpDamage,hpDamage:result.hpDamage+r.hpDamage,defeated:actor.hp===0};}A.finishAttackRiders(state,'player',id,riders,{now:readMinute(),random,world:zoneWorld});}}
     if(result.hit&&actor.hp>0&&actor.mapParticipant){
      smite=combat.eldritchSmite(state,id,{weaponId:usedWeapon?.id,hit:true,critical:result.critical,
       size:actor.size??globalThis.FHDndContent2014?.monsters?.[actor.bestiaryId]?.size,random,
@@ -2340,7 +2340,7 @@
    const canSeeHex=id=>{
     const a=mapActor(id),p=player(),to=a?.mapParticipant?.position;
     return {distance:participants.distance(p,to),visible:!!to&&!p.inactive&&!p.sleeping&&!p.inElevator&&!state.player.conditions?.includes('blinded')&&
-     teleportWorld.canSee(p,to)&&!combat.invisible(a)};
+     teleportWorld.canSee(p,to)&&!zones?.obscures(state,p,to,zoneWorld,state.player,readMinute())&&!combat.invisible(a)};
    };
    const moveHex=button('Trasladar Maleficio (acción adicional)',()=>{
     const id=target.value;
@@ -2385,7 +2385,7 @@
      if(!ability)return 'La característica no es válida.';
      const n=M.castSceneMagic(state,{id:sessionId+':hex:'+(++sequence),revision:state.revision,actorId:'player',
       spellId:'hex',targetId:id,origin:g.origin,now:readMinute(),curseAbility:ability,hexMethod:hexMethod.value,
-      ...spatial,targetConfirmed:true,components:{verbal:true,somatic:true,material:true,materialHand:hand.checked,pactFocus:!hexFocus.parentElement.hidden&&hexFocus.checked}},{dm:true,random});
+      ...spatial,targetConfirmed:true,components:{verbal:true,somatic:true,material:true,materialHand:hand.checked,pactFocus:!hexFocus.parentElement.hidden&&hexFocus.checked}},{dm:true,random,world:zoneWorld});
      commitCreature(n);if(!state.creatureTurns)time?.action();
      return 'Maleficio sobre '+name(id)+' · '+ability.toUpperCase()+' en pruebas · concentración hasta '+n.lastSpell.scene.duration+' min.';
     }
@@ -3673,7 +3673,7 @@
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
     const cast=old.lastSpell?.id!==next.lastSpell?.id;
     if(cast){const move=next.lastSpell?.moves?.find(m=>m.id==='player');if(move)undoSpellMove=teleportWorld.move(move.to);motion?.resetStraight(next);repelFromEldritchBlast(next);}syncSpellZones(next);combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());zones?.expire(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();renderSpellZones();
-    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&next.lastSpell?.spellId==='regenerate'&&next.lastSpell.castingMinutes)advanceMinutes(next.lastSpell.castingMinutes);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){undoSpellMove?.();Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext,
+    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&next.lastSpell?.castingMinutes&&['regenerate','heroes-feast'].includes(next.lastSpell.spellId))advanceMinutes(next.lastSpell.castingMinutes);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){undoSpellMove?.();Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext,
     spellWorld:teleportWorld?{...teleportWorld,playerPosition:player,canMove:(from,to,id,next)=>{
      if(!practiceMap?.canTraverse(from,to,'forced')||!teleportWorld.canOccupy(to)||isPracticePositionOccupied(to))return false;
      if(id!=='player'&&participants.distance(to,player())<2)return false;

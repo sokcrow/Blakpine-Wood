@@ -31,16 +31,31 @@
    if(shape==='cone')return Math.hypot(b,c)<=a/2+epsilon;
    return Math.abs(b)<=w/2+epsilon&&Math.abs(c)<=h/2+epsilon;
   }
-  function segmentEntry(from,to){
+  function segmentInterval(from,to){
    if(!point(from)||!point(to))return null;
    const start=subtract(from,o),delta=subtract(to,from);let lo=0,hi=1;
    const clip=(value,change,min,max)=>{
     if(Math.abs(change)<1e-12)return value>=min-epsilon&&value<=max+epsilon;
     let a=(min-value)/change,b=(max-value)/change;if(a>b)[a,b]=[b,a];lo=Math.max(lo,a);hi=Math.min(hi,b);return lo<=hi+epsilon;
    };
-   if(shape!=='cube'&&shape!=='line')throw Error('SPATIAL_SEGMENT_SHAPE');
-   if(!clip(dot(start,axis),dot(delta,axis),0,size)||!clip(dot(start,right),dot(delta,right),-w/2,w/2)||!clip(dot(start,up),dot(delta,up),-h/2,h/2)||lo>1||hi<0)return null;
-   return {x:from.x+delta.x*Math.max(0,lo),y:from.y+delta.y*Math.max(0,lo),z:from.z+delta.z*Math.max(0,lo),fraction:Math.max(0,lo)};
+   if(shape==='sphere'||shape==='radius'||shape==='cylinder'){
+    const cylinder=shape==='cylinder',a=cylinder?delta.x*delta.x+delta.z*delta.z:dot(delta,delta),
+     b=2*(cylinder?start.x*delta.x+start.z*delta.z:dot(start,delta)),
+     c=(cylinder?start.x*start.x+start.z*start.z:dot(start,start))-size*size;
+    if(a<1e-14){if(c>epsilon)return null;}
+    else {const disc=b*b-4*a*c;if(disc<0)return null;const root=Math.sqrt(disc);lo=Math.max(lo,(-b-root)/(2*a));hi=Math.min(hi,(-b+root)/(2*a));}
+    if(cylinder&&!clip(start.y,delta.y,0,h))return null;
+   }else{
+    if(shape!=='cube'&&shape!=='line')throw Error('SPATIAL_SEGMENT_SHAPE');
+    if(!clip(dot(start,axis),dot(delta,axis),0,size)||!clip(dot(start,right),dot(delta,right),-w/2,w/2)||!clip(dot(start,up),dot(delta,up),-h/2,h/2))return null;
+   }
+   if(lo>1||hi<0||lo>hi+epsilon)return null;
+   return {lo:Math.max(0,lo),hi:Math.min(1,hi)};
+  }
+  function segmentEntry(from,to){
+   const interval=segmentInterval(from,to);if(!interval)return null;
+   const fraction=interval.lo,delta=subtract(to,from);
+   return {x:from.x+delta.x*fraction,y:from.y+delta.y*fraction,z:from.z+delta.z*fraction,fraction};
   }
   function edges(){
    const lines=[],line=(a,b)=>lines.push([a,b]);
@@ -58,7 +73,7 @@
    }
    return lines;
   }
-  return Object.freeze({contains,edges,segmentEntry});
+  return Object.freeze({contains,edges,segmentEntry,segmentInterval});
  }
  return Object.freeze({point,distance,create});
 });

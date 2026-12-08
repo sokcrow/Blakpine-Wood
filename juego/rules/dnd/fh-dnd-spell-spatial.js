@@ -85,6 +85,7 @@
    return {targets,contexts,area:spec};
   }
   const targets=request.targets;if(!Array.isArray(targets)||!targets.length||targets.length>profile.targeting.max||new Set(targets).size!==targets.length)fail();
+  const Z=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
   const contexts={},first=profile.targeting.withinFirstTargetFt?position(state,targets[0],world):null;
   if(profile.targeting.withinFirstTargetFt&&!first)fail();
   for(const id of targets){
@@ -95,11 +96,11 @@
    const chained=first&&id!==targets[0],origin=chained?first:from;
    if(chained){if(G.distance(world.point(first),world.point(to))/ft>rules.withinFirstTargetFt+1e-7||world.canAffect(first,to)!==true)fail();}
    else if(spell.range==='Self'?(rules.selfRadiusFt?distance>rules.selfRadiusFt+1e-7:rules.additionalRangeFt?distance>rules.additionalRangeFt+1e-7:!rules.socialFocus&&id!==request.actorId):!Number.isFinite(range)||distance>range+1e-7||world.canAffect(from,to)!==true)fail();
-   if(!chained&&(spell.range!=='Self'&&spell.range!=='Touch'||rules.requiresSight)&&world.canSee(from,to)!==true)fail();
+   if(!chained&&(spell.range!=='Self'&&spell.range!=='Touch'||rules.requiresSight)&&(world.canSee(from,to)!==true||(!spell.attack_type&&spell.requires_sight!==false||rules.requiresSight)&&Z?.obscures(state,from,to,world,caster,request.now)))fail();
    if(spell.range==='Self'&&id!==request.actorId&&world.canAffect(from,to)!==true)fail();
    const cover=world.cover?.(origin,to,id)??'none';if(cover==='full')fail();
    if(rules.withinEachOtherFt&&targets.some(other=>G.distance(world.point(to),world.point(position(state,other,world)))/ft>rules.withinEachOtherFt+1e-7))fail();
-   contexts[id]={id,distance,cover};
+   contexts[id]={id,distance,cover,...(spell.attack_type&&Z?.obscures(state,from,to,world,caster,request.now)?{attackCannotSee:true}:{})};
   }
   return {targets:[...targets],contexts,area:null};
  }
