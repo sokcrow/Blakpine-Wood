@@ -28,7 +28,7 @@
  }
  function actionRange(actor,actionId){return damageRange(attackPlan(actor,actionId).flatMap(a=>damageParts(actor,a)));}
  function moistenSkin(state,id){if(!B.validState(state))throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),actor=id==='player'?next.player:next.actors[id];if(!actor?.abolethDisease)throw Error('DND_ENCOUNTER_INVALID');actor.abolethDisease.drySeconds=0;next.revision++;return next;}
- function availableActions(actor){return (actor.actions||[]).filter(a=>{try{attackPlan(actor,a.id);return true;}catch{return false;}});}
+ function availableActions(actor){if(actor?.summonedMagic?.bond==='familiar'&&!actor.chainBond?.invested)return [];return (actor.actions||[]).filter(a=>{try{attackPlan(actor,a.id);return true;}catch{return false;}});}
  function recordObservation(state,monsterId,{notes='',actionId=null}={}){if(!B.validState(state)||!Object.hasOwn(D.monsters,monsterId)||typeof notes!=='string'||notes.length>4000)throw Error('DND_JOURNAL_INVALID');const next=copy(state),book=next.bestiary||(next.bestiary={carried:true,entries:{}});if(!book.entries||typeof book.entries!=='object'||Array.isArray(book.entries))throw Error('DND_JOURNAL_INVALID');const key='species-'+monsterId,old=Object.hasOwn(book.entries,key)?book.entries[key]:{};const entry={...old,monsterId,notes,attacks:{...old.attacks}};if(actionId!==null){const actor=instantiate(monsterId),plan=attackPlan(actor,actionId);entry.attacks[actionId]={actionId,count:plan.length,...actionRange(actor,actionId),byType:rangeByType(actor,plan)};}book.entries[key]=entry;next.revision++;return next;}
  function setEnvironment(state,id,underwater){if(!B.validState(state)||typeof underwater!=='boolean')throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),actor=id==='player'?next.player:next.actors[id];if(!actor)throw Error('DND_ENCOUNTER_INVALID');actor.creatureEnvironment={underwater};next.revision++;return next;}
  function search({query='',type='',maxCr=30}={},names={}){const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return Object.values(D.monsters).filter(m=>(!type||m.type===type)&&m.cr<=Number(maxCr)&&norm(names[m.id]||m.id).includes(norm(query))).sort((a,b)=>(names[a.id]||a.id).localeCompare(names[b.id]||b.id,'es'));}
@@ -662,6 +662,7 @@
   if(state.creatureTurns&&(request.departure===true||request.commanded===true?!canReact(state,request.actorId):(!state.creatureTurns.active||state.creatureTurns.order[state.creatureTurns.at]!==request.actorId)))throw Error('DND_TURN_INVALID');
   delete next.lastInvestmentSave;
   const invested=B.investedFamiliar(next,request.actorId);
+  if(actor.summonedMagic?.bond==='familiar'&&!invested)throw Error('DND_FAMILIAR_ATTACK');
   if(actor.chainBond?.owner==='player'&&(!invested||actor.chainBond.attackOrder!==true||!state.creatureTurns||
    request.departure||request.commanded))throw Error('DND_CHAIN_INVESTMENT');
   if(invested)delete actor.chainBond.attackOrder;

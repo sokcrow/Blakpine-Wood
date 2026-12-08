@@ -17,8 +17,8 @@
   return a&&p?.version===1&&point(p.position)&&Object.hasOwn(relations,p.relation)?a:null;
  }
  const ids=s=>Object.keys(s.actors).filter(id=>participant(s,id));
- function place(s,{id,species,relation,position},world){
-  if(s.creatureTurns||!point(position)||!Object.hasOwn(relations,relation)||ids(s).length>=24||
+ function place(s,{id,species,relation,position},world,{summoning=false}={}){
+  if(s.creatureTurns&&!summoning||!point(position)||!Object.hasOwn(relations,relation)||(summoning?ids(s).filter(id=>participant(s,id).hp>0).length:ids(s).length)>=(summoning?64:24)||
    !world?.canOccupy(position)||ids(s).some(k=>{const a=participant(s,k);return a.hp>0&&distance(a.mapParticipant.position,position)<2.5;}))
    fail('DND_PARTICIPANT_PLACEMENT');
   const next=E.add(s,species,id);next.actors[id].mapParticipant={version:1,position:pos(position),relation,instanceId:id};

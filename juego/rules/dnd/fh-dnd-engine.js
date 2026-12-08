@@ -1178,6 +1178,7 @@
   }
   const simpleMapStrikeCache=new WeakMap();
   function simpleMapStrikes(actor){
+   if(actor?.summonedMagic?.bond==='familiar'&&!actor.chainBond?.invested)return [];
    if(!simpleMapStrikeCache.has(actor)){
     const existing=participants.simpleMelee(actor,globalThis.FH_DND_BESTIARY_ACTION_TEXT);
     if(actor?.chainBond?.invested)for(const a of actor.actions||[]){
@@ -2478,6 +2479,38 @@
      }
      return apply();
     }
+    if(D.spells[g.id]?.scene_cast==='summon'){
+     const def=D.spells[g.id],rule=def.summoning,origin=player(),revision=state.revision,level=mode.level;
+     if(def.automatic_long_cast&&(state.creatureTurns||!view.confirm(ST.longCastComplete(def.automatic_long_cast))))return;
+     let group=0;if(rule.groups){const options=rule.groups.map((_,i)=>M.summonOptions(state.player,g.id,level,i));const raw=view.prompt(ST.summonGroups(options),'1');if(raw===null)return;group=Number(raw)-1;if(!Number.isInteger(group)||!options[group])return;}
+     const plan=M.summonOptions(state.player,g.id,level,group),labels=globalThis.FH_DND_BESTIARY_TEXT?.names||{};
+     const finish=(summons,corpseIds=[],renewSummons=[],spiritType=undefined)=>{
+      if(state.revision!==revision)return ST.teleportStale;
+      const n=M.castSceneMagic(state,{id:sessionId+':summon:'+(++sequence),revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:level,innate:mode.innate,ritual:mode.ritual===true,metamagic,now:readMinute(),summonGroup:group,summons,corpseIds,renewSummons,spiritType,confirmedSummon:true,castingCompleted:!!def.automatic_long_cast,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}},{world:zoneWorld,random,dm:true});
+      commitCreature(n);sceneTiming(n);return n.lastSpell.delayed?delayText(n.lastSpell.delayed):ST.summonComplete(n.lastSpell.scene.created.length,n.lastSpell.scene.renewed.length);
+     };
+     if(rule.mode==='corpse'){
+      const choice=rule.renew&&view.confirm(ST.summonRenew),selectedIds=choice?mapIds().filter(id=>mapActor(id)?.hp&&mapActor(id).raisedUndead?.owner==='player'&&mapActor(id).raisedUndead?.controlled&&!mapActor(id).summonedMagic):[...mapIds().filter(id=>{const a=mapActor(id);return a.hp===0&&!a.summonDismissed&&(!rule.types||rule.types.includes(a.creatureType));}),...(rule.bones?(state.undeadBones||[]).map(x=>'bones:'+x.id):[])];
+      const raw=view.prompt(ST.summonChooseBodies(selectedIds.map(id=>id.startsWith('bones:')?ST.summonBones:name(id)),choice?plan.rule.renew:plan.count),'1');if(raw===null)return;
+      const chosen=raw.split(',').map(x=>selectedIds[Number(x.trim())-1]);if(chosen.some(x=>!x))return ST.summonInvalid;
+      if(choice)return finish([],[],chosen);
+      const summons=[];for(const id of chosen){const raw=id.startsWith('bones:')?'1':view.prompt(ST.summonCorpseForm,'2');if(raw===null)return;const species=plan.forms[Number(raw)-1];if(!species)return ST.summonInvalid;summons.push({species});}
+      return finish(summons,chosen);
+     }
+     let spiritType=rule.spiritTypes?.[0];if(rule.spiritTypes?.length>1){const raw=view.prompt(ST.summonSpirit,'2');if(raw===null)return;spiritType=rule.spiritTypes[Number(raw)-1];if(!spiritType)return ST.summonInvalid;}
+     const choices=plan.forms,chosen=[];if(!choices.length)return ST.summonInvalid;
+     const raw=view.prompt(ST.summonChooseForms(choices.map(id=>labels[id]||id),plan.count),'1');if(raw===null)return;
+     const selectedForms=raw.split(',').map(x=>choices[Number(x.trim())-1]);if(selectedForms.some(x=>!x)||selectedForms.length!==1&&selectedForms.length!==plan.count)return ST.summonInvalid;
+     const species=selectedForms.length===1?Array(plan.count).fill(selectedForms[0]):selectedForms;
+     closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);
+     const pick=()=>{closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,player,to=>{
+      if(state.revision!==revision)return ST.teleportStale;
+      if(!M.summonPointValid(state,'player',to,zoneWorld,M.spellReach(state.player,g.id,metamagic),chosen.map(x=>x.point),rule.mode!=='bond'))return ST.summonInvalid;
+      const unit={species:species[chosen.length],point:to};
+      if(chosen.length+1===plan.count){try{result.textContent=finish([...chosen,unit],[],[],spiritType);return null;}catch{return ST.summonInvalid;}}
+      chosen.push(unit);pick();return null;
+     },{title:ST.summonPosition(chosen.length+1,plan.count,labels[species[chosen.length]]||species[chosen.length]),prompt:ST.summonFree,cancelLabel:ST.summonCancel,quickDistances:[5,10,20]});};pick();return null;
+    }
     if(['survey','connection'].includes(D.spells[g.id]?.scene_cast)){
      const def=D.spells[g.id],rule=def.connection,ids=rule?.mode==='group'?Array.from(target.options).filter(o=>o.selected&&o.value).map(o=>o.value):[target.value];
      const familiar=def.survey?.kind==='locate'?view.confirm(ST.locateFamiliar):false;if(def.survey?.kind==='locate'&&!familiar)return;
@@ -2662,6 +2695,7 @@
    });
    const directionNames=['norte','noreste','este','sureste','sur','suroeste','oeste','noroeste'];
    const dismissElemental=button(ST.dismissElemental,()=>{const n=M.dismissElemental(state,{targetId:target.value,now:readMinute()});commitCreature(n);if(!state.creatureTurns)time?.action();return ST.elementalDismissed;});
+   const familiarSense=button(ST.familiarSense,()=>{const id=target.value,enable=!(state.player.borrowedSenses?.spellFamiliar&&state.player.borrowedSenses.targetId===id);const n=M.familiarSpellSense(state,{targetId:id,revision:state.revision,now:readMinute(),enable},{world:zoneWorld});commitCreature(n);return enable?ST.familiarSense:ST.beastSenseOff;});
    const compulsion=button('Marcar rumbo de Compulsión (acción adicional)',()=>{
     const raw=view.prompt('Número de rumbo: '+directionNames.map((x,i)=>(i+1)+' '+x).join(' · '),'1');if(raw===null)return;
     const direction=Number(raw);
@@ -2695,12 +2729,12 @@
    box.append(el('summary',standardScene?ST.controlPanel:'Magia de dote · Escena'),
     field(standardScene?ST.controlSpell:'Conjuro de dote',prep),field(ST.controlMethod,controlMethod),field('Participante o blanco',target),field('Efecto concreto para Disipar magia',magicTarget),field('Metamagia de escena',metaSelect),
     field('Cómo lanzar Maleficio',hexMethod),field('Usar mi arma del Pacto como foco de Maleficio',hexFocus),field('Confirmo los componentes requeridos',components),field('El material o foco ya está en la mano',hand),field(ST.sceneCost,sceneCost),cast,farStep,moveHex,readout,
-    button('Sentir magia',()=>aura(false)),button('Leer auras (acción)',()=>aura(true)),register,prop,raise,hold,illusion,moveImage,talk,question,alter,seeEye,moveEye,dismissElemental,compulsion,walkSpell,survey,linkHeal,linkSense,communicate,result);
+    button('Sentir magia',()=>aura(false)),button('Leer auras (acción)',()=>aura(true)),register,prop,raise,hold,illusion,moveImage,talk,question,alter,seeEye,moveEye,dismissElemental,familiarSense,compulsion,walkSpell,survey,linkHeal,linkSense,communicate,result);
    host.append(box);
    return {update(){
     const bal=capacities.balances(state.player);
     syncMapSelect(prep,grants.map(g=>({id:g.origin+'|'+g.id,label:(names[g.id]||g.id)+' · '+(g.pactRequired?(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1 y espacio de Pacto':g.perTarget?'1 por blanco':M.sceneResource(g.id,g.origin)?(g.origin==='class'?ST.controlClass:ST.controlSpell):g.uses==null?'a voluntad':(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1')})),'Elige un conjuro');
-    const chosen=selected(),controlModes=M.controlCastModes(state.player,chosen,state);controlMethod.parentElement.hidden=!chosen||!M.sceneResource(chosen.id,chosen.origin);sceneCost.parentElement.hidden=!chosen||!D.spells[chosen.id]?.materialGp||!['light','survey'].includes(D.spells[chosen.id]?.scene_cast);syncMapSelect(controlMethod,controlModes.map(m=>({id:m.id,label:m.ritual?ST.sceneRitual:m.id==='cantrip'||m.id==='will'?ST.sceneAtWill:m.innate?ST.controlFree:ST.controlSlot(m.level,m.remaining)})),ST.noControlResource);if(!controlMethod.value&&controlMethod.options.length>1)controlMethod.selectedIndex=1;
+    const chosen=selected(),controlModes=M.controlCastModes(state.player,chosen,state);controlMethod.parentElement.hidden=!chosen||!M.sceneResource(chosen.id,chosen.origin);sceneCost.parentElement.hidden=!chosen||!D.spells[chosen.id]?.materialGp||!['light','survey','summon'].includes(D.spells[chosen.id]?.scene_cast);syncMapSelect(controlMethod,controlModes.map(m=>({id:m.id,label:m.ritual?ST.sceneRitual:m.id==='cantrip'||m.id==='will'?ST.sceneAtWill:m.innate?ST.controlFree:ST.controlSlot(m.level,m.remaining)})),ST.noControlResource);if(!controlMethod.value&&controlMethod.options.length>1)controlMethod.selectedIndex=1;
     const namesMeta=globalThis.FH_DND_FEAT_TEXT?.metamagics||{};
     const options=chosen?.origin==='feat:drow-high-magic'||chosen&&M.sceneResource(chosen.id,chosen.origin)?M.metamagicOptions(state.player,chosen.id).filter(o=>['extended','distant','subtle','quickened'].includes(o.id)):[];
     syncMapSelect(metaSelect,options.map(o=>({id:o.id,label:(namesMeta[o.id]||o.id)+' · '+o.cost+' pts'})),'Sin metamagia');
@@ -2738,7 +2772,7 @@
     question.hidden=!mapActor(target.value)?.warlockEffects?.['speak-with-dead'];
     alter.hidden=!state.player.warlockEffects?.['alter-self'];
     seeEye.hidden=moveEye.hidden=!state.player.warlockEffects?.['arcane-eye'];
-    dismissElemental.hidden=!mapActor(target.value)?.summonedMagic||mapActor(target.value).summonedMagic.owner!=='player'||mapActor(target.value).summonedMagic.uncontrolled;
+    dismissElemental.hidden=!mapActor(target.value)?.summonedMagic||mapActor(target.value).summonedMagic.owner!=='player'||mapActor(target.value).summonedMagic.uncontrolled;dismissElemental.textContent=mapActor(target.value)?.summonedMagic?.spellId?ST.summonDismiss:ST.dismissElemental;familiarSense.hidden=!(mapActor(target.value)?.hp&&mapActor(target.value)?.summonedMagic?.bond==='familiar'&&mapActor(target.value).summonedMagic.owner==='player');familiarSense.textContent=state.player.borrowedSenses?.spellFamiliar&&state.player.borrowedSenses.targetId===target.value?ST.beastSenseStop:ST.familiarSense;
     compulsion.hidden=state.player.spellcasting?.concentration?.spellId!=='compulsion';
     const t=state.creatureTurns,id=t?.order[t.at],unit=id==='player'?state.player:mapActor(id);
     walkSpell.hidden=!unit?.warlockEffects?.compulsion?.pending&&!(t?.warlockMotion?.kind==='random-move'&&t?.warlockMotion?.id===id);
@@ -2751,7 +2785,8 @@
   }
   function mountUndying(host){
    const M=globalThis.FHDndSpellActions;
-   if(!M||!participants||!teleportWorld||!M.knowsInvocation(state.player,'undying-servitude')&&!mapIds().some(id=>mapActor(id)?.raisedUndead?.controlled))return null;
+   if(!M||!participants||!teleportWorld||!M.knowsInvocation(state.player,'undying-servitude')&&!M.grants(state.player).some(g=>['animate-dead','xge-danza-macabra'].includes(g.id))&&!mapIds().some(id=>mapActor(id)?.raisedUndead?.controlled))return null;
+   const legacyUndying=M.knowsInvocation(state.player,'undying-servitude'),ST=globalThis.FH_DND_SPELL_TEXT;
    const e=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
    const field=(name,n)=>{const label=e('label',name);n.setAttribute('aria-label',name);label.append(n);return label;};
    const panel=e('details'),corpse=e('select'),rising=e('select'),undead=e('select'),enemy=e('select'),result=e('p'),summary=e('p');
@@ -2806,9 +2841,9 @@
    const attack=button('Ordenar ataque (acción adicional)',()=>order('attack',[undead.value].filter(Boolean)));
    const general=button('Dar orden general (acción adicional)',()=>order('general',choose(ready(),'Elige sirvientes que recibirán la misma orden.',24)));
    const defend=button('Ordenar defensa (acción adicional)',()=>order('defend',[undead.value].filter(Boolean)));
-   panel.append(e('summary','Servidumbre inmortal'),summary,registerBones,field('Restos humanoides del mapa',corpse),field('Forma no muerta',rising),summon,renew,
-    field('Sirviente no muerto',undead),field('Blanco de la orden',enemy),attack,general,defend,
-    e('p','La orden persiste hasta cumplirse o cambiarse. Sin una orden se defiende de quien lo ataque. Al expirar, el sirviente no desaparece: el DM dirige su conducta.'),result);
+   panel.append(e('summary',legacyUndying?'Servidumbre inmortal':ST.undeadOrders),summary);
+   if(legacyUndying)panel.append(registerBones,field('Restos humanoides del mapa',corpse),field('Forma no muerta',rising),summon,renew);
+   panel.append(field('Sirviente no muerto',undead),field('Blanco de la orden',enemy),attack,general,defend,result);
    host.append(panel);
    return {update(){
     const options=(ids)=>ids.map(id=>({id,label:name(id)})),ids=ready();
@@ -2818,7 +2853,7 @@
      ...remain.map((x,i)=>({id:'bones:'+x.id,label:'Pila de huesos '+(i+1)}))],'Elige restos');
     syncMapSelect(undead,options(ids),'Elige un sirviente');
     syncMapSelect(enemy,options(mapIds().filter(id=>id!==undead.value&&mapActor(id).hp)),'Elige blanco');
-    summary.textContent=qty+'/1 usos por descanso largo. '+ids.map(id=>name(id)+' · '+Math.ceil(mapActor(id).raisedUndead.expires-readMinute())+' min').join(' · ');
+    summary.textContent=(legacyUndying?qty+'/1 usos por descanso largo. ':'')+ids.map(id=>name(id)+' · '+Math.ceil(mapActor(id).raisedUndead.expires-readMinute())+' min').join(' · ');
     summon.disabled=!!state.creatureTurns||!qty;renew.disabled=summon.disabled||!ids.length;
     attack.disabled=defend.disabled=general.disabled=!ids.length||!!state.creatureTurns&&!combat.bonusActionAvailable(state,'player');
    }};
