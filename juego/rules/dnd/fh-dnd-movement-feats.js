@@ -42,7 +42,7 @@
   n.revision++;n.actionSequence++;return n;
  }
  const penalty=(s,a,b)=>rough(s,midpoint(a,b))&&!B.freedomOfMovement(s.player)?1:0;
- const swimPenalty=(s,a,b)=>water(s,midpoint(a,b))&&!B.freedomOfMovement(s.player)&&!B.swimsAtWalkSpeed(s.player)?1:0;
+ const swimPenalty=(s,a,b)=>water(s,midpoint(a,b))&&!B.freedomOfMovement(s.player)&&!B.swimsAtWalkSpeed(s.player)&&!B.walksOnWater(s.player)?1:0;
  function escapeFreedom(s,kind,{nonmagical=false}={}){
   if(!nonmagical||!B.freedomOfMovement(s.player)||!own(s)||!s.player.hp||
    !['table','web','restraint'].includes(kind))throw Error('DND_FREEDOM_ESCAPE');
@@ -60,7 +60,7 @@
   if(!own(s))return 0;
   const distance=measured(a,b),up=climbing(s,midpoint(a,b));
   if(up&&s.player.conditions?.includes('prone'))return 0;
-  const factor=1+(s.player.conditions?.includes('prone')?1:0)+(up&&!has(s.player,'athlete')?1:0)+
+  const factor=1+(s.player.conditions?.includes('prone')?1:0)+(up&&!has(s.player,'athlete')&&!B.climbsAtWalkSpeed(s.player)?1:0)+
    (turn(s).dashAction&&has(s.player,'mobile')?0:penalty(s,a,b))+swimPenalty(s,a,b);
   return distance>epsilon?Math.min(1,budget(s).left/distance/factor):0;
  }
@@ -73,7 +73,7 @@
   const aligned=continuous&&u*m.u+v*m.v>.999;
   m.feet+=dist;m.roughFeet+=dist*penalty(s,from,to);m.swimFeet=(m.swimFeet||0)+dist*swimPenalty(s,from,to);if(s.player.conditions?.includes('prone'))m.crawlFeet=(m.crawlFeet||0)+dist;
   const up=climbing(s,midpoint(from,to)),prone=s.player.conditions?.includes('prone');
-  if(up&&!has(s.player,'athlete'))m.climbFeet=(m.climbFeet||0)+dist;
+  if(up&&!has(s.player,'athlete')&&!B.climbsAtWalkSpeed(s.player))m.climbFeet=(m.climbFeet||0)+dist;
   m.run=up||prone?0:(aligned?m.run||0:0)+dist;
   m.straight=t.dashAction?(aligned?m.straight:0)+dist:0;
   m.u=u;m.v=v;m.last={floor:to.floor,x:to.x,z:to.z};t.tacticalMovement=m;

@@ -147,7 +147,7 @@
      changed=zones.sync(next,{...options,route:{id:m.targetId,from:m.previous,to:m.position,kind:m.movement}}).changed;
     }
     if(next.lastSpell?.id!==state.lastSpell?.id)for(const m of next.lastSpell?.moves||[])
-     if(zones.sync(next,{...options,route:{...m,kind:'forced'}}).changed)changed=true;
+     if(zones.sync(next,{...options,route:{...m,kind:m.kind||'forced'}}).changed)changed=true;
    }
    return zones.sync(next,options).changed||changed;
   }
@@ -2350,6 +2350,22 @@
      return 'Maleficio pasa a '+name(id)+'. Conserva su característica y duración; no gasta otro espacio.';
     }catch(e){if(e.message!=='DND_HEX_TRANSFER')throw e;return 'El blanco anterior debe caer a 0 PG y debes poder gastar la acción adicional en un turno posterior. El nuevo blanco debe ser visible a 90 ft.';}
    });
+   const runTeleport=(g,mode,metamagic,repeat=false)=>{
+    const rule=D.spells[g.id].teleport,ids=rule.mode==='self'?['player']:rule.mode==='passenger'?['player',...(target.value&&target.value!=='player'?[target.value]:[])]:rule.mode==='group'?Array.from(target.options).filter(o=>o.selected).map(o=>o.value).filter(Boolean):[target.value];
+    if(!ids.length||ids.some(id=>id!=='player'&&!mapActor(id))||rule.mode==='group'&&ids.length>rule.count)return ST.teleportInvalid;
+    const willingTargets=ids.filter(id=>id==='player'||view.confirm(ST.teleportWilling(name(id))));if(rule.mode==='passenger'&&willingTargets.length!==ids.length)return ST.teleportInvalid;
+    const request={id:sessionId+':teleport:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:mode?.level??state.player.spellcasting?.concentration?.slotLevel,innate:mode?.innate===true,metamagic,now:readMinute(),teleportTargets:ids,willingTargets,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked}};
+    const points=[],world=zoneWorld;
+    const pick=()=>{closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,readPlayer,to=>{
+      const destinations=[...points,to],r={...request,destinations};try{if(state.revision!==request.revision)return ST.teleportStale;M.teleportPlan(state,r,world,{partial:destinations.length<ids.length});if(destinations.length<ids.length){points.push(to);pick();return null;}
+       const n=repeat?M.teleportAction(state,r,{world,random}):M.castSceneMagic(state,r,{dm:true,world,random}),move=n.lastSpell?.moves?.find(m=>m.id==='player'),old=JSON.parse(JSON.stringify(state));let undo=null;
+       try{if(move)undo=teleportWorld.move(move.to);motion?.resetStraight(n);commitCreature(n);}catch(error){undo?.();for(const key of Object.keys(state))if(!Object.hasOwn(old,key))delete state[key];Object.assign(state,old);throw error;}
+       if(!n.creatureTurns)time?.action();result.textContent=n.lastSpell.delayed?delayText(n.lastSpell.delayed):n.lastSpell.scene?.collision?ST.teleportCollision:ST.teleportComplete;return null;
+      }catch{return ST.teleportInvalid;}
+     },{title:ST.teleportDestination(name(ids[points.length])),prompt:ST.teleportDestination(name(ids[points.length])),cancelLabel:ST.cancelLight,quickDistances:[5,30,60]});};
+    pick();return null;
+   };
+   const farStep=button(ST.teleportAgain,()=>{const c=state.player.spellcasting?.concentration,g=grants.find(g=>g.id===c?.spellId);if(!g)return ST.teleportInvalid;return runTeleport(g,{level:c.slotLevel},undefined,true);});
    const cast=button(standardScene?ST.controlCast:'Lanzar magia de dote',()=>{
     const g=selected();
     if(!g)return 'Elige un conjuro.';
@@ -2462,6 +2478,7 @@
      }
      return apply();
     }
+    if(D.spells[g.id]?.scene_cast==='teleport')return runTeleport(g,mode,metamagic);
     if(D.spells[g.id]?.scene_cast==='light'){
      const apply=(id,to)=>{const p=player(),distance=participants.distance(p,to),willing=id==='player'||!mapActor(id)||g.id!=='light'||view.confirm(ST.lightWilling);const n=M.castSceneMagic(state,{id:sessionId+':scene-light:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:mode.level,innate:mode.innate,metamagic,now:readMinute(),targetId:id,point:to,distance,willing,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}},{dm:true,random,world:zoneWorld});commitCreature(n);sceneTiming(n);return n.lastSpell.delayed?delayText(n.lastSpell.delayed):n.lastSpell.scene.saved?ST.lightSaved:ST.lightApplied;};
      if(g.id==='daylight'&&!target.value){closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,readPlayer,to=>{try{result.textContent=apply('point',to);return null;}catch{return ST.controlPointRange(M.spellReach(state.player,g.id,metamagic));}},{title:ST.daylightPoint,prompt:ST.daylightPoint,cancelLabel:ST.cancelLight,quickDistances:[5,30,60]});return null;}
@@ -2663,7 +2680,7 @@
    prep.onchange=target.onchange=magicTarget.onchange=controlMethod.onchange=()=>updateHud();
    box.append(el('summary',standardScene?ST.controlPanel:'Magia de dote · Escena'),
     field(standardScene?ST.controlSpell:'Conjuro de dote',prep),field(ST.controlMethod,controlMethod),field('Participante o blanco',target),field('Efecto concreto para Disipar magia',magicTarget),field('Metamagia de escena',metaSelect),
-    field('Cómo lanzar Maleficio',hexMethod),field('Usar mi arma del Pacto como foco de Maleficio',hexFocus),field('Confirmo los componentes requeridos',components),field('El material o foco ya está en la mano',hand),field(ST.sceneCost,sceneCost),cast,moveHex,readout,
+    field('Cómo lanzar Maleficio',hexMethod),field('Usar mi arma del Pacto como foco de Maleficio',hexFocus),field('Confirmo los componentes requeridos',components),field('El material o foco ya está en la mano',hand),field(ST.sceneCost,sceneCost),cast,farStep,moveHex,readout,
     button('Sentir magia',()=>aura(false)),button('Leer auras (acción)',()=>aura(true)),register,prop,raise,hold,illusion,moveImage,talk,question,alter,seeEye,moveEye,dismissElemental,compulsion,walkSpell,result);
    host.append(box);
    return {update(){
@@ -2679,7 +2696,9 @@
      o.disabled=!!option&&option.remaining<option.cost&&!(pending?.metamagic===o.value&&pending.spellId===chosen.id);
     }
     const props=(state.sceneMagic||[]).filter(e=>e.targetId==='prop').map(e=>'prop:'+e.id);
-    syncMapSelect(target,[{id:'player',label:name('player')},...[...mapIds(),...props].map(id=>({id,label:name(id)}))],selected()?.id==='daylight'?ST.daylightPoint:'Elige un blanco');
+    const tp=D.spells[selected()?.id]?.teleport,wasMultiple=target.multiple;target.multiple=tp?.mode==='group';if(wasMultiple!==target.multiple){target.dataset.options='';target.size=target.multiple?5:1;}
+    syncMapSelect(target,[{id:'player',label:name('player')},...[...mapIds(),...(tp?[]:props)].map(id=>({id,label:name(id)}))],selected()?.id==='daylight'?ST.daylightPoint:tp?.mode==='passenger'?ST.teleportSolo:'Elige un blanco');
+    farStep.hidden=!(state.player.spellcasting?.concentration?.spellId==='xge-paso-lejano'&&state.player.spellcasting.concentration.expires>readMinute());
     const effects=sources();const dispel=selected()?.id==='dispel-magic';
     syncMapSelect(magicTarget,dispel?effects.filter(e=>Number.isInteger(e.level)).map(e=>({id:e.id,label:(names[e.name]||e.name)+' · '+name(e.targetId)})):[],'Sin efecto concreto: elige a la criatura');
     magicTarget.parentElement.hidden=!dispel;
@@ -3654,7 +3673,7 @@
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
     const cast=old.lastSpell?.id!==next.lastSpell?.id;
     if(cast){const move=next.lastSpell?.moves?.find(m=>m.id==='player');if(move)undoSpellMove=teleportWorld.move(move.to);motion?.resetStraight(next);repelFromEldritchBlast(next);}syncSpellZones(next);combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());zones?.expire(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();renderSpellZones();
-    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){undoSpellMove?.();Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext,
+    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&next.lastSpell?.spellId==='regenerate'&&next.lastSpell.castingMinutes)advanceMinutes(next.lastSpell.castingMinutes);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){undoSpellMove?.();Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext,
     spellWorld:teleportWorld?{...teleportWorld,playerPosition:player,canMove:(from,to,id,next)=>{
      if(!practiceMap?.canTraverse(from,to,'forced')||!teleportWorld.canOccupy(to)||isPracticePositionOccupied(to))return false;
      if(id!=='player'&&participants.distance(to,player())<2)return false;

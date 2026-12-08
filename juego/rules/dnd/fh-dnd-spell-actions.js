@@ -107,7 +107,8 @@
  const sceneInvocation=(id,origin)=>D.spells[id]?.scene_cast==='invocation'||invocationSpell(id,origin);
  const classControl=(id,origin)=>origin==='class'&&D.spells[id]?.control_spell===true;
  const advancedInvocation=(id,origin)=>classControl(id,origin)||id==='bestow-curse'&&origin==='invocation:sign-of-ill-omen'||origin==='feat:eldritch-adept'&&['bane','slow','hold-monster','compulsion','confusion','bestow-curse','polymorph','conjure-elemental','jump','speak-with-dead','alter-self','arcane-eye','freedom-of-movement','water-breathing'].includes(id);
- const sceneResource=(id,origin)=>classControl(id,origin)||!!D.spells[id]?.scene_cast&&!(origin==='feat:eldritch-adept'&&invocationSpell(id,origin))&&!(origin==='feat:drow-high-magic'&&['detect-magic','levitate','dispel-magic'].includes(id));
+ const legacyFey=(id,origin)=>id==='misty-step'&&['feat:fey-touched','feat:fey-teleportation'].includes(origin);
+ const sceneResource=(id,origin)=>classControl(id,origin)||!!D.spells[id]?.scene_cast&&!legacyFey(id,origin)&&!(origin==='feat:eldritch-adept'&&invocationSpell(id,origin))&&!(origin==='feat:drow-high-magic'&&['detect-magic','levitate','dispel-magic'].includes(id));
  function controlCastModes(actor,grant,state,actorId='player'){
   if(!grant||!sceneResource(grant.id,grant.origin))return [];
   const pending=state&&B.delayedSpell(state,actorId);
@@ -139,7 +140,7 @@
   const free=C.balances(actor).find(b=>b.key===grant.resourceKey),slot=slots.find(b=>b.remaining>0);
   return {level:slot?+slot.key.split(':').at(-1):D.spells[grant.id].level,pact:slot?.key??null,remaining:free?.remaining??0};
  }
- const sceneSpell=(id,origin)=>!!D.spells[id]?.scene_cast||id==='hex'||invocationSpell(id,origin)||advancedInvocation(id,origin)||sceneOrigins.includes(origin)&&['detect-magic','levitate','dispel-magic'].includes(id);
+ const sceneSpell=(id,origin)=>!!D.spells[id]?.scene_cast&&!legacyFey(id,origin)||id==='hex'||invocationSpell(id,origin)||advancedInvocation(id,origin)||sceneOrigins.includes(origin)&&['detect-magic','levitate','dispel-magic'].includes(id);
  const actorAt=(state,id)=>id==='player'?state.player:Object.hasOwn(state.actors,id)?state.actors[id]:null;
  const heldConcentration=a=>!!a?.hp&&!a.conditions?.some(x=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(x));
  function senseBlocked(barriers){
@@ -563,8 +564,8 @@
   const a=actorAt(state,targetId),source=actorAt(state,owner);
   if(rule.hpBands){const band=rule.hpBands.find(b=>a?.hp>=b.minHp&&a.hp<=b.maxHp);if(!band)return false;rule={...rule,...band};}
   const condition=rule.condition??(rule.choices&&!rule.resistanceChoice&&!rule.abilityChoice&&!rule.suppressResistanceChoice&&!rule.skillExpertiseChoice&&!rule.skillProficiencyChoice?choice:null),conditions=(rule.conditions??(condition?[condition]:[])).filter(c=>!rule.keepOtherEffects||!E.conditionImmune(a,c,source));
-  if(!a||rule.bindActiveWeapon&&!a.activeAttackId||rule.maxSize&&!E.sizeAllowed({...a,size:a.size??D.monsters?.[a.bestiaryId]?.size},rule.maxSize)||(!a.hp&&!rule.maxHpBoost&&!spell.aura)||Number.isFinite(rule.maxTargetHp)&&a.hp>rule.maxTargetHp||rule.excludedConditionImmunities?.some(c=>E.conditionImmune(a,c,source))||conditions.some(c=>E.conditionImmune(a,c,source)||['paralyzed','restrained'].includes(c)&&B.freedomOfMovement(a)))return false;
-  if(rule.save&&B.savingThrow(a,rule.save,dc,{...saveOptions,magical:true,conditions,preventsPoisoned:condition==='poisoned',random}).success)return false;
+  if(!a||rule.bindActiveWeapon&&!a.activeAttackId||rule.maxSize&&!E.sizeAllowed({...a,size:a.size??D.monsters?.[a.bestiaryId]?.size},rule.maxSize)||(!a.hp&&!rule.maxHpBoost&&!spell.aura&&!(rule.healPerTurn&&T.mayHeal(a)&&!(a.deathSaves?.failures>=3)))||Number.isFinite(rule.maxTargetHp)&&a.hp>rule.maxTargetHp||rule.excludedConditionImmunities?.some(c=>E.conditionImmune(a,c,source))||conditions.some(c=>E.conditionImmune(a,c,source)||['paralyzed','restrained'].includes(c)&&B.freedomOfMovement(a)))return false;
+  if(rule.save&&B.savingThrow(a,rule.save,dc,{...saveOptions,advantage:saveOptions.advantage===true||rule.saveAdvantageMinSize==='large'&&!E.sizeAllowed({...a,size:a.size??D.monsters?.[a.bestiaryId]?.size},'medium'),magical:true,conditions,preventsPoisoned:condition==='poisoned',random}).success)return false;
   const minutes=rule.durationMinutes??duration.minutes;
   if(!rule.untilSave&&(!Number.isFinite(minutes)||minutes<=0))fail('DND_SPELL_EFFECT_MANUAL');
   const previous=a.warlockEffects?.[spell.id];
@@ -572,16 +573,16 @@
   if(rule.maxHpBoost&&previous?.maxHpBoost>maxHpBoost)return false;
   if(rule.maxHpBoost&&previous?.maxHpBoost){const increase=maxHpBoost-previous.maxHpBoost;a.maxHp+=increase;a.hp+=increase;delete a.warlockEffects[spell.id];}
   else{removeWarlockEffect(a,spell.id);if(rule.maxHpBoost){a.maxHp+=maxHpBoost;a.hp+=maxHpBoost;}}
-  const e={owner,actionId,level,expires:rule.untilSave?null:now+minutes,concentrating:duration.concentration,
+  const e={owner,actionId,level,expires:rule.untilSave?null:now+minutes,concentrating:duration.concentration,...(rule.healPerTurn?{healClock:now}:{}),
    ...(rule.rollModifier?{rollModifier:copy(rule.rollModifier)}:{}),...(spell.attack_rider||rule.sanctuaryWard?{dc}:{}),...(rule.bindActiveWeapon?{boundWeaponId:a.activeAttackId}:{}),
    ...(rule.maxHpBoost?{maxHpBoost}:{}),...(rule.jumpMultiplier?{jumpMultiplier:rule.jumpMultiplier}:{}),
    ...(rule.resistanceChoice?{resistances:[choice]}:rule.resistances?{resistances:[...rule.resistances]}:{}),
    ...(rule.saveAdvantage?{saveAdvantage:[...rule.saveAdvantage]}:{}),...(rule.suppressResistanceChoice?{suppressedResistances:[choice]}:{}),...(Number.isFinite(rule.armorBonus)?{armorBonus:rule.armorBonus}:{}),
    ...(rule.abilityChoice?{checkAdvantage:[choice]}:{}),...(rule.skillExpertiseChoice?{skillExpertise:choice}:{}),...(rule.skillProficiencyChoice?{skillProficiency:choice}:{}),...(rule.turnTemporaryHp?{turnTemporaryHp:Math.max(0,casterModifier)}:{}),
-   ...Object.fromEntries(['immunities','conditionImmunities','wardedTypes','wardedConditions','nonmagicalResistances','nonmagicalAttackResistances','resistAllExcept','checkFloor','saveDisadvantage','speedCap','strengthWeaponDamageFraction','speedMultiplier','damageOnTurn','speedBonus','attackAdvantageAbilities','truesightFt','skillDisadvantage','saveProgress','commandTurn','riderDamageType','darkvisionFt','checkAdvantage','conditionSaveAdvantage','sizeShift','checkDisadvantageAbilities'].filter(key=>rule[key]!==undefined).map(key=>[key,copy(rule[key])])),
+   ...Object.fromEntries(['immunities','conditionImmunities','wardedTypes','wardedConditions','nonmagicalResistances','nonmagicalAttackResistances','resistAllExcept','checkFloor','saveDisadvantage','speedCap','strengthWeaponDamageFraction','speedMultiplier','damageOnTurn','speedBonus','attackAdvantageAbilities','truesightFt','skillDisadvantage','saveProgress','commandTurn','riderDamageType','darkvisionFt','checkAdvantage','conditionSaveAdvantage','sizeShift','checkDisadvantageAbilities','healPerTurn','escapeAbility'].filter(key=>rule[key]!==undefined).map(key=>[key,copy(rule[key])])),
    ...(rule.repeatSave||rule.saveOnDamage?{...(rule.repeatSave?{repeatSave:true}:{}),save:typeof rule.repeatSave==='string'?rule.repeatSave:spell.dc.dc_type.index,dc}:{}),
    ...(rule.saveOnDamageAdvantage===false?{saveOnDamageAdvantage:false}:{}),
-   ...Object.fromEntries(['visualDisadvantage','allDamageImmunity','poisonSaveAdvantage','maximizeHealing','deathSaveAdvantage','speedZero','endOnDamage','saveOnDamage','revealed','tracked','seeInvisible','mindProtected','truthProtected','feignedDeath','endOnSourceDamage','allD20Advantage','attacksAgainstDisadvantage','cannotBeSurprised','ignoreStoneTerrain','preventDeath','rangedAttacksAgainstDisadvantage','attackDisadvantage','checkDisadvantage','attacksAgainstAdvantage','damageOnFailedRepeat','cannotAttack','cannotCast','weaponAttackAdvantage','preventMaxHpReduction','diseaseImmune','zoneBound','ignoreOpportunityAttacks','duelDisadvantage','magicalSaveAdvantage','magicalSaveNoHalfDamage','skillDisadvantageExceptOwner','seeMark','noHealing','noReaction','divinationProtected','bonusDash','nextTurnAttackAdvantage','sanctuaryWard','hostileOnEnd','repeatWithoutSight','silenced'].filter(key=>rule[key]===true).map(key=>[key,true])),
+   ...Object.fromEntries(['visualDisadvantage','allDamageImmunity','poisonSaveAdvantage','maximizeHealing','deathSaveAdvantage','speedZero','endOnDamage','saveOnDamage','revealed','tracked','seeInvisible','mindProtected','truthProtected','feignedDeath','endOnSourceDamage','allD20Advantage','attacksAgainstDisadvantage','cannotBeSurprised','ignoreStoneTerrain','preventDeath','rangedAttacksAgainstDisadvantage','attackDisadvantage','checkDisadvantage','attacksAgainstAdvantage','damageOnFailedRepeat','cannotAttack','cannotCast','weaponAttackAdvantage','preventMaxHpReduction','diseaseImmune','zoneBound','ignoreOpportunityAttacks','duelDisadvantage','magicalSaveAdvantage','magicalSaveNoHalfDamage','skillDisadvantageExceptOwner','seeMark','noHealing','noReaction','divinationProtected','bonusDash','nextTurnAttackAdvantage','sanctuaryWard','hostileOnEnd','repeatWithoutSight','silenced','climbAtWalkSpeed','walkOnWater'].filter(key=>rule[key]===true).map(key=>[key,true])),
    ...(rule.conditions?{conditions:[...conditions],hadConditions:conditions.filter(c=>a.conditions?.includes(c))}:condition?{condition,hadCondition:a.conditions?.includes(condition)===true}:{})};
   const t=state.creatureTurns,expiryActor=rule.turnExpiryTarget?targetId:owner,at=t?.order.indexOf(expiryActor);
   if(rule.turnExpiry&&t&&at>=0)e.turnExpiry={phase:rule.turnExpiry,round:t.round+(at<=t.at?1:0),...(rule.turnExpiryTarget?{actorId:targetId}:{})};
@@ -649,6 +650,10 @@
    }
    for(const [key,e]of Object.entries(a.warlockEffects||{})){
     const owner=actorAt(state,e.owner),c=owner?.spellcasting?.concentration;
+    if(Number.isFinite(now)&&Number.isSafeInteger(e.healPerTurn)&&e.healPerTurn>0&&Number.isFinite(e.healClock)&&Number.isFinite(e.expires)){
+     const until=Math.min(now,e.expires-1e-7),ticks=Math.max(0,Math.floor((until-e.healClock)*10+1e-7));
+     if(ticks>0){e.healClock+=ticks/10;mutated=true;if(!state.creatureTurns&&T.mayHeal(a)&&!(a.deathSaves?.failures>=3)){const amount=Math.min(a.maxHp-a.hp,ticks*e.healPerTurn);if(amount>0){a.hp+=amount;if(a.deathSaves)a.deathSaves={successes:0,failures:0};}}}
+    }
     if(key==='polymorph'&&a.hp===0||key==='mage-armor'&&a.features?.creation?.input?.armorId&&a.features.creation.input.armorId!=='none'||key==='warding-bond'&&(!owner?.hp||!a.hp)||Number.isFinite(now)&&Number.isFinite(e.expires)&&e.expires<=now&&!(key==='shield'&&e.untilTurnStart&&state.creatureTurns)&&!(e.turnExpiry&&state.creatureTurns)||e.concentrating&&(!heldConcentration(owner)||c?.actionId!==e.actionId||!c?.targets?.includes(id))){
      removeWarlockEffect(a,key);mutated=true;
     }
@@ -741,7 +746,7 @@
  }
  function attackRiders(state,sourceId,targetId,{weapon=false,melee=false,weaponType=null,weaponId=null,distanceFt=Infinity,critical=false,now,random=Math.random}={}){
   const actor=actorAt(state,sourceId),target=actorAt(state,targetId),E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;if(!actor||!target)return {packets:[],effects:[]};const packets=[],effects=[];
-  for(const {id,e,marked}of E.attackRiderSources(actor,target,sourceId,{weapon,melee,distanceFt,now,weaponId,ownerAt:id=>actorAt(state,id)},D.spells)){const spell=D.spells[id],rule=spell.attack_rider,p=P.resolve(actor,id,{slotLevel:e.level});for(const part of p.damage){const type=e.riderDamageType??(part.type==='weapon'?weaponType:part.type);if(!type)continue;packets.push({type,amount:rollSpec(part,random,critical),magical:true,rolledDice:true});}effects.push({id,rule,e:{...e},marked});if(rule.once)e.riderSpent=true;}return {packets,effects};
+  for(const {id,e,marked}of E.attackRiderSources(actor,target,sourceId,{weapon,melee,distanceFt,now,weaponId,ownerAt:id=>actorAt(state,id)},D.spells)){const spell=D.spells[id],rule=spell.attack_rider,p=P.resolve(actor,id,{slotLevel:e.level});for(const part of rule.deferredDamage?[]:p.damage){const type=e.riderDamageType??(part.type==='weapon'?weaponType:part.type);if(!type)continue;packets.push({type,amount:rollSpec(part,random,critical),magical:true,rolledDice:true});}effects.push({id,rule,e:{...e},marked});if(rule.once)e.riderSpent=true;}return {packets,effects};
  }
  function finishAttackRiders(state,sourceId,targetId,riders,{now,random=Math.random}={}){const actor=actorAt(state,sourceId),target=actorAt(state,targetId),E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;if(!actor||!target)return;for(const {id,rule,e,marked}of riders.effects){const spell=D.spells[id],status=rule.status,clock=Number.isFinite(now)?now:0,dc=e.dc??actor.spellcasting?.dc??8,concentration=actor.spellcasting?.concentration,active=concentration?.actionId===e.actionId;
    if(rule.proneSave&&target.hp>0&&!E.conditionImmune(target,'prone',actor)&&!B.savingThrow(target,rule.proneSave,dc,{magical:true,random}).success){target.conditions=[...new Set([...(target.conditions||[]),'prone'])];delete target.dodging;}
@@ -751,6 +756,7 @@
  function applyTurnCommands(state,id){const a=actorAt(state,id),t=state.creatureTurns;if(!a||!t)return false;let applied=false;for(const e of Object.values(a.warlockEffects||{})){if(!e.commandTurn||e.commandApplied)continue;e.commandApplied=true;applied=true;t.actionsUsed=[...new Set([...(t.actionsUsed||[]),id])];t.bonusActionsUsed=[...new Set([...(t.bonusActionsUsed||[]),id])];e.speedZero=true;if(e.commandTurn==='grovel'&&!a.conditions?.includes('prone'))a.conditions=[...(a.conditions||[]),'prone'];e.turnExpiry={phase:'end',round:t.round,actorId:id};}return applied;}
  function tickStatusDamage(state,id,phase,random=Math.random){
   const target=actorAt(state,id),events=[];if(!target||target.creatureTraitState?.dead)return events;
+  if(phase==='start'&&T.mayHeal(target)&&!(target.deathSaves?.failures>=3)){for(const [spell,e] of Object.entries(target.warlockEffects||{})){if(!Number.isSafeInteger(e.healPerTurn)||e.healPerTurn<=0)continue;const amount=Math.min(e.healPerTurn,target.maxHp-target.hp);if(amount>0){target.hp+=amount;if(target.deathSaves)target.deathSaves={successes:0,failures:0};events.push({id:spell,targetId:id,healing:amount});}}}
   if(phase==='start'&&target.hp===0&&target.warlockEffects?.['aura-of-life']&&T.mayHeal(target)){target.hp=1;events.push({id:'aura-of-life',targetId:id,healing:1});}
   for(const [spell,e]of Object.entries(target.warlockEffects||{})){if(e.damageOnTurn!==phase)continue;const source=actorAt(state,e.owner);if(!source||e.concentrating&&(!heldConcentration(source)||source.spellcasting?.concentration?.actionId!==e.actionId)){removeWarlockEffect(target,spell);continue;}const parts=P.resolve(source,spell,{slotLevel:e.level}).damage,packets=parts.map(p=>({type:p.type,amount:P.rollDice(p,t=>B.rollDamage(t.count,t.sides,0,{random})),rolledDice:true}));const result=B.resolveTurnDamage(state,id,packets,{sourceActor:source,magical:true,spell:true,random});B.copyDamageResult(target,result);events.push({id:spell,targetId:id,damage:result.damage});}return events;
  }
@@ -1210,10 +1216,83 @@
   next.lastSpell.manual=false;next.lastSpell.scene={kind:'light',spellId,saved,brightFt:rule.brightFt,dimFt:rule.dimFt};
   if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
+ function teleportPlan(state,request,world,{partial=false}={}){
+  const spell=D.spells[request.spellId],rule=spell?.teleport,source=actorAt(state,request.actorId);
+  if(!rule||!source?.hp||!world||!Array.isArray(request.teleportTargets)||!Array.isArray(request.destinations)||!Array.isArray(request.willingTargets)||!Number.isFinite(request.now))fail('DND_SPELL_DESTINATION');
+  const W=typeof module==='object'&&module.exports?require('./fh-dnd-spell-spatial.js'):globalThis.FHDndSpellSpatial,G=typeof module==='object'&&module.exports?require('../../core/fh-spatial-area.js'):globalThis.FHSpatialArea;
+  const from=W.position(state,request.actorId,world),validPoint=p=>p&&Number.isSafeInteger(p.floor)&&p.floor>=0&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&(p.y===undefined||Number.isFinite(p.y))&&G.point(world.point(p));
+  if(!validPoint(from)||from.inactive||from.anchored||from.sleeping||from.inElevator)fail('DND_SPELL_DESTINATION');
+  const distance=(a,b)=>G.distance(world.point(a),world.point(b))/.3048;
+  const ids=request.teleportTargets,targets=ids.map(id=>actorAt(state,id)),points=request.destinations,owner=request.actorId;
+  if(new Set(ids).size!==ids.length||!ids.length||points.length>ids.length||!partial&&points.length!==ids.length||targets.some(a=>!a?.hp))fail('DND_SPELL_DESTINATION');
+  if(rule.mode==='self'&&(ids.length!==1||ids[0]!==owner)||rule.mode==='target'&&(ids.length!==1||ids[0]===owner)||rule.mode==='passenger'&&(ids.length>2||ids[0]!==owner)||rule.mode==='group'&&ids.length>rule.count)fail('DND_SPELL_DESTINATION');
+  const reach=P.resolve(source,spell,{slotLevel:request.slotLevel,metamagic:request.metamagic}).range.feet,max=rule.distanceFromRange?reach:rule.distance,positions=ids.map(id=>W.position(state,id,world));
+  const sizes=['tiny','small','medium','large','huge','gargantuan'],size=a=>sizes.indexOf(String(a.size??a.features?.race?.size??D.monsters?.[a.bestiaryId]?.size??'medium').toLowerCase());
+  for(let i=0;i<ids.length;i++){
+   const id=ids[i],a=targets[i],p=positions[i];
+   if(!validPoint(p)||p.inactive||p.sleeping||p.inElevator||p.anchored||p.floor!==from.floor||a.mountedOn||a.heldByPlayer||a.grappleLink)fail('DND_SPELL_DESTINATION');
+   if(id!==owner){
+    if(rule.mode==='passenger'&&(distance(from,p)>5+1e-7||size(a)>size(source)||!request.willingTargets.includes(id)))fail('DND_SPELL_DESTINATION');
+    if(['target','group'].includes(rule.mode)&&(distance(from,p)>reach+1e-7||source.conditions?.includes('blinded')||world.canSee(from,p)!==true||world.canAffect(from,p)!==true||B.invisible(a)))fail('DND_SPELL_DESTINATION');
+   }
+  }
+  let collision=false;
+  for(let i=0;i<points.length;i++){
+   const p=points[i],id=ids[i];
+   if(!validPoint(p)||p.floor!==from.floor||distance(from,p)>max+1e-7||rule.sight&&(source.conditions?.includes('blinded')||world.canSee(from,p)!==true))fail('DND_SPELL_DESTINATION');
+   if(rule.mode==='passenger'&&i===1&&distance(points[0],p)>5+1e-7||points.slice(0,i).some(q=>distance(q,p)<2.5))fail('DND_SPELL_DESTINATION');
+   const occupied=world.canOccupy(p)!==true||['player',...Object.keys(state.actors)].some(other=>{const a=actorAt(state,other),q=W.position(state,other,world);return other!==id&&a?.hp&&validPoint(q)&&q.floor===p.floor&&distance(q,p)<2.5;});
+   if(occupied){if(!rule.collisionDamage)fail('DND_SPELL_DESTINATION');collision=true;}
+  }
+  return {spell,rule,source,from,ids,positions,points,collision};
+ }
+ function castSceneTeleport(state,request,{world,random=Math.random,repeat=false}={}){
+  if(!B.validState(state)||request.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>160||(state.spellActions||[]).includes(request.id)||request.targetConfirmed!==true)fail('DND_SPELL_STALE');
+  const plan=teleportPlan(state,request,world),{spell,rule,source,ids,positions,points,from,collision}=plan,owner=request.actorId;
+  let next,level=request.slotLevel;
+  const grant=grants(source).find(g=>g.id===spell.id&&g.origin===request.origin);
+  if(repeat){
+   const c=source.spellcasting?.concentration;
+   if(!rule.repeat||c?.spellId!==spell.id||!heldConcentration(source)||!Number.isFinite(c.expires)||c.expires<=request.now||state.creatureTurns&&!B.bonusActionAvailable(state,owner)||!state.creatureTurns&&request.now<(c.lastTeleportAt??-Infinity)+.1-1e-8)fail('DND_SPELL_UNAVAILABLE');
+   level=c.slotLevel;next=copy(state);actorAt(next,owner).spellcasting.concentration.lastTeleportAt=request.now;
+   if(next.creatureTurns)next.creatureTurns.bonusActionsUsed=[...(next.creatureTurns.bonusActionsUsed||[]),owner];
+   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);
+  }else{
+   if(!grant)fail('DND_SPELL_UNKNOWN');
+   next=cast(state,{...request,targets:[owner],manual:true,outcomes:[{targetId:owner}]},{random,dm:true,scene:true});
+   if(next.lastSpell.delayed)return next;
+   if(rule.repeat&&actorAt(next,owner).spellcasting?.concentration)actorAt(next,owner).spellcasting.concentration.lastTeleportAt=request.now;
+  }
+  const caster=actorAt(next,owner),profile=P.resolve(source,spell.id,{slotLevel:level,metamagic:request.metamagic,ability:grant?.ability}),dc=grant?.dc??source.spellcasting?.dc??8+Math.floor((source.abilities[grant?.ability??'int']-10)/2)+Math.ceil(source.level/4)+1;
+  const events=[],moves=[];
+  if(!repeat&&next.lastSpell.events?.[0]?.blocked)return next;
+  const damage=(id,packets,saved=false)=>{const result=B.resolveTurnDamage(next,id,packets,{sourceActor:caster,magical:true,spell:true,now:request.now,random});B.copyDamageResult(actorAt(next,id),result);events.push({targetId:id,saved,damage:result.damage,damageBreakdown:result.damageBreakdown});};
+  if(collision){const part=profile.damage[0],raw=rollSpec(part,random);for(const id of ids)damage(id,[{type:part.type,amount:raw,rolledDice:true}]);}
+  else{
+   for(let i=0;i<ids.length;i++){
+    const id=ids[i],target=actorAt(next,id),saved=rule.save&&!request.willingTargets.includes(id)&&B.savingThrow(target,rule.save,dc,{magical:true,random}).success;
+    if(saved||id!==owner&&!T.acceptsSpell(target,profile.slotLevel)){events.push({targetId:id,saved:!!saved,blocked:!saved});continue;}
+    const to=copy(points[i]);if(id!=='player')target.mapParticipant.position=to;delete target.webRestraint;
+    moves.push({id,from:copy(positions[i]),to,kind:'teleport'});events.push({targetId:id,saved:false,moved:true});
+   }
+   if(rule.burstFt){const W=typeof module==='object'&&module.exports?require('./fh-dnd-spell-spatial.js'):globalThis.FHDndSpellSpatial,G=typeof module==='object'&&module.exports?require('../../core/fh-spatial-area.js'):globalThis.FHSpatialArea,rolls=profile.damage.map(part=>({type:part.type,amount:rollSpec(part,random),rolledDice:true}));for(const id of ['player',...Object.keys(state.actors)]){const at=W.position(state,id,world),a=actorAt(next,id);if(ids.includes(id)||!at||!a?.hp||!T.acceptsSpell(a,profile.slotLevel)||G.distance(world.point(from),world.point(at))>rule.burstFt*.3048+1e-7||world.canAffect(from,at)!==true)continue;const saved=B.savingThrow(a,rule.burstSave,dc,{magical:true,random}).success;damage(id,rolls.map(p=>({...p,amount:Math.floor(p.amount*T.saveDamage(a,{ability:rule.burstSave,halfOnSuccess:true,success:saved,magical:true}))})),saved);}}
+  }
+  next.lastSpell={...(!repeat?next.lastSpell:{}),id:request.id,spellId:spell.id,manual:false,events,moves,castingTime:repeat?'1 bonus action':spell.casting_time,followup:repeat,scene:{kind:'teleport',collision}};
+  syncWarlockEffects(next,request.now);if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
+ }
+ function escapeSpellStatus(state,{actorId,targetId,spellId,now,confirmed},{world,random=Math.random}={}){
+  const a=actorAt(state,actorId),target=actorAt(state,targetId),e=target?.warlockEffects?.[spellId],t=state.creatureTurns;
+  if(!B.validState(state)||!confirmed||!heldConcentration(a)||!e?.escapeAbility||!Number.isFinite(now)||e.expires<=now||t&&(!t.active||t.order[t.at]!==actorId||t.actionsUsed?.includes(actorId)))fail('DND_SPELL_UNAVAILABLE');
+  if(actorId!==targetId){const W=typeof module==='object'&&module.exports?require('./fh-dnd-spell-spatial.js'):globalThis.FHDndSpellSpatial,G=typeof module==='object'&&module.exports?require('../../core/fh-spatial-area.js'):globalThis.FHSpatialArea,from=world&&W.position(state,actorId,world),to=world&&W.position(state,targetId,world);if(!from||!to||G.distance(world.point(from),world.point(to))>5*.3048+1e-7||world.canAffect(from,to)!==true)fail('DND_SPELL_TARGET');}
+  const next=copy(state),actor=actorAt(next,actorId),victim=actorAt(next,targetId),check=S.valid(actor)?S.testD20(actor,'ability',e.escapeAbility,{dc:e.dc,random}):{success:B.rollDie(20,random)+Math.floor((actor.abilities[e.escapeAbility]-10)/2)>=e.dc};
+  if(check.success){removeWarlockEffect(victim,spellId);const source=actorAt(next,e.owner);if(e.concentrating&&source?.spellcasting?.concentration?.actionId===e.actionId)source.spellcasting.concentration=null;}
+  if(next.creatureTurns)next.creatureTurns.actionsUsed=[...(next.creatureTurns.actionsUsed||[]),actorId];next.revision++;next.lastSpellEscape={targetId,spellId,success:check.success};return next;
+ }
  function castSceneMagic(state, request, {random=Math.random,dm=false,chooseTemporaryHp,world=null}={}){
   if(!request||!dm&&!sceneResource(request.spellId,request.origin)||!sceneSpell(request.spellId,request.origin)||!Number.isFinite(request.now))fail('DND_SCENE_MAGIC');
   const {actorId,spellId,targetId,slotLevel,now,distance,willing,weightLb}=request;
   if(spellId==='hex')return castHex(state,request,random);
+  if(D.spells[spellId]?.scene_cast==='teleport')return castSceneTeleport(state,request,{world,random});
   if(D.spells[spellId]?.scene_cast==='light')return castSceneLight(state,request,random,world);
   if(advancedInvocation(spellId,request.origin))return castWarlockInvocation(state,request,{random,world});
   if(sceneInvocation(spellId,request.origin))return castInvocation(state,request,{random,chooseTemporaryHp,world});
@@ -1456,6 +1535,8 @@
   // Position, visibility, target type and costly inventory must be confirmed by the DM,
   // not inferred from absent sprites or unchecked client geometry.
   if(request.targetConfirmed!==true)fail('DND_SPELL_TARGET');
+  if(spell.willing_required&&!request.manual&&ids.some(id=>id!==request.actorId&&!request.willingTargets?.includes(id)))fail('DND_SPELL_TARGET');
+  if(spell.id==='regenerate'&&!request.manual&&targets.some(a=>a.creatureTraitState?.dead||a.deathSaves?.failures>=3))fail('DND_SPELL_TARGET');
   if(armorSpells.has(spell.id)){
    if(!Number.isFinite(request.now)||ids.length!==1)fail('DND_SPELL_TARGET');
    if(spell.id==='shield'&&(ids[0]!==request.actorId||request.triggerConfirmed!==true))fail('DND_SPELL_TARGET');
@@ -1623,7 +1704,7 @@
    if(riders)finishAttackRiders(next,request.actorId,targetId,riders,{now:request.now,random});
    if(hit&&!manual&&!saved){
     for(const effect of profile.effects){
-     if(effect.kind==='status'&&(!effect.requiresSight||!world||world.canSee((targetId==='player'?world.playerPosition():target.mapParticipant?.position),spatial?.area?request.spatial.point:(request.actorId==='player'?world.playerPosition():actor.mapParticipant?.position))===true)&&(!effect.conditions?.some(c=>E.conditionImmune(target,c,actor))))applyStatus(next,targetId,spell,effect,{owner:request.actorId,actionId:request.id,level,now:request.now+(request.ritual&&spell.automatic_ritual?10.1:0),dc,duration:profile.duration,choice,random,maxHpBoost:profile.maxHpBoost,casterModifier:mod,saveOptions:{legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,chooseLuck:targetId==='player'?chooseLuck:undefined}});
+     if(effect.kind==='status'&&(!effect.requiresSight||!world||world.canSee((targetId==='player'?world.playerPosition():target.mapParticipant?.position),spatial?.area?request.spatial.point:(request.actorId==='player'?world.playerPosition():actor.mapParticipant?.position))===true)&&(!effect.conditions?.some(c=>E.conditionImmune(target,c,actor))))applyStatus(next,targetId,spell,effect,{owner:request.actorId,actionId:request.id,level,now:request.now+(request.ritual&&spell.automatic_ritual?10.1:0)+(spell.id==='regenerate'?spell.automatic_long_cast:0),dc,duration:profile.duration,choice,random,maxHpBoost:profile.maxHpBoost,casterModifier:mod,saveOptions:{legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,chooseLuck:targetId==='player'?chooseLuck:undefined}});
      else if(effect.kind==='cleanse')for(const condition of effect.conditions??[effect.condition??choice])cleanseCondition(target,condition,level);
      else if(effect.kind==='reduce-max-hp'&&target.hp&&damage>0&&!E.statusFlag(target,'preventMaxHpReduction')){const previous=target.warlockEffects?.[spell.id]?.maxHpReduction||0,amount=Math.min(target.maxHp+previous-1,Math.max(previous,damage));if(amount>0){target.maxHp+=previous-amount;target.hp=Math.min(target.hp,target.maxHp);(target.warlockEffects||(target.warlockEffects={}))[spell.id]={owner:request.actorId,actionId:request.id,level,concentrating:false,expires:request.now+effect.durationMinutes,maxHpReduction:amount};}}
      else if(effect.kind==='heal-caster-from-damage'&&!effect.evenOnSave&&T.mayHeal(actor)){const amount=Math.floor(damageBreakdown.filter(p=>p.type===effect.damageType).reduce((n,p)=>n+p.applied,0)*effect.fraction);actor.hp=Math.min(actor.maxHp,actor.hp+amount);}
@@ -1639,7 +1720,7 @@
    }
    if(hit&&!manual&&T.mayHeal(actor))for(const effect of profile.effects)if(effect.kind==='heal-caster-from-damage'&&effect.evenOnSave){const amount=Math.floor(damageBreakdown.filter(p=>p.type===effect.damageType).reduce((n,p)=>n+p.applied,0)*effect.fraction);actor.hp=Math.min(actor.maxHp,actor.hp+amount);}
    if(!manual&&damage>0&&target.hp===0)for(const effect of profile.effects)if(effect.kind==='defeat-state'&&(!effect.creatureTypes||effect.creatureTypes.includes(target.creatureType||(S.valid(target)?'humanoid':null)))&&!effect.excludedCreatureTypes?.includes(target.creatureType)){target.spellDefeatState=effect.state;if(effect.dead){target.creatureTraitState={...(target.creatureTraitState||{version:1,used:{},regenerationBlocked:[]}),dead:true};}}
-   if(healing&&T.mayHeal(target))target.hp=Math.min(target.maxHp,target.hp+healing);else if(!T.mayHeal(target))healing=0;
+   if(healing&&T.mayHeal(target)){target.hp=Math.min(target.maxHp,target.hp+healing);if(spell.id==='regenerate'&&target.hp>0&&target.deathSaves)target.deathSaves={successes:0,failures:0};}else if(!T.mayHeal(target))healing=0;
    if(conditions?.some(c=>E.conditionImmune(target,c,actor)))fail('DND_SPELL_TARGET');if(conditions){target.conditions=[...new Set([...(target.conditions||[]),...conditions])];if(!B.dodgeEligible(target))delete target.dodging;}
    events.push({targetId,hit,critical,saved,roll,damage,healing,absorptionHealing,survival,damageBreakdown,...(casterDamage?{casterDamage}:{}),...(hit&&!manual&&spell.id==='eldritch-blast'&&knowsInvocation(actor,'repelling-blast')?{repelling:true}:{}),...(piercerRerolled?{piercerRerolled:true}:{}),
     ...(hit&&!manual&&!reacts&&state.creatureTurns?.active&&state.creatureTurns.order[state.creatureTurns.at]==='player'&&
@@ -1689,5 +1770,5 @@
   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,...(moves.length?{moves}:{}),...(spatial?.area?{area:spatial.area}:{}),...(ammo&&orbPlan.areas.length?{areas:orbPlan.areas}:{}),ritual:request.ritual===true,...(request.ritual?{ritualMinutes:10+(spell.casting_time==='1 action'?.1:(Number(/^(\d+)/.exec(spell.casting_time)?.[1])||0)*(spell.casting_time.includes('hour')?60:1))}:{}),castingTime:reacts||tableReaction?'reaction':castingTime,...(spell.automatic_long_cast?{castingMinutes:spell.automatic_long_cast}:{}),
    ...(initiate(grant)?{origin:grant.origin,castResource:resource?.key||null}:{}),...(focus?{focusTool:focus}:weaponFocus?{pactFocus:true}:{}),...(flamesRerolls?{flamesRerolls}:{}),...(request.ignite===true?{ignited:true}:{}),...(completing?{completedDelay:true}:{}),...(metamagic||poweredDice||seekingUsed?{metamagic,metamagicCost:(completing?0:reserved)+(poweredDice?1:0)+(seekingUsed?2:0),poweredDice,seekingUsed,...(transmuted?{transmuted:{from,to}}:{})}:{})};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
- return Object.freeze({classControl,sceneResource,controlCastModes,dismissElemental,recallWeaponSpell:(state,request)=>weaponSpells().recall(state,request),orbAction,weaponAction,dragonAction,dragonPlan,spellLights,syncAuras,assignTalisman,bondTalisman,rebukeTalisman,protectorsPage,editProtector,scribePage,editScribe,sendScribe,replyScribe,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,sceneInvocation,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,applyStatus,attackRiders,finishAttackRiders,syncWarlockEffects,expireTurnStatuses,repeatWarlockSave,applyTurnCommands,tickStatusDamage,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,restorePactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
+ return Object.freeze({classControl,sceneResource,controlCastModes,teleportPlan,teleportAction:(state,request,options)=>castSceneTeleport(state,request,{...options,repeat:true}),escapeSpellStatus,dismissElemental,recallWeaponSpell:(state,request)=>weaponSpells().recall(state,request),orbAction,weaponAction,dragonAction,dragonPlan,spellLights,syncAuras,assignTalisman,bondTalisman,rebukeTalisman,protectorsPage,editProtector,scribePage,editScribe,sendScribe,replyScribe,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,sceneInvocation,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,applyStatus,attackRiders,finishAttackRiders,syncWarlockEffects,expireTurnStatuses,repeatWarlockSave,applyTurnCommands,tickStatusDamage,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,restorePactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
 });

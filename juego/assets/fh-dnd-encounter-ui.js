@@ -52,6 +52,15 @@
    box.replaceChildren();const state=read();if(!state)return;
    if(state.lastEncounterAction)damageResult(state.lastEncounterAction);
    if(state.lastSpell)damageResult(state.lastSpell,true);
+   const escapeText=root.FH_DND_SPELL_TEXT,turnActor=state.creatureTurns?.active?state.creatureTurns.order[state.creatureTurns.at]:'player';
+   if(turnActor&&(!state.creatureTurns||!state.creatureTurns.actionsUsed?.includes(turnActor))){
+    const actor=turnActor==='player'?state.player:state.actors[turnActor];
+    if(actor?.hp>0)for(const [id,a] of [['player',state.player],...Object.entries(state.actors)])for(const [spellId,e]of Object.entries(a.warlockEffects||{})){
+     if(!e.escapeAbility||e.expires<=readMinute())continue;
+     if(id!==turnActor){const from=turnActor==='player'?spellWorld?.playerPosition():actor.mapParticipant?.position,to=id==='player'?spellWorld?.playerPosition():a.mapParticipant?.position;if(!from||!to||from.floor!==to.floor||Math.hypot(from.x-to.x,from.z-to.z)>1.524+1e-7||spellWorld.canAffect(from,to)!==true)continue;}
+     box.append(button(escapeText.escapeSpell+' · '+(id==='player'?T.self:a.name||T.names[a.bestiaryId]||id),()=>{const n=M.escapeSpellStatus(read(),{actorId:turnActor,targetId:id,spellId,now:readMinute(),confirmed:true},{world:spellWorld});commit(n);notice(n.lastSpellEscape.success?escapeText.escapeSpellSuccess:escapeText.escapeSpellFail);}));
+    }
+   }
    if(dm){
     UI?.turns({host:box,document:doc,read,commit});
     const encounter=el('details');encounter.open=true;encounter.append(el('summary',T.encounter));if(!Object.keys(state.actors).length)encounter.append(el('p',T.empty));
@@ -147,7 +156,7 @@
     if(p.projectiles.individual)updateRemaining();
    }
    const weaponPick=select([]),weaponField=field(ST.enchantedWeapon,weaponPick),ammoCount=el('input'),ammoField=field(ST.ammoCount,ammoCount),willing=el('input'),willingField=field(ST.willing,willing);willing.type='checkbox';ammoCount.type='number';ammoCount.min='1';ammoCount.step='1';
-   function weaponOptions(){const g=selectGrant(),rule=D.spells[g.id].weapon_enchantment,p=castProfile(),a=targets.value==='player'?state.player:state.actors[targets.value];weaponField.hidden=!['bonus','shillelagh','ammo'].includes(rule?.kind);ammoField.hidden=!['stones','ammo'].includes(rule?.kind);willingField.hidden=g.id!=='enlarge-reduce';const old=weaponPick.value;weaponPick.replaceChildren(...select((root.FHDndWeaponSpells?.options(a,g.id)||(a?.attacks||[]).filter(w=>!w.spellGenerated&&w.id!=='unarmed')).map(w=>[w.id,w.name])).children);weaponPick.value=[...weaponPick.options].some(w=>w.value===old)?old:[...weaponPick.options].some(w=>w.value===a?.activeAttackId)?a.activeAttackId:weaponPick.options[0]?.value||'';if(!weaponField.hidden&&!weaponPick.value)castButton.disabled=true;const max=rule?.kind==='stones'?3:rule?.kind==='ammo'?P.scalar(rule.charges,{slotLevel:p?.slotLevel??3,baseLevel:3}):1;ammoCount.max=String(max);ammoCount.value=String(Math.min(Number(ammoCount.value)||max,max));}
+   function weaponOptions(){const g=selectGrant(),rule=D.spells[g.id].weapon_enchantment,p=castProfile(),a=targets.value==='player'?state.player:state.actors[targets.value];weaponField.hidden=!['bonus','shillelagh','ammo'].includes(rule?.kind);ammoField.hidden=!['stones','ammo'].includes(rule?.kind);willingField.hidden=g.id!=='enlarge-reduce'&&!D.spells[g.id].willing_required;const willingLabel=D.spells[g.id].willing_required?ST.willingMovement:ST.willing;const willingCaption=willingField.firstElementChild||willingField.children?.[0];if(willingCaption)willingCaption.textContent=willingLabel;willing.setAttribute('aria-label',willingLabel);const old=weaponPick.value;weaponPick.replaceChildren(...select((root.FHDndWeaponSpells?.options(a,g.id)||(a?.attacks||[]).filter(w=>!w.spellGenerated&&w.id!=='unarmed')).map(w=>[w.id,w.name])).children);weaponPick.value=[...weaponPick.options].some(w=>w.value===old)?old:[...weaponPick.options].some(w=>w.value===a?.activeAttackId)?a.activeAttackId:weaponPick.options[0]?.value||'';if(!weaponField.hidden&&!weaponPick.value)castButton.disabled=true;const max=rule?.kind==='stones'?3:rule?.kind==='ammo'?P.scalar(rule.charges,{slotLevel:p?.slotLevel??3,baseLevel:3}):1;ammoCount.max=String(max);ammoCount.value=String(Math.min(Number(ammoCount.value)||max,max));}
    const casting=select([]),modeLine=field('Cómo lanzar el conjuro de la dote',casting),modeHelp=el('p','');
    const focusBox=el('input');focusBox.type='checkbox';
    const focusLine=field('El DM confirma que tengo los útiles elegidos en la mano',focusBox);
@@ -235,7 +244,7 @@
      M.automatic(spellId)?'¿Confirmar el disparador de la reacción?':'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
     const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),...(spell.spare_plants?{sparePlants:sparePlants.checked}:{}),...(spell.spell_orbs?{orbPoints:spatial?.points||[]}:{}),...(spatial?{spatial,...(spell.spell_weapon?{weaponTargets:spatial.weaponTargets||[]}:{} )}:{}),
-     ...(spell.weapon_enchantment?{weaponId:weaponPick.value,ammoCount:Number(ammoCount.value)}:{}),...(spellId==='enlarge-reduce'?{willingTargets:willing.checked?[...ids]:[]}:{}),
+     ...(spell.weapon_enchantment?{weaponId:weaponPick.value,ammoCount:Number(ammoCount.value)}:{}),...(spellId==='enlarge-reduce'||spell.willing_required?{willingTargets:willing.checked?[...ids]:[]}:{}),
      ...(groups?{projectileAllocation:groups,mapAttacks}:{}),
      ...(profile?.effects.some(e=>e.choices)?{effectChoice:restoration.value}:{}),
      metamagic,metamagicExtras:metaExtra.hidden||metaExtraLine.hidden||!metaExtra.value?[]:[metaExtra.value],...(metamagic==='transmuted'?{metamagicFrom:metaFrom.value,metamagicType:metaTo.value}:{}),

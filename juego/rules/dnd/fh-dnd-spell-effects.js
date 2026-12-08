@@ -34,6 +34,7 @@
   return changed;
  }
  function validConcentration(c){
+  if(c?.lastTeleportAt!==undefined&&(c.spellId!=='xge-paso-lejano'||!Number.isFinite(c.lastTeleportAt)))return false;
   if(c?.socialTarget!==undefined&&(typeof c.socialTarget!=='string'||!c.socialTarget))return false;
   if(c?.dragon===undefined)return true;
   const d=c.dragon,p=d?.point;
