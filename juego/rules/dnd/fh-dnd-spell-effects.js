@@ -51,9 +51,9 @@
    return rule&&(rule.scopes||['attack','save','concentration']).includes(scope)&&Number.isSafeInteger(rule.sides)&&rule.sides>=2&&rule.sides<=100&&[-1,1].includes(rule.sign)?[rule]:[];
   });
  }
- function rollModifier(actor,roll,scope='attack'){const rules=rollModifiers(actor,scope);const total=rules.reduce((sum,r)=>sum+r.sign*roll(r.sides),0);for(const [id,e]of Object.entries(actor?.warlockEffects||{}))if(e.rollModifier?.once&&rules.includes(e.rollModifier))removeStatus(actor,id);return total;}
+ function rollModifier(actor,roll,scope='attack'){const rules=rollModifiers(actor,scope);const total=rules.reduce((sum,r)=>sum+r.sign*roll(r.sides),0)-(actor?.revivalPenalty||0);for(const [id,e]of Object.entries(actor?.warlockEffects||{}))if(e.rollModifier?.once&&rules.includes(e.rollModifier))removeStatus(actor,id);return total;}
  function modifierBounds(actor){
-  return rollModifiers(actor).reduce((v,r)=>({min:v.min+(r.sign===1?1:-r.sides),max:v.max+(r.sign===1?r.sides:-1)}),{min:0,max:0});
+  return rollModifiers(actor).reduce((v,r)=>({min:v.min+(r.sign===1?1:-r.sides),max:v.max+(r.sign===1?r.sides:-1)}),{min:-(actor?.revivalPenalty||0),max:-(actor?.revivalPenalty||0)});
  }
  const resistanceSuppressed=(actor,type)=>Object.values(actor?.warlockEffects||{}).some(e=>e.suppressedResistances?.includes(type));
  const armorBonus=actor=>Object.values(actor?.warlockEffects||{}).reduce((total,e)=>total+(Number.isFinite(e.armorBonus)?e.armorBonus:0),0);

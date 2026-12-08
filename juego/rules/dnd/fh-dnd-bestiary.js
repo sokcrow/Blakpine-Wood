@@ -641,7 +641,7 @@
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
   return next;
  }
- function recover(state,id,kind){if(!B.validState(state)||!Object.hasOwn(state.actors,id)||state.creatureTurns?.active)throw Error('DND_TURN_INVALID');const next=copy(state);next.actors[id]=T.recover(next.actors[id],kind);if(kind==='long-rest'){delete next.actors[id].mapSpellUses;if(next.actors[id].spellcasting)next.actors[id].spellcasting.concentration=null;}next.revision++;return next;}
+ function recover(state,id,kind){if(!B.validState(state)||!Object.hasOwn(state.actors,id)||state.creatureTurns?.active)throw Error('DND_TURN_INVALID');const next=copy(state);next.actors[id]=T.recover(next.actors[id],kind);if(kind==='long-rest'){delete next.actors[id].mapSpellUses;if(next.actors[id].revivalPenalty>0){next.actors[id].revivalPenalty--;if(!next.actors[id].revivalPenalty)delete next.actors[id].revivalPenalty;}delete next.actors[id].resurrectionExhausted;if(next.actors[id].spellcasting)next.actors[id].spellcasting.concentration=null;}next.revision++;return next;}
 
  function elapseEffects(state,seconds,random){const events=[];for(const [id,actor]of [['player',state.player],...Object.entries(state.actors)]){const c=actor.spellcasting?.concentration;
   if(Number.isFinite(c?.remainingSeconds)){c.remainingSeconds-=seconds;if(c.remainingSeconds<=0)actor.spellcasting.concentration=null;}
