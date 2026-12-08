@@ -79,6 +79,7 @@
   for(const z of [...s.spellZones]){
    if(!s.spellZones?.includes(z))continue;
    if(z.mode!==mode){z.mode=mode;z.nextPulse=now+.1;changed=true;}
+   if(now+1e-8<z.createdAt)continue;
    const live=now+1e-8<z.expires,start=live&&!!s.creatureTurns?.active&&z.turnSeen!==key;
    const endId=s.lastTraitEvent?.id==='end-turn'&&s.creatureTurns&&!s.creatureTurns.active?s.lastTraitEvent.actorId:null,endEvent=endId?s.traitActions?.at(-1):null;
    if(live&&endEvent&&endEvent!==z.lastEndEvent){z.lastEndEvent=endEvent;changed=true;if(inside(s,z,endId,world)){const e=strike(s,z,endId,'end',endEvent,now,options,world);if(e)events.push(e);}}
@@ -93,7 +94,7 @@
      const hit=volume(z).segmentEntry(world.point(before),world.point(at));
      if(hit){const entry={floor:at.floor,x:hit.x,z:hit.z,y:(before.y||0)+((at.y||0)-(before.y||0))*hit.fraction};crossed=world.canAffect(z.point,entry)===true;entryPoint=entry;}
     }
-    if(live&&crossed){const e=strike(s,z,id,'entry',key,now,options,world,entryPoint);if(e){events.push(e);changed=true;}}
+    if(live&&crossed&&(!D.spells[z.spellId].zone_continuous||isInside)){const e=strike(s,z,id,'entry',key,now,options,world,entryPoint);if(e){events.push(e);changed=true;}}
     if(start&&s.creatureTurns.order[s.creatureTurns.at]===id&&isInside){const e=strike(s,z,id,'start',key,now,options,world);if(e){events.push(e);changed=true;}}
     if(!before||JSON.stringify(own(z.positions,id))!==JSON.stringify(at)){set(z.positions,id,copy(at));changed=true;}
    }
@@ -108,6 +109,13 @@
    }
    for(const map of [z.positions,z.lastEntry,z.lastStart])for(const id of Object.keys(map))if(!actor(s,id)){delete map[id];changed=true;}
    if(expire(s,now))changed=true;
+  }
+  // Efectos ambientales continuos: restablecer de inmediato si se sale de una zona superpuesta.
+  for(const id of route?[route.id]:ids(s)){
+   const a=actor(s,id);if(!a||!a.hp)continue;
+   const at=route?.id===id?route.to:position(s,id,world),bySpell=new Map();
+   for(const z of s.spellZones||[]){const spell=D.spells[z.spellId];if(!spell.zone_continuous||z.createdAt>now+1e-8||z.expires<=now||!inside(s,z,id,world,at))continue;const previous=bySpell.get(z.spellId);if(!previous||z.level>=previous.level)bySpell.set(z.spellId,z);}
+   for(const [spellId,z] of bySpell){if(a.warlockEffects?.[spellId]?.actionId===z.id)continue;const A=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions,source=actor(s,z.owner),spell=D.spells[spellId],profile=P.resolve(source,spellId,{slotLevel:z.level});for(const effect of profile.effects.filter(e=>e.kind==='status'))if(A.applyStatus(s,id,spell,effect,{owner:z.owner,actionId:z.id,level:z.level,now,dc:z.dc,duration:{...profile.duration,minutes:Math.min(profile.duration.minutes,z.expires-now)},random})){const c=source.spellcasting.concentration;c.targets=[...new Set([...(c.targets||[]),id])];changed=true;}}
   }
   if(events.length)s.lastZoneEvents=events.slice(-100);
   return {changed,events};

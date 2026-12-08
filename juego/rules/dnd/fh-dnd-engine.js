@@ -2307,13 +2307,13 @@
   function mountSceneMagic(host){
    const M=globalThis.FHDndSpellActions,grants=M?.grants(state.player).filter(g=>M.sceneSpell(g.id,g.origin));
    if(!participants||!teleportWorld||!grants?.length)return null;
-   const D=globalThis.FHDndContent2014,ST=globalThis.FH_DND_SPELL_TEXT,standardScene=grants.some(g=>M.classControl(g.id,g.origin));
+   const D=globalThis.FHDndContent2014,ST=globalThis.FH_DND_SPELL_TEXT,standardScene=grants.some(g=>M.sceneResource(g.id,g.origin));
    const names=globalThis.FH_DND_CONTENT_TEXT?.spellNames||{};
    const schools={abjuration:'Abjuración',conjuration:'Conjuración',divination:'Adivinación',enchantment:'Encantamiento',evocation:'Evocación',illusion:'Ilusión',necromancy:'Nigromancia',transmutation:'Transmutación'};
    const el=(tag,copy)=>{const n=doc.createElement(tag);if(copy)n.textContent=copy;return n;};
    const field=(copy,n)=>{const l=el('label',copy);n.setAttribute('aria-label',copy);l.append(n);return l;};
    const check=()=>{const n=el('input');n.type='checkbox';return n;};
-   const box=el('details'),prep=el('select'),target=el('select'),magicTarget=el('select'),metaSelect=el('select'),controlMethod=el('select'),hexMethod=el('select'),hexFocus=check(),components=check(),hand=check();
+   const box=el('details'),prep=el('select'),target=el('select'),magicTarget=el('select'),metaSelect=el('select'),controlMethod=el('select'),hexMethod=el('select'),hexFocus=check(),components=check(),hand=check(),sceneCost=check();
    const readout=el('p'),result=el('p');result.setAttribute('role','status');box.className='dnd-sheet-details dnd-scene-magic';
    const view=doc.defaultView,name=id=>id==='player'?'Tu personaje':mapActor(id)?creatureLabel(mapActor(id))+' · '+id:M.propAt(state,id)?.name||id;
    const coords=id=>id==='player'?player():mapActor(id)?.mapParticipant?.position||M.propAt(state,id)?.point;
@@ -2353,7 +2353,11 @@
    const cast=button(standardScene?ST.controlCast:'Lanzar magia de dote',()=>{
     const g=selected();
     if(!g)return 'Elige un conjuro.';
-    const metamagic=g.origin==='feat:drow-high-magic'||M.classControl(g.id,g.origin)?(metaSelect.value||undefined):undefined;
+    const metamagic=g.origin==='feat:drow-high-magic'||M.sceneResource(g.id,g.origin)?(metaSelect.value||undefined):undefined;
+    const mode=M.sceneResource(g.id,g.origin)&&!M.classControl(g.id,g.origin)?M.controlCastModes(state.player,g,state).find(m=>m.id===controlMethod.value):null;
+    if(M.sceneResource(g.id,g.origin)&&!M.classControl(g.id,g.origin)&&!mode)return ST.noControlResource;
+    if(mode?.ritual&&metamagic)return ST.ritualNoMeta;
+    const sceneTiming=n=>{if(!n.creatureTurns){if(n.lastSpell.ritual)advanceMinutes(n.lastSpell.ritualMinutes||10);else time?.action();}};
     if(!components.checked&&metamagic!=='subtle')return 'Primero confirma voz, gestos y materiales requeridos.';
     if(g.id==='hex'){
      const id=target.value,spatial=canSeeHex(id);
@@ -2458,16 +2462,21 @@
      }
      return apply();
     }
-    if(M.invocationSpell(g.id,g.origin)){
+    if(D.spells[g.id]?.scene_cast==='light'){
+     const apply=(id,to)=>{const p=player(),distance=participants.distance(p,to),willing=id==='player'||!mapActor(id)||g.id!=='light'||view.confirm(ST.lightWilling);const n=M.castSceneMagic(state,{id:sessionId+':scene-light:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:mode.level,innate:mode.innate,metamagic,now:readMinute(),targetId:id,point:to,distance,willing,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}},{dm:true,random,world:zoneWorld});commitCreature(n);sceneTiming(n);return n.lastSpell.delayed?delayText(n.lastSpell.delayed):n.lastSpell.scene.saved?ST.lightSaved:ST.lightApplied;};
+     if(g.id==='daylight'&&!target.value){closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,readPlayer,to=>{try{result.textContent=apply('point',to);return null;}catch{return ST.controlPointRange(M.spellReach(state.player,g.id,metamagic));}},{title:ST.daylightPoint,prompt:ST.daylightPoint,cancelLabel:ST.cancelLight,quickDistances:[5,30,60]});return null;}
+     const id=target.value,to=coords(id);if(!to)return ST.lightTarget;return apply(id,to);
+    }
+    if(M.sceneInvocation(g.id,g.origin)){
      const message=g.id==='disguise-self'?view.prompt('Describe el disfraz. Conserva el tipo de cuerpo y no cambies más de 1 ft de estatura.',''):
        g.id==='silent-image'?view.prompt('Describe una imagen visual dentro de un cubo de 15 ft, sin sonido, olor ni tacto.',''):null;
      if(['disguise-self','silent-image'].includes(g.id)&&!message?.trim())return;
      const invoke=(point,distance)=>{
       const n=M.castSceneMagic(state,{id:sessionId+':invoke:'+(++sequence),revision:state.revision,actorId:'player',targetId:'player',
-       origin:g.origin,spellId:g.id,slotLevel:D.spells[g.id].level,now:readMinute(),targetConfirmed:true,
-       components:{verbal:true,somatic:true,material:true,materialHand:hand.checked},description:message?.trim().slice(0,240),point,distance},
-       {dm:true,random,chooseTemporaryHp:({current,amount})=>view.confirm('Tienes '+current+' PG temporales. ¿Reemplazar por '+amount+'?')});
-      commitCreature(n);if(!n.creatureTurns)time?.action();
+       origin:g.origin,spellId:g.id,slotLevel:mode?.level??D.spells[g.id].level,innate:mode?.innate===true,ritual:mode?.ritual===true,metamagic,now:readMinute(),targetConfirmed:true,
+       components:{verbal:components.checked||metamagic==='subtle',somatic:components.checked,material:components.checked,materialHand:hand.checked},description:message?.trim().slice(0,240),point,distance},
+       {dm:true,random,world:zoneWorld,chooseTemporaryHp:({current,amount})=>view.confirm('Tienes '+current+' PG temporales. ¿Reemplazar por '+amount+'?')});
+      commitCreature(n);sceneTiming(n);
       if(n.lastSpell.delayed)return delayText(n.lastSpell.delayed);
       return g.id==='mage-armor'?'Armadura de sombras: CA '+sheet.effectiveArmorClass(n.player)+' durante hasta 8 h sin armadura.':
        g.id==='false-life'?'PG temporales actuales: '+n.player.temporaryHp+'.':
@@ -2478,7 +2487,7 @@
      closeFeyPicker?.();globalThis.FHPlayerMenu?.close?.(false);
      closeFeyPicker=globalThis.FHDndFeyStep.picker(doc,teleportWorld,readPlayer,to=>{
       const d=participants.distance(player(),to);
-      if(d>60+1e-8||!participantMap.canReach(player(),to))return 'Punto fuera de 60 ft o tras cobertura total.';
+      if(d>M.spellReach(state.player,g.id,metamagic)+1e-8||!participantMap.canReach(player(),to))return ST.controlPointRange(M.spellReach(state.player,g.id,metamagic));
       try{result.textContent=invoke(to,d);return null;}catch{return 'No puedes colocar la ilusión en este momento.';}
      },{title:'Colocar Imagen silenciosa',prompt:'Elige el punto de la imagen, sin alterar el mapa.',cancelLabel:'Cancelar imagen',quickDistances:[5,25,30]});return null;
     }
@@ -2496,9 +2505,9 @@
     }
     const visible=id==='player'||teleportWorld.canSee(p,to)&&!combat.invisible(mapActor(id));
     const n=M.castSceneMagic(state,{id:sessionId+':scene-magic:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,metamagic,
-     slotLevel:spell.level,innate:g.uses!=null,now:readMinute(),targetId:id,effectId:chosen?.id,distance,weightLb,feet,willing,visible,
-     targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked}},{dm:true,random});
-    commitCreature(n);if(!state.creatureTurns)time?.action();
+     slotLevel:mode?.level??spell.level,innate:mode?mode.innate:g.uses!=null,ritual:mode?.ritual===true,now:readMinute(),targetId:id,effectId:chosen?.id,distance,weightLb,feet,willing,visible,
+     targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked}},{dm:true,random,world:zoneWorld});
+    commitCreature(n);sceneTiming(n);
     if(n.lastSpell.delayed)return delayText(n.lastSpell.delayed);
     const x=n.lastSpell.scene;
     if(x.kind==='detect')return 'Detectar magia activo durante hasta '+x.duration+' min. Pulsa Sentir magia o Leer auras.';
@@ -2654,15 +2663,15 @@
    prep.onchange=target.onchange=magicTarget.onchange=controlMethod.onchange=()=>updateHud();
    box.append(el('summary',standardScene?ST.controlPanel:'Magia de dote · Escena'),
     field(standardScene?ST.controlSpell:'Conjuro de dote',prep),field(ST.controlMethod,controlMethod),field('Participante o blanco',target),field('Efecto concreto para Disipar magia',magicTarget),field('Metamagia de escena',metaSelect),
-    field('Cómo lanzar Maleficio',hexMethod),field('Usar mi arma del Pacto como foco de Maleficio',hexFocus),field('Confirmo los componentes requeridos',components),field('El material o foco ya está en la mano',hand),cast,moveHex,readout,
+    field('Cómo lanzar Maleficio',hexMethod),field('Usar mi arma del Pacto como foco de Maleficio',hexFocus),field('Confirmo los componentes requeridos',components),field('El material o foco ya está en la mano',hand),field(ST.sceneCost,sceneCost),cast,moveHex,readout,
     button('Sentir magia',()=>aura(false)),button('Leer auras (acción)',()=>aura(true)),register,prop,raise,hold,illusion,moveImage,talk,question,alter,seeEye,moveEye,dismissElemental,compulsion,walkSpell,result);
    host.append(box);
    return {update(){
     const bal=capacities.balances(state.player);
-    syncMapSelect(prep,grants.map(g=>({id:g.origin+'|'+g.id,label:(names[g.id]||g.id)+' · '+(g.pactRequired?(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1 y espacio de Pacto':g.perTarget?'1 por blanco':M.classControl(g.id,g.origin)?ST.controlClass:g.uses==null?'a voluntad':(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1')})),'Elige un conjuro');
-    const chosen=selected(),controlModes=M.controlCastModes(state.player,chosen,state);controlMethod.parentElement.hidden=!chosen||!M.classControl(chosen.id,chosen.origin);syncMapSelect(controlMethod,controlModes.map(m=>({id:m.id,label:m.innate?ST.controlFree:ST.controlSlot(m.level,m.remaining)})),ST.noControlResource);if(!controlMethod.value&&controlMethod.options.length>1)controlMethod.selectedIndex=1;
+    syncMapSelect(prep,grants.map(g=>({id:g.origin+'|'+g.id,label:(names[g.id]||g.id)+' · '+(g.pactRequired?(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1 y espacio de Pacto':g.perTarget?'1 por blanco':M.sceneResource(g.id,g.origin)?(g.origin==='class'?ST.controlClass:ST.controlSpell):g.uses==null?'a voluntad':(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1')})),'Elige un conjuro');
+    const chosen=selected(),controlModes=M.controlCastModes(state.player,chosen,state);controlMethod.parentElement.hidden=!chosen||!M.sceneResource(chosen.id,chosen.origin);sceneCost.parentElement.hidden=!chosen||!D.spells[chosen.id]?.scene_light||!D.spells[chosen.id].materialGp;syncMapSelect(controlMethod,controlModes.map(m=>({id:m.id,label:m.ritual?ST.sceneRitual:m.id==='cantrip'||m.id==='will'?ST.sceneAtWill:m.innate?ST.controlFree:ST.controlSlot(m.level,m.remaining)})),ST.noControlResource);if(!controlMethod.value&&controlMethod.options.length>1)controlMethod.selectedIndex=1;
     const namesMeta=globalThis.FH_DND_FEAT_TEXT?.metamagics||{};
-    const options=chosen?.origin==='feat:drow-high-magic'||chosen&&M.classControl(chosen.id,chosen.origin)?M.metamagicOptions(state.player,chosen.id).filter(o=>['extended','distant','subtle','quickened'].includes(o.id)):[];
+    const options=chosen?.origin==='feat:drow-high-magic'||chosen&&M.sceneResource(chosen.id,chosen.origin)?M.metamagicOptions(state.player,chosen.id).filter(o=>['extended','distant','subtle','quickened'].includes(o.id)):[];
     syncMapSelect(metaSelect,options.map(o=>({id:o.id,label:(namesMeta[o.id]||o.id)+' · '+o.cost+' pts'})),'Sin metamagia');
     metaSelect.parentElement.hidden=!options.length;
     for(const o of metaSelect.options){
@@ -2670,7 +2679,7 @@
      o.disabled=!!option&&option.remaining<option.cost&&!(pending?.metamagic===o.value&&pending.spellId===chosen.id);
     }
     const props=(state.sceneMagic||[]).filter(e=>e.targetId==='prop').map(e=>'prop:'+e.id);
-    syncMapSelect(target,[{id:'player',label:name('player')},...[...mapIds(),...props].map(id=>({id,label:name(id)}))],'Elige un blanco');
+    syncMapSelect(target,[{id:'player',label:name('player')},...[...mapIds(),...props].map(id=>({id,label:name(id)}))],selected()?.id==='daylight'?ST.daylightPoint:'Elige un blanco');
     const effects=sources();const dispel=selected()?.id==='dispel-magic';
     syncMapSelect(magicTarget,dispel?effects.filter(e=>Number.isInteger(e.level)).map(e=>({id:e.id,label:(names[e.name]||e.name)+' · '+name(e.targetId)})):[],'Sin efecto concreto: elige a la criatura');
     magicTarget.parentElement.hidden=!dispel;
@@ -2685,7 +2694,7 @@
     moveHex.hidden=c?.spellId!=='hex'||!c.hexDrop;
     const matches=delayed?.kind==='spell'&&g?.id===delayed.spellId&&g?.origin===delayed.origin;
     const completing=matches&&combat.completingSpell(state,'player',{kind:'spell',spellId:g.id,origin:g.origin});
-    cast.textContent=g&&M.classControl(g.id,g.origin)?completing?ST.controlComplete:ST.controlCast:completing?'Completar magia de dote retrasada':'Lanzar magia de dote';
+    cast.textContent=g&&M.sceneResource(g.id,g.origin)?completing?ST.controlComplete:ST.controlCast:completing?'Completar magia de dote retrasada':'Lanzar magia de dote';
     const marks=['player',...mapIds()].flatMap(id=>Object.entries((id==='player'?state.player:mapActor(id))?.warlockEffects||{}).map(([spell])=>name(id)+': '+(names[spell]||spell)));
     readout.textContent=[...(c?.spellId==='detect-magic'&&c.expires>readMinute()?['Detectar magia: '+Math.ceil(c.expires-readMinute())+' min restantes']:[]),...lifted,...marks,...(matches?[delayText(delayed)]:[])].join(' · ');
     raise.hidden=!M.liftInfo(state,target.value,readMinute());hold.hidden=raise.hidden||!!M.propAt(state,target.value);
