@@ -2373,7 +2373,7 @@
     const mode=M.sceneResource(g.id,g.origin)&&!M.classControl(g.id,g.origin)?M.controlCastModes(state.player,g,state).find(m=>m.id===controlMethod.value):null;
     if(M.sceneResource(g.id,g.origin)&&!M.classControl(g.id,g.origin)&&!mode)return ST.noControlResource;
     if(mode?.ritual&&metamagic)return ST.ritualNoMeta;
-    const sceneTiming=n=>{if(!n.creatureTurns){if(n.lastSpell.ritual)advanceMinutes(n.lastSpell.ritualMinutes||10);else time?.action();}};
+    const sceneTiming=n=>{if(!n.creatureTurns){if(n.lastSpell.ritual)advanceMinutes(n.lastSpell.ritualMinutes||10);else if(n.lastSpell.castingMinutes)advanceMinutes(n.lastSpell.castingMinutes);else time?.action();}};
     if(!components.checked&&metamagic!=='subtle')return 'Primero confirma voz, gestos y materiales requeridos.';
     if(g.id==='hex'){
      const id=target.value,spatial=canSeeHex(id);
@@ -2478,6 +2478,15 @@
      }
      return apply();
     }
+    if(['survey','connection'].includes(D.spells[g.id]?.scene_cast)){
+     const def=D.spells[g.id],rule=def.connection,ids=rule?.mode==='group'?Array.from(target.options).filter(o=>o.selected&&o.value).map(o=>o.value):[target.value];
+     const familiar=def.survey?.kind==='locate'?view.confirm(ST.locateFamiliar):false;if(def.survey?.kind==='locate'&&!familiar)return;
+     const willingTargets=rule?.willing||rule?.telepathy?ids.filter(id=>id==='player'||view.confirm(ST.connectionWilling(name(id)))):[];
+     if(def.automatic_long_cast&&!view.confirm(ST.longCastComplete(def.automatic_long_cast)))return;
+     const n=M.castSceneMagic(state,{id:sessionId+':scene-link:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:mode?.level??def.level,innate:mode?.innate===true,ritual:mode?.ritual===true,metamagic,now:readMinute(),targetId:target.value,connectionTargets:ids,willingTargets,familiar,castingCompleted:!!def.automatic_long_cast,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}},{world:zoneWorld,random,dm:true});
+     commitCreature(n);sceneTiming(n);if(n.lastSpell.delayed)return delayText(n.lastSpell.delayed);
+     return n.lastSpell.scene?.rows?surveyText(n.lastSpell.scene.rows):def.survey?surveyText(M.sceneSurvey(state,{now:readMinute()},zoneWorld)):ST.connectionActive;
+    }
     if(D.spells[g.id]?.scene_cast==='teleport')return runTeleport(g,mode,metamagic);
     if(D.spells[g.id]?.scene_cast==='light'){
      const apply=(id,to)=>{const p=player(),distance=participants.distance(p,to),willing=id==='player'||!mapActor(id)||g.id!=='light'||view.confirm(ST.lightWilling);const n=M.castSceneMagic(state,{id:sessionId+':scene-light:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:mode.level,innate:mode.innate,metamagic,now:readMinute(),targetId:id,point:to,distance,willing,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}},{dm:true,random,world:zoneWorld});commitCreature(n);sceneTiming(n);return n.lastSpell.delayed?delayText(n.lastSpell.delayed):n.lastSpell.scene.saved?ST.lightSaved:ST.lightApplied;};
@@ -2531,6 +2540,11 @@
     if(x.kind==='levitate')return x.lifted?name(id)+' queda a '+x.feet+' ft. Al terminar, desciende suavemente.':'El blanco no se eleva'+(x.save?' (superó su salvación de CON).':'.');
     return x.results.length?x.results.map(v=>(names[v.name]||v.name)+': '+(v.ended?'disipado':'sigue activo')+(v.roll===null?' (automático)':' ('+v.total+' contra CD '+v.dc+')')).join(' / '):'No termina ningún conjuro. Disipar magia no destruye objetos mágicos.';
    });
+   const surveyText=rows=>rows.length?rows.map(r=>r.bearing!==undefined?ST.locateBearing(r.bearing,r.floorDelta):r.afflictions?name(r.targetId)+': '+r.afflictions.map(a=>ST.afflictions[a]).join(', '):r.type?name(r.targetId)+': '+(ST.surveyTypes[r.type]||r.type):name(r.targetId)+': '+(names[r.spellId]||r.spellId)).join(' · '):ST.surveyNone;
+   const survey=button(ST.surveyAction,()=>surveyText(M.sceneSurvey(state,{now:readMinute()},zoneWorld)));
+   const linkHeal=button(ST.vitalityHeal,()=>{const n=M.connectionAction(state,{spellId:'aura-of-vitality',targetId:target.value,now:readMinute(),revision:state.revision},{world:zoneWorld,random});commitCreature(n);if(!n.creatureTurns)time?.action();return ST.vitalityResult(name(n.lastConnection.targetId),n.lastConnection.healing);});
+   const linkSense=button(ST.beastSense,()=>{const e=M.connectionActive(state,'player','beast-sense',readMinute()),n=M.connectionAction(state,{spellId:'beast-sense',enable:!e?.borrowing,now:readMinute(),revision:state.revision},{world:zoneWorld,random});commitCreature(n);if(!n.creatureTurns&&n.lastConnection.borrowing)time?.action();return n.lastConnection.borrowing?ST.beastSenseOn:ST.beastSenseOff;});
+   const communicate=button(ST.communicationAction,()=>{const id=target.value;if(!mapActor(id))return ST.communicationInvalid;const now=readMinute(),to=coords(id),from=player(),telepathy=M.communication(state,{speakerId:'player',listenerId:id,mode:'telepathy',now,samePlane:true}),heard=!!to&&(zoneWorld.canHear?.(from,to)??(participants.distance(from,to)<=30&&zoneWorld.canAffect(from,to)));const language=view.prompt(ST.communicationLanguage,'common');if(language===null)return;const outgoing=telepathy||M.communication(state,{speakerId:'player',listenerId:id,language,mode:'speech',now,heard}),incoming=telepathy||M.communication(state,{speakerId:id,listenerId:'player',language,mode:'speech',now,heard});if(!incoming&&!outgoing)return ST.communicationInvalid;const msg=outgoing?view.prompt(ST.communicationSay,''):'';if(msg===null)return;const reply=incoming?view.prompt(ST.communicationReply,''):'';if(reply===null)return;return incoming?name(id)+': '+reply:ST.communicationSent;});
    const aura=flag=>{
     const p=player();
     const context=e=>{
@@ -2681,12 +2695,12 @@
    box.append(el('summary',standardScene?ST.controlPanel:'Magia de dote · Escena'),
     field(standardScene?ST.controlSpell:'Conjuro de dote',prep),field(ST.controlMethod,controlMethod),field('Participante o blanco',target),field('Efecto concreto para Disipar magia',magicTarget),field('Metamagia de escena',metaSelect),
     field('Cómo lanzar Maleficio',hexMethod),field('Usar mi arma del Pacto como foco de Maleficio',hexFocus),field('Confirmo los componentes requeridos',components),field('El material o foco ya está en la mano',hand),field(ST.sceneCost,sceneCost),cast,farStep,moveHex,readout,
-    button('Sentir magia',()=>aura(false)),button('Leer auras (acción)',()=>aura(true)),register,prop,raise,hold,illusion,moveImage,talk,question,alter,seeEye,moveEye,dismissElemental,compulsion,walkSpell,result);
+    button('Sentir magia',()=>aura(false)),button('Leer auras (acción)',()=>aura(true)),register,prop,raise,hold,illusion,moveImage,talk,question,alter,seeEye,moveEye,dismissElemental,compulsion,walkSpell,survey,linkHeal,linkSense,communicate,result);
    host.append(box);
    return {update(){
     const bal=capacities.balances(state.player);
     syncMapSelect(prep,grants.map(g=>({id:g.origin+'|'+g.id,label:(names[g.id]||g.id)+' · '+(g.pactRequired?(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1 y espacio de Pacto':g.perTarget?'1 por blanco':M.sceneResource(g.id,g.origin)?(g.origin==='class'?ST.controlClass:ST.controlSpell):g.uses==null?'a voluntad':(bal.find(b=>b.key===g.resourceKey)?.remaining??0)+'/1')})),'Elige un conjuro');
-    const chosen=selected(),controlModes=M.controlCastModes(state.player,chosen,state);controlMethod.parentElement.hidden=!chosen||!M.sceneResource(chosen.id,chosen.origin);sceneCost.parentElement.hidden=!chosen||!D.spells[chosen.id]?.scene_light||!D.spells[chosen.id].materialGp;syncMapSelect(controlMethod,controlModes.map(m=>({id:m.id,label:m.ritual?ST.sceneRitual:m.id==='cantrip'||m.id==='will'?ST.sceneAtWill:m.innate?ST.controlFree:ST.controlSlot(m.level,m.remaining)})),ST.noControlResource);if(!controlMethod.value&&controlMethod.options.length>1)controlMethod.selectedIndex=1;
+    const chosen=selected(),controlModes=M.controlCastModes(state.player,chosen,state);controlMethod.parentElement.hidden=!chosen||!M.sceneResource(chosen.id,chosen.origin);sceneCost.parentElement.hidden=!chosen||!D.spells[chosen.id]?.materialGp||!['light','survey'].includes(D.spells[chosen.id]?.scene_cast);syncMapSelect(controlMethod,controlModes.map(m=>({id:m.id,label:m.ritual?ST.sceneRitual:m.id==='cantrip'||m.id==='will'?ST.sceneAtWill:m.innate?ST.controlFree:ST.controlSlot(m.level,m.remaining)})),ST.noControlResource);if(!controlMethod.value&&controlMethod.options.length>1)controlMethod.selectedIndex=1;
     const namesMeta=globalThis.FH_DND_FEAT_TEXT?.metamagics||{};
     const options=chosen?.origin==='feat:drow-high-magic'||chosen&&M.sceneResource(chosen.id,chosen.origin)?M.metamagicOptions(state.player,chosen.id).filter(o=>['extended','distant','subtle','quickened'].includes(o.id)):[];
     syncMapSelect(metaSelect,options.map(o=>({id:o.id,label:(namesMeta[o.id]||o.id)+' · '+o.cost+' pts'})),'Sin metamagia');
@@ -2695,9 +2709,9 @@
      const option=options.find(x=>x.id===o.value),pending=combat.delayedSpell(state,'player');
      o.disabled=!!option&&option.remaining<option.cost&&!(pending?.metamagic===o.value&&pending.spellId===chosen.id);
     }
-    const props=(state.sceneMagic||[]).filter(e=>e.targetId==='prop').map(e=>'prop:'+e.id);
-    const tp=D.spells[selected()?.id]?.teleport,wasMultiple=target.multiple;target.multiple=tp?.mode==='group';if(wasMultiple!==target.multiple){target.dataset.options='';target.size=target.multiple?5:1;}
-    syncMapSelect(target,[{id:'player',label:name('player')},...[...mapIds(),...(tp?[]:props)].map(id=>({id,label:name(id)}))],selected()?.id==='daylight'?ST.daylightPoint:tp?.mode==='passenger'?ST.teleportSolo:'Elige un blanco');
+    const props=(state.sceneMagic||[]).filter(e=>e.targetId==='prop'&&(e.expires==null||e.expires>readMinute())).map(e=>'prop:'+e.id);
+    const tp=D.spells[selected()?.id]?.teleport,wasMultiple=target.multiple;target.multiple=tp?.mode==='group'||D.spells[selected()?.id]?.connection?.mode==='group';if(wasMultiple!==target.multiple){target.dataset.options='';target.size=target.multiple?(D.spells[selected()?.id]?.connection?.count||5):1;}
+    syncMapSelect(target,[{id:'player',label:name('player')},...[...mapIds(),...(tp||D.spells[selected()?.id]?.connection?[]:props)].map(id=>({id,label:name(id)}))],selected()?.id==='daylight'?ST.daylightPoint:tp?.mode==='passenger'?ST.teleportSolo:'Elige un blanco');
     farStep.hidden=!(state.player.spellcasting?.concentration?.spellId==='xge-paso-lejano'&&state.player.spellcasting.concentration.expires>readMinute());
     const effects=sources();const dispel=selected()?.id==='dispel-magic';
     syncMapSelect(magicTarget,dispel?effects.filter(e=>Number.isInteger(e.level)).map(e=>({id:e.id,label:(names[e.name]||e.name)+' · '+name(e.targetId)})):[],'Sin efecto concreto: elige a la criatura');
@@ -2720,6 +2734,7 @@
     moveImage.hidden=!M.invocationIllusion(state.player,'silent-image',readMinute());
     illusion.hidden=moveImage.hidden&&!M.invocationIllusion(state.player,'disguise-self',readMinute());
     talk.hidden=!(state.player.invocationEffects?.['speak-with-animals']?.expires>readMinute());
+    survey.hidden=!(D.spells[c?.spellId]?.survey&&c.expires>readMinute());linkHeal.hidden=!M.connectionActive(state,'player','aura-of-vitality',readMinute());const beastLink=M.connectionActive(state,'player','beast-sense',readMinute());linkSense.hidden=!beastLink;linkSense.textContent=beastLink?.borrowing?ST.beastSenseStop:ST.beastSense;communicate.hidden=!['comprehend-languages','tongues','telepathic-bond'].some(id=>M.connectionActive(state,'player',id,readMinute()))&&!M.connectionActive(state,target.value,'tongues',readMinute());
     question.hidden=!mapActor(target.value)?.warlockEffects?.['speak-with-dead'];
     alter.hidden=!state.player.warlockEffects?.['alter-self'];
     seeEye.hidden=moveEye.hidden=!state.player.warlockEffects?.['arcane-eye'];

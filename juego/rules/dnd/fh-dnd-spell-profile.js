@@ -110,6 +110,7 @@
    projectiles:{count,individual:!!spell.projectiles,sharedDamageRoll:spell.projectiles?.sharedDamageRoll===true,blockedBy:spell.projectiles?.blockedBy||[]},
    damageTotal:damage.every(p=>p.known)?{min:damage.reduce((n,p)=>n+damageBounds(p).min,0)*count,max:damage.reduce((n,p)=>n+damageBounds(p).max,0)*count}:null};
  }
+ function connectionHealing(actor,id,options={}){const spell=D.spells[id],rule=spell?.connection?.heal;if(!rule)fail('DND_SPELL_FOLLOWUP');return resolve(actor,{...spell,healing_scaling:{base:rule.formula}},options).healing;}
  function followup(actor,id,options={}){
   const spell=D.spells[id],action=spell?.followup??spell?.spell_orbs?.action;if(!action)fail('DND_SPELL_FOLLOWUP');
   return resolve(actor,{...spell,...action,range:action.range??'Self',duration:'Instantaneous',concentration:false,on_impact:[]},options);
@@ -125,5 +126,5 @@
   const min=next.damageTotal.min-current.damageTotal.min,max=next.damageTotal.max-current.damageTotal.max;
   return min>=0&&max>=min&&max>0?{min,max}:null;
  }
- return Object.freeze({followup,threshold,scalar,parseDice,scaledFormula,rollDice,damageForTarget,damageBounds,range,duration,resolve,allocation,increase});
+ return Object.freeze({followup,connectionHealing,threshold,scalar,parseDice,scaledFormula,rollDice,damageForTarget,damageBounds,range,duration,resolve,allocation,increase});
 });

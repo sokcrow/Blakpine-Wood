@@ -34,6 +34,8 @@
   return changed;
  }
  function validConcentration(c){
+  if(c?.survey!==undefined&&(!c.survey||!Number.isFinite(c.survey.starts)||c.survey.targetId!==undefined&&(typeof c.survey.targetId!=='string'||!c.survey.targetId)))return false;
+  if(c?.borrowTarget!==undefined&&(c.spellId!=='beast-sense'||typeof c.borrowTarget!=='string'||!c.borrowTarget))return false;
   if(c?.lastTeleportAt!==undefined&&(c.spellId!=='xge-paso-lejano'||!Number.isFinite(c.lastTeleportAt)))return false;
   if(c?.socialTarget!==undefined&&(typeof c.socialTarget!=='string'||!c.socialTarget))return false;
   if(c?.dragon===undefined)return true;
