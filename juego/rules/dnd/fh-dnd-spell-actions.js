@@ -1616,7 +1616,7 @@
   if(n.lastSpell.delayed)return n;
   const owner=actorAt(n,actorId),c=owner.spellcasting?.concentration,accepted=[],events=[];
   for(const id of ids){
-   const a=actorAt(n,id),blocked=!T.acceptsSpell(a,level)||rule.condition&&!rule.awaken&&E.conditionImmune(a,rule.condition,owner),saved=!blocked&&rule.save&&B.savingThrow(a,rule.save,dc,{magical:true,random,conditions:rule.condition?[rule.condition]:[]}).success;
+   const a=actorAt(n,id),blocked=!T.acceptsSpell(a,level)||(rule.condition||rule.charmImmune)&&!rule.awaken&&E.conditionImmune(a,rule.condition??'charmed',owner),saved=!blocked&&rule.save&&B.savingThrow(a,rule.save,dc,{magical:true,random,conditions:rule.condition?[rule.condition]:rule.charmImmune?['charmed']:[]}).success;
    events.push({targetId:id,blocked:!!blocked,saved:!!saved});if(blocked||saved)continue;
    if(rule.awaken){a.abilities.int=10;a.languages=[...new Set([...(a.languages||[]),request.language.trim()])];}
    const condition=rule.condition&&!E.conditionImmune(a,rule.condition,owner)?rule.condition:null;

@@ -630,7 +630,7 @@
   else{
    const ability=S.SKILLS[key]||key;
    if(!S.ABILITIES.includes(ability))throw Error('DND_ALLY_TEST');
-   const effectApi=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;opts.advantage=opts.advantage||effectApi?.statusFlag(actor,'allD20Advantage')===true||effectApi?.checkAdvantage(actor,ability)===true;opts.disadvantage=opts.disadvantage||effectApi?.statusFlag(actor,'checkDisadvantage')===true||Object.values(actor.warlockEffects||{}).some(e=>e.checkDisadvantageAbilities?.includes(ability));
+   const effectApi=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;opts.advantage=opts.advantage||effectApi?.statusFlag(actor,'allD20Advantage')===true||effectApi?.checkAdvantage(actor,ability)===true;opts.disadvantage=opts.disadvantage||actor.resurrectionExhausted===true||effectApi?.statusFlag(actor,'checkDisadvantage')===true||Object.values(actor.warlockEffects||{}).some(e=>e.checkDisadvantageAbilities?.includes(ability));
    const r=fortune(S.rollD20(opts),opts.advantage),skills=D.monsters[actor.bestiaryId]?.proficiencies||{};
    const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
    const bonus=(skills['skill-'+key.replace(/([A-Z])/g,'-$1').toLowerCase()]??S.modifier(actor.abilities[ability]))+(E?.rollModifier(actor,n=>B.rollDie(n,random),'check')||0);
