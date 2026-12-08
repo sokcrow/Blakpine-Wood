@@ -59,7 +59,7 @@
     const catalog=typeof module==='object'&&module.exports?require('./fh-dnd-spell-scaling-data.js'):globalThis.FHDndContent2014;
     for(const [id,e]of Object.entries(old.warlockEffects||{})){
      const spell=catalog.spells[id];
-     if((spell?.aura||spell?.light||spell?.weapon_enchantment||id==='enlarge-reduce'||['friends','sanctuary','true-strike'].includes(id))&&typeof e.owner==='string'&&typeof e.actionId==='string'&&Number.isFinite(e.expires)&&Number.isSafeInteger(e.level)&&e.level>=spell.level&&e.level<=9&&(e.owner==='player'||Object.hasOwn(next.actors,e.owner)))
+     if((spell?.aura||spell?.light||spell?.weapon_enchantment||spell?.control_spell||id==='enlarge-reduce'||['friends','sanctuary','true-strike'].includes(id))&&typeof e.owner==='string'&&typeof e.actionId==='string'&&(Number.isFinite(e.expires)||id==='bestow-curse'&&e.expires===null&&e.level===9&&e.concentrating===false)&&Number.isSafeInteger(e.level)&&e.level>=spell.level&&e.level<=9&&(e.owner==='player'||Object.hasOwn(next.actors,e.owner)))
       (next.player.warlockEffects||(next.player.warlockEffects={}))[id]=copy(e);
     }
     for(const w of old.attacks.filter(w=>w.spellGenerated))if(next.player.warlockEffects?.[w.spellGenerated]?.generatedAttackId===w.id&&!next.player.attacks.some(a=>a.id===w.id))next.player.attacks.push(copy(w));
@@ -138,6 +138,10 @@
     const zones=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
     zones?.expire(next);
     combat.syncSpellVeil(next);
+    const altered=next.player.warlockEffects?.['alter-self'];if(altered?.form==='weapons')for(const w of old.attacks.filter(w=>w.altered&&w.id==='altered-natural-weapon'))if(!next.player.attacks.some(a=>a.id===w.id))next.player.attacks.push(copy(w));
+    if(altered&&old.activeAttackId==='altered-natural-weapon')next.player.activeAttackId=old.activeAttackId;
+    const form=next.player.warlockEffects?.polymorph;
+    if(form?.original)for(const key of ['abilities','armorClass','maxHp','hp','speedFt','resistances','immunities','vulnerabilities','conditionImmunities','conditionalDefenses','actions','creatureType','bestiaryId','saveBonuses','attacks','activeAttackId','saveProficiencies','skillProficiencies','expertise'])if(Object.hasOwn(old,key))next.player[key]=copy(old[key]);
     if(!combat.validState(next))throw Error('DND_SAVE_INVALID');
    }
    return next;
