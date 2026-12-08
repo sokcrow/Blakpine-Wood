@@ -6,7 +6,7 @@
  const embedded=new Set(['brute','heated-weapons']);
  function entries(actor){return own(D,typeof actor==='string'?actor:actor?.bestiaryId)||[];}
  function get(actor,id){return entries(actor).find(t=>t.id===id)||null;}
- function actionKind(actor,id){return own(own(D.actionKinds,actor?.bestiaryId)||{},id)||'other';}
+ function actionKind(actor,id){const action=actor?.spellSpirit&&actor.actions?.find(a=>a.id===id);if(Number.isFinite(action?.spiritRangeFt))return action.spiritRangeFt>5?'ranged':'melee';return own(own(D.actionKinds,actor?.bestiaryId)||{},id)||'other';}
  function status(id){return automatic.has(id)?'supported':embedded.has(id)?'included':'manual';}
  function valid(actor){const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;if(E&&!E.valid(actor?.spellEffects))return false;const web=actor?.webRestraint;
   if(web!==undefined&&(!web||typeof web!=='object'||Array.isArray(web)||typeof web.sourceId!=='string'||!web.sourceId||web.sourceId.length>80))return false;

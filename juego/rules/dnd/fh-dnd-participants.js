@@ -58,6 +58,7 @@
    order.splice(z+1,0,controlled);
    if(initiative){const pc=initiative[z];initiative.splice(z+1,0,{id:controlled,roll:pc.roll,modifier:pc.modifier,alert:pc.alert,total:pc.total,mountInitiative:true});}
   }
+  for(const spiritId of [...order]){const spirit=basis.actors[spiritId]?.spellSpirit,owner=spirit?.owner;if(!spirit?.initiativeWithOwner||!order.includes(owner)||owner===spiritId)continue;order.splice(order.indexOf(spiritId),1);const at=order.indexOf(owner);order.splice(at+1,0,spiritId);if(initiative){const row=initiative.find(x=>x.id===owner);initiative.splice(initiative.findIndex(x=>x.id===spiritId),1);initiative.splice(at+1,0,{...row,id:spiritId});}}
   const next=E.turn(basis,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order,fliesInRange,random});
   const protectedByAlert=surprise&&has(s.player,'alert')&&!s.player.conditions?.includes('unconscious');
   next.creatureTurns.startedAtRevision=s.revision;

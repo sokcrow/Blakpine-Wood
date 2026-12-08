@@ -1400,8 +1400,8 @@
  function summonOptions(actor,spellId,slotLevel,group=0){
   const profile=P.resolve(actor,spellId,{slotLevel}),rule=profile.summoning;if(!rule)fail('DND_INVOCATION_SUMMON');
   const chosen=rule.groups?rule.groups[group]:{count:rule.count,maxCr:rule.maxCr};if(!chosen)fail('DND_INVOCATION_SUMMON');
-  const forms=rule.forms?[...rule.forms,...(actor.features?.class?.choices?.pact==='chain'?rule.chainForms||[]:[])]:Object.values(D.monsters).filter(x=>rule.types?.includes(x.type)&&x.cr<=chosen.maxCr).map(x=>x.id);
-  return {...chosen,forms:forms.filter(id=>Object.hasOwn(D.monsters,id)),rule};
+  const forms=chosen.forms??(rule.forms?[...rule.forms,...(actor.features?.class?.choices?.pact==='chain'?rule.chainForms||[]:[])]:Object.values(D.monsters).filter(x=>rule.types?.includes(x.type)&&x.cr<=chosen.maxCr).map(x=>x.id));
+  return {...chosen,forms:forms.filter(id=>Object.hasOwn(D.monsters,id)),rule:{...rule,renew:D.spells[spellId].summoning.renew===true?chosen.count:rule.renew}};
  }
  function summonPointValid(state,actorId,point,world,range,points=[],visible=true){
   const from=scenePoint(state,actorId,world),G=typeof module==='object'&&module.exports?require('../../core/fh-spatial-area.js'):globalThis.FHSpatialArea;
@@ -1427,10 +1427,10 @@
   if(!world||!heldConcentration(caster)||!Number.isFinite(now)||request.confirmedSummon!==true)fail('DND_INVOCATION_SUMMON');
   const grant=grants(caster).find(g=>g.id===spellId&&g.origin===request.origin),level=request.slotLevel??spell.level,profile=P.resolve(caster,spellId,{slotLevel:level,metamagic:request.metamagic,ability:grant?.ability}),{rule,count,forms}=summonOptions(caster,spellId,level,request.summonGroup??0);
   const from=scenePoint(state,actorId,world),reach=profile.range.feet,mode=rule.mode,renew=request.renewSummons||[],units=request.summons||[],bodyIds=request.corpseIds||[];
-  if(!grant||!from||!Number.isFinite(reach)||!Array.isArray(units)||units.some(x=>!x||typeof x.species!=='string')||!Array.isArray(bodyIds)||!Array.isArray(renew)||new Set(renew).size!==renew.length||new Set(bodyIds).size!==bodyIds.length)fail('DND_INVOCATION_SUMMON');
+  if(!grant||!from||!Number.isFinite(reach)||rule.nightOnly&&request.confirmedNight!==true||!Array.isArray(units)||units.some(x=>!x||typeof x.species!=='string')||!Array.isArray(bodyIds)||!Array.isArray(renew)||new Set(renew).size!==renew.length||new Set(bodyIds).size!==bodyIds.length)fail('DND_INVOCATION_SUMMON');
   const complete=now+(spell.automatic_long_cast||0)+(request.ritual?10:0),expires=profile.duration.minutes>0?complete+profile.duration.minutes:null;
   if(mode==='corpse'){
-   if(renew.length){if(!rule.renew||renew.length>rule.renew||units.length||bodyIds.length||renew.some(id=>{const a=actorAt(state,id),e=a?.raisedUndead,to=scenePoint(state,id,world);return !a?.hp||e?.owner!==actorId||!e.controlled||e.expires<=complete||a.summonedMagic||sceneDistance(world,from,to)>reach+1e-7||world.canAffect(from,to)!==true;}))fail('DND_UNDYING_RENEW');}
+   if(renew.length){if(!rule.renew||renew.length>rule.renew||units.length||bodyIds.length||renew.some(id=>{const a=actorAt(state,id),e=a?.raisedUndead,to=scenePoint(state,id,world);return !a?.hp||e?.owner!==actorId||!e.controlled||e.expires<=complete||a.summonedMagic||!forms.includes(a.bestiaryId)||sceneDistance(world,from,to)>reach+1e-7||world.canAffect(from,to)!==true;}))fail('DND_UNDYING_RENEW');}
    else{
     if(!bodyIds.length||bodyIds.length>count||units.length!==bodyIds.length||bodyIds.some(id=>typeof id!=='string'))fail('DND_UNDYING_CORPSE');
     for(const [i,id] of bodyIds.entries()){
@@ -1459,6 +1459,14 @@
     else{const placed=Q.place(n,{id,species:unit.species,relation:'ally',position:at},world,{summoning:true});Object.assign(n,placed);}
     if(bone)n.undeadBones=n.undeadBones.filter(x=>x.id!==bone.id);
     const a=n.actors[id];
+    const spirit=rule.spiritForms?.[unit.species];if(spirit){
+     a.hp=a.maxHp=spirit.hp;a.armorClass=spirit.armorClass;
+     const attack=spirit.attack,bonus=grant.attackBonus??caster.spellcasting?.attackBonus??(8+profile.modifier+Math.ceil(caster.level/4)+1-8);
+     a.actions=[{id:'spirit-attack',originalName:'Spirit attack',attack_bonus:bonus,magical:attack.magical,spiritRangeFt:attack.rangeFt,damage:[{type:attack.type,dice:attack.formula},...attack.extra]}];
+     if(spirit.attacks>1)a.actions.push({id:'spirit-multiattack',originalName:'Multiattack',multiattack_type:'actions',actions:[{action_name:'Spirit attack',count:spirit.attacks}],spiritRangeFt:attack.rangeFt});
+     a.spellSpirit={spellId,slotLevel:profile.slotLevel,form:unit.species,owner:actorId,initiativeWithOwner:rule.initiativeWithOwner===true};
+     if(n.creatureTurns&&rule.initiativeWithOwner){const t=n.creatureTurns,at=t.order.indexOf(actorId);t.order.splice(t.order.indexOf(id),1);t.order.splice(at+1,0,id);if(t.initiative){const row=t.initiative.find(x=>x.id===actorId);if(row)t.initiative.splice(at+1,0,{...row,id});}}
+    }
     if(rule.spiritTypes)a.creatureType=request.spiritType??rule.spiritTypes[0];
     if(rule.minIntelligence)a.abilities.int=Math.max(a.abilities.int,rule.minIntelligence);
     if(mode==='corpse'){

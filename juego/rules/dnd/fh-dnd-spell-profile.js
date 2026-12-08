@@ -103,7 +103,7 @@
   if(spell.area_of_effect){const def=spell.area_of_effect;area={shape:def.type,sizeFt:scalar(def.size_scaling??def.size,context),widthFt:scalar(def.width??(def.type==='line'?5:def.size),context),heightFt:scalar(def.height??(['line','cube'].includes(def.type)?(def.type==='line'?5:def.size):null),context),anchor:spell.area_anchor??'origin'};
    for(const m of areaModifiers){if(!Number.isFinite(m.feet)||!['sizeFt','widthFt','heightFt'].includes(m.dimension))fail('DND_SPELL_AREA_MODIFIER');area[m.dimension]=(area[m.dimension]||0)+m.feet;}
   }
-  const summon=spell.summoning,summoning=summon?{...summon,groups:summon.groups?.map(g=>({...g,count:g.count*(scalar(summon.multiplier,context)??1)})),count:scalar(summon.count,context),maxCr:scalar(summon.maxCr,context),renew:scalar(summon.renew,context)}:null;
+  const summon=spell.summoning,summoning=summon?{...summon,groups:summon.groups?.filter(g=>!g.minSlot||g.minSlot<=level).map(g=>({...g,count:scalar(g.count,context)*(scalar(summon.multiplier,context)??1)})),spiritForms:summon.spiritForms?Object.fromEntries(Object.entries(summon.spiritForms).map(([id,f])=>[id,{armorClass:scalar(f.armorClass,context),hp:scalar(f.hp,context),attacks:Math.floor(level/2),attack:{...f.attack,formula:f.attack.dice+'+'+scalar(f.attack.flat,context)}}])):null,count:scalar(summon.count,context),maxCr:scalar(summon.maxCr,context),renew:scalar(summon.renew,context)}:null;
   const targeting={kind:spell.targeting?.kind??(area?'area':String(spell.range).trim()==='Self'?'self':'creature'),max:scalar(spell.targeting?.count??(area?501:spell.projectiles?count:1),context),...(spell.targeting||{})};
   delete targeting.count;
   if(metamagic==='twinned')targeting.max=2;

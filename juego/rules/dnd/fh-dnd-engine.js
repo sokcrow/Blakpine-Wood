@@ -121,7 +121,7 @@
   const mapActor=id=>participants?.participant(state,id);
   const creatureFor=id=>id===practiceId?practiceActor():mapActor(id);
   const mapIds=()=>participants?.ids(state)||[];
-  const creatureLabel=p=>globalThis.FH_DND_BESTIARY_TEXT?.names?.[p.bestiaryId]||p.bestiaryId;
+  const creatureLabel=p=>globalThis.FH_DND_SPELL_TEXT?.summonForms?.[p.bestiaryId]||globalThis.FH_DND_BESTIARY_TEXT?.names?.[p.bestiaryId]||p.bestiaryId;
   function occupied(floor,x,z){return mapIds().some(id=>{const a=mapActor(id),p=a.mapParticipant.position;
    return a.hp>0&&p.floor===floor&&Math.hypot(x-p.x,z-p.z)<.62;
   });}
@@ -1181,6 +1181,7 @@
    if(actor?.summonedMagic?.bond==='familiar'&&!actor.chainBond?.invested)return [];
    if(!simpleMapStrikeCache.has(actor)){
     const existing=participants.simpleMelee(actor,globalThis.FH_DND_BESTIARY_ACTION_TEXT);
+    if(actor.spellSpirit)for(const a of bestiary.availableActions(actor)){if(Number.isFinite(a.spiritRangeFt))existing.push({id:a.id,label:a.id==='spirit-multiattack'?globalThis.FH_DND_SPELL_TEXT.summonMultiattack:globalThis.FH_DND_SPELL_TEXT.summonAttack,reach:a.spiritRangeFt,ranged:a.spiritRangeFt>5});}
     if(actor?.chainBond?.invested)for(const a of actor.actions||[]){
      if(!Number.isFinite(a.attack_bonus)||!a.damage?.length||a.usage||existing.some(x=>x.id===a.id))continue;
      const ranged=actor.bestiaryId==='sprite'&&a.id==='action-1';
@@ -2482,19 +2483,20 @@
     if(D.spells[g.id]?.scene_cast==='summon'){
      const def=D.spells[g.id],rule=def.summoning,origin=player(),revision=state.revision,level=mode.level;
      if(def.automatic_long_cast&&(state.creatureTurns||!view.confirm(ST.longCastComplete(def.automatic_long_cast))))return;
-     let group=0;if(rule.groups){const options=rule.groups.map((_,i)=>M.summonOptions(state.player,g.id,level,i));const raw=view.prompt(ST.summonGroups(options),'1');if(raw===null)return;group=Number(raw)-1;if(!Number.isInteger(group)||!options[group])return;}
-     const plan=M.summonOptions(state.player,g.id,level,group),labels=globalThis.FH_DND_BESTIARY_TEXT?.names||{};
+     const confirmedNight=!rule.nightOnly||view.confirm(ST.summonNight);if(!confirmedNight)return;
+     let group=0;if(rule.groups){const options=M.summonOptions(state.player,g.id,level).rule.groups.map((_,i)=>M.summonOptions(state.player,g.id,level,i));const raw=view.prompt(ST.summonGroups(options,globalThis.FH_DND_BESTIARY_TEXT?.names||{}),'1');if(raw===null)return;group=Number(raw)-1;if(!Number.isInteger(group)||!options[group])return;}
+     const plan=M.summonOptions(state.player,g.id,level,group),labels={...globalThis.FH_DND_BESTIARY_TEXT?.names,...ST.summonForms};
      const finish=(summons,corpseIds=[],renewSummons=[],spiritType=undefined)=>{
       if(state.revision!==revision)return ST.teleportStale;
-      const n=M.castSceneMagic(state,{id:sessionId+':summon:'+(++sequence),revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:level,innate:mode.innate,ritual:mode.ritual===true,metamagic,now:readMinute(),summonGroup:group,summons,corpseIds,renewSummons,spiritType,confirmedSummon:true,castingCompleted:!!def.automatic_long_cast,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}},{world:zoneWorld,random,dm:true});
+      const n=M.castSceneMagic(state,{id:sessionId+':summon:'+(++sequence),revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:level,innate:mode.innate,ritual:mode.ritual===true,metamagic,now:readMinute(),summonGroup:group,summons,corpseIds,renewSummons,spiritType,confirmedNight,confirmedSummon:true,castingCompleted:!!def.automatic_long_cast,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}},{world:zoneWorld,random,dm:true});
       commitCreature(n);sceneTiming(n);return n.lastSpell.delayed?delayText(n.lastSpell.delayed):ST.summonComplete(n.lastSpell.scene.created.length,n.lastSpell.scene.renewed.length);
      };
      if(rule.mode==='corpse'){
-      const choice=rule.renew&&view.confirm(ST.summonRenew),selectedIds=choice?mapIds().filter(id=>mapActor(id)?.hp&&mapActor(id).raisedUndead?.owner==='player'&&mapActor(id).raisedUndead?.controlled&&!mapActor(id).summonedMagic):[...mapIds().filter(id=>{const a=mapActor(id);return a.hp===0&&!a.summonDismissed&&(!rule.types||rule.types.includes(a.creatureType));}),...(rule.bones?(state.undeadBones||[]).map(x=>'bones:'+x.id):[])];
+      const choice=rule.renew&&view.confirm(ST.summonRenew),selectedIds=choice?mapIds().filter(id=>mapActor(id)?.hp&&mapActor(id).raisedUndead?.owner==='player'&&mapActor(id).raisedUndead?.controlled&&!mapActor(id).summonedMagic&&plan.forms.includes(mapActor(id).bestiaryId)):[...mapIds().filter(id=>{const a=mapActor(id);return a.hp===0&&!a.summonDismissed&&(!rule.types||rule.types.includes(a.creatureType));}),...(rule.bones?(state.undeadBones||[]).map(x=>'bones:'+x.id):[])];
       const raw=view.prompt(ST.summonChooseBodies(selectedIds.map(id=>id.startsWith('bones:')?ST.summonBones:name(id)),choice?plan.rule.renew:plan.count),'1');if(raw===null)return;
       const chosen=raw.split(',').map(x=>selectedIds[Number(x.trim())-1]);if(chosen.some(x=>!x))return ST.summonInvalid;
       if(choice)return finish([],[],chosen);
-      const summons=[];for(const id of chosen){const raw=id.startsWith('bones:')?'1':view.prompt(ST.summonCorpseForm,'2');if(raw===null)return;const species=plan.forms[Number(raw)-1];if(!species)return ST.summonInvalid;summons.push({species});}
+      const summons=[];for(const id of chosen){const raw=id.startsWith('bones:')?'1':plan.forms.length===1?'1':view.prompt(ST.summonCorpseOptions(plan.forms.map(id=>labels[id]||id)),String(Math.min(2,plan.forms.length)));if(raw===null)return;const species=plan.forms[Number(raw)-1];if(!species)return ST.summonInvalid;summons.push({species});}
       return finish(summons,chosen);
      }
      let spiritType=rule.spiritTypes?.[0];if(rule.spiritTypes?.length>1){const raw=view.prompt(ST.summonSpirit,'2');if(raw===null)return;spiritType=rule.spiritTypes[Number(raw)-1];if(!spiritType)return ST.summonInvalid;}
