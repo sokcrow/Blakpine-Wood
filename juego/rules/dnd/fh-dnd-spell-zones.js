@@ -197,10 +197,13 @@
   if(n.creatureTurns)n.creatureTurns.bonusActionsUsed=[...(n.creatureTurns.bonusActionsUsed||[]),request.actorId??'player'];
   n.revision++;n.actionSequence=(n.actionSequence||0)+1;return n;
  }
+ function traps(s,now){
+  return (s.spellZones||[]).filter(z=>D.spells[z.spellId]?.zone_trap&&activeZone(s,z)&&z.createdAt<=now&&z.expires>now).map(z=>({point:copy(z.point),danger:D.spells[z.spellId].zone_trap}));
+ }
  function stop(state,owner='player'){
   const s=copy(state),a=actor(s,owner);if(!a?.spellcasting?.concentration)throw Error('DND_SPELL_CONCENTRATION');
   a.spellcasting.concentration=null;expire(s);s.revision++;return s;
  }
  const visuals=(s,now)=>(s.spellZones||[]).filter(z=>!Number.isFinite(now)||z.expires>now).map(z=>({id:z.id,spellId:z.spellId,point:z.point,area:z.area}));
- return Object.freeze({supported,valid,create,expire,sync,movePlan,move,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
+ return Object.freeze({supported,valid,create,expire,sync,movePlan,move,traps,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
 });
