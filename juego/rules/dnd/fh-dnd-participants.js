@@ -316,10 +316,10 @@
   ...(p.features?.feats||[]).filter(f=>f.id!=='telekinetic').map(f=>f.spells)].some(list=>list?.some(s=>s.id==='mage-hand'))?60:30;}
  function activeHand(s,from,now){
   const h=s.mageHand;
-  return h&&Number.isFinite(now)&&h.expires>now&&distance(from,h.position)<=handRange(s.player)+1e-8?h:null;
+  return h&&Number.isFinite(now)&&h.expires>now&&distance(from,h.position)<=(h.rangeFt??handRange(s.player))+1e-8?h:null;
  }
  function handAction(s,{mode,from,to,now,clear=()=>false}={}){
-  const range=handRange(s.player),h=activeHand(s,from,now);
+  const h=activeHand(s,from,now),range=mode==='cast'?handRange(s.player):h?.rangeFt??handRange(s.player);
   if(!B.validState(s)||!range||!Number.isFinite(now)||!canFight(s.player)||!['cast','move','use'].includes(mode)||
    s.creatureTurns&&!E.ownActionAvailable(s,'player')||mode!=='cast'&&!h||
    mode!=='use'&&(distance(from,to)>range+1e-8||!clear(mode==='cast'?from:h.position,to)||
