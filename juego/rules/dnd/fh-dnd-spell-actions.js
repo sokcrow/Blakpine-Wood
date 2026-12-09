@@ -2388,7 +2388,7 @@
   }
   if(veil)for(const [i,target] of targets.entries())if(!events[i]?.blocked)target.spellVeil={owner:request.actorId,actionId:request.id};
   if(stride)for(const [i,target] of targets.entries())if(!events[i]?.blocked)target.longstride={expires:request.now+durationMinutes};
-  if(zone)events.push(...Z.create(next,request.ritual?{...request,now:request.now+10.1}:request,spatial.area,world,{dc,random,chooseTomb,chooseFamiliarResistance,chooseLuck}));
+  if(zone)events.push(...Z.create(next,request.ritual?{...request,now:request.now+10.1}:request,spatial.area,world,{dc,modifier:mod,random,chooseTomb,chooseFamiliarResistance,chooseLuck}));
   Z?.expire(next,request.now);
   B.syncSpellVeil(next,request.now);if(!request.sceneTargets){syncWarlockEffects(next,request.now);if(world)syncAuras(next,world,request.now,{random});}
    if(next.creatureTurns&&takesAttackAction)next.creatureTurns.actionsUsed=[...(next.creatureTurns.actionsUsed||[]),request.actorId];
