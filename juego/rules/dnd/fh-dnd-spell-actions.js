@@ -108,7 +108,7 @@
  const classControl=(id,origin)=>origin==='class'&&D.spells[id]?.control_spell===true;
  const advancedInvocation=(id,origin)=>classControl(id,origin)||id==='bestow-curse'&&origin==='invocation:sign-of-ill-omen'||origin==='feat:eldritch-adept'&&['bane','slow','hold-monster','compulsion','confusion','bestow-curse','polymorph','conjure-elemental','jump','speak-with-dead','alter-self','arcane-eye','freedom-of-movement','water-breathing'].includes(id);
  const legacyFey=(id,origin)=>id==='misty-step'&&['feat:fey-touched','feat:fey-teleportation'].includes(origin);
- const sceneResource=(id,origin)=>classControl(id,origin)||!!D.spells[id]?.scene_cast&&!legacyFey(id,origin)&&!(origin==='feat:eldritch-adept'&&invocationSpell(id,origin))&&!(origin==='feat:drow-high-magic'&&['detect-magic','levitate','dispel-magic'].includes(id));
+ const sceneResource=(id,origin)=>!(id==='mage-hand'&&origin==='feat:telekinetic')&&(classControl(id,origin)||!!D.spells[id]?.scene_cast&&!legacyFey(id,origin)&&!(origin==='feat:eldritch-adept'&&invocationSpell(id,origin))&&!(origin==='feat:drow-high-magic'&&['detect-magic','levitate','dispel-magic'].includes(id)));
  function controlCastModes(actor,grant,state,actorId='player'){
   if(!grant||!sceneResource(grant.id,grant.origin))return [];
   const pending=state&&B.delayedSpell(state,actorId);
@@ -140,7 +140,7 @@
   const free=C.balances(actor).find(b=>b.key===grant.resourceKey),slot=slots.find(b=>b.remaining>0);
   return {level:slot?+slot.key.split(':').at(-1):D.spells[grant.id].level,pact:slot?.key??null,remaining:free?.remaining??0};
  }
- const sceneSpell=(id,origin)=>!!D.spells[id]?.scene_cast&&!legacyFey(id,origin)||id==='hex'||invocationSpell(id,origin)||advancedInvocation(id,origin)||sceneOrigins.includes(origin)&&['detect-magic','levitate','dispel-magic'].includes(id);
+ const sceneSpell=(id,origin)=>!!D.spells[id]?.scene_cast&&!legacyFey(id,origin)&&!(id==='mage-hand'&&origin==='feat:telekinetic')||id==='hex'||invocationSpell(id,origin)||advancedInvocation(id,origin)||sceneOrigins.includes(origin)&&['detect-magic','levitate','dispel-magic'].includes(id);
  const actorAt=(state,id)=>id==='player'?state.player:Object.hasOwn(state.actors,id)?state.actors[id]:null;
  const heldConcentration=a=>!!a?.hp&&!a.conditions?.some(x=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(x));
  function senseBlocked(barriers){
@@ -1755,7 +1755,7 @@
  }
  function utilityObject(state,id,now){
   const e=propAt(state,id);
-  return e&&(e.mundane||e.utilityEffect?.mode==='supply')&&(e.expires==null||e.expires>now)?e:null;
+  return e&&(e.mundane||e.utilityEffect?.mode==='supply'||!e.projection&&!e.utilityEffect&&!e.lightOwner)&&(e.expires==null||e.expires>now)?e:null;
  }
  function utilityLock(state,id,now,actorId=null,password=null){
   const prop=utilityObject(state,id,now);if(!prop)return null;
@@ -1819,7 +1819,7 @@
    }
   }else if(mode==='water'){
    const o=propAt(n,targetId).object,amount=request.operation==='create'?Math.min(rule.quantities.water,o.capacity-o.water):Math.min(rule.quantities.water,o.water);
-   o.water+=request.operation==='create'?amount:-amount;out.amounts.water=amount;
+   o.water+=request.operation==='create'?amount:-amount;const p=propAt(n,targetId);if(p.utilityEffect?.resource==='water')p.utilityEffect.remaining=o.water;if(Number.isFinite(o.weightLb))o.weightLb=Math.max(0,o.weightLb+(request.operation==='create'?amount:-amount)*8.34);out.amounts.water=amount;
   }else if(mode==='purify'){
    for(const e of n.sceneMagic){if(!utilityObject(n,'prop:'+e.id,complete)||!e.object?.contaminated||!(e.object.food>0||e.object.water>0||e.utilityEffect?.resource==='berries')||sceneDistance(world,point,e.point)>rule.radiusFt+1e-8||world.canAffect(point,e.point)!==true)continue;e.object.contaminated=false;out.affected.push(e.id);}
   }else if(mode==='repair'){propAt(n,targetId).object.breakFt=0;out.affected.push(targetId);}
@@ -1852,9 +1852,9 @@
    if(u.mode!=='supply'||!(u.remaining>0)||e.object?.contaminated||!reachable(from,e.point,5))fail('DND_UTILITY_TARGET');
    const amount=u.resource==='berries'?1:request.amount;
    if(!Number.isFinite(amount)||amount<=0||amount>u.remaining)fail('DND_UTILITY_TARGET');
-   if(u.resource==='berries'){spend();if(T.mayHeal(actor)){const hp=Math.min(actor.maxHp-actor.hp,u.heal);actor.hp+=hp;result.healing=hp;}actor.nourishedUntil=Math.max(actor.nourishedUntil||0,now+1440);}
+   if(u.resource==='berries'){spend();if(T.mayHeal(actor)){const hp=Math.min(actor.maxHp-actor.hp,u.heal);actor.hp+=hp;result.healing=hp;}else result.healing=0;actor.nourishedUntil=Math.max(actor.nourishedUntil||0,now+1440);}
    u.remaining-=amount;if(u.resource==='food'){e.object.food=u.remaining;e.object.weightLb=u.remaining;}if(u.resource==='water'){e.object.water=u.remaining;e.object.weightLb=u.remaining*8.34;}result.remaining=u.remaining;
-   if(u.remaining<=0)removeSceneMagic(n,e);
+   if(u.remaining<=0&&u.resource!=='water')removeSceneMagic(n,e);
   }else if(kind==='password'){
    if(u.mode!=='lock'||!u.password||request.password!==u.password||!reachable(from,e.point,5))fail('DND_UTILITY_TARGET');
    u.passwordUntil=now+rule.passwordMinutes;
@@ -1876,7 +1876,13 @@
   }else fail('DND_UTILITY_TARGET');
   n.revision++;n.lastUtility=result;return n;
  }
- function syncUtility(state,world,now){
+ function utilityCrosses(world,center,route,size){
+  if(!route?.from||!route?.to||route.kind==='teleport'||route.from.floor!==center.floor||route.to.floor!==center.floor)return false;
+  const c=world.point(center),a=world.point(route.from),b=world.point(route.to),half=size*.3048/2;let low=0,high=1;
+  for(const axis of ['x','y','z']){const d=b[axis]-a[axis],offset=a[axis]-c[axis];if(Math.abs(d)<1e-9){if(Math.abs(offset)>half)return false;continue;}const x=(-half-offset)/d,y=(half-offset)/d;low=Math.max(low,Math.min(x,y));high=Math.min(high,Math.max(x,y));if(low>high)return false;}
+  return true;
+ }
+ function syncUtility(state,world,now,route=null){
   if(!world||!Number.isFinite(now))return {changed:false,alarms:[]};
   let changed=false;const alarms=[];
   for(const e of [...state.sceneMagic||[]]){
@@ -1884,11 +1890,13 @@
    if(!utilityActive(state,e,now)){removeSceneMagic(state,e);changed=true;continue;}
    if(u.starts>now)continue;
    const rule=D.spells[e.name].utility,owner=scenePoint(state,u.owner,world);
-   if(u.mode==='alarm'){
-    const inside=utilityOccupants(state,world,e.point,rule.sizeFt),entered=inside.filter(id=>!u.inside.includes(id)&&!u.allowed.includes(id));
+   if(u.mode==='lock'){const p=propAt(state,u.anchor);if(p&&JSON.stringify(e.point)!==JSON.stringify(p.point)){e.point=copy(p.point);changed=true;}}
+   else if(u.mode==='alarm'){
+    const inside=utilityOccupants(state,world,e.point,rule.sizeFt),entered=inside.filter(id=>!u.inside.includes(id)&&!u.allowed.includes(id));if(route?.id&&actorAt(state,route.id)?.hp>0&&!u.inside.includes(route.id)&&!inside.includes(route.id)&&!u.allowed.includes(route.id)&&utilityCrosses(world,e.point,route,rule.sizeFt))entered.push(route.id);
     if(JSON.stringify(inside)!==JSON.stringify(u.inside)){u.inside=inside;changed=true;}
     for(const id of entered){const detected=u.signal==='mental'?sceneDistance(world,owner,e.point)<=rule.mentalFt+1e-8:sceneDistance(world,scenePoint(state,'player',world),e.point)<=rule.audibleFt+1e-8;const event={id,at:now,signal:u.signal,owner:u.owner,detected};u.events=[...u.events,event].slice(-40);alarms.push(event);changed=true;}
    }else if(u.mode==='disk'||u.mode==='hand'){
+    if(u.mode==='hand'&&state.mageHand?.actionId===e.id&&JSON.stringify(e.point)!==JSON.stringify(state.mageHand.position)){e.point=copy(state.mageHand.position);const p=propAt(state,u.load);if(p)p.point=copy(e.point);changed=true;}
     const distance=sceneDistance(world,owner,e.point);
     if(!owner||distance>(u.mode==='disk'?rule.endFt:u.rangeFt)+1e-8){removeSceneMagic(state,e);changed=true;continue;}
     if(u.mode==='disk'&&distance>rule.followFt+1e-8&&owner.floor===e.point.floor){

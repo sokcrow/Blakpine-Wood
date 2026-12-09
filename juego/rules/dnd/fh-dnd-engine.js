@@ -140,7 +140,7 @@
    if(!zones||!zoneWorld)return false;
    const options={world:zoneWorld,now:readMinute(),random,chooseTomb,chooseFamiliarResistance,chooseLuck,chooseEndurance};
    let changed=globalThis.FHDndSpellActions?.syncAuras(next,zoneWorld,readMinute(),{random})===true;
-   const utilities=globalThis.FHDndSpellActions?.syncUtility(next,zoneWorld,readMinute());if(utilities?.changed)changed=true;if(utilities?.alarms.some(e=>e.detected&&(e.signal==='audible'||e.owner==='player')))notice(globalThis.FH_DND_SPELL_TEXT.utilityAlarm,2500);
+   const utilities=globalThis.FHDndSpellActions?.syncUtility(next,zoneWorld,readMinute(),route);if(utilities?.changed)changed=true;if(utilities?.alarms.some(e=>e.detected&&(e.signal==='audible'||e.owner==='player')))notice(globalThis.FH_DND_SPELL_TEXT.utilityAlarm,2500);
    if(route)changed=zones.sync(next,{...options,route}).changed||changed;
    else if(next!==state){
     if(next.lastOpportunity&&JSON.stringify(next.lastOpportunity)!==JSON.stringify(state.lastOpportunity)){
@@ -2321,7 +2321,7 @@
    const check=()=>{const n=el('input');n.type='checkbox';return n;};
    const box=el('details'),prep=el('select'),target=el('select'),magicTarget=el('select'),metaSelect=el('select'),controlMethod=el('select'),hexMethod=el('select'),hexFocus=check(),components=check(),hand=check(),sceneCost=check();
    const readout=el('p'),result=el('p');result.setAttribute('role','status');box.className='dnd-sheet-details dnd-scene-magic';
-   const view=doc.defaultView,name=id=>id==='player'?'Tu personaje':mapActor(id)?creatureLabel(mapActor(id))+' · '+id:(names[M.propAt(state,id)?.name]||M.propAt(state,id)?.name)||id;
+   const view=doc.defaultView,name=id=>id==='player'?'Tu personaje':mapActor(id)?creatureLabel(mapActor(id))+' · '+id:(ST.utilityResource(M.propAt(state,id)?.utilityEffect?.resource)||names[M.propAt(state,id)?.name]||M.propAt(state,id)?.name)||id;
    const coords=id=>id==='player'?player():mapActor(id)?.mapParticipant?.position||M.propAt(state,id)?.point;
    const sources=()=>M.sceneEffects(state,readMinute());
    const effect=v=>sources().find(x=>x.id===v);
@@ -2685,6 +2685,7 @@
     const actions=rule.mode==='supply'?['consume']:rule.mode==='lock'?['password']:rule.mode==='hand'?['move','load','unload','use','dismiss']:rule.mode==='disk'?['load','unload']:[];if(!actions.length)return;
     const kind=actions.length===1?actions[0]:actions[Number(view.prompt(ST.projectionChoose(actions.map(x=>ST.utilityActions[x])),'1'))-1];if(!kind)return;
     const request={revision:state.revision,effectId:e.id,actorId:'player',now:readMinute(),targetId:target.value,kind,confirmed:true};
+    if(kind==='consume'&&state.actors[target.value]?.hp>0)request.actorId=target.value;
     if(kind==='consume'&&e.utilityEffect.resource!=='berries'){const raw=view.prompt(ST.utilityConsume(e.utilityEffect.remaining),String(Math.min(1,e.utilityEffect.remaining)));if(raw===null)return;request.amount=Number(raw);}
     if(kind==='password'){const raw=view.prompt(ST.utilityPassword,'');if(raw===null)return;request.password=raw;}
     if(kind==='use'){const doors=teleportWorld.handDoors?.(e.point)||[];if(!doors.length)return ST.utilityInvalid;const raw=view.prompt(ST.projectionChoose(doors.map(x=>x.label)),'1');if(raw===null)return;const door=doors[Number(raw)-1];if(!door)return;const n=M.utilityAction(state,request,{world:zoneWorld});if(!teleportWorld.handDoor?.(e.point,door.id))return ST.utilityInvalid;commitCreature(n);if(!n.creatureTurns)time?.action();return ST.utilityDone;}
