@@ -214,7 +214,7 @@
   if(!entries.some(([,a])=>a.spellVeil||a.spellcasting?.concentration?.spellId==='invisibility'))return false;
   const casters=Object.fromEntries(entries);let changed=false;
   const of=a=>a?.spellcasting?.concentration;
-  const valid=a=>{const c=of(a);return c?.spellId==='invisibility'&&typeof c.actionId==='string'&&Array.isArray(c.targets)&&
+  const valid=a=>{const c=of(a);return ['invisibility','mislead'].includes(c?.spellId)&&typeof c.actionId==='string'&&Array.isArray(c.targets)&&
    Number.isFinite(c.expires)&&(!Number.isFinite(now)||now<c.expires)&&a.hp>0&&
    !a.conditions?.some(x=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(x));};
   for(const [id,a] of entries){

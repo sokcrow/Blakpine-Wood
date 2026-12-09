@@ -1673,7 +1673,23 @@
  function projections(state,now,spellId=null){
   return (state.sceneMagic||[]).filter(e=>projectionActive(state,e,now)&&e.projection.starts<=now&&(!spellId||e.name===spellId));
  }
- function projectionPoint(state,e,world){return e.projection.anchor?propAt(state,e.projection.anchor)?.point:e.targetId==='prop'?e.point:scenePoint(state,e.targetId,world);}
+ function projectionPoint(state,e,world){return e.projection.followTarget?scenePoint(state,e.projection.followTarget,world):e.projection.anchor?propAt(state,e.projection.anchor)?.point:e.targetId==='prop'?e.point:scenePoint(state,e.targetId,world);}
+ function scryModifier(rule,knowledge,connection){
+  if(!Object.hasOwn(rule.knowledge||{},knowledge)||!Object.hasOwn(rule.connections||{},connection))fail('DND_PROJECTION_TARGET');
+  return rule.knowledge[knowledge]+rule.connections[connection];
+ }
+ function projectionObserve(state,e,actorId,now,world){
+  const p=e?.projection,rule=D.spells[e?.name]?.projection,from=p&&projectionPoint(state,e,world);
+  if(!p||p.owner!==actorId||!rule?.borrow||!p.borrowing||!projectionActive(state,e,now)||p.starts>now||!from||!world)fail('DND_PROJECTION_TARGET');
+  const visual=p.sense!=='hearing',audible=p.sense!=='sight',rows=[];
+  const Z=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
+  for(const id of ['player',...Object.keys(state.actors)]){
+   const target=actorAt(state,id),to=scenePoint(state,id,world);if(!target?.hp||!to)continue;
+   const distance=sceneDistance(world,from,to),seen=visual&&world.canSee(from,to)===true&&!B.invisible(target)&&!Z?.obscures(state,from,to,world,actorAt(state,actorId),now);
+   const heard=audible&&(world.canHear?.(from,to)??(distance<=30+1e-8&&world.canAffect(from,to)===true))===true&&!target.conditions?.includes('silenced')&&!Object.values(target.warlockEffects||{}).some(x=>x.silenced);
+   if(seen||heard)rows.push({targetId:id,seen:!!seen,heard:!!heard});
+  }return rows;
+ }
  function projectionCheckPoint(world,from,to,reach,{sight=false,remote=false}={}){
   if(!to||!Number.isFinite(to.x)||!Number.isFinite(to.z)||!Number.isSafeInteger(to.floor)||to.floor<0||!from||sceneDistance(world,from,to)>reach+1e-8||!remote&&world.canAffect(from,to)!==true||sight&&world.canSee(from,to)!==true)fail('DND_PROJECTION_TARGET');
  }
@@ -1687,13 +1703,22 @@
   const profile=P.resolve(caster,spellId,{slotLevel:request.slotLevel,metamagic:request.metamagic,ability:grant.ability}),reach=profile.range.feet??Infinity,from=scenePoint(state,actorId,world),mode=rule.mode;
   const sense=rule.senses?(request.sense??rule.senses[0]):null;
   if(rule.senses&&!rule.senses.includes(sense)||rule.familiar&&(request.familiar!==true||request.samePlane!==true))fail('DND_PROJECTION_TARGET');
-  const description=rule.senses?sceneWords(request.description,rule.maxWords):null;
+  const description=rule.sensor?null:rule.selfDescription?null:rule.senses?sceneWords(request.description,rule.maxWords):null;
   const trigger=rule.trigger?sceneWords(request.trigger):null;
   const alternate=rule.read?sceneWords(request.alternate):null,readers=request.readers??[];
   if(rule.read&&(!Array.isArray(readers)||new Set(readers).size!==readers.length||readers.some(id=>!actorAt(state,id))))fail('DND_PROJECTION_TARGET');
   if(rule.optionalRepeat&&typeof request.repeat!=='boolean'||mode==='creatures'&&request.bodyFits!==true||rule.sizeFt&&sense!=='sound'&&request.fits!==true)fail('DND_PROJECTION_TARGET');
-  let targets=[],points=[];
-  if(mode==='creatures'){
+  let targets=[],points=[],followTarget=null,saveModifier=0;
+  if(rule.knownLocation&&request.knownLocation!==true)fail('DND_PROJECTION_TARGET');
+  if(mode==='self'){points=[from];}
+  else if(mode==='scry'){
+   if(request.samePlane!==true)fail('DND_PROJECTION_TARGET');
+   if(request.scryMode==='creature'){
+    const target=actorAt(state,request.targetId);if(!target?.hp||request.targetId===actorId||!scenePoint(state,request.targetId,world)||(target.scryResistance?.[actorId]??0)>now)fail('DND_PROJECTION_TARGET');
+    followTarget=request.targetId;saveModifier=scryModifier(rule,request.knowledge,request.connection);points=[scenePoint(state,followTarget,world)];
+   }else if(request.scryMode==='location'&&request.knownLocation===true){points=[request.point];projectionCheckPoint(world,from,request.point,Infinity,{remote:true});}
+   else fail('DND_PROJECTION_TARGET');
+  }else if(mode==='creatures'){
    targets=request.projectionTargets;
    if(!Array.isArray(targets)||!targets.length||targets.length>rule.count||new Set(targets).size!==targets.length)fail('DND_PROJECTION_TARGET');
    for(const id of targets){if(!actorAt(state,id)?.hp)fail('DND_PROJECTION_TARGET');projectionCheckPoint(world,from,scenePoint(state,id,world),reach,{sight:true});}
@@ -1708,15 +1733,18 @@
   const owner=actorAt(n,actorId),c=owner.spellcasting?.concentration,complete=now+(spell.automatic_long_cast||0)+(request.ritual?(spell.automatic_long_cast?10:10.1):0),expires=profile.duration.permanent?null:complete+profile.duration.minutes,dc=grant.dc??8+profile.modifier+Math.ceil(caster.level/4)+1;
   n.sceneMagic=(n.sceneMagic||[]).filter(e=>!e.projection||projectionActive(n,e,now)&&!(rule.single&&e.name===spellId&&e.projection.owner===actorId));
   const created=[],events=[],willing=request.willingTargets??[];
+  if(followTarget){const subject=actorAt(n,followTarget),protectedTarget=Object.values(subject.warlockEffects||{}).some(x=>x.divinationProtected);const willing=request.willingTargets?.includes(followTarget)===true;const saved=protectedTarget||!willing&&B.savingThrow(subject,rule.save,dc,{magical:true,bonusModifier:saveModifier,random}).success;
+   if(saved){(subject.scryResistance||(subject.scryResistance={}))[actorId]=complete+rule.retryMinutes;if(c?.actionId===request.id)owner.spellcasting.concentration=null;n.lastSpell.manual=false;n.lastSpell.events=[{targetId:followTarget,saved:true,blocked:protectedTarget}];n.lastSpell.scene={kind:'projection',spellId,created:[]};return n;}}
   const add=(targetId,point,index)=>{
    if(n.sceneMagic.length>=100)fail('DND_SCENE_MAGIC');
-   const id=request.id+(mode==='creatures'?':'+index:''),projection={owner:actorId,actionId:request.id,concentrating:profile.duration.concentration,starts:complete,dc,description,sense,seenThrough:[],reach,...(rule.trigger?{trigger,playUntil:null,nextTrigger:complete,repeat:rule.optionalRepeat?request.repeat:true}:{}),...(rule.read?{alternate,readers:[...new Set([actorId,...readers])]}:{}),...(mode==='object'?{anchor:request.targetId}:{}),...(mode==='lights'?{points:copy(points)}:{})};
+   const id=request.id+(mode==='creatures'?':'+index:''),projection={owner:actorId,actionId:request.id,concentrating:profile.duration.concentration,starts:complete,dc,description,sense,seenThrough:[],reach:Number.isFinite(reach)?reach:null,...(rule.autoBorrow?{borrowing:true}:{}),...(followTarget?{followTarget}:{}),...(rule.trigger?{trigger,playUntil:null,nextTrigger:complete,repeat:rule.optionalRepeat?request.repeat:true}:{}),...(rule.read?{alternate,readers:[...new Set([actorId,...readers])]}:{}),...(mode==='object'?{anchor:request.targetId}:{}),...(mode==='lights'?{points:copy(points)}:{})};
    n.sceneMagic.push({id,name:spellId,targetId,school:spell.school,level:profile.slotLevel,expires,...(point?{point:copy(point)}:{}),projection});created.push(id);
   };
   if(mode==='creatures')for(const [i,id] of targets.entries()){
    const a=actorAt(n,id),blocked=!T.acceptsSpell(a,profile.slotLevel),saved=!blocked&&id!==actorId&&!willing.includes(id)&&B.savingThrow(a,rule.save,dc,{magical:true,random}).success;events.push({targetId:id,blocked,saved});if(!blocked&&!saved)add(id,null,i);
   }else add('prop',points[0],0);
   if(c?.actionId===request.id){c.expires=expires;c.targets=[actorId];}
+  if(rule.veil)owner.spellVeil={owner:actorId,actionId:request.id};
   n.lastSpell.manual=false;n.lastSpell.events=events;n.lastSpell.scene={kind:'projection',spellId,created};if(!B.validState(n))fail('DND_SPELL_INVALID');return n;
  }
  function projectionAction(state,request,{world,random=Math.random}={}){
@@ -1734,7 +1762,7 @@
     for(const [i,to]of next.entries()){projectionCheckPoint(world,p.points[i],to,rule.moveFt);projectionCheckPoint(world,from,to,p.reach);}
     spend(true);p.points=copy(next);e.point=copy(next[0]);
    }else{
-    const to=request.point,limit=rule.move==='speed'?(a.speedFt??30)*rule.moveMultiplier:p.reach;
+    const to=request.point,limit=rule.move==='speed'?B.movementSpeed(a)*rule.moveMultiplier:p.reach;
     if(request.description!==undefined){if(!rule.examine||!['multisensory'].includes(p.sense))fail('DND_PROJECTION_TARGET');p.description=sceneWords(request.description);}
     projectionCheckPoint(world,rule.move==='speed'?point:from,to,Number.isFinite(limit)?limit:60,{remote:rule.remote});spend();e.point=copy(to);
    }
@@ -1751,6 +1779,10 @@
    if(!rule.trigger||now<p.nextTrigger||p.playUntil>now||request.triggerMatched!==true||sceneDistance(world,from,point)>rule.triggerFt+1e-8||world.canSee(point,from)!==true&&!(world.canHear?.(point,from)===true))fail('DND_PROJECTION_TARGET');
    const playback=request.durationMinutes??rule.playMinutes;if(!Number.isFinite(playback)||playback<=0||playback>rule.playMinutes)fail('DND_PROJECTION_TARGET');
    p.playUntil=now+playback;p.nextTrigger=p.playUntil+(rule.cooldownMinutes||0);if(!p.repeat)e.expires=p.playUntil;result={...result,description:p.description,playUntil:p.playUntil};
+  }else if(kind==='observe'){
+   result={...result,rows:projectionObserve(n,e,actorId,now,world)};
+  }else if(kind==='read'&&rule.readSky){
+   if(world.canSee(from,point)!==true||world.strongWind?.(point)===true)fail('DND_PROJECTION_TARGET');result={...result,description:p.description};
   }else if(kind==='read'){
    if(!rule.read||world.canSee(from,point)!==true||sceneDistance(world,from,point)>5+1e-8)fail('DND_PROJECTION_TARGET');
    const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects,range=Math.max(Number.parseInt(D.monsters[a.bestiaryId]?.senses?.truesight)||0,E.truesightFt(a)),truth=range>0&&sceneDistance(world,from,point)<=range;
@@ -1759,7 +1791,7 @@
    if(!rule.damageEnds||!Number.isFinite(request.damage)||!(request.damage>0)||request.damage>100000)fail('DND_PROJECTION_TARGET');
    removeSceneMagic(n,e);result.ended=true;
   }else if(kind==='sense'){
-   if(!rule.borrow||actorId!==p.owner||typeof request.enable!=='boolean')fail('DND_PROJECTION_TARGET');spend(true);p.borrowing=request.enable;result={...result,borrowing:p.borrowing,point:copy(point)};
+   if(!rule.borrow||actorId!==p.owner)fail('DND_PROJECTION_TARGET');if(rule.switchSense){if(!rule.senses.includes(request.sense)||request.sense===p.sense)fail('DND_PROJECTION_TARGET');spend(rule.senseAction!=='action');p.sense=request.sense;}else{if(typeof request.enable!=='boolean')fail('DND_PROJECTION_TARGET');spend(true);p.borrowing=request.enable;}result={...result,borrowing:p.borrowing,point:copy(point)};
   }else fail('DND_PROJECTION_TARGET');
   n.revision++;n.lastProjection=result;return n;
  }
@@ -2418,5 +2450,5 @@
   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual,...(moves.length?{moves}:{}),...(spatial?.area?{area:spatial.area}:{}),...(ammo&&orbPlan.areas.length?{areas:orbPlan.areas}:{}),ritual:request.ritual===true,...(request.ritual?{ritualMinutes:10+(spell.casting_time==='1 action'?.1:(Number(/^(\d+)/.exec(spell.casting_time)?.[1])||0)*(spell.casting_time.includes('hour')?60:1))}:{}),castingTime:reacts||tableReaction?'reaction':castingTime,...(spell.automatic_long_cast?{castingMinutes:spell.automatic_long_cast+(spell.completion_minutes||0)}:{}),
    ...(initiate(grant)?{origin:grant.origin,castResource:resource?.key||null}:{}),...(focus?{focusTool:focus}:weaponFocus?{pactFocus:true}:{}),...(flamesRerolls?{flamesRerolls}:{}),...(request.ignite===true?{ignited:true}:{}),...(completing?{completedDelay:true}:{}),...(metamagic||poweredDice||seekingUsed?{metamagic,metamagicCost:(completing?0:reserved)+(poweredDice?1:0)+(seekingUsed?2:0),poweredDice,seekingUsed,...(transmuted?{transmuted:{from,to}}:{})}:{})};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
- return Object.freeze({classControl,sceneResource,controlCastModes,summonOptions,summonPointValid,familiarSpellSense,sceneSurvey,surveyResults,connectionActive,connectionAction,communication,beastBondAdvantage,endSeparatedTelepathy,answerScene,corpseAge,deadForRevival,influenceEntry,influenceAction,projections,projectionAction,utilityEffects,utilityObject,utilityLock,configureUtilityObject,utilityAction,syncUtility,burstDamage,teleportPlan,teleportAction:(state,request,options)=>castSceneTeleport(state,request,{...options,repeat:true}),escapeSpellStatus,dismissElemental,recallWeaponSpell:(state,request)=>weaponSpells().recall(state,request),orbAction,weaponAction,dragonAction,dragonPlan,spellLights,syncAuras,assignTalisman,bondTalisman,rebukeTalisman,protectorsPage,editProtector,scribePage,editScribe,sendScribe,replyScribe,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,sceneInvocation,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,applyStatus,attackRiders,finishAttackRiders,syncWarlockEffects,expireTurnStatuses,repeatWarlockSave,applyTurnCommands,tickStatusDamage,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,restorePactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
+ return Object.freeze({classControl,sceneResource,controlCastModes,summonOptions,summonPointValid,familiarSpellSense,sceneSurvey,surveyResults,projectionObserve,projectionPoint,scryModifier,connectionActive,connectionAction,communication,beastBondAdvantage,endSeparatedTelepathy,answerScene,corpseAge,deadForRevival,influenceEntry,influenceAction,projections,projectionAction,utilityEffects,utilityObject,utilityLock,configureUtilityObject,utilityAction,syncUtility,burstDamage,teleportPlan,teleportAction:(state,request,options)=>castSceneTeleport(state,request,{...options,repeat:true}),escapeSpellStatus,dismissElemental,recallWeaponSpell:(state,request)=>weaponSpells().recall(state,request),orbAction,weaponAction,dragonAction,dragonPlan,spellLights,syncAuras,assignTalisman,bondTalisman,rebukeTalisman,protectorsPage,editProtector,scribePage,editScribe,sendScribe,replyScribe,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,sceneInvocation,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,applyStatus,attackRiders,finishAttackRiders,syncWarlockEffects,expireTurnStatuses,repeatWarlockSave,applyTurnCommands,tickStatusDamage,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,restorePactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:id=>automatic.has(id)});
 });
