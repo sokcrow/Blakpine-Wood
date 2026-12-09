@@ -198,7 +198,7 @@
  }
  function removeSceneMagic(state,e){
   if(e.utilityEffect?.mode==='hand'&&state.mageHand?.actionId===e.id)delete state.mageHand;
-  if(e.projection){const owner=actorAt(state,e.projection.owner),c=owner?.spellcasting?.concentration;if(e.projection.concentrating&&c?.actionId===e.projection.actionId)owner.spellcasting.concentration=null;const concealed=actorAt(state,e.projection.concealTarget);if(concealed?.warlockEffects?.[e.name]?.actionId===e.id)removeWarlockEffect(concealed,e.name);}
+  if(e.projection){const owner=actorAt(state,e.projection.owner),c=owner?.spellcasting?.concentration;if(e.projection.concentrating&&c?.actionId===e.projection.actionId)owner.spellcasting.concentration=null;if(e.projection.auraTarget){const holder=actorAt(state,e.projection.auraTarget)??propAt(state,e.projection.auraTarget);if(holder)delete holder.auraCastHistory;}const concealed=actorAt(state,e.projection.concealTarget);if(concealed?.warlockEffects?.[e.name]?.actionId===e.id)removeWarlockEffect(concealed,e.name);}
   if(e.kind==='invocation'){const actor=actorAt(state,e.targetId);delete actor.invocationEffects?.[e.name];if(e.name==='false-life')actor.temporaryHp=0;return;}
   if(e.kind==='warlock'){removeWarlockEffect(actorAt(state,e.targetId),e.name);return;}
   if(e.kind==='stride'){delete actorAt(state,e.targetId).longstride;return;}
@@ -1184,7 +1184,7 @@
   if(!B.validState(state)||!Number.isFinite(now))fail('DND_INVOCATION_SUMMON');
   const caster=actorAt(state,actorId),target=actorAt(state,targetId),summon=target?.summonedMagic,combat=typeof module==='object'&&module.exports?require('./fh-dnd-bestiary.js'):globalThis.FHDndBestiary;
   if(!heldConcentration(caster)||!summon||summon.owner!==actorId||summon.uncontrolled||Number.isFinite(summon.expires)&&summon.expires<=now||summon.concentrating!==false&&caster.spellcasting?.concentration?.actionId!==summon.actionId||state.creatureTurns&&!combat.ownActionAvailable(state,actorId))fail('DND_INVOCATION_SUMMON');
-  const next=copy(state),unit=actorAt(next,targetId);if(summon.fadeMinutes){unit.summonedMagic.fading=true;unit.summonedMagic.expires=now+summon.fadeMinutes;unit.speedFt=0;unit.actions=[];}else if(summon.spellId)vanishSummon(next,targetId,{restoreCorpse:summon.loss==='corpse'});else{unit.hp=0;delete unit.summonedMagic;}if(summon.concentrating!==false)actorAt(next,actorId).spellcasting.concentration=null;
+  const next=copy(state),unit=actorAt(next,targetId);if(summon.fadeMinutes){if(summon.fading)fail('DND_INVOCATION_SUMMON');unit.summonedMagic.fading=true;unit.summonedMagic.expires=now+summon.fadeMinutes;unit.speedFt=0;unit.actions=[];}else if(summon.spellId)vanishSummon(next,targetId,{restoreCorpse:summon.loss==='corpse'});else{unit.hp=0;delete unit.summonedMagic;}if(summon.concentrating!==false)actorAt(next,actorId).spellcasting.concentration=null;
   if(next.creatureTurns)next.creatureTurns.actionsUsed=[...(next.creatureTurns.actionsUsed||[]),actorId];syncWarlockEffects(next,now);next.revision++;return next;
  }
  function compelDirection(state,{direction,confirmed=false}){
@@ -1750,10 +1750,10 @@
   const owner=actorAt(n,actorId),c=owner.spellcasting?.concentration,complete=now+(spell.automatic_long_cast||0)+(request.ritual?(spell.automatic_long_cast?10:10.1):0),expires=profile.duration.permanent?null:complete+profile.duration.minutes,dc=grant.dc??8+profile.modifier+Math.ceil(caster.level/4)+1;
   n.sceneMagic=(n.sceneMagic||[]).filter(e=>!e.projection||projectionActive(n,e,now)&&!(rule.single&&e.name===spellId&&e.projection.owner===actorId));
   const created=[],events=[],willing=request.willingTargets??[];
-  let auraExpiry=expires;if(mode==='aura'){const holder=actorAt(n,request.targetId)??propAt(n,request.targetId),key=JSON.stringify([request.auraSchool,request.auraType]),prior=holder.auraCastHistory;const streak=prior?.key===key&&complete-prior.at>=1440-.11&&complete-prior.at<=1440+.11?prior.streak+1:prior?.key===key&&complete-prior.at<1440-.11?prior.streak:1;holder.auraCastHistory={key,at:complete,streak};if(streak>=rule.permanentDays)auraExpiry=null;}
+  let auraExpiry=expires;if(mode==='aura'){const holder=actorAt(n,request.targetId)??propAt(n,request.targetId),key=JSON.stringify([request.auraSchool,request.auraType]),prior=holder.auraCastHistory;const day=Math.floor(complete/1440),priorDay=Math.floor((prior?.at??-1440)/1440),same=prior?.key===key,streak=same&&prior.streak>=rule.permanentDays?prior.streak:same&&day===priorDay+1?prior.streak+1:same&&day===priorDay?prior.streak:1;holder.auraCastHistory={key,at:complete,streak};if(streak>=rule.permanentDays)auraExpiry=null;}
   if(anchored)n.sceneMagic=n.sceneMagic.filter(x=>!(x.name===spellId&&(x.projection?.auraTarget===request.targetId||x.projection?.concealTarget===request.targetId)));
   if(mode==='conceal'&&subject)applyStatus(n,request.targetId,spell,{kind:'status',conditions:['invisible','incapacitated'],speedZero:true,divinationProtected:true,untilSave:true,endOnDamage:true},{owner:actorId,actionId:request.id,level:profile.slotLevel,now:complete,dc,duration:profile.duration,random});
-  if(followTarget){const subject=actorAt(n,followTarget),protectedTarget=Object.values(subject.warlockEffects||{}).some(x=>x.divinationProtected);const willing=request.willingTargets?.includes(followTarget)===true;const saved=protectedTarget||!willing&&B.savingThrow(subject,rule.save,dc,{magical:true,bonusModifier:saveModifier,random}).success;
+  if(followTarget){const subject=actorAt(n,followTarget),protectedTarget=divinationBlocked(n,followTarget,complete);const willing=request.willingTargets?.includes(followTarget)===true;const saved=protectedTarget||!willing&&B.savingThrow(subject,rule.save,dc,{magical:true,bonusModifier:saveModifier,random}).success;
    if(saved){(subject.scryResistance||(subject.scryResistance={}))[actorId]=complete+rule.retryMinutes;if(c?.actionId===request.id)owner.spellcasting.concentration=null;n.lastSpell.manual=false;n.lastSpell.events=[{targetId:followTarget,saved:true,blocked:protectedTarget}];n.lastSpell.scene={kind:'projection',spellId,created:[]};return n;}}
   const add=(targetId,point,index)=>{
    if(n.sceneMagic.length>=100)fail('DND_SCENE_MAGIC');
@@ -1867,7 +1867,7 @@
   const object=utilityObject(state,targetId,now),meta=object?.object;
   const checkPoint=to=>projectionCheckPoint(world,from,to,reach);
   const allowed=request.allowed??[];
-  if(['supply','purify','alarm','hand','disk','servant'].includes(mode)){checkPoint(point);if(mode==='disk'&&world.canOccupy?.(point)===false)fail('DND_UTILITY_TARGET');}
+  if(['supply','purify','alarm','hand','disk','servant'].includes(mode)){checkPoint(point);if(['disk','servant'].includes(mode)&&world.canOccupy?.(point)===false)fail('DND_UTILITY_TARGET');}
   if(['water','repair','lock','unlock'].includes(mode)){
    if(!object||!meta)fail('DND_UTILITY_TARGET');checkPoint(object.point);
    if(mode==='water'&&(!['create','destroy'].includes(request.operation)||meta.open!==true||!Number.isFinite(meta.capacity)||!Number.isFinite(meta.water)))fail('DND_UTILITY_TARGET');
