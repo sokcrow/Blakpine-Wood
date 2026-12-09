@@ -82,6 +82,7 @@
   const strongest=peers.reduce((best,item)=>!best||item.level>=best.level?item:best,null);
   if(strongest&&strongest!==z)return null;
   const spell=D.spells[z.spellId],profile=P.resolve(owner,z.spellId,{slotLevel:z.level}),rule=spell.zone_rules?.[trigger]||{},B=combat(),E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
+  if(spellBlocked(s,{spellId:z.spellId,casterId:z.owner,sourcePoint:z.castOrigin,targetPoint:at,world,now,ignoreZoneId:z.id}))return null;
   if(spell.zone_healing){
    if(a.hp>=a.maxHp||a.deathSaves?.failures>=3||['construct','undead'].includes(a.creatureType)||!T.mayHeal(a))return null;
    const accepted=options.chooseZoneHeal?options.chooseZoneHeal({owner:z.owner,targetId:id,spellId:z.spellId,remaining:z.charges,hp:a.hp,maxHp:a.maxHp})===true:!hostileTo(s,z.owner,id);
@@ -91,8 +92,7 @@
    return {zoneId:z.id,spellId:z.spellId,targetId:id,trigger,healing,damage:0};
   }
   const sized={...a,size:a.size??D.monsters?.[a.bestiaryId]?.size};
-  if(spell.zone_min_size&&E.sizeAllowed(sized,previousSize(spell.zone_min_size))||spell.zone_max_size&&!E.sizeAllowed(sized,spell.zone_max_size)||spell.zone_ground_only&&Math.abs(at?.y||0)>1e-7)return null;
-  if(spellBlocked(s,{spellId:z.spellId,casterId:z.owner,sourcePoint:z.castOrigin,targetPoint:at,world,now,ignoreZoneId:z.id}))return null;
+  if(spell.zone_min_size&&previousSize(spell.zone_min_size)&&E.sizeAllowed(sized,previousSize(spell.zone_min_size))||spell.zone_max_size&&!E.sizeAllowed(sized,spell.zone_max_size)||spell.zone_ground_only&&Math.abs(at?.y||0)>1e-7)return null;
   if(rule.skipPoisonImmune&&(a.immunities?.includes('poison')||E.immunity(a,'poison')))return null;
   const ability=rule.save===false?null:spell.dc?.dc_type?.index,held=rule.autoFailIfRestrained&&a.warlockEffects?.[z.spellId]?.actionId===z.id;
   const saved=ability&&!held&&!z.failed?.[id]?B.savingThrow(a,ability,z.dc,{magical:true,conditions:(spell.on_impact||[]).flatMap(e=>e.conditions??(e.condition?[e.condition]:[])),disadvantage:spell.save_disadvantage_shapechangers===true&&(a.shapechanger===true||D.monsters?.[a.bestiaryId]?.traitNames?.includes('Shapechanger')),random:options.random,chooseLuck:id==='player'?options.chooseLuck:undefined}).success:false;
