@@ -279,7 +279,7 @@
     const thrown=['throw-weapon','throw-offhand'].includes(intent.attackMode)||intent.attackMode==='martial-prepared'&&state.player.martialPrepared?.id==='quick-toss'?arms?.throwRange(weapon):null;
     const ranged=(!!thrown||sheet.rangedAttack(weapon))&&!!mapActor(target.id);
     return {actor:state.player,target:{...actual,attackCover:actual.mapParticipant?.cover||'none',attackDistance:targetDistance(target.id,player()),attackAttackerSeen:bestiary.seesInvisible(actual,targetDistance(target.id,player())),
-     visualLight:teleportWorld?.lightLevel?.(actual.mapParticipant?.position)??null,attackCannotSee:borrowedSight(target.id)===false,attackMountedAdvantage:!ranged&&participants?.mountedMeleeAdvantage(state,target.id)===true,rangedBeyondNormal:ranged&&targetDistance(target.id,player())>(thrown?.[0]||weapon.rangeFt)+1e-8,mapRangedDisadvantage:ranged&&adjacentHostile()}};
+     visualLight:teleportWorld?.lightLevel?.(actual.mapParticipant?.position)??null,attackCannotSee:borrowedSight(target.id)===false,attackMountedAdvantage:!ranged&&participants?.mountedMeleeAdvantage(state,target.id)===true,rangedBeyondNormal:ranged&&targetDistance(target.id,player())>(thrown?.[0]||weapon.rangeFt)+1e-8,mapRangedDisadvantage:ranged&&adjacentHostile(),terrainRangedDisadvantage:ranged&&zones?.rangedObstruction(state,player(),actual.mapParticipant?.position,zoneWorld,readMinute())===true}};
    }
    // Sólo blanco indestructible de entrenamiento; usa CA 10 para las tiradas.
    return {actor:state.player,target:{type:'training_dummy',hp:1,maxHp:1,
@@ -3748,7 +3748,7 @@
      if(!next.player.hp||!next.actors[riding.id].hp){
       stop=e.position;next.actors[riding.id].mapParticipant.position=stop;next.player.mountedOn.point=stop;
       next.creatureTurns.practiceMovedFt=(t.practiceMovedFt||0)+participants.distance(origin,stop)+
-       participants.mountTerrainCost(origin,stop,p=>motion?.rough(state,p));
+       Math.min(participants.distance(origin,stop),participants.mountTerrainCost(origin,stop,p=>motion?.manualRough(state,p))+(zones?.terrainExtra(state,origin,stop,'rough')||0))+(zones?.terrainExtra(state,origin,stop,'special')||0);
       break;
      }
     }
@@ -3794,7 +3794,7 @@
     }));
     const walk=btn('Mover la montura y al jinete',()=>choosePoint('Elegir destino de la montura',player,to=>{
      try{
-      const origin=player(),roughCost=participants.mountTerrainCost(origin,to,p=>motion?.rough(state,p));
+      const origin=player(),roughCost=Math.min(participants.distance(origin,to),participants.mountTerrainCost(origin,to,p=>motion?.manualRough(state,p))+(zones?.terrainExtra(state,origin,to,'rough')||0))+(zones?.terrainExtra(state,origin,to,'special')||0);
       const plan=mountDepartures(participants.mountTravel(state,{riderPoint:origin,to,confirmed:true,canTraverse:clear,roughCost}),origin);
       use(plan,true);result.textContent='La montura y el jinete avanzaron '+Math.round(plan.feet*100)/100+' ft.';return null;
      }catch{return 'No hay paso o falta movimiento en el turno de la montura.';}

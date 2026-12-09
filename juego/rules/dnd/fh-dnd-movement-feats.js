@@ -6,15 +6,17 @@
 })(globalThis,function(B,E){
  'use strict';
  const ft=.3048,epsilon=1e-7;
+ const zones=()=>typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
  const has=(p,id)=>p?.features?.feats?.some(f=>f.id===id)===true;
- const enabled=s=>!!s.creatureTurns?.order?.some(id=>s.actors[id]?.mapParticipant)||(s.waterGround?.length||0)>0||B.freedomOfMovement(s.player)||!!s.player.warlockEffects?.jump||has(s.player,'mobile')||has(s.player,'charger')||has(s.player,'athlete')||s.player.conditions?.includes('prone')||(s.climbGround?.length||0)>0||B.maneuvers(s.player).includes('bait-and-switch')||!!s.player.evasiveAC||!!s.player.longstride||!!s.creatureTurns?.tacticalMovement||(s.difficultGround?.length||0)>0||(s.spellZones||[]).some(z=>z.spellId==='spike-growth');
+ const enabled=s=>!!s.creatureTurns?.order?.some(id=>s.actors[id]?.mapParticipant)||(s.waterGround?.length||0)>0||B.freedomOfMovement(s.player)||!!s.player.warlockEffects?.jump||has(s.player,'mobile')||has(s.player,'charger')||has(s.player,'athlete')||s.player.conditions?.includes('prone')||(s.climbGround?.length||0)>0||B.maneuvers(s.player).includes('bait-and-switch')||!!s.player.evasiveAC||!!s.player.longstride||!!s.creatureTurns?.tacticalMovement||(s.difficultGround?.length||0)>0||zones()?.hasTerrain(s)===true;
  const turn=s=>s.creatureTurns;
  const own=s=>turn(s)?.active&&turn(s).order[turn(s).at]==='player'&&!turn(s).surprised?.includes('player')&&
   !s.player.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
  const measured=(a,b)=>a?.floor===b?.floor?Math.hypot(a.x-b.x,a.z-b.z)/ft:Infinity;
  const ground=p=>({floor:p.floor,x:Math.floor((p.x+epsilon)/(5*ft)),z:Math.floor((p.z+epsilon)/(5*ft))});
  const same=(a,b)=>a.floor===b.floor&&a.x===b.x&&a.z===b.z;
- const rough=(s,p)=>(s.difficultGround||[]).some(tile=>same(tile,ground(p)))||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones)?.rough(s,p)===true;
+ const manualRough=(s,p)=>(s.difficultGround||[]).some(tile=>same(tile,ground(p)));
+ const rough=(s,p)=>manualRough(s,p)||zones()?.rough(s,p)===true;
  function changeGround(s,at,approved,key='difficultGround'){
   if(!at)throw Error('DND_GROUND');
   const t=ground(at);
@@ -30,7 +32,7 @@
  const midpoint=(a,b)=>({floor:a.floor,x:(a.x+b.x)/2,z:(a.z+b.z)/2});
  function budget(s){
   const t=turn(s),m=movement(s),base=B.movementSpeed(s.player),limit=base*(1+(t?.dashAction?1:0)+(t?.bonusDashAction?1:0));
-  const used=m.feet+(m.crawlFeet||0)+(m.climbFeet||0)+(m.swimFeet||0)+(m.escapeFeet||0)+(m.standFeet||0)+(t?.dashAction&&has(s.player,'mobile')?0:m.roughFeet);
+  const used=m.feet+(m.crawlFeet||0)+(m.climbFeet||0)+(m.swimFeet||0)+(m.escapeFeet||0)+(m.standFeet||0)+(t?.dashAction&&has(s.player,'mobile')?0:m.roughFeet)+(m.zoneFeet||0);
   return {limit,used,left:Math.max(0,limit-used),feet:m.feet,roughFeet:m.roughFeet,straight:m.straight};
  }
  function dash(s,{bonus=false}={}){
@@ -41,7 +43,8 @@
   if(t.tacticalMovement)t.tacticalMovement.straight=0;
   n.revision++;n.actionSequence++;return n;
  }
- const penalty=(s,a,b)=>rough(s,midpoint(a,b))&&!B.freedomOfMovement(s.player)?1:0;
+ const penalty=(s,a,b)=>{if(B.freedomOfMovement(s.player))return 0;const feet=measured(a,b);return feet>epsilon?Math.max(manualRough(s,midpoint(a,b))?1:0,(zones()?.terrainExtra(s,a,b,'rough')||0)/feet):0;};
+ const specialCost=(s,a,b)=>zones()?.terrainExtra(s,a,b,'special')||0;
  const swimPenalty=(s,a,b)=>water(s,midpoint(a,b))&&!B.freedomOfMovement(s.player)&&!B.swimsAtWalkSpeed(s.player)&&!B.walksOnWater(s.player)?1:0;
  function escapeFreedom(s,kind,{nonmagical=false}={}){
   if(!nonmagical||!B.freedomOfMovement(s.player)||!own(s)||!s.player.hp||
@@ -62,7 +65,12 @@
   if(up&&s.player.conditions?.includes('prone'))return 0;
   const factor=1+(s.player.conditions?.includes('prone')?1:0)+(up&&!has(s.player,'athlete')&&!B.climbsAtWalkSpeed(s.player)?1:0)+
    (turn(s).dashAction&&has(s.player,'mobile')?0:penalty(s,a,b))+swimPenalty(s,a,b);
-  return distance>epsilon?Math.min(1,budget(s).left/distance/factor):0;
+  if(!(distance>epsilon))return 0;
+  const left=budget(s).left,base=factor-(turn(s).dashAction&&has(s.player,'mobile')?0:penalty(s,a,b));
+  const cost=(p,t)=>distance*t*(base+(turn(s).dashAction&&has(s.player,'mobile')?0:penalty(s,a,p)))+specialCost(s,a,p);
+  if(left>=cost(b,1)-epsilon)return 1;
+  if(!zones()?.terrainExtra(s,a,b,'rough')&&specialCost(s,a,b)<=epsilon)return Math.min(1,left/distance/factor);
+  let low=0,high=1;for(let i=0;i<24;i++){const t=(low+high)/2,p={...a,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,y:(a.y||0)+((b.y||0)-(a.y||0))*t};if(cost(p,t)<=left)low=t;else high=t;}return low;
  }
  function record(s,from,to){
   if(!turn(s)||!enabled(s)||!own(s))return false;
@@ -71,7 +79,7 @@
   const t=turn(s),m=movement(s),u=dx/(dist*ft),v=dz/(dist*ft);
   const continuous=m.last&&measured(m.last,from)<1e-3;
   const aligned=continuous&&u*m.u+v*m.v>.999;
-  m.feet+=dist;m.roughFeet+=dist*penalty(s,from,to);m.swimFeet=(m.swimFeet||0)+dist*swimPenalty(s,from,to);if(s.player.conditions?.includes('prone'))m.crawlFeet=(m.crawlFeet||0)+dist;
+  m.feet+=dist;m.roughFeet+=dist*penalty(s,from,to);const zoneCost=specialCost(s,from,to);if(zoneCost>epsilon)m.zoneFeet=(m.zoneFeet||0)+zoneCost;m.swimFeet=(m.swimFeet||0)+dist*swimPenalty(s,from,to);if(s.player.conditions?.includes('prone'))m.crawlFeet=(m.crawlFeet||0)+dist;
   const up=climbing(s,midpoint(from,to)),prone=s.player.conditions?.includes('prone');
   if(up&&!has(s.player,'athlete')&&!B.climbsAtWalkSpeed(s.player))m.climbFeet=(m.climbFeet||0)+dist;
   m.run=up||prone?0:(aligned?m.run||0:0)+dist;
@@ -118,5 +126,5 @@
   }
   return options.sort((a,b)=>a.t-b.t);
  }
- return Object.freeze({enabled,own,rough,climbing,water,changeGround,stand,escapeFreedom,jump,budget,dash,fraction,record,resetStraight,protect,departures});
+ return Object.freeze({enabled,own,rough,manualRough,climbing,water,changeGround,stand,escapeFreedom,jump,budget,dash,fraction,record,resetStraight,protect,departures});
 });

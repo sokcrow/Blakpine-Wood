@@ -239,7 +239,7 @@
    action!==null&&(!t||mount.mode!=='controlled'||!['dash','disengage','dodge'].includes(action)||!E.ownActionAvailable(s,mount.id)))fail('DND_MOUNT_TRAVEL');
   const point=mount.actor.mapParticipant.position,feet=to?distance(point,to):0;
   if(!to&&!action||to&&(!Number.isFinite(feet)||feet<1e-7||canTraverse?.(point,to,mount.id)!==true)||
-   !Number.isFinite(roughCost)||roughCost<0||roughCost>feet)fail('DND_MOUNT_TRAVEL');
+   !Number.isFinite(roughCost)||roughCost<0||roughCost>3*feet+1e-8)fail('DND_MOUNT_TRAVEL');
   const limit=B.movementSpeed(mount.actor)*(action==='dash'||t?.mountDash?2:1);
   if((t?.practiceMovedFt||0)+feet+roughCost>limit+1e-8)fail('DND_MOUNT_TRAVEL');
   const n=JSON.parse(JSON.stringify(s)),turn=n.creatureTurns;
