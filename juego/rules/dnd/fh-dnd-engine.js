@@ -725,6 +725,7 @@
    return targetPort.list().some(t=>t.floor===to.floor&&Math.hypot(t.x-to.x,t.z-to.z)<.55);
   }
   function mapPositionOccupied(id,b,a=b){
+   if(zones?.movementFraction(state,id,a,b,zoneWorld,readMinute())<1-1e-7)return true;
    return mapIds().some(k=>{
     const other=state.actors[k],p=other.mapParticipant.position;
     if(k===id||other.hp<=0||p.floor!==b.floor)return false;
@@ -3851,7 +3852,7 @@
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
     const cast=old.lastSpell?.id!==next.lastSpell?.id;
     if(cast){const move=next.lastSpell?.moves?.find(m=>m.id==='player');if(move)undoSpellMove=teleportWorld.move(move.to);motion?.resetStraight(next);repelFromEldritchBlast(next);}syncSpellZones(next);combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());zones?.expire(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();renderSpellZones();
-    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&next.lastSpell?.castingMinutes&&['regenerate','heroes-feast'].includes(next.lastSpell.spellId))advanceMinutes(next.lastSpell.castingMinutes);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){undoSpellMove?.();Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext,
+    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&next.lastSpell?.castingMinutes&&(['regenerate','heroes-feast'].includes(next.lastSpell.spellId)||zones?.supported(next.lastSpell.spellId)))advanceMinutes(next.lastSpell.castingMinutes);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){undoSpellMove?.();Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext,
     spellWorld:teleportWorld?{...teleportWorld,playerPosition:player,canMove:(from,to,id,next)=>{
      if(!practiceMap?.canTraverse(from,to,'forced')||!teleportWorld.canOccupy(to)||isPracticePositionOccupied(to))return false;
      if(id!=='player'&&participants.distance(to,player())<2)return false;
@@ -3915,7 +3916,7 @@
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
-   walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
+   walkFraction:(a,b)=>participants?.riderMount(state)?0:Math.min(motion?.fraction(state,a,b)??1,zones?.movementFraction(state,'player',a,b,zoneWorld,readMinute())??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&
     (!state.creatureTurns||!motion?.enabled(state)||motion.own(state)&&motion.budget(state).left>1e-7),occupied,
    canReact:id=>!closed&&bestiary.canReact(state,id),

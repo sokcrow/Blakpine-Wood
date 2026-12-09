@@ -31,9 +31,9 @@
   if(!Array.isArray(chosen)||chosen.length>rule.attacks||chosen.some(id=>!candidates.includes(id)))fail('DND_SPELL_TARGET');
   return {point:copy(to),spellId,targets:[...chosen],candidates,area:{shape:'sphere',origin:world.point(to),size:5*ft}};
  }
- function create(state,request,profile,grant){
+ function create(state,request,profile,grant,world=null){
   expire(state,request.now);const rows=(state.spellWeapons||[]).filter(w=>w.owner!==request.actorId||w.spellId!==request.spellId);
-  const w={id:request.id,owner:request.actorId,spellId:request.spellId,slotLevel:profile.slotLevel,ability:grant.ability,attackBonus:grant.attackBonus??grant.dc-8,point:copy(request.spatial.point),createdAt:request.now,expires:request.now+profile.duration.minutes,lastUsedAt:request.now};
+  const w={id:request.id,owner:request.actorId,spellId:request.spellId,slotLevel:profile.slotLevel,ability:grant.ability,attackBonus:grant.attackBonus??grant.dc-8,point:copy(request.spatial.point),...(world?{castOrigin:copy(request.actorId==='player'?world.playerPosition():actorAt(state,request.actorId).mapParticipant.position)}:{}),createdAt:request.now,expires:request.now+profile.duration.minutes,lastUsedAt:request.now};
   rows.push(w);state.spellWeapons=rows;return w;
  }
  function strike(state,w,chosen,{world,now,random=Math.random,chooseSanctuary,chooseElven,chooseLuck,chooseTomb,chooseFamiliarResistance,chooseSeeking,canSeek=()=>false,spendSeeking,attackRiders,finishAttackRiders,rollSpec}={}){
@@ -47,7 +47,7 @@
    const candidates=targets(state,w.owner,w.spellId,w.point,world),id=B.sanctuaryTarget(actor,original,{targetAt:id=>actorAt(state,id),candidates,choose:chooseSanctuary,random});
    if(id===null){events.push({targetId:original,blocked:true,damage:0});continue;}
    const target=actorAt(state,id),at=id==='player'?world.playerPosition():target.mapParticipant.position,range=distance(world,w.point,at),casterRange=distance(world,caster,at);
-   if(!T.acceptsSpell(target,w.slotLevel)){events.push({targetId:id,blocked:true,damage:0});continue;}
+   if(!T.acceptsSpell(target,w.slotLevel)||moduleFor('spell-zones','FHDndSpellZones')?.spellBlocked(state,{spellId:w.spellId,casterId:w.owner,sourcePoint:w.castOrigin,targetPoint:at,world,now})){events.push({targetId:id,blocked:true,damage:0});continue;}
    const nearHostile=rule.ranged&&['player',...Object.keys(state.actors)].some(id=>{const a=actorAt(state,id),at=id==='player'?world.playerPosition():a.mapParticipant?.position;return id!==w.owner&&capable(a)&&at&&(id==='player'?'ally':a.mapParticipant?.relation)!==(w.owner==='player'?'ally':actor.mapParticipant?.relation)&&(id==='player'?'ally':a.mapParticipant?.relation)!=='neutral'&&distance(world,caster,at)<=5+1e-7&&world.canSee(at,caster)===true&&!a.conditions?.includes('blinded')&&(!B.invisible(actor)||E.statusFlag(a,'seeInvisible'))&&!B.hiddenFrom(actor,id);});
    const flags={attackKind:'spell',ranged:rule.ranged===true,distanceFt:range,sensesDistanceFt:casterRange,targetSeesAttacker:world.canSee(at,caster)===true&&!B.invisible(actor)&&!B.hiddenFrom(actor,id),unseenAttacker:B.hiddenFrom(actor,id),disadvantage:world.canSee(caster,at)!==true||nearHostile&&!B.ignoresNearRangePenalty(actor)};
    const rolled=B.rollAttack(actor,target,{random,ability:w.ability,chooseElven,chooseLuck,...flags});

@@ -24,9 +24,9 @@
   for(const o of s.spellOrbs){if(active(s,o,now))live.push(o);else{const a=actorAt(s,o.owner);if(a?.spellcasting?.concentration?.actionId===o.id)a.spellcasting.concentration=null;changed=true;}}
   if(changed)s.spellOrbs=live;return changed;
  }
- function create(s,request,profile,grant){
+ function create(s,request,profile,grant,world=null){
   expire(s,request.now);
-  const o={id:request.id,owner:request.actorId,spellId:request.spellId,slotLevel:profile.slotLevel,ability:grant.ability,attackBonus:grant.attackBonus,dc:grant.dc,remaining:profile.orbs.count,createdAt:request.now,expires:request.now+profile.duration.minutes,lastUsedAt:request.now};
+  const o={id:request.id,owner:request.actorId,spellId:request.spellId,slotLevel:profile.slotLevel,ability:grant.ability,attackBonus:grant.attackBonus,dc:grant.dc,remaining:profile.orbs.count,...(world?{castOrigin:copy(position(s,request.actorId,world))}:{}),createdAt:request.now,expires:request.now+profile.duration.minutes,lastUsedAt:request.now};
   s.spellOrbs=[...(s.spellOrbs||[]).filter(x=>x.owner!==o.owner||x.spellId!==o.spellId),o];return o;
  }
  function impact(world,from,to){
@@ -67,7 +67,7 @@
     if(!capable(actor)||!active(s,o,now))break;
     const raw=rollSpec(plan.profile.damage[0],random),origin=plan.points[index];o.remaining--;
     for(const id of ['player',...Object.keys(s.actors)]){
-     const target=actorAt(s,id),at=position(s,id,world);if(!at||at.floor!==origin.floor||!volume.contains(world.point(at))||world.canAffect(origin,at)!==true||target.creatureTraitState?.dead||!T.acceptsSpell(target,o.slotLevel))continue;
+     const target=actorAt(s,id),at=position(s,id,world);if(!at||at.floor!==origin.floor||!volume.contains(world.point(at))||world.canAffect(origin,at)!==true||target.creatureTraitState?.dead||!T.acceptsSpell(target,o.slotLevel)||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones)?.spellBlocked(s,{spellId:o.spellId,casterId:o.owner,sourcePoint:o.castOrigin,targetPoint:at,world,now:options.now}))continue;
      const cover=world.cover?.(origin,at,id)??'none';if(cover==='full')continue;
      const saved=B.savingThrow(target,'dex',o.dc,{magical:true,bonusModifier:B.coverBonus(cover),random,chooseLuck:id==='player'?chooseLuck:undefined}).success;
      const part=plan.profile.damage[0],amount=Math.floor(raw*T.saveDamage(target,{ability:'dex',halfOnSuccess:true,success:saved,magical:true}));

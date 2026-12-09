@@ -56,7 +56,7 @@
    if(turnActor&&(!state.creatureTurns||!state.creatureTurns.actionsUsed?.includes(turnActor))){
     const actor=turnActor==='player'?state.player:state.actors[turnActor];
     if(actor?.hp>0)for(const [id,a] of [['player',state.player],...Object.entries(state.actors)])for(const [spellId,e]of Object.entries(a.warlockEffects||{})){
-     if(!e.escapeAbility||e.expires<=readMinute())continue;
+     if(!(e.escapeAbility||e.escapeSkill)||e.expires<=readMinute())continue;
      if(id!==turnActor){const from=turnActor==='player'?spellWorld?.playerPosition():actor.mapParticipant?.position,to=id==='player'?spellWorld?.playerPosition():a.mapParticipant?.position;if(!from||!to||from.floor!==to.floor||Math.hypot(from.x-to.x,from.z-to.z)>1.524+1e-7||spellWorld.canAffect(from,to)!==true)continue;}
      box.append(button(escapeText.escapeSpell+' · '+(id==='player'?T.self:a.name||T.names[a.bestiaryId]||id),()=>{const n=M.escapeSpellStatus(read(),{actorId:turnActor,targetId:id,spellId,now:readMinute(),confirmed:true},{world:spellWorld});commit(n);notice(n.lastSpellEscape.success?escapeText.escapeSpellSuccess:escapeText.escapeSpellFail);}));
     }
