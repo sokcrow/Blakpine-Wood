@@ -233,6 +233,8 @@
   }
   // null conserva la visión normal; booleano describe la línea de visión prestada.
   function borrowedSight(id){
+   const projection=globalThis.FHDndSpellActions?.projections(state,readMinute(),'project-image').find(e=>e.projection.owner==='player'&&e.projection.borrowing);
+   if(projection){const to=readTarget(id);return !!to&&!combat.invisible(mapActor(id))&&teleportWorld.canSee(projection.point,to)===true;}
    const subject=globalThis.FHDndSpellActions?.gazeSubject(state,readMinute());
    if(!subject)return null;
    const from=mapActor(subject)?.mapParticipant?.position,to=readTarget(id),a=mapActor(id);
@@ -2523,7 +2525,7 @@
      if(rule.sizeFt&&request.sense!=='sound'){request.fits=view.confirm(ST.projectionFits(rule.sizeFt));if(!request.fits)return;}
      if(rule.familiar){request.familiar=view.confirm(ST.locateFamiliar);request.samePlane=view.confirm(ST.samePlane);if(!request.familiar||!request.samePlane)return;}
      if(rule.trigger){request.trigger=view.prompt(ST.projectionTrigger,'');if(!request.trigger?.trim())return;if(rule.optionalRepeat)request.repeat=view.confirm(ST.projectionRepeat);}
-     if(rule.read){request.alternate=view.prompt(ST.projectionAlternate,'');if(!request.alternate?.trim())return;request.readers=mapIds().filter(id=>view.confirm(ST.projectionReader(name(id))));}
+     if(rule.read){request.alternate=view.prompt(ST.projectionAlternate,'');if(!request.alternate?.trim())return;const ids=mapIds(),raw=view.prompt(ST.projectionReaders(ids.map(name)),'');if(raw===null)return;request.readers=raw.trim()?raw.split(',').map(x=>ids[Number(x.trim())-1]):[];if(request.readers.some(id=>!id)||new Set(request.readers).size!==request.readers.length)return ST.projectionInvalid;}
      if(rule.mode==='creatures'){request.projectionTargets=Array.from(target.options).filter(o=>o.selected&&o.value).map(o=>o.value);if(!request.projectionTargets.length)return;request.bodyFits=view.confirm(ST.projectionBody);if(!request.bodyFits)return;request.willingTargets=request.projectionTargets.filter(id=>id==='player'||view.confirm(ST.connectionWilling(name(id))));}
      const finish=()=>{const n=M.castSceneMagic(state,request,{world:zoneWorld,random,dm:true});commitCreature(n);sceneTiming(n);return n.lastSpell.delayed?delayText(n.lastSpell.delayed):ST.projectionCreated(n.lastSpell.scene.created.length);};
      if(rule.mode==='creatures'||rule.mode==='object')return finish();
@@ -2837,7 +2839,7 @@
      const option=options.find(x=>x.id===o.value),pending=combat.delayedSpell(state,'player');
      o.disabled=!!option&&option.remaining<option.cost&&!(pending?.metamagic===o.value&&pending.spellId===chosen.id);
     }
-    const props=(state.sceneMagic||[]).filter(e=>e.targetId==='prop'&&(e.expires==null||e.expires>readMinute())).map(e=>'prop:'+e.id);
+    const activeProjections=new Set(M.projections(state,readMinute()).map(e=>e.id)),props=(state.sceneMagic||[]).filter(e=>e.targetId==='prop'&&(e.expires==null||e.expires>readMinute())&&(!e.projection||activeProjections.has(e.id))).map(e=>'prop:'+e.id);
     const tp=D.spells[selected()?.id]?.teleport,wasMultiple=target.multiple;target.multiple=tp?.mode==='group'||D.spells[selected()?.id]?.connection?.mode==='group'||(D.spells[selected()?.id]?.influence?.count||1)>1||D.spells[selected()?.id]?.projection?.mode==='creatures';if(wasMultiple!==target.multiple){target.dataset.options='';target.size=target.multiple?Math.min(12,D.spells[selected()?.id]?.influence?.count||D.spells[selected()?.id]?.connection?.count||D.spells[selected()?.id]?.projection?.count||5):1;}
     const selectedDef=D.spells[selected()?.id],remote=selectedDef?.connection?.unlimited||selectedDef?.message&&!selectedDef.message.distance||selectedDef?.revival?.bodyOptional;syncMapSelect(target,[{id:'player',label:name('player')},...[...(remote?Object.keys(state.actors).filter(id=>selectedDef?.revival?M.deadForRevival(state.actors[id]):state.actors[id].hp>0):mapIds()),...(tp||selectedDef?.connection||selectedDef?.message?[]:props)].map(id=>({id,label:state.actors[id]&&!mapActor(id)?creatureLabel(state.actors[id]):name(id)}))],selected()?.id==='daylight'?ST.daylightPoint:tp?.mode==='passenger'?ST.teleportSolo:'Elige un blanco');
     farStep.hidden=!(state.player.spellcasting?.concentration?.spellId==='xge-paso-lejano'&&state.player.spellcasting.concentration.expires>readMinute());

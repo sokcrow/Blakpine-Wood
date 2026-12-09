@@ -42,7 +42,7 @@
   'minor-illusion':{scene_cast:'projection',projection:{mode:'point',sizeFt:5,senses:['image','sound'],touchReveals:true,examine:true,single:true}},
   'major-image':{scene_cast:'projection',duration_at_slot_level:{6:{permanent:true,concentration:false}},projection:{mode:'point',sizeFt:20,senses:['multisensory'],touchReveals:true,examine:true,move:'range'}},
   'programmed-illusion':{scene_cast:'projection',projection:{mode:'point',sizeFt:30,senses:['multisensory'],touchReveals:true,examine:true,trigger:true,playMinutes:5,cooldownMinutes:10,triggerFt:30}},
-  'project-image':{scene_cast:'projection',projection:{mode:'point',sizeFt:5,senses:['multisensory'],touchReveals:true,examine:true,move:'speed',moveMultiplier:2,familiar:true,remote:true,damageEnds:true,borrow:true}},
+  'project-image':{scene_cast:'projection',projection:{mode:'point',senses:['multisensory'],touchReveals:true,examine:true,move:'speed',moveMultiplier:2,familiar:true,remote:true,damageEnds:true,borrow:true}},
   'hallucinatory-terrain':{scene_cast:'projection',automatic_long_cast:10,projection:{mode:'point',sizeFt:150,senses:['terrain'],examine:true}},
   'mirage-arcane':{scene_cast:'projection',automatic_long_cast:10,projection:{mode:'point',sizeFt:5280,senses:['terrain-tactile'],trueSight:true}},
   'seeming':{scene_cast:'projection',projection:{mode:'creatures',count:65,senses:['disguise'],touchReveals:true,examine:true,save:'cha'}},

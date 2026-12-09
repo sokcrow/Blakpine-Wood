@@ -152,7 +152,7 @@
   const active=[];
   for(const item of Array.isArray(state.sceneMagic)?state.sceneMagic:[]){
    if(!item||typeof item.id!=='string'||typeof item.name!=='string'||(!actorAt(state,item.targetId)&&item.targetId!=='prop')||item.expires!=null&&item.expires<=now)continue;
-   if(item.projection&&!projectionActive(state,item,now))continue;
+   if(item.projection&&(!projectionActive(state,item,now)||item.projection.starts>now))continue;
    if(!item.mundane)active.push(item.targetId==='prop'?{...item,targetId:'prop:'+item.id}:item);
   }
   for(const [who,a] of [['player',state.player],...Object.entries(state.actors)]){
@@ -1647,11 +1647,11 @@
   n.revision++;n.lastInfluence={spellId,targetId,kind,damage};return n;
  }
  function projectionActive(state,e,now){
-  const p=e?.projection,owner=actorAt(state,p?.owner);if(!p||!D.spells[e.name]?.projection||!Number.isFinite(now)||e.expires!==null&&e.expires<=now)return false;
+  const p=e?.projection,owner=actorAt(state,p?.owner);if(!p||!D.spells[e.name]?.projection||!Number.isFinite(now)||e.expires!==null&&e.expires<=now||p.anchor&&!propAt(state,p.anchor))return false;
   return !p.concentrating||heldConcentration(owner)&&owner.spellcasting?.concentration?.actionId===p.actionId&&owner.spellcasting.concentration.spellId===e.name;
  }
  function projections(state,now,spellId=null){
-  return (state.sceneMagic||[]).filter(e=>projectionActive(state,e,now)&&(!spellId||e.name===spellId));
+  return (state.sceneMagic||[]).filter(e=>projectionActive(state,e,now)&&e.projection.starts<=now&&(!spellId||e.name===spellId));
  }
  function projectionPoint(state,e,world){return e.projection.anchor?propAt(state,e.projection.anchor)?.point:e.targetId==='prop'?e.point:scenePoint(state,e.targetId,world);}
  function projectionCheckPoint(world,from,to,reach,{sight=false,remote=false}={}){
@@ -1714,7 +1714,7 @@
     for(const [i,to]of next.entries()){projectionCheckPoint(world,p.points[i],to,rule.moveFt);projectionCheckPoint(world,from,to,p.reach);}
     spend(true);p.points=copy(next);e.point=copy(next[0]);
    }else{
-    const to=request.point,limit=rule.move==='speed'?(a.speedFt??a.speed??30)*rule.moveMultiplier:p.reach;
+    const to=request.point,limit=rule.move==='speed'?(a.speedFt??30)*rule.moveMultiplier:p.reach;
     projectionCheckPoint(world,rule.move==='speed'?point:from,to,Number.isFinite(limit)?limit:60,{remote:rule.remote});spend();e.point=copy(to);
    }
   }else if(kind==='examine'){
@@ -1731,9 +1731,10 @@
    p.playUntil=now+rule.playMinutes;p.nextTrigger=p.playUntil+(rule.cooldownMinutes||0);if(!p.repeat)e.expires=p.playUntil;result={...result,description:p.description,playUntil:p.playUntil};
   }else if(kind==='read'){
    if(!rule.read||world.canSee(from,point)!==true||sceneDistance(world,from,point)>5+1e-8)fail('DND_PROJECTION_TARGET');
-   result={...result,description:p.readers.includes(actorId)||request.trueSight===true?p.description:p.alternate};
+   const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects,range=Math.max(Number.parseInt(D.monsters[a.bestiaryId]?.senses?.truesight)||0,E.truesightFt(a)),truth=range>0&&sceneDistance(world,from,point)<=range;
+   result={...result,description:p.readers.includes(actorId)||truth||request.trueSight===true?p.description:p.alternate};
   }else if(kind==='damage'){
-   if(!rule.damageEnds||!(request.damage>0)||request.damage>100000)fail('DND_PROJECTION_TARGET');
+   if(!rule.damageEnds||!Number.isFinite(request.damage)||!(request.damage>0)||request.damage>100000)fail('DND_PROJECTION_TARGET');
    removeSceneMagic(n,e);result.ended=true;
   }else if(kind==='sense'){
    if(!rule.borrow||actorId!==p.owner||typeof request.enable!=='boolean')fail('DND_PROJECTION_TARGET');spend(true);p.borrowing=request.enable;result={...result,borrowing:p.borrowing,point:copy(point)};
