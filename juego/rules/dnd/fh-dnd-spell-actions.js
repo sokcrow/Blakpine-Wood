@@ -1305,7 +1305,8 @@
   else{
    for(let i=0;i<ids.length;i++){
     const id=ids[i],target=actorAt(next,id),saved=rule.save&&!request.willingTargets.includes(id)&&B.savingThrow(target,rule.save,dc,{magical:true,random}).success;
-    if(saved||id!==owner&&!T.acceptsSpell(target,profile.slotLevel)){events.push({targetId:id,saved:!!saved,blocked:!saved});continue;}
+    const Z=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones,warded=!saved&&Z?.teleportChecks(next,id,positions[i],points[i],world,request.now).some(check=>!check.save||!B.savingThrow(target,check.save,check.dc,{magical:true,random}).success);
+    if(saved||warded||id!==owner&&!T.acceptsSpell(target,profile.slotLevel)){events.push({targetId:id,saved:!!saved,blocked:!saved});continue;}
     const to=copy(points[i]);if(id!=='player')target.mapParticipant.position=to;delete target.webRestraint;
     moves.push({id,from:copy(positions[i]),to,kind:'teleport'});events.push({targetId:id,saved:false,moved:true});
    }
