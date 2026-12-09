@@ -125,6 +125,8 @@
   const extra=(target.evasiveAC||request.context?.evasiveAC||0)+(target.martialBait?.ac||0);
   const bane=B.attackPenalty(source,k=>B.rollDie(k,random)),net=bonus-bane;
   if(bane)first.bane=bane;
+  const decoy=B.attackDecoy(source,target,{distanceFt:request.context?.distanceFt,canSee:request.context?.attackCannotSee!==true,now});
+  if(decoy){const redirected=B.decoyResult(B.attackDecoy(source,target,{distanceFt:request.context?.distanceFt,canSee:request.context?.attackCannotSee!==true,now,face:B.rollDie(20,random)}),first.roll,net);if(redirected){B.consumeDecoy(target,redirected);return {...first,hit:false,decoy:redirected};}}
   const hit=attackHit(first.roll,net,B.armorClass(target)+extra);
   if(!hit||typeof chooseReaction!=='function')return {...first,hit};
   const paladin=state.player,glory=paladin.features?.class?.subclassId==='glory'&&paladin.level>=15&&canReact(state,'player')&&
@@ -224,7 +226,8 @@
   const key=picks.length?choosePrecision?.({roll:roll.roll,total:roll.roll+profile.attackBonus,sources:picks}):null;
   const precision=picks.some(x=>x.key===key)?B.spendManeuver(reactor,'precision-attack',{choose:()=>key,random}):null;
   const penalty=B.attackPenalty(reactor,k=>B.rollDie(k,random));
-  const hit=B.attackHits({...profile,attackBonus:profile.attackBonus+(precision?.face||0)-penalty},mover,roll.roll,reactor,'player'),critical=hit&&B.attackCritical(mover,reactor,'player',roll.roll);
+  const net=profile.attackBonus+(precision?.face||0)-penalty,eligible=B.attackDecoy(reactor,mover,{distanceFt:weapon.reach,now}),decoy=eligible?B.decoyResult(B.attackDecoy(reactor,mover,{distanceFt:weapon.reach,now,face:B.rollDie(20,random)}),roll.roll,net):null;if(decoy)B.consumeDecoy(mover,decoy);
+  const hit=!decoy&&B.attackHits({...profile,attackBonus:net},mover,roll.roll,reactor,'player'),critical=hit&&B.attackCritical(mover,reactor,'player',roll.roll);
   let damage=0,piercerRerolled=false,savageUsed=false,orcFuryUsed=false,trigger=null,poison=null,smite=null;
   if(hit){
    const die=()=>B.rollDie(profile.damageDie,random);

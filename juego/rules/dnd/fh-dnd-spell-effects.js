@@ -92,6 +92,19 @@
  const saveAdvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.saveAdvantage?.includes(ability));
  function statusConditions(effect){return effect.conditions??(effect.condition?[effect.condition]:[]);}
  function applyAbilityOverrides(actor,e,overrides){e.originalAbilities={};for(const [key,value]of Object.entries(overrides)){if(!Number.isSafeInteger(actor.abilities?.[key])||!Number.isSafeInteger(value)||value<1||value>30)continue;e.originalAbilities[key]=actor.abilities[key];actor.abilities[key]=value;}}
+ function decoyPlan(target,face,now){
+  if(!Number.isSafeInteger(face)||face<1||face>20)return null;
+  for(const [id,e]of Object.entries(target?.warlockEffects||{})){
+   const d=e.decoys;if(!d||!Number.isSafeInteger(d.remaining)||d.remaining<1||d.remaining>3||Number.isFinite(now)&&e.expires<=now)continue;
+   const threshold=d.thresholds?.[d.remaining];if(!Number.isSafeInteger(threshold)||face<threshold)continue;
+   return {id,actionId:e.actionId,remaining:d.remaining,ac:d.armorBase+Math.floor(((target.abilities?.dex??10)-10)/2)};
+  }return null;
+ }
+ function decoyResult(plan,roll,bonus){return plan?{...plan,destroyed:roll===20||roll!==1&&roll+bonus>=plan.ac}:null;}
+ function consumeDecoy(target,result){
+  const e=target?.warlockEffects?.[result?.id];if(!e||e.actionId!==result.actionId||e.decoys?.remaining!==result.remaining||!result.destroyed)return false;
+  if(--e.decoys.remaining===0)removeStatus(target,result.id);return true;
+ }
  function removeStatus(actor,id){
   const effect=actor.warlockEffects?.[id];if(!effect)return false;
   if(effect.hostileOnEnd){if(effect.owner==='player'&&actor.mapParticipant)actor.mapParticipant.relation='hostile';actor.socialHostility={owner:effect.owner,spellId:id};}
@@ -140,5 +153,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,speedBonus,attackAdvantageAbility,duelDisadvantage,selectHpPool,speedMultiplier,skillExpertise,skillProficiency,darkvisionFt,targetedAdvantage,consumeTargetedAdvantage,readyTargetedAdvantage,allocateHealing,attackRiderSources,skillDisadvantage,truesightFt,advanceSaveProgress,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,statusFlag,statusConditions,applyAbilityOverrides,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,validConcentration,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,speedBonus,attackAdvantageAbility,duelDisadvantage,selectHpPool,speedMultiplier,skillExpertise,skillProficiency,darkvisionFt,targetedAdvantage,consumeTargetedAdvantage,readyTargetedAdvantage,allocateHealing,attackRiderSources,skillDisadvantage,truesightFt,advanceSaveProgress,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,statusFlag,statusConditions,applyAbilityOverrides,decoyPlan,decoyResult,consumeDecoy,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,validConcentration,valid,undeadDisadvantage,speedPenalty,push});
 });

@@ -278,7 +278,7 @@
      state.player.attacks.find(a=>a.id===state.player.activeAttackId);
     const thrown=['throw-weapon','throw-offhand'].includes(intent.attackMode)||intent.attackMode==='martial-prepared'&&state.player.martialPrepared?.id==='quick-toss'?arms?.throwRange(weapon):null;
     const ranged=(!!thrown||sheet.rangedAttack(weapon))&&!!mapActor(target.id);
-    return {actor:state.player,target:{...actual,attackCover:actual.mapParticipant?.cover||'none',attackDistance:targetDistance(target.id,player()),attackAttackerSeen:bestiary.seesInvisible(actual,targetDistance(target.id,player())),
+    return {actor:state.player,now:readMinute(),target:{...actual,attackCover:actual.mapParticipant?.cover||'none',attackDistance:targetDistance(target.id,player()),attackAttackerSeen:bestiary.seesInvisible(actual,targetDistance(target.id,player())),
      visualLight:teleportWorld?.lightLevel?.(actual.mapParticipant?.position)??null,attackCannotSee:borrowedSight(target.id)===false,attackMountedAdvantage:!ranged&&participants?.mountedMeleeAdvantage(state,target.id)===true,rangedBeyondNormal:ranged&&targetDistance(target.id,player())>(thrown?.[0]||weapon.rangeFt)+1e-8,mapRangedDisadvantage:ranged&&adjacentHostile(),terrainRangedDisadvantage:ranged&&zones?.rangedObstruction(state,player(),actual.mapParticipant?.position,zoneWorld,readMinute())===true}};
    }
    // Sólo blanco indestructible de entrenamiento; usa CA 10 para las tiradas.
@@ -640,7 +640,7 @@
     // El puerto es el único escritor del Dummy; nunca descontar PG ni invocar defeat().
     targetPort.receiveHit(id,result);
    }else{
-    const actor=creatureFor(id);const pools=combat.absorbDamage(actor,result.damage);
+    const actor=creatureFor(id);if(result.decoy)combat.consumeDecoy(actor,result.decoy);const pools=combat.absorbDamage(actor,result.damage);
     if(result.defeated!==(pools.hp===0)||result.hpDamage!==pools.hpDamage||result.temporaryHpDamage!==pools.absorbed)
      throw Error('DND_APPLY_INVALID');
     if(result.damage>0)combat.awakenChainVenom(actor);

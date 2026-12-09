@@ -1,0 +1,7 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),E=require('../juego/rules/dnd/fh-dnd-spell-effects.js'),D=require('../juego/rules/dnd/fh-dnd-spell-scaling-data.js');
+function target(){return {hp:20,abilities:{dex:16},warlockEffects:{'mirror-image':{actionId:'cast',expires:1,decoys:JSON.parse(JSON.stringify(D.spells['mirror-image'].on_impact[0].decoys))}}};}
+test('umbrales por cantidad y CA propia de las imágenes',()=>{const t=target();a.equal(E.decoyPlan(t,5,0),null);a.equal(E.decoyPlan(t,6,0).ac,13);const x=E.decoyResult(E.decoyPlan(t,6,0),10,3);a.equal(x.destroyed,true);a.equal(E.consumeDecoy(t,x),true);a.equal(E.decoyPlan(t,7,0),null);a.equal(E.decoyPlan(t,8,0).remaining,2);});
+test('fallar contra imagen no la consume; el uno natural falla',()=>{const t=target(),p=E.decoyPlan(t,20,0);a.equal(E.consumeDecoy(t,E.decoyResult(p,1,100)),false);a.equal(E.consumeDecoy(t,E.decoyResult(p,2,0)),false);a.equal(t.hp,20);a.equal(t.warlockEffects['mirror-image'].decoys.remaining,3);});
+test('agotar imágenes termina efecto, no afecta PG',()=>{const t=target();for(let i=0;i<3;i++){const p=E.decoyPlan(t,20,0);a.equal(E.consumeDecoy(t,E.decoyResult(p,20,-100)),true);}a.equal(E.decoyPlan(t,20,0),null);a.equal(t.hp,20);});
+test('caducidad y resultado obsoleto no alteran estado',()=>{const t=target();a.equal(E.decoyPlan(t,20,1),null);const r=E.decoyResult(E.decoyPlan(t,20,0),20,0);a.equal(E.consumeDecoy(t,r),true);a.equal(E.consumeDecoy(t,r),false);});

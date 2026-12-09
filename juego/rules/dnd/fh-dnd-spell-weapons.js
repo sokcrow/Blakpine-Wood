@@ -59,7 +59,8 @@
     const pool=Number.isInteger(rolled.elvenIndex)?[rolled.dice[1-rolled.elvenIndex],rolled.dice[2]]:[...rolled.dice],index=chooseSeeking({faces:[...pool],roll,ac,targetId:id});
     if(Number.isInteger(index)&&index>=0&&index<pool.length){Object.assign(actor,spendSeeking(actor));seekingUsed=rerolled=true;pool[index]=B.rollDie(20,random);roll=pool.length===1?pool[0]:B.attackRollFlags(actor,target,flags).advantage?Math.max(...pool):Math.min(...pool);if(roll!==1&&roll!==20&&penalty===null)penalty=B.attackPenalty(actor,k=>B.rollDie(k,random));}
    }
-   const hit=hits(roll),critical=hit&&(special(roll)||B.attackCritical(target,actor,w.owner,roll)||B.paralyzedCritical(target,hit,range));
+   const eligibility=B.attackDecoy(actor,target,{distanceFt:casterRange,canSee:world.canSee(caster,at)===true,now}),decoy=eligibility?B.decoyResult(B.attackDecoy(actor,target,{distanceFt:casterRange,canSee:world.canSee(caster,at)===true,now,face:B.rollDie(20,random)}),roll,w.attackBonus-(penalty??0)):null;if(decoy)B.consumeDecoy(target,decoy);
+   const hit=!decoy&&hits(roll),critical=hit&&(special(roll)||B.attackCritical(target,actor,w.owner,roll)||B.paralyzedCritical(target,hit,range));
    const feint=actor.martialFeint?.targetId===id?actor.martialFeint.face:0;if(feint)delete actor.martialFeint;
    const packets=[];if(hit){for(const part of profile.damage){const raw=critical&&rule.criticalExtraDice?part.max+rollSpec({...part,...P.parseDice(rule.criticalExtraDice+'d'+part.terms[0].sides)},random,false):rollSpec(part,random,critical);packets.push({type:part.type,amount:raw+B.hexbladeDamage(target,actor,w.owner),rolledDice:true});}
     if(B.hexDamageFrom(target,actor,w.owner))packets.push({type:'necrotic',amount:B.rollDie(6,random)+(critical?6:0),magical:true});
