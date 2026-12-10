@@ -200,6 +200,7 @@
  function removeSceneMagic(state,e){
   if(e.kind==='zone'){const Z=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;Z.dispelZone(state,e.actionId);return;}
   if(e.utilityEffect?.mode==='hand'&&state.mageHand?.actionId===e.id)delete state.mageHand;
+  if(e.utilityEffect?.concentrating){const u=e.utilityEffect,owner=actorAt(state,u.owner);if(owner?.spellcasting?.concentration?.actionId===(u.actionId??e.id))owner.spellcasting.concentration=null;}
   if(e.projection){const owner=actorAt(state,e.projection.owner),c=owner?.spellcasting?.concentration;if(e.projection.concentrating&&c?.actionId===e.projection.actionId)owner.spellcasting.concentration=null;if(e.projection.auraTarget){const holder=actorAt(state,e.projection.auraTarget)??propAt(state,e.projection.auraTarget);if(holder)delete holder.auraCastHistory;}const concealed=actorAt(state,e.projection.concealTarget);if(concealed?.warlockEffects?.[e.name]?.actionId===e.id)removeWarlockEffect(concealed,e.name);}
   if(e.kind==='invocation'){const actor=actorAt(state,e.targetId);delete actor.invocationEffects?.[e.name];if(e.name==='false-life')actor.temporaryHp=0;return;}
   if(e.kind==='warlock'){removeWarlockEffect(actorAt(state,e.targetId),e.name);return;}
@@ -1921,7 +1922,7 @@
    projectionCheckPoint(world,from,point,reach);if(world.canOccupy?.(point)===false)fail('DND_UTILITY_TARGET');
    return {create:true,point,minutes,changes:{material:request.material,sizeFt:request.sizeFt,label:label(),raw:false}};
   }
-  if(!object||!meta||!op.weightLb&&(!Number.isFinite(meta.sizeFt)||meta.sizeFt<=0)||op.weightLb&&(!Number.isFinite(meta.weightLb)||meta.weightLb<0||meta.weightLb>op.weightLb||meta.carried))fail('DND_UTILITY_TARGET');
+  if(!object||!meta||op.permanent&&(!object.mundane||object.utilityEffect)||!op.weightLb&&(!Number.isFinite(meta.sizeFt)||meta.sizeFt<=0)||op.weightLb&&(!Number.isFinite(meta.weightLb)||meta.weightLb<0||meta.weightLb>op.weightLb||meta.carried))fail('DND_UTILITY_TARGET');
   projectionCheckPoint(world,from,object.point,reach,{sight:true});
   const max=op.mineralMaxFt&&['stone','crystal','metal','precious','gem','adamantine','mithral'].includes(meta.material)?op.mineralMaxFt:op.maxFt;
   if(max&&meta.sizeFt>max||op.minFt&&meta.sizeFt<op.minFt||op.materials&&!op.materials.includes(meta.material)||op.raw&&meta.raw!==true||op.lit&&meta.lit!==true||op.door&&(!meta.lockable||utilityLock(state,request.targetId,request.now)?.locked)||op.empty&&utilityOccupants(state,world,object.point,meta.sizeFt).length||op.moveFt&&meta.frozen)fail('DND_UTILITY_TARGET');
@@ -1930,7 +1931,7 @@
   if(op.textKey)changes[op.textKey]=label();
   if(op.craft){changes.label=label();changes.raw=false;}
   if(op.lightFactor){if(!Number.isFinite(object.object.brightFt)||!Number.isFinite(object.object.dimFt))fail('DND_UTILITY_TARGET');changes.brightFt=object.object.brightFt*op.lightFactor;changes.dimFt=object.object.dimFt*op.lightFactor;}
-  if(op.moveFt){if(!point||point.floor!==object.point.floor||sceneDistance(world,object.point,point)>op.moveFt+1e-8||world.canAffect(object.point,point)!==true||world.canOccupy?.(point)===false)fail('DND_UTILITY_TARGET');}
+  if(op.moveFt){if(!point||point.floor!==object.point.floor||op.weightLb&&sceneDistance(world,from,point)>reach+1e-8||sceneDistance(world,object.point,point)>op.moveFt+1e-8||world.canAffect(object.point,point)!==true||world.canOccupy?.(point)===false)fail('DND_UTILITY_TARGET');}
   const group=rule.group??profile.spellId,active=utilityEffects(state,request.now).filter(e=>e.utilityEffect.mode==='material'&&!e.utilityEffect.crafted&&e.utilityEffect.owner===request.actorId&&(D.spells[e.name].utility.group??e.name)===group);
   const replacing=active.filter(e=>e.utilityEffect.anchor===request.targetId&&(rule.repeat||e.utilityEffect.operation===operation));
   if(op.minutes&&rule.maxActive&&active.length-replacing.length>=rule.maxActive)fail('DND_UTILITY_TARGET');

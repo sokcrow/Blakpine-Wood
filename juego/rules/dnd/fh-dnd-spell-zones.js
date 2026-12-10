@@ -208,12 +208,14 @@
  }
  const groundPoint=(z,p)=>({x:p.x,y:z.area.origin.y+(p.y||0)-(z.point.y||0),z:p.z});
  const terrainZones=(s,kind)=>(s.spellZones||[]).filter(z=>activeZone(s,z)&&(kind==='special'?(D.spells[z.spellId]?.zone_terrain_cost>1||D.spells[z.spellId]?.zone_directional_cost>1):phaseField(z,'rough',D.spells[z.spellId]?.zone_rough)===true));
- const hasTerrain=s=>terrainZones(s,'rough').length>0||terrainZones(s,'special').length>0;
+ const materialTerrain=s=>{const latest=new Map();for(const e of s.sceneMagic||[]){const u=e.utilityEffect;if(u?.mode==='material'&&u.anchor&&e.expires==null&&Number.isFinite(u.changes?.terrainCost))latest.set(u.anchor,u.changes.terrainCost);}return [...latest].flatMap(([anchor,cost])=>{if(cost<=1)return [];const p=(s.sceneMagic||[]).find(e=>'prop:'+e.id===anchor);if(!point(p?.point)||!Number.isFinite(p.object?.sizeFt)||p.object.sizeFt<=0)return [];const size=p.object.sizeFt*.3048,area={shape:'cube',origin:{x:p.point.x,y:0,z:p.point.z-size/2},direction:{x:0,y:0,z:1},size,width:size,height:1};return [{cost,point:p.point,volume:G.create(area)}];});};
+ const hasTerrain=s=>terrainZones(s,'rough').length>0||terrainZones(s,'special').length>0||materialTerrain(s).length>0;
  const rough=(s,p)=>point(p)&&terrainZones(s,'rough').some(z=>p.floor===z.point.floor&&volume(z).contains(groundPoint(z,p)));
- const terrainMultiplier=(s,p)=>point(p)?Math.max(1,rough(s,p)?2:1,...terrainZones(s,'special').filter(z=>D.spells[z.spellId].zone_terrain_cost&&p.floor===z.point.floor&&volume(z).contains(groundPoint(z,p))).map(z=>D.spells[z.spellId].zone_terrain_cost)):1;
+ const terrainMultiplier=(s,p)=>point(p)?Math.max(1,rough(s,p)?2:1,...terrainZones(s,'special').filter(z=>D.spells[z.spellId].zone_terrain_cost&&p.floor===z.point.floor&&volume(z).contains(groundPoint(z,p))).map(z=>D.spells[z.spellId].zone_terrain_cost),...materialTerrain(s).filter(z=>z.point.floor===p.floor&&z.volume.contains({x:p.x,y:0,z:p.z})).map(z=>z.cost)):1;
  function terrainExtra(s,from,to,kind){
   if(!point(from)||!point(to)||from.floor!==to.floor)return 0;
   const spans=terrainZones(s,kind).filter(z=>z.point.floor===from.floor).flatMap(z=>{const def=D.spells[z.spellId],hit=volume(z).segmentInterval(groundPoint(z,from),groundPoint(z,to)),opposes=(to.x-from.x)*z.area.direction.x+(to.z-from.z)*z.area.direction.z<0,cost=def.zone_terrain_cost??(opposes?def.zone_directional_cost:1);return hit?[{...hit,extra:kind==='special'?cost-1:1}]:[];});
+  if(kind==='special')for(const z of materialTerrain(s)){if(z.point.floor!==from.floor)continue;const hit=z.volume.segmentInterval({x:from.x,y:0,z:from.z},{x:to.x,y:0,z:to.z});if(hit)spans.push({...hit,extra:z.cost-1});}
   const cuts=[0,1,...spans.flatMap(x=>[x.lo,x.hi])].sort((a,b)=>a-b);let factor=0;
   for(let i=1;i<cuts.length;i++){const mid=(cuts[i]+cuts[i-1])/2;factor+=(cuts[i]-cuts[i-1])*Math.max(0,...spans.filter(x=>x.lo<=mid&&x.hi>=mid).map(x=>x.extra));}
   return factor*Math.hypot(to.x-from.x,to.z-from.z)/.3048;

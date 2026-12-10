@@ -64,7 +64,7 @@
  const diseaseChoices=Object.fromEntries(Object.entries(diseaseModes).map(([id,status])=>[id,{condition:'poisoned',repeatSave:'con',saveProgress:{successes:3,failures:3,status:{...status,disease:true}}}]));
  const entries={
   'control-water':{area_of_effect:null,dc:null,damage:[],scene_cast:'utility',utility:{mode:'material',repeat:true,sameAnchor:true,operations:{flood:{materials:['water'],maxFt:100,minutes:10,changes:{waterMode:'flood',waterLevelFt:20}},part:{materials:['water'],maxFt:100,minutes:10,changes:{waterMode:'part'}},redirect:{materials:['water'],maxFt:100,minutes:10,textKey:'shape',changes:{waterMode:'redirect'}},whirlpool:{materials:['water'],maxFt:100,minFt:50,minutes:10,changes:{waterMode:'whirlpool'}}}}},
-  'control-weather':{automatic_long_cast:10,scene_cast:'utility',utility:{mode:'weather',stages:{precipitation:5,temperature:5,wind:5},radiusFt:26400}},
+  'control-weather':{automatic_long_cast:10,scene_cast:'utility',utility:{mode:'weather',stages:{precipitation:5,temperature:6,wind:5},radiusFt:26400}},
   'move-earth':{area_of_effect:null,scene_cast:'utility',utility:{mode:'material',repeat:true,repeatDelay:10,operations:{reshape:{materials:['earth'],maxFt:40,raw:true,textKey:'shape',delay:10,minutes:120,lasting:true}}}},
   'xge-transmutar-piedra':{casting_time:'1 action',range:'120 feet',duration:'Until dispelled',scene_cast:'utility',utility:{mode:'material',operations:{rockToMud:{materials:['stone'],maxFt:40,permanent:true,raw:true,changes:{material:'mud',terrainCost:4}},mudToRock:{materials:['mud'],maxFt:40,permanent:true,raw:true,changes:{material:'stone',terrainCost:1}}}}},
   'speak-with-plants':{area_of_effect:null,scene_cast:'connection',connection:{mode:'self',plantSpeech:true,rangeFt:30}},
