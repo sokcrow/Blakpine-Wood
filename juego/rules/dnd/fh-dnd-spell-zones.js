@@ -75,7 +75,7 @@
   const z={version:1,id:request.id,spellId:request.spellId,owner:request.actorId,level:request.slotLevel??D.spells[request.spellId].level,point:copy(spell.range==='Self'?castOrigin:request.spatial.point),...(point(castOrigin)?{castOrigin:copy(castOrigin)}:{}),area:copy(area),createdAt:request.now,expires,...(spell.zone_exemptions?{exempt:excluded}:{}),...(spell.zone_damage_budget?{damageDealt:0}:{}),...(spell.zone_attack?{attackBonus:modifier+(a.proficiency??Math.ceil(a.level/4)+1)}:{}),...(profile.zone?{charges:profile.zone.charges,...(spell.zone_charges.addModifier?{chargeModifier:modifier}:{})}:{}),...(damageType?{damageType}:{}),...(spell.zone_repeat_failed===false?{failed:{}}:{}),...(spell.zone_path_damage?{pathRemainder:{}}:{}),nextPulse:request.now+.1,mode:s.creatureTurns?'rounds':'exploration',turnSeen:turnKey(s,request.now),positions,lastEntry:{},lastStart:{},...(D.spells[request.spellId].dc?{dc}:{}),...(s.lastTraitEvent?.id==='end-turn'&&s.traitActions?.length?{lastEndEvent:s.traitActions.at(-1)}:{})};
   const next=[...(s.spellZones||[]),z];if(!valid(next))throw Error('DND_SPELL_ZONE');s.spellZones=next;
   const events=[];
-  if(triggers(z.spellId).includes('creation'))for(const id of ids(s))if(inside(s,z,id,world)){const e=strike(s,z,id,'creation',z.turnSeen,request.now,{random,...choices},world);if(e)events.push(e);}
+  if(triggers(z.spellId).includes('creation'))for(const id of spell.zone_single_target?ids(s).filter(id=>!exempt(z,id)&&actor(s,id)?.hp&&inside(s,z,id,world)).sort((a,b)=>G.distance(world.point(position(s,a,world)),world.point(z.point))-G.distance(world.point(position(s,b,world)),world.point(z.point))).slice(0,1):ids(s))if(inside(s,z,id,world)){const e=strike(s,z,id,'creation',z.turnSeen,request.now,{random,...choices},world);if(e)events.push(e);}
   expire(s,request.now);return events;
  }
  function inside(s,z,id,world,at=position(s,id,world)){
@@ -113,7 +113,8 @@
   let damage=0,damageBreakdown=[];
   if(packets.length){const result=B.resolveTurnDamage(s,id,packets,{sourceActor:owner,magical:true,spell:true,now,random:options.random,chooseTomb:options.chooseTomb,chooseFamiliarResistance:options.chooseFamiliarResistance,chooseLuck:id==='player'?options.chooseLuck:undefined,chooseEndurance:id==='player'?options.chooseEndurance:undefined});B.copyDamageResult(a,result);damage=result.damage;damageBreakdown=result.damageBreakdown;if(spell.zone_damage_budget)z.damageDealt+=damage;}
   if((!saved||spell.zone_follow_owner)&&rule.status!==false&&activeZone(s,z)&&a.hp>0){const A=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;for(const effect of profile.effects.filter(e=>e.kind==='status')){if(a.warlockEffects?.[z.spellId]?.actionId===z.id)continue;if(A?.applyStatus(s,id,spell,effect,{owner:z.owner,actionId:z.id,level:z.level,now,dc:z.dc,duration:{...profile.duration,minutes:Math.min(profile.duration.minutes,z.expires-now)},random:options.random})){const c=owner?.spellcasting?.concentration;if(c?.actionId===z.id)c.targets=[...new Set([...(c.targets||[]),id])];}}}
-  let move=null;if(!saved&&spell.zone_push_ft&&a.hp>0&&id!=='player'){const d=z.area.direction,origin={...at,x:at.x-d.x,z:at.z-d.z};move=E.push(s,id,origin,spell.zone_push_ft,world);}
+  let move=null;if(!saved&&spell.zone_pull_ft&&a.hp>0&&id!=='player')move=E.push(s,id,z.point,spell.zone_pull_ft,world,{toward:true,stopWithinFt:2.5});
+  if(!saved&&spell.zone_push_ft&&a.hp>0&&id!=='player'){const d=z.area.direction,origin={...at,x:at.x-d.x,z:at.z-d.z};move=E.push(s,id,origin,spell.zone_push_ft,world);}
   if(spell.zone_charges)z.charges--;
   return {zoneId:z.id,spellId:z.spellId,targetId:id,trigger,saved,damage,damageBreakdown,...(attackRoll!==null?{attackRoll,hit}:{}),...(move?{move}:{})};
  }
@@ -277,6 +278,10 @@
   if(events.length)s.lastZoneEvents=events.slice(-100);
   return {changed,events};
  }
+ function activate(s,request,world,{random=Math.random}={}){
+  const z=(s.spellZones||[]).find(z=>z.id===request.zoneId),id=request.targetId,owner=request.actorId??'player',now=request.now,B=combat();if(request.revision!==s.revision||request.confirmed!==true||!Number.isFinite(now)||!z||!D.spells[z.spellId]?.zone_action||z.owner!==owner||!live(s,z,now)||!maintains(actor(s,owner))||!actor(s,id)?.hp||exempt(z,id)||!inside(s,z,id,world)||s.creatureTurns&&!B.bonusActionAvailable(s,owner)||!s.creatureTurns&&now<(z.lastActivatedAt??z.createdAt)+.1-1e-8)throw Error('DND_SPELL_ZONE');
+  const n=copy(s),zone=n.spellZones.find(x=>x.id===z.id),event=strike(n,zone,id,'action',turnKey(n,now),now,{random},world);zone.lastActivatedAt=now;if(n.creatureTurns)n.creatureTurns.bonusActionsUsed=[...new Set([...(n.creatureTurns.bonusActionsUsed||[]),owner])];n.revision++;n.actionSequence=(n.actionSequence||0)+1;n.lastZoneEvents=event?[event]:[];return n;
+ }
  function movePlan(s,{zoneId,actorId='player',point:to,now}={},world){
   const z=(s.spellZones||[]).find(z=>z.id===zoneId),spell=D.spells[z?.spellId],a=actor(s,actorId),B=combat();
   if(!z||z.owner!==actorId||!spell?.zone_moveFt||!activeZone(s,z)||!maintains(a)||!Number.isFinite(now)||now<z.createdAt||now>=z.expires||!point(to)||!world||!G.point(world.point(to))||G.distance(world.point(z.point),world.point(to))>spell.zone_moveFt*.3048+1e-7||world.canAffect(z.point,to)!==true||s.creatureTurns&&!B.bonusActionAvailable(s,actorId)||!s.creatureTurns&&now<(z.lastMovedAt??-Infinity)+.1-1e-8)throw Error('DND_SPELL_ZONE');
@@ -298,5 +303,5 @@
   a.spellcasting.concentration=null;expire(s);s.revision++;return s;
  }
  const visuals=(s,now)=>(s.spellZones||[]).filter(z=>!Number.isFinite(now)||z.expires>now).map(z=>({id:z.id,spellId:z.spellId,point:z.point,area:z.area}));
- return Object.freeze({supported,valid,create,expire,sync,movePlan,move,traps,spellBlocked,divinationBlocked,magicalEffects,dispelZone,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
+ return Object.freeze({supported,valid,create,expire,sync,activate,movePlan,move,traps,spellBlocked,divinationBlocked,magicalEffects,dispelZone,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
 });

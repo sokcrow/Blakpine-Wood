@@ -62,7 +62,7 @@
  const wardedAgainst=(actor,source)=>Object.values(actor?.warlockEffects||{}).some(e=>e.wardedTypes?.includes(source?.creatureType));
  const conditionImmune=(actor,condition,source)=>actor?.conditionImmunities?.includes(condition)===true||Object.values(actor?.warlockEffects||{}).some(e=>e.conditionImmunities?.includes(condition)||e.wardedTypes?.includes(source?.creatureType)&&e.wardedConditions?.includes(condition));
  const checkFloor=(actor,ability,roll)=>Math.max(roll,...Object.values(actor?.warlockEffects||{}).filter(e=>e.checkFloor?.ability===ability).map(e=>e.checkFloor.minimum));
- const fearOwners=actor=>Object.values(actor?.warlockEffects||{}).filter(e=>statusConditions(e).includes('frightened')).map(e=>e.owner);
+ const fearOwners=actor=>Object.values(actor?.warlockEffects||{}).some(e=>e.suppressConditions?.includes('frightened'))?[]:Object.values(actor?.warlockEffects||{}).filter(e=>statusConditions(e).includes('frightened')).map(e=>e.owner);
  const fearedSource=(actor,sourceId)=>fearOwners(actor).includes(sourceId);
  const checkAdvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.checkAdvantage?.includes(ability));
  const saveDisadvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.saveDisadvantage?.includes(ability));
@@ -107,6 +107,8 @@
  }
  function removeStatus(actor,id){
   const effect=actor.warlockEffects?.[id];if(!effect)return false;
+  if(effect.previousRelation&&actor.mapParticipant?.relation==='neutral')actor.mapParticipant.relation=effect.previousRelation;
+  if(effect.suppressedConditions){for(const c of effect.suppressedConditions){const sources=effect.suppressedSources?.[c]||[];if(!sources.length||sources.some(key=>actor.warlockEffects?.[key]&&statusConditions(actor.warlockEffects[key]).includes(c)))actor.conditions=[...new Set([...(actor.conditions||[]),c])];}}
   if(effect.hostileOnEnd){if(effect.owner==='player'&&actor.mapParticipant)actor.mapParticipant.relation='hostile';actor.socialHostility={owner:effect.owner,spellId:id};}
   for(const condition of statusConditions(effect)){
    if(effect.hadConditions?.includes(condition)||!effect.conditions&&effect.hadCondition)continue;
@@ -127,7 +129,7 @@
    if(e.endOnDamage||e.endOnSourceDamage&&sourceIds.includes(e.owner)||e.saveOnDamage&&save(e)){removeStatus(actor,id);changed=true;}
   }return changed;
  }
- const charmedBy=(actor,id)=>typeof id==='string'&&Object.values(actor?.warlockEffects||{}).some(e=>e.owner===id&&statusConditions(e).includes('charmed'));
+ const charmedBy=(actor,id)=>typeof id==='string'&&!Object.values(actor?.warlockEffects||{}).some(e=>e.suppressConditions?.includes('charmed'))&&Object.values(actor?.warlockEffects||{}).some(e=>e.owner===id&&statusConditions(e).includes('charmed'));
  const maxHpDelta=actor=>Object.values(actor?.warlockEffects||{}).reduce((n,e)=>n+(e.maxHpBoost||0)-(e.maxHpReduction||0),0);
  function damageSources(state,source){
   const entries=[['player',state.player],...Object.entries(state.actors||{})];
