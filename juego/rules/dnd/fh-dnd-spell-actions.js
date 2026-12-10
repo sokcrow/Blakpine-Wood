@@ -149,7 +149,8 @@
  }
  const propAt=(state,id)=>typeof id==='string'&&id.startsWith('prop:')?(state.sceneMagic||[]).find(x=>x?.targetId==='prop'&&x.id===id.slice(5)):null;
  function sceneEffects(state,now){
-  const active=[];
+  const Z=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
+  const active=Z?.magicalEffects?.(state,now)||[];
   for(const item of Array.isArray(state.sceneMagic)?state.sceneMagic:[]){
    if(!item||typeof item.id!=='string'||typeof item.name!=='string'||(!actorAt(state,item.targetId)&&item.targetId!=='prop')||item.expires!=null&&item.expires<=now)continue;
    if(item.projection&&(!projectionActive(state,item,now)||item.projection.starts>now))continue;
@@ -177,7 +178,7 @@
   const n=copy(state);n.sceneMagic=[...(n.sceneMagic||[]),{id,name,targetId,level,school,expires,...(mundane?{mundane:true}:{}),...(targetId==='prop'?{point:copy(point)}:{})}];n.revision++;
   return n;
  }
- function divinationBlocked(state,id,now){const a=actorAt(state,id);return Object.values(a?.warlockEffects||{}).some(e=>e.divinationProtected&&(e.expires==null||e.expires>now))||projections(state,now).some(e=>e.projection.concealTarget===id);}
+ function divinationBlocked(state,id,now,world=null){const a=actorAt(state,id),Z=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;return Z?.divinationBlocked?.(state,id,world,now)===true|| Object.values(a?.warlockEffects||{}).some(e=>e.divinationProtected&&(e.expires==null||e.expires>now))||projections(state,now).some(e=>e.projection.concealTarget===id);}
  function perceivedType(state,id,now){const p=projections(state,now).filter(e=>e.projection.auraTarget===id&&e.projection.auraType).at(-1);return p?.projection.auraType??actorAt(state,id)?.creatureType??(id==='player'?'humanoid':null);}
  function perceivedMagic(state,now){
   const active=sceneEffects(state,now),auras=projections(state,now).filter(e=>e.projection.auraTarget);
@@ -197,6 +198,7 @@
   return aura?nearby.map(({id,name,targetId,school})=>({id,name,targetId,school})):nearby.length>0;
  }
  function removeSceneMagic(state,e){
+  if(e.kind==='zone'){const Z=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;Z.dispelZone(state,e.actionId);return;}
   if(e.utilityEffect?.mode==='hand'&&state.mageHand?.actionId===e.id)delete state.mageHand;
   if(e.projection){const owner=actorAt(state,e.projection.owner),c=owner?.spellcasting?.concentration;if(e.projection.concentrating&&c?.actionId===e.projection.actionId)owner.spellcasting.concentration=null;if(e.projection.auraTarget){const holder=actorAt(state,e.projection.auraTarget)??propAt(state,e.projection.auraTarget);if(holder)delete holder.auraCastHistory;}const concealed=actorAt(state,e.projection.concealTarget);if(concealed?.warlockEffects?.[e.name]?.actionId===e.id)removeWarlockEffect(concealed,e.name);}
   if(e.kind==='invocation'){const actor=actorAt(state,e.targetId);delete actor.invocationEffects?.[e.name];if(e.name==='false-life')actor.temporaryHp=0;return;}
@@ -1362,19 +1364,19 @@
   }
   if(rule.kind==='locate'){
    const sought=c.survey?.targetId,prop=propAt(state,sought),target=actorAt(state,sought),to=scenePoint(state,sought,world);
-   if(!to||rule.target==='prop'&&!prop||rule.target==='creature'&&(!target||!target.hp)||divinationBlocked(state,sought,now)||target?.warlockEffects?.polymorph||!reachable(to,rule.rangeFt,rule.blockedBy))return [];
+   if(!to||rule.target==='prop'&&!prop||rule.target==='creature'&&(!target||!target.hp)||divinationBlocked(state,sought,now,world)||target?.warlockEffects?.polymorph||!reachable(to,rule.rangeFt,rule.blockedBy))return [];
    return [{targetId:sought,...surveyBearing(from,to)}];
   }
   if(rule.kind==='identify'){
    const to=scenePoint(state,targetId,world);if(!to||distance(to)>rule.rangeFt+1e-8||world.canAffect(from,to)!==true)fail('DND_SCENE_SURVEY');
-   return sceneEffects(state,now).filter(x=>x.targetId===targetId&&(!x.expires||x.expires>now)&&!divinationBlocked(state,targetId,now)).map(x=>({targetId,spellId:x.name,school:x.school,level:x.level}));
+   return sceneEffects(state,now).filter(x=>x.targetId===targetId&&(!x.expires||x.expires>now)&&!divinationBlocked(state,targetId,now,world)).map(x=>({targetId,spellId:x.name,school:x.school,level:x.level}));
   }
-  for(const [targetId,a]of candidates){const to=scenePoint(state,targetId,world);if(!to||!a.hp||!reachable(to,rule.rangeFt)||divinationBlocked(state,targetId,now))continue;
+  for(const [targetId,a]of candidates){const to=scenePoint(state,targetId,world);if(!to||!a.hp||!reachable(to,rule.rangeFt)||divinationBlocked(state,targetId,now,world))continue;
    const type=perceivedType(state,targetId,now)??(S.valid(a)?'humanoid':null);
    if(rule.kind==='creature-types'&&rule.types.includes(type))rows.push({targetId,type});
    if(rule.kind==='afflictions'){const afflictions=[];if(a.conditions?.includes('poisoned')||a.poisonerEffect||a.chainVenom)afflictions.push('poison');if(a.abolethDisease||a.mucousCloud)afflictions.push('disease');if(type==='beast'&&a.actions?.some(x=>x.damage?.some(p=>p.type==='poison')))afflictions.push('venom');if(afflictions.length)rows.push({targetId,afflictions});}
   }
-  if(rule.kind==='creature-types')for(const e of projections(state,now)){const id=e.projection.auraTarget,type=e.projection.auraType,to=propAt(state,id)?.point;if(to&&rule.types.includes(type)&&!divinationBlocked(state,id,now)&&reachable(to,rule.rangeFt))rows.push({targetId:id,type});}
+  if(rule.kind==='creature-types')for(const e of projections(state,now)){const id=e.projection.auraTarget,type=e.projection.auraType,to=propAt(state,id)?.point;if(to&&rule.types.includes(type)&&!divinationBlocked(state,id,now,world)&&reachable(to,rule.rangeFt))rows.push({targetId:id,type});}
   return rows;
  }
  function sceneSurvey(state,{actorId='player',now}={},world){return surveyResults(state,{actorId,now},world);}
@@ -1755,7 +1757,7 @@
   let auraExpiry=expires;if(mode==='aura'){const holder=actorAt(n,request.targetId)??propAt(n,request.targetId),key=JSON.stringify([request.auraSchool,request.auraType]),prior=holder.auraCastHistory;const day=Math.floor(complete/1440),priorDay=Math.floor((prior?.at??-1440)/1440),same=prior?.key===key,streak=same&&prior.streak>=rule.permanentDays?prior.streak:same&&day===priorDay+1?prior.streak+1:same&&day===priorDay?prior.streak:1;holder.auraCastHistory={key,at:complete,streak};if(streak>=rule.permanentDays)auraExpiry=null;}
   if(anchored)n.sceneMagic=n.sceneMagic.filter(x=>!(x.name===spellId&&(x.projection?.auraTarget===request.targetId||x.projection?.concealTarget===request.targetId)));
   if(mode==='conceal'&&subject)applyStatus(n,request.targetId,spell,{kind:'status',conditions:['invisible','incapacitated'],speedZero:true,divinationProtected:true,untilSave:true,endOnDamage:true},{owner:actorId,actionId:request.id,level:profile.slotLevel,now:complete,dc,duration:profile.duration,random});
-  if(followTarget){const subject=actorAt(n,followTarget),protectedTarget=divinationBlocked(n,followTarget,complete);const willing=request.willingTargets?.includes(followTarget)===true;const saved=protectedTarget||!willing&&B.savingThrow(subject,rule.save,dc,{magical:true,bonusModifier:saveModifier,random}).success;
+  if(followTarget){const subject=actorAt(n,followTarget),protectedTarget=divinationBlocked(n,followTarget,complete,world);const willing=request.willingTargets?.includes(followTarget)===true;const saved=protectedTarget||!willing&&B.savingThrow(subject,rule.save,dc,{magical:true,bonusModifier:saveModifier,random}).success;
    if(saved){(subject.scryResistance||(subject.scryResistance={}))[actorId]=complete+rule.retryMinutes;if(c?.actionId===request.id)owner.spellcasting.concentration=null;n.lastSpell.manual=false;n.lastSpell.events=[{targetId:followTarget,saved:true,blocked:protectedTarget}];n.lastSpell.scene={kind:'projection',spellId,created:[]};return n;}}
   const add=(targetId,point,index)=>{
    if(n.sceneMagic.length>=100)fail('DND_SCENE_MAGIC');

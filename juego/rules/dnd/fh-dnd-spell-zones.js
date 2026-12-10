@@ -82,10 +82,10 @@
   return point(at)&&at.floor===z.point.floor&&volume(z).contains(world.point(at))&&world.canAffect(z.point,at)===true;
  }
  function strike(s,z,id,trigger,key,now,options,world,at=position(s,id,world)){
-  const owner=actor(s,z.owner);if(D.spells[z.spellId].zone_activation_minutes&&z.activatedAt===undefined||!activeZone(s,z)||exempt(z,id)||D.spells[z.spellId].zone_hostiles_only&&!hostileTo(s,z.owner,id))return null;
+  const owner=actor(s,z.owner);if(D.spells[z.spellId].zone_activation_minutes&&z.activatedAt===undefined||!activeZone(s,z)||exempt(z,id)&&!D.spells[z.spellId].zone_trigger_burst||D.spells[z.spellId].zone_hostiles_only&&!hostileTo(s,z.owner,id))return null;
   const a=actor(s,id),types=D.spells[z.spellId].zone_creature_types;if(!a||types&&!types.includes(creatureType(s,id))||D.spells[z.spellId].zone_hostiles_only&&a.hp<=0||a.creatureTraitState?.dead||!T.acceptsSpell(a,z.level))return null;
   if(!triggers(z.spellId).includes(trigger))return null;
-  const marks=trigger==='entry'||D.spells[z.spellId].zone_once_per_turn?z.lastEntry:z.lastStart,keyed=trigger==='creation'||trigger==='end'?trigger+':'+key:key;if(own(marks,id)===keyed)return null;set(marks,id,keyed);
+  const once=D.spells[z.spellId].zone_once_per_turn,marks=trigger==='entry'||once?z.lastEntry:z.lastStart,keyed=once&&trigger==='end'?turnKey(s,now):trigger==='creation'||trigger==='end'?trigger+':'+key:key;if(own(marks,id)===keyed)return null;set(marks,id,keyed);
   const peers=(s.spellZones||[]).filter(other=>other.spellId===z.spellId&&activeZone(s,other)&&(!D.spells[other.spellId].zone_hostiles_only||hostileTo(s,other.owner,id))&&inside(s,other,id,world,at));
   const strongest=peers.reduce((best,item)=>!best||item.level>=best.level?item:best,null);
   if(strongest&&strongest!==z)return null;
@@ -165,8 +165,17 @@
   return (s.spellZones||[]).flatMap(z=>{const rule=D.spells[z.spellId]?.zone_teleport_ward;if(!rule||!live(s,z,now)||rule.types&&!rule.types.includes(creatureType(s,id)))return [];const v=volume(z),a=from.floor===z.point.floor&&v.contains(world.point(from)),b=to.floor===z.point.floor&&v.contains(world.point(to));const affected=rule.direction==='enter'?b&&!a:rule.direction==='exit'?a&&!b:a||b;return affected?[{zoneId:z.id,save:rule.save,dc:z.dc}]:[];});
  }
  function divinationBlocked(s,id,world,now){
-  const at=world&&position(s,id,world);if(!point(at))return false;
+  const at=world&&(typeof id==='string'&&id.startsWith('prop:')?s.sceneMagic?.find(e=>e.id===id.slice(5))?.point:position(s,id,world));if(!point(at))return false;
   return (s.spellZones||[]).some(z=>D.spells[z.spellId]?.zone_divination_ward&&live(s,z,now)&&inside(s,z,id,world,at));
+ }
+ function magicalEffects(s,now){
+  return (s.spellZones||[]).filter(z=>live(s,z,now)&&!D.spells[z.spellId].zone_nonmagical&&!D.spells[z.spellId].zone_spell_ward_all).map(z=>({id:'zone:'+z.id,name:z.spellId,targetId:'zone:'+z.id,school:D.spells[z.spellId].school,level:z.level,owner:z.owner,actionId:z.id,point:copy(z.point),expires:z.expires,kind:'zone'}));
+ }
+ function dispelZone(s,id){
+  const z=(s.spellZones||[]).find(z=>z.id===id);if(!z||D.spells[z.spellId].zone_nonmagical||D.spells[z.spellId].zone_spell_ward_all)return false;
+  const owner=actor(s,z.owner);if(owner?.spellcasting?.concentration?.actionId===z.id)owner.spellcasting.concentration=null;
+  for(const who of ids(s)){const a=actor(s,who);if(a?.warlockEffects?.[z.spellId]?.actionId===z.id){const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;E.removeStatus(a,z.spellId);}}
+  s.spellZones=s.spellZones.filter(x=>x!==z);if(!s.spellZones.length)delete s.spellZones;return true;
  }
  function pathFeet(z,a,b,world){
   if(!point(a)||!point(b)||a.floor!==z.point.floor||b.floor!==a.floor)return 0;
@@ -289,5 +298,5 @@
   a.spellcasting.concentration=null;expire(s);s.revision++;return s;
  }
  const visuals=(s,now)=>(s.spellZones||[]).filter(z=>!Number.isFinite(now)||z.expires>now).map(z=>({id:z.id,spellId:z.spellId,point:z.point,area:z.area}));
- return Object.freeze({supported,valid,create,expire,sync,movePlan,move,traps,spellBlocked,divinationBlocked,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
+ return Object.freeze({supported,valid,create,expire,sync,movePlan,move,traps,spellBlocked,divinationBlocked,magicalEffects,dispelZone,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
 });
