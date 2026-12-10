@@ -10,8 +10,11 @@
  const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
  const triggers=id=>D.spells[id]?.zone_triggers??(id==='cloud-of-daggers'?['entry','start']:[]);
  const supported=id=>triggers(id).length>0;
+ const indefinite=Number.MAX_SAFE_INTEGER;
+ const persists=(s,z)=>D.spells[z.spellId]?.zone_persistent===true&&(D.spells[z.spellId]?.zone_permanent===true&&!D.spells[z.spellId]?.zone_trigger_burst||!!actor(s,z.owner));
+ const maxExpiry=z=>{const d=D.spells[z.spellId];return d.zone_permanent?(d.zone_activation_minutes&&Number.isFinite(z.activatedAt)?z.activatedAt+d.zone_activation_minutes:indefinite):z.createdAt+Math.max(P.resolve({level:1},z.spellId,{slotLevel:z.level,metamagic:'extended'}).duration.minutes,0)+1e-7;};
  const budgetSpent=z=>Number.isFinite(D.spells[z.spellId]?.zone_damage_budget)&&z.damageDealt>=D.spells[z.spellId].zone_damage_budget||Number.isFinite(z.charges)&&z.charges<=0;
- const activeZone=(s,z)=>!budgetSpent(z)&&(D.spells[z.spellId]?.zone_persistent===true&&!!actor(s,z.owner)||maintains(actor(s,z.owner))&&actor(s,z.owner)?.spellcasting?.concentration?.actionId===z.id);
+ const activeZone=(s,z)=>!budgetSpent(z)&&(persists(s,z)||maintains(actor(s,z.owner))&&actor(s,z.owner)?.spellcasting?.concentration?.actionId===z.id);
  const hostileTo=(s,owner,id)=>{if(owner===id)return false;const relation=x=>x==='player'?'ally':actor(s,x)?.mapParticipant?.relation;return relation(owner)==='ally'&&relation(id)==='hostile'||relation(owner)==='hostile'&&relation(id)==='ally';};
  const exempt=(z,id)=>z.exempt?.includes(id)===true;
  const creatureType=(s,id)=>actor(s,id)?.creatureType??(id==='player'?'humanoid':D.monsters[actor(s,id)?.bestiaryId]?.type);
@@ -23,8 +26,9 @@
   if(zones===undefined)return true;
   if(!Array.isArray(zones)||zones.length>32||new Set(zones.map(z=>z?.id)).size!==zones.length)return false;
   return zones.every(z=>{
-   if(!z||z.version!==1||!supported(z.spellId)||typeof z.id!=='string'||!z.id||z.id.length>160||typeof z.owner!=='string'||!z.owner||!Number.isSafeInteger(z.level)||z.level<D.spells[z.spellId].level||z.level>9||D.spells[z.spellId].level===0&&z.level!==0||!point(z.point)||!Number.isFinite(z.createdAt)||!Number.isFinite(z.expires)||z.expires<=z.createdAt||z.expires>z.createdAt+Math.max(P.resolve({level:1},z.spellId,{slotLevel:z.level,metamagic:'extended'}).duration.minutes,0)+1e-7||!Number.isFinite(z.nextPulse)||z.nextPulse<z.createdAt+.099999||z.nextPulse>z.expires+.100001||!['rounds','exploration'].includes(z.mode)||typeof z.turnSeen!=='string')return false;
+   if(!z||z.version!==1||!supported(z.spellId)||typeof z.id!=='string'||!z.id||z.id.length>160||typeof z.owner!=='string'||!z.owner||!Number.isSafeInteger(z.level)||z.level<D.spells[z.spellId].level||z.level>9||D.spells[z.spellId].level===0&&z.level!==0||!point(z.point)||!Number.isFinite(z.createdAt)||!Number.isFinite(z.expires)||z.expires<=z.createdAt||z.expires>maxExpiry(z)||D.spells[z.spellId].zone_permanent&&z.expires!==maxExpiry(z)||!Number.isFinite(z.nextPulse)||z.nextPulse<z.createdAt+.099999||z.nextPulse>z.expires+.100001||!['rounds','exploration'].includes(z.mode)||typeof z.turnSeen!=='string')return false;
    if(z.castOrigin!==undefined&&!point(z.castOrigin))return false;
+   const activation=D.spells[z.spellId].zone_activation_minutes;if(z.activatedAt!==undefined&&(!activation||!Number.isFinite(z.activatedAt)||z.activatedAt<z.createdAt||z.expires!==z.activatedAt+activation))return false;
    if(D.spells[z.spellId].zone_attack?!Number.isSafeInteger(z.attackBonus)||z.attackBonus< -5||z.attackBonus>20:z.attackBonus!==undefined)return false;
    const budget=D.spells[z.spellId].zone_damage_budget;if(budget!==undefined&&(!Number.isFinite(z.damageDealt)||z.damageDealt<0||z.damageDealt>=budget)||budget===undefined&&z.damageDealt!==undefined)return false;
    const chargeRule=D.spells[z.spellId].zone_charges;
@@ -44,7 +48,7 @@
    const a=actor(s,z.owner),c=a?.spellcasting?.concentration;
    const held=maintains(a);
    const time=Number.isFinite(now)&&now+1e-8>=z.expires;
-   const active=!time&&!budgetSpent(z)&&(D.spells[z.spellId].zone_persistent===true&&!!a||held&&c?.actionId===z.id&&c.spellId===z.spellId);
+   const active=!time&&!budgetSpent(z)&&(persists(s,z)||held&&c?.actionId===z.id&&c.spellId===z.spellId);
    if(!active){if(c?.actionId===z.id&&(!held||time||budgetSpent(z)))a.spellcasting.concentration=null;const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;for(const id of ids(s)){const t=actor(s,id);if(t?.warlockEffects?.[z.spellId]?.actionId===z.id&&t.warlockEffects[z.spellId].zoneBound)E.removeStatus(t,z.spellId);}}
    return active;
   });
@@ -53,7 +57,7 @@
  }
  function create(s,request,area,world,{dc,modifier=0,random=Math.random,...choices}={}){
   if(!supported(request.spellId)||!area||!world||!Number.isFinite(request.now))throw Error('DND_SPELL_ZONE');
-  const a=actor(s,request.actorId),c=a?.spellcasting?.concentration,spell=D.spells[request.spellId],profile=P.resolve(a,spell.id,{slotLevel:request.slotLevel,metamagic:request.metamagic,modifier}),expires=spell.zone_persistent?request.now+profile.duration.minutes:c?.expires;if(!spell.zone_persistent&&c?.actionId!==request.id||!Number.isFinite(expires))throw Error('DND_SPELL_ZONE');
+  const a=actor(s,request.actorId),c=a?.spellcasting?.concentration,spell=D.spells[request.spellId],profile=P.resolve(a,spell.id,{slotLevel:request.slotLevel,metamagic:request.metamagic,modifier}),expires=spell.zone_permanent?indefinite:spell.zone_persistent?request.now+profile.duration.minutes:c?.expires;if(!spell.zone_persistent&&c?.actionId!==request.id||!Number.isFinite(expires))throw Error('DND_SPELL_ZONE');
   const castOrigin=position(s,request.actorId,world);
   if(spell.zone_ground_only&&(Math.abs(request.spatial.point?.y||0)>1e-7||!point(request.spatial.point)))throw Error('DND_SPELL_ZONE');
   const damageType=spell.zone_damage_choice?request.effectChoice:undefined;if(spell.zone_damage_choice&&!spell.zone_damage_choice.includes(damageType))throw Error('DND_SPELL_ZONE');
@@ -78,7 +82,7 @@
   return point(at)&&at.floor===z.point.floor&&volume(z).contains(world.point(at))&&world.canAffect(z.point,at)===true;
  }
  function strike(s,z,id,trigger,key,now,options,world,at=position(s,id,world)){
-  const owner=actor(s,z.owner);if(!activeZone(s,z)||exempt(z,id)||D.spells[z.spellId].zone_hostiles_only&&!hostileTo(s,z.owner,id))return null;
+  const owner=actor(s,z.owner);if(D.spells[z.spellId].zone_activation_minutes&&z.activatedAt===undefined||!activeZone(s,z)||exempt(z,id)||D.spells[z.spellId].zone_hostiles_only&&!hostileTo(s,z.owner,id))return null;
   const a=actor(s,id),types=D.spells[z.spellId].zone_creature_types;if(!a||types&&!types.includes(creatureType(s,id))||D.spells[z.spellId].zone_hostiles_only&&a.hp<=0||a.creatureTraitState?.dead||!T.acceptsSpell(a,z.level))return null;
   if(!triggers(z.spellId).includes(trigger))return null;
   const marks=trigger==='entry'||D.spells[z.spellId].zone_once_per_turn?z.lastEntry:z.lastStart,keyed=trigger==='creation'||trigger==='end'?trigger+':'+key:key;if(own(marks,id)===keyed)return null;set(marks,id,keyed);
@@ -121,6 +125,7 @@
   return (s.spellZones||[]).some(z=>{
    const def=D.spells[z.spellId],rule=def?.zone_spell_ward;if(z.id===ignoreZoneId||!live(s,z,now))return false;
    const v=volume(z),insideA=from.floor===z.point.floor&&v.contains(a),insideB=targetPoint.floor===z.point.floor&&v.contains(b);
+   if(def.zone_spell_ward_all&&(insideA||insideB))return true;
    if(def.zone_boundary_ward&&(insideA!==insideB||!insideA&&!insideB&&from.floor===z.point.floor&&targetPoint.floor===z.point.floor&&v.segmentInterval(a,b)))return true;
    if(!rule||targetPoint.floor!==z.point.floor)return false;
    const max=P.scalar(rule,{slotLevel:z.level,baseLevel:def.level,characterLevel:1});
@@ -159,6 +164,10 @@
   if(!world||!point(from)||!point(to))return [];
   return (s.spellZones||[]).flatMap(z=>{const rule=D.spells[z.spellId]?.zone_teleport_ward;if(!rule||!live(s,z,now)||rule.types&&!rule.types.includes(creatureType(s,id)))return [];const v=volume(z),a=from.floor===z.point.floor&&v.contains(world.point(from)),b=to.floor===z.point.floor&&v.contains(world.point(to));const affected=rule.direction==='enter'?b&&!a:rule.direction==='exit'?a&&!b:a||b;return affected?[{zoneId:z.id,save:rule.save,dc:z.dc}]:[];});
  }
+ function divinationBlocked(s,id,world,now){
+  const at=world&&position(s,id,world);if(!point(at))return false;
+  return (s.spellZones||[]).some(z=>D.spells[z.spellId]?.zone_divination_ward&&live(s,z,now)&&inside(s,z,id,world,at));
+ }
  function pathFeet(z,a,b,world){
   if(!point(a)||!point(b)||a.floor!==z.point.floor||b.floor!==a.floor)return 0;
   const from=world.point(a),to=world.point(b),interval=volume(z).segmentInterval(from,to);
@@ -173,6 +182,7 @@
   const B=combat();
   return (s.spellZones||[]).some(z=>{const def=D.spells[z.spellId],type=def?.zone_obscurity;if(!live(s,z,now)||from.floor!==z.point.floor&&to.floor!==z.point.floor)return false;
    const v=volume(z),insideA=from.floor===z.point.floor&&v.contains(a),insideB=to.floor===z.point.floor&&v.contains(b);
+   if(def.zone_obscurity&&ids(s).some(id=>actor(s,id)===viewer&&exempt(z,id)))return false;
    if(def.zone_boundary_obscurity)return insideA!==insideB||!insideA&&!insideB&&!!v.segmentEntry(a,b);
    return !!type&&B.obscuredVision(viewer,[type],distance)&&(v.contains(a)||v.contains(b)||!!v.segmentEntry(a,b));
   });
@@ -192,6 +202,14 @@
  function rangedObstruction(s,from,to,world,now){
   if(!point(from)||!point(to)||!world)return false;
   return (s.spellZones||[]).some(z=>D.spells[z.spellId]?.zone_ranged_obstruction&&activeZone(s,z)&&(!Number.isFinite(now)||z.createdAt<=now&&z.expires>now)&&from.floor===z.point.floor&&to.floor===z.point.floor&&pathFeet(z,from,to,world)>1e-7);
+ }
+ function enter(s,z,id,key,now,options,world,at){
+  const def=D.spells[z.spellId];if(!def.zone_trigger_burst||z.activatedAt!==undefined)return [strike(s,z,id,'entry',key,now,options,world,at)].filter(Boolean);
+  if(exempt(z,id)||!actor(s,id)?.hp)return [];
+  if(def.zone_activation_minutes){z.activatedAt=now;z.expires=now+def.zone_activation_minutes;z.nextPulse=now+.1;}
+  const targets=ids(s).filter(other=>other===id||inside(s,z,other,world)),events=targets.flatMap(other=>[strike(s,z,other,'entry',key,now,options,world,other===id?at:position(s,other,world))].filter(Boolean));
+  if(def.zone_consume_on_trigger){s.spellZones=(s.spellZones||[]).filter(x=>x!==z);if(!s.spellZones.length)delete s.spellZones;}
+  return events;
  }
  function sync(s,{world,now,route=null,random=Math.random,...choices}={}){
   let changed=expire(s);const events=[];
@@ -220,12 +238,14 @@
      if(hit){const entry={floor:at.floor,x:hit.x,z:hit.z,y:(before.y||0)+((at.y||0)-(before.y||0))*hit.fraction};crossed=world.canAffect(z.point,entry)===true;entryPoint=entry;}
     }
     const movedInside=def.zone_movement_trigger&&isInside&&wasInside&&point(before)&&G.distance(world.point(before),world.point(at))>1e-7;
-    if(live&&(crossed||movedInside)&&(!shifted||route?.id===id&&id!==z.owner)&&(!D.spells[z.spellId].zone_continuous||isInside)){const e=strike(s,z,id,'entry',key,now,options,world,entryPoint);if(e){events.push(e);changed=true;}}
+    if(live&&(crossed||movedInside)&&(!shifted||route?.id===id&&id!==z.owner)&&(!D.spells[z.spellId].zone_continuous||isInside)){const entered=enter(s,z,id,key,now,options,world,entryPoint);if(entered.length||!s.spellZones?.includes(z)){events.push(...entered);changed=true;}if(!s.spellZones?.includes(z))break;}
     if(live&&def.zone_path_damage&&route?.id===id&&route.kind!=='teleport'&&actor(s,id)?.hp>0&&point(before)&&before.floor===at.floor){const length=pathFeet(z,before,at,world);if(length>1e-8){const step=def.zone_path_damage.stepFt,total=(own(z.pathRemainder,id)||0)+length,n=Math.floor((total+1e-7)/step);set(z.pathRemainder,id,Math.max(0,total-n*step));changed=true;if(n>0){const a=actor(s,id),owner=actor(s,z.owner),B=combat(),profile=P.resolve(owner,z.spellId,{slotLevel:z.level}),packets=profile.damage.map(part=>({type:part.type,amount:P.rollDice(part,t=>B.rollDamage(t.count*n,t.sides,0,{random})),rolledDice:true})),result=B.resolveTurnDamage(s,id,packets,{sourceActor:owner,magical:true,spell:true,now,random,...choices});B.copyDamageResult(a,result);events.push({zoneId:z.id,spellId:z.spellId,targetId:id,trigger:'movement',damage:result.damage,damageBreakdown:result.damageBreakdown});}}}
     if(start&&!def.zone_owner_pulse&&s.creatureTurns.order[s.creatureTurns.at]===id&&isInside){const e=strike(s,z,id,'start',key,now,options,world);if(e){events.push(e);changed=true;}}
     if(!before||JSON.stringify(own(z.positions,id))!==JSON.stringify(at)){set(z.positions,id,copy(at));changed=true;}
    }
-   if(mode==='exploration'&&now+1e-8>=z.nextPulse){
+   if(!s.spellZones?.includes(z))continue;
+   if(mode==='exploration'&&now+1e-8>=z.nextPulse&&(!triggers(z.spellId).some(t=>t==='start'||t==='end')||def.zone_activation_minutes&&z.activatedAt===undefined)){z.nextPulse=Math.min(now,z.expires)+.1;changed=true;}
+   if(mode==='exploration'&&now+1e-8>=z.nextPulse&&triggers(z.spellId).some(t=>t==='start'||t==='end')){
     const last=Math.min(now,z.expires-1e-7);let count=0;
     while(z.nextPulse<=last+1e-8&&count++<20){
      const pulseKey='e:'+Math.floor(z.nextPulse*10+1e-7);
@@ -262,12 +282,12 @@
   n.revision++;n.actionSequence=(n.actionSequence||0)+1;return n;
  }
  function traps(s,now){
-  return (s.spellZones||[]).filter(z=>D.spells[z.spellId]?.zone_trap&&activeZone(s,z)&&z.createdAt<=now&&z.expires>now).map(z=>({point:copy(z.point),danger:D.spells[z.spellId].zone_trap}));
+  return (s.spellZones||[]).filter(z=>D.spells[z.spellId]?.zone_trap&&activeZone(s,z)&&z.createdAt<=now&&z.expires>now).map(z=>({point:copy(z.point),danger:z.damageType??D.spells[z.spellId].zone_trap}));
  }
  function stop(state,owner='player'){
   const s=copy(state),a=actor(s,owner);if(!a?.spellcasting?.concentration)throw Error('DND_SPELL_CONCENTRATION');
   a.spellcasting.concentration=null;expire(s);s.revision++;return s;
  }
  const visuals=(s,now)=>(s.spellZones||[]).filter(z=>!Number.isFinite(now)||z.expires>now).map(z=>({id:z.id,spellId:z.spellId,point:z.point,area:z.area}));
- return Object.freeze({supported,valid,create,expire,sync,movePlan,move,traps,spellBlocked,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
+ return Object.freeze({supported,valid,create,expire,sync,movePlan,move,traps,spellBlocked,divinationBlocked,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
 });
