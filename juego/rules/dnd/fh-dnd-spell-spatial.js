@@ -68,7 +68,7 @@
    const points=spell.area_selection?selection(spell,profile,request.spatial?.points,world,{preview}):[request.spatial?.point];
    const fields=points.map(to=>{
     if(!to||!G.point(world.point(to))||spell.zone_requires_space&&world.canOccupy?.(to)!==true)fail();
-    if(spell.range!=='Self'&&(!Number.isFinite(range)||G.distance(source,world.point(to))>range*ft+1e-7||spell.requires_sight!==false&&world.canSee(from,to)!==true||world.canAffect(from,to)!==true))fail();
+    if(spell.range!=='Self'&&(profile.range.kind!=='sight'&&(!Number.isFinite(range)||G.distance(source,world.point(to))>range*ft+1e-7)||spell.requires_sight!==false&&world.canSee(from,to)!==true||world.canAffect(from,to)!==true))fail();
     return area(spell,from,to,world,profile);
    }),field=fields[0],to=points[0],targets=[],contexts={};
    const spec=spell.area_selection?{shape:'union',areas:fields.map(f=>f.spec)}:field.spec;

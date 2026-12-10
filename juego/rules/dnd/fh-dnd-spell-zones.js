@@ -10,6 +10,9 @@
  const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
  const triggers=id=>D.spells[id]?.zone_triggers??(id==='cloud-of-daggers'?['entry','start']:[]);
  const supported=id=>triggers(id).length>0;
+ const phaseRule=(spell,phase=1)=>{const keys=Object.keys(spell.zone_phases||{}).map(Number).filter(n=>n<=phase);return keys.length?spell.zone_phases[Math.max(...keys)]:null;};
+ const phaseField=(z,field,fallback)=>phaseRule(D.spells[z.spellId],z.phase)?.[field]??fallback;
+ const naturalNear=(s,at,world,materials,reach=5)=>!!at&&(s.sceneMagic||[]).some(p=>p.mundane&&p.point&&p.point.floor===at.floor&&materials.includes(p.object?.material)&&G.distance(world.point(p.point),world.point(at))<=(reach+(p.object?.sizeFt||0)/2)*.3048+1e-7);
  const indefinite=Number.MAX_SAFE_INTEGER;
  const persists=(s,z)=>D.spells[z.spellId]?.zone_persistent===true&&(D.spells[z.spellId]?.zone_permanent===true&&!D.spells[z.spellId]?.zone_trigger_burst||!!actor(s,z.owner));
  const maxExpiry=z=>{const d=D.spells[z.spellId];return d.zone_permanent?(d.zone_activation_minutes&&Number.isFinite(z.activatedAt)?z.activatedAt+d.zone_activation_minutes:indefinite):z.createdAt+Math.max(P.resolve({level:1},z.spellId,{slotLevel:z.level,metamagic:'extended'}).duration.minutes,0)+1e-7;};
@@ -27,6 +30,7 @@
   if(!Array.isArray(zones)||zones.length>32||new Set(zones.map(z=>z?.id)).size!==zones.length)return false;
   return zones.every(z=>{
    if(!z||z.version!==1||!supported(z.spellId)||typeof z.id!=='string'||!z.id||z.id.length>160||typeof z.owner!=='string'||!z.owner||!Number.isSafeInteger(z.level)||z.level<D.spells[z.spellId].level||z.level>9||D.spells[z.spellId].level===0&&z.level!==0||!point(z.point)||!Number.isFinite(z.createdAt)||!Number.isFinite(z.expires)||z.expires<=z.createdAt||z.expires>maxExpiry(z)||D.spells[z.spellId].zone_permanent&&z.expires!==maxExpiry(z)||!Number.isFinite(z.nextPulse)||z.nextPulse<z.createdAt+.099999||z.nextPulse>z.expires+.100001||!['rounds','exploration'].includes(z.mode)||typeof z.turnSeen!=='string')return false;
+   if(D.spells[z.spellId].zone_phases?(!Number.isSafeInteger(z.phase)||z.phase<1||z.phase>D.spells[z.spellId].zone_phase_max):z.phase!==undefined)return false;
    if(z.castOrigin!==undefined&&!point(z.castOrigin))return false;
    const activation=D.spells[z.spellId].zone_activation_minutes;if(z.activatedAt!==undefined&&(!activation||!Number.isFinite(z.activatedAt)||z.activatedAt<z.createdAt||z.expires!==z.activatedAt+activation))return false;
    if(D.spells[z.spellId].zone_attack?!Number.isSafeInteger(z.attackBonus)||z.attackBonus< -5||z.attackBonus>20:z.attackBonus!==undefined)return false;
@@ -60,6 +64,7 @@
   if(!supported(request.spellId)||!area||!world||!Number.isFinite(request.now))throw Error('DND_SPELL_ZONE');
   const a=actor(s,request.actorId),c=a?.spellcasting?.concentration,spell=D.spells[request.spellId],profile=P.resolve(a,spell.id,{slotLevel:request.slotLevel,metamagic:request.metamagic,modifier}),expires=spell.zone_permanent?indefinite:spell.zone_persistent?request.now+profile.duration.minutes:c?.expires;if(!spell.zone_persistent&&c?.actionId!==request.id||!Number.isFinite(expires))throw Error('DND_SPELL_ZONE');
   const castOrigin=position(s,request.actorId,world);
+  if(spell.zone_nature&&!naturalNear(s,request.spatial.point,world,['plant','wood','earth','stone'],spell.area_of_effect.size/2))throw Error('DND_SPELL_ZONE');
   if(spell.zone_ground_only&&(Math.abs(request.spatial.point?.y||0)>1e-7||!point(request.spatial.point)))throw Error('DND_SPELL_ZONE');
   const damageType=spell.zone_damage_choice?request.effectChoice:undefined;if(spell.zone_damage_choice&&!spell.zone_damage_choice.includes(damageType))throw Error('DND_SPELL_ZONE');
   const castVolume=G.create(area),initial=spell.zone_initial_exemptions?ids(s).filter(id=>{const p=position(s,id,world);return actor(s,id)?.hp>0&&point(p)&&p.floor===castOrigin.floor&&castVolume.contains(world.point(p));}):null;
@@ -73,7 +78,7 @@
   }
   expire(s,request.now);
   const positions=Object.fromEntries(ids(s).flatMap(id=>{const at=position(s,id,world);return point(at)?[[id,copy(at)]]:[];}));
-  const z={version:1,id:request.id,spellId:request.spellId,owner:request.actorId,level:request.slotLevel??D.spells[request.spellId].level,point:copy(spell.range==='Self'?castOrigin:request.spatial.point),...(point(castOrigin)?{castOrigin:copy(castOrigin)}:{}),area:copy(area),createdAt:request.now,expires,...(spell.zone_exemptions?{exempt:excluded}:{}),...(spell.zone_damage_budget?{damageDealt:0}:{}),...(spell.zone_attack?{attackBonus:modifier+(a.proficiency??Math.ceil(a.level/4)+1)}:{}),...(profile.zone?{charges:profile.zone.charges,...(spell.zone_charges.addModifier?{chargeModifier:modifier}:{})}:{}),...(damageType?{damageType}:{}),...(spell.zone_repeat_failed===false?{failed:{}}:{}),...(spell.zone_path_damage?{pathRemainder:{}}:{}),nextPulse:request.now+.1,mode:s.creatureTurns?'rounds':'exploration',turnSeen:turnKey(s,request.now),positions,lastEntry:{},lastStart:{},...(D.spells[request.spellId].dc?{dc}:{}),...(s.lastTraitEvent?.id==='end-turn'&&s.traitActions?.length?{lastEndEvent:s.traitActions.at(-1)}:{})};
+  const z={version:1,id:request.id,spellId:request.spellId,owner:request.actorId,level:request.slotLevel??D.spells[request.spellId].level,point:copy(spell.range==='Self'?castOrigin:request.spatial.point),...(point(castOrigin)?{castOrigin:copy(castOrigin)}:{}),area:copy(area),createdAt:request.now,expires,...(spell.zone_phases?{phase:1}:{}),...(spell.zone_exemptions?{exempt:excluded}:{}),...(spell.zone_damage_budget?{damageDealt:0}:{}),...(spell.zone_attack?{attackBonus:modifier+(a.proficiency??Math.ceil(a.level/4)+1)}:{}),...(profile.zone?{charges:profile.zone.charges,...(spell.zone_charges.addModifier?{chargeModifier:modifier}:{})}:{}),...(damageType?{damageType}:{}),...(spell.zone_repeat_failed===false?{failed:{}}:{}),...(spell.zone_path_damage?{pathRemainder:{}}:{}),nextPulse:request.now+.1,mode:s.creatureTurns?'rounds':'exploration',turnSeen:turnKey(s,request.now),positions,lastEntry:{},lastStart:{},...(D.spells[request.spellId].dc?{dc}:{}),...(s.lastTraitEvent?.id==='end-turn'&&s.traitActions?.length?{lastEndEvent:s.traitActions.at(-1)}:{})};
   const next=[...(s.spellZones||[]),z];if(!valid(next))throw Error('DND_SPELL_ZONE');s.spellZones=next;
   const events=[];
   if(triggers(z.spellId).includes('creation'))for(const id of spell.zone_single_target?ids(s).filter(id=>!exempt(z,id)&&actor(s,id)?.hp&&inside(s,z,id,world)).sort((a,b)=>G.distance(world.point(position(s,a,world)),world.point(z.point))-G.distance(world.point(position(s,b,world)),world.point(z.point))).slice(0,1):ids(s))if(inside(s,z,id,world)){const e=strike(s,z,id,'creation',z.turnSeen,request.now,{random,...choices},world);if(e)events.push(e);}
@@ -90,7 +95,7 @@
   const peers=(s.spellZones||[]).filter(other=>other.spellId===z.spellId&&activeZone(s,other)&&(!D.spells[other.spellId].zone_hostiles_only||hostileTo(s,other.owner,id))&&inside(s,other,id,world,at));
   const strongest=peers.reduce((best,item)=>!best||item.level>=best.level?item:best,null);
   if(strongest&&strongest!==z)return null;
-  const spell=D.spells[z.spellId],profile=P.resolve(owner,z.spellId,{slotLevel:z.level}),rule=spell.zone_rules?.[trigger]||{},B=combat(),E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
+  const spell=D.spells[z.spellId],profile=P.resolve(owner,z.spellId,{slotLevel:z.level}),rule={...(spell.zone_rules?.[trigger]||{}),...(phaseRule(spell,z.phase)||{})},B=combat(),E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
   if(spellBlocked(s,{spellId:z.spellId,casterId:z.owner,sourcePoint:z.castOrigin,targetPoint:at,world,now,ignoreZoneId:z.id}))return null;
   if(spell.zone_healing){
    if(a.hp>=a.maxHp||a.deathSaves?.failures>=3||['construct','undead'].includes(a.creatureType)||!T.mayHeal(a))return null;
@@ -103,17 +108,20 @@
   const sized={...a,size:a.size??D.monsters?.[a.bestiaryId]?.size};
   if(spell.zone_min_size&&previousSize(spell.zone_min_size)&&E.sizeAllowed(sized,previousSize(spell.zone_min_size))||spell.zone_max_size&&!E.sizeAllowed(sized,spell.zone_max_size)||spell.zone_ground_only&&Math.abs(at?.y||0)>1e-7)return null;
   if(rule.skipPoisonImmune&&(a.immunities?.includes('poison')||E.immunity(a,'poison')))return null;
-  const ability=rule.save===false?null:spell.dc?.dc_type?.index,held=rule.autoFailIfRestrained&&a.warlockEffects?.[z.spellId]?.actionId===z.id;
+  if(rule.nearMaterials&&!naturalNear(s,at,world,rule.nearMaterials))return null;
+  const ability=rule.save===false?null:rule.saveAbility??spell.dc?.dc_type?.index,held=rule.autoFailIfRestrained&&a.warlockEffects?.[z.spellId]?.actionId===z.id;
   const saved=ability&&!held&&!z.failed?.[id]?B.savingThrow(a,ability,z.dc,{magical:true,conditions:(spell.on_impact||[]).flatMap(e=>e.conditions??(e.condition?[e.condition]:[])),disadvantage:spell.save_disadvantage_shapechangers===true&&(a.shapechanger===true||D.monsters?.[a.bestiaryId]?.traitNames?.includes('Shapechanger')),random:options.random,chooseLuck:id==='player'?options.chooseLuck:undefined}).success:false;
   if(ability&&!saved&&z.failed)set(z.failed,id,true);
   if(rule.concentrationSave&&a.spellcasting?.concentration&&!B.savingThrow(a,'con',rule.concentrationSave,{concentration:true,magical:true,random:options.random}).success)a.spellcasting.concentration=null;
   const attackRoll=spell.zone_attack?B.rollDie(20,options.random):null,hit=attackRoll===null||attackRoll===20||attackRoll!==1&&attackRoll+z.attackBonus>=B.armorClass(a);
   if(!saved&&rule.consumeAction&&s.creatureTurns?.active&&s.creatureTurns.order[s.creatureTurns.at]===id)s.creatureTurns.actionsUsed=[...new Set([...(s.creatureTurns.actionsUsed||[]),id])];
   if(!saved&&rule.condition&&a.hp>0&&!E.conditionImmune(a,rule.condition,owner)){a.conditions=[...new Set([...(a.conditions||[]),rule.condition])];if(!B.dodgeEligible(a))delete a.dodging;}
-  const packets=profile.damage.filter(p=>hit&&(!rule.damageTypes||rule.damageTypes.includes(p.type))).map(part=>{if(!part.known)throw Error('DND_SPELL_ZONE_DAMAGE');const raw=P.rollDice(part,t=>B.rollDamage(t.count,t.sides,0,{random:options.random})+(attackRoll===20?t.count*t.sides:0));return {type:z.damageType??part.type,amount:ability?Math.floor(raw*T.saveDamage(a,{ability,halfOnSuccess:spell.dc.dc_success==='half',success:saved,magical:true})):raw,rolledDice:true};});
+  const phaseDamage=rule.damage?.map(p=>({...p,known:true,...P.parseDice(p.formula)}));
+  const packets=(phaseDamage??profile.damage).filter(p=>hit&&(!rule.damageTypes||rule.damageTypes.includes(p.type))).map(part=>{if(!part.known)throw Error('DND_SPELL_ZONE_DAMAGE');const raw=P.rollDice(part,t=>B.rollDamage(t.count,t.sides,0,{random:options.random})+(attackRoll===20?t.count*t.sides:0));return {type:z.damageType??part.type,amount:ability?Math.floor(raw*T.saveDamage(a,{ability,halfOnSuccess:rule.half??spell.dc.dc_success==='half',success:saved,magical:true})):raw,rolledDice:true};});
   let damage=0,damageBreakdown=[];
   if(packets.length){const result=B.resolveTurnDamage(s,id,packets,{sourceActor:owner,magical:true,spell:true,now,random:options.random,chooseTomb:options.chooseTomb,chooseFamiliarResistance:options.chooseFamiliarResistance,chooseLuck:id==='player'?options.chooseLuck:undefined,chooseEndurance:id==='player'?options.chooseEndurance:undefined});B.copyDamageResult(a,result);damage=result.damage;damageBreakdown=result.damageBreakdown;if(spell.zone_damage_budget)z.damageDealt+=damage;}
   if((!saved||spell.zone_follow_owner)&&rule.status!==false&&activeZone(s,z)&&a.hp>0){const A=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;for(const effect of profile.effects.filter(e=>e.kind==='status')){if(a.warlockEffects?.[z.spellId]?.actionId===z.id)continue;if(A?.applyStatus(s,id,spell,effect,{owner:z.owner,actionId:z.id,level:z.level,now,dc:z.dc,duration:{...profile.duration,minutes:Math.min(profile.duration.minutes,z.expires-now)},random:options.random})){const c=owner?.spellcasting?.concentration;if(c?.actionId===z.id)c.targets=[...new Set([...(c.targets||[]),id])];}}}
+  if(!saved&&rule.timedStatus&&a.hp>0){const A=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;A?.applyStatus(s,id,spell,rule.timedStatus,{owner:z.owner,actionId:z.id,level:z.level,now,dc:z.dc,duration:{minutes:rule.timedStatus.durationMinutes,concentration:false},random:options.random});}
   let move=null;if(!saved&&spell.zone_pull_ft&&a.hp>0&&id!=='player')move=E.push(s,id,z.point,spell.zone_pull_ft,world,{toward:true,stopWithinFt:2.5});
   if(!saved&&spell.zone_push_ft&&a.hp>0&&id!=='player'){const d=z.area.direction,origin={...at,x:at.x-d.x,z:at.z-d.z};move=E.push(s,id,origin,spell.zone_push_ft,world);}
   if(spell.zone_charges)z.charges--;
@@ -191,7 +199,7 @@
   const a=world.point(from),b=world.point(to),distance=G.distance(a,b)/.3048;
   if(!Number.isFinite(distance)||distance<=1e-7)return false;
   const B=combat();
-  return (s.spellZones||[]).some(z=>{const def=D.spells[z.spellId],type=def?.zone_obscurity;if(!live(s,z,now)||from.floor!==z.point.floor&&to.floor!==z.point.floor)return false;
+  return (s.spellZones||[]).some(z=>{const def=D.spells[z.spellId],type=phaseField(z,'obscurity',def?.zone_obscurity);if(!live(s,z,now)||from.floor!==z.point.floor&&to.floor!==z.point.floor)return false;
    const v=volume(z),insideA=from.floor===z.point.floor&&v.contains(a),insideB=to.floor===z.point.floor&&v.contains(b);
    if(def.zone_obscurity&&ids(s).some(id=>actor(s,id)===viewer&&exempt(z,id)))return false;
    if(def.zone_boundary_obscurity)return insideA!==insideB||!insideA&&!insideB&&!!v.segmentEntry(a,b);
@@ -199,7 +207,7 @@
   });
  }
  const groundPoint=(z,p)=>({x:p.x,y:z.area.origin.y+(p.y||0)-(z.point.y||0),z:p.z});
- const terrainZones=(s,kind)=>(s.spellZones||[]).filter(z=>activeZone(s,z)&&(kind==='special'?(D.spells[z.spellId]?.zone_terrain_cost>1||D.spells[z.spellId]?.zone_directional_cost>1):D.spells[z.spellId]?.zone_rough===true));
+ const terrainZones=(s,kind)=>(s.spellZones||[]).filter(z=>activeZone(s,z)&&(kind==='special'?(D.spells[z.spellId]?.zone_terrain_cost>1||D.spells[z.spellId]?.zone_directional_cost>1):phaseField(z,'rough',D.spells[z.spellId]?.zone_rough)===true));
  const hasTerrain=s=>terrainZones(s,'rough').length>0||terrainZones(s,'special').length>0;
  const rough=(s,p)=>point(p)&&terrainZones(s,'rough').some(z=>p.floor===z.point.floor&&volume(z).contains(groundPoint(z,p)));
  const terrainMultiplier=(s,p)=>point(p)?Math.max(1,rough(s,p)?2:1,...terrainZones(s,'special').filter(z=>D.spells[z.spellId].zone_terrain_cost&&p.floor===z.point.floor&&volume(z).contains(groundPoint(z,p))).map(z=>D.spells[z.spellId].zone_terrain_cost)):1;
@@ -212,7 +220,7 @@
  }
  function rangedObstruction(s,from,to,world,now){
   if(!point(from)||!point(to)||!world)return false;
-  return (s.spellZones||[]).some(z=>D.spells[z.spellId]?.zone_ranged_obstruction&&activeZone(s,z)&&(!Number.isFinite(now)||z.createdAt<=now&&z.expires>now)&&from.floor===z.point.floor&&to.floor===z.point.floor&&pathFeet(z,from,to,world)>1e-7);
+  return (s.spellZones||[]).some(z=>phaseField(z,'rangedObstruction',D.spells[z.spellId]?.zone_ranged_obstruction)&&activeZone(s,z)&&(!Number.isFinite(now)||z.createdAt<=now&&z.expires>now)&&from.floor===z.point.floor&&to.floor===z.point.floor&&pathFeet(z,from,to,world)>1e-7);
  }
  function enter(s,z,id,key,now,options,world,at){
   const def=D.spells[z.spellId];if(!def.zone_trigger_burst||z.activatedAt!==undefined)return [strike(s,z,id,'entry',key,now,options,world,at)].filter(Boolean);
@@ -234,7 +242,8 @@
    const def=D.spells[z.spellId],ownerPoint=route?.id===z.owner?route.to:position(s,z.owner,world);if((def.zone_end_owner_exit&&(!point(ownerPoint)||ownerPoint.floor!==z.point.floor||!volume(z).contains(world.point(ownerPoint))))||(def.zone_end_owner_range&&(!point(ownerPoint)||ownerPoint.floor!==z.point.floor||G.distance(world.point(ownerPoint),world.point(z.point))>def.zone_end_owner_range*.3048))){s.spellZones=s.spellZones.filter(other=>other!==z);if(!s.spellZones.length)delete s.spellZones;changed=true;continue;}let shifted=false;if(def.zone_follow_owner){const p=route?.id===z.owner?route.to:position(s,z.owner,world);if(point(p)&&JSON.stringify(p)!==JSON.stringify(z.point)){if(sweptBarrier(s,z,p,world)){const source=actor(s,z.owner);if(source?.spellcasting?.concentration?.actionId===z.id)source.spellcasting.concentration=null;expire(s,now);changed=true;continue;}z.point=copy(p);z.area={...z.area,origin:world.point(p)};cache.delete(z);changed=true;shifted=true;}}
    const live=now+1e-8<z.expires,start=live&&!!s.creatureTurns?.active&&z.turnSeen!==key;
    const endId=s.lastTraitEvent?.id==='end-turn'&&s.creatureTurns&&!s.creatureTurns.active?s.lastTraitEvent.actorId:null,endEvent=endId?s.traitActions?.at(-1):null;
-   const pulseTargets=()=>{const candidates=ids(s).filter(id=>actor(s,id)?.hp>0&&inside(s,z,id,world)&&(!def.zone_hostiles_only||hostileTo(s,z.owner,id)));return def.zone_single_target?candidates.sort((a,b)=>G.distance(world.point(position(s,a,world)),world.point(z.point))-G.distance(world.point(position(s,b,world)),world.point(z.point))).slice(0,1):candidates;};
+   if(start&&def.zone_phases&&s.creatureTurns.order[s.creatureTurns.at]===z.owner){z.phase=Math.min(def.zone_phase_max,z.phase+1);changed=true;}
+   const pulseTargets=()=>{const candidates=ids(s).filter(id=>actor(s,id)?.hp>0&&inside(s,z,id,world)&&(!def.zone_hostiles_only||hostileTo(s,z.owner,id)));const limit=def.zone_single_target?1:phaseRule(def,z.phase)?.targetLimit;return limit?candidates.sort((a,b)=>G.distance(world.point(position(s,a,world)),world.point(z.point))-G.distance(world.point(position(s,b,world)),world.point(z.point))).slice(0,limit):candidates;};
    if(live&&endEvent&&endEvent!==z.lastEndEvent){z.lastEndEvent=endEvent;changed=true;const targets=def.zone_owner_pulse==='end'?(endId===z.owner?pulseTargets():[]):inside(s,z,endId,world)?[endId]:[];for(const id of targets){const e=strike(s,z,id,'end',endEvent,now,options,world);if(e)events.push(e);}}
    if(start&&def.zone_owner_pulse==='start'&&s.creatureTurns.order[s.creatureTurns.at]===z.owner)for(const id of pulseTargets()){const e=strike(s,z,id,'start',key,now,options,world);if(e)events.push(e);}
    if(start){z.turnSeen=key;changed=true;}
@@ -260,7 +269,8 @@
     const last=Math.min(now,z.expires-1e-7);let count=0;
     while(z.nextPulse<=last+1e-8&&count++<20){
      const pulseKey='e:'+Math.floor(z.nextPulse*10+1e-7);
-     for(const id of def.zone_single_target?pulseTargets():ids(s))if(inside(s,z,id,world)){const phases=D.spells[z.spellId].zone_rules?.start&&D.spells[z.spellId].zone_rules?.end?['start','end']:[triggers(z.spellId).includes('start')?'start':'end'];for(const phase of phases){const e=strike(s,z,id,phase,pulseKey,z.nextPulse,options,world);if(e)events.push(e);}}
+     if(def.zone_phases)z.phase=Math.min(def.zone_phase_max,z.phase+1);
+     for(const id of def.zone_single_target||def.zone_phases?pulseTargets():ids(s))if(inside(s,z,id,world)){const phases=D.spells[z.spellId].zone_rules?.start&&D.spells[z.spellId].zone_rules?.end?['start','end']:[triggers(z.spellId).includes('start')?'start':'end'];for(const phase of phases){const e=strike(s,z,id,phase,pulseKey,z.nextPulse,options,world);if(e)events.push(e);}}
      z.nextPulse+=.1;
     }
     changed=true;
@@ -304,5 +314,5 @@
   a.spellcasting.concentration=null;expire(s);s.revision++;return s;
  }
  const visuals=(s,now)=>(s.spellZones||[]).filter(z=>!Number.isFinite(now)||z.expires>now).map(z=>({id:z.id,spellId:z.spellId,point:z.point,area:z.area}));
- return Object.freeze({supported,valid,create,expire,sync,activate,movePlan,move,traps,spellBlocked,divinationBlocked,magicalEffects,dispelZone,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
+ return Object.freeze({phaseRule,naturalNear,supported,valid,create,expire,sync,activate,movePlan,move,traps,spellBlocked,divinationBlocked,magicalEffects,dispelZone,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
 });
