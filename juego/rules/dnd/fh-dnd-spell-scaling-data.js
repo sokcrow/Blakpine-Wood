@@ -60,7 +60,7 @@
   'planar-ally':{automatic_long_cast:10,scene_cast:'summon',summoning:{mode:'group',types:['celestial','elemental','fiend'],count:1,relation:'neutral',negotiated:true,loss:'vanish'}},
   'animate-objects':{scene_cast:'summon',summoning:{mode:'objects',forms:Object.keys(objectForms).filter(id=>id!=='spell-tiny-servant'),objectForms:Object.fromEntries(Object.entries(objectForms).filter(([id])=>id!=='spell-tiny-servant')),count:{base:10,perSlot:2},loss:'vanish'}},
   'animal-shapes':{scene_cast:'transform',transform:{count:50,types:['beast'],maxCr:4,maxSize:'large',willing:true,repeat:true,retainsMind:true}},
-  'shapechange':{scene_cast:'transform',transform:{count:1,self:true,excludeTypes:['construct','undead'],maxByTarget:true,seen:true,retainsMind:true,repeat:true}},
+  'shapechange':{scene_cast:'transform',transform:{count:1,self:true,excludeTypes:['construct','undead'],maxByTarget:true,seen:true,retainsMind:true,allowsSpellcasting:true,repeat:true}},
   'true-polymorph':{scene_cast:'transform',transform:{count:1,maxByTarget:true,save:'wis',permanentOnFullDuration:true}},
   'xge-polimorfar-en-masa':{casting_time:'1 action',range:'120 feet',duration:'Up to 1 hour',scene_cast:'transform',transform:{count:10,types:['beast'],maxByTarget:true,save:'wis',temporaryPool:true}},
 

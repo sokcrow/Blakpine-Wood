@@ -2373,7 +2373,13 @@
      },{title:ST.teleportDestination(name(ids[points.length])),prompt:ST.teleportDestination(name(ids[points.length])),cancelLabel:ST.cancelLight,quickDistances:[5,30,60]});};
     pick();return null;
    };
-   const farStep=button(ST.teleportAgain,()=>{const c=state.player.spellcasting?.concentration,g=grants.find(g=>g.id===c?.spellId);if(!g)return ST.teleportInvalid;return runTeleport(g,{level:c.slotLevel},undefined,true);});
+   const runTransform=(g,mode,metamagic,repeat=false)=>{
+     const def=D.spells[g.id],rule=def.transform,ids=rule.self?['player']:Array.from(target.options).filter(o=>o.selected&&o.value).map(o=>o.value);if(!ids.length||ids.length>rule.count)return ST.summonInvalid;
+     const forms=[],labels=globalThis.FH_DND_BESTIARY_TEXT?.names||{};
+     for(const id of ids){const actor=id==='player'?state.player:mapActor(id),choices=M.transformOptions(actor,g.id,{repeat});if(!choices.length)return ST.summonInvalid;const raw=choices.length===1?'1':view.prompt(ST.projectionChoose(choices.map(x=>labels[x]||x)),'1');if(raw===null)return;const form=choices[Number(raw)-1];if(!form)return ST.summonInvalid;const bodyFits=view.confirm(ST.transformFits);if(!bodyFits)return;const willing=id==='player'||!rule.save&&!rule.willing||view.confirm(ST.connectionWilling(name(id))),seen=!rule.seen||view.confirm(ST.transformSeen);forms.push({id,form,bodyFits,willing,seen});}
+     const request={id:sessionId+':transform:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:mode.level,innate:mode.innate,metamagic,now:readMinute(),forms,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}};const n=repeat?M.transformAction(state,request,{world:zoneWorld,random}):M.castSceneMagic(state,request,{world:zoneWorld,random,dm:true});commitCreature(n);if(!n.creatureTurns)time?.action();return n.lastSpell.delayed?delayText(n.lastSpell.delayed):ST.transformComplete(n.lastSpell.scene.targets.length);
+   };
+   const farStep=button(ST.teleportAgain,()=>{const c=state.player.spellcasting?.concentration,g=grants.find(g=>g.id===c?.spellId);if(!g)return ST.teleportInvalid;if(D.spells[g.id]?.transform?.repeat)return runTransform(g,{level:c.slotLevel},undefined,true);return runTeleport(g,{level:c.slotLevel},undefined,true);});
    const cast=button(standardScene?ST.controlCast:'Lanzar magia de dote',()=>{
     const g=selected();
     if(!g)return 'Elige un conjuro.';
@@ -2486,12 +2492,7 @@
      }
      return apply();
     }
-    if(D.spells[g.id]?.scene_cast==='transform'){
-     const def=D.spells[g.id],rule=def.transform,ids=rule.self?['player']:Array.from(target.options).filter(o=>o.selected&&o.value).map(o=>o.value);if(!ids.length||ids.length>rule.count)return ST.summonInvalid;
-     const forms=[],labels=globalThis.FH_DND_BESTIARY_TEXT?.names||{};
-     for(const id of ids){const actor=id==='player'?state.player:mapActor(id),choices=M.transformOptions(actor,g.id);if(!choices.length)return ST.summonInvalid;const raw=choices.length===1?'1':view.prompt(ST.projectionChoose(choices.map(x=>labels[x]||x)),'1');if(raw===null)return;const form=choices[Number(raw)-1];if(!form)return ST.summonInvalid;const bodyFits=view.confirm(ST.transformFits);if(!bodyFits)return;const willing=id==='player'||!rule.save&&!rule.willing||view.confirm(ST.connectionWilling(name(id))),seen=!rule.seen||view.confirm(ST.transformSeen);forms.push({id,form,bodyFits,willing,seen});}
-     const n=M.castSceneMagic(state,{id:sessionId+':transform:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:mode.level,innate:mode.innate,metamagic,now:readMinute(),forms,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}},{world:zoneWorld,random,dm:true});commitCreature(n);sceneTiming(n);return n.lastSpell.delayed?delayText(n.lastSpell.delayed):ST.transformComplete(n.lastSpell.scene.targets.length);
-    }
+    if(D.spells[g.id]?.scene_cast==='transform')return runTransform(g,mode,metamagic);
     if(D.spells[g.id]?.scene_cast==='summon'){
      const def=D.spells[g.id],rule=def.summoning,origin=player(),revision=state.revision,level=mode.level;
      if(def.automatic_long_cast&&(state.creatureTurns||!view.confirm(ST.longCastComplete(def.automatic_long_cast))))return;
@@ -2899,9 +2900,9 @@
      o.disabled=!!option&&option.remaining<option.cost&&!(pending?.metamagic===o.value&&pending.spellId===chosen.id);
     }
     const activeProjections=new Set(M.projections(state,readMinute()).map(e=>e.id)),activeUtilities=new Set(M.utilityEffects(state,readMinute()).map(e=>e.id)),props=(state.sceneMagic||[]).filter(e=>e.targetId==='prop'&&(e.expires==null||e.expires>readMinute())&&(!e.projection||activeProjections.has(e.id))&&(!e.utilityEffect||activeUtilities.has(e.id))).map(e=>'prop:'+e.id);
-    const tp=D.spells[selected()?.id]?.teleport,wasMultiple=target.multiple;target.multiple=tp?.mode==='group'||D.spells[selected()?.id]?.connection?.mode==='group'||(D.spells[selected()?.id]?.influence?.count||1)>1||D.spells[selected()?.id]?.projection?.mode==='creatures';if(wasMultiple!==target.multiple){target.dataset.options='';target.size=target.multiple?Math.min(12,D.spells[selected()?.id]?.influence?.count||D.spells[selected()?.id]?.connection?.count||D.spells[selected()?.id]?.projection?.count||5):1;}
+    const tp=D.spells[selected()?.id]?.teleport,wasMultiple=target.multiple;target.multiple=tp?.mode==='group'||D.spells[selected()?.id]?.connection?.mode==='group'||(D.spells[selected()?.id]?.influence?.count||1)>1||D.spells[selected()?.id]?.projection?.mode==='creatures'||(D.spells[selected()?.id]?.transform?.count||1)>1;if(wasMultiple!==target.multiple){target.dataset.options='';target.size=target.multiple?Math.min(12,D.spells[selected()?.id]?.influence?.count||D.spells[selected()?.id]?.connection?.count||D.spells[selected()?.id]?.projection?.count||D.spells[selected()?.id]?.transform?.count||5):1;}
     const selectedDef=D.spells[selected()?.id],remote=selectedDef?.connection?.unlimited||selectedDef?.message&&!selectedDef.message.distance||selectedDef?.revival?.bodyOptional;syncMapSelect(target,[{id:'player',label:name('player')},...[...(remote?Object.keys(state.actors).filter(id=>selectedDef?.revival?M.deadForRevival(state.actors[id]):state.actors[id].hp>0):mapIds()),...(tp||selectedDef?.connection||selectedDef?.message?[]:props)].map(id=>({id,label:state.actors[id]&&!mapActor(id)?creatureLabel(state.actors[id]):name(id)}))],selected()?.id==='daylight'?ST.daylightPoint:tp?.mode==='passenger'?ST.teleportSolo:'Elige un blanco');
-    farStep.hidden=!(state.player.spellcasting?.concentration?.spellId==='xge-paso-lejano'&&state.player.spellcasting.concentration.expires>readMinute());
+    const activeTransform=state.player.spellcasting?.concentration,repeatTransform=!!D.spells[activeTransform?.spellId]?.transform?.repeat;farStep.hidden=!((activeTransform?.spellId==='xge-paso-lejano'||repeatTransform&&selected()?.id===activeTransform.spellId)&&activeTransform.expires>readMinute());farStep.textContent=repeatTransform?ST.transformAgain:ST.teleportAgain;
     const effects=sources();const dispel=selected()?.id==='dispel-magic';
     syncMapSelect(magicTarget,dispel?effects.filter(e=>Number.isInteger(e.level)).map(e=>({id:e.id,label:(names[e.name]||e.name)+(e.kind==='zone'?'':' · '+name(e.targetId))})):[],'Sin efecto concreto: elige a la criatura');
     magicTarget.parentElement.hidden=!dispel;

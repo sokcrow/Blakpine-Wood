@@ -162,7 +162,7 @@
    if(heldConcentration(a)&&spell&&!spell.projection&&Array.isArray(c.targets)&&(c.expires==null||c.expires>now))
     for(const id of c.targets){const prop=propAt(state,id);if(actorAt(state,id)||prop)active.push({id:'concentration:'+who+':'+id,name:spell.id,school:spell.school,targetId:id,level:c.slotLevel||spell.level,owner:who,actionId:c.actionId,kind:'concentration',...(prop?{point:prop.point}:c.point?{point:c.point}:{})});}
    for(const [key,e] of Object.entries(a.invocationEffects||{}))if(e.expires>now&&D.spells[key]&&!D.spells[key].concentration)active.push({id:'invocation:'+key+':'+who,name:key,targetId:who,school:D.spells[key].school,level:e.slotLevel??D.spells[key].level,kind:'invocation'});
-   for(const [key,e] of Object.entries(a.warlockEffects||{}))if(e.expires>now&&D.spells[key]&&!e.concentrating)
+   for(const [key,e] of Object.entries(a.warlockEffects||{}))if((e.expires>now||e.original&&e.beast&&e.expires===null)&&D.spells[key]&&!e.concentrating)
     active.push({id:'warlock:'+key+':'+who,name:key,targetId:who,school:D.spells[key].school,
      level:e.level??D.spells[key].level,kind:'warlock'});
    if(a.longstride?.expires>now)active.push({id:'stride:'+who,name:'longstrider',targetId:who,school:'transmutation',level:1,kind:'stride'});
@@ -562,7 +562,7 @@
  }
  function revertBeastForm(a,e){
   const original=e.original;if(!original)return;
-  const currentHp=a.hp;
+  const currentHp=a.hp;if(e.originalRelation&&a.mapParticipant)a.mapParticipant.relation=e.originalRelation;
   for(const k of beastKeys){
    if(original[k]===null)delete a[k];
    else a[k]=copy(original[k]);
@@ -1462,7 +1462,8 @@
   if(rule.borrow){const target=actorAt(state,entry.borrowTarget);if(typeof enable!=='boolean'||enable&&!target?.hp||enable&&t&&(!t.active||t.order[t.at]!==actorId||t.actionsUsed?.includes(actorId)))fail('DND_SPELL_UNAVAILABLE');const n=copy(state),a=actorAt(n,actorId);a.warlockEffects[spellId].borrowing=!!enable;if(enable&&n.creatureTurns)n.creatureTurns.actionsUsed=[...(n.creatureTurns.actionsUsed||[]),actorId];n.revision++;n.lastConnection={spellId,targetId:entry.borrowTarget,borrowing:!!enable};return n;}
   fail('DND_SPELL_UNAVAILABLE');
  }
- function transformOptions(actor,spellId){
+ function transformOptions(actor,spellId,{repeat=false}={}){
+  if(repeat&&actor?.warlockEffects?.[spellId]?.original){const original=actor.warlockEffects[spellId].original;actor={...actor,...Object.fromEntries(Object.entries(original).filter(([,v])=>v!==null))};}
   const rule=D.spells[spellId]?.transform;if(!rule||!actor?.hp)return [];
   const limit=rule.maxCr??(rule.maxByTarget?(actor.classId?actor.level:D.monsters[actor.bestiaryId]?.cr):Infinity),sizes=['tiny','small','medium','large','huge','gargantuan'];
   if(rule.sourceForms){const source=rule.sourceForms[actor.bestiaryId];return source&&D.monsters[source.form]?[source.form]:[];}
@@ -1489,7 +1490,8 @@
   const caster=actorAt(n,actorId),concentration=caster.spellcasting?.concentration,events=[],accepted=[];
   for(const u of units){const target=actorAt(n,u.id),blocked=!T.acceptsSpell(target,profile.slotLevel),saved=!repeat&&!blocked&&rule.save&&u.willing!==true&&B.savingThrow(target,rule.save,dc,{magical:true,random}).success;if(blocked||saved){events.push({targetId:u.id,blocked:!!blocked,saved:!!saved});continue;}
    const prior=repeat?target.warlockEffects[spell.id]:null,previousHp=target.hp;removeWarlockEffect(target,spell.id);
-   const effect={owner:actorId,actionId:repeat?prior.actionId:request.id,level:profile.slotLevel,expires:repeat?prior.expires:now+profile.duration.minutes,concentrating:true,...(rule.permanentOnFullDuration?{permanentOnFullDuration:true}:{}),...(rule.retainsMind?{retainsMind:true}:{}),...(rule.temporaryPool?{temporaryPool:true}:{})};
+   const effect={owner:actorId,actionId:repeat?prior.actionId:request.id,level:profile.slotLevel,expires:repeat?prior.expires:now+profile.duration.minutes,concentrating:true,...(rule.permanentOnFullDuration?{permanentOnFullDuration:true}:{}),...(rule.retainsMind?{retainsMind:true}:{}),...(rule.allowsSpellcasting?{allowsSpellcasting:true}:{}),...(rule.temporaryPool?{temporaryPool:true}:{})};
+   if(rule.sourceForms&&target.mapParticipant){effect.originalRelation=target.mapParticipant.relation;target.mapParticipant.relation='ally';}
    takeBeastForm(target,u.form,effect);if(repeat&&rule.retainsMind&&!rule.willing)target.hp=Math.min(previousHp,target.maxHp);(target.warlockEffects||(target.warlockEffects={}))[spell.id]=effect;accepted.push(u.id);events.push({targetId:u.id,applied:true,saved:false});
   }
   if(concentration?.spellId===spell.id){concentration.targets=repeat?[...new Set([...concentration.targets,...accepted])]:accepted;concentration.lastTransformAt=now;if(!concentration.targets.length)caster.spellcasting.concentration=null;}
@@ -2222,7 +2224,7 @@
   const next=copy(state),actor=request.actorId==='player'?next.player:next.actors[request.actorId];if(!actor||!S.valid(actor)||actor.hp===0||actor.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c)))fail('DND_SPELL_UNAVAILABLE');
   const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
   E?.expire(next,{now:request.now});
-  if(E.statusFlag(actor,'cannotCast')||actor.resurrectionExhausted||actor.shellDefense||next.creatureTurns?.surprised?.includes(request.actorId)||E.formEntry(actor)&&!E.formEntry(actor).retainsMind)fail('DND_SPELL_UNAVAILABLE');
+  if(E.statusFlag(actor,'cannotCast')||actor.resurrectionExhausted||actor.shellDefense||next.creatureTurns?.surprised?.includes(request.actorId)||E.formEntry(actor)&&!E.formEntry(actor).allowsSpellcasting)fail('DND_SPELL_UNAVAILABLE');
   const grant=grants(actor).find(s=>s.id===request.spellId&&(!request.origin||s.origin===request.origin));if(!grant)fail('DND_SPELL_UNKNOWN');if(grant.origin==='feat:telepathic'&&grant.id==='detect-thoughts')fail('DND_SPELL_USE_TELEPATHIC');const spell=D.spells[grant.id],level=request.slotLevel??spell.level;
   const weapon=!!spell.spell_weapon&&!request.manual,ammo=!!spell.spell_orbs&&!request.manual;
   if(ammo){if(!Number.isFinite(request.now)||request.ritual)fail('DND_SPELL_SPATIAL');orbPlan=orbs().plan(state,request,world,{initial:true});}
