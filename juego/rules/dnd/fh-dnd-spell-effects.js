@@ -136,6 +136,7 @@
   const relation=id==='player'?'ally':source?.mapParticipant?.relation;
   return entries.filter(([key,a])=>key===id||relation&&relation!=='neutral'&&(key==='player'?'ally':a.mapParticipant?.relation)===relation).map(([key])=>key);
  }
+ const formEntry=actor=>Object.values(actor?.warlockEffects||{}).find(e=>e.original&&e.beast);
  const statusFlag=(actor,flag)=>Object.values(actor?.warlockEffects||{}).some(e=>e[flag]===true);
  function consumeStatusFlag(actor,flag){const id=Object.keys(actor?.warlockEffects||{}).find(key=>actor.warlockEffects[key][flag]===true);return id!==undefined&&removeStatus(actor,id);}
  const jumpMultiplier=actor=>Math.max(1,...Object.values(actor?.warlockEffects||{}).map(e=>e.jumpMultiplier||1),actor?.warlockEffects?.jump?3:1);
@@ -153,5 +154,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,speedBonus,attackAdvantageAbility,duelDisadvantage,selectHpPool,speedMultiplier,skillExpertise,skillProficiency,darkvisionFt,targetedAdvantage,consumeTargetedAdvantage,readyTargetedAdvantage,allocateHealing,attackRiderSources,skillDisadvantage,truesightFt,advanceSaveProgress,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,statusFlag,statusConditions,applyAbilityOverrides,decoyPlan,decoyResult,consumeDecoy,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,validConcentration,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,speedBonus,attackAdvantageAbility,duelDisadvantage,selectHpPool,speedMultiplier,skillExpertise,skillProficiency,darkvisionFt,targetedAdvantage,consumeTargetedAdvantage,readyTargetedAdvantage,allocateHealing,attackRiderSources,skillDisadvantage,truesightFt,advanceSaveProgress,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,formEntry,statusFlag,statusConditions,applyAbilityOverrides,decoyPlan,decoyResult,consumeDecoy,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,validConcentration,valid,undeadDisadvantage,speedPenalty,push});
 });

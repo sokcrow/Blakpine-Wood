@@ -37,7 +37,7 @@
  function adjust(state,id,amount,healing=false,options={}){if(!B.validState(state)||!Number.isSafeInteger(amount)||amount<0||amount>100000)throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),target=id==='player'?next.player:next.actors[id];if(!target)throw Error('DND_ENCOUNTER_INVALID');
   if(healing){if(!T.mayHeal(target))throw Error('DND_TRAIT_HEALING_BLOCKED');target.hp=Math.min(target.maxHp,target.hp+amount);}
   else if(options.type){const r=B.resolveTurnDamage(next,id,[{type:options.type,amount}],options);B.copyDamageResult(target,r);next.lastTraitEvent={id:'damage',targetId:id,...r,target:undefined};}
-  else {const r=B.absorbDamage(target,amount);if(target.warlockEffects?.polymorph&&r.hp===0)target.warlockEffects.polymorph.overflow=Math.max(0,amount-r.absorbed-target.hp);target.hp=r.hp;target.temporaryHp=r.temporaryHp;}
+  else {const r=B.absorbDamage(target,amount);if(r.hp===0){const form=Object.values(target.warlockEffects||{}).find(e=>e.original&&e.beast);if(form)form.overflow=Math.max(0,amount-r.absorbed-target.hp);}target.hp=r.hp;target.temporaryHp=r.temporaryHp;}
   if(!B.dodgeEligible(target))delete target.dodging;
   if(target.hp===0&&target.spellcasting)target.spellcasting.concentration=null;next.revision++;return next;
  }

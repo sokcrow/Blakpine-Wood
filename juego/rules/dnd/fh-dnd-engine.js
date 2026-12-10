@@ -644,7 +644,7 @@
     if(result.defeated!==(pools.hp===0)||result.hpDamage!==pools.hpDamage||result.temporaryHpDamage!==pools.absorbed)
      throw Error('DND_APPLY_INVALID');
     if(result.damage>0)combat.awakenChainVenom(actor);
-    if(actor.warlockEffects?.polymorph&&pools.hp===0)actor.warlockEffects.polymorph.overflow=Math.max(0,result.overkill||0);
+    if(pools.hp===0){const form=Object.values(actor.warlockEffects||{}).find(e=>e.original&&e.beast);if(form)form.overflow=Math.max(0,result.overkill||0);}
     const before={hp:actor.hp,temporaryHp:actor.temporaryHp,maxHp:actor.maxHp,conditions:actor.conditions};
     actor.hp=pools.hp;actor.temporaryHp=pools.temporaryHp;
     const savedByPage=combat.saveProtector(state,id,before,actor,result.damageBeforePool);
@@ -2486,6 +2486,12 @@
      }
      return apply();
     }
+    if(D.spells[g.id]?.scene_cast==='transform'){
+     const def=D.spells[g.id],rule=def.transform,ids=rule.self?['player']:Array.from(target.options).filter(o=>o.selected&&o.value).map(o=>o.value);if(!ids.length||ids.length>rule.count)return ST.summonInvalid;
+     const forms=[],labels=globalThis.FH_DND_BESTIARY_TEXT?.names||{};
+     for(const id of ids){const actor=id==='player'?state.player:mapActor(id),choices=M.transformOptions(actor,g.id);if(!choices.length)return ST.summonInvalid;const raw=choices.length===1?'1':view.prompt(ST.projectionChoose(choices.map(x=>labels[x]||x)),'1');if(raw===null)return;const form=choices[Number(raw)-1];if(!form)return ST.summonInvalid;const bodyFits=view.confirm(ST.transformFits);if(!bodyFits)return;const willing=id==='player'||!rule.save&&!rule.willing||view.confirm(ST.connectionWilling(name(id))),seen=!rule.seen||view.confirm(ST.transformSeen);forms.push({id,form,bodyFits,willing,seen});}
+     const n=M.castSceneMagic(state,{id:sessionId+':transform:'+(++sequence),revision:state.revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:mode.level,innate:mode.innate,metamagic,now:readMinute(),forms,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}},{world:zoneWorld,random,dm:true});commitCreature(n);sceneTiming(n);return n.lastSpell.delayed?delayText(n.lastSpell.delayed):ST.transformComplete(n.lastSpell.scene.targets.length);
+    }
     if(D.spells[g.id]?.scene_cast==='summon'){
      const def=D.spells[g.id],rule=def.summoning,origin=player(),revision=state.revision,level=mode.level;
      if(def.automatic_long_cast&&(state.creatureTurns||!view.confirm(ST.longCastComplete(def.automatic_long_cast))))return;
@@ -2497,6 +2503,11 @@
       const n=M.castSceneMagic(state,{id:sessionId+':summon:'+(++sequence),revision,actorId:'player',spellId:g.id,origin:g.origin,slotLevel:level,innate:mode.innate,ritual:mode.ritual===true,metamagic,now:readMinute(),summonGroup:group,...(summonRoll?{summonRoll}:{}),trueName:rule.controlSave?view.confirm(ST.summonTrueName):false,summons,corpseIds,renewSummons,spiritType,confirmedNight,confirmedSummon:true,castingCompleted:!!def.automatic_long_cast,targetConfirmed:true,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:hand.checked,costlyMaterial:sceneCost.checked,consumedMaterial:sceneCost.checked}},{world:zoneWorld,random,dm:true});
       commitCreature(n);sceneTiming(n);return n.lastSpell.delayed?delayText(n.lastSpell.delayed):ST.summonComplete(n.lastSpell.scene.created.length,n.lastSpell.scene.renewed.length);
      };
+     if(rule.mode==='objects'){
+      const rows=(state.sceneMagic||[]).filter(p=>p.mundane&&p.object?.animationSize&&M.utilityObject(state,'prop:'+p.id,readMinute())).map(p=>({id:'prop:'+p.id,prop:p}));if(!rows.length)return ST.summonInvalid;
+      const raw=view.prompt(ST.summonChooseBodies(rows.map(r=>r.prop.object.label||r.prop.name),plan.count),'1');if(raw===null)return;const chosen=raw.split(',').map(v=>rows[Number(v.trim())-1]);if(chosen.some(v=>!v))return ST.summonInvalid;
+      const summons=chosen.map(r=>({sourceId:r.id,species:plan.forms.find(id=>rule.objectForms[id].size===r.prop.object.animationSize)}));if(summons.some(u=>!u.species))return ST.summonInvalid;return finish(summons);
+     }
      if(rule.mode==='corpse'){
       const choice=rule.renew&&view.confirm(ST.summonRenew),selectedIds=choice?mapIds().filter(id=>mapActor(id)?.hp&&mapActor(id).raisedUndead?.owner==='player'&&mapActor(id).raisedUndead?.controlled&&!mapActor(id).summonedMagic&&plan.forms.includes(mapActor(id).bestiaryId)):[...mapIds().filter(id=>{const a=mapActor(id);return a.hp===0&&!a.summonDismissed&&(!rule.types||rule.types.includes(a.creatureType));}),...(rule.bones?(state.undeadBones||[]).map(x=>'bones:'+x.id):[])];
       const raw=view.prompt(ST.summonChooseBodies(selectedIds.map(id=>id.startsWith('bones:')?ST.summonBones:name(id)),choice?plan.rule.renew:plan.count),'1');if(raw===null)return;
@@ -2693,6 +2704,7 @@
     else if(kind==='2')object={capacity:number(ST.utilityCapacity,o.capacity??10),water:number(ST.utilityWater,o.water??0),open:view.confirm(ST.utilityOpen),contaminated:view.confirm(ST.utilityContaminated),weightLb:number(ST.utilityWeight,o.weightLb??0)};
     else if(kind==='3')object={food:number(ST.utilityFood,o.food??1),weightLb:number(ST.utilityWeight,o.weightLb??1),contaminated:view.confirm(ST.utilityContaminated)};
     else if(kind==='4')object={lockable:true,locks:number(ST.utilityLocks,o.locks??1),jammed:view.confirm(ST.utilityJammed),weightLb:number(ST.utilityWeight,o.weightLb??0)};
+    else if(kind==='6'){const sizes=['tiny','small','medium','large','huge'],raw=view.prompt(ST.projectionChoose(sizes.map(k=>ST.animationSizes[k])),'1');if(raw===null||!sizes[Number(raw)-1])return;object={animationSize:sizes[Number(raw)-1],sizeFt:number(ST.materialSize,o.sizeFt??1),carried:view.confirm(ST.animationCarried)};}
     else if(kind==='5'){const types=Object.keys(ST.materialTypes),raw=view.prompt(ST.projectionChoose(types.map(k=>ST.materialTypes[k])),String(Math.max(1,types.indexOf(o.material)+1)));if(raw===null||!types[Number(raw)-1])return;const material=types[Number(raw)-1];object={material,sizeFt:number(ST.materialSize,o.sizeFt??1),raw:view.confirm(ST.materialRaw)};if(material==='flame')Object.assign(object,{lit:view.confirm(ST.materialLit),brightFt:number(ST.materialBright,o.brightFt??20),dimFt:number(ST.materialDim,o.dimFt??20)});}else return;
     if(Object.values(object).some(v=>typeof v==='number'&&!Number.isFinite(v)))return;commitCreature(M.configureUtilityObject(state,{revision:state.revision,id,object,now:readMinute(),confirmed:true}));return ST.utilityDone;});
    const utilityControl=button(ST.utilityControl,()=>{const g=selected(),rule=D.spells[g?.id]?.utility,rows=M.utilityEffects(state,readMinute(),g?.id).filter(e=>!e.utilityEffect.crafted);if(!rule||!rows.length)return ST.utilityInvalid;
@@ -2912,7 +2924,7 @@
     illusion.hidden=moveImage.hidden&&!M.invocationIllusion(state.player,'disguise-self',readMinute());
     talk.hidden=!(state.player.invocationEffects?.['speak-with-animals']?.expires>readMinute());
     survey.hidden=!(D.spells[c?.spellId]?.survey&&c.expires>readMinute());linkHeal.hidden=!M.connectionActive(state,'player','aura-of-vitality',readMinute());const beastLink=M.connectionActive(state,'player','beast-sense',readMinute());linkSense.hidden=!beastLink;linkSense.textContent=beastLink?.borrowing?ST.beastSenseStop:ST.beastSense;communicate.hidden=!['comprehend-languages','tongues','telepathic-bond','telepathy','beast-bond'].some(id=>M.connectionActive(state,'player',id,readMinute()))&&!M.connectionActive(state,target.value,'tongues',readMinute());
-    question.hidden=!mapActor(target.value)?.warlockEffects?.['speak-with-dead'];const ur=D.spells[chosen?.id]?.utility;objectConfigure.hidden=!ur||!['water','repair','lock','unlock','purify','hand','disk','material'].includes(ur.mode)||!M.utilityObject(state,target.value,readMinute())||!!M.utilityObject(state,target.value,readMinute())?.utilityEffect;utilityControl.hidden=!ur||!['supply','lock','hand','disk','servant','material'].includes(ur.mode)||!M.utilityEffects(state,readMinute(),chosen.id).length;projectionControl.hidden=!chosen||!D.spells[chosen.id]?.projection||!M.projections(state,readMinute(),chosen.id).length;const ir=D.spells[chosen?.id]?.influence;resolveInfluence.hidden=!(ir&&(ir.geas||ir.suggestion)&&M.influenceEntry(state,target.value,chosen.id,readMinute())?.owner==='player');
+    question.hidden=!mapActor(target.value)?.warlockEffects?.['speak-with-dead'];const ur=D.spells[chosen?.id]?.utility;objectConfigure.hidden=!(ur&&['water','repair','lock','unlock','purify','hand','disk','material'].includes(ur.mode)||D.spells[chosen?.id]?.summoning?.mode==='objects')||!M.utilityObject(state,target.value,readMinute())||!!M.utilityObject(state,target.value,readMinute())?.utilityEffect;utilityControl.hidden=!ur||!['supply','lock','hand','disk','servant','material'].includes(ur.mode)||!M.utilityEffects(state,readMinute(),chosen.id).length;projectionControl.hidden=!chosen||!D.spells[chosen.id]?.projection||!M.projections(state,readMinute(),chosen.id).length;const ir=D.spells[chosen?.id]?.influence;resolveInfluence.hidden=!(ir&&(ir.geas||ir.suggestion)&&M.influenceEntry(state,target.value,chosen.id,readMinute())?.owner==='player');
     alter.hidden=!state.player.warlockEffects?.['alter-self'];
     seeEye.hidden=moveEye.hidden=!state.player.warlockEffects?.['arcane-eye'];
     dismissElemental.hidden=!mapActor(target.value)?.summonedMagic||mapActor(target.value).summonedMagic.owner!=='player'||mapActor(target.value).summonedMagic.uncontrolled;dismissElemental.textContent=mapActor(target.value)?.summonedMagic?.spellId?ST.summonDismiss:ST.dismissElemental;familiarSense.hidden=!(mapActor(target.value)?.hp&&mapActor(target.value)?.summonedMagic?.bond==='familiar'&&mapActor(target.value).summonedMagic.owner==='player');familiarSense.textContent=state.player.borrowedSenses?.spellFamiliar&&state.player.borrowedSenses.targetId===target.value?ST.beastSenseStop:ST.familiarSense;

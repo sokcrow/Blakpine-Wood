@@ -692,7 +692,7 @@
    if(next.spellcasting)next.spellcasting.concentration=null;
    delete next.cloakOfFlies;delete next.warlockShroud;delete next.dodging;
   }
-  if(next.warlockEffects?.polymorph&&next.hp===0)next.warlockEffects.polymorph.overflow=Math.max(0,damage-pools.absorbed-target.hp);
+  if(effects.formEntry(next)&&next.hp===0)effects.formEntry(next).overflow=Math.max(0,damage-pools.absorbed-target.hp);
   const wardUsed=damage>0&&target.hp>0&&next.hp===0&&effects?.consumeStatusFlag(next,'preventDeath');
   if(wardUsed)next.hp=1;
   let survival=wardUsed?{id:'death-ward',success:true}:traits?.afterDamage(next,target,{amount:damage,types,critical,holyWater},sides=>rollDie(sides,random))||null;
@@ -732,7 +732,7 @@
   }
   if(target.chainVenom&&next.chainVenom){target.chainVenom=next.chainVenom;target.conditions=next.conditions;}
   if(next.dragonFear)target.dragonFear=next.dragonFear;else delete target.dragonFear;
-  if(['relentless-endurance','gift-of-the-protectors'].includes(result.survival?.id)&&next.features||next.features?.capacityUses?.[luckyKey]!==target.features?.capacityUses?.[luckyKey])target.features=next.features;target.temporaryHp=next.temporaryHp;if(target.warlockEffects?.polymorph&&next.warlockEffects?.polymorph)target.warlockEffects.polymorph.overflow=next.warlockEffects.polymorph.overflow;if(!sheet.dodgeEligible(target))delete target.dodging;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
+  if(['relentless-endurance','gift-of-the-protectors'].includes(result.survival?.id)&&next.features||next.features?.capacityUses?.[luckyKey]!==target.features?.capacityUses?.[luckyKey])target.features=next.features;target.temporaryHp=next.temporaryHp;if(effects.formEntry(target)&&effects.formEntry(next))effects.formEntry(target).overflow=effects.formEntry(next).overflow;if(!sheet.dodgeEligible(target))delete target.dodging;if(next.creatureTraitState)target.creatureTraitState=next.creatureTraitState;if(next.spellcasting)target.spellcasting=next.spellcasting;return result;}
  // Dote de Tasha: consumibles de juego, separados de conjuros y de la munición general.
  const coinValues={pp:1000,gp:100,ep:50,sp:10,cp:1};
  function poisonBalance(state,now){
@@ -959,7 +959,7 @@
   if(hexed?!integer(hexDie,1,6):hexDie!==undefined)throw Error('DND_DICE_OUT_OF_RANGE');
   const hexNecrotic=hexed?mitigateDamage(target,hexDie+(crit?6:0),'necrotic',{magical:true,attack:true}):0;
   amount+=curse+hexNecrotic;
-  const overkill=target.warlockEffects?.polymorph?Math.max(0,amount-(target.temporaryHp||0)-target.hp):null;
+  const overkill=effects.formEntry(target)?Math.max(0,amount-(target.temporaryHp||0)-target.hp):null;
   const damageBeforePool=amount,pools=dummy?null:absorbDamage(target,amount);
   if(pools)amount=pools.absorbed+pools.hpDamage;
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
