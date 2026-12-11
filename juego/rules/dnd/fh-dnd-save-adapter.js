@@ -54,12 +54,13 @@
      hp:Math.min(character.maxHp,old.hp),temporaryHp:old.temporaryHp,
      deathSaves:copy(old.deathSaves),conditions:copy(old.conditions),
      exhaustion:old.exhaustion,...(old.healerTreated===true?{healerTreated:true}:{}),...(old.inspiredByLeader===true?{inspiredByLeader:true}:{}),...(old.webRestraint?{webRestraint:copy(old.webRestraint)}:{}),...(old.abolethDisease?{abolethDisease:copy(old.abolethDisease)}:{}),...(old.creatureEnvironment?{creatureEnvironment:copy(old.creatureEnvironment)}:{}),...(old.mucousCloud?{mucousCloud:copy(old.mucousCloud)}:{}),...(sameGrant&&old.inventory?{inventory:copy(old.inventory),...(character.attacks.some(a=>a.id===old.activeAttackId)?{activeAttackId:old.activeAttackId}:{})}:{})};
+    for(const key of ['scenePocket','sceneTaskAt','nightmareRest','alteredMemories'])if(old[key]!==undefined)next.player[key]=copy(old[key]);
     if(sameGrant&&old.inventory&&Array.isArray(old.hands)&&old.hands.length===2)
      next.player.hands=old.hands.map(id=>typeof id==='string'&&character.attacks.some(a=>a.id===id)?id:null);
     const catalog=typeof module==='object'&&module.exports?require('./fh-dnd-spell-scaling-data.js'):globalThis.FHDndContent2014;
     for(const [id,e]of Object.entries(old.warlockEffects||{})){
      const spell=catalog.spells[id];
-     if((spell?.aura||spell?.light||spell?.weapon_enchantment||spell?.control_spell||id==='enlarge-reduce'||['friends','sanctuary','true-strike'].includes(id))&&typeof e.owner==='string'&&typeof e.actionId==='string'&&(Number.isFinite(e.expires)||id==='bestow-curse'&&e.expires===null&&e.level===9&&e.concentrating===false)&&Number.isSafeInteger(e.level)&&e.level>=spell.level&&e.level<=9&&(e.owner==='player'||Object.hasOwn(next.actors,e.owner)))
+     if((spell?.aura||spell?.light||spell?.weapon_enchantment||spell?.control_spell||spell?.task||id==='enlarge-reduce'||['friends','sanctuary','true-strike'].includes(id))&&typeof e.owner==='string'&&typeof e.actionId==='string'&&(Number.isFinite(e.expires)||id==='bestow-curse'&&e.expires===null&&e.level===9&&e.concentrating===false)&&Number.isSafeInteger(e.level)&&e.level>=spell.level&&e.level<=9&&(e.owner==='player'||Object.hasOwn(next.actors,e.owner)))
       (next.player.warlockEffects||(next.player.warlockEffects={}))[id]=copy(e);
     }
     for(const w of old.attacks.filter(w=>w.spellGenerated))if(next.player.warlockEffects?.[w.spellGenerated]?.generatedAttackId===w.id&&!next.player.attacks.some(a=>a.id===w.id))next.player.attacks.push(copy(w));

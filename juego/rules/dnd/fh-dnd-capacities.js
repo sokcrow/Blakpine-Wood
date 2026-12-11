@@ -79,6 +79,7 @@
    out.spellcasting={...out.spellcasting,concentration:copy(concentration)};return out;}
  function recover(character,kind){
   if(!['short-rest','long-rest','initiative'].includes(kind))fail('DND_CAPACITY_INVALID');
+  if(kind==='long-rest'&&character.nightmareRest)return copy(character);
   const next=copy(character),used={...(next.features?.capacityUses||{})};
   for(const d of balances(character))if(kind==='long-rest'||kind==='short-rest'&&d.recovery!=='long-rest'||kind==='initiative'&&d.recovery==='initiative-or-rest')used[d.key]=0;
   next.features={...next.features,capacityUses:used};

@@ -42,6 +42,32 @@
   const d=c.dragon,p=d?.point;
   return c.spellId==='xge-dragon-ilusorio'&&Number.isFinite(c.expires)&&p&&Number.isSafeInteger(p.floor)&&p.floor>=0&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&(p.y===undefined||Number.isFinite(p.y))&&['acid','cold','fire','lightning','necrotic','poison'].includes(d.type)&&Number.isSafeInteger(d.dc)&&d.dc>=1&&d.dc<=100&&(d.lastUsedAt===undefined||Number.isFinite(d.lastUsedAt))&&Array.isArray(d.disbelieved)&&d.disbelieved.length<=501&&d.disbelieved.every(id=>typeof id==='string'&&id.length>0&&id.length<=160);
  }
+ function validSceneTasks(state){
+  const rows=state?.sceneMagic??[];
+  if(!Array.isArray(rows))return false;
+  const modes={'animal-messenger':'messenger','detect-thoughts':'thoughts',dream:'dream','encode-thoughts':'strand','modify-memory':'memory','find-the-path':'path','instant-summons':'summons','secret-chest':'chest',passwall:'passage','rope-trick':'pocket'},actors={player:state?.player,...state?.actors};
+  const text=v=>typeof v==='string'&&v.length>0&&v.length<=2000,point=p=>p&&Number.isSafeInteger(p.floor)&&p.floor>=0&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&(p.y===undefined||Number.isFinite(p.y)),ids=v=>Array.isArray(v)&&v.length<=100&&new Set(v).size===v.length&&v.every(id=>typeof id==='string'&&Object.hasOwn(actors,id)&&actors[id]),num=v=>Number.isFinite(v)&&v>=0;
+  const taskRows=rows.filter(e=>e?.taskEffect);if(taskRows.length>100||new Set(taskRows.map(e=>e.id)).size!==taskRows.length)return false;
+  for(const e of rows){
+   const t=e?.taskEffect;if(!t)continue;
+   if(!text(e.id)||!point(e.point)||modes[e.name]!==t.mode||!Object.hasOwn(actors,t.owner)||!actors[t.owner]||!num(t.starts)||typeof t.concentrating!=='boolean'||!Number.isSafeInteger(t.dc)||t.dc<1||t.dc>100||(e.expires!==null&&(!num(e.expires)||e.expires<t.starts))||!Number.isSafeInteger(e.level)||e.level<0||e.level>9)return false;
+   if(['messenger','thoughts','memory','dream'].includes(t.mode)&&!actors[t.targetId])return false;
+   if(['summons','chest','passage','pocket'].includes(t.mode)&&!rows.some(p=>'prop:'+p.id===t.anchor))return false;
+   if(t.mode==='messenger'&&(!text(t.message)||t.message.trim().split(/\s+/).length>25||!text(t.destination)||!text(t.recipient)||!num(t.arrivalAt)||typeof t.delivered!=='boolean'))return false;
+   if(t.mode==='thoughts'&&(!ids(t.detected)||!ids(t.speakers)||!text(t.description)||typeof t.probing!=='boolean'))return false;
+   if(t.mode==='memory'&&(!text(t.description)||!num(t.completes)||t.completes!==t.starts+1||!num(t.memoryAgeMinutes)||!num(t.memoryLengthMinutes)||t.memoryLengthMinutes<=0||t.memoryLengthMinutes>10))return false;
+   if(t.mode==='dream'&&(!actors[t.messengerId]||!text(t.description)||typeof t.contact!=='boolean'||typeof t.nightmare!=='boolean'||typeof t.materialConnection!=='boolean'||t.failed!==undefined&&typeof t.failed!=='boolean'))return false;
+   if(t.mode==='strand'&&!text(t.description)||t.mode==='path'&&(!text(t.destination)||!point(t.destinationPoint)))return false;
+   if(t.mode==='summons'&&typeof t.gemIntact!=='boolean'||t.mode==='chest'&&(typeof t.hidden!=='boolean'||!Number.isSafeInteger(t.daysChecked)||t.daysChecked<0||!num(t.contentsCubicFt)||t.contentsCubicFt>12))return false;
+   if(t.mode==='passage'&&(!point(t.exitPoint)||!num(t.depthFt)||t.depthFt<=0||t.depthFt>20||!num(t.widthFt)||t.widthFt<=0||t.widthFt>5||!num(t.heightFt)||t.heightFt<=0||t.heightFt>8))return false;
+   if(t.mode==='pocket'&&(!ids(t.members)||t.members.length>8||typeof t.ropeUp!=='boolean'||t.members.some(id=>actors[id].scenePocket!==e.id)))return false;
+  }
+  for(const [id,a]of Object.entries(actors)){
+   if(a?.scenePocket!==undefined&&!rows.some(e=>e.id===a.scenePocket&&e.taskEffect?.mode==='pocket'&&e.taskEffect.members.includes(id)))return false;
+   if(a?.sceneTaskAt!==undefined&&!num(a.sceneTaskAt)||a?.nightmareRest!==undefined&&typeof a.nightmareRest!=='boolean')return false;
+   if(a?.alteredMemories!==undefined&&(!Array.isArray(a.alteredMemories)||a.alteredMemories.length>50||a.alteredMemories.some(m=>!text(m.description)||!num(m.ageMinutes)||!num(m.lengthMinutes)||m.lengthMinutes>10||!text(m.owner))))return false;
+  }return true;
+ }
  function valid(value){return value===undefined||Array.isArray(value)&&value.length<=100&&value.every(e=>e&&e.version===1&&kinds.includes(e.kind)&&typeof e.owner==='string'&&typeof e.spellId==='string'&&typeof e.actionId==='string'&&(e.turnActor===undefined||typeof e.turnActor==='string'&&e.turnActor.length>0)&&Number.isFinite(e.expires)&&['start','end'].includes(e.phase)&&(e.untilRound===null||Number.isSafeInteger(e.untilRound)&&e.untilRound>=1)&&Number.isFinite(e.amount)&&e.amount>=0&&e.amount<=100&&(e.kind!=='next-save-penalty'||Number.isSafeInteger(e.amount)&&e.amount>=2));}
  function undeadDisadvantage(actor,target){const id=target?.mapParticipant?.instanceId||(target?.classId?'player':null);return actor?.creatureType==='undead'&&entries(actor).some(e=>e.kind==='undead-disadvantage'&&e.owner===id);}
  // El registro antiguo de Perdición sigue siendo compatible con las partidas guardadas.
@@ -157,5 +183,5 @@
   }
   return null;
  }
- return Object.freeze({entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,speedBonus,attackDisadvantageAbility,attackAdvantageAbility,duelDisadvantage,selectHpPool,speedMultiplier,skillExpertise,skillProficiency,darkvisionFt,targetedAdvantage,consumeTargetedAdvantage,readyTargetedAdvantage,allocateHealing,attackRiderSources,skillDisadvantage,truesightFt,advanceSaveProgress,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,formEntry,statusFlag,statusConditions,applyAbilityOverrides,decoyPlan,decoyResult,consumeDecoy,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,validConcentration,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({validSceneTasks,entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,speedBonus,attackDisadvantageAbility,attackAdvantageAbility,duelDisadvantage,selectHpPool,speedMultiplier,skillExpertise,skillProficiency,darkvisionFt,targetedAdvantage,consumeTargetedAdvantage,readyTargetedAdvantage,allocateHealing,attackRiderSources,skillDisadvantage,truesightFt,advanceSaveProgress,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,formEntry,statusFlag,statusConditions,applyAbilityOverrides,decoyPlan,decoyResult,consumeDecoy,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,validConcentration,valid,undeadDisadvantage,speedPenalty,push});
 });

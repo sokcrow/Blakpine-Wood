@@ -75,6 +75,7 @@
    player:JSON.parse(JSON.stringify(chosen)),actors:{}};
  }
  function validState(state){
+  if(effects?.validSceneTasks(state)===false)return false;
   const ws=typeof module==='object'&&module.exports?require('./fh-dnd-weapon-spells.js'):globalThis.FHDndWeaponSpells;if(ws&&!ws.valid(state))return false;
   const zones=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
   if(zones&&!zones.valid(state?.spellZones))return false;
@@ -524,6 +525,7 @@
  }
  function longRestVitals(target){
   if(!sheet.valid(target)||target.classId==='unassigned'||target.hp===0)throw Error('DND_REST_UNAVAILABLE');
+  if(target.nightmareRest){const next=JSON.parse(JSON.stringify(target));delete next.nightmareRest;return next;}
   const dice=target.hitDice,count=Math.max(1,Math.floor(dice.total/2));
   const next=JSON.parse(JSON.stringify(target));delete next.divinationUses;effects?.removeStatus(next,'contact-other-plane');if(next.revivalPenalty>0){next.revivalPenalty--;if(!next.revivalPenalty)delete next.revivalPenalty;}delete next.resurrectionExhausted;
   return {...next,temporaryHp:0,hp:traits?.mayHeal(next)===false?next.hp:next.maxHp,
