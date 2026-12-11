@@ -181,7 +181,7 @@
  const breathesUnderwater=a=>swimsAtWalkSpeed(a)||hasWarlockEffect(a,'water-breathing');
  function movementSpeed(actor){
   if(actor?.shellDefense||effects?.statusFlag(actor,'speedZero'))return 0;
-  return Math.min(effects?.speedCap(actor)??Infinity,(effects?.speedMultiplier(actor)??1)*(sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.some(c=>['grappled','paralyzed','petrified','stunned','unconscious'].includes(c))||actor?.tombOfLevistus||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.chainBond?.invested&&actor.chainBond.activeMode===actor.chainBond.medium&&!(actor.chainBond.medium==='fly'&&effects?.statusFlag(actor,'grounded'))?Math.max(40,actor.chainBond.nativeFt||0):actor?.speedFt??0)+(actor?.longstride?10:0)+(effects?.speedBonus(actor)||0)+(sheet.bladesongActive(actor)?10:0)-(effects?.speedPenalty(actor)||0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)))));
+  return Math.min(effects?.speedCap(actor)??Infinity,(effects?.speedMultiplier(actor)??1)*(sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.some(c=>['grappled','paralyzed','petrified','stunned','unconscious'].includes(c))||actor?.tombOfLevistus||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.chainBond?.invested&&actor.chainBond.activeMode===actor.chainBond.medium&&!(actor.chainBond.medium==='fly'&&effects?.statusFlag(actor,'grounded'))?Math.max(40,actor.chainBond.nativeFt||0):effects?.travelSpeed(actor)??actor?.speedFt??0)+(actor?.longstride?10:0)+(effects?.speedBonus(actor)||0)+(sheet.bladesongActive(actor)?10:0)-(effects?.speedPenalty(actor)||0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)))));
  }
  const invisible=actor=>!effects?.statusFlag(actor,'revealed')&&!effects?.statusFlag(actor,'seeMark')&&(!!actor?.warlockShroud||!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true);
  const hiddenFrom=(actor,id)=>typeof id==='string'&&Array.isArray(actor?.hiddenFrom?.ids)&&actor.hiddenFrom.ids.includes(id);
@@ -248,6 +248,7 @@
  }
  function sanctuaryAllows(actor,target,{random=Math.random}={}){if(actor===target)return true;const e=Object.values(target?.warlockEffects||{}).find(e=>e.sanctuaryWard);return !e||savingThrow(actor,'wis',e.dc,{magical:true,random}).success;}
  function reactionAvailable(s,id,{now,exploration=false}={}){
+  if(s?.sceneMagic?.some(e=>e.taskEffect?.mode==='journey'&&e.taskEffect.kind==='time'&&e.taskEffect.owner!==id))return false;
   const t=s?.creatureTurns,a=id==='player'?s?.player:s?.actors?.[id];
   if(!a?.hp||effects?.has(a,'no-reactions')||effects?.statusFlag(a,'noReaction')||a.shellDefense||a.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
    hasWarlockEffect(a,'slow')||hasWarlockEffect(a,'confusion'))return false;
@@ -624,6 +625,7 @@
   return true;
  }
  function resolveTurnDamage(state,id,packets,{chooseTomb,chooseFamiliarResistance,now,...opts}={}){
+  const timeActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;timeActions?.breakTimeStop?.(state,id);
   const a=id==='player'?state.player:state.actors[id],t=state.creatureTurns;
   expireTomb(a,now);
   const at=t?.order?.indexOf(id)??-1;

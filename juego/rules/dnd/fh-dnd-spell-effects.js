@@ -45,7 +45,7 @@
  function validSceneTasks(state){
   const rows=state?.sceneMagic??[];
   if(!Array.isArray(rows))return false;
-  const modes={'animal-messenger':'messenger','detect-thoughts':'thoughts',dream:'dream','encode-thoughts':'strand','modify-memory':'memory','find-the-path':'path','instant-summons':'summons','secret-chest':'chest',passwall:'passage','rope-trick':'pocket'},actors={player:state?.player,...state?.actors};
+  const modes={fly:'journey','feather-fall':'journey','wind-walk':'journey',blink:'journey',etherealness:'journey','meld-into-stone':'journey',maze:'journey','reverse-gravity':'journey','time-stop':'journey','animal-messenger':'messenger','detect-thoughts':'thoughts',dream:'dream','encode-thoughts':'strand','modify-memory':'memory','find-the-path':'path','instant-summons':'summons','secret-chest':'chest',passwall:'passage','rope-trick':'pocket'},actors={player:state?.player,...state?.actors};
   const text=v=>typeof v==='string'&&v.length>0&&v.length<=2000,point=p=>p&&Number.isSafeInteger(p.floor)&&p.floor>=0&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&(p.y===undefined||Number.isFinite(p.y)),ids=v=>Array.isArray(v)&&v.length<=100&&new Set(v).size===v.length&&v.every(id=>typeof id==='string'&&Object.hasOwn(actors,id)&&actors[id]),num=v=>Number.isFinite(v)&&v>=0;
   const taskRows=rows.filter(e=>e?.taskEffect);if(taskRows.length>100||new Set(taskRows.map(e=>e.id)).size!==taskRows.length)return false;
   for(const e of rows){
@@ -60,10 +60,22 @@
    if(t.mode==='strand'&&!text(t.description)||t.mode==='path'&&(!text(t.destination)||!point(t.destinationPoint)))return false;
    if(t.mode==='summons'&&typeof t.gemIntact!=='boolean'||t.mode==='chest'&&(typeof t.hidden!=='boolean'||!Number.isSafeInteger(t.daysChecked)||t.daysChecked<0||!num(t.contentsCubicFt)||t.contentsCubicFt>12))return false;
    if(t.mode==='passage'&&(!point(t.exitPoint)||!num(t.depthFt)||t.depthFt<=0||t.depthFt>20||!num(t.widthFt)||t.widthFt<=0||t.widthFt>5||!num(t.heightFt)||t.heightFt<=0||t.heightFt>8))return false;
+   if(t.mode==='journey'){
+    const kinds={fly:'flight','feather-fall':'fall','wind-walk':'cloud',blink:'blink',etherealness:'ethereal','meld-into-stone':'stone',maze:'maze','reverse-gravity':'gravity','time-stop':'time'};
+    if(t.kind!==kinds[e.name]||!ids(t.members)||!ids(t.phased)||t.phased.some(id=>!t.members.includes(id)||actors[id].scenePocket!==e.id)||!t.altitudes||!t.origins||!t.forms||!t.changes)return false;
+    if(Object.entries(t.altitudes).some(([id,v])=>!t.members.includes(id)||!num(v)||v>100000)||t.members.some(id=>!num(t.altitudes[id])||!point(t.origins[id])||!['body','cloud'].includes(t.forms[id])))return false;
+    if(Object.entries(t.changes).some(([id,c])=>!t.members.includes(id)||!c||!['body','cloud'].includes(c.form)||!num(c.until)))return false;
+    if(t.kind==='time'&&(!Number.isSafeInteger(t.remaining)||t.remaining<1||t.remaining>5||typeof t.started!=='boolean'||!point(t.origin)||typeof t.observed!=='string'))return false;
+    if(t.kind==='stone'&&(!text(t.anchor)||!rows.some(p=>'prop:'+p.id===t.anchor)))return false;
+    if(t.kind==='gravity'&&(!t.area||t.area.shape!=='cylinder'||!num(t.area.size)||Math.abs(t.area.size-50*.3048)>1e-8||!num(t.area.height)||Math.abs(t.area.height-100*.3048)>1e-8))return false;
+    if(t.returnUntil!==undefined&&!t.members.includes(t.returnUntil))return false;
+   }
    if(t.mode==='pocket'&&(!ids(t.members)||t.members.length>8||typeof t.ropeUp!=='boolean'||t.members.some(id=>actors[id].scenePocket!==e.id)))return false;
   }
   for(const [id,a]of Object.entries(actors)){
-   if(a?.scenePocket!==undefined&&!rows.some(e=>e.id===a.scenePocket&&e.taskEffect?.mode==='pocket'&&e.taskEffect.members.includes(id)))return false;
+   if(a?.safeDescent!==undefined&&(!num(a.safeDescent?.feet)||!num(a.safeDescent?.until)))return false;
+   if(a?.reincarnation!==undefined&&(!a.reincarnation||!text(a.reincarnation.speciesId)||typeof a.reincarnation.subraceId!=='string'&&a.reincarnation.subraceId!==null||!a.reincarnation.race))return false;
+   if(a?.scenePocket!==undefined&&!rows.some(e=>e.id===a.scenePocket&&(e.taskEffect?.mode==='pocket'&&e.taskEffect.members.includes(id)||e.taskEffect?.mode==='journey'&&e.taskEffect.phased.includes(id))))return false;
    if(a?.sceneTaskAt!==undefined&&!num(a.sceneTaskAt)||a?.nightmareRest!==undefined&&typeof a.nightmareRest!=='boolean')return false;
    if(a?.alteredMemories!==undefined&&(!Array.isArray(a.alteredMemories)||a.alteredMemories.length>50||a.alteredMemories.some(m=>!text(m.description)||!num(m.ageMinutes)||!num(m.lengthMinutes)||m.lengthMinutes>10||!text(m.owner))))return false;
   }return true;
@@ -92,6 +104,7 @@
  const fearedSource=(actor,sourceId)=>fearOwners(actor).includes(sourceId);
  const checkAdvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.checkAdvantage?.includes(ability));
  const saveDisadvantage=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.saveDisadvantage?.includes(ability));
+ const travelSpeed=actor=>{const speeds=Object.values(actor?.warlockEffects||{}).filter(e=>e.flying&&Number.isFinite(e.flightSpeed)&&e.flightSpeed>0).map(e=>e.flightSpeed);return speeds.length?Math.max(...speeds):null;};
  const speedBonus=actor=>Object.values(actor?.warlockEffects||{}).reduce((n,e)=>n+(Number.isFinite(e.speedBonus)?e.speedBonus:0),0);
  const attackDisadvantageAbility=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.attackDisadvantageAbilities?.includes(ability));
  const attackAdvantageAbility=(actor,ability)=>Object.values(actor?.warlockEffects||{}).some(e=>e.attackAdvantageAbilities?.includes(ability));
@@ -183,5 +196,5 @@
   }
   return null;
  }
- return Object.freeze({validSceneTasks,entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,speedBonus,attackDisadvantageAbility,attackAdvantageAbility,duelDisadvantage,selectHpPool,speedMultiplier,skillExpertise,skillProficiency,darkvisionFt,targetedAdvantage,consumeTargetedAdvantage,readyTargetedAdvantage,allocateHealing,attackRiderSources,skillDisadvantage,truesightFt,advanceSaveProgress,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,formEntry,statusFlag,statusConditions,applyAbilityOverrides,decoyPlan,decoyResult,consumeDecoy,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,validConcentration,valid,undeadDisadvantage,speedPenalty,push});
+ return Object.freeze({validSceneTasks,entries,has,apply,expire,consumeAttack,attackDisadvantage,consumeAttackPenalty,consumeSavePenalty,rollModifier,modifierBounds,resistance,resistanceSuppressed,armorBonus,immunity,wardedAgainst,conditionImmune,checkFloor,fearOwners,fearedSource,saveAdvantage,saveDisadvantage,checkAdvantage,speedCap,travelSpeed,speedBonus,attackDisadvantageAbility,attackAdvantageAbility,duelDisadvantage,selectHpPool,speedMultiplier,skillExpertise,skillProficiency,darkvisionFt,targetedAdvantage,consumeTargetedAdvantage,readyTargetedAdvantage,allocateHealing,attackRiderSources,skillDisadvantage,truesightFt,advanceSaveProgress,sizeAllowed,weaponDamageFraction,refreshTurnTemporaryHp,formEntry,statusFlag,statusConditions,applyAbilityOverrides,decoyPlan,decoyResult,consumeDecoy,removeStatus,onDamage,charmedBy,maxHpDelta,damageSources,jumpMultiplier,consumeStatusFlag,validConcentration,valid,undeadDisadvantage,speedPenalty,push});
 });
