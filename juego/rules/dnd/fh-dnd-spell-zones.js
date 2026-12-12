@@ -318,6 +318,7 @@
   a.spellcasting.concentration=null;expire(s);s.revision++;return s;
  }
  const visuals=(s,now)=>(s.spellZones||[]).filter(z=>(z.plane??'material')===(s.player.scenePlane??'material')&&(!Number.isFinite(now)||z.expires>now)).map(z=>({id:z.id,spellId:z.spellId,point:z.point,area:z.area}));
+ const reactionSafe=(s,from,to,w,now)=>!(s.spellZones||[]).some(z=>live(s,z,now)&&P.resolve(actor(s,z.owner),z.spellId,{slotLevel:z.level}).damage.length&&from.floor===z.point.floor&&!volume(z).contains(w.point(from))&&volume(z).segmentInterval(w.point(from),w.point(to)));
  const possessionBlocked=(s,id,w,now)=>(s.spellZones||[]).some(z=>z.spellId==='magic-circle'&&live(s,z,now)&&inside(s,z,id,w));
- return Object.freeze({possessionBlocked,phaseRule,naturalNear,supported,valid,create,expire,sync,activate,movePlan,move,traps,spellBlocked,divinationBlocked,magicalEffects,dispelZone,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
+ return Object.freeze({reactionSafe,possessionBlocked,phaseRule,naturalNear,supported,valid,create,expire,sync,activate,movePlan,move,traps,spellBlocked,divinationBlocked,magicalEffects,dispelZone,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
 });

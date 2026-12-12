@@ -49,7 +49,7 @@
  }
  function ownActionAvailable(state,id){
   const t=state.creatureTurns;
-  return !!t?.active&&t.order[t.at]===id&&!t.surprised?.includes(id)&&!t.actionsUsed?.includes(id)&&canAct(actorAt(state,id))&&!(B.hasWarlockEffect(actorAt(state,id),'slow')&&t.bonusActionsUsed?.includes(id));
+  return !!t?.active&&t.order[t.at]===id&&!t.surprised?.includes(id)&&!t.actionsUsed?.includes(id)&&canAct(actorAt(state,id))&&B.turnChoiceAllowed(state,id,'action')&&!(B.hasWarlockEffect(actorAt(state,id),'slow')&&t.bonusActionsUsed?.includes(id));
  }
  const canReact=(state,id)=>B.reactionAvailable(state,id);
  function consumeTurnResource(state,key,id){
@@ -418,15 +418,15 @@
  }
  function moveCreature(state,request,{origin,canTraverse,canSee,choose,castOpportunity,chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,isOccupied,now,world=null,random=Math.random}={}){
   const t=state.creatureTurns,actor=state.actors?.[request.actorId],marker=actor?.mapParticipant?.version===1?'mapParticipant':'opportunityPractice',
-   from=actor?.[marker]?.position,to=request.to;
-  if(!validEvent(state,request)||!t?.active||t.order[t.at]!==request.actorId||!canAct(actor)||
+   from=actor?.[marker]?.position,to=request.to,reactionMove=request.reactionMovement===true&&actor?.reactionRetreat?.remaining>0;
+  if(!validEvent(state,request)||!t?.active||!reactionMove&&t.order[t.at]!==request.actorId||!canAct(actor)||
    !position(origin)||!position(from)||!position(to)||from.floor!==to.floor||origin.floor!==from.floor||
    actor.arcanaSeal||!['walk','forced','teleport'].includes(request.movement)||typeof canTraverse!=='function'||typeof canSee!=='function')throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions,spellWorld=world??{point:p=>({x:p.x,y:p.floor*4+(p.y||0),z:p.z}),playerPosition:()=>origin,canSee,canAffect:(a,b)=>canTraverse(a,b,'attack')};if(request.movement==='walk'&&spellActions?.advancedMoveAllowed?.(state,request.actorId,from,to,spellWorld,now??0)===false)throw Error('DND_SPELL_UNAVAILABLE');
   const walking=request.movement==='walk',distance=Math.hypot(to.x-from.x,to.z-from.z)/.3048;
   if(walking&&(actor.dragonFear||actor.martialFear||((typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.fearedSource(actor,'player')))&&(from.x-origin.x)*(to.x-from.x)+(from.z-origin.z)*(to.z-from.z)<-1e-8)throw Error('DND_DRAGON_FEAR_MOVE');
-  const used=t.practiceMovedFt||0,cost=actor.conditions?.includes('prone')?2:1;
-  if(distance<1e-7||distance>5.000001||walking&&(t.practiceStopped||distance*cost+used>B.movementSpeed(actor)+1e-7)||
+  const used=reactionMove?0:t.practiceMovedFt||0,cost=actor.conditions?.includes('prone')?2:1;
+  if(distance<1e-7||distance>5.000001||walking&&(!reactionMove&&!B.turnChoiceAllowed(state,request.actorId,'move')||!reactionMove&&t.practiceStopped||(reactionMove?spellActions.reactionMoveCost(state,request.actorId,from,to):distance*cost+used)>(reactionMove?actor.reactionRetreat.remaining:B.movementSpeed(actor))+1e-7)||
    canTraverse(from,to,request.movement)!==true||Math.hypot(to.x-origin.x,to.z-origin.z)<.55)throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   if(request.disengage&&(!walking||!ownActionAvailable(state,request.actorId)))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   let next=copy(state),mover=next.actors[request.actorId],turns=next.creatureTurns;const reactor=next.player;
@@ -482,7 +482,7 @@
   mover[marker].position={floor:ending.floor,x:ending.x,z:ending.z};
   if(walking){
    const walked=Math.hypot((walkEnd||ending).x-from.x,(walkEnd||ending).z-from.z)/.3048;
-   turns.practiceMovedFt=used+walked*cost+(proneAt===null?0:Math.max(0,walked-proneAt)*(2-cost));
+   if(reactionMove){mover.reactionRetreat.spent=(mover.reactionRetreat.spent||0)+spellActions.reactionMoveCost(next,request.actorId,from,walkEnd||ending);mover.reactionRetreat.remaining=Math.max(0,B.movementSpeed(mover)-mover.reactionRetreat.spent);}else turns.practiceMovedFt=used+walked*cost+(proneAt===null?0:Math.max(0,walked-proneAt)*(2-cost));
   }
   next.revision++;next.actionSequence++;
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
@@ -611,6 +611,7 @@
    const S=globalThis.FHDndSpellActions||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):null);
    const pending=B.delayedSpell(next,id);
    if(pending?.round===t.round)B.clearDelayedSpell(next,id);
+   S?.tickStatusDamage(next,id,'end',random);
    S?.expireTurnStatuses(next,id,'end',t.round);
    const effects=S?.repeatWarlockSave(next,id,random)||[];
    if(effects.length)next.lastWarlockTurn={kind:'repeat',actorId:id,events:effects};else delete next.lastWarlockTurn;
@@ -792,10 +793,10 @@
  }
  function departureStrike(state,request,options){
   const t=state.creatureTurns,mounted=request.mountedTravel===true,
-   rider=state.player.mountedOn,active=t?.order[t.at],targetId=mounted?request.targetId:'player';
+   rider=state.player.mountedOn,active=t?.order[t.at],reactionMove=request.reactionMovement===true&&state.player.reactionRetreat?.remaining>0,targetId=mounted?request.targetId:'player';
   if(!t?.active||!options?.confirmed||!canReact(state,request.actorId)||
-    (mounted?(!rider||active!==rider.id||t.practiceDisengaged||targetId!=='player'&&targetId!==rider.id):active!=='player')||
-    !mounted&&(t.playerDisengaged||t.mobileProtected?.includes(request.actorId)||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.statusFlag(state.player,'ignoreOpportunityAttacks')))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+    (mounted?(!rider||active!==rider.id||t.practiceDisengaged||targetId!=='player'&&targetId!==rider.id):!reactionMove&&active!=='player')||
+    !mounted&&(!reactionMove&&(t.playerDisengaged||t.mobileProtected?.includes(request.actorId))||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.statusFlag(state.player,'ignoreOpportunityAttacks')))throw Error('DND_OPPORTUNITY_UNAVAILABLE');
   const next=strikeOne(state,{...request,departure:true,targetId},options);
   consumeTurnResource(next,'reactionsUsed',request.actorId);
   return next;

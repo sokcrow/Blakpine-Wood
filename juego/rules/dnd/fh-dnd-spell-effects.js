@@ -42,6 +42,7 @@
   const d=c.dragon,p=d?.point;
   return c.spellId==='xge-dragon-ilusorio'&&Number.isFinite(c.expires)&&p&&Number.isSafeInteger(p.floor)&&p.floor>=0&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&(p.y===undefined||Number.isFinite(p.y))&&['acid','cold','fire','lightning','necrotic','poison'].includes(d.type)&&Number.isSafeInteger(d.dc)&&d.dc>=1&&d.dc<=100&&(d.lastUsedAt===undefined||Number.isFinite(d.lastUsedAt))&&Array.isArray(d.disbelieved)&&d.disbelieved.length<=501&&d.disbelieved.every(id=>typeof id==='string'&&id.length>0&&id.length<=160);
  }
+ function validScheduledStatus(e){const num=v=>Number.isFinite(v)&&v>=0,ability=v=>['str','dex','con','int','wis','cha'].includes(v),type=v=>['acid','cold','fire','lightning','thunder'].includes(v);if(e.singleTurnChoice!==undefined&&(typeof e.singleTurnChoice!=='boolean'||e.choiceRound!==null&&(!Number.isSafeInteger(e.choiceRound)||e.choiceRound<1)))return false;if(e.periodicSave!==undefined){const p=e.periodicSave;if(!p||!ability(p.ability)||!Number.isFinite(p.minutes)||p.minutes<=0||!num(p.nextAt)||!Number.isSafeInteger(e.dc)||e.dc<1||e.dc>100)return false;}if(e.elementalBane!==undefined){const b=e.elementalBane;if(!b||!type(b.type)||b.lastTurn!==null&&(typeof b.lastTurn!=='string'||b.lastTurn.length>100))return false;}if(e.deferredDamage!==undefined){const d=e.deferredDamage;if(!d||d.type!=='acid'||!num(d.at)||d.round!==null&&(!Number.isSafeInteger(d.round)||d.round<1)||typeof d.formula!=='string'||!/^\d+d\d+$/.test(d.formula))return false;const m=/^(\d+)d(\d+)$/.exec(d.formula);if(+m[1]<1||+m[1]>100||+m[2]<2||+m[2]>100)return false;}if(e.escapeSave!==undefined&&!ability(e.escapeSave))return false;return true;}
  function validSceneTasks(state){
   const rows=state?.sceneMagic??[];
   if(!Array.isArray(rows))return false;
@@ -111,6 +112,8 @@
    if(t.mode==='pocket'&&(!ids(t.members)||t.members.length>8||typeof t.ropeUp!=='boolean'||t.members.some(id=>actors[id].scenePocket!==e.id)))return false;
   }
   for(const [id,a]of Object.entries(actors)){
+   if(Object.values(a?.warlockEffects||{}).some(e=>!validScheduledStatus(e)))return false;
+   if(a?.reactionRetreat!==undefined&&(!a.reactionRetreat||!Number.isFinite(a.reactionRetreat.remaining)||a.reactionRetreat.remaining<0||a.reactionRetreat.remaining>1000))return false;
    if(Object.values(a?.warlockEffects||{}).some(e=>e.spellImmunities!==undefined&&(!Array.isArray(e.spellImmunities)||e.spellImmunities.length>20||e.spellImmunities.some(v=>!text(v)))))return false;
    if(a?.wishLost!==undefined&&typeof a.wishLost!=='boolean'||a?.pendingWish!==undefined&&(!text(a.pendingWish.spellId)||!Number.isInteger(a.pendingWish.level)||a.pendingWish.level<0||a.pendingWish.level>8||!num(a.pendingWish.at))||a?.wishFatigue!==undefined&&(!a.wishFatigue||typeof a.wishFatigue.spellDamage!=='boolean'||!num(a.wishFatigue.lastLightDay)||a.wishFatigue.until!==undefined&&!num(a.wishFatigue.until)))return false;
    if(a?.jarBound!==undefined&&!rows.some(e=>e.id===a.jarBound.effectId&&e.taskEffect?.kind==='jar'&&e.taskEffect.owner===id&&e.taskEffect.data.phase===a.jarBound.phase)||a?.jarDormant!==undefined&&!rows.some(e=>e.id===a.jarDormant&&e.taskEffect?.kind==='jar'&&e.taskEffect.data.hostId===id))return false;

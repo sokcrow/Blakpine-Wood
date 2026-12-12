@@ -33,7 +33,7 @@
  function budget(s){
   const t=turn(s),m=movement(s),base=B.movementSpeed(s.player),limit=base*(1+(t?.dashAction?1:0)+(t?.bonusDashAction?1:0));
   const used=m.feet+(m.crawlFeet||0)+(m.climbFeet||0)+(m.swimFeet||0)+(m.escapeFeet||0)+(m.standFeet||0)+(t?.dashAction&&has(s.player,'mobile')?0:m.roughFeet)+(m.zoneFeet||0);
-  return {limit,used,left:Math.max(0,limit-used),feet:m.feet,roughFeet:m.roughFeet,straight:m.straight};
+  return {limit,used,left:B.turnChoiceAllowed(s,'player','move')?Math.max(0,limit-used):0,feet:m.feet,roughFeet:m.roughFeet,straight:m.straight};
  }
  function dash(s,{bonus=false}={}){
   const effects=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
@@ -60,7 +60,7 @@
  }
  function fraction(s,a,b){
   if(!turn(s)||!enabled(s))return 1;
-  if(!own(s))return 0;
+  if(!own(s)||!B.turnChoiceAllowed(s,'player','move'))return 0;
   const distance=measured(a,b),up=climbing(s,midpoint(a,b));
   if(up&&s.player.conditions?.includes('prone'))return 0;
   const factor=1+(s.player.conditions?.includes('prone')?1:0)+(up&&!has(s.player,'athlete')&&!B.climbsAtWalkSpeed(s.player)?1:0)+
@@ -74,6 +74,7 @@
  }
  function record(s,from,to){
   if(!turn(s)||!enabled(s)||!own(s))return false;
+  if(!B.turnChoiceAllowed(s,'player','move'))throw Error('DND_SPELL_UNAVAILABLE');
   const dx=to.x-from.x,dz=to.z-from.z,dist=measured(from,to);
   if(!Number.isFinite(dist)||dist<=epsilon)return false;
   const t=turn(s),m=movement(s),u=dx/(dist*ft),v=dz/(dist*ft);
@@ -111,13 +112,13 @@
   if(!turn(s)||!own(s)||!has(s.player,'mobile')||!melee||!s.actors[id]?.mapParticipant)return;
   const t=turn(s);t.mobileProtected=[...new Set([...(t.mobileProtected||[]),id])];
  }
- function departures(s,from,to,actions,visible){
-  if(!turn(s)||!enabled(s)||!own(s)||measured(from,to)<=epsilon)return [];
+ function departures(s,from,to,actions,visible,{reaction=false}={}){
+  if(!turn(s)||!enabled(s)||!(reaction&&s.player.reactionRetreat?.remaining>0||own(s))||measured(from,to)<=epsilon)return [];
   const t=turn(s),options=[];
   for(const [id,actor] of Object.entries(s.actors)){
    const p=actor.mapParticipant?.position;
    if(!p||p.floor!==from.floor||p.floor!==to.floor||actor.mapParticipant.relation!=='hostile'||
-    t.mobileProtected?.includes(id)||!E.canReact(s,id))continue;
+    !reaction&&t.mobileProtected?.includes(id)||!E.canReact(s,id))continue;
    for(const action of actions(actor)){
     const cross=E.reachCrossings(p,from,to,action.reach).find(e=>e.kind==='exit')||
      (measured(p,from)<=action.reach+epsilon&&measured(p,to)>action.reach+epsilon?{t:0,position:from}:null);

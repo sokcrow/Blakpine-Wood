@@ -127,6 +127,14 @@
   });}
   const zones=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
   const zoneWorld=teleportWorld?{...teleportWorld,playerPosition:player}:null;
+  if(zoneWorld&&practiceMap){
+   zoneWorld.reactionCanStep=(s,id,a,b)=>!mapPositionOccupied(id,b,a)&&practiceMap.canTraverse(a,b,'walk')===true;
+   zoneWorld.reactionStep=(s,id,to,{now,random,from})=>{
+    const text=globalThis.FH_DND_SPELL_TEXT;
+    if(id==='player'){let n=s,point=to;const departures=motion.departures(s,from,to,actor=>simpleMapStrikes(actor).filter(action=>!action.ranged),(actor,a,b)=>practiceMap.canSee(a,b),{reaction:true});for(const item of departures){if(!n.player.hp)break;if(doc.defaultView?.confirm?.(text.retreatOpportunity)!==true)continue;n=bestiary.departureStrike(n,{id:sessionId+':retreat-oa:'+(++sequence),revision:n.revision,actorId:item.id,actionId:item.action.id,reactionMovement:true,context:{melee:true,distanceFt:participants.distance(n.actors[item.id].mapParticipant.position,item.at)}},{confirmed:true,random,now,world:zoneWorld,chooseEndurance,chooseTomb,chooseLuck,chooseReaction});if(!n.player.hp)point=item.at;}n.player.transitReturn={point,plane:n.player.scenePlane??'material',ready:true};n.player.reactionRetreat.spent+=globalThis.FHDndSpellActions.reactionMoveCost(n,'player',from,point);n.player.reactionRetreat.remaining=Math.max(0,combat.movementSpeed(n.player)-n.player.reactionRetreat.spent);return n;}
+    return bestiary.moveCreature(s,{id:sessionId+':retreat:'+(++sequence),revision:s.revision,actorId:id,to,movement:'walk',reactionMovement:true},{origin:player(),world:zoneWorld,canTraverse:(a,b,mode)=>!mapPositionOccupied(id,b,a)&&practiceMap.canTraverse(a,b,mode),canSee:teleportWorld.canSee,choose:()=>doc.defaultView?.confirm?.(text.retreatOpportunity),castOpportunity:castMapOpportunity,random,now,chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,isOccupied:p=>mapPositionOccupied(id,p)});
+   };
+  }
   if(zoneWorld)zoneWorld.chooseCounterspell=({state:pending,request})=>{const M=globalThis.FHDndSpellActions,ST=globalThis.FH_DND_SPELL_TEXT;if(!M||!ST||request.actorId==='player'||!combat.reactionAvailable(pending,'player',{now:request.now,exploration:true}))return null;const grant=M.grants(pending.player).find(g=>g.id==='counterspell'),from=player(),to=pending.actors[request.actorId]?.mapParticipant?.position;if(!grant||!to||participants.distance(from,to)>60||zoneWorld.canSee(from,to)!==true)return null;const modes=M.controlCastModes(pending.player,grant,pending);if(!modes.length||doc.defaultView?.confirm?.(ST.arcanaCounterOffer)!==true)return null;const raw=doc.defaultView?.prompt?.(ST.projectionChoose(modes.map(m=>ST.controlSlot(m.level,m.remaining))),'1'),mode=modes[Number(raw)-1];return mode?{actorId:'player',origin:grant.origin,slotLevel:mode.level,components:{somatic:true}}:null;};
 
   let zoneRenderKey=null,lightRenderKey=null;
@@ -645,7 +653,7 @@
     // El puerto es el único escritor del Dummy; nunca descontar PG ni invocar defeat().
     targetPort.receiveHit(id,result);
    }else{
-    const actor=creatureFor(id);if(result.decoy)combat.consumeDecoy(actor,result.decoy);const pools=combat.absorbDamage(actor,result.damage);
+    const actor=creatureFor(id),elemental=combat.elementalBaneDamage(actor,result.elementalBanePackets||[],combat.damageTurnKey(state,readMinute()),random);if(elemental?.applied>0){const total=(result.damageBeforePool??result.damage)+elemental.applied,pools=combat.absorbDamage(actor,total);result={...result,damage:Math.min(total,actor.hp+(actor.temporaryHp||0)),damageBeforePool:total,...(result.overkill!==undefined?{overkill:Math.max(0,total-actor.hp-(actor.temporaryHp||0))}:{}),temporaryHpDamage:pools.absorbed,hpDamage:pools.hpDamage,defeated:pools.hp===0};}if(result.decoy)combat.consumeDecoy(actor,result.decoy);const pools=combat.absorbDamage(actor,result.damage);
     if(result.defeated!==(pools.hp===0)||result.hpDamage!==pools.hpDamage||result.temporaryHpDamage!==pools.absorbed)
      throw Error('DND_APPLY_INVALID');
     if(result.damage>0)combat.awakenChainVenom(actor);
@@ -791,6 +799,7 @@
   const BCommands=p=>combat.maneuvers(p).length>0||p.features?.class?.subclassId==='kensei';
   function canPlayerWeapon(followup){
    const p=state.player,w=p.attacks.find(a=>a.id===p.activeAttackId),t=state.creatureTurns;
+   if(!followup&&!combat.turnChoiceAllowed(state,'player','action'))return false;
    if(p.shellDefense||w?.spellGenerated&&p.warlockEffects?.[w.spellGenerated]?.dormant)return false;
    if(w?.spellAttack&&(followup||t?.actionsUsed?.includes('player')))return false;
    if(t&&BCommands(p)&&!followup&&t.playerAttacked&&(t.martialAttacks||0)>=Math.max(1,p.features?.class?.extraAttack||1))return false;
@@ -4066,7 +4075,7 @@
     if(spell?.ranged===false)for(const e of next.lastSpell.events||[])motion?.protect(next,e.targetId,true);
     const cast=old.lastSpell?.id!==next.lastSpell?.id;
     if(cast){const move=next.lastSpell?.moves?.find(m=>m.id==='player');if(move)undoSpellMove=teleportWorld.move(move.to);motion?.resetStraight(next);repelFromEldritchBlast(next);}syncSpellZones(next);combat.syncSpellVeil(next,readMinute());syncCurses(next,readMinute());zones?.expire(next,readMinute());for(const key of Object.keys(state))if(!Object.hasOwn(next,key))delete state[key];Object.assign(state,next);save();renderSpellZones();
-    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&next.lastSpell?.castingMinutes&&(['regenerate','heroes-feast'].includes(next.lastSpell.spellId)||zones?.supported(next.lastSpell.spellId)))advanceMinutes(next.lastSpell.castingMinutes);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();updateHud();}catch(e){undoSpellMove?.();Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext,
+    if(cast&&next.lastSpell?.ritual)advanceMinutes(next.lastSpell.ritualMinutes||10);else if(cast&&next.lastSpell?.castingMinutes&&(['regenerate','heroes-feast'].includes(next.lastSpell.spellId)||zones?.supported(next.lastSpell.spellId)))advanceMinutes(next.lastSpell.castingMinutes);else if(cast&&['1 action','1 bonus action'].includes(next.lastSpell?.castingTime))time?.action();else if(!next.creatureTurns&&next.lastSpellEscape&&old.lastSpellEscape?.revision!==next.lastSpellEscape.revision)time?.action();updateHud();}catch(e){undoSpellMove?.();Object.assign(state,old);throw e;}},notice,dm:false,chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition:player,readMinute,spellAttackContext,
     spellWorld:teleportWorld?{...zoneWorld,playerPosition:player,canMove:(from,to,id,next)=>{
      if(!practiceMap?.canTraverse(from,to,'forced')||!teleportWorld.canOccupy(to)||isPracticePositionOccupied(to))return false;
      if(id!=='player'&&participants.distance(to,player())<2)return false;

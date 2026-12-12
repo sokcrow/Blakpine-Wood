@@ -416,9 +416,12 @@
   if(!w||arms&&!arms.canUse(actor,w)||w.ranged===true||w.natural===true||!['glaive','halberd','quarterstaff','spear'].includes(w.id))return null;
   return w.id;
  }
+ function damageTurnKey(state,now){const t=state.creatureTurns;return t?'t:'+t.round+':'+t.at+':'+t.order[t.at]:'e:'+Math.floor((now??state.lastPlayerMinute??0)*10+1e-7);}
+ function elementalBaneDamage(target,events,key,random=Math.random,properties={}){const bane=target.warlockEffects?.['xge-perdicion-elemental']?.elementalBane;if(!bane||!key||bane.lastTurn===key||!events.some(e=>e.type===bane.type&&(e.applied??e.amount??0)>0))return null;bane.lastTurn=key;const raw=rollDamage(2,6,0,{random}),applied=mitigateDamage(target,raw,bane.type,{...properties,magical:true,spell:true,attack:false});return {type:bane.type,rolled:raw,applied,healing:0,magical:true,sourceSpell:'xge-perdicion-elemental'};}
+ function turnChoiceAllowed(state,id,kind){const t=state?.creatureTurns,a=id==='player'?state?.player:state?.actors?.[id];if(!t?.active||t.order[t.at]!==id||!Object.values(a?.warlockEffects||{}).some(e=>e.singleTurnChoice&&(e.choiceRound===null||t.round>=e.choiceRound)))return true;const moved=id==='player'?Object.entries(t.tacticalMovement||{}).some(([k,v])=>['feet','crawlFeet','climbFeet','swimFeet','escapeFeet','standFeet'].includes(k)&&v>0):(t.practiceMovedFt||0)>0;return kind==='action'?!t.bonusActionsUsed?.includes(id)&&!moved:kind==='bonus'?!t.actionsUsed?.includes(id)&&!moved:!t.actionsUsed?.includes(id)&&!t.bonusActionsUsed?.includes(id);}
  function bonusActionAvailable(state,id,{exitShell=false}={}){
   const t=state?.creatureTurns,actor=id==='player'?state?.player:state?.actors?.[id];
-  return !!t?.active&&t.order[t.at]===id&&(!actor?.shellDefense||exitShell)&&!t.surprised?.includes(id)&&!t.bonusActionsUsed?.includes(id)&&!(hasWarlockEffect(actor,'slow')&&t.actionsUsed?.includes(id))&&actor?.hp>0&&
+  return !!t?.active&&t.order[t.at]===id&&turnChoiceAllowed(state,id,'bonus')&&(!actor?.shellDefense||exitShell)&&!t.surprised?.includes(id)&&!t.bonusActionsUsed?.includes(id)&&!(hasWarlockEffect(actor,'slow')&&t.actionsUsed?.includes(id))&&actor?.hp>0&&
    !['incapacitated','paralyzed','stunned','unconscious','petrified'].some(c=>actor.conditions?.includes(c));
  }
  function canPolearmFollowup(actor,state){
@@ -635,7 +638,8 @@
   const duration=t?{endRound:t.round+(t.at>=at?1:0)}:{endMinute:now+.2};
   const playerReady=reactionAvailable(state,'player');
   const canFavor=playerReady&&investedFamiliar(state,id)&&typeof chooseFamiliarResistance==='function';
-  const result=resolveDamage(a,packets,{...opts,sourceIds:effects?.damageSources(state,opts.sourceActor)||[],...(ready?{tombOffer:{choose:chooseTomb,...duration}}:{}),
+  const turnKey=damageTurnKey(state,now);
+  const result=resolveDamage(a,packets,{...opts,damageTurnKey:turnKey,sourceIds:effects?.damageSources(state,opts.sourceActor)||[],...(ready?{tombOffer:{choose:chooseTomb,...duration}}:{}),
    ...(canFavor?{familiarOffer:damage=>chooseFamiliarResistance({id,damage})}:{})});
   if(saveProtector(state,id,a,result.target,result.damage)){
    result.survival={id:'gift-of-the-protectors',success:true};
@@ -674,6 +678,7 @@
     damage+=event.applied;}
    damageBreakdown.push(event);
   }
+  const elemental=elementalBaneDamage(next,damageBreakdown,properties.damageTurnKey,random,properties);if(elemental){damage+=elemental.applied;if(familiarOffer)elemental.familiarApplied=mitigateDamage(next,elemental.rolled,elemental.type,{...properties,magical:true,spell:true,attack:false,allResistance:true});damageBreakdown.push(elemental);}
   const reduce=familiarOffer&&damage>damageBreakdown.reduce((sum,x)=>sum+(x.familiarApplied??x.applied),0);
   const familiarProtected=reduce&&familiarOffer(damage)===true;
   damage=0;
@@ -954,7 +959,8 @@
   const raw=hit?Math.floor(Math.max(sizeRule?.sign<0?1:0,[...base,...rolled,...extras].reduce((n,x)=>n+x,profile.damageBonus+hexbladeDamage(target,actor,actorKey)+sizeDamage))*(effects?.weaponDamageFraction(actor,profile.ability)??1)):0;
   let amount=mitigateDamage(target,raw,profile.damageType,{attack:true,magical:profile.magical===true,
    ignoreResistance:profile.damageType==='poison'&&hasFeat(actor,'poisoner')});
-  if(hit)for(let i=0;i<spellExtras.length;i++){const d=spellExtras[i];if(d.id==='enlarge-reduce')continue;amount+=mitigateDamage(target,spellFaces[i].reduce((n,v)=>n+v,0)+(crit?d.count*d.sides:0),d.type,{attack:true,magical:true});}
+  const elementalBanePackets=[{type:profile.damageType,applied:amount}];
+  if(hit)for(let i=0;i<spellExtras.length;i++){const d=spellExtras[i];if(d.id==='enlarge-reduce')continue;const applied=mitigateDamage(target,spellFaces[i].reduce((n,v)=>n+v,0)+(crit?d.count*d.sides:0),d.type,{attack:true,magical:true});amount+=applied;elementalBanePackets.push({type:d.type,applied});}
   const drink=hit&&actor.pactWeaponId===profile.id&&
    (actor.features?.feats?.some(f=>f.invocation==='lifedrinker')||actor.features?.class?.choices?.invocations?.includes('lifedrinker'));
   const necrotic=drink?mitigateDamage(target,Math.max(1,rules.modifier(actor.abilities.cha)),'necrotic',{magical:true,attack:true}):0;
@@ -972,9 +978,9 @@
   return Object.freeze({rulesetId:'dnd',actionId:intent.actionId,actorId:intent.actor.id,
    targetId:intent.target.id,hit,critical:hit&&crit,roll,total,armorClass:ac,...(decoy?{decoy}:{}),
    damageRolls:[...base,...rolled,...extras],...(flourish?{defensiveFlourish:{...flourish}}:{}),...(feint?{feintUsed:true}:{}),...(maneuver?{maneuver:{...maneuver,dc:maneuverDC(actor,maneuver.ability)}}:{}),...(precision?{precision}:{}),...(bane?{bane}:{}),...(rerolls?{weaponRerolls:rerolls}:{}),...(luck?{luckyUsed:true}:{}),...(fury!==undefined?{orcFuryUsed:true}:{}),...(savage!==undefined?{savageUsed:true}:{}),...(reroll!==undefined?{piercerRerolled:true}:{}),damageType:profile.damageType,
-   magical:profile.magical===true,...(overkill!==null?{overkill}:{}),...(drink?{pactNecrotic:necrotic}:{}),...(cursed?{curseNecrotic:curse}:{}),...(hexed?{hexNecrotic}:{}),damage:amount,damageBeforePool,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
+   ...(target.warlockEffects?.['xge-perdicion-elemental']?{elementalBanePackets}:{}),magical:profile.magical===true,...(overkill!==null?{overkill}:{}),...(drink?{pactNecrotic:necrotic}:{}),...(cursed?{curseNecrotic:curse}:{}),...(hexed?{hexNecrotic}:{}),damage:amount,damageBeforePool,temporaryHpDamage:pools?.absorbed??0,hpDamage:pools?.hpDamage??0,defeated:!dummy&&target.hp>0&&pools.hp===0});
  }
- return Object.freeze({sanctuaryTarget,sanctuaryAllows,aspectOfMoon,forcedSleep,endForcedSleep,talismanWearer,talismanRoll,saveProtector,awakenChainVenom,endChainVenom,applyChainVenom,investedFamiliar,waterWeapon,submerged,endTomb,expireTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,climbsAtWalkSpeed,walksOnWater,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
+ return Object.freeze({damageTurnKey,elementalBaneDamage,turnChoiceAllowed,sanctuaryTarget,sanctuaryAllows,aspectOfMoon,forcedSleep,endForcedSleep,talismanWearer,talismanRoll,saveProtector,awakenChainVenom,endChainVenom,applyChainVenom,investedFamiliar,waterWeapon,submerged,endTomb,expireTomb,resolveTurnDamage,setCloakOfFlies,freedomOfMovement,swimsAtWalkSpeed,climbsAtWalkSpeed,walksOnWater,breathesUnderwater,eldritchSmite,ignoresNearRangePenalty,hasWarlockEffect,delayedSpell,delaySpell,clearDelayedSpell,completingSpell,attackPenalty,curseDamageFrom,hexDamageFrom,hexblade,hexbladeDamage,attackCritical,paralyzedCritical,id:'combat.dnd',contract:'blakpine-combat-adapter-v1',
   status:'implemented',rulesetId:'dnd',defaults,combatant,initialState,validState,
   weaponSpellDice,validCombatant,validTrainingTarget,hasStyle,maneuvers,superiority,spendManeuver,skillManeuver,hitManeuvers,maneuverDC,weaponReroll,rollDie,rollDamage,damageTotal,rollAttack,obscuredVision,attackRollFlags,attackRollCount,attackDecoy,decoyResult,consumeDecoy,rollHitDice,luckyRemaining,racialLucky,ownFortune,incomingFortune,tryBountiful,usedLuck,attackHits,piercerCritical,canRerollPiercer,choosePiercerDie,canRerollSavage,chooseSavageDamage,canOrcFury,canOrcReply,chargerReady,chargeRun,afterFearDamage,afterStatusDamage,invisible,hiddenFrom,reveal,breakSpellVeil,syncSpellVeil,breakFade,tryFade,flamesActive,lightAt,lightFlames,expireTimed,slasherSlowAvailable,applySlasher,crusherHit,movementSpeed,dodgeEligible:sheet.dodgeEligible,dodgeActive:sheet.dodgeActive,attackProfile,armorClass,canPowerAttack,canSharpshoot,ignoresCover,coverBonus,canGreatWeaponFollowup,grantsGreatWeaponFollowup,isBonusWeaponAttack,handBonusWeapon,polearmBonusWeapon,canPolearmFollowup,bonusActionAvailable,reactionAvailable,markReaction,absorbDamage,spendHitDie,longRestVitals,mitigateDamage,savingThrow,defensiveFlourishDie,resolveDamage,copyDamageResult,spendCoins,poisonBalance,poisonable,craftPoison,coatPoison,consumePoisonHit,evaluate});
 });
