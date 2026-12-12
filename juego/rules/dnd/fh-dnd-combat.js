@@ -528,7 +528,7 @@
   if(!sheet.valid(target)||target.classId==='unassigned'||target.hp===0)throw Error('DND_REST_UNAVAILABLE');
   if(target.nightmareRest){const next=JSON.parse(JSON.stringify(target));delete next.nightmareRest;return next;}
   const dice=target.hitDice,count=Math.max(1,Math.floor(dice.total/2));
-  const next=JSON.parse(JSON.stringify(target));delete next.divinationUses;effects?.removeStatus(next,'contact-other-plane');if(next.revivalPenalty>0){next.revivalPenalty--;if(!next.revivalPenalty)delete next.revivalPenalty;}delete next.resurrectionExhausted;
+  const next=JSON.parse(JSON.stringify(target));delete next.divinationUses;if(next.wishFatigue)next.wishFatigue.spellDamage=false;effects?.removeStatus(next,'contact-other-plane');if(next.revivalPenalty>0){next.revivalPenalty--;if(!next.revivalPenalty)delete next.revivalPenalty;}delete next.resurrectionExhausted;
   return {...next,temporaryHp:0,hp:traits?.mayHeal(next)===false?next.hp:next.maxHp,
    hitDice:{...dice,available:Math.min(dice.total,dice.available+count)}};
  }

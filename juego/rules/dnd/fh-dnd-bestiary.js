@@ -45,7 +45,7 @@
  const webAction=(actor,actionId)=>actor?.bestiaryId==='giant-spider'&&
   actor.actions?.find(a=>a.id===actionId&&a.originalName==='Web')||null;
  function canAct(actor){
-  return !!actor&&actor.hp>0&&!actor.shellDefense&&!['incapacitated','paralyzed','stunned','unconscious','petrified'].some(id=>actor.conditions?.includes(id));
+  return !!actor&&!actor.jarDormant&&actor.jarBound?.phase!=='container'&&actor.hp>0&&!actor.shellDefense&&!['incapacitated','paralyzed','stunned','unconscious','petrified'].some(id=>actor.conditions?.includes(id));
  }
  function ownActionAvailable(state,id){
   const t=state.creatureTurns;
@@ -357,14 +357,16 @@
   if(world){const M=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions,interrupt=M?.counterInterception?.(next,{...request,slotLevel:level,now},{world,random});if(interrupt){const r=interrupt.state;for(const [id,b]of [['player',r.player],...Object.entries(r.actors)]){const a=id==='player'?next.player:next.actors[id];for(const key of Object.keys(a))if(!Object.hasOwn(b,key))delete a[key];Object.assign(a,b);}for(const key of ['revision','actionSequence','spellActions','creatureTurns'])if(r[key]!==undefined)next[key]=r[key];if(interrupt.stopped){B.breakSpellVeil(caster);if(!completing&&option.max!==null)caster.mapSpellUses={...caster.mapSpellUses,[key]:(caster.mapSpellUses?.[key]||0)+1};if(spell.concentration&&caster.spellcasting)caster.spellcasting.concentration=null;consumeTurnResource(next,option.bonus?'bonusActionsUsed':'actionsUsed',request.actorId);next.revision++;next.actionSequence++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);next.lastMapSpell={revision:next.revision,actorId:request.actorId,spellId:spell.id,countered:true,damage:0,manual:false};return next;}}}
   let save=null,damage=0,survival=null,damageBreakdown=[],shieldBlocked=false;
   const shield=hasFeat(target,'shield-master')&&target.features?.creation?.input?.shield===true;
-  if(request.affectsPlayer){
+  const immunity=(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects);
+  const playerImmune=immunity.spellImmune(target,spell.id);
+  if(request.affectsPlayer&&!playerImmune){
    const advantage=hasFeat(target,'mage-slayer')&&distance<=5+1e-8;
    save=B.talismanRoll(next,'player','save',B.savingThrow(target,saveAbility,dc,{magical:true,advantage,random,chooseLuck,
     bonusModifier:shield&&saveAbility==='dex'&&!spell.area_of_effect&&request.onlyPlayer===true?2:0}),{choose:chooseTalisman,random});save.mageSlayer=advantage;
   }
   let mountResult=null,tomb=null;
   if(option.direct&&(save||mount)){
-   const mountSave=mount?B.talismanRoll(next,mount.id,'save',B.savingThrow(next.actors[mount.id],saveAbility,dc,{magical:true,random}),{choose:chooseTalisman,random}):null;
+   const mountSave=mount&&!immunity.spellImmune(next.actors[mount.id],spell.id)?B.talismanRoll(next,mount.id,'save',B.savingThrow(next.actors[mount.id],saveAbility,dc,{magical:true,random}),{choose:chooseTalisman,random}):null;
    shieldBlocked=shield&&saveAbility==='dex'&&save?.success===true&&spell.dc.dc_success==='half'&&canReact(next,'player')&&chooseShield?.()===true;
    if(shieldBlocked)consumeTurnResource(next,'reactionsUsed','player');
    const packets=spell.damage.map(part=>{

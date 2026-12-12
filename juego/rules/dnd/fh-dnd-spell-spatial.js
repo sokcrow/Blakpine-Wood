@@ -1,7 +1,7 @@
 /* Pies y objetivos D&D; el puerto del mundo resuelve obstáculos. */
 (function(root,factory){const n=typeof module==='object'&&module.exports,api=factory(n?require('../../core/fh-spatial-area.js'):root.FHSpatialArea,n?require('./fh-dnd-content-2014.js'):root.FHDndContent2014,n?require('./fh-dnd-spell-profile.js'):root.FHDndSpellProfile);if(n)module.exports=api;else root.FHDndSpellSpatial=api;})(globalThis,function(G,D,P){
  'use strict';const ft=.3048,fail=()=>{throw Error('DND_SPELL_SPATIAL');};
- const position=(s,id,world)=>(id==='player'?s.player:s.actors[id])?.arcanaIsolated||(id==='player'?s.player:s.actors[id])?.scenePocket||(id==='player'?s.player:s.actors[id])?.transitReturn?.ready===false||((id==='player'?s.player:s.actors[id])?.scenePlane??'material')!==(s.player.scenePlane??'material')?null:id==='player'?world.playerPosition():s.actors[id]?.mapParticipant?.position;
+ const position=(s,id,world)=>(id==='player'?s.player:s.actors[id])?.jarDormant||(id==='player'?s.player:s.actors[id])?.arcanaIsolated||(id==='player'?s.player:s.actors[id])?.scenePocket||(id==='player'?s.player:s.actors[id])?.transitReturn?.ready===false||((id==='player'?s.player:s.actors[id])?.scenePlane??'material')!==(s.player.scenePlane??'material')?null:id==='player'?world.playerPosition():s.actors[id]?.mapParticipant?.position;
  function area(spell,from,to,world,profile=null){
   const def=(profile||P.resolve({level:1},spell)).area;if(!def)return null;
   const source=world.point(from),destination=world.point(to);

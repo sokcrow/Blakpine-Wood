@@ -96,7 +96,7 @@
   const strongest=peers.reduce((best,item)=>!best||item.level>=best.level?item:best,null);
   if(strongest&&strongest!==z)return null;
   const spell=D.spells[z.spellId],profile=P.resolve(owner,z.spellId,{slotLevel:z.level}),rule={...(spell.zone_rules?.[trigger]||{}),...(phaseRule(spell,z.phase)||{})},B=combat(),E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
-  if(spellBlocked(s,{spellId:z.spellId,casterId:z.owner,sourcePoint:z.castOrigin,targetPoint:at,world,now,ignoreZoneId:z.id,plane:z.plane??'material'}))return null;
+  if(E.spellImmune(a,z.spellId)||spellBlocked(s,{spellId:z.spellId,casterId:z.owner,sourcePoint:z.castOrigin,targetPoint:at,world,now,ignoreZoneId:z.id,plane:z.plane??'material'}))return null;
   if(spell.zone_healing){
    if(a.hp>=a.maxHp||a.deathSaves?.failures>=3||['construct','undead'].includes(a.creatureType)||!T.mayHeal(a))return null;
    const accepted=options.chooseZoneHeal?options.chooseZoneHeal({owner:z.owner,targetId:id,spellId:z.spellId,remaining:z.charges,hp:a.hp,maxHp:a.maxHp})===true:!hostileTo(s,z.owner,id);
@@ -318,5 +318,6 @@
   a.spellcasting.concentration=null;expire(s);s.revision++;return s;
  }
  const visuals=(s,now)=>(s.spellZones||[]).filter(z=>(z.plane??'material')===(s.player.scenePlane??'material')&&(!Number.isFinite(now)||z.expires>now)).map(z=>({id:z.id,spellId:z.spellId,point:z.point,area:z.area}));
- return Object.freeze({phaseRule,naturalNear,supported,valid,create,expire,sync,activate,movePlan,move,traps,spellBlocked,divinationBlocked,magicalEffects,dispelZone,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
+ const possessionBlocked=(s,id,w,now)=>(s.spellZones||[]).some(z=>z.spellId==='magic-circle'&&live(s,z,now)&&inside(s,z,id,w));
+ return Object.freeze({possessionBlocked,phaseRule,naturalNear,supported,valid,create,expire,sync,activate,movePlan,move,traps,spellBlocked,divinationBlocked,magicalEffects,dispelZone,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
 });
