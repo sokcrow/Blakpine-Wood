@@ -413,12 +413,13 @@
   next.lastMapSpell.retaliation=result;next.revision++;next.actionSequence++;
   return next;
  }
- function moveCreature(state,request,{origin,canTraverse,canSee,choose,castOpportunity,chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,isOccupied,now,random=Math.random}={}){
+ function moveCreature(state,request,{origin,canTraverse,canSee,choose,castOpportunity,chooseSmite,chooseSmiteProne,chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseCrusher,chooseOrcFury,chooseLuck,choosePrecision,chooseWeaponReroll,isOccupied,now,world=null,random=Math.random}={}){
   const t=state.creatureTurns,actor=state.actors?.[request.actorId],marker=actor?.mapParticipant?.version===1?'mapParticipant':'opportunityPractice',
    from=actor?.[marker]?.position,to=request.to;
   if(!validEvent(state,request)||!t?.active||t.order[t.at]!==request.actorId||!canAct(actor)||
    !position(origin)||!position(from)||!position(to)||from.floor!==to.floor||origin.floor!==from.floor||
    !['walk','forced','teleport'].includes(request.movement)||typeof canTraverse!=='function'||typeof canSee!=='function')throw Error('DND_OPPORTUNITY_UNAVAILABLE');
+  const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions,spellWorld=world??{point:p=>({x:p.x,y:p.floor*4+(p.y||0),z:p.z}),playerPosition:()=>origin,canSee,canAffect:(a,b)=>canTraverse(a,b,'attack')};if(request.movement==='walk'&&spellActions?.advancedMoveAllowed?.(state,request.actorId,from,to,spellWorld,now??0)===false)throw Error('DND_SPELL_UNAVAILABLE');
   const walking=request.movement==='walk',distance=Math.hypot(to.x-from.x,to.z-from.z)/.3048;
   if(walking&&(actor.dragonFear||actor.martialFear||((typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.fearedSource(actor,'player')))&&(from.x-origin.x)*(to.x-from.x)+(from.z-origin.z)*(to.z-from.z)<-1e-8)throw Error('DND_DRAGON_FEAR_MOVE');
   const used=t.practiceMovedFt||0,cost=actor.conditions?.includes('prone')?2:1;
@@ -482,6 +483,7 @@
   }
   next.revision++;next.actionSequence++;
   next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);
+  spellActions?.advancedMove?.(next,request.actorId,from,mover[marker].position,request.movement,spellWorld,now??0,random);
   next.lastOpportunity={targetId:request.actorId,previous:from,movement:request.movement,position:mover[marker].position,attack,hp:mover.hp};
   return next;
  }
@@ -572,7 +574,7 @@
    }
    const activeActor=actorAt(next,id),curse=activeActor.warlockEffects?.['bestow-curse'];
    if(activeActor.hp>0)spellEffects?.refreshTurnTemporaryHp(activeActor);spellEffects?.readyTargetedAdvantage(next,id);
-   const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;result.events.push(...(spellActions?.journeyTurn?.(next,id,'start',random,world)||[]));spellActions?.applyTurnCommands(next,id);result.events.push(...(spellActions?.tickStatusDamage(next,id,'start',random)||[]));
+   const spellActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;result.events.push(...(spellActions?.journeyTurn?.(next,id,'start',random,world)||[]));spellActions?.advancedTurn?.(next,id,'start',world,request.now??0,random);spellActions?.applyTurnCommands(next,id);result.events.push(...(spellActions?.tickStatusDamage(next,id,'start',random)||[]));
    if(!canAct(next.player))delete next.player.cloakOfFlies;
    if(id!=='player'&&next.player.cloakOfFlies&&activeActor.hp>0&&activeActor.mapParticipant&&fliesInRange?.(id,next)===true){
     const poison=Math.max(0,R.modifier(next.player.abilities.cha));
@@ -616,7 +618,7 @@
     else if(target.poisonerEffect?.turnEnds===2)target.poisonerEffect.turnEnds=1;
    }
    if(id==='player'){delete next.player.martialFeint;delete next.player.evasiveAC;for(const a of Object.values(next.actors))for(const k of ['martialGoad','martialFear'])if(a[k]?.round<=t.round)delete a[k];}
-   S?.journeyTurn?.(next,id,'end',random,world);t.active=false;t.at++;if(t.at>=t.order.length){t.at=0;t.round++;if(!externalClock)elapseEffects(next,6,random);}next.lastTraitEvent={id:'end-turn',actorId:id};}
+   S?.advancedTurn?.(next,id,'end',world,request.now??0,random);S?.journeyTurn?.(next,id,'end',random,world);t.active=false;t.at++;if(t.at>=t.order.length){t.at=0;t.round++;if(!externalClock)elapseEffects(next,6,random);}next.lastTraitEvent={id:'end-turn',actorId:id};}
   next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;
  }
  function remove(state,id){if(!B.validState(state)||!Object.hasOwn(state.actors,id))throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),t=next.creatureTurns;if(t){const index=t.order.indexOf(id);if(t.active&&index===t.at)throw Error('DND_TURN_INVALID');B.clearDelayedSpell(next,id);t.order=t.order.filter(k=>k!==id);for(const key of ['actionsUsed','reactionsUsed','piercerUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(k=>k!==id);if(!t.order.length)delete next.creatureTurns;else if(index<t.at)t.at--;else if(t.at>=t.order.length){t.at=0;t.round++;}}(typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions)?.releaseTransitActor?.(next,id);delete next.actors[id];next.revision++;return next;}

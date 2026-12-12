@@ -54,7 +54,7 @@
      hp:Math.min(character.maxHp,old.hp),temporaryHp:old.temporaryHp,
      deathSaves:copy(old.deathSaves),conditions:copy(old.conditions),
      exhaustion:old.exhaustion,...(old.healerTreated===true?{healerTreated:true}:{}),...(old.inspiredByLeader===true?{inspiredByLeader:true}:{}),...(old.webRestraint?{webRestraint:copy(old.webRestraint)}:{}),...(old.abolethDisease?{abolethDisease:copy(old.abolethDisease)}:{}),...(old.creatureEnvironment?{creatureEnvironment:copy(old.creatureEnvironment)}:{}),...(old.mucousCloud?{mucousCloud:copy(old.mucousCloud)}:{}),...(sameGrant&&old.inventory?{inventory:copy(old.inventory),...(character.attacks.some(a=>a.id===old.activeAttackId)?{activeAttackId:old.activeAttackId}:{})}:{})};
-    for(const key of ['scenePocket','sceneTaskAt','nightmareRest','alteredMemories','safeDescent','reincarnation','scenePlane','recallSanctuary','transitReturn'])if(old[key]!==undefined)next.player[key]=copy(old[key]);
+    for(const key of ['scenePocket','sceneTaskAt','nightmareRest','alteredMemories','safeDescent','reincarnation','scenePlane','ceremonyHistory','corpseWardUntil','alignmentRestored','alignment','recallSanctuary','transitReturn'])if(old[key]!==undefined)next.player[key]=copy(old[key]);
     if(sameGrant&&old.inventory&&Array.isArray(old.hands)&&old.hands.length===2)
      next.player.hands=old.hands.map(id=>typeof id==='string'&&character.attacks.some(a=>a.id===id)?id:null);
     const catalog=typeof module==='object'&&module.exports?require('./fh-dnd-spell-scaling-data.js'):globalThis.FHDndContent2014;
