@@ -327,7 +327,7 @@
   if(state.player.mountedOn?.id===request.actorId&&state.player.mountedOn.mode==='controlled')throw Error('DND_MAP_SPELL_UNAVAILABLE');
   const pending=B.delayedSpell(state,request.actorId),due=pending?.round===state.creatureTurns?.round?pending:null;
   const option=mapSpellOptions(source,due).find(x=>x.id===request.spellId&&x.source===request.source);
-  if(!confirmed||!validEvent(state,request)||!option||!(option.bonus?B.bonusActionAvailable(state,request.actorId):ownActionAvailable(state,request.actorId))||
+  if((source?.scenePlane??'material')!==(state.player.scenePlane??'material')||!confirmed||!validEvent(state,request)||!option||!(option.bonus?B.bonusActionAvailable(state,request.actorId):ownActionAvailable(state,request.actorId))||
    !position(origin)||!position(from)||from.floor!==origin.floor)throw Error('DND_MAP_SPELL_UNAVAILABLE');
   const distance=Math.hypot(from.x-origin.x,from.z-origin.z)/.3048,{spell,level,dc,key,saveAbility}=option;
   const P=typeof module==='object'&&module.exports?require('./fh-dnd-participants.js'):globalThis.FHDndParticipants;
@@ -619,7 +619,7 @@
    S?.journeyTurn?.(next,id,'end',random,world);t.active=false;t.at++;if(t.at>=t.order.length){t.at=0;t.round++;if(!externalClock)elapseEffects(next,6,random);}next.lastTraitEvent={id:'end-turn',actorId:id};}
   next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;
  }
- function remove(state,id){if(!B.validState(state)||!Object.hasOwn(state.actors,id))throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),t=next.creatureTurns;if(t){const index=t.order.indexOf(id);if(t.active&&index===t.at)throw Error('DND_TURN_INVALID');B.clearDelayedSpell(next,id);t.order=t.order.filter(k=>k!==id);for(const key of ['actionsUsed','reactionsUsed','piercerUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(k=>k!==id);if(!t.order.length)delete next.creatureTurns;else if(index<t.at)t.at--;else if(t.at>=t.order.length){t.at=0;t.round++;}}delete next.actors[id];next.revision++;return next;}
+ function remove(state,id){if(!B.validState(state)||!Object.hasOwn(state.actors,id))throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),t=next.creatureTurns;if(t){const index=t.order.indexOf(id);if(t.active&&index===t.at)throw Error('DND_TURN_INVALID');B.clearDelayedSpell(next,id);t.order=t.order.filter(k=>k!==id);for(const key of ['actionsUsed','reactionsUsed','piercerUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(k=>k!==id);if(!t.order.length)delete next.creatureTurns;else if(index<t.at)t.at--;else if(t.at>=t.order.length){t.at=0;t.round++;}}(typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions)?.releaseTransitActor?.(next,id);delete next.actors[id];next.revision++;return next;}
  function save(state,request,{random=Math.random,chooseLegendary=null}={}){if(!B.validState(state)||request?.revision!==state.revision||typeof request.id!=='string'||!request.id||(state.traitActions||[]).includes(request.id))throw Error('DND_SAVE_INVALID');const next=copy(state),actor=next.actors[request.actorId];if(!actor)throw Error('DND_SAVE_INVALID');next.lastCreatureSave={actorId:request.actorId,...B.savingThrow(actor,request.ability,request.dc,{magical:request.magical===true,sunlight:request.sunlight===true,chooseLegendary,random})};next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;}
  function allyTest(state,request,{random=Math.random,allyFortune}={}){
   if(!validEvent(state,request)||!['check','save'].includes(request.kind)||!Number.isSafeInteger(request.dc)||
@@ -661,7 +661,7 @@
 
  function strikeOne(state,request,{chooseSanctuary,sanctuaryCandidates,random=Math.random,confirmed=false,chooseGuard,chooseManeuver,chooseReaction=null,chooseEndurance,chooseFade,chooseLuck,allyFortune,now,chooseTomb,chooseFamiliarResistance,repulsionDestination}={}){
   if(!confirmed||!B.validState(state)||request?.revision!==state.revision||typeof request.id!=='string'||!request.id||(state.encounterActions||[]).includes(request.id))throw Error('DND_ENCOUNTER_INVALID');
-  const next=copy(state),actor=next.actors[request.actorId];let target=request.targetId==='player'?next.player:next.actors[request.targetId];if(!actor||!target||actor.hp===0||target.hp===0||actor===target||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.charmedBy(actor,request.targetId))throw Error('DND_ENCOUNTER_INVALID');
+  const next=copy(state),actor=next.actors[request.actorId];let target=request.targetId==='player'?next.player:next.actors[request.targetId];if(!actor||!target||(actor.scenePlane??'material')!==(target.scenePlane??'material')||actor.hp===0||target.hp===0||actor===target||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.charmedBy(actor,request.targetId))throw Error('DND_ENCOUNTER_INVALID');
   if(state.creatureTurns&&(request.departure===true||request.commanded===true?!canReact(state,request.actorId):(!state.creatureTurns.active||state.creatureTurns.order[state.creatureTurns.at]!==request.actorId)))throw Error('DND_TURN_INVALID');
   delete next.lastInvestmentSave;
   const invested=B.investedFamiliar(next,request.actorId);

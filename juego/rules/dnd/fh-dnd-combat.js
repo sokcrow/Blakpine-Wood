@@ -625,6 +625,7 @@
   return true;
  }
  function resolveTurnDamage(state,id,packets,{chooseTomb,chooseFamiliarResistance,now,...opts}={}){
+  const recipient=id==='player'?state.player:state.actors[id];if(opts.sourceActor&&(opts.effectPlane??opts.sourceActor.scenePlane??'material')!==(recipient?.scenePlane??'material')&&opts.crossPlane!==true)return resolveDamage(recipient,[],opts);
   const timeActions=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;timeActions?.breakTimeStop?.(state,id);
   const a=id==='player'?state.player:state.actors[id],t=state.creatureTurns;
   expireTomb(a,now);
@@ -661,6 +662,7 @@
  // One typed damage pipeline for encounter attacks, spells and explicit DM damage.
  function resolveDamage(target,packets,{critical=false,holyWater=false,sourceActor=null,random=Math.random,chooseEndurance,chooseLuck,tombOffer,familiarOffer,sourceIds=[],minimumHp=0,...properties}={}){
   if(!validCombatant(target)&&!sheet.valid(target)||!Array.isArray(packets)||packets.length>100||!packets.every(p=>damageTypes.includes(p.type)&&integer(p.amount,0,1000000)))throw Error('DND_DAMAGE_INVALID');
+  if(sourceActor&&(properties.effectPlane??sourceActor.scenePlane??'material')!==(target.scenePlane??'material')&&properties.crossPlane!==true)packets=[];
   const next=JSON.parse(JSON.stringify(target)),types=[],damageBreakdown=[];let damage=0,healing=0;
   for(const packet of packets){
    const event={type:packet.type,rolled:packet.amount,applied:0,healing:0,magical:properties.magical===true||packet.magical===true};
@@ -875,6 +877,7 @@
    !nonempty(intent.actor.id)||!nonempty(intent.target.id)||!validState(state)||
    !plain(world)||!plain(intent.dice))throw Error('DND_INTENT_INVALID');
   const actor=world.actor,target=world.target,dummy=intent.target.kind==='training_dummy';
+  if(!dummy&&(actor.scenePlane??'material')!==(target.scenePlane??'material'))throw Error('DND_TARGET_INVALID');
   if(effects?.statusFlag(actor,'cannotAttack')||effects?.charmedBy(actor,intent.target.kind==='player'?'player':intent.target.id))throw Error('DND_ACTION_UNAVAILABLE');
   if(isBonusWeaponAttack(intent.attackMode)&&intent.actor.kind!=='player')throw Error('DND_BONUS_ACTION_UNAVAILABLE');
   const profile=attackProfile(actor,{attackMode:intent.attackMode,state});if(profile.unavailable||profile.spellAttack&&intent.attackMode)throw Error('DND_ACTION_UNAVAILABLE');const ac=armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover);

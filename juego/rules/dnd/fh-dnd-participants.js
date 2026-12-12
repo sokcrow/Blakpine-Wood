@@ -14,7 +14,7 @@
  const distance=(a,b)=>point(a)&&point(b)&&a.floor===b.floor?Math.hypot(a.x-b.x,a.z-b.z)/.3048:Infinity;
  function participant(s,id){
   const a=Object.hasOwn(s.actors,id)?s.actors[id]:null,p=a?.mapParticipant;
-  return a&&p?.version===1&&point(p.position)&&Object.hasOwn(relations,p.relation)?a:null;
+  return a&&(a.scenePlane??'material')===(s.player.scenePlane??'material')&&p?.version===1&&point(p.position)&&Object.hasOwn(relations,p.relation)?a:null;
  }
  const ids=s=>Object.keys(s.actors).filter(id=>participant(s,id));
  function place(s,{id,species,relation,position},world,{summoning=false}={}){

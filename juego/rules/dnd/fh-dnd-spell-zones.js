@@ -29,7 +29,7 @@
   if(zones===undefined)return true;
   if(!Array.isArray(zones)||zones.length>32||new Set(zones.map(z=>z?.id)).size!==zones.length)return false;
   return zones.every(z=>{
-   if(!z||z.version!==1||!supported(z.spellId)||typeof z.id!=='string'||!z.id||z.id.length>160||typeof z.owner!=='string'||!z.owner||!Number.isSafeInteger(z.level)||z.level<D.spells[z.spellId].level||z.level>9||D.spells[z.spellId].level===0&&z.level!==0||!point(z.point)||!Number.isFinite(z.createdAt)||!Number.isFinite(z.expires)||z.expires<=z.createdAt||z.expires>maxExpiry(z)||D.spells[z.spellId].zone_permanent&&z.expires!==maxExpiry(z)||!Number.isFinite(z.nextPulse)||z.nextPulse<z.createdAt+.099999||z.nextPulse>z.expires+.100001||!['rounds','exploration'].includes(z.mode)||typeof z.turnSeen!=='string')return false;
+   if(!z||z.plane!==undefined&&(typeof z.plane!=='string'||!z.plane.trim()||z.plane.length>200)||z.version!==1||!supported(z.spellId)||typeof z.id!=='string'||!z.id||z.id.length>160||typeof z.owner!=='string'||!z.owner||!Number.isSafeInteger(z.level)||z.level<D.spells[z.spellId].level||z.level>9||D.spells[z.spellId].level===0&&z.level!==0||!point(z.point)||!Number.isFinite(z.createdAt)||!Number.isFinite(z.expires)||z.expires<=z.createdAt||z.expires>maxExpiry(z)||D.spells[z.spellId].zone_permanent&&z.expires!==maxExpiry(z)||!Number.isFinite(z.nextPulse)||z.nextPulse<z.createdAt+.099999||z.nextPulse>z.expires+.100001||!['rounds','exploration'].includes(z.mode)||typeof z.turnSeen!=='string')return false;
    if(D.spells[z.spellId].zone_phases?(!Number.isSafeInteger(z.phase)||z.phase<1||z.phase>D.spells[z.spellId].zone_phase_max):z.phase!==undefined)return false;
    if(z.castOrigin!==undefined&&!point(z.castOrigin))return false;
    const activation=D.spells[z.spellId].zone_activation_minutes;if(z.activatedAt!==undefined&&(!activation||!Number.isFinite(z.activatedAt)||z.activatedAt<z.createdAt||z.expires!==z.activatedAt+activation))return false;
@@ -78,25 +78,25 @@
   }
   expire(s,request.now);
   const positions=Object.fromEntries(ids(s).flatMap(id=>{const at=position(s,id,world);return point(at)?[[id,copy(at)]]:[];}));
-  const z={version:1,id:request.id,spellId:request.spellId,owner:request.actorId,level:request.slotLevel??D.spells[request.spellId].level,point:copy(spell.range==='Self'?castOrigin:request.spatial.point),...(point(castOrigin)?{castOrigin:copy(castOrigin)}:{}),area:copy(area),createdAt:request.now,expires,...(spell.zone_phases?{phase:1}:{}),...(spell.zone_exemptions?{exempt:excluded}:{}),...(spell.zone_damage_budget?{damageDealt:0}:{}),...(spell.zone_attack?{attackBonus:modifier+(a.proficiency??Math.ceil(a.level/4)+1)}:{}),...(profile.zone?{charges:profile.zone.charges,...(spell.zone_charges.addModifier?{chargeModifier:modifier}:{})}:{}),...(damageType?{damageType}:{}),...(spell.zone_repeat_failed===false?{failed:{}}:{}),...(spell.zone_path_damage?{pathRemainder:{}}:{}),nextPulse:request.now+.1,mode:s.creatureTurns?'rounds':'exploration',turnSeen:turnKey(s,request.now),positions,lastEntry:{},lastStart:{},...(D.spells[request.spellId].dc?{dc}:{}),...(s.lastTraitEvent?.id==='end-turn'&&s.traitActions?.length?{lastEndEvent:s.traitActions.at(-1)}:{})};
+  const z={version:1,plane:a.scenePlane??'material',id:request.id,spellId:request.spellId,owner:request.actorId,level:request.slotLevel??D.spells[request.spellId].level,point:copy(spell.range==='Self'?castOrigin:request.spatial.point),...(point(castOrigin)?{castOrigin:copy(castOrigin)}:{}),area:copy(area),createdAt:request.now,expires,...(spell.zone_phases?{phase:1}:{}),...(spell.zone_exemptions?{exempt:excluded}:{}),...(spell.zone_damage_budget?{damageDealt:0}:{}),...(spell.zone_attack?{attackBonus:modifier+(a.proficiency??Math.ceil(a.level/4)+1)}:{}),...(profile.zone?{charges:profile.zone.charges,...(spell.zone_charges.addModifier?{chargeModifier:modifier}:{})}:{}),...(damageType?{damageType}:{}),...(spell.zone_repeat_failed===false?{failed:{}}:{}),...(spell.zone_path_damage?{pathRemainder:{}}:{}),nextPulse:request.now+.1,mode:s.creatureTurns?'rounds':'exploration',turnSeen:turnKey(s,request.now),positions,lastEntry:{},lastStart:{},...(D.spells[request.spellId].dc?{dc}:{}),...(s.lastTraitEvent?.id==='end-turn'&&s.traitActions?.length?{lastEndEvent:s.traitActions.at(-1)}:{})};
   const next=[...(s.spellZones||[]),z];if(!valid(next))throw Error('DND_SPELL_ZONE');s.spellZones=next;
   const events=[];
   if(triggers(z.spellId).includes('creation'))for(const id of spell.zone_single_target?ids(s).filter(id=>!exempt(z,id)&&actor(s,id)?.hp&&inside(s,z,id,world)).sort((a,b)=>G.distance(world.point(position(s,a,world)),world.point(z.point))-G.distance(world.point(position(s,b,world)),world.point(z.point))).slice(0,1):ids(s))if(inside(s,z,id,world)){const e=strike(s,z,id,'creation',z.turnSeen,request.now,{random,...choices},world);if(e)events.push(e);}
   expire(s,request.now);return events;
  }
  function inside(s,z,id,world,at=position(s,id,world)){
-  return point(at)&&at.floor===z.point.floor&&volume(z).contains(world.point(at))&&world.canAffect(z.point,at)===true;
+  return (actor(s,id)?.scenePlane??'material')===(z.plane??'material')&&point(at)&&at.floor===z.point.floor&&volume(z).contains(world.point(at))&&world.canAffect(z.point,at)===true;
  }
  function strike(s,z,id,trigger,key,now,options,world,at=position(s,id,world)){
   const owner=actor(s,z.owner);if(D.spells[z.spellId].zone_activation_minutes&&z.activatedAt===undefined||!activeZone(s,z)||exempt(z,id)&&!D.spells[z.spellId].zone_trigger_burst||D.spells[z.spellId].zone_hostiles_only&&!hostileTo(s,z.owner,id))return null;
-  const a=actor(s,id),types=D.spells[z.spellId].zone_creature_types;if(!a||types&&!types.includes(creatureType(s,id))||D.spells[z.spellId].zone_hostiles_only&&a.hp<=0||a.creatureTraitState?.dead||!T.acceptsSpell(a,z.level))return null;
+  const a=actor(s,id),types=D.spells[z.spellId].zone_creature_types;if(!a||(a.scenePlane??'material')!==(z.plane??'material')||types&&!types.includes(creatureType(s,id))||D.spells[z.spellId].zone_hostiles_only&&a.hp<=0||a.creatureTraitState?.dead||!T.acceptsSpell(a,z.level))return null;
   if(!triggers(z.spellId).includes(trigger))return null;
   const once=D.spells[z.spellId].zone_once_per_turn,marks=trigger==='entry'||once?z.lastEntry:z.lastStart,keyed=once&&trigger==='end'?turnKey(s,now):trigger==='creation'||trigger==='end'?trigger+':'+key:key;if(own(marks,id)===keyed)return null;set(marks,id,keyed);
   const peers=(s.spellZones||[]).filter(other=>other.spellId===z.spellId&&activeZone(s,other)&&(!D.spells[other.spellId].zone_hostiles_only||hostileTo(s,other.owner,id))&&inside(s,other,id,world,at));
   const strongest=peers.reduce((best,item)=>!best||item.level>=best.level?item:best,null);
   if(strongest&&strongest!==z)return null;
   const spell=D.spells[z.spellId],profile=P.resolve(owner,z.spellId,{slotLevel:z.level}),rule={...(spell.zone_rules?.[trigger]||{}),...(phaseRule(spell,z.phase)||{})},B=combat(),E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
-  if(spellBlocked(s,{spellId:z.spellId,casterId:z.owner,sourcePoint:z.castOrigin,targetPoint:at,world,now,ignoreZoneId:z.id}))return null;
+  if(spellBlocked(s,{spellId:z.spellId,casterId:z.owner,sourcePoint:z.castOrigin,targetPoint:at,world,now,ignoreZoneId:z.id,plane:z.plane??'material'}))return null;
   if(spell.zone_healing){
    if(a.hp>=a.maxHp||a.deathSaves?.failures>=3||['construct','undead'].includes(a.creatureType)||!T.mayHeal(a))return null;
    const accepted=options.chooseZoneHeal?options.chooseZoneHeal({owner:z.owner,targetId:id,spellId:z.spellId,remaining:z.charges,hp:a.hp,maxHp:a.maxHp})===true:!hostileTo(s,z.owner,id);
@@ -119,21 +119,21 @@
   const phaseDamage=rule.damage?.map(p=>({...p,known:true,...P.parseDice(p.formula)}));
   const packets=(phaseDamage??profile.damage).filter(p=>hit&&(!rule.damageTypes||rule.damageTypes.includes(p.type))).map(part=>{if(!part.known)throw Error('DND_SPELL_ZONE_DAMAGE');const raw=P.rollDice(part,t=>B.rollDamage(t.count,t.sides,0,{random:options.random})+(attackRoll===20?t.count*t.sides:0));return {type:z.damageType??part.type,amount:ability?Math.floor(raw*T.saveDamage(a,{ability,halfOnSuccess:rule.half??spell.dc.dc_success==='half',success:saved,magical:true})):raw,rolledDice:true};});
   let damage=0,damageBreakdown=[];
-  if(packets.length){const result=B.resolveTurnDamage(s,id,packets,{sourceActor:owner,magical:true,spell:true,now,random:options.random,chooseTomb:options.chooseTomb,chooseFamiliarResistance:options.chooseFamiliarResistance,chooseLuck:id==='player'?options.chooseLuck:undefined,chooseEndurance:id==='player'?options.chooseEndurance:undefined});B.copyDamageResult(a,result);damage=result.damage;damageBreakdown=result.damageBreakdown;if(spell.zone_damage_budget)z.damageDealt+=damage;}
-  if((!saved||spell.zone_follow_owner)&&rule.status!==false&&activeZone(s,z)&&a.hp>0){const A=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;for(const effect of profile.effects.filter(e=>e.kind==='status')){if(a.warlockEffects?.[z.spellId]?.actionId===z.id)continue;if(A?.applyStatus(s,id,spell,effect,{owner:z.owner,actionId:z.id,level:z.level,now,dc:z.dc,duration:{...profile.duration,minutes:Math.min(profile.duration.minutes,z.expires-now)},random:options.random})){const c=owner?.spellcasting?.concentration;if(c?.actionId===z.id)c.targets=[...new Set([...(c.targets||[]),id])];}}}
-  if(!saved&&rule.timedStatus&&a.hp>0){const A=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;A?.applyStatus(s,id,spell,rule.timedStatus,{owner:z.owner,actionId:z.id,level:z.level,now,dc:z.dc,duration:{minutes:rule.timedStatus.durationMinutes,concentration:false},random:options.random});}
+  if(packets.length){const result=B.resolveTurnDamage(s,id,packets,{sourceActor:owner,effectPlane:z.plane??'material',magical:true,spell:true,now,random:options.random,chooseTomb:options.chooseTomb,chooseFamiliarResistance:options.chooseFamiliarResistance,chooseLuck:id==='player'?options.chooseLuck:undefined,chooseEndurance:id==='player'?options.chooseEndurance:undefined});B.copyDamageResult(a,result);damage=result.damage;damageBreakdown=result.damageBreakdown;if(spell.zone_damage_budget)z.damageDealt+=damage;}
+  if((!saved||spell.zone_follow_owner)&&rule.status!==false&&activeZone(s,z)&&a.hp>0){const A=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;for(const effect of profile.effects.filter(e=>e.kind==='status')){if(a.warlockEffects?.[z.spellId]?.actionId===z.id)continue;if(A?.applyStatus(s,id,spell,effect,{owner:z.owner,actionId:z.id,level:z.level,effectPlane:z.plane??'material',now,dc:z.dc,duration:{...profile.duration,minutes:Math.min(profile.duration.minutes,z.expires-now)},random:options.random})){const c=owner?.spellcasting?.concentration;if(c?.actionId===z.id)c.targets=[...new Set([...(c.targets||[]),id])];}}}
+  if(!saved&&rule.timedStatus&&a.hp>0){const A=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;A?.applyStatus(s,id,spell,rule.timedStatus,{owner:z.owner,actionId:z.id,level:z.level,effectPlane:z.plane??'material',now,dc:z.dc,duration:{minutes:rule.timedStatus.durationMinutes,concentration:false},random:options.random});}
   let move=null;if(!saved&&spell.zone_pull_ft&&a.hp>0&&id!=='player')move=E.push(s,id,z.point,spell.zone_pull_ft,world,{toward:true,stopWithinFt:2.5});
   if(!saved&&spell.zone_push_ft&&a.hp>0&&id!=='player'){const d=z.area.direction,origin={...at,x:at.x-d.x,z:at.z-d.z};move=E.push(s,id,origin,spell.zone_push_ft,world);}
   if(spell.zone_charges)z.charges--;
   return {zoneId:z.id,spellId:z.spellId,targetId:id,trigger,saved,damage,damageBreakdown,...(attackRoll!==null?{attackRoll,hit}:{}),...(move?{move}:{})};
  }
- function spellBlocked(s,{spellId,casterId,sourcePoint,targetPoint,world,now,ignoreZoneId}={}){
+ function spellBlocked(s,{spellId,casterId,sourcePoint,targetPoint,world,now,ignoreZoneId,plane=actor(s,casterId)?.scenePlane??'material'}={}){
   const spell=D.spells[spellId],from=sourcePoint??(world&&position(s,casterId,world));
   if(!spell||!world||!point(from)||!point(targetPoint))return false;
   const a=world.point(from),b=world.point(targetPoint);
   if(!G.point(a)||!G.point(b))return false;
   return (s.spellZones||[]).some(z=>{
-   const def=D.spells[z.spellId],rule=def?.zone_spell_ward;if(z.id===ignoreZoneId||!live(s,z,now))return false;
+   const def=D.spells[z.spellId],rule=def?.zone_spell_ward;if((z.plane??'material')!==plane||z.id===ignoreZoneId||!live(s,z,now))return false;
    const v=volume(z),insideA=from.floor===z.point.floor&&v.contains(a),insideB=targetPoint.floor===z.point.floor&&v.contains(b);
    if(def.zone_spell_ward_all&&(insideA||insideB))return true;
    if(def.zone_boundary_ward&&(insideA!==insideB||!insideA&&!insideB&&from.floor===z.point.floor&&targetPoint.floor===z.point.floor&&v.segmentInterval(a,b)))return true;
@@ -170,16 +170,16 @@
    return !!hit&&hit.hi-hit.lo>1e-9;
   });
  }
- function teleportChecks(s,id,from,to,world,now){
+ function teleportChecks(s,id,from,to,world,now,{fromPlane=actor(s,id)?.scenePlane??'material',toPlane=fromPlane}={}){
   if(!world||!point(from)||!point(to))return [];
-  return (s.spellZones||[]).flatMap(z=>{const rule=D.spells[z.spellId]?.zone_teleport_ward;if(!rule||!live(s,z,now)||rule.types&&!rule.types.includes(creatureType(s,id)))return [];const v=volume(z),a=from.floor===z.point.floor&&v.contains(world.point(from)),b=to.floor===z.point.floor&&v.contains(world.point(to));const affected=rule.direction==='enter'?b&&!a:rule.direction==='exit'?a&&!b:a||b;return affected?[{zoneId:z.id,save:rule.save,dc:z.dc}]:[];});
+  return (s.spellZones||[]).flatMap(z=>{const rule=D.spells[z.spellId]?.zone_teleport_ward;if(!rule||!live(s,z,now)||rule.types&&!rule.types.includes(creatureType(s,id)))return [];const v=volume(z),a=fromPlane===(z.plane??'material')&&from.floor===z.point.floor&&v.contains(world.point(from)),b=toPlane===(z.plane??'material')&&to.floor===z.point.floor&&v.contains(world.point(to));const affected=rule.direction==='enter'?b&&!a:rule.direction==='exit'?a&&!b:a||b;return affected?[{zoneId:z.id,save:rule.save,dc:z.dc}]:[];});
  }
  function divinationBlocked(s,id,world,now){
   const at=world&&(typeof id==='string'&&id.startsWith('prop:')?s.sceneMagic?.find(e=>e.id===id.slice(5))?.point:position(s,id,world));if(!point(at))return false;
   return (s.spellZones||[]).some(z=>D.spells[z.spellId]?.zone_divination_ward&&live(s,z,now)&&inside(s,z,id,world,at));
  }
  function magicalEffects(s,now){
-  return (s.spellZones||[]).filter(z=>live(s,z,now)&&!D.spells[z.spellId].zone_nonmagical&&!D.spells[z.spellId].zone_spell_ward_all).map(z=>({id:'zone:'+z.id,name:z.spellId,targetId:'zone:'+z.id,school:D.spells[z.spellId].school,level:z.level,owner:z.owner,actionId:z.id,point:copy(z.point),expires:z.expires,kind:'zone'}));
+  return (s.spellZones||[]).filter(z=>(z.plane??'material')===(s.player.scenePlane??'material')&&live(s,z,now)&&!D.spells[z.spellId].zone_nonmagical&&!D.spells[z.spellId].zone_spell_ward_all).map(z=>({id:'zone:'+z.id,name:z.spellId,targetId:'zone:'+z.id,school:D.spells[z.spellId].school,level:z.level,owner:z.owner,actionId:z.id,point:copy(z.point),expires:z.expires,kind:'zone'}));
  }
  function dispelZone(s,id){
   const z=(s.spellZones||[]).find(z=>z.id===id);if(!z||D.spells[z.spellId].zone_nonmagical||D.spells[z.spellId].zone_spell_ward_all)return false;
@@ -207,8 +207,8 @@
   });
  }
  const groundPoint=(z,p)=>({x:p.x,y:z.area.origin.y+(p.y||0)-(z.point.y||0),z:p.z});
- const terrainZones=(s,kind)=>(s.spellZones||[]).filter(z=>activeZone(s,z)&&(kind==='special'?(D.spells[z.spellId]?.zone_terrain_cost>1||D.spells[z.spellId]?.zone_directional_cost>1):phaseField(z,'rough',D.spells[z.spellId]?.zone_rough)===true));
- const materialTerrain=s=>{const latest=new Map();for(const e of s.sceneMagic||[]){const u=e.utilityEffect;if(u?.mode==='material'&&u.anchor&&e.expires==null&&Number.isFinite(u.changes?.terrainCost))latest.set(u.anchor,u.changes.terrainCost);}return [...latest].flatMap(([anchor,cost])=>{if(cost<=1)return [];const p=(s.sceneMagic||[]).find(e=>'prop:'+e.id===anchor);if(!point(p?.point)||!Number.isFinite(p.object?.sizeFt)||p.object.sizeFt<=0)return [];const size=p.object.sizeFt*.3048,area={shape:'cube',origin:{x:p.point.x,y:0,z:p.point.z-size/2},direction:{x:0,y:0,z:1},size,width:size,height:1};return [{cost,point:p.point,volume:G.create(area)}];});};
+ const terrainZones=(s,kind)=>(s.spellZones||[]).filter(z=>(z.plane??'material')===(s.player.scenePlane??'material')&&activeZone(s,z)&&(kind==='special'?(D.spells[z.spellId]?.zone_terrain_cost>1||D.spells[z.spellId]?.zone_directional_cost>1):phaseField(z,'rough',D.spells[z.spellId]?.zone_rough)===true));
+ const materialTerrain=s=>{const latest=new Map();for(const e of s.sceneMagic||[]){const u=e.utilityEffect;if(u?.mode==='material'&&u.anchor&&e.expires==null&&Number.isFinite(u.changes?.terrainCost))latest.set(u.anchor,u.changes.terrainCost);}return [...latest].flatMap(([anchor,cost])=>{if(cost<=1)return [];const p=(s.sceneMagic||[]).find(e=>'prop:'+e.id===anchor);if((p?.object?.plane??'material')!==(s.player.scenePlane??'material')||!point(p?.point)||!Number.isFinite(p.object?.sizeFt)||p.object.sizeFt<=0)return [];const size=p.object.sizeFt*.3048,area={shape:'cube',origin:{x:p.point.x,y:0,z:p.point.z-size/2},direction:{x:0,y:0,z:1},size,width:size,height:1};return [{cost,point:p.point,volume:G.create(area)}];});};
  const hasTerrain=s=>terrainZones(s,'rough').length>0||terrainZones(s,'special').length>0||materialTerrain(s).length>0;
  const rough=(s,p)=>point(p)&&terrainZones(s,'rough').some(z=>p.floor===z.point.floor&&volume(z).contains(groundPoint(z,p)));
  const terrainMultiplier=(s,p)=>point(p)?Math.max(1,rough(s,p)?2:1,...terrainZones(s,'special').filter(z=>D.spells[z.spellId].zone_terrain_cost&&p.floor===z.point.floor&&volume(z).contains(groundPoint(z,p))).map(z=>D.spells[z.spellId].zone_terrain_cost),...materialTerrain(s).filter(z=>z.point.floor===p.floor&&z.volume.contains({x:p.x,y:0,z:p.z})).map(z=>z.cost)):1;
@@ -222,7 +222,7 @@
  }
  function rangedObstruction(s,from,to,world,now){
   if(!point(from)||!point(to)||!world)return false;
-  return (s.spellZones||[]).some(z=>phaseField(z,'rangedObstruction',D.spells[z.spellId]?.zone_ranged_obstruction)&&activeZone(s,z)&&(!Number.isFinite(now)||z.createdAt<=now&&z.expires>now)&&from.floor===z.point.floor&&to.floor===z.point.floor&&pathFeet(z,from,to,world)>1e-7);
+  return (s.spellZones||[]).some(z=>(z.plane??'material')===(s.player.scenePlane??'material')&&phaseField(z,'rangedObstruction',D.spells[z.spellId]?.zone_ranged_obstruction)&&activeZone(s,z)&&(!Number.isFinite(now)||z.createdAt<=now&&z.expires>now)&&from.floor===z.point.floor&&to.floor===z.point.floor&&pathFeet(z,from,to,world)>1e-7);
  }
  function enter(s,z,id,key,now,options,world,at){
   const def=D.spells[z.spellId];if(!def.zone_trigger_burst||z.activatedAt!==undefined)return [strike(s,z,id,'entry',key,now,options,world,at)].filter(Boolean);
@@ -252,6 +252,7 @@
    for(const id of route?[route.id]:ids(s)){
     const at=route?.id===id?route.to:position(s,id,world),before=route?.id===id?route.from:own(z.positions,id);
     if(!point(at))continue;
+    if((actor(s,id)?.scenePlane??'material')!==(z.plane??'material'))continue;
     const isInside=inside(s,z,id,world,at),wasInside=before&&inside(s,z,id,world,before);
     if(!isInside&&actor(s,id)?.warlockEffects?.[z.spellId]?.actionId===z.id&&actor(s,id).warlockEffects[z.spellId].zoneBound){const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;E.removeStatus(actor(s,id),z.spellId);changed=true;}
     let crossed=isInside&&!wasInside,entryPoint=at;
@@ -261,7 +262,7 @@
     }
     const movedInside=def.zone_movement_trigger&&isInside&&wasInside&&point(before)&&G.distance(world.point(before),world.point(at))>1e-7;
     if(live&&(crossed||movedInside)&&(!shifted||route?.id===id&&id!==z.owner)&&(!D.spells[z.spellId].zone_continuous||isInside)){const entered=enter(s,z,id,key,now,options,world,entryPoint);if(entered.length||!s.spellZones?.includes(z)){events.push(...entered);changed=true;}if(!s.spellZones?.includes(z))break;}
-    if(live&&def.zone_path_damage&&route?.id===id&&route.kind!=='teleport'&&actor(s,id)?.hp>0&&point(before)&&before.floor===at.floor){const length=pathFeet(z,before,at,world);if(length>1e-8){const step=def.zone_path_damage.stepFt,total=(own(z.pathRemainder,id)||0)+length,n=Math.floor((total+1e-7)/step);set(z.pathRemainder,id,Math.max(0,total-n*step));changed=true;if(n>0){const a=actor(s,id),owner=actor(s,z.owner),B=combat(),profile=P.resolve(owner,z.spellId,{slotLevel:z.level}),packets=profile.damage.map(part=>({type:part.type,amount:P.rollDice(part,t=>B.rollDamage(t.count*n,t.sides,0,{random})),rolledDice:true})),result=B.resolveTurnDamage(s,id,packets,{sourceActor:owner,magical:true,spell:true,now,random,...choices});B.copyDamageResult(a,result);events.push({zoneId:z.id,spellId:z.spellId,targetId:id,trigger:'movement',damage:result.damage,damageBreakdown:result.damageBreakdown});}}}
+    if(live&&def.zone_path_damage&&route?.id===id&&route.kind!=='teleport'&&actor(s,id)?.hp>0&&point(before)&&before.floor===at.floor){const length=pathFeet(z,before,at,world);if(length>1e-8){const step=def.zone_path_damage.stepFt,total=(own(z.pathRemainder,id)||0)+length,n=Math.floor((total+1e-7)/step);set(z.pathRemainder,id,Math.max(0,total-n*step));changed=true;if(n>0){const a=actor(s,id),owner=actor(s,z.owner),B=combat(),profile=P.resolve(owner,z.spellId,{slotLevel:z.level}),packets=profile.damage.map(part=>({type:part.type,amount:P.rollDice(part,t=>B.rollDamage(t.count*n,t.sides,0,{random})),rolledDice:true})),result=B.resolveTurnDamage(s,id,packets,{sourceActor:owner,effectPlane:z.plane??'material',magical:true,spell:true,now,random,...choices});B.copyDamageResult(a,result);events.push({zoneId:z.id,spellId:z.spellId,targetId:id,trigger:'movement',damage:result.damage,damageBreakdown:result.damageBreakdown});}}}
     if(start&&!def.zone_owner_pulse&&s.creatureTurns.order[s.creatureTurns.at]===id&&isInside){const e=strike(s,z,id,'start',key,now,options,world);if(e){events.push(e);changed=true;}}
     if(!before||JSON.stringify(own(z.positions,id))!==JSON.stringify(at)){set(z.positions,id,copy(at));changed=true;}
    }
@@ -285,8 +286,8 @@
    const a=actor(s,id);if(!a||!a.hp)continue;
    const at=route?.id===id?route.to:position(s,id,world),bySpell=new Map();
    for(const [key,e] of Object.entries(a.warlockEffects||{})){const zone=(s.spellZones||[]).find(z=>z.id===e.actionId);if(zone&&D.spells[key]?.zone_follow_owner&&(!inside(s,zone,id,world,at)||exempt(zone,id))){const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;E.removeStatus(a,key);changed=true;}}
-   for(const z of s.spellZones||[]){const spell=D.spells[z.spellId];if(!spell.zone_continuous||exempt(z,id)||z.createdAt>now+1e-8||z.expires<=now||!inside(s,z,id,world,at)||spellBlocked(s,{spellId:z.spellId,casterId:z.owner,sourcePoint:z.castOrigin,targetPoint:at,world,now,ignoreZoneId:z.id}))continue;const previous=bySpell.get(z.spellId);if(!previous||z.level>=previous.level)bySpell.set(z.spellId,z);}
-   for(const [spellId,z] of bySpell){if(a.warlockEffects?.[spellId]?.actionId===z.id)continue;const A=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions,source=actor(s,z.owner),spell=D.spells[spellId],profile=P.resolve(source,spellId,{slotLevel:z.level});for(const effect of profile.effects.filter(e=>e.kind==='status'))if(A.applyStatus(s,id,spell,effect,{owner:z.owner,actionId:z.id,level:z.level,now,dc:z.dc,duration:{...profile.duration,minutes:Math.min(profile.duration.minutes,z.expires-now)},random})){const c=source?.spellcasting?.concentration;if(c?.actionId===z.id)c.targets=[...new Set([...(c.targets||[]),id])];changed=true;}}
+   for(const z of s.spellZones||[]){const spell=D.spells[z.spellId];if(!spell.zone_continuous||exempt(z,id)||z.createdAt>now+1e-8||z.expires<=now||!inside(s,z,id,world,at)||spellBlocked(s,{spellId:z.spellId,casterId:z.owner,sourcePoint:z.castOrigin,targetPoint:at,world,now,ignoreZoneId:z.id,plane:z.plane??'material'}))continue;const previous=bySpell.get(z.spellId);if(!previous||z.level>=previous.level)bySpell.set(z.spellId,z);}
+   for(const [spellId,z] of bySpell){if(a.warlockEffects?.[spellId]?.actionId===z.id)continue;const A=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions,source=actor(s,z.owner),spell=D.spells[spellId],profile=P.resolve(source,spellId,{slotLevel:z.level});for(const effect of profile.effects.filter(e=>e.kind==='status'))if(A.applyStatus(s,id,spell,effect,{owner:z.owner,actionId:z.id,level:z.level,effectPlane:z.plane??'material',now,dc:z.dc,duration:{...profile.duration,minutes:Math.min(profile.duration.minutes,z.expires-now)},random})){const c=source?.spellcasting?.concentration;if(c?.actionId===z.id)c.targets=[...new Set([...(c.targets||[]),id])];changed=true;}}
   }
   if(events.length)s.lastZoneEvents=events.slice(-100);
   return {changed,events};
@@ -309,12 +310,12 @@
   n.revision++;n.actionSequence=(n.actionSequence||0)+1;return n;
  }
  function traps(s,now){
-  return (s.spellZones||[]).filter(z=>D.spells[z.spellId]?.zone_trap&&activeZone(s,z)&&z.createdAt<=now&&z.expires>now).map(z=>({point:copy(z.point),danger:z.damageType??D.spells[z.spellId].zone_trap}));
+  return (s.spellZones||[]).filter(z=>(z.plane??'material')===(s.player.scenePlane??'material')&&D.spells[z.spellId]?.zone_trap&&activeZone(s,z)&&z.createdAt<=now&&z.expires>now).map(z=>({point:copy(z.point),danger:z.damageType??D.spells[z.spellId].zone_trap}));
  }
  function stop(state,owner='player'){
   const s=copy(state),a=actor(s,owner);if(!a?.spellcasting?.concentration)throw Error('DND_SPELL_CONCENTRATION');
   a.spellcasting.concentration=null;expire(s);s.revision++;return s;
  }
- const visuals=(s,now)=>(s.spellZones||[]).filter(z=>!Number.isFinite(now)||z.expires>now).map(z=>({id:z.id,spellId:z.spellId,point:z.point,area:z.area}));
+ const visuals=(s,now)=>(s.spellZones||[]).filter(z=>(z.plane??'material')===(s.player.scenePlane??'material')&&(!Number.isFinite(now)||z.expires>now)).map(z=>({id:z.id,spellId:z.spellId,point:z.point,area:z.area}));
  return Object.freeze({phaseRule,naturalNear,supported,valid,create,expire,sync,activate,movePlan,move,traps,spellBlocked,divinationBlocked,magicalEffects,dispelZone,movementFraction,teleportChecks,stop,visuals,rough,hasTerrain,terrainMultiplier,terrainExtra,rangedObstruction,pathFeet,obscures});
 });

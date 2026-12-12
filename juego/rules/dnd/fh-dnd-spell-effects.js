@@ -45,8 +45,10 @@
  function validSceneTasks(state){
   const rows=state?.sceneMagic??[];
   if(!Array.isArray(rows))return false;
-  const modes={fly:'journey','feather-fall':'journey','wind-walk':'journey',blink:'journey',etherealness:'journey','meld-into-stone':'journey',maze:'journey','reverse-gravity':'journey','time-stop':'journey','animal-messenger':'messenger','detect-thoughts':'thoughts',dream:'dream','encode-thoughts':'strand','modify-memory':'memory','find-the-path':'path','instant-summons':'summons','secret-chest':'chest',passwall:'passage','rope-trick':'pocket'},actors={player:state?.player,...state?.actors};
+  const modes={teleport:'transit','teleportation-circle':'transit','word-of-recall':'transit','transport-via-plants':'transit','tree-stride':'transit','arcane-gate':'transit',gate:'transit','plane-shift':'transit',demiplane:'transit','magnificent-mansion':'transit',fly:'journey','feather-fall':'journey','wind-walk':'journey',blink:'journey',etherealness:'journey','meld-into-stone':'journey',maze:'journey','reverse-gravity':'journey','time-stop':'journey','animal-messenger':'messenger','detect-thoughts':'thoughts',dream:'dream','encode-thoughts':'strand','modify-memory':'memory','find-the-path':'path','instant-summons':'summons','secret-chest':'chest',passwall:'passage','rope-trick':'pocket'},actors={player:state?.player,...state?.actors};
   const text=v=>typeof v==='string'&&v.length>0&&v.length<=2000,point=p=>p&&Number.isSafeInteger(p.floor)&&p.floor>=0&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&(p.y===undefined||Number.isFinite(p.y)),ids=v=>Array.isArray(v)&&v.length<=100&&new Set(v).size===v.length&&v.every(id=>typeof id==='string'&&Object.hasOwn(actors,id)&&actors[id]),num=v=>Number.isFinite(v)&&v>=0;
+  const plane=v=>typeof v==='string'&&v.trim().length>0&&v.length<=200;
+  if(state?.transitRooms!==undefined&&(!Array.isArray(state.transitRooms)||state.transitRooms.length>100||new Set(state.transitRooms.map(r=>r?.id)).size!==state.transitRooms.length||state.transitRooms.some(r=>!r||!plane(r.id)||!text(r.owner)||!text(r.name)||!point(r.point)||!['room','mansion'].includes(r.kind)||r.kind==='room'&&r.sizeFt!==30||r.kind==='mansion'&&(r.cubes!==50||r.cubeFt!==10||!Number.isSafeInteger(r.meals)||r.meals<0||r.meals>100||r.servants!==100))))return false;
   const taskRows=rows.filter(e=>e?.taskEffect);if(taskRows.length>100||new Set(taskRows.map(e=>e.id)).size!==taskRows.length)return false;
   for(const e of rows){
    const t=e?.taskEffect;if(!t)continue;
@@ -60,6 +62,15 @@
    if(t.mode==='strand'&&!text(t.description)||t.mode==='path'&&(!text(t.destination)||!point(t.destinationPoint)))return false;
    if(t.mode==='summons'&&typeof t.gemIntact!=='boolean'||t.mode==='chest'&&(typeof t.hidden!=='boolean'||!Number.isSafeInteger(t.daysChecked)||t.daysChecked<0||!num(t.contentsCubicFt)||t.contentsCubicFt>12))return false;
    if(t.mode==='passage'&&(!point(t.exitPoint)||!num(t.depthFt)||t.depthFt<=0||t.depthFt>20||!num(t.widthFt)||t.widthFt<=0||t.widthFt>5||!num(t.heightFt)||t.heightFt<=0||t.heightFt>8))return false;
+   if(t.mode==='transit'){
+    const kinds={teleport:'teleport','teleportation-circle':'circle','word-of-recall':'recall','transport-via-plants':'plants','tree-stride':'stride','arcane-gate':'arcane',gate:'gate','plane-shift':'shift',demiplane:'room','magnificent-mansion':'mansion'};
+    if(t.kind!==kinds[e.name]||!Array.isArray(t.points)||t.points.length<1||t.points.length>2||!t.points.every(point)||!Array.isArray(t.planes)||t.planes.length!==t.points.length||!t.planes.every(plane)||typeof t.open!=='boolean'||!ids(t.allowed))return false;
+    if(t.pending!==undefined&&t.pending!==true||t.pending&&(!Array.isArray(t.members)||t.members.length>9||new Set(t.members).size!==t.members.length||t.members.some(id=>!Object.hasOwn(actors,id)&&!rows.some(p=>'prop:'+p.id===id))||!point(t.destination)||!plane(t.destinationPlane)||e.expires!==null))return false;
+    if(!t.pending&&t.kind!=='stride'&&t.points.length!==2)return false;
+    if(t.anchors!==undefined&&(!Array.isArray(t.anchors)||t.anchors.length!==2||t.anchors.some(id=>!rows.some(p=>'prop:'+p.id===id))))return false;
+    if(t.room!==undefined&&(!plane(t.room)||!(state.transitRooms||[]).some(room=>room.id===t.room)))return false;
+    if(t.stepKey!==undefined&&typeof t.stepKey!=='string'&&typeof t.stepKey!=='number'||t.facing!==undefined&&(!Number.isInteger(t.facing)||t.facing<0||t.facing>3))return false;
+   }
    if(t.mode==='journey'){
     const kinds={fly:'flight','feather-fall':'fall','wind-walk':'cloud',blink:'blink',etherealness:'ethereal','meld-into-stone':'stone',maze:'maze','reverse-gravity':'gravity','time-stop':'time'};
     if(t.kind!==kinds[e.name]||!ids(t.members)||!ids(t.phased)||t.phased.some(id=>!t.members.includes(id)||actors[id].scenePocket!==e.id)||!t.altitudes||!t.origins||!t.forms||!t.changes)return false;
@@ -73,6 +84,7 @@
    if(t.mode==='pocket'&&(!ids(t.members)||t.members.length>8||typeof t.ropeUp!=='boolean'||t.members.some(id=>actors[id].scenePocket!==e.id)))return false;
   }
   for(const [id,a]of Object.entries(actors)){
+   if(a?.scenePlane!==undefined&&!plane(a.scenePlane)||a?.recallSanctuary!==undefined&&(!point(a.recallSanctuary?.point)||!plane(a.recallSanctuary?.plane))||a?.transitReturn!==undefined&&(!point(a.transitReturn?.point)||!plane(a.transitReturn?.plane)||typeof a.transitReturn?.ready!=='boolean'))return false;
    if(a?.safeDescent!==undefined&&(!num(a.safeDescent?.feet)||!num(a.safeDescent?.until)))return false;
    if(a?.reincarnation!==undefined&&(!a.reincarnation||!text(a.reincarnation.speciesId)||typeof a.reincarnation.subraceId!=='string'&&a.reincarnation.subraceId!==null||!a.reincarnation.race))return false;
    if(a?.scenePocket!==undefined&&!rows.some(e=>e.id===a.scenePocket&&(e.taskEffect?.mode==='pocket'&&e.taskEffect.members.includes(id)||e.taskEffect?.mode==='journey'&&e.taskEffect.phased.includes(id))))return false;
