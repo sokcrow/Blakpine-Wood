@@ -16,10 +16,10 @@
  const managed=p=>!!p?.attacks&&(p.features?.class?.subclassId==='kensei'||has(p,'dual-wielder')||has(p,'crossbow-expert')||style(p,'thrown-weapon-fighting')||style(p,'unarmed-fighting')||p.attacks.some(w=>isGamePowder(w)||w.id===conjuredPactId)||Array.isArray(p.hands));
  const shield=p=>p.features?.creation?.input?.shield===true;
  const thrownRange=Object.freeze({dagger:[20,60],handaxe:[20,60],lightHammer:[20,60],javelin:[30,120],spear:[20,60],trident:[20,60],dart:[20,60]});
- const throwRange=w=>w&&Object.hasOwn(thrownRange,w.id)?thrownRange[w.id]:null;
+ const throwRange=w=>w?.spellGenerated==='xge-hoja-sombria'?[20,60]:w&&Object.hasOwn(thrownRange,w.id)?thrownRange[w.id]:null;
  const crossbows=new Set(['lightCrossbow','handCrossbow','heavyCrossbow']);
  const weapon=(p,id)=>p.attacks?.find(w=>w.id===id);
- const item=(p,id)=>p.inventory?.items?.find(x=>x.id===id);
+ const item=(p,id)=>p.inventory?.items?.find(x=>x.id===id)||(weapon(p,id)?.spellGenerated?{id,quantity:p.warlockEffects?.[weapon(p,id).spellGenerated]?.dormant?0:1,sources:[]}:null);
  const requiresTwo=w=>w?.twoHanded===true||formId(w)==='lance'; // El montaje aún no está conectado al mapa.
  const handheld=w=>!!w&&w.id!=='unarmed'&&!w.natural&&!w.improvised&&!isGamePowder(w)&&!requiresTwo(w);
  const melee=w=>handheld(w)&&!w.ranged&&!w.longRangeFt&&w.rangeFt<=10;
@@ -92,6 +92,7 @@
   const p=s.player,h=held(p),i=h.indexOf(w.id),row=item(p,w.id);
   if(i<0||!row?.quantity||!throwRange(w))throw Error('DND_THROW_UNAVAILABLE');
   h[i]=null;p.hands=h;
+  if(w.spellGenerated){const e=p.warlockEffects?.[w.spellGenerated];if(e)e.dormant=true;if(p.activeAttackId===w.id)p.activeAttackId=e?.previousAttackId??p.attacks.find(x=>!x.spellGenerated)?.id;return;}
   if(row.quantity===1)p.inventory.items=p.inventory.items.filter(x=>x!==row);
   else row.quantity--;
   if(h.some(Boolean))p.activeAttackId=h.find(Boolean);
@@ -109,7 +110,7 @@
   n.revision++;return n;
  }
  function attackLimit(p,w){
-  if(p.warlockEffects?.slow)return 1;
+  if(p.warlockEffects?.slow||w?.spellAttack)return 1;
   const thr=p.features?.class?.choices?.invocations?.includes('thirsting-blade')||p.features?.feats?.some(f=>f.invocation==='thirsting-blade');
   const amount=Math.max(p.features?.class?.extraAttack??1,thr&&w?.id&&p.pactWeaponId===w.id?2:1);
   return Number.isInteger(amount)&&amount>=1&&amount<=4?amount:1;
@@ -127,7 +128,7 @@
   if(handheld(w)){const h=handOf(p,w.id);if(h!==-1)t.armsTriggers=[...(t.armsTriggers||[]),{id:w.id,hand:h}];}
  }
  function bonusWeapon(p,t,mode){
-  if(!managed(p))return null;
+  if(!managed(p)||weapon(p,p.activeAttackId)?.spellAttack)return null;
   const h=held(p),marks=t?.armsTriggers||[];
   if(mode==='hand-crossbow-bonus')return has(p,'crossbow-expert')&&marks.some(x=>handheld(weapon(p,x.id)))&&
    h.includes('handCrossbow')&&fireAllowed(p,weapon(p,'handCrossbow'))?weapon(p,'handCrossbow'):null;

@@ -38,8 +38,8 @@ test('el padre separa envío, confirmación, muerte y sincronización Legacy', (
   assert.ok(index.includes('backupRaw:previewSaveSession.readRaw()'));
   assert.ok(index.includes("e.data.type==='FOREST_MULTIMODE_SAVE'"));
   assert.ok(index.includes("e.data.type==='FOREST_MULTIMODE_DEATH'"));
-  assert.match(index, /e\.data\.type==='FOREST_GAMESTATE_SAVE'\)\{\s+if\(typeof lumenCartridgeMode[^\n]+\n\s+if\(previewSaveSession\)return;/);
-  assert.ok(index.includes("e.data.type==='FOREST_CHARACTER_DEATH'){\n   if(previewSaveSession)return;"));
+  assert.match(index, /e\.data\.type==='FOREST_GAMESTATE_SAVE'\)\{\s+if\(previewMoonPractice\)return;\s+if\(typeof lumenCartridgeMode[^\n]+\n\s+if\(previewSaveSession\)return;/);
+  assert.ok(index.includes("e.data.type==='FOREST_CHARACTER_DEATH'){\n   if(previewSaveSession||previewMoonPractice)return;"));
   assert.ok(index.includes('previewSaveSession?.close();previewSaveSession=null;'));
   assert.ok(index.includes("throw Error('SAVE_CONTEXT_CHANGED')"));
   assert.ok(index.includes('previewSaveSession.identity.mapId===preview3DCurrentMapId()'));

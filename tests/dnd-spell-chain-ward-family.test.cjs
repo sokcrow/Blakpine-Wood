@@ -1,0 +1,8 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const P=require('../juego/rules/dnd/fh-dnd-spell-profile.js'),W=require('../juego/rules/dnd/fh-dnd-spell-spatial.js'),E=require('../juego/rules/dnd/fh-dnd-spell-effects.js'),D=require('../juego/rules/dnd/fh-dnd-spell-scaling-data.js');
+const ids=["chain-lightning","grease","holy-aura","thorn-whip","infestation","xge-golpe-de-viento-acerado","death-ward","xge-indumentaria-de-viento","acid-arrow","xge-inmolacion"];
+test('diez perfiles declarativos',()=>{for(const id of ids){a.equal(D.spells[id].automaticResolution,true,id);a.ok(P.resolve({level:17},id).damage.every(d=>d.known));}});
+test('escalado de blancos y dados',()=>{a.equal(P.resolve({level:17},ids[0],{slotLevel:8}).targeting.max,6);a.equal(P.resolve({level:17},ids[8],{slotLevel:4}).damageTotal.max,24);a.equal(P.resolve({level:17},ids[4]).damageTotal.max,24);});
+test('cadena mide secundarios respecto al primer blanco',()=>{const pos=x=>({x:x*.3048,z:0,floor:0}),actor=x=>({level:17,creatureType:'humanoid',mapParticipant:{position:pos(x)}}),state={player:actor(0),actors:{a:actor(140),b:actor(165),c:actor(171),d:actor(115)}},world={point:p=>({x:p.x,y:0,z:p.z}),playerPosition:()=>pos(0),canSee:()=>true,canAffect:()=>true,cover:()=> 'none'},r={actorId:'player',spellId:ids[0],slotLevel:6,targets:['a','b','d']};a.equal(W.resolve(state,r,world).targets.length,3);a.throws(()=>W.resolve(state,{...r,targets:['a','c']},world));});
+test('protección de un uso',()=>{const ward={conditions:[],warlockEffects:{'death-ward':{preventDeath:true}}};a.ok(E.consumeStatusFlag(ward,'preventDeath'));a.equal(E.consumeStatusFlag(ward,'preventDeath'),false);});

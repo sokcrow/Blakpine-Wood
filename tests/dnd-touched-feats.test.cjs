@@ -14,7 +14,7 @@ function build(klass='wizard',level=8){
 function cast(s,spellId,origin,params={},opts={}){return M.cast(s,{id:'pc-'+s.revision,revision:s.revision,actorId:'player',spellId,origin,components,targetConfirmed:true,targets:['player'],now:10,...params},opts);}
 function place(s,id,relation,feet=5){return P.place(s,{species:'ogre',id,relation,position:{floor:0,x:feet*.3048,z:0}},{canOccupy:()=>true});}
 test('Toque feérico: uso gratis y espacio separados, alcance y descanso largo',()=>{
- const s=build();a.equal(s.player.features.feats.find(f=>f.id==='fey-touched').bonuses.wis,1);
+ const s=place(build(),'ogre','hostile');a.equal(s.player.features.feats.find(f=>f.id==='fey-touched').bonuses.wis,1);
  a.ok(G.options(s.player).some(x=>x.key===G.touchedKey));
  a.throws(()=>cast(s,'misty-step',fey,{innate:true}),/DND_SPELL_DESTINATION/);
  a.throws(()=>G.prepare(s,here,{...there,x:9.3},world,G.touchedKey),/30 ft/);
@@ -22,7 +22,7 @@ test('Toque feérico: uso gratis y espacio separados, alcance y descanso largo',
  const moved=G.prepare(s,here,there,world,G.touchedKey);
  a.equal(moved.player.features.capacityUses[G.touchedKey],1);
  s.player=moved.player;
- const second=cast(s,'command',fey,{innate:true,manual:true,outcomes:[{targetId:'player'}]},{dm:true});
+ const second=cast(s,'command',fey,{innate:true,manual:true,targets:['ogre'],outcomes:[{targetId:'ogre'}]},{dm:true});
  a.equal(second.player.features.capacityUses[fey+':command'],1);
  a.equal(second.player.features.capacityUses[G.touchedKey],1);
  const slotted=G.prepare(second,here,there,world,'class:slot:2');
@@ -37,7 +37,7 @@ test('Toque sombrío: Invisibilidad toca, concentra, mejora ataque y se termina 
  a.equal(n.player.features.capacityUses[shadow+':invisibility'],1);a.equal(n.player.spellcasting.concentration.expires,70);
  a.equal(B.invisible(n.player),true);a.equal(B.invisible(n.actors.ogre),false);
  const r=B.rollAttack(n.player,n.actors.ogre,{random:rand(0,.9),ability:'str',distanceFt:5});a.equal(r.roll,19);
- const x=cast(n,'command',fey,{innate:true,manual:true,outcomes:[{targetId:'player'}]},{dm:true});
+ const x=cast(n,'command',fey,{innate:true,manual:true,targets:['ogre'],outcomes:[{targetId:'ogre'}]},{dm:true});
  a.equal(B.invisible(x.player),false);a.equal(x.player.spellcasting.concentration,null);
 });
 test('Invisibilidad sube de nivel y termina por blanco, caída de concentración, o al cumplirse una hora',()=>{

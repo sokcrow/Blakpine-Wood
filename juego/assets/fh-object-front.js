@@ -21,7 +21,7 @@
  // Frente local +Y: la rotación del mapa es horaria en coordenadas de pantalla.
  const forward=angle=>{
   const rad=normalize(angle)*Math.PI/180;
-  return Object.freeze({x:-Math.sin(rad),y:Math.cos(rad)});
+  return Object.freeze({x:-Math.sin(rad)||0,y:Math.cos(rad)||0});
  };
  const hasFront=(item,existing)=>!!item&&(
   existing?.has?.(item.type)===true||visualTypes.includes(item.type)||

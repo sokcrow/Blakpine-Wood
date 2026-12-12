@@ -23,13 +23,13 @@ test('La ruta real de arranque aísla el almacenamiento del motor y conserva sin
  assert.doesNotThrow(()=>new vm.Script(isolated.slice(isolated.lastIndexOf('<script>')+8,isolated.lastIndexOf('</script>'))));
 });
 test('Mensajes de guardado del cartucho no escriben claves Legacy; el editor independiente conserva su guardado',()=>{
- function run(lumenCartridgeMode){let listener,writes=0,selected=0;const child={};
-  const context=vm.createContext({lumenCartridgeMode,preview3DActive:true,play3DFrame:{contentWindow:child},previewSaveSession:null,
+ function run(lumenCartridgeMode,previewMoonPractice=false,previewSaveSession=null){let listener,writes=0,selected=0;const child={};
+  const context=vm.createContext({lumenCartridgeMode,preview3DActive:true,previewMoonPractice,play3DFrame:{contentWindow:child},previewSaveSession,
    project:{},ForestShared:{gameSaveKey:()=> 'legacy-key'},window:{addEventListener:(_name,fn)=>listener=fn,
     FHCharacterCreation:{current:()=>({id:'character'}),selectMapSave:()=>{selected++;return 'save';}}},safeStorage:()=>writes++});
   vm.runInContext(extract("window.addEventListener('message',e=>{","// Fullscreen se solicita"),context);
   listener({source:child,data:{type:'FOREST_GAMESTATE_SAVE',key:'legacy-key',json:'save'}});
   return {writes,selected};
  }
- assert.deepEqual(run(true),{writes:0,selected:0});assert.deepEqual(run(false),{writes:1,selected:1});
+ assert.deepEqual(run(true),{writes:0,selected:0});assert.deepEqual(run(false),{writes:1,selected:1});assert.deepEqual(run(false,true),{writes:0,selected:0});assert.deepEqual(run(false,false,{}),{writes:0,selected:0});
 });

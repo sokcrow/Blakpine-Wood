@@ -7,29 +7,50 @@ function inputFor(id,variant='',bg='sailor',klass='fighter'){
  let race=A.options(id,variant),c=input.raceChoices;if(race.featSlots)input.featSelections=[{id:'tough',choices:{}}];
  if(id==='custom-lineage'){c.variableTrait='darkvision';input.featSelections=[{id:'tough',choices:{}}];}
  Object.assign(c,{size:race.sizeChoices?.[0]||'',bonusMode:'two-one',plusTwo:'str',plusOne:'dex',spellAbility:'wis',season:'autumn',trainingKind:race.tranceTraining?'weapon':'skill',trainingId:race.tranceTraining?'warhammer':''});
- race=A.options(id,variant,c);c.abilities=race.flexibleAbilities?[]:R.abilities.filter(id=>id!=='cha').slice(0,race.abilityChoices);
- c.languages=A.languages.filter(id=>!race.languages.includes(id)).slice(0,race.extraLanguages);c.tools=race.toolAllowed.filter(id=>!race.tools.includes(id)).slice(0,race.toolChoices);
- c.cantrip=race.cantripChoices?.[0]||(race.cantripChoice?'mage-hand':'');c.ancestry='red';
- const origin=A.resolve(A.deferred(input,{skills:true})),background=B.options(bg);
- const known=[...origin.languages];input.backgroundChoices.languages=[];
- for(let i=0;i<background.languageCount;i++){const language=background.requiresExoticLanguage&&i===0?['abyssal','celestial','draconic','deep-speech','infernal','undercommon','primordial','sylvan'].find(id=>!known.includes(id)):A.languages.find(id=>!known.includes(id));input.backgroundChoices.languages.push(language);known.push(language);}
- input.backgroundChoices.tools=background.toolSlots.map(group=>B.toolGroups[group].find(id=>!origin.tools.includes(id)));
- input.backgroundChoices.skills=(background.skillAllowed||[]).slice(0,background.skillChoices||0);input.backgroundChoices.spells={cantrips:['guidance','sacred-flame'],spell:'bless'};
+ race=A.options(id,variant,c);c.abilities=race.flexibleAbilities?[]:(race.abilityAllowed||R.abilities.filter(id=>id!=='cha')).slice(0,race.abilityChoices);
+ c.languages=(race.languageAllowed||A.languages).filter(id=>!race.languages.includes(id)).slice(0,race.extraLanguages);c.tools=race.toolAllowed.filter(id=>!race.tools.includes(id)).slice(0,race.toolChoices);
+ c.cantrip=race.cantripChoices?.[0]||(race.cantripChoice?'mage-hand':'');c.ancestry=Object.keys(A.ancestriesFor(race.breathVariant))[0];
+ if(race.weaponChoices)c.weapons=D.trainingWeapons.filter(id=>!['club','dagger','greatclub','handaxe','javelin','lightHammer','mace','quarterstaff','sickle','spear','lightCrossbow','dart','shortbow','sling'].includes(id)).slice(0,race.weaponChoices);
+ if(race.heritageChoice){c.heritage=race.heritageChoice==='high'?'cantrip':'speed';if(c.heritage==='cantrip')c.cantrip='mage-hand';}
+ if(race.adaptationChoices)c.adaptation='nimble-climber';
+ const origin=A.resolve(A.deferred(input,{skills:true})),raw=B.options(bg),choices=input.backgroundChoices;
+ if(raw.houseChoice)choices.house=Object.keys(B.houses)[0];
+ if(raw.trainingChoice)choices.trainingMode='tool';
+ if(raw.featOptions)choices.featSelection={id:raw.featOptions[0],choices:{}};
+ if(raw.coverChoice){choices.cover='azorius-functionary';const cover=B.options(choices.cover);choices.coverGear=(cover.gearChoices||[]).map(group=>group[0]);}
+ const background=B.configure(raw,choices),known=[...origin.languages];choices.languages=[];
+ for(let i=0;i<background.languageCount;i++){
+  const allowed=B.languageOptions(background,i,known,A.languages),language=background.requiresExoticLanguage&&i===0?allowed.find(id=>!known.includes(id)&&['abyssal','celestial','draconic','deep-speech','infernal','undercommon','primordial','sylvan'].includes(id)):allowed.find(id=>!known.includes(id));
+  choices.languages.push(language);known.push(language);
+ }
+ const knownTools=[...origin.tools,...require(P+'fh-dnd-progression.js').baseTools(input)];choices.tools=[];
+ for(let i=0;i<background.toolSlots.length;i++)choices.tools.push(B.toolOptions(background,i).find(id=>!knownTools.includes(id)&&!background.tools.includes(id)&&!choices.tools.includes(id)&&(!background.distinctToolGroups||!choices.tools.some(tool=>B.toolCategory(tool)===B.toolCategory(id)))));
+ choices.toolReplacements=[];
+ for(const duplicate of background.tools.filter(id=>knownTools.includes(id)))choices.toolReplacements.push(D.tools.find(id=>!knownTools.includes(id)&&!background.tools.includes(id)&&!choices.tools.includes(id)&&!choices.toolReplacements.includes(id)));
+ choices.gear=(background.gearChoices||[]).map(group=>group[0]);
+ choices.skills=(background.skillAllowed||[]).slice(0,background.skillChoices||0);choices.spells={cantrips:['guidance','sacred-flame'],spell:'bless'};
+ choices.featChoices={ability:'wis'};
+ if(background.featMode==='college')Object.assign(choices.featChoices,{cantrips:background.cantripChoices.slice(0,2),spell:Object.values(require(P+'fh-dnd-content-2014.js').spells).find(s=>s.level===1&&s.classes?.some(id=>background.spellClasses.includes(id))).id});
+ if(background.featMode==='moon')Object.assign(choices.featChoices,{moon:'lunitari',spells:B.moons.lunitari.slice(0,2),cantrip:'mage-hand'});
+ if(background.featMode==='plane')choices.featChoices.plane='good';
+ if(background.featMode==='rune')choices.featChoices.rune=B.runes[0];
+ if(background.featMode==='giant')choices.featChoices.giant='fire';
  const context=M.skillContext(input);input.skills=R.classes[klass].skills.filter(id=>!context.fixed.includes(id)).slice(0,R.classes[klass].skillCount);
- c.skills=R.skillIds.filter(id=>!context.fixed.includes(id)&&!input.skills.includes(id)).slice(0,race.skillChoices);
- input.raceSkillReplacements=R.skillIds.filter(id=>!context.fixed.includes(id)&&!input.skills.includes(id)&&!c.skills.includes(id)).slice(0,context.duplicates);
+ const allowedSkills=race.skillAllowed||R.skillIds,freeSkills=allowedSkills.filter(id=>!context.fixed.includes(id)&&!input.skills.includes(id));
+ c.skills=[...freeSkills,...allowedSkills.filter(id=>!freeSkills.includes(id))].slice(0,race.skillChoices);
+ input.raceSkillReplacements=R.skillIds.filter(id=>!context.fixed.includes(id)&&!input.skills.includes(id)&&!c.skills.includes(id)).slice(0,M.skillContext(input).duplicates);
  if(klass==='rogue')input.expertise=[...context.fixed,...input.skills,...c.skills].slice(0,2);
  if(bg==='wildspacer'&&race.featSlots)input.featSelections=[{id:'crusher',choices:{ability:'str'}}];
  const resolved=A.resolve(input),ctx={race:resolved,training:M.equipment(input).armor};input.equipmentChoices=K.defaults(klass,bg,ctx);const kit=K.resolve(input,M.background(input,{validate:true,race:resolved}),ctx);
  input.armorId=resolved.naturalArmor?.always?'none':K.ownedArmor(kit.inventory)[0]||'none';input.weaponId=resolved.naturalAttacks?.[0]?.id||K.ownedWeapons(kit.inventory)[0];input.shield=K.hasShield(kit.inventory)&&!M.weaponCatalog(resolved)[input.weaponId].twoHanded;
  input.defenseMode=resolved.naturalArmor&&(resolved.naturalArmor.always||input.armorId==='none')?'racial':input.armorId==='none'&&['barbarian','monk'].includes(klass)?klass:'armor';return input;
 }
-test('todos los orígenes × 17 trasfondos × 13 clases crean fichas y kits válidos sin mutaciones',()=>{
+test('todos los orígenes × todos los trasfondos × 13 clases crean fichas y kits válidos sin mutaciones',()=>{
  let count=0;const before=JSON.stringify(D);assert.equal(Object.keys(A.races).length,9);assert.equal(Object.keys(B.catalog).length,13);
  for(const [id,v]of leaves)for(const bg of Object.keys(B.all))for(const klass of Object.keys(R.classes)){
-  const input=inputFor(id,v,bg,klass),snapshot=JSON.stringify(input);let built;try{built=M.create(input,T);}catch(e){throw Error([id,v,bg,klass,e.message].join(' / '));}
+  let input,built;try{input=inputFor(id,v,bg,klass);}catch(e){throw Error([id,v,bg,klass,e.message].join(' / '));}const snapshot=JSON.stringify(input);try{built=M.create(input,T);}catch(e){throw Error([id,v,bg,klass,e.message].join(' / '));}
   assert.ok(S.valid(built.character));assert.equal(JSON.stringify(input),snapshot);assert.equal(built.character.features.race.source,A.options(id,v).source);count++;
- }assert.equal(JSON.stringify(D),before);assert.equal(count,leaves.length*17*13);
+ }assert.equal(JSON.stringify(D),before);assert.equal(count,leaves.length*Object.keys(B.all).length*Object.keys(R.classes).length);
 });
 test('tortle: CA 17 sin DES, escudo +2 y garras; autognomo sin armadura 13 + DES',()=>{
  const tortle=inputFor('tortle');let p=M.create(tortle,T).character;assert.equal(p.armorClass,19);assert.equal(p.attacks.find(a=>a.id==='tortle-claws').damageDie,4);
