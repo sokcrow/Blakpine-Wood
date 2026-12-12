@@ -14,7 +14,7 @@
  const distance=(a,b)=>point(a)&&point(b)&&a.floor===b.floor?Math.hypot(a.x-b.x,a.z-b.z)/.3048:Infinity;
  function participant(s,id){
   const a=Object.hasOwn(s.actors,id)?s.actors[id]:null,p=a?.mapParticipant;
-  return a&&(a.scenePlane??'material')===(s.player.scenePlane??'material')&&p?.version===1&&point(p.position)&&Object.hasOwn(relations,p.relation)?a:null;
+  return a&&!a.arcanaIsolated&&(a.scenePlane??'material')===(s.player.scenePlane??'material')&&p?.version===1&&point(p.position)&&Object.hasOwn(relations,p.relation)?a:null;
  }
  const ids=s=>Object.keys(s.actors).filter(id=>participant(s,id));
  function place(s,{id,species,relation,position},world,{summoning=false}={}){
@@ -58,7 +58,7 @@
    order.splice(z+1,0,controlled);
    if(initiative){const pc=initiative[z];initiative.splice(z+1,0,{id:controlled,roll:pc.roll,modifier:pc.modifier,alert:pc.alert,total:pc.total,mountInitiative:true});}
   }
-  for(const spiritId of [...order]){const spirit=basis.actors[spiritId]?.spellSpirit,owner=spirit?.owner;if(!spirit?.initiativeWithOwner||!order.includes(owner)||owner===spiritId)continue;order.splice(order.indexOf(spiritId),1);const at=order.indexOf(owner);order.splice(at+1,0,spiritId);if(initiative){const row=initiative.find(x=>x.id===owner);initiative.splice(initiative.findIndex(x=>x.id===spiritId),1);initiative.splice(at+1,0,{...row,id:spiritId});}}
+  for(const spiritId of [...order]){const spirit=basis.actors[spiritId]?.spellSpirit??(basis.actors[spiritId]?.simulacrum?{owner:basis.actors[spiritId].simulacrum.owner,initiativeWithOwner:true}:null),owner=spirit?.owner;if(!spirit?.initiativeWithOwner||!order.includes(owner)||owner===spiritId)continue;order.splice(order.indexOf(spiritId),1);const at=order.indexOf(owner);order.splice(at+1,0,spiritId);if(initiative){const row=initiative.find(x=>x.id===owner);initiative.splice(initiative.findIndex(x=>x.id===spiritId),1);initiative.splice(at+1,0,{...row,id:spiritId});}}
   const next=E.turn(basis,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order,fliesInRange,random});
   const protectedByAlert=surprise&&has(s.player,'alert')&&!s.player.conditions?.includes('unconscious');
   next.creatureTurns.startedAtRevision=s.revision;

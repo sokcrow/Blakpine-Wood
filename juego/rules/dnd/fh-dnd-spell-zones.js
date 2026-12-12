@@ -130,6 +130,7 @@
  function spellBlocked(s,{spellId,casterId,sourcePoint,targetPoint,world,now,ignoreZoneId,plane=actor(s,casterId)?.scenePlane??'material'}={}){
   const spell=D.spells[spellId],from=sourcePoint??(world&&position(s,casterId,world));
   if(!spell||!world||!point(from)||!point(targetPoint))return false;
+  const M=typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):globalThis.FHDndSpellActions;if(M?.prismBlocks?.(s,from,targetPoint,world,now,{spell:true}))return true;
   const a=world.point(from),b=world.point(targetPoint);
   if(!G.point(a)||!G.point(b))return false;
   return (s.spellZones||[]).some(z=>{

@@ -81,7 +81,7 @@
   if(!['short-rest','long-rest','initiative'].includes(kind))fail('DND_CAPACITY_INVALID');
   if(kind==='long-rest'&&character.nightmareRest)return copy(character);
   const next=copy(character),used={...(next.features?.capacityUses||{})};
-  for(const d of balances(character))if(kind==='long-rest'||kind==='short-rest'&&d.recovery!=='long-rest'||kind==='initiative'&&d.recovery==='initiative-or-rest')used[d.key]=0;
+  for(const d of balances(character))if(!(character.simulacrum&&d.key.startsWith('class:slot:'))&&(kind==='long-rest'||kind==='short-rest'&&d.recovery!=='long-rest'||kind==='initiative'&&d.recovery==='initiative-or-rest'))used[d.key]=0;
   next.features={...next.features,capacityUses:used};
   if(kind==='long-rest')delete next.invocationTargets;
   if(kind!=='initiative'){delete next.bladesong;delete next.agileParry;delete next.defensiveFlourish;delete next.arcaneDeflection;delete next.warlockShroud;delete next.fadeAway;delete next.phlegethos;delete next.bountifulLock;delete next.reactionUntil;}
