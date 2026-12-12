@@ -95,7 +95,7 @@ test('Adepto marcial e Iniciado en combate consumen sus dados independientes y r
 });
 test('Conjuros de reacción de clase respetan disparador, capacidad, turno y otras reacciones',()=>{
  const Magic=require(d+'fh-dnd-spell-actions'),s=make();s.player.spellcasting={slots:{1:2},spells:[{id:'shield',ability:'int',dc:12,attackBonus:4}]};
- const n=P.start(s,'start'),cast=(state,params)=>Magic.cast(state,{id:'shield-'+state.revision,revision:state.revision,actorId:'player',spellId:'shield',targets:['player'],targetConfirmed:true,slotLevel:1,manual:true,components:{verbal:true,somatic:true},outcomes:[{targetId:'player'}],...params},{dm:true});
+ const n=P.start(s,'start'),cast=(state,params)=>Magic.cast(state,{id:'shield-'+state.revision,revision:state.revision,actorId:'player',spellId:'shield',now:100,targets:['player'],targetConfirmed:true,slotLevel:1,manual:true,components:{verbal:true,somatic:true},outcomes:[{targetId:'player'}],...params},{dm:true});
  a.throws(()=>cast(n,{triggerConfirmed:false}),/DND_SPELL_UNAVAILABLE/);
  const hit=cast(n,{triggerConfirmed:true});
  a.deepEqual(hit.creatureTurns.reactionsUsed,['player']);a.equal(hit.player.features.capacityUses['class:slot:1'],1);

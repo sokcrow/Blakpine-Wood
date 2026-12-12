@@ -54,8 +54,20 @@
      hp:Math.min(character.maxHp,old.hp),temporaryHp:old.temporaryHp,
      deathSaves:copy(old.deathSaves),conditions:copy(old.conditions),
      exhaustion:old.exhaustion,...(old.healerTreated===true?{healerTreated:true}:{}),...(old.inspiredByLeader===true?{inspiredByLeader:true}:{}),...(old.webRestraint?{webRestraint:copy(old.webRestraint)}:{}),...(old.abolethDisease?{abolethDisease:copy(old.abolethDisease)}:{}),...(old.creatureEnvironment?{creatureEnvironment:copy(old.creatureEnvironment)}:{}),...(old.mucousCloud?{mucousCloud:copy(old.mucousCloud)}:{}),...(sameGrant&&old.inventory?{inventory:copy(old.inventory),...(character.attacks.some(a=>a.id===old.activeAttackId)?{activeAttackId:old.activeAttackId}:{})}:{})};
+    for(const key of ['wishLost','wishFatigue','pendingWish','jarBound','jarDormant','arcanaIsolated','arcanaSeal','imprisonmentImmunity','cloneRebirth','simulacrum','scenePocket','sceneTaskAt','nightmareRest','alteredMemories','safeDescent','reincarnation','scenePlane','ceremonyHistory','corpseWardUntil','alignmentRestored','alignment','recallSanctuary','transitReturn'])if(old[key]!==undefined)next.player[key]=copy(old[key]);
     if(sameGrant&&old.inventory&&Array.isArray(old.hands)&&old.hands.length===2)
      next.player.hands=old.hands.map(id=>typeof id==='string'&&character.attacks.some(a=>a.id===id)?id:null);
+    const catalog=typeof module==='object'&&module.exports?require('./fh-dnd-spell-scaling-data.js'):globalThis.FHDndContent2014;
+    for(const [id,e]of Object.entries(old.warlockEffects||{})){
+     const spell=catalog.spells[id];
+     if((id==='wish-stress'||spell?.arcana||spell?.aura||spell?.light||spell?.weapon_enchantment||spell?.control_spell||spell?.task||spell?.journey||id==='enlarge-reduce'||['friends','sanctuary','true-strike'].includes(id))&&typeof e.owner==='string'&&typeof e.actionId==='string'&&(Number.isFinite(e.expires)||['bestow-curse','wish'].includes(id)&&e.expires===null&&e.level===9&&e.concentrating===false)&&Number.isSafeInteger(e.level)&&e.level>=(spell?.level??9)&&e.level<=9&&(e.owner==='player'||Object.hasOwn(next.actors,e.owner)))
+      (next.player.warlockEffects||(next.player.warlockEffects={}))[id]=copy(e);
+    }
+    for(const w of old.attacks.filter(w=>w.spellGenerated))if(next.player.warlockEffects?.[w.spellGenerated]?.generatedAttackId===w.id&&!next.player.attacks.some(a=>a.id===w.id))next.player.attacks.push(copy(w));
+    if(next.player.warlockEffects?.['enlarge-reduce'])next.player.size=old.size;
+    if(old.attacks.some(w=>w.spellGenerated&&w.id===old.activeAttackId)&&next.player.attacks.some(w=>w.id===old.activeAttackId))next.player.activeAttackId=old.activeAttackId;
+    if(Array.isArray(old.hands)&&old.hands.some(id=>old.attacks.some(w=>w.spellGenerated&&w.id===id)))next.player.hands=old.hands.map(id=>next.player.attacks.some(w=>w.id===id)?id:null);
+    if(Array.isArray(old.spellEffects))next.player.spellEffects=copy(old.spellEffects);
     if(Number.isFinite(old.reactionUntil)&&old.reactionUntil>=0)next.player.reactionUntil=old.reactionUntil;
     for(const [key,feat] of [['fadeAway','fade-away'],['phlegethos','flames-phlegethos'],['bountifulLock','bountiful-luck']]){
     const effect=old[key];
@@ -124,7 +136,17 @@
     if(Number.isFinite(old.longstride?.expires))next.player.longstride={expires:old.longstride.expires};
     if(Array.isArray(old.ritualCopies)&&old.features?.feats?.find(f=>f.id==='ritual-caster')?.choices?.magicClass===
      character.features?.feats?.find(f=>f.id==='ritual-caster')?.choices?.magicClass)next.player.ritualCopies=old.ritualCopies.filter(id=>typeof id==='string').slice(0,100);
+    const zones=typeof module==='object'&&module.exports?require('./fh-dnd-spell-zones.js'):globalThis.FHDndSpellZones;
+    zones?.expire(next);
     combat.syncSpellVeil(next);
+    const altered=next.player.warlockEffects?.['alter-self'];if(altered?.form==='weapons')for(const w of old.attacks.filter(w=>w.altered&&w.id==='altered-natural-weapon'))if(!next.player.attacks.some(a=>a.id===w.id))next.player.attacks.push(copy(w));
+    if(altered&&old.activeAttackId==='altered-natural-weapon')next.player.activeAttackId=old.activeAttackId;
+    const form=next.player.warlockEffects?.polymorph;
+    if(old.reincarnation)for(const key of ['speciesId','subraceId','abilities','size','speedFt','resistances','conditionImmunities','languages','skillProficiencies','maxHp'])if(old[key]!==undefined)next.player[key]=copy(old[key]);
+    if(old.reincarnation&&old.features?.race){next.player.features.race=copy(old.features.race);next.player.hp=Math.min(old.hp,next.player.maxHp);if(old.spellcasting?.spells&&next.player.spellcasting)next.player.spellcasting.spells=next.player.spellcasting.spells.map(g=>{const previous=old.spellcasting.spells.find(p=>p.id===g.id);return previous?{...g,dc:previous.dc,attackBonus:previous.attackBonus}:g;});}
+    if(form?.original)for(const key of ['abilities','armorClass','maxHp','hp','speedFt','resistances','immunities','vulnerabilities','conditionImmunities','conditionalDefenses','actions','creatureType','bestiaryId','saveBonuses','attacks','activeAttackId','saveProficiencies','skillProficiencies','expertise'])if(Object.hasOwn(old,key))next.player[key]=copy(old[key]);
+    if(old.jarBound)for(const key of ['size','abilities','armorClass','maxHp','hp','speedFt','resistances','immunities','vulnerabilities','conditionImmunities','conditionalDefenses','actions','creatureType','bestiaryId','saveBonuses','attacks','activeAttackId','saveProficiencies','skillProficiencies','expertise'])if(Object.hasOwn(old,key))next.player[key]=copy(old[key]);
+    if(next.player.warlockEffects?.['wish-stress'])next.player.abilities.str=Math.min(3,next.player.abilities.str);
     if(!combat.validState(next))throw Error('DND_SAVE_INVALID');
    }
    return next;

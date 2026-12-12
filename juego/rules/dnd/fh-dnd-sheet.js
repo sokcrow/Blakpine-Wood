@@ -24,7 +24,7 @@
  const trainedTool=(sheet,id)=>Array.isArray(sheet?.tools)&&sheet.tools.includes(id);
  const profBonus=(sheet,kind,id)=>rules.proficiencyFor({level:sheet.level,mode:
   kind==='tool'&&trainedTool(sheet,id)?'trained':kind==='save'?(sheet.saveProficiencies.includes(id)?'trained':'none'):
-   kind==='skill'?(sheet.expertise.includes(id)?'expertise':sheet.skillProficiencies.includes(id)?'trained':sheet.features?.class?.jackOfAllTrades?'half':'none'):sheet.features?.class?.jackOfAllTrades?'half':'none'});
+   kind==='skill'?((sheet.expertise.includes(id)||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.skillExpertise(sheet,id))?'expertise':(sheet.skillProficiencies.includes(id)||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.skillProficiency(sheet,id))?'trained':sheet.features?.class?.jackOfAllTrades?'half':'none'):sheet.features?.class?.jackOfAllTrades?'half':'none'});
  function bonus(sheet,kind,id,{ability:toolAbility}={}){
   if(!valid(sheet))throw Error('DND_SHEET_INVALID');
   const ability=kind==='skill'?SKILLS[id]:kind==='tool'?toolAbility:id;
@@ -49,7 +49,7 @@
   return ['deception','performance'].includes(skill)&&actor?.features?.feats?.some(f=>f.id==='actor')===true;
  }
  const infernalPoisonSave=(actor,preventsPoisoned)=>preventsPoisoned===true&&actor?.features?.feats?.some(f=>f.id==='infernal-constitution')===true;
- function testFlags(actor,kind,id,{advantage=false,disadvantage=false,scene,preventsPoisoned=false,visualLight,ability}={}){
+ function testFlags(actor,kind,id,{advantage=false,disadvantage=false,scene,preventsPoisoned=false,visualLight,ability,fearSourceVisible=false,subjectId,visualDistanceFt}={}){
 
   const armor=rules.armor[actor?.features?.creation?.input?.armorId];
   const nimbleEscape=kind==='skill'&&scene==='escape-grapple'&&['athletics','acrobatics'].includes(id)&&
@@ -58,10 +58,10 @@
    !(armor.type==='medium'&&actor.features?.feats?.some(f=>f.id==='medium-armor-master'));
   const curse=actor.warlockEffects?.['bestow-curse'],hex=actor.warlockEffects?.hex,testedAbility=kind==='skill'?SKILLS[id]:kind==='tool'?ability:id;
   const flies=!!actor.cloakOfFlies&&actor.hp>0&&!actor.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
-  const intimidating=kind==='skill'&&id==='intimidation';
-  return {advantage:advantage===true||kind==='save'&&['str','con'].includes(id)&&!!actor.shellDefense||kind==='skill'&&id==='acrobatics'&&bladesongActive(actor)||flies&&intimidating||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
-   disadvantage:disadvantage===true||kind==='save'&&id==='dex'&&!!actor.shellDefense||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
-    ||visualLight==='dim'&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||kind!=='save'&&hex?.ability===testedAbility||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
+  const intimidating=kind==='skill'&&id==='intimidation',E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
+  return {advantage:E?.d20Edge(actor)||advantage===true||kind!=='save'&&testedAbility==='cha'&&typeof subjectId==='string'&&actor.spellcasting?.concentration?.spellId==='friends'&&actor.spellcasting.concentration.socialTarget===subjectId||E?.statusFlag(actor,'allD20Advantage')||kind!=='save'&&E?.checkAdvantage(actor,testedAbility)||kind==='save'&&(E?.saveAdvantage(actor,id)||preventsPoisoned&&E?.statusFlag(actor,'poisonSaveAdvantage'))||kind==='save'&&['str','con'].includes(id)&&!!actor.shellDefense||kind==='skill'&&id==='acrobatics'&&bladesongActive(actor)||flies&&intimidating||nimbleEscape||(kind==='save'&&infernalPoisonSave(actor,preventsPoisoned))||(kind==='save'&&id==='dex'&&dodgeActive(actor))||(scene==='impersonation'&&kind==='skill'&&canUseActor(actor,id)),
+   disadvantage:actor.resurrectionExhausted===true||disadvantage===true||kind==='skill'&&E?.skillDisadvantage(actor,id,subjectId)||kind==='save'&&E?.saveDisadvantage(actor,id)||kind!=='save'&&(E?.statusFlag(actor,'checkDisadvantage')||Object.values(actor.warlockEffects||{}).some(e=>e.checkDisadvantageAbilities?.includes(testedAbility)))||kind!=='save'&&fearSourceVisible&&E?.fearOwners(actor).length>0||kind==='save'&&id==='dex'&&!!actor.shellDefense||flies&&kind!=='save'&&testedAbility==='cha'&&!intimidating||curse?.mode==='ability'&&curse.ability===testedAbility||(kind==='skill'&&id==='perception'&&(visualLight==='light-obscure'
+    ||visualLight==='darkness'&&(!Number.isFinite(visualDistanceFt)||visualDistanceFt>(E?.darkvisionFt(actor)||0))||visualLight==='darkness'&&Number.isFinite(visualDistanceFt)&&visualDistanceFt<=(E?.darkvisionFt(actor)||0)&&!actor.features?.feats?.some(f=>f.id==='skulker')||visualLight==='dim'&&!(Number.isFinite(visualDistanceFt)&&visualDistanceFt<=(E?.darkvisionFt(actor)||0)&&(E?.darkvisionFt(actor)||0)>0)&&!actor.features?.feats?.some(f=>f.id==='skulker')))||noisyArmor||kind!=='save'&&hex?.ability===testedAbility||(kind!=='save'&&poisoned(actor))||(kind==='save'&&id==='dex'&&restrained(actor))};
  }
  function testD20(sheet,kind,id,{dc,random=Math.random,dice:physicalDice,...options}={}){
   if(!int(dc,1,100))throw Error('DND_DC_INVALID');
@@ -72,8 +72,11 @@
    if(!Array.isArray(physicalDice)||physicalDice.length!==count||!physicalDice.every(n=>int(n,1,20)))throw Error('DND_PHYSICAL_DICE_INVALID');
    resolved={roll:count===1?physicalDice[0]:advantage?Math.max(...physicalDice):Math.min(...physicalDice),dice:[...physicalDice]};
   }else resolved=rollD20({advantage,disadvantage,random});
-  const {roll,dice}=resolved;
-  const mod=bonus(sheet,kind,id,options),total=roll+mod;
+  const {dice}=resolved;
+  const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
+  const ability=kind==='skill'?SKILLS[id]:kind==='tool'?options.ability:id,roll=kind==='save'?resolved.roll:E?.checkFloor(sheet,ability,resolved.roll)??resolved.roll;
+  const mod=bonus(sheet,kind,id,options)+(E?.rollModifier(sheet,n=>1+Math.floor(random()*n),kind==='save'?'save':'check')||0),total=roll+mod;
+  E?.consumeD20Edge(sheet);
   // 20/1 naturales automáticos sólo en tiradas de ataque, no en pruebas ni salvaciones.
   return Object.freeze({kind,id,roll,dice,modifier:mod,total,dc,success:rules.d20Success({roll,modifier:mod,dc})});
  }
@@ -254,7 +257,8 @@
   if(actor.shellDefense&&actor.features?.race?.traits?.includes('tortle-shell'))total+=4;
   if(sub==='swords'&&actor.level>=3&&Number.isSafeInteger(actor.defensiveFlourish?.face)&&actor.defensiveFlourish.face>=1&&actor.defensiveFlourish.face<=12)total+=actor.defensiveFlourish.face;
   if(sub==='war-magic'&&actor.level>=10&&actor.spellcasting?.concentration&&capable)total+=2;
-  total+=(arms?.armorBonus(actor)||0)+(fx['shield-of-faith']?2:0)+(fx.haste?2:0)+(fx['warding-bond']?1:0)+(fx.shield?5:0)-(fx.slow?2:0);
+  const E=typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects;
+  total+=(E?.armorBonus(actor)||0)+(arms?.armorBonus(actor)||0)+(fx['shield-of-faith']?2:0)+(fx.haste?2:0)+(fx['warding-bond']?1:0)+(fx.shield?5:0)-(fx.slow?2:0);
   if(fx.barkskin)total=Math.max(16,total);
   return Math.max(1,total);
  };
@@ -279,13 +283,14 @@
    (sheet.features?.class?.choices?.invocations?.includes('improved-pact-weapon')||sheet.features?.feats?.some(f=>f.invocation==='improved-pact-weapon'))&&
    !weapon.magicBonus?1:0;
   const damageBonus=extra+improved+(offHand&&weapon.offHandModifier!==true&&!twoWeapon?Math.min(0,m):m)+(dueling&&!offHand?2:0);
-  return Object.freeze({id,weaponName:weapon.name,hitDie:20,ability,
+  const result={id,weaponName:weapon.name,hitDie:20,ability,
    magical:!!forge||weapon.magical===true||sheet.pactWeaponId===id&&sheet.features?.class?.choices?.pact==='blade',disadvantage:weapon.heavy===true&&(sheet.features?.race?.edition==='2014'?sheet.features.race.size==='small':sheet.abilities[weapon.ranged===true?'dex':'str']<13),
    attackBonus:Number.isFinite(weapon.formAttack)?weapon.formAttack:m+extra+improved+((arms?.isGamePowder(weapon)?sheet.features?.feats?.some(f=>f.id==='gunner'):weapon.proficient)?proficiency(sheet.level):0)+(styles.includes('archery')&&weapon.ranged===true&&!weapon.improvised?2:0),
    damageBonus:Number.isFinite(weapon.formDamage)?weapon.formDamage:damageBonus,damageCount:weapon.damageCount,damageDie,twoHanded:weapon.twoHanded===true||!!grip,
    range:damageRange({...weapon,damageDie,damageBonus}),
    offHand:!offHand&&weapon.light===true?attack(sheet,id,{offHand:true}):null,
-   damageType:weapon.damageType,ranged:rangedAttack(weapon),rangeFt:weapon.rangeFt,longRangeFt:weapon.longRangeFt||rangedLong[id]||null});
+   damageType:weapon.damageType,ranged:rangedAttack(weapon),rangeFt:weapon.rangeFt,longRangeFt:weapon.longRangeFt||rangedLong[id]||null};
+  const W=typeof module==='object'&&module.exports?require('./fh-dnd-weapon-spells.js'):globalThis.FHDndWeaponSpells;return Object.freeze(W?W.profile(sheet,result,weapon,{offHand,twoWeapon}):result);
  }
  function damageEntries(sheet){
   const entries=[];

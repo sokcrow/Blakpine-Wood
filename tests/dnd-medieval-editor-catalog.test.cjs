@@ -1,5 +1,5 @@
 'use strict';
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.resolve(__dirname,'..'),api=require('../juego/assets/fh-medieval-catalog.js');
 const catalog=JSON.parse(fs.readFileSync(path.join(root,'forest-horror/biblioteca/catalogo_muebles.json'),'utf8')).furniture;
 test('DnD muestra únicamente el pack medieval y mobiliario reutilizable explícito',()=>{
@@ -33,7 +33,11 @@ test('Portal transmite modo del contexto y no publica campañas DnD como Legacy'
  assert.match(app,/\['legacy','dnd'\]\.includes\(c\.ruleset\)/);
  assert.match(workspace,/api\.setRuleset\(context\.rulesetId\)/);
  assert.match(library,/api\.setRuleset\(this\.context\.rulesetId\)/);
- assert.match(html,/window\.FHEditorCatalog\.setRuleset\(rulesetId\)/);
+ const start=html.indexOf('  setRuleset(rulesetId){'),end=html.indexOf('  create:',start);
+ assert.ok(start>=0&&end>start);
+ const context=vm.createContext({lumenEditorRuleset:'legacy'}),setRuleset=vm.runInContext('({'+html.slice(start,end)+'}).setRuleset',context);
+ setRuleset('dnd');assert.equal(context.lumenEditorRuleset,'dnd');setRuleset('legacy');assert.equal(context.lumenEditorRuleset,'legacy');
+ assert.throws(()=>setRuleset('invalid'),/EDITOR_RULESET_INVALID/);assert.equal(context.lumenEditorRuleset,'legacy');
  assert.match(html,/lumenEditorRuleset==='dnd'/);
  assert.match(html,/fh-medieval-catalog\.js/);
 });

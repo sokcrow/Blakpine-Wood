@@ -79,8 +79,8 @@ function resolve(floorIndex,floor,rooms,roomAtGrid,cell){
 function setDynamicSource(id,source){
  if(typeof id!=='string'||!id||!source||!Number.isInteger(source.floor))return false;
  if(![source.x,source.z,source.radius].every(Number.isFinite)||source.radius<=0)return false;
- const brightRadius=clamp(finite(source.brightRadius,source.radius),.5,24);
- const dimRadius=clamp(finite(source.dimRadius,brightRadius*DIM_RADIUS_RATIO),brightRadius,34);
+ const brightRadius=clamp(finite(source.brightRadius,source.radius),source.kind==='spell'?0:.5,source.kind==='spell'?MAX_LIGHT_RADIUS_FT*.3048:24);
+ const dimRadius=clamp(finite(source.dimRadius,brightRadius*DIM_RADIUS_RATIO),brightRadius,source.kind==='spell'?MAX_LIGHT_RADIUS_FT*.3048*2:34);
  DYNAMIC_SOURCES.set(id,{floor:source.floor,x:source.x,z:source.z,
   radius:brightRadius,brightRadius,dimRadius,rotation:finite(source.rotation,0),
   angleDeg:clamp(finite(source.angleDeg,90),20,360),dynamic:true});

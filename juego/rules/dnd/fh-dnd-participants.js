@@ -14,11 +14,11 @@
  const distance=(a,b)=>point(a)&&point(b)&&a.floor===b.floor?Math.hypot(a.x-b.x,a.z-b.z)/.3048:Infinity;
  function participant(s,id){
   const a=Object.hasOwn(s.actors,id)?s.actors[id]:null,p=a?.mapParticipant;
-  return a&&p?.version===1&&point(p.position)&&Object.hasOwn(relations,p.relation)?a:null;
+  return a&&!a.jarDormant&&!a.arcanaIsolated&&(a.scenePlane??'material')===(s.player.scenePlane??'material')&&p?.version===1&&point(p.position)&&Object.hasOwn(relations,p.relation)?a:null;
  }
  const ids=s=>Object.keys(s.actors).filter(id=>participant(s,id));
- function place(s,{id,species,relation,position},world){
-  if(s.creatureTurns||!point(position)||!Object.hasOwn(relations,relation)||ids(s).length>=24||
+ function place(s,{id,species,relation,position},world,{summoning=false}={}){
+  if(s.creatureTurns&&!summoning||!point(position)||!Object.hasOwn(relations,relation)||(summoning?ids(s).filter(id=>participant(s,id).hp>0).length:ids(s).length)>=(summoning?64:24)||
    !world?.canOccupy(position)||ids(s).some(k=>{const a=participant(s,k);return a.hp>0&&distance(a.mapParticipant.position,position)<2.5;}))
    fail('DND_PARTICIPANT_PLACEMENT');
   const next=E.add(s,species,id);next.actors[id].mapParticipant={version:1,position:pos(position),relation,instanceId:id};
@@ -58,6 +58,7 @@
    order.splice(z+1,0,controlled);
    if(initiative){const pc=initiative[z];initiative.splice(z+1,0,{id:controlled,roll:pc.roll,modifier:pc.modifier,alert:pc.alert,total:pc.total,mountInitiative:true});}
   }
+  for(const spiritId of [...order]){const spirit=basis.actors[spiritId]?.spellSpirit??(basis.actors[spiritId]?.simulacrum?{owner:basis.actors[spiritId].simulacrum.owner,initiativeWithOwner:true}:null),owner=spirit?.owner;if(!spirit?.initiativeWithOwner||!order.includes(owner)||owner===spiritId)continue;order.splice(order.indexOf(spiritId),1);const at=order.indexOf(owner);order.splice(at+1,0,spiritId);if(initiative){const row=initiative.find(x=>x.id===owner);initiative.splice(initiative.findIndex(x=>x.id===spiritId),1);initiative.splice(at+1,0,{...row,id:spiritId});}}
   const next=E.turn(basis,{id,actorId:order[0],phase:'start',revision:s.revision},{externalClock:true,initialOrder:order,fliesInRange,random});
   const protectedByAlert=surprise&&has(s.player,'alert')&&!s.player.conditions?.includes('unconscious');
   next.creatureTurns.startedAtRevision=s.revision;
@@ -72,7 +73,7 @@
    const a=id==='player'?next.player:next.actors[id];
    if(Number.isFinite(a.reactionUntil)&&now+1e-8<a.reactionUntil)B.markReaction(next,id,now);
   }
-  if(surprise&&!protectedByAlert)next.creatureTurns.surprised=['player'];
+  if(surprise&&!protectedByAlert&&!(typeof module==='object'&&module.exports?require('./fh-dnd-spell-effects.js'):globalThis.FHDndSpellEffects)?.statusFlag(next.player,'cannotBeSurprised'))next.creatureTurns.surprised=['player'];
   if(protectedByAlert)next.creatureTurns.alertPreventedSurprise=true;
   return next;
  }
@@ -89,7 +90,7 @@
   return a&&(!canFight(s.player)||a.hp<=0||distance(playerPosition,a.mapParticipant.position)>5+1e-8)?drop(s):s;
  }
  function sizeOfPlayer(p){
-  return p.features?.race?.size||(p.speciesId==='halfling'||p.speciesId==='gnome'?'small':'medium');
+  return p.size||p.features?.race?.size||(p.speciesId==='halfling'||p.speciesId==='gnome'?'small':'medium');
  }
  function check(s,id,point,mode='grab'){
   const a=participant(s,id),t=s.creatureTurns;
@@ -102,7 +103,7 @@
    if(t.martialHitTarget!==id||!B.superiority(s.player,'grappling-strike').length||!B.bonusActionAvailable(s,'player'))return false;
   }else if(!E.ownActionAvailable(s,'player'))return false;
   if(mode==='pin')return has(s.player,'grappler')&&s.player.grappleLink?.targetId===id&&!a.pinnedByPlayer&&!a.conditionImmunities?.includes('restrained');
-  const size=String(D.monsters[a.bestiaryId]?.size||'medium').toLowerCase(),pSize=sizes.indexOf(sizeOfPlayer(s.player));
+  const size=String(a.size??D.monsters[a.bestiaryId]?.size??'medium').toLowerCase(),pSize=sizes.indexOf(sizeOfPlayer(s.player));
   return !held(s)&&pSize>=0&&sizes.indexOf(size)>=0&&sizes.indexOf(size)<=pSize+1;
  }
  function attempt(s,{targetId,position,mode='grab',freeHand,opponentSkill,fearSourceVisible=false,chooseLuck,allyFortune,chooseManeuver,random=Math.random}={}){
@@ -114,7 +115,7 @@
   let player=null,opponent=null;
   if(canFight(a)){
    const f=S.testFlags(p,'skill','athletics'),d=B.ownFortune(p,S.rollD20({...f,random}),{advantage:f.advantage,choose:chooseLuck,random,kind:'prueba'}),
-    raw=S.rollD20({random,disadvantage:S.poisoned(a)||!!a.dragonFear&&fearSourceVisible===true}),
+    raw=S.rollD20({...S.testFlags(a,'skill',opponentSkill,{fearSourceVisible}),random}),
     e=allyFortune?.(next,targetId,raw,false,'prueba de aliado')||raw;
    player={...d,total:d.roll+S.bonus(p,'skill','athletics')+(martial?.face||0)};
    const training=D.monsters[a.bestiaryId]?.proficiencies?.['skill-'+opponentSkill];
@@ -142,7 +143,7 @@
    !canSee(from,to)||s.creatureTurns&&!B.bonusActionAvailable(s,'player')||
    (brute?((charge?!B.chargerReady(p,s):!shield(p)||!s.creatureTurns?.playerAttacked)||!['knock','away'].includes(choice)||
     pushFt!==undefined&&!(charge&&B.chargeRun(s)&&pushFt===10||pushFt===5)||
-    !['athletics','acrobatics'].includes(skill)||sizes.indexOf(String(D.monsters[actor.bestiaryId]?.size).toLowerCase())>sizes.indexOf(sizeOfPlayer(p))+1):
+    !['athletics','acrobatics'].includes(skill)||sizes.indexOf(String((actor.size??D.monsters[actor.bestiaryId]?.size)).toLowerCase())>sizes.indexOf(sizeOfPlayer(p))+1):
     (!['int','wis','cha'].includes(k)||!['toward','away'].includes(choice))))fail('DND_SHOVE');
   const n=JSON.parse(JSON.stringify(s)),mover=n.actors[id],t=n.creatureTurns;
   let total=null,opposing=null,success=false;
@@ -152,7 +153,7 @@
    total=roll.roll+S.bonus(p,'skill','athletics');
    if(!canFight(actor))success=true;
    else{
-    const test=S.rollD20({disadvantage:S.poisoned(actor)||!!actor.dragonFear&&canSee(to,from),random});
+    const test=S.rollD20({...S.testFlags(actor,'skill',skill,{fearSourceVisible:canSee(to,from)}),random});
     opposing=test.roll+(D.monsters[actor.bestiaryId]?.proficiencies?.['skill-'+skill]??S.modifier(actor.abilities[S.SKILLS[skill]]));
     success=total>opposing;
    }
@@ -176,7 +177,7 @@
   return {state:n,total,opposing,success,moved,prone,pushed};
  }
  // Montura de partida, no criatura decorativa: la relación guarda el ID real de mapa.
- const creatureSize=a=>sizes.indexOf(String(D.monsters[a?.bestiaryId]?.size||'').toLowerCase());
+ const creatureSize=a=>sizes.indexOf(String(a?.size??D.monsters[a?.bestiaryId]?.size??'').toLowerCase());
  function riderMount(s){
   const link=s.player.mountedOn,a=link&&participant(s,link.id);
   return a?.hp&&['controlled','independent'].includes(link.mode)?{...link,actor:a}:null;
@@ -238,7 +239,7 @@
    action!==null&&(!t||mount.mode!=='controlled'||!['dash','disengage','dodge'].includes(action)||!E.ownActionAvailable(s,mount.id)))fail('DND_MOUNT_TRAVEL');
   const point=mount.actor.mapParticipant.position,feet=to?distance(point,to):0;
   if(!to&&!action||to&&(!Number.isFinite(feet)||feet<1e-7||canTraverse?.(point,to,mount.id)!==true)||
-   !Number.isFinite(roughCost)||roughCost<0||roughCost>feet)fail('DND_MOUNT_TRAVEL');
+   !Number.isFinite(roughCost)||roughCost<0||roughCost>3*feet+1e-8)fail('DND_MOUNT_TRAVEL');
   const limit=B.movementSpeed(mount.actor)*(action==='dash'||t?.mountDash?2:1);
   if((t?.practiceMovedFt||0)+feet+roughCost>limit+1e-8)fail('DND_MOUNT_TRAVEL');
   const n=JSON.parse(JSON.stringify(s)),turn=n.creatureTurns;
@@ -315,10 +316,10 @@
   ...(p.features?.feats||[]).filter(f=>f.id!=='telekinetic').map(f=>f.spells)].some(list=>list?.some(s=>s.id==='mage-hand'))?60:30;}
  function activeHand(s,from,now){
   const h=s.mageHand;
-  return h&&Number.isFinite(now)&&h.expires>now&&distance(from,h.position)<=handRange(s.player)+1e-8?h:null;
+  return h&&Number.isFinite(now)&&h.expires>now&&distance(from,h.position)<=(h.rangeFt??handRange(s.player))+1e-8?h:null;
  }
  function handAction(s,{mode,from,to,now,clear=()=>false}={}){
-  const range=handRange(s.player),h=activeHand(s,from,now);
+  const h=activeHand(s,from,now),range=mode==='cast'?handRange(s.player):h?.rangeFt??handRange(s.player);
   if(!B.validState(s)||!range||!Number.isFinite(now)||!canFight(s.player)||!['cast','move','use'].includes(mode)||
    s.creatureTurns&&!E.ownActionAvailable(s,'player')||mode!=='cast'&&!h||
    mode!=='use'&&(distance(from,to)>range+1e-8||!clear(mode==='cast'?from:h.position,to)||

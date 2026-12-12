@@ -18,7 +18,7 @@
   const p=state.player;
   if(!options(p).some(x=>x.key===resource))return 'No queda ese uso o espacio de Paso brumoso.';
   if(!point(from)||from.inactive||from.inElevator||from.sleeping||from.anchored||p.hp<=0||
-   p.conditions?.some(c=>['blinded','incapacitated','paralyzed','stunned','petrified','unconscious','silenced'].includes(c)))
+   p.conditions?.some(c=>['blinded','incapacitated','paralyzed','stunned','petrified','unconscious','silenced'].includes(c))||Object.values(p.warlockEffects||{}).some(e=>e.silenced||e.cannotCast))
    return 'No puedes lanzar Paso brumoso en esta situación.';
   if(state.creatureTurns&&!B.bonusActionAvailable(state,'player'))return 'No tienes una acción adicional disponible en tu turno.';
   if(!point(to)||to.floor!==from.floor)return 'Elige suelo del piso que estás jugando.';
