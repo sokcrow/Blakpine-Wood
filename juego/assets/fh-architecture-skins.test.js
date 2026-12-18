@@ -27,14 +27,15 @@ function sceneEnvironment({leafFarEdge=1.444}={}){
 }
 test('catálogo estructural: modelos previos preservados y Kit 03 sin puertas dobles',()=>{
  assert.equal(catalog.schema,'forest-horror-architecture-catalog-v1');
- assert.equal(catalog.architecture.length,12);
+ assert.equal(catalog.architecture.length,13);
  assert.deepEqual(catalog.architecture.slice(0,8).map(x=>x.type),['door','door','peephole_door','window','window','door','door','door']);
  assert.deepEqual(catalog.architecture.slice(8).map(x=>x.id),[
-  'puerta_electronica_reja','puerta_electronica_opaca','teclado_pin','lector_tarjeta']);
+  'puerta_electronica_reja','puerta_electronica_opaca','teclado_pin','lector_tarjeta','puerta_celda']);
  assert.ok(catalog.architecture.filter(x=>x.type==='door').every(x=>x.widthTiles===1));
  assert.ok(catalog.architecture.every(x=>x.glb.startsWith('modelos_glb/')));
  assert.ok(catalog.architecture.slice(8,10).every(x=>x.mounting==='single'));
- assert.ok(catalog.architecture.slice(10).every(x=>x.placement==='door_frame'));
+ assert.ok(catalog.architecture.slice(10,12).every(x=>x.placement==='door_frame'));
+ assert.equal(catalog.architecture[12].mounting,'single');
 });
 test('elige puertas sencillas y dobles con los mismos modelos de una hoja',()=>{
  const {api}=sceneEnvironment();
@@ -348,7 +349,7 @@ test('el hook valida anclas y preserva el comportamiento original del motor',()=
  assert.throws(()=>api.patchEngineDoc('incompatible'),/Motor 3D no compatible/);
 });
 test('editor carga el adaptador, permite escoger marco y conserva fallback 3D',()=>{
- assert.match(index,/fh-architecture-skins\.js\?v=20261112-door-facade-glb-1/);
+ assert.match(index,/fh-architecture-skins\.js\?v=20261218-celda/);
  assert.match(index,/windowPieces=it\.type==='window'/);
  assert.match(index,/FHArchitectureSkins\?\.splitWindow\(it,numId\)/);
  assert.match(index,/architectureSkin/);

@@ -162,3 +162,13 @@ test('poner candado en una puerta y verlo colgado de la argolla del modelo',asyn
  K.showPadlock(group,false);a.equal(kids.length,0);
  delete globalThis.FHAssets;
 });
+test('puerta de celda: modelo de barrotes, perfil de celda y argolla en las hojas de puerta',()=>{
+ a.equal(L.profileId({type:'door',variant:'glass',architectureSkin:'puerta_celda'}),'door-cell');
+ const cat=JSON.parse(fs.readFileSync('forest-horror/biblioteca/arquitectura/catalogo_arquitectura.json','utf8')).architecture.find(x=>x.id==='puerta_celda');
+ a.equal(cat.variant,'glass');a.equal(cat.visibility,'see_through');
+ const b=fs.readFileSync('forest-horror/biblioteca/arquitectura/modelos_glb/puerta_celda.glb'),l=b.readUInt32LE(12);
+ a.deepEqual(JSON.parse(b.toString('utf8',20,20+l)).nodes.map(n=>n.name).sort(),['HOJA_PIVOTE','MARCO_FIJO']);
+ const skins=fs.readFileSync('juego/assets/fh-architecture-skins.js','utf8');
+ a.ok(skins.includes("if(it.architectureSkin==='puerta_celda')return d.family==='single'&&d.transparent?'puerta_celda':null;"));
+ a.ok(skins.includes("mountHasp(leaves[0],d,it);"));
+});

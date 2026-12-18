@@ -17,7 +17,7 @@ function material(it){
  if(it?.type==='window')return it.windowMaterial||'glass';
  if(!DOORS.has(it?.type))return null;
  if(it.doorMaterial&&it.doorMaterial!=='inherit')return it.doorMaterial;
- if(it.architectureSkin==='puerta_electronica_reja')return 'grille';
+ if(it.architectureSkin==='puerta_electronica_reja'||it.architectureSkin==='puerta_celda')return 'grille';
  if(it.architectureSkin==='puerta_electronica_opaca')return 'metal';
  const v=it.variant;
  return v==='metal'||v==='garage'?'metal':v==='glass'||v==='storefront'?'glass':'wood';

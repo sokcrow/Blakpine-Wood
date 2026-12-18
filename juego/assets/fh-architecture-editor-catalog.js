@@ -4,7 +4,7 @@
  const T=window.FH_ARCHITECTURE_TEXT;
  const scriptUrl=new URL(document.currentScript?.src||'./juego/assets/fh-architecture-editor-catalog.js',document.baseURI);
  const base=new URL('../../forest-horror/biblioteca/arquitectura/',scriptUrl);
- const allowed=/^(puerta_madera|puerta_metal|puerta_mirilla|puerta_cristal_simple|puerta_cristal_antipanico|puerta_cristal_tintada|puerta_electronica_opaca|puerta_electronica_reja|teclado_pin|lector_tarjeta|ventana_clasica|ventana_dividida)$/;
+ const allowed=/^(puerta_madera|puerta_metal|puerta_mirilla|puerta_cristal_simple|puerta_cristal_antipanico|puerta_cristal_tintada|puerta_electronica_opaca|puerta_electronica_reja|puerta_celda|teclado_pin|lector_tarjeta|ventana_clasica|ventana_dividida)$/;
  const isElectronic=id=>id==='puerta_electronica_opaca'||id==='puerta_electronica_reja';
  let catalogPromise=null,models=[],openingTool='door',opener=null,lastDoorModel='puerta_madera';
  const active={door:'puerta_madera',peephole_door:'puerta_mirilla',window:'ventana_clasica'};

@@ -240,6 +240,29 @@
       ],
       "geometryRole": "visual-only",
       "pack": "arquitectura_03"
+    },
+    {
+      "id": "puerta_celda",
+      "name": "Puerta de celda",
+      "type": "door",
+      "variant": "glass",
+      "architectureSkin": "puerta_celda",
+      "widthTiles": 1,
+      "widthFt": 5,
+      "leafHeightFt": 7,
+      "frameHeightFt": 7.38,
+      "visibility": "see_through",
+      "glb": "modelos_glb/puerta_celda.glb",
+      "thumbnail": "miniaturas/puerta_celda.png",
+      "triangleCount": 324,
+      "nodes": [
+        "MARCO_FIJO",
+        "HOJA_PIVOTE"
+      ],
+      "geometryRole": "visual-only",
+      "mounting": "single",
+      "pack": "arquitectura_04_medieval",
+      "note": "Barrotes de hierro forjado; cerradura de caja y argolla para candado junto al canto libre."
     }
   ],
   "description": "Arquitectura 01+02: seis puertas sencillas y dos ventanas; para puertas dobles el motor instancia dos puertas individuales, la segunda a 180°. Hotfix de herrajes simétricos frente/dorso."
