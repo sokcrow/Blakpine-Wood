@@ -251,3 +251,20 @@ Hay dos modelos nuevos en el catálogo, en la categoría Mecanismos: **Placa de 
 - **Señales:** una señal puede desactivar una trampa u otra cosa. Cualquier objeto cuya interacción tenga una condición `flag` igual a esa señal reacciona a ella.
 - **Editor:** la sección «Mecanismo» del inspector tiene la lista de puertas del piso para marcar, la señal y la opción «atascada». Las líneas de **Vínculos DM** muestran qué controla cada placa o botón; ⚡? avisa si una placa apunta a algo que ya no existe. El jugador no ve nada de esto.
 - **Datos:** `item.mechanism = {kind:'plate'|'button', targets:[idsDePuerta], flag?}`, `item.stuck`, `door.mechanismMode = 'all'|'any'`.
+
+## 18. IA de criaturas D&D (GOAP)
+
+Este GOAP es **exclusivo de DnD** (`juego/rules/dnd/fh-dnd-goap.js`). No usa ni comparte la IA de las Sombras ni el GOAP de los NPC de Blakpine Wood, como exige la §8. Solo **decide**; cada paso se ejecuta con las mismas reglas que los botones del DM: movimiento con ataques de oportunidad, Centinela, tiradas de ataque, daño y reacciones.
+
+- **Quién lo usa:** en combate por rondas, con la casilla «Criaturas hostiles y aliadas con IA (GOAP)» activa (valor predeterminado), cada criatura hostil o aliada juega su turno sola y pasa al siguiente. Las neutrales siguen en manos del DM. El botón «Jugar el turno de la criatura con IA» fuerza un turno.
+- **Blanco:** las hostiles atacan al jugador y a las criaturas aliadas; las aliadas atacan a las hostiles. Elige blancos visibles del mismo piso. Una criatura con INT ≥ 8 prefiere rematar al más herido; una menos lista va al más cercano.
+- **Metas, por orden:**
+  1. **Atacar:** si llega este turno, se acerca y ataca. Un arquero dispara sin acercarse.
+  2. **Colocarse:** si no llega, avanza todo lo que puede.
+  3. **Protegerse:** si no puede moverse ni atacar, usa Esquivar.
+- **Moral:** con 25 % de PG o menos, huye si tiene INT ≥ 6 o está sola. Si está adyacente y le queda la acción, se destraba al huir. También huye si está Asustada. Una bestia con su manada sigue luchando.
+- **Aviso:** cada turno muestra qué hizo la criatura y por qué, por ejemplo: «Goblin: falla contra ti. · IA: Quiere herir a tu personaje: ataca.».
+- **Límites actuales:**
+  - El movimiento va en línea recta, a pasos de 5 ft, y se detiene ante un obstáculo; todavía no busca rutas alrededor de muros.
+  - Solo usa los ataques «simples» que el mapa ya reconoce. El mordisco del lobo, por ejemplo, aún no está disponible.
+  - No lanza conjuros ni usa rasgos especiales.

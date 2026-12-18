@@ -1092,7 +1092,7 @@
    const labels=globalThis.FH_DND_CONTENT_TEXT?.spellNames||{};
    notice(next.lastWarlockTurn.events.map(e=>(labels[e.spell]||e.spell)+': '+(e.ended?'termina':'continúa')+' ('+e.total+' contra CD '+e.dc+')').join(' · '),3000);
   }
-  commitCreature(next);if(advanceClock&&time&&next.creatureTurns.round>round){if(time.view().mode==='rounds')time.endRound();else time.action();save();updateHud();}return state;}
+  commitCreature(next);if(advanceClock&&time&&next.creatureTurns.round>round){if(time.view().mode==='rounds')time.endRound();else time.action();save();updateHud();}if(request.phase==='start')scheduleAiTurn();return state;}
   function updatePractice(){
    const actor=practiceActor(),pos=actor?.opportunityPractice.position,key=pos||null;
    if(key!==practiceMarker){practiceMap?.render(pos||null);practiceMarker=key;}
@@ -2114,15 +2114,7 @@
      }});
    }catch{return null;}
   }
-  function stepMapCreature(direction,disengage,result){
-   try{
-    const t=state.creatureTurns,id=t?.order[t.at],actor=mapActor(id),from=actor?.mapParticipant.position,origin=player(),revision=state.revision;
-    if(closed||!from||!practiceMap||origin.inactive||origin.sleeping||origin.inElevator||!liftAccess(id))throw Error();
-    const x=from.x-origin.x,z=from.z-origin.z,length=Math.hypot(x,z),
-     step=Math.min(1.524,Math.max(0,combat.movementSpeed(actor)-(t.practiceMovedFt||0))*.3048/(actor.conditions?.includes('prone')?2:1),
-      direction>0?Infinity:length-.77);
-    if(step<=1e-7||length<=1e-7)throw Error();
-    const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
+  function moveMapCreatureTo(id,to,disengage,origin=player(),from=mapActor(id)?.mapParticipant.position,revision=state.revision){
     const occupied=(b,a=b)=>mapPositionOccupied(id,b,a);
     const next=bestiary.moveCreature(state,{actorId:id,to,movement:'walk',disengage,revision,id:sessionId+':map-move:'+(++sequence)},{
      origin,canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),canSee:teleportWorld.canSee,
@@ -2137,10 +2129,96 @@
      participants.distance(origin,from)>reach+1e-8&&participants.distance(origin,move.position)<=reach+1e-8&&
      bestiary.canReact(state,'player')&&teleportWorld.canSee(origin,move.position)&&!combat.invisible(mapActor(id))&&combat.superiority(state.player,'brace').length)
      preparedManeuver('brace',id);
+   return move;
+  }
+  function stepMapCreature(direction,disengage,result){
+   try{
+    const t=state.creatureTurns,id=t?.order[t.at],actor=mapActor(id),from=actor?.mapParticipant.position,origin=player(),revision=state.revision;
+    if(closed||!from||!practiceMap||origin.inactive||origin.sleeping||origin.inElevator||!liftAccess(id))throw Error();
+    const x=from.x-origin.x,z=from.z-origin.z,length=Math.hypot(x,z),
+     step=Math.min(1.524,Math.max(0,combat.movementSpeed(actor)-(t.practiceMovedFt||0))*.3048/(actor.conditions?.includes('prone')?2:1),
+      direction>0?Infinity:length-.77);
+    if(step<=1e-7||length<=1e-7)throw Error();
+    const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
+    const move=moveMapCreatureTo(id,to,disengage,origin,from,revision);
     result.textContent=(disengage?'La criatura se destrabó. ':'')+'Criatura: '+move.hp+'/'+actor.maxHp+' PG.'+
      (move.attack?(move.attack.spellId?' Lanzador de guerra: ':' Reacción: ')+(move.attack.hit?'impacto, '+move.attack.damage+' PG.':'fallo.'):'')+
      (move.attack?.smite?' Castigo sobrenatural: '+move.attack.smite.damage+' PG de fuerza'+(move.attack.smite.prone?' y derribada.':'.'):'');
    }catch(e){result.textContent=e.message==='DND_DRAGON_FEAR_MOVE'?'Está Asustada y no puede acercarse a ti voluntariamente.':'La criatura no puede dar ese paso. Revisa el turno, la velocidad y los obstáculos.';}
+  }
+  // GOAP de criaturas D&D: decide con FHDndGoap y ejecuta con las mismas reglas que los botones del DM.
+  const AI_KEY='fh_dnd_creature_ai_v1';
+  let aiTimer=0,aiRunning=false,aiLast=null;
+  function aiEnabled(){try{return doc.defaultView?.localStorage?.getItem(AI_KEY)!=='0';}catch{return true;}}
+  function setAiEnabled(on){try{doc.defaultView?.localStorage?.setItem(AI_KEY,on?'1':'0');}catch{}if(on)scheduleAiTurn();updateHud();}
+  function aiControlled(id){const a=mapActor(id);return !!a&&a.hp>0&&['hostile','ally'].includes(a.mapParticipant?.relation);}
+  function aiSnapshot(id){
+   const actor=mapActor(id),t=state.creatureTurns,from=actor.mapParticipant.position,rel=actor.mapParticipant.relation;
+   const see=to=>{try{return teleportWorld.canSee(from,to)===true;}catch{return false;}};
+   const targets=[];
+   if(rel==='hostile'&&state.player.hp>0){const p=player();if(p&&!p.inactive&&!p.inElevator&&p.floor===from.floor)
+    targets.push({id:'player',hp:state.player.hp,maxHp:state.player.maxHp||state.player.hp,distanceFt:participants.distance(from,p),visible:see(p)&&!combat.invisible(state.player)});}
+   let allies=0;
+   for(const other of mapIds()){
+    if(other===id)continue;const a=mapActor(other);if(!a||a.hp<=0)continue;
+    const at=a.mapParticipant.position,r=a.mapParticipant.relation;if(at.floor!==from.floor)continue;
+    if(r===rel){allies++;continue;}
+    if(rel==='hostile'?r==='ally':r==='hostile')targets.push({id:other,hp:a.hp,maxHp:a.maxHp||a.hp,distanceFt:participants.distance(from,at),visible:see(at)&&!combat.invisible(a)});
+   }
+   const strikes=simpleMapStrikes(actor).map(x=>{let average=0;try{const r=bestiary.actionRange(actor,x.id);average=((r.min||0)+(r.max||0))/2;}catch{}return {id:x.id,reach:x.reach,ranged:!!x.ranged,average};});
+   return {self:{id,hp:actor.hp,maxHp:actor.maxHp||actor.hp,int:actor.abilities?.int??10,relation:rel,
+    speedLeftFt:Math.max(0,combat.movementSpeed(actor)-(t?.practiceMovedFt||0)),actionAvailable:bestiary.ownActionAvailable(state,id),
+    frightened:!!actor.conditions?.includes('frightened'),strikes},targets,allies};
+  }
+  function aiPoint(targetId){return targetId==='player'?player():mapActor(targetId)?.mapParticipant.position||null;}
+  function aiMove(id,targetId,stopAtFt,away){
+   let moved=false;if(!away)stopAtFt=Math.max(2.5,stopAtFt-.75);
+   for(let i=0;i<30;i++){
+    const t=state.creatureTurns,actor=mapActor(id),point=aiPoint(targetId);
+    if(!actor||actor.hp<=0||t?.order[t.at]!==id||!point)break;
+    const from=actor.mapParticipant.position,left=Math.max(0,combat.movementSpeed(actor)-(t.practiceMovedFt||0))/(actor.conditions?.includes('prone')?2:1);
+    const d=participants.distance(from,point);if(left<=1e-6||!away&&d<=stopAtFt+1e-6)break;
+    const to=globalThis.FHDndGoap.destination(from,point,{stopAtFt,budgetFt:Math.min(5,left),away});if(!to)break;
+    const adjacent=d<=5+1e-6,disengage=away&&adjacent&&bestiary.ownActionAvailable(state,id);
+    try{moveMapCreatureTo(id,to,disengage);moved=true;}catch{break;}
+   }
+   return moved;
+  }
+  function aiStrike(id,targetId,preferRanged){
+   const actor=mapActor(id);if(!actor||!bestiary.ownActionAvailable(state,id))return null;
+   const options=simpleMapStrikes(actor).map(x=>({...x,context:mapStrikeContext(id,targetId,x.id,false)})).filter(x=>x.context);
+   if(!options.length)return null;
+   options.sort((a,b)=>(preferRanged?(b.ranged?1:0)-(a.ranged?1:0):(a.ranged?1:0)-(b.ranged?1:0)));
+   try{return creatureAction({actorId:id,targetId,actionId:options[0].id,context:options[0].context}).lastEncounterAction;}catch{return null;}
+  }
+  function aiTurn(id=state.creatureTurns?.order[state.creatureTurns.at]){
+   if(closed||aiRunning||!state.creatureTurns?.active||state.creatureTurns.order[state.creatureTurns.at]!==id||!aiControlled(id)||!globalThis.FHDndGoap)return null;
+   aiRunning=true;const name=creatureLabel(mapActor(id)),lines=[];
+   try{
+    const decision=globalThis.FHDndGoap.decide(aiSnapshot(id));
+    for(const step of decision.steps){
+     if(!mapActor(id)||mapActor(id).hp<=0)break;
+     if(step.do==='approach'){if(aiMove(id,step.targetId,step.stopAtFt,false))lines.push('se acerca');}
+     else if(step.do==='retreat'){const from=step.fromId?aiPoint(step.fromId):null;if(from&&aiMove(id,step.fromId,0,true))lines.push('retrocede');}
+     else if(step.do==='strike'){
+      let hit=aiStrike(id,step.targetId,step.preferRanged);
+      if(!hit&&!lines.includes('se acerca')&&aiMove(id,step.targetId,5,false)){lines.push('se acerca');hit=aiStrike(id,step.targetId,false);}
+      if(hit)lines.push((hit.hit?'impacta ('+hit.damage+' PG)':'falla')+(step.targetId==='player'?' contra ti':''));
+     }
+     else if(step.do==='dodge'){try{commitCreature(bestiary.dodge(state,{actorId:id,id:sessionId+':ai-dodge:'+(++sequence),revision:state.revision},{random}));lines.push('esquiva');}catch{}}
+    }
+    aiLast={id,goal:decision.goal,reason:decision.reason,done:lines};
+    notice(name+': '+(lines.length?lines.join(', ')+'.':'espera.')+' · IA: '+decision.reason,2600);
+   }finally{aiRunning=false;}
+   if(!closed&&state.creatureTurns?.active&&state.creatureTurns.order[state.creatureTurns.at]===id)finishClockRound();
+   updateHud();
+   return aiLast;
+  }
+  function scheduleAiTurn(){
+   clearTimeout(aiTimer);
+   const t=state.creatureTurns,id=t?.active?t.order[t.at]:null;
+   if(closed||!id||id==='player'||!aiEnabled()||!aiControlled(id))return;
+   aiTimer=setTimeout(()=>{try{aiTurn(id);}catch(e){console.warn('[DnD GOAP]',e);}},900);
   }
   function advancePractice(){
    if(!practiceActor()||!state.creatureTurns?.active)return;
@@ -2168,7 +2246,7 @@
    const panel=hud?.mapEncounter;
    const next=participants.start(state,sessionId+':map-start:'+(++sequence),{rollInitiative,surprise:panel?.surprise.checked===true,expandedEnv:expandedEnvironment(),random,chooseLuck,allyFortune,chooseManeuver,fliesInRange,now:readMinute()});
    if(panel)panel.surprise.checked=false;
-   commitCreature(next);time.setMode('rounds');
+   commitCreature(next);time.setMode('rounds');scheduleAiTurn();
   }
   function clockControl(mode){
    if(closed)return;
@@ -3402,6 +3480,11 @@
     const stand=control('Levantar criatura derribada',()=>{try{commitCreature(participants.stand(state,state.creatureTurns.order[state.creatureTurns.at]));result.textContent='Se levantó usando la mitad de su velocidad.';}catch{result.textContent='No puede levantarse en este turno.';}});
     details.append(drop,stand,rearm,field('El DM confirma que mi personaje no detectó la emboscada',surprise),initiative,order,near,away,disengage,effects,field('Ataque de la criatura del turno',strikes),
      field('Blanco del ataque de criatura',strikeTargets),field('El DM confirma que mi personaje no ve a este atacante',unseen),strike,result);sidebar.append(details);
+    const aiToggle=make('input');aiToggle.type='checkbox';aiToggle.checked=aiEnabled();aiToggle.setAttribute('aria-label','Criaturas hostiles y aliadas con IA (GOAP)');
+    aiToggle.onchange=()=>setAiEnabled(aiToggle.checked);
+    const aiNow=control('Jugar el turno de la criatura con IA',()=>{const r=aiTurn();result.textContent=r?'IA: '+r.reason:'Ahora no es el turno de una criatura con IA.';});
+    const aiInfo=make('p','dnd-target-info','Con la IA activa, cada criatura hostil o aliada juega su turno sola: elige blanco, se acerca, ataca, esquiva o huye si está malherida. Las neutrales siguen en manos del DM.');
+    details.insertBefore(field('Criaturas hostiles y aliadas con IA (GOAP)',aiToggle),initiative);details.insertBefore(aiNow,initiative);details.insertBefore(aiInfo,initiative);
     const npcSpellPanel=make('details','dnd-map-spells'),npcSpells=make('select'),npcAffects=make('input'),npcMount=make('input');
     npcSpells.setAttribute('aria-label','Conjuro de la criatura del turno');npcAffects.type=npcMount.type='checkbox';
     npcAffects.setAttribute('aria-label','Resolver salvación de mi personaje contra este conjuro');
@@ -3667,6 +3750,7 @@
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
+   aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&
