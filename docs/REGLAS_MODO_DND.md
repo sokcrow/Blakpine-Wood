@@ -207,3 +207,10 @@ Las invariantes de inmovilidad/indestructibilidad del Dummy integradas en `main`
 - En Rondas cada tirada gasta la acción; usar una llave no.
 - El estado (abierto, cerrado, candados puestos y candados en el inventario) se guarda en la partida.
 - Código: `fh-dnd-locks.js` (reglas), `juego/assets/fh-lockables.js` (motor), `juego/assets/fh-lock-editor.js` (inspector), `lockCheck`/`chooseLock` en `fh-dnd-engine.js`. Pruebas: `tests/dnd-locks.test.cjs`.
+
+## 14. Editor de mapas: herramientas profesionales
+
+- **Puertas y ventanas con un clic:** con la herramienta Puerta, Puerta con mirilla, Ventana o Vano, pasa el cursor sobre un muro: aparece una vista fantasma de una casilla. Un clic la coloca centrada en esa casilla y el muro se divide solo. Si haces clic lejos de un muro, sigue funcionando el trazado por inicio y final.
+- **Inspector por secciones:** las propiedades se agrupan en secciones plegables (Modelo y aspecto, Posición y tamaño, Comportamiento, Cerradura, Avanzado). El editor recuerda qué secciones dejaste abiertas.
+- **Vista previa 3D:** al seleccionar un mueble con modelo, o una puerta con modelo de arquitectura, aparece una vista 3D giratoria. Arrástrala para girarla.
+- **Catálogo de muebles:** la búsqueda ignora los acentos y busca en nombre, categoría, etiquetas y descripción. Hay una categoría de Recientes y el número de modelos de cada categoría. Cada tarjeta muestra las medidas, y un 🔒 si el mueble admite cerradura y candado.
