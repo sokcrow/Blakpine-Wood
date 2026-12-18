@@ -3124,6 +3124,30 @@
     return result;
    }catch(error){notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
   }
+  // Puertas cerradas del mapa con CD: ganzúa (DES + herramientas de ladrón) o forzar (FUE, Atletismo).
+  function doorCheck(door,options={}){
+   const D=globalThis.FHDndDoors,need=D?.spec(door);
+   if(closed||!need||!sheet.valid(state.player))return false;
+   const gate=D.actionState(state),done=typeof options==='function'?options:options.done;
+   if(gate==='not-your-turn'||gate==='action-used'){notice(gate==='action-used'?D.TEXT.actionUsed:D.TEXT.notYourTurn,2200);return true;}
+   const attempt=method=>{
+    const m=D.METHODS[method];if(!m)return false;
+    let settled=false;
+    const finish=result=>{
+     if(settled||!result)return;settled=true;
+     if(gate==='action'&&D.actionState(state)==='action')commitCreature(D.spendAction(state));
+     const ok=result.success===true;
+     notice(ok?(method==='force'?D.TEXT.forced:D.TEXT.picked):(method==='force'?D.TEXT.failForce:D.TEXT.failPick),2800);
+     done?.(Object.freeze({ok,method,noise:D.noise(method,ok),roll:result.roll,total:result.total,dc:need[method]}));
+    };
+    const r=requestTest(m.kind,m.id,need[method],{ability:m.ability,knownDifficulty:false,onResult:finish});
+    if(r&&typeof r==='object')finish(r);
+    return r!==null;
+   };
+   if(options.method)return attempt(options.method);
+   if(!rollUI?.choose)return attempt('pick');
+   return rollUI.choose(Object.entries(D.METHODS).map(([id,m])=>({id,label:m.label+(id==='pick'&&!sheet.trainedTool(state.player,'thieves')?' · sin competencia':'')})),attempt,()=>notice(D.TEXT.cancelled,1600))===true;
+  }
   function requestTest(kind,id,dc=12,options={}){
    if(closed)return null;if(!rollUI){if(doc?.defaultView){notice(globalThis.FH_DND_TEXT?.rollUnavailable||'',1800);return null;}return rollTest(kind,id,dc,options);}
    try{
@@ -3633,6 +3657,7 @@
    addCreature:(monsterId,id)=>commitCreature(bestiary.add(state,monsterId,id)),
    observeCreature:(monsterId,notes)=>commitCreature(bestiary.recordObservation(state,monsterId,{notes})),rollSave:(id,dc,options)=>rollTest('save',id,dc,options),
    rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),
+   doorCheck,doorSpec:door=>globalThis.FHDndDoors?.spec(door)??null,
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
    close(){if(closed)return;closed=true;closeFeyPicker?.();participantMap?.clear?.();session.close();

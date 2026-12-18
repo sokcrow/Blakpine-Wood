@@ -166,3 +166,16 @@ Las invariantes de inmovilidad/indestructibilidad del Dummy integradas en `main`
 ## 11. Conjuros con reglas estándar (18-12-2026)
 
 **IMPLEMENTADA Y PROBADA.** Todos los conjuros del catálogo tienen una regla estándar de **daño, alcance, salvación y estado** (`juego/rules/dnd/fh-dnd-spell-rules.js`). La jugadora elige conjuro, espacio y blancos; el sistema tira ataques, salvaciones y daño, aplica resistencias y estados, y retira los estados al perder la concentración, al expirar o al superar la salvación repetida. Los conjuros de apoyo se registran solos y solo los de elección abierta (Polimorfar, Sugestión, Destierro…) siguen pidiendo al DM. Detalle, modos de resolución y simplificaciones: [`docs/dnd-spell-rules.md`](dnd-spell-rules.md).
+
+## 12. Modo Exploración: velocidad continua, terreno difícil y puertas con tirada (18-12-2026)
+
+**IMPLEMENTADA Y PROBADA.**
+
+- **Velocidad:** 30 ft de speed = 100 % de la velocidad continua en el mundo 3D. Más o menos speed escala ese 100 % (25 ft = 83 %, 15 ft = 50 %). Terreno difícil, trepar, nadar sin velocidad de nado y arrastrarse cuestan el doble; agarrado, restringido o agotamiento 5 detienen; agotamiento 2 reduce a la mitad. En Rondas el terreno se cobra de los pies del turno, no dos veces (`fh-dnd-movement-feats.js`, `explorationScale`).
+- **Puertas cerradas con tirada:** en el editor de mapas, cada puerta muestra dos campos opcionales: **CD abrir cerradura** (DES con herramientas de ladrón; suma competencia si la ficha la tiene) y **CD forzar** (FUE, Atletismo). Con una sola CD, vale para ambos métodos. Sin CD, la puerta sólo se abre con su llave, como antes.
+  - Si la jugadora no lleva la llave, al usar la puerta elige método y tira el D20. La CD no se le muestra.
+  - Éxito: la puerta queda abierta y sin cerrojo (se guarda en la partida). Fallo: puede reintentar.
+  - Forzar siempre hace ruido; fallar con la ganzúa hace un ruido leve. El aviso lo ven jugadora y DM en la misma pantalla.
+  - En combate por Rondas cada intento gasta la acción del turno; fuera de turno o sin acción no se tira.
+  - Los campos de CD sólo cuentan si la puerta tiene *Cerradura* marcada.
+  - Código: `juego/rules/dnd/fh-dnd-doors.js`, `doorCheck` en `fh-dnd-engine.js`, parche de `toggleDoor` en `juego/core/fh-multimode-save-hook.js`. Pruebas: `tests/dnd-doors.test.cjs`, `tests/dnd-exploration-speed.test.cjs`.
