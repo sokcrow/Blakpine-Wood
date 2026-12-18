@@ -2595,6 +2595,78 @@
       "lightKind": "magic_crystal",
       "fuelMinutes": null,
       "placement": "floor"
+    },
+    {
+      "id": "baul_viaje_medieval",
+      "name": "Baúl de viaje",
+      "category": "Almacenamiento",
+      "shortCode": "BV",
+      "widthFt": 2.6,
+      "depthFt": 1.7,
+      "heightFt": 1.9,
+      "description": "Baúl pequeño de tapa abombada, flejes de hierro y argolla para candado.",
+      "tags": [
+        "medieval",
+        "fantasia",
+        "cofre",
+        "aldea"
+      ],
+      "environment": "interior",
+      "blocksMovement": true,
+      "pack": "medieval_01",
+      "glb": "modelos_glb/baul_viaje_medieval.glb",
+      "thumbnail": "miniaturas/baul_viaje_medieval.png",
+      "ambientations": [
+        "medieval"
+      ]
+    },
+    {
+      "id": "comoda_cajones_medieval",
+      "name": "Cómoda de cajones",
+      "category": "Almacenamiento",
+      "shortCode": "CC",
+      "widthFt": 3.4,
+      "depthFt": 1.9,
+      "heightFt": 3.2,
+      "description": "Cómoda de tres cajones; el superior tiene cerradura.",
+      "tags": [
+        "medieval",
+        "fantasia",
+        "aldea",
+        "dormitorio"
+      ],
+      "environment": "interior",
+      "blocksMovement": true,
+      "pack": "medieval_01",
+      "glb": "modelos_glb/comoda_cajones_medieval.glb",
+      "thumbnail": "miniaturas/comoda_cajones_medieval.png",
+      "ambientations": [
+        "medieval"
+      ]
+    },
+    {
+      "id": "candado_hierro_medieval",
+      "name": "Candado de hierro",
+      "category": "Accesorios",
+      "shortCode": "CH",
+      "widthFt": 0.45,
+      "depthFt": 0.25,
+      "heightFt": 0.6,
+      "description": "Candado de hierro con grillete. Se coloca en una argolla.",
+      "tags": [
+        "medieval",
+        "fantasia",
+        "cerradura",
+        "aldea"
+      ],
+      "environment": "interior",
+      "blocksMovement": false,
+      "pack": "medieval_01",
+      "glb": "modelos_glb/candado_hierro_medieval.glb",
+      "thumbnail": "miniaturas/candado_hierro_medieval.png",
+      "ambientations": [
+        "medieval"
+      ]
     }
   ]
 }

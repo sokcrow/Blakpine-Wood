@@ -4,7 +4,7 @@ const root=path.resolve(__dirname,'..'),api=require('../juego/assets/fh-medieval
 const catalog=JSON.parse(fs.readFileSync(path.join(root,'forest-horror/biblioteca/catalogo_muebles.json'),'utf8')).furniture;
 test('DnD muestra únicamente el pack medieval y mobiliario reutilizable explícito',()=>{
  const actual=api.entries(catalog,'dnd');
- const required=['barril_madera_medieval','tonel_bodega_medieval','banco_largo_medieval','arcon_reforzado_medieval','cama_paja_medieval','estanteria_madera_medieval','mesa_taberna_medieval','armario_rustico_medieval','silla_madera','mesa_pequena','mesa_cocina_rectangular','cama_individual','estante_bajo'];
+ const required=['barril_madera_medieval','tonel_bodega_medieval','banco_largo_medieval','arcon_reforzado_medieval','cama_paja_medieval','estanteria_madera_medieval','mesa_taberna_medieval','armario_rustico_medieval','baul_viaje_medieval','comoda_cajones_medieval','candado_hierro_medieval','silla_madera','mesa_pequena','mesa_cocina_rectangular','cama_individual','estante_bajo'];
  assert.equal(actual.length,required.length);
  for(const id of required)assert.ok(actual.some(x=>x.id===id),'Falta '+id);
  for(const id of ['refrigerador','televisor_crt','monitor_crt','microondas','inodoro_clasico','silla_oficina','escritorio_pc'])assert.ok(!actual.some(x=>x.id===id),'Se filtró mal '+id);

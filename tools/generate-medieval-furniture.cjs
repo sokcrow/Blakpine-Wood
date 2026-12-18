@@ -8,7 +8,10 @@ const buildMedievalPack=function buildMedievalPack(){
  ["cama_paja_medieval","Cama de paja","Descanso","CP",3.4,6.4,1.8,"Armazón de madera, paja, manta y almohada.",["aldea","descanso"]],
  ["estanteria_madera_medieval","Estantería de madera","Almacenamiento","EM",4.5,1.65,6.1,"Estantería abierta de cuatro niveles.",["almacen","bodega"]],
  ["mesa_taberna_medieval","Mesa de taberna","Superficies","MT",6.2,3,2.8,"Mesa comunal de tablones con caballetes.",["taberna","comedor"]],
- ["armario_rustico_medieval","Armario rústico","Almacenamiento","AM",4.2,2.3,6.3,"Armario de puertas reforzadas y bisagras de hierro.",["aldea","almacen"]]
+ ["armario_rustico_medieval","Armario rústico","Almacenamiento","AM",4.2,2.3,6.3,"Armario de puertas reforzadas y bisagras de hierro.",["aldea","almacen"]],
+ ["baul_viaje_medieval","Baúl de viaje","Almacenamiento","BV",2.6,1.7,1.9,"Baúl pequeño de tapa abombada, flejes de hierro y argolla para candado.",["cofre","aldea"]],
+ ["comoda_cajones_medieval","Cómoda de cajones","Almacenamiento","CC",3.4,1.9,3.2,"Cómoda de tres cajones; el superior tiene cerradura.",["aldea","dormitorio"]],
+ ["candado_hierro_medieval","Candado de hierro","Accesorios","CH",.45,.25,.6,"Candado de hierro con grillete. Se coloca en una argolla.",["cerradura","aldea"]]
  ].map(([id,name,category,shortCode,widthFt,depthFt,heightFt,description,extra])=>({id,name,category,shortCode,widthFt,depthFt,heightFt,description,tags:["medieval","fantasia",...extra],environment:"interior",blocksMovement:true,pack:"medieval_01",glb:"modelos_glb/"+id+".glb",thumbnail:"miniaturas/"+id+".png",...(id==="mesa_taberna_medieval"?{supportSurfaces:[{id:"top",xFt:0,zFt:0,widthFt:5.9,depthFt:2.75,heightFt:2.8}]}:{})}));
  const pal=[[104,68,45],[69,48,34],[141,99,59],[165,123,75],[61,62,60],[187,150,68],[158,150,124],[111,94,72],[119,74,49],[106,77,43],[126,121,104],[57,40,29],[155,125,81],[108,57,49],[83,91,74],[40,44,46]];
  const enc=s=>{const out=[];for(const c of s){let n=c.codePointAt(0);if(n<128)out.push(n);else if(n<2048)out.push(192|(n>>6),128|(n&63));else if(n<65536)out.push(224|(n>>12),128|((n>>6)&63),128|(n&63));else out.push(240|(n>>18),128|((n>>12)&63),128|((n>>6)&63),128|(n&63));}return Uint8Array.from(out);};
@@ -65,7 +68,9 @@ const buildMedievalPack=function buildMedievalPack(){
     }
   }
   function jar(x,y,z,r,h){for(let i=0;i<10;i++){const a=i*Math.PI/5,b=(i+1)*Math.PI/5;quad([x+r*Math.cos(a),y,z+r*Math.sin(a)],[x+r*Math.cos(b),y,z+r*Math.sin(b)],[x+r*.68*Math.cos(b),y+h,z+r*.68*Math.sin(b)],[x+r*.68*Math.cos(a),y+h,z+r*.68*Math.sin(a)],7);}}
-  const self={P,N,U,I,box,beam,quad,tri,cask,jar,parts:[]};
+  const self={P,N,U,I,box,beam,quad,tri,cask,jar,parts:[],anchors:[]};
+  // Punto vacío (sin malla) para colgar objetos, p. ej. el candado en la argolla.
+  self.anchor=(name,pos)=>self.anchors.push({name,pos});
   // Pieza móvil: geometría en coordenadas del mueble; el nodo se coloca en su pivote (bisagra).
   self.part=(name,pivot,build)=>{const child=mesh();build(child);self.parts.push({name,pivot,mesh:child});};
   return self;
@@ -76,13 +81,19 @@ const buildMedievalPack=function buildMedievalPack(){
  if(id==="tonel_bodega_medieval"){for(const x of [-1.52,1.52]){B(x,.06,0,.52,.25,3.05,1);for(const z of [-1.04,1.04])T([x-.19,.17,z],[x+.15,1.10,z*.7],.23,1);B(x,.52,0,.4,.25,2.1,2);}m.cask(0,1.9,0,"x",4.9,1.52);B(0,h-.09,0,.23,.14,.18,4);}
  if(id==="banco_largo_medieval"){for(const z of [-.39,.39])B(0,1.46,z,5.94,.21,.72,0,2);for(const x of [-2.23,2.23]){B(x,.13,0,.34,1.31,1.2,1);B(x,.08,0,1.12,.15,1.45,8);for(const z of [-.48,.48])T([x,.25,z],[x+(x<0?.36:-.36),1.29,z],.17,0);}B(0,.54,0,5,.19,.22,2);for(const x of [-2.65,2.65])for(const z of [-.39,.39])B(x,1.68,z,.06,.025,.07,4);}
  if(id==="arcon_reforzado_medieval"){B(0,.16,0,3.46,.14,2.1,8);B(0,.16,.99,3.46,1.52,.12,8);B(0,.16,-.99,3.46,1.52,.12,8);for(const x of [-1.67,1.67])B(x,.16,0,.12,1.52,2.1,8);B(0,.3,0,3.2,.03,1.84,11);for(const x of [-1.54,1.54]){B(x,.15,1.119,.19,1.53,.13,4);B(x,.15,-1.119,.19,1.53,.13,4);}for(const y of [.48,1.43])B(0,y,1.1,3.35,.115,.095,1);B(0,1.16,1.17,.33,.45,.11,4);B(0,1.12,1.245,.09,.13,.03,10);for(const x of [-1.46,1.46])for(const z of [-.75,.75])B(x,0,z,.28,.20,.25,11);
-  m.part("TAPA_PIVOTE",[0,1.68,-1.1],L=>{for(let i=-1;i<=1;i++)L.box(i*.87,1.68,0,.79,.32,2.15,i===0?2:0);L.box(0,1.93,0,3.52,.18,2.2,1);for(const x of [-1.54,1.54]){L.box(x,1.68,1.119,.19,.65,.13,4);L.box(x,1.68,-1.119,.19,.65,.13,4);L.box(x,1.85,0,.2,.19,2.25,4);}L.box(0,1.5,1.19,.16,.36,.07,4);});}
+  m.part("TAPA_PIVOTE",[0,1.68,-1.1],L=>{L.anchor("ARGOLLA",[0,1.0,1.27]);for(let i=-1;i<=1;i++)L.box(i*.87,1.68,0,.79,.32,2.15,i===0?2:0);L.box(0,1.93,0,3.52,.18,2.2,1);for(const x of [-1.54,1.54]){L.box(x,1.68,1.119,.19,.65,.13,4);L.box(x,1.68,-1.119,.19,.65,.13,4);L.box(x,1.85,0,.2,.19,2.25,4);}L.box(0,1.5,1.19,.16,.36,.07,4);});}
  if(id==="cama_paja_medieval"){for(const z of [-2.65,2.65])B(0,.3,z,3.26,.28,.25,1);for(const x of [-1.5,1.5])B(x,.3,0,.25,.3,6.1,1);for(const x of [-1.51,1.51])for(const z of [-2.85,2.85])B(x,.04,z,.29,.97,.32,8);for(const z of [-2.7,2.7])B(0,.92,z,3.25,.19,.20,2);B(0,.56,0,3.02,.27,5.7,5);for(let i=0;i<16;i++)B((i%3-1)*.15,.82+(i%3)*.023,-2.45+i*.31,2.76,.048,.12,i%4===0?12:5);B(0,.91,1.47,2.85,.12,2.15,13);B(0,.97,-2.12,2.1,.24,.67,6);for(const x of [-1.39,1.39])B(x,.74,0,.055,.1,4.25,12);}
  if(id==="estanteria_madera_medieval"){for(const x of [-2.08,2.08])for(const z of [-.66,.66])B(x,.02,z,.28,5.95,.28,1);for(const y of [.48,2.18,3.90,5.73]){B(0,y,0,4.45,.22,1.63,2);for(const x of [-1.76,0,1.76])T([x,y-.55,-.65],[x,y-.1,-.65],.13,8);}B(0,5.91,0,4.5,.2,1.68,1);for(const y of [1.15,2.94,4.63])B(0,y,-.78,3.91,.1,.12,8);m.jar(-1.16,.7,.11,.25,.48);m.jar(-.45,.7,.1,.18,.39);B(1.15,.7,0,.83,.5,.76,9);B(-1.27,2.4,.13,.55,.9,.85,11);for(let i=0;i<5;i++)B(-.1+i*.23,4.14,.1,.19,.78,.75,i%2?13:6);}
  if(id==="mesa_taberna_medieval"){for(let i=0;i<4;i++)B(0,2.49,-1.12+i*.745,6.1,.26,.7,i%2?0:2,2);for(const x of [-2.15,2.15]){B(x,.16,0,.62,2.28,1.18,1);B(x,.10,0,1,.21,2.32,8);for(const z of [-.93,.93])T([x,.28,z],[x,1.9,z*.26],.2,8);}B(0,.97,0,5.1,.28,.35,0);for(const x of [-2,0,2])B(x,2.73,0,.09,.025,.09,4);}
- if(id==="armario_rustico_medieval"){B(0,.16,-1.04,4.14,5.87,.18,1);for(const x of [-1.98,1.98])B(x,.16,0,.18,5.87,2.26,1);B(0,.16,0,4.14,.2,2.26,1);B(0,5.83,0,4.14,.2,2.26,1);B(0,.37,-.05,3.74,.02,1.9,11);for(const y of [2.1,3.9])B(0,y,-.05,3.78,.1,1.9,2);B(0,.37,-.92,3.74,5.4,.03,11);B(0,6.02,0,4.2,.24,2.3,2);for(const x of [-1.87,0,1.87])B(x,.28,1.16,.2,5.64,.18,8);for(const y of [.36,5.66])B(0,y,1.17,4.1,.22,.17,2);
+ if(id==="armario_rustico_medieval"){m.anchor("ARGOLLA",[0,2.62,1.42]);B(0,.16,-1.04,4.14,5.87,.18,1);for(const x of [-1.98,1.98])B(x,.16,0,.18,5.87,2.26,1);B(0,.16,0,4.14,.2,2.26,1);B(0,5.83,0,4.14,.2,2.26,1);B(0,.37,-.05,3.74,.02,1.9,11);for(const y of [2.1,3.9])B(0,y,-.05,3.78,.1,1.9,2);B(0,.37,-.92,3.74,5.4,.03,11);B(0,6.02,0,4.2,.24,2.3,2);for(const x of [-1.87,0,1.87])B(x,.28,1.16,.2,5.64,.18,8);for(const y of [.36,5.66])B(0,y,1.17,4.1,.22,.17,2);
   for(const x of [-.92,.92])m.part(x<0?"HOJA_IZQ":"HOJA_DER",[x<0?-1.785:1.785,0,1.165],L=>{L.box(x,.54,1.165,1.73,4.97,.11,0);for(const y of [.95,2.85,4.87])L.box(x,y,1.245,1.65,.18,.08,8);L.beam([x-.69,.96,1.27],[x+.69,4.75,1.27],.16,1);L.box(x<0?-.11:.11,3.05,1.31,.18,.33,.09,4);L.box(x<0?-.11:.11,3.19,1.39,.18,.06,.14,10);for(const y of [1.19,4.83])L.box(x<0?-1.78:1.78,y,1.32,.09,.46,.13,4);});
   for(const x of [-1.78,1.78])B(x,0,0,.34,.25,1.9,11);}
+ if(id==="baul_viaje_medieval"){B(0,.12,0,2.5,.1,1.5,8);for(const z of [-.7,.7])B(0,.12,z,2.5,1.1,.1,8);for(const x of [-1.2,1.2])B(x,.12,0,.1,1.1,1.5,8);B(0,.23,0,2.3,.02,1.3,11);for(const x of [-1.1,1.1])for(const z of [-.6,.6])B(x,0,z,.2,.12,.2,11);for(const x of [-.8,.8]){B(x,.12,.76,.12,1.1,.05,4);B(x,.12,-.76,.12,1.1,.05,4);}B(0,.95,.78,.24,.22,.05,4);
+  m.part("TAPA_PIVOTE",[0,1.22,-.75],L=>{L.anchor("ARGOLLA",[0,.5,.88]);L.box(0,1.22,0,2.6,.22,1.6,0);L.box(0,1.44,0,2.4,.14,1.4,2);L.box(0,1.58,0,2.1,.1,1.1,2);for(const x of [-.8,.8])L.box(x,1.22,0,.12,.46,1.64,4);L.box(0,1.02,.82,.14,.32,.05,4);});}
+ if(id==="comoda_cajones_medieval"){B(0,0,0,3.4,.2,1.8,11);for(const x of [-1.62,1.62])B(x,.2,0,.16,2.8,1.8,1);B(0,3.0,0,3.5,.2,1.9,2);B(0,.2,-.84,3.2,2.8,.1,1);for(const y of [1.12,1.93])B(0,y,0,3.1,.06,1.7,1);
+  for(const y of [.32,1.18]){B(0,y,.86,3.06,.75,.08,0);B(0,y+.33,.93,.4,.08,.06,4);}
+  m.part("CAJON",[0,2.0,0],L=>{L.box(0,2.0,.86,3.06,.92,.08,0);L.box(0,2.02,0,2.9,.06,1.6,1);for(const x of [-1.42,1.42])L.box(x,2.02,0,.06,.6,1.6,1);L.box(0,2.02,-.78,2.9,.6,.06,1);L.box(0,2.09,0,2.8,.01,1.5,11);L.box(0,2.5,.93,.4,.08,.06,4);L.box(0,2.24,.91,.07,.12,.03,10);});}
+ if(id==="candado_hierro_medieval"){B(0,0,0,.36,.3,.16,4);for(const x of [-.11,.11])T([x,.28,0],[x,.5,0],.05,4);T([-.12,.5,0],[.12,.5,0],.05,4);B(0,.09,.081,.04,.08,.01,10);}
  }
  function glb(m,id){
   const ft=.3048,bytes=[],views=[],accessors=[],meshes=[],nodes=[{name:id,mesh:0}];let len=0;
@@ -100,9 +111,9 @@ const buildMedievalPack=function buildMedievalPack(){
     {bufferView:add(new Uint8Array(n.buffer),34962),componentType:5126,count:n.length/3,type:"VEC3"},
     {bufferView:add(new Uint8Array(u.buffer),34962),componentType:5126,count:u.length/2,type:"VEC2"});
    meshes.push({name:piece.name,primitives:[{attributes:{POSITION:a+1,NORMAL:a+2,TEXCOORD_0:a+3},indices:a,material:0,mode:4}]});
-   if(k)nodes.push({name:piece.name,mesh:k,translation:off});
+   const at=k?(nodes[0].children||=[]).push(nodes.length)&&nodes.push({name:piece.name,mesh:k,translation:off})-1:0;
+   for(const a of piece.mesh.anchors){const i=nodes.push({name:a.name,translation:a.pos.map((v,c)=>v*ft-off[c])})-1;(nodes[at].children||=[]).push(i);}
   });
-  if(nodes.length>1)nodes[0].children=nodes.slice(1).map((_,i)=>i+1);
   const vt=add(texture);
   const pad=(4-len%4)%4;if(pad){bytes.push(new Uint8Array(pad));len+=pad;}
   const bin=cat(bytes);

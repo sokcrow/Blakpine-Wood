@@ -31,6 +31,8 @@ test('perfiles por tipo: cada objeto sólo admite los métodos que tienen sentid
  a.equal(L.profileId({kind:'door',family:'garage'}),'door-garage');
  a.equal(L.profileId({type:'door',architectureSkin:'puerta_electronica_reja'}),'door-electronic');
  a.equal(L.profileId({type:'door',lockProfile:'portcullis'}),'portcullis');
+ a.equal(L.profileId({type:'misc',modelId:'baul_viaje_medieval'}),'chest');
+ a.equal(L.profileId({type:'misc',modelId:'comoda_cajones_medieval'}),'drawer');
  a.equal(L.profileId({type:'misc',modelId:'silla_madera'}),null);
  // Un rastrillo no admite ganzúa aunque el DM ponga CD de cerradura: sólo levantarlo.
  const [gate]=L.layers({type:'door',lockProfile:'portcullis',locked:true,lockDC:12,breakDC:20});
@@ -138,7 +140,25 @@ test('modelos: el arcón tiene tapa y el armario dos hojas como piezas móviles'
  const nodes=f=>{const b=fs.readFileSync('forest-horror/biblioteca/modelos_glb/'+f+'.glb'),l=b.readUInt32LE(12);return JSON.parse(b.toString('utf8',20,20+l)).nodes.map(n=>n.name);};
  a.ok(nodes('arcon_reforzado_medieval').includes('TAPA_PIVOTE'));
  a.ok(['HOJA_IZQ','HOJA_DER'].every(n=>nodes('armario_rustico_medieval').includes(n)));
+ a.ok(nodes('baul_viaje_medieval').includes('TAPA_PIVOTE'));a.ok(nodes('comoda_cajones_medieval').includes('CAJON'));
  // Pose: abrir y cerrar vuelve a la posición de reposo.
  const node={rotation:{x:0,y:0},position:{z:0},userData:{}},group={getObjectByName:n=>n==='TAPA_PIVOTE'?node:null};
  K.pose(group,true,1);a.equal(node.rotation.x,-1.25);K.pose(group,false,1);a.equal(node.rotation.x,0);
+});
+test('poner candado en una puerta y verlo colgado de la argolla del modelo',async()=>{
+ const state=game();state.padlocks={candado_1:{name:'Candado',keyId:'k',pickDC:12,breakDC:null}};state.inventory=['candado_1'];
+ const {c,log}=ctx(state);c.session={chooseLock:(list,run)=>{log.choices=list.map(x=>x.id);run('pad:candado_1');return true;}};
+ a.equal(K.door({id:'dp',kind:'door',variant:'wood',open:false,locked:false},c),true);
+ a.deepEqual(log.choices,['door','pad:candado_1']);a.equal(state.locks.dp.padlock.id,'candado_1');
+ // Cristal: sin argolla, no se ofrece.
+ state.inventory.push('candado_1');state.padlocks.candado_1={name:'Candado'};
+ a.equal(K.door({id:'dg',kind:'door',variant:'glass',open:false,locked:false},c),false);
+ // Visual: el modelo del candado se añade al nodo ARGOLLA y se quita al abrirlo.
+ const kids=[],hasp={userData:{},add:m=>kids.push(m),remove:m=>kids.splice(kids.indexOf(m),1),getObjectByName:n=>kids.find(k=>k.name===n)};
+ const group={getObjectByName:n=>n==='ARGOLLA'?hasp:null};
+ globalThis.FHAssets={instance:async()=>({name:''})};
+ K.showPadlock(group,true);await new Promise(r=>setTimeout(r,5));
+ a.equal(kids.length,1);a.equal(kids[0].name,'fh-padlock');
+ K.showPadlock(group,false);a.equal(kids.length,0);
+ delete globalThis.FHAssets;
 });

@@ -172,7 +172,7 @@
         if (poleBase?.baseOffsetXFt) target.children[0].position.x -= poleBase.baseOffsetXFt * 0.3048;
         target.userData.fhModelState = 'ready';
         // Tapas, puertas y cajones: registrar piezas móviles y aplicar el estado guardado.
-        global.FHLockables?.applyVisual?.(item.id, target, global.ForestHorrorGame?.gameState);
+        global.FHLockables?.applyVisual?.(item.id, target, global.ForestHorrorGame?.gameState, item);
         // GLB geometry is already in meters. Only its authored mounting offset
         // is applied here; it is never stretched to fit an unrelated tile size.
         const mounted = Number.isFinite(Number(item.mountHeightFt))
@@ -191,6 +191,15 @@
     });
   }
 
-  global.FHAssets = Object.freeze({ catalog, load, attach, mirror, setSightMaskInstaller, markPlaceholder });
+  // Copia lista para colgar de otro modelo (p. ej. el candado en una argolla), con la máscara de visión.
+  async function instance(modelId) {
+    const { gltf } = await load(modelId);
+    await sightReady();
+    const copy = gltf.scene.clone(true);
+    sightMaskInstaller(copy);
+    return copy;
+  }
+
+  global.FHAssets = Object.freeze({ catalog, load, attach, mirror, setSightMaskInstaller, markPlaceholder, instance });
 })(window);
 

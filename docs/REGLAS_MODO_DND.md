@@ -200,7 +200,8 @@ Las invariantes de inmovilidad/indestructibilidad del Dummy integradas en `main`
   - Con su llave o con herramientas de ladrón, el candado se abre y **va al inventario**. Se puede volver a poner en cualquier puerta, cofre o armario con argolla que esté cerrado; al usar el objeto aparece *Poner candado*.
   - Quien tenga la llave lo abre sin tirada; quien no, necesita la tirada con herramientas de ladrón (o romperlo con FUE, y entonces se destruye).
   - Si el inventario está lleno, no se puede guardar un candado abierto.
-- **Cofres y armarios:** la tapa del arcón y las puertas del armario se abren en 3D. Si el objeto tiene una interacción con efectos (p. ej. *dar objeto*), se ejecuta al abrirlo: es su contenido.
+- **Modelos:** arcón y baúl abren la tapa, el armario sus dos puertas y la cómoda su cajón superior. Cuando un arcón, baúl o armario lleva candado, se ve el candado 3D colgado de su argolla (las puertas todavía no lo muestran).
+- **Contenido:** si el objeto tiene una interacción con efectos (p. ej. *dar objeto*), se ejecuta al abrirlo: es su contenido.
 - Fuera de D&D (Legacy) sólo valen las llaves; las tiradas necesitan la sesión D&D.
 - En Rondas cada tirada gasta la acción; usar una llave no.
 - El estado (abierto, cerrado, candados puestos y candados en el inventario) se guarda en la partida.

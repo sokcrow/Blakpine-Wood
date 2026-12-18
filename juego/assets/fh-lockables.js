@@ -99,7 +99,7 @@
     const out=L.outcome(layer,method,ok);
     if(!ok){ctx.notice(T.fail[method]||T.noWay,2800);ctx.onNoise?.(out.noise,item);return;}
     if(layer.kind==='padlock'){
-     const rt=ctx.runtime;const pad=rt.padlock;rt.padlock=null;
+     const rt=ctx.runtime;const pad=rt.padlock;rt.padlock=null;syncPadlock(item.id,false);
      if(out.toInventory){stowPadlock(state,ctx.defs,pad);ctx.notice(T.padlockOpened,2400);}
      else ctx.notice(T.padlockBroken,2400);
     }else ctx.notice(T.success[method],2400);
@@ -133,7 +133,7 @@
    choose(ctx,[{id:'open',label:T.open},...pads.map(id=>({id:'pad:'+id,label:T.placePadlock+' · '+(state.padlocks[id].name||'Candado')}))],pick=>{
     if(pick==='open')return open();
     const pad=placePadlock(state,pick.slice(4),rt);
-    if(pad){ctx.notice(T.padlockPlaced(pad.name||'Candado'),2200);ctx.renderInventory?.();ctx.save?.();}
+    if(pad){syncPadlock(item.id,true);ctx.notice(T.padlockPlaced(pad.name||'Candado'),2200);ctx.renderInventory?.();ctx.save?.();}
    });
    return {ok:true,pending:true};
   }
@@ -157,7 +157,7 @@
    choose(ctx,[{id:'door',label:T.open},...pads.map(id=>({id:'pad:'+id,label:T.placePadlock+' · '+(state.padlocks[id].name||'Candado')}))],pick=>{
     if(pick==='door')return ctx.continueDoor?.();
     const pad=placePadlock(state,pick.slice(4),rt);
-    if(pad){ctx.notice(T.padlockPlaced(pad.name||'Candado'),2200);ctx.renderInventory?.();ctx.save?.();}
+    if(pad){syncPadlock(d.id,true);ctx.notice(T.padlockPlaced(pad.name||'Candado'),2200);ctx.renderInventory?.();ctx.save?.();}
    });
    return true;
   }
@@ -195,9 +195,30 @@
   if(raf)raf(step);else for(const g of groups)pose(g,open,1);
  }
  /** El GLB llega después del estado guardado: aplicar abierto/cerrado sin animación. */
- function applyVisual(id,group,state){
+ function applyVisual(id,group,state,item=null){
   register(id,group);
-  if(state?.locks?.[id]?.open)pose(group,true,1);
+  const rt=state?.locks?.[id];
+  if(rt?rt.open:item?.open)pose(group,true,1);
+  showPadlock(group,!!(rt?rt.padlock:item?.padlock));
  }
- return Object.freeze({PADLOCK_PREFIX,ensure,record,handles,upgradeMap,registerDefs,stowPadlock,carriedPadlocks,placePadlock,useFurniture,door,lockedDoor,register,animate,applyVisual,pose});
+ /** Candado visible colgado del nodo ARGOLLA del modelo. */
+ const PADLOCK_MODEL='candado_hierro_medieval';
+ function showPadlock(group,on){
+  const hasp=group?.getObjectByName?.('ARGOLLA');if(!hasp)return;
+  const current=hasp.getObjectByName?.('fh-padlock');
+  if(!on){if(current)hasp.remove(current);hasp.userData.fhPadlockWanted=false;return;}
+  hasp.userData.fhPadlockWanted=true;
+  if(current||hasp.userData.fhPadlockLoading)return;
+  const make=root.FHAssets?.instance;if(typeof make!=='function')return;
+  hasp.userData.fhPadlockLoading=true;
+  make(PADLOCK_MODEL).then(model=>{
+   hasp.userData.fhPadlockLoading=false;
+   if(!hasp.userData.fhPadlockWanted||hasp.getObjectByName('fh-padlock'))return;
+   model.name='fh-padlock';hasp.add(model);
+  }).catch(()=>{hasp.userData.fhPadlockLoading=false;});
+ }
+ function syncPadlock(id,on){for(const g of visuals.get(id)||[])showPadlock(g,on);}
+ /** Diagnóstico: cuántas copias del modelo hay, cuántas llevan candado y el ángulo de la tapa. */
+ function inspect(id){const groups=[...(visuals.get(id)||[])];return {groups:groups.length,padlocks:groups.filter(g=>g.getObjectByName?.('fh-padlock')).length,lid:groups[0]?.getObjectByName?.('TAPA_PIVOTE')?.rotation.x??null};}
+ return Object.freeze({PADLOCK_PREFIX,ensure,record,handles,upgradeMap,registerDefs,stowPadlock,carriedPadlocks,placePadlock,useFurniture,door,lockedDoor,register,animate,applyVisual,pose,showPadlock,syncPadlock,inspect});
 });
