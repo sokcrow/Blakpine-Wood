@@ -38,9 +38,9 @@ test('9 luminarias medievales, modelos reales y presupuesto bajo de triángulos'
  }
  assert.ok(tris<=1100,'Triángulos totales '+tris);
 });
-test('DnD muestra solo 16 muebles y las nueve herramientas; Legacy/Moon no se modifican',()=>{
+test('DnD muestra solo 18 muebles y las nueve herramientas; Legacy/Moon no se modifican',()=>{
  const original=JSON.stringify(items);
- assert.equal(catalog.entries(items,'dnd').length,16);
+ assert.equal(catalog.entries(items,'dnd').length,18);
  assert.equal(catalog.entries(items,'legacy').length,items.length);
  assert.equal(catalog.entries(items,'moon-system').length,items.length);
  for(const id of Object.keys(mod.tools)){

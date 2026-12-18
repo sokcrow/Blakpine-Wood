@@ -17,6 +17,7 @@
   });
   const SEGMENT = new Set(['wall', 'red_wall', 'property_wall', 'half_wall', 'fence', 'door', 'peephole_door', 'window', 'opening']);
 
+  const mechanisms = () => root?.FHMechanisms || (typeof require === 'function' ? (() => { try { return require('./fh-mechanisms.js'); } catch (_) { return null; } })() : null);
   const center = it => SEGMENT.has(it.type) && it.a && it.b
     ? {x: (it.a.x + it.b.x) / 2, y: (it.a.y + it.b.y) / 2}
     : {x: Number(it.x) || 0, y: Number(it.y) || 0};
@@ -55,6 +56,17 @@
         if (!found.length) missing.push({item: it, key: need.key, what: need.what});
         for (const h of found) links.push({kind: 'key', from: it.id, to: h.player ? 'player' : h.item.id, key: need.key,
           text: `${need.what}: llave «${need.key}» — ${h.player ? 'la tiene el jugador' : name(h.item) + ' ' + h.how}`});
+      }
+      const mech = mechanisms()?.spec(it);
+      if (mech) {
+        const verb = mech.kind === 'plate' ? 'al pisarla abre' : 'al pulsarlo abre o cierra';
+        for (const t of mech.targets) if (byId.has(t)) links.push({kind: 'trigger', from: it.id, to: t, text: `${name(it)} ${verb} ${name(byId.get(t))}`});
+        for (const t of mech.targets) if (!byId.has(t)) missing.push({item: it, key: t, what: 'objetivo inexistente', target: true});
+        if (mech.flag) for (const reader of list) {
+          if (reader === it) continue;
+          if (conditions(reader).some(c => c.flag === mech.flag) || reader.stairBlockFlag === mech.flag)
+            links.push({kind: 'flag', from: it.id, to: reader.id, flag: mech.flag, text: `${name(it)} cambia «${mech.flag}», que usa ${name(reader)}`});
+        }
       }
       for (const e of effects(it)) {
         if (e.type === 'toggleDoor' && byId.has(e.id)) links.push({kind: 'trigger', from: it.id, to: e.id, text: `${name(it)} abre o cierra ${name(byId.get(e.id))}`});
@@ -142,7 +154,7 @@
       for (const m of result.missing) {
         const p = toPixel(center(m.item));
         ctx.font = `${13 / z}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-        ctx.fillStyle = '#ffb36b'; ctx.fillText('🔑? ' + m.key, p.x, p.y - 8 / z);
+        ctx.fillStyle = '#ffb36b'; ctx.fillText((m.target ? '⚡? ' : '🔑? ') + m.key, p.x, p.y - 8 / z);
       }
       for (const it of items) if (it.dmNote) {
         const p = toPixel(center(it));
@@ -172,7 +184,7 @@
       const result = compute(floorItems()), mine = linksFor(it.id, result), lost = result.missing.filter(m => m.item === it);
       const list = doc.createElement('ul');
       for (const l of mine) { const li = doc.createElement('li'); li.textContent = l.text; li.style.color = KIND[l.kind].color; list.append(li); }
-      for (const m of lost) { const li = doc.createElement('li'); li.className = 'fh-dm-warn'; li.textContent = `Nadie tiene la llave «${m.key}» (${m.what}). Ponla en un cofre, un NPC o una interacción.`; list.append(li); }
+      for (const m of lost) { const li = doc.createElement('li'); li.className = 'fh-dm-warn'; li.textContent = m.target ? `El objetivo «${m.key}» no existe en este piso.` : `Nadie tiene la llave «${m.key}» (${m.what}). Ponla en un cofre, un NPC o una interacción.`; list.append(li); }
       if (list.children.length) section.append(list);
       else { const s = doc.createElement('small'); s.textContent = 'Sin vínculos. Usa ID de llave, «Abrir puerta» o señales en las interacciones.'; section.append(s); }
       return section;

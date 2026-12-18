@@ -24,6 +24,7 @@
   ];
   const CLASS_RULES = [
     ['dm', 'fh-dm-panel'],
+    ['behaviour', 'fh-mech-editor'],
     ['lock', 'fh-lock-editor'], ['behaviour', 'interaction-editor'], ['behaviour', 'fh-storage-editor'],
     ['place', 'fh-object-front-controls'], ['advanced', 'fhAccessPanel'], ['advanced', 'fhStructurePanel']
   ];

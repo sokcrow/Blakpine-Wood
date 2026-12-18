@@ -173,6 +173,7 @@
         target.userData.fhModelState = 'ready';
         // Tapas, puertas y cajones: registrar piezas móviles y aplicar el estado guardado.
         global.FHLockables?.applyVisual?.(item.id, target, global.ForestHorrorGame?.gameState, item);
+          global.FHMechanisms?.register?.(item.id, target);
         // GLB geometry is already in meters. Only its authored mounting offset
         // is applied here; it is never stretched to fit an unrelated tile size.
         const mounted = Number.isFinite(Number(item.mountHeightFt))

@@ -237,3 +237,17 @@ El botón **Vínculos DM** (junto a Cuartos o en Acciones) dibuja en el mapa del
 - **📝:** el objeto tiene una nota del DM.
 
 Al seleccionar un objeto, sus vínculos se resaltan y el inspector abre la sección **Notas y vínculos del DM**. Ahí se escribe la nota (`dmNote`) y se ve la lista de lo que abre, lo que lo abre y dónde está su llave. El juego no lee `dmNote` ni muestra las líneas.
+
+## 17. Placas de presión y botones
+
+Hay dos modelos nuevos en el catálogo, en la categoría Mecanismos: **Placa de presión** (losa de piedra de una casilla) y **Botón de pared** (piedra suelta con un botón).
+
+- **Placa de presión:** mientras alguien está encima, abre las puertas que controla y activa su señal (flag). Puede pisarla el jugador o cualquier criatura D&D viva del mapa. Al soltarla, la puerta se cierra; si alguien está en el umbral, la puerta espera. La losa se hunde al pisarla. No bloquea el paso.
+- **Varias placas sobre la misma puerta:** en el inspector de la puerta se elige la condición de apertura.
+  - **Todas** (predeterminado): deben estar pisadas a la vez. Si solo hay una pisada, la puerta sigue cerrada.
+  - **Cualquiera:** basta con una.
+- **Placa atascada:** cuenta siempre como pisada. Sirve, por ejemplo, para cuando los jugadores la bloquean con algo.
+- **Botón:** se usa con «Usar» o E. Abre o cierra las puertas que controla y alterna su señal. Si el DM le escribió una interacción propia, se respeta la del DM.
+- **Señales:** una señal puede desactivar una trampa u otra cosa. Cualquier objeto cuya interacción tenga una condición `flag` igual a esa señal reacciona a ella.
+- **Editor:** la sección «Mecanismo» del inspector tiene la lista de puertas del piso para marcar, la señal y la opción «atascada». Las líneas de **Vínculos DM** muestran qué controla cada placa o botón; ⚡? avisa si una placa apunta a algo que ya no existe. El jugador no ve nada de esto.
+- **Datos:** `item.mechanism = {kind:'plate'|'button', targets:[idsDePuerta], flag?}`, `item.stuck`, `door.mechanismMode = 'all'|'any'`.
