@@ -225,3 +225,15 @@ Las invariantes de inmovilidad/indestructibilidad del Dummy integradas en `main`
 - El alcance sale de la ficha (`senses.darkvisionFt` y `senses.devilsSightFt`), que el creador rellena según la raza y las dotes.
 - **Cómo se pinta en 3D:** la máscara de visión guarda la luz real en los canales verde y azul, y lo que solo se ve por visión en la oscuridad en el rojo. El shader quita el color donde no hay luz.
 - Los objetos y las criaturas dentro del alcance también se revelan, aunque estén a oscuras.
+
+## 16. Vínculos y notas del DM (editor)
+
+El botón **Vínculos DM** (junto a Cuartos o en Acciones) dibuja en el mapa del editor lo que el jugador nunca ve:
+
+- **Naranja, llave:** une cada puerta, mueble con llave, candado o interacción que pide un objeto con quien tiene esa llave. Puede ser un cofre que la guarda en su contenido inicial, un NPC u objeto que la lleva (`inventory`), una interacción que la entrega o el jugador. Si la llave cambia de lugar, la línea apunta al nuevo dueño.
+- **Turquesa, activa:** une un botón o una interacción con «abrir o cerrar puerta» con la puerta que controla.
+- **Morada punteada, señal:** une quien cambia una señal (flag) con los objetos cuyas condiciones la leen. Sirve, por ejemplo, para un botón que desactiva una trampa.
+- **🔑? en ámbar:** esa cerradura pide una llave que nadie tiene en el mapa.
+- **📝:** el objeto tiene una nota del DM.
+
+Al seleccionar un objeto, sus vínculos se resaltan y el inspector abre la sección **Notas y vínculos del DM**. Ahí se escribe la nota (`dmNote`) y se ve la lista de lo que abre, lo que lo abre y dónde está su llave. El juego no lee `dmNote` ni muestra las líneas.
