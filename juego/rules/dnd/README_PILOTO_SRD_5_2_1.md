@@ -18,8 +18,8 @@ Este proyecto no está afiliado ni respaldado por Wizards of the Coast. La imple
 
 Actualización: el creador predeterminado es ahora un asistente de fichas base de nivel 1.
 Consulta [alcance, glosario, variantes y API](../../../docs/dnd-creator.md). La edición
-manual descrita a continuación permanece como modo avanzado de campaña. Los rasgos,
-conjuros y progresión completos siguen pendientes; no se presentan como automatizados.
+manual descrita a continuación permanece como modo avanzado de campaña. Los rasgos y la
+progresión completa siguen pendientes. Los conjuros ya se resuelven automáticamente con reglas estándar: ver [reglas de conjuros](../../../docs/dnd-spell-rules.md).
 
 
 Al iniciar **Villa medieval + D&D**, la página abre el selector de personajes D&D. Puedes crear una ficha o elegir otra previamente guardada. Cada ficha tiene un ID D&D y un guardado de partida independiente, incluso en el mismo mapa.

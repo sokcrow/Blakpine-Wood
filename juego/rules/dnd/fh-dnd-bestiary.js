@@ -498,7 +498,7 @@
    for(const id of order){const actor=actorAt(next,id);if(actor.features?.feats?.some(f=>f.id==='second-chance')&&C)actor.features=C.recover(actor,'initiative').features;}
   }
   const t=next.creatureTurns,id=t.order[t.at];if(request.actorId!==undefined&&request.actorId!==id||request.phase==='start'&&t.active||request.phase==='end'&&!t.active)throw Error('DND_TURN_INVALID');
-  if(request.phase==='start'){delete t.eldritchSmiteUsed;delete next.lastWarlockTurn;const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;delete result.actor.reactionUntil;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
+  if(request.phase==='start'){delete t.eldritchSmiteUsed;delete next.lastWarlockTurn;(globalThis.FHDndSpellActions||(typeof module==='object'&&module.exports?require('./fh-dnd-spell-actions.js'):null))?.startTurnSpellEffects?.(next,id);const actor=id==='player'?next.player:next.actors[id],result=T.beginTurn(actor,request.environment);delete result.actor.dodging;delete result.actor.reactionUntil;if(id==='player')next.player=result.actor;else next.actors[id]=result.actor;
    if(t.spellTimings?.[id])delete t.spellTimings[id];
    for(const key of ['actionsUsed','reactionsUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(used=>used!==id);
    delete t.martialPickedUp;delete t.levitationShift;delete t.piercerUsed;delete t.savageUsed;delete t.slasherUsed;delete t.crusherUsed;
