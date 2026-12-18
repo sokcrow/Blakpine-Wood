@@ -62,9 +62,9 @@ test('en Rondas cada intento gasta la acción; sin acción o fuera de turno no s
 });
 test('editor y motor 3D: campos de CD, validación y parche de la puerta',()=>{
  const html=fs.readFileSync('index.html','utf8'),hook=fs.readFileSync('juego/core/fh-multimode-save-hook.js','utf8');
- a.ok(html.includes("put('D&D · CD abrir cerradura (DES, herramientas de ladrón)','lockDC'"));
+ a.ok(fs.readFileSync('juego/assets/fh-lock-editor.js','utf8').includes("'CD abrir (DES, herramientas de ladrón)'"));
  a.ok(html.includes("for(const field of ['lockDC','breakDC'])"));
  a.ok(hook.includes("'rules/dnd/fh-dnd-doors.js'"));
- a.ok(hook.includes('window.FHDndCombatSession?.doorCheck?.(d,'));
- a.ok(hook.includes('lockDC:it.lockDC,breakDC:it.breakDC'));
+ a.ok(hook.includes('window.FHLockables?.lockedDoor(d,'));
+ a.ok(hook.includes('lockDC:it.lockDC,breakDC:it.breakDC,lockProfile:it.lockProfile'));
 });

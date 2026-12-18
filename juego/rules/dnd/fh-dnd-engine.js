@@ -3124,6 +3124,26 @@
     return result;
    }catch(error){notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
   }
+  // Cerraduras universales (FHDndLocks): una tirada por intento; en Rondas gasta la acción.
+  function lockCheck(method,dcValue,options={}){
+   const L=globalThis.FHDndLocks,m=L?.METHODS?.[method];
+   if(closed||!m||!Number.isInteger(dcValue)||!sheet.valid(state.player))return false;
+   const gate=L.actionState(state);
+   if(gate==='not-your-turn'||gate==='action-used'){notice(gate==='action-used'?L.TEXT.actionUsed:L.TEXT.notYourTurn,2200);return true;}
+   let settled=false;
+   const finish=result=>{
+    if(settled||!result)return;settled=true;
+    if(gate==='action'&&L.actionState(state)==='action')commitCreature(L.spendAction(state));
+    options.done?.(Object.freeze({ok:result.success===true,method,roll:result.roll,total:result.total,dc:dcValue}));
+   };
+   const r=requestTest(m.kind,m.id,dcValue,{ability:m.ability,knownDifficulty:false,onResult:finish});
+   if(r&&typeof r==='object')finish(r);
+   return r!==null;
+  }
+  function chooseLock(list,onChoose,onCancel){
+   if(closed||!rollUI?.choose)return false;
+   return rollUI.choose(list,onChoose,onCancel,globalThis.FHDndLocks?.TEXT?.chooseTitle)===true;
+  }
   // Puertas cerradas del mapa con CD: ganzúa (DES + herramientas de ladrón) o forzar (FUE, Atletismo).
   function doorCheck(door,options={}){
    const D=globalThis.FHDndDoors,need=D?.spec(door);
@@ -3658,6 +3678,7 @@
    observeCreature:(monsterId,notes)=>commitCreature(bestiary.recordObservation(state,monsterId,{notes})),rollSave:(id,dc,options)=>rollTest('save',id,dc,options),
    rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),
    doorCheck,doorSpec:door=>globalThis.FHDndDoors?.spec(door)??null,
+   lockCheck,chooseLock,trainedTool:id=>!closed&&sheet.trainedTool(state.player,id),
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
    close(){if(closed)return;closed=true;closeFeyPicker?.();participantMap?.clear?.();session.close();

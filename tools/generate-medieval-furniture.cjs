@@ -65,32 +65,55 @@ const buildMedievalPack=function buildMedievalPack(){
     }
   }
   function jar(x,y,z,r,h){for(let i=0;i<10;i++){const a=i*Math.PI/5,b=(i+1)*Math.PI/5;quad([x+r*Math.cos(a),y,z+r*Math.sin(a)],[x+r*Math.cos(b),y,z+r*Math.sin(b)],[x+r*.68*Math.cos(b),y+h,z+r*.68*Math.sin(b)],[x+r*.68*Math.cos(a),y+h,z+r*.68*Math.sin(a)],7);}}
-  return {P,N,U,I,box,beam,quad,tri,cask,jar};
+  const self={P,N,U,I,box,beam,quad,tri,cask,jar,parts:[]};
+  // Pieza móvil: geometría en coordenadas del mueble; el nodo se coloca en su pivote (bisagra).
+  self.part=(name,pivot,build)=>{const child=mesh();build(child);self.parts.push({name,pivot,mesh:child});};
+  return self;
  }
  function sculpt(m,d){
  const {id,heightFt:h}=d,B=m.box,T=m.beam;
  if(id==="barril_madera_medieval"){m.cask(0,h/2,0,"y",h-.08,1.12);B(0,h-.03,0,.13,.03,.12,4);for(const x of [-.55,.55])B(x,.02,0,.15,.08,.5,1);}
  if(id==="tonel_bodega_medieval"){for(const x of [-1.52,1.52]){B(x,.06,0,.52,.25,3.05,1);for(const z of [-1.04,1.04])T([x-.19,.17,z],[x+.15,1.10,z*.7],.23,1);B(x,.52,0,.4,.25,2.1,2);}m.cask(0,1.9,0,"x",4.9,1.52);B(0,h-.09,0,.23,.14,.18,4);}
  if(id==="banco_largo_medieval"){for(const z of [-.39,.39])B(0,1.46,z,5.94,.21,.72,0,2);for(const x of [-2.23,2.23]){B(x,.13,0,.34,1.31,1.2,1);B(x,.08,0,1.12,.15,1.45,8);for(const z of [-.48,.48])T([x,.25,z],[x+(x<0?.36:-.36),1.29,z],.17,0);}B(0,.54,0,5,.19,.22,2);for(const x of [-2.65,2.65])for(const z of [-.39,.39])B(x,1.68,z,.06,.025,.07,4);}
- if(id==="arcon_reforzado_medieval"){B(0,.16,0,3.46,1.54,2.1,8);for(let i=-1;i<=1;i++)B(i*.87,1.68,0,.79,.32,2.15,i===0?2:0);B(0,1.93,0,3.52,.18,2.2,1);for(const x of [-1.54,1.54]){B(x,.15,1.119,.19,2.18,.13,4);B(x,.15,-1.119,.19,2.18,.13,4);B(x,1.85,0,.2,.19,2.25,4);}for(const y of [.48,1.43])B(0,y,1.1,3.35,.115,.095,1);B(0,1.16,1.17,.33,.45,.11,4);B(0,1.12,1.245,.09,.13,.03,10);for(const x of [-1.46,1.46])for(const z of [-.75,.75])B(x,0,z,.28,.20,.25,11);}
+ if(id==="arcon_reforzado_medieval"){B(0,.16,0,3.46,.14,2.1,8);B(0,.16,.99,3.46,1.52,.12,8);B(0,.16,-.99,3.46,1.52,.12,8);for(const x of [-1.67,1.67])B(x,.16,0,.12,1.52,2.1,8);B(0,.3,0,3.2,.03,1.84,11);for(const x of [-1.54,1.54]){B(x,.15,1.119,.19,1.53,.13,4);B(x,.15,-1.119,.19,1.53,.13,4);}for(const y of [.48,1.43])B(0,y,1.1,3.35,.115,.095,1);B(0,1.16,1.17,.33,.45,.11,4);B(0,1.12,1.245,.09,.13,.03,10);for(const x of [-1.46,1.46])for(const z of [-.75,.75])B(x,0,z,.28,.20,.25,11);
+  m.part("TAPA_PIVOTE",[0,1.68,-1.1],L=>{for(let i=-1;i<=1;i++)L.box(i*.87,1.68,0,.79,.32,2.15,i===0?2:0);L.box(0,1.93,0,3.52,.18,2.2,1);for(const x of [-1.54,1.54]){L.box(x,1.68,1.119,.19,.65,.13,4);L.box(x,1.68,-1.119,.19,.65,.13,4);L.box(x,1.85,0,.2,.19,2.25,4);}L.box(0,1.5,1.19,.16,.36,.07,4);});}
  if(id==="cama_paja_medieval"){for(const z of [-2.65,2.65])B(0,.3,z,3.26,.28,.25,1);for(const x of [-1.5,1.5])B(x,.3,0,.25,.3,6.1,1);for(const x of [-1.51,1.51])for(const z of [-2.85,2.85])B(x,.04,z,.29,.97,.32,8);for(const z of [-2.7,2.7])B(0,.92,z,3.25,.19,.20,2);B(0,.56,0,3.02,.27,5.7,5);for(let i=0;i<16;i++)B((i%3-1)*.15,.82+(i%3)*.023,-2.45+i*.31,2.76,.048,.12,i%4===0?12:5);B(0,.91,1.47,2.85,.12,2.15,13);B(0,.97,-2.12,2.1,.24,.67,6);for(const x of [-1.39,1.39])B(x,.74,0,.055,.1,4.25,12);}
  if(id==="estanteria_madera_medieval"){for(const x of [-2.08,2.08])for(const z of [-.66,.66])B(x,.02,z,.28,5.95,.28,1);for(const y of [.48,2.18,3.90,5.73]){B(0,y,0,4.45,.22,1.63,2);for(const x of [-1.76,0,1.76])T([x,y-.55,-.65],[x,y-.1,-.65],.13,8);}B(0,5.91,0,4.5,.2,1.68,1);for(const y of [1.15,2.94,4.63])B(0,y,-.78,3.91,.1,.12,8);m.jar(-1.16,.7,.11,.25,.48);m.jar(-.45,.7,.1,.18,.39);B(1.15,.7,0,.83,.5,.76,9);B(-1.27,2.4,.13,.55,.9,.85,11);for(let i=0;i<5;i++)B(-.1+i*.23,4.14,.1,.19,.78,.75,i%2?13:6);}
  if(id==="mesa_taberna_medieval"){for(let i=0;i<4;i++)B(0,2.49,-1.12+i*.745,6.1,.26,.7,i%2?0:2,2);for(const x of [-2.15,2.15]){B(x,.16,0,.62,2.28,1.18,1);B(x,.10,0,1,.21,2.32,8);for(const z of [-.93,.93])T([x,.28,z],[x,1.9,z*.26],.2,8);}B(0,.97,0,5.1,.28,.35,0);for(const x of [-2,0,2])B(x,2.73,0,.09,.025,.09,4);}
- if(id==="armario_rustico_medieval"){B(0,.16,0,4.14,5.87,2.26,1);B(0,6.02,0,4.2,.24,2.3,2);for(const x of [-1.87,0,1.87])B(x,.28,1.16,.2,5.64,.18,8);for(const y of [.36,5.66])B(0,y,1.17,4.1,.22,.17,2);for(const x of [-.92,.92]){B(x,.54,1.165,1.73,4.97,.11,0);for(const y of [.95,2.85,4.87])B(x,y,1.245,1.65,.18,.08,8);T([x-.69,.96,1.27],[x+.69,4.75,1.27],.16,1);B(x<0?-.11:.11,3.05,1.31,.18,.33,.09,4);B(x<0?-.11:.11,3.19,1.39,.18,.06,.14,10);for(const y of [1.19,4.83])B(x<0?-1.78:1.78,y,1.32,.09,.46,.13,4);}for(const x of [-1.78,1.78])B(x,0,0,.34,.25,1.9,11);}
+ if(id==="armario_rustico_medieval"){B(0,.16,-1.04,4.14,5.87,.18,1);for(const x of [-1.98,1.98])B(x,.16,0,.18,5.87,2.26,1);B(0,.16,0,4.14,.2,2.26,1);B(0,5.83,0,4.14,.2,2.26,1);B(0,.37,-.05,3.74,.02,1.9,11);for(const y of [2.1,3.9])B(0,y,-.05,3.78,.1,1.9,2);B(0,.37,-.92,3.74,5.4,.03,11);B(0,6.02,0,4.2,.24,2.3,2);for(const x of [-1.87,0,1.87])B(x,.28,1.16,.2,5.64,.18,8);for(const y of [.36,5.66])B(0,y,1.17,4.1,.22,.17,2);
+  for(const x of [-.92,.92])m.part(x<0?"HOJA_IZQ":"HOJA_DER",[x<0?-1.785:1.785,0,1.165],L=>{L.box(x,.54,1.165,1.73,4.97,.11,0);for(const y of [.95,2.85,4.87])L.box(x,y,1.245,1.65,.18,.08,8);L.beam([x-.69,.96,1.27],[x+.69,4.75,1.27],.16,1);L.box(x<0?-.11:.11,3.05,1.31,.18,.33,.09,4);L.box(x<0?-.11:.11,3.19,1.39,.18,.06,.14,10);for(const y of [1.19,4.83])L.box(x<0?-1.78:1.78,y,1.32,.09,.46,.13,4);});
+  for(const x of [-1.78,1.78])B(x,0,0,.34,.25,1.9,11);}
  }
  function glb(m,id){
-  const F=a=>new Float32Array(a),p=F(m.P),n=F(m.N),u=F(m.U),ix=new Uint16Array(m.I);
-  const bytes=[],views=[];let len=0;
+  const ft=.3048,bytes=[],views=[],accessors=[],meshes=[],nodes=[{name:id,mesh:0}];let len=0;
   const add=(a,target)=>{const pad=(4-len%4)%4;if(pad){bytes.push(new Uint8Array(pad));len+=pad;}const i=views.length;views.push({buffer:0,byteOffset:len,byteLength:a.byteLength,...(target?{target}:{})});bytes.push(new Uint8Array(a.buffer,a.byteOffset,a.byteLength));len+=a.byteLength;return i;};
-  const vi=add(new Uint8Array(ix.buffer),34963),vp=add(new Uint8Array(p.buffer),34962),vn=add(new Uint8Array(n.buffer),34962),vu=add(new Uint8Array(u.buffer),34962),vt=add(texture);
+  const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
+  const pieces=[{name:id,mesh:m,pivot:[0,0,0]},...m.parts];
+  pieces.forEach((piece,k)=>{
+   const off=piece.pivot.map(v=>v*ft),P=piece.mesh.P.map((v,i)=>v-off[i%3]);
+   const p=new Float32Array(P),n=new Float32Array(piece.mesh.N),u=new Float32Array(piece.mesh.U),ix=new Uint16Array(piece.mesh.I);
+   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+   for(let i=0;i<p.length;i+=3)for(let c=0;c<3;c++){lo[c]=Math.min(lo[c],p[i+c]);hi[c]=Math.max(hi[c],p[i+c]);mn[c]=Math.min(mn[c],p[i+c]+off[c]);mx[c]=Math.max(mx[c],p[i+c]+off[c]);}
+   const a=accessors.length;
+   accessors.push({bufferView:add(new Uint8Array(ix.buffer),34963),componentType:5123,count:ix.length,type:"SCALAR"},
+    {bufferView:add(new Uint8Array(p.buffer),34962),componentType:5126,count:p.length/3,type:"VEC3",min:lo,max:hi},
+    {bufferView:add(new Uint8Array(n.buffer),34962),componentType:5126,count:n.length/3,type:"VEC3"},
+    {bufferView:add(new Uint8Array(u.buffer),34962),componentType:5126,count:u.length/2,type:"VEC2"});
+   meshes.push({name:piece.name,primitives:[{attributes:{POSITION:a+1,NORMAL:a+2,TEXCOORD_0:a+3},indices:a,material:0,mode:4}]});
+   if(k)nodes.push({name:piece.name,mesh:k,translation:off});
+  });
+  if(nodes.length>1)nodes[0].children=nodes.slice(1).map((_,i)=>i+1);
+  const vt=add(texture);
   const pad=(4-len%4)%4;if(pad){bytes.push(new Uint8Array(pad));len+=pad;}
-  const bin=cat(bytes),mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
-  for(let i=0;i<p.length;i+=3)for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],p[i+k]);mx[k]=Math.max(mx[k],p[i+k]);}
-  const doc={asset:{version:"2.0",generator:"Blakpine Wood medieval furniture pack v1"},scene:0,scenes:[{nodes:[0]}],nodes:[{name:id,mesh:0}],meshes:[{name:id,primitives:[{attributes:{POSITION:1,NORMAL:2,TEXCOORD_0:3},indices:0,material:0,mode:4}]}],materials:[{name:"pixel_medieval",doubleSided:true,pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor:0,roughnessFactor:1}}],samplers:[{magFilter:9728,minFilter:9728,wrapS:33071,wrapT:33071}],textures:[{sampler:0,source:0}],images:[{mimeType:"image/png",bufferView:vt}],buffers:[{byteLength:bin.length}],bufferViews:views,accessors:[{bufferView:vi,componentType:5123,count:ix.length,type:"SCALAR"},{bufferView:vp,componentType:5126,count:p.length/3,type:"VEC3",min:mn,max:mx},{bufferView:vn,componentType:5126,count:n.length/3,type:"VEC3"},{bufferView:vu,componentType:5126,count:u.length/2,type:"VEC2"}]};
+  const bin=cat(bytes);
+  const doc={asset:{version:"2.0",generator:"Blakpine Wood medieval furniture pack v1"},scene:0,scenes:[{nodes:[0]}],nodes,meshes,materials:[{name:"pixel_medieval",doubleSided:true,pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor:0,roughnessFactor:1}}],samplers:[{magFilter:9728,minFilter:9728,wrapS:33071,wrapT:33071}],textures:[{sampler:0,source:0}],images:[{mimeType:"image/png",bufferView:vt}],buffers:[{byteLength:bin.length}],bufferViews:views,accessors};
   const j=enc(JSON.stringify(doc)),jp=cat([j,new Uint8Array((4-j.length%4)%4).fill(32)]);
-  return {data:cat([le(0x46546c67),le(2),le(28+jp.length+bin.length),le(jp.length),le(0x4e4f534a),jp,le(bin.length),le(0x004e4942),bin]),stats:{verts:p.length/3,tris:ix.length/3,min:mn,max:mx}};
+  const verts=pieces.reduce((t,x)=>t+x.mesh.P.length/3,0),tris=pieces.reduce((t,x)=>t+x.mesh.I.length/3,0);
+  return {data:cat([le(0x46546c67),le(2),le(28+jp.length+bin.length),le(jp.length),le(0x4e4f534a),jp,le(bin.length),le(0x004e4942),bin]),stats:{verts,tris,min:mn,max:mx,parts:m.parts.map(x=>x.name)}};
  }
+ function flatten(m){const out={P:[...m.P],N:[...m.N],U:[...m.U],I:[...m.I]};for(const part of m.parts){const base=out.P.length/3;out.P.push(...part.mesh.P);out.N.push(...part.mesh.N);out.U.push(...part.mesh.U);out.I.push(...part.mesh.I.map(i=>i+base));}return out;}
  function thumbnail(m){
+  m=flatten(m);
   const w=112,h=112,px=new Uint8Array(w*h*4),depth=new Float32Array(w*h).fill(-Infinity),p=m.P,u=m.U,n=m.N,indices=m.I,proj=[],box=[Infinity,Infinity,-Infinity,-Infinity];
   for(let i=0;i<p.length;i+=3){const x=p[i],y=p[i+1],z=p[i+2],a=(x-z)*.7071,b=(x+z)*.37-y*.85;proj.push([a,b,x*.5+y*.7+z*.5]);box[0]=Math.min(box[0],a);box[1]=Math.min(box[1],b);box[2]=Math.max(box[2],a);box[3]=Math.max(box[3],b);}
   const scale=Math.min(91/(box[2]-box[0]),89/(box[3]-box[1])),ox=w/2-(box[0]+box[2])*scale/2,oy=h/2-(box[1]+box[3])*scale/2;

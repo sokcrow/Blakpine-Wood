@@ -179,3 +179,29 @@ Las invariantes de inmovilidad/indestructibilidad del Dummy integradas en `main`
   - En combate por Rondas cada intento gasta la acción del turno; fuera de turno o sin acción no se tira.
   - Los campos de CD sólo cuentan si la puerta tiene *Cerradura* marcada.
   - Código: `juego/rules/dnd/fh-dnd-doors.js`, `doorCheck` en `fh-dnd-engine.js`, parche de `toggleDoor` en `juego/core/fh-multimode-save-hook.js`. Pruebas: `tests/dnd-doors.test.cjs`, `tests/dnd-exploration-speed.test.cjs`.
+
+## 13. Cerraduras universales y candados (18-12-2026)
+
+**IMPLEMENTADA Y PROBADA.** Todo lo que se cierra usa la misma mecánica (`juego/rules/dnd/fh-dnd-locks.js`), especializada por **tipo de cierre**:
+
+| Tipo | Sin la llave | Argolla para candado |
+| --- | --- | --- |
+| Puerta de madera, metálica, de celda | Herramientas de ladrón (DES) o forzar (FUE) | Sí |
+| Puerta de cristal | Herramientas de ladrón (DES) o forzar (FUE) | No |
+| Puerta electrónica | Sólo con su tarjeta o código | No |
+| Portón de cochera | Levantar (FUE) | Sí |
+| Rastrillo (reja levadiza) | Sólo levantar (FUE); no hay cerradura | No |
+| Cofre, armario | Herramientas de ladrón (DES) o forzar (FUE) | Sí |
+| Cajón | Herramientas de ladrón (DES) o forzar (FUE) | No |
+
+- El tipo se deduce del modelo (puerta de cristal, arcón, armario…). El DM puede especializarlo en el inspector (*Cerradura → Tipo de cierre*); por ejemplo, una reja gigante como **Rastrillo**, que no admite ganzúa aunque tenga CD.
+- **Capas:** el candado va por fuera; primero se quita el candado y después la cerradura propia.
+- **Candados:** el DM los coloca en el inspector (nombre, llave, CD para abrirlo y CD para romperlo).
+  - Con su llave o con herramientas de ladrón, el candado se abre y **va al inventario**. Se puede volver a poner en cualquier puerta, cofre o armario con argolla que esté cerrado; al usar el objeto aparece *Poner candado*.
+  - Quien tenga la llave lo abre sin tirada; quien no, necesita la tirada con herramientas de ladrón (o romperlo con FUE, y entonces se destruye).
+  - Si el inventario está lleno, no se puede guardar un candado abierto.
+- **Cofres y armarios:** la tapa del arcón y las puertas del armario se abren en 3D. Si el objeto tiene una interacción con efectos (p. ej. *dar objeto*), se ejecuta al abrirlo: es su contenido.
+- Fuera de D&D (Legacy) sólo valen las llaves; las tiradas necesitan la sesión D&D.
+- En Rondas cada tirada gasta la acción; usar una llave no.
+- El estado (abierto, cerrado, candados puestos y candados en el inventario) se guarda en la partida.
+- Código: `fh-dnd-locks.js` (reglas), `juego/assets/fh-lockables.js` (motor), `juego/assets/fh-lock-editor.js` (inspector), `lockCheck`/`chooseLock` en `fh-dnd-engine.js`. Pruebas: `tests/dnd-locks.test.cjs`.

@@ -171,6 +171,8 @@
         const poleBase = global.FHExteriorGrid?.POLE_COLLISION?.[modelId];
         if (poleBase?.baseOffsetXFt) target.children[0].position.x -= poleBase.baseOffsetXFt * 0.3048;
         target.userData.fhModelState = 'ready';
+        // Tapas, puertas y cajones: registrar piezas móviles y aplicar el estado guardado.
+        global.FHLockables?.applyVisual?.(item.id, target, global.ForestHorrorGame?.gameState);
         // GLB geometry is already in meters. Only its authored mounting offset
         // is applied here; it is never stretched to fit an unrelated tile size.
         const mounted = Number.isFinite(Number(item.mountHeightFt))

@@ -18,7 +18,8 @@
 - El archivo `catalogo_muebles.json` existente registra el pack con identificador `medieval_01` y etiquetas `medieval`, `fantasia`.
 - Geometría en metros (0.3048 m por pie), eje Y vertical; coordenadas próximas al suelo y centro de la planta en X/Z.
 - `banco_largo_medieval` utiliza el tipo existente de asiento múltiple (`sofa`); `cama_paja_medieval` usa `bed`; `mesa_taberna_medieval` usa `dining` y una superficie superior.
-- Barriles, toneles, arcones, estanterías y armarios son visuales por ahora. **No tienen lógica de inventario, apertura o animación**.
+- Barriles, toneles y estanterías son visuales.
+- `arcon_reforzado_medieval` tiene la tapa como pieza aparte (`TAPA_PIVOTE`, bisagra trasera) y `armario_rustico_medieval` sus dos puertas (`HOJA_IZQ`, `HOJA_DER`). Ambos están huecos por dentro (el armario con dos baldas) y se abren en el juego con la mecánica de cerraduras (`docs/REGLAS_MODO_DND.md`, sección 13).
 - Sillas, mesas y camas anteriores quedan intactas; el filtro por ambientación corresponde a un trabajo independiente.
 - El atlas está **incrustado dentro de cada GLB** para evitar rutas o materiales externos.
 

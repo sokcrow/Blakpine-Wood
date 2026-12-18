@@ -81,10 +81,10 @@
    const key=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();cancelRoll();}else if(e.key==='Tab'){e.preventDefault();(roll.disabled?cancel:doc.activeElement===roll?cancel:roll).focus();}};
    dialog={overlay,previous,overflow,key,phase:'ready',simulation,die3d,panel,roll,formula,hint,error,cancel,spec,execute};opened++;doc.addEventListener('keydown',key,true);doc.body.style.overflow='hidden';doc.body.append(overlay);roll.focus();return true;
   }
-  function choose(options,onChoose,onCancel=()=>{}){
+  function choose(options,onChoose,onCancel=()=>{},title=T.choice){
    if(closed||dialog||choice||opened||!Array.isArray(options)||!options.length)return false;
    const overlay=el('div','dnd-roll-overlay'),panel=el('section','dnd-roll-panel'),select=el('select','dnd-choice-select'),confirm=el('button','',T.continue),cancel=el('button','',T.cancel);
-   panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label',T.choice);
+   panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label',title||T.choice);
    select.setAttribute('aria-label',T.skill);
    for(const option of options){const node=el('option','',option.label);node.value=option.id;select.append(node);}
    select.value=options[0].id;confirm.type=cancel.type='button';
@@ -93,7 +93,7 @@
    function cancelChoice(){dismissChoice();onCancel();}
    const key=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();cancelChoice();}else if(e.key==='Tab'){e.preventDefault();const order=[select,confirm,cancel],i=order.indexOf(doc.activeElement);order[(i+(e.shiftKey?2:1))%3].focus();}};
    confirm.addEventListener('click',()=>{const id=select.value;dismissChoice();onChoose(id);});cancel.addEventListener('click',cancelChoice);
-   panel.append(el('h2','',T.choice),select,confirm,cancel);overlay.append(panel);
+   panel.append(el('h2','',title||T.choice),select,confirm,cancel);overlay.append(panel);
    choice={cancel:cancelChoice};opened++;doc.addEventListener('keydown',key,true);doc.body.style.overflow='hidden';doc.body.append(overlay);select.focus();return true;
   }
   return Object.freeze({request,choose,show,tick,close(){if(closed)return;choice?.cancel();if(dialog?.phase!=='resolved')dialog?.spec.onCancel?.();dismiss();closed=true;result.remove();}});
