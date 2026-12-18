@@ -3124,6 +3124,50 @@
     return result;
    }catch(error){notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
   }
+  // Cerraduras universales (FHDndLocks): una tirada por intento; en Rondas gasta la acción.
+  function lockCheck(method,dcValue,options={}){
+   const L=globalThis.FHDndLocks,m=L?.METHODS?.[method];
+   if(closed||!m||!Number.isInteger(dcValue)||!sheet.valid(state.player))return false;
+   const gate=L.actionState(state);
+   if(gate==='not-your-turn'||gate==='action-used'){notice(gate==='action-used'?L.TEXT.actionUsed:L.TEXT.notYourTurn,2200);return true;}
+   let settled=false;
+   const finish=result=>{
+    if(settled||!result)return;settled=true;
+    if(gate==='action'&&L.actionState(state)==='action')commitCreature(L.spendAction(state));
+    options.done?.(Object.freeze({ok:result.success===true,method,roll:result.roll,total:result.total,dc:dcValue}));
+   };
+   const r=requestTest(m.kind,m.id,dcValue,{ability:m.ability,knownDifficulty:false,onResult:finish});
+   if(r&&typeof r==='object')finish(r);
+   return r!==null;
+  }
+  function chooseLock(list,onChoose,onCancel){
+   if(closed||!rollUI?.choose)return false;
+   return rollUI.choose(list,onChoose,onCancel,globalThis.FHDndLocks?.TEXT?.chooseTitle)===true;
+  }
+  // Puertas cerradas del mapa con CD: ganzúa (DES + herramientas de ladrón) o forzar (FUE, Atletismo).
+  function doorCheck(door,options={}){
+   const D=globalThis.FHDndDoors,need=D?.spec(door);
+   if(closed||!need||!sheet.valid(state.player))return false;
+   const gate=D.actionState(state),done=typeof options==='function'?options:options.done;
+   if(gate==='not-your-turn'||gate==='action-used'){notice(gate==='action-used'?D.TEXT.actionUsed:D.TEXT.notYourTurn,2200);return true;}
+   const attempt=method=>{
+    const m=D.METHODS[method];if(!m)return false;
+    let settled=false;
+    const finish=result=>{
+     if(settled||!result)return;settled=true;
+     if(gate==='action'&&D.actionState(state)==='action')commitCreature(D.spendAction(state));
+     const ok=result.success===true;
+     notice(ok?(method==='force'?D.TEXT.forced:D.TEXT.picked):(method==='force'?D.TEXT.failForce:D.TEXT.failPick),2800);
+     done?.(Object.freeze({ok,method,noise:D.noise(method,ok),roll:result.roll,total:result.total,dc:need[method]}));
+    };
+    const r=requestTest(m.kind,m.id,need[method],{ability:m.ability,knownDifficulty:false,onResult:finish});
+    if(r&&typeof r==='object')finish(r);
+    return r!==null;
+   };
+   if(options.method)return attempt(options.method);
+   if(!rollUI?.choose)return attempt('pick');
+   return rollUI.choose(Object.entries(D.METHODS).map(([id,m])=>({id,label:m.label+(id==='pick'&&!sheet.trainedTool(state.player,'thieves')?' · sin competencia':'')})),attempt,()=>notice(D.TEXT.cancelled,1600))===true;
+  }
   function requestTest(kind,id,dc=12,options={}){
    if(closed)return null;if(!rollUI){if(doc?.defaultView){notice(globalThis.FH_DND_TEXT?.rollUnavailable||'',1800);return null;}return rollTest(kind,id,dc,options);}
    try{
@@ -3623,6 +3667,7 @@
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
+   explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&
     (!state.creatureTurns||!motion?.enabled(state)||motion.own(state)&&motion.budget(state).left>1e-7),occupied,
@@ -3632,6 +3677,8 @@
    addCreature:(monsterId,id)=>commitCreature(bestiary.add(state,monsterId,id)),
    observeCreature:(monsterId,notes)=>commitCreature(bestiary.recordObservation(state,monsterId,{notes})),rollSave:(id,dc,options)=>rollTest('save',id,dc,options),
    rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),
+   doorCheck,doorSpec:door=>globalThis.FHDndDoors?.spec(door)??null,
+   lockCheck,chooseLock,trainedTool:id=>!closed&&sheet.trainedTool(state.player,id),
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),
    close(){if(closed)return;closed=true;closeFeyPicker?.();participantMap?.clear?.();session.close();

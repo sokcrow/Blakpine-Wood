@@ -8,7 +8,7 @@ const scriptUrl=document.currentScript?.src
  ?new URL(document.currentScript.src,document.baseURI)
  :new URL('./fh-architecture-skins.js',document.baseURI);
 const libraryBase=new URL('../../forest-horror/biblioteca/arquitectura/',scriptUrl);
-const safeModel=/^(puerta_madera|puerta_metal|puerta_mirilla|puerta_cristal_simple|puerta_cristal_antipanico|puerta_cristal_tintada|puerta_electronica_opaca|puerta_electronica_reja|teclado_pin|lector_tarjeta|ventana_clasica|ventana_dividida)$/;
+const safeModel=/^(puerta_madera|puerta_metal|puerta_mirilla|puerta_cristal_simple|puerta_cristal_antipanico|puerta_cristal_tintada|puerta_electronica_opaca|puerta_electronica_reja|puerta_celda|teclado_pin|lector_tarjeta|ventana_clasica|ventana_dividida)$/;
 const electronicDoors=new Set(['puerta_electronica_opaca','puerta_electronica_reja']);
 const loaded=new Map();
 // Evitar alterar la firma del hook de PG estructurales: asociar por referencia.
@@ -27,6 +27,8 @@ function chooseDoor(d,it){
   if(it.architectureSkin==='puerta_electronica_reja')return d.transparent?it.architectureSkin:null;
   return !d.transparent&&d.variant==='metal'?it.architectureSkin:null;
  }
+ // Puerta de celda: barrotes de una hoja; se ve a través (variante transparente).
+ if(it.architectureSkin==='puerta_celda')return d.family==='single'&&d.transparent?'puerta_celda':null;
  if(d.transparent){
   if(it.architectureSkin)return ['puerta_cristal_simple','puerta_cristal_antipanico','puerta_cristal_tintada'].includes(it.architectureSkin)?it.architectureSkin:null;
   return 'puerta_cristal_simple';
@@ -183,8 +185,27 @@ function decorateDoor(d,it,THREE,sightMask,onVisualChange){
   // cada puerta simple conserva su marco completo.
   for(const visual of originalFrame)hideLegacyVisual(visual);
   d.skinId=model;
+  mountHasp(leaves[0],d,it);
   notifyFacade(); // También renovar las fachadas cuando termina el GLB.
  }).catch(error=>reportFailure(model,error));
+}
+// Argolla para candado junto al canto libre de la hoja (donde están los herrajes del kit).
+// El candado 3D lo cuelga FHLockables cuando la puerta lo lleva puesto.
+function mountHasp(leaf,d,it){
+ const THREE=global.THREE;
+ if(!leaf||!THREE?.Object3D||!THREE?.Box3)return;
+ if(!leaf.getObjectByName('ARGOLLA')){
+  // Caja en coordenadas locales de la hoja: bisagra en el origen, canto libre en +x.
+  const local=new THREE.Box3();
+  const add=(mesh,matrix)=>{if(!mesh.geometry)return;mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox.clone();if(matrix)b.applyMatrix4(matrix);local.union(b);};
+  if(leaf.isMesh)add(leaf,null);
+  for(const child of leaf.children||[])if(child.isMesh)add(child,child.matrix);
+  if(local.isEmpty())return;
+  const hasp=new THREE.Object3D();hasp.name='ARGOLLA';
+  hasp.position.set(local.max.x-.24,.74,local.max.z+.012);
+  leaf.add(hasp);
+ }
+ global.FHLockables?.applyVisual?.(d.id,leaf,global.ForestHorrorGame?.gameState,it);
 }
 function decorateWindow(args){
  const {it,container,built,a,b,angle,sightMask,floor,onReady}=args||{};

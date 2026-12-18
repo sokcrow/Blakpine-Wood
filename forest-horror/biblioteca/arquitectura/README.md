@@ -14,6 +14,7 @@ El kit contiene **ocho modelos GLB estructurales de una casilla**: seis puertas 
 | `puerta_cristal_tintada.glb` | Cristal tintado |
 | `ventana_clasica.glb` | Ventana clásica |
 | `ventana_dividida.glb` | Ventana dividida |
+| `puerta_celda.glb` | Puerta de celda medieval: barrotes, cerradura de caja y argolla (Kit 04, `generar_kit_celda.py`) |
 
 Las tres puertas opacas tienen perillas y placas físicas simétricas en frente/dorso, sin una perilla pintada que aparezca invertida. El marco es `MARCO_FIJO` y la hoja usa `HOJA_PIVOTE`.
 

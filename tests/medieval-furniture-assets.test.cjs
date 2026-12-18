@@ -10,9 +10,10 @@ const catalog = JSON.parse(fs.readFileSync(path.join(LIB, 'catalogo_muebles.json
 const IDS = [
  'barril_madera_medieval','tonel_bodega_medieval','banco_largo_medieval',
  'arcon_reforzado_medieval','cama_paja_medieval','estanteria_madera_medieval',
- 'mesa_taberna_medieval','armario_rustico_medieval'
+ 'mesa_taberna_medieval','armario_rustico_medieval',
+ 'baul_viaje_medieval','comoda_cajones_medieval','candado_hierro_medieval'
 ];
-test('El catálogo conserva IDs únicos y registra las ocho piezas medievales', () => {
+test('El catálogo conserva IDs únicos y registra las piezas medievales', () => {
  assert.equal(new Set(catalog.furniture.map(x => x.id)).size, catalog.furniture.length);
  for (const id of IDS) {
   const item = catalog.furniture.find(x => x.id === id);

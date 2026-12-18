@@ -42,6 +42,22 @@
  }
  const penalty=(s,a,b)=>rough(s,midpoint(a,b))&&!B.freedomOfMovement(s.player)?1:0;
  const swimPenalty=(s,a,b)=>water(s,midpoint(a,b))&&!B.freedomOfMovement(s.player)&&!B.swimsAtWalkSpeed(s.player)?1:0;
+ // Exploración: 30 ft de velocidad = 100 % del desplazamiento continuo del motor.
+ // Más o menos velocidad escala ese 100 %; cada coste extra de terreno (difícil,
+ // trepar, nadar, arrastrarse) divide el avance como en Rondas. Fuera de Rondas.
+ const BASE_FT=30;
+ function explorationScale(s,p){
+  const base=B.movementSpeed(s.player),tired=s.player.exhaustion||0;
+  if(!(base>0)||tired>=5)return 0;
+  let cost=1;
+  if(p&&!turn(s)){
+   if(s.player.conditions?.includes('prone'))cost++;
+   if(climbing(s,p)&&!has(s.player,'athlete'))cost++;
+   if(rough(s,p)&&!B.freedomOfMovement(s.player))cost++;
+   cost+=swimPenalty(s,p,p);
+  }
+  return Math.min(4,base/BASE_FT/(tired>=2?2:1)/cost);
+ }
  function escapeFreedom(s,kind,{nonmagical=false}={}){
   if(!nonmagical||!B.freedomOfMovement(s.player)||!own(s)||!s.player.hp||
    !['table','web','restraint'].includes(kind))throw Error('DND_FREEDOM_ESCAPE');
@@ -117,5 +133,5 @@
   }
   return options.sort((a,b)=>a.t-b.t);
  }
- return Object.freeze({enabled,own,rough,climbing,water,changeGround,stand,escapeFreedom,jump,budget,dash,fraction,record,resetStraight,protect,departures});
+ return Object.freeze({BASE_FT,explorationScale,enabled,own,rough,climbing,water,changeGround,stand,escapeFreedom,jump,budget,dash,fraction,record,resetStraight,protect,departures});
 });

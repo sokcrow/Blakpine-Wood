@@ -166,3 +166,51 @@ Las invariantes de inmovilidad/indestructibilidad del Dummy integradas en `main`
 ## 11. Conjuros con reglas estándar (18-12-2026)
 
 **IMPLEMENTADA Y PROBADA.** Todos los conjuros del catálogo tienen una regla estándar de **daño, alcance, salvación y estado** (`juego/rules/dnd/fh-dnd-spell-rules.js`). La jugadora elige conjuro, espacio y blancos; el sistema tira ataques, salvaciones y daño, aplica resistencias y estados, y retira los estados al perder la concentración, al expirar o al superar la salvación repetida. Los conjuros de apoyo se registran solos y solo los de elección abierta (Polimorfar, Sugestión, Destierro…) siguen pidiendo al DM. Detalle, modos de resolución y simplificaciones: [`docs/dnd-spell-rules.md`](dnd-spell-rules.md).
+
+## 12. Modo Exploración: velocidad continua, terreno difícil y puertas con tirada (18-12-2026)
+
+**IMPLEMENTADA Y PROBADA.**
+
+- **Velocidad:** 30 ft de speed = 100 % de la velocidad continua en el mundo 3D. Más o menos speed escala ese 100 % (25 ft = 83 %, 15 ft = 50 %). Terreno difícil, trepar, nadar sin velocidad de nado y arrastrarse cuestan el doble; agarrado, restringido o agotamiento 5 detienen; agotamiento 2 reduce a la mitad. En Rondas el terreno se cobra de los pies del turno, no dos veces (`fh-dnd-movement-feats.js`, `explorationScale`).
+- **Puertas cerradas con tirada:** en el editor de mapas, cada puerta muestra dos campos opcionales: **CD abrir cerradura** (DES con herramientas de ladrón; suma competencia si la ficha la tiene) y **CD forzar** (FUE, Atletismo). Con una sola CD, vale para ambos métodos. Sin CD, la puerta sólo se abre con su llave, como antes.
+  - Si la jugadora no lleva la llave, al usar la puerta elige método y tira el D20. La CD no se le muestra.
+  - Éxito: la puerta queda abierta y sin cerrojo (se guarda en la partida). Fallo: puede reintentar.
+  - Forzar siempre hace ruido; fallar con la ganzúa hace un ruido leve. El aviso lo ven jugadora y DM en la misma pantalla.
+  - En combate por Rondas cada intento gasta la acción del turno; fuera de turno o sin acción no se tira.
+  - Los campos de CD sólo cuentan si la puerta tiene *Cerradura* marcada.
+  - Código: `juego/rules/dnd/fh-dnd-doors.js`, `doorCheck` en `fh-dnd-engine.js`, parche de `toggleDoor` en `juego/core/fh-multimode-save-hook.js`. Pruebas: `tests/dnd-doors.test.cjs`, `tests/dnd-exploration-speed.test.cjs`.
+
+## 13. Cerraduras universales y candados (18-12-2026)
+
+**IMPLEMENTADA Y PROBADA.** Todo lo que se cierra usa la misma mecánica (`juego/rules/dnd/fh-dnd-locks.js`), especializada por **tipo de cierre**:
+
+| Tipo | Sin la llave | Argolla para candado |
+| --- | --- | --- |
+| Puerta de madera, metálica, de celda | Herramientas de ladrón (DES) o forzar (FUE) | Sí |
+| Puerta de cristal | Herramientas de ladrón (DES) o forzar (FUE) | No |
+| Puerta electrónica | Sólo con su tarjeta o código | No |
+| Portón de cochera | Levantar (FUE) | Sí |
+| Rastrillo (reja levadiza) | Sólo levantar (FUE); no hay cerradura | No |
+| Cofre, armario | Herramientas de ladrón (DES) o forzar (FUE) | Sí |
+| Cajón | Herramientas de ladrón (DES) o forzar (FUE) | No |
+
+- El tipo se deduce del modelo (puerta de cristal, arcón, armario…). El DM puede especializarlo en el inspector (*Cerradura → Tipo de cierre*); por ejemplo, una reja gigante como **Rastrillo**, que no admite ganzúa aunque tenga CD.
+- **Capas:** el candado va por fuera; primero se quita el candado y después la cerradura propia.
+- **Candados:** el DM los coloca en el inspector (nombre, llave, CD para abrirlo y CD para romperlo).
+  - Con su llave o con herramientas de ladrón, el candado se abre y **va al inventario**. Se puede volver a poner en cualquier puerta, cofre o armario con argolla que esté cerrado; al usar el objeto aparece *Poner candado*.
+  - Quien tenga la llave lo abre sin tirada; quien no, necesita la tirada con herramientas de ladrón (o romperlo con FUE, y entonces se destruye).
+  - Si el inventario está lleno, no se puede guardar un candado abierto.
+- **Modelos:** arcón y baúl abren la tapa, el armario sus dos puertas y la cómoda su cajón superior. Cuando un arcón, baúl o armario lleva candado, se ve el candado 3D colgado de su argolla y en las puertas cuelga junto al canto libre de la hoja.
+- **Puerta de celda:** nuevo modelo de barrotes de hierro forjado (`forest-horror/biblioteca/arquitectura/generar_kit_celda.py`), con cerradura de caja y argolla. En el editor se elige en *Modelos de puerta → Puerta de celda*; se ve a través de ella y su tipo de cierre es *Puerta de celda*.
+- **Contenido:** si el objeto tiene una interacción con efectos (p. ej. *dar objeto*), se ejecuta al abrirlo: es su contenido.
+- Fuera de D&D (Legacy) sólo valen las llaves; las tiradas necesitan la sesión D&D.
+- En Rondas cada tirada gasta la acción; usar una llave no.
+- El estado (abierto, cerrado, candados puestos y candados en el inventario) se guarda en la partida.
+- Código: `fh-dnd-locks.js` (reglas), `juego/assets/fh-lockables.js` (motor), `juego/assets/fh-lock-editor.js` (inspector), `lockCheck`/`chooseLock` en `fh-dnd-engine.js`. Pruebas: `tests/dnd-locks.test.cjs`.
+
+## 14. Editor de mapas: herramientas profesionales
+
+- **Puertas y ventanas con un clic:** con la herramienta Puerta, Puerta con mirilla, Ventana o Vano, pasa el cursor sobre un muro: aparece una vista fantasma de una casilla. Un clic la coloca centrada en esa casilla y el muro se divide solo. Si haces clic lejos de un muro, sigue funcionando el trazado por inicio y final.
+- **Inspector por secciones:** las propiedades se agrupan en secciones plegables (Modelo y aspecto, Posición y tamaño, Comportamiento, Cerradura, Avanzado). El editor recuerda qué secciones dejaste abiertas.
+- **Vista previa 3D:** al seleccionar un mueble con modelo, o una puerta con modelo de arquitectura, aparece una vista 3D giratoria. Arrástrala para girarla.
+- **Catálogo de muebles:** la búsqueda ignora los acentos y busca en nombre, categoría, etiquetas y descripción. Hay una categoría de Recientes y el número de modelos de cada categoría. Cada tarjeta muestra las medidas, y un 🔒 si el mueble admite cerradura y candado.
