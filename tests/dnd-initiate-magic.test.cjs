@@ -62,9 +62,10 @@ test('El útil elegido es foco de conjuros con INT que necesitan material común
  const yes=cast(s,'class','fireball',{components:focus});
  a.equal(yes.lastSpell.focusTool,'cooks');a.equal(yes.player.features.capacityUses['class:slot:3'],1);
 });
-test('El conjuro de utilidad elegido sólo se registra con adjudicación del DM; no gasta el uso de nivel 1',()=>{
+test('El conjuro de utilidad elegido se registra solo (o con el DM); no gasta el uso de nivel 1',()=>{
  const s=build(wizard());
- a.throws(()=>cast(s,magic,'thaumaturgy'),/DND_SPELL_EFFECT_MANUAL/);
+ const auto=cast(s,magic,'thaumaturgy');
+ a.equal(auto.lastSpell.manual,false);a.equal(auto.lastSpell.registered,true);a.equal(auto.lastSpell.castResource,null);
  const n=cast(s,magic,'thaumaturgy',{manual:true,outcomes:[{targetId:'player'}]},{dm:true});
  a.equal(n.lastSpell.manual,true);a.equal(n.lastSpell.castResource,null);a.deepEqual(n.player.features.capacityUses??{},{});
 });

@@ -117,3 +117,5 @@
 .dnd-creature-turns{padding:16px;border:1px solid #a58b55;border-radius:12px;background:#20291d}.dnd-creature-turns h3{margin-top:0}.dnd-encounter article>details{flex-basis:100%;min-width:0}.dnd-encounter details section{padding:10px 0;border-bottom:1px solid #796c4966}.dnd-encounter details section>small{display:block;color:#c9ba94;margin-top:5px}
 
 #fh-dnd-guided-creator .dnd-class-icon{object-fit:contain;max-width:100%}
+.dnd-encounter .dnd-spell-rules{border-left:3px solid #a58b55;padding:4px 10px;margin:8px 0;background:#191e1866;border-radius:0 8px 8px 0}.dnd-encounter .dnd-spell-rules p{margin:.2em 0;line-height:1.35}.dnd-encounter .dnd-spell-rules p:last-child{color:#cdbb8a;font-style:italic}
+.dnd-encounter [hidden]{display:none!important}

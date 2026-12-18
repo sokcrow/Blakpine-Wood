@@ -162,3 +162,7 @@ Las invariantes de inmovilidad/indestructibilidad del Dummy integradas en `main`
 - **IMPLEMENTADA Y PROBADA** se concede solamente a los casos efectivamente ejecutados, con descripción de entorno; no inferir que edición, turnos, críticos, muerte o encuentros DnD completos estén implementados.
 
 **Evidencia técnica detallada:** [ETAPA3_4_DND_TRAINING_DUMMY.md](./ETAPA3_4_DND_TRAINING_DUMMY.md) y pruebas `tests/dnd-combat.test.cjs`, `tests/training-dummy.test.cjs`. Estas referencias describen el prototipo; no certifican gameplay DnD completo.
+
+## 11. Conjuros con reglas estándar (18-12-2026)
+
+**IMPLEMENTADA Y PROBADA.** Todos los conjuros del catálogo tienen una regla estándar de **daño, alcance, salvación y estado** (`juego/rules/dnd/fh-dnd-spell-rules.js`). La jugadora elige conjuro, espacio y blancos; el sistema tira ataques, salvaciones y daño, aplica resistencias y estados, y retira los estados al perder la concentración, al expirar o al superar la salvación repetida. Los conjuros de apoyo se registran solos y solo los de elección abierta (Polimorfar, Sugestión, Destierro…) siguen pidiendo al DM. Detalle, modos de resolución y simplificaciones: [`docs/dnd-spell-rules.md`](dnd-spell-rules.md).
