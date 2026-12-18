@@ -214,3 +214,14 @@ Las invariantes de inmovilidad/indestructibilidad del Dummy integradas en `main`
 - **Inspector por secciones:** las propiedades se agrupan en secciones plegables (Modelo y aspecto, Posición y tamaño, Comportamiento, Cerradura, Avanzado). El editor recuerda qué secciones dejaste abiertas.
 - **Vista previa 3D:** al seleccionar un mueble con modelo, o una puerta con modelo de arquitectura, aparece una vista 3D giratoria. Arrástrala para girarla.
 - **Catálogo de muebles:** la búsqueda ignora los acentos y busca en nombre, categoría, etiquetas y descripción. Hay una categoría de Recientes y el número de modelos de cada categoría. Cada tarjeta muestra las medidas, y un 🔒 si el mueble admite cerradura y candado.
+
+## 15. Visión en la oscuridad
+
+- **Oscuridad:** dentro de su alcance (normalmente 60 pies; 120 para la visión superior), el personaje ve como si hubiera penumbra, en escala de grises. Fuera del alcance no ve nada, salvo su radio mínimo de 5 pies.
+- **Penumbra:** dentro del alcance cuenta como luz brillante y se ve en color.
+- **Luz brillante:** se ve normal, en color.
+- **Vista del diablo:** ve en color en la oscuridad hasta su alcance.
+- **Cegado:** el personaje no ve nada.
+- El alcance sale de la ficha (`senses.darkvisionFt` y `senses.devilsSightFt`), que el creador rellena según la raza y las dotes.
+- **Cómo se pinta en 3D:** la máscara de visión guarda la luz real en los canales verde y azul, y lo que solo se ve por visión en la oscuridad en el rojo. El shader quita el color donde no hay luz.
+- Los objetos y las criaturas dentro del alcance también se revelan, aunque estén a oscuras.
