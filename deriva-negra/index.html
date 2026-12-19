@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Deriva Negra</title>
+<meta name="description" content="Juego de mesa digital de supervivencia y traición a bordo de una nave infestada. De 1 a 5 jugadores, local o P2P.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- MENÚ PRINCIPAL -->
+  <section id="screen-menu" class="screen active">
+    <div class="menu-box">
+      <h1 class="logo">DERIVA <span>NEGRA</span></h1>
+      <p class="tagline">Despiertas. La nave no está vacía.</p>
+      <div class="menu-buttons">
+        <button data-go="host">Crear partida</button>
+        <button data-go="join">Unirse a partida</button>
+        <button data-go="local">Jugar localmente</button>
+        <button data-go="solo">Jugar en solitario</button>
+        <button id="btn-continue" class="hidden">Continuar partida guardada</button>
+        <button data-go="howto" class="secondary">Cómo jugar</button>
+        <button data-go="settings" class="secondary">Configuración</button>
+      </div>
+      <p class="small muted">De 1 a 5 jugadores · Sin cuentas ni servidores · Juego original inspirado en las mecánicas de los juegos de mesa de supervivencia espacial.</p>
+    </div>
+  </section>
+
+  <!-- CONFIGURACIÓN LOCAL / SOLITARIO -->
+  <section id="screen-local" class="screen">
+    <div class="panel-box">
+      <h2 id="local-title">Partida local</h2>
+      <p class="muted" id="local-hint">Todos juegan en este dispositivo. La información privada se oculta entre turnos.</p>
+      <div class="row" id="local-count-row">
+        <label>Jugadores <select id="local-count"></select></label>
+      </div>
+      <div id="local-players"></div>
+      <div class="row buttons">
+        <button class="secondary" data-go="menu">Volver</button>
+        <button id="local-start">Comenzar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOST / LOBBY -->
+  <section id="screen-host" class="screen">
+    <div class="panel-box wide">
+      <h2>Crear partida P2P</h2>
+      <p class="muted">Tu navegador será el Host: ejecuta las reglas y guarda la partida. Cada invitado necesita su propio código.</p>
+      <div class="grid2">
+        <div>
+          <label>Nombre de la partida <input id="host-game-name" maxlength="40" value="Nave sin rumbo"></label>
+          <label>Tu nombre <input id="host-name" maxlength="24"></label>
+          <label>Tu tripulante <select id="host-char"></select></label>
+          <h3>Tripulación</h3>
+          <ul id="lobby-list" class="lobby-list"></ul>
+          <div class="row buttons">
+            <button class="secondary" id="host-cancel">Volver</button>
+            <button id="host-start" disabled>Iniciar partida</button>
+          </div>
+          <p class="small muted" id="host-resume-hint"></p>
+        </div>
+        <div>
+          <h3>Invitar a un jugador</h3>
+          <button id="host-invite">Crear invitación</button>
+          <div id="invites"></div>
+          <p class="small muted">1. Copia el código de invitación y envíaselo. 2. Pega aquí la respuesta que te devuelva. Algunas redes restrictivas impiden la conexión directa sin un servidor TURN.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- UNIRSE -->
+  <section id="screen-join" class="screen">
+    <div class="panel-box">
+      <h2>Unirse a partida</h2>
+      <label>Tu nombre <input id="join-name" maxlength="24"></label>
+      <label>Tripulante preferido <select id="join-char"></select></label>
+      <label>Código de invitación del Host <textarea id="join-offer" rows="4" placeholder="DN1...."></textarea></label>
+      <button id="join-make">Generar respuesta</button>
+      <div id="join-answer-box" class="hidden">
+        <label>Envía este código de respuesta al Host <textarea id="join-answer" rows="4" readonly></textarea></label>
+        <button id="join-copy" class="secondary">Copiar respuesta</button>
+      </div>
+      <p id="join-status" class="status"></p>
+      <div id="join-lobby" class="hidden">
+        <h3 id="join-lobby-title">Sala</h3>
+        <ul id="join-lobby-list" class="lobby-list"></ul>
+        <button id="join-ready">Estoy listo</button>
+      </div>
+      <div class="row buttons"><button class="secondary" id="join-cancel">Volver</button></div>
+    </div>
+  </section>
+
+  <!-- CÓMO JUGAR -->
+  <section id="screen-howto" class="screen">
+    <div class="panel-box wide scroll" id="howto-content"></div>
+  </section>
+
+  <!-- CONFIGURACIÓN -->
+  <section id="screen-settings" class="screen">
+    <div class="panel-box">
+      <h2>Configuración</h2>
+      <label class="check"><input type="checkbox" id="set-sound"> Efectos de sonido</label>
+      <label>Velocidad de animación <select id="set-speed"><option value="0.6">Lenta</option><option value="1">Normal</option><option value="1.8">Rápida</option></select></label>
+      <h3>Reglas de las nuevas partidas</h3>
+      <label>Duración del reloj (rondas) <input type="number" id="set-clock" min="6" max="25"></label>
+      <label>Hibernación disponible en las últimas (rondas) <input type="number" id="set-hib" min="1" max="25"></label>
+      <label>Cuenta atrás de autodestrucción <input type="number" id="set-sd" min="2" max="10"></label>
+      <label>Tamaño de mano <input type="number" id="set-hand" min="3" max="8"></label>
+      <label>Munición inicial <input type="number" id="set-ammo" min="0" max="10"></label>
+      <label class="check"><input type="checkbox" id="set-penalties"> Penalizaciones por parte del cuerpo en heridas graves</label>
+      <div class="row buttons">
+        <button class="secondary" id="set-reset">Valores iniciales</button>
+        <button id="set-save">Guardar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- PARTIDA -->
+  <section id="screen-game" class="screen">
+    <header id="topbar">
+      <div class="tb-block"><span class="tb-label">Reloj</span><div id="tb-clock" class="clock"></div></div>
+      <div class="tb-block"><span class="tb-label">Ronda</span><b id="tb-round">1</b></div>
+      <div class="tb-block grow"><span class="tb-label">Turno</span><b id="tb-turn">—</b></div>
+      <div class="tb-block" id="tb-sd-wrap"><span class="tb-label">Autodestrucción</span><b id="tb-sd">—</b></div>
+      <div class="tb-block"><span class="tb-label">Fuego / Averías</span><b id="tb-markers">0/8 · 0/8</b></div>
+      <div class="tb-block hide-sm"><span class="tb-label">Evento</span><b id="tb-event">—</b></div>
+      <div class="tb-actions">
+        <button class="icon" id="tb-log" title="Registro y jugadores">☰</button>
+        <button class="icon" id="tb-help" title="Cómo jugar">?</button>
+        <button class="icon" id="tb-menu" title="Salir al menú">⏏</button>
+      </div>
+    </header>
+    <aside id="left">
+      <div id="players"></div>
+      <h4>Registro</h4>
+      <div id="log"></div>
+    </aside>
+    <main id="board-wrap">
+      <canvas id="board"></canvas>
+      <div id="toast"></div>
+    </main>
+    <aside id="right">
+      <div id="room-panel"></div>
+      <div id="actions"></div>
+    </aside>
+    <footer id="bottom">
+      <div id="hand-wrap">
+        <div class="hand-head"><b>Tu mano</b> <span id="hand-info" class="muted"></span></div>
+        <div id="hand"></div>
+      </div>
+      <div id="inventory"></div>
+    </footer>
+  </section>
+
+  <!-- CORTINA (modo local) -->
+  <div id="curtain" class="hidden">
+    <div class="curtain-box">
+      <div id="curtain-portrait"></div>
+      <h2 id="curtain-title">Pasa el dispositivo</h2>
+      <p id="curtain-text" class="muted">Que nadie más mire la pantalla.</p>
+      <button id="curtain-btn">Mostrar mi información</button>
+    </div>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modal" class="hidden"><div class="modal-box" id="modal-box"></div></div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/board.js"></script>
+<script src="js/cards.js"></script>
+<script src="js/players.js"></script>
+<script src="js/intruders.js"></script>
+<script src="js/combat.js"></script>
+<script src="js/events.js"></script>
+<script src="js/missions.js"></script>
+<script src="js/game.js"></script>
+<script src="js/spritegen.js"></script>
+<script src="js/renderer.js"></script>
+<script src="js/network.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
