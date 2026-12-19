@@ -44,6 +44,17 @@
       order.onchange = () => set('order', order.value === '' ? '' : Math.max(0, Math.min(99, Math.round(Number(order.value) || 0))));
       row('Orden en la ruta', order);
     }
+    if (lp.kind === 'food') {
+      const stock = el('input'); stock.type = 'number'; stock.min = 0; stock.max = 9999; stock.value = lp.stock ?? ''; stock.placeholder = 'vacío = inagotable';
+      stock.onchange = () => set('stock', stock.value === '' ? '' : Math.max(0, Math.min(9999, Math.round(Number(stock.value) || 0))));
+      row('Raciones al empezar (almacén)', stock);
+    }
+    if (lp.kind === 'work') {
+      const g = el('select');
+      for (const [v, t] of [['', 'Taller corriente (paga en cobre)'], ['1', 'Gremio de artesanos o artífices (paga y cobra solo en electro)']]) { const o = el('option', t); o.value = v; o.selected = (lp.guild ? '1' : '') === v; g.append(o); }
+      g.onchange = () => set('guild', g.value ? true : '');
+      row('Tipo de taller', g);
+    }
     if (['food', 'field'].includes(lp.kind)) {
       const diet = el('select');
       for (const [v, t] of [['', 'Para todos'], ['herbivore', 'Herbívoros'], ['carnivore', 'Carnívoros']]) { const o = el('option', t); o.value = v; o.selected = (lp.diet || '') === v; diet.append(o); }

@@ -2231,7 +2231,9 @@
    const seconds=Math.min(1,lifeLastMs?(nowMs-lifeLastMs)/1000:0);lifeLastMs=nowMs;
    const ids=lifeActors();if(!ids.length)return 0;
    const minute=readMinute(),dm=lifeLastMinute==null?0:Math.max(0,minute-lifeLastMinute);lifeLastMinute=minute;
-   const places=W?.places?.()||[];
+   const E=globalThis.FHDndEconomy,allPlaces=W?.places?.()||[];
+   if(E){const econ=state.economy=E.create(state.economy);for(const p of allPlaces)if(p.kind==='food'&&Number.isFinite(p.stock)&&econ.stock[p.id]===undefined)econ.stock[p.id]=Math.max(0,p.stock);}
+   const places=E?allPlaces.filter(p=>E.hasFood(state.economy,p)):allPlaces;
    const guards={};for(const id of ids){const a=mapActor(id);if(L.roleFor(a)==='guard'){const g=a.life?.group||'_';(guards[g]=guards[g]||[]).push(id);}}
    for(const g of Object.values(guards))g.sort();
    const others=ids.map(id=>{const a=mapActor(id),p=a.mapParticipant.position;return {id,x:p.x,z:p.z,floor:p.floor,hp:a.hp,role:L.roleFor(a),diet:L.dietFor(a)};});
@@ -2246,6 +2248,10 @@
     if(d.activity==='patrol'&&!d.target&&d.placeId&&places.some(p=>p.id===d.placeId&&p.kind==='patrol'))mem={...mem,waypoint:(mem.waypoint||0)+1};
     if(d.activity==='sleep'&&!mem.restSpot)mem={...mem,restSpot:{x:at.x,z:at.z,floor:at.floor}};
     mem={...mem,activity:d.activity,last:d};lifeMemory.set(id,mem);
+    if(E&&dm>0&&d.placeId&&(d.activity==='work'||d.activity==='eat')){
+     const place=allPlaces.find(p=>p.id===d.placeId),ev=E.step(state.economy,{actorId:id,activity:d.activity,place,places:allPlaces,minutes:dm});
+     if(ev.some(e=>e.kind==='empty'))lifeMemory.set(id,{...mem,activity:'idle'});
+    }
     if(!d.target||seconds<=0)continue;
     const key=d.target.x.toFixed(1)+','+d.target.z.toFixed(1);let r=lifeRoutes.get(id);
     if(!r||r.key!==key){const route=L.path(at,d.target,walk,{cell:1.524/2,maxNodes:3000});r={key,route:route?route.slice(1):[]};lifeRoutes.set(id,r);}
@@ -3573,6 +3579,7 @@
       const roleName=Object.fromEntries(LIFE_ROLES)[r||'none']||r;
       lifeInfo.textContent=(r?'Rol: '+roleName:'Sin vida propia: la mueve el DM.')+
        (snap?' · Hambre '+snap.hunger+' · Energía '+snap.energy+' · '+snap.reason:'')+
+       (globalThis.FHDndEconomy&&state.economy?.wallet?.[who.value]?' · Monedero: '+globalThis.FHDndEconomy.format(state.economy.wallet[who.value]):'')+
        (own.length?' · Reconoce: '+own.map(o=>(KIND_NAMES[o.kind]||o.kind)+(o.why==='group'?' (grupo)':o.why==='owner'?' (suyo)':'')).join(', '):r?' · Sin lugares propios: usará los libres más cercanos.':'');
      }
      const apply=patch=>{try{setLife(who.value,patch);}catch{lifeInfo.textContent='No se pudo guardar.';return;}refreshLife();};

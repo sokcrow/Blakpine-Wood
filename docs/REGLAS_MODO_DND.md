@@ -310,3 +310,37 @@ El estado muestra el hambre, la energía, qué hace y por qué, y los lugares qu
 Otros comportamientos:
 - El hambre y la energía se guardan en `actor.lifeNeeds` y sobreviven a una recarga.
 - Si un lugar es un mueble que ocupa su casilla, la ruta termina en la casilla libre más cercana.
+
+## 20. Economía: monedas, gremios y comida
+
+Módulo `juego/rules/dnd/fh-dnd-economy.js` (`FHDndEconomy`).
+
+**Monedas.** Valor en piezas de cobre:
+
+| Moneda | Abreviatura | Valor |
+|---|---|---|
+| cobre | pc | 1 |
+| plata | pp | 10 |
+| electro | pe | 50 |
+| oro | po | 100 |
+| platino | ppt | 1000 |
+
+En el código se usan las claves de la ficha: `cp, sp, ep, gp, pp`.
+
+**Dónde se paga con qué:**
+- **Comercio y taberna:** cobre, plata, oro y platino; no aceptan electro.
+- **Gremio de artesanos y gremio de artífices:** solo electro. El cambio también se da en electro. Lo que no llega a 1 pe se lo queda el gremio y se avisa como `lost`.
+- **Cambista:** convierte cualquier moneda en otra cobrando una comisión (5 % por defecto). El resto que no llega a una moneda entera se devuelve en plata y cobre.
+- `pay(monedero, precioPc, comercio)` puede fallar de dos formas:
+  - `currency`: hay dinero suficiente, pero no en las monedas que acepta.
+  - `funds`: no alcanza el dinero.
+
+**Flujo de comida.** Se guarda en `state.economy = {stock, wallet, work}`.
+- Cada hora de trabajo en un cultivo produce 0,5 raciones en el almacén de comida más cercano.
+- Cada comida consume 1 ración. Si el almacén está vacío, la criatura busca otro lugar de comida.
+- El editor tiene «Raciones al empezar» en los lugares de comida. Vacío significa inagotable.
+
+**Jornales.**
+- Taller corriente: 2 pc por hora.
+- Taller de gremio (opción en el editor): 1 pe por jornada de 8 h, pagado en electro.
+- El panel «Vida de la criatura · DM» muestra el monedero.
