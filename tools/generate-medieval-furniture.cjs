@@ -11,7 +11,9 @@ const buildMedievalPack=function buildMedievalPack(){
  ["armario_rustico_medieval","Armario rústico","Almacenamiento","AM",4.2,2.3,6.3,"Armario de puertas reforzadas y bisagras de hierro.",["aldea","almacen"]],
  ["baul_viaje_medieval","Baúl de viaje","Almacenamiento","BV",2.6,1.7,1.9,"Baúl pequeño de tapa abombada, flejes de hierro y argolla para candado.",["cofre","aldea"]],
  ["comoda_cajones_medieval","Cómoda de cajones","Almacenamiento","CC",3.4,1.9,3.2,"Cómoda de tres cajones; el superior tiene cerradura.",["aldea","dormitorio"]],
- ["candado_hierro_medieval","Candado de hierro","Accesorios","CH",.45,.25,.6,"Candado de hierro con grillete. Se coloca en una argolla.",["cerradura","aldea"]]
+ ["candado_hierro_medieval","Candado de hierro","Accesorios","CH",.45,.25,.6,"Candado de hierro con grillete. Se coloca en una argolla.",["cerradura","aldea"]],
+ ["placa_presion_medieval","Placa de presión","Mecanismos","PP",4.6,4.6,.4,"Losa de piedra que se hunde al pisarla. Activa puertas, trampas o señales.",["mecanismo","trampa","mazmorra"]],
+ ["boton_pared_medieval","Botón de pared","Mecanismos","BP",1.6,.7,3.4,"Piedra suelta en el muro que esconde un botón.",["mecanismo","trampa","mazmorra"]]
  ].map(([id,name,category,shortCode,widthFt,depthFt,heightFt,description,extra])=>({id,name,category,shortCode,widthFt,depthFt,heightFt,description,tags:["medieval","fantasia",...extra],environment:"interior",blocksMovement:true,pack:"medieval_01",glb:"modelos_glb/"+id+".glb",thumbnail:"miniaturas/"+id+".png",...(id==="mesa_taberna_medieval"?{supportSurfaces:[{id:"top",xFt:0,zFt:0,widthFt:5.9,depthFt:2.75,heightFt:2.8}]}:{})}));
  const pal=[[104,68,45],[69,48,34],[141,99,59],[165,123,75],[61,62,60],[187,150,68],[158,150,124],[111,94,72],[119,74,49],[106,77,43],[126,121,104],[57,40,29],[155,125,81],[108,57,49],[83,91,74],[40,44,46]];
  const enc=s=>{const out=[];for(const c of s){let n=c.codePointAt(0);if(n<128)out.push(n);else if(n<2048)out.push(192|(n>>6),128|(n&63));else if(n<65536)out.push(224|(n>>12),128|((n>>6)&63),128|(n&63));else out.push(240|(n>>18),128|((n>>12)&63),128|((n>>6)&63),128|(n&63));}return Uint8Array.from(out);};
@@ -93,6 +95,10 @@ const buildMedievalPack=function buildMedievalPack(){
  if(id==="comoda_cajones_medieval"){B(0,0,0,3.4,.2,1.8,11);for(const x of [-1.62,1.62])B(x,.2,0,.16,2.8,1.8,1);B(0,3.0,0,3.5,.2,1.9,2);B(0,.2,-.84,3.2,2.8,.1,1);for(const y of [1.12,1.93])B(0,y,0,3.1,.06,1.7,1);
   for(const y of [.32,1.18]){B(0,y,.86,3.06,.75,.08,0);B(0,y+.33,.93,.4,.08,.06,4);}
   m.part("CAJON",[0,2.0,0],L=>{L.box(0,2.0,.86,3.06,.92,.08,0);L.box(0,2.02,0,2.9,.06,1.6,1);for(const x of [-1.42,1.42])L.box(x,2.02,0,.06,.6,1.6,1);L.box(0,2.02,-.78,2.9,.6,.06,1);L.box(0,2.09,0,2.8,.01,1.5,11);L.box(0,2.5,.93,.4,.08,.06,4);L.box(0,2.24,.91,.07,.12,.03,10);});}
+ if(id==="placa_presion_medieval"){for(const [x,z,w,d] of [[0,-2.2,4.6,.2],[0,2.2,4.6,.2],[-2.2,0,.2,4.2],[2.2,0,.2,4.2]])B(x,0,z,w,.32,d,10);B(0,0,0,4.2,.08,4.2,15);
+  m.part("PLACA",[0,.3,0],L=>{L.box(0,.08,0,4.1,.24,4.1,6);for(const x of [-1.37,0,1.37])L.box(x,.31,0,.06,.02,4.0,10);for(const z of [-1.37,0,1.37])L.box(0,.31,z,4.0,.02,.06,10);});}
+ if(id==="boton_pared_medieval"){B(0,0,-.1,1.6,3.4,.5,10);for(const y of [.85,1.7,2.55])B(0,y,.16,1.62,.05,.04,15);B(0,2.0,.16,.8,.8,.04,15);
+  m.part("BOTON",[0,2.4,.2],L=>{L.box(0,2.02,.2,.7,.7,.26,6);L.box(0,2.2,.34,.3,.3,.06,14);});}
  if(id==="candado_hierro_medieval"){B(0,0,0,.36,.3,.16,4);for(const x of [-.11,.11])T([x,.28,0],[x,.5,0],.05,4);T([-.12,.5,0],[.12,.5,0],.05,4);B(0,.09,.081,.04,.08,.01,10);}
  }
  function glb(m,id){

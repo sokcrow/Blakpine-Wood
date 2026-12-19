@@ -7,14 +7,16 @@
  'use strict';
  const ft=.3048,epsilon=1e-7;
  const has=(p,id)=>p?.features?.feats?.some(f=>f.id===id)===true;
- const enabled=s=>!!s.creatureTurns?.order?.some(id=>s.actors[id]?.mapParticipant)||(s.waterGround?.length||0)>0||B.freedomOfMovement(s.player)||has(s.player,'mobile')||has(s.player,'charger')||has(s.player,'athlete')||s.player.conditions?.includes('prone')||(s.climbGround?.length||0)>0||B.maneuvers(s.player).includes('bait-and-switch')||!!s.player.evasiveAC||!!s.player.longstride||!!s.creatureTurns?.tacticalMovement||(s.difficultGround?.length||0)>0;
+ const enabled=s=>!!s.creatureTurns?.order?.some(id=>s.actors[id]?.mapParticipant)||(s.waterGround?.length||0)>0||globalThis.FHWaterRuntime?.any===true||B.freedomOfMovement(s.player)||has(s.player,'mobile')||has(s.player,'charger')||has(s.player,'athlete')||s.player.conditions?.includes('prone')||(s.climbGround?.length||0)>0||B.maneuvers(s.player).includes('bait-and-switch')||!!s.player.evasiveAC||!!s.player.longstride||!!s.creatureTurns?.tacticalMovement||(s.difficultGround?.length||0)>0;
  const turn=s=>s.creatureTurns;
  const own=s=>turn(s)?.active&&turn(s).order[turn(s).at]==='player'&&!turn(s).surprised?.includes('player')&&
   !s.player.conditions?.some(c=>['incapacitated','unconscious','paralyzed','petrified','stunned'].includes(c));
  const measured=(a,b)=>a?.floor===b?.floor?Math.hypot(a.x-b.x,a.z-b.z)/ft:Infinity;
  const ground=p=>({floor:p.floor,x:Math.floor((p.x+epsilon)/(5*ft)),z:Math.floor((p.z+epsilon)/(5*ft))});
  const same=(a,b)=>a.floor===b.floor&&a.x===b.x&&a.z===b.z;
- const rough=(s,p)=>(s.difficultGround||[]).some(tile=>same(tile,ground(p)));
+ // El agua natural del mapa (FHWaterRuntime) se suma a las casillas que marca el DM.
+ const mapWater=p=>{try{return globalThis.FHWaterRuntime?.at?.(p.floor,p.x,p.z)||null;}catch{return null;}};
+ const rough=(s,p)=>(s.difficultGround||[]).some(tile=>same(tile,ground(p)))||mapWater(p)?.deep===false;
  function changeGround(s,at,approved,key='difficultGround'){
   if(!at)throw Error('DND_GROUND');
   const t=ground(at);
@@ -26,7 +28,7 @@
  }
  const movement=s=>turn(s)?.tacticalMovement||{feet:0,roughFeet:0,crawlFeet:0,climbFeet:0,swimFeet:0,escapeFeet:0,standFeet:0,straight:0,run:0};
  const climbing=(s,p)=>(s.climbGround||[]).some(tile=>same(tile,ground(p)));
- const water=(s,p)=>(s.waterGround||[]).some(tile=>same(tile,ground(p)));
+ const water=(s,p)=>(s.waterGround||[]).some(tile=>same(tile,ground(p)))||mapWater(p)?.deep===true;
  const midpoint=(a,b)=>({floor:a.floor,x:(a.x+b.x)/2,z:(a.z+b.z)/2});
  function budget(s){
   const t=turn(s),m=movement(s),base=B.movementSpeed(s.player),limit=base*(t?.dashAction?2:1);

@@ -9,6 +9,7 @@
   const SELF = doc.currentScript ? doc.currentScript.src : global.location.href;
   const STORE = 'fh_inspector_sections_v1';
   const SECTIONS = [
+    {id: 'dm', title: 'Notas y vínculos del DM', open: true},
     {id: 'model', title: 'Modelo y aspecto', open: true},
     {id: 'place', title: 'Posición y tamaño', open: false},
     {id: 'behaviour', title: 'Comportamiento', open: true},
@@ -22,6 +23,10 @@
     ['behaviour', /^(estado|bloquea|interacción|almacenamiento|tipo de puerta|ventana en hoja|abiert|cerrad|contenido|bloque)/i]
   ];
   const CLASS_RULES = [
+    ['dm', 'fh-dm-panel'],
+    ['behaviour', 'fh-mech-editor'],
+    ['behaviour', 'fh-life-place'],
+    ['behaviour', 'fh-water-natural'],
     ['lock', 'fh-lock-editor'], ['behaviour', 'interaction-editor'], ['behaviour', 'fh-storage-editor'],
     ['place', 'fh-object-front-controls'], ['advanced', 'fhAccessPanel'], ['advanced', 'fhStructurePanel']
   ];
@@ -63,7 +68,9 @@
           box.open = state[s.id] ?? s.open;
           const sum = doc.createElement('summary');
           sum.textContent = s.title;
-          box.append(sum);
+          const body = doc.createElement('div');
+          body.className = 'fh-isec-body';
+          box.append(sum, body);
           box.addEventListener('toggle', () => remember(s.id, box.open));
         }
         boxes.set(s.id, box);
@@ -72,11 +79,11 @@
       for (const el of loose) {
         const id = classify(el, previous);
         previous = id;
-        boxes.get(id).append(el);
+        boxes.get(id).querySelector(':scope > .fh-isec-body').append(el);
       }
       for (const s of SECTIONS) {
         const box = boxes.get(s.id);
-        const count = box.children.length - 1;
+        const count = box.querySelector(':scope > .fh-isec-body').children.length;
         if (count > 0) fields.append(box); else box.remove();
         const sum = box.querySelector('summary');
         if (sum) sum.dataset.count = String(count);
@@ -215,8 +222,8 @@
     const css = doc.createElement('style');
     css.textContent = `
 #fields>.fh-isec,#fields>.fh-ipreview{grid-column:1/-1}
-#fields>.fh-isec[open]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}
-#fields>.fh-isec>summary,#fields>.fh-isec>section,#fields>.fh-isec>.tip,#fields>.fh-isec>canvas,#fields>.fh-isec>div{grid-column:1/-1}
+#fields .fh-isec-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}
+#fields .fh-isec-body>section,#fields .fh-isec-body>.tip,#fields .fh-isec-body>canvas,#fields .fh-isec-body>div,#fields .fh-isec-body>label.full{grid-column:1/-1}
 #fields>.fh-isec{border:1px solid #33415a;border-radius:10px;margin:0 0 8px;background:#101725}
 #fields>.fh-isec>summary{cursor:pointer;list-style:none;padding:8px 10px;font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#cfd8ea;display:flex;justify-content:space-between;align-items:center;user-select:none}
 #fields>.fh-isec>summary::-webkit-details-marker{display:none}

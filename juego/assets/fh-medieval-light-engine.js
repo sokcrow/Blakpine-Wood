@@ -53,6 +53,8 @@ fhDropButton.onclick=()=>{if(fhMedievalRuntime.drop()){notice(window.FH_MEDIEVAL
  }`);
   const pickup="(item.type!=='battery_pickup'||!GameState.used[item.interact?.id])";
   doc=doc.split(pickup).join("((item.type!=='battery_pickup'&&!item.medievalFuel)||!GameState.used[item.interact?.id])");
+  // Chimeneas: el tiro sube por encima de la cubierta (tejado o azotea) y echa humo si el hogar arde.
+  inject("// Perfil del borde de la losa:","try{window.FHChimneys=window.FHMedievalFireVisual.buildChimneys(THREE,DATA,CELL,DATA.floors.map(()=>0),stories);for(const c of window.FHChimneys)registerCutaway(c.floor,c.group);}catch(e){console.warn('[chimeneas]',e);}\n// Perfil del borde de la losa:");
   inject("lighting.tick(dt);",`lighting.tick(dt);
 if(fhMedievalRuntime.tick()){roomLightsDirty=true;visibilityDirty=true;fhMedievalUI.refresh();saveProgress();}
 window.FHMedievalFireVisual.tick(dt,fhMedievalRuntime);
@@ -94,7 +96,7 @@ fhDropButton.hidden=!fhMedievalRuntime.hasCarried();`);
   inject(/const itemDefs=[^\r\n]+;/g,declaration=>declaration+`
 for(const id of Object.keys(window.FHMedievalLighting.fuelItems))if(!itemDefs.some(d=>d.id===id))
  itemDefs.push(window.FHMedievalLighting.fuelDefinition(id,window.FH_MEDIEVAL_LIGHT_TEXT));`);
-  const script=(file)=>'<script src="'+new URL('./juego/assets/'+file+'?v=20261124-fuel-fire',baseURI).href+'"></'+'script>';
+  const script=(file)=>'<script src="'+new URL('./juego/assets/'+file+'?v=20261220-chimney2',baseURI).href+'"></'+'script>';
   // El HTML embebido puede contener otros </head> dentro de scripts: modificar sólo la cabecera inicial.
   const headEnd=doc.indexOf('</head>');
   if(headEnd<0)throw Error('MEDIEVAL_LIGHTING_HEAD_MISSING');

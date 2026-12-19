@@ -214,3 +214,301 @@ Las invariantes de inmovilidad/indestructibilidad del Dummy integradas en `main`
 - **Inspector por secciones:** las propiedades se agrupan en secciones plegables (Modelo y aspecto, Posición y tamaño, Comportamiento, Cerradura, Avanzado). El editor recuerda qué secciones dejaste abiertas.
 - **Vista previa 3D:** al seleccionar un mueble con modelo, o una puerta con modelo de arquitectura, aparece una vista 3D giratoria. Arrástrala para girarla.
 - **Catálogo de muebles:** la búsqueda ignora los acentos y busca en nombre, categoría, etiquetas y descripción. Hay una categoría de Recientes y el número de modelos de cada categoría. Cada tarjeta muestra las medidas, y un 🔒 si el mueble admite cerradura y candado.
+
+## 15. Visión en la oscuridad
+
+- **Oscuridad:** dentro de su alcance (normalmente 60 pies; 120 para la visión superior), el personaje ve como si hubiera penumbra, en escala de grises. Fuera del alcance no ve nada, salvo su radio mínimo de 5 pies.
+- **Penumbra:** dentro del alcance cuenta como luz brillante y se ve en color.
+- **Luz brillante:** se ve normal, en color.
+- **Vista del diablo:** ve en color en la oscuridad hasta su alcance.
+- **Cegado:** el personaje no ve nada.
+- El alcance sale de la ficha (`senses.darkvisionFt` y `senses.devilsSightFt`), que el creador rellena según la raza y las dotes.
+- **Cómo se pinta en 3D:** la máscara de visión guarda la luz real en los canales verde y azul, y lo que solo se ve por visión en la oscuridad en el rojo. El shader quita el color donde no hay luz.
+- Los objetos y las criaturas dentro del alcance también se revelan, aunque estén a oscuras.
+
+## 16. Vínculos y notas del DM (editor)
+
+El botón **Vínculos DM** (junto a Cuartos o en Acciones) dibuja en el mapa del editor lo que el jugador nunca ve:
+
+- **Naranja, llave:** une cada puerta, mueble con llave, candado o interacción que pide un objeto con quien tiene esa llave. Puede ser un cofre que la guarda en su contenido inicial, un NPC u objeto que la lleva (`inventory`), una interacción que la entrega o el jugador. Si la llave cambia de lugar, la línea apunta al nuevo dueño.
+- **Turquesa, activa:** une un botón o una interacción con «abrir o cerrar puerta» con la puerta que controla.
+- **Morada punteada, señal:** une quien cambia una señal (flag) con los objetos cuyas condiciones la leen. Sirve, por ejemplo, para un botón que desactiva una trampa.
+- **🔑? en ámbar:** esa cerradura pide una llave que nadie tiene en el mapa.
+- **📝:** el objeto tiene una nota del DM.
+
+Al seleccionar un objeto, sus vínculos se resaltan y el inspector abre la sección **Notas y vínculos del DM**. Ahí se escribe la nota (`dmNote`) y se ve la lista de lo que abre, lo que lo abre y dónde está su llave. El juego no lee `dmNote` ni muestra las líneas.
+
+## 17. Placas de presión y botones
+
+Hay dos modelos nuevos en el catálogo, en la categoría Mecanismos: **Placa de presión** (losa de piedra de una casilla) y **Botón de pared** (piedra suelta con un botón).
+
+- **Placa de presión:** mientras alguien está encima, abre las puertas que controla y activa su señal (flag). Puede pisarla el jugador o cualquier criatura D&D viva del mapa. Al soltarla, la puerta se cierra; si alguien está en el umbral, la puerta espera. La losa se hunde al pisarla. No bloquea el paso.
+- **Varias placas sobre la misma puerta:** en el inspector de la puerta se elige la condición de apertura.
+  - **Todas** (predeterminado): deben estar pisadas a la vez. Si solo hay una pisada, la puerta sigue cerrada.
+  - **Cualquiera:** basta con una.
+- **Placa atascada:** cuenta siempre como pisada. Sirve, por ejemplo, para cuando los jugadores la bloquean con algo.
+- **Botón:** se usa con «Usar» o E. Abre o cierra las puertas que controla y alterna su señal. Si el DM le escribió una interacción propia, se respeta la del DM.
+- **Señales:** una señal puede desactivar una trampa u otra cosa. Cualquier objeto cuya interacción tenga una condición `flag` igual a esa señal reacciona a ella.
+- **Editor:** la sección «Mecanismo» del inspector tiene la lista de puertas del piso para marcar, la señal y la opción «atascada». Las líneas de **Vínculos DM** muestran qué controla cada placa o botón; ⚡? avisa si una placa apunta a algo que ya no existe. El jugador no ve nada de esto.
+- **Datos:** `item.mechanism = {kind:'plate'|'button', targets:[idsDePuerta], flag?}`, `item.stuck`, `door.mechanismMode = 'all'|'any'`.
+
+## 18. IA de criaturas D&D (GOAP)
+
+Este GOAP es **exclusivo de DnD** (`juego/rules/dnd/fh-dnd-goap.js`). No usa ni comparte la IA de las Sombras ni el GOAP de los NPC de Blakpine Wood, como exige la §8. Solo **decide**; cada paso se ejecuta con las mismas reglas que los botones del DM: movimiento con ataques de oportunidad, Centinela, tiradas de ataque, daño y reacciones.
+
+- **Quién lo usa:** en combate por rondas, con la casilla «Criaturas hostiles y aliadas con IA (GOAP)» activa (valor predeterminado), cada criatura hostil o aliada juega su turno sola y pasa al siguiente. Las neutrales siguen en manos del DM. El botón «Jugar el turno de la criatura con IA» fuerza un turno.
+- **Blanco:** las hostiles atacan al jugador y a las criaturas aliadas; las aliadas atacan a las hostiles. Elige blancos visibles del mismo piso. Una criatura con INT ≥ 8 prefiere rematar al más herido; una menos lista va al más cercano.
+- **Metas, por orden:**
+  1. **Atacar:** si llega este turno, se acerca y ataca. Un arquero dispara sin acercarse.
+  2. **Colocarse:** si no llega, avanza todo lo que puede.
+  3. **Protegerse:** si no puede moverse ni atacar, usa Esquivar.
+- **Moral:** con 25 % de PG o menos, huye si tiene INT ≥ 6 o está sola. Si está adyacente y le queda la acción, se destraba al huir. También huye si está Asustada. Una bestia con su manada sigue luchando.
+- **Aviso:** cada turno muestra qué hizo la criatura y por qué, por ejemplo: «Goblin: falla contra ti. · IA: Quiere herir a tu personaje: ataca.».
+- **Límites actuales:**
+  - El movimiento va en línea recta, a pasos de 5 ft, y se detiene ante un obstáculo; todavía no busca rutas alrededor de muros.
+  - Solo usa los ataques «simples» que el mapa ya reconoce. El mordisco del lobo, por ejemplo, aún no está disponible.
+  - No lanza conjuros ni usa rasgos especiales.
+
+## 19. Vida en exploración (GOAP de necesidades)
+
+Fuera de combate (sin turnos activos), las criaturas del mapa viven solas. Módulo propio de DnD: `juego/rules/dnd/fh-dnd-life.js` (`FHDndLife`); usa el planificador de `fh-dnd-goap.js` y no comparte nada con la IA de las Sombras.
+
+- **Necesidades:** hambre (de 100 a 0 en unas 8 h de juego) y energía (unas 16 h; trabajar o patrullar cansa un 25 % más). Comer recupera el hambre en unos 30 min; dormir recupera la energía en unas 8 h.
+- **Aldeano** (`humanoid`): trabaja de 08:00 a 17:00 (`life.workFrom` y `life.workTo` en minutos), come cuando tiene hambre, duerme en casa de 22:00 a 06:00 y en su tiempo libre pasea cerca de casa.
+- **Guardia** (`guard`, `veteran`, `knight`, `scout`, `thug` o `life.role:'guard'`): los guardias de un mismo `life.group` se reparten los turnos.
+  - 1 guardia: de 06:00 a 18:00.
+  - 2 guardias: día y noche.
+  - 3 o más: 06–14, 14–22 y 22–06, rotando.
+  - En turno, recorre los puntos de patrulla de su grupo en orden. Si no hay ruta, se queda en su puesto.
+  - Fuera de turno, vive como un aldeano (cuartel o casa).
+- **Bestia** (`beast`):
+  - Dieta: herbívora o carnívora, según la especie o `life.diet`.
+  - Con hambre, va al pasto o a la comida de su dieta; los carnívoros cazan herbívoros cercanos. Si no encuentra nada, deambula buscando.
+  - Descansa en su guarida o, si no tiene, en el sitio más alejado de otras criaturas.
+  - Las especies nocturnas (lobo, murciélago, búho…) duermen de día.
+- **Rutas:** A* sobre la rejilla transitable del mapa, sin cortar esquinas. Las criaturas caminan al 70 % de su velocidad y cazan al doble.
+- **Prioridades:** necesidad urgente (agotado, hambriento) > deber (turno, trabajo) > necesidad normal > ocio.
+- **Editor:** sección «Lugar para la IA» en el inspector de cualquier objeto. Se guarda en `item.lifePlace = {kind, owner?, group?, order?, diet?}`.
+  - Tipos: `home`, `work`, `food`, `field`, `bed`, `den`, `post`, `patrol`, `barracks`, `water`.
+  - Un lugar sin dueño es de cualquiera.
+- **Sesión:** `FHDndCombatSession.lifeSnapshot(id)` devuelve hambre, energía, actividad y motivo.
+
+### 19.1 Casa y trabajo desde el panel
+
+En la partida: Estado → «Criaturas del mapa · DM» → «Vida de la criatura · DM».
+
+- **Criatura y rol:** se elige la criatura y su rol: automático, aldeano, guardia, bestia o «sin vida» (la mueve el DM).
+- **Etiqueta:** un nombre como `ana_herrera`. Coincide con el «Dueño» que se pone en los lugares del editor.
+- **Casa o guarida:** casas o camas para aldeanos, cuarteles para guardias, guaridas para bestias.
+- **Trabajo o puesto:** trabajos o cultivos para aldeanos; puestos para guardias.
+- **Grupo de guardias y dieta:** solo aparecen para el rol que los usa.
+
+Una casa o trabajo asignado así manda sobre el lugar más cercano. Se guarda en `actor.life = {role, tag, home, work, post, group, diet}`.
+
+El estado muestra el hambre, la energía, qué hace y por qué, y los lugares que reconoce como suyos: asignados, de su etiqueta o de su grupo.
+
+Otros comportamientos:
+- El hambre y la energía se guardan en `actor.lifeNeeds` y sobreviven a una recarga.
+- Si un lugar es un mueble que ocupa su casilla, la ruta termina en la casilla libre más cercana.
+
+## 20. Economía: monedas, gremios y comida
+
+Módulo `juego/rules/dnd/fh-dnd-economy.js` (`FHDndEconomy`).
+
+**Monedas.** Valor en piezas de cobre:
+
+| Moneda | Abreviatura | Valor |
+|---|---|---|
+| cobre | pc | 1 |
+| plata | pp | 10 |
+| electro | pe | 50 |
+| oro | po | 100 |
+| platino | ppt | 1000 |
+
+En el código se usan las claves de la ficha: `cp, sp, ep, gp, pp`.
+
+**Dónde se paga con qué:**
+- **Comercio y taberna:** cobre, plata, oro y platino; no aceptan electro.
+- **Gremio de artesanos y gremio de artífices:** solo electro. El cambio también se da en electro. Lo que no llega a 1 pe se lo queda el gremio y se avisa como `lost`.
+- **Cambista:** convierte cualquier moneda en otra cobrando una comisión (5 % por defecto). El resto que no llega a una moneda entera se devuelve en plata y cobre.
+- `pay(monedero, precioPc, comercio)` puede fallar de dos formas:
+  - `currency`: hay dinero suficiente, pero no en las monedas que acepta.
+  - `funds`: no alcanza el dinero.
+
+**Flujo de comida.** Se guarda en `state.economy = {stock, wallet, work}`.
+- Cada hora de trabajo en un cultivo produce 0,5 raciones en el almacén de comida más cercano.
+- Cada comida consume 1 ración. Si el almacén está vacío, la criatura busca otro lugar de comida.
+- El editor tiene «Raciones al empezar» en los lugares de comida. Vacío significa inagotable.
+
+**Jornales.**
+- Taller corriente: 2 pc por hora.
+- Taller de gremio (opción en el editor): 1 pe por jornada de 8 h, pagado en electro.
+- El panel «Vida de la criatura · DM» muestra el monedero.
+
+### 20.1 Tienda y cambista del jugador
+
+**En el editor.** Cualquier mueble tiene la sección «Tienda», que se guarda en `item.shop = {vendor, markup?, goods?, fee?}`.
+- **Tipo:** comercio, taberna, gremio de artesanos, gremio de artífices o cambista.
+- **Precios (% del manual):** por defecto 100 %.
+- **Mercancía:** ids separados por comas. Si se deja vacía, se usa el surtido típico del tipo de tienda.
+- **Cambista:** solo tiene la comisión (5 % por defecto).
+
+**En la partida.** El mueble se abre con «Usar» (E) desde su frente.
+- **Comprar:** precios SRD en piezas de cobre. Los gremios redondean hacia arriba al electro entero.
+- **Vender:** a mitad de precio, y solo lo que ese comercio trabaja. Se cobra en sus monedas: electro en los gremios; oro, plata y cobre en el resto.
+- **Mensajes:**
+  - «Tienes dinero, pero no en electro.» si llevas suficiente valor pero no en monedas que acepten.
+  - «No te alcanza.» si no llega el dinero.
+- **Cambista:** cantidad, moneda que entregas y moneda que recibes. Muestra lo que recibes y la comisión.
+- Cada operación cuenta como una acción del reloj.
+
+**Ficha y guardado.**
+- Lo comprado se guarda en la ficha con el origen `bought`; el validador de la ficha lo acepta.
+- Si el guardado falla, la operación se deshace y no se cobra nada.
+
+## 21. Aldeas procedurales
+
+Módulo `juego/assets/fh-village-gen.js` (`FHVillageGen.generate({seed, houses})`). En el editor se usa con el botón «🏘 Generar aldea»: pide la semilla y el número de casas (2–10) y reemplaza el mapa actual.
+
+La misma semilla da siempre la misma aldea. El mapa generado tiene 64 × 64 casillas, un solo piso y el relieve y el bosque procedurales activados. Las zonas de suelo apartan los árboles y aplanan el terreno.
+
+**Suelo y plaza:**
+- Claro de hierba con plaza empedrada en el centro y dos calles en cruz.
+- En la plaza: pozo (lugar `water`), puesto del mercado (tienda `market`), cambista (5 %) y cuatro braseros.
+
+**Edificios.** Se colocan en lotes barajados a ambos lados de las calles, con la puerta hacia la calle (`doorRole: 'entrance'`). Cada edificio es una sala (`room`) con muros cerrados.
+
+| Edificio | Contenido |
+|---|---|
+| Taberna | Barra (tienda `tavern`), despensa (`food`, 30 raciones), barril de trabajo, banco y chimenea |
+| Herrería | Mostrador del gremio de artesanos (solo electro), fragua (`work` de gremio) y estantería |
+| Taller de artífices | Mostrador del gremio de artífices (solo electro), banco de trabajo arcano (`work` de gremio) y estantería |
+| Granero | Almacén (`food`, 12 raciones) y sacos de grano |
+| Cuartel | Arcón (`barracks`, grupo `aldea`), tres catres y puesto de guardia (`post`) junto a la puerta |
+| Casas | Cama (`home` con dueño), mesa y baúl |
+
+**Alrededor del pueblo:**
+- Hasta 4 campos de tierra (`field`) en las esquinas libres. Para la IA, el lugar de un área está en su centro.
+- Ruta de patrulla: braseros en las cuatro entradas (`patrol`, grupo `aldea`, orden 1–4).
+
+**Pobladores.** Se guardan en `map.dndPopulation` y viajan al juego con el mapa.
+- 1–2 vecinos por casa, con `home` y un trabajo repartido entre los oficios y los campos.
+- 3 guardias del grupo `aldea`.
+- 2 ciervos en los campos.
+- Máximo 22, porque el motor admite 24 criaturas.
+
+En la partida, «Vida de la criatura · DM» → «Poblar aldea» coloca a cada poblador junto a su casa con su vida ya asignada. Los ids son `aldea-N`. Los que ya están no se repiten.
+
+## 22. Regla principal de visión: no ves lo que tu personaje no percibe
+
+Una criatura del mapa solo se dibuja, y solo aparece en el selector de blancos de Combate, si tu personaje la percibe:
+- **Línea de visión:** no hay muros, puertas cerradas ni ascensores cerrados en medio.
+- **Luz:** el punto está iluminado o dentro de tu visión en la oscuridad o vista del diablo (§15).
+- **Invisibilidad:** si la criatura es invisible, necesitas ver lo invisible.
+
+La comprobación (`perceives` en el motor) se repite unas cinco veces por segundo, así que al moverte o cuando cambia la luz aparecen o desaparecen. La única excepción es la mirada espectral, que muestra criaturas fantasma a propósito.
+
+En combate se conserva el blanco ya elegido aunque deje de verse, para atacar sin verlo con desventaja. Los paneles del DM siguen listando a todas las criaturas.
+
+## 23. Agua natural: ríos, lagos, estanques y costas
+
+Módulo `juego/assets/fh-water-bodies.js` (`FHWaterBodies`).
+
+**En el editor.** Herramienta de área «Agua (río, lago, mar)», tipo `water`. El inspector, en la sección «Agua natural», permite elegir:
+- el tipo: río, lago, estanque, mar o vado;
+- la profundidad en el centro (ft);
+- la dirección de la corriente;
+- el arrastre por ronda.
+
+**Profundidad y orilla.** Las orillas son siempre agua baja y la profundidad crece hacia el centro.
+
+**Puentes.** Un suelo construido encima del agua hace de puente o muelle: empedrado, madera, hormigón, calle, sala o cualquier objeto con `bridge: true`. La hierba y la tierra no cuentan.
+
+**Reglas (criatura Mediana):**
+
+| Agua | Movimiento | Figura |
+|---|---|---|
+| Baja (hasta 3 ft) | Terreno difícil | Se hunde según la profundidad |
+| Honda (más de 3 ft) | Nadar: cada pie cuesta 1 extra si no tienes velocidad de nado (la misma regla que `waterGround`) | Se hunde hasta media figura |
+
+- Se aplica igual en Exploración, por escala de velocidad, y en Rondas.
+- Los aldeanos y las bestias evitan el agua honda en sus rutas.
+- **Corriente:** en agua honda con corriente:
+  - **Rondas:** al terminar el turno de cada criatura (o el tuyo), la corriente la arrastra `flowFtPerRound` pies en su dirección. Se detiene antes de un obstáculo y avisa: «La corriente te arrastra 10 ft».
+  - **Exploración:** el arrastre es continuo, a la misma velocidad (pies por cada 6 s).
+
+**En el juego:**
+- Espuma en las orillas: franjas claras que laten suavemente.
+- El agua se dibuja con una textura de oleaje animada que se desplaza en la dirección de la corriente (más rápido en los ríos). Le afectan la luz y la noche.
+- La figura del jugador se recorta en la superficie y deja de tener sombra.
+- Las criaturas del mapa también se hunden.
+- El agua aplana el terreno y no crecen árboles en ella.
+
+**Aldeas.** «Generar aldea» pregunta por el agua: río, lago, costa o ninguna; vacío deja que decida la semilla.
+- **Río:** cruza el mapa y la calle lo atraviesa como puente.
+- **Lago:** queda en una esquina.
+- **Costa:** el mar ocupa un borde y la calle hace de muelle.
+- Lotes, campos y braseros de patrulla esquivan el agua.
+
+## 24. Efectos visuales (VFX)
+
+`juego/assets/fh-vfx.js` (`FHVfx`) dibuja los efectos en el juego 3D. Usa dos sistemas de partículas, uno de luz y otro de materia, y mallas que duran poco: anillos, rayos y textos. No añade luces ni cambia la lógica.
+
+**De dónde salen los efectos.**
+- El motor expone `vfxSnapshot()` y el juego la compara cada 90 ms con la anterior (`FHVfx.diff`).
+- Un efecto solo se dibuja si el jugador ve el punto. Es la misma regla de visión del §21.
+- Solo se dibujan los efectos del piso actual.
+
+**Conjuros.** Cada `lastSpell` o `lastMapSpell` nuevo genera un efecto según la forma del conjuro:
+- proyectil, dardos, rayo o haz;
+- explosión, cono, onda o columna;
+- curación, motas o bocanada.
+
+El color depende del tipo de daño (fuego, frío, rayo, ácido, necrótico, radiante…). Los conjuros que no están en el catálogo usan un proyectil o un chispazo.
+
+**Combate.**
+- Los ataques del jugador quedan registrados y los de las criaturas salen de `lastEncounterAction`.
+- Cuerpo a cuerpo: un barrido y chispas. Con arco o arma arrojadiza: una flecha.
+- Un fallo muestra «Falla» y un crítico muestra «¡Crítico!».
+- Los números de daño y curación salen del cambio en los PG y llevan el color del tipo de daño.
+- Cuando una criatura cae a 0 PG aparece «Cae».
+
+**Estados.** Las condiciones de las criaturas visibles y del jugador se muestran como auras: envenenado, asustado, hechizado, aturdido, paralizado, apresado, cegado, inconsciente, petrificado, invisible y concentración. Al ganar una condición aparece un destello.
+
+**Ambiente.**
+- Los climas son lluvia, tormenta (con relámpagos), nieve, niebla, polvo en el aire, luciérnagas y ascuas.
+- El DM los elige en el panel «Clima y ambiente · DM» con una intensidad. Se guardan en `state.weather`.
+- El mapa puede traer `DATA.weather` como clima inicial.
+- Al entrar al agua hay salpicadura, y al nadar o vadear queda una estela.
+
+### 24.1 Chimeneas, humo y tejados de la aldea
+
+**Paredes y tejados.** El editor distingue dos tipos de pared:
+- La **pared roja** es el perímetro exterior. Su contorno cerrado genera la losa del nivel de arriba, y en D&D el tejado es a dos aguas.
+- La **pared azul** es interior y no genera techo.
+
+La aldea generada ahora construye cada edificio con pared roja. La puerta de la fachada lleva `roofBoundary`, así que el hueco no abre el contorno del tejado. El tejado se define en `roof` del nivel: a dos aguas, con 6 ft de cumbrera.
+
+**Chimeneas.**
+- Cada casa tiene su hogar (`chimenea_medieval`); la taberna ya tenía uno.
+- `FHMedievalFireVisual.buildChimneys` ya existía, pero no se llamaba. Ahora el motor lo usa para levantar el tiro de piedra sobre la cubierta en la planta activa, con recorte de cámara. La lista queda en `window.FHChimneys`.
+- Por defecto el tiro sobresale 10 ft de la cubierta. Un nivel puede cambiarlo con `roof.chimneyFt`; la aldea usa 3.
+
+**Humo.** Mientras el hogar arde (tiene leña), la boca de la chimenea echa un penacho de partículas con `FHVfx.chimneySmoke`. El viento lo inclina y suelta alguna chispa. Si el fuego se apaga, el humo se detiene.
+
+### 19.2 Rendimiento de las rutas de la vida del pueblo
+
+Antes, la vida del pueblo podía tardar más de un cuadro (16,7 ms) en cada llamada, lo que daba tirones al explorar. Ahora funciona así:
+- **Búsqueda de ruta (`FHDndLife.path`).** Usa un montículo binario en lugar de revisar toda la lista abierta, y cada casilla se consulta al motor una sola vez por búsqueda.
+- **Presupuesto.** Como mucho se calculan 2 rutas por llamada (`LIFE_ROUTES_PER_TICK`). Cada llamada empieza por una criatura distinta, así que el presupuesto se reparte entre todas. Si a una criatura le toca esperar, sigue la ruta que ya tenía.
+- **Caché.** La lista de lugares y las casillas transitables se reutilizan durante 2 s.
+- **Reintentos.** Una ruta imposible se reintenta a los 4 s. Si la criatura choca con otra, reintenta a los 1,5 s en lugar de quedarse parada para siempre.
+- **Destinos.** La clave del destino se redondea a 1,5 m. Si la criatura ya está en su sitio no busca ruta.
+- **Paseos.** Entre un paseo y el siguiente la criatura se queda quieta de 1,5 a 4 s.
+
+**Medición.** Aldea con 20 criaturas, 150 llamadas seguidas:
+
+| | Media | p95 | Máximo | Llamadas de más de 16,7 ms |
+|---|---|---|---|---|
+| Antes | 12–60 ms | 17–316 ms | 600 ms | 9–31 |
+| Ahora | 0,3–1,6 ms | 0,8–3,7 ms | 6 ms | 0 |

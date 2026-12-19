@@ -2667,6 +2667,54 @@
       "ambientations": [
         "medieval"
       ]
+    },
+    {
+      "id": "placa_presion_medieval",
+      "name": "Placa de presión",
+      "category": "Mecanismos",
+      "shortCode": "PP",
+      "widthFt": 4.6,
+      "depthFt": 4.6,
+      "heightFt": 0.4,
+      "description": "Losa de piedra que se hunde al pisarla. Activa puertas, trampas o señales.",
+      "tags": [
+        "medieval",
+        "fantasia",
+        "mecanismo",
+        "mazmorra"
+      ],
+      "environment": "interior",
+      "blocksMovement": false,
+      "pack": "medieval_01",
+      "glb": "modelos_glb/placa_presion_medieval.glb",
+      "thumbnail": "miniaturas/placa_presion_medieval.png",
+      "ambientations": [
+        "medieval"
+      ]
+    },
+    {
+      "id": "boton_pared_medieval",
+      "name": "Botón de pared",
+      "category": "Mecanismos",
+      "shortCode": "BP",
+      "widthFt": 1.6,
+      "depthFt": 0.7,
+      "heightFt": 3.4,
+      "description": "Piedra suelta en el muro que esconde un botón.",
+      "tags": [
+        "medieval",
+        "fantasia",
+        "mecanismo",
+        "mazmorra"
+      ],
+      "environment": "interior",
+      "blocksMovement": false,
+      "pack": "medieval_01",
+      "glb": "modelos_glb/boton_pared_medieval.glb",
+      "thumbnail": "miniaturas/boton_pared_medieval.png",
+      "ambientations": [
+        "medieval"
+      ]
     }
   ]
 }

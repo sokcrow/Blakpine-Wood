@@ -144,7 +144,7 @@
  }
  function validInventory(value){
   return !!value&&value.version===1&&Array.isArray(value.items)&&value.items.length<=500&&
-   value.items.every(i=>i&&typeof i.id==='string'&&/^[a-zA-Z][a-zA-Z0-9-]{0,79}$/.test(i.id)&&int(i.quantity,0,100000)&&Array.isArray(i.sources)&&i.sources.every(s=>['class','background','dm','pact'].includes(s)))&&
+   value.items.every(i=>i&&typeof i.id==='string'&&/^[a-zA-Z][a-zA-Z0-9-]{0,79}$/.test(i.id)&&int(i.quantity,0,100000)&&Array.isArray(i.sources)&&i.sources.every(s=>['class','background','dm','pact','bought'].includes(s)))&&
    new Set(value.items.map(i=>i.id)).size===value.items.length&&value.coins&&
    ['cp','sp','ep','gp','pp'].every(k=>int(value.coins[k],0,100000000));
  }
