@@ -2337,6 +2337,26 @@
    box.append(status);draw();doc.body.append(box);time?.action?.();
    return true;
   }
+  // Coloca a los pobladores que trae el mapa (aldea generada) en sus casas, con su vida ya asignada.
+  function populate(){
+   const W=globalThis.FHDndLifeWorld,list=W?.population?.()||[],places=W?.places?.()||[];
+   if(closed||!participants||!teleportWorld||state.creatureTurns||!list.length)return {placed:0,skipped:list.length};
+   let placed=0,skipped=0,n=JSON.parse(JSON.stringify(state));
+   const floor=readPlayer()?.floor??places[0]?.floor??0;
+   const free=(p,ids)=>{try{return teleportWorld.canOccupy(p)&&!Object.keys(n.actors).some(k=>{const a=n.actors[k],q=a?.mapParticipant?.position;return a?.hp>0&&q&&q.floor===p.floor&&Math.hypot(q.x-p.x,q.z-p.z)<.9;});}catch{return false;}};
+   list.forEach((row,i)=>{
+    const id='aldea-'+(i+1);if(Object.hasOwn(n.actors,id)){skipped++;return;}
+    const at=places.find(p=>p.id===row.at);if(!at){skipped++;return;}
+    let spot=null;
+    for(let r=0;r<=4&&!spot;r++)for(let k=0;k<Math.max(1,r*8)&&!spot;k++){const a=k/(Math.max(1,r*8))*Math.PI*2,p={floor,x:at.x+Math.cos(a)*r*.76,z:at.z+Math.sin(a)*r*.76};if(free(p))spot=p;}
+    if(!spot){skipped++;return;}
+    try{n=participants.place(n,{id,species:row.bestiaryId,relation:['neutral','ally','hostile'].includes(row.relation)?row.relation:'neutral',position:spot},teleportWorld);
+     if(row.life&&typeof row.life==='object')n.actors[id].life=JSON.parse(JSON.stringify(row.life));placed++;}
+    catch{skipped++;}
+   });
+   if(placed){commitCreature(n);refreshMap();}
+   return {placed,skipped};
+  }
   function lifeSnapshot(id){const m=lifeMemory.get(id);return m?{hunger:Math.round(m.hunger),energy:Math.round(m.energy),activity:m.activity,reason:m.last?.reason||'',role:m.last?.role||null}:null;}
   function advancePractice(){
    if(!practiceActor()||!state.creatureTurns?.active)return;
@@ -3649,9 +3669,10 @@
      work.onchange=()=>{const a=mapActor(who.value);apply(globalThis.FHDndLife.roleFor(a)==='guard'?{post:work.value}:{work:work.value});};
      lifePanel.addEventListener('toggle',()=>{if(lifePanel.open)refreshLife();});
      const lifeRefresh=control('Actualizar estado',refreshLife);
+     const lifePopulate=control('Poblar aldea (pobladores del mapa)',()=>{const r=populate();lifeInfo.textContent=r.placed?'Colocados '+r.placed+' pobladores en sus casas'+(r.skipped?' · '+r.skipped+' omitidos (ya estaban o sin sitio libre)':'')+'.':'No hay pobladores nuevos que colocar'+(r.skipped?' ('+r.skipped+' ya estaban o sin sitio)':'')+'.';refreshLife();});
      lifePanel.append(make('summary','','Vida de la criatura · DM'),make('p','dnd-target-info','Fuera de combate cada criatura vive sola. Asígnale casa y trabajo, o déjalo en automático. Los lugares se marcan en el editor («Lugar para la IA»).'),
       field('Criatura a configurar',who),field('Rol de vida',role),field('Nombre o etiqueta de la criatura',tag),field('Casa o guarida',home),field('Trabajo o puesto',work),
-      field('Grupo de guardias',group),field('Dieta',diet),lifeRefresh,lifeInfo);
+      field('Grupo de guardias',group),field('Dieta',diet),lifeRefresh,lifePopulate,lifeInfo);
      details.insertBefore(lifePanel,initiative);
     }
     const npcSpellPanel=make('details','dnd-map-spells'),npcSpells=make('select'),npcAffects=make('input'),npcMount=make('input');
@@ -3919,7 +3940,7 @@
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
-   lifeTick,lifeSnapshot,setLife,openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
+   lifeTick,lifeSnapshot,setLife,populate,openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&

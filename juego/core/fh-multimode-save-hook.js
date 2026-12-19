@@ -209,7 +209,7 @@ return restored;
        "  setFlag:(id,v)=>{if(!!GameState.flags[id]===v)return;GameState.flags[id]=v;GameEvents.emit('flag:changed',{id,value:v,item:null});}});\n"+
        "  window.FHMechanisms.attach(frame.fhMech);GameEvents.on('door:toggle',({item})=>{if(item&&window.FHMechanisms.kindOf(item)==='button')window.FHMechanisms.press(item.id);});}\n"+
        " frame.fhMech.tick(now);}\n"+
-       " if(!window.FHDndLifeWorld)window.FHDndLifeWorld={walkable:(f,x,z)=>f===currentFloor&&fhNpcCanWalk(f,x,z,false),places:()=>(DATA.floors[currentFloor]?.items||[]).filter(i=>i.lifePlace&&i.lifePlace.kind).map(i=>({...i.lifePlace,id:i.id,label:i.label||i.name||'',x:Number(i.x)*CELL,z:Number(i.y)*CELL,floor:currentFloor}))};\n"+
+       " if(!window.FHDndLifeWorld)window.FHDndLifeWorld={walkable:(f,x,z)=>f===currentFloor&&fhNpcCanWalk(f,x,z,false),places:()=>(DATA.floors[currentFloor]?.items||[]).filter(i=>i.lifePlace&&i.lifePlace.kind).map(i=>({...i.lifePlace,id:i.id,label:i.label||i.name||'',x:(Number(i.x)+(/^(grass|dirt|room|cobblestone|outside|gravel|courtyard|hall|building)$/.test(i.type)?(Number(i.w)||0)/2:0))*CELL,z:(Number(i.y)+(/^(grass|dirt|room|cobblestone|outside|gravel|courtyard|hall|building)$/.test(i.type)?(Number(i.h)||0)/2:0))*CELL,floor:currentFloor})),population:()=>Array.isArray(DATA.dndPopulation)?DATA.dndPopulation:[]};\n"+
        " if(window.FHDndCombatSession?.lifeTick&&(!frame.fhLifeAt||now-frame.fhLifeAt>200)){frame.fhLifeAt=now;try{window.FHDndCombatSession.lifeTick(now);}catch(e){console.warn('[DnD vida]',e);}}\n"+
        " if(fhGlowing)");
       once('function toggleDoor(){',

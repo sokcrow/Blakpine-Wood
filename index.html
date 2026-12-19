@@ -3741,7 +3741,7 @@ function makeCurrent3DProject(){
  return {schema:SCHEMA,version:project.version||1,mainFloorId:project.mainFloorId||undefined,styleSystem:project.styleSystem||0,buildingOwnerId:project.buildingOwnerId||'',buildingOwners:clone(project.buildingOwners||{}),buildingNames:clone(project.buildingNames||{}),properties:clone(project.properties||[]),locationZones:clone(project.locationZones||[]),patterns:clone(project.patterns||[]),title:project.title||'Forest Horror',createdAt:project.createdAt,itemDefs:clone(project.itemDefs||[]),initialGameState:clone(project.initialGameState||{}),weather:clone(project.weather||{enabled:false}),...(project.environment?{environment:clone(project.environment)}:{}),elevatorEvents:clone(project.elevatorEvents||{}),__runtimeSave:session?null:fhMapSave,
   __runtimeCharacter:session?null:(fhProfile?clone(fhProfile):null),
   ...(dndProfile?{__dndCharacter:{id:dndProfile.id,sheet:clone(dndProfile.sheet)}}:{}),
-  ...(session?{__multimodeSave:session}:{}),...(project.dndModules?{dndModules:clone(project.dndModules)}:{}),units,buildingSlabs:clone(buildingSlabs(mainIndex)),slabsByLevel,basementSlabs,roofSlabsByFloor:project.floors.map((_,i)=>clone(buildingSlabs(i))),
+  ...(session?{__multimodeSave:session}:{}),...(project.dndModules?{dndModules:clone(project.dndModules)}:{}),...(Array.isArray(project.dndPopulation)?{dndPopulation:clone(project.dndPopulation)}:{}),units,buildingSlabs:clone(buildingSlabs(mainIndex)),slabsByLevel,basementSlabs,roofSlabsByFloor:project.floors.map((_,i)=>clone(buildingSlabs(i))),
   floors:project.floors.map(f=>({id:f.id,name:f.name,elevationFt:f.elevationFt,
    ceilingHeightFt:f.ceilingHeightFt,roof:f.roof?clone(f.roof):undefined,lightingManual:!!f.lightingManual,items:clone(courtyardFloorItems(window.FHAreaMerge?.forEngine(f.items)||f.items,project.floors.indexOf(f))),apartments:clone(f.apartments||[])}))};
 }
@@ -5823,6 +5823,8 @@ window.FHMultimodeSelector?.mount({
 <script src="./juego/assets/fh-mechanism-editor.js?v=20261218-plates"></script>
 <script src="./juego/assets/fh-life-place-editor.js?v=20261219-shop"></script>
 <script src="./juego/assets/fh-dm-links.js?v=20261218-plates"></script>
+<script src="./juego/assets/fh-village-gen.js?v=20261219-village"></script>
+<script src="./juego/assets/fh-village-editor.js?v=20261219-village"></script>
 <script src="./juego/assets/fh-pc-assembly.js"></script>
 <script src="./juego/assets/fh-computer.js?v=20261112-cctv1"></script>
 <script src="./juego/assets/fh-cctv.js?v=20261112-cctv1"></script>

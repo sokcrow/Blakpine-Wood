@@ -365,3 +365,36 @@ En el código se usan las claves de la ficha: `cp, sp, ep, gp, pp`.
 **Ficha y guardado.**
 - Lo comprado se guarda en la ficha con el origen `bought`; el validador de la ficha lo acepta.
 - Si el guardado falla, la operación se deshace y no se cobra nada.
+
+## 21. Aldeas procedurales
+
+Módulo `juego/assets/fh-village-gen.js` (`FHVillageGen.generate({seed, houses})`). En el editor se usa con el botón «🏘 Generar aldea»: pide la semilla y el número de casas (2–10) y reemplaza el mapa actual.
+
+La misma semilla da siempre la misma aldea. El mapa generado tiene 64 × 64 casillas, un solo piso y el relieve y el bosque procedurales activados. Las zonas de suelo apartan los árboles y aplanan el terreno.
+
+**Suelo y plaza:**
+- Claro de hierba con plaza empedrada en el centro y dos calles en cruz.
+- En la plaza: pozo (lugar `water`), puesto del mercado (tienda `market`), cambista (5 %) y cuatro braseros.
+
+**Edificios.** Se colocan en lotes barajados a ambos lados de las calles, con la puerta hacia la calle (`doorRole: 'entrance'`). Cada edificio es una sala (`room`) con muros cerrados.
+
+| Edificio | Contenido |
+|---|---|
+| Taberna | Barra (tienda `tavern`), despensa (`food`, 30 raciones), barril de trabajo, banco y chimenea |
+| Herrería | Mostrador del gremio de artesanos (solo electro), fragua (`work` de gremio) y estantería |
+| Taller de artífices | Mostrador del gremio de artífices (solo electro), banco de trabajo arcano (`work` de gremio) y estantería |
+| Granero | Almacén (`food`, 12 raciones) y sacos de grano |
+| Cuartel | Arcón (`barracks`, grupo `aldea`), tres catres y puesto de guardia (`post`) junto a la puerta |
+| Casas | Cama (`home` con dueño), mesa y baúl |
+
+**Alrededor del pueblo:**
+- Hasta 4 campos de tierra (`field`) en las esquinas libres. Para la IA, el lugar de un área está en su centro.
+- Ruta de patrulla: braseros en las cuatro entradas (`patrol`, grupo `aldea`, orden 1–4).
+
+**Pobladores.** Se guardan en `map.dndPopulation` y viajan al juego con el mapa.
+- 1–2 vecinos por casa, con `home` y un trabajo repartido entre los oficios y los campos.
+- 3 guardias del grupo `aldea`.
+- 2 ciervos en los campos.
+- Máximo 22, porque el motor admite 24 criaturas.
+
+En la partida, «Vida de la criatura · DM» → «Poblar aldea» coloca a cada poblador junto a su casa con su vida ya asignada. Los ids son `aldea-N`. Los que ya están no se repiten.
