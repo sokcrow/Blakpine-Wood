@@ -9,8 +9,10 @@
     if (seed == null) return;
     const houses = Number(win.prompt('Número de casas (2–10). Además siempre hay taberna, herrería, taller de artífices, granero y cuartel:', '6'));
     if (!Number.isFinite(houses)) return;
+    const w = String(win.prompt('Agua: río, lago, costa, ninguna (vacío = según la semilla):', '') || '').trim().toLowerCase();
+    const water = {'río': 'river', rio: 'river', lago: 'lake', costa: 'coast', mar: 'coast', ninguna: 'none', no: 'none'}[w];
     if (!win.confirm('Se reemplazará el mapa actual por la aldea generada. Guarda antes si quieres conservarlo. ¿Continuar?')) return;
-    const map = G.generate({seed: seed.trim() || 'aldea-1', houses});
+    const map = G.generate({seed: seed.trim() || 'aldea-1', houses, water});
     win.importProject(map);
     try { win.toast?.(map.notes); } catch (_) {}
   }

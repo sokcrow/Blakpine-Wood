@@ -409,3 +409,40 @@ Una criatura del mapa solo se dibuja, y solo aparece en el selector de blancos d
 La comprobación (`perceives` en el motor) se repite unas cinco veces por segundo, así que al moverte o cuando cambia la luz aparecen o desaparecen. La única excepción es la mirada espectral, que muestra criaturas fantasma a propósito.
 
 En combate se conserva el blanco ya elegido aunque deje de verse, para atacar sin verlo con desventaja. Los paneles del DM siguen listando a todas las criaturas.
+
+## 23. Agua natural: ríos, lagos, estanques y costas
+
+Módulo `juego/assets/fh-water-bodies.js` (`FHWaterBodies`).
+
+**En el editor.** Herramienta de área «Agua (río, lago, mar)», tipo `water`. El inspector, en la sección «Agua natural», permite elegir:
+- el tipo: río, lago, estanque, mar o vado;
+- la profundidad en el centro (ft);
+- la dirección de la corriente;
+- el arrastre por ronda.
+
+**Profundidad y orilla.** Las orillas son siempre agua baja y la profundidad crece hacia el centro.
+
+**Puentes.** Un suelo construido encima del agua hace de puente o muelle: empedrado, madera, hormigón, calle, sala o cualquier objeto con `bridge: true`. La hierba y la tierra no cuentan.
+
+**Reglas (criatura Mediana):**
+
+| Agua | Movimiento | Figura |
+|---|---|---|
+| Baja (hasta 3 ft) | Terreno difícil | Se hunde según la profundidad |
+| Honda (más de 3 ft) | Nadar: cada pie cuesta 1 extra si no tienes velocidad de nado (la misma regla que `waterGround`) | Se hunde hasta media figura |
+
+- Se aplica igual en Exploración, por escala de velocidad, y en Rondas.
+- Los aldeanos y las bestias evitan el agua honda en sus rutas.
+- `drift()` calcula el arrastre de la corriente en agua honda al final de la ronda. El motor todavía no lo aplica.
+
+**En el juego:**
+- El agua se dibuja con una textura de oleaje animada que se desplaza en la dirección de la corriente (más rápido en los ríos). Le afectan la luz y la noche.
+- La figura del jugador se recorta en la superficie y deja de tener sombra.
+- Las criaturas del mapa también se hunden.
+- El agua aplana el terreno y no crecen árboles en ella.
+
+**Aldeas.** «Generar aldea» pregunta por el agua: río, lago, costa o ninguna; vacío deja que decida la semilla.
+- **Río:** cruza el mapa y la calle lo atraviesa como puente.
+- **Lago:** queda en una esquina.
+- **Costa:** el mar ocupa un borde y la calle hace de muelle.
+- Lotes, campos y braseros de patrulla esquivan el agua.

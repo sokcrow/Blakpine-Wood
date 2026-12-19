@@ -39,3 +39,15 @@ test('pobladores con casa y trabajo que existen en el mapa, sin pasar de 22', ()
   for (const p of pop) { assert.ok(ids.has(p.at)); for (const k of ['home','work','post']) if (p.life[k]) assert.ok(ids.has(p.life[k]), k); }
   assert.equal(m.environment.enabled, true);
 });
+test('agua: río, lago o costa; nada construido ni cultivado dentro, la calle hace de puente', () => {
+  const W = require('../juego/assets/fh-water-bodies.js');
+  for (const water of ['river','lake','coast']) for (const seed of ['w1','w2','w3']) {
+    const m = G.generate({seed,houses:8,water}), it = m.floors[0].items, wat = it.filter(i=>i.type==='water');
+    assert.equal(wat.length, 1, water);
+    const w = wat[0];
+    for (const r of it.filter(i=>['room','dirt'].includes(i.type))) assert.ok(!(r.x < w.x+w.w && w.x < r.x+r.w && r.y < w.y+w.h && w.y < r.y+r.h), water+' '+seed+' '+r.label);
+    for (const p of it.filter(i=>i.lifePlace?.kind==='patrol')) assert.equal(W.infoAt(it, p.x, p.y), null, 'patrulla seca');
+    if (water === 'river') { assert.equal(W.infoAt(it, 32, w.y + 2.5), null, 'puente en la calle'); assert.ok(W.infoAt(it, 10, w.y + 2.5).deep); }
+  }
+  assert.equal(G.generate({seed:'x',water:'none'}).floors[0].items.filter(i=>i.type==='water').length, 0);
+});

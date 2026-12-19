@@ -73,6 +73,23 @@
     };
     // Suelo: claro, plaza y calles. Las zonas apartan árboles y aplanan el relieve.
     items.push({id: 'claro', type: 'grass', x: 4, y: 4, w: SIZE - 8, h: SIZE - 8, label: 'Claro de ' + name});
+    // Agua: río con puente (la calle lo cruza), lago o costa. Los lotes y campos la esquivan.
+    const WATERS = ['river', 'lake', 'coast', 'none'];
+    const waterMode = WATERS.includes(opts.water) ? opts.water : WATERS[Math.floor(R() * 3)];
+    const waters = [];
+    if (waterMode === 'river') {
+      const south = R() < 0.5, y = south ? SIZE - 13 : 8;
+      waters.push({id: 'rio', type: 'water', waterKind: 'river', x: 0, y, w: SIZE, h: 5, depthFt: 6, flow: {x: R() < 0.5 ? 1 : -1, y: 0}, flowFtPerRound: 10, label: 'Río'});
+    } else if (waterMode === 'lake') {
+      const qx = R() < 0.5 ? 0 : 1, qy = R() < 0.5 ? 0 : 1, w = 11, h = 8;
+      waters.push({id: 'lago', type: 'water', waterKind: 'lake', x: qx ? SIZE - 6 - w : 6, y: qy ? SIZE - 6 - h : 6, w, h, depthFt: 8, label: 'Lago'});
+    } else if (waterMode === 'coast') {
+      const east = R() < 0.5;
+      waters.push(east ? {id: 'costa', type: 'water', waterKind: 'sea', x: SIZE - 8, y: 0, w: 8, h: SIZE, depthFt: 12, label: 'Costa'}
+        : {id: 'costa', type: 'water', waterKind: 'sea', x: 0, y: SIZE - 8, w: SIZE, h: 8, depthFt: 12, label: 'Costa'});
+    }
+    items.push(...waters);
+    const wet = r => waters.some(w => overlap(w, r, 1));
     const r0 = C - Math.floor(ROAD / 2);
     items.push({id: 'plaza', type: 'cobblestone', x: C - PLAZA / 2, y: C - PLAZA / 2, w: PLAZA, h: PLAZA, label: 'Plaza'});
     items.push({id: 'calle_eo', type: 'cobblestone', x: 2, y: r0, w: SIZE - 4, h: ROAD, label: 'Calle mayor'});
@@ -84,6 +101,8 @@
     for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) furniture('brasero_medieval', C + dx * (PLAZA / 2 - 0.8), C + dy * (PLAZA / 2 - 0.8), 0, {label: 'Brasero de la plaza'});
     // Ruta de patrulla: braseros en las entradas de la aldea.
     const gates = [[C, 4], [SIZE - 4, C], [C, SIZE - 4], [4, C]];
+    // Una entrada que cae en el agua se mueve hacia la plaza hasta tierra firme.
+    for (const g of gates) while (waters.some(w => g[0] >= w.x - 1 && g[0] <= w.x + w.w + 1 && g[1] >= w.y - 1 && g[1] <= w.y + w.h + 1)) { g[0] += Math.sign(C - g[0]); g[1] += Math.sign(C - g[1]); }
     gates.forEach(([x, y], i) => furniture('brasero_medieval', x + (i % 2 ? 0 : 2.2), y + (i % 2 ? 2.2 : 0), 0, {label: 'Brasero de la entrada', lifePlace: {kind: 'patrol', group: 'aldea', order: i + 1}}));
 
     // Edificios en lotes barajados.
@@ -92,7 +111,7 @@
     const program = ['tavern', 'smithy', 'barracks', 'granary', 'artificer', ...Array(houseCount).fill('house')];
     const buildings = [];
     for (const kind of program) {
-      const lot = candidates.find(l => !used.some(u => overlap(u, l, 1)) && !overlap(l, plazaRect, 0));
+      const lot = candidates.find(l => !used.some(u => overlap(u, l, 1)) && !overlap(l, plazaRect, 0) && !wet(l));
       if (!lot) break;
       used.push(lot);
       buildings.push(build(kind, lot));
@@ -158,7 +177,7 @@
         const y = qy ? C + 4 + Math.floor(R() * (SIZE / 2 - 12 - h)) : 6 + Math.floor(R() * (SIZE / 2 - 12 - h));
         const r = {x, y, w, h};
         const roads = [{x: 2, y: r0, w: SIZE - 4, h: ROAD}, {x: r0, y: 2, w: ROAD, h: SIZE - 4}];
-        if (used.some(u => overlap(u, r, 1)) || roads.some(q => overlap(q, r, 1)) || fields.some(q => overlap(q, r, 1)) || overlap(r, plazaRect, 1)) continue;
+        if (wet(r) || used.some(u => overlap(u, r, 1)) || roads.some(q => overlap(q, r, 1)) || fields.some(q => overlap(q, r, 1)) || overlap(r, plazaRect, 1)) continue;
         const fid = id('campo');
         items.push({id: fid, type: 'dirt', x, y, w, h, label: 'Campo de cultivo', lifePlace: {kind: 'field', diet: 'herbivore'}});
         fields.push({...r, id: fid});
@@ -192,7 +211,7 @@
       floors: [{id: floorId, name, elevationFt: 0, ceilingHeightFt: 10, reference: null, items}],
       initialGameState: {flags: {}, inventory: [], clock: {year: 2026, month: 6, day: 1, minutes: 7 * 60}, player: {floorId, x: (spawn.x + 0.5) * 1.524, z: (spawn.y + 0.5) * 1.524}},
       dndPopulation: population,
-      notes: 'Aldea generada · semilla «' + seed + '» · ' + buildings.length + ' edificios, ' + fields.length + ' campos, ' + population.length + ' pobladores.'
+      notes: 'Aldea generada · semilla «' + seed + '» · ' + buildings.length + ' edificios, ' + fields.length + ' campos, ' + population.length + ' pobladores.' + (waters.length ? ' Agua: ' + waters.map(w => w.label).join(', ') + '.' : '')
     };
   }
 
