@@ -268,3 +268,27 @@ Este GOAP es **exclusivo de DnD** (`juego/rules/dnd/fh-dnd-goap.js`). No usa ni 
   - El movimiento va en línea recta, a pasos de 5 ft, y se detiene ante un obstáculo; todavía no busca rutas alrededor de muros.
   - Solo usa los ataques «simples» que el mapa ya reconoce. El mordisco del lobo, por ejemplo, aún no está disponible.
   - No lanza conjuros ni usa rasgos especiales.
+
+## 19. Vida en exploración (GOAP de necesidades)
+
+Fuera de combate (sin turnos activos), las criaturas del mapa viven solas. Módulo propio de DnD: `juego/rules/dnd/fh-dnd-life.js` (`FHDndLife`); usa el planificador de `fh-dnd-goap.js` y no comparte nada con la IA de las Sombras.
+
+- **Necesidades:** hambre (de 100 a 0 en unas 8 h de juego) y energía (unas 16 h; trabajar o patrullar cansa un 25 % más). Comer recupera el hambre en unos 30 min; dormir recupera la energía en unas 8 h.
+- **Aldeano** (`humanoid`): trabaja de 08:00 a 17:00 (`life.workFrom` y `life.workTo` en minutos), come cuando tiene hambre, duerme en casa de 22:00 a 06:00 y en su tiempo libre pasea cerca de casa.
+- **Guardia** (`guard`, `veteran`, `knight`, `scout`, `thug` o `life.role:'guard'`): los guardias de un mismo `life.group` se reparten los turnos.
+  - 1 guardia: de 06:00 a 18:00.
+  - 2 guardias: día y noche.
+  - 3 o más: 06–14, 14–22 y 22–06, rotando.
+  - En turno, recorre los puntos de patrulla de su grupo en orden. Si no hay ruta, se queda en su puesto.
+  - Fuera de turno, vive como un aldeano (cuartel o casa).
+- **Bestia** (`beast`):
+  - Dieta: herbívora o carnívora, según la especie o `life.diet`.
+  - Con hambre, va al pasto o a la comida de su dieta; los carnívoros cazan herbívoros cercanos. Si no encuentra nada, deambula buscando.
+  - Descansa en su guarida o, si no tiene, en el sitio más alejado de otras criaturas.
+  - Las especies nocturnas (lobo, murciélago, búho…) duermen de día.
+- **Rutas:** A* sobre la rejilla transitable del mapa, sin cortar esquinas. Las criaturas caminan al 70 % de su velocidad y cazan al doble.
+- **Prioridades:** necesidad urgente (agotado, hambriento) > deber (turno, trabajo) > necesidad normal > ocio.
+- **Editor:** sección «Lugar para la IA» en el inspector de cualquier objeto. Se guarda en `item.lifePlace = {kind, owner?, group?, order?, diet?}`.
+  - Tipos: `home`, `work`, `food`, `field`, `bed`, `den`, `post`, `patrol`, `barracks`, `water`.
+  - Un lugar sin dueño es de cualquiera.
+- **Sesión:** `FHDndCombatSession.lifeSnapshot(id)` devuelve hambre, energía, actividad y motivo.

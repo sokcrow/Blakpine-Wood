@@ -2220,6 +2220,47 @@
    if(closed||!id||id==='player'||!aiEnabled()||!aiControlled(id))return;
    aiTimer=setTimeout(()=>{try{aiTurn(id);}catch(e){console.warn('[DnD GOAP]',e);}},900);
   }
+  // Vida en exploración: necesidades, horario y rutas (FHDndLife). Fuera de combate solamente.
+  const lifeMemory=new Map(),lifeRoutes=new Map();let lifeLastMinute=null,lifeLastSave=0,lifeLastMs=0;
+  function lifeActors(){
+   const L=globalThis.FHDndLife;if(!L||state.creatureTurns?.active)return [];
+   return mapIds().filter(id=>{const a=mapActor(id);return a&&a.hp>0&&a.life?.enabled!==false&&L.roleFor(a)&&!(a.mapParticipant.relation==='hostile'&&a.life?.role===undefined&&a.creatureType!=='beast');});
+  }
+  function lifeTick(nowMs=Date.now()){
+   const L=globalThis.FHDndLife,W=globalThis.FHDndLifeWorld;if(closed||!L||!globalThis.FHDndGoap)return 0;
+   const seconds=Math.min(1,lifeLastMs?(nowMs-lifeLastMs)/1000:0);lifeLastMs=nowMs;
+   const ids=lifeActors();if(!ids.length)return 0;
+   const minute=readMinute(),dm=lifeLastMinute==null?0:Math.max(0,minute-lifeLastMinute);lifeLastMinute=minute;
+   const places=W?.places?.()||[];
+   const guards={};for(const id of ids){const a=mapActor(id);if(L.roleFor(a)==='guard'){const g=a.life?.group||'_';(guards[g]=guards[g]||[]).push(id);}}
+   for(const g of Object.values(guards))g.sort();
+   const others=ids.map(id=>{const a=mapActor(id),p=a.mapParticipant.position;return {id,x:p.x,z:p.z,floor:p.floor,hp:a.hp,role:L.roleFor(a),diet:L.dietFor(a)};});
+   let moved=0;
+   for(const id of ids){
+    const a=mapActor(id),at=a.mapParticipant.position;
+    let mem=lifeMemory.get(id)||L.initMemory(a);
+    mem=L.decay(mem,dm,mem.activity);
+    const walk=(x,z)=>{try{return W?.walkable?W.walkable(at.floor,x,z):teleportWorld.canOccupy({floor:at.floor,x,z});}catch{return false;}};
+    const g=guards[a.life?.group||'_'],gi=g?g.indexOf(id):-1;
+    const d=L.decide({actor:a,memory:mem,minute,at,places,others:others.filter(o=>o.id!==id&&o.floor===at.floor),guards:gi>=0?{index:gi,count:g.length}:null,walkable:p=>walk(p.x,p.z)});
+    if(d.activity==='patrol'&&!d.target&&d.placeId&&places.some(p=>p.id===d.placeId&&p.kind==='patrol'))mem={...mem,waypoint:(mem.waypoint||0)+1};
+    if(d.activity==='sleep'&&!mem.restSpot)mem={...mem,restSpot:{x:at.x,z:at.z,floor:at.floor}};
+    mem={...mem,activity:d.activity,last:d};lifeMemory.set(id,mem);
+    if(!d.target||seconds<=0)continue;
+    const key=d.target.x.toFixed(1)+','+d.target.z.toFixed(1);let r=lifeRoutes.get(id);
+    if(!r||r.key!==key){const route=L.path(at,d.target,walk,{cell:1.524/2,maxNodes:3000});r={key,route:route?route.slice(1):[]};lifeRoutes.set(id,r);}
+    if(!r.route.length){if(d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+7});lifeRoutes.delete(id);}continue;}
+    const pace=(combat.movementSpeed?.(a)||a.speed||30)*0.3048/6*(d.activity==='hunt'?2:0.7);
+    const step=L.advance(at,r.route,pace*seconds),next={floor:at.floor,x:step.at.x,z:step.at.z};
+    if(mapPositionOccupied(id,next,at)){r.route=[];continue;}
+    r.route=step.route;if(!r.route.length&&d.target.wander)lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+13});a.mapParticipant.position={...at,x:next.x,z:next.z};
+    if(Math.abs(next.x-at.x)>1e-6||Math.abs(next.z-at.z)>1e-6)a.mapParticipant.facing=Math.atan2(next.x-at.x,next.z-at.z);
+    moved++;
+   }
+   if(moved){refreshMap();if(nowMs-lifeLastSave>3000){lifeLastSave=nowMs;state.revision++;try{save();}catch{}}}
+   return moved;
+  }
+  function lifeSnapshot(id){const m=lifeMemory.get(id);return m?{hunger:Math.round(m.hunger),energy:Math.round(m.energy),activity:m.activity,reason:m.last?.reason||'',role:m.last?.role||null}:null;}
   function advancePractice(){
    if(!practiceActor()||!state.creatureTurns?.active)return;
    creatureTurn({phase:'end'});
@@ -3750,7 +3791,7 @@
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
-   aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
+   lifeTick,lifeSnapshot,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&

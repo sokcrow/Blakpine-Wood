@@ -1,0 +1,44 @@
+const test = require('node:test');
+const assert = require('node:assert');
+require('../juego/rules/dnd/fh-dnd-goap.js');
+const L = require('../juego/rules/dnd/fh-dnd-life.js');
+const places = [
+  {id:'h1',kind:'home',x:0,z:0,owner:'ana'},{id:'w1',kind:'work',x:20,z:0,owner:'ana'},
+  {id:'f1',kind:'food',x:5,z:5},{id:'p1',kind:'patrol',x:30,z:0,order:1},{id:'p2',kind:'patrol',x:30,z:20,order:2},
+  {id:'b1',kind:'barracks',x:-10,z:0},{id:'g1',kind:'field',x:-30,z:0,diet:'herbivore'}];
+const villager = {id:'v',creatureType:'humanoid',life:{tag:'ana'}};
+test('aldeano va a trabajar en horario', () => {
+  const d = L.decide({actor:villager, memory:{hunger:80,energy:80}, minute:600, at:{x:0,z:0}, places});
+  assert.equal(d.placeId,'w1'); assert.equal(d.activity,'walk');
+});
+test('aldeano con hambre va a comer y come al llegar', () => {
+  assert.equal(L.decide({actor:villager, memory:{hunger:10,energy:80}, minute:600, at:{x:0,z:0}, places}).placeId,'f1');
+  assert.equal(L.decide({actor:villager, memory:{hunger:10,energy:80}, minute:600, at:{x:5,z:5}, places}).activity,'eat');
+});
+test('aldeano duerme de noche en casa', () => {
+  const d = L.decide({actor:villager, memory:{hunger:80,energy:80}, minute:1400, at:{x:0,z:0}, places});
+  assert.equal(d.activity,'sleep');
+});
+test('turnos de guardia cubren el día con tres guardias', () => {
+  for (let m = 0; m < 1440; m += 30) assert.equal([0,1,2].filter(i => L.onDuty(i,3,m)).length, 1);
+  const g = {id:'g',bestiaryId:'guard',creatureType:'humanoid'};
+  assert.equal(L.decide({actor:g, memory:{hunger:80,energy:80,waypoint:1}, minute:400, at:{x:0,z:0}, places, guards:{index:0,count:3}}).placeId,'p2');
+  assert.equal(L.decide({actor:g, memory:{hunger:80,energy:80}, minute:400, at:{x:-10,z:0}, places, guards:{index:1,count:3}}).activity !== 'patrol', true);
+});
+test('bestias: herbívora pasta, carnívora caza', () => {
+  const deer = {id:'d',creatureType:'beast',bestiaryId:'deer'};
+  assert.equal(L.decide({actor:deer, memory:{hunger:10,energy:80,wanderSeed:1}, minute:600, at:{x:-20,z:0}, places}).placeId,'g1');
+  const wolf = {id:'w',creatureType:'beast',bestiaryId:'wolf'};
+  const d = L.decide({actor:wolf, memory:{hunger:10,energy:80,wanderSeed:1}, minute:1400, at:{x:0,z:0}, places, others:[{id:'d',x:6,z:0,hp:5,role:'beast',diet:'herbivore'}]});
+  assert.equal(d.activity,'hunt'); assert.equal(d.preyId,'d');
+});
+test('A* rodea un muro', () => {
+  const walk = (x,z) => !(Math.abs(x-6) < 1 && z > -10 && z < 10);
+  const p = L.path({x:0,z:0},{x:12,z:0},walk,{cell:1});
+  assert.ok(p && p.length > 2);
+  const r = L.advance({x:0,z:0}, p, 1000); assert.deepEqual([r.at.x,r.at.z],[12,0]);
+});
+test('necesidades decaen y se recuperan', () => {
+  const m = L.decay({hunger:50,energy:50},60,'walk'); assert.ok(m.hunger < 50 && m.energy < 50);
+  assert.ok(L.decay({hunger:50,energy:50},30,'eat').hunger > 90);
+});

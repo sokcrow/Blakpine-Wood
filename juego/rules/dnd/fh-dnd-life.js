@@ -1,0 +1,257 @@
+/* Blakpine Wood — vida en exploración para criaturas D&D (GOAP de necesidades).
+ * Exclusivo de DnD; no comparte nada con la IA de las Sombras.
+ * Solo decide: el motor mueve a la criatura por la ruta y avanza su reloj.
+ *
+ * Roles:
+ *  - villager: trabaja en su horario, come, duerme en casa, pasea cerca de casa.
+ *  - guard:    turnos repartidos entre los guardias del mismo grupo; en turno patrulla
+ *              (o vigila su puesto); fuera de turno vive como aldeano (cuartel o casa).
+ *  - beast:    deambula buscando comida (herbívora: pasto/cultivo; carnívora: presa o carne)
+ *              y descansa en su guarida o en el sitio más tranquilo que conozca.
+ *
+ * Lugares (places): {id, kind, x, z, floor, group?, owner?, order?, diet?}
+ *  kind: home, work, food, field, bed, den, post, patrol, barracks, water
+ */
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.FHDndLife = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const DAY = 1440;
+  const KINDS = Object.freeze(['home', 'work', 'food', 'field', 'bed', 'den', 'post', 'patrol', 'barracks', 'water']);
+  const ROLES = Object.freeze(['villager', 'guard', 'beast']);
+  const HERBIVORES = new Set(['deer', 'elk', 'goat', 'boar', 'draft-horse', 'riding-horse', 'pony', 'mule', 'camel', 'ox', 'cow', 'axe-beak', 'giant-goat', 'giant-elk']);
+  const NOCTURNAL = new Set(['wolf', 'dire-wolf', 'bat', 'giant-bat', 'owl', 'giant-owl', 'panther', 'werewolf-wolf']);
+  const GUARDS = new Set(['guard', 'veteran', 'knight', 'scout', 'thug']);
+  const RATE = Object.freeze({hunger: 100 / (8 * 60), energy: 100 / (16 * 60), eat: 100 / 30, sleep: 100 / (8 * 60)});
+
+  /* ---------- roles ---------- */
+  function roleFor(actor) {
+    const life = actor?.life || {};
+    if (ROLES.includes(life.role)) return life.role;
+    if (actor?.creatureType === 'beast') return 'beast';
+    if (GUARDS.has(actor?.bestiaryId)) return 'guard';
+    if (actor?.creatureType === 'humanoid') return 'villager';
+    return null;
+  }
+  const dietFor = actor => actor?.life?.diet === 'herbivore' || actor?.life?.diet === 'carnivore' ? actor.life.diet : HERBIVORES.has(actor?.bestiaryId) ? 'herbivore' : 'carnivore';
+  const nocturnal = actor => actor?.life?.nocturnal === true || NOCTURNAL.has(actor?.bestiaryId);
+
+  /* ---------- horario ---------- */
+  const minuteOfDay = m => ((Math.floor(Number(m) || 0) % DAY) + DAY) % DAY;
+  const inWindow = (m, from, to) => from <= to ? m >= from && m < to : m >= from || m < to;
+
+  /* Turnos de guardia: reparte el día entre los guardias del mismo grupo.
+   * 1 guardia: 06–18 · 2: 06–18 / 18–06 · 3 o más: 06–14 / 14–22 / 22–06 (cíclico). */
+  function shifts(count) {
+    if (count <= 0) return [];
+    if (count <= 2) return [[360, 1080], [1080, 360]].slice(0, Math.max(1, count));
+    return [[360, 840], [840, 1320], [1320, 360]];
+  }
+  function guardShift(index, count) { const list = shifts(count); return list[index % list.length]; }
+  function onDuty(index, count, minute) { const s = guardShift(index, count); return !!s && inWindow(minuteOfDay(minute), s[0], s[1]); }
+
+  /* ---------- memoria ---------- */
+  function initMemory(actor, seed = 0) {
+    const r = mulberry(hash(String(actor?.id || '') + seed));
+    return {hunger: 60 + Math.floor(r() * 35), energy: 60 + Math.floor(r() * 35), activity: 'idle', since: 0, waypoint: 0, wanderSeed: Math.floor(r() * 1e9), restSpot: null, last: null};
+  }
+  function decay(memory, minutes, activity) {
+    const m = {...memory}, dt = Math.max(0, Math.min(DAY, Number(minutes) || 0));
+    if (activity === 'eat') m.hunger = Math.min(100, m.hunger + RATE.eat * dt); else m.hunger = Math.max(0, m.hunger - RATE.hunger * dt);
+    if (activity === 'sleep') m.energy = Math.min(100, m.energy + RATE.sleep * dt); else m.energy = Math.max(0, m.energy - RATE.energy * dt * (activity === 'work' || activity === 'patrol' ? 1.25 : 1));
+    return m;
+  }
+
+  /* ---------- lugares ---------- */
+  const dist = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
+  function nearest(places, at, filter) {
+    let best = null, d = Infinity;
+    for (const p of places || []) if (filter(p)) { const k = dist(p, at); if (k < d) { d = k; best = p; } }
+    return best;
+  }
+  const owned = (p, tag) => !p.owner || !tag || p.owner === tag;
+  function placeFor(kind, places, at, tag, group) {
+    return nearest(places, at, p => p.kind === kind && owned(p, tag) && (!group || !p.group || p.group === group) && (!tag || p.owner === tag)) ||
+      nearest(places, at, p => p.kind === kind && owned(p, tag) && (!group || !p.group || p.group === group));
+  }
+
+  /* ---------- planificación ---------- */
+  function planSteps(state, goal, actions) {
+    const P = (typeof globalThis !== 'undefined' && globalThis.FHDndGoap) || (typeof require === 'function' ? require('./fh-dnd-goap.js') : null);
+    const found = P?.plan(state, goal, actions);
+    return found ? found.steps : null;
+  }
+
+  /* Decide la actividad y el destino para este momento.
+   * ctx = {actor, memory, minute, at:{x,z,floor}, places, guards:{index,count}, others:[{id,x,z,diet,role,hp}], random} */
+  function decide(ctx) {
+    const actor = ctx.actor, role = roleFor(actor), mem = ctx.memory || initMemory(actor), minute = minuteOfDay(ctx.minute);
+    if (!role) return {role: null, activity: 'idle', target: null, reason: 'Sin rol de vida.'};
+    const tag = actor.life?.tag || actor.id, group = actor.life?.group || null, places = (ctx.places || []).filter(p => !ctx.at || p.floor === undefined || p.floor === ctx.at.floor);
+    const home = placeFor('home', places, ctx.at, tag) || placeFor('barracks', places, ctx.at, tag, group);
+    const bed = placeFor('bed', places, ctx.at, tag) || home;
+    const hungry = mem.hunger < 35, starving = mem.hunger < 15, tired = mem.energy < 20, exhausted = mem.energy < 8;
+    const night = inWindow(minute, 1320, 360);
+
+    if (role === 'beast') return beast(ctx, mem, minute, places, hungry, tired, night);
+
+    const duty = role === 'guard' && ctx.guards ? onDuty(ctx.guards.index, ctx.guards.count, minute) : false;
+    const workTime = role === 'villager' && inWindow(minute, actor.life?.workFrom ?? 480, actor.life?.workTo ?? 1020);
+    const sleepTime = role === 'villager' ? inWindow(minute, 1320, 360) : !duty && (night || tired);
+    // Estado del mundo para el planificador.
+    const world = {fed: !hungry, rested: !(tired || (sleepTime && !duty)), onShift: !duty, worked: !workTime, atFood: false, atBed: false, atWork: false, atPost: false};
+    const food = placeFor('food', places, ctx.at, null) || home;
+    const work = placeFor('work', places, ctx.at, tag);
+    const actions = [
+      {id: 'goFood', pre: {atFood: false}, effects: {atFood: true, atBed: false, atWork: false, atPost: false}, cost: 1 + dist(food, ctx.at) / 30, step: {activity: 'walk', place: food, then: 'eat'}},
+      {id: 'eat', pre: {atFood: true, fed: false}, effects: {fed: true}, cost: 1, step: {activity: 'eat', place: food}},
+      {id: 'goBed', pre: {atBed: false}, effects: {atBed: true, atFood: false, atWork: false, atPost: false}, cost: 1 + dist(bed, ctx.at) / 30, step: {activity: 'walk', place: bed, then: 'sleep'}},
+      {id: 'sleep', pre: {atBed: true, rested: false}, effects: {rested: true}, cost: 1, step: {activity: 'sleep', place: bed}}
+    ];
+    if (work) actions.push(
+      {id: 'goWork', pre: {atWork: false}, effects: {atWork: true, atFood: false, atBed: false, atPost: false}, cost: 1 + dist(work, ctx.at) / 30, step: {activity: 'walk', place: work, then: 'work'}},
+      {id: 'work', pre: {atWork: true, worked: false}, effects: {worked: true}, cost: 1, step: {activity: 'work', place: work}});
+    if (role === 'guard') {
+      const post = patrolTarget(places, group, mem, ctx.at) || placeFor('post', places, ctx.at, tag, group);
+      actions.push(
+        {id: 'goPost', pre: {atPost: false}, effects: {atPost: true, atFood: false, atBed: false, atWork: false}, cost: 1 + dist(post, ctx.at) / 30, step: {activity: 'walk', place: post, then: 'patrol'}},
+        {id: 'patrol', pre: {atPost: true, onShift: false}, effects: {onShift: true}, cost: 1, step: {activity: 'patrol', place: post}});
+    }
+    // Prioridades: necesidad urgente > deber > necesidad normal > ocio.
+    const goals = [];
+    if (exhausted) goals.push(['rested', {rested: true}]);
+    if (starving) goals.push(['fed', {fed: true}]);
+    if (duty) goals.push(['onShift', {onShift: true}]);
+    if (workTime && work && !hungry) goals.push(['worked', {worked: true}]);
+    if (hungry) goals.push(['fed', {fed: true}]);
+    if (sleepTime || tired) goals.push(['rested', {rested: true}]);
+    if (workTime && work) goals.push(['worked', {worked: true}]);
+    for (const [name, goal] of goals) {
+      if (matches(world, goal)) continue;
+      const steps = planSteps(world, goal, actions);
+      if (steps?.length && steps[0].step.place) return finish(role, steps[0].step, name, ctx, mem);
+    }
+    // Ocio: volver a casa o pasear cerca de ella.
+    if (home && dist(home, ctx.at) > 6) return finish(role, {activity: 'walk', place: home, then: 'idle'}, 'home', ctx, mem);
+    return {role, activity: 'idle', target: wanderPoint(ctx.at, home || ctx.at, 4, mem, ctx.minute), reason: 'Pasea cerca de casa.'};
+  }
+  const matches = (s, g) => Object.entries(g).every(([k, v]) => s[k] === v);
+
+  function patrolTarget(places, group, mem, at) {
+    const route = places.filter(p => p.kind === 'patrol' && (!group || !p.group || p.group === group)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.id).localeCompare(String(b.id)));
+    if (!route.length) return null;
+    return route[(mem.waypoint || 0) % route.length];
+  }
+
+  function finish(role, step, goal, ctx, mem) {
+    const place = step.place, arrived = place && dist(place, ctx.at) <= 1.2;
+    const activity = step.activity === 'walk' && arrived ? step.then : step.activity;
+    const labels = {walk: 'camina', eat: 'come', sleep: 'duerme', work: 'trabaja', patrol: 'patrulla', idle: 'descansa'};
+    const why = {fed: 'tiene hambre', rested: 'está cansado', onShift: 'está de turno', worked: 'es su horario de trabajo', home: 'vuelve a casa'}[goal] || goal;
+    return {role, activity, target: arrived ? null : place ? {x: place.x, z: place.z, floor: place.floor, placeId: place.id} : null,
+      placeId: place?.id || null, reason: (labels[activity] || activity) + (place?.kind ? ' (' + place.kind + ')' : '') + ': ' + why + '.'};
+  }
+
+  function beast(ctx, mem, minute, places, hungry, tired, night) {
+    const actor = ctx.actor, diet = dietFor(actor), sleepy = nocturnal(actor) ? !night : night;
+    if (tired || (sleepy && !hungry)) {
+      const den = placeFor('den', places, ctx.at, actor.life?.tag || null) || quietSpot(ctx, mem);
+      if (den && dist(den, ctx.at) > 1.2) return {role: 'beast', activity: 'walk', target: {x: den.x, z: den.z, floor: ctx.at.floor, placeId: den.id || null}, placeId: den.id || null, reason: 'Busca un lugar tranquilo para descansar.'};
+      return {role: 'beast', activity: 'sleep', target: null, placeId: den?.id || null, reason: 'Descansa en su guarida.'};
+    }
+    if (hungry) {
+      if (diet === 'carnivore') {
+        const prey = (ctx.others || []).filter(o => o.hp > 0 && o.role === 'beast' && o.diet === 'herbivore').sort((a, b) => dist(a, ctx.at) - dist(b, ctx.at))[0];
+        if (prey && dist(prey, ctx.at) <= 30) return {role: 'beast', activity: dist(prey, ctx.at) <= 1.6 ? 'eat' : 'hunt', target: dist(prey, ctx.at) <= 1.6 ? null : {x: prey.x, z: prey.z, floor: ctx.at.floor}, preyId: prey.id, reason: 'Caza: tiene hambre.'};
+      }
+      const food = nearest(places, ctx.at, p => (p.kind === 'food' || p.kind === 'field') && (!p.diet || p.diet === diet) && (diet === 'herbivore' || p.diet === 'carnivore'));
+      if (food && dist(food, ctx.at) <= 40) {
+        if (dist(food, ctx.at) <= 1.2) return {role: 'beast', activity: 'eat', target: null, placeId: food.id, reason: diet === 'herbivore' ? 'Pasta.' : 'Come.'};
+        return {role: 'beast', activity: 'walk', target: {x: food.x, z: food.z, floor: ctx.at.floor, placeId: food.id}, placeId: food.id, reason: 'Va a comer: tiene hambre.'};
+      }
+      return {role: 'beast', activity: 'forage', target: wanderPoint(ctx.at, ctx.at, 8, mem, ctx.minute), reason: 'Deambula buscando comida.'};
+    }
+    return {role: 'beast', activity: 'wander', target: wanderPoint(ctx.at, mem.restSpot || ctx.at, 5, mem, ctx.minute), reason: 'Deambula.'};
+  }
+
+  /* El sitio más tranquilo: guarida conocida o el punto alejado de otras criaturas. */
+  function quietSpot(ctx, mem) {
+    if (mem.restSpot) return mem.restSpot;
+    const others = ctx.others || [], at = ctx.at;
+    const r = mulberry(mem.wanderSeed || 1);
+    let best = null, score = -Infinity;
+    for (let i = 0; i < 12; i++) {
+      const a = r() * Math.PI * 2, d = 3 + r() * 9, p = {x: at.x + Math.cos(a) * d, z: at.z + Math.sin(a) * d, floor: at.floor};
+      if (ctx.walkable && !ctx.walkable(p)) continue;
+      const near = Math.min(30, ...others.map(o => dist(o, p)));
+      if (near > score) { score = near; best = p; }
+    }
+    return best;
+  }
+
+  function wanderPoint(at, center, radius, mem, minute) {
+    if (!at) return null;
+    const slot = Math.floor((Number(minute) || 0) / 20), r = mulberry((mem.wanderSeed || 1) + slot * 7919);
+    const a = r() * Math.PI * 2, d = r() * radius;
+    return {x: center.x + Math.cos(a) * d, z: center.z + Math.sin(a) * d, floor: at.floor, wander: true};
+  }
+
+  /* ---------- rutas: A* en rejilla sobre una función walkable(x,z) ---------- */
+  function path(from, to, walkable, {cell = 1.524, maxNodes = 4000} = {}) {
+    if (!from || !to) return null;
+    const key = (i, j) => i + ',' + j, fi = Math.round(from.x / cell), fj = Math.round(from.z / cell), ti = Math.round(to.x / cell), tj = Math.round(to.z / cell);
+    const center = (i, j) => ({x: i * cell, z: j * cell});
+    const ok = (i, j) => (i === ti && j === tj) || walkable(i * cell, j * cell);
+    const h = (i, j) => Math.hypot(i - ti, j - tj);
+    const open = [{i: fi, j: fj, g: 0, f: h(fi, fj)}], came = new Map(), gScore = new Map([[key(fi, fj), 0]]);
+    for (let n = 0; open.length && n < maxNodes; n++) {
+      let b = 0; for (let k = 1; k < open.length; k++) if (open[k].f < open[b].f) b = k;
+      const cur = open.splice(b, 1)[0];
+      if (cur.i === ti && cur.j === tj) {
+        const out = []; let k = key(ti, tj);
+        while (k) { const [i, j] = k.split(',').map(Number); out.unshift(center(i, j)); k = came.get(k); }
+        out[0] = {x: from.x, z: from.z}; out[out.length - 1] = {x: to.x, z: to.z};
+        return simplify(out, walkable, cell);
+      }
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const i = cur.i + di, j = cur.j + dj;
+        if (!ok(i, j)) continue;
+        if (di && dj && (!ok(cur.i + di, cur.j) || !ok(cur.i, cur.j + dj))) continue; // sin cortar esquinas
+        const g = cur.g + (di && dj ? Math.SQRT2 : 1), k = key(i, j);
+        if (g >= (gScore.get(k) ?? Infinity)) continue;
+        gScore.set(k, g); came.set(k, key(cur.i, cur.j));
+        open.push({i, j, g, f: g + h(i, j)});
+      }
+    }
+    return null;
+  }
+  /* Quita puntos intermedios en línea recta transitable. */
+  function simplify(points, walkable, cell) {
+    if (points.length <= 2) return points;
+    const clear = (a, b) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / (cell / 3)); for (let k = 1; k < n; k++) { const t = k / n; if (!walkable(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) return false; } return true; };
+    const out = [points[0]]; let anchor = 0;
+    for (let k = 2; k < points.length; k++) if (!clear(points[anchor], points[k])) { out.push(points[k - 1]); anchor = k - 1; }
+    out.push(points[points.length - 1]);
+    return out;
+  }
+
+  /* Avanza por la ruta `budget` metros. Devuelve {at, route} con lo que queda. */
+  function advance(at, route, budget) {
+    let pos = {...at}, left = Math.max(0, budget), rest = (route || []).slice();
+    while (rest.length && left > 1e-9) {
+      const next = rest[0], d = Math.hypot(next.x - pos.x, next.z - pos.z);
+      if (d <= left) { pos = {...pos, x: next.x, z: next.z}; left -= d; rest.shift(); }
+      else { pos = {...pos, x: pos.x + (next.x - pos.x) * left / d, z: pos.z + (next.z - pos.z) * left / d}; left = 0; }
+    }
+    return {at: pos, route: rest};
+  }
+
+  /* ---------- utilidades deterministas ---------- */
+  function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+  return Object.freeze({KINDS, ROLES, RATE, roleFor, dietFor, nocturnal, minuteOfDay, inWindow, shifts, guardShift, onDuty, initMemory, decay, placeFor, decide, path, advance, wanderPoint});
+});
