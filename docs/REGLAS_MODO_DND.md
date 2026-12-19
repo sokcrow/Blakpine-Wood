@@ -433,9 +433,12 @@ Módulo `juego/assets/fh-water-bodies.js` (`FHWaterBodies`).
 
 - Se aplica igual en Exploración, por escala de velocidad, y en Rondas.
 - Los aldeanos y las bestias evitan el agua honda en sus rutas.
-- `drift()` calcula el arrastre de la corriente en agua honda al final de la ronda. El motor todavía no lo aplica.
+- **Corriente:** en agua honda con corriente:
+  - **Rondas:** al terminar el turno de cada criatura (o el tuyo), la corriente la arrastra `flowFtPerRound` pies en su dirección. Se detiene antes de un obstáculo y avisa: «La corriente te arrastra 10 ft».
+  - **Exploración:** el arrastre es continuo, a la misma velocidad (pies por cada 6 s).
 
 **En el juego:**
+- Espuma en las orillas: franjas claras que laten suavemente.
 - El agua se dibuja con una textura de oleaje animada que se desplaza en la dirección de la corriente (más rápido en los ríos). Le afectan la luz y la noche.
 - La figura del jugador se recorta en la superficie y deja de tener sombra.
 - Las criaturas del mapa también se hunden.

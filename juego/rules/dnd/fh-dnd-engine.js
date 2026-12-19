@@ -2406,11 +2406,38 @@
    }
    time.setMode('exploration');
   }
+  // Corriente: el agua honda con corriente arrastra al final del turno (Rondas) o poco a poco (Exploración).
+  function waterPush(id,meters){
+   const R=globalThis.FHWaterRuntime,W=globalThis.FHWaterBodies;if(!R||!W)return 0;
+   const isPlayer=id==='player',a=isPlayer?null:mapActor(id),at=isPlayer?player():a?.mapParticipant?.position;
+   if(!at||(!isPlayer&&!(a.hp>0)))return 0;
+   const info=R.at(at.floor,at.x,at.z);if(!info?.deep||!info.flowFtPerRound)return 0;
+   const want=meters??info.flowFtPerRound*.3048,steps=Math.max(1,Math.ceil(want/.25));let moved=0,cur={...at};
+   for(let i=0;i<steps;i++){const len=Math.min(.25,want-moved),next={floor:at.floor,x:cur.x+info.flow.x*len,z:cur.z+info.flow.y*len};
+    let ok=false;try{ok=isPlayer?teleportWorld.canOccupy(next):teleportWorld.canOccupy(next)&&!mapPositionOccupied(id,next,cur);}catch{}
+    if(!ok)break;cur=next;moved+=len;}
+   if(moved<=0)return 0;
+   if(isPlayer)teleportWorld.move(cur);else{a.mapParticipant.position={...a.mapParticipant.position,x:cur.x,z:cur.z};refreshMap();}
+   return moved;
+  }
+  function waterDrift(id){
+   const m=waterPush(id);if(m>0){state.revision++;try{save();}catch{}
+    notice((id==='player'?'La corriente te arrastra ':creatureLabel(mapActor(id))+': la corriente lo arrastra ')+Math.round(m/.3048)+' ft.',2200);}
+   return m;
+  }
+  let waterLastMs=0;
+  function waterTick(nowMs){
+   const R=globalThis.FHWaterRuntime;if(closed||!R?.any||state.creatureTurns?.active){waterLastMs=nowMs;return;}
+   const dt=Math.min(.5,waterLastMs?(nowMs-waterLastMs)/1000:0);waterLastMs=nowMs;if(dt<=0)return;
+   for(const id of ['player',...mapIds()]){const at=id==='player'?player():mapActor(id)?.mapParticipant?.position;const info=at&&R.at(at.floor,at.x,at.z);
+    if(info?.deep&&info.flowFtPerRound)waterPush(id,info.flowFtPerRound*.3048/6*dt);}
+  }
   function finishClockRound(){
    if(closed)return;
    if(practiceActor()){advancePractice();return;}
    if(state.creatureTurns?.active&&state.creatureTurns.order.some(id=>mapActor(id))){
     const oldRound=state.creatureTurns.round,current=state.creatureTurns.order[state.creatureTurns.at];
+    try{waterDrift(current);}catch{}
     creatureTurn({actorId:current,phase:'end'},{advanceClock:false});
     let remaining=state.creatureTurns.order.length;
     while(remaining--&&state.creatureTurns.order[state.creatureTurns.at]!=='player'&&
@@ -3944,7 +3971,7 @@
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
-   lifeTick,lifeSnapshot,setLife,populate,refreshVisibility:()=>{if(!closed)refreshMap();},openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
+   lifeTick,waterTick,waterDrift,lifeSnapshot,setLife,populate,refreshVisibility:()=>{if(!closed)refreshMap();},openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&
