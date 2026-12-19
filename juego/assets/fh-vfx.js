@@ -129,10 +129,13 @@
     return list;
   }
 
+  // Generador propio: los efectos no deben gastar Math.random, que el juego (y sus pruebas) usan para los dados.
+  function prng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function attach(ctx) {
+    const random = prng(0x5EED + (Date.now() & 0xffff));
     const {THREE} = ctx;
     const worldY = (p, h = 0) => (ctx.worldY ? ctx.worldY(p.floor, p.x, p.z) : 0) + h;
-    const rnd = (a, b) => a + Math.random() * (b - a);
+    const rnd = (a, b) => a + random() * (b - a);
 
     /* ---------- partículas ---------- */
     function system(capacity, additive) {
@@ -200,7 +203,7 @@
       for (let i = 0; i <= n; i++) { const t = i / n, j = i && i < n ? .25 : 0; pts.push(new THREE.Vector3(a.x + (b.x - a.x) * t + rnd(-j, j), a.y + (b.y - a.y) * t + rnd(-j, j), a.z + (b.z - a.z) * t + rnd(-j, j))); }
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color: new THREE.Color(...color), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, linewidth: width}));
       line.renderOrder = 32;
-      ephemeral(line, duration, k => { line.material.opacity = (1 - k) * (Math.random() < .3 ? .3 : 1); });
+      ephemeral(line, duration, k => { line.material.opacity = (1 - k) * (random() < .3 ? .3 : 1); });
     }
     function text(p, label, color = '#fff', big = false, h = 1.9) {
       const c = document.createElement('canvas'); c.width = 256; c.height = 96;
@@ -218,7 +221,7 @@
     function burst(p, type, scale = 1, h = 1) {
       const S = style(type), c = at(p, h), n = Math.round(26 * scale);
       for (let i = 0; i < n; i++) {
-        const a = Math.random() * Math.PI * 2, e = rnd(-.6, 1), v = rnd(1.2, 3.6) * scale;
+        const a = random() * Math.PI * 2, e = rnd(-.6, 1), v = rnd(1.2, 3.6) * scale;
         P('add', {x: c.x, y: c.y, z: c.z, vx: Math.cos(a) * v * Math.cos(e), vy: Math.sin(e) * v + S.rise * .5, vz: Math.sin(a) * v * Math.cos(e), c: i % 3 ? S.core : S.glow, life: rnd(.25, .55), size: rnd(.08, .2) * scale, size2: .02, drag: 3, grav: S.shard ? 4 : 0});
       }
       if (S.smoke) for (let i = 0; i < 8 * scale; i++) P('normal', {x: c.x + rnd(-.2, .2), y: c.y + rnd(-.1, .2), z: c.z + rnd(-.2, .2), vx: rnd(-.3, .3), vy: rnd(.3, .9), vz: rnd(-.3, .3), c: S.smoke, life: rnd(.8, 1.4), size: .25 * scale, size2: .7 * scale, alpha: .55, drag: 1});
@@ -250,10 +253,10 @@
     }
     function blast(p, radius, type) {
       const S = style(type), c = at(p, .6), n = Math.round(60 + radius * 25);
-      for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, e = rnd(0, 1.2), v = rnd(.6, 1) * radius * 2.2; P('add', {x: c.x, y: c.y, z: c.z, vx: Math.cos(a) * Math.cos(e) * v, vy: Math.sin(e) * v * .6 + S.rise, vz: Math.sin(a) * Math.cos(e) * v, c: i % 4 ? S.core : S.glow, life: rnd(.35, .7), size: rnd(.25, .5), size2: .05, drag: 3.2}); }
-      if (S.smoke) for (let i = 0; i < 24; i++) { const a = Math.random() * Math.PI * 2, r = rnd(0, radius * .8); P('normal', {x: c.x + Math.cos(a) * r, y: c.y + rnd(0, .8), z: c.z + Math.sin(a) * r, vx: Math.cos(a) * .4, vy: rnd(.4, 1.2), vz: Math.sin(a) * .4, c: S.smoke, life: rnd(1.4, 2.4), size: .6, size2: 1.6, alpha: .5, drag: .8}); }
+      for (let i = 0; i < n; i++) { const a = random() * Math.PI * 2, e = rnd(0, 1.2), v = rnd(.6, 1) * radius * 2.2; P('add', {x: c.x, y: c.y, z: c.z, vx: Math.cos(a) * Math.cos(e) * v, vy: Math.sin(e) * v * .6 + S.rise, vz: Math.sin(a) * Math.cos(e) * v, c: i % 4 ? S.core : S.glow, life: rnd(.35, .7), size: rnd(.25, .5), size2: .05, drag: 3.2}); }
+      if (S.smoke) for (let i = 0; i < 24; i++) { const a = random() * Math.PI * 2, r = rnd(0, radius * .8); P('normal', {x: c.x + Math.cos(a) * r, y: c.y + rnd(0, .8), z: c.z + Math.sin(a) * r, vx: Math.cos(a) * .4, vy: rnd(.4, 1.2), vz: Math.sin(a) * .4, c: S.smoke, life: rnd(1.4, 2.4), size: .6, size2: 1.6, alpha: .5, drag: .8}); }
       ring(p, radius, S.glow, .55); ring(p, radius * .7, S.core, .35, .12);
-      if (S.bolt) for (let i = 0; i < 5; i++) { const a = Math.random() * 6.28; bolt(c, {x: c.x + Math.cos(a) * radius, y: c.y + rnd(-.3, .8), z: c.z + Math.sin(a) * radius}, S.core, .3); }
+      if (S.bolt) for (let i = 0; i < 5; i++) { const a = random() * 6.28; bolt(c, {x: c.x + Math.cos(a) * radius, y: c.y + rnd(-.3, .8), z: c.z + Math.sin(a) * radius}, S.core, .3); }
     }
     function cone(from, to, range, type) {
       const S = style(type), a = at(from, 1), dx = to.x - from.x, dz = to.z - from.z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, n = 90;
@@ -262,19 +265,19 @@
     }
     function pillar(p, type) {
       const S = style(type), c = at(p, 0);
-      for (let i = 0; i < 70; i++) { const a = Math.random() * 6.28, r = rnd(0, .45); P('add', {x: c.x + Math.cos(a) * r, y: c.y + rnd(0, 3.2), z: c.z + Math.sin(a) * r, vy: rnd(-.5, 1.5), c: i % 3 ? S.core : S.glow, life: rnd(.4, .8), size: rnd(.15, .3), size2: .03, drag: 1}); }
+      for (let i = 0; i < 70; i++) { const a = random() * 6.28, r = rnd(0, .45); P('add', {x: c.x + Math.cos(a) * r, y: c.y + rnd(0, 3.2), z: c.z + Math.sin(a) * r, vy: rnd(-.5, 1.5), c: i % 3 ? S.core : S.glow, life: rnd(.4, .8), size: rnd(.15, .3), size2: .03, drag: 1}); }
       ring(p, .9, S.glow, .5);
     }
     function heal(p, amount = 1) {
       const S = STYLES.healing, c = at(p, 0), n = Math.min(60, 18 + amount * 2);
-      for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, r = rnd(.1, .5); P('add', {x: c.x + Math.cos(a) * r, y: c.y + rnd(0, 1.2), z: c.z + Math.sin(a) * r, vy: rnd(.6, 1.6), c: i % 2 ? S.core : S.glow, life: rnd(.8, 1.4), size: rnd(.06, .13), size2: .02, drag: .6}); }
+      for (let i = 0; i < n; i++) { const a = random() * 6.28, r = rnd(.1, .5); P('add', {x: c.x + Math.cos(a) * r, y: c.y + rnd(0, 1.2), z: c.z + Math.sin(a) * r, vy: rnd(.6, 1.6), c: i % 2 ? S.core : S.glow, life: rnd(.8, 1.4), size: rnd(.06, .13), size2: .02, drag: .6}); }
       ring(p, .8, S.core, .6);
     }
     function motes(p, type) { const S = style(type), c = at(p, 1); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28; P('add', {x: c.x + Math.cos(a) * .6, y: c.y + rnd(-.3, .8), z: c.z + Math.sin(a) * .6, vx: -Math.sin(a) * .8, vy: rnd(.1, .6), vz: Math.cos(a) * .8, c: S.core, life: rnd(.8, 1.3), size: .09, size2: .02, drag: .4}); } }
     function puff(p, type = 'arcane') { const S = style(type), c = at(p, .9); for (let i = 0; i < 30; i++) P('normal', {x: c.x + rnd(-.3, .3), y: c.y + rnd(-.6, .6), z: c.z + rnd(-.3, .3), vx: rnd(-.6, .6), vy: rnd(-.1, .5), vz: rnd(-.6, .6), c: [.75, .8, .9], life: rnd(.6, 1.1), size: .3, size2: .8, alpha: .5, drag: 1.5}); burst(p, type, .6, .9); }
     function splash(p, big = false) {
       const c = at(p, .05), n = big ? 40 : 18;
-      for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = rnd(.6, big ? 2.6 : 1.4); P('normal', {x: c.x, y: c.y, z: c.z, vx: Math.cos(a) * v, vy: rnd(1.2, big ? 3.2 : 2), vz: Math.sin(a) * v, c: [.78, .88, .92], life: rnd(.35, .7), size: rnd(.04, .09), grav: 9, drag: .4, alpha: .85}); }
+      for (let i = 0; i < n; i++) { const a = random() * 6.28, v = rnd(.6, big ? 2.6 : 1.4); P('normal', {x: c.x, y: c.y, z: c.z, vx: Math.cos(a) * v, vy: rnd(1.2, big ? 3.2 : 2), vz: Math.sin(a) * v, c: [.78, .88, .92], life: rnd(.35, .7), size: rnd(.04, .09), grav: 9, drag: .4, alpha: .85}); }
       ring(p, big ? 1.1 : .6, [.55, .7, .75], .6, .07);
     }
     function wake(p) { ring(p, .55, [.45, .6, .65], .9, .07); const c = at(p, .06); for (let i = 0; i < 4; i++) P('normal', {x: c.x + rnd(-.25, .25), y: c.y, z: c.z + rnd(-.25, .25), vy: rnd(.2, .6), c: [.8, .9, .92], life: .5, size: .05, grav: 3, alpha: .7}); }
@@ -288,9 +291,9 @@
         const A = AURAS[a.kind]; if (!A || !a.pos) continue;
         const h = a.height || 1.6, c = at(a.pos, A.head ? h + .1 : h * .5);
         let n = A.rate * dt; while (n > 0) {
-          if (Math.random() > n) break; n -= 1;
-          if (A.orbit) { const ang = t * 3 + Math.random() * 6.28; P(A.blend, {x: c.x + Math.cos(ang) * .3, y: worldY(a.pos, h + .15), z: c.z + Math.sin(ang) * .3, vx: -Math.sin(ang) * .9, vz: Math.cos(ang) * .9, c: A.color, life: .6, size: A.size, drag: 0}); continue; }
-          if (A.ring) { const ang = Math.random() * 6.28; P(A.blend, {x: c.x + Math.cos(ang) * A.spread, y: worldY(a.pos, rnd(.2, h * .7)), z: c.z + Math.sin(ang) * A.spread, c: A.color, life: .5, size: A.size, alpha: .8, drag: 0}); continue; }
+          if (random() > n) break; n -= 1;
+          if (A.orbit) { const ang = t * 3 + random() * 6.28; P(A.blend, {x: c.x + Math.cos(ang) * .3, y: worldY(a.pos, h + .15), z: c.z + Math.sin(ang) * .3, vx: -Math.sin(ang) * .9, vz: Math.cos(ang) * .9, c: A.color, life: .6, size: A.size, drag: 0}); continue; }
+          if (A.ring) { const ang = random() * 6.28; P(A.blend, {x: c.x + Math.cos(ang) * A.spread, y: worldY(a.pos, rnd(.2, h * .7)), z: c.z + Math.sin(ang) * A.spread, c: A.color, life: .5, size: A.size, alpha: .8, drag: 0}); continue; }
           P(A.blend, {x: c.x + rnd(-A.spread, A.spread), y: c.y + rnd(-.4, .4), z: c.z + rnd(-A.spread, A.spread), vy: A.rise, vx: rnd(-.1, .1), vz: rnd(-.1, .1), c: A.color, life: rnd(.7, 1.2), size: A.size, size2: A.size * .4, alpha: .85, drag: .3});
         }
       }
@@ -331,7 +334,7 @@
         const g = rnd(.16, .26);
         P('normal', {x: x + rnd(-.08, .08), y: y + .05, z: z + rnd(-.08, .08), vx: wind.x * rnd(.6, 1.2), vy: rnd(.55, .85), vz: wind.z * rnd(.6, 1.2),
           c: [g, g * .98, g * .95], life: rnd(3.2, 4.6), size: rnd(.25, .35), size2: rnd(1.4, 2.1), alpha: .55, drag: .15});
-        if (Math.random() < .25) P('add', {x, y: y + .02, z, vx: rnd(-.1, .1), vy: rnd(.6, 1.1), vz: rnd(-.1, .1), c: [1, .5, .15], life: rnd(.5, .9), size: .04, drag: .4});
+        if (random() < .25) P('add', {x, y: y + .02, z, vx: rnd(-.1, .1), vy: rnd(.6, 1.1), vz: rnd(-.1, .1), c: [1, .5, .15], life: rnd(.5, .9), size: .04, drag: .4});
       }
       chimneyAcc.set(key, acc);
     }
