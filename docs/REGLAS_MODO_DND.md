@@ -480,3 +480,18 @@ El color depende del tipo de daño (fuego, frío, rayo, ácido, necrótico, radi
 - El DM los elige en el panel «Clima y ambiente · DM» con una intensidad. Se guardan en `state.weather`.
 - El mapa puede traer `DATA.weather` como clima inicial.
 - Al entrar al agua hay salpicadura, y al nadar o vadear queda una estela.
+
+### 24.1 Chimeneas, humo y tejados de la aldea
+
+**Paredes y tejados.** El editor distingue dos tipos de pared:
+- La **pared roja** es el perímetro exterior. Su contorno cerrado genera la losa del nivel de arriba, y en D&D el tejado es a dos aguas.
+- La **pared azul** es interior y no genera techo.
+
+La aldea generada ahora construye cada edificio con pared roja. La puerta de la fachada lleva `roofBoundary`, así que el hueco no abre el contorno del tejado. El tejado se define en `roof` del nivel: a dos aguas, con 6 ft de cumbrera.
+
+**Chimeneas.**
+- Cada casa tiene su hogar (`chimenea_medieval`); la taberna ya tenía uno.
+- `FHMedievalFireVisual.buildChimneys` ya existía, pero no se llamaba. Ahora el motor lo usa para levantar el tiro de piedra sobre la cubierta en la planta activa, con recorte de cámara. La lista queda en `window.FHChimneys`.
+- Por defecto el tiro sobresale 10 ft de la cubierta. Un nivel puede cambiarlo con `roof.chimneyFt`; la aldea usa 3.
+
+**Humo.** Mientras el hogar arde (tiene leña), la boca de la chimenea echa un penacho de partículas con `FHVfx.chimneySmoke`. El viento lo inclina y suelta alguna chispa. Si el fuego se apaga, el humo se detiene.

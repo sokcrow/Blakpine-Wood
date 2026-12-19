@@ -121,17 +121,18 @@
       const f = frame(lot), bid = id(kind), names = {tavern: 'Taberna', smithy: 'Herrería', barracks: 'Cuartel de la guardia', granary: 'Granero', artificer: 'Taller de artífices', house: 'Casa'};
       const label = kind === 'house' ? 'Casa ' + (buildings.filter(b => b.kind === 'house').length + 1) : names[kind];
       items.push({id: bid, type: 'room', x: lot.x, y: lot.y, w: lot.w, h: lot.h, label, roomId: bid, zoneId: '', blocksViewOutside: true});
-      // Muros con hueco de puerta centrado en la fachada.
+      // Muros exteriores (pared roja): su contorno cerrado genera la losa y el tejado a dos aguas.
+      // La puerta lleva roofBoundary para que el hueco no rompa el contorno del techo.
       const corners = [{x: lot.x, y: lot.y}, {x: lot.x + lot.w, y: lot.y}, {x: lot.x + lot.w, y: lot.y + lot.h}, {x: lot.x, y: lot.y + lot.h}];
       const sides = {N: [0, 1], E: [1, 2], S: [2, 3], W: [3, 0]};
       for (const [side, [i, j]] of Object.entries(sides)) {
         const a = corners[i], b = corners[j];
-        if (side !== lot.face) { items.push({id: id('muro'), type: 'wall', a, b, heightFt: 10, widthFt: 0}); continue; }
+        if (side !== lot.face) { items.push({id: id('muro'), type: 'red_wall', a, b, heightFt: 10, widthFt: 0}); continue; }
         const len = Math.hypot(b.x - a.x, b.y - a.y), mid = Math.floor(len / 2), ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
         const p = t => ({x: a.x + ux * t, y: a.y + uy * t});
-        items.push({id: id('muro'), type: 'wall', a, b: p(mid), heightFt: 10, widthFt: 0});
-        items.push({id: id('puerta'), type: 'door', a: p(mid), b: p(mid + 1), heightFt: 7, widthFt: 3, open: false, locked: false, doorRole: 'entrance', label: 'Puerta: ' + label});
-        items.push({id: id('muro'), type: 'wall', a: p(mid + 1), b, heightFt: 10, widthFt: 0});
+        items.push({id: id('muro'), type: 'red_wall', a, b: p(mid), heightFt: 10, widthFt: 0});
+        items.push({id: id('puerta'), type: 'door', a: p(mid), b: p(mid + 1), heightFt: 7, widthFt: 3, open: false, locked: false, doorRole: 'entrance', roofBoundary: true, label: 'Puerta: ' + label});
+        items.push({id: id('muro'), type: 'red_wall', a: p(mid + 1), b, heightFt: 10, widthFt: 0});
       }
       const put = (model, u, v, extra = {}, turn = 0) => { const p = f.at(u, v); return furniture(model, p.x, p.y, (f.rot + turn) % 360, {roomId: bid, ...extra}); };
       const A = f.along, D = f.depth, b = {kind, id: bid, label, lot};
@@ -140,6 +141,7 @@
         b.home = put('cama_paja_medieval', 1.1, D - 1.4, {label: 'Cama de ' + label, lifePlace: {kind: 'home', owner: tag}}).id;
         put('mesa_pequena', A / 2, D / 2, {label: 'Mesa'});
         put('baul_viaje_medieval', A - 1.2, D - 0.7, {label: 'Baúl de ' + label});
+        put('chimenea_medieval', A - 1.6, 0.6, {label: 'Hogar de ' + label});
         b.tag = tag; b.residents = 1 + Math.floor(R() * 2);
       } else if (kind === 'tavern') {
         put('mesa_taberna_medieval', A / 2, 2.2, {label: 'Barra de la taberna', shop: {vendor: 'tavern'}});
@@ -208,7 +210,7 @@
       units: {gridPx: 70, columns: SIZE, rows: SIZE, fitGridToImage: false, feetPerCell: 5, metersPerCell: 1.524, snapCell: 1, originPx: {x: 0, y: 0}},
       itemDefs: [], mainFloorId: floorId,
       environment: {enabled: true, version: 1, terrain: {seed: seed + '-relieve', amplitudeM: 1.2, wavelengthM: 65, transitionM: 8, meshStepM: 1.5}, forest: {seed: seed + '-bosque', density: 0.65, spacingM: 5, sectorM: 24}},
-      floors: [{id: floorId, name, elevationFt: 0, ceilingHeightFt: 10, reference: null, items}],
+      floors: [{id: floorId, name, elevationFt: 0, ceilingHeightFt: 10, reference: null, roof: {enabled: true, shape: 'gable', ridgeAxis: 'auto', riseFt: 6, coverColor: '#7A5A34', chimneyFt: 3}, items}],
       initialGameState: {flags: {}, inventory: [], clock: {year: 2026, month: 6, day: 1, minutes: 7 * 60}, player: {floorId, x: (spawn.x + 0.5) * 1.524, z: (spawn.y + 0.5) * 1.524}},
       dndPopulation: population,
       notes: 'Aldea generada · semilla «' + seed + '» · ' + buildings.length + ' edificios, ' + fields.length + ' campos, ' + population.length + ' pobladores.' + (waters.length ? ' Agua: ' + waters.map(w => w.label).join(', ') + '.' : '')

@@ -19,7 +19,7 @@ test('cada edificio tiene una puerta y muros cerrados alrededor', () => {
   const m = G.generate({seed:'puertas',houses:6}), it = m.floors[0].items, rooms = it.filter(i=>i.type==='room');
   assert.equal(it.filter(i=>i.type==='door').length, rooms.length);
   for (const r of rooms) {
-    const perim = it.filter(i=>(i.type==='wall'||i.type==='door')&&[i.a,i.b].every(p=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h));
+    const perim = it.filter(i=>(i.type==='red_wall'||i.type==='door')&&[i.a,i.b].every(p=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h));
     const len = perim.reduce((t,i)=>t+Math.hypot(i.b.x-i.a.x,i.b.y-i.a.y),0);
     assert.ok(Math.abs(len - 2*(r.w+r.h)) < 1e-6, r.label);
   }
@@ -50,4 +50,18 @@ test('agua: río, lago o costa; nada construido ni cultivado dentro, la calle ha
     if (water === 'river') { assert.equal(W.infoAt(it, 32, w.y + 2.5), null, 'puente en la calle'); assert.ok(W.infoAt(it, 10, w.y + 2.5).deep); }
   }
   assert.equal(G.generate({seed:'x',water:'none'}).floors[0].items.filter(i=>i.type==='water').length, 0);
+});
+
+test('casas con pared roja (losa y tejado a dos aguas) y chimenea con humo', () => {
+  const G = require('../juego/assets/fh-village-gen.js');
+  const m = G.generate({seed: 'techo', houses: 4, water: 'none'}), f = m.floors[0];
+  assert.equal(f.items.filter(i => i.type === 'wall').length, 0, 'sin muros azules en el perímetro');
+  assert.ok(f.items.filter(i => i.type === 'red_wall').length >= 12);
+  assert.ok(f.items.filter(i => i.type === 'door').every(d => d.roofBoundary === true));
+  assert.equal(f.roof.shape, 'gable');
+  const fires = f.items.filter(i => i.lightKind === 'fireplace');
+  assert.ok(fires.length >= 5 && fires.every(i => i.lightOn));
+  const fire = require('../juego/assets/fh-medieval-fire-vfx.js');
+  const slab = {enabled: true, spans: [{x: 0, y: 0, w: 64, h: 64}]};
+  assert.equal(fire.chimneyTopFt(m.floors, [slab], 0, fires[0].x, fires[0].y), 10 + 6 + 3);
 });

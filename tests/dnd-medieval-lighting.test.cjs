@@ -116,7 +116,7 @@ test('El editor y el adaptador registran nueve herramientas antes de construir l
  const group=html.slice(html.indexOf("lighting:[['select'"),html.indexOf('  water:[',html.indexOf("lighting:[['select'")));
  for(const tool of Object.keys(mod.tools))assert.ok(group.includes(tool),tool);
  assert.match(html,/FHMedievalLightEngine\.patchEngineDoc\(engineDoc,document\.baseURI\)/);
- assert.match(html,/fh-medieval-light-engine\.js\?v=20261124-fuel-fire/,
+ assert.match(html,/fh-medieval-light-engine\.js\?v=20261220-chimney2/,
   'el editor debe invalidar la versión anterior del adaptador al publicar la corrección');
  assert.doesNotMatch(html,/fh-medieval-light-engine\.js\?v=20261122-preview-boot/,
   'no volver a solicitar el adaptador que produce MEDIEVAL_LIGHTING_HOOK_MISSING');

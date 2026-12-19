@@ -322,6 +322,20 @@
       }
     }
 
+    // Humo de chimenea en coordenadas de mundo (la boca de la chimenea). rate = bocanadas por segundo.
+    const chimneyAcc = new Map();
+    function chimneySmoke(key, x, y, z, dt, {rate = 5, wind = {x: .35, z: .1}} = {}) {
+      let acc = (chimneyAcc.get(key) || 0) + rate * dt;
+      while (acc >= 1) {
+        acc -= 1;
+        const g = rnd(.16, .26);
+        P('normal', {x: x + rnd(-.08, .08), y: y + .05, z: z + rnd(-.08, .08), vx: wind.x * rnd(.6, 1.2), vy: rnd(.55, .85), vz: wind.z * rnd(.6, 1.2),
+          c: [g, g * .98, g * .95], life: rnd(3.2, 4.6), size: rnd(.25, .35), size2: rnd(1.4, 2.1), alpha: .55, drag: .15});
+        if (Math.random() < .25) P('add', {x, y: y + .02, z, vx: rnd(-.1, .1), vy: rnd(.6, 1.1), vz: rnd(-.1, .1), c: [1, .5, .15], life: rnd(.5, .9), size: .04, drag: .4});
+      }
+      chimneyAcc.set(key, acc);
+    }
+
     /* ---------- bucle ---------- */
     let last = 0;
     function tick(nowMs, playerPos) {
@@ -397,7 +411,7 @@
         } catch (err) { /* un efecto nunca rompe el juego */ }
       }
     }
-    return Object.freeze({tick, play, burst, sparks, projectile, arrow, ray, blast, cone, pillar, heal, motes, puff, splash, wake, ring, text, miss, swing,
+    return Object.freeze({tick, play, chimneySmoke, burst, sparks, projectile, arrow, ray, blast, cone, pillar, heal, motes, puff, splash, wake, ring, text, miss, swing,
       attack, spell, damageNumber, healNumber, setAuras, setWeather, get weather() { return {...weather}; }, stats: () => ({glow: glow.live, matter: matter.live, meshes: meshes.length, flights: flights.length})});
   }
 
