@@ -149,11 +149,15 @@
    return a.hp>0&&p.floor===floor&&Math.hypot(x-p.x,z-p.z)<.62;
   });}
   let mapRenderKey=null;
+  // Regla principal: tu personaje solo percibe lo que tiene en línea de visión, con luz o visión en la oscuridad, y visible.
+  function perceives(a,p=player()){try{return !!a&&!!p&&teleportWorld?.canSee(p,a.mapParticipant.position)===true&&(!combat.invisible(a)||bestiary.seesInvisible?.(state.player,participants.distance(p,a.mapParticipant.position))===true);}catch{return false;}}
   function refreshMap(){
    if(!participants)return;
    const M=globalThis.FHDndSpellActions,p=player(),now=readMinute(),spectral=M?.ghostGazeActive(state,now)===true;
-   const rows=mapIds().map(id=>{const a=mapActor(id);return {id,...a.mapParticipant,alive:a.hp>0,
-    spectral:spectral&&M.ghostSight(state,id,p,now)&&(!teleportWorld?.canSee(p,a.mapParticipant.position)||a.mapParticipant.cover==='full')};});
+   // Regla principal: solo se dibuja lo que tu personaje percibe (línea de visión, luz o visión en la oscuridad, invisibilidad).
+   const sees=a=>perceives(a,p);
+   const rows=mapIds().map(id=>{const a=mapActor(id),view=sees(a);return {id,...a.mapParticipant,alive:a.hp>0,
+    spectral:spectral&&M.ghostSight(state,id,p,now)&&(!view||a.mapParticipant.cover==='full'),seen:view};}).map(r=>({...r,seen:r.seen||r.spectral}));
    const up=spectral?{x:p.x,z:p.z,floor:p.floor}:null;
    const key=JSON.stringify([rows,up]);if(key!==mapRenderKey){participantMap.render(rows,up);mapRenderKey=key;}
   }
@@ -489,7 +493,7 @@
    }
    const overview={...readStats(state.player),speedFt:combat.movementSpeed(state.player)},statsKey=JSON.stringify([overview,classic(),restEligible(),hitDieWindow()]);
    if(statsKey!==hud.statsKey){renderDndSheet(hud.stats,overview);hud.statsKey=statsKey;}
-   const targets=listTargets(),key=targets.map(value=>value.id).join('\u0000');
+   const targets=listTargets().filter(t=>!mapActor(t.id)||perceives(mapActor(t.id))||t.id===hud.select.value&&state.creatureTurns?.active),key=targets.map(value=>value.id).join('\u0000');
    if(key!==hud.targetsKey){
     const previous=hud.select.value;
     const options=targets.map(value=>{
@@ -3940,7 +3944,7 @@
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
-   lifeTick,lifeSnapshot,setLife,populate,openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
+   lifeTick,lifeSnapshot,setLife,populate,refreshVisibility:()=>{if(!closed)refreshMap();},openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&

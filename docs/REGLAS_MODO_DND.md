@@ -398,3 +398,14 @@ La misma semilla da siempre la misma aldea. El mapa generado tiene 64 × 64 casi
 - Máximo 22, porque el motor admite 24 criaturas.
 
 En la partida, «Vida de la criatura · DM» → «Poblar aldea» coloca a cada poblador junto a su casa con su vida ya asignada. Los ids son `aldea-N`. Los que ya están no se repiten.
+
+## 22. Regla principal de visión: no ves lo que tu personaje no percibe
+
+Una criatura del mapa solo se dibuja, y solo aparece en el selector de blancos de Combate, si tu personaje la percibe:
+- **Línea de visión:** no hay muros, puertas cerradas ni ascensores cerrados en medio.
+- **Luz:** el punto está iluminado o dentro de tu visión en la oscuridad o vista del diablo (§15).
+- **Invisibilidad:** si la criatura es invisible, necesitas ver lo invisible.
+
+La comprobación (`perceives` en el motor) se repite unas cinco veces por segundo, así que al moverte o cuando cambia la luz aparecen o desaparecen. La única excepción es la mirada espectral, que muestra criaturas fantasma a propósito.
+
+En combate se conserva el blanco ya elegido aunque deje de verse, para atacar sin verlo con desventaja. Los paneles del DM siguen listando a todas las criaturas.
