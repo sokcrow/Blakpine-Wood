@@ -2263,7 +2263,7 @@
    const minute=readMinute(),dm=lifeLastMinute==null?0:Math.max(0,minute-lifeLastMinute);lifeLastMinute=minute;
    // Lugares y casillas transitables se reutilizan un rato: el mapa casi no cambia entre llamadas.
    if(!lifeCache||nowMs-lifeCache.at>2000||nowMs<lifeCache.at)lifeCache={at:nowMs,places:W?.places?.()||[],walk:new Map()};
-   const E=globalThis.FHDndEconomy,allPlaces=lifeCache.places;let routeBudget=LIFE_ROUTES_PER_TICK;
+   const E=globalThis.FHDndEconomy,allPlaces=lifeCache.places;let routeBudget=LIFE_ROUTES_PER_TICK;const tickStart=performance.now();
    if(E){const econ=state.economy=E.create(state.economy);for(const p of allPlaces)if(p.kind==='food'&&Number.isFinite(p.stock)&&econ.stock[p.id]===undefined)econ.stock[p.id]=Math.max(0,p.stock);}
    const places=E?allPlaces.filter(p=>E.hasFood(state.economy,p)):allPlaces;
    const guards={};for(const id of ids){const a=mapActor(id);if(L.roleFor(a)==='guard'){const g=a.life?.group||'_';(guards[g]=guards[g]||[]).push(id);}}
@@ -2297,12 +2297,14 @@
     // Una ruta fallida o bloqueada se reintenta pasado un tiempo, no en cada llamada.
     if(!r||r.key!==key||(!r.route.length&&r.retryAt&&nowMs>=r.retryAt)){
      // Sin presupuesto: sigue la ruta que ya tenía (si la tiene) y recalcula en otra llamada.
-     if(routeBudget<=0){if(!r?.route.length)continue;}else{routeBudget--;
+     if(routeBudget<=0||performance.now()-tickStart>4){if(!r?.route.length)continue;}else{routeBudget--;
      const route=L.path(at,d.target,walk,{cell:1.524/2,maxNodes:3000});r={key,route:route?route.slice(1):[],retryAt:route?0:nowMs+4000};lifeRoutes.set(id,r);}}
     if(!r.route.length){if(d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+7});lifeRoutes.delete(id);lifePause.set(id,nowMs+1500+Math.random()*2500);}continue;}
     const pace=(combat.movementSpeed?.(a)||a.speed||30)*0.3048/6*(d.activity==='hunt'?2:0.7);
     const step=L.advance(at,r.route,pace*seconds),next={floor:at.floor,x:step.at.x,z:step.at.z};
     if(mapPositionOccupied(id,next,at)){r.route=[];r.retryAt=nowMs+1500;continue;}
+    // Puerta cerrada sin llave en el camino: la abre y cruza en la llamada siguiente.
+    if(W?.passable&&!W.passable(at.floor,next.x,next.z)){if(W.openDoorNear?.(at.floor,next.x,next.z))continue;r.route=[];r.retryAt=nowMs+1500;continue;}
     r.route=step.route;if(!r.route.length&&d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+13});lifePause.set(id,nowMs+1500+Math.random()*2500);}a.mapParticipant.position={...at,x:next.x,z:next.z};
     if(Math.abs(next.x-at.x)>1e-6||Math.abs(next.z-at.z)>1e-6)a.mapParticipant.facing=Math.atan2(next.x-at.x,next.z-at.z);
     moved++;
@@ -2310,6 +2312,8 @@
    if(nowMs-lifeLastSave>3000&&(moved||dm>0)){lifeLastSave=nowMs;
     for(const id of ids){const m=lifeMemory.get(id),a=mapActor(id);if(m&&a)a.lifeNeeds={hunger:Math.round(m.hunger),energy:Math.round(m.energy)};}
     state.revision++;try{save();}catch{}}
+   // Las puertas que abrieron se cierran cuando ya nadie está en el umbral.
+   try{W?.closeDoors?.(performance.now(),[...ids.map(id=>mapActor(id)?.mapParticipant?.position).filter(Boolean),player()].filter(Boolean));}catch{}
    if(moved)refreshMap();
    return moved;
   }

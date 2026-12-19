@@ -70,3 +70,14 @@ test('rutas: el A* con montículo rodea muros largos y consulta cada casilla una
   for (let i = 1; i < route.length; i++) { const a = route[i - 1], b = route[i];
     for (let t = 0; t <= 1; t += .02) assert.ok(walk(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t), 'tramo transitable'); }
 });
+
+test('las puertas sin llave no bloquean la vida del pueblo, sin usar la IA de Blakpine Shadows', () => {
+  const fs = require('fs'), path = require('path');
+  const hook = fs.readFileSync(path.join(__dirname, '../juego/core/fh-multimode-save-hook.js'), 'utf8');
+  const block = hook.slice(hook.indexOf('if(!window.FHDndLifeWorld){'), hook.indexOf('population:()=>Array.isArray(DATA.dndPopulation)'));
+  assert.match(block, /d\.locked\|\|d\.open\?d:\{\.\.\.d,open:true,passable:true\}/);
+  assert.match(block, /openDoorNear:/); assert.match(block, /closeDoors:/);
+  assert.doesNotMatch(block, /FHNPCGOAP|fhNpcCanWalk\([^)]*true\)/);
+  const eng = fs.readFileSync(path.join(__dirname, '../juego/rules/dnd/fh-dnd-engine.js'), 'utf8');
+  assert.match(eng, /W\.openDoorNear\?\.\(at\.floor,next\.x,next\.z\)/);
+});

@@ -512,3 +512,15 @@ Antes, la vida del pueblo podía tardar más de un cuadro (16,7 ms) en cada llam
 |---|---|---|---|---|
 | Antes | 12–60 ms | 17–316 ms | 600 ms | 9–31 |
 | Ahora | 0,3–1,6 ms | 0,8–3,7 ms | 6 ms | 0 |
+
+### 19.3 Puertas en la vida del pueblo
+
+Las puertas cerradas bloqueaban a los aldeanos: el juego las trata como muros, y la única forma de abrirlas era la IA de Blakpine Shadows, prohibida en D&D (§8). En una aldea de 20 criaturas, 12 se quedaban dentro de su casa.
+
+Ahora funciona así:
+- **Al calcular la ruta** (`FHDndLifeWorld.walkable`), una puerta cerrada **sin llave** cuenta como paso. Las puertas con llave siguen siendo un muro.
+- **Al moverse** (`passable`), si el siguiente paso choca con una puerta cerrada sin llave, la criatura la abre (`openDoorNear`, con el mismo estado y sonido que una puerta del jugador) y cruza en la llamada siguiente.
+- **Después** (`closeDoors`), una puerta que abrió un aldeano se vuelve a cerrar pasados 2,5 s, cuando ya no hay nadie a menos de 1,4 m del umbral.
+- Cada llamada deja de calcular rutas nuevas cuando lleva 4 ms.
+
+**Medición.** Con 20 criaturas caminan las 20, unos 320 m en 15 s; antes caminaban 6 de 20, unos 80 m. En 300 llamadas seguidas, el 95 % tarda menos de 5 ms. Quedan picos aislados de unos 40 ms cuando una ruta cruza la aldea entera: 2 de las 300 llamadas.
