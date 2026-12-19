@@ -292,3 +292,21 @@ Fuera de combate (sin turnos activos), las criaturas del mapa viven solas. Módu
   - Tipos: `home`, `work`, `food`, `field`, `bed`, `den`, `post`, `patrol`, `barracks`, `water`.
   - Un lugar sin dueño es de cualquiera.
 - **Sesión:** `FHDndCombatSession.lifeSnapshot(id)` devuelve hambre, energía, actividad y motivo.
+
+### 19.1 Casa y trabajo desde el panel
+
+En la partida: Estado → «Criaturas del mapa · DM» → «Vida de la criatura · DM».
+
+- **Criatura y rol:** se elige la criatura y su rol: automático, aldeano, guardia, bestia o «sin vida» (la mueve el DM).
+- **Etiqueta:** un nombre como `ana_herrera`. Coincide con el «Dueño» que se pone en los lugares del editor.
+- **Casa o guarida:** casas o camas para aldeanos, cuarteles para guardias, guaridas para bestias.
+- **Trabajo o puesto:** trabajos o cultivos para aldeanos; puestos para guardias.
+- **Grupo de guardias y dieta:** solo aparecen para el rol que los usa.
+
+Una casa o trabajo asignado así manda sobre el lugar más cercano. Se guarda en `actor.life = {role, tag, home, work, post, group, diet}`.
+
+El estado muestra el hambre, la energía, qué hace y por qué, y los lugares que reconoce como suyos: asignados, de su etiqueta o de su grupo.
+
+Otros comportamientos:
+- El hambre y la energía se guardan en `actor.lifeNeeds` y sobreviven a una recarga.
+- Si un lugar es un mueble que ocupa su casilla, la ruta termina en la casilla libre más cercana.

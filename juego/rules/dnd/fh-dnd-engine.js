@@ -2257,8 +2257,22 @@
     if(Math.abs(next.x-at.x)>1e-6||Math.abs(next.z-at.z)>1e-6)a.mapParticipant.facing=Math.atan2(next.x-at.x,next.z-at.z);
     moved++;
    }
-   if(moved){refreshMap();if(nowMs-lifeLastSave>3000){lifeLastSave=nowMs;state.revision++;try{save();}catch{}}}
+   if(nowMs-lifeLastSave>3000&&(moved||dm>0)){lifeLastSave=nowMs;
+    for(const id of ids){const m=lifeMemory.get(id),a=mapActor(id);if(m&&a)a.lifeNeeds={hunger:Math.round(m.hunger),energy:Math.round(m.energy)};}
+    state.revision++;try{save();}catch{}}
+   if(moved)refreshMap();
    return moved;
+  }
+  const LIFE_ROLES=[['','Automático (según especie)'],['villager','Aldeano'],['guard','Guardia'],['beast','Bestia'],['none','Sin vida (lo mueve el DM)']];
+  function setLife(id,patch){
+   const a=mapActor(id);if(!a)throw Error('Sin criatura');
+   const n=JSON.parse(JSON.stringify(state)),t=n.actors[id],life={...(t.life||{})};
+   for(const [k,v] of Object.entries(patch)){if(v===''||v==null)delete life[k];else life[k]=v;}
+   if(life.role==='none'){delete life.role;life.enabled=false;}else if('role' in patch)delete life.enabled;
+   if(Object.keys(life).length)t.life=life;else delete t.life;
+   n.revision++;commitCreature(n);lifeRoutes.delete(id);
+   const m=lifeMemory.get(id);if(m)lifeMemory.set(id,{...m,restSpot:null});
+   return t.life||null;
   }
   function lifeSnapshot(id){const m=lifeMemory.get(id);return m?{hunger:Math.round(m.hunger),energy:Math.round(m.energy),activity:m.activity,reason:m.last?.reason||'',role:m.last?.role||null}:null;}
   function advancePractice(){
@@ -3526,6 +3540,56 @@
     const aiNow=control('Jugar el turno de la criatura con IA',()=>{const r=aiTurn();result.textContent=r?'IA: '+r.reason:'Ahora no es el turno de una criatura con IA.';});
     const aiInfo=make('p','dnd-target-info','Con la IA activa, cada criatura hostil o aliada juega su turno sola: elige blanco, se acerca, ataca, esquiva o huye si está malherida. Las neutrales siguen en manos del DM.');
     details.insertBefore(field('Criaturas hostiles y aliadas con IA (GOAP)',aiToggle),initiative);details.insertBefore(aiNow,initiative);details.insertBefore(aiInfo,initiative);
+    if(globalThis.FHDndLife){
+     const lifePanel=make('details','dnd-map-life'),who=make('select'),role=make('select'),tag=make('input'),group=make('input'),diet=make('select'),home=make('select'),work=make('select'),lifeInfo=make('p','dnd-target-info');
+     lifeInfo.setAttribute('role','status');
+     who.setAttribute('aria-label','Criatura a configurar');role.setAttribute('aria-label','Rol de vida');tag.setAttribute('aria-label','Nombre o etiqueta de la criatura');
+     group.setAttribute('aria-label','Grupo de guardias');diet.setAttribute('aria-label','Dieta');home.setAttribute('aria-label','Casa o guarida');work.setAttribute('aria-label','Trabajo o puesto');
+     tag.placeholder='p. ej. ana_herrera';group.placeholder='p. ej. muralla_norte';tag.maxLength=group.maxLength=60;
+     for(const [v,t] of LIFE_ROLES)addOption(role,v,t);
+     for(const [v,t] of [['','Según especie'],['herbivore','Herbívora'],['carnivore','Carnívora']])addOption(diet,v,t);
+     const KIND_NAMES={home:'Casa',work:'Trabajo',food:'Comida',field:'Cultivo',bed:'Cama',den:'Guarida',post:'Puesto',patrol:'Patrulla',barracks:'Cuartel',water:'Agua'};
+     const places=()=>{try{return globalThis.FHDndLifeWorld?.places?.()||[];}catch{return [];}};
+     const placeName=p=>(KIND_NAMES[p.kind]||p.kind)+' · '+(p.label||p.owner||String(p.id).slice(-4));
+     const clean=v=>String(v||'').trim().replace(/\s+/g,'_').replace(/[^\w.:-]/g,'').slice(0,60);
+     function fill(select,kinds,value,empty){select.replaceChildren();addOption(select,'',empty);
+      for(const p of places().filter(p=>kinds.includes(p.kind)))addOption(select,p.id,placeName(p));
+      if(value&&![...select.options].some(o=>o.value===value))addOption(select,value,'(lugar no encontrado en este piso)');select.value=value||'';}
+     function refreshLife(){
+      const keep=who.value;who.replaceChildren();
+      const ids=mapIds().filter(id=>mapActor(id)?.hp>0);
+      if(!ids.length)addOption(who,'','No hay criaturas en el mapa');
+      for(const id of ids){const a=mapActor(id);addOption(who,id,(a.life?.tag?a.life.tag+' · ':'')+creatureLabel(a));}
+      who.value=ids.includes(keep)?keep:ids[0]||'';
+      const a=mapActor(who.value),L=globalThis.FHDndLife,life=a?.life||{};
+      for(const el of [role,tag,group,diet,home,work])el.disabled=!a;
+      if(!a){lifeInfo.textContent='';return;}
+      role.value=life.enabled===false?'none':life.role||'';tag.value=life.tag||'';group.value=life.group||'';diet.value=life.diet||'';
+      const r=life.enabled===false?null:L.roleFor(a);
+      fill(home,r==='beast'?['den','home']:r==='guard'?['barracks','home']:['home','bed'],life.home,'Automático (la más cercana libre)');
+      fill(work,r==='guard'?['post']:['work','field'],r==='guard'?life.post:life.work,r==='guard'?'Automático (ruta de patrulla del grupo)':'Automático (el trabajo más cercano)');
+      const show=(el,on)=>{el.parentElement.hidden=!on;el.parentElement.style.display=on?'':'none';};show(group,r==='guard');show(diet,r==='beast');show(work,r&&r!=='beast');show(home,!!r);
+      const snap=lifeSnapshot(who.value),own=L.belongings(a,places());
+      const roleName=Object.fromEntries(LIFE_ROLES)[r||'none']||r;
+      lifeInfo.textContent=(r?'Rol: '+roleName:'Sin vida propia: la mueve el DM.')+
+       (snap?' · Hambre '+snap.hunger+' · Energía '+snap.energy+' · '+snap.reason:'')+
+       (own.length?' · Reconoce: '+own.map(o=>(KIND_NAMES[o.kind]||o.kind)+(o.why==='group'?' (grupo)':o.why==='owner'?' (suyo)':'')).join(', '):r?' · Sin lugares propios: usará los libres más cercanos.':'');
+     }
+     const apply=patch=>{try{setLife(who.value,patch);}catch{lifeInfo.textContent='No se pudo guardar.';return;}refreshLife();};
+     who.onchange=refreshLife;
+     role.onchange=()=>apply({role:role.value});
+     tag.onchange=()=>apply({tag:clean(tag.value)});
+     group.onchange=()=>apply({group:clean(group.value)});
+     diet.onchange=()=>apply({diet:diet.value});
+     home.onchange=()=>apply({home:home.value});
+     work.onchange=()=>{const a=mapActor(who.value);apply(globalThis.FHDndLife.roleFor(a)==='guard'?{post:work.value}:{work:work.value});};
+     lifePanel.addEventListener('toggle',()=>{if(lifePanel.open)refreshLife();});
+     const lifeRefresh=control('Actualizar estado',refreshLife);
+     lifePanel.append(make('summary','','Vida de la criatura · DM'),make('p','dnd-target-info','Fuera de combate cada criatura vive sola. Asígnale casa y trabajo, o déjalo en automático. Los lugares se marcan en el editor («Lugar para la IA»).'),
+      field('Criatura a configurar',who),field('Rol de vida',role),field('Nombre o etiqueta de la criatura',tag),field('Casa o guarida',home),field('Trabajo o puesto',work),
+      field('Grupo de guardias',group),field('Dieta',diet),lifeRefresh,lifeInfo);
+     details.insertBefore(lifePanel,initiative);
+    }
     const npcSpellPanel=make('details','dnd-map-spells'),npcSpells=make('select'),npcAffects=make('input'),npcMount=make('input');
     npcSpells.setAttribute('aria-label','Conjuro de la criatura del turno');npcAffects.type=npcMount.type='checkbox';
     npcAffects.setAttribute('aria-label','Resolver salvación de mi personaje contra este conjuro');
@@ -3791,7 +3855,7 @@
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
-   lifeTick,lifeSnapshot,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
+   lifeTick,lifeSnapshot,setLife,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&

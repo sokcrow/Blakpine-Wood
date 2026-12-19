@@ -42,3 +42,18 @@ test('necesidades decaen y se recuperan', () => {
   const m = L.decay({hunger:50,energy:50},60,'walk'); assert.ok(m.hunger < 50 && m.energy < 50);
   assert.ok(L.decay({hunger:50,energy:50},30,'eat').hunger > 90);
 });
+test('casa y trabajo asignados por id mandan sobre los cercanos', () => {
+  const a = {id:'x',creatureType:'humanoid',life:{work:'w2',home:'h2'}};
+  const pl = places.concat([{id:'w2',kind:'work',x:-40,z:0},{id:'h2',kind:'home',x:40,z:40}]);
+  assert.equal(L.decide({actor:a, memory:{hunger:80,energy:80}, minute:600, at:{x:0,z:0}, places:pl}).placeId,'w2');
+  assert.equal(L.decide({actor:a, memory:{hunger:80,energy:80}, minute:1400, at:{x:0,z:0}, places:pl}).placeId,'h2');
+  assert.deepEqual(L.belongings(a, pl).map(b=>b.why).sort(), ['home','work']);
+});
+test('la ruta llega junto a un mueble que bloquea su casilla', () => {
+  const walk = (x,z) => !(Math.abs(x-10) < .6 && Math.abs(z) < .6);
+  const p = L.path({x:0,z:0},{x:10,z:0},walk,{cell:1});
+  assert.ok(p); const end = p[p.length-1]; assert.ok(Math.hypot(end.x-10,end.z) <= 1.5 && walk(end.x,end.z));
+});
+test('las necesidades guardadas se recuperan', () => {
+  const m = L.initMemory({id:'a',lifeNeeds:{hunger:12,energy:34}}); assert.equal(m.hunger,12); assert.equal(m.energy,34);
+});
