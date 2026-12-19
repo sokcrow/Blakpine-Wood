@@ -449,3 +449,34 @@ Módulo `juego/assets/fh-water-bodies.js` (`FHWaterBodies`).
 - **Lago:** queda en una esquina.
 - **Costa:** el mar ocupa un borde y la calle hace de muelle.
 - Lotes, campos y braseros de patrulla esquivan el agua.
+
+## 24. Efectos visuales (VFX)
+
+`juego/assets/fh-vfx.js` (`FHVfx`) dibuja los efectos en el juego 3D. Usa dos sistemas de partículas, uno de luz y otro de materia, y mallas que duran poco: anillos, rayos y textos. No añade luces ni cambia la lógica.
+
+**De dónde salen los efectos.**
+- El motor expone `vfxSnapshot()` y el juego la compara cada 90 ms con la anterior (`FHVfx.diff`).
+- Un efecto solo se dibuja si el jugador ve el punto. Es la misma regla de visión del §21.
+- Solo se dibujan los efectos del piso actual.
+
+**Conjuros.** Cada `lastSpell` o `lastMapSpell` nuevo genera un efecto según la forma del conjuro:
+- proyectil, dardos, rayo o haz;
+- explosión, cono, onda o columna;
+- curación, motas o bocanada.
+
+El color depende del tipo de daño (fuego, frío, rayo, ácido, necrótico, radiante…). Los conjuros que no están en el catálogo usan un proyectil o un chispazo.
+
+**Combate.**
+- Los ataques del jugador quedan registrados y los de las criaturas salen de `lastEncounterAction`.
+- Cuerpo a cuerpo: un barrido y chispas. Con arco o arma arrojadiza: una flecha.
+- Un fallo muestra «Falla» y un crítico muestra «¡Crítico!».
+- Los números de daño y curación salen del cambio en los PG y llevan el color del tipo de daño.
+- Cuando una criatura cae a 0 PG aparece «Cae».
+
+**Estados.** Las condiciones de las criaturas visibles y del jugador se muestran como auras: envenenado, asustado, hechizado, aturdido, paralizado, apresado, cegado, inconsciente, petrificado, invisible y concentración. Al ganar una condición aparece un destello.
+
+**Ambiente.**
+- Los climas son lluvia, tormenta (con relámpagos), nieve, niebla, polvo en el aire, luciérnagas y ascuas.
+- El DM los elige en el panel «Clima y ambiente · DM» con una intensidad. Se guardan en `state.weather`.
+- El mapa puede traer `DATA.weather` como clima inicial.
+- Al entrar al agua hay salpicadura, y al nadar o vadear queda una estela.

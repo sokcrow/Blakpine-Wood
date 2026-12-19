@@ -811,11 +811,11 @@
    const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),...(attackMode?{attackMode}:{}),
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
     target:{kind:target.type,id:targetIdChosen}};
-   try{return session.requestAttack(intent,{
+   try{return vfxNote('player',targetIdChosen,session.requestAttack(intent,{
     authorize:()=>!closed&&mode()===attackMode&&state.player.hp>0&&actionAvailable()&&canTarget(targetIdChosen,player(),range()||activeMeleeReach()),
     chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseHitManeuver,chooseWeaponReroll,chooseCrusher:result=>chooseCrusher(crusherOptions(result)),
     execute:()=>null
-   });}catch(error){notice(t?.unknown||'',1500);return null;}
+   }),state.player.activeAttackId);}catch(error){notice(t?.unknown||'',1500);return null;}
   }
   function chooseHitManeuver({menu}){
    const names=globalThis.FH_DND_FEAT_TEXT?.maneuvers||{};
@@ -2187,6 +2187,31 @@
     try{moveMapCreatureTo(id,to,disengage);moved=true;}catch{break;}
    }
    return moved;
+  }
+  // VFX: registro de ataques del jugador (las criaturas dejan lastEncounterAction en el estado).
+  const vfxLog=[];let vfxSeq=0;
+  function vfxNote(actorId,targetId,result,weaponId){
+   try{if(result&&typeof result==='object'&&typeof result.hit==='boolean'){vfxLog.push({seq:++vfxSeq,actorId,targetId,hit:result.hit,critical:result.critical===true,damage:Number(result.damage)||0,weapon:String(weaponId||'')});if(vfxLog.length>20)vfxLog.shift();}}catch{}
+   return result;
+  }
+  function setWeather(kind,intensity=.6){
+   if(closed)return null;const ok=['clear','rain','storm','snow','fog','embers','fireflies','dust'];
+   state.weather={kind:ok.includes(kind)?kind:'clear',intensity:Math.max(0,Math.min(1,Number(intensity)||0))};state.revision++;try{save();}catch{}
+   return state.weather;
+  }
+  function vfxSnapshot(){
+   if(closed)return null;
+   const p=player(),pos=id=>id==='player'?p:mapActor(id)?.mapParticipant?.position||null;
+   const actors=mapIds().map(id=>{const a=mapActor(id);return {id,pos:a.mapParticipant.position,hp:a.hp,conditions:[...(a.conditions||[])],seen:perceives(a,p),concentrating:!!a.concentration};});
+   if(p)actors.push({id:'player',pos:p,hp:state.player.hp,conditions:[...(state.player.conditions||[])],seen:true,concentrating:!!state.player.spellcasting?.concentration});
+   const spell=s=>s?{id:s.id??s.revision,spellId:s.spellId,actorId:s.actorId||'player',point:s.point||s.center||null,
+    events:(s.events||s.scene?.events||[]).map(e=>({targetId:e.targetId,hit:e.hit,saved:e.saved,damage:e.damage||0,healing:e.healing||0,type:e.damageBreakdown?.[0]?.type||null})),
+    damage:s.damage||0,type:s.damageBreakdown?.[0]?.type||null}:null;
+   const ea=state.lastEncounterAction;
+   return {revision:state.revision,weather:state.weather||null,actors,positions:Object.fromEntries(actors.map(a=>[a.id,a.pos])),
+    lastSpell:spell(state.lastSpell),lastMapSpell:spell(state.lastMapSpell),
+    encounter:ea?{id:ea.id,actorId:ea.actorId,targetId:ea.targetId,hit:ea.hit,damage:ea.damage||0,actionId:ea.actionId,from:pos(ea.actorId),to:pos(ea.targetId)}:null,
+    attacks:vfxLog.map(x=>({...x,from:pos(x.actorId),to:pos(x.targetId)}))};
   }
   function aiStrike(id,targetId,preferRanged){
    const actor=mapActor(id);if(!actor||!bestiary.ownActionAvailable(state,id))return null;
@@ -3705,6 +3730,15 @@
       field('Criatura a configurar',who),field('Rol de vida',role),field('Nombre o etiqueta de la criatura',tag),field('Casa o guarida',home),field('Trabajo o puesto',work),
       field('Grupo de guardias',group),field('Dieta',diet),lifeRefresh,lifePopulate,lifeInfo);
      details.insertBefore(lifePanel,initiative);
+     const weatherPanel=make('details','dnd-map-weather'),weatherKind=make('select'),weatherPower=make('input');
+     for(const [v,l] of [['clear','Despejado'],['rain','Lluvia'],['storm','Tormenta'],['snow','Nieve'],['fog','Niebla'],['dust','Polvo en el aire'],['fireflies','Luciérnagas'],['embers','Ascuas']])weatherKind.append(Object.assign(doc.createElement('option'),{value:v,textContent:l}));
+     weatherPower.type='range';weatherPower.min='0';weatherPower.max='1';weatherPower.step='0.1';
+     const syncWeather=()=>{const w=state.weather||{kind:globalThis.FHVfxRuntime?.weather?.kind||'clear',intensity:globalThis.FHVfxRuntime?.weather?.intensity??.6};weatherKind.value=w.kind;weatherPower.value=String(w.intensity);};
+     const applyWeather=()=>setWeather(weatherKind.value,Number(weatherPower.value));
+     weatherKind.addEventListener('change',applyWeather);weatherPower.addEventListener('change',applyWeather);syncWeather();
+     weatherPanel.append(make('summary','','Clima y ambiente · DM'),field('Clima',weatherKind),field('Intensidad',weatherPower));
+     details.insertBefore(weatherPanel,initiative);
+
     }
     const npcSpellPanel=make('details','dnd-map-spells'),npcSpells=make('select'),npcAffects=make('input'),npcMount=make('input');
     npcSpells.setAttribute('aria-label','Conjuro de la criatura del turno');npcAffects.type=npcMount.type='checkbox';
@@ -3971,7 +4005,7 @@
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
-   lifeTick,waterTick,waterDrift,lifeSnapshot,setLife,populate,refreshVisibility:()=>{if(!closed)refreshMap();},openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
+   vfxSnapshot,setWeather,lifeTick,waterTick,waterDrift,lifeSnapshot,setLife,populate,refreshVisibility:()=>{if(!closed)refreshMap();},openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&
