@@ -203,9 +203,12 @@
   }
 
   /* ---------- rutas: A* en rejilla sobre una función walkable(x,z) ---------- */
-  function path(from, to, walkable, {cell = 1.524, maxNodes = 4000} = {}) {
+  function path(from, to, walkableRaw, {cell = 1.524, maxNodes = 4000} = {}) {
     if (!from || !to) return null;
-    const key = (i, j) => i + ',' + j, fi = Math.round(from.x / cell), fj = Math.round(from.z / cell);
+    // Cada casilla se consulta al motor una sola vez por búsqueda.
+    const memo = new Map();
+    const walkable = (x, z) => { const k = x.toFixed(3) + ',' + z.toFixed(3); let v = memo.get(k); if (v === undefined) { v = !!walkableRaw(x, z); memo.set(k, v); } return v; };
+    const key = (i, j) => i * 100003 + j, fi = Math.round(from.x / cell), fj = Math.round(from.z / cell);
     let ti = Math.round(to.x / cell), tj = Math.round(to.z / cell);
     // Un lugar suele ser un mueble que ocupa su casilla: se llega a la casilla libre más cercana.
     if (!walkable(to.x, to.z)) {
@@ -220,29 +223,36 @@
     }
     const center = (i, j) => ({x: i * cell, z: j * cell});
     const ok = (i, j) => (i === ti && j === tj) || walkable(i * cell, j * cell);
-    const h = (i, j) => Math.hypot(i - ti, j - tj);
-    const open = [{i: fi, j: fj, g: 0, f: h(fi, fj)}], came = new Map(), gScore = new Map([[key(fi, fj), 0]]);
-    for (let n = 0; open.length && n < maxNodes; n++) {
-      let b = 0; for (let k = 1; k < open.length; k++) if (open[k].f < open[b].f) b = k;
-      const cur = open.splice(b, 1)[0];
+    const h = (i, j) => { const dx = Math.abs(i - ti), dy = Math.abs(j - tj); return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy); };
+    // Montículo binario por f: extraer el mejor nodo cuesta O(log n) en lugar de recorrer toda la lista.
+    const heap = [];
+    const push = n => { heap.push(n); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p].f <= n.f) break; heap[c] = heap[p]; c = p; } heap[c] = n; };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let c = 0; for (;;) { let m = 2 * c + 1; if (m >= heap.length) break; if (m + 1 < heap.length && heap[m + 1].f < heap[m].f) m++; if (heap[m].f >= last.f) break; heap[c] = heap[m]; c = m; } heap[c] = last; } return top; };
+    const came = new Map(), gScore = new Map([[key(fi, fj), 0]]), closed = new Set();
+    push({i: fi, j: fj, g: 0, f: h(fi, fj)});
+    for (let n = 0; heap.length && n < maxNodes;) {
+      const cur = pop(), ck = key(cur.i, cur.j);
+      if (closed.has(ck)) continue;
+      closed.add(ck); n++;
       if (cur.i === ti && cur.j === tj) {
-        const out = []; let k = key(ti, tj);
-        while (k) { const [i, j] = k.split(',').map(Number); out.unshift(center(i, j)); k = came.get(k); }
+        const out = []; let k = ck, i = cur.i, j = cur.j;
+        for (;;) { out.unshift(center(i, j)); const prev = came.get(k); if (!prev) break; [i, j] = prev; k = key(i, j); }
         out[0] = {x: from.x, z: from.z}; out[out.length - 1] = {x: to.x, z: to.z};
         return simplify(out, walkable, cell);
       }
-      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const i = cur.i + di, j = cur.j + dj;
-        if (!ok(i, j)) continue;
+      for (const [di, dj] of NEIGHBOURS) {
+        const i = cur.i + di, j = cur.j + dj, k = key(i, j);
+        if (closed.has(k) || !ok(i, j)) continue;
         if (di && dj && (!ok(cur.i + di, cur.j) || !ok(cur.i, cur.j + dj))) continue; // sin cortar esquinas
-        const g = cur.g + (di && dj ? Math.SQRT2 : 1), k = key(i, j);
+        const g = cur.g + (di && dj ? Math.SQRT2 : 1);
         if (g >= (gScore.get(k) ?? Infinity)) continue;
-        gScore.set(k, g); came.set(k, key(cur.i, cur.j));
-        open.push({i, j, g, f: g + h(i, j)});
+        gScore.set(k, g); came.set(k, [cur.i, cur.j]);
+        push({i, j, g, f: g + h(i, j)});
       }
     }
     return null;
   }
+  const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   /* Quita puntos intermedios en línea recta transitable. */
   function simplify(points, walkable, cell) {
     if (points.length <= 2) return points;

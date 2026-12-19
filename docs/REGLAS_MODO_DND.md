@@ -495,3 +495,20 @@ La aldea generada ahora construye cada edificio con pared roja. La puerta de la 
 - Por defecto el tiro sobresale 10 ft de la cubierta. Un nivel puede cambiarlo con `roof.chimneyFt`; la aldea usa 3.
 
 **Humo.** Mientras el hogar arde (tiene leña), la boca de la chimenea echa un penacho de partículas con `FHVfx.chimneySmoke`. El viento lo inclina y suelta alguna chispa. Si el fuego se apaga, el humo se detiene.
+
+### 19.2 Rendimiento de las rutas de la vida del pueblo
+
+Antes, la vida del pueblo podía tardar más de un cuadro (16,7 ms) en cada llamada, lo que daba tirones al explorar. Ahora funciona así:
+- **Búsqueda de ruta (`FHDndLife.path`).** Usa un montículo binario en lugar de revisar toda la lista abierta, y cada casilla se consulta al motor una sola vez por búsqueda.
+- **Presupuesto.** Como mucho se calculan 2 rutas por llamada (`LIFE_ROUTES_PER_TICK`). Cada llamada empieza por una criatura distinta, así que el presupuesto se reparte entre todas. Si a una criatura le toca esperar, sigue la ruta que ya tenía.
+- **Caché.** La lista de lugares y las casillas transitables se reutilizan durante 2 s.
+- **Reintentos.** Una ruta imposible se reintenta a los 4 s. Si la criatura choca con otra, reintenta a los 1,5 s en lugar de quedarse parada para siempre.
+- **Destinos.** La clave del destino se redondea a 1,5 m. Si la criatura ya está en su sitio no busca ruta.
+- **Paseos.** Entre un paseo y el siguiente la criatura se queda quieta de 1,5 a 4 s.
+
+**Medición.** Aldea con 20 criaturas, 150 llamadas seguidas:
+
+| | Media | p95 | Máximo | Llamadas de más de 16,7 ms |
+|---|---|---|---|---|
+| Antes | 12–60 ms | 17–316 ms | 600 ms | 9–31 |
+| Ahora | 0,3–1,6 ms | 0,8–3,7 ms | 6 ms | 0 |

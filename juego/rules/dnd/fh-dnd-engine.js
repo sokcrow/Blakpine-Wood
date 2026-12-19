@@ -2255,23 +2255,28 @@
    const L=globalThis.FHDndLife;if(!L||state.creatureTurns?.active)return [];
    return mapIds().filter(id=>{const a=mapActor(id);return a&&a.hp>0&&a.life?.enabled!==false&&L.roleFor(a)&&!(a.mapParticipant.relation==='hostile'&&a.life?.role===undefined&&a.creatureType!=='beast');});
   }
+  const LIFE_ROUTES_PER_TICK=2;let lifeCache=null,lifeTurn=0;const lifePause=new Map();
   function lifeTick(nowMs=Date.now()){
    const L=globalThis.FHDndLife,W=globalThis.FHDndLifeWorld;if(closed||!L||!globalThis.FHDndGoap)return 0;
    const seconds=Math.min(1,lifeLastMs?(nowMs-lifeLastMs)/1000:0);lifeLastMs=nowMs;
    const ids=lifeActors();if(!ids.length)return 0;
    const minute=readMinute(),dm=lifeLastMinute==null?0:Math.max(0,minute-lifeLastMinute);lifeLastMinute=minute;
-   const E=globalThis.FHDndEconomy,allPlaces=W?.places?.()||[];
+   // Lugares y casillas transitables se reutilizan un rato: el mapa casi no cambia entre llamadas.
+   if(!lifeCache||nowMs-lifeCache.at>2000||nowMs<lifeCache.at)lifeCache={at:nowMs,places:W?.places?.()||[],walk:new Map()};
+   const E=globalThis.FHDndEconomy,allPlaces=lifeCache.places;let routeBudget=LIFE_ROUTES_PER_TICK;
    if(E){const econ=state.economy=E.create(state.economy);for(const p of allPlaces)if(p.kind==='food'&&Number.isFinite(p.stock)&&econ.stock[p.id]===undefined)econ.stock[p.id]=Math.max(0,p.stock);}
    const places=E?allPlaces.filter(p=>E.hasFood(state.economy,p)):allPlaces;
    const guards={};for(const id of ids){const a=mapActor(id);if(L.roleFor(a)==='guard'){const g=a.life?.group||'_';(guards[g]=guards[g]||[]).push(id);}}
    for(const g of Object.values(guards))g.sort();
    const others=ids.map(id=>{const a=mapActor(id),p=a.mapParticipant.position;return {id,x:p.x,z:p.z,floor:p.floor,hp:a.hp,role:L.roleFor(a),diet:L.dietFor(a)};});
    let moved=0;
-   for(const id of ids){
+   // Turno rotatorio: cada llamada empieza por una criatura distinta, así el presupuesto de rutas se reparte.
+   lifeTurn=(lifeTurn+1)%ids.length;
+   for(const id of [...ids.slice(lifeTurn),...ids.slice(0,lifeTurn)]){
     const a=mapActor(id),at=a.mapParticipant.position;
     let mem=lifeMemory.get(id)||L.initMemory(a);
     mem=L.decay(mem,dm,mem.activity);
-    const walk=(x,z)=>{try{return W?.walkable?W.walkable(at.floor,x,z):teleportWorld.canOccupy({floor:at.floor,x,z});}catch{return false;}};
+    const walk=(x,z)=>{const k=at.floor+':'+x.toFixed(2)+','+z.toFixed(2);let v=lifeCache.walk.get(k);if(v===undefined){try{v=W?.walkable?!!W.walkable(at.floor,x,z):!!teleportWorld.canOccupy({floor:at.floor,x,z});}catch{v=false;}lifeCache.walk.set(k,v);}return v;};
     const g=guards[a.life?.group||'_'],gi=g?g.indexOf(id):-1;
     const d=L.decide({actor:a,memory:mem,minute,at,places,others:others.filter(o=>o.id!==id&&o.floor===at.floor),guards:gi>=0?{index:gi,count:g.length}:null,walkable:p=>walk(p.x,p.z)});
     if(d.activity==='patrol'&&!d.target&&d.placeId&&places.some(p=>p.id===d.placeId&&p.kind==='patrol'))mem={...mem,waypoint:(mem.waypoint||0)+1};
@@ -2282,13 +2287,23 @@
      if(ev.some(e=>e.kind==='empty'))lifeMemory.set(id,{...mem,activity:'idle'});
     }
     if(!d.target||seconds<=0)continue;
-    const key=d.target.x.toFixed(1)+','+d.target.z.toFixed(1);let r=lifeRoutes.get(id);
-    if(!r||r.key!==key){const route=L.path(at,d.target,walk,{cell:1.524/2,maxNodes:3000});r={key,route:route?route.slice(1):[]};lifeRoutes.set(id,r);}
-    if(!r.route.length){if(d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+7});lifeRoutes.delete(id);}continue;}
+    // Ya está en su sitio: no hace falta ruta. La clave del destino se redondea a 1,5 m para que
+    // pequeñas variaciones del objetivo no obliguen a recalcular el camino en cada llamada.
+    if(Math.hypot(d.target.x-at.x,d.target.z-at.z)<.8&&!d.target.wander)continue;
+    // Entre paseo y paseo se queda quieta unos segundos: parece natural y no pide rutas sin parar.
+    if(d.target.wander&&lifePause.get(id)>nowMs)continue;
+    const key=Math.round(d.target.x/1.5)+','+Math.round(d.target.z/1.5);let r=lifeRoutes.get(id);
+    // Como mucho LIFE_ROUTES_PER_TICK búsquedas por llamada; el resto espera su turno sin moverse.
+    // Una ruta fallida o bloqueada se reintenta pasado un tiempo, no en cada llamada.
+    if(!r||r.key!==key||(!r.route.length&&r.retryAt&&nowMs>=r.retryAt)){
+     // Sin presupuesto: sigue la ruta que ya tenía (si la tiene) y recalcula en otra llamada.
+     if(routeBudget<=0){if(!r?.route.length)continue;}else{routeBudget--;
+     const route=L.path(at,d.target,walk,{cell:1.524/2,maxNodes:3000});r={key,route:route?route.slice(1):[],retryAt:route?0:nowMs+4000};lifeRoutes.set(id,r);}}
+    if(!r.route.length){if(d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+7});lifeRoutes.delete(id);lifePause.set(id,nowMs+1500+Math.random()*2500);}continue;}
     const pace=(combat.movementSpeed?.(a)||a.speed||30)*0.3048/6*(d.activity==='hunt'?2:0.7);
     const step=L.advance(at,r.route,pace*seconds),next={floor:at.floor,x:step.at.x,z:step.at.z};
-    if(mapPositionOccupied(id,next,at)){r.route=[];continue;}
-    r.route=step.route;if(!r.route.length&&d.target.wander)lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+13});a.mapParticipant.position={...at,x:next.x,z:next.z};
+    if(mapPositionOccupied(id,next,at)){r.route=[];r.retryAt=nowMs+1500;continue;}
+    r.route=step.route;if(!r.route.length&&d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+13});lifePause.set(id,nowMs+1500+Math.random()*2500);}a.mapParticipant.position={...at,x:next.x,z:next.z};
     if(Math.abs(next.x-at.x)>1e-6||Math.abs(next.z-at.z)>1e-6)a.mapParticipant.facing=Math.atan2(next.x-at.x,next.z-at.z);
     moved++;
    }

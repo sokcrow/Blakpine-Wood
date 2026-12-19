@@ -57,3 +57,16 @@ test('la ruta llega junto a un mueble que bloquea su casilla', () => {
 test('las necesidades guardadas se recuperan', () => {
   const m = L.initMemory({id:'a',lifeNeeds:{hunger:12,energy:34}}); assert.equal(m.hunger,12); assert.equal(m.energy,34);
 });
+
+test('rutas: el A* con montículo rodea muros largos y consulta cada casilla una sola vez', () => {
+  const L = require('../juego/rules/dnd/fh-dnd-life.js');
+  const walls = [[10, 0, 10, 30], [20, 10, 20, 40]], seen = new Map();
+  const walk = (x, z) => { const k = x.toFixed(3) + ',' + z.toFixed(3); seen.set(k, (seen.get(k) || 0) + 1);
+    return x > 0 && z > 0 && x < 50 && z < 50 && !walls.some(([x1, z1, x2, z2]) => Math.abs(x - x1) < .8 && z >= z1 && z <= z2); };
+  const route = L.path({x: 5, z: 5}, {x: 30, z: 5}, walk, {cell: .762, maxNodes: 3000});
+  assert.ok(route && route.length >= 3, 'encuentra el rodeo');
+  const end = route[route.length - 1]; assert.ok(Math.hypot(end.x - 30, end.z - 5) < .01);
+  assert.ok(Math.max(...seen.values()) === 1, 'sin consultas repetidas al motor');
+  for (let i = 1; i < route.length; i++) { const a = route[i - 1], b = route[i];
+    for (let t = 0; t <= 1; t += .02) assert.ok(walk(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t), 'tramo transitable'); }
+});
