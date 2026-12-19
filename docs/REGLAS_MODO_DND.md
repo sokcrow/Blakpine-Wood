@@ -344,3 +344,24 @@ En el código se usan las claves de la ficha: `cp, sp, ep, gp, pp`.
 - Taller corriente: 2 pc por hora.
 - Taller de gremio (opción en el editor): 1 pe por jornada de 8 h, pagado en electro.
 - El panel «Vida de la criatura · DM» muestra el monedero.
+
+### 20.1 Tienda y cambista del jugador
+
+**En el editor.** Cualquier mueble tiene la sección «Tienda», que se guarda en `item.shop = {vendor, markup?, goods?, fee?}`.
+- **Tipo:** comercio, taberna, gremio de artesanos, gremio de artífices o cambista.
+- **Precios (% del manual):** por defecto 100 %.
+- **Mercancía:** ids separados por comas. Si se deja vacía, se usa el surtido típico del tipo de tienda.
+- **Cambista:** solo tiene la comisión (5 % por defecto).
+
+**En la partida.** El mueble se abre con «Usar» (E) desde su frente.
+- **Comprar:** precios SRD en piezas de cobre. Los gremios redondean hacia arriba al electro entero.
+- **Vender:** a mitad de precio, y solo lo que ese comercio trabaja. Se cobra en sus monedas: electro en los gremios; oro, plata y cobre en el resto.
+- **Mensajes:**
+  - «Tienes dinero, pero no en electro.» si llevas suficiente valor pero no en monedas que acepten.
+  - «No te alcanza.» si no llega el dinero.
+- **Cambista:** cantidad, moneda que entregas y moneda que recibes. Muestra lo que recibes y la comisión.
+- Cada operación cuenta como una acción del reloj.
+
+**Ficha y guardado.**
+- Lo comprado se guarda en la ficha con el origen `bought`; el validador de la ficha lo acepta.
+- Si el guardado falla, la operación se deshace y no se cobra nada.

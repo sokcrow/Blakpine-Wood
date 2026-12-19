@@ -64,6 +64,39 @@
     return box;
   }
 
+  const VENDORS = [['', '— No es tienda —'], ['market', 'Comercio (cobre, plata, oro, platino)'], ['tavern', 'Taberna'], ['artisan_guild', 'Gremio de artesanos (solo electro)'],
+    ['artificer_guild', 'Gremio de artífices (solo electro)'], ['changer', 'Cambista']];
+  function shopPanel(it) {
+    const sh = it.shop || {}, box = el('section', undefined, 'fh-life-place');
+    box.append(el('b', 'Tienda'), el('small', 'El jugador la abre con «Usar» (E). Los gremios solo aceptan electro; el cambista cambia monedas con comisión.'));
+    const set = (key, v) => {
+      const next = {...(it.shop || {})};
+      if (v === '' || v == null) delete next[key]; else next[key] = v;
+      if (!next.vendor) delete it.shop; else it.shop = next;
+      if (it.interact?.id === 'shop_' + it.id) delete it.interact;
+      commit(); reopen();
+    };
+    const row = (label, input) => { const r = el('label'); r.append(el('span', label), input); box.append(r); };
+    const v = el('select');
+    for (const [k, t] of VENDORS) { const o = el('option', t); o.value = k; o.selected = (sh.vendor || '') === k; v.append(o); }
+    v.onchange = () => set('vendor', v.value);
+    row('Tipo de tienda', v);
+    if (!sh.vendor) return box;
+    if (sh.vendor === 'changer') {
+      const fee = el('input'); fee.type = 'number'; fee.min = 0; fee.max = 50; fee.value = sh.fee != null ? Math.round(sh.fee * 100) : 5;
+      fee.onchange = () => set('fee', Math.max(0, Math.min(50, Number(fee.value) || 0)) / 100);
+      row('Comisión (%)', fee);
+    } else {
+      const mk = el('input'); mk.type = 'number'; mk.min = 10; mk.max = 1000; mk.step = 5; mk.value = Math.round((sh.markup || 1) * 100);
+      mk.onchange = () => set('markup', Math.max(10, Math.min(1000, Number(mk.value) || 100)) / 100);
+      row('Precios (% del manual)', mk);
+      const E = win.FHDndEconomy, goods = el('input');
+      goods.value = (sh.goods || []).join(', '); goods.placeholder = 'vacío = surtido típico';
+      goods.onchange = () => { const list = goods.value.split(/[,\s]+/).map(x => x.trim()).filter(x => x && (!E || E.PRICES[x])); set('goods', list.length ? list : ''); };
+      row('Mercancía (ids separados por comas)', goods);
+    }
+    return box;
+  }
   function install() {
     if (typeof win.openInspector !== 'function') return;
     const css = el('style');
@@ -74,7 +107,7 @@
       const out = base.apply(this, arguments);
       try {
         const it = items().find(v => v.id === selected()), fields = doc.getElementById('fields');
-        if (it && fields && !/wall|stair|zone|light/i.test(it.type || '')) fields.append(panel(it));
+        if (it && fields && !/wall|stair|zone|light/i.test(it.type || '')) { fields.append(panel(it)); fields.append(shopPanel(it)); }
       } catch (e) { console.warn('[Lugar IA]', e); }
       return out;
     };

@@ -32,3 +32,13 @@ test('cultivo produce comida en el almacén, comer la consume y el trabajo paga'
   E.step(econ, {actorId:'g', activity:'work', place:{id:'t',kind:'work',guild:true,x:0,z:0}, places, minutes:480});
   assert.equal(econ.wallet.g.ep, 1);
 });
+test('tienda: comprar y vender con las monedas del comercio', () => {
+  const inv = {version:1, items:[{id:'torch',quantity:2,sources:['class']}], coins:{cp:0,sp:0,ep:0,gp:3,pp:0}};
+  const r = E.buy(inv, 'hemp-rope-50ft', 1, {vendor:'market'});
+  assert.equal(E.value(r.inventory.coins), 200); assert.equal(r.inventory.items.find(i=>i.id==='hemp-rope-50ft').quantity, 1);
+  assert.equal(E.buy({items:[],coins:{gp:30}}, 'smiths-tools', 1, {vendor:'artisan_guild'}).error, 'currency');
+  const g = E.buy({items:[],coins:{ep:50}}, 'smiths-tools', 1, {vendor:'artisan_guild'}); assert.equal(g.inventory.coins.ep, 10);
+  const s = E.sell(g.inventory, 'smiths-tools', 1, {vendor:'artisan_guild'}); assert.equal(s.received.ep, 20); assert.equal(s.inventory.items.length, 0);
+  assert.equal(E.priceFor('ink-pen', 'artificer_guild'), 50, 'gremio redondea al electro');
+  assert.equal(E.buy(inv, 'smiths-tools', 1, {vendor:'market'}).error, 'goods');
+});

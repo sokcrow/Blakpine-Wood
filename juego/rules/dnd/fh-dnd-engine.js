@@ -2280,6 +2280,63 @@
    const m=lifeMemory.get(id);if(m)lifeMemory.set(id,{...m,restSpot:null});
    return t.life||null;
   }
+  // Tienda y cambista del jugador (FHDndEconomy). shop = {vendor, goods?, markup?, fee?}
+  const SHOP_NAMES={'ale-mug':'Jarra de cerveza','bread-loaf':'Hogaza de pan','inn-meal-modest':'Comida modesta en la posada','inn-stay-modest':'Noche modesta en la posada',
+   'silk-rope-50ft':'Cuerda de seda (50 pies)','potion-of-healing':'Poción de curación','alchemists-fire':'Fuego de alquimista',acid:'Ácido (vial)',antitoxin:'Antitoxina',
+   'arrows-20':'Flechas (20)','tinkers-tools':'Herramientas de hojalatero','alchemists-supplies':'Suministros de alquimista','thieves-tools':'Herramientas de ladrón','smiths-tools':'Herramientas de herrero','carpenters-tools':'Herramientas de carpintero','leatherworkers-tools':'Herramientas de peletero','masons-tools':'Herramientas de albañil','herbalism-kit':'Útiles de herborista','component-pouch':'Bolsa de componentes','crossbow-bolts-20':'Virotes (20)','arcane-focus-crystal':'Foco arcano (cristal)','healers-kit':'Equipo de sanador'};
+  let shopBox=null;
+  function closeShop(){shopBox?.remove();shopBox=null;}
+  function openShop(shop,label){
+   const E=globalThis.FHDndEconomy;if(closed||!E||!state.player?.inventory)return false;
+   const vendor=E.VENDORS[shop?.vendor]?shop.vendor:'market',cfg={...shop,vendor},V=E.VENDORS[vendor];
+   const KT=globalThis.FH_DND_KIT_TEXT,name=id=>SHOP_NAMES[id]||(KT?.name?KT.name(id):null)||id;
+   const mk=(tag,text,cls)=>{const e=doc.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
+   closeShop();
+   const box=shopBox=mk('div',null,'fh-dnd-shop');box.setAttribute('role','dialog');box.setAttribute('aria-label',label||V.name);
+   box.style.cssText='position:fixed;inset:6% 50% auto auto;transform:translateX(50%);width:min(560px,94vw);max-height:84vh;overflow:auto;z-index:99999;background:#14110d;color:#eadfc8;border:1px solid #6b5a3a;border-radius:10px;padding:14px;font:14px Georgia,serif;box-shadow:0 10px 40px #000a';
+   const wallet=mk('p'),status=mk('p');status.setAttribute('role','status');
+   const accepts=V.accepts.map(u=>E.LONG[u]).join(', ');
+   const head=mk('div');head.style.cssText='display:flex;justify-content:space-between;gap:8px;align-items:center';
+   const close=mk('button','Cerrar');close.type='button';close.onclick=closeShop;
+   head.append(mk('strong',label||V.name),close);
+   box.append(head,mk('small',V.accepts.length===1?'Solo acepta '+accepts+'. Si no llevas, ve al cambista.':'Acepta: '+accepts+'.'),wallet);
+   const commit=inv=>{const prev=state.player,rev=state.revision;state.player={...prev,inventory:inv};state.revision++;try{save();}catch(e){state.player=prev;state.revision=rev;status.textContent='No se pudo guardar; no se cobró nada.';throw e;}updateHud();};
+   const why=r=>r.error==='currency'?'Tienes dinero, pero no en '+accepts+'.':r.error==='funds'?'No te alcanza.':r.error==='small'?'Cantidad demasiado pequeña para cambiar.':'No se pudo.';
+   const list=mk('div'),sellList=mk('div');
+   function draw(){
+    wallet.textContent='Tu bolsa: '+E.format(state.player.inventory.coins);
+    list.replaceChildren();sellList.replaceChildren();
+    for(const g of E.goodsFor(cfg)){
+     const row=mk('div');row.style.cssText='display:grid;grid-template-columns:1fr 90px auto;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid #2c261c';
+     const b=mk('button','Comprar');b.type='button';b.setAttribute('aria-label','Comprar '+name(g.id));
+     b.onclick=()=>{const r=E.buy(state.player.inventory,g.id,1,cfg);if(r.error){status.textContent=why(r);return;}try{commit(r.inventory);}catch{return;}
+      status.textContent='Compraste '+name(g.id)+' por '+E.format(r.payment.given)+(E.value(r.payment.change)?' · cambio: '+E.format(r.payment.change):'')+(r.payment.lost?' · el comercio se queda '+r.payment.lost+' pc de cambio':'')+'.';draw();};
+     row.append(mk('span',name(g.id)),mk('span',E.format(E.split(g.price,V.accepts.length===1?V.accepts:E.UNITS.filter(u=>u!=='ep')).coins)),b);list.append(row);
+    }
+    for(const it of state.player.inventory.items||[]){
+     if(!E.goodsFor(cfg).some(g=>g.id===it.id))continue;const each=E.sellPrice(it.id,vendor,cfg);if(!each)continue;
+     const row=mk('div');row.style.cssText='display:grid;grid-template-columns:1fr 90px auto;align-items:center;gap:8px;padding:3px 0';
+     const b=mk('button','Vender');b.type='button';b.setAttribute('aria-label','Vender '+name(it.id));
+     b.onclick=()=>{const r=E.sell(state.player.inventory,it.id,1,cfg);if(r.error){status.textContent=why(r);return;}try{commit(r.inventory);}catch{return;}status.textContent='Vendiste '+name(it.id)+' por '+E.format(r.received)+'.';draw();};
+     row.append(mk('span',name(it.id)+' ×'+it.quantity),mk('span',E.format(E.split(each,V.accepts.length===1?V.accepts:['gp','sp','cp']).coins)),b);sellList.append(row);
+    }
+   }
+   if(vendor==='changer'){
+    const from=mk('select'),to=mk('select'),amount=mk('input'),go=mk('button','Cambiar');go.type='button';
+    from.setAttribute('aria-label','Moneda que entregas');to.setAttribute('aria-label','Moneda que recibes');amount.setAttribute('aria-label','Cantidad');
+    for(const u of E.UNITS){const a=mk('option',E.LONG[u]+' ('+E.NAMES[u]+')');a.value=u;from.append(a);const b=a.cloneNode(true);to.append(b);}
+    from.value='gp';to.value='ep';amount.type='number';amount.min=1;amount.value=1;
+    const fee=Number.isFinite(cfg.fee)?Math.max(0,Math.min(.5,cfg.fee)):.05;
+    go.onclick=()=>{const r=E.exchange(state.player.inventory.coins,from.value,to.value,Math.floor(Number(amount.value)||0),{fee});
+     if(r.error){status.textContent=r.error==='small'?'Necesitas al menos '+r.minimum+' '+E.NAMES[from.value]+' para recibir 1 '+E.NAMES[to.value]+'.':r.error==='funds'?'No llevas tantas monedas.':'Cantidad no válida.';return;}
+     try{commit({...state.player.inventory,coins:r.purse});}catch{return;}status.textContent='Recibes '+r.got+' '+E.NAMES[to.value]+' · comisión '+r.feeCp+' pc.';draw();};
+    const row=mk('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-items:center';
+    row.append(amount,from,mk('span','→'),to,go);
+    box.append(mk('p','Comisión del cambista: '+Math.round(fee*100)+' %.'),row);
+   }else box.append(mk('h4','Comprar'),list,mk('h4','Vender (mitad de precio; solo lo que este comercio trabaja)'),sellList);
+   box.append(status);draw();doc.body.append(box);time?.action?.();
+   return true;
+  }
   function lifeSnapshot(id){const m=lifeMemory.get(id);return m?{hunger:Math.round(m.hunger),energy:Math.round(m.energy),activity:m.activity,reason:m.last?.reason||'',role:m.last?.role||null}:null;}
   function advancePractice(){
    if(!practiceActor()||!state.creatureTurns?.active)return;
@@ -3862,7 +3919,7 @@
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
-   lifeTick,lifeSnapshot,setLife,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
+   lifeTick,lifeSnapshot,setLife,openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&
