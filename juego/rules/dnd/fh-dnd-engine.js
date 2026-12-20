@@ -144,7 +144,7 @@
   const mapActor=id=>participants?.participant(state,id);
   const creatureFor=id=>id===practiceId?practiceActor():mapActor(id);
   const mapIds=()=>participants?.ids(state)||[];
-  const creatureLabel=p=>globalThis.FH_DND_BESTIARY_TEXT?.names?.[p.bestiaryId]||p.bestiaryId;
+  const creatureLabel=p=>globalThis.FHDndNpc?.label(p,globalThis.FH_DND_BESTIARY_TEXT?.names)||globalThis.FH_DND_BESTIARY_TEXT?.names?.[p.bestiaryId]||p.bestiaryId;
   function occupied(floor,x,z){return mapIds().some(id=>{const a=mapActor(id),p=a.mapParticipant.position;
    return a.hp>0&&p.floor===floor&&Math.hypot(x-p.x,z-p.z)<.62;
   });}
@@ -156,7 +156,7 @@
    const M=globalThis.FHDndSpellActions,p=player(),now=readMinute(),spectral=M?.ghostGazeActive(state,now)===true;
    // Regla principal: solo se dibuja lo que tu personaje percibe (línea de visión, luz o visión en la oscuridad, invisibilidad).
    const sees=a=>perceives(a,p);
-   const rows=mapIds().map(id=>{const a=mapActor(id),view=sees(a);return {id,...a.mapParticipant,alive:a.hp>0,
+   const rows=mapIds().map(id=>{const a=mapActor(id),view=sees(a),npc=globalThis.FHDndNpc?.publicView(a);return {id,...a.mapParticipant,alive:a.hp>0,...(npc?{name:npc.name,...(npc.color?{color:npc.color}:{})}:{}),
     spectral:spectral&&M.ghostSight(state,id,p,now)&&(!view||a.mapParticipant.cover==='full'),seen:view};}).map(r=>({...r,seen:r.seen||r.spectral}));
    const up=spectral?{x:p.x,z:p.z,floor:p.floor}:null;
    const key=JSON.stringify([rows,up]);if(key!==mapRenderKey){participantMap.render(rows,up);mapRenderKey=key;}
@@ -2255,7 +2255,7 @@
    aiTimer=setTimeout(()=>{try{aiTurn(id);}catch(e){console.warn('[DnD GOAP]',e);}},1500);
   }
   // Vida en exploración: necesidades, horario y rutas (FHDndLife). Fuera de combate solamente.
-  const lifeMemory=new Map(),lifeRoutes=new Map();let lifeLastMinute=null,lifeLastSave=0,lifeLastMs=0;
+  const lifeMemory=new Map(),lifeRoutes=new Map();let lifeLastMinute=null,lifeLastSave=0,lifeLastMs=0;const npcFloorsDone=new Set();
   function lifeActors(){
    const L=globalThis.FHDndLife;if(!L||state.creatureTurns?.active)return [];
    // Solo viven solos los pobladores (Poblar aldea) y las criaturas a las que el DM asignó vida
@@ -2268,6 +2268,7 @@
   const lifeJitter=(id,t)=>{let h=2166136261^Math.floor(t);for(const c of String(id))h=Math.imul(h^c.charCodeAt(0),16777619);return ((h>>>0)%1000)/1000;};
   function lifeTick(nowMs=Date.now()){
    const L=globalThis.FHDndLife,W=globalThis.FHDndLifeWorld;if(closed||!L||!globalThis.FHDndGoap)return 0;
+   if(!state.creatureTurns)try{placeMapNpcs();}catch{}
    const seconds=Math.min(1,lifeLastMs?(nowMs-lifeLastMs)/1000:0);lifeLastMs=nowMs;
    const ids=lifeActors();if(!ids.length)return 0;
    const minute=readMinute(),dm=lifeLastMinute==null?0:Math.max(0,minute-lifeLastMinute);lifeLastMinute=minute;
@@ -2396,6 +2397,20 @@
    return true;
   }
   // Coloca a los pobladores que trae el mapa (aldea generada) en sus casas, con su vida ya asignada.
+  // NPC del mapa (fase 1): los objetos con «NPC de D&D» del editor aparecen junto a su objeto.
+  // Se intenta una vez por piso y sesión; los que ya existen (vivos o caídos) no se repiten.
+  function placeMapNpcs(force=false){
+   const N=globalThis.FHDndNpc,W=globalThis.FHDndLifeWorld;
+   if(closed||!N||!participants||!teleportWorld||state.creatureTurns||typeof W?.npcSpots!=='function')return {placed:0,skipped:0};
+   let list;try{list=W.npcSpots()||[];}catch{return {placed:0,skipped:0};}
+   const floor=list[0]?.floor;
+   if(!list.length||(!force&&npcFloorsDone.has(floor)))return {placed:0,skipped:0};
+   npcFloorsDone.add(floor);
+   const isFree=(p,s)=>teleportWorld.canOccupy(p)&&!Object.keys(s.actors||{}).some(k=>{const a=s.actors[k],q=a?.mapParticipant?.position;return a?.hp>0&&q&&q.floor===p.floor&&Math.hypot(q.x-p.x,q.z-p.z)<.9;});
+   const r=N.placeAll(JSON.parse(JSON.stringify(state)),list,{isFree,place:(s,row)=>participants.place(s,row,teleportWorld)});
+   if(r.placed){commitCreature(r.state);refreshMap();}
+   return {placed:r.placed,skipped:r.skipped};
+  }
   function populate(){
    const W=globalThis.FHDndLifeWorld,list=W?.population?.()||[],places=W?.places?.()||[];
    if(closed||!participants||!teleportWorld||state.creatureTurns||!list.length)return {placed:0,skipped:list.length};
@@ -3732,7 +3747,7 @@
       who.value=ids.includes(keep)?keep:ids[0]||'';
       const a=mapActor(who.value),L=globalThis.FHDndLife,life=a?.life||{};
       for(const el of [role,tag,group,diet,home,work])el.disabled=!a;
-      if(!a){lifeInfo.textContent='';return;}
+      if(!a){lifeInfo.textContent='';npcInfo.hidden=true;return;}
       role.value=life.enabled===false?'none':life.role||'';tag.value=life.tag||'';group.value=life.group||'';diet.value=life.diet||'';
       const r=life.enabled===false?null:L.roleFor(a);
       fill(home,r==='beast'?['den','home']:r==='guard'?['barracks','home']:['home','bed'],life.home,'Automático (la más cercana libre)');
@@ -3744,6 +3759,9 @@
        (snap?' · Hambre '+snap.hunger+' · Energía '+snap.energy+' · '+snap.reason:'')+
        (globalThis.FHDndEconomy&&state.economy?.wallet?.[who.value]?' · Monedero: '+globalThis.FHDndEconomy.format(state.economy.wallet[who.value]):'')+
        (own.length?' · Reconoce: '+own.map(o=>(KIND_NAMES[o.kind]||o.kind)+(o.why==='group'?' (grupo)':o.why==='owner'?' (suyo)':'')).join(', '):r?' · Sin lugares propios: usará los libres más cercanos.':'');
+      const npc=globalThis.FHDndNpc?.dmView(a);
+      npcInfo.textContent=npc?'NPC: '+npc.name+(npc.greeting?' · Dice: «'+npc.greeting+'»':'')+(npc.dmNote?' · Nota del DM: '+npc.dmNote:''):'';
+      npcInfo.hidden=!npc;
      }
      const apply=patch=>{try{setLife(who.value,patch);}catch{lifeInfo.textContent='No se pudo guardar.';return;}refreshLife();};
      who.onchange=refreshLife;
@@ -3755,10 +3773,12 @@
      work.onchange=()=>{const a=mapActor(who.value);apply(globalThis.FHDndLife.roleFor(a)==='guard'?{post:work.value}:{work:work.value});};
      lifePanel.addEventListener('toggle',()=>{if(lifePanel.open)refreshLife();});
      const lifeRefresh=control('Actualizar estado',refreshLife);
+     const npcInfo=make('p','dnd-target-info');npcInfo.hidden=true;
+     const npcPlace=control('Colocar NPC del mapa (del editor)',()=>{const r=placeMapNpcs(true);lifeInfo.textContent=r.placed?'Colocados '+r.placed+' NPC junto a sus objetos'+(r.skipped?' · '+r.skipped+' omitidos (ya estaban o sin sitio libre)':'')+'.':'No hay NPC nuevos que colocar en este piso'+(r.skipped?' ('+r.skipped+' ya estaban o sin sitio)':'')+'.';refreshLife();});
      const lifePopulate=control('Poblar aldea (pobladores del mapa)',()=>{const r=populate();lifeInfo.textContent=r.placed?'Colocados '+r.placed+' pobladores en sus casas'+(r.skipped?' · '+r.skipped+' omitidos (ya estaban o sin sitio libre)':'')+'.':'No hay pobladores nuevos que colocar'+(r.skipped?' ('+r.skipped+' ya estaban o sin sitio)':'')+'.';refreshLife();});
      lifePanel.append(make('summary','','Vida de la criatura · DM'),make('p','dnd-target-info','Fuera de combate cada criatura vive sola. Asígnale casa y trabajo, o déjalo en automático. Los lugares se marcan en el editor («Lugar para la IA»).'),
       field('Criatura a configurar',who),field('Rol de vida',role),field('Nombre o etiqueta de la criatura',tag),field('Casa o guarida',home),field('Trabajo o puesto',work),
-      field('Grupo de guardias',group),field('Dieta',diet),lifeRefresh,lifePopulate,lifeInfo);
+      field('Grupo de guardias',group),field('Dieta',diet),lifeRefresh,npcPlace,lifePopulate,npcInfo,lifeInfo);
      details.insertBefore(lifePanel,initiative);
      const weatherPanel=make('details','dnd-map-weather'),weatherKind=make('select'),weatherPower=make('input');
      for(const [v,l] of [['clear','Despejado'],['rain','Lluvia'],['storm','Tormenta'],['snow','Nieve'],['fog','Niebla'],['dust','Polvo en el aire'],['fireflies','Luciérnagas'],['embers','Ascuas']])weatherKind.append(Object.assign(doc.createElement('option'),{value:v,textContent:l}));

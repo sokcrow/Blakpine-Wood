@@ -530,3 +530,13 @@ Ahora funciona así:
 - **Vida de aldea**: solo se mueven por su cuenta los pobladores de «Poblar aldea» y las criaturas a las que el DM asigna rol, casa, trabajo, puesto o grupo en el panel. Lo demás que coloca el DM se queda donde está.
 - **IA de combate**: activa por defecto para hostiles y aliados. Espera 1,5 s al empezar el turno de la criatura. Si el DM usa una acción manual con esa criatura, o toca el panel «Criaturas del mapa · DM» durante su turno, la IA deja de jugarla hasta que termine el combate.
 - Los tests de dotes que simulan a un DM jugando a mano apagan la IA con `fh_dnd_creature_ai_v1 = '0'`.
+
+## 25. NPC de D&D (fase 1): ficha, editor y nombre sobre la ficha
+
+Un NPC es una criatura del bestiario D&D con datos de persona. Módulo `juego/rules/dnd/fh-dnd-npc.js` (`FHDndNpc`); no comparte nada con los NPC de Blakpine Wood ni con las Sombras (§8).
+
+- **Editor:** en el inspector de cualquier objeto (salvo muros, puertas, ventanas, escaleras, zonas y luces) está la sección «NPC de D&D». Se elige la especie del bestiario (humanoides primero), nombre, actitud (neutral, aliado u hostil), color de la ficha, rutina, frase y nota del DM. Se guarda en `item.dndNpc = {version:1, bestiaryId, relation, name, color?, greeting?, dmNote?, role?}`.
+- **Al jugar:** en una partida D&D, cada NPC del piso aparece una vez junto a su objeto (por ejemplo, el tendero junto al mostrador). Su id es `npc-<id del objeto>`. Si ya existe, vivo o caído, no se repite. También está el botón «Colocar NPC del mapa (del editor)» en «Vida de la criatura · DM». Respeta el máximo de 24 criaturas.
+- **Datos en la partida:** `actor.npc = {version:1, name, color?, greeting?, dmNote?, sourceItem}`. Con una rutina elegida, `actor.life = {role, tag}`; la etiqueta es el nombre en minúsculas y sirve como «Dueño» en «Lugar para la IA». Sin rutina, se queda donde aparece.
+- **Lo que se ve:** la ficha usa el color elegido (o el de la actitud) y muestra el nombre encima, solo cuando el personaje la percibe (§22). Los avisos de combate y del panel usan el nombre. El panel del DM muestra además la frase y la nota del DM.
+- **Pendiente:** «Hablar» con el NPC, tienda propia y cambio de actitud al atacarlo (fase 2); pantalla separada del DM y los jugadores, donde los jugadores no ven la nota ni el nombre hasta que el NPC se presenta (fase 3, depende de abrir la partida D&D en línea en LUMEN). `publicView()` ya excluye la nota del DM.
