@@ -524,3 +524,9 @@ Ahora funciona así:
 - Cada llamada deja de calcular rutas nuevas cuando lleva 4 ms.
 
 **Medición.** Con 20 criaturas caminan las 20, unos 320 m en 15 s; antes caminaban 6 de 20, unos 80 m. En 300 llamadas seguidas, el 95 % tarda menos de 5 ms. Quedan picos aislados de unos 40 ms cuando una ruta cruza la aldea entera: 2 de las 300 llamadas.
+
+### 19.4 Quién vive solo y control del DM en combate
+
+- **Vida de aldea**: solo se mueven por su cuenta los pobladores de «Poblar aldea» y las criaturas a las que el DM asigna rol, casa, trabajo, puesto o grupo en el panel. Lo demás que coloca el DM se queda donde está.
+- **IA de combate**: activa por defecto para hostiles y aliados. Espera 1,5 s al empezar el turno de la criatura. Si el DM usa una acción manual con esa criatura, o toca el panel «Criaturas del mapa · DM» durante su turno, la IA deja de jugarla hasta que termine el combate.
+- Los tests de dotes que simulan a un DM jugando a mano apagan la IA con `fh_dnd_creature_ai_v1 = '0'`.

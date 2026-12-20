@@ -21,6 +21,8 @@ const base=process.argv[2]||'http://127.0.0.1:8917/';
     if(url.includes('/three')&&url.endsWith('.js'))return r.fulfill({path:path.resolve(__dirname,'../juego/assets/vendor/three.min.js'),contentType:'application/javascript'});
     return r.abort();
    });
+   // El DM juega a mano a las criaturas en este test: IA de combate apagada.
+   await page.addInitScript(()=>{try{localStorage.setItem('fh_dnd_creature_ai_v1','0');}catch{}});
    await page.addInitScript(mobile=>{
     localStorage.setItem('fh_editor_help_seen_v2','1');
     const random=Math.random;Math.random=()=>window.testSceneDice?.length?window.testSceneDice.shift():random();

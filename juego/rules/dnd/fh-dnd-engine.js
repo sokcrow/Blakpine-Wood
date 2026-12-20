@@ -1026,7 +1026,7 @@
    }finally{delete state.orcishReply;}
   }
   function creatureAction(request){
-   if(closed)throw Error('DND_ENGINE_CLOSED');
+   if(closed)throw Error('DND_ENGINE_CLOSED');dmTakesControl(request?.actorId);
    const web=bestiary.webAction(state.actors[request.actorId],request.actionId);
    // Telaraña en el mapa sólo usa posiciones y visibilidad de su adaptador.
    const sight=request.targetId==='player'?(mapActor(request.actorId)?
@@ -1073,7 +1073,7 @@
    notice((result.success?'Te soltaste de la telaraña.':'Seguís apresado.')+' Fuerza '+result.total+' / CD '+result.dc,2500);
    return result;
   }
-  function creatureTurn(request,{advanceClock=true}={}){if(closed)throw Error('DND_ENGINE_CLOSED');const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time,fliesInRange,expandedEnv:expandedEnvironment()});if(request.phase==='start'&&next.creatureTurns.order[next.creatureTurns.at]==='player'&&combat.hasStyle(next.player,'unarmed-fighting')&&next.player.grappleLink){
+  function creatureTurn(request,{advanceClock=true}={}){if(closed)throw Error('DND_ENGINE_CLOSED');dmTakesControl(request?.actorId||request?.id);const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time,fliesInRange,expandedEnv:expandedEnvironment()});if(request.phase==='start'&&next.creatureTurns.order[next.creatureTurns.at]==='player'&&combat.hasStyle(next.player,'unarmed-fighting')&&next.player.grappleLink){
    const actor=next.actors[next.player.grappleLink.targetId];
    if(actor?.hp>0&&doc.defaultView?.confirm?.('Combate sin armas: ¿infligir 1–4 PG contundentes a la criatura que ya tienes agarrada?')===true){
     const result=combat.resolveDamage(actor,[{type:'bludgeoning',amount:combat.rollDie(4,random)}],{sourceActor:next.player,random});
@@ -2153,6 +2153,10 @@
   // GOAP de criaturas D&D: decide con FHDndGoap y ejecuta con las mismas reglas que los botones del DM.
   const AI_KEY='fh_dnd_creature_ai_v1';
   let aiTimer=0,aiRunning=false,aiLast=null;
+  // El DM toma el control: si hace una acción manual con una criatura en combate, la IA deja de jugarla
+  // hasta que termine ese combate.
+  const aiYield=new Set();
+  function dmTakesControl(id){if(aiRunning||!id||id==='player'||!state.creatureTurns?.active)return;if(!aiYield.has(id)){aiYield.add(id);clearTimeout(aiTimer);}}
   function aiEnabled(){try{return doc.defaultView?.localStorage?.getItem(AI_KEY)!=='0';}catch{return true;}}
   function setAiEnabled(on){try{doc.defaultView?.localStorage?.setItem(AI_KEY,on?'1':'0');}catch{}if(on)scheduleAiTurn();updateHud();}
   function aiControlled(id){const a=mapActor(id);return !!a&&a.hp>0&&['hostile','ally'].includes(a.mapParticipant?.relation);}
@@ -2221,7 +2225,7 @@
    try{return creatureAction({actorId:id,targetId,actionId:options[0].id,context:options[0].context}).lastEncounterAction;}catch{return null;}
   }
   function aiTurn(id=state.creatureTurns?.order[state.creatureTurns.at]){
-   if(closed||aiRunning||!state.creatureTurns?.active||state.creatureTurns.order[state.creatureTurns.at]!==id||!aiControlled(id)||!globalThis.FHDndGoap)return null;
+   if(closed||aiRunning||aiYield.has(id)||!state.creatureTurns?.active||state.creatureTurns.order[state.creatureTurns.at]!==id||!aiControlled(id)||!globalThis.FHDndGoap)return null;
    aiRunning=true;const name=creatureLabel(mapActor(id)),lines=[];
    try{
     const decision=globalThis.FHDndGoap.decide(aiSnapshot(id));
@@ -2246,14 +2250,18 @@
   function scheduleAiTurn(){
    clearTimeout(aiTimer);
    const t=state.creatureTurns,id=t?.active?t.order[t.at]:null;
-   if(closed||!id||id==='player'||!aiEnabled()||!aiControlled(id))return;
-   aiTimer=setTimeout(()=>{try{aiTurn(id);}catch(e){console.warn('[DnD GOAP]',e);}},900);
+   if(!t?.active)aiYield.clear();
+   if(closed||!id||id==='player'||!aiEnabled()||!aiControlled(id)||aiYield.has(id))return;
+   aiTimer=setTimeout(()=>{try{aiTurn(id);}catch(e){console.warn('[DnD GOAP]',e);}},1500);
   }
   // Vida en exploración: necesidades, horario y rutas (FHDndLife). Fuera de combate solamente.
   const lifeMemory=new Map(),lifeRoutes=new Map();let lifeLastMinute=null,lifeLastSave=0,lifeLastMs=0;
   function lifeActors(){
    const L=globalThis.FHDndLife;if(!L||state.creatureTurns?.active)return [];
-   return mapIds().filter(id=>{const a=mapActor(id);return a&&a.hp>0&&a.life?.enabled!==false&&L.roleFor(a)&&!(a.mapParticipant.relation==='hostile'&&a.life?.role===undefined&&a.creatureType!=='beast');});
+   // Solo viven solos los pobladores (Poblar aldea) y las criaturas a las que el DM asignó vida
+   // (rol, casa, trabajo, puesto o grupo). Lo demás que coloca el DM se queda donde está.
+   const assigned=l=>!!l&&l.enabled!==false&&(l.enabled===true||['role','home','work','post','group'].some(k=>l[k]!==undefined&&l[k]!==null&&l[k]!==''));
+   return mapIds().filter(id=>{const a=mapActor(id);return a&&a.hp>0&&assigned(a.life)&&L.roleFor(a)&&!(a.mapParticipant.relation==='hostile'&&a.life?.role===undefined&&a.creatureType!=='beast');});
   }
   const LIFE_ROUTES_PER_TICK=2;let lifeCache=null,lifeTurn=0;const lifePause=new Map();
   // Pausa variable sin gastar Math.random (los dados del juego lo usan).
@@ -3666,6 +3674,7 @@
      pin=control('Inmovilizar a la criatura agarrada',()=>tryHold('pin')),
      bonus=control('Agarrar como acción adicional',()=>tryHold('bonus')),
      drop=control('Soltar criatura',()=>{try{commitCreature(participants.drop(state));result.textContent='Soltaste a la criatura.';}catch{}});
+    for(const ev of ['pointerdown','keydown','change'])details.addEventListener(ev,()=>{const t=state.creatureTurns;if(t?.active)dmTakesControl(t.order[t.at]);},true);
     details.append(make('summary','','Criaturas del mapa · DM'),turn,field('Criatura de D&D',catalog),
      field('Relación de la criatura',relation),place,make('p','dnd-target-info','Selecciona el blanco en Combate. El DM confirma una mano libre y elige Atletismo o Acrobacias para la criatura.'),
      field('El DM confirma una mano libre',free),field('Defensa de la criatura',oppose),grab);
