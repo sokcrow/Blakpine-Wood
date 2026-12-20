@@ -74,6 +74,25 @@ test('paralizado, inconsciente o a 0 PG no abre ni fuerza la puerta, en combate 
   }
  }
 });
+test('sesión: canInteract bloquea puertas y muebles con cerradura si no puede actuar',()=>{
+ const {s,game}=session(20);
+ a.equal(s.canInteract(),true);
+ game.dnd.player.conditions=['stunned'];
+ a.equal(s.canInteract(),false);a.match(s.cannotActText(),/No puedes actuar/);
+ game.dnd.player.conditions=[];game.dnd.player.hp=0;
+ a.equal(s.canInteract(),false);
+ const hook=fs.readFileSync('juego/core/fh-multimode-save-hook.js','utf8');
+ // Puertas (abrir, cerrar, llave, candado) y muebles con cerradura pasan por el mismo filtro.
+ a.ok(hook.includes("\" if(window.FHDndCombatSession?.canInteract?.()===false){notice(window.FHDndCombatSession.cannotActText?.()||'',2200);return;}\\n\"+\n       \" if(fhLockSkip!==d.id&&window.FHLockables?.door(d,"));
+ a.ok(hook.includes("if(window.FHLockables?.handles?.(item)&&window.FHDndCombatSession?.canInteract?.()===false)"));
+});
+test('vida del pueblo: una criatura que no puede actuar no camina ni abre puertas',()=>{
+ const Best=require(d+'fh-dnd-bestiary.js');
+ a.equal(Best.canAct({hp:5,conditions:[]}),true);
+ for(const c of ['paralyzed','stunned','unconscious','petrified','incapacitated'])a.equal(Best.canAct({hp:5,conditions:[c]}),false,c);
+ a.equal(Best.canAct({hp:0,conditions:[]}),false);
+ a.ok(fs.readFileSync('juego/rules/dnd/fh-dnd-engine.js','utf8').includes('return a&&bestiary.canAct(a)&&assigned(a.life)'));
+});
 test('Lentitud: tras la acción adicional no queda acción para la puerta',()=>{
  const {s,game,notes}=session(20,{turns:{version:1,order:['player'],at:0,round:1,active:true,bonusActionsUsed:['player']}}),out=[];
  game.dnd.player.warlockEffects={slow:true};

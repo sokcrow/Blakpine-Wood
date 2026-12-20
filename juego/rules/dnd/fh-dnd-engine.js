@@ -2261,7 +2261,8 @@
    // Solo viven solos los pobladores (Poblar aldea) y las criaturas a las que el DM asignó vida
    // (rol, casa, trabajo, puesto o grupo). Lo demás que coloca el DM se queda donde está.
    const assigned=l=>!!l&&l.enabled!==false&&(l.enabled===true||['role','home','work','post','group'].some(k=>l[k]!==undefined&&l[k]!==null&&l[k]!==''));
-   return mapIds().filter(id=>{const a=mapActor(id);return a&&a.hp>0&&assigned(a.life)&&L.roleFor(a)&&!(a.mapParticipant.relation==='hostile'&&a.life?.role===undefined&&a.creatureType!=='beast');});
+   // Paralizada, aturdida, inconsciente, petrificada o incapacitada: no camina ni abre puertas.
+   return mapIds().filter(id=>{const a=mapActor(id);return a&&bestiary.canAct(a)&&assigned(a.life)&&L.roleFor(a)&&!(a.mapParticipant.relation==='hostile'&&a.life?.role===undefined&&a.creatureType!=='beast');});
   }
   const LIFE_ROUTES_PER_TICK=2;let lifeCache=null,lifeTurn=0;const lifePause=new Map();
   // Pausa variable sin gastar Math.random (los dados del juego lo usan).
@@ -4047,6 +4048,9 @@
    observeCreature:(monsterId,notes)=>commitCreature(bestiary.recordObservation(state,monsterId,{notes})),rollSave:(id,dc,options)=>rollTest('save',id,dc,options),
    rollSkill:(id,dc,options)=>requestTest('skill',id,dc,options),
    doorCheck,doorSpec:door=>globalThis.FHDndDoors?.spec(door)??null,
+   // Sin poder actuar (0 PG o incapacitado) no se usan puertas, cerraduras ni muebles con cerradura.
+   canInteract:()=>!closed&&(globalThis.FHDndDoors||globalThis.FHDndLocks)?.actionState?.(state)!=='cannot-act',
+   cannotActText:()=>(globalThis.FHDndDoors||globalThis.FHDndLocks)?.TEXT?.cannotAct||'',
    lockCheck,chooseLock,trainedTool:id=>!closed&&sheet.trainedTool(state.player,id),
    toggleStats(){if(closed)return false;statsVisible=!statsVisible;updateOverhead();return statsVisible;},
    getStatus:()=>Object.freeze({connected:!closed,closed,rulesetId:'dnd',characterId:playerId,statsVisible:!closed&&statsVisible}),

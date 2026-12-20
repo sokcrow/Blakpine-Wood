@@ -233,9 +233,10 @@ return restored;
        "let fhLockSkip=null;\nfunction fhLockCtx(extra={}){return {state:GameState,defs:itemDefs,session:window.FHDndCombatSession||null,notice,save:saveProgress,renderInventory,"+
        "animate:(id,open)=>window.FHLockables?.animate(id,open),...extra};}\nfunction toggleDoor(){");
       once("function useFurniture(item,selectedSeat=null){",
-       "function useFurniture(item,selectedSeat=null){\n if(item?.shop&&window.FHDndCombatSession?.openShop?.(item.shop,item.label||item.name))return;\n const fhLock=window.FHLockables?.useFurniture(item,fhLockCtx({contents:it=>{if(!(it.interact?.effects||[]).length)return;"+
+       "function useFurniture(item,selectedSeat=null){\n if(item?.shop&&window.FHDndCombatSession?.openShop?.(item.shop,item.label||item.name))return;\n if(window.FHLockables?.handles?.(item)&&window.FHDndCombatSession?.canInteract?.()===false){notice(window.FHDndCombatSession.cannotActText?.()||'',2200);return;}\n const fhLock=window.FHLockables?.useFurniture(item,fhLockCtx({contents:it=>{if(!(it.interact?.effects||[]).length)return;"+
        "const r=performInteraction(it,GameState,GameEvents,Date.now()/1000,itemDefs);if(r.ok){renderInventory();saveProgress();if(r.messages?.length)notice(r.messages.join(' '),2600);}}}));if(fhLock)return fhLock;");
       once(" if(d.locked){const result=ForestShared.unlockDoor(d,GameState,itemDefs);",
+       " if(window.FHDndCombatSession?.canInteract?.()===false){notice(window.FHDndCombatSession.cannotActText?.()||'',2200);return;}\n"+
        " if(fhLockSkip!==d.id&&window.FHLockables?.door(d,fhLockCtx({continueDoor:()=>{fhLockSkip=d.id;try{toggleDoor();}finally{fhLockSkip=null;}}})))return;\n"+
        " if(d.locked){const result=ForestShared.unlockDoor(d,GameState,itemDefs);");
       once("ForestShared.unlockDoor(d,GameState,itemDefs);\n  if(!result.ok){",
