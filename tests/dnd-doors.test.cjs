@@ -60,6 +60,29 @@ test('en Rondas cada intento gasta la acción; sin acción o fuera de turno no s
  a.equal(Doors.actionState({creatureTurns:{active:true,order:['goblin','player'],at:0}}),'not-your-turn');
  a.equal(Doors.actionState({}),'free');
 });
+test('paralizado, inconsciente o a 0 PG no abre ni fuerza la puerta, en combate o fuera de él',()=>{
+ const turns=()=>({version:1,order:['player'],at:0,round:1,active:true});
+ for(const [label,hurt] of [['paralizado',p=>{p.conditions=['paralyzed'];}],['inconsciente',p=>{p.conditions=['unconscious'];}],
+  ['incapacitado',p=>{p.conditions=['incapacitated'];}],['0 PG',p=>{p.hp=0;}]]){
+  for(const t of [turns(),null]){
+   const {s,game,notes}=session(20,{turns:t}),out=[];
+   hurt(game.dnd.player);
+   a.equal(Doors.actionState(game.dnd),'cannot-act',label);
+   a.equal(s.doorCheck(door({lockDC:5}),{method:'force',done:r=>out.push(r)}),true,label);
+   a.equal(out.length,0,label);a.match(notes.at(-1),/No puedes actuar/,label);
+   if(t)a.ok(!(game.dnd.creatureTurns.actionsUsed||[]).includes('player'),label);
+  }
+ }
+});
+test('Lentitud: tras la acción adicional no queda acción para la puerta',()=>{
+ const {s,game,notes}=session(20,{turns:{version:1,order:['player'],at:0,round:1,active:true,bonusActionsUsed:['player']}}),out=[];
+ game.dnd.player.warlockEffects={slow:true};
+ a.equal(Doors.actionState(game.dnd),'action-used');
+ s.doorCheck(door({lockDC:5}),{method:'pick',done:r=>out.push(r)});
+ a.equal(out.length,0);a.match(notes.at(-1),/Ya usaste tu acción/);
+ delete game.dnd.player.warlockEffects;
+ a.equal(Doors.actionState(game.dnd),'action');
+});
 test('editor y motor 3D: campos de CD, validación y parche de la puerta',()=>{
  const html=fs.readFileSync('index.html','utf8'),hook=fs.readFileSync('juego/core/fh-multimode-save-hook.js','utf8');
  a.ok(fs.readFileSync('juego/assets/fh-lock-editor.js','utf8').includes("'CD abrir (DES, herramientas de ladrón)'"));

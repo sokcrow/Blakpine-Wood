@@ -3430,7 +3430,7 @@
    const L=globalThis.FHDndLocks,m=L?.METHODS?.[method];
    if(closed||!m||!Number.isInteger(dcValue)||!sheet.valid(state.player))return false;
    const gate=L.actionState(state);
-   if(gate==='not-your-turn'||gate==='action-used'){notice(gate==='action-used'?L.TEXT.actionUsed:L.TEXT.notYourTurn,2200);return true;}
+   if(gate==='cannot-act'||gate==='not-your-turn'||gate==='action-used'){notice(gate==='cannot-act'?L.TEXT.cannotAct:gate==='action-used'?L.TEXT.actionUsed:L.TEXT.notYourTurn,2200);return true;}
    let settled=false;
    const finish=result=>{
     if(settled||!result)return;settled=true;
@@ -3450,7 +3450,7 @@
    const D=globalThis.FHDndDoors,need=D?.spec(door);
    if(closed||!need||!sheet.valid(state.player))return false;
    const gate=D.actionState(state),done=typeof options==='function'?options:options.done;
-   if(gate==='not-your-turn'||gate==='action-used'){notice(gate==='action-used'?D.TEXT.actionUsed:D.TEXT.notYourTurn,2200);return true;}
+   if(gate==='cannot-act'||gate==='not-your-turn'||gate==='action-used'){notice(gate==='cannot-act'?D.TEXT.cannotAct:gate==='action-used'?D.TEXT.actionUsed:D.TEXT.notYourTurn,2200);return true;}
    const attempt=method=>{
     const m=D.METHODS[method];if(!m)return false;
     let settled=false;
