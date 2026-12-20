@@ -530,3 +530,13 @@ Ahora funciona así:
 - **Vida de aldea**: solo se mueven por su cuenta los pobladores de «Poblar aldea» y las criaturas a las que el DM asigna rol, casa, trabajo, puesto o grupo en el panel. Lo demás que coloca el DM se queda donde está.
 - **IA de combate**: activa por defecto para hostiles y aliados. Espera 1,5 s al empezar el turno de la criatura. Si el DM usa una acción manual con esa criatura, o toca el panel «Criaturas del mapa · DM» durante su turno, la IA deja de jugarla hasta que termine el combate.
 - Los tests de dotes que simulan a un DM jugando a mano apagan la IA con `fh_dnd_creature_ai_v1 = '0'`.
+
+## 26. La Vigía: director IA de las partidas D&D (fase 1, solo mide)
+
+«El Director» en estos documentos es la persona que dirige el proyecto; la IA se llama **Vigía** para no confundirlas. Módulo `juego/rules/dnd/fh-dnd-vigia.js` (`FHDndVigia`), exclusivo de DnD. Es complementaria del DM: ninguno manda sobre el otro.
+
+- **Qué hace hoy:** cada medio segundo mira la partida y mide la **tensión de 0 a 100**. Sube con criaturas hostiles cerca del personaje en el mismo piso (hasta 60 ft), con las que lo ven, con PG perdidos de golpe y con ruido cercano (puertas y cerraduras forzadas o con ganzúa, y ataques). Baja sola cuando no pasa nada. No mueve criaturas, no manda pistas y no guarda nada en la partida.
+- **Fases:** Calma (menos de 35), Acecho (35 o más) y Respiro: si la tensión se queda en 70 o más durante 90 s de exploración, la Vigía marca 60 s de respiro, como el director de Alien Isolation. En combate solo observa y no cuenta ese tiempo.
+- **Dónde se ve:** panel «Vigía · DM», dentro de «Criaturas del mapa · DM», plegado por defecto: barra de tensión, fase y motivo. Casilla «Vigía activa» para pausarla (`fh_dnd_vigia_v1 = '0'`). Hoy DM y jugador comparten pantalla; los jugadores no deben ver este panel.
+- **Afinar:** los números están en `FHDndVigia.CONFIG`.
+- **Siguiente (fases 2 a 5):** pistas vagas en exploración a través de `FHDndLife` (investigar, acechar, replegarse) y en combate a través de un campo `hint` en `FHDndGoap.decide()` (presionar, flanquear, replegarse); cada criatura decide si hace caso. Luego, controles del DM y la Vigía en línea solo en la pantalla del DM.
