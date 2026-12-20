@@ -51,7 +51,7 @@
   for(const zone of [...(map.properties||[]),...(map.locationZones||[])])if(!zone.floorId||zone.floorId===floorId){
    for(const p of zone.polygons?.length?zone.polygons:[zone.polygon])if(p?.length>=3)add(poly(p),0,zone.construction?RELIEF_CLEARANCE_M:0);
   }
-  const areaTypes=new Set(['room','hall','outside','building','pavement','parking','grass','dirt','asphalt','alley','sidewalk','concrete','gravel','cobblestone','courtyard']);
+  const areaTypes=new Set(['room','hall','outside','building','pavement','parking','grass','dirt','asphalt','alley','sidewalk','concrete','gravel','cobblestone','courtyard','water']);
   for(let fi=0;fi<(map.floors||[]).length;fi++)for(const it of map.floors[fi].items||[]){
    if(fi!==main&&!['room','building','hall','stairs'].includes(it.type))continue;
    const clearancePad=constructionTypes.has(it.type)||it.road?RELIEF_CLEARANCE_M:0;

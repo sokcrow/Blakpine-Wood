@@ -36,7 +36,9 @@
    const rise=floor.roof?.shape==='gable'?Math.max(0,Math.min(30,Number(floor.roof.riseFt)||0)):0;
    roof=Math.max(roof,base+rise);
   }
-  return roof+10;
+  // Por defecto el tiro sobresale 10 ft; el nivel de origen puede fijar otra altura (roof.chimneyFt).
+  const extra=Number(floors[at]?.roof?.chimneyFt);
+  return roof+(Number.isFinite(extra)?Math.max(1,Math.min(20,extra)):10);
  }
  function attach(THREE,root,lamp,floor){
   const sites=flameSites[lamp?.lightKind];
@@ -140,6 +142,13 @@
   }
   for(const shaft of chimneys){
    const lit=runtime?.lit?.(shaft.floor,shaft.item)===true;
+   // Con el runtime de VFX, el humo es un penacho de partículas que el viento inclina.
+   const vfx=globalThis.FHVfxRuntime;
+   if(vfx?.chimneySmoke){
+    for(const puff of shaft.smoke)puff.visible=false;
+    if(lit&&shaft.group.visible!==false){const p=shaft.group.position,L=shaft.group.parent;vfx.chimneySmoke(shaft.item.id||shaft,p.x+(L?.position?.x||0),shaft.top+(L?.position?.y||0)+.05,p.z+(L?.position?.z||0),Math.max(0,Math.min(.05,Number(dt)||0)));}
+    continue;
+   }
    for(const [i,puff]of shaft.smoke.entries()){
     puff.visible=lit;
     if(!lit)continue;

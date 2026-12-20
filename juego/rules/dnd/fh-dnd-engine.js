@@ -149,11 +149,15 @@
    return a.hp>0&&p.floor===floor&&Math.hypot(x-p.x,z-p.z)<.62;
   });}
   let mapRenderKey=null;
+  // Regla principal: tu personaje solo percibe lo que tiene en línea de visión, con luz o visión en la oscuridad, y visible.
+  function perceives(a,p=player()){try{return !!a&&!!p&&teleportWorld?.canSee(p,a.mapParticipant.position)===true&&(!combat.invisible(a)||bestiary.seesInvisible?.(state.player,participants.distance(p,a.mapParticipant.position))===true);}catch{return false;}}
   function refreshMap(){
    if(!participants)return;
    const M=globalThis.FHDndSpellActions,p=player(),now=readMinute(),spectral=M?.ghostGazeActive(state,now)===true;
-   const rows=mapIds().map(id=>{const a=mapActor(id);return {id,...a.mapParticipant,alive:a.hp>0,
-    spectral:spectral&&M.ghostSight(state,id,p,now)&&(!teleportWorld?.canSee(p,a.mapParticipant.position)||a.mapParticipant.cover==='full')};});
+   // Regla principal: solo se dibuja lo que tu personaje percibe (línea de visión, luz o visión en la oscuridad, invisibilidad).
+   const sees=a=>perceives(a,p);
+   const rows=mapIds().map(id=>{const a=mapActor(id),view=sees(a);return {id,...a.mapParticipant,alive:a.hp>0,
+    spectral:spectral&&M.ghostSight(state,id,p,now)&&(!view||a.mapParticipant.cover==='full'),seen:view};}).map(r=>({...r,seen:r.seen||r.spectral}));
    const up=spectral?{x:p.x,z:p.z,floor:p.floor}:null;
    const key=JSON.stringify([rows,up]);if(key!==mapRenderKey){participantMap.render(rows,up);mapRenderKey=key;}
   }
@@ -489,7 +493,7 @@
    }
    const overview={...readStats(state.player),speedFt:combat.movementSpeed(state.player)},statsKey=JSON.stringify([overview,classic(),restEligible(),hitDieWindow()]);
    if(statsKey!==hud.statsKey){renderDndSheet(hud.stats,overview);hud.statsKey=statsKey;}
-   const targets=listTargets(),key=targets.map(value=>value.id).join('\u0000');
+   const targets=listTargets().filter(t=>!mapActor(t.id)||perceives(mapActor(t.id))||t.id===hud.select.value&&state.creatureTurns?.active),key=targets.map(value=>value.id).join('\u0000');
    if(key!==hud.targetsKey){
     const previous=hud.select.value;
     const options=targets.map(value=>{
@@ -807,11 +811,11 @@
    const intent={sessionId,rulesetId:'dnd',actionId:sessionId+':player:'+(++sequence),...(attackMode?{attackMode}:{}),
     revision:state.revision,action:'attack',actor:{kind:'player',id:playerId},
     target:{kind:target.type,id:targetIdChosen}};
-   try{return session.requestAttack(intent,{
+   try{return vfxNote('player',targetIdChosen,session.requestAttack(intent,{
     authorize:()=>!closed&&mode()===attackMode&&state.player.hp>0&&actionAvailable()&&canTarget(targetIdChosen,player(),range()||activeMeleeReach()),
     chooseElven,choosePiercer,chooseSavage,chooseSlasher,chooseOrcFury,chooseLuck,choosePrecision,chooseHitManeuver,chooseWeaponReroll,chooseCrusher:result=>chooseCrusher(crusherOptions(result)),
     execute:()=>null
-   });}catch(error){notice(t?.unknown||'',1500);return null;}
+   }),state.player.activeAttackId);}catch(error){notice(t?.unknown||'',1500);return null;}
   }
   function chooseHitManeuver({menu}){
    const names=globalThis.FH_DND_FEAT_TEXT?.maneuvers||{};
@@ -1022,7 +1026,7 @@
    }finally{delete state.orcishReply;}
   }
   function creatureAction(request){
-   if(closed)throw Error('DND_ENGINE_CLOSED');
+   if(closed)throw Error('DND_ENGINE_CLOSED');dmTakesControl(request?.actorId);
    const web=bestiary.webAction(state.actors[request.actorId],request.actionId);
    // Telaraña en el mapa sólo usa posiciones y visibilidad de su adaptador.
    const sight=request.targetId==='player'?(mapActor(request.actorId)?
@@ -1069,7 +1073,7 @@
    notice((result.success?'Te soltaste de la telaraña.':'Seguís apresado.')+' Fuerza '+result.total+' / CD '+result.dc,2500);
    return result;
   }
-  function creatureTurn(request,{advanceClock=true}={}){if(closed)throw Error('DND_ENGINE_CLOSED');const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time,fliesInRange,expandedEnv:expandedEnvironment()});if(request.phase==='start'&&next.creatureTurns.order[next.creatureTurns.at]==='player'&&combat.hasStyle(next.player,'unarmed-fighting')&&next.player.grappleLink){
+  function creatureTurn(request,{advanceClock=true}={}){if(closed)throw Error('DND_ENGINE_CLOSED');dmTakesControl(request?.actorId||request?.id);const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time,fliesInRange,expandedEnv:expandedEnvironment()});if(request.phase==='start'&&next.creatureTurns.order[next.creatureTurns.at]==='player'&&combat.hasStyle(next.player,'unarmed-fighting')&&next.player.grappleLink){
    const actor=next.actors[next.player.grappleLink.targetId];
    if(actor?.hp>0&&doc.defaultView?.confirm?.('Combate sin armas: ¿infligir 1–4 PG contundentes a la criatura que ya tienes agarrada?')===true){
     const result=combat.resolveDamage(actor,[{type:'bludgeoning',amount:combat.rollDie(4,random)}],{sourceActor:next.player,random});
@@ -1092,7 +1096,7 @@
    const labels=globalThis.FH_DND_CONTENT_TEXT?.spellNames||{};
    notice(next.lastWarlockTurn.events.map(e=>(labels[e.spell]||e.spell)+': '+(e.ended?'termina':'continúa')+' ('+e.total+' contra CD '+e.dc+')').join(' · '),3000);
   }
-  commitCreature(next);if(advanceClock&&time&&next.creatureTurns.round>round){if(time.view().mode==='rounds')time.endRound();else time.action();save();updateHud();}return state;}
+  commitCreature(next);if(advanceClock&&time&&next.creatureTurns.round>round){if(time.view().mode==='rounds')time.endRound();else time.action();save();updateHud();}if(request.phase==='start')scheduleAiTurn();return state;}
   function updatePractice(){
    const actor=practiceActor(),pos=actor?.opportunityPractice.position,key=pos||null;
    if(key!==practiceMarker){practiceMap?.render(pos||null);practiceMarker=key;}
@@ -2114,15 +2118,7 @@
      }});
    }catch{return null;}
   }
-  function stepMapCreature(direction,disengage,result){
-   try{
-    const t=state.creatureTurns,id=t?.order[t.at],actor=mapActor(id),from=actor?.mapParticipant.position,origin=player(),revision=state.revision;
-    if(closed||!from||!practiceMap||origin.inactive||origin.sleeping||origin.inElevator||!liftAccess(id))throw Error();
-    const x=from.x-origin.x,z=from.z-origin.z,length=Math.hypot(x,z),
-     step=Math.min(1.524,Math.max(0,combat.movementSpeed(actor)-(t.practiceMovedFt||0))*.3048/(actor.conditions?.includes('prone')?2:1),
-      direction>0?Infinity:length-.77);
-    if(step<=1e-7||length<=1e-7)throw Error();
-    const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
+  function moveMapCreatureTo(id,to,disengage,origin=player(),from=mapActor(id)?.mapParticipant.position,revision=state.revision){
     const occupied=(b,a=b)=>mapPositionOccupied(id,b,a);
     const next=bestiary.moveCreature(state,{actorId:id,to,movement:'walk',disengage,revision,id:sessionId+':map-move:'+(++sequence)},{
      origin,canTraverse:(a,b,mode)=>!occupied(b,a)&&practiceMap.canTraverse(a,b,mode),canSee:teleportWorld.canSee,
@@ -2137,11 +2133,289 @@
      participants.distance(origin,from)>reach+1e-8&&participants.distance(origin,move.position)<=reach+1e-8&&
      bestiary.canReact(state,'player')&&teleportWorld.canSee(origin,move.position)&&!combat.invisible(mapActor(id))&&combat.superiority(state.player,'brace').length)
      preparedManeuver('brace',id);
+   return move;
+  }
+  function stepMapCreature(direction,disengage,result){
+   try{
+    const t=state.creatureTurns,id=t?.order[t.at],actor=mapActor(id),from=actor?.mapParticipant.position,origin=player(),revision=state.revision;
+    if(closed||!from||!practiceMap||origin.inactive||origin.sleeping||origin.inElevator||!liftAccess(id))throw Error();
+    const x=from.x-origin.x,z=from.z-origin.z,length=Math.hypot(x,z),
+     step=Math.min(1.524,Math.max(0,combat.movementSpeed(actor)-(t.practiceMovedFt||0))*.3048/(actor.conditions?.includes('prone')?2:1),
+      direction>0?Infinity:length-.77);
+    if(step<=1e-7||length<=1e-7)throw Error();
+    const to={floor:from.floor,x:from.x+direction*x/length*step,z:from.z+direction*z/length*step};
+    const move=moveMapCreatureTo(id,to,disengage,origin,from,revision);
     result.textContent=(disengage?'La criatura se destrabó. ':'')+'Criatura: '+move.hp+'/'+actor.maxHp+' PG.'+
      (move.attack?(move.attack.spellId?' Lanzador de guerra: ':' Reacción: ')+(move.attack.hit?'impacto, '+move.attack.damage+' PG.':'fallo.'):'')+
      (move.attack?.smite?' Castigo sobrenatural: '+move.attack.smite.damage+' PG de fuerza'+(move.attack.smite.prone?' y derribada.':'.'):'');
    }catch(e){result.textContent=e.message==='DND_DRAGON_FEAR_MOVE'?'Está Asustada y no puede acercarse a ti voluntariamente.':'La criatura no puede dar ese paso. Revisa el turno, la velocidad y los obstáculos.';}
   }
+  // GOAP de criaturas D&D: decide con FHDndGoap y ejecuta con las mismas reglas que los botones del DM.
+  const AI_KEY='fh_dnd_creature_ai_v1';
+  let aiTimer=0,aiRunning=false,aiLast=null;
+  // El DM toma el control: si hace una acción manual con una criatura en combate, la IA deja de jugarla
+  // hasta que termine ese combate.
+  const aiYield=new Set();
+  function dmTakesControl(id){if(aiRunning||!id||id==='player'||!state.creatureTurns?.active)return;if(!aiYield.has(id)){aiYield.add(id);clearTimeout(aiTimer);}}
+  function aiEnabled(){try{return doc.defaultView?.localStorage?.getItem(AI_KEY)!=='0';}catch{return true;}}
+  function setAiEnabled(on){try{doc.defaultView?.localStorage?.setItem(AI_KEY,on?'1':'0');}catch{}if(on)scheduleAiTurn();updateHud();}
+  function aiControlled(id){const a=mapActor(id);return !!a&&a.hp>0&&['hostile','ally'].includes(a.mapParticipant?.relation);}
+  function aiSnapshot(id){
+   const actor=mapActor(id),t=state.creatureTurns,from=actor.mapParticipant.position,rel=actor.mapParticipant.relation;
+   const see=to=>{try{return teleportWorld.canSee(from,to)===true;}catch{return false;}};
+   const targets=[];
+   if(rel==='hostile'&&state.player.hp>0){const p=player();if(p&&!p.inactive&&!p.inElevator&&p.floor===from.floor)
+    targets.push({id:'player',hp:state.player.hp,maxHp:state.player.maxHp||state.player.hp,distanceFt:participants.distance(from,p),visible:see(p)&&!combat.invisible(state.player)});}
+   let allies=0;
+   for(const other of mapIds()){
+    if(other===id)continue;const a=mapActor(other);if(!a||a.hp<=0)continue;
+    const at=a.mapParticipant.position,r=a.mapParticipant.relation;if(at.floor!==from.floor)continue;
+    if(r===rel){allies++;continue;}
+    if(rel==='hostile'?r==='ally':r==='hostile')targets.push({id:other,hp:a.hp,maxHp:a.maxHp||a.hp,distanceFt:participants.distance(from,at),visible:see(at)&&!combat.invisible(a)});
+   }
+   const strikes=simpleMapStrikes(actor).map(x=>{let average=0;try{const r=bestiary.actionRange(actor,x.id);average=((r.min||0)+(r.max||0))/2;}catch{}return {id:x.id,reach:x.reach,ranged:!!x.ranged,average};});
+   return {self:{id,hp:actor.hp,maxHp:actor.maxHp||actor.hp,int:actor.abilities?.int??10,relation:rel,
+    speedLeftFt:Math.max(0,combat.movementSpeed(actor)-(t?.practiceMovedFt||0)),actionAvailable:bestiary.ownActionAvailable(state,id),
+    frightened:!!actor.conditions?.includes('frightened'),strikes},targets,allies};
+  }
+  function aiPoint(targetId){return targetId==='player'?player():mapActor(targetId)?.mapParticipant.position||null;}
+  function aiMove(id,targetId,stopAtFt,away){
+   let moved=false;if(!away)stopAtFt=Math.max(2.5,stopAtFt-.75);
+   for(let i=0;i<30;i++){
+    const t=state.creatureTurns,actor=mapActor(id),point=aiPoint(targetId);
+    if(!actor||actor.hp<=0||t?.order[t.at]!==id||!point)break;
+    const from=actor.mapParticipant.position,left=Math.max(0,combat.movementSpeed(actor)-(t.practiceMovedFt||0))/(actor.conditions?.includes('prone')?2:1);
+    const d=participants.distance(from,point);if(left<=1e-6||!away&&d<=stopAtFt+1e-6)break;
+    const to=globalThis.FHDndGoap.destination(from,point,{stopAtFt,budgetFt:Math.min(5,left),away});if(!to)break;
+    const adjacent=d<=5+1e-6,disengage=away&&adjacent&&bestiary.ownActionAvailable(state,id);
+    try{moveMapCreatureTo(id,to,disengage);moved=true;}catch{break;}
+   }
+   return moved;
+  }
+  // VFX: registro de ataques del jugador (las criaturas dejan lastEncounterAction en el estado).
+  const vfxLog=[];let vfxSeq=0;
+  function vfxNote(actorId,targetId,result,weaponId){
+   try{if(result&&typeof result==='object'&&typeof result.hit==='boolean'){vfxLog.push({seq:++vfxSeq,actorId,targetId,hit:result.hit,critical:result.critical===true,damage:Number(result.damage)||0,weapon:String(weaponId||'')});if(vfxLog.length>20)vfxLog.shift();}}catch{}
+   return result;
+  }
+  function setWeather(kind,intensity=.6){
+   if(closed)return null;const ok=['clear','rain','storm','snow','fog','embers','fireflies','dust'];
+   state.weather={kind:ok.includes(kind)?kind:'clear',intensity:Math.max(0,Math.min(1,Number(intensity)||0))};state.revision++;try{save();}catch{}
+   return state.weather;
+  }
+  function vfxSnapshot(){
+   if(closed)return null;
+   const p=player(),pos=id=>id==='player'?p:mapActor(id)?.mapParticipant?.position||null;
+   const actors=mapIds().map(id=>{const a=mapActor(id);return {id,pos:a.mapParticipant.position,hp:a.hp,conditions:[...(a.conditions||[])],seen:perceives(a,p),concentrating:!!a.concentration};});
+   if(p)actors.push({id:'player',pos:p,hp:state.player.hp,conditions:[...(state.player.conditions||[])],seen:true,concentrating:!!state.player.spellcasting?.concentration});
+   const spell=s=>s?{id:s.id??s.revision,spellId:s.spellId,actorId:s.actorId||'player',point:s.point||s.center||null,
+    events:(s.events||s.scene?.events||[]).map(e=>({targetId:e.targetId,hit:e.hit,saved:e.saved,damage:e.damage||0,healing:e.healing||0,type:e.damageBreakdown?.[0]?.type||null})),
+    damage:s.damage||0,type:s.damageBreakdown?.[0]?.type||null}:null;
+   const ea=state.lastEncounterAction;
+   return {revision:state.revision,weather:state.weather||null,actors,positions:Object.fromEntries(actors.map(a=>[a.id,a.pos])),
+    lastSpell:spell(state.lastSpell),lastMapSpell:spell(state.lastMapSpell),
+    encounter:ea?{id:ea.id,actorId:ea.actorId,targetId:ea.targetId,hit:ea.hit,damage:ea.damage||0,actionId:ea.actionId,from:pos(ea.actorId),to:pos(ea.targetId)}:null,
+    attacks:vfxLog.map(x=>({...x,from:pos(x.actorId),to:pos(x.targetId)}))};
+  }
+  function aiStrike(id,targetId,preferRanged){
+   const actor=mapActor(id);if(!actor||!bestiary.ownActionAvailable(state,id))return null;
+   const options=simpleMapStrikes(actor).map(x=>({...x,context:mapStrikeContext(id,targetId,x.id,false)})).filter(x=>x.context);
+   if(!options.length)return null;
+   options.sort((a,b)=>(preferRanged?(b.ranged?1:0)-(a.ranged?1:0):(a.ranged?1:0)-(b.ranged?1:0)));
+   try{return creatureAction({actorId:id,targetId,actionId:options[0].id,context:options[0].context}).lastEncounterAction;}catch{return null;}
+  }
+  function aiTurn(id=state.creatureTurns?.order[state.creatureTurns.at]){
+   if(closed||aiRunning||aiYield.has(id)||!state.creatureTurns?.active||state.creatureTurns.order[state.creatureTurns.at]!==id||!aiControlled(id)||!globalThis.FHDndGoap)return null;
+   aiRunning=true;const name=creatureLabel(mapActor(id)),lines=[];
+   try{
+    const decision=globalThis.FHDndGoap.decide(aiSnapshot(id));
+    for(const step of decision.steps){
+     if(!mapActor(id)||mapActor(id).hp<=0)break;
+     if(step.do==='approach'){if(aiMove(id,step.targetId,step.stopAtFt,false))lines.push('se acerca');}
+     else if(step.do==='retreat'){const from=step.fromId?aiPoint(step.fromId):null;if(from&&aiMove(id,step.fromId,0,true))lines.push('retrocede');}
+     else if(step.do==='strike'){
+      let hit=aiStrike(id,step.targetId,step.preferRanged);
+      if(!hit&&!lines.includes('se acerca')&&aiMove(id,step.targetId,5,false)){lines.push('se acerca');hit=aiStrike(id,step.targetId,false);}
+      if(hit)lines.push((hit.hit?'impacta ('+hit.damage+' PG)':'falla')+(step.targetId==='player'?' contra ti':''));
+     }
+     else if(step.do==='dodge'){try{commitCreature(bestiary.dodge(state,{actorId:id,id:sessionId+':ai-dodge:'+(++sequence),revision:state.revision},{random}));lines.push('esquiva');}catch{}}
+    }
+    aiLast={id,goal:decision.goal,reason:decision.reason,done:lines};
+    notice(name+': '+(lines.length?lines.join(', ')+'.':'espera.')+' · IA: '+decision.reason,2600);
+   }finally{aiRunning=false;}
+   if(!closed&&state.creatureTurns?.active&&state.creatureTurns.order[state.creatureTurns.at]===id)finishClockRound();
+   updateHud();
+   return aiLast;
+  }
+  function scheduleAiTurn(){
+   clearTimeout(aiTimer);
+   const t=state.creatureTurns,id=t?.active?t.order[t.at]:null;
+   if(!t?.active)aiYield.clear();
+   if(closed||!id||id==='player'||!aiEnabled()||!aiControlled(id)||aiYield.has(id))return;
+   aiTimer=setTimeout(()=>{try{aiTurn(id);}catch(e){console.warn('[DnD GOAP]',e);}},1500);
+  }
+  // Vida en exploración: necesidades, horario y rutas (FHDndLife). Fuera de combate solamente.
+  const lifeMemory=new Map(),lifeRoutes=new Map();let lifeLastMinute=null,lifeLastSave=0,lifeLastMs=0;
+  function lifeActors(){
+   const L=globalThis.FHDndLife;if(!L||state.creatureTurns?.active)return [];
+   // Solo viven solos los pobladores (Poblar aldea) y las criaturas a las que el DM asignó vida
+   // (rol, casa, trabajo, puesto o grupo). Lo demás que coloca el DM se queda donde está.
+   const assigned=l=>!!l&&l.enabled!==false&&(l.enabled===true||['role','home','work','post','group'].some(k=>l[k]!==undefined&&l[k]!==null&&l[k]!==''));
+   return mapIds().filter(id=>{const a=mapActor(id);return a&&a.hp>0&&assigned(a.life)&&L.roleFor(a)&&!(a.mapParticipant.relation==='hostile'&&a.life?.role===undefined&&a.creatureType!=='beast');});
+  }
+  const LIFE_ROUTES_PER_TICK=2;let lifeCache=null,lifeTurn=0;const lifePause=new Map();
+  // Pausa variable sin gastar Math.random (los dados del juego lo usan).
+  const lifeJitter=(id,t)=>{let h=2166136261^Math.floor(t);for(const c of String(id))h=Math.imul(h^c.charCodeAt(0),16777619);return ((h>>>0)%1000)/1000;};
+  function lifeTick(nowMs=Date.now()){
+   const L=globalThis.FHDndLife,W=globalThis.FHDndLifeWorld;if(closed||!L||!globalThis.FHDndGoap)return 0;
+   const seconds=Math.min(1,lifeLastMs?(nowMs-lifeLastMs)/1000:0);lifeLastMs=nowMs;
+   const ids=lifeActors();if(!ids.length)return 0;
+   const minute=readMinute(),dm=lifeLastMinute==null?0:Math.max(0,minute-lifeLastMinute);lifeLastMinute=minute;
+   // Lugares y casillas transitables se reutilizan un rato: el mapa casi no cambia entre llamadas.
+   if(!lifeCache||nowMs-lifeCache.at>2000||nowMs<lifeCache.at)lifeCache={at:nowMs,places:W?.places?.()||[],walk:new Map()};
+   const E=globalThis.FHDndEconomy,allPlaces=lifeCache.places;let routeBudget=LIFE_ROUTES_PER_TICK;const tickStart=performance.now();
+   if(E){const econ=state.economy=E.create(state.economy);for(const p of allPlaces)if(p.kind==='food'&&Number.isFinite(p.stock)&&econ.stock[p.id]===undefined)econ.stock[p.id]=Math.max(0,p.stock);}
+   const places=E?allPlaces.filter(p=>E.hasFood(state.economy,p)):allPlaces;
+   const guards={};for(const id of ids){const a=mapActor(id);if(L.roleFor(a)==='guard'){const g=a.life?.group||'_';(guards[g]=guards[g]||[]).push(id);}}
+   for(const g of Object.values(guards))g.sort();
+   const others=ids.map(id=>{const a=mapActor(id),p=a.mapParticipant.position;return {id,x:p.x,z:p.z,floor:p.floor,hp:a.hp,role:L.roleFor(a),diet:L.dietFor(a)};});
+   let moved=0;
+   // Turno rotatorio: cada llamada empieza por una criatura distinta, así el presupuesto de rutas se reparte.
+   lifeTurn=(lifeTurn+1)%ids.length;
+   for(const id of [...ids.slice(lifeTurn),...ids.slice(0,lifeTurn)]){
+    const a=mapActor(id),at=a.mapParticipant.position;
+    let mem=lifeMemory.get(id)||L.initMemory(a);
+    mem=L.decay(mem,dm,mem.activity);
+    const walk=(x,z)=>{const k=at.floor+':'+x.toFixed(2)+','+z.toFixed(2);let v=lifeCache.walk.get(k);if(v===undefined){try{v=W?.walkable?!!W.walkable(at.floor,x,z):!!teleportWorld.canOccupy({floor:at.floor,x,z});}catch{v=false;}lifeCache.walk.set(k,v);}return v;};
+    const g=guards[a.life?.group||'_'],gi=g?g.indexOf(id):-1;
+    const d=L.decide({actor:a,memory:mem,minute,at,places,others:others.filter(o=>o.id!==id&&o.floor===at.floor),guards:gi>=0?{index:gi,count:g.length}:null,walkable:p=>walk(p.x,p.z)});
+    if(d.activity==='patrol'&&!d.target&&d.placeId&&places.some(p=>p.id===d.placeId&&p.kind==='patrol'))mem={...mem,waypoint:(mem.waypoint||0)+1};
+    if(d.activity==='sleep'&&!mem.restSpot)mem={...mem,restSpot:{x:at.x,z:at.z,floor:at.floor}};
+    mem={...mem,activity:d.activity,last:d};lifeMemory.set(id,mem);
+    if(E&&dm>0&&d.placeId&&(d.activity==='work'||d.activity==='eat')){
+     const place=allPlaces.find(p=>p.id===d.placeId),ev=E.step(state.economy,{actorId:id,activity:d.activity,place,places:allPlaces,minutes:dm});
+     if(ev.some(e=>e.kind==='empty'))lifeMemory.set(id,{...mem,activity:'idle'});
+    }
+    if(!d.target||seconds<=0)continue;
+    // Ya está en su sitio: no hace falta ruta. La clave del destino se redondea a 1,5 m para que
+    // pequeñas variaciones del objetivo no obliguen a recalcular el camino en cada llamada.
+    if(Math.hypot(d.target.x-at.x,d.target.z-at.z)<.8&&!d.target.wander)continue;
+    // Entre paseo y paseo se queda quieta unos segundos: parece natural y no pide rutas sin parar.
+    if(d.target.wander&&lifePause.get(id)>nowMs)continue;
+    const key=Math.round(d.target.x/1.5)+','+Math.round(d.target.z/1.5);let r=lifeRoutes.get(id);
+    // Como mucho LIFE_ROUTES_PER_TICK búsquedas por llamada; el resto espera su turno sin moverse.
+    // Una ruta fallida o bloqueada se reintenta pasado un tiempo, no en cada llamada.
+    if(!r||r.key!==key||(!r.route.length&&r.retryAt&&nowMs>=r.retryAt)){
+     // Sin presupuesto: sigue la ruta que ya tenía (si la tiene) y recalcula en otra llamada.
+     if(routeBudget<=0||performance.now()-tickStart>4){if(!r?.route.length)continue;}else{routeBudget--;
+     const route=L.path(at,d.target,walk,{cell:1.524/2,maxNodes:3000});r={key,route:route?route.slice(1):[],retryAt:route?0:nowMs+4000};lifeRoutes.set(id,r);}}
+    if(!r.route.length){if(d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+7});lifeRoutes.delete(id);lifePause.set(id,nowMs+1500+lifeJitter(id,nowMs)*2500);}continue;}
+    const pace=(combat.movementSpeed?.(a)||a.speed||30)*0.3048/6*(d.activity==='hunt'?2:0.7);
+    const step=L.advance(at,r.route,pace*seconds),next={floor:at.floor,x:step.at.x,z:step.at.z};
+    if(mapPositionOccupied(id,next,at)){r.route=[];r.retryAt=nowMs+1500;continue;}
+    // Puerta cerrada sin llave en el camino: la abre y cruza en la llamada siguiente.
+    if(W?.passable&&!W.passable(at.floor,next.x,next.z)){if(W.openDoorNear?.(at.floor,next.x,next.z))continue;r.route=[];r.retryAt=nowMs+1500;continue;}
+    r.route=step.route;if(!r.route.length&&d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+13});lifePause.set(id,nowMs+1500+lifeJitter(id,nowMs)*2500);}a.mapParticipant.position={...at,x:next.x,z:next.z};
+    if(Math.abs(next.x-at.x)>1e-6||Math.abs(next.z-at.z)>1e-6)a.mapParticipant.facing=Math.atan2(next.x-at.x,next.z-at.z);
+    moved++;
+   }
+   if(nowMs-lifeLastSave>3000&&(moved||dm>0)){lifeLastSave=nowMs;
+    for(const id of ids){const m=lifeMemory.get(id),a=mapActor(id);if(m&&a)a.lifeNeeds={hunger:Math.round(m.hunger),energy:Math.round(m.energy)};}
+    state.revision++;try{save();}catch{}}
+   // Las puertas que abrieron se cierran cuando ya nadie está en el umbral.
+   try{W?.closeDoors?.(performance.now(),[...ids.map(id=>mapActor(id)?.mapParticipant?.position).filter(Boolean),player()].filter(Boolean));}catch{}
+   if(moved)refreshMap();
+   return moved;
+  }
+  const LIFE_ROLES=[['','Automático (según especie)'],['villager','Aldeano'],['guard','Guardia'],['beast','Bestia'],['none','Sin vida (lo mueve el DM)']];
+  function setLife(id,patch){
+   const a=mapActor(id);if(!a)throw Error('Sin criatura');
+   const n=JSON.parse(JSON.stringify(state)),t=n.actors[id],life={...(t.life||{})};
+   for(const [k,v] of Object.entries(patch)){if(v===''||v==null)delete life[k];else life[k]=v;}
+   if(life.role==='none'){delete life.role;life.enabled=false;}else if('role' in patch)delete life.enabled;
+   if(Object.keys(life).length)t.life=life;else delete t.life;
+   n.revision++;commitCreature(n);lifeRoutes.delete(id);
+   const m=lifeMemory.get(id);if(m)lifeMemory.set(id,{...m,restSpot:null});
+   return t.life||null;
+  }
+  // Tienda y cambista del jugador (FHDndEconomy). shop = {vendor, goods?, markup?, fee?}
+  const SHOP_NAMES={'ale-mug':'Jarra de cerveza','bread-loaf':'Hogaza de pan','inn-meal-modest':'Comida modesta en la posada','inn-stay-modest':'Noche modesta en la posada',
+   'silk-rope-50ft':'Cuerda de seda (50 pies)','potion-of-healing':'Poción de curación','alchemists-fire':'Fuego de alquimista',acid:'Ácido (vial)',antitoxin:'Antitoxina',
+   'arrows-20':'Flechas (20)','tinkers-tools':'Herramientas de hojalatero','alchemists-supplies':'Suministros de alquimista','thieves-tools':'Herramientas de ladrón','smiths-tools':'Herramientas de herrero','carpenters-tools':'Herramientas de carpintero','leatherworkers-tools':'Herramientas de peletero','masons-tools':'Herramientas de albañil','herbalism-kit':'Útiles de herborista','component-pouch':'Bolsa de componentes','crossbow-bolts-20':'Virotes (20)','arcane-focus-crystal':'Foco arcano (cristal)','healers-kit':'Equipo de sanador'};
+  let shopBox=null;
+  function closeShop(){shopBox?.remove();shopBox=null;}
+  function openShop(shop,label){
+   const E=globalThis.FHDndEconomy;if(closed||!E||!state.player?.inventory)return false;
+   const vendor=E.VENDORS[shop?.vendor]?shop.vendor:'market',cfg={...shop,vendor},V=E.VENDORS[vendor];
+   const KT=globalThis.FH_DND_KIT_TEXT,name=id=>SHOP_NAMES[id]||(KT?.name?KT.name(id):null)||id;
+   const mk=(tag,text,cls)=>{const e=doc.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
+   closeShop();
+   const box=shopBox=mk('div',null,'fh-dnd-shop');box.setAttribute('role','dialog');box.setAttribute('aria-label',label||V.name);
+   box.style.cssText='position:fixed;inset:6% 50% auto auto;transform:translateX(50%);width:min(560px,94vw);max-height:84vh;overflow:auto;z-index:99999;background:#14110d;color:#eadfc8;border:1px solid #6b5a3a;border-radius:10px;padding:14px;font:14px Georgia,serif;box-shadow:0 10px 40px #000a';
+   const wallet=mk('p'),status=mk('p');status.setAttribute('role','status');
+   const accepts=V.accepts.map(u=>E.LONG[u]).join(', ');
+   const head=mk('div');head.style.cssText='display:flex;justify-content:space-between;gap:8px;align-items:center';
+   const close=mk('button','Cerrar');close.type='button';close.onclick=closeShop;
+   head.append(mk('strong',label||V.name),close);
+   box.append(head,mk('small',V.accepts.length===1?'Solo acepta '+accepts+'. Si no llevas, ve al cambista.':'Acepta: '+accepts+'.'),wallet);
+   const commit=inv=>{const prev=state.player,rev=state.revision;state.player={...prev,inventory:inv};state.revision++;try{save();}catch(e){state.player=prev;state.revision=rev;status.textContent='No se pudo guardar; no se cobró nada.';throw e;}updateHud();};
+   const why=r=>r.error==='currency'?'Tienes dinero, pero no en '+accepts+'.':r.error==='funds'?'No te alcanza.':r.error==='small'?'Cantidad demasiado pequeña para cambiar.':'No se pudo.';
+   const list=mk('div'),sellList=mk('div');
+   function draw(){
+    wallet.textContent='Tu bolsa: '+E.format(state.player.inventory.coins);
+    list.replaceChildren();sellList.replaceChildren();
+    for(const g of E.goodsFor(cfg)){
+     const row=mk('div');row.style.cssText='display:grid;grid-template-columns:1fr 90px auto;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid #2c261c';
+     const b=mk('button','Comprar');b.type='button';b.setAttribute('aria-label','Comprar '+name(g.id));
+     b.onclick=()=>{const r=E.buy(state.player.inventory,g.id,1,cfg);if(r.error){status.textContent=why(r);return;}try{commit(r.inventory);}catch{return;}
+      status.textContent='Compraste '+name(g.id)+' por '+E.format(r.payment.given)+(E.value(r.payment.change)?' · cambio: '+E.format(r.payment.change):'')+(r.payment.lost?' · el comercio se queda '+r.payment.lost+' pc de cambio':'')+'.';draw();};
+     row.append(mk('span',name(g.id)),mk('span',E.format(E.split(g.price,V.accepts.length===1?V.accepts:E.UNITS.filter(u=>u!=='ep')).coins)),b);list.append(row);
+    }
+    for(const it of state.player.inventory.items||[]){
+     if(!E.goodsFor(cfg).some(g=>g.id===it.id))continue;const each=E.sellPrice(it.id,vendor,cfg);if(!each)continue;
+     const row=mk('div');row.style.cssText='display:grid;grid-template-columns:1fr 90px auto;align-items:center;gap:8px;padding:3px 0';
+     const b=mk('button','Vender');b.type='button';b.setAttribute('aria-label','Vender '+name(it.id));
+     b.onclick=()=>{const r=E.sell(state.player.inventory,it.id,1,cfg);if(r.error){status.textContent=why(r);return;}try{commit(r.inventory);}catch{return;}status.textContent='Vendiste '+name(it.id)+' por '+E.format(r.received)+'.';draw();};
+     row.append(mk('span',name(it.id)+' ×'+it.quantity),mk('span',E.format(E.split(each,V.accepts.length===1?V.accepts:['gp','sp','cp']).coins)),b);sellList.append(row);
+    }
+   }
+   if(vendor==='changer'){
+    const from=mk('select'),to=mk('select'),amount=mk('input'),go=mk('button','Cambiar');go.type='button';
+    from.setAttribute('aria-label','Moneda que entregas');to.setAttribute('aria-label','Moneda que recibes');amount.setAttribute('aria-label','Cantidad');
+    for(const u of E.UNITS){const a=mk('option',E.LONG[u]+' ('+E.NAMES[u]+')');a.value=u;from.append(a);const b=a.cloneNode(true);to.append(b);}
+    from.value='gp';to.value='ep';amount.type='number';amount.min=1;amount.value=1;
+    const fee=Number.isFinite(cfg.fee)?Math.max(0,Math.min(.5,cfg.fee)):.05;
+    go.onclick=()=>{const r=E.exchange(state.player.inventory.coins,from.value,to.value,Math.floor(Number(amount.value)||0),{fee});
+     if(r.error){status.textContent=r.error==='small'?'Necesitas al menos '+r.minimum+' '+E.NAMES[from.value]+' para recibir 1 '+E.NAMES[to.value]+'.':r.error==='funds'?'No llevas tantas monedas.':'Cantidad no válida.';return;}
+     try{commit({...state.player.inventory,coins:r.purse});}catch{return;}status.textContent='Recibes '+r.got+' '+E.NAMES[to.value]+' · comisión '+r.feeCp+' pc.';draw();};
+    const row=mk('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-items:center';
+    row.append(amount,from,mk('span','→'),to,go);
+    box.append(mk('p','Comisión del cambista: '+Math.round(fee*100)+' %.'),row);
+   }else box.append(mk('h4','Comprar'),list,mk('h4','Vender (mitad de precio; solo lo que este comercio trabaja)'),sellList);
+   box.append(status);draw();doc.body.append(box);time?.action?.();
+   return true;
+  }
+  // Coloca a los pobladores que trae el mapa (aldea generada) en sus casas, con su vida ya asignada.
+  function populate(){
+   const W=globalThis.FHDndLifeWorld,list=W?.population?.()||[],places=W?.places?.()||[];
+   if(closed||!participants||!teleportWorld||state.creatureTurns||!list.length)return {placed:0,skipped:list.length};
+   let placed=0,skipped=0,n=JSON.parse(JSON.stringify(state));
+   const floor=readPlayer()?.floor??places[0]?.floor??0;
+   const free=(p,ids)=>{try{return teleportWorld.canOccupy(p)&&!Object.keys(n.actors).some(k=>{const a=n.actors[k],q=a?.mapParticipant?.position;return a?.hp>0&&q&&q.floor===p.floor&&Math.hypot(q.x-p.x,q.z-p.z)<.9;});}catch{return false;}};
+   list.forEach((row,i)=>{
+    const id='aldea-'+(i+1);if(Object.hasOwn(n.actors,id)){skipped++;return;}
+    const at=places.find(p=>p.id===row.at);if(!at){skipped++;return;}
+    let spot=null;
+    for(let r=0;r<=4&&!spot;r++)for(let k=0;k<Math.max(1,r*8)&&!spot;k++){const a=k/(Math.max(1,r*8))*Math.PI*2,p={floor,x:at.x+Math.cos(a)*r*.76,z:at.z+Math.sin(a)*r*.76};if(free(p))spot=p;}
+    if(!spot){skipped++;return;}
+    try{n=participants.place(n,{id,species:row.bestiaryId,relation:['neutral','ally','hostile'].includes(row.relation)?row.relation:'neutral',position:spot},teleportWorld);
+     if(row.life&&typeof row.life==='object')n.actors[id].life=JSON.parse(JSON.stringify(row.life));placed++;}
+    catch{skipped++;}
+   });
+   if(placed){commitCreature(n);refreshMap();}
+   return {placed,skipped};
+  }
+  function lifeSnapshot(id){const m=lifeMemory.get(id);return m?{hunger:Math.round(m.hunger),energy:Math.round(m.energy),activity:m.activity,reason:m.last?.reason||'',role:m.last?.role||null}:null;}
   function advancePractice(){
    if(!practiceActor()||!state.creatureTurns?.active)return;
    creatureTurn({phase:'end'});
@@ -2168,7 +2442,7 @@
    const panel=hud?.mapEncounter;
    const next=participants.start(state,sessionId+':map-start:'+(++sequence),{rollInitiative,surprise:panel?.surprise.checked===true,expandedEnv:expandedEnvironment(),random,chooseLuck,allyFortune,chooseManeuver,fliesInRange,now:readMinute()});
    if(panel)panel.surprise.checked=false;
-   commitCreature(next);time.setMode('rounds');
+   commitCreature(next);time.setMode('rounds');scheduleAiTurn();
   }
   function clockControl(mode){
    if(closed)return;
@@ -2186,11 +2460,38 @@
    }
    time.setMode('exploration');
   }
+  // Corriente: el agua honda con corriente arrastra al final del turno (Rondas) o poco a poco (Exploración).
+  function waterPush(id,meters){
+   const R=globalThis.FHWaterRuntime,W=globalThis.FHWaterBodies;if(!R||!W)return 0;
+   const isPlayer=id==='player',a=isPlayer?null:mapActor(id),at=isPlayer?player():a?.mapParticipant?.position;
+   if(!at||(!isPlayer&&!(a.hp>0)))return 0;
+   const info=R.at(at.floor,at.x,at.z);if(!info?.deep||!info.flowFtPerRound)return 0;
+   const want=meters??info.flowFtPerRound*.3048,steps=Math.max(1,Math.ceil(want/.25));let moved=0,cur={...at};
+   for(let i=0;i<steps;i++){const len=Math.min(.25,want-moved),next={floor:at.floor,x:cur.x+info.flow.x*len,z:cur.z+info.flow.y*len};
+    let ok=false;try{ok=isPlayer?teleportWorld.canOccupy(next):teleportWorld.canOccupy(next)&&!mapPositionOccupied(id,next,cur);}catch{}
+    if(!ok)break;cur=next;moved+=len;}
+   if(moved<=0)return 0;
+   if(isPlayer)teleportWorld.move(cur);else{a.mapParticipant.position={...a.mapParticipant.position,x:cur.x,z:cur.z};refreshMap();}
+   return moved;
+  }
+  function waterDrift(id){
+   const m=waterPush(id);if(m>0){state.revision++;try{save();}catch{}
+    notice((id==='player'?'La corriente te arrastra ':creatureLabel(mapActor(id))+': la corriente lo arrastra ')+Math.round(m/.3048)+' ft.',2200);}
+   return m;
+  }
+  let waterLastMs=0;
+  function waterTick(nowMs){
+   const R=globalThis.FHWaterRuntime;if(closed||!R?.any||state.creatureTurns?.active){waterLastMs=nowMs;return;}
+   const dt=Math.min(.5,waterLastMs?(nowMs-waterLastMs)/1000:0);waterLastMs=nowMs;if(dt<=0)return;
+   for(const id of ['player',...mapIds()]){const at=id==='player'?player():mapActor(id)?.mapParticipant?.position;const info=at&&R.at(at.floor,at.x,at.z);
+    if(info?.deep&&info.flowFtPerRound)waterPush(id,info.flowFtPerRound*.3048/6*dt);}
+  }
   function finishClockRound(){
    if(closed)return;
    if(practiceActor()){advancePractice();return;}
    if(state.creatureTurns?.active&&state.creatureTurns.order.some(id=>mapActor(id))){
     const oldRound=state.creatureTurns.round,current=state.creatureTurns.order[state.creatureTurns.at];
+    try{waterDrift(current);}catch{}
     creatureTurn({actorId:current,phase:'end'},{advanceClock:false});
     let remaining=state.creatureTurns.order.length;
     while(remaining--&&state.creatureTurns.order[state.creatureTurns.at]!=='player'&&
@@ -3373,6 +3674,7 @@
      pin=control('Inmovilizar a la criatura agarrada',()=>tryHold('pin')),
      bonus=control('Agarrar como acción adicional',()=>tryHold('bonus')),
      drop=control('Soltar criatura',()=>{try{commitCreature(participants.drop(state));result.textContent='Soltaste a la criatura.';}catch{}});
+    for(const ev of ['pointerdown','keydown','change'])details.addEventListener(ev,()=>{const t=state.creatureTurns;if(t?.active)dmTakesControl(t.order[t.at]);},true);
     details.append(make('summary','','Criaturas del mapa · DM'),turn,field('Criatura de D&D',catalog),
      field('Relación de la criatura',relation),place,make('p','dnd-target-info','Selecciona el blanco en Combate. El DM confirma una mano libre y elige Atletismo o Acrobacias para la criatura.'),
      field('El DM confirma una mano libre',free),field('Defensa de la criatura',oppose),grab);
@@ -3402,6 +3704,72 @@
     const stand=control('Levantar criatura derribada',()=>{try{commitCreature(participants.stand(state,state.creatureTurns.order[state.creatureTurns.at]));result.textContent='Se levantó usando la mitad de su velocidad.';}catch{result.textContent='No puede levantarse en este turno.';}});
     details.append(drop,stand,rearm,field('El DM confirma que mi personaje no detectó la emboscada',surprise),initiative,order,near,away,disengage,effects,field('Ataque de la criatura del turno',strikes),
      field('Blanco del ataque de criatura',strikeTargets),field('El DM confirma que mi personaje no ve a este atacante',unseen),strike,result);sidebar.append(details);
+    const aiToggle=make('input');aiToggle.type='checkbox';aiToggle.checked=aiEnabled();aiToggle.setAttribute('aria-label','Criaturas hostiles y aliadas con IA (GOAP)');
+    aiToggle.onchange=()=>setAiEnabled(aiToggle.checked);
+    const aiNow=control('Jugar el turno de la criatura con IA',()=>{const r=aiTurn();result.textContent=r?'IA: '+r.reason:'Ahora no es el turno de una criatura con IA.';});
+    const aiInfo=make('p','dnd-target-info','Con la IA activa, cada criatura hostil o aliada juega su turno sola: elige blanco, se acerca, ataca, esquiva o huye si está malherida. Las neutrales siguen en manos del DM.');
+    details.insertBefore(field('Criaturas hostiles y aliadas con IA (GOAP)',aiToggle),initiative);details.insertBefore(aiNow,initiative);details.insertBefore(aiInfo,initiative);
+    if(globalThis.FHDndLife){
+     const lifePanel=make('details','dnd-map-life'),who=make('select'),role=make('select'),tag=make('input'),group=make('input'),diet=make('select'),home=make('select'),work=make('select'),lifeInfo=make('p','dnd-target-info');
+     lifeInfo.setAttribute('role','status');
+     who.setAttribute('aria-label','Criatura a configurar');role.setAttribute('aria-label','Rol de vida');tag.setAttribute('aria-label','Nombre o etiqueta de la criatura');
+     group.setAttribute('aria-label','Grupo de guardias');diet.setAttribute('aria-label','Dieta');home.setAttribute('aria-label','Casa o guarida');work.setAttribute('aria-label','Trabajo o puesto');
+     tag.placeholder='p. ej. ana_herrera';group.placeholder='p. ej. muralla_norte';tag.maxLength=group.maxLength=60;
+     for(const [v,t] of LIFE_ROLES)addOption(role,v,t);
+     for(const [v,t] of [['','Según especie'],['herbivore','Herbívora'],['carnivore','Carnívora']])addOption(diet,v,t);
+     const KIND_NAMES={home:'Casa',work:'Trabajo',food:'Comida',field:'Cultivo',bed:'Cama',den:'Guarida',post:'Puesto',patrol:'Patrulla',barracks:'Cuartel',water:'Agua'};
+     const places=()=>{try{return globalThis.FHDndLifeWorld?.places?.()||[];}catch{return [];}};
+     const placeName=p=>(KIND_NAMES[p.kind]||p.kind)+' · '+(p.label||p.owner||String(p.id).slice(-4));
+     const clean=v=>String(v||'').trim().replace(/\s+/g,'_').replace(/[^\w.:-]/g,'').slice(0,60);
+     function fill(select,kinds,value,empty){select.replaceChildren();addOption(select,'',empty);
+      for(const p of places().filter(p=>kinds.includes(p.kind)))addOption(select,p.id,placeName(p));
+      if(value&&![...select.options].some(o=>o.value===value))addOption(select,value,'(lugar no encontrado en este piso)');select.value=value||'';}
+     function refreshLife(){
+      const keep=who.value;who.replaceChildren();
+      const ids=mapIds().filter(id=>mapActor(id)?.hp>0);
+      if(!ids.length)addOption(who,'','No hay criaturas en el mapa');
+      for(const id of ids){const a=mapActor(id);addOption(who,id,(a.life?.tag?a.life.tag+' · ':'')+creatureLabel(a));}
+      who.value=ids.includes(keep)?keep:ids[0]||'';
+      const a=mapActor(who.value),L=globalThis.FHDndLife,life=a?.life||{};
+      for(const el of [role,tag,group,diet,home,work])el.disabled=!a;
+      if(!a){lifeInfo.textContent='';return;}
+      role.value=life.enabled===false?'none':life.role||'';tag.value=life.tag||'';group.value=life.group||'';diet.value=life.diet||'';
+      const r=life.enabled===false?null:L.roleFor(a);
+      fill(home,r==='beast'?['den','home']:r==='guard'?['barracks','home']:['home','bed'],life.home,'Automático (la más cercana libre)');
+      fill(work,r==='guard'?['post']:['work','field'],r==='guard'?life.post:life.work,r==='guard'?'Automático (ruta de patrulla del grupo)':'Automático (el trabajo más cercano)');
+      const show=(el,on)=>{el.parentElement.hidden=!on;el.parentElement.style.display=on?'':'none';};show(group,r==='guard');show(diet,r==='beast');show(work,r&&r!=='beast');show(home,!!r);
+      const snap=lifeSnapshot(who.value),own=L.belongings(a,places());
+      const roleName=Object.fromEntries(LIFE_ROLES)[r||'none']||r;
+      lifeInfo.textContent=(r?'Rol: '+roleName:'Sin vida propia: la mueve el DM.')+
+       (snap?' · Hambre '+snap.hunger+' · Energía '+snap.energy+' · '+snap.reason:'')+
+       (globalThis.FHDndEconomy&&state.economy?.wallet?.[who.value]?' · Monedero: '+globalThis.FHDndEconomy.format(state.economy.wallet[who.value]):'')+
+       (own.length?' · Reconoce: '+own.map(o=>(KIND_NAMES[o.kind]||o.kind)+(o.why==='group'?' (grupo)':o.why==='owner'?' (suyo)':'')).join(', '):r?' · Sin lugares propios: usará los libres más cercanos.':'');
+     }
+     const apply=patch=>{try{setLife(who.value,patch);}catch{lifeInfo.textContent='No se pudo guardar.';return;}refreshLife();};
+     who.onchange=refreshLife;
+     role.onchange=()=>apply({role:role.value});
+     tag.onchange=()=>apply({tag:clean(tag.value)});
+     group.onchange=()=>apply({group:clean(group.value)});
+     diet.onchange=()=>apply({diet:diet.value});
+     home.onchange=()=>apply({home:home.value});
+     work.onchange=()=>{const a=mapActor(who.value);apply(globalThis.FHDndLife.roleFor(a)==='guard'?{post:work.value}:{work:work.value});};
+     lifePanel.addEventListener('toggle',()=>{if(lifePanel.open)refreshLife();});
+     const lifeRefresh=control('Actualizar estado',refreshLife);
+     const lifePopulate=control('Poblar aldea (pobladores del mapa)',()=>{const r=populate();lifeInfo.textContent=r.placed?'Colocados '+r.placed+' pobladores en sus casas'+(r.skipped?' · '+r.skipped+' omitidos (ya estaban o sin sitio libre)':'')+'.':'No hay pobladores nuevos que colocar'+(r.skipped?' ('+r.skipped+' ya estaban o sin sitio)':'')+'.';refreshLife();});
+     lifePanel.append(make('summary','','Vida de la criatura · DM'),make('p','dnd-target-info','Fuera de combate cada criatura vive sola. Asígnale casa y trabajo, o déjalo en automático. Los lugares se marcan en el editor («Lugar para la IA»).'),
+      field('Criatura a configurar',who),field('Rol de vida',role),field('Nombre o etiqueta de la criatura',tag),field('Casa o guarida',home),field('Trabajo o puesto',work),
+      field('Grupo de guardias',group),field('Dieta',diet),lifeRefresh,lifePopulate,lifeInfo);
+     details.insertBefore(lifePanel,initiative);
+     const weatherPanel=make('details','dnd-map-weather'),weatherKind=make('select'),weatherPower=make('input');
+     for(const [v,l] of [['clear','Despejado'],['rain','Lluvia'],['storm','Tormenta'],['snow','Nieve'],['fog','Niebla'],['dust','Polvo en el aire'],['fireflies','Luciérnagas'],['embers','Ascuas']])weatherKind.append(Object.assign(doc.createElement('option'),{value:v,textContent:l}));
+     weatherPower.type='range';weatherPower.min='0';weatherPower.max='1';weatherPower.step='0.1';
+     const syncWeather=()=>{const w=state.weather||{kind:globalThis.FHVfxRuntime?.weather?.kind||'clear',intensity:globalThis.FHVfxRuntime?.weather?.intensity??.6};weatherKind.value=w.kind;weatherPower.value=String(w.intensity);};
+     const applyWeather=()=>setWeather(weatherKind.value,Number(weatherPower.value));
+     weatherKind.addEventListener('change',applyWeather);weatherPower.addEventListener('change',applyWeather);syncWeather();
+     weatherPanel.append(make('summary','','Clima y ambiente · DM'),field('Clima',weatherKind),field('Intensidad',weatherPower));
+     details.insertBefore(weatherPanel,initiative);
+
+    }
     const npcSpellPanel=make('details','dnd-map-spells'),npcSpells=make('select'),npcAffects=make('input'),npcMount=make('input');
     npcSpells.setAttribute('aria-label','Conjuro de la criatura del turno');npcAffects.type=npcMount.type='checkbox';
     npcAffects.setAttribute('aria-label','Resolver salvación de mi personaje contra este conjuro');
@@ -3667,6 +4035,7 @@
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
+   vfxSnapshot,setWeather,lifeTick,waterTick,waterDrift,lifeSnapshot,setLife,populate,refreshVisibility:()=>{if(!closed)refreshMap();},openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&
