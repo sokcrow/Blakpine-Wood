@@ -540,3 +540,13 @@ Un NPC es una criatura del bestiario D&D con datos de persona. Módulo `juego/ru
 - **Datos en la partida:** `actor.npc = {version:1, name, color?, greeting?, dmNote?, sourceItem}`. Con una rutina elegida, `actor.life = {role, tag}`; la etiqueta es el nombre en minúsculas y sirve como «Dueño» en «Lugar para la IA». Sin rutina, se queda donde aparece.
 - **Lo que se ve:** la ficha usa el color elegido (o el de la actitud) y muestra el nombre encima, solo cuando el personaje la percibe (§22). Los avisos de combate y del panel usan el nombre. El panel del DM muestra además la frase y la nota del DM.
 - **Pendiente:** «Hablar» con el NPC, tienda propia y cambio de actitud al atacarlo (fase 2); pantalla separada del DM y los jugadores, donde los jugadores no ven la nota ni el nombre hasta que el NPC se presenta (fase 3, depende de abrir la partida D&D en línea en LUMEN). `publicView()` ya excluye la nota del DM.
+
+## 26. La Vigía: director IA de las partidas D&D (fase 1, solo mide)
+
+«El Director» en estos documentos es la persona que dirige el proyecto; la IA se llama **Vigía** para no confundirlas. Módulo `juego/rules/dnd/fh-dnd-vigia.js` (`FHDndVigia`), exclusivo de DnD. Es complementaria del DM: ninguno manda sobre el otro.
+
+- **Qué hace hoy:** cada medio segundo mira la partida y mide la **tensión de 0 a 100**. Sube con criaturas hostiles cerca del personaje en el mismo piso (hasta 60 ft), con las que lo ven, con PG perdidos de golpe y con ruido cercano (puertas y cerraduras forzadas o con ganzúa, y ataques). Baja sola cuando no pasa nada. No mueve criaturas, no manda pistas y no guarda nada en la partida.
+- **Fases:** Calma (menos de 35), Acecho (35 o más) y Respiro: si la tensión se queda en 70 o más durante 90 s de exploración, la Vigía marca 60 s de respiro, como el director de Alien Isolation. En combate solo observa y no cuenta ese tiempo.
+- **Dónde se ve:** panel «Vigía · DM», dentro de «Criaturas del mapa · DM», plegado por defecto: barra de tensión, fase y motivo. Casilla «Vigía activa» para pausarla (`fh_dnd_vigia_v1 = '0'`). Hoy DM y jugador comparten pantalla; los jugadores no deben ver este panel.
+- **Afinar:** los números están en `FHDndVigia.CONFIG`.
+- **Siguiente (fases 2 a 5):** pistas vagas en exploración a través de `FHDndLife` (investigar, acechar, replegarse) y en combate a través de un campo `hint` en `FHDndGoap.decide()` (presionar, flanquear, replegarse); cada criatura decide si hace caso. Luego, controles del DM y la Vigía en línea solo en la pantalla del DM.

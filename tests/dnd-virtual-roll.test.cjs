@@ -68,11 +68,11 @@ test('navegador sin dado cargado no hace una tirada automática',()=>{
  assert.equal(session.rollSkill('perception',12),null);assert.equal(used,0);session.close();
 });
 test('motor ensamblado carga dado antes del motor y bloquea movimiento durante el diálogo',()=>{
- const {html}=require('./helpers/forest-engine.cjs')();const patched=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
- assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261220-iadm')<patched.indexOf('fh-dnd-engine.js?v=20261220-npc'));
- assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-target-feedback')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-target-feedback'));
- assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-target-feedback')<patched.indexOf('fh-dnd-roll-ui.js?v=20261220-iadm'));
- assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-target-feedback'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
+ const {BUILD}=require('../juego/core/fh-multimode-save-hook.js'); const {html}=require('./helpers/forest-engine.cjs')();const patched=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
+ assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v='+BUILD)<patched.indexOf('fh-dnd-engine.js?v='+BUILD));
+ assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v='+BUILD)<patched.indexOf('fh-dnd-dice-physics.js?v='+BUILD));
+ assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v='+BUILD)<patched.indexOf('fh-dnd-roll-ui.js?v='+BUILD));
+ assert.ok(patched.includes('fh-dnd-roll-ui.css?v='+BUILD));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
 });
 test('ataque automático aplica una vez sin diálogo; alcance sigue siendo obligatorio',()=>{
  const Engine=require('../juego/rules/dnd/fh-dnd-engine.js'),Combat=require('../juego/rules/dnd/fh-dnd-combat.js');let requests=0,used=0,writes=0,hits=0,reachable=true;

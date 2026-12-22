@@ -2254,6 +2254,45 @@
    if(closed||!id||id==='player'||!aiEnabled()||!aiControlled(id)||aiYield.has(id))return;
    aiTimer=setTimeout(()=>{try{aiTurn(id);}catch(e){console.warn('[DnD GOAP]',e);}},1500);
   }
+  // La Vigía (director IA de D&D, fase 1): mide la tensión y la muestra solo al DM. No mueve a nadie.
+  const VIGIA_KEY='fh_dnd_vigia_v1';
+  let vigia=null,vigiaUi=null,vigiaNoises=[],vigiaSeenSeq=0,vigiaSeenAction;
+  function vigiaEnabled(){try{return doc.defaultView?.localStorage?.getItem(VIGIA_KEY)!=='0';}catch{return true;}}
+  function setVigiaEnabled(on){try{doc.defaultView?.localStorage?.setItem(VIGIA_KEY,on?'1':'0');}catch{}vigiaPaint();}
+  function vigiaNoise(level,at=player()){
+   if((level!=='loud'&&level!=='faint')||!at||!Number.isFinite(at.x)||!Number.isFinite(at.z))return;
+   vigiaNoises.push({floor:at.floor,x:at.x,z:at.z,level});if(vigiaNoises.length>20)vigiaNoises.shift();
+  }
+  function vigiaWorld(){
+   const p=player(),players=[],hostiles=[];
+   if(p&&!p.inactive&&Number.isFinite(p.x)&&Number.isFinite(p.z))players.push({id:'player',floor:p.floor,x:p.x,z:p.z,hp:state.player.hp,maxHp:state.player.maxHp||state.player.hp});
+   const hidden=combat.invisible(state.player);
+   for(const id of mapIds()){
+    const a=mapActor(id);if(!a||a.hp<=0||a.mapParticipant?.relation!=='hostile')continue;
+    const at=a.mapParticipant.position;let sees=false;
+    if(players.length&&!hidden&&at.floor===p.floor)try{sees=teleportWorld.canSee(at,p)===true;}catch{}
+    hostiles.push({id,floor:at.floor,x:at.x,z:at.z,seesPlayer:sees});
+   }
+   // Los golpes de la partida también hacen ruido (ataques del personaje y de las criaturas).
+   for(const v of vfxLog)if(v.seq>vigiaSeenSeq){vigiaSeenSeq=v.seq;vigiaNoise('loud',v.actorId==='player'?p:mapActor(v.actorId)?.mapParticipant?.position);}
+   const ea=state.lastEncounterAction,eaId=ea?.id??null;
+   if(vigiaSeenAction!==undefined&&eaId!==null&&eaId!==vigiaSeenAction)vigiaNoise('loud',mapActor(ea.actorId)?.mapParticipant?.position);
+   vigiaSeenAction=eaId;
+   const noises=vigiaNoises;vigiaNoises=[];
+   return {players,hostiles,noises,combat:!!state.creatureTurns?.active};
+  }
+  function vigiaPaint(){
+   const V=globalThis.FHDndVigia;if(!vigiaUi||!V)return;
+   const on=vigiaEnabled(),v=V.view(vigia||V.create());
+   vigiaUi.meter.value=v.tension;vigiaUi.toggle.checked=on;
+   vigiaUi.text.textContent=on?v.text:'Vigía en pausa: no mide la tensión.';
+  }
+  function vigiaTick(nowMs=Date.now()){
+   const V=globalThis.FHDndVigia;if(closed||!V)return null;
+   if(!vigiaEnabled()){vigiaNoises=[];vigiaPaint();return null;}
+   vigia=V.observe(vigia||V.create(),vigiaWorld(),nowMs);vigiaPaint();
+   return V.view(vigia);
+  }
   // Vida en exploración: necesidades, horario y rutas (FHDndLife). Fuera de combate solamente.
   const lifeMemory=new Map(),lifeRoutes=new Map();let lifeLastMinute=null,lifeLastSave=0,lifeLastMs=0;const npcFloorsDone=new Set();
   function lifeActors(){
@@ -3451,6 +3490,7 @@
    const finish=result=>{
     if(settled||!result)return;settled=true;
     if(gate==='action'&&L.actionState(state)==='action')commitCreature(L.spendAction(state));
+    vigiaNoise(result.success===true?(method==='pick'||method==='key'?'none':'loud'):(method==='pick'?'faint':method==='key'?'none':'loud'));
     options.done?.(Object.freeze({ok:result.success===true,method,roll:result.roll,total:result.total,dc:dcValue}));
    };
    const r=requestTest(m.kind,m.id,dcValue,{ability:m.ability,knownDifficulty:false,onResult:finish});
@@ -3473,7 +3513,7 @@
     const finish=result=>{
      if(settled||!result)return;settled=true;
      if(gate==='action'&&D.actionState(state)==='action')commitCreature(D.spendAction(state));
-     const ok=result.success===true;
+     const ok=result.success===true;vigiaNoise(D.noise(method,ok));
      notice(ok?(method==='force'?D.TEXT.forced:D.TEXT.picked):(method==='force'?D.TEXT.failForce:D.TEXT.failPick),2800);
      done?.(Object.freeze({ok,method,noise:D.noise(method,ok),roll:result.roll,total:result.total,dc:need[method]}));
     };
@@ -3725,6 +3765,17 @@
     const aiNow=control('Jugar el turno de la criatura con IA',()=>{const r=aiTurn();result.textContent=r?'IA: '+r.reason:'Ahora no es el turno de una criatura con IA.';});
     const aiInfo=make('p','dnd-target-info','Con la IA activa, cada criatura hostil o aliada juega su turno sola: elige blanco, se acerca, ataca, esquiva o huye si está malherida. Las neutrales siguen en manos del DM.');
     details.insertBefore(field('Criaturas hostiles y aliadas con IA (GOAP)',aiToggle),initiative);details.insertBefore(aiNow,initiative);details.insertBefore(aiInfo,initiative);
+    if(globalThis.FHDndVigia){
+     const vigiaPanel=make('details','dnd-map-vigia'),meter=make('meter'),text=make('p','dnd-target-info'),toggle=make('input');
+     const V=globalThis.FHDndVigia.view();meter.min=0;meter.max=100;meter.low=V.low;meter.high=V.high;meter.optimum=0;
+     meter.setAttribute('aria-label','Tensión de la partida');text.setAttribute('role','status');
+     toggle.type='checkbox';toggle.onchange=()=>setVigiaEnabled(toggle.checked);
+     vigiaPanel.append(make('summary','','Vigía · DM'),
+      make('p','dnd-target-info','La Vigía ve todo lo que pasa y mide la tensión de 0 a 100: sube con criaturas hostiles cerca, si te ven, con heridas y con ruido. Por ahora solo mide; no mueve criaturas. Los jugadores no deben verla.'),
+      field('Tensión de la partida',meter),text,field('Vigía activa',toggle));
+     vigiaUi={meter,text,toggle};vigiaPaint();
+     details.insertBefore(vigiaPanel,initiative);
+    }
     if(globalThis.FHDndLife){
      const lifePanel=make('details','dnd-map-life'),who=make('select'),role=make('select'),tag=make('input'),group=make('input'),diet=make('select'),home=make('select'),work=make('select'),lifeInfo=make('p','dnd-target-info');
      lifeInfo.setAttribute('role','status');
@@ -4057,6 +4108,7 @@
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
    vfxSnapshot,setWeather,lifeTick,waterTick,waterDrift,lifeSnapshot,setLife,populate,refreshVisibility:()=>{if(!closed)refreshMap();},openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
+   vigiaTick,vigiaView:()=>closed||!globalThis.FHDndVigia?null:globalThis.FHDndVigia.view(vigia||globalThis.FHDndVigia.create()),vigiaEnabled,setVigiaEnabled,vigiaNoise,
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&
