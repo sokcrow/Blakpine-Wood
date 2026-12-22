@@ -800,3 +800,10 @@ Viven en `fh-dnd-cataclysm.js`, que amplía los muros y zonas de `fh-dnd-walls.j
 Ninguna criatura del SRD trae estos conjuros en su lista, así que la IA no los lanza sola; sí los entiende cuando los sufre: rodea el muro prismático, no huye flotando y espera o dispara desde la jaula. El botón de atacar dice por qué no llegas cuando el blanco está en el aire, en una grieta, tras la jaula o al otro lado de tu caparazón.
 
 De los conjuros de combate, siguen con el DM: Esfera resistente, Globo de invulnerabilidad, Telequinesis, Campo antimagia, Rociada prismática, Recipiente mágico y Geas.
+
+### Detalles de la mesa que acompañan a estos conjuros
+
+- Si estás derribado y te queda movimiento, te levantas solo al caminar o atacar con los botones; también hay un botón «Levantarte».
+- Tu héroe se ve tendido cuando está derribado o a 0 PG.
+- Al empezar tu turno, o al volver a una pelea guardada, ya hay un enemigo elegido, el más cercano.
+- Los botones de arma del panel del enemigo también caminan hasta él si está lejos.
