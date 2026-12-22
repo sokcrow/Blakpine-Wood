@@ -202,10 +202,10 @@
       for (const s of list) { const p = s.plan; if (p?.who === id) { const g = p.targetId ? at(p.targetId) : target(s, p); return g ? {x: g.x, z: g.z, floor: g.floor} : {stay: true}; } if (p?.targetId === id && far(at(p.who), at(id)) < 9) return {stay: true, face: p.who}; }
       return gather(list[0], id);
     }
-    // Entre charla y charla, la gente vuelve hacia la plaza: ahí se entera uno de las cosas.
+    // En su rato libre, la gente va hacia la plaza: ahí se entera uno de las cosas. `soft`: no interrumpe trabajo, comida ni sueño.
     function gather(s, id) {
-      if (!s.hub || env.asleep(id)) return null; const q = at(id), d = far(q, s.hub); if (d < 6 || d === Infinity) return null;
-      const a = [...id].reduce((n, c) => n * 31 + c.charCodeAt(0) >>> 0, 7) % 628 / 100, r = 2.6 + (a * 10 % 2); return {floor: s.hub.floor, x: s.hub.x + Math.cos(a) * r, z: s.hub.z + Math.sin(a) * r};
+      if (!s.hub || env.asleep(id)) return null; const q = at(id), d = far(q, s.hub); if (d === Infinity) return null; if (d < 6) return {stay: true, soft: true};
+      const a = [...id].reduce((n, c) => n * 31 + c.charCodeAt(0) >>> 0, 7) % 628 / 100, r = 2.6 + (a * 10 % 2); return {soft: true, floor: s.hub.floor, x: s.hub.x + Math.cos(a) * r, z: s.hub.z + Math.sin(a) * r};
     }
 
     /* ---------- el jugador ---------- */

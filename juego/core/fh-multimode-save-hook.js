@@ -8,7 +8,7 @@
   'use strict';
   // Una sola versión para todos los scripts del motor D&D. Cambiarla en cada entrega
   // que toque alguno: así el teléfono nunca mezcla módulos viejos con nuevos.
-  const BUILD = '20261222-lumen60';
+  const BUILD = '20261222-lumen61';
   // Se ejecuta en el onerror de un <script>: pide el archivo otra vez, sin adelantar a los que siguen.
   function retryScript(tag) {
     for (var i = 0; i < 3; i++) {
@@ -119,7 +119,7 @@ return restored;
         " teleportWorld:{\n"+
         "  handDoors(p){if(!p||p.floor!==currentFloor)return [];return doorList[currentFloor].filter(d=>d.family==='single'&&!d.locked&&!(d.stairBlockFlag&&GameState.flags[d.stairBlockFlag])&&ForestShared.distanceToSegment(p.x,p.z,d.block)<=1.524+1e-8&&ForestShared.pointInSight(d.cx,d.cz,p,sightWalls[currentFloor],2)).map(d=>({id:d.id,label:'Puerta '+d.id,open:d.open}));},\n"+
         "  handDoor(p,id){if(!this.handDoors(p).some(d=>d.id===id))return false;const d=doorList[currentFloor].find(d=>d.id===id);d.open=d.open!==true;d.target=doorTarget(d);visibilityDirty=true;roomLightsDirty=true;rememberDoor(d);return true;},\n"+
-        "  canSee(a,b){if(a.floor!==b.floor||a.floor!==currentFloor)return false;const at=eyeLocation(),params=sightParameters(),opaque=sightWalls[currentFloor].slice();for(const d of doorList[currentFloor])if(!d.transparent&&!d.passable)opaque.push(d.block);for(const e of elevatorPortals[currentFloor]){const c=e.shaftId?elevatorSystem.get(e.shaftId)?.cabin:null;if(c?.floor!==currentFloor||c?.phase!=='open')opaque.push(e.block);}params.sources=lighting.sourcesNear(roomLampEntries,currentFloor,at.x,at.z,LOOK_RADIUS,7.2,4);return litPointVisible(b.x,b.z,at,opaque,params);},\n"+
+        "  canSee(a,b){if(a.floor!==b.floor||a.floor!==currentFloor)return false;const at=eyeLocation(),now=performance.now();let s=this.fhSight;if(!s||visibilityDirty||s.f!==currentFloor||now-s.t>150||now<s.t||Math.abs(at.x-s.at.x)>.02||Math.abs(at.z-s.at.z)>.02){const params=sightParameters(),opaque=fhForestSight(currentFloor,sightWalls[currentFloor].slice());for(const d of doorList[currentFloor])if(!d.transparent&&!d.passable)opaque.push(d.block);for(const e of elevatorPortals[currentFloor]){const c=e.shaftId?elevatorSystem.get(e.shaftId)?.cabin:null;if(c?.floor!==currentFloor||c?.phase!=='open')opaque.push(e.block);}params.sources=lighting.sourcesNear(roomLampEntries,currentFloor,at.x,at.z,LOOK_RADIUS,7.2,4);s=this.fhSight={t:now,f:currentFloor,at:{x:at.x,z:at.z},params,opaque};}const q=Math.hypot(b.x-at.x,b.z-at.z)<.5?a:b;return litPointVisible(q.x,q.z,s.at,s.opaque,s.params);},\n"+
         "  canOccupy(p){return !playerPose.occupied&&p.floor===currentFloor&&canWalk(p.x,p.z)&&!fhDndTargetPort.list().some(t=>t.floor===p.floor&&Math.hypot(t.x-p.x,t.z-p.z)<PLAYER_RADIUS+.35);},\n"+
         "  pick(x,y){const r=renderer.domElement.getBoundingClientRect();if(!r.width||!r.height||x<r.left||x>r.right||y<r.top||y>r.bottom)return null;const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((x-r.left)/r.width*2-1,1-(y-r.top)/r.height*2),cam);const p=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-floorElev[currentFloor]),new THREE.Vector3());return p?{floor:currentFloor,x:p.x,z:p.z}:null;},\n"+
         "  project(p){return p?.floor===currentFloor?window.FHMoodFearUI?.project(THREE,cam,renderer,new THREE.Vector3(p.x,floorElev[currentFloor]+.05,p.z)):null;},\n"+

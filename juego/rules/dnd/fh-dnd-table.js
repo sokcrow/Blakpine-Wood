@@ -8,7 +8,7 @@
   else root.FHDndTable = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
-  const NOTICE_FT = 60, GROUP_FT = 30, AUTO_KEY = 'lumen_dnd_auto_combat_v1', LEVEL_KEY = 'lumen_dnd_auto_level_v1';
+  const NOTICE_FT = 60, GROUP_FT = 30, NAME_FT = 30, AUTO_KEY = 'lumen_dnd_auto_combat_v1', LEVEL_KEY = 'lumen_dnd_auto_level_v1';
   const CONDITIONS = {blinded: 'Cegado', charmed: 'Hechizado', deafened: 'Ensordecido', frightened: 'Asustado', grappled: 'Agarrado', incapacitated: 'Incapacitado', invisible: 'Invisible', paralyzed: 'Paralizado', petrified: 'Petrificado', poisoned: 'Envenenado', prone: 'Derribado', restrained: 'Apresado', stunned: 'Aturdido', unconscious: 'Inconsciente'};
   const ABILITY = {str: 'Fuerza', dex: 'Destreza', con: 'Constitución', int: 'Inteligencia', wis: 'Sabiduría', cha: 'Carisma'};
   const woundText = (hp, max) => { const r = hp / Math.max(1, max); return hp <= 0 ? 'Caído' : r >= 1 ? 'Ileso' : r > .5 ? 'Herido' : r > .25 ? 'Malherido' : 'A punto de caer'; };
@@ -51,7 +51,9 @@
     const position = id => id === 'player' ? E.player() : E.mapActor(id)?.mapParticipant?.position;
     const distance = id => { const a = E.player(), b = position(id); return a && b ? (d => E.walls?.any() ? E.walls.stretch(d, 'player', id) : d)(participants.distance(a, b)) : Infinity; };
     const relation = id => id === 'player' ? 'player' : E.mapActor(id)?.mapParticipant?.relation;
-    const label = id => id === 'player' ? me().name || 'Tú' : E.label(E.mapActor(id));
+    // label: lo que lee el jugador (nombre solo si se lo dijeron). real: para el panel del DM. someone: para empezar una frase.
+    const label = id => id === 'player' ? me().name || 'Tú' : E.label(E.mapActor(id)), real = id => id === 'player' ? me().name || 'Tú' : (E.trueLabel || E.label)(E.mapActor(id));
+    const Npc = root.FHDndNpc, beasts = () => root.FH_DND_BESTIARY_TEXT?.names, someone = id => id === 'player' ? me().name || 'Tú' : Npc?.someone?.(E.mapActor(id), beasts()) || label(id), stranger = id => Npc?.met ? !Npc.met(E.mapActor(id)) : false;
     const clear = (a, b) => { try { return E.practiceMap?.canSee?.(a, b) === true; } catch { return false; } };
     function visible() {
       return E.mapIds().filter(id => { const a = E.mapActor(id); return a?.hp > 0 && !a.held?.ghost && (E.perceives(a) || turns()?.order?.includes(id) && distance(id) <= 10); })
@@ -177,7 +179,7 @@
       // Quien era de otro plano y cumplió su destierro ya no vuelve: cuenta como vencido.
       for (const id of E.control?.departed() || []) { if (id === turnId()) continue; const name = label(id); if (t) { escaped.push(worthOf(id)); sent++; } E.commitCreature(bestiary.remove(state, id)); engagedIds.delete(id); if (picked === id) picked = null; say(name + ' queda en su propio plano y no vuelve.', 3200); return; }
       if (!t) {
-        if (me().hp > 0 && autoOn() && !dialog && !root.FHPlayerMenu?.isOpen?.() && !root.FHLiveText?.isDialogOpen?.()) { const group = look(); if (group.alert.length) startFight(group.order, {text: label(group.alert[0]) + ' te vio.'}); }
+        if (me().hp > 0 && autoOn() && !dialog && !root.FHPlayerMenu?.isOpen?.() && !root.FHLiveText?.isDialogOpen?.()) { const group = look(); if (group.alert.length) startFight(group.order, {text: someone(group.alert[0]) + ' te vio.'}); }
         return;
       }
       if (!escaped.length && !t.order.some(id => E.mapActor(id))) return;
@@ -373,7 +375,7 @@
           const node = button('tb-tag-float', '', () => tapCreature(v.id)); tag = {node, name: el('b'), bar: el('span', 'tb-tag-hp'), fill: el('i'), arrow: el('em', '', '➤'), far: el('small')};
           tag.bar.append(tag.fill); node.append(tag.arrow, tag.name, tag.bar, tag.far); floats.append(node); tags.set(v.id, tag);
         }
-        const at = a.mapParticipant.position, head = E.participantMap?.readHead?.(v.id), foe = v.relation === 'hostile', inside = head && head.x > 20 && head.x < W - 20 && head.y > 20 && head.y < H - 40;
+        const at = a.mapParticipant.position, head = E.participantMap?.readHead?.(v.id), foe = v.relation === 'hostile', near = foe || turns() || picked === v.id || v.distance <= NAME_FT, inside = near && head && head.x > 20 && head.x < W - 20 && head.y > 20 && head.y < H - 40;
         tag.node.className = 'tb-tag-float rel-' + v.relation + (picked === v.id ? ' picked' : '') + (turnId() === v.id ? ' now' : '') + (inside ? '' : ' out');
         tag.name.textContent = v.label; tag.fill.style.width = Math.max(4, Math.round(a.hp / a.maxHp * 4) * 25) + '%'; tag.bar.hidden = !foe && a.hp >= a.maxHp || !inside;
         if (inside) { tag.node.hidden = false; tag.node.style.transform = 'translate(' + Math.round(head.x) + 'px,' + Math.round(head.y) + 'px) translate(-50%,-100%)'; continue; }
@@ -389,7 +391,7 @@
       if (spot) { go.textContent = goal.far ? 'Ir hasta donde alcance' : 'Ir aquí · ' + Math.round(goal.found.feet) + ' pies'; go.style.transform = 'translate(' + Math.round(spot.x) + 'px,' + Math.round(spot.y) + 'px) translate(-50%,-100%)'; }
     }
     const rollFor = (skill, dc, then) => { if (E.requestTest('skill', skill, dc, {knownDifficulty: false, onResult: r => { if (r) win.setTimeout(() => { if (!closed) act(() => then(r)); }, 900); }}) === null) throw Error('Ahora no se pueden tirar dados.'); };
-    const tale = root.FHDndStoryUi?.mount({root, doc, win, E, stage: E.story, el, button: (cls, text, run) => button(cls, text, run), pic, sheetOf, closeDialog, say, banner: text => banner(text), label, goNear, chips: (...a) => chips(...a), gainXp, me, roll: rollFor, layer: floats, dialog: () => dialog, closed: () => closed, record: (text, spoken, extra) => record(text, spoken, extra), social: {note: (...a) => tongueNote(...a), offer: (...a) => offerMagic(...a)},
+    const tale = root.FHDndStoryUi?.mount({root, doc, win, E, stage: E.story, el, button: (cls, text, run) => button(cls, text, run), pic, sheetOf, closeDialog, say, banner: text => banner(text), label, someone, stranger, goNear, chips: (...a) => chips(...a), gainXp, me, roll: rollFor, layer: floats, dialog: () => dialog, closed: () => closed, record: (text, spoken, extra) => record(text, spoken, extra), social: {note: (...a) => tongueNote(...a), offer: (...a) => offerMagic(...a), ask: (...a) => askName(...a)},
       goTo(p, ft, then) { const at = E.player(), far = () => participants.distance(E.player(), p); if (!at || far() <= ft) return then(); const found = plan(p); if (!found) throw Error('No hay camino hasta ahí.'); walkTo(found, {done: () => far() <= ft, then}); }}) || null;
     box.append(floats, go, hero, order, quick, journal, dock, big); doc.body.append(box); doc.body.classList.add('fh-table-on');
     let bannerTimer = 0;
@@ -557,9 +559,9 @@
     }
     const hexTags = id => (E.control?.effects(id) || []).map(([, e]) => ({daze: '💫 Confusión', slow: '🐌 Lentitud', curse: '☠ Maldición', exile: '🌀 En otro plano', lure: '🎵 Oye la canción', urge: e.mode === 'go' ? '🕊 Se va' : '🕊 Bajó las armas', march: '🧭 Compulsión', crown: '👑 Corona de locura', dance: '🕺 Baila', gaze: {sleep: '💤 Dormido por tu mirada', panic: '😱 Pánico', sick: '🤢 Enfermo'}[e.mode], friend: '💗 Encanto de ' + e.by, thrall: '🧠 ' + (e.owner === 'player' ? 'Te obedece' : 'Obedece a ' + e.by)}[e.kind]));
     // El DM pone o quita estos efectos sin tiradas.
-    function hexButton(id) { const on = E.control?.effects(id).length, b = button('tb-mini', on ? '🧠↩' : '🧠', () => { if (on) { E.control.clear(id); say(label(id) + ' queda libre de conjuros.', 2400); openDm('Escena'); } else dmHex(id); }); b.setAttribute('aria-label', on ? 'Quitar efectos mentales' : 'Dominar, confundir o desterrar'); return b; }
+    function hexButton(id) { const on = E.control?.effects(id).length, b = button('tb-mini', on ? '🧠↩' : '🧠', () => { if (on) { E.control.clear(id); say(real(id) + ' queda libre de conjuros.', 2400); openDm('Escena'); } else dmHex(id); }); b.setAttribute('aria-label', on ? 'Quitar efectos mentales' : 'Dominar, confundir o desterrar'); return b; }
     function dmHex(id) {
-      const body = sheetOf('form', '¿Qué le pasa a ' + label(id) + '?'); dialog.classList.add('tb-dm-shade'); const rows = [['dominate-monster', 'Cambia de bando'], ['confusion', 'Actúa al azar'], ['banishment', 'Desaparece'], ['slow', 'Va más lento'], ['bestow-curse', 'Puede perder su acción'], ['suggestion', 'Baja las armas', 'rest'], ['irresistible-dance', 'Baila sin parar']];
+      const body = sheetOf('form', '¿Qué le pasa a ' + real(id) + '?'); dialog.classList.add('tb-dm-shade'); const rows = [['dominate-monster', 'Cambia de bando'], ['confusion', 'Actúa al azar'], ['banishment', 'Desaparece'], ['slow', 'Va más lento'], ['bestow-curse', 'Puede perder su acción'], ['suggestion', 'Baja las armas', 'rest'], ['irresistible-dance', 'Baila sin parar']];
       body.append(el('p', 'tb-note', 'Sin tirada. Dura 1 minuto o hasta que lo quites.')); const grid = el('div', 'tb-grid'); for (const [k, text, how] of rows) { const b = button('tb-item', '', () => { const r = E.control.cast({by: 'dm', rule: {...Control.SPELLS[k], key: k, minutes: 1}, targets: [id], dc: 15, mode: how || (k === 'bestow-curse' ? 'lost-action' : null), sure: true}); say(r.text[0].toUpperCase() + r.text.slice(1) + '.', 3200); openDm('Escena'); }); b.append(el('strong', '', root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), el('small', '', text)); grid.append(b); } body.append(grid);
     }
     /* ---------- transformaciones ---------- */
@@ -593,7 +595,7 @@
       E.transform(id, {form, kind: Forms.SPELLS[s.id], owner: 'player', actionId: c?.actionId || null, expires: E.readMinute() + 60, concentrating: !!c}); become(id, form, who);
     }
     // El DM transforma a quien quiera, sin tiradas, y lo devuelve a su forma.
-    function dmShape(id) { const body = sheetOf('form', 'Transformar a ' + label(id)); dialog.classList.add('tb-dm-shade'); body.append(el('p', 'tb-note', 'Sin tiradas ni concentración: dura hasta que lo deshagas o llegue a 0 PG.'), formGrid(Forms.options('dm', {cr: 30}), r => { const who = label(id); E.transform(id, {form: r.id, kind: 'dm', owner: id}); become(id, r.id, who); openDm('Escena'); })); }
+    function dmShape(id) { const body = sheetOf('form', 'Transformar a ' + real(id)); dialog.classList.add('tb-dm-shade'); body.append(el('p', 'tb-note', 'Sin tiradas ni concentración: dura hasta que lo deshagas o llegue a 0 PG.'), formGrid(Forms.options('dm', {cr: 30}), r => { const who = label(id); E.transform(id, {form: r.id, kind: 'dm', owner: id}); become(id, r.id, who); openDm('Escena'); })); }
     // Donde tocas va el conjuro; la ráfaga sale de ti, así que solo gira.
     const aimAt = q => { if (Walls.SPELLS[placing.s.id].beam) { const p = E.player(); placing.at = {...p}; placing.angle = Math.atan2(q.z - p.z, q.x - p.x); } else placing.at = q; };
     /* ---------- muros mágicos: se ven sobre el mapa antes de gastar nada ---------- */
@@ -710,12 +712,19 @@
       if (buffs?.supports(s.id)) { afterCast(s.id, ids, level); return again(); }
       const took = s.id === 'charm-person' ? charmed(id) : !rule.save || !combat.savingThrow(E.mapActor(id), rule.save, me().spellcasting?.dc || 10, {random: E.random, magical: true, stakes: {spellId: s.id}}).success; done(s.id, took);
     }
-    function openTalk(id) {
+    // La primera vez solo se ve a «Guardia» o «Aldeana»: el nombre se pregunta, y hace falta un idioma en común.
+    function askName(id, again) {
+      if (!stranger(id) || !(E.mapActor(id)?.hp > 0)) return null; const b = button('tb-item with-pic', '', () => {
+        const a = E.mapActor(id), l = linkTo(id), said = Npc.introduce(a); if (Tongues && (!l.hear || !l.speak)) { say('No se entienden: no logras saber cómo se llama.', 3600); return; }
+        E.meet(id); talking = id; talkAt = Date.now(); again(said);
+      }); b.append(el('span', 'tb-glyph', '👋'), el('strong', '', '¿Cómo te llamas?'), el('small', '', 'Todavía no sabes su nombre')); return b;
+    }
+    function openTalk(id, said = '') {
       talking = id; talkAt = Date.now();
-      if (tale?.talk(id)) return;
-      const a = E.mapActor(id), npc = root.FHDndNpc?.publicView?.(a), l = linkTo(id), body = sheetOf('talk', label(id)), first = el('p', 'tb-speech');
+      if (tale?.talk(id, null, said)) return;
+      const a = E.mapActor(id), seen = root.FHDndNpc?.publicView?.(a), npc = said && seen ? {...seen, greeting: said} : seen, l = linkTo(id), body = sheetOf('talk', label(id)), first = el('p', 'tb-speech');
       if (npc?.greeting) { const h = Tongues?.hear(me(), a, npc.greeting) || {text: npc.greeting}; first.append(h.tongue ? Tongues.draw(doc, h.text, h.tongue) : '«' + h.text + '»'); } else first.textContent = relation(id) === 'hostile' ? 'Te mira con mala cara.' : 'Te mira y espera a que hables.';
-      const pic = root.FHDndActors?.portrait(doc, id); if (pic) first.prepend(pic); body.append(first); tongueNote(body, id); const grid = el('div', 'tb-grid'), dc = 12 - (charmed(id) ? 5 : 0);
+      const pic = root.FHDndActors?.portrait(doc, id); if (pic) first.prepend(pic); body.append(first); tongueNote(body, id); const grid = el('div', 'tb-grid'), dc = 12 - (charmed(id) ? 5 : 0), ask = askName(id, words => openTalk(id, words)); if (ask) grid.append(ask);
       const verbs = l.speak || !Tongues ? [['persuasion', 'Persuadir', 'Pedir algo de buena manera'], ['deception', 'Engañar', 'Contar una mentira'], ['intimidation', 'Intimidar', 'Amenazar'], ['insight', 'Leer intenciones', '¿Dice la verdad?'], ['performance', 'Actuar', 'Contar una historia o cantar']] : [['performance', 'Hablar con señas', 'Entender lo básico sin palabras'], ['insight', 'Leer intenciones', 'Su cara también dice cosas'], ['intimidation', 'Intimidar', 'Un gesto basta']];
       for (const [skill, title, help] of verbs) {
         const b = button('tb-item', '', () => { closeDialog(); if (swayed.delete(id) && skill !== 'insight') { say(label(id) + ' hace lo que le pides sin discutir.', 3600); return; } if (title === 'Hablar con señas') return rollFor(skill, dc, r => { const words = r.success && npc?.greeting ? Tongues.gist(npc.greeting) : []; say(!r.success ? 'Mueves las manos, pero no se entienden.' : words.length ? 'Por señas entiendes algunas palabras: ' + words.join(', ') + '.' : 'Por señas se entienden en lo básico.', 7000); }); E.requestTest('skill', skill, dc, {knownDifficulty: false}); }); b.classList.add('with-pic'); b.append(pic(skill, '💬'), el('strong', '', title), el('small', '', help)); grid.append(b);
@@ -729,9 +738,9 @@
     // El DM decide qué habla cada quien, también a media partida.
     function tongueDesk() {
       if (!Tongues) return null; const people = E.mapIds().filter(id => E.mapActor(id)?.hp > 0 && (Tongues.speaks(E.mapActor(id)).length || E.mapActor(id).creatureType === 'humanoid')); if (!people.length) return null;
-      const box = el('div', 'tb-field'), pickOne = el('select'), holder = el('div'); pickOne.setAttribute('aria-label', 'Persona'); for (const id of people) { const o = el('option', '', label(id)); o.value = id; pickOne.append(o); } if (people.includes(picked)) pickOne.value = picked;
+      const box = el('div', 'tb-field'), pickOne = el('select'), holder = el('div'); pickOne.setAttribute('aria-label', 'Persona'); for (const id of people) { const o = el('option', '', real(id)); o.value = id; pickOne.append(o); } if (people.includes(picked)) pickOne.value = picked;
       const paint = () => { const id = pickOne.value, list = Tongues.speaks(E.mapActor(id)); holder.replaceChildren(chips(['common', ...Tongues.CHOICES].map(k => ({id: k, label: Tongues.name(k)})), list, r => {
-        const next = list.includes(r.id) ? list.filter(k => k !== r.id) : [...list, r.id]; if (!next.length) throw Error('Tiene que hablar al menos un idioma.'); const n = JSON.parse(JSON.stringify(state)), a = n.actors[id]; a.npc = {version: 1, name: label(id), sourceItem: id, ...(a.npc || {}), languages: next}; n.revision++; E.commitCreature(n); paint();
+        const next = list.includes(r.id) ? list.filter(k => k !== r.id) : [...list, r.id]; if (!next.length) throw Error('Tiene que hablar al menos un idioma.'); const n = JSON.parse(JSON.stringify(state)), a = n.actors[id]; a.npc = {version: 1, name: real(id), sourceItem: id, ...(a.npc || {}), languages: next}; n.revision++; E.commitCreature(n); paint();
       })); }; pickOne.addEventListener('change', paint); paint(); box.append(el('h3', '', 'Idiomas de cada quien'), pickOne, holder, el('small', '', 'Si tu personaje no lo habla, verá runas.')); return box;
     }
 
@@ -756,11 +765,11 @@
       const rows = E.mapIds().map(id => ({id, a: E.mapActor(id)})).sort((x, y) => (y.a.hp > 0) - (x.a.hp > 0) || distance(x.id) - distance(y.id));
       body.append(el('h3', '', 'En el mapa (' + rows.length + ')')); if (!rows.length) body.append(el('p', 'tb-note', 'No hay criaturas. Añádelas en «Criaturas».'));
       for (const {id, a} of rows) {
-        const line = el('div', 'tb-line'), info = el('span', 'tb-line-text'); info.append(el('strong', '', label(id)), el('small', '', a.hp + '/' + a.maxHp + ' PG · CA ' + combat.armorClass(a) + ' · ' + (Number.isFinite(distance(id)) ? feet(distance(id)) : 'otro piso') + (a.conditions?.length ? ' · ' + conditionsOf(a).join(', ') : '')));
+        const line = el('div', 'tb-line'), info = el('span', 'tb-line-text'); info.append(el('strong', '', real(id)), el('small', '', a.hp + '/' + a.maxHp + ' PG · CA ' + combat.armorClass(a) + ' · ' + (Number.isFinite(distance(id)) ? feet(distance(id)) : 'otro piso') + (a.conditions?.length ? ' · ' + conditionsOf(a).join(', ') : '')));
         const change = amount => { const n = JSON.parse(JSON.stringify(state)), t = n.actors[id]; t.hp = Math.max(0, Math.min(t.maxHp, t.hp + amount)); n.revision++; E.commitCreature(n); openDm('Escena'); };
         const side = el('select'); side.setAttribute('aria-label', 'Relación'); for (const [v, t] of Object.entries(participants.relations)) { const o = el('option', '', t); o.value = v; side.append(o); } side.value = a.mapParticipant.relation;
         side.addEventListener('change', () => act(() => { const n = JSON.parse(JSON.stringify(state)); n.actors[id].mapParticipant.relation = side.value; n.revision++; E.commitCreature(n); }));
-        const minus = button('tb-mini', '−5', () => change(-5)), plus = button('tb-mini', '+5', () => change(5)), gone = button('tb-mini', '✕', () => { if (turns()?.order.includes(id)) throw Error('Termina el combate para quitarla.'); if (!win.confirm('¿Quitar a ' + label(id) + ' del mapa?')) return; E.commitCreature(bestiary.remove(state, id)); openDm('Escena'); });
+        const minus = button('tb-mini', '−5', () => change(-5)), plus = button('tb-mini', '+5', () => change(5)), gone = button('tb-mini', '✕', () => { if (turns()?.order.includes(id)) throw Error('Termina el combate para quitarla.'); if (!win.confirm('¿Quitar a ' + real(id) + ' del mapa?')) return; E.commitCreature(bestiary.remove(state, id)); openDm('Escena'); });
         if (Forms) line.classList.add('has-form');
         minus.setAttribute('aria-label', 'Quitar 5 PG'); plus.setAttribute('aria-label', 'Dar 5 PG'); gone.setAttribute('aria-label', 'Quitar del mapa'); line.append(info, side, minus, plus, ...(ghostButton(id)), ...(Forms && a.hp > 0 ? [shapeButton(id)] : []), ...(E.control && a.hp > 0 && !a.possessed && !a.held?.ghost || a.held?.exile ? [hexButton(id)] : []), gone); body.append(line);
         const L = a.hp > 0 ? legend(id) : null; if (L) body.append(legendDesk(id, L));
@@ -780,8 +789,8 @@
       const b = button('tb-mini', out ? '👻↩' : '👻', () => { if (out) { say(E.possess.release(a.possessed ? id : a.held.by, 'dm'), 2600); openDm('Escena'); } else dmPossess(id); }); b.setAttribute('aria-label', out ? 'Sacar al fantasma' : 'Poseer a alguien'); return [b];
     }
     function dmPossess(id) {
-      const body = sheetOf('form', label(id) + ': ¿en quién entra?'), list = ['player', ...visible().map(v => v.id)].filter(k => k !== id && !E.possess.refuses(k, id)); dialog.classList.add('tb-dm-shade');
-      body.append(el('p', 'tb-note', 'Sin tirada. Controla ese cuerpo hasta que caiga, lo expulsen o lo saques tú.'), list.length ? chips(list.map(k => ({id: k, label: k === 'player' ? 'El personaje' : label(k)})), '', r => { const who = label(id); say(who + ': ' + E.possess.attempt(id, r.id, {free: true}), 3400); openDm('Escena'); }) : el('p', 'tb-note', 'No hay a la vista ningún humanoide que pueda poseer.'));
+      const body = sheetOf('form', real(id) + ': ¿en quién entra?'), list = ['player', ...visible().map(v => v.id)].filter(k => k !== id && !E.possess.refuses(k, id)); dialog.classList.add('tb-dm-shade');
+      body.append(el('p', 'tb-note', 'Sin tirada. Controla ese cuerpo hasta que caiga, lo expulsen o lo saques tú.'), list.length ? chips(list.map(k => ({id: k, label: k === 'player' ? 'El personaje' : real(k)})), '', r => { const who = label(id); say(who + ': ' + E.possess.attempt(id, r.id, {free: true}), 3400); openDm('Escena'); }) : el('p', 'tb-note', 'No hay a la vista ningún humanoide que pueda poseer.'));
     }
     function shapeButton(id) { const on = Forms.now(id === 'player' ? me() : E.mapActor(id)), b = button('tb-mini', on ? '↩' : '🐾', () => { if (on) { E.unform(id); openDm('Escena'); } else dmShape(id); }); b.setAttribute('aria-label', on ? 'Volver a su forma' : 'Transformar'); return b; }
     // Lo legendario de un jefe: puntos, resistencia y cada opción a mano, para cuando el DM quiera decidir él.
@@ -902,7 +911,7 @@
       if (picked && !E.mapActor(picked)) picked = null;
       const v = visible(), use = doc.getElementById('use')?.textContent || '';
       let left = 0; try { left = turns() ? Math.floor(E.motion.budget(state).left) : 0; } catch {}
-      const next = [state.revision, root.FHDndActorsRuntime?.looks() || 0, picked, turnId(), use, left, v.map(x => x.id + Math.round(x.distance / 5)).join()].join('|'); if (!force && (next === key || pressing && Date.now() - pressing < 1500)) return; key = next;
+      const close = x => x.relation === 'hostile' || turns() || x.id === picked ? Math.round(x.distance / 5) : x.distance <= 10 ? 1 : 9, next = [state.revision, root.FHDndActorsRuntime?.looks() || 0, picked, turnId(), use, left, v.map(x => x.id + ':' + close(x)).join()].join('|'); if (!force && (next === key || pressing && Date.now() - pressing < 1500)) return; key = next;
       const now = turnId(); if (now !== mode) { if (now === 'player' && mode !== 'player' && me().hp > 0) banner('Tu turno'); mode = now; }
       const star = E.legend?.last(); if (star && star.seq !== starSeen) { starSeen = star.seq; if (Date.now() - star.at < 2000) banner('★ ' + star.label); }
       shown = v; book.hidden = !tale?.active(); book.classList.toggle('new', !!tale?.unread()); paintHero(); paintOrder(); paintTarget(); paintStatus(); paintBar();

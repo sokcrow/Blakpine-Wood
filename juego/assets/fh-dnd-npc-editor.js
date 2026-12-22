@@ -57,6 +57,10 @@
     name.onchange = () => save({name: name.value});
     row('Nombre', name);
 
+    const trade = el('input'); trade.maxLength = 30; trade.value = (npc && npc.trade) || ''; trade.placeholder = N && npc ? N.describe({bestiaryId: npc.bestiaryId, npc}, names()).text : 'p. ej. Tabernera';
+    trade.onchange = () => save({trade: trade.value});
+    row('Cómo lo ven antes de saber su nombre', trade);
+
     const rel = el('select');
     for (const [v, t] of RELATIONS) { const o = el('option', t); o.value = v; o.selected = ((npc && npc.relation) || 'neutral') === v; rel.append(o); }
     rel.onchange = () => save({relation: rel.value});

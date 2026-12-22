@@ -152,7 +152,9 @@
   const mapActor=id=>participants?.participant(state,id),M5=a=>globalThis.FHDndContent2014?.monsters?.[a.bestiaryId];
   const creatureFor=id=>id===practiceId?practiceActor():mapActor(id);
   const mapIds=()=>participants?.ids(state)||[];
-  const creatureLabel=p=>(globalThis.FHDndNpc?.label(p,globalThis.FH_DND_BESTIARY_TEXT?.names)||globalThis.FH_DND_BESTIARY_TEXT?.names?.[p.bestiaryId]||p.bestiaryId)+(p.possessed?' (posesión)':Object.values(p.warlockEffects||{}).some(e=>e.kind==='thrall')?' (bajo control)':'');
+  // Lo que lee el jugador: el nombre solo si ya se lo dijeron; si no, lo que su personaje ve («Guardia», «Aldeana»).
+  // `real` es el nombre de verdad, para el DM y para la historia (los vecinos sí se conocen entre ellos).
+  const creatureLabel=(p,real=false)=>(globalThis.FHDndNpc?.[real===true?'label':'seenAs'](p,globalThis.FH_DND_BESTIARY_TEXT?.names)||globalThis.FH_DND_BESTIARY_TEXT?.names?.[p.bestiaryId]||p.bestiaryId)+(p.possessed?' (posesión)':Object.values(p.warlockEffects||{}).some(e=>e.kind==='thrall')?' (bajo control)':'');
   function occupied(floor,x,z){return mapIds().some(id=>{const a=mapActor(id),p=a.mapParticipant.position;
    return a.hp>0&&!a.held?.inside&&p.floor===floor&&Math.hypot(x-p.x,z-p.z)<.62;
   });}
@@ -166,14 +168,20 @@
   // Lo que se ve del personaje: su clase, su especie y lo que de verdad lleva puesto y en la mano.
   function heroLook(){const p=state.player,made=p.features?.creation?.input,held=p.attacks?.find(a=>a.id===p.activeAttackId),pick=globalThis.FHDndArms?.held?.(p)?.find(Boolean),id=held&&!held.natural&&held.id!=='unarmed'?held.id:pick;return {seed:p.name||'héroe',name:p.name||'',classId:p.classId||'',speciesId:p.speciesId||made?.speciesId||made?.raceId||'human',armorId:made?.armorId||'none',weaponId:id||'',shield:made?.shield===true};}
   // Regla principal: tu personaje solo percibe lo que tiene en línea de visión, con luz o visión en la oscuridad, y visible.
-  function perceives(a,p=player()){try{return !!a&&!!p&&teleportWorld?.canSee(p,a.mapParticipant.position)===true&&(!combat.invisible(a)||bestiary.seesInvisible?.(state.player,participants.distance(p,a.mapParticipant.position))===true);}catch{return false;}}
+  function perceives(a,p=player()){try{if(!a||!p)return false;const q=a.mapParticipant.position;if(teleportWorld?.canSee(p,q)!==true||combat.invisible(a)&&bestiary.seesInvisible?.(state.player,participants.distance(p,q))!==true)return false;
+   // Explorando, un hilo de vista por la rendija de una puerta no basta: hay que verle también un costado.
+   const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz);if(state.creatureTurns||d<4)return true;const k=.34/d;
+   return teleportWorld.canSee(p,{...q,x:q.x-dz*k,z:q.z+dx*k})===true||teleportWorld.canSee(p,{...q,x:q.x+dz*k,z:q.z-dx*k})===true;}catch{return false;}}
+  const lifeSeen=new Set();
+  // El personaje aprende cómo se llama alguien porque se lo dice.
+  function meet(id){const a=mapActor(id);if(!a?.npc||a.npc.met)return false;const n=JSON.parse(JSON.stringify(state));n.actors[id].npc.met=true;n.revision++;commitCreature(n);refreshMap();return true;}
   function refreshMap(){
    if(!participants)return;
    const M=globalThis.FHDndSpellActions,p=player(),now=readMinute(),spectral=M?.ghostGazeActive(state,now)===true;
    // Regla principal: solo se dibuja lo que tu personaje percibe (línea de visión, luz o visión en la oscuridad, invisibilidad).
    const sees=a=>perceives(a,p);
    const rows=mapIds().filter(id=>!mapActor(id).held?.ghost).map(id=>{const a=mapActor(id),view=sees(a),npc=globalThis.FHDndNpc?.publicView(a);return {id,...a.mapParticipant,species:a.bestiaryId,type:M5(a)?.type,size:M5(a)?.size,alive:a.hp>0,...(npc?{name:npc.name,...(npc.color?{color:npc.color}:{})}:{}),...(a.held?.aloft||a.held?.pit?{lift:a.held.aloft?2.3:-.95}:{}),
-    spectral:spectral&&M.ghostSight(state,id,p,now)&&(!view||a.mapParticipant.cover==='full'),seen:view};}).map(r=>({...r,seen:r.seen||r.spectral}));
+    spectral:spectral&&M.ghostSight(state,id,p,now)&&(!view||a.mapParticipant.cover==='full'),seen:view};}).map(r=>({...r,seen:r.seen||r.spectral}));lifeSeen.clear();for(const r of rows)if(r.seen)lifeSeen.add(r.id);
    const up=spectral?{x:p.x,z:p.z,floor:p.floor}:null;
    const key=JSON.stringify([rows,up]);// Un tropiezo al dibujar no puede deshacer lo que ya pasó en la partida.
    if(key!==mapRenderKey){mapRenderKey=key;try{participantMap.render(rows,up);}catch(error){console.error('[DnD mapa]',error);}}
@@ -2905,12 +2913,12 @@
   }
   // Vida en exploración: necesidades, horario y rutas (FHDndLife). Fuera de combate solamente.
   // Historia viva: quién va a hablar con quién, pistas y giros (FHDndStory).
-  let stageWarned=false,ambient=0;const stage=globalThis.FHDndStoryStage?.create({state,random,now:()=>Date.now(),actorIds:()=>mapIds(),actor:mapActor,player,minute:readMinute,label:id=>id==='player'?state.player.name||'Tú':creatureLabel(mapActor(id)),
+  let stageWarned=false,ambient=0;const stage=globalThis.FHDndStoryStage?.create({state,random,now:()=>Date.now(),actorIds:()=>mapIds(),actor:mapActor,player,minute:readMinute,label:id=>id==='player'?state.player.name||'Tú':creatureLabel(mapActor(id),true),
    turns:()=>!!state.creatureTurns,commit:next=>{commitCreature(next);refreshMap();},save:()=>save(),storage:(()=>{try{return doc?.defaultView?.localStorage||null;}catch{return null;}})(),
    canSee:(a,b)=>{try{return teleportWorld?.canSee(a,b)===true;}catch{return false;}},canStand:p=>{try{return !!teleportWorld?.canOccupy(p)&&(globalThis.FHDndLifeWorld?.walkable?globalThis.FHDndLifeWorld.walkable(p.floor,p.x,p.z)!==false:true)&&!mapPositionOccupied(null,p);}catch{return false;}},
    speaks:a=>globalThis.FHDndTongues?.speaks(a),link:a=>globalThis.FHDndTongues?.link(state.player,a)||{hear:true,speak:true},hear:(a,text)=>globalThis.FHDndTongues?.hear(state.player,a,text)||{text,tongue:null},nameFor:(id,taken)=>globalThis.FHDndTongues.nameFor(id,taken,random),
    place:(next,row)=>participants.place(next,row,teleportWorld),mapStory:()=>globalThis.FHDndLifeWorld?.story?.()||null,asleep:id=>lifeMemory.get(id)?.activity==='sleep'})||null;
-  const lifeMemory=new Map(),lifeRoutes=new Map();let lifeLastMinute=null,lifeLastSave=0,lifeLastMs=0;const npcFloorsDone=new Set();
+  const lifeMemory=new Map(),lifeRoutes=new Map();let lifeLastSave=0,lifeUnsaved=0,lifeDoorsAt=0;const npcFloorsDone=new Set();
   function lifeActors(){
    const L=globalThis.FHDndLife;if(!L||state.creatureTurns?.active)return [];
    // Solo viven solos los pobladores (Poblar aldea) y las criaturas a las que el DM asignó vida
@@ -2919,49 +2927,57 @@
    // Paralizada, aturdida, inconsciente, petrificada o incapacitada: no camina ni abre puertas.
    return mapIds().filter(id=>{const a=mapActor(id);return a&&bestiary.canAct(a)&&assigned(a.life)&&L.roleFor(a)&&!(a.mapParticipant.relation==='hostile'&&a.life?.role===undefined&&a.creatureType!=='beast');});
   }
-  const LIFE_ROUTES_PER_TICK=2;let lifeCache=null,lifeTurn=0;const lifePause=new Map();
+  const LIFE_ROUTES_PER_TICK=2,LIFE_SAVE_MS=20000,LIFE_BEAT_MS=150000;let lifeCache=null,lifeTurn=0;const lifePause=new Map(),lifePace=new Map();
   // Pausa variable sin gastar Math.random (los dados del juego lo usan).
   const lifeJitter=(id,t)=>{let h=2166136261^Math.floor(t);for(const c of String(id))h=Math.imul(h^c.charCodeAt(0),16777619);return ((h>>>0)%1000)/1000;};
+  /* Vida diaria. Cada quien piensa de vez en cuando (no en cada llamada), camina solo si su rutina o la historia
+   * le dan un destino, y quien no está a la vista avanza una vez por segundo: así el pueblo casi no gasta. */
   function lifeTick(nowMs=Date.now()){
    const L=globalThis.FHDndLife,W=globalThis.FHDndLifeWorld;if(closed||!L||!globalThis.FHDndGoap)return 0;
    if(!state.creatureTurns){try{autoPopulate();}catch(error){state.populated=true;console.warn('[DnD pobladores]',error);}try{placeMapNpcs();}catch{}}
    const before=state.revision;try{stage?.tick(nowMs);}catch(error){if(!stageWarned){stageWarned=true;console.warn('[DnD historia]',error);}}
    ambient+=state.revision-before;
-   const seconds=Math.min(1,lifeLastMs?(nowMs-lifeLastMs)/1000:0);lifeLastMs=nowMs;
    const ids=lifeActors();if(!ids.length)return 0;
-   const minute=readMinute(),dm=lifeLastMinute==null?0:Math.max(0,minute-lifeLastMinute);lifeLastMinute=minute;
+   const minute=readMinute();
    // Lugares y casillas transitables se reutilizan un rato: el mapa casi no cambia entre llamadas.
-   if(!lifeCache||nowMs-lifeCache.at>2000||nowMs<lifeCache.at)lifeCache={at:nowMs,places:W?.places?.()||[],walk:new Map()};
-   const E=globalThis.FHDndEconomy,allPlaces=lifeCache.places;let routeBudget=LIFE_ROUTES_PER_TICK;const tickStart=performance.now();
-   if(E){const econ=state.economy=E.create(state.economy);for(const p of allPlaces)if(p.kind==='food'&&Number.isFinite(p.stock)&&econ.stock[p.id]===undefined)econ.stock[p.id]=Math.max(0,p.stock);}
-   const places=E?allPlaces.filter(p=>E.hasFood(state.economy,p)):allPlaces;
-   const guards={};for(const id of ids){const a=mapActor(id);if(L.roleFor(a)==='guard'){const g=a.life?.group||'_';(guards[g]=guards[g]||[]).push(id);}}
-   for(const g of Object.values(guards))g.sort();
-   const others=ids.map(id=>{const a=mapActor(id),p=a.mapParticipant.position;return {id,x:p.x,z:p.z,floor:p.floor,hp:a.hp,role:L.roleFor(a),diet:L.dietFor(a)};});
-   let moved=0;
+   if(!lifeCache||nowMs-lifeCache.at>(walls?.any?.()?2000:12000)||nowMs<lifeCache.at)lifeCache={at:nowMs,places:W?.places?.()||[],walk:new Map(),guards:null};
+   const E=globalThis.FHDndEconomy,allPlaces=lifeCache.places;let routeBudget=LIFE_ROUTES_PER_TICK,moved=0,near=0,changed=0;const tickStart=performance.now();
+   let placesNow=null;const places=()=>{if(placesNow)return placesNow;
+    if(E){const econ=state.economy=E.create(state.economy);for(const p of allPlaces)if(p.kind==='food'&&Number.isFinite(p.stock)&&econ.stock[p.id]===undefined)econ.stock[p.id]=Math.max(0,p.stock);}
+    return placesNow=E?allPlaces.filter(p=>E.hasFood(state.economy,p)):allPlaces;};
+   if(!lifeCache.guards||lifeCache.count!==ids.length){lifeCache.count=ids.length;const guards=lifeCache.guards={};for(const id of ids){const a=mapActor(id);if(L.roleFor(a)==='guard'){const g=a.life?.group||'_';(guards[g]=guards[g]||[]).push(id);}}for(const g of Object.values(guards))g.sort();}
+   let othersNow=null;const others=()=>othersNow||=ids.map(id=>{const a=mapActor(id),p=a.mapParticipant.position;return {id,x:p.x,z:p.z,floor:p.floor,hp:a.hp,role:L.roleFor(a),diet:L.dietFor(a)};});
    // Turno rotatorio: cada llamada empieza por una criatura distinta, así el presupuesto de rutas se reparte.
    lifeTurn=(lifeTurn+1)%ids.length;
    for(const id of [...ids.slice(lifeTurn),...ids.slice(0,lifeTurn)]){
+    let pace=lifePace.get(id);if(!pace)lifePace.set(id,pace={step:nowMs,think:0,minute,hold:0});
+    const inView=lifeSeen.has(id),gap=nowMs-pace.step;if(gap>=0&&gap<(inView?0:900)&&pace.think)continue;
+    const seconds=Math.min(inView?1:2,Math.max(0,gap/1000)),dm=Math.max(0,minute-pace.minute);pace.step=nowMs;pace.minute=minute;
     const a=mapActor(id),at=a.mapParticipant.position;
-    let mem=lifeMemory.get(id)||L.initMemory(a);
-    mem=L.decay(mem,dm,mem.activity);
-    const walk=(x,z)=>{const k=at.floor+':'+x.toFixed(2)+','+z.toFixed(2);let v=lifeCache.walk.get(k);if(v===undefined){try{v=(W?.walkable?!!W.walkable(at.floor,x,z):!!teleportWorld.canOccupy({floor:at.floor,x,z}))&&!walls?.near(at.floor,x,z);}catch{v=false;}lifeCache.walk.set(k,v);}return v;};
-    const g=guards[a.life?.group||'_'],gi=g?g.indexOf(id):-1;
-    const d=L.decide({actor:a,memory:mem,minute,at,places,others:others.filter(o=>o.id!==id&&o.floor===at.floor),guards:gi>=0?{index:gi,count:g.length}:null,walkable:p=>walk(p.x,p.z)});
-    // La historia viva manda un momento: ir a hablar con alguien o quedarse a escuchar.
-    const told=stage?.direct(id);if(told){d.activity='story';d.placeId=null;d.target=told.stay?null:{x:told.x,z:told.z,floor:told.floor};d.reason='Tiene algo que contar.';if(told.face){const q=told.face==='player'?player():mapActor(told.face)?.mapParticipant?.position;if(q)a.mapParticipant.facing=Math.atan2(q.x-at.x,q.z-at.z);}}
-    if(d.activity==='patrol'&&!d.target&&d.placeId&&places.some(p=>p.id===d.placeId&&p.kind==='patrol'))mem={...mem,waypoint:(mem.waypoint||0)+1};
+    let mem=lifeMemory.get(id);if(!mem){mem=L.initMemory(a);if(!mem.anchor)mem.anchor={x:at.x,z:at.z,floor:at.floor};lifeMemory.set(id,mem);}
+    if(dm>0){mem=L.decay(mem,dm,mem.activity);changed++;}
+    const walk=(x,z)=>{const k=(Math.round(x*50)+20000)*100003+Math.round(z*50)+20000+at.floor*1e11;let v=lifeCache.walk.get(k);if(v===undefined){try{v=(W?.walkable?!!W.walkable(at.floor,x,z):!!teleportWorld.canOccupy({floor:at.floor,x,z}))&&!walls?.near(at.floor,x,z);}catch{v=false;}lifeCache.walk.set(k,v);}return v;};
+    const g=lifeCache.guards[a.life?.group||'_'],gi=g?g.indexOf(id):-1;
+    if(!pace.plan||nowMs>=pace.think||nowMs<pace.think-60000||dm>=1){
+     pace.think=nowMs+(inView?1500:4000)+lifeJitter(id,nowMs)*700;
+     pace.plan=L.decide({actor:a,memory:mem,minute,at,places:places(),others:L.roleFor(a)==='beast'?others().filter(o=>o.id!==id&&o.floor===at.floor):[],guards:gi>=0?{index:gi,count:g.length}:null,walkable:p=>walk(p.x,p.z),beat:Math.floor(nowMs/LIFE_BEAT_MS+lifeJitter(id,7))+Math.floor(lifeJitter(id,3)*5)});
+    }
+    let d=pace.plan;
+    // La historia viva manda un momento: ir a hablar con alguien o quedarse a escuchar. En lo suave (juntarse en la plaza) manda la rutina.
+    const told=stage?.direct(id);if(told&&(!told.soft||d.leisure)){d={...d,activity:'story',placeId:null,target:told.stay?null:{x:told.x,z:told.z,floor:told.floor},reason:'Tiene algo que contar.'};if(told.face){const q=told.face==='player'?player():mapActor(told.face)?.mapParticipant?.position;if(q&&Math.hypot(q.x-at.x,q.z-at.z)>.2){const f=Math.atan2(q.x-at.x,q.z-at.z);if(Math.abs(f-(a.mapParticipant.facing||0))>.12)a.mapParticipant.facing=f;}}}
+    // En cada punto de la ronda el guardia se detiene a mirar antes de seguir.
+    if(d.activity==='patrol'&&!d.target&&d.placeId&&allPlaces.some(p=>p.id===d.placeId&&p.kind==='patrol')){if(!pace.hold)pace.hold=nowMs+12000+lifeJitter(id,nowMs)*14000;else if(nowMs>=pace.hold){pace.hold=0;pace.think=0;mem={...mem,waypoint:(mem.waypoint||0)+1};}}
     if(d.activity==='sleep'&&!mem.restSpot)mem={...mem,restSpot:{x:at.x,z:at.z,floor:at.floor}};
-    mem={...mem,activity:d.activity,last:d};lifeMemory.set(id,mem);
-    if(E&&dm>0&&d.placeId&&(d.activity==='work'||d.activity==='eat')){
+    if(mem.activity!==d.activity||mem.last!==d)mem={...mem,activity:d.activity,last:d};lifeMemory.set(id,mem);
+    if(E&&dm>0&&d.placeId&&(d.activity==='work'||d.activity==='eat')){places();
      const place=allPlaces.find(p=>p.id===d.placeId),ev=E.step(state.economy,{actorId:id,activity:d.activity,place,places:allPlaces,minutes:dm});
-     if(ev.some(e=>e.kind==='empty'))lifeMemory.set(id,{...mem,activity:'idle'});
+     if(ev.some(e=>e.kind==='empty')){lifeMemory.set(id,{...mem,activity:'idle'});pace.think=0;}
     }
     if(!d.target||seconds<=0)continue;
     // Ya está en su sitio: no hace falta ruta. La clave del destino se redondea a 1,5 m para que
     // pequeñas variaciones del objetivo no obliguen a recalcular el camino en cada llamada.
     if(Math.hypot(d.target.x-at.x,d.target.z-at.z)<.8&&!d.target.wander)continue;
-    // Entre paseo y paseo se queda quieta unos segundos: parece natural y no pide rutas sin parar.
+    // Las bestias pastan un buen rato entre paseo y paseo.
     if(d.target.wander&&lifePause.get(id)>nowMs)continue;
     const key=Math.round(d.target.x/1.5)+','+Math.round(d.target.z/1.5);let r=lifeRoutes.get(id);
     // Como mucho LIFE_ROUTES_PER_TICK búsquedas por llamada; el resto espera su turno sin moverse.
@@ -2969,23 +2985,28 @@
     if(!r||r.key!==key||(!r.route.length&&r.retryAt&&nowMs>=r.retryAt)){
      // Sin presupuesto: sigue la ruta que ya tenía (si la tiene) y recalcula en otra llamada.
      if(routeBudget<=0||performance.now()-tickStart>4){if(!r?.route.length)continue;}else{routeBudget--;
-     const route=L.path(at,d.target,walk,{cell:1.524/2,maxNodes:3000});r={key,route:route?route.slice(1):[],retryAt:route?0:nowMs+4000};lifeRoutes.set(id,r);}}
-    if(!r.route.length){if(d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+7});lifeRoutes.delete(id);lifePause.set(id,nowMs+1500+lifeJitter(id,nowMs)*2500);}continue;}
-    const pace=(combat.movementSpeed?.(a)||a.speed||30)*0.3048/6*(d.activity==='hunt'?2:d.activity==='story'?1.1:0.7);
-    const step=L.advance(at,r.route,pace*seconds),next={floor:at.floor,x:step.at.x,z:step.at.z};
-    if(mapPositionOccupied(id,next,at)){r.route=[];r.retryAt=nowMs+1500;continue;}
+     const route=L.path(at,d.target,walk,{cell:1.524/2,maxNodes:3000});r={key,route:route?route.slice(1):[],retryAt:route?0:nowMs+9000,bumps:r?.key===key?r.bumps||0:0};lifeRoutes.set(id,r);}}
+    const stroll=()=>{lifePause.set(id,nowMs+9000+lifeJitter(id,nowMs)*16000);pace.think=0;};
+    if(!r.route.length){if(d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+7});lifeRoutes.delete(id);stroll();}continue;}
+    const speed=(combat.movementSpeed?.(a)||a.speed||30)*0.3048/6*(d.activity==='hunt'?2:d.activity==='story'?1.1:0.7);
+    const step=L.advance(at,r.route,speed*seconds),next={floor:at.floor,x:step.at.x,z:step.at.z};
+    // Alguien ocupa el paso: espera un momento. Si ya está junto a su destino, o insiste sin éxito, se queda ahí.
+    if(mapPositionOccupied(id,next,at)){r.route=[];r.bumps=(r.bumps||0)+1;r.retryAt=r.bumps>4||Math.hypot(d.target.x-at.x,d.target.z-at.z)<2.4?0:nowMs+1500+lifeJitter(id,nowMs)*1500;continue;}
     // Puerta cerrada sin llave en el camino: la abre y cruza en la llamada siguiente.
     if(W?.passable&&!W.passable(at.floor,next.x,next.z)){if(W.openDoorNear?.(at.floor,next.x,next.z))continue;r.route=[];r.retryAt=nowMs+1500;continue;}
-    r.route=step.route;if(!r.route.length&&d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+13});lifePause.set(id,nowMs+1500+lifeJitter(id,nowMs)*2500);}a.mapParticipant.position={...at,x:next.x,z:next.z};
+    r.route=step.route;if(!r.route.length){pace.think=0;if(d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+13});stroll();}}
+    a.mapParticipant.position={...at,x:next.x,z:next.z};
     if(Math.abs(next.x-at.x)>1e-6||Math.abs(next.z-at.z)>1e-6)a.mapParticipant.facing=Math.atan2(next.x-at.x,next.z-at.z);
-    moved++;
+    moved++;if(inView)near++;
    }
-   if(nowMs-lifeLastSave>3000&&(moved||dm>0)){lifeLastSave=nowMs;
-    for(const id of ids){const m=lifeMemory.get(id),a=mapActor(id);if(m&&a)a.lifeNeeds={hunger:Math.round(m.hunger),energy:Math.round(m.energy)};}
+   lifeUnsaved+=moved+changed;
+   // Guardar escribe toda la partida: por solo caminar, cada 20 segundos basta. Lo que hace el jugador se guarda al momento.
+   if(nowMs-lifeLastSave>LIFE_SAVE_MS&&lifeUnsaved){lifeLastSave=nowMs;lifeUnsaved=0;
+    for(const id of ids){const m=lifeMemory.get(id),a=mapActor(id);if(m&&a)a.lifeNeeds={hunger:Math.round(m.hunger),energy:Math.round(m.energy),...(m.anchor?{anchor:{x:+m.anchor.x.toFixed(2),z:+m.anchor.z.toFixed(2),floor:m.anchor.floor}}:{})};}
     state.revision++;ambient++;try{save();}catch{}}
    // Las puertas que abrieron se cierran cuando ya nadie está en el umbral.
-   try{W?.closeDoors?.(performance.now(),[...ids.map(id=>mapActor(id)?.mapParticipant?.position).filter(Boolean),player()].filter(Boolean));}catch{}
-   if(moved)refreshMap();
+   if(moved||nowMs-lifeDoorsAt>1000){lifeDoorsAt=nowMs;try{W?.closeDoors?.(performance.now(),[...ids.map(id=>mapActor(id)?.mapParticipant?.position).filter(Boolean),player()].filter(Boolean));}catch{}}
+   if(near)refreshMap();
    return moved;
   }
   const LIFE_ROLES=[['','Automático (según especie)'],['villager','Aldeano'],['guard','Guardia'],['beast','Bestia'],['none','Sin vida (lo mueve el DM)']];
@@ -2995,7 +3016,7 @@
    for(const [k,v] of Object.entries(patch)){if(v===''||v==null)delete life[k];else life[k]=v;}
    if(life.role==='none'){delete life.role;life.enabled=false;}else if('role' in patch)delete life.enabled;
    if(Object.keys(life).length)t.life=life;else delete t.life;
-   n.revision++;commitCreature(n);lifeRoutes.delete(id);
+   n.revision++;commitCreature(n);lifeRoutes.delete(id);lifePace.delete(id);
    const m=lifeMemory.get(id);if(m)lifeMemory.set(id,{...m,restSpot:null});
    return t.life||null;
   }
@@ -3088,7 +3109,7 @@
      if(row.tough===true&&!n.actors[id].hitDice)n.actors[id].hp=n.actors[id].maxHp=Math.round(n.actors[id].maxHp*1.6);
      if(row.life&&typeof row.life==='object')n.actors[id].life=JSON.parse(JSON.stringify(row.life));
      const npc=globalThis.FHDndNpc?.normalize?.({...row.npc,bestiaryId:row.bestiaryId,relation:row.relation});
-     if(row.npc?.name&&npc){n.actors[id].npc={version:1,name:npc.name,sourceItem:id};for(const k of ['color','greeting','dmNote','languages'])if(npc[k])n.actors[id].npc[k]=npc[k];}
+     if(row.npc?.name&&npc){n.actors[id].npc={version:1,name:npc.name,sourceItem:id};for(const k of ['color','greeting','dmNote','languages','trade'])if(npc[k])n.actors[id].npc[k]=npc[k];}
      placed++;}
     catch{skipped++;}
    });
@@ -4439,7 +4460,7 @@
       const keep=who.value;who.replaceChildren();
       const ids=mapIds().filter(id=>mapActor(id)?.hp>0);
       if(!ids.length)addOption(who,'','No hay criaturas en el mapa');
-      for(const id of ids){const a=mapActor(id);addOption(who,id,(a.life?.tag?a.life.tag+' · ':'')+creatureLabel(a));}
+      for(const id of ids){const a=mapActor(id);addOption(who,id,(a.life?.tag?a.life.tag+' · ':'')+creatureLabel(a,true));}
       who.value=ids.includes(keep)?keep:ids[0]||'';
       const a=mapActor(who.value),L=globalThis.FHDndLife,life=a?.life||{};
       for(const el of [role,tag,group,diet,home,work])el.disabled=!a;
@@ -4748,7 +4769,7 @@
    if(participants&&teleportWorld&&globalThis.FHDndTable)try{
     table=globalThis.FHDndTable.create({document:doc,state,combat,bestiary,sheet,capacities,participants,arms,motion,time,practiceMap,participantMap,random,notice,save,heroId:playerId,
      player,mapIds,mapActor,perceives,occupied,blocks,pick:(x,y)=>teleportWorld.pick?.(x,y)||null,project:p=>teleportWorld.project?.(p)||null,yaw:()=>Number(readYaw?.())||0,canTarget,canPlayerWeapon,playerAttack,commitCreature,commitRest,startMapEncounter,finishClockRound,creatureTurn,rollTest,requestTest,readMinute,
-     directorLog:()=>directorLog,legend:{info:legendInfo,use:legendUse,blocked:legendBlocked,last:()=>legendLast},story:stage,fighting:()=>!!state.creatureTurns,mistyStep:startFeyStep,fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
+     directorLog:()=>directorLog,legend:{info:legendInfo,use:legendUse,blocked:legendBlocked,last:()=>legendLast},story:stage,fighting:()=>!!state.creatureTurns,mistyStep:startFeyStep,fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:p=>creatureLabel(p),trueLabel:p=>creatureLabel(p,true),meet,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
      selectTarget:id=>{selectedTargetId=id;if(hud&&[...hud.select.options].some(o=>o.value===id))hud.select.value=id;},castSpell:request=>stopEncounter.cast?.(request)===true,walls,grab,possess,control,gripInfo,breakFree,hitWall,zoneAct,transform,unform});
    }catch(error){console.warn('[Mesa D&D]',error);}
   }

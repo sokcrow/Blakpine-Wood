@@ -99,6 +99,8 @@
     items.push({id: 'calle_ns', type: 'cobblestone', x: r0, y: 2, w: ROAD, h: SIZE - 4, label: 'Calle del pozo'});
     // Plaza: pozo, puesto del mercado y cambista; braseros en las esquinas.
     furniture('barril_madera_medieval', C + 0.5, C + 0.5, 0, {label: 'Pozo', lifePlace: {kind: 'water'}});
+    // Donde se junta la gente cuando no trabaja.
+    furniture('banco_largo_medieval', C - 0.5, C + 3.4, 0, {label: 'Banco de la plaza', lifePlace: {kind: 'social'}});
     furniture('mesa_taberna_medieval', C - 3.5, C - 4, 0, {label: 'Puesto del mercado', shop: {vendor: 'market'}});
     furniture('mesa_pequena', C + 4, C - 4, 0, {label: 'Cambista', shop: {vendor: 'changer', fee: 0.05}});
     for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) furniture('brasero_medieval', C + dx * (PLAZA / 2 - 0.8), C + dy * (PLAZA / 2 - 0.8), 0, {label: 'Brasero de la plaza'});
@@ -191,11 +193,11 @@
     }
 
     // Pobladores: cada casa con 1–2 vecinos; trabajos repartidos; guardias del cuartel.
-    const jobs = [...buildings.filter(b => b.work).map(b => b.work), ...fields.map(f => f.id)];
+    const jobs = [...buildings.filter(b => b.work).map(b => ({id: b.work, trade: b.kind})), ...fields.map(f => ({id: f.id, trade: 'field'}))];
     let j = 0;
     for (const h of buildings.filter(b => b.kind === 'house')) for (let k = 0; k < h.residents; k++) {
       const work = jobs.length ? jobs[j++ % jobs.length] : undefined;
-      population.push({bestiaryId: 'commoner', relation: 'neutral', at: h.home, life: {role: 'villager', tag: h.tag + (k ? '_' + (k + 1) : ''), home: h.home, ...(work ? {work} : {})}});
+      population.push({bestiaryId: 'commoner', relation: 'neutral', at: h.home, life: {role: 'villager', tag: h.tag + (k ? '_' + (k + 1) : ''), home: h.home, ...(work ? {work: work.id, trade: work.trade} : {}), ...(work?.trade === 'tavern' ? {workFrom: 600, workTo: 1320} : {})}});
     }
     const barracks = buildings.find(b => b.kind === 'barracks');
     if (barracks) for (let k = 0; k < 3; k++) population.push({bestiaryId: 'guard', relation: 'neutral', at: barracks.home, life: {role: 'guard', tag: 'guardia_' + (k + 1), group: 'aldea', home: barracks.home, post: barracks.post}});

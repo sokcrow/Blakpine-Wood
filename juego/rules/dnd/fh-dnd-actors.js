@@ -127,7 +127,7 @@
 
   // ---- la compañía completa: el héroe y la gente del mapa
   function create({THREE, doc = root.document, win = root, shop = workshop({win}), max, blocked = () => false, store = (() => { try { return win.localStorage; } catch { return null; } })()} = {}) {
-    const people = new Map(), small = (win.innerWidth || 0) < 820 || (win.navigator?.deviceMemory || 8) <= 4, LIMIT = max || (small ? 14 : 26); let me = null, wanted = '', serial = 0, last = 0, tickN = 0, enabled = true, snap = null, heroAt = {x: 0, z: 0}, checked = 0;
+    const people = new Map(), small = (win.innerWidth || 0) < 820 || (win.navigator?.deviceMemory || 8) <= 4, LIMIT = max || (small ? 14 : 26); let me = null, wanted = '', serial = 0, last = 0, tickN = 0, enabled = true, snap = null, heroAt = {x: 0, z: 0}, checked = 0, order = null;
     try { enabled = store?.getItem('lumen.personajes3d') !== 'no'; } catch {}
     const disc = () => { const c = doc.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 6, 32, 32, 31); r.addColorStop(0, 'rgba(0,0,0,.55)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return c; }; let shade = null;
     function ring(tone, k) {
@@ -145,7 +145,7 @@
     // La ficha del mapa pide su cuerpo. El grupo sigue siendo suyo: globos, puntería y nombres no cambian.
     function adopt(group, row, tone) {
       const p = {id: row.id, row, group, tone, body: null, base: null, pos: {x: row.position.x, y: 0, z: row.position.z}, path: [], yaw: (hash(row.id) % 628) / 100, speed: 0, still: 9, fall: row.alive === false ? 1 : 0, hurt: 0, queue: null, rest: RESTS[hash(row.name || row.id) % RESTS.length], state: 'new', at: 0};
-      people.set(row.id, p); return p;
+      people.set(row.id, p); order = null; return p;
     }
     function dress(p) {
       if (p.state !== 'new' || !enabled || shop.broken()) return; p.state = 'asked';
@@ -156,7 +156,7 @@
       }, () => { p.state = 'none'; });
     }
     function undress(p) { if (p.body) { p.body.gone = true; shop.drop(p.body.key); p.body.dispose(); p.body = null; } if (p.base) { p.group.remove(p.base); for (const m of p.base.children) { m.geometry.dispose(); m.material.dispose(); } p.base = null; } for (const o of p.group.children) o.visible = true; p.state = 'new'; }
-    function leave(id, group) { const p = people.get(id); if (!p || group && p.group !== group) return; p.gone = true; if (p.body) { p.body.gone = true; shop.drop(p.body.key); p.body.dispose(); } people.delete(id); if (!people.has(id)) faces.delete(id); }
+    function leave(id, group) { const p = people.get(id); if (!p || group && p.group !== group) return; p.gone = true; if (p.body) { p.body.gone = true; shop.drop(p.body.key); p.body.dispose(); } people.delete(id); order = null; if (!people.has(id)) faces.delete(id); }
 
     // Una fila nueva del motor: la ficha camina hasta su sitio en vez de saltar.
     function place(group, row, y, tone) {
@@ -189,7 +189,7 @@
     function frame({now, hero, look, fight = false, target = null}) {
       const dt = clamp((now - last) / 1000 || 0, 0, .1); last = now; tickN++; heroAt = {x: hero.x, z: hero.z}; snap = {fight};
       // gente
-      const near = [...people.values()].sort((a, b) => Math.hypot(a.pos.x - hero.x, a.pos.z - hero.z) - Math.hypot(b.pos.x - hero.x, b.pos.z - hero.z)); let shown = 0, dressed = 0;
+      if (!order || tickN % 8 === 0) order = [...people.values()].sort((a, b) => Math.hypot(a.pos.x - hero.x, a.pos.z - hero.z) - Math.hypot(b.pos.x - hero.x, b.pos.z - hero.z)); const near = order; let shown = 0, dressed = 0;
       for (const p of near) {
         if (!p.group.parent) { leave(p.id); continue; }
         if (embodied(p.row.species) && enabled) { if (dressed < LIMIT && p.row.seen !== false && p.row.position.floor === hero.floor) { if (p.state === 'new' && p.row.alive !== false) dress(p); if (p.state !== 'none') dressed++; } else if (p.body && now - (p.seenAt || 0) > 20000) undress(p); }

@@ -3,7 +3,8 @@
  * Solo decide: el motor mueve a la criatura por la ruta y avanza su reloj.
  *
  * Roles:
- *  - villager: trabaja en su horario, come, duerme en casa, pasea cerca de casa.
+ *  - villager: trabaja en su horario, come, duerme en casa; en su rato libre va a un sitio
+ *              concreto (la plaza, el pozo, su casa) y se queda ahí. Nadie camina sin motivo.
  *  - guard:    turnos repartidos entre los guardias del mismo grupo; en turno patrulla
  *              (o vigila su puesto); fuera de turno vive como aldeano (cuartel o casa).
  *  - beast:    deambula buscando comida (herbívora: pasto/cultivo; carnívora: presa o carne)
@@ -20,8 +21,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const DAY = 1440;
-  const KIND_ES = {home: 'casa', work: 'trabajo', food: 'comida', field: 'cultivo', bed: 'cama', den: 'guarida', post: 'puesto', patrol: 'patrulla', barracks: 'cuartel', water: 'agua'};
-  const KINDS = Object.freeze(['home', 'work', 'food', 'field', 'bed', 'den', 'post', 'patrol', 'barracks', 'water']);
+  const KIND_ES = {home: 'casa', work: 'trabajo', food: 'comida', field: 'cultivo', bed: 'cama', den: 'guarida', post: 'puesto', patrol: 'patrulla', barracks: 'cuartel', water: 'agua', social: 'punto de reunión', spot: 'su sitio'};
+  const KINDS = Object.freeze(['home', 'work', 'food', 'field', 'bed', 'den', 'post', 'patrol', 'barracks', 'water', 'social']);
   const ROLES = Object.freeze(['villager', 'guard', 'beast']);
   const HERBIVORES = new Set(['deer', 'elk', 'goat', 'boar', 'draft-horse', 'riding-horse', 'pony', 'mule', 'camel', 'ox', 'cow', 'axe-beak', 'giant-goat', 'giant-elk']);
   const NOCTURNAL = new Set(['wolf', 'dire-wolf', 'bat', 'giant-bat', 'owl', 'giant-owl', 'panther', 'werewolf-wolf']);
@@ -57,8 +58,8 @@
   /* ---------- memoria ---------- */
   function initMemory(actor, seed = 0) {
     const r = mulberry(hash(String(actor?.id || '') + seed));
-    const saved = actor?.lifeNeeds || {}, num = (v, d) => Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : d;
-    return {hunger: num(saved.hunger, 60 + Math.floor(r() * 35)), energy: num(saved.energy, 60 + Math.floor(r() * 35)), activity: 'idle', since: 0, waypoint: 0, wanderSeed: Math.floor(r() * 1e9), restSpot: null, last: null};
+    const saved = actor?.lifeNeeds || {}, spot = saved.anchor, num = (v, d) => Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : d;
+    return {hunger: num(saved.hunger, 60 + Math.floor(r() * 35)), energy: num(saved.energy, 60 + Math.floor(r() * 35)), activity: 'idle', since: 0, waypoint: 0, wanderSeed: Math.floor(r() * 1e9), restSpot: null, last: null, ...(spot && Number.isFinite(spot.x) && Number.isFinite(spot.z) ? {anchor: {x: spot.x, z: spot.z, floor: spot.floor ?? 0}} : {})};
   }
   function decay(memory, minutes, activity) {
     const m = {...memory}, dt = Math.max(0, Math.min(DAY, Number(minutes) || 0));
@@ -96,7 +97,10 @@
     const byId = id => id ? places.find(p => p.id === id) || null : null;
     const home = byId(actor.life?.home) || placeFor('home', places, ctx.at, tag) || placeFor('barracks', places, ctx.at, tag, group);
     const bed = placeFor('bed', places, ctx.at, tag) || home;
-    const hungry = mem.hunger < 35, starving = mem.hunger < 15, tired = mem.energy < 20, exhausted = mem.energy < 8;
+    // Lo que se empieza se termina: come hasta quedar satisfecho y duerme hasta descansar, sin ir y venir.
+    const eating = mem.activity === 'eat' || mem.last?.goal === 'fed', resting = mem.activity === 'sleep' || mem.last?.goal === 'rested';
+    const lunch = role === 'villager' && inWindow(minute, 780, 840) && mem.hunger < 85;
+    const hungry = mem.hunger < (eating ? 90 : 35) || lunch, starving = mem.hunger < (eating ? 60 : 15), tired = mem.energy < (resting ? 90 : 20), exhausted = mem.energy < (resting ? 30 : 8);
     const night = inWindow(minute, 1320, 360);
 
     if (role === 'beast') return beast(ctx, mem, minute, places, hungry, tired, night);
@@ -137,9 +141,18 @@
       const steps = planSteps(world, goal, actions);
       if (steps?.length && steps[0].step.place) return finish(role, steps[0].step, name, ctx, mem);
     }
-    // Ocio: volver a casa o pasear cerca de ella.
-    if (home && dist(home, ctx.at) > 6) return finish(role, {activity: 'walk', place: home, then: 'idle'}, 'home', ctx, mem);
-    return {role, activity: 'idle', target: wanderPoint(ctx.at, home || ctx.at, 4, mem, ctx.minute), reason: 'Pasea cerca de casa.'};
+    return leisure(ctx, mem, minute, places, home, role);
+  }
+
+  /* Rato libre: un sitio con sentido según la hora, y ahí se queda hasta el siguiente.
+   * ctx.beat cuenta los ratos (unos minutos reales); sin él, cambia cada hora del juego. */
+  function leisure(ctx, mem, minute, places, home, role) {
+    const at = ctx.at, own = mem.anchor ? {id: 'sitio', kind: 'spot', ...mem.anchor} : null, close = kind => nearest(places, at, p => p.kind === kind && !p.owner && dist(p, own || home || at) <= 45);
+    const base = own || home, evening = inWindow(minute, 1020, 1260), indoors = !inWindow(minute, 480, 1260);
+    const list = (indoors ? [home || own] : evening ? [close('social'), close('food'), base, close('water')] : [base, close('water'), close('social')]).filter(Boolean);
+    if (!list.length) return {role, activity: 'idle', leisure: true, target: null, reason: 'Pasa el rato.'};
+    const place = list[(Number.isFinite(ctx.beat) ? ctx.beat : Math.floor(minute / 60) + hash(String(ctx.actor?.id || ''))) % list.length];
+    const out = finish(role, {activity: 'walk', place, then: 'idle'}, 'free', ctx, mem); out.leisure = true; return out;
   }
   const matches = (s, g) => Object.entries(g).every(([k, v]) => s[k] === v);
 
@@ -153,8 +166,8 @@
     const place = step.place, arrived = place && dist(place, ctx.at) <= 2.2;
     const activity = step.activity === 'walk' && arrived ? step.then : step.activity;
     const labels = {walk: 'camina', eat: 'come', sleep: 'duerme', work: 'trabaja', patrol: 'patrulla', idle: 'descansa'};
-    const why = {fed: 'tiene hambre', rested: 'está cansado', onShift: 'está de turno', worked: 'es su horario de trabajo', home: 'vuelve a casa'}[goal] || goal;
-    return {role, activity, target: arrived ? null : place ? {x: place.x, z: place.z, floor: place.floor, placeId: place.id} : null,
+    const why = {fed: 'tiene hambre', rested: 'está cansado', onShift: 'está de turno', worked: 'es su horario de trabajo', home: 'vuelve a casa', free: 'es su rato libre'}[goal] || goal;
+    return {role, activity, goal, target: arrived ? null : place ? {x: place.x, z: place.z, floor: place.floor, placeId: place.id} : null,
       placeId: place?.id || null, reason: (labels[activity] || activity) + (place?.kind ? ' (' + (KIND_ES[place.kind] || place.kind) + ')' : '') + ': ' + why + '.'};
   }
 

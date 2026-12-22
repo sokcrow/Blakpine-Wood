@@ -90,3 +90,18 @@ test('el motor carga el módulo NPC antes del motor D&D y el editor lo carga en 
   assert.match(engine, /function placeMapNpcs\(/);
   assert.match(engine, /FHDndNpc\?\.publicView\(a\)/, 'el mapa dibuja solo la vista pública');
 });
+
+test('sin conocerlo se ve su oficio o su aspecto; el nombre llega al preguntarlo', () => {
+  const who = (bestiaryId, name, extra = {}) => ({bestiaryId, npc: {version: 1, name, ...extra}}), names = {bugbear: 'Osgo'};
+  for (const [a, seen, phrase] of [[who('commoner', 'Marta la tabernera'), 'Tabernera', 'Una tabernera'], [who('guard', 'Guardia Tomás'), 'Guardia', 'Un guardia'], [who('commoner', 'Bruno'), 'Aldeano', 'Un aldeano'], [who('commoner', 'Nerea'), 'Aldeana', 'Una aldeana'], [who('commoner', 'Viejo Hilario'), 'Anciano', 'Un anciano'], [who('commoner', 'Hrolda del Norte', {languages: ['giant']}), 'Forastera', 'Una forastera'], [who('commoner', 'Rulfo', {trade: 'Velero'}), 'Velero', 'Un velero'], [who('bugbear', 'Jefe Cojo'), 'Osgo', 'Osgo']]) {
+    assert.equal(N.seenAs(a, names), seen); assert.equal(N.someone(a, names), phrase); a.npc.met = true; assert.equal(N.seenAs(a, names), a.npc.name); assert.equal(N.someone(a, names), a.npc.name);
+  }
+  assert.equal(N.describe({...who('commoner', 'Lope'), life: {trade: 'smithy'}}).text, 'Herrero'); assert.equal(N.seenAs({bestiaryId: 'bugbear'}, names), 'Osgo');
+  assert.match(N.introduce(who('guard', 'Guardia Tomás')), /Tomás/); assert.doesNotMatch(N.introduce(who('guard', 'Guardia Tomás')), /Guardia/);
+  assert.equal(N.normalize({bestiaryId: 'commoner', name: 'Ana', trade: ' Partera '}).trade, 'Partera');
+});
+test('el diario y los avisos no revelan nombres que el personaje no sabe', () => {
+  const h = {bestiaryId: 'commoner', npc: {version: 1, name: 'Hilario'}}, m = {bestiaryId: 'commoner', npc: {version: 1, name: 'Marta la tabernera'}}, b = {bestiaryId: 'guard', npc: {version: 1, name: 'Berta', met: true}}, all = [h, m, b];
+  assert.equal(N.veil('Hilario no cree a Marta. ¡Hilario pide auxilio! Berta va a casa de Hilario.', all), 'El aldeano no cree a la tabernera. ¡El aldeano pide auxilio! Berta va a casa del aldeano.');
+  assert.deepEqual(N.mentions('Eso contó Hilario.', all), [h]); h.npc.heard = true; assert.equal(N.veil('Hilario duda.', all), 'Hilario duda.'); assert.equal(N.seenAs(h), 'Aldeano', 'le suena el nombre, pero no sabe que es él');
+});

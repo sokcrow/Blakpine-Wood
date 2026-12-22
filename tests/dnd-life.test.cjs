@@ -81,3 +81,26 @@ test('las puertas sin llave no bloquean la vida del pueblo, sin usar la IA de Bl
   const eng = fs.readFileSync(path.join(__dirname, '../juego/rules/dnd/fh-dnd-engine.js'), 'utf8');
   assert.match(eng, /W\.openDoorNear\?\.\(at\.floor,next\.x,next\.z\)/);
 });
+
+test('quien come termina de comer y quien duerme descansa: no va y viene por un punto de hambre', () => {
+  const at = {x:5,z:5}, food = {actor:villager, minute:600, at, places};
+  assert.equal(L.decide({...food, memory:{hunger:40,energy:80,activity:'eat'}}).activity, 'eat');
+  assert.notEqual(L.decide({...food, memory:{hunger:95,energy:80,activity:'eat'}}).activity, 'eat');
+  assert.equal(L.decide({...food, memory:{hunger:40,energy:80,last:{goal:'fed'}}, at:{x:0,z:0}}).placeId, 'f1', 'sigue de camino a la comida');
+  assert.equal(L.decide({...food, memory:{hunger:80,energy:80}, minute:800, at:{x:0,z:0}}).placeId, 'f1', 'a mediodía come');
+});
+test('en su rato libre va a un sitio concreto y se queda: nadie pasea al azar', () => {
+  const pl = [{id:'pozo',kind:'water',x:10,z:0},{id:'banco',kind:'social',x:0,z:10}], v = {id:'v',creatureType:'humanoid',life:{role:'villager'}}, memory = {hunger:80,energy:80,anchor:{x:0,z:0,floor:0}};
+  const seen = new Set();
+  for (let beat = 0; beat < 9; beat++) {
+    const go = L.decide({actor:v, memory, minute:1100, at:{x:-4,z:-4}, places:pl, beat}); assert.ok(go.leisure); assert.ok(go.target && !go.target.wander); seen.add(go.placeId);
+    const there = L.decide({actor:v, memory, minute:1100, at:{x:go.target.x,z:go.target.z}, places:pl, beat}); assert.equal(there.target, null, 'ya llegó: no se mueve'); assert.equal(there.activity, 'idle');
+  }
+  assert.ok(seen.size >= 3, 'cambia de sitio entre un rato y otro');
+  assert.equal(L.decide({actor:v, memory, minute:1100, at:{x:0,z:0}, places:[], beat:1}).target, null, 'sin lugares marcados se queda en el suyo');
+  assert.deepEqual(L.initMemory({id:'v',lifeNeeds:{anchor:{x:3,z:4,floor:0}}}).anchor, {x:3,z:4,floor:0});
+});
+test('la vista de quien juega toma en cuenta árboles y puertas, y la calcula una vez por momento', () => {
+  const fs = require('fs'), path = require('path'), hook = fs.readFileSync(path.join(__dirname, '../juego/core/fh-multimode-save-hook.js'), 'utf8');
+  const see = hook.slice(hook.indexOf('canSee(a,b){if(a.floor!==b.floor'), hook.indexOf('canOccupy(p){return !playerPose')); assert.match(see, /fhForestSight\(currentFloor/); assert.match(see, /visibilityDirty/); assert.match(see, /this\.fhSight/);
+});

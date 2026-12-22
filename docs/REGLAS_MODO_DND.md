@@ -807,3 +807,25 @@ De los conjuros de combate, siguen con el DM: Esfera resistente, Globo de invuln
 - Tu héroe se ve tendido cuando está derribado o a 0 PG.
 - Al empezar tu turno, o al volver a una pelea guardada, ya hay un enemigo elegido, el más cercano.
 - Los botones de arma del panel del enemigo también caminan hasta él si está lejos.
+
+## 44. Rutina de los NPC, lo que ves y cómo se llaman
+
+### Rutina
+
+- Aldeano: trabaja en su horario, come a mediodía o con hambre hasta quedar satisfecho, duerme de noche y, en su rato libre, va a un sitio concreto (la plaza, el pozo, su casa, su propio sitio) y se queda ahí unos minutos. Guardia: hace su ronda y se detiene en cada punto. Bestia: pasta un rato largo entre paseo y paseo.
+- La historia manda cuando alguien va a hablar con otra persona. Juntarse en la plaza no interrumpe el trabajo, la comida ni el sueño.
+- El DM marca los lugares en «Lugar para la IA»; hay uno nuevo, «Punto de reunión». Sin lugares marcados, cada quien se queda donde lo pusieron.
+- Quien no está a la vista avanza una vez por segundo. Por solo caminar, la partida se guarda cada 20 segundos; lo que hace el jugador se guarda al momento.
+
+### Lo que ves
+
+- Se dibuja solo a quien tu personaje ve: línea de visión, luz y alcance. Árboles, muros y puertas cerradas tapan. Fuera de combate no basta una rendija: hay que verle también un costado.
+- El rótulo de quien no es enemigo sale a 30 pies o menos, o si lo tocas.
+
+### Cómo se llaman
+
+- La primera vez se lee lo que se ve: oficio («Tabernera»), cargo («Guardia») o aspecto («Aldeana», «Anciano», «Forastera»). Quien no es humanoide se lee con el nombre de su especie.
+- En la charla, «¿Cómo te llamas?» lo revela, sin tirada. Hace falta un idioma en común.
+- El diario, los avisos y los finales tampoco revelan nombres que tu personaje no sabe. Si oyes un nombre en una frase, ya puede leerse, aunque no sepas a quién pertenece.
+- El panel del DM muestra siempre los nombres reales. En el editor, «Cómo lo ven antes de saber su nombre» cambia el rótulo.
+- Datos: `actor.npc.met` (se presentó), `actor.npc.heard` (le suena), `actor.npc.trade` y `actor.life.trade` (oficio). Código: `FHDndNpc.describe`, `seenAs`, `veil`.
