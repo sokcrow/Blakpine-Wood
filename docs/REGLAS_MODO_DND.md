@@ -628,3 +628,15 @@ Prioridad del Director: varios NPC que piensen por su cuenta, con rumores, testi
 - Si el asalto no puede nacer (mapa cargando, gente apretada) se reintenta cada 4 s y la pestaña «Historia» del DM dice por qué.
 - Mientras el jugador habla con alguien, esa persona se queda quieta. Con un vecino elegido, la acción principal es «Hablar»; atacar queda en su tarjeta y pide confirmación.
 - El motor usa Three.js r128: no existe `removeFromParent`. Un fallo al dibujar nunca deshace el estado de la partida.
+
+## 34. Historias escritas por el DM (guiones)
+
+- El DM las escribe en DM → Historia → «Escribir una historia». Hay tres clases: secreto (alguien oculta algo y alguien lo vio), disputa (dos personas quieren cosas opuestas) y amenaza (algo se acerca y no todos lo creen).
+- El formulario son frases por completar («vio…», «en…», «para…»). De ahí salen los diálogos, las pistas y los finales, y la muestra enseña al momento cómo sonará. Lo que se deja vacío (personas, pistas) lo pone el Director.
+- `FHDndStoryScript` limpia lo escrito, trae las frases de cada clase, las ideas listas y los rivales por nivel. `FHDndStory` decide; `FHDndStoryStage` lo lleva al mapa; `FHDndStoryDesk` es la pantalla.
+- Se guardan en `state.stories` (las partidas con `state.story` se convierten solas). Hasta 4 activas a la vez.
+- Reparto del escenario: habla primero la que lleva más tiempo callada; quien está ocupado en una no aparece en otra; mientras una está en su desenlace, las demás no estallan, y después hay 45 s de respiro.
+- «Que corra la voz»: el DM añade un hecho a media partida. Dos vecinos lo saben al momento, lo cuentan a los demás y mueve lo que cree la gente.
+- Si quien avisaba falta por otra causa, alguien que ya le creía toma el relevo.
+- El jugador nunca ve temas que no conoce: aparecen como «¿Algo nuevo?». El título sí se muestra al terminar.
+- Los guiones y el borrador se guardan en el navegador (`lumen_dnd_guiones_v1`, `lumen_dnd_guion_borrador_v1`); no se comparten en línea todavía.

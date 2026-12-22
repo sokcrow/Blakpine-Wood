@@ -132,3 +132,10 @@ body.fh-table-on .fh-location-hud{top:calc(max(8px,env(safe-area-inset-top)) + 5
 .tb-hero{width:300px}.tb-act{min-height:70px;max-width:150px}.tb-act strong{font-size:14px}.tb-act small{font-size:12px;max-width:130px}.tb-log{width:340px}.tb-log p{font-size:13.5px}.tb-order button{width:42px;height:42px}.tb-order{max-width:640px}
 .tb-bubble{max-width:340px;font-size:16px}.tb-sheet{max-width:760px}
 }
+/* Escritorio de historias del DM. */
+.tb-desk{display:block}.tb-desk .tb-story{width:100%;margin:0 0 7px}.tb-back{margin:10px 0 2px}
+.tb-field{display:flex;flex-direction:column;gap:5px;margin:13px 0}.tb-field[hidden]{display:none}.tb-field>label{font-weight:700;font-size:15px}.tb-field small{color:var(--tb-soft);font-size:12.5px}
+.tb-field input[type=text],.tb-desk .tb-whispers input{width:100%;min-width:0;min-height:46px;box-sizing:border-box;border-radius:10px;border:1px solid var(--tb-line);background:#261c10;color:inherit;font:inherit;font-size:16px;padding:0 11px}.tb-field select{width:100%;min-height:46px}
+.tb-field input::placeholder,.tb-desk input::placeholder{color:#a08e70;opacity:1}.tb-desk .tb-whispers input{margin:7px 0 0}
+.tb-lead{display:flex;align-items:center;gap:9px}.tb-lead>span{flex:none;color:var(--tb-gold);font-style:italic}.tb-lead input{flex:1}
+.tb-sample{margin:16px 0 4px;padding:2px 14px 10px;border-left:3px solid var(--tb-gold);background:#20170d}.tb-sample .tb-speech{margin:7px 0;font-size:16px}.tb-warn{margin:10px 0 0;color:#ffb3a8;font-weight:700}

@@ -57,14 +57,17 @@
   };
   const DETAIL = [['', 'Y olía a tumba.', 'Eso me contaron.'], ['Dicen que uno llevaba corona.', 'Y que cantaban.', 'Les brillaban los ojos de verde.'], ['¡Y uno era más alto que la torre!', 'Dicen que ya se comieron tres vacas.', 'Mañana vienen por los niños, eso oí.']];
   const COUNT = [['tres muertos', 'tres cadáveres', 'tres difuntos'], ['media docena de muertos', 'seis o siete muertos'], ['una docena de muertos', 'un ejército de muertos', 'veinte muertos por lo menos']];
-  function say(kind, ctx = {}, random = Math.random, used = null) {
-    let pool = kind.startsWith('after:') ? LINES.after[kind.slice(6)] : LINES[kind]; if (!pool) return '';
+  // Otros guiones traen sus propias frases; lo que no traen sale de LINES.
+  const PACKS = {}, DETAILS = {};
+  const tidy = s => String(s).replace(/\s+/g, ' ').replace(/ ([.,!?])/g, '$1').replace(/(?<!\p{L})([aA]) el(?!\p{L})/gu, '$1l').replace(/(?<!\p{L})([dD]e) el(?!\p{L})/gu, '$1l').replace(/ y (?=I[^aeo]|Hi[^e])/g, ' e ').trim();
+  function fill(line, v) { return tidy(line.replace(/\{(\w)\}/g, (_, k) => v[k] ?? '')).replace(/^([¡¿]?)(\p{Ll})/u, (_, a, b) => a + b.toUpperCase()).replace(/([.!?…] [¡¿]?)(\p{Ll})/gu, (m, a, b) => /…/.test(a) ? m : a + b.toUpperCase()); }
+  function say(kind, ctx = {}, random = Math.random, used = null, pack = null) {
+    const own = PACKS[pack], pool = kind.startsWith('after:') ? (own?.after || LINES.after)[kind.slice(6)] : own?.[kind] || LINES[kind], aside = l => l.includes('{l}') && (ctx.l === ctx.a || ctx.l === ctx.b); if (!pool) return '';
     // No repetir la misma frase mientras queden otras.
-    const fresh = used ? pool.filter((_, i) => !used.includes(kind + i)) : pool; if (used && !fresh.length) for (let i = used.length - 1; i >= 0; i--) if (used[i].replace(/\d+$/, '') === kind) used.splice(i, 1);
-    const list = fresh.length ? fresh : pool, line = list[Math.min(list.length - 1, Math.floor(random() * list.length))]; if (used) { used.push(kind + pool.indexOf(line)); if (used.length > 90) used.splice(0, used.length - 90); }
-    const d = Math.max(0, Math.min(2, ctx.distort || 0)), pick = a => a[Math.min(a.length - 1, Math.floor(random() * a.length))], v = {...ctx, n: pick(COUNT[d]), x: pick(DETAIL[d])};
-    const text = line.replace(/\{(\w)\}/g, (_, k) => v[k] ?? '').replace(/\s+/g, ' ').replace(/ ([.,!?])/g, '$1').replace(/\ba el\b/g, 'al').replace(/\bde el\b/g, 'del').replace(/ y (?=I[^aeo]|Hi[^e])/g, ' e ').trim();
-    return text.replace(/^([¡¿]?)(\p{Ll})/u, (_, a, b) => a + b.toUpperCase()).replace(/([.!?…] [¡¿]?)(\p{Ll})/gu, (m, a, b) => /…/.test(a) ? m : a + b.toUpperCase());
+    const fresh = pool.filter((l, i) => !aside(l) && !used?.includes(kind + i)); if (used && !fresh.length) for (let i = used.length - 1; i >= 0; i--) if (used[i].replace(/\d+$/, '') === kind) used.splice(i, 1);
+    const list = fresh.length ? fresh : pool.some(l => !aside(l)) ? pool.filter(l => !aside(l)) : pool, line = list[Math.min(list.length - 1, Math.floor(random() * list.length))]; if (used) { used.push(kind + pool.indexOf(line)); if (used.length > 90) used.splice(0, used.length - 90); }
+    const d = Math.max(0, Math.min(2, ctx.distort || 0)), pick = a => a[Math.min(a.length - 1, Math.floor(random() * a.length))];
+    return fill(line, {...ctx, n: pick(COUNT[d]), x: pick((DETAILS[pack] || DETAIL)[d])});
   }
-  return Object.freeze({LINES, say});
+  return Object.freeze({LINES, PACKS, DETAILS, say, fill, tidy});
 });
