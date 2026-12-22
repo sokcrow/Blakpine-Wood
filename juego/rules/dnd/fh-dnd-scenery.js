@@ -91,7 +91,7 @@
       if (form && (form.key !== key || form.group.parent !== story)) { root.FHDndTokens?.dispose(form.group); form = null; }
       if (row && !form && story && root.FHDndTokens) { const group = root.FHDndTokens.build(THREE, doc, row, {ally: 0x338a80, neutral: 0xc2a34f, hostile: 0xa64e51}); story.add(group); form = {key, group}; }
       if (form) form.group.position.set(user.x, 0, user.z); const hide = !!form || scene?.inside === true;
-      if (hero?.material && (hide || hero.userData.fhShape)) { hero.userData.fhShape = hide; hero.material.visible = !hide; if (hide && shadow) shadow.visible = false; }
+      if (hero?.material && (hide || hero.userData.fhShape)) { hero.userData.fhShape = hide; hero.material.visible = !hide; if (shadow?.material) shadow.material.visible = !hide; if (hide && shadow) shadow.visible = false; }
     }
     return Object.freeze({tick, clear() { for (const m of made.values()) drop(m); made.clear(); if (form) { root.FHDndTokens?.dispose(form.group); form = null; } }});
   }
