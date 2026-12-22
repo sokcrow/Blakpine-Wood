@@ -44,11 +44,11 @@
  // Lo que estaba pasando en la pelea y no vive en la ficha: furia, bendiciones, efectos, quién te sujeta y tu forma.
  function carryLive(old,next){
   const p=next.player,same=old.classId===p.classId;
-  for(const key of ['buffs','lingering','stable','ghostProof','prism','rift',...(same?['raging','reckless','smiteArmed']:[])])
+  for(const key of ['buffs','lingering','stable','ghostProof','prism','rift','jar',...(same?['raging','reckless','smiteArmed']:[])])
    if(old[key]!==undefined&&p[key]===undefined)p[key]=copy(old[key]);
   const held=old.held;
   if(plain(held)){
-   if(held.exile?old.warlockEffects?.banishment:held.zone?next.walls?.some(w=>w.id===held.zone):next.actors[held.by]?.hp>0)p.held=copy(held);
+   if(held.exile?old.warlockEffects?.banishment:held.orb?old.warlockEffects?.['resilient-sphere']:held.by==='mind'?old.warlockEffects?.telekinesis:held.zone?next.walls?.some(w=>w.id===held.zone):next.actors[held.by]?.hp>0)p.held=copy(held);
    else p.conditions=p.conditions.filter(c=>!(held.conditions||[]).includes(c));
   }
   // Un fantasma sigue dentro si él también quedó guardado ahí.
@@ -57,7 +57,7 @@
   for(const [key,e] of Object.entries(plain(old.warlockEffects)?old.warlockEffects:{})){
    if(!plain(e)||typeof e.kind!=='string'||p.warlockEffects?.[key])continue;
    if(e.owner==='dm'||e.owner==='player'||next.actors[e.owner]?.hp>0)p.warlockEffects={...p.warlockEffects,[key]:copy(e)};
-   else{p.conditions=p.conditions.filter(c=>!(e.put||[]).includes(c));if(e.kind==='exile')delete p.held;}
+   else{p.conditions=p.conditions.filter(c=>!(e.put||[]).includes(c));if(['exile','orb','grasp'].includes(e.kind))delete p.held;}
   }
   const form=old.warlockEffects?.polymorph,own=form?.original;
   if(!plain(own)||typeof form.beast!=='string')return next;

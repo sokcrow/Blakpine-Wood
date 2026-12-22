@@ -87,7 +87,7 @@
     // Suelta a quien ya nadie sujeta: su captor murió, no puede actuar o quedó lejos.
     function sweep() {
       const s = read(), out = []; for (const [id, a] of [['player', s.player], ...Object.entries(s.actors)]) {
-        if (!a?.held || a.held.exile || a.held.aloft || a.held.pit) continue; // en el aire o en una grieta: lo lleva FHDndCataclysm
+        if (!a?.held || a.held.exile || a.held.orb || a.held.jar || a.held.aloft || a.held.pit) continue; // en el aire o en una grieta: lo lleva FHDndCataclysm
         // Enredado en una zona: libre si la zona ya no está o si salió de ella.
         if (a.held.zone) { const w = (s.walls || []).find(x => x.id === a.held.zone), p = at(id), W = globalThis.FHDndWalls; if (w && a.hp > 0 && p && (!W || W.inside(w, p, .35)) && a.conditions?.includes('restrained')) continue; change(n => release(get(n, id))); out.push(id); if (a.hp > 0 && s.creatureTurns) notice(says(id, 'Ya no estás enredado.', 'ya no está enredado.'), 2200); continue; }
         const by = get(s, a.held.by); if (id !== 'player' && !(a.hp > 0) || !by) { change(n => release(get(n, id))); continue; } const p = by && at(a.held.by), q = at(id), shape = !!by && rule(a.held.by), dead = !(by?.hp > 0) || !(a.held.inside ? shape.swallow : Object.keys(shape.grabs).length), limp = !dead && !a.held.inside && !bestiary.canAct(by), gone = !a.held.inside && p && q && (p.floor !== q.floor || Math.hypot(p.x - q.x, p.z - q.z) > Math.max(1.35, a.held.gap || 0) + 3), loose = a.held.conditions?.includes('grappled') && !a.conditions?.includes('grappled'); if (!dead && !limp && !gone && !loose && s.creatureTurns) continue;

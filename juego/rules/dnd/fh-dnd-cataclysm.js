@@ -2,7 +2,7 @@
  *
  * Amplía FHDndWalls con lo que no cabe en «dañar a quien entra»: el viento que empuja, la gravedad que se invierte, la
  * tormenta que empeora cada turno, el terremoto con sus grietas, el muro de siete colores, el caparazón que ningún ser
- * vivo cruza y la telaraña que arde.
+ * vivo cruza y la telaraña que arde. También el globo que frena conjuros, el campo antimagia y la rociada prismática.
  *   en el aire:       held = {by:'zone', zone, aloft:pies}      ·  en una grieta: held = {by:'zone', zone, pit:pies}
  *   color añil:       prism = {dc, ok, fail}  (tres salvaciones: libre o piedra)  ·  color violeta: rift = {dc} */
 (function (root, factory) { const api = factory(); if (typeof module === 'object' && module.exports) module.exports = api; root.FHDndCataclysm = api; })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
@@ -14,6 +14,8 @@
     'storm-of-vengeance': {zone: true, name: 'Tormenta de venganza', r: 360, here: true, min: 1, from: 9, sky: true, deaf: true, make: ['2d6', 'thunder', 'con', false], acid: ['1d6', 'acid', null, false], strike: ['10d6', 'lightning', 'dex', true], hail: ['2d6', 'bludgeoning', null, false], chill: ['1d6', 'cold', null, false], late: {rough: true, opaque: true, gale: true, missiles: true}, how: 'Cubre el mapa y empeora cada turno: trueno, ácido, seis rayos contra tus enemigos, granizo y al final un viento helado que lo tapa todo. Tú quedas justo en el borde; a tus aliados sí los alcanza.'},
     'earthquake': {zone: true, name: 'Terremoto', r: 100, min: 1, from: 8, ground: true, rough: true, prone: true, blur: true, quake: true, make: [null, null, 'dex', false], how: 'Derriba al empezar y al final de cada turno tuyo, rompe la concentración y abre grietas. A ti también te sacude si estás dentro.'},
     'antilife-shell': {zone: true, name: 'Caparazón antivida', r: 10, min: 60, from: 5, aura: true, wards: true, how: 'Va contigo. Ningún ser vivo entra ni sale a 10 pies; sí pasan muertos vivientes, constructos, flechas y conjuros. Se rompe si te echas encima de alguien.'},
+    'globe-of-invulnerability': {zone: true, name: 'Globo de invulnerabilidad', r: 10, here: true, min: 1, from: 6, globe: true, how: 'Se queda donde lo lanzas. Los conjuros de nivel 5 o menos que vengan de fuera no hacen nada a quien esté dentro. Con un espacio mayor frena un nivel más.'},
+    'antimagic-field': {zone: true, name: 'Campo antimagia', r: 10, min: 60, from: 8, aura: true, null: true, how: 'Va contigo. Dentro no se lanzan conjuros, ni los de fuera hacen efecto; los que ya había quedan en pausa.'},
     'prismatic-wall': {name: 'Muro prismático', len: 90, ring: 15, thick: 1, min: 10, from: 9, opaque: true, shield: true, prism: true, clear: true, how: 'Tú y tus aliados lo cruzan sin daño. A los demás los ciega de cerca, y cruzarlo es pasar por siete colores, casi siempre mortal. No pide concentración.'},
     'forcecage': {name: 'Jaula de fuerza', len: 20, ring: 10, cage: true, thick: .5, min: 60, from: 7, solid: true, bars: true, how: 'Encierra a quien esté dentro. Nadie sale ni entra, pero entre los barrotes pasan flechas y conjuros. No pide concentración.'}
   };
@@ -45,7 +47,7 @@
     function raiseUp(n, w, id) { const a = get(n, id), feet = w.roof || SKY; a.held = {by: 'zone', zone: w.id, label: 'la gravedad invertida', aloft: feet, conditions: [], inside: false, gap: 0}; delete a.dodging; return feet <= 30 ? wound(n, id, Math.floor(feet / 10) + 'd6', 'bludgeoning') : 0; }
     function land() {
       const s = read(); for (const [id, a] of [['player', s.player], ...Object.entries(s.actors)]) {
-        const h = a?.held; if (!h?.aloft) continue; const w = (s.walls || []).find(x => x.id === h.zone), p = at(id); if (w && p && geo.inside(w, p)) continue;
+        const h = a?.held; if (!h?.aloft || h.by === 'mind' && a.warlockEffects?.telekinesis) continue; const w = (s.walls || []).find(x => x.id === h.zone), p = at(id); if (w && p && geo.inside(w, p)) continue;
         const hurt = change(n => { const b = get(n, id); delete b.held; return b.hp > 0 ? crash(n, id, h.aloft) : 0; }); if (a.hp > 0) notice((me(id) ? 'Caes' : label(id) + ' cae') + ' desde ' + h.aloft + ' pies' + (hurt ? ': ' + hurt + ' PG' : '') + '.', 3000);
       }
     }
@@ -100,6 +102,17 @@
         if (!save(a, id, 'dex', w.dc, {spellId: w.spell, condition: 'blinded'})?.success) { if (blind(a, 10)) bits.push('cegado'); a.rift = {dc: w.dc}; } return total;
       }); notice((me(id) ? 'Cruzas' : label(id) + ' cruza') + ' los siete colores: ' + sum + ' PG' + (bits.length ? ', ' + bits.join(' y ') : '') + '.', 3600);
     }
+    /* Rociada prismática: a cada uno le toca un color al azar (un 8 son dos). Rojo a azul dañan; añil apresa; violeta ciega y puede sacar del plano. */
+    const RAYS = ['rojo', 'naranja', 'amarillo', 'verde', 'azul', 'añil', 'violeta'];
+    function spray({ids: list, dc}) {
+      const lines = []; for (const id of list) {
+        if (!(get(read(), id)?.hp > 0)) continue; const rays = []; for (let left = 1, k = 0; left > 0 && k < 12; k++) { const d = combat.rollDie(8, random); if (d === 8) { if (rays.length + left < 2) left++; continue; } rays.push(d - 1); left--; }
+        const text = change(n => { const a = get(n, id), v = save(a, id, 'dex', dc, {spellId: 'prismatic-spray', dice: ['10d6']}), ok = !!v?.success, bits = []; for (const k of rays) {
+          if (!(a.hp > 0)) break; if (k < 5) { bits.push(RAYS[k] + ' ' + wound(n, id, '10d6', COLORS[k], ok) + ' PG'); continue; } if (ok) { bits.push(RAYS[k] + ', lo esquiva'); continue; }
+          if (k === 5) { if (a.conditionImmunities?.includes('restrained')) { bits.push('añil, sin efecto'); continue; } a.conditions = [...new Set([...(a.conditions || []), 'restrained'])]; a.prism = {dc, ok: 0, fail: 0}; bits.push('añil, empieza a volverse piedra'); } else { blind(a, 10); a.rift = {dc}; bits.push('violeta, cegado'); }
+        } return bits.join(' y ') + (ok && rays.some(k => k < 5) ? ' (salva)' : ''); }); lines.push((me(id) ? 'a ti' : label(id)) + ': ' + text);
+      } return lines.join('; ');
+    }
     // El añil decide al acabar cada turno; el violeta, al empezar el siguiente.
     function harden(id) {
       if (!get(read(), id)?.prism) return; let text = ''; change(n => { const a = get(n, id), x = a.prism; if (!(a.hp > 0) || !a.conditions?.includes('restrained')) { delete a.prism; return; } if (save(a, id, 'con', x.dc, {condition: 'petrified'})?.success) x.ok++; else x.fail++; if (x.ok < 3 && x.fail < 3) return; a.conditions = a.conditions.filter(c => c !== 'restrained'); delete a.prism; if (x.ok >= 3) text = me(id) ? 'Tu cuerpo vuelve a ser de carne.' : label(id) + ' vuelve a moverse.'; else { a.conditions.push('petrified'); text = me(id) ? 'Te vuelves de piedra.' : label(id) + ' se vuelve de piedra.'; } }); if (text) notice(text, 3200);
@@ -138,7 +151,7 @@
     // Fuera de combate nadie se queda en una grieta.
     function sweep() { const s = read(); land(); if (!s.creatureTurns && [s.player, ...Object.values(s.actors)].some(a => a?.held?.pit)) change(n => { for (const a of [n.player, ...Object.values(n.actors)]) if (a?.held?.pit) delete a.held; }); listen(); }
     const busy = () => { const s = read(); return [s.player, ...Object.values(s.actors)].some(a => a?.held?.aloft || a?.held?.pit || a?.prism || a?.rift); };
-    return {rise, stretch, height, grips, skip, raiseUp, shove, placed, turn, sweep, busy, glare, pierce, spared, hedged, barred, burst, shatter, catches, ignite};
+    return {rise, stretch, height, grips, skip, raiseUp, shove, placed, turn, sweep, busy, spray, glare, pierce, spared, hedged, barred, burst, shatter, catches, ignite};
   }
   return Object.freeze({SPELLS, info, create, SKY});
 });

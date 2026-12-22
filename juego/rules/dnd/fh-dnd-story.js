@@ -318,7 +318,7 @@
   function choose(s, id, verb, {random = Math.random, success = true, natural = null, target = null, margin = 0} = {}) {
     const out = start(), m = mind(s, id); if (!m) return out; out.who = 'player'; out.targetId = id; const C = (a, b, x) => context(s, a, b, x), reply = (kind, x) => line(s, out, id, kind, random, C(id, 'player', x)); const award = (n, why) => out.effects.push({type: 'xp', amount: n, why});
     // Con una Sugestión encima, lo próximo razonable que le pidas sale solo.
-    if (m.compelled && !['redeem', 'read', 'rumors', 'guide', 'gesture', 'translate', 'assembly'].includes(verb)) { delete m.compelled; success = true; natural = null; margin = Math.max(margin, 5); }
+    if ((m.compelled || m.geas) && !['redeem', 'read', 'rumors', 'guide', 'gesture', 'translate', 'assembly'].includes(verb)) { delete m.compelled; success = true; natural = null; margin = Math.max(margin, 5); }
     if (verb === 'gesture') {
       if (!success) { out.notes.push(m.name + ' mueve las manos y señala lejos. No te queda claro.'); return out; }
       if (s.ending || id !== s.witness && id !== s.villain) { out.notes.push('Con señas te da a entender que ' + (s.ending ? 'todo está más tranquilo.' : m.belief >= 20 ? 'algo le preocupa.' : 'no pasa nada.')); return out; }
@@ -382,6 +382,10 @@
     if (kind === 'suggestion') {
       if (!success) { out.notes.push(m.name + ' resiste, y nota que intentaste meterte en su cabeza.'); offended(); return out; }
       m.compelled = true; out.notes.push(m.name + ' te escucha con la mirada perdida. Lo próximo razonable que le pidas, lo hará.'); return out;
+    }
+    if (kind === 'geas') {
+      if (!success) { out.notes.push(m.name + ' resiste, y nota que intentaste atarle la voluntad.'); offended(); return out; }
+      m.geas = true; out.notes.push(m.name + ' queda atado a tu orden durante 30 días. Lo razonable que le pidas, lo hará.'); return out;
     }
     if (kind === 'calm-emotions') { m.fear = 0; if (success) m.trust.player = clamp((m.trust.player || 0) + 1, -5, 5); line(s, out, id, 'calm', random, context(s, id, 'player')); if (id === s.witness && s.beat > 2 && secret(s) && !(m.suspect[s.villain] >= 40)) doubt(s, m, s.villain, 45); return out; }
     if (kind === 'zone-of-truth') {

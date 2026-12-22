@@ -119,14 +119,14 @@
   'power-word-kill':{mode:'power-word',threshold:100,kill:true,range:60},
   'xge-palabra-de-poder-dolor':{mode:'dm'},
   'xge-grito-psiquico':{s:'int',h:true,d:[['psychic','14d6']],c:['stunned'],r:true,n:[10,0],range:90},
-  'prismatic-spray':{mode:'dm'},'feeblemind':{mode:'dm'},'weird':{c:['frightened'],r:true},
+  'prismatic-spray':{mode:'utility'},'feeblemind':{mode:'dm'},'weird':{c:['frightened'],r:true},
   'ice-knife':{mode:'dm'},'xge-cuchillo-de-hielo':{mode:'dm'},'disintegrate':{},
   'irresistible-dance':{mode:'dm'},'reverse-gravity':{mode:'dm'},'plane-shift':{mode:'dm'},'imprisonment':{mode:'dm'},
-  'magic-jar':{mode:'dm'},'contagion':{mode:'dm'},'geas':{mode:'dm'},'modify-memory':{mode:'dm'},
+  'magic-jar':{mode:'utility'},'contagion':{mode:'dm'},'geas':{mode:'utility'},'modify-memory':{mode:'dm'},
   'animal-friendship':{s:'wis',c:['charmed'],t:['beast'],n:[1,1],range:30},
   'dominate-monster':{mode:'dm'},
   'calm-emotions':{mode:'dm'},'compulsion':{mode:'dm'},'enthrall':{mode:'dm'},'divine-word':{mode:'dm'},
-  'resilient-sphere':{mode:'dm'},'bane':{mode:'utility'},'grease':{s:'dex',c:['prone'],range:60,area:'cube:10'},
+  'resilient-sphere':{mode:'utility'},'bane':{mode:'utility'},'grease':{s:'dex',c:['prone'],range:60,area:'cube:10'},
   'gust-of-wind':{mode:'dm'},'light':{mode:'utility'},'hallow':{mode:'utility'},'magic-circle':{mode:'utility'},'scrying':{mode:'utility'},
   'contact-other-plane':{mode:'utility'},'dispel-evil-and-good':{mode:'utility'},'planar-binding':{mode:'utility'},
   'sunbeam':{c:['blinded']},'sunburst':{c:['blinded']},'banishing-smite':{mode:'utility'},'blinding-smite':{mode:'utility'},'staggering-smite':{mode:'utility'}
@@ -192,7 +192,7 @@
  // Los muros los levanta y resuelve FHDndWalls: aquí solo se paga el conjuro.
  const WALLS=new Set(['wall-of-fire','wall-of-ice','wall-of-thorns','blade-barrier','wind-wall','wall-of-stone','wall-of-force','prismatic-wall','forcecage']);
  // Lo mismo con las zonas que se quedan en el mapa.
- const ZONES=new Set(['moonbeam','spirit-guardians','flaming-sphere','cloud-of-daggers','insect-plague','incendiary-cloud','cloudkill','black-tentacles','web','entangle','grease','sleet-storm','stinking-cloud','spike-growth','fog-cloud','darkness','silence','create-bonfire','xge-amanecer','xge-tierra-en-erupcion','call-lightning','guardian-of-faith','gust-of-wind','reverse-gravity','storm-of-vengeance','earthquake','antilife-shell']);
+ const ZONES=new Set(['moonbeam','spirit-guardians','flaming-sphere','cloud-of-daggers','insect-plague','incendiary-cloud','cloudkill','black-tentacles','web','entangle','grease','sleet-storm','stinking-cloud','spike-growth','fog-cloud','darkness','silence','create-bonfire','xge-amanecer','xge-tierra-en-erupcion','call-lightning','guardian-of-faith','gust-of-wind','reverse-gravity','storm-of-vengeance','earthquake','antilife-shell','globe-of-invulnerability','antimagic-field']);
  function mode(id){
   const s=D.spells[id],rule=R[id]||{};if(!s)return null;
   if(ZONES.has(id))return 'utility';

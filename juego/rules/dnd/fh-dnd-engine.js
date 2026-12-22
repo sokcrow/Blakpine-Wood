@@ -156,17 +156,17 @@
   // `real` es el nombre de verdad, para el DM y para la historia (los vecinos sí se conocen entre ellos).
   const creatureLabel=(p,real=false)=>(globalThis.FHDndNpc?.[real===true?'label':'seenAs'](p,globalThis.FH_DND_BESTIARY_TEXT?.names)||globalThis.FH_DND_BESTIARY_TEXT?.names?.[p.bestiaryId]||p.bestiaryId)+(p.possessed?' (posesión)':Object.values(p.warlockEffects||{}).some(e=>e.kind==='thrall')?' (bajo control)':'');
   function occupied(floor,x,z){return mapIds().some(id=>{const a=mapActor(id),p=a.mapParticipant.position;
-   return a.hp>0&&!a.held?.inside&&p.floor===floor&&Math.hypot(x-p.x,z-p.z)<.62;
+   return a.hp>0&&(!a.held?.inside||a.held.orb)&&p.floor===floor&&Math.hypot(x-p.x,z-p.z)<.62;
   });}
   // Quién le cierra el paso al personaje. Los aliados nunca, y fuera de combate nadie que no sea hostil (5e: se puede
   // pasar por el espacio de una criatura no hostil); y si quedó encima de alguien, siempre puede apartarse.
   function blocks(floor,x,z){const at=player?.();return mapIds().some(id=>{const a=mapActor(id),p=a.mapParticipant.position,d=Math.hypot(x-p.x,z-p.z);
-   if(!(a.hp>0)||a.held?.inside||p.floor!==floor||d>=.62||a.mapParticipant.relation==='ally'||!state.creatureTurns&&a.mapParticipant.relation!=='hostile')return false;
+   if(!(a.hp>0)||a.held?.inside&&!a.held.orb||p.floor!==floor||d>=.62||a.mapParticipant.relation==='ally'||!state.creatureTurns&&a.mapParticipant.relation!=='hostile')return false;
    return !(at&&at.floor===floor&&Math.hypot(at.x-p.x,at.z-p.z)<.62&&d>=Math.hypot(at.x-p.x,at.z-p.z));
   });}
   let mapRenderKey=null;
   // Lo que se ve del personaje: su clase, su especie y lo que de verdad lleva puesto y en la mano.
-  function heroLook(){const p=state.player,made=p.features?.creation?.input,held=p.attacks?.find(a=>a.id===p.activeAttackId),pick=globalThis.FHDndArms?.held?.(p)?.find(Boolean),id=held&&!held.natural&&held.id!=='unarmed'?held.id:pick;return {seed:p.name||'héroe',name:p.name||'',classId:p.classId||'',speciesId:p.speciesId||made?.speciesId||made?.raceId||'human',armorId:made?.armorId||'none',weaponId:id||'',shield:made?.shield===true};}
+  function heroLook(){const p=state.player,host=p.jar?.host&&state.actors[p.jar.host];if(host){const v=globalThis.FHDndNpc?.publicView(host);return {seed:v?.name||p.jar.host,name:'',beingId:host.bestiaryId};}const made=p.features?.creation?.input,held=p.attacks?.find(a=>a.id===p.activeAttackId),pick=globalThis.FHDndArms?.held?.(p)?.find(Boolean),id=held&&!held.natural&&held.id!=='unarmed'?held.id:pick;return {seed:p.name||'héroe',name:p.name||'',classId:p.classId||'',speciesId:p.speciesId||made?.speciesId||made?.raceId||'human',armorId:made?.armorId||'none',weaponId:id||'',shield:made?.shield===true};}
   // Regla principal: tu personaje solo percibe lo que tiene en línea de visión, con luz o visión en la oscuridad, y visible.
   function perceives(a,p=player()){try{if(!a||!p)return false;const q=a.mapParticipant.position;if(teleportWorld?.canSee(p,q)!==true||combat.invisible(a)&&bestiary.seesInvisible?.(state.player,participants.distance(p,q))!==true)return false;
    // Explorando, un hilo de vista por la rendija de una puerta no basta: hay que verle también un costado.
@@ -751,7 +751,7 @@
   function mapPositionOccupied(id,b,a=b){
    return mapIds().some(k=>{
     const other=state.actors[k],p=other.mapParticipant.position;
-    if(k===id||other.hp<=0||p.floor!==b.floor||other.held?.inside||other.held?.by===id||state.actors[id]?.held?.by===k)return false;
+    if(k===id||other.hp<=0||p.floor!==b.floor||other.held?.inside&&!other.held.orb||other.held?.by===id||state.actors[id]?.held?.by===k)return false;
     const dx=b.x-a.x,dz=b.z-a.z,span=dx*dx+dz*dz,f=span?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/span)):0;
     return Math.hypot(p.x-a.x-f*dx,p.z-a.z-f*dz)<.762-1e-8;
    });
@@ -2204,7 +2204,10 @@
    }catch(e){result.textContent=e.message==='DND_DRAGON_FEAR_MOVE'?'Está Asustada y no puede acercarse a ti voluntariamente.':'La criatura no puede dar ese paso. Revisa el turno, la velocidad y los obstáculos.';}
   }
   // Muros mágicos y monstruos que agarran o tragan.
-  const pointOf=id=>id==='player'?player():mapActor(id)?.mapParticipant?.position,choices={chooseLuck,chooseEndurance,chooseTomb};
+  const pointOf=id=>id==='player'?player():mapActor(id)?.mapParticipant?.position,nullAt=p=>!!walls?.any()&&walls.nulled(p);
+  // ¿Lo protege un globo, o alguno de los dos está en un campo antimagia? Devuelve el porqué, o ''.
+  function warded(by,id,spell){if(!spell||by==='dm'||by===id&&!nullAt(pointOf(by))||!walls?.any())return '';const how=walls.ward(pointOf(by),pointOf(id),globalThis.FHDndContent2014?.spells?.[spell]?.level??0);return how==='globe'?'está a salvo en el globo':how==='null'?nullAt(pointOf(by))?'no recibe magia: estás en un campo antimagia':'está en un campo antimagia':'';}
+  const choices={chooseLuck,chooseEndurance,chooseTomb};
   const standFree=(id,p)=>{try{return teleportWorld.canOccupy(p)!==false&&!mapPositionOccupied(id,p)&&(id==='player'||participants.distance(p,player())>2);}catch{return false;}};
   function shiftTo(id,p){if(id==='player'){teleportWorld.move(p);if(!closed)try{save();}catch{}}else{const n=JSON.parse(JSON.stringify(state));n.actors[id].mapParticipant.position={...n.actors[id].mapParticipant.position,floor:p.floor,x:p.x,z:p.z};n.revision++;commitCreature(n);}}
   if(participants&&teleportWorld){
@@ -2222,8 +2225,10 @@
   // Dominar, confundir, desterrar y lo parecido.
   if(participants&&teleportWorld)control=globalThis.FHDndControl?.create({read:()=>state,commit:n=>commitCreature(n),combat,player,who:mapActor,label:id=>creatureLabel(mapActor(id)||{}).replace(' (bajo control)',''),random,now:readMinute,notice:(text,ms)=>notice(text,ms),move:shiftTo,choices,distance:participants.distance,texts:()=>globalThis.FH_DND_BESTIARY_ACTION_TEXT,
    free:(id,p)=>id==='player'?teleportWorld.canOccupy(p)!==false&&!occupied(p.floor,p.x,p.z)&&practiceMap?.canTraverse(player(),p,'move')!==false:standFree(id,p),
-   loosen:id=>{for(const c of grab?.captives(id)||[])grab.spill(id,c.id);},puppet:(side,only)=>possess?.puppet(side,only)||[],
+   loosen:id=>{for(const c of grab?.captives(id)||[])grab.spill(id,c.id);},shove:(id,dir,feet)=>walls?.shove(id,dir,feet)||0,ward:warded,nulled:id=>nullAt(pointOf(id)),puppet:(side,only)=>possess?.puppet(side,only)||[],
    stroll:(id,to)=>{const a=pointOf(id),b=pointOf(to);if(!a||!b)return false;const x=a.x,z=a.z;if(id==='player')possess?.walk(b,5);else aiMove(id,to,5,false);const c=pointOf(id);return Math.hypot(c.x-x,c.z-z)>.1;}})||null;
+  // Recipiente mágico: tu alma en el cuerpo de otro.
+  const jar=participants&&teleportWorld?globalThis.FHDndJar?.create({read:()=>state,commit:n=>commitCreature(n),combat,player,who:mapActor,label:id=>creatureLabel(mapActor(id)||{}),random,now:readMinute,notice:(text,ms)=>notice(text,ms),move:shiftTo,choices,distance:participants.distance,ward:warded,loosen:id=>{for(const c of grab?.captives(id)||[])grab.spill(id,c.id);}})||null:null;
   // Lo que pega en un turno, para saber a quién conviene dominar.
   const punchOf=k=>{if(k==='player'){const a=bodySwings()[0],m=/^(\d+)d(\d+)(?:([+-]\d+))?$/.exec(a?.dice||'');return m?+m[1]*(+m[2]+1)/2+(+m[3]||0):3;}return Math.max(1,...aiStrikes(mapActor(k)).map(x=>x.average||0));};
   // Con qué golpea el cuerpo del personaje cuando lo mueve otro: el arma en mano, sin su competencia.
@@ -2247,7 +2252,7 @@
   }
   // Transformaciones: el DM, un conjuro o la Forma salvaje.
   function transform(id,opts){const F=globalThis.FHDndForms;if(!F)throw Error('Ahora no se puede.');commitCreature(F.take(state,id,opts));grab?.sweep?.();updateHud();}
-  function unform(id){const F=globalThis.FHDndForms;if(F?.now(id==='player'?state.player:state.actors[id])){commitCreature(F.drop(state,id));updateHud();}}
+  function unform(id){if(id==='player'&&jar?.busy()){notice(jar.leave({force:true}),3200);updateHud();return;}const F=globalThis.FHDndForms;if(F?.now(id==='player'?state.player:state.actors[id])){commitCreature(F.drop(state,id));updateHud();}}
   function aiShift(id){
    const F=globalThis.FHDndForms,to=F?.hybrid(mapActor(id)?.bestiaryId);if(!to||!bestiary.ownActionAvailable(state,id))return null;const n=F.morph(state,id,to);n.creatureTurns.actionsUsed=[...new Set([...(n.creatureTurns.actionsUsed||[]),id])];commitCreature(n);
    const t=aiSnapshot(id,[]).targets.filter(x=>x.hp>0).sort((a,b)=>a.distanceFt-b.distanceFt)[0];const near=t&&aiMove(id,t.id,5,false);return ['¡se transforma en '+creatureLabel(mapActor(id)).toLowerCase()+'!',...(near?['se acerca']:[])];
@@ -2255,7 +2260,7 @@
   const feels=a=>type=>a?.immunities?.includes(type)?0:a?.resistances?.includes(type)?.5:a?.vulnerabilities?.includes(type)?2:1;
   // Empieza o acaba un turno: muros que queman, ácido del estómago y presas escupidas.
   function turnEdge(id,phase){try{if(phase==='start'){walls?.turn(id,'start');grab?.start(id);}else{grab?.end(id);walls?.turn(id,'end');}}catch(e){console.warn('[DnD turno]',e);}}
-  function sweepHazards(){if(closed||aiRunning)return;try{for(const w of walls?.sweep()||[])notice('Se desvanece: '+(globalThis.FHDndWalls.SPELLS[w.spell]?.name||'muro').toLowerCase()+'.',2200);if(possess?.busy())possess.sweep();if(control?.busy())control.sweep();if(state.player.held&&!state.player.held.exile||Object.values(state.actors).some(a=>a.held&&!a.held.ghost))grab?.sweep();}catch(e){console.warn('[DnD barrido]',e);}}
+  function sweepHazards(){if(closed||aiRunning)return;try{for(const w of walls?.sweep()||[])notice('Se desvanece: '+(globalThis.FHDndWalls.SPELLS[w.spell]?.name||'muro').toLowerCase()+'.',2200);if(possess?.busy())possess.sweep();if(jar?.busy())jar.sweep();if(control?.busy())control.sweep();if(state.player.held&&!state.player.held.exile||Object.values(state.actors).some(a=>a.held&&!a.held.ghost))grab?.sweep();}catch(e){console.warn('[DnD barrido]',e);}}
   // GOAP de criaturas D&D: decide con FHDndGoap y ejecuta con las mismas reglas que los botones del DM.
   const AI_KEY='fh_dnd_creature_ai_v1';
   let aiTimer=0,aiRunning=false,aiLast=null;const aiFleeing=new Set();
@@ -2301,11 +2306,15 @@
     conditionImmunities:a.conditionImmunities||[],immunities:a.immunities||[],resistances:a.resistances||[],vulnerabilities:a.vulnerabilities||[],steeled:a.steeled||[],concentrating:!!a.spellcasting?.concentration,visible:see(at)&&!combat.invisible(a)};
   }
   // Dentro de un silencio mágico no salen los conjuros con palabras.
-  const hushed=(actor,o)=>walls?.any()&&(o.spell?.components||['V']).includes('V')&&walls.mute(actor.mapParticipant?.position);
+  const hushed=(actor,o)=>walls?.any()&&(nullAt(actor.mapParticipant?.position)||(o.spell?.components||['V']).includes('V')&&walls.mute(actor.mapParticipant?.position));
   function kitRows(actor){
    const K=globalThis.FHDndCreatureKit;if(!K||actor.possessed)return []; // El fantasma no sabe usar los dones de su víctima.
    const own=K.rows(actor,globalThis.FH_DND_BESTIARY_ACTION_TEXT).filter(r=>K.ready(actor,r)),c=globalThis.FHDndCreatureTraits?.entries(actor.bestiaryId)?.find(e=>e.spellcasting)?.spellcasting;
    return c?own.concat(K.spellRows(bestiary.mapSpellOptions(actor).filter(o=>!walls||!globalThis.FHDndWalls.casts(o.id)&&!hushed(actor,o)),{attackBonus:c.attackBonus,modifier:Math.floor(((actor.abilities?.[c.ability]??10)-10)/2),names:globalThis.FH_DND_CONTENT_TEXT?.spellNames})):own;
+  }
+  // No gasta un conjuro contra quien está dentro de un globo o de un campo antimagia.
+  function heeded(id,plays){
+   if(!walls?.any())return plays;return plays.flatMap(p=>{const spell=p.row?.spellId||p.row?.spell;if(!spell||p.kind==='wall')return [p];if(p.targetId&&p.targetId!==id&&warded(id,p.targetId,spell))return [];const hits=(p.hits||[]).filter(k=>!warded(id,k,spell));return !p.hits?.length||hits.length===p.hits.length?[p]:hits.length?[{...p,hits,value:p.value*hits.length/p.hits.length}]:[];}).sort((a,b)=>b.value-a.value);
   }
   function aiInsight(id,actor,base,see,own=null){
    const K=globalThis.FHDndCreatureKit,D=globalThis.FHDndDirector,rel=base.self.relation,round=state.creatureTurns?.round||1;
@@ -2313,13 +2322,13 @@
    const side=k=>k==='player'?'ally':mapActor(k)?.mapParticipant?.relation,enemy=k=>rel==='hostile'?side(k)==='ally':side(k)==='hostile',foes=views.filter(v=>enemy(v.id)&&base.targets.some(t=>t.id===v.id)),friends=views.filter(v=>side(v.id)===rel);
    for(const t of base.targets){const v=foes.find(f=>f.id===t.id);if(v){t.ac=v.ac;const types=(actor.actions||[]).filter(a=>Number.isFinite(a.attack_bonus)).flatMap(a=>(a.damage||[]).slice(0,1).map(d=>d.type));
     t.soak=types.length?types.reduce((n,x)=>n+(v.immunities.includes(x)?0:v.resistances.includes(x)?.5:v.vulnerabilities.includes(x)?2:1),0)/types.length:1;}}
-   if(own)return {...base,foes,friends,plays:own.length&&K?K.plays(own,{self:base.self,foes,friends:friends.filter(f=>f.hp>0),speedFt:0,memory:{},concentrating:!!actor.spellcasting?.concentration,invisible:combat.invisible(actor),insight:{}}):[]};
+   if(own)return {...base,foes,friends,plays:own.length&&K?heeded(id,K.plays(own,{self:base.self,foes,friends:friends.filter(f=>f.hp>0),speedFt:0,memory:{},concentrating:!!actor.spellcasting?.concentration,invisible:combat.invisible(actor),insight:{}})):[]};
    const rows=K&&!actor.chainBond?kitRows(actor):[];
    const hints=D&&vigiaEnabled()?D.advise({self:{...base.self,hasArea:rows.some(r=>r.kind==='save'&&r.shape!=='one'),hasSave:rows.some(r=>r.kind==='save'),hasStrong:rows.some(r=>r.usage||r.cost>=3)},foes,friends,facts:{round,lastTarget:aiLastTarget},mood:{pressure:vigia?.tension||0}},{random:directorRandom}):[];
    const advice=D?D.digest(hints):null,used=aiMemory.get(id)||{},memory=Object.fromEntries(Object.entries(used).map(([k,n])=>[k,round-n]));
    const plays=rows.length&&base.self.actionAvailable?K.plays(rows,{self:base.self,foes,friends:friends.filter(f=>f.hp>0),speedFt:base.self.speedLeftFt,memory,concentrating:!!actor.spellcasting?.concentration,invisible:combat.invisible(actor),insight:{knowsDefenses:advice?.knowsDefenses},focus:Object.keys(advice?.bias||{})}):[];
    if(base.self.actionAvailable&&!actor.chainBond&&!actor.possessed)try{plays.push(...wallPlays(id,base,foes,friends),...zonePlays(id,base,foes,friends),...controlPlays(id,base,foes,friends,memory));plays.sort((a,b)=>b.value-a.value);}catch(e){console.warn('[DnD muros]',e);}
-   return {...base,plays,hints,advice};
+   return {...base,plays:heeded(id,plays),hints,advice};
   }
   // El azar del Director no gasta los dados de la partida.
   let directorSeed=(sessionId.length*7919+17)>>>0;function directorRandom(){directorSeed=(directorSeed*1664525+1013904223)>>>0;return directorSeed/4294967296;}
@@ -2341,8 +2350,8 @@
    if(play.kind==='control')return aiControl(id,play);
    const from=actor.mapParticipant.position,label=row.label.toLowerCase(),actionId=sessionId+':kit:'+(++sequence),who=k=>k==='player'?'tú':creatureLabel(mapActor(k)||{});
    const see=to=>{try{return teleportWorld.canSee(from,to)===true;}catch{return false;}},aim=aiPoint(play.targetId);
-   if(!aim)return null;
-   if(row.kind==='bolt'){
+   if(!aim)return null;if(row.spellId&&nullAt(from))return null;
+   if(row.kind==='bolt'){if(warded(id,play.targetId,row.spellId))return null;
     // Un ataque de conjuro pasa por el mismo camino que cualquier golpe: Escudo, reacciones y críticos incluidos.
     const temp={id:'kit-bolt',originalName:row.label,attack_bonus:row.attackBonus,damage:row.damage.map(d=>({type:d.type,dice:d.dice}))},before=actor.actions;
     const context=mapStrikeContext(id,play.targetId,temp.id,false,{id:temp.id,reach:row.range,ranged:row.ranged});if(!context)return null;
@@ -2364,7 +2373,7 @@
    }else{
     const all=['player',...mapIds()].filter(k=>k!==id&&get(k)?.hp>0).map(k=>({id:k,...aiPoint(k)})).filter(p=>Number.isFinite(p.x)&&p.floor===from.floor&&!p.inactive&&!grab?.outOfReach(id,p.id));
     const inside=row.kind==='sure'||row.shape==='one'?all.filter(p=>p.id===play.targetId&&participants.distance(from,p)<=row.range+.5):K.covered(row,from,{...aim,id:play.targetId},all),selective=/Presencia aterradora|Rostro|Nimbo|Chillido|Gemido/i.test(row.label),rel=actor.mapParticipant.relation;
-    const hit=inside.filter(p=>see(p)&&!(selective&&(p.id==='player'?'ally':mapActor(p.id)?.mapParticipant?.relation)===rel));
+    const hit=inside.filter(p=>see(p)&&!(row.spellId&&warded(id,p.id,row.spellId))&&!(selective&&(p.id==='player'?'ally':mapActor(p.id)?.mapParticipant?.relation)===rel));
     if(!hit.length)return null;
     const packets=(row.damage||[]).map(d=>({type:d.type,raw:roll(d.dice)}));
     for(const p of hit){
@@ -2532,11 +2541,14 @@
    }
    if(actor.spellcasting?.concentration||(state.walls||[]).some(w=>w.owner===id))return out;
    for(const o of bestiary.mapSpellOptions(actor)){
-    const s=W.casts(o.id)?W.SPELLS[o.id]:null;if(!s?.zone||o.bonus||s.here||s.wards||s.beam||s.quake||s.lift)continue;const level=Math.max(o.level||0,s.from),range=s.aura?0:SpellRange(o.spell),form=p=>W.shape(o.id,{floor:me.floor,x:p.x,z:p.z},{level}),spots=s.aura?[me]:[...seen,...seen.flatMap((a,i)=>seen.slice(i+1).map(b=>({x:(a.x+b.x)/2,z:(a.z+b.z)/2,floor:me.floor})))];
+    const s=W.casts(o.id)?W.SPELLS[o.id]:null;
+    // El globo le conviene a quien se mide con otros lanzadores.
+    if(s?.globe&&!ago(o.key)){const mages=seen.filter(f=>caster(f.id)).length,cost=o.max===null?0:o.level,worth=mages*15+friends.filter(f=>f.hp>0&&participants.distance(me,f)<=10).length*3-cost*1.1,level=Math.max(o.level||0,s.from);if(mages&&worth>2)out.push({id:'wall:'+o.id,use:o.key,kind:'wall',label:nameOf(o.id),value:worth,targetId:id,hits:[id],form:W.shape(o.id,{floor:me.floor,x:me.x,z:me.z},{level}),row:{use:o.key,spellId:o.id,max:o.max,cost,level,dc:o.dc||13,usage:null,label:nameOf(o.id)}});}
+    if(!s?.zone||s.globe||s.null||o.bonus||s.here||s.wards||s.beam||s.quake||s.lift)continue;const level=Math.max(o.level||0,s.from),range=s.aura?0:SpellRange(o.spell),form=p=>W.shape(o.id,{floor:me.floor,x:p.x,z:p.z},{level}),spots=s.aura?[me]:[...seen,...seen.flatMap((a,i)=>seen.slice(i+1).map(b=>({x:(a.x+b.x)/2,z:(a.z+b.z)/2,floor:me.floor})))];
     if(ago(o.key))continue;let best=null;
     for(const p of spots){
      if(!s.aura&&participants.distance(me,{...p,floor:me.floor})>range)continue;const w={spell:o.id,level,...form(p)},under=t=>W.inside(w,t);if(!s.aura&&under(me))continue;
-     const worth=t=>{if(s.bolt)return participants.distance(t,{...p,floor:me.floor})<=5?Math.min(t.hp,W.mean(W.pack(w,'bolt').dice)*.78*soak(t,'lightning'))*1.3:0;const mute=s.mute&&state.creatureTurns&&caster(t.id)?16:0,k=W.pack(w,'make'),hit=mute+(k?W.mean(k.dice)*.78*soak(t,k.type):0),stay=W.peril(w,type=>soak(t,type));return Math.min(t.hp*1.2,hit+stay*(k?.5:1.1)+(s.tread?5:0)+(k&&s.snare?7:0)+(k&&s.prone?2:0));},gets=seen.filter(under);
+     const worth=t=>{if(s.bolt)return participants.distance(t,{...p,floor:me.floor})<=5?Math.min(t.hp,W.mean(W.pack(w,'bolt').dice)*.78*soak(t,'lightning'))*1.3:0;const mute=s.mute&&state.creatureTurns&&caster(t.id)?16:0,k=W.pack(w,'make'),hit=mute+(k?W.mean(k.dice)*.78*soak(t,k.type):0),stay=W.peril(w,type=>soak(t,type));return Math.min(t.hp*1.2,hit+stay*(k?.5:1.1)+(s.tread?5:0)+(k&&s.snare?7:0)+(k&&s.prone?2:0));},gets=seen.filter(t=>under(t)&&!warded(id,t.id,o.id));
      const value=gets.reduce((n,t)=>n+worth(t),0)-(s.foes?0:friends.filter(f=>f.hp>0&&under(f)).reduce((n,t)=>n+worth(t),0)*1.4);if(gets.length&&(!best||value>best.value))best={value,targetId:gets[0].id,hits:gets.map(t=>t.id),form:form(p),to:{x:p.x,z:p.z}};
     }
     const cost=o.max===null?0:o.level,value=best?best.value-(cost||0)*1.1:0,label=nameOf(o.id);if(value>2)out.push({id:'wall:'+o.id,use:o.key,kind:'wall',label,value,targetId:best.targetId,hits:best.hits,form:best.form,to:best.to,row:{use:o.key,spellId:o.id,max:o.max,cost,level,dc:o.dc||13,usage:null,label}});
@@ -2594,6 +2606,7 @@
    }
    return out;
   }
+  const INERT=['animated-armor','flying-sword','rug-of-smothering'];
   const SpellRange=s=>Number(/^(\d+)/.exec(s?.range||'')?.[1])||60;
   function aiRaise(id,play){
    if(play.guide)return walls&&bestiary.ownActionAvailable(state,id)?aiGuide(id,play):null;
@@ -2618,7 +2631,7 @@
   /* Dominar, confundir, desterrar… con conjuro o con un don propio: qué le conviene y a quién. */
   function controlPlays(id,base,foes,friends,memory={}){
    const C=globalThis.FHDndControl,K=globalThis.FHDndCreatureKit,actor=mapActor(id);if(!control||!C||!K||!foes.length)return [];
-   const g=control.gift(id),busy=!!actor.spellcasting?.concentration,rows=bestiary.mapSpellOptions(actor).filter(o=>C.casts(o.id)&&!o.bonus&&!hushed(actor,o)&&!(busy&&C.holds(o.id,o.level))).map(o=>{const level=o.level||C.SPELLS[o.id].from;return {use:o.key,spell:o.id,label:globalThis.FH_DND_CONTENT_TEXT?.spellNames?.[o.id]||o.id,rule:{...C.SPELLS[o.id],key:o.id},radius:C.radius(o.id,level),dc:o.dc||13,range:C.SPELLS[o.id].range,level,max:o.max,cost:o.max===null?0:level,usage:null};});
+   const g=control.gift(id),busy=!!actor.spellcasting?.concentration,rows=bestiary.mapSpellOptions(actor).filter(o=>C.casts(o.id)&&!o.bonus&&!hushed(actor,o)&&!(busy&&C.holds(o.id,o.level)&&actor.spellcasting.concentration.spellId!=='telekinesis')).filter(o=>!busy||!C.holds(o.id,o.level)||o.id==='telekinesis').map(o=>{const level=o.level||C.SPELLS[o.id].from,again=busy&&o.id==='telekinesis';if(again)return {again,use:'again:telekinesis',spell:o.id,label:globalThis.FH_DND_CONTENT_TEXT?.spellNames?.[o.id]||o.id,rule:{...C.SPELLS[o.id],key:o.id},radius:0,dc:o.dc||13,range:C.SPELLS[o.id].range,level,max:null,cost:0,usage:null};return {use:o.key,spell:o.id,label:globalThis.FH_DND_CONTENT_TEXT?.spellNames?.[o.id]||o.id,rule:{...C.SPELLS[o.id],key:o.id},radius:C.radius(o.id,level),dc:o.dc||13,range:C.SPELLS[o.id].range,level,max:o.max,cost:o.max===null?0:level,usage:null};});
    if(g&&K.ready(actor,g))rows.push({use:g.use,label:g.label,rule:g,radius:g.area||0,self:!!g.area,dc:g.dc,range:g.range,level:0,max:null,cost:0,usage:g.usage});
    if(!rows.length)return [];return control.plays(id,rows,{me:base.self,foes,friends,punch:punchOf,speed:base.self.speedLeftFt}).map(p=>{const ago=memory[p.row.use],k=!Number.isFinite(ago)?1:ago<=1?.4:ago===2?.65:ago===3?.85:1;return {...p,id:'control:'+p.row.use,use:p.row.use,kind:'control',label:p.row.label,value:p.value*k};}).filter(p=>p.value>2);
   }
@@ -2626,12 +2639,14 @@
    const row=play.row,actor=mapActor(id);if(!control||!bestiary.ownActionAvailable(state,id))return null;const from=actor.mapParticipant.position,hits=play.hits.filter(k=>{const p=aiPoint(k);return p&&participants.distance(from,p)<=(row.self?row.radius:row.range+row.radius)+1;});if(!hits.length)return null;
    const actionId=sessionId+':control:'+(++sequence),n=JSON.parse(JSON.stringify(state)),caster=n.actors[id],aim=aiPoint(play.targetId)||from;combat.breakSpellVeil?.(caster);spendKit(caster,{...row,spellId:row.spell});
    n.creatureTurns.actionsUsed=[...new Set([...(n.creatureTurns.actionsUsed||[]),id])];n.revision++;n.actionSequence++;n.lastMapSpell={revision:n.revision,actorId:id,spellId:row.spell||'kit-aura',events:hits.map(k=>({targetId:k})),point:{floor:aim.floor,x:aim.x,z:aim.z},damageBreakdown:[],manual:false};commitCreature(n);
-   const r=control.cast({by:id,...(row.spell?{spell:row.spell}:{rule:row.rule}),targets:hits,level:row.level,dc:row.dc,actionId,mode:row.rule.kind==='curse'?'lost-action':play.mode||null});return (row.spell?'lanza ':'usa ')+row.label.toLowerCase()+': '+r.text;
+   const r=control.cast({by:id,...(row.spell?{spell:row.spell}:{rule:row.rule}),targets:hits,level:row.level,dc:row.dc,actionId:row.again?actor.spellcasting?.concentration?.actionId||actionId:actionId,again:!!row.again,mode:row.rule.kind==='curse'?'lost-action':play.mode||null});return (row.spell?'lanza ':'usa ')+row.label.toLowerCase()+': '+r.text;
   }
   /* La confusión o la canción de una arpía deciden por la criatura: devuelve lo que hizo, o null si manda ella. */
   function aiOdd(id){
+   const me0=mapActor(id);if(nullAt(pointOf(id))&&(INERT.includes(me0?.bestiaryId)||me0?.summon))return [me0.summon?'se desvanece mientras dure el campo antimagia':'cae inerte en el campo antimagia'];
    const how=control?.lost(id);if(how==='lure'){const by=control.effects(id).find(([,e])=>e.kind==='lure')[1].owner;return [globalThis.FHDndControl&&aiPoint(by)&&participants.distance(aiPoint(id),aiPoint(by))>5.5&&aiMove(id,by,5,false)?'camina hacia la canción':'escucha la canción'];}
    const mark=kind=>control?.effects(id).find(([,e])=>e.kind===kind)?.[1];if(!bestiary.canAct(mapActor(id)))return mark('gaze')?.mode==='sleep'?['duerme profundamente']:null;const name=k=>k==='player'?'ti':creatureLabel(mapActor(k)||{}).replace(' (bajo control)','');
+   if(how==='orb')return ['golpea la esfera desde dentro sin romperla'];
    if(how==='urge'&&mark('urge').mode!=='go')return ['espera con las armas abajo'];
    if(how==='urge'||how==='panic'){const by=mark(how==='urge'?'urge':'gaze').owner,from=aiPoint(by)?by:'player',went=aiMove(id,from,0,true),out=[how==='urge'?went?'se marcha':'busca por dónde irse':went?'huye con pánico':'tiembla contra la pared'];out.away=true;return out;}
    if(how==='march'){
@@ -2677,6 +2692,11 @@
    try{if(result&&typeof result==='object'&&typeof result.hit==='boolean'){vfxLog.push({seq:++vfxSeq,actorId,targetId,hit:result.hit,critical:result.critical===true,damage:Number(result.damage)||0,weapon:String(weaponId||'')});if(vfxLog.length>20)vfxLog.shift();}}catch{}
    return result;
   }
+  // Lo que se dibuja sin ser una zona de verdad: la esfera que encierra a alguien y el cuerpo que dejó el recipiente mágico.
+  function marks(){
+   const out=[],p=player();for(const [id,a] of [['player',state.player],...Object.entries(state.actors)])if(a.held?.orb&&a.hp>0){const c=pointOf(id);if(c&&(id==='player'||perceives(a,p)))out.push({mark:true,id:'esfera-'+id,spell:'resilient-sphere',floor:c.floor,c:{x:c.x,z:c.z},r:1.15});}
+   const j=state.player.jar;if(j?.host)out.push({mark:true,id:'cuerpo',spell:'magic-jar',floor:j.body.floor,c:{x:j.body.x,z:j.body.z},r:.8});return out;
+  }
   function setWeather(kind,intensity=.6){
    if(closed)return null;const ok=['clear','rain','storm','snow','fog','embers','fireflies','dust'];
    state.weather={kind:ok.includes(kind)?kind:'clear',intensity:Math.max(0,Math.min(1,Number(intensity)||0))};state.revision++;try{save();}catch{}
@@ -2714,7 +2734,8 @@
    if(closed||aiRunning||aiYield.has(id)||!state.creatureTurns?.active||state.creatureTurns.order[state.creatureTurns.at]!==id||!aiControlled(id)||!globalThis.FHDndGoap)return null;
    aiRunning=true;const name=creatureLabel(mapActor(id)),lines=[];
    try{
-    const odd=state.creatureTurns.surprised?.includes(id)?null:aiOdd(id),stunned=!!odd||!bestiary.canAct(mapActor(id))||state.creatureTurns.surprised?.includes(id);if(odd)lines.push(...odd);
+    const broke=bestiary.canAct(mapActor(id))?control?.defy(id):'';if(broke)lines.push(broke);
+    const odd=state.creatureTurns.surprised?.includes(id)||!(mapActor(id)?.hp>0)?null:aiOdd(id),stunned=!!odd||!bestiary.canAct(mapActor(id))||state.creatureTurns.surprised?.includes(id);if(odd)lines.push(...odd);
     if(!stunned){standUp(id);rechargeKit(id);}
     // Primero sale de lo que le hiere o le calla, y desde ahí decide.
     if(!stunned&&walls?.any())try{const quiet=walls.mute(mapActor(id).mapParticipant.position);if(aiLeaveHeat(id,.25))lines.push(quiet?'sale del silencio':'sale de la zona');}catch(e){console.warn('[DnD zona]',e);}
@@ -4774,13 +4795,13 @@
     table=globalThis.FHDndTable.create({document:doc,state,combat,bestiary,sheet,capacities,participants,arms,motion,time,practiceMap,participantMap,random,notice,save,heroId:playerId,
      player,mapIds,mapActor,perceives,occupied,blocks,pick:(x,y)=>teleportWorld.pick?.(x,y)||null,project:p=>teleportWorld.project?.(p)||null,yaw:()=>Number(readYaw?.())||0,canTarget,canPlayerWeapon,playerAttack,commitCreature,commitRest,startMapEncounter,finishClockRound,creatureTurn,rollTest,requestTest,readMinute,
      directorLog:()=>directorLog,legend:{info:legendInfo,use:legendUse,blocked:legendBlocked,last:()=>legendLast},story:stage,fighting:()=>!!state.creatureTurns,mistyStep:startFeyStep,fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:p=>creatureLabel(p),trueLabel:p=>creatureLabel(p,true),meet,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
-     selectTarget:id=>{selectedTargetId=id;if(hud&&[...hud.select.options].some(o=>o.value===id))hud.select.value=id;},castSpell:request=>stopEncounter.cast?.(request)===true,walls,grab,possess,control,gripInfo,breakFree,hitWall,zoneAct,transform,unform});
+     selectTarget:id=>{selectedTargetId=id;if(hud&&[...hud.select.options].some(o=>o.value===id))hud.select.value=id;},castSpell:request=>{if(nullAt(player()))throw Error('Estás en un campo antimagia: aquí no sale ningún conjuro.');const safe=(request.targets||[]).filter(k=>warded('player',k,request.id));if(safe.length){const left=request.targets.filter(k=>!safe.includes(k));if(!left.length)throw Error((safe[0]==='player'?'Tu personaje':creatureLabel(mapActor(safe[0])||{}))+' '+warded('player',safe[0],request.id)+'.');request={...request,targets:left};}return stopEncounter.cast?.(request)===true;},warded,walls,grab,possess,control,jar,gripInfo,breakFree,hitWall,zoneAct,transform,unform});
    }catch(error){console.warn('[Mesa D&D]',error);}
   }
   return Object.freeze({
    // Lo que hay que dibujar además de las fichas: muros en pie y el que se está colocando.
-  scene:()=>closed?null:{fight:!!state.creatureTurns,look:heroLook(),walls:[...(state.walls||[]),...(table?.placing?.()?[table.placing()]:[])],form:(b=>b?{id:b,size:M5({bestiaryId:b})?.size,type:M5({bestiaryId:b})?.type}:null)(state.player.hp>0&&!state.player.held?.inside&&state.player.warlockEffects?.polymorph?.beast),inside:!!state.player.held?.inside,lift:state.player.held?.aloft?2.3:state.player.held?.pit?-.95:0,down:!state.player.held?.aloft&&(state.player.hp<=0||state.player.conditions?.includes('prone')===true)},
-   tableTick:now=>{if(state.walls||state.player.held||state.creatureTurns||possess?.busy()||control?.busy())sweepHazards();table?.tick(now);},gaze:()=>closed?null:table?.gaze?.()||null,steer:(at,manual)=>closed?null:table?.steer(at,manual)||null,table:()=>table,control:()=>control,story:()=>stage,
+  scene:()=>closed?null:{fight:!!state.creatureTurns,look:heroLook(),walls:[...(state.walls||[]),...marks(),...(table?.placing?.()?[table.placing()]:[])],form:(b=>b?{id:b,size:M5({bestiaryId:b})?.size,type:M5({bestiaryId:b})?.type}:null)(state.player.hp>0&&(!state.player.held?.inside||state.player.held.orb)&&!state.player.jar?.host&&state.player.warlockEffects?.polymorph?.beast),inside:!!state.player.held?.inside&&!state.player.held.orb,lift:state.player.held?.aloft?2.3:state.player.held?.pit?-.95:0,down:!state.player.held?.aloft&&(state.player.hp<=0||state.player.conditions?.includes('prone')===true)},
+   tableTick:now=>{if(state.walls||state.player.held||state.creatureTurns||possess?.busy()||jar?.busy()||control?.busy())sweepHazards();table?.tick(now);},gaze:()=>closed?null:table?.gaze?.()||null,steer:(at,manual)=>closed?null:table?.steer(at,manual)||null,table:()=>table,control:()=>control,story:()=>stage,
    tick(){if(!closed){if(expanded?.expire(state,{now:readMinute()})){state.revision++;try{save();}catch{}}expanded?.spatial(state,expandedEnvironment());expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();expireWoodMagic();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();
    resolveRidingState();
    updateHud();}},

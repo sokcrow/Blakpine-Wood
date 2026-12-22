@@ -511,7 +511,7 @@
    if(original[k]===null)delete a[k];
    else a[k]=copy(original[k]);
   }
-  a.hp=Math.max(0,a.hp-(e.overflow||0));delete a.sizeNow;
+  a.hp=Math.max(0,a.hp-(e.kind==='jar'?0:e.overflow||0));delete a.sizeNow;
   if(e.extra!==undefined&&a.features?.class){if(e.extra===null)delete a.features.class.extraAttack;else a.features.class.extraAttack=e.extra;}
  }
  function removeWarlockEffect(actor,id){
@@ -1178,7 +1178,7 @@
  function cast(state,request,{random=Math.random,dm=false,chooseLegendary=null,chooseElven=null,choosePiercer=null,chooseFlamesDie=null,chooseLuck,allyFortune,chooseEmpowered,chooseSeeking,chooseTomb,chooseFamiliarResistance,chooseTalisman,playerPosition=null,opportunity=null,scene=false,expandedEnv=null,arms=(typeof module==="object"&&module.exports?require("./fh-dnd-arms.js"):globalThis.FHDndArms)}={}){
   if(!B.validState(state)||!request||request.revision!==state.revision||typeof request.id!=='string'||!request.id||request.id.length>160||(state.spellActions||[]).includes(request.id))fail('DND_SPELL_STALE');
   const next=copy(state),actor=request.actorId==='player'?next.player:next.actors[request.actorId];if(!actor||!S.valid(actor)||actor.hp===0||actor.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c)))fail('DND_SPELL_UNAVAILABLE');
-  if(next.creatureTurns?.surprised?.includes(request.actorId)||actor.warlockEffects?.polymorph)fail('DND_SPELL_UNAVAILABLE');
+  if(next.creatureTurns?.surprised?.includes(request.actorId)||actor.warlockEffects?.polymorph&&actor.warlockEffects.polymorph.kind!=='jar')fail('DND_SPELL_UNAVAILABLE');
   let grant=grants(actor).find(s=>s.id===request.spellId&&(!request.origin||s.origin===request.origin));if(!grant)fail('DND_SPELL_UNKNOWN');if(grant.origin==='feat:telepathic'&&grant.id==='detect-thoughts')fail('DND_SPELL_USE_TELEPATHIC');if(grant.freeIgnoreMaterial&&request.innate)grant={...grant,ignoreMaterial:true};const spell=D.spells[grant.id],level=request.slotLevel??spell.level;
   if(sceneSpell(spell.id,grant.origin)&&!scene)fail('DND_SPELL_USE_SCENE');
   if(spell.id==='misty-step'&&['feat:fey-touched','feat:fey-teleportation','feat:outlands-envoy'].includes(grant.origin))fail('DND_SPELL_DESTINATION');

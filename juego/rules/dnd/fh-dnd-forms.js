@@ -2,7 +2,8 @@
  *
  * Todas usan la misma pieza que ya tenía el brujo (warlockEffects.polymorph): la criatura toma las características de
  * la forma, sus PG hacen de escudo y al llegar a 0 vuelve a ser quien era, con el daño que sobró.
- * kind: wild (conserva mente y habilidades) · polymorph (lo pierde todo) · shape (Cambiar de forma) · dm (lo decide el DM). */
+ * kind: wild (conserva mente y habilidades) · polymorph (lo pierde todo) · shape (Cambiar de forma) · dm (lo decide el DM)
+ * · jar (Recipiente mágico, fh-dnd-jar.js: el cuerpo de otro con tu mente). */
 (function (root, factory) { const node = typeof module === 'object' && module.exports, api = factory(node ? require('./fh-dnd-content-2014.js') : root.FHDndContent2014, () => node ? require('./fh-dnd-spell-actions.js') : root.FHDndSpellActions, () => node ? require('./fh-dnd-bestiary.js') : root.FHDndBestiary); if (node) module.exports = api; root.FHDndForms = api; })(typeof globalThis !== 'undefined' ? globalThis : this, function (D, actions, bestiary) {
   'use strict';
   const copy = v => JSON.parse(JSON.stringify(v)), KEY = 'polymorph', MIND = ['int', 'wis', 'cha'], FOREVER = 1e12;
@@ -22,7 +23,7 @@
     const m = D.monsters[form]; if (!m) throw Error('Esa forma no existe.'); let next = copy(state), a = target(next, id); if (!(a?.hp > 0)) throw Error('Tiene que estar en pie.');
     if (now(a)) { next = drop(next, id); a = target(next, id); }
     const effect = {owner, actionId, save: null, expires, concentrating, kind}, old = copy(a); actions().takeForm(a, form, effect); if (Object.hasOwn(a, 'speedFt') || a.speedFt !== undefined) a.speedFt = pace(m);
-    if (kind === 'wild' || kind === 'shape') { for (const k of MIND) a.abilities[k] = kind === 'shape' ? Math.max(old.abilities[k], a.abilities[k]) : old.abilities[k]; for (const k of ['saveProficiencies', 'skillProficiencies', 'expertise']) if (old[k] !== undefined) a[k] = copy(old[k]); }
+    if (kind === 'wild' || kind === 'shape' || kind === 'jar') { for (const k of MIND) a.abilities[k] = kind === 'shape' ? Math.max(old.abilities[k], a.abilities[k]) : old.abilities[k]; for (const k of ['saveProficiencies', 'skillProficiencies', 'expertise']) if (old[k] !== undefined) a[k] = copy(old[k]); }
     if (id === 'player' && a.features?.class) { const multi = m.actions.find(x => x.originalName === 'Multiattack'), hits = multi ? Math.max(1, ...[(multi.actions || []).reduce((n, x) => n + (Number(x.count) || 1), 0)]) : 1; effect.extra = a.features.class.extraAttack ?? null; a.features.class.extraAttack = kind === 'wild' ? Math.max(hits, effect.extra || 1) : hits; }
     a.sizeNow = m.size; if (a.held) { const sizes = ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan']; if (sizes.indexOf(m.size) >= 4) globalThis.FHDndGrab?.release(a); } delete a.grapple; a.temporaryHp = a.temporaryHp || 0;
     a.warlockEffects = {...a.warlockEffects, [KEY]: effect}; const c = target(next, owner)?.spellcasting?.concentration; if (concentrating && c?.actionId === actionId) c.targets = [...new Set([...(c.targets || []), id])];

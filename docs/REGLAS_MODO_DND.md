@@ -677,7 +677,7 @@ Prioridad del Director: varios NPC que piensen por su cuenta, con rumores, testi
 ## 38. Muros mágicos, presas tragadas y transformaciones
 
 **Muros** (`fh-dnd-walls.js`, viven en `state.walls`)
-- Siete conjuros: fuego, viento, piedra, fuerza, hielo, espinas y barrera de cuchillas. El de luz prismática lo lleva el DM. `castSpell` solo los paga (`mode: 'utility'`) y `walls.raise` los levanta y hace el daño.
+- Siete conjuros: fuego, viento, piedra, fuerza, hielo, espinas y barrera de cuchillas. El de luz prismática está en el apartado 43. `castSpell` solo los paga (`mode: 'utility'`) y `walls.raise` los levanta y hace el daño.
 - El motor envuelve `teleportWorld`, `practiceMap` y `participantMap` (`through`): el muro sólido corta paso y disparo, el opaco la vista y el de viento desvía flechas. Todo lo que pregunta por la vista o el paso lo respeta sin saber que hay muros.
 - Daño al aparecer, al cruzar (una vez por turno) y al empezar o acabar el turno, según el conjuro. Hielo y piedra se rompen por tramos de 10 pies: «Romper muro» en la barra. Caen con la concentración (`sweepHazards`).
 - **Jugador**: el conjuro abre la colocación con vista previa en 3D. Toca el mapa para moverlo; botones para girar, largo, línea o anillo y lado que quema.
@@ -782,7 +782,7 @@ Viven también en `fh-dnd-control.js` y usan la misma pieza del punto 41. `FHDnd
 
 Corregido de paso: atacar a quien está inconsciente, aturdido o petrificado ahora da ventaja, y golpear de cerca a quien está inconsciente es crítico. Antes solo pasaba con quien estaba paralizado, así que Dormir no servía de mucho.
 
-Sigue con el DM: Recipiente mágico (tarda un minuto en lanzarse) y Geas.
+Recipiente mágico, Geas, Telequinesis y la esfera están en el apartado 45.
 
 ## 43. Conjuros que cambian el campo entero
 
@@ -799,7 +799,7 @@ Viven en `fh-dnd-cataclysm.js`, que amplía los muros y zonas de `fh-dnd-walls.j
 
 Ninguna criatura del SRD trae estos conjuros en su lista, así que la IA no los lanza sola; sí los entiende cuando los sufre: rodea el muro prismático, no huye flotando y espera o dispara desde la jaula. El botón de atacar dice por qué no llegas cuando el blanco está en el aire, en una grieta, tras la jaula o al otro lado de tu caparazón.
 
-De los conjuros de combate, siguen con el DM: Esfera resistente, Globo de invulnerabilidad, Telequinesis, Campo antimagia, Rociada prismática, Recipiente mágico y Geas.
+Los siete que quedaban (esfera, globo, telequinesis, antimagia, rociada, recipiente y geas) están en el apartado 45.
 
 ### Detalles de la mesa que acompañan a estos conjuros
 
@@ -829,3 +829,15 @@ De los conjuros de combate, siguen con el DM: Esfera resistente, Globo de invuln
 - El diario, los avisos y los finales tampoco revelan nombres que tu personaje no sabe. Si oyes un nombre en una frase, ya puede leerse, aunque no sepas a quién pertenece.
 - El panel del DM muestra siempre los nombres reales. En el editor, «Cómo lo ven antes de saber su nombre» cambia el rótulo.
 - Datos: `actor.npc.met` (se presentó), `actor.npc.heard` (le suena), `actor.npc.trade` y `actor.life.trade` (oficio). Código: `FHDndNpc.describe`, `seenAs`, `veil`.
+
+## 45. Los últimos siete conjuros
+
+- **Telequinesis:** tu característica de conjuros contra su Fuerza (d20 cada uno; el empate es suyo). Hasta tamaño Enorme y 60 pies. Eliges empujar 30 pies, atraer a tu lado o alzar a 30 pies. Queda apresado hasta el final de tu turno siguiente; alzado, además, no se mueve y al soltarlo cae (3d6 y derribado). Con la concentración viva, «Mover con la mente» lo repite cada turno con la acción, sin gastar espacio. Fuera de combate suelta al momento. La usa el gigante de las nubes.
+- **Esfera resistente** (en la lista, «Esfera elástica»): Destreza; tamaño Grande o menor. Nada entra ni sale, en los dos sentidos, tampoco las zonas. Tú y los tuyos entran sin tirada. Dentro, una criatura pierde su turno. No se mueve rodando.
+- **Globo de invulnerabilidad:** 10 pies, quieto donde lo lanzas. Quien está dentro no recibe conjuros de nivel 5 o menos lanzados desde fuera (un nivel más por cada nivel de espacio sobre 6), ni el efecto de esas zonas. Hacia fuera sí se lanza. La IA no gasta conjuros contra quien está a salvo. Lo usan el archimago y el liche si enfrente hay lanzadores.
+- **Campo antimagia:** 10 pies, va contigo. No se lanzan conjuros desde dentro, hacia dentro ni desde fuera; las zonas no hacen efecto dentro y los conjuros de control quedan en pausa. La armadura animada, la espada voladora y la alfombra asfixiante caen inertes; lo invocado pierde su turno. Las bonificaciones de armas mágicas y las bendiciones ya puestas no se apagan solas: eso lo decide el DM.
+- **Rociada prismática:** cono de 60 pies. Cada quien salva Destreza y tira un d8: cinco colores de 10d6 (mitad si salva), añil (apresado y camino de volverse piedra), violeta (cegado y quizá a otro plano); con un 8, dos rayos. La mesa propone el cono que alcanza a más enemigos.
+- **Recipiente mágico** (en la lista, «Receptáculo mágico»): fuera de combate preparas la joya. Luego «Ocupar un cuerpo», con una acción, sobre un humanoide a 100 pies que ves: Carisma, y si te rechaza queda a salvo 24 horas. Usas sus PG, CA, ataques y físico con tu mente, tu clase y tus conjuros; él espera dentro. «Volver a tu cuerpo» lo devuelve con los PG que le queden, si el tuyo está a 100 pies o menos. Si el cuerpo muere, salvas Carisma contra tu propia CD: vuelves, o caes a 0 PG. Tu cuerpo vacío se marca en el suelo y nadie lo ataca.
+- **Geas:** al hablar con alguien que te entiende, fuera de combate (tarda un minuto). Sabiduría. Durante 30 días hace lo razonable que le pidas y no te ataca. Si es fuerte (más de 35 PG) y se pone en tu contra, rompe la orden y sufre 5d10 psíquicos una vez al día. Levantar maldición lo quita. La lamia y el naga guardián no lo usan en combate, por el minuto.
+
+Código: `fh-dnd-control.js` (`grasp`, `orb`, `oath`), `fh-dnd-cataclysm.js` (globo, antimagia y `spray`), `fh-dnd-walls.js` (`ward`, `nulled`), `fh-dnd-jar.js` y `warded` en el motor. Pruebas: `tests/dnd-last-spells.test.cjs`.

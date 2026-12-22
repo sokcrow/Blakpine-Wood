@@ -70,12 +70,12 @@
         if (!why) { const p = at(id), q = at(h.possessed.by); if (p && q && (p.floor !== q.floor || Math.hypot(p.x - q.x, p.z - q.z) > .05)) move(h.possessed.by, {floor: p.floor, x: p.x, z: p.z}); continue; }
         const text = free1(id, why); out.push(id); if (text && fight) notice(text + (id !== 'player' && h.possessed.was === 'ally' && why === 'down' ? ' ' + label(id) + ' queda inconsciente, no muere.' : ''), 3400);
       }
-      for (const [id, a] of Object.entries(read().actors)) if (a.held?.ghost && !a.held.exile && !get(read(), a.held.by)?.possessed) change(n => { delete n.actors[id].held; delete n.actors[id].expelled; });
+      for (const [id, a] of Object.entries(read().actors)) if (a.held?.ghost && !a.held.exile && !a.held.jar && !get(read(), a.held.by)?.possessed) change(n => { delete n.actors[id].held; delete n.actors[id].expelled; });
       // Acabada la pelea, el aliado al que tumbaste para liberarlo vuelve en sí.
       if (!fight) { const back = Object.entries(read().actors).filter(([, a]) => a.spared).map(([id]) => id); if (back.length) { change(n => { for (const id of back) { delete n.actors[id].spared; if (!(n.actors[id].hp > 0)) n.actors[id].hp = 1; } }); notice(back.map(label).join(', ') + (back.length > 1 ? ' vuelven en sí con 1 PG.' : ' vuelve en sí con 1 PG.'), 3200); } }
       return out;
     }
-    const busy = () => { const s = read(); return !!s.player.possessed || Object.values(s.actors).some(a => a.possessed || a.held?.ghost && !a.held.exile || a.spared); };
+    const busy = () => { const s = read(); return !!s.player.possessed || Object.values(s.actors).some(a => a.possessed || a.held?.ghost && !a.held.exile && !a.held.jar || a.spared); };
     /* Mueve el cuerpo del personaje contra los que no son de `side` (o contra `only`) y golpea. Devuelve lo que hizo. */
     function puppet(side, only = null, self = false) {
       const s = read(), lines = [], limp = s.player.conditions?.some(c => STUCK.includes(c)), arm = limp ? null : swings()[0];
