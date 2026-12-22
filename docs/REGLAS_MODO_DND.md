@@ -602,7 +602,7 @@ Prioridad del Director: «Que dé XP según su CR y qué jugadores participaron 
 - **Sin spam**: lo recién usado vale menos, los alientos se recargan con 5–6, los usos por día y los espacios se gastan, y una mente de INT 8 o más no malgasta un espacio alto en quien ya cae ni baña de fuego a los suyos.
 - Los estados con salvación repetida usan `lingering`; los de un conjuro terminan si su lanzador pierde la concentración.
 - `fh-dnd-director.js`: el Director (la Vigía) **sopla observaciones**, nunca órdenes. INT 3 o menos: ninguna; 4–11: una; 12–15: dos; 16–19: tres; 20+: cuatro. Con poca INT a veces se entienden mal. Si la mesa sufre, calla un poco a los hostiles. Sólo el DM ve la lista («Lo que el Director les sopla»).
-- Fuera de lo automático: acciones legendarias, engullir, posesión, muros y transformaciones. Las lleva el DM.
+- Fuera de lo automático: engullir, posesión, muros y transformaciones (las acciones legendarias, en el punto 37). Las lleva el DM.
 - Quien no puede actuar pierde su turno solo. Un héroe estable y sin aliados queda «por muerto»: los enemigos se olvidan de él media hora después de despertar.
 
 ## 32. Historia viva: «El testigo»
@@ -662,3 +662,13 @@ Prioridad del Director: varios NPC que piensen por su cuenta, con rumores, testi
 
 - El motor llega en 13 partes y más de 100 módulos. Si uno falla, `onerror` llama a `fhRetryScript`, que lo pide hasta 3 veces en ese mismo punto para no cambiar el orden.
 - Las pruebas con jsdom no detectan una variable sin declarar dentro de un módulo. Antes de entregar hay que abrir la partida en un navegador de verdad.
+
+## 37. Acciones y resistencia legendarias
+
+- `fh-dnd-legendary.js` lee las opciones de las 30 criaturas legendarias del SRD (`rows`) y decide cuál conviene (`pick`). Es puro: no tira dados ni toca el estado.
+- **Cuándo**: en `finishClockRound`, al acabar el turno de otra criatura y antes de pasar al siguiente. Una sola opción cada vez, con 3 puntos que vuelven al empezar su propio turno (`actor.legendSpent`). No puede incapacitada, sorprendida ni muerta.
+- **Cómo**: `borrowTurn` le presta el turno con las mismas reglas (ataque, salvación, conjuro o paso) y luego devuelve el turno, las acciones y el movimiento de su dueño. No gasta su acción, su reacción ni su movimiento.
+- **Qué elige**: cada opción vale los PG que espera quitar o recuperar. `pick` reparte los puntos entre los turnos que quedan y evita repetir la misma si hay otra parecida.
+- **Resistencia legendaria**: `combat.setLegendaryPolicy` deja que las criaturas que juegan solas conviertan un fallo en éxito. La guardan para lo que las deja fuera de combate o les quita mucha vida; no la gastan en trucos ni, con INT 8 o más, en conjuros menores.
+- **DM**: en «Escena», cada jefe tiene su lista para usar una opción a mano (sólo en combate y fuera de su turno). Con los turnos automáticos apagados, todo queda en sus manos. Cuatro opciones las cuenta siempre él: Drenaje psíquico (aboleth), Nube de tinta (kraken), Canalizar energía negativa (señor de las momias) y Escudo resplandeciente (unicornio).
+- La muerte del héroe sin aliados en pie termina el combate; antes los enemigos seguían esperando turno tras turno.

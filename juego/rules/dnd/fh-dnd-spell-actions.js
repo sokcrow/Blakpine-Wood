@@ -883,7 +883,7 @@
   const events=choices.map((x,i)=>{
    const a=actorAt(n,x.id),immune=!!(n.lastSpell.events[i]?.blocked||rule.condition&&(a.conditionImmunities?.includes(rule.condition)||['paralyzed','restrained'].includes(rule.condition)&&B.freedomOfMovement(a))||['compulsion'].includes(spellId)&&a.conditionImmunities?.includes('charmed'));
    const saves=rule.save&&!(spellId==='polymorph'&&x.willing===true)&&!immune;
-   const save=saves?B.savingThrow(a,rule.save,dc,{magical:true,random}):null;
+   const save=saves?B.savingThrow(a,rule.save,dc,{stakes:{spellId},magical:true,random}):null;
    const applied=!immune&&!save?.success;
    if(applied){
     removeWarlockEffect(a,spellId);a.warlockEffects=a.warlockEffects||{};
@@ -933,7 +933,7 @@
  function finishCompelledWalk(state,{id,confirmed,random=Math.random}){
   const a=actorAt(state,id),t=state.creatureTurns,e=a?.warlockEffects?.compulsion;
   if(!confirmed||!e?.pending||!t?.active||t.order[t.at]!==id)fail('DND_INVOCATION_COMPULSION');
-  const n=copy(state),target=actorAt(n,id);const save=B.savingThrow(target,'wis',e.dc,{magical:true,random});
+  const n=copy(state),target=actorAt(n,id);const save=B.savingThrow(target,'wis',e.dc,{stakes:{spellId:'compulsion'},magical:true,random});
   if(save.success)removeWarlockEffect(target,'compulsion');else target.warlockEffects.compulsion.pending=false;
   n.revision++;return {state:n,save};
  }
@@ -1320,6 +1320,7 @@
    }
   }
   const missileRoll=!manual&&spell.id==='magic-missile'?dice('1d4+1',mod,random,false,1,null,after):null;
+  const damageDice=manual?[]:damageParts.map(d=>formula(d.damage_at_slot_level||d.damage_at_character_level,d.damage_at_slot_level?level:actor.level));
   const areaRolls=!manual&&spell.area_of_effect?damageParts.map(d=>dice(formula(d.damage_at_slot_level||d.damage_at_character_level,d.damage_at_slot_level?level:actor.level),mod,random,false,actor.features?.feats?.some(f=>f.id==='elemental-adept'&&f.element===d.type)?2:1,onOne(d),after)):null;
   for(let i=0;i<(manual?ids.length:Math.max(ids.length,rays));i++){
    const at=i%ids.length,target=targets[at],targetId=ids[at],packets=[],decision=request.traitDecisions?.[targetId]||{};if(!T.acceptsSpell(target,level,decision.acceptSpell===true)){events.push({targetId,blocked:true,damage:0,healing:0});continue;}let damage=0,healing=0,hit=true,critical=false,saved=false,roll=null,conditions=null,piercerRerolled=false,feintDie=0,tempHp=0,applied=null,maxGain=0;
@@ -1367,7 +1368,7 @@
 
     }
     if(saveDef){const save=protectedIds.includes(targetId)?{roll:null,success:true}:B.talismanRoll(next,targetId,'save',B.savingThrow(target,saveDef.dc_type.index,dc,
-     {magical:true,disadvantage:metamagic==='heightened'&&request.heightenedTarget===targetId,legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,sunlight:request.environment?.sunlight===true,random,
+     {stakes:{spellId:spell.id,dice:damageDice},magical:true,disadvantage:metamagic==='heightened'&&request.heightenedTarget===targetId,legendaryResistance:decision.legendaryResistance===true,chooseLegendary:dm&&chooseLegendary?info=>chooseLegendary({...info,targetId}):null,sunlight:request.environment?.sunlight===true,random,
      chooseLuck:targetId==='player'?chooseLuck:undefined,
      allyFortune:(r,adv)=>allyFortune?.(next,targetId,r,adv,'salvación de aliado')||r}),{choose:chooseTalisman,random});roll=save.roll;saved=save.success;}
     if(hit)for(const [j,d]of damageParts.entries()){let expression=formula(d.damage_at_slot_level||d.damage_at_character_level,d.damage_at_slot_level?level:actor.level);

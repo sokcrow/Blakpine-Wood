@@ -129,6 +129,7 @@
     const sparedIds = () => { const s = me().sparedBy; return s && E.readMinute() < s.until && !s.ids.some(id => !(E.mapActor(id)?.hp >= s.hp?.[id])) ? s.ids : []; };
     function leftForDead(foes) {
       const ids = foes.filter(id => E.mapActor(id)?.hp > 0); endFight(); me().sparedBy = {ids, hp: Object.fromEntries(ids.map(id => [id, E.mapActor(id).hp])), until: E.readMinute() + 150}; state.revision++; try { E.save(); } catch {}
+      if (kit.life(me()) === 'dead') { say('Tu personaje ha muerto y el combate termina. El DM puede revivirlo.', 5200); banner('Has caído'); return; }
       say('Creen que has muerto y se olvidan de ti.', 4200); banner('Te dejan por muerto');
     }
     function startFight(group, {surprised = [], text} = {}) {
@@ -188,8 +189,8 @@
       }
       victoryAt = 0;
       // Con el héroe en el suelo y nadie más haciendo daño, la pelea se apaga sola.
-      const pulse = kit.life(me()) === 'stable' && alive.length ? t.order.reduce((n, id) => n + (E.mapActor(id)?.hp || 0), 0) : -1; if (pulse !== lull.hp) lull = {hp: pulse, round: t.round}; if (pulse >= 0 && t.round - lull.round >= 2) { lull = {hp: -1, round: 0}; leftForDead(alive); return; }
-      if (kit.life(me()) === 'stable' && alive.length && !t.order.some(id => id !== 'player' && relation(id) === 'ally' && E.mapActor(id)?.hp > 0)) { if (!downAt) downAt = now; else if (now - downAt > 2500) { downAt = 0; leftForDead(alive); } return; }
+      const down = ['stable', 'dead'].includes(kit.life(me())), pulse = down && alive.length ? t.order.reduce((n, id) => n + (E.mapActor(id)?.hp || 0), 0) : -1; if (pulse !== lull.hp) lull = {hp: pulse, round: t.round}; if (pulse >= 0 && t.round - lull.round >= 2) { lull = {hp: -1, round: 0}; leftForDead(alive); return; }
+      if (down && alive.length && !t.order.some(id => id !== 'player' && relation(id) === 'ally' && E.mapActor(id)?.hp > 0)) { if (!downAt) downAt = now; else if (now - downAt > 2500) { downAt = 0; leftForDead(alive); } return; }
       downAt = 0;
       if (me().hp > 0 && autoOn()) { const group = look(); if (group.alert.length) join(group.order.filter(id => relation(id) === 'hostile')); }
     }
@@ -433,7 +434,7 @@
     function afterCast(id, ids, level, pick = 0) {
       if (!buffs?.supports(id)) return; const now = E.readMinute(), names = root.FH_DND_CONTENT_TEXT?.spellNames || {};
       if (buffs.info(id)) {
-        const r = buffs.apply(state, {id, targets: ids, level, now, save: (a, ability) => combat.savingThrow(a, ability, me().spellcasting?.dc || 10, {random: E.random, magical: true})});
+        const r = buffs.apply(state, {id, targets: ids, level, now, save: (a, ability) => combat.savingThrow(a, ability, me().spellcasting?.dc || 10, {random: E.random, magical: true, stakes: {spellId: id}})});
         E.commitCreature(r.state); const who = list => list.map(label).join(', ');
         say((names[id] || id) + (r.hit.length ? ': ' + who(r.hit) + '. ' + buffs.describe(id) + '.' : '') + (r.missed.length ? ' Se resisten: ' + who(r.missed) + '.' : ''), 3600); return;
       }
@@ -543,7 +544,7 @@
       const rule = SOCIAL[s.id], ids = rule.self ? ['player'] : [id], level = s.open[0]?.level ?? s.level, sum = magic.spellSummary(me(), s.grant, Math.max(s.level, level || 0)) || {};
       if (!E.castSpell({origin: s.grant.origin, id: s.id, targets: ids, level, concentration: sum.concentration ?? data.spells[s.id]?.concentration, stowed: true, agreed: true})) return;
       if (buffs?.supports(s.id)) { afterCast(s.id, ids, level); return again(); }
-      const took = s.id === 'charm-person' ? charmed(id) : !rule.save || !combat.savingThrow(E.mapActor(id), rule.save, me().spellcasting?.dc || 10, {random: E.random, magical: true}).success; done(s.id, took);
+      const took = s.id === 'charm-person' ? charmed(id) : !rule.save || !combat.savingThrow(E.mapActor(id), rule.save, me().spellcasting?.dc || 10, {random: E.random, magical: true, stakes: {spellId: s.id}}).success; done(s.id, took);
     }
     function openTalk(id) {
       talking = id; talkAt = Date.now();
@@ -597,6 +598,7 @@
         side.addEventListener('change', () => act(() => { const n = JSON.parse(JSON.stringify(state)); n.actors[id].mapParticipant.relation = side.value; n.revision++; E.commitCreature(n); }));
         const minus = button('tb-mini', '−5', () => change(-5)), plus = button('tb-mini', '+5', () => change(5)), gone = button('tb-mini', '✕', () => { if (turns()?.order.includes(id)) throw Error('Termina el combate para quitarla.'); if (!win.confirm('¿Quitar a ' + label(id) + ' del mapa?')) return; E.commitCreature(bestiary.remove(state, id)); openDm('Escena'); });
         minus.setAttribute('aria-label', 'Quitar 5 PG'); plus.setAttribute('aria-label', 'Dar 5 PG'); gone.setAttribute('aria-label', 'Quitar del mapa'); line.append(info, side, minus, plus, gone); body.append(line);
+        const L = a.hp > 0 ? legend(id) : null; if (L) body.append(legendDesk(id, L));
       }
       const whispers = E.directorLog?.() || []; if (whispers.length) {
         const box = el('details', 'tb-whispers'), list = el('ul'); box.append(el('summary', '', 'Lo que el Director les sopla (' + whispers.length + ')'));
@@ -606,6 +608,18 @@
       row.append(button('tb-second', turns() ? 'Terminar combate' : 'Empezar combate con los que están cerca', () => { if (turns()) { endFight('Fin del combate.'); openDm('Escena'); return; } const ids = visible().filter(v => v.relation !== 'neutral').map(v => v.id); if (!ids.length) throw Error('No hay nadie a la vista.'); startFight(ids); }),
         button('tb-second', 'Curar al personaje', () => { E.commitCreature(kit.wake(state, me().maxHp)); say('Personaje curado.'); openDm('Escena'); }));
       body.append(row);
+    }
+    // Lo legendario de un jefe: puntos, resistencia y cada opción a mano, para cuando el DM quiera decidir él.
+    const openLegends = new Set();
+    function legendDesk(id, L) {
+      const box = el('details', 'tb-legend'), why = E.legend.blocked(id), kinds = {strike: 'Ataque', use: 'Efecto con salvación', move: 'Movimiento', blink: 'Teletransporte', heal: 'Curación', spell: 'Conjuro', detect: 'Percepción', dm: 'La cuentas tú'};
+      box.open = openLegends.has(id); box.addEventListener('toggle', () => box.open ? openLegends.add(id) : openLegends.delete(id));
+      box.append(el('summary', '', [L.max ? 'Acciones legendarias ' + '★'.repeat(L.left) + '☆'.repeat(L.max - L.left) : '', L.resistMax ? 'Resistencia legendaria ' + L.resistLeft + ' de ' + L.resistMax : ''].filter(Boolean).join(' · ')));
+      if (L.rows.length) {
+        box.append(el('p', 'tb-note', (E.aiEnabled() ? 'Las usa sola al acabar el turno de otro. También puedes elegir tú. ' : 'Elige al acabar el turno de otro. ') + why));
+        for (const r of L.rows) { const b = button('tb-second', '', () => { const done = E.legend.use(id, r.id); closeDialog(); if (r.kind === 'dm') say(label(id) + ', ' + r.label.toLowerCase() + ': ' + r.text, 9000); return done; }); b.append(el('strong', '', r.label), el('small', '', '★'.repeat(r.cost) + ' · ' + kinds[r.kind])); b.title = r.text; b.disabled = !!why || r.cost > L.left; box.append(b); }
+      }
+      return box;
     }
     function spawner() {
       const wrap = el('div', 'tb-spawn'), search = el('input'), list = el('div', 'tb-grid'); let side = 'hostile'; search.type = 'search'; search.placeholder = 'Buscar criatura (goblin, lobo, guardia…)'; search.setAttribute('aria-label', 'Buscar criatura');
@@ -662,10 +676,12 @@
       if (relation(id) !== 'hostile') row.append(button('tb-chip', '⚔ Atacar', () => { if (!turns() && !win.confirm('¿Atacar a ' + label(id) + '? No es tu enemigo.')) return; attack(); }));
       target.replaceChildren(head, bar2, ...(row.children.length ? [row] : []));
     }
+    const legend = id => { try { return E.legend?.info(id) || null; } catch { return null; } }; let starSeen = E.legend?.last()?.seq || 0;
     function paintOrder() {
       const t = turns(); order.hidden = !t; if (!t) { order.replaceChildren(); return; }
       order.replaceChildren(el('li', 'tb-round-no', 'R' + t.round), ...t.order.filter(id => id === 'player' || E.mapActor(id)?.hp > 0).map(id => {
-        const li = el('li', 'rel-' + relation(id) + (id === turnId() ? ' now' : '')), b = button('', id === 'player' ? '' : tokens?.glyph(E.mapActor(id)?.bestiaryId, data?.monsters?.[E.mapActor(id)?.bestiaryId]?.type) || label(id).slice(0, 2), () => { if (id !== 'player') picked = id; }); b.title = label(id); b.setAttribute('aria-label', label(id) + (id === turnId() ? ', su turno' : '')); if (id === 'player') b.replaceChildren(icon(me().classId)); li.append(b); return li;
+        const li = el('li', 'rel-' + relation(id) + (id === turnId() ? ' now' : '')), b = button('', id === 'player' ? '' : tokens?.glyph(E.mapActor(id)?.bestiaryId, data?.monsters?.[E.mapActor(id)?.bestiaryId]?.type) || label(id).slice(0, 2), () => { if (id !== 'player') picked = id; }); b.title = label(id); b.setAttribute('aria-label', label(id) + (id === turnId() ? ', su turno' : '')); if (id === 'player') b.replaceChildren(icon(me().classId)); li.append(b);
+        const L = id === 'player' ? null : legend(id); if (L?.max) { const s = el('span', 'tb-stars', '★'.repeat(L.left) + '☆'.repeat(L.max - L.left)); s.setAttribute('aria-label', L.left + ' de ' + L.max + ' puntos legendarios'); li.append(s); } return li;
       }));
     }
     function paintHero() {
@@ -689,6 +705,7 @@
       let left = 0; try { left = turns() ? Math.floor(E.motion.budget(state).left) : 0; } catch {}
       const next = [state.revision, picked, turnId(), use, left, v.map(x => x.id + Math.round(x.distance / 5)).join()].join('|'); if (!force && (next === key || pressing && Date.now() - pressing < 1500)) return; key = next;
       const now = turnId(); if (now !== mode) { if (now === 'player' && mode !== 'player' && me().hp > 0) banner('Tu turno'); mode = now; }
+      const star = E.legend?.last(); if (star && star.seq !== starSeen) { starSeen = star.seq; if (Date.now() - star.at < 2000) banner('★ ' + star.label); }
       shown = v; book.hidden = !tale?.active(); book.classList.toggle('new', !!tale?.unread()); paintHero(); paintOrder(); paintTarget(); paintStatus(); paintBar();
     }
     function tick(now = Date.now()) {

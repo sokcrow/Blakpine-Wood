@@ -50,22 +50,22 @@
     if (!save) return null;
     row.ability = ABILITY[save[1].toLowerCase()]; row.dc = Number(save[2]);
     const cone = /cono de (\d+(?:,\d+)?) m/i.exec(text), line = /línea de (\d+(?:,\d+)?) m de largo y (\d+(?:,\d+)?) m/i.exec(text),
-      all = /Todas las criaturas[^.]*? a (\d+(?:,\d+)?) m o menos/i.exec(text), one = /(?:criatura|objetivo|humanoide)[^.]*? a (\d+(?:,\d+)?) m o menos/i.exec(text);
+      all = /Todas las criaturas[^.]*? (?:a (\d+(?:,\d+)?) m o menos|en un radio de (\d+(?:,\d+)?) m)/i.exec(text), one = /(?:criatura|objetivo|humanoide)[^.]*? a (\d+(?:,\d+)?) m o menos/i.exec(text);
     if (cone) { row.shape = 'cone'; row.size = feet(cone[1]); row.range = row.size; }
     else if (line) { row.shape = 'line'; row.size = feet(line[1]); row.width = feet(line[2]); row.range = row.size; }
-    else if (/punto (?:que pueda ver|a \d)/i.test(text) && (all || /Todas las criaturas a (\d+)/i.test(text))) { row.shape = 'burst'; row.size = feet((all || /Todas las criaturas(?: situadas)? a (\d+(?:,\d+)?)/i.exec(text))[1]); row.range = feet(/punto (?:que pueda ver )?a (\d+(?:,\d+)?) m/i.exec(text)?.[1] || '4,5'); }
-    else if (all) { row.shape = 'aura'; row.size = feet(all[1]); row.range = row.size; }
+    else if (/punto (?:que pueda ver|a \d)/i.test(text) && (all || /Todas las criaturas a (\d+)/i.test(text))) { row.shape = 'burst'; { const m = all || /Todas las criaturas(?: situadas)? a (\d+(?:,\d+)?)/i.exec(text); row.size = feet(m[1] || m[2]); } row.range = feet(/punto (?:que pueda ver )?a (\d+(?:,\d+)?) m/i.exec(text)?.[1] || '4,5'); }
+    else if (all) { row.shape = 'aura'; row.size = feet(all[1] || all[2]); row.range = row.size; }
     else if (one) { row.shape = 'one'; row.range = feet(one[1]); }
     else return null;
     const after = text.slice(save.index), hurt = /(?:sufrir|recibir)á[n]? \d+ \((\d+d\d+(?: ?[+-] ?\d+)?)\) de daño (?:de |por )?([a-záéíóúñ]+)/i.exec(after);
-    if (hurt && DAMAGE[hurt[2].toLowerCase()]) { row.damage = [{dice: hurt[1].replace(/\s/g, ''), type: DAMAGE[hurt[2].toLowerCase()]}]; row.half = /mitad/i.test(after); }
+    if (hurt && DAMAGE[hurt[2].toLowerCase()]) { row.damage = [{dice: hurt[1].replace(/\s/g, ''), type: DAMAGE[hurt[2].toLowerCase()]}]; row.half = /mitad/i.test(after); const more = /^[^.;]*? y \d+ \((\d+d\d+(?: ?[+-] ?\d+)?)\) de daño (?:de |por )?([a-záéíóúñ]+)/i.exec(after.slice(hurt.index + hurt[0].length)); if (more && DAMAGE[more[2].toLowerCase()]) row.damage.push({dice: more[1].replace(/\s/g, ''), type: DAMAGE[more[2].toLowerCase()]}); }
     const condition = conditionOf(after);
     if (condition) {
       row.condition = condition; row.repeat = /repetir la tirada/i.test(after);
       row.rounds = /durante 1 minuto|durante 10 minutos|empezarán a convertirse/i.test(after) ? 10 : condition === 'prone' ? 0 : 1; if (row.rounds > 1) row.repeat = true; if (condition === 'unconscious') row.wakes = true;
     }
     if (/ser[áa] inmune/i.test(after)) row.once = true;
-    if (/excepto muertos vivientes/i.test(text)) row.except = ['undead'];
+    if (/excepto muertos vivientes|que no sean muertos vivientes/i.test(text)) row.except = ['undead'];
     if (/que no sean aberraciones/i.test(text)) row.except = ['aberration'];
     if (/Un humanoide/i.test(text)) row.only = ['humanoid'];
     return row.damage || row.condition ? row : null;

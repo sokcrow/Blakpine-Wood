@@ -1100,6 +1100,7 @@
   const order=next.creatureTurns,conf=order.warlockMotion,actorId=order.order[order.at];
   if(request.phase==='start'&&actorId==='player')delete next.player.reckless;
   if(request.phase==='start')globalThis.FHDndBuffs?.startTurn(next,actorId);
+  if(request.phase==='start'&&next.actors[actorId])delete next.actors[actorId].legendSpent;
   if(request.phase==='start'&&conf?.kind==='random-melee'){
    const source=actorId==='player'?player():mapActor(actorId)?.mapParticipant.position;
    const candidates=['player',...mapIds()].filter(id=>id!==actorId&&(id==='player'?next.player.hp:next.actors[id]?.hp)>0).filter(id=>{
@@ -2185,7 +2186,7 @@
   function aiEnabled(){try{return doc.defaultView?.localStorage?.getItem(AI_KEY)!=='0';}catch{return true;}}
   function setAiEnabled(on){try{doc.defaultView?.localStorage?.setItem(AI_KEY,on?'1':'0');}catch{}if(on)scheduleAiTurn();updateHud();}
   function aiControlled(id){const a=mapActor(id);return !!a&&a.hp>0&&['hostile','ally'].includes(a.mapParticipant?.relation);}
-  function aiSnapshot(id){
+  function aiSnapshot(id,own=null){
    const actor=mapActor(id),t=state.creatureTurns,from=actor.mapParticipant.position,rel=actor.mapParticipant.relation;
    const see=to=>{try{return teleportWorld.canSee(from,to)===true;}catch{return false;}};
    const targets=[];
@@ -2204,7 +2205,7 @@
     speedLeftFt:Math.max(0,combat.movementSpeed(actor)-(t?.practiceMovedFt||0)),actionAvailable:bestiary.ownActionAvailable(state,id),
     frightened:!!actor.conditions?.includes('frightened'),strikes,attackBonus:Math.max(...(actor.actions||[]).map(a=>Number.isFinite(a.attack_bonus)?a.attack_bonus:-9),-9)};
    if(self.attackBonus<-8)self.attackBonus=4;
-   const base={self,targets,allies};try{return aiInsight(id,actor,base,see);}catch(e){console.warn('[DnD kit]',e);return base;}
+   const base={self,targets,allies};try{return aiInsight(id,actor,base,see,own);}catch(e){console.warn('[DnD kit]',e);return base;}
   }
   // Su kit completo (alientos, miradas, conjuros, curas) y lo que le sopla el Director.
   const aiMemory=new Map(),aiLastTarget={},directorLog=[];
@@ -2220,12 +2221,13 @@
    const own=K.rows(actor,globalThis.FH_DND_BESTIARY_ACTION_TEXT).filter(r=>K.ready(actor,r)),c=globalThis.FHDndCreatureTraits?.entries(actor.bestiaryId)?.find(e=>e.spellcasting)?.spellcasting;
    return c?own.concat(K.spellRows(bestiary.mapSpellOptions(actor),{attackBonus:c.attackBonus,modifier:Math.floor(((actor.abilities?.[c.ability]??10)-10)/2),names:globalThis.FH_DND_CONTENT_TEXT?.spellNames})):own;
   }
-  function aiInsight(id,actor,base,see){
+  function aiInsight(id,actor,base,see,own=null){
    const K=globalThis.FHDndCreatureKit,D=globalThis.FHDndDirector,rel=base.self.relation,round=state.creatureTurns?.round||1;
    const views=['player',...mapIds()].filter(k=>k!==id).map(k=>kitView(k,base.self,see)).filter(v=>v&&v.floor===base.self.floor);
    const side=k=>k==='player'?'ally':mapActor(k)?.mapParticipant?.relation,enemy=k=>rel==='hostile'?side(k)==='ally':side(k)==='hostile',foes=views.filter(v=>enemy(v.id)&&base.targets.some(t=>t.id===v.id)),friends=views.filter(v=>side(v.id)===rel);
    for(const t of base.targets){const v=foes.find(f=>f.id===t.id);if(v){t.ac=v.ac;const types=(actor.actions||[]).filter(a=>Number.isFinite(a.attack_bonus)).flatMap(a=>(a.damage||[]).slice(0,1).map(d=>d.type));
     t.soak=types.length?types.reduce((n,x)=>n+(v.immunities.includes(x)?0:v.resistances.includes(x)?.5:v.vulnerabilities.includes(x)?2:1),0)/types.length:1;}}
+   if(own)return {...base,foes,friends,plays:own.length&&K?K.plays(own,{self:base.self,foes,friends:friends.filter(f=>f.hp>0),speedFt:0,memory:{},concentrating:!!actor.spellcasting?.concentration,invisible:combat.invisible(actor),insight:{}}):[]};
    const rows=K&&!actor.chainBond?kitRows(actor):[];
    const hints=D&&vigiaEnabled()?D.advise({self:{...base.self,hasArea:rows.some(r=>r.kind==='save'&&r.shape!=='one'),hasSave:rows.some(r=>r.kind==='save'),hasStrong:rows.some(r=>r.usage||r.cost>=3)},foes,friends,facts:{round,lastTarget:aiLastTarget},mood:{pressure:vigia?.tension||0}},{random:directorRandom}):[];
    const advice=D?D.digest(hints):null,used=aiMemory.get(id)||{},memory=Object.fromEntries(Object.entries(used).map(([k,n])=>[k,round-n]));
@@ -2465,13 +2467,117 @@
    updateHud();
    return aiLast;
   }
+  /* ---------- acciones y resistencia legendarias ---------- */
+  let legendLast=null,legendSeq=0;const legendMemory=new Map();
+  const legendRows=a=>globalThis.FHDndLegendary?.rows(a,globalThis.FH_DND_BESTIARY_ACTION_TEXT,globalThis.FHDndCreatureKit)||[];
+  function legendInfo(id){
+   const a=mapActor(id),L=globalThis.FHDndLegendary,rows=a?legendRows(a):[],resist=a?globalThis.FHDndCreatureTraits?.get(a,'legendary-resistance'):null;if(!rows.length&&!resist)return null;
+   return {rows,left:rows.length?L.left(a):0,max:rows.length?L.POINTS:0,resistLeft:resist?globalThis.FHDndCreatureTraits.remaining(a,'legendary-resistance'):0,resistMax:resist?.usage?.times||0};
+  }
+  function legendBlocked(id){
+   const t=state.creatureTurns,a=mapActor(id);if(!t?.active||!t.order.includes(id))return 'Solo en combate.';if(t.order[t.at]===id)return 'En su propio turno no: espera al de otra criatura.';
+   if(!bestiary.canAct(a))return 'No puede actuar.';if(t.surprised?.includes(id))return 'Está sorprendida.';return '';
+  }
+  // Actúa fuera de su turno con las mismas reglas que en él: se le presta el turno y luego se devuelve tal cual.
+  function borrowTurn(id,run,{feet=0,sly=false}={}){
+   const kept=JSON.parse(JSON.stringify(state.creatureTurns)),owner=kept.order[kept.at],speed=combat.movementSpeed(mapActor(id));
+   const lend=JSON.parse(JSON.stringify(state)),t=lend.creatureTurns;t.at=t.order.indexOf(id);t.actionsUsed=(t.actionsUsed||[]).filter(k=>k!==id);t.bonusActionsUsed=(t.bonusActionsUsed||[]).filter(k=>k!==id);
+   for(const k of ['practiceStopped','practiceDisengaged','mountDash'])delete t[k];t.practiceMovedFt=Math.max(0,speed-feet);if(sly)t.reactionsUsed=[...new Set([...(t.reactionsUsed||[]),...t.order.filter(k=>k!==id)])];
+   lend.revision++;const was=aiRunning;aiRunning=true;
+   try{commitCreature(lend);return run();}
+   finally{
+    if(!closed&&state.creatureTurns){
+     const back=JSON.parse(JSON.stringify(state)),now=back.creatureTurns,order=now.order,reacted=sly?kept.reactionsUsed:now.reactionsUsed;
+     back.creatureTurns={...kept,order,at:Math.max(0,order.indexOf(owner))};if(reacted)back.creatureTurns.reactionsUsed=reacted;else delete back.creatureTurns.reactionsUsed;
+     back.revision++;commitCreature(back);
+    }
+    aiRunning=was;
+   }
+  }
+  function legendStrike(id,targetId,actionId){
+   const row=aiStrikes(mapActor(id)).find(s=>s.id===actionId),context=row&&mapStrikeContext(id,targetId,actionId,false,row);if(!context)return null;
+   const act=creatureAction({actorId:id,targetId,actionId,context}).lastEncounterAction;let extra='';try{extra=applyRider(id,targetId,actionId);}catch(e){console.warn('[DnD efecto]',e);}
+   return (act.hit?'impacta ('+act.damage+' PG)':'falla')+(targetId==='player'?' contra ti':' contra '+creatureLabel(state.actors[targetId]||{}))+(extra?', '+extra.replace(/\.$/,''):'');
+  }
+  const legendRow=(row,save)=>({id:row.id,use:row.id,label:row.label,kind:'save',...save,usage:null});
+  const HELD=['grappled','restrained','incapacitated','paralyzed','stunned','unconscious'];
+  // Cada opción con su provecho en este momento y a quién apunta.
+  function legendOptions(id){
+   const K=globalThis.FHDndCreatureKit,actor=mapActor(id),rows=legendRows(actor),view=aiSnapshot(id,[]),foes=view.foes||[],near=(view.targets||[]).filter(t=>t.visible&&t.hp>0).sort((a,b)=>a.distanceFt-b.distanceFt),out=[];
+   const plays=list=>list.length?aiSnapshot(id,list).plays||[]:[],kit=K?.rows(actor,globalThis.FH_DND_BESTIARY_ACTION_TEXT)||[],strikes=view.self.strikes,reach=Math.max(5,...strikes.filter(s=>!s.ranged).map(s=>s.reach));
+   for(const row of rows){
+    const add=(value,extra)=>out.push({id:row.id,row,cost:row.cost,value,...extra});
+    if(row.kind==='strike'){
+     let best=null;
+     for(const s of strikes.filter(s=>row.strikes.includes(s.id)))for(const t of near){
+      if(t.distanceFt>s.reach+1e-6||row.held&&!(t.id==='player'?state.player:state.actors[t.id])?.conditions?.some(c=>HELD.includes(c)))continue;
+      const bonus=(actor.actions||[]).find(a=>a.id===s.id)?.attack_bonus??view.self.attackBonus,value=Math.min(t.hp+4,s.average||1)*Math.max(.05,Math.min(.95,(21+bonus-(t.ac||13))/20))*(t.soak??1);
+      if(!best||value>best.value)best={value,targetId:t.id,actionId:s.id};
+     }
+     const use=plays(kit.filter(r=>row.uses.includes(r.use)&&K.ready(actor,r)))[0];if(use&&(!best||use.value>best.value))best={value:use.value,targetId:use.targetId,play:use};if(best)add(best.value,best);
+    }
+    else if(row.kind==='use'){const p=plays([legendRow(row,row.save)])[0];if(p)add(p.value,{targetId:p.targetId,play:p});}
+    else if(row.kind==='spell'){const p=plays(kitRows(actor).filter(r=>r.spellId&&(row.cantrip?r.level===0:r.level>0)))[0];if(p)add(p.value,{targetId:p.targetId,play:p});}
+    else if(row.kind==='heal'){const missing=actor.maxHp-actor.hp;if(missing>0&&actor.hp<=actor.maxHp*.6)add(Math.min(missing,K.average(row.dice)),{targetId:id});}
+    else if(row.kind==='blink'){const t=near[0],hurt=actor.hp<=actor.maxHp*.35;if(t&&!hurt&&t.distanceFt>reach+view.self.speedLeftFt&&t.distanceFt<=row.range)add(7,{targetId:t.id});}
+    else if(row.kind==='move'){const t=near[0],hurt=row.sly&&actor.hp<=actor.maxHp*.3;if(t&&hurt&&t.distanceFt<=10)add(9,{targetId:t.id,away:true});else if(t&&t.distanceFt>reach)add(6,{targetId:t.id});}
+    else if(row.kind==='detect'){if(state.player.hiddenFrom?.ids?.includes(id)&&view.self.relation==='hostile')add(8,{targetId:'player'});}
+   }
+   return out;
+  }
+  function legendRun(id,option){
+   const row=option.row,actor=mapActor(id),who=k=>k==='player'?'ti':creatureLabel(mapActor(k)||{}),speed=combat.movementSpeed(actor);let text=null;
+   if(row.kind==='dm')text='úsala según su texto: '+row.text;
+   else if(row.kind==='detect'){
+    const m=M5(actor),bonus=(Number(m?.senses?.passive_perception)||10)-10,roll=combat.rollDie(20,random)+bonus,h=state.player.hiddenFrom;
+    if(h?.ids?.includes(id)&&roll>=h.score){const n=JSON.parse(JSON.stringify(state)),ids=h.ids.filter(k=>k!==id);if(ids.length)n.player.hiddenFrom={...h,ids};else delete n.player.hiddenFrom;n.revision++;commitCreature(n);text='te encuentra (Percepción '+roll+')';}else text='mira alrededor (Percepción '+roll+')';
+   }
+   else borrowTurn(id,()=>{
+    if(option.actionId)text=legendStrike(id,option.targetId,option.actionId);
+    else if(option.play){
+     text=kitUse(id,option.play);if(text)text=text.replace(new RegExp('^'+option.play.row.label.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+':?\\s*'),row.kind==='spell'||row.kind==='strike'?m=>m:'');
+     if(text&&row.then){const t=aiSnapshot(id,[]).targets.filter(x=>x.visible&&x.hp>0).sort((a,b)=>a.distanceFt-b.distanceFt)[0];if(t&&t.distanceFt>10&&aiMove(id,t.id,5,false))text+=' y vuela hacia '+who(t.id);}
+    }
+    else if(row.kind==='heal'||row.kind==='blink')text=kitUse(id,{targetId:option.targetId,row:{id:row.id,use:row.id,label:row.label,kind:row.kind,range:row.range||5,dice:row.dice,usage:null}})?.replace(/^[^:]*:\s*/,'');
+    else if(row.kind==='move')text=aiMove(id,option.targetId,5,!!option.away)?option.away?'se aparta de '+who(option.targetId):'avanza hacia '+who(option.targetId):null;
+   },{feet:row.kind==='move'?Math.min(speed,row.feet||speed*(row.share||1)):row.then?speed*row.then:0,sly:!!row.sly||!!row.then});
+   if(!text)return null;
+   if(state.actors[id]){const n=JSON.parse(JSON.stringify(state));n.actors[id].legendSpent=Math.min(3,(n.actors[id].legendSpent||0)+row.cost);n.revision++;commitCreature(n);}
+   legendMemory.set(id,row.id);legendLast={seq:++legendSeq,id,label:row.label,text,at:Date.now(),left:mapActor(id)?globalThis.FHDndLegendary.left(mapActor(id)):0};
+   notice('★ '+creatureLabel(actor)+', '+row.label.toLowerCase()+': '+text+(/[.!]$/.test(text)?'':'.'),3400);return legendLast;
+  }
+  // Al terminar el turno de otra criatura, cada legendaria decide si gasta puntos y en qué.
+  function legendaryAfter(ended){
+   const L=globalThis.FHDndLegendary,t=state.creatureTurns;if(!L||!t?.active||!aiEnabled()||aiRunning)return;
+   for(const id of [...t.order]){
+    if(id===ended||aiYield.has(id)||!aiControlled(id)||legendBlocked(id)||!legendRows(mapActor(id)).length)continue;
+    const points=L.left(mapActor(id));if(!points)continue;
+    const order=state.creatureTurns.order;let turns=0;for(let k=state.creatureTurns.at,n=0;n<order.length&&order[k]!==id;k=(k+1)%order.length,n++)if(order[k]==='player'?state.player.hp>0:mapActor(order[k])?.hp>0)turns++;
+    const options=legendOptions(id);
+    while(options.length){const o=L.pick(options,{points,turns:Math.max(1,turns),last:legendMemory.get(id)});if(!o)break;const done=legendRun(id,options.find(x=>x.id===o.id));if(done)break;options.splice(options.findIndex(x=>x.id===o.id),1);}
+   }
+  }
+  // El DM la usa a mano. Sin blanco claro, la opción se gasta y el DM cuenta lo que pasa.
+  function legendUse(id,rowId){
+   const why=legendBlocked(id);if(why)throw Error(why);const actor=mapActor(id),row=legendRows(actor).find(r=>r.id===rowId);if(!row)throw Error('No tiene esa acción.');
+   if(globalThis.FHDndLegendary.left(actor)<row.cost)throw Error('No le quedan puntos para eso.');const o=row.kind==='dm'||row.kind==='detect'?{row,targetId:'player'}:legendOptions(id).find(x=>x.id===rowId);
+   if(!o)throw Error('Ahora no tiene a quién.');const done=legendRun(id,o);if(!done)throw Error('Ahora no puede.');return done;
+  }
+  // Una salvación fallada: la criatura que juega sola decide si la convierte en éxito.
+  combat.setLegendaryPolicy?.((target,info)=>{
+   if(closed||!aiEnabled()||!target?.mapParticipant||!['hostile','ally'].includes(target.mapParticipant.relation)||!state.creatureTurns)return false;
+   const K=globalThis.FHDndCreatureKit,s=info.stakes,D=globalThis.FHDndContent2014,level=s?D?.spells?.[s.spellId]?.level:undefined,damage=(s?.dice||[]).reduce((n,x)=>n+(K?.average(String(x).replace(/\s/g,''))||0),0);
+   const use=globalThis.FHDndLegendary?.resist({ability:info.ability,stakes:s?{...s,level,damage}:null,hp:target.hp,maxHp:target.maxHp||target.hp,int:target.abilities?.int??10,left:info.remaining})===true;
+   if(use)notice('★ '+creatureLabel(target)+' falla la salvación, pero su Resistencia legendaria la supera. '+(info.remaining>1?'Le quedan '+(info.remaining-1)+'.':'Era la última.'),3600);
+   return use;
+  });
   function scheduleAiTurn(){
    clearTimeout(aiTimer);
    const t=state.creatureTurns,id=t?.active?t.order[t.at]:null;
    if(!t?.active)aiYield.clear();if(!t){aiFleeing.clear();aiMemory.clear();for(const k of Object.keys(aiLastTarget))delete aiLastTarget[k];}
    if(closed||!id||id==='player'||!aiEnabled()||aiYield.has(id))return;
    if(!aiControlled(id)){if(mapActor(id)?.mapParticipant?.relation==='neutral'||mapActor(id)?.hp<=0)aiTimer=setTimeout(()=>{try{if(state.creatureTurns?.active&&state.creatureTurns.order[state.creatureTurns.at]===id&&!aiYield.has(id))finishClockRound();}catch{}},350);return;}
-   aiTimer=setTimeout(()=>{try{aiTurn(id);}catch(e){console.warn('[DnD GOAP]',e);}},1500);
+   aiTimer=setTimeout(()=>{try{aiTurn(id);}catch(e){console.warn('[DnD GOAP]',e);}},Date.now()-(legendLast?.at||0)<400?3000:1500);
   }
   // La Vigía (director IA de D&D, fase 1): mide la tensión y la muestra solo al DM. No mueve a nadie.
   const VIGIA_KEY='fh_dnd_vigia_v1';
@@ -2737,6 +2843,7 @@
    const panel=hud?.mapEncounter;
    const next=participants.start(state,sessionId+':map-start:'+(++sequence),{only,rollInitiative,surprise:panel?.surprise.checked===true,expandedEnv:expandedEnvironment(),random,chooseLuck,allyFortune,chooseManeuver,fliesInRange,now:readMinute()});
    if(panel)panel.surprise.checked=false;
+   for(const a of Object.values(next.actors))delete a.legendSpent;
    if(surprised.length)next.creatureTurns.surprised=[...new Set([...(next.creatureTurns.surprised||[]),...surprised.filter(id=>next.creatureTurns.order.includes(id))])];
    commitCreature(next);time.setMode('rounds');scheduleAiTurn();
   }
@@ -2789,6 +2896,8 @@
    if(state.creatureTurns?.active&&state.creatureTurns.order.some(id=>mapActor(id))){
     const oldRound=state.creatureTurns.round,current=state.creatureTurns.order[state.creatureTurns.at];
     try{waterDrift(current);}catch{}try{sweepEffects();lingeringSaves(current);}catch(e){console.warn('[DnD efecto]',e);}
+    try{legendaryAfter(current);}catch(e){console.warn('[DnD legendarias]',e);}
+    if(!state.creatureTurns?.active||state.creatureTurns.order[state.creatureTurns.at]!==current)return;
     creatureTurn({actorId:current,phase:'end'},{advanceClock:false,auto:true});
     let remaining=state.creatureTurns.order.length;
     while(remaining--&&state.creatureTurns.order[state.creatureTurns.at]!=='player'&&
@@ -4349,7 +4458,7 @@
    if(participants&&teleportWorld&&globalThis.FHDndTable)try{
     table=globalThis.FHDndTable.create({document:doc,state,combat,bestiary,sheet,capacities,participants,arms,motion,time,practiceMap,participantMap,random,notice,save,heroId:playerId,
      player,mapIds,mapActor,perceives,occupied,blocks,pick:(x,y)=>teleportWorld.pick?.(x,y)||null,project:p=>teleportWorld.project?.(p)||null,yaw:()=>Number(readYaw?.())||0,canTarget,canPlayerWeapon,playerAttack,commitCreature,commitRest,startMapEncounter,finishClockRound,creatureTurn,rollTest,requestTest,readMinute,
-     directorLog:()=>directorLog,story:stage,fighting:()=>!!state.creatureTurns,mistyStep:startFeyStep,fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
+     directorLog:()=>directorLog,legend:{info:legendInfo,use:legendUse,blocked:legendBlocked,last:()=>legendLast},story:stage,fighting:()=>!!state.creatureTurns,mistyStep:startFeyStep,fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
      selectTarget:id=>{selectedTargetId=id;if(hud&&[...hud.select.options].some(o=>o.value===id))hud.select.value=id;},castSpell:request=>stopEncounter.cast?.(request)===true});
    }catch(error){console.warn('[Mesa D&D]',error);}
   }
@@ -4359,7 +4468,7 @@
    resolveRidingState();
    updateHud();}},
    attack:requestAttack,targetInfo,creatureAction,creatureTurn,escapeWeb,
-   vfxSnapshot,setWeather,lifeTick,waterTick,waterDrift,lifeSnapshot,setLife,populate,refreshVisibility:()=>{if(!closed)refreshMap();},openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
+   legendInfo,legendUse,vfxSnapshot,setWeather,lifeTick,waterTick,waterDrift,lifeSnapshot,setLife,populate,refreshVisibility:()=>{if(!closed)refreshMap();},openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
    vigiaTick,vigiaView:()=>closed||!globalThis.FHDndVigia?null:globalThis.FHDndVigia.view(vigia||globalThis.FHDndVigia.create()),vigiaEnabled,setVigiaEnabled,vigiaNoise,
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
