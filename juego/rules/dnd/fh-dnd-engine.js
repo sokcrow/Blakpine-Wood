@@ -4669,7 +4669,7 @@
   return Object.freeze({
    // Lo que hay que dibujar además de las fichas: muros en pie y el que se está colocando.
   scene:()=>closed?null:{walls:[...(state.walls||[]),...(table?.placing?.()?[table.placing()]:[])],form:(b=>b?{id:b,size:M5({bestiaryId:b})?.size,type:M5({bestiaryId:b})?.type}:null)(state.player.hp>0&&!state.player.held?.inside&&state.player.warlockEffects?.polymorph?.beast),inside:!!state.player.held?.inside},
-   tableTick:now=>{if(state.walls||state.player.held||state.creatureTurns)sweepHazards();table?.tick(now);},steer:(at,manual)=>closed?null:table?.steer(at,manual)||null,table:()=>table,story:()=>stage,
+   tableTick:now=>{if(state.walls||state.player.held||state.creatureTurns)sweepHazards();table?.tick(now);},gaze:()=>closed?null:table?.gaze?.()||null,steer:(at,manual)=>closed?null:table?.steer(at,manual)||null,table:()=>table,story:()=>stage,
    tick(){if(!closed){if(expanded?.expire(state,{now:readMinute()})){state.revision++;try{save();}catch{}}expanded?.spatial(state,expandedEnvironment());expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();expireWoodMagic();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();
    resolveRidingState();
    updateHud();}},

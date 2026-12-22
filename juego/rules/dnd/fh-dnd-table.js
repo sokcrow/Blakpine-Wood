@@ -67,7 +67,7 @@
     const conditionsOf = a => (a?.conditions || []).map(c => CONDITIONS[c] || c);
 
     /* ---------- caminar tocando ---------- */
-    const tokens = root.FHDndTokens; let route = null, goal = null, placing = null; const Walls = root.FHDndWalls, Forms = root.FHDndForms;
+    const tokens = root.FHDndTokens; let route = null, goal = null, placing = null, glance = null; const Walls = root.FHDndWalls, Forms = root.FHDndForms;
     const stop = text => { route = null; goal = null; if (text) say(text, 2200); };
     const moveLeft = () => { if (!turns()) return Infinity; if (!mine()) return 0; try { return Math.max(0, E.motion.budget(state).left); } catch { return 0; } };
     function plan(to) {
@@ -546,6 +546,8 @@
     }
     // Mover una zona propia o pedirle otro rayo.
     function aimZone(w) { const info = Walls.SPELLS[w.spell], foe = visible().find(v => v.id === picked && v.relation === 'hostile') || visible().find(v => v.relation === 'hostile'), t = foe && position(foe.id); route = null; goal = null; placing = {s: {id: w.spell, name: info.name}, zone: w.id, level: w.level, bolt: info.bolt || null, at: {floor: w.floor, x: t?.x ?? w.c.x, z: t?.z ?? w.c.z}, side: 1}; say(info.bolt ? 'Toca dónde cae el rayo.' : 'Toca adónde lo mueves.', 3000); }
+    // Mientras colocas algo, la cámara va adonde lo pones; al soltarlo se queda un momento.
+    const gaze = () => { if (placing) { glance = {at: placing.at, until: Date.now() + 1400}; return placing.at; } return glance && Date.now() < glance.until ? glance.at : null; };
     function raiseWall() {
       if (placing.zone) { const p = placing, why = wallWhy(p); if (why) throw Error(why); const text = E.zoneAct(p.zone, {to: p.at}); placing = null; deeds?.act('player'); say(text, 3600); if (picked && !(E.mapActor(picked)?.hp > 0)) picked = null; return; }
       const p = placing, s = p.s, zone = !!Walls.SPELLS[s.id].zone, why = spells().find(x => x.id === s.id)?.why || wallWhy(p); if (why) throw Error(why); const foe = visible().find(v => v.relation === 'hostile'); if (foe && !ensureFight(foe.id) && !mine()) { placing = null; return; }
@@ -767,7 +769,7 @@
     function paintOrder() {
       const t = turns(); order.hidden = !t; if (!t) { order.replaceChildren(); return; }
       order.replaceChildren(el('li', 'tb-round-no', 'R' + t.round), ...t.order.filter(id => id === 'player' || E.mapActor(id)?.hp > 0).map(id => {
-        const li = el('li', 'rel-' + relation(id) + (id === turnId() ? ' now' : '')), b = button('', id === 'player' ? '' : tokens?.glyph(E.mapActor(id)?.bestiaryId, data?.monsters?.[E.mapActor(id)?.bestiaryId]?.type) || label(id).slice(0, 2), () => { if (id !== 'player') picked = id; }); b.title = label(id); b.setAttribute('aria-label', label(id) + (id === turnId() ? ', su turno' : '')); if (id === 'player') b.replaceChildren(face()); li.append(b);
+        const li = el('li', 'rel-' + relation(id) + (id === turnId() ? ' now' : '')), b = button('', id === 'player' ? '' : tokens?.glyph(E.mapActor(id)?.bestiaryId, data?.monsters?.[E.mapActor(id)?.bestiaryId]?.type) || label(id).slice(0, 2), () => { if (id !== 'player') { if (placing && visible().some(v => v.id === id)) tapCreature(id); else picked = id; } }); b.title = label(id); b.setAttribute('aria-label', label(id) + (id === turnId() ? ', su turno' : '')); if (id === 'player') b.replaceChildren(face()); li.append(b);
         const L = id === 'player' ? null : legend(id); if (L?.max) { const s = el('span', 'tb-stars', '★'.repeat(L.left) + '☆'.repeat(L.max - L.left)); s.setAttribute('aria-label', L.left + ' de ' + L.max + ' puntos legendarios'); li.append(s); } return li;
       }));
     }
@@ -803,13 +805,13 @@
       update();
     }
     // Tocar una criatura en el mapa la selecciona.
-    function tapCreature(id) { picked = id; goal = null; E.selectTarget(id); if (relation(id) !== 'hostile' && !turns() && distance(id) <= 10) openTalk(id); }
+    function tapCreature(id) { if (placing) { const q = position(id); if (q) placing.at = {floor: q.floor, x: q.x, z: q.z}; picked = id; update(true); return; } picked = id; goal = null; E.selectTarget(id); if (relation(id) !== 'hostile' && !turns() && distance(id) <= 10) openTalk(id); }
     let down = null; const view = doc.getElementById('view');
     const onDown = e => { down = {x: e.clientX, y: e.clientY, at: Date.now()}; };
     const onUp = e => {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 14 || Date.now() - down.at > 600) return; down = null; let best = null;
       for (const v of visible()) { const head = E.participantMap?.readHead?.(v.id); if (!head) continue; const d = Math.hypot((head.x - e.clientX) * 1.2, (head.y + 26 - e.clientY) * .8); if (d < 58 && (!best || d < best.d)) best = {id: v.id, d}; }
-      act(() => best && !placing ? tapCreature(best.id) : tapGround(e.clientX, e.clientY));
+      act(() => best && (!placing || best.d < 26) ? tapCreature(best.id) : tapGround(e.clientX, e.clientY));
     };
     /* ---------- teclado (PC) ---------- */
     const KEYS = [['WASD o flechas', 'Moverte'], ['Arrastrar', 'Girar la cámara'], ['Rueda', 'Acercar o alejar'], ['Clic', 'Caminar, elegir a alguien o hablar'], ['Enter', 'Acción principal'], ['1 a 9', 'Los botones de abajo, o las opciones de un menú'], ['Tab', 'Cambiar de enemigo'], ['F', 'Atacar'], ['C', 'Conjuros'], ['X', 'Terminar turno'], ['E', 'Abrir puertas y usar cosas'], ['R', 'Tirar dados'], ['B', 'Diario'], ['M', 'Panel del DM'], ['Esc', 'Cerrar']];
@@ -838,7 +840,7 @@
       const p = el('p', '', line); p.dataset.spoken = spoken; if (extra) p.append(' ', extra); journal.append(p); while (journal.children.length > 4) journal.firstChild.remove(); setTimeout(() => p.classList.add('old'), 6000);
     }
     adopt(); update(true);
-    return Object.freeze({placing: wallView, update, tick, steer, record, tale, gainXp, raise, startFight, endFight, attack, hide, rest, openDm, openSpells, openMore, openDice, select: id => { picked = id; update(true); }, view: () => ({picked, turn: turnId(), visible: visible(), dialog: dialogKind, log: [...log]}),
+    return Object.freeze({placing: wallView, gaze, update, tick, steer, record, tale, gainXp, raise, startFight, endFight, attack, hide, rest, openDm, openSpells, openMore, openDice, select: id => { picked = id; update(true); }, view: () => ({picked, turn: turnId(), visible: visible(), dialog: dialogKind, log: [...log]}),
       close() { closed = true; doc.removeEventListener('keydown', onKeys, true); doc.removeEventListener('pointerup', free, true); doc.removeEventListener('pointercancel', free, true); tale?.close(); closeDialog(); view?.removeEventListener('pointerdown', onDown); view?.removeEventListener('pointerup', onUp); clearTimeout(bannerTimer); box.remove(); doc.body.classList.remove('fh-table-on'); }});
   }
   return Object.freeze({create, engaged, experience, woundText, NOTICE_FT, GROUP_FT});

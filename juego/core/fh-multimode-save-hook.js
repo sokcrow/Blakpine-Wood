@@ -8,7 +8,7 @@
   'use strict';
   // Una sola versión para todos los scripts del motor D&D. Cambiarla en cada entrega
   // que toque alguno: así el teléfono nunca mezcla módulos viejos con nuevos.
-  const BUILD = '20261222-lumen40';
+  const BUILD = '20261222-lumen41';
   // Se ejecuta en el onerror de un <script>: pide el archivo otra vez, sin adelantar a los que siguen.
   function retryScript(tag) {
     for (var i = 0; i < 3; i++) {
@@ -263,6 +263,8 @@ return restored;
        "visibilityDirty=true;roomLightsDirty=true;rememberDoor(d);fhDndClock?.action();}})))return;");
       // D&D: 30 ft = 100 % de la velocidad continua; terreno difícil, trepar, nadar y arrastrarse la reducen.
       once('const speed=2.45;','const speed=2.45*Math.max(0,window.FHDndCombatSession?.explorationScale?.({floor:currentFloor,x:user.x,z:user.z})??1);');
+      // Al colocar un conjuro lejos, la cámara mira allí y no al personaje.
+      once(' camPosition.lerp(desired,Math.min(1,dt*7.5));',' {const p=window.FHDndCombatSession?.gaze?.();if(p&&p.floor===currentFloor){const gx=p.x-user.x,gz=p.z-user.z,gd=Math.hypot(gx,gz),k=gd>2.5?1-2.5/gd:0;for(const v of [target,desired]){v.x+=gx*k;v.z+=gz*k;}}}\n camPosition.lerp(desired,Math.min(1,dt*7.5));');
       // Una pared que tapa al personaje se aparta aunque no esté pegada a él.
       once('<Math.max(2.45,CELL*1.75);const isSlab','<Math.max(9,CELL*6);const isSlab');
       // También se apartan los muros que tapan el suelo entre la cámara y la heroína: ahí puede haber alguien.
