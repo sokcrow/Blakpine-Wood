@@ -13,7 +13,7 @@
  const signed=n=>(n>=0?'+':'')+n;
  root.FH_DND_TEXT=Object.freeze({
   demo:Object.freeze({title:'Focus, Choice Throw y combate automático',help:'Sesión simulada local. Cada columna es un jugador independiente; no conecta equipos ni guarda partidas.',director:'Director · Seleccionar jugadores',focus:'Pedir Percepción',choice:'Pedir Atletismo o Acrobacias',sent:n=>'Solicitudes aceptadas: '+n,busy:'Selecciona jugadores disponibles. Termina o cancela sus tiradas pendientes.',attack:'Atacar práctica · Automático',save:'Salvación DES · Automática',book:'Llevar bestiario con CA de práctica conocida',rapier:'Estoque',shortsword:'Espada corta',axe:'Hacha a dos manos',sneak:'Ataque furtivo · Ejemplo 2D6',fireball:'Bola de fuego · Ejemplo'}),
-  title:'D&D 2024 · Partida',attack:'Atacar (F)',
+  title:'D&D · Partida',attack:'Atacar (F)',
   time:Object.freeze({
    title:'Tiempo D&D',exploration:'Exploración',rounds:'Rondas',endRound:'Cerrar ronda (+6 s)',
    helpTitle:'Cómo avanza el tiempo',
@@ -31,7 +31,7 @@
   unknownTarget:'Objetivo sin estudiar · Probabilidad desconocida',hitChance:n=>'Probabilidad de impacto: '+n.toLocaleString('es')+' %',
   automaticResult:r=>(r.success?'Éxito con ':'Fallo con ')+r.total,
   empty:'Acércate al blanco de entrenamiento.',
-  hint:'D&D 2024: F ataca al blanco; las salvaciones y habilidades utilizan d20 y CD.',
+  hint:'D&D: F ataca al blanco; las salvaciones y habilidades utilizan d20 y CD.',
   status:(hp,max)=>'PG '+hp+'/'+max,
   saveName:id=>ability[id]||id,skillName:id=>skills[id]||id,
   sheet:s=>[

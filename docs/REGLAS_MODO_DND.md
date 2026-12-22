@@ -550,3 +550,32 @@ Un NPC es una criatura del bestiario D&D con datos de persona. Módulo `juego/ru
 - **Dónde se ve:** panel «Vigía · DM», dentro de «Criaturas del mapa · DM», plegado por defecto: barra de tensión, fase y motivo. Casilla «Vigía activa» para pausarla (`fh_dnd_vigia_v1 = '0'`). Hoy DM y jugador comparten pantalla; los jugadores no deben ver este panel.
 - **Afinar:** los números están en `FHDndVigia.CONFIG`.
 - **Siguiente (fases 2 a 5):** pistas vagas en exploración a través de `FHDndLife` (investigar, acechar, replegarse) y en combate a través de un campo `hint` en `FHDndGoap.decide()` (presionar, flanquear, replegarse); cada criatura decide si hace caso. Luego, controles del DM y la Vigía en línea solo en la pantalla del DM.
+
+## 27. Mesa de juego y combate automático (22-12-2026)
+
+Prioridad del Director: «hay que trabajar en el sistema dnd y dejarlo funcionando al 100% para que una partida vaya fluida». La pantalla de juego (`fh-dnd-table.js`) muestra sólo lo que sirve en ese momento y el motor hace el resto.
+
+- **Caminar**: tocar el suelo. En combate sale un botón «Ir aquí · N pies» antes de gastar movimiento.
+- **Botón principal**: cambia solo entre «Atacar», «Ir y atacar», «Acercarme» y «Correr» según el alcance y el movimiento que queda.
+- **Turnos de las criaturas**: los juega la IA (GOAP, §18). El DM puede tomar el control de una desde «DM»; sólo entonces deja de jugar sola. Usan ataque múltiple, efectos al golpear, conjuros y reacciones de su ficha.
+- **Huida**: una criatura que escapa sale del encuentro y da su PX. Acorralada, pelea.
+- **Clases**: furia, ataque furtivo, ki, castigo divino, oleada de acción, segundo aliento y las demás acciones propias aparecen como botón cuando se pueden usar.
+- **Conjuros de apoyo** (`fh-dnd-buffs.js`): Armadura de mago, Escudo de la fe, Bendición, Perdición, Guía, Heroísmo, Celeridad, Marca del cazador, Maleficio, castigos y las invocaciones aplican sus números y terminan solos al acabarse la duración o la concentración. Escudo se ofrece cuando un ataque iba a dar.
+- **Críticos**: dado base al máximo más una tirada extra (regla crítica del Director, sin cambios).
+
+Reglas de la casa que añade la mesa:
+
+1. **Lanzar con las manos ocupadas**: al lanzar se guarda y se vuelve a sacar el arma sin gastar acción.
+2. **Sigilo**: una criatura que no te ha visto te detecta al llegar a 15 pies salvo que tu tirada supere su Percepción pasiva.
+
+## 28. Editor fácil (22-12-2026)
+
+Prioridad del Director: «el motor de Mapas 3d tenga sentido y sea fácil de usar».
+
+- Es la entrada normal de `?editor=1`, en vertical y horizontal. El editor completo de §14 sigue en ☰ → «Modo avanzado» y se recuerda la elección (`lumen_editor_mode_v1`).
+- **No hay formato nuevo**: `fh-easy-editor.js` cambia el mismo `project` con `record()` y `undo()`. La geometría es pura y tiene pruebas (`fh-easy-map.js`, `tests/easy-map.test.cjs`).
+- **Sala**: arrastrar crea suelo y muros. Dos salas que se pisan se unen; si sólo se tocan comparten muro. **Puerta**: tocar un muro; quitarla repone el muro.
+- **Criaturas**: van a `map.dndPopulation` con `pos` en casillas (hasta 24) y ahora también entran en deshacer y rehacer. El nombre, la frase y el secreto son los de §25.
+- **Muros y suelos**: piedra junto a suelos de piedra y tablones junto a madera. El acabado automático de una sala lleva `surfaceStyle.auto`; uno elegido a mano no se toca.
+- **Mis mapas** se guardan en el teléfono (`lumen_my_maps_v1`). Si cambia un mapa con partida empezada, «Jugar» pregunta si empezar de nuevo o seguir la anterior.
+- En una campaña del portal el modo fácil sólo se activa con reglamento D&D y el guardado sigue siendo el del cartucho.

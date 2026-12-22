@@ -17,7 +17,7 @@ window.FH_PREVIEW_TEXT=Object.freeze({
  resourceFailure:'No se pudo cargar el recurso',
  contextLost:'Se perdió el contexto WebGL durante el juego.',
  firstFrame:'Primer fotograma completado',
- engineReady:'Mapa 3D listo · E: usar · Q: mirilla.',
+ engineReady:'Mapa listo.',
  missingModule:'Módulo no registrado',
  snapshotFailure:'No se pudo consultar el estado del motor para el informe.',
  diagnosticState:s=>{

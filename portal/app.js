@@ -119,7 +119,8 @@ function home() {
         (!configured?'<p class="setup">'+S.setup+'</p>':'')+
         (initError?'<p class="setup">'+S.error+'</p>':'')+
         '<div class="actions">'+
-          link(user?S.games:S.signup,user?'#partidas':'#registro','button primary')+
+          link(S.playNow,'../index.html?editor=1&jugar=1','button primary')+
+          link(S.makeMap,'../index.html?editor=1','button')+
           link(user?S.games:S.login,user?'#partidas':'#acceso','button')+
         '</div>'+
         '<p class="hero-note">'+S.noMulti+'</p>'+

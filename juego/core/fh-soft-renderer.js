@@ -115,7 +115,7 @@
         // Un muro está justo en el borde de lo visible: vale si se ve el suelo a su lado, hacia la heroína.
         if (!look.always && fog && !seen(fog, cx, cz)) {
           if (!hero || cy < base) return;
-          const hx = hero[12] - cx, hz = hero[14] - cz, far = Math.hypot(hx, hz) || 1, step = Math.min(.6, far);
+          const hx = hero[12] - cx, hz = hero[14] - cz, far = Math.hypot(hx, hz) || 1, step = Math.min(.42, far);
           if (!seen(fog, cx + hx / far * step, cz + hz / far * step)) return;
         }
         if (!near(a) || !near(b) || !near(c)) return;
