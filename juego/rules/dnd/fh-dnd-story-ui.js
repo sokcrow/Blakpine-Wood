@@ -23,8 +23,20 @@
     const speech = (body, id, text) => { const p = el('p', 'tb-speech'); p.append(el('b', '', label(id) + ': '), voice(stage.heard(id, text))); body.append(p); };
 
     /* ---------- globos y pistas ---------- */
+    // Quien tiene una frase la dice en su globo la primera vez que te acercas, aunque no esté en ninguna historia.
+    const greeted = new Set(); let bark = null, barkAt = 0;
+    function barks() {
+      const now = Date.now(); if (bark && now > bark.until) bark = null; if (now - barkAt < 700) return bark ? [bark] : []; barkAt = now;
+      if (bark || t.dialog() || E.fighting() || me().hp <= 0) return bark ? [bark] : []; const p = E.player(), at = id => E.mapActor(id)?.mapParticipant;
+      for (const id of E.mapIds()) {
+        const a = E.mapActor(id), m = at(id); if (greeted.has(id) || !(a?.hp > 0) || m.relation === 'hostile' || m.position.floor !== p.floor || Math.hypot(m.position.x - p.x, m.position.z - p.z) > 4.6 || !E.perceives(a)) continue;
+        greeted.add(id); const text = root.FHDndNpc?.publicView?.(a)?.greeting; if (!text || stage.inCast(id)) continue;
+        const h = tongues ? tongues.hear(me(), a, text) : {text, tongue: null}; bark = {id, ...h, until: now + 4200 + h.text.length * 45}; t.record(label(id) + ': ' + (h.tongue ? '(en ' + tongues.name(h.tongue) + ')' : '«' + h.text + '»'), id + '|' + h.text, h.tongue ? tongues.draw(doc, h.text, h.tongue) : null); break;
+      }
+      return bark ? [bark] : [];
+    }
     function paint() {
-      const W = win.innerWidth, H = win.innerHeight, live = stage.bubbles();
+      const W = win.innerWidth, H = win.innerHeight, told = stage.bubbles(), live = told.concat(barks().filter(b => !told.some(x => x.id === b.id)));
       for (const [id, n] of bubbles) if (!live.some(b => b.id === id && b.text === n.dataset.text)) { n.remove(); bubbles.delete(id); }
       for (const b of live) {
         const head = E.participantMap?.readHead?.(b.id); let n = bubbles.get(b.id); if (!n) { n = el('div', 'tb-bubble' + (b.tongue ? ' is-runes' : '')); n.append(b.tongue ? voice(b) : b.text); n.dataset.text = b.text; layer.append(n); bubbles.set(b.id, n); }

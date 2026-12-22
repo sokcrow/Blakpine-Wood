@@ -49,6 +49,9 @@
   /* Lo que percibe el personaje: {text, tongue}. Con tongue, text son letras inventadas para dibujar en runas. */
   function hear(player, actor, text) { const l = link(player, actor); return l.hear || !l.language ? {text, tongue: null} : {text: veil(text, l.language), tongue: l.language}; }
 
+  // Lo que se saca con señas: las palabras de más peso, sueltas y en orden.
+  function gist(text, max = 4) { const l = String(text || '').match(/\p{L}{5,}/gu) || [], seen = new Set(), dull = /^(quien|donde|cuando|alguien|nadie|porque|tengo|puede|sobre|estás?|están|aquí|allá|entre|desde|hasta|algún|alguna|todos?|todas?)$/i, own = l.filter(w => !dull.test(w) && !seen.has(w.toLowerCase()) && seen.add(w.toLowerCase())), top = new Set(own.slice().sort((a, b) => b.length - a.length).slice(0, max)); return own.filter(w => top.has(w)).map(w => w.toLowerCase()); }
+
   /* ---------- runas ---------- */
   // Trazos propios en una celda de 10×16. Cada escritura combina un esqueleto con remates suyos.
   const P = {
@@ -87,5 +90,5 @@
   const nameFor = (language, taken = [], random = Math.random) => { const l = (NAMES[language] || ['Ari', 'Noor', 'Sael']).filter(n => !taken.includes(n)); return l[Math.min(l.length - 1, Math.floor(random() * l.length))] || 'Alguien de fuera'; };
   // Para los formularios del DM: los que tiene sentido que hable una persona.
   const CHOICES = Object.freeze(['dwarvish', 'elvish', 'orc', 'goblin', 'gnomish', 'halfling', 'giant', 'draconic', 'infernal', 'celestial', 'sylvan', 'undercommon', 'abyssal', 'primordial', 'deep-speech']);
-  return Object.freeze({ids, CHOICES, name, script, join, clean, ofSpecies, speaks, knows, link, share, veil, hear, glyph, draw, nameFor, scripts: Object.freeze(Object.keys(P))});
+  return Object.freeze({ids, CHOICES, name, script, join, clean, ofSpecies, speaks, knows, link, share, veil, gist, hear, glyph, draw, nameFor, scripts: Object.freeze(Object.keys(P))});
 });

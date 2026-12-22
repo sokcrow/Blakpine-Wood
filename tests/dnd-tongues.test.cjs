@@ -55,3 +55,4 @@ test('no poder hablar con el pueblo le cuesta la disputa a quien viene de fuera'
   const wins = foreign => { let n = 0; for (let k = 1; k <= 30; k++) { const s = S.create(CAST, {guion: g, random: rng(k)}), r = rng(k); if (foreign) for (const id in s.minds) s.minds[id].tongues = [id === 'n2' ? 'dwarvish' : 'common']; for (let i = 0; i < 90 && !s.ending; i++) { if (!S.think(s, W, {random: r})) break; S.act(s, W, {random: r}); } if (s.ending === 'sideA') n++; } return n; };
   assert.ok(wins(true) < wins(false));
 });
+test('por señas se sacan solo unas palabras sueltas', () => { const g = L.gist('Bajé de la montaña con un aviso y aquí nadie me entiende. El paso se cerró: algo grande camina allá arriba.'); assert.ok(g.length > 1 && g.length <= 4); assert.ok(g.includes('montaña')); assert.deepEqual(L.gist(''), []); });
