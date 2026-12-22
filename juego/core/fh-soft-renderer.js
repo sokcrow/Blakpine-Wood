@@ -62,7 +62,7 @@
       if (!sight || !scratchContext) return null;
       if (mask && now() - maskAt < 160) return mask;
       maskAt = now();
-      const w = 96, h = 120, extent = sight.extent();
+      const w = 192, h = 240, extent = sight.extent();
       try {
         scratch.width = w; scratch.height = h; scratchContext.drawImage(sight.canvas, 0, 0, w, h);
         mask = { w, h, x: extent[0], z: extent[1], data: scratchContext.getImageData(0, 0, w, h).data };
@@ -88,8 +88,8 @@
       const fog = readMask(), faces = [], W = canvas.width, H = canvas.height, e = viewProjection.elements;
       let ambient = .34;
       // Lo que pisa la heroína es la base: los suelos se pintan primero y de abajo arriba, sin pelear por el orden.
-      let base = Infinity;
-      scene.traverseVisible(o => { if (o.isAmbientLight || o.isHemisphereLight) ambient = Math.max(ambient, Math.min(.8, o.intensity)); if (o.userData.fhPlayerVisual) base = Math.min(base, o.matrixWorld.elements[13]); });
+      let base = Infinity, hero = null;
+      scene.traverseVisible(o => { if (o.isAmbientLight || o.isHemisphereLight) ambient = Math.max(ambient, Math.min(.8, o.intensity)); if (o.userData.fhPlayerVisual) { base = Math.min(base, o.matrixWorld.elements[13]); hero = o.matrixWorld.elements; } });
       if (base === Infinity) base = 0; base += .16;
 
       const project = p => {
@@ -112,7 +112,12 @@
           else { const m = mid(c, a); face(a, b, m, look, depth - 1); face(m, b, c, look, depth - 1); }
           return;
         }
-        if (!look.always && fog && !seen(fog, cx, cz)) return;
+        // Un muro está justo en el borde de lo visible: vale si se ve el suelo a su lado, hacia la heroína.
+        if (!look.always && fog && !seen(fog, cx, cz)) {
+          if (!hero || cy < base) return;
+          const hx = hero[12] - cx, hz = hero[14] - cz, far = Math.hypot(hx, hz) || 1, step = Math.min(.6, far);
+          if (!seen(fog, cx + hx / far * step, cz + hz / far * step)) return;
+        }
         if (!near(a) || !near(b) || !near(c)) return;
         const A = project(a), B = project(b), C = project(c);
         if (Math.max(A[0], B[0], C[0]) < 0 || Math.min(A[0], B[0], C[0]) > W ||

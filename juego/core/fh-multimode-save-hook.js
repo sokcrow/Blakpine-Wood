@@ -8,7 +8,7 @@
   'use strict';
   // Una sola versión para todos los scripts del motor D&D. Cambiarla en cada entrega
   // que toque alguno: así el teléfono nunca mezcla módulos viejos con nuevos.
-  const BUILD = '20261222-lumen9';
+  const BUILD = '20261222-lumen10';
   function patch(documentHtml, baseURL) {
     if (typeof documentHtml !== 'string') throw Error('SAVE_ENGINE_DOCUMENT_MISSING');
     let doc = documentHtml;
@@ -254,7 +254,7 @@ return restored;
       // Una pared que tapa al personaje se aparta aunque no esté pegada a él.
       once('<Math.max(2.45,CELL*1.75);const isSlab','<Math.max(9,CELL*6);const isSlab');
       // También se apartan los muros que tapan el suelo entre la cámara y la heroína: ahí puede haber alguien.
-      once('for(const [offset,height] of [[0,.42],','for(const [offset,height,ahead=0] of [[0,.1,1.5],[0,.1,3.2],[-2.4,.1,2],[2.4,.1,2],[-4.2,.1,.6],[4.2,.1,.6],[0,.42],');
+      once('for(const [offset,height] of [[0,.42],','for(const [offset,height,ahead=0] of [[0,.1,1.5],[0,.1,3.2],[-2.4,.1,2],[2.4,.1,2],[-4.2,.1,.6],[4.2,.1,.6],[0,.1,4.8],[-2.4,.1,4.2],[2.4,.1,4.2],[-4.6,.1,3.4],[4.6,.1,3.4],[0,.42],');
       once('Vector3(user.x+cameraRight.x*offset,','Vector3(user.x+cameraRight.x*offset+Math.sin(yaw)*ahead,');
       once(',user.z+cameraRight.z*offset);',',user.z+cameraRight.z*offset+Math.cos(yaw)*ahead);');
       // Al apartar un muro se va también su remate; el zócalo queda para saber que ahí hay pared.
