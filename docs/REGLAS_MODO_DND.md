@@ -566,7 +566,7 @@ Prioridad del Director: «hay que trabajar en el sistema dnd y dejarlo funcionan
 Reglas de la casa que añade la mesa:
 
 1. **Lanzar con las manos ocupadas**: al lanzar se guarda y se vuelve a sacar el arma sin gastar acción.
-2. **Sigilo**: una criatura que no te ha visto te detecta al llegar a 15 pies salvo que tu tirada supere su Percepción pasiva.
+2. **Sigilo**: para esconderte no debe verte ningún enemigo. Ya oculto, puedes recorrer hasta 15 pies a la vista antes de que te descubran, para poder sorprender.
 
 ## 28. Editor fácil (22-12-2026)
 
