@@ -142,7 +142,7 @@
   const practiceActor=()=>state.actors?.[practiceId]?.opportunityPractice?state.actors[practiceId]:null;
   const participants=participantMap?globalThis.FHDndParticipants:null;
   const motion=participants?globalThis.FHDndMovementFeats:null;
-  const mapActor=id=>participants?.participant(state,id);
+  const mapActor=id=>participants?.participant(state,id),M5=a=>globalThis.FHDndContent2014?.monsters?.[a.bestiaryId];
   const creatureFor=id=>id===practiceId?practiceActor():mapActor(id);
   const mapIds=()=>participants?.ids(state)||[];
   const creatureLabel=p=>globalThis.FHDndNpc?.label(p,globalThis.FH_DND_BESTIARY_TEXT?.names)||globalThis.FH_DND_BESTIARY_TEXT?.names?.[p.bestiaryId]||p.bestiaryId;
@@ -157,7 +157,7 @@
    const M=globalThis.FHDndSpellActions,p=player(),now=readMinute(),spectral=M?.ghostGazeActive(state,now)===true;
    // Regla principal: solo se dibuja lo que tu personaje percibe (línea de visión, luz o visión en la oscuridad, invisibilidad).
    const sees=a=>perceives(a,p);
-   const rows=mapIds().map(id=>{const a=mapActor(id),view=sees(a),npc=globalThis.FHDndNpc?.publicView(a);return {id,...a.mapParticipant,alive:a.hp>0,...(npc?{name:npc.name,...(npc.color?{color:npc.color}:{})}:{}),
+   const rows=mapIds().map(id=>{const a=mapActor(id),view=sees(a),npc=globalThis.FHDndNpc?.publicView(a);return {id,...a.mapParticipant,species:a.bestiaryId,type:M5(a)?.type,size:M5(a)?.size,alive:a.hp>0,...(npc?{name:npc.name,...(npc.color?{color:npc.color}:{})}:{}),
     spectral:spectral&&M.ghostSight(state,id,p,now)&&(!view||a.mapParticipant.cover==='full'),seen:view};}).map(r=>({...r,seen:r.seen||r.spectral}));
    const up=spectral?{x:p.x,z:p.z,floor:p.floor}:null;
    const key=JSON.stringify([rows,up]);if(key!==mapRenderKey){participantMap.render(rows,up);mapRenderKey=key;}
@@ -4198,13 +4198,13 @@
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
    if(participants&&teleportWorld&&globalThis.FHDndTable)try{
     table=globalThis.FHDndTable.create({document:doc,state,combat,bestiary,sheet,capacities,participants,arms,motion,time,practiceMap,participantMap,random,notice,save,
-     player,mapIds,mapActor,perceives,canTarget,canPlayerWeapon,playerAttack,commitCreature,commitRest,startMapEncounter,finishClockRound,creatureTurn,rollTest,requestTest,readMinute,
+     player,mapIds,mapActor,perceives,occupied,pick:(x,y)=>teleportWorld.pick?.(x,y)||null,project:p=>teleportWorld.project?.(p)||null,yaw:()=>Number(readYaw?.())||0,canTarget,canPlayerWeapon,playerAttack,commitCreature,commitRest,startMapEncounter,finishClockRound,creatureTurn,rollTest,requestTest,readMinute,
      restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
      selectTarget:id=>{selectedTargetId=id;if(hud&&[...hud.select.options].some(o=>o.value===id))hud.select.value=id;},castSpell:request=>stopEncounter.cast?.(request)===true});
    }catch(error){console.warn('[Mesa D&D]',error);}
   }
   return Object.freeze({
-   tableTick:now=>{table?.tick(now);},table:()=>table,
+   tableTick:now=>{table?.tick(now);},steer:(at,manual)=>closed?null:table?.steer(at,manual)||null,table:()=>table,
    tick(){if(!closed){if(expanded?.expire(state,{now:readMinute()})){state.revision++;try{save();}catch{}}expanded?.spatial(state,expandedEnvironment());expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();expireWoodMagic();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();
    resolveRidingState();
    updateHud();}},

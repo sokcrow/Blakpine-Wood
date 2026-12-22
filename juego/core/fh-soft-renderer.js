@@ -162,16 +162,45 @@
         }
       }
 
+      // Fichas y rótulos que siempre miran a la cámara.
+      function sprite(o) {
+        const image = o.material?.map?.image; if (!image?.width || o.material.opacity <= .02) return;
+        const m = o.matrixWorld.elements, at = [m[12], m[13], m[14]];
+        if (Math.hypot(at[0] - focus.x, at[2] - focus.z) > REACH || !near(at)) return;
+        const P = project(at), zoom = camera.projectionMatrix.elements[5] / P[2] * H / 2;
+        const w = Math.hypot(m[0], m[1], m[2]) * zoom, h = Math.hypot(m[4], m[5], m[6]) * zoom;
+        if (P[0] + w < 0 || P[0] - w > W || P[1] + h < 0 || P[1] - h > H) return;
+        faces.push({ d: P[2] - (o.material.depthTest === false ? 50 : .35), sprite: image, x: P[0] - w * o.center.x, y: P[1] - h * (1 - o.center.y), w, h, alpha: o.material.opacity });
+      }
+      // Cuadrícula y contornos: tramos cortos para respetar la visión.
+      function lines(o) {
+        const position = o.geometry?.attributes?.position, m = o.matrixWorld.elements, c = o.material?.color; if (!position || !c || o.material.opacity <= .02) return;
+        const index = o.geometry.index, n = index ? index.count : position.count, look = { r: c.r, g: c.g, b: c.b, alpha: o.material.transparent ? o.material.opacity : 1 };
+        const at = i => { const k = index ? index.getX(i) : i, x = position.getX(k), y = position.getY(k), z = position.getZ(k); return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]; };
+        for (let i = 0; i + 1 < n && i < 4000; i += 2) {
+          const a = at(i), b = at(i + 1), long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), parts = Math.max(1, Math.min(60, Math.ceil(long / 1.6))), part = k => [a[0] + (b[0] - a[0]) * k / parts, a[1] + (b[1] - a[1]) * k / parts, a[2] + (b[2] - a[2]) * k / parts];
+          for (let k = 0; k < parts; k++) {
+            const p = part(k), q = part(k + 1), cx = (p[0] + q[0]) / 2, cz = (p[2] + q[2]) / 2;
+            if (Math.hypot(cx - focus.x, cz - focus.z) > REACH || fog && o.material.depthTest !== false && !seen(fog, cx, cz) || !near(p) || !near(q)) continue;
+            const A = project(p), B = project(q); if (faces.length < LIMIT) faces.push({ d: (A[2] + B[2]) / 2 - .5, line: [A, B], look });
+          }
+        }
+      }
+
       scene.traverseVisible(o => {
         if (o.isInstancedMesh) {
           for (let i = 0; i < Math.min(o.count, 600); i++) { o.getMatrixAt(i, instance); world.multiplyMatrices(o.matrixWorld, instance); mesh(o, world); }
         } else if (o.isMesh) mesh(o, o.matrixWorld);
+        else if (o.isSprite) sprite(o);
+        else if (o.isLineSegments) lines(o);
       });
       faces.sort((a, b) => b.d - a.d);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = clear; ctx.fillRect(0, 0, W, H);
       ctx.lineWidth = 1; ctx.lineJoin = 'round';
       const byte = v => Math.max(0, Math.min(255, Math.round(v * 255)));
       for (const f of faces) {
+        if (f.sprite) { ctx.globalAlpha = f.alpha; ctx.imageSmoothingEnabled = true; try { ctx.drawImage(f.sprite, f.x, f.y, f.w, f.h); } catch { /* imagen aún no lista */ } continue; }
+        if (f.line) { ctx.globalAlpha = f.look.alpha; ctx.strokeStyle = 'rgb(' + byte(f.look.r) + ',' + byte(f.look.g) + ',' + byte(f.look.b) + ')'; ctx.beginPath(); ctx.moveTo(f.line[0][0], f.line[0][1]); ctx.lineTo(f.line[1][0], f.line[1][1]); ctx.stroke(); continue; }
         const { A, B, C, look } = f;
         if (look.picture) { textured(f); continue; }
         const color = 'rgb(' + byte(look.r * f.shade) + ',' + byte(look.g * f.shade) + ',' + byte(look.b * f.shade) + ')';

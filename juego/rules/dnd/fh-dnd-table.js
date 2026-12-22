@@ -65,6 +65,46 @@
     const autoOn = () => { try { return win.localStorage.getItem(AUTO_KEY) !== '0'; } catch { return true; } };
     const conditionsOf = a => (a?.conditions || []).map(c => CONDITIONS[c] || c);
 
+    /* ---------- caminar tocando ---------- */
+    const tokens = root.FHDndTokens; let route = null, goal = null;
+    const stop = text => { route = null; goal = null; if (text) say(text, 2200); };
+    const moveLeft = () => { if (!turns()) return Infinity; if (!mine()) return 0; try { return Math.max(0, E.motion.budget(state).left); } catch { return 0; } };
+    function plan(to) {
+      const W = root.FHDndLifeWorld, L = root.FHDndLife, p = E.player(); if (!W?.walkable || !L?.path || !p || !to || to.floor !== p.floor) return null;
+      const points = L.path(p, to, (x, z) => W.walkable(p.floor, x, z) && !E.occupied?.(p.floor, x, z), {cell: .762, maxNodes: 7000})?.slice(1); if (!points?.length) return null;
+      let feet = 0, last = p; for (const q of points) { feet += Math.hypot(q.x - last.x, q.z - last.z) / .3048; last = q; }
+      return {points, feet, floor: p.floor};
+    }
+    function walkTo(found, {done, then, short} = {}) { route = {...found, done, then, short, seenAt: Date.now(), x: null, z: null, doors: 0}; goal = null; closeDialog(); }
+    // El motor pregunta en cada cuadro hacia dónde ir; mover la palanca cancela la ruta.
+    function steer(at, manual) {
+      if (manual) { if (route || goal) stop(); return null; }
+      if (!route || closed || dialog || root.FHPlayerMenu?.isOpen?.()) return null;
+      const r = route, arrive = ok => { route = null; if (ok) act(() => r.then?.()); else if (r.short) act(r.short); return null; };
+      if (me().hp <= 0 || turns() && !mine()) return arrive(false);
+      if (r.done?.()) return arrive(true);
+      if (turns() && moveLeft() <= .05) return arrive(false);
+      while (r.points.length && Math.hypot(r.points[0].x - at.x, r.points[0].z - at.z) < (r.points.length > 1 ? .16 : .07)) r.points.shift();
+      const q = r.points[0]; if (!q) return arrive(!r.done);
+      const t = Date.now(); if (r.x === null || Math.hypot(at.x - r.x, at.z - r.z) > .06) { r.x = at.x; r.z = at.z; r.seenAt = t; }
+      else if (t - r.seenAt > 450) { r.seenAt = t; if (++r.doors > 3 || !root.FHDndLifeWorld?.openDoorNear?.(r.floor, at.x, at.z, true)) { stop('Algo te cierra el paso.'); return null; } }
+      const dx = q.x - at.x, dz = q.z - at.z, d = Math.hypot(dx, dz) || 1, k = r.points.length > 1 ? 1 : Math.min(1, Math.max(.25, d / .3));
+      return {x: dx / d * k, z: dz / d * k};
+    }
+    const near = (id, ft) => distance(id) <= ft && clear(E.player(), position(id));
+    function goNear(id, ft, then) {
+      if (near(id, ft)) return then(); const found = plan(position(id)); if (!found) throw Error('No hay camino libre hasta ' + label(id) + '.');
+      walkTo(found, {done: () => near(id, ft), then, short: () => { if (E.mapActor(id)?.hp > 0) say('Te quedas a ' + feet(distance(id)) + ' de ' + label(id) + '.', 2400); }});
+    }
+    function tapGround(x, y) {
+      const to = E.pick?.(x, y), p = E.player(); if (!to || !p || me().hp <= 0) return;
+      if (turns() && !mine()) return; if (participants.distance(p, to) > 90) return;
+      const found = plan(to); if (!found) { goal = null; return say('No hay camino libre hasta ahí.', 1800); }
+      const end = found.points.at(-1), spot = {floor: p.floor, x: end.x, z: end.z};
+      // En combate el paso cuesta movimiento: primero se muestra y se confirma.
+      if (turns()) goal = {...spot, found, far: found.feet > moveLeft() + .5}; else { walkTo(found); ping(x, y); }
+    }
+
     /* ---------- combate automático ---------- */
     function roster() {
       return E.mapIds().map(id => { const a = E.mapActor(id); return {id, hp: a.hp, relation: a.mapParticipant.relation, position: a.mapParticipant.position, awake: bestiary.canAct(a)}; });
@@ -75,6 +115,7 @@
       return engaged({actors: roster().filter(a => a.position.floor === p.floor), player: p, sees: clear, distance: participants.distance, hidden: me().hiddenFrom?.ids || []});
     }
     function startFight(group, {surprised = [], text} = {}) {
+      stop();
       const order = group.filter(id => E.mapActor(id)?.hp > 0); if (!order.length || turns()) return false;
       closeDialog(); root.FHPlayerMenu?.close?.(false);
       engagedIds = new Set(order); victoryAt = 0;
@@ -143,12 +184,16 @@
       if (!ensureFight(id) && !mine()) return;
       const w = weapons().find(x => x.id === (weaponId || me().activeAttackId)); if (!w) return;
       if (w.id !== me().activeAttackId) { me().activeAttackId = w.id; state.revision++; E.save(); }
-      if (!reaches(id, w)) throw Error(label(id) + ' está a ' + feet(distance(id)) + ' y tu ' + w.name.toLowerCase() + ' llega a ' + w.reach + '. Acércate.');
       if (!E.canPlayerWeapon()) throw Error(mine() ? 'Ya usaste tu acción.' : 'Espera tu turno.');
+      if (!reaches(id, w)) {
+        const found = plan(position(id)); if (!found) throw Error('No hay camino libre hasta ' + label(id) + '.');
+        if (moveLeft() < 1) throw Error(label(id) + ' está a ' + feet(distance(id)) + ' y ya no te queda movimiento.');
+        return walkTo(found, {done: () => reaches(id, w), then: () => attack(w.id), short: () => { if (E.mapActor(id)?.hp > 0) say('No alcanzas a ' + label(id) + ' este turno: quedas a ' + feet(distance(id)) + '. Puedes correr o esquivar en «Más».', 3600); }});
+      }
       E.selectTarget(id); E.playerAttack(id);
       if (!(E.mapActor(id)?.hp > 0)) { say(label(id) + ' cae.', 1800); picked = visible().find(v => v.relation === 'hostile')?.id || null; }
     }
-    function endTurn() { if (!mine()) throw Error('No es tu turno.'); closeDialog(); E.finishClockRound(); }
+    function endTurn() { stop(); if (!mine()) throw Error('No es tu turno.'); closeDialog(); E.finishClockRound(); }
     function dash() { E.commitCreature(E.motion.dash(state)); say('Corres: el doble de movimiento este turno.'); }
     function disengage() {
       if (!bestiary.ownActionAvailable(state, 'player')) throw Error('Ya usaste tu acción.');
@@ -202,8 +247,34 @@
     status.setAttribute('role', 'status'); journal.setAttribute('aria-live', 'polite'); big.setAttribute('aria-hidden', 'true');
     quick.append(button('tb-round', '🎲', openDice), button('tb-round tb-dm', 'DM', openDm));
     quick.children[0].setAttribute('aria-label', 'Tirar dados'); quick.children[1].setAttribute('aria-label', 'Herramientas del DM');
-    const dock = el('div', 'tb-dock'); dock.append(target, status, bar);
-    box.append(hero, order, quick, journal, dock, big); doc.body.append(box); doc.body.classList.add('fh-table-on');
+    const dock = el('div', 'tb-dock'), floats = el('div', 'tb-floats'), tags = new Map(), go = el('button', 'tb-go'); go.type = 'button'; go.hidden = true;
+    go.addEventListener('click', e => { e.stopPropagation(); act(() => { if (goal) walkTo(goal.found); }); });
+    dock.append(target, status, bar);
+    function ping(x, y) { const n = el('i', 'tb-ping'); n.style.left = x + 'px'; n.style.top = y + 'px'; floats.append(n); setTimeout(() => n.remove(), 700); }
+    // Nombre y vida sobre cada ficha; si un enemigo queda fuera de la pantalla, una flecha dice por dónde está.
+    let shown = [];
+    function paintFloats() {
+      const W = win.innerWidth, H = win.innerHeight, p = E.player(), yaw = E.yaw?.() || 0; if (!p) return;
+      for (const [id, tag] of tags) if (!shown.some(v => v.id === id)) { tag.node.remove(); tags.delete(id); }
+      for (const v of shown) {
+        let tag = tags.get(v.id); const a = E.mapActor(v.id); if (!a) continue;
+        if (!tag) {
+          const node = button('tb-tag-float', '', () => tapCreature(v.id)); tag = {node, name: el('b'), bar: el('span', 'tb-tag-hp'), fill: el('i'), arrow: el('em', '', '➤'), far: el('small')};
+          tag.bar.append(tag.fill); node.append(tag.arrow, tag.name, tag.bar, tag.far); floats.append(node); tags.set(v.id, tag);
+        }
+        const at = a.mapParticipant.position, head = E.participantMap?.readHead?.(v.id), foe = v.relation === 'hostile', inside = head && head.x > 20 && head.x < W - 20 && head.y > 20 && head.y < H - 40;
+        tag.node.className = 'tb-tag-float rel-' + v.relation + (picked === v.id ? ' picked' : '') + (turnId() === v.id ? ' now' : '') + (inside ? '' : ' out');
+        tag.name.textContent = v.label; tag.fill.style.width = Math.max(4, Math.round(a.hp / a.maxHp * 4) * 25) + '%'; tag.bar.hidden = !foe && a.hp >= a.maxHp || !inside;
+        if (inside) { tag.node.hidden = false; tag.node.style.transform = 'translate(' + Math.round(head.x) + 'px,' + Math.round(head.y) + 'px) translate(-50%,-100%)'; continue; }
+        tag.node.hidden = !foe; if (!foe) continue;
+        const dx = at.x - p.x, dz = at.z - p.z, right = dx * Math.cos(yaw) - dz * Math.sin(yaw), up = -dx * Math.sin(yaw) - dz * Math.cos(yaw), n = Math.hypot(right, up) || 1;
+        const x = Math.max(70, Math.min(W - 70, W / 2 + right / n * (W / 2 - 70))), y = Math.max(110, Math.min(H - 150, H / 2 - up / n * (H / 2 - 110)));
+        tag.arrow.style.transform = 'rotate(' + Math.atan2(-up, right) + 'rad)'; tag.far.textContent = feet(v.distance); tag.node.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-50%)';
+      }
+      const spot = goal && turns() && mine() ? E.project?.(goal) : null; go.hidden = !spot; if (!goal || !turns() || !mine()) goal = null;
+      if (spot) { go.textContent = goal.far ? 'Ir hasta donde alcance' : 'Ir aquí · ' + Math.round(goal.found.feet) + ' pies'; go.style.transform = 'translate(' + Math.round(spot.x) + 'px,' + Math.round(spot.y) + 'px) translate(-50%,-100%)'; }
+    }
+    box.append(floats, go, hero, order, quick, journal, dock, big); doc.body.append(box); doc.body.classList.add('fh-table-on');
     let bannerTimer = 0;
     function banner(text) { big.textContent = text; big.classList.remove('on'); void big.offsetWidth; big.classList.add('on'); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => big.classList.remove('on'), 1500); }
     function openSheet() { root.FHPlayerMenu?.openSection?.('status'); }
@@ -310,6 +381,7 @@
       }
       useClass(row);
     }
+    function talkTo(id) { if (turns()) throw Error('Ahora están peleando.'); goNear(id, 8, () => openTalk(id)); }
     function openTalk(id) {
       const a = E.mapActor(id), npc = root.FHDndNpc?.publicView?.(a), body = sheetOf('talk', label(id));
       body.append(el('p', 'tb-speech', npc?.greeting ? '«' + npc.greeting + '»' : relation(id) === 'hostile' ? 'Te mira con mala cara.' : 'Te mira y espera a que hables.'));
@@ -374,7 +446,8 @@
       const w = weapons(), active = w.find(x => x.active) || w[0], foe = picked && E.mapActor(picked)?.hp > 0 ? picked : null, waiting = fight && !mine();
       if (fight || v.some(x => x.relation === 'hostile') || foe) {
         const best = foe && active && !reaches(foe, active) ? w.find(x => reaches(foe, x)) || active : active;
-        rows.push(big3('main', '⚔', 'Atacar', best ? best.name + ' ' + signed(best.bonus) : '', () => attack(best?.id), waiting ? 'Espera tu turno.' : !foe ? 'Toca a un enemigo.' : fight && !E.canPlayerWeapon() ? 'Ya usaste tu acción.' : ''));
+        const away = foe && best && !reaches(foe, best);
+        rows.push(big3('main', away ? '👣' : '⚔', away ? 'Ir y atacar' : 'Atacar', best ? best.name + ' ' + signed(best.bonus) : '', () => attack(best?.id), waiting ? 'Espera tu turno.' : !foe ? 'Toca a un enemigo.' : fight && !E.canPlayerWeapon() ? 'Ya usaste tu acción.' : away && fight && moveLeft() < 1 ? label(foe) + ' está a ' + feet(distance(foe)) + ' y ya no te queda movimiento.' : ''));
       }
       if (p.spellcasting || magic?.grants(p).length) rows.push(big3('', '✨', 'Conjuros', (kit?.slots(p) || []).map(s => s.remaining).join('·') || 'trucos', openSpells, waiting ? 'Espera tu turno.' : ''));
       const use = doc.getElementById('use'), useText = use?.textContent?.trim();
@@ -391,13 +464,14 @@
       const head = el('div', 'tb-target-head'), info = el('span', 'tb-line-text'), close = button('tb-mini', '✕', () => { picked = null; }); close.setAttribute('aria-label', 'Quitar selección');
       info.append(el('strong', '', label(id)), el('small', '', woundText(a.hp, a.maxHp) + ' · ' + feet(distance(id)) + (a.conditions?.length ? ' · ' + conditionsOf(a).join(', ') : ''))); head.classList.add('rel-' + relation(id)); head.append(info, close);
       const bar2 = el('span', 'tb-bar'), fill = el('i'); fill.style.width = Math.max(4, Math.round(a.hp / a.maxHp * 4) * 25) + '%'; bar2.append(fill);
-      const row = el('div', 'tb-row'); if (relation(id) === 'hostile') for (const w of weapons().slice(0, 6)) { const b = button('tb-chip', w.name + ' · ' + w.dice, () => attack(w.id)); b.disabled = !reaches(id, w) || !!turns() && (!mine() || !E.canPlayerWeapon()); row.append(b); }
-      target.replaceChildren(head, bar2, row);
+      const row = el('div', 'tb-row'), arms = weapons(); if (relation(id) === 'hostile' && arms.length > 1) for (const w of arms.slice(0, 6)) { const b = button('tb-chip', w.name + ' · ' + w.dice, () => attack(w.id)); b.disabled = !reaches(id, w) || !!turns() && (!mine() || !E.canPlayerWeapon()); row.append(b); }
+      if (relation(id) !== 'hostile') row.append(button('tb-chip', '💬 Hablar', () => talkTo(id)), button('tb-chip', '⚔ Atacar', () => attack()));
+      target.replaceChildren(head, bar2, ...(row.children.length ? [row] : []));
     }
     function paintOrder() {
       const t = turns(); order.hidden = !t; if (!t) { order.replaceChildren(); return; }
       order.replaceChildren(el('li', 'tb-round-no', 'R' + t.round), ...t.order.filter(id => id === 'player' || E.mapActor(id)?.hp > 0).map(id => {
-        const li = el('li', 'rel-' + relation(id) + (id === turnId() ? ' now' : '')), b = button('', label(id).slice(0, 2), () => { if (id !== 'player') picked = id; }); b.title = label(id); b.setAttribute('aria-label', label(id) + (id === turnId() ? ', su turno' : '')); if (id === 'player') b.replaceChildren(icon(me().classId)); li.append(b); return li;
+        const li = el('li', 'rel-' + relation(id) + (id === turnId() ? ' now' : '')), b = button('', id === 'player' ? '' : tokens?.glyph(E.mapActor(id)?.bestiaryId, data?.monsters?.[E.mapActor(id)?.bestiaryId]?.type) || label(id).slice(0, 2), () => { if (id !== 'player') picked = id; }); b.title = label(id); b.setAttribute('aria-label', label(id) + (id === turnId() ? ', su turno' : '')); if (id === 'player') b.replaceChildren(icon(me().classId)); li.append(b); return li;
       }));
     }
     function paintHero() {
@@ -421,20 +495,21 @@
       let left = 0; try { left = turns() ? Math.floor(E.motion.budget(state).left) : 0; } catch {}
       const next = [state.revision, picked, turnId(), use, left, v.map(x => x.id + Math.round(x.distance / 5)).join()].join('|'); if (!force && next === key) return; key = next;
       const now = turnId(); if (now !== mode) { if (now === 'player' && mode !== 'player' && me().hp > 0) banner('Tu turno'); mode = now; }
-      paintHero(); paintOrder(); paintTarget(); paintStatus(); paintBar();
+      shown = v; paintHero(); paintOrder(); paintTarget(); paintStatus(); paintBar();
     }
     function tick(now = Date.now()) {
-      if (closed || now - lastTick < 220) return; lastTick = now;
+      if (closed) return; if (!box.classList.contains('tb-away')) paintFloats(); if (now - lastTick < 220) return; lastTick = now;
       try { const lines = kit?.expire(state, E.readMinute()) || []; if (lines.length) { state.revision++; E.save(); say(lines.join(' ')); } checkFight(now); } catch (error) { if (!tick.warned) { tick.warned = 1; console.warn('[Mesa D&D]', error); } }
       update();
     }
     // Tocar una criatura en el mapa la selecciona.
+    function tapCreature(id) { picked = id; goal = null; E.selectTarget(id); if (relation(id) !== 'hostile' && !turns() && distance(id) <= 10) openTalk(id); }
     let down = null; const view = doc.getElementById('view');
     const onDown = e => { down = {x: e.clientX, y: e.clientY, at: Date.now()}; };
     const onUp = e => {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 14 || Date.now() - down.at > 600) return; down = null; let best = null;
       for (const v of visible()) { const head = E.participantMap?.readHead?.(v.id); if (!head) continue; const d = Math.hypot((head.x - e.clientX) * 1.2, (head.y + 26 - e.clientY) * .8); if (d < 58 && (!best || d < best.d)) best = {id: v.id, d}; }
-      if (best) { picked = best.id; E.selectTarget(best.id); if (relation(best.id) !== 'hostile' && !turns() && distance(best.id) <= 10) openTalk(best.id); update(true); }
+      act(() => best ? tapCreature(best.id) : tapGround(e.clientX, e.clientY));
     };
     view?.addEventListener('pointerdown', onDown); view?.addEventListener('pointerup', onUp);
     function record(text) {
@@ -442,7 +517,7 @@
       const p = el('p', '', line); journal.append(p); while (journal.children.length > 4) journal.firstChild.remove(); setTimeout(() => p.classList.add('old'), 6000);
     }
     adopt(); update(true);
-    return Object.freeze({update, tick, record, startFight, endFight, attack, hide, rest, openDm, openSpells, openMore, openDice, select: id => { picked = id; update(true); }, view: () => ({picked, turn: turnId(), visible: visible(), dialog: dialogKind, log: [...log]}),
+    return Object.freeze({update, tick, steer, record, startFight, endFight, attack, hide, rest, openDm, openSpells, openMore, openDice, select: id => { picked = id; update(true); }, view: () => ({picked, turn: turnId(), visible: visible(), dialog: dialogKind, log: [...log]}),
       close() { closed = true; closeDialog(); view?.removeEventListener('pointerdown', onDown); view?.removeEventListener('pointerup', onUp); clearTimeout(bannerTimer); box.remove(); doc.body.classList.remove('fh-table-on'); }});
   }
   return Object.freeze({create, engaged, experience, woundText, NOTICE_FT, GROUP_FT});

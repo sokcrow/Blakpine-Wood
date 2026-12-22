@@ -81,3 +81,21 @@ body.fh-table-on .dnd-target-status{z-index:19}
 @media(max-height:480px){.tb-act{min-height:54px;min-width:62px;padding:4px 7px}.tb-glyph{font-size:16px}.tb-act strong{font-size:12px}.tb-dock{left:128px;gap:5px}.tb-hero{padding:4px 8px 4px 4px}.tb-hero-icon{width:36px;height:36px}.tb-hero-icon img{width:30px;height:30px}.tb-log{top:62px}}
 @media(max-width:640px){.tb-order{top:auto;bottom:auto;left:10px;transform:none;top:calc(max(8px,env(safe-area-inset-top)) + 66px);max-width:calc(100vw - 20px)}.tb-log{top:calc(max(8px,env(safe-area-inset-top)) + 124px);width:min(290px,72vw)}.tb-dock{left:10px;bottom:170px}.tb-hero{width:52vw}}
 @media(prefers-reduced-motion:reduce){.tb-banner.on{animation:none;opacity:1}.tb-bar i,.tb-log p{transition:none}}
+/* Rótulos sobre las fichas, flechas a enemigos fuera de cuadro y destino del paso. */
+.tb-floats{position:absolute;inset:0;overflow:hidden}
+.fh-table .tb-tag-float{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;max-width:150px;padding:2px 7px 3px;border:0;border-radius:7px;background:#0e0a06a8;font-size:12px;line-height:1.15;will-change:transform}
+.tb-tag-float b{max-width:136px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f3dfae}
+.tb-tag-float.rel-hostile b{color:#ffb3a8}.tb-tag-float.rel-ally b{color:#a9ecc9}
+.tb-tag-float.picked{background:#2b1a0ee8;box-shadow:0 0 0 2px var(--tb-gold)}
+.tb-tag-float.now b{text-decoration:underline;text-underline-offset:3px}
+.tb-tag-hp{display:block;width:58px;height:5px;border-radius:3px;background:#3a1512;overflow:hidden}.tb-tag-hp i{display:block;height:100%;background:var(--tb-foe)}
+.tb-tag-float em,.tb-tag-float small{display:none}
+.tb-tag-float.out{flex-direction:row;gap:6px;padding:5px 9px;border-radius:16px;background:#4a1a14e6}
+.tb-tag-float.out em{display:inline-block;font-style:normal;color:#ffb3a8;font-size:15px}.tb-tag-float.out small{display:inline;color:#f3d6cf;white-space:nowrap}.tb-tag-float.out b{max-width:84px}
+.fh-table .tb-go{position:absolute;left:0;top:0;min-height:42px;padding:4px 14px;border-radius:21px;border:2px solid #ffe2a0;background:var(--tb-gold);color:#1b1307;font-weight:800;font-size:14px;white-space:nowrap}
+.tb-go::after{content:'';position:absolute;left:50%;top:100%;margin-left:-7px;border:7px solid transparent;border-top-color:#ffe2a0;border-bottom:0}
+.tb-ping{position:absolute;width:44px;height:26px;margin:-13px 0 0 -22px;border-radius:50%;border:3px solid var(--tb-gold);animation:tb-ping .7s ease-out forwards}
+@keyframes tb-ping{0%{transform:scale(.3);opacity:1}100%{transform:scale(1.3);opacity:0}}
+body.fh-table-on .dnd-target-status{display:none}
+.tb-order button{font-size:19px;line-height:1}
+@media(prefers-reduced-motion:reduce){.tb-ping{animation-duration:.01s}}

@@ -2,8 +2,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const R='../juego/rules/dnd/',T=require(R+'fh-dnd-table.js'),A=require(R+'fh-dnd-class-actions.js'),K=require(R+'fh-dnd-creature-tactics.js');
 const Q=require(R+'fh-dnd-quick-heroes.js'),C=require(R+'fh-dnd-combat.js'),B=require(R+'fh-dnd-bestiary.js'),D=require(R+'fh-dnd-content-2014.js'),P=require(R+'fh-dnd-participants.js');
-if(!globalThis.FH_DND_BESTIARY_ACTION_TEXT)require(R+'fh-dnd-bestiary-action-strings.js');
-const texts=globalThis.FH_DND_BESTIARY_ACTION_TEXT;
+
+const texts=require(R+'fh-dnd-bestiary-action-strings.js');
 const dice=(...faces)=>{let i=0;return ()=>{const [n,s]=faces[Math.min(i++,faces.length-1)];return (n-.5)/s;};};
 const world={canOccupy:()=>true};
 const at=(x,z=0)=>({floor:0,x:x*.3048,z:z*.3048});
@@ -97,4 +97,14 @@ test('la mesa se instala en el motor con sus archivos y estilos',()=>{
  const hook=fs.readFileSync(path.join(__dirname,'../juego/core/fh-multimode-save-hook.js'),'utf8');
  for(const f of ['fh-dnd-creature-tactics.js','fh-dnd-class-actions.js','fh-dnd-table.js','fh-dnd-table.css'])assert.ok(hook.includes(f)&&fs.existsSync(path.join(__dirname,R,f)),f);
  assert.match(hook,/FHDndCombatSession\?\.tableTick/);
+});
+
+test('Las fichas muestran un símbolo propio por criatura y su tamaño', () => {
+  const T = require(R + 'fh-dnd-tokens.js');
+  assert.equal(T.glyph('goblin', 'humanoid'), '👺');
+  assert.equal(T.glyph('triceratops', 'beast'), '🦏');
+  assert.equal(T.glyph('ogre-zombie', 'undead'), '🧟');
+  assert.equal(T.glyph('bearded-devil', 'fiend'), '😈');
+  assert.equal(T.glyph('criatura-casera', 'plant'), '🌿');
+  assert.ok(T.scale('Gargantuan') > T.scale('Large') && T.scale('Large') > T.scale('Tiny'));
 });
