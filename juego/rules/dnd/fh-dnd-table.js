@@ -347,6 +347,7 @@
     function paintFloats() {
       const W = win.innerWidth, H = win.innerHeight, p = E.player(), yaw = E.yaw?.() || 0; if (!p) return;
       for (const [id, tag] of tags) if (!shown.some(v => v.id === id)) { tag.node.remove(); tags.delete(id); }
+      const from = gaze() || p, stacked = [];
       for (const v of shown) {
         let tag = tags.get(v.id); const a = E.mapActor(v.id); if (!a) continue;
         if (!tag) {
@@ -358,8 +359,10 @@
         tag.name.textContent = v.label; tag.fill.style.width = Math.max(4, Math.round(a.hp / a.maxHp * 4) * 25) + '%'; tag.bar.hidden = !foe && a.hp >= a.maxHp || !inside;
         if (inside) { tag.node.hidden = false; tag.node.style.transform = 'translate(' + Math.round(head.x) + 'px,' + Math.round(head.y) + 'px) translate(-50%,-100%)'; continue; }
         tag.node.hidden = !foe; if (!foe) continue;
-        const dx = at.x - p.x, dz = at.z - p.z, right = dx * Math.cos(yaw) - dz * Math.sin(yaw), up = -dx * Math.sin(yaw) - dz * Math.cos(yaw), n = Math.hypot(right, up) || 1;
-        const x = Math.max(80, Math.min(W - 80, W / 2 + right / n * (W / 2 - 80))), y = Math.max(W <= 640 && H > W ? target.hidden ? 170 : 290 : 110, Math.min(H - (W <= 640 && H > W ? 350 : 150), H / 2 - up / n * (H / 2 - 110)));
+        const dx = at.x - from.x, dz = at.z - from.z, right = dx * Math.cos(yaw) - dz * Math.sin(yaw), up = -dx * Math.sin(yaw) - dz * Math.cos(yaw), n = Math.hypot(right, up) || 1;
+        const x = Math.max(80, Math.min(W - 80, W / 2 + right / n * (W / 2 - 80))); let y = Math.max(W <= 640 && H > W ? target.hidden ? 170 : 290 : 110, Math.min(H - (W <= 640 && H > W ? 350 : 150), H / 2 - up / n * (H / 2 - 110)));
+        // Dos flechas en el mismo sitio se apilan en vez de taparse.
+        for (let k = 0; k < 8 && stacked.some(q => Math.abs(q.x - x) < 150 && Math.abs(q.y - y) < 32); k++) y -= 34; stacked.push({x, y});
         tag.arrow.style.transform = 'rotate(' + Math.atan2(-up, right) + 'rad)'; tag.far.textContent = feet(v.distance); tag.node.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-50%)';
       }
       const spot = goal && turns() && mine() ? E.project?.(goal) : null; go.hidden = !spot; if (!goal || !turns() || !mine()) goal = null;
@@ -805,7 +808,7 @@
       update();
     }
     // Tocar una criatura en el mapa la selecciona.
-    function tapCreature(id) { if (placing) { const q = position(id); if (q) placing.at = {floor: q.floor, x: q.x, z: q.z}; picked = id; update(true); return; } picked = id; goal = null; E.selectTarget(id); if (relation(id) !== 'hostile' && !turns() && distance(id) <= 10) openTalk(id); }
+    function tapCreature(id) { if (placing) { const q = position(id); if (q) placing.at = {floor: q.floor, x: q.x, z: q.z}; picked = id; update(true); return; } picked = id; goal = null; E.selectTarget(id); if (distance(id) > 25) glance = {at: position(id), until: Date.now() + 1600}; if (relation(id) !== 'hostile' && !turns() && distance(id) <= 10) openTalk(id); }
     let down = null; const view = doc.getElementById('view');
     const onDown = e => { down = {x: e.clientX, y: e.clientY, at: Date.now()}; };
     const onUp = e => {
