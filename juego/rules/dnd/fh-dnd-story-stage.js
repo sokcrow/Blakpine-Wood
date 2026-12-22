@@ -80,10 +80,14 @@
       let next = JSON.parse(JSON.stringify(env.state)); const keep = next.actors[villain]; delete next.actors[villain];
       const spot = c => { for (let r = 2; r <= 7; r++) for (let k = 0; k < 10; k++) { const a = (k + r * .37) / 10 * Math.PI * 2, p = {floor: c.floor, x: c.x + Math.cos(a) * r * .9, z: c.z + Math.sin(a) * r * .9}; if (env.canStand(p) && !Object.values(next.actors).some(b => b.hp > 0 && b.mapParticipant && far(b.mapParticipant.position, p) < .95) && far(p, env.player()) > 1.6) return p; } return null; };
       const stand = victim && far(here, center) > 9 ? spot(center) || here : here;
-      try { next = env.place(next, {id: villain, species, relation: 'hostile', position: stand}); } catch (e) { console.warn('[Historia]', e); next.actors[villain] = keep; next.actors[villain].mapParticipant.relation = 'hostile'; }
+      // Si hay gente pegada, da un paso atrás hasta donde quepa.
+      let risen = false; for (const p of [stand, spot(here), spot(center)]) if (!risen && p) try { next = env.place(next, {id: villain, species, relation: 'hostile', position: p}); risen = true; } catch { /* ocupado: prueba el siguiente */ }
+      if (!risen) { next.actors[villain] = keep; next.actors[villain].mapParticipant.relation = 'hostile'; }
       next.story.showdown = victim ? 'ambush' : 'plaza'; chased = env.now(); next.actors[villain].npc = keep.npc; next.actors[villain].storyVillain = true;
       dead.forEach((sp, i) => { const p = spot(center); if (!p) return; const id = 'historia-' + (s.beat || 1) + '-' + (i + 1); if (Object.hasOwn(next.actors, id)) return; try { next = env.place(next, {id, species: sp, relation: 'hostile', position: p}); } catch { /* sin sitio libre */ } });
       for (const id of [victim, s.leader]) if (id && id !== villain && next.actors[id]?.hp > 0) next.actors[id].mapParticipant.relation = 'ally';
+      // El miedo le da aguante: así hay tiempo de llegar a salvarle.
+      if (victim && next.actors[victim]?.hp > 0) next.actors[victim].temporaryHp = Math.max(next.actors[victim].temporaryHp || 0, 8 + 4 * (env.state.player?.level || 1));
       next.revision++; env.commit(next); listener({type: 'danger', text: victim ? '¡' + (s.minds[victim]?.name || 'Alguien') + ' pide auxilio!' : '¡' + (s.minds[villain]?.name || '') + ' levanta a sus muertos!', at: center});
     }
     function epilogue(ending) {
@@ -119,9 +123,12 @@
     // Caídas, huidas y auxilios sin atender.
     function watch(now) {
       const s = S(); if (s.ending) return;
+      // Mientras pelean nadie da la historia por terminada: el jugador todavía puede cambiarla.
+      if (env.turns()) { chased = now; return; }
+      if (s.showdown && env.actor(s.witness) && !(env.actor(s.witness).hp > 0)) s.lost = true;
       for (const id of [s.villain, s.witness, s.leader]) { const m = s.minds[id], a = env.actor(id); if (m.gone || a?.hp > 0) continue; const ran = id === s.villain && !a && s.unmasked; const out = ran ? Story.finish(s, 'fled') : Story.fallen(s, id); perform(out, now); if (s.ending) return; }
       // Nadie llegó a tiempo, o el personaje cayó: el mundo no espera.
-      if (!s.showdown || env.turns()) { if (s.showdown) chased = now; return; } chased = chased || now;
+      if (!s.showdown) return; chased = chased || now;
       if (now - chased > 75000) { chased = 0; const w = env.actor(s.witness); if (s.showdown === 'ambush' && w?.hp > 0) { const n = JSON.parse(JSON.stringify(env.state)); n.actors[s.witness].hp = 0; n.revision++; env.commit(n); } else perform(Story.finish(s, 'fled'), now); }
     }
     // Para el paseo de la vida diaria: a dónde va cada quien por la historia. null = sigue su rutina.

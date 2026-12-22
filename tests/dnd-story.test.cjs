@@ -37,3 +37,7 @@ test('las frases salen completas y sin contracciones rotas', () => {
 test('la aventura «El testigo» trae gente, pistas y sitio en la pantalla de jugar', () => {
   const m = Hub.buildMap({kind: 'witness', seed: 'a', level: 2}, {FHAdventureMaps: A}); assert.equal(m.dndPopulation.length, 7); assert.equal(m.dndStory.spots.length, 4); assert.deepEqual(m, A.witness({seed: 'a', level: 2})); assert.ok(Hub.MAPS.some(x => x.id === 'witness')); const ids = m.floors[0].items.map(i => i.id); assert.equal(new Set(ids).size, ids.length);
 });
+test('si el testigo cae pero el culpable también, el final lo cuenta sin contradecirse', () => {
+  const a = make(3, 'evil'); a.lost = true; const won = S.fallen(a, a.villain); assert.equal(a.ending, 'vindicated'); assert.match(won.notes[0], /no vivió/);
+  const b = make(4, 'evil'); b.showdown = 'ambush'; const gone = S.fallen(b, b.witness); assert.equal(b.ending, 'silenced'); assert.match(gone.notes[0], /pero tarde/); assert.doesNotMatch(gone.notes[0], /sigue sonriendo| de el | a el /);
+});

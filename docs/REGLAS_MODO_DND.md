@@ -620,3 +620,11 @@ Prioridad del Director: varios NPC que piensen por su cuenta, con rumores, testi
 
 - Arrastrar gira la cámara de forma libre, con el dedo o el ratón. La rueda y el pellizco acercan.
 - Atajos en PC: Enter o 1–9 para los botones, Tab cambia de enemigo, F ataca, C conjuros, X termina el turno, R dados, B diario, M panel del DM, ? muestra la lista.
+
+### 33.1 Asalto, finales y mapa 3D
+
+- Mientras hay combate la historia no se da por terminada: el final se decide al acabar la pelea. Si el testigo cae pero el culpable también, el pueblo le recuerda; si solo cae el testigo, el culpable vuelve al bosque.
+- En el asalto, el testigo recibe PG temporales (8 + 4 por nivel del personaje) para que haya tiempo de llegar.
+- Si el asalto no puede nacer (mapa cargando, gente apretada) se reintenta cada 4 s y la pestaña «Historia» del DM dice por qué.
+- Mientras el jugador habla con alguien, esa persona se queda quieta. Con un vecino elegido, la acción principal es «Hablar»; atacar queda en su tarjeta y pide confirmación.
+- El motor usa Three.js r128: no existe `removeFromParent`. Un fallo al dibujar nunca deshace el estado de la partida.

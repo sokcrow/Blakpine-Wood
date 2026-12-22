@@ -152,7 +152,7 @@
   }
   function finish(s, out, ending, extra = {}) {
     if (s.ending) return; s.ending = ending; s.phase = 'end'; s.endedAt = s.minute; s.unmasked = s.unmasked || ending !== 'pact' && ending !== 'silenced';
-    const text = (ending === 'silenced' && s.truth !== 'evil' && !mind(s, s.witness).gone ? '{w} hizo su bolsa y se fue del pueblo sin que nadie le creyera. Lo que ocurre en {p} sigue ocurriendo.' : ENDINGS[ending]).replace(/\{(\w)\}/g, (_, k) => context(s, s.witness, s.leader)[k]).replace(/\ba el\b/g, 'al').replace(/\bde el\b/g, 'del'); jot(s, text, 'final'); out.notes.push(text); out.effects.push({type: 'ending', ending, title: TITLES[ending], text, xp: ending === 'silenced' ? 40 : 150, ...extra});
+    const text = (ending === 'silenced' && s.truth !== 'evil' && !mind(s, s.witness).gone ? '{w} hizo su bolsa y se fue del pueblo sin que nadie le creyera. Lo que ocurre en {p} sigue ocurriendo.' : s.lost && ending === 'vindicated' ? '{v} cayó y todos vieron la verdad. {w} no vivió para oír las disculpas; ahora la plaza lleva su nombre.' : s.showdown && ending === 'silenced' ? 'Todos lo vieron, pero tarde. {v} se llevó a {w} y volvió a {p}. Nadie habla de otra cosa… en voz baja.' : ENDINGS[ending]).replace(/\{(\w)\}/g, (_, k) => context(s, s.witness, s.leader)[k]).replace(/\ba el\b/g, 'al').replace(/\bde el\b/g, 'del'); jot(s, text, 'final'); out.notes.push(text); out.effects.push({type: 'ending', ending, title: TITLES[ending], text, xp: ending === 'silenced' ? 40 : 150, ...extra});
   }
   const TITLES = {vindicated: 'El testigo tenía razón', redeemed: 'Los muertos trabajan para los vivos', pact: 'Un favor en la oscuridad', silenced: 'El bosque guarda silencio', guardian: 'Quien los hacía dormir', fled: 'Una casa vacía'};
   const ENDINGS = {
@@ -199,7 +199,7 @@
       } else { line(s, out, who, 'small', random, C()); back('smallBack'); }
     } else if (action === 'assembly') return assembly(s, out, random);
     else if (action === 'verdict') { line(s, out, who, 'verdict', random, C()); s.judge = false; finish(s, out, 'fled'); }
-    else if (action === 'silence') { line(s, out, to, 'scream', random, context(s, to, who)); s.unmasked = true; out.effects.push({type: 'ambush', villain: who, victim: to}); jot(s, 'Gritan cerca de ' + s.place + ': alguien fue por ' + o.name + '.', 'urgente'); out.notes.push('¡Un grito! Es ' + o.name + '.'); }
+    else if (action === 'silence') { line(s, out, to, 'scream', random, context(s, to, who)); s.unmasked = true; out.effects.push({type: 'ambush', villain: who, victim: to}); jot(s, 'Se oyen gritos: alguien fue por ' + o.name + '.', 'urgente'); out.notes.push('¡Un grito! Es ' + o.name + '.'); }
     else if (action === 'leave') { if (s.truth === 'guardian') { line(s, out, who, 'warn', random, C()); o.fear = 99; } else line(s, out, who, 'deny', random, C({b: o.name})); s.phase = 'quiet'; jot(s, 'Todos dejaron de escuchar a ' + o.name + '. Si nadie hace algo, se irá del pueblo.', 'urgente'); s.quietAt = s.beat; }
     else if (action === 'after') { line(s, out, who, 'after:' + s.ending, random, C()); back(random() < .5 ? 'ok' : 'smallBack'); }
     else { line(s, out, who, 'small', random, C()); back('smallBack'); }
