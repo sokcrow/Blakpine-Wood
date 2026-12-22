@@ -24,6 +24,8 @@
     light: {text: 'Das luz a 40 pies durante 1 hora', min: 60, self: true},
     'dancing-lights': {text: 'Luces que alumbran a 40 pies', min: 1, self: true},
     daylight: {text: 'Luz brillante a 60 pies durante 1 hora', min: 60, self: true},
+    'comprehend-languages': {text: 'Entiendes cualquier idioma durante 1 hora', min: 60, self: true},
+    tongues: {text: 'Entiendes y te entienden en cualquier idioma durante 1 hora', min: 60},
     'divine-favor': {text: 'Tus armas hacen +1d4 radiante', min: 1, self: true},
     'hunters-mark': {text: '+1d6 cada vez que le pegues con un arma', min: 60, foe: true},
     hex: {text: '+1d6 necrótico cada vez que le pegues', min: 60, foe: true},

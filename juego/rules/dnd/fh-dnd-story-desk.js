@@ -42,7 +42,7 @@
       for (const k of ['witness', 'villain', 'leader']) if (!names[draft[k]]) draft[k] = null;
       const changed = () => {
         write(DRAFT, draft); const g = Script.normalize(draft); for (const [f, row] of rows) row.hidden = !!f.when && !f.when(g) || f.key === 'reaction' && g.nature === 'guardian' || f.key === 'foes' && g.nature === 'guardian' && g.kind === 'secret';
-        const who = k => names[draft[k]] || undefined; sample.replaceChildren(el('h3', '', who('witness') && who('villain') && who('leader') ? 'Así sonará' : 'Así sonará (con nombres de ejemplo)'), ...Script.preview(draft, {witness: who('witness'), villain: who('villain'), leader: who('leader'), hero: t.me().name?.split(' ')[0]}).map(l => { const p = el('p', 'tb-speech'); if (l.who) p.append(el('b', '', l.who + ': '), doc.createTextNode('«' + l.text + '»')); else p.textContent = l.text; return p; }));
+        const who = k => names[draft[k]] || undefined; sample.replaceChildren(el('h3', '', who('witness') && who('villain') && who('leader') ? 'Así sonará' : 'Así sonará (con nombres de ejemplo)'), ...Script.preview(draft, {witness: who('witness'), villain: who('villain'), leader: who('leader'), hero: t.me().name?.split(' ')[0]}).map((l, i) => { const p = el('p', 'tb-speech'); if (l.who) p.append(el('b', '', l.who + ': '), doc.createTextNode('«' + l.text + '»')); else p.textContent = l.text; if (l.who && i === 0 && Script.TONGUED(g)) p.append(el('small', 'tb-runes-line', 'Quien no hable ' + root.FHDndTongues.name(g.tongue) + ' verá' + (root.FHDndTongues.knows(t.me()).includes(g.tongue) ? ' (tu personaje sí lo habla)' : '') + ': '), root.FHDndTongues.draw(doc, root.FHDndTongues.veil(l.text, g.tongue), g.tongue)); return p; }));
       };
       for (const f of Script.fields(draft.kind)) {
         const row = el('div', 'tb-field'), id = 'guion-' + f.key, label = el('label', '', f.label); label.htmlFor = id; if (f.type !== 'list') row.append(label);
@@ -51,7 +51,7 @@
         } else if (f.type === 'list') {
           const d = el('details', 'tb-whispers'); d.open = !!draft[f.key]?.length; d.append(el('summary', '', f.label)); for (let i = 0; i < f.max; i++) { const input = el('input'); input.type = 'text'; input.maxLength = 180; input.placeholder = i ? 'Otra pista' : f.sample; input.value = draft[f.key]?.[i] || ''; input.setAttribute('aria-label', 'Pista ' + (i + 1)); input.addEventListener('input', () => { const l = [...(draft[f.key] || [])]; l[i] = input.value; draft[f.key] = Array.from(l, x => x || ''); changed(); }); d.append(input); } row.append(d);
         } else {
-          const s = el('select'); s.id = id; const options = f.type === 'person' ? [['', 'Que elija el Director'], ...people.map(p => [p.id, p.name])] : f.choices; for (const [v, text] of options) { const o = el('option', '', text); o.value = v; s.append(o); } s.value = draft[f.key] || options[0][0]; s.addEventListener('change', () => { draft[f.key] = s.value || null; changed(); }); row.append(s);
+          const s = el('select'); s.id = id; const options = f.type === 'person' ? [['', 'Que elija el Director'], ...people.map(p => [p.id, p.name])] : f.choices; for (const [v, text] of options) { const o = el('option', '', text); o.value = v; s.append(o); } s.value = draft[f.key] || options[0][0]; s.addEventListener('change', () => { draft[f.key] = s.value || null; changed(); }); row.append(s); if (f.note) row.append(el('small', '', f.note));
         }
         rows.set(f, row); box.append(row);
       }

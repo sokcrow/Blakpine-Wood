@@ -6,7 +6,7 @@
  *   secret   alguien oculta algo y alguien lo vio
  *   dispute  dos personas quieren cosas opuestas y el pueblo toma partido
  *   threat   algo se acerca: hay quien avisa y hay quien no lo cree */
-(function (root, factory) { const node = typeof module === 'object' && module.exports, api = factory(node ? require('./fh-dnd-story-text.js') : root.FHDndStoryText); if (node) module.exports = api; root.FHDndStoryScript = api; })(typeof globalThis !== 'undefined' ? globalThis : this, function (words) {
+(function (root, factory) { const node = typeof module === 'object' && module.exports, api = factory(node ? require('./fh-dnd-story-text.js') : root.FHDndStoryText, node ? require('./fh-dnd-tongues.js') : root.FHDndTongues); if (node) module.exports = api; root.FHDndStoryScript = api; })(typeof globalThis !== 'undefined' ? globalThis : this, function (words, Tongues) {
   'use strict';
   const VERSION = 1, LIMIT = 6;
   const KINDS = {
@@ -54,11 +54,14 @@
       F('villain', 'person', '¿Quién dice que no pasa nada?'), F('leader', 'person', '¿Quién decide en el pueblo?')
     ]
   };
+  // Idioma de quien vio algo (o de la primera parte). Sin módulo de idiomas, la casilla no aparece.
+  const TONGUE = Tongues ? [F('tongue', 'choice', '¿Habla un idioma que nadie entiende?', '', '', {choices: [['none', 'No, habla como todos'], ...Tongues.CHOICES.map(id => [id, 'Solo habla ' + Tongues.name(id)])], note: 'Si no eliges a nadie, llega alguien de fuera.'})] : [];
+  const TONGUED = g => g?.tongue && g.tongue !== 'none' ? g.tongue : null;
   const COMMON = [
     F('spot', 'choice', '¿Dónde quedan las pistas?', '', '', {choices: [['around', 'A las afueras'], ['here', 'Cerca de mi personaje']]}), F('starts', 'choice', '¿Cuándo empieza?', '', '', {choices: [['now', 'Ahora'], ['night', 'Al anochecer'], ['after', 'Cuando termine otra']]}),
     F('clues', 'list', 'Pistas (si las dejas vacías, las pone el Director)', '', 'Hay harina en las botas de Bruno', {optional: true, max: 4})
   ];
-  const fields = kind => (FIELDS[kind] || []).concat(COMMON);
+  const fields = kind => { const l = FIELDS[kind] || [], i = l.findIndex(f => f.key === 'witness'); return l.slice(0, i + 1).concat(l.length ? TONGUE : [], l.slice(i + 1), COMMON); };
 
   /* ---------- limpiar lo que escribe el DM ---------- */
   const squash = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f{}«»]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
@@ -165,6 +168,8 @@
     {kind: 'dispute', title: 'La campana rota', issue: 'la campana rota', wantA: 'fundirla para hacer arados', wantB: 'arreglarla aunque cueste una fortuna', right: 'b', place: 'el campanario', violent: 'no', foes: 'cult'},
     {kind: 'threat', title: 'Aullidos en la linde', foes: 'wolves', seen: 'huellas del tamaño de un plato', place: 'la linde del bosque'},
     {kind: 'threat', title: 'Humo en la loma', foes: 'goblins', seen: 'tres hogueras apagarse a la vez', place: 'la loma'},
+    {kind: 'threat', title: 'Palabras de lejos', tongue: 'primordial', foes: 'fiends', seen: 'el agua volverse negra', place: 'el manantial'},
+    {kind: 'dispute', title: 'El martillo ajeno', tongue: 'dwarvish', issue: 'el martillo de la forja', wantA: 'llevárselo a su familia', wantB: 'quedárselo porque lo pagó', right: 'both', place: 'la forja', violent: 'no', foes: 'bandits'},
     {kind: 'threat', title: 'Hilos en el puente', foes: 'spiders', seen: 'un caballo entero envuelto en seda', place: 'el puente viejo'}
   ];
   const idea = (random = Math.random, not = []) => { const free = IDEAS.filter(i => !not.includes(i.title)), list = free.length ? free : IDEAS; return normalize(list[Math.min(list.length - 1, Math.floor(random() * list.length))]); };
@@ -178,5 +183,5 @@
       : g.kind === 'dispute' ? [{who: ctx.w, text: say(pack.tell[1])}, {who: ctx.v, text: say(pack.deny[0])}, {who: ctx.l, text: say(pack.assembly[0])}] : [{who: ctx.w, text: say(pack.tell[0])}, {who: ctx.v, text: say(pack.deny[0])}, {who: ctx.l, text: say(pack.assembly[0])}];
   }
   for (const [id, pack] of Object.entries(PACKS)) words.PACKS[id] = pack; words.DETAILS.secret = words.DETAILS.threat = DETAIL;
-  return Object.freeze({VERSION, LIMIT, KINDS, GROUPS, FIELDS, fields, normalize, problems, slots, topic, mine, clues, ending, muster, raiders, IDEAS, idea, preview, PACKS, ENDINGS});
+  return Object.freeze({VERSION, LIMIT, KINDS, GROUPS, FIELDS, fields, normalize, problems, slots, topic, mine, clues, ending, muster, raiders, TONGUED, IDEAS, idea, preview, PACKS, ENDINGS});
 });

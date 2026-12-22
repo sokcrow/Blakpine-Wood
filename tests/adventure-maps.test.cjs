@@ -37,7 +37,7 @@ test('taberna y emboscada: criaturas válidas y dentro del mapa',()=>{
   for(const p of m.dndPopulation){assert.ok(known.has(p.bestiaryId));assert.ok(p.pos.x>1&&p.pos.x<m.units.columns-1&&p.pos.y>1&&p.pos.y<m.units.rows-1);}
   assert.ok(m.floors[0].items.some(i=>i.type==='spawn'));
  }
- assert.equal(G.tavern({seed:'x'}).dndPopulation.filter(p=>p.npc?.greeting).length,5);
+ assert.equal(G.tavern({seed:'x'}).dndPopulation.filter(p=>p.npc?.greeting).length,6);
 });
 
 test('la emboscada trae un jefe más fuerte que su escolta y respeta el presupuesto', () => {

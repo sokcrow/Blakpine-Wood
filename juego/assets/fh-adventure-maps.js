@@ -215,8 +215,9 @@
     creature('guard', 'neutral', dx + 1.6, Y + H - 1.3, {npc: {name: 'Guardia Tomás', color: '#4a7fb0', greeting: 'Sin armas desenvainadas, ¿de acuerdo?'}});
     creature('commoner', 'neutral', X + 1.2, Y + 7, {npc: {name: 'Viejo Hilario', color: '#8a8f6a', greeting: 'Yo vi las luces en el bosque. Nadie me cree.'}, life: {role: 'villager', story: 'witness'}});
     creature('thug', 'neutral', X + 12.6, Y + 7, {npc: {name: 'Rulfo', color: '#a05a4a', greeting: '¿Qué miras?', dmNote: 'Busca pelea. Cámbialo a hostil si lo provocan.'}});
+    creature('commoner', 'neutral', X + 9, Y + 1.7, {npc: {name: 'Hrolda del Norte', color: '#6fa8b8', languages: ['giant'], greeting: 'Bajé de la montaña con un aviso y aquí nadie me entiende. El paso se cerró: algo grande camina allá arriba.', dmNote: 'Solo habla gigante. Quien no lo hable verá runas; sirven las señas, Comprender idiomas o Don de lenguas.'}});
     return finish(b, {kind: 'taberna', seed, title: name, size: {w: S, h: S}, floorName: name, spawn: {x: dx + 0.5, y: Y + H + 3}, environment: forest(seed, 0.6), minutes: 19 * 60, options: {}, story: {id: 'testigo', place: 'el bosque', hub: {x: X + 7, y: Y + 6.6}, spots: [{x: 5.5, y: 6}, {x: 30.5, y: 7}, {x: 31, y: 25}, {x: 5, y: 27}]},
-      roof: {enabled: true, shape: 'gable', ridgeAxis: 'auto', riseFt: 6, coverColor: '#7A5A34', chimneyFt: 3}, notes: name + ' · 5 personajes con frase; el noble trae una misión.'});
+      roof: {enabled: true, shape: 'gable', ridgeAxis: 'auto', riseFt: 6, coverColor: '#7A5A34', chimneyFt: 3}, notes: name + ' · 6 personajes con frase, una en un idioma de lejos; el noble trae una misión.'});
   }
 
   /* —— Emboscada —— camino en el bosque con una carreta y enemigos a los lados. */

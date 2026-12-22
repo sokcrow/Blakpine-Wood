@@ -4,10 +4,10 @@
   'use strict';
   function mount(t) {
     const {root, doc, win, E, stage, el, button, pic, sheetOf, closeDialog, say, banner, label, goNear, chips, gainXp, me, roll, layer} = t; if (!stage) return null;
-    const bubbles = new Map(), marks = new Map(), desk = root.FHDndStoryDesk?.mount({root, doc, win, stage, el, button, say, me}) || null; let unread = 0;
+    const bubbles = new Map(), marks = new Map(), desk = root.FHDndStoryDesk?.mount({root, doc, win, stage, el, button, say, me}) || null; tongues = root.FHDndTongues; let unread = 0;
     stage.whileDialog(() => !!t.dialog());
     stage.listen(e => {
-      if (e.type === 'line') t.record(label(e.id) + ': «' + e.text + '»', e.id + '|' + e.text);
+      if (e.type === 'line') t.record(label(e.id) + ': ' + (e.tongue ? '(en ' + tongues.name(e.tongue) + ')' : '«' + e.text + '»'), e.id + '|' + e.text, e.tongue ? tongues.draw(doc, e.text, e.tongue) : null);
       else if (e.type === 'note') { say(e.text, 4200); unread++; }
       else if (e.type === 'xp') gainXp(e.amount * Math.max(1, me().level), e.why + ':');
       else if (e.type === 'gold') { const inv = me().inventory; if (inv?.coins) { inv.coins.gp = (inv.coins.gp || 0) + e.amount; say('Recibes ' + e.amount + ' po.', 2600); } }
@@ -18,14 +18,16 @@
         const show = () => { if (t.closed()) return; if (t.dialog() || doc.querySelector('.dnd-roll-overlay')) { win.setTimeout(show, 900); return; } showEnding(e); }; win.setTimeout(show, 2600);
       }
     });
-    const speech = (body, id, text) => { const p = el('p', 'tb-speech'); p.append(el('b', '', label(id) + ': '), doc.createTextNode('«' + text + '»')); body.append(p); };
+    // Lo que no se entiende se dibuja en runas; el texto de verdad nunca llega a la pantalla.
+    const voice = h => h.tongue ? tongues.draw(doc, h.text, h.tongue) : doc.createTextNode('«' + h.text + '»');
+    const speech = (body, id, text) => { const p = el('p', 'tb-speech'); p.append(el('b', '', label(id) + ': '), voice(stage.heard(id, text))); body.append(p); };
 
     /* ---------- globos y pistas ---------- */
     function paint() {
       const W = win.innerWidth, H = win.innerHeight, live = stage.bubbles();
       for (const [id, n] of bubbles) if (!live.some(b => b.id === id && b.text === n.dataset.text)) { n.remove(); bubbles.delete(id); }
       for (const b of live) {
-        const head = E.participantMap?.readHead?.(b.id); let n = bubbles.get(b.id); if (!n) { n = el('div', 'tb-bubble', b.text); n.dataset.text = b.text; layer.append(n); bubbles.set(b.id, n); }
+        const head = E.participantMap?.readHead?.(b.id); let n = bubbles.get(b.id); if (!n) { n = el('div', 'tb-bubble' + (b.tongue ? ' is-runes' : '')); n.append(b.tongue ? voice(b) : b.text); n.dataset.text = b.text; layer.append(n); bubbles.set(b.id, n); }
         const inside = head && head.x > -40 && head.x < W + 40 && head.y > 0 && head.y < H; n.hidden = !inside || !!t.dialog(); if (!inside) continue;
         // Lo que ya se lee en un globo no se repite en el registro; en vertical, el globo no se mete bajo los botones.
         for (const p of doc.querySelectorAll('.tb-log p:not(.spoken)')) if (p.dataset.spoken === b.id + '|' + b.text) p.classList.add('spoken');
@@ -49,20 +51,21 @@
     function subjects(body, id, sid) { const list = stage.topics(id); if (list.length > 1) body.append(chips(list.map(x => ({id: x.sid, label: x.label})), sid, r => talk(id, r.id))); }
     function talk(id, sid = null) {
       if (!stage.inCast(id)) return false; sid = sid || stage.topics(id)[0]?.sid; if (!sid) return false; const body = sheetOf('talk', label(id)), npc = root.FHDndNpc?.publicView?.(E.mapActor(id)), mood = stage.greeting(id, sid); subjects(body, id, sid);
-      body.append(el('p', 'tb-speech', mood ? '«' + mood + '»' : npc?.greeting ? '«' + npc.greeting + '»' : 'Te mira y espera a que hables.')); verbs(body, id, sid); return true;
+      const said = mood || npc?.greeting, p = el('p', 'tb-speech', said ? '' : 'Te mira y espera a que hables.'); if (said) p.append(voice(stage.heard(id, said))); body.append(p); t.social?.note(body, id); verbs(body, id, sid); return true;
     }
     function verbs(body, id, sid) {
       const grid = el('div', 'tb-grid tb-verbs'); for (const o of stage.options(id, sid)) { const b = button('tb-item with-pic', '', () => run(id, o, sid)); b.append(o.skill ? pic(o.skill, '💬') : el('span', 'tb-glyph', {rumors: '👂', guide: '📍', assembly: '📣', mediate: '🤝'}[o.verb] || '💬'), el('strong', '', o.title), el('small', '', (o.skill ? (root.FH_DND_TEXT?.skillName?.(o.skill) || o.skill) + ' · ' : '') + o.help)); grid.append(b); }
-      body.append(grid, el('p', 'tb-note', 'Lo que digas aquí corre de boca en boca.'));
+      body.append(grid); t.social?.offer(body, id, (kind, success) => answer(id, stage.magic(id, kind, success, sid), sid), () => talk(id, sid)); body.append(el('p', 'tb-note', 'Lo que digas aquí corre de boca en boca.'));
     }
     function run(id, o, sid) {
       if (o.pick) { const body = sheetOf('talk', '¿A quién acusas?'); const g = el('div', 'tb-grid'); for (const s of o.pick) g.append(button('tb-item', s.name, () => run(id, {...o, pick: null, target: s.id}, sid))); body.append(g); return; }
       if (o.verb === 'pact' && stage.story(sid).asked.courted && !stage.story(sid).unmasked && !win.confirm('¿Aceptar? Le das la espalda a quien dio la voz de alarma.')) return;
       const done = r => answer(id, stage.choose(id, o.verb, {success: r.success, natural: r.natural, margin: r.margin, target: o.target}, sid), sid);
+      if (o.skill && stage.compelled(id, sid) && !['redeem', 'read'].includes(o.verb)) return done({success: true, natural: null, margin: 5});
       if (!o.skill) return done({success: true, natural: null, margin: 0}); closeDialog(); const dc = stage.difficulty(id, o.verb, sid); roll(o.skill, dc, r => done({success: r.success, natural: r.roll ?? null, margin: (r.total ?? (r.success ? dc : dc - 1)) - dc}));
     }
     function answer(id, out, sid) {
-      if (!out) return; const body = sheetOf('talk', label(id)); subjects(body, id, sid); for (const l of out.lines) { speech(body, l.id, l.text); t.record(label(l.id) + ': «' + l.text + '»'); } for (const n of out.notes) body.append(el('p', 'tb-note', n)); if (!out.lines.length && !out.notes.length) body.append(el('p', 'tb-speech', 'Asiente en silencio.'));
+      if (!out) return; const body = sheetOf('talk', label(id)); subjects(body, id, sid); for (const l of out.lines) { speech(body, l.id, l.text); const h = stage.heard(l.id, l.text); t.record(label(l.id) + ': ' + (h.tongue ? '(en ' + tongues.name(h.tongue) + ')' : '«' + h.text + '»')); } for (const n of out.notes) body.append(el('p', 'tb-note', n)); if (!out.lines.length && !out.notes.length) body.append(el('p', 'tb-speech', 'Asiente en silencio.'));
       if (out.effects.some(e => ['attack', 'ending'].includes(e.type))) { body.append(button('tb-main', 'Seguir', closeDialog)); if (out.effects.some(e => e.type === 'attack')) win.setTimeout(closeDialog, 1800); return; } if (E.mapActor(id)?.hp > 0) verbs(body, id, sid);
     }
 
@@ -73,7 +76,7 @@
         body.append(el('h3', '', views.length > 1 ? v.topic + (v.ending ? ' · ' + v.ending.title : '') : v.ending ? v.ending.title : v.topic));
         const facts = v.journal.filter(j => j.tag !== 'pista').map(j => [j.text, 'is-' + j.tag]); if (facts.length) body.append(listOf(facts)); if (v.clues.length) body.append(el('p', 'tb-note', v.clues.length === 1 ? '1 pista' : v.clues.length + ' pistas'), listOf(v.clues.map(c => [c])));
       }
-      const over = stage.overheard(); if (over.length) body.append(el('h3', '', 'Lo que oíste al pasar'), listOf(over.slice(0, 8).map(o => [o.who + ': «' + o.text + '»'])));
+      const over = stage.overheard(); if (over.length) body.append(el('h3', '', 'Lo que oíste al pasar'), (() => { const ul = el('ul', 'tb-notes'); for (const o of over.slice(0, 8)) { const li = el('li', '', o.who + ': '); li.append(voice(o)); if (o.tongue) li.append(el('small', 'tb-tongue', ' ' + tongues.name(o.tongue))); ul.append(li); } return ul; })());
       if (!views.length) body.append(el('p', 'tb-note', 'Acércate a la gente y escucha. Alguien trae prisa por contar algo.')); else if (views.some(v => !v.ending)) body.append(el('p', 'tb-note', 'Puedes tomar partido, investigar, mediar… o hacer un trato.'));
     }
     function showEnding(e) { banner(e.title); const body = sheetOf('ending', e.title); body.append(el('p', 'tb-speech', e.text)); if (e.xp) body.append(el('p', 'tb-note', 'Ganas ' + e.xp * Math.max(1, me().level) + ' PX.')); body.append(button('tb-main', 'Seguir jugando', () => { closeDialog(); if (e.xp) gainXp(e.xp * Math.max(1, me().level), 'Final:'); })); }

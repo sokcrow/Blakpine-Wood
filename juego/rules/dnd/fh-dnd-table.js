@@ -364,7 +364,7 @@
       if (spot) { go.textContent = goal.far ? 'Ir hasta donde alcance' : 'Ir aquí · ' + Math.round(goal.found.feet) + ' pies'; go.style.transform = 'translate(' + Math.round(spot.x) + 'px,' + Math.round(spot.y) + 'px) translate(-50%,-100%)'; }
     }
     const rollFor = (skill, dc, then) => { if (E.requestTest('skill', skill, dc, {knownDifficulty: false, onResult: r => { if (r) win.setTimeout(() => { if (!closed) act(() => then(r)); }, 900); }}) === null) throw Error('Ahora no se pueden tirar dados.'); };
-    const tale = root.FHDndStoryUi?.mount({root, doc, win, E, stage: E.story, el, button: (cls, text, run) => button(cls, text, run), pic, sheetOf, closeDialog, say, banner: text => banner(text), label, goNear, chips: (...a) => chips(...a), gainXp, me, roll: rollFor, layer: floats, dialog: () => dialog, closed: () => closed, record: (text, spoken) => record(text, spoken),
+    const tale = root.FHDndStoryUi?.mount({root, doc, win, E, stage: E.story, el, button: (cls, text, run) => button(cls, text, run), pic, sheetOf, closeDialog, say, banner: text => banner(text), label, goNear, chips: (...a) => chips(...a), gainXp, me, roll: rollFor, layer: floats, dialog: () => dialog, closed: () => closed, record: (text, spoken, extra) => record(text, spoken, extra), social: {note: (...a) => tongueNote(...a), offer: (...a) => offerMagic(...a)},
       goTo(p, ft, then) { const at = E.player(), far = () => participants.distance(E.player(), p); if (!at || far() <= ft) return then(); const found = plan(p); if (!found) throw Error('No hay camino hasta ahí.'); walkTo(found, {done: () => far() <= ft, then}); }}) || null;
     box.append(floats, go, hero, order, quick, journal, dock, big); doc.body.append(box); doc.body.classList.add('fh-table-on');
     let bannerTimer = 0;
@@ -521,16 +521,53 @@
       if (dialogKind === 'talk' || doc.querySelector?.('.dnd-roll-overlay')) talkAt = now; if (talking && now - talkAt < 2500) return talking; talking = null;
       const id = route?.id || (now - pickedAt < 9000 ? picked : null); return id && E.mapActor(id) && relation(id) !== 'hostile' && distance(id) <= 60 ? id : null;
     }
+    /* ---------- idiomas y conjuros en la charla ---------- */
+    const Tongues = root.FHDndTongues, linkTo = id => Tongues?.link(me(), E.mapActor(id)) || {hear: true, speak: true}, charmed = id => !!E.mapActor(id)?.conditions?.includes('charmed'), swayed = new Set();
+    function tongueNote(body, id) {
+      const l = linkTo(id), list = Tongues?.speaks(E.mapActor(id)) || []; if (l.mute || !list.length) return; const names = Tongues.join(list.map(Tongues.name));
+      if (l.via) body.append(el('p', 'tb-note', 'Habla ' + names + (l.speak ? '. Don de lenguas: se entienden.' : '. Comprender idiomas: lo entiendes, pero no puedes contestarle.')));
+      else if (!l.hear) body.append(el('p', 'tb-note', 'Habla ' + names + ' y no lo entiendes. Prueba con señas, con Comprender idiomas o Don de lenguas, o busca a alguien que traduzca.')); else if (l.language !== 'common') body.append(el('p', 'tb-note', 'Hablan en ' + Tongues.name(l.language) + '.'));
+    }
+    // [cuándo se ofrece, qué hace, salvación, a quién apunta]
+    const SOCIAL = {
+      'comprehend-languages': {when: l => !l.hear && !l.mute, help: 'Entender lo que dice, 1 hora', self: true}, tongues: {when: l => !l.speak && !l.mute, help: 'Entenderse los dos, 1 hora', self: true},
+      'charm-person': {when: (l, a, id) => a.creatureType === 'humanoid' && !charmed(id), help: 'Te tratará como a una amistad, 1 hora'}, suggestion: {when: l => l.speak, help: 'Hará lo próximo razonable que pidas', save: 'wis'}, 'calm-emotions': {when: () => true, help: 'Quitarle el miedo o el enojo'},
+      'zone-of-truth': {when: l => l.hear, help: 'Aquí nadie podrá mentir', save: 'cha'}, 'detect-thoughts': {when: l => !l.mute, help: 'Leer lo que piensa', save: 'wis', self: true}
+    };
+    function offerMagic(body, id, done, again) {
+      if (turns()) return; const l = linkTo(id), a = E.mapActor(id), rows = spells().filter(s => SOCIAL[s.id] && SOCIAL[s.id].when(l, a, id)); if (!rows.length) return; const grid = el('div', 'tb-grid');
+      for (const s of rows) { const b = button('tb-item with-pic' + (s.why ? ' off' : ''), '', () => { if (s.why) throw Error(s.why); castSocial(id, s, done, again); }); b.append(el('span', 'tb-glyph', '✨'), el('strong', '', s.name), el('small', '', s.why || SOCIAL[s.id].help + (s.level ? ' · gasta nivel ' + (s.open[0]?.level ?? s.level) : ''))); grid.append(b); }
+      body.append(el('h3', '', 'Con magia'), grid);
+    }
+    function castSocial(id, s, done, again) {
+      const rule = SOCIAL[s.id], ids = rule.self ? ['player'] : [id], level = s.open[0]?.level ?? s.level, sum = magic.spellSummary(me(), s.grant, Math.max(s.level, level || 0)) || {};
+      if (!E.castSpell({origin: s.grant.origin, id: s.id, targets: ids, level, concentration: sum.concentration ?? data.spells[s.id]?.concentration, stowed: true, agreed: true})) return;
+      if (buffs?.supports(s.id)) { afterCast(s.id, ids, level); return again(); }
+      const took = s.id === 'charm-person' ? charmed(id) : !rule.save || !combat.savingThrow(E.mapActor(id), rule.save, me().spellcasting?.dc || 10, {random: E.random, magical: true}).success; done(s.id, took);
+    }
     function openTalk(id) {
       talking = id; talkAt = Date.now();
       if (tale?.talk(id)) return;
-      const a = E.mapActor(id), npc = root.FHDndNpc?.publicView?.(a), body = sheetOf('talk', label(id));
-      body.append(el('p', 'tb-speech', npc?.greeting ? '«' + npc.greeting + '»' : relation(id) === 'hostile' ? 'Te mira con mala cara.' : 'Te mira y espera a que hables.'));
-      const grid = el('div', 'tb-grid');
-      for (const [skill, title, help] of [['persuasion', 'Persuadir', 'Pedir algo de buena manera'], ['deception', 'Engañar', 'Contar una mentira'], ['intimidation', 'Intimidar', 'Amenazar'], ['insight', 'Leer intenciones', '¿Dice la verdad?'], ['performance', 'Actuar', 'Contar una historia o cantar']]) {
-        const b = button('tb-item', '', () => { closeDialog(); E.requestTest('skill', skill, 12, {knownDifficulty: false}); }); b.classList.add('with-pic'); b.append(pic(skill, '💬'), el('strong', '', title), el('small', '', help)); grid.append(b);
+      const a = E.mapActor(id), npc = root.FHDndNpc?.publicView?.(a), l = linkTo(id), body = sheetOf('talk', label(id)), first = el('p', 'tb-speech');
+      if (npc?.greeting) { const h = Tongues?.hear(me(), a, npc.greeting) || {text: npc.greeting}; first.append(h.tongue ? Tongues.draw(doc, h.text, h.tongue) : '«' + h.text + '»'); } else first.textContent = relation(id) === 'hostile' ? 'Te mira con mala cara.' : 'Te mira y espera a que hables.';
+      body.append(first); tongueNote(body, id); const grid = el('div', 'tb-grid'), dc = 12 - (charmed(id) ? 5 : 0);
+      const verbs = l.speak || !Tongues ? [['persuasion', 'Persuadir', 'Pedir algo de buena manera'], ['deception', 'Engañar', 'Contar una mentira'], ['intimidation', 'Intimidar', 'Amenazar'], ['insight', 'Leer intenciones', '¿Dice la verdad?'], ['performance', 'Actuar', 'Contar una historia o cantar']] : [['performance', 'Hablar con señas', 'Entender lo básico sin palabras'], ['insight', 'Leer intenciones', 'Su cara también dice cosas'], ['intimidation', 'Intimidar', 'Un gesto basta']];
+      for (const [skill, title, help] of verbs) {
+        const b = button('tb-item', '', () => { closeDialog(); if (swayed.delete(id) && skill !== 'insight') { say(label(id) + ' hace lo que le pides sin discutir.', 3600); return; } E.requestTest('skill', skill, dc, {knownDifficulty: false}); }); b.classList.add('with-pic'); b.append(pic(skill, '💬'), el('strong', '', title), el('small', '', help)); grid.append(b);
       }
       body.append(grid);
+      offerMagic(body, id, (kind, took) => {
+        const who = label(id); if (kind === 'suggestion' && took) swayed.add(id);
+        say({'charm-person': took ? who + ' te trata como a una vieja amistad durante 1 hora.' : who + ' parpadea y sigue igual.', suggestion: took ? who + ' te escucha con la mirada perdida. Pídele algo razonable.' : who + ' resiste, y se da cuenta.', 'calm-emotions': who + ' respira hondo y se calma.', 'zone-of-truth': took ? who + ' no puede mentirte durante 10 minutos.' : 'Sabes que ' + who + ' resistió: aún puede mentir.', 'detect-thoughts': took ? 'Entras en la mente de ' + who + ': el DM te cuenta qué piensa.' : 'Solo captas lo que ' + who + ' piensa por encima, y se da cuenta.'}[kind], 5200); openTalk(id);
+      }, () => openTalk(id));
+    }
+    // El DM decide qué habla cada quien, también a media partida.
+    function tongueDesk() {
+      if (!Tongues) return null; const people = E.mapIds().filter(id => E.mapActor(id)?.hp > 0 && (Tongues.speaks(E.mapActor(id)).length || E.mapActor(id).creatureType === 'humanoid')); if (!people.length) return null;
+      const box = el('div', 'tb-field'), pickOne = el('select'), holder = el('div'); pickOne.setAttribute('aria-label', 'Persona'); for (const id of people) { const o = el('option', '', label(id)); o.value = id; pickOne.append(o); } if (people.includes(picked)) pickOne.value = picked;
+      const paint = () => { const id = pickOne.value, list = Tongues.speaks(E.mapActor(id)); holder.replaceChildren(chips(['common', ...Tongues.CHOICES].map(k => ({id: k, label: Tongues.name(k)})), list, r => {
+        const next = list.includes(r.id) ? list.filter(k => k !== r.id) : [...list, r.id]; if (!next.length) throw Error('Tiene que hablar al menos un idioma.'); const n = JSON.parse(JSON.stringify(state)), a = n.actors[id]; a.npc = {version: 1, name: label(id), sourceItem: id, ...(a.npc || {}), languages: next}; n.revision++; E.commitCreature(n); paint();
+      })); }; pickOne.addEventListener('change', paint); paint(); box.append(el('h3', '', 'Idiomas de cada quien'), pickOne, holder, el('small', '', 'Si tu personaje no lo habla, verá runas.')); return box;
     }
 
     /* ---------- DM ---------- */
@@ -544,7 +581,7 @@
       const body = sheetOf('dm', 'DM'); dialog.classList.add('tb-dm-shade');
       body.append(chips(['Escena', ...(tale ? ['Historia'] : []), 'Criaturas', 'Mundo', 'Reglas'].map(id => ({id, label: id})), tab, r => openDm(r.id)));
       if (tab === 'Historia' && tale) { tale.dm(body, () => openDm('Historia')); return; }
-      if (tab !== 'Escena') { const holder = el('div', 'fh-dnd-status tb-adopted'); if (tab === 'Criaturas') holder.append(spawner()); for (const n of drawer[tab] || []) holder.append(n); body.append(holder); return; }
+      if (tab !== 'Escena') { const holder = el('div', 'fh-dnd-status tb-adopted'); if (tab === 'Criaturas') { holder.append(spawner()); const tongue = tongueDesk(); if (tongue) holder.append(tongue); } for (const n of drawer[tab] || []) holder.append(n); body.append(holder); return; }
       const auto = el('label', 'tb-switch'), check = el('input'); check.type = 'checkbox'; check.checked = autoOn(); check.addEventListener('change', () => { try { win.localStorage.setItem(AUTO_KEY, check.checked ? '1' : '0'); } catch {} });
       auto.append(check, el('span', '', 'Combate automático: empieza cuando un enemigo te ve'));
       const ai = el('label', 'tb-switch'), aiCheck = el('input'); aiCheck.type = 'checkbox'; aiCheck.checked = E.aiEnabled(); aiCheck.addEventListener('change', () => E.setAiEnabled(aiCheck.checked)); ai.append(aiCheck, el('span', '', 'Turnos automáticos: las criaturas juegan por su cuenta'));
@@ -691,9 +728,9 @@
     let pressing = 0; const hold = () => { pressing = Date.now(); }, free = () => { win.setTimeout(() => { pressing = 0; }, 80); };
     box.addEventListener('pointerdown', hold); doc.addEventListener('pointerup', free, true); doc.addEventListener('pointercancel', free, true);
     view?.addEventListener('pointerdown', onDown); view?.addEventListener('pointerup', onUp);
-    function record(text, spoken = '') {
+    function record(text, spoken = '', extra = null) {
       const line = String(text || '').trim(); if (!line || log.at(-1) === line || /: efecto registrado \(/.test(line)) return; log.push(line); if (log.length > 40) log.shift();
-      const p = el('p', '', line); p.dataset.spoken = spoken; journal.append(p); while (journal.children.length > 4) journal.firstChild.remove(); setTimeout(() => p.classList.add('old'), 6000);
+      const p = el('p', '', line); p.dataset.spoken = spoken; if (extra) p.append(' ', extra); journal.append(p); while (journal.children.length > 4) journal.firstChild.remove(); setTimeout(() => p.classList.add('old'), 6000);
     }
     adopt(); update(true);
     return Object.freeze({update, tick, steer, record, tale, gainXp, raise, startFight, endFight, attack, hide, rest, openDm, openSpells, openMore, openDice, select: id => { picked = id; update(true); }, view: () => ({picked, turn: turnId(), visible: visible(), dialog: dialogKind, log: [...log]}),

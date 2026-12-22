@@ -27,6 +27,8 @@
     warn: ['Por favor, {w}. No vuelvas a {p}. No sabes lo que hay debajo.', 'Si te digo que te alejes de {p}, es por ti. Créeme eso, al menos.'],
     defy: ['No me asustas. Y ahora sé que fuiste tú, {v}.', '¿Por qué te importa tanto lo que vi, {v}?'], cower: ['Está bien. No vi nada.', 'Ya… ya entendí.'],
     court: ['Un gusto, {h}. La gente aquí se aburre y ve fantasmas. No les hagas caso.', '{h}, se nota que eres de fiar. Si alguien te habla de muertos, ven conmigo primero.', 'Alguien con tus talentos podría ganar mucho siendo discreto, {h}.'],
+    lost: ['No entiendo ni una palabra.', '¿Alguien sabe qué dice?', 'Lo siento, no hablo tu idioma.'],
+    plea: ['¡Por favor, {h}! Alguien tiene que escucharme. Es importante.', '¿Tú sí me entiendes, {h}? Llevo todo el día hablando y nadie me hace caso.', 'Espera, {h}, no te vayas. Tengo que contarte algo.'],
     greet: ['¿Vienes de lejos, {h}? Aquí de noche se cierra con tranca.', 'Cara nueva. Bienvenida la compañía, {h}.', '{h}, si oyes cosas del bosque, no hagas mucho caso. O sí. No sé.', '¿Buscas posada, {h}? La sopa es mala, pero caliente.', 'Oye, {h}, ¿tú crees en los muertos que andan?'],
     nod: ['Eso pensaba yo.', 'Ya decía yo que era raro.', 'Tienes razón. Pobre {w}.'], frown: ['Hmm. ¿Y tú qué hacías por {p} {t}?', 'Hablas demasiado para no saber nada, {v}.', 'Eso no fue lo que me preguntaste, {v}…'],
     // Chismes
@@ -39,7 +41,7 @@
     smallBack: ['Siempre dices lo mismo.', 'Ya se arreglará.', 'Será.', 'Y lo que falta.'],
     // Sobre lo que hizo el jugador
     deedAttack: ['Cuidado con {h}. Le pegó a {o} sin aviso.', '{h} golpeó a {o}. Yo lo vi.'], deedKill: ['{h} mató a {o}. A {o}. ¿Quién sigue?', 'No le des la espalda a {h}. {o} lo hizo y ya no está.'],
-    deedHero: ['{h} peleó por nosotros. Eso no se olvida.', 'Si no es por {h}, hoy enterraríamos a alguien.'], deedWrong: ['{h} acusó a {o} sin pruebas. Qué vergüenza.'], deedPact: ['{h} y {v} andan muy amigos, ¿no crees?'],
+    deedHero: ['{h} peleó por nosotros. Eso no se olvida.', 'Si no es por {h}, hoy enterraríamos a alguien.'], deedWrong: ['{h} acusó a {o} sin pruebas. Qué vergüenza.'], deedMagic: ['{h} le hizo un hechizo a {o}. Yo guardaría distancia.', 'Dicen que {h} se mete en la cabeza de la gente.'], deedPact: ['{h} y {v} andan muy amigos, ¿no crees?'],
     // Desenlaces
     assembly: ['¡A la plaza! ¡Todos! Hoy se aclara esto.', 'Basta de murmullos. {s}, da la cara.'], assemblySafe: ['No hay pruebas suficientes. Vuelvan a sus casas.', '¿Ven? Humo. Solo humo.'],
     exposedEvil: ['Ya me cansé de sonreírles. ¡Levántense, mis callados!', '¿Querían muertos? Les faltaba verlos de cerca.'],

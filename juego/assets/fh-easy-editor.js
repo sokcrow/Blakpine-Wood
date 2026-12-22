@@ -304,9 +304,11 @@
   function personSheet(row) {
     const field = (text, input) => { const l = el('label', 'le-field'); l.append(el('span', '', text), input); return l; }, name = el('input'), says = el('textarea'), note = el('textarea');
     name.maxLength = 40; name.value = row.npc?.name || ''; name.placeholder = 'Marta la tabernera'; says.maxLength = 280; says.rows = 2; says.value = row.npc?.greeting || ''; says.placeholder = '¿Qué te sirvo?'; note.maxLength = 1000; note.rows = 2; note.value = row.npc?.dmNote || ''; note.placeholder = 'Sabe dónde está el medallón.';
-    sheet('Personaje', field('Nombre', name), field('Qué dice al hablarle', says), field('Secreto (sólo para quien dirige)', note), btn('le-main', 'Guardar', () => {
-      const n = {...(row.npc || {}), name: name.value.trim(), greeting: says.value.trim(), dmNote: note.value.trim()}; for (const k of Object.keys(n)) if (!n[k]) delete n[k];
-      if (!n.name && (n.greeting || n.dmNote)) n.name = names()[row.bestiaryId] || 'Desconocido'; if (n.name) row.npc = n; else delete row.npc; closeSheet(); commit();
+    const T = root.FHDndTongues, base = T ? T.ofSpecies(row.bestiaryId, monster(row.bestiaryId)?.type) : [], talks = el('div', 'le-chips'); let langs = T ? T.clean(row.npc?.languages) : [];
+    const paintTalks = () => { const now = langs.length ? langs : base; talks.replaceChildren(...['common', ...(T?.CHOICES || [])].map(id => { const b = btn('le-chip', T.name(id), () => { langs = now.includes(id) ? now.filter(k => k !== id) : [...now, id]; paintTalks(); }); b.setAttribute('aria-pressed', String(now.includes(id))); return b; })); }; if (T) paintTalks();
+    sheet('Personaje', field('Nombre', name), field('Qué dice al hablarle', says), ...(T ? [el('span', 'le-caption', 'Idiomas que habla'), talks] : []), field('Secreto (sólo para quien dirige)', note), btn('le-main', 'Guardar', () => {
+      const n = {...(row.npc || {}), name: name.value.trim(), greeting: says.value.trim(), dmNote: note.value.trim()}; if (langs.length && langs.join() !== base.join()) n.languages = langs; else delete n.languages; for (const k of Object.keys(n)) if (!n[k]) delete n[k];
+      if (!n.name && (n.greeting || n.dmNote || n.languages)) n.name = names()[row.bestiaryId] || 'Desconocido'; if (n.name) row.npc = n; else delete row.npc; closeSheet(); commit();
     }));
   }
 

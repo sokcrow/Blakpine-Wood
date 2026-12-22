@@ -52,6 +52,8 @@
 .tb-log{position:absolute;left:max(10px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 66px);width:min(270px,40vw);display:flex;flex-direction:column;gap:4px}
 .tb-log p{margin:0;padding:4px 9px;border-radius:7px;background:#0e0a06cc;font-size:12.5px;transition:opacity 1.2s}
 .tb-log .old{opacity:0}.tb-log .spoken{display:none}
+/* Runas: lo que el personaje no entiende */
+.tb-runes{font-style:normal;line-height:1.55}.tb-runes svg{vertical-align:-.2em;overflow:visible}.tb-bubble.is-runes{font-size:17px;background:#f3e6c4;color:#4a3112}.tb-tongue,.tb-runes-line{opacity:.75;font-style:normal}.tb-runes-line{display:block;margin-top:4px}
 .tb-banner{position:absolute;left:0;right:0;top:34%;text-align:center;font:700 clamp(30px,7vw,54px)/1 Georgia,serif;color:#ffe6ad;text-shadow:0 3px 14px #000,0 0 3px #000;opacity:0}
 .tb-banner.on{animation:tb-banner 1.5s ease-out}
 @keyframes tb-banner{0%{opacity:0;transform:scale(1.25)}15%,70%{opacity:1;transform:none}100%{opacity:0}}

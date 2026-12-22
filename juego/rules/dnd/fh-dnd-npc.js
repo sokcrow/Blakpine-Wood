@@ -33,6 +33,7 @@
     if (/^#[0-9a-f]{6}$/i.test(String(raw.color || ''))) out.color = String(raw.color).toLowerCase();
     const greeting = note(raw.greeting, 280); if (greeting) out.greeting = greeting;
     const dmNote = note(raw.dmNote, 1000); if (dmNote) out.dmNote = dmNote;
+    const languages = [...new Set((Array.isArray(raw.languages) ? raw.languages : []).filter(id => /^[a-z-]{2,20}$/.test(String(id))))].slice(0, 8); if (languages.length) out.languages = languages;
     if (ROLES.includes(raw.role) && raw.role) out.role = raw.role;
     return out;
   }
@@ -78,7 +79,7 @@
         const after = deps.place(next, {id: spot.id, species: spot.npc.bestiaryId, relation: spot.npc.relation, position: at});
         const actor = after.actors[spot.id];
         actor.npc = {version: 1, name: spot.npc.name, sourceItem: spot.itemId};
-        for (const k of ['color', 'greeting', 'dmNote']) if (spot.npc[k]) actor.npc[k] = spot.npc[k];
+        for (const k of ['color', 'greeting', 'dmNote', 'languages']) if (spot.npc[k]) actor.npc[k] = spot.npc[k];
         if (spot.npc.role) actor.life = {...(actor.life || {}), role: spot.npc.role, tag: tagOf(spot.npc.name)};
         next = after; placed++;
       } catch (_) { skipped++; }

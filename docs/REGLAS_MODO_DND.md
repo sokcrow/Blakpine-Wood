@@ -646,3 +646,14 @@ Prioridad del Director: varios NPC que piensen por su cuenta, con rumores, testi
 - `fh-dnd-spell-help.js` (`FHDndSpellHelp`) da un resumen propio en español de cada conjuro del SRD: `brief(id)` para la lista y `full(id)` para su ficha. Solo explica; no resuelve nada.
 - La lista muestra primero lo que la mesa automatiza (daño, cura, mejoras) y, si no hay nada de eso, el resumen. Las distancias salen en pies.
 - Al añadir un conjuro nuevo hay que añadir su resumen: `tests/dnd-spell-help.test.cjs` lo exige.
+
+## 36. Idiomas, runas y conjuros en la charla
+
+- `fh-dnd-tongues.js` (`FHDndTongues`): cada criatura habla los idiomas de su especie, o los de `actor.npc.languages` si el DM los pone. El personaje entiende los de `player.languages`. Quien no los tiene habla común.
+- Si no entiende, el globo, la ficha de charla, la crónica y «lo que oíste al pasar» salen en runas. Las siete escrituras son dibujos propios del proyecto; no se usa ninguna fuente ni alfabeto de otro juego.
+- Antes de dibujar, `veil` cambia cada palabra por letras inventadas. El texto real no llega a la pantalla, ni siquiera cifrado; al ganar el idioma, lo que diga después sí se lee.
+- *Comprender idiomas* deja entender pero no contestar. *Don de lenguas* sirve para las dos cosas. También se puede hablar con señas (Interpretación) o traducir a los demás lo que uno entendió.
+- «Con magia» aparece en la charla si el personaje tiene Hechizar persona, Sugestión, Calmar emociones, Zona de la verdad, Detectar pensamientos o los dos de idiomas. Gastan su espacio y cambian la historia. Hechizar persona dura 1 hora y después esa persona sabe que fue magia.
+- Entre vecinos sin idioma común nadie convence a nadie: hace falta un intérprete. En un guion, «¿Habla un idioma que nadie entiende?» trae a alguien de fuera o cambia el idioma de la persona elegida.
+- El DM cambia idiomas en DM → Criaturas → «Idiomas de cada quien» y en el editor, en la hoja «Personaje». La Taberna trae a Hrolda, que solo habla gigante.
+- Falta: con un solo personaje local, las runas dependen de ese personaje. En línea, cada jugador tendrá que recibir su propia versión del texto desde el servidor.

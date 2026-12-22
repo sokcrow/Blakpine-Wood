@@ -48,6 +48,10 @@
       minds, proof: 0, clues: [], spots: [], deeds: [], hints: [], journal: [], log: [], used: [], plan: null, known: false, unmasked: false, boost: {}, lastActor: null, asked: {}, support: 0, xp: []};
   }
   const mind = (s, id) => s.minds[id], name = (s, id) => id === 'player' ? s.hero || 'el forastero' : mind(s, id)?.name || 'alguien';
+  // Idiomas: minds[id].tongues lo pone el mapa; sin dato, todos se entienden. s.deaf: a quién no entiende el
+  // jugador; s.mute: a quién no puede contestar; s.bridged: a quién ya le tradujo lo del testigo.
+  const shares = (s, a, b) => { const x = mind(s, a)?.tongues, y = mind(s, b)?.tongues; return !x || !y || x.some(l => y.includes(l)); };
+  const grasp = (s, id) => !(s.deaf || []).includes(id), answers = (s, id) => !(s.mute || []).includes(id);
   const others = s => Object.keys(s.minds).filter(id => id !== s.witness && id !== s.villain && !mind(s, id).gone);
   const kindOf = s => s.kind || 'secret', secret = s => kindOf(s) === 'secret';
   // Quién llega a las manos y quién solo discute.
@@ -106,7 +110,7 @@
   /* ---------- pensar: metas y GOAP ---------- */
   function wants(s, id, world) {
     const m = mind(s, id), at = k => k === 'player' ? world.player : world.npcs.find(n => n.id === k), me = at(id), far = k => Math.min(6, dist(me, at(k)) / 6) || 0, nudge = (a, k) => s.boost[id]?.list?.includes(a + ':' + (k || '')) ? .45 : 1;
-    const list = [], add = (action, targetId, cost, pre, effects, extra) => { if (Number.isFinite(cost)) list.push({id: action + ':' + (targetId || ''), pre, effects, cost: Math.max(.2, cost) * nudge(action, targetId) * (s.lastActor?.[id] === action + ':' + (targetId || '') ? 2.2 : 1) + (m.did?.[action + ':' + (targetId || '')] || 0) * .7, step: {action, targetId, ...extra}}); };
+    const list = [], add = (action, targetId, cost, pre, effects, extra) => { if (targetId && targetId !== 'player' && !shares(s, id, targetId)) cost += 4; if (Number.isFinite(cost)) list.push({id: action + ':' + (targetId || ''), pre, effects, cost: Math.max(.2, cost) * nudge(action, targetId) * (s.lastActor?.[id] === action + ':' + (targetId || '') ? 2.2 : 1) + (m.did?.[action + ':' + (targetId || '')] || 0) * .7, step: {action, targetId, ...extra}}); };
     const crowd = others(s).filter(k => k !== id && at(k)), playerNear = world.player && dist(me, world.player) < 14 && !world.player.busy;
     if (id === s.witness) {
       for (const k of crowd) if (mind(s, k).belief < 60) { add('tell', k, 2 / chance(s, id, 'persuasion', k, -Math.min(3, Math.max(0, -mind(s, k).belief / 25))) + far(k), {calm: true, proof: false}, {heardOut: true}); add('tell', k, 1.5 / chance(s, id, 'persuasion', k, 2 * Math.max(1, s.proof)) + far(k), {calm: true, proof: true}, {heardOut: true}); }
@@ -130,6 +134,8 @@
 
   function think(s, world, {random = Math.random} = {}) {
     if (!s || s.plan) return s?.plan || null; if (s.showdown && !s.ending) return null; s.minute = world.minute ?? s.minute; s.hero = world.hero || s.hero;
+    // Si no se entendieron, vuelve a intentarlo más tarde.
+    if (s.asked.player && !s.known && !grasp(s, s.witness)) { s.asked.lostAt ??= s.beat; if (s.beat - s.asked.lostAt > 7) { delete s.asked.player; delete s.asked.lostAt; } }
     const here = Object.keys(s.minds).filter(id => alive(s, id) && world.npcs.some(n => n.id === id && !n.asleep)); if (here.length < 2) return null; s.beat++;
     for (const m of Object.values(s.minds)) if (m.fear > 0) m.fear--;
     if (!s.ending) whisper(s, world, random); else s.boost = {};
@@ -184,6 +190,8 @@
   function act(s, world, {random = Math.random} = {}) {
     const p = s.plan, out = start(); if (!p) return out; s.plan = null; const {who, targetId: to, action} = p, m = mind(s, who), o = mind(s, to), C = extra => context(s, who, to, extra); if (!m || to && to !== 'player' && !o) return out;
     m.said++; out.action = action; out.who = who; out.targetId = to; const back = (kind, extra) => line(s, out, to, kind, random, {...context(s, to, who, extra)});
+    // Sin un idioma en común, las palabras no llegan: se encoge de hombros y no cambia de opinión.
+    if (o && !shares(s, who, to) && ['tell', 'deny', 'discredit', 'threaten', 'warn', 'gossip', 'ask'].includes(action)) { line(s, out, who, action === 'tell' ? 'tell' : 'small', random, C()); back('lost'); m.fails = (m.fails || 0) + 1; s.apart = true; log(s, m.name + ' y ' + o.name + ' no hablan ningún idioma en común.'); return out; }
     if (action === 'tell') {
       const names = (m.suspect[s.villain] || 0) >= 40, bonus = (s.guion?.right === 'a' ? 2 : 0) + Math.min(4, s.proof * 2) + (s.support > 0 ? 2 : 0); if (names || s.proof || m.said < 3) line(s, out, who, names ? 'tellName' : s.proof ? 'tellProof' : 'tell', random, C()); else line(s, out, who, random() < .25 ? 'tellShy' : 'tell', random, C());
       const r = contest(s, out, who, 'persuasion', to, 'insight', random, {bonus, malus: clamp(-o.belief / 20, 0, 4)}); if (s.support > 0) s.support--;
@@ -191,7 +199,7 @@
     } else if (action === 'seek') {
       const total = d20(random) + m.stats.perception, spot = s.spots.find(x => x.id === p.spot), good = total >= 12 && !(kindOf(s) === 'dispute' && s.guion.right === 'b'); line(s, out, who, 'seek', random, C()); out.rolls.push({actor: who, skill: 'perception', total, vs: 12, success: good}); log(s, m.name + ' busca pruebas: ' + total + ' contra CD 12' + (good ? ', encuentra algo.' : ', nada.'));
       if (good) { s.proof = Math.min(3, s.proof + 1); line(s, out, who, 'found', random, C()); if (spot) out.effects.push({type: 'reveal', spot: spot.id}); } else line(s, out, who, 'notFound', random, C());
-    } else if (action === 'askHelp') { line(s, out, who, 'askHelp', random, C()); s.asked.player = true; s.known = true; jot(s, claim(s, 'ask'), 'rumor'); out.effects.push({type: 'approach', id: who}); }
+    } else if (action === 'askHelp') { line(s, out, who, 'askHelp', random, C()); s.asked.player = true; if (grasp(s, who)) { s.known = true; jot(s, claim(s, 'ask'), 'rumor'); } else jot(s, m.name + ' necesita contarte algo, pero no entiendes su idioma.', 'nota'); out.effects.push({type: 'approach', id: who}); }
     else if (action === 'greet') { line(s, out, who, 'greet', random, C()); s.asked['hi:' + who] = true; }
     else if (action === 'court') { line(s, out, who, 'court', random, C()); s.asked.courted = true; out.effects.push({type: 'approach', id: who}); }
     else if (action === 'deny' || action === 'discredit') {
@@ -269,7 +277,11 @@
   const KNOWS = s => s.known || s.clues.length > 0, pointing = s => s.clues.filter(c => c.points).length;
   function options(s, id) {
     const m = mind(s, id), out = []; if (!m || m.gone) return out; const add = (verb, title, help, skill = null, extra) => out.push({verb, title, help, skill, ...extra});
+    if (!grasp(s, id)) { add('gesture', 'Hablar con señas', 'Entender lo básico sin palabras', 'performance'); add('read', 'Leer intenciones', 'Su cara también dice cosas', 'insight'); return out; }
+    if (!answers(s, id)) { add('rumors', 'Escuchar', 'Entiendes lo que dice, pero no puedes contestarle'); add('read', 'Leer intenciones', '¿Dice la verdad?', 'insight'); return out; }
     if (s.ending) { add('rumors', '¿Cómo están las cosas?', 'Escuchar'); return out; }
+    // Quien habla los dos idiomas puede servir de puente.
+    if (id !== s.witness && KNOWS(s) && !shares(s, id, s.witness) && !s.bridged?.[id] && grasp(s, s.witness)) add('translate', 'Traducir a ' + name(s, s.witness), 'Contarle en su idioma lo que dice');
     if (!secret(s)) return choices(s, id, m, add, out);
     if (s.judge && id === s.villain) { add('redeem', 'Ofrecerle otra vida', s.guion ? 'Que repare lo que hizo' : 'Que use su poder para ayudar', 'persuasion'); add('force', 'Que se vaya hoy mismo', 'Destierro', 'intimidation'); return out; }
     add('rumors', id === s.witness ? '¿Qué viste?' : '¿Qué se cuenta?', id === s.witness ? 'Escuchar su versión' : 'Escuchar rumores');
@@ -301,10 +313,18 @@
   // CD contra la que tira el jugador.
   function difficulty(s, id, verb) {
     const m = mind(s, id), st = m.stats, trust = m.trust.player || 0, proof = s.clues.length;
-    return clamp(Math.round(({support: 11 + st.insight - m.belief / 25 - proof, doubt: 11 + st.insight + m.belief / 25, accuse: 14 + st.insight - proof * 2, calm: 11, hush: 13, read: 10 + st.deception, redeem: (s.truth === 'evil' ? 19 : 13) - pointing(s), mediate: 16 - proof - (Object.keys(s.agreed || {}).length ? 3 : 0), pact: 12, force: 15 + (s.truth === 'evil' ? 3 : 0)}[verb] ?? 12) - trust), 5, 25);
+    return clamp(Math.round(({support: 11 + st.insight - m.belief / 25 - proof, doubt: 11 + st.insight + m.belief / 25, accuse: 14 + st.insight - proof * 2, calm: 11, hush: 13, read: 10 + st.deception, redeem: (s.truth === 'evil' ? 19 : 13) - pointing(s), mediate: 16 - proof - (Object.keys(s.agreed || {}).length ? 3 : 0), pact: 12, force: 15 + (s.truth === 'evil' ? 3 : 0)}[verb] ?? 12) - trust - (m.charm > s.minute ? 5 : 0) + (verb === 'read' && !grasp(s, id) ? 4 : 0) + (verb === 'gesture' ? 1 : 0)), 5, 25);
   }
   function choose(s, id, verb, {random = Math.random, success = true, natural = null, target = null, margin = 0} = {}) {
     const out = start(), m = mind(s, id); if (!m) return out; out.who = 'player'; out.targetId = id; const C = (a, b, x) => context(s, a, b, x), reply = (kind, x) => line(s, out, id, kind, random, C(id, 'player', x)); const award = (n, why) => out.effects.push({type: 'xp', amount: n, why});
+    // Con una Sugestión encima, lo próximo razonable que le pidas sale solo.
+    if (m.compelled && !['redeem', 'read', 'rumors', 'guide', 'gesture', 'translate', 'assembly'].includes(verb)) { delete m.compelled; success = true; natural = null; margin = Math.max(margin, 5); }
+    if (verb === 'gesture') {
+      if (!success) { out.notes.push(m.name + ' mueve las manos y señala lejos. No te queda claro.'); return out; }
+      if (s.ending || id !== s.witness && id !== s.villain) { out.notes.push('Con señas te da a entender que ' + (s.ending ? 'todo está más tranquilo.' : m.belief >= 20 ? 'algo le preocupa.' : 'no pasa nada.')); return out; }
+      const text = id === s.witness ? claim(s, 'seen') : kindOf(s) === 'dispute' ? claim(s, 'other') : m.name + ' no quiere que preguntes por ' + s.place + '.'; out.notes.push('Con señas y dibujos en el suelo entiendes: ' + text); jot(s, text, 'testimonio'); if (!s.known) award(25, 'Entendiste a ' + m.name); s.known = true; return out;
+    }
+    if (verb === 'translate') { s.bridged = {...s.bridged, [id]: true}; sway(m, 30); m.from = s.witness; s.support = 1; reply('believe', {w: name(s, s.witness)}); jot(s, 'Le tradujiste a ' + m.name + ' lo que dice ' + name(s, s.witness) + '.', 'nota'); award(20, 'Serviste de intérprete'); return out; }
     if (verb === 'rumors') {
       if (s.ending) { reply('after:' + s.ending); return out; }
       if (id === s.witness) { if (m.fear > 0) { reply('afraid'); jot(s, m.name + ' tiene miedo de hablar.', 'nota'); return out; } const names = (m.suspect[s.villain] || 0) >= 40; reply(names ? 'tellName' : 'tell'); if (!s.known) award(20, 'Escuchaste a ' + m.name); s.known = true; jot(s, claim(s, 'seen'), 'testimonio'); if (names) clue(s, out, {id: 'voice', text: m.name + ' reconoció a ' + name(s, s.villain) + '.', points: s.villain}); return out; }
@@ -349,6 +369,42 @@
     }
     return out;
   }
+
+  /* ---------- conjuros en la charla ---------- */
+  // success = falló la salvación: el conjuro le hizo efecto. El espacio ya se gastó.
+  function magic(s, id, kind, {success = true, random = Math.random} = {}) {
+    const out = start(), m = mind(s, id); if (!m) return out; out.who = 'player'; out.targetId = id; const award = (n, why) => out.effects.push({type: 'xp', amount: n, why}), others_ = others(s).filter(k => k !== id), culprit = id === s.villain && secret(s);
+    const offended = () => { m.trust.player = clamp((m.trust.player || 0) - 2, -5, 5); deed(s, {kind: 'magic', on: m.name, witnesses: [id], weight: 0}); };
+    if (kind === 'charm-person') {
+      if (!success) { out.notes.push(m.name + ' parpadea y sigue igual: la magia no le hizo nada.'); return out; }
+      m.charm = s.minute + 60; m.charmedBy = true; out.notes.push(m.name + ' te trata como a una vieja amistad. Durante 1 hora te costará menos convencerle; después sabrá que fue magia.'); return out;
+    }
+    if (kind === 'suggestion') {
+      if (!success) { out.notes.push(m.name + ' resiste, y nota que intentaste meterte en su cabeza.'); offended(); return out; }
+      m.compelled = true; out.notes.push(m.name + ' te escucha con la mirada perdida. Lo próximo razonable que le pidas, lo hará.'); return out;
+    }
+    if (kind === 'calm-emotions') { m.fear = 0; if (success) m.trust.player = clamp((m.trust.player || 0) + 1, -5, 5); line(s, out, id, 'calm', random, context(s, id, 'player')); if (id === s.witness && s.beat > 2 && secret(s) && !(m.suspect[s.villain] >= 40)) doubt(s, m, s.villain, 45); return out; }
+    if (kind === 'zone-of-truth') {
+      if (!success) { out.notes.push('Sabes que ' + m.name + ' resistió: dentro de la zona aún puede mentir.'); return out; }
+      if (culprit) { s.asked.readVillain = true; clue(s, out, {id: 'truth', text: 'Dentro de la Zona de la verdad, ' + m.name + ' prefirió callar cuando le preguntaste por ' + s.place + '.', points: s.villain}); return out; }
+      if (id === s.witness || kindOf(s) === 'dispute' && id === s.villain) {
+        if (s.asked['truth:' + id]) { out.notes.push(m.name + ' ya lo dijo sin poder mentir. Repetirlo no cambia nada.'); return out; } s.asked['truth:' + id] = true;
+        const right = kindOf(s) !== 'dispute' || s.guion.right === 'both' || (s.guion.right === 'a') === (id === s.witness), side = id === s.witness ? 1 : -1; for (const k of others_) sway(mind(s, k), (right ? 22 : -22) * side); s.known = true;
+        const text = right ? m.name + ' lo repite dentro de la Zona de la verdad, y no puede mentir. La gente toma nota.' : 'Dentro de la Zona de la verdad, ' + m.name + ' no se atreve a repetir su versión.'; out.notes.push(text); jot(s, text, 'pista'); award(25, 'La verdad, delante de todos'); return out;
+      }
+      out.notes.push(m.name + ' no puede mentirte: ' + stance(s, id)); return out;
+    }
+    if (kind === 'detect-thoughts') {
+      if (!success) { out.notes.push('Solo captas lo que piensa por encima: ' + (culprit || m.fear > 0 ? 'algo le da miedo.' : stance(s, id)) + ' Y se dio cuenta.'); offended(); return out; }
+      if (culprit) { s.asked.readVillain = true; clue(s, out, {id: 'mind', text: 'En la mente de ' + m.name + ': ' + (s.guion ? words.tidy(s.guion.truth + ', para ' + s.guion.motive + '.') : {evil: 'los muertos de ' + s.place + ', y las ganas de mandar sobre todos.', grief: 'alguien que perdió y a quien intentó llamar en ' + s.place + '.', guardian: 'una canción para que los muertos no despierten.'}[s.truth]), points: s.villain, tells: true}); return out; }
+      if (id === s.witness) { const text = kindOf(s) === 'dispute' ? claim(s, 'seen') : claim(s, 'seen') + ' Lo recuerda de verdad.'; out.notes.push('En su mente ves que no inventa nada. ' + text); jot(s, text, 'testimonio'); s.known = true; award(25, 'Leíste su mente'); return out; }
+      const top = Object.entries(m.suspect).sort((a, b) => b[1] - a[1])[0]; out.notes.push('Piensa que ' + (top?.[1] >= 25 ? name(s, top[0]) + ' esconde algo.' : stance(s, id, true))); return out;
+    }
+    return out;
+  }
+  const stance = (s, id, bare = false) => { const m = mind(s, id), w = name(s, s.witness), v = name(s, s.villain), t = kindOf(s) === 'dispute' ? m.belief >= 20 ? w + ' tiene razón.' : m.belief <= -20 ? v + ' tiene razón.' : 'ninguna parte tiene toda la razón.' : m.belief >= 20 ? w + ' dice la verdad.' : m.belief <= -20 ? w + ' se inventa las cosas.' : 'ojalá alguien le dijera a quién creer.'; return bare ? t : 'piensa que ' + t; };
+  // Al pasar la hora, quien estuvo hechizado se da cuenta y lo cuenta.
+  function wearOff(s) { const out = []; for (const [id, m] of Object.entries(s.minds)) if (m.charmedBy && !(m.charm > s.minute)) { delete m.charm; delete m.charmedBy; if (m.gone) continue; m.trust.player = clamp((m.trust.player || 0) - 3, -5, 5); deed(s, {kind: 'magic', on: m.name, witnesses: [id], weight: 0}); out.push(m.name); } return out; }
 
   /* ---------- pistas del mapa ---------- */
   const SPOTS = [
@@ -397,12 +453,12 @@
 
   /* ---------- lo que se ve ---------- */
   function greeting(s, id, random = Math.random) {
-    const m = mind(s, id); if (!m) return null; const d = s.deeds.find(x => x.known.includes(id)); if (d && (m.trust.player || 0) <= -2) return words.say('deed' + d.kind[0].toUpperCase() + d.kind.slice(1), context(s, id, 'player', {o: d.on, h: 'forastero'}), random); if (m.fear > 0) return words.say('afraid', context(s, id, 'player'), random); return null;
+    const m = mind(s, id); if (!m) return null; const d = s.deeds.find(x => x.known.includes(id)); if (d && (m.trust.player || 0) <= -2) return words.say('deed' + d.kind[0].toUpperCase() + d.kind.slice(1), context(s, id, 'player', {o: d.on, h: 'forastero'}), random); if (m.fear > 0) return words.say('afraid', context(s, id, 'player'), random); if (id === s.witness && s.guion && Script.TONGUED(s.guion) && !KNOWS(s)) return words.say('plea', context(s, id, 'player', {h: 'forastero'}), random); return null;
   }
   const PHASE = {rumor: 'Corre el rumor', duel: 'Dos versiones', silence: 'Peligro', quiet: 'Nadie escucha', climax: 'La verdad', end: 'Final'};
   const view = s => ({title: s.title || 'El testigo', topic: s.topic || words.tidy('Lo de ' + s.place), kind: kindOf(s), phase: PHASE[s.phase] || '', known: KNOWS(s), clues: s.clues.map(c => c.text), journal: s.journal.slice(0, 20), ending: s.ending && {title: s.ended || TITLES[s.ending]}, spots: s.spots.filter(p => p.seen && !p.found)});
   const LABELS = {secret: s => ['Le creen al testigo', 'Creen que es cuento', 'Sospechan del culpable'], dispute: s => ['Con ' + name(s, s.witness), 'Con ' + name(s, s.villain)], threat: s => ['Creen que viene', 'Creen que no pasa nada']}, PARTS = {secret: ['Testigo', 'Culpable'], dispute: ['Una parte', 'La otra'], threat: ['Da el aviso', 'No lo cree']};
   const about = s => { const g = s.guion; return words.tidy(g.kind === 'secret' ? name(s, s.villain) + ' ' + g.truth + ', para ' + g.motive + '.' : g.kind === 'dispute' ? name(s, s.witness) + ' quiere ' + g.wantA + '. ' + name(s, s.villain) + ' quiere ' + g.wantB + '.' : 'Vienen ' + Script.slots(g).g + '. ' + name(s, s.witness) + ' avisa y ' + name(s, s.villain) + ' no lo cree.'); };
   const dmView = s => ({...view(s), labels: LABELS[kindOf(s)](s), parts: PARTS[kindOf(s)], facts: (s.facts || []).map(f => f.text), truth: s.guion ? about(s) : {evil: 'Levanta muertos para mandar sobre todos.', grief: 'Busca a alguien que perdió; los demás despertaron sin querer.', guardian: 'Los mantiene dormidos. Nunca fue malvado.'}[s.truth], tracks: tracks(s), witness: name(s, s.witness), villain: name(s, s.villain), hints: s.hints.slice(0, 12), log: s.log.slice(0, 14), minds: Object.entries(s.minds).map(([id, m]) => ({id, name: m.name, role: m.role, belief: m.belief, fear: m.fear, suspect: Object.entries(m.suspect).sort((a, b) => b[1] - a[1]).filter(e => e[1] > 0).slice(0, 2).map(([k, v]) => name(s, k) + ' ' + v), int: m.stats.int, gone: !!m.gone}))});
-  return Object.freeze({create, think, act, options, choose, difficulty, investigate, setSpots, spotInfo, deed, fallen, repelled, lapse, twist, rescued, greeting, tracks, view, dmView, finish: (s, ending) => { const o = start(); finish(s, o, ending); return o; }, TRUTHS, TITLES, SPOTS, room});
+  return Object.freeze({create, think, act, magic, wearOff, options, choose, difficulty, investigate, setSpots, spotInfo, deed, fallen, repelled, lapse, twist, rescued, greeting, tracks, view, dmView, finish: (s, ending) => { const o = start(); finish(s, o, ending); return o; }, TRUTHS, TITLES, SPOTS, room});
 });

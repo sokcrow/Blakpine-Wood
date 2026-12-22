@@ -35,14 +35,24 @@
       if (env.turns()) return 'Termina el combate primero.'; const need = guion ? 3 : 4, ids = folk(); if (ids.length < need) return 'Hacen falta al menos ' + need + ' personas en el mapa.';
       const g = guion ? Script.normalize(guion) : null, wrong = g && Script.problems(g)[0]; if (wrong) return wrong.text; if (all().filter(s => !s.ending).length >= LIVE) return 'El Director ya lleva ' + LIVE + ' historias. Termina o borra una.';
       if (g) for (const k of ['witness', 'villain', 'leader']) if (g[k] && !ids.includes(g[k])) return 'Una de las personas elegidas ya no está en el mapa.';
+      // Quien da la voz habla otro idioma: si el DM no eligió a nadie, llega alguien de fuera.
+      const foreign = g && env.speaks && Script.TONGUED(g); let base = JSON.parse(JSON.stringify(env.state));
+      if (foreign && !g.witness) {
+        const c = ids.reduce((n, id) => ({x: n.x + at(id).x / ids.length, z: n.z + at(id).z / ids.length}), {x: 0, z: 0}), p = freeSpot(base, {floor: at(ids[0]).floor, ...c}, 2, 9); if (!p) return 'No hay sitio en el mapa para quien llega de fuera.';
+        const id = 'llegada-' + (all().length + 1) + '-' + (env.state.revision || 0); try { base = env.place(base, {id, species: 'commoner', relation: 'neutral', position: p}); } catch { return 'No hay sitio en el mapa para quien llega de fuera.'; }
+        base.actors[id].npc = {version: 1, name: env.nameFor(foreign, ids.map(k => env.label(k))), sourceItem: id, languages: [foreign]}; base.actors[id].life = {role: 'villager'}; g.witness = id; ids.push(id);
+      } else if (foreign) { const a = base.actors[g.witness]; a.npc = {version: 1, name: a.npc?.name || env.nameFor(foreign), sourceItem: g.witness, ...(a.npc || {}), languages: [foreign]}; }
+      const who = id => base.actors[id], spotOfActor = id => who(id).mapParticipant.position;
       const starring = new Set(all().filter(s => !s.ending).flatMap(s => [s.witness, s.villain]));
-      const hint = id => env.actor(id).life?.story, chosen = id => g && [g.witness, g.villain, g.leader].includes(id) ? 1 : 0, sorted = ids.sort((a, b) => chosen(b) - chosen(a) || (hint(b) ? 1 : 0) - (hint(a) ? 1 : 0) || far(at(a), env.player()) - far(at(b), env.player())).slice(0, 9), taken = new Set(ids.map(id => env.actor(id).npc?.name).filter(Boolean)), free = NAMES.filter(n => !taken.has(n)); let changed = false;
-      const next = JSON.parse(JSON.stringify(env.state));
+      // Quien no comparte idioma con casi nadie solo entra en la historia si el DM lo elige.
+      const tongues = Object.fromEntries(ids.map(id => [id, env.speaks?.(who(id)) || []])), stranger = id => tongues[id].length > 0 && ids.filter(k => k !== id && (!tongues[k].length || tongues[k].some(l => tongues[id].includes(l)))).length < ids.length / 3;
+      const hint = id => who(id).life?.story, chosen = id => g && [g.witness, g.villain, g.leader].includes(id) ? 1 : 0, sorted = ids.filter(id => chosen(id) || !stranger(id)).sort((a, b) => chosen(b) - chosen(a) || (hint(b) ? 1 : 0) - (hint(a) ? 1 : 0) || far(spotOfActor(a), env.player()) - far(spotOfActor(b), env.player())).slice(0, 9), taken = new Set(ids.map(id => who(id).npc?.name).filter(Boolean)), free = NAMES.filter(n => !taken.has(n)); let changed = false;
+      const next = base;
       for (const id of sorted) { const a = next.actors[id]; if (!a.npc?.name) { a.npc = {version: 1, name: free.shift() || 'Vecino', sourceItem: id}; changed = true; } if (!a.life || a.life.enabled === false || !a.life.role) { a.life = {...(a.life || {}), role: a.bestiaryId === 'guard' ? 'guard' : 'villager'}; delete a.life.enabled; changed = true; } }
       const info = mapStory() || {}, cast = sorted.map(id => ({id, name: next.actors[id].npc.name, role: next.actors[id].life.story || null, guard: next.actors[id].bestiaryId === 'guard', busy: starring.has(id)}));
       const story = Story.create(cast, {minute: env.minute(), place: info.place || 'el bosque', random: env.random, truth, guion: g}); if (!story) return 'No se pudo repartir la historia.';
       const n = 1 + Math.max(0, ...all().map(s => Number(String(s.sid).slice(1)) || 0)); story.sid = 'h' + n; const me = env.player();
-      story.hero = calling(); Story.setSpots(story, (g ? g.spot === 'here' && me ? around(me) : scatter() : info.spots?.length ? info.spots : scatter()).map(p => ({floor: at(sorted[0]).floor, ...settle(p)}))); const mid = info.hub || sorted.reduce((n, id) => ({x: n.x + at(id).x / sorted.length, z: n.z + at(id).z / sorted.length}), {x: 0, z: 0}); story.hub = {floor: at(sorted[0]).floor, x: mid.x, z: mid.z}; if (forced) story.forced = true;
+      story.hero = calling(); Story.setSpots(story, (g ? g.spot === 'here' && me ? around(me) : scatter() : info.spots?.length ? info.spots : scatter()).map(p => ({floor: spotOfActor(sorted[0]).floor, ...settle(p)}))); const mid = info.hub || sorted.reduce((n, id) => ({x: n.x + spotOfActor(id).x / sorted.length, z: n.z + spotOfActor(id).z / sorted.length}), {x: 0, z: 0}); story.hub = {floor: spotOfActor(sorted[0]).floor, x: mid.x, z: mid.z}; if (forced) story.forced = true;
       if (g?.starts === 'night' && !night()) story.waiting = 'night'; if (g?.starts === 'after') { const prev = all().find(s => !s.ending); if (prev) { story.waiting = 'after'; story.after = prev.sid; } }
       next.stories = [...(next.stories || []), story]; next.storyAuto = false; next.revision++; env.commit(next); return null;
     }
@@ -65,9 +75,13 @@
     /* ---------- escena ---------- */
     // Quién está metido ahora mismo en otra historia.
     const engaged = (id, but) => all().some(s => s !== but && (s.plan && (s.plan.who === id || s.plan.targetId === id) || run(s).scene?.ids.includes(id)));
+    // Qué idiomas habla cada quien, y a quién no entiende (o no puede contestar) el personaje.
+    function listen(w) { const ids = Object.keys(w.minds), deaf = [], mute = []; for (const id of ids) { const a = env.actor(id); if (!a || !env.speaks) continue; w.minds[id].tongues = env.speaks(a); const l = env.link(a); if (!l.hear) deaf.push(id); if (!l.speak) mute.push(id); } w.deaf = deaf; w.mute = mute; return ids; }
+    // Lo que percibe el personaje: el texto, o letras inventadas para dibujar en runas.
+    const sense = (id, text) => { const a = env.actor(id); return a && env.hear ? env.hear(a, text) : {text, tongue: null}; };
     function world(w) {
       const p = env.player(), rest = env.now() < restUntil;
-      return {hold: rest || all().some(s => s !== w && tense(s)), minute: env.minute(), hero: calling(), npcs: Object.keys(w.minds).map(id => ({id, a: env.actor(id)})).filter(r => r.a?.hp > 0 && r.a.mapParticipant.relation !== 'hostile' && !engaged(r.id, w)).map(({id, a}) => ({id, x: a.mapParticipant.position.x, z: a.mapParticipant.position.z, floor: a.mapParticipant.position.floor, asleep: env.asleep(id)})),
+      return {hold: rest || all().some(s => s !== w && tense(s)), minute: env.minute(), hero: calling(), npcs: listen(w).map(id => id).map(id => ({id, a: env.actor(id)})).filter(r => r.a?.hp > 0 && r.a.mapParticipant.relation !== 'hostile' && !engaged(r.id, w)).map(({id, a}) => ({id, x: a.mapParticipant.position.x, z: a.mapParticipant.position.z, floor: a.mapParticipant.position.floor, asleep: env.asleep(id)})),
         player: p && !p.inactive ? {x: p.x, z: p.z, floor: p.floor, near: far(p, at(w.witness)) < 16, busy: dialogOpen()} : null};
     }
     const hears = id => { const p = env.player(), q = at(id); if (!p || !q) return false; const d = far(p, q); return d < 6 || d < HEAR && env.canSee(p, q); };
@@ -75,7 +89,7 @@
       const r = run(s); r.spokeAt = now; let t = now; const heard = out.lines.some(l => hears(l.id));
       for (const l of out.lines) { const ms = 1700 + l.text.length * 42; queue.push({at: t, until: t + ms + 900, ...l, heard: hears(l.id)}); t += ms; }
       r.busyUntil = t + 600; if (out.who) r.scene = {ids: [out.who, out.targetId].filter(Boolean), until: r.busyUntil}; if (heard) focus = {sid: s.sid, until: r.busyUntil};
-      if (heard && out.lines.length) for (const l of out.lines.slice(0, 1)) { s.overheard = [{who: s.minds[l.id]?.name || '', text: l.text, minute: s.minute}, ...(s.overheard || [])].slice(0, 12); }
+      if (heard && out.lines.length) for (const l of out.lines.slice(0, 1)) { s.overheard = [{who: s.minds[l.id]?.name || '', ...sense(l.id, l.text), minute: s.minute}, ...(s.overheard || [])].slice(0, 12); }
       for (const n of out.notes) listener({type: 'note', text: n}); effects(s, out.effects, now, out.lines); touch();
     }
     function effects(s, list, now = env.now(), lines = []) {
@@ -136,10 +150,10 @@
 
     /* ---------- cada momento ---------- */
     function tick(now = env.now()) {
-      bubbles = bubbles.filter(b => b.until > now); while (queue.length && queue[0].at <= now) { const l = queue.shift(); if (!at(l.id)) continue; bubbles = bubbles.filter(b => b.id !== l.id); if (l.heard || hears(l.id)) { bubbles.push(l); listener({type: 'line', id: l.id, text: l.text}); } }
+      bubbles = bubbles.filter(b => b.until > now); while (queue.length && queue[0].at <= now) { const l = queue.shift(); if (!at(l.id)) continue; bubbles = bubbles.filter(b => b.id !== l.id); if (l.heard || hears(l.id)) { bubbles.push(l); listener({type: 'line', id: l.id, ...sense(l.id, l.text)}); } }
       if (invited && invited.until < now) invited = null; if (focus && focus.until < now) focus = null;
       if (!all().length) { if (env.turns() || !wanted() || now < beginAt) return; beginAt = now + 5000; begin(); return; }
-      wake(); const list = live(); for (const s of list) { const r = run(s); if (r.scene && r.scene.until < now) r.scene = null; watch(s, now); if (on()) overdue(s, now); }
+      wake(); const list = live(); for (const s of list) { for (const n of Story.wearOff(s)) { listener({type: 'note', text: n + ' se da cuenta de que lo que sentía por ti era un hechizo.'}); touch(); } const r = run(s); if (r.scene && r.scene.until < now) r.scene = null; watch(s, now); if (on()) overdue(s, now); }
       if (!on() || env.turns()) return;
       // Primero la que lleva más tiempo callada; las que ya terminaron solo rellenan silencios.
       for (const s of list.slice().sort((a, b) => !!a.ending - !!b.ending || run(a).spokeAt - run(b).spokeAt)) if (advance(s, now, list)) break;
@@ -200,10 +214,12 @@
     function topics(id) {
       const list = live().filter(s => s.minds[id] && !s.minds[id].gone), open = list.filter(s => !s.ending), pool = open.length ? open : list.slice(-1), star = s => s.witness === id || s.villain === id ? 2 : s.minds[id].heard ? 1 : 0;
       const news = pool.filter(s => !known(s)).sort((a, b) => star(b) - star(a))[0], lead = invited?.id === id && pool.find(s => s.sid === invited.sid) || pool.find(s => star(s) === 2) || news || pool.slice().sort((a, b) => run(b).spokeAt - run(a).spokeAt)[0];
-      return pool.filter(s => known(s) || s === lead || s === news).map(s => ({sid: s.sid, label: known(s) || s.ending ? Story.view(s).topic : pool.length > 1 ? '¿Algo nuevo?' : Story.view(s).topic, known: known(s), lead: s === lead})).sort((a, b) => b.lead - a.lead);
+      return pool.filter(s => known(s) || s === lead || s === news).map(s => ({sid: s.sid, label: known(s) || s.ending ? Story.view(s).topic : pool.length > 1 || s.deaf?.includes(id) ? '¿Algo nuevo?' : Story.view(s).topic, known: known(s), lead: s === lead})).sort((a, b) => b.lead - a.lead);
     }
     const pickStory = (id, sid) => byId(sid) || byId(topics(id)[0]?.sid);
-    function choose(id, verb, result = {}, sid = null) { const s = pickStory(id, sid); if (!s) return null; for (const x of all()) if (x.plan && (x.plan.who === id || x.plan.targetId === id)) x.plan = null; if (invited?.id === id) invited = null; const out = Story.choose(s, id, verb, {random: env.random, ...result}), now = env.now(), r = run(s); queue = queue.filter(l => l.id !== id); effects(s, out.effects, now); touch(); r.nextAt = Math.max(r.nextAt, now + 5000); return out; }
+    function choose(id, verb, result = {}, sid = null) { const s = pickStory(id, sid); if (!s) return null; listen(s); for (const x of all()) if (x.plan && (x.plan.who === id || x.plan.targetId === id)) x.plan = null; if (invited?.id === id) invited = null; const out = Story.choose(s, id, verb, {random: env.random, ...result}), now = env.now(), r = run(s); queue = queue.filter(l => l.id !== id); effects(s, out.effects, now); touch(); r.nextAt = Math.max(r.nextAt, now + 5000); return out; }
+    // Un conjuro lanzado sobre alguien con quien se habla: cuenta en todas sus historias, pero se cuenta una.
+    function magic(id, kind, success, sid = null) { const s = pickStory(id, sid); if (!s) return null; const out = Story.magic(s, id, kind, {success, random: env.random}); effects(s, out.effects); touch(); return out; }
     const spotOf = key => { const [sid, id] = String(key).split('/'); return id ? [byId(sid), id] : [all().find(s => s.spots.some(p => p.id === key && !p.found)) || all()[0], key]; };
     function investigate(key, result) { const [s, id] = spotOf(key), out = Story.investigate(s, id, result); effects(s, out.effects); touch(); return out; }
     // Lo que alguien ve hacer al personaje se vuelve chisme.
@@ -214,12 +230,12 @@
     function markers() { const p = env.player(), out = []; if (!p) return out; for (const s of live()) { if (s.ending) continue; for (const q of s.spots) { if (q.found) continue; const d = far(p, q); if (!q.seen && d < 8 && env.canSee(p, q)) q.seen = true; if (q.seen && d < 45) out.push({...q, id: s.sid + '/' + q.id, sid: s.sid, distance: d / .3048, info: Story.spotInfo(q.kind, s)}); } } return out; }
     const overheard = () => all().flatMap(s => s.overheard || []).sort((a, b) => b.minute - a.minute);
     const state = s => s.ending ? 'end' : s.waiting ? 'waiting' : s.paused ? 'paused' : 'live';
-    return Object.freeze({KEY, on, setOn, begin, tick, direct, inCast, choose, investigate, deed, markers, topics, overheard, stories: all, story: (sid = null) => sid ? byId(sid) : all().find(s => !s.ending) || all()[0] || null,
-      options: (id, sid) => { const s = pickStory(id, sid); return s ? Story.options(s, id) : []; }, difficulty: (id, verb, sid) => Story.difficulty(pickStory(id, sid), id, verb), greeting: (id, sid) => { const s = pickStory(id, sid); return !s ? null : invited?.text && invited.id === id && invited.sid === s.sid ? invited.text : Story.greeting(s, id, env.random); },
+    return Object.freeze({KEY, on, setOn, begin, tick, direct, inCast, choose, magic, heard: sense, compelled: (id, sid) => !!pickStory(id, sid)?.minds[id]?.compelled, investigate, deed, markers, topics, overheard, stories: all, story: (sid = null) => sid ? byId(sid) : all().find(s => !s.ending) || all()[0] || null,
+      options: (id, sid) => { const s = pickStory(id, sid); if (!s) return []; listen(s); return Story.options(s, id); }, difficulty: (id, verb, sid) => Story.difficulty(pickStory(id, sid), id, verb), greeting: (id, sid) => { const s = pickStory(id, sid); return !s ? null : invited?.text && invited.id === id && invited.sid === s.sid ? invited.text : Story.greeting(s, id, env.random); },
       views: () => all().filter(s => !s.waiting).map(s => ({sid: s.sid, ...Story.view(s)})), dmViews: () => all().map(s => ({sid: s.sid, state: state(s), waiting: s.waiting || null, fault: run(s).fault, guion: s.guion || null, ...Story.dmView(s)})),
       twist: (sid, text, favor) => { const s = byId(sid); if (!s || !Story.twist(s, text, favor, env.random)) return false; touch(); return true; }, pause(sid, v) { const s = byId(sid); if (!s) return; s.paused = !!v; s.plan = null; touch(); }, start(sid) { const s = byId(sid); if (!s) return; delete s.waiting; touch(); },
       drop(sid = null) { const gone = sid ? [sid] : all().map(s => s.sid); env.state.stories = all().filter(s => !gone.includes(s.sid)); env.state.storyAuto = false; for (const k of gone) runs.delete(k); queue = []; bubbles = []; invited = null; focus = null; touch(); },
-      people: () => folk().map(id => ({id, name: env.label(id)})), bubbles: () => bubbles, invited: () => invited?.id || null, attend(id) { attending = id || null; }, listen(fn) { listener = fn || (() => {}); }, whileDialog(fn) { dialogOpen = fn; }, canStart: (n = 4) => folk().length >= n});
+      people: () => folk().map(id => ({id, name: env.label(id)})), bubbles: () => bubbles.map(b => ({...b, raw: undefined, ...sense(b.id, b.text)})), invited: () => invited?.id || null, attend(id) { attending = id || null; }, listen(fn) { listener = fn || (() => {}); }, whileDialog(fn) { dialogOpen = fn; }, canStart: (n = 4) => folk().length >= n});
   }
   return Object.freeze({create, muster});
 });

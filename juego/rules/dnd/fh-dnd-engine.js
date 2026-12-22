@@ -2511,6 +2511,7 @@
   let stageWarned=false,ambient=0;const stage=globalThis.FHDndStoryStage?.create({state,random,now:()=>Date.now(),actorIds:()=>mapIds(),actor:mapActor,player,minute:readMinute,label:id=>id==='player'?state.player.name||'Tú':creatureLabel(mapActor(id)),
    turns:()=>!!state.creatureTurns,commit:next=>{commitCreature(next);refreshMap();},save:()=>save(),storage:(()=>{try{return doc?.defaultView?.localStorage||null;}catch{return null;}})(),
    canSee:(a,b)=>{try{return teleportWorld?.canSee(a,b)===true;}catch{return false;}},canStand:p=>{try{return !!teleportWorld?.canOccupy(p)&&(globalThis.FHDndLifeWorld?.walkable?globalThis.FHDndLifeWorld.walkable(p.floor,p.x,p.z)!==false:true)&&!mapPositionOccupied(null,p);}catch{return false;}},
+   speaks:a=>globalThis.FHDndTongues?.speaks(a),link:a=>globalThis.FHDndTongues?.link(state.player,a)||{hear:true,speak:true},hear:(a,text)=>globalThis.FHDndTongues?.hear(state.player,a,text)||{text,tongue:null},nameFor:(id,taken)=>globalThis.FHDndTongues.nameFor(id,taken,random),
    place:(next,row)=>participants.place(next,row,teleportWorld),mapStory:()=>globalThis.FHDndLifeWorld?.story?.()||null,asleep:id=>lifeMemory.get(id)?.activity==='sleep'})||null;
   const lifeMemory=new Map(),lifeRoutes=new Map();let lifeLastMinute=null,lifeLastSave=0,lifeLastMs=0;const npcFloorsDone=new Set();
   function lifeActors(){
@@ -2690,7 +2691,7 @@
      if(row.tough===true&&!n.actors[id].hitDice)n.actors[id].hp=n.actors[id].maxHp=Math.round(n.actors[id].maxHp*1.6);
      if(row.life&&typeof row.life==='object')n.actors[id].life=JSON.parse(JSON.stringify(row.life));
      const npc=globalThis.FHDndNpc?.normalize?.({...row.npc,bestiaryId:row.bestiaryId,relation:row.relation});
-     if(row.npc?.name&&npc){n.actors[id].npc={version:1,name:npc.name,sourceItem:id};for(const k of ['color','greeting','dmNote'])if(npc[k])n.actors[id].npc[k]=npc[k];}
+     if(row.npc?.name&&npc){n.actors[id].npc={version:1,name:npc.name,sourceItem:id};for(const k of ['color','greeting','dmNote','languages'])if(npc[k])n.actors[id].npc[k]=npc[k];}
      placed++;}
     catch{skipped++;}
    });

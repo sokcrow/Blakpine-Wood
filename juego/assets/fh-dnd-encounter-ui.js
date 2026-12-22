@@ -48,7 +48,7 @@
   const box=el('section');box.className='dnd-encounter';host.append(box);
   function commit(state){if(closed)return;write(state);render();}
   function select(entries){const n=el('select');for(const [id,name]of entries){const o=el('option',name);o.value=id;n.append(o);}return n;}
-  let driver=null,stowed=false;
+  let driver=null,stowed=false,agreed=false;
   function render(){
    driver=null;box.replaceChildren();const state=read();if(!state)return;
    if(state.lastEncounterAction)damageResult(state.lastEncounterAction);
@@ -138,7 +138,7 @@
    };
    const describeSpell=result=>{
     const ls=result.lastSpell;if(!ls?.events?.length||ls.manual)return null;
-    const who=id=>id==='player'?T.self:(T.names[result.actors[id]?.bestiaryId]||id);
+    const who=id=>id==='player'?T.self:(result.actors[id]?.npc?.name||T.names[result.actors[id]?.bestiaryId]||id);
     const parts=ls.events.map(e=>{
      if(e.blocked)return who(e.targetId)+': el conjuro no le afecta';
      const bits=[];
@@ -222,7 +222,7 @@
     const adjudicate=(!M.automatic(spellId)&&spellId!=='thorn-whip'&&spellId!=='lesser-restoration'&&(M.spellMode?M.spellMode(spellId)!=='utility':isInitiate))||isRitual||reaction;
     if(isRitual&&s.creatureTurns){notice('Sal de Rondas y confirma que puedes concentrarte durante el ritual.');return;}
     if(adjudicate&&(!components.checked||!confirm.checked)){notice('Confirma primero los componentes y el objetivo del conjuro.');return;}
-    if(adjudicate&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
+    if(adjudicate&&!agreed&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
      'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
     const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),
@@ -237,7 +237,7 @@
      {expandedEnv:readExpandedEnvironment(),dm:dm||adjudicate,chooseEmpowered:info=>maybeRepeat(info),chooseSeeking:info=>maybeRepeat(info)[0],chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,playerPosition:readPlayerPosition(),chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
     commit(result);
     if(result.lastSpell.delayed){notice('Ralentizar ('+result.lastSpell.delayed.roll+' en el d20): requiere la acción de tu siguiente turno.');return;}
-    notice(adjudicate?'Lanzamiento registrado. El DM aplica el efecto de mesa.':result.lastSpell.registered?(CT.spellNames[spellId]||spellId)+': efecto registrado ('+durationText(spell.duration)+').':describeSpell(result)||T.spellDone,4200);
+    if(adjudicate&&agreed)return;notice(adjudicate?'Lanzamiento registrado. El DM aplica el efecto de mesa.':result.lastSpell.registered?(CT.spellNames[spellId]||spellId)+': efecto registrado ('+durationText(spell.duration)+').':describeSpell(result)||T.spellDone,4200);
    });
    const sync=()=>{
     const g=selectGrant(),spell=D.spells[g.id],profile=M.attackRange?.(state.player,g.id),isInitiate=M.initiate(g),focus=M.artisanFocus(state.player,g);
@@ -285,7 +285,7 @@
     components.checked=materialHand.checked=confirm.checked=true;
     const spell=D.spells[request.id];
     if((spell.materialGp>0||spell.consumed)&&!selectGrant()?.ignoreMaterial){if(doc.defaultView?.confirm?.('Este conjuro pide un material con costo'+(spell.materialGp?' ('+spell.materialGp+' po)':'')+'. ¿Lo tienes?')!==true)return false;costly.checked=true;}
-    const before=read().lastSpell?.id;stowed=request.stowed===true;try{castButton.onclick();}finally{stowed=false;}return read().lastSpell?.id!==before;
+    const before=read().lastSpell?.id;stowed=request.stowed===true;agreed=request.agreed===true;try{castButton.onclick();}finally{stowed=agreed=false;}return read().lastSpell?.id!==before;
    };
    magic.append(delayN,field(T.spell,spells),field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets),extraVeil,slotField,modeLine,modeHelp,
     restoration,whipNote,rangeInfo,ruleInfo,orbField,metaLine,metaExtraLine,metaTip,metaFromLine,metaToLine,auraField,...(dm?[field(X.acceptSpell,acceptSpell),field(X.sunlight,sunlight)]:[]),
