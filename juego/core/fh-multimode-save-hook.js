@@ -8,7 +8,7 @@
   'use strict';
   // Una sola versión para todos los scripts del motor D&D. Cambiarla en cada entrega
   // que toque alguno: así el teléfono nunca mezcla módulos viejos con nuevos.
-  const BUILD = '20261222-lumen7';
+  const BUILD = '20261222-lumen8';
   function patch(documentHtml, baseURL) {
     if (typeof documentHtml !== 'string') throw Error('SAVE_ENGINE_DOCUMENT_MISSING');
     let doc = documentHtml;
@@ -253,6 +253,9 @@ return restored;
       once('const speed=2.45;','const speed=2.45*Math.max(0,window.FHDndCombatSession?.explorationScale?.({floor:currentFloor,x:user.x,z:user.z})??1);');
       // Una pared que tapa al personaje se aparta aunque no esté pegada a él.
       once('<Math.max(2.45,CELL*1.75);const isSlab','<Math.max(9,CELL*6);const isSlab');
+      // También se apartan los muros que tapan el suelo entre la cámara y la heroína: ahí puede haber alguien.
+      once('for(const [offset,height] of [[0,.42],','for(const [offset,height,ahead=0] of [[0,.1,1.5],[0,.1,3.2],[-2.4,.1,2],[2.4,.1,2],[-4.2,.1,.6],[4.2,.1,.6],[0,.42],');
+      once('user.x+cameraRight.x*offset,floorElev[currentFloor]+height,user.z+cameraRight.z*offset);','user.x+cameraRight.x*offset+Math.sin(yaw)*ahead,floorElev[currentFloor]+height,user.z+cameraRight.z*offset+Math.cos(yaw)*ahead);');
       // Al apartar un muro se va también su remate; el zócalo queda para saber que ahí hay pared.
       once('trackSegmentSight(f,top,a,b);registerCutaway(f,top);','trackSegmentSight(f,top,a,b);registerCutaway(f,top);mesh.userData.fhCutWith=[top];');
       once('if(nearHero||isSlab)nextCut.add(obj)','if(nearHero||isSlab){nextCut.add(obj);for(const c of obj.userData.fhCutWith||[])nextCut.add(c)}');

@@ -119,11 +119,12 @@
     const degree = i => links.filter(l => l.includes(i)).length;
 
     const b = builder(), {items, furniture, creature} = b;
+    const ground = {goblins: {preset: 'tierra', color: '#6E5B45'}, undead: {preset: 'adoquin', color: '#6C6E75'}, cult: {preset: 'baldosa', color: '#6B5F70'}, beasts: {preset: 'tierra', color: '#6A6048'}, bandits: {preset: 'adoquin', color: '#7C776E'}}[themeId];
     // Suelos: cada sala con su losa y los pasillos por tramos horizontales.
     for (const r of rooms) items.push({id: 'suelo_' + (r.i + 1), type: 'cobblestone', x: r.x, y: r.y, w: r.w, h: r.h, label: ''});
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (at(x, y) === -1) { let w = 1; while (at(x + w, y) === -1) w++; items.push({id: b.id('pasillo'), type: 'concrete', x, y, w, h: 1, label: ''}); x += w - 1; }
     const names = ['Entrada', 'Guardia', 'Almacén', 'Dormitorio', 'Pozo', 'Cocina', 'Celda', 'Altar', 'Archivo'];
-    for (const r of rooms) { r.label = r === boss ? 'Sala del ' + theme.boss.toLowerCase() : r.i === 0 ? 'Entrada' : names[1 + (r.i - 1) % (names.length - 1)]; items.push({id: 'sala_' + (r.i + 1), type: 'room', x: r.x, y: r.y, w: r.w, h: r.h, label: r.label, roomId: 'sala_' + (r.i + 1), zoneId: '', blocksViewOutside: true}); }
+    for (const r of rooms) { r.label = r === boss ? 'Sala del ' + theme.boss.toLowerCase() : r.i === 0 ? 'Entrada' : names[1 + (r.i - 1) % (names.length - 1)]; items.push({id: 'sala_' + (r.i + 1), type: 'room', x: r.x, y: r.y, w: r.w, h: r.h, label: r.label, roomId: 'sala_' + (r.i + 1), zoneId: '', blocksViewOutside: true, surfaceStyle: {...ground}}); }
     // Muros en cada frontera; puerta en mitad de cada frontera sala–pasillo.
     const stone = {preset: 'ladrillo', color: {goblins: '#75695A', undead: '#6E7078', cult: '#6A5F6E', beasts: '#736B58', bandits: '#7D776C'}[themeId]};
     const wall = (ax, ay, bx, by) => items.push({id: b.id('muro'), type: 'wall', a: {x: ax, y: ay}, b: {x: bx, y: by}, heightFt: 10, widthFt: 0, finish: {A: {...stone}, B: {...stone}}});
