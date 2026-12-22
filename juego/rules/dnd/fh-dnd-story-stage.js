@@ -12,7 +12,7 @@
   /* env: {state, actorIds, actor, player, minute, random, canSee, canStand, occupied, commit, place, save, label, turns, storage, places, asleep, saveBonus} */
   function create(env) {
     const S = () => env.state.story, mapStory = env.mapStory || (() => null);
-    let nextAt = 0, planAt = 0, busyUntil = 0, queue = [], bubbles = [], scene = null, invited = null, listener = () => {}, dialogOpen = () => false, chased = 0, attending = null;
+    let nextAt = 0, planAt = 0, busyUntil = 0, queue = [], bubbles = [], scene = null, invited = null, listener = () => {}, dialogOpen = () => false, chased = 0, attending = null, struck = 0, fault = '';
     const on = () => { try { return env.storage?.getItem(KEY) !== '0'; } catch { return true; } };
     const setOn = v => { try { env.storage?.setItem(KEY, v ? '1' : '0'); } catch { /* sigue en memoria */ } };
     const at = id => id === 'player' ? env.player() : env.actor(id)?.mapParticipant?.position || null;
@@ -60,11 +60,19 @@
     function effects(list, now = env.now()) {
       for (const e of list || []) {
         if (e.type === 'reveal') { for (const p of S().spots) if (e.spot === 'all' || p.id === e.spot) p.seen = true; listener({type: 'note', text: e.spot === 'all' ? 'Tienes marcados los sitios.' : 'Hay algo nuevo que revisar en ' + S().place + '.'}); }
-        else if (e.type === 'attack') onslaught(e.villain, null); else if (e.type === 'ambush') onslaught(e.villain, e.victim);
+        else if (e.type === 'attack' || e.type === 'ambush') strike(e.villain, e.victim || null, now);
         else if (e.type === 'approach') { invited = {id: e.id, until: now + 45000}; listener({type: 'approach', id: e.id}); }
         else listener(e);
         if (e.type === 'ending') epilogue(e.ending);
       }
+    }
+    // El asalto tiene que ocurrir: si el mapa no lo deja nacer ahora (cargando, sin sitio), se reintenta.
+    function strike(villain, victim, now) {
+      struck = now; try { onslaught(villain, victim); fault = ''; } catch (error) { fault = String(error?.message || error).slice(0, 160); console.warn('[Historia] El asalto espera:', error); }
+    }
+    function overdue(now) {
+      const s = S(); if (s.phase !== 'silence' || !s.unmasked || s.showdown || s.ending || s.plan || env.turns() || now - struck < 4000) return;
+      const v = env.actor(s.villain); if (v?.hp > 0 && v.mapParticipant.relation !== 'hostile') strike(s.villain, env.actor(s.witness)?.hp > 0 ? s.witness : null, now);
     }
     /* El culpable deja de fingir: aparece su verdadera ficha y se alzan los muertos. */
     function onslaught(villain, victim) {
@@ -91,7 +99,7 @@
       bubbles = bubbles.filter(b => b.until > now); while (queue.length && queue[0].at <= now) { const l = queue.shift(); bubbles = bubbles.filter(b => b.id !== l.id); if (l.heard || hears(l.id)) { bubbles.push(l); listener({type: 'line', id: l.id, text: l.text}); } }
       if (scene && scene.until < now) scene = null; if (invited && invited.until < now) invited = null;
       if (!S()) { if (env.turns() || !wanted()) return; if (nextAt && now < nextAt) return; nextAt = now + 5000; begin(); return; }
-      watch(now); if (!on() || env.turns() || busyUntil > now) return; const s = S();
+      watch(now); if (on()) overdue(now); if (!on() || env.turns() || busyUntil > now) return; const s = S();
       if (!s.plan) {
         if (now < nextAt) return; if (Object.values(s.minds).some(m => m.gone) && !s.ending && folk().length < 3) return;
         const plan = Story.think(s, world(), {random: env.random}); planAt = now; if (!plan) { nextAt = now + BEAT; return; }
@@ -145,7 +153,7 @@
     // Pistas a la vista: a 30 pies se notan solas.
     function markers() { const s = S(), p = env.player(); if (!s || !p) return []; const out = []; for (const q of s.spots) { if (q.found) continue; const d = far(p, q); if (!q.seen && d < 8 && env.canSee(p, q)) q.seen = true; if (q.seen && d < 45) out.push({...q, distance: d / .3048, info: Story.spotInfo(q.kind)}); } return out; }
     return Object.freeze({KEY, on, setOn, begin, tick, direct, inCast, choose, investigate, deed, markers, story: S, options: id => S() ? Story.options(S(), id) : [], difficulty: (id, verb) => Story.difficulty(S(), id, verb), greeting: id => S() ? Story.greeting(S(), id, env.random) : null, view: () => S() ? Story.view(S()) : null, dmView: () => S() ? Story.dmView(S()) : null,
-      drop() { delete env.state.story; queue = []; bubbles = []; scene = null; invited = null; touch(); }, bubbles: () => bubbles, invited: () => invited?.id || null, attend(id) { attending = id || null; }, listen(fn) { listener = fn || (() => {}); }, whileDialog(fn) { dialogOpen = fn; }, canStart: () => folk().length >= 4});
+      drop() { delete env.state.story; queue = []; bubbles = []; scene = null; invited = null; touch(); }, bubbles: () => bubbles, invited: () => invited?.id || null, fault: () => fault, attend(id) { attending = id || null; }, listen(fn) { listener = fn || (() => {}); }, whileDialog(fn) { dialogOpen = fn; }, canStart: () => folk().length >= 4});
   }
   return Object.freeze({create, muster});
 });
