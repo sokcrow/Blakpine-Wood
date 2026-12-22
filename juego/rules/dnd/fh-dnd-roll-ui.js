@@ -55,6 +55,7 @@
    const p=preview(spec),previous=doc.activeElement,overflow=doc.body.style.overflow;
    const overlay=el('div','dnd-roll-overlay'),panel=el('section','dnd-roll-panel'),title=el('h2','',spec.label||T.title),formula=el('p','dnd-roll-formula','D20 '+(p.modifier>=0?'+':'')+p.modifier);
    panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label',T.title);
+   if(spec.icon){const art=el('img','dnd-roll-icon');art.alt='';art.src=spec.icon;art.onerror=()=>art.remove();panel.append(art);}
    panel.append(title,formula);
    if(spec.advantage!==spec.disadvantage)panel.append(el('p','',spec.advantage?T.advantage:T.disadvantage));
    panel.append(el('p','dnd-roll-dc',p.dc===null?T.unknown:T.dc+' '+p.dc));

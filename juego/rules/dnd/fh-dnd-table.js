@@ -37,7 +37,7 @@
     const doc = E.document, win = doc.defaultView, state = E.state;
     const {combat, bestiary, sheet, capacities, participants} = E;
     const kit = root.FHDndClassActions, buffs = root.FHDndBuffs, magic = root.FHDndSpellActions, data = root.FHDndContent2014, XP = root.FHDndExperience, deeds = XP?.ledger();
-    let closed = false, picked = null, dialog = null, dialogKind = '', log = [], lastTick = 0, downAt = 0, lull = {hp: -1, round: 0}, lostKey = '', lostAt = 0, victoryAt = 0, engagedIds = new Set(), escaped = [], key = '', mode = '';
+    let closed = false, talking = null, talkAt = 0, pickedWas = null, pickedAt = 0, picked = null, dialog = null, dialogKind = '', log = [], lastTick = 0, downAt = 0, lull = {hp: -1, round: 0}, lostKey = '', lostAt = 0, victoryAt = 0, engagedIds = new Set(), escaped = [], key = '', mode = '';
     const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
     const button = (cls, label, run) => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', e => { e.stopPropagation(); act(run); }); return b; };
     const say = (text, ms = 2600) => { if (text) E.notice(text, ms); };
@@ -335,7 +335,7 @@
     status.setAttribute('role', 'status'); journal.setAttribute('aria-live', 'polite'); big.setAttribute('aria-hidden', 'true');
     const book = button('tb-round tb-book', '📖', () => tale?.openJournal()); book.setAttribute('aria-label', 'Diario'); book.hidden = true;
     quick.append(button('tb-round', '🎲', openDice), book, button('tb-round tb-dm', 'DM', openDm));
-    quick.children[0].setAttribute('aria-label', 'Tirar dados'); quick.children[1].setAttribute('aria-label', 'Herramientas del DM');
+    quick.children[0].setAttribute('aria-label', 'Tirar dados'); quick.lastChild.setAttribute('aria-label', 'Herramientas del DM');
     const dock = el('div', 'tb-dock'), floats = el('div', 'tb-floats'), tags = new Map(), go = el('button', 'tb-go'); go.type = 'button'; go.hidden = true;
     go.addEventListener('click', e => { e.stopPropagation(); act(() => { if (goal) walkTo(goal.found); }); });
     dock.append(target, status, bar);
@@ -515,7 +515,14 @@
       useClass(row);
     }
     function talkTo(id) { if (turns()) throw Error('Ahora están peleando.'); goNear(id, 8, () => openTalk(id)); }
+    // A quién atiende el jugador ahora mismo: esa persona se queda quieta y lo mira.
+    function attention(now) {
+      if (picked !== pickedWas) { pickedWas = picked; pickedAt = now; } if (turns()) return null;
+      if (dialogKind === 'talk' || doc.querySelector?.('.dnd-roll-overlay')) talkAt = now; if (talking && now - talkAt < 2500) return talking; talking = null;
+      const id = route?.id || (now - pickedAt < 9000 ? picked : null); return id && E.mapActor(id) && relation(id) !== 'hostile' && distance(id) <= 60 ? id : null;
+    }
     function openTalk(id) {
+      talking = id; talkAt = Date.now();
       if (tale?.talk(id)) return;
       const a = E.mapActor(id), npc = root.FHDndNpc?.publicView?.(a), body = sheetOf('talk', label(id));
       body.append(el('p', 'tb-speech', npc?.greeting ? '«' + npc.greeting + '»' : relation(id) === 'hostile' ? 'Te mira con mala cara.' : 'Te mira y espera a que hables.'));
@@ -588,7 +595,9 @@
       if (lost) { rows.push(big3('main', '💫', 'Pierdes el turno', 'Estás ' + lost.toLowerCase(), endTurn, mine() ? '' : 'Espera tu turno.')); bar.replaceChildren(...rows); return; }
       const held = fight && !(combat.movementSpeed(p) > 0);
       const w = weapons(), active = w.find(x => x.active) || w[0], foe = picked && E.mapActor(picked)?.hp > 0 ? picked : null, waiting = fight && !mine();
-      if (fight || v.some(x => x.relation === 'hostile') || foe) {
+      // Con un vecino elegido, lo primero es hablarle; atacar queda en su tarjeta.
+      const calm = !fight && foe && relation(foe) !== 'hostile'; if (calm) rows.push(big3('main talk', pic('persuasion', '💬'), distance(foe) <= 10 ? 'Hablar' : 'Ir a hablar', label(foe), () => talkTo(foe)));
+      else if (fight || v.some(x => x.relation === 'hostile') || foe) {
         const best = foe && active && !reaches(foe, active) ? w.find(x => reaches(foe, x)) || active : active;
         const away = foe && best && !reaches(foe, best);
         const spent = fight && !E.canPlayerWeapon(), still = fight && moveLeft() < 1, arm = best ? best.name + ' ' + signed(best.bonus) : '';
@@ -600,7 +609,7 @@
       if (p.spellcasting || magic?.grants(p).length) rows.push(big3('', '✨', 'Conjuros', (kit?.slots(p) || []).map(s => s.remaining).join('·') || 'trucos', openSpells, waiting ? 'Espera tu turno.' : ''));
       const use = doc.getElementById('use'), useText = use?.textContent?.trim();
       if (use && useText && useText !== 'Usar' && !waiting) rows.push(big3('', /puerta|llave/i.test(useText) ? '🚪' : '✋', useText, '', () => use.click()));
-      const folk = v.find(x => x.relation !== 'hostile' && x.distance <= 10); if (folk && !fight) rows.push(big3('', pic('persuasion', '💬'), 'Hablar', folk.label, () => openTalk(folk.id)));
+      const folk = v.find(x => x.relation !== 'hostile' && x.distance <= 10); if (folk && !fight && !calm) rows.push(big3('', pic('persuasion', '💬'), 'Hablar', folk.label, () => openTalk(folk.id)));
       const extra = (kit?.list(state, {now: E.readMinute()}) || []).filter(r => r.enabled || r.on).slice(0, fight ? 2 : 1); if (!waiting) for (const r of extra) rows.push(big3(r.on ? 'on' : '', {rage: '🔥', 'second-wind': '❤', 'action-surge': '⚡', 'lay-on-hands': '🤲', smite: '☀', flurry: '👊', 'martial-arts': '👊', 'turn-undead': '☀'}[r.id] || '★', r.label, r.max ? r.remaining + '/' + r.max : '', () => classTap(r)));
       if (!fight) rows.push(big3('', pic('perception', '👁'), 'Percibir', '', () => E.requestTest('skill', 'perception', 12, {knownDifficulty: false})), big3(p.hiddenFrom?.sneak ? 'on' : '', pic('stealth', '🤫'), 'Sigilo', p.hiddenFrom?.sneak ? 'oculto' : '', () => hide()));
       if (!waiting) rows.push(big3('', '⋯', 'Más', fight ? '' : 'descansar', openMore));
@@ -611,9 +620,9 @@
       const id = picked, a = id && E.mapActor(id); target.hidden = !(a?.hp > 0) || me().hp <= 0; if (target.hidden) { target.replaceChildren(); return; }
       const head = el('div', 'tb-target-head'), info = el('span', 'tb-line-text'), close = button('tb-mini', '✕', () => { picked = null; }); close.setAttribute('aria-label', 'Quitar selección');
       info.append(el('strong', '', label(id)), el('small', '', woundText(a.hp, a.maxHp) + ' · ' + feet(distance(id)) + (a.conditions?.length ? ' · ' + conditionsOf(a).join(', ') : ''))); head.classList.add('rel-' + relation(id)); head.append(info, close);
-      const bar2 = el('span', 'tb-bar'), fill = el('i'); fill.style.width = Math.max(4, Math.round(a.hp / a.maxHp * 4) * 25) + '%'; bar2.append(fill);
+      const bar2 = el('span', 'tb-bar'), fill = el('i'); bar2.classList.add('rel-' + relation(id)); fill.style.width = Math.max(4, Math.round(a.hp / a.maxHp * 4) * 25) + '%'; bar2.append(fill);
       const row = el('div', 'tb-row'), arms = weapons(); if (relation(id) === 'hostile' && arms.length > 1) for (const w of arms.slice(0, 6)) { const b = button('tb-chip', w.name + ' · ' + w.dice, () => attack(w.id)); b.disabled = !reaches(id, w) || !!turns() && (!mine() || !E.canPlayerWeapon()); row.append(b); }
-      if (relation(id) !== 'hostile') row.append(button('tb-chip', '💬 Hablar', () => talkTo(id)), button('tb-chip', '⚔ Atacar', () => attack()));
+      if (relation(id) !== 'hostile') row.append(button('tb-chip', '⚔ Atacar', () => { if (!turns() && !win.confirm('¿Atacar a ' + label(id) + '? No es tu enemigo.')) return; attack(); }));
       target.replaceChildren(head, bar2, ...(row.children.length ? [row] : []));
     }
     function paintOrder() {
@@ -641,12 +650,12 @@
       if (picked && !E.mapActor(picked)) picked = null;
       const v = visible(), use = doc.getElementById('use')?.textContent || '';
       let left = 0; try { left = turns() ? Math.floor(E.motion.budget(state).left) : 0; } catch {}
-      const next = [state.revision, picked, turnId(), use, left, v.map(x => x.id + Math.round(x.distance / 5)).join()].join('|'); if (!force && next === key) return; key = next;
+      const next = [state.revision, picked, turnId(), use, left, v.map(x => x.id + Math.round(x.distance / 5)).join()].join('|'); if (!force && (next === key || pressing && Date.now() - pressing < 1500)) return; key = next;
       const now = turnId(); if (now !== mode) { if (now === 'player' && mode !== 'player' && me().hp > 0) banner('Tu turno'); mode = now; }
       shown = v; book.hidden = !tale?.active(); book.classList.toggle('new', !!tale?.unread()); paintHero(); paintOrder(); paintTarget(); paintStatus(); paintBar();
     }
     function tick(now = Date.now()) {
-      if (closed) return; if (!box.classList.contains('tb-away')) { paintFloats(); try { tale?.paint(); } catch (error) { if (!tick.tale) { tick.tale = 1; console.warn('[Historia]', error); } } } if (now - lastTick < 220) return; lastTick = now;
+      if (closed) return; if (!box.classList.contains('tb-away')) { paintFloats(); try { tale?.paint(); } catch (error) { if (!tick.tale) { tick.tale = 1; console.warn('[Historia]', error); } } } if (now - lastTick < 220) return; lastTick = now; E.story?.attend?.(attention(now));
       try { const lines = kit?.expire(state, E.readMinute()) || []; if (lines.length) { state.revision++; E.save(); say(lines.join(' ')); } fade(E.readMinute()); checkFight(now);
         // Quien no puede actuar pierde el turno sin tener que pulsar nada.
         const lost = mine() && lostTurn() ? turns().round + ':' + turnId() : ''; if (lost && lost === lostKey && now - lostAt > 2400) { lostKey = ''; E.finishClockRound(); } else if (lost !== lostKey) { lostKey = lost; lostAt = now; if (lost) say('Estás ' + lostTurn().toLowerCase() + ': pierdes el turno.', 2200); } } catch (error) { if (!tick.warned) { tick.warned = 1; console.warn('[Mesa D&D]', error); } }
@@ -677,7 +686,10 @@
       else if (k === 'x' && turns()) { eat(); act(endTurn); } else if (k === 'c' && (me().spellcasting || magic?.grants(me()).length)) { eat(); act(openSpells); }
       else if (k === 'r') { eat(); openDice(); } else if (k === 'b' && tale) { eat(); act(tale.openJournal); } else if (k === 'm') { eat(); openDm(); } else if (k === '?') { eat(); openKeys(); }
     };
-    doc.addEventListener('keydown', onKeys);
+    doc.addEventListener('keydown', onKeys, true);
+    // Mientras el dedo o el ratón está sobre un botón, los botones no se redibujan: si no, el toque se pierde.
+    let pressing = 0; const hold = () => { pressing = Date.now(); }, free = () => { win.setTimeout(() => { pressing = 0; }, 80); };
+    box.addEventListener('pointerdown', hold); doc.addEventListener('pointerup', free, true); doc.addEventListener('pointercancel', free, true);
     view?.addEventListener('pointerdown', onDown); view?.addEventListener('pointerup', onUp);
     function record(text) {
       const line = String(text || '').trim(); if (!line || log.at(-1) === line || /: efecto registrado \(/.test(line)) return; log.push(line); if (log.length > 40) log.shift();
@@ -685,7 +697,7 @@
     }
     adopt(); update(true);
     return Object.freeze({update, tick, steer, record, tale, gainXp, raise, startFight, endFight, attack, hide, rest, openDm, openSpells, openMore, openDice, select: id => { picked = id; update(true); }, view: () => ({picked, turn: turnId(), visible: visible(), dialog: dialogKind, log: [...log]}),
-      close() { closed = true; doc.removeEventListener('keydown', onKeys); tale?.close(); closeDialog(); view?.removeEventListener('pointerdown', onDown); view?.removeEventListener('pointerup', onUp); clearTimeout(bannerTimer); box.remove(); doc.body.classList.remove('fh-table-on'); }});
+      close() { closed = true; doc.removeEventListener('keydown', onKeys, true); doc.removeEventListener('pointerup', free, true); doc.removeEventListener('pointercancel', free, true); tale?.close(); closeDialog(); view?.removeEventListener('pointerdown', onDown); view?.removeEventListener('pointerup', onUp); clearTimeout(bannerTimer); box.remove(); doc.body.classList.remove('fh-table-on'); }});
   }
   return Object.freeze({create, engaged, experience, woundText, NOTICE_FT, GROUP_FT});
 });

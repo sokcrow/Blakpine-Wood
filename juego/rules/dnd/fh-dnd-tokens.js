@@ -28,6 +28,9 @@
     for (const [test, mark] of BY_ID) if (test.test(id)) return mark;
     return BY_TYPE[String(type || '').toLowerCase()] || (/swarm/.test(String(type)) ? '🐝' : '🧑');
   }
+  // Cada vecino con su cara, siempre la misma, para distinguirlos en la plaza.
+  const FOLK = ['🧑‍🌾', '🧑‍🍳', '🧓', '🧑‍🔧', '🧑‍🦰', '🧑‍🏭', '🧑‍🦱', '🧑‍🎨', '🧑‍🦳', '🧑‍🏫'];
+  const faceOf = row => { if (row?.species !== 'commoner' || !row.id) return glyph(row?.species, row?.type); let n = 7; for (const c of String(row.name || row.id)) n = (n * 31 + c.codePointAt(0)) >>> 0; return FOLK[n % FOLK.length]; };
   const scale = size => SCALE[String(size || 'medium').toLowerCase()] || 1;
   const hex = n => '#' + Number(n).toString(16).padStart(6, '0');
 
@@ -38,18 +41,18 @@
     g.font = '104px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(mark, 96, 104);
     return c;
   }
-  const keyOf = row => [row.species, row.relation, row.color || '', row.size || '', row.spectral === true].join('|');
+  const keyOf = row => [faceOf(row), row.species, row.relation, row.color || '', row.size || '', row.spectral === true].join('|');
   /* Ficha de pie: base del color del bando y retrato que siempre mira a la cámara. */
   function build(THREE, doc, row, colors) {
     const tone = row.color ? parseInt(row.color.slice(1), 16) : colors[row.relation] || colors.neutral, k = scale(row.size), ghost = row.spectral === true, group = new THREE.Group();
     const base = new THREE.Mesh(new THREE.CylinderGeometry(.34 * k, .38 * k, .07, 20), new THREE.MeshLambertMaterial({color: ghost ? 0x8bd8ff : tone, transparent: ghost, opacity: ghost ? .58 : 1, depthTest: !ghost}));
     base.position.y = .035; group.add(base);
-    const map = new THREE.CanvasTexture(picture(doc, glyph(row.species, row.type), hex(ghost ? 0x8bd8ff : tone)));
+    const map = new THREE.CanvasTexture(picture(doc, faceOf(row), hex(ghost ? 0x8bd8ff : tone)));
     const face = new THREE.Sprite(new THREE.SpriteMaterial({map, transparent: true, opacity: ghost ? .6 : 1, depthTest: !ghost, alphaTest: .05}));
     face.scale.set(.95 * k, .95 * k, 1); face.position.y = .1 + .5 * k; if (ghost) face.renderOrder = 20; group.add(face);
     group.userData.token = keyOf(row); group.userData.top = .2 + k;
     return group;
   }
   function dispose(group) { group.removeFromParent(); group.traverse(o => { o.geometry?.dispose?.(); o.material?.map?.dispose?.(); o.material?.dispose?.(); }); }
-  return {glyph, scale, build, dispose, keyOf};
+  return {glyph, faceOf, scale, build, dispose, keyOf};
 });

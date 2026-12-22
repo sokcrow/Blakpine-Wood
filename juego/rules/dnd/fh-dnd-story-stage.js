@@ -12,7 +12,7 @@
   /* env: {state, actorIds, actor, player, minute, random, canSee, canStand, occupied, commit, place, save, label, turns, storage, places, asleep, saveBonus} */
   function create(env) {
     const S = () => env.state.story, mapStory = env.mapStory || (() => null);
-    let nextAt = 0, planAt = 0, busyUntil = 0, queue = [], bubbles = [], scene = null, invited = null, listener = () => {}, dialogOpen = () => false, chased = 0;
+    let nextAt = 0, planAt = 0, busyUntil = 0, queue = [], bubbles = [], scene = null, invited = null, listener = () => {}, dialogOpen = () => false, chased = 0, attending = null;
     const on = () => { try { return env.storage?.getItem(KEY) !== '0'; } catch { return true; } };
     const setOn = v => { try { env.storage?.setItem(KEY, v ? '1' : '0'); } catch { /* sigue en memoria */ } };
     const at = id => id === 'player' ? env.player() : env.actor(id)?.mapParticipant?.position || null;
@@ -97,6 +97,7 @@
         const plan = Story.think(s, world(), {random: env.random}); planAt = now; if (!plan) { nextAt = now + BEAT; return; }
         if (plan.action === 'silence' || plan.action === 'assembly') planAt = now - WAIT + 6000; return;
       }
+      if (s.plan.who === attending) { s.plan = null; nextAt = now + 2500; return; }
       const p = s.plan, a = at(p.who); if (!a || !(env.actor(p.who)?.hp > 0) || p.targetId && !at(p.targetId)) { s.plan = null; nextAt = now + 1500; return; }
       if (p.targetId === 'player' && dialogOpen()) { s.plan = null; nextAt = now + 4000; return; }
       const goal = p.targetId ? at(p.targetId) : target(p), d = goal ? far(a, goal) : 0;
@@ -117,6 +118,7 @@
     }
     // Para el paseo de la vida diaria: a dónde va cada quien por la historia. null = sigue su rutina.
     function direct(id) {
+      if (attending === id) return {stay: true, face: 'player'}; // El jugador le está hablando: no se va a media frase.
       const s = S(); if (!s || !on()) return null;
       if (s.showdown && !s.ending && s.minds[id]) { const v = at(s.villain), q = at(id), d = far(v, q); if (d < 14) { const k = 8 / (d || 1); return {x: q.x + (q.x - v.x) * k, z: q.z + (q.z - v.z) * k, floor: q.floor}; } return null; }
       if (scene?.ids.includes(id)) return {stay: true, face: scene.ids.find(k => k !== id)};
@@ -143,7 +145,7 @@
     // Pistas a la vista: a 30 pies se notan solas.
     function markers() { const s = S(), p = env.player(); if (!s || !p) return []; const out = []; for (const q of s.spots) { if (q.found) continue; const d = far(p, q); if (!q.seen && d < 8 && env.canSee(p, q)) q.seen = true; if (q.seen && d < 45) out.push({...q, distance: d / .3048, info: Story.spotInfo(q.kind)}); } return out; }
     return Object.freeze({KEY, on, setOn, begin, tick, direct, inCast, choose, investigate, deed, markers, story: S, options: id => S() ? Story.options(S(), id) : [], difficulty: (id, verb) => Story.difficulty(S(), id, verb), greeting: id => S() ? Story.greeting(S(), id, env.random) : null, view: () => S() ? Story.view(S()) : null, dmView: () => S() ? Story.dmView(S()) : null,
-      drop() { delete env.state.story; queue = []; bubbles = []; scene = null; invited = null; touch(); }, bubbles: () => bubbles, invited: () => invited?.id || null, listen(fn) { listener = fn || (() => {}); }, whileDialog(fn) { dialogOpen = fn; }, canStart: () => folk().length >= 4});
+      drop() { delete env.state.story; queue = []; bubbles = []; scene = null; invited = null; touch(); }, bubbles: () => bubbles, invited: () => invited?.id || null, attend(id) { attending = id || null; }, listen(fn) { listener = fn || (() => {}); }, whileDialog(fn) { dialogOpen = fn; }, canStart: () => folk().length >= 4});
   }
   return Object.freeze({create, muster});
 });

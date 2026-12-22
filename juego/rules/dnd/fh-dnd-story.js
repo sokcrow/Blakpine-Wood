@@ -265,7 +265,7 @@
     if (verb === 'calm') { if (success) { m.fear = 0; reply('calm'); award(20, 'Tranquilizaste a ' + m.name); if (s.beat > 2 && !(m.suspect[s.villain] >= 40)) doubt(m, s.villain, 45); } else reply('calmNo'); return out; }
     if (verb === 'guide') { reply(m.fear > 0 ? 'afraid' : 'guide'); if (!(m.fear > 0)) out.effects.push({type: 'reveal', spot: 'all'}); return out; }
     if (verb === 'hush') { if (success) { m.fear = 6; reply('cower'); for (const k of others(s)) sway(mind(s, k), -10); } else { m.trust.player = clamp((m.trust.player || 0) - 2, -5, 5); reply('defy', {v: s.hero || 'forastero'}); } return out; }
-    if (verb === 'support') { if (success) { sway(m, 35 + margin * 2); s.support = 2; reply(m.belief > 20 ? 'believe' : 'unsure'); award(15, m.name + ' ahora escucha a ' + name(s, s.witness)); } else { sway(m, -5); reply('laugh'); } return out; }
+    if (verb === 'support') { if (success) { sway(m, 35 + margin * 2); s.support = 2; reply(m.belief > 20 ? 'believe' : 'unsure'); award(15, m.name + ' ahora escucha a ' + name(s, s.witness)); } else { sway(m, -5); reply('laughAt'); } return out; }
     if (verb === 'doubt') { if (success) { sway(m, -35 - margin * 2); reply('nod'); mind(s, s.villain).trust.player = clamp((mind(s, s.villain).trust.player || 0) + 1, -5, 5); } else reply('frown', {v: s.hero || 'forastero'}); return out; }
     if (verb === 'accuse') {
       const right = target === s.villain; if (success) { doubt(m, target, 40 + s.clues.length * 6); sway(m, 15); reply('ok'); if (right && !s.asked['acc:' + id]) { s.asked['acc:' + id] = true; award(20, m.name + ' sospecha de ' + name(s, target)); } }

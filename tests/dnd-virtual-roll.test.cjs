@@ -46,7 +46,7 @@ test('dado manual: no ejecuta antes de pulsar, cancelar no consume, bloqueo y ci
 test('resultado de fallo, privacidad del diálogo y retirada sin cabeza visible',()=>{
  const {document}=dom();let clock=0;const ui=createUI({document,text:T,readHead:()=>null,now:()=>clock});
  ui.request({label:'Ataque',modifier:5,knownDifficulty:false},()=>({roll:1,total:6,hit:false}));
- assert.ok(nodes(document.body).some(n=>n.textContent==='CD —'));assert.ok(!nodes(document.body).some(n=>n.className==='dnd-roll-chance'));
+ assert.ok(nodes(document.body).some(n=>n.textContent==='Dificultad oculta'));assert.ok(!nodes(document.body).some(n=>n.className==='dnd-roll-chance'));
  nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20').click();clock=1000;ui.tick();clock=2200;ui.tick();const result=nodes(document.body).find(n=>n.className==='dnd-roll-result is-failure');assert.ok(result.hidden);ui.close();
 });
 test('motor conectado al diálogo: cero dados al preparar y al cancelar; tirada al confirmar',()=>{

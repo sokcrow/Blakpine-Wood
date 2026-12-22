@@ -3769,7 +3769,7 @@
     const testOptions=sheet.testFlags(state.player,kind,id,options);
     const label=testLabel(kind,id,options);
     globalThis.FHPlayerMenu?.close?.(false);
-    return rollUI.request({label,modifier,dc,knownDifficulty:options.knownDifficulty!==false,outcomeOnly:options.focus===true,onCancel:options.onCancel,...testOptions},physicalDice=>{
+    return rollUI.request({label,icon:kind==='skill'&&doc.baseURI?new URL('./juego/assets/dnd-icons/skills/'+id.replace(/[A-Z]/g,c=>'_'+c.toLowerCase())+'.png',doc.baseURI).href:null,modifier,dc,knownDifficulty:options.knownDifficulty!==false,outcomeOnly:options.focus===true,onCancel:options.onCancel,...testOptions},physicalDice=>{
      if(closed||state.revision-ambient!==revision||sheet.bonus(state.player,kind,id,options)!==modifier){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);options.onCancel?.();return null;}
      const result=rollTest(kind,id,dc,{...testOptions,ability:options.ability,focus:options.focus===true,...(physicalDice?{dice:physicalDice}:{})});options.onResult?.(result);return result;
     });

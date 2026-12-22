@@ -18,8 +18,9 @@
     believe: ['Que los dioses nos cuiden… te creo.', 'Eso explica los ruidos de anoche.', 'Tienes la cara de quien lo vio de verdad. ¿Qué hacemos?', 'Voy a atrancar la puerta. Y a contarlo.'],
     unsure: ['No sé qué pensar, {w}.', 'Raro sí es. Pero, ¿muertos?', 'Tráeme algo que pueda ver y hablamos.'],
     laugh: ['¿Muertos? Muerto de sueño estás tú, {w}.', 'Ja. ¿Y también volaban?', 'Deja la sidra, {w}.', 'Otra vez con eso. Ve a descansar.'],
+    laughAt: ['¿Muertos? ¿Tú también, {h}?', 'Ja. Se ve que acabas de llegar, {h}.', 'Eso te lo contó {w}, ¿verdad? Me lo imaginaba.', 'Llevo aquí toda la vida, {h}. En ese bosque solo hay ciervos.'],
     // Culpable
-    deny: ['¿{w}? Pobre alma, no duerme desde el invierno. Eran leñadores, {b}.', 'Yo pasé por {p} {t}. Había niebla y dos ciervos. Nada más.', 'Muertos que andan… {b}, tú eres más sensato que eso.', 'Pregúntate qué gana {w} asustando a la gente.'],
+    deny: ['¿{w}? Pobre alma, no duerme desde el invierno. Eran leñadores, {b}.', 'Yo pasé por {p} {t}. Había niebla y dos ciervos. Nada más.', 'Muertos que andan… {b}, tú tienes más cabeza que eso.', 'Pregúntate qué gana {w} asustando a la gente.'],
     discredit: ['{w} me debe dinero, ¿sabías? Ahora inventa cosas para que no se lo recuerde.', 'No quería decirlo, pero {w} habla solo por las noches.', 'La última vez fue un lobo del tamaño de una casa. ¿Te acuerdas, {b}?'],
     slip: ['Eran solo tres… digo, seguro eran ciervos.', 'En {p} nadie cava a esa hora. Quiero decir… eso imagino.', '¿Mis manos? Es ceniza. Del horno.'],
     threaten: ['Bonita noche, {w}. Sería una pena que te perdieras en {p}.', 'Los muertos no cuentan historias, {w}. Tú sigues contándolas. Curioso.', 'Olvida lo que viste y dormirás. No lo olvides, y no dormirás solo.'],
