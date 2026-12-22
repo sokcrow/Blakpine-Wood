@@ -728,3 +728,5 @@ Vive en `fh-dnd-possess.js`. El fantasma lleva `held = {by, inside, ghost}` y su
 **Regla de la casa**: el personaje repite la salvación al final de cada uno de sus turnos, con ventaja desde la segunda. En el manual dura hasta que lo saquen; en una mesa de una persona eso dejaría a alguien sin jugar.
 
 Protección contra el bien y el mal y Disipar el bien y el mal ya imponen desventaja a los ataques de aberraciones, celestiales, elementales, feéricos, infernales y muertos vivientes.
+
+Carga: `patch()` en `juego/core/fh-multimode-save-hook.js` pone `fhRetryScript` en todos los archivos del motor, no solo en los de D&D. Antes, uno solo que la red cortara dejaba el mapa sin abrir.
