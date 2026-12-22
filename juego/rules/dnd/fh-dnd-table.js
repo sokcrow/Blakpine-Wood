@@ -546,10 +546,10 @@
     }
     function placingBar() {
       const p = placing, info = Walls.SPELLS[p.s.id], form = {spell: p.s.id, side: p.side, ...wallForm(p)}, under = visible().filter(v => info.make || info.touch ? Walls.inside(form, position(v.id), .5) : false), why = wallWhy(p), sizes = [10, 20, 30, 40, 60, 100].filter(n => n <= info.len);
-      const rows = [big3('main', '🧱', 'Levantar', why || ((under.length ? 'Alcanza a ' + under.length : 'No daña a nadie') + ((info.make || info.touch) && Walls.inside(form, E.player(), .5) ? ' ¡y a ti!' : '')), raiseWall, why)];
+      const rows = [big3('main', '🧱', 'Levantar', why || ((under.length ? 'Alcanza a ' + under.length : 'No daña a nadie') + ((info.make || info.touch) && Walls.inside(form, E.player(), .5) ? ' ¡y a ti!' : info.side && Walls.hot(form, E.player()) ? ' · ¡te quema!' : '')), raiseWall, why)];
       if (!p.ring) rows.push(big3('', '↻', 'Girar', '', () => { p.angle += Math.PI / 8; }), big3('', '↔', p.feet + ' pies', 'largo', () => { p.feet = sizes[(sizes.indexOf(p.feet) + 1) % sizes.length]; }));
-      if (info.ring) rows.push(big3('', p.ring ? '╱' : '◯', p.ring ? 'Línea' : 'Anillo', p.ring ? '' : info.ring * 2 + ' pies', () => { p.ring = !p.ring; if (p.ring) p.side = 1; }));
-      if (info.side) rows.push(big3('', '🔥', 'Lado', p.ring ? p.side > 0 ? 'quema dentro' : 'quema fuera' : 'cambia el calor', () => { p.side *= -1; }));
+      if (info.ring) rows.push(big3('', p.ring ? '╱' : '◯', p.ring ? 'Línea' : 'Anillo', p.ring ? '' : info.ring * 2 + ' pies', () => { p.ring = !p.ring; p.side = p.ring ? 1 : -Walls.sideOf(wallForm(p), E.player()); }));
+      if (info.side) rows.push(big3('', '🔥', 'Lado', p.ring ? p.side > 0 ? 'quema dentro' : 'quema fuera' : p.side === Walls.sideOf(form, E.player()) ? 'quema hacia ti' : 'quema al otro lado', () => { p.side *= -1; }));
       rows.push(big3('end', '✕', 'Cancelar', '', () => { placing = null; })); bar.replaceChildren(...rows);
     }
     function openMore() {
@@ -694,6 +694,7 @@
     }
 
     /* ---------- dibujo ---------- */
+    const face = () => { const f = Forms?.now(me())?.beast; return f ? el('span', 'tb-glyph', tokens?.glyph(f, data?.monsters?.[f]?.type) || '🐾') : icon(me().classId); };
     const icon = classId => { const img = el('img'); img.alt = ''; img.src = new URL('./juego/assets/dnd-icons/classes/' + classId + '.png', doc.baseURI).href; img.onerror = () => { img.replaceWith(el('span', '', '⚔')); }; return img; };
     function big3(cls, glyph, text, sub, run, off) { const b = button('tb-act ' + cls + (off ? ' off' : ''), '', () => { if (off) throw Error(off); run(); }); b.append(typeof glyph === 'string' ? el('span', 'tb-glyph', glyph) : glyph, el('strong', '', text)); if (sub) b.append(el('small', '', sub)); return b; }
     function paintBar() {
@@ -748,7 +749,7 @@
     function paintOrder() {
       const t = turns(); order.hidden = !t; if (!t) { order.replaceChildren(); return; }
       order.replaceChildren(el('li', 'tb-round-no', 'R' + t.round), ...t.order.filter(id => id === 'player' || E.mapActor(id)?.hp > 0).map(id => {
-        const li = el('li', 'rel-' + relation(id) + (id === turnId() ? ' now' : '')), b = button('', id === 'player' ? '' : tokens?.glyph(E.mapActor(id)?.bestiaryId, data?.monsters?.[E.mapActor(id)?.bestiaryId]?.type) || label(id).slice(0, 2), () => { if (id !== 'player') picked = id; }); b.title = label(id); b.setAttribute('aria-label', label(id) + (id === turnId() ? ', su turno' : '')); if (id === 'player') b.replaceChildren(icon(me().classId)); li.append(b);
+        const li = el('li', 'rel-' + relation(id) + (id === turnId() ? ' now' : '')), b = button('', id === 'player' ? '' : tokens?.glyph(E.mapActor(id)?.bestiaryId, data?.monsters?.[E.mapActor(id)?.bestiaryId]?.type) || label(id).slice(0, 2), () => { if (id !== 'player') picked = id; }); b.title = label(id); b.setAttribute('aria-label', label(id) + (id === turnId() ? ', su turno' : '')); if (id === 'player') b.replaceChildren(face()); li.append(b);
         const L = id === 'player' ? null : legend(id); if (L?.max) { const s = el('span', 'tb-stars', '★'.repeat(L.left) + '☆'.repeat(L.max - L.left)); s.setAttribute('aria-label', L.left + ' de ' + L.max + ' puntos legendarios'); li.append(s); } return li;
       }));
     }
@@ -757,7 +758,7 @@
       heroHp.textContent = p.hp + '/' + p.maxHp + (p.temporaryHp ? ' +' + p.temporaryHp : '');
       const c = p.spellcasting?.concentration, tags = [...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.held?.inside ? 'Dentro de ' + label(p.held.by) : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
       let ac = p.armorClass; try { ac = sheet.overview(p).armorClass; } catch {} const xp = XP?.progress(p); heroXp.style.width = Math.round((xp?.ratio || 0) * 100) + '%'; hero.title = xp ? xp.to === null ? xp.xp + ' PX · nivel máximo' : xp.xp + ' / ' + xp.to + ' PX' : ''; heroMeta.textContent = 'CA ' + ac + ' · Nv ' + p.level + (xp?.ready ? ' ⬆' : '') + (tags.length ? ' · ' + tags.join(', ') : '');
-      if (heroIcon.dataset.id !== p.classId) { heroIcon.dataset.id = p.classId; heroIcon.replaceChildren(icon(p.classId)); }
+      const look = Forms?.now(p)?.beast || p.classId; if (heroIcon.dataset.id !== look) { heroIcon.dataset.id = look; heroIcon.replaceChildren(face()); }
     }
     function paintStatus() {
       const t = turns(); status.hidden = !t || me().hp <= 0; if (status.hidden) return;

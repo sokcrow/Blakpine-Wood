@@ -2522,8 +2522,8 @@
   function vfxSnapshot(){
    if(closed)return null;
    const p=player(),pos=id=>id==='player'?p:mapActor(id)?.mapParticipant?.position||null;
-   const actors=mapIds().map(id=>{const a=mapActor(id);return {id,pos:a.mapParticipant.position,hp:a.hp,conditions:[...(a.conditions||[])],seen:perceives(a,p),concentrating:!!a.concentration};});
-   if(p)actors.push({id:'player',pos:p,hp:state.player.hp,conditions:[...(state.player.conditions||[])],seen:true,concentrating:!!state.player.spellcasting?.concentration});
+   const actors=mapIds().map(id=>{const a=mapActor(id);return {id,pos:a.mapParticipant.position,hp:a.hp,form:a.warlockEffects?.polymorph?.beast||'',conditions:[...(a.conditions||[])],seen:perceives(a,p),concentrating:!!a.concentration};});
+   if(p)actors.push({id:'player',pos:p,hp:state.player.hp,form:state.player.warlockEffects?.polymorph?.beast||'',conditions:[...(state.player.conditions||[])],seen:true,concentrating:!!state.player.spellcasting?.concentration});
    const spell=s=>s?{id:s.id??s.revision,spellId:s.spellId,actorId:s.actorId||'player',point:s.point||s.center||null,
     events:(s.events||s.scene?.events||[]).map(e=>({targetId:e.targetId,hit:e.hit,saved:e.saved,damage:e.damage||0,healing:e.healing||0,type:e.damageBreakdown?.[0]?.type||null})),
     damage:s.damage||0,type:s.damageBreakdown?.[0]?.type||null}:null;

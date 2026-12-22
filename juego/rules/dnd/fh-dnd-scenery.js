@@ -21,13 +21,13 @@
     function drop(m) { m.group.parent?.remove(m.group); m.group.traverse(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); }
     function build(THREE, doc, w) {
       const W = root.FHDndWalls, info = W.SPELLS[w.spell], look = LOOK[w.spell], group = new THREE.Group(), thick = Math.max(.12, info.thick * FT * .5); let tex = textures.get(w.spell);
-      if (!tex) { tex = new THREE.CanvasTexture(paint(doc, look)); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; textures.set(w.spell, tex); }
+      if (!tex) { tex = new THREE.CanvasTexture(paint(doc, look)); textures.set(w.spell, tex); }
       const mat = new THREE.MeshBasicMaterial({map: tex, color: w.bad ? 0xff6a5e : 0xffffff, transparent: true, opacity: w.preview ? Math.min(.55, look.a) : look.a, side: THREE.DoubleSide, depthWrite: look.a >= .95 && !w.preview});
       for (const p of W.standing(w)) {
         const dx = p.b.x - p.a.x, dz = p.b.z - p.a.z, len = Math.hypot(dx, dz), sheets = info.solid && look.a > .6 ? [0] : [-thick / 2, thick / 2];
         for (const off of sheets) {
-          const geo = info.solid && look.a > .6 ? new THREE.BoxGeometry(len + .02, TALL, thick) : new THREE.PlaneGeometry(len, TALL), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * Math.max(.2, len / TALL) + p.i * .37); uv.needsUpdate = true;
-          const mesh = new THREE.Mesh(geo, mat); mesh.position.set((p.a.x + p.b.x) / 2 - dz / len * off, TALL / 2, (p.a.z + p.b.z) / 2 + dx / len * off); mesh.rotation.y = -Math.atan2(dz, dx); mesh.renderOrder = 6; group.add(mesh);
+          const geo = info.solid && look.a > .6 ? new THREE.BoxGeometry(len + .02, TALL, thick) : new THREE.PlaneGeometry(len, TALL), uv = geo.attributes.uv; if (p.i % 2) { for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); uv.needsUpdate = true; } // cada tramo usa el dibujo entero, uno sí y uno no al revés
+          const mesh = new THREE.Mesh(geo, mat); mesh.position.set((p.a.x + p.b.x) / 2 - dz / len * off, TALL / 2, (p.a.z + p.b.z) / 2 + dx / len * off); mesh.rotation.y = -Math.atan2(dz, dx); mesh.renderOrder = 6; if (look.move) { mesh.userData.sway = p.i * 1.7 + (off > 0 ? 2.4 : 0); mesh.userData.move = look.move; } group.add(mesh);
         }
         // En el suelo, el borde del muro y hasta dónde quema.
         const foot = new THREE.Mesh(new THREE.PlaneGeometry(len, Math.max(.3, info.thick * FT)), new THREE.MeshBasicMaterial({color: w.bad ? 0xff6a5e : new THREE.Color(look.c[1]), transparent: true, opacity: .45, depthWrite: false})); foot.rotation.set(-Math.PI / 2, 0, -Math.atan2(dz, dx)); foot.position.set((p.a.x + p.b.x) / 2, .05, (p.a.z + p.b.z) / 2); foot.renderOrder = 4; group.add(foot);
@@ -41,7 +41,7 @@
       for (const [k, m] of made) if (!keys.has(k) || m.group.parent !== story) { drop(m); made.delete(k); }
       if (story) for (const w of list) { const k = keyOf(w); if (!made.has(k)) { const group = build(THREE, doc, w); story.add(group); made.set(k, {group, born: now, preview: !!w.preview}); } }
       for (const m of made.values()) if (!m.preview) m.group.scale.y = Math.min(1, .05 + (now - m.born) / 420);
-      for (const [id, tex] of textures) { const v = LOOK[id].move; if (!v) continue; if (LOOK[id].glow) { tex.offset.y = -Math.abs(Math.sin(now * .0016)) * .06; tex.offset.x = Math.sin(now * .0011) * .05; } else tex.offset.x = now * .0004 * v % 1; }
+      for (const m of made.values()) for (const o of m.group.children) if (o.userData.sway !== undefined) { const k = 1 + .07 * Math.sin(now * .006 * o.userData.move + o.userData.sway); o.scale.y = k; o.position.y = TALL * k / 2; }
       // Transformado: en vez de su dibujo se ve la ficha de la criatura.
       const row = scene?.form && {id: 'form', species: scene.form.id || scene.form, type: scene.form.type, size: scene.form.size, relation: 'ally'}, key = row ? row.species : '';
       if (form && (form.key !== key || form.group.parent !== story)) { root.FHDndTokens?.dispose(form.group); form = null; }

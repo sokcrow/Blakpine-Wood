@@ -109,7 +109,7 @@
       const n = Math.min(missing, row.remaining, Number.isSafeInteger(amount) && amount > 0 ? amount : missing);
       pay(next, 'lay-on-hands', n); target.hp += n; text = 'Imponer las manos: +' + n + ' PG. Quedan ' + (row.remaining - n) + '.';
     } else if (id === 'wild-shape' || id === 'unshape') {
-      const F = typeof module === 'object' && module.exports ? require('./fh-dnd-forms.js') : globalThis.FHDndForms; if (id === 'unshape') return {state: F.drop(next, 'player'), text: 'Vuelves a tu forma.', events};
+      const F = typeof module === 'object' && module.exports ? require('./fh-dnd-forms.js') : globalThis.FHDndForms; if (id === 'unshape') return {state: F.drop(next, 'player'), text: '', events};
       if (row.max) pay(next, 'wild-shape'); return {state: F.take(next, 'player', {form, kind: 'wild', expires: now + Math.floor(p.level / 2) * 60}), text: '', events};
     } else if (id === 'smite') {
       if (p.smiteArmed) { delete p.smiteArmed; text = 'Guardas el castigo divino.'; }

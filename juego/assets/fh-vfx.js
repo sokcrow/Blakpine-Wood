@@ -106,6 +106,8 @@
     // Cambios de vida: números flotantes (daño y curación) y caídas.
     for (const a of next.actors || []) {
       const o = prevActors.get(a.id); if (!o || !a.seen || !a.pos) continue;
+      // Cambiar de cuerpo no es una herida ni una cura.
+      if ((a.form || '') !== (o.form || '')) continue;
       const d = (a.hp ?? 0) - (o.hp ?? 0);
       if (d < 0) out.push({kind: 'damage', pos: a.pos, amount: -d, type: null, id: a.id});
       if (d > 0) out.push({kind: 'heal', pos: a.pos, amount: d, id: a.id});

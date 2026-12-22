@@ -491,12 +491,12 @@
   const original=Object.fromEntries(beastKeys.map(k=>[k,Object.hasOwn(a,k)?copy(a[k]):null]));
   for(const k of beastKeys)if(Object.hasOwn(beast,k))a[k]=copy(beast[k]);
   if(S.valid({...a,attacks:original.attacks,activeAttackId:original.activeAttackId})&&original.attacks){
-   const names=globalThis.FH_DND_BESTIARY_TEXT?.names;
+   const names=globalThis.FH_DND_BESTIARY_TEXT?.names,said=globalThis.FH_DND_BESTIARY_ACTION_TEXT?.[id]?.actions;
    const attacks=beast.actions.flatMap((x,i)=>{
     if(!Number.isFinite(x.attack_bonus)||!x.damage?.length)return [];
     const r=x.damage[0],m=r.dice?.match(/^(\d+)d(\d+)([+-]\d+)?$/);
     if(!m)return [];
-    return [{id:'beast-form-'+i,name:(names?.[id]||id)+' · '+(x.name||'Ataque salvaje'),ability:'str',natural:true,
+    return [{id:'beast-form-'+i,name:said?.[x.id]?.[0]?.replace(/\s*\([^)]*\)/g,'')||(names?.[id]||id)+' · Ataque salvaje',ability:'str',natural:true,
      rangeFt:5,proficient:true,damageCount:+m[1],damageDie:+m[2],damageType:r.type,formAttack:x.attack_bonus,formDamage:+(m[3]||0)}];
    });
    if(!attacks.length)fail('DND_INVOCATION_FORM');
