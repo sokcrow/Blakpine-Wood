@@ -16,6 +16,8 @@
   // Qué criaturas tienen cuerpo de persona. La lista vive en el taller; aquí se copia al arrancar.
   const BODIES = new Set('commoner noble guard knight veteran gladiator bandit bandit-captain thug spy assassin scout berserker tribal-warrior mage archmage druid priest acolyte cultist cult-fanatic goblin hobgoblin bugbear orc kobold drow duergar deep-gnome-svirfneblin lizardfolk grimlock half-red-dragon-veteran werewolf-human werebear-human wereboar-human wererat-human weretiger-human zombie ogre-zombie ghoul ghast skeleton wight mummy mummy-lord lich vampire-vampire vampire-spawn ghost specter wraith shadow ogre troll oni hill-giant stone-giant frost-giant fire-giant cloud-giant storm-giant succubus-incubus bearded-devil barbed-devil chain-devil horned-devil pit-fiend balor imp erinyes night-hag green-hag sea-hag rakshasa deva planetar solar dryad medusa minotaur doppelganger djinni efreeti azer gargoyle animated-armor shield-guardian iron-golem stone-golem clay-golem flesh-golem'.split(' '));
   const embodied = species => BODIES.has(String(species || ''));
+  // Con ?lento=1 en la dirección, los golpes van cinco veces más despacio: sirve para mirarlos bien.
+  const PACE = (() => { try { return /[?&]lento=1/.test(root.parent.location.search) ? .22 : 1; } catch { return 1; } })();
   const FAINT = /^(ghost|specter|wraith|shadow)$/;
 
   // Qué animación toca, sin tocar three.js: así se puede probar.
@@ -112,7 +114,7 @@
       calm() { once = null; quiet(); },
       seat(v) { sit = v; },
       step(dt, rate = 1) {
-        if (!clip) return; fade = Math.min(1, fade + dt / .2); phase += dt * (once ? 1.12 : rate) / clip.dur;
+        if (!clip) return; fade = Math.min(1, fade + dt / .2); phase += dt * (once ? 1.12 * PACE : rate) / clip.dur;
         if (once && phase >= 1) { once = null; quiet(); start(clips.get('Reposo') || clip); } else if (!once) phase %= 1;
         sample(clip, phase); if (once && clip.strokes.length) ribbons(clip, phase);
       },
