@@ -13,7 +13,10 @@
       else if (e.type === 'gold') { const inv = me().inventory; if (inv?.coins) { inv.coins.gp = (inv.coins.gp || 0) + e.amount; say('Recibes ' + e.amount + ' po.', 2600); } }
       else if (e.type === 'approach') say(label(e.id) + ' quiere hablar contigo.', 4200);
       else if (e.type === 'danger') { banner('¡Peligro!'); say(e.text, 5200); unread++; }
-      else if (e.type === 'ending') win.setTimeout(() => { if (!t.closed()) showEnding(e); }, 2600);
+      else if (e.type === 'ending') {
+        // El final espera a que cierres lo que estás leyendo o tirando.
+        const show = () => { if (t.closed()) return; if (t.dialog() || doc.querySelector('[role="dialog"]')) { win.setTimeout(show, 900); return; } showEnding(e); }; win.setTimeout(show, 2600);
+      }
     });
     const speech = (body, id, text) => { const p = el('p', 'tb-speech'); p.append(el('b', '', label(id) + ': '), doc.createTextNode('«' + text + '»')); body.append(p); };
 

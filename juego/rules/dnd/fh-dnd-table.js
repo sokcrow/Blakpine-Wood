@@ -364,7 +364,7 @@
       if (spot) { go.textContent = goal.far ? 'Ir hasta donde alcance' : 'Ir aquí · ' + Math.round(goal.found.feet) + ' pies'; go.style.transform = 'translate(' + Math.round(spot.x) + 'px,' + Math.round(spot.y) + 'px) translate(-50%,-100%)'; }
     }
     const rollFor = (skill, dc, then) => { if (E.requestTest('skill', skill, dc, {knownDifficulty: false, onResult: r => { if (r) win.setTimeout(() => { if (!closed) act(() => then(r)); }, 900); }}) === null) throw Error('Ahora no se pueden tirar dados.'); };
-    const tale = root.FHDndStoryUi?.mount({root, doc, win, E, stage: E.story, el, button: (cls, text, run) => button(cls, text, run), pic, sheetOf, closeDialog, say, banner: text => banner(text), label, goNear, chips: (...a) => chips(...a), gainXp, me, roll: rollFor, layer: floats, dialog: () => dialog, closed: () => closed, record: text => record(text),
+    const tale = root.FHDndStoryUi?.mount({root, doc, win, E, stage: E.story, el, button: (cls, text, run) => button(cls, text, run), pic, sheetOf, closeDialog, say, banner: text => banner(text), label, goNear, chips: (...a) => chips(...a), gainXp, me, roll: rollFor, layer: floats, dialog: () => dialog, closed: () => closed, record: (text, spoken) => record(text, spoken),
       goTo(p, ft, then) { const at = E.player(), far = () => participants.distance(E.player(), p); if (!at || far() <= ft) return then(); const found = plan(p); if (!found) throw Error('No hay camino hasta ahí.'); walkTo(found, {done: () => far() <= ft, then}); }}) || null;
     box.append(floats, go, hero, order, quick, journal, dock, big); doc.body.append(box); doc.body.classList.add('fh-table-on');
     let bannerTimer = 0;
