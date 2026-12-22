@@ -50,7 +50,7 @@ detect-magic|Sientes la magia a 30 pies y ves su aura y su escuela, hasta 10 min
 detect-poison-and-disease|Sientes venenos, criaturas venenosas y enfermedades a 30 pies.
 divine-word|Una palabra ensordece, ciega, aturde o mata según los PG que le queden a cada enemigo.
 dominate-beast|Una bestia obedece tus órdenes hasta 1 minuto con concentración. Salva Sabiduría.
-earthquake|La tierra tiembla: derriba a la gente, abre grietas y daña edificios.
+earthquake|La tierra tiembla en 100 pies: derriba cada turno y abre grietas.
 eldritch-blast|Un rayo de 1d10 de fuerza. Lanzas más rayos en los niveles 5, 11 y 17.
 enhance-ability|Quien toques tiene ventaja en las pruebas de una característica hasta 1 hora.
 enthrall|Quienes te escuchen y no salven Sabiduría notan peor a los demás durante 1 minuto.
@@ -72,7 +72,7 @@ flaming-sphere|Una bola de fuego que mueves con tu acción adicional: 2d6 a quie
 flesh-to-stone|El blanco queda sujeto y puede volverse de piedra. Salva Constitución.
 floating-disk|Un disco flotante te sigue y carga hasta 500 libras durante 1 hora.
 forbiddance|Nadie entra por magia al lugar protegido, y las criaturas que elijas se dañan al cruzarlo.
-forcecage|Una jaula invisible encierra una zona durante 1 hora. No se rompe a golpes.
+forcecage|Encierra a quien elijas durante 1 hora. Entre los barrotes pasan flechas y conjuros.
 foresight|Quien toques ve venir todo: ventaja en sus tiradas y desventaja para quien lo ataque, 8 horas.
 freezing-sphere|Un globo de frío estalla en 60 pies: 10d6. Salvar Constitución lo deja en la mitad.
 gate|Abres un portal a un punto exacto de otro plano, y puedes llamar a alguien por su nombre.
@@ -82,7 +82,7 @@ glibness|En tus pruebas de Carisma puedes cambiar el dado por un 15 durante 1 ho
 glyph-of-warding|Escondes una runa que estalla (5d8) o suelta un conjuro cuando pase lo que digas.
 grease|El suelo se vuelve resbaladizo en 10 pies y tira a quien no salve Destreza.
 guards-and-wards|Proteges un edificio con niebla, puertas cerradas, telarañas y pasillos que confunden.
-gust-of-wind|Un viento en línea de 60 pies empuja a quien no salve Fuerza y apaga las llamas.
+gust-of-wind|Un viento de 60 pies que sale de ti: empuja 15 pies, frena y se lleva las nubes.
 hallow|Consagras un lugar: ciertos seres no entran, y le añades un efecto que elijas.
 hallucinatory-terrain|Un terreno natural parece, suena y huele como otro durante 24 horas.
 heal|Curas 70 PG y quitas la ceguera, la sordera y las enfermedades.
@@ -129,7 +129,7 @@ poison-spray|Una nube de veneno a 10 pies: 1d12. Salva Constitución.
 polymorph|Conviertes a una criatura en una bestia hasta 1 hora con concentración. Salva Sabiduría.
 prayer-of-healing|Tras 10 minutos de rezo curas 2d8 más tu modificador a hasta seis criaturas.
 prismatic-spray|Siete rayos de colores en un cono de 60 pies, cada uno con un efecto distinto.
-prismatic-wall|Un muro de siete colores que ciega, daña y detiene a quien lo cruce.
+prismatic-wall|Un muro de siete colores que ciega de cerca y casi mata a quien lo cruce. A los tuyos no.
 private-sanctum|Nadie puede espiar ni aparecer por magia en el lugar protegido durante 24 horas.
 programmed-illusion|Una ilusión con sonido aparece cuando pase lo que describas.
 project-image|Un doble tuyo aparece lejos: ves, oyes y hablas a través de él.
@@ -140,7 +140,7 @@ regenerate|Curas 4d8 + 15 y 1 PG por turno durante 1 hora. Los miembros perdidos
 reincarnate|Alguien muerto hace menos de 10 días vuelve en un cuerpo nuevo de raza al azar.
 resilient-sphere|Encierras a una criatura en una esfera que nada atraviesa. Salva Destreza.
 resistance|Quien toques suma 1d4 a una salvación.
-reverse-gravity|En la zona, todo cae hacia arriba hasta 1 minuto con concentración.
+reverse-gravity|En 50 pies, todos caen hacia arriba; cuando acaba, caen al suelo.
 revivify|Alguien muerto hace menos de 1 minuto vuelve con 1 PG.
 rope-trick|Una cuerda lleva a un escondite invisible donde caben ocho durante 1 hora.
 scorching-ray|Tres rayos de 2d6 de fuego, contra uno o varios blancos.

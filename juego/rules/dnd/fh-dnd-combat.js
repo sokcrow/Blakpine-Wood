@@ -171,7 +171,7 @@
  const swimsAtWalkSpeed=a=>a?.features?.feats?.some(f=>f.invocation==='gift-of-the-depths')===true||aquaticAdaptation(a);
  const breathesUnderwater=a=>swimsAtWalkSpeed(a)||hasWarlockEffect(a,'water-breathing');
  function baseMovementSpeed(actor){
-  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.tombOfLevistus||actor?.warlockEffects?.['irresistible-dance']||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.chainBond?.invested&&actor.chainBond.activeMode===actor.chainBond.medium?Math.max(40,actor.chainBond.nativeFt||0):actor?.speedFt??0)+(actor?.longstride?10:0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)));
+  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.held?.aloft>0||actor?.held?.pit>0||actor?.conditions?.includes('grappled')||actor?.tombOfLevistus||actor?.warlockEffects?.['irresistible-dance']||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.chainBond?.invested&&actor.chainBond.activeMode===actor.chainBond.medium?Math.max(40,actor.chainBond.nativeFt||0):actor?.speedFt??0)+(actor?.longstride?10:0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)));
  }
  const plainSpeed=actor=>expanded?.speed(actor,baseMovementSpeed(actor))??baseMovementSpeed(actor);
  const movementSpeed=actor=>actor?.buffs?.haste&&globalThis.FHDndBuffs?globalThis.FHDndBuffs.speed(actor,plainSpeed(actor)):plainSpeed(actor);

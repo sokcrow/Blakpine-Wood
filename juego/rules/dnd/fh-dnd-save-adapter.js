@@ -44,7 +44,7 @@
  // Lo que estaba pasando en la pelea y no vive en la ficha: furia, bendiciones, efectos, quién te sujeta y tu forma.
  function carryLive(old,next){
   const p=next.player,same=old.classId===p.classId;
-  for(const key of ['buffs','lingering','stable','ghostProof',...(same?['raging','reckless','smiteArmed']:[])])
+  for(const key of ['buffs','lingering','stable','ghostProof','prism','rift',...(same?['raging','reckless','smiteArmed']:[])])
    if(old[key]!==undefined&&p[key]===undefined)p[key]=copy(old[key]);
   const held=old.held;
   if(plain(held)){

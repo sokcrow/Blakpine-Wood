@@ -190,9 +190,9 @@
  const DM_REASONS={choice:'Requiere una elección abierta del DM.'};
  const persistent=new Set(['moonbeam','spirit-guardians','call-lightning','flaming-sphere','cloud-of-daggers','wall-of-fire','wall-of-ice','wall-of-thorns','blade-barrier','insect-plague','incendiary-cloud','cloudkill','storm-of-vengeance','black-tentacles','web','entangle','grease','xge-amanecer','xge-tierra-en-erupcion']);
  // Los muros los levanta y resuelve FHDndWalls: aquí solo se paga el conjuro.
- const WALLS=new Set(['wall-of-fire','wall-of-ice','wall-of-thorns','blade-barrier','wind-wall','wall-of-stone','wall-of-force']);
+ const WALLS=new Set(['wall-of-fire','wall-of-ice','wall-of-thorns','blade-barrier','wind-wall','wall-of-stone','wall-of-force','prismatic-wall','forcecage']);
  // Lo mismo con las zonas que se quedan en el mapa.
- const ZONES=new Set(['moonbeam','spirit-guardians','flaming-sphere','cloud-of-daggers','insect-plague','incendiary-cloud','cloudkill','black-tentacles','web','entangle','grease','sleet-storm','stinking-cloud','spike-growth','fog-cloud','darkness','silence','create-bonfire','xge-amanecer','xge-tierra-en-erupcion','call-lightning','guardian-of-faith']);
+ const ZONES=new Set(['moonbeam','spirit-guardians','flaming-sphere','cloud-of-daggers','insect-plague','incendiary-cloud','cloudkill','black-tentacles','web','entangle','grease','sleet-storm','stinking-cloud','spike-growth','fog-cloud','darkness','silence','create-bonfire','xge-amanecer','xge-tierra-en-erupcion','call-lightning','guardian-of-faith','gust-of-wind','reverse-gravity','storm-of-vengeance','earthquake','antilife-shell']);
  function mode(id){
   const s=D.spells[id],rule=R[id]||{};if(!s)return null;
   if(ZONES.has(id))return 'utility';

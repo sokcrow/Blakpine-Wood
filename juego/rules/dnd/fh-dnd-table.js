@@ -49,7 +49,7 @@
     const ruled = () => E.control?.lost() || '', SWAY = {exile: ['🌀', 'Estás en otro plano', () => 'Vuelves al acabar'], thrall: ['🧠', 'Tu cuerpo no te obedece', () => (Control.of(me(), 'thrall')?.by || 'Alguien') + ' da las órdenes'], lure: ['🎵', 'La canción te llama', () => 'Repites la salvación al acabar'], daze: ['💫', 'Estás en plena confusión', () => { const m = E.control.motion('player'); return 'Sacas ' + m.roll + ': ' + ({'random-move': 'caminas sin rumbo', 'random-melee': 'golpeas a quien esté cerca', none: 'no haces nada'}[m.kind] || ''); }], urge: ['🕊', 'Una voz te convenció', () => Control.of(me(), 'urge')?.mode === 'go' ? 'Te vas de aquí' : 'Bajas las armas'], panic: ['😱', 'Huyes con pánico', () => 'Repites la salvación al acabar']};
     const lostTurn = () => { if (me().hp > 0 && me().possessed) return 'poseído'; if (ruled()) return 'sin control'; const c = me().hp > 0 && (me().conditions || []).find(x => ['paralyzed', 'stunned', 'unconscious', 'incapacitated', 'petrified'].includes(x)); return c ? CONDITIONS[c] || c : ''; };
     const position = id => id === 'player' ? E.player() : E.mapActor(id)?.mapParticipant?.position;
-    const distance = id => { const a = E.player(), b = position(id); return a && b ? participants.distance(a, b) : Infinity; };
+    const distance = id => { const a = E.player(), b = position(id); return a && b ? (d => E.walls?.any() ? E.walls.stretch(d, 'player', id) : d)(participants.distance(a, b)) : Infinity; };
     const relation = id => id === 'player' ? 'player' : E.mapActor(id)?.mapParticipant?.relation;
     const label = id => id === 'player' ? me().name || 'Tú' : E.label(E.mapActor(id));
     const clear = (a, b) => { try { return E.practiceMap?.canSee?.(a, b) === true; } catch { return false; } };
@@ -73,7 +73,7 @@
     const moveLeft = () => { if (!turns()) return Infinity; if (!mine()) return 0; try { return Math.max(0, E.motion.budget(state).left); } catch { return 0; } };
     function plan(to) {
       const W = root.FHDndLifeWorld, L = root.FHDndLife, p = E.player(); if (!W?.walkable || !L?.path || !p || !to || to.floor !== p.floor) return null;
-      const free = (x, z) => W.walkable(p.floor, x, z) && !(E.blocks || E.occupied)?.(p.floor, x, z), search = all => L.path(p, to, (x, z) => free(x, z) && !E.walls?.near(p.floor, x, z, all), {cell: .762, maxNodes: 7000})?.slice(1), points = E.walls?.any() && search(true) || search(false); if (!points?.length) return null;
+      const free = (x, z) => W.walkable(p.floor, x, z) && !(E.blocks || E.occupied)?.(p.floor, x, z), search = all => L.path(p, to, (x, z) => free(x, z) && !E.walls?.near(p.floor, x, z, all, 'player'), {cell: .762, maxNodes: 7000})?.slice(1), points = E.walls?.any() && search(true) || search(false); if (!points?.length) return null;
       let feet = 0, last = p; for (const q of points) { feet += Math.hypot(q.x - last.x, q.z - last.z) / .3048; last = q; }
       return {points, feet, floor: p.floor};
     }
@@ -110,7 +110,7 @@
     }
     function tapGround(x, y) {
       const to = E.pick?.(x, y), p = E.player(); if (!to || !p || me().hp <= 0) return;
-      if (placing) { placing.at = {floor: p.floor, x: to.x, z: to.z}; return; }
+      if (placing) { aimAt({floor: p.floor, x: to.x, z: to.z}); return; }
       if (turns() && !mine()) return; if (participants.distance(p, to) > 90) return;
       const found = plan(to); if (!found) { goal = null; return say('No hay camino libre hasta ahí.', 1800); }
       const end = found.points.at(-1), spot = {floor: p.floor, x: end.x, z: end.z};
@@ -180,7 +180,7 @@
       if (!escaped.length && !t.order.some(id => E.mapActor(id))) return;
       // Quien huye y ya está lejos, o fuera de la vista, deja el combate: nadie persigue para siempre.
       for (const id of E.fleeing?.() || []) {
-        const far = distance(id); if (id === turnId() || !(E.mapActor(id)?.hp > 0) || !(far >= 80 || far >= 40 && !clear(E.player(), position(id)) || far >= 25 && combat.invisible(E.mapActor(id)))) continue;
+        const far = distance(id); if (id === turnId() || !(E.mapActor(id)?.hp > 0) || E.mapActor(id).held?.aloft || E.mapActor(id).held?.pit || !(far >= 80 || far >= 40 && !clear(E.player(), position(id)) || far >= 25 && combat.invisible(E.mapActor(id)))) continue;
         const name = label(id), left = bestiary.remove(state, id); escaped.push(worthOf(id)); E.fleeing().delete(id); engagedIds.delete(id); if (picked === id) picked = null;
         E.commitCreature(left); say(name + ' huye del combate.', 2400); return;
       }
@@ -267,6 +267,13 @@
       startFight(order, {surprised, text: surprised.length ? 'Atacas por sorpresa.' : 'Empieza el combate.'});
       return false;
     }
+    // Un conjuro lo deja fuera del alcance de tu arma por más que camines.
+    function outOfHand(id, w) {
+      if (!E.walls?.any() || !id || !w || reaches(id, w)) return ''; const me = E.walls.height('player'), it = E.walls.height(id), way = ': solo llegas con flechas o conjuros.';
+      if (me !== it && (w.reach || 5) < Math.abs(me - it)) return me > 0 ? 'Estás en el aire' + way : me < 0 ? 'Estás en una grieta' + way : label(id) + (it > 0 ? ' está en el aire' : ' cayó en una grieta') + way;
+      const p = E.player(), q = position(id), list = state.walls || []; if (list.some(x => Walls.SPELLS[x.spell]?.cage && x.floor === p.floor && Walls.sideOf(x, p) !== Walls.sideOf(x, q))) return 'La jaula los separa' + way;
+      return list.some(x => x.owner === 'player' && Walls.SPELLS[x.spell]?.wards && Walls.edge(x, q) > 0) && !['undead', 'construct'].includes(E.mapActor(id)?.creatureType) ? 'Tu caparazón se rompería al acercarte' + way : '';
+    }
     function attack(weaponId) {
       const id = picked; if (!id || !(E.mapActor(id)?.hp > 0)) throw Error('Toca a quién quieres atacar.');
       if (relation(id) !== 'hostile' && !win.confirm('¿Atacar a ' + label(id) + '? No es tu enemigo.')) return;
@@ -277,7 +284,7 @@
       if (w.id !== me().activeAttackId) { me().activeAttackId = w.id; state.revision++; E.save(); }
       if (!E.canPlayerWeapon()) throw Error(mine() ? 'Ya usaste tu acción.' : 'Espera tu turno.');
       if (!reaches(id, w)) {
-        if (route?.id === id) return;
+        if (route?.id === id) return; const held = outOfHand(id, w); if (held) throw Error(held);
         const found = planTo(id, w.reach); if (!found) throw Error('No hay camino libre hasta ' + label(id) + '.');
         if (moveLeft() < 1) throw Error(label(id) + ' está a ' + feet(distance(id)) + ' y ya no te queda movimiento.');
         walkTo(found, {done: () => reaches(id, w), then: () => attack(w.id), short: () => { if (E.mapActor(id)?.hp > 0) say('No alcanzas a ' + label(id) + ' este turno: quedas a ' + farFeet(id) + '. Puedes correr hacia él o esquivar en «Más».', 3600); }}); route.id = id; return;
@@ -584,31 +591,39 @@
     }
     // El DM transforma a quien quiera, sin tiradas, y lo devuelve a su forma.
     function dmShape(id) { const body = sheetOf('form', 'Transformar a ' + label(id)); dialog.classList.add('tb-dm-shade'); body.append(el('p', 'tb-note', 'Sin tiradas ni concentración: dura hasta que lo deshagas o llegue a 0 PG.'), formGrid(Forms.options('dm', {cr: 30}), r => { const who = label(id); E.transform(id, {form: r.id, kind: 'dm', owner: id}); become(id, r.id, who); openDm('Escena'); })); }
+    // Donde tocas va el conjuro; la ráfaga sale de ti, así que solo gira.
+    const aimAt = q => { if (Walls.SPELLS[placing.s.id].beam) { const p = E.player(); placing.at = {...p}; placing.angle = Math.atan2(q.z - p.z, q.x - p.x); } else placing.at = q; };
     /* ---------- muros mágicos: se ven sobre el mapa antes de gastar nada ---------- */
     const wallForm = p => p.bolt ? {floor: p.at.floor, c: {x: p.at.x, z: p.at.z}, r: p.bolt.feet * .3048} : Walls.shape(p.s.id, p.at, {angle: p.angle, feet: p.feet, ring: p.ring, level: Math.max(p.level || 0, p.s.level || 0)});
     const wallView = () => { if (!placing) return null; const f = wallForm(placing); return {spell: placing.s.id, bolt: !!placing.bolt, level: placing.level, side: placing.side, ...f, preview: true, bad: !!wallWhy(placing)}; };
     const reachOf = s => { const m = /^(\d+)/.exec(data.spells[s.id].range); return m ? +m[1] : 60; };
-    function wallWhy(p) { const at = E.player(); if (p.zone) { const w = (state.walls || []).find(x => x.id === p.zone), far = w ? Math.hypot(p.at.x - w.c.x, p.at.z - w.c.z) / .3048 : Infinity, max = p.bolt ? Walls.SPELLS[p.s.id].r : Walls.SPELLS[p.s.id].move.feet; return !w ? 'Ese conjuro ya no está.' : far > max + 1e-6 ? p.bolt ? 'Fuera de la nube.' : 'Solo se mueve ' + max + ' pies.' : ''; } return participants.distance(at, p.at) > reachOf(p.s) + 1e-6 ? 'Está a más de ' + reachOf(p.s) + ' pies.' : !clear(at, p.at) ? 'No ves ese punto.' : ''; }
+    function wallWhy(p) { const at = E.player(), info = Walls.SPELLS[p.s.id]; if (info.beam) return p.zone && !(state.walls || []).some(x => x.id === p.zone) ? 'Ese conjuro ya no está.' : ''; if (atOnce(info)) return ''; if (info.prism) { const form = {spell: p.s.id, ...wallForm(p)}; if (['player', ...visible().map(v => v.id)].some(id => Walls.inside(form, position(id), .1))) return 'Hay alguien en medio.'; } if (p.zone) { const w = (state.walls || []).find(x => x.id === p.zone), far = w ? Math.hypot(p.at.x - w.c.x, p.at.z - w.c.z) / .3048 : Infinity, max = p.bolt ? Walls.SPELLS[p.s.id].r : Walls.SPELLS[p.s.id].move.feet; return !w ? 'Ese conjuro ya no está.' : far > max + 1e-6 ? p.bolt ? 'Fuera de la nube.' : 'Solo se mueve ' + max + ' pies.' : ''; } return participants.distance(at, p.at) > reachOf(p.s) + 1e-6 ? 'Está a más de ' + reachOf(p.s) + ' pies.' : !clear(at, p.at) ? 'No ves ese punto.' : ''; }
+    const atOnce = info => info.aura || info.here; // sale de ti: no hay nada que colocar
     function openWall(s, level = s.open[0]?.level ?? s.level) {
-      const info = Walls.SPELLS[s.id], body = sheetOf('cast', s.name); body.append(el('p', 'tb-note', info.how + (info.aura ? '' : ' Alcance ' + reachOf(s) + ' pies.') + (data.spells[s.id].concentration ? ' Pide concentración.' : '')));
+      const info = Walls.SPELLS[s.id], body = sheetOf('cast', s.name); body.append(el('p', 'tb-note', info.how + (atOnce(info) || info.beam ? '' : ' Alcance ' + reachOf(s) + ' pies.') + (data.spells[s.id].concentration ? ' Pide concentración.' : ''))); const near = info.wards ? visible().filter(v => v.distance <= info.r && !['undead', 'construct'].includes(E.mapActor(v.id).creatureType)) : []; if (near.length) body.append(el('p', 'tb-note', 'Ya está' + (near.length > 1 ? 'n' : '') + ' dentro: ' + near.map(v => v.label).join(', ') + '. El caparazón no los saca.'));
       if (s.open.length) body.append(el('h3', '', 'Espacio'), chips(s.open.map(o => ({id: o.level, label: 'Nivel ' + o.level + ' (' + o.remaining + ')'})), level, r => openWall(s, r.id)));
-      const go = button('tb-main', s.why || (info.aura ? 'Lanzar ' + s.name : 'Colocar en el mapa'), () => { if (!info.aura) return placeWall(s, level); closeDialog(); placing = {s, level, at: {...E.player()}, side: 1}; raiseWall(); }); go.disabled = !!s.why; body.append(go, button('tb-second', 'Otros conjuros', openSpells));
+      const go = button('tb-main', s.why || (atOnce(info) ? 'Lanzar ' + s.name : info.beam ? 'Apuntar' : 'Colocar en el mapa'), () => { if (!atOnce(info)) return placeWall(s, level); closeDialog(); placing = {s, level, at: {...E.player()}, side: 1}; raiseWall(); }); go.disabled = !!s.why; body.append(go, button('tb-second', 'Otros conjuros', openSpells));
     }
     function placeWall(s, level) {
       closeDialog(); route = null; goal = null; const info = Walls.SPELLS[s.id], p = E.player(), foe = visible().find(v => v.id === picked && v.relation === 'hostile') || visible().find(v => v.relation === 'hostile'), t = foe && position(foe.id), yaw = Number(E.yaw?.()) || 0;
+      if (info.beam) { placing = {s, level, at: {...p}, angle: t ? Math.atan2(t.z - p.z, t.x - p.x) : -yaw - Math.PI / 2, side: 1}; say('Toca el mapa para girar el viento.', 3600); return; }
+      if (info.cage) { const r = info.ring * .3048, d = t ? Math.hypot(t.x - p.x, t.z - p.z) : 0, k = d > 1.1 ? Math.max(d, r + .8) / d : 1, at = t && participants.distance(p, t) <= reachOf(s) ? {x: p.x + (t.x - p.x) * k, z: p.z + (t.z - p.z) * k} : {x: p.x - Math.sin(yaw) * 6, z: p.z - Math.cos(yaw) * 6}; placing = {s, level, ring: true, at: {floor: p.floor, x: at.x, z: at.z}, side: 1}; say('Toca a quién quieres encerrar.', 3600); return; }
       if (info.zone) { const near = t && participants.distance(p, t) <= reachOf(s) ? t : null, foes = visible().filter(v => v.relation === 'hostile').map(v => position(v.id));
         // Propone el sitio que alcanza a más enemigos sin tocarte.
-        const best = near && [0, .5, .9, 1.15].flatMap(k => k ? [0, 1, 2, 3, 4, 5, 6, 7].map(i => [k, i]) : [[0, 0]]).map(([k, i]) => { const form = Walls.shape(s.id, near, {level}), r = info.bolt ? info.bolt.feet * .3048 : form.h || form.r, a = Math.atan2(near.z - p.z, near.x - p.x) + i * Math.PI / 4, at = {floor: p.floor, x: near.x + Math.cos(a) * r * k, z: near.z + Math.sin(a) * r * k}, z = {spell: s.id, ...form, c: {x: at.x, z: at.z}}, on = q => info.bolt ? Math.hypot(q.x - at.x, q.z - at.z) <= info.bolt.feet * .3048 : Walls.inside(z, q); return {at, score: participants.distance(p, at) > reachOf(s) || !clear(p, at) ? -99 : foes.filter(on).length + (on(near) ? .5 : -2) - (on(p) ? 3 : 0) - k * .1}; }).sort((a, b) => b.score - a.score)[0];
+        const best = near && [0, .5, .9, .97, 1.15].flatMap(k => k ? [0, 1, 2, 3, 4, 5, 6, 7].map(i => [k, i]) : [[0, 0]]).map(([k, i]) => { const form = Walls.shape(s.id, near, {level}), r = info.bolt ? info.bolt.feet * .3048 : form.h || form.r, a = Math.atan2(near.z - p.z, near.x - p.x) + i * Math.PI / 4, at = {floor: p.floor, x: near.x + Math.cos(a) * r * k, z: near.z + Math.sin(a) * r * k}, z = {spell: s.id, ...form, c: {x: at.x, z: at.z}}, on = q => info.bolt ? Math.hypot(q.x - at.x, q.z - at.z) <= info.bolt.feet * .3048 : Walls.inside(z, q); return {at, score: participants.distance(p, at) > reachOf(s) || !clear(p, at) ? -99 : foes.filter(on).length + (on(near) ? .5 : -2) - (on(p) ? 3 : 0) - k * .1}; }).sort((a, b) => b.score - a.score)[0];
         const at = best && best.score > -90 ? best.at : near || {x: p.x - Math.sin(yaw) * 5, z: p.z - Math.cos(yaw) * 5}; placing = {s, level, at: {floor: p.floor, x: at.x, z: at.z}, side: 1}; say('Toca el mapa para elegir dónde.', 3600); return; }
-      const at = t ? info.solid ? {x: (p.x + t.x) / 2, z: (p.z + t.z) / 2} : {x: t.x, z: t.z} : {x: p.x - Math.sin(yaw) * 3, z: p.z - Math.cos(yaw) * 3};
-      placing = {s, level, ring: false, feet: Math.min(30, info.len), at: {floor: p.floor, ...at}, angle: Math.atan2(at.z - p.z, at.x - p.x) + Math.PI / 2, side: 1}; placing.side = -Walls.sideOf(wallForm(placing), p); say('Toca el mapa para mover el muro.', 3600);
+      const at = t ? info.solid || info.prism ? {x: (p.x + t.x) / 2, z: (p.z + t.z) / 2} : {x: t.x, z: t.z} : {x: p.x - Math.sin(yaw) * 3, z: p.z - Math.cos(yaw) * 3};
+      placing = {s, level, ring: false, feet: Math.min(30, info.len), at: {floor: p.floor, ...at}, angle: Math.atan2(at.z - p.z, at.x - p.x) + Math.PI / 2, side: 1}; placing.side = -Walls.sideOf(wallForm(placing), p);
+      // El prismático no cabe donde hay alguien: si los tienes encima, lo propone a tu espalda para que lo cruces y no te sigan.
+      if (info.prism && wallWhy(placing)) { const c = Math.cos(placing.angle - Math.PI / 2), z = Math.sin(placing.angle - Math.PI / 2); search: for (const d of [-1.4, 1.4, -2.6, 2.6, -4, 4, 6, 9]) for (const a of [0, .4, -.4]) { const was = [placing.at, placing.angle]; placing.at = {floor: p.floor, x: p.x + c * d, z: p.z + z * d}; placing.angle += a; if (!wallWhy(placing)) break search; [placing.at, placing.angle] = was; } }
+      say('Toca el mapa para mover el muro.', 3600);
     }
     // Mover una zona propia o pedirle otro rayo.
-    function aimZone(w) { const info = Walls.SPELLS[w.spell], foe = visible().find(v => v.id === picked && v.relation === 'hostile') || visible().find(v => v.relation === 'hostile'), t = foe && position(foe.id); route = null; goal = null; placing = {s: {id: w.spell, name: info.name}, zone: w.id, level: w.level, bolt: info.bolt || null, at: {floor: w.floor, x: t?.x ?? w.c.x, z: t?.z ?? w.c.z}, side: 1}; say(info.bolt ? 'Toca dónde cae el rayo.' : 'Toca adónde lo mueves.', 3000); }
+    function aimZone(w) { const info = Walls.SPELLS[w.spell], foe = visible().find(v => v.id === picked && v.relation === 'hostile') || visible().find(v => v.relation === 'hostile'), t = foe && position(foe.id); route = null; goal = null; placing = {s: {id: w.spell, name: info.name}, zone: w.id, level: w.level, bolt: info.bolt || null, at: info.beam ? {...E.player()} : {floor: w.floor, x: t?.x ?? w.c.x, z: t?.z ?? w.c.z}, side: 1, ...(info.beam ? {angle: t ? Math.atan2(t.z - w.c.z, t.x - w.c.x) : w.dir} : {})}; say(info.bolt ? 'Toca dónde cae el rayo.' : info.beam ? 'Toca hacia dónde sopla.' : 'Toca adónde lo mueves.', 3000); }
     // Mientras colocas algo, la cámara va adonde lo pones; al soltarlo se queda un momento.
     const gaze = () => { if (placing) { glance = {at: placing.at, until: Date.now() + 1400}; return placing.at; } return glance && Date.now() < glance.until ? glance.at : null; };
     function raiseWall() {
-      if (placing.zone) { const p = placing, why = wallWhy(p); if (why) throw Error(why); const text = E.zoneAct(p.zone, {to: p.at}); placing = null; deeds?.act('player'); say(text, 3600); if (picked && !(E.mapActor(picked)?.hp > 0)) picked = null; return; }
+      if (placing.zone) { const p = placing, why = wallWhy(p); if (why) throw Error(why); const text = E.zoneAct(p.zone, {to: Walls.SPELLS[p.s.id].beam ? {floor: p.at.floor, x: p.at.x + Math.cos(p.angle), z: p.at.z + Math.sin(p.angle)} : p.at}); placing = null; deeds?.act('player'); say(text, 3600); if (picked && !(E.mapActor(picked)?.hp > 0)) picked = null; return; }
       const p = placing, s = p.s, zone = !!Walls.SPELLS[s.id].zone, why = spells().find(x => x.id === s.id)?.why || wallWhy(p); if (why) throw Error(why); const foe = visible().find(v => v.relation === 'hostile'); if (foe && !ensureFight(foe.id) && !mine()) { placing = null; return; }
       const form = wallForm(p); if (!E.castSpell({origin: s.grant.origin, id: s.id, targets: ['player'], level: p.level, concentration: !zone || !!data.spells[s.id].concentration, stowed: true, agreed: true})) throw Error('No se pudo lanzar.');
       placing = null; deeds?.act('player'); const c = me().spellcasting?.concentration, r = E.walls.raise({spell: s.id, owner: 'player', level: Math.max(p.level || 0, s.level), dc: me().spellcasting?.dc || 13, side: p.side, actionId: c?.spellId === s.id ? c.actionId : null, ...(zone ? {tier: me().level >= 17 ? 4 : me().level >= 11 ? 3 : me().level >= 5 ? 2 : 1} : {}), ...form});
@@ -617,13 +632,13 @@
     }
     function placingBar() {
       if (Walls.SPELLS[placing.s.id].zone) {
-        const p = placing, info = Walls.SPELLS[p.s.id], form = {spell: p.s.id, ...wallForm(p)}, spot = q => p.bolt || info.bolt ? Math.hypot(q.x - p.at.x, q.z - p.at.z) <= info.bolt.feet * .3048 + .35 : Walls.hot(form, q), under = visible().filter(v => spot(position(v.id)) && (!info.foes || v.relation === 'hostile')), why = wallWhy(p), harm = info.make || info.touch || info.tread || info.bolt;
-        bar.replaceChildren(big3('main', p.bolt || info.bolt ? '⚡' : p.zone ? '➤' : '✨', p.bolt ? 'Lanzar rayo' : p.zone ? 'Mover aquí' : 'Lanzar', why || (under.length ? 'Alcanza a ' + under.length : 'Nadie dentro') + (harm && !info.foes && spot(E.player()) ? ' ¡y a ti!' : ''), raiseWall, why), big3('end', '✕', 'Cancelar', '', () => { placing = null; })); return;
+        const p = placing, info = Walls.SPELLS[p.s.id], form = {spell: p.s.id, ...wallForm(p)}, spot = q => p.bolt || info.bolt ? Math.hypot(q.x - p.at.x, q.z - p.at.z) <= info.bolt.feet * .3048 + .35 : Walls.hot(form, q), under = visible().filter(v => spot(position(v.id)) && (!info.foes || v.relation === 'hostile')), why = wallWhy(p), harm = (info.make || info.touch || info.tread || info.bolt) && !info.beam;
+        bar.replaceChildren(big3('main', p.bolt || info.bolt ? '⚡' : info.beam ? '💨' : p.zone ? '➤' : '✨', p.bolt ? 'Lanzar rayo' : p.zone ? info.beam ? 'Girar' : 'Mover aquí' : 'Lanzar', why || (under.length ? 'Alcanza a ' + under.length : 'Nadie dentro') + (harm && !info.foes && spot(E.player()) ? ' ¡y a ti!' : ''), raiseWall, why), big3('end', '✕', 'Cancelar', '', () => { placing = null; })); return;
       }
       const p = placing, info = Walls.SPELLS[p.s.id], form = {spell: p.s.id, side: p.side, ...wallForm(p)}, under = visible().filter(v => info.make || info.touch ? Walls.inside(form, position(v.id), .5) : false), why = wallWhy(p), sizes = [10, 20, 30, 40, 60, 100].filter(n => n <= info.len);
-      const rows = [big3('main', '🧱', 'Levantar', why || ((under.length ? 'Alcanza a ' + under.length : 'No daña a nadie') + ((info.make || info.touch) && Walls.inside(form, E.player(), .5) ? ' ¡y a ti!' : info.side && Walls.hot(form, E.player()) ? ' · ¡te quema!' : '')), raiseWall, why)];
-      if (!p.ring) rows.push(big3('', '↻', 'Girar', '', () => { p.angle += Math.PI / 8; }), big3('', '↔', p.feet + ' pies', 'largo', () => { p.feet = sizes[(sizes.indexOf(p.feet) + 1) % sizes.length]; }));
-      if (info.ring) rows.push(big3('', p.ring ? '╱' : '◯', p.ring ? 'Línea' : 'Anillo', p.ring ? '' : info.ring * 2 + ' pies', () => { p.ring = !p.ring; p.side = p.ring ? 1 : -Walls.sideOf(wallForm(p), E.player()); }));
+      const trapped = info.cage ? visible().filter(v => Walls.sideOf(form, position(v.id)) > 0) : [], rows = [big3('main', '🧱', info.cage ? 'Encerrar' : 'Levantar', why || (info.cage ? (trapped.length ? 'a ' + trapped.map(v => v.label).join(', ') : 'Nadie dentro') + (Walls.sideOf(form, E.player()) > 0 ? ' ¡y a ti!' : '') : info.prism ? 'Tú y los tuyos lo cruzan' : (under.length ? 'Alcanza a ' + under.length : 'No daña a nadie') + ((info.make || info.touch) && Walls.inside(form, E.player(), .5) ? ' ¡y a ti!' : info.side && Walls.hot(form, E.player()) ? ' · ¡te quema!' : '')), raiseWall, why)];
+      if (!p.ring && !info.cage) rows.push(big3('', '↻', 'Girar', '', () => { p.angle += Math.PI / 8; }), big3('', '↔', p.feet + ' pies', 'largo', () => { p.feet = sizes[(sizes.indexOf(p.feet) + 1) % sizes.length]; }));
+      if (info.ring && !info.cage) rows.push(big3('', p.ring ? '╱' : '◯', p.ring ? 'Línea' : 'Anillo', p.ring ? '' : info.ring * 2 + ' pies', () => { p.ring = !p.ring; p.side = p.ring ? 1 : -Walls.sideOf(wallForm(p), E.player()); }));
       if (info.side) rows.push(big3('', '🔥', 'Lado', p.ring ? p.side > 0 ? 'quema dentro' : 'quema fuera' : p.side === Walls.sideOf(form, E.player()) ? 'quema hacia ti' : 'quema al otro lado', () => { p.side *= -1; }));
       rows.push(big3('end', '✕', 'Cancelar', '', () => { placing = null; })); bar.replaceChildren(...rows);
     }
@@ -783,7 +798,7 @@
     function big3(cls, glyph, text, sub, run, off) { const b = button('tb-act ' + cls + (off ? ' off' : ''), '', () => { if (off) throw Error(off); run(); }); b.append(typeof glyph === 'string' ? el('span', 'tb-glyph', glyph) : glyph, el('strong', '', text)); if (sub) b.append(el('small', '', sub)); return b; }
     function paintBar() {
       if (placing && (me().hp <= 0 || turns() && !mine())) placing = null; if (placing) return placingBar();
-      const p = me(), fight = !!turns(), rows = [], v = visible(), grip = fight && p.held && E.grab ? p.held : null; if (grip?.inside && E.mapActor(grip.by)?.hp > 0) picked = grip.by;
+      const p = me(), fight = !!turns(), rows = [], v = visible(), grip = fight && p.held && !p.held.aloft && !p.held.pit && E.grab ? p.held : null; if (grip?.inside && E.mapActor(grip.by)?.hp > 0) picked = grip.by;
       if (p.hp <= 0 && kit) {
         const l = kit.life(p), saves = p.deathSaves;
         if (l === 'dying') rows.push(big3('main', '💀', 'Salvación de muerte', saves.successes + ' éxitos · ' + saves.failures + ' fallos', deathSave, fight && !mine() ? 'Espera tu turno.' : ''));
@@ -809,14 +824,14 @@
         else if (away && !waiting && held) rows.push(big3('main off', jig ? '🕺' : '⛓', jig ? 'No llegas' : 'No puedes moverte', jig ? 'Bailas sin parar' : 'Lo intentas al acabar', () => { throw Error(jig ? 'Deja de bailar o ataca a quien tengas a tu alcance.' : 'Al terminar tu turno intentas soltarte con una salvación.'); }));
         else if (away && !waiting && still && !spent && bestiary.ownActionAvailable(state, 'player')) rows.push(big3('main', '🏃', 'Correr', 'para alcanzarlo', () => { dash(); goNear(foe, best.range > 10 ? Math.min(30, best.range) : best.reach, () => {}); }));
         else if (away && !waiting && spent && !still) rows.push(big3('main', '👣', 'Acercarme', label(foe), () => goNear(foe, best.range > 10 ? Math.min(30, best.range) : best.reach, () => {})));
-        else rows.push(big3('main', away ? '👣' : '⚔', away ? 'Ir y atacar' : 'Atacar', arm, () => attack(best?.id), waiting ? 'Espera tu turno.' : !foe ? 'Toca a un enemigo.' : E.control?.charmed('player', foe) ? 'Estás bajo su encanto: no puedes hacerle daño.' : spent ? 'Ya usaste tu acción.' : away && still ? label(foe) + ' está a ' + feet(distance(foe)) + ' y ya no te queda movimiento.' : ''));
+        else rows.push(big3('main', away ? '👣' : '⚔', away ? 'Ir y atacar' : 'Atacar', arm, () => attack(best?.id), waiting ? 'Espera tu turno.' : !foe ? 'Toca a un enemigo.' : E.control?.charmed('player', foe) ? 'Estás bajo su encanto: no puedes hacerle daño.' : spent ? 'Ya usaste tu acción.' : outOfHand(foe, best) || (away && still ? label(foe) + ' está a ' + feet(distance(foe)) + ' y ya no te queda movimiento.' : '')));
       }
       if (fight && !waiting && !turns().order.some(id => relation(id) === 'hostile' && E.mapActor(id)?.hp > 0 && !E.mapActor(id).held?.exile)) { const out = E.control?.banished() || []; if (out.length) rows.push(big3('main', '⏳', 'Dejar pasar el minuto', out.map(label).join(', ') + (out.every(id => Control.OUTSIDER.includes(E.mapActor(id).creatureType)) ? ': no volverá' : ': volverá'), () => E.control.pass())); }
       if (grip && !waiting) { const t = E.gripInfo(); rows.push(big3('', '⛓', grip.inside ? 'Salir' : 'Zafarte', t.text, () => E.breakFree(), t.why)); }
       if (p.buffs?.['dispel-evil-and-good'] && !waiting) { const id = E.possess?.reachable(); if (id) rows.push(big3('', '✝', 'Sacar al espíritu', 'de ' + label(id).replace(' (posesión)', ''), () => say(E.possess.dispel(), 3200), fight && !bestiary.ownActionAvailable(state, 'player') ? 'Ya usaste tu acción.' : '')); }
       if (E.walls?.any() && !waiting) for (const z of E.walls.owned('player')) {
         const info = Walls.SPELLS[z.spell], way = info.bolt || info.move || info.weapon; if (!way) continue; const off = !fight ? '' : way.cost === 'bonus' ? combat.bonusActionAvailable(state, 'player') ? '' : 'Ya usaste tu acción adicional.' : bestiary.ownActionAvailable(state, 'player') ? '' : 'Ya usaste tu acción.';
-        rows.push(info.weapon ? big3('', '🗡', 'Arma espiritual', foe ? 'a ' + label(foe) : '', () => { const text = E.zoneAct(z.id, {targetId: foe}); deeds?.act('player'); say(text, 3200); if (!(E.mapActor(foe)?.hp > 0)) picked = null; }, off || (foe ? '' : 'Toca a un enemigo.')) : big3('', info.bolt ? '⚡' : '➤', info.bolt ? 'Otro rayo' : 'Mover', info.bolt ? 'de la nube' : info.name.toLowerCase(), () => aimZone(z), off));
+        rows.push(info.weapon ? big3('', '🗡', 'Arma espiritual', foe ? 'a ' + label(foe) : '', () => { const text = E.zoneAct(z.id, {targetId: foe}); deeds?.act('player'); say(text, 3200); if (!(E.mapActor(foe)?.hp > 0)) picked = null; }, off || (foe ? '' : 'Toca a un enemigo.')) : big3('', info.bolt ? '⚡' : info.beam ? '💨' : '➤', info.bolt ? 'Otro rayo' : info.beam ? 'Girar' : 'Mover', info.bolt ? 'de la nube' : info.name.toLowerCase(), () => aimZone(z), off));
       }
       const brick = fight && !waiting && E.walls?.any() ? E.walls.nearest(E.player(), 5) : null; if (brick) rows.push(big3('', '🧱', 'Romper muro', active ? active.name : '', () => say(E.hitWall(brick, active?.id), 3000), E.canPlayerWeapon() && bestiary.ownActionAvailable(state, 'player') ? '' : 'Ya usaste tu acción.'));
       if (p.spellcasting || magic?.grants(p).length) rows.push(big3('', '✨', 'Conjuros', (kit?.slots(p) || []).map(s => s.remaining).join('·') || 'trucos', openSpells, waiting ? 'Espera tu turno.' : Forms?.now(p) ? 'Transformado no lanzas conjuros.' : ''));
@@ -854,7 +869,7 @@
     function paintHero() {
       const p = me(), r = Math.max(0, p.hp / p.maxHp); heroName.textContent = p.name || 'Personaje'; heroFill.style.width = r * 100 + '%'; heroFill.className = r > .5 ? '' : r > .25 ? 'mid' : 'low';
       heroHp.textContent = p.hp + '/' + p.maxHp + (p.temporaryHp ? ' +' + p.temporaryHp : '');
-      const c = p.spellcasting?.concentration, tags = [p.possessed ? '👻 ' + p.possessed.name + ' en tu cuerpo' : '', ...hexTags('player'), p.held?.exile ? '' : p.held?.inside ? 'Dentro de ' + label(p.held.by) : '', ...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
+      const c = p.spellcasting?.concentration, tags = [p.possessed ? '👻 ' + p.possessed.name + ' en tu cuerpo' : '', ...hexTags('player'), p.held?.aloft ? '🎈 En el aire, a ' + p.held.aloft + ' pies' : p.held?.pit ? '🕳 En una grieta, a ' + p.held.pit + ' pies' : p.held?.exile ? '' : p.held?.inside ? 'Dentro de ' + label(p.held.by) : '', ...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
       let ac = p.armorClass; try { ac = sheet.overview(p).armorClass; } catch {} const xp = XP?.progress(p); heroXp.style.width = Math.round((xp?.ratio || 0) * 100) + '%'; hero.title = xp ? xp.to === null ? xp.xp + ' PX · nivel máximo' : xp.xp + ' / ' + xp.to + ' PX' : ''; heroMeta.textContent = 'CA ' + ac + ' · Nv ' + p.level + (xp?.ready ? ' ⬆' : '') + (tags.length ? ' · ' + tags.join(', ') : '');
       const look = Forms?.now(p)?.beast || p.classId; if (heroIcon.dataset.id !== look) { heroIcon.dataset.id = look; heroIcon.replaceChildren(face()); }
     }
@@ -883,7 +898,7 @@
       update();
     }
     // Tocar una criatura en el mapa la selecciona.
-    function tapCreature(id) { if (placing) { const q = position(id); if (q) placing.at = {floor: q.floor, x: q.x, z: q.z}; picked = id; update(true); return; } picked = id; goal = null; E.selectTarget(id); if (distance(id) > 25) glance = {at: position(id), until: Date.now() + 1600}; if (relation(id) !== 'hostile' && !turns() && distance(id) <= 10) openTalk(id); }
+    function tapCreature(id) { if (placing) { const q = position(id); if (q) aimAt({floor: q.floor, x: q.x, z: q.z}); picked = id; update(true); return; } picked = id; goal = null; E.selectTarget(id); if (distance(id) > 25) glance = {at: position(id), until: Date.now() + 1600}; if (relation(id) !== 'hostile' && !turns() && distance(id) <= 10) openTalk(id); }
     let down = null; const view = doc.getElementById('view');
     const onDown = e => { down = {x: e.clientX, y: e.clientY, at: Date.now()}; };
     const onUp = e => {

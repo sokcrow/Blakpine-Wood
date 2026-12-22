@@ -50,7 +50,7 @@ test('resumen: daño, alcance, salvación y estado calculados',()=>{
 
 test('cada conjuro automático se puede lanzar sin DM sobre un blanco válido',()=>{
  const ids=Object.keys(D.spells).filter(id=>M.automatic(id)&&/^1 (bonus )?action$/.test(D.spells[id].casting_time));
- a.ok(ids.length>=105,String(ids.length)); // las zonas del mapa se colocan aparte (dnd-hazards)
+ a.ok(ids.length>=104,String(ids.length)); // las zonas del mapa se colocan aparte (dnd-hazards, dnd-cataclysm)
  for(const id of ids){
   const s=state([id]),spell=D.spells[id];
   const self=spell.heal_at_slot_level||R.mode(id)==='temp-hp';

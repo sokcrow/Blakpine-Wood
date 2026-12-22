@@ -73,7 +73,7 @@ test('al volver a una partida guardada siguen la forma, la presa, los muros y lo
 const lay = (t, spell, x, z = 0, more = {}) => t.walls.raise({spell, level: more.level || W.SPELLS[spell].from, dc: 30, ...W.shape(spell, at(x, z), {level: more.level || W.SPELLS[spell].from}), ...more});
 test('cada zona se paga aparte, tiene forma y dice qué hace', () => {
   const zones = Object.keys(W.SPELLS).filter(k => W.SPELLS[k].zone); assert.ok(zones.length >= 23, zones.length);
-  for (const id of zones) { assert.equal(W.casts(id), !W.SPELLS[id].weapon, id); assert.ok(W.SPELLS[id].how.length > 10, id); const f = W.shape(id, at(10)); assert.ok(f.r > 0 || f.h > 0, id); }
+  for (const id of zones) { assert.equal(W.casts(id), !W.SPELLS[id].weapon, id); assert.ok(W.SPELLS[id].how.length > 10, id); const f = W.shape(id, at(10)); assert.ok(f.r > 0 || f.h > 0 || f.len > 0, id); }
   assert.ok(W.shape('fog-cloud', at(0), {level: 3}).r > W.shape('fog-cloud', at(0), {level: 1}).r, 'la niebla crece con el nivel');
 });
 test('Rayo de luna hiere al entrar y al empezar el turno ahí, una vez por turno, y se puede mover', () => {

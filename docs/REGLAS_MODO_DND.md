@@ -783,3 +783,20 @@ Viven también en `fh-dnd-control.js` y usan la misma pieza del punto 41. `FHDnd
 Corregido de paso: atacar a quien está inconsciente, aturdido o petrificado ahora da ventaja, y golpear de cerca a quien está inconsciente es crítico. Antes solo pasaba con quien estaba paralizado, así que Dormir no servía de mucho.
 
 Sigue con el DM: Recipiente mágico (tarda un minuto en lanzarse) y Geas.
+
+## 43. Conjuros que cambian el campo entero
+
+Viven en `fh-dnd-cataclysm.js`, que amplía los muros y zonas de `fh-dnd-walls.js`: usan la misma lista (`state.walls`), los mismos turnos y el mismo dibujo.
+
+- **Ráfaga de viento:** una línea de 60 × 10 pies que sale de quien la lanza y va con él. Quien empieza su turno dentro salva Fuerza o retrocede 15 pies (si choca o entra en otra zona, le pasa lo de siempre). Avanzar contra el viento cuesta el doble. Se gira con la acción adicional. Un viento fuerte deshace las nubes que toca (niebla, apestosa, aniquiladora, incendiaria) y acaba con su concentración.
+- **Invertir la gravedad:** 50 pies de radio. Quien no vuela y no tiene algo fijo a mano (pared, reja, mueble) sube sin tirada; si lo tiene, salva Destreza. Arriba no puede moverse ni alcanzar a mano a quien está abajo, y al revés; flechas y conjuros cuentan la distancia real. Al acabar cae: 1d6 por cada 10 pies y queda derribado. La altura es de 100 pies al aire libre y la del techo del mapa bajo techo (también se golpea al subir).
+- **Tormenta de venganza:** se coloca dejando a su dueño justo en el borde. Trueno al aparecer; después, al empezar cada turno suyo: ácido, seis rayos contra sus enemigos, granizo y, desde el quinto, viento helado que tapa la vista, hace difícil el terreno e impide las flechas. A los aliados los alcanza.
+- **Terremoto:** 100 pies. Al lanzarlo y al final de cada turno de su dueño, Destreza o al suelo y Constitución o se pierde la concentración. Al empezar su turno siguiente se abren de una a seis grietas de 10 a 100 pies de hondo, nunca bajo quien lo lanzó. Quien cae recibe daño de caída y trepa la mitad de su velocidad cada turno. Los edificios que se caen los decide el DM.
+- **Caparazón antivida:** 10 pies alrededor de quien lo lanza. Los vivos no entran ni salen; muertos vivientes y constructos sí. Si su dueño se mueve de modo que obligue a alguien vivo a cruzarlo, se rompe.
+- **Muro prismático:** línea de 90 pies o anillo de 30, 10 minutos, sin concentración. No puede aparecer donde hay alguien. Quien lo lanza y sus aliados lo cruzan sin daño. A 20 pies ciega (Constitución). Cruzarlo son cinco colores de 10d6 (Destreza, mitad), el añil (apresado y tres salvaciones: libre o piedra) y el violeta (cegado y Sabiduría o a otro plano: el personaje vuelve al minuto). Nada lo atraviesa volando. Romperlo capa por capa lo lleva el DM.
+- **Jaula de fuerza:** anillo de 20 pies, 1 hora, sin concentración ni salvación. No se rompe a golpes; entre los barrotes pasan flechas y conjuros.
+- **Telaraña que arde:** cualquier fuego (conjuro, aliento, muro o zona) la prende entera: 2d4 a quien empieza ahí su turno y, tras una ronda, desaparece y suelta a los enredados.
+
+Ninguna criatura del SRD trae estos conjuros en su lista, así que la IA no los lanza sola; sí los entiende cuando los sufre: rodea el muro prismático, no huye flotando y espera o dispara desde la jaula. El botón de atacar dice por qué no llegas cuando el blanco está en el aire, en una grieta, tras la jaula o al otro lado de tu caparazón.
+
+De los conjuros de combate, siguen con el DM: Esfera resistente, Globo de invulnerabilidad, Telequinesis, Campo antimagia, Rociada prismática, Recipiente mágico y Geas.
