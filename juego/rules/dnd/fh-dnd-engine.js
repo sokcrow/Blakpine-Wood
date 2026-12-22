@@ -2964,7 +2964,7 @@
     }
     let d=pace.plan;
     // La historia viva manda un momento: ir a hablar con alguien o quedarse a escuchar. En lo suave (juntarse en la plaza) manda la rutina.
-    const told=stage?.direct(id);if(told&&(!told.soft||d.leisure)){d={...d,activity:'story',placeId:null,target:told.stay?null:{x:told.x,z:told.z,floor:told.floor},reason:'Tiene algo que contar.'};if(told.face){const q=told.face==='player'?player():mapActor(told.face)?.mapParticipant?.position;if(q&&Math.hypot(q.x-at.x,q.z-at.z)>.2){const f=Math.atan2(q.x-at.x,q.z-at.z);if(Math.abs(f-(a.mapParticipant.facing||0))>.12)a.mapParticipant.facing=f;}}}
+    const told=stage?.direct(id);if(told&&(!told.soft||d.leisure)){d={...d,activity:'story',placeId:null,target:told.stay?null:{x:told.x,z:told.z,floor:told.floor},reason:told.soft?'Se junta con los demás.':'Tiene algo que contar.',face:told.look||null};if(told.face){const q=told.face==='player'?player():mapActor(told.face)?.mapParticipant?.position;if(q&&Math.hypot(q.x-at.x,q.z-at.z)>.2){const f=Math.atan2(q.x-at.x,q.z-at.z);if(Math.abs(f-(a.mapParticipant.facing||0))>.12)a.mapParticipant.facing=f;}}}
     // En cada punto de la ronda el guardia se detiene a mirar antes de seguir.
     if(d.activity==='patrol'&&!d.target&&d.placeId&&allPlaces.some(p=>p.id===d.placeId&&p.kind==='patrol')){if(!pace.hold)pace.hold=nowMs+12000+lifeJitter(id,nowMs)*14000;else if(nowMs>=pace.hold){pace.hold=0;pace.think=0;mem={...mem,waypoint:(mem.waypoint||0)+1};}}
     if(d.activity==='sleep'&&!mem.restSpot)mem={...mem,restSpot:{x:at.x,z:at.z,floor:at.floor}};
@@ -2973,6 +2973,8 @@
      const place=allPlaces.find(p=>p.id===d.placeId),ev=E.step(state.economy,{actorId:id,activity:d.activity,place,places:allPlaces,minutes:dm});
      if(ev.some(e=>e.kind==='empty')){lifeMemory.set(id,{...mem,activity:'idle'});pace.think=0;}
     }
+    // Ya en el corro: mira al centro, como los demás.
+    if(d.face&&!d.target){const f=Math.atan2(d.face.x-at.x,d.face.z-at.z);if(!(Math.abs(Math.atan2(Math.sin(f-(a.mapParticipant.facing||0)),Math.cos(f-(a.mapParticipant.facing||0))))<.2)){a.mapParticipant.facing=f;if(inView)near++;}}
     if(!d.target||seconds<=0)continue;
     // Ya está en su sitio: no hace falta ruta. La clave del destino se redondea a 1,5 m para que
     // pequeñas variaciones del objetivo no obliguen a recalcular el camino en cada llamada.
@@ -2985,13 +2987,15 @@
     if(!r||r.key!==key||(!r.route.length&&r.retryAt&&nowMs>=r.retryAt)){
      // Sin presupuesto: sigue la ruta que ya tenía (si la tiene) y recalcula en otra llamada.
      if(routeBudget<=0||performance.now()-tickStart>4){if(!r?.route.length)continue;}else{routeBudget--;
-     const route=L.path(at,d.target,walk,{cell:1.524/2,maxNodes:3000});r={key,route:route?route.slice(1):[],retryAt:route?0:nowMs+9000,bumps:r?.key===key?r.bumps||0:0};lifeRoutes.set(id,r);}}
+     // Si ya chocó con alguien, busca un camino que rodee a quienes están parados.
+     const bumps=r?.key===key?r.bumps||0:0,round=bumps?ids.filter(k=>k!==id).map(k=>mapActor(k).mapParticipant.position).filter(q=>q.floor===at.floor&&Math.hypot(q.x-at.x,q.z-at.z)<6):null;
+     const route=(round&&L.path(at,d.target,(x,z)=>walk(x,z)&&!round.some(q=>Math.hypot(q.x-x,q.z-z)<.8),{cell:1.524/2,maxNodes:900}))||L.path(at,d.target,walk,{cell:1.524/2,maxNodes:3000});r={key,route:route?route.slice(1):[],retryAt:route?0:nowMs+9000,bumps:r?.key===key?r.bumps||0:0};lifeRoutes.set(id,r);}}
     const stroll=()=>{lifePause.set(id,nowMs+9000+lifeJitter(id,nowMs)*16000);pace.think=0;};
     if(!r.route.length){if(d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+7});lifeRoutes.delete(id);stroll();}continue;}
     const speed=(combat.movementSpeed?.(a)||a.speed||30)*0.3048/6*(d.activity==='hunt'?2:d.activity==='story'?1.1:0.7);
     const step=L.advance(at,r.route,speed*seconds),next={floor:at.floor,x:step.at.x,z:step.at.z};
-    // Alguien ocupa el paso: espera un momento. Si ya está junto a su destino, o insiste sin éxito, se queda ahí.
-    if(mapPositionOccupied(id,next,at)){r.route=[];r.bumps=(r.bumps||0)+1;r.retryAt=r.bumps>4||Math.hypot(d.target.x-at.x,d.target.z-at.z)<2.4?0:nowMs+1500+lifeJitter(id,nowMs)*1500;continue;}
+    // Alguien ocupa el paso: espera un momento. Luego rodea; si insiste sin éxito, lo intenta más tarde.
+    if(mapPositionOccupied(id,next,at)){r.route=[];r.bumps=(r.bumps||0)+1;r.retryAt=nowMs+(r.bumps>4?12000:1200)+lifeJitter(id,nowMs)*1500;if(r.bumps>4&&Math.hypot(d.target.x-at.x,d.target.z-at.z)<1.6)r.retryAt=0;continue;}
     // Puerta cerrada sin llave en el camino: la abre y cruza en la llamada siguiente.
     if(W?.passable&&!W.passable(at.floor,next.x,next.z)){if(W.openDoorNear?.(at.floor,next.x,next.z))continue;r.route=[];r.retryAt=nowMs+1500;continue;}
     r.route=step.route;if(!r.route.length){pace.think=0;if(d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+13});stroll();}}

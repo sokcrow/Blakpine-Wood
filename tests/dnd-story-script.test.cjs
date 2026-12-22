@@ -45,3 +45,10 @@ test('una historia puede esperar a que termine otra, pausarse y borrarse', () =>
   const b = board(); b.st.begin({guion: G.IDEAS[0]}); b.st.begin({guion: {...G.IDEAS[4], starts: 'after'}}); const [a, c] = b.st.stories(); assert.equal(c.waiting, 'after'); b.run(5); assert.equal(b.st.stories()[1].beat, 0); b.st.stories()[0].ending = 'fled'; b.run(1); assert.equal(b.st.stories()[1].waiting, undefined); b.st.pause(c.sid, true); assert.equal(b.st.dmViews()[1].state, 'paused'); b.st.drop(a.sid); assert.equal(b.st.stories().length, 1); b.st.drop(); b.run(8); assert.equal(b.st.stories().length, 0, 'no vuelve a empezar sola');
 });
 test('las partidas guardadas con una sola historia siguen funcionando', () => { const old = S.create(CAST, {random: rng(3)}); S.setSpots(old, [0, 1, 2, 3].map(x => ({x, z: 0, floor: 0}))); old.hub = {x: 0, z: 0, floor: 0}; const b = board(); b.state.story = old; b.run(30); assert.equal(b.state.story, undefined); assert.equal(b.st.stories().length, 1); assert.ok(b.st.stories()[0].beat > 0); });
+test('quienes se juntan en la plaza forman un corro: parten encimados y acaban separados, quietos y mirando al centro', () => {
+  const b = board(), hub = {x: 0, z: 0, floor: 0}; b.st.begin({guion: G.IDEAS[0]}); const s = b.st.stories()[0]; s.hub = hub; s.plan = null; b.st.stories()[0].paused = false;
+  const ids = Object.keys(b.state.actors); ids.forEach((id, i) => Object.assign(b.state.actors[id].mapParticipant.position, {x: .1 * i, z: 0}));
+  for (let i = 0; i < 400; i++) for (const id of ids) { s.plan = null; const d = b.st.direct(id), p = b.state.actors[id].mapParticipant.position; assert.ok(d.soft, 'no interrumpe la rutina'); if (d.stay) continue; const k = Math.hypot(d.x - p.x, d.z - p.z) || 1, m = Math.min(1, .3 / k); p.x += (d.x - p.x) * m; p.z += (d.z - p.z) * m; }
+  const at = ids.map(id => b.state.actors[id].mapParticipant.position); at.forEach((p, i) => at.slice(i + 1).forEach(q => assert.ok(Math.hypot(p.x - q.x, p.z - q.z) >= 1.1, 'sin encimarse')));
+  for (const id of ids) { const d = b.st.direct(id); assert.equal(d.stay, true); assert.deepEqual(d.look, {x: 0, z: 0}); }
+});

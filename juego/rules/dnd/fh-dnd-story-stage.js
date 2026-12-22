@@ -203,9 +203,20 @@
       return gather(list[0], id);
     }
     // En su rato libre, la gente va hacia la plaza: ahí se entera uno de las cosas. `soft`: no interrumpe trabajo, comida ni sueño.
+    // Cada quien tiene su lugar en un corro alrededor de la plaza; solo se mueve si está lejos o encimado con otro.
     function gather(s, id) {
-      if (!s.hub || env.asleep(id)) return null; const q = at(id), d = far(q, s.hub); if (d === Infinity) return null; if (d < 6) return {stay: true, soft: true};
-      const a = [...id].reduce((n, c) => n * 31 + c.charCodeAt(0) >>> 0, 7) % 628 / 100, r = 2.6 + (a * 10 % 2); return {soft: true, floor: s.hub.floor, x: s.hub.x + Math.cos(a) * r, z: s.hub.z + Math.sin(a) * r};
+      if (!s.hub || env.asleep(id)) return null; const q = at(id), d = far(q, s.hub); if (d === Infinity) return null;
+      const r = run(s), go = r.going ||= {}, look = {x: s.hub.x, z: s.hub.z}, rest = {stay: true, soft: true, look};
+      const near = Object.keys(s.minds).some(k => k !== id && !s.minds[k].gone && far(at(k), q) < 1.15); if (d < 6 && !near && !go[id]) return rest;
+      const spot = seat(s, id); if (!spot || far(spot, q) < .85) { delete go[id]; return rest; }
+      go[id] = true; return {soft: true, floor: s.hub.floor, x: spot.x, z: spot.z};
+    }
+    // Lugar fijo en el corro: repartidos por igual, a la vista del centro y donde se pueda estar de pie.
+    function seat(s, id) {
+      const seats = run(s).seats ||= {}; if (id in seats) return seats[id];
+      const ids = Object.keys(s.minds).sort(), n = Math.max(5, ids.length), i = Math.max(0, ids.indexOf(id)), free = p => !Object.values(seats).some(k => k && far(k, p) < 1.25);
+      for (const r of [2.6, 3.3, 4, 1.9]) for (let k = 0; k < n; k++) { const a = (i + k) / n * Math.PI * 2 + (r > 3 ? Math.PI / n : 0), p = {floor: s.hub.floor, x: s.hub.x + Math.cos(a) * r, z: s.hub.z + Math.sin(a) * r}; if (free(p) && env.canStand(p) && env.canSee(s.hub, p)) return seats[id] = p; }
+      return seats[id] = null;
     }
 
     /* ---------- el jugador ---------- */

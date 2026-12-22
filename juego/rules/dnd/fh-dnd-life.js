@@ -162,13 +162,26 @@
     return route[(mem.waypoint || 0) % route.length];
   }
 
+  /* En un punto de reunión nadie se para en el centro: cada quien tiene su lugar en el corro (siempre el mismo). */
+  function ringSpot(place, ctx) {
+    const walk = ctx.walkable, id = String(ctx.actor?.id || ''); if (typeof walk !== 'function' || !id) return null;
+    const h = hash(id + '|corro'), radius = 1.7 + (h >>> 8) % 60 / 100;
+    for (let k = 0; k < 8; k++) {
+      const angle = ((h % 8) + k * 3) % 8 * Math.PI / 4, dx = Math.sin(angle), dz = Math.cos(angle); let clear = true;
+      for (let r = 1; clear && r < radius + .29; r += .3) clear = !!walk({x: place.x + dx * Math.min(r, radius), z: place.z + dz * Math.min(r, radius)});
+      if (clear) return {x: place.x + dx * radius, z: place.z + dz * radius, floor: place.floor};
+    }
+    return null;
+  }
+
   function finish(role, step, goal, ctx, mem) {
-    const place = step.place, arrived = place && dist(place, ctx.at) <= 2.2;
+    const ring = goal === 'free' && (step.place?.kind === 'social' || step.place?.kind === 'water') ? ringSpot(step.place, ctx) : null;
+    const place = ring ? {...step.place, ...ring} : step.place, arrived = place && dist(place, ctx.at) <= (ring ? .85 : 2.2);
     const activity = step.activity === 'walk' && arrived ? step.then : step.activity;
     const labels = {walk: 'camina', eat: 'come', sleep: 'duerme', work: 'trabaja', patrol: 'patrulla', idle: 'descansa'};
     const why = {fed: 'tiene hambre', rested: 'está cansado', onShift: 'está de turno', worked: 'es su horario de trabajo', home: 'vuelve a casa', free: 'es su rato libre'}[goal] || goal;
     return {role, activity, goal, target: arrived ? null : place ? {x: place.x, z: place.z, floor: place.floor, placeId: place.id} : null,
-      placeId: place?.id || null, reason: (labels[activity] || activity) + (place?.kind ? ' (' + (KIND_ES[place.kind] || place.kind) + ')' : '') + ': ' + why + '.'};
+      ...(ring && arrived ? {face: {x: step.place.x, z: step.place.z}} : {}), placeId: place?.id || null, reason: (labels[activity] || activity) + (place?.kind ? ' (' + (KIND_ES[place.kind] || place.kind) + ')' : '') + ': ' + why + '.'};
   }
 
   function beast(ctx, mem, minute, places, hungry, tired, night) {

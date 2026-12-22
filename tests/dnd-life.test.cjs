@@ -104,3 +104,10 @@ test('la vista de quien juega toma en cuenta árboles y puertas, y la calcula un
   const fs = require('fs'), path = require('path'), hook = fs.readFileSync(path.join(__dirname, '../juego/core/fh-multimode-save-hook.js'), 'utf8');
   const see = hook.slice(hook.indexOf('canSee(a,b){if(a.floor!==b.floor'), hook.indexOf('canOccupy(p){return !playerPose')); assert.match(see, /fhForestSight\(currentFloor/); assert.match(see, /visibilityDirty/); assert.match(see, /this\.fhSight/);
 });
+test('en un punto de reunión cada quien tiene su lugar y mira al centro', () => {
+  const pl = [{id:'fogata',kind:'social',x:20,z:20}], spots = [];
+  for (const id of ['a','b','c','d']) { const base = {actor:{id,creatureType:'humanoid',life:{role:'villager'}}, memory:{hunger:80,energy:80}, minute:1100, places:pl, beat:0, walkable:() => true};
+    const go = L.decide({...base, at:{x:15,z:20}}); assert.equal(go.placeId, 'fogata'); assert.ok(Math.hypot(go.target.x - 20, go.target.z - 20) > 1.5, 'no en el centro'); spots.push(go.target.x.toFixed(1) + ',' + go.target.z.toFixed(1));
+    const there = L.decide({...base, at:{x:go.target.x,z:go.target.z}}); assert.equal(there.target, null); assert.deepEqual(there.face, {x:20,z:20}); }
+  assert.ok(new Set(spots).size >= 3);
+});

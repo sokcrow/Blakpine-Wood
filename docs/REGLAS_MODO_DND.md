@@ -813,7 +813,7 @@ De los conjuros de combate, siguen con el DM: Esfera resistente, Globo de invuln
 ### Rutina
 
 - Aldeano: trabaja en su horario, come a mediodía o con hambre hasta quedar satisfecho, duerme de noche y, en su rato libre, va a un sitio concreto (la plaza, el pozo, su casa, su propio sitio) y se queda ahí unos minutos. Guardia: hace su ronda y se detiene en cada punto. Bestia: pasta un rato largo entre paseo y paseo.
-- La historia manda cuando alguien va a hablar con otra persona. Juntarse en la plaza no interrumpe el trabajo, la comida ni el sueño.
+- La historia manda cuando alguien va a hablar con otra persona. Juntarse en la plaza no interrumpe el trabajo, la comida ni el sueño. Ahí forman un corro: cada quien tiene su lugar, mira al centro y no queda encimado con otro. Si alguien le tapa el paso, lo rodea.
 - El DM marca los lugares en «Lugar para la IA»; hay uno nuevo, «Punto de reunión». Sin lugares marcados, cada quien se queda donde lo pusieron.
 - Quien no está a la vista avanza una vez por segundo. Por solo caminar, la partida se guarda cada 20 segundos; lo que hace el jugador se guarda al momento.
 
