@@ -116,6 +116,13 @@
    consumeTurnResource(state,'reactionsUsed',request.targetId);
    return {...first,hit:attackHit(first.roll,net,B.armorClass(target)+extra+acBonus),reaction:{id:'defensive-duelist',acBonus}};
   }
+  // Escudo: sólo se ofrece si ese +5 convierte el golpe en fallo.
+  const slot=request.targetId==='player'&&first.roll!==20?globalThis.FHDndBuffs?.shieldSlot(target,C.balances(target)):null;
+  if(slot&&!attackHit(first.roll,net,B.armorClass(target)+extra+5)&&chooseReaction(Object.freeze({...event,id:'shield',acBonus:5,total:first.roll+net,level:Number(slot.slice(-1))||1}))===true){
+   target.features=C.spend(target,slot).features;target.buffs={...(target.buffs||{}),shield:{owner:'player'}};
+   consumeTurnResource(state,'reactionsUsed',request.targetId);
+   return {...first,hit:false,reaction:{id:'shield',acBonus:5}};
+  }
   if(request.context?.targetSeesAttacker!==true||!secondChanceBalance(target)||
     chooseReaction(Object.freeze({...event,id:'second-chance'}))!==true)return {...first,hit};
   const second=B.rollAttack(source,target,rollFlags);
@@ -556,7 +563,7 @@
    t.active=false;t.at++;if(t.at>=t.order.length){t.at=0;t.round++;if(!externalClock)elapseEffects(next,6,random);}next.lastTraitEvent={id:'end-turn',actorId:id};}
   next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;
  }
- function remove(state,id){if(!B.validState(state)||!Object.hasOwn(state.actors,id))throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),t=next.creatureTurns;if(t){const index=t.order.indexOf(id);if(t.active&&index===t.at)throw Error('DND_TURN_INVALID');B.clearDelayedSpell(next,id);t.order=t.order.filter(k=>k!==id);for(const key of ['actionsUsed','reactionsUsed','piercerUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(k=>k!==id);if(!t.order.length)delete next.creatureTurns;else if(index<t.at)t.at--;else if(t.at>=t.order.length){t.at=0;t.round++;}}delete next.actors[id];next.revision++;return next;}
+ function remove(state,id){if(!B.validState(state)||!Object.hasOwn(state.actors,id))throw Error('DND_ENCOUNTER_INVALID');const next=copy(state),t=next.creatureTurns;if(t){const index=t.order.indexOf(id);if(t.active&&index===t.at)throw Error('DND_TURN_INVALID');B.clearDelayedSpell(next,id);t.order=t.order.filter(k=>k!==id);if(t.initiative)t.initiative=t.initiative.filter(r=>r.id!==id);for(const key of ['actionsUsed','reactionsUsed','piercerUsed','bonusActionsUsed'])if(t[key])t[key]=t[key].filter(k=>k!==id);if(!t.order.length)delete next.creatureTurns;else if(index<t.at)t.at--;else if(t.at>=t.order.length){t.at=0;t.round++;}}delete next.actors[id];next.revision++;return next;}
  function save(state,request,{random=Math.random,chooseLegendary=null}={}){if(!B.validState(state)||request?.revision!==state.revision||typeof request.id!=='string'||!request.id||(state.traitActions||[]).includes(request.id))throw Error('DND_SAVE_INVALID');const next=copy(state),actor=next.actors[request.actorId];if(!actor)throw Error('DND_SAVE_INVALID');next.lastCreatureSave={actorId:request.actorId,...B.savingThrow(actor,request.ability,request.dc,{magical:request.magical===true,sunlight:request.sunlight===true,chooseLegendary,random})};next.revision++;next.traitActions=[...(next.traitActions||[]),request.id].slice(-200);return next;}
  function allyTest(state,request,{random=Math.random,allyFortune}={}){
   if(!validEvent(state,request)||!['check','save'].includes(request.kind)||!Number.isSafeInteger(request.dc)||

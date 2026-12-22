@@ -195,7 +195,8 @@
   const outfit=actor.features?.creation?.input,magic=actor.invocationEffects?.['mage-armor']&&(!outfit?.armorId||outfit.armorId==='none');
   const total=magic?Math.max(actor.armorClass,13+Math.floor((actor.abilities.dex-10)/2)+(outfit?.shield?2:0)):actor.armorClass;
   const blade=actor.features?.feats?.some(f=>f.id==='revenant-blade')&&arms?.held(actor).includes('doubleBladedScimitar')&&!outfit?.shield?1:0;
-  return Math.max(1,total+blade+(arms?.armorBonus(actor)||0)-(actor.warlockEffects?.slow?2:0));
+  const buffs=globalThis.FHDndBuffs,base=total+blade+(arms?.armorBonus(actor)||0);
+  return Math.max(1,(buffs&&actor.buffs?buffs.armor(actor,base):base)-(actor.warlockEffects?.slow?2:0));
  };
  const rangedWeapon=weapon=>!!weapon&&Object.hasOwn(rangedLong,weapon.id);
  const rangedAttack=weapon=>!!weapon&&(rangedWeapon(weapon)||weapon.ranged===true||Number.isFinite(weapon.longRangeFt));

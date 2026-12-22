@@ -36,7 +36,7 @@
   function create(E) {
     const doc = E.document, win = doc.defaultView, state = E.state;
     const {combat, bestiary, sheet, capacities, participants} = E;
-    const kit = root.FHDndClassActions, magic = root.FHDndSpellActions, data = root.FHDndContent2014;
+    const kit = root.FHDndClassActions, buffs = root.FHDndBuffs, magic = root.FHDndSpellActions, data = root.FHDndContent2014;
     let closed = false, picked = null, dialog = null, dialogKind = '', log = [], lastTick = 0, victoryAt = 0, engagedIds = new Set(), escaped = [], key = '', mode = '';
     const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
     const button = (cls, label, run) => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', e => { e.stopPropagation(); act(run); }); return b; };
@@ -336,10 +336,11 @@
         const bonus = /bonus/i.test(s.casting_time), reaction = /reaction/i.test(s.casting_time), long = !bonus && !reaction && !/^1 action/i.test(s.casting_time);
         const t = turns(), why = me().hp <= 0 ? 'No puedes actuar' : s.level && !open.length && !free ? 'Sin espacios' : t && long ? 'Tarda demasiado para el combate' : t && !reaction && !mine() ? 'No es tu turno' :
           t && !bonus && !reaction && !bestiary.ownActionAvailable(state, 'player') ? 'Acción gastada' : t && bonus && !combat.bonusActionAvailable(state, 'player') ? 'Acción adicional gastada' : '';
+        if (g.id === 'shield' && !why) return {grant: g, id: g.id, name: names[g.id] || g.id, level: s.level, sum, open, bonus, reaction, long, why: 'Se ofrece sola cuando te pegan'};
         return {grant: g, id: g.id, name: names[g.id] || g.id, level: s.level, sum, open, bonus, reaction, long, why};
       }).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, 'es'));
     }
-    const effect = s => { const x = s.sum; if (!x) return ''; const kind = t => (root.FH_DND_TARGET_TEXT?.types?.[t] || t).toLowerCase(); return [x.damage?.length ? x.damage.map(d => d.dice.replace(/\s/g, '').replace('MOD', 'mod') + ' ' + kind(d.type)).join(' + ') : '', x.heal ? 'cura ' + x.heal.replace(/\s/g, '').replace('MOD', 'mod') : '', x.tempHp ? x.tempHp + ' PG temporales' : '', x.save ? 'salva ' + ABILITY[x.save.ability] : '', x.conditions?.length ? x.conditions.map(c => CONDITIONS[c] || c).join(', ') : ''].filter(Boolean).join(' · ') || (x.automatic ? 'Efecto automático' : 'Lo resuelve el DM'); };
+    const effect = s => { const x = s.sum; if (buffs?.supports(s.id)) return buffs.describe(s.id); if (!x) return ''; const kind = t => (root.FH_DND_TARGET_TEXT?.types?.[t] || t).toLowerCase(); return [x.damage?.length ? x.damage.map(d => d.dice.replace(/\s/g, '').replace('MOD', 'mod') + ' ' + kind(d.type)).join(' + ') : '', x.heal ? 'cura ' + x.heal.replace(/\s/g, '').replace('MOD', 'mod') : '', x.tempHp ? x.tempHp + ' PG temporales' : '', x.save ? 'salva ' + ABILITY[x.save.ability] : '', x.conditions?.length ? x.conditions.map(c => CONDITIONS[c] || c).join(', ') : ''].filter(Boolean).join(' · ') || (x.automatic ? 'Efecto automático' : 'Lo resuelve el DM'); };
     function openSpells() {
       const rows = spells(), body = sheetOf('spells', 'Conjuros'), slots = kit?.slots(me()) || [];
       body.append(el('p', 'tb-note', slots.length ? 'Espacios: ' + slots.map(s => 'nivel ' + s.level + ' × ' + s.remaining).join(' · ') : 'Sin espacios de conjuro.'));
@@ -347,35 +348,72 @@
       for (const level of [...new Set(rows.map(r => r.level))]) {
         const grid = el('div', 'tb-grid');
         for (const s of rows.filter(r => r.level === level)) {
-          const b = button('tb-item' + (s.why ? ' off' : ''), '', () => openCast(s)); b.append(el('strong', '', s.name), el('small', '', s.why || effect(s)));
+          const b = button('tb-item' + (s.why ? ' off' : ''), '', () => s.id === 'misty-step' ? misty(s) : openCast(s)); b.append(el('strong', '', s.name), el('small', '', s.why || effect(s)));
           if (s.bonus || s.reaction) b.append(el('em', 'tb-tag', s.bonus ? 'Adicional' : 'Reacción')); grid.append(b);
         }
         body.append(el('h3', '', level ? 'Nivel ' + level : 'Trucos'), grid);
       }
     }
+    function misty(s) {
+      if (s.why) throw Error(s.why); const slot = s.open[0]; if (!slot) throw Error('Sin espacios de nivel 2 o más.');
+      closeDialog(); E.mistyStep(slot.key || 'class:slot:' + slot.level);
+    }
+    // Lo que el conjuro hace después de pagado: ventajas, marcas e invocaciones.
+    function afterCast(id, ids, level, pick = 0) {
+      if (!buffs?.supports(id)) return; const now = E.readMinute(), names = root.FH_DND_CONTENT_TEXT?.spellNames || {};
+      if (buffs.info(id)) {
+        const r = buffs.apply(state, {id, targets: ids, level, now, save: (a, ability) => combat.savingThrow(a, ability, me().spellcasting?.dc || 10, {random: E.random, magical: true})});
+        E.commitCreature(r.state); const who = list => list.map(label).join(', ');
+        say((names[id] || id) + (r.hit.length ? ': ' + who(r.hit) + '. ' + buffs.describe(id) + '.' : '') + (r.missed.length ? ' Se resisten: ' + who(r.missed) + '.' : ''), 3600); return;
+      }
+      const [species, count] = buffs.summonOptions(id, level)[pick] || buffs.summonOptions(id, level)[0], made = summon(species, count, {spellId: id, until: now + buffs.summonMinutes(id)});
+      say(made.length ? (made.length > 1 ? 'Llegan ' + made.length + ' aliados: ' : 'Llega un aliado: ') + label(made[0]) + '.' : 'No hay sitio libre para invocar.', 3200);
+      if (made.length && turns()) join(made);
+    }
+    function summon(species, count, tag) {
+      const p = E.player(), W = root.FHDndLifeWorld, made = [], spots = [], conc = me().spellcasting?.concentration;
+      for (const r of [1.6, 2.6, 3.6, 5]) for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 + r, at = {floor: p.floor, x: p.x + Math.cos(a) * r, z: p.z + Math.sin(a) * r}; if (W?.walkable?.(at.floor, at.x, at.z) !== false && !E.occupied?.(at.floor, at.x, at.z) && clear(p, at)) spots.push(at); }
+      let next = JSON.parse(JSON.stringify(state)); const t = next.creatureTurns; delete next.creatureTurns;
+      for (const at of spots) {
+        if (made.length >= count) break; const id = E.nextId('summon').replace(/[^\w-]/g, '-');
+        try { next = participants.place(next, {id, species, relation: 'ally', position: at}, {canOccupy: () => true}); } catch { continue; }
+        next.actors[id].summon = {owner: 'player', ...tag, ...(conc?.spellId === tag.spellId ? {actionId: conc.actionId} : {})}; made.push(id);
+      }
+      if (t) next.creatureTurns = t; next.revision = state.revision + 1; if (made.length) E.commitCreature(next); return made;
+    }
+    function fade(now) {
+      const r = buffs?.expire(state, now); if (!r) return; const names = root.FH_DND_CONTENT_TEXT?.spellNames || {};
+      if (r.state !== state) E.commitCreature(r.state);
+      const ends = [...new Set(r.lines.filter(l => !l.saved).map(l => names[l.id] || l.id))]; if (ends.length) say('Termina: ' + ends.join(', ') + '.', 2200);
+      for (const l of r.lines) if (l.saved) say(label(l.key) + ' debía caer, pero Guarda contra la muerte lo deja en 1 PG.', 3200);
+      let left = 0; for (const id of r.away) if (id !== turnId() && E.mapActor(id)) { E.commitCreature(bestiary.remove(state, id)); engagedIds.delete(id); if (picked === id) picked = null; left++; } if (left) say(left > 1 ? 'Tus aliados invocados se desvanecen.' : 'Tu aliado invocado se desvanece.', 2400);
+    }
     function openCast(s, chosen = {}) {
       const body = sheetOf('cast', s.name), spell = data.spells[s.id], level = chosen.level ?? s.open[0]?.level ?? s.level;
-      const sum = magic.spellSummary(me(), s.grant, Math.max(s.level, level || 0)) || {}, max = sum.area ? 24 : Math.max(1, sum.maxTargets || 1), self = spell.range === 'Self';
+      const sum = magic.spellSummary(me(), s.grant, Math.max(s.level, level || 0)) || {}, aid = buffs?.info(s.id), calls = buffs?.summonOptions(s.id, level), max = aid ? buffs.targets(s.id, level) : sum.area ? 24 : Math.max(1, sum.maxTargets || 1), self = spell.range === 'Self';
       const range = self ? sum.area?.sizeFt || 0 : Number.isFinite(sum.rangeFt) ? sum.rangeFt : spell.range === 'Touch' ? 5 : 120;
-      const near = visible().filter(v => v.distance <= range + (self ? 0 : 1e-6)), hurts = (!self || sum.area) && (sum.damage?.length || sum.attack || sum.save && spell.range !== 'Touch');
+      const near = visible().filter(v => v.distance <= range + (self ? 0 : 1e-6)), hurts = aid || calls ? !!aid?.foe : (!self || sum.area) && (sum.damage?.length || sum.attack || sum.save && spell.range !== 'Touch'), pick = chosen.pick || 0;
       let ids = chosen.ids;
       if (!ids) {
         const first = hurts ? near.find(v => v.id === picked) || near.find(v => v.relation === 'hostile') : null; ids = first ? [first.id] : hurts ? [] : ['player'];
+        if (aid && max > 1) for (const v of near) if (ids.length < max && !ids.includes(v.id) && (aid.foe ? v.relation === 'hostile' : v.relation === 'ally')) ids.push(v.id);
         if (first && sum.area) for (const v of near) if (v.id !== first.id && v.relation === 'hostile' && (self || participants.distance(position(first.id), position(v.id)) <= sum.area.sizeFt)) ids.push(v.id);
       }
       body.append(el('p', 'tb-note', effect(s) + ' · alcance ' + (self ? 'personal' : range <= 5 ? 'toque' : range + ' pies') + (sum.area ? ' · área de ' + sum.area.sizeFt + ' pies' : '') + (sum.concentration ? ' · concentración' : '')));
-      if (s.level && s.open.length) body.append(el('h3', '', 'Espacio'), chips(s.open.map(o => ({id: o.level, label: 'Nivel ' + o.level + ' (' + o.remaining + ')'})), level, r => openCast(s, {level: r.id, ids})));
+      if (s.level && s.open.length) body.append(el('h3', '', 'Espacio'), chips(s.open.map(o => ({id: o.level, label: 'Nivel ' + o.level + ' (' + o.remaining + ')'})), level, r => openCast(s, {level: r.id, ids, pick})));
+      if (calls) body.append(el('h3', '', '¿Qué llamas?'), chips(calls.map(([sp, n], i) => ({id: i, label: (n > 1 ? n + ' × ' : '') + (root.FH_DND_BESTIARY_TEXT?.names?.[sp] || sp)})), pick, r => openCast(s, {level, ids, pick: r.id})));
       const options = [{id: 'player', label: 'Tú'}, ...near.map(v => ({id: v.id, label: v.label + ' · ' + feet(v.distance)}))];
-      body.append(el('h3', '', max > 1 ? 'Blancos (hasta ' + (sum.area ? 'todos en el área' : max) + ')' : 'Blanco'), chips(options, ids, r => {
-        const next = max === 1 ? [r.id] : ids.includes(r.id) ? ids.filter(x => x !== r.id) : [...ids, r.id].slice(-max); openCast(s, {level, ids: next});
+      const about = !aid && !calls && root.FHDndCreatureSpellReference?.effects?.[s.id]; if (about) body.append(el('p', 'tb-note', about));
+      if (!calls && !aid?.self) body.append(el('h3', '', max > 1 ? 'Blancos (hasta ' + (sum.area ? 'todos en el área' : max) + ')' : 'Blanco'), chips(options, ids, r => {
+        const next = max === 1 ? [r.id] : ids.includes(r.id) ? ids.filter(x => x !== r.id) : [...ids, r.id].slice(-max); openCast(s, {level, ids: next, pick});
       }));
       const chase = hurts && !near.some(v => v.relation === 'hostile') && (visible().find(v => v.id === picked && v.relation === 'hostile') || visible().find(v => v.relation === 'hostile'));
       if (hurts && !near.length) body.append(el('p', 'tb-note', chase ? chase.label + ' está a ' + feet(chase.distance) + '; este conjuro llega a ' + range + '.' : 'No hay criaturas a la vista dentro del alcance.'));
-      if (!sum.automatic) body.append(el('p', 'tb-note', 'El DM aplica el efecto; aquí se gasta el espacio.'));
+      if (!sum.automatic && !aid && !calls) body.append(el('p', 'tb-note', 'El DM aplica el efecto; aquí se gasta el espacio.'));
       const go = button('tb-main', s.why || 'Lanzar ' + s.name, () => {
         const target = ids.find(id => relation(id) === 'hostile'); if (hurts && target && !ensureFight(target) && !mine()) { closeDialog(); return; }
-        const cast = E.castSpell({origin: s.grant.origin, id: s.id, targets: ids, level, concentration: sum.concentration, stowed: true});
-        if (cast) { closeDialog(); if (picked && !(E.mapActor(picked)?.hp > 0)) picked = null; }
+        const cast = E.castSpell({origin: s.grant.origin, id: s.id, targets: aid || calls ? ids.slice(0, 1) : ids, level, concentration: sum.concentration, stowed: true});
+        if (cast) { closeDialog(); afterCast(s.id, ids, level, pick); if (picked && !(E.mapActor(picked)?.hp > 0)) picked = null; }
       });
       go.disabled = !!s.why || !ids.length; if (chase && !ids.length && !s.why && moveLeft() >= 1) body.append(button('tb-main', 'Acercarme a ' + chase.label, () => { closeDialog(); picked = chase.id; goNear(chase.id, Math.max(4.8, range), () => openCast(s)); })); else body.append(go);
       body.append( button('tb-second', 'Otros conjuros', openSpells));
@@ -503,7 +541,7 @@
     function paintHero() {
       const p = me(), r = Math.max(0, p.hp / p.maxHp); heroName.textContent = p.name || 'Personaje'; heroFill.style.width = r * 100 + '%'; heroFill.className = r > .5 ? '' : r > .25 ? 'mid' : 'low';
       heroHp.textContent = p.hp + '/' + p.maxHp + (p.temporaryHp ? ' +' + p.temporaryHp : '');
-      const c = p.spellcasting?.concentration, tags = [...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.dodging && turns() ? 'Esquivando' : '', c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
+      const c = p.spellcasting?.concentration, tags = [...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
       let ac = p.armorClass; try { ac = sheet.overview(p).armorClass; } catch {} heroMeta.textContent = 'CA ' + ac + ' · Nv ' + p.level + (tags.length ? ' · ' + tags.join(', ') : '');
       if (heroIcon.dataset.id !== p.classId) { heroIcon.dataset.id = p.classId; heroIcon.replaceChildren(icon(p.classId)); }
     }
@@ -525,7 +563,7 @@
     }
     function tick(now = Date.now()) {
       if (closed) return; if (!box.classList.contains('tb-away')) paintFloats(); if (now - lastTick < 220) return; lastTick = now;
-      try { const lines = kit?.expire(state, E.readMinute()) || []; if (lines.length) { state.revision++; E.save(); say(lines.join(' ')); } checkFight(now); } catch (error) { if (!tick.warned) { tick.warned = 1; console.warn('[Mesa D&D]', error); } }
+      try { const lines = kit?.expire(state, E.readMinute()) || []; if (lines.length) { state.revision++; E.save(); say(lines.join(' ')); } fade(E.readMinute()); checkFight(now); } catch (error) { if (!tick.warned) { tick.warned = 1; console.warn('[Mesa D&D]', error); } }
       update();
     }
     // Tocar una criatura en el mapa la selecciona.
@@ -539,7 +577,7 @@
     };
     view?.addEventListener('pointerdown', onDown); view?.addEventListener('pointerup', onUp);
     function record(text) {
-      const line = String(text || '').trim(); if (!line || log.at(-1) === line) return; log.push(line); if (log.length > 40) log.shift();
+      const line = String(text || '').trim(); if (!line || log.at(-1) === line || /: efecto registrado \(/.test(line)) return; log.push(line); if (log.length > 40) log.shift();
       const p = el('p', '', line); journal.append(p); while (journal.children.length > 4) journal.firstChild.remove(); setTimeout(() => p.classList.add('old'), 6000);
     }
     adopt(); update(true);

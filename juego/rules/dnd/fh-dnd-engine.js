@@ -19,7 +19,7 @@
  function readStats(player){return sheet.overview(player);}
  function create({targetPort,gameState,identity,sessionId,readPlayer,readMinute,
   save,notice,setStatusView,document:doc=typeof document!=='undefined'?document:null,
-  random=Math.random,time=null,practiceMap=null,teleportWorld=null,participantMap=null,readYaw=()=>null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(event.id==='defensive-duelist'?'¿Usar Duelista defensivo y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
+  random=Math.random,time=null,practiceMap=null,teleportWorld=null,participantMap=null,readYaw=()=>null,readHead=()=>null,focusDirector=null,readActorHead=()=>null,readTargetHead=()=>null,readWebContext=()=>null,chooseReaction=typeof window==='undefined'?null:event=>window.confirm(event.id==='shield'?'Te dan con '+event.total+'. ¿Lanzar Escudo? +5 a la CA hasta tu próximo turno; gasta un espacio de nivel '+event.level+' y tu reacción.':event.id==='defensive-duelist'?'¿Usar Duelista defensivo y gastar tu reacción para sumar +'+event.acBonus+' a la CA contra este ataque?':'¿Usar Segunda oportunidad y gastar tu reacción para que el atacante repita la tirada?')}={}){
   if(!targetPort||typeof targetPort.read!=='function'||
    typeof targetPort.list!=='function'||typeof targetPort.canAttack!=='function'||
    typeof targetPort.receiveHit!=='function'||!gameState||
@@ -33,9 +33,9 @@
   const state=gameState.dnd,playerId=identity.characterId;
   let table=null;const plainNotice=notice;notice=(text,ms)=>{plainNotice(text,ms);try{table?.record(text);}catch{}};
   let closed=false,hud=null,clockHud=null,keenMind=null,sequence=0,restWindow=null,stopEncounter=()=>{},closeFeyPicker=null;
-  function startFeyStep(){
+  function startFeyStep(choice){
    const fey=globalThis.FHDndFeyStep;
-   const resource=hud?.feyMethod?.value||fey?.key;
+   const resource=typeof choice==='string'?choice:hud?.feyMethod?.value||fey?.key;
    if(closed||!fey||!teleportWorld||!fey.options(state.player).some(x=>x.key===resource))return;
    closeFeyPicker?.();
    globalThis.FHPlayerMenu?.close?.(false);
@@ -1072,6 +1072,7 @@
    if(next.lastEncounterAction.attacks?.some(a=>a.targetId==='player'&&a.survival?.id==='relentless-endurance'))offerOrcReply();
    if(web&&request.targetId==='player')notice(next.lastEncounterAction.web.applied?'Apresado por telaraña.':'La telaraña no te apresa.',2600);
    const duel=next.lastEncounterAction.attacks?.find(a=>a.targetId==='player'&&a.reaction?.id==='defensive-duelist');
+   if(next.lastEncounterAction.attacks?.some(a=>a.targetId==='player'&&a.reaction?.id==='shield'))notice('Escudo: el golpe rebota. +5 a la CA hasta tu próximo turno.',2600);
    if(duel)notice(duel.hit?'Duelista defensivo: el ataque todavía impacta.':'Duelista defensivo: evitaste el impacto.',2600);
    return next;
   }
@@ -1091,6 +1092,7 @@
   }
   const order=next.creatureTurns,conf=order.warlockMotion,actorId=order.order[order.at];
   if(request.phase==='start'&&actorId==='player')delete next.player.reckless;
+  if(request.phase==='start')globalThis.FHDndBuffs?.startTurn(next,actorId);
   if(request.phase==='start'&&conf?.kind==='random-melee'){
    const source=actorId==='player'?player():mapActor(actorId)?.mapParticipant.position;
    const candidates=['player',...mapIds()].filter(id=>id!==actorId&&(id==='player'?next.player.hp:next.actors[id]?.hp)>0).filter(id=>{
@@ -2321,14 +2323,14 @@
      else if(step.do==='strike'){
       let hit=aiStrike(id,step.targetId,step.preferRanged);
       if(!hit&&!lines.includes('se acerca')&&aiMove(id,step.targetId,5,false)){lines.push('se acerca');hit=aiStrike(id,step.targetId,false);}
-      if(hit){lines.push((hit.label?hit.label.replace(/\s*\([^)]*\)/g,'').toLowerCase()+' ':'')+(hit.hit?'impacta ('+hit.damage+' PG)':'falla')+(step.targetId==='player'?' contra ti':''));if(hit.extra)lines.push(hit.extra.replace(/\.$/,''));}
+      if(hit){lines.push((hit.label?hit.label.replace(/\s*\([^)]*\)/g,'').toLowerCase()+' ':'')+(hit.hit?'impacta ('+hit.damage+' PG)':'falla')+(step.targetId==='player'?' contra ti':' contra '+creatureLabel(state.actors[step.targetId]||{})));if(hit.extra)lines.push(hit.extra.replace(/\.$/,''));}
      }
      else if(step.do==='dodge'){try{commitCreature(bestiary.dodge(state,{actorId:id,id:sessionId+':ai-dodge:'+(++sequence),revision:state.revision},{random}));lines.push('esquiva');}catch{}}
     }
     // Acorralada: si no pudo huir ni hacer nada más, pelea.
     if(!lines.length&&!stunned&&bestiary.ownActionAvailable(state,id)&&mapActor(id)?.hp>0){
      const target=aiSnapshot(id).targets.filter(x=>x.visible&&x.hp>0).sort((a,b)=>a.distanceFt-b.distanceFt)[0],hit=target&&aiStrike(id,target.id,false);
-     if(hit){lines.push((hit.label?hit.label.replace(/\s*\([^)]*\)/g,'').toLowerCase()+' ':'')+(hit.hit?'impacta ('+hit.damage+' PG)':'falla')+(target.id==='player'?' contra ti':''));if(hit.extra)lines.push(hit.extra.replace(/\.$/,''));}
+     if(hit){lines.push((hit.label?hit.label.replace(/\s*\([^)]*\)/g,'').toLowerCase()+' ':'')+(hit.hit?'impacta ('+hit.damage+' PG)':'falla')+(target.id==='player'?' contra ti':' contra '+creatureLabel(state.actors[target.id]||{})));if(hit.extra)lines.push(hit.extra.replace(/\.$/,''));}
     }
     if(decision.goal==='survive')aiFleeing.add(id);else aiFleeing.delete(id);
     aiLast={id,goal:decision.goal,reason:decision.reason,done:lines};
@@ -3565,7 +3567,9 @@
    try{
     const base=sheet.testD20(state.player,kind,id,{dc,random,...options});
     const bonus=kind==='skill'&&id==='stealth'&&traceActive('player')?10:0;
-    const raw=bonus?{...base,modifier:base.modifier+bonus,total:base.total+bonus,success:base.total+bonus>=dc}:base;
+    let raw=bonus?{...base,modifier:base.modifier+bonus,total:base.total+bonus,success:base.total+bonus>=dc}:base;
+    const buffs=state.player.buffs,plus=kind==='save'&&buffs?.bless||kind!=='save'&&buffs?.guidance?combat.rollDie(4,random):0;
+    if(plus){raw={...raw,modifier:raw.modifier+plus,total:raw.total+plus,success:raw.total+plus>=dc};if(kind!=='save'){delete state.player.buffs.guidance;const c=state.player.spellcasting?.concentration;if(c?.spellId==='guidance')state.player.spellcasting.concentration=null;state.revision++;try{save();}catch{}}}
     const fate=pcFortune(raw,sheet.testFlags(state.player,kind,id,options),kind==='save'?'salvación':'prueba');
     let result=fate===raw?raw:{...fate,total:fate.roll+raw.modifier,success:fate.roll+raw.modifier>=raw.dc};
     const m=kind==='skill'&&combat.skillManeuver(id)?combat.spendManeuver(state.player,combat.skillManeuver(id),{choose:chooseManeuver,random}):null;
@@ -4207,7 +4211,7 @@
    if(participants&&teleportWorld&&globalThis.FHDndTable)try{
     table=globalThis.FHDndTable.create({document:doc,state,combat,bestiary,sheet,capacities,participants,arms,motion,time,practiceMap,participantMap,random,notice,save,
      player,mapIds,mapActor,perceives,occupied,pick:(x,y)=>teleportWorld.pick?.(x,y)||null,project:p=>teleportWorld.project?.(p)||null,yaw:()=>Number(readYaw?.())||0,canTarget,canPlayerWeapon,playerAttack,commitCreature,commitRest,startMapEncounter,finishClockRound,creatureTurn,rollTest,requestTest,readMinute,
-     fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
+     mistyStep:startFeyStep,fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
      selectTarget:id=>{selectedTargetId=id;if(hud&&[...hud.select.options].some(o=>o.value===id))hud.select.value=id;},castSpell:request=>stopEncounter.cast?.(request)===true});
    }catch(error){console.warn('[Mesa D&D]',error);}
   }

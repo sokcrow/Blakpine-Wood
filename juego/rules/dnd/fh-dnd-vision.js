@@ -20,8 +20,8 @@
   /* Senses of an actor in feet. */
   function senses(actor) {
     if (!actor || blinded(actor)) return {darkvisionFt: 0, devilsSightFt: 0, blinded: !!actor};
-    const s = actor.senses || {};
-    return {darkvisionFt: feet(s.darkvisionFt), devilsSightFt: feet(s.devilsSightFt), blinded: false};
+    const s = actor.senses || {}, glow = actor.buffs && globalThis.FHDndBuffs?.lightFt(actor) || 0;
+    return {darkvisionFt: feet(s.darkvisionFt), devilsSightFt: Math.max(feet(s.devilsSightFt), glow), blinded: false};
   }
 
   /* Ranges in world units for the engine (metersPerCell for each 5 ft square). */

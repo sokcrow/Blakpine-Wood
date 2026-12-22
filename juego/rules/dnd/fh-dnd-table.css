@@ -99,3 +99,5 @@ body.fh-table-on .dnd-target-status{z-index:19}
 body.fh-table-on .dnd-target-status{display:none}
 .tb-order button{font-size:19px;line-height:1}
 @media(prefers-reduced-motion:reduce){.tb-ping{animation-duration:.01s}}
+/* El nombre del lugar baja para no tapar la iniciativa. */
+body.fh-table-on .fh-location-hud{top:calc(max(8px,env(safe-area-inset-top)) + 58px)!important}

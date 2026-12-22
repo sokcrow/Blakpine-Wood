@@ -126,7 +126,7 @@
   'animal-friendship':{s:'wis',c:['charmed'],t:['beast'],n:[1,1],range:30},
   'dominate-monster':{s:'wis',c:['charmed'],range:60},
   'calm-emotions':{mode:'dm'},'compulsion':{mode:'dm'},'enthrall':{mode:'dm'},'divine-word':{mode:'dm'},
-  'resilient-sphere':{mode:'dm'},'bane':{mode:'dm'},'grease':{s:'dex',c:['prone'],range:60,area:'cube:10'},
+  'resilient-sphere':{mode:'dm'},'bane':{mode:'utility'},'grease':{s:'dex',c:['prone'],range:60,area:'cube:10'},
   'gust-of-wind':{mode:'dm'},'light':{mode:'utility'},'hallow':{mode:'utility'},'magic-circle':{mode:'utility'},'scrying':{mode:'utility'},
   'contact-other-plane':{mode:'utility'},'dispel-evil-and-good':{mode:'utility'},'planar-binding':{mode:'utility'},
   'sunbeam':{c:['blinded']},'sunburst':{c:['blinded']},'banishing-smite':{mode:'utility'},'blinding-smite':{mode:'utility'},'staggering-smite':{mode:'utility'}

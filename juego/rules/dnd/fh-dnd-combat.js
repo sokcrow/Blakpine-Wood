@@ -121,7 +121,8 @@
   return !!(x&&t.active&&t.order[t.at]===id&&x.round===t.round&&Object.entries(identity).every(([k,v])=>x[k]===v));
  }
 
- const attackPenalty=(actor,roll)=>hasWarlockEffect(actor,'bane')?roll(4):0;
+ // Perdición resta 1d4 y Bendición lo suma (negativo aquí).
+ const attackPenalty=(actor,roll)=>(hasWarlockEffect(actor,'bane')?roll(4):0)+(actor?.buffs&&globalThis.FHDndBuffs?.penalty(actor,roll)||0);
  const curseDamageFrom=(target,id)=>target?.warlockEffects?.['bestow-curse']?.mode==='damage'&&target.warlockEffects['bestow-curse'].owner===id;
  const hexDamageFrom=(target,actor,id)=>{
   const e=target?.warlockEffects?.hex,c=actor?.spellcasting?.concentration;
@@ -172,7 +173,8 @@
  function baseMovementSpeed(actor){
   return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.tombOfLevistus||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.chainBond?.invested&&actor.chainBond.activeMode===actor.chainBond.medium?Math.max(40,actor.chainBond.nativeFt||0):actor?.speedFt??0)+(actor?.longstride?10:0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)));
  }
- const movementSpeed=actor=>expanded?.speed(actor,baseMovementSpeed(actor))??baseMovementSpeed(actor);
+ const plainSpeed=actor=>expanded?.speed(actor,baseMovementSpeed(actor))??baseMovementSpeed(actor);
+ const movementSpeed=actor=>actor?.buffs?.haste&&globalThis.FHDndBuffs?globalThis.FHDndBuffs.speed(actor,plainSpeed(actor)):plainSpeed(actor);
  const invisible=actor=>!!actor?.warlockShroud||!!actor?.fadeAway||!!actor?.spellVeil||actor?.conditions?.includes('invisible')===true;
  const hiddenFrom=(actor,id)=>typeof id==='string'&&Array.isArray(actor?.hiddenFrom?.ids)&&actor.hiddenFrom.ids.includes(id);
  function reveal(actor,{ranged=false,hit=true,targetId=null}={}){
@@ -855,7 +857,8 @@
    !superiority(actor,'precision-attack').some(x=>x.key===precision.key)||roll===1||roll===20||
    intent.actor.kind!=='player'))throw Error('DND_PRECISION');
   const bane=intent.dice.bane??0;
-  if(hasWarlockEffect(actor,'bane')?!integer(bane,1,4):bane!==0)throw Error('DND_DICE_OUT_OF_RANGE');
+  const banes=(hasWarlockEffect(actor,'bane')?1:0)+(actor.buffs?.bane?1:0),blessed=actor.buffs?.bless?1:0;
+  if(!integer(bane,banes-4*blessed,4*banes-blessed))throw Error('DND_DICE_OUT_OF_RANGE');
   const attackBonus=profile.attackBonus+(precision?.face||0)-bane,total=roll+attackBonus;
   const actorKey=intent.actor.kind==='player'?'player':intent.actor.id,hit=attackHits({...profile,attackBonus},target,roll,actor,actorKey),
    crit=hit&&(attackCritical(target,actor,actorKey,roll)||paralyzedCritical(target,hit));

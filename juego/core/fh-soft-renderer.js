@@ -142,7 +142,7 @@
         for (const group of groups) {
           const material = materials[group.materialIndex || 0];
           if (!material || material.visible === false || material.opacity <= .02) continue;
-          const image = material.map?.image, picture = image && (image.width || image.videoWidth) && total <= 6 && g.attributes.uv;
+          const image = material.map?.image, picture = image && (image.width || image.videoWidth) && total <= 6 && g.attributes.uv && sphere.radius < 2.2 && Math.abs(material.map.repeat.x) <= 1.01 && Math.abs(material.map.repeat.y) <= 1.01;
           const average = material.map ? tint(material.map) : null, c = material.color || { r: 1, g: 1, b: 1 };
           const vertex = material.vertexColors && g.attributes.color;
           const look = {

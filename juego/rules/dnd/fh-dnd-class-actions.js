@@ -159,6 +159,7 @@
         deal('Castigo divino', 'radiant', combat.rollDamage(count, 8, 0, {random, critical}), true);
       }
     }
+    const buffs = globalThis.FHDndBuffs; if (buffs) for (const e of buffs.hitDice(state, targetId, {weapon})) if (target.hp > 0) deal(e.label, e.type, combat.rollDamage(e.count, e.sides, 0, {random, critical}), true);
     return out;
   }
   // Fin de efectos por tiempo o al empezar tu turno. Devuelve textos; modifica `state`.
