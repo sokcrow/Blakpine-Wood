@@ -59,6 +59,15 @@ test('la bestia del jugador agarra con su golpe, con su alcance, y suelta al vol
     const spider = F.drop(u.state, 'f0'); for (const k of Object.keys(spider)) u.state[k] = spider[k]; assert.deepEqual(u.grab.sweep(), ['player']); assert.equal(u.state.player.held, undefined);
   } finally { delete globalThis.FHDndCreatureTactics; delete globalThis.FH_DND_BESTIARY_ACTION_TEXT; }
 });
+test('al volver a una partida guardada siguen la forma, la presa, los muros y los efectos', () => {
+  const save = require(D + 'fh-dnd-save-adapter.js'), sheet = heroes.create('druid', {level: 9, text: strings}), t = table(['druid', 9], [['f0', 'giant-toad', 3, 0]]);
+  t.grab.swallow('f0', 'player'); t.state.player.buffs = {bless: {owner: 'player', actionId: 'b', expires: 999}}; t.state.walls = [{id: 'w1', spell: 'wall-of-stone'}];
+  let n = save.migrate(t.state, combat.initialState(sheet).player); assert.equal(n.player.held.inside, true); assert.ok(n.player.buffs.bless); assert.equal(n.walls.length, 1);
+  t.state.actors.f0.hp = 0; n = save.migrate(t.state, combat.initialState(sheet).player); assert.equal(n.player.held, undefined); assert.ok(!n.player.conditions.includes('restrained'));
+  const u = combat.initialState(sheet), hurt = u.player.maxHp - 20; u.player.hp = hurt; const wild = kit.use(u, 'wild-shape', {now: 1, form: 'brown-bear'}).state; wild.player.hp = 7;
+  n = save.migrate(wild, combat.initialState(sheet).player); assert.equal(n.player.hp, 7); assert.equal(n.player.maxHp, wild.player.maxHp); assert.deepEqual(n.player.attacks, wild.player.attacks); assert.equal(n.revision, wild.revision);
+  const back = F.drop(n, 'player'); assert.equal(back.player.hp, hurt); assert.equal(back.player.features.class.extraAttack, u.player.features.class.extraAttack);
+});
 test('los módulos se cargan antes que el motor y la mesa', () => {
   const hook = fs.readFileSync(require.resolve('../juego/core/fh-multimode-save-hook.js'), 'utf8'); for (const f of ['walls', 'grab', 'scenery', 'forms']) assert.ok(hook.indexOf('fh-dnd-' + f + '.js') > 0 && hook.indexOf('fh-dnd-' + f + '.js') < hook.indexOf('fh-dnd-engine.js'), f);
 });
