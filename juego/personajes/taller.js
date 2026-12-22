@@ -3,7 +3,7 @@
 import {BONES, CLIPS, bake, parentOf} from './motor/rig.js';
 import {complete, build, paintAtlas, mapUV} from './motor/character.js';
 import {effects} from './motor/effects.js';
-import {roll} from './azar.js';
+import {roll, known, beings} from './azar.js';
 
 const MOVE = ['WeaponL', 'WeaponR', 'Gear1', 'Gear2'];
 const at = Object.fromEntries(BONES.map((b, i) => [b, i]));
@@ -75,4 +75,4 @@ export function buffers(value, out = []) {
   if (ArrayBuffer.isView(value)) out.push(value.buffer); else if (value && typeof value === 'object' && !(typeof ImageBitmap !== 'undefined' && value instanceof ImageBitmap)) for (const v of Object.values(value)) buffers(v, out);
   return out;
 }
-export {roll, complete};
+export {roll, complete, known, beings};

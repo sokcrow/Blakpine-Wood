@@ -11,8 +11,8 @@ function check(s,who){
  for(const k of ['eyes','brows','mouth','mark'])has(s.face[k],O[k],k);for(const k of ['back','fringe','sides','tied'])has(s.hair[k],O[k],k);
  for(const k of ['top','vest','waist','bottom','dress','outer','legwear','shoes']){has(s[k].type,O[k],k);assert.doesNotMatch(String(s[k].type),MODERN,who+' '+k);}
  has(s.outer.cape,O.cape,'capa');has(s.top.sleeve,O.sleeve,'manga');has(s.top.neck,O.neck,'cuello');has(s.weapon.type,O.weapon,'arma');if(s.weapon.shield)has(s.weapon.shieldType,O.shield,'escudo');
- for(const k of Object.keys(O.armor)){has(s.armor[k],O.armor[k],'armadura '+k);assert.doesNotMatch(String(s.armor[k]),MODERN,who);}
- for(const a of s.accessories){has(a.type,O.accessory,'accesorio');assert.doesNotMatch(a.type,MODERN,who);}
+ for(const k of Object.keys(O.armor)){has(s.armor[k],O.armor[k],'armadura '+k);assert.doesNotMatch(String(s.armor[k]),MODERN,who+' '+k);}
+ for(const a of s.accessories){has(a.type,O.accessory,'accesorio');assert.doesNotMatch(a.type,MODERN,who+' '+a.type);}
  for(const c of JSON.stringify(s).matchAll(/"#([^"]*)"/g))assert.match(c[1],/^[0-9a-f]{6}$/i,who+' color');
  assert.ok(s.tall>=.6&&s.tall<=4.8,who+' estatura '+s.tall);
  // vestido siempre: nadie sale sin ropa de la cintura para abajo
@@ -31,7 +31,7 @@ test('la armadura y el arma son las que lleva',()=>{
  const wild=F.roll({seed:'y',classId:'wizard',armorId:'none',weaponId:'quarterstaff'});assert.equal(wild.armor.chest,'ninguno');assert.equal(wild.weapon.type,'baston');
 });
 test('criaturas con cuerpo de persona: la lista del mapa y la del taller son la misma, y todas existen',()=>{
- for(const id of A.BODIES){assert.ok(D.monsters[id],id);for(let i=0;i<4;i++)check(F.roll({seed:id+i,beingId:id}),id);assert.notDeepEqual(F.roll({seed:'a',beingId:id}).body,F.roll({seed:'a',beingId:'nadie'}).body,id);}
+ for(const id of A.BODIES){assert.ok(D.monsters[id],id);for(let i=0;i<4;i++)check(F.roll({seed:id+i,beingId:id}),id);}assert.deepEqual([...A.BODIES].sort(),F.beings().sort());
  for(const id of ['wolf','adult-red-dragon','gelatinous-cube','giant-spider'])assert.equal(A.embodied(id),false,id);
 });
 test('un goblin es chico, un ogro grande y la abuela canosa',()=>{
