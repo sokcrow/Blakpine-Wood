@@ -710,5 +710,5 @@
   consumeTurnResource(next,'reactionsUsed',request.actorId);
   return next;
  }
- return Object.freeze({search,webAction,seesInvisible,departureStrike,commandStrike,practiceCreature,crusherDestinations,applyCrusherCritical,movePracticeCreature:moveCreature,moveCreature,sentinelRetaliation,mapSpellOptions,mapSpell,mageSlayerReply,reachCrossings,canReact,spendReaction,endEncounter,ownActionAvailable,allyTest,dodge,escapeWeb,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
+ return Object.freeze({canAct,search,webAction,seesInvisible,departureStrike,commandStrike,practiceCreature,crusherDestinations,applyCrusherCritical,movePracticeCreature:moveCreature,moveCreature,sentinelRetaliation,mapSpellOptions,mapSpell,mageSlayerReply,reachCrossings,canReact,spendReaction,endEncounter,ownActionAvailable,allyTest,dodge,escapeWeb,rechargeProbability,instantiate,add,adjust,strike,validTurns,turn,remove,recover,save,mucousCloud,advanceTime,damageRange,damageParts,rangeByType,attackPlan,availableActions,recordObservation,setEnvironment,elapse,actionRange,moistenSkin});
 });

@@ -21,12 +21,18 @@
   pick:Object.freeze({kind:'tool',id:'thieves',ability:'dex',label:'Abrir la cerradura (DES · herramientas de ladrón)'}),
   force:Object.freeze({kind:'skill',id:'athletics',ability:'str',label:'Forzar la puerta (FUE · Atletismo)'})
  });
- /** En combate por rondas hace falta que sea tu turno y tener la acción libre. */
+ // Mismas condiciones que impiden actuar en FHDndBestiary.canAct (0 PG o incapacitado).
+ const DISABLING=Object.freeze(['incapacitated','paralyzed','stunned','unconscious','petrified']);
+ const disabled=p=>!!p&&(p.hp<=0||!!p.conditions?.some(c=>DISABLING.includes(c)));
+ /** Hace falta poder actuar; en combate por rondas, además, que sea tu turno y tener la acción libre
+  * (con Lentitud no hay acción si ya usaste la acción adicional). */
  function actionState(state){
+  if(disabled(state?.player))return 'cannot-act';
   const t=state?.creatureTurns;
   if(!t?.active)return 'free';
   if(t.order?.[t.at]!=='player'||t.surprised?.includes('player'))return 'not-your-turn';
   if(t.actionsUsed?.includes('player'))return 'action-used';
+  if(state.player?.warlockEffects?.slow&&t.bonusActionsUsed?.includes('player'))return 'action-used';
   return 'action';
  }
  function spendAction(state){
@@ -45,6 +51,7 @@
   choose:'Puerta cerrada. ¿Cómo intentas abrirla?',
   notYourTurn:'Espera a tu turno para intentar abrir la puerta.',
   actionUsed:'Ya usaste tu acción en este turno.',
+  cannotAct:'No puedes actuar en tu estado actual.',
   cancelled:'Dejas la puerta cerrada.',
   picked:'Abres la cerradura sin hacer ruido.',
   forced:'La puerta cede con un golpe. Se oye el estruendo.',

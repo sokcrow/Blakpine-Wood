@@ -128,6 +128,20 @@ test('Rondas: cada tirada gasta la acción; la llave no',()=>{
  K.useFurniture(chest({id:'c9',locked:true,lockDC:10}),c);
  a.equal(state.locks.c9.locked,true);
 });
+test('paralizado o a 0 PG no abre cerraduras ni candados con tirada',()=>{
+ for(const t of [{version:1,order:['player'],at:0,round:1,active:true},null]){
+  for(const hurt of [p=>{p.conditions=['paralyzed'];},p=>{p.hp=0;}]){
+   const {s,game:g}=session(20,{turns:t}),state=game();
+   hurt(g.dnd.player);
+   a.equal(L.actionState(g.dnd),'cannot-act');
+   const {c}=ctx(state,{session:s,pick:'force'});
+   K.useFurniture(chest({locked:true,lockDC:5}),c);
+   a.notEqual(state.locks?.c1?.locked,false);
+   if(t)a.ok(!(g.dnd.creatureTurns.actionsUsed||[]).includes('player'));
+  }
+ }
+ a.equal(L.actionState({}),'free');
+});
 test('el mapa: los muebles con cerradura reciben interacción; el motor parchea estado y GLB',()=>{
  const map={floors:[{items:[chest(),{id:'s',type:'chair',modelId:'silla_madera',x:0,y:0},chest({id:'c3',interact:{id:'x',verb:'search',label:'Buscar',effects:[]}})]}]};
  a.equal(K.upgradeMap(map),1);a.equal(map.floors[0].items[0].interact.verb,'open');a.equal(map.floors[0].items[1].interact,undefined);
