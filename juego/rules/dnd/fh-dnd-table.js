@@ -411,7 +411,7 @@
         return {grant: g, id: g.id, name: names[g.id] || g.id, level: s.level, sum, open, bonus, reaction, long, why};
       }).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, 'es'));
     }
-    const effect = s => { const x = s.sum; if (buffs?.supports(s.id)) return buffs.describe(s.id); if (!x) return ''; const kind = t => (root.FH_DND_TARGET_TEXT?.types?.[t] || t).toLowerCase(); return [x.damage?.length ? x.damage.map(d => d.dice.replace(/\s/g, '').replace('MOD', 'mod') + ' ' + kind(d.type)).join(' + ') : '', x.heal ? 'cura ' + x.heal.replace(/\s/g, '').replace('MOD', 'mod') : '', x.tempHp ? x.tempHp + ' PG temporales' : '', x.save ? 'salva ' + ABILITY[x.save.ability] : '', x.conditions?.length ? x.conditions.map(c => CONDITIONS[c] || c).join(', ') : ''].filter(Boolean).join(' · ') || (x.automatic ? 'Efecto automático' : 'Lo resuelve el DM'); };
+    const effect = s => { const x = s.sum; if (buffs?.supports(s.id)) return buffs.describe(s.id); if (!x) return root.FHDndSpellHelp?.brief(s.id) || ''; if (!x.damage?.length && !x.heal && !x.tempHp && root.FHDndSpellHelp?.brief(s.id)) return root.FHDndSpellHelp.brief(s.id); const kind = t => (root.FH_DND_TARGET_TEXT?.types?.[t] || t).toLowerCase(); return [x.damage?.length ? x.damage.map(d => d.dice.replace(/\s/g, '').replace('MOD', 'mod') + ' ' + kind(d.type)).join(' + ') : '', x.heal ? 'cura ' + x.heal.replace(/\s/g, '').replace('MOD', 'mod') : '', x.tempHp ? x.tempHp + ' PG temporales' : '', x.save ? 'salva ' + ABILITY[x.save.ability] : '', x.conditions?.length ? x.conditions.map(c => CONDITIONS[c] || c).join(', ') : ''].filter(Boolean).join(' · ') || root.FHDndSpellHelp?.brief(s.id) || (x.automatic ? 'Efecto automático' : 'Lo resuelve el DM'); };
     function openSpells() {
       const rows = spells(), body = sheetOf('spells', 'Conjuros'), slots = kit?.slots(me()) || [];
       body.append(el('p', 'tb-note', slots.length ? 'Espacios: ' + slots.map(s => 'nivel ' + s.level + ' × ' + s.remaining).join(' · ') : 'Sin espacios de conjuro.'));
@@ -470,11 +470,11 @@
         if (aid && max > 1) for (const v of near) if (ids.length < max && !ids.includes(v.id) && (aid.foe ? v.relation === 'hostile' : v.relation === 'ally')) ids.push(v.id);
         if (first && sum.area) for (const v of near) if (v.id !== first.id && v.relation === 'hostile' && (self || participants.distance(position(first.id), position(v.id)) <= sum.area.sizeFt)) ids.push(v.id);
       }
-      body.append(el('p', 'tb-note', effect(s) + ' · alcance ' + (self ? 'personal' : range <= 5 ? 'toque' : range + ' pies') + (sum.area ? ' · área de ' + sum.area.sizeFt + ' pies' : '') + (sum.concentration ? ' · concentración' : '')));
+      const short = root.FHDndSpellHelp?.brief(s.id) === effect(s) ? '' : effect(s) + ' · '; body.append(el('p', 'tb-note', short + (short ? 'alcance ' : 'Alcance ') + (self ? 'personal' : range <= 5 ? 'toque' : range + ' pies') + (sum.area ? ' · área de ' + sum.area.sizeFt + ' pies' : '') + (sum.concentration ? ' · concentración' : '')));
       if (s.level && s.open.length) body.append(el('h3', '', 'Espacio'), chips(s.open.map(o => ({id: o.level, label: 'Nivel ' + o.level + ' (' + o.remaining + ')'})), level, r => openCast(s, {level: r.id, ids, pick})));
       if (calls) body.append(el('h3', '', '¿Qué llamas?'), chips(calls.map(([sp, n], i) => ({id: i, label: (n > 1 ? n + ' × ' : '') + (root.FH_DND_BESTIARY_TEXT?.names?.[sp] || sp)})), pick, r => openCast(s, {level, ids, pick: r.id})));
       const options = [{id: 'player', label: 'Tú'}, ...near.map(v => ({id: v.id, label: v.label + ' · ' + feet(v.distance)}))];
-      const about = !aid && !calls && root.FHDndCreatureSpellReference?.effects?.[s.id]; if (about) body.append(el('p', 'tb-note', about));
+      const about = !aid && !calls && (root.FHDndSpellHelp?.full(s.id) || root.FHDndCreatureSpellReference?.effects?.[s.id]); if (about) body.append(el('p', 'tb-note', about));
       if (!calls && !aid?.self) body.append(el('h3', '', max > 1 ? 'Blancos (hasta ' + (sum.area ? 'todos en el área' : max) + ')' : 'Blanco'), chips(options, ids, r => {
         const next = max === 1 ? [r.id] : ids.includes(r.id) ? ids.filter(x => x !== r.id) : [...ids, r.id].slice(-max); openCast(s, {level, ids: next, pick});
       }));

@@ -15,7 +15,7 @@
       else if (e.type === 'danger') { banner('¡Peligro!'); say(e.text, 5200); unread++; }
       else if (e.type === 'ending') {
         // El final espera a que cierres lo que estás leyendo o tirando.
-        const show = () => { if (t.closed()) return; if (t.dialog() || doc.querySelector('[role="dialog"]')) { win.setTimeout(show, 900); return; } showEnding(e); }; win.setTimeout(show, 2600);
+        const show = () => { if (t.closed()) return; if (t.dialog() || doc.querySelector('.dnd-roll-overlay')) { win.setTimeout(show, 900); return; } showEnding(e); }; win.setTimeout(show, 2600);
       }
     });
     const speech = (body, id, text) => { const p = el('p', 'tb-speech'); p.append(el('b', '', label(id) + ': '), doc.createTextNode('«' + text + '»')); body.append(p); };
