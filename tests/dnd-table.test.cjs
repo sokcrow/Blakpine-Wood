@@ -124,3 +124,7 @@ test('Las fichas se quitan del mapa con el Three.js que usa el juego', () => {
   const root = path.join(__dirname, '../juego'), walk = d => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.name === 'vendor' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []);
   assert.deepEqual(walk(root).filter(f => /\.removeFromParent\(/.test(fs.readFileSync(f, 'utf8'))), []);
 });
+test('la gente no hostil no cierra el paso: el camino usa «blocks» y no «occupied»', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../juego/rules/dnd/fh-dnd-engine.js'), 'utf8');
+  assert.match(src, /function blocks\(floor,x,z\)[\s\S]{0,420}relation!=='hostile'\)return false/); assert.match(src, /occupied:blocks/);
+});

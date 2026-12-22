@@ -72,7 +72,7 @@
     const moveLeft = () => { if (!turns()) return Infinity; if (!mine()) return 0; try { return Math.max(0, E.motion.budget(state).left); } catch { return 0; } };
     function plan(to) {
       const W = root.FHDndLifeWorld, L = root.FHDndLife, p = E.player(); if (!W?.walkable || !L?.path || !p || !to || to.floor !== p.floor) return null;
-      const points = L.path(p, to, (x, z) => W.walkable(p.floor, x, z) && !E.occupied?.(p.floor, x, z), {cell: .762, maxNodes: 7000})?.slice(1); if (!points?.length) return null;
+      const points = L.path(p, to, (x, z) => W.walkable(p.floor, x, z) && !(E.blocks || E.occupied)?.(p.floor, x, z), {cell: .762, maxNodes: 7000})?.slice(1); if (!points?.length) return null;
       let feet = 0, last = p; for (const q of points) { feet += Math.hypot(q.x - last.x, q.z - last.z) / .3048; last = q; }
       return {points, feet, floor: p.floor};
     }
@@ -80,7 +80,7 @@
     function planTo(id, ft) {
       const p = E.player(), t = position(id); if (!p || !t || t.floor !== p.floor) return null;
       const spot = from => { const dx = from.x - t.x, dz = from.z - t.z, d = Math.hypot(dx, dz) || 1, r = Math.min(d, Math.max(.72, (Math.min(ft, 60) - .5) * .3048)); return {floor: p.floor, x: t.x + dx / d * r, z: t.z + dz / d * r}; };
-      const open = (a, b) => { if (!clear(a, b)) return false; const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / .2); for (let i = 1; i <= n; i++) if (E.occupied?.(p.floor, a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true; };
+      const open = (a, b) => { if (!clear(a, b)) return false; const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / .2); for (let i = 1; i <= n; i++) if ((E.blocks || E.occupied)?.(p.floor, a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true; };
       const direct = spot(p); if (open(p, direct)) return {points: [direct], feet: Math.hypot(direct.x - p.x, direct.z - p.z) / .3048, floor: p.floor};
       const found = plan(t); if (!found) return null;
       const last = found.points.at(-1), end = spot({...last, floor: p.floor}); if (open({...last, floor: p.floor}, end)) found.points.push(end); return found;

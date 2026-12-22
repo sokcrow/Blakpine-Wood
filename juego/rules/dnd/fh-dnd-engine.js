@@ -149,6 +149,12 @@
   function occupied(floor,x,z){return mapIds().some(id=>{const a=mapActor(id),p=a.mapParticipant.position;
    return a.hp>0&&p.floor===floor&&Math.hypot(x-p.x,z-p.z)<.62;
   });}
+  // Quién le cierra el paso al personaje. Fuera de combate se cruza entre la gente que no es hostil (5e: se puede
+  // pasar por el espacio de una criatura no hostil); y si quedó encima de alguien, siempre puede apartarse.
+  function blocks(floor,x,z){const at=player?.();return mapIds().some(id=>{const a=mapActor(id),p=a.mapParticipant.position,d=Math.hypot(x-p.x,z-p.z);
+   if(!(a.hp>0)||p.floor!==floor||d>=.62||!state.creatureTurns&&a.mapParticipant.relation!=='hostile')return false;
+   return !(at&&at.floor===floor&&Math.hypot(at.x-p.x,at.z-p.z)<.62&&d>=Math.hypot(at.x-p.x,at.z-p.z));
+  });}
   let mapRenderKey=null;
   // Regla principal: tu personaje solo percibe lo que tiene en línea de visión, con luz o visión en la oscuridad, y visible.
   function perceives(a,p=player()){try{return !!a&&!!p&&teleportWorld?.canSee(p,a.mapParticipant.position)===true&&(!combat.invisible(a)||bestiary.seesInvisible?.(state.player,participants.distance(p,a.mapParticipant.position))===true);}catch{return false;}}
@@ -4342,7 +4348,7 @@
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
    if(participants&&teleportWorld&&globalThis.FHDndTable)try{
     table=globalThis.FHDndTable.create({document:doc,state,combat,bestiary,sheet,capacities,participants,arms,motion,time,practiceMap,participantMap,random,notice,save,heroId:playerId,
-     player,mapIds,mapActor,perceives,occupied,pick:(x,y)=>teleportWorld.pick?.(x,y)||null,project:p=>teleportWorld.project?.(p)||null,yaw:()=>Number(readYaw?.())||0,canTarget,canPlayerWeapon,playerAttack,commitCreature,commitRest,startMapEncounter,finishClockRound,creatureTurn,rollTest,requestTest,readMinute,
+     player,mapIds,mapActor,perceives,occupied,blocks,pick:(x,y)=>teleportWorld.pick?.(x,y)||null,project:p=>teleportWorld.project?.(p)||null,yaw:()=>Number(readYaw?.())||0,canTarget,canPlayerWeapon,playerAttack,commitCreature,commitRest,startMapEncounter,finishClockRound,creatureTurn,rollTest,requestTest,readMinute,
      directorLog:()=>directorLog,story:stage,fighting:()=>!!state.creatureTurns,mistyStep:startFeyStep,fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
      selectTarget:id=>{selectedTargetId=id;if(hud&&[...hud.select.options].some(o=>o.value===id))hud.select.value=id;},castSpell:request=>stopEncounter.cast?.(request)===true});
    }catch(error){console.warn('[Mesa D&D]',error);}
@@ -4358,7 +4364,7 @@
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
    walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&
-    (!state.creatureTurns||!motion?.enabled(state)||motion.own(state)&&motion.budget(state).left>1e-7),occupied,
+    (!state.creatureTurns||!motion?.enabled(state)||motion.own(state)&&motion.budget(state).left>1e-7),occupied:blocks,
    canReact:id=>!closed&&bestiary.canReact(state,id),
    endEncounter:()=>commitCreature(bestiary.endEncounter(state,{id:sessionId+':end-encounter:'+(++sequence),revision:state.revision})),
    spendReaction:(actorId,id)=>commitCreature(bestiary.spendReaction(state,{actorId,id:id||sessionId+':reaction:'+(++sequence),revision:state.revision})),
