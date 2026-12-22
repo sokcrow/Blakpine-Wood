@@ -23,14 +23,14 @@
     const speech = (body, id, text) => { const p = el('p', 'tb-speech'); p.append(el('b', '', label(id) + ': '), voice(stage.heard(id, text))); body.append(p); };
 
     /* ---------- globos y pistas ---------- */
-    // Quien tiene una frase la dice en su globo la primera vez que te acercas, aunque no esté en ninguna historia.
-    const greeted = new Set(); let bark = null, barkAt = 0;
+    // Quien tiene una frase la dice en su globo cuando te acercas (y otra vez al minuto y medio), aunque no esté en ninguna historia.
+    const greeted = new Map(); let bark = null, barkAt = 0;
     function barks() {
       const now = Date.now(); if (bark && now > bark.until) bark = null; if (now - barkAt < 700) return bark ? [bark] : []; barkAt = now;
       if (bark || t.dialog() || E.fighting() || me().hp <= 0) return bark ? [bark] : []; const p = E.player(), at = id => E.mapActor(id)?.mapParticipant;
       for (const id of E.mapIds()) {
-        const a = E.mapActor(id), m = at(id); if (greeted.has(id) || !(a?.hp > 0) || m.relation === 'hostile' || m.position.floor !== p.floor || Math.hypot(m.position.x - p.x, m.position.z - p.z) > 4.6 || !E.perceives(a)) continue;
-        greeted.add(id); const text = root.FHDndNpc?.publicView?.(a)?.greeting; if (!text || stage.inCast(id)) continue;
+        const a = E.mapActor(id), m = at(id); if (now - (greeted.get(id) || -1e9) < 90000 || !(a?.hp > 0) || m.relation === 'hostile' || m.position.floor !== p.floor || Math.hypot(m.position.x - p.x, m.position.z - p.z) > 4.6 || !E.perceives(a)) continue;
+        greeted.set(id, now); const text = root.FHDndNpc?.publicView?.(a)?.greeting; if (!text || stage.inCast(id)) continue;
         const h = tongues ? tongues.hear(me(), a, text) : {text, tongue: null}; bark = {id, ...h, until: now + 4200 + h.text.length * 45}; t.record(label(id) + ': ' + (h.tongue ? '(en ' + tongues.name(h.tongue) + ')' : '«' + h.text + '»'), id + '|' + h.text, h.tongue ? tongues.draw(doc, h.text, h.tongue) : null); break;
       }
       return bark ? [bark] : [];
@@ -38,12 +38,16 @@
     function paint() {
       const W = win.innerWidth, H = win.innerHeight, told = stage.bubbles(), live = told.concat(barks().filter(b => !told.some(x => x.id === b.id)));
       for (const [id, n] of bubbles) if (!live.some(b => b.id === id && b.text === n.dataset.text)) { n.remove(); bubbles.delete(id); }
+      const taken = [];
       for (const b of live) {
         const head = E.participantMap?.readHead?.(b.id); let n = bubbles.get(b.id); if (!n) { n = el('div', 'tb-bubble' + (b.tongue ? ' is-runes' : '')); n.append(b.tongue ? voice(b) : b.text); n.dataset.text = b.text; layer.append(n); bubbles.set(b.id, n); }
         const inside = head && head.x > -40 && head.x < W + 40 && head.y > 0 && head.y < H; n.hidden = !inside || !!t.dialog(); if (!inside) continue;
         // Lo que ya se lee en un globo no se repite en el registro; en vertical, el globo no se mete bajo los botones.
         for (const p of doc.querySelectorAll('.tb-log p:not(.spoken)')) if (p.dataset.spoken === b.id + '|' + b.text) p.classList.add('spoken');
-        const half = Math.min(130, W * .36), edge = W <= 640 ? 68 : 6; n.style.transform = 'translate(' + Math.round(Math.max(half + 6, Math.min(W - half - edge, head.x))) + 'px,' + Math.round(Math.max(96, head.y - 30)) + 'px) translate(-50%,-100%)';
+        const half = Math.min(130, W * .36), edge = W <= 640 ? 68 : 6; const x = Math.round(Math.max(half + 6, Math.min(W - half - edge, head.x))), w = n.offsetWidth || 0, h = n.offsetHeight || 0; let y = Math.round(Math.max(96, head.y - 30));
+        // Dos globos juntos se apilan en vez de taparse; si arriba no cabe, el nuevo va debajo.
+        for (const r of taken) if (Math.abs(x - r.x) < (w + r.w) / 2 + 4 && y > r.y - r.h - 4 && y - h < r.y + 4) y = r.y - r.h - 6 - h > 8 ? r.y - r.h - 6 : r.y + h + 6;
+        taken.push({x, y, w, h}); n.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
       }
       const list = E.fighting() ? [] : stage.markers();
       for (const [id, n] of marks) if (!list.some(m => m.id === id)) { n.remove(); marks.delete(id); }
