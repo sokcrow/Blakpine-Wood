@@ -163,6 +163,8 @@
    return !(at&&at.floor===floor&&Math.hypot(at.x-p.x,at.z-p.z)<.62&&d>=Math.hypot(at.x-p.x,at.z-p.z));
   });}
   let mapRenderKey=null;
+  // Lo que se ve del personaje: su clase, su especie y lo que de verdad lleva puesto y en la mano.
+  function heroLook(){const p=state.player,made=p.features?.creation?.input,held=p.attacks?.find(a=>a.id===p.activeAttackId),pick=globalThis.FHDndArms?.held?.(p)?.find(Boolean),id=held&&!held.natural&&held.id!=='unarmed'?held.id:pick;return {seed:p.name||'héroe',name:p.name||'',classId:p.classId||'',speciesId:p.speciesId||made?.speciesId||made?.raceId||'human',armorId:made?.armorId||'none',weaponId:id||'',shield:made?.shield===true};}
   // Regla principal: tu personaje solo percibe lo que tiene en línea de visión, con luz o visión en la oscuridad, y visible.
   function perceives(a,p=player()){try{return !!a&&!!p&&teleportWorld?.canSee(p,a.mapParticipant.position)===true&&(!combat.invisible(a)||bestiary.seesInvisible?.(state.player,participants.distance(p,a.mapParticipant.position))===true);}catch{return false;}}
   function refreshMap(){
@@ -4752,7 +4754,7 @@
   }
   return Object.freeze({
    // Lo que hay que dibujar además de las fichas: muros en pie y el que se está colocando.
-  scene:()=>closed?null:{walls:[...(state.walls||[]),...(table?.placing?.()?[table.placing()]:[])],form:(b=>b?{id:b,size:M5({bestiaryId:b})?.size,type:M5({bestiaryId:b})?.type}:null)(state.player.hp>0&&!state.player.held?.inside&&state.player.warlockEffects?.polymorph?.beast),inside:!!state.player.held?.inside,lift:state.player.held?.aloft?2.3:state.player.held?.pit?-.95:0,down:!state.player.held?.aloft&&(state.player.hp<=0||state.player.conditions?.includes('prone')===true)},
+  scene:()=>closed?null:{fight:!!state.creatureTurns,look:heroLook(),walls:[...(state.walls||[]),...(table?.placing?.()?[table.placing()]:[])],form:(b=>b?{id:b,size:M5({bestiaryId:b})?.size,type:M5({bestiaryId:b})?.type}:null)(state.player.hp>0&&!state.player.held?.inside&&state.player.warlockEffects?.polymorph?.beast),inside:!!state.player.held?.inside,lift:state.player.held?.aloft?2.3:state.player.held?.pit?-.95:0,down:!state.player.held?.aloft&&(state.player.hp<=0||state.player.conditions?.includes('prone')===true)},
    tableTick:now=>{if(state.walls||state.player.held||state.creatureTurns||possess?.busy()||control?.busy())sweepHazards();table?.tick(now);},gaze:()=>closed?null:table?.gaze?.()||null,steer:(at,manual)=>closed?null:table?.steer(at,manual)||null,table:()=>table,control:()=>control,story:()=>stage,
    tick(){if(!closed){if(expanded?.expire(state,{now:readMinute()})){state.revision++;try{save();}catch{}}expanded?.spatial(state,expandedEnvironment());expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();expireWoodMagic();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();
    resolveRidingState();

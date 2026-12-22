@@ -655,6 +655,7 @@
         item('Descanso corto', '1 hora: dados de golpe y algunos usos.', () => rest('short-rest')); item('Descanso largo', '8 horas: todo como nuevo.', () => rest('long-rest'));
         item('Gastar dado de golpe', me().hitDice.available + ' de ' + me().hitDice.total + ' (d' + me().hitDice.sides + ')', hitDie, !E.hitDieWindow() ? 'Primero haz un descanso corto' : me().hp >= me().maxHp ? 'Estás al máximo' : !me().hitDice.available ? 'No quedan' : '');
       }
+      if (root.FHDndActorsRuntime) item('Aspecto', 'Cambia cómo se ve tu personaje.', openLooks);
       if (win.matchMedia?.('(pointer:fine)').matches) item('Teclado', 'Todos los atajos para jugar en PC.', openKeys);
       const hold = me().spellcasting?.concentration, held = hold && (root.FH_DND_CONTENT_TEXT?.spellNames?.[hold.spellId] || hold.spellId); if (hold) item('Dejar de concentrarte', 'Termina ' + held + '. No gasta nada.', () => { const n = JSON.parse(JSON.stringify(state)); n.player.spellcasting.concentration = null; n.revision++; E.commitCreature(n); say('Dejas de concentrarte en ' + held + '.', 2400); });
       if (me().conditions?.includes('prone')) item('Levantarse', 'Gasta la mitad de tu velocidad.', standUp);
@@ -662,6 +663,12 @@
       item('Más opciones de la ficha', 'Dotes, agarres, objetos y reglas.', openSheet);
       if (fight) item('Terminar combate', 'Si huyen o hacen las paces.', () => { if (win.confirm('¿Terminar el combate?')) endFight('Fin del combate.'); });
       body.append(grid);
+    }
+    // El aspecto sale al azar, pero creíble; se puede sortear otro o traer uno hecho en el Motor de personajes.
+    function openLooks() {
+      const R = root.FHDndActorsRuntime, name = me().name || '', body = sheetOf('looks', 'Aspecto de ' + (name || 'tu personaje')), row = el('div', 'tb-row'), box = el('textarea', 'tb-ficha'), why = el('p', 'tb-note', ''), on = R.enabled(); box.rows = 4; box.placeholder = 'Pega aquí la ficha'; box.setAttribute('aria-label', 'Ficha del Motor de personajes');
+      row.append(button('tb-chip', '🎲 Otro al azar', () => { why.textContent = R.again(name) ? 'Listo, se está vistiendo. Si no te gusta, sortea otro.' : 'Este navegador no dejó guardarlo.'; }), button('tb-chip', on ? 'Volver a las fichas' : 'Usar personajes 3D', () => { R.enable(!on); closeDialog(); }));
+      body.append(el('p', 'tb-note', 'La ropa sigue tu clase, tu armadura y tu arma. La cara, el pelo y los colores son al azar.'), row, el('p', 'tb-note', '¿Ya lo hiciste en tu Motor de personajes? Ahí, en Exportar, copia la ficha y pégala aquí.'), box, button('tb-chip', 'Usar esta ficha', () => { const r = R.paste(name, box.value); why.textContent = r.ok ? 'Listo, ahora te ves así.' : r.why; }), why);
     }
     function classTap(row) {
       if (row.target === 'form') return openWild(row); if (row.target === 'enemy') { if (!picked) throw Error('Toca a un enemigo.'); return useClass(row, {targetId: picked}); }
