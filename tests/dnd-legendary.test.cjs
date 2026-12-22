@@ -32,3 +32,4 @@ test('el motor las usa al acabar el turno de otro y el juego carga el módulo', 
   const engine = fs.readFileSync(require.resolve(D + 'fh-dnd-engine.js'), 'utf8'), hook = fs.readFileSync(require.resolve('../juego/core/fh-multimode-save-hook.js'), 'utf8'); assert.ok(hook.indexOf('fh-dnd-legendary.js') > hook.indexOf('fh-dnd-creature-kit.js')); assert.ok(hook.indexOf('fh-dnd-legendary.js') < hook.indexOf('fh-dnd-engine.js'));
   const end = engine.slice(engine.indexOf('function finishClockRound')); assert.ok(end.indexOf('legendaryAfter(current)') < end.indexOf("phase:'end'}"));
 });
+test('Desintegrar alcanza a una sola criatura', () => { require(D + 'fh-dnd-spell-rules.js'); assert.equal(data.spells.disintegrate.area_of_effect, undefined); const row = K.spellRows([{id: 'disintegrate', source: 'x', key: 'x:disintegrate', spell: data.spells.disintegrate, dc: 20, level: 6, max: 1}], {})[0]; assert.equal(row.shape, 'one'); assert.equal(row.damage[0].dice, '10d6+40'); });

@@ -183,6 +183,8 @@
   if(rule.s&&s.dc&&rule.h!==undefined)s.dc.dc_success=rule.h?'half':'none';
   if(rule.d&&!s.damage?.length)s.damage=rule.d.map(([type,dice],i)=>({type,...(s.level===0?{damage_at_character_level:cantripScale(dice)}:{damage_at_slot_level:scaled(dice,i===0?rule.u:null,s.level)})}));
   if(rule.mode==='pool')delete s.damage;
+  // El cubo de 10 pies es para objetos: contra criaturas alcanza a una sola.
+  if(s.id==='disintegrate')delete s.area_of_effect;
  }
  for(const s of Object.values(D.spells))normalizeSpell(s);
  const DM_REASONS={choice:'Requiere una elección abierta del DM.'};
