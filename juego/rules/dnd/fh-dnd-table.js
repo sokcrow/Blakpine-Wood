@@ -698,7 +698,7 @@
     }
     function dmPossess(id) {
       const body = sheetOf('form', label(id) + ': ¿en quién entra?'), list = ['player', ...visible().map(v => v.id)].filter(k => k !== id && !E.possess.refuses(k, id)); dialog.classList.add('tb-dm-shade');
-      body.append(el('p', 'tb-note', 'Sin tirada. Controla ese cuerpo hasta que caiga, lo expulsen o lo saques tú.'), list.length ? chips(list.map(k => ({id: k, label: k === 'player' ? 'El personaje' : label(k)})), '', r => { const who = label(id); say(who + ' ' + E.possess.attempt(id, r.id, {free: true}), 3400); openDm('Escena'); }) : el('p', 'tb-note', 'No hay a la vista ningún humanoide que pueda poseer.'));
+      body.append(el('p', 'tb-note', 'Sin tirada. Controla ese cuerpo hasta que caiga, lo expulsen o lo saques tú.'), list.length ? chips(list.map(k => ({id: k, label: k === 'player' ? 'El personaje' : label(k)})), '', r => { const who = label(id); say(who + ': ' + E.possess.attempt(id, r.id, {free: true}), 3400); openDm('Escena'); }) : el('p', 'tb-note', 'No hay a la vista ningún humanoide que pueda poseer.'));
     }
     function shapeButton(id) { const on = Forms.now(id === 'player' ? me() : E.mapActor(id)), b = button('tb-mini', on ? '↩' : '🐾', () => { if (on) { E.unform(id); openDm('Escena'); } else dmShape(id); }); b.setAttribute('aria-label', on ? 'Volver a su forma' : 'Transformar'); return b; }
     // Lo legendario de un jefe: puntos, resistencia y cada opción a mano, para cuando el DM quiera decidir él.
@@ -770,11 +770,14 @@
       if (fight) rows.push(big3('end', '⏭', mine() ? 'Terminar turno' : 'Turno de ' + (turnId() ? label(turnId()) : '…'), '', endTurn, mine() ? '' : 'Está jugando ' + (turnId() ? label(turnId()) : 'otro') + '.'));
       bar.replaceChildren(...rows);
     }
+    let haunt = null;
     function paintTarget() {
       if (E.mapActor(picked)?.held?.ghost) picked = E.mapActor(picked).held.by === 'player' ? null : E.mapActor(picked).held.by;
+      // Al quedar libre el aliado que tenías marcado, la mira pasa al fantasma.
+      if (haunt && picked === haunt.id && !E.mapActor(picked)?.possessed) picked = E.mapActor(haunt.by)?.hp > 0 ? haunt.by : null; haunt = E.mapActor(picked)?.possessed ? {id: picked, by: E.mapActor(picked).possessed.by} : null;
       const id = picked, a = id && E.mapActor(id); target.hidden = !(a?.hp > 0) || me().hp <= 0; if (target.hidden) { target.replaceChildren(); return; }
       const head = el('div', 'tb-target-head'), info = el('span', 'tb-line-text'), close = button('tb-mini', '✕', () => { picked = null; }); close.setAttribute('aria-label', 'Quitar selección');
-      info.append(el('strong', '', label(id)), el('small', '', woundText(a.hp, a.maxHp) + ' · ' + feet(distance(id)) + (a.possessed?.was === 'ally' ? ' · túmbalo para liberarlo, no muere' : '') + (a.conditions?.length ? ' · ' + conditionsOf(a).join(', ') : ''))); head.classList.add('rel-' + relation(id)); head.append(info, close);
+      info.append(el('strong', '', label(id)), el('small', '', woundText(a.hp, a.maxHp) + ' · ' + feet(distance(id)) + (a.possessed?.was === 'ally' ? ' · túmbalo' + (kit?.list(state, {now: E.readMinute()}).some(r => r.id === 'turn-undead' && r.remaining) ? ' o expúlsalo' : '') + ': no muere' : '') + (a.conditions?.length ? ' · ' + conditionsOf(a).join(', ') : ''))); head.classList.add('rel-' + relation(id)); head.append(info, close);
       const bar2 = el('span', 'tb-bar'), fill = el('i'); bar2.classList.add('rel-' + relation(id)); fill.style.width = Math.max(4, Math.round(a.hp / a.maxHp * 4) * 25) + '%'; bar2.append(fill);
       const row = el('div', 'tb-row'), arms = weapons(); if (relation(id) === 'hostile' && arms.length > 1) for (const w of arms.slice(0, 6)) { const b = button('tb-chip', w.name + ' · ' + w.dice, () => attack(w.id)); b.disabled = !reaches(id, w) || !!turns() && (!mine() || !E.canPlayerWeapon()); row.append(b); }
       if (relation(id) !== 'hostile') row.append(button('tb-chip', '⚔ Atacar', () => { if (!turns() && !win.confirm('¿Atacar a ' + label(id) + '? No es tu enemigo.')) return; attack(); }));
