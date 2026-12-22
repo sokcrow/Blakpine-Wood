@@ -359,7 +359,7 @@
         if (inside) { tag.node.hidden = false; tag.node.style.transform = 'translate(' + Math.round(head.x) + 'px,' + Math.round(head.y) + 'px) translate(-50%,-100%)'; continue; }
         tag.node.hidden = !foe; if (!foe) continue;
         const dx = at.x - p.x, dz = at.z - p.z, right = dx * Math.cos(yaw) - dz * Math.sin(yaw), up = -dx * Math.sin(yaw) - dz * Math.cos(yaw), n = Math.hypot(right, up) || 1;
-        const x = Math.max(70, Math.min(W - 70, W / 2 + right / n * (W / 2 - 70))), y = Math.max(110, Math.min(H - 150, H / 2 - up / n * (H / 2 - 110)));
+        const x = Math.max(70, Math.min(W - 70, W / 2 + right / n * (W / 2 - 70))), y = Math.max(W <= 640 && H > W ? target.hidden ? 170 : 290 : 110, Math.min(H - 150, H / 2 - up / n * (H / 2 - 110)));
         tag.arrow.style.transform = 'rotate(' + Math.atan2(-up, right) + 'rad)'; tag.far.textContent = feet(v.distance); tag.node.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-50%)';
       }
       const spot = goal && turns() && mine() ? E.project?.(goal) : null; go.hidden = !spot; if (!goal || !turns() || !mine()) goal = null;
@@ -756,7 +756,7 @@
     function paintHero() {
       const p = me(), r = Math.max(0, p.hp / p.maxHp); heroName.textContent = p.name || 'Personaje'; heroFill.style.width = r * 100 + '%'; heroFill.className = r > .5 ? '' : r > .25 ? 'mid' : 'low';
       heroHp.textContent = p.hp + '/' + p.maxHp + (p.temporaryHp ? ' +' + p.temporaryHp : '');
-      const c = p.spellcasting?.concentration, tags = [...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.held?.inside ? 'Dentro de ' + label(p.held.by) : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
+      const c = p.spellcasting?.concentration, tags = [p.held?.inside ? 'Dentro de ' + label(p.held.by) : '', ...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
       let ac = p.armorClass; try { ac = sheet.overview(p).armorClass; } catch {} const xp = XP?.progress(p); heroXp.style.width = Math.round((xp?.ratio || 0) * 100) + '%'; hero.title = xp ? xp.to === null ? xp.xp + ' PX · nivel máximo' : xp.xp + ' / ' + xp.to + ' PX' : ''; heroMeta.textContent = 'CA ' + ac + ' · Nv ' + p.level + (xp?.ready ? ' ⬆' : '') + (tags.length ? ' · ' + tags.join(', ') : '');
       const look = Forms?.now(p)?.beast || p.classId; if (heroIcon.dataset.id !== look) { heroIcon.dataset.id = look; heroIcon.replaceChildren(face()); }
     }

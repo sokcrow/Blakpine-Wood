@@ -60,7 +60,7 @@
     }
     const room = id => { const sw = rule(id).swallow; return !!sw && (sw.many || !captives(read(), id).some(c => c.inside)); };
     function swallow(id, targetId) {
-      const sw = rule(id).swallow; let hurtBy = 0; change(n => { hold(get(n, targetId), id, {dc: sw.pull || 0, inside: true, blind: sw.blind}); if (sw.first) hurtBy = hurt(n, targetId, sw.first, sw.type); }); follow(id); return (me(targetId) ? '¡te ' : '¡se ') + (/absorb/i.test(sw.label) ? 'absorbe' : 'traga') + (me(targetId) ? '' : ' a ' + label(targetId)) + '!' + (hurtBy ? ' (' + hurtBy + ' PG)' : '');
+      const sw = rule(id).swallow; let hurtBy = 0; change(n => { hold(get(n, targetId), id, {dc: sw.pull || 0, inside: true, blind: sw.blind}); if (sw.first) hurtBy = hurt(n, targetId, sw.first, sw.type); }); follow(id); return (me(targetId) ? '¡te ' : /absorb/i.test(sw.label) ? '¡' : '¡se ') + (/absorb/i.test(sw.label) ? 'absorbe' : 'traga') + (me(targetId) ? '' : ' a ' + label(targetId)) + '!' + (hurtBy ? ' (' + hurtBy + ' PG)' : '');
     }
     /* ¿Qué puede tragarse ahora? {targetId, dodge} o null. */
     function prey(id, targets) {
@@ -87,7 +87,7 @@
     // Suelta a quien ya nadie sujeta: su captor murió, no puede actuar o quedó lejos.
     function sweep() {
       const s = read(), out = []; for (const [id, a] of [['player', s.player], ...Object.entries(s.actors)]) {
-        if (!a?.held) continue; const by = get(s, a.held.by); if (id !== 'player' && !(a.hp > 0) || !by) { change(n => release(get(n, id))); continue; } const p = by && at(a.held.by), q = at(id), dead = !(by?.hp > 0) || me(a.held.by) && !form(), limp = !dead && !a.held.inside && !bestiary.canAct(by), gone = !a.held.inside && p && q && (p.floor !== q.floor || Math.hypot(p.x - q.x, p.z - q.z) > Math.max(1.35, a.held.gap || 0) + 3), loose = a.held.conditions?.includes('grappled') && !a.conditions?.includes('grappled'); if (!dead && !limp && !gone && !loose && s.creatureTurns) continue;
+        if (!a?.held) continue; const by = get(s, a.held.by); if (id !== 'player' && !(a.hp > 0) || !by) { change(n => release(get(n, id))); continue; } const p = by && at(a.held.by), q = at(id), shape = !!by && rule(a.held.by), dead = !(by?.hp > 0) || !(a.held.inside ? shape.swallow : Object.keys(shape.grabs).length), limp = !dead && !a.held.inside && !bestiary.canAct(by), gone = !a.held.inside && p && q && (p.floor !== q.floor || Math.hypot(p.x - q.x, p.z - q.z) > Math.max(1.35, a.held.gap || 0) + 3), loose = a.held.conditions?.includes('grappled') && !a.conditions?.includes('grappled'); if (!dead && !limp && !gone && !loose && s.creatureTurns) continue;
         const inside = a.held.inside, holder = a.held.by; if (inside && by) spill(holder, id); else change(n => release(get(n, id))); out.push(id); if (s.creatureTurns) notice(inside ? says(id, 'Sales del cuerpo de ', 'sale del cuerpo de ') + (by ? label(holder) : 'la criatura') + '.' : says(id, 'Te sueltas.', 'queda libre.'), 2400);
       } return out;
     }

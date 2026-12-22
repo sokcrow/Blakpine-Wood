@@ -55,6 +55,8 @@ test('la bestia del jugador agarra con su golpe, con su alcance, y suelta al vol
     const t = table(['wizard', 15], [['f0', 'orc', 5, 0]]); Object.assign(t.state, F.take(t.state, 'player', {form: 'tyrannosaurus-rex', actionId: 'x'})); assert.deepEqual(t.state.player.attacks.map(a => a.rangeFt), [10, 10]);
     const hit = {actionId: 'action-1', attacks: [{actionId: 'action-1', hit: true}]}; assert.match(t.grab.onHit('player', 'f0', hit), /queda sujeto y sin poder moverse/); assert.ok(t.state.actors.f0.conditions.includes('restrained')); assert.deepEqual(t.grab.sweep(), []);
     const back = F.drop(t.state, 'player'); for (const k of Object.keys(back)) t.state[k] = back[k]; assert.deepEqual(t.grab.sweep(), ['f0']); assert.ok(!t.state.actors.f0.conditions.includes('restrained'));
+    const u = table(['fighter', 5], [['f0', 'giant-spider', 3, 0]]); Object.assign(u.state, F.take(u.state, 'f0', {form: 'giant-toad', kind: 'dm', actionId: 'y'})); u.grab.swallow('f0', 'player'); assert.equal(u.state.player.held.inside, true); assert.deepEqual(u.grab.sweep(), []);
+    const spider = F.drop(u.state, 'f0'); for (const k of Object.keys(spider)) u.state[k] = spider[k]; assert.deepEqual(u.grab.sweep(), ['player']); assert.equal(u.state.player.held, undefined);
   } finally { delete globalThis.FHDndCreatureTactics; delete globalThis.FH_DND_BESTIARY_ACTION_TEXT; }
 });
 test('los módulos se cargan antes que el motor y la mesa', () => {

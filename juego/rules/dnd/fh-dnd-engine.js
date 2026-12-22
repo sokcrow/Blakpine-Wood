@@ -2202,7 +2202,7 @@
   // El personaje se zafa (Atletismo o Acrobacias) o sale de dentro a pura Fuerza; gasta su acción.
   function gripInfo(){
    const h=state.player.held;if(!h)return null;const p=state.player,plus=(k,id)=>{try{return sheet.bonus(p,k,id);}catch{return 0;}},best=h.inside?{name:'Fuerza',bonus:plus('ability','str')}:[{name:'Atletismo',bonus:plus('skill','athletics')},{name:'Acrobacias',bonus:plus('skill','acrobatics')}].sort((a,b)=>b.bonus-a.bonus)[0];
-   return {...best,text:h.dc?best.name+' '+(best.bonus>=0?'+':'')+best.bonus+' · CD '+h.dc:'',why:!h.dc?'Hiérelo desde dentro hasta que te escupa.':bestiary.ownActionAvailable(state,'player')?'':'Ya usaste tu acción.'};
+   return {...best,text:h.dc?'CD '+h.dc+' · '+best.name+' '+(best.bonus>=0?'+':'')+best.bonus:'Mátalo o hiérelo',why:!h.dc?'Hiérelo desde dentro hasta que te escupa.':bestiary.ownActionAvailable(state,'player')?'':'Ya usaste tu acción.'};
   }
   function breakFree(){
    const t=gripInfo();if(!t)return;if(t.why)throw Error(t.why);const by=creatureLabel(mapActor(state.player.held.by)||{}),n=JSON.parse(JSON.stringify(state));n.creatureTurns.actionsUsed=[...new Set([...(n.creatureTurns.actionsUsed||[]),'player'])];n.revision++;commitCreature(n);
