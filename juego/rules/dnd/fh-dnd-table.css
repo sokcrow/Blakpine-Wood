@@ -79,7 +79,7 @@ body.fh-table-on .dnd-target-status{z-index:19}
 .tb-spawn input[type=search]{width:100%;margin-top:9px}
 .tb-adopted>details{border-top:1px solid #3b2e1b;padding:8px 0}
 @media(max-height:480px){.tb-act{min-height:54px;min-width:62px;padding:4px 7px}.tb-glyph{font-size:16px}.tb-act strong{font-size:12px}.tb-dock{left:128px;gap:5px}.tb-hero{padding:4px 8px 4px 4px}.tb-hero-icon{width:36px;height:36px}.tb-hero-icon img{width:30px;height:30px}.tb-log{top:62px}}
-@media(max-width:640px){.tb-order{top:auto;bottom:auto;left:10px;transform:none;top:calc(max(8px,env(safe-area-inset-top)) + 66px);max-width:calc(100vw - 20px)}.tb-log{top:calc(max(8px,env(safe-area-inset-top)) + 124px);width:min(290px,72vw)}.tb-dock{left:10px;bottom:170px}.tb-hero{width:52vw}}
+@media(max-width:640px){.tb-order{top:auto;bottom:auto;left:10px;transform:none;top:calc(max(8px,env(safe-area-inset-top)) + 66px);max-width:calc(100vw - 80px)}.tb-quick{flex-direction:column;right:max(17px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 88px)}.tb-log{top:calc(max(8px,env(safe-area-inset-top)) + 124px);width:min(290px,72vw)}.tb-dock{left:10px;bottom:170px}.tb-hero{width:52vw}}
 @media(prefers-reduced-motion:reduce){.tb-banner.on{animation:none;opacity:1}.tb-bar i,.tb-log p{transition:none}}
 /* Rótulos sobre las fichas, flechas a enemigos fuera de cuadro y destino del paso. */
 .tb-floats{position:absolute;inset:0;overflow:hidden}
