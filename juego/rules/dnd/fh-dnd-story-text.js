@@ -56,7 +56,7 @@
     after: {vindicated: ['Yo lo dije. ¡Yo lo dije!', 'Le debo una disculpa a {w}. Todos se la debemos.'], redeemed: ['Todavía me da escalofríos verlos cargar trigo… pero cargan bien.', 'Raro, ¿no? Dormimos mejor que nunca.'], pact: ['{w} se fue sin despedirse. Qué cosas.', 'Ya nadie habla del bosque. Mejor así.'], silenced: ['¿Has visto a {w}? No abre la puerta desde anoche.', 'El bosque está demasiado callado.'], guardian: ['Resulta que {v} nos cuidaba desde siempre.', 'Ahora le dejamos pan en la puerta. Para que no falte a cantar.'], fled: ['La casa de {v} amaneció vacía. Ni la cama deshizo.', 'Al menos ya sabemos que {w} no mentía.']}
   };
   const DETAIL = [['', 'Y olía a tumba.', 'Eso me contaron.'], ['Dicen que uno llevaba corona.', 'Y que cantaban.', 'Les brillaban los ojos de verde.'], ['¡Y uno era más alto que la torre!', 'Dicen que ya se comieron tres vacas.', 'Mañana vienen por los niños, eso oí.']];
-  const COUNT = [['tres muertos', 'tres cadáveres', 'tres figuras'], ['media docena de muertos', 'seis o siete muertos'], ['una docena de muertos', 'un ejército de muertos', 'veinte muertos por lo menos']];
+  const COUNT = [['tres muertos', 'tres cadáveres', 'tres difuntos'], ['media docena de muertos', 'seis o siete muertos'], ['una docena de muertos', 'un ejército de muertos', 'veinte muertos por lo menos']];
   function say(kind, ctx = {}, random = Math.random, used = null) {
     let pool = kind.startsWith('after:') ? LINES.after[kind.slice(6)] : LINES[kind]; if (!pool) return '';
     // No repetir la misma frase mientras queden otras.
