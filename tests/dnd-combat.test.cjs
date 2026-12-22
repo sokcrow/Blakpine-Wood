@@ -316,7 +316,7 @@ test('Selección DnD conserva aislamiento frente a Legacy y Moon',()=>{
  assert.equal(JSON.parse(read('contratos/multimodo/ejemplos/reglas/moon-system.json')).status,'planned');
  const index=read('index.html');
  assert.match(index,/fh-dnd-sheet\.js/);
- assert.match(index,/isDnd\?await window\.FHDndCharacterManager\.ensureCharacter/);
+ assert.match(index,/isDnd\?window\.FHPlayHub\?\.profile\?\.\(\)\|\|await window\.FHDndCharacterManager\.ensureCharacter/);
  assert.match(index,/__dndCharacter:/);
 });
 test('HP temporal absorbe primero, el sobrante llega a HP y el cálculo no muta la ficha',()=>{

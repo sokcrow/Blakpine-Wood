@@ -1,0 +1,225 @@
+/* Dibujante de respaldo para el motor 3D cuando el navegador no ofrece WebGL.
+ * Proyecta la misma escena de Three.js con Canvas 2D (algoritmo del pintor): sin texturas
+ * finas ni sombreadores, pero con el mismo mapa, cámara, visión y fichas. Una tarjeta gráfica
+ * bloqueada deja de impedir la partida.
+ */
+(function (root, factory) {
+  'use strict';
+  const api = factory(root);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.FHSoftRenderer = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
+  'use strict';
+  const NEAR = .12, REACH = 17, PIECE = 1.6, LIMIT = 9000;
+
+  function hasWebGL(doc) {
+    try {
+      const probe = doc.createElement('canvas');
+      const gl = probe.getContext('webgl2') || probe.getContext('webgl') || probe.getContext('experimental-webgl');
+      if (!gl) return false;
+      gl.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+      return true;
+    } catch { return false; }
+  }
+
+  function create(THREE, options, extra = {}) {
+    const doc = extra.document || root.document;
+    if (!extra.force && hasWebGL(doc)) return new THREE.WebGLRenderer(options);
+    return soft(THREE, options, extra);
+  }
+
+  function soft(THREE, options = {}, extra = {}) {
+    const canvas = options.canvas || root.document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const now = extra.now || (() => root.performance.now());
+    let ratio = 1, width = canvas.width, height = canvas.height, target = null, sight = null, clear = '#000';
+    let mask = null, maskAt = -1e9, lastEnd = -1e9, cost = 0;
+    const viewport = new THREE.Vector4(), scissor = new THREE.Vector4();
+    const viewProjection = new THREE.Matrix4(), frustum = new THREE.Frustum(), sphere = new THREE.Sphere();
+    const instance = new THREE.Matrix4(), world = new THREE.Matrix4(), cameraAt = new THREE.Vector3(), focus = new THREE.Vector3();
+    const tints = new WeakMap(), scratch = root.document?.createElement?.('canvas');
+    const scratchContext = scratch?.getContext?.('2d', { willReadFrequently: true });
+
+    // Color medio de una textura: suficiente para distinguir madera, piedra o pasto.
+    function tint(map) {
+      const image = map?.image;
+      if (!image || !scratchContext || !(image.width || image.videoWidth)) return null;
+      const known = tints.get(image);
+      if (known) return known;
+      try {
+        scratch.width = scratch.height = 4;
+        scratchContext.clearRect(0, 0, 4, 4); scratchContext.drawImage(image, 0, 0, 4, 4);
+        const data = scratchContext.getImageData(0, 0, 4, 4).data, sum = [0, 0, 0, 0];
+        for (let i = 0; i < data.length; i += 4) {
+          const a = data[i + 3] / 255; sum[0] += data[i] * a; sum[1] += data[i + 1] * a; sum[2] += data[i + 2] * a; sum[3] += a;
+        }
+        if (!sum[3]) return null;
+        const color = [sum[0] / sum[3] / 255, sum[1] / sum[3] / 255, sum[2] / sum[3] / 255];
+        tints.set(image, color); return color;
+      } catch { return null; }
+    }
+    function readMask() {
+      if (!sight || !scratchContext) return null;
+      if (mask && now() - maskAt < 160) return mask;
+      maskAt = now();
+      const w = 96, h = 120, extent = sight.extent();
+      try {
+        scratch.width = w; scratch.height = h; scratchContext.drawImage(sight.canvas, 0, 0, w, h);
+        mask = { w, h, x: extent[0], z: extent[1], data: scratchContext.getImageData(0, 0, w, h).data };
+      } catch { mask = null; }
+      return mask;
+    }
+    function seen(m, x, z) {
+      const u = Math.floor(x / m.x * m.w), v = Math.floor(z / m.z * m.h);
+      return u >= 0 && v >= 0 && u < m.w && v < m.h && m.data[(v * m.w + u) * 4] > 100;
+    }
+
+    function render(scene, camera) {
+      if (target || !ctx) return;
+      // Si el teléfono tarda en dibujar, deja respirar a los controles entre cuadros.
+      const start = now();
+      if (start - lastEnd < Math.min(220, cost * .7)) return;
+      if (scene.autoUpdate !== false) scene.updateMatrixWorld();
+      if (!camera.parent) camera.updateMatrixWorld();
+      viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(viewProjection);
+      cameraAt.setFromMatrixPosition(camera.matrixWorld);
+      camera.getWorldDirection(focus); focus.multiplyScalar(9).add(cameraAt);
+      const fog = readMask(), faces = [], W = canvas.width, H = canvas.height, e = viewProjection.elements;
+      let ambient = .34;
+      scene.traverseVisible(o => { if (o.isAmbientLight || o.isHemisphereLight) ambient = Math.max(ambient, Math.min(.8, o.intensity)); });
+
+      const project = p => {
+        const w = e[3] * p[0] + e[7] * p[1] + e[11] * p[2] + e[15];
+        return [((e[0] * p[0] + e[4] * p[1] + e[8] * p[2] + e[12]) / w * .5 + .5) * W,
+          (.5 - (e[1] * p[0] + e[5] * p[1] + e[9] * p[2] + e[13]) / w * .5) * H, w];
+      };
+      const near = p => e[3] * p[0] + e[7] * p[1] + e[11] * p[2] + e[15] > NEAR;
+
+      function face(a, b, c, look, depth) {
+        if (faces.length >= LIMIT) return;
+        const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3, cz = (a[2] + b[2] + c[2]) / 3;
+        const ab = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), bc = Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2]),
+          ca = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]), longest = Math.max(ab, bc, ca);
+        if (Math.hypot(cx - focus.x, cz - focus.z) - longest > REACH) return;
+        if (depth && longest > PIECE) {
+          const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+          if (longest === ab) { const m = mid(a, b); face(a, m, c, look, depth - 1); face(m, b, c, look, depth - 1); }
+          else if (longest === bc) { const m = mid(b, c); face(a, b, m, look, depth - 1); face(a, m, c, look, depth - 1); }
+          else { const m = mid(c, a); face(a, b, m, look, depth - 1); face(m, b, c, look, depth - 1); }
+          return;
+        }
+        if (!look.always && fog && !seen(fog, cx, cz)) return;
+        if (!near(a) || !near(b) || !near(c)) return;
+        const A = project(a), B = project(b), C = project(c);
+        if (Math.max(A[0], B[0], C[0]) < 0 || Math.min(A[0], B[0], C[0]) > W ||
+          Math.max(A[1], B[1], C[1]) < 0 || Math.min(A[1], B[1], C[1]) > H) return;
+        const turn = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
+        if (!turn || look.side === 0 && turn > 0 || look.side === 1 && turn < 0) return;
+        let shade = 1;
+        if (!look.flat) {
+          const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+          const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, n = Math.hypot(nx, ny, nz) || 1;
+          shade = Math.min(1.1, ambient + .28 + .3 * Math.abs(ny / n) + .14 * Math.abs(nx / n));
+        }
+        faces.push({ d: (A[2] + B[2] + C[2]) / 3 - look.lift, A, B, C, look, shade, ka: a[3], kb: b[3], kc: c[3] });
+      }
+
+      function mesh(o, matrix) {
+        const g = o.geometry, position = g?.attributes?.position;
+        if (!position) return;
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        sphere.copy(g.boundingSphere).applyMatrix4(matrix);
+        if (!frustum.intersectsSphere(sphere) ||
+          Math.hypot(sphere.center.x - focus.x, sphere.center.z - focus.z) - sphere.radius > REACH) return;
+        const materials = Array.isArray(o.material) ? o.material : [o.material], index = g.index, m = matrix.elements;
+        const total = index ? index.count : position.count, from = Math.max(0, g.drawRange.start), to = Math.min(total, from + g.drawRange.count);
+        const groups = materials.length > 1 && g.groups.length ? g.groups : [{ start: from, count: to - from, materialIndex: 0 }];
+        const at = i => {
+          const k = index ? index.getX(i) : i, x = position.getX(k), y = position.getY(k), z = position.getZ(k);
+          return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14], k];
+        };
+        for (const group of groups) {
+          const material = materials[group.materialIndex || 0];
+          if (!material || material.visible === false || material.opacity <= .02) continue;
+          const image = material.map?.image, picture = image && (image.width || image.videoWidth) && total <= 6 && g.attributes.uv;
+          const average = material.map ? tint(material.map) : null, c = material.color || { r: 1, g: 1, b: 1 };
+          const vertex = material.vertexColors && g.attributes.color;
+          const look = {
+            r: c.r * (average?.[0] ?? 1), g: c.g * (average?.[1] ?? 1), b: c.b * (average?.[2] ?? 1),
+            alpha: material.transparent ? material.opacity : 1, side: material.side, flat: !!material.isMeshBasicMaterial,
+            always: o.userData.fhPlayerVisual === true, lift: (material.depthTest === false ? 50 : 0) + (material.polygonOffset ? .03 : 0) + (o.userData.fhPlayerVisual ? .2 : 0),
+            picture: picture ? material.map : null, uv: picture ? g.attributes.uv : null
+          };
+          const end = Math.min(to, group.start + group.count);
+          for (let i = Math.max(from, group.start); i + 2 < end; i += 3) {
+            const a = at(i), b = at(i + 1), d = at(i + 2);
+            if (vertex) {
+              const k = a[3];
+              face(a, b, d, { ...look, r: look.r * vertex.getX(k), g: look.g * vertex.getY(k), b: look.b * vertex.getZ(k) }, 7);
+            } else face(a, b, d, look, picture ? 0 : 7);
+          }
+        }
+      }
+
+      scene.traverseVisible(o => {
+        if (o.isInstancedMesh) {
+          for (let i = 0; i < Math.min(o.count, 600); i++) { o.getMatrixAt(i, instance); world.multiplyMatrices(o.matrixWorld, instance); mesh(o, world); }
+        } else if (o.isMesh) mesh(o, o.matrixWorld);
+      });
+      faces.sort((a, b) => b.d - a.d);
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = clear; ctx.fillRect(0, 0, W, H);
+      ctx.lineWidth = 1; ctx.lineJoin = 'round';
+      const byte = v => Math.max(0, Math.min(255, Math.round(v * 255)));
+      for (const f of faces) {
+        const { A, B, C, look } = f;
+        if (look.picture) { textured(f); continue; }
+        const color = 'rgb(' + byte(look.r * f.shade) + ',' + byte(look.g * f.shade) + ',' + byte(look.b * f.shade) + ')';
+        ctx.globalAlpha = look.alpha; ctx.fillStyle = color;
+        ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.lineTo(C[0], C[1]); ctx.closePath(); ctx.fill();
+        if (look.alpha === 1) { ctx.strokeStyle = color; ctx.stroke(); }
+      }
+      ctx.globalAlpha = 1;
+      function textured(f) {
+        const { A, B, C, look } = f, map = look.picture, image = map.image;
+        const w = image.videoWidth || image.width, h = image.videoHeight || image.height;
+        const uv = [f.ka, f.kb, f.kc].map(k => [(look.uv.getX(k) * map.repeat.x + map.offset.x) * w, (1 - look.uv.getY(k) * map.repeat.y - map.offset.y) * h]);
+        const [p, q, r] = uv, det = (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]);
+        if (!det) return;
+        const a = ((B[0] - A[0]) * (r[1] - p[1]) - (C[0] - A[0]) * (q[1] - p[1])) / det, c = ((C[0] - A[0]) * (q[0] - p[0]) - (B[0] - A[0]) * (r[0] - p[0])) / det;
+        const b = ((B[1] - A[1]) * (r[1] - p[1]) - (C[1] - A[1]) * (q[1] - p[1])) / det, d = ((C[1] - A[1]) * (q[0] - p[0]) - (B[1] - A[1]) * (r[0] - p[0])) / det;
+        ctx.save(); ctx.globalAlpha = look.alpha; ctx.imageSmoothingEnabled = false;
+        ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.lineTo(C[0], C[1]); ctx.closePath(); ctx.clip();
+        ctx.transform(a, b, c, d, A[0] - a * p[0] - c * p[1], A[1] - b * p[0] - d * p[1]);
+        try { ctx.drawImage(image, 0, 0); } catch { /* imagen aún no lista */ }
+        ctx.restore();
+      }
+      info.render.frame++; info.render.triangles = faces.length;
+      lastEnd = now(); cost = lastEnd - start;
+    }
+
+    const info = { render: { frame: 0, calls: 0, triangles: 0 }, memory: { geometries: 0, textures: 0 }, programs: [] };
+    return {
+      isSoftRenderer: true, domElement: canvas, info, shadowMap: { enabled: false, autoUpdate: false }, xr: { enabled: false },
+      debug: { checkShaderErrors: false }, outputEncoding: 0, toneMapping: 0, localClippingEnabled: false,
+      capabilities: { isWebGL2: false, maxTextures: 8, maxTextureSize: 2048, getMaxAnisotropy: () => 1, precision: 'mediump' },
+      extensions: { get: () => null, has: () => false },
+      setSight(source, extent) { sight = { canvas: source, extent }; mask = null; },
+      setClearColor(color) { clear = '#' + new THREE.Color(color).getHexString(); },
+      setPixelRatio(value) { ratio = Math.min(1, value || 1); this.setSize(width, height, false); },
+      getPixelRatio: () => ratio,
+      setSize(w, h, style = true) {
+        width = w; height = h; canvas.width = Math.max(1, Math.round(w * ratio)); canvas.height = Math.max(1, Math.round(h * ratio));
+        if (style) { canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; }
+        lastEnd = -1e9;
+      },
+      getSize: v => v.set(width, height), getDrawingBufferSize: v => v.set(canvas.width, canvas.height),
+      setViewport: (x, y, w, h) => { x?.isVector4 ? viewport.copy(x) : viewport.set(x, y, w, h); }, getViewport: v => v.copy(viewport),
+      setScissor: (x, y, w, h) => { x?.isVector4 ? scissor.copy(x) : scissor.set(x, y, w, h); }, getScissor: v => v.copy(scissor),
+      setScissorTest() {}, getScissorTest: () => false, setRenderTarget(value) { target = value; }, getRenderTarget: () => target,
+      readRenderTargetPixels(_, x, y, w, h, out) { out?.fill?.(0); }, clear() {}, compile() {}, dispose() {}, forceContextLoss() {},
+      getContext: () => ctx, render
+    };
+  }
+  return Object.freeze({ create, hasWebGL });
+});
