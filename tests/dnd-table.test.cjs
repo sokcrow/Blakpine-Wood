@@ -115,3 +115,12 @@ test('pasar el turno no le quita sus criaturas a la IA: siguen jugando cada rond
   assert.match(engine, /if\(!auto\)dmTakesControl\(/);
   for (const call of body.match(/creatureTurn\(\{[^}]*\},\{[^}]*\}/g)) assert.match(call, /auto:true/);
 });
+test('Las fichas se quitan del mapa con el Three.js que usa el juego', () => {
+  const THREE = require('../juego/assets/vendor/three.min.js'), T = require('../juego/rules/dnd/fh-dnd-tokens.js'), fs = require('node:fs'), path = require('node:path');
+  const ctx = new Proxy({}, {get: () => () => {}, set: () => true}), doc = {createElement: () => ({getContext: () => ctx, width: 0, height: 0})}, scene = new THREE.Group();
+  const a = T.build(THREE, doc, {id: 'x', species: 'commoner', relation: 'neutral', type: 'humanoid', name: 'Nerea'}, {neutral: 0x888888});
+  scene.add(a); assert.equal(scene.children.length, 1); T.dispose(a); assert.equal(scene.children.length, 0);
+  // Este método no existe en la versión del motor (r128): quitar o cambiar una criatura fallaba en silencio.
+  const root = path.join(__dirname, '../juego'), walk = d => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.name === 'vendor' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []);
+  assert.deepEqual(walk(root).filter(f => /\.removeFromParent\(/.test(fs.readFileSync(f, 'utf8'))), []);
+});

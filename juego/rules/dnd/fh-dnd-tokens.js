@@ -53,6 +53,6 @@
     group.userData.token = keyOf(row); group.userData.top = .2 + k;
     return group;
   }
-  function dispose(group) { group.removeFromParent(); group.traverse(o => { o.geometry?.dispose?.(); o.material?.map?.dispose?.(); o.material?.dispose?.(); }); }
+  function dispose(group) { group.parent?.remove(group); group.traverse(o => { o.geometry?.dispose?.(); o.material?.map?.dispose?.(); o.material?.dispose?.(); }); }
   return {glyph, faceOf, scale, build, dispose, keyOf};
 });

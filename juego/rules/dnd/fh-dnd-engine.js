@@ -160,7 +160,8 @@
    const rows=mapIds().map(id=>{const a=mapActor(id),view=sees(a),npc=globalThis.FHDndNpc?.publicView(a);return {id,...a.mapParticipant,species:a.bestiaryId,type:M5(a)?.type,size:M5(a)?.size,alive:a.hp>0,...(npc?{name:npc.name,...(npc.color?{color:npc.color}:{})}:{}),
     spectral:spectral&&M.ghostSight(state,id,p,now)&&(!view||a.mapParticipant.cover==='full'),seen:view};}).map(r=>({...r,seen:r.seen||r.spectral}));
    const up=spectral?{x:p.x,z:p.z,floor:p.floor}:null;
-   const key=JSON.stringify([rows,up]);if(key!==mapRenderKey){participantMap.render(rows,up);mapRenderKey=key;}
+   const key=JSON.stringify([rows,up]);// Un tropiezo al dibujar no puede deshacer lo que ya pasó en la partida.
+   if(key!==mapRenderKey){mapRenderKey=key;try{participantMap.render(rows,up);}catch(error){console.error('[DnD mapa]',error);}}
   }
   function syncMapGrapple(){
    if(!participants||!state.player.grappleLink)return;
