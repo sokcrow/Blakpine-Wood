@@ -50,7 +50,7 @@ detect-magic|Sientes la magia a 30 pies y ves su aura y su escuela, hasta 10 min
 detect-poison-and-disease|Sientes venenos, criaturas venenosas y enfermedades a 30 pies.
 divine-word|Una palabra ensordece, ciega, aturde o mata según los PG que le queden a cada enemigo.
 dominate-beast|Una bestia obedece tus órdenes hasta 1 minuto con concentración. Salva Sabiduría.
-earthquake|La tierra tiembla en 100 pies: derriba cada turno y abre grietas.
+earthquake|La tierra tiembla, derriba cada turno y abre grietas. Alcanza 100 pies.
 eldritch-blast|Un rayo de 1d10 de fuerza. Lanzas más rayos en los niveles 5, 11 y 17.
 enhance-ability|Quien toques tiene ventaja en las pruebas de una característica hasta 1 hora.
 enthrall|Quienes te escuchen y no salven Sabiduría notan peor a los demás durante 1 minuto.
@@ -82,7 +82,7 @@ glibness|En tus pruebas de Carisma puedes cambiar el dado por un 15 durante 1 ho
 glyph-of-warding|Escondes una runa que estalla (5d8) o suelta un conjuro cuando pase lo que digas.
 grease|El suelo se vuelve resbaladizo en 10 pies y tira a quien no salve Destreza.
 guards-and-wards|Proteges un edificio con niebla, puertas cerradas, telarañas y pasillos que confunden.
-gust-of-wind|Un viento de 60 pies que sale de ti: empuja 15 pies, frena y se lleva las nubes.
+gust-of-wind|Un viento de 60 pies empuja, frena y se lleva las nubes. Lo giras cada turno.
 hallow|Consagras un lugar: ciertos seres no entran, y le añades un efecto que elijas.
 hallucinatory-terrain|Un terreno natural parece, suena y huele como otro durante 24 horas.
 heal|Curas 70 PG y quitas la ceguera, la sordera y las enfermedades.

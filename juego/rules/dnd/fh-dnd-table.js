@@ -86,7 +86,10 @@
       const found = plan(t); if (!found) return null;
       const last = found.points.at(-1), end = spot({...last, floor: p.floor}); if (open({...last, floor: p.floor}, end)) found.points.push(end); return found;
     }
-    function walkTo(found, {done, then, short} = {}) { route = {...found, done, then, short, seenAt: Date.now(), x: null, z: null, doors: 0}; goal = null; closeDialog(); }
+    // Ir a gatas cuesta el doble y golpear desde el suelo da desventaja: si le alcanza, el héroe se levanta solo antes de caminar o atacar.
+    const canStand = () => { if (!me().conditions?.includes('prone') || !turns() || !mine() || me().hp <= 0) return false; try { E.motion.stand(state); return true; } catch { return false; } };
+    const rise = () => { if (canStand()) standUp(); };
+    function walkTo(found, {done, then, short} = {}) { rise(); route = {...found, done, then, short, seenAt: Date.now(), x: null, z: null, doors: 0}; goal = null; closeDialog(); }
     // El motor pregunta en cada cuadro hacia dónde ir; mover la palanca cancela la ruta.
     function steer(at, manual) {
       if (manual) { if (route || goal) stop(); return null; }
@@ -289,7 +292,7 @@
         if (moveLeft() < 1) throw Error(label(id) + ' está a ' + feet(distance(id)) + ' y ya no te queda movimiento.');
         walkTo(found, {done: () => reaches(id, w), then: () => attack(w.id), short: () => { if (E.mapActor(id)?.hp > 0) say('No alcanzas a ' + label(id) + ' este turno: quedas a ' + farFeet(id) + '. Puedes correr hacia él o esquivar en «Más».', 3600); }}); route.id = id; return;
       }
-      deeds?.act('player'); E.selectTarget(id); const hit = E.playerAttack(id); if (hit && typeof hit.hit === 'boolean') recordAttack(id, w, hit);
+      rise(); deeds?.act('player'); E.selectTarget(id); const hit = E.playerAttack(id); if (hit && typeof hit.hit === 'boolean') recordAttack(id, w, hit);
       if (!(E.mapActor(id)?.hp > 0)) { say(label(id) + ' cae.', 1800); picked = visible().find(v => v.relation === 'hostile')?.id || null; }
     }
     function recordAttack(id, w, r) {
@@ -621,7 +624,7 @@
     // Mover una zona propia o pedirle otro rayo.
     function aimZone(w) { const info = Walls.SPELLS[w.spell], foe = visible().find(v => v.id === picked && v.relation === 'hostile') || visible().find(v => v.relation === 'hostile'), t = foe && position(foe.id); route = null; goal = null; placing = {s: {id: w.spell, name: info.name}, zone: w.id, level: w.level, bolt: info.bolt || null, at: info.beam ? {...E.player()} : {floor: w.floor, x: t?.x ?? w.c.x, z: t?.z ?? w.c.z}, side: 1, ...(info.beam ? {angle: t ? Math.atan2(t.z - w.c.z, t.x - w.c.x) : w.dir} : {})}; say(info.bolt ? 'Toca dónde cae el rayo.' : info.beam ? 'Toca hacia dónde sopla.' : 'Toca adónde lo mueves.', 3000); }
     // Mientras colocas algo, la cámara va adonde lo pones; al soltarlo se queda un momento.
-    const gaze = () => { if (placing) { glance = {at: placing.at, until: Date.now() + 1400}; return placing.at; } return glance && Date.now() < glance.until ? glance.at : null; };
+    const gaze = () => { if (placing) { const p = E.player(), dx = placing.at.x - p.x, dz = placing.at.z - p.z, d = Math.hypot(dx, dz), k = Walls.SPELLS[placing.s.id].r > 30 && !placing.bolt && d > 15 ? 15 / d : 1, at = {floor: p.floor, x: p.x + dx * k, z: p.z + dz * k}; glance = {at, until: Date.now() + 1400}; return at; } return glance && Date.now() < glance.until ? glance.at : null; };
     function raiseWall() {
       if (placing.zone) { const p = placing, why = wallWhy(p); if (why) throw Error(why); const text = E.zoneAct(p.zone, {to: Walls.SPELLS[p.s.id].beam ? {floor: p.at.floor, x: p.at.x + Math.cos(p.angle), z: p.at.z + Math.sin(p.angle)} : p.at}); placing = null; deeds?.act('player'); say(text, 3600); if (picked && !(E.mapActor(picked)?.hp > 0)) picked = null; return; }
       const p = placing, s = p.s, zone = !!Walls.SPELLS[s.id].zone, why = spells().find(x => x.id === s.id)?.why || wallWhy(p); if (why) throw Error(why); const foe = visible().find(v => v.relation === 'hostile'); if (foe && !ensureFight(foe.id) && !mine()) { placing = null; return; }
@@ -843,6 +846,7 @@
       const folk = v.find(x => x.relation !== 'hostile' && x.distance <= 10); if (folk && !fight && !calm) rows.push(big3('', pic('persuasion', '💬'), 'Hablar', folk.label, () => openTalk(folk.id)));
       const extra = (kit?.list(state, {now: E.readMinute()}) || []).filter(r => r.enabled || r.on).slice(0, fight ? 2 : 1); if (!waiting) for (const r of extra) rows.push(big3(r.on ? 'on' : '', {rage: '🔥', 'second-wind': '❤', 'action-surge': '⚡', 'lay-on-hands': '🤲', smite: '☀', flurry: '👊', 'martial-arts': '👊', 'turn-undead': '☀'}[r.id] || '★', r.label, r.max ? r.remaining + '/' + r.max : '', () => classTap(r)));
       if (!fight) rows.push(big3('', pic('perception', '👁'), 'Percibir', '', () => E.requestTest('skill', 'perception', 12, {knownDifficulty: false})), big3(p.hiddenFrom?.sneak ? 'on' : '', pic('stealth', '🤫'), 'Sigilo', p.hiddenFrom?.sneak ? 'oculto' : '', () => hide()));
+      if (fight && !waiting && canStand()) rows.push(big3('', '🧍', 'Levantarte', 'del suelo', standUp));
       if (!waiting) rows.push(big3('', '⋯', 'Más', fight ? '' : 'descansar', openMore));
       if (fight) rows.push(big3('end', '⏭', mine() ? 'Terminar turno' : 'Turno de ' + (turnId() ? label(turnId()) : '…'), '', endTurn, mine() ? '' : 'Está jugando ' + (turnId() ? label(turnId()) : 'otro') + '.'));
       bar.replaceChildren(...rows);

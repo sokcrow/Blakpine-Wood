@@ -8,7 +8,7 @@
   'use strict';
   // Una sola versión para todos los scripts del motor D&D. Cambiarla en cada entrega
   // que toque alguno: así el teléfono nunca mezcla módulos viejos con nuevos.
-  const BUILD = '20261222-lumen51';
+  const BUILD = '20261222-lumen52';
   // Se ejecuta en el onerror de un <script>: pide el archivo otra vez, sin adelantar a los que siguen.
   function retryScript(tag) {
     for (var i = 0; i < 3; i++) {
@@ -247,7 +247,8 @@ return restored;
       once("'carpet','wood_floor','parking_decal','drain_access','opening','spawn','npc_portal'].includes(it.type)&&!it.roadControl",
        "'carpet','wood_floor','parking_decal','drain_access','opening','spawn','npc_portal','water'].includes(it.type)&&!it.roadControl");
       once("if(!hasLieArtwork)hero.position.y=visualBase+travelRise+(mode==='walk'?Math.abs(Math.sin(walkDistance*12))*.018:0);",
-       "if(!hasLieArtwork)hero.position.y=visualBase+travelRise+(mode==='walk'?Math.abs(Math.sin(walkDistance*12))*.018:0)-fhWaterSink;if(fhWaterSink>0)shadow.visible=false;");
+       "if(!hasLieArtwork)hero.position.y=visualBase+travelRise+(mode==='walk'?Math.abs(Math.sin(walkDistance*12))*.018:0)-fhWaterSink;if(fhWaterSink>0)shadow.visible=false;const fhDown=hero.userData.fhDown=!stairTravel&&!passenger&&mode!=='lie'&&!doingSit&&window.FHDndCombatSession?.scene?.()?.down===true;if(fhDown){const y=hero.rotation.y,h=HERO_H*HERO_VISUAL_SCALE/2;hero.position.x+=Math.cos(y)*h;hero.position.z-=Math.sin(y)*h;hero.position.y+=.36;}");
+      once("hero.rotation.set(0,Math.atan2(cam.position.x-user.x,cam.position.z-user.z),0);","hero.rotation.set(0,Math.atan2(cam.position.x-user.x,cam.position.z-user.z),hero.userData.fhDown?1.5:0);");
       once('function toggleDoor(){',
        "let fhLockSkip=null;\nfunction fhLockCtx(extra={}){return {state:GameState,defs:itemDefs,session:window.FHDndCombatSession||null,notice,save:saveProgress,renderInventory,"+
        "animate:(id,open)=>window.FHLockables?.animate(id,open),...extra};}\nfunction toggleDoor(){");

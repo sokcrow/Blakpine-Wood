@@ -144,7 +144,7 @@
       if (out.length) { n.revision++; commit(n); } for (const r of out) if (r.faint.includes('push')) { r.feet = great.shove(r.id, w.dir, s.push); if (!r.feet) r.faint = r.faint.filter(f => f !== 'push'); } return out;
     }
     const words = r => [r.damage ? r.damage + ' PG' : '', ...(r.faint || []).map(f => ({snare: 'enredado', prone: 'al suelo', choke: (r.id === 'player' ? 'pierdes' : 'pierde') + ' la acción', blur: (r.id === 'player' ? 'pierdes' : 'pierde') + ' la concentración', lift: 'por los aires', push: r.feet + ' pies hacia atrás', deaf: 'sin oír'})[f])].filter(Boolean).join(' y ') || (r.saved ? '' : 'nada');
-    const report = rows => rows.slice(0, 5).map(r => (r.id === 'player' ? 'tú' : label(r.id)) + ' ' + words(r) + (r.saved ? (words(r) ? ' (salva)' : r.id === 'player' ? 'te libras' : 'se libra') : '')).join('; ') + (rows.length > 5 ? '; y ' + (rows.length - 5) + ' más' : '');
+    const report = all => (rows => rows.slice(0, 5).map(r => (r.id === 'player' ? 'tú' : label(r.id)) + ' ' + words(r) + (r.saved ? (words(r) ? ' (salva)' : r.id === 'player' ? 'te libras' : 'se libra') : '')).join('; ') + (rows.length > 5 ? '; y ' + (rows.length - 5) + ' más' : ''))(all.filter(r => r.damage || r.faint?.length || r.saved || all.length < 2)); // quien ya estaba en el suelo no se repite
     const announce = (w, rows) => { const seen = rows.filter(r => r.damage || r.faint?.length || r.saved); if (seen.length) notice(SPELLS[w.spell].name + ': ' + report(seen) + '.', 3000); return rows; };
     /* Aplica un paquete de daño a varias criaturas. Devuelve [{id, damage, saved}]. */
     function burn(w, kind, list, {once = false} = {}) {
