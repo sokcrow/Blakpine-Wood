@@ -585,3 +585,38 @@ Prioridad del Director: «el motor de Mapas 3d tenga sentido y sea fácil de usa
 - Los mapas listos arman el grupo con `squad()`: un jefe más fuerte que su escolta, dentro del mismo presupuesto de experiencia. Si a ese nivel no cabe un jefe, queda el encuentro simple.
 - El jefe lleva `tough: true` en `dndPopulation`: entra con 1.6 veces sus PG promedio (casi el máximo de sus dados). Es regla de la casa.
 - Con un rival a 5 pies, el GOAP valora los ataques a distancia al 60 %, porque dispararían con desventaja.
+
+## 30. Experiencia y nivel (22-12-2026)
+
+Prioridad del Director: «Que dé XP según su CR y qué jugadores participaron para dividir la XP total, subida de nivel en auto».
+
+- `fh-dnd-experience.js` es puro: PX por desafío, tabla de niveles, quién participó (`ledger`) y reparto (`split`). Participa quien actuó, pegó o recibió daño en ese combate.
+- Los PX viven en `sheet.experience`. Una ficha sin ese dato empieza con el mínimo de su nivel.
+- **Subida automática**: al terminar la pelea, `levelUp` avanza cada nivel con `FHDndProgression.advance` (mismas reglas que el creador) y las elecciones recomendadas de los héroes listos. Conserva las elecciones previas y las heridas: sólo suma los PG nuevos. Se apaga en «DM».
+- El nivel y los PX se escriben también en la ficha guardada (`fh_dnd_characters_v1`), sin efectos ni heridas de la partida. Editar la ficha no borra los PX.
+- La mesa local lleva un personaje; el reparto ya admite varios (`E.party`) para cuando exista el juego sincronizado.
+
+## 31. El kit de las criaturas y las pistas del Director
+
+- `fh-dnd-creature-kit.js` lee del SRD los alientos, miradas, auras, curas, invisibilidad y teletransporte, y convierte los conjuros de la ficha en jugadas con su **utilidad esperada** (PG de provecho). El GOAP usa una sólo si vale más que golpear.
+- **Sin spam**: lo recién usado vale menos, los alientos se recargan con 5–6, los usos por día y los espacios se gastan, y una mente de INT 8 o más no malgasta un espacio alto en quien ya cae ni baña de fuego a los suyos.
+- Los estados con salvación repetida usan `lingering`; los de un conjuro terminan si su lanzador pierde la concentración.
+- `fh-dnd-director.js`: el Director (la Vigía) **sopla observaciones**, nunca órdenes. INT 3 o menos: ninguna; 4–11: una; 12–15: dos; 16–19: tres; 20+: cuatro. Con poca INT a veces se entienden mal. Si la mesa sufre, calla un poco a los hostiles. Sólo el DM ve la lista («Lo que el Director les sopla»).
+- Fuera de lo automático: acciones legendarias, engullir, posesión, muros y transformaciones. Las lleva el DM.
+- Quien no puede actuar pierde su turno solo. Un héroe estable y sin aliados queda «por muerto»: los enemigos se olvidan de él media hora después de despertar.
+
+## 32. Historia viva: «El testigo»
+
+Prioridad del Director: varios NPC que piensen por su cuenta, con rumores, testigos y tiradas propias, y un Director que interviene según lo que hacen.
+
+- `fh-dnd-story.js` (puro) guarda en `state.story` la mente de cada NPC: cuánto cree, de quién sospecha, qué teme y cuánto confía en el jugador. Cada momento uno decide con el planificador del GOAP: contar, buscar pruebas, desmentir, desacreditar, amenazar, preguntar o chismear.
+- Todo se resuelve con sus estadísticas: Persuasión, Engaño o Intimidación contra Perspicacia. El rumor cambia de boca en boca (cuántos muertos, quién fue).
+- El Director sopla a los dos lados, más a quien va perdiendo y a quien tiene más INT. La trama avanza a favor de quien tira mejor y termina aunque nadie intervenga.
+- La verdad se sortea: malvado, en duelo o guardián. El jugador puede escuchar, leer intenciones, respaldar, desmentir, revisar pistas, acusar, pedir que reúnan al pueblo, pactar, redimir o pelear. Seis finales.
+- `fh-dnd-story-text.js` pone las frases con los hechos reales; `fh-dnd-story-stage.js` mueve a la gente, los globos y los giros; `fh-dnd-story-ui.js` dibuja la charla, las pistas, el diario y la pestaña «Historia» del DM.
+- `map.dndStory = {id, place, spots:[{x,y}]}` la activa en un mapa. Sin eso, el DM puede empezarla si hay 4 personas o más. No usa ningún servicio externo ni cuesta dinero.
+
+## 33. Móvil y PC
+
+- Arrastrar gira la cámara de forma libre, con el dedo o el ratón. La rueda y el pellizco acercan.
+- Atajos en PC: Enter o 1–9 para los botones, Tab cambia de enemigo, F ataca, C conjuros, X termina el turno, R dados, B diario, M panel del DM, ? muestra la lista.

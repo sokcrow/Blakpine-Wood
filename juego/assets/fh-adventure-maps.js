@@ -79,7 +79,7 @@
     const creature = (bestiaryId, relation, x, y, extra = {}) => { population.push({bestiaryId, relation, pos: {x: +x.toFixed(2), y: +y.toFixed(2)}, ...extra}); };
     return {items, population, id, furniture, creature};
   }
-  function finish(b, {kind, seed, title, size, floorName, spawn, environment, roof, notes, minutes = 9 * 60, options}) {
+  function finish(b, {kind, seed, title, size, floorName, spawn, environment, roof, notes, minutes = 9 * 60, options, story}) {
     const floorId = 'planta';
     b.items.push({id: 'spawn_aventura', type: 'spawn', x: spawn.x, y: spawn.y, w: 0.4, h: 0.4, blocksMovement: false});
     return {
@@ -88,7 +88,7 @@
       itemDefs: [], mainFloorId: floorId, ...(environment ? {environment} : {}),
       floors: [{id: floorId, name: floorName, elevationFt: 0, ceilingHeightFt: 10, reference: null, roof: roof || {enabled: false}, items: b.items}],
       initialGameState: {flags: {}, inventory: [], clock: {year: 2026, month: 6, day: 1, minutes}, player: {floorId, x: spawn.x * 1.524, z: spawn.y * 1.524}},
-      dndPopulation: b.population, notes
+      dndPopulation: b.population, ...(story ? {dndStory: story} : {}), notes
     };
   }
 
@@ -213,9 +213,9 @@
     creature('commoner', 'neutral', X + 3.6, Y + 1.4, {npc: {name: 'Marta la tabernera', color: '#c98a3c', greeting: '¿Qué te sirvo? Primero se paga.'}});
     creature('noble', 'neutral', X + 10.6, Y + 4.1, {npc: {name: pick(['Señor Aldemar', 'Dama Isaura']), color: '#7a5ac0', greeting: 'Tengo un trabajo para gente discreta.', dmNote: quest[1] + ' (' + quest[0] + ')'}});
     creature('guard', 'neutral', dx + 1.6, Y + H - 1.3, {npc: {name: 'Guardia Tomás', color: '#4a7fb0', greeting: 'Sin armas desenvainadas, ¿de acuerdo?'}});
-    creature('commoner', 'neutral', X + 1.2, Y + 7, {npc: {name: 'Viejo Hilario', color: '#8a8f6a', greeting: 'Yo vi las luces en el bosque. Nadie me cree.'}});
+    creature('commoner', 'neutral', X + 1.2, Y + 7, {npc: {name: 'Viejo Hilario', color: '#8a8f6a', greeting: 'Yo vi las luces en el bosque. Nadie me cree.'}, life: {role: 'villager', story: 'witness'}});
     creature('thug', 'neutral', X + 12.6, Y + 7, {npc: {name: 'Rulfo', color: '#a05a4a', greeting: '¿Qué miras?', dmNote: 'Busca pelea. Cámbialo a hostil si lo provocan.'}});
-    return finish(b, {kind: 'taberna', seed, title: name, size: {w: S, h: S}, floorName: name, spawn: {x: dx + 0.5, y: Y + H + 3}, environment: forest(seed, 0.6), minutes: 19 * 60, options: {},
+    return finish(b, {kind: 'taberna', seed, title: name, size: {w: S, h: S}, floorName: name, spawn: {x: dx + 0.5, y: Y + H + 3}, environment: forest(seed, 0.6), minutes: 19 * 60, options: {}, story: {id: 'testigo', place: 'el bosque', spots: [{x: 5.5, y: 6}, {x: 30.5, y: 7}, {x: 31, y: 25}, {x: 5, y: 27}]},
       roof: {enabled: true, shape: 'gable', ridgeAxis: 'auto', riseFt: 6, coverColor: '#7A5A34', chimneyFt: 3}, notes: name + ' · 5 personajes con frase; el noble trae una misión.'});
   }
 
@@ -232,5 +232,34 @@
     return finish(b, {kind: 'emboscada', seed, title: 'Emboscada en el camino', size: {w: S, h: S}, floorName: 'Camino del bosque', spawn: {x: 9.5, y: cy + 0.5}, environment: forest(seed, 0.85), minutes: 17 * 60 + 30, options: {theme: themeId, level: opts.level || 1, players: opts.players || 1},
       notes: 'Emboscada · ' + list.length + (list.length === 1 ? ' enemigo.' : ' enemigos.')});
   }
-  return Object.freeze({THEMES, dungeon, tavern, ambush, mapDate, budgetFor, encounter, squad});
+  /* —— El testigo —— una plaza con gente que piensa por su cuenta y un claro donde pasó algo. */
+  function witness(opts = {}) {
+    const seed = String(opts.seed ?? 'testigo-1').slice(0, 80), R = rng('testigo|' + seed), pick = a => a[Math.floor(R() * a.length)], S = 46, b = builder(), {items, furniture, creature} = b;
+    const name = pick(['Valdeniebla', 'Hoyo del Cuervo', 'Pinar de Abajo', 'Tresfuentes']);
+    items.push({id: 'pueblo', type: 'grass', x: 4, y: 12, w: 26, h: 26, label: 'Pueblo'}, {id: 'claro', type: 'dirt', x: 33, y: 5, w: 10, h: 10, label: 'Claro del bosque'}, {id: 'plaza', type: 'cobblestone', x: 11, y: 20, w: 12, h: 10, label: 'Plaza'},
+      {id: 'sendero', type: 'dirt', x: 23, y: 23, w: 13, h: 2, label: 'Sendero'}, {id: 'sendero_2', type: 'dirt', x: 35, y: 15, w: 2, h: 10, label: 'Sendero al claro'}, {id: 'camino', type: 'dirt', x: 15, y: 30, w: 4, h: 16, label: 'Camino'});
+    // Casas abiertas a la plaza: una puerta y poca cosa dentro, para que nadie quede atrapado.
+    const house = (id, x, y, w, h, side, label) => {
+      items.push({id: 'piso_' + id, type: 'wood_floor', x, y, w, h, label: ''}, {id: 'casa_' + id, type: 'room', x, y, w, h, label, roomId: 'casa_' + id, zoneId: '', blocksViewOutside: true});
+      const wall = (ax, ay, bx, by) => { if (ax !== bx || ay !== by) items.push({id: b.id('muro'), type: 'red_wall', a: {x: ax, y: ay}, b: {x: bx, y: by}, heightFt: 10, widthFt: 0}); }, door = (ax, ay, bx, by) => items.push({id: 'puerta_' + id, type: 'door', a: {x: ax, y: ay}, b: {x: bx, y: by}, heightFt: 7, widthFt: 3, open: true, locked: false, doorRole: 'entrance', roofBoundary: true, label: 'Puerta: ' + label});
+      const mx = x + Math.floor(w / 2), my = y + Math.floor(h / 2);
+      if (side === 'S') { wall(x, y + h, mx, y + h); door(mx, y + h, mx + 1, y + h); wall(mx + 1, y + h, x + w, y + h); } else wall(x, y + h, x + w, y + h);
+      if (side === 'E') { wall(x + w, y, x + w, my); door(x + w, my, x + w, my + 1); wall(x + w, my + 1, x + w, y + h); } else wall(x + w, y, x + w, y + h);
+      if (side === 'W') { wall(x, y, x, my); door(x, my, x, my + 1); wall(x, my + 1, x, y + h); } else wall(x, y, x, y + h);
+      wall(x, y, x + w, y);
+    };
+    house('posada', 12, 13, 9, 6, 'S', 'Posada'); house('botica', 5, 21, 5, 6, 'E', 'Botica'); house('vela', 24, 27, 5, 6, 'W', 'Velería');
+    furniture('mesa_taberna_medieval', 14.3, 15, 0, {label: 'Barra', shop: {vendor: 'tavern'}}); furniture('chimenea_medieval', 18.6, 13.45, 0, {label: 'Chimenea'}); furniture('estanteria_madera_medieval', 6.6, 21.5, 0, {label: 'Frascos de la botica', shop: {vendor: 'market'}}); furniture('candelabro_medieval', 27.2, 28, 0, {label: 'Velas a medio hacer'}); furniture('cama_paja_medieval', 27.9, 31.4, 0, {label: 'Catre'});
+    furniture('fogata_medieval', 17, 25, 0, {label: 'Hoguera de la plaza'}); furniture('banco_largo_medieval', 17, 22.4, 0, {label: 'Banco'}); furniture('banco_largo_medieval', 13.6, 25, 90, {label: 'Banco'}); furniture('barril_madera_medieval', 21.8, 20.8, 0, {label: 'Barril'}); furniture('brasero_medieval', 24.4, 22, 0, {label: 'Farol del sendero'});
+    furniture('cristal_magico_medieval', 38, 7, 0, {label: 'Piedra que brilla'}); furniture('candelabro_medieval', 41, 12.6, 0, {label: 'Vela consumida'});
+    const who = (id, x, y, n, color, greeting, life, dmNote) => creature(id, 'neutral', x, y, {npc: {name: n, color, greeting, ...(dmNote ? {dmNote} : {})}, life: {role: 'villager', ...life}});
+    who('guard', 19.6, 23.4, 'Berta', '#4a7fb0', 'Aquí mando yo hasta que alguien mejor lo pida.', {role: 'villager', story: 'leader'}, 'Decide si se reúne al pueblo.');
+    who('commoner', 15, 23.2, 'Hilario', '#8a8f6a', 'Tú no eres de aquí. Mejor.', {story: 'witness'}, 'Dice la verdad.');
+    who('commoner', 14.2, 17.4, 'Marta', '#c98a3c', '¿Posada, sopa o chismes?', {story: 'gossip'}, 'Lo que oye, lo repite.');
+    who('commoner', 8.2, 24.2, 'Isaura', '#7a5ac0', '¿Duele algo o solo curioseas?', {}); who('commoner', 25.4, 30.2, 'Rulfo', '#a05a4a', 'Velas. Dos por cobre.', {}); who('commoner', 20.4, 27.6, 'Nerea', '#5f9a6a', 'Las cabras no quieren ir al bosque.', {}); who('commoner', 12.6, 28, 'Bruno', '#b0a04a', 'Si buscas trabajo, no hay.', {});
+    return finish(b, {kind: 'testigo', seed, title: 'El testigo de ' + name, size: {w: S, h: S}, floorName: name, spawn: {x: 17, y: 33.5}, environment: forest(seed, 0.7), minutes: 17 * 60, options: {level: opts.level || 1},
+      roof: {enabled: true, shape: 'gable', ridgeAxis: 'auto', riseFt: 5, coverColor: '#7A5A34', chimneyFt: 2}, story: {id: 'testigo', place: 'el claro', spots: [{x: 35.5, y: 13}, {x: 38.5, y: 9.5}, {x: 41.4, y: 6.6}, {x: 34.6, y: 7}]},
+      notes: name + ' · 7 vecinos que piensan, hablan y se mienten. Alguien vio muertos en el claro.'});
+  }
+  return Object.freeze({THEMES, dungeon, tavern, ambush, witness, mapDate, budgetFor, encounter, squad});
 });

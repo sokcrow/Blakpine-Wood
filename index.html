@@ -108,7 +108,7 @@ body.layer-lighting #stageBadge{border-color:#aa8951;color:#f1d59f}
 <link rel="stylesheet" href="./juego/assets/fh-editor-layout.css?v=20261113-layout1">
 <link rel="stylesheet" href="./juego/assets/fh-multimode-selector.css?v=20261122-current-map">
 <link rel="stylesheet" href="./juego/assets/fh-editor-theme.css?v=20261120-lumen">
-<link rel="stylesheet" href="./juego/assets/fh-easy-editor.css?v=20261222-lumen14">
+<link rel="stylesheet" href="./juego/assets/fh-easy-editor.css?v=20261222-lumen15">
 <script src="./juego/assets/fh-project-strings.js"></script>
 <script src="./juego/assets/fh-medieval-light-strings.js?v=20261124-fuel-fire"></script>
 </head>
@@ -208,13 +208,13 @@ addEventListener('load',function(){if(!window.FHEasyEditor||!window.FHEasyEditor
 <script src="./juego/rules/dnd/fh-dnd-subclass-strings.js?v=20261202-progression"></script>
 <script src="./juego/rules/dnd/fh-dnd-progression.js?v=20261205-expanded-feats"></script>
 <script src="./juego/rules/dnd/fh-dnd-creator-model.js?v=20261205-dnd-feat-prereqs"></script>
-<script src="./juego/rules/dnd/fh-dnd-quick-heroes.js?v=20261222-lumen1"></script>
+<script src="./juego/rules/dnd/fh-dnd-quick-heroes.js?v=20261222-lumen15"></script>
 <link rel="stylesheet" href="./juego/assets/fh-dnd-guided-creator.css?v=20261218-spell-rules">
 <script src="./juego/assets/fh-dnd-creator-strings.js?v=20261201-player-creator"></script>
 <script src="./juego/rules/dnd/fh-dnd-damage-ui.js?v=20261202-bless-range"></script>
 <script src="./juego/assets/fh-dnd-guided-creator.js?v=20261205-expanded-feats"></script>
 <script src="./juego/assets/fh-dnd-character-strings.js?v=20261123-dnd-menu"></script>
-<script src="./juego/assets/fh-dnd-character-manager.js?v=20261203-dnd-armor-level-up"></script>
+<script src="./juego/assets/fh-dnd-character-manager.js?v=20261222-lumen15"></script>
 <script src="./juego/rules/dnd/fh-dnd-creature-trait-data.js?v=20261205-expanded-feats"></script>
 <script src="./juego/rules/dnd/fh-dnd-creature-traits.js?v=20261202-dnd-piercer"></script>
 <script src="./juego/rules/dnd/fh-dnd-creature-trait-strings.js?v=20261202-creature-combat"></script>
@@ -236,7 +236,7 @@ window.FHMultimodeSaveAdapters=Object.freeze({dnd:window.FHDndSaveAdapter});</sc
 <script src="./juego/core/fh-multimode-save-identity.js?v=20261117-persist32"></script>
 <script src="./juego/core/fh-multimode-persistence.js?v=20261117-persist32"></script>
 <script src="./juego/rules/dnd/fh-dnd-party-feats.js?v=20261204-dnd-feats-complete"></script>
-<script src="./juego/core/fh-multimode-save-hook.js?v=20261222-lumen14"></script>
+<script src="./juego/core/fh-multimode-save-hook.js?v=20261222-lumen15"></script>
 <script src="./juego/core/fh-multimode-save-strings.js?v=20261117-persist32"></script>
 <script src="./juego/assets/fh-preview-strings.js?v=20261113-door-safety"></script>
 <script src="./juego/assets/fh-preview-diagnostics.js?v=20261123-dnd-menu"></script>
@@ -1859,7 +1859,7 @@ function toast(msg){let el=$('#toast');el.textContent=msg;el.style.display='bloc
   }
  }
 }
-function record(){rememberFloorRefs();syncStairLinks();normalizeArchitecture(floorIndex);const created=rebuildFloorSpaces(floorIndex);syncPropertyDoorRoles();history=history.slice(0,historyIndex+1);history.push(JSON.stringify({floors:project.floors.map(f=>({id:f.id,name:f.name,items:f.items,elevationFt:f.elevationFt,ceilingHeightFt:f.ceilingHeightFt,roof:f.roof,lightingManual:!!f.lightingManual,apartments:f.apartments||[]})),properties:project.properties||[],locationZones:project.locationZones||[],buildingNames:project.buildingNames||{},patterns:project.patterns||[],buildingOwnerId:project.buildingOwnerId||"",buildingOwners:project.buildingOwners||{},styleSystem:project.styleSystem||0,mainFloorId:project.mainFloorId||'',...(project.environment?{environment:clone(project.environment)}:{}),...(Array.isArray(project.dndPopulation)?{dndPopulation:project.dndPopulation}:{})}));if(history.length>75)history.shift();historyIndex=history.length-1;saveSoon();if(activeLayer==='lighting')refreshCircuits();render();return created}
+function record(){rememberFloorRefs();syncStairLinks();normalizeArchitecture(floorIndex);const created=rebuildFloorSpaces(floorIndex);syncPropertyDoorRoles();history=history.slice(0,historyIndex+1);history.push(JSON.stringify({floors:project.floors.map(f=>({id:f.id,name:f.name,items:f.items,elevationFt:f.elevationFt,ceilingHeightFt:f.ceilingHeightFt,roof:f.roof,lightingManual:!!f.lightingManual,apartments:f.apartments||[]})),properties:project.properties||[],locationZones:project.locationZones||[],buildingNames:project.buildingNames||{},patterns:project.patterns||[],buildingOwnerId:project.buildingOwnerId||"",buildingOwners:project.buildingOwners||{},styleSystem:project.styleSystem||0,mainFloorId:project.mainFloorId||'',...(project.environment?{environment:clone(project.environment)}:{}),...(Array.isArray(project.dndPopulation)?{dndPopulation:project.dndPopulation}:{}),...(project.dndStory?{dndStory:project.dndStory}:{})}));if(history.length>75)history.shift();historyIndex=history.length-1;saveSoon();if(activeLayer==='lighting')refreshCircuits();render();return created}
 function undo(){if(historyIndex<=0)return;historyIndex--;restoreHistory()}
 function redo(){if(historyIndex>=history.length-1)return;historyIndex++;restoreHistory()}
 function restoreHistory(){
@@ -1872,7 +1872,7 @@ function restoreHistory(){
   project.styleSystem=saved.styleSystem||0;
   if(saved.environment)project.environment=clone(saved.environment);else delete project.environment;
   if(saved.mainFloorId)project.mainFloorId=saved.mainFloorId;else delete project.mainFloorId;
-  if(Array.isArray(saved.dndPopulation))project.dndPopulation=saved.dndPopulation;else delete project.dndPopulation;
+  if(Array.isArray(saved.dndPopulation))project.dndPopulation=saved.dndPopulation;else delete project.dndPopulation;if(saved.dndStory)project.dndStory=saved.dndStory;else delete project.dndStory;
  }
  const selectedId=current()?.id;
  project.floors=states.map((state,i)=>{
@@ -3780,7 +3780,7 @@ function makeCurrent3DProject(){
  return {schema:SCHEMA,version:project.version||1,mainFloorId:project.mainFloorId||undefined,styleSystem:project.styleSystem||0,buildingOwnerId:project.buildingOwnerId||'',buildingOwners:clone(project.buildingOwners||{}),buildingNames:clone(project.buildingNames||{}),properties:clone(project.properties||[]),locationZones:clone(project.locationZones||[]),patterns:clone(project.patterns||[]),title:project.title||'Forest Horror',createdAt:project.createdAt,itemDefs:clone(project.itemDefs||[]),initialGameState:clone(project.initialGameState||{}),weather:clone(project.weather||{enabled:false}),...(project.environment?{environment:clone(project.environment)}:{}),elevatorEvents:clone(project.elevatorEvents||{}),__runtimeSave:session?null:fhMapSave,
   __runtimeCharacter:session?null:(fhProfile?clone(fhProfile):null),
   ...(dndProfile?{__dndCharacter:{id:dndProfile.id,sheet:clone(dndProfile.sheet)}}:{}),
-  ...(session?{__multimodeSave:session}:{}),...(project.dndModules?{dndModules:clone(project.dndModules)}:{}),...(Array.isArray(project.dndPopulation)?{dndPopulation:clone(project.dndPopulation)}:{}),units,buildingSlabs:clone(buildingSlabs(mainIndex)),slabsByLevel,basementSlabs,roofSlabsByFloor:project.floors.map((_,i)=>clone(buildingSlabs(i))),
+  ...(session?{__multimodeSave:session}:{}),...(project.dndModules?{dndModules:clone(project.dndModules)}:{}),...(Array.isArray(project.dndPopulation)?{dndPopulation:clone(project.dndPopulation)}:{}),...(project.dndStory?{dndStory:clone(project.dndStory)}:{}),units,buildingSlabs:clone(buildingSlabs(mainIndex)),slabsByLevel,basementSlabs,roofSlabsByFloor:project.floors.map((_,i)=>clone(buildingSlabs(i))),
   floors:project.floors.map(f=>({id:f.id,name:f.name,elevationFt:f.elevationFt,
    ceilingHeightFt:f.ceilingHeightFt,roof:f.roof?clone(f.roof):undefined,lightingManual:!!f.lightingManual,items:clone(courtyardFloorItems(window.FHAreaMerge?.forEngine(f.items)||f.items,project.floors.indexOf(f))),apartments:clone(f.apartments||[])}))};
 }
@@ -5637,6 +5637,8 @@ window.addEventListener('message',e=>{
   catch(err){console.error('[Forest Horror 3D]',err);preview3DError(err.message)}
  } else if(e.data.type==='FOREST_PREVIEW_RUNNING'){
   if(preview3DDiagnosticFailed)return;
+  // En PC el teclado va directo al juego, sin tener que hacer clic antes.
+  try{play3DFrame.focus({preventScroll:true});play3DFrame.contentWindow?.focus();}catch{}
   preview3DRunning=true;stop3DWatchdog();if(e.data.unverified)show3DStatus(PREVIEW_TEXT.diagnosticPartial);else if(preview3DArchitectureError)show3DStatus(preview3DArchitectureError);else play3DState.classList.add('hide');
  } else if(e.data.type==='FOREST_MULTIMODE_SAVE'){
    if(!previewSaveSession)return;
@@ -5871,11 +5873,11 @@ window.FHMultimodeSelector?.mount({
 <script src="./juego/assets/fh-dm-links.js?v=20261218-plates"></script>
 <script src="./juego/assets/fh-water-bodies.js?v=20261219-water"></script>
 <script src="./juego/assets/fh-water-natural-editor.js?v=20261219-water"></script>
-<script src="./juego/assets/fh-village-gen.js?v=20261222-lumen14"></script>
+<script src="./juego/assets/fh-village-gen.js?v=20261222-lumen15"></script>
 <script src="./juego/assets/fh-village-editor.js?v=20261219-water"></script>
-<script src="./juego/assets/fh-adventure-maps.js?v=20261222-lumen14"></script>
+<script src="./juego/assets/fh-adventure-maps.js?v=20261222-lumen15"></script>
 <link rel="stylesheet" href="./juego/assets/fh-play-hub.css?v=20261222-lumen1">
-<script src="./juego/assets/fh-play-hub.js?v=20261222-lumen14"></script>
+<script src="./juego/assets/fh-play-hub.js?v=20261222-lumen15"></script>
 <script src="./juego/assets/fh-pc-assembly.js"></script>
 <script src="./juego/assets/fh-computer.js?v=20261112-cctv1"></script>
 <script src="./juego/assets/fh-cctv.js?v=20261112-cctv1"></script>
@@ -5891,9 +5893,9 @@ window.FHMultimodeSelector?.mount({
 <script src="./juego/assets/fh-barriers-editor.js?v=20261111-metal1"></script>
 <script src="./juego/assets/fh-editor-layout-strings.js?v=20261113-layout1"></script>
 <script src="./juego/assets/fh-editor-layout.js?v=20261113-layout1"></script>
-<script src="./juego/rules/dnd/fh-dnd-tokens.js?v=20261222-lumen14"></script>
-<script src="./juego/assets/fh-easy-map.js?v=20261222-lumen14"></script>
-<script src="./juego/assets/fh-easy-editor.js?v=20261222-lumen14"></script>
+<script src="./juego/rules/dnd/fh-dnd-tokens.js?v=20261222-lumen15"></script>
+<script src="./juego/assets/fh-easy-map.js?v=20261222-lumen15"></script>
+<script src="./juego/assets/fh-easy-editor.js?v=20261222-lumen15"></script>
 <script type="module" src="./portal/editor-workspace.js?v=20261124-layer-fix"></script>
 </body>
 </html>

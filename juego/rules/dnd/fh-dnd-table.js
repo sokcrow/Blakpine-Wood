@@ -37,7 +37,7 @@
     const doc = E.document, win = doc.defaultView, state = E.state;
     const {combat, bestiary, sheet, capacities, participants} = E;
     const kit = root.FHDndClassActions, buffs = root.FHDndBuffs, magic = root.FHDndSpellActions, data = root.FHDndContent2014, XP = root.FHDndExperience, deeds = XP?.ledger();
-    let closed = false, picked = null, dialog = null, dialogKind = '', log = [], lastTick = 0, downAt = 0, lostKey = '', lostAt = 0, victoryAt = 0, engagedIds = new Set(), escaped = [], key = '', mode = '';
+    let closed = false, picked = null, dialog = null, dialogKind = '', log = [], lastTick = 0, downAt = 0, lull = {hp: -1, round: 0}, lostKey = '', lostAt = 0, victoryAt = 0, engagedIds = new Set(), escaped = [], key = '', mode = '';
     const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
     const button = (cls, label, run) => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', e => { e.stopPropagation(); act(run); }); return b; };
     const say = (text, ms = 2600) => { if (text) E.notice(text, ms); };
@@ -184,9 +184,11 @@
         if (now - victoryAt < 1300) return;
         const fallen = t.order.filter(id => relation(id) === 'hostile'), xp = experience(fallen, worthOf) + escaped.reduce((a, b) => a + b, 0), gone = escaped.length, share = shareOut(xp);
         endFight([fallen.length ? 'Venciste a ' + fallen.length + (fallen.length === 1 ? ' enemigo' : ' enemigos') : '', gone ? (fallen.length ? 'hiciste huir a ' : 'Hiciste huir a ') + gone : ''].filter(Boolean).join(', ') + (share.mine ? ' y ganaste ' + share.mine + ' PX' + (share.heads > 1 ? ' (' + xp + ' entre ' + share.heads + ')' : '') + '.' : '.'));
-        banner('¡Victoria!'); gainXp(share.mine); return;
+        banner('¡Victoria!'); E.story?.deed('hero', 'player', 1.5); gainXp(share.mine); return;
       }
       victoryAt = 0;
+      // Con el héroe en el suelo y nadie más haciendo daño, la pelea se apaga sola.
+      const pulse = kit.life(me()) === 'stable' && alive.length ? t.order.reduce((n, id) => n + (E.mapActor(id)?.hp || 0), 0) : -1; if (pulse !== lull.hp) lull = {hp: pulse, round: t.round}; if (pulse >= 0 && t.round - lull.round >= 2) { lull = {hp: -1, round: 0}; leftForDead(alive); return; }
       if (kit.life(me()) === 'stable' && alive.length && !t.order.some(id => id !== 'player' && relation(id) === 'ally' && E.mapActor(id)?.hp > 0)) { if (!downAt) downAt = now; else if (now - downAt > 2500) { downAt = 0; leftForDead(alive); } return; }
       downAt = 0;
       if (me().hp > 0 && autoOn()) { const group = look(); if (group.alert.length) join(group.order.filter(id => relation(id) === 'hostile')); }
@@ -260,7 +262,7 @@
     function attack(weaponId) {
       const id = picked; if (!id || !(E.mapActor(id)?.hp > 0)) throw Error('Toca a quién quieres atacar.');
       if (relation(id) !== 'hostile' && !win.confirm('¿Atacar a ' + label(id) + '? No es tu enemigo.')) return;
-      if (relation(id) !== 'hostile') { const n = JSON.parse(JSON.stringify(state)); n.actors[id].mapParticipant.relation = 'hostile'; n.revision++; E.commitCreature(n); }
+      if (relation(id) !== 'hostile') { E.story?.deed('attack', id, -2.5); const n = JSON.parse(JSON.stringify(state)); n.actors[id].mapParticipant.relation = 'hostile'; n.revision++; E.commitCreature(n); }
       if (!ensureFight(id) && !mine()) return;
       const w = weapons().find(x => x.id === (weaponId || me().activeAttackId)); if (!w) return;
       if (w.id !== me().activeAttackId) { me().activeAttackId = w.id; state.revision++; E.save(); }
@@ -331,7 +333,8 @@
     heroBar.append(heroFill, heroHp); heroText.append(heroName, heroBar, heroXpBar, heroMeta); hero.append(heroIcon, heroText); hero.setAttribute('aria-label', 'Abrir ficha');
     const order = el('ol', 'tb-order'), quick = el('div', 'tb-quick'), target = el('div', 'tb-target'), bar = el('div', 'tb-bar-actions'), status = el('p', 'tb-status'), journal = el('div', 'tb-log'), big = el('div', 'tb-banner');
     status.setAttribute('role', 'status'); journal.setAttribute('aria-live', 'polite'); big.setAttribute('aria-hidden', 'true');
-    quick.append(button('tb-round', '🎲', openDice), button('tb-round tb-dm', 'DM', openDm));
+    const book = button('tb-round tb-book', '📖', () => tale?.openJournal()); book.setAttribute('aria-label', 'Diario'); book.hidden = true;
+    quick.append(button('tb-round', '🎲', openDice), book, button('tb-round tb-dm', 'DM', openDm));
     quick.children[0].setAttribute('aria-label', 'Tirar dados'); quick.children[1].setAttribute('aria-label', 'Herramientas del DM');
     const dock = el('div', 'tb-dock'), floats = el('div', 'tb-floats'), tags = new Map(), go = el('button', 'tb-go'); go.type = 'button'; go.hidden = true;
     go.addEventListener('click', e => { e.stopPropagation(); act(() => { if (goal) walkTo(goal.found); }); });
@@ -360,6 +363,9 @@
       const spot = goal && turns() && mine() ? E.project?.(goal) : null; go.hidden = !spot; if (!goal || !turns() || !mine()) goal = null;
       if (spot) { go.textContent = goal.far ? 'Ir hasta donde alcance' : 'Ir aquí · ' + Math.round(goal.found.feet) + ' pies'; go.style.transform = 'translate(' + Math.round(spot.x) + 'px,' + Math.round(spot.y) + 'px) translate(-50%,-100%)'; }
     }
+    const rollFor = (skill, dc, then) => { if (E.requestTest('skill', skill, dc, {knownDifficulty: false, onResult: r => { if (r) win.setTimeout(() => { if (!closed) act(() => then(r)); }, 900); }}) === null) throw Error('Ahora no se pueden tirar dados.'); };
+    const tale = root.FHDndStoryUi?.mount({root, doc, win, E, stage: E.story, el, button: (cls, text, run) => button(cls, text, run), pic, sheetOf, closeDialog, say, banner: text => banner(text), label, goNear, chips: (...a) => chips(...a), gainXp, me, roll: rollFor, layer: floats, dialog: () => dialog, closed: () => closed, record: text => record(text),
+      goTo(p, ft, then) { const at = E.player(), far = () => participants.distance(E.player(), p); if (!at || far() <= ft) return then(); const found = plan(p); if (!found) throw Error('No hay camino hasta ahí.'); walkTo(found, {done: () => far() <= ft, then}); }}) || null;
     box.append(floats, go, hero, order, quick, journal, dock, big); doc.body.append(box); doc.body.classList.add('fh-table-on');
     let bannerTimer = 0;
     function banner(text) { big.textContent = text; big.classList.remove('on'); void big.offsetWidth; big.classList.add('on'); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => big.classList.remove('on'), 1500); }
@@ -493,6 +499,7 @@
         item('Descanso corto', '1 hora: dados de golpe y algunos usos.', () => rest('short-rest')); item('Descanso largo', '8 horas: todo como nuevo.', () => rest('long-rest'));
         item('Gastar dado de golpe', me().hitDice.available + ' de ' + me().hitDice.total + ' (d' + me().hitDice.sides + ')', hitDie, !E.hitDieWindow() ? 'Primero haz un descanso corto' : me().hp >= me().maxHp ? 'Estás al máximo' : !me().hitDice.available ? 'No quedan' : '');
       }
+      if (win.matchMedia?.('(pointer:fine)').matches) item('Teclado', 'Todos los atajos para jugar en PC.', openKeys);
       if (me().conditions?.includes('prone')) item('Levantarse', 'Gasta la mitad de tu velocidad.', standUp);
       for (const row of kit?.list(state, {now: E.readMinute()}) || []) item(row.label + (row.max ? ' (' + row.remaining + '/' + row.max + ')' : ''), row.help, () => classTap(row), row.enabled ? '' : row.why);
       item('Más opciones de la ficha', 'Dotes, agarres, objetos y reglas.', openSheet);
@@ -509,6 +516,7 @@
     }
     function talkTo(id) { if (turns()) throw Error('Ahora están peleando.'); goNear(id, 8, () => openTalk(id)); }
     function openTalk(id) {
+      if (tale?.talk(id)) return;
       const a = E.mapActor(id), npc = root.FHDndNpc?.publicView?.(a), body = sheetOf('talk', label(id));
       body.append(el('p', 'tb-speech', npc?.greeting ? '«' + npc.greeting + '»' : relation(id) === 'hostile' ? 'Te mira con mala cara.' : 'Te mira y espera a que hables.'));
       const grid = el('div', 'tb-grid');
@@ -527,7 +535,8 @@
     function openDm(tab = 'Escena') {
       if (typeof tab !== 'string') tab = 'Escena';
       const body = sheetOf('dm', 'DM'); dialog.classList.add('tb-dm-shade');
-      body.append(chips(['Escena', 'Criaturas', 'Mundo', 'Reglas'].map(id => ({id, label: id})), tab, r => openDm(r.id)));
+      body.append(chips(['Escena', ...(tale ? ['Historia'] : []), 'Criaturas', 'Mundo', 'Reglas'].map(id => ({id, label: id})), tab, r => openDm(r.id)));
+      if (tab === 'Historia' && tale) { tale.dm(body, () => openDm('Historia')); return; }
       if (tab !== 'Escena') { const holder = el('div', 'fh-dnd-status tb-adopted'); if (tab === 'Criaturas') holder.append(spawner()); for (const n of drawer[tab] || []) holder.append(n); body.append(holder); return; }
       const auto = el('label', 'tb-switch'), check = el('input'); check.type = 'checkbox'; check.checked = autoOn(); check.addEventListener('change', () => { try { win.localStorage.setItem(AUTO_KEY, check.checked ? '1' : '0'); } catch {} });
       auto.append(check, el('span', '', 'Combate automático: empieza cuando un enemigo te ve'));
@@ -634,10 +643,10 @@
       let left = 0; try { left = turns() ? Math.floor(E.motion.budget(state).left) : 0; } catch {}
       const next = [state.revision, picked, turnId(), use, left, v.map(x => x.id + Math.round(x.distance / 5)).join()].join('|'); if (!force && next === key) return; key = next;
       const now = turnId(); if (now !== mode) { if (now === 'player' && mode !== 'player' && me().hp > 0) banner('Tu turno'); mode = now; }
-      shown = v; paintHero(); paintOrder(); paintTarget(); paintStatus(); paintBar();
+      shown = v; book.hidden = !tale?.active(); book.classList.toggle('new', !!tale?.unread()); paintHero(); paintOrder(); paintTarget(); paintStatus(); paintBar();
     }
     function tick(now = Date.now()) {
-      if (closed) return; if (!box.classList.contains('tb-away')) paintFloats(); if (now - lastTick < 220) return; lastTick = now;
+      if (closed) return; if (!box.classList.contains('tb-away')) { paintFloats(); try { tale?.paint(); } catch (error) { if (!tick.tale) { tick.tale = 1; console.warn('[Historia]', error); } } } if (now - lastTick < 220) return; lastTick = now;
       try { const lines = kit?.expire(state, E.readMinute()) || []; if (lines.length) { state.revision++; E.save(); say(lines.join(' ')); } fade(E.readMinute()); checkFight(now);
         // Quien no puede actuar pierde el turno sin tener que pulsar nada.
         const lost = mine() && lostTurn() ? turns().round + ':' + turnId() : ''; if (lost && lost === lostKey && now - lostAt > 2400) { lostKey = ''; E.finishClockRound(); } else if (lost !== lostKey) { lostKey = lost; lostAt = now; if (lost) say('Estás ' + lostTurn().toLowerCase() + ': pierdes el turno.', 2200); } } catch (error) { if (!tick.warned) { tick.warned = 1; console.warn('[Mesa D&D]', error); } }
@@ -652,14 +661,31 @@
       for (const v of visible()) { const head = E.participantMap?.readHead?.(v.id); if (!head) continue; const d = Math.hypot((head.x - e.clientX) * 1.2, (head.y + 26 - e.clientY) * .8); if (d < 58 && (!best || d < best.d)) best = {id: v.id, d}; }
       act(() => best ? tapCreature(best.id) : tapGround(e.clientX, e.clientY));
     };
+    /* ---------- teclado (PC) ---------- */
+    const KEYS = [['WASD o flechas', 'Moverte'], ['Arrastrar', 'Girar la cámara'], ['Rueda', 'Acercar o alejar'], ['Clic', 'Caminar, elegir a alguien o hablar'], ['Enter', 'Acción principal'], ['1 a 9', 'Los botones de abajo, o las opciones de un menú'], ['Tab', 'Cambiar de enemigo'], ['F', 'Atacar'], ['C', 'Conjuros'], ['X', 'Terminar turno'], ['E', 'Abrir puertas y usar cosas'], ['R', 'Tirar dados'], ['B', 'Diario'], ['M', 'Panel del DM'], ['Esc', 'Cerrar']];
+    function openKeys() { const body = sheetOf('keys', 'Teclado'), dl = el('dl', 'tb-keys'); for (const [k, t] of KEYS) dl.append(el('dt', '', k), el('dd', '', t)); body.append(dl); }
+    const onKeys = e => {
+      if (closed || e.repeat || e.ctrlKey || e.metaKey || e.altKey || box.classList.contains('tb-away') || /^(input|textarea|select)$/i.test(e.target?.tagName || '') || e.target?.isContentEditable || root.FHPlayerMenu?.isOpen?.() || root.FHLiveText?.isDialogOpen?.()) return;
+      const k = e.key.toLowerCase(), eat = () => { e.preventDefault(); e.stopPropagation(); doc.body.classList.add('tb-keyboard'); };
+      if (dialog) {
+        if (k === 'escape') { eat(); closeDialog(); return; } if (!/^[1-9]$/.test(k)) return;
+        const items = [...dialog.querySelectorAll('.tb-body button')].filter(b => !b.disabled && b.offsetParent !== null); if (items[k - 1]) { eat(); items[k - 1].click(); } return;
+      }
+      const press = i => { const b = bar.children[i]; if (b) { eat(); b.click(); } };
+      if (/^[1-9]$/.test(k)) press(k - 1); else if (k === 'enter' && !/^button$/i.test(doc.activeElement?.tagName || '')) press(0);
+      else if (k === 'tab') { const foes = visible().filter(v => v.relation === 'hostile').sort((a, b) => a.distance - b.distance); if (!foes.length) return; eat(); const i = foes.findIndex(v => v.id === picked); picked = foes[(i + 1) % foes.length].id; E.selectTarget(picked); update(true); }
+      else if (k === 'x' && turns()) { eat(); act(endTurn); } else if (k === 'c' && (me().spellcasting || magic?.grants(me()).length)) { eat(); act(openSpells); }
+      else if (k === 'r') { eat(); openDice(); } else if (k === 'b' && tale) { eat(); act(tale.openJournal); } else if (k === 'm') { eat(); openDm(); } else if (k === '?') { eat(); openKeys(); }
+    };
+    doc.addEventListener('keydown', onKeys);
     view?.addEventListener('pointerdown', onDown); view?.addEventListener('pointerup', onUp);
     function record(text) {
       const line = String(text || '').trim(); if (!line || log.at(-1) === line || /: efecto registrado \(/.test(line)) return; log.push(line); if (log.length > 40) log.shift();
       const p = el('p', '', line); journal.append(p); while (journal.children.length > 4) journal.firstChild.remove(); setTimeout(() => p.classList.add('old'), 6000);
     }
     adopt(); update(true);
-    return Object.freeze({update, tick, steer, record, gainXp, raise, startFight, endFight, attack, hide, rest, openDm, openSpells, openMore, openDice, select: id => { picked = id; update(true); }, view: () => ({picked, turn: turnId(), visible: visible(), dialog: dialogKind, log: [...log]}),
-      close() { closed = true; closeDialog(); view?.removeEventListener('pointerdown', onDown); view?.removeEventListener('pointerup', onUp); clearTimeout(bannerTimer); box.remove(); doc.body.classList.remove('fh-table-on'); }});
+    return Object.freeze({update, tick, steer, record, tale, gainXp, raise, startFight, endFight, attack, hide, rest, openDm, openSpells, openMore, openDice, select: id => { picked = id; update(true); }, view: () => ({picked, turn: turnId(), visible: visible(), dialog: dialogKind, log: [...log]}),
+      close() { closed = true; doc.removeEventListener('keydown', onKeys); tale?.close(); closeDialog(); view?.removeEventListener('pointerdown', onDown); view?.removeEventListener('pointerup', onUp); clearTimeout(bannerTimer); box.remove(); doc.body.classList.remove('fh-table-on'); }});
   }
   return Object.freeze({create, engaged, experience, woundText, NOTICE_FT, GROUP_FT});
 });

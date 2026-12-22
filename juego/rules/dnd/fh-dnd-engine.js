@@ -2506,6 +2506,11 @@
    return V.view(vigia);
   }
   // Vida en exploración: necesidades, horario y rutas (FHDndLife). Fuera de combate solamente.
+  // Historia viva: quién va a hablar con quién, pistas y giros (FHDndStory).
+  let stageWarned=false,ambient=0;const stage=globalThis.FHDndStoryStage?.create({state,random,now:()=>Date.now(),actorIds:()=>mapIds(),actor:mapActor,player,minute:readMinute,label:id=>id==='player'?state.player.name||'Tú':creatureLabel(mapActor(id)),
+   turns:()=>!!state.creatureTurns,commit:next=>{commitCreature(next);refreshMap();},save:()=>save(),storage:(()=>{try{return doc?.defaultView?.localStorage||null;}catch{return null;}})(),
+   canSee:(a,b)=>{try{return teleportWorld?.canSee(a,b)===true;}catch{return false;}},canStand:p=>{try{return !!teleportWorld?.canOccupy(p)&&(globalThis.FHDndLifeWorld?.walkable?globalThis.FHDndLifeWorld.walkable(p.floor,p.x,p.z)!==false:true)&&!mapPositionOccupied(null,p);}catch{return false;}},
+   place:(next,row)=>participants.place(next,row,teleportWorld),mapStory:()=>globalThis.FHDndLifeWorld?.story?.()||null,asleep:id=>lifeMemory.get(id)?.activity==='sleep'})||null;
   const lifeMemory=new Map(),lifeRoutes=new Map();let lifeLastMinute=null,lifeLastSave=0,lifeLastMs=0;const npcFloorsDone=new Set();
   function lifeActors(){
    const L=globalThis.FHDndLife;if(!L||state.creatureTurns?.active)return [];
@@ -2521,6 +2526,8 @@
   function lifeTick(nowMs=Date.now()){
    const L=globalThis.FHDndLife,W=globalThis.FHDndLifeWorld;if(closed||!L||!globalThis.FHDndGoap)return 0;
    if(!state.creatureTurns){try{autoPopulate();}catch(error){state.populated=true;console.warn('[DnD pobladores]',error);}try{placeMapNpcs();}catch{}}
+   const before=state.revision;try{stage?.tick(nowMs);}catch(error){if(!stageWarned){stageWarned=true;console.warn('[DnD historia]',error);}}
+   ambient+=state.revision-before;
    const seconds=Math.min(1,lifeLastMs?(nowMs-lifeLastMs)/1000:0);lifeLastMs=nowMs;
    const ids=lifeActors();if(!ids.length)return 0;
    const minute=readMinute(),dm=lifeLastMinute==null?0:Math.max(0,minute-lifeLastMinute);lifeLastMinute=minute;
@@ -2542,6 +2549,8 @@
     const walk=(x,z)=>{const k=at.floor+':'+x.toFixed(2)+','+z.toFixed(2);let v=lifeCache.walk.get(k);if(v===undefined){try{v=W?.walkable?!!W.walkable(at.floor,x,z):!!teleportWorld.canOccupy({floor:at.floor,x,z});}catch{v=false;}lifeCache.walk.set(k,v);}return v;};
     const g=guards[a.life?.group||'_'],gi=g?g.indexOf(id):-1;
     const d=L.decide({actor:a,memory:mem,minute,at,places,others:others.filter(o=>o.id!==id&&o.floor===at.floor),guards:gi>=0?{index:gi,count:g.length}:null,walkable:p=>walk(p.x,p.z)});
+    // La historia viva manda un momento: ir a hablar con alguien o quedarse a escuchar.
+    const told=stage?.direct(id);if(told){d.activity='story';d.placeId=null;d.target=told.stay?null:{x:told.x,z:told.z,floor:told.floor};d.reason='Tiene algo que contar.';if(told.face){const q=told.face==='player'?player():mapActor(told.face)?.mapParticipant?.position;if(q)a.mapParticipant.facing=Math.atan2(q.x-at.x,q.z-at.z);}}
     if(d.activity==='patrol'&&!d.target&&d.placeId&&places.some(p=>p.id===d.placeId&&p.kind==='patrol'))mem={...mem,waypoint:(mem.waypoint||0)+1};
     if(d.activity==='sleep'&&!mem.restSpot)mem={...mem,restSpot:{x:at.x,z:at.z,floor:at.floor}};
     mem={...mem,activity:d.activity,last:d};lifeMemory.set(id,mem);
@@ -2563,7 +2572,7 @@
      if(routeBudget<=0||performance.now()-tickStart>4){if(!r?.route.length)continue;}else{routeBudget--;
      const route=L.path(at,d.target,walk,{cell:1.524/2,maxNodes:3000});r={key,route:route?route.slice(1):[],retryAt:route?0:nowMs+4000};lifeRoutes.set(id,r);}}
     if(!r.route.length){if(d.target.wander){lifeMemory.set(id,{...mem,wanderSeed:(mem.wanderSeed||1)+7});lifeRoutes.delete(id);lifePause.set(id,nowMs+1500+lifeJitter(id,nowMs)*2500);}continue;}
-    const pace=(combat.movementSpeed?.(a)||a.speed||30)*0.3048/6*(d.activity==='hunt'?2:0.7);
+    const pace=(combat.movementSpeed?.(a)||a.speed||30)*0.3048/6*(d.activity==='hunt'?2:d.activity==='story'?1.1:0.7);
     const step=L.advance(at,r.route,pace*seconds),next={floor:at.floor,x:step.at.x,z:step.at.z};
     if(mapPositionOccupied(id,next,at)){r.route=[];r.retryAt=nowMs+1500;continue;}
     // Puerta cerrada sin llave en el camino: la abre y cruza en la llamada siguiente.
@@ -2574,7 +2583,7 @@
    }
    if(nowMs-lifeLastSave>3000&&(moved||dm>0)){lifeLastSave=nowMs;
     for(const id of ids){const m=lifeMemory.get(id),a=mapActor(id);if(m&&a)a.lifeNeeds={hunger:Math.round(m.hunger),energy:Math.round(m.energy)};}
-    state.revision++;try{save();}catch{}}
+    state.revision++;ambient++;try{save();}catch{}}
    // Las puertas que abrieron se cierran cuando ya nadie está en el umbral.
    try{W?.closeDoors?.(performance.now(),[...ids.map(id=>mapActor(id)?.mapParticipant?.position).filter(Boolean),player()].filter(Boolean));}catch{}
    if(moved)refreshMap();
@@ -3755,12 +3764,13 @@
   function requestTest(kind,id,dc=12,options={}){
    if(closed)return null;if(!rollUI){if(doc?.defaultView){notice(globalThis.FH_DND_TEXT?.rollUnavailable||'',1800);return null;}return rollTest(kind,id,dc,options);}
    try{
-    const revision=state.revision,modifier=sheet.bonus(state.player,kind,id,options);
+    // La gente del mapa sigue viviendo mientras se tira: sus pasos no invalidan la tirada.
+    const revision=state.revision-ambient,modifier=sheet.bonus(state.player,kind,id,options);
     const testOptions=sheet.testFlags(state.player,kind,id,options);
     const label=testLabel(kind,id,options);
     globalThis.FHPlayerMenu?.close?.(false);
     return rollUI.request({label,modifier,dc,knownDifficulty:options.knownDifficulty!==false,outcomeOnly:options.focus===true,onCancel:options.onCancel,...testOptions},physicalDice=>{
-     if(closed||state.revision!==revision||sheet.bonus(state.player,kind,id,options)!==modifier){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);options.onCancel?.();return null;}
+     if(closed||state.revision-ambient!==revision||sheet.bonus(state.player,kind,id,options)!==modifier){notice(globalThis.FH_DND_ROLL_TEXT.invalid,1800);options.onCancel?.();return null;}
      const result=rollTest(kind,id,dc,{...testOptions,ability:options.ability,focus:options.focus===true,...(physicalDice?{dice:physicalDice}:{})});options.onResult?.(result);return result;
     });
    }catch{notice(globalThis.FH_DND_TEXT?.invalidTest||'',1500);return null;}
@@ -4331,12 +4341,12 @@
    if(participants&&teleportWorld&&globalThis.FHDndTable)try{
     table=globalThis.FHDndTable.create({document:doc,state,combat,bestiary,sheet,capacities,participants,arms,motion,time,practiceMap,participantMap,random,notice,save,heroId:playerId,
      player,mapIds,mapActor,perceives,occupied,pick:(x,y)=>teleportWorld.pick?.(x,y)||null,project:p=>teleportWorld.project?.(p)||null,yaw:()=>Number(readYaw?.())||0,canTarget,canPlayerWeapon,playerAttack,commitCreature,commitRest,startMapEncounter,finishClockRound,creatureTurn,rollTest,requestTest,readMinute,
-     directorLog:()=>directorLog,mistyStep:startFeyStep,fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
+     directorLog:()=>directorLog,story:stage,fighting:()=>!!state.creatureTurns,mistyStep:startFeyStep,fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
      selectTarget:id=>{selectedTargetId=id;if(hud&&[...hud.select.options].some(o=>o.value===id))hud.select.value=id;},castSpell:request=>stopEncounter.cast?.(request)===true});
    }catch(error){console.warn('[Mesa D&D]',error);}
   }
   return Object.freeze({
-   tableTick:now=>{table?.tick(now);},steer:(at,manual)=>closed?null:table?.steer(at,manual)||null,table:()=>table,
+   tableTick:now=>{table?.tick(now);},steer:(at,manual)=>closed?null:table?.steer(at,manual)||null,table:()=>table,story:()=>stage,
    tick(){if(!closed){if(expanded?.expire(state,{now:readMinute()})){state.revision++;try{save();}catch{}}expanded?.spatial(state,expandedEnvironment());expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();expireWoodMagic();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();
    resolveRidingState();
    updateHud();}},

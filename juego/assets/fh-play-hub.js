@@ -7,6 +7,7 @@
  const LAST='lumen_play_last_v1',PREFS='lumen_play_prefs_v1';
  const MAPS=[
   {id:'dungeon',icon:'🏰',name:'Mazmorra',copy:'Salas, puertas y enemigos a tu nivel, con jefe al final.'},
+  {id:'witness',icon:'👁️',name:'El testigo',copy:'Historia viva: alguien vio muertos en el bosque y nadie le cree. Tú decides a quién ayudar.'},
   {id:'ambush',icon:'🌲',name:'Emboscada',copy:'Combate rápido en un camino del bosque.'},
   {id:'tavern',icon:'🍺',name:'Taberna',copy:'Gente con quien hablar y una misión para empezar.'},
   {id:'village',icon:'🏘️',name:'Aldea',copy:'Casas, tiendas, guardias y vecinos con su rutina.'},
@@ -19,7 +20,7 @@
  function buildMap(recipe,deps=root){
   const A=deps.FHAdventureMaps,V=deps.FHVillageGen,o=recipe||{};
   if(o.kind==='village')return V.generate({seed:o.seed,houses:o.houses||5,water:o.water});
-  if(o.kind==='dungeon'||o.kind==='ambush'||o.kind==='tavern')return A[o.kind]({seed:o.seed,theme:o.theme,rooms:o.rooms,level:o.level,players:o.players});
+  if(o.kind==='dungeon'||o.kind==='ambush'||o.kind==='tavern'||o.kind==='witness')return A[o.kind]({seed:o.seed,theme:o.theme,rooms:o.rooms,level:o.level,players:o.players});
   throw Error('PLAY_MAP_UNKNOWN');
  }
  const api={MAPS,buildMap};
