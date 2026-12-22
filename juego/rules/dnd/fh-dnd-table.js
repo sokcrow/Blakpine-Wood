@@ -359,7 +359,7 @@
         if (inside) { tag.node.hidden = false; tag.node.style.transform = 'translate(' + Math.round(head.x) + 'px,' + Math.round(head.y) + 'px) translate(-50%,-100%)'; continue; }
         tag.node.hidden = !foe; if (!foe) continue;
         const dx = at.x - p.x, dz = at.z - p.z, right = dx * Math.cos(yaw) - dz * Math.sin(yaw), up = -dx * Math.sin(yaw) - dz * Math.cos(yaw), n = Math.hypot(right, up) || 1;
-        const x = Math.max(70, Math.min(W - 70, W / 2 + right / n * (W / 2 - 70))), y = Math.max(W <= 640 && H > W ? target.hidden ? 170 : 290 : 110, Math.min(H - 150, H / 2 - up / n * (H / 2 - 110)));
+        const x = Math.max(80, Math.min(W - 80, W / 2 + right / n * (W / 2 - 80))), y = Math.max(W <= 640 && H > W ? target.hidden ? 170 : 290 : 110, Math.min(H - (W <= 640 && H > W ? 350 : 150), H / 2 - up / n * (H / 2 - 110)));
         tag.arrow.style.transform = 'rotate(' + Math.atan2(-up, right) + 'rad)'; tag.far.textContent = feet(v.distance); tag.node.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-50%)';
       }
       const spot = goal && turns() && mine() ? E.project?.(goal) : null; go.hidden = !spot; if (!goal || !turns() || !mine()) goal = null;
