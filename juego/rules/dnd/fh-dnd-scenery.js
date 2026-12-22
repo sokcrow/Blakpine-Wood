@@ -1,10 +1,28 @@
-/* Blakpine Wood — lo que se dibuja además de las fichas: muros mágicos, su vista previa y la ficha del personaje
+/* Blakpine Wood — lo que se dibuja además de las fichas: muros mágicos, zonas de conjuro, su vista previa y la ficha del personaje
  * transformado. Se llama una vez por cuadro; solo rehace la geometría cuando algo cambia. */
 (function (root, factory) { const api = factory(root); if (typeof module === 'object' && module.exports) module.exports = api; root.FHDndScenery = api; })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
   const FT = .3048, TALL = 2.6;
   const LOOK = {'wall-of-fire': {c: ['#ffe08a', '#ff8a2b', '#b7200c'], a: .82, glow: true, move: .55}, 'wind-wall': {c: ['#ffffff', '#cfe9f2', '#9cc3d6'], a: .34, move: 1.3}, 'wall-of-stone': {c: ['#8d8778', '#6d675b', '#514c43'], a: 1, brick: true}, 'wall-of-force': {c: ['#bfe3ff', '#8dc4ff', '#7aa8ff'], a: .26, glow: true, grid: true},
     'wall-of-ice': {c: ['#eefcff', '#a9def2', '#6db3d8'], a: .72, crack: true}, 'wall-of-thorns': {c: ['#4c6a2c', '#33491d', '#20300f'], a: .96, thorn: true}, 'blade-barrier': {c: ['#ffffff', '#c9d2e4', '#8b97b5'], a: .7, blade: true, move: 1.6}};
+  // Zonas: el suelo (color, dibujo) y lo que se levanta sobre él.
+  const ZONE = {'moonbeam': {c: '#cfe4ff', a: .34, up: 'beam', tall: 6}, 'xge-amanecer': {c: '#ffe39a', a: .24, up: 'beam', tall: 6}, 'spirit-guardians': {c: '#ffe9ad', a: .16, up: 'spirits'}, 'guardian-of-faith': {c: '#ffe9ad', a: .14, up: 'statue'}, 'flaming-sphere': {c: '#ff8a2b', a: .4, up: 'ball'}, 'create-bonfire': {c: '#ff8a2b', a: .5, up: 'flames'},
+    'cloud-of-daggers': {c: '#c9d2e4', a: .35, up: 'blades'}, 'insect-plague': {c: '#4a4326', a: .4, art: 'bugs', up: 'bugs'}, 'incendiary-cloud': {c: '#c8481a', a: .35, up: 'cloud', puff: '#d8622a'}, 'cloudkill': {c: '#8fa33a', a: .35, up: 'cloud', puff: '#9db04a'}, 'stinking-cloud': {c: '#a8a052', a: .3, up: 'cloud', puff: '#b9b46a'}, 'fog-cloud': {c: '#cdd5da', a: .3, up: 'cloud', puff: '#dfe5e8'}, 'darkness': {c: '#050308', a: .8, up: 'cloud', puff: '#08050d'}, 'sleet-storm': {c: '#dcecf5', a: .5, art: 'ice', up: 'cloud', puff: '#d3e3ec'},
+    'black-tentacles': {c: '#241a30', a: .55, art: 'roots', up: 'tentacles'}, 'web': {c: '#f1f1ea', a: .75, art: 'web', up: 'web'}, 'entangle': {c: '#4c6a2c', a: .7, art: 'roots'}, 'grease': {c: '#7a6a2f', a: .7, art: 'grease'}, 'spike-growth': {c: '#5d6b35', a: .55, art: 'spikes', up: 'spikes'}, 'xge-tierra-en-erupcion': {c: '#5a4630', a: .7, art: 'cracks', up: 'rocks'}, 'silence': {c: '#8f9bd8', a: .16}, 'call-lightning': {c: '#8aa0c8', a: .08}, 'spiritual-weapon': {c: '#a8c8ff', a: .3, up: 'sword'}};
+  // Suelo de una zona, visto desde arriba, recortado en círculo si lo es.
+  function ground(doc, look, round) {
+    const c = doc.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647, dark = 'rgba(20,14,8,.75)', pale = 'rgba(255,255,255,.85)';
+    if (round) { g.beginPath(); g.arc(128, 128, 126, 0, 6.3); g.clip(); } g.globalAlpha = look.art ? .55 : 1; g.fillStyle = look.c; g.fillRect(0, 0, 256, 256); g.globalAlpha = 1; g.lineCap = 'round';
+    if (look.art === 'web') { g.strokeStyle = pale; g.lineWidth = 2; for (const [x, z] of [[70, 80], [180, 170], [190, 60], [60, 200]]) { for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(x, z); g.lineTo(x + Math.cos(i * .524) * 120, z + Math.sin(i * .524) * 120); g.stroke(); } for (let k = 1; k < 6; k++) { g.beginPath(); for (let i = 0; i <= 12; i++) g.lineTo(x + Math.cos(i * .524) * k * 18, z + Math.sin(i * .524) * k * 18); g.stroke(); } } }
+    else if (look.art === 'roots') for (let i = 0; i < 46; i++) { g.strokeStyle = r() > .5 ? dark : look.c; g.lineWidth = 3 + r() * 6; const x = r() * 256, y = r() * 256; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + r() * 90 - 45, y + r() * 60 - 30, x + r() * 90 - 45, y + r() * 90 - 45, x + r() * 140 - 70, y + r() * 140 - 70); g.stroke(); }
+    else if (look.art === 'spikes') { g.fillStyle = dark; for (let i = 0; i < 130; i++) { const x = r() * 256, y = r() * 256; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 4, y + 4); g.lineTo(x - 4, y + 4); g.fill(); } }
+    else if (look.art === 'bugs') { g.fillStyle = '#151208'; for (let i = 0; i < 300; i++) g.fillRect(r() * 256, r() * 256, 3, 2); }
+    else if (look.art === 'grease') { for (let i = 0; i < 24; i++) { g.fillStyle = r() > .5 ? 'rgba(255,240,170,.35)' : 'rgba(40,30,5,.4)'; g.beginPath(); g.ellipse(r() * 256, r() * 256, 12 + r() * 30, 6 + r() * 14, r() * 3, 0, 6.3); g.fill(); } }
+    else if (look.art) { g.strokeStyle = look.art === 'ice' ? pale : dark; for (let i = 0; i < 26; i++) { g.lineWidth = 2 + r() * 4; let x = r() * 256, y = r() * 256; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += r() * 60 - 30; y += r() * 60 - 30; g.lineTo(x, y); } g.stroke(); } }
+    g.globalAlpha = .9; g.strokeStyle = look.c; g.lineWidth = 6; if (round) { g.beginPath(); g.arc(128, 128, 122, 0, 6.3); g.stroke(); } else g.strokeRect(3, 3, 250, 250); return c;
+  }
+  // Mancha suave para nubes y luces.
+  function soft(doc) { const c = doc.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), f = g.createRadialGradient(32, 32, 2, 32, 32, 31); f.addColorStop(0, 'rgba(255,255,255,1)'); f.addColorStop(.55, 'rgba(255,255,255,.7)'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64); return c; }
   // Dibujo del muro: un trozo de 256×256 que se repite a lo largo.
   function paint(doc, look) {
     const c = doc.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); let s = 11; const r = () => (s = s * 16807 % 2147483647) / 2147483647, [hi, mid, low] = look.c;
@@ -15,7 +33,7 @@
     else { const f = g.createLinearGradient(0, 0, 0, 256); f.addColorStop(0, hi); f.addColorStop(1, mid); g.globalAlpha = .55; g.fillStyle = f; g.fillRect(0, 0, 256, 256); g.globalAlpha = .8; g.strokeStyle = hi; if (look.grid) { g.lineWidth = 3; for (let i = 0; i <= 4; i++) { g.strokeRect(i * 64, 0, 64, 256); g.strokeRect(0, i * 64, 256, 64); } } else for (let i = 0; i < 26; i++) { g.lineWidth = look.crack ? 2 : 4 + r() * 6; const x = r() * 256, y = r() * 256; g.beginPath(); g.moveTo(x, y); if (look.crack) { g.lineTo(x + r() * 70 - 35, y + r() * 70 - 35); g.lineTo(x + r() * 90 - 45, y + r() * 90 - 45); } else g.bezierCurveTo(x + 40, y - 14, x + 80, y + 14, x + 130, y); g.stroke(); } }
     return c;
   }
-  const keyOf = w => [w.id || 'nuevo', w.spell, w.floor, w.side, w.bad ? 1 : 0, w.a ? [w.a.x, w.a.z, w.b.x, w.b.z].map(n => n.toFixed(2)).join() : [w.c.x, w.c.z, w.r].map(n => n.toFixed(2)).join(), JSON.stringify(w.broken || {})].join('|');
+  const keyOf = w => w.c && root.FHDndWalls?.SPELLS[w.spell]?.zone ? ['zona', w.id || 'nueva', w.spell, w.floor, w.bolt ? 1 : 0, w.bad ? 1 : 0, (w.h || w.r).toFixed(2)].join('|') : [w.id || 'nuevo', w.spell, w.floor, w.side, w.bad ? 1 : 0, w.a ? [w.a.x, w.a.z, w.b.x, w.b.z].map(n => n.toFixed(2)).join() : [w.c.x, w.c.z, w.r].map(n => n.toFixed(2)).join(), JSON.stringify(w.broken || {})].join('|');
   function create() {
     const made = new Map(), textures = new Map(); let form = null;
     function drop(m) { m.group.parent?.remove(m.group); m.group.traverse(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); }
@@ -36,10 +54,36 @@
       if (info.side && w.c) { const wide = info.side * FT, heat = new THREE.Mesh(new THREE.RingGeometry(w.side > 0 ? Math.max(0, w.r - wide) : w.r, w.side > 0 ? w.r : w.r + wide, 40), new THREE.MeshBasicMaterial({color: 0xff7a2a, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide})); heat.rotation.x = -Math.PI / 2; heat.position.set(w.c.x, .04, w.c.z); heat.renderOrder = 3; group.add(heat); }
       return group;
     }
+    const cached = (THREE, key, draw) => { let t = textures.get(key); if (!t) { t = new THREE.CanvasTexture(draw()); textures.set(key, t); } return t; };
+    // Una zona se arma en el origen y luego se lleva a su sitio: así puede moverse sin rehacerla.
+    function buildZone(THREE, doc, w) {
+      const group = new THREE.Group(), look = w.bolt ? {c: '#dfe9ff', a: .5, up: 'beam', tall: 7} : ZONE[w.spell] || {c: '#ffffff', a: .25}, half = w.h || w.r, tone = w.bad ? 0xff6a5e : 0xffffff, dim = w.preview ? .6 : 1, key = w.spell + (w.bolt ? ':rayo' : ''); let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, half * 2), new THREE.MeshBasicMaterial({map: cached(THREE, 'suelo:' + key, () => ground(doc, look, !w.h)), color: tone, transparent: true, opacity: Math.min(1, look.a * (w.preview ? 1.25 : 1)), depthWrite: false})); floor.rotation.x = -Math.PI / 2; floor.position.y = .045; floor.renderOrder = 4; group.add(floor);
+      const put = (mesh, x, y, z, order = 7) => { mesh.position.set(x, y, z); mesh.renderOrder = order; group.add(mesh); return mesh; }, spot = k => { const a = r() * 6.283, d = Math.sqrt(r()) * half * k; return w.h ? [(r() * 2 - 1) * half * k, (r() * 2 - 1) * half * k] : [Math.cos(a) * d, Math.sin(a) * d]; };
+      const puff = (color, opacity) => new THREE.SpriteMaterial({map: cached(THREE, 'mancha', () => soft(doc)), color: w.bad ? tone : new THREE.Color(color), transparent: true, opacity: opacity * dim, depthWrite: false}), flat = (color, opacity = 1) => new THREE.MeshBasicMaterial({color: w.bad ? tone : new THREE.Color(color), transparent: opacity * dim < 1, opacity: opacity * dim, side: THREE.DoubleSide, depthWrite: opacity * dim >= 1});
+      if (look.up === 'beam') { put(new THREE.Mesh(new THREE.CylinderGeometry(half, half, look.tall, 32, 1, true), flat(look.c, .2)), 0, look.tall / 2, 0); if (half < 4) put(new THREE.Mesh(new THREE.CylinderGeometry(half * .55, half * .55, look.tall, 24, 1, true), flat(look.c, .22)), 0, look.tall / 2, 0); }
+      else if (look.up === 'cloud') { const n = Math.min(34, 8 + Math.round(half * 2.4)), mat = puff(look.puff, w.spell === 'darkness' ? .85 : .42); for (let i = 0; i < n; i++) { const [x, z] = spot(.86), m = put(new THREE.Sprite(mat), x, .7 + r() * 1.5, z, 8), k = 2.2 + r() * 2; m.scale.set(k, k * .8, 1); m.userData.drift = {x, z, k: r() * 6.3}; } }
+      else if (look.up === 'spirits') { const mat = puff('#fff2c4', .85); for (let i = 0; i < 9; i++) { const m = put(new THREE.Sprite(mat), 0, 1, 0, 8); m.scale.set(.55, .8, 1); m.userData.orbit = {r: half * (.55 + .4 * (i % 3) / 2), a: i * .7, y: .7 + (i % 3) * .5}; } }
+      else if (look.up === 'ball') { const m = put(new THREE.Mesh(new THREE.SphereGeometry(half * .95, 18, 14), flat('#ff7a1f', .92)), 0, half, 0); m.userData.pulse = 1; const halo = put(new THREE.Sprite(puff('#ffc45a', .7)), 0, half, 0, 8); halo.scale.set(half * 3.4, half * 3.4, 1); halo.userData.pulse = 2; }
+      else if (look.up === 'flames') for (let i = 0; i < 9; i++) { const [x, z] = spot(.7), h = .6 + r() * .8, m = put(new THREE.Mesh(new THREE.ConeGeometry(.16 + r() * .12, h, 7), flat(i % 2 ? '#ff8a2b' : '#ffd36a', .85)), x, h / 2, z); m.userData.pulse = i; }
+      else if (look.up === 'blades') for (let i = 0; i < 22; i++) { const m = put(new THREE.Mesh(new THREE.ConeGeometry(.045, .5, 4), flat(i % 3 ? '#dfe6f2' : '#97a3bd')), 0, 0, 0); m.rotation.set(r() * 6, r() * 6, r() * 6); m.userData.orbit = {r: half * (.25 + r() * .75), a: r() * 6.3, y: .3 + r() * 1.6, fast: 3}; }
+      else if (look.up === 'bugs') { const mat = puff('#1c180b', .8); for (let i = 0; i < 40; i++) { const [x, z] = spot(.95), m = put(new THREE.Sprite(mat), x, .3 + r() * 1.8, z, 8); m.scale.set(.16, .12, 1); m.userData.drift = {x, z, k: r() * 6.3, fast: 5}; } }
+      else if (look.up === 'tentacles') for (let i = 0; i < 16; i++) { const [x, z] = spot(.9), h = 1.1 + r() * 1.3, m = put(new THREE.Mesh(new THREE.ConeGeometry(.14 + r() * .08, h, 7), flat(i % 2 ? '#1c1326' : '#38264c')), x, h / 2, z); m.userData.lean = r() * 6.3; }
+      else if (look.up === 'spikes') { const mat = flat('#3e4a22'); for (let i = 0; i < 60; i++) { const [x, z] = spot(.96), h = .2 + r() * .3; put(new THREE.Mesh(new THREE.ConeGeometry(.05, h, 4), mat), x, h / 2, z); } }
+      else if (look.up === 'rocks') { const mat = flat('#6b563c'); for (let i = 0; i < 20; i++) { const [x, z] = spot(.92), k = .15 + r() * .3, m = put(new THREE.Mesh(new THREE.DodecahedronGeometry(k), mat), x, k * .4, z); m.rotation.set(r() * 3, r() * 3, 0); } }
+      else if (look.up === 'web') { const tex = cached(THREE, 'suelo:' + key, () => ground(doc, look, false)); for (let i = 0; i < 4; i++) { const m = put(new THREE.Mesh(new THREE.PlaneGeometry(half * 1.7, 1.5), new THREE.MeshBasicMaterial({map: tex, transparent: true, opacity: .4 * dim, side: THREE.DoubleSide, depthWrite: false})), 0, .75, (i - 1.5) * half * .45); m.rotation.y = i * .8; } }
+      else if (look.up === 'sword') { const mat = flat('#cfe2ff', .8), blade = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(.1, 1.1, .03), mat), g = new THREE.Mesh(new THREE.BoxGeometry(.42, .07, .07), mat), h = new THREE.Mesh(new THREE.BoxGeometry(.06, .3, .06), mat); b.position.y = .1; g.position.y = .68; h.position.y = .85; blade.add(b, g, h); blade.position.y = 1.1; blade.userData.spin = 1; group.add(blade); }
+      else if (look.up === 'statue') { const mat = flat('#ffe9ad', .5); put(new THREE.Mesh(new THREE.ConeGeometry(.5, 1.9, 10), mat), 0, .95, 0); put(new THREE.Mesh(new THREE.SphereGeometry(.26, 12, 10), mat), 0, 2.05, 0); }
+      return group;
+    }
+    // Movimiento suave de lo que flota, gira, late o se retuerce.
+    function stir(group, now) {
+      const t = now * .001; for (const o of group.children) { const d = o.userData; if (d.drift) { const f = d.drift.fast || .5; o.position.x = d.drift.x + Math.sin(t * f + d.drift.k) * .3; o.position.z = d.drift.z + Math.cos(t * f * .8 + d.drift.k) * .3; } else if (d.orbit) { const a = d.orbit.a + t * (d.orbit.fast || .8); o.position.set(Math.cos(a) * d.orbit.r, d.orbit.y + Math.sin(t * 2 + d.orbit.a) * .12, Math.sin(a) * d.orbit.r); } else if (d.pulse && !o.isSprite) o.scale.setScalar(1 + .08 * Math.sin(t * 9 + d.pulse)); else if (d.lean !== undefined) { o.rotation.z = Math.sin(t * 1.6 + d.lean) * .35; o.rotation.x = Math.cos(t * 1.3 + d.lean) * .3; } else if (d.spin) { o.rotation.y = t * 1.4; o.position.y = 1.1 + Math.sin(t * 2) * .1; } }
+    }
     function tick({THREE, doc = root.document, story, floor, hero, shadow, user, now, scene}) {
       const list = (scene?.walls || []).filter(w => w.floor === floor && root.FHDndWalls?.supports(w.spell)), keys = new Set(list.map(keyOf));
       for (const [k, m] of made) if (!keys.has(k) || m.group.parent !== story) { drop(m); made.delete(k); }
-      if (story) for (const w of list) { const k = keyOf(w); if (!made.has(k)) { const group = build(THREE, doc, w); story.add(group); made.set(k, {group, born: now, preview: !!w.preview}); } }
+      if (story) for (const w of list) { const k = keyOf(w); if (!made.has(k)) { const zone = !!root.FHDndWalls.SPELLS[w.spell].zone, group = zone ? buildZone(THREE, doc, w) : build(THREE, doc, w); story.add(group); made.set(k, {group, born: now, zone, preview: !!w.preview}); } const m = made.get(k); if (m.zone) { m.group.position.x = w.c.x; m.group.position.z = w.c.z; stir(m.group, now); } }
       for (const m of made.values()) if (!m.preview) m.group.scale.y = Math.min(1, .05 + (now - m.born) / 420);
       for (const m of made.values()) for (const o of m.group.children) if (o.userData.sway !== undefined) { const k = 1 + .07 * Math.sin(now * .006 * o.userData.move + o.userData.sway); o.scale.y = k; o.position.y = TALL * k / 2; }
       // Transformado: en vez de su dibujo se ve la ficha de la criatura.
@@ -51,5 +95,5 @@
     }
     return Object.freeze({tick, clear() { for (const m of made.values()) drop(m); made.clear(); if (form) { root.FHDndTokens?.dispose(form.group); form = null; } }});
   }
-  return Object.freeze({create, keyOf, LOOK});
+  return Object.freeze({create, keyOf, LOOK, ZONE});
 });

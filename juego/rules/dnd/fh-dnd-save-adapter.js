@@ -48,7 +48,7 @@
    if(old[key]!==undefined&&p[key]===undefined)p[key]=copy(old[key]);
   const held=old.held;
   if(plain(held)){
-   if(next.actors[held.by]?.hp>0)p.held=copy(held);
+   if(held.zone?next.walls?.some(w=>w.id===held.zone):next.actors[held.by]?.hp>0)p.held=copy(held);
    else p.conditions=p.conditions.filter(c=>!(held.conditions||[]).includes(c));
   }
   const form=old.warlockEffects?.polymorph,own=form?.original;

@@ -602,7 +602,7 @@ Prioridad del Director: «Que dé XP según su CR y qué jugadores participaron 
 - **Sin spam**: lo recién usado vale menos, los alientos se recargan con 5–6, los usos por día y los espacios se gastan, y una mente de INT 8 o más no malgasta un espacio alto en quien ya cae ni baña de fuego a los suyos.
 - Los estados con salvación repetida usan `lingering`; los de un conjuro terminan si su lanzador pierde la concentración.
 - `fh-dnd-director.js`: el Director (la Vigía) **sopla observaciones**, nunca órdenes. INT 3 o menos: ninguna; 4–11: una; 12–15: dos; 16–19: tres; 20+: cuatro. Con poca INT a veces se entienden mal. Si la mesa sufre, calla un poco a los hostiles. Sólo el DM ve la lista («Lo que el Director les sopla»).
-- Fuera de lo automático: la posesión, que lleva el DM (acciones legendarias en el punto 37; muros, engullir y transformaciones en el 38).
+- Fuera de lo automático: la posesión, que lleva el DM (acciones legendarias en el punto 37; muros, engullir y transformaciones en el 38; zonas en el 39).
 - Quien no puede actuar pierde su turno solo. Un héroe estable y sin aliados queda «por muerto»: los enemigos se olvidan de él media hora después de despertar.
 
 ## 32. Historia viva: «El testigo»
@@ -696,3 +696,19 @@ Prioridad del Director: varios NPC que piensen por su cuenta, con rumores, testi
 **Dibujo** (`fh-dnd-scenery.js`): muros, vista previa y ficha del personaje transformado. `scene()` del motor dice qué hay que dibujar.
 
 Los personajes rápidos de nivel 7 o más llevan ahora conjuros altos útiles (muros, Polimorfar, Cono de frío, Desintegrar…); antes salían los primeros de la lista.
+
+## 39. Conjuros que se quedan en el mapa
+
+Las zonas usan la misma lista y el mismo módulo que los muros (`state.walls`, `fh-dnd-walls.js`), con `zone: true`. Son 23 conjuros:
+
+- **Hieren a quien entra o empieza ahí**: Rayo de luna, Guardianes espirituales, Nube de dagas, Plaga de insectos, Nube aniquiladora, Nube incendiaria, Tentáculos negros, Esfera de llamas, Crear hoguera, Amanecer y Guardián de la fe (se agota al hacer 60 de daño).
+- **Enredan, tiran o frenan**: Telaraña, Enmarañar, Grasa, Tormenta de aguanieve, Tierra en erupción y Crecimiento espinoso (hiere por cada 5 pies). El terreno difícil cuesta el doble de pies.
+- **Tapan o callan**: Nube de oscurecimiento, Nube apestosa, Oscuridad y Silencio. Una zona opaca corta la vista si hay más de 6 pies de ella entre los dos.
+- **Golpean cada turno**: Llamar al relámpago y Arma espiritual.
+
+Cómo funcionan:
+- `raise` extiende la zona ya pagada (`lay`), `affect` hace el daño y el efecto con una sola salvación, `tread` atiende a quien se mueve, `turn` al empezar o acabar el turno, y `sweep` la quita con la concentración o el tiempo. Una vez por turno para cada criatura.
+- Quien queda enredado lleva `held.zone` y se suelta con «Zafarte» o cuando la zona desaparece. Una partida guardada conserva la zona y a quien está enredado.
+- **Jugador**: al lanzarlo elige el sitio con vista previa; el botón dice a cuántos alcanza y si te toca a ti. Si el conjuro lo permite, la barra añade «Mover», «Otro rayo» o «Arma espiritual», y gasta la acción o la acción adicional que toca.
+- **IA**: `zonePlays` busca el sitio que alcanza a más enemigos sin tocar a los suyos; `aiSpirit` usa el arma espiritual con la acción adicional; `aiLeaveHeat` sale de lo que hiere, contando el terreno difícil; `aiStruggle` se suelta si no tiene a nadie a mano. Dentro del silencio no lanza conjuros con palabras.
+- Sigue con el DM: que el fuego queme la telaraña, la Oscuridad ante quien ve en ella, Tormenta de venganza, Invertir la gravedad y Ráfaga de viento.
