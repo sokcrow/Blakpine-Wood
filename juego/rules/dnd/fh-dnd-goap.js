@@ -110,6 +110,12 @@
   function decide(snapshot) {
     if (!snapshot?.self || !(snapshot.self.hp > 0)) return {goal: 'none', targetId: null, steps: [{do: 'hold'}], reason: 'Sin PG.'};
     const target = chooseTarget(snapshot), flee = wantsToFlee(snapshot);
+    // Si a mano pega bastante más fuerte y alcanza a llegar, carga en vez de tirar desde lejos.
+    if (target && !flee && snapshot.self.actionAvailable === true) {
+      const s = bestStrike(snapshot.self.strikes, target.distanceFt), gap = s.melee ? target.distanceFt - s.melee.reach : Infinity;
+      if (s.now?.ranged && s.melee && (s.melee.average || 0) > (s.now.average || 0) + 1.5 && gap > 0 && gap <= (snapshot.self.speedLeftFt || 0))
+        return {goal: 'attack', targetId: target.id, steps: [{do: 'approach', targetId: target.id, stopAtFt: s.melee.reach}, {do: 'strike', targetId: target.id, strike: true, preferRanged: false}], reason: explain('attack', target, [{do: 'approach'}, {do: 'strike'}])};
+    }
     const state = worldState(snapshot, target), actions = actionsFor(snapshot, target);
     const goals = flee ? [['survive', {safe: true}], ['attack', {targetHurt: true}]] : [['attack', {targetHurt: true}], ['position', {closer: true}], ['survive', {safe: true}]];
     for (const [goal, desired] of goals) {

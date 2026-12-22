@@ -1227,7 +1227,7 @@
   if(!grant.ignoreComponents&&(requiresVoice||requiresGesture||material||!grant.ignoreMaterial&&(spell.materialGp>0||spell.consumed))&&
    (!confirmation||requiresVoice&&confirmation.verbal!==true||
    requiresGesture&&(confirmation.somatic!==true||
-    fullHands&&!has(actor,'war-caster')&&!(material&&(confirmation.materialHand===true||weaponFocus)))||
+    fullHands&&confirmation.stowed!==true&&!has(actor,'war-caster')&&!(material&&(confirmation.materialHand===true||weaponFocus)))||
    material&&!focus&&!weaponFocus&&confirmation.material!==true||
    !grant.ignoreMaterial&&spell.materialGp>0&&confirmation.costlyMaterial!==true||!grant.ignoreMaterial&&spell.consumed&&confirmation.consumedMaterial!==true))fail('DND_SPELL_COMPONENTS');
   if(initiate(grant)&&(request.ritual||!completing&&!initiateMethods(actor,grant).some(m=>m.level===level&&m.id===(level===0?'cantrip':grant.uses===null?'at-will':request.innate?'free':'class:slot:'+level))))fail('DND_SPELL_SLOT');

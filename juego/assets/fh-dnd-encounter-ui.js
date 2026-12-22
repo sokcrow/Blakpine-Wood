@@ -3,7 +3,7 @@
  function mount({host,document:doc=host.ownerDocument,read,write,notice=()=>{},dm=false,chooseElven=null,choosePiercer=null,canWhip=null,spellAttackContext=null,chooseFlamesDie=null,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition=()=>null,readExpandedEnvironment=()=>null,readMinute=()=>null}){
   const TR=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT,UI=root.FHDndCreatureTraitUI;const T=root.FH_DND_BESTIARY_TEXT,D=root.FHDndContent2014,B=root.FHDndBestiary,M=root.FHDndSpellActions,CT=root.FH_DND_CONTENT_TEXT;
   if(!T||!D||!B||!M||!root.FHDndBestiaryUI)return ()=>{};let closed=false;
-  const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},button=(label,run)=>{const n=el('button',label);n.type='button';n.onclick=()=>{try{run();}catch(e){notice(e.message==='DND_METAMAGIC_TIMING'?'Una magia de acción adicional sólo permite otro truco de una acción en ese turno.':e.message==='DND_METAMAGIC_POINTS'?'No quedan puntos de hechicería suficientes.':e.message==='DND_SPELL_EFFECT_MANUAL'?T.manualSpell:e.message==='DND_BONUS_ACTION_UNAVAILABLE'?'No tenés una acción adicional disponible en este turno.':T.error);} };return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
+  const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},button=(label,run)=>{const n=el('button',label);n.type='button';n.onclick=()=>{try{run();}catch(e){notice(e.message==='DND_SPELL_TARGET'?'Ese conjuro no funciona con ese blanco: revisa el tipo de criatura, el alcance y sus inmunidades.':e.message==='DND_SPELL_COMPONENTS'?'Te falta una mano libre, la voz o un material para ese conjuro.':e.message==='DND_SPELL_SLOT'?'No te quedan espacios para ese conjuro.':e.message==='DND_METAMAGIC_TIMING'?'Una magia de acción adicional sólo permite otro truco de una acción en ese turno.':e.message==='DND_METAMAGIC_POINTS'?'No quedan puntos de hechicería suficientes.':e.message==='DND_SPELL_EFFECT_MANUAL'?T.manualSpell:e.message==='DND_BONUS_ACTION_UNAVAILABLE'?'No tenés una acción adicional disponible en este turno.':T.error);} };return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
   const damageUI=root.FHDndDamageUI;
   const featNames=root.FH_DND_FEAT_TEXT?.names||{};
   const featTitle=grant=>featNames[grant.origin.slice(5)]||({'feat:magic-initiate':'Iniciado en la magia','feat:artificer-initiate':'Iniciado artífice','feat:fey-touched':'Toque feérico','feat:shadow-touched':'Toque sombrío','feat:wood-elf-magic':'Magia de los elfos de los bosques','feat:ritual-caster':'Lanzador ritual'})[grant.origin];
@@ -48,7 +48,7 @@
   const box=el('section');box.className='dnd-encounter';host.append(box);
   function commit(state){if(closed)return;write(state);render();}
   function select(entries){const n=el('select');for(const [id,name]of entries){const o=el('option',name);o.value=id;n.append(o);}return n;}
-  let driver=null;
+  let driver=null,stowed=false;
   function render(){
    driver=null;box.replaceChildren();const state=read();if(!state)return;
    if(state.lastEncounterAction)damageResult(state.lastEncounterAction);
@@ -229,7 +229,7 @@
      ...(spellId==='lesser-restoration'&&restoration.value?{restore:restoration.value}:{}),
      metamagic,metamagicExtras:metaExtra.hidden||metaExtraLine.hidden||!metaExtra.value?[]:[metaExtra.value],...(metamagic==='transmuted'?{metamagicFrom:metaFrom.value,metamagicType:metaTo.value}:{}),
      ...(metamagic==='twinned'?{mapAttacks,twinnedCreatures:true}:metamagic==='careful'?{metamagicTargets}:metamagic==='heightened'?{heightenedTarget:spellTarget}:{}),slotLevel:choice?.level??Number(slot.value),targets:ids,...(veil?{now:readMinute(),touchConfirmed:ids}:trace?{now:readMinute(),nearConfirmed:ids}:{}),innate:isInitiate?choice.id==='free':innate.checked,
-     markHitDie:origin==='feat:aberrant-dragonmark'&&spell.level===1&&doc.defaultView?.confirm?.(root.FH_DND_EXPANDED_FEAT_TEXT.labels.mark)===true,ritual:isRitual,components:{verbal:components.checked,somatic:components.checked,material:components.checked&&!focus,
+     markHitDie:origin==='feat:aberrant-dragonmark'&&spell.level===1&&doc.defaultView?.confirm?.(root.FH_DND_EXPANDED_FEAT_TEXT.labels.mark)===true,ritual:isRitual,components:{verbal:components.checked,somatic:components.checked,...(stowed?{stowed:true}:{}),material:components.checked&&!focus,
       materialHand:materialHand.checked,pactFocus:!pactLine.hidden&&pactBox.checked,costlyMaterial:costly.checked,consumedMaterial:costly.checked,...(focus?{artisanTool:focus,focusConfirmed:true}:{})},
      targetConfirmed:confirm.checked,...(!auraField.hidden&&aura.checked?{ignite:true,now:readMinute()}:{}),...(mapAttack?{mapAttack}:{}),
      ...(spellId==='thorn-whip'?{whipAttack:true}:{}),...(!orbField.hidden?{damageType:orbType.value}:{}),...(dm?{traitDecisions:{[spellTarget]:{acceptSpell:acceptSpell.checked}},environment:{sunlight:sunlight.checked}}:{}),
@@ -285,7 +285,7 @@
     components.checked=materialHand.checked=confirm.checked=true;
     const spell=D.spells[request.id];
     if((spell.materialGp>0||spell.consumed)&&!selectGrant()?.ignoreMaterial){if(doc.defaultView?.confirm?.('Este conjuro pide un material con costo'+(spell.materialGp?' ('+spell.materialGp+' po)':'')+'. ¿Lo tienes?')!==true)return false;costly.checked=true;}
-    const before=read().lastSpell?.id;castButton.onclick();return read().lastSpell?.id!==before;
+    const before=read().lastSpell?.id;stowed=request.stowed===true;try{castButton.onclick();}finally{stowed=false;}return read().lastSpell?.id!==before;
    };
    magic.append(delayN,field(T.spell,spells),field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets),extraVeil,slotField,modeLine,modeHelp,
     restoration,whipNote,rangeInfo,ruleInfo,orbField,metaLine,metaExtraLine,metaTip,metaFromLine,metaToLine,auraField,...(dm?[field(X.acceptSpell,acceptSpell),field(X.sunlight,sunlight)]:[]),

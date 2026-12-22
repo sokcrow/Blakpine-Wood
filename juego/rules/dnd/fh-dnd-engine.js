@@ -1082,7 +1082,7 @@
    notice((result.success?'Te soltaste de la telaraña.':'Seguís apresado.')+' Fuerza '+result.total+' / CD '+result.dc,2500);
    return result;
   }
-  function creatureTurn(request,{advanceClock=true}={}){if(closed)throw Error('DND_ENGINE_CLOSED');dmTakesControl(request?.actorId||request?.id);const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time,fliesInRange,expandedEnv:expandedEnvironment()});if(request.phase==='start'&&next.creatureTurns.order[next.creatureTurns.at]==='player'&&combat.hasStyle(next.player,'unarmed-fighting')&&next.player.grappleLink){
+  function creatureTurn(request,{advanceClock=true,auto=false}={}){if(closed)throw Error('DND_ENGINE_CLOSED');if(!auto)dmTakesControl(request?.actorId||request?.id);const round=state.creatureTurns?.round||1,next=bestiary.turn(state,{...request,id:request.id||sessionId+':turn:'+(++sequence),revision:request.revision??state.revision},{random,externalClock:!!time,fliesInRange,expandedEnv:expandedEnvironment()});if(request.phase==='start'&&next.creatureTurns.order[next.creatureTurns.at]==='player'&&combat.hasStyle(next.player,'unarmed-fighting')&&next.player.grappleLink){
    const actor=next.actors[next.player.grappleLink.targetId];
    if(actor?.hp>0&&doc.defaultView?.confirm?.('Combate sin armas: ¿infligir 1–4 PG contundentes a la criatura que ya tienes agarrada?')===true){
     const result=combat.resolveDamage(actor,[{type:'bludgeoning',amount:combat.rollDie(4,random)}],{sourceActor:next.player,random});
@@ -2168,7 +2168,7 @@
   }
   // GOAP de criaturas D&D: decide con FHDndGoap y ejecuta con las mismas reglas que los botones del DM.
   const AI_KEY='fh_dnd_creature_ai_v1';
-  let aiTimer=0,aiRunning=false,aiLast=null;
+  let aiTimer=0,aiRunning=false,aiLast=null;const aiFleeing=new Set();
   // El DM toma el control: si hace una acción manual con una criatura en combate, la IA deja de jugarla
   // hasta que termine ese combate.
   const aiYield=new Set();
@@ -2190,7 +2190,8 @@
     if(rel==='hostile'?r==='ally':r==='hostile')targets.push({id:other,hp:a.hp,maxHp:a.maxHp||a.hp,distanceFt:participants.distance(from,at),visible:see(at)&&!combat.invisible(a)});
    }
    const strikes=aiStrikes(actor).map(x=>{let average=x.average??0;if(x.average===undefined)try{const r=bestiary.actionRange(actor,x.id);average=((r.min||0)+(r.max||0))/2;}catch{}return {id:x.id,reach:x.reach,ranged:!!x.ranged,average};});
-   return {self:{id,hp:actor.hp,maxHp:actor.maxHp||actor.hp,int:actor.abilities?.int??10,relation:rel,
+   const kind=M5(actor)?.type;
+   return {self:{id,mindless:['construct','ooze','plant'].includes(kind)||kind==='undead'&&(actor.abilities?.int??10)<8,hp:actor.hp,maxHp:actor.maxHp||actor.hp,int:actor.abilities?.int??10,relation:rel,
     speedLeftFt:Math.max(0,combat.movementSpeed(actor)-(t?.practiceMovedFt||0)),actionAvailable:bestiary.ownActionAvailable(state,id),
     frightened:!!actor.conditions?.includes('frightened'),strikes},targets,allies};
   }
@@ -2320,10 +2321,16 @@
      else if(step.do==='strike'){
       let hit=aiStrike(id,step.targetId,step.preferRanged);
       if(!hit&&!lines.includes('se acerca')&&aiMove(id,step.targetId,5,false)){lines.push('se acerca');hit=aiStrike(id,step.targetId,false);}
-      if(hit){lines.push((hit.label?hit.label.toLowerCase()+' ':'')+(hit.hit?'impacta ('+hit.damage+' PG)':'falla')+(step.targetId==='player'?' contra ti':''));if(hit.extra)lines.push(hit.extra.replace(/\.$/,''));}
+      if(hit){lines.push((hit.label?hit.label.replace(/\s*\([^)]*\)/g,'').toLowerCase()+' ':'')+(hit.hit?'impacta ('+hit.damage+' PG)':'falla')+(step.targetId==='player'?' contra ti':''));if(hit.extra)lines.push(hit.extra.replace(/\.$/,''));}
      }
      else if(step.do==='dodge'){try{commitCreature(bestiary.dodge(state,{actorId:id,id:sessionId+':ai-dodge:'+(++sequence),revision:state.revision},{random}));lines.push('esquiva');}catch{}}
     }
+    // Acorralada: si no pudo huir ni hacer nada más, pelea.
+    if(!lines.length&&!stunned&&bestiary.ownActionAvailable(state,id)&&mapActor(id)?.hp>0){
+     const target=aiSnapshot(id).targets.filter(x=>x.visible&&x.hp>0).sort((a,b)=>a.distanceFt-b.distanceFt)[0],hit=target&&aiStrike(id,target.id,false);
+     if(hit){lines.push((hit.label?hit.label.replace(/\s*\([^)]*\)/g,'').toLowerCase()+' ':'')+(hit.hit?'impacta ('+hit.damage+' PG)':'falla')+(target.id==='player'?' contra ti':''));if(hit.extra)lines.push(hit.extra.replace(/\.$/,''));}
+    }
+    if(decision.goal==='survive')aiFleeing.add(id);else aiFleeing.delete(id);
     aiLast={id,goal:decision.goal,reason:decision.reason,done:lines};
     notice(name+': '+(lines.length?lines.join(', ')+'.':decision.steps.length?'espera.':decision.reason+'.'),2600);
    }finally{aiRunning=false;}
@@ -2334,7 +2341,7 @@
   function scheduleAiTurn(){
    clearTimeout(aiTimer);
    const t=state.creatureTurns,id=t?.active?t.order[t.at]:null;
-   if(!t?.active)aiYield.clear();
+   if(!t?.active)aiYield.clear();if(!t)aiFleeing.clear();
    if(closed||!id||id==='player'||!aiEnabled()||aiYield.has(id))return;
    if(!aiControlled(id)){if(mapActor(id)?.mapParticipant?.relation==='neutral'||mapActor(id)?.hp<=0)aiTimer=setTimeout(()=>{try{if(state.creatureTurns?.active&&state.creatureTurns.order[state.creatureTurns.at]===id&&!aiYield.has(id))finishClockRound();}catch{}},350);return;}
    aiTimer=setTimeout(()=>{try{aiTurn(id);}catch(e){console.warn('[DnD GOAP]',e);}},1500);
@@ -2636,21 +2643,22 @@
    for(const id of ['player',...mapIds()]){const at=id==='player'?player():mapActor(id)?.mapParticipant?.position;const info=at&&R.at(at.floor,at.x,at.z);
     if(info?.deep&&info.flowFtPerRound)waterPush(id,info.flowFtPerRound*.3048/6*dt);}
   }
+  // El paso de turno lo da el reloj, no el DM: la IA conserva a sus criaturas.
   function finishClockRound(){
    if(closed)return;
    if(practiceActor()){advancePractice();return;}
    if(state.creatureTurns?.active&&state.creatureTurns.order.some(id=>mapActor(id))){
     const oldRound=state.creatureTurns.round,current=state.creatureTurns.order[state.creatureTurns.at];
     try{waterDrift(current);}catch{}try{lingeringSaves(current);}catch(e){console.warn('[DnD efecto]',e);}
-    creatureTurn({actorId:current,phase:'end'},{advanceClock:false});
+    creatureTurn({actorId:current,phase:'end'},{advanceClock:false,auto:true});
     let remaining=state.creatureTurns.order.length;
     while(remaining--&&state.creatureTurns.order[state.creatureTurns.at]!=='player'&&
       !state.actors[state.creatureTurns.order[state.creatureTurns.at]]?.hp){
      const id=state.creatureTurns.order[state.creatureTurns.at];
-     creatureTurn({actorId:id,phase:'start'},{advanceClock:false});creatureTurn({actorId:id,phase:'end'},{advanceClock:false});
+     creatureTurn({actorId:id,phase:'start'},{advanceClock:false,auto:true});creatureTurn({actorId:id,phase:'end'},{advanceClock:false,auto:true});
     }
     if(state.creatureTurns.round>oldRound)time.endRound();
-    creatureTurn({actorId:state.creatureTurns.order[state.creatureTurns.at],phase:'start'},{advanceClock:false});return;
+    creatureTurn({actorId:state.creatureTurns.order[state.creatureTurns.at],phase:'start'},{advanceClock:false,auto:true});return;
    }
    if(!soloTurn()){if(time.endRound())startSoloTurn();return;}
    if(state.creatureTurns.active)creatureTurn({actorId:'player',phase:'end'});
@@ -4199,7 +4207,7 @@
    if(participants&&teleportWorld&&globalThis.FHDndTable)try{
     table=globalThis.FHDndTable.create({document:doc,state,combat,bestiary,sheet,capacities,participants,arms,motion,time,practiceMap,participantMap,random,notice,save,
      player,mapIds,mapActor,perceives,occupied,pick:(x,y)=>teleportWorld.pick?.(x,y)||null,project:p=>teleportWorld.project?.(p)||null,yaw:()=>Number(readYaw?.())||0,canTarget,canPlayerWeapon,playerAttack,commitCreature,commitRest,startMapEncounter,finishClockRound,creatureTurn,rollTest,requestTest,readMinute,
-     restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
+     fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
      selectTarget:id=>{selectedTargetId=id;if(hud&&[...hud.select.options].some(o=>o.value===id))hud.select.value=id;},castSpell:request=>stopEncounter.cast?.(request)===true});
    }catch(error){console.warn('[Mesa D&D]',error);}
   }

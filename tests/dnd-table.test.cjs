@@ -108,3 +108,10 @@ test('Las fichas muestran un símbolo propio por criatura y su tamaño', () => {
   assert.equal(T.glyph('criatura-casera', 'plant'), '🌿');
   assert.ok(T.scale('Gargantuan') > T.scale('Large') && T.scale('Large') > T.scale('Tiny'));
 });
+
+test('pasar el turno no le quita sus criaturas a la IA: siguen jugando cada ronda', () => {
+  const engine = fs.readFileSync(path.join(__dirname, R, 'fh-dnd-engine.js'), 'utf8');
+  const body = engine.slice(engine.indexOf('function finishClockRound()'), engine.indexOf('// Estas tiradas usan el mismo'));
+  assert.match(engine, /if\(!auto\)dmTakesControl\(/);
+  for (const call of body.match(/creatureTurn\(\{[^}]*\},\{[^}]*\}/g)) assert.match(call, /auto:true/);
+});

@@ -37,7 +37,7 @@
     const doc = E.document, win = doc.defaultView, state = E.state;
     const {combat, bestiary, sheet, capacities, participants} = E;
     const kit = root.FHDndClassActions, magic = root.FHDndSpellActions, data = root.FHDndContent2014;
-    let closed = false, picked = null, dialog = null, dialogKind = '', log = [], lastTick = 0, victoryAt = 0, engagedIds = new Set(), key = '', mode = '';
+    let closed = false, picked = null, dialog = null, dialogKind = '', log = [], lastTick = 0, victoryAt = 0, engagedIds = new Set(), escaped = [], key = '', mode = '';
     const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
     const button = (cls, label, run) => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', e => { e.stopPropagation(); act(run); }); return b; };
     const say = (text, ms = 2600) => { if (text) E.notice(text, ms); };
@@ -75,6 +75,15 @@
       let feet = 0, last = p; for (const q of points) { feet += Math.hypot(q.x - last.x, q.z - last.z) / .3048; last = q; }
       return {points, feet, floor: p.floor};
     }
+    // Hasta quedar a tiro de una criatura: en línea recta si se puede; si no, rodeando.
+    function planTo(id, ft) {
+      const p = E.player(), t = position(id); if (!p || !t || t.floor !== p.floor) return null;
+      const spot = from => { const dx = from.x - t.x, dz = from.z - t.z, d = Math.hypot(dx, dz) || 1, r = Math.min(d, Math.max(.72, (Math.min(ft, 60) - .5) * .3048)); return {floor: p.floor, x: t.x + dx / d * r, z: t.z + dz / d * r}; };
+      const open = (a, b) => { if (!clear(a, b)) return false; const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / .2); for (let i = 1; i <= n; i++) if (E.occupied?.(p.floor, a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true; };
+      const direct = spot(p); if (open(p, direct)) return {points: [direct], feet: Math.hypot(direct.x - p.x, direct.z - p.z) / .3048, floor: p.floor};
+      const found = plan(t); if (!found) return null;
+      const last = found.points.at(-1), end = spot({...last, floor: p.floor}); if (open({...last, floor: p.floor}, end)) found.points.push(end); return found;
+    }
     function walkTo(found, {done, then, short} = {}) { route = {...found, done, then, short, seenAt: Date.now(), x: null, z: null, doors: 0}; goal = null; closeDialog(); }
     // El motor pregunta en cada cuadro hacia dónde ir; mover la palanca cancela la ruta.
     function steer(at, manual) {
@@ -83,18 +92,19 @@
       const r = route, arrive = ok => { route = null; if (ok) act(() => r.then?.()); else if (r.short) act(r.short); return null; };
       if (me().hp <= 0 || turns() && !mine()) return arrive(false);
       if (r.done?.()) return arrive(true);
-      if (turns() && moveLeft() <= .05) return arrive(false);
+      if (turns() && moveLeft() <= .4) return arrive(false);
       while (r.points.length && Math.hypot(r.points[0].x - at.x, r.points[0].z - at.z) < (r.points.length > 1 ? .16 : .07)) r.points.shift();
       const q = r.points[0]; if (!q) return arrive(!r.done);
-      const t = Date.now(); if (r.x === null || Math.hypot(at.x - r.x, at.z - r.z) > .06) { r.x = at.x; r.z = at.z; r.seenAt = t; }
-      else if (t - r.seenAt > 450) { r.seenAt = t; if (++r.doors > 3 || !root.FHDndLifeWorld?.openDoorNear?.(r.floor, at.x, at.z, true)) { stop('Algo te cierra el paso.'); return null; } }
+      const t = Date.now(); if (r.x === null || Math.hypot(at.x - r.x, at.z - r.z) > .06) { r.x = at.x; r.z = at.z; r.seenAt = t; r.still = 0; }
+      else if (++r.still > 12 && t - r.seenAt > 450) { r.seenAt = t; r.still = 0; if (++r.doors > 3 || !root.FHDndLifeWorld?.openDoorNear?.(r.floor, at.x, at.z, true)) { stop('Algo te cierra el paso.'); return null; } }
       const dx = q.x - at.x, dz = q.z - at.z, d = Math.hypot(dx, dz) || 1, k = r.points.length > 1 ? 1 : Math.min(1, Math.max(.25, d / .3));
       return {x: dx / d * k, z: dz / d * k};
     }
+    const farFeet = id => Math.ceil(distance(id) - .01) + ' pies';
     const near = (id, ft) => distance(id) <= ft && clear(E.player(), position(id));
     function goNear(id, ft, then) {
-      if (near(id, ft)) return then(); const found = plan(position(id)); if (!found) throw Error('No hay camino libre hasta ' + label(id) + '.');
-      walkTo(found, {done: () => near(id, ft), then, short: () => { if (E.mapActor(id)?.hp > 0) say('Te quedas a ' + feet(distance(id)) + ' de ' + label(id) + '.', 2400); }});
+      if (near(id, ft)) return then(); if (route?.id === id) return; const found = planTo(id, ft); if (!found) throw Error('No hay camino libre hasta ' + label(id) + '.');
+      walkTo(found, {done: () => near(id, ft), then, short: () => { if (E.mapActor(id)?.hp > 0) say('Te quedas a ' + farFeet(id) + ' de ' + label(id) + '.', 2400); }}); route.id = id;
     }
     function tapGround(x, y) {
       const to = E.pick?.(x, y), p = E.player(); if (!to || !p || me().hp <= 0) return;
@@ -144,7 +154,7 @@
       E.commitCreature(bestiary.endEncounter(state, {id: E.nextId('end-encounter'), revision: state.revision}));
       const next = JSON.parse(JSON.stringify(state)); delete next.player.reckless; delete next.player.smiteArmed;
       for (const a of [next.player, ...Object.values(next.actors)]) if (a.lingering) { a.conditions = (a.conditions || []).filter(c => !a.lingering.some(e => e.condition === c)); delete a.lingering; }
-      next.revision++; E.commitCreature(next); E.time?.setMode('exploration'); engagedIds.clear(); victoryAt = 0; if (text) say(text, 3600);
+      next.revision++; E.commitCreature(next); E.time?.setMode('exploration'); engagedIds.clear(); escaped.length = 0; victoryAt = 0; if (text) say(text, 3600);
     }
     function checkFight(now) {
       if (closed) return;
@@ -153,13 +163,19 @@
         if (me().hp > 0 && autoOn() && !dialog && !root.FHPlayerMenu?.isOpen?.() && !root.FHLiveText?.isDialogOpen?.()) { const group = look(); if (group.alert.length) startFight(group.order, {text: label(group.alert[0]) + ' te vio.'}); }
         return;
       }
-      if (!t.order.some(id => E.mapActor(id))) return;
+      if (!escaped.length && !t.order.some(id => E.mapActor(id))) return;
+      // Quien huye y ya está lejos, o fuera de la vista, deja el combate: nadie persigue para siempre.
+      for (const id of E.fleeing?.() || []) {
+        const far = distance(id); if (id === turnId() || !(E.mapActor(id)?.hp > 0) || !(far >= 80 || far >= 40 && !clear(E.player(), position(id)))) continue;
+        const name = label(id), left = bestiary.remove(state, id); escaped.push(data?.monsters?.[E.mapActor(id).bestiaryId]?.xp || 0); E.fleeing().delete(id); engagedIds.delete(id); if (picked === id) picked = null;
+        E.commitCreature(left); say(name + ' huye del combate.', 2400); return;
+      }
       const alive = t.order.filter(id => relation(id) === 'hostile' && E.mapActor(id)?.hp > 0);
-      if (!alive.length && [...engagedIds, ...t.order].some(id => relation(id) === 'hostile')) {
+      if (!alive.length && (escaped.length || [...engagedIds, ...t.order].some(id => relation(id) === 'hostile'))) {
         if (!victoryAt) { victoryAt = now; return; }
         if (now - victoryAt < 1300) return;
-        const fallen = t.order.filter(id => relation(id) === 'hostile'), xp = experience(fallen, id => data?.monsters?.[E.mapActor(id)?.bestiaryId]?.xp);
-        endFight('Venciste a ' + fallen.length + (fallen.length === 1 ? ' enemigo' : ' enemigos') + (xp ? ' y ganaste ' + xp + ' PX.' : '.'));
+        const fallen = t.order.filter(id => relation(id) === 'hostile'), xp = experience(fallen, id => data?.monsters?.[E.mapActor(id)?.bestiaryId]?.xp) + escaped.reduce((a, b) => a + b, 0), gone = escaped.length;
+        endFight([fallen.length ? 'Venciste a ' + fallen.length + (fallen.length === 1 ? ' enemigo' : ' enemigos') : '', gone ? (fallen.length ? 'hiciste huir a ' : 'Hiciste huir a ') + gone : ''].filter(Boolean).join(', ') + (xp ? ' y ganaste ' + xp + ' PX.' : '.'));
         if (xp) { state.experience = (state.experience || 0) + xp; state.revision++; try { E.save(); } catch {} }
         banner('¡Victoria!'); return;
       }
@@ -186,12 +202,17 @@
       if (w.id !== me().activeAttackId) { me().activeAttackId = w.id; state.revision++; E.save(); }
       if (!E.canPlayerWeapon()) throw Error(mine() ? 'Ya usaste tu acción.' : 'Espera tu turno.');
       if (!reaches(id, w)) {
-        const found = plan(position(id)); if (!found) throw Error('No hay camino libre hasta ' + label(id) + '.');
+        if (route?.id === id) return;
+        const found = planTo(id, w.reach); if (!found) throw Error('No hay camino libre hasta ' + label(id) + '.');
         if (moveLeft() < 1) throw Error(label(id) + ' está a ' + feet(distance(id)) + ' y ya no te queda movimiento.');
-        return walkTo(found, {done: () => reaches(id, w), then: () => attack(w.id), short: () => { if (E.mapActor(id)?.hp > 0) say('No alcanzas a ' + label(id) + ' este turno: quedas a ' + feet(distance(id)) + '. Puedes correr o esquivar en «Más».', 3600); }});
+        walkTo(found, {done: () => reaches(id, w), then: () => attack(w.id), short: () => { if (E.mapActor(id)?.hp > 0) say('No alcanzas a ' + label(id) + ' este turno: quedas a ' + farFeet(id) + '. Puedes correr o esquivar en «Más».', 3600); }}); route.id = id; return;
       }
-      E.selectTarget(id); E.playerAttack(id);
+      E.selectTarget(id); const hit = E.playerAttack(id); if (hit && typeof hit.hit === 'boolean') recordAttack(id, w, hit);
       if (!(E.mapActor(id)?.hp > 0)) { say(label(id) + ' cae.', 1800); picked = visible().find(v => v.relation === 'hostile')?.id || null; }
+    }
+    function recordAttack(id, w, r) {
+      const total = r.total ?? (Number.isFinite(r.roll) ? r.roll + (r.attackBonus ?? r.bonus ?? w.bonus) : null);
+      record((r.critical ? '¡Crítico! ' : '') + 'Atacas a ' + label(id) + (total === null ? '' : ' (' + total + ')') + ': ' + (r.hit ? 'impacto, ' + (r.damage || 0) + ' PG.' : 'fallo.'));
     }
     function endTurn() { stop(); if (!mine()) throw Error('No es tu turno.'); closeDialog(); E.finishClockRound(); }
     function dash() { E.commitCreature(E.motion.dash(state)); say('Corres: el doble de movimiento este turno.'); }
@@ -335,8 +356,8 @@
     function openCast(s, chosen = {}) {
       const body = sheetOf('cast', s.name), spell = data.spells[s.id], level = chosen.level ?? s.open[0]?.level ?? s.level;
       const sum = magic.spellSummary(me(), s.grant, Math.max(s.level, level || 0)) || {}, max = sum.area ? 24 : Math.max(1, sum.maxTargets || 1), self = spell.range === 'Self';
-      const range = Number.isFinite(sum.rangeFt) ? sum.rangeFt : spell.range === 'Touch' ? 5 : self ? sum.area?.sizeFt || 0 : 120;
-      const near = visible().filter(v => v.distance <= range + (self ? 0 : 1e-6)), hurts = sum.damage?.length || sum.save || sum.attack;
+      const range = self ? sum.area?.sizeFt || 0 : Number.isFinite(sum.rangeFt) ? sum.rangeFt : spell.range === 'Touch' ? 5 : 120;
+      const near = visible().filter(v => v.distance <= range + (self ? 0 : 1e-6)), hurts = (!self || sum.area) && (sum.damage?.length || sum.attack || sum.save && spell.range !== 'Touch');
       let ids = chosen.ids;
       if (!ids) {
         const first = hurts ? near.find(v => v.id === picked) || near.find(v => v.relation === 'hostile') : null; ids = first ? [first.id] : hurts ? [] : ['player'];
@@ -348,14 +369,16 @@
       body.append(el('h3', '', max > 1 ? 'Blancos (hasta ' + (sum.area ? 'todos en el área' : max) + ')' : 'Blanco'), chips(options, ids, r => {
         const next = max === 1 ? [r.id] : ids.includes(r.id) ? ids.filter(x => x !== r.id) : [...ids, r.id].slice(-max); openCast(s, {level, ids: next});
       }));
-      if (hurts && !near.length) body.append(el('p', 'tb-note', 'No hay criaturas a la vista dentro del alcance.'));
+      const chase = hurts && !near.some(v => v.relation === 'hostile') && (visible().find(v => v.id === picked && v.relation === 'hostile') || visible().find(v => v.relation === 'hostile'));
+      if (hurts && !near.length) body.append(el('p', 'tb-note', chase ? chase.label + ' está a ' + feet(chase.distance) + '; este conjuro llega a ' + range + '.' : 'No hay criaturas a la vista dentro del alcance.'));
       if (!sum.automatic) body.append(el('p', 'tb-note', 'El DM aplica el efecto; aquí se gasta el espacio.'));
       const go = button('tb-main', s.why || 'Lanzar ' + s.name, () => {
         const target = ids.find(id => relation(id) === 'hostile'); if (hurts && target && !ensureFight(target) && !mine()) { closeDialog(); return; }
-        const cast = E.castSpell({origin: s.grant.origin, id: s.id, targets: ids, level, concentration: sum.concentration});
+        const cast = E.castSpell({origin: s.grant.origin, id: s.id, targets: ids, level, concentration: sum.concentration, stowed: true});
         if (cast) { closeDialog(); if (picked && !(E.mapActor(picked)?.hp > 0)) picked = null; }
       });
-      go.disabled = !!s.why || !ids.length; body.append(go, button('tb-second', 'Otros conjuros', openSpells));
+      go.disabled = !!s.why || !ids.length; if (chase && !ids.length && !s.why && moveLeft() >= 1) body.append(button('tb-main', 'Acercarme a ' + chase.label, () => { closeDialog(); picked = chase.id; goNear(chase.id, Math.max(4.8, range), () => openCast(s)); })); else body.append(go);
+      body.append( button('tb-second', 'Otros conjuros', openSpells));
     }
     function openMore() {
       const body = sheetOf('more', 'Más acciones'), grid = el('div', 'tb-grid'), fight = !!turns();
@@ -447,7 +470,10 @@
       if (fight || v.some(x => x.relation === 'hostile') || foe) {
         const best = foe && active && !reaches(foe, active) ? w.find(x => reaches(foe, x)) || active : active;
         const away = foe && best && !reaches(foe, best);
-        rows.push(big3('main', away ? '👣' : '⚔', away ? 'Ir y atacar' : 'Atacar', best ? best.name + ' ' + signed(best.bonus) : '', () => attack(best?.id), waiting ? 'Espera tu turno.' : !foe ? 'Toca a un enemigo.' : fight && !E.canPlayerWeapon() ? 'Ya usaste tu acción.' : away && fight && moveLeft() < 1 ? label(foe) + ' está a ' + feet(distance(foe)) + ' y ya no te queda movimiento.' : ''));
+        const spent = fight && !E.canPlayerWeapon(), still = fight && moveLeft() < 1, arm = best ? best.name + ' ' + signed(best.bonus) : '';
+        if (away && !waiting && still && !spent && bestiary.ownActionAvailable(state, 'player')) rows.push(big3('main', '🏃', 'Correr', 'para alcanzarlo', dash));
+        else if (away && !waiting && spent && !still) rows.push(big3('main', '👣', 'Acercarme', label(foe), () => goNear(foe, best.range > 10 ? Math.min(30, best.range) : best.reach, () => {})));
+        else rows.push(big3('main', away ? '👣' : '⚔', away ? 'Ir y atacar' : 'Atacar', arm, () => attack(best?.id), waiting ? 'Espera tu turno.' : !foe ? 'Toca a un enemigo.' : spent ? 'Ya usaste tu acción.' : away && still ? label(foe) + ' está a ' + feet(distance(foe)) + ' y ya no te queda movimiento.' : ''));
       }
       if (p.spellcasting || magic?.grants(p).length) rows.push(big3('', '✨', 'Conjuros', (kit?.slots(p) || []).map(s => s.remaining).join('·') || 'trucos', openSpells, waiting ? 'Espera tu turno.' : ''));
       const use = doc.getElementById('use'), useText = use?.textContent?.trim();
