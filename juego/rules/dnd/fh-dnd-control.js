@@ -28,7 +28,7 @@
     eyebite: {kind: 'gaze', ability: 'wis', range: 60, from: 6, minutes: {6: 1}}
   });
   /* Lo que se elige al lanzarlos: [modo, nombre, qué hace]. */
-  const MODES = Object.freeze({urge: [['rest', 'Baja las armas', 'Espera sin pelear'], ['go', 'Vete de aquí', 'Deja la pelea']], march: [['away', 'Lejos de ti', ''], ['near', 'Hacia ti', ''], ['left', 'A tu izquierda', ''], ['right', 'A tu derecha', '']], gaze: [['sleep', 'Dormir', 'Hasta que lo hieran o lo despierten'], ['panic', 'Asustar', 'Huye de ti'], ['sick', 'Enfermar', 'Ataca con desventaja']]});
+  const MODES = Object.freeze({urge: [['rest', 'Baja las armas', 'Espera sin pelear'], ['go', 'Vete de aquí', 'Deja la pelea']], march: [['away', 'Lejos de ti', 'Se apartan'], ['near', 'Hacia ti', 'Se acercan'], ['left', 'A tu izquierda', 'Según los miras'], ['right', 'A tu derecha', 'Según los miras']], gaze: [['sleep', 'Dormir', 'Hasta que lo hieran o lo despierten'], ['panic', 'Asustar', 'Huye de ti'], ['sick', 'Enfermar', 'Ataca con desventaja']]});
   /* Dones de monstruo: la CD sale del texto de su acción. */
   const GIFTS = Object.freeze({
     aboleth: {kind: 'thrall', name: 'Enslave', range: 30, minutes: EVER}, 'succubus-incubus': {kind: 'thrall', name: 'Charm', range: 30, only: ['humanoid'], minutes: DAY, single: true, proof: true},
