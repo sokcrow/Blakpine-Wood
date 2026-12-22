@@ -48,8 +48,9 @@
   const box=el('section');box.className='dnd-encounter';host.append(box);
   function commit(state){if(closed)return;write(state);render();}
   function select(entries){const n=el('select');for(const [id,name]of entries){const o=el('option',name);o.value=id;n.append(o);}return n;}
+  let driver=null;
   function render(){
-   box.replaceChildren();const state=read();if(!state)return;
+   driver=null;box.replaceChildren();const state=read();if(!state)return;
    if(state.lastEncounterAction)damageResult(state.lastEncounterAction);
    if(state.lastSpell)damageResult(state.lastSpell,true);
    if(dm){
@@ -272,12 +273,29 @@
     showExtra();
     focusName.textContent=focus?'Foco de INT: '+(root.FH_DND_BACKGROUND_TEXT?.toolNames?.[focus]||focus)+'. Elige esta opción sólo si puedes empuñar el útil. No sustituye materiales con coste ni consumibles.':'';
    };spells.onchange=sync;if(completing&&grants.some(g=>g.origin===pending.origin&&g.id===pending.spellId))spells.value=pending.origin+'|'+pending.spellId;sync();
+   driver=request=>{
+    if(![...spells.options].some(o=>o.value===request.origin+'|'+request.id))return false;
+    spells.value=request.origin+'|'+request.id;sync();
+    if(!(request.targets||[]).length)return false;
+    targets.value=request.targets[0];
+    if(casting.options.length&&request.level){const m=[...casting.options].find(o=>o.value==='class:slot:'+request.level);if(m&&casting.value!=='free')casting.value=m.value;}
+    if(!slot.disabled&&Number.isInteger(request.level))slot.value=request.level;
+    showExtra();for(const {opt}of additional)opt.checked=request.targets.slice(1).includes(opt.value);
+    if(extraVeil.hidden&&request.targets.length>1){extraVeil.hidden=false;}
+    components.checked=materialHand.checked=confirm.checked=true;
+    const spell=D.spells[request.id];
+    if((spell.materialGp>0||spell.consumed)&&!selectGrant()?.ignoreMaterial){if(doc.defaultView?.confirm?.('Este conjuro pide un material con costo'+(spell.materialGp?' ('+spell.materialGp+' po)':'')+'. ¿Lo tienes?')!==true)return false;costly.checked=true;}
+    const before=read().lastSpell?.id;castButton.onclick();return read().lastSpell?.id!==before;
+   };
    magic.append(delayN,field(T.spell,spells),field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets),extraVeil,slotField,modeLine,modeHelp,
     restoration,whipNote,rangeInfo,ruleInfo,orbField,metaLine,metaExtraLine,metaTip,metaFromLine,metaToLine,auraField,...(dm?[field(X.acceptSpell,acceptSpell),field(X.sunlight,sunlight)]:[]),
     field(T.components,components),focusName,focusLine,pactLine,field('El material o foco ya está en la mano (o en el escudo)',materialHand),
     field(T.costly,costly),field(T.confirm,confirm),innateField,ritualField,castButton);
    if(dm){const manual=el('details');manual.append(el('summary',T.manual));const damage=el('input'),healing=el('input');for(const n of [damage,healing]){n.type='number';n.min='0';n.max='100000';n.value='0';}const dtype=select(Object.entries(X.damageTypes)),condition=select([['',T.conditions],...Object.entries(T.conditionNames)]);manual.append(field(T.damage,damage),field(T.heal,healing),dtype,condition,button(T.cast,()=>{const [origin,spellId]=spells.value.split('|'),s=read();commit(M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,...(spellId==='lesser-restoration'&&restoration.value?{restore:restoration.value}:{}),slotLevel:Number(slot.value),targets:[targets.value],innate:innate.checked,ritual:ritual.checked,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:materialHand.checked,costlyMaterial:costly.checked,consumedMaterial:costly.checked},targetConfirmed:confirm.checked,traitDecisions:{[targets.value]:{acceptSpell:acceptSpell.checked}},environment:{sunlight:sunlight.checked},manual:true,outcomes:[{targetId:targets.value,damage:Number(damage.value),healing:Number(healing.value),type:dtype.value,...(condition.value?{conditions:[condition.value]}:{})}]},{dm:true}));notice(T.spellDone);}));damageUI?.selected(dtype,undefined,X.damageTypes);magic.append(manual);}damageUI?.selected(spells,value=>(D.spells[value.split('|')[1]]?.damage||[]).map(item=>({type:item.type,magical:item.magical===true})),X.damageTypes);box.append(magic);
-  }render();const unmount=()=>{closed=true;box.remove();};unmount.refresh=()=>{if(!closed)render();};return unmount;
+  }render();const unmount=()=>{closed=true;box.remove();};
+  // La mesa elige conjuro, nivel y blancos; el lanzamiento es el mismo del formulario.
+  unmount.cast=request=>{if(closed)return false;render();return driver?driver(request):false;};
+  unmount.refresh=()=>{if(!closed)render();};return unmount;
  }
  root.FHDndEncounterUI=Object.freeze({mount});
 })(globalThis);

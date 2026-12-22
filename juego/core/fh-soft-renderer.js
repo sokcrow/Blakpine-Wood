@@ -10,7 +10,7 @@
   else root.FHSoftRenderer = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
-  const NEAR = .12, REACH = 17, PIECE = 1.6, LIMIT = 9000;
+  const NEAR = .12, REACH = 17, PIECE = 1.6, LIMIT = 12000;
 
   function hasWebGL(doc) {
     try {
@@ -156,8 +156,8 @@
             const a = at(i), b = at(i + 1), d = at(i + 2);
             if (vertex) {
               const k = a[3];
-              face(a, b, d, { ...look, r: look.r * vertex.getX(k), g: look.g * vertex.getY(k), b: look.b * vertex.getZ(k) }, 7);
-            } else face(a, b, d, look, picture ? 0 : 7);
+              face(a, b, d, { ...look, r: look.r * vertex.getX(k), g: look.g * vertex.getY(k), b: look.b * vertex.getZ(k) }, 13);
+            } else face(a, b, d, look, picture ? 0 : 13);
           }
         }
       }
