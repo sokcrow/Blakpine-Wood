@@ -710,5 +710,6 @@ Cómo funcionan:
 - `raise` extiende la zona ya pagada (`lay`), `affect` hace el daño y el efecto con una sola salvación, `tread` atiende a quien se mueve, `turn` al empezar o acabar el turno, y `sweep` la quita con la concentración o el tiempo. Una vez por turno para cada criatura.
 - Quien queda enredado lleva `held.zone` y se suelta con «Zafarte» o cuando la zona desaparece. Una partida guardada conserva la zona y a quien está enredado.
 - **Jugador**: al lanzarlo elige el sitio con vista previa; el botón dice a cuántos alcanza y si te toca a ti. Si el conjuro lo permite, la barra añade «Mover», «Otro rayo» o «Arma espiritual», y gasta la acción o la acción adicional que toca.
+- **Cámara**: mientras colocas un conjuro o un muro, `gaze()` de la mesa lleva la cámara al punto elegido; tocar a un enemigo o su icono pone la zona sobre él.
 - **IA**: `zonePlays` busca el sitio que alcanza a más enemigos sin tocar a los suyos; `aiSpirit` usa el arma espiritual con la acción adicional; `aiLeaveHeat` sale de lo que hiere, contando el terreno difícil; `aiStruggle` se suelta si no tiene a nadie a mano. Dentro del silencio no lanza conjuros con palabras.
 - Sigue con el DM: que el fuego queme la telaraña, la Oscuridad ante quien ve en ella, Tormenta de venganza, Invertir la gravedad y Ráfaga de viento.
