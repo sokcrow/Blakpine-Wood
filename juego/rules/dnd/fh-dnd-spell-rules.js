@@ -189,9 +189,12 @@
  for(const s of Object.values(D.spells))normalizeSpell(s);
  const DM_REASONS={choice:'Requiere una elección abierta del DM.'};
  const persistent=new Set(['moonbeam','spirit-guardians','call-lightning','flaming-sphere','cloud-of-daggers','wall-of-fire','wall-of-ice','wall-of-thorns','blade-barrier','insect-plague','incendiary-cloud','cloudkill','storm-of-vengeance','black-tentacles','web','entangle','grease','xge-amanecer','xge-tierra-en-erupcion']);
+ // Los muros los levanta y resuelve FHDndWalls: aquí solo se paga el conjuro.
+ const WALLS=new Set(['wall-of-fire','wall-of-ice','wall-of-thorns','blade-barrier','wind-wall','wall-of-stone','wall-of-force']);
  function mode(id){
   const s=D.spells[id],rule=R[id]||{};if(!s)return null;
   if(rule.mode)return rule.mode;
+  if(WALLS.has(id))return 'utility';
   if(s.heal_at_slot_level)return 'heal';
   if(s.damage?.length&&s.damage.every(d=>DAMAGE.includes(d.type))){
    if(s.attack_type)return 'attack';

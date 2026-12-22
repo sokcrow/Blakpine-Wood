@@ -67,12 +67,12 @@
     const conditionsOf = a => (a?.conditions || []).map(c => CONDITIONS[c] || c);
 
     /* ---------- caminar tocando ---------- */
-    const tokens = root.FHDndTokens; let route = null, goal = null;
+    const tokens = root.FHDndTokens; let route = null, goal = null, placing = null; const Walls = root.FHDndWalls, Forms = root.FHDndForms;
     const stop = text => { route = null; goal = null; if (text) say(text, 2200); };
     const moveLeft = () => { if (!turns()) return Infinity; if (!mine()) return 0; try { return Math.max(0, E.motion.budget(state).left); } catch { return 0; } };
     function plan(to) {
       const W = root.FHDndLifeWorld, L = root.FHDndLife, p = E.player(); if (!W?.walkable || !L?.path || !p || !to || to.floor !== p.floor) return null;
-      const points = L.path(p, to, (x, z) => W.walkable(p.floor, x, z) && !(E.blocks || E.occupied)?.(p.floor, x, z), {cell: .762, maxNodes: 7000})?.slice(1); if (!points?.length) return null;
+      const free = (x, z) => W.walkable(p.floor, x, z) && !(E.blocks || E.occupied)?.(p.floor, x, z), search = all => L.path(p, to, (x, z) => free(x, z) && !E.walls?.near(p.floor, x, z, all), {cell: .762, maxNodes: 7000})?.slice(1), points = E.walls?.any() && search(true) || search(false); if (!points?.length) return null;
       let feet = 0, last = p; for (const q of points) { feet += Math.hypot(q.x - last.x, q.z - last.z) / .3048; last = q; }
       return {points, feet, floor: p.floor};
     }
@@ -80,7 +80,7 @@
     function planTo(id, ft) {
       const p = E.player(), t = position(id); if (!p || !t || t.floor !== p.floor) return null;
       const spot = from => { const dx = from.x - t.x, dz = from.z - t.z, d = Math.hypot(dx, dz) || 1, r = Math.min(d, Math.max(.72, (Math.min(ft, 60) - .5) * .3048)); return {floor: p.floor, x: t.x + dx / d * r, z: t.z + dz / d * r}; };
-      const open = (a, b) => { if (!clear(a, b)) return false; const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / .2); for (let i = 1; i <= n; i++) if ((E.blocks || E.occupied)?.(p.floor, a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true; };
+      const open = (a, b) => { if (!clear(a, b) || E.walls?.any() && E.walls.risk(a, b) > 0) return false; const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / .2); for (let i = 1; i <= n; i++) if ((E.blocks || E.occupied)?.(p.floor, a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true; };
       const direct = spot(p); if (open(p, direct)) return {points: [direct], feet: Math.hypot(direct.x - p.x, direct.z - p.z) / .3048, floor: p.floor};
       const found = plan(t); if (!found) return null;
       const last = found.points.at(-1), end = spot({...last, floor: p.floor}); if (open({...last, floor: p.floor}, end)) found.points.push(end); return found;
@@ -109,6 +109,7 @@
     }
     function tapGround(x, y) {
       const to = E.pick?.(x, y), p = E.player(); if (!to || !p || me().hp <= 0) return;
+      if (placing) { placing.at = {floor: p.floor, x: to.x, z: to.z}; return; }
       if (turns() && !mine()) return; if (participants.distance(p, to) > 90) return;
       const found = plan(to); if (!found) { goal = null; return say('No hay camino libre hasta ahí.', 1800); }
       const end = found.points.at(-1), spot = {floor: p.floor, x: end.x, z: end.z};
@@ -212,7 +213,7 @@
       if (autoLevel()) raise();
     }
     function raise() {
-      if (!XP || turns() || !XP.progress(me()).ready) return false;
+      if (!XP || turns() || !XP.progress(me()).ready || Forms?.now(me())) return false;
       let r; try { r = XP.levelUp(me(), {text: root.FH_DND_RULES_TEXT || {}, random: E.random}); }
       catch (error) { console.warn('[Subida de nivel]', error); say('Ya puedes subir de nivel: hazlo en «Crear o editar» al volver a Lumen.', 4200); return false; }
       if (!r.levels.length) return false;
@@ -314,7 +315,7 @@
       if (turns()) throw Error('Termina el combate antes de descansar.');
       if (!E.restEligible()) throw Error('Ahora no puedes descansar.');
       if (roster().some(a => a.hp > 0 && a.relation === 'hostile' && a.awake && participants.distance(a.position, E.player()) <= NOTICE_FT && clear(a.position, E.player()))) throw Error('Hay enemigos cerca.');
-      let next = capacities.recover(me(), kind); delete next.inspiredByLeader; delete next.healerTreated;
+      if (kind === 'long-rest') E.unform?.('player'); let next = capacities.recover(me(), kind); delete next.inspiredByLeader; delete next.healerTreated;
       if (kind === 'long-rest') { next = combat.longRestVitals(next); next.deathSaves = {successes: 0, failures: 0}; E.time?.wait(480); E.commitRest(next, {expireHexblade: true}); say('Descanso largo: 8 horas. PG y usos completos.', 3200); }
       else { E.time?.wait(60); E.commitRest(next, {opening: true, expireHexblade: true}); say('Descanso corto: 1 hora. Puedes gastar dados de golpe.', 3200); }
     }
@@ -420,7 +421,7 @@
       for (const level of [...new Set(rows.map(r => r.level))]) {
         const grid = el('div', 'tb-grid');
         for (const s of rows.filter(r => r.level === level)) {
-          const b = button('tb-item' + (s.why ? ' off' : ''), '', () => s.id === 'misty-step' ? misty(s) : openCast(s)); b.append(el('strong', '', s.name), el('small', '', s.why || effect(s)));
+          const b = button('tb-item' + (s.why ? ' off' : ''), '', () => s.id === 'misty-step' ? misty(s) : Walls?.supports(s.id) && E.walls ? openWall(s) : Forms?.SPELLS[s.id] ? openShape(s) : openCast(s)); b.append(el('strong', '', s.name), el('small', '', s.why || effect(s)));
           if (s.bonus || s.reaction) b.append(el('em', 'tb-tag', s.bonus ? 'Adicional' : 'Reacción')); grid.append(b);
         }
         body.append(el('h3', '', level ? 'Nivel ' + level : 'Trucos'), grid);
@@ -490,6 +491,67 @@
       go.disabled = !!s.why || !ids.length; if (chase && !ids.length && !s.why && moveLeft() >= 1) body.append(button('tb-main', 'Acercarme a ' + chase.label, () => { closeDialog(); picked = chase.id; goNear(chase.id, Math.max(4.8, range), () => openCast(s)); })); else body.append(go);
       body.append( button('tb-second', 'Otros conjuros', openSpells));
     }
+    /* ---------- transformaciones ---------- */
+    let shaped = new Map();
+    function watchForms() {
+      if (!Forms) return; const seen = new Map(); for (const [id, a] of [['player', me()], ...E.mapIds().map(id => [id, E.mapActor(id)])]) { const f = Forms.now(a); if (f) seen.set(id, f.beast); }
+      for (const id of shaped.keys()) if (!seen.has(id) && (id === 'player' || E.mapActor(id))) { say(id === 'player' ? 'Vuelves a ser tú.' : label(id) + ' recupera su forma.', 2600); if (id === 'player' && !turns() && autoLevel()) raise(); } shaped = seen;
+    }
+    const beastName = id => root.FH_DND_BESTIARY_TEXT?.names?.[id] || id, CRS = {.125: '1/8', .25: '1/4', .5: '1/2'};
+    // Elegir una forma: las más fuertes primero, o las más inofensivas si es para un enemigo.
+    function formGrid(rows, pick) {
+      const box = el('div'), find = el('input'), grid = el('div', 'tb-grid'), more = el('p', 'tb-note'); find.type = 'search'; find.placeholder = 'Buscar una forma'; find.setAttribute('aria-label', 'Buscar una forma');
+      const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), paint = () => { const q = plain(find.value.trim()), list = rows.filter(r => !q || plain(beastName(r.id)).includes(q)); grid.replaceChildren(...list.slice(0, 18).map(r => { const b = button('tb-item', '', () => pick(r)); b.append(el('strong', '', (tokens?.glyph(r.id, r.type) || '') + ' ' + beastName(r.id)), el('small', '', r.hp + ' PG · CA ' + r.ac + ' · ' + r.speed + ' pies · VD ' + (CRS[r.cr] || r.cr))); return b; })); more.textContent = list.length > 18 ? 'Y ' + (list.length - 18) + ' más: escribe para buscarlas.' : list.length ? '' : 'Ninguna con ese nombre.'; };
+      find.addEventListener('input', paint); paint(); box.append(find, grid, more); return box;
+    }
+    const become = (id, form, who = '') => say((id === 'player' ? 'Te conviertes en ' : who + ' se convierte en ') + beastName(form).toLowerCase() + '.', 3200);
+    function openWild(row) { const body = sheetOf('form', 'Forma salvaje'), p = me(); body.append(el('p', 'tb-note', 'Los PG de la bestia te protegen: al llegar a 0 vuelves a ser tú. Mientras tanto no lanzas conjuros.'), formGrid(Forms.options('wild', {level: p.level, moon: p.features?.class?.subclassId === 'moon'}), r => { closeDialog(); useClass(row, {form: r.id}); become('player', r.id); })); }
+    function openShape(s, chosen = {}) {
+      const self = s.id === 'shapechange', level = chosen.level ?? s.open[0]?.level ?? s.level, range = 60, near = self ? [] : visible().filter(v => v.distance <= range), id = self ? 'player' : chosen.id || (near.find(v => v.id === picked) || {id: 'player'}).id, a = id === 'player' ? me() : E.mapActor(id), foe = relation(id) === 'hostile';
+      const body = sheetOf('form', s.name); body.append(el('p', 'tb-note', (root.FHDndSpellHelp?.brief(s.id) || s.name) + '. Los PG de la forma protegen a quien se transforma.')); if (s.why) body.append(el('p', 'tb-note', s.why + '.'));
+      if (s.open.length > 1) body.append(el('h3', '', 'Espacio'), chips(s.open.map(o => ({id: o.level, label: 'Nivel ' + o.level + ' (' + o.remaining + ')'})), level, r => openShape(s, {...chosen, level: r.id})));
+      if (!self) body.append(el('h3', '', '¿A quién?'), chips([{id: 'player', label: 'Tú'}, ...near.map(v => ({id: v.id, label: v.label + ' · ' + feet(v.distance)}))], id, r => openShape(s, {level, id: r.id})));
+      const cr = id === 'player' ? me().level : data.monsters[a.bestiaryId]?.cr ?? 0, rows = Forms.options(s.id === 'true-polymorph' ? 'true-polymorph' : Forms.SPELLS[s.id], {cr}); if (foe) rows.reverse();
+      body.append(el('h3', '', foe ? 'En qué lo conviertes (salva Sabiduría)' : '¿En qué?'), formGrid(rows, r => { if (s.why) throw Error(s.why); castShape(s, {id, level, form: r.id, foe}); }), button('tb-second', 'Otros conjuros', openSpells));
+    }
+    function castShape(s, {id, level, form, foe}) {
+      if (foe && !ensureFight(id) && !mine()) { closeDialog(); return; } const dc = me().spellcasting?.dc || 13;
+      if (!E.castSpell({origin: s.grant.origin, id: s.id, targets: [id], level, concentration: true, stowed: true, agreed: true})) throw Error('No se pudo lanzar.'); closeDialog(); deeds?.act('player'); const who = label(id), c = me().spellcasting?.concentration, a = id === 'player' ? null : E.mapActor(id);
+      let why = a && Forms.immune(a) ? 'cambia de forma por naturaleza y no le afecta' : ''; if (!why && foe) { const n = JSON.parse(JSON.stringify(state)), save = combat.savingThrow(n.actors[id], 'wis', dc, {random: E.random, magical: true, stakes: {spellId: s.id, condition: 'incapacitated'}}); n.revision++; E.commitCreature(n); if (save.success) why = 'resiste (' + ((save.roll || 0) + (save.bonus || 0)) + ' contra CD ' + dc + ')'; }
+      if (why) { const n = JSON.parse(JSON.stringify(state)); if (n.player.spellcasting) n.player.spellcasting.concentration = null; n.revision++; E.commitCreature(n); say(s.name + ': ' + label(id) + ' ' + why + '.', 3400); return; }
+      E.transform(id, {form, kind: Forms.SPELLS[s.id], owner: 'player', actionId: c?.actionId || null, expires: E.readMinute() + 60, concentrating: !!c}); become(id, form, who);
+    }
+    // El DM transforma a quien quiera, sin tiradas, y lo devuelve a su forma.
+    function dmShape(id) { const body = sheetOf('form', 'Transformar a ' + label(id)); dialog.classList.add('tb-dm-shade'); body.append(el('p', 'tb-note', 'Sin tiradas ni concentración: dura hasta que lo deshagas o llegue a 0 PG.'), formGrid(Forms.options('dm', {cr: 30}), r => { const who = label(id); E.transform(id, {form: r.id, kind: 'dm', owner: id}); become(id, r.id, who); openDm('Escena'); })); }
+    /* ---------- muros mágicos: se ven sobre el mapa antes de gastar nada ---------- */
+    const wallForm = p => Walls.shape(p.s.id, p.at, {angle: p.angle, feet: p.feet, ring: p.ring});
+    const wallView = () => { if (!placing) return null; const f = wallForm(placing); return {spell: placing.s.id, level: placing.level, side: placing.side, ...f, preview: true, bad: !!wallWhy(placing)}; };
+    const reachOf = s => { const m = /^(\d+)/.exec(data.spells[s.id].range); return m ? +m[1] : 60; };
+    function wallWhy(p) { const at = E.player(); return participants.distance(at, p.at) > reachOf(p.s) + 1e-6 ? 'Está a más de ' + reachOf(p.s) + ' pies.' : !clear(at, p.at) ? 'No ves ese punto.' : ''; }
+    function openWall(s, level = s.open[0]?.level ?? s.level) {
+      const info = Walls.SPELLS[s.id], body = sheetOf('cast', s.name); body.append(el('p', 'tb-note', info.how + ' Alcance ' + reachOf(s) + ' pies · concentración.'));
+      if (s.open.length) body.append(el('h3', '', 'Espacio'), chips(s.open.map(o => ({id: o.level, label: 'Nivel ' + o.level + ' (' + o.remaining + ')'})), level, r => openWall(s, r.id)));
+      const go = button('tb-main', s.why || 'Colocar en el mapa', () => placeWall(s, level)); go.disabled = !!s.why; body.append(go, button('tb-second', 'Otros conjuros', openSpells));
+    }
+    function placeWall(s, level) {
+      closeDialog(); route = null; goal = null; const info = Walls.SPELLS[s.id], p = E.player(), foe = visible().find(v => v.id === picked && v.relation === 'hostile') || visible().find(v => v.relation === 'hostile'), t = foe && position(foe.id), yaw = Number(E.yaw?.()) || 0;
+      const at = t ? info.solid ? {x: (p.x + t.x) / 2, z: (p.z + t.z) / 2} : {x: t.x, z: t.z} : {x: p.x - Math.sin(yaw) * 3, z: p.z - Math.cos(yaw) * 3};
+      placing = {s, level, ring: false, feet: Math.min(30, info.len), at: {floor: p.floor, ...at}, angle: Math.atan2(at.z - p.z, at.x - p.x) + Math.PI / 2, side: 1}; placing.side = -Walls.sideOf(wallForm(placing), p); say('Toca el mapa para mover el muro.', 3600);
+    }
+    function raiseWall() {
+      const p = placing, s = p.s, why = spells().find(x => x.id === s.id)?.why || wallWhy(p); if (why) throw Error(why); const foe = visible().find(v => v.relation === 'hostile'); if (foe && !ensureFight(foe.id) && !mine()) { placing = null; return; }
+      const form = wallForm(p); if (!E.castSpell({origin: s.grant.origin, id: s.id, targets: ['player'], level: p.level, concentration: true, stowed: true, agreed: true})) throw Error('No se pudo lanzar.');
+      placing = null; deeds?.act('player'); const c = me().spellcasting?.concentration, r = E.walls.raise({spell: s.id, owner: 'player', level: Math.max(p.level || 0, s.level), dc: me().spellcasting?.dc || 13, side: p.side, actionId: c?.spellId === s.id ? c.actionId : null, ...form});
+      say(s.name + ' en pie' + (r?.rows.length ? ': ' + r.rows.map(x => label(x.id) + ' ' + x.damage + ' PG' + (x.saved ? ' (salva)' : '')).join(', ') : '') + '.', 3600); if (picked && !(E.mapActor(picked)?.hp > 0)) picked = null;
+    }
+    function placingBar() {
+      const p = placing, info = Walls.SPELLS[p.s.id], form = {spell: p.s.id, side: p.side, ...wallForm(p)}, under = visible().filter(v => info.make || info.touch ? Walls.inside(form, position(v.id), .5) : false), why = wallWhy(p), sizes = [10, 20, 30, 40, 60, 100].filter(n => n <= info.len);
+      const rows = [big3('main', '🧱', 'Levantar', why || ((under.length ? 'Alcanza a ' + under.length : 'No daña a nadie') + ((info.make || info.touch) && Walls.inside(form, E.player(), .5) ? ' ¡y a ti!' : '')), raiseWall, why)];
+      if (!p.ring) rows.push(big3('', '↻', 'Girar', '', () => { p.angle += Math.PI / 8; }), big3('', '↔', p.feet + ' pies', 'largo', () => { p.feet = sizes[(sizes.indexOf(p.feet) + 1) % sizes.length]; }));
+      if (info.ring) rows.push(big3('', p.ring ? '╱' : '◯', p.ring ? 'Línea' : 'Anillo', p.ring ? '' : info.ring * 2 + ' pies', () => { p.ring = !p.ring; if (p.ring) p.side = 1; }));
+      if (info.side) rows.push(big3('', '🔥', 'Lado', p.ring ? p.side > 0 ? 'quema dentro' : 'quema fuera' : 'cambia el calor', () => { p.side *= -1; }));
+      rows.push(big3('end', '✕', 'Cancelar', '', () => { placing = null; })); bar.replaceChildren(...rows);
+    }
     function openMore() {
       const body = sheetOf('more', 'Más acciones'), grid = el('div', 'tb-grid'), fight = !!turns();
       const item = (title, help, run, off) => { const b = button('tb-item' + (off ? ' off' : ''), '', () => { if (off) throw Error(off); closeDialog(); run(); }); b.append(el('strong', '', title), el('small', '', off || help)); grid.append(b); };
@@ -508,7 +570,7 @@
       body.append(grid);
     }
     function classTap(row) {
-      if (row.target === 'enemy') { if (!picked) throw Error('Toca a un enemigo.'); return useClass(row, {targetId: picked}); }
+      if (row.target === 'form') return openWild(row); if (row.target === 'enemy') { if (!picked) throw Error('Toca a un enemigo.'); return useClass(row, {targetId: picked}); }
       if (row.target === 'heal') {
         const list = [{id: 'player', label: 'Tú · ' + me().hp + '/' + me().maxHp}, ...visible().filter(v => v.relation !== 'hostile' && v.distance <= 5).map(v => ({id: v.id, label: v.label}))];
         const body = sheetOf('heal', row.label); body.append(el('p', 'tb-note', 'Reserva: ' + row.remaining + ' PG.'), chips(list, '', r => { closeDialog(); useClass(row, {targetId: r.id}); })); return;
@@ -597,7 +659,8 @@
         const side = el('select'); side.setAttribute('aria-label', 'Relación'); for (const [v, t] of Object.entries(participants.relations)) { const o = el('option', '', t); o.value = v; side.append(o); } side.value = a.mapParticipant.relation;
         side.addEventListener('change', () => act(() => { const n = JSON.parse(JSON.stringify(state)); n.actors[id].mapParticipant.relation = side.value; n.revision++; E.commitCreature(n); }));
         const minus = button('tb-mini', '−5', () => change(-5)), plus = button('tb-mini', '+5', () => change(5)), gone = button('tb-mini', '✕', () => { if (turns()?.order.includes(id)) throw Error('Termina el combate para quitarla.'); if (!win.confirm('¿Quitar a ' + label(id) + ' del mapa?')) return; E.commitCreature(bestiary.remove(state, id)); openDm('Escena'); });
-        minus.setAttribute('aria-label', 'Quitar 5 PG'); plus.setAttribute('aria-label', 'Dar 5 PG'); gone.setAttribute('aria-label', 'Quitar del mapa'); line.append(info, side, minus, plus, gone); body.append(line);
+        if (Forms) line.classList.add('has-form');
+        minus.setAttribute('aria-label', 'Quitar 5 PG'); plus.setAttribute('aria-label', 'Dar 5 PG'); gone.setAttribute('aria-label', 'Quitar del mapa'); line.append(info, side, minus, plus, ...(Forms && a.hp > 0 ? [shapeButton(id)] : []), gone); body.append(line);
         const L = a.hp > 0 ? legend(id) : null; if (L) body.append(legendDesk(id, L));
       }
       const whispers = E.directorLog?.() || []; if (whispers.length) {
@@ -606,9 +669,10 @@
       }
       const row = el('div', 'tb-row');
       row.append(button('tb-second', turns() ? 'Terminar combate' : 'Empezar combate con los que están cerca', () => { if (turns()) { endFight('Fin del combate.'); openDm('Escena'); return; } const ids = visible().filter(v => v.relation !== 'neutral').map(v => v.id); if (!ids.length) throw Error('No hay nadie a la vista.'); startFight(ids); }),
-        button('tb-second', 'Curar al personaje', () => { E.commitCreature(kit.wake(state, me().maxHp)); say('Personaje curado.'); openDm('Escena'); }));
+        button('tb-second', 'Curar al personaje', () => { E.commitCreature(kit.wake(state, me().maxHp)); say('Personaje curado.'); openDm('Escena'); }), ...(Forms ? [button('tb-second', Forms.now(me()) ? 'Devolver al personaje a su forma' : 'Transformar al personaje', () => { if (Forms.now(me())) { E.unform('player'); openDm('Escena'); } else dmShape('player'); })] : []));
       body.append(row);
     }
+    function shapeButton(id) { const on = Forms.now(id === 'player' ? me() : E.mapActor(id)), b = button('tb-mini', on ? '↩' : '🐾', () => { if (on) { E.unform(id); openDm('Escena'); } else dmShape(id); }); b.setAttribute('aria-label', on ? 'Volver a su forma' : 'Transformar'); return b; }
     // Lo legendario de un jefe: puntos, resistencia y cada opción a mano, para cuando el DM quiera decidir él.
     const openLegends = new Set();
     function legendDesk(id, L) {
@@ -633,7 +697,8 @@
     const icon = classId => { const img = el('img'); img.alt = ''; img.src = new URL('./juego/assets/dnd-icons/classes/' + classId + '.png', doc.baseURI).href; img.onerror = () => { img.replaceWith(el('span', '', '⚔')); }; return img; };
     function big3(cls, glyph, text, sub, run, off) { const b = button('tb-act ' + cls + (off ? ' off' : ''), '', () => { if (off) throw Error(off); run(); }); b.append(typeof glyph === 'string' ? el('span', 'tb-glyph', glyph) : glyph, el('strong', '', text)); if (sub) b.append(el('small', '', sub)); return b; }
     function paintBar() {
-      const p = me(), fight = !!turns(), rows = [], v = visible();
+      if (placing && (me().hp <= 0 || turns() && !mine())) placing = null; if (placing) return placingBar();
+      const p = me(), fight = !!turns(), rows = [], v = visible(), grip = fight && p.held && E.grab ? p.held : null; if (grip?.inside && E.mapActor(grip.by)?.hp > 0) picked = grip.by;
       if (p.hp <= 0 && kit) {
         const l = kit.life(p), saves = p.deathSaves;
         if (l === 'dying') rows.push(big3('main', '💀', 'Salvación de muerte', saves.successes + ' éxitos · ' + saves.failures + ' fallos', deathSave, fight && !mine() ? 'Espera tu turno.' : ''));
@@ -652,12 +717,15 @@
         const best = foe && active && !reaches(foe, active) ? w.find(x => reaches(foe, x)) || active : active;
         const away = foe && best && !reaches(foe, best);
         const spent = fight && !E.canPlayerWeapon(), still = fight && moveLeft() < 1, arm = best ? best.name + ' ' + signed(best.bonus) : '';
-        if (away && !waiting && held) rows.push(big3('main off', '⛓', 'No puedes moverte', 'Lo intentas al acabar', () => { throw Error('Al terminar tu turno intentas soltarte con una salvación.'); }));
+        if (away && !waiting && grip) rows.push(big3('main off', '⛓', 'No llegas', label(grip.by) + ' te sujeta', () => { throw Error('Záfate o ataca a quien tengas a tu alcance.'); }));
+        else if (away && !waiting && held) rows.push(big3('main off', '⛓', 'No puedes moverte', 'Lo intentas al acabar', () => { throw Error('Al terminar tu turno intentas soltarte con una salvación.'); }));
         else if (away && !waiting && still && !spent && bestiary.ownActionAvailable(state, 'player')) rows.push(big3('main', '🏃', 'Correr', 'para alcanzarlo', () => { dash(); goNear(foe, best.range > 10 ? Math.min(30, best.range) : best.reach, () => {}); }));
         else if (away && !waiting && spent && !still) rows.push(big3('main', '👣', 'Acercarme', label(foe), () => goNear(foe, best.range > 10 ? Math.min(30, best.range) : best.reach, () => {})));
         else rows.push(big3('main', away ? '👣' : '⚔', away ? 'Ir y atacar' : 'Atacar', arm, () => attack(best?.id), waiting ? 'Espera tu turno.' : !foe ? 'Toca a un enemigo.' : spent ? 'Ya usaste tu acción.' : away && still ? label(foe) + ' está a ' + feet(distance(foe)) + ' y ya no te queda movimiento.' : ''));
       }
-      if (p.spellcasting || magic?.grants(p).length) rows.push(big3('', '✨', 'Conjuros', (kit?.slots(p) || []).map(s => s.remaining).join('·') || 'trucos', openSpells, waiting ? 'Espera tu turno.' : ''));
+      if (grip && !waiting) { const t = E.gripInfo(); rows.push(big3('', '⛓', grip.inside ? 'Salir' : 'Zafarte', t.text, () => E.breakFree(), t.why)); }
+      const brick = fight && !waiting && E.walls?.any() ? E.walls.nearest(E.player(), 5) : null; if (brick) rows.push(big3('', '🧱', 'Romper muro', active ? active.name : '', () => say(E.hitWall(brick, active?.id), 3000), E.canPlayerWeapon() && bestiary.ownActionAvailable(state, 'player') ? '' : 'Ya usaste tu acción.'));
+      if (p.spellcasting || magic?.grants(p).length) rows.push(big3('', '✨', 'Conjuros', (kit?.slots(p) || []).map(s => s.remaining).join('·') || 'trucos', openSpells, waiting ? 'Espera tu turno.' : Forms?.now(p) ? 'Transformado no lanzas conjuros.' : ''));
       const use = doc.getElementById('use'), useText = use?.textContent?.trim();
       if (use && useText && useText !== 'Usar' && !waiting) rows.push(big3('', /puerta|llave/i.test(useText) ? '🚪' : '✋', useText, '', () => use.click()));
       const folk = v.find(x => x.relation !== 'hostile' && x.distance <= 10); if (folk && !fight && !calm) rows.push(big3('', pic('persuasion', '💬'), 'Hablar', folk.label, () => openTalk(folk.id)));
@@ -687,7 +755,7 @@
     function paintHero() {
       const p = me(), r = Math.max(0, p.hp / p.maxHp); heroName.textContent = p.name || 'Personaje'; heroFill.style.width = r * 100 + '%'; heroFill.className = r > .5 ? '' : r > .25 ? 'mid' : 'low';
       heroHp.textContent = p.hp + '/' + p.maxHp + (p.temporaryHp ? ' +' + p.temporaryHp : '');
-      const c = p.spellcasting?.concentration, tags = [...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
+      const c = p.spellcasting?.concentration, tags = [...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.held?.inside ? 'Dentro de ' + label(p.held.by) : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
       let ac = p.armorClass; try { ac = sheet.overview(p).armorClass; } catch {} const xp = XP?.progress(p); heroXp.style.width = Math.round((xp?.ratio || 0) * 100) + '%'; hero.title = xp ? xp.to === null ? xp.xp + ' PX · nivel máximo' : xp.xp + ' / ' + xp.to + ' PX' : ''; heroMeta.textContent = 'CA ' + ac + ' · Nv ' + p.level + (xp?.ready ? ' ⬆' : '') + (tags.length ? ' · ' + tags.join(', ') : '');
       if (heroIcon.dataset.id !== p.classId) { heroIcon.dataset.id = p.classId; heroIcon.replaceChildren(icon(p.classId)); }
     }
@@ -710,7 +778,7 @@
     }
     function tick(now = Date.now()) {
       if (closed) return; if (!box.classList.contains('tb-away')) { paintFloats(); try { tale?.paint(); } catch (error) { if (!tick.tale) { tick.tale = 1; console.warn('[Historia]', error); } } } if (now - lastTick < 220) return; lastTick = now; E.story?.attend?.(attention(now));
-      try { const lines = kit?.expire(state, E.readMinute()) || []; if (lines.length) { state.revision++; E.save(); say(lines.join(' ')); } fade(E.readMinute()); checkFight(now);
+      try { const lines = kit?.expire(state, E.readMinute()) || []; if (lines.length) { state.revision++; E.save(); say(lines.join(' ')); } fade(E.readMinute()); watchForms(); checkFight(now);
         // Quien no puede actuar pierde el turno sin tener que pulsar nada.
         const lost = mine() && lostTurn() ? turns().round + ':' + turnId() : ''; if (lost && lost === lostKey && now - lostAt > 2400) { lostKey = ''; E.finishClockRound(); } else if (lost !== lostKey) { lostKey = lost; lostAt = now; if (lost) say('Estás ' + lostTurn().toLowerCase() + ': pierdes el turno.', 2200); } } catch (error) { if (!tick.warned) { tick.warned = 1; console.warn('[Mesa D&D]', error); } }
       update();
@@ -722,7 +790,7 @@
     const onUp = e => {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 14 || Date.now() - down.at > 600) return; down = null; let best = null;
       for (const v of visible()) { const head = E.participantMap?.readHead?.(v.id); if (!head) continue; const d = Math.hypot((head.x - e.clientX) * 1.2, (head.y + 26 - e.clientY) * .8); if (d < 58 && (!best || d < best.d)) best = {id: v.id, d}; }
-      act(() => best ? tapCreature(best.id) : tapGround(e.clientX, e.clientY));
+      act(() => best && !placing ? tapCreature(best.id) : tapGround(e.clientX, e.clientY));
     };
     /* ---------- teclado (PC) ---------- */
     const KEYS = [['WASD o flechas', 'Moverte'], ['Arrastrar', 'Girar la cámara'], ['Rueda', 'Acercar o alejar'], ['Clic', 'Caminar, elegir a alguien o hablar'], ['Enter', 'Acción principal'], ['1 a 9', 'Los botones de abajo, o las opciones de un menú'], ['Tab', 'Cambiar de enemigo'], ['F', 'Atacar'], ['C', 'Conjuros'], ['X', 'Terminar turno'], ['E', 'Abrir puertas y usar cosas'], ['R', 'Tirar dados'], ['B', 'Diario'], ['M', 'Panel del DM'], ['Esc', 'Cerrar']];
@@ -734,6 +802,7 @@
         if (k === 'escape') { eat(); closeDialog(); return; } if (!/^[1-9]$/.test(k)) return;
         const items = [...dialog.querySelectorAll('.tb-body button')].filter(b => !b.disabled && b.offsetParent !== null); if (items[k - 1]) { eat(); items[k - 1].click(); } return;
       }
+      if (k === 'escape' && placing) { eat(); placing = null; update(true); return; }
       const press = i => { const b = bar.children[i]; if (b) { eat(); b.click(); } };
       if (/^[1-9]$/.test(k)) press(k - 1); else if (k === 'enter' && !/^button$/i.test(doc.activeElement?.tagName || '')) press(0);
       else if (k === 'tab') { const foes = visible().filter(v => v.relation === 'hostile').sort((a, b) => a.distance - b.distance); if (!foes.length) return; eat(); const i = foes.findIndex(v => v.id === picked); picked = foes[(i + 1) % foes.length].id; E.selectTarget(picked); update(true); }
@@ -750,7 +819,7 @@
       const p = el('p', '', line); p.dataset.spoken = spoken; if (extra) p.append(' ', extra); journal.append(p); while (journal.children.length > 4) journal.firstChild.remove(); setTimeout(() => p.classList.add('old'), 6000);
     }
     adopt(); update(true);
-    return Object.freeze({update, tick, steer, record, tale, gainXp, raise, startFight, endFight, attack, hide, rest, openDm, openSpells, openMore, openDice, select: id => { picked = id; update(true); }, view: () => ({picked, turn: turnId(), visible: visible(), dialog: dialogKind, log: [...log]}),
+    return Object.freeze({placing: wallView, update, tick, steer, record, tale, gainXp, raise, startFight, endFight, attack, hide, rest, openDm, openSpells, openMore, openDice, select: id => { picked = id; update(true); }, view: () => ({picked, turn: turnId(), visible: visible(), dialog: dialogKind, log: [...log]}),
       close() { closed = true; doc.removeEventListener('keydown', onKeys, true); doc.removeEventListener('pointerup', free, true); doc.removeEventListener('pointercancel', free, true); tale?.close(); closeDialog(); view?.removeEventListener('pointerdown', onDown); view?.removeEventListener('pointerup', onUp); clearTimeout(bannerTimer); box.remove(); doc.body.classList.remove('fh-table-on'); }});
   }
   return Object.freeze({create, engaged, experience, woundText, NOTICE_FT, GROUP_FT});

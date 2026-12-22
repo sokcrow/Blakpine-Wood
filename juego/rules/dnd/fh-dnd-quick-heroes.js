@@ -25,6 +25,16 @@
   artificer:{name:'Tock Engranajes',race:['gnome','rock'],background:'guild-artisan',order:['int','con','dex','wis','cha','str'],skills:['arcana','investigation'],subclass:'battle-smith',weapon:'lightCrossbow',cantrips:['fire-bolt','mending','light'],spells:['cure-wounds','faerie-fire','catapult','sanctuary','heat-metal','invisibility']}
  });
  // Rellena con preferidos válidos y completa con el resto de la lista permitida.
+ // De nivel 4 en adelante, dos conjuros útiles por nivel que la mesa resuelve sola; antes salían los primeros de la lista.
+ const HIGH={
+  wizard:['ice-storm','polymorph','wall-of-fire','cone-of-cold','wall-of-force','wall-of-stone','disintegrate','chain-lightning','wall-of-ice','finger-of-death','delayed-blast-fireball','power-word-stun','sunburst','meteor-swarm','shapechange'],
+  sorcerer:['polymorph','wall-of-fire','cone-of-cold','hold-monster','disintegrate','chain-lightning','finger-of-death','power-word-stun','meteor-swarm'],
+  druid:['polymorph','wall-of-fire','ice-storm','mass-cure-wounds','wall-of-stone','heal','wall-of-thorns','fire-storm','regenerate','sunburst','shapechange'],
+  cleric:['death-ward','flame-strike','mass-cure-wounds','heal','blade-barrier','fire-storm','regenerate','mass-heal'],
+  bard:['polymorph','hold-monster','mass-cure-wounds','regenerate','power-word-stun','true-polymorph'],
+  warlock:['blight','banishment','hold-monster'],paladin:['death-ward','banishment','destructive-wave'],ranger:['freedom-of-movement','xge-golpe-de-viento-acerado']
+ };
+ for(const [id,list]of Object.entries(HIGH)){const h=heroes[id];h.spells=[...list,...h.spells];if(h.prepared)h.prepared=[...list,...h.prepared];}
  const take=(preferred,allowed,count)=>[...new Set([...(preferred||[]).filter(id=>allowed.includes(id)),...allowed])].slice(0,Math.max(0,count));
  const fresh=(list,used)=>list.filter(id=>!used.includes(id));
 

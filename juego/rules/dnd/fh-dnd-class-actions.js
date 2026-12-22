@@ -58,6 +58,10 @@
       if (fight && has(p, 'step-of-the-wind')) add('step-of-the-wind', 'Paso del viento', 'Te destrabas y duplicas tu movimiento.', 'bonus', {resource: 'ki'});
     }
     if (p.classId === 'cleric' && has(p, 'channel-divinity-turn-undead')) add('turn-undead', 'Expulsar muertos vivientes', 'Los muertos vivientes a 30 pies que fallen Sabiduría huyen de ti.', 'action', {resource: 'channel-divinity'});
+    if (p.classId === 'druid' && p.level >= 2) {
+      const on = p.warlockEffects?.polymorph?.kind === 'wild', moon = p.features?.class?.subclassId === 'moon';
+      if (on) add('unshape', 'Volver a tu forma', 'Recuperas tu cuerpo y tus PG.', 'bonus', {on: true}); else if (!p.warlockEffects?.polymorph) add('wild-shape', 'Forma salvaje', 'Te vuelves una bestia ' + Math.floor(p.level / 2) + ' h: sus PG te protegen y conservas tu mente.', moon ? 'bonus' : 'action', {target: 'form', ...(p.level < 20 ? {resource: 'wild-shape'} : {})});
+    }
     if (p.classId === 'wizard' && !fight) add('arcane-recovery', 'Recuperación arcana', 'Recuperas espacios de conjuro hasta la mitad de tu nivel. Una vez al día.', 'free', {resource: 'arcane-recovery', block: spent(p).length ? '' : 'No gastaste espacios'});
     return rows;
   }
@@ -83,7 +87,7 @@
     return {roll, total, hit, critical, damage};
   }
 
-  function use(state, id, {random = Math.random, now = 0, targetId = null, amount = null, distance = () => Infinity} = {}) {
+  function use(state, id, {random = Math.random, now = 0, targetId = null, amount = null, form = null, distance = () => Infinity} = {}) {
     const row = list(state, {now}).find(r => r.id === id);
     if (!row) fail('DND_CLASS_ACTION'); if (!row.enabled) fail(row.why || 'DND_CLASS_ACTION');
     const next = copy(state), p = next.player, t = next.creatureTurns; let text = row.label + '.', events = [];
@@ -104,6 +108,9 @@
       const missing = target.maxHp - target.hp; if (missing <= 0) fail('No le faltan PG.');
       const n = Math.min(missing, row.remaining, Number.isSafeInteger(amount) && amount > 0 ? amount : missing);
       pay(next, 'lay-on-hands', n); target.hp += n; text = 'Imponer las manos: +' + n + ' PG. Quedan ' + (row.remaining - n) + '.';
+    } else if (id === 'wild-shape' || id === 'unshape') {
+      const F = typeof module === 'object' && module.exports ? require('./fh-dnd-forms.js') : globalThis.FHDndForms; if (id === 'unshape') return {state: F.drop(next, 'player'), text: 'Vuelves a tu forma.', events};
+      if (row.max) pay(next, 'wild-shape'); return {state: F.take(next, 'player', {form, kind: 'wild', expires: now + Math.floor(p.level / 2) * 60}), text: '', events};
     } else if (id === 'smite') {
       if (p.smiteArmed) { delete p.smiteArmed; text = 'Guardas el castigo divino.'; }
       else { const s = slots(p), pick = s.find(x => x.level === amount) || s[0]; p.smiteArmed = pick.level; text = 'Castigo divino listo (espacio de nivel ' + pick.level + ').'; }

@@ -602,7 +602,7 @@ Prioridad del Director: «Que dé XP según su CR y qué jugadores participaron 
 - **Sin spam**: lo recién usado vale menos, los alientos se recargan con 5–6, los usos por día y los espacios se gastan, y una mente de INT 8 o más no malgasta un espacio alto en quien ya cae ni baña de fuego a los suyos.
 - Los estados con salvación repetida usan `lingering`; los de un conjuro terminan si su lanzador pierde la concentración.
 - `fh-dnd-director.js`: el Director (la Vigía) **sopla observaciones**, nunca órdenes. INT 3 o menos: ninguna; 4–11: una; 12–15: dos; 16–19: tres; 20+: cuatro. Con poca INT a veces se entienden mal. Si la mesa sufre, calla un poco a los hostiles. Sólo el DM ve la lista («Lo que el Director les sopla»).
-- Fuera de lo automático: engullir, posesión, muros y transformaciones (las acciones legendarias, en el punto 37). Las lleva el DM.
+- Fuera de lo automático: la posesión, que lleva el DM (acciones legendarias en el punto 37; muros, engullir y transformaciones en el 38).
 - Quien no puede actuar pierde su turno solo. Un héroe estable y sin aliados queda «por muerto»: los enemigos se olvidan de él media hora después de despertar.
 
 ## 32. Historia viva: «El testigo»
@@ -673,3 +673,25 @@ Prioridad del Director: varios NPC que piensen por su cuenta, con rumores, testi
 - **DM**: en «Escena», cada jefe tiene su lista para usar una opción a mano (sólo en combate y fuera de su turno). Con los turnos automáticos apagados, todo queda en sus manos. Cuatro opciones las cuenta siempre él: Drenaje psíquico (aboleth), Nube de tinta (kraken), Canalizar energía negativa (señor de las momias) y Escudo resplandeciente (unicornio).
 - La muerte del héroe sin aliados en pie termina el combate; antes los enemigos seguían esperando turno tras turno.
 - Las preguntas del navegador (por ejemplo «¿Usas Escudo?») detienen la página entera. El vigilante de `fh-preview-diagnostics.js` ya no toma esa pausa por un motor caído.
+
+## 38. Muros mágicos, presas tragadas y transformaciones
+
+**Muros** (`fh-dnd-walls.js`, viven en `state.walls`)
+- Siete conjuros: fuego, viento, piedra, fuerza, hielo, espinas y barrera de cuchillas. El de luz prismática lo lleva el DM. `castSpell` solo los paga (`mode: 'utility'`) y `walls.raise` los levanta y hace el daño.
+- El motor envuelve `teleportWorld`, `practiceMap` y `participantMap` (`through`): el muro sólido corta paso y disparo, el opaco la vista y el de viento desvía flechas. Todo lo que pregunta por la vista o el paso lo respeta sin saber que hay muros.
+- Daño al aparecer, al cruzar (una vez por turno) y al empezar o acabar el turno, según el conjuro. Hielo y piedra se rompen por tramos de 10 pies: «Romper muro» en la barra. Caen con la concentración (`sweepHazards`).
+- **Jugador**: el conjuro abre la colocación con vista previa en 3D. Toca el mapa para moverlo; botones para girar, largo, línea o anillo y lado que quema.
+- **IA**: `wallPlays` busca dónde le conviene. Quien piensa rodea el fuego o lo cruza solo si aguanta; golpea el tramo que le estorba y se aparta de las llamas. Nunca encierra al personaje en un muro de fuerza.
+
+**Agarrar y tragar** (`fh-dnd-grab.js`, vive en `actor.held`)
+- Lee del SRD quién agarra (CD, si apresa, a cuántos) y los nueve que tragan. El daño repetido llega al empezar el turno de la criatura; escupe si le hacen bastante daño desde dentro y suelta si muere o no puede actuar.
+- Dentro, nadie de fuera alcanza a la presa y ella solo alcanza a quien la tragó. El personaje tiene «Zafarte», o «Salir» si basta la Fuerza.
+- Cada golpe de un ataque múltiple guarda ahora su `actionId`; antes los efectos añadidos (veneno, derribo, agarre) se perdían en los ataques múltiples.
+
+**Transformaciones** (`fh-dnd-forms.js`, sobre `warlockEffects.polymorph`)
+- Forma salvaje (acción de clase, límites por nivel), Polimorfar, Polimorfar verdadero y Cambiar de forma. A 0 PG o al perder la concentración vuelve la forma original con el daño que sobró. Transformado no se lanzan conjuros ni Escudo.
+- Los licántropos en forma humana pasan a híbrido en su primer turno. En «Escena», el DM transforma a cualquiera con 🐾 y lo devuelve con ↩.
+
+**Dibujo** (`fh-dnd-scenery.js`): muros, vista previa y ficha del personaje transformado. `scene()` del motor dice qué hay que dibujar.
+
+Los personajes rápidos de nivel 7 o más llevan ahora conjuros altos útiles (muros, Polimorfar, Cono de frío, Desintegrar…); antes salían los primeros de la lista.

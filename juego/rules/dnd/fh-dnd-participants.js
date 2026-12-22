@@ -362,5 +362,5 @@
   if(!B.validState(s)||!has(s.player,'healer')||s.creatureTurns||!participant(s,id)?.hp)fail('DND_HEALER');
   const n=JSON.parse(JSON.stringify(s));delete n.actors[id].healerTreated;n.revision++;return n;
  }
- return Object.freeze({riderMount,mounting,mountTravel,mountTerrainCost,settleMount,mountedMeleeAdvantage,redirectMountAttack,mountedDamageAfterSave,shield,kin,maneuver,stand,shieldCheck,handRange,activeHand,handAction,healerUses,buyKit,useKit,recoverTreatment,relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
+ return Object.freeze({sizeOfPlayer,riderMount,mounting,mountTravel,mountTerrainCost,settleMount,mountedMeleeAdvantage,redirectMountAttack,mountedDamageAfterSave,shield,kin,maneuver,stand,shieldCheck,handRange,activeHand,handAction,healerUses,buyKit,useKit,recoverTreatment,relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
 });

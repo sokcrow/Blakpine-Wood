@@ -32,11 +32,18 @@
   if(!combat.validState(gameState.dnd))throw Error('DND_STATE_INVALID');
   const state=gameState.dnd,playerId=identity.characterId;
   let table=null;const plainNotice=notice;notice=(text,ms)=>{plainNotice(text,ms);try{table?.record(text);}catch{}};
+  // Los muros mágicos y las presas tragadas mandan sobre la vista, el paso y el alcance que da el mapa.
+  let walls=null,grab=null;
+  const through=(world,rules)=>{if(!world)return world;return new Proxy(Object.isFrozen(world)?{...world}:world,{get(t,k){const f=t[k],r=Object.hasOwn(rules,k)?rules[k]:null;return r&&typeof f==='function'?function(...a){const v=f.apply(this,a);return v&&walls?.any()&&!r(...a)?false:v;}:f;}});};
+  teleportWorld=through(teleportWorld,{canSee:(a,b)=>walls.open(a,b,'sight'),canOccupy:p=>!walls.stands(p.floor,p.x,p.z)});
+  practiceMap=through(practiceMap,{canSee:(a,b)=>walls.open(a,b,'sight')&&walls.open(a,b,'shot'),canTraverse:(a,b,mode)=>mode==='teleport'?!walls.stands(b.floor,b.x,b.z):['walk','move','forced','jump'].includes(mode)?walls.fraction(a,b)>=1-1e-6:walls.open(a,b,'shot')});
+  participantMap=through(participantMap,{canReach:(a,b)=>walls.open(a,b,'shot')});
   let closed=false,hud=null,clockHud=null,keenMind=null,sequence=0,restWindow=null,stopEncounter=()=>{},closeFeyPicker=null;
   function startFeyStep(choice){
    const fey=globalThis.FHDndFeyStep;
    const resource=typeof choice==='string'?choice:hud?.feyMethod?.value||fey?.key;
    if(closed||!fey||!teleportWorld||!fey.options(state.player).some(x=>x.key===resource))return;
+   if(state.player.held?.inside){notice('Desde dentro no ves adónde saltar.',2200);return;}
    closeFeyPicker?.();
    globalThis.FHPlayerMenu?.close?.(false);
    const world={...teleportWorld,canOccupy:target=>teleportWorld.canOccupy(target)&&!Object.values(state.actors).some(a=>{
@@ -49,7 +56,7 @@
     const snapshot={player:state.player,turns:state.creatureTurns,revision:state.revision};
     let undo=()=>{};
     try{
-     undo=world.move(target);state.player=plan.player;combat.reveal(state.player);
+     undo=world.move(target);state.player=plan.player;combat.reveal(state.player);globalThis.FHDndGrab?.release(state.player);
      if(plan.turns)state.creatureTurns=plan.turns;
      state.revision++;save();
     }catch{
@@ -147,12 +154,12 @@
   const mapIds=()=>participants?.ids(state)||[];
   const creatureLabel=p=>globalThis.FHDndNpc?.label(p,globalThis.FH_DND_BESTIARY_TEXT?.names)||globalThis.FH_DND_BESTIARY_TEXT?.names?.[p.bestiaryId]||p.bestiaryId;
   function occupied(floor,x,z){return mapIds().some(id=>{const a=mapActor(id),p=a.mapParticipant.position;
-   return a.hp>0&&p.floor===floor&&Math.hypot(x-p.x,z-p.z)<.62;
+   return a.hp>0&&!a.held?.inside&&p.floor===floor&&Math.hypot(x-p.x,z-p.z)<.62;
   });}
   // Quién le cierra el paso al personaje. Fuera de combate se cruza entre la gente que no es hostil (5e: se puede
   // pasar por el espacio de una criatura no hostil); y si quedó encima de alguien, siempre puede apartarse.
   function blocks(floor,x,z){const at=player?.();return mapIds().some(id=>{const a=mapActor(id),p=a.mapParticipant.position,d=Math.hypot(x-p.x,z-p.z);
-   if(!(a.hp>0)||p.floor!==floor||d>=.62||!state.creatureTurns&&a.mapParticipant.relation!=='hostile')return false;
+   if(!(a.hp>0)||a.held?.inside||p.floor!==floor||d>=.62||!state.creatureTurns&&a.mapParticipant.relation!=='hostile')return false;
    return !(at&&at.floor===floor&&Math.hypot(at.x-p.x,at.z-p.z)<.62&&d>=Math.hypot(at.x-p.x,at.z-p.z));
   });}
   let mapRenderKey=null;
@@ -202,7 +209,7 @@
   function canTarget(id,p,reach){
    if(!creatureFor(id))return targetPort.canAttack(id,p,reach);
    const target=readTarget(id),distance=targetDistance(id,p);
-   return mapActor(id)?.mapParticipant.cover!=='full'&&!!target&&!p.inactive&&!p.sleeping&&!p.inElevator&&typeof distance==='number'&&
+   return mapActor(id)?.mapParticipant.cover!=='full'&&!grab?.outOfReach('player',id)&&!!target&&!p.inactive&&!p.sleeping&&!p.inElevator&&typeof distance==='number'&&
     distance<=(reach??(mapActor(id)?(combat.attackProfile(state.player).longRangeFt||combat.attackProfile(state.player).rangeFt):combat.attackProfile(state.player).rangeFt))+1e-8&&(mapActor(id)?participantMap.canReach(p,target):practiceMap?.canSee(p,target))===true;
   }
   function listTargets(p,reach){
@@ -733,7 +740,7 @@
   function mapPositionOccupied(id,b,a=b){
    return mapIds().some(k=>{
     const other=state.actors[k],p=other.mapParticipant.position;
-    if(k===id||other.hp<=0||p.floor!==b.floor)return false;
+    if(k===id||other.hp<=0||p.floor!==b.floor||other.held?.inside||other.held?.by===id||state.actors[id]?.held?.by===k)return false;
     const dx=b.x-a.x,dz=b.z-a.z,span=dx*dx+dz*dz,f=span?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/span)):0;
     return Math.hypot(p.x-a.x-f*dx,p.z-a.z-f*dz)<.762-1e-8;
    });
@@ -1189,7 +1196,8 @@
     to=targetId==='player'?player():mapActor(targetId)?.hp>0?readTarget(targetId):null;
    if(!action||!to||to.inactive||to.sleeping||to.inElevator||from.floor!==to.floor)return null;
    const distanceFt=participants.distance(from,to);
-   if(distanceFt>action.reach+1e-8||!practiceMap.canTraverse(from,to,'attack'))return null;
+   if(distanceFt>action.reach+1e-8||!practiceMap.canTraverse(from,to,'attack')||grab?.outOfReach(actorId,targetId))return null;
+   if(action.ranged&&walls?.any()&&arrows(actor,actionId)&&walls.deflects(from,to))return null;
    const playerTarget=targetId==='player',blindSense=playerTarget&&!dmUnseen&&combat.hasStyle(state.player,'blind-fighting')&&distanceFt<=10+1e-8,
     visible=playerTarget&&!dmUnseen&&(borrowedSight(actorId)??(blindSense||!state.player.conditions?.includes('blinded')&&!combat.invisible(actor)&&teleportWorld.canSee(to,from)===true));
    return {melee:!action.ranged,distanceFt,targetSeesAttacker:visible,unseenAttacker:playerTarget&&(!visible||!!state.player.reckless),
@@ -1199,6 +1207,8 @@
      (!combat.invisible(actor)||bestiary.seesInvisible(state.player,participants.distance(player(),from)))&&
      (teleportWorld.canSee(player(),from)===true||combat.hasStyle(state.player,'blind-fighting')&&participants.distance(player(),from)<=10+1e-8&&practiceMap.canTraverse(player(),from,'attack'))};
   }
+  // Flechas, virotes y dagas: el muro de viento las desvía; rocas de gigante y rayos no.
+  function arrows(actor,actionId){const a=(actor.actions||[]).find(x=>x.id===actionId);return !!a&&a.id!=='kit-bolt'&&!/roca|rock/i.test((a.originalName||'')+(a.name||''))&&['piercing','slashing','bludgeoning'].includes(a.damage?.[0]?.type);}
   function canSeeFearSource(actor){
    return !actor?.conditions?.includes('blinded')&&!combat.invisible(state.player)&&
     actor?.mapParticipant?.position&&teleportWorld?.canSee(actor.mapParticipant.position,player())===true;
@@ -1243,6 +1253,7 @@
    currentWalk.push({from:a,to:b});
   }
   function finishWalk(from,to){
+   if(walls?.any()){const extra=walls.moved('player',from,to);if(extra&&state.creatureTurns?.tacticalMovement){const n=JSON.parse(JSON.stringify(state)),m=n.creatureTurns.tacticalMovement;m.escapeFeet=(m.escapeFeet||0)+extra;n.revision++;commitCreature(n);}}
    const route=currentWalk;currentWalk=[];
    if(!motion||!motion.enabled(state)||!state.creatureTurns||!route.length)return;
    const seen=(actor,a,b)=>!actor.conditions?.includes('blinded')&&!combat.hiddenFrom(state.player,actor.mapParticipant?.instanceId)&&
@@ -2159,6 +2170,8 @@
      participants.distance(origin,from)>reach+1e-8&&participants.distance(origin,move.position)<=reach+1e-8&&
      bestiary.canReact(state,'player')&&teleportWorld.canSee(origin,move.position)&&!combat.invisible(mapActor(id))&&combat.superiority(state.player,'brace').length)
      preparedManeuver('brace',id);
+   if(walls?.any()){const extra=walls.moved(id,from,mapActor(id).mapParticipant.position);if(extra&&state.creatureTurns){const n=JSON.parse(JSON.stringify(state));n.creatureTurns.practiceMovedFt=(n.creatureTurns.practiceMovedFt||0)+extra;n.revision++;commitCreature(n);}}
+   grab?.follow(id);
    return move;
   }
   function stepMapCreature(direction,disengage,result){
@@ -2176,6 +2189,40 @@
      (move.attack?.smite?' Castigo sobrenatural: '+move.attack.smite.damage+' PG de fuerza'+(move.attack.smite.prone?' y derribada.':'.'):'');
    }catch(e){result.textContent=e.message==='DND_DRAGON_FEAR_MOVE'?'Está Asustada y no puede acercarse a ti voluntariamente.':'La criatura no puede dar ese paso. Revisa el turno, la velocidad y los obstáculos.';}
   }
+  // Muros mágicos y monstruos que agarran o tragan.
+  const pointOf=id=>id==='player'?player():mapActor(id)?.mapParticipant?.position,choices={chooseLuck,chooseEndurance,chooseTomb};
+  const standFree=(id,p)=>{try{return teleportWorld.canOccupy(p)!==false&&!mapPositionOccupied(id,p)&&(id==='player'||participants.distance(p,player())>2);}catch{return false;}};
+  function shiftTo(id,p){if(id==='player'){teleportWorld.move(p);if(!closed)try{save();}catch{}}else{const n=JSON.parse(JSON.stringify(state));n.actors[id].mapParticipant.position={...n.actors[id].mapParticipant.position,floor:p.floor,x:p.x,z:p.z};n.revision++;commitCreature(n);}}
+  if(participants&&teleportWorld){
+   const shared={read:()=>state,commit:n=>commitCreature(n),combat,bestiary,player,who:mapActor,label:id=>creatureLabel(mapActor(id)||{}),random,now:readMinute,notice:(text,ms)=>notice(text,ms),free:standFree,move:shiftTo,choices,distance:participants.distance};
+   walls=globalThis.FHDndWalls?.create(shared)||null;
+   grab=globalThis.FHDndGrab?.create({...shared,texts:()=>globalThis.FH_DND_BESTIARY_ACTION_TEXT,sizeOf:id=>id==='player'?state.player.sizeNow||participants.sizeOfPlayer(state.player):String(state.actors[id]?.sizeNow||M5(mapActor(id)||{})?.size||'medium').toLowerCase(),canReach:(a,b)=>practiceMap?.canTraverse(a,b,'forced')!==false})||null;
+  }
+  // El personaje se zafa (Atletismo o Acrobacias) o sale de dentro a pura Fuerza; gasta su acción.
+  function gripInfo(){
+   const h=state.player.held;if(!h)return null;const p=state.player,plus=(k,id)=>{try{return sheet.bonus(p,k,id);}catch{return 0;}},best=h.inside?{name:'Fuerza',bonus:plus('ability','str')}:[{name:'Atletismo',bonus:plus('skill','athletics')},{name:'Acrobacias',bonus:plus('skill','acrobatics')}].sort((a,b)=>b.bonus-a.bonus)[0];
+   return {...best,text:h.dc?best.name+' '+(best.bonus>=0?'+':'')+best.bonus+' · CD '+h.dc:'',why:!h.dc?'Hiérelo desde dentro hasta que te escupa.':bestiary.ownActionAvailable(state,'player')?'':'Ya usaste tu acción.'};
+  }
+  function breakFree(){
+   const t=gripInfo();if(!t)return;if(t.why)throw Error(t.why);const by=creatureLabel(mapActor(state.player.held.by)||{}),n=JSON.parse(JSON.stringify(state));n.creatureTurns.actionsUsed=[...new Set([...(n.creatureTurns.actionsUsed||[]),'player'])];n.revision++;commitCreature(n);
+   const r=grab.struggle('player',t.bonus);notice(t.name+' '+r.total+' contra CD '+r.dc+': '+(r.ok?'te sueltas de '+by+'.':by+' no te suelta.'),3000);
+  }
+  function hitWall(spot,weaponId){
+   const row=(sheet.overview(state.player).attacks||[]).find(a=>a.id===weaponId)||sheet.overview(state.player).attacks[0];if(!row||!bestiary.ownActionAvailable(state,'player'))throw Error('Ya usaste tu acción.');
+   const n=JSON.parse(JSON.stringify(state));n.creatureTurns.actionsUsed=[...new Set([...(n.creatureTurns.actionsUsed||[]),'player'])];n.revision++;commitCreature(n);
+   const text=strikeWall(spot,row.attackBonus,Math.max(1,state.player.features?.class?.extraAttack||1),[{dice:String(row.range?.dice||'1d4').replace(/\s/g,'').replace(/[−–]/g,'-').match(/^\d+d\d+(?:[+-]\d+)?/)?.[0]||'1d4',type:row.damageType||'bludgeoning'}]);return text[0].toUpperCase()+text.slice(1)+'.';
+  }
+  // Transformaciones: el DM, un conjuro o la Forma salvaje.
+  function transform(id,opts){const F=globalThis.FHDndForms;if(!F)throw Error('Ahora no se puede.');commitCreature(F.take(state,id,opts));grab?.sweep?.();updateHud();}
+  function unform(id){const F=globalThis.FHDndForms;if(F?.now(id==='player'?state.player:state.actors[id])){commitCreature(F.drop(state,id));updateHud();}}
+  function aiShift(id){
+   const F=globalThis.FHDndForms,to=F?.hybrid(mapActor(id)?.bestiaryId);if(!to||!bestiary.ownActionAvailable(state,id))return null;const n=F.morph(state,id,to);n.creatureTurns.actionsUsed=[...new Set([...(n.creatureTurns.actionsUsed||[]),id])];commitCreature(n);
+   const t=aiSnapshot(id,[]).targets.filter(x=>x.hp>0).sort((a,b)=>a.distanceFt-b.distanceFt)[0];const near=t&&aiMove(id,t.id,5,false);return ['¡se transforma en '+creatureLabel(mapActor(id)).toLowerCase()+'!',...(near?['se acerca']:[])];
+  }
+  const feels=a=>type=>a?.immunities?.includes(type)?0:a?.resistances?.includes(type)?.5:a?.vulnerabilities?.includes(type)?2:1;
+  // Empieza o acaba un turno: muros que queman, ácido del estómago y presas escupidas.
+  function turnEdge(id,phase){try{if(phase==='start'){walls?.turn(id,'start');grab?.start(id);}else{grab?.end(id);walls?.turn(id,'end');}}catch(e){console.warn('[DnD turno]',e);}}
+  function sweepHazards(){if(closed||aiRunning)return;try{for(const w of walls?.sweep()||[])notice('Se desvanece: '+(globalThis.FHDndWalls.SPELLS[w.spell]?.name||'muro').toLowerCase()+'.',2200);if(state.player.held||Object.values(state.actors).some(a=>a.held))grab?.sweep();}catch(e){console.warn('[DnD barrido]',e);}}
   // GOAP de criaturas D&D: decide con FHDndGoap y ejecuta con las mismas reglas que los botones del DM.
   const AI_KEY='fh_dnd_creature_ai_v1';
   let aiTimer=0,aiRunning=false,aiLast=null;const aiFleeing=new Set();
@@ -2199,6 +2246,7 @@
     if(r===rel){allies++;continue;}
     if(rel==='hostile'?r==='ally':r==='hostile')targets.push({id:other,hp:a.hp,maxHp:a.maxHp||a.hp,distanceFt:participants.distance(from,at),visible:see(at)&&!combat.invisible(a)});
    }
+   if(grab)for(let i=targets.length;i--;)if(grab.outOfReach(id,targets[i].id))targets.splice(i,1);
    const strikes=aiStrikes(actor).map(x=>{let average=x.average??0;if(x.average===undefined)try{const r=bestiary.actionRange(actor,x.id);average=((r.min||0)+(r.max||0))/2;}catch{}return {id:x.id,reach:x.reach,ranged:!!x.ranged,average};});
    const kind=M5(actor)?.type;
    const self={id,name:creatureLabel(actor),x:from.x,z:from.z,floor:from.floor,mindless:['construct','ooze','plant'].includes(kind)||kind==='undead'&&(actor.abilities?.int??10)<8,hp:actor.hp,maxHp:actor.maxHp||actor.hp,int:actor.abilities?.int??10,relation:rel,
@@ -2219,11 +2267,11 @@
   function kitRows(actor){
    const K=globalThis.FHDndCreatureKit;if(!K)return [];
    const own=K.rows(actor,globalThis.FH_DND_BESTIARY_ACTION_TEXT).filter(r=>K.ready(actor,r)),c=globalThis.FHDndCreatureTraits?.entries(actor.bestiaryId)?.find(e=>e.spellcasting)?.spellcasting;
-   return c?own.concat(K.spellRows(bestiary.mapSpellOptions(actor),{attackBonus:c.attackBonus,modifier:Math.floor(((actor.abilities?.[c.ability]??10)-10)/2),names:globalThis.FH_DND_CONTENT_TEXT?.spellNames})):own;
+   return c?own.concat(K.spellRows(bestiary.mapSpellOptions(actor).filter(o=>!walls||!globalThis.FHDndWalls.supports(o.id)),{attackBonus:c.attackBonus,modifier:Math.floor(((actor.abilities?.[c.ability]??10)-10)/2),names:globalThis.FH_DND_CONTENT_TEXT?.spellNames})):own;
   }
   function aiInsight(id,actor,base,see,own=null){
    const K=globalThis.FHDndCreatureKit,D=globalThis.FHDndDirector,rel=base.self.relation,round=state.creatureTurns?.round||1;
-   const views=['player',...mapIds()].filter(k=>k!==id).map(k=>kitView(k,base.self,see)).filter(v=>v&&v.floor===base.self.floor);
+   const views=['player',...mapIds()].filter(k=>k!==id).map(k=>kitView(k,base.self,see)).filter(v=>v&&v.floor===base.self.floor&&!grab?.outOfReach(id,v.id));
    const side=k=>k==='player'?'ally':mapActor(k)?.mapParticipant?.relation,enemy=k=>rel==='hostile'?side(k)==='ally':side(k)==='hostile',foes=views.filter(v=>enemy(v.id)&&base.targets.some(t=>t.id===v.id)),friends=views.filter(v=>side(v.id)===rel);
    for(const t of base.targets){const v=foes.find(f=>f.id===t.id);if(v){t.ac=v.ac;const types=(actor.actions||[]).filter(a=>Number.isFinite(a.attack_bonus)).flatMap(a=>(a.damage||[]).slice(0,1).map(d=>d.type));
     t.soak=types.length?types.reduce((n,x)=>n+(v.immunities.includes(x)?0:v.resistances.includes(x)?.5:v.vulnerabilities.includes(x)?2:1),0)/types.length:1;}}
@@ -2232,6 +2280,7 @@
    const hints=D&&vigiaEnabled()?D.advise({self:{...base.self,hasArea:rows.some(r=>r.kind==='save'&&r.shape!=='one'),hasSave:rows.some(r=>r.kind==='save'),hasStrong:rows.some(r=>r.usage||r.cost>=3)},foes,friends,facts:{round,lastTarget:aiLastTarget},mood:{pressure:vigia?.tension||0}},{random:directorRandom}):[];
    const advice=D?D.digest(hints):null,used=aiMemory.get(id)||{},memory=Object.fromEntries(Object.entries(used).map(([k,n])=>[k,round-n]));
    const plays=rows.length&&base.self.actionAvailable?K.plays(rows,{self:base.self,foes,friends:friends.filter(f=>f.hp>0),speedFt:base.self.speedLeftFt,memory,concentrating:!!actor.spellcasting?.concentration,invisible:combat.invisible(actor),insight:{knowsDefenses:advice?.knowsDefenses},focus:Object.keys(advice?.bias||{})}):[];
+   if(base.self.actionAvailable&&!actor.chainBond)try{plays.push(...wallPlays(id,base,foes,friends));plays.sort((a,b)=>b.value-a.value);}catch(e){console.warn('[DnD muros]',e);}
    return {...base,plays,hints,advice};
   }
   // El azar del Director no gasta los dados de la partida.
@@ -2250,6 +2299,7 @@
   const STATE_TEXT={prone:'derribado',paralyzed:'paralizado',stunned:'aturdido',poisoned:'envenenado',frightened:'asustado',blinded:'cegado',restrained:'apresado',unconscious:'inconsciente',incapacitated:'incapacitado'};
   function kitUse(id,play){
    const K=globalThis.FHDndCreatureKit,row=play.row,actor=mapActor(id);if(!K||!actor||!bestiary.ownActionAvailable(state,id))return null;
+   if(play.kind==='wall')return aiRaise(id,play);
    const from=actor.mapParticipant.position,label=row.label.toLowerCase(),actionId=sessionId+':kit:'+(++sequence),who=k=>k==='player'?'tú':creatureLabel(mapActor(k)||{});
    const see=to=>{try{return teleportWorld.canSee(from,to)===true;}catch{return false;}},aim=aiPoint(play.targetId);
    if(!aim)return null;
@@ -2273,7 +2323,7 @@
     let to=null;for(let k=0;k<12&&!to;k++){const a=k*Math.PI/6,p={floor:from.floor,x:aim.x+Math.cos(a)*1.3,z:aim.z+Math.sin(a)*1.3};if(teleportWorld.canOccupy?.(p)&&!mapPositionOccupied(id,p,from)&&participants.distance(from,p)<=row.range)to=p;}
     if(!to)return null;caster.mapParticipant.position=to;out.push('se teletransporta junto a '+(play.targetId==='player'?'ti':who(play.targetId)));
    }else{
-    const all=['player',...mapIds()].filter(k=>k!==id&&get(k)?.hp>0).map(k=>({id:k,...aiPoint(k)})).filter(p=>Number.isFinite(p.x)&&p.floor===from.floor&&!p.inactive);
+    const all=['player',...mapIds()].filter(k=>k!==id&&get(k)?.hp>0).map(k=>({id:k,...aiPoint(k)})).filter(p=>Number.isFinite(p.x)&&p.floor===from.floor&&!p.inactive&&!grab?.outOfReach(id,p.id));
     const inside=row.kind==='sure'||row.shape==='one'?all.filter(p=>p.id===play.targetId&&participants.distance(from,p)<=row.range+.5):K.covered(row,from,{...aim,id:play.targetId},all),selective=/Presencia aterradora|Rostro|Nimbo|Chillido|Gemido/i.test(row.label),rel=actor.mapParticipant.relation;
     const hit=inside.filter(p=>see(p)&&!(selective&&(p.id==='player'?'ally':mapActor(p.id)?.mapParticipant?.relation)===rel));
     if(!hit.length)return null;
@@ -2322,7 +2372,7 @@
    const act=state.lastEncounterAction,hits=(act?.attacks||[]).filter(a=>a.hit);if(!hits.length)return '';
    const done=new Set(),out=[];
    for(const h of hits){
-    const key=h.actionId||actionId;if(done.has(key))continue;done.add(key);
+    const key=h.actionId||actionId;if(done.has(key)||grab?.rule(id)?.swallow?.action===key)continue;done.add(key);
     const r=K.rider(actor,key,globalThis.FH_DND_BESTIARY_ACTION_TEXT);if(!r)continue;
     const n=JSON.parse(JSON.stringify(state)),target=targetId==='player'?n.player:n.actors[targetId];if(!target?.hp)break;
     if(r.except?.some(x=>target.creatureType===x||String(target.speciesId||'').includes(x)))continue;
@@ -2341,6 +2391,7 @@
     }
     n.revision++;commitCreature(n);out.push(text+'.');
    }
+   const caught=grab?.onHit(id,targetId,{...act,actionId:act?.actionId||actionId});if(caught)out.push(caught+(/[!)]$/.test(caught)&&/^[¡]/.test(caught)?'':'.'));
    return out.join(' ');
   }
   // Al final de su turno, quien sufre un estado con salvación repetida lo intenta otra vez.
@@ -2367,6 +2418,8 @@
   function aiPoint(targetId){return targetId==='player'?player():mapActor(targetId)?.mapParticipant.position||null;}
   function aiMove(id,targetId,stopAtFt,away){
    let moved=false,route=null;if(!away)stopAtFt=Math.max(2.5,stopAtFt-.75);
+   const around=(from,point)=>{const W=globalThis.FHDndLifeWorld,L=globalThis.FHDndLife,who=mapActor(id);if(!L?.path)return null;const open=(x,z)=>(W?.walkable?W.walkable(from.floor,x,z):teleportWorld.canOccupy({floor:from.floor,x,z}))&&!mapPositionOccupied(id,{floor:from.floor,x,z},from),near=wary(who)?1:0;
+    return (near&&walls?.any()?L.path(from,point,(x,z)=>open(x,z)&&!walls.near(from.floor,x,z,true),{cell:.762,maxNodes:4000}):null)?.slice(1)||L.path(from,point,(x,z)=>open(x,z)&&!walls?.near(from.floor,x,z),{cell:.762,maxNodes:4000})?.slice(1)||null;};
    for(let i=0;i<60;i++){
     const t=state.creatureTurns,actor=mapActor(id),point=aiPoint(targetId);
     if(!actor||actor.hp<=0||t?.order[t.at]!==id||!point)break;
@@ -2377,17 +2430,83 @@
     else to=globalThis.FHDndGoap.destination(from,point,{stopAtFt,budgetFt:Math.min(5,left),away});
     if(!to)break;
     const adjacent=d<=5+1e-6,disengage=away&&adjacent&&bestiary.ownActionAvailable(state,id);
+    // Delante hay fuego o cuchillas: rodea si puede; si no hay otro camino, solo cruza quien puede aguantarlo.
+    if(walls?.any()&&wary(actor)){const hurt=walls.risk(from,to,feels(actor));if(hurt>actor.hp*.12){if(away)break;if(!route&&(route=around(from,point)))continue;if(hurt>actor.hp*.5)break;}}
     try{moveMapCreatureTo(id,to,disengage);moved=true;}
     catch{
      // Camino directo bloqueado: rodea muebles y abre puertas sin llave.
      const W=globalThis.FHDndLifeWorld,L=globalThis.FHDndLife;
      if(route){if(W?.openDoorNear?.(from.floor,to.x,to.z)&&i<40)continue;break;}
      if(away||!W?.walkable||!L?.path)break;
-     route=L.path(from,point,(x,z)=>W.walkable(from.floor,x,z)&&!mapPositionOccupied(id,{floor:from.floor,x,z},from),{cell:.762,maxNodes:4000})?.slice(1)||null;
+     route=around(from,point);
      if(!route)break;
     }
    }
    return moved;
+  }
+  // Quien no piensa no esquiva el fuego.
+  const wary=a=>!['construct','ooze','plant'].includes(M5(a)?.type)&&!(M5(a)?.type==='undead'&&(a.abilities?.int??10)<8);
+  // Acaba el turno en el borde de las llamas: se aparta si le queda paso y no tiene a nadie encima.
+  function aiLeaveHeat(id){
+   const a=mapActor(id),from=a?.mapParticipant.position;if(!from||!walls?.any()||!wary(a))return false;const hurt=walls.hot(from).reduce((n,w)=>n+globalThis.FHDndWalls.mean(globalThis.FHDndWalls.pack(w,'touch').dice)*feels(a)(globalThis.FHDndWalls.pack(w,'touch').type),0);
+   if(hurt<=a.hp*.12)return false;const left=Math.max(0,combat.movementSpeed(a)-(state.creatureTurns?.practiceMovedFt||0));
+   for(let ft=5;ft<=left+1e-6;ft+=5)for(let k=0;k<12;k++){const to={floor:from.floor,x:from.x+Math.cos(k*Math.PI/6)*ft*.3048,z:from.z+Math.sin(k*Math.PI/6)*ft*.3048};if(walls.hot(to).length||walls.near(to.floor,to.x,to.z,true)||walls.risk(from,to)>0||!standFree(id,to))continue;
+    try{for(let at=5;at<=ft;at+=5){const here=mapActor(id).mapParticipant.position,k2=Math.min(1,5/((ft-at)+5));moveMapCreatureTo(id,{floor:from.floor,x:here.x+(to.x-here.x)*k2,z:here.z+(to.z-here.z)*k2},false);}return true;}catch{return true;}}
+   return false;
+  }
+  // Un muro de hielo o de piedra le cierra el paso: golpea el tramo que tiene delante.
+  function aiBreakWall(id,targetId){
+   const a=mapActor(id),from=a?.mapParticipant.position,aim=aiPoint(targetId);if(!from||!aim||!walls?.any()||!bestiary.ownActionAvailable(state,id))return null;const spot=walls.between(from,aim);if(!spot)return null;
+   const rows=aiStrikes(a).filter(s=>!s.ranged&&s.reach+1>=spot.feet).sort((x,y)=>y.average-x.average),row=rows[0],bite=(a.actions||[]).filter(x=>Number.isFinite(x.attack_bonus)&&x.damage?.length).map(x=>({x,avg:x.damage.reduce((n,d)=>n+(globalThis.FHDndCreatureKit?.average(d.damage_dice||d.dice)||0),0)})).sort((p,q)=>q.avg-p.avg)[0];if(!row||!bite)return null;
+   const text=strikeWall(spot,bite.x.attack_bonus,Math.max(1,Math.round(row.average/Math.max(1,bite.avg))),bite.x.damage.map(d=>({dice:String(d.damage_dice||d.dice).replace(/\s/g,''),type:d.type})));
+   const n=JSON.parse(JSON.stringify(state));n.creatureTurns.actionsUsed=[...new Set([...(n.creatureTurns.actionsUsed||[]),id])];n.revision++;commitCreature(n);return text;
+  }
+  function strikeWall(spot,bonus,times,packs){
+   const info=globalThis.FHDndWalls.SPELLS[spot.wall.spell],ac=spot.wall.ac||info.ac;let sum=0,hits=0,last=null;
+   for(let i=0;i<times;i++){const die=combat.rollDie(20,random);if(die===1||die!==20&&die+bonus<ac)continue;hits++;for(const p of packs){const m=/^(\d+)d(\d+)([+-]\d+)?$/.exec(p.dice);if(!m)continue;last=walls.smash(spot,combat.rollDamage(+m[1]*(die===20?2:1),+m[2],+(m[3]||0),{random}),p.type);sum+=last?.damage||0;}}
+   return hits?'golpea el '+info.name.toLowerCase()+' ('+sum+' PG)'+(last?.broke?' y abre un hueco':''):'no logra romper el '+info.name.toLowerCase();
+  }
+  /* Muros que levanta una criatura: dónde le convienen. */
+  function wallPlays(id,base,foes,friends){
+   const W=globalThis.FHDndWalls,actor=mapActor(id),K=globalThis.FHDndCreatureKit;if(!W||!walls||!K||(state.walls||[]).some(w=>w.owner===id))return [];const seen=foes.filter(f=>f.hp>0&&f.visible),me=base.self,out=[];if(!seen.length)return [];
+   const rows=actor.spellcasting?.concentration?[]:bestiary.mapSpellOptions(actor).filter(o=>W.supports(o.id)&&!o.bonus).map(o=>({use:o.key,spellId:o.id,max:o.max,cost:o.max===null?0:o.level,level:o.level,dc:o.dc||13,range:SpellRange(o.spell),usage:null}));
+   if(actor.bestiaryId==='ice-devil'){const row={use:'action-4',usage:{kind:'recharge',min:6}};if(K.ready(actor,row))rows.push({...row,spellId:'wall-of-ice',cost:0,level:6,dc:17,range:60,own:{ac:5,len:30,r:10*.3048,minutes:1}});}
+   for(const row of rows){
+    const info=W.SPELLS[row.spellId],name=globalThis.FH_DND_CONTENT_TEXT?.spellNames?.[row.spellId]||info.name;let best=null;
+    if(row.spellId==='wall-of-force'){
+     // Encierra al más fuerte para pelear con el resto; nunca deja al personaje sin nada que hacer.
+     if(seen.length<2)continue;const big=seen.filter(f=>f.id!=='player').sort((a,b)=>b.hp-a.hp)[0];if(!big||participants.distance(me,big)>row.range||[me,...seen.filter(f=>f!==big),...friends].some(f=>participants.distance(big,f)<12.5))continue;best={value:Math.min(24,big.hp*.35),targetId:big.id,form:W.shape(row.spellId,big,{ring:true})};
+    }else{
+     const pack=info.make||info.touch;if(!pack)continue;const mean=W.mean(W.pack({spell:row.spellId,level:row.level},info.make?'make':'touch').dice)*(info.make?.78:.6);
+     for(const aim of seen){if(participants.distance(me,aim)>row.range)continue;for(let k=0;k<12;k++){
+      const form=W.shape(row.spellId,aim,{angle:k*Math.PI/12,feet:Math.min(row.own?.len||60,info.len)}),wall={spell:row.spellId,...form,side:1},under=p=>W.inside(wall,p,.5);if(under(me))continue;
+      const hurt=t=>Math.min(t.hp,mean*(t.immunities.includes(pack[1])?0:t.resistances.includes(pack[1])?.5:1)),gets=seen.filter(under);let value=gets.reduce((n,t)=>n+hurt(t),0)-friends.filter(f=>f.hp>0&&under(f)).reduce((n,t)=>n+hurt(t),0)*1.4;
+      let side=1;if(info.side){const hot=s=>seen.filter(f=>W.hot({...wall,side:s},f)).length-friends.filter(f=>W.hot({...wall,side:s},f)).length*1.5-(W.hot({...wall,side:s},me)?2:0);side=hot(1)>=hot(-1)?1:-1;value+=Math.max(0,hot(side))*4;}
+      if(!best||value>best.value)best={value,targetId:aim.id,hits:gets.map(t=>t.id),form:{...form,side}};
+     }}
+    }
+    if(!best)continue;const ago=aiMemory.get(id)?.[row.use];if(ago!==undefined&&(state.creatureTurns?.round||1)-ago<=2)continue;const value=best.value-(row.cost||0)*1.1;if(value>2)out.push({id:'wall:'+row.spellId,use:row.use,kind:'wall',label:name,value,targetId:best.targetId,hits:best.hits||[best.targetId],form:best.form,row:{...row,label:name}});
+   }
+   return out;
+  }
+  const SpellRange=s=>Number(/^(\d+)/.exec(s?.range||'')?.[1])||60;
+  function aiRaise(id,play){
+   const row=play.row,actor=mapActor(id);if(!walls||!bestiary.ownActionAvailable(state,id))return null;const actionId=sessionId+':wall:'+(++sequence),info=globalThis.FHDndWalls.SPELLS[row.spellId],n=JSON.parse(JSON.stringify(state)),caster=n.actors[id];combat.breakSpellVeil?.(caster);
+   if(!row.own)caster.spellcasting={...caster.spellcasting,concentration:{spellId:row.spellId,duration:'Up to '+info.min+' minute'+(info.min>1?'s':''),actionId,remainingSeconds:info.min*60}};
+   spendKit(caster,{...row,spellId:row.own?null:row.spellId});n.creatureTurns.actionsUsed=[...new Set([...(n.creatureTurns.actionsUsed||[]),id])];n.revision++;n.actionSequence++;commitCreature(n);
+   const r=walls.raise({spell:row.spellId,owner:id,level:row.level,dc:row.dc,...(row.own?{tied:true,ac:row.own.ac,minutes:row.own.minutes}:{actionId}),...play.form});
+   return 'levanta '+play.label.toLowerCase()+(r?.rows.length?' ('+r.rows.map(x=>(x.id==='player'?'a ti':creatureLabel(state.actors[x.id]||{}))+' '+x.damage+' PG').join(', ')+')':'');
+  }
+  /* Tragar a quien ya tiene sujeto, o engullirlo sin más si es un cubo gelatinoso. */
+  function aiSwallow(id){
+   if(!grab||!bestiary.ownActionAvailable(state,id))return null;const view=aiSnapshot(id,[]),p=grab.prey(id,view.targets);if(!p)return null;const name=k=>k==='player'?'ti':creatureLabel(state.actors[k]||{});
+   if(p.dodge){
+    const t=view.targets.find(x=>x.id===p.targetId);if(!t||t.distanceFt>view.self.speedLeftFt+5)return null;if(t.distanceFt>5&&!aiMove(id,p.targetId,5,false))return null;if(participants.distance(mapActor(id).mapParticipant.position,aiPoint(p.targetId))>7)return ['se acerca'];
+    const n=JSON.parse(JSON.stringify(state));n.creatureTurns.actionsUsed=[...new Set([...(n.creatureTurns.actionsUsed||[]),id])];n.revision++;commitCreature(n);return ['se echa encima de '+name(p.targetId),grab.engulf(id,p.targetId)];
+   }
+   const rows=aiStrikes(mapActor(id)).filter(s=>s.parts===1&&!s.ranged&&(p.bite?/mordisco/i.test(s.label):s.id===p.action)),row=rows[0],context=row&&mapStrikeContext(id,p.targetId,row.id,false,row);if(!context)return null;
+   const act=creatureAction({actorId:id,targetId:p.targetId,actionId:row.id,context}).lastEncounterAction;let text=act.hit?(p.targetId==='player'?'te muerde':'muerde a '+name(p.targetId))+' ('+act.damage+' PG)':p.targetId==='player'?'intenta tragarte':'intenta tragarse a '+name(p.targetId);const alive=p.targetId==='player'?state.player.hp>0:state.actors[p.targetId]?.hp>0;
+   if(act.hit&&alive)text+=(p.bite?' y '+grab.swallow(id,p.targetId):(x=>x?', '+x:'')(applyRider(id,p.targetId,row.id)));return [text];
   }
   // VFX: registro de ataques del jugador (las criaturas dejan lastEncounterAction en el estado).
   const vfxLog=[];let vfxSeq=0;
@@ -2437,7 +2556,8 @@
     const view=stunned?null:aiSnapshot(id);
     if(view?.hints?.length){for(const h of view.hints)directorLog.unshift({round:state.creatureTurns.round,to:name,int:view.self.int,text:h.text});directorLog.length=Math.min(24,directorLog.length);}
     const decision=stunned?{goal:'hold',reason:state.creatureTurns.surprised?.includes(id)?'sorprendida':'no puede actuar',steps:[]}:globalThis.FHDndGoap.decide(view);if(decision.targetId&&decision.goal==='attack')aiLastTarget[id]=decision.targetId;
-    for(const step of decision.steps){
+    let gulped=null;if(!stunned&&decision.goal!=='survive')try{gulped=aiShift(id)||aiSwallow(id);}catch(e){console.warn('[DnD tragar]',e);}if(gulped)lines.push(...gulped);
+    for(const step of gulped?[]:decision.steps){
      if(!mapActor(id)||mapActor(id).hp<=0)break;
      if(step.do==='approach'){if(aiMove(id,step.targetId,step.stopAtFt,false))lines.push('se acerca');}
      else if(step.do==='retreat'){const from=step.fromId?aiPoint(step.fromId):null;if(from&&aiMove(id,step.fromId,0,true))lines.push('retrocede');}
@@ -2459,9 +2579,15 @@
      const target=aiSnapshot(id).targets.filter(x=>x.visible&&x.hp>0).sort((a,b)=>a.distanceFt-b.distanceFt)[0],hit=target&&aiStrike(id,target.id,false);
      if(hit){lines.push((hit.label?hit.label.replace(/\s*\([^)]*\)/g,'').toLowerCase()+' ':'')+(hit.hit?'impacta ('+hit.damage+' PG)':'falla')+(target.id==='player'?' contra ti':' contra '+creatureLabel(state.actors[target.id]||{})));if(hit.extra)lines.push(hit.extra.replace(/\.$/,''));}
     }
+    if(!stunned&&walls?.any()&&mapActor(id)?.hp>0){
+     // Un muro entre los dos: lo rodea, lo rompe o espera a que caiga.
+     if(decision.goal!=='survive'&&bestiary.ownActionAvailable(state,id)){const t=aiSnapshot(id).targets.filter(x=>x.hp>0).sort((a,b)=>a.distanceFt-b.distanceFt)[0];
+      if(t){if(t.distanceFt>5&&aiMove(id,t.id,5,false)&&!lines.includes('se acerca'))lines.push('busca por dónde pasar');const hit=aiStrike(id,t.id,false);if(hit)lines.push((hit.label?hit.label.replace(/\s*\([^)]*\)/g,'').toLowerCase()+' ':'')+(hit.hit?'impacta ('+hit.damage+' PG)':'falla')+(t.id==='player'?' contra ti':' contra '+creatureLabel(state.actors[t.id]||{})));else{const broke=aiBreakWall(id,t.id);if(broke)lines.push(broke);}}}
+     if(aiLeaveHeat(id))lines.push('se aparta del peligro');
+    }
     if(decision.goal==='survive')aiFleeing.add(id);else aiFleeing.delete(id);
     aiLast={id,goal:decision.goal,reason:decision.reason,done:lines};
-    notice(name+': '+(lines.length?lines.join(', ')+'.':decision.steps.length?'espera.':decision.reason+'.'),2600);
+    notice(name+': '+(lines.length?(lines.join(', ')+'.').replace(/!\.$/,'!'):decision.steps.length?'espera.':decision.reason+'.'),2600);
    }finally{aiRunning=false;}
    if(!closed&&state.creatureTurns?.active&&state.creatureTurns.order[state.creatureTurns.at]===id)finishClockRound();
    updateHud();
@@ -2660,7 +2786,7 @@
     const a=mapActor(id),at=a.mapParticipant.position;
     let mem=lifeMemory.get(id)||L.initMemory(a);
     mem=L.decay(mem,dm,mem.activity);
-    const walk=(x,z)=>{const k=at.floor+':'+x.toFixed(2)+','+z.toFixed(2);let v=lifeCache.walk.get(k);if(v===undefined){try{v=W?.walkable?!!W.walkable(at.floor,x,z):!!teleportWorld.canOccupy({floor:at.floor,x,z});}catch{v=false;}lifeCache.walk.set(k,v);}return v;};
+    const walk=(x,z)=>{const k=at.floor+':'+x.toFixed(2)+','+z.toFixed(2);let v=lifeCache.walk.get(k);if(v===undefined){try{v=(W?.walkable?!!W.walkable(at.floor,x,z):!!teleportWorld.canOccupy({floor:at.floor,x,z}))&&!walls?.near(at.floor,x,z);}catch{v=false;}lifeCache.walk.set(k,v);}return v;};
     const g=guards[a.life?.group||'_'],gi=g?g.indexOf(id):-1;
     const d=L.decide({actor:a,memory:mem,minute,at,places,others:others.filter(o=>o.id!==id&&o.floor===at.floor),guards:gi>=0?{index:gi,count:g.length}:null,walkable:p=>walk(p.x,p.z)});
     // La historia viva manda un momento: ir a hablar con alguien o quedarse a escuchar.
@@ -2895,7 +3021,7 @@
    if(practiceActor()){advancePractice();return;}
    if(state.creatureTurns?.active&&state.creatureTurns.order.some(id=>mapActor(id))){
     const oldRound=state.creatureTurns.round,current=state.creatureTurns.order[state.creatureTurns.at];
-    try{waterDrift(current);}catch{}try{sweepEffects();lingeringSaves(current);}catch(e){console.warn('[DnD efecto]',e);}
+    try{waterDrift(current);}catch{}try{sweepEffects();lingeringSaves(current);}catch(e){console.warn('[DnD efecto]',e);}turnEdge(current,'end');sweepHazards();
     try{legendaryAfter(current);}catch(e){console.warn('[DnD legendarias]',e);}
     if(!state.creatureTurns?.active||state.creatureTurns.order[state.creatureTurns.at]!==current)return;
     creatureTurn({actorId:current,phase:'end'},{advanceClock:false,auto:true});
@@ -2906,7 +3032,8 @@
      creatureTurn({actorId:id,phase:'start'},{advanceClock:false,auto:true});creatureTurn({actorId:id,phase:'end'},{advanceClock:false,auto:true});
     }
     if(state.creatureTurns.round>oldRound)time.endRound();
-    creatureTurn({actorId:state.creatureTurns.order[state.creatureTurns.at],phase:'start'},{advanceClock:false,auto:true});return;
+    creatureTurn({actorId:state.creatureTurns.order[state.creatureTurns.at],phase:'start'},{advanceClock:false,auto:true});
+    if(state.creatureTurns?.active)turnEdge(state.creatureTurns.order[state.creatureTurns.at],'start');sweepHazards();return;
    }
    if(!soloTurn()){if(time.endRound())startSoloTurn();return;}
    if(state.creatureTurns.active)creatureTurn({actorId:'player',phase:'end'});
@@ -4459,11 +4586,13 @@
     table=globalThis.FHDndTable.create({document:doc,state,combat,bestiary,sheet,capacities,participants,arms,motion,time,practiceMap,participantMap,random,notice,save,heroId:playerId,
      player,mapIds,mapActor,perceives,occupied,blocks,pick:(x,y)=>teleportWorld.pick?.(x,y)||null,project:p=>teleportWorld.project?.(p)||null,yaw:()=>Number(readYaw?.())||0,canTarget,canPlayerWeapon,playerAttack,commitCreature,commitRest,startMapEncounter,finishClockRound,creatureTurn,rollTest,requestTest,readMinute,
      directorLog:()=>directorLog,legend:{info:legendInfo,use:legendUse,blocked:legendBlocked,last:()=>legendLast},story:stage,fighting:()=>!!state.creatureTurns,mistyStep:startFeyStep,fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
-     selectTarget:id=>{selectedTargetId=id;if(hud&&[...hud.select.options].some(o=>o.value===id))hud.select.value=id;},castSpell:request=>stopEncounter.cast?.(request)===true});
+     selectTarget:id=>{selectedTargetId=id;if(hud&&[...hud.select.options].some(o=>o.value===id))hud.select.value=id;},castSpell:request=>stopEncounter.cast?.(request)===true,walls,grab,gripInfo,breakFree,hitWall,transform,unform});
    }catch(error){console.warn('[Mesa D&D]',error);}
   }
   return Object.freeze({
-   tableTick:now=>{table?.tick(now);},steer:(at,manual)=>closed?null:table?.steer(at,manual)||null,table:()=>table,story:()=>stage,
+   // Lo que hay que dibujar además de las fichas: muros en pie y el que se está colocando.
+  scene:()=>closed?null:{walls:[...(state.walls||[]),...(table?.placing?.()?[table.placing()]:[])],form:(b=>b?{id:b,size:M5({bestiaryId:b})?.size,type:M5({bestiaryId:b})?.type}:null)(state.player.hp>0&&!state.player.held?.inside&&state.player.warlockEffects?.polymorph?.beast),inside:!!state.player.held?.inside},
+   tableTick:now=>{if(state.walls||state.player.held||state.creatureTurns)sweepHazards();table?.tick(now);},steer:(at,manual)=>closed?null:table?.steer(at,manual)||null,table:()=>table,story:()=>stage,
    tick(){if(!closed){if(expanded?.expire(state,{now:readMinute()})){state.revision++;try{save();}catch{}}expanded?.spatial(state,expandedEnvironment());expireExplorationPoison();expireMageHand();expireThoughts();expireDragonFear();expireReactiveFeats();expireWoodMagic();if(combat.syncSpellVeil(state,readMinute())){state.revision++;try{save();}catch{}}syncMapGrapple();
    resolveRidingState();
    updateHud();}},
@@ -4471,7 +4600,7 @@
    legendInfo,legendUse,vfxSnapshot,setWeather,lifeTick,waterTick,waterDrift,lifeSnapshot,setLife,populate,refreshVisibility:()=>{if(!closed)refreshMap();},openShop,closeShop,aiTurn,aiSnapshot:id=>closed||!mapActor(id)?null:aiSnapshot(id),aiEnabled,setAiEnabled,aiLast:()=>aiLast,
    vigiaTick,vigiaView:()=>closed||!globalThis.FHDndVigia?null:globalThis.FHDndVigia.view(vigia||globalThis.FHDndVigia.create()),vigiaEnabled,setVigiaEnabled,vigiaNoise,
    explorationScale:p=>closed?1:(globalThis.FHDndMovementFeats?.explorationScale(state,p)??Math.max(0,combat.movementSpeed(state.player))/30),
-   walkFraction:(a,b)=>participants?.riderMount(state)?0:(motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
+   walkFraction:(a,b)=>participants?.riderMount(state)?0:Math.min(walls?.any()?walls.fraction(a,b):1,motion?.fraction(state,a,b)??1),walkStep:trackWalk,walkFinish:finishWalk,
    canMove:()=>!closed&&liftAccess('player')&&combat.movementSpeed(state.player)>0&&!state.creatureTurns?.surprised?.includes('player')&&
     (!state.creatureTurns||!motion?.enabled(state)||motion.own(state)&&motion.budget(state).left>1e-7),occupied:blocks,
    canReact:id=>!closed&&bestiary.canReact(state,id),

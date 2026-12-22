@@ -116,7 +116,7 @@
   }
   /* Escudo como reacción: qué espacio gastaría el héroe, o null. */
   function shieldSlot(player, balances) {
-    const knows = player?.spellcasting?.spells?.some(s => s.id === 'shield' && s.prepared !== false); if (!knows || player.hp <= 0 || has(player, 'shield')) return null;
+    const knows = player?.spellcasting?.spells?.some(s => s.id === 'shield' && s.prepared !== false); if (!knows || player.hp <= 0 || player.warlockEffects?.polymorph || has(player, 'shield')) return null;
     return balances.filter(b => /^class:(slot:\d|pact)/.test(b.key) && b.remaining > 0).sort((a, b) => a.key.localeCompare(b.key))[0]?.key || null;
   }
   return {supports, info, describe, summonOptions, targets, apply, armor, penalty, speed, lightFt, hitDice, expire, startTurn, shieldSlot, die, summonMinutes: id => SUMMONS[id]?.min || 0};
