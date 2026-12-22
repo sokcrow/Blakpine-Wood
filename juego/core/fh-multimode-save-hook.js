@@ -8,7 +8,16 @@
   'use strict';
   // Una sola versión para todos los scripts del motor D&D. Cambiarla en cada entrega
   // que toque alguno: así el teléfono nunca mezcla módulos viejos con nuevos.
-  const BUILD = '20261222-lumen29';
+  const BUILD = '20261222-lumen30';
+  // Se ejecuta en el onerror de un <script>: pide el archivo otra vez, sin adelantar a los que siguen.
+  function retryScript(tag) {
+    for (var i = 0; i < 3; i++) {
+      var ask = new XMLHttpRequest();
+      try { ask.open('GET', tag.src + (tag.src.indexOf('?') < 0 ? '?' : '&') + 'otra=' + i, false); ask.send(); } catch (e) { continue; }
+      if (ask.status === 200 && ask.responseText) { (0, eval)(ask.responseText); return true; }
+    }
+    console.error('[Lumen] No se pudo bajar ' + tag.src); return false;
+  }
   function patch(documentHtml, baseURL) {
     if (typeof documentHtml !== 'string') throw Error('SAVE_ENGINE_DOCUMENT_MISSING');
     let doc = documentHtml;
@@ -58,8 +67,10 @@ return restored;
       if(doc.includes(anchor))once(anchor,'window.'+runtime+
         "=(DATA.__multimodeSave?.identity.rulesetId!=='dnd'||DATA.dndModules?.modernity===true?window."+module+':null)?.createRuntime({');
     }
+    // Si la red corta un archivo, se pide otra vez ahí mismo y en orden: con un módulo de menos la mesa no aparece.
+    const retry = '<script>window.fhRetryScript=' + retryScript.toString() + ';</' + 'script>';
     const scripts = ['core/fh-session-coordinator.js','core/fh-multimode-save-identity.js','core/fh-multimode-persistence.js','core/fh-combat-target-port.js','rules/dnd/fh-dnd-damage-ui.js','rules/dnd/fh-dnd-rules.js','rules/dnd/fh-dnd-content-2014.js','rules/dnd/fh-dnd-extra-spell-data.js','rules/dnd/fh-dnd-extra-spell-strings.js','rules/dnd/fh-dnd-spell-rules.js','rules/dnd/fh-dnd-doors.js','rules/dnd/fh-dnd-locks.js','rules/dnd/fh-dnd-buffs.js','rules/dnd/fh-dnd-vision.js','rules/dnd/fh-dnd-goap.js','rules/dnd/fh-dnd-life.js','rules/dnd/fh-dnd-vigia.js','rules/dnd/fh-dnd-economy.js','assets/fh-water-bodies.js','assets/fh-vfx.js','assets/fh-lockables.js','assets/fh-mechanisms.js','rules/dnd/fh-dnd-supplements.js','rules/dnd/fh-dnd-supplement-strings.js','rules/dnd/fh-dnd-backgrounds.js','rules/dnd/fh-dnd-background-strings.js','rules/dnd/fh-dnd-starting-equipment.js','rules/dnd/fh-dnd-starting-equipment-strings.js','rules/dnd/fh-dnd-expanded-feats.js','rules/dnd/fh-dnd-expanded-feat-strings.js','rules/dnd/fh-dnd-feats.js','rules/dnd/fh-dnd-feat-strings.js','rules/dnd/fh-dnd-capacities.js','rules/dnd/fh-dnd-origin-culture.js','rules/dnd/fh-dnd-races.js','rules/dnd/fh-dnd-ability-methods.js','rules/dnd/fh-dnd-race-strings.js','rules/dnd/fh-dnd-rules-strings.js','rules/dnd/fh-dnd-arms.js','rules/dnd/fh-dnd-sheet.js','rules/dnd/fh-dnd-content-strings.js','rules/dnd/fh-dnd-subclasses.js','rules/dnd/fh-dnd-subclass-strings.js','rules/dnd/fh-dnd-progression.js','rules/dnd/fh-dnd-creator-model.js','rules/dnd/fh-dnd-quick-heroes.js','rules/dnd/fh-dnd-level-strings.js','rules/dnd/fh-dnd-experience.js','rules/dnd/fh-dnd-creature-trait-data.js','rules/dnd/fh-dnd-creature-traits.js','rules/dnd/fh-dnd-creature-trait-strings.js','rules/dnd/fh-dnd-combat.js','rules/dnd/fh-dnd-spell-actions.js','rules/dnd/fh-dnd-bestiary.js','rules/dnd/fh-dnd-bestiary-strings.js','rules/dnd/fh-dnd-bestiary-action-strings.js','rules/dnd/fh-dnd-creature-spell-reference.js','rules/dnd/fh-dnd-spell-help.js','rules/dnd/fh-dnd-tongues.js','assets/fh-dnd-creature-trait-ui.js','assets/fh-dnd-bestiary-ui.js','assets/fh-dnd-encounter-ui.js','rules/dnd/fh-dnd-map-modules.js','rules/dnd/fh-dnd-save-adapter.js','assets/fh-dnd-character-strings.js','rules/dnd/fh-dnd-strings.js','rules/dnd/fh-dnd-clock.js','rules/dnd/fh-dnd-combat-overhead-strings.js','rules/dnd/fh-dnd-combat-overhead.js','rules/dnd/fh-dnd-roll-strings.js','vendor/cannon-es-0.20.0.js','rules/dnd/fh-dnd-d20-renderer.js','rules/dnd/fh-dnd-dice-physics.js','rules/dnd/fh-dnd-roll-ui.js','rules/dnd/fh-dnd-target-strings.js','rules/dnd/fh-dnd-target-feedback.js','rules/dnd/fh-dnd-focus.js','rules/dnd/fh-dnd-ciphers.js','rules/dnd/fh-dnd-scene-feats.js','rules/dnd/fh-dnd-expedition-feats.js','rules/dnd/fh-dnd-keen-mind.js','rules/dnd/fh-dnd-fey-step.js','rules/dnd/fh-dnd-grapple.js','rules/dnd/fh-dnd-participants.js','rules/dnd/fh-dnd-party-feats.js','rules/dnd/fh-dnd-ancestry-combat.js','rules/dnd/fh-dnd-movement-feats.js','assets/fh-dnd-expanded-feat-ui.js','rules/dnd/fh-dnd-npc.js','rules/dnd/fh-dnd-creature-tactics.js','rules/dnd/fh-dnd-creature-kit.js','rules/dnd/fh-dnd-director.js','rules/dnd/fh-dnd-class-actions.js','rules/dnd/fh-dnd-tokens.js','rules/dnd/fh-dnd-story-text.js','rules/dnd/fh-dnd-story-script.js','rules/dnd/fh-dnd-story.js','rules/dnd/fh-dnd-story-stage.js','rules/dnd/fh-dnd-story-desk.js','rules/dnd/fh-dnd-story-ui.js','rules/dnd/fh-dnd-table.js','rules/dnd/fh-dnd-engine.js']
-      .map(file => '<script src="' + new URL('./juego/' + file + '?v=' + BUILD, baseURL).href + '"></' + 'script>').join('');
+      .map(file => '<script onerror="fhRetryScript(this)" src="' + new URL('./juego/' + file + '?v=' + BUILD, baseURL).href + '"></' + 'script>').join('');
     // La ficha tiene estilos propios: no depender del HUD Legacy retirado.
     const sheetStyle='<link rel="stylesheet" href="'+new URL('./juego/assets/fh-dnd-guided-creator.css?v='+BUILD,baseURL).href+'">'+
       '<link rel="stylesheet" href="'+new URL('./juego/rules/dnd/fh-dnd-combat-overhead.css?v='+BUILD,baseURL).href+'">'+
@@ -289,7 +300,7 @@ return restored;
     }
     const headEnd = doc.indexOf('</head>');
     if (headEnd < 0) throw Error('SAVE_ENGINE_HEAD_MISSING');
-    return doc.slice(0, headEnd) + sheetStyle + scripts + adapters + doc.slice(headEnd);
+    return doc.slice(0, headEnd) + sheetStyle + retry + scripts + adapters + doc.slice(headEnd);
   }
-  return Object.freeze({ patch, BUILD });
+  return Object.freeze({ patch, BUILD, retryScript });
 });

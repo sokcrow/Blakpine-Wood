@@ -4,7 +4,7 @@
   'use strict';
   function mount(t) {
     const {root, doc, win, E, stage, el, button, pic, sheetOf, closeDialog, say, banner, label, goNear, chips, gainXp, me, roll, layer} = t; if (!stage) return null;
-    const bubbles = new Map(), marks = new Map(), desk = root.FHDndStoryDesk?.mount({root, doc, win, stage, el, button, say, me}) || null; tongues = root.FHDndTongues; let unread = 0;
+    const bubbles = new Map(), marks = new Map(), desk = root.FHDndStoryDesk?.mount({root, doc, win, stage, el, button, say, me}) || null, tongues = root.FHDndTongues; let unread = 0;
     stage.whileDialog(() => !!t.dialog());
     stage.listen(e => {
       if (e.type === 'line') t.record(label(e.id) + ': ' + (e.tongue ? '(en ' + tongues.name(e.tongue) + ')' : '«' + e.text + '»'), e.id + '|' + e.text, e.tongue ? tongues.draw(doc, e.text, e.tongue) : null);

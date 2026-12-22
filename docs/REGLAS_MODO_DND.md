@@ -657,3 +657,8 @@ Prioridad del Director: varios NPC que piensen por su cuenta, con rumores, testi
 - Entre vecinos sin idioma común nadie convence a nadie: hace falta un intérprete. En un guion, «¿Habla un idioma que nadie entiende?» trae a alguien de fuera o cambia el idioma de la persona elegida.
 - El DM cambia idiomas en DM → Criaturas → «Idiomas de cada quien» y en el editor, en la hoja «Personaje». La Taberna trae a Hrolda, que solo habla gigante.
 - Falta: con un solo personaje local, las runas dependen de ese personaje. En línea, cada jugador tendrá que recibir su propia versión del texto desde el servidor.
+
+### 36.1 Archivos que la red corta
+
+- El motor llega en 13 partes y más de 100 módulos. Si uno falla, `onerror` llama a `fhRetryScript`, que lo pide hasta 3 veces en ese mismo punto para no cambiar el orden.
+- Las pruebas con jsdom no detectan una variable sin declarar dentro de un módulo. Antes de entregar hay que abrir la partida en un navegador de verdad.
