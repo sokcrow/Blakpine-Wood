@@ -58,6 +58,28 @@ export function clip(ch, name) {
   return {name, n, dur: B.dur, go: CLIPS[name].go || 0, q, p, move, strokes};
 }
 
+// Retrato: la cabeza y los hombros, de frente y apenas de lado, en un cuadro chico con su propia profundidad.
+const HANDY = new Set(['WeaponL', 'WeaponR', 'Gear1', 'Gear2', 'Gear3', 'Gear4', 'HandL', 'HandR', 'FingersL', 'FingersR', 'ForearmL', 'ForearmR'].map(b => at[b]));
+export function portrait(g, ch, atlas, size = 96) {
+  const head = at.Head, y0 = ch.joints.Head[1]; let top = y0; const n = g.position.length / 3;
+  for (let v = 0; v < n; v++) if (g.bones[v * 4] === head && g.weights[v * 4] > 200) top = Math.max(top, g.position[v * 3 + 1]);
+  const low = y0 - (top - y0) * .34, tall = Math.min(top - low, (y0 - low) * 5.2) * 1.08, k = size / tall, turn = .38, c = Math.cos(turn), s = Math.sin(turn), zc = ch.joints.Head[2], D = new Uint8ClampedArray(size * size * 4), Z = new Float32Array(size * size).fill(-1e9), S = new Float32Array(n * 3);
+  for (let v = 0; v < n; v++) { const x = g.position[v * 3], z = g.position[v * 3 + 2] - zc; S[v * 3] = size / 2 + (x * c + z * s) * k; S[v * 3 + 1] = size - (g.position[v * 3 + 1] - low) * k; S[v * 3 + 2] = z * c - x * s; }
+  for (let i = 0; i < g.index.length; i += 3) {
+    const a = g.index[i], b = g.index[i + 1], d = g.index[i + 2]; if (HANDY.has(g.bones[a * 4])) continue;
+    const ax = S[a * 3], ay = S[a * 3 + 1], bx = S[b * 3], by = S[b * 3 + 1], cx = S[d * 3], cy = S[d * 3 + 1], area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (!area) continue;
+    const u0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), u1 = Math.min(size - 1, Math.ceil(Math.max(ax, bx, cx))), v0 = Math.max(0, Math.floor(Math.min(ay, by, cy))), v1 = Math.min(size - 1, Math.ceil(Math.max(ay, by, cy)));
+    for (let y = v0; y <= v1; y++) for (let x = u0; x <= u1; x++) {
+      const q = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / area, r = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / area, p = 1 - q - r; if (p < 0 || q < 0 || r < 0) continue;
+      const z = p * S[a * 3 + 2] + q * S[b * 3 + 2] + r * S[d * 3 + 2], j = y * size + x; if (z <= Z[j]) continue; Z[j] = z;
+      const tx = Math.min(atlas.width - 1, (p * g.uv[a * 2] + q * g.uv[b * 2] + r * g.uv[d * 2]) / 65535 * atlas.width | 0), ty = Math.min(atlas.height - 1, (p * g.uv[a * 2 + 1] + q * g.uv[b * 2 + 1] + r * g.uv[d * 2 + 1]) / 65535 * atlas.height | 0), o = (ty * atlas.width + tx) * 4;
+      for (let m = 0; m < 3; m++) D[j * 4 + m] = atlas.data[o + m] * Math.pow(g.color[a * 4 + m] / 255, 1 / 2.2); D[j * 4 + 3] = 255;
+    }
+  }
+  for (let y = 1; y < size - 1; y++) for (let x = 1; x < size - 1; x++) { const j = y * size + x; if (Z[j] < -1e8 && (Z[j - 1] > -1e8 || Z[j + 1] > -1e8 || Z[j - size] > -1e8 || Z[j + size] > -1e8)) { D[j * 4] = 13; D[j * 4 + 1] = 10; D[j * 4 + 2] = 12; D[j * 4 + 3] = 255; } }
+  return {size, data: D};
+}
+
 const FIRST = ['Reposo'];
 export function create({makeCanvas}) {
   const built = new Map();
@@ -65,7 +87,8 @@ export function create({makeCanvas}) {
     const raw = spec || roll(profile), chosen = complete(raw), grow = (Number(raw.tall) || chosen.body.height) / chosen.body.height, ch = build(chosen), canvas = makeCanvas(size);
     paintAtlas(canvas.getContext('2d'), ch, size);
     built.set(key, ch);
-    return {key, spec: chosen, geometry: geometry(ch), bones: skeleton(ch), clips: clips.map(c => clip(ch, c)).filter(Boolean), height: ch.height * ch.scale * grow, scale: ch.scale * grow, canvas};
+    const shape = geometry(ch); let face = null; try { face = portrait(shape, ch, canvas.getContext('2d').getImageData(0, 0, size, size)); } catch {}
+    return {key, spec: chosen, geometry: shape, face, bones: skeleton(ch), clips: clips.map(c => clip(ch, c)).filter(Boolean), height: ch.height * ch.scale * grow, scale: ch.scale * grow, canvas};
   }
   return {actor, clip: (key, name) => built.has(key) ? clip(built.get(key), name) : null, drop: key => built.delete(key), names: () => Object.keys(CLIPS)};
 }

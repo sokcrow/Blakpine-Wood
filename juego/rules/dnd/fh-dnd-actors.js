@@ -133,6 +133,9 @@
       const s = new THREE.Mesh(new THREE.PlaneGeometry(1.15 * k, 1.15 * k), new THREE.MeshBasicMaterial({map: shade, transparent: true, depthWrite: false})), r = new THREE.Mesh(new THREE.RingGeometry(.36 * k, .45 * k, 28), new THREE.MeshBasicMaterial({color: tone, transparent: true, opacity: .92, depthWrite: false, side: THREE.DoubleSide}));
       for (const m of [s, r]) { m.rotation.x = -Math.PI / 2; o.add(m); } s.position.y = .028; r.position.y = .034; s.renderOrder = r.renderOrder = 2; o.userData.line = r; o.userData.keep = shade; return o;
     }
+    // El retrato que mandó el taller, listo para un <img>.
+    const faces = new Map(); let looks = 0;
+    function sketch(id, face) { faces.delete(id); if (face) try { const c = doc.createElement('canvas'); c.width = c.height = face.size; const g = c.getContext('2d'), img = g.createImageData(face.size, face.size); img.data.set(face.data); g.putImageData(img, 0, 0); faces.set(id, c.toDataURL('image/png')); } catch {} looks++; }
     const profileOf = row => ({seed: row.name || row.id, name: row.name || '', beingId: row.species});
     const need = (b, name, rank = 5) => { if (!b || b.has(name) || b.asked?.has(name)) return; (b.asked ||= new Set()).add(name); shop.ask({act: 'clip', key: b.key, name}, () => rank, () => b.gone).then(c => b.learn(c), () => {}); };
     const make = (profile, spec, size, rank, gone) => { const key = 'c' + ++serial; return shop.ask({act: 'actor', key, profile, spec, size, clips: ['Reposo']}, rank, gone).then(data => ({data, key})); };
@@ -146,12 +149,12 @@
       if (p.state !== 'new' || !enabled || shop.broken()) return; p.state = 'asked';
       make(profileOf(p.row), null, 512, () => 3 - Math.min(2.9, Math.hypot(p.pos.x - heroAt.x, p.pos.z - heroAt.z) / 12), () => p.gone).then(({data}) => {
         if (p.gone) { shop.drop(data.key); return; }
-        const b = p.body = body(THREE, data, {faint: FAINT.test(p.row.species)}); p.state = 'ready'; if (!p.loose) wear(p, p.group, p.tone); b.play('Reposo'); b.fade(1);
+        const b = p.body = body(THREE, data, {faint: FAINT.test(p.row.species)}); p.state = 'ready'; sketch(p.id, data.face); if (!p.loose) wear(p, p.group, p.tone); b.play('Reposo'); b.fade(1);
         need(b, 'Caminar', 4); if (snap?.fight) { need(b, 'En guardia', 6); need(b, 'Ataque', 6); }
       }, () => { p.state = 'none'; });
     }
     function undress(p) { if (p.body) { p.body.gone = true; shop.drop(p.body.key); p.body.dispose(); p.body = null; } if (p.base) { p.group.remove(p.base); for (const m of p.base.children) { m.geometry.dispose(); m.material.dispose(); } p.base = null; } for (const o of p.group.children) o.visible = true; p.state = 'new'; }
-    function leave(id, group) { const p = people.get(id); if (!p || group && p.group !== group) return; p.gone = true; if (p.body) { p.body.gone = true; shop.drop(p.body.key); p.body.dispose(); } people.delete(id); }
+    function leave(id, group) { const p = people.get(id); if (!p || group && p.group !== group) return; p.gone = true; if (p.body) { p.body.gone = true; shop.drop(p.body.key); p.body.dispose(); } people.delete(id); if (!people.has(id)) faces.delete(id); }
 
     // Una fila nueva del motor: la ficha camina hasta su sitio en vez de saltar.
     function place(group, row, y, tone) {
@@ -202,7 +205,7 @@
       }
       // héroe
       if (look && now - checked > 400) { checked = now; const own = saved(look.name), key = JSON.stringify([look, own]); if (key !== wanted) { wanted = key; if (enabled) make({...look, again: own.again || 0, body: own.body}, own.spec, small ? 1024 : 1024, () => 10, () => wanted !== key).then(({data}) => {
-        if (wanted !== key) { shop.drop(data.key); return; } const b = body(THREE, data), old = me; if (old?.body) { old.body.gone = true; shop.drop(old.body.key); old.body.dispose(); }
+        if (wanted !== key) { shop.drop(data.key); return; } const b = body(THREE, data), old = me; if (old?.body) { old.body.gone = true; shop.drop(old.body.key); old.body.dispose(); } sketch('player', data.face);
         me = {id: 'player', body: b, pos: {x: hero.x, z: hero.z}, path: [], yaw: old?.yaw ?? hero.yaw + Math.PI, speed: 0, still: 0, fall: old?.fall || 0, hurt: 0, queue: null, rest: 'Reposo'}; b.play('Reposo'); b.fade(1); for (const c of ['Caminar', 'En guardia', 'Correr', 'Ataque', 'Señalar', 'Ataque especial']) need(b, c, 8);
       }, () => {}); } }
       const b = me?.body, show = !!b && enabled && !hero.form && !hero.inside; if (b) {
@@ -223,7 +226,8 @@
       if (!v || typeof v !== 'object' || Array.isArray(v) || !v.body && !v.hair && !v.face) return {ok: false, why: 'Ese texto no trae la ficha de un personaje.'};
       return save(name, {spec: v}) ? {ok: true} : {ok: false, why: 'Este navegador no dejó guardarla.'};
     }
-    return Object.freeze({place, leave, detach, react, act, speak, frame, saved, paste, again(name) { const v = saved(name); return save(name, {again: (v.again || 0) + 1}); }, enabled: () => enabled, enable(on) { enabled = !!on; try { store?.setItem('lumen.personajes3d', on ? 'si' : 'no'); } catch {} if (!on) for (const p of people.values()) if (p.body) undress(p); if (on) wanted = ''; }, count: () => ({people: people.size, bodies: [...people.values()].filter(p => p.body).length, waiting: shop.waiting(), hero: !!me?.body}), debug: () => ({people, me}), clear() { for (const id of [...people.keys()]) leave(id); if (me?.body) me.body.dispose(); me = null; shop.stop(); }});
+    return Object.freeze({portrait: id => enabled && faces.get(id) || '', looks: () => looks, place, leave, detach, react, act, speak, frame, saved, paste, again(name) { const v = saved(name); return save(name, {again: (v.again || 0) + 1}); }, enabled: () => enabled, enable(on) { enabled = !!on; try { store?.setItem('lumen.personajes3d', on ? 'si' : 'no'); } catch {} if (!on) for (const p of people.values()) if (p.body) undress(p); looks++; if (on) wanted = ''; }, count: () => ({people: people.size, bodies: [...people.values()].filter(p => p.body).length, waiting: shop.waiting(), hero: !!me?.body}), debug: () => ({people, me}), clear() { for (const id of [...people.keys()]) leave(id); if (me?.body) me.body.dispose(); me = null; shop.stop(); }});
   }
-  return {create, workshop, body, choose, gestures, embodied, BODIES, speak: (id, seed) => root.FHDndActorsRuntime?.speak(id, seed)};
+  const portrait = (doc, id) => { const src = root.FHDndActorsRuntime?.portrait(id); if (!src) return null; const i = doc.createElement('img'); i.src = src; i.alt = ''; i.className = 'tb-face'; return i; };
+  return {create, workshop, body, choose, gestures, embodied, BODIES, portrait, speak: (id, seed) => root.FHDndActorsRuntime?.speak(id, seed)};
 });

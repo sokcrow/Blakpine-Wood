@@ -67,7 +67,7 @@
     function subjects(body, id, sid) { const list = stage.topics(id); if (list.length > 1) body.append(chips(list.map(x => ({id: x.sid, label: x.label})), sid, r => talk(id, r.id))); }
     function talk(id, sid = null) {
       if (!stage.inCast(id)) return false; sid = sid || stage.topics(id)[0]?.sid; if (!sid) return false; const body = sheetOf('talk', label(id)), npc = root.FHDndNpc?.publicView?.(E.mapActor(id)), mood = stage.greeting(id, sid); subjects(body, id, sid);
-      const said = mood || npc?.greeting, p = el('p', 'tb-speech', said ? '' : 'Te mira y espera a que hables.'); if (said) p.append(voice(stage.heard(id, said))); body.append(p); t.social?.note(body, id); verbs(body, id, sid); return true;
+      const said = mood || npc?.greeting, p = el('p', 'tb-speech', said ? '' : 'Te mira y espera a que hables.'); if (said) p.append(voice(stage.heard(id, said))); const pic = root.FHDndActors?.portrait(doc, id); if (pic) p.prepend(pic); body.append(p); t.social?.note(body, id); verbs(body, id, sid); return true;
     }
     function verbs(body, id, sid) {
       const grid = el('div', 'tb-grid tb-verbs'); for (const o of stage.options(id, sid)) { const b = button('tb-item with-pic', '', () => run(id, o, sid)); b.append(o.skill ? pic(o.skill, '💬') : el('span', 'tb-glyph', {rumors: '👂', guide: '📍', assembly: '📣', mediate: '🤝'}[o.verb] || '💬'), el('strong', '', o.title), el('small', '', (o.skill ? (root.FH_DND_TEXT?.skillName?.(o.skill) || o.skill) + ' · ' : '') + o.help)); grid.append(b); }

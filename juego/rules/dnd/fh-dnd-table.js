@@ -714,7 +714,7 @@
       if (tale?.talk(id)) return;
       const a = E.mapActor(id), npc = root.FHDndNpc?.publicView?.(a), l = linkTo(id), body = sheetOf('talk', label(id)), first = el('p', 'tb-speech');
       if (npc?.greeting) { const h = Tongues?.hear(me(), a, npc.greeting) || {text: npc.greeting}; first.append(h.tongue ? Tongues.draw(doc, h.text, h.tongue) : '«' + h.text + '»'); } else first.textContent = relation(id) === 'hostile' ? 'Te mira con mala cara.' : 'Te mira y espera a que hables.';
-      body.append(first); tongueNote(body, id); const grid = el('div', 'tb-grid'), dc = 12 - (charmed(id) ? 5 : 0);
+      const pic = root.FHDndActors?.portrait(doc, id); if (pic) first.prepend(pic); body.append(first); tongueNote(body, id); const grid = el('div', 'tb-grid'), dc = 12 - (charmed(id) ? 5 : 0);
       const verbs = l.speak || !Tongues ? [['persuasion', 'Persuadir', 'Pedir algo de buena manera'], ['deception', 'Engañar', 'Contar una mentira'], ['intimidation', 'Intimidar', 'Amenazar'], ['insight', 'Leer intenciones', '¿Dice la verdad?'], ['performance', 'Actuar', 'Contar una historia o cantar']] : [['performance', 'Hablar con señas', 'Entender lo básico sin palabras'], ['insight', 'Leer intenciones', 'Su cara también dice cosas'], ['intimidation', 'Intimidar', 'Un gesto basta']];
       for (const [skill, title, help] of verbs) {
         const b = button('tb-item', '', () => { closeDialog(); if (swayed.delete(id) && skill !== 'insight') { say(label(id) + ' hace lo que le pides sin discutir.', 3600); return; } if (title === 'Hablar con señas') return rollFor(skill, dc, r => { const words = r.success && npc?.greeting ? Tongues.gist(npc.greeting) : []; say(!r.success ? 'Mueves las manos, pero no se entienden.' : words.length ? 'Por señas entiendes algunas palabras: ' + words.join(', ') + '.' : 'Por señas se entienden en lo básico.', 7000); }); E.requestTest('skill', skill, dc, {knownDifficulty: false}); }); b.classList.add('with-pic'); b.append(pic(skill, '💬'), el('strong', '', title), el('small', '', help)); grid.append(b);
@@ -804,7 +804,7 @@
     }
 
     /* ---------- dibujo ---------- */
-    const face = () => { const f = Forms?.now(me())?.beast; return f ? el('span', 'tb-glyph', tokens?.glyph(f, data?.monsters?.[f]?.type) || '🐾') : icon(me().classId); };
+    const face = () => { const f = Forms?.now(me())?.beast; return f ? el('span', 'tb-glyph', tokens?.glyph(f, data?.monsters?.[f]?.type) || '🐾') : root.FHDndActors?.portrait(doc, 'player') || icon(me().classId); };
     const icon = classId => { const img = el('img'); img.alt = ''; img.src = new URL('./juego/assets/dnd-icons/classes/' + classId + '.png', doc.baseURI).href; img.onerror = () => { img.replaceWith(el('span', '', '⚔')); }; return img; };
     function big3(cls, glyph, text, sub, run, off) { const b = button('tb-act ' + cls + (off ? ' off' : ''), '', () => { if (off) throw Error(off); run(); }); b.append(typeof glyph === 'string' ? el('span', 'tb-glyph', glyph) : glyph, el('strong', '', text)); if (sub) b.append(el('small', '', sub)); return b; }
     function paintBar() {
@@ -878,7 +878,7 @@
     function paintOrder() {
       const t = turns(); order.hidden = !t; if (!t) { order.replaceChildren(); return; }
       order.replaceChildren(el('li', 'tb-round-no', 'R' + t.round), ...t.order.filter(id => id === 'player' || E.mapActor(id)?.hp > 0 && !E.mapActor(id).held?.ghost).map(id => {
-        const li = el('li', 'rel-' + relation(id) + (id === turnId() ? ' now' : '')), b = button('', id === 'player' ? '' : tokens?.glyph(E.mapActor(id)?.bestiaryId, data?.monsters?.[E.mapActor(id)?.bestiaryId]?.type) || label(id).slice(0, 2), () => { if (id !== 'player') { if (placing && visible().some(v => v.id === id)) tapCreature(id); else picked = id; } }); b.title = label(id); b.setAttribute('aria-label', label(id) + (id === turnId() ? ', su turno' : '')); if (id === 'player') b.replaceChildren(face()); li.append(b);
+        const li = el('li', 'rel-' + relation(id) + (id === turnId() ? ' now' : '')), b = button('', id === 'player' ? '' : tokens?.glyph(E.mapActor(id)?.bestiaryId, data?.monsters?.[E.mapActor(id)?.bestiaryId]?.type) || label(id).slice(0, 2), () => { if (id !== 'player') { if (placing && visible().some(v => v.id === id)) tapCreature(id); else picked = id; } }); b.title = label(id); b.setAttribute('aria-label', label(id) + (id === turnId() ? ', su turno' : '')); const pic = id === 'player' ? face() : root.FHDndActors?.portrait(doc, id); if (pic) b.replaceChildren(pic); li.append(b);
         const L = id === 'player' ? null : legend(id); if (L?.max) { const s = el('span', 'tb-stars', '★'.repeat(L.left) + '☆'.repeat(L.max - L.left)); s.setAttribute('aria-label', L.left + ' de ' + L.max + ' puntos legendarios'); li.append(s); } return li;
       }));
     }
@@ -887,7 +887,7 @@
       heroHp.textContent = p.hp + '/' + p.maxHp + (p.temporaryHp ? ' +' + p.temporaryHp : '');
       const c = p.spellcasting?.concentration, tags = [p.possessed ? '👻 ' + p.possessed.name + ' en tu cuerpo' : '', ...hexTags('player'), p.held?.aloft ? '🎈 En el aire, a ' + p.held.aloft + ' pies' : p.held?.pit ? '🕳 En una grieta, a ' + p.held.pit + ' pies' : p.held?.exile ? '' : p.held?.inside ? 'Dentro de ' + label(p.held.by) : '', ...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
       let ac = p.armorClass; try { ac = sheet.overview(p).armorClass; } catch {} const xp = XP?.progress(p); heroXp.style.width = Math.round((xp?.ratio || 0) * 100) + '%'; hero.title = xp ? xp.to === null ? xp.xp + ' PX · nivel máximo' : xp.xp + ' / ' + xp.to + ' PX' : ''; heroMeta.textContent = 'CA ' + ac + ' · Nv ' + p.level + (xp?.ready ? ' ⬆' : '') + (tags.length ? ' · ' + tags.join(', ') : '');
-      const look = Forms?.now(p)?.beast || p.classId; if (heroIcon.dataset.id !== look) { heroIcon.dataset.id = look; heroIcon.replaceChildren(face()); }
+      const look = (Forms?.now(p)?.beast || p.classId) + '|' + (root.FHDndActorsRuntime?.portrait('player') || '').length + (root.FHDndActorsRuntime?.looks() || 0); if (heroIcon.dataset.id !== look) { heroIcon.dataset.id = look; heroIcon.replaceChildren(face()); }
     }
     function paintStatus() {
       const t = turns(); status.hidden = !t || me().hp <= 0; if (status.hidden) return;
@@ -901,7 +901,7 @@
       if (picked && !E.mapActor(picked)) picked = null;
       const v = visible(), use = doc.getElementById('use')?.textContent || '';
       let left = 0; try { left = turns() ? Math.floor(E.motion.budget(state).left) : 0; } catch {}
-      const next = [state.revision, picked, turnId(), use, left, v.map(x => x.id + Math.round(x.distance / 5)).join()].join('|'); if (!force && (next === key || pressing && Date.now() - pressing < 1500)) return; key = next;
+      const next = [state.revision, root.FHDndActorsRuntime?.looks() || 0, picked, turnId(), use, left, v.map(x => x.id + Math.round(x.distance / 5)).join()].join('|'); if (!force && (next === key || pressing && Date.now() - pressing < 1500)) return; key = next;
       const now = turnId(); if (now !== mode) { if (now === 'player' && mode !== 'player' && me().hp > 0) banner('Tu turno'); mode = now; }
       const star = E.legend?.last(); if (star && star.seq !== starSeen) { starSeen = star.seq; if (Date.now() - star.at < 2000) banner('★ ' + star.label); }
       shown = v; book.hidden = !tale?.active(); book.classList.toggle('new', !!tale?.unread()); paintHero(); paintOrder(); paintTarget(); paintStatus(); paintBar();
