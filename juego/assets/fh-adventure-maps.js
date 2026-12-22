@@ -50,6 +50,18 @@
     let n = 1; while (n < max && xp * (n + 1) * multiplier(n + 1) <= budget * 1.1) n++;
     return Array(n).fill(id);
   }
+  // Un grupo con jefe: alguien más fuerte que los demás y su escolta, dentro del mismo presupuesto.
+  function squad(foes, budget, R, max = 6) {
+    const chiefs = foes.filter(([, xp]) => xp >= budget * .2 && xp <= budget * .7).sort((a, b) => b[1] - a[1]).slice(0, 2);
+    for (const [id, xp] of R() < .5 ? chiefs : chiefs.reverse()) {
+      const minions = foes.filter(f => f[1] < xp && f[1] * max >= xp * .4), good = minions.filter(f => (xp + f[1]) * multiplier(2) <= budget * 1.1);
+      if (!good.length) continue;
+      const [other, cost] = good[Math.floor(R() * good.length)];
+      let n = 1; while (n + 1 < max && (xp + cost * (n + 1)) * multiplier(n + 2) <= budget * 1.1) n++;
+      return [id, ...Array(n).fill(other)];
+    }
+    return encounter(foes, budget, R, max);
+  }
   function budgetFor(level, players) { const l = Math.max(1, Math.min(20, Math.round(level) || 1)), p = Math.max(1, Math.min(8, Math.round(players) || 1)); return MEDIUM_XP[l - 1] * p; }
 
   function builder() {
@@ -170,7 +182,7 @@
       const isBoss = r === boss;
       // Un respiro de vez en cuando: una sala sin enemigos si no es hoja ni la del jefe.
       if (!isBoss && rooms.length > 4 && degree(r.i) > 1 && R() < 0.25) continue;
-      const list = encounter(theme.foes, Math.max(25, budget * (isBoss ? 1.5 : 0.75)), R, isBoss ? 4 : 5);
+      const list = isBoss ? squad(theme.foes, Math.max(25, budget * 1.5), R, 4) : encounter(theme.foes, Math.max(25, budget * .75), R, 5);
       list.forEach((id, k) => { if (total >= 20) return; total++; const p = spot(r, 1.2); creature(id, 'hostile', p.x, p.y, isBoss && k === 0 ? {npc: {name: theme.boss + ' ' + pick(['Grask', 'Morvena', 'Ulth', 'Sarna', 'Ozrek', 'Velka'])}} : {}); });
     }
     return finish(b, {kind: 'mazmorra', seed, title: pick(theme.titles), size: {w: W, h: H}, floorName: theme.name, spawn, options: {theme: themeId, rooms: wanted, level: opts.level || 1, players: opts.players || 1},
@@ -215,10 +227,10 @@
     items.push({id: 'claro', type: 'grass', x: 8, y: 10, w: 24, h: 20, label: 'Claro'}, {id: 'camino', type: 'dirt', x: 0, y: cy - 2, w: S, h: 4, label: 'Camino'});
     furniture('barril_madera_medieval', 20.5, cy - 0.4, 0, {label: 'Barril volcado'}); furniture('baul_viaje_medieval', 21.7, cy + 0.6, 20, {label: 'Baúl abierto'}); furniture('arcon_reforzado_medieval', 22.6, cy - 0.7, 340, {label: 'Carga de la carreta'});
     furniture('fogata_medieval', 15.5, 14, 0, {label: 'Fogata humeante'}); furniture('brasero_medieval', 26.5, 25.5, 0, {label: 'Señal de fuego'});
-    const list = encounter(THEMES[themeId].foes, budget, R, 6), places = [[17, 13.5], [24.5, 13], [27, 17], [18.5, 26], [24, 26.5], [28, 23]];
+    const list = squad(THEMES[themeId].foes, budget, R, 6), places = [[17, 13.5], [24.5, 13], [27, 17], [18.5, 26], [24, 26.5], [28, 23]];
     list.forEach((id, k) => creature(id, 'hostile', places[k][0], places[k][1], k === 0 && list.length > 1 ? {npc: {name: THEMES[themeId].boss + ' ' + pick(['Rojo', 'Tuerto', 'Cojo'])}} : {}));
     return finish(b, {kind: 'emboscada', seed, title: 'Emboscada en el camino', size: {w: S, h: S}, floorName: 'Camino del bosque', spawn: {x: 9.5, y: cy + 0.5}, environment: forest(seed, 0.85), minutes: 17 * 60 + 30, options: {theme: themeId, level: opts.level || 1, players: opts.players || 1},
       notes: 'Emboscada · ' + list.length + (list.length === 1 ? ' enemigo.' : ' enemigos.')});
   }
-  return Object.freeze({THEMES, dungeon, tavern, ambush, mapDate, budgetFor, encounter});
+  return Object.freeze({THEMES, dungeon, tavern, ambush, mapDate, budgetFor, encounter, squad});
 });

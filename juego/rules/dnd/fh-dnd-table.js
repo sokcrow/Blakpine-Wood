@@ -205,7 +205,7 @@
         if (route?.id === id) return;
         const found = planTo(id, w.reach); if (!found) throw Error('No hay camino libre hasta ' + label(id) + '.');
         if (moveLeft() < 1) throw Error(label(id) + ' está a ' + feet(distance(id)) + ' y ya no te queda movimiento.');
-        walkTo(found, {done: () => reaches(id, w), then: () => attack(w.id), short: () => { if (E.mapActor(id)?.hp > 0) say('No alcanzas a ' + label(id) + ' este turno: quedas a ' + farFeet(id) + '. Puedes correr o esquivar en «Más».', 3600); }}); route.id = id; return;
+        walkTo(found, {done: () => reaches(id, w), then: () => attack(w.id), short: () => { if (E.mapActor(id)?.hp > 0) say('No alcanzas a ' + label(id) + ' este turno: quedas a ' + farFeet(id) + '. Puedes correr hacia él o esquivar en «Más».', 3600); }}); route.id = id; return;
       }
       E.selectTarget(id); const hit = E.playerAttack(id); if (hit && typeof hit.hit === 'boolean') recordAttack(id, w, hit);
       if (!(E.mapActor(id)?.hp > 0)) { say(label(id) + ' cae.', 1800); picked = visible().find(v => v.relation === 'hostile')?.id || null; }
@@ -509,7 +509,7 @@
         const best = foe && active && !reaches(foe, active) ? w.find(x => reaches(foe, x)) || active : active;
         const away = foe && best && !reaches(foe, best);
         const spent = fight && !E.canPlayerWeapon(), still = fight && moveLeft() < 1, arm = best ? best.name + ' ' + signed(best.bonus) : '';
-        if (away && !waiting && still && !spent && bestiary.ownActionAvailable(state, 'player')) rows.push(big3('main', '🏃', 'Correr', 'para alcanzarlo', dash));
+        if (away && !waiting && still && !spent && bestiary.ownActionAvailable(state, 'player')) rows.push(big3('main', '🏃', 'Correr', 'para alcanzarlo', () => { dash(); goNear(foe, best.range > 10 ? Math.min(30, best.range) : best.reach, () => {}); }));
         else if (away && !waiting && spent && !still) rows.push(big3('main', '👣', 'Acercarme', label(foe), () => goNear(foe, best.range > 10 ? Math.min(30, best.range) : best.reach, () => {})));
         else rows.push(big3('main', away ? '👣' : '⚔', away ? 'Ir y atacar' : 'Atacar', arm, () => attack(best?.id), waiting ? 'Espera tu turno.' : !foe ? 'Toca a un enemigo.' : spent ? 'Ya usaste tu acción.' : away && still ? label(foe) + ' está a ' + feet(distance(foe)) + ' y ya no te queda movimiento.' : ''));
       }

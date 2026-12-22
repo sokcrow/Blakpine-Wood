@@ -39,3 +39,13 @@ test('taberna y emboscada: criaturas válidas y dentro del mapa',()=>{
  }
  assert.equal(G.tavern({seed:'x'}).dndPopulation.filter(p=>p.npc?.greeting).length,5);
 });
+
+test('la emboscada trae un jefe más fuerte que su escolta y respeta el presupuesto', () => {
+  const xp = Object.fromEntries(Object.values(G.THEMES).flatMap(t => t.foes));
+  let q = 11; const R = () => (q = q * 16807 % 2147483647) / 2147483647;
+  for (const level of [3, 5, 8, 12]) for (const t of ['goblins', 'undead']) {
+    const budget = G.budgetFor(level, 4), list = G.squad(G.THEMES[t].foes, budget, R, 6);
+    assert.ok(list.length > 1 && xp[list[0]] > xp[list[1]], t + ' ' + level);
+    assert.ok(list.reduce((n, id) => n + xp[id], 0) <= budget * 1.1);
+  }
+});
