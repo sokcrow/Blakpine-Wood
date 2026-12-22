@@ -101,3 +101,12 @@ body.fh-table-on .dnd-target-status{display:none}
 @media(prefers-reduced-motion:reduce){.tb-ping{animation-duration:.01s}}
 /* El nombre del lugar baja para no tapar la iniciativa. */
 body.fh-table-on .fh-location-hud{top:calc(max(8px,env(safe-area-inset-top)) + 58px)!important}
+
+/* PX, subida de nivel e iconos propios */
+.tb-xp{display:block;height:4px;border-radius:3px;background:#2a2114;overflow:hidden}.tb-xp i{display:block;height:100%;width:0;background:var(--tb-gold);transition:width .6s}
+.tb-pic{width:26px;height:26px;object-fit:contain;display:block}
+.tb-item.with-pic{display:grid;grid-template-columns:30px 1fr;column-gap:9px;align-items:center;text-align:left}.tb-item.with-pic>.tb-pic,.tb-item.with-pic>.tb-glyph{grid-row:1/span 2}
+.tb-gains{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:9px}.tb-gains li{display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:center}
+.tb-xp-row{align-items:center}.tb-wide{width:auto!important;padding:0 12px!important}
+
+.tb-whispers{margin:8px 0;padding:8px 12px;border:1px solid var(--tb-line,#3a2f1d);border-radius:12px}.tb-whispers summary{cursor:pointer;min-height:32px;display:flex;align-items:center}.tb-whispers ul{margin:6px 0;padding-left:18px;display:grid;gap:5px}

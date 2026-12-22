@@ -135,6 +135,56 @@
    if(option?.group&&K.groups[option.group].includes(h.weapon)){choice.picks[0]=h.weapon;return;}
   }
  }
+ /* Subida de nivel: parte de las decisiones que ya tomó el jugador y sólo completa lo nuevo.
+  * Devuelve la entrada del creador para el nivel pedido; FHDndProgression.advance la valida. */
+ function grow(character,level,{random=Math.random}={}){
+  const saved=character?.features?.creation?.input,prior=character?.features?.progression;
+  if(!saved||!prior||!Number.isSafeInteger(level)||level<=character.level||level>20)throw Error('DND_LEVEL_INVALID');
+  const s=JSON.parse(JSON.stringify(saved)),classId=character.classId,h=heroes[classId]||{order:R.abilities},was=character.level;
+  // La principal es la que el jugador ya tiene más alta entre las tres útiles de su clase; lo demás, en el orden de la clase.
+  const top=[...h.order.slice(0,3)].sort((a,b)=>(character.abilities[b]||0)-(character.abilities[a]||0)||h.order.indexOf(a)-h.order.indexOf(b))[0],order=[top,...h.order.filter(k=>k!==top)];
+  s.progression.level=level;const c=s.progression.choices=s.progression.choices||{};
+  if(!s.progression.subclassId){const subs=Sub.options(classId,level);s.progression.subclassId=(subs.find(x=>x.id===h.subclass)||subs[0])?.id||'';}
+  if(s.progression.hpMethod==='rolled'){const die=R.classes[classId].hitDie;s.progression.hpRolls=[...(s.progression.hpRolls||[])];while(s.progression.hpRolls.length<level-1)s.progression.hpRolls.push(1+Math.floor(random()*die));}
+  if(!c.style)c.style=h.style||'defense';
+  const scores={...character.abilities};if(!s.progression.advancements)s.progression.advancements={};
+  for(const n of P.asiLevels(classId,level)){
+   if(s.progression.advancements[n])continue;
+   const abilities=[],main=order.find(k=>scores[k]<20),odd=order.filter(k=>scores[k]<20&&scores[k]%2);
+   for(const id of scores[main]%2?[main,odd.find(k=>k!==main)||order.find(k=>k!==main&&scores[k]<20)]:[main,main]){abilities.push(id);scores[id]++;}
+   s.progression.advancements[n]={kind:'asi',abilities};
+  }
+  const extra=classId==='rogue'&&level>=6?2:classId==='bard'?level>=10?4:level>=3?2:0:0,mine=c.expertise||[];
+  c.expertise=take([...mine,'persuasion','perception','stealth','performance'],[...mine,...fresh(character.skillProficiencies,character.expertise)],extra);
+  const sub=P.subclass(s),magic=P.magic(classId,level,scores,sub);
+  if(!magic)return s;
+  const list=P.spells(classId,magic.maxLevel,sub),leveled=list.filter(x=>x.level),bonus=magic.bonusSpells.map(x=>x.id),racial=s.raceChoices?.cantrip;
+  const ranked=[...leveled].sort((a,b)=>b.level-a.level).map(x=>x.id),allowed=list.filter(x=>!x.level).map(x=>x.id);
+  // Lo aprendido se conserva; los huecos nuevos se llenan con lo recomendado y luego con lo de mayor nivel.
+  c.cantrips=take([...(c.cantrips||[]),...(magic.third&&classId==='rogue'?['mage-hand']:[]),...(h.cantrips||[])],racial&&allowed.length>magic.cantrips?[...(c.cantrips||[]),...fresh(allowed,[racial])]:allowed,magic.cantrips);
+  const tiers=classId==='bard'?[...(sub?.id==='lore'&&level>=6?[6,6]:[]),...[10,14,18].filter(n=>level>=n).flatMap(n=>[n,n])]:[];
+  const known=magic.known?magic.known-tiers.filter(n=>n!==6).length:0;
+  if(magic.third){
+   const schools=classId==='fighter'?['abjuration','evocation']:['enchantment','illusion'];
+   c.spells=take(c.spells||[],[...(c.spells||[]),...leveled.filter(x=>schools.includes(x.school)).map(x=>x.id)],known);
+  }else c.spells=take([...(c.spells||[]),...(h.spells||[])],[...(c.spells||[]),...fresh(ranked,bonus)],known);
+  c.secrets=[...(c.secrets||[])];
+  for(const tier of tiers.slice(c.secrets.length)){const max=P.magic(classId,tier,scores,sub).maxLevel;c.secrets.push(Object.values(D.spells).filter(x=>x.level<=max&&x.level&&!c.secrets.includes(x.id)&&!c.spells.includes(x.id)).sort((a,b)=>b.level-a.level)[0].id);}
+  if(classId==='sorcerer')c.metamagic=take([...(c.metamagic||[]),...(h.metamagic||[])],[...F.metamagic],level<3?0:2+(level>=10?1:0)+(level>=17?1:0));
+  if(classId==='warlock'){
+   c.pact=c.pact||(level>=3?h.pact:'');
+   if(c.pact==='tome'&&(c.tome||[]).length!==3)c.tome=take(c.tome||[],Object.values(D.spells).filter(x=>!x.level&&!c.cantrips.includes(x.id)).map(x=>x.id),3);
+   c.invocations=take([...(c.invocations||[]),...(h.invocations||[])],P.invocations(level,c),P.row(classId,level).specific.invocations_known||0);
+   c.arcanum={...(c.arcanum||{})};for(const n of [6,7,8,9])if(level>=2*n-1&&!c.arcanum[n])c.arcanum[n]=P.spells('warlock',n).find(x=>x.level===n).id;
+  }
+  if(magic.book){
+   c.spellbook=[...(c.spellbook||[])];
+   for(let at=was+1;at<=level;at++){const max=P.magic(classId,at,scores,sub).maxLevel,pool=P.spells(classId,max).filter(x=>x.level&&!c.spellbook.includes(x.id)).sort((a,b)=>b.level-a.level).map(x=>x.id);
+    c.spellbook.push(...take([...(h.spells||[])].sort((a,b)=>(D.spells[b]?.level||0)-(D.spells[a]?.level||0)),pool,2));}
+   c.prepared=take([...(c.prepared||[]),...(h.prepared||[])],c.spellbook,magic.prepared);
+  }else c.prepared=take([...(c.prepared||[]),...(h.spells||[])],fresh(ranked,bonus),magic.prepared);
+  return s;
+ }
  function create(classId,{level=1,name='',text={}}={}){return M.create(input(classId,level,name),text).character;}
- return Object.freeze({heroes,classes:Object.freeze(Object.keys(heroes)),input,create});
+ return Object.freeze({heroes,classes:Object.freeze(Object.keys(heroes)),input,grow,create});
 });

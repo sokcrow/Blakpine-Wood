@@ -43,7 +43,7 @@
     'inflict-wounds': {shape: 'touch', type: 'necrotic'}, 'shocking-grasp': {shape: 'touch', type: 'lightning'}, 'vicious-mockery': {shape: 'touch', type: 'psychic'},
     'cure-wounds': {shape: 'heal'}, 'healing-word': {shape: 'heal'}, 'mass-healing-word': {shape: 'heal'}, 'prayer-of-healing': {shape: 'heal'}, heal: {shape: 'heal'},
     bless: {shape: 'motes', type: 'radiant'}, bane: {shape: 'motes', type: 'necrotic'}, 'hunters-mark': {shape: 'motes', type: 'force'}, hex: {shape: 'motes', type: 'necrotic'},
-    'misty-step': {shape: 'puff', type: 'arcane'}, 'thunderous-smite': {shape: 'wave', type: 'thunder', radius: 2}, 'hellish-rebuke': {shape: 'pillar', type: 'fire'}
+    'misty-step': {shape: 'puff', type: 'arcane'}, 'kit-cone': {shape: 'cone', range: 9}, 'kit-line': {shape: 'beam', length: 40}, 'kit-aura': {shape: 'wave', radius: 6}, 'kit-burst': {shape: 'blast', radius: 3}, blight: {shape: 'pillar', type: 'necrotic'}, 'hold-person': {shape: 'motes', type: 'psychic'}, 'blindness-deafness': {shape: 'motes', type: 'necrotic'}, fear: {shape: 'cone', type: 'necrotic', range: 9}, web: {shape: 'blast', type: 'arcane', radius: 3}, entangle: {shape: 'blast', type: 'poison', radius: 3}, invisibility: {shape: 'puff', type: 'arcane'}, 'thunderous-smite': {shape: 'wave', type: 'thunder', radius: 2}, 'hellish-rebuke': {shape: 'pillar', type: 'fire'}
   });
 
   // Auras de estado: color, partícula y movimiento.

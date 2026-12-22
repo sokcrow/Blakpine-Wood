@@ -44,7 +44,9 @@
    const records=list(),key=idValid(id)?id:makeId(records);
    // Nunca permitir que un perfil de otro modo sobrescriba esta tabla.
    if(id!==null&&!records.some(p=>p.id===id))throw Error('DND_PROFILE_UNKNOWN');
-   const entry={id:key,name:name.trim(),sheet:copy(character)};
+   const entry={id:key,name:name.trim(),sheet:copy(character)},before=records.find(p=>p.id===key)?.sheet;
+   // Editar la ficha no borra los PX ganados jugando.
+   if(Number.isFinite(before?.experience)&&!Number.isFinite(entry.sheet.experience)&&before.classId===entry.sheet.classId)entry.sheet.experience=before.experience;
    const next=[...records.filter(p=>p.id!==key),entry];
    storage.setItem(KEY,JSON.stringify(next));
    storage.setItem(ACTIVE,key);

@@ -2193,9 +2193,110 @@
    }
    const strikes=aiStrikes(actor).map(x=>{let average=x.average??0;if(x.average===undefined)try{const r=bestiary.actionRange(actor,x.id);average=((r.min||0)+(r.max||0))/2;}catch{}return {id:x.id,reach:x.reach,ranged:!!x.ranged,average};});
    const kind=M5(actor)?.type;
-   return {self:{id,mindless:['construct','ooze','plant'].includes(kind)||kind==='undead'&&(actor.abilities?.int??10)<8,hp:actor.hp,maxHp:actor.maxHp||actor.hp,int:actor.abilities?.int??10,relation:rel,
+   const self={id,name:creatureLabel(actor),x:from.x,z:from.z,floor:from.floor,mindless:['construct','ooze','plant'].includes(kind)||kind==='undead'&&(actor.abilities?.int??10)<8,hp:actor.hp,maxHp:actor.maxHp||actor.hp,int:actor.abilities?.int??10,relation:rel,
     speedLeftFt:Math.max(0,combat.movementSpeed(actor)-(t?.practiceMovedFt||0)),actionAvailable:bestiary.ownActionAvailable(state,id),
-    frightened:!!actor.conditions?.includes('frightened'),strikes},targets,allies};
+    frightened:!!actor.conditions?.includes('frightened'),strikes,attackBonus:Math.max(...(actor.actions||[]).map(a=>Number.isFinite(a.attack_bonus)?a.attack_bonus:-9),-9)};
+   if(self.attackBonus<-8)self.attackBonus=4;
+   const base={self,targets,allies};try{return aiInsight(id,actor,base,see);}catch(e){console.warn('[DnD kit]',e);return base;}
+  }
+  // Su kit completo (alientos, miradas, conjuros, curas) y lo que le sopla el Director.
+  const aiMemory=new Map(),aiLastTarget={},directorLog=[];
+  function kitView(id,from,see){
+   const a=id==='player'?state.player:mapActor(id),at=aiPoint(id);if(!a||!at)return null;const saves={};
+   for(const k of sheet.ABILITIES)try{saves[k]=id==='player'?sheet.bonus(a,'save',k):a.saveBonuses?.[k]??Math.floor(((a.abilities?.[k]??10)-10)/2);}catch{saves[k]=0;}
+   let ac=13;try{ac=combat.armorClass(a);}catch{}
+   return {id,name:id==='player'?a.name||'el aventurero':creatureLabel(a),hp:a.hp,maxHp:a.maxHp||a.hp,x:at.x,z:at.z,floor:at.floor,ac,saves,type:id==='player'?'humanoid':a.creatureType||M5(a)?.type,conditions:a.conditions||[],
+    conditionImmunities:a.conditionImmunities||[],immunities:a.immunities||[],resistances:a.resistances||[],vulnerabilities:a.vulnerabilities||[],steeled:a.steeled||[],concentrating:!!a.spellcasting?.concentration,visible:see(at)&&!combat.invisible(a)};
+  }
+  function kitRows(actor){
+   const K=globalThis.FHDndCreatureKit;if(!K)return [];
+   const own=K.rows(actor,globalThis.FH_DND_BESTIARY_ACTION_TEXT).filter(r=>K.ready(actor,r)),c=globalThis.FHDndCreatureTraits?.entries(actor.bestiaryId)?.find(e=>e.spellcasting)?.spellcasting;
+   return c?own.concat(K.spellRows(bestiary.mapSpellOptions(actor),{attackBonus:c.attackBonus,modifier:Math.floor(((actor.abilities?.[c.ability]??10)-10)/2),names:globalThis.FH_DND_CONTENT_TEXT?.spellNames})):own;
+  }
+  function aiInsight(id,actor,base,see){
+   const K=globalThis.FHDndCreatureKit,D=globalThis.FHDndDirector,rel=base.self.relation,round=state.creatureTurns?.round||1;
+   const views=['player',...mapIds()].filter(k=>k!==id).map(k=>kitView(k,base.self,see)).filter(v=>v&&v.floor===base.self.floor);
+   const side=k=>k==='player'?'ally':mapActor(k)?.mapParticipant?.relation,enemy=k=>rel==='hostile'?side(k)==='ally':side(k)==='hostile',foes=views.filter(v=>enemy(v.id)&&base.targets.some(t=>t.id===v.id)),friends=views.filter(v=>side(v.id)===rel);
+   for(const t of base.targets){const v=foes.find(f=>f.id===t.id);if(v){t.ac=v.ac;const types=(actor.actions||[]).filter(a=>Number.isFinite(a.attack_bonus)).flatMap(a=>(a.damage||[]).slice(0,1).map(d=>d.type));
+    t.soak=types.length?types.reduce((n,x)=>n+(v.immunities.includes(x)?0:v.resistances.includes(x)?.5:v.vulnerabilities.includes(x)?2:1),0)/types.length:1;}}
+   const rows=K&&!actor.chainBond?kitRows(actor):[];
+   const hints=D&&vigiaEnabled()?D.advise({self:{...base.self,hasArea:rows.some(r=>r.kind==='save'&&r.shape!=='one'),hasSave:rows.some(r=>r.kind==='save'),hasStrong:rows.some(r=>r.usage||r.cost>=3)},foes,friends,facts:{round,lastTarget:aiLastTarget},mood:{pressure:vigia?.tension||0}},{random:directorRandom}):[];
+   const advice=D?D.digest(hints):null,used=aiMemory.get(id)||{},memory=Object.fromEntries(Object.entries(used).map(([k,n])=>[k,round-n]));
+   const plays=rows.length&&base.self.actionAvailable?K.plays(rows,{self:base.self,foes,friends:friends.filter(f=>f.hp>0),speedFt:base.self.speedLeftFt,memory,concentrating:!!actor.spellcasting?.concentration,invisible:combat.invisible(actor),insight:{knowsDefenses:advice?.knowsDefenses},focus:Object.keys(advice?.bias||{})}):[];
+   return {...base,plays,hints,advice};
+  }
+  // El azar del Director no gasta los dados de la partida.
+  let directorSeed=(sessionId.length*7919+17)>>>0;function directorRandom(){directorSeed=(directorSeed*1664525+1013904223)>>>0;return directorSeed/4294967296;}
+  function spendKit(caster,row){
+   if(row.usage?.kind==='recharge')caster.kitSpent={...caster.kitSpent,[row.use]:row.usage.min};
+   else if(row.usage?.kind==='day')caster.kitUses={...caster.kitUses,[row.use]:(caster.kitUses?.[row.use]||0)+1};
+   else if(row.spellId&&row.max!==null&&row.max!==undefined)caster.mapSpellUses={...caster.mapSpellUses,[row.use]:(caster.mapSpellUses?.[row.use]||0)+1};
+  }
+  // Recarga 5–6: al empezar su turno, un d6 por cada aliento gastado.
+  function rechargeKit(id){
+   const a=mapActor(id);if(!a?.kitSpent||!Object.keys(a.kitSpent).length)return;
+   const n=JSON.parse(JSON.stringify(state)),spent=n.actors[id].kitSpent;for(const [k,min] of Object.entries(spent))if(combat.rollDie(6,random)>=min)delete spent[k];
+   if(!Object.keys(spent).length)delete n.actors[id].kitSpent;n.revision++;commitCreature(n);
+  }
+  const STATE_TEXT={prone:'derribado',paralyzed:'paralizado',stunned:'aturdido',poisoned:'envenenado',frightened:'asustado',blinded:'cegado',restrained:'apresado',unconscious:'inconsciente',incapacitated:'incapacitado'};
+  function kitUse(id,play){
+   const K=globalThis.FHDndCreatureKit,row=play.row,actor=mapActor(id);if(!K||!actor||!bestiary.ownActionAvailable(state,id))return null;
+   const from=actor.mapParticipant.position,label=row.label.toLowerCase(),actionId=sessionId+':kit:'+(++sequence),who=k=>k==='player'?'tú':creatureLabel(mapActor(k)||{});
+   const see=to=>{try{return teleportWorld.canSee(from,to)===true;}catch{return false;}},aim=aiPoint(play.targetId);
+   if(!aim)return null;
+   if(row.kind==='bolt'){
+    // Un ataque de conjuro pasa por el mismo camino que cualquier golpe: Escudo, reacciones y críticos incluidos.
+    const temp={id:'kit-bolt',originalName:row.label,attack_bonus:row.attackBonus,damage:row.damage.map(d=>({type:d.type,dice:d.dice}))},before=actor.actions;
+    const context=mapStrikeContext(id,play.targetId,temp.id,false,{id:temp.id,reach:row.range,ranged:row.ranged});if(!context)return null;
+    state.actors[id].actions=[...before,temp];let act=null;
+    try{act=creatureAction({actorId:id,targetId:play.targetId,actionId:temp.id,context}).lastEncounterAction;}finally{const a=state.actors[id];if(a)a.actions=a.actions.filter(x=>x.id!==temp.id);}
+    const n=JSON.parse(JSON.stringify(state));if(n.actors[id])spendKit(n.actors[id],row);n.revision++;commitCreature(n);
+    return label+' '+(act.hit?'impacta ('+act.damage+' PG)':'falla')+(play.targetId==='player'?' contra ti':' contra '+who(play.targetId));
+   }
+   const n=JSON.parse(JSON.stringify(state)),caster=n.actors[id],get=k=>k==='player'?n.player:n.actors[k],events=[],out=[];let breakdown=[];
+   const roll=dice=>{const m=/^(\d+)d(\d+)([+-]\d+)?$/.exec(dice);return Math.max(0,combat.rollDamage(+m[1],+m[2],+(m[3]||0),{random}));};
+   if(row.kind==='heal'){
+    if(play.targetId!==id&&participants.distance(from,aim)>row.range+.5)return null;
+    const t=get(play.targetId),amount=Math.min(t.maxHp-t.hp,roll(row.dice));t.hp+=amount;events.push({targetId:play.targetId,healing:amount});out.push(play.targetId===id?'se cura '+amount+' PG':'cura '+amount+' PG a '+(play.targetId==='player'?'ti':who(play.targetId)));
+   }else if(row.kind==='veil'){
+    const now=readMinute();caster.spellcasting={...caster.spellcasting,concentration:{spellId:'invisibility',duration:'Up to 1 hour',actionId,targets:[id],expires:now+60,remainingSeconds:3600}};caster.spellVeil={owner:id,actionId};out.push('se vuelve invisible');
+   }else if(row.kind==='blink'){
+    let to=null;for(let k=0;k<12&&!to;k++){const a=k*Math.PI/6,p={floor:from.floor,x:aim.x+Math.cos(a)*1.3,z:aim.z+Math.sin(a)*1.3};if(teleportWorld.canOccupy?.(p)&&!mapPositionOccupied(id,p,from)&&participants.distance(from,p)<=row.range)to=p;}
+    if(!to)return null;caster.mapParticipant.position=to;out.push('se teletransporta junto a '+(play.targetId==='player'?'ti':who(play.targetId)));
+   }else{
+    const all=['player',...mapIds()].filter(k=>k!==id&&get(k)?.hp>0).map(k=>({id:k,...aiPoint(k)})).filter(p=>Number.isFinite(p.x)&&p.floor===from.floor&&!p.inactive);
+    const inside=row.kind==='sure'||row.shape==='one'?all.filter(p=>p.id===play.targetId&&participants.distance(from,p)<=row.range+.5):K.covered(row,from,{...aim,id:play.targetId},all),selective=/Presencia aterradora|Rostro|Nimbo|Chillido|Gemido/i.test(row.label),rel=actor.mapParticipant.relation;
+    const hit=inside.filter(p=>see(p)&&!(selective&&(p.id==='player'?'ally':mapActor(p.id)?.mapParticipant?.relation)===rel));
+    if(!hit.length)return null;
+    const packets=(row.damage||[]).map(d=>({type:d.type,raw:roll(d.dice)}));
+    for(const p of hit){
+     const t=get(p.id),view={type:p.id==='player'?'humanoid':t.creatureType};if(row.only&&!row.only.includes(view.type)||row.except?.includes(view.type)||row.once&&t.steeled?.includes(actor.bestiaryId+':'+row.use))continue;
+     let save=null;if(row.kind==='save')save=combat.savingThrow(t,row.ability,row.dc,{magical:!!row.magic||row.once,random,...(p.id==='player'?{chooseLuck}:{}),preventsPoisoned:row.condition==='poisoned'});
+     let damage=0;
+     if(packets.length){
+      const evasion=row.half&&row.ability==='dex'&&p.id==='player'&&['rogue','monk'].includes(t.classId)&&t.level>=7;
+      const parts=packets.map(x=>({type:x.type,amount:save?.success?evasion?0:row.half?Math.floor(x.raw/2):0:evasion?Math.floor(x.raw/2):x.raw}));
+      const d=combat.resolveTurnDamage(n,p.id,parts,{sourceActor:caster,magical:true,spell:!!row.spellId,random,chooseEndurance,...(p.id==='player'?{chooseLuck,chooseTomb}:{}),now:readMinute()});combat.copyDamageResult(t,d);damage=d.damage;if(d.damageBreakdown?.length)breakdown=d.damageBreakdown;
+     }
+     let note=p.id==='player'?'te':who(p.id);const failed=!save||!save.success;
+     if(save?.success&&row.once)t.steeled=[...new Set([...(t.steeled||[]),actor.bestiaryId+':'+row.use])];
+     const lands=row.condition&&failed&&t.hp>0&&!t.conditionImmunities?.includes(row.condition)&&!t.conditions?.includes(row.condition);
+     if(lands){t.conditions=[...(t.conditions||[]),row.condition];delete t.dodging;
+      if(row.rounds)t.lingering=[...(t.lingering||[]).filter(e=>e.condition!==row.condition),{condition:row.condition,ability:row.ability,dc:row.dc,rounds:row.rounds,...(row.repeat?{}:{save:false}),...(row.wakes?{wakeHp:t.hp}:{}),...(row.concentration?{by:id,actionId}:{})}];}
+     events.push({targetId:p.id,saved:save?.success||false,hit:!save||!save.success,damage,damageBreakdown:packets.length?[{type:packets[0].type}]:[]});
+     const total=save?(save.automatic?'falla':(save.roll+save.bonus)+' contra CD '+row.dc):'';
+     out.push((p.id==='player'?'a ti':'a '+note)+(damage?': '+damage+' PG':'')+(lands?(damage?', ':': ')+STATE_TEXT[row.condition]:'')+(save?' (salvación '+total+(save.success?', bien':'')+')':''));
+    }
+    if(!events.length)return null;
+    if(row.concentration)caster.spellcasting={...caster.spellcasting,concentration:{spellId:row.spellId,duration:'Up to 1 minute',actionId,remainingSeconds:60}};
+   }
+   if(row.kind!=='veil')combat.breakSpellVeil?.(caster);
+   spendKit(caster,row);
+   n.creatureTurns.actionsUsed=[...new Set([...(n.creatureTurns.actionsUsed||[]),id])];
+   n.revision++;n.actionSequence++;n.traitActions=[...(n.traitActions||[]),actionId].slice(-200);
+   n.lastMapSpell={revision:n.revision,actorId:id,spellId:row.spellId||'kit-'+({cone:'cone',line:'line',burst:'burst'}[row.shape]||'aura'),events,point:{floor:aim.floor,x:aim.x,z:aim.z},damageBreakdown:breakdown,manual:false};
+   commitCreature(n);
+   return row.kind==='heal'||row.kind==='veil'||row.kind==='blink'?label+': '+out[0]:label+' '+out.join('; ');
   }
   // Ataques que la IA puede usar: los del texto del SRD (cuerpo a cuerpo, a distancia y múltiple).
   const aiStrikeCache=new WeakMap();
@@ -2238,12 +2339,21 @@
    const who=id==='player'?state.player:state.actors[id];if(!who?.lingering?.length)return;
    const n=JSON.parse(JSON.stringify(state)),a=id==='player'?n.player:n.actors[id],keep=[],lines=[];
    for(const e of a.lingering){
-    let ok=false;if(a.hp>0)try{ok=combat.savingThrow(a,e.ability,e.dc,{random}).success;}catch{}
+    const lost=e.by&&!(n.actors[e.by]?.hp>0&&n.actors[e.by].spellcasting?.concentration?.actionId===e.actionId)||Number.isFinite(e.wakeHp)&&a.hp<e.wakeHp;
+    let ok=lost;if(!ok&&a.hp>0&&e.save!==false)try{ok=combat.savingThrow(a,e.ability,e.dc,{random}).success;}catch{}
     if(ok||e.rounds<=1||a.hp<=0){a.conditions=(a.conditions||[]).filter(c=>c!==e.condition);lines.push(e.condition);}else keep.push({...e,rounds:e.rounds-1});
    }
    if(keep.length)a.lingering=keep;else delete a.lingering;
    n.revision++;commitCreature(n);
    if(lines.length)notice((id==='player'?'Te libras del efecto':creatureLabel(a)+' se libra del efecto')+'.',2000);
+  }
+  // Un efecto sostenido por concentración, o un sueño, se corta en cuanto cae su causa.
+  function sweepEffects(){
+   const gone=(a,e)=>e.by&&!(state.actors[e.by]?.hp>0&&state.actors[e.by].spellcasting?.concentration?.actionId===e.actionId)||Number.isFinite(e.wakeHp)&&a.hp<e.wakeHp;
+   if(![state.player,...Object.values(state.actors)].some(a=>a.lingering?.some(e=>gone(a,e))))return;
+   const n=JSON.parse(JSON.stringify(state));
+   for(const a of [n.player,...Object.values(n.actors)])if(a.lingering){const out=a.lingering.filter(e=>gone(a,e)).map(e=>e.condition);if(!out.length)continue;a.lingering=a.lingering.filter(e=>!out.includes(e.condition));a.conditions=(a.conditions||[]).filter(c=>!out.includes(c));if(!a.lingering.length)delete a.lingering;}
+   n.revision++;commitCreature(n);
   }
   function aiPoint(targetId){return targetId==='player'?player():mapActor(targetId)?.mapParticipant.position||null;}
   function aiMove(id,targetId,stopAtFt,away){
@@ -2314,12 +2424,20 @@
    aiRunning=true;const name=creatureLabel(mapActor(id)),lines=[];
    try{
     const stunned=!bestiary.canAct(mapActor(id))||state.creatureTurns.surprised?.includes(id);
-    if(!stunned)standUp(id);
-    const decision=stunned?{goal:'hold',reason:state.creatureTurns.surprised?.includes(id)?'sorprendida':'no puede actuar',steps:[]}:globalThis.FHDndGoap.decide(aiSnapshot(id));
+    if(!stunned){standUp(id);rechargeKit(id);}
+    const view=stunned?null:aiSnapshot(id);
+    if(view?.hints?.length){for(const h of view.hints)directorLog.unshift({round:state.creatureTurns.round,to:name,int:view.self.int,text:h.text});directorLog.length=Math.min(24,directorLog.length);}
+    const decision=stunned?{goal:'hold',reason:state.creatureTurns.surprised?.includes(id)?'sorprendida':'no puede actuar',steps:[]}:globalThis.FHDndGoap.decide(view);if(decision.targetId&&decision.goal==='attack')aiLastTarget[id]=decision.targetId;
     for(const step of decision.steps){
      if(!mapActor(id)||mapActor(id).hp<=0)break;
      if(step.do==='approach'){if(aiMove(id,step.targetId,step.stopAtFt,false))lines.push('se acerca');}
      else if(step.do==='retreat'){const from=step.fromId?aiPoint(step.fromId):null;if(from&&aiMove(id,step.fromId,0,true))lines.push('retrocede');}
+     else if(step.do==='use'){
+      let text=null;try{text=kitUse(id,decision.play);}catch(e){console.warn('[DnD kit]',e);}
+      if(text){lines.push(text);aiMemory.set(id,{...aiMemory.get(id),[decision.play.use]:state.creatureTurns?.round||1});}
+      else{const target=aiSnapshot(id).targets.filter(x=>x.visible&&x.hp>0).sort((a,b)=>a.distanceFt-b.distanceFt)[0],hit=target&&(aiStrike(id,target.id,true)||(aiMove(id,target.id,5,false)&&aiStrike(id,target.id,false)));
+       if(hit)lines.push((hit.label?hit.label.replace(/\s*\([^)]*\)/g,'').toLowerCase()+' ':'')+(hit.hit?'impacta ('+hit.damage+' PG)':'falla')+(target.id==='player'?' contra ti':' contra '+creatureLabel(state.actors[target.id]||{})));}
+     }
      else if(step.do==='strike'){
       let hit=aiStrike(id,step.targetId,step.preferRanged);
       if(!hit&&!lines.includes('se acerca')&&aiMove(id,step.targetId,5,false)){lines.push('se acerca');hit=aiStrike(id,step.targetId,false);}
@@ -2343,7 +2461,7 @@
   function scheduleAiTurn(){
    clearTimeout(aiTimer);
    const t=state.creatureTurns,id=t?.active?t.order[t.at]:null;
-   if(!t?.active)aiYield.clear();if(!t)aiFleeing.clear();
+   if(!t?.active)aiYield.clear();if(!t){aiFleeing.clear();aiMemory.clear();for(const k of Object.keys(aiLastTarget))delete aiLastTarget[k];}
    if(closed||!id||id==='player'||!aiEnabled()||aiYield.has(id))return;
    if(!aiControlled(id)){if(mapActor(id)?.mapParticipant?.relation==='neutral'||mapActor(id)?.hp<=0)aiTimer=setTimeout(()=>{try{if(state.creatureTurns?.active&&state.creatureTurns.order[state.creatureTurns.at]===id&&!aiYield.has(id))finishClockRound();}catch{}},350);return;}
    aiTimer=setTimeout(()=>{try{aiTurn(id);}catch(e){console.warn('[DnD GOAP]',e);}},1500);
@@ -2653,7 +2771,7 @@
    if(practiceActor()){advancePractice();return;}
    if(state.creatureTurns?.active&&state.creatureTurns.order.some(id=>mapActor(id))){
     const oldRound=state.creatureTurns.round,current=state.creatureTurns.order[state.creatureTurns.at];
-    try{waterDrift(current);}catch{}try{lingeringSaves(current);}catch(e){console.warn('[DnD efecto]',e);}
+    try{waterDrift(current);}catch{}try{sweepEffects();lingeringSaves(current);}catch(e){console.warn('[DnD efecto]',e);}
     creatureTurn({actorId:current,phase:'end'},{advanceClock:false,auto:true});
     let remaining=state.creatureTurns.order.length;
     while(remaining--&&state.creatureTurns.order[state.creatureTurns.at]!=='player'&&
@@ -4211,9 +4329,9 @@
    hud={box,status,stats,select,weapon,mapEncounter,mountPanel,fantasyGear,invocationSenses,undyingPanel,sceneMagic,woodRitual,skulker,martialPanel,partyPanel,poisonPanel,healerPanel,shovePanel,expeditionPanel,armsPanel,ancestryPanel,motionPanel,luckPanel,handFollowups,grapple,claws,fey,feyBalance,feyMethod,power,powerField,cover,button,escape,polearm,greatWeaponBonus,practice,dodge:dodgeButton,dodgeStatus,skillSelect,actorOption,impersonation,targetsKey:null,weaponKey:null,targetInfo:targetInfoNode};updateHud();
    setStatusView?.(host=>{host.querySelector?.('.fh-section-title')?.remove();host.append(box);});
    if(participants&&teleportWorld&&globalThis.FHDndTable)try{
-    table=globalThis.FHDndTable.create({document:doc,state,combat,bestiary,sheet,capacities,participants,arms,motion,time,practiceMap,participantMap,random,notice,save,
+    table=globalThis.FHDndTable.create({document:doc,state,combat,bestiary,sheet,capacities,participants,arms,motion,time,practiceMap,participantMap,random,notice,save,heroId:playerId,
      player,mapIds,mapActor,perceives,occupied,pick:(x,y)=>teleportWorld.pick?.(x,y)||null,project:p=>teleportWorld.project?.(p)||null,yaw:()=>Number(readYaw?.())||0,canTarget,canPlayerWeapon,playerAttack,commitCreature,commitRest,startMapEncounter,finishClockRound,creatureTurn,rollTest,requestTest,readMinute,
-     mistyStep:startFeyStep,fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
+     directorLog:()=>directorLog,mistyStep:startFeyStep,fleeing:()=>aiFleeing,restEligible,hitDieWindow,placeMapCreature,aiEnabled,setAiEnabled,label:creatureLabel,sidebar:()=>sidebar,nextId:kind=>sessionId+':'+kind+':'+(++sequence),
      selectTarget:id=>{selectedTargetId=id;if(hud&&[...hud.select.options].some(o=>o.value===id))hud.select.value=id;},castSpell:request=>stopEncounter.cast?.(request)===true});
    }catch(error){console.warn('[Mesa D&D]',error);}
   }
