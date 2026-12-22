@@ -46,6 +46,7 @@ create-or-destroy-water|Creas o haces desaparecer 10 galones de agua, o lluvia, 
 darkvision|Quien toques ve en la oscuridad hasta 60 pies durante 8 horas.
 delayed-blast-fireball|Una perla crece y estalla cuando dejes de concentrarte: 12d6 de fuego o más.
 demiplane|Abres una puerta a un cuarto vacío de otro plano durante 1 hora.
+detect-magic|Sientes la magia a 30 pies y ves su aura y su escuela, hasta 10 minutos.
 detect-poison-and-disease|Sientes venenos, criaturas venenosas y enfermedades a 30 pies.
 divine-word|Una palabra ensordece, ciega, aturde o mata según los PG que le queden a cada enemigo.
 dominate-beast|Una bestia obedece tus órdenes hasta 1 minuto con concentración. Salva Sabiduría.
@@ -114,6 +115,7 @@ message|Susurras a alguien a 120 pies, y solo esa persona te oye y te responde.
 meteor-swarm|Caen cuatro meteoros: 20d6 de fuego y 20d6 contundente. Salvar Destreza lo deja en la mitad.
 mirage-arcane|Una milla de terreno parece y se siente distinta durante 10 días.
 mislead|Te haces invisible y dejas un doble que hace y dice lo que quieras.
+misty-step|Apareces en un sitio libre que veas a 30 pies.
 modify-memory|Cambias lo que alguien recuerda de las últimas 24 horas. Salva Sabiduría.
 moonbeam|Un rayo de luna que puedes mover: 2d10 radiante. Salvar Constitución lo deja en la mitad.
 move-earth|Das nueva forma a la tierra, la arena o el barro de una zona de 40 pies.

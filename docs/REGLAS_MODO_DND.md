@@ -640,3 +640,9 @@ Prioridad del Director: varios NPC que piensen por su cuenta, con rumores, testi
 - Si quien avisaba falta por otra causa, alguien que ya le creía toma el relevo.
 - El jugador nunca ve temas que no conoce: aparecen como «¿Algo nuevo?». El título sí se muestra al terminar.
 - Los guiones y el borrador se guardan en el navegador (`lumen_dnd_guiones_v1`, `lumen_dnd_guion_borrador_v1`); no se comparten en línea todavía.
+
+## 35. Explicación de conjuros
+
+- `fh-dnd-spell-help.js` (`FHDndSpellHelp`) da un resumen propio en español de cada conjuro del SRD: `brief(id)` para la lista y `full(id)` para su ficha. Solo explica; no resuelve nada.
+- La lista muestra primero lo que la mesa automatiza (daño, cura, mejoras) y, si no hay nada de eso, el resumen. Las distancias salen en pies.
+- Al añadir un conjuro nuevo hay que añadir su resumen: `tests/dnd-spell-help.test.cjs` lo exige.
