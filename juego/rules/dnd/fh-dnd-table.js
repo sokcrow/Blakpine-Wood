@@ -803,6 +803,8 @@
     function paintBar() {
       if (placing && (me().hp <= 0 || turns() && !mine())) placing = null; if (placing) return placingBar();
       const p = me(), fight = !!turns(), rows = [], v = visible(), grip = fight && p.held && !p.held.aloft && !p.held.pit && E.grab ? p.held : null; if (grip?.inside && E.mapActor(grip.by)?.hp > 0) picked = grip.by;
+      // Al empezar tu turno, o al volver a una pelea guardada, ya hay un enemigo elegido.
+      const turnKey = fight && mine() ? turns().round + ':' + turns().at : ''; if (turnKey && turnKey !== aimTurn) { aimTurn = turnKey; if (!picked) picked = v.filter(x => x.relation === 'hostile').sort((a, b) => a.distance - b.distance)[0]?.id || null; }
       if (p.hp <= 0 && kit) {
         const l = kit.life(p), saves = p.deathSaves;
         if (l === 'dying') rows.push(big3('main', '💀', 'Salvación de muerte', saves.successes + ' éxitos · ' + saves.failures + ' fallos', deathSave, fight && !mine() ? 'Espera tu turno.' : ''));
@@ -851,7 +853,7 @@
       if (fight) rows.push(big3('end', '⏭', mine() ? 'Terminar turno' : 'Turno de ' + (turnId() ? label(turnId()) : '…'), '', endTurn, mine() ? '' : 'Está jugando ' + (turnId() ? label(turnId()) : 'otro') + '.'));
       bar.replaceChildren(...rows);
     }
-    let haunt = null, foeWas = null;
+    let haunt = null, foeWas = null, aimTurn = '';
     function paintTarget() {
       if (picked && relation(picked) === 'ally' && Control?.of(E.mapActor(picked), 'thrall') && foeWas === picked) picked = visible().find(v => v.relation === 'hostile')?.id || null; foeWas = picked && relation(picked) === 'hostile' ? picked : null;
       if (E.mapActor(picked)?.held?.ghost) picked = E.mapActor(picked).held.exile || E.mapActor(picked).held.by === 'player' ? null : E.mapActor(picked).held.by;
