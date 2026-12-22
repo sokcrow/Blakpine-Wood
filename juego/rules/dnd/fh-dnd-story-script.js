@@ -171,7 +171,8 @@
 
   // Tres frases de muestra con lo escrito hasta ahora: el DM ve al momento si suena bien.
   function preview(raw, name = {}) {
-    const g = normalize(raw), ctx = {a: '', b: name.leader || 'Berta', w: name.witness || 'Hilario', v: name.villain || 'Nerea', s: name.villain || 'Nerea', l: name.leader || 'Berta', h: name.hero || 'forastero', p: g.place || '…', t: 'anoche', o: '', f: name.witness || 'Hilario', ...slots(g)}, pack = PACKS[g.kind];
+    // Lo que falta por escribir suena con el ejemplo de su casilla.
+    const g = normalize(raw); for (const f of fields(g.kind)) if (f.type === 'text' && !g[f.key]) g[f.key] = f.sample; const ctx = {a: '', b: name.leader || 'Berta', w: name.witness || 'Hilario', v: name.villain || 'Nerea', s: name.villain || 'Nerea', l: name.leader || 'Berta', h: name.hero || 'forastero', p: g.place || '…', t: 'anoche', o: '', f: name.witness || 'Hilario', ...slots(g)}, pack = PACKS[g.kind];
     for (const k of Object.keys(ctx)) if (ctx[k] === '' && 'qQdkKiABXYp'.includes(k)) ctx[k] = '…'; const say = t => words.fill(t, ctx);
     return g.kind === 'secret' ? [{who: ctx.w, text: say(pack.tell[0])}, {who: ctx.v, text: say(pack['exposed' + {evil: 'Evil', grief: 'Grief', guardian: 'Guardian'}[g.nature]][g.nature === 'evil' ? 1 : 0])}, {who: '', text: say('Al final se sabrá: {v} {d}.')}]
       : g.kind === 'dispute' ? [{who: ctx.w, text: say(pack.tell[1])}, {who: ctx.v, text: say(pack.deny[0])}, {who: ctx.l, text: say(pack.assembly[0])}] : [{who: ctx.w, text: say(pack.tell[0])}, {who: ctx.v, text: say(pack.deny[0])}, {who: ctx.l, text: say(pack.assembly[0])}];

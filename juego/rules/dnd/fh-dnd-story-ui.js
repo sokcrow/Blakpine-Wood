@@ -7,7 +7,7 @@
     const bubbles = new Map(), marks = new Map(), desk = root.FHDndStoryDesk?.mount({root, doc, win, stage, el, button, say, me}) || null; let unread = 0;
     stage.whileDialog(() => !!t.dialog());
     stage.listen(e => {
-      if (e.type === 'line') t.record(label(e.id) + ': «' + e.text + '»');
+      if (e.type === 'line') t.record(label(e.id) + ': «' + e.text + '»', e.id + '|' + e.text);
       else if (e.type === 'note') { say(e.text, 4200); unread++; }
       else if (e.type === 'xp') gainXp(e.amount * Math.max(1, me().level), e.why + ':');
       else if (e.type === 'gold') { const inv = me().inventory; if (inv?.coins) { inv.coins.gp = (inv.coins.gp || 0) + e.amount; say('Recibes ' + e.amount + ' po.', 2600); } }
@@ -23,7 +23,10 @@
       for (const [id, n] of bubbles) if (!live.some(b => b.id === id && b.text === n.dataset.text)) { n.remove(); bubbles.delete(id); }
       for (const b of live) {
         const head = E.participantMap?.readHead?.(b.id); let n = bubbles.get(b.id); if (!n) { n = el('div', 'tb-bubble', b.text); n.dataset.text = b.text; layer.append(n); bubbles.set(b.id, n); }
-        const inside = head && head.x > -40 && head.x < W + 40 && head.y > 0 && head.y < H; n.hidden = !inside || !!t.dialog(); if (!inside) continue; const half = Math.min(130, W * .36); n.style.transform = 'translate(' + Math.round(Math.max(half + 6, Math.min(W - half - 6, head.x))) + 'px,' + Math.round(Math.max(96, head.y - 30)) + 'px) translate(-50%,-100%)';
+        const inside = head && head.x > -40 && head.x < W + 40 && head.y > 0 && head.y < H; n.hidden = !inside || !!t.dialog(); if (!inside) continue;
+        // Lo que ya se lee en un globo no se repite en el registro; en vertical, el globo no se mete bajo los botones.
+        for (const p of doc.querySelectorAll('.tb-log p:not(.spoken)')) if (p.dataset.spoken === b.id + '|' + b.text) p.classList.add('spoken');
+        const half = Math.min(130, W * .36), edge = W <= 640 ? 68 : 6; n.style.transform = 'translate(' + Math.round(Math.max(half + 6, Math.min(W - half - edge, head.x))) + 'px,' + Math.round(Math.max(96, head.y - 30)) + 'px) translate(-50%,-100%)';
       }
       const list = E.fighting() ? [] : stage.markers();
       for (const [id, n] of marks) if (!list.some(m => m.id === id)) { n.remove(); marks.delete(id); }

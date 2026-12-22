@@ -691,9 +691,9 @@
     let pressing = 0; const hold = () => { pressing = Date.now(); }, free = () => { win.setTimeout(() => { pressing = 0; }, 80); };
     box.addEventListener('pointerdown', hold); doc.addEventListener('pointerup', free, true); doc.addEventListener('pointercancel', free, true);
     view?.addEventListener('pointerdown', onDown); view?.addEventListener('pointerup', onUp);
-    function record(text) {
+    function record(text, spoken = '') {
       const line = String(text || '').trim(); if (!line || log.at(-1) === line || /: efecto registrado \(/.test(line)) return; log.push(line); if (log.length > 40) log.shift();
-      const p = el('p', '', line); journal.append(p); while (journal.children.length > 4) journal.firstChild.remove(); setTimeout(() => p.classList.add('old'), 6000);
+      const p = el('p', '', line); p.dataset.spoken = spoken; journal.append(p); while (journal.children.length > 4) journal.firstChild.remove(); setTimeout(() => p.classList.add('old'), 6000);
     }
     adopt(); update(true);
     return Object.freeze({update, tick, steer, record, tale, gainXp, raise, startFight, endFight, attack, hide, rest, openDm, openSpells, openMore, openDice, select: id => { picked = id; update(true); }, view: () => ({picked, turn: turnId(), visible: visible(), dialog: dialogKind, log: [...log]}),

@@ -8,6 +8,8 @@
     let screen = 'list', open = null, draft = null, again = () => {};
     const read = (key, other) => { try { return JSON.parse(win.localStorage.getItem(key)) ?? other; } catch { return other; } }, write = (key, v) => { try { win.localStorage.setItem(key, JSON.stringify(v)); } catch { /* sin espacio: queda en memoria */ } };
     const shelf = () => { const l = read(SHELF, []); return Array.isArray(l) ? l.map(Script.normalize) : []; }, keep = g => write(SHELF, [{...g, witness: null, villain: null, leader: null}, ...shelf().filter(x => x.title !== g.title)].slice(0, 20));
+    // Una idea sin cambios no hace falta guardarla: ya está en la lista.
+    const same = (a, b) => { const n = Script.normalize(a); return n.kind === b.kind && Script.fields(b.kind).every(f => f.type === 'person' || JSON.stringify(n[f.key]) === JSON.stringify(b[f.key])); };
     const go = (name, extra = {}) => { screen = name; if ('open' in extra) open = extra.open; again(); };
     const note = text => el('p', 'tb-note', text), bold = (title, small, cls = 'tb-line-text') => { const n = el('span', cls); n.append(el('strong', '', title), el('small', '', small)); return n; };
 
@@ -56,7 +58,7 @@
       box.append(sample, warn, button('tb-main', 'Empezar historia', () => {
         const wrong = Script.problems(draft)[0]; if (wrong) { warn.textContent = wrong.text; warn.hidden = false; doc.getElementById('guion-' + wrong.key)?.focus(); return; }
         const g = Script.normalize(draft), error = stage.begin({guion: draft, forced: true}); if (error) { warn.textContent = error; warn.hidden = false; warn.scrollIntoView?.({block: 'center'}); return; }
-        keep(g); write(DRAFT, null); draft = null; stage.setOn(true); say(g.starts === 'now' ? '«' + g.title + '» empieza ahora.' : '«' + g.title + '» queda preparada.', 3600); go('list');
+        if (!Script.IDEAS.some(i => same(i, g))) keep(g); write(DRAFT, null); draft = null; stage.setOn(true); say(g.starts === 'now' ? '«' + g.title + '» empieza ahora.' : '«' + g.title + '» queda preparada.', 3600); go('list');
       }), button('tb-second', 'Otra idea', () => { draft = Script.idea(Math.random, [draft.title]); again(); })); changed();
     }
 

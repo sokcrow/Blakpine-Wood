@@ -76,13 +76,13 @@
       for (const l of out.lines) { const ms = 1700 + l.text.length * 42; queue.push({at: t, until: t + ms + 900, ...l, heard: hears(l.id)}); t += ms; }
       r.busyUntil = t + 600; if (out.who) r.scene = {ids: [out.who, out.targetId].filter(Boolean), until: r.busyUntil}; if (heard) focus = {sid: s.sid, until: r.busyUntil};
       if (heard && out.lines.length) for (const l of out.lines.slice(0, 1)) { s.overheard = [{who: s.minds[l.id]?.name || '', text: l.text, minute: s.minute}, ...(s.overheard || [])].slice(0, 12); }
-      for (const n of out.notes) listener({type: 'note', text: n}); effects(s, out.effects, now); touch();
+      for (const n of out.notes) listener({type: 'note', text: n}); effects(s, out.effects, now, out.lines); touch();
     }
-    function effects(s, list, now = env.now()) {
+    function effects(s, list, now = env.now(), lines = []) {
       for (const e of list || []) {
         if (e.type === 'reveal') { for (const p of s.spots) if (e.spot === 'all' || p.id === e.spot) p.seen = true; listener({type: 'note', text: e.spot === 'all' ? 'Tienes marcados los sitios.' : 'Hay algo nuevo que revisar en ' + s.place + '.'}); }
         else if (e.type === 'attack' || e.type === 'ambush') strike(s, e.villain, e.victim || null, now); else if (e.type === 'raid') storm(s, e.ready, now);
-        else if (e.type === 'approach') { invited = {id: e.id, sid: s.sid, until: now + 45000}; listener({type: 'approach', id: e.id}); }
+        else if (e.type === 'approach') { invited = {id: e.id, sid: s.sid, until: now + 45000, text: lines.find(l => l.id === e.id)?.text || ''}; listener({type: 'approach', id: e.id}); }
         else listener(e);
         if (e.type === 'ending') { restUntil = now + REST; epilogue(s, e.ending); }
       }
@@ -215,7 +215,7 @@
     const overheard = () => all().flatMap(s => s.overheard || []).sort((a, b) => b.minute - a.minute);
     const state = s => s.ending ? 'end' : s.waiting ? 'waiting' : s.paused ? 'paused' : 'live';
     return Object.freeze({KEY, on, setOn, begin, tick, direct, inCast, choose, investigate, deed, markers, topics, overheard, stories: all, story: (sid = null) => sid ? byId(sid) : all().find(s => !s.ending) || all()[0] || null,
-      options: (id, sid) => { const s = pickStory(id, sid); return s ? Story.options(s, id) : []; }, difficulty: (id, verb, sid) => Story.difficulty(pickStory(id, sid), id, verb), greeting: (id, sid) => { const s = pickStory(id, sid); return s ? Story.greeting(s, id, env.random) : null; },
+      options: (id, sid) => { const s = pickStory(id, sid); return s ? Story.options(s, id) : []; }, difficulty: (id, verb, sid) => Story.difficulty(pickStory(id, sid), id, verb), greeting: (id, sid) => { const s = pickStory(id, sid); return !s ? null : invited?.text && invited.id === id && invited.sid === s.sid ? invited.text : Story.greeting(s, id, env.random); },
       views: () => all().filter(s => !s.waiting).map(s => ({sid: s.sid, ...Story.view(s)})), dmViews: () => all().map(s => ({sid: s.sid, state: state(s), waiting: s.waiting || null, fault: run(s).fault, guion: s.guion || null, ...Story.dmView(s)})),
       twist: (sid, text, favor) => { const s = byId(sid); if (!s || !Story.twist(s, text, favor, env.random)) return false; touch(); return true; }, pause(sid, v) { const s = byId(sid); if (!s) return; s.paused = !!v; s.plan = null; touch(); }, start(sid) { const s = byId(sid); if (!s) return; delete s.waiting; touch(); },
       drop(sid = null) { const gone = sid ? [sid] : all().map(s => s.sid); env.state.stories = all().filter(s => !gone.includes(s.sid)); env.state.storyAuto = false; for (const k of gone) runs.delete(k); queue = []; bubbles = []; invited = null; focus = null; touch(); },
