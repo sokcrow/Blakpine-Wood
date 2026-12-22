@@ -202,6 +202,7 @@ body.layer-lighting #stageBadge{border-color:#aa8951;color:#f1d59f}
 <script src="./juego/rules/dnd/fh-dnd-subclass-strings.js?v=20261202-progression"></script>
 <script src="./juego/rules/dnd/fh-dnd-progression.js?v=20261205-expanded-feats"></script>
 <script src="./juego/rules/dnd/fh-dnd-creator-model.js?v=20261205-dnd-feat-prereqs"></script>
+<script src="./juego/rules/dnd/fh-dnd-quick-heroes.js?v=20261222-lumen1"></script>
 <link rel="stylesheet" href="./juego/assets/fh-dnd-guided-creator.css?v=20261218-spell-rules">
 <script src="./juego/assets/fh-dnd-creator-strings.js?v=20261201-player-creator"></script>
 <script src="./juego/rules/dnd/fh-dnd-damage-ui.js?v=20261202-bless-range"></script>
@@ -1799,7 +1800,7 @@ function key(){return `fh_editor_map_v1`}
 function safeStorage(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}
 function readStorage(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function status(t){$('#autosave').textContent=t}
-function saveSoon(){if(typeof lumenCartridgeMode!=='undefined'&&lumenCartridgeMode){lumenEditorChanged=true;dirty=true;status(window.LUMEN_CARTRIDGE_TEXT?.editorDirty||'LUMEN');lumenEditorNotify?.();return}dirty=true;status('● Sin guardar');clearTimeout(saveTimer);saveTimer=setTimeout(()=>{if(safeStorage(key(),JSON.stringify(project))){dirty=false;status('✓ Guardado local')}else{status('⚠ Exporta JSON para guardar')}},550)}
+function saveSoon(){if(typeof lumenCartridgeMode!=='undefined'&&lumenCartridgeMode){lumenEditorChanged=true;dirty=true;status(window.LUMEN_CARTRIDGE_TEXT?.editorDirty||'LUMEN');lumenEditorNotify?.();return}dirty=true;status('● Sin guardar');clearTimeout(saveTimer);if(fhAdventureStash)return;saveTimer=setTimeout(()=>{if(safeStorage(key(),JSON.stringify(project))){dirty=false;status('✓ Guardado local')}else{status('⚠ Exporta JSON para guardar')}},550)}
 function toast(msg){let el=$('#toast');el.textContent=msg;el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display='none',3200)}
 
 // Cada escalera real del piso inferior tiene una bajada vinculada en el superior.
@@ -3614,7 +3615,7 @@ function playPaint(){const c=playCtx,w=playCanvas.clientWidth,h=playCanvas.clien
  document.querySelector('#playCoords').textContent=`X ${playState.x.toFixed(1)} · Y ${playState.y.toFixed(1)} · ${Math.round(playState.x*project.units.feetPerCell)} / ${Math.round(playState.y*project.units.feetPerCell)} pies`;
 }
 function playStickPoint(e){const el=document.querySelector('#playJoystick'),r=el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,rad=r.width*.31,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy);const scale=Math.min(1,rad/Math.max(len,.01));const px=dx*scale,py=dy*scale;playState.stick={x:px/rad,y:py/rad};document.querySelector('#playKnob').style.transform=`translate(calc(-50% + ${px}px),calc(-50% + ${py}px))`}
-function setupPlayMode(){$('#testBtn').onclick=()=>{if(lumenCartridgeMode&&window.LumenEditor){window.LumenEditor.play(window.LumenEditor.read());return;}if(window.FHEditorCatalog?.ruleset?.()==='dnd'){launchDndCurrentMap();return;}window.FHMultimodeSaveSelection=null;preview3DSelectedMap=null;launch3DPreview()};document.querySelector('#spawnQuickBtn').onclick=()=>{setCategory('areas');chooseTool('spawn');toast('Punto inicial: toca la casilla donde aparecerá el jugador.');const b=document.querySelector('#tools button[data-tool="spawn"]');b?.scrollIntoView({inline:'center',block:'nearest'})};document.querySelector('#playClose').onclick=stopPlay;document.querySelector('#playReset').onclick=()=>{const spawn=playFloor().items.find(it=>it.type==='spawn');if(spawn)playSetFloor(playState.floorIndex,spawn);else playSetFloor(playState.floorIndex,{x:playState.x,y:playState.y})};document.querySelector('#playVision').onclick=()=>{playState.vision=!playState.vision;document.querySelector('#playVision').textContent=playState.vision?'Visión: limitada':'Visión: libre'};document.querySelector('#playAction').onclick=playAction;
+function setupPlayMode(){$('#testBtn').onclick=()=>{if(lumenCartridgeMode&&window.LumenEditor){window.LumenEditor.play(window.LumenEditor.read());return;}if(window.FHEditorCatalog?.ruleset?.()==='dnd'){if(window.FHPlayHub)window.FHPlayHub.open({map:'editor'});else launchDndCurrentMap();return;}window.FHMultimodeSaveSelection=null;preview3DSelectedMap=null;launch3DPreview()};document.querySelector('#spawnQuickBtn').onclick=()=>{setCategory('areas');chooseTool('spawn');toast('Punto inicial: toca la casilla donde aparecerá el jugador.');const b=document.querySelector('#tools button[data-tool="spawn"]');b?.scrollIntoView({inline:'center',block:'nearest'})};document.querySelector('#playClose').onclick=stopPlay;document.querySelector('#playReset').onclick=()=>{const spawn=playFloor().items.find(it=>it.type==='spawn');if(spawn)playSetFloor(playState.floorIndex,spawn);else playSetFloor(playState.floorIndex,{x:playState.x,y:playState.y})};document.querySelector('#playVision').onclick=()=>{playState.vision=!playState.vision;document.querySelector('#playVision').textContent=playState.vision?'Visión: limitada':'Visión: libre'};document.querySelector('#playAction').onclick=playAction;
  const joy=document.querySelector('#playJoystick');joy.addEventListener('pointerdown',e=>{e.preventDefault();joy.setPointerCapture(e.pointerId);playState.stickPointer=e.pointerId;playStickPoint(e)});joy.addEventListener('pointermove',e=>{if(playState.stickPointer===e.pointerId){e.preventDefault();playStickPoint(e)}});const release=e=>{if(playState.stickPointer===e.pointerId){playState.stickPointer=null;playState.stick={x:0,y:0};document.querySelector('#playKnob').style.transform='translate(-50%,-50%)'}};joy.addEventListener('pointerup',release);joy.addEventListener('pointercancel',release);
  window.addEventListener('resize',playResize);window.addEventListener('keydown',e=>{if(!playState.running)return;const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d','e','escape'].includes(k)){e.preventDefault();e.stopImmediatePropagation();if(k==='escape')stopPlay();else if(k==='e'&&!e.repeat)playAction();else playState.keys.add(k)}},true);window.addEventListener('keyup',e=>{if(playState.running){playState.keys.delete(e.key.toLowerCase());if(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(e.key.toLowerCase()))e.preventDefault()}},true);window.addEventListener('blur',()=>{playState.keys.clear();playState.stick={x:0,y:0}});
 }
@@ -5382,9 +5383,9 @@ async function start3DPreview(){
    const isDnd=window.FHMultimodeSaveSelection?.rulesetId==='dnd';
    if(isDnd&&!window.FHDndCharacterManager?.ensureCharacter)throw Error('DND_CHARACTER_MANAGER_UNAVAILABLE');
    if(!isDnd&&!window.FHCharacterCreation?.ensureCharacter)throw Error(window.FH_CHARACTER_TEXT?.missingEngine||'Creador no disponible.');
-   const profile=isDnd?await window.FHDndCharacterManager.ensureCharacter():
+   const profile=isDnd?window.FHPlayHub?.profile?.()||await window.FHDndCharacterManager.ensureCharacter():
     await window.FHCharacterCreation.ensureCharacter();
-   if(!profile){if(lumenLaunch)finishLumenPlay();return;}
+   if(!profile){if(lumenLaunch)finishLumenPlay();else restoreEditorProject?.();return;}
    if(lumenLaunch&&lumenPlaySession!==lumenLaunch)return;
    try{previewSaveSession=prepare3DSaveSession(profile)}
    catch(error){
@@ -5487,6 +5488,7 @@ function close3DPreview(){
  preview3DSelectedMap=null;previewMoonPractice=false;
  show3DStatus(PREVIEW_TEXT.preparing);render();
  if(!keepLumen&&typeof lumenPlaySession!=='undefined'&&lumenPlaySession)finishLumenPlay();
+ if(!keepLumen&&typeof restoreEditorProject==='function'){restoreEditorProject();window.FHPlayHub?.closed?.();}
 }
 const play3DLandscapeGate=document.getElementById('play3dLandscapeGate');
 const play3DLandscapeMessage=document.getElementById('play3dLandscapeMessage');
@@ -5521,6 +5523,7 @@ function hide3DLandscapeGate(){
 function cancel3DLandscapeGate(){
  hide3DLandscapeGate();preview3DSelectedMap=null;previewMoonPractice=false;
  if(typeof lumenPlaySession!=='undefined'&&lumenPlaySession)finishLumenPlay();
+ restoreEditorProject();window.FHPlayHub?.closed?.();
  if(document.fullscreenElement===play3DLayer&&document.exitFullscreen)void document.exitFullscreen();
 }
 function launch3DPreview(){
@@ -5547,6 +5550,37 @@ function launchDndCurrentMap(){
  launch3DPreview();
  return true;
 }
+// Aventura generada: ocupa el editor sólo mientras se juega. El borrador del usuario queda
+// apartado en memoria (nunca se guarda encima) y vuelve al salir.
+let fhAdventureStash=null;
+function playAdventureMap(map){
+ if(preview3DActive||fhCharacterLaunchPending||fhAdventureStash)return false;
+ const next=ForestShared.loadProject(clone(map));
+ if(!ForestShared.validate(next).ok){toast(window.FH_MULTIMODE_TEXT.currentMapInvalid);return false;}
+ if(dirty){clearTimeout(saveTimer);if(safeStorage(key(),JSON.stringify(project)))dirty=false;}
+ fhAdventureStash={project,floorIndex,selection,history,historyIndex,loadedImgs,dirty};
+ closeInspector();closeModal();
+ project=next;floorIndex=0;selection=null;history=[];historyIndex=-1;
+ for(const [i,f] of project.floors.entries())if(!f.reference)f.reference=clone(floorDefault(f.id,f.name,f.elevationFt,i).reference);
+ loadedImgs=project.floors.map(()=>null);
+ try{ensureGridConfig(true);recalcAllSpaces();if(launchDndCurrentMap())return true;}
+ catch(error){restoreEditorProject();throw error;}
+ restoreEditorProject();return false;
+}
+function restoreEditorProject(){
+ const old=fhAdventureStash;if(!old)return;fhAdventureStash=null;
+ clearTimeout(saveTimer);
+ ({project,floorIndex,selection,history,historyIndex,loadedImgs,dirty}=old);
+ recalcAllSpaces();refreshFloorTabs();render();setTimeout(fitMap,140);
+ if(dirty)saveSoon();
+}
+window.FHEditorPlay=Object.freeze({
+ playMap:playAdventureMap,playCurrent:()=>launchDndCurrentMap(),
+ currentTitle:()=>project.title||'Mi mapa',currentId:()=>project.createdAt||'',
+ hasCurrent:()=>project.floors.some(f=>f.items.some(it=>it.type==='spawn')),
+ // Pasar una aventura al editor para cambiarla; reemplaza el borrador, así que pregunta el llamador.
+ edit:map=>importProject(clone(map))
+});
 function continue3DPreviewInLandscape(){
  if(!preview3DGateAuthorized||!preview3DIsLandscape()||play3DLandscapeGate.hidden||preview3DGateStarting)return;
  preview3DGateStarting=true;
@@ -5827,8 +5861,11 @@ window.FHMultimodeSelector?.mount({
 <script src="./juego/assets/fh-dm-links.js?v=20261218-plates"></script>
 <script src="./juego/assets/fh-water-bodies.js?v=20261219-water"></script>
 <script src="./juego/assets/fh-water-natural-editor.js?v=20261219-water"></script>
-<script src="./juego/assets/fh-village-gen.js?v=20261220-chimney2"></script>
+<script src="./juego/assets/fh-village-gen.js?v=20261222-lumen1"></script>
 <script src="./juego/assets/fh-village-editor.js?v=20261219-water"></script>
+<script src="./juego/assets/fh-adventure-maps.js?v=20261222-lumen1"></script>
+<link rel="stylesheet" href="./juego/assets/fh-play-hub.css?v=20261222-lumen1">
+<script src="./juego/assets/fh-play-hub.js?v=20261222-lumen1"></script>
 <script src="./juego/assets/fh-pc-assembly.js"></script>
 <script src="./juego/assets/fh-computer.js?v=20261112-cctv1"></script>
 <script src="./juego/assets/fh-cctv.js?v=20261112-cctv1"></script>

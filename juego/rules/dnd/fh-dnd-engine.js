@@ -2308,7 +2308,7 @@
   const lifeJitter=(id,t)=>{let h=2166136261^Math.floor(t);for(const c of String(id))h=Math.imul(h^c.charCodeAt(0),16777619);return ((h>>>0)%1000)/1000;};
   function lifeTick(nowMs=Date.now()){
    const L=globalThis.FHDndLife,W=globalThis.FHDndLifeWorld;if(closed||!L||!globalThis.FHDndGoap)return 0;
-   if(!state.creatureTurns)try{placeMapNpcs();}catch{}
+   if(!state.creatureTurns){try{autoPopulate();}catch(error){state.populated=true;console.warn('[DnD pobladores]',error);}try{placeMapNpcs();}catch{}}
    const seconds=Math.min(1,lifeLastMs?(nowMs-lifeLastMs)/1000:0);lifeLastMs=nowMs;
    const ids=lifeActors();if(!ids.length)return 0;
    const minute=readMinute(),dm=lifeLastMinute==null?0:Math.max(0,minute-lifeLastMinute);lifeLastMinute=minute;
@@ -2459,16 +2459,25 @@
    const free=(p,ids)=>{try{return teleportWorld.canOccupy(p)&&!Object.keys(n.actors).some(k=>{const a=n.actors[k],q=a?.mapParticipant?.position;return a?.hp>0&&q&&q.floor===p.floor&&Math.hypot(q.x-p.x,q.z-p.z)<.9;});}catch{return false;}};
    list.forEach((row,i)=>{
     const id='aldea-'+(i+1);if(Object.hasOwn(n.actors,id)){skipped++;return;}
-    const at=places.find(p=>p.id===row.at);if(!at){skipped++;return;}
+    const at=Number.isFinite(row.pos?.x)&&Number.isFinite(row.pos?.z)?row.pos:places.find(p=>p.id===row.at);if(!at){skipped++;return;}
     let spot=null;
     for(let r=0;r<=4&&!spot;r++)for(let k=0;k<Math.max(1,r*8)&&!spot;k++){const a=k/(Math.max(1,r*8))*Math.PI*2,p={floor,x:at.x+Math.cos(a)*r*.76,z:at.z+Math.sin(a)*r*.76};if(free(p))spot=p;}
     if(!spot){skipped++;return;}
     try{n=participants.place(n,{id,species:row.bestiaryId,relation:['neutral','ally','hostile'].includes(row.relation)?row.relation:'neutral',position:spot},teleportWorld);
-     if(row.life&&typeof row.life==='object')n.actors[id].life=JSON.parse(JSON.stringify(row.life));placed++;}
+     if(row.life&&typeof row.life==='object')n.actors[id].life=JSON.parse(JSON.stringify(row.life));
+     const npc=globalThis.FHDndNpc?.normalize?.({...row.npc,bestiaryId:row.bestiaryId,relation:row.relation});
+     if(row.npc?.name&&npc){n.actors[id].npc={version:1,name:npc.name,sourceItem:id};for(const k of ['color','greeting','dmNote'])if(npc[k])n.actors[id].npc[k]=npc[k];}
+     placed++;}
     catch{skipped++;}
    });
-   if(placed){commitCreature(n);refreshMap();}
+   n.populated=true;
+   if(placed||!state.populated){commitCreature(n);refreshMap();}
    return {placed,skipped};
+  }
+  // La gente del mapa aparece sola la primera vez; después sólo si el DM lo pide con el botón.
+  function autoPopulate(){
+   if(state.populated||state.creatureTurns||!(globalThis.FHDndLifeWorld?.population?.()||[]).length)return;
+   populate();
   }
   function lifeSnapshot(id){const m=lifeMemory.get(id);return m?{hunger:Math.round(m.hunger),energy:Math.round(m.energy),activity:m.activity,reason:m.last?.reason||'',role:m.last?.role||null}:null;}
   function advancePractice(){
