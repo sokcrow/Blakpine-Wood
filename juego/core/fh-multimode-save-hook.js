@@ -241,7 +241,7 @@ return restored;
        "  try{V.tick(now,me);}catch(e){if(!frame.fhVfxErr){frame.fhVfxErr=1;console.warn('[VFX]',e);}}}\n"+
        " if(fhGlowing)");
       once("hero.position.set(user.x,visualBase+travelRise+fhBarrierLift,user.z);",
-       "const fhWaterSink=(stairTravel||passenger)?0:(window.FHWaterRuntime?.sinkM?.(currentFloor,user.x,user.z,HERO_H*HERO_VISUAL_SCALE)||0);hero.position.set(user.x,visualBase+travelRise+fhBarrierLift-fhWaterSink+(window.FHDndCombatSession?.scene?.()?.lift||0),user.z);"+
+       "const fhWaterSink=(stairTravel||passenger)?0:(window.FHWaterRuntime?.sinkM?.(currentFloor,user.x,user.z,HERO_H*HERO_VISUAL_SCALE)||0)-(window.FHDndCombatSession?.scene?.()?.lift||0);hero.position.set(user.x,visualBase+travelRise+fhBarrierLift-fhWaterSink,user.z);"+
        "if(fhWaterSink>0||hero.userData.fhWaterClip){if(!hero.userData.fhWaterClip){renderer.localClippingEnabled=true;hero.userData.fhWaterClip=new THREE.Plane(new THREE.Vector3(0,1,0),1000);hero.material.clippingPlanes=[hero.userData.fhWaterClip];hero.material.needsUpdate=true;}"+
        "hero.userData.fhWaterClip.constant=fhWaterSink>0?-(visualBase+travelRise+fhBarrierLift+.05):1000;}");
       once("'carpet','wood_floor','parking_decal','drain_access','opening','spawn','npc_portal'].includes(it.type)&&!it.roadControl",
