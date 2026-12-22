@@ -108,10 +108,16 @@ body.layer-lighting #stageBadge{border-color:#aa8951;color:#f1d59f}
 <link rel="stylesheet" href="./juego/assets/fh-editor-layout.css?v=20261113-layout1">
 <link rel="stylesheet" href="./juego/assets/fh-multimode-selector.css?v=20261122-current-map">
 <link rel="stylesheet" href="./juego/assets/fh-editor-theme.css?v=20261120-lumen">
+<link rel="stylesheet" href="./juego/assets/fh-easy-editor.css?v=20261222-lumen6">
 <script src="./juego/assets/fh-project-strings.js"></script>
 <script src="./juego/assets/fh-medieval-light-strings.js?v=20261124-fuel-fire"></script>
 </head>
 <body>
+<script>
+// El editor fácil es la entrada normal; el avanzado sólo aparece si se eligió antes.
+(function(){try{if(new URLSearchParams(location.search).get('lumenCartridge')!=='1'&&localStorage.getItem('lumen_editor_mode_v1')!=='advanced')document.body.classList.add('lumen-easy')}catch(e){}
+addEventListener('load',function(){if(!window.FHEasyEditor||!window.FHEasyEditor.isActive())document.body.classList.remove('lumen-easy')})})();
+</script>
 <div id="app">
  <header id="head"><div id="brand"><strong>FOREST HORROR</strong><small>EDITOR DE MAPAS · CUADRÍCULA LIBRE</small></div><div id="headActions"><button id="fileBtn" title="Poner una imagen como plantilla"><svg class="fh-action-icon" aria-hidden="true" focusable="false"><use href="./juego/assets/fh-action-icons.svg#image"></use></svg><span>Imagen base</span></button><button id="editorLandscapeBtn" title="Solicitar pantalla completa horizontal"><svg class="fh-action-icon" aria-hidden="true" focusable="false"><use href="./juego/assets/fh-action-icons.svg#expand"></use></svg><span>Pantalla completa</span></button><button id="menuBtn" class="primary"><svg class="fh-action-icon" aria-hidden="true" focusable="false"><use href="./juego/assets/fh-action-icons.svg#folder"></use></svg><span>Proyecto</span></button><button id="helpBtn" aria-label="Ayuda"><svg class="fh-action-icon" aria-hidden="true" focusable="false"><use href="./juego/assets/fh-action-icons.svg#help"></use></svg></button></div></header>
  <div id="subbar"><div id="floorTabs"><button id="floor1Btn" class="selected">Piso 1</button><button id="floor2Btn">Piso 2</button></div><button id="addFloorBtn" title="Crear piso arriba o sótano abajo">+ Nivel</button><button id="editFloorBtn" title="Administrar niveles y planta principal">⚙ Niveles</button><div id="quickGrid" aria-label="Editar cuadrícula"><label for="quickColumns">Columnas<input id="quickColumns" type="number" inputmode="numeric" min="1" max="500" step="1" aria-label="Número de columnas"></label><label for="quickRows">Filas<input id="quickRows" type="number" inputmode="numeric" min="1" max="500" step="1" aria-label="Número de filas"></label><button id="applyQuickGrid" aria-label="Aplicar columnas y filas" title="Aplicar cuadrícula">✓</button></div><span id="floorElevation">Altura: 0 pies</span><button id="undoBtn" title="Deshacer">↶</button><button id="redoBtn" title="Rehacer">↷</button><button id="fitBtn">⛶ Ajustar</button><button id="gridBtn" class="active">▦ Cuadrícula</button><button id="jointsBtn" class="active" title="Mostrar uniones de paredes y extremos abiertos">◎ Uniones</button><button id="roomsBtn" title="Lista para renombrar habitaciones">⌂ Cuartos</button><button id="copyFloorWallsBtn" title="Copiar perímetro rojo, paredes y accesos al piso superior, respetando muros existentes">▥ Copiar muros ↑</button><button id="spawnQuickBtn" title="Poner punto de aparición">📍 Spawn</button><button id="testBtn" title="Probar este mismo mapa con el sprite en 3D"><svg class="fh-action-icon" aria-hidden="true" focusable="false"><use href="./juego/assets/fh-action-icons.svg#play"></use></svg><span>Probar 3D</span></button><button id="fhModesBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="fhModesOverlay">Mundos y combate</button><button id="previewDiagnosticToggle" type="button" aria-expanded="false" aria-controls="previewDiagnosticOptions">▾</button><button id="gridDimensionsBtn" title="Ajustes avanzados de cuadrícula">⚙ Cuadrícula</button><button id="parkingConfigBtn" title="Configurar medidas y símbolos de marcas de estacionamiento">▤ Marcas</button><button id="optionsBtn">⚙ Escala</button></div>
@@ -230,7 +236,7 @@ window.FHMultimodeSaveAdapters=Object.freeze({dnd:window.FHDndSaveAdapter});</sc
 <script src="./juego/core/fh-multimode-save-identity.js?v=20261117-persist32"></script>
 <script src="./juego/core/fh-multimode-persistence.js?v=20261117-persist32"></script>
 <script src="./juego/rules/dnd/fh-dnd-party-feats.js?v=20261204-dnd-feats-complete"></script>
-<script src="./juego/core/fh-multimode-save-hook.js?v=20261222-lumen5"></script>
+<script src="./juego/core/fh-multimode-save-hook.js?v=20261222-lumen6"></script>
 <script src="./juego/core/fh-multimode-save-strings.js?v=20261117-persist32"></script>
 <script src="./juego/assets/fh-preview-strings.js?v=20261113-door-safety"></script>
 <script src="./juego/assets/fh-preview-diagnostics.js?v=20261123-dnd-menu"></script>
@@ -1853,7 +1859,7 @@ function toast(msg){let el=$('#toast');el.textContent=msg;el.style.display='bloc
   }
  }
 }
-function record(){rememberFloorRefs();syncStairLinks();normalizeArchitecture(floorIndex);const created=rebuildFloorSpaces(floorIndex);syncPropertyDoorRoles();history=history.slice(0,historyIndex+1);history.push(JSON.stringify({floors:project.floors.map(f=>({id:f.id,name:f.name,items:f.items,elevationFt:f.elevationFt,ceilingHeightFt:f.ceilingHeightFt,roof:f.roof,lightingManual:!!f.lightingManual,apartments:f.apartments||[]})),properties:project.properties||[],locationZones:project.locationZones||[],buildingNames:project.buildingNames||{},patterns:project.patterns||[],buildingOwnerId:project.buildingOwnerId||"",buildingOwners:project.buildingOwners||{},styleSystem:project.styleSystem||0,mainFloorId:project.mainFloorId||'',...(project.environment?{environment:clone(project.environment)}:{})}));if(history.length>75)history.shift();historyIndex=history.length-1;saveSoon();if(activeLayer==='lighting')refreshCircuits();render();return created}
+function record(){rememberFloorRefs();syncStairLinks();normalizeArchitecture(floorIndex);const created=rebuildFloorSpaces(floorIndex);syncPropertyDoorRoles();history=history.slice(0,historyIndex+1);history.push(JSON.stringify({floors:project.floors.map(f=>({id:f.id,name:f.name,items:f.items,elevationFt:f.elevationFt,ceilingHeightFt:f.ceilingHeightFt,roof:f.roof,lightingManual:!!f.lightingManual,apartments:f.apartments||[]})),properties:project.properties||[],locationZones:project.locationZones||[],buildingNames:project.buildingNames||{},patterns:project.patterns||[],buildingOwnerId:project.buildingOwnerId||"",buildingOwners:project.buildingOwners||{},styleSystem:project.styleSystem||0,mainFloorId:project.mainFloorId||'',...(project.environment?{environment:clone(project.environment)}:{}),...(Array.isArray(project.dndPopulation)?{dndPopulation:project.dndPopulation}:{})}));if(history.length>75)history.shift();historyIndex=history.length-1;saveSoon();if(activeLayer==='lighting')refreshCircuits();render();return created}
 function undo(){if(historyIndex<=0)return;historyIndex--;restoreHistory()}
 function redo(){if(historyIndex>=history.length-1)return;historyIndex++;restoreHistory()}
 function restoreHistory(){
@@ -1866,6 +1872,7 @@ function restoreHistory(){
   project.styleSystem=saved.styleSystem||0;
   if(saved.environment)project.environment=clone(saved.environment);else delete project.environment;
   if(saved.mainFloorId)project.mainFloorId=saved.mainFloorId;else delete project.mainFloorId;
+  if(Array.isArray(saved.dndPopulation))project.dndPopulation=saved.dndPopulation;else delete project.dndPopulation;
  }
  const selectedId=current()?.id;
  project.floors=states.map((state,i)=>{
@@ -3544,7 +3551,7 @@ window.FHRoadEditor?.install({project:()=>project,current,modal,closeModal,toast
  if(error)toast(`Error al restaurar borrador: ${error.message}`);
  else if(migratedPoles)toast('Postes anteriores: colisión ajustada a la base del tubo');
  else if(migratedFurniture)toast('Muebles ajustados a proporción más compacta');
- setTimeout(fitMap,110);if(!lumenCartridgeMode&&!readStorage('fh_editor_help_seen_v2'))setTimeout(modalHelp,420);
+ setTimeout(fitMap,110);if(!lumenCartridgeMode&&readStorage('lumen_editor_mode_v1')==='advanced'&&!readStorage('fh_editor_help_seen_v2'))setTimeout(modalHelp,420);
 }
 // ───── PRUEBA JUGABLE 2D (no altera ni exporta el estado temporal de puertas) ─────
 const playState={running:false,x:0,y:0,floorIndex:0,heading:-Math.PI/2,keys:new Set(),stick:{x:0,y:0},stickPointer:null,doors:new Map(),near:null,vision:false,last:0,raf:0,stepPhase:0};
@@ -5867,7 +5874,7 @@ window.FHMultimodeSelector?.mount({
 <script src="./juego/assets/fh-village-editor.js?v=20261219-water"></script>
 <script src="./juego/assets/fh-adventure-maps.js?v=20261222-lumen1"></script>
 <link rel="stylesheet" href="./juego/assets/fh-play-hub.css?v=20261222-lumen1">
-<script src="./juego/assets/fh-play-hub.js?v=20261222-lumen1"></script>
+<script src="./juego/assets/fh-play-hub.js?v=20261222-lumen6"></script>
 <script src="./juego/assets/fh-pc-assembly.js"></script>
 <script src="./juego/assets/fh-computer.js?v=20261112-cctv1"></script>
 <script src="./juego/assets/fh-cctv.js?v=20261112-cctv1"></script>
@@ -5883,6 +5890,9 @@ window.FHMultimodeSelector?.mount({
 <script src="./juego/assets/fh-barriers-editor.js?v=20261111-metal1"></script>
 <script src="./juego/assets/fh-editor-layout-strings.js?v=20261113-layout1"></script>
 <script src="./juego/assets/fh-editor-layout.js?v=20261113-layout1"></script>
+<script src="./juego/rules/dnd/fh-dnd-tokens.js?v=20261222-lumen6"></script>
+<script src="./juego/assets/fh-easy-map.js?v=20261222-lumen6"></script>
+<script src="./juego/assets/fh-easy-editor.js?v=20261222-lumen6"></script>
 <script type="module" src="./portal/editor-workspace.js?v=20261124-layer-fix"></script>
 </body>
 </html>

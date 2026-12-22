@@ -10,7 +10,7 @@
   {id:'ambush',icon:'🌲',name:'Emboscada',copy:'Combate rápido en un camino del bosque.'},
   {id:'tavern',icon:'🍺',name:'Taberna',copy:'Gente con quien hablar y una misión para empezar.'},
   {id:'village',icon:'🏘️',name:'Aldea',copy:'Casas, tiendas, guardias y vecinos con su rutina.'},
-  {id:'editor',icon:'🗺️',name:'Mi mapa',copy:'El mapa que tienes abierto en el editor.'}
+  {id:'editor',icon:'🗺️',name:'Mi mapa',copy:'El que tienes abierto en el editor.'}
  ];
  const read=(key,storage)=>{try{return JSON.parse(storage.getItem(key)||'null');}catch{return null;}};
  const write=(key,value,storage)=>{try{storage.setItem(key,JSON.stringify(value));}catch{/* Sin almacenamiento se juega igual. */}};
@@ -84,7 +84,7 @@
   if(!overlay)return;
   const keep=overlay.scrollTop,panel=el('div','lumen-hub-panel');
   const head=el('header','lumen-hub-head'),title=el('h2','','Jugar D&D');title.id='lumenHubTitle';title.tabIndex=-1;
-  const toEditor=el('button','lumen-ghost','Ir al editor');toEditor.type='button';toEditor.onclick=close;head.append(title,toEditor);panel.append(head);
+  const toEditor=el('button','lumen-ghost','Hacer mi mapa');toEditor.type='button';toEditor.onclick=()=>{close();root.FHEasyEditor?.welcome();};head.append(title,toEditor);panel.append(head);
 
   const again=resumable();
   if(again){const b=el('button','lumen-resume');b.type='button';const t=el('span','lumen-resume-text');t.append(el('strong','','Continuar: '+(again.last.title||'última partida')),el('small','',again.hero.name+' · nivel '+again.hero.level));b.append(icon(again.hero.classId),t,el('span','lumen-go','▶'));b.onclick=()=>start(again.last.recipe,again.hero);panel.append(b);}
@@ -119,7 +119,7 @@
   for(const id of root.FHDndQuickHeroes?.classes||[])quick.append(tile({pressed:hero.kind==='quick'&&hero.classId===id,label:(names[id]||id)+', '+root.FHDndQuickHeroes.heroes[id].name,onpick:()=>{prefs.hero={quick:id};render();}},icon(id),el('strong','',names[id]||id)));
   who.append(quick);
   const tools=el('div','lumen-fields');
-  tools.append(select('Nivel del héroe listo',Array.from({length:20},(_,i)=>[i+1,'Nivel '+(i+1)]),prefs.level,v=>{prefs.level=Number(v);render();}));
+  tools.append(select('Nivel',Array.from({length:20},(_,i)=>[i+1,'Nivel '+(i+1)]),prefs.level,v=>{prefs.level=Number(v);render();}));
   const custom=el('button','lumen-ghost','Crear o editar paso a paso');custom.type='button';
   custom.onclick=async()=>{try{const made=await root.FHDndCharacterManager.ensureCharacter();if(made)prefs.hero={id:made.id};}catch(e){fail(e);}render();};
   tools.append(custom);who.append(tools);panel.append(who);
