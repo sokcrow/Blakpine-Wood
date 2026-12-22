@@ -52,3 +52,7 @@ test('quienes se juntan en la plaza forman un corro: parten encimados y acaban s
   const at = ids.map(id => b.state.actors[id].mapParticipant.position); at.forEach((p, i) => at.slice(i + 1).forEach(q => assert.ok(Math.hypot(p.x - q.x, p.z - q.z) >= 1.1, 'sin encimarse')));
   for (const id of ids) { const d = b.st.direct(id); assert.equal(d.stay, true); assert.deepEqual(d.look, {x: 0, z: 0}); }
 });
+test('la gente se junta en el punto de reunión más cercano, no a media calle', () => {
+  const b = board({places: () => [{id: 'banco', kind: 'social', x: 14, z: 9, floor: 0}, {id: 'lejos', kind: 'social', x: 90, z: 9, floor: 0}, {id: 'pozo', kind: 'water', x: 5, z: 2, floor: 0}]}); b.st.begin({guion: G.IDEAS[0]});
+  assert.deepEqual(b.st.stories()[0].hub, {floor: 0, x: 14, z: 9});
+});

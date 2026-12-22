@@ -2917,7 +2917,7 @@
    turns:()=>!!state.creatureTurns,commit:next=>{commitCreature(next);refreshMap();},save:()=>save(),storage:(()=>{try{return doc?.defaultView?.localStorage||null;}catch{return null;}})(),
    canSee:(a,b)=>{try{return teleportWorld?.canSee(a,b)===true;}catch{return false;}},canStand:p=>{try{return !!teleportWorld?.canOccupy(p)&&(globalThis.FHDndLifeWorld?.walkable?globalThis.FHDndLifeWorld.walkable(p.floor,p.x,p.z)!==false:true)&&!mapPositionOccupied(null,p);}catch{return false;}},
    speaks:a=>globalThis.FHDndTongues?.speaks(a),link:a=>globalThis.FHDndTongues?.link(state.player,a)||{hear:true,speak:true},hear:(a,text)=>globalThis.FHDndTongues?.hear(state.player,a,text)||{text,tongue:null},nameFor:(id,taken)=>globalThis.FHDndTongues.nameFor(id,taken,random),
-   place:(next,row)=>participants.place(next,row,teleportWorld),mapStory:()=>globalThis.FHDndLifeWorld?.story?.()||null,asleep:id=>lifeMemory.get(id)?.activity==='sleep'})||null;
+   place:(next,row)=>participants.place(next,row,teleportWorld),mapStory:()=>globalThis.FHDndLifeWorld?.story?.()||null,places:()=>{try{return globalThis.FHDndLifeWorld?.places?.()||[];}catch{return [];}},asleep:id=>lifeMemory.get(id)?.activity==='sleep'})||null;
   const lifeMemory=new Map(),lifeRoutes=new Map();let lifeLastSave=0,lifeUnsaved=0,lifeDoorsAt=0;const npcFloorsDone=new Set();
   function lifeActors(){
    const L=globalThis.FHDndLife;if(!L||state.creatureTurns?.active)return [];
