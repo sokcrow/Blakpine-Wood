@@ -74,7 +74,7 @@
     geo.boundingSphere = rim.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .55, 0), 1.5);
     const map = new THREE.Texture(data.image || data.canvas); map.flipY = false; map.encoding = THREE.sRGBEncoding; map.anisotropy = 2; map.needsUpdate = true;
     const skin = new THREE.MeshBasicMaterial({map, vertexColors: true, skinning: true, side: THREE.DoubleSide}), ink = new THREE.MeshBasicMaterial({vertexColors: true, skinning: true, side: THREE.BackSide});
-    ink.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed=position+normal*.0062;'); };
+    ink.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'float fhWide=length(modelMatrix[0].xyz);vec3 transformed=position+normal*clamp(distance(cameraPosition,(modelMatrix*vec4(position,1.)).xyz)*.0018,.009,.07)/fhWide;'); };
     const bones = data.bones.map(b => { const o = new THREE.Bone(); o.name = b.name; o.position.set(...b.at); o.matrixAutoUpdate = false; o.updateMatrix(); return o; });
     data.bones.forEach((b, i) => (b.parent < 0 ? frame : bones[b.parent]).add(bones[i])); frame.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(bones), meshes = [skin, ink].map((m, i) => { const o = new THREE.SkinnedMesh(i ? rim : geo, m); o.bind(skeleton, new THREE.Matrix4()); frame.add(o); return o; });

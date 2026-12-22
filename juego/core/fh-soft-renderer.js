@@ -58,6 +58,42 @@
         tints.set(image, color); return color;
       } catch { return null; }
     }
+    // Un cuerpo del Motor de personajes: se dobla hueso por hueso y se pinta con su propia profundidad en un lienzo chico.
+    const bodies = new WeakMap(), pixels = new WeakMap();
+    function atlas(image) {
+      if (pixels.has(image)) return pixels.get(image); let out = null;
+      try { const c = root.document.createElement('canvas'); c.width = image.width; c.height = image.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(image, 0, 0); out = { w: c.width, h: c.height, data: g.getImageData(0, 0, c.width, c.height).data }; } catch { /* sin permiso para leerlo */ }
+      pixels.set(image, out); return out;
+    }
+    function puppet(o, e, W, H) {
+      const image = o.material.map?.image, tex = image?.width ? atlas(image) : null, g = o.geometry.attributes, m = o.matrixWorld.elements; if (!tex || !o.skeleton) return null;
+      const spot = (x, y, z) => { const w = e[3] * x + e[7] * y + e[11] * z + e[15]; return [((e[0] * x + e[4] * y + e[8] * z + e[12]) / w * .5 + .5) * W, (.5 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / w * .5) * H, w]; };
+      const foot = spot(m[12], m[13], m[14]); if (!(foot[2] > NEAR)) return null; let b = bodies.get(o); const t = now();
+      if (b && t - b.at < 90 + b.cost * 3) return { b, foot };
+      if (!b) bodies.set(o, b = { canvas: root.document.createElement('canvas'), at: 0, cost: 0 });
+      o.skeleton.update(); const B = o.skeleton.boneMatrices, P = g.position.array, I = g.skinIndex.array, K = g.skinWeight.array, n = g.position.count, S = b.spots?.length === n * 3 ? b.spots : b.spots = new Float32Array(n * 3); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (let v = 0; v < n; v++) {
+        const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2]; let x = 0, y = 0, z = 0;
+        for (let k = v * 4; k < v * 4 + 4; k++) { const q = K[k] / 255; if (!q) break; const a = I[k] * 16; x += q * (B[a] * px + B[a + 4] * py + B[a + 8] * pz + B[a + 12]); y += q * (B[a + 1] * px + B[a + 5] * py + B[a + 9] * pz + B[a + 13]); z += q * (B[a + 2] * px + B[a + 6] * py + B[a + 10] * pz + B[a + 14]); }
+        const p = spot(x, y, z); S[v * 3] = p[0]; S[v * 3 + 1] = p[1]; S[v * 3 + 2] = p[2]; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
+      }
+      x0 = Math.floor(Math.max(x0, -40)) - 2; y0 = Math.floor(Math.max(y0, -40)) - 2; const w = Math.min(700, Math.ceil(Math.min(x1, W + 40)) + 2 - x0), h = Math.min(900, Math.ceil(Math.min(y1, H + 40)) + 2 - y0); if (!(w > 3 && h > 3)) { b.w = 0; b.at = t; return null; }
+      const c = b.canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const ctx2 = c.getContext('2d'), img = ctx2.createImageData(w, h), D = img.data, Z = new Float32Array(w * h), U = g.uv.array, C = g.color.array, X = o.geometry.index.array, tone = o.material.color;
+      const gamma = b.gamma || (b.gamma = Uint8Array.from({ length: 256 }, (_, i) => Math.round(Math.pow(i / 255, 1 / 2.2) * 255)));
+      for (let i = 0; i < X.length; i += 3) {
+        const a = X[i], q = X[i + 1], r = X[i + 2], ax = S[a * 3] - x0, ay = S[a * 3 + 1] - y0, bx = S[q * 3] - x0, by = S[q * 3 + 1] - y0, cx = S[r * 3] - x0, cy = S[r * 3 + 1] - y0, area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (!area) continue;
+        const u0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), u1 = Math.min(w - 1, Math.ceil(Math.max(ax, bx, cx))), v0 = Math.max(0, Math.floor(Math.min(ay, by, cy))), v1 = Math.min(h - 1, Math.ceil(Math.max(ay, by, cy))), za = 1 / S[a * 3 + 2], zb = 1 / S[q * 3 + 2], zc = 1 / S[r * 3 + 2];
+        const kr = gamma[C[a * 4]] / 255 * tone.r, kg = gamma[C[a * 4 + 1]] / 255 * tone.g, kb = gamma[C[a * 4 + 2]] / 255 * tone.b;
+        for (let y = v0; y <= v1; y++) for (let x = u0; x <= u1; x++) {
+          const s = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / area, l = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / area, f = 1 - s - l; if (s < 0 || l < 0 || f < 0) continue;
+          const d = f * za + s * zb + l * zc, j = y * w + x; if (d <= Z[j]) continue; Z[j] = d;
+          const tx = Math.min(tex.w - 1, (f * U[a * 2] + s * U[q * 2] + l * U[r * 2]) / 65535 * tex.w | 0), ty = Math.min(tex.h - 1, (f * U[a * 2 + 1] + s * U[q * 2 + 1] + l * U[r * 2 + 1]) / 65535 * tex.h | 0), k = (ty * tex.w + tx) * 4;
+          D[j * 4] = tex.data[k] * kr; D[j * 4 + 1] = tex.data[k + 1] * kg; D[j * 4 + 2] = tex.data[k + 2] * kb; D[j * 4 + 3] = 255;
+        }
+      }
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const j = y * w + x; if (!Z[j] && (Z[j - 1] || Z[j + 1] || Z[j - w] || Z[j + w])) { D[j * 4] = 13; D[j * 4 + 1] = 10; D[j * 4 + 2] = 12; D[j * 4 + 3] = 255; } }
+      ctx2.putImageData(img, 0, 0); Object.assign(b, { at: t, cost: now() - t, w, h, dx: x0 - foot[0], dy: y0 - foot[1], deep: foot[2] }); return { b, foot };
+    }
     function readMask() {
       if (!sight || !scratchContext) return null;
       if (mask && now() - maskAt < 160) return mask;
@@ -141,6 +177,10 @@
       function mesh(o, matrix) {
         const g = o.geometry, position = g?.attributes?.position;
         if (!position) return;
+        if (o.isSkinnedMesh) {
+          if (o.material.side === THREE.BackSide) return; const p = puppet(o, e, W, H); if (!p || !p.b.w) return; const k = p.b.deep / p.foot[2];
+          faces.push({ d: p.foot[2] - (o.material.depthTest === false ? 50 : .45), sprite: p.b.canvas, x: p.foot[0] + p.b.dx * k, y: p.foot[1] + p.b.dy * k, w: p.b.w * k, h: p.b.h * k, alpha: o.material.transparent ? o.material.opacity : 1 }); return;
+        }
         if (!g.boundingSphere) g.computeBoundingSphere();
         sphere.copy(g.boundingSphere).applyMatrix4(matrix);
         if (!frustum.intersectsSphere(sphere) ||

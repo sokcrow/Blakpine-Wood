@@ -1,0 +1,47 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const A=require('../juego/rules/dnd/fh-dnd-actors.js'),D=require('../juego/rules/dnd/fh-dnd-content-2014.js');
+// Los módulos del motor son ESM con extensión .js: se cargan desde el paquete, que es lo que corre en el juego.
+const F=(()=>{const g=globalThis,had=g.document;g.document={createElement:()=>({getContext:()=>({})})};(0,eval)(fs.readFileSync(path.join(__dirname,'../juego/personajes/fh-personajes.js'),'utf8'));g.FHPersonajesFuente();g.document=had;return g.FHPersonajes;})();
+const O=F.OPTIONS,CLASSES='barbarian bard cleric druid fighter monk paladin ranger rogue sorcerer warlock wizard artificer'.split(' '),SPECIES='human elf dwarf halfling gnome half-elf half-orc tiefling dragonborn tortle drow'.split(' '),ARMOR='none padded leather studded-leather hide chainShirt scaleMail breastplate halfPlate ringMail chainMail splint plate'.split(' ');
+// Módulo moderno o futurista fuera de lugar en una mesa medieval.
+const MODERN=/traje|esmoquin|frac|bomber|deportiva|cyber|abrigo|gabardina|chaqueta|capelina|tenis|plataforma|botin|cordones|oxford|trabajo|neon|sastre|tactico|punto|acolchado|sirvienta|princesa|gala$|coctel|verano|lolita|qipao|victoriano|exo|integral|astronauta|blaster|sable_luz|pistola|mosquete|gafete|auriculares|visor|mochila|implante|respirador|corbata|lentes/;
+function check(s,who){
+ const has=(v,list,what)=>assert.ok(v===undefined||list.includes(v),who+' '+what+': '+v);
+ has(s.body.build,O.build,'complexión');has(s.body.ear,O.ear,'oreja');has(s.body.chin,O.chin,'barbilla');
+ for(const k of ['eyes','brows','mouth','mark'])has(s.face[k],O[k],k);for(const k of ['back','fringe','sides','tied'])has(s.hair[k],O[k],k);
+ for(const k of ['top','vest','waist','bottom','dress','outer','legwear','shoes']){has(s[k].type,O[k],k);assert.doesNotMatch(String(s[k].type),MODERN,who+' '+k);}
+ has(s.outer.cape,O.cape,'capa');has(s.top.sleeve,O.sleeve,'manga');has(s.top.neck,O.neck,'cuello');has(s.weapon.type,O.weapon,'arma');if(s.weapon.shield)has(s.weapon.shieldType,O.shield,'escudo');
+ for(const k of Object.keys(O.armor)){has(s.armor[k],O.armor[k],'armadura '+k);assert.doesNotMatch(String(s.armor[k]),MODERN,who);}
+ for(const a of s.accessories){has(a.type,O.accessory,'accesorio');assert.doesNotMatch(a.type,MODERN,who);}
+ for(const c of JSON.stringify(s).matchAll(/"#([^"]*)"/g))assert.match(c[1],/^[0-9a-f]{6}$/i,who+' color');
+ assert.ok(s.tall>=.6&&s.tall<=4.8,who+' estatura '+s.tall);
+ // vestido siempre: nadie sale sin ropa de la cintura para abajo
+ assert.ok(s.dress.type!=='ninguno'||s.bottom.type!=='ninguno'||s.armor.hips!=='ninguno',who+' sin ropa');
+}
+test('cada quien sale siempre igual, y otro sorteo cambia',()=>{
+ const p={seed:'Berta',name:'Berta',beingId:'commoner'};assert.deepEqual(F.roll(p),F.roll(p));assert.notDeepEqual(F.roll(p),F.roll({...p,again:1}));
+ assert.notDeepEqual(F.roll({...p,name:'Hugo',seed:'Hugo'}).hair,F.roll(p).hair);
+});
+test('héroes creíbles: toda clase, especie y armadura usa piezas que existen y de época',()=>{
+ for(const classId of CLASSES)for(const speciesId of SPECIES)for(const armorId of ARMOR)check(F.roll({seed:classId+speciesId+armorId,classId,speciesId,armorId,weaponId:'longsword',shield:true}),[classId,speciesId,armorId].join('/'));
+});
+test('la armadura y el arma son las que lleva',()=>{
+ const s=F.roll({seed:'x',classId:'fighter',armorId:'plate',weaponId:'greataxe'});assert.equal(s.armor.chest,'placas');assert.equal(s.weapon.type,'hacha_doble');assert.ok(!s.weapon.shield);
+ assert.equal(F.roll({seed:'x',classId:'rogue',armorId:'leather',weaponId:'shortsword'}).armor.chest,'cuero');
+ const wild=F.roll({seed:'y',classId:'wizard',armorId:'none',weaponId:'quarterstaff'});assert.equal(wild.armor.chest,'ninguno');assert.equal(wild.weapon.type,'baston');
+});
+test('criaturas con cuerpo de persona: la lista del mapa y la del taller son la misma, y todas existen',()=>{
+ for(const id of A.BODIES){assert.ok(D.monsters[id],id);for(let i=0;i<4;i++)check(F.roll({seed:id+i,beingId:id}),id);assert.notDeepEqual(F.roll({seed:'a',beingId:id}).body,F.roll({seed:'a',beingId:'nadie'}).body,id);}
+ for(const id of ['wolf','adult-red-dragon','gelatinous-cube','giant-spider'])assert.equal(A.embodied(id),false,id);
+});
+test('un goblin es chico, un ogro grande y la abuela canosa',()=>{
+ assert.ok(F.roll({seed:'g',beingId:'goblin'}).tall<1.25);assert.ok(F.roll({seed:'o',beingId:'ogre'}).tall>2.5);
+ for(let i=0;i<6;i++)assert.match(F.roll({seed:'r'+i,name:'Abuela Rosa',beingId:'commoner'}).hair.color,/#(8f8a88|b9b4b0|d8d4d0)/);
+});
+test('qué animación toca',()=>{
+ assert.equal(A.choose({speed:1}).clip,'Caminar');assert.equal(A.choose({speed:3}).clip,'Correr');assert.equal(A.choose({fight:true}).clip,'En guardia');assert.equal(A.choose({still:3,rest:'Pensativo'}).clip,'Pensativo');assert.equal(A.choose({still:3,rest:'Pensativo',armed:true}).clip,'Reposo');assert.equal(A.choose({dead:true,speed:3}).rate,0);
+});
+test('gestos a partir de lo que pasó',()=>{
+ const base={attacks:[],actors:[{id:'player',hp:10},{id:'g',hp:7}],positions:{g:{x:1,z:2}}},g=A.gestures(base,{...base,attacks:[{seq:1,actorId:'player',to:{x:1,z:2},critical:true}],actors:[{id:'player',hp:4},{id:'g',hp:0}],lastSpell:{id:3,spellId:'fire-bolt',actorId:'player',events:[{targetId:'g'}]},encounter:{id:9,actorId:'g',hit:true,to:{x:0,z:0}}});
+ assert.deepEqual(g.map(e=>e.id+':'+e.act),['player:Ataque especial','g:Ataque','player:Señalar','player:dolor']);assert.deepEqual(g[2].at,{x:1,z:2});assert.deepEqual(A.gestures(null,base),[]);
+});
