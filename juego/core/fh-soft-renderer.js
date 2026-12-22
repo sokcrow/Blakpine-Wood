@@ -85,6 +85,7 @@
       frustum.setFromProjectionMatrix(viewProjection);
       cameraAt.setFromMatrixPosition(camera.matrixWorld);
       camera.getWorldDirection(focus); focus.multiplyScalar(9).add(cameraAt);
+      let drawn = 0;
       const fog = readMask(), faces = [], W = canvas.width, H = canvas.height, e = viewProjection.elements;
       let ambient = .34;
       // Lo que pisa la heroína es la base: los suelos se pintan primero y de abajo arriba, sin pelear por el orden.
@@ -155,6 +156,7 @@
           const average = material.map ? tint(material.map) : null, c = material.color || { r: 1, g: 1, b: 1 };
           const vertex = material.vertexColors && g.attributes.color;
           const look = {
+            n: ++drawn, // Dos suelos a la misma altura: gana el que se dibujó después, como en el mapa.
             r: c.r * (average?.[0] ?? 1), g: c.g * (average?.[1] ?? 1), b: c.b * (average?.[2] ?? 1),
             alpha: material.transparent ? material.opacity : 1, side: material.side, flat: !!material.isMeshBasicMaterial,
             always: o.userData.fhPlayerVisual === true, lift: (material.depthTest === false ? 50 : 0) + (material.polygonOffset ? .03 : 0) + (o.userData.fhPlayerVisual ? .2 : 0),
@@ -203,7 +205,7 @@
         else if (o.isSprite) sprite(o);
         else if (o.isLineSegments) lines(o);
       });
-      faces.sort((a, b) => a.ground != null && b.ground != null ? a.ground - b.ground || b.d - a.d : a.ground != null ? -1 : b.ground != null ? 1 : b.d - a.d);
+      faces.sort((a, b) => a.ground != null && b.ground != null ? a.ground - b.ground || a.look.n - b.look.n || b.d - a.d : a.ground != null ? -1 : b.ground != null ? 1 : b.d - a.d);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = clear; ctx.fillRect(0, 0, W, H);
       ctx.lineWidth = 1; ctx.lineJoin = 'round';
       const byte = v => Math.max(0, Math.min(255, Math.round(v * 255)));
