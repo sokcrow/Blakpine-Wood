@@ -14,3 +14,7 @@ test('un archivo que falla se pide otra vez y en orden', () => {
   try { assert.equal(Hook.retryScript({src: 'https://x/a.js?v=1'}), true); assert.equal(asked.length, 2); assert.equal(globalThis.__fhOtra, 1); } finally { global.XMLHttpRequest = was; delete globalThis.__fhOtra; }
   const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'); assert.equal((html.match(/onerror="fhRetryScript\(this\)" src="\.\/juego\/assets\/engine-/g) || []).length, 13); assert.ok(html.indexOf('window.fhRetryScript=') < html.indexOf('engine-00.js'));
 });
+test('todos los archivos del motor se piden otra vez si la red los corta', () => {
+  const {html} = require('./helpers/forest-engine.cjs')(), out = Hook.patch(html, 'https://example.test/'), tags = out.match(/<script\b[^>]*\ssrc="[^"]*"[^>]*>/g); assert.ok(tags.length > 150, 'archivos: ' + tags.length);
+  assert.deepEqual(tags.filter(t => !/onerror="fhRetryScript\(this\)"/.test(t) && !/type="module"/.test(t)), []); assert.ok(out.indexOf('window.fhRetryScript=') < out.search(/<script\b[^>]*\ssrc=/));
+});

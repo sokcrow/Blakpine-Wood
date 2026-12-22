@@ -303,7 +303,10 @@ return restored;
     }
     const headEnd = doc.indexOf('</head>');
     if (headEnd < 0) throw Error('SAVE_ENGINE_HEAD_MISSING');
-    return doc.slice(0, headEnd) + sheetStyle + retry + scripts + adapters + doc.slice(headEnd);
+    // Los demás archivos del motor también se piden otra vez si la red los corta: sin uno de ellos no abre el mapa.
+    const head = (doc.slice(0, headEnd) + sheetStyle + scripts + adapters).replace(/<script(?![^>]*\bonerror=)(?![^>]*\btype="module")(?=[^>]*\ssrc=")/g, '<script onerror="fhRetryScript(this)"');
+    const first = head.search(/<script\b/);
+    return head.slice(0, first) + retry + head.slice(first) + doc.slice(headEnd);
   }
   return Object.freeze({ patch, BUILD, retryScript });
 });
