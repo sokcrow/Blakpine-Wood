@@ -33,7 +33,7 @@
     const ctx = canvas.getContext('2d', { alpha: false });
     const now = extra.now || (() => root.performance.now());
     let ratio = 1, width = canvas.width, height = canvas.height, target = null, sight = null, clear = '#000';
-    let mask = null, maskAt = -1e9, lastEnd = -1e9, cost = 0;
+    let mask = null, maskAt = -1e9, lastEnd = -1e9, cost = 0, seat = [Infinity, 0, 0, 0];
     const viewport = new THREE.Vector4(), scissor = new THREE.Vector4();
     const viewProjection = new THREE.Matrix4(), frustum = new THREE.Frustum(), sphere = new THREE.Sphere();
     const instance = new THREE.Matrix4(), world = new THREE.Matrix4(), cameraAt = new THREE.Vector3(), focus = new THREE.Vector3();
@@ -78,7 +78,10 @@
       if (target || !ctx) return;
       // Si el teléfono tarda en dibujar, deja respirar a los controles entre cuadros.
       const start = now();
-      if (start - lastEnd < Math.min(220, cost * .7)) return;
+      // Con la cámara quieta el descanso es mayor: así tocar un botón responde al instante.
+      const eye = camera.matrixWorld.elements, still = Math.abs(eye[12] - seat[0]) + Math.abs(eye[13] - seat[1]) + Math.abs(eye[14] - seat[2]) + Math.abs(eye[0] - seat[3]) < .004;
+      if (start - lastEnd < Math.min(still ? 420 : 220, cost * (still ? 2 : .7))) return;
+      seat = [eye[12], eye[13], eye[14], eye[0]];
       if (scene.autoUpdate !== false) scene.updateMatrixWorld();
       if (!camera.parent) camera.updateMatrixWorld();
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
