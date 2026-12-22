@@ -2267,6 +2267,8 @@
     if(rel==='hostile'?r==='ally':r==='hostile')targets.push({id:other,hp:a.hp,maxHp:a.maxHp||a.hp,distanceFt:participants.distance(from,at),visible:see(at)&&!combat.invisible(a)});
    }
    if(grab)for(let i=targets.length;i--;)if(grab.outOfReach(id,targets[i].id)||control?.charmed(id,targets[i].id))targets.splice(i,1);
+   // A quien bajó las armas o duerme por un conjuro lo dejan en paz mientras quede alguien más peleando.
+   if(control?.busy()){const up=targets.filter(t=>t.hp>0&&t.visible&&!control.spared(t.id));if(up.length&&up.length<targets.length)for(let i=targets.length;i--;)if(control.spared(targets[i].id))targets.splice(i,1);}
    const strikes=aiStrikes(actor).map(x=>{let average=x.average??0;if(x.average===undefined)try{const r=bestiary.actionRange(actor,x.id);average=((r.min||0)+(r.max||0))/2;}catch{}return {id:x.id,reach:x.reach,ranged:!!x.ranged,average};});
    const kind=M5(actor)?.type;
    const self={id,name:creatureLabel(actor),x:from.x,z:from.z,floor:from.floor,mindless:!!actor.possessed||['construct','ooze','plant'].includes(kind)||kind==='undead'&&(actor.abilities?.int??10)<8,hp:actor.hp,maxHp:actor.maxHp||actor.hp,int:(actor.possessed&&mapActor(actor.possessed.by)||actor).abilities?.int??10,relation:rel,
@@ -2610,14 +2612,42 @@
    const row=play.row,actor=mapActor(id);if(!control||!bestiary.ownActionAvailable(state,id))return null;const from=actor.mapParticipant.position,hits=play.hits.filter(k=>{const p=aiPoint(k);return p&&participants.distance(from,p)<=(row.self?row.radius:row.range+row.radius)+1;});if(!hits.length)return null;
    const actionId=sessionId+':control:'+(++sequence),n=JSON.parse(JSON.stringify(state)),caster=n.actors[id],aim=aiPoint(play.targetId)||from;combat.breakSpellVeil?.(caster);spendKit(caster,{...row,spellId:row.spell});
    n.creatureTurns.actionsUsed=[...new Set([...(n.creatureTurns.actionsUsed||[]),id])];n.revision++;n.actionSequence++;n.lastMapSpell={revision:n.revision,actorId:id,spellId:row.spell||'kit-aura',events:hits.map(k=>({targetId:k})),point:{floor:aim.floor,x:aim.x,z:aim.z},damageBreakdown:[],manual:false};commitCreature(n);
-   const r=control.cast({by:id,...(row.spell?{spell:row.spell}:{rule:row.rule}),targets:hits,level:row.level,dc:row.dc,actionId,mode:row.rule.kind==='curse'?'lost-action':null});return (row.spell?'lanza ':'usa ')+row.label.toLowerCase()+': '+r.text;
+   const r=control.cast({by:id,...(row.spell?{spell:row.spell}:{rule:row.rule}),targets:hits,level:row.level,dc:row.dc,actionId,mode:row.rule.kind==='curse'?'lost-action':play.mode||null});return (row.spell?'lanza ':'usa ')+row.label.toLowerCase()+': '+r.text;
   }
   /* La confusión o la canción de una arpía deciden por la criatura: devuelve lo que hizo, o null si manda ella. */
   function aiOdd(id){
    const how=control?.lost(id);if(how==='lure'){const by=control.effects(id).find(([,e])=>e.kind==='lure')[1].owner;return [globalThis.FHDndControl&&aiPoint(by)&&participants.distance(aiPoint(id),aiPoint(by))>5.5&&aiMove(id,by,5,false)?'camina hacia la canción':'escucha la canción'];}
-   if(how!=='daze'||!bestiary.canAct(mapActor(id)))return null;const m=control.motion(id);if(m.kind==='random-move'){const ft=control.wander(id,m.direction);return [ft?'camina '+ft+' pies sin rumbo':'choca con algo y no avanza'];}
+   const mark=kind=>control?.effects(id).find(([,e])=>e.kind===kind)?.[1];if(!bestiary.canAct(mapActor(id)))return mark('gaze')?.mode==='sleep'?['duerme profundamente']:null;const name=k=>k==='player'?'ti':creatureLabel(mapActor(k)||{}).replace(' (bajo control)','');
+   if(how==='urge'&&mark('urge').mode!=='go')return ['espera con las armas abajo'];
+   if(how==='urge'||how==='panic'){const by=mark(how==='urge'?'urge':'gaze').owner,from=aiPoint(by)?by:'player',went=aiMove(id,from,0,true),out=[how==='urge'?went?'se marcha':'busca por dónde irse':went?'huye con pánico':'tiembla contra la pared'];out.away=true;return out;}
+   if(how==='march'){
+    // Puede golpear antes de que los pies se le vayan.
+    const out=[],near=aiSnapshot(id).targets.filter(t=>t.hp>0&&t.visible).sort((a,b)=>a.distanceFt-b.distanceFt)[0],hit=near&&aiStrike(id,near.id,true);if(hit)out.push(hit.hit?'golpea ('+hit.damage+' PG) a '+name(near.id):'falla contra '+name(near.id));
+    const ft=aiMarch(id,mark('march')?.heading||0);control.marched(id);return [...out,ft?'camina '+ft+' pies sin querer':'algo le cierra el paso'];
+   }
+   if(how==='crown'){const k=control.beside(id),hit=k&&aiStrike(id,k,false),out=[hit?(hit.hit?'la corona le hace golpear ('+hit.damage+' PG) a '+name(k):'la corona le hace atacar a '+name(k)+' y falla'):'forcejea con la corona'],foe=aiSnapshot(id).targets.filter(t=>t.hp>0&&t.visible).sort((a,b)=>a.distanceFt-b.distanceFt)[0];if(foe&&foe.distanceFt>5&&aiMove(id,foe.id,5,false))out.push('se acerca');return out;}
+   if(mark('dance')&&bestiary.ownActionAvailable(state,id)){
+    // Lista y con alguien a mano, a veces le conviene pegar igual; si no, intenta parar.
+    const a=mapActor(id),odds=Math.max(0,Math.min(1,(21+(a.saveBonuses?.wis??Math.floor(((a.abilities?.wis??10)-10)/2))-mark('dance').dc)/20)),reach=aiSnapshot(id).targets.some(t=>t.hp>0&&t.visible&&aiStrikes(a).some(x=>t.distanceFt<=x.reach+1e-6));
+    if(!reach||(a.abilities?.int??10)>=6&&odds>=.3){const v=control.stand(id);return [v.ok?'logra dejar de bailar ('+v.text+')':'baila sin poder parar ('+v.text+')'];}
+   }
+   if(how!=='daze')return null;const m=control.motion(id);if(m.kind==='random-move'){const ft=control.wander(id,m.direction);return [ft?'camina '+ft+' pies sin rumbo':'choca con algo y no avanza'];}
    if(m.kind==='random-melee'&&m.targetId){const hit=aiStrike(id,m.targetId,false),name=m.targetId==='player'?'ti':creatureLabel(mapActor(m.targetId)||{});return [hit?(hit.hit?'golpea ('+hit.damage+' PG) a '+name:'falla contra '+name)+' en plena confusión':'golpea al aire'];}
    return ['murmura y no hace nada'];
+  }
+  // Compulsión: gasta todo su paso hacia donde le ordenaron. Provoca ataques de oportunidad, pero no entra en un peligro evidente.
+  function aiMarch(id,heading){
+   const a0=mapActor(id).mapParticipant.position,x=a0.x,z=a0.z;
+   for(let i=0;i<30;i++){const t=state.creatureTurns,a=mapActor(id);if(!a||a.hp<=0||t?.order[t.at]!==id)break;const from=a.mapParticipant.position,left=Math.max(0,combat.movementSpeed(a)-(t.practiceMovedFt||0))/(a.conditions?.includes('prone')?2:1);if(left<1)break;
+    const q=Math.min(5,left)*.3048,to={floor:from.floor,x:from.x+Math.cos(heading)*q,z:from.z+Math.sin(heading)*q};if(walls?.any()&&walls.risk(from,to,feels(a),id)>0)break;try{moveMapCreatureTo(id,to,false);}catch{break;}}
+   const b=mapActor(id)?.mapParticipant.position;return b?Math.round(Math.hypot(b.x-x,b.z-z)/.3048/5)*5:0;
+  }
+  // Sacude a un compañero dormido por una mirada, si pelea tan bien como ella.
+  function aiWake(id){
+   if(!control?.busy()||!bestiary.ownActionAvailable(state,id)||(mapActor(id).abilities?.int??10)<5)return null;const me=mapActor(id),rel=me.mapParticipant.relation,left=Math.max(0,combat.movementSpeed(me)-(state.creatureTurns?.practiceMovedFt||0));
+   const k=['player',...mapIds()].filter(o=>o!==id&&(o==='player'?rel==='ally':mapActor(o).mapParticipant.relation===rel)&&control.effects(o).some(([,e])=>e.kind==='gaze'&&e.mode==='sleep')&&participants.distance(me.mapParticipant.position,aiPoint(o))<=left+5).sort((a,b)=>punchOf(b)-punchOf(a))[0];if(!k||punchOf(k)<punchOf(id)*.7)return null;
+   if(participants.distance(me.mapParticipant.position,aiPoint(k))>5&&!aiMove(id,k,5,false)||participants.distance(mapActor(id).mapParticipant.position,aiPoint(k))>5.5)return null;
+   const n=JSON.parse(JSON.stringify(state));n.creatureTurns.actionsUsed=[...new Set([...(n.creatureTurns.actionsUsed||[]),id])];n.revision++;commitCreature(n);control.wake(k);return ['despierta a '+(k==='player'?'tu personaje':creatureLabel(mapActor(k)))];
   }
   /* El fantasma entra en un humanoide si le rinde más que golpear. */
   function aiPossess(id){
@@ -2676,8 +2706,8 @@
     if(!stunned&&walls?.any())try{const quiet=walls.mute(mapActor(id).mapParticipant.position);if(aiLeaveHeat(id,.25))lines.push(quiet?'sale del silencio':'sale de la zona');}catch(e){console.warn('[DnD zona]',e);}
     const view=stunned?null:aiSnapshot(id);
     if(view?.hints?.length){for(const h of view.hints)directorLog.unshift({round:state.creatureTurns.round,to:name,int:view.self.int,text:h.text});directorLog.length=Math.min(24,directorLog.length);}
-    const decision=stunned?{goal:'hold',reason:odd?'no manda en sí misma':state.creatureTurns.surprised?.includes(id)?'sorprendida':'no puede actuar',steps:[]}:globalThis.FHDndGoap.decide(view);if(decision.targetId&&decision.goal==='attack')aiLastTarget[id]=decision.targetId;
-    let gulped=null;if(!stunned&&decision.goal!=='survive')try{gulped=(mapActor(id).possessed?null:aiShift(id))||aiStruggle(id)||aiSwallow(id)||aiPossess(id);}catch(e){console.warn('[DnD tragar]',e);}if(gulped)lines.push(...gulped);
+    const decision=stunned?{goal:'hold',reason:odd?'no manda en sí':state.creatureTurns.surprised?.includes(id)?'sorprendida':'no puede actuar',steps:[]}:globalThis.FHDndGoap.decide(view);if(decision.targetId&&decision.goal==='attack')aiLastTarget[id]=decision.targetId;
+    let gulped=null;if(!stunned&&decision.goal!=='survive')try{gulped=(mapActor(id).possessed?null:aiShift(id))||aiWake(id)||aiStruggle(id)||aiSwallow(id)||aiPossess(id);}catch(e){console.warn('[DnD tragar]',e);}if(gulped)lines.push(...gulped);
     for(const step of gulped?[]:decision.steps){
      if(!mapActor(id)||mapActor(id).hp<=0)break;
      if(step.do==='approach'){if(aiMove(id,step.targetId,step.stopAtFt,false))lines.push('se acerca');}
@@ -2708,7 +2738,7 @@
      const push=aiNudge(id);if(push)lines.push(push);
      if(aiLeaveHeat(id))lines.push('se aparta del peligro');
     }
-    if(decision.goal==='survive')aiFleeing.add(id);else aiFleeing.delete(id);
+    if(decision.goal==='survive'||odd?.away)aiFleeing.add(id);else aiFleeing.delete(id);
     aiLast={id,goal:decision.goal,reason:decision.reason,done:lines};
     notice(name+': '+(lines.length?(lines.join(', ')+'.').replace(/!\.$/,'!'):decision.steps.length?'espera.':decision.reason+'.'),2600);
    }finally{aiRunning=false;}
@@ -2725,7 +2755,7 @@
   }
   function legendBlocked(id){
    const t=state.creatureTurns,a=mapActor(id);if(!t?.active||!t.order.includes(id))return 'Solo en combate.';if(t.order[t.at]===id)return 'En su propio turno no: espera al de otra criatura.';
-   if(!bestiary.canAct(a))return 'No puede actuar.';if(t.surprised?.includes(id))return 'Está sorprendida.';return '';
+   if(!bestiary.canAct(a)||['urge','exile'].includes(control?.lost(id)))return 'No puede actuar.';if(t.surprised?.includes(id))return 'Está sorprendida.';return '';
   }
   // Actúa fuera de su turno con las mismas reglas que en él: se le presta el turno y luego se devuelve tal cual.
   function borrowTurn(id,run,{feet=0,sly=false}={}){

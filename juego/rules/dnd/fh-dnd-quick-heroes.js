@@ -28,11 +28,11 @@
  // De nivel 4 en adelante, dos conjuros útiles por nivel que la mesa resuelve sola; antes salían los primeros de la lista.
  const HIGH={
   wizard:['ice-storm','polymorph','wall-of-fire','cloudkill','cone-of-cold','wall-of-force','wall-of-stone','disintegrate','chain-lightning','wall-of-ice','finger-of-death','delayed-blast-fireball','power-word-stun','sunburst','meteor-swarm','shapechange','confusion','dominate-person'],
-  sorcerer:['polymorph','wall-of-fire','cone-of-cold','dominate-person','disintegrate','chain-lightning','finger-of-death','power-word-stun','meteor-swarm'],
+  sorcerer:['polymorph','wall-of-fire','cone-of-cold','dominate-person','disintegrate','chain-lightning','mass-suggestion','finger-of-death','power-word-stun','meteor-swarm'],
   druid:['polymorph','wall-of-fire','ice-storm','confusion','mass-cure-wounds','wall-of-stone','heal','wall-of-thorns','fire-storm','regenerate','sunburst','shapechange'],
   cleric:['death-ward','banishment','flame-strike','dispel-evil-and-good','mass-cure-wounds','heal','blade-barrier','fire-storm','regenerate','mass-heal'],
-  bard:['polymorph','confusion','dominate-person','mass-cure-wounds','regenerate','power-word-stun','true-polymorph'],
-  warlock:['blight','banishment','hold-monster'],paladin:['death-ward','banishment','destructive-wave'],ranger:['freedom-of-movement','xge-golpe-de-viento-acerado']
+  bard:['polymorph','confusion','compulsion','dominate-person','mass-cure-wounds','irresistible-dance','eyebite','regenerate','power-word-stun','true-polymorph'],
+  warlock:['blight','banishment','hold-monster','eyebite','mass-suggestion'],paladin:['death-ward','banishment','destructive-wave'],ranger:['freedom-of-movement','xge-golpe-de-viento-acerado']
  };
  for(const [id,list]of Object.entries(HIGH)){const h=heroes[id];h.spells=[...list,...h.spells];if(h.prepared)h.prepared=[...list,...h.prepared];}
  const take=(preferred,allowed,count)=>[...new Set([...(preferred||[]).filter(id=>allowed.includes(id)),...allowed])].slice(0,Math.max(0,count));

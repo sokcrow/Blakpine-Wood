@@ -171,7 +171,7 @@
  const swimsAtWalkSpeed=a=>a?.features?.feats?.some(f=>f.invocation==='gift-of-the-depths')===true||aquaticAdaptation(a);
  const breathesUnderwater=a=>swimsAtWalkSpeed(a)||hasWarlockEffect(a,'water-breathing');
  function baseMovementSpeed(actor){
-  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.tombOfLevistus||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.chainBond?.invested&&actor.chainBond.activeMode===actor.chainBond.medium?Math.max(40,actor.chainBond.nativeFt||0):actor?.speedFt??0)+(actor?.longstride?10:0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)));
+  return sheet.restrained(actor)||actor?.heldByPlayer===true||actor?.conditions?.includes('grappled')||actor?.tombOfLevistus||actor?.warlockEffects?.['irresistible-dance']||actor?.hp===0?0:Math.max(0,Math.floor(((actor?.chainBond?.invested&&actor.chainBond.activeMode===actor.chainBond.medium?Math.max(40,actor.chainBond.nativeFt||0):actor?.speedFt??0)+(actor?.longstride?10:0)-(actor?.slasher?.slow===true?10:0)-(actor?.lanceLethargy&&!freedomOfMovement(actor)?10:0))/(hasWarlockEffect(actor,'slow')&&!freedomOfMovement(actor)?2:1)));
  }
  const plainSpeed=actor=>expanded?.speed(actor,baseMovementSpeed(actor))??baseMovementSpeed(actor);
  const movementSpeed=actor=>actor?.buffs?.haste&&globalThis.FHDndBuffs?globalThis.FHDndBuffs.speed(actor,plainSpeed(actor)):plainSpeed(actor);
@@ -233,7 +233,7 @@
  function reactionAvailable(s,id,{now,exploration=false}={}){
   const t=s?.creatureTurns,a=id==='player'?s?.player:s?.actors?.[id];
   if(!a?.hp||a.conditions?.some(c=>['incapacitated','paralyzed','stunned','unconscious','petrified'].includes(c))||
-   hasWarlockEffect(a,'slow')||hasWarlockEffect(a,'confusion'))return false;
+   hasWarlockEffect(a,'slow')||hasWarlockEffect(a,'confusion')||hasWarlockEffect(a,'suggestion')||hasWarlockEffect(a,'mass-suggestion'))return false;
   return t?!!t.active&&t.order.includes(id)&&!t.reactionsUsed?.includes(id)&&!t.surprised?.includes(id):
    exploration&&Number.isFinite(now)&&!(Number.isFinite(a.reactionUntil)&&now+1e-8<a.reactionUntil);
  }
@@ -274,13 +274,15 @@
  // Las dos dotes comparten esta regla de videojuego, no las reglas de recarga.
  // Protección contra el bien y el mal, y Disipar el bien y el mal: esos seres atacan con desventaja.
  const warded=(actor,target)=>!!(target?.buffs?.['protection-from-evil-and-good']||target?.buffs?.['dispel-evil-and-good'])&&['aberration','celestial','elemental','fey','fiend','undead'].includes(actor?.creatureType);
+ // Contra quien no puede moverse ni defenderse se ataca con ventaja; si no se da cuenta, de cerca es crítico.
+ const helpless=a=>['paralyzed','stunned','unconscious','petrified'].some(c=>a?.conditions?.includes(c)),dances=a=>!!a?.warlockEffects?.['irresistible-dance'];
  const ignoresNearRangePenalty=a=>hasFeat(a,'crossbow-expert')||hasFeat(a,'gunner');
  function attackRollFlags(actor,target,{advantage=false,disadvantage=false,targetSeesAttacker=false,unseenAttacker=false,fearSourceVisible=false,attackerSeesTarget=target?.attackTargetSeen===true,
   sourceSeen=target?.attackAttackerSeen===true,distanceFt=target?.attackDistance,spellAttack=false}={}){
   const prone=target?.conditions?.includes('prone')===true,ef=expanded?.attackFlags(actor,target,{spellAttack,attackerSeesTarget})||{};
   const blindSense=hasStyle(actor,'blind-fighting')&&Number.isFinite(distanceFt)&&distanceFt<=10+1e-8;
-  return {advantage:ef.advantage||target?.conditions?.includes('paralyzed')===true||actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||target?.attackMountedAdvantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen)&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
-   disadvantage:ef.disadvantage||disadvantage===true||warded(actor,target)||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense||actor?.conditions?.includes('blinded')===true&&!blindSense||actor?.dragonFear&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!ignoresNearRangePenalty(actor)||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
+  return {advantage:ef.advantage||helpless(target)||dances(target)||actor.martialFeint?.targetId===target?.mapParticipant?.instanceId&&!!actor.martialFeint||prone&&Number.isFinite(distanceFt)&&distanceFt<=5+1e-8||advantage===true||target?.attackMountedAdvantage===true||((unseenAttacker===true||hiddenFrom(actor,target?.mapParticipant?.instanceId)||invisible(actor)&&!sourceSeen)&&!targetSeesAttacker&&!hasFeat(target,'alert'))||(hasFeat(actor,'grappler')&&typeof actor.grappleLink?.targetId==='string'&&actor.grappleLink.targetId===target?.mapParticipant?.instanceId&&target.heldByPlayer===true)||target?.crusherAdvantage===true||sheet.restrained(target),
+   disadvantage:ef.disadvantage||disadvantage===true||warded(actor,target)||dances(actor)||actor?.warlockEffects?.eyebite?.mode==='sick'||actor?.warlockEffects?.['bestow-curse']?.mode==='attacks'&&(target?.mapParticipant?.instanceId||target?.classId&&'player')===actor.warlockEffects['bestow-curse'].owner||target?.attackCannotSee===true||invisible(target)&&!attackerSeesTarget&&!blindSense||actor?.conditions?.includes('blinded')===true&&!blindSense||actor?.dragonFear&&fearSourceVisible===true||actor?.conditions?.includes('prone')===true||prone&&Number.isFinite(distanceFt)&&distanceFt>5+1e-8||target?.mapRangedDisadvantage===true&&!ignoresNearRangePenalty(actor)||target?.rangedBeyondNormal===true&&!hasFeat(actor,'sharpshooter')||actor?.slasher?.disadvantage===true||sheet.poisoned(actor)||sheet.restrained(actor)||(targetSeesAttacker===true&&!target?.conditions?.includes('blinded')&&sheet.dodgeActive(target))};
  }
  function attackRollCount(actor,flags,ability){
   if(flags.advantage===flags.disadvantage)return 1;
@@ -521,7 +523,7 @@
   if(!sheet.ABILITIES.includes(ability)||!integer(dc,1,1000000)||!integer(bonusModifier,0,10)||typeof legendaryResistance!=='boolean'||!sheet.valid(target)&&!validCombatant(target))throw Error('DND_SAVE_INVALID');
   if(['str','dex'].includes(ability)&&target.conditions?.some(c=>['paralyzed','stunned','unconscious','petrified'].includes(c)))
    return {dice:[],roll:null,bonus:0,dc,success:false,automatic:true};
-  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage||target.expandedMascot?.college==='quandrix'&&(ability==='str'&&['medium','large','huge'].includes(target.expandedMascot.size)||ability==='dex'&&target.expandedMascot.size==='tiny')||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||ability==='wis'&&target.expandedWailing===true||flags.disadvantage||ability==='dex'&&sheet.restrained(target)||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
+  const flags=traits?.saveFlags(target,{magical,sunlight})||{},adv=advantage||flags.advantage||target.expandedMascot?.college==='quandrix'&&(ability==='str'&&['medium','large','huge'].includes(target.expandedMascot.size)||ability==='dex'&&target.expandedMascot.size==='tiny')||sheet.infernalPoisonSave(target,preventsPoisoned)||ability==='dex'&&sheet.dodgeActive(target),dis=disadvantage||ability==='wis'&&target.expandedWailing===true||flags.disadvantage||ability==='dex'&&(sheet.restrained(target)||dances(target))||target.warlockEffects?.['bestow-curse']?.mode==='ability'&&target.warlockEffects['bestow-curse'].ability===ability,dice=[rollDie(20,random)];if(!!adv!==!!dis)dice.push(rollDie(20,random));
   const raw={dice,roll:selectedD20(dice,adv)};
   const fortune=ownFortune(target,allyFortune?.(raw,adv)||raw,{advantage:adv,choose:chooseLuck,random,kind:'salvación'});
   const roll=fortune.roll,bane=attackPenalty(target,sides=>rollDie(sides,random)),
@@ -767,7 +769,7 @@
  function validRolls(values,number,sides){
   return Array.isArray(values)&&values.length===number&&values.every(n=>integer(n,1,sides));
  }
- const paralyzedCritical=(target,hit,distance=target?.attackDistance)=>hit===true&&target?.conditions?.includes('paralyzed')===true&&Number.isFinite(distance)&&distance<=5+1e-8;
+ const paralyzedCritical=(target,hit,distance=target?.attackDistance)=>hit===true&&['paralyzed','unconscious'].some(c=>target?.conditions?.includes(c))&&Number.isFinite(distance)&&distance<=5+1e-8;
  function attackHits(profile,target,roll,actor,id){
   return target.attackCover!=='full'&&!waterWeapon(actor,profile,target.attackDistance).autoMiss&&(attackCritical(target,actor,id,roll)||rules.d20Success({roll,modifier:profile.attackBonus,dc:armorClass(target)+coverBonus(target.attackCover,profile.ignoresCover),attack:true,strictArmorClass:true}));
  }

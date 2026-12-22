@@ -72,7 +72,7 @@
   // ── Nivel 2 ──
   'hold-person':{s:'wis',c:['paralyzed'],r:true,t:['humanoid'],n:[1,1],range:60},
   'blindness-deafness':{s:'con',c:['blinded'],r:true,n:[1,1],range:30},
-  'crown-of-madness':{s:'wis',c:['charmed'],r:true,t:['humanoid'],range:120},
+  'crown-of-madness':{mode:'dm'}, // lo resuelve fh-dnd-control.js
   'web':{s:'dex',c:['restrained'],range:60,area:'cube:20'},
   'xge-clavo-mental':{s:'wis',h:true,d:[['psychic','3d8']],u:'1d8',range:60},
   'xge-nube-de-bolas-de-nieve-de-sn-lloc':{s:'dex',h:true,d:[['cold','3d6']],u:'1d6',range:90,area:'sphere:5'},

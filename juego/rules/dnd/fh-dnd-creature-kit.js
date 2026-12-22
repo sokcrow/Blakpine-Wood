@@ -101,7 +101,7 @@
     entangle: {condition: 'restrained', rounds: 10, repeat: true}, command: {condition: 'prone', rounds: 0},
     'hypnotic-pattern': {condition: 'incapacitated', rounds: 10, wakes: true}, 'hideous-laughter': {condition: 'incapacitated', rounds: 10, repeat: true}
   };
-  const SKIP = ['dimension-door', 'fire-shield', 'dream', 'heat-metal', 'guardian-of-faith', 'plane-shift', 'contagion', 'ray-of-enfeeblement', 'spiritual-weapon', 'sleep', 'confusion', 'banishment', 'slow', 'bestow-curse', 'dominate-person', 'dominate-beast', 'dominate-monster'];
+  const SKIP = ['dimension-door', 'fire-shield', 'dream', 'heat-metal', 'guardian-of-faith', 'plane-shift', 'contagion', 'ray-of-enfeeblement', 'spiritual-weapon', 'sleep', 'confusion', 'banishment', 'slow', 'bestow-curse', 'dominate-person', 'dominate-beast', 'dominate-monster', 'suggestion', 'mass-suggestion', 'compulsion', 'irresistible-dance', 'eyebite'];
   const pickLevel = (table, max) => { const k = Object.keys(table || {}).map(Number).filter(n => n <= max); return k.length ? table[Math.max(...k)] : null; };
   const diceList = text => String(text || '').split(/(?<=\d)\s*\+\s*(?=\d+d)/).map(x => x.replace(/\s/g, '')).filter(x => /^\d+d\d+([+-]\d+)?$/.test(x));
   function spellRows(options, {attackBonus = null, modifier = 0, names} = {}) {

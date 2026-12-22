@@ -760,4 +760,26 @@ Vive en `fh-dnd-control.js`. Cada efecto se guarda en `actor.warlockEffects[clav
 
 Corregido de paso: en combate los aliados ya no cierran el paso al personaje (5e deja cruzar su espacio), y quien huye invisible a 25 pies o más sale de la pelea en vez de alargarla sin fin. Además, en un turno confuso sin d8 de dirección, el registro guardaba un campo vacío y el ataque siguiente del personaje fallaba con «No se pudo resolver el ataque».
 
-Sigue con el DM: Compulsión, Sugestión en combate, Corona de la locura, Baile irresistible, Mirada penetrante y Recipiente mágico.
+Los conjuros que faltaban de esta familia están en el punto 42.
+
+## 42. Sugestión en combate, Compulsión, Corona de la locura, Danza irresistible y Mirada penetrante
+
+Viven también en `fh-dnd-control.js` y usan la misma pieza del punto 41. `FHDndControl.MODES` lista lo que se elige al lanzarlos.
+
+| Conjuro | `kind` | Qué hace |
+| --- | --- | --- |
+| Sugestión, Sugestión en masa (hasta 12, sin concentración) | `urge` | `rest`: baja las armas y espera. `go`: se va. Exige que te entienda (`fh-dnd-tongues.js`) y se rompe con cualquier daño. |
+| Compulsión | `march` | `steer` marca un rumbo con la acción adicional. En su turno puede golpear y luego gasta todo su paso en esa dirección, con ataques de oportunidad pero sin entrar en un peligro evidente. Salva al acabar de caminar. |
+| Corona de la locura | `crown` | Ataca cuerpo a cuerpo al compañero más herido que tenga al lado; sin nadie al lado actúa normal. Desde el turno siguiente, mantenerla cuesta la acción. |
+| Danza irresistible | `dance` | Sin salvación al caer. No avanza, ataca y salva Destreza con desventaja, y a él lo golpean con ventaja. Con su acción intenta parar. |
+| Mirada penetrante | `gaze` | `sleep`, `panic` o `sick`. En los turnos siguientes, «Mirar a otro» usa la acción sin gastar espacio (`concentration.gazed` recuerda quién resistió). |
+
+- **Final de la pelea**: si todos los enemigos en pie te hacen caso, la pelea acaba. Los de «baja las armas» se rinden, los de «vete» salen del mapa, y todos dan sus PX.
+- **IA**: mago, lamia, ginoesfinge y rakshasa lanzan Sugestión al que más pega y los entiende. Nadie ataca a quien bajó las armas o duerme mientras quede otro peleando. Un compañero gasta su acción en despertar a quien duerme por la mirada. Quien baila intenta parar si no alcanza a nadie o si es listo y tiene buena probabilidad.
+- **DM**: 🧠 también ofrece «Baja las armas» y «Baila sin parar».
+
+**Reglas de la casa**: quien ya está herido o lleva más de un asalto peleando salva con ventaja contra Sugestión. El personaje convencido repite la salvación al acabar cada turno, con ventaja desde la segunda.
+
+Corregido de paso: atacar a quien está inconsciente, aturdido o petrificado ahora da ventaja, y golpear de cerca a quien está inconsciente es crítico. Antes solo pasaba con quien estaba paralizado, así que Dormir no servía de mucho.
+
+Sigue con el DM: Recipiente mágico (tarda un minuto en lanzarse) y Geas.
