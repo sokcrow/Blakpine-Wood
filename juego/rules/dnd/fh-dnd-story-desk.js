@@ -40,7 +40,7 @@
       for (const k of ['witness', 'villain', 'leader']) if (!names[draft[k]]) draft[k] = null;
       const changed = () => {
         write(DRAFT, draft); const g = Script.normalize(draft); for (const [f, row] of rows) row.hidden = !!f.when && !f.when(g) || f.key === 'reaction' && g.nature === 'guardian' || f.key === 'foes' && g.nature === 'guardian' && g.kind === 'secret';
-        const who = k => names[draft[k]] || undefined; sample.replaceChildren(el('h3', '', 'Así sonará'), ...Script.preview(draft, {witness: who('witness'), villain: who('villain'), leader: who('leader'), hero: t.me().name?.split(' ')[0]}).map(l => { const p = el('p', 'tb-speech'); if (l.who) p.append(el('b', '', l.who + ': '), doc.createTextNode('«' + l.text + '»')); else p.textContent = l.text; return p; }));
+        const who = k => names[draft[k]] || undefined; sample.replaceChildren(el('h3', '', who('witness') && who('villain') && who('leader') ? 'Así sonará' : 'Así sonará (con nombres de ejemplo)'), ...Script.preview(draft, {witness: who('witness'), villain: who('villain'), leader: who('leader'), hero: t.me().name?.split(' ')[0]}).map(l => { const p = el('p', 'tb-speech'); if (l.who) p.append(el('b', '', l.who + ': '), doc.createTextNode('«' + l.text + '»')); else p.textContent = l.text; return p; }));
       };
       for (const f of Script.fields(draft.kind)) {
         const row = el('div', 'tb-field'), id = 'guion-' + f.key, label = el('label', '', f.label); label.htmlFor = id; if (f.type !== 'list') row.append(label);
