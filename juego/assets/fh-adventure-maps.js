@@ -215,7 +215,7 @@
     creature('guard', 'neutral', dx + 1.6, Y + H - 1.3, {npc: {name: 'Guardia Tomás', color: '#4a7fb0', greeting: 'Sin armas desenvainadas, ¿de acuerdo?'}});
     creature('commoner', 'neutral', X + 1.2, Y + 7, {npc: {name: 'Viejo Hilario', color: '#8a8f6a', greeting: 'Yo vi las luces en el bosque. Nadie me cree.'}, life: {role: 'villager', story: 'witness'}});
     creature('thug', 'neutral', X + 12.6, Y + 7, {npc: {name: 'Rulfo', color: '#a05a4a', greeting: '¿Qué miras?', dmNote: 'Busca pelea. Cámbialo a hostil si lo provocan.'}});
-    return finish(b, {kind: 'taberna', seed, title: name, size: {w: S, h: S}, floorName: name, spawn: {x: dx + 0.5, y: Y + H + 3}, environment: forest(seed, 0.6), minutes: 19 * 60, options: {}, story: {id: 'testigo', place: 'el bosque', spots: [{x: 5.5, y: 6}, {x: 30.5, y: 7}, {x: 31, y: 25}, {x: 5, y: 27}]},
+    return finish(b, {kind: 'taberna', seed, title: name, size: {w: S, h: S}, floorName: name, spawn: {x: dx + 0.5, y: Y + H + 3}, environment: forest(seed, 0.6), minutes: 19 * 60, options: {}, story: {id: 'testigo', place: 'el bosque', hub: {x: X + 7, y: Y + 6.6}, spots: [{x: 5.5, y: 6}, {x: 30.5, y: 7}, {x: 31, y: 25}, {x: 5, y: 27}]},
       roof: {enabled: true, shape: 'gable', ridgeAxis: 'auto', riseFt: 6, coverColor: '#7A5A34', chimneyFt: 3}, notes: name + ' · 5 personajes con frase; el noble trae una misión.'});
   }
 
@@ -258,7 +258,7 @@
     who('commoner', 14.2, 17.4, 'Marta', '#c98a3c', '¿Posada, sopa o chismes?', {story: 'gossip'}, 'Lo que oye, lo repite.');
     who('commoner', 8.2, 24.2, 'Isaura', '#7a5ac0', '¿Duele algo o solo curioseas?', {}); who('commoner', 25.4, 30.2, 'Rulfo', '#a05a4a', 'Velas. Dos por cobre.', {}); who('commoner', 20.4, 27.6, 'Nerea', '#5f9a6a', 'Las cabras no quieren ir al bosque.', {}); who('commoner', 12.6, 28, 'Bruno', '#b0a04a', 'Si buscas trabajo, no hay.', {});
     return finish(b, {kind: 'testigo', seed, title: 'El testigo de ' + name, size: {w: S, h: S}, floorName: name, spawn: {x: 17, y: 33.5}, environment: forest(seed, 0.7), minutes: 17 * 60, options: {level: opts.level || 1},
-      roof: {enabled: true, shape: 'gable', ridgeAxis: 'auto', riseFt: 5, coverColor: '#7A5A34', chimneyFt: 2}, story: {id: 'testigo', place: 'el claro', spots: [{x: 35.5, y: 13}, {x: 38.5, y: 9.5}, {x: 41.4, y: 6.6}, {x: 34.6, y: 7}]},
+      roof: {enabled: true, shape: 'gable', ridgeAxis: 'auto', riseFt: 5, coverColor: '#7A5A34', chimneyFt: 2}, story: {id: 'testigo', place: 'el claro', hub: {x: 17, y: 25.6}, spots: [{x: 35.5, y: 13}, {x: 38.5, y: 9.5}, {x: 41.4, y: 6.6}, {x: 34.6, y: 7}]},
       notes: name + ' · 7 vecinos que piensan, hablan y se mienten. Alguien vio muertos en el claro.'});
   }
   return Object.freeze({THEMES, dungeon, tavern, ambush, witness, mapDate, budgetFor, encounter, squad});

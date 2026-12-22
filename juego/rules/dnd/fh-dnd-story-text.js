@@ -26,6 +26,7 @@
     warn: ['Por favor, {w}. No vuelvas a {p}. No sabes lo que hay debajo.', 'Si te digo que te alejes de {p}, es por ti. Créeme eso, al menos.'],
     defy: ['No me asustas. Y ahora sé que fuiste tú, {v}.', '¿Por qué te importa tanto lo que vi, {v}?'], cower: ['Está bien. No vi nada.', 'Ya… ya entendí.'],
     court: ['Un gusto, {h}. La gente aquí se aburre y ve fantasmas. No les hagas caso.', '{h}, se nota que eres de fiar. Si alguien te habla de muertos, ven conmigo primero.', 'Alguien con tus talentos podría ganar mucho siendo discreto, {h}.'],
+    greet: ['¿Vienes de lejos, {h}? Aquí de noche se cierra con tranca.', 'Cara nueva. Bienvenida la compañía, {h}.', '{h}, si oyes cosas del bosque, no hagas mucho caso. O sí. No sé.', '¿Buscas posada, {h}? La sopa es mala, pero caliente.', 'Oye, {h}, ¿tú crees en los muertos que andan?'],
     nod: ['Eso pensaba yo.', 'Ya decía yo que era raro.', 'Tienes razón. Pobre {w}.'], frown: ['Hmm. ¿Y tú qué hacías por {p} {t}?', 'Hablas demasiado para no saber nada, {v}.', 'Eso no fue lo que me preguntaste, {v}…'],
     // Chismes
     gossipYes: ['Oye, {b}: {f} dice que hay {n} en {p}. {x}', '¿Supiste? Muertos. {n}. En {p}. {x}', 'Yo no me acercaría a {p}. {x}'],

@@ -28,7 +28,7 @@
       for (const id of sorted) { const a = next.actors[id]; if (!a.npc?.name) { a.npc = {version: 1, name: free.shift() || 'Vecino', sourceItem: id}; changed = true; } if (!a.life || a.life.enabled === false || !a.life.role) { a.life = {...(a.life || {}), role: a.bestiaryId === 'guard' ? 'guard' : 'villager'}; delete a.life.enabled; changed = true; } }
       const info = mapStory() || {}, cast = sorted.map(id => ({id, name: next.actors[id].npc.name, role: next.actors[id].life.story || null, guard: next.actors[id].bestiaryId === 'guard'}));
       const story = Story.create(cast, {minute: env.minute(), place: info.place || 'el bosque', random: env.random, truth}); if (!story) return 'No se pudo repartir la historia.';
-      story.hero = env.state.player?.name || 'forastero'; Story.setSpots(story, (info.spots?.length ? info.spots : scatter()).map(p => ({floor: at(sorted[0]).floor, ...settle(p)}))); if (forced) story.forced = true;
+      story.hero = calling(); Story.setSpots(story, (info.spots?.length ? info.spots : scatter()).map(p => ({floor: at(sorted[0]).floor, ...settle(p)}))); const mid = info.hub || sorted.reduce((n, id) => ({x: n.x + at(id).x / sorted.length, z: n.z + at(id).z / sorted.length}), {x: 0, z: 0}); story.hub = {floor: at(sorted[0]).floor, x: mid.x, z: mid.z}; if (forced) story.forced = true;
       next.story = story; next.revision++; env.commit(next); nextAt = 0; return null;
     }
     // Un sitio pisable cerca del punto pedido.
@@ -39,12 +39,14 @@
       for (let k = 0; k < 60 && out.length < 4; k++) { const a = env.random() * Math.PI * 2, d = 16 + env.random() * 16, p = {floor, x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d}; if (env.canStand(p) && out.every(q => far(p, q) > 6)) out.push(p); }
       while (out.length < 4) out.push({floor, x: c.x + (out.length - 2) * 2, z: c.z + 3}); return out;
     }
+    // Como lo llamaría la gente: sin apellido, salvo que el nombre empiece por un título.
+    const calling = () => { const full = String(env.state.player?.name || 'forastero').trim(), [first] = full.split(' '); return /^(sir|hermana|hermano|maestra|maestro|señor|señora|dama|lord|lady|don|doña|el|la)$/i.test(first) ? full : first; };
     const wanted = () => on() && !S() && env.state.populated && folk().length >= 4 && (folk().some(id => env.actor(id).life?.story) || mapStory());
 
     /* ---------- escena ---------- */
     function world() {
       const p = env.player(), w = S();
-      return {minute: env.minute(), hero: env.state.player?.name || 'forastero', npcs: Object.keys(w.minds).map(id => ({id, a: env.actor(id)})).filter(r => r.a?.hp > 0).map(({id, a}) => ({id, x: a.mapParticipant.position.x, z: a.mapParticipant.position.z, floor: a.mapParticipant.position.floor, asleep: env.asleep(id)})),
+      return {minute: env.minute(), hero: calling(), npcs: Object.keys(w.minds).map(id => ({id, a: env.actor(id)})).filter(r => r.a?.hp > 0).map(({id, a}) => ({id, x: a.mapParticipant.position.x, z: a.mapParticipant.position.z, floor: a.mapParticipant.position.floor, asleep: env.asleep(id)})),
         player: p && !p.inactive ? {x: p.x, z: p.z, floor: p.floor, near: far(p, at(w.witness)) < 16, busy: dialogOpen()} : null};
     }
     const hears = id => { const p = env.player(), q = at(id); if (!p || !q) return false; const d = far(p, q); return d < 6 || d < HEAR && env.canSee(p, q); };
@@ -119,9 +121,14 @@
       if (s.showdown && !s.ending && s.minds[id]) { const v = at(s.villain), q = at(id), d = far(v, q); if (d < 14) { const k = 8 / (d || 1); return {x: q.x + (q.x - v.x) * k, z: q.z + (q.z - v.z) * k, floor: q.floor}; } return null; }
       if (scene?.ids.includes(id)) return {stay: true, face: scene.ids.find(k => k !== id)};
       if (invited?.id === id) { const p = env.player(); return far(at(id), p) > 3 ? {x: p.x, z: p.z, floor: p.floor} : {stay: true, face: 'player'}; }
-      const p = s.plan; if (!p) return null;
+      const p = s.plan; if (!p) return gather(s, id);
       if (p.who === id) { const g = p.targetId ? at(p.targetId) : target(p); return g ? {x: g.x, z: g.z, floor: g.floor} : {stay: true}; }
-      if (p.targetId === id && far(at(p.who), at(id)) < 9) return {stay: true, face: p.who}; return null;
+      if (p.targetId === id && far(at(p.who), at(id)) < 9) return {stay: true, face: p.who}; return gather(s, id);
+    }
+    // Entre charla y charla, la gente vuelve hacia la plaza: ahí se entera uno de las cosas.
+    function gather(s, id) {
+      if (!s.hub || !s.minds[id] || env.asleep(id)) return null; const q = at(id), d = far(q, s.hub); if (d < 6 || d === Infinity) return null;
+      const a = [...id].reduce((n, c) => n * 31 + c.charCodeAt(0) >>> 0, 7) % 628 / 100, r = 2.6 + (a * 10 % 2); return {floor: s.hub.floor, x: s.hub.x + Math.cos(a) * r, z: s.hub.z + Math.sin(a) * r};
     }
 
     /* ---------- el jugador ---------- */

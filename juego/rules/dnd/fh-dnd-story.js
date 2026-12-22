@@ -34,7 +34,7 @@
   // cast: [{id, name, role?, guard?}] con 4 o más personas.
   function create(cast, {minute = 480, place = 'el bosque', random = Math.random, truth = null, id = 'testigo'} = {}) {
     const people = (cast || []).filter(p => p?.id && p.name).slice(0, 10); if (people.length < 4) return null;
-    const left = people.slice(), take = (role, prefer = () => false) => { let i = left.findIndex(p => p.role === role); if (i < 0) { const ok = left.map((p, k) => k).filter(k => !left[k].role); i = ok.find(k => prefer(left[k])) ?? (ok.length ? pick(ok, random) : 0); } return left.splice(i, 1)[0]; };
+    const left = people.slice(), take = (role, prefer = () => false) => { let i = left.findIndex(p => p.role === role); if (i < 0) { const ok = left.map((p, k) => k).filter(k => !left[k].role); const best = ok.filter(k => prefer(left[k])); i = best.length ? pick(best, random) : ok.length ? pick(ok, random) : 0; } return left.splice(i, 1)[0]; };
     const leader = take('leader', p => p.guard), villain = take('villain', p => !p.guard), witness = take('witness', p => !p.guard), gossip = take('gossip', p => !p.guard);
     const roles = {[leader.id]: 'leader', [villain.id]: 'villain', [witness.id]: 'witness', [gossip.id]: 'gossip'}, minds = {};
     for (const p of people) {
@@ -110,9 +110,10 @@
     if (id === s.villain) {
       for (const k of crowd) { const b = mind(s, k).belief; if (b > -55) { add('deny', k, 2 / chance(s, id, 'deception', k) + far(k) - clamp(b, 0, 80) / 45, {}, {safe: true}); add('discredit', k, 2.6 / chance(s, id, 'deception', k, -1) + far(k) - (mind(s, k).role === 'gossip' ? .8 : 0), {}, {safe: true}); } }
       if (alive(s, s.witness) && at(s.witness) && !(mind(s, s.witness).fear > 0) && s.beat > 2) add(s.truth === 'evil' ? 'threaten' : 'warn', s.witness, (alone(s, world, s.witness) ? .8 : 2.2) + far(s.witness), {}, {safe: true});
-      if (playerNear && (s.known || s.clues.length) && !s.asked.courted) add('court', 'player', 1.2 + far('player'), {}, {safe: true});
+      if (playerNear && (s.clues.length || s.known && s.beat > 5) && !s.asked.courted) add('court', 'player', 1.2 + far('player'), {}, {safe: true});
       return {state: {safe: false}, goal: {safe: true}, list};
     }
+    if (playerNear && !s.asked['hi:' + id] && Object.keys(s.asked).filter(k => k.startsWith('hi:')).length < 3) add('greet', 'player', .9 + far('player') + random01(s, id), {}, {told: true});
     const know = m.heard || m.belief > 25;
     for (const k of crowd) add('gossip', k, (m.role === 'gossip' ? 1 : 2) + far(k) + (mind(s, k).said ? .5 : 0) + random01(s, id + k), {}, {told: true});
     if (!know && at(s.witness)) add('ask', s.witness, 1.8 + far(s.witness), {}, {told: true});
@@ -145,7 +146,7 @@
     if (s.judge) { s.judgeAt ??= s.beat; return s.beat - s.judgeAt > 16 ? {who: s.leader, action: 'verdict', targetId: s.villain, at: s.beat} : null; }
     const t = tracks(s), late = s.beat >= 27, exposed = t.exposure >= 32 && t.truth >= 32 || late && t.truth + t.exposure >= t.cover && t.exposure >= 12 || s.call;
     if (exposed && alive(s, s.villain)) { s.phase = 'climax'; return {who: s.leader, action: 'assembly', targetId: s.villain, at: s.beat}; }
-    if (s.phase !== 'silence' && s.phase !== 'quiet' && (t.cover >= 32 && t.truth < 20 && s.beat >= 13 || late && t.cover > t.truth + t.exposure || s.beat >= 36) && alive(s, s.witness)) { s.phase = 'silence'; return {who: s.villain, action: s.truth === 'evil' ? 'silence' : 'leave', targetId: s.witness, at: s.beat}; }
+    if (s.phase !== 'silence' && s.phase !== 'quiet' && (t.cover >= 32 && t.truth < 20 && s.beat >= (s.known ? 20 : 14) || late && t.cover > t.truth + t.exposure || s.beat >= 36) && alive(s, s.witness)) { s.phase = 'silence'; return {who: s.villain, action: s.truth === 'evil' ? 'silence' : 'leave', targetId: s.witness, at: s.beat}; }
     if (s.phase === 'rumor' && (s.beat >= 5 || t.truth >= 25)) s.phase = 'duel';
     return null;
   }
@@ -174,6 +175,7 @@
       const total = d20(random) + m.stats.perception, spot = s.spots.find(x => x.id === p.spot), good = total >= 12; line(s, out, who, 'seek', random, C()); out.rolls.push({actor: who, skill: 'perception', total, vs: 12, success: good}); log(s, m.name + ' busca pruebas: ' + total + ' contra CD 12' + (good ? ', encuentra algo.' : ', nada.'));
       if (good) { s.proof = Math.min(3, s.proof + 1); line(s, out, who, 'found', random, C()); if (spot) out.effects.push({type: 'reveal', spot: spot.id}); } else line(s, out, who, 'notFound', random, C());
     } else if (action === 'askHelp') { line(s, out, who, 'askHelp', random, C()); s.asked.player = true; s.known = true; jot(s, m.name + ' dice que vio muertos en ' + s.place + ' y que nadie le cree.', 'rumor'); out.effects.push({type: 'approach', id: who}); }
+    else if (action === 'greet') { line(s, out, who, 'greet', random, C()); s.asked['hi:' + who] = true; }
     else if (action === 'court') { line(s, out, who, 'court', random, C()); s.asked.courted = true; out.effects.push({type: 'approach', id: who}); }
     else if (action === 'deny' || action === 'discredit') {
       line(s, out, who, action, random, C()); const r = contest(s, out, who, 'deception', to, 'insight', random, {malus: clamp((o.suspect[who] || 0) / 15, 0, 5), bonus: action === 'discredit' ? -1 : 0});
