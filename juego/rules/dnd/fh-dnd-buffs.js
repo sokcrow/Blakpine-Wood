@@ -18,6 +18,8 @@
     haste: {text: '+2 a la CA, doble velocidad y un ataque más por turno', min: 1},
     bless: {text: '+1d4 a tus ataques y salvaciones', min: 1, many: level => 2 + Math.max(1, level)},
     bane: {text: 'Salva Carisma o resta 1d4 a ataques y salvaciones', min: 1, many: level => 2 + Math.max(1, level), foe: true, save: 'cha'},
+    'protection-from-evil-and-good': {text: 'Demonios, espíritus y muertos vivientes te atacan con desventaja y no te poseen', min: 10},
+    'dispel-evil-and-good': {text: 'Demonios, espíritus y muertos vivientes te atacan con desventaja; puedes sacar a uno de un cuerpo', min: 1, self: true},
     guidance: {text: '+1d4 a tu próxima prueba', min: 1},
     heroism: {text: 'PG temporales al empezar cada turno', min: 1},
     'death-ward': {text: 'La próxima vez que caigas, quedas en 1 PG', min: 480},

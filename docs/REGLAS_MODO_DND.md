@@ -602,7 +602,7 @@ Prioridad del Director: «Que dé XP según su CR y qué jugadores participaron 
 - **Sin spam**: lo recién usado vale menos, los alientos se recargan con 5–6, los usos por día y los espacios se gastan, y una mente de INT 8 o más no malgasta un espacio alto en quien ya cae ni baña de fuego a los suyos.
 - Los estados con salvación repetida usan `lingering`; los de un conjuro terminan si su lanzador pierde la concentración.
 - `fh-dnd-director.js`: el Director (la Vigía) **sopla observaciones**, nunca órdenes. INT 3 o menos: ninguna; 4–11: una; 12–15: dos; 16–19: tres; 20+: cuatro. Con poca INT a veces se entienden mal. Si la mesa sufre, calla un poco a los hostiles. Sólo el DM ve la lista («Lo que el Director les sopla»).
-- Fuera de lo automático: la posesión, que lleva el DM (acciones legendarias en el punto 37; muros, engullir y transformaciones en el 38; zonas en el 39).
+- Acciones legendarias en el punto 37; muros, engullir y transformaciones en el 38; zonas en el 39; posesión en el 40.
 - Quien no puede actuar pierde su turno solo. Un héroe estable y sin aliados queda «por muerto»: los enemigos se olvidan de él media hora después de despertar.
 
 ## 32. Historia viva: «El testigo»
@@ -713,3 +713,18 @@ Cómo funcionan:
 - **Cámara**: mientras colocas un conjuro o un muro, `gaze()` de la mesa lleva la cámara al punto elegido; tocar a un enemigo o su icono pone la zona sobre él.
 - **IA**: `zonePlays` busca el sitio que alcanza a más enemigos sin tocar a los suyos; `aiSpirit` usa el arma espiritual con la acción adicional; `aiLeaveHeat` sale de lo que hiere, contando el terreno difícil; `aiStruggle` se suelta si no tiene a nadie a mano. Dentro del silencio no lanza conjuros con palabras.
 - Sigue con el DM: que el fuego queme la telaraña, la Oscuridad ante quien ve en ella, Tormenta de venganza, Invertir la gravedad y Ráfaga de viento.
+
+## 40. Posesión del fantasma
+
+Vive en `fh-dnd-possess.js`. El fantasma lleva `held = {by, inside, ghost}` y su víctima `possessed = {by, name, was}`.
+
+- **Entrar** (recarga 6, a 5 pies): el humanoide salva Carisma con CD 13. Si se resiste, o cuando la posesión acaba, es inmune a ese fantasma 24 horas. No entra en quien tenga Protección contra el bien y el mal o Disipar el bien y el mal, ni en quien esté transformado.
+- **Dentro**: nada alcanza al fantasma salvo lo que expulsa muertos vivientes, y su turno se salta.
+- **Criatura poseída**: cambia de bando y la IA la juega solo con sus golpes, sin conjuros ni dones. Se lee «(posesión)» junto al nombre. Si era aliada y la tumban, queda inconsciente y vuelve en sí con 1 PG al acabar la pelea; no da PX.
+- **Personaje poseído**: pierde la concentración y su turno pasa solo. Su cuerpo camina hacia el aliado más cercano y le da un golpe con el arma en mano, sin su competencia; sin aliados, se hiere a sí mismo. Los enemigos del bando del fantasma no lo atacan.
+- **Salir**: el cuerpo cae a 0 PG, Expulsar muertos vivientes (el fantasma salva Sabiduría), Disipar el bien y el mal (botón «Sacar al espíritu» junto a la víctima), el DM con 👻↩ en «Escena», o el final del combate.
+- **IA**: `aiPossess` compara lo que gana con lo que haría su toque; prefiere a quien pega fuerte y tiene compañeros cerca.
+
+**Regla de la casa**: el personaje repite la salvación al final de cada uno de sus turnos, con ventaja desde la segunda. En el manual dura hasta que lo saquen; en una mesa de una persona eso dejaría a alguien sin jugar.
+
+Protección contra el bien y el mal y Disipar el bien y el mal ya imponen desventaja a los ataques de aberraciones, celestiales, elementales, feéricos, infernales y muertos vivientes.

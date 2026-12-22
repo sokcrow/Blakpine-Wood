@@ -129,7 +129,7 @@
       for (const [k, a] of Object.entries(next.actors)) {
         if (a.creatureType !== 'undead' || a.hp <= 0 || distance(k) > 30 + 1e-6) continue;
         const save = combat.savingThrow(a, 'wis', dc, {random}); events.push({targetId: k, saved: save.success});
-        if (!save.success) { a.conditions = [...new Set([...(a.conditions || []), 'frightened'])]; a.turned = {until: now + 1}; names.push(k); }
+        if (!save.success) { a.conditions = [...new Set([...(a.conditions || []), 'frightened'])]; a.turned = {until: now + 1}; if (a.held?.ghost) a.expelled = true; names.push(k); }
       }
       text = events.length ? 'Expulsas a ' + names.length + ' de ' + events.length + ' muertos vivientes (CD ' + dc + ').' : 'No hay muertos vivientes a 30 pies.';
       if (!events.length) fail(text);

@@ -46,14 +46,14 @@
     /* ---------- lectura ---------- */
     const turns = () => state.creatureTurns, turnId = () => turns()?.active ? turns().order[turns().at] : null;
     const mine = () => turnId() === 'player', me = () => state.player;
-    const lostTurn = () => { const c = me().hp > 0 && (me().conditions || []).find(x => ['paralyzed', 'stunned', 'unconscious', 'incapacitated', 'petrified'].includes(x)); return c ? CONDITIONS[c] || c : ''; };
+    const lostTurn = () => { if (me().hp > 0 && me().possessed) return 'poseído'; const c = me().hp > 0 && (me().conditions || []).find(x => ['paralyzed', 'stunned', 'unconscious', 'incapacitated', 'petrified'].includes(x)); return c ? CONDITIONS[c] || c : ''; };
     const position = id => id === 'player' ? E.player() : E.mapActor(id)?.mapParticipant?.position;
     const distance = id => { const a = E.player(), b = position(id); return a && b ? participants.distance(a, b) : Infinity; };
     const relation = id => id === 'player' ? 'player' : E.mapActor(id)?.mapParticipant?.relation;
     const label = id => id === 'player' ? me().name || 'Tú' : E.label(E.mapActor(id));
     const clear = (a, b) => { try { return E.practiceMap?.canSee?.(a, b) === true; } catch { return false; } };
     function visible() {
-      return E.mapIds().filter(id => { const a = E.mapActor(id); return a?.hp > 0 && (E.perceives(a) || turns()?.order?.includes(id) && distance(id) <= 10); })
+      return E.mapIds().filter(id => { const a = E.mapActor(id); return a?.hp > 0 && !a.held?.ghost && (E.perceives(a) || turns()?.order?.includes(id) && distance(id) <= 10); })
         .map(id => ({id, label: label(id), relation: relation(id), distance: distance(id)})).sort((a, b) => a.distance - b.distance);
     }
     function weapons() {
@@ -679,7 +679,7 @@
         side.addEventListener('change', () => act(() => { const n = JSON.parse(JSON.stringify(state)); n.actors[id].mapParticipant.relation = side.value; n.revision++; E.commitCreature(n); }));
         const minus = button('tb-mini', '−5', () => change(-5)), plus = button('tb-mini', '+5', () => change(5)), gone = button('tb-mini', '✕', () => { if (turns()?.order.includes(id)) throw Error('Termina el combate para quitarla.'); if (!win.confirm('¿Quitar a ' + label(id) + ' del mapa?')) return; E.commitCreature(bestiary.remove(state, id)); openDm('Escena'); });
         if (Forms) line.classList.add('has-form');
-        minus.setAttribute('aria-label', 'Quitar 5 PG'); plus.setAttribute('aria-label', 'Dar 5 PG'); gone.setAttribute('aria-label', 'Quitar del mapa'); line.append(info, side, minus, plus, ...(Forms && a.hp > 0 ? [shapeButton(id)] : []), gone); body.append(line);
+        minus.setAttribute('aria-label', 'Quitar 5 PG'); plus.setAttribute('aria-label', 'Dar 5 PG'); gone.setAttribute('aria-label', 'Quitar del mapa'); line.append(info, side, minus, plus, ...(ghostButton(id)), ...(Forms && a.hp > 0 ? [shapeButton(id)] : []), gone); body.append(line);
         const L = a.hp > 0 ? legend(id) : null; if (L) body.append(legendDesk(id, L));
       }
       const whispers = E.directorLog?.() || []; if (whispers.length) {
@@ -690,6 +690,15 @@
       row.append(button('tb-second', turns() ? 'Terminar combate' : 'Empezar combate con los que están cerca', () => { if (turns()) { endFight('Fin del combate.'); openDm('Escena'); return; } const ids = visible().filter(v => v.relation !== 'neutral').map(v => v.id); if (!ids.length) throw Error('No hay nadie a la vista.'); startFight(ids); }),
         button('tb-second', 'Curar al personaje', () => { E.commitCreature(kit.wake(state, me().maxHp)); say('Personaje curado.'); openDm('Escena'); }), ...(Forms ? [button('tb-second', Forms.now(me()) ? 'Devolver al personaje a su forma' : 'Transformar al personaje', () => { if (Forms.now(me())) { E.unform('player'); openDm('Escena'); } else dmShape('player'); })] : []));
       body.append(row);
+    }
+    // El fantasma: el DM lo mete en alguien sin tirada, o lo saca.
+    function ghostButton(id) {
+      const a = E.mapActor(id), out = !!a?.possessed || a?.held?.ghost; if (!E.possess || !(a?.hp > 0) || !out && (!turns() || !E.possess.rule(id))) return [];
+      const b = button('tb-mini', out ? '👻↩' : '👻', () => { if (out) { say(E.possess.release(a.possessed ? id : a.held.by, 'dm'), 2600); openDm('Escena'); } else dmPossess(id); }); b.setAttribute('aria-label', out ? 'Sacar al fantasma' : 'Poseer a alguien'); return [b];
+    }
+    function dmPossess(id) {
+      const body = sheetOf('form', label(id) + ': ¿en quién entra?'), list = ['player', ...visible().map(v => v.id)].filter(k => k !== id && !E.possess.refuses(k, id)); dialog.classList.add('tb-dm-shade');
+      body.append(el('p', 'tb-note', 'Sin tirada. Controla ese cuerpo hasta que caiga, lo expulsen o lo saques tú.'), list.length ? chips(list.map(k => ({id: k, label: k === 'player' ? 'El personaje' : label(k)})), '', r => { const who = label(id); say(who + ' ' + E.possess.attempt(id, r.id, {free: true}), 3400); openDm('Escena'); }) : el('p', 'tb-note', 'No hay a la vista ningún humanoide que pueda poseer.'));
     }
     function shapeButton(id) { const on = Forms.now(id === 'player' ? me() : E.mapActor(id)), b = button('tb-mini', on ? '↩' : '🐾', () => { if (on) { E.unform(id); openDm('Escena'); } else dmShape(id); }); b.setAttribute('aria-label', on ? 'Volver a su forma' : 'Transformar'); return b; }
     // Lo legendario de un jefe: puntos, resistencia y cada opción a mano, para cuando el DM quiera decidir él.
@@ -728,6 +737,7 @@
         rows.push(big3('', '🕊', 'Fin del combate', 'Decide el DM', () => { if (win.confirm('¿El DM termina el combate?')) endFight('Fin del combate.'); }, fight ? '' : 'No hay combate.')); bar.replaceChildren(...rows); return;
       }
       const lost = fight && lostTurn();
+      if (lost && p.possessed) { rows.push(big3('main', '👻', 'Tu cuerpo no te obedece', p.possessed.name + ' lo controla', endTurn, mine() ? '' : 'Espera tu turno.')); bar.replaceChildren(...rows); return; }
       if (lost) { rows.push(big3('main', '💫', 'Pierdes el turno', 'Estás ' + lost.toLowerCase(), endTurn, mine() ? '' : 'Espera tu turno.')); bar.replaceChildren(...rows); return; }
       const held = fight && !(combat.movementSpeed(p) > 0);
       const w = weapons(), active = w.find(x => x.active) || w[0], foe = picked && E.mapActor(picked)?.hp > 0 ? picked : null, waiting = fight && !mine();
@@ -744,6 +754,7 @@
         else rows.push(big3('main', away ? '👣' : '⚔', away ? 'Ir y atacar' : 'Atacar', arm, () => attack(best?.id), waiting ? 'Espera tu turno.' : !foe ? 'Toca a un enemigo.' : spent ? 'Ya usaste tu acción.' : away && still ? label(foe) + ' está a ' + feet(distance(foe)) + ' y ya no te queda movimiento.' : ''));
       }
       if (grip && !waiting) { const t = E.gripInfo(); rows.push(big3('', '⛓', grip.inside ? 'Salir' : 'Zafarte', t.text, () => E.breakFree(), t.why)); }
+      if (p.buffs?.['dispel-evil-and-good'] && !waiting) { const id = E.possess?.reachable(); if (id) rows.push(big3('', '✝', 'Sacar al espíritu', 'de ' + label(id).replace(' (posesión)', ''), () => say(E.possess.dispel(), 3200), fight && !bestiary.ownActionAvailable(state, 'player') ? 'Ya usaste tu acción.' : '')); }
       if (E.walls?.any() && !waiting) for (const z of E.walls.owned('player')) {
         const info = Walls.SPELLS[z.spell], way = info.bolt || info.move || info.weapon; if (!way) continue; const off = !fight ? '' : way.cost === 'bonus' ? combat.bonusActionAvailable(state, 'player') ? '' : 'Ya usaste tu acción adicional.' : bestiary.ownActionAvailable(state, 'player') ? '' : 'Ya usaste tu acción.';
         rows.push(info.weapon ? big3('', '🗡', 'Arma espiritual', foe ? 'a ' + label(foe) : '', () => { const text = E.zoneAct(z.id, {targetId: foe}); deeds?.act('player'); say(text, 3200); if (!(E.mapActor(foe)?.hp > 0)) picked = null; }, off || (foe ? '' : 'Toca a un enemigo.')) : big3('', info.bolt ? '⚡' : '➤', info.bolt ? 'Otro rayo' : 'Mover', info.bolt ? 'de la nube' : info.name.toLowerCase(), () => aimZone(z), off));
@@ -760,9 +771,10 @@
       bar.replaceChildren(...rows);
     }
     function paintTarget() {
+      if (E.mapActor(picked)?.held?.ghost) picked = E.mapActor(picked).held.by === 'player' ? null : E.mapActor(picked).held.by;
       const id = picked, a = id && E.mapActor(id); target.hidden = !(a?.hp > 0) || me().hp <= 0; if (target.hidden) { target.replaceChildren(); return; }
       const head = el('div', 'tb-target-head'), info = el('span', 'tb-line-text'), close = button('tb-mini', '✕', () => { picked = null; }); close.setAttribute('aria-label', 'Quitar selección');
-      info.append(el('strong', '', label(id)), el('small', '', woundText(a.hp, a.maxHp) + ' · ' + feet(distance(id)) + (a.conditions?.length ? ' · ' + conditionsOf(a).join(', ') : ''))); head.classList.add('rel-' + relation(id)); head.append(info, close);
+      info.append(el('strong', '', label(id)), el('small', '', woundText(a.hp, a.maxHp) + ' · ' + feet(distance(id)) + (a.possessed?.was === 'ally' ? ' · túmbalo para liberarlo, no muere' : '') + (a.conditions?.length ? ' · ' + conditionsOf(a).join(', ') : ''))); head.classList.add('rel-' + relation(id)); head.append(info, close);
       const bar2 = el('span', 'tb-bar'), fill = el('i'); bar2.classList.add('rel-' + relation(id)); fill.style.width = Math.max(4, Math.round(a.hp / a.maxHp * 4) * 25) + '%'; bar2.append(fill);
       const row = el('div', 'tb-row'), arms = weapons(); if (relation(id) === 'hostile' && arms.length > 1) for (const w of arms.slice(0, 6)) { const b = button('tb-chip', w.name + ' · ' + w.dice, () => attack(w.id)); b.disabled = !reaches(id, w) || !!turns() && (!mine() || !E.canPlayerWeapon()); row.append(b); }
       if (relation(id) !== 'hostile') row.append(button('tb-chip', '⚔ Atacar', () => { if (!turns() && !win.confirm('¿Atacar a ' + label(id) + '? No es tu enemigo.')) return; attack(); }));
@@ -771,7 +783,7 @@
     const legend = id => { try { return E.legend?.info(id) || null; } catch { return null; } }; let starSeen = E.legend?.last()?.seq || 0;
     function paintOrder() {
       const t = turns(); order.hidden = !t; if (!t) { order.replaceChildren(); return; }
-      order.replaceChildren(el('li', 'tb-round-no', 'R' + t.round), ...t.order.filter(id => id === 'player' || E.mapActor(id)?.hp > 0).map(id => {
+      order.replaceChildren(el('li', 'tb-round-no', 'R' + t.round), ...t.order.filter(id => id === 'player' || E.mapActor(id)?.hp > 0 && !E.mapActor(id).held?.ghost).map(id => {
         const li = el('li', 'rel-' + relation(id) + (id === turnId() ? ' now' : '')), b = button('', id === 'player' ? '' : tokens?.glyph(E.mapActor(id)?.bestiaryId, data?.monsters?.[E.mapActor(id)?.bestiaryId]?.type) || label(id).slice(0, 2), () => { if (id !== 'player') { if (placing && visible().some(v => v.id === id)) tapCreature(id); else picked = id; } }); b.title = label(id); b.setAttribute('aria-label', label(id) + (id === turnId() ? ', su turno' : '')); if (id === 'player') b.replaceChildren(face()); li.append(b);
         const L = id === 'player' ? null : legend(id); if (L?.max) { const s = el('span', 'tb-stars', '★'.repeat(L.left) + '☆'.repeat(L.max - L.left)); s.setAttribute('aria-label', L.left + ' de ' + L.max + ' puntos legendarios'); li.append(s); } return li;
       }));
@@ -779,7 +791,7 @@
     function paintHero() {
       const p = me(), r = Math.max(0, p.hp / p.maxHp); heroName.textContent = p.name || 'Personaje'; heroFill.style.width = r * 100 + '%'; heroFill.className = r > .5 ? '' : r > .25 ? 'mid' : 'low';
       heroHp.textContent = p.hp + '/' + p.maxHp + (p.temporaryHp ? ' +' + p.temporaryHp : '');
-      const c = p.spellcasting?.concentration, tags = [p.held?.inside ? 'Dentro de ' + label(p.held.by) : '', ...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
+      const c = p.spellcasting?.concentration, tags = [p.possessed ? '👻 ' + p.possessed.name + ' en tu cuerpo' : '', p.held?.inside ? 'Dentro de ' + label(p.held.by) : '', ...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
       let ac = p.armorClass; try { ac = sheet.overview(p).armorClass; } catch {} const xp = XP?.progress(p); heroXp.style.width = Math.round((xp?.ratio || 0) * 100) + '%'; hero.title = xp ? xp.to === null ? xp.xp + ' PX · nivel máximo' : xp.xp + ' / ' + xp.to + ' PX' : ''; heroMeta.textContent = 'CA ' + ac + ' · Nv ' + p.level + (xp?.ready ? ' ⬆' : '') + (tags.length ? ' · ' + tags.join(', ') : '');
       const look = Forms?.now(p)?.beast || p.classId; if (heroIcon.dataset.id !== look) { heroIcon.dataset.id = look; heroIcon.replaceChildren(face()); }
     }
@@ -804,7 +816,7 @@
       if (closed) return; if (!box.classList.contains('tb-away')) { paintFloats(); try { tale?.paint(); } catch (error) { if (!tick.tale) { tick.tale = 1; console.warn('[Historia]', error); } } } if (now - lastTick < 220) return; lastTick = now; E.story?.attend?.(attention(now));
       try { const lines = kit?.expire(state, E.readMinute()) || []; if (lines.length) { state.revision++; E.save(); say(lines.join(' ')); } fade(E.readMinute()); watchForms(); checkFight(now);
         // Quien no puede actuar pierde el turno sin tener que pulsar nada.
-        const lost = mine() && lostTurn() ? turns().round + ':' + turnId() : ''; if (lost && lost === lostKey && now - lostAt > 2400) { lostKey = ''; E.finishClockRound(); } else if (lost !== lostKey) { lostKey = lost; lostAt = now; if (lost) say('Estás ' + lostTurn().toLowerCase() + ': pierdes el turno.', 2200); } } catch (error) { if (!tick.warned) { tick.warned = 1; console.warn('[Mesa D&D]', error); } }
+        const lost = mine() && lostTurn() ? turns().round + ':' + turnId() : ''; if (lost && lost === lostKey && now - lostAt > 2400) { lostKey = ''; E.finishClockRound(); } else if (lost !== lostKey) { lostKey = lost; lostAt = now; if (lost && !me().possessed) say('Estás ' + lostTurn().toLowerCase() + ': pierdes el turno.', 2200); } } catch (error) { if (!tick.warned) { tick.warned = 1; console.warn('[Mesa D&D]', error); } }
       update();
     }
     // Tocar una criatura en el mapa la selecciona.

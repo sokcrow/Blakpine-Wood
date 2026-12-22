@@ -44,13 +44,15 @@
  // Lo que estaba pasando en la pelea y no vive en la ficha: furia, bendiciones, efectos, quién te sujeta y tu forma.
  function carryLive(old,next){
   const p=next.player,same=old.classId===p.classId;
-  for(const key of ['buffs','lingering','stable',...(same?['raging','reckless','smiteArmed']:[])])
+  for(const key of ['buffs','lingering','stable','ghostProof',...(same?['raging','reckless','smiteArmed']:[])])
    if(old[key]!==undefined&&p[key]===undefined)p[key]=copy(old[key]);
   const held=old.held;
   if(plain(held)){
    if(held.zone?next.walls?.some(w=>w.id===held.zone):next.actors[held.by]?.hp>0)p.held=copy(held);
    else p.conditions=p.conditions.filter(c=>!(held.conditions||[]).includes(c));
   }
+  // Un fantasma sigue dentro si él también quedó guardado ahí.
+  if(plain(old.possessed)){if(next.actors[old.possessed.by]?.held?.by==='player')p.possessed=copy(old.possessed);else if(old.possessed.put)p.conditions=p.conditions.filter(c=>c!=='incapacitated');}
   const form=old.warlockEffects?.polymorph,own=form?.original;
   if(!plain(own)||typeof form.beast!=='string')return next;
   if(Number.isSafeInteger(own.hp))p.hp=Math.min(p.maxHp,own.hp);
