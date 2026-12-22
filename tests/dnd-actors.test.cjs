@@ -45,3 +45,9 @@ test('gestos a partir de lo que pasó',()=>{
  const base={attacks:[],actors:[{id:'player',hp:10},{id:'g',hp:7}],positions:{g:{x:1,z:2}}},g=A.gestures(base,{...base,attacks:[{seq:1,actorId:'player',to:{x:1,z:2},critical:true}],actors:[{id:'player',hp:4},{id:'g',hp:0}],lastSpell:{id:3,spellId:'fire-bolt',actorId:'player',events:[{targetId:'g'}]},encounter:{id:9,actorId:'g',hit:true,to:{x:0,z:0}}});
  assert.deepEqual(g.map(e=>e.id+':'+e.act),['player:Ataque especial','g:Ataque','player:Señalar','player:dolor']);assert.deepEqual(g[2].at,{x:1,z:2});assert.deepEqual(A.gestures(null,base),[]);
 });
+
+test('una ficha pegada sin arma toma la del héroe; si trae la suya, la conserva',()=>{
+ const profile={seed:'Kael',name:'Kael',classId:'fighter',speciesId:'human',weaponId:'longsword',shield:true},look={skin:'#e8b893',body:{build:'fuerte'},hair:{fringe:'puntas'}};
+ const w=F.armed(look,profile).weapon;assert.notEqual(w.type,'ninguna');assert.equal(w.shield,true);assert.equal(look.weapon,undefined);
+ assert.equal(F.armed({...look,weapon:{type:'arco_corto'}},profile).weapon.type,'arco_corto');assert.equal(F.armed(undefined,profile),undefined);
+});

@@ -1,0 +1,33 @@
+# Personajes 3D de Lumen
+
+Los personajes salen del «Motor de personajes» de Sok. `motor/` es una copia tal cual de sus módulos: no se edita aquí. Cuando él cambie su motor, se copian otra vez los archivos y se empaqueta.
+
+## Piezas
+
+- `azar.js`: decide el aspecto. `roll(perfil)` da siempre lo mismo para el mismo nombre. Sortea cara, pelo, piel y colores dentro de lo que cabe según especie, clase u oficio; la armadura, el arma y el escudo son los que lleva de verdad. Solo usa ropa de época.
+- `taller.js`: arma malla, huesos, animaciones y retrato.
+- `entrada.js`: corre el taller en un hilo aparte, o en la página si el navegador no lo permite.
+- `fh-personajes.js`: el paquete que carga el juego. **No se edita**: se genera.
+- `../rules/dnd/fh-dnd-actors.js`: los pone en el mapa y elige qué animación toca.
+
+## Volver a empaquetar
+
+Después de tocar `azar.js`, `taller.js`, `entrada.js` o `motor/`:
+
+    ESBUILD=/ruta/a/esbuild sh juego/personajes/empaquetar.sh
+
+Luego sube la etiqueta de versión de los archivos, para que los navegadores no usen el anterior.
+
+## Quién lo usa
+
+- Héroes de las 13 clases, NPC y 91 criaturas con cuerpo de persona (`BEINGS` en `azar.js`, `BODIES` en `fh-dnd-actors.js`).
+- Bestias, dragones, cienos y demás formas siguen con su ficha: el motor solo hace humanoides.
+- A la vez, hasta 14 cuerpos en pantallas pequeñas y 26 en grandes; se visten los más cercanos y el resto sigue con su ficha.
+
+## Aspecto del héroe
+
+«Más → Aspecto» sortea otro, vuelve a las fichas o acepta la ficha que copia el Motor de personajes en Exportar. Si esa ficha no trae arma, toma la del héroe. Se guarda en ese navegador (`lumen.aspecto.<nombre>`).
+
+## Revisar los golpes
+
+`?lento=1` en la dirección hace lentos los ataques para mirarlos.

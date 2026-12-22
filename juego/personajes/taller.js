@@ -84,7 +84,7 @@ const FIRST = ['Reposo'];
 export function create({makeCanvas}) {
   const built = new Map();
   function actor(key, {spec, profile, size = 512, clips = FIRST}) {
-    const raw = spec || roll(profile), chosen = complete(raw), grow = (Number(raw.tall) || chosen.body.height) / chosen.body.height, ch = build(chosen), canvas = makeCanvas(size);
+    const raw = armed(spec, profile) || roll(profile), chosen = complete(raw), grow = (Number(raw.tall) || chosen.body.height) / chosen.body.height, ch = build(chosen), canvas = makeCanvas(size);
     paintAtlas(canvas.getContext('2d'), ch, size);
     built.set(key, ch);
     const shape = geometry(ch); let face = null; try { face = portrait(shape, ch, canvas.getContext('2d').getImageData(0, 0, size, size)); } catch {}
@@ -98,4 +98,6 @@ export function buffers(value, out = []) {
   if (ArrayBuffer.isView(value)) out.push(value.buffer); else if (value && typeof value === 'object' && !(typeof ImageBitmap !== 'undefined' && value instanceof ImageBitmap)) for (const v of Object.values(value)) buffers(v, out);
   return out;
 }
-export {roll, complete, known, beings};
+// Una ficha pegada sin arma toma la que tu héroe lleva en el juego, con su escudo.
+const armed = (spec, profile) => !spec || !profile || spec.weapon && spec.weapon.type !== 'ninguna' ? spec : {...spec, weapon: roll(profile).weapon};
+export {roll, armed, complete, known, beings};
