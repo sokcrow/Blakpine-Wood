@@ -47,3 +47,8 @@ test('el GOAP DnD no depende de la IA de Sombras y el motor lo carga',()=>{
  const engine=fs.readFileSync(path.join(__dirname,'../juego/rules/dnd/fh-dnd-engine.js'),'utf8');
  assert.match(engine,/FHDndGoap\.decide/);assert.match(engine,/function moveMapCreatureTo/);
 });
+test('con el rival encima prefiere el arma cuerpo a cuerpo aunque el arco pegue un poco más',()=>{
+ const strikes=[{id:'arco',reach:150,ranged:true,average:6},{id:'espada',reach:5,ranged:false,average:5.5}];
+ assert.equal(G.bestStrike(strikes,5).now.id,'espada');
+ assert.equal(G.bestStrike(strikes,30).now.id,'arco');
+});

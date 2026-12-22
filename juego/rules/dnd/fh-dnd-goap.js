@@ -46,7 +46,9 @@
   function bestStrike(strikes, distanceFt) {
     const usable = (strikes || []).filter(s => Number(s.reach) > 0);
     const inReach = usable.filter(s => distanceFt <= s.reach + EPS);
-    const pick = list => list.slice().sort((a, b) => (b.average || 0) - (a.average || 0) || (a.ranged ? 1 : 0) - (b.ranged ? 1 : 0))[0] || null;
+    // Disparar con el rival encima es con desventaja: cuerpo a cuerpo rinde más aunque el arco pegue un poco mejor.
+    const worth = s => (s.average || 0) * (s.ranged && distanceFt <= 5 + EPS ? .6 : 1);
+    const pick = list => list.slice().sort((a, b) => worth(b) - worth(a) || (a.ranged ? 1 : 0) - (b.ranged ? 1 : 0))[0] || null;
     return {now: pick(inReach), melee: pick(usable.filter(s => !s.ranged)), ranged: pick(usable.filter(s => s.ranged))};
   }
 

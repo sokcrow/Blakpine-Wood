@@ -2558,6 +2558,8 @@
     for(let r=0;r<=4&&!spot;r++)for(let k=0;k<Math.max(1,r*8)&&!spot;k++){const a=k/(Math.max(1,r*8))*Math.PI*2,p={floor,x:at.x+Math.cos(a)*r*.76,z:at.z+Math.sin(a)*r*.76};if(free(p))spot=p;}
     if(!spot){skipped++;return;}
     try{n=participants.place(n,{id,species:row.bestiaryId,relation:['neutral','ally','hostile'].includes(row.relation)?row.relation:'neutral',position:spot},teleportWorld);
+     // Un jefe aguanta más: casi todos los PG que permiten sus dados, no el promedio.
+     if(row.tough===true&&!n.actors[id].hitDice)n.actors[id].hp=n.actors[id].maxHp=Math.round(n.actors[id].maxHp*1.6);
      if(row.life&&typeof row.life==='object')n.actors[id].life=JSON.parse(JSON.stringify(row.life));
      const npc=globalThis.FHDndNpc?.normalize?.({...row.npc,bestiaryId:row.bestiaryId,relation:row.relation});
      if(row.npc?.name&&npc){n.actors[id].npc={version:1,name:npc.name,sourceItem:id};for(const k of ['color','greeting','dmNote'])if(npc[k])n.actors[id].npc[k]=npc[k];}

@@ -579,3 +579,9 @@ Prioridad del Director: «el motor de Mapas 3d tenga sentido y sea fácil de usa
 - **Muros y suelos**: piedra junto a suelos de piedra y tablones junto a madera. El acabado automático de una sala lleva `surfaceStyle.auto`; uno elegido a mano no se toca.
 - **Mis mapas** se guardan en el teléfono (`lumen_my_maps_v1`). Si cambia un mapa con partida empezada, «Jugar» pregunta si empezar de nuevo o seguir la anterior.
 - En una campaña del portal el modo fácil sólo se activa con reglamento D&D y el guardado sigue siendo el del cartucho.
+
+## 29. Encuentros con jefe y arma según la distancia
+
+- Los mapas listos arman el grupo con `squad()`: un jefe más fuerte que su escolta, dentro del mismo presupuesto de experiencia. Si a ese nivel no cabe un jefe, queda el encuentro simple.
+- El jefe lleva `tough: true` en `dndPopulation`: entra con 1.6 veces sus PG promedio (casi el máximo de sus dados). Es regla de la casa.
+- Con un rival a 5 pies, el GOAP valora los ataques a distancia al 60 %, porque dispararían con desventaja.

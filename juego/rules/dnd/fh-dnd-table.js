@@ -465,8 +465,8 @@
       body.append(chips(['Escena', 'Criaturas', 'Mundo', 'Reglas'].map(id => ({id, label: id})), tab, r => openDm(r.id)));
       if (tab !== 'Escena') { const holder = el('div', 'fh-dnd-status tb-adopted'); if (tab === 'Criaturas') holder.append(spawner()); for (const n of drawer[tab] || []) holder.append(n); body.append(holder); return; }
       const auto = el('label', 'tb-switch'), check = el('input'); check.type = 'checkbox'; check.checked = autoOn(); check.addEventListener('change', () => { try { win.localStorage.setItem(AUTO_KEY, check.checked ? '1' : '0'); } catch {} });
-      auto.append(check, el('span', '', 'Empezar el combate solo cuando un enemigo vea al personaje'));
-      const ai = el('label', 'tb-switch'), aiCheck = el('input'); aiCheck.type = 'checkbox'; aiCheck.checked = E.aiEnabled(); aiCheck.addEventListener('change', () => E.setAiEnabled(aiCheck.checked)); ai.append(aiCheck, el('span', '', 'Las criaturas juegan su turno solas'));
+      auto.append(check, el('span', '', 'Combate automático: empieza cuando un enemigo te ve'));
+      const ai = el('label', 'tb-switch'), aiCheck = el('input'); aiCheck.type = 'checkbox'; aiCheck.checked = E.aiEnabled(); aiCheck.addEventListener('change', () => E.setAiEnabled(aiCheck.checked)); ai.append(aiCheck, el('span', '', 'Turnos automáticos: las criaturas juegan por su cuenta'));
       body.append(auto, ai);
       const rows = E.mapIds().map(id => ({id, a: E.mapActor(id)})).sort((x, y) => (y.a.hp > 0) - (x.a.hp > 0) || distance(x.id) - distance(y.id));
       body.append(el('h3', '', 'En el mapa (' + rows.length + ')')); if (!rows.length) body.append(el('p', 'tb-note', 'No hay criaturas. Añádelas en «Criaturas».'));
