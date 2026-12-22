@@ -8,7 +8,7 @@
   'use strict';
   // Una sola versión para todos los scripts del motor D&D. Cambiarla en cada entrega
   // que toque alguno: así el teléfono nunca mezcla módulos viejos con nuevos.
-  const BUILD = '20261222-lumen11';
+  const BUILD = '20261222-lumen12';
   function patch(documentHtml, baseURL) {
     if (typeof documentHtml !== 'string') throw Error('SAVE_ENGINE_DOCUMENT_MISSING');
     let doc = documentHtml;
@@ -263,6 +263,8 @@ return restored;
       // Caminar hasta un punto tocado o hasta el enemigo: la ruta manda solo si el control está libre.
       once(' const input=Math.hypot(ax,az),rx=Math.cos(yaw)',' const fhManual=Math.hypot(ax,az)>.08,fhGo=window.FHDndCombatSession?.steer?.(user,fhManual)||null;const input=fhGo?1:Math.hypot(ax,az),rx=Math.cos(yaw)');
       once(' const easing=1-Math.exp(-dt*(input>.08?10:16));',' if(fhGo){tx=fhGo.x*speed;tz=fhGo.z*speed;}const easing=1-Math.exp(-dt*(fhGo?22:input>.08?10:16));');
+      // Empujar contra el marco de una puerta abierta acomoda a la heroína hacia el centro del paso.
+      once('m=walk(user.vx*dt,user.vz*dt);',"m=(()=>{const a=walk(user.vx*dt,user.vz*dt);if(input<=.3||a>Math.hypot(user.vx,user.vz)*dt*.4)return a;const near=d=>Math.hypot(d.cx-user.x,d.cz-user.z),d=(doorList[currentFloor]||[]).filter(d=>d.passable&&d.block&&near(d)<1.8).sort((p,q)=>near(p)-near(q))[0];if(!d||(d.cx-user.x)*user.vx+(d.cz-user.z)*user.vz<0)return a;const bx=d.block.x2-d.block.x1,bz=d.block.z2-d.block.z1,len=Math.hypot(bx,bz)||1,side=((d.cx-user.x)*bx+(d.cz-user.z)*bz)/len;if(Math.abs(side)<.02)return a;const s=Math.sign(side)*Math.min(Math.abs(side),speed*dt*.7);return a+walk(bx/len*s,bz/len*s);})();");
       once('function canWalk(x,z){','function canWalk(x,z){if(window.FHDndCombatSession?.occupied?.(currentFloor,x,z))return false;');
       once('function walk(dx,dz,fhDrainCurrent=false){if(window.FHLiveText?.isDialogOpen()||window.FHPlayerMenu?.isOpen())return 0;',
        "function walk(dx,dz,fhDrainCurrent=false,fhDirected=false){if(window.FHLiveText?.isDialogOpen()||!fhDirected&&window.FHPlayerMenu?.isOpen())return 0;const fhWalkStart={floor:currentFloor,x:user.x,z:user.z};if(!fhDrainCurrent&&window.FHDndCombatSession?.canMove?.()===false)return 0;");

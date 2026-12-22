@@ -75,7 +75,7 @@
       units: {gridPx: 70, columns: size.w, rows: size.h, fitGridToImage: false, feetPerCell: 5, metersPerCell: 1.524, snapCell: 1, originPx: {x: 0, y: 0}},
       itemDefs: [], mainFloorId: floorId, ...(environment ? {environment} : {}),
       floors: [{id: floorId, name: floorName, elevationFt: 0, ceilingHeightFt: 10, reference: null, roof: roof || {enabled: false}, items: b.items}],
-      initialGameState: {flags: {}, inventory: [], clock: {year: 2026, month: 6, day: 1, minutes}, player: {floorId, x: (spawn.x + 0.5) * 1.524, z: (spawn.y + 0.5) * 1.524}},
+      initialGameState: {flags: {}, inventory: [], clock: {year: 2026, month: 6, day: 1, minutes}, player: {floorId, x: spawn.x * 1.524, z: spawn.y * 1.524}},
       dndPopulation: b.population, notes
     };
   }

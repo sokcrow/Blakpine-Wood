@@ -214,7 +214,7 @@
       itemDefs: [], mainFloorId: floorId,
       environment: {enabled: true, version: 1, terrain: {seed: seed + '-relieve', amplitudeM: 1.2, wavelengthM: 65, transitionM: 8, meshStepM: 1.5}, forest: {seed: seed + '-bosque', density: 0.65, spacingM: 5, sectorM: 24}},
       floors: [{id: floorId, name, elevationFt: 0, ceilingHeightFt: 10, reference: null, roof: {enabled: true, shape: 'gable', ridgeAxis: 'auto', riseFt: 6, coverColor: '#7A5A34', chimneyFt: 3}, items}],
-      initialGameState: {flags: {}, inventory: [], clock: {year: 2026, month: 6, day: 1, minutes: 7 * 60}, player: {floorId, x: (spawn.x + 0.5) * 1.524, z: (spawn.y + 0.5) * 1.524}},
+      initialGameState: {flags: {}, inventory: [], clock: {year: 2026, month: 6, day: 1, minutes: 7 * 60}, player: {floorId, x: spawn.x * 1.524, z: spawn.y * 1.524}},
       dndPopulation: population,
       notes: 'Aldea generada · semilla «' + seed + '» · ' + buildings.length + ' edificios, ' + fields.length + ' campos, ' + population.length + ' pobladores.' + (waters.length ? ' Agua: ' + waters.map(w => w.label).join(', ') + '.' : '')
     };
