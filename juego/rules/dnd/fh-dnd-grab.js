@@ -39,7 +39,7 @@
 
   /* ---------- en la partida ---------- */
   function create({read, commit, combat, bestiary, player, who, label, sizeOf, random, now, notice, free, move, texts, choices = {}, distance, canReach}) {
-    const get = (s, id) => id === 'player' ? s.player : s.actors[id], at = id => id === 'player' ? player() : who(id)?.mapParticipant?.position, me = id => id === 'player', rule = id => rules(who(id)?.bestiaryId, texts()), belly = new Map();
+    const get = (s, id) => id === 'player' ? s.player : s.actors[id], at = id => id === 'player' ? player() : who(id)?.mapParticipant?.position, me = id => id === 'player', form = () => read().player.warlockEffects?.polymorph?.beast, rule = id => rules(me(id) ? form() : who(id)?.bestiaryId, texts()), belly = new Map();
     const roll = dice => { const m = /^(\d+)d(\d+)(?:\+(\d+))?$/.exec(dice); return combat.rollDamage(+m[1], +m[2], +(m[3] || 0), {random}); }, change = f => { const n = copy(read()), r = f(n); n.revision++; commit(n); return r; };
     const gapTo = (a, b) => { const p = at(a), q = at(b); return p && q ? Math.hypot(p.x - q.x, p.z - q.z) : 0; };
     const name = id => me(id) ? 'tú' : label(id), says = (id, you, other) => me(id) ? you : label(id) + ' ' + other;
@@ -47,8 +47,9 @@
     const luck = id => me(id) && choices.chooseLuck ? {chooseLuck: choices.chooseLuck} : {};
     /* Tras un golpe: agarra, o se la traga si ya la tenía. Devuelve el texto. */
     function onHit(id, targetId, act) {
-      const a = who(id), r = a ? rule(id) : null, t = get(read(), targetId); if (!r || !(t?.hp > 0) || t.held?.inside) return ''; const landed = (act?.attacks || (act?.hit ? [act] : [])).filter(x => x.hit); if (!landed.length) return ''; const size = sizeOf(targetId);
-      const sw = r.swallow; if (sw?.rider && landed.some(x => (x.actionId || act.actionId) === sw.action) && fits(size, sw.max) && room(id)) { let save; try { save = combat.savingThrow(t, 'dex', sw.rider, {random, ...luck(targetId)}); } catch {} if (save && !save.success) return swallow(id, targetId); }
+      const a = me(id) ? form() : who(id), r = a ? rule(id) : null, t = get(read(), targetId); if (!r || !(t?.hp > 0) || t.held?.inside) return ''; const landed = (act?.attacks || (act?.hit ? [act] : [])).filter(x => x.hit); if (!landed.length) return ''; const size = sizeOf(targetId);
+      const sw = me(id) ? null : r.swallow; // Tu forma agarra; tragar lo decide el DM.
+      if (sw?.rider && landed.some(x => (x.actionId || act.actionId) === sw.action) && fits(size, sw.max) && room(id)) { let save; try { save = combat.savingThrow(t, 'dex', sw.rider, {random, ...luck(targetId)}); } catch {} if (save && !save.success) return swallow(id, targetId); }
       // El kraken se traga con el mordisco a quien ya tiene agarrado.
       if (sw && !sw.bite && !sw.rider && !sw.dodge && t.held?.by === id && landed.some(x => (x.actionId || act.actionId) === sw.action) && fits(size, sw.max) && room(id)) return swallow(id, targetId);
       for (const x of landed) {
@@ -86,7 +87,7 @@
     // Suelta a quien ya nadie sujeta: su captor murió, no puede actuar o quedó lejos.
     function sweep() {
       const s = read(), out = []; for (const [id, a] of [['player', s.player], ...Object.entries(s.actors)]) {
-        if (!a?.held) continue; const by = s.actors[a.held.by]; if (id !== 'player' && !(a.hp > 0) || !by) { change(n => release(get(n, id))); continue; } const p = by && at(a.held.by), q = at(id), dead = !(by?.hp > 0), limp = !dead && !a.held.inside && !bestiary.canAct(by), gone = !a.held.inside && p && q && (p.floor !== q.floor || Math.hypot(p.x - q.x, p.z - q.z) > Math.max(1.35, a.held.gap || 0) + 3), loose = a.held.conditions?.includes('grappled') && !a.conditions?.includes('grappled'); if (!dead && !limp && !gone && !loose && s.creatureTurns) continue;
+        if (!a?.held) continue; const by = get(s, a.held.by); if (id !== 'player' && !(a.hp > 0) || !by) { change(n => release(get(n, id))); continue; } const p = by && at(a.held.by), q = at(id), dead = !(by?.hp > 0) || me(a.held.by) && !form(), limp = !dead && !a.held.inside && !bestiary.canAct(by), gone = !a.held.inside && p && q && (p.floor !== q.floor || Math.hypot(p.x - q.x, p.z - q.z) > Math.max(1.35, a.held.gap || 0) + 3), loose = a.held.conditions?.includes('grappled') && !a.conditions?.includes('grappled'); if (!dead && !limp && !gone && !loose && s.creatureTurns) continue;
         const inside = a.held.inside, holder = a.held.by; if (inside && by) spill(holder, id); else change(n => release(get(n, id))); out.push(id); if (s.creatureTurns) notice(inside ? says(id, 'Sales del cuerpo de ', 'sale del cuerpo de ') + (by ? label(holder) : 'la criatura') + '.' : says(id, 'Te sueltas.', 'queda libre.'), 2400);
       } return out;
     }

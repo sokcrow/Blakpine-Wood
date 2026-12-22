@@ -496,8 +496,9 @@
     if(!Number.isFinite(x.attack_bonus)||!x.damage?.length)return [];
     const r=x.damage[0],m=r.dice?.match(/^(\d+)d(\d+)([+-]\d+)?$/);
     if(!m)return [];
+    const reach=globalThis.FHDndCreatureTactics?.reachOf(said?.[x.id]?.[1]||'',x.originalName)||{melee:5};
     return [{id:'beast-form-'+i,name:said?.[x.id]?.[0]?.replace(/\s*\([^)]*\)/g,'')||(names?.[id]||id)+' · Ataque salvaje',ability:'str',natural:true,
-     rangeFt:5,proficient:true,damageCount:+m[1],damageDie:+m[2],damageType:r.type,formAttack:x.attack_bonus,formDamage:+(m[3]||0)}];
+     ...(reach.melee?{rangeFt:reach.melee}:{rangeFt:reach.range,ranged:true,longRangeFt:reach.long}),proficient:true,damageCount:+m[1],damageDie:+m[2],damageType:r.type,formAttack:x.attack_bonus,formDamage:+(m[3]||0)}];
    });
    if(!attacks.length)fail('DND_INVOCATION_FORM');
    a.attacks=attacks;a.activeAttackId=attacks[0].id;a.saveProficiencies=[];a.skillProficiencies=[];a.expertise=[];

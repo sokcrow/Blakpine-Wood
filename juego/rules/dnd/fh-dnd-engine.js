@@ -728,6 +728,7 @@
    const after=smite?{...result,damage:result.damage+smite.damage,defeated:state.actors[id]?.hp===0}:result;
    show(after);
    if(classBonus.length)notice(classBonus.map(e=>e.label+': +'+e.damage+' PG').join(' · '),2300);
+   if(result.hit&&String(usedWeapon?.id).startsWith('beast-form-')&&state.actors[id]?.hp>0)try{formBite(id,usedWeapon,result);}catch(e){console.warn('[DnD forma]',e);}
    if(smite)notice('Castigo sobrenatural: +'+smite.damage+' PG de fuerza'+(smite.prone?' y criatura derribada.':'.'),2300);
    return null;
   }
@@ -2367,12 +2368,12 @@
    return rows;
   }
   // Efecto añadido del golpe (veneno, derribo, parálisis…): salvación y consecuencia, una vez por acción.
-  function applyRider(id,targetId,actionId){
-   const K=globalThis.FHDndCreatureTactics,actor=mapActor(id);if(!K||!actor)return '';
-   const act=state.lastEncounterAction,hits=(act?.attacks||[]).filter(a=>a.hit);if(!hits.length)return '';
+  function applyRider(id,targetId,actionId,act=state.lastEncounterAction){
+   const K=globalThis.FHDndCreatureTactics,actor=id==='player'?{...state.player,bestiaryId:state.player.warlockEffects?.polymorph?.beast}:mapActor(id);if(!K||!actor?.bestiaryId)return '';
+   const hits=(act?.attacks||[]).filter(a=>a.hit);if(!hits.length)return '';
    const done=new Set(),out=[];
    for(const h of hits){
-    const key=h.actionId||actionId;if(done.has(key)||grab?.rule(id)?.swallow?.action===key)continue;done.add(key);
+    const key=h.actionId||actionId;if(done.has(key)||id!=='player'&&grab?.rule(id)?.swallow?.action===key)continue;done.add(key);
     const r=K.rider(actor,key,globalThis.FH_DND_BESTIARY_ACTION_TEXT);if(!r)continue;
     const n=JSON.parse(JSON.stringify(state)),target=targetId==='player'?n.player:n.actors[targetId];if(!target?.hp)break;
     if(r.except?.some(x=>target.creatureType===x||String(target.speciesId||'').includes(x)))continue;
@@ -2393,6 +2394,13 @@
    }
    const caught=grab?.onHit(id,targetId,{...act,actionId:act?.actionId||actionId});if(caught)out.push(caught+(/[!)]$/.test(caught)&&/^[¡]/.test(caught)?'':'.'));
    return out.join(' ');
+  }
+  // Lo que añade el golpe de tu forma: el segundo daño, el derribo o el veneno, y el agarre.
+  function formBite(id,weapon,result){
+   const a=state.player.actions?.[+weapon.id.slice(11)];if(!a)return;const out=[],more=a.damage?.[1],m=/^(\d+)(?:d(\d+)([+-]\d+)?)?$/.exec(more?.dice||'');
+   if(m){const n=JSON.parse(JSON.stringify(state)),t=n.actors[id],amount=m[2]?combat.rollDamage((result.critical?2:1)*+m[1],+m[2],+(m[3]||0),{random}):+m[1],d=combat.resolveDamage(t,[{type:more.type,amount}],{sourceActor:n.player,random});combat.copyDamageResult(t,d);n.revision++;commitCreature(n);if(d.damage)out.push('+'+d.damage+' PG de '+(globalThis.FH_DND_TARGET_TEXT?.types?.[more.type]||more.type).toLowerCase()+'.');}
+   if(state.actors[id]?.hp>0){const extra=applyRider('player',id,a.id,{actionId:a.id,attacks:[{hit:true,actionId:a.id}]});if(extra)out.push(extra);}
+   if(out.length)notice(out.join(' '),3000);
   }
   // Al final de su turno, quien sufre un estado con salvación repetida lo intenta otra vez.
   function lingeringSaves(id){
@@ -2420,6 +2428,8 @@
    let moved=false,route=null;if(!away)stopAtFt=Math.max(2.5,stopAtFt-.75);
    const around=(from,point)=>{const W=globalThis.FHDndLifeWorld,L=globalThis.FHDndLife,who=mapActor(id);if(!L?.path)return null;const open=(x,z)=>(W?.walkable?W.walkable(from.floor,x,z):teleportWorld.canOccupy({floor:from.floor,x,z}))&&!mapPositionOccupied(id,{floor:from.floor,x,z},from),near=wary(who)?1:0;
     return (near&&walls?.any()?L.path(from,point,(x,z)=>open(x,z)&&!walls.near(from.floor,x,z,true),{cell:.762,maxNodes:4000}):null)?.slice(1)||L.path(from,point,(x,z)=>open(x,z)&&!walls?.near(from.floor,x,z),{cell:.762,maxNodes:4000})?.slice(1)||null;};
+   // Con un muro sólido en medio, da el rodeo desde el principio.
+   if(!away&&walls?.any()){const from=mapActor(id)?.mapParticipant.position,point=aiPoint(targetId);if(from&&point&&!walls.open(from,point,'move'))route=around(from,point);}
    for(let i=0;i<60;i++){
     const t=state.creatureTurns,actor=mapActor(id),point=aiPoint(targetId);
     if(!actor||actor.hp<=0||t?.order[t.at]!==id||!point)break;

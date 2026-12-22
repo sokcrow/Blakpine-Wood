@@ -49,6 +49,14 @@ test('Polimorfar cambia a la criatura entera y se deshace sin dejar rastro; el l
   const t = table(['wizard', 13], [['f0', 'ogre', 5, 0], ['f1', 'werewolf-human', 5, 9]]), was = t.state.actors.f0.hp; const n = F.take(t.state, 'f0', {form: 'frog', actionId: 'x'}); assert.equal(n.actors.f0.bestiaryId, 'frog'); assert.equal(n.actors.f0.hp, 1); const b = F.drop(n, 'f0'); assert.equal(b.actors.f0.bestiaryId, 'ogre'); assert.equal(b.actors.f0.hp, was); assert.equal(b.actors.f0.sizeNow, undefined);
   assert.equal(F.hybrid('werewolf-human'), 'werewolf-hybrid'); assert.equal(F.hybrid('ogre'), null); t.state.actors.f1.hp = 20; const m = F.morph(t.state, 'f1', 'werewolf-hybrid'); assert.equal(m.actors.f1.hp, 20); assert.equal(m.actors.f1.bestiaryId, 'werewolf-hybrid'); assert.equal(F.immune(m.actors.f1), true);
 });
+test('la bestia del jugador agarra con su golpe, con su alcance, y suelta al volver a su forma', () => {
+  globalThis.FHDndCreatureTactics = require(D + 'fh-dnd-creature-tactics.js'); globalThis.FH_DND_BESTIARY_ACTION_TEXT = texts;
+  try {
+    const t = table(['wizard', 15], [['f0', 'orc', 5, 0]]); Object.assign(t.state, F.take(t.state, 'player', {form: 'tyrannosaurus-rex', actionId: 'x'})); assert.deepEqual(t.state.player.attacks.map(a => a.rangeFt), [10, 10]);
+    const hit = {actionId: 'action-1', attacks: [{actionId: 'action-1', hit: true}]}; assert.match(t.grab.onHit('player', 'f0', hit), /queda sujeto y sin poder moverse/); assert.ok(t.state.actors.f0.conditions.includes('restrained')); assert.deepEqual(t.grab.sweep(), []);
+    const back = F.drop(t.state, 'player'); for (const k of Object.keys(back)) t.state[k] = back[k]; assert.deepEqual(t.grab.sweep(), ['f0']); assert.ok(!t.state.actors.f0.conditions.includes('restrained'));
+  } finally { delete globalThis.FHDndCreatureTactics; delete globalThis.FH_DND_BESTIARY_ACTION_TEXT; }
+});
 test('los módulos se cargan antes que el motor y la mesa', () => {
   const hook = fs.readFileSync(require.resolve('../juego/core/fh-multimode-save-hook.js'), 'utf8'); for (const f of ['walls', 'grab', 'scenery', 'forms']) assert.ok(hook.indexOf('fh-dnd-' + f + '.js') > 0 && hook.indexOf('fh-dnd-' + f + '.js') < hook.indexOf('fh-dnd-engine.js'), f);
 });

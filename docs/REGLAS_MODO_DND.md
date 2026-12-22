@@ -689,7 +689,7 @@ Prioridad del Director: varios NPC que piensen por su cuenta, con rumores, testi
 - Cada golpe de un ataque múltiple guarda ahora su `actionId`; antes los efectos añadidos (veneno, derribo, agarre) se perdían en los ataques múltiples.
 
 **Transformaciones** (`fh-dnd-forms.js`, sobre `warlockEffects.polymorph`)
-- Forma salvaje (acción de clase, límites por nivel), Polimorfar, Polimorfar verdadero y Cambiar de forma. A 0 PG o al perder la concentración vuelve la forma original con el daño que sobró. Transformado no se lanzan conjuros ni Escudo.
+- Forma salvaje (acción de clase, límites por nivel), Polimorfar, Polimorfar verdadero y Cambiar de forma. A 0 PG o al perder la concentración vuelve la forma original con el daño que sobró. Transformado no se lanzan conjuros ni Escudo. Los golpes de la bestia llevan su alcance, su segundo daño, su derribo o veneno y su agarre; tragarse a alguien con tu forma lo decide el DM.
 - Los licántropos en forma humana pasan a híbrido en su primer turno. En «Escena», el DM transforma a cualquiera con 🐾 y lo devuelve con ↩.
 
 **Dibujo** (`fh-dnd-scenery.js`): muros, vista previa y ficha del personaje transformado. `scene()` del motor dice qué hay que dibujar.
