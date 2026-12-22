@@ -87,7 +87,10 @@
       camera.getWorldDirection(focus); focus.multiplyScalar(9).add(cameraAt);
       const fog = readMask(), faces = [], W = canvas.width, H = canvas.height, e = viewProjection.elements;
       let ambient = .34;
-      scene.traverseVisible(o => { if (o.isAmbientLight || o.isHemisphereLight) ambient = Math.max(ambient, Math.min(.8, o.intensity)); });
+      // Lo que pisa la heroína es la base: los suelos se pintan primero y de abajo arriba, sin pelear por el orden.
+      let base = Infinity;
+      scene.traverseVisible(o => { if (o.isAmbientLight || o.isHemisphereLight) ambient = Math.max(ambient, Math.min(.8, o.intensity)); if (o.userData.fhPlayerVisual) base = Math.min(base, o.matrixWorld.elements[13]); });
+      if (base === Infinity) base = 0; base += .16;
 
       const project = p => {
         const w = e[3] * p[0] + e[7] * p[1] + e[11] * p[2] + e[15];
@@ -116,13 +119,14 @@
           Math.max(A[1], B[1], C[1]) < 0 || Math.min(A[1], B[1], C[1]) > H) return;
         const turn = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
         if (!turn || look.side === 0 && turn > 0 || look.side === 1 && turn < 0) return;
-        let shade = 1;
+        let shade = 1, ground = null;
+        if (cy < base && cameraAt.y > base && Math.max(a[1], b[1], c[1]) - Math.min(a[1], b[1], c[1]) < .02 && look.lift < 1) ground = Math.round((cy + look.lift * .1) * 500);
         if (!look.flat) {
           const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
           const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, n = Math.hypot(nx, ny, nz) || 1;
           shade = Math.min(1.1, ambient + .28 + .3 * Math.abs(ny / n) + .14 * Math.abs(nx / n));
         }
-        faces.push({ d: (A[2] + B[2] + C[2]) / 3 - look.lift, A, B, C, look, shade, ka: a[3], kb: b[3], kc: c[3] });
+        faces.push({ ground, d: (A[2] + B[2] + C[2]) / 3 - look.lift, A, B, C, look, shade, ka: a[3], kb: b[3], kc: c[3] });
       }
 
       function mesh(o, matrix) {
@@ -194,7 +198,7 @@
         else if (o.isSprite) sprite(o);
         else if (o.isLineSegments) lines(o);
       });
-      faces.sort((a, b) => b.d - a.d);
+      faces.sort((a, b) => a.ground != null && b.ground != null ? a.ground - b.ground || b.d - a.d : a.ground != null ? -1 : b.ground != null ? 1 : b.d - a.d);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = clear; ctx.fillRect(0, 0, W, H);
       ctx.lineWidth = 1; ctx.lineJoin = 'round';
       const byte = v => Math.max(0, Math.min(255, Math.round(v * 255)));

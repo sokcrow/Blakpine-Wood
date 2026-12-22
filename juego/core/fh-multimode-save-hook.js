@@ -8,7 +8,7 @@
   'use strict';
   // Una sola versión para todos los scripts del motor D&D. Cambiarla en cada entrega
   // que toque alguno: así el teléfono nunca mezcla módulos viejos con nuevos.
-  const BUILD = '20261222-lumen6';
+  const BUILD = '20261222-lumen7';
   function patch(documentHtml, baseURL) {
     if (typeof documentHtml !== 'string') throw Error('SAVE_ENGINE_DOCUMENT_MISSING');
     let doc = documentHtml;
@@ -253,6 +253,9 @@ return restored;
       once('const speed=2.45;','const speed=2.45*Math.max(0,window.FHDndCombatSession?.explorationScale?.({floor:currentFloor,x:user.x,z:user.z})??1);');
       // Una pared que tapa al personaje se aparta aunque no esté pegada a él.
       once('<Math.max(2.45,CELL*1.75);const isSlab','<Math.max(9,CELL*6);const isSlab');
+      // Al apartar un muro se va también su remate; el zócalo queda para saber que ahí hay pared.
+      once('trackSegmentSight(f,top,a,b);registerCutaway(f,top);','trackSegmentSight(f,top,a,b);registerCutaway(f,top);mesh.userData.fhCutWith=[top];');
+      once('if(nearHero||isSlab)nextCut.add(obj)','if(nearHero||isSlab){nextCut.add(obj);for(const c of obj.userData.fhCutWith||[])nextCut.add(c)}');
       // Caminar hasta un punto tocado o hasta el enemigo: la ruta manda solo si el control está libre.
       once(' const input=Math.hypot(ax,az),rx=Math.cos(yaw)',' const fhManual=Math.hypot(ax,az)>.08,fhGo=window.FHDndCombatSession?.steer?.(user,fhManual)||null;const input=fhGo?1:Math.hypot(ax,az),rx=Math.cos(yaw)');
       once(' const easing=1-Math.exp(-dt*(input>.08?10:16));',' if(fhGo){tx=fhGo.x*speed;tz=fhGo.z*speed;}const easing=1-Math.exp(-dt*(fhGo?22:input>.08?10:16));');

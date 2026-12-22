@@ -64,7 +64,10 @@
     }
     return out;
   }
-  const wallItem = newId => (a, b) => ({id: newId(), type: 'wall', a, b, heightFt: 10, widthFt: 0});
+  // Sillares grises junto a suelos de piedra; tablones (el muro normal del motor) junto a madera y alfombra.
+  const STONE = {A: {preset: 'ladrillo', color: '#7D776C'}, B: {preset: 'ladrillo', color: '#7D776C'}};
+  const wallItem = (newId, wood) => (a, b) => ({id: newId(), type: 'wall', a, b, heightFt: 10, widthFt: 0, ...(wood ? {} : {finish: clone(STONE)})});
+  const isWood = type => type === 'wood_floor' || type === 'carpet';
 
   /* Dibujar una sala: suelo y muros alrededor. Si pisa otra sala se unen; si sólo la toca, comparten muro. */
   function addRoom(items, rect, {floor = 'cobblestone', newId, columns = Infinity, rows = Infinity} = {}) {
@@ -79,7 +82,7 @@
     const border = (e, out) => { const k = edgeKey(e); if (!walls.has(k) && !doors.has(k) && !roomed(items, ...sides(e)[out])) need.push(e); };
     for (let y = y0; y < y1; y++) { border({dir: 'v', x: x0, y}, 0); border({dir: 'v', x: x1, y}, 1); }
     for (let x = x0; x < x1; x++) { border({dir: 'h', x, y: y0}, 0); border({dir: 'h', x, y: y1}, 1); }
-    next.push({id: newId(), type: floor, x: x0, y: y0, w: x1 - x0, h: y1 - y0, label: ''}, ...wallsFrom(need, wallItem(newId)));
+    next.push({id: newId(), type: floor, x: x0, y: y0, w: x1 - x0, h: y1 - y0, label: ''}, ...wallsFrom(need, wallItem(newId, isWood(floor))));
     return next;
   }
   function addGround(items, rect, {type = 'grass', newId, columns = Infinity, rows = Infinity, extra = {}} = {}) {
@@ -90,7 +93,9 @@
   function addWall(items, a, b, {newId}) {
     if (!near(a.x, b.x) && !near(a.y, b.y)) return items;
     const walls = edgeMap(items, WALLS), doors = edgeMap(items, DOORS), need = edgesOf({a, b}).filter(e => !walls.has(edgeKey(e)) && !doors.has(edgeKey(e)));
-    return need.length ? [...items, ...wallsFrom(need, wallItem(newId))] : items;
+    if (!need.length) return items;
+    const beside = need.flatMap(sides).map(q => floorAt(items, ...q)).filter(Boolean);
+    return [...items, ...wallsFrom(need, wallItem(newId, beside.length > 0 && beside.every(it => isWood(it.type))))];
   }
   /* Borde más cercano al dedo, en casillas. */
   function nearestEdge(p) {
@@ -115,7 +120,9 @@
   /* Quitar una puerta deja el muro entero otra vez. */
   function closeDoor(items, door, {newId}) {
     const edges = edgesOf(door), rest = items.filter(it => it !== door && it.id !== door.id);
-    return edges.length ? [...rest, ...wallsFrom(edges, wallItem(newId))] : rest;
+    if (!edges.length) return rest;
+    const next = items.find(it => WALLS.has(it.type) && it.a && edges.some(e => edgesOf(it).some(o => o.dir === e.dir && (o.dir === 'v' ? o.x === e.x && Math.abs(o.y - e.y) === 1 : o.y === e.y && Math.abs(o.x - e.x) === 1))));
+    return [...rest, ...wallsFrom(edges, (a, b) => next ? {...clone(next), id: newId(), a, b} : wallItem(newId)(a, b))];
   }
   /* Borrar un suelo se lleva sus muros, puertas y muebles que ya no pertenecen a ninguna sala. */
   function removeFloor(items, area) {

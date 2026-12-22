@@ -21,9 +21,9 @@ body.lumen-easy #workspace-error{z-index:20}
 .le-snack{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:14px;background:#f3ead7;color:#1c140a;font-weight:600;box-shadow:0 6px 24px #000a}
 #lumenEasy .le-snack button{min-height:36px;background:#3a2a12;color:#ffe2a0;border-color:#3a2a12}
 .le-foot{background:#17110a;border-top:1px solid #3b2f1c;padding:0 max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
-.le-strip{display:flex;flex-direction:column;gap:6px;padding:8px 0 6px;max-height:42dvh;overflow:auto}
+.le-strip{display:flex;flex-direction:column;gap:6px;padding:8px 0 6px;max-height:42dvh;overflow:hidden auto}
 .le-hint{margin:0;font-size:14px;color:#cdbd9c}
-.le-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -8px;padding:0 8px}
+.le-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 1px}
 .le-chips::-webkit-scrollbar{display:none}
 #lumenEasy .le-chip{flex:none;min-height:40px;display:inline-flex;align-items:center;gap:7px;font-size:15px;padding:0 12px;white-space:nowrap}
 .le-chip i{width:16px;height:16px;border-radius:5px;border:1px solid #fff5}

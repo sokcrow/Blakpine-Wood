@@ -125,7 +125,8 @@
     const names = ['Entrada', 'Guardia', 'Almacén', 'Dormitorio', 'Pozo', 'Cocina', 'Celda', 'Altar', 'Archivo'];
     for (const r of rooms) { r.label = r === boss ? 'Sala del ' + theme.boss.toLowerCase() : r.i === 0 ? 'Entrada' : names[1 + (r.i - 1) % (names.length - 1)]; items.push({id: 'sala_' + (r.i + 1), type: 'room', x: r.x, y: r.y, w: r.w, h: r.h, label: r.label, roomId: 'sala_' + (r.i + 1), zoneId: '', blocksViewOutside: true}); }
     // Muros en cada frontera; puerta en mitad de cada frontera sala–pasillo.
-    const wall = (ax, ay, bx, by) => items.push({id: b.id('muro'), type: 'wall', a: {x: ax, y: ay}, b: {x: bx, y: by}, heightFt: 10, widthFt: 0});
+    const stone = {preset: 'ladrillo', color: {goblins: '#75695A', undead: '#6E7078', cult: '#6A5F6E', beasts: '#736B58', bandits: '#7D776C'}[themeId]};
+    const wall = (ax, ay, bx, by) => items.push({id: b.id('muro'), type: 'wall', a: {x: ax, y: ay}, b: {x: bx, y: by}, heightFt: 10, widthFt: 0, finish: {A: {...stone}, B: {...stone}}});
     let doors = 0;
     function edges(vertical) {
       for (let line = 0; line <= W; line++) for (let k = 0; k < H;) {

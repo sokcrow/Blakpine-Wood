@@ -33,7 +33,8 @@
   const RELATIONS = [['hostile', 'Enemigo', '#c4473f'], ['neutral', 'Neutral', '#c9a24a'], ['ally', 'Aliado', '#3f9c8c']];
   const PEOPLE = ['commoner', 'guard', 'noble', 'priest', 'acolyte', 'mage', 'knight', 'veteran', 'scout', 'spy', 'druid', 'bandit', 'bandit-captain', 'thug', 'cultist', 'cult-fanatic', 'berserker', 'gladiator', 'assassin', 'archmage'];
   const PEACEFUL = new Set(PEOPLE.slice(0, 11));
-  const TYPES = [['', 'Todos'], ['people', 'Gente'], ['beast', 'Animales'], ['undead', 'No muertos'], ['monstrosity', 'Monstruos'], ['giant', 'Gigantes'], ['fiend', 'Demonios'], ['dragon', 'Dragones'], ['elemental', 'Elementales'], ['other', 'Otros']];
+  const COMMON = ['goblin', 'wolf', 'skeleton', 'zombie', 'orc', 'bandit', 'giant-rat', 'kobold', 'giant-spider', 'hobgoblin', 'bugbear', 'ghoul', 'ogre', 'brown-bear', 'cultist', 'mimic', 'troll', 'minotaur', 'young-red-dragon', 'commoner', 'guard', 'noble', 'priest', 'mage'];
+  const TYPES = [['', 'Comunes'], ['all', 'Todas'], ['people', 'Gente'], ['beast', 'Animales'], ['undead', 'No muertos'], ['monstrosity', 'Monstruos'], ['giant', 'Gigantes'], ['fiend', 'Demonios'], ['dragon', 'Dragones'], ['elemental', 'Elementales'], ['other', 'Otros']];
 
   const store = (() => { try { return root.localStorage; } catch { return null; } })();
   const read = (k, d = null) => { try { return JSON.parse(store.getItem(k) || 'null') ?? d; } catch { return d; } };
@@ -92,7 +93,8 @@
     if (ghost) drawGhost(s);
   }
   // El editor ya detecta los recintos cerrados sin salida.
-  function closed() { try { return (spaceCache[floorIndex]?.pending || []).map(p => p.center).filter(Boolean); } catch { return []; } }
+  // Si todo el mapa es un solo recinto no hay a dónde salir: no es un error.
+  function closed() { try { const space = spaceCache[floorIndex] || {}, list = (space.pending || []).map(p => p.center).filter(Boolean); return list.length === 1 && !items().some(i => i.type === 'room') ? [] : list; } catch { return []; } }
   function prop(it, s) {
     const x = sx(it.x), y = sy(it.y), w = Math.max(8, (it.w || 1) * s), h = Math.max(8, (it.h || 1) * s), on = picked?.item === it, im = it.modelId ? picture(it.modelId) : null;
     g.save(); g.translate(x, y); g.rotate((it.rotation || 0) * Math.PI / 180); g.fillStyle = on ? '#ffd98a66' : im ? '#00000038' : '#a88b5c'; g.strokeStyle = on ? '#ffd98a' : '#00000088'; g.lineWidth = on ? 3 : 1; g.beginPath(); g.rect(-w / 2, -h / 2, w, h); g.fill(); g.stroke(); g.restore();
@@ -215,7 +217,7 @@
     else if (tool === 'erase') { if (!erase(pick(p))) snack('Ahí no hay nada que borrar.'); }
   }
   let hinted = !!read(HINTS);
-  function hintAfterRoom() { if (hinted) return; hinted = true; write(HINTS, 1); snack('¡Sala lista! Ahora ponle una puerta.', 'Puerta', () => use('door')); }
+  function hintAfterRoom() { if (hinted) return; hinted = true; write(HINTS, 1); snack('¡Sala lista! Dibuja otra pegada o llena ésta.', 'Cosas', () => use('thing')); }
 
   /* ——— Pantalla ——— */
   function select(hit) { picked = hit; refresh(); }
@@ -292,8 +294,8 @@
     const fill = () => {
       kinds.replaceChildren(chips(TYPES, filter.type, id => { filter.type = id; fill(); }));
       const fold = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(), q = fold(filter.text), N = names();
-      let list = monsters().filter(m => (!q || fold(N[m.id] || m.id).includes(q)) && (!filter.type || (filter.type === 'people' ? PEOPLE.includes(m.id) : filter.type === 'other' ? !known.has(m.type) && !PEOPLE.includes(m.id) : m.type === filter.type)));
-      list.sort((a, b) => filter.type === 'people' ? PEOPLE.indexOf(a.id) - PEOPLE.indexOf(b.id) : a.cr - b.cr || (N[a.id] || a.id).localeCompare(N[b.id] || b.id, 'es'));
+      let list = monsters().filter(m => (!q || fold(N[m.id] || m.id).includes(q)) && (q || filter.type === 'all' || (!filter.type ? COMMON.includes(m.id) : filter.type === 'people' ? PEOPLE.includes(m.id) : filter.type === 'other' ? !known.has(m.type) && !PEOPLE.includes(m.id) : m.type === filter.type)));
+      list.sort((a, b) => !filter.type && !q ? COMMON.indexOf(a.id) - COMMON.indexOf(b.id) : filter.type === 'people' ? PEOPLE.indexOf(a.id) - PEOPLE.indexOf(b.id) : a.cr - b.cr || (N[a.id] || a.id).localeCompare(N[b.id] || b.id, 'es'));
       grid.replaceChildren(...list.map(m => { const b = btn('le-tile', '', () => { creature = m.id; relation = PEACEFUL.has(m.id) ? 'neutral' : 'hostile'; closeSheet(); refresh(); }); b.append(el('span', 'le-glyph', root.FHDndTokens?.glyph(m.id, m.type) || '👤'), el('span', '', N[m.id] || m.id), el('small', '', 'Desafío ' + crText(m.cr))); b.setAttribute('aria-pressed', String(m.id === creature)); return b; }));
       if (!list.length) grid.append(el('p', '', 'No hay ninguna con ese nombre.'));
     };
