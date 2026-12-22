@@ -517,6 +517,9 @@
  function removeWarlockEffect(actor,id){
   const e=warlockEffect(actor,id);if(!e)return;
   if(e.condition&&!e.hadCondition)actor.conditions=(actor.conditions||[]).filter(x=>x!==e.condition);
+  // Conjuros de control (fh-dnd-control.js): devuelve sus condiciones y su bando. El aliado que cae dominado no muere.
+  if(e.put?.length)actor.conditions=(actor.conditions||[]).filter(x=>!e.put.includes(x));
+  if(e.was&&actor.mapParticipant){if(!(actor.hp>0)&&e.was==='ally')actor.spared=true;actor.mapParticipant.relation=e.was;}
   if(id==='alter-self')alterWeapon(actor,null);
   if(id==='polymorph')revertBeastForm(actor,e);
   delete actor.warlockEffects[id];
@@ -557,8 +560,10 @@
     summon.uncontrolled=true;a.mapParticipant.relation='hostile';mutated=true;
    }
    for(const [key,e]of Object.entries(a.warlockEffects||{})){
-    const owner=actorAt(state,e.owner),c=owner?.spellcasting?.concentration;
-    if(key==='polymorph'&&a.hp===0||Number.isFinite(now)&&e.expires<=now||e.concentrating&&(!heldConcentration(owner)||c?.actionId!==e.actionId||!c?.targets?.includes(id))){
+    const owner=actorAt(state,e.owner),c=owner?.spellcasting?.concentration,timed=Number.isFinite(now)&&e.expires<=now+1e-8;
+    // Quien es de otro plano no vuelve si el destierro llega a su final.
+    if(e.kind==='exile'&&timed&&a.held?.exile&&e.owner!=='dm'&&a.mapParticipant&&['celestial','elemental','fey','fiend'].includes(a.creatureType))a.held.gone=true;
+    if((key==='polymorph'||e.kind)&&a.hp===0||timed||(e.tied||e.song)&&(!(owner?.hp>0)||owner.held?.exile)||e.song&&!heldConcentration(owner)||e.concentrating&&(!heldConcentration(owner)||c?.actionId!==e.actionId||!c?.targets?.includes(id))){
      removeWarlockEffect(a,key);mutated=true;
     }
    }
@@ -1433,5 +1438,5 @@
   next.revision++;next.actionSequence++;next.spellActions=[...(next.spellActions||[]),request.id].slice(-200);next.lastSpell={id:request.id,spellId:spell.id,events,manual:manual&&!register,...(register?{registered:true}:{}),...(smode?{mode:smode}:{}),...(saveDef&&!manual?{dc,save:saveDef.dc_type.index}:{}),ritual:request.ritual===true,...(request.ritual?{ritualMinutes:10+(spell.casting_time==='1 action'?.1:(Number(/^(\d+)/.exec(spell.casting_time)?.[1])||0)*(spell.casting_time.includes('hour')?60:1))}:{}),castingTime:reacts||tableReaction?'reaction':castingTime,
    ...(initiate(grant)?{origin:grant.origin,castResource:resource?.key||null}:{}),...(focus?{focusTool:focus}:weaponFocus?{pactFocus:true}:{}),...(flamesRerolls?{flamesRerolls}:{}),...(request.ignite===true?{ignited:true}:{}),...(completing?{completedDelay:true}:{}),...(metamagic||poweredDice||seekingUsed?{metamagic,metamagicCost:(completing?0:reserved)+(poweredDice?1:0)+(seekingUsed?2:0),poweredDice,seekingUsed,...(transmuted?{transmuted:{from,to}}:{})}:{})};if(!B.validState(next))fail('DND_SPELL_INVALID');return next;
  }
- return Object.freeze({takeForm:takeBeastForm,revertForm:revertBeastForm,assignTalisman,bondTalisman,rebukeTalisman,protectorsPage,editProtector,scribePage,editScribe,sendScribe,replyScribe,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,restorePactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:isAutomatic,spellMode:id=>RS?.mode(id)??null,spellSummary,syncSpellEffects,startTurnSpellEffects,repeatSpellEffectSaves,endSpellEffect,carrySpellEffects});
+ return Object.freeze({removeWarlockEffect,takeForm:takeBeastForm,revertForm:revertBeastForm,assignTalisman,bondTalisman,rebukeTalisman,protectorsPage,editProtector,scribePage,editScribe,sendScribe,replyScribe,canInvestFamiliar,familiarForms,investFamiliar,commandFamiliar,wakeFamiliarVenom,familiarTravelMode,ghostGazeActive,ghostSight,startGhostGaze,endGhostGaze,registerUndeadBones,undeadSummon,undeadOrder,startHexblade,syncHexblade,hexAnchor,hexInvocation,hexMethods,transferHex,grants,sceneSpell,invocationSpell,advancedInvocation,invocationCastMode,controlInvocations,warlockEffect,syncWarlockEffects,repeatWarlockSave,compelDirection,finishCompelledWalk,communeCorpse,moveArcaneEye,changeAlterForm,knowsInvocation,gazeSubject,borrowSenses,transcribeWriting,pactForms,manifestPactWeapon,restorePactWeapon,bondPactWeapon,pactFocus,bindFamiliar,livingGift,hearFamiliar,oneWithShadows,witchSight,invocationSight,invocationIllusion,examineIllusion,moveIllusion,expireInvocations,sceneEffects,propAt,recordSceneMagic,senseSceneMagic,castSceneMagic,liftInfo,shiftLift,senseBlocked,ritualBook,copyRitual,initiate,initiateMethods,artisanFocus,metamagicOptions,spellReach,transmutable:Object.freeze(transmutable),graspDestination,applyGrasp,applyLethargy,cast,dice,attackRange,opportunityRange,mitigate,automatic:isAutomatic,spellMode:id=>RS?.mode(id)??null,spellSummary,syncSpellEffects,startTurnSpellEffects,repeatSpellEffectSaves,endSpellEffect,carrySpellEffects});
 });

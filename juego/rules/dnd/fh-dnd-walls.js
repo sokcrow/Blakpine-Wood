@@ -109,7 +109,7 @@
   /* ---------- en la partida ---------- */
   function create({read, commit, combat, player, who, label, random, now, notice, free, move, choices = {}, distance, flies = () => false}) {
     const get = (s, id) => id === 'player' ? s.player : s.actors[id], at = id => id === 'player' ? player() : who(id)?.mapParticipant?.position;
-    const ids = () => ['player', ...Object.keys(read().actors).filter(id => who(id)?.mapParticipant)].filter(id => get(read(), id)?.hp > 0 && at(id));
+    const ids = () => ['player', ...Object.keys(read().actors).filter(id => who(id)?.mapParticipant)].filter(id => get(read(), id)?.hp > 0 && !get(read(), id).held?.exile && at(id));
     const turnKey = () => { const t = read().creatureTurns; return t ? t.startedAtRevision + ':' + t.round + ':' + t.at : 'm' + Math.floor(now() * 10); };
     const roll = dice => { const m = /^(\d+)d(\d+)$/.exec(dice); return !m ? Number(dice) || 0 : combat.rollDamage(+m[1], +m[2], 0, {random}); }, name = id => id === 'player' ? 'ti' : label(id);
     const side = id => id === 'player' ? 'ally' : who(id)?.mapParticipant?.relation || 'neutral';

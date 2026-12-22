@@ -70,20 +70,25 @@
         if (!why) { const p = at(id), q = at(h.possessed.by); if (p && q && (p.floor !== q.floor || Math.hypot(p.x - q.x, p.z - q.z) > .05)) move(h.possessed.by, {floor: p.floor, x: p.x, z: p.z}); continue; }
         const text = free1(id, why); out.push(id); if (text && fight) notice(text + (id !== 'player' && h.possessed.was === 'ally' && why === 'down' ? ' ' + label(id) + ' queda inconsciente, no muere.' : ''), 3400);
       }
-      for (const [id, a] of Object.entries(read().actors)) if (a.held?.ghost && !get(read(), a.held.by)?.possessed) change(n => { delete n.actors[id].held; delete n.actors[id].expelled; });
+      for (const [id, a] of Object.entries(read().actors)) if (a.held?.ghost && !a.held.exile && !get(read(), a.held.by)?.possessed) change(n => { delete n.actors[id].held; delete n.actors[id].expelled; });
       // Acabada la pelea, el aliado al que tumbaste para liberarlo vuelve en sí.
       if (!fight) { const back = Object.entries(read().actors).filter(([, a]) => a.spared).map(([id]) => id); if (back.length) { change(n => { for (const id of back) { delete n.actors[id].spared; if (!(n.actors[id].hp > 0)) n.actors[id].hp = 1; } }); notice(back.map(label).join(', ') + (back.length > 1 ? ' vuelven en sí con 1 PG.' : ' vuelve en sí con 1 PG.'), 3200); } }
       return out;
     }
-    const busy = () => { const s = read(); return !!s.player.possessed || Object.values(s.actors).some(a => a.possessed || a.held?.ghost || a.spared); };
-    /* El turno del personaje poseído: su cuerpo busca a los suyos y los golpea; al acabar puede repetir la salvación. */
-    function body() {
-      const s = read(), p = s.player, g = p.possessed && s.actors[p.possessed.by]; if (!g || !(p.hp > 0)) return null; const lines = [], name = p.possessed.name, side = g.mapParticipant.relation, limp = p.conditions?.some(c => STUCK.includes(c)), arm = limp ? null : swings()[0];
-      const near = Object.entries(s.actors).filter(([id, a]) => a.hp > 0 && !a.held?.inside && a.mapParticipant && a.mapParticipant.position.floor === player().floor && (side === 'hostile' ? a.mapParticipant.relation === 'ally' : a.mapParticipant.relation === 'hostile')).map(([id]) => ({id, d: distance(player(), at(id))})).sort((a, b) => a.d - b.d);
+    const busy = () => { const s = read(); return !!s.player.possessed || Object.values(s.actors).some(a => a.possessed || a.held?.ghost && !a.held.exile || a.spared); };
+    /* Mueve el cuerpo del personaje contra los que no son de `side` (o contra `only`) y golpea. Devuelve lo que hizo. */
+    function puppet(side, only = null, self = false) {
+      const s = read(), lines = [], limp = s.player.conditions?.some(c => STUCK.includes(c)), arm = limp ? null : swings()[0];
+      const near = Object.entries(s.actors).filter(([id, a]) => a.hp > 0 && !a.held?.inside && a.mapParticipant && a.mapParticipant.position.floor === player().floor && (only ? id === only : side === 'hostile' ? a.mapParticipant.relation === 'ally' : a.mapParticipant.relation === 'hostile')).map(([id]) => ({id, d: distance(player(), at(id))})).sort((a, b) => a.d - b.d);
       if (arm) {
-        const reach = arm.reach || 5; let hitWho = null; if (near.length) { const t = near[0]; if (t.d > reach) { walk(at(t.id), reach); if (distance(player(), at(t.id)) > reach + 1e-6) lines.push('camina hacia ' + label(t.id)); } if (distance(player(), at(t.id)) <= reach + 1e-6) hitWho = t.id; } else hitWho = 'player';
+        const reach = arm.reach || 5; let hitWho = null; if (near.length) { const t = near[0]; if (t.d > reach) { walk(at(t.id), reach); if (distance(player(), at(t.id)) > reach + 1e-6) lines.push('camina hacia ' + label(t.id)); } if (distance(player(), at(t.id)) <= reach + 1e-6) hitWho = t.id; } else if (self) hitWho = 'player';
         if (hitWho) lines.push(swing(arm, hitWho));
       }
+      return lines;
+    }
+    /* El turno del personaje poseído: su cuerpo busca a los suyos y los golpea; al acabar puede repetir la salvación. */
+    function body() {
+      const s = read(), p = s.player, g = p.possessed && s.actors[p.possessed.by]; if (!g || !(p.hp > 0)) return null; const name = p.possessed.name, lines = puppet(g.mapParticipant.relation, null, true);
       let out = ''; const now1 = read().player; if (now1.hp > 0 && now1.possessed) { const r = rule(g, texts()), v = save(now1, r?.dc || 13, now1.possessed.tries > 0); if (v.success) out = 'Resistes (' + sum(v) + (r?.dc || 13) + '). ' + free1('player', 'save'); else { change(n => { n.player.possessed.tries = (n.player.possessed.tries || 0) + 1; }); lines.push('sigues sin control (' + sum(v) + (r?.dc || 13) + ')'); } } else if (now1.hp <= 0) out = free1('player', 'down');
       const text = (lines.length ? name + ' mueve tu cuerpo: ' + lines.join(', ') + '.' : '') + (out ? ' ' + out : ''); if (text) notice(text.trim(), 4200); return {text: text.trim(), freed: !read().player.possessed};
     }
@@ -104,7 +109,7 @@
       const id = reachable(); if (!id || !read().player.buffs?.['dispel-evil-and-good']) throw Error('Acércate a quien está poseído.');
       change(n => { delete n.player.buffs['dispel-evil-and-good']; if (n.player.spellcasting?.concentration?.spellId === 'dispel-evil-and-good') n.player.spellcasting.concentration = null; if (n.creatureTurns) n.creatureTurns.actionsUsed = [...new Set([...(n.creatureTurns.actionsUsed || []), 'player'])]; }); return free1(id, 'dispel');
     }
-    return Object.freeze({rule: id => rule(who(id), texts()), prey, attempt, release: free1, sweep, busy, body, dispel, reachable, hosts: () => hosts(), refuses: (id, ghostId) => refuses(get(read(), id), ghostId, now())});
+    return Object.freeze({rule: id => rule(who(id), texts()), puppet, walk, prey, attempt, release: free1, sweep, busy, body, dispel, reachable, hosts: () => hosts(), refuses: (id, ghostId) => refuses(get(read(), id), ghostId, now())});
   }
   return Object.freeze({WARDS, rule, refuses, enter, leave, guarded, create});
 });

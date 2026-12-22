@@ -96,11 +96,11 @@
   'phantasmal-killer':{c:['frightened'],r:true},
   'black-tentacles':{c:['restrained']},
   'xge-esfera-vitriolica':{s:'dex',h:true,d:[['acid','10d4']],u:'2d4',range:150,area:'sphere:20'},
-  'dominate-beast':{s:'wis',c:['charmed'],t:['beast'],range:60},
+  'dominate-beast':{mode:'dm'}, // lo resuelve fh-dnd-control.js
   'fire-shield':{mode:'utility'},'banishment':{mode:'dm'},'confusion':{mode:'dm'},'polymorph':{mode:'dm'},
   // ── Nivel 5 ──
   'hold-monster':{s:'wis',c:['paralyzed'],r:true,n:[1,1],immuneTypes:['undead'],range:90},
-  'dominate-person':{s:'wis',c:['charmed'],t:['humanoid'],range:60},
+  'dominate-person':{mode:'dm'},
   'xge-estatica-sinaptica':{s:'int',h:true,d:[['psychic','8d6']],range:120,area:'sphere:20'},
   'xge-inmolacion':{s:'dex',h:true,d:[['fire','8d6']],range:90},
   'xge-inundacion-de-energia-negativa':{s:'con',h:true,d:[['necrotic','5d12']],range:60},
@@ -124,7 +124,7 @@
   'irresistible-dance':{mode:'dm'},'reverse-gravity':{mode:'dm'},'plane-shift':{mode:'dm'},'imprisonment':{mode:'dm'},
   'magic-jar':{mode:'dm'},'contagion':{mode:'dm'},'geas':{mode:'dm'},'modify-memory':{mode:'dm'},
   'animal-friendship':{s:'wis',c:['charmed'],t:['beast'],n:[1,1],range:30},
-  'dominate-monster':{s:'wis',c:['charmed'],range:60},
+  'dominate-monster':{mode:'dm'},
   'calm-emotions':{mode:'dm'},'compulsion':{mode:'dm'},'enthrall':{mode:'dm'},'divine-word':{mode:'dm'},
   'resilient-sphere':{mode:'dm'},'bane':{mode:'utility'},'grease':{s:'dex',c:['prone'],range:60,area:'cube:10'},
   'gust-of-wind':{mode:'dm'},'light':{mode:'utility'},'hallow':{mode:'utility'},'magic-circle':{mode:'utility'},'scrying':{mode:'utility'},

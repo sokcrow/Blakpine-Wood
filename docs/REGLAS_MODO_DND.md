@@ -730,3 +730,34 @@ Vive en `fh-dnd-possess.js`. El fantasma lleva `held = {by, inside, ghost}` y su
 Protección contra el bien y el mal y Disipar el bien y el mal ya imponen desventaja a los ataques de aberraciones, celestiales, elementales, feéricos, infernales y muertos vivientes.
 
 Carga: `patch()` en `juego/core/fh-multimode-save-hook.js` pone `fhRetryScript` en todos los archivos del motor, no solo en los de D&D. Antes, uno solo que la red cortara dejaba el mapa sin abrir.
+
+## 41. Dominar, confundir y desterrar
+
+Vive en `fh-dnd-control.js`. Cada efecto se guarda en `actor.warlockEffects[clave] = {owner, actionId, dc, expires, concentrating, kind…}`, la pieza que ya usaba el brujo, así que `syncWarlockEffects` lo quita al caducar, al caer la víctima o al perder la concentración quien lo lanzó.
+
+| Conjuro o don | `kind` | Qué hace |
+| --- | --- | --- |
+| Dominar bestia, persona y monstruo; Esclavizar (aboleth); Hechizar (súcubo o íncubo) | `thrall` | Cambia de bando (`side`, y `was` para volver). Cada golpe que recibe le da otra salvación. |
+| Destierro | `exile` | Sale del mapa (`held.exile`): nadie lo alcanza y su turno se salta. Vuelve donde estaba. Celestiales, elementales, feéricos e infernales no vuelven si la concentración aguanta el minuto, y dan sus PX. |
+| Confusión | `daze` | El d10 de cada turno (`creatureTurns.warlockMotion`): camina sin rumbo, no hace nada, golpea a quien tenga al lado o actúa normal. Salva al acabar su turno. |
+| Lentitud; Ralentizar (gólem de piedra) | `slow` | Mitad de velocidad, −2 a la CA y a Destreza, un ataque y sin reacciones. |
+| Lanzar maldición | `curse` | Puede perder su acción, te ataca con desventaja, recibe 1d8 necrótico de tus golpes o tiene desventaja en Fuerza. |
+| Encanto feérico (dríade), Hechizar (vampiro) | `friend` | No puede dañar a quien lo hechizó. Cada golpe que recibe le da otra salvación. |
+| Canción tentadora (arpía) | `lure` | Hechizado e incapacitado, camina hacia ella. Salva al acabar su turno y con cada golpe. |
+
+- **Jugador**: la hoja del conjuro dice quién puede caer y por qué no los demás. En Confusión el área se corre lo justo para dejarte fuera a ti y a los tuyos. Si tu turno no es tuyo, la barra dice por qué y pasa sola.
+- **Deshacerlo**: Disipar magia y Quitar maldición abren esta misma hoja cuando hay algo que deshacer; los dones de monstruo no se disipan. Atacar a quien te obedece rompe tu dominio.
+- **IA**: `controlPlays` compara lo que gana con golpear. Domina al que más pega, no destierra a su único rival y no repite en quien es inmune. Los usan liche, rakshasa, nagas, archimago, esfinges, glabrezu y los monstruos con esos dones.
+- **DM**: 🧠 junto a cada criatura en «Escena» pone un efecto sin tirada durante 1 minuto; 🧠↩ lo quita. Hay otro botón para el personaje.
+- **Final de la pelea**: si solo quedan enemigos que te obedecen, se rinden y dan sus PX. Si solo quedan desterrados, «Dejar pasar el minuto» lo termina sin esperar turnos.
+
+**Reglas de la casa**
+- El personaje dominado repite la salvación al final de cada turno, con ventaja desde la segunda, y pierde su concentración. En el manual solo salva cuando recibe daño.
+- Si estás dominado y no te quedan aliados, tu cuerpo se queda quieto en vez de herirse, y los enemigos sí te atacan.
+- Si te destierran y cae el último de los tuyos, vuelves en ese momento.
+- La ventaja por estar peleando empieza en el segundo asalto o si ya hay heridas.
+- El aliado dominado que cae queda inconsciente y vuelve con 1 PG al acabar la pelea.
+
+Corregido de paso: en combate los aliados ya no cierran el paso al personaje (5e deja cruzar su espacio), y quien huye invisible a 25 pies o más sale de la pelea en vez de alargarla sin fin. Además, en un turno confuso sin d8 de dirección, el registro guardaba un campo vacío y el ataque siguiente del personaje fallaba con «No se pudo resolver el ataque».
+
+Sigue con el DM: Compulsión, Sugestión en combate, Corona de la locura, Baile irresistible, Mirada penetrante y Recipiente mágico.

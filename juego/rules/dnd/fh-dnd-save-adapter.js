@@ -48,11 +48,17 @@
    if(old[key]!==undefined&&p[key]===undefined)p[key]=copy(old[key]);
   const held=old.held;
   if(plain(held)){
-   if(held.zone?next.walls?.some(w=>w.id===held.zone):next.actors[held.by]?.hp>0)p.held=copy(held);
+   if(held.exile?old.warlockEffects?.banishment:held.zone?next.walls?.some(w=>w.id===held.zone):next.actors[held.by]?.hp>0)p.held=copy(held);
    else p.conditions=p.conditions.filter(c=>!(held.conditions||[]).includes(c));
   }
   // Un fantasma sigue dentro si él también quedó guardado ahí.
   if(plain(old.possessed)){if(next.actors[old.possessed.by]?.held?.by==='player')p.possessed=copy(old.possessed);else if(old.possessed.put)p.conditions=p.conditions.filter(c=>c!=='incapacitated');}
+  // Confusión, dominio, destierro o maldición: siguen si quien los sostiene también quedó guardado.
+  for(const [key,e] of Object.entries(plain(old.warlockEffects)?old.warlockEffects:{})){
+   if(!plain(e)||typeof e.kind!=='string'||p.warlockEffects?.[key])continue;
+   if(e.owner==='dm'||e.owner==='player'||next.actors[e.owner]?.hp>0)p.warlockEffects={...p.warlockEffects,[key]:copy(e)};
+   else{p.conditions=p.conditions.filter(c=>!(e.put||[]).includes(c));if(e.kind==='exile')delete p.held;}
+  }
   const form=old.warlockEffects?.polymorph,own=form?.original;
   if(!plain(own)||typeof form.beast!=='string')return next;
   if(Number.isSafeInteger(own.hp))p.hp=Math.min(p.maxHp,own.hp);

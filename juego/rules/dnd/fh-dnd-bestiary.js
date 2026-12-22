@@ -538,7 +538,7 @@
     if(face<=6&&!t.bonusActionsUsed?.includes(id))t.bonusActionsUsed=[...(t.bonusActionsUsed||[]),id];
     t.warlockMotion={id,kind:face===1?'random-move':face<=6?'none':face<=8?'random-melee':'normal',roll:face};
     if(face===1)t.warlockMotion.direction=B.rollDie(8,random);
-    result.events.push({id:'confusion',roll:face,duty:t.warlockMotion.kind,direction:t.warlockMotion.direction});
+    result.events.push({id:'confusion',roll:face,duty:t.warlockMotion.kind,...(face===1?{direction:t.warlockMotion.direction}:{})});
    }
    if(expandedEnv)Expanded?.startTurn(next,id,expandedEnv.forState?.(next)||expandedEnv);
    t.active=true;next.lastTraitEvent={id:'start-turn',actorId:id,round:t.round,events:result.events};}

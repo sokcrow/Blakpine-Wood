@@ -37,7 +37,7 @@
     const doc = E.document, win = doc.defaultView, state = E.state;
     const {combat, bestiary, sheet, capacities, participants} = E;
     const kit = root.FHDndClassActions, buffs = root.FHDndBuffs, magic = root.FHDndSpellActions, data = root.FHDndContent2014, XP = root.FHDndExperience, deeds = XP?.ledger();
-    let closed = false, talking = null, talkAt = 0, pickedWas = null, pickedAt = 0, picked = null, dialog = null, dialogKind = '', log = [], lastTick = 0, downAt = 0, lull = {hp: -1, round: 0}, lostKey = '', lostAt = 0, victoryAt = 0, engagedIds = new Set(), escaped = [], key = '', mode = '';
+    let closed = false, talking = null, talkAt = 0, pickedWas = null, pickedAt = 0, picked = null, dialog = null, dialogKind = '', log = [], lastTick = 0, downAt = 0, sent = 0, lull = {hp: -1, round: 0}, lostKey = '', lostAt = 0, victoryAt = 0, engagedIds = new Set(), escaped = [], key = '', mode = '';
     const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
     const button = (cls, label, run) => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', e => { e.stopPropagation(); act(run); }); return b; };
     const say = (text, ms = 2600) => { if (text) E.notice(text, ms); };
@@ -46,7 +46,8 @@
     /* ---------- lectura ---------- */
     const turns = () => state.creatureTurns, turnId = () => turns()?.active ? turns().order[turns().at] : null;
     const mine = () => turnId() === 'player', me = () => state.player;
-    const lostTurn = () => { if (me().hp > 0 && me().possessed) return 'poseído'; const c = me().hp > 0 && (me().conditions || []).find(x => ['paralyzed', 'stunned', 'unconscious', 'incapacitated', 'petrified'].includes(x)); return c ? CONDITIONS[c] || c : ''; };
+    const ruled = () => E.control?.lost() || '', SWAY = {exile: ['🌀', 'Estás en otro plano', () => 'Vuelves cuando acabe el destierro'], thrall: ['🧠', 'Tu cuerpo no te obedece', () => (Control.of(me(), 'thrall')?.by || 'Alguien') + ' da las órdenes'], lure: ['🎵', 'La canción te llama', () => 'Repites la salvación al acabar'], daze: ['💫', 'Estás en plena confusión', () => { const m = E.control.motion('player'); return 'Sacas ' + m.roll + ': ' + ({'random-move': 'caminas sin rumbo', 'random-melee': 'golpeas a quien esté cerca', none: 'no haces nada'}[m.kind] || ''); }]};
+    const lostTurn = () => { if (me().hp > 0 && me().possessed) return 'poseído'; if (ruled()) return 'sin control'; const c = me().hp > 0 && (me().conditions || []).find(x => ['paralyzed', 'stunned', 'unconscious', 'incapacitated', 'petrified'].includes(x)); return c ? CONDITIONS[c] || c : ''; };
     const position = id => id === 'player' ? E.player() : E.mapActor(id)?.mapParticipant?.position;
     const distance = id => { const a = E.player(), b = position(id); return a && b ? participants.distance(a, b) : Infinity; };
     const relation = id => id === 'player' ? 'player' : E.mapActor(id)?.mapParticipant?.relation;
@@ -119,7 +120,7 @@
 
     /* ---------- combate automático ---------- */
     function roster() {
-      return E.mapIds().map(id => { const a = E.mapActor(id); return {id, hp: a.hp, relation: a.mapParticipant.relation, position: a.mapParticipant.position, awake: bestiary.canAct(a)}; });
+      return E.mapIds().filter(id => !E.mapActor(id).held?.exile).map(id => { const a = E.mapActor(id); return {id, hp: a.hp, relation: a.mapParticipant.relation, position: a.mapParticipant.position, awake: bestiary.canAct(a)}; });
     }
     function look() {
       const p = E.player();
@@ -164,11 +165,13 @@
       E.commitCreature(bestiary.endEncounter(state, {id: E.nextId('end-encounter'), revision: state.revision}));
       const next = JSON.parse(JSON.stringify(state)); delete next.player.reckless; delete next.player.smiteArmed;
       for (const a of [next.player, ...Object.values(next.actors)]) if (a.lingering) { a.conditions = (a.conditions || []).filter(c => !a.lingering.some(e => e.condition === c)); delete a.lingering; }
-      next.revision++; E.commitCreature(next); E.time?.setMode('exploration'); engagedIds.clear(); escaped.length = 0; victoryAt = 0; if (text) say(text, 3600);
+      next.revision++; E.commitCreature(next); E.control?.calm(); E.time?.setMode('exploration'); engagedIds.clear(); escaped.length = 0; sent = 0; victoryAt = 0; if (text) say(text, 3600);
     }
     function checkFight(now) {
       if (closed) return;
       const t = turns();
+      // Quien era de otro plano y cumplió su destierro ya no vuelve: cuenta como vencido.
+      for (const id of E.control?.departed() || []) { if (id === turnId()) continue; const name = label(id); if (t) { escaped.push(worthOf(id)); sent++; } E.commitCreature(bestiary.remove(state, id)); engagedIds.delete(id); if (picked === id) picked = null; say(name + ' queda en su propio plano y no vuelve.', 3200); return; }
       if (!t) {
         if (me().hp > 0 && autoOn() && !dialog && !root.FHPlayerMenu?.isOpen?.() && !root.FHLiveText?.isDialogOpen?.()) { const group = look(); if (group.alert.length) startFight(group.order, {text: label(group.alert[0]) + ' te vio.'}); }
         return;
@@ -176,16 +179,17 @@
       if (!escaped.length && !t.order.some(id => E.mapActor(id))) return;
       // Quien huye y ya está lejos, o fuera de la vista, deja el combate: nadie persigue para siempre.
       for (const id of E.fleeing?.() || []) {
-        const far = distance(id); if (id === turnId() || !(E.mapActor(id)?.hp > 0) || !(far >= 80 || far >= 40 && !clear(E.player(), position(id)))) continue;
+        const far = distance(id); if (id === turnId() || !(E.mapActor(id)?.hp > 0) || !(far >= 80 || far >= 40 && !clear(E.player(), position(id)) || far >= 25 && combat.invisible(E.mapActor(id)))) continue;
         const name = label(id), left = bestiary.remove(state, id); escaped.push(worthOf(id)); E.fleeing().delete(id); engagedIds.delete(id); if (picked === id) picked = null;
         E.commitCreature(left); say(name + ' huye del combate.', 2400); return;
       }
       const alive = t.order.filter(id => relation(id) === 'hostile' && E.mapActor(id)?.hp > 0);
-      if (!alive.length && (escaped.length || [...engagedIds, ...t.order].some(id => relation(id) === 'hostile'))) {
+      if (!alive.length && (escaped.length || E.control?.thralls().length || [...engagedIds, ...t.order].some(id => relation(id) === 'hostile'))) {
         if (!victoryAt) { victoryAt = now; return; }
         if (now - victoryAt < 1300) return;
-        const fallen = t.order.filter(id => relation(id) === 'hostile'), xp = experience(fallen, worthOf) + escaped.reduce((a, b) => a + b, 0), gone = escaped.length, share = shareOut(xp);
-        endFight([fallen.length ? 'Venciste a ' + fallen.length + (fallen.length === 1 ? ' enemigo' : ' enemigos') : '', gone ? (fallen.length ? 'hiciste huir a ' : 'Hiciste huir a ') + gone : ''].filter(Boolean).join(', ') + (share.mine ? ' y ganaste ' + share.mine + ' PX' + (share.heads > 1 ? ' (' + xp + ' entre ' + share.heads + ')' : '') + '.' : '.'));
+        // Los enemigos que te obedecen, sin nadie más a quien seguir, se rinden.
+        const fallen = t.order.filter(id => relation(id) === 'hostile'), tame = E.control?.settle() || [], xp = experience([...fallen, ...tame], worthOf) + escaped.reduce((a, b) => a + b, 0), gone = escaped.length - sent, away = sent, share = shareOut(xp);
+        endFight([fallen.length ? 'Venciste a ' + fallen.length + (fallen.length === 1 ? ' enemigo' : ' enemigos') : '', gone ? 'hiciste huir a ' + gone : '', away ? 'desterraste a ' + away : '', tame.length ? 'se te rindió ' + tame.map(label).join(' y ') : ''].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) + (share.mine ? ' y ganaste ' + share.mine + ' PX' + (share.heads > 1 ? ' (' + xp + ' entre ' + share.heads + ')' : '') + '.' : '.'));
         banner('¡Victoria!'); E.story?.deed('hero', 'player', 1.5); gainXp(share.mine); return;
       }
       victoryAt = 0;
@@ -264,6 +268,7 @@
     function attack(weaponId) {
       const id = picked; if (!id || !(E.mapActor(id)?.hp > 0)) throw Error('Toca a quién quieres atacar.');
       if (relation(id) !== 'hostile' && !win.confirm('¿Atacar a ' + label(id) + '? No es tu enemigo.')) return;
+      if (E.control?.effects(id).some(([, e]) => e.kind === 'thrall' && e.side === 'ally')) E.control.clear(id);
       if (relation(id) !== 'hostile') { E.story?.deed('attack', id, -2.5); const n = JSON.parse(JSON.stringify(state)); n.actors[id].mapParticipant.relation = 'hostile'; n.revision++; E.commitCreature(n); }
       if (!ensureFight(id) && !mine()) return;
       const w = weapons().find(x => x.id === (weaponId || me().activeAttackId)); if (!w) return;
@@ -417,7 +422,8 @@
         return {grant: g, id: g.id, name: names[g.id] || g.id, level: s.level, sum, open, bonus, reaction, long, why: why || (hushed && (s.components || []).includes('V') ? 'Hay silencio: no sale la voz' : '')};
       }).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, 'es'));
     }
-    const effect = s => { const x = s.sum; if (buffs?.supports(s.id)) return buffs.describe(s.id); if (!x) return root.FHDndSpellHelp?.brief(s.id) || ''; if (!x.damage?.length && !x.heal && !x.tempHp && root.FHDndSpellHelp?.brief(s.id)) return root.FHDndSpellHelp.brief(s.id); const kind = t => (root.FH_DND_TARGET_TEXT?.types?.[t] || t).toLowerCase(); return [x.damage?.length ? x.damage.map(d => d.dice.replace(/\s/g, '').replace('MOD', 'mod') + ' ' + kind(d.type)).join(' + ') : '', x.heal ? 'cura ' + x.heal.replace(/\s/g, '').replace('MOD', 'mod') : '', x.tempHp ? x.tempHp + ' PG temporales' : '', x.save ? 'salva ' + ABILITY[x.save.ability] : '', x.conditions?.length ? x.conditions.map(c => CONDITIONS[c] || c).join(', ') : ''].filter(Boolean).join(' · ') || root.FHDndSpellHelp?.brief(s.id) || (x.automatic ? 'Efecto automático' : 'Lo resuelve el DM'); };
+    const HEX_LINE = {thrall: 'Un enemigo pelea de tu lado', exile: 'Saca a alguien del mundo 1 minuto', daze: 'Los de un área actúan al azar', slow: 'Hasta seis enemigos van a la mitad', curse: 'Una maldición a tu elección'};
+    const effect = s => { const x = s.sum; if (E.control && root.FHDndControl.casts(s.id)) return HEX_LINE[root.FHDndControl.SPELLS[s.id].kind]; if (buffs?.supports(s.id)) return buffs.describe(s.id); if (!x) return root.FHDndSpellHelp?.brief(s.id) || ''; if (!x.damage?.length && !x.heal && !x.tempHp && root.FHDndSpellHelp?.brief(s.id)) return root.FHDndSpellHelp.brief(s.id); const kind = t => (root.FH_DND_TARGET_TEXT?.types?.[t] || t).toLowerCase(); return [x.damage?.length ? x.damage.map(d => d.dice.replace(/\s/g, '').replace('MOD', 'mod') + ' ' + kind(d.type)).join(' + ') : '', x.heal ? 'cura ' + x.heal.replace(/\s/g, '').replace('MOD', 'mod') : '', x.tempHp ? x.tempHp + ' PG temporales' : '', x.save ? 'salva ' + ABILITY[x.save.ability] : '', x.conditions?.length ? x.conditions.map(c => CONDITIONS[c] || c).join(', ') : ''].filter(Boolean).join(' · ') || root.FHDndSpellHelp?.brief(s.id) || (x.automatic ? 'Efecto automático' : 'Lo resuelve el DM'); };
     function openSpells() {
       const rows = spells(), body = sheetOf('spells', 'Conjuros'), slots = kit?.slots(me()) || [];
       body.append(el('p', 'tb-note', slots.length ? 'Espacios: ' + slots.map(s => 'nivel ' + s.level + ' × ' + s.remaining).join(' · ') : 'Sin espacios de conjuro.'));
@@ -425,7 +431,7 @@
       for (const level of [...new Set(rows.map(r => r.level))]) {
         const grid = el('div', 'tb-grid');
         for (const s of rows.filter(r => r.level === level)) {
-          const b = button('tb-item' + (s.why ? ' off' : ''), '', () => s.id === 'misty-step' ? misty(s) : Walls?.casts(s.id) && E.walls ? openWall(s) : Forms?.SPELLS[s.id] ? openShape(s) : openCast(s)); b.append(el('strong', '', s.name), el('small', '', s.why || effect(s)));
+          const b = button('tb-item' + (s.why ? ' off' : ''), '', () => s.id === 'misty-step' ? misty(s) : Walls?.casts(s.id) && E.walls ? openWall(s) : Forms?.SPELLS[s.id] ? openShape(s) : E.control && (Control.casts(s.id) || undoes(s)) ? openHex(s) : openCast(s)); b.append(el('strong', '', s.name), el('small', '', s.why || effect(s)));
           if (s.bonus || s.reaction) b.append(el('em', 'tb-tag', s.bonus ? 'Adicional' : 'Reacción')); grid.append(b);
         }
         body.append(el('h3', '', level ? 'Nivel ' + level : 'Trucos'), grid);
@@ -489,12 +495,44 @@
       if (hurts && !near.length) body.append(el('p', 'tb-note', chase ? chase.label + ' está a ' + feet(chase.distance) + '; este conjuro llega a ' + range + '.' : 'No hay criaturas a la vista dentro del alcance.'));
       if (!sum.automatic && !aid && !calls) body.append(el('p', 'tb-note', 'El DM aplica el efecto; aquí se gasta el espacio.'));
       const go = button('tb-main', s.why || 'Lanzar ' + s.name, () => {
-        const target = ids.find(id => relation(id) === 'hostile'); if (hurts && target && !ensureFight(target) && !mine()) { closeDialog(); return; }
+        const target = ids.find(id => relation(id) === 'hostile'); if (hurts && ids.some(id => E.control?.charmed('player', id))) throw Error('Estás bajo su encanto: no puedes hacerle daño.'); if (hurts && target && !ensureFight(target) && !mine()) { closeDialog(); return; }
         const cast = E.castSpell({origin: s.grant.origin, id: s.id, targets: aid || calls ? ids.slice(0, 1) : ids, level, concentration: sum.concentration, stowed: true});
         if (cast) { deeds?.act('player'); closeDialog(); afterCast(s.id, ids, level, pick); if (picked && !(E.mapActor(picked)?.hp > 0)) picked = null; }
       });
       go.disabled = !!s.why || !ids.length; if (chase && !ids.length && !s.why && moveLeft() >= 1) body.append(button('tb-main', 'Acercarme a ' + chase.label, () => { closeDialog(); picked = chase.id; goNear(chase.id, Math.max(4.8, range), () => openCast(s)); })); else body.append(go);
       body.append( button('tb-second', 'Otros conjuros', openSpells));
+    }
+    /* ---------- dominar, confundir, desterrar… ---------- */
+    const Control = root.FHDndControl, HEX = {thrall: 'Pelea de tu lado mientras te concentres. Cada vez que reciba daño repite la salvación.', exile: 'Desaparece hasta 1 minuto. Si es de otro plano y aguantas el minuto entero, no vuelve.', daze: 'En cada turno un d10 decide: camina sin rumbo, no hace nada o golpea a quien tenga cerca.', slow: 'La mitad de velocidad, −2 a la CA y un solo ataque por turno, sin reacciones.', curse: 'Elige qué le hace la maldición.'};
+    const undoes = s => ['dispel-magic', 'remove-curse'].includes(s.id) && !!E.control && ['player', ...visible().map(v => v.id)].some(id => E.control.undoable(id, s.id).length);
+    function openHex(s, chosen = {}) {
+      const undo = !Control.casts(s.id), R = undo ? {kind: 'undo', range: s.id === 'remove-curse' ? 5 : 120, from: 3} : Control.SPELLS[s.id], level = chosen.level ?? s.open[0]?.level ?? s.level, size = undo ? 0 : Control.radius(s.id, level), most = undo ? 1 : Control.many(s.id, level), body = sheetOf('cast', s.name), long = undo ? 0 : Control.minutes(s.id, level);
+      const why = id => undo ? E.control.undoable(id, s.id).length ? '' : 'nada que deshacer' : E.control.refuses(s.id, id, 'player'), near = visible().filter(v => v.distance <= R.range + 1e-6), foes = near.filter(v => v.relation === 'hostile'), able = undo ? [{id: 'player', label: 'Tú', distance: 0}, ...near].filter(v => !why(v.id)) : near.filter(v => !why(v.id));
+      body.append(el('p', 'tb-note', undo ? s.id === 'remove-curse' ? 'Levanta la maldición de quien toques.' : 'Deshace los conjuros de control. Los de nivel ' + Math.max(3, level) + ' o menos caen solos; para los demás tiras contra 10 + su nivel.' : HEX[R.kind] + ' Salva ' + ABILITY[R.ability] + ' · alcance ' + (R.range <= 5 ? 'toque' : R.range + ' pies') + ' · dura ' + (long >= 1e8 ? 'hasta deshacerla' : long >= 60 ? long / 60 + ' h' : long + ' min') + (Control.holds(s.id, level) ? ' · concentración' : '') + '.'));
+      if (s.level && s.open.length) body.append(el('h3', '', 'Espacio'), chips(s.open.map(o => ({id: o.level, label: 'Nivel ' + o.level + ' (' + o.remaining + ')'})), level, r => openHex(s, {...chosen, level: r.id})));
+      // El área se corre lo justo para alcanzar a más enemigos y dejarte fuera a ti y a los tuyos.
+      const spread = c => { const on = q => participants.distance(c, q) <= size + 1; return s.id === 'slow' ? near.filter(v => v.relation === 'hostile' && on(position(v.id))).slice(0, most) : [...near.filter(v => on(position(v.id))), ...(on(E.player()) ? [{id: 'player', label: 'tú', relation: 'player'}] : [])]; }, value = list => list.reduce((n, v) => n + (v.relation === 'hostile' ? 1 : -1.5), 0);
+      const around = id => { const c = position(id); let best = spread(c); for (const k of [.45, .9]) for (let i = 0; i < 8; i++) { const list = spread({floor: c.floor, x: c.x + Math.cos(i * Math.PI / 4) * size * k * .3048, z: c.z + Math.sin(i * Math.PI / 4) * size * k * .3048}); if (list.some(v => v.id === id) && value(list) > value(best)) best = list; } return best; }, worth = id => value(around(id));
+      const first = able.find(v => v.id === picked) || able.find(v => undo ? true : v.relation === 'hostile'); let ids = (chosen.ids || (size && !undo ? [...foes].filter(v => !why(v.id)).sort((a, b) => worth(b.id) - worth(a.id)).slice(0, 1).map(v => v.id) : first ? [first.id, ...(most > 1 ? foes.filter(v => v.id !== first.id && !why(v.id)).map(v => v.id) : [])].slice(0, most).reverse() : [])).filter(id => able.some(v => v.id === id)).slice(-most), aim = ids[0];
+      body.append(el('h3', '', size ? 'Centro del conjuro' : most > 1 ? 'Blancos (hasta ' + most + ')' : 'Blanco'), able.length ? chips(able.map(v => ({id: v.id, label: v.label + (v.distance ? ' · ' + feet(v.distance) : '')})), size ? aim : ids, r => openHex(s, {...chosen, level, ids: most > 1 && !size ? ids.includes(r.id) ? ids.filter(x => x !== r.id) : [...ids, r.id].slice(-most) : [r.id]})) : el('p', 'tb-note', undo ? 'Nadie al alcance tiene un conjuro así.' : 'Nadie a tu alcance puede caer en este conjuro.'));
+      const barred = undo ? [] : foes.filter(v => why(v.id)); if (barred.length) body.append(el('p', 'tb-note', barred.slice(0, 4).map(v => v.label + ' ' + why(v.id)).join('. ') + '.'));
+      const caught = size && aim ? around(aim) : ids.map(id => ({id})); if (size && aim) body.append(el('p', 'tb-note' + (caught.some(v => v.relation !== 'hostile') ? ' warn' : ''), 'Alcanza a ' + caught.map(v => v.label).join(', ') + '.'));
+      const mode = chosen.mode || 'lost-action'; if (R.kind === 'curse') body.append(el('h3', '', 'La maldición'), chips(Control.CURSES.map(([id, label]) => ({id, label})), mode, r => openHex(s, {...chosen, level, ids, mode: r.id})));
+      const go = button('tb-main', s.why || (/^Lanzar /.test(s.name) ? s.name : 'Lanzar ' + s.name), () => {
+        const foe = ids.find(id => relation(id) === 'hostile'); if (!undo && foe && !ensureFight(foe) && !mine()) { closeDialog(); return; } if (ids.some(id => E.control.charmed('player', id))) throw Error('Estás bajo su encanto: no puedes hacerle daño.');
+        const dc = me().spellcasting?.dc || 13, held = !undo && Control.holds(s.id, level); if (!E.castSpell({origin: s.grant.origin, id: s.id, targets: ['player'], level, concentration: !!data.spells[s.id].concentration, stowed: true, agreed: true})) throw Error('No se pudo lanzar.');
+        closeDialog(); deeds?.act('player'); if (undo) { const mod = dc - 8 - (Math.ceil(me().level / 4) + 1); say(s.name + ': ' + E.control.undo(ids[0], s.id, level, mod) + '.', 3600); E.control.sweep(); return; }
+        const c = me().spellcasting?.concentration, r = E.control.cast({by: 'player', spell: s.id, targets: caught.map(v => v.id), level, dc, actionId: c?.spellId === s.id ? c.actionId : null, mode: R.kind === 'curse' ? mode : null}); say(s.name + ': ' + r.text + '.', 4200); if (picked && relation(picked) !== 'hostile') picked = visible().find(v => v.relation === 'hostile')?.id || null;
+      });
+      go.disabled = !!s.why || !caught.length; const far = !undo && !able.length && visible().find(v => v.relation === 'hostile' && v.distance > R.range && !why(v.id)); if (far && !s.why && moveLeft() >= 1) body.append(button('tb-main', 'Acercarme a ' + far.label, () => { closeDialog(); picked = far.id; goNear(far.id, Math.max(4.8, R.range), () => openHex(s)); })); else body.append(go);
+      body.append(button('tb-second', 'Otros conjuros', openSpells));
+    }
+    const hexTags = id => (E.control?.effects(id) || []).map(([, e]) => ({daze: '💫 Confusión', slow: '🐌 Lentitud', curse: '☠ Maldición', exile: '🌀 En otro plano', lure: '🎵 Oye la canción', friend: '💗 Encanto de ' + e.by, thrall: '🧠 ' + (e.owner === 'player' ? 'Te obedece' : 'Obedece a ' + e.by)}[e.kind]));
+    // El DM pone o quita estos efectos sin tiradas.
+    function hexButton(id) { const on = E.control?.effects(id).length, b = button('tb-mini', on ? '🧠↩' : '🧠', () => { if (on) { E.control.clear(id); say(label(id) + ' queda libre de conjuros.', 2400); openDm('Escena'); } else dmHex(id); }); b.setAttribute('aria-label', on ? 'Quitar efectos mentales' : 'Dominar, confundir o desterrar'); return b; }
+    function dmHex(id) {
+      const body = sheetOf('form', '¿Qué le pasa a ' + label(id) + '?'); dialog.classList.add('tb-dm-shade'); const rows = [['dominate-monster', 'Cambia de bando'], ['confusion', 'Actúa al azar'], ['banishment', 'Desaparece'], ['slow', 'Va más lento'], ['bestow-curse', 'Puede perder su acción']];
+      body.append(el('p', 'tb-note', 'Sin tirada. Dura 1 minuto o hasta que lo quites.')); const grid = el('div', 'tb-grid'); for (const [k, text] of rows) { const b = button('tb-item', '', () => { const r = E.control.cast({by: 'dm', rule: {...Control.SPELLS[k], key: k, minutes: 1}, targets: [id], dc: 15, mode: 'lost-action', sure: true}); say(r.text[0].toUpperCase() + r.text.slice(1) + '.', 3200); openDm('Escena'); }); b.append(el('strong', '', root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), el('small', '', text)); grid.append(b); } body.append(grid);
     }
     /* ---------- transformaciones ---------- */
     let shaped = new Map();
@@ -679,7 +717,7 @@
         side.addEventListener('change', () => act(() => { const n = JSON.parse(JSON.stringify(state)); n.actors[id].mapParticipant.relation = side.value; n.revision++; E.commitCreature(n); }));
         const minus = button('tb-mini', '−5', () => change(-5)), plus = button('tb-mini', '+5', () => change(5)), gone = button('tb-mini', '✕', () => { if (turns()?.order.includes(id)) throw Error('Termina el combate para quitarla.'); if (!win.confirm('¿Quitar a ' + label(id) + ' del mapa?')) return; E.commitCreature(bestiary.remove(state, id)); openDm('Escena'); });
         if (Forms) line.classList.add('has-form');
-        minus.setAttribute('aria-label', 'Quitar 5 PG'); plus.setAttribute('aria-label', 'Dar 5 PG'); gone.setAttribute('aria-label', 'Quitar del mapa'); line.append(info, side, minus, plus, ...(ghostButton(id)), ...(Forms && a.hp > 0 ? [shapeButton(id)] : []), gone); body.append(line);
+        minus.setAttribute('aria-label', 'Quitar 5 PG'); plus.setAttribute('aria-label', 'Dar 5 PG'); gone.setAttribute('aria-label', 'Quitar del mapa'); line.append(info, side, minus, plus, ...(ghostButton(id)), ...(Forms && a.hp > 0 ? [shapeButton(id)] : []), ...(E.control && a.hp > 0 && !a.possessed && !a.held?.ghost || a.held?.exile ? [hexButton(id)] : []), gone); body.append(line);
         const L = a.hp > 0 ? legend(id) : null; if (L) body.append(legendDesk(id, L));
       }
       const whispers = E.directorLog?.() || []; if (whispers.length) {
@@ -688,12 +726,12 @@
       }
       const row = el('div', 'tb-row');
       row.append(button('tb-second', turns() ? 'Terminar combate' : 'Empezar combate con los que están cerca', () => { if (turns()) { endFight('Fin del combate.'); openDm('Escena'); return; } const ids = visible().filter(v => v.relation !== 'neutral').map(v => v.id); if (!ids.length) throw Error('No hay nadie a la vista.'); startFight(ids); }),
-        button('tb-second', 'Curar al personaje', () => { E.commitCreature(kit.wake(state, me().maxHp)); say('Personaje curado.'); openDm('Escena'); }), ...(Forms ? [button('tb-second', Forms.now(me()) ? 'Devolver al personaje a su forma' : 'Transformar al personaje', () => { if (Forms.now(me())) { E.unform('player'); openDm('Escena'); } else dmShape('player'); })] : []));
+        button('tb-second', 'Curar al personaje', () => { E.commitCreature(kit.wake(state, me().maxHp)); say('Personaje curado.'); openDm('Escena'); }), ...(Forms ? [button('tb-second', Forms.now(me()) ? 'Devolver al personaje a su forma' : 'Transformar al personaje', () => { if (Forms.now(me())) { E.unform('player'); openDm('Escena'); } else dmShape('player'); })] : []), ...(E.control ? [button('tb-second', E.control.effects('player').length ? 'Librar al personaje de conjuros' : 'Hechizar al personaje', () => { if (E.control.effects('player').length) { E.control.clear('player'); openDm('Escena'); } else dmHex('player'); })] : []));
       body.append(row);
     }
     // El fantasma: el DM lo mete en alguien sin tirada, o lo saca.
     function ghostButton(id) {
-      const a = E.mapActor(id), out = !!a?.possessed || a?.held?.ghost; if (!E.possess || !(a?.hp > 0) || !out && (!turns() || !E.possess.rule(id))) return [];
+      const a = E.mapActor(id), out = !!a?.possessed || a?.held?.ghost && !a.held.exile; if (!E.possess || !(a?.hp > 0) || !out && (!turns() || !E.possess.rule(id))) return [];
       const b = button('tb-mini', out ? '👻↩' : '👻', () => { if (out) { say(E.possess.release(a.possessed ? id : a.held.by, 'dm'), 2600); openDm('Escena'); } else dmPossess(id); }); b.setAttribute('aria-label', out ? 'Sacar al fantasma' : 'Poseer a alguien'); return [b];
     }
     function dmPossess(id) {
@@ -737,6 +775,7 @@
         rows.push(big3('', '🕊', 'Fin del combate', 'Decide el DM', () => { if (win.confirm('¿El DM termina el combate?')) endFight('Fin del combate.'); }, fight ? '' : 'No hay combate.')); bar.replaceChildren(...rows); return;
       }
       const lost = fight && lostTurn();
+      if (lost && !p.possessed && ruled()) { const w = SWAY[ruled()]; rows.push(big3('main', w[0], w[1], w[2](), endTurn, mine() ? '' : 'Espera tu turno.')); bar.replaceChildren(...rows); return; }
       if (lost && p.possessed) { rows.push(big3('main', '👻', 'Tu cuerpo no te obedece', p.possessed.name + ' lo controla', endTurn, mine() ? '' : 'Espera tu turno.')); bar.replaceChildren(...rows); return; }
       if (lost) { rows.push(big3('main', '💫', 'Pierdes el turno', 'Estás ' + lost.toLowerCase(), endTurn, mine() ? '' : 'Espera tu turno.')); bar.replaceChildren(...rows); return; }
       const held = fight && !(combat.movementSpeed(p) > 0);
@@ -751,8 +790,9 @@
         else if (away && !waiting && held) rows.push(big3('main off', '⛓', 'No puedes moverte', 'Lo intentas al acabar', () => { throw Error('Al terminar tu turno intentas soltarte con una salvación.'); }));
         else if (away && !waiting && still && !spent && bestiary.ownActionAvailable(state, 'player')) rows.push(big3('main', '🏃', 'Correr', 'para alcanzarlo', () => { dash(); goNear(foe, best.range > 10 ? Math.min(30, best.range) : best.reach, () => {}); }));
         else if (away && !waiting && spent && !still) rows.push(big3('main', '👣', 'Acercarme', label(foe), () => goNear(foe, best.range > 10 ? Math.min(30, best.range) : best.reach, () => {})));
-        else rows.push(big3('main', away ? '👣' : '⚔', away ? 'Ir y atacar' : 'Atacar', arm, () => attack(best?.id), waiting ? 'Espera tu turno.' : !foe ? 'Toca a un enemigo.' : spent ? 'Ya usaste tu acción.' : away && still ? label(foe) + ' está a ' + feet(distance(foe)) + ' y ya no te queda movimiento.' : ''));
+        else rows.push(big3('main', away ? '👣' : '⚔', away ? 'Ir y atacar' : 'Atacar', arm, () => attack(best?.id), waiting ? 'Espera tu turno.' : !foe ? 'Toca a un enemigo.' : E.control?.charmed('player', foe) ? 'Estás bajo su encanto: no puedes hacerle daño.' : spent ? 'Ya usaste tu acción.' : away && still ? label(foe) + ' está a ' + feet(distance(foe)) + ' y ya no te queda movimiento.' : ''));
       }
+      if (fight && !waiting && !turns().order.some(id => relation(id) === 'hostile' && E.mapActor(id)?.hp > 0 && !E.mapActor(id).held?.exile)) { const out = E.control?.banished() || []; if (out.length) rows.push(big3('main', '⏳', 'Dejar pasar el minuto', out.map(label).join(', ') + (out.every(id => Control.OUTSIDER.includes(E.mapActor(id).creatureType)) ? ': no volverá' : ': volverá'), () => E.control.pass())); }
       if (grip && !waiting) { const t = E.gripInfo(); rows.push(big3('', '⛓', grip.inside ? 'Salir' : 'Zafarte', t.text, () => E.breakFree(), t.why)); }
       if (p.buffs?.['dispel-evil-and-good'] && !waiting) { const id = E.possess?.reachable(); if (id) rows.push(big3('', '✝', 'Sacar al espíritu', 'de ' + label(id).replace(' (posesión)', ''), () => say(E.possess.dispel(), 3200), fight && !bestiary.ownActionAvailable(state, 'player') ? 'Ya usaste tu acción.' : '')); }
       if (E.walls?.any() && !waiting) for (const z of E.walls.owned('player')) {
@@ -770,14 +810,15 @@
       if (fight) rows.push(big3('end', '⏭', mine() ? 'Terminar turno' : 'Turno de ' + (turnId() ? label(turnId()) : '…'), '', endTurn, mine() ? '' : 'Está jugando ' + (turnId() ? label(turnId()) : 'otro') + '.'));
       bar.replaceChildren(...rows);
     }
-    let haunt = null;
+    let haunt = null, foeWas = null;
     function paintTarget() {
-      if (E.mapActor(picked)?.held?.ghost) picked = E.mapActor(picked).held.by === 'player' ? null : E.mapActor(picked).held.by;
+      if (picked && relation(picked) === 'ally' && Control?.of(E.mapActor(picked), 'thrall') && foeWas === picked) picked = visible().find(v => v.relation === 'hostile')?.id || null; foeWas = picked && relation(picked) === 'hostile' ? picked : null;
+      if (E.mapActor(picked)?.held?.ghost) picked = E.mapActor(picked).held.exile || E.mapActor(picked).held.by === 'player' ? null : E.mapActor(picked).held.by;
       // Al quedar libre el aliado que tenías marcado, la mira pasa al fantasma.
       if (haunt && picked === haunt.id && !E.mapActor(picked)?.possessed) picked = E.mapActor(haunt.by)?.hp > 0 ? haunt.by : null; haunt = E.mapActor(picked)?.possessed ? {id: picked, by: E.mapActor(picked).possessed.by} : null;
       const id = picked, a = id && E.mapActor(id); target.hidden = !(a?.hp > 0) || me().hp <= 0; if (target.hidden) { target.replaceChildren(); return; }
       const head = el('div', 'tb-target-head'), info = el('span', 'tb-line-text'), close = button('tb-mini', '✕', () => { picked = null; }); close.setAttribute('aria-label', 'Quitar selección');
-      info.append(el('strong', '', label(id)), el('small', '', woundText(a.hp, a.maxHp) + ' · ' + feet(distance(id)) + (a.possessed?.was === 'ally' ? ' · túmbalo' + (kit?.list(state, {now: E.readMinute()}).some(r => r.id === 'turn-undead' && r.remaining) ? ' o expúlsalo' : '') + ': no muere' : '') + (a.conditions?.length ? ' · ' + conditionsOf(a).join(', ') : ''))); head.classList.add('rel-' + relation(id)); head.append(info, close);
+      info.append(el('strong', '', label(id)), el('small', '', woundText(a.hp, a.maxHp) + ' · ' + feet(distance(id)) + (Control?.of(a, 'thrall')?.was === 'ally' ? ' · hiérelo o túmbalo: no muere' : '') + (a.possessed?.was === 'ally' ? ' · túmbalo' + (kit?.list(state, {now: E.readMinute()}).some(r => r.id === 'turn-undead' && r.remaining) ? ' o expúlsalo' : '') + ': no muere' : '') + hexTags(id).map(x => ' · ' + x).join('') + (a.conditions?.length ? ' · ' + conditionsOf(a).join(', ') : ''))); head.classList.add('rel-' + relation(id)); head.append(info, close);
       const bar2 = el('span', 'tb-bar'), fill = el('i'); bar2.classList.add('rel-' + relation(id)); fill.style.width = Math.max(4, Math.round(a.hp / a.maxHp * 4) * 25) + '%'; bar2.append(fill);
       const row = el('div', 'tb-row'), arms = weapons(); if (relation(id) === 'hostile' && arms.length > 1) for (const w of arms.slice(0, 6)) { const b = button('tb-chip', w.name + ' · ' + w.dice, () => attack(w.id)); b.disabled = !reaches(id, w) || !!turns() && (!mine() || !E.canPlayerWeapon()); row.append(b); }
       if (relation(id) !== 'hostile') row.append(button('tb-chip', '⚔ Atacar', () => { if (!turns() && !win.confirm('¿Atacar a ' + label(id) + '? No es tu enemigo.')) return; attack(); }));
@@ -794,7 +835,7 @@
     function paintHero() {
       const p = me(), r = Math.max(0, p.hp / p.maxHp); heroName.textContent = p.name || 'Personaje'; heroFill.style.width = r * 100 + '%'; heroFill.className = r > .5 ? '' : r > .25 ? 'mid' : 'low';
       heroHp.textContent = p.hp + '/' + p.maxHp + (p.temporaryHp ? ' +' + p.temporaryHp : '');
-      const c = p.spellcasting?.concentration, tags = [p.possessed ? '👻 ' + p.possessed.name + ' en tu cuerpo' : '', p.held?.inside ? 'Dentro de ' + label(p.held.by) : '', ...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
+      const c = p.spellcasting?.concentration, tags = [p.possessed ? '👻 ' + p.possessed.name + ' en tu cuerpo' : '', ...hexTags('player'), p.held?.exile ? '' : p.held?.inside ? 'Dentro de ' + label(p.held.by) : '', ...conditionsOf(p), p.raging ? 'Furia' : '', p.hiddenFrom ? 'Oculto' : '', p.dodging && turns() ? 'Esquivando' : '', ...Object.keys(p.buffs || {}).filter(k => k !== c?.spellId).map(k => root.FH_DND_CONTENT_TEXT?.spellNames?.[k] || k), c ? '◎ ' + (root.FH_DND_CONTENT_TEXT?.spellNames?.[c.spellId] || c.spellId) : ''].filter(Boolean);
       let ac = p.armorClass; try { ac = sheet.overview(p).armorClass; } catch {} const xp = XP?.progress(p); heroXp.style.width = Math.round((xp?.ratio || 0) * 100) + '%'; hero.title = xp ? xp.to === null ? xp.xp + ' PX · nivel máximo' : xp.xp + ' / ' + xp.to + ' PX' : ''; heroMeta.textContent = 'CA ' + ac + ' · Nv ' + p.level + (xp?.ready ? ' ⬆' : '') + (tags.length ? ' · ' + tags.join(', ') : '');
       const look = Forms?.now(p)?.beast || p.classId; if (heroIcon.dataset.id !== look) { heroIcon.dataset.id = look; heroIcon.replaceChildren(face()); }
     }
@@ -819,7 +860,7 @@
       if (closed) return; if (!box.classList.contains('tb-away')) { paintFloats(); try { tale?.paint(); } catch (error) { if (!tick.tale) { tick.tale = 1; console.warn('[Historia]', error); } } } if (now - lastTick < 220) return; lastTick = now; E.story?.attend?.(attention(now));
       try { const lines = kit?.expire(state, E.readMinute()) || []; if (lines.length) { state.revision++; E.save(); say(lines.join(' ')); } fade(E.readMinute()); watchForms(); checkFight(now);
         // Quien no puede actuar pierde el turno sin tener que pulsar nada.
-        const lost = mine() && lostTurn() ? turns().round + ':' + turnId() : ''; if (lost && lost === lostKey && now - lostAt > 2400) { lostKey = ''; E.finishClockRound(); } else if (lost !== lostKey) { lostKey = lost; lostAt = now; if (lost && !me().possessed) say('Estás ' + lostTurn().toLowerCase() + ': pierdes el turno.', 2200); } } catch (error) { if (!tick.warned) { tick.warned = 1; console.warn('[Mesa D&D]', error); } }
+        const lost = mine() && lostTurn() ? turns().round + ':' + turnId() : ''; if (lost && lost === lostKey && now - lostAt > 2400) { lostKey = ''; E.finishClockRound(); } else if (lost !== lostKey) { lostKey = lost; lostAt = now; if (lost && !me().possessed && !ruled()) say('Estás ' + lostTurn().toLowerCase() + ': pierdes el turno.', 2200); } } catch (error) { if (!tick.warned) { tick.warned = 1; console.warn('[Mesa D&D]', error); } }
       update();
     }
     // Tocar una criatura en el mapa la selecciona.

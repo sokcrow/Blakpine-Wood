@@ -70,7 +70,7 @@
     if (/Un humanoide/i.test(text)) row.only = ['humanoid'];
     return row.damage || row.condition ? row : null;
   }
-  const NEVER = ['Enslave', 'Fey Charm', 'Swallow', 'Engulf', 'Possession', 'Deadly Leap', 'Create Whirlwind', 'Death Glare', 'Tentacles', 'Tentacle Slam', 'Nightmare Haunting', 'Fling', 'Antennae', 'Wall of Ice', 'Luring Song', 'Roar', 'Whirlwind', 'Lightning Storm', 'Etherealness', 'Fetid Cloud'];
+  const NEVER = ['Enslave', 'Fey Charm', 'Charm', 'Slow', 'Swallow', 'Engulf', 'Possession', 'Deadly Leap', 'Create Whirlwind', 'Death Glare', 'Tentacles', 'Tentacle Slam', 'Nightmare Haunting', 'Fling', 'Antennae', 'Wall of Ice', 'Luring Song', 'Roar', 'Whirlwind', 'Lightning Storm', 'Etherealness', 'Fetid Cloud'];
   const cache = new Map();
   function rows(actor, texts) {
     const species = actor?.bestiaryId; if (!species) return [];
@@ -98,10 +98,10 @@
   const CONTROL = {
     'hold-person': {condition: 'paralyzed', rounds: 10, repeat: true, only: ['humanoid']}, 'hold-monster': {condition: 'paralyzed', rounds: 10, repeat: true, except: ['undead']},
     'blindness-deafness': {condition: 'blinded', rounds: 10, repeat: true}, fear: {condition: 'frightened', rounds: 10, repeat: true}, web: {condition: 'restrained', rounds: 10, repeat: true},
-    entangle: {condition: 'restrained', rounds: 10, repeat: true}, command: {condition: 'prone', rounds: 0}, confusion: {condition: 'incapacitated', rounds: 3, repeat: true},
+    entangle: {condition: 'restrained', rounds: 10, repeat: true}, command: {condition: 'prone', rounds: 0},
     'hypnotic-pattern': {condition: 'incapacitated', rounds: 10, wakes: true}, 'hideous-laughter': {condition: 'incapacitated', rounds: 10, repeat: true}
   };
-  const SKIP = ['dimension-door', 'fire-shield', 'dream', 'heat-metal', 'guardian-of-faith', 'plane-shift', 'contagion', 'ray-of-enfeeblement', 'spiritual-weapon', 'sleep'];
+  const SKIP = ['dimension-door', 'fire-shield', 'dream', 'heat-metal', 'guardian-of-faith', 'plane-shift', 'contagion', 'ray-of-enfeeblement', 'spiritual-weapon', 'sleep', 'confusion', 'banishment', 'slow', 'bestow-curse', 'dominate-person', 'dominate-beast', 'dominate-monster'];
   const pickLevel = (table, max) => { const k = Object.keys(table || {}).map(Number).filter(n => n <= max); return k.length ? table[Math.max(...k)] : null; };
   const diceList = text => String(text || '').split(/(?<=\d)\s*\+\s*(?=\d+d)/).map(x => x.replace(/\s/g, '')).filter(x => /^\d+d\d+([+-]\d+)?$/.test(x));
   function spellRows(options, {attackBonus = null, modifier = 0, names} = {}) {
