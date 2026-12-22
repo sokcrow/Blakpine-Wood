@@ -145,9 +145,12 @@
   root.addEventListener('message',receive);
   const visible=()=>{lastFrame=Date.now();};
   doc.addEventListener('visibilitychange',visible);
+  let lastTick=Date.now();
   const timer=root.setInterval(()=>{
+   // Una pregunta abierta («¿Usas Escudo?») también detiene este reloj: si llega tarde, la página estuvo en pausa.
+   const now=Date.now(),paused=now-lastTick>3000;lastTick=now;
    // Un rAF suspendido al cambiar de pestaña no es un fallo del juego.
-   if(doc.hidden){lastFrame=Date.now();return;}
+   if(doc.hidden||paused){lastFrame=now;return;}
    if(running&&!failed&&Date.now()-lastFrame>8000)record({kind:'fatal',stage:'frame',message:T.frameStopped});
   },1000);
   copy.addEventListener('click',async()=>{

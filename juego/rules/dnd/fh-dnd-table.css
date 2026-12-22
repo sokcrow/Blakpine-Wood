@@ -131,7 +131,7 @@ body.fh-table-on .fh-location-hud{top:calc(max(8px,env(safe-area-inset-top)) + 5
 .tb-act{min-width:92px}
 }
 @media (min-width:1100px) and (min-height:620px){
-.tb-hero{width:300px}.tb-act{min-height:70px;max-width:150px}.tb-act strong{font-size:14px}.tb-act small{font-size:12px;max-width:130px}.tb-log{width:340px}.tb-log p{font-size:13.5px}.tb-order button{width:42px;height:42px}.tb-order{max-width:640px}
+.tb-hero{width:300px}.tb-act{min-height:70px;max-width:150px}.tb-act strong{font-size:14px}.tb-act small{font-size:12px;max-width:130px}.tb-log{width:340px;top:calc(max(8px,env(safe-area-inset-top)) + 86px)}.tb-log p{font-size:13.5px}.tb-order button{width:42px;height:42px}.tb-order{max-width:640px}
 .tb-bubble{max-width:340px;font-size:16px}.tb-sheet{max-width:760px}
 }
 /* Escritorio de historias del DM. */
