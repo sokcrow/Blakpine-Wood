@@ -13,7 +13,7 @@
   // Qué tan difícil es agarrarse: la CD de Atletismo. Sin nombre aquí, no hay de dónde sujetarse.
   const GRIPS = Object.freeze({escalera: {dc: 0, name: 'Escalera'}, hiedra: {dc: 5, name: 'Enredadera'}, red: {dc: 5, name: 'Red'}, tronco: {dc: 10, name: 'Tronco'}, roca: {dc: 10, name: 'Roca con salientes'}, muro: {dc: 15, name: 'Muro de piedra'}, liso: {dc: 20, name: 'Pared casi lisa'}});
 
-  const DOOR_OPEN = PI / 2, FLING = 4.2, ONE_HAND = .8, WALK = 1.75, RUNG = .3, AWAY = .36, inFeet = v => Math.round(v / WALK * 30);
+  const DOOR_OPEN = PI / 2, REACH = .40, FLING = 4.2, ONE_HAND = .8, WALK = 1.75, RUNG = .3, AWAY = .36, inFeet = v => Math.round(v / WALK * 30);
   const left = n => [-n[2], 0, n[0]]; // la izquierda de quien mira de frente a una pared con normal n
 
   /* De la hoja a lo que el cuerpo puede hacer. Salto: las reglas de 5e (altura 3 + mod. FUE pies, largo = FUE en pies; la mitad sin carrera).
@@ -300,9 +300,21 @@
       // La mano es la que queda de ese lado, así el brazo no cruza el cuerpo. Si esa lleva el arma, la otra.
       const h = d.handle(f), {m} = d.frame(), off = (h[0] - p[0]) * -m[1] * f + (h[2] - p[2]) * m[0] * f, hand = spare() || (abs(off) < .06 ? f > 0 ? 'L' : 'R' : off > 0 ? 'L' : 'R'), way = d.way || d.only || -f;
       me.mode = 'door'; me.vel = [0, 0, 0]; me.crouch = min(me.crouch, .82); d.busy = me;
-      me.task = {door: d, s: f, face: f, hand, shut, force, run, ok: e.ok, manual, moved: 0, held: 0, stage: 'toma', t: 0, grip: 0, push: 0, spin: 0, aim: null, goal: shut ? 0 : way * DOOR_OPEN, start: [...p], stuck: 0, home: d.side(p), keep: min(.31, abs((p[0] - d.hinge[0]) * d.n[0] + (p[2] - d.hinge[1]) * d.n[1])), carry: false, slides: shut, yaw0: me.yaw,
+      me.task = {door: d, s: f, face: f, hand, shut, force, run, ok: e.ok, manual, moved: 0, held: 0, stage: 'toma', t: 0, grip: 0, push: 0, spin: 0, aim: null, goal: shut ? 0 : way * DOOR_OPEN, start: [...p], stuck: 0, home: d.side(p), keep: min(.31, abs((p[0] - d.hinge[0]) * d.n[0] + (p[2] - d.hinge[1]) * d.n[1])), carry: false, slides: shut, own: d.angle ? d.way : 0, yaw0: me.yaw,
         rate: force || run ? 7.5 : me.crouch > .4 ? 1.05 : 2.5, reach: (force ? .24 : run ? .16 : .3) * (.5 + .5 * who.ease)};
+      if (e.ok && (!manual || shut)) { aside(me.task, Math.sign(me.task.goal - d.angle)); }
+      if (!force) { const q = stand(me.task, p).at; me.task.reach = max(me.task.reach, hypot(q[0] - p[0], q[1] - p[2]) / 2.1); }
     }
+    /* Si la hoja viene hacia uno, estorba quien esté dentro de su arco. Sale de él hacia afuera, por donde ya estaba, y la hoja le pasa por delante:
+     * nunca cambia de lado de la hoja. k.spot: {at: ángulo donde se para, r: a cuánto de la bisagra}. Pegado a la bisagra, al abrir, retrocede con ella. */
+    const polar = (d, w, q) => { const x = q[0] - d.hinge[0], z = q[2] - d.hinge[1]; return atan2((x * d.n[0] + z * d.n[1]) * w, x * d.dir[0] + z * d.dir[1]); }, onArc = (d, w, a, r) => { const c = Math.cos(a) * r, s = Math.sin(a) * r * w; return [d.hinge[0] + d.dir[0] * c + d.n[0] * s, d.hinge[1] + d.dir[1] * c + d.n[1] * s]; };
+    function aside(k, to) {
+      const d = k.door, w = d.way || k.own || d.only || to; if (k.spot || !to || to * d.face(me.pos) <= 0 || w * k.home <= 0) return; const opens = to * w > 0; if (opens && !k.carry && (k.start[0] - d.hinge[0]) * d.dir[0] + (k.start[2] - d.hinge[1]) * d.dir[1] < d.w * .42) return;
+      const r = d.w + .28, a0 = clamp(polar(d, w, me.pos), .24, DOOR_OPEN - .1), now = d.angle * w, first = opens ? min(a0, now + REACH) : max(a0, now - REACH), free = a => { const q = onArc(d, w, a, r), b = [q[0], me.pos[1], q[1]]; space.push(b, R, [.42, tall * .5, tall * .78], v => !v.ghost && !v.door); return hypot(b[0] - q[0], b[2] - q[1]) < .08; };
+      for (let i = 0; i < 12; i++) for (const e of i ? [1, -1] : [1]) { const a = first + e * i * .1; if (a < .24 || a > DOOR_OPEN - .1 || !free(a)) continue; k.spot = {at: i ? a : a0, r, w, side: d.face(me.pos), opens}; return; }
+    }
+    // Antes de que le pase, se acerca lo que haga falta para alcanzarla; después vuelve a su sitio. Quien la lleva a mano la sigue teniendo al alcance.
+    function arc(k) { const o = k.spot, now = k.door.angle * o.w; let a = o.at; if (k.manual) a = clamp(a, now - REACH, now + REACH); else a = o.opens ? min(a, max(now, 0) + REACH) : max(a, now - REACH); return onArc(k.door, o.w, clamp(a, .24, DOOR_OPEN - .1), o.r); }
     // Qué tan lejos de la hoja, puesta en ese ángulo, queda alguien parado en q.
     const offLeaf = (d, q, a) => { const c = Math.cos(a), s = Math.sin(a), u = [d.dir[0] * c + d.n[0] * s, d.dir[1] * c + d.n[1] * s], x = q[0] - d.hinge[0], z = q[2] - d.hinge[1], t = clamp(x * u[0] + z * u[1], 0, d.w); return hypot(x - u[0] * t, z - u[1] * t); };
     /* Dónde se para quien la tiene tomada: de su lado, donde ya estaba. Al empujar no sigue a la manija, la mano se desliza por la hoja (hold);
@@ -312,12 +324,13 @@
       k.g = k.g === undefined ? top : k.g + clamp(g - k.g, -dt * 3.5, dt * 3.5); k.flat = clamp((top - k.g) / .1, 0, 1); const o = k.s * lerp(.09, .045, k.flat); k.hold = [d.hinge[0] + u[0] * k.g + m[0] * o, d.y + 1.02 + .1 * k.flat, d.hinge[1] + u[1] * k.g + m[1] * o]; k.gone = dist(k.g);
     }
     // Ya está fuera del barrido de la hoja: más allá del canto, o ya le pasó.
-    const clear = k => { const d = k.door, x = me.pos[0] - d.hinge[0], z = me.pos[2] - d.hinge[1]; return hypot(x, z) > d.w + .26 || (atan2(x * d.n[0] + z * d.n[1], x * d.dir[0] + z * d.dir[1]) - d.angle) * (k.side0 || k.face) < -.1; };
+    const clear = k => { const d = k.door, x = me.pos[0] - d.hinge[0], z = me.pos[2] - d.hinge[1]; return hypot(x, z) > d.w + .24 || past(k); };
+    const past = k => { const o = k.spot; return !!o && (polar(k.door, o.w, me.pos) - k.door.angle * o.w) * (o.opens ? 1 : -1) < -.1; };
     function stand(k, from, pulls = false) {
       const d = k.door, {d: u, m} = d.frame(), arm = tall * (k.force ? .26 : .36), h = d.handle(0); let x = from[0], z = from[2]; const ax = v => d.hinge[0] + u[0] * v, az = v => d.hinge[1] + u[1] * v;
-if (pulls && k.spot && !clear(k)) [x, z] = k.spot;
-      let l = hypot(x - h[0], z - h[2]); if (l > arm && !k.shut && (!k.slides || k.stage === 'toma') && !(k.passed && !k.manual && !k.carry)) { x = h[0] + (x - h[0]) / l * arm; z = h[2] + (z - h[2]) / l * arm; }
-      else if (k.slides && k.hold && k.gone > tall * .40) { const q = tall * .40 / k.gone; x = lerp(k.hold[0], x, q); z = lerp(k.hold[2], z, q); } // un pasito, sin salir de su lado
+      const out = k.spot && !(k.carry && clear(k)); if (out) [x, z] = arc(k);
+      let l = hypot(x - h[0], z - h[2]); if (!out && l > arm && !k.shut && (!k.slides || k.stage === 'toma') && !(k.passed && !k.manual && !k.carry)) { x = h[0] + (x - h[0]) / l * arm; z = h[2] + (z - h[2]) / l * arm; }
+      else if (!out && k.slides && k.hold && k.gone > tall * .40) { const q = tall * .40 / k.gone; x = lerp(k.hold[0], x, q); z = lerp(k.hold[2], z, q); } // un pasito, sin salir de su lado
       const t = clamp((x - d.hinge[0]) * u[0] + (z - d.hinge[1]) * u[1], 0, d.w), nx = x - ax(t), nz = z - az(t), g = hypot(nx, nz), least = k.force ? .40 : .31; if (g < least) { const q = g > .02 ? [nx / g, nz / g] : [m[0] * k.face, m[1] * k.face]; x = ax(t) + q[0] * least; z = az(t) + q[1] * least; }
       if (!k.carry) { const c = ((x - d.hinge[0]) * d.n[0] + (z - d.hinge[1]) * d.n[1]) * k.home, lack = k.keep - c; if (lack > 0) { x += d.n[0] * lack * k.home; z += d.n[1] * lack * k.home; } }
       const c = min(d.w * .72, (k.g ?? d.w) * .85), look = [ax(c) - x, az(c) - z]; l = hypot(...look) || 1; return {at: [x, z], look: [look[0] / l, look[1] / l]};
@@ -335,16 +348,15 @@ if (pulls && k.spot && !clear(k)) [x, z] = k.spot;
           const gap = k.aim - d.angle; if (!input.act) { if (k.moved < .06 && k.held < .3) { k.manual = false; } else if (abs(gap) > .3) { k.spin = Math.sign(gap) * max(abs(k.spin), min(8, 3.4 + abs(gap) * 5)); k.hurl = true; } else { if (abs(d.angle) < .14 && d.angle) { d.turn(0, me); d.way = 0; d.tell('cierra', .5); } k.stage = 'suelta'; } }
           k.held += dt; const {m} = d.frame(), walk = want ? (dx * -m[0] + dz * -m[1]) * want * -1.5 * dt : 0, ask = (input.swing || 0) + walk; k.moved += abs(ask);
           // Cerrada, la mano decide hacia dónde: empujar o jalar. El pestillo pide un tironcito para salir.
-          const w = d.way || d.only, lo = w > 0 ? 0 : -DOOR_OPEN, hi = w < 0 ? 0 : DOOR_OPEN; k.aim = clamp(k.aim + ask, lo, hi); spin = !d.angle && abs(k.aim) < .06 ? 0 : clamp((k.aim - d.angle) * 16, -9, 9); if (!d.angle && d.only && ask * d.only < -.001 && k.aim === 0 && !k.told && (k.wrong = (k.wrong || 0) + abs(ask)) > .5) { k.told = true; say('aviso', {text: d.only === k.face ? 'Esta puerta se jala' : 'Esta puerta se empuja'}); }
+          const w = k.own || d.way || d.only, lo = w > 0 ? 0 : -DOOR_OPEN, hi = w < 0 ? 0 : DOOR_OPEN; k.aim = clamp(k.aim + ask, lo, hi); spin = !d.angle && abs(k.aim) < .06 ? 0 : clamp((k.aim - d.angle) * 16, -9, 9); if (!d.angle && d.only && ask * d.only < -.001 && k.aim === 0 && !k.told && (k.wrong = (k.wrong || 0) + abs(ask)) > .5) { k.told = true; say('aviso', {text: d.only === k.face ? 'Esta puerta se jala' : 'Esta puerta se empuja'}); }
         }
         if (!k.manual) { const left = k.goal - d.angle; spin = Math.sign(left) * min(k.rate, max(.8, abs(left) * 9)); if (k.force || k.run) spin = Math.sign(left) * k.rate; }
-        { const to = Math.sign(k.hurl ? k.spin : spin); const hinge = (k.start[0] - d.hinge[0]) * d.dir[0] + (k.start[2] - d.hinge[1]) * d.dir[1] < d.w * .42; if (to * k.face > 0 && !k.pulls && !k.spot && !clear(k) && (k.shut ? d.angle * k.home > 0 : k.carry || !hinge)) { const {d: u, m} = d.frame(), q = [d.hinge[0] + u[0] * (d.w + .22) + m[0] * k.face * .36, me.pos[1], d.hinge[1] + u[1] * (d.w + .22) + m[1] * k.face * .36], a = [...q]; space.push(a, R, [.42, tall * .5, tall * .78], v => !v.ghost && !v.door); k.side0 = k.face; k.spot = hypot(a[0] - q[0], a[2] - q[2]) < .12 && reachable([[me.pos[0], me.pos[1] + .6, me.pos[2]], [a[0], a[1] + .6, a[2]]].map((v, i) => i ? v : [v[0] + m[0] * k.face * .1, v[1], v[2] + m[1] * k.face * .1])) ? [a[0], a[2]] : null; } // jalar es que la hoja venga hacia uno
-          k.pulls = k.spot ? to * k.side0 > 0 : to * k.face > 0; k.slides = k.shut || !!to && !k.pulls && !k.carry && !k.force; k.passed = !!k.spot && clear(k); if (k.pulls && !clear(k)) { k.hurl = false; spin = clamp(spin, -2.4, 2.4); k.spin = clamp(k.spin, -2.4, 2.4); } if (to && (k.stage === 'gira' || k.hurl)) { const next = d.angle + to * max(.05, abs(k.spin) * dt * 1.5), now = offLeaf(d, me.pos, d.angle), then = offLeaf(d, me.pos, next); k.blocked = then < .255 && then < now - 1e-4; } else k.blocked = false; }
+        { const to = Math.sign(k.hurl ? k.spin : spin); aside(k, to); k.pulls = to * d.face(me.pos) > 0; k.slides = !k.spot && (k.shut || !!to && !k.pulls && !k.carry && !k.force); k.passed = past(k); if (k.pulls && !clear(k)) { k.hurl = false; spin = clamp(spin, -2.4, 2.4); k.spin = clamp(k.spin, -2.4, 2.4); } if (to && (k.stage === 'gira' || k.hurl)) { const next = d.angle + to * max(.05, abs(k.spin) * dt * 1.5), now = offLeaf(d, me.pos, d.angle), then = offLeaf(d, me.pos, next); k.blocked = then < .255 && then < now - 1e-4; } else k.blocked = false; }
         if (k.blocked) { spin = 0; k.spin = 0; k.hurl = false; k.stage = 'gira'; k.jam = (k.jam || 0) + dt; if (k.jam > .9 && !(k.manual && input.act)) { k.stage = 'suelta'; say('aviso', {text: 'No hay lugar para que abra hacia ti'}); } } else k.jam = 0;
         if (!k.hurl && !k.pulls && !k.force && !k.slides) { const h = d.handle(0), l = hypot(h[0] - me.pos[0], h[2] - me.pos[2]); if (l > tall * .42 && abs(spin) < FLING) spin *= .3; } // que el cuerpo alcance a la hoja
         if (!k.hurl) k.spin += clamp(spin - k.spin, -dt * 60, dt * 60); k.push = clamp(k.spin * -k.face / 3, -1, 1);
         // Fuera de alcance y sin nadie que la guíe: un último impulso, lo justo para que llegue sola.
-        if (!k.manual && !k.carry && !k.force && !k.hurl && k.stage === 'gira' && k.gone > tall * .47 && k.grip > .9 && (k.slides || k.passed) && !k.shut) { const left = k.goal - d.angle; if (abs(left) > .05) { d.spin = Math.sign(left) * max(abs(k.spin) * .6, abs(left) * .95 + .35); d.thrower = me; me.flung = d; k.stage = 'suelta'; } }
+        if (!k.manual && !k.carry && !k.force && !k.hurl && k.stage === 'gira' && k.gone > tall * .47 && k.grip > .9 && (k.slides || k.passed)) { const left = k.goal - d.angle; if (abs(left) > .05) { d.spin = Math.sign(left) * max(abs(k.spin) * .6, abs(left) * .95 + .35); d.thrower = me; me.flung = d; k.stage = 'suelta'; } }
         if (k.stage === 'gira' && (abs(k.spin) > FLING || k.hurl)) { d.spin = Math.sign(k.spin) * max(abs(k.spin), k.manual ? min(8, 3.4 + abs(k.aim - d.angle) * 5) : 0); d.thrower = k.pulls && !clear(k) ? null : me; me.flung = d; k.threw = true; k.stage = 'suelta'; say('portazo', {shut: k.spin * d.way < 0}); }
         else if (k.stage === 'gira') { const r = d.move(k.spin, dt, me); if (r === 'choca') { k.spin = 0; k.stuck += dt; k.aim = d.angle; if (!k.manual && k.stuck > .7) { k.stage = 'suelta'; say('aviso', {text: 'Hay alguien en medio de la puerta'}); } } else { k.stuck = 0; if (!k.manual && (r || abs(k.goal - d.angle) < .012)) { if (!k.goal && d.angle && d.turn(0, me)) { d.way = 0; d.tell('cierra', .8); } k.stage = 'suelta'; } } go = stand(k, me.pos, k.pulls); }
       }

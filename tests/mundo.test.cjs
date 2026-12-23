@@ -259,3 +259,10 @@ test('puertas del campo: abrir, cerrar y volver a abrir a toques, sin dar un pas
   for(const open of [true,false,true]){hold(w,240,i=>({act:i>2&&i<5}),()=>assert.ok(side()>.15,name+' cambió de lado'));assert.equal(Math.abs(d.angle)>1.4,open,name+' '+d.angle);if(!open)assert.equal(d.angle,0,'cierra del todo');}
   d.turn(0);d.way=0;d.locked=was;}
 });
+test('la hoja nunca atraviesa a quien la mueve: abrir y cerrar deja a cada quien de su lado y en su sitio',()=>{
+ for(const only of [0,1,-1])for(const k of [1,-1])for(const a of [.15,.55,.95])for(const drag of [0,1,-1]){if(drag*only<0)continue;const s=shut({only}),d=s.doors[0],yaw=k>0?0:Math.PI,w=M.walker(s,M.traits(LEAN),{at:[-.54+a,0,3-k*.6],yaw}),name=`${only} ${k} ${a} ${drag}`;
+  const where=()=>{const u=d.frame().d,x=w.pos[0]-d.hinge[0],z=w.pos[2]-d.hinge[1],t=Math.max(0,Math.min(d.w,x*u[0]+z*u[1]));return {off:Math.hypot(x-u[0]*t,z-u[1]*t),r:Math.hypot(x,z)};};let face=d.face(w.pos);const spots=[];
+  for(const turn of [1,-1,1]){hold(w,260,i=>drag?{act:i>2&&i<200,swing:i>30&&i<150?drag*turn*.013:0}:{act:i>2&&i<5},()=>{const q=where(),f=d.face(w.pos);assert.ok(q.off>.24,name+' la toca a '+q.off);if(f!==face){assert.ok(q.r>d.w+.15,name+' la cruzó');face=f;}});assert.equal(Math.abs(d.angle)>1.4,turn>0,name+' '+d.angle);spots.push([...w.pos]);}
+  if(a>.5)for(const p of spots)assert.ok(p[0]-d.hinge[0]>.42,name+' acabó del lado de la bisagra');
+ }
+});

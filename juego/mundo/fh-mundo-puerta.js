@@ -17,7 +17,7 @@
   function create(space, {hinge, dir, y = 0, w = 1.09, h = 2.1, only = 0, lock = 0, tint = '#7d5432'}) {
     const n = [dir[1], -dir[0]], door = {hinge, dir, n, y, w, h, tint, only, lock, locked: lock > 0, angle: 0, piece: null, busy: null, spin: 0, way: 0, thrower: null};
     const along = a => [dir[0] * cos(a) + n[0] * sin(a), dir[1] * cos(a) + n[1] * sin(a)], yawOf = d => atan2(-d[1], d[0]);
-    function set(a) { const d = along(a), next = F.box(hinge[0] + d[0] * w / 2, y, hinge[1] + d[1] * w / 2, w, h, THICK, yawOf(d), {mat: 'tabla', tint, hidden: true, door}); if (door.piece) space.drop(door.piece); space.add(next); door.piece = next; door.angle = a; }
+    function set(a) { const d = along(a), next = F.box(hinge[0] + d[0] * w / 2, y, hinge[1] + d[1] * w / 2, w, h, THICK, yawOf(d), {mat: 'tabla', tint, hidden: true, door}); if (door.piece) space.drop(door.piece); space.add(next); door.piece = next; door.angle = a || 0; }
     // Gira hasta «a» si no hay nadie en medio. who: quien la mueve, que ya se aparta solo.
     function turn(a, who) {
       const d = along(a); for (const b of space.bodies?.() || []) { if (b === who || b.pos[1] > y + h || b.pos[1] + b.height < y) continue; const x = b.pos[0] - hinge[0], z = b.pos[2] - hinge[1], t = min(w, max(0, x * d[0] + z * d[1])); if (hypot(x - d[0] * t, z - d[1] * t) < .28) return false; }
