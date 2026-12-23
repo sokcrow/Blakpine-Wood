@@ -101,7 +101,7 @@ export function create({makeCanvas}) {
     const shape = geometry(ch); let face = null; try { face = portrait(shape, ch, canvas.getContext('2d').getImageData(0, 0, size, size)); } catch {}
     // De cerca la cara es otra capa, con párpados, cejas y boca que se mueven; entonces no va pintada en la piel.
     let mimic = null; if (live) try { mimic = features(ch); paintAtlas(canvas.getContext('2d'), ch, size); } catch { mimic = null; }
-    return {key, spec: chosen, geometry: shape, face, mimic, bones: skeleton(ch), clips: clips.map(c => clip(ch, c)).filter(Boolean), height: ch.height * ch.scale * grow, scale: ch.scale * grow, canvas};
+    return {key, spec: chosen, geometry: shape, face, mimic, bones: skeleton(ch), grip: ch.grip?.side ? {side: ch.grip.side, kind: ch.grip.kind, off: (ch.grip.off || 0) * ch.grip.cm} : null, clips: clips.map(c => clip(ch, c)).filter(Boolean), height: ch.height * ch.scale * grow, scale: ch.scale * grow, canvas};
   }
   return {actor, clip: (key, name) => built.has(key) ? clip(built.get(key), name) : null, drop: key => built.delete(key), names: () => Object.keys(CLIPS)};
 }

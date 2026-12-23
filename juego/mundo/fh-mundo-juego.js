@@ -24,7 +24,7 @@
     }
     const roll = () => 1 + floor(Math.random() * 20);
     async function dress(profile, sheetOf, at, yaw, tell) {
-      const key = 'm' + ++serial, data = await shop.ask({act: 'actor', key, profile, size: view.state.shadows ? 1024 : 512, clips: ['Reposo']}, () => 5), b = view.person(A.body(THREE, data)); b.fade(1); b.play('Reposo'); const hold = S.fit(data); b.sheath = hold; b.scabbard = S.wear(THREE, b, hold); for (const name of ['Caminar', 'Correr', 'En guardia', ...(b.armed ? ['Ataque', 'Reposo' + FREE, 'Caminar' + FREE, 'Correr' + FREE] : [])]) shop.ask({act: 'clip', key, name}, () => 4).then(c => b.learn(c), () => {});
+      const key = 'm' + ++serial, data = await shop.ask({act: 'actor', key, profile, size: view.state.shadows ? 1024 : 512, clips: ['Reposo']}, () => 5), b = view.person(A.body(THREE, data)); b.fade(1); b.play('Reposo'); const hold = S.fit(data); b.sheath = hold; b.bulk = root.FHMundoBulto; b.scabbard = S.wear(THREE, b, hold); for (const name of ['Caminar', 'Correr', 'En guardia', ...(b.armed ? ['Ataque', 'Reposo' + FREE, 'Caminar' + FREE, 'Correr' + FREE] : [])]) shop.ask({act: 'clip', key, name}, () => 4).then(c => b.learn(c), () => {});
       const traits = M.traits({...sheetOf, height: b.height, bound: place.bound}), w = M.walker(place.space, traits, {at, yaw, roll, tell}); if (hold) { w.armed = {side: hold.side, two: hold.two, time: hold.time, focus: hold.focus}; w.drawn = sheetOf.drawn ?? hold.focus; w.draw = w.drawn ? 1 : 0; } return {b, w, traits, limbs: C.create(b, place.space, {height: b.height}), key, face: data.face};
     }
     async function wear(h, keep) {

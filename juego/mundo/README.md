@@ -7,6 +7,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-forma.js` | Piezas sólidas (caja, poste, viga, roca, prisma), espacio, rayos, suelo, techo y empujes |
 | `fh-mundo-paso.js` | Caminar, saltar, pasar, trepar, colgarse, escalar, escaleras de mano, ventanas, puertas, agacharse, equilibrio y sigilo |
 | `fh-mundo-puerta.js` | Puertas con bisagra: la hoja frena, tapa la vista y gira de verdad |
+| `fh-mundo-bulto.js` | El volumen del cuerpo con su ropa, medido sobre la malla |
 | `fh-mundo-funda.js` | Dónde va cada arma guardada y su funda, medida sobre la hoja |
 | `fh-mundo-gente.js` | Lo que los demás ven, oyen y opinan |
 | `fh-mundo-cuerpo.js` | Pies y manos que se acomodan (IK) sobre la animación del Motor de personajes |
@@ -49,6 +50,13 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 ## El arma: guardada o en la mano
 
 `andador.armed = {side, two, time, focus}`; `sheathe()` la saca o la guarda y `draw` va de 0 a 1. Las hojas van a la cintura, del lado contrario a la mano. Al sacarlas, la otra mano ladea la funda y la hoja sale por su eje; en las largas, la boca va abierta por el canto y por ahí libra el último tramo. Hachas y mazas cuelgan de una anilla; astas, arcos y mazos, de una correa a la espalda.
+
+Agarre (todo por IK; la animación solo pone el vaivén):
+
+- `HOLD`, en `fh-mundo-cuerpo.js`, dice cómo se lleva cada familia quieta, caminando y corriendo. Las de dos manos y las de asta van con las dos; quieta, el asta se planta en el suelo; el bastón va dando pasos.
+- Al golpear, la animación mueve el arma y el IK pone la otra mano sobre el mango.
+- `clear_` saca el arma del cuerpo y del suelo con el volumen de `fh-mundo-bulto`; `elbow` busca un codo que no cruce ni el arma ni el tronco.
+- Una hoja larga guardada lleva la otra mano en el pomo, o en la boca de la funda si es un espadón. Hachas y mazas van por detrás de la cadera.
 
 Reglas de la casa:
 

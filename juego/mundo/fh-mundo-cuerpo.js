@@ -20,12 +20,23 @@
   const sat = v => min(1, max(0, v)), ease = (a, b, x) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); }, toward = (v, goal, rate) => v + min(rate, max(-rate, goal - v));
   const RUNG = .3, BODY = ['Hips', 'Spine', 'Chest', 'Neck', 'Head', ...['L', 'R'].flatMap(s => ['Shoulder', 'UpperArm', 'Forearm', 'Hand', 'Fingers', 'Thumb', 'Thigh', 'Shin', 'Foot', 'Toes'].map(b => b + s))];
 
+  /* Cómo se lleva el arma en la mano cuando no se está golpeando. at: la mano, en brazos desde el medio de los hombros; d: hacia dónde apunta; e: hacia dónde mira el filo.
+   * x + es el lado de la mano que la lleva. two: la otra mano también va en el mango. plant: el regatón descansa en el suelo y la mano corre por el asta. */
+  const HOLD = {
+    dos: {two: 1, still: {at: [.20, -.62, .62], d: [.34, .86, .30], e: [0, -.3, .9]}, walk: {at: [.50, -.56, .62], d: [.40, .78, -.50], e: [0, .65, .75]}, run: {at: [.48, -.52, .64], d: [.40, .82, -.42], e: [0, .6, .8]}},
+    asta: {two: 1, plant: [1, 0], still: {at: [.56, -.52, .50], d: [0, 1, .03], e: [0, 0, 1]}, walk: {at: [.46, -.88, .34], d: [-.44, .82, .30], e: [0, -.3, 1]}, run: {at: [.46, -.86, .16], d: [-.26, .30, .90], e: [0, -1, .3]}},
+    pica: {plant: [1, 0], still: {at: [.56, -.52, .50], d: [0, 1, .03], e: [0, 0, 1]}, walk: {at: [.56, -.62, .46], d: [.08, 1, .12], e: [0, 0, 1]}, run: {at: [.60, -.80, .12], d: [.06, .16, 1], e: [0, -1, .2]}},
+    vara: {plant: [1, 1], still: {at: [.58, -.50, .52], d: [0, 1, .03], e: [0, 0, 1]}, walk: {at: [.58, -.50, .54], d: [0, 1, .06], e: [0, 0, 1]}, run: {at: [.60, -.80, .14], d: [.06, .18, 1], e: [0, -1, .2]}},
+    ballesta: {two: 1, own: 1, still: {at: [.26, -.66, .34], d: [-.34, -.30, .9], e: [-1, 0, 0]}, walk: {at: [.26, -.62, .36], d: [-.42, -.10, .9], e: [-1, 0, 0]}, run: {at: [.24, -.52, .40], d: [-.55, .35, .75], e: [-1, 0, 0]}}
+  };
+  const family = S => { const k = S.kind, alone = S.colors?.shield; return k === 'dos' ? HOLD.dos : k === 'asta' || k === 'corte' ? alone ? HOLD.pica : HOLD.asta : k === 'baston' || k === 'baculo' ? HOLD.vara : k === 'ballesta' ? HOLD.ballesta : null; };
+
   function create(b, space, {height = 1.75} = {}) {
     const {slot, now, hip, home, parent, scale} = b.rig, J = home.map(() => [0, 0, 0]); home.forEach((h, i) => { J[i] = parent[i] < 0 ? [...h] : add(J[parent[i]], h); });
     const id = Object.fromEntries(BODY.map(n => [n, slot[n]])), order = BODY.map(n => slot[n]).sort((x, y) => x - y), Q = [], X = [], q = i => [now[i * 4], now[i * 4 + 1], now[i * 4 + 2], now[i * 4 + 3]], put = (i, v) => { now[i * 4] = v[0]; now[i * 4 + 1] = v[1]; now[i * 4 + 2] = v[2]; now[i * 4 + 3] = v[3]; }, j = n => J[id[n]], span = (n, m) => len(sub(j(m), j(n)));
     const L = {}; for (const s of ['L', 'R']) { const T = 'Thigh' + s, S = 'Shin' + s, F = 'Foot' + s, U = 'UpperArm' + s, A = 'Forearm' + s, H = 'Hand' + s, d = nrm(sub(j(S), j(T))), e = nrm(sub(j(F), j(S))), u = nrm(sub(j(A), j(U))), f = nrm(sub(j(H), j(A))); L[s] = {m: s === 'L' ? 1 : -1, d, e, u, f, dn: nrm(cross(d, [0, 0, -1])), en: nrm(cross(e, [0, 0, -1])), un: nrm(cross(u, [0, 0, 1])), fn: nrm(cross(f, [0, 0, 1])), thigh: span(T, S), shin: span(S, F), upper: span(U, A), fore: span(A, H), palm: span(H, 'Fingers' + s), point: nrm(sub(j('Fingers' + s), j(H))), ankle: j(F)[1]}; }
     const tall = height / scale, hipY = J[id.Hips][1];
-    const st = {yaw: 0, spin: 0, foot: {L: {y: 0, n: [0, 1, 0]}, R: {y: 0, n: [0, 1, 0]}}, drop: 0, air: 0, climb: 0, hang: 0, script: 0, door: 0, look: [0, 0], lean: 0, pitch: 0, hold: {}, hand: {L: 0, R: 0}, swing: 0, low: 0, sway: 0, t: 0, arms: 0};
+    const st = {yaw: 0, spin: 0, foot: {L: {y: 0, n: [0, 1, 0]}, R: {y: 0, n: [0, 1, 0]}}, drop: 0, air: 0, climb: 0, hang: 0, script: 0, door: 0, look: [0, 0], lean: 0, pitch: 0, hold: {}, hand: {L: 0, R: 0}, swing: 0, low: 0, carry: 0, both: 1, walk: 0, run: 0, fix: {t: [0, 0, 0], r: [0, 0, 0]}, nest: {t: [0, 0, 0], r: [0, 0, 0]}, wide: {L: 0, R: 0}, elbow: {L: 0, R: 0}, two: {y: 0, w: 0}, wrist: {}, bend: {}, sway: 0, t: 0, arms: 0};
     let me = null, dt = 0, busy = false, P = [0, 0, 0], cy = 1, sy = 0;
     const toModel = w => { const x = w[0] - P[0], y = w[1] - P[1], z = w[2] - P[2]; return [(x * cy - z * sy) / scale, y / scale, (x * sy + z * cy) / scale]; }, dirModel = d => [d[0] * cy - d[2] * sy, d[1], d[0] * sy + d[2] * cy], toWorld = m => { const x = m[0] * scale, z = m[2] * scale; return [P[0] + x * cy + z * sy, P[1] + m[1] * scale, P[2] - x * sy + z * cy]; }, dirWorld = d => [d[0] * cy + d[2] * sy, d[1], d[2] * cy - d[0] * sy];
     function trace(from = 0) { for (const i of order) { const p = parent[i]; if (p < 0) { Q[i] = q(i); X[i] = [hip[0], hip[1], hip[2]]; } else { Q[i] = qm(Q[p], q(i)); X[i] = add(X[p], rot(Q[p], home[i])); } } }
@@ -45,12 +56,15 @@
       const l = L[s], T = id['Thigh' + s], S = id['Shin' + s], F = id['Foot' + s], keep = [q(T), q(S), q(F)], goal = w < 1 ? mix(X[F], at, w) : at; X[T] = add(X[id.Hips], rot(Q[id.Hips], home[T])); const foot = Q[F], [u, f, n] = reach(X[T], goal, l.thigh, l.shin, pole);
       glob('Thigh' + s, frame(l.d, l.dn, u, n)); X[S] = add(X[T], rot(Q[T], home[S])); glob('Shin' + s, frame(l.e, l.en, f, n)); X[F] = add(X[S], rot(Q[S], home[F])); glob('Foot' + s, toe ? slerp(foot, toe, k) : foot); chain(['Toes' + s]);
     }
+    const calm_ = (key, axis, v) => { const flat = v => sub(v, mul(axis, dot(v, axis))), want = nrm(flat(v)), w = st.bend[key]; let out = want; if (w && st.t - w.t < .1 && len(flat(w.p)) > .05) { const was = nrm(flat(w.p)), a = atan2(dot(cross(was, want), axis), dot(was, want)), top = dt * 7; out = nrm(rot(ax(axis, max(-top, min(top, a * min(1, dt * 18)))), was)); } st.bend[key] = {t: st.t, p: out}; return out; };
     // point: hacia dónde van los dedos; palm: hacia dónde mira la palma; curl: cuánto se cierra la mano.
-    function arm(s, at, point, palm, w, {curl = .15, pole, deep = .55} = {}) {
-      if (w < .01) return; const l = L[s], S = id['Shoulder' + s], U = id['UpperArm' + s], A = id['Forearm' + s], H = id['Hand' + s], G = id['Fingers' + s], was = [Q[U], Q[A], Q[H], q(G)], wrist = sub(at, mul(point, l.palm * deep * 1.6)); X[U] = add(X[S], rot(Q[S], home[U]));
+    function arm(s, at, point, palm, w, {curl = .15, pole, deep = .55, path = false} = {}) {
+      if (w < .01) return; const l = L[s], S = id['Shoulder' + s], U = id['UpperArm' + s], A = id['Forearm' + s], H = id['Hand' + s], G = id['Fingers' + s], was = [Q[U], Q[A], Q[H], q(G)], goal = sub(at, mul(point, l.palm * deep * 1.6)), old = path && w < 1 ? [sub(X[A], X[U]), sub(X[H], X[U])] : null; X[U] = add(X[S], rot(Q[S], home[U]));
       const high = ease(.1, .45, (at[1] - X[U][1]) / (l.upper + l.fore)); if (high > 0) { put(S, qm(q(S), euler(0, 0, l.m * .38 * high * w))); chain(['Shoulder' + s, 'UpperArm' + s]); X[U] = add(X[S], rot(Q[S], home[U])); }
+      // path: la mano viaja de donde la trae la animación a su lugar, en vez de mezclar giros; así nunca toma el camino largo.
+      let wrist = goal, w1 = w; if (old) { const e = nrm(old[1]), b = sub(old[0], mul(e, dot(old[0], e))), bl = len(b); wrist = mix(add(X[U], old[1]), goal, w); pole = nrm(add(mul(bl > .01 ? mul(b, 1 / bl) : pole, 1 - w), mul(pole, w))); pole = calm_('via' + s, nrm(sub(wrist, X[U])), pole); w1 = min(1, w * 4); }
       const [u, f, n] = reach(X[U], wrist, l.upper, l.fore, pole || rot(Q[id.Chest], [l.m * .75, -.65, -.45])), nn = nrm(mul(n, 1)), up = frame(l.u, l.un, u, nn), fo = frame(l.f, l.fn, f, nn), thumb = mul(cross(palm, point), l.m), ha = frame(l.point, [0, 0, 1], point, thumb);
-      glob('UpperArm' + s, slerp(was[0], up, w)); X[A] = add(X[U], rot(Q[U], home[A])); glob('Forearm' + s, slerp(was[1], fo, w)); X[H] = add(X[A], rot(Q[A], home[H])); glob('Hand' + s, slerp(was[2], ha, w)); put(G, slerp(was[3], euler(0, 0, -l.m * (.12 + curl * 1.05)), w)); chain(['Fingers' + s, 'Thumb' + s]);
+      glob('UpperArm' + s, slerp(was[0], up, w1)); X[A] = add(X[U], rot(Q[U], home[A])); glob('Forearm' + s, slerp(was[1], fo, w1)); X[H] = add(X[A], rot(Q[A], home[H])); glob('Hand' + s, slerp(was[2], ha, w)); put(G, slerp(was[3], euler(0, 0, -l.m * (.12 + curl * 1.05)), w)); chain(['Fingers' + s, 'Thumb' + s]);
     }
     // La falda y los faldones siguen a los muslos, para que la rodilla no los atraviese.
     const CLOTH = {SkirtF: [.5, .5, .95], SkirtFL: [1, 0, .95], SkirtFR: [0, 1, .95], SkirtSL: [.8, 0, .55], SkirtSR: [0, .8, .55], SkirtBL: [.5, .1, .15], SkirtBR: [.1, .5, .15]};
@@ -116,8 +130,8 @@
       const armed = busyHand, hug = me.mode === 'ground' && firm > .9 && me.speed < 2.3 && !me.fight;
       for (const s of ['L', 'R']) {
         const m = L[s].m; let w = 0, at = null, point = [0, 1, 0], palm = [0, 0, 1], curl = .1, pole;
-        if (s === toolHand && gun?.w > .01) { arm(s, gun.at, gun.point, gun.palm, gun.w, {curl: 1, pole: gun.pole, deep: .4}); st.hand[s] = 0; continue; }
-        if (gun?.off && s !== toolHand && gun.off.w > .01 && !(off > 0 || me.task || me.cast)) { arm(s, gun.off.at, gun.off.point, gun.off.palm, gun.off.w, {curl: .9, pole: nrm([m * .8, -.6, -.8])}); continue; }
+        if (s === toolHand && gun?.w > .01) { const g = ease_(s, gun); arm(s, g.at, g.point, g.palm, g.w, {curl: 1, pole: elbow(S, s, {...g, deep: .4}, gun.pose), deep: .4, path: !!gun.path}); st.hand[s] = 0; continue; }
+        if (gun?.off && s !== toolHand && gun.off.w > .01 && !(off > 0 || me.task || me.cast || me.script)) { const g = ease_(s, {...gun.off, pole: [m * .8, -.6, -.8]}); arm(s, g.at, g.point, g.palm, g.w, {curl: .9, pole: elbow(S, s, g, gun.pose), path: true}); continue; }
         if (step && off > 0) {
           // Las manos van por los largueros y los pies hacen el trabajo. Mano y pie contrarios cambian juntos. Con el arma en la mano, la otra recorre todo el paso.
           const B = max(2, Math.round((stride() > 1 ? .84 : 1.0) * H / RUNG)), one = !!busyHand, g = rung(one ? .25 : s === 'L' ? 0 : .5, one ? B : s === 'L' ? B : B - 1), slide = me.slide, x = step.w / 2 + .012, y = slide ? me.pos[1] + .86 * H : min(g.y, step.y1 + step.rails - .06);
@@ -150,30 +164,93 @@
     /* El arma: guardada, saliendo, en la mano o colgando mientras la otra mano trabaja. Da su sitio en el cuerpo y, si hace falta, adónde va la mano.
      * Al sacarla, la hoja corre por el eje de su funda hasta librarla; solo entonces gira hacia la mano. Guardarla es lo mismo al revés. */
     let now_ = null; const gear = name => { const S = b.sheath, pose = now_; if (!pose) return null; if (name === 'Gear2') return S.strung && me.draw < .5 ? {s: .001} : null; if (name !== 'Weapon' + S.side) return null; const h = id['Hand' + S.side], i = qi(Q[h]); return {p: rot(i, sub(pose.p, X[h])), q: qm(i, pose.q)}; };
-    const hold_ = (S, p, d, away) => { const m = L[S.side].m, sh = X[id['UpperArm' + S.side]], v = sub(p, sh), point = nrm(add(sub(v, mul(d, dot(v, d))), mul(away, .001))); return {at: p, point, palm: nrm(mul(cross(point, d), m))}; };
+    const hold_ = (S, p, d, away, s = S.side) => { const m = L[s].m, sh = X[id['UpperArm' + s]], v = sub(p, sh), point = nrm(add(sub(v, mul(d, dot(v, d))), mul(away, .001))); return {at: p, point, palm: nrm(mul(cross(point, d), m))}; };
+    const other = S => S.side === 'L' ? 'R' : 'L', armOf = s => L[s].upper + L[s].fore, turnBy = r => { const a = len(r); return a > 1e-6 ? ax(r, a) : [0, 0, 0, 1]; }, whereIs = n => ({p: X[id[n]], q: Q[id[n]]});
+    /* El arma no se mete en el cuerpo ni en el suelo: se busca su punto más hundido y se gira desde la mano (o se corre) hasta librarlo.
+     * Lo corregido se guarda y se va soltando poco a poco, para que nunca tiemble. */
+    function clear_(S, p, q, pivot, keep, skip, {turnOnly = false, gap = .006, ground = false} = {}) {
+      if (!S.vol) return {p, q}; const soft = exp(-dt * 5); keep.t = mul(keep.t, soft); keep.r = mul(keep.r, soft); const g0 = tall * gap, arm = sub(p, pivot);
+      for (let i = 0; i < 6; i++) { const k = turnBy(keep.r), piv = add(pivot, keep.t), pp = add(piv, rot(k, arm)), qq = qm(k, q); let worst = null, at = null;
+        for (const v of S.probe) { const w = add(pp, rot(qq, v)), r = b.bulk.depth(S.vol, w, whereIs, skip, g0); if (r && (!worst || r.d > worst.d)) { worst = r; at = w; } }
+        if (ground) for (const y of [S.up, -S.down]) { const w = add(pp, rot(qq, [0, y, 0])); if (w[1] > .25 * tall) continue; const o = toWorld(w), f = space.floorAt(o[0], o[2], me.pos[1] + .7), d = f && abs(f.y - me.pos[1]) < .7 ? (f.y - o[1]) / scale : 0; if (d > .004 * tall && (!worst || d > worst.d)) { worst = {d, n: [0, 1, 0]}; at = w; } }
+        if (!worst || worst.d < tall * .0012) break; const l = sub(at, piv), far = len(l), n = worst.n; if (far > .10 * tall || turnOnly) { const c = cross(l, n), s2 = dot(c, c) / (far * far || 1); keep.r = add(keep.r, mul(c, worst.d / max(far * far, .004 * tall * tall) / max(.25, s2))); const a = len(keep.r); if (a > .9) keep.r = mul(keep.r, .9 / a); if (!turnOnly && s2 < .2) keep.t = add(keep.t, mul(n, worst.d * .6)); } else keep.t = add(keep.t, mul(n, worst.d)); const t = len(keep.t); if (t > .16 * tall) keep.t = mul(keep.t, .16 * tall / t); }
+      const k = turnBy(keep.r); return {p: add(add(pivot, keep.t), rot(k, arm)), q: qm(k, q), much: sat((len(keep.r) * .3 + len(keep.t) / tall) / .012), turn: k};
+    }
+    /* La postura con el arma en la mano: de la animación sale el vaivén del cuerpo, y las manos van adonde el arma las necesita. */
+    function held(S, natural, off) {
+      const F = family(S), m = L[S.side].m, o = other(S), sh = X[id['UpperArm' + S.side]], sh2 = X[id['UpperArm' + o]], k_ = v => v * v * (3 - 2 * v); let p = natural.p, q = natural.q, slip = 0, second = null;
+      st.carry = toward(st.carry, F && !me.fight && me.draw > .5 ? 1 : 0, dt * 5); st.both = toward(st.both, off > 0 || me.task || me.cast || me.script ? 0 : 1, dt * 6); const k = k_(st.carry), grab = k * k_(st.both);
+      st.walk = lerp(st.walk, ease(.12, .8, me.speed), min(1, dt * 6)); st.run = lerp(st.run, ease(2.2, 3.4, me.speed), min(1, dt * 6)); const planted = F?.plant && (me.mode === 'ground' || me.mode === 'door') ? lerp(lerp(F.plant[0], F.plant[1], st.walk), 0, st.run) : 0;
+      if (F && k > 0) {
+        const A = armOf(S.side), mid = mul(add(sh, sh2), .5), T = slerp([0, 0, 0, 1], Q[id.Chest], .55), pick = n => { const v = mix(mix(F.still[n], F.walk[n], st.walk), F.run[n], st.run); return n === 'e' && F.own ? v : [v[0] * m, v[1], v[2]]; }; let hand_ = add(mid, rot(T, mul(pick('at'), A))), d = nrm(rot(T, pick('d'))), e = pick('e');
+        // El regatón se queda en su sitio del suelo y da un paso cuando el cuerpo ya lo dejó atrás.
+        if (planted > .01) { const lead = .10 * tall * scale + me.speed * .20, f = dirWorld([m * .62 * A, 0, 0]), z = dirWorld([0, 0, 1]), x = me.pos[0] + f[0] * scale + z[0] * lead, y = me.pos[2] + f[2] * scale + z[2] * lead, g = space.floorAt(x, y, me.pos[1] + .5), h = hold('cane', [x, g && abs(g.y - me.pos[1]) < .5 ? g.y : me.pos[1], y], {far: me.speed > .2 ? .30 + me.speed * .12 : .14, time: me.speed > .2 ? min(.32, .30 / max(.6, me.speed)) : .3, lift: .10, n: [0, 1, 0]}), foot = toModel(h.p), up = nrm(sub(hand_, foot)), grow = len(sub(hand_, foot)) - S.down; d = nrm(mix(d, up, planted)); slip = max(-S.down * .75, min(S.up * .55, grow)) * planted; }
+        else delete st.hold.cane;
+        let at = sub(hand_, mul(d, slip)); const reach2 = F.two ? abs(S.reach2) * (F === HOLD.dos ? -1 : 1) : 0, two = F.two && !S.colors?.shield ? grab * (1 - planted) : 0;
+        // Si una mano no alcanza su lugar en el mango, el arma se acerca.
+        for (let i = 0; i < 5; i++) { let moved = 0; for (const [c, y, on] of [[sh, slip, 1], [sh2, reach2, two]]) { if (on <= 0) continue; const v = sub(add(at, mul(d, y)), c), l = len(v), R = A * .97; if (l > R) { at = sub(at, mul(v, (l - R) / l * on)); moved = 1; } } if (!moved) break; }
+        const g = frame([0, 1, 0], [m, 0, 0], d, e); p = mix(p, at, k); q = slerp(q, g, k); slip *= k; if (two > .01) second = {y: reach2, w: two};
+      } else delete st.hold.cane;
+      const axis = rot(q, [0, 1, 0]), busy2 = second && second.w > .5, c = clear_(S, p, q, add(p, mul(axis, slip)), st.fix, n => n === 'Forearm' + S.side || n === 'UpperArm' + S.side || busy2 && (n === 'Forearm' + o || n === 'UpperArm' + o) || me.fight && /Forearm|UpperArm/.test(n), {ground: planted < .5});
+      // Al golpear, la animación dice por dónde del mango va la otra mano; el IK la deja justo encima.
+      if (!second && me.fight && F?.two && !S.colors?.shield) { const n1 = rot(natural.q, [0, 1, 0]), v = sub(X[id['Fingers' + o]], natural.p), y = dot(v, n1), miss = len(sub(v, mul(n1, y))); if (miss < .075 * tall && y > -S.down && y < S.up) second = {y, w: k_(st.both)}; }
+      if (second) { st.two.y = st.two.w > .02 ? lerp(st.two.y, second.y, min(1, dt * 12)) : second.y; st.two.w = toward(st.two.w, second.w, dt * 7); } else st.two.w = toward(st.two.w, 0, dt * 7);
+      return {p: c.p, q: c.q, slip, w: max(k, c.much || 0, me.fight && F ? 1 : 0), second: st.two.w > .01 ? {y: st.two.y, w: st.two.w} : null};
+    }
+    const seconds = (S, h) => { if (!h.second) return null; const o = other(S), d = rot(h.q, [0, 1, 0]), m = L[o].m; return {...hold_(S, add(h.p, mul(d, h.second.y)), d, [m * .3, 0, 1], o), w: h.second.w}; };
+    /* El codo también esquiva: se busca, girando alrededor de la línea hombro-muñeca, el lugar más cercano al natural donde el brazo no cruza el arma ni el tronco. */
+    const fatAt = (S, y, top) => S.fat ? min(top * tall, S.fat[min(23, max(0, Math.floor((y + S.down) / (S.up + S.down) * 24)))]) : .012 * tall, restAt = S => S.hold > 0 ? S.y + .04 * tall : -min(S.down * .55, .15 / scale); // la palma en el pomo; en un espadón, en la boca de la funda
+    const thick = {}; function girthOf(S, n) { if (thick[n] === undefined) { const r = S.vol?.parts.find(v => v.name === n)?.r; thick[n] = r ? r.reduce((a, v) => a + v, 0) / r.length : .03 * tall; } return thick[n]; }
+    function elbow(S, s, g, pose) {
+      const l = L[s], sh = X[id['UpperArm' + s]], wrist = sub(g.at, mul(g.point, l.palm * (g.deep || .55) * 1.6)), base = nrm(g.pole), axis = nrm(sub(wrist, sh)), d = rot(pose.q, [0, 1, 0]), ru = girthOf(S, 'UpperArm' + s) + .004 * tall, rf = girthOf(S, 'Forearm' + s) + .004 * tall; let best = 0, low = 1e9;
+      for (const a of [0, .3, -.3, .6, -.6, .95, -.95, 1.35, -1.35, 1.8, -1.8]) { const [u, f] = reach(sh, wrist, l.upper, l.fore, rot(ax(axis, a), base)), e = add(sh, mul(u, l.upper)); let c = .010 * tall * a * a + .012 * tall * abs(a - st.elbow[s]);
+        for (const [o, v, n, r] of [[sh, u, l.upper * .45, ru], [sh, u, l.upper * .75, ru], [e, f, 0, ru], [e, f, l.fore * .3, rf], [e, f, l.fore * .55, rf]]) { const q = add(o, mul(v, n)), w = sub(q, pose.p), y = max(-S.down, min(S.up, dot(w, d))), far = len(sub(w, mul(d, y))); const R = r + fatAt(S, y, .035); if (far < R) c += (R - far) * 6; }
+        if (S.vol) for (const q of [e, add(e, mul(f, l.fore * .5))]) { const r = b.bulk.depth(S.vol, q, whereIs, n => /Arm|Fore|Neck|Shin/.test(n), .012 * tall); if (r) c += r.d * 4; }
+        if (c < low) { low = c; best = a; } }
+      st.elbow[s] += (best - st.elbow[s]) * min(1, dt * 14);
+      // Lo que se suaviza es el codo mismo: si el brazo pasa justo por la línea del codo, no da la vuelta de un cuadro a otro.
+      return calm_('codo' + s, axis, rot(ax(axis, st.elbow[s]), base));
+    }
+    // Muñeca y codo no brincan: cambian de postura con calma aunque la mano vaya clavada al mango.
+    const ease_ = (s, g) => { const w = st.wrist[s], k = min(1, dt * 16); if (!w || st.t - w.t > .1) st.wrist[s] = {t: st.t, point: g.point, palm: g.palm, pole: nrm(g.pole)}; else { w.t = st.t; for (const n of ['point', 'palm', 'pole']) w[n] = nrm(rot(slerp([0, 0, 0, 1], arc(w[n], nrm(g[n])), k), w[n])); w.palm = nrm(sub(w.palm, mul(w.point, dot(w.palm, w.point)))); } return {...g, ...st.wrist[s]}; };
+    // Guardada: la funda cede un poco si la pierna o la cabeza la empujan, y la mano del otro lado descansa en el puño.
+    function stowed(S, rest, off) {
+      const G = Q[id[S.bone]], T = add(X[id[S.bone]], rot(G, add(S.p, mul(S.d, S.y)))), c = clear_(S, rest.p, rest.q, T, st.nest, n => /Arm|Fore/.test(n), {turnOnly: true, gap: .002}), R = qm(qi(G), qm(c.turn || [0, 0, 0, 1], G)); return {p: c.p, q: c.q, R};
+    }
     function weapon(off) {
       const S = b.sheath, u = me.draw; now_ = null; if (!S || !me.armed) return null; const m = L[S.side].m, hand = id['Hand' + S.side], W = slot['Weapon' + S.side], bone = id[S.bone], G = Q[bone];
       const busyWay = u >= 1 && (off > 0 || me.mode === 'script'); st.low = toward(st.low, busyWay ? 1 : 0, dt * 7);
-      const natural = {p: add(X[hand], rot(Q[hand], home[W])), q: qm(Q[hand], q(W))};
+      const natural = {p: add(X[hand], rot(Q[hand], home[W])), q: qm(Q[hand], q(W))}, o = other(S), axisOf = q => rot(q, [0, 1, 0]);
       if (u >= 1) {
-        if (st.low <= 0) return null; // colgando junto a la pierna, con la punta abajo y atrás
-        const d = nrm([m * .34, -.72, -.62]), p = add(X[id.Hips], [m * .185 * tall, .03 * tall, -.02 * tall]), g = frame([0, 1, 0], [1, 0, 0], d, [0, -.6, .8]), k = st.low * st.low * (3 - 2 * st.low); now_ = {p: mix(natural.p, p, k), q: slerp(natural.q, g, k)}; return {pose: now_, w: k, ...hold_(S, now_.p, rot(now_.q, [0, 1, 0]), [m, 0, 0]), pole: nrm([m * .8, -.4, -.9])};
+        const h = held(S, natural, off), d1 = axisOf(h.q); if (st.low <= 0) { if (h.w <= 0) return null; now_ = {p: h.p, q: h.q}; return {pose: now_, w: h.w, ...hold_(S, add(h.p, mul(d1, h.slip)), d1, [m, 0, 0]), pole: nrm([m * .8, -.75, -.5]), off: seconds(S, h)}; }
+        // colgando junto a la pierna, con la punta abajo y atrás
+        const d = nrm([m * .34, -.72, -.62]), p = add(X[id.Hips], [m * .185 * tall, .03 * tall, -.02 * tall]), g = frame([0, 1, 0], [1, 0, 0], d, [0, -.6, .8]), k = st.low * st.low * (3 - 2 * st.low); now_ = {p: mix(h.p, p, k), q: slerp(h.q, g, k)}; const d2 = axisOf(now_.q); return {pose: now_, w: max(k, h.w), ...hold_(S, add(now_.p, mul(d2, h.slip * (1 - k))), d2, [m, 0, 0]), pole: nrm([m * .8, -.4, -.9])};
       }
-      st.low = 0; const rest = {p: add(X[bone], rot(G, S.p)), q: qm(G, S.q)}; if (S.chain) hang(S, rest); if (u <= 0) { b.scabbard?.slide(0, null); now_ = rest; return {pose: rest, w: 0}; }
+      st.low = 0; const rest = {p: add(X[bone], rot(G, S.p)), q: qm(G, S.q)}; if (S.chain) hang(S, rest);
+      const free = S.cross && !S.colors?.shield;
+      if (u <= 0) { st.carry = 0; st.both = toward(st.both, off > 0 || me.task || me.cast || me.script || me.mode === 'air' ? 0 : 1, dt * 5); const c = stowed(S, rest, off); rest.p = c.p; rest.q = c.q; b.scabbard?.slide(0, S.style === 'correa' ? null : c.R); now_ = rest; const e = st.both * st.both * (3 - 2 * st.both); let on = null; if (free && e > 0) { const d = axisOf(rest.q); on = {...hold_(S, add(rest.p, mul(d, restAt(S))), d, [-m * .3, .5, -.3], o), w: e}; } else if (off <= 0 && me.mode !== 'script') beside(S, rest); return {pose: rest, w: 0, off: on}; }
+      if (len(st.nest.r) > 1e-4) { st.nest.r = mul(st.nest.r, exp(-dt * 8)); const T = add(X[bone], rot(G, add(S.p, mul(S.d, S.y)))), k = turnBy(st.nest.r); rest.p = add(T, rot(k, sub(rest.p, T))); rest.q = qm(k, rest.q); }
+      const hold1 = held(S, natural, off), aim = {p: hold1.p, q: hold1.q};
       // Para que la hoja larga libre, la otra mano ladea la funda hacia afuera y la espada sale cruzando el pecho, que es donde el brazo da más de sí.
       let along = rot(G, S.d); const tilt = S.cross ? ease(.10, .40, u) * (1 - ease(.80, 1, u)) : 0, R = tilt > 0 ? slerp([0, 0, 0, 1], arc(S.d, nrm([-m * .66, -.56, -.46])), tilt) : null; if (R) { const T = add(S.p, mul(S.d, S.y)); rest.p = add(X[bone], rot(G, add(T, rot(R, sub(S.p, T))))); rest.q = qm(G, qm(R, S.q)); along = rot(G, rot(R, S.d)); }
       const slideU = ease(.26, .74, u), clear = ease(S.style === 'vaina' ? .74 : .5, 1, u), reachArm = (L[S.side].upper + L[S.side].fore) * .985, sh = X[id['UpperArm' + S.side]]; let p = rest.p, pull = 0;
       if (S.style === 'vaina') { const e = (S.long - S.slit) * slideU + S.slit * clear * .55; p = sub(p, mul(along, e)); const v = sub(add(p, mul(along, S.hold)), sh), over = len(v); if (over > reachArm && S.cross) { const a = dot(v, along), c = dot(v, v) - reachArm * reachArm, k = -a - sqrt(max(0, a * a - c)); pull = min(.115 * tall, max(0, k)) * (1 - clear); p = add(p, mul(along, max(0, k))); } b.scabbard?.slide(pull, R); st.left = S.cross && clear <= 0 ? dot(sub(add(rest.p, mul(along, S.y + pull)), add(p, mul(along, S.y))), along) : st.left; }
-      else if (S.style === 'anilla') p = add(p, mul(add(mul(rot(G, [0, 1, 0]), .085 * tall), mul(rot(G, [m, 0, .3]), .05 * tall)), slideU));
+      else if (S.style === 'anilla') p = add(p, mul(add(mul(rot(G, [0, 1, 0]), .085 * tall), mul(rot(G, [m * .7, 0, -.7]), .07 * tall)), slideU));
       else p = add(p, rot(G, [m * .03 * tall * slideU, .05 * tall * slideU, -.075 * tall * slideU]));
       // De la funda a la mano da un arco por fuera del cuerpo, nunca a través de él.
-      const arcUp = sin(clear * PI), bump = S.style === 'correa' ? [m * .24, .10, -.02] : S.style === 'anilla' ? [m * .12, .02, .10] : S.cross ? [0, .05, .14] : [m * .06, .03, .08]; p = add(mix(p, natural.p, clear), mul(rot(Q[id.Hips], bump), arcUp * tall));
-      let turned = slerp(rest.q, natural.q, clear); if (S.style === 'correa' || S.cross) { const mid = S.cross ? frame([0, 1, 0], [1, 0, 0], nrm([-m * .62, -.42, .70]), [0, .85, .5]) : frame([0, 1, 0], [1, 0, 0], nrm([m * .85, S.d[1] > 0 ? .5 : -.35, -.35]), [0, 0, 1]); turned = clear < .5 ? slerp(rest.q, mid, ease(0, 1, clear * 2)) : slerp(mid, natural.q, ease(0, 1, clear * 2 - 1)); }
+      const arcUp = sin(clear * PI), bump = S.style === 'correa' ? [m * .24, .10, -.02] : S.style === 'anilla' ? [m * .22, .03, .02] : S.cross ? [0, .05, .14] : [m * .06, .03, .08]; p = add(mix(p, aim.p, clear), mul(rot(Q[id.Hips], bump), arcUp * tall));
+      let turned = slerp(rest.q, aim.q, clear); if (S.style === 'correa' || S.cross) { const mid = S.cross ? frame([0, 1, 0], [1, 0, 0], nrm([-m * .62, -.42, .70]), [0, .85, .5]) : frame([0, 1, 0], [1, 0, 0], nrm([m * .85, S.d[1] > 0 ? .5 : -.35, -.35]), [0, 0, 1]); turned = clear < .5 ? slerp(rest.q, mid, ease(0, 1, clear * 2)) : slerp(mid, aim.q, ease(0, 1, clear * 2 - 1)); }
       // El arma nunca queda más lejos que la mano que la trae.
-      const d = rot(turned, [0, 1, 0]), slip = mul(d, S.hold * (1 - ease(.55, 1, u))), far = sub(add(p, slip), sh), much = len(far) - reachArm; if (much > 0 && u > .24 && clear > 0) p = sub(p, mul(nrm(far), much)); now_ = {p, q: turned}; const grip = add(p, slip), w = ease(0, .24, u) * (1 - ease(.86, 1, u)), out = {pose: now_, w, ...hold_(S, grip, d, [m, 0, 0]), pole: S.style === 'correa' && u < .7 ? nrm([m, .5, -.2]) : nrm([m * .75, -.8, -.45])};
+      const d = rot(turned, [0, 1, 0]), slip = mul(d, lerp(S.hold, hold1.slip, ease(.55, 1, u))), far = sub(add(p, slip), sh), much = len(far) - reachArm; if (much > 0 && u > .24 && clear > 0) p = sub(p, mul(nrm(far), much)); now_ = {p, q: turned}; const grip = add(p, slip), path = u > .8, w = ease(0, .24, u) * lerp(1, hold1.w, ease(.86, 1, u)), out = {pose: now_, path, w, ...hold_(S, grip, d, [m, 0, 0]), pole: S.style === 'correa' && u < .7 ? nrm([m, .5, -.2]) : nrm([m * .75, -.8, -.45])};
       // La otra mano sujeta la boca de la funda y la jala hacia atrás.
-      if (S.cross && !b.spec?.weapon?.shield) { const mouth = add(add(rest.p, mul(along, S.y + .05 * tall + pull)), rot(G, [0, .012 * tall, 0])), o = -m, out2 = rot(G, [o, 0, 0]), point = nrm(add(rot(G, [0, .1, 1]), mul(along, -.0))); out.off = {at: add(mouth, mul(out2, .02 * tall)), point: nrm(sub(point, mul(along, dot(point, along)))), palm: mul(out2, -1), w: ease(.02, .22, u) * (1 - ease(.72, .92, u))}; }
+      const two = seconds(S, {...hold1, p: now_.p, q: now_.q}), late = ease(.74, 1, u); if (two) { two.w *= late; out.off = two; }
+      if (free) { const mouth = add(add(rest.p, mul(along, S.y + .05 * tall + pull)), rot(G, [0, .012 * tall, 0])), out2 = rot(G, [-m, 0, 0]), point = nrm(add(rot(G, [0, .1, 1]), mul(along, -.0))); const grab = {at: add(mouth, mul(out2, .02 * tall)), point: nrm(sub(point, mul(along, dot(point, along)))), palm: mul(out2, -1), w: 1 - ease(.72, .92, u)}, from = ease(.02, .22, u), g0 = hold_(S, add(rest.p, rot(rest.q, [0, restAt(S), 0])), rot(rest.q, [0, 1, 0]), [-m * .3, .5, -.3], o); const h = {at: mix(g0.at, grab.at, from), point: nrm(mix(g0.point, grab.point, from)), palm: nrm(mix(g0.palm, grab.palm, from)), w: grab.w}; out.off = two ? {at: mix(h.at, two.at, late), point: nrm(mix(h.point, two.point, late)), palm: nrm(mix(h.palm, two.palm, late)), w: max(h.w, two.w)} : h; }
       return out;
+    }
+    // El arma guardada abre un poco los brazos, para que no la crucen al caminar.
+    function beside(S, rest) {
+      for (const s of S.bone === 'Hips' ? [S.side] : ['L', 'R']) { const m = L[s].m, U = id['UpperArm' + s], a = X[id['Forearm' + s]], c = X[id['Fingers' + s]], d = rot(rest.q, [0, 1, 0]), r = girthOf(S, 'Forearm' + s) + .006 * tall; let near = 9; for (let i = 0; i <= 5; i++) { const v = mix(a, c, i * .2), y = max(-S.down, min(S.up, dot(sub(v, rest.p), d))); near = min(near, len(sub(v, add(rest.p, mul(d, y)))) - fatAt(S, y, .05)); }
+        const need = sat((r - near) / r) * r / (L[s].upper * .8); st.wide[s] += (need - st.wide[s]) * min(1, dt * (need > st.wide[s] ? 11 : 1.2)); const k = st.wide[s]; if (k > .002 && !me.cast && !me.task) { Q[U] = qm(ax([0, 0, 1], m * k), Q[U]); put(U, qm(qi(Q[parent[U]]), Q[U])); chain(['Forearm' + s, 'Hand' + s, 'Fingers' + s, 'Thumb' + s]); } }
     }
     // Cadenas y látigos guardados: cuelgan, o se pliegan en vueltas cortas.
     function hang(S, rest) { let g = rest.q; for (let i = 1; i < 5; i++) { const k = slot['Gear' + i]; if (k === undefined) return; const goal = frame([0, 1, 0], [1, 0, 0], S.chain === 1 || i % 2 ? [0, -1, 0] : nrm([0, 1, .12]), [0, 0, 1]); put(k, qm(qi(g), goal)); g = goal; } }
