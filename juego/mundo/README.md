@@ -14,6 +14,8 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-cuerpo.js` | Pies y manos que se acomodan (IK) sobre la animación del Motor de personajes |
 | `fh-mundo-lugar.js` | Terreno, casas y cosas a partir de una lista de datos |
 | `fh-mundo-vista.js` | Dibujo, vista del personaje, carga por visión, casas que se abren, cámara |
+| `fh-mundo-ruta.js` | Por dónde llega un personaje que no maneja nadie: busca el camino según su hoja y mueve el mismo cuerpo que quien juega |
+| `fh-mundo-vida.js` | Qué quiere cada quien (rutina, casa, ruido, persecución) y sus hojas del SRD |
 | `fh-mundo-cielo.js` | Hora, clima, luz en cada punto y lo que cambian en las reglas. No dibuja |
 | `fh-mundo-clima.js` | Lluvia, nieve, charcos y luz de faroles, en la tarjeta gráfica |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
@@ -109,3 +111,15 @@ Un abanico de 256 rayos desde los ojos decide qué se carga. Lo ya cargado que d
 `efectos.cast(conjuro, {hand, to, foot, hit})`. Un conjuro es `{tone, shape, radius}`; `plan({damage, area, size, attack, heal})` lo saca de los datos del manual. Todo va en un solo dibujo de hasta 1100 cuadros y baja de cantidad si el teléfono va justo. `hit(punto, radio)` avisa cuándo llega, para mostrar el daño en ese momento.
 
 El cuerpo acompaña: `andador.cast = {to, t, dur}` lleva la mano libre hacia el blanco y `andador.jolt = {d, t, k}` dobla a quien recibe el golpe.
+
+## La gente se mueve como quien juega
+
+Los personajes del mapa usan el mismo cuerpo (`fh-mundo-paso`) y los mismos controles. `fh-mundo-ruta` revisa desde cada sitio qué se podría hacer (andar, abrir, saltar una barda, entrar por la ventana, escalar, usar la escalera, descolgarse, brincar), lo compara con la hoja y toma lo más rápido. Nunca elige una caída que haga daño.
+
+- **Con calma** se camina, se abren puertas (y se cierran) y se usan escaleras; lo demás cuesta mucho y casi no se elige.
+- **Con necesidad** (perseguir, huir) cuenta solo el tiempo: también se saltan bardas, se entra por la ventana y se escala.
+- **Regla de la casa, sin tirar:** se compara 10 + el mejor de Atletismo y Acrobacias con `MOVES` (barda 8, trepar o ventana 10, descolgarse o saltar 12, alcanzar un borde 13); con necesidad, +2. Escalar usa la CD de la pared y solo Atletismo; con necesidad se atreve hasta 4 por debajo, y ahí sí tira.
+- Una puerta con llave la abre quien vive ahí. Otros solo la fuerzan con necesidad.
+- Si algo falla (se atora, le estorban), descarta ese paso 45 s y busca por otro lado.
+
+En el mapa, cada persona de `people` acepta: `sheet` (cambia la hoja de su `beingId`), `home` (número de casa: vuelve de noche o con lluvia), `watch` (vigila, persigue, va a ver los ruidos), `path` (ronda; el tercer número es desde qué altura se busca el piso), `brisk` (hace su ronda corriendo y con parkour) y `hands: false` (solo camina).
