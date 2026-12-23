@@ -42,3 +42,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#15110b;color:#f7efdd;
 .m-hud .m-hour{position:absolute;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;justify-content:center;min-height:56px;padding:5px 14px;text-align:right}.m-hour strong{font:700 19px/1.15 Georgia,serif;font-variant-numeric:tabular-nums}.m-hour small{color:#e0cfa9;font-size:13px}
 .m-hud .m-lamp{position:absolute;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 64px);padding:0 14px;font-size:14px;font-weight:600;border-color:#d9b26a;color:#ffe2a0}
 @media(max-width:560px){.m-note{width:calc(100vw - 172px)}}
+/* La ciudad: qué hace cada vecino, el mostrador y el agua. */
+.m-who{position:absolute;left:0;top:0;padding:3px 9px;border-radius:8px;background:rgba(27,20,12,.78);color:#f7efdd;font-size:13px;white-space:nowrap}
+.m-goods{display:grid;gap:8px;margin:12px 0 0}.m-goods>div{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #3b2d1c;padding-bottom:8px}.m-goods span{display:flex;flex-direction:column;min-width:0}.m-goods small{color:#e0cfa9;font-size:14px}.m-hud .m-goods button{padding:0 16px;background:#46351b;flex:none}.m-hud .m-goods button:disabled{opacity:.45;cursor:default}
+.m-hud.hondo::before{content:"";position:absolute;inset:0;background:rgba(24,74,88,.5)}

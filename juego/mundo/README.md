@@ -19,6 +19,8 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-cielo.js` | Hora, clima, luz en cada punto y lo que cambian en las reglas. No dibuja |
 | `fh-mundo-clima.js` | Lluvia, nieve, charcos y luz de faroles, en la tarjeta gráfica |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
+| `fh-mundo-rutina.js` | El día de cada quien, las calles y el mercado (existencias, caja y precios). Puras cuentas |
+| `fh-mundo-villa.js` | Datos de la ciudad «Vado del Sauce», con sus 17 vecinos. Es el mapa por omisión |
 | `fh-mundo-campo.js` | Datos del campo de pruebas: 20 zonas con letrero |
 | `fh-mundo-juego.js` | Controles, botones, panel y letreros |
 
@@ -123,3 +125,21 @@ Los personajes del mapa usan el mismo cuerpo (`fh-mundo-paso`) y los mismos cont
 - Si algo falla (se atora, le estorban), descarta ese paso 45 s y busca por otro lado.
 
 En el mapa, cada persona de `people` acepta: `sheet` (cambia la hoja de su `beingId`), `home` (número de casa: vuelve de noche o con lluvia), `watch` (vigila, persigue, va a ver los ruidos), `path` (ronda; el tercer número es desde qué altura se busca el piso), `brisk` (hace su ronda corriendo y con parkour) y `hands: false` (solo camina).
+
+## La ciudad y sus rutinas
+
+`fh-mundo-villa` es el mapa por omisión; `?mapa=campo` (o el botón del panel) abre el campo de pruebas.
+
+- El día se escribe como texto: `'6:30 come casa'`, `'18:00 guardia puerta'`. `ACTS`, en `fh-mundo-rutina`, dice qué postura lleva cada cosa. El lugar puede ser una casa, un sitio de `spots`, un grupo de bancas o una ronda. Cada vecino se adelanta o atrasa siempre lo mismo, hasta 12 minutos.
+- `worker`, en `fh-mundo-vida`, lo lleva hasta allá por las calles y aparta asiento o cama. Ver algo, huir o perseguir lo interrumpe; después retoma. Con lluvia fuerte todos se meten menos los guardias.
+- **Relevo:** quien está de guardia espera a que llegue el siguiente, hasta hora y media.
+- Si se deja pasar el tiempo de golpe, cada quien aparece donde le toca (`settle`).
+- **Comercio:** los vecinos y quien juega compran de las mismas existencias; se resurte a las 5:00. Precios del SRD 5.1; fruta, pescado, huevos y pastel son de la casa. También son reglas de la casa el 10 % menos si le caes bien y el 20 % más con el arma en la mano.
+- En teléfono salen los primeros 14 de la lista.
+
+## Agua
+
+- Un río es una marca `rio` del terreno. Se vadea con el agua a la cintura; más hondo, se nada a la mitad de la velocidad. Se sale por la orilla, un muelle o una escalera.
+- El aire dura 1 minuto más el modificador de Constitución (mínimo 30 s). En tormenta el agua es brava: Atletismo CD 10 cada 6 s.
+- Regla de la casa: caer en agua honda perdona los primeros 20 pies y una salvación CD 15 deja el resto a la mitad.
+- Quien no maneja nadie cruza por el puente; solo nada si le urge.
