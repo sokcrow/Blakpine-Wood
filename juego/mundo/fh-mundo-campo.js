@@ -20,11 +20,11 @@
     ]},
     things: [
       // 1 · alturas: de lo que se pasa andando a lo que hay que alcanzar de un salto
-      ...walls, {kind: 'ladder', x: -24.85, z: 5.37, y: 0, h: 3.1, yaw: .3},
+      ...walls, {kind: 'pozo', x: -5.6, z: -9.5, yaw: .2, why: 'Aquí no hay río cerca: el agua del subsuelo está honda.'}, {kind: 'ladder', x: -24.85, z: 5.37, y: 0, h: 3.1, yaw: .3},
       // 2 · bardas y cercas
       {kind: 'lowwall', points: [[3.5, 3], [6.5, 4], [9, 3.4]], h: .85}, {kind: 'fence', points: [[-4, 6], [-6.5, 8.5], [-6, 12]]},
       // 3 · casa de dos pisos: puerta, ventanas, hiedra, escalera de mano, techo por el que se camina
-      {kind: 'casa', x: 12.5, z: -15, yaw: .18, w: 7.6, d: 6.2, floors: 2, seed: 3, doors: [{side: 2, at: .3}], windows: [{side: 2, at: .72}, {side: 1, at: .5}, {side: 3, at: .35}, {side: 2, at: .3, floor: 1}, {side: 2, at: .75, floor: 1}, {side: 0, at: .5, floor: 1}], ivy: [{side: 3, at: .72, w: 1.8}], ladder: {side: 1, at: .82}, tone: '#dccaa2', roof: '#94593a'},
+      {kind: 'casa', x: 12.5, z: -15, yaw: .18, w: 7.6, d: 6.2, floors: 2, seed: 3, doors: [{side: 2, at: .3}], windows: [{side: 2, at: .72}, {side: 1, at: .5}, {side: 3, at: .5}, {side: 2, at: .3, floor: 1}, {side: 2, at: .75, floor: 1}, {side: 0, at: .5, floor: 1}], ivy: [{side: 3, at: .72, w: 1.8}], ladder: {side: 1, at: .82}, tone: '#dccaa2', roof: '#94593a'},
       {kind: 'casa', x: -15.5, z: -19, yaw: -.3, w: 8.4, d: 5.6, floors: 1, seed: 8, doors: [{side: 2, at: .5, opens: 'dentro'}, {side: 0, at: .2, lock: 15, opens: 'fuera'}], windows: [{side: 2, at: .18}, {side: 2, at: .82}, {side: 1, at: .5}, {side: 0, at: .65}], ladder: {side: 3, at: .5}, tone: '#cdb89a', roof: '#6f6a52'},
       {kind: 'crate', x: -9.9, z: -17.4, s: .8, yaw: .4}, {kind: 'crate', x: -9.6, z: -18.4, s: 1, yaw: .1}, {kind: 'barrel', x: 8.0, z: -10.4}, {kind: 'barrel', x: 8.9, z: -10.7}, {kind: 'crate', x: 17.6, z: -10.6, s: 1.1, yaw: .5},
       // 4 · túnel bajo: aquí se agacha solo

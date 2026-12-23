@@ -12,7 +12,7 @@
   const {min, max} = Math, DAY = 1440, HOURS = 4, BASE = DAY / (HOURS * 3600), PUSH = 3; // PUSH: con casi todos ocupados, hasta 300 % más rápido
   const clamp = (v, a, b) => max(a, min(b, v)), SCALES = Object.freeze([0, .5, 1, 2, 4]);
   // Lo que ocupa a alguien, en minutos del juego. Los descansos son los del manual (2014).
-  const TASKS = Object.freeze({platica: {name: 'Platicar', minutes: 2}, compra: {name: 'Comprar', minutes: 3}, come: {name: 'Comer con calma', minutes: 30}, corto: {name: 'Descanso corto', minutes: 60}, largo: {name: 'Descanso largo', minutes: 480}, espera: {name: 'Esperar', minutes: 60}});
+  const TASKS = Object.freeze({platica: {name: 'Platicar', minutes: 2}, compra: {name: 'Comprar', minutes: 3}, come: {name: 'Comer con calma', minutes: 30}, corto: {name: 'Descanso corto', minutes: 60}, largo: {name: 'Descanso largo', minutes: 480}, espera: {name: 'Esperar', minutes: 60}, sueno: {name: 'Dormir', minutes: 480}, sentado: {name: 'Descansas sentado', minutes: Infinity, pace: 1.5}, acostado: {name: 'Descansas acostado', minutes: Infinity, pace: 3}});
 
   /* saved: lo que devolvió save(). me: el id de este jugador. */
   function create({saved = null, me = 'yo'} = {}) {
@@ -22,13 +22,13 @@
       me, set, players: all, get danger() { return danger; }, set danger(v) { danger = clamp(+v || 0, 0, 1); }, get scale() { return set.scale; }, set scale(v) { if (SCALES.includes(v)) set.scale = v; },
       join(id) { if (!all.has(id)) all.set(id, null); }, leave(id) { if (id !== me) all.delete(id); },
       // Se ocupa en algo; si ya lo estaba, se suma.
-      begin(what, minutes = TASKS[what]?.minutes, id = me) { if (!all.has(id) || !(minutes > 0)) return null; const was = all.get(id), v = was && was.what === what ? {...was, total: was.total + minutes, left: was.left + minutes} : {what, name: TASKS[what]?.name || what, total: minutes, left: minutes}; all.set(id, v); return v; },
+      begin(what, minutes = TASKS[what]?.minutes, id = me) { if (!all.has(id) || !(minutes > 0)) return null; const was = all.get(id), v = was && was.what === what ? {...was, total: was.total + minutes, left: was.left + minutes} : {what, name: TASKS[what]?.name || what, total: minutes, left: minutes, pace: TASKS[what]?.pace || 0}; all.set(id, v); return v; },
       stop(id = me) { const v = all.get(id); if (all.has(id)) all.set(id, null); return v || null; }, task: (id = me) => all.get(id) || null,
       // Minutos del juego por segundo real, ahora mismo.
       rate() {
         const n = all.size, b = busy(), some = b.length / n, calm = danger < .5; let times = 1, why = '';
         if (set.scale === 0) return last = {rate: 0, times: 0, busy: b.length, of: n, why: 'El DM detuvo el tiempo'};
-        if (b.length === n && calm) { const total = min(...b.map(v => v.total)); return last = {rate: total / clamp(1.4 + total / 130, 1.6, 7), times: Infinity, busy: b.length, of: n, why: n > 1 ? 'Todos están ocupados' : ''}; }
+        if (b.length === n && calm) { const rate = min(...b.map(v => v.pace || v.total / clamp(1.4 + v.total / 130, 1.6, 7))); return last = {rate, times: Infinity, busy: b.length, of: n, why: n > 1 ? 'Todos están ocupados' : ''}; }
         if (b.length && calm) { times = 1 + PUSH * some; why = `${b.length} de ${n} ${b.length > 1 ? 'están ocupados' : 'está ocupado'}`; } else if (b.length) why = 'Hay peligro: el Director no deja correr el tiempo';
         return last = {rate: BASE * times * set.scale, times: times * set.scale, busy: b.length, of: n, why};
       },

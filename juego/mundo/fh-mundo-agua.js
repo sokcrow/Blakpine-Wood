@@ -1,0 +1,98 @@
+/* Lumen · mundo sin cuadrícula — el agua: de dónde viene, hasta dónde llega y cómo se dibuja.
+ * Toda agua tiene origen. El río pasa por el mapa; un pozo baja hasta el agua del subsuelo, que está más honda mientras más lejos queda del río;
+ * una fuente o un pilón reciben la suya de otro lado (feed) y la que sobra se va por un canal hasta el río.
+ * El dibujo es de caricatura: tonos planos, líneas blancas que se mueven y espuma en todo lo que toca el agua. */
+(function (root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.FHMundoAgua = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const {hypot, max, min, abs, sin, cos, sqrt, floor, round, PI} = Math, clamp = (v, a, b) => max(a, min(b, v));
+  const away = (points, x, z) => { let best = 1e9; for (let i = 0; i + 1 < points.length; i++) { const [a, b] = points[i], [c, d] = points[i + 1], l = (c - a) ** 2 + (d - b) ** 2, t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / (l || 1), 0, 1); best = min(best, hypot(x - a - (c - a) * t, z - b - (d - b) * t)); } return best; };
+  /* A qué altura está el agua bajo tierra: junto al río, a su nivel; de ahí baja 3.5 cm por metro. Sin río, a 3.4 m de hondo. */
+  function table(rivers, x, z, y = 0) { let best = null; for (const m of rivers || []) { const d = max(0, away(m.points, x, z) - m.w / 2), v = m.level - d * .035; if (best === null || v > best) best = v; } return min(best ?? y - 3.4, y - 1.6); }
+
+  /* El agua quieta en vasos redondos (pozo, fuente, pilón, manantial) y su nivel en un punto. */
+  const inside = (pools, x, z) => { for (const w of pools) if (hypot(x - w.x, z - w.z) < w.r) return w; return null; };
+  // Por dónde cae un chorro: del labio al vaso, en parábola.
+  const arc = (a, b, k, rise = 0) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k * k + rise * 4 * k * (1 - k), a[2] + (b[2] - a[2]) * k];
+
+  // ---- dibujo
+  const NOISE = `float h2(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y);}
+// Celdas que respiran: la distancia a la frontera entre dos dibuja la red de líneas.
+float cell(vec2 p,float t){vec2 i=floor(p),f=fract(p);float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y)),k=i+g,o=.5+.42*sin(t*.55+6.2831*vec2(h2(k),h2(k+17.3)));float d=length(g+o-f);if(d<a){b=a;a=d;}else if(d<b)b=d;}return b-a;}
+`;
+  const VARY = 'varying float vD;varying vec2 vR;varying float vS;varying vec3 fhW;varying vec3 fhN;';
+  function create({THREE, scene, place, uniforms: U, air: A, SHADER, head, flat, phone}) {
+    const rings = A.fhRing.value, shared = {...U, ...A}; let ringAt = 0;
+    const ripple = (x, z, k = .5) => rings[ringAt++ % rings.length].set(x, z, A.fhWind.value, k);
+    /* Mapa de lo que toca el agua (postes, pilares, brocales): a qué distancia queda, para rodearlo de espuma. */
+    const N = phone ? 384 : 512, half = place.land.half, px = half * 2 / N, near = new Uint8Array(N * N * 4), REACH = 1.1; for (let k = 0; k < N * N; k++) near[k * 4] = 255;
+    if (!flat) for (const g of place.groups) for (const s of g.list) {
+      if (s.hidden || s.mat === 'agua') continue; const cx = (s.lo[0] + s.hi[0]) / 2, cz = (s.lo[2] + s.hi[2]) / 2, l = [[cx, cz], [s.lo[0], s.lo[2]], [s.hi[0], s.lo[2]], [s.lo[0], s.hi[2]], [s.hi[0], s.hi[2]]].map(v => place.space.water(v[0], v[1])).find(v => v > s.lo[1] - .1 && v < s.hi[1] + .1); if (l === undefined) continue;
+      const c = v => clamp(floor((v + half) / px), 0, N - 1); for (let j = c(s.lo[2] - REACH); j <= c(s.hi[2] + REACH); j++) for (let i = c(s.lo[0] - REACH); i <= c(s.hi[0] + REACH); i++) { const x = (i + .5) * px - half, z = (j + .5) * px - half; let d = 0; for (const P of s.planes) { const side = hypot(P[0], P[2]); if (side > .5) d = max(d, (P[0] * x + P[1] * l + P[2] * z - P[3]) / side); } const v = clamp(d / REACH, 0, 1) * 255, k = (j * N + i) * 4; if (v < near[k]) near[k] = v; }
+    }
+    const nearMap = new THREE.DataTexture(near, N, N, THREE.RGBAFormat); nearMap.minFilter = nearMap.magFilter = THREE.LinearFilter; nearMap.needsUpdate = true; shared.fhTouch = {value: nearMap}; shared.fhTouchAt = {value: new THREE.Vector2(half, half * 2)};
+
+    const top = flat ? new THREE.MeshLambertMaterial({color: 0x3fa9d6, transparent: true, opacity: .85}) : new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: shared,
+      vertexShader: `attribute float deep;attribute vec2 run;attribute float swift;${VARY}void main(){fhN=vec3(0.,1.,0.);vD=deep;vR=run;vS=swift;vec4 w=modelMatrix*vec4(position,1.);fhW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+      fragmentShader: SHADER.uniforms + head + `varying float vD;varying vec2 vR;varying float vS;uniform float fhWind;uniform vec3 lum;uniform vec3 hor;uniform vec3 sunAt;uniform vec3 sunTone;uniform vec2 haze;uniform float rough;uniform vec4 fhRing[${rings.length}];uniform sampler2D fhTouch;uniform vec2 fhTouchAt;
+${NOISE}void main(){float t=fhWind,far=distance(fhCam,fhW),crisp=1.-smoothstep(26.,52.,far);vec2 q=vR-vec2(t*vS,0.);q+=vec2(sin(q.y*.9+t*.5),cos(q.x*.8+t*.42))*.16+(vec2(n2(q*1.3+3.),n2(q*1.3+31.))-.5)*.85;
+// Tres azules planos; el borde entre uno y otro ondea despacio.
+float d=vD+(n2(q*.55+t*.06)-.5)*.5;vec3 c=mix(vec3(.38,.84,.84),vec3(.13,.62,.82),step(.42,d));c=mix(c,vec3(.055,.43,.72),step(1.5,d));
+// Red de líneas: una sombra azul y encima el trazo blanco, en manchones que van y vienen.
+float big=step(.35,vD),size=mix(1.35,.40,big),patchy=n2(q*.17+vec2(t*.03,9.));float w1=cell(q*size,t),w2=cell(q*size+vec2(.16,.12),t);float gap=n2(q*1.05+7.),fat=mix(.085,.052,big);float line=(1.-step(fat*(.5+gap),w1))*step(.36,gap),dark=(1.-step(fat*1.7*(.6+gap),w2))*step(.30,gap);
+c=mix(c,c*vec3(.72,.84,.93),dark*.85*crisp);c=mix(c,vec3(.93,.99,1.),line*step(.42,patchy)*crisp*.95);c=mix(c,mix(c,vec3(.75,.95,1.),.5),line*(1.-step(.42,patchy))*crisp*.35);
+// Trazos largos que corren con la corriente.
+{vec2 s=vec2(q.x*.34,vR.y*2.1+.35*sin(q.x*.7));float k=n2(s+vec2(-t*vS*.5,4.));c=mix(c,vec3(.88,.98,1.),step(.86-.1*rough,k)*step(.1,vS)*crisp*.9);}
+// Espuma: pegada a la orilla, una ola delgada que llega y se deshace, y un cerco en cada poste o muro.
+float wob=(n2(vR*2.3+t*.3)-.5)*.10+.03*sin(vR.x*2.6+t*1.3),e=vD+wob*.9,foam=step(e,.055);for(int i=0;i<2;i++){float u=fract(t*.11+float(i)*.5),at=mix(.46,.05,u);foam=max(foam,step(abs(e-at),.030*(1.-abs(u*2.-1.))+.004)*step(.03,u));}
+float z=texture2D(fhTouch,(fhW.xz+fhTouchAt.x)/fhTouchAt.y).r*${REACH.toFixed(1)}+wob*.8;foam=max(foam,step(z,.13));foam=max(foam,step(abs(z-.34-.10*sin(t*1.2)),.032));
+for(int i=0;i<${rings.length};i++){float u=t-fhRing[i].z;if(u<2.4&&u>=0.){float r=length(fhW.xz-fhRing[i].xy),k=1.-u/2.4;foam=max(foam,step(abs(r-u*1.2*(.6+fhRing[i].w*.5)-.12+wob*.3),(.075*k+.008)*(.5+fhRing[i].w))*step(.06,fhRing[i].w*k));}}
+c=mix(c,vec3(.97,1.,1.),foam);
+// Destellos de estrella donde pega el sol o la luna.
+{vec2 g=vR*.42,i=floor(g),f=fract(g)-.5;float r=h2(i),k=max(0.,sin(t*1.6+r*40.)-.55)*2.2;f=abs(f-(vec2(h2(i+3.),h2(i+7.))-.5)*.6)*2.4;float star=step(f.x*f.y*90.+(f.x+f.y)*1.1,k*.55);c=mix(c,vec3(1.),star*step(.80,r)*step(.08,sunAt.y)*crisp);}
+c*=lum;vec3 lamp=fhGlow(fhW,vec3(0.,1.,0.));c+=lamp*(.16+.45*max(line,foam));fhLit=dot(lamp,vec3(.3,.55,.15));fhAlb=.10+.12*dark+.45*max(line*.6,foam);
+float al=clamp(.72+step(.42,d)*.14+step(1.5,d)*.10+foam*.3,0.,.98)*step(0.,vD);gl_FragColor=vec4(c,al);${SHADER.body(0)}
+gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,far));}`});
+    // Lo que cae: una cinta con franjas que bajan, bordes mordidos y espuma al pie.
+    const drop = flat ? new THREE.MeshBasicMaterial({color: 0xbfeaf5, transparent: true, opacity: .8, side: THREE.DoubleSide}) : new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: shared,
+      vertexShader: `attribute vec2 run;varying vec2 vR;varying vec3 fhW;varying vec3 fhN;void main(){fhN=vec3(0.,1.,0.);vR=run;vec4 w=modelMatrix*vec4(position,1.);fhW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+      fragmentShader: SHADER.uniforms + head + `varying vec2 vR;uniform float fhWind;uniform vec3 lum;uniform vec3 hor;uniform vec2 haze;${NOISE}void main(){float t=fhWind,u=vR.x,v=vR.y,L=floor(v),k=v-L;float edge=abs(u)+.22*(n2(vec2(u*3.+L*7.,k*5.-t*5.))-.3)*k;if(edge>1.)discard;float s=n2(vec2(u*3.2+L*13.,k*2.4-t*3.4));if(s<.16+.18*k&&k>.35)discard;
+vec3 c=mix(vec3(.45,.86,.93),vec3(.20,.68,.88),step(.45,s));c=mix(c,vec3(.97,1.,1.),max(step(.66,s),step(.80,edge)));c=mix(c,vec3(1.),step(.86+.1*(s-.5),k));c*=lum;vec3 lamp=fhGlow(fhW,vec3(0.));c+=lamp*.4;fhLit=dot(lamp,vec3(.3,.55,.15));fhAlb=.3;gl_FragColor=vec4(c,.92);${SHADER.body(0)}
+gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCam,fhW)));}`});
+
+    function mesh(p, q, r, s, ix, m = top) { const g = new THREE.BufferGeometry(); for (const [n, a, k] of [['position', p, 3], ...(q ? [['deep', q, 1]] : []), ['run', r, 2], ...(s ? [['swift', s, 1]] : [])]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); g.setIndex(ix); if (flat) g.computeVertexNormals(); const o = new THREE.Mesh(g, m); o.renderOrder = m === top ? 2 : 3; o.matrixAutoUpdate = false; return o; }
+    const grid = (rows, cols) => { const ix = []; for (let j = 0; j < rows; j++) for (let c = 0; c < cols; c++) { const e = j * (cols + 1) + c, f = e + 1, g = e + cols + 1; ix.push(e, f, g, f, g + 1, g); } return ix; };
+    // Un tramo de río. En las curvas, los tramos se juntan a media esquina, sin dejar hueco.
+    function sheet(m, i, k0, k1) { const [a, b] = [m.points[i], m.points[i + 1]], L = hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], side = (p, q) => { const l = hypot(q[0] - p[0], q[1] - p[1]) || 1; return [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]; }, n = [-d[1], d[0]], miter = j => { const e = m.points[j - 1] && m.points[j + 1] ? side(m.points[j - 1], m.points[j]) : n, f = m.points[j - 1] && m.points[j + 1] ? side(m.points[j], m.points[j + 1]) : n, s = [e[0] + f[0], e[1] + f[1]], k = s[0] * n[0] + s[1] * n[1]; return [s[0] / k, s[1] / k]; }, n0 = miter(i), n1 = miter(i + 1), rows = max(1, round((k1 - k0) / 1.4)), cols = 18, p = [], q = [], r = [], s = [], w = m.w + 2; for (let j = 0; j <= rows; j++) for (let c = 0; c <= cols; c++) { const u = k0 + (k1 - k0) * j / rows, v = (c / cols - .5) * w, t = u / L, x = a[0] + d[0] * u + (n0[0] + (n1[0] - n0[0]) * t) * v, z = a[1] + d[1] * u + (n0[1] + (n1[1] - n0[1]) * t) * v; p.push(x, m.level, z); q.push(m.level - place.land.ground(x, z).y); r.push(u + (m.off?.[i] || 0), v); s.push((m.speed ?? .3) * 1.7); } return mesh(p, q, r, s, grid(rows, cols)); }
+    // Un vaso redondo: hondo al centro y con espuma en el borde.
+    function disc(w) { const n = 24, D = w.tone ?? w.depth, p = [w.x, w.level, w.z], q = [D], r = [w.x, w.z], s = [0], ix = []; for (const [k, d] of [[max(.3, 1 - .42 / w.r), D * .9], [1, -.02]]) for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, x = w.x + sin(a) * w.r * k, z = w.z + cos(a) * w.r * k; p.push(x, w.level, z); q.push(d); r.push(x, z); s.push(0); } for (let i = 0; i < n; i++) { const a = i + 1, b = (i + 1) % n + 1; ix.push(0, a, b, a, a + n, b, b, a + n, b + n); } return mesh(p, q, r, s, ix); }
+    function strip(c) { const p = [], q = [], r = [], s = [], n = c.points.length; let u = 0; for (let i = 0; i < n; i++) { const a = c.points[max(0, i - 1)], b = c.points[min(n - 1, i + 1)], o = c.points[i], l = hypot(b[0] - a[0], b[2] - a[2]) || 1, m = [-(b[2] - a[2]) / l, (b[0] - a[0]) / l]; if (i) u += hypot(...o.map((v, k) => v - c.points[i - 1][k])); for (const k of [-1, 0, 1]) { p.push(o[0] + m[0] * k * c.w / 2, o[1], o[2] + m[1] * k * c.w / 2); q.push(k ? .07 : .30); r.push(u, k * c.w / 2); s.push(c.speed || .8); } } return mesh(p, q, r, s, grid(n - 1, 2)); }
+    function fall(list) { const p = [], r = [], ix = [], n = 9; list.forEach((f, e) => { const l = hypot(f.b[0] - f.a[0], f.b[2] - f.a[2]) || 1, m = f.side || [-(f.b[2] - f.a[2]) / l, (f.b[0] - f.a[0]) / l], at = p.length / 3; for (let i = 0; i <= n; i++) { const k = i / n, c = arc(f.a, f.b, k, f.rise), w = f.w * (.5 + .22 * k); for (const h of [-1, 1]) { p.push(c[0] + m[0] * w * h, c[1], c[2] + m[1] * w * h); r.push(h, e % 7 + k * .995); } if (i < n) { const o = at + i * 2; ix.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } } }); return mesh(p, null, r, null, ix, drop); }
+
+    // ---- salpicaduras: gotas de caricatura, blancas con sombra azul, que suben, caen y dejan su aro.
+    const M = phone ? 110 : 200, P = new Float32Array(M * 3), Z = new Float32Array(M), drops = Array.from({length: M}, () => ({t: 1, life: 0, v: [0, 0, 0], size: 0, y: -99})), dots = new THREE.BufferGeometry(); let dropAt = 0; dots.setAttribute('position', new THREE.BufferAttribute(P, 3)); dots.setAttribute('size', new THREE.BufferAttribute(Z, 1));
+    const spray = flat ? null : new THREE.Points(dots, new THREE.ShaderMaterial({transparent: true, depthWrite: false, fog: false, uniforms: {...shared, tall: {value: 700}}, vertexShader: 'attribute float size;uniform float tall;varying float k;void main(){vec4 v=viewMatrix*vec4(position,1.);k=size;gl_PointSize=size*tall/max(.4,-v.z);gl_Position=projectionMatrix*v;}', fragmentShader: 'uniform vec3 lum;varying float k;void main(){vec2 p=gl_PointCoord-.5;float r=length(p);if(r>.5||k<=0.)discard;vec3 c=r>.36?vec3(.13,.55,.80):vec3(.97,1.,1.);if(length(p-vec2(.1,.12))<.16&&r<=.36)c=vec3(.62,.90,.97);gl_FragColor=vec4(c*min(vec3(1.),lum+.12),1.);}'})); if (spray) { spray.frustumCulled = false; spray.renderOrder = 4; scene.add(spray); }
+    const toss = (x, y, z, v, size, sea) => { const i = dropAt++ % M, o = drops[i]; P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; o.v = v; o.t = 0; o.life = 1.6; o.size = size; o.y = sea; };
+    /* k: de 0 (un paso) a 1.5 (un clavado). */
+    function splash(x, y, z, k = .5) { ripple(x, z, .4 + k * .7); if (k > .5) ripple(x, z, .9); const n = round(5 + k * 30); for (let i = 0; i < n; i++) { const a = i / n * 2 * PI + Math.random() * .5, r = .10 + .22 * k, out = (.5 + Math.random() * .8) * (.6 + k), up = (1.5 + Math.random() * 2.2) * (.7 + k * .9); toss(x + sin(a) * r, y + .02, z + cos(a) * r, [sin(a) * out, up, cos(a) * out], (.05 + Math.random() * .075) * (.7 + k * .9), y); } }
+    // Donde cae un chorro siempre hay espuma: gotas y aros mientras alguien esté cerca para verlo.
+    const mouths = []; for (const f of place.falls || []) mouths.push({p: f.b, k: f.k ?? .3, t: Math.random()}); for (const w of place.pools || []) if (w.kind === 'manantial') mouths.push({p: [w.x, w.level, w.z], k: .2, t: 0});
+    function step(dt, me, sees) {
+      for (const m of mouths) { if (hypot(m.p[0] - me[0], m.p[2] - me[2]) > 24 || !sees(m.p[0], m.p[2])) continue; if ((m.t -= dt) > 0) continue; m.t = .16 + Math.random() * .14; if (Math.random() < .16) ripple(m.p[0], m.p[2], m.k); for (let i = 0; i < 2; i++) { const a = Math.random() * 2 * PI; toss(m.p[0] + sin(a) * .05, m.p[1] + .02, m.p[2] + cos(a) * .05, [sin(a) * .5, .8 + Math.random() * .8, cos(a) * .5], .025 + Math.random() * .03, m.p[1]); } }
+      for (let i = 0; i < M; i++) { const o = drops[i]; if (o.t >= o.life) { Z[i] = 0; continue; } o.t += dt; o.v[1] -= 7.5 * dt; for (let k = 0; k < 3; k++) P[i * 3 + k] += o.v[k] * dt; if (o.v[1] < 0 && P[i * 3 + 1] < o.y) o.t = o.life; Z[i] = o.t >= o.life ? 0 : o.size * min(1, (o.life - o.t) * 4); } dots.attributes.position.needsUpdate = dots.attributes.size.needsUpdate = true;
+    }
+    /* Lo que hay que tener armado, por tramos, para que la vista lo cargue solo cuando se ve. */
+    function units(add) {
+      for (const [r, m] of (place.land.rivers || []).entries()) for (let i = 0; i + 1 < m.points.length; i++) { const [a, b] = [m.points[i], m.points[i + 1]], L = hypot(b[0] - a[0], b[1] - a[1]), n = max(1, round(L / 20)); for (let k = 0; k < n; k++) { const at = u => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], p = at(k / n), q = at((k + 1) / n), h = m.w / 2; add('agua' + r + '·' + i + '·' + k, [min(p[0], q[0]) - h * abs(b[1] - a[1]) / L, m.level - .1, min(p[1], q[1]) - h * abs(b[0] - a[0]) / L], [max(p[0], q[0]) + h * abs(b[1] - a[1]) / L, m.level + .1, max(p[1], q[1]) + h * abs(b[0] - a[0]) / L], () => sheet(m, i, L * k / n, L * (k + 1) / n), {land: true}); } }
+      (place.pools || []).forEach((w, i) => add('vaso' + i, [w.x - w.r, w.level - .1, w.z - w.r], [w.x + w.r, w.level + .1, w.z + w.r], () => disc(w)));
+      const by = {}; (place.falls || []).forEach(f => (by[f.of || 'x'] ||= []).push(f)); for (const k in by) { const l = by[k], c = i => l.flatMap(f => [f.a[i], f.b[i]]); add('chorro' + k, [0, 1, 2].map(i => min(...c(i)) - .1), [0, 1, 2].map(i => max(...c(i)) + .3), () => fall(l)); }
+      (place.canals || []).forEach((c, e) => { const n = 8; for (let i = 0; i + 1 < c.points.length; i += n) { const l = c.points.slice(i, i + n + 1); add('canal' + e + '·' + i, [0, 1, 2].map(k => min(...l.map(p => p[k])) - .3), [0, 1, 2].map(k => max(...l.map(p => p[k])) + .3), () => strip({...c, points: l})); } });
+    }
+    return {ripple, splash, step, units, top, drop, size: h => { if (spray) spray.material.uniforms.tall.value = h; }, dispose() { nearMap.dispose(); dots.dispose(); top.dispose(); drop.dispose(); if (spray) { scene.remove(spray); spray.material.dispose(); } }};
+  }
+  return {table, inside, arc, away, create};
+});

@@ -67,6 +67,7 @@
       pass(minutes) { if (set.tempo !== 'corre' && minutes > 0 && !pending) clock.wait(minutes); },
       // Dejar pasar el tiempo: el cielo corre a la vista en vez de saltar.
       wait(minutes) { if (!(minutes > 0)) return false; pending = min(DAY, pending + minutes); rate = pending / clamp(1.4 + pending / 130, 1.6, 7); return true; },
+      halt() { pending = 0; },
       until(target) { pending = 0; const now = game.clock.minutes, d = ((target - now) % DAY + DAY) % DAY; return api.wait(d < 1 ? DAY : d); },
       season(name) { if (!SEASONS[name]) return; game.clock.month = SEASONS[name]; game.clock.day = 12; delete game.weather.nextAt; v.snow = 0; core.update(0); last = clock.minute(); first = true; changed(); },
       move: metres => set.tempo === 'dnd' && !pending && clock.move(metres), action: () => set.tempo !== 'corre' && !pending && clock.action(),

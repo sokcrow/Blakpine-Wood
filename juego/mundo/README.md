@@ -175,3 +175,23 @@ En el mapa, cada persona de `people` acepta: `sheet` (cambia la hoja de su `bein
 - El aire dura 1 minuto más el modificador de Constitución (mínimo 30 s). En tormenta el agua es brava: Atletismo CD 10 cada 6 s.
 - Regla de la casa: caer en agua honda perdona los primeros 20 pies y una salvación CD 15 deja el resto a la mitad.
 - Quien no maneja nadie cruza por el puente; solo nada si le urge.
+
+## Agua: de dónde viene
+
+`fh-mundo-agua.js` dibuja toda el agua del mundo con un solo estilo plano: azules lisos, líneas blancas, espuma en la orilla y ondas donde algo la toca.
+
+- **Origen.** El manantial del norte baja por una canaleta y un tubo hasta la fuente; lo que sobra va al río. Los pozos llegan a la capa de agua (`table`), que depende del río más cercano. Cada estanque lleva su `why`, y el jugador lo lee la primera vez que se acerca.
+- **Pozos.** Son huecos de verdad (`holes`): se puede caer, nadar en el fondo y salir por los peldaños. Dentro, la cámara mira desde la boca y el tejadillo se oculta.
+- **Salpicar.** Entrar, caminar o nadar mueve el agua; también cuando lo hace un NPC.
+
+## Descansar y dormir
+
+`fh-mundo-sueno.js` lleva las cuentas y no toca la pantalla.
+
+- **Posturas.** Sentado y acostado el tiempo corre más aprisa. De pie se descansa la mitad: un descanso corto toma 2 horas en vez de 1.
+- **Dormirse.** Acostado y cómodo, primero cabecea y luego se duerme; con más sueño tarda menos. Hacen falta 6 horas para un descanso largo.
+- **Comodidad** (`comfort`). No se puede con frío, calor, lluvia, nieve, suelo o ropa mojados, pendiente o peligro. Cama y techo ayudan.
+- **Dormido.** Pantalla a oscuras. Despiertan el peligro, la incomodidad, los pasos cercanos, un guardia en la calle o el botón.
+- **Sin dormir.** Da sueño a las 12 horas. Desde las 24, cada hora pide Constitución CD 10 +1 por hora; si falla, cae dormido.
+
+La visión se calcula desde la cabeza, así que al subir una escalera se ve el piso de arriba en cuanto los ojos lo pasan.

@@ -136,7 +136,7 @@ test('en la escalera las manos caen en peldaños de verdad y siempre queda un pi
  const s=tower(),w=M.walker(s,M.traits(STRONG),{at:[0,0,.6]}),b=bones(),l=B.create(b,s,{height:1.75});let n=0;hold(w,150,{z:1},v=>{b.reset();l.set(v,v.pos,v.yaw,1/60);b.rig.pose();if(v.mode!=='ladder'||l.state.climb<1)return;n++;const firm=['FootL','FootR'].filter(f=>{const y=l.where(f)[1];return Math.abs(y/.3-Math.round(y/.3))<.35;});assert.ok(firm.length>=1);for(const h of ['HandL','HandR'])assert.ok(Math.abs(l.where(h)[2]-1.42)<.26,h+' lejos '+l.where(h)[2]);});assert.ok(n>40);
 });
 test('las casas del campo traen puertas con hoja, una con llave, y escaleras que llegan al tejado',()=>{
- assert.equal(place.doors.length,3);assert.equal(place.doors.filter(d=>d.locked).length,1);assert.equal(S.ladders.size,3);
+ assert.equal(place.doors.length,3);assert.equal(place.doors.filter(d=>d.locked).length,1);assert.equal(S.ladders.size,4);
  for(const l of S.ladders){const w=M.walker(S,M.traits(STRONG),{at:[l.at[0]+l.n[0]*.9,l.y0,l.at[1]+l.n[2]*.9],yaw:Math.atan2(-l.n[0],-l.n[2])});let top=0;hold(w,1500,()=>({x:-l.n[0],z:-l.n[2]}),v=>{if(v.mode==='ground')top=Math.max(top,v.pos[1]);});assert.ok(top>l.y1-.4,'no llega '+top+' de '+l.y1);}
 });
 

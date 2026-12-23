@@ -126,7 +126,7 @@
 
     /* Instinto: nadie camina hacia una caída que lastima. Frena en la orilla y, si se insiste, se da la vuelta y se descuelga. Para lanzarse está el salto.
      * Andando también se descuelga de lo que mide más que uno; corriendo, eso lo brinca. */
-    const sheer = (x, z, y, limit) => { const f = space.floorAt(x, z, y + .3).y, w = level(x, z); return y - (w - f > tall * .72 ? max(f, w - tall * .5) : f) > limit; }, abyss = () => me.pos[1] - space.floorAt(me.pos[0], me.pos[2], me.pos[1] + .1).y, brave = o => !!o?.grip && (who.free || passed.has(o.s) || 10 + who.athletics >= slick(o.grip, o).dc);
+    const sheer = (x, z, y, limit) => { const f = space.floorAt(x, z, y + .3).y, w = level(x, z); return y - (w - f > tall * .72 ? max(f, w - tall * .5) : f) > limit; }, abyss = () => { const p = me.pos, f = space.floorAt(p[0], p[2], p[1] + .1).y, w = level(p[0], p[2]); return p[1] - (w - f > tall * .72 ? max(f, w - tall * .5) : f); }, brave = o => !!o?.grip && (who.free || passed.has(o.s) || 10 + who.athletics >= slick(o.grip, o).dc);
     let nerve = 0, dread = 0, warned = 0;
     // ---- el agua
     // Hasta dónde llega el agua en un punto; −∞ si está seco.
@@ -156,11 +156,28 @@
     }
     // ---- sentarse y acostarse
     function seatBy(dx, dz) { if (!space.seats || !space.seats.length) return null; let best = null, l = 1.15; for (const s of space.seats) { if (s.by && s.by !== me || abs(s.y - me.pos[1]) > .5) continue; const x = s.at[0] - me.pos[0], z = s.at[1] - me.pos[2], d = hypot(x, z); if (d < l && (d < .3 || (x * dx + z * dz) / d > .5)) { l = d; best = s; } } return best; }
-    function sit(s) { if (me.mode !== 'ground' || s.by && s.by !== me) return false; me.drawn = false; s.by = me; me.rest = {seat: s, k: 0, from: [...me.pos], yaw: me.yaw, up: false}; me.mode = 'rest'; me.vel = [0, 0, 0]; me.speed = 0; me.lying = false; return true; }
-    function rise() { if (me.rest) me.rest.up = true; }
+    /* Sentarse y acostarse van por etapas, y levantarse es lo mismo al revés: se acerca y se voltea, baja la cadera (a, de 0 a 1), y si va a acostarse, sube las piernas y se tiende (b, de 0 a 1).
+     * k lleva la cuenta de 0 a 1. T: segundos en total; w: hasta dónde camina; s: dónde termina de sentarse. */
+    const PLAN = {silla: {T: 1.5, w: .36, s: 1}, cama: {T: 3.3, w: .24, s: .52}, piso: {T: 1.5, w: 0, s: 1}, tendido: {T: 2.9, w: 0, s: .5}}, planOf = s => PLAN[s.floor ? s.kind === 'acuesta' ? 'tendido' : 'piso' : s.kind === 'acuesta' ? 'cama' : 'silla'];
+    function sit(s) {
+      if (me.mode !== 'ground' || s.by && s.by !== me) return false; me.drawn = false; s.by = me; const p = me.pos, r = me.rest = {seat: s, k: 0, a: 0, b: 0, v: 0, low: 0, from: [...p], yaw: me.yaw, up: false}, c = Math.cos(s.yaw), q = Math.sin(s.yaw);
+      if (s.floor) { r.stand = r.edge = [...p]; r.face = s.yaw; } else if (s.kind === 'acuesta') { const u = (p[0] - s.at[0]) * c - (p[2] - s.at[1]) * q, half = s.half || .45, free = m => room(s.at[0] + c * m * (half + .35), s.y, s.at[1] - q * m * (half + .35)) > tall * .8 && !space.ray([s.at[0], s.y + .9, s.at[1]], [c * m, 0, -q * m], half + .5, {want: v => !v.ghost}); let m = u < 0 ? -1 : 1; if (abs(u) < half * .8 && !free(m) && free(-m)) m = -m; const at = k => [s.at[0] + c * m * k, s.y, s.at[1] - q * m * k]; r.edge = at(half - .10); r.stand = at(half + .24); r.face = atan2(c * m, -q * m); } else { r.edge = [s.at[0], s.y, s.at[1]]; r.stand = [s.at[0] + q * .30, s.y, s.at[1] + c * .30]; r.face = s.yaw; }
+      me.mode = 'rest'; me.vel = [0, 0, 0]; me.speed = 0; me.lying = false; me.prone = 0; return true;
+    }
+    function rise() { if (me.rest) { me.rest.up = true; me.rest.to = null; } }
+    /* En el suelo, donde esté. lie: tendido, si hay largo libre para el cuerpo; se prueba primero hacia donde ya mira. */
+    function rug(lie = false) {
+      const p = me.pos, r = me.rest; if (me.wet > .02) return say('aviso', {text: 'Aquí hay agua'}), false; if (r) { if (!r.seat.floor) return false; if (!lie) { if (r.seat.kind !== 'acuesta') return false; r.to = 'sienta'; return true; } if (r.seat.kind === 'acuesta') return false; }
+      else if (me.mode !== 'ground' || me.slim > .3) return false; if (abs(space.floorAt(p[0], p[2], p[1] + .3).y - p[1]) > .3) return false; let yaw = me.yaw;
+      if (lie) { const clear = a => { const d = [Math.sin(a), Math.cos(a)], w = [d[1], -d[0]]; for (const m of [-1, 1]) for (const k of [-.2, 0, .2]) for (const h of [.16, .4]) if (space.ray([p[0] + w[0] * k, p[1] + h, p[2] + w[1] * k], [d[0] * m, 0, d[1] * m], tall * (m > 0 ? .54 : .5), {want: v => !v.ghost})) return false; for (const k of [-.45, -.2, .25, .5]) if (abs(space.floorAt(p[0] + d[0] * k * tall, p[2] + d[1] * k * tall, p[1] + .4).y - p[1]) > .16 + .1 * abs(k)) return false; return true; }, list = r ? [0] : [0, PI / 8, -PI / 8, PI / 4, -PI / 4, PI / 2, -PI / 2, PI * .75, -PI * .75, PI]; let k = list.find(v => clear(yaw + v)); if (k === undefined) { say('aviso', {text: 'Aquí no cabes acostado'}); return false; } yaw += k; }
+      const seat = {kind: lie ? 'acuesta' : 'sienta', floor: true, at: [p[0], p[2]], y: p[1], h: 0, yaw, by: null}; if (r) { r.seat.by = null; r.seat = seat; seat.by = me; r.k = PLAN.tendido.s * r.a; r.up = false; return true; } return sit(seat);
+    }
     function resting(dt, want) {
-      const r = me.rest, s = r.seat; me.speed = 0; me.crouch = max(0, me.crouch - dt * 4); if (want > .3 && r.k >= 1) r.up = true; r.k = clamp(r.k + (r.up ? -1 : 1) * dt / (s.kind === 'acuesta' ? 1.5 : .85), 0, 1); const u = r.k * r.k * (3 - 2 * r.k);
-      me.pos = [lerp(r.from[0], s.at[0], u), lerp(r.from[1], s.y, u), lerp(r.from[2], s.at[1], u)]; me.yaw = turn(me.yaw, r.up && r.k < .5 ? r.yaw : s.yaw, min(1, dt * 7)); me.floor = {y: me.pos[1], n: [0, 1, 0], s: null}; if (r.up && r.k <= 0) leave();
+      const r = me.rest, s = r.seat, L = planOf(s), soft = u => u * u * (3 - 2 * u), way = (u, v, k) => u.map((c, i) => lerp(c, v[i], k)); me.crouch = max(0, me.crouch - dt * 4); if (want > .3 && r.k >= 1 && !me.asleep) r.up = true;
+      // De acostado a sentado, sin pararse.
+      if (r.to && !r.up) { r.k = max(L.s, r.k - dt / L.T); if (r.k <= L.s) { s.kind = 'sienta'; r.k = 1; r.to = null; } } else r.k = clamp(r.k + (r.up ? -1.15 : 1) * dt / L.T, 0, 1);
+      const P = planOf(s), k = r.k, w = P.w ? soft(clamp(k / P.w, 0, 1)) : 1, was = me.pos; r.a = soft(clamp((k - P.w) / (P.s - P.w), 0, 1)); r.b = P.s < 1 ? soft(clamp((k - P.s) / (1 - P.s), 0, 1)) : 0; r.low = r.a * (s.floor ? .85 : .5) + r.b * (s.floor ? .85 : .75); r.low = min(1.5, r.low);
+      const lie = [s.at[0], s.y, s.at[1]], n = r.a <= 0 ? way(r.from, r.stand, w) : r.b <= 0 ? way(r.stand, r.edge, r.a) : way(r.edge, lie, r.b); r.v = hypot(n[0] - was[0], n[2] - was[2]) / max(dt, 1e-4) * (r.a <= 0 ? 1 : 0); me.speed = 0; me.pos = n; me.yaw = r.b > 0 ? turn(r.face, s.yaw, min(1, r.b * 1.35)) : P.w ? turn(r.yaw, r.face, w) : turn(r.yaw, s.yaw, r.a); me.floor = {y: n[1], n: [0, 1, 0], s: null}; if (r.up && r.k <= 0) leave();
     }
     function leave() { const r = me.rest; if (!r) return; r.seat.by = null; me.rest = null; me.mode = 'ground'; me.pos = [...r.from]; rest = .25; const f = support(me.pos[0], me.pos[2], me.pos[1] + .3); me.pos[1] = f.y; me.floor = f; me.lift = 0; }
     function ledge(dt, want, dx, dz, run) {
@@ -233,7 +250,7 @@
       const p = me.pos, gap = k => beneath(p[0] + dx * k, p[1], p[2] + dz * k, dx, dz), ahead = want ? min(gap(.3), gap(.55)) : 9, here = room(...p), tight = min(here, ahead), must = tight < tall * 1.01, need = must ? clamp((1 - (tight - .05) / tall) / .40, .3, 1.2) : 0;
       me.low = must; me.roof = must ? tight : null; const bend = max(rise ?? (input.crouch ? .82 : 0), need); me.crouch += clamp(bend - me.crouch, -dt * 4.5, dt * 6);
       // Vadear es terreno difícil; donde ya no da pie, se nada.
-      const sea = level(p[0], p[2]); me.wet = sea === -Infinity ? 0 : max(0, sea - p[1]); if (me.wet > tall * .72) { me.mode = 'swim'; me.pressed = 0; me.gulp = 0; me.diving = false; me.ducked = !!input.crouch; me.sunk = 0; stow(); say('nada', {}); return swim(dt, want, dx, dz, input); } if (me.wet > tall * .3 && me.lying) me.lying = false;
+      const sea = level(p[0], p[2]), dry = me.wet; me.wet = sea === -Infinity ? 0 : max(0, sea - p[1]); if (dry < .1 && me.wet >= .1) say('moja', {force: clamp(me.speed / 7 + me.land * .8, .1, .8), at: [p[0], sea, p[2]]}); if (me.wet > tall * .72) { me.mode = 'swim'; me.pressed = 0; me.gulp = 0; me.diving = false; me.ducked = !!input.crouch; me.sunk = 0; stow(); say('nada', {}); return swim(dt, want, dx, dz, input); } if (me.wet > tall * .3 && me.lying) me.lying = false;
       const beamed = me.balance > .5, top = (me.wet > tall * .22 ? .5 + .5 * clamp(1 - (me.wet / tall - .22) / .2, 0, 1) : 1) * (input.run && me.crouch < .3 && !beamed ? who.run : me.crouch > .3 ? who.sneak : who.walk) * (beamed ? .7 : 1) * (space.mire ? space.mire(me.pos) : 1) * min(1, want) * (me.tight && sq.k < 1 ? min(1, who.walk * sq.k / max(.1, input.run && me.crouch < .3 ? who.run : who.walk)) : 1), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
       me.vel[0] += (dx * top * a - me.vel[0]) * k; me.vel[2] += (dz * top * a - me.vel[2]) * k; me.vel[1] = 0; ledge(dt, want, dx, dz, !!input.run); if (me.mode !== 'ground') return; const x0 = p[0], z0 = p[2]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt;
       const h = H(), wall = space.push(p, sq.r, [.42, h * .5, h * .78, h - .07], undefined, true); let f = support(p[0], p[2], p[1] + .4);
@@ -460,7 +477,7 @@
       if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz); else if (me.mode === 'climb') climb(dt, me.armed && me.draw > 0 ? 0 : go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt, input, go, dx, dz); else if (me.mode === 'swim') swim(dt, go, dx, dz, input); else if (me.mode === 'rest') resting(dt, go); else if (me.mode === 'hang') me.armed && me.draw > 0 ? hanging(dt, 0, 0, 0, {}) : hanging(dt, go, dx, dz, input); else scripted(dt); edges();
       if (me.mode !== 'ground') me.balance = max(0, me.balance - dt * 5); me.offer = offer(fx, fz); return me;
     }
-    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.shore = shore; me.put = (p, y = me.yaw) => { if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; if (me.task) { me.task.door.busy = null; me.task = null; } const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
+    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; if (me.task) { me.task.door.busy = null; me.task = null; } const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
     me.put(at); return me;
   }
 
