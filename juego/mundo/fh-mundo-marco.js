@@ -9,6 +9,7 @@
   'use strict';
   // Trazos de 24×24.
   const DRAW = {
+    recoge: 'M4 20h16M7 20v-5h10v5M12 3v8M8.500 7.500L12 11l3.500-3.500',
     bolsa: 'M5 9h14l1 12H4zM8.500 9V7a3.500 3.500 0 0 1 7 0v2M9 13a3 3 0 0 0 6 0',
     salto: 'M13 4.5a1.8 1.8 0 1 0 .1 0M11 9l-4 2-2-2M11 9l4 1 3-2M11 9l-1 5 4 2 1 4M10 14l-4 3M4 21h4', puerta: 'M6 21V4l9-1v18zM15 5h3v16M3 21h18M12 12v1.5', ventana: 'M5 4h14v16H5zM12 4v16M5 12h14', subir: 'M5 21h4v-4h4v-4h4V9h3M8 10l-3-3m0 0L2 10m3-3v7', trepar: 'M7 3v18M17 3v18M7 7h10M7 12h10M7 17h10', bajar: 'M12 4v13M6 12l6 6 6-6M5 21h14', pared: 'M4 20V6h16v14zM4 11h16M4 15.500h16M10 6v5M15 11v4.500M9 15.500V20',
     pie: 'M12 3.500a2 2 0 1 0 .1 0M12 8v7M12 10l-4 3M12 10l4 3M12 15l-3 6M12 15l3 6', agacha: 'M14 5a2 2 0 1 0 .1 0M13 9.500l-5 3 5 3.500-3 5M13 16l5 1v4M11 11l5 2M4 21h16', pecho: 'M19 11a2 2 0 1 0 .1 0M16 15H7l-4 2M12 15l3 3h4M7 15l-2-3M2 20.500h20', asoma: 'M9 3v18M3 3h6M3 21h6M12 12s2.500-4 5-4 5 4 5 4-2.500 4-5 4-5-4-5-4M17 11.200v1.600', pasar: 'M4 3v18M20 3v18M12 5a1.600 1.600 0 1 0 .1 0M12 9v6l-2 5M12 15l2 5', mano: 'M8 12V6a1.300 1.300 0 0 1 2.600 0V4.500a1.300 1.300 0 0 1 2.600 0V6a1.300 1.300 0 0 1 2.600 0v2a1.300 1.300 0 0 1 2.600 0v6c0 4-2.500 7-6 7-3 0-4.500-1.500-6-4l-2.300-4c-.6-1.400 1-2.300 2-1.200z',
@@ -22,7 +23,7 @@
   const NS = 'http://www.w3.org/2000/svg';
   function icon(doc, id) { const s = doc.createElementNS(NS, 'svg'), p = doc.createElementNS(NS, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.classList.add('m-ico'); p.setAttribute('d', DRAW[id] || DRAW.mano); s.append(p); return s; }
   // Qué dibujo le toca a cada acción del mundo.
-  const ACTS = [[/^Hablar/, 'habla'], [/^Elegir/, 'bolsa'], [/^Mirar/, 'ojo'], [/llave|cerradura/, 'llave'], [/^Forzar/, 'puerta'], [/^(Abrir|Cerrar|Arrastra)/, 'puerta'], [/ventana/, 'ventana'], [/^Bajar|^Soltarse/, 'bajar'], [/escalera/, 'trepar'], [/^(Escalar|Alcanzar)/, 'pared'], [/^(Trepar|Subir)/, 'subir'], [/^Pecho/, 'pecho'], [/^Pasar/, 'pasar'], [/^Levantarse/, 'pie'], [/^Sentarse/, 'silla'], [/^Acostarse/, 'cama'], [/^Sumergirse/, 'hunde'], [/flote|^Salir/, 'flota'], [/^Saltar/, 'salto']];
+  const ACTS = [[/^Hablar/, 'habla'], [/^Elegir/, 'bolsa'], [/^Recoger/, 'recoge'], [/^Mirar/, 'ojo'], [/llave|cerradura/, 'llave'], [/^Forzar/, 'puerta'], [/^(Abrir|Cerrar|Arrastra)/, 'puerta'], [/ventana/, 'ventana'], [/^Bajar|^Soltarse/, 'bajar'], [/escalera/, 'trepar'], [/^(Escalar|Alcanzar)/, 'pared'], [/^(Trepar|Subir)/, 'subir'], [/^Pecho/, 'pecho'], [/^Pasar/, 'pasar'], [/^Levantarse/, 'pie'], [/^Sentarse/, 'silla'], [/^Acostarse/, 'cama'], [/^Sumergirse/, 'hunde'], [/flote|^Salir/, 'flota'], [/^Saltar/, 'salto']];
   const forAct = act => (ACTS.find(([r]) => r.test(act || '')) || [0, 'mano'])[1];
   const WORDS = [[/llave$/, 'Llave'], [/cerradura/, 'Ganzúa'], [/^Pecho/, 'Al suelo']], word = act => (WORDS.find(([r]) => r.test(act)) || [0, String(act || '').split(' ')[0]])[1];
   const forSky = (v = {}) => /tormenta/i.test(v.name) ? 'tormenta' : /nieve|nev/i.test(v.name) ? 'nieve' : /lluvia|llov|llovizna/i.test(v.name) ? 'lluvia' : /niebla/i.test(v.name) ? 'niebla' : /nubl|nub/i.test(v.name) ? 'nube' : v.night > .5 ? 'luna' : 'sol';

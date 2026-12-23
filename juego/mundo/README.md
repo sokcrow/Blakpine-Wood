@@ -262,3 +262,11 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - **En el mapa**: `tinaja` más un `sitio` llamado `<casa>.agua`, y un `estante` con `despensa: true`.
 - **`fh-mundo-tienda.js`**: un `estante`, `mostrador`, `mesa_venta` o `puesto` con `vende: [productos]` y `tienda: id` enseña su mercancía. Se escoge ahí mismo y quien atiende contesta desde su lugar. Lo vendido desaparece de la repisa; los puestos de la calle se levantan al cerrar. Un producto nuevo necesita su figura en `FIG` (hay prueba que lo revisa).
 - Hablar con quien atiende sirve para vender y para ganarse la rebaja, que dura ese día.
+
+## La mochila
+
+- `fh-mundo-carga.js` son las cuentas, sin pantalla: cada cosa tiene tamaño en cuadros, peso y cuántas se apilan. Mochila (espalda, 5×6, 30 lb), morral (hombro, 4×4, 15), bolsa (cintura, 3×2, 6), costal (una mano, 5×5, 30) y cinto (6×2, 15, solo lo que cuelga). Tope 15× Fuerza; desde 5× se camina 10 pies menos y desde 10×, 20 menos. Orco y goliat cargan el doble. Lo puesto pesa la mitad.
+- `fh-mundo-mochila.js` es la pantalla (botón, B o I): lo escogido gira a un lado; se arrastra o se toca el cuadro; R gira, X deja, flechas mueven. Mientras está abierta el mundo sigue, pero no se dibuja.
+- Lo que se deja queda en el piso y se recoge, también una bolsa entera con lo suyo. Lo que no cabe al comprar no se cobra; lo que sobra por otra vía cae a los pies. Con el costal en la mano, sacar el arma lo suelta.
+- Las bolsas puestas se dibujan en el cuerpo. Su lugar y los tirantes se miden sobre la malla, así sirven para cualquier raza y armadura.
+- `market.bag` sigue siendo la cuenta de lo que se trae; `sync()` la empata con los cuadros.
