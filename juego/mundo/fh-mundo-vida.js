@@ -3,10 +3,10 @@
  * con calma se camina y se abren puertas; con necesidad (perseguir, huir) también se saltan bardas, se entra por la ventana y se escala, si se puede. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-ruta.js'), require('./fh-mundo-rutina.js'), require('./fh-mundo-mente.js'), require('./fh-mundo-ojos.js')] : [root.FHMundoRuta, root.FHMundoRutina, root.FHMundoMente, root.FHMundoOjos])));
+  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-ruta.js'), require('./fh-mundo-rutina.js'), require('./fh-mundo-mente.js'), require('./fh-mundo-ojos.js'), require('./fh-mundo-oficios.js')] : [root.FHMundoRuta, root.FHMundoRutina, root.FHMundoMente, root.FHMundoOjos, root.FHMundoOficios])));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoVida = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Ruta, Rutina, Mente, Ojos) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Ruta, Rutina, Mente, Ojos, O) {
   'use strict';
   const {hypot, abs, atan2, PI} = Math;
   // Las hojas del SRD 5.1 (CC-BY-4.0), solo lo que toca al movimiento. Las de una prueba se comparan con el bestiario completo.
@@ -34,7 +34,7 @@
       const busy = s => l.filter(q => q !== s && (q.by || q.hold) && hypot(q.at[0] - s.at[0], q.at[1] - s.at[1]) < 1.7).length; return ok.map((s, i) => ({s, k: (kind === 'sienta' && where !== 'casa' ? busy(s) * .6 : 0) + ((i * 7 + rot * 24) % 11) / 11})).sort((a, b) => b.k - a.k)[0].s; }
     function spotOf(name) { const S = place.spots, list = [name, name + '.2', name + '.3'].map(k => S[k] && {...S[k], name: k}).filter(Boolean); return list.find(s => !other(q => q.mind?.duty?.spot === s.name && !(q.mind.duty.leaving))) || list[0] || null; }
     const shopsOpen = () => Object.values(market?.shops || {}).filter(s => s.id !== p.shop && s.id !== 'posada' && (crew || []).some(q => q.shop === s.id && q.mind?.selling));
-    function clear() { if (job?.seat && job.seat.hold === p) job.seat.hold = null; if (w.mode === 'rest') w.rise(); w.work = null; job = null; pilot.stop(); }
+    function clear() { if (job?.seat && job.seat.hold === p) job.seat.hold = null; if (w.mode === 'rest') w.rise(); w.work = w.tool = null; job = null; pilot.stop(); }
     function target(e) {
       const def = Rutina.ACTS[e.act]; if (def.rest) { const seat = seatIn(e.where, def.rest) || (def.rest === 'sienta' ? seatIn('casa', 'sienta') || seatIn('posada', 'sienta') : null); if (seat) { seat.hold = p; const n = beside(seat), at = n[0] || [seat.at[0], seat.y, seat.at[1]]; return {seat, at, yaw: seat.yaw, tries: n}; } }
       if (e.act === 'ronda' || e.act === 'corre') { const path = (place.spec.rounds || {})[e.where]; let k = 0; path.forEach((q, i) => { if (hypot(q[0] - w.pos[0], q[1] - w.pos[2]) < hypot(path[k][0] - w.pos[0], path[k][1] - w.pos[2])) k = i; }); return {path, leg: k}; }
@@ -54,9 +54,12 @@
     }
     /* Un oficio son varias cosas seguidas, no una sola pose: la panadera acomoda el estante, la monja enciende velas. place.spec.tasks[sitio] = [[sitio, trabajo, segundos], …] */
     function chores(dt) {
-      const list = place.spec.tasks?.[job.spot]; if (!list) { w.work = job.def.work || null; return; } const c = job.chore ||= {i: floor_(rot * list.length), t: 0}; c.t += dt; let [name, work, secs] = list[c.i % list.length]; if (c.t > secs * (.8 + rot * .5)) { c.i = (c.i + 1) % list.length; c.t = 0; [name, work, secs] = list[c.i]; const s = place.spots[name]; if (s && flat(w.pos, [s.at[0], s.y, s.at[1]]) > .35) { job.at = [s.at[0], s.y, s.at[1]]; job.yaw = s.yaw; job.state = 'va'; job.sent = false; job.legs = []; job.leg = 0; job.tries = 0; w.work = null; return; } if (s) job.yaw = s.yaw; }
-      w.work = work;
+      const list = place.spec.tasks?.[job.spot]; if (!list) { w.work = job.def.work || null; w.tool = O.toolOf(w.work); return; } const c = job.chore ||= {i: floor_(rot * list.length), t: 0}; c.t += dt; let [name, work, secs] = list[c.i % list.length]; if (c.t > (O.MOVES[work]?.once ? O.MOVES[work].T : secs * (.8 + rot * .5))) { c.i = (c.i + 1) % list.length; c.t = 0; [name, work, secs] = list[c.i]; const s = place.spots[name]; if (s && flat(w.pos, [s.at[0], s.y, s.at[1]]) > .35) { job.at = [s.at[0], s.y, s.at[1]]; job.yaw = s.yaw; job.state = 'va'; job.sent = false; job.legs = []; job.leg = 0; job.tries = 0; w.work = null; w.tool = haul(); return; } if (s) job.yaw = s.yaw; }
+      w.work = work; w.tool = O.toolOf(work);
     }
+    // Lo que lleva encima de camino: solo lo que se usa afuera, y adentro de una casa no estorba con el mango.
+    function haul() { const list = place.spec.tasks?.[job?.spot]; if (!list) return O.MOVES[job?.def?.work]?.bring && job.spot && !indoors() ? O.toolOf(job.def.work) : null; job.chore ||= {i: floor_(rot * list.length), t: 0}; const work = list[job.chore.i % list.length][1]; return O.MOVES[work]?.bring && !indoors() ? O.toolOf(work) : null; }
+    const indoors = () => !!place.within(w.pos[0], w.pos[2], w.pos[1] + .5);
     // Un rato suyo: si algo le aprieta (hambre, sueño, ganas de platicar), cambia de plan. Lo decide su cabeza con lo que el Director le sopla.
     const scene = now => ({storm: !!now.storm, inn: (crew || []).some(q => q.shop === 'posada' && q.mind?.selling), market: shopsOpen().length > 0, danger: !!now.danger, night: now.minutes > 1290 || now.minutes < 300, crowd: place.seats.filter(s => s.house?.id === 'posada' && s.kind === 'sienta' && (s.by || s.hold)).length > 7});
     function wish(e, now) {
@@ -83,7 +86,7 @@
           if (now.talking) return {}; if (pilot.busy || pilot.state === 'espera') { const q = job.path[job.leg]; if (job.e.act === 'ronda' && flat(w.pos, [q[0], 0, q[1]]) < 1.6 && !q[3]) { job.leg = (job.leg + 1) % job.path.length; } else return pilot.drive(dt, now.think); } else if (pilot.state !== 'quieto') { if (pilot.state === 'llego' || ++job.tries > 2) { job.leg = (job.leg + 1) % job.path.length; job.tries = 0; } pilot.stop(); job.wait = brisk(job.e) ? .5 : .3; return {}; }
           const q = job.path[job.leg]; job.there = true; go([q[0], floorY(q[0], q[1], q[2] ?? 2.2), q[1]], {need: brisk(job.e), run: brisk(job.e), pace: .66, near: 1}); return pilot.drive(dt, now.think);
         }
-        if (job.state === 'va') { if (now.talking) return {}; if (w.mode === 'rest') { w.rise(); return {}; } return travel(dt, now); }
+        if (job.state === 'va') { if (now.talking) return {}; if (w.mode === 'rest') { w.rise(); return {}; } if ((job.look = (job.look || 0) - dt) <= 0) { job.look = .5; w.tool = haul(); } return travel(dt, now); }
         if (job.seat) { if (w.mode === 'ground') { if (!w.sit(job.seat)) { job.tries++; job.seat = null; begin(job.e); } return {}; } if (w.rest) { w.rest.act = job.def.act || null; w.rest.beat = rot; } if (job.e.act === 'compra' && job.t > 50) begin(job.e); return {}; }
         if (flat(w.pos, job.at) > .9) { me.resume(); return {}; } const yaw = now.talking ? null : job.yaw; if (yaw !== null && abs(turn(w.yaw, yaw)) > .04 && !p.behind) w.yaw += turn(w.yaw, yaw) * Math.min(1, dt * 4);
         if (now.talking) w.work = null; else if (!job.shop) chores(dt); if (job.state === 'va') return {};
@@ -127,7 +130,7 @@
         if (!me.chasing && now.seen && (now.sneak || now.bare)) ripe += dt; else ripe = Math.max(0, ripe - dt * .5); if (!me.chasing && ripe > (now.sneak ? .4 : 2.2) * (age < grudge ? .4 : 1)) alarm(foe.pos);
       } else if (home && !day && want !== 'huye') { const shelter = night || wet > 1.2; if (shelter && want !== 'casa') set('casa'); else if (!shelter && want === 'casa' && dry > 5) set('rutina'); }
 
-      if (w.mode === 'rest' && want !== 'rutina') { w.rise(); return {}; } if (want !== 'rutina' && want !== 'platica') w.work = null;
+      if (w.mode === 'rest' && want !== 'rutina') { w.rise(); return {}; } if (want !== 'rutina' && want !== 'platica') w.work = w.tool = null;
       if (want === 'persigue') {
         const d = far(foe.pos), level = abs(foe.pos[1] - w.pos[1]) < 1; if (now.seen) { lost = 0; place0 = [...foe.pos]; } else lost += dt; if (now.seen && !now.bare && !now.sneak && d < 7) calm += dt; else calm = 0;
         if (calm > 1.6) { say('Así está mejor. Circula.', 'good'); set('rutina'); wait = 1.5; return {}; } if (lost > 2.5 && (!pilot.busy || lost > 14)) { set('busca'); say('¿Dónde te metiste?'); const m = me.recall || Ojos.recall(p, {pos: place0}, age, int); me.recall = m; spots = Ojos.trail(m).slice(1); spot = 0; if (int >= 8) for (const q of crew || []) if (q !== p && q.watch && q.w && far(q.w.pos) < 14 && q.mind?.tell?.(m)) { say('¡Por allá se fue!', 'voz'); break; } return {}; }

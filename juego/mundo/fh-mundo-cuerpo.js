@@ -3,10 +3,10 @@
  * rodillas al agacharse, brazos al saltar. No decide a dónde se va: eso es fh-mundo-paso. Trabaja en las medidas del propio cuerpo. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory());
+  const api = Object.freeze(factory(typeof module === 'object' && module.exports ? require('./fh-mundo-oficios.js') : root.FHMundoOficios));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoCuerpo = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (O) {
   'use strict';
   const {sin, cos, hypot, min, max, abs, sqrt, atan2, exp, PI} = Math, lerp = (a, b, k) => a + (b - a) * k;
   const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => hypot(a[0], a[1], a[2]), nrm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -107,6 +107,7 @@
       if (flank > 0) { const v = me.sidle || 0, dir = st.sideTo = abs(v) > .05 ? Math.sign(v) : st.sideTo || -(me.flank || 1); st.side = ((st.side || 0) + abs(v) * dt / (.24 * H)) % 1; st.sideGo = toward(st.sideGo || 0, abs(v) > .05 ? 1 : 0, dt * 5);
         for (const s of ['L', 'R']) { const m = L[s].m, f = (st.side + (s === 'L' ? 0 : .5)) % 1, r = .068 * tall, down = f < .6, x = down ? lerp(r, -r, f / .6) : lerp(-r, r, ease(.6, 1, f)), up = down ? 0 : sin((f - .6) / .4 * PI) * .03 * tall; clipFoot[s] = mix(clipFoot[s], [m * .072 * tall + dir * x * st.sideGo, L[s].ankle + up * st.sideGo, .01 * tall], flank); clipToe[s] = slerp(clipToe[s], ax([0, 1, 0], m * .12), flank); } } else st.sideTo = 0;
       // Asomado: cuánto y hacia qué lado sale la cabeza.
+      const tool = haft(firm > .5 && prone <= 0 && sits <= 0); if (tool?.stance > .01) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [L[s].m * .028 * tall * tool.stance, 0, L[s].m * .075 * tall * tool.stance]);
       const out_ = me.lean > 0 && me.shift ? dirModel(me.shift())[0] / scale : 0; if (out_) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [out_ * (L[s].m * out_ > 0 ? .55 : .10), 0, 0]);
       // --- cadera y espalda
       const feet = {}; let sink = 0; for (const s of ['L', 'R']) { const f = clipFoot[s], w = toWorld([f[0], 0, f[2]]), g = calm ? space.floorAt(w[0], w[2], me.pos[1] + .5) : null; let y = g && abs(g.y - me.pos[1]) < .46 ? g.y - P[1] : (me.pos[1] - P[1]) * (calm ? 1 : 0), n = g && abs(g.y - me.pos[1]) < .46 && g.n[1] > .5 ? g.n : [0, 1, 0]; const c = st.foot[s]; c.y += (y - c.y) * min(1, dt * 16); c.n = nrm(mix(c.n, n, min(1, dt * 12))); feet[s] = c.y / scale; sink = min(sink, c.y / scale); }
@@ -148,6 +149,7 @@
       else if (st.script > 0 && me.script) { const u = me.script.u, kind = me.script.kind, tight = kind === 'ventana' || kind === 'clavado', m = (tight ? ease(.12, .4, u) * (1 - ease(.68, .95, u)) : sin(min(1, u * 1.15) * PI)) * st.script, b = kind === 'trepar' ? 1.5 : kind === 'clavado' ? 1.9 : tight ? 1.75 : kind === 'bajarse' ? .7 : 1; bend('Hips', .42 * b * m, 0, 0); bend('Spine', .34 * (tight ? 1.25 : b) * m, 0, 0); bend('Chest', .16 * b * m, 0, 0); if (tight) bend('Neck', (kind === 'clavado' ? -.5 : .15) * m, 0, 0); }
       if (st.door > 0 && me.task) { const T = me.task, m = L[T.hand].m, push = T.push * st.door, k = T.force ? 2.4 : T.threw ? 1.8 : 1; bend('Hips', .07 * push * k, -m * .10 * push * k, 0); bend('Spine', .08 * push * k, -m * .14 * push * k, 0); }
       if (me.armed && me.draw > 0 && me.draw < 1 && S && off <= 0) { const u = me.draw, m = L[S.side].m, k = S.cross ? -m * (.34 * ease(0, .25, u) * (1 - ease(.3, .66, u)) - .44 * ease(.4, .72, u) * (1 - ease(.8, 1, u))) : 0; bend('Spine', .06 * sin(u * PI), k, 0); bend('Chest', 0, k * .9, 0); }
+      if (tool) { const k = tool.k, e = tool.lean * k, y = tool.twist * k; bend('Hips', e * .42, y * .25, 0); bend('Spine', e * .36, y * .40, 0); bend('Chest', e * .22, y * .35, 0); bend('Neck', -e * .22, -y * .4, 0); hip[1] -= tool.dip * k * tall; hip[2] -= e * .11 * tall; }
       // --- la mirada
       const see = me.look ? toModel(me.look) : null, eye = tall * .92, want = scaling ? scaling.turn === 'down' ? [-near1(scaling.b, TURN.down.fR + .15) * .62 * scaling.go, .55 * scaling.go] : scaling.turn === 'up' ? [near1(scaling.b, TURN.up.hL + .12) * .28 * scaling.go, -.10 - .38 * scaling.go] : [scaling.dir[0] * .7 * scaling.go, -.05] : step_down() ? [.45 * sin((me.pos[1] - me.ladder.y0) / (stride() * RUNG) * 2 * PI), .5] : flank > .4 ? [1.15 * (st.sideTo || 0), 0] : me.gaze ? [me.gaze[0], me.gaze[1] || 0] : see && see[2] > -.3 && !off ? [atan2(see[0], max(.15, see[2])), atan2(eye - see[1], hypot(see[0], see[2]))] : [st.spin * .25, me.ledge ? .5 : 0]; st.look[0] += (max(me.gaze ? -1.25 : -1, min(me.gaze ? 1.25 : 1, want[0])) - st.look[0]) * min(1, dt * (me.gaze ? 14 : 5)); if (scaling || !(st.climb > .5 && me.move?.[1] > 0)) st.look[1] += (max(-.6, min(.6, want[1])) - st.look[1]) * min(1, dt * 5);
       bend('Neck', st.look[1] * .4 - stoop * .48, st.look[0] * .4, 0); bend('Head', st.look[1] * .6 - stoop * .48, st.look[0] * .55, 0);
@@ -220,10 +222,11 @@
       cloth(before);
 
       // --- brazos
-      const gun = weapon(off);
-      const armed = busyHand, hug = me.mode === 'ground' && firm > .9 && me.speed < 2.3 && !me.fight && !me.work && flank < .05 && prone <= 0;
+      const gun = weapon(off), grips = tool && hafted(tool);
+      const armed = busyHand, hug = me.mode === 'ground' && firm > .9 && me.speed < 2.3 && !me.fight && !me.work && !tool && flank < .05 && prone <= 0;
       for (const s of ['L', 'R']) {
         const m = L[s].m; let w = 0, at = null, point = [0, 1, 0], palm = [0, 0, 1], curl = .1, pole;
+        if (grips?.[s] && grips[s].w > .01) { const g = grips[s]; arm(s, g.at, g.point, g.palm, g.w, {curl: g.curl, pole: g.pole}); st.hand[s] = 0; if (s === tool.side && tool.name) lodge(tool, g); if (g.w > .6) continue; }
         // Agachado, los brazos van recogidos al frente, listos; acompañan apenas al pie contrario.
         if (sneak > 0 && armed !== s && !(s === toolHand && gun?.w > .01) && !me.cast && !(me.task && s === me.task.hand)) { const u = X[id['UpperArm' + s]], a = add(u, [m * .015 * tall, -.165 * tall, (.150 - m * beat * .045) * tall]); arm(s, a, nrm([-m * .30, .12, 1]), nrm([-m * .75, -.6, 0]), sneak, {curl: .4, pole: nrm([m * .55, -1, -.55])}); }
         if (s === toolHand && gun?.w > .01) { const g = ease_(s, gun); arm(s, g.at, g.point, g.palm, g.w, {curl: 1, pole: elbow(S, s, {...g, deep: .4}, gun.pose), deep: .4, path: !!gun.path}); st.hand[s] = 0; continue; }
@@ -269,7 +272,7 @@
           const u = me.script.u, late = me.script.hands2 && u > .55, h = (() => { const to = toModel((late ? me.script.hands2 : me.script.hands)[s]), was = me.script.held && !me.script.rev && u < .14 && st.from?.o === me.script && st.from[s]; return was ? add(mix(toModel(was), to, ease(0, .14, u)), mul(dirModel(me.script.n), sin(u / .14 * PI) * .05 * tall)) : to; })(), quick = me.script.kind === 'pasar', rail = me.script.hands.rail; w = st.script * (me.script.held || me.script.rev ? 1 : ease(0, .14, u)) * (1 - ease(quick ? .56 : .60, quick ? .78 : .76, u)) * (quick && s === 'R' && me.script.rise < .7 * H * .62 ? .25 : 1); if (me.script.hands2) w = st.script * ease(0, .14, u) * sat(late ? (u - .62) / .14 : (.42 - u) / .1); at = add(h, [0, .012 * tall, 0]); const f = mul(dirModel(me.script.n), late ? -1 : 1); point = nrm(add(mul(f, -1), [m * .25, .05, 0])); palm = rail ? [-m, 0, 0] : [0, -1, 0]; curl = rail ? 1 : u < .3 ? .6 : .1; pole = nrm([m, u < .4 ? -.6 : .3, -.6]);
         } else if (me.cast && s === castSide()) {
           const u = me.cast.t / me.cast.dur, back = ease(0, .3, u), out = ease(.36, .5, u), sh = X[id['UpperArm' + s]], l = L[s], full = l.upper + l.fore, d = nrm(sub(toModel(me.cast.to), sh)), lifted = me.cast.up ? [0, 1, .25] : d, far = add(sh, mul(nrm(lifted), full * .93)), near = add(sh, [m * .10 * tall, .02 * tall, .10 * tall]); w = ease(0, .22, u) * (1 - ease(.78, 1, u)); at = mix(near, far, out); point = nrm(mix([m * .2, .9, .3], me.cast.up ? [0, .8, .4] : [0, .85, .35], out)); palm = nrm(mix([0, 0, 1], d, out)); curl = lerp(.35 * back, .05, out); pole = nrm([m * .8, -1, -.3]);
-        } else if (me.work && firm > .5 && armed !== s) {
+        } else if (me.work && !O?.MOVES[me.work] && firm > .5 && armed !== s) {
           // Trabajar con las manos: martillar, amasar, cavar, pescar, ofrecer, rezar.
           const W1 = me.work, t = st.t, h = X[id.Chest], l = L[s], sh = X[id['UpperArm' + s]], main = s === 'R'; w = firm; curl = .7; pole = nrm([m * .8, -.9, -.4]);
           if (W1 === 'forja' && main || W1 === 'cava') { const u = (t * (W1 === 'forja' ? .95 : .55)) % 1, hit = u < .5 ? ease(0, .5, u) : 1 - ease(.5, .66, u); at = mix([m * .05 * tall, .52 * tall, .26 * tall], [m * .13 * tall, .84 * tall, .16 * tall], hit); if (W1 === 'cava') { at = add(at, [main ? 0 : -m * .05 * tall, main ? 0 : -.10 * tall, .04 * tall]); } point = nrm(mix([0, -.35, 1], [0, 1, .2], hit)); palm = [-m, 0, 0]; curl = 1; }
@@ -292,6 +295,30 @@
         st.arms = max(me.balance * firm, st.air); if (st.arms > .01) { const up = sat(me.vel[1] / 4), bal = me.balance * firm, sw = sin(st.t * 3.1 + m) * .08 * bal, d = st.air > bal ? [m * .62, -.25 + .75 * up + .25 * sat(-me.vel[1] / 6), .42 - .2 * up] : [m, -.02 + sw * m, .06], u = nrm(d), l = L[s], at = add(X[id['UpperArm' + s]], mul(u, (l.upper + l.fore) * (st.air > bal ? .8 : .96))); arm(s, add(at, mul(u, l.palm)), u, [0, -1, 0], st.arms * (armed === s ? .55 : .9), {curl: armed === s ? 1 : .1, pole: [0, -1, -.35]}); }
       }
       b.rig.gear = gun?.pose || away() ? gear : null; if (b.scabbard) b.scabbard.node.visible = !away(); if (b.sheath?.colors?.shield && away() !== !!st.bare) { st.bare = away(); (b.shieldOff ||= shieldOff(b))(st.bare); } busy = false;
+    }
+    /* La herramienta: qué trae en las manos y en qué va el movimiento. Al cambiar de tarea pasa de una postura a la otra sin saltos;
+     * para sacarla o guardarla, la mano va primero a la espalda. */
+    const LOOSE = {lean: 0, twist: 0, dip: 0};
+    function haft(free) {
+      if (!O) return null; const T = st.tool = st.tool || {name: null, k: 0, key: '', t: 0, blend: 1, was: null, now: null, stance: 0}, bare = !(me.armed && me.draw > 0) && !me.cast, want = free && bare && ['ground', 'air'].includes(me.mode) && me.tool || null, M = me.bash ? O.BASH : O.MOVES[me.work] || null, works = !!M && free && bare && (me.bash ? !!T.name : !M.tool || M.tool === T.name);
+      if (T.name !== want) { T.k = max(0, T.k - dt * 3.4); if (T.k <= 0) { T.name = want; T.now = null; T.key = ''; } } else if (T.name || works) T.k = min(1, T.k + dt * 2.8); else T.k = max(0, T.k - dt * 3.4); if (!T.name && !works && T.k <= 0) { me.toolAt = null; T.now = null; T.key = ''; return null; }
+      const D = O.TOOLS[T.name], key = me.bash ? 'golpe' + me.bash.id : works ? me.work : D ? D.carry : T.key; if (key !== T.key) { T.was = T.now; T.key = key; T.t = 0; T.blend = T.was ? 0 : 1; T.u = 0; } T.t += dt; T.blend = min(1, T.blend + dt / (me.bash ? .1 : .5));
+      let raw; if (works) { const u0 = T.u || 0, u = M.once || me.bash ? min(.999, T.t / M.T) : T.t / M.T % 1; T.u = u; raw = M.at(u, T.t, T.name); if (M.hit !== undefined && (u0 < M.hit && u >= M.hit) && T.k > .8) T.struck = M.fx || 'golpe'; T.pours = M.pour && u > M.pour[0] && u < M.pour[1] || M.spark && u > M.spark[0] && u < M.spark[1] ? M.fx : null; } else { raw = D ? O.CARRY[D.carry](D) : T.now?.raw || {p: [-.15, .45, .05], d: [0, 1, 0], e: [0, 0, 1]}; T.pours = null; if (D?.left) raw = {...raw, p: [-raw.p[0], raw.p[1], raw.p[2]]}; if (D && me.speed > .2) { const w = sin((me.stride || st.t * me.speed * 2.4) * 2) * .006 * min(1, me.speed); raw = {...raw, p: [raw.p[0], raw.p[1] + w, raw.p[2]]}; } }
+      const met = 1 / 1.7, next = {raw, p: raw.p, d: raw.d, e: raw.e, lean: raw.lean || 0, twist: raw.twist || 0, dip: raw.dip || 0, s: raw.s || 0, q: raw.l !== undefined ? add(raw.p, mul(raw.d, raw.l * met)) : raw.q || [.15, .45, .05], qd: raw.qd || raw.d, qw: raw.l !== undefined || raw.q || raw.hug ? 1 : 0, p2: raw.p2 || null, d2: raw.d2, e2: raw.e2}, a = T.was, b = T.blend < 1 && a ? ease(0, 1, T.blend) : 1;
+      T.now = b < 1 ? {...next, p: mix(a.p, next.p, b), d: nrm(mix(a.d, next.d, b)), e: nrm(mix(a.e, next.e, b)), lean: lerp(a.lean, next.lean, b), twist: lerp(a.twist, next.twist, b), dip: lerp(a.dip, next.dip, b), s: lerp(a.s, next.s, b), q: mix(a.q, next.q, b), qd: nrm(mix(a.qd, next.qd, b)), qw: lerp(a.qw, next.qw, b)} : next;
+      T.stance = toward(T.stance, works && (D?.two || M.tool2) && !raw.hug && !me.rest ? 1 : 0, dt * 2.5); T.side = D?.left ? 'L' : 'R'; T.lean = T.now.lean; T.twist = T.now.twist; T.dip = T.now.dip; return T;
+    }
+    // De la postura a las dos manos.
+    function hafted(T) {
+      const N = T.now, raw = N.raw, at = v => mul(v, tall), show = T.name || !O.TOOLS[T.name] ? ease(0, .55, T.k) : 0, main = T.side, off = main === 'R' ? 'L' : 'R', out = {}, wrap = (s, p, d, more = {}) => { const m = L[s].m, h = hold_(null, at(p), d, [m, 0, .4], s); return {...h, w: show, curl: 1, pole: nrm([m * .85, -.75, -.45]), ...more}; }; let p = N.p; if (T.k < 1 && T.name) { const m = L[main].m; p = mix([m * .16, .56, -.10], p, ease(.3, 1, T.k)); } N.at = p;
+      if (raw.hug) { for (const s of ['L', 'R']) { const m = L[s].m; out[s] = {at: at([p[0] + m * raw.hug, p[1] - .02, p[2] - .01]), point: nrm([-m * .15, -.15, 1]), palm: [-m, 0, 0], w: show, curl: .12, pole: nrm([m, -.8, -.5])}; } return out; }
+      const flat = raw.rest || raw.over; out[main] = wrap(main, raw.r ? add(p, mul(N.d, raw.r / 1.7)) : p, N.d); if (N.qw > .01) out[off] = wrap(off, N.q, N.qd, {w: show * N.qw}); if (N.p2) out[off] = wrap(off, N.p2, N.d2);
+      if (flat) for (const s of ['L', 'R']) if (out[s]) { const m = L[s].m; out[s].point = nrm([-m * .12, raw.over ? -.35 : -.12, 1]); out[s].palm = [0, -1, 0]; out[s].curl = raw.over ? .85 : s === main ? .35 : .12; if (raw.rest) out[s].at = add(out[s].at, [0, .012 * tall, 0]); } if (raw.open) { out[off].curl = lerp(1, .05, raw.open); out[off].palm = nrm(mix(out[off].palm, [0, -1, .2], raw.open)); } return out;
+    }
+    // Se asienta donde de verdad quedó el puño, para que nunca flote junto a la mano.
+    function lodge(T, g) {
+      const N = T.now, s = T.side, D = O.TOOLS[T.name], hug = N.raw.hug, miss = hug ? [0, 0, 0] : sub(X[id['Hand' + s]], sub(g.at, mul(g.point, L[s].palm * .55 * 1.6))), p = add(mul(N.at, tall), miss), spin = ax([0, 1, 0], st.yaw), q = qm(spin, frame([0, 1, 0], [0, 0, 1], N.d, nrm(add(N.e, [1e-4, 0, 0])))), k = height / 1.7, w = add(toWorld(p), mul(rot(q, [0, 1, 0]), -N.s * k)), far = v => add(w, mul(rot(q, v), k)); const A = me.toolAt = me.toolAt || {}; Object.assign(A, {name: T.name, p: w, q, k, show: N.raw.hide ? 0 : ease(.32, .62, T.k), tip: far(D.tip), raw: N.raw, u: T.u, works: T.key in O.MOVES ? T.key : null, two: null});
+      if (N.p2 && T.k > .5) { const q2 = qm(spin, frame([0, 1, 0], [0, 0, 1], N.d2, N.e2)); A.two = {name: O.MOVES[T.key]?.tool2, p: toWorld(mul(N.p2, tall)), q: q2}; } if (T.struck) { me.struck = {fx: T.struck, at: T.key === 'forja' ? add(A.two?.p || w, mul(rot(A.two?.q || q, [0, .56, 0]), k)) : A.tip}; T.struck = null; } me.pours = T.pours ? {fx: T.pours, at: A.tip} : null;
     }
     /* El arma: guardada, saliendo, en la mano o colgando mientras la otra mano trabaja. Da su sitio en el cuerpo y, si hace falta, adónde va la mano.
      * Al sacarla, la hoja corre por el eje de su funda hasta librarla; solo entonces gira hacia la mano. Guardarla es lo mismo al revés. */

@@ -195,3 +195,12 @@ En el mapa, cada persona de `people` acepta: `sheet` (cambia la hoja de su `bein
 - **Sin dormir.** Da sueño a las 12 horas. Desde las 24, cada hora pide Constitución CD 10 +1 por hora; si falla, cae dormido.
 
 La visión se calcula desde la cabeza, así que al subir una escalera se ve el piso de arriba en cuanto los ojos lo pasan.
+
+## Objetos, herramientas y oficios
+
+- **Objetos** (`fh-mundo-cosas.js`). Pocas caras y una lámina pintada (`texture('cosas')`): la pintura da las tablas, los aros y las sombras. Un mismo barril o caja cambia de tapa y contenido con `tipo`. Lo que se ve es adorno; lo que choca es un bloque sencillo.
+- **Herramientas** (`fh-mundo-forja.js`). Se esculpen por piezas, en centímetros y con filo biselado, como las armas del Motor.
+- **Oficios** (`fh-mundo-oficios.js`). `TOOLS` dice qué es cada una y cómo se lleva; `MOVES`, el movimiento de cada tarea; `JOBS`, qué puede hacer el jugador con ella. Las manos llegan al mango con IK, en cualquier cuerpo.
+- **En pelea** (`attack`). Improvisada: 1d4 más Fuerza, sin bono de competencia. La hoz, el martillo (1d4) y el hacha (1d6) son armas del manual y sí lo suman.
+- **El jugador** (`labor`, en `fh-mundo-faena.js`). Toma la herramienta de una percha (`herramientas`), va al sitio que pide y trabaja una hora: tira Atletismo o Supervivencia y lo que consigue va a la bolsa. Tecla H.
+- **Los vecinos.** `tasks` de la ciudad dice qué hace cada quien y dónde. De camino llevan la herramienta, salvo dentro de las casas.

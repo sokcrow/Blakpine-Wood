@@ -1,0 +1,77 @@
+/* Lumen · mundo sin cuadrícula — las herramientas en escena: lo que cada quien trae en las manos, lo que salta al trabajar y el hilo de la caña.
+ * El cuerpo (fh-mundo-cuerpo) dice dónde quedó la mano; aquí solo se pone la pieza ahí, para que nunca flote. */
+(function (root, factory) {
+  'use strict';
+  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-oficios.js'), require('./fh-mundo-cosas.js')] : [root.FHMundoOficios, root.FHMundoCosas])));
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.FHMundoFaena = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (O, C) {
+  'use strict';
+  const {min, max, sin, hypot, PI} = Math, UP = [0, 1, 0];
+  // Lo que salta al pegar: color de las motas, cuántas y si levanta polvo.
+  const FX = {tierra: ['#7a5430', 9, 2.3, .13], pasto: ['#8fb04a', 10, 2.2, .14], paja: ['#e0bd58', 9, 1.8, .15], semilla: ['#e8d48a', 8, 1.7, .05], astillas: ['#d2a468', 11, 3.4, .13], piedra: ['#b8b0a4', 9, 3.6, .11], polvo: ['#b9a684', 3, .9, .09], agua: ['#8fdcec', 5, .8, .09], cerveza: ['#e8b04a', 4, .5, .06], brasas: ['#ffb04a', 7, 2.0, .07], golpe: ['#e8e0cc', 0, 0, 0]};
+  const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255);
+  function create({THREE, view, fx, place}) {
+    const held = new Map(), far = 26, up = new THREE.Vector3();
+    const node = (list) => { const o = view.model(list); o.visible = false; return o; };
+    function drop(h, k) { if (h[k]) { view.unmodel(h[k].o); h[k] = null; } }
+    function set(h, k, key, make, p, q, size) { if (h[k]?.key !== key) { drop(h, k); h[k] = {key, o: node(make())}; } const o = h[k].o; o.visible = size > .02; o.position.set(...p); o.quaternion.set(...q); o.scale.setScalar(max(.001, size)); }
+    // El hilo: del puntero de la caña al flotador, con su comba.
+    function thread(h) { if (h.line) return h.line; const n = 10, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const o = new THREE.Line(g, new THREE.LineBasicMaterial({color: 0xf4efe0, transparent: true, opacity: .85})); o.frustumCulled = false; view.scene.add(o); return h.line = {o, n}; }
+    function cut(h) { if (h.line) { h.line.o.geometry.dispose(); h.line.o.material.dispose(); view.scene.remove(h.line.o); h.line = null; } drop(h, 'float'); drop(h, 'catch'); h.wet = false; h.spot = null; }
+    function fishing(h, w, A, t) {
+      const r = A.raw; if (A.name !== 'cana' || r?.line === undefined || A.show < .9) { if (h.line) cut(h); return; } if (!h.spot) { const s = O.site(place, w.pos, w.yaw, 'agua'); if (!s) return; h.spot = s.at; } const S = h.spot, T = A.tip, hang = [T[0], T[1] - .55, T[2]], k = r.line, y = place.space.water(S[0], S[2]), arc = sin(k * PI) * (r.catch ? .5 : 1.4), bob = k >= 1 ? sin(t * 2.1) * .015 - (r.bite ? .09 * max(0, sin(t * 15)) : 0) : 0, p = [hang[0] + (S[0] - hang[0]) * k, hang[1] + (y - hang[1]) * k + arc + bob, hang[2] + (S[2] - hang[2]) * k];
+      if (k >= 1 && !h.wet) { h.wet = true; view.water.splash(S[0], y, S[2], .16); } else if (h.wet && r.catch) { h.wet = false; view.water.splash(S[0], y, S[2], .42); } if (k >= 1 && Math.random() < (r.bite ? .12 : .012)) view.water.ripple(S[0], S[2], r.bite ? .5 : .25);
+      set(h, 'float', 'flota', () => [C.lathe([[0, -.05, 'tela'], [.035, -.015], [.038, .01, 'pintada'], [.012, .045], [0, .09]], {n: 7, turns: 1, tint: '#e8604a'})], p, [0, 0, 0, 1], 1); const got = r.catch && w.lure !== false; if (got) { const a = sin(t * 11) * .5; set(h, 'catch', 'pez', () => C.put(C.fish(.34), {tip: -PI / 2, y: 0}), [p[0], p[1] - .06, p[2]], [0, sin(a / 2), 0, Math.cos(a / 2)], 1); } else if (h.catch) h.catch.o.visible = false;
+      const L = thread(h), a = L.o.geometry.attributes.position, sag = k >= 1 && !r.catch ? .22 : .06; for (let i = 0; i < L.n; i++) { const u = i / (L.n - 1); a.setXYZ(i, T[0] + (p[0] - T[0]) * u, T[1] + (p[1] + .06 - T[1]) * u - sin(u * PI) * sag, T[2] + (p[2] - T[2]) * u); } a.needsUpdate = true; L.o.visible = true;
+    }
+    function hit(kind, p) { if (kind === 'golpe') return; if (kind === 'chispas') return fx.chips(p, [1, .72, .25], 14, {speed: 3.4, size: .09, glow: .9}); if (kind === 'vapor') return fx.smoke(p, 'golpe', 5, {size: .17, rise: 1.5, alpha: .34, tone: [.92, .95, .97]}); const f = FX[kind]; if (!f) return; fx.chips(p, hex(f[0]), f[1], {speed: f[2], size: f[3]}); if (['tierra', 'polvo'].includes(kind)) fx.smoke(p, 'golpe', kind === 'polvo' ? 2 : 1, {size: .28, rise: .4, alpha: .35, tone: hex('#c2a77c')}); }
+    /* Cada cuadro, después de acomodar el cuerpo. shown: si a esa persona se le ve. */
+    function step(key, w, shown, dt, t) {
+      const A = w.toolAt; let h = held.get(key); if (!A || !shown) { if (h) { for (const k of ['a', 'b', 'float', 'catch']) if (h[k]) h[k].o.visible = false; if (h.line) h.line.o.visible = false; if (!A) clear(key); } w.struck = w.pours = null; return; } if (!h) held.set(key, h = {});
+      const r = A.raw || {}, T = O.TOOLS[A.name], kind = A.name + (r.bare || r.empty ? '-' : ''); set(h, 'a', kind, () => T.make(r.bare || r.empty ? false : undefined), A.p, A.q, A.k * A.show); if (A.two) set(h, 'b', A.two.name, () => O.TOOLS[A.two.name].make(), A.two.p, A.two.q, A.k * A.show); else if (h.b) h.b.o.visible = false;
+      fishing(h, w, A, t); if (w.struck) { hit(w.struck.fx, w.struck.at); w.struck = null; } if (w.pours) { h.drip = (h.drip || 0) - dt; if (h.drip <= 0) { h.drip = .05; const p = w.pours.at; if (w.pours.fx === 'chispas') { h.drip = .12; fx.chips(p, [1, .75, .3], 3, {speed: 2.6, size: .05, glow: .7}); } else { const f = FX[w.pours.fx]; fx.chips(p, hex(f[0]), 2, {speed: .35, size: f[3], down: true}); } } }
+    }
+    function clear(key) { const h = held.get(key); if (!h) return; drop(h, 'a'); drop(h, 'b'); cut(h); held.delete(key); }
+    return {step, clear, hit, held, dispose() { for (const k of [...held.keys()]) clear(k); }};
+  }
+  /* El jugador y sus herramientas: tomarlas de una percha, trabajar donde se puede y, si hace falta, pegar con ellas.
+   * h da lo que hay alrededor: me(), sheet(), hero(), roll(), aim(), market, trato, sky, say, drawer, el, stow(). */
+  function labor({view, place, say, el, hud, more, drawer, market, stow, sky, fx, h}) {
+    const btn = el('button', 'm-hit m-job'); btn.type = 'button'; btn.hidden = true; more.prepend(btn); let job = null, rack = null, home = null, shown = '', blow = 0, lands = 0, serial = 0;
+    const mod = v => Math.floor(((v ?? 10) - 10) / 2), sign = v => (v < 0 ? '−' : '+') + Math.abs(v), busy = () => !!job, dice = (id) => { const w = O.weapon(id); return w ? `${w.improvised ? 'Improvisada, ' : ''}${w.dice} de daño ${w.kind}` : 'No sirve para pelear'; };
+    const near = () => { const p = h.me().pos; return place.racks.find(r => hypot(r.x - p[0], r.z - p[2]) < 2.1 && Math.abs(r.y - p[1]) < 1.2) || null; };
+    function take(id, r) { const m = h.me(); if (m.tool) back(); m.tool = id; home = r; view.util(r.id + ':' + id, true); drawer.hidden = true; if (m.armed && m.drawn && !m.armed.focus) m.sheathe?.(); say(`Tomas: ${O.TOOLS[id].name.toLowerCase()}. ${O.TOOLS[id].use}`); }
+    function back() { const m = h.me(); if (!m.tool) return; stop(); if (home) view.util(home.id + ':' + m.tool, false); m.tool = null; home = null; }
+    function open(r) {
+      const m = h.me(), head = el('header'), x = el('button', '', '✕'), list = el('div', 'm-goods'); drawer.hidden = false; drawer.setAttribute('aria-label', 'Herramientas'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => { drawer.hidden = true; }; head.append(el('h2', '', 'Herramientas'), x);
+      for (const id of new Set(r.holds)) { const n = el('div'), t = el('span'), b = el('button', '', m.tool === id ? 'Dejar' : 'Tomar'); b.type = 'button'; b.setAttribute('aria-label', `${b.textContent}: ${O.TOOLS[id].name}`); t.append(el('strong', '', O.TOOLS[id].name), el('small', '', `${O.TOOLS[id].use} ${dice(id)}.`)); b.onclick = () => { if (m.tool === id) { back(); drawer.hidden = true; } else take(id, r); }; n.append(t, b); list.append(n); }
+      const extra = m.tool && !r.holds.includes(m.tool) ? [(() => { const b = el('button', '', `Dejar aquí: ${O.TOOLS[m.tool].name.toLowerCase()}`); b.type = 'button'; b.onclick = () => { back(); drawer.hidden = true; }; return b; })()] : []; drawer.replaceChildren(head, el('p', 'm-help', 'Una herramienta también golpea. Si no es un arma del manual cuenta como improvisada: 1d4 y sin bono de competencia.'), list, ...extra); x.focus();
+    }
+    const live = () => sky.tempo === 'vivo' && !!place.spec.city;
+    function start() {
+      const m = h.me(), J = O.JOBS[m.tool]; if (!J || m.mode !== 'ground' || job) return; if (m.armed && m.draw > 0 && !m.armed.focus) return say('Guarda el arma primero: necesitas las manos.'); const s = O.site(place, m.pos, m.yaw, J.needs); if (!s) return say(J.why); if (m.lying || m.prone > 0) return say('Ponte de pie.'); const secs = J.work === 'pesca' ? 15.2 : 7;
+      if (J.needs) m.yaw = Math.atan2(s.at[0] - m.pos[0], s.at[2] - m.pos[2]); let r = null; if (J.skill) { const d = h.roll(), g = h.hero(), bonus = J.skill === 'athletics' ? h.sheet().athletics : mod(g.wis) + (g.prof || 2) * (g.survival || 0), total = d + bonus; r = {d, bonus, total, ok: total >= J.dc, great: total >= J.dc + 5}; }
+      job = {J, r, t: 0, secs, task: null, at: [...m.pos], yaw: m.yaw}; m.lure = !r || r.ok; m.work = J.work; if (live()) { if (!h.trato().busy('faena', J.takes)) { stop(); return; } job.task = h.trato().tiempo.task(); job.task.secs = secs; job.task.name = J.act; }
+    }
+    function stop(word) { if (!job) return; const m = h.me(); if (job.task && h.trato().tiempo.task() === job.task) h.trato().tiempo.stop(); job = null; m.work = null; if (word) say(word); }
+    function finish() {
+      const {J, r} = job; stop(); if (!r) return say(J.note, 'good'); const roll = `${J.skillName} ${r.total} (${r.d}${sign(r.bonus)}) contra CD ${J.dc}.`; if (!r.ok) return say(`${roll} ${J.fail}`, 'bad'); const [good, n] = J.gives[r.great ? 1 : 0], G = root_().FHMundoRutina.GOODS[good]; if (market) { market.bag[good] = (market.bag[good] || 0) + n; stow(); } say(`${roll} ${r.great ? '¡Muy bien! ' : ''}Consigues ${G.name.toLowerCase()}${n > 1 ? ' ×' + n : ''}.${market ? ' Va a tu bolsa: puedes venderlo.' : ''}`, 'good');
+    }
+    // Pegar con lo que se trae en la mano.
+    function strike() { const m = h.me(), id = m.tool; if (!id || m.armed && m.draw > 0 && !m.armed.focus) return false; if (m.mode !== 'ground' || blow > 0) return true; if (!O.weapon(id)) { say(`Con eso no le haces nada a nadie: ${O.TOOLS[id].name.toLowerCase()}.`); return true; } stop(); const t = h.aim(3, .3); if (t) h.turnTo(t.at); m.bash = {id: ++serial}; blow = O.BASH.T; lands = O.BASH.T * O.BASH.hit; sky.action(); return true; }
+    function land() {
+      const m = h.me(), id = m.tool; if (!id) return; const t = h.aim(1.1 + max(.4, O.TOOLS[id].tip[1]), .35), hit = h.land(); if (!t) return hit; const g = h.hero(), ac = t.doll ? 10 : t.who.ac || 13, r = O.attack(id, {roll: h.roll, die: n => 1 + Math.floor(Math.random() * n), str: mod(g.str), prof: g.prof || 2, ac}), S = mod(g.str), bonus = r.total - r.d;
+      say(`${r.name}${r.improvised ? ', arma improvisada' : ''}: ${r.total} (${r.d}${sign(bonus)}) contra CA ${ac}. ${r.hit ? `${r.crit ? '¡Crítico! ' : ''}${r.crit ? '2' + r.dice.slice(1) : r.dice}${S ? sign(S) : ''} = ${r.damage} de daño ${r.kind}.` : 'Fallas.'}`, r.hit ? 'good' : '');
+    }
+    function step(dt) {
+      const m = h.me(); if (!m) return; if (blow > 0) { blow -= dt; if (lands > 0 && (lands -= dt) <= 0) land(); if (blow <= 0) m.bash = null; }
+      if (job) { job.t += dt; const T = h.trato()?.tiempo; if (hypot(m.pos[0] - job.at[0], m.pos[2] - job.at[2]) > .35 || m.mode !== 'ground' || m.speed > .6 || !m.tool) stop('Dejas la tarea a medias.'); else if (job.task) { if (job.task.left <= 1e-6) finish(); else if (T.task() !== job.task) { job.task = null; stop(); } } else { sky.pass(job.J.takes * dt / job.secs); if (job.t >= job.secs) finish(); } }
+      rack = near(); const J = m.tool && O.JOBS[m.tool], word = job ? 'Dejar de trabajar' : rack ? 'Herramientas' : J ? J.act : ''; if (word !== shown) { shown = word; btn.textContent = word; btn.hidden = !word; } btn.disabled = m.mode !== 'ground';
+    }
+    btn.onclick = () => press(); function press() { if (job) return stop('Dejas la tarea a medias.'); if (rack) return open(rack); start(); }
+    return {step, press, strike, take, back, start, stop, open, get busy() { return !!job; }, get job() { return job; }, get rack() { return rack; }};
+  }
+  const root_ = () => typeof globalThis !== 'undefined' ? globalThis : this;
+  return {create, labor, FX};
+});
