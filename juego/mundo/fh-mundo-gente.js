@@ -3,10 +3,10 @@
  * Tratan distinto a quien les habla con el arma desnuda; el juego no lo explica: se nota en cómo reaccionan. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory());
+  const api = Object.freeze(factory(typeof module === 'object' && module.exports ? require('./fh-mundo-ojos.js') : root.FHMundoOjos));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoGente = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Ojos) {
   'use strict';
   const {sin, cos, hypot, atan2, abs, min, max, PI} = Math, NECK = 1.2, CLEAR = PI * .31, EDGE = PI * .47, KEEN = 24, near = a => ((a % (2 * PI)) + 3 * PI) % (2 * PI) - PI;
   // El cuello en segundos: a dónde se le van los ojos mientras camina o espera, y cuánto se queda ahí.
@@ -15,7 +15,7 @@
   // Trabajando se mira lo que se tiene entre manos; andando, el camino. De vez en cuando se levanta la vista.
   const TASK = [[0, 5.5], [.35, .9], [0, 4.2], [-.4, .8]], WALK = [[0, 3.2], [.5, .8], [0, 2.6], [-.5, .8]];
   /* Años en el oficio: 0 recluta o gente común, 1 guardia, 2 veterano, 3 capitán. De ahí sale hasta dónde distingue y qué tan fino oye. */
-  const sight = p => (p.watch ? 22 : 16) + (p.rango || 0) * 5 + max(-3, min(6, (p.passive || 10) - 11)) * 1.2, ear = p => 1 + (p.rango || 0) * .17 + max(-3, min(6, (p.passive || 11) - 11)) * .05;
+  const sight = p => min(Ojos.FAR, Ojos.range(p.passive || 10) + (p.rango || 0) * 3), /* 10 pies por punto de Percepción pasiva; el oficio suma otros 10 por grado */ ear = p => 1 + (p.rango || 0) * .17 + max(-3, min(6, (p.passive || 11) - 11)) * .05;
   // Los ojos están en la cabeza: más abajo sentado, casi en el piso acostado.
   const eye = p => { const w = p.w, r = w.rest, tall = w.height * (r ? r.seat.kind === 'acuesta' ? .3 : .72 : .92); return [w.pos[0], w.pos[1] + tall, w.pos[2]]; };
 

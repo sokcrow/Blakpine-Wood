@@ -112,6 +112,16 @@ Un abanico de 256 rayos desde los ojos decide qué se carga. Lo ya cargado que d
 
 **Sin parpadeos.** Dos caras de distinto color no deben quedar en el mismo plano. En una casa, la riostra sobresale menos que el poste y el poste menos que el travesaño.
 
+## Hasta dónde se ve y cuánto se recuerda
+
+`fh-mundo-ojos.js` hace la cuenta para todos: jugador, NPC y carga del mapa. Las constantes están juntas al principio del archivo.
+
+- **Alcance:** 10 pies por punto de Percepción pasiva (10 → 100 pies), con tope de 60 m. Luz tenue, lluvia fuerte o niebla ligera: −5 a la pasiva. Niebla cerrada: 20 pies.
+- **Oscuridad:** sin visión en la oscuridad, 2 pies. Lo que tiene luz se ve de lejos y a color. Con visión en la oscuridad se ve hasta su alcance (60 pies los de siempre; una ficha puede traer `darkvision` en metros), pero en grises.
+- **Memoria:** lo que se deja de ver queda en gris apagado. A una criatura se la recuerda un minuto con INT 10; cada +1 de modificador lo duplica y cada −1 lo parte a la mitad. Un lugar, diez veces más. Son segundos reales. La figura gris se queda donde se la vio por última vez y se borra al mirar ahí y no encontrarla.
+- **Carga:** cada 140 ms `memo.look` marca en un plano de un metro lo que se ve. Una pieza solo se arma si se ve, o si se recuerda y cae dentro del alcance; lo demás se suelta a los 5 s. El mismo plano lleva pintada la luz de los faroles fijos, así que alumbran todos a la vez.
+- **NPC:** usan el mismo alcance y la misma memoria (`mind.memory`). Al perder a alguien buscan primero donde lo vieron, luego hacia donde iba y luego a los lados: de uno a cinco lugares según INT. Le avisan a otro guardia a menos de 14 m, y si lo vieron solo un momento van a ver. El DM ve la lista en «Quién te recuerda».
+
 ## Efectos
 
 `efectos.cast(conjuro, {hand, to, foot, hit})`. Un conjuro es `{tone, shape, radius}`; `plan({damage, area, size, attack, heal})` lo saca de los datos del manual. Todo va en un solo dibujo de hasta 1100 cuadros y baja de cantidad si el teléfono va justo. `hit(punto, radio)` avisa cuándo llega, para mostrar el daño en ese momento.

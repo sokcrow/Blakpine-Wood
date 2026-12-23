@@ -3,10 +3,10 @@
  * con calma se camina y se abren puertas; con necesidad (perseguir, huir) también se saltan bardas, se entra por la ventana y se escala, si se puede. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-ruta.js'), require('./fh-mundo-rutina.js'), require('./fh-mundo-mente.js')] : [root.FHMundoRuta, root.FHMundoRutina, root.FHMundoMente])));
+  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-ruta.js'), require('./fh-mundo-rutina.js'), require('./fh-mundo-mente.js'), require('./fh-mundo-ojos.js')] : [root.FHMundoRuta, root.FHMundoRutina, root.FHMundoMente, root.FHMundoOjos])));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoVida = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Ruta, Rutina, Mente) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Ruta, Rutina, Mente, Ojos) {
   'use strict';
   const {hypot, abs, atan2, PI} = Math;
   // Las hojas del SRD 5.1 (CC-BY-4.0), solo lo que toca al movimiento. Las de una prueba se comparan con el bestiario completo.
@@ -110,6 +110,10 @@
     me.hear = e => { if (!p.watch || day?.asleep && e.r < 13 || me.chasing || e.r < NOTICE || far(e.at) < 1.3) return; set('curiosea'); place0 = [...e.at]; wait = .9; told = false; };
     // Va con alguien a decirle algo y regresa a lo suyo. done(true) cuando ya están frente a frente.
     me.meet = (q, done) => { if (want !== 'rutina' && want !== 'platica' || !q.w) return false; if (far(q.w.pos) < 2.6 || w.mode === 'rest') { done(far(q.w.pos) < 5); return true; } set('platica'); mate = {q, done, t: 0}; return true; }; me.part = () => { if (want === 'platica') set('rutina'); };
+    /* Lo que recuerda de quien se le perdió: dónde, hacia dónde iba y hasta cuándo. Con eso busca, le avisa a otro guardia o lo deja. */
+    let age = 0, spots = [], spot = 0, peeked = 0, grudge = 0; const int = Mente.wits(p).int; me.recall = null; Object.defineProperty(me, 'memory', {get: () => me.recall && Ojos.left(me.recall, age) > 0 ? {left: Ojos.left(me.recall, age), ago: age - me.recall.t, at: me.recall.at} : null});
+    const puerta = () => me.duty?.act === 'guardia';
+    me.tell = m => { if (!p.watch || me.chasing || day?.asleep || want === 'huye') return false; me.recall = {...m, t: age, until: age + Ojos.span(int), int}; if (puerta()) { p.heed = {at: [m.at[0], m.at[1] + 1.5, m.at[2]], t: 3}; return true; } set('curiosea'); place0 = [...m.at]; wait = .6; return true; };
     me.scare = from => { if (p.watch) { alarm(from); return; } if (home) { p.back = 0; set('huye'); wait = .25; } };
     function alarm(at) { if (want !== 'persigue') { set('persigue'); say('¡Alto ahí!', 'bad'); } place0 = [...at]; lost = calm = 0; ripe = 0; }
     const scan = dt => { if (!look) base = w.yaw; look += dt; w.yaw += turn(w.yaw, base + Math.sin(look * 1.1) * 1.25) * Math.min(1, dt * 2.5); };
@@ -117,22 +121,28 @@
     // Devuelve los controles de este paso; null: que haga lo que ya hacía (platicar, mirar).
     me.step = (dt, now) => {
       const night = now.minutes >= NIGHT || now.minutes < DAWN, foe = now.me; if (now.fall > .12) { wet += dt; dry = 0; } else { dry += dt; if (dry > 5) wet = 0; }
+      age += dt; if (me.recall && Ojos.left(me.recall, age) <= 0 && !me.chasing) me.recall = null; if (p.watch && now.seen && (now.sneak || now.bare || me.chasing)) { me.recall = Ojos.recall(p, foe, age, int); peeked += dt; } else if (peeked > 0) { if (!now.seen && !me.chasing && want === 'rutina' && peeked > .12 && me.recall) { const m = me.recall; if (puerta() || !Mente.prudent(p, 'sale', {loud: true}).ok) p.heed = {at: [m.at[0], m.at[1] + 1.5, m.at[2]], t: 2.5}; else { set('curiosea'); place0 = [...m.at]; wait = .5; } } peeked = 0; }
       if (p.watch) {
         // Lo que lo mueve: quien anda a escondidas, o con el arma desnuda sin guardarla.
-        if (!me.chasing && now.seen && (now.sneak || now.bare)) ripe += dt; else ripe = Math.max(0, ripe - dt * .5); if (!me.chasing && ripe > (now.sneak ? .4 : 2.2)) alarm(foe.pos);
+        if (!me.chasing && now.seen && (now.sneak || now.bare)) ripe += dt; else ripe = Math.max(0, ripe - dt * .5); if (!me.chasing && ripe > (now.sneak ? .4 : 2.2) * (age < grudge ? .4 : 1)) alarm(foe.pos);
       } else if (home && !day && want !== 'huye') { const shelter = night || wet > 1.2; if (shelter && want !== 'casa') set('casa'); else if (!shelter && want === 'casa' && dry > 5) set('rutina'); }
 
       if (w.mode === 'rest' && want !== 'rutina') { w.rise(); return {}; } if (want !== 'rutina' && want !== 'platica') w.work = null;
       if (want === 'persigue') {
         const d = far(foe.pos), level = abs(foe.pos[1] - w.pos[1]) < 1; if (now.seen) { lost = 0; place0 = [...foe.pos]; } else lost += dt; if (now.seen && !now.bare && !now.sneak && d < 7) calm += dt; else calm = 0;
-        if (calm > 1.6) { say('Así está mejor. Circula.', 'good'); set('rutina'); wait = 1.5; return {}; } if (lost > 2.5 && (!pilot.busy || lost > 14)) { set('busca'); say('¿Dónde te metiste?'); return {}; }
+        if (calm > 1.6) { say('Así está mejor. Circula.', 'good'); set('rutina'); wait = 1.5; return {}; } if (lost > 2.5 && (!pilot.busy || lost > 14)) { set('busca'); say('¿Dónde te metiste?'); const m = me.recall || Ojos.recall(p, {pos: place0}, age, int); me.recall = m; spots = Ojos.trail(m).slice(1); spot = 0; if (int >= 8) for (const q of crew || []) if (q !== p && q.watch && q.w && far(q.w.pos) < 14 && q.mind?.tell?.(m)) { say('¡Por allá se fue!', 'voz'); break; } return {}; }
         if (now.seen && d < 1.9 && level && w.mode === 'ground') { pilot.stop(); close += dt; if (close > .3 && !told) { told = true; say(now.bare ? 'Guarda esa arma. No lo repito.' : 'De pie, y a la vista.', 'bad'); } w.yaw += turn(w.yaw, atan2(foe.pos[0] - w.pos[0], foe.pos[2] - w.pos[2])) * Math.min(1, dt * 7); return {}; } close = 0; if (d > 4) told = false;
         asked -= dt; const g = pilot.goal, target = place0, moved = !g || hypot(g[0] - target[0], g[2] - target[2]) > (d > 8 ? 2 : .9) || abs(g[1] - target[1]) > 1; if ((moved || !pilot.busy && pilot.state !== 'espera' && d > 2) && asked <= 0) { asked = pilot.state === 'cerca' || pilot.state === 'fallo' ? 2 : .5; go(target[0], target[2], {y: place.space.floorAt(target[0], target[2], target[1] + .4).y, need: true, run: d > 5 || foe.speed > 1.8, near: 1}); }
         // Hasta aquí llega: no tiene cómo subir. Se queda vigilando.
         if (pilot.state === 'cerca' || pilot.state === 'fallo') { stood += dt; w.yaw += turn(w.yaw, atan2(foe.pos[0] - w.pos[0], foe.pos[2] - w.pos[2])) * Math.min(1, dt * 5); if (stood > .8 && stood - dt <= .8) say(foe.pos[1] - w.pos[1] > 1 ? '¡Baja de ahí!' : '¡Sal de ahí!', 'bad'); } else if (stood) stood = Math.max(0, stood - dt * .3); return pilot.drive(dt);
       }
       if (want === 'platica') { const q = mate?.q.w; if (!q) { set('rutina'); return {}; } mate.t += dt; if (far(q.pos) < 1.9 && abs(q.pos[1] - w.pos[1]) < 1.2) { pilot.stop(); w.yaw += turn(w.yaw, atan2(q.pos[0] - w.pos[0], q.pos[2] - w.pos[2])) * Math.min(1, dt * 5); w.work = 'charla'; if (mate.done) { const f = mate.done; mate.done = null; f(true); } if (mate.t > 40) set('rutina'); return {}; } if (mate.done && mate.t > 25 || !mate.done && far(q.pos) > 4 || pilot.state === 'fallo') { const f = mate.done; mate.done = null; set('rutina'); f?.(false); return {}; } if (!pilot.busy && pilot.state !== 'espera') { pilot.stop(); go(q.pos[0], q.pos[2], {y: q.pos[1], near: 1.5, pace: .8}); } return pilot.drive(dt, now.think); }
-      if (want === 'busca') { wait += dt; scan(dt); if (now.seen && (now.sneak || now.bare)) alarm(foe.pos); else if (wait > 5) { say('Habrá sido el viento.'); set('rutina'); look = 0; } return {}; }
+      // Busca mientras se acuerda: mira ahí mismo, luego hacia donde iba, luego a los lados. Quien es listo prueba más lugares.
+      if (want === 'busca') {
+        lost += dt; if (now.seen && (now.sneak || now.bare)) { alarm(foe.pos); return {}; } if (pilot.busy || pilot.state === 'espera') return pilot.drive(dt); wait += dt; scan(dt); const kept = Ojos.left(me.recall, age);
+        if (kept <= 0 || lost > 48 || spot >= spots.length && wait > 4) { say(kept > 0 ? 'Se me fue. Pero no se me olvida.' : 'Habrá sido el viento.'); grudge = age + kept; set('rutina'); look = 0; return {}; }
+        if (wait > 2.4 && spot < spots.length) { const q = spots[spot++], y = place.space.floorAt(q[0], q[1], me.recall.at[1] + 1.5).y; wait = 0; look = 0; pilot.stop(); if (abs(y - me.recall.at[1]) < 2.5) go(q[0], q[1], {y, near: 1.2, run: false}); } return {};
+      }
       if (want === 'curiosea') { if (wait > 0) { wait -= dt; if (wait <= 0) go(place0[0], place0[2], {y: place.space.floorAt(place0[0], place0[2], place0[1] + .4).y, near: 1.3}); return {}; } if (pilot.busy || pilot.state === 'espera') return pilot.drive(dt); scan(dt); if (look > 4.5) { look = 0; set('rutina'); } return {}; }
       if (want === 'casa' || want === 'huye') {
         if (wait > 0) { wait -= dt; return {}; } if (pilot.state === 'quieto' && !(inside() && far(nest) < .8)) go(nest[0], nest[2], {y: nest[1], need: want === 'huye', run: want === 'huye' || now.fall > .12 && !inside()}); else if (pilot.state === 'fallo' || pilot.state === 'cerca') { pilot.stop(); wait = 6; }

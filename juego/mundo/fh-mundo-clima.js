@@ -14,11 +14,12 @@ float fhTop(vec2 p){return texture2D(fhRoof,(p+fhRoofAt.x)/fhRoofAt.y).r*fhRoofA
 `;
   // Lo que cada superficie recibe del clima y de los faroles. Entra antes de la luz (piel) y después de ella (lumbre).
   const SKIN = {
-    head: ROOF + `uniform vec4 fhSky;uniform vec3 fhShine;uniform vec4 fhLamp[${LAMPS}];uniform vec4 fhLampTone[${LAMPS}];uniform vec4 fhHouse[${HOUSES}];uniform vec4 fhHalf[${HOUSES}];uniform vec2 fhDark;varying vec3 fhN;
+    head: ROOF + `uniform vec4 fhSky;uniform vec3 fhShine;uniform vec4 fhLamp[${LAMPS}];uniform vec4 fhLampTone[${LAMPS}];uniform vec4 fhHouse[${HOUSES}];uniform vec4 fhHalf[${HOUSES}];varying vec3 fhN;
 float fhHash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
 float fhNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(fhHash(i),fhHash(i+vec2(1,0)),f.x),mix(fhHash(i+vec2(0,1)),fhHash(i+1.),f.x),f.y);}
 float fhRoom(vec3 p){for(int i=0;i<${HOUSES};i++){if(fhHalf[i].x<=0.)continue;vec2 q=p.xz-fhHouse[i].xy;float c=cos(fhHouse[i].z),s=sin(fhHouse[i].z);vec2 l=abs(vec2(q.x*c-q.y*s,q.x*s+q.y*c));if(l.x<fhHalf[i].x&&l.y<fhHalf[i].y&&p.y<fhHalf[i].z)return fhHouse[i].w;}return 0.;}
-vec3 fhGlow(vec3 p,vec3 n){vec3 sum=vec3(0.);float room=fhRoom(p),lit=dot(n,n);for(int i=0;i<${LAMPS};i++){float R=fhLamp[i].w;if(R<=0.)continue;vec3 v=fhLamp[i].xyz-p;float d=length(v);if(d>R)continue;float where=fhLampTone[i].w;if(where>-.5&&abs(where-room)>.5)continue;float k=1.-d/R;float face=lit>.2?.10+.90*max(0.,dot(n,v/max(d,.01))):.7;sum+=fhLampTone[i].rgb*k*k*(.42+.9*exp(-d*.55))*face*(where>.5?1.9:1.);}return sum;}
+vec3 fhGlow(vec3 p,vec3 n){vec3 sum=vec3(0.);float room=fhRoom(p);fhIndoor=room;float lit=dot(n,n);for(int i=0;i<${LAMPS};i++){float R=fhLamp[i].w;if(R<=0.)continue;vec3 v=fhLamp[i].xyz-p;float d=length(v);if(d>R)continue;float where=fhLampTone[i].w;if(where>-.5&&abs(where-room)>.5)continue;float k=1.-d/R;float face=lit>.2?.10+.90*max(0.,dot(n,v/max(d,.01))):.7;sum+=fhLampTone[i].rgb*k*k*(.42+.9*exp(-d*.55))*face*(where>.5?1.9:1.);}
+ vec3 map=texture2D(fhMemo,(p.xz+n.xz*.55+fhMemoAt.x)/fhMemoAt.y).rgb;float far=room>.5?map.b*1.7:map.g*(1.-smoothstep(3.,6.5,p.y-fhTop(p.xz+n.xz*.9)));return max(sum,vec3(1.,.62,.27)*far*.62);}
 `,
     // x: mojado, y: nieve, z: qué tanto refleja el cielo, w: tiempo
     skin: sway => `
@@ -27,16 +28,15 @@ vec3 fhGlow(vec3 p,vec3 n){vec3 sum=vec3(0.);float room=fhRoom(p),lit=dot(n,n);f
   if(fhSky.y>.005){float lay=smoothstep(1.02-fhSky.y*1.15,1.22-fhSky.y*1.05,n)*smoothstep(.45,.8,up)*open;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.86,.96),lay*${sway ? '.55' : '.94'});}
  }`,
     fire: `
- outgoingLight+=diffuseColor.rgb*fhGlow(fhW,fhN);
+ {vec3 lamp=fhGlow(fhW,fhN);fhLit=dot(lamp,vec3(.3,.55,.15));fhAlb=dot(diffuseColor.rgb,vec3(.3,.55,.15));outgoingLight+=diffuseColor.rgb*lamp;}
  // Caricatura: la luz cae en escalones, no en degradado. En proporción, para que de noche también se noten.
- {float base=max(dot(diffuseColor.rgb,vec3(.3,.55,.15)),.004),L=dot(outgoingLight,vec3(.3,.55,.15))/base,v=log2(max(L,.004))*2.1+.35,f=fract(v),q=floor(v)+smoothstep(.44,.56,f);outgoingLight*=exp2((q-.35)/2.1-log2(max(L,.004)));float g=dot(outgoingLight,vec3(.3,.55,.15));outgoingLight=max(vec3(0.),mix(vec3(g),outgoingLight,1.16));}
- if(fhDark.y>.01){float d=distance(fhW.xz,fhEye.xz);outgoingLight+=vec3(dot(diffuseColor.rgb,vec3(.3,.55,.15)))*vec3(.80,.92,1.)*fhDark.y*(1.-smoothstep(fhDark.x*.82,fhDark.x,d));}`
+ {float base=max(dot(diffuseColor.rgb,vec3(.3,.55,.15)),.004),L=dot(outgoingLight,vec3(.3,.55,.15))/base,v=log2(max(L,.004))*2.1+.35,f=fract(v),q=floor(v)+smoothstep(.44,.56,f);outgoingLight*=exp2((q-.35)/2.1-log2(max(L,.004)));float g=dot(outgoingLight,vec3(.3,.55,.15));outgoingLight=max(vec3(0.),mix(vec3(g),outgoingLight,1.16));}`
   };
 
   function create({THREE, scene, roof, phone = false, flat = false, house}) {
     const V4 = (x = 0, y = 0, z = 0, w = 0) => new THREE.Vector4(x, y, z, w), pic = new Uint8Array(roof.n * roof.n * 4); for (let i = 0; i < roof.n * roof.n; i++) pic[i * 4] = min(255, max(0, Math.round((roof.H[i] - roof.lo) / roof.span * 255)));
     const map = new THREE.DataTexture(pic, roof.n, roof.n, THREE.RGBAFormat); map.minFilter = map.magFilter = THREE.LinearFilter; map.needsUpdate = true;
-    const U = {fhRoof: {value: map}, fhRoofAt: {value: V4(roof.half, roof.size, roof.lo, roof.span)}, fhSky: {value: V4()}, fhShine: {value: new THREE.Vector3()}, fhLamp: {value: Array.from({length: LAMPS}, () => V4())}, fhLampTone: {value: Array.from({length: LAMPS}, () => V4())}, fhHouse: {value: Array.from({length: HOUSES}, () => V4())}, fhHalf: {value: Array.from({length: HOUSES}, () => V4())}, fhDark: {value: new THREE.Vector2()}};
+    const U = {fhRoof: {value: map}, fhRoofAt: {value: V4(roof.half, roof.size, roof.lo, roof.span)}, fhSky: {value: V4()}, fhShine: {value: new THREE.Vector3()}, fhLamp: {value: Array.from({length: LAMPS}, () => V4())}, fhLampTone: {value: Array.from({length: LAMPS}, () => V4())}, fhHouse: {value: Array.from({length: HOUSES}, () => V4())}, fhHalf: {value: Array.from({length: HOUSES}, () => V4())}};
     const own = {at: {value: new THREE.Vector3()}, t: {value: 0}, wind: {value: new THREE.Vector2()}, much: {value: 0}, tone: {value: new THREE.Vector3()}, big: {value: 1}, ...house, fhRoof: U.fhRoof, fhRoofAt: U.fhRoofAt}, parts = [];
     const rnd = (() => { let s = 77; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
     // Dentro de una casa abierta no se ven gotas flotando sobre el corte.
@@ -57,8 +57,8 @@ vec3 fhGlow(vec3 p,vec3 n){vec3 sum=vec3(0.);float room=fhRoom(p),lit=dot(n,n);f
     }
     // El vaivén de la llama: lento, y cada una a su paso.
     const beat = (t, i) => .92 + .05 * Math.sin(t * 7.3 + i * 2.1) + .03 * Math.sin(t * 17.1 + i);
-    function step({sky, lamps, houses, eye, camera, high, dark}) {
-      const q = sky.horizon, dist = l => Math.hypot(l.p[0] - eye[0], l.p[2] - eye[2]) - (l.carried ? 50 : 0); U.fhSky.value.set(sky.wet, sky.snow, 0, sky.time); U.fhShine.value.set(...q.map(v => Math.pow(v, 2.2) * .9)); U.fhDark.value.set(dark || 0, dark ? sky.night * .16 : 0);
+    function step({sky, lamps, houses, eye, camera, high}) {
+      const q = sky.horizon, dist = l => Math.hypot(l.p[0] - eye[0], l.p[2] - eye[2]) - (l.carried ? 50 : 0); U.fhSky.value.set(sky.wet, sky.snow, 0, sky.time); U.fhShine.value.set(...q.map(v => Math.pow(v, 2.2) * .9));
       const on = lamps.filter(l => l.on).sort((a, b) => dist(a) - dist(b)); on.forEach((l, i) => { l.beat = beat(sky.time, l.p[0] + i * 0); }); for (let i = 0; i < LAMPS; i++) { const l = on[i], a = U.fhLamp.value[i], b = U.fhLampTone.value[i]; if (l) { a.set(...l.p, l.dim * (l.short || .8)); b.set(l.tone[0] * l.beat, l.tone[1] * l.beat, l.tone[2] * l.beat, l.carried ? -1 : l.house ? houses.indexOf(l.house) + 1 : 0); } else a.w = 0; }
       const close = houses.map((h, i) => ({h, i, d: Math.hypot(h.center[0] - eye[0], h.center[1] - eye[2])})).sort((a, b) => a.d - b.d); for (let i = 0; i < HOUSES; i++) { const c = close[i]; if (c) { U.fhHouse.value[i].set(c.h.center[0], c.h.center[1], c.h.yaw, c.i + 1); U.fhHalf.value[i].set(c.h.half[0], c.h.half[1], c.h.ridge, 0); } else U.fhHalf.value[i].x = 0; }
       if (flat) return; const light = .30 + .62 * (1 - sky.night) + sky.flash * .4; own.at.value.copy(camera.position); own.at.value.x += (eye[0] - camera.position.x) * .8; own.at.value.z += (eye[2] - camera.position.z) * .8; own.at.value.y = max(eye[1] + 1.5, camera.position.y - 2); own.t.value = sky.time % 3600; own.wind.value.set(sky.wind * 1.1, sky.wind * .5); own.tone.value.set(light * .88, light * .94, light); own.big.value = high * .9;
