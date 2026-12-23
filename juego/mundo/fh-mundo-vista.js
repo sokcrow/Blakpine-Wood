@@ -32,7 +32,7 @@
   /* Cuánto alcanza la vista en cada dirección, a la altura de los ojos. Es lo mismo que decide qué se carga y a quién ves. */
   function sight(space) {
     const reach = new Float32Array(RAYS).fill(8), shown = new Float32Array(RAYS).fill(8), eye = [0, 1.6, 0]; let from = 0;
-    const wide = s => !s.ghost && (!s.hidden || s.door) && s.hi[1] > eye[1] && max(s.hi[0] - s.lo[0], s.hi[2] - s.lo[2]) > 1.1;
+    const wide = s => !s.ghost && (!s.hidden || s.door) && s.hi[1] > eye[1] && (s.door || max(s.hi[0] - s.lo[0], s.hi[2] - s.lo[2]) > 1.1);
     function look(p, height, all = false) { eye[0] = p[0]; eye[1] = p[1] + height; eye[2] = p[2]; const n = all ? RAYS : 64; for (let k = 0; k < n; k++) { const i = (from + k * (all ? 1 : 4)) % RAYS, a = i / RAYS * TAU, dx = cos(a), dz = sin(a); let top = -9, far = FAR, gap = 0, up = 0; for (let d = 1.2; d <= FAR; d += d < 16 ? 1.2 : 2.4) { const e = (space.ground(eye[0] + dx * d, eye[2] + dz * d).y + .25 - eye[1]) / d; if (e >= top) { top = e; gap = 0; if (e > 0) up = e; } else if (!gap && e < top - .02) gap = d; if (gap && d - gap > 4) { far = gap; break; } } const h = space.ray(eye, [dx, 0, dz], far, {want: wide}), l = up ? hypot(1, up) : 1, v = up ? space.ray(eye, [dx / l, up / l, dz / l], far * l, {want: wide}) : null; reach[i] = min(far, h ? h.t : FAR, v ? v.t / l : FAR); } from = (from + 1) % 4; }
     function settle(dt) { const k = min(1, dt * 7); for (let i = 0; i < RAYS; i++) shown[i] += (reach[i] - shown[i]) * k; }
     const far = (x, z) => { const a = atan2(z - eye[2], x - eye[0]) / TAU * RAYS, i = ((Math.round(a) % RAYS) + RAYS) % RAYS; return max(reach[i], min(reach[(i + 1) % RAYS], reach[(i + RAYS - 1) % RAYS]) ); };

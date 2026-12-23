@@ -7,6 +7,8 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-forma.js` | Piezas sólidas (caja, poste, viga, roca, prisma), espacio, rayos, suelo, techo y empujes |
 | `fh-mundo-paso.js` | Caminar, saltar, pasar, trepar, colgarse, escalar, escaleras de mano, ventanas, puertas, agacharse, equilibrio y sigilo |
 | `fh-mundo-puerta.js` | Puertas con bisagra: la hoja frena, tapa la vista y gira de verdad |
+| `fh-mundo-funda.js` | Dónde va cada arma guardada y su funda, medida sobre la hoja |
+| `fh-mundo-gente.js` | Lo que los demás ven, oyen y opinan |
 | `fh-mundo-cuerpo.js` | Pies y manos que se acomodan (IK) sobre la animación del Motor de personajes |
 | `fh-mundo-lugar.js` | Terreno, casas y cosas a partir de una lista de datos |
 | `fh-mundo-vista.js` | Dibujo, vista del personaje, carga por visión, casas que se abren, cámara |
@@ -36,10 +38,29 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 
 ## Escaleras, puertas y ventanas
 
-- `{kind: 'ladder', x, z, y, h, yaw}`: es un riel. Se sube y se baja, no hay lados. Al empujar contra ella te subes; desde arriba, camina hacia ella y te das la vuelta. Correr hacia abajo desliza. Manos y pies salen de la altura del cuerpo, así que siempre caen en un peldaño.
-- `doors: [{side, at, lock: 15}]` en una casa, o `{kind: 'puerta', x, z, yaw, w, h, lock}` suelta. Empujarla la abre, alejándose de quien pasa; el botón la abre o la cierra. `leaf: false` deja el hueco sin hoja. `space.bodies` dice a quién no debe atravesar.
+- `{kind: 'ladder', x, z, y, h, yaw}`: es un riel. Se sube y se baja, no hay lados. Al empujar contra ella te subes; desde arriba, camina hacia ella y te das la vuelta. Correr hacia abajo desliza. Las manos van por los largueros y los pies por los peldaños; todo sale de la altura del cuerpo, así que siempre encaja.
+- `doors: [{side, at, lock: 15}]` en una casa, o `{kind: 'puerta', x, z, yaw, w, h, lock}` suelta. Gira 90 grados. Empujarla la abre, alejándose de quien pasa; un toque al botón la abre o la cierra.
+- Puerta a mano: con el botón apretado, `input.swing` (radianes por paso) mueve la hoja y la mano no suelta la manija. Pasada `FLING` (4.2 rad/s), o si se suelta a medio tirón, se avienta y sigue sola. `din(velocidad)` dice a cuántos metros se oye, y `space.noise(e)` lo avisa: despacio 1.5 m, de golpe hasta 20.
+- `leaf: false` deja el hueco sin hoja. `space.bodies` dice a quién no debe atravesar.
 - Las ventanas no se declaran como tales: se busca el hueco en las piezas. Caminando se pasa con cuidado; corriendo, de un salto. Si afuera no hay piso cerca, caminando quedas colgado del borde.
+- Bardas: se saltan de lado, con una mano encima, si hay lugar a ese costado (`script.plant`); si no, de frente. Por las ventanas, siempre de frente.
 - `left(n)` es la izquierda de quien mira a una pared. Todo lo que ponga manos o pies en un muro sale de ahí; invertirla cruza los brazos.
+
+## El arma: guardada o en la mano
+
+`andador.armed = {side, two, time, focus}`; `sheathe()` la saca o la guarda y `draw` va de 0 a 1. Las hojas van a la cintura, del lado contrario a la mano. Al sacarlas, la otra mano ladea la funda y la hoja sale por su eje; en las largas, la boca va abierta por el canto y por ahí libra el último tramo. Hachas y mazas cuelgan de una anilla; astas, arcos y mazos, de una correa a la espalda.
+
+Reglas de la casa:
+
+- Con el arma en la mano, la escalera se sube con una sola: 20 % más lento. Bajar, 5 %. Una barda, 20 % más lento.
+- Escalar o trepar pide las dos manos: el arma se guarda antes.
+- Quien usa bastón o báculo como foco lo necesita en la mano para conjurar. Si lo trae guardado, lo saca primero.
+
+## La gente
+
+- La vista sale de la cabeza (`yaw + gaze`), no de los pies: clara hasta 56° a cada lado, y hasta 85° solo para lo que corre cerca. Fuera de eso no hay tirada de Sigilo.
+- Un ruido llega a su radio; cada pared le quita 38 %. Quien lo oye voltea.
+- Hablar tira Persuasión. Con el arma a la vista la CD sube 5; tras guardarla, 2 por un rato; sin haberla visto, baja 2. En pantalla no se explica. Un bastón de mago no asusta.
 
 ## Vista
 

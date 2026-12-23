@@ -13,22 +13,25 @@
   // Qué tan difícil es agarrarse: la CD de Atletismo. Sin nombre aquí, no hay de dónde sujetarse.
   const GRIPS = Object.freeze({escalera: {dc: 0, name: 'Escalera'}, hiedra: {dc: 5, name: 'Enredadera'}, red: {dc: 5, name: 'Red'}, tronco: {dc: 10, name: 'Tronco'}, roca: {dc: 10, name: 'Roca con salientes'}, muro: {dc: 15, name: 'Muro de piedra'}, liso: {dc: 20, name: 'Pared casi lisa'}});
 
-  const DOOR_OPEN = PI * .53, WALK = 1.75, RUNG = .3, AWAY = .36, inFeet = v => Math.round(v / WALK * 30);
+  const DOOR_OPEN = PI / 2, FLING = 4.2, ONE_HAND = .8, WALK = 1.75, RUNG = .3, AWAY = .36, inFeet = v => Math.round(v / WALK * 30);
   const left = n => [-n[2], 0, n[0]]; // la izquierda de quien mira de frente a una pared con normal n
 
   /* De la hoja a lo que el cuerpo puede hacer. Salto: las reglas de 5e (altura 3 + mod. FUE pies, largo = FUE en pies; la mitad sin carrera).
    * La Destreza no sube el salto: da soltura, o sea, pasar y trepar más rápido. */
-  function traits({str = 10, dex = 10, prof = 2, athletics = 0, acrobatics = 0, stealth = 0, tools = 0, height = 1.75, speed = 30, climb = 0, bound = 0} = {}) {
+  function traits({str = 10, dex = 10, prof = 2, athletics = 0, acrobatics = 0, stealth = 0, cha = 10, persuasion = 0, tools = 0, height = 1.75, speed = 30, climb = 0, bound = 0} = {}) {
     const S = mod(str), D = mod(dex), k = speed / 30, high = max(1, 3 + S) * FT, skill = S + prof * athletics;
     /* Escalar cuesta el doble (manual): la mitad de la velocidad, o la velocidad de trepar completa si se tiene.
      * Regla de la casa: sobre eso, la soltura. Cada punto que 10 + Atletismo pasa de la CD da 4 %, y en escalera cada punto de Destreza 3 %. */
     const pace = (grip = {dc: 0}) => climb ? WALK * climb / 30 : WALK / 2 * k * clamp(.7 + .04 * (10 + skill - grip.dc) + (grip.dc === 0 ? .03 * D : 0), .5, 1.7);
     return Object.freeze({height, S, D, bound, pace, tools: tools ? D + prof * tools : null, walk: WALK * k, run: 4.3 * k, sneak: 1.25 * k, free: climb > 0,
-      high, highStill: high / 2, leap: str * FT, leapStill: str * FT / 2, reach: height * 1.24, athletics: skill, acrobatics: D + prof * acrobatics, stealth: D + prof * stealth, ease: clamp(1 - .055 * D, .7, 1.3)});
+      high, highStill: high / 2, leap: str * FT, leapStill: str * FT / 2, reach: height * 1.24, athletics: skill, acrobatics: D + prof * acrobatics, stealth: D + prof * stealth, persuasion: mod(cha) + prof * persuasion, ease: clamp(1 - .055 * D, .7, 1.3)});
   }
 
   function walker(space, who, {at = [0, 0, 0], yaw = 0, roll = () => 1 + floor(Math.random() * 20), tell = () => {}} = {}) {
-    const me = {pos: [...at], vel: [0, 0, 0], yaw, mode: 'ground', crouch: 0, low: false, height: who.height, tall: who.height, floor: {n: [0, 1, 0], s: null}, land: 0, lift: 0, offer: null, script: null, wall: null, balance: 0, peak: at[1], who, speed: 0, pressed: 0};
+    const me = {pos: [...at], vel: [0, 0, 0], yaw, mode: 'ground', crouch: 0, low: false, height: who.height, tall: who.height, floor: {n: [0, 1, 0], s: null}, land: 0, lift: 0, offer: null, script: null, wall: null, balance: 0, peak: at[1], who, speed: 0, pressed: 0,
+      // El arma: armed = {side, two, time} si lleva una; drawn = si la quiere en la mano; draw = cuánto lleva desenvainado (0 a 1).
+      armed: null, drawn: false, draw: 0, after: null, flung: null};
+    const busy = () => !!me.armed && me.draw > .5, spare = () => busy() ? me.armed.side === 'L' ? 'R' : 'L' : null;
     let rest = 0, lastAct = false, tired = 0, passed = new WeakSet(), still = 0;
     const H = () => who.height * (1 - .40 * me.crouch), tall = who.height;
     const support = (x, z, from) => { let best = space.floorAt(x, z, from); for (const [i, j] of [[.13, 0], [-.13, 0], [0, .13], [0, -.13]]) { const f = space.floorAt(x + i, z + j, from); if (f.y > best.y + .02 && f.s) best = f; } return best; };
@@ -58,22 +61,30 @@
     function face(n) { me.yaw = atan2(-n[0], -n[2]); }
     function play(kind, path, dur, more) { me.mode = 'script'; me.script = {kind, path, dur: dur * who.ease, t: 0, u: 0, ...more}; me.vel = [0, 0, 0]; if (more?.n) me.script.yaw = atan2(-more.n[0], -more.n[2]); }
     function holds(o) { const s = left(o.n), at = m => [o.p[0] + s[0] * m, o.top, o.p[2] + s[2] * m]; return {L: at(.2), R: at(-.2)}; }
-    function over(o, quick) { const p = me.pos, e = o.rise; play('pasar', [[...p], [o.p[0] + o.n[0] * .05, o.top - tall * .30, o.p[2] + o.n[2] * .05], [o.p[0] - o.n[0] * .3, max(o.top - tall * .22, o.over[1]), o.p[2] - o.n[2] * .3], o.over], .5 + e * .32, {n: o.n, hands: holds(o), rise: e, keep: quick ? 1 : .3}); }
+    /* Pasar una barda: una mano encima y las piernas por el costado. Hace falta lugar a ese lado; si no lo hay, de frente. */
+    function over(o, quick) {
+      const p = me.pos, e = o.rise, s = left(o.n), free = spare(), clear = m => !space.ray([o.p[0] + o.n[0] * .35, o.top + tall * .22, o.p[2] + o.n[2] * .35], [s[0] * m, 0, s[2] * m], tall * .52) && !space.ray([o.p[0] - o.n[0] * .3, o.top + tall * .22, o.p[2] - o.n[2] * .3], [s[0] * m, 0, s[2] * m], tall * .52);
+      const plant = e < tall * .24 ? null : (free ? [free] : ['L', 'R']).find(h => clear(h === 'L' ? -1 : 1)) || null, side = plant, lift = side ? .20 : .22;
+      play('pasar', [[...p], [o.p[0] + o.n[0] * .05, o.top - tall * (side ? .24 : .30), o.p[2] + o.n[2] * .05], [o.p[0] - o.n[0] * .3, max(o.top - tall * lift, o.over[1]), o.p[2] - o.n[2] * .3], o.over], (.5 + e * .32) * (busy() ? 1.2 : 1), {n: o.n, hands: holds(o), rise: e, plant: side, keep: quick ? 1 : .3});
+    }
     function up(o) { const p = me.pos, e = o.rise, near = [o.p[0] + o.n[0] * (R + .03), 0, o.p[2] + o.n[2] * (R + .03)]; play(e < tall * .5 ? 'subir' : 'trepar', [[...p], [near[0], max(p[1], o.top - tall * (e < tall * .5 ? .42 : .62)), near[2]], [o.p[0] - o.n[0] * .08, o.top - tall * .12, o.p[2] - o.n[2] * .08], o.up], .55 + e * .38, {n: o.n, hands: holds(o), rise: e, low: o.room < tall}); }
-    function hang(o) { me.mode = 'hang'; me.latch = false; me.wall = o; me.vel = [0, 0, 0]; me.pos = [o.p[0] + o.n[0] * .3, o.top - tall * 1.14, o.p[2] + o.n[2] * .3]; me.move = [0, 0]; face(o.n); say('colgado'); }
+    // Colgarse o escalar pide las dos manos: el arma se guarda sola, y hasta entonces no se avanza.
+    const stow = () => { if (me.armed && (me.drawn || me.draw > 0)) { me.drawn = false; return true; } return false; };
+    function hang(o) { stow(); me.mode = 'hang'; me.latch = false; me.wall = o; me.vel = [0, 0, 0]; me.pos = [o.p[0] + o.n[0] * .3, o.top - tall * 1.14, o.p[2] + o.n[2] * .3]; me.move = [0, 0]; face(o.n); say('colgado'); }
     // Agarrarse a una pared: 10 + Atletismo basta para lo fácil; lo difícil se tira una vez por pared.
     function cling(o) {
       if (!o.grip) return false; if (o.s?.ladder) return mount(o.s.ladder); const key = o.s, sum = 10 + who.athletics; if (!who.free && !passed.has(key) && sum < o.grip.dc) { if (tired > 0) return false; const d = roll(), total = d + who.athletics, ok = total >= o.grip.dc; say('tirada', {skill: 'Atletismo', d, total, dc: o.grip.dc, ok, name: o.grip.name}); if (!ok) { tired = 1.6; me.vel = [o.n[0] * 1.2, 1.4, o.n[2] * 1.2]; me.mode = 'air'; me.peak = me.pos[1]; return false; } }
-      if (key) passed.add(key); me.mode = 'climb'; me.wall = o; me.vel = [0, 0, 0]; me.move = [0, 0]; face(o.n); if (me.pos[1] - me.floor.y < .3) me.pos[1] += .22; say('escala', {name: o.grip.name, feet: inFeet(who.pace(o.grip))}); return true;
+      if (key) passed.add(key); stow(); me.mode = 'climb'; me.wall = o; me.vel = [0, 0, 0]; me.move = [0, 0]; face(o.n); if (me.pos[1] - me.floor.y < .3) me.pos[1] += .22; say('escala', {name: o.grip.name, feet: inFeet(who.pace(o.grip))}); return true;
     }
     function jump(dx, dz, run) {
       const h = run ? who.high : who.highStill, vy = sqrt(2 * G * h), air = 2 * vy / G, go = hypot(dx, dz) > .1, v = go ? max(me.speed, min((run ? who.leap : who.leapStill) / air, run ? 6.2 : 3.2)) : 0;
       me.vel = [dx * v, vy, dz * v]; me.mode = 'air'; me.peak = me.pos[1]; me.jumped = {from: [...me.pos], run}; say('salto', {run});
     }
-    function act(want, dx, dz, run) {
+    function act(want, dx, dz, run, manual = false) {
       if (me.mode === 'hang') return hoist(); if (me.mode === 'climb' || me.mode === 'ladder') { const n = me.wall.n; me.mode = 'air'; me.peak = me.pos[1]; me.vel = [n[0] * 1.6, 1, n[2] * 1.6]; rest = .5; return; }
       if (me.mode !== 'ground' || rest > 0) return; const e = offer(dx, dz); if (!e) return; const o = e.o;
-      if (e.door) return operate(e, run); if (e.ladder) return e.top ? descend(e.ladder) : mount(e.ladder); if (e.w) return through(e.w, run);
+      if (me.draw > 0 && ['Trepar', 'Escalar', 'Alcanzar el borde'].includes(e.act) && stow()) { me.after = {want, dx, dz, run}; return say('guarda'); }
+      if (e.door) return operate(e, run, manual); if (e.ladder) return e.top ? descend(e.ladder) : mount(e.ladder); if (e.w) return through(e.w, run);
       if (me.crouch > .5 && room(...me.pos) < tall * .97 && e.act === 'Saltar') return say('techo');
       if (e.act === 'Pasar') return over(o, run); if (e.act === 'Subir' || e.act === 'Trepar') return up(o); if (e.act === 'Escalar') return void cling(o);
       if (e.act === 'Alcanzar el borde') { jump(0, 0, false); me.vel[1] = sqrt(2 * G * max(.3, o.rise - tall * 1.1)); me.vel[0] = -o.n[0] * .6; me.vel[2] = -o.n[2] * .6; return; }
@@ -95,7 +106,7 @@
       // Un tronco o una viga: camina despacio y con los brazos abiertos.
       let thin = 0; if (f.s) { const s = [dz || Math.cos(me.yaw), -(dx || Math.sin(me.yaw))], l = hypot(...s) || 1; thin = [1, -1].every(m => space.floorAt(p[0] + s[0] / l * .34 * m, p[2] + s[1] / l * .34 * m, p[1] + .1).y < p[1] - .5) ? 1 : 0; } me.balance += (thin - me.balance) * min(1, dt * 7);
       // Empujar contra algo bajo lo pasa solo; lo alto pide el botón.
-      if (want > .5 && wall && wall.n[0] * dx + wall.n[2] * dz < -.55) { me.pressed += dt; const D = wall.s.door; if (D && !D.locked && !D.open && !D.busy && me.pressed > .08) { me.pressed = 0; return operate({act: 'Abrir', door: D}, input.run); } if (wall.s.ladder && me.pressed > .22) { const l = rungs(dx, dz); if (l) { me.pressed = 0; return mount(l.ladder); } } if (me.pressed > (input.run ? .03 : .16)) { const o = probe(dx, dz); if (o && o.rise < tall * .62 && o.room > tall * .55 && !input.crouch) { me.pressed = 0; o.over && o.rise > .42 ? over(o, input.run) : up(o); } } } else me.pressed = 0;
+      if (want > .5 && wall && wall.n[0] * dx + wall.n[2] * dz < -.55) { me.pressed += dt; const D = wall.s.door; if (D && !D.locked && abs(D.angle) < 1.2 && !D.busy && !D.spin && me.pressed > .08) { me.pressed = 0; return operate({act: 'Abrir', door: D}, input.run); } if (wall.s.ladder && me.pressed > .22) { const l = rungs(dx, dz); if (l) { me.pressed = 0; return mount(l.ladder); } } if (me.pressed > (input.run ? .03 : .16)) { const o = probe(dx, dz); if (o && o.rise < tall * .62 && o.room > tall * .55 && !input.crouch) { me.pressed = 0; o.over && o.rise > .42 ? over(o, input.run) : up(o); } } } else me.pressed = 0;
     }
     function air(dt, want, dx, dz) {
       const p = me.pos; me.vel[1] -= G * dt; const c = want ? 2.4 * dt : 0; me.vel[0] += dx * c; me.vel[2] += dz * c; const v = hypot(me.vel[0], me.vel[2]); if (v > 6.4) { me.vel[0] *= 6.4 / v; me.vel[2] *= 6.4 / v; }
@@ -139,14 +150,15 @@
         if (off < .5 && out > .1 && out < .95 && p[1] > l.y0 - .7 && p[1] < l.y1 - .9 && to > .5) return {act: 'Subir la escalera', ladder: l};
         if (off < .5 && out < .5 && out > -1 && abs(p[1] - l.y1) < .7 && to < -.2) return {act: 'Bajar la escalera', ladder: l, top: true}; } return null;
     }
-    function mount(l) { me.mode = 'ladder'; me.latch = false; me.ladder = l; me.wall = {n: l.n, grip: GRIPS.escalera}; me.vel = [0, 0, 0]; me.move = [0, 0]; me.crouch = 0; me.pos[1] = clamp(me.pos[1], l.y0 + .05, max(l.y0, l.y1 - .6)); say('escala', {name: 'Escalera', feet: inFeet(who.pace())}); return true; }
+    const armPace = up => busy() ? up ? ONE_HAND : .95 : 1;
+    function mount(l) { me.mode = 'ladder'; me.latch = false; me.ladder = l; me.wall = {n: l.n, grip: GRIPS.escalera}; me.vel = [0, 0, 0]; me.move = [0, 0]; me.crouch = 0; me.pos[1] = clamp(me.pos[1], l.y0 + .05, max(l.y0, l.y1 - .6)); say('escala', {name: 'Escalera', feet: inFeet(who.pace() * armPace(true)), one: busy()}); return true; }
     // Desde arriba: se da la vuelta y busca el primer peldaño con el pie.
     function descend(l) { const p = me.pos, end = onLadder(l, l.y1 - .62); play('bajarse', [[...p], [l.at[0] - l.n[0] * .16, l.y1 + .04, l.at[1] - l.n[2] * .16], onLadder(l, l.y1 - .2), end], 1.05, {n: l.n, hands: rails(l), step: l.y1, then: () => { mount(l); me.latch = true; }}); }
     const rails = l => { const s = left(l.n), at = m => [l.at[0] + s[0] * m, l.y1 + min(l.rails, .5) * tall / 1.75, l.at[1] + s[2] * m]; return {L: at(l.w / 2), R: at(-l.w / 2), rail: true}; };
     function ladder(dt, want, dx, dz, input) {
-      const l = me.ladder, p = me.pos, k = min(1, dt * 14), ask = held(want, input.v ?? -(dx * l.n[0] + dz * l.n[2]) * want), go = abs(ask) > .25 ? ask : 0, slide = go < 0 && input.run, v = who.pace() * (input.run && go > 0 ? 1.35 : 1);
+      const l = me.ladder, p = me.pos, k = min(1, dt * 14), ask = held(want, input.v ?? -(dx * l.n[0] + dz * l.n[2]) * want), go = abs(ask) > .25 ? ask : 0, slide = go < 0 && input.run, v = who.pace() * (input.run && go > 0 ? 1.35 : 1) * armPace(go > 0);
       me.slide = slide; me.yaw = turn(me.yaw, atan2(-l.n[0], -l.n[2]), min(1, dt * 12)); const spot = onLadder(l, 0); p[0] += (spot[0] - p[0]) * k; p[2] += (spot[2] - p[2]) * k;
-      let up = slide ? -3.4 : go * v; if (!go) { const g = (p[1] - l.y0) / RUNG, d = (Math.round(g - .1) + .1 - g) * RUNG; up = clamp(d / max(dt, 1e-4), -v * .6, v * .6); if (abs(d) < .004) up = 0; } // al soltar el control termina el peldaño y descansa
+      let up = slide ? busy() ? -2.7 : -3.4 : go * v; if (!go) { const g = (p[1] - l.y0) / RUNG, d = (Math.round(g - .1) + .1 - g) * RUNG; up = clamp(d / max(dt, 1e-4), -v * .6, v * .6); if (abs(d) < .004) up = 0; } // al soltar el control termina el peldaño y descansa
       const y = p[1] + up * dt; me.move = [0, up]; me.speed = abs(up);
       if (up > 0 && room(p[0], p[1], p[2]) < tall + .03) { me.move = [0, 0]; me.speed = 0; return; }
       const last = l.y1 - tall * .5; if (y >= last && go > 0) { const e = landing(l); if (e) return play('subir', [[...p], [spot[0], l.y1 - .22, spot[2]], [l.at[0] - l.n[0] * .06, e[1] + .06, l.at[1] - l.n[2] * .06], e], .95, {n: l.n, hands: rails(l), step: e[1], rise: e[1] - p[1]}); p[1] = min(max(p[1], last), y); return; }
@@ -175,35 +187,66 @@
 
     // ---- puertas
     function doorway(dx, dz) {
-      const p = me.pos; let best = null; for (const d of space.doors) { if (d.busy || abs(p[1] - d.y) > .9) continue; const x = d.center[0] - p[0], z = d.center[2] - p[2], l = hypot(x, z); if (l > 1.7) continue; const s = d.side(p), across = abs((p[0] - d.hinge[0]) * d.n[0] + (p[2] - d.hinge[1]) * d.n[1]), along = (p[0] - d.hinge[0]) * d.dir[0] + (p[2] - d.hinge[1]) * d.dir[1], h = d.handle(s), f = l > .2 ? (x * dx + z * dz) / l : 0, fh = ((h[0] - p[0]) * dx + (h[2] - p[2]) * dz) / (hypot(h[0] - p[0], h[2] - p[2]) || 1);
-        if (d.open) { if (l > .45 && max(f, fh) > .6 && (!best || l < best.l)) best = {act: 'Cerrar', door: d, l}; continue; }
+      const p = me.pos; let best = null; for (const d of space.doors) { if (d.busy || d.spin || abs(p[1] - d.y) > .9) continue; const x = d.center[0] - p[0], z = d.center[2] - p[2], l = hypot(x, z); if (l > 1.7) continue; const s = d.side(p), across = abs((p[0] - d.hinge[0]) * d.n[0] + (p[2] - d.hinge[1]) * d.n[1]), along = (p[0] - d.hinge[0]) * d.dir[0] + (p[2] - d.hinge[1]) * d.dir[1], h = d.handle(s), f = l > .2 ? (x * dx + z * dz) / l : 0, fh = ((h[0] - p[0]) * dx + (h[2] - p[2]) * dz) / (hypot(h[0] - p[0], h[2] - p[2]) || 1);
+        if (d.open) { const ajar = abs(d.angle) < 1.2, hd = hypot(h[0] - p[0], h[2] - p[2]); if ((l > .45 || ajar) && hd < 1.6 && (max(f, fh) > .6 || ajar && fh > .3) && (!best || l < best.l)) best = {act: abs(d.angle) < .6 ? 'Abrir' : 'Cerrar', door: d, l}; continue; }
         if (across > 1.35 || along < -.2 || along > d.w + .2 || f < .45 || best && best.l < l) continue; const pick = d.locked && who.tools !== null && who.tools >= who.athletics; best = {act: d.locked ? pick ? 'Abrir cerradura' : 'Forzar' : 'Abrir', door: d, l, pick, dc: d.locked ? d.lock : undefined, mod: pick ? who.tools : who.athletics}; } return best;
     }
-    function operate(e, run) {
-      const d = e.door, s = d.side(me.pos), shut = e.act === 'Cerrar', p = me.pos; let force = false;
-      if (d.locked) { if (tired > 0) return; const sum = 10 + e.mod; let ok = sum >= d.lock; if (!ok) { const r = roll(), total = r + e.mod; ok = total >= d.lock; say('tirada', {skill: e.pick ? 'Herramientas de ladrón' : 'Atletismo', d: r, mod: e.mod, total, dc: d.lock, ok, name: 'Puerta con llave', good: e.pick ? 'La cerradura cede.' : 'La puerta cede.', bad: 'No cede.'}); } force = !e.pick; if (ok) { d.locked = false; say('puerta', {ok, pick: e.pick}); } else tired = 1.2; e.ok = ok; } else e.ok = true;
-      // De qué lado queda la manija decide la mano; así el brazo nunca cruza el cuerpo.
-      const mid = d.w * (shut && s === Math.sign(d.angle) ? 1.12 : .6), away = shut && s === Math.sign(d.angle) ? .66 : force ? .42 : .55, at = [d.hinge[0] + d.dir[0] * mid + d.n[0] * s * away, p[1], d.hinge[1] + d.dir[1] * mid + d.n[1] * s * away], look = [d.n[0] * -s, d.n[1] * -s], L = left([-look[0], 0, -look[1]]), hand = (d.dir[0] * L[0] + d.dir[1] * L[2]) * (d.w - .11 - mid) > 0 ? 'L' : 'R', from = d.angle, goal = shut ? 0 : e.ok ? -s * DOOR_OPEN : 0;
-      me.mode = 'door'; me.vel = [0, 0, 0]; me.crouch = min(me.crouch, .82); d.busy = me; me.task = {door: d, s, hand, shut, force, run, ok: e.ok, t: 0, u: 0, dur: (shut ? .95 : force ? .8 : run ? .55 : .9) * (.5 + .5 * who.ease), start: [...p], at, from, goal, yaw: atan2(look[0], look[1]), stuck: 0};
+    /* La mano va a la manija, la hoja gira y el cuerpo la acompaña sin soltarla. «manual»: quien juega la mueve (input.swing, radianes) mientras
+     * mantiene el botón; un toque corto la abre o cierra sola. Pasada cierta velocidad ya no se acompaña: se empuja y sigue por su cuenta. */
+    function operate(e, run, manual = false) {
+      const d = e.door, shut = e.act === 'Cerrar', p = me.pos, side = d.side(p), deep = abs((p[0] - d.hinge[0]) * d.n[0] + (p[2] - d.hinge[1]) * d.n[1]); let force = false;
+      // De qué cara la toma: quien ya está dentro, por detrás de la hoja; si no, la hoja lo barrería al otro lado.
+      const inside = !!d.way && side === d.way && deep > .3, f = inside ? d.way : d.way ? -d.way : side;
+      if (d.locked) { manual = false; if (tired > 0) return; const sum = 10 + e.mod; let ok = sum >= d.lock; if (!ok) { const r = roll(), total = r + e.mod; ok = total >= d.lock; say('tirada', {skill: e.pick ? 'Herramientas de ladrón' : 'Atletismo', d: r, mod: e.mod, total, dc: d.lock, ok, name: 'Puerta con llave', good: e.pick ? 'La cerradura cede.' : 'La puerta cede.', bad: 'No cede.'}); } force = !e.pick; if (ok) { d.locked = false; say('puerta', {ok, pick: e.pick}); } else tired = 1.2; e.ok = ok; } else e.ok = true;
+      // De qué lado queda la manija decide la mano, así el brazo nunca cruza el cuerpo. Si esa mano lleva el arma, se usa la otra y el cuerpo se corre.
+      const near = f > 0 ? 'L' : 'R', free = spare(), hand = free || near, way = d.way || -f;
+      me.mode = 'door'; me.vel = [0, 0, 0]; me.crouch = min(me.crouch, .82); d.busy = me;
+      me.task = {door: d, s: f, hand, near: hand === near, inside, shut, force, run, ok: e.ok, manual, moved: 0, held: 0, stage: 'toma', t: 0, grip: 0, push: 0, spin: 0, aim: null, goal: shut ? 0 : way * DOOR_OPEN, way, start: [...p], stuck: 0, yaw0: me.yaw,
+        rate: force || run ? 7.5 : me.crouch > .4 ? 1.05 : 2.5, reach: (force ? .24 : run ? .16 : .3) * (.5 + .5 * who.ease)};
     }
-    function dooring(dt) {
-      const k = me.task, d = k.door, x0 = me.pos[0], z0 = me.pos[2]; k.t += dt; k.u = min(1, k.t / k.dur); const u = k.u, a = clamp(u / .34, 0, 1), swing = clamp((u - .34) / .66, 0, 1), q = swing * swing * (3 - 2 * swing), g = a * a * (3 - 2 * a), step = k.shut || !k.ok ? 0 : q * .3, look = [Math.sin(k.yaw), Math.cos(k.yaw)];
-      for (const [i, m] of [[0, 0], [2, 1]]) me.pos[i] = lerp(k.start[i], k.at[i], g) + look[m] * step; space.push(me.pos, R, [.42, tall * .5, tall * .78], v => !v.ghost && !v.door); const f = support(me.pos[0], me.pos[2], me.pos[1] + .4); if (abs(f.y - me.pos[1]) < .45) { me.lift = clamp(me.lift + f.y - me.pos[1], -.5, .5); me.pos[1] = f.y; me.floor = f; } me.lift *= Math.exp(-dt * 13);
-      me.yaw = turn(me.yaw, k.yaw, min(1, dt * 12)); me.speed = min(who.walk, hypot(me.pos[0] - x0, me.pos[2] - z0) / max(dt, 1e-4)); if (k.goal !== k.from && swing > 0 && !d.turn(lerp(k.from, k.goal, q), me)) { k.t -= dt; k.stuck += dt; }
-      if (u >= 1 && k.t >= k.dur || k.stuck > .7) { d.busy = null; me.task = null; me.mode = 'ground'; rest = .1; me.pressed = 0; if (k.stuck > .7) { d.turn(k.from, me); say('aviso', {text: 'Hay alguien en medio de la puerta'}); } }
+    // Dónde se para quien tiene la manija, con la hoja como esté.
+    function stand(k) { const {d, m} = k.door.frame(), q = k.inside ? min(1, abs(k.door.angle) / DOOR_OPEN) : 0, a = k.door.w - .11 - (k.near ? lerp(.44, .04, q) : .10), o = (k.force ? .40 : lerp(.5, .38, q)) * k.s; return {at: [k.door.hinge[0] + d[0] * a + m[0] * o, k.door.hinge[1] + d[1] * a + m[1] * o], look: [-m[0] * k.s, -m[1] * k.s]}; }
+    function dooring(dt, input = {}, want = 0, dx = 0, dz = 0) {
+      const k = me.task, d = k.door, x0 = me.pos[0], z0 = me.pos[2]; k.t += dt; let spin = 0, go = stand(k);
+      if (k.stage === 'toma') {
+        const u = clamp(k.t / k.reach, 0, 1), g = u * u * (3 - 2 * u); k.grip = g; me.pos[0] = lerp(k.start[0], go.at[0], g); me.pos[2] = lerp(k.start[2], go.at[1], g); if (k.manual) { k.swing = (k.swing || 0) + (input.swing || 0); k.moved += abs(input.swing || 0); }
+        if (u >= 1) { k.stage = k.ok ? 'gira' : 'forcejea'; k.t = 0; k.aim = d.angle + (k.swing || 0); }
+      } else if (k.stage === 'forcejea') { k.push = Math.sin(clamp(k.t / .5, 0, 1) * PI); if (k.t > .5) k.stage = 'suelta'; }
+      else if (k.stage === 'gira') {
+        if (k.manual) {
+          // Un toque sin arrastrar: que lo haga sola. El control de caminar también empuja o jala.
+          // Soltarla a medio tirón la avienta: el impulso que llevaba la mano sigue en la hoja.
+          const gap = k.aim - d.angle; if (!input.act) { if (k.moved < .06 && k.held < .3) { k.manual = false; } else if (abs(gap) > .3) { k.spin = Math.sign(gap) * max(abs(k.spin), min(8, 3.4 + abs(gap) * 5)); k.hurl = true; } else { if (abs(d.angle) < .14 && d.angle) { d.turn(0, me); d.way = 0; d.tell('cierra', .5); } k.stage = 'suelta'; } }
+          k.held += dt; const walk = want ? (dx * go.look[0] + dz * go.look[1]) * want * -k.s * 1.5 * dt : 0, ask = (input.swing || 0) + walk; k.moved += abs(ask); const w = d.way || k.way, lo = min(0, w * DOOR_OPEN), hi = max(0, w * DOOR_OPEN); k.aim = clamp(k.aim + ask, lo, hi); spin = clamp((k.aim - d.angle) * 16, -9, 9);
+        }
+        if (!k.manual) { const left = k.goal - d.angle; spin = Math.sign(left) * min(k.rate, max(.8, abs(left) * 9)); if (k.force || k.run) spin = Math.sign(left) * k.rate; }
+        if (!k.hurl) k.spin += clamp(spin - k.spin, -dt * 60, dt * 60); k.push = clamp(k.spin * -k.s / 3, -1, 1);
+        if (k.stage === 'gira' && (abs(k.spin) > FLING || k.hurl)) { d.spin = Math.sign(k.spin) * max(abs(k.spin), k.manual ? min(8, 3.4 + abs(k.aim - d.angle) * 5) : 0); d.thrower = me; me.flung = d; k.threw = true; k.stage = 'suelta'; say('portazo', {shut: k.spin * (d.way || k.way) < 0}); }
+        else if (k.stage === 'gira') { const r = d.move(k.spin, dt, me); if (r === 'choca') { k.spin = 0; k.stuck += dt; k.aim = d.angle; if (!k.manual && k.stuck > .7) { k.stage = 'suelta'; say('aviso', {text: 'Hay alguien en medio de la puerta'}); } } else { k.stuck = 0; if (!k.manual && (r || abs(k.goal - d.angle) < .01)) k.stage = 'suelta'; } go = stand(k); }
+      }
+      if (k.stage !== 'toma') { const v = who.walk * 1.7 * dt, gx = go.at[0] - me.pos[0], gz = go.at[1] - me.pos[2], l = hypot(gx, gz), q = k.threw ? 0 : min(1, v / (l || 1)); me.pos[0] += gx * q; me.pos[2] += gz * q; }
+      if (k.stage === 'suelta') { k.out = (k.out || 0) + dt; const time = k.threw ? .16 : .2; k.grip = 1 - clamp(k.out / time, 0, 1); k.push = k.threw ? k.push : k.push * Math.exp(-dt * 12); if (k.out >= time) { d.busy = null; me.task = null; me.mode = 'ground'; rest = .1; me.pressed = 0; } }
+      space.push(me.pos, R, [.42, tall * .5, tall * .78], v => !v.ghost && !v.door); const f = support(me.pos[0], me.pos[2], me.pos[1] + .4); if (abs(f.y - me.pos[1]) < .45) { me.lift = clamp(me.lift + f.y - me.pos[1], -.5, .5); me.pos[1] = f.y; me.floor = f; } me.lift *= Math.exp(-dt * 13);
+      me.yaw = turn(me.yaw, atan2(go.look[0], go.look[1]), min(1, dt * 12)); me.speed = min(who.walk, hypot(me.pos[0] - x0, me.pos[2] - z0) / max(dt, 1e-4));
     }
-    // input: x,z hacia dónde (de -1 a 1, en el mundo), v (subir o bajar en escalera, sin importar la cámara), run, crouch, act (mantener o soltar: cuenta al apretar).
+    // Enfundar o desenfundar. Se puede caminando; en una puerta o a media barda, espera.
+    function sheathe(v) { if (!me.armed || me.mode === 'climb' || me.mode === 'hang') return false; me.drawn = v === undefined ? !me.drawn : !!v; me.after = null; return true; }
+    function arm(dt) {
+      if (!me.armed) return; const calm = me.mode === 'script' || me.mode === 'door' ? 0 : 1; me.draw = clamp(me.draw + (me.drawn ? 1 : -1) * dt / (me.armed.time || .8) * calm, 0, 1);
+      if (me.after && me.draw <= 0) { const a = me.after; me.after = null; if (me.mode === 'ground') act(a.want, a.dx, a.dz, a.run); }
+    }
+    // input: x,z hacia dónde (de -1 a 1, en el mundo), v (subir o bajar en escalera, sin importar la cámara), run, crouch, act (mantener o soltar: cuenta al apretar), swing (cuánto se mueve la puerta que se tiene agarrada).
     const edges = () => { const m = who.bound; if (m) { me.pos[0] = clamp(me.pos[0], -m, m); me.pos[2] = clamp(me.pos[2], -m, m); } };
     function step(dt, input = {}) {
       // Nadie queda debajo del terreno: si aparece enterrado, sale a la superficie.
       if (me.mode !== 'script') { const g = space.ground(me.pos[0], me.pos[2]).y; if (me.pos[1] < g - .02) { me.pos[1] = g; me.vel[1] = max(0, me.vel[1]); } }
       dt = min(dt, .05); let dx = input.x || 0, dz = input.z || 0; const want = min(1, hypot(dx, dz)); if (want > .05) { dx /= hypot(input.x || 0, input.z || 0); dz /= hypot(input.x || 0, input.z || 0); } else dx = dz = 0; const go = want > .05 ? want : 0;
       rest = max(0, rest - dt); tired = max(0, tired - dt); me.land = max(0, me.land - dt * 3.2); const fx = go ? dx : Math.sin(me.yaw), fz = go ? dz : Math.cos(me.yaw), pressed = input.act && !lastAct; lastAct = !!input.act; me.hurry = !!input.run;
-      if (pressed) act(go, fx, fz, !!input.run);
-      if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz); else if (me.mode === 'climb') climb(dt, go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt); else if (me.mode === 'hang') hanging(dt, go, dx, dz, input); else scripted(dt); edges();
+      arm(dt); if (me.flung) { me.flung.tick(dt); if (!me.flung.spin) me.flung = null; } if (pressed) act(go, fx, fz, !!input.run, input.swing !== undefined);
+      if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz); else if (me.mode === 'climb') climb(dt, me.armed && me.draw > 0 ? 0 : go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt, input, go, dx, dz); else if (me.mode === 'hang') me.armed && me.draw > 0 ? hanging(dt, 0, 0, 0, {}) : hanging(dt, go, dx, dz, input); else scripted(dt); edges();
       if (me.mode !== 'ground') me.balance = max(0, me.balance - dt * 5); me.offer = offer(fx, fz); return me;
     }
-    me.step = step; me.offerAt = offer; me.put = (p, y = me.yaw) => { me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = null; if (me.task) { me.task.door.busy = null; me.task = null; } const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
+    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.put = (p, y = me.yaw) => { me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = null; if (me.task) { me.task.door.busy = null; me.task = null; } const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
     me.put(at); return me;
   }
 
@@ -214,5 +257,5 @@
     const h = me.height * (1 - .40 * me.crouch), sneak = me.crouch > .5; let worst = 1; for (const e of eyes) worst = min(worst, cover(space, e, me.pos, h)); const deep = grass > 0 && h < grass * 1.35;
     const level = worst >= 1 ? 'total' : worst >= .75 ? 'tres cuartos' : worst >= .5 ? 'media' : 'ninguna'; return {cover: worst, level, sneak, grass: deep, advantage: sneak && (worst >= .5 || deep || dark), bonus: worst >= .75 ? 5 : worst >= .5 ? 2 : 0};
   }
-  return {traits, walker, cover, hiding, left, inFeet, GRIPS, FT, RUNG, RADIUS: R};
+  return {traits, walker, cover, hiding, left, inFeet, GRIPS, FT, RUNG, ONE_HAND, RADIUS: R};
 });

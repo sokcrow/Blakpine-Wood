@@ -139,3 +139,49 @@ test('las casas del campo traen puertas con hoja, una con llave, y escaleras que
  assert.equal(place.doors.length,3);assert.equal(place.doors.filter(d=>d.locked).length,1);assert.equal(S.ladders.size,3);
  for(const l of S.ladders){const w=M.walker(S,M.traits(STRONG),{at:[l.at[0]+l.n[0]*.9,l.y0,l.at[1]+l.n[2]*.9],yaw:Math.atan2(-l.n[0],-l.n[2])});let top=0;hold(w,1500,()=>({x:-l.n[0],z:-l.n[2]}),v=>{if(v.mode==='ground')top=Math.max(top,v.pos[1]);});assert.ok(top>l.y1-.4,'no llega '+top+' de '+l.y1);}
 });
+
+// ---- puertas a mano, arma en mano y lo que la gente nota
+const G=require(D+'fh-mundo-gente.js'),V=require(D+'fh-mundo-funda.js');
+const grab=(s,o={})=>{const w=M.walker(s,M.traits(STRONG),{at:[0,0,2.1],...o});w.step(1/60,{swing:0});assert.equal(w.offer.act,'Abrir');return w;};
+test('puerta a mano: sigue al ratón, se queda donde la sueltas y nunca pasa de 90 grados',()=>{
+ const s=shut(),d=s.doors[0],heard=[];s.noise=e=>heard.push(e);const w=grab(s);hold(w,30,{act:true,swing:0});assert.equal(w.mode,'door');hold(w,60,{act:true,swing:-.01});assert.ok(Math.abs(d.angle+.6)<.05,'ángulo '+d.angle);const h=d.handle(w.task.s);assert.ok(at(w,h[0],h[2])<.85,'la manija al alcance');
+ assert.equal(s.ray([.3,1.5,0],[0,0,1],9)!==null||s.ray([-.2,1.5,0],[0,0,1],9)!==null,true,'a medias todavía tapa');hold(w,20,{act:false,swing:0});assert.equal(w.mode,'ground');assert.ok(Math.abs(d.angle+.6)<.05,'se queda entornada');assert.equal(heard.length,0,'despacio no suena');
+ const q=shut(),e=q.doors[0],v=grab(q);hold(v,260,{act:true,swing:-.02});assert.ok(Math.abs(e.angle+Math.PI/2)<1e-6);
+});
+test('puerta de golpe: un tirón la avienta, suena lejos, y cerrarla de golpe también',()=>{
+ const s=shut(),d=s.doors[0],heard=[];s.noise=e=>heard.push(e);const w=grab(s);hold(w,24,{act:true,swing:0});hold(w,6,{act:true,swing:-.3});hold(w,60,{act:false,swing:0});assert.equal(w.mode,'ground');assert.ok(Math.abs(d.angle)>1.5);assert.ok(Math.max(...heard.map(e=>e.r))>10,JSON.stringify(heard.map(e=>e.r)));
+ const slow=shut(),far=[];slow.noise=e=>far.push(e.r);hold(M.walker(slow,M.traits(STRONG),{at:[0,0,1.8]}),160,{z:1,crouch:true});assert.ok(slow.doors[0].open);assert.ok(Math.max(...far)<=2,'agachado casi no suena '+far);
+ heard.length=0;d.move(1,0,w);d.spin=7;for(let i=0;i<60;i++)d.tick(1/60);assert.ok(Math.abs(d.angle)<1e-9);assert.ok(heard.some(e=>e.what==='cierra'&&e.r>12));
+});
+const armed=(w,on)=>{w.armed={side:'R',time:.8};w.drawn=on;w.draw=on?1:0;return w;};
+test('escalera con el arma en la mano: subir es 20 % más lento, bajar casi igual; envainada no estorba',()=>{
+ const time=(on,down)=>{const w=armed(M.walker(tower(6),M.traits(STRONG),{at:[0,0,.6]}),on);hold(w,40,{z:1});assert.equal(w.mode,'ladder');w.pos[1]=down?5:1;const y=w.pos[1];hold(w,60,{z:down?-1:1,v:down?-1:1});return Math.abs(w.pos[1]-y);};
+ assert.ok(Math.abs(time(true,false)/time(false,false)-.8)<.02);assert.ok(time(true,true)/time(false,true)>.93);
+});
+test('escalar pide las dos manos: el arma se guarda antes de empezar',()=>{
+ const s=world(F.box(0,0,3,6,6,3,0,{grip:'hiedra'})),said=[],w=armed(M.walker(s,M.traits(STRONG),{at:[0,0,1],tell:e=>said.push(e.kind)}),true);hold(w,20,{z:1});hold(w,3,{z:1,act:true});assert.equal(w.mode,'ground');assert.ok(said.includes('guarda'));hold(w,70,{});assert.equal(w.mode,'climb');assert.equal(w.draw,0);
+});
+test('una barda se salta de lado con la mano libre; sin lugar a los costados, de frente',()=>{
+ const vault=(s,on)=>{const w=armed(M.walker(s,M.traits(STRONG),{at:[0,0,1.5]}),on);let k;hold(w,150,{z:1},v=>{if(v.script)k=v.script;});assert.equal(k.kind,'pasar');assert.ok(w.pos[2]>3.4);return k.plant;};const low=()=>world(F.box(0,0,3,6,.9,.3));
+ assert.ok(vault(low(),false));assert.equal(vault(low(),true),'L','la derecha lleva la espada');const tight=low();tight.add([F.box(-.62,0,3,.5,3,1.6),F.box(.62,0,3,.5,3,1.6)]);assert.equal(vault(tight,false),null);
+});
+const folk=(o={})=>({name:'Guardia',dc:12,w:{pos:[0,0,0],yaw:0,height:1.7},...o});
+test('la gente ve hacia donde voltea la cabeza, no hacia donde camina',()=>{
+ const p=folk(),front=[0,0,6],left_=[6,0,1];assert.ok(G.sees(p,front).look);assert.ok(!G.sees(p,left_).look);p.gaze=[1.2,0];assert.ok(!G.sees(p,front,{speed:.5}).look,'volteó a otro lado');assert.ok(G.sees(p,left_).look);assert.ok(!G.sees({...folk(),gaze:[0,0]},[0,0,-2],{speed:4}).look,'nadie ve a su espalda');
+});
+test('un portazo se oye lejos y las paredes lo apagan; al oírlo, voltea',()=>{
+ const s=world(),p=folk(),e={at:[0,1,12],r:14};assert.ok(G.hears(s,p,e));assert.ok(!G.hears(world(F.box(0,0,5,8,3,.3)),p,e));assert.ok(!G.hears(s,p,{...e,r:5}));p.heed={at:[5,1,.5],t:2};for(let i=0;i<40;i++)G.head(p,1/60);assert.ok(p.gaze[0]>1);
+});
+test('con el arma en la mano cuesta más convencer; enfundada, menos; un bastón de mago no asusta',()=>{
+ const p=folk(),calm=G.difficulty(p,{});G.mood(p,{drawn:true,seen:true},.1);assert.ok(G.difficulty(p,{drawn:true})>=calm+5);G.mood(p,{drawn:false,seen:true},1);const after=G.difficulty(p,{});assert.ok(after>calm&&after<calm+7);G.mood(p,{},20);assert.equal(G.difficulty(p,{}),calm);
+ const q=folk();G.mood(q,{drawn:true,focus:true,seen:true},.1);assert.equal(G.difficulty(q,{drawn:true,focus:true}),calm);const r=folk();G.mood(r,{drawn:true,seen:false},.1);assert.equal(r.wary,0,'si no la ve, no cuenta');
+});
+test('cada arma del manual tiene dónde guardarse, sin arrastrar por el suelo, y las espadas llevan funda a su medida',()=>{
+ const keep={Path2D:globalThis.Path2D,FHPersonajes:globalThis.FHPersonajes,OffscreenCanvas:globalThis.OffscreenCanvas,document:globalThis.document};globalThis.Path2D=class{constructor(){return new Proxy(this,{get:()=>()=>{}});}};globalThis.document={};
+ try{require('../juego/personajes/fh-personajes.js');globalThis.FHPersonajesFuente();const any=()=>new Proxy(()=>{},{get:()=>()=>{}}),ctx=new Proxy({},{get:(t,k)=>k in t?t[k]:k==='getImageData'?()=>({data:new Uint8ClampedArray(64*64*4),width:64,height:64}):any,set:(t,k,v)=>(t[k]=v,true)}),shop=globalThis.FHPersonajes.create({makeCanvas:n=>({width:n,height:n,getContext:()=>ctx})});
+  const want={longsword:'vaina Hips',greatsword:'vaina Hips',rapier:'vaina Hips',scimitar:'vaina Hips',shortsword:'vaina Hips',dagger:'vaina Hips',mace:'anilla Hips',handaxe:'anilla Hips',warhammer:'anilla Hips',greataxe:'correa Chest',maul:'correa Chest',quarterstaff:'correa Chest',halberd:'correa Chest',longbow:'correa Chest'};
+  for(const speciesId of ['human','halfling'])for(const weaponId in want){const data=shop.actor('a',{profile:{seed:'x',name:'x',classId:'fighter',speciesId,armorId:'leather',weaponId},size:64,clips:['Reposo','Reposo·libre']}),f=V.fit(data),g=V.build(f),k=data.scale;assert.equal(f.style+' '+f.bone,want[weaponId],weaponId);assert.deepEqual(data.clips.map(c=>c.name),['Reposo','Reposo·libre']);
+   const y=[f.up,-f.down].map(v=>(f.base[1]+f.p[1]+f.d[1]*v)*k);assert.ok(Math.min(...y)>.04,weaponId+' toca el suelo '+y);assert.ok(g.position.every(Number.isFinite)&&g.index.length>100);assert.equal(f.focus,weaponId==='quarterstaff');
+   if(f.style==='vaina'){assert.ok(Math.abs(f.rows[f.rows.length-1][0]-f.up)<.03/k,'la funda llega a la punta');assert.ok(f.slit<f.long*.5);assert.equal(Math.sign(f.p[0]),weaponId==='dagger'?-1:1,'la espada va al lado contrario de la mano');}}
+ }finally{for(const k in keep)if(keep[k]===undefined)delete globalThis[k];else globalThis[k]=keep[k];}
+});

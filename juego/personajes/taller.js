@@ -45,7 +45,10 @@ export function skeleton(ch) {
 }
 
 // Una animación: giros de cada hueso en enteros cortos, dónde va la cadera, y los trazos de tinta del golpe.
+// «Caminar·libre» es la misma animación con el arma guardada: las manos no la sostienen.
+const FREE = '·libre';
 export function clip(ch, name) {
+  if (name.endsWith(FREE)) { const {shield} = ch.grip || {}, bare = ch.bare ||= {...ch, grip: shield ? {shield} : null}, c = clip(bare, name.slice(0, -FREE.length)); return c && {...c, name}; }
   if (!CLIPS[name]) return null;
   const B = bake(ch, name), n = B.n, q = new Int16Array(n * BONES.length * 4), p = new Float32Array(n * 3), move = {};
   BONES.forEach((b, i) => { const Q = B.q[b]; for (let f = 0; f < n; f++) { const w = Q?.[f] || [0, 0, 0, 1], o = (f * BONES.length + i) * 4; for (let k = 0; k < 4; k++) q[o + k] = Math.round(Math.max(-1, Math.min(1, w[k])) * 32767); } });

@@ -100,7 +100,7 @@
       if (rig.pose) rig.pose();
       for (let b1 = 0; b1 < n; b1++) { const o = bones[b1], m = b1 * 4; o.quaternion.set(now[m], now[m + 1], now[m + 2], now[m + 3]); if (!b1) o.position.set(hip[0], hip[1], hip[2]); }
       for (const name of ['WeaponL', 'WeaponR', 'Gear1', 'Gear2']) { const o = bones[slot[name]], h = home[slot[name]], M = c.move[name]; if (M) { const near = Math.min(M[i * 4 + 3], M[j * 4 + 3]) < .01, u = near ? (M[i * 4 + 3] > M[j * 4 + 3] ? 0 : 1) : k; o.position.set(h[0] + M[i * 4] * (1 - u) + M[j * 4] * u, h[1] + M[i * 4 + 1] * (1 - u) + M[j * 4 + 1] * u, h[2] + M[i * 4 + 2] * (1 - u) + M[j * 4 + 2] * u); o.scale.setScalar(Math.max(.001, M[i * 4 + 3] * (1 - k) + M[j * 4 + 3] * k)); } else { o.position.set(h[0], h[1], h[2]); o.scale.setScalar(1); } }
-      if (rig.gear) for (const name of ['WeaponL', 'WeaponR']) { const o = bones[slot[name]], g = rig.gear(name); o.position.set(...g.p); o.quaternion.set(...g.q); }
+      if (rig.gear) for (const name of ['WeaponL', 'WeaponR', 'Gear2']) { const o = bones[slot[name]], g = rig.gear(name); if (!g) continue; if (g.p) { o.position.set(...g.p); o.quaternion.set(...g.q); } if (g.s !== undefined) o.scale.setScalar(g.s); }
       for (const o of bones) o.updateMatrix();
     }
     function ribbons(c, t) {

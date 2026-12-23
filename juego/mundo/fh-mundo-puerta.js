@@ -1,6 +1,6 @@
 /* Lumen · mundo sin cuadrícula — puertas con bisagra.
  * La hoja es una pieza sólida más: cerrada frena, tapa la vista y para conjuros; al girar, todo eso gira con ella.
- * Se abre alejándose de quien la empuja y no atraviesa a nadie. */
+ * Se abre alejándose de quien la empuja y no atraviesa a nadie. Suelta con fuerza sigue sola, y lo rápido que llega decide cuánto se oye. */
 (function (root, factory) {
   'use strict';
   const api = Object.freeze(factory(typeof module === 'object' && module.exports ? require('./fh-mundo-forma.js') : root.FHMundoForma));
@@ -8,20 +8,34 @@
   root.FHMundoPuerta = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (F) {
   'use strict';
-  const {sin, cos, hypot, atan2, abs, min, max, PI} = Math, THICK = .06, OPEN = PI * .53, HANDLE = 1.02;
+  const {sin, cos, hypot, atan2, abs, min, max, PI} = Math, THICK = .06, OPEN = PI / 2, HANDLE = 1.02, FLING = 4.2;
+  // A cuántos metros se oye una puerta que llega a su tope a tantos radianes por segundo: de un susurro a un portazo de 20 m.
+  const din = v => v < 1.25 ? 1.5 : min(20, 1.5 + (v - 1.25) * 3.8);
 
   /* hinge: [x,z] de la bisagra; dir: hacia dónde queda la hoja cerrada; y: el umbral; lock: CD para abrirla sin llave (0, sin llave). */
   function create(space, {hinge, dir, y = 0, w = 1.09, h = 2.1, lock = 0, tint = '#7d5432'}) {
-    const n = [dir[1], -dir[0]], door = {hinge, dir, n, y, w, h, tint, lock, locked: lock > 0, angle: 0, piece: null, busy: null};
+    const n = [dir[1], -dir[0]], door = {hinge, dir, n, y, w, h, tint, lock, locked: lock > 0, angle: 0, piece: null, busy: null, spin: 0, way: 0, thrower: null};
     const along = a => [dir[0] * cos(a) + n[0] * sin(a), dir[1] * cos(a) + n[1] * sin(a)], yawOf = d => atan2(-d[1], d[0]);
     function set(a) { const d = along(a), next = F.box(hinge[0] + d[0] * w / 2, y, hinge[1] + d[1] * w / 2, w, h, THICK, yawOf(d), {mat: 'tabla', tint, hidden: true, door}); if (door.piece) space.drop(door.piece); space.add(next); door.piece = next; door.angle = a; }
     // Gira hasta «a» si no hay nadie en medio. who: quien la mueve, que ya se aparta solo.
     function turn(a, who) {
       const d = along(a); for (const b of space.bodies?.() || []) { if (b === who || b.pos[1] > y + h || b.pos[1] + b.height < y) continue; const x = b.pos[0] - hinge[0], z = b.pos[2] - hinge[1], t = min(w, max(0, x * d[0] + z * d[1])); if (hypot(x - d[0] * t, z - d[1] * t) < .28) return false; }
-      set(a); return true;
+      set(a); if (a) door.way = a < 0 ? -1 : 1; return true;
+    }
+    const tell = (what, v) => space.noise?.({at: door.handle(1), r: din(v), what, v, door});
+    /* La mueve a cierta velocidad (radianes por segundo) sin pasar de cerrada ni de los 90 grados. Devuelve 'tope', 'cerrada', 'choca' o ''. */
+    function move(spin, dt, who) {
+      const w = door.way || (spin < 0 ? -1 : 1), a = max(0, min(OPEN, (door.angle + spin * dt) * w)) * w, was = door.angle; if (a === was) return ''; if (!turn(a, who)) return 'choca';
+      if (abs(a) >= OPEN - 1e-6) { tell('abre', abs(spin) * .8); return 'tope'; } if (abs(a) < 1e-6) { door.way = 0; tell('cierra', abs(spin)); return 'cerrada'; } return '';
+    }
+    // Tras un empujón: sigue por su cuenta y se frena.
+    function tick(dt) {
+      if (!door.spin) return; door.spin *= Math.exp(-dt * .9); const r = move(door.spin, dt, door.thrower); if (r === 'choca') tell('golpea', abs(door.spin) * .7); if (r || abs(door.spin) < .25) { door.spin = 0; door.thrower = null; }
     }
     const side = p => (p[0] - hinge[0]) * n[0] + (p[2] - hinge[1]) * n[1] >= 0 ? 1 : -1;
-    Object.defineProperties(door, {yaw: {get: () => yawOf(along(door.angle))}, open: {get: () => abs(door.angle) > .1}}); Object.assign(door, {turn, side, center: [hinge[0] + dir[0] * w / 2, y, hinge[1] + dir[1] * w / 2],
+    Object.defineProperties(door, {yaw: {get: () => yawOf(along(door.angle))}, open: {get: () => abs(door.angle) > .1}}); Object.assign(door, {turn, move, tick, tell, side,
+      // Hacia dónde mira la hoja girada, y de qué lado de ella está alguien.
+      frame() { const d = along(door.angle); return {d, m: [d[1], -d[0]]}; }, face(p) { const d = along(door.angle); return (p[0] - hinge[0]) * d[1] - (p[2] - hinge[1]) * d[0] >= 0 ? 1 : -1; }, center: [hinge[0] + dir[0] * w / 2, y, hinge[1] + dir[1] * w / 2],
       // La manija, del lado s de la hoja, tal como está girada ahora.
       handle(s) { const d = along(door.angle), m = [d[1], -d[0]]; return [hinge[0] + d[0] * (w - .11) + m[0] * s * .09, y + HANDLE, hinge[1] + d[1] * (w - .11) + m[1] * s * .09]; }});
     set(0); return door;
@@ -31,5 +45,5 @@
     const iron = {mat: 'yeso', tint: '#3b3835'}, out = [], n = 5; for (let i = 0; i < n; i++) out.push(F.box(w * (i + .5) / n, 0, 0, w / n, h, THICK - (i % 2 ? .012 : 0), 0, {mat: 'madera', tint}));
     for (const y of [.3, h - .42]) out.push(F.box(w * .44, y, 0, w * .84, .09, THICK + .025, 0, iron)); out.push(F.box(w - .11, HANDLE - .09, 0, .07, .18, THICK + .02, 0, iron), F.box(w - .11, HANDLE - .02, 0, .035, .035, .2, 0, iron)); for (const s of [-1, 1]) out.push(F.box(w - .15, HANDLE - .025, s * .1, .13, .045, .03, 0, iron)); return out;
   }
-  return {create, leaf, OPEN, HANDLE};
+  return {create, leaf, din, OPEN, HANDLE, FLING};
 });
