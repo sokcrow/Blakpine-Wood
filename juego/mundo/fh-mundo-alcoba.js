@@ -24,9 +24,9 @@
   }
 
   /* h: me(), tiempo(), danger(), live(), swap(ficha) → promesa, stand(), card(). */
-  function create({view, place, map, tag, el, say, hud, drawer, sky, before = null, store = root.localStorage, h}) {
+  function create({view, place, map, tag, el, say, hud, drawer, sky, rail = null, store = root.localStorage, h}) {
     const read = () => { try { const v = JSON.parse(store.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }, write = () => { try { store.setItem(KEY, JSON.stringify({...read(), [who]: gear.save()})); } catch { /* sin almacén se juega igual */ } };
-    let gear = null, base = null, who = '', job = null, shown = [], moving = false, turn = 0; const btn = el('button', 'm-lamp m-gear'); btn.type = 'button'; btn.hidden = true; before ? hud.insertBefore(btn, before) : hud.append(btn);
+    let gear = null, base = null, who = '', job = null, shown = [], moving = false, turn = 0; const btn = el('button', 'm-lamp m-gear'); btn.type = 'button'; btn.hidden = true; (rail || hud).append(btn);
     /* Los montones son las prendas de verdad: la malla y la textura del cuerpo con todo puesto (kit). Se pide una sola vez, cuando hace falta. */
     const clear = l => { for (const s of l) drop(s); l.length = 0; }, drop = s => { s.gone = true; s.pile?.dispose(); };
     // Cuánto hay libre a cada lado del montón, para que nada se meta en la cama o la pared.
@@ -48,20 +48,20 @@
 
     // ---- gastar el tiempo y, al final, cambiar todo de una vez
     function work(minutes, name, change, then) {
-      const m = h.me(), done = async () => { job = null; moving = true; const next = copy(); change(next); let ok = false; try { ok = await h.swap(outfit(next)); } catch (error) { console.error('[Lumen] equipo', error); } moving = false; if (!ok) return say('No pudiste cambiarte. Tu equipo sigue como estaba.', 'bad'); gear = next; write(); draw(); h.card(); then?.(); };
-      suit(); if (!minutes) return void done(); if (h.danger()) return say('No hay tiempo para eso: hay peligro cerca.', 'bad'); const secs = min(4, 1.2 + minutes * .28); job = {t: 0, secs, minutes, at: [...m.pos], done, task: null};
+      const m = h.me(), done = async () => { job = null; moving = true; const next = copy(); change(next); let ok = false; try { ok = await h.swap(outfit(next)); } catch (error) { console.error('[Lumen] equipo', error); } moving = false; if (!ok) return say('No pudiste cambiarte. Tu equipo sigue como estaba.', 'bad', {short: 'No pudiste cambiarte'}); gear = next; write(); draw(); h.card(); then?.(); };
+      suit(); if (!minutes) return void done(); if (h.danger()) return say('No hay tiempo para eso: hay peligro cerca.', 'bad', {short: 'Peligro cerca'}); const secs = min(4, 1.2 + minutes * .28); job = {t: 0, secs, minutes, at: [...m.pos], done, task: null};
       if (h.live()) { const T = h.tiempo(); T.stop(); job.task = T.begin('viste', minutes); if (job.task) { job.task.name = name; job.task.secs = secs; } } say(`${name}: ${mins(minutes)}.`);
     }
-    function quit(word) { if (!job) return; const T = h.tiempo(); if (job.task && T?.task() === job.task) T.stop(); job = null; if (word) say(word); }
+    function quit(word) { if (!job) return; const T = h.tiempo(); if (job.task && T?.task() === job.task) T.stop(); job = null; if (word) say(word, 'ya', {short: 'Sin terminar'}); }
     function step(dt) {
       const m = h.me(); if (!m || !gear) return; if (job) { job.t += dt; const T = h.tiempo(); if (h.danger() || hypot(m.pos[0] - job.at[0], m.pos[2] - job.at[2]) > .4 || !['ground', 'rest'].includes(m.mode)) quit('No terminaste de cambiarte: sigues como estabas.'); else if (job.task) { if (job.task.left <= 1e-6) job.done(); else if (T.task() !== job.task) quit('No terminaste de cambiarte: sigues como estabas.'); } else { sky.pass(job.minutes * dt / job.secs); if (job.t >= job.secs) job.done(); } }
-      const n = !job && !moving && !trying && ['ground', 'rest'].includes(m.mode) ? reach() : [], word = job ? 'Dejar de cambiarte' : n.length ? 'Tomar tu equipo' : ''; btn.hidden = !word || m.asleep; if (word && btn.textContent !== word) btn.textContent = word;
+      const n = !job && !moving && !trying && ['ground', 'rest'].includes(m.mode) ? reach() : [], word = job ? 'Dejar de cambiarte' : n.length ? 'Tomar tu equipo' : ''; btn.hidden = !word || m.asleep; if (word) root.FHMundoMarco.face(root.document, btn, job ? 'cerrar' : 'armadura', word);
       for (const s of shown) show(s); if (trying && (drawer.hidden || h.danger() || m.mode !== 'ground')) fitted(); if ((turn += dt) > .5) { turn = 0; night(); }
     }
     const reach = () => gear.near(tag, h.me().pos, {hand: h.me().mode === 'rest'});
 
     // ---- las preguntas
-    const sheet = title => { drawer.hidden = false; drawer.setAttribute('aria-label', title); const head = el('header'), x = el('button', '', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => { drawer.hidden = true; }; head.append(el('h2', '', title), x); return head; };
+    const sheet = title => { drawer.hidden = false; if (!drawer.classList.contains('m-low-panel')) drawer.className = 'm-panel'; drawer.setAttribute('aria-label', title); const head = el('header'), x = el('button', '', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => { drawer.hidden = true; }; head.append(el('h2', '', title), x); return head; };
     const button = (text, go, cls = '') => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; return b; };
     /* Antes de acostarse. go() es lo que acuesta de verdad; seat, la cama, si hay. */
     function ask(go, {seat = null} = {}) {
@@ -92,10 +92,10 @@
     let trying = null, before_ = null;
     const swatches = (box, list, now, set) => box.replaceChildren(...Object.entries(list).map(([name, c]) => { const b = button('', () => set(c), 'm-dye'); b.style.setProperty('--tono', c); b.setAttribute('aria-label', name); b.title = name; b.setAttribute('aria-pressed', String(c === now)); return b; }));
     function dressing() {
-      const m = h.me(); if (!gear || moving || job || trying) return; if (h.danger()) return say('Con el peligro cerca no es momento de cambiarse.', 'bad'); if (m.mode !== 'ground') return say('Ponte de pie para probarte ropa.');
+      const m = h.me(); if (!gear || moving || job || trying) return; if (h.danger()) return say('Con el peligro cerca no es momento de cambiarse.', 'bad', {short: 'Peligro cerca'}); if (m.mode !== 'ground') return say('Ponte de pie para probarte ropa.', 'ya');
       trying = ropa({name: who}); const styles = el('div', 'm-pick m-slim'), shirt = el('div', 'm-dyes'), pants = el('div', 'm-dyes'), bare = () => h.swap(E.outfit(base, {level: 'nada', arms: false}, E.garments(trying))).catch(error => console.error('[Lumen] ropa', error));
       const put = v => { Object.assign(trying, v); paint(); bare(); }, paint = () => { styles.replaceChildren(...E.CLOTHES.map(c => { const b = button('', () => put({id: c.id})); b.append(el('strong', '', c.name)); b.title = c.info; b.setAttribute('aria-label', `${c.name}: ${c.info}`); b.setAttribute('aria-pressed', String(c.id === trying.id)); return b; })); swatches(shirt, E.SHIRTS, trying.shirt, c => put({shirt: c})); swatches(pants, E.PANTS, trying.pants, c => put({pants: c})); };
-      const foot = el('div', 'm-row m-foot'); foot.append(button('Usar esta ropa', () => { drawer.hidden = true; }, 'main')); drawer.replaceChildren(sheet('Su ropa'), el('p', 'm-help', gear.plain ? 'La lleva debajo de su atuendo y con ella duerme.' : 'La lleva debajo de la armadura; es lo que se le ve al quitársela.'), styles, el('h3', '', 'Camisa'), shirt, el('h3', '', 'Pantalón o falda'), pants, foot); drawer.classList.add('m-low-panel'); paint();
+      const foot = el('div', 'm-row m-foot'); foot.append(button('Usar esta ropa', () => { drawer.hidden = true; }, 'main')); drawer.replaceChildren(sheet('Su ropa'), el('p', 'm-help', gear.plain ? 'La lleva debajo de su atuendo y con ella duerme.' : 'La lleva debajo de la armadura; es lo que se le ve al quitársela.'), styles, el('h3', '', 'Camisa'), shirt, el('h3', '', 'Pantalón o falda'), pants, foot); drawer.className = 'm-panel m-low-panel'; paint();
       const c = view.cam; before_ = {yaw: c.yaw, far: c.far, pitch: c.pitch}; c.yaw = m.yaw + .3; c.far = 3.6; c.pitch = .16; frame(); bare();
     }
     // El panel tapa la mitad de abajo: la vista se corre para que el cuerpo entero quede arriba.

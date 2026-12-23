@@ -221,3 +221,13 @@ Lo chico y lo blando (`LOOSE` en `fh-mundo-cosas.js`) no choca, y una prueba rev
 - **En pelea** (`attack`). Improvisada: 1d4 más Fuerza, sin bono de competencia. La hoz, el martillo (1d4) y el hacha (1d6) son armas del manual y sí lo suman.
 - **El jugador** (`labor`, en `fh-mundo-faena.js`). Toma la herramienta de una percha (`herramientas`), va al sitio que pide y trabaja una hora: tira Atletismo o Supervivencia y lo que consigue va a la bolsa. Tecla H.
 - **Los vecinos.** `tasks` de la ciudad dice qué hace cada quien y dónde. De camino llevan la herramienta, salvo dentro de las casas.
+
+## La pantalla (HUD)
+
+La pantalla es del mundo: íconos chicos en las orillas y nada en medio. `fh-mundo-marco.js` guarda los dibujos, los avisos, las fichas de estado y las pestañas.
+
+- **Avisos**: se ve uno a la vez, arriba al centro, y dura 3.4 s cuando mucho. Se enseñan los de tono `good`, `bad` o `ya` (respuesta a lo que tocaste); sin tono, `say(texto)` va directo al Registro. `short` es lo que cabe en pantalla y `die: {n, dc, ok}` lo muestra como un dado. El texto entero siempre queda en Ficha → Registro.
+- **Botón principal**: su dibujo sale de `forAct(acción)`; la palabra acompaña las primeras tres veces que se usa cada acción (`lumen.sabe`) y luego se quita. Una acción nueva necesita su línea en `ACTS`; la prueba avisa si falta.
+- **Agacharse** es un toque; mantenerlo es pecho a tierra. Asomarse, herramientas, farol y equipo aparecen solo cuando sirven.
+- **Descansar**: tocar la hora abre Descanso (corto, dormir, comer, sentarse), Esperar, Clima y Ritmo. No hay botón fijo para sentarse o acostarse; junto a una silla o una cama lo ofrece el botón principal, y si hay alguien enfrente gana Hablar.
+- Con ratón y teclado el mando es una barra baja con la tecla de cada ícono; los paneles se abren a un lado.

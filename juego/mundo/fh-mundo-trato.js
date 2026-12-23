@@ -14,22 +14,22 @@
     const audible = (p, r) => { const m = me(); return !!m && N.hears(place.space, {w: m}, {at: N.eye(p), r}); };
     function bubble(p, text, r = 8) { const m = me(); if (!m || !p.w || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 17) return false; const ok = audible(p, r), b = bubbles.find(b => b.p === p) || bubbles.find(b => !b.p) || bubbles.sort((a, b) => a.left - b.left)[0]; b.p = p; b.left = 1.6 + text.length * .05; b.n.textContent = ok ? text : '…'; b.n.classList.toggle('far', !ok); if (ok) for (const n of Mente.overhear(text, people, book)) { fresh = 1; note(`El jugador oyó el nombre de ${n}.`); } return ok; }
     // Lo que se dice en voz alta por oficio (relevos, compras) o porque algo pasó contigo.
-    function voice(p, text, tone = 'voz') { const heard = bubble(p, text, tone === 'voz' ? 7 : 26); if (tone !== 'voz' && heard) say(`${label(p)}: «${text}»`, tone); }
+    function voice(p, text, tone = 'voz') { const heard = bubble(p, text, tone === 'voz' ? 7 : 26); if (tone !== 'voz' && heard) say(`${label(p)}: «${text}»`, tone, {quiet: true}); }
     const rumor = map.guiones && root.FHMundoRumor ? root.FHMundoRumor.create({people, guiones: map.guiones, news: map.news || [], saved: saved.rumor, line: (id, text) => { const p = people.find(q => q.id === id); if (p) { p.b?.feel?.('feliz', .8); bubble(p, text); } }, note}) : null;
 
     // ---- platicar
     const say2 = (n, cls, t) => { const x = el(n, cls, t); return x; };
     function close() { open = null; drawer.hidden = true; drawer.classList.remove('talk'); }
     function talk(p) {
-      if (p.mind.asleep) return say(`${label(p)} duerme.`); const armed = c.bare() && !c.focus(), v = Mente.prudent(p, 'platica', {armed}); c.turnTo(p.w.pos); p.chat = 5; sky.pass(1);
+      if (p.mind.asleep) return say(`${label(p)} duerme.`, 'ya', {short: 'Duerme'}); const armed = c.bare() && !c.focus(), v = Mente.prudent(p, 'platica', {armed}); c.turnTo(p.w.pos); p.chat = 5; sky.pass(1);
       const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}); p.b.feel(r.ok ? 'feliz' : r.tense ? 'enojo' : 'triste', 1.8); note(`${first(p)}: ${v.why}; Persuasión ${r.total} contra CD ${r.dc}.`); bubble(p, r.text, 12);
-      if (!v.ok && !r.ok) return say(`${label(p)}: «${r.text}»`, 'bad'); open = {p, r, asked: {}}; show(`«${r.text}»`, `Persuasión: ${r.total}`);
+      if (!v.ok && !r.ok) return say(`${label(p)}: «${r.text}»`, 'bad', {quiet: true}); open = {p, r, asked: {}}; show(`«${r.text}»`, `Persuasión: ${r.total}`);
     }
     function show(text, small = '') {
       const {p, r} = open, head = el('header'), x = el('button', '', '✕'), words = el('p', 'm-words', text), list = el('div', 'm-row'); x.type = 'button'; x.setAttribute('aria-label', 'Terminar la plática'); x.onclick = close; head.append(el('h2', '', label(p)), x); words.setAttribute('role', 'status'); const add = (t, help, f) => { const b = el('button', '', t); b.type = 'button'; if (help) b.title = help; b.onclick = f; list.append(b); };
       if (!Mente.met(p, book)) add('¿Cómo te llamas?', '', () => ask(p)); if (market && p.shop && p.mind.selling) add('Comprar o vender', '', () => { drawer.classList.remove('talk'); open = null; p.chat = 8; c.trade(p, r); });
       if (rumor) { const own = rumor.options(p.id).slice(0, 5); if (!own.some(o => o.verb === 'rumors')) add('¿Qué se oye por ahí?', '', () => hearsay(p)); for (const o of own) add(veil(o.title), o.help, () => pick(p, o)); } add('Adiós', '', close);
-      drawer.classList.add('talk'); drawer.setAttribute('aria-label', 'Plática'); drawer.replaceChildren(head, words, ...(small ? [el('p', 'm-help', small)] : []), list); drawer.hidden = false; x.focus({preventScroll: true});
+      drawer.className = 'm-panel talk'; drawer.setAttribute('aria-label', 'Plática'); drawer.replaceChildren(head, words, ...(small ? [el('p', 'm-help', small)] : []), list); drawer.hidden = false; x.focus({preventScroll: true});
     }
     function ask(p) {
       const st = open.asked; sky.pass(1); if (st.name) return show('«Ya te dije que no.»'); const good = open.r.ok || c.roll() + c.sheet().persuasion >= N.difficulty(p, {drawn: c.bare(), focus: c.focus()}) - 3; if (!good) { st.name = true; return show(p.watch ? '«Guardia. Con eso te basta.»' : '«¿Y para qué quieres saber?»'); }
@@ -51,13 +51,13 @@
     }
 
     // ---- tiempo
-    const span = Tiempo.span; function busy(what, minutes) { if (danger > .5) { say('No es momento: hay peligro cerca.', 'bad'); return false; } const t = tiempo.begin(what, minutes); close(); say(tiempo.players.size > 1 ? `${t.name}: ${span(t.left)}. El tiempo corre más aprisa para todos.` : `${t.name}: ${span(t.left)}.`); return true; }
-    const plate = el('button', 'm-busy'); plate.type = 'button'; plate.hidden = true; plate.onclick = () => { const t = tiempo.stop(); if (t) say(`Dejas de ${t.what === 'espera' ? 'esperar' : t.what === 'faena' ? 'trabajar' : t.what === 'viste' ? 'cambiarte' : 'descansar'}. Te faltaban ${span(t.left)}.`); }; hud.append(plate);
+    const span = Tiempo.span; function busy(what, minutes) { if (danger > .5) { say('No es momento: hay peligro cerca.', 'bad', {short: 'Peligro cerca'}); return false; } const t = tiempo.begin(what, minutes); close(); say(tiempo.players.size > 1 ? `${t.name}: ${span(t.left)}. El tiempo corre más aprisa para todos.` : `${t.name}: ${span(t.left)}.`); return true; }
+    const I = root.FHMundoMarco, plate = el('button', 'm-busy'); plate.type = 'button'; plate.hidden = true; plate.onclick = () => { const t = tiempo.stop(); if (t) say(`Dejas de ${t.what === 'espera' ? 'esperar' : t.what === 'faena' ? 'trabajar' : t.what === 'viste' ? 'cambiarte' : 'descansar'}. Te faltaban ${span(t.left)}.`); }; hud.append(plate);
     function pals(n, b) { friends = n; for (let i = 1; i <= 4; i++) { const id = 'p' + i; if (i > n) { tiempo.leave(id); continue; } tiempo.join(id); if (i <= b) { if (!tiempo.task(id)) tiempo.begin('largo', 480, id); } else tiempo.stop(id); } }
     // Devuelve los minutos del juego que pasan en este paso.
     function flow(dt) {
-      danger = people.some(p => p.mind?.chasing) ? 1 : max(0, danger - dt / 6); tiempo.danger = danger; const mine = tiempo.task(), m = me(); if (mine && (danger > .5 || m && m.speed > .8)) { tiempo.stop(); if (!mine.pace && mine.what !== 'sueno') say(danger > .5 ? 'Algo te interrumpe.' : `Dejas de ${mine.what === 'espera' ? 'esperar' : mine.what === 'faena' ? 'trabajar' : mine.what === 'viste' ? 'cambiarte' : 'descansar'}.`, danger > .5 ? 'bad' : ''); }
-      const r = tiempo.step(dt); for (const d of r.done) { if (d.id === tiempo.me) ['sueno', 'faena', 'viste'].includes(d.what) || say(`${d.name}: terminado. Son las ${sky.view.clock}.`, 'good'); else tiempo.begin('largo', 480, d.id); } const t = tiempo.task(); plate.hidden = !t || !!t.pace; if (t) { const w = `${t.name}: faltan ${span(t.left)}. Toca para dejarlo.`; if (plate.textContent !== w) plate.textContent = w; } return r.minutes;
+      danger = people.some(p => p.mind?.chasing) ? 1 : max(0, danger - dt / 6); tiempo.danger = danger; const mine = tiempo.task(), m = me(); if (mine && (danger > .5 || m && m.speed > .8)) { tiempo.stop(); if (!mine.pace && mine.what !== 'sueno') say(danger > .5 ? 'Algo te interrumpe.' : `Dejas de ${mine.what === 'espera' ? 'esperar' : mine.what === 'faena' ? 'trabajar' : mine.what === 'viste' ? 'cambiarte' : 'descansar'}.`, danger > .5 ? 'bad' : '', {short: danger > .5 ? 'Interrumpido' : ''}); }
+      const r = tiempo.step(dt); for (const d of r.done) { if (d.id === tiempo.me) ['sueno', 'faena', 'viste'].includes(d.what) || say(`${d.name}: terminado. Son las ${sky.view.clock}.`, 'good', {short: `${d.name} · listo`}); else tiempo.begin('largo', 480, d.id); } const t = tiempo.task(); plate.hidden = !t || !!t.pace; if (t) { const w = span(t.left); if (plate.dataset.w !== t.name + w) { plate.dataset.w = t.name + w; plate.replaceChildren(I.icon(doc, 'reloj'), w, I.icon(doc, 'cerrar')); plate.setAttribute('aria-label', `${t.name}: faltan ${w}. Toca para dejarlo.`); } } return r.minutes;
     }
     const world = () => { const m = me(); return {minute: (sky.view.minute || 0), me: m, danger: danger > .5, armed: c.bare() && !c.focus(), storm: sky.view.fall > .3, night: sky.view.night > .6, temp: sky.view.temp, near: p => m ? hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) : 1e9}; };
     let soldout = 0;
