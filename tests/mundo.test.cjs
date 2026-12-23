@@ -266,3 +266,9 @@ test('la hoja nunca atraviesa a quien la mueve: abrir y cerrar deja a cada quien
   if(a>.5)for(const p of spots)assert.ok(p[0]-d.hinge[0]>.42,name+' acabó del lado de la bisagra');
  }
 });
+test('con la manija tomada se camina: la hoja sigue al cuerpo, no lo atraviesa, y si no da más se suelta',()=>{
+ for(const only of [0,1,-1])for(const k of [1,-1])for(let r=0;r<8;r++)for(const drag of [0,1,-1]){const s=shut({only}),d=s.doors[0],w=M.walker(s,M.traits(LEAN),{at:[0,0,3-k*.7],yaw:k>0?0:Math.PI}),t=r*Math.PI/4,name=`${only} ${k} ${r*45} ${drag}`;let last=[...w.pos],went=0;
+  hold(w,200,i=>({act:i>2&&i<180,swing:i>30&&i<150?drag*.013:0,x:i>30?Math.sin(t):0,z:i>30?Math.cos(t):0}),()=>{const step=Math.hypot(w.pos[0]-last[0],w.pos[2]-last[2]);went+=step;last=[...w.pos];if(w.mode!=='door')return;const u=d.frame().d,x=w.pos[0]-d.hinge[0],z=w.pos[2]-d.hinge[1],q=Math.max(0,Math.min(d.w,x*u[0]+z*u[1]));assert.ok(Math.hypot(x-u[0]*q,z-u[1]*q)>.24,name+' la toca');assert.ok(step<.07,name+' brinco '+step);});assert.ok(went>.1,name+' no anduvo');}
+ // Hacia atrás la abre jalando; hacia adelante, empujando y cruza.
+ for(const [only,z] of [[1,-1],[-1,1]]){const s=shut({only}),d=s.doors[0],w=M.walker(s,M.traits(LEAN),{at:[.2,0,2.3]});hold(w,120,i=>({act:i>2,swing:0,z:i>25?z:0}));assert.ok(d.angle*only>.6,'andando la mueve '+d.angle);if(z>0){hold(w,60,{act:true,swing:0,z});assert.ok(w.pos[2]>3.4,'cruza con ella '+w.pos[2]);}}
+});
