@@ -67,6 +67,8 @@
   const wood = {mat: 'madera', tint: '#8a6440'}, plank = {mat: 'tabla', tint: '#a9784c'};
   const things = {
     crate: ({x, z, y = 0, s = .9, h = s, yaw = 0}) => [F.box(x, y, z, s, h, s, yaw, {...plank, frame: true})],
+    // Muñeco de práctica: poste, cuerpo y cabeza de paja, brazos de palo.
+    dummy: ({x, z, y = 0, yaw = 0}) => { const straw = {mat: 'paja', tint: '#d9b56a'}, [u, v] = F.turned(.62, 0, yaw); return [F.post(x, y, z, .06, 1, wood, 6), F.post(x, y + .72, z, .2, .72, straw, 9, .27), F.beam([x - u, y + 1.3, z - v], [x + u, y + 1.3, z + v], .09, .09, wood), F.post(x, y + 1.46, z, .1, .3, straw, 8, .17)]; },
     barrel: ({x, z, y = 0, r = .36, h = .95}) => [F.post(x, y, z, r, h, {mat: 'tabla', tint: '#94683e'}, 9)],
     table: ({x, z, y = 0, yaw = 0, w = 1.5, d = .8}) => { const P = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; }; return [F.box(x, y + .7, z, w, .07, d, yaw, plank), ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const q = P(i * (w / 2 - .1), j * (d / 2 - .1)); return F.box(q[0], y, q[1], .09, .7, .09, yaw, wood); })]; },
     stool: ({x, z, y = 0}) => [F.post(x, y, z, .19, .45, wood, 7)],

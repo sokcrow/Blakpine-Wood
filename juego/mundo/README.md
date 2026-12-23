@@ -9,7 +9,8 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-cuerpo.js` | Pies y manos que se acomodan (IK) sobre la animación del Motor de personajes |
 | `fh-mundo-lugar.js` | Terreno, casas y cosas a partir de una lista de datos |
 | `fh-mundo-vista.js` | Dibujo, vista del personaje, carga por visión, casas que se abren, cámara |
-| `fh-mundo-campo.js` | Datos del campo de pruebas: 14 zonas con letrero |
+| `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
+| `fh-mundo-campo.js` | Datos del campo de pruebas: 15 zonas con letrero |
 | `fh-mundo-juego.js` | Controles, botones, panel y letreros |
 
 ## Un mapa es una lista
@@ -32,3 +33,9 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 ## Vista
 
 Un abanico de 256 rayos desde los ojos decide qué se carga. Lo ya cargado que dejas de ver se suelta después; el terreno no visto queda en penumbra. Los troncos delgados no tapan.
+
+## Efectos
+
+`efectos.cast(conjuro, {hand, to, foot, hit})`. Un conjuro es `{tone, shape, radius}`; `plan({damage, area, size, attack, heal})` lo saca de los datos del manual. Todo va en un solo dibujo de hasta 1100 cuadros y baja de cantidad si el teléfono va justo. `hit(punto, radio)` avisa cuándo llega, para mostrar el daño en ese momento.
+
+El cuerpo acompaña: `andador.cast = {to, t, dur}` lleva la mano libre hacia el blanco y `andador.jolt = {d, t, k}` dobla a quien recibe el golpe.

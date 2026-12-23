@@ -64,3 +64,21 @@ test('los cuerpos y números del héroe llegan al campo desde la pantalla de ini
  const h=fn({name:'Nadia',sheet:{classId:'rogue',level:5,abilities:{str:9,dex:17},skillProficiencies:['stealth','acrobatics'],expertise:['stealth'],speedFt:25,attacks:[{id:'dagger'}],activeAttackId:'dagger',features:{creation:{input:{speciesId:'halfling',armorId:'leather'}}}}});
  assert.deepEqual([h.classId,h.speciesId,h.armorId,h.weaponId,h.str,h.dex,h.prof,h.stealth,h.acrobatics,h.athletics,h.speed],['rogue','halfling','leather','dagger',9,17,3,2,1,0,25]);
 });
+const E=require(D+'fh-mundo-efectos.js');
+function stage(space=S){
+ const lienzo=new Proxy({},{get:(t,k)=>k in t?t[k]:k==='createRadialGradient'?()=>({addColorStop(){}}):()=>{},set:(t,k,v)=>{t[k]=v;return true;}}),doc={createElement:()=>({getContext:()=>lienzo})};
+ class A{constructor(a,n){this.array=a;this.itemSize=n;}setUsage(){}}class G{constructor(){this.attributes={};}setAttribute(k,v){this.attributes[k]=v;}setIndex(){}setDrawRange(a,b){this.range=b;}dispose(){}}class M2{constructor(o){Object.assign(this,o);}dispose(){}}
+ const T={BufferAttribute:A,BufferGeometry:G,CanvasTexture:M2,ShaderMaterial:M2,MeshBasicMaterial:M2,Mesh:class{constructor(g){this.geometry=g;}}},scene={add(o){this.o=o;},remove(){}};
+ return {fx:E.create({THREE:T,scene,space,doc}),scene,camera:{matrixWorld:{elements:[1,0,0,0,0,1,0,0,0,0,1,0,0,2,-6,1]}}};
+}
+test('cada conjuro de la lista vive, avisa cuándo pega y termina solo',()=>{
+ for(const s of E.SPELLS){const {fx,scene,camera}=stage();let hits=[],peak=0;fx.cast(s,{from:[19.6,1.3,-8.2],to:s.shape==='curar'?[19.6,.9,-8.2]:[22.6,1.15,-9.6],foot:[19.6,0,-8.2],facing:[1,0,0],hit:(p,r)=>hits.push([p,r])});
+  for(let t=0;t<9;t+=1/30){fx.step(1/30,camera);peak=Math.max(peak,fx.used);const P=scene.o.geometry.attributes.position.array;for(let i=0;i<fx.used*12;i+=97)assert.ok(Number.isFinite(P[i]),s.id);}
+  assert.ok(peak>5,s.id+' no se ve');assert.ok(peak<1100,s.id+' de más '+peak);assert.equal(fx.busy,0,s.id+' no termina');assert.equal(hits.length,s.count||1,s.id);}
+});
+test('un muro detiene el conjuro',()=>{
+ const {fx,camera}=stage(world(F.box(3,0,0,.4,3,4)));let p=null;fx.cast(E.SPELLS.find(s=>s.id==='bola'),{from:[0,1.3,0],to:[9,1.3,0],foot:[0,0,0],hit:q=>{p=q;}});for(let t=0;t<2&&!p;t+=1/30)fx.step(1/30,camera);assert.ok(p&&p[0]<2.9&&p[0]>2.5);
+});
+test('del manual a la forma del efecto',()=>{
+ const P=o=>{const p=E.plan(o);return p.tone+' '+p.shape;};assert.equal(P({damage:'fire',area:'sphere'}),'fuego bola');assert.equal(P({damage:'cold',area:'cone',size:60}),'frio cono');assert.equal(P({damage:'lightning',area:'line',size:100}),'rayo linea');assert.equal(P({damage:'thunder',area:'cube',self:true}),'trueno onda');assert.equal(P({heal:true}),'curar curar');assert.equal(P({damage:'fire',attack:true}),'fuego rayo');for(const d in E.DAMAGE)assert.ok(E.TONES[E.plan({damage:d}).tone]);
+});

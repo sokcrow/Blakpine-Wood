@@ -36,13 +36,15 @@
       ...jumps, {kind: 'steps', x: 24, z: 3.4, y: 0, w: 2, n: 5, rise: .22, run: .3},
       {kind: 'beam', a: [-22, 11.6], b: [-21.4, 19.6], w: .22, h: .24},
       {kind: 'steps', x: -18, z: 15.3, y: -2.1, w: 1.8, n: 8, rise: .36, run: .32}, {kind: 'crate', x: -18.2, z: 1.6, s: .75, yaw: .2}, {kind: 'crate', x: -16.2, z: 15.6, s: .8, yaw: .3},
+      // blancos de práctica y un muro que para los conjuros
+      {kind: 'dummy', x: 22.6, z: -9.6, yaw: 2.4}, {kind: 'dummy', x: 24.4, z: -13.2, yaw: 2.2}, {kind: 'block', x: 27, z: -10.2, y: -.3, w: 3.6, h: 2.6, d: .45, yaw: 2.3, tint: '#a49c90'},
       // 7 · piedras sueltas en la loma y árboles; el roble se trepa
       {kind: 'rocks', x: -5, z: 24, r: 4.5, n: 13, seed: 2, big: .75}, {kind: 'rocks', x: 33, z: -20, r: 4, n: 7, seed: 5, big: .7}, {kind: 'rocks', x: -29, z: -8, r: 3, n: 5, seed: 7, big: 1},
       {kind: 'tree', x: 4.5, z: 13, h: 7.5, r: .34, seed: 1, limb: true}, ...[[-9, 17], [-15, 27], [8, 27], [17, 25], [-31, 6], [-37, -4], [19, -30], [3, -29], [-6, -27], [38, -8], [-28, 28], [30, 34], [-39, 20], [-26, -33], [40, 28]].map(([x, z], i) => ({kind: 'tree', x, z, h: 4.8 + (i * 7 % 5) * .5, seed: i + 2})),
       // 8 · pasto alto junto al guardia, para probar el sigilo
       {kind: 'pasto', x: -27, z: -5, r: 4.2, h: 1.15}, {kind: 'pasto', x: -20.5, z: -9.5, r: 3, h: 1.1}, {kind: 'pasto', x: 2, z: 20, r: 2.6, h: .8, thin: 6}, {kind: 'pasto', x: 14, z: 1, r: 2.4, h: .5, thin: 7}, {kind: 'pasto', x: -3, z: -13, r: 2, h: .45, thin: 7}, {kind: 'lowwall', points: [[-20, -13.4], [-24.5, -12.4]], h: 1.0}
     ],
-    signs: [['Alturas', -17.5, 1.6, [-17.5, 6]], ['Barda', 6.3, 2.2, [6.3, 6]], ['Cerca', -5, 6.6, [-5.8, 9]], ['Túnel bajo', 9.25, 4.2, [9.25, 9]], ['Escalones y rampa', 11.2, 12, [9.25, 14]], ['Saltos', 24, 2.2, [24, 8]], ['Peña para escalar', 27.6, -22, [31, -27]], ['Muro casi liso', 36.6, 8, [38.5, 8]], ['Muro de piedra', 36.2, 17, [38, 17]], ['Casa: hiedra, escalera y techo', 11, -9.6, [12.5, -15]], ['Viga', -22, 11.4, [-21.4, 18]], ['Loma con piedras', -4, 19, [-4, 30]], ['Roble', 4.5, 11, [4.5, 13]], ['Sigilo: que no te vea', -18, -5.5, [-24, -7]]],
-    people: [{id: 'guardia', name: 'Guardia', beingId: 'guard', seed: 'Guardia del campo', passive: 12, path: [[-25.5, -14.5], [-17, -12.4], [-13, -7.5], [-19, -3.4], [-31, -10.5]]}, {id: 'vecina', name: 'Aldeana', beingId: 'commoner', seed: 'Rosa', at: [-9.6, -14.6], yaw: 2.6}]
+    signs: [['Conjuros y golpes', 17, -6.4, [22.5, -11.8]], ['Alturas', -17.5, 1.6, [-17.5, 6]], ['Barda', 6.3, 2.2, [6.3, 6]], ['Cerca', -5, 6.6, [-5.8, 9]], ['Túnel bajo', 9.25, 4.2, [9.25, 9]], ['Escalones y rampa', 11.2, 12, [9.25, 14]], ['Saltos', 24, 2.2, [24, 8]], ['Peña para escalar', 27.6, -22, [31, -27]], ['Muro casi liso', 36.6, 8, [38.5, 8]], ['Muro de piedra', 36.2, 17, [38, 17]], ['Casa: hiedra, escalera y techo', 11, -9.6, [12.5, -15]], ['Viga', -22, 11.4, [-21.4, 18]], ['Loma con piedras', -4, 19, [-4, 30]], ['Roble', 4.5, 11, [4.5, 13]], ['Sigilo: que no te vea', -18, -5.5, [-24, -7]]],
+    people: [{id: 'huesos', name: 'Esqueleto de práctica', beingId: 'skeleton', seed: 'Huesos', at: [21.4, -12.4], yaw: -.65, target: true}, {id: 'guardia', name: 'Guardia', beingId: 'guard', seed: 'Guardia del campo', passive: 12, path: [[-25.5, -14.5], [-17, -12.4], [-13, -7.5], [-19, -3.4], [-31, -10.5]]}, {id: 'vecina', name: 'Aldeana', beingId: 'commoner', seed: 'Rosa', at: [-9.6, -14.6], yaw: 2.6}]
   };
 });
