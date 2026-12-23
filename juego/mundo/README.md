@@ -231,3 +231,15 @@ La pantalla es del mundo: íconos chicos en las orillas y nada en medio. `fh-mun
 - **Agacharse** es un toque; mantenerlo es pecho a tierra. Asomarse, herramientas, farol y equipo aparecen solo cuando sirven.
 - **Descansar**: tocar la hora abre Descanso (corto, dormir, comer, sentarse), Esperar, Clima y Ritmo. No hay botón fijo para sentarse o acostarse; junto a una silla o una cama lo ofrece el botón principal, y si hay alguien enfrente gana Hablar.
 - Con ratón y teclado el mando es una barra baja con la tecla de cada ícono; los paneles se abren a un lado.
+
+## El alma y la charla
+
+Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (trasfondo, dos rasgos con d8, ideal, vínculo y defecto con d6), con textos propios.
+
+- **`rules/dnd/fh-dnd-soul.js`**: `attach(p, {saved, give, seed})` le pone a alguien `p.soul` (lo que se guarda: solo identificadores y números) y `p.nature` (lo que se deduce: temperamento, temas, necesidades, costumbres). Los dados caen siempre igual para el mismo `id`; `give` fija piezas sueltas. Al crear un NPC nuevo basta llamar `attach` y guardar `p.soul`.
+- **En qué se nota**: cada cuánto necesita platicar, rezar, comer o dormir; si prefiere la posada o la plaza; qué tan puntual es; si se le escapa un chisme frente a un extraño, y cuánto lo distrae un ruido.
+- **`rules/dnd/fh-dnd-talk.js`**: arma lo que dicen. El Director (`common`, `theme`) compara los temas de los dos y lo que pasa alrededor, y sopla uno. La opinión sale del oficio y los rasgos; la forma, del temperamento, la INT y el CAR; lo que nota, de la SAB. El otro apoya, discute, pregunta o esquiva. Recuerdan de qué hablaron y cómo se cayeron.
+- **Para darles más de qué hablar** se agregan ideas sueltas a `TOPICS`: oraciones completas en minúscula y, tras «|», a quién le son propias. No hay que escribir diálogos. Es una gramática, no un modelo de lenguaje: dice lo que esas ideas permiten.
+- **Con el jugador**: apoyar, discutir o preguntar por qué cambia la confianza; con ella cuentan su pasado y lo que les preocupa. «Fijarte en cómo es» tira Perspicacia y deja anotado lo que descubriste.
+- **Vista del DM** (Ficha → Pruebas): el alma completa de cada vecino, volver a tirarla, y de qué platican y por qué.
+- Los guiones del DM (`guiones`) siguen con las frases de `fh-dnd-story-text.js`: ahí manda la historia.

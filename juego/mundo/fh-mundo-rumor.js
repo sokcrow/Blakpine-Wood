@@ -1,26 +1,22 @@
 /* Lumen · mundo sin cuadrícula — la gente habla entre sí. Usa la historia viva que ya tenía Blakpine (FHDndStory: metas, planes, rumores que se deforman)
  * y le pone cuerpo: quien quiere contar algo camina hasta el otro, se lo dice, y el otro contesta. Solo hablan los que están cerca, despiertos y para quienes es prudente.
- * Entre rumor y rumor se cuentan lo de siempre: el clima, la plaza, el hambre. Puro: el juego le dice dónde está cada quien y dibuja los globos. */
+ * Entre rumor y rumor platican de lo suyo: el Director les sopla un tema en común y FHDndTalk arma lo que dicen, según el alma de cada quien. Puro: el juego le dice dónde está cada quien y dibuja los globos. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(node ? require('../rules/dnd/fh-dnd-story.js') : root.FHDndStory, node ? require('./fh-mundo-mente.js') : root.FHMundoMente));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(node ? require('../rules/dnd/fh-dnd-story.js') : root.FHDndStory, node ? require('./fh-mundo-mente.js') : root.FHMundoMente, node ? require('../rules/dnd/fh-dnd-soul.js') : root.FHDndSoul, node ? require('../rules/dnd/fh-dnd-talk.js') : root.FHDndTalk));
   if (node) module.exports = api;
   root.FHMundoRumor = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Story, Mente) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Story, Mente, Soul, Talk) {
   'use strict';
   const {hypot, floor, min, abs} = Math, NEAR = 16, FACE = 4.6, d2 = (a, b) => a && b ? hypot(a.w.pos[0] - b.w.pos[0], a.w.pos[2] - b.w.pos[2]) + abs(a.w.pos[1] - b.w.pos[1]) * 3 : 1e9;
-  // Lo que un oficio, el clima o el estómago hacen decir. [quien empieza, quien contesta]
-  const SMALL = {
-    hambre: [['Tengo un hambre…', 'Pues ve a la posada, que hoy hay guiso.'], ['No he probado bocado.', 'Con razón esa cara.']], sueno: [['Se me cierran los ojos.', 'Duerme, que el trabajo no se va.'], ['Anoche no pegué ojo.', 'Ni yo. Los perros.']], fe: [['Hace días que no paso por el templo.', 'La puerta está abierta.']], calma: [['¿Viste eso? Casi me muero del susto.', 'Ya pasó. Respira.']],
-    lluvia: [['Esta agua no para.', 'Al campo le hace falta.'], ['Se me va a mojar todo.', 'Mételo, mételo.']], noche: [['Ya es tarde.', 'Una más y me voy.'], ['¿Oíste cerrar la puerta?', 'La cierran siempre a esta hora.']], frio: [['Qué frío hace.', 'Y falta lo peor.']], calor: [['Qué calor.', 'En el río se está mejor.']],
-    mercado: [['¿A cómo está hoy el pan?', 'A dos cobres, como ayer.'], ['Las peras vienen buenas.', 'Y caras.'], ['Hoy vino poca gente.', 'Mañana es otro día.']], guardia: [['¿Todo tranquilo?', 'Gatos y carretas.'], ['¿Quién hace la noche?', 'A mí me toca la puerta.']], siempre: [['¿Cómo sigue tu gente?', 'Bien, gracias a la Llama.'], ['¿Y qué cuentas?', 'Lo de siempre: trabajar.'], ['Te ves mejor.', 'Dormí, por fin.'], ['Luego paso por tu casa.', 'Ahí estaré.']]
-  };
   const pick = (l, r) => l[min(l.length - 1, floor(r() * l.length))];
-  function smallTalk(p, q, s = {}, random = Math.random) { const [k, v] = p.mind?.day ? Mente.worst(p.mind.day.needs) : ['', 0], list = v > .6 && SMALL[k] ? SMALL[k] : s.storm ? SMALL.lluvia : p.watch && q.watch ? SMALL.guardia : random() < .3 && s.temp !== undefined && (s.temp < 4 || s.temp > 29) ? SMALL[s.temp < 4 ? 'frio' : 'calor'] : random() < .3 && s.night ? SMALL.noche : random() < .45 && !s.night ? SMALL.mercado : SMALL.siempre; return pick(list, random); }
 
   /* people: la gente del mapa (con .w y .mind). guiones: las historias que pueden correr aquí. news: lo que ya se oye por ahí, [{text, who:[ids]}].
    * line(id, text, toId): alguien dice algo. note(text): algo para el DM. */
-  function create({people, guiones = [], news = [], saved = null, random = Math.random, line = () => {}, note = () => {}}) {
+  function create({people, guiones = [], news = [], saved = null, random = Math.random, line = () => {}, note = () => {}, talk = null}) {
+    for (const p of people) if (!p.soul && p.day) Soul.attach(p); talk ||= Talk.create({people, random, first: Mente.first, saved: saved?.talk}); const themes = [], told = t => { themes.unshift(t); themes.length = min(themes.length, 5); };
+    // Lo que cada quien hace ahora y lo que le toca después, según su rutina de verdad.
+    const doing = p => { const l = p.day || [], m = (minute % 1440 + 1440) % 1440; if (!l.length) return {}; let i = l.length - 1; for (let k = 0; k < l.length; k++) if (l[k].at <= m) i = k; const n = l[(i + 1) % l.length]; return {act: p.mind?.day?.own?.act || l[i].act, next: n.act, at: `${floor(n.at / 60)}:${String(n.at % 60).padStart(2, '0')}`}; };
     const by = id => people.find(p => p.id === id), folk = () => people.filter(p => p.day && p.w && p.mind); let s = saved?.story || null, turn = saved?.turn || 0, rest = 4, queue = [], pair = null, minute = 0; const facts = saved?.facts || news.map(n => ({text: n.text, known: n.who.slice()}));
     function begin() { const here = id => people.some(p => p.id === id && p.day); let g = null; for (let i = 0; i < guiones.length && !g; i++, turn++) { const v = guiones[turn % guiones.length]; if ([v.witness, v.villain, v.leader].every(here)) g = v; } if (!g) return; const cast = people.filter(p => p.day).map(p => ({id: p.id, name: Mente.first(p), guard: !!p.watch, stats: {int: Mente.wits(p).int, insight: floor((Mente.wits(p).wis - 10) / 2)}})); s = Story.create(cast, {minute, random, guion: g, id: g.title}); if (s) s.facts = facts; }
     const talks = p => !p.mind.asleep && !p.target && !(p.chat > 0) && !p.mind.chasing && p.mind.want === 'rutina' && !(p.alert > 0) && p.w.mode !== 'swim' && !(p.mind.day.job?.def.name && p.mind.day.job.e.act === 'corre');
@@ -42,11 +38,11 @@
         rest = 8; if (!b) return run(true); pair = [a, b]; if (!a.mind.meet(b, run)) { pair = null; s.plan = null; } return;
       }
       if (s) s.plan = null; const a = pick(ok, random), b = group.filter(q => q !== a && d2(a, q) < FACE).sort((p, q) => d2(a, p) - d2(a, q))[0]; if (!b) { rest = 3; return; }
-      const f = facts.find(v => v.known.includes(a.id) && !v.known.includes(b.id)); if (f && random() < .4) { f.known.push(b.id); perform(a, b, [{id: a.id, text: pick(['¿Supiste? ', 'Oye: ', 'Dicen por ahí que… '], random) + (f.text)}, {id: b.id, text: pick(['No me digas.', '¿Quién te lo contó?', 'Ay, pobre gente.', 'Mientras no llegue aquí…'], random)}]); return; }
-      const [x, y] = smallTalk(a, b, world, random); perform(a, b, [{id: a.id, text: x}, {id: b.id, text: y}]);
+      const f = facts.find(v => v.known.includes(a.id) && !v.known.includes(b.id)); if (f && random() < (a.soul.flaw === 'chismoso' ? .75 : .35)) { perform(a, b, talk.news(a, b, f)); f.known.push(b.id); (f.from ||= {})[b.id] = a.id; told({who: [a.id, b.id], name: 'una noticia', why: `${Mente.first(b)} no la sabía`}); return; }
+      const third = group.find(q => q !== a && q !== b && d2(b, q) < FACE && d2(a, q) < FACE) || null, need = a.mind.day.needs, out = random() < .22 && talk.gossip(a, b, group.map(q => q.id)) || talk.chat(a, b, {minute, storm: world.storm, night: world.night, temp: world.temp, scare: need.calma > .5 || b.mind.day.needs.calma > .5, hungry: need.hambre > .6, tired: need.sueno > .7, inn: a.mind.day.job?.e?.where === 'posada', doing, third}); if (!out) { rest = 3; return; } told({who: [a.id, b.id], name: out.name, why: out.why}); perform(a, b, out.lines);
     }
     return {
-      get story() { return s; }, facts, get pair() { return pair; }, begin,
+      get story() { return s; }, facts, talk, themes, doing, get pair() { return pair; }, begin,
       /* dt en segundos reales; world: {minute, me, danger, armed, storm, night, temp, near(p)}. */
       step(dt, world) {
         minute = world.minute; if (pair) { for (const p of pair) if (!p.w || p.mind.asleep || p.mind.chasing || p.chat > 0) { flush(); break; } if (pair?.[1]) { pair[0].mate = pair[1]; pair[1].mate = pair[0]; if (queue.length && d2(pair[0], pair[1]) > 7) flush(); } }
@@ -61,8 +57,8 @@
       options: id => s && s.minds[id] ? Story.options(s, id).filter(o => !['mediate', 'accuse', 'translate', 'gesture'].includes(o.verb) || o.verb === 'mediate') : [], dc: (id, verb) => Story.difficulty(s, id, verb),
       choose(id, verb, o) { const out = Story.choose(s, id, verb, {random, ...o}); return out; },
       gossip(id) { const f = facts.find(v => v.known.includes(id) && !v.known.includes('player')); if (!f) return null; f.known.push('player'); return f.text; },
-      view: () => s && Story.view(s), dmView: () => s && Story.dmView(s), save: () => { const {facts: _, plan, ...rest} = s || {}; return {story: s ? {...rest, plan: null, facts} : null, turn, facts}; }
+      view: () => s && Story.view(s), dmView: () => s && Story.dmView(s), save: () => { const {facts: _, plan, ...rest} = s || {}; return {story: s ? {...rest, plan: null, facts} : null, turn, facts, talk: talk.save()}; }
     };
   }
-  return {create, smallTalk, SMALL};
+  return {create};
 });
