@@ -76,13 +76,15 @@
     geo.boundingSphere = rim.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .55, 0), 1.5);
     const map = new THREE.Texture(data.image || data.canvas); map.flipY = false; map.encoding = THREE.sRGBEncoding; map.anisotropy = 2; map.needsUpdate = true;
     const skin = new THREE.MeshBasicMaterial({map, vertexColors: true, skinning: true, side: THREE.DoubleSide}), ink = new THREE.MeshBasicMaterial({vertexColors: true, skinning: true, side: THREE.BackSide});
-    ink.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'float fhWide=length(modelMatrix[0].xyz);vec3 transformed=position+normal*clamp(distance(cameraPosition,(modelMatrix*vec4(position,1.)).xyz)*.0018,.009,.07)/fhWide;'); };
+    ink.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'float fhWide=length(modelMatrix[0].xyz);vec3 transformed=position+normal*clamp(length((modelViewMatrix*vec4(position,1.)).xyz)*.0018,.009,.07)/fhWide;'); };
     const bones = data.bones.map(b => { const o = new THREE.Bone(); o.name = b.name; o.position.set(...b.at); o.matrixAutoUpdate = false; o.updateMatrix(); return o; });
     data.bones.forEach((b, i) => (b.parent < 0 ? frame : bones[b.parent]).add(bones[i])); frame.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(bones), meshes = [skin, ink].map((m, i) => { const o = new THREE.SkinnedMesh(i ? rim : geo, m); o.bind(skeleton, new THREE.Matrix4()); frame.add(o); return o; });
     frame.scale.setScalar(data.scale); pivot.add(frame); group.add(pivot);
     const clips = new Map(data.clips.map(c => [c.name, c])), home = data.bones.map(b => b.at), slot = Object.fromEntries(data.bones.map((b, i) => [b.name, i])), now = new Float32Array(n * 4), from = new Float32Array(n * 4), hip = [0, 0, 0], hipFrom = [0, 0, 0], strokes = new Map();
     let clip = null, phase = 0, fade = 1, once = null, alpha = -1, sit = 0;
+    // Por aquí entra quien acomoda el cuerpo a lo que toca (juego/mundo): gira huesos después de la animación y antes de dibujar.
+    const rig = {slot, now, hip, home, parent: data.bones.map(b => b.parent), scale: data.scale, pose: null, gear: null};
     const X = a => [Math.sin(a / 2), 0, 0, Math.cos(a / 2)], SIT = {ThighL: X(-1.42), ThighR: X(-1.42), ShinL: X(1.4), ShinR: X(1.4)}, SEAT = {SkirtF: -1.2, SkirtFL: -1.1, SkirtFR: -1.1, SkirtFLow: 1.1, SkirtFLLow: 1, SkirtFRLow: 1};
     for (const [k, v] of Object.entries(SEAT)) SIT[k] = X(v);
     function sample(c, t) {
@@ -95,8 +97,10 @@
       }
       for (let m = 0; m < 3; m++) { const v = c.p[i * 3 + m] * (1 - k) + c.p[j * 3 + m] * k; hip[m] = mix < 1 ? hipFrom[m] * (1 - mix) + v * mix : v; }
       if (sit > 0) for (const name in SIT) { const m = slot[name] * 4, z = SIT[name]; let s = 0; for (let e = 0; e < 4; e++) s += now[m + e] * z[e]; let l = 0; for (let e = 0; e < 4; e++) { now[m + e] = now[m + e] * (1 - sit) + z[e] * (s < 0 ? -sit : sit); l += now[m + e] ** 2; } l = 1 / Math.sqrt(l || 1); for (let e = 0; e < 4; e++) now[m + e] *= l; }
+      if (rig.pose) rig.pose();
       for (let b1 = 0; b1 < n; b1++) { const o = bones[b1], m = b1 * 4; o.quaternion.set(now[m], now[m + 1], now[m + 2], now[m + 3]); if (!b1) o.position.set(hip[0], hip[1], hip[2]); }
       for (const name of ['WeaponL', 'WeaponR', 'Gear1', 'Gear2']) { const o = bones[slot[name]], h = home[slot[name]], M = c.move[name]; if (M) { const near = Math.min(M[i * 4 + 3], M[j * 4 + 3]) < .01, u = near ? (M[i * 4 + 3] > M[j * 4 + 3] ? 0 : 1) : k; o.position.set(h[0] + M[i * 4] * (1 - u) + M[j * 4] * u, h[1] + M[i * 4 + 1] * (1 - u) + M[j * 4 + 1] * u, h[2] + M[i * 4 + 2] * (1 - u) + M[j * 4 + 2] * u); o.scale.setScalar(Math.max(.001, M[i * 4 + 3] * (1 - k) + M[j * 4 + 3] * k)); } else { o.position.set(h[0], h[1], h[2]); o.scale.setScalar(1); } }
+      if (rig.gear) for (const name of ['WeaponL', 'WeaponR']) { const o = bones[slot[name]], g = rig.gear(name); o.position.set(...g.p); o.quaternion.set(...g.q); }
       for (const o of bones) o.updateMatrix();
     }
     function ribbons(c, t) {
@@ -106,7 +110,7 @@
     const quiet = () => { for (const list of strokes.values()) for (const s of list) s.o.visible = false; };
     function start(c) { if (clip) { from.set(now); hipFrom[0] = hip[0]; hipFrom[1] = hip[1]; hipFrom[2] = hip[2]; fade = 0; } quiet(); clip = c; phase = 0; }
     return {
-      group, pivot, frame, meshes, height: data.height, spec: data.spec, armed: data.spec?.weapon?.type !== 'ninguna', key: data.key,
+      group, pivot, frame, meshes, rig, bones, side: data.spec?.weapon?.hand === 'izquierda' ? 'L' : 'R', height: data.height, spec: data.spec, armed: data.spec?.weapon?.type !== 'ninguna', key: data.key,
       has: name => clips.has(name), learn(c) { if (c) clips.set(c.name, c); }, get clip() { return clip?.name; }, get once() { return once; },
       // una animación de fondo: se repite; la de una sola vez manda hasta terminar
       play(name) { const c = clips.get(name); if (!once && c && clip !== c) start(c); return !!c; },

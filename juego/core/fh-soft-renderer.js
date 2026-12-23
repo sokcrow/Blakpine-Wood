@@ -144,7 +144,7 @@
         const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3, cz = (a[2] + b[2] + c[2]) / 3;
         const ab = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), bc = Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2]),
           ca = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]), longest = Math.max(ab, bc, ca);
-        if (Math.hypot(cx - focus.x, cz - focus.z) - longest > REACH) return;
+        if (Math.hypot(cx - focus.x, cz - focus.z) - longest > self.reach) return;
         if (depth && longest > PIECE) {
           const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
           if (longest === ab) { const m = mid(a, b); face(a, m, c, look, depth - 1); face(m, b, c, look, depth - 1); }
@@ -158,6 +158,8 @@
           const hx = hero[12] - cx, hz = hero[14] - cz, far = Math.hypot(hx, hz) || 1, step = Math.min(.42, far);
           if (!seen(fog, cx + hx / far * step, cz + hz / far * step)) return;
         }
+        // Quien dibuja puede quitar lo que estorba (techos, muros entre la cámara y el personaje).
+        if (self.skip && look.owner && self.skip(cx, cy, cz, look.owner)) return;
         if (!near(a) || !near(b) || !near(c)) return;
         const A = project(a), B = project(b), C = project(c);
         if (Math.max(A[0], B[0], C[0]) < 0 || Math.min(A[0], B[0], C[0]) > W ||
@@ -184,7 +186,7 @@
         if (!g.boundingSphere) g.computeBoundingSphere();
         sphere.copy(g.boundingSphere).applyMatrix4(matrix);
         if (!frustum.intersectsSphere(sphere) ||
-          Math.hypot(sphere.center.x - focus.x, sphere.center.z - focus.z) - sphere.radius > REACH) return;
+          Math.hypot(sphere.center.x - focus.x, sphere.center.z - focus.z) - sphere.radius > self.reach) return;
         const materials = Array.isArray(o.material) ? o.material : [o.material], index = g.index, m = matrix.elements;
         const total = index ? index.count : position.count, from = Math.max(0, g.drawRange.start), to = Math.min(total, from + g.drawRange.count);
         const groups = materials.length > 1 && g.groups.length ? g.groups : [{ start: from, count: to - from, materialIndex: 0 }];
@@ -199,7 +201,7 @@
           const average = material.map ? tint(material.map) : null, c = material.color || { r: 1, g: 1, b: 1 };
           const vertex = material.vertexColors && g.attributes.color;
           const look = {
-            n: ++drawn, // Dos suelos a la misma altura: gana el que se dibujó después, como en el mapa.
+            owner: o, n: ++drawn, // Dos suelos a la misma altura: gana el que se dibujó después, como en el mapa.
             r: c.r * (average?.[0] ?? 1), g: c.g * (average?.[1] ?? 1), b: c.b * (average?.[2] ?? 1),
             alpha: material.transparent ? material.opacity : 1, side: material.side, flat: !!material.isMeshBasicMaterial,
             always: o.userData.fhPlayerVisual === true, lift: (material.depthTest === false ? 50 : 0) + (material.polygonOffset ? .03 : 0) + (o.userData.fhPlayerVisual ? .2 : 0),
@@ -220,7 +222,7 @@
       function sprite(o) {
         const image = o.material?.map?.image; if (!image?.width || o.material.opacity <= .02) return;
         const m = o.matrixWorld.elements, at = [m[12], m[13], m[14]];
-        if (Math.hypot(at[0] - focus.x, at[2] - focus.z) > REACH || !near(at)) return;
+        if (Math.hypot(at[0] - focus.x, at[2] - focus.z) > self.reach || !near(at)) return;
         const P = project(at), zoom = camera.projectionMatrix.elements[5] / P[2] * H / 2;
         const w = Math.hypot(m[0], m[1], m[2]) * zoom, h = Math.hypot(m[4], m[5], m[6]) * zoom;
         if (P[0] + w < 0 || P[0] - w > W || P[1] + h < 0 || P[1] - h > H) return;
@@ -235,7 +237,7 @@
           const a = at(i), b = at(i + 1), long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), parts = Math.max(1, Math.min(60, Math.ceil(long / 1.6))), part = k => [a[0] + (b[0] - a[0]) * k / parts, a[1] + (b[1] - a[1]) * k / parts, a[2] + (b[2] - a[2]) * k / parts];
           for (let k = 0; k < parts; k++) {
             const p = part(k), q = part(k + 1), cx = (p[0] + q[0]) / 2, cz = (p[2] + q[2]) / 2;
-            if (Math.hypot(cx - focus.x, cz - focus.z) > REACH || fog && o.material.depthTest !== false && !seen(fog, cx, cz) || !near(p) || !near(q)) continue;
+            if (Math.hypot(cx - focus.x, cz - focus.z) > self.reach || fog && o.material.depthTest !== false && !seen(fog, cx, cz) || !near(p) || !near(q)) continue;
             const A = project(p), B = project(q); if (faces.length < LIMIT) faces.push({ d: (A[2] + B[2]) / 2 - .5, line: [A, B], look });
           }
         }
@@ -282,7 +284,7 @@
     }
 
     const info = { render: { frame: 0, calls: 0, triangles: 0 }, memory: { geometries: 0, textures: 0 }, programs: [] };
-    return {
+    const self = {
       isSoftRenderer: true, domElement: canvas, info, shadowMap: { enabled: false, autoUpdate: false }, xr: { enabled: false },
       debug: { checkShaderErrors: false }, outputEncoding: 0, toneMapping: 0, localClippingEnabled: false,
       capabilities: { isWebGL2: false, maxTextures: 8, maxTextureSize: 2048, getMaxAnisotropy: () => 1, precision: 'mediump' },
@@ -301,8 +303,9 @@
       setScissor: (x, y, w, h) => { x?.isVector4 ? scissor.copy(x) : scissor.set(x, y, w, h); }, getScissor: v => v.copy(scissor),
       setScissorTest() {}, getScissorTest: () => false, setRenderTarget(value) { target = value; }, getRenderTarget: () => target,
       readRenderTargetPixels(_, x, y, w, h, out) { out?.fill?.(0); }, clear() {}, compile() {}, dispose() {}, forceContextLoss() {},
-      getContext: () => ctx, render
+      getContext: () => ctx, render, skip: null, reach: REACH
     };
+    return self;
   }
   return Object.freeze({ create, hasWebGL });
 });

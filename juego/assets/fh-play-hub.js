@@ -11,6 +11,7 @@
   {id:'ambush',icon:'🌲',name:'Emboscada',copy:'Combate rápido en un camino del bosque.'},
   {id:'tavern',icon:'🍺',name:'Taberna',copy:'Gente con quien hablar y una misión para empezar.'},
   {id:'village',icon:'🏘️',name:'Aldea',copy:'Casas, tiendas, guardias y vecinos con su rutina.'},
+  {id:'field',icon:'🧗',name:'Campo de pruebas',copy:'El mapa nuevo, sin cuadrícula: corre, escala, salta y escóndete con tu héroe.'},
   {id:'editor',icon:'🗺️',name:'Mi mapa',copy:'El que tienes abierto en el editor.'}
  ];
  const read=(key,storage)=>{try{return JSON.parse(storage.getItem(key)||'null');}catch{return null;}};
@@ -58,8 +59,14 @@
  function onKey(e){if(!overlay||doc.getElementById('fh-dnd-guided-creator'))return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}}
  function fail(error){console.error('[Lumen jugar]',error);const n=overlay?.querySelector('.lumen-error');if(n){n.textContent='No se pudo empezar: '+(error?.message||'error desconocido')+'. Prueba con otro mapa o héroe.';n.hidden=false;n.scrollIntoView({block:'nearest'});}}
 
+ // El campo usa el motor nuevo: se abre aparte, con el cuerpo y los números de tu héroe.
+ function fieldHero(profile){
+  const c=profile.sheet,made=c.features?.creation?.input||{},has=(k,list)=>(list||[]).includes(k),rank=k=>has(k,c.expertise)?2:has(k,c.skillProficiencies)?1:0,held=c.attacks?.find(a=>a.id===c.activeAttackId);
+  return {name:profile.name,seed:profile.name,classId:c.classId,speciesId:c.speciesId||made.speciesId||'human',armorId:made.armorId||'none',weaponId:held&&!held.natural&&held.id!=='unarmed'?held.id:'',shield:made.shield===true,str:c.abilities?.str||10,dex:c.abilities?.dex||10,prof:2+Math.floor(((c.level||1)-1)/4),athletics:rank('athletics'),acrobatics:rank('acrobatics'),stealth:rank('stealth'),speed:c.speedFt||30};
+ }
  function start(recipe,hero){
   try{
+   if(recipe.kind==='field'){write(PREFS,prefs,storage);storage.setItem('lumen.campo.heroe',JSON.stringify(fieldHero(ensureHero(hero))));root.location.href=new URL('./juego/mundo/index.html',doc.baseURI).href;return;}
    const profile=ensureHero(hero),last={recipe,heroId:profile.id,heroName:profile.name,title:'',at:Date.now()};
    write(PREFS,prefs,storage);
    if(recipe.kind==='editor'){last.title=root.FHEditorPlay.currentTitle();last.mapId=root.FHEditorPlay.currentId();}
