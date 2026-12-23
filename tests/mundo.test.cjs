@@ -169,6 +169,10 @@ test('corriendo, la barda no frena: se pasa de una y se cae lejos; con algo detr
  const run=(...more)=>{const w=M.walker(world(F.box(0,0,3,6,.9,.3),...more),M.traits(STRONG),{at:[0,0,0]});let k,slow=9,z=0,high=0,end;for(let i=0;i<200&&!end;i++){const was=w.script;w.step(1/60,{z:1,run:true});if(w.script){k=w.script;slow=Math.min(slow,(w.pos[2]-z)*60);high=Math.max(high,w.pos[1]);assert.ok(k.plant&&k.arc);}else if(was)end=[...w.pos];z=w.pos[2];}return{k,slow,high,end,v:Math.hypot(w.vel[0],w.vel[2])};};
  const r=run();assert.ok(r.slow>2.5,'nunca se detiene: '+r.slow);assert.ok(r.high<.9,'la cadera pasa rozando, no de pie encima');assert.ok(r.end[2]>3.9);assert.ok(r.v>2.5);const t=run(F.box(0,0,4.6,6,3,.4));assert.ok(t.end[2]<4.4&&t.end[2]>3.2);
 });
+test('colgado, el cuerpo queda a donde dan sus brazos y llega ahí sin brincar',()=>{
+ const w=M.walker(world(F.box(0,0,3,6,2.5,3)),M.traits(STRONG),{at:[0,0,2-.9]});w.grasp=1.6;let y=null,jump=0,hung=0;for(let i=0;i<240&&hung<30;i++){w.step(1/60,{z:hung?0:1,act:i===20,run:false});if(w.mode==='hang'){if(y!==null)jump=Math.max(jump,Math.abs(w.pos[1]-y));hung++;}y=w.pos[1];}
+ assert.equal(w.mode,'hang');assert.ok(Math.abs(w.pos[1]-(2.5-1.6))<.01,String(w.pos[1]));assert.ok(jump<.2,'brinco '+jump);for(let i=0;i<150;i++)w.step(1/60,{act:i===0});assert.ok(Math.abs(w.pos[1]-2.5)<.05);
+});
 const folk=(o={})=>({name:'Guardia',dc:12,w:{pos:[0,0,0],yaw:0,height:1.7},...o});
 test('la gente ve hacia donde voltea la cabeza, no hacia donde camina',()=>{
  const p=folk(),front=[0,0,6],left_=[6,0,1];assert.ok(G.sees(p,front).look);assert.ok(!G.sees(p,left_).look);p.gaze=[1.2,0];assert.ok(!G.sees(p,front,{speed:.5}).look,'volteó a otro lado');assert.ok(G.sees(p,left_).look);assert.ok(!G.sees({...folk(),gaze:[0,0]},[0,0,-2],{speed:4}).look,'nadie ve a su espalda');

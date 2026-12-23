@@ -45,6 +45,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 - `leaf: false` deja el hueco sin hoja. `space.bodies` dice a quién no debe atravesar.
 - Las ventanas no se declaran como tales: se busca el hueco en las piezas. Caminando se pasa con cuidado; corriendo, de un salto. Si afuera no hay piso cerca, caminando quedas colgado del borde.
 - Bardas: se saltan de lado, con una mano encima, si hay lugar a ese costado (`script.plant`); si no, de frente. Por las ventanas, siempre de frente. De lado no se frena (`script.arc`): se apoya la mano contraria a la funda, la pelvis gira hacia donde van las piernas y cada cadera tiene tope de apertura; los pies suben antes de cruzar la piedra. El arma en la mano va en alto.
+- Orillas: colgado, el cuerpo queda a la altura que dan sus brazos (`me.grasp`, medido del esqueleto). Al subir (`script.seat`), las manos no sueltan hasta que un pie está plantado arriba.
 - `left(n)` es la izquierda de quien mira a una pared. Todo lo que ponga manos o pies en un muro sale de ahí; invertirla cruza los brazos.
 
 ## El arma: guardada o en la mano
