@@ -61,7 +61,7 @@ test('cada zona del campo tiene letrero en suelo firme y todo cae dentro del map
 test('los cuerpos y números del héroe llegan al campo desde la pantalla de inicio',()=>{
  const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../juego/assets/fh-play-hub.js'),'utf8');assert.match(src,/lumen\.campo\.heroe/);assert.match(src,/juego\/mundo\/index\.html/);
  const fn=new Function(src.slice(src.indexOf('function fieldHero'),src.indexOf('function start(recipe'))+';return fieldHero;')();
- const h=fn({name:'Nadia',sheet:{classId:'rogue',level:5,abilities:{str:9,dex:17},skillProficiencies:['stealth','acrobatics'],expertise:['stealth'],speedFt:25,attacks:[{id:'dagger'}],activeAttackId:'dagger',features:{creation:{input:{speciesId:'halfling',armorId:'leather'}}}}});
+ const h=fn({name:'Nadia',sheet:{classId:'rogue',level:5,abilities:{str:9,dex:17},skillProficiencies:['stealth','acrobatics'],expertise:['stealth'],speedFt:25,attacks:[{id:'dagger'}],activeAttackId:'dagger',features:{race:{climbFt:35},creation:{input:{speciesId:'halfling',armorId:'leather'}}}}});assert.equal(h.climb,35);assert.equal(h.tools,1);
  assert.deepEqual([h.classId,h.speciesId,h.armorId,h.weaponId,h.str,h.dex,h.prof,h.stealth,h.acrobatics,h.athletics,h.speed],['rogue','halfling','leather','dagger',9,17,3,2,1,0,25]);
 });
 const E=require(D+'fh-mundo-efectos.js');
@@ -81,4 +81,61 @@ test('un muro detiene el conjuro',()=>{
 });
 test('del manual a la forma del efecto',()=>{
  const P=o=>{const p=E.plan(o);return p.tone+' '+p.shape;};assert.equal(P({damage:'fire',area:'sphere'}),'fuego bola');assert.equal(P({damage:'cold',area:'cone',size:60}),'frio cono');assert.equal(P({damage:'lightning',area:'line',size:100}),'rayo linea');assert.equal(P({damage:'thunder',area:'cube',self:true}),'trueno onda');assert.equal(P({heal:true}),'curar curar');assert.equal(P({damage:'fire',attack:true}),'fuego rayo');for(const d in E.DAMAGE)assert.ok(E.TONES[E.plan({damage:d}).tone]);
+});
+
+// ---- escaleras, puertas y ventanas
+const B=require(D+'fh-mundo-cuerpo.js'),P=require(D+'fh-mundo-puerta.js');
+const at=(w,x,z)=>Math.hypot(w.pos[0]-x,w.pos[2]-z);
+function tower(h=3){return world(F.box(0,0,3,3,h,3),...L.things.ladder({x:0,z:1.42,h}));}
+const hold=(w,n,input,every)=>{for(let i=0;i<n;i++){w.step(1/60,typeof input==='function'?input(i,w):input);every?.(w,i);}return w;};
+test('escalera: es un riel, a los lados no se mueve y al soltar descansa en un peldaño',()=>{
+ const w=M.walker(tower(),M.traits(STRONG),{at:[.1,0,.5]});hold(w,60,{z:1});assert.equal(w.mode,'ladder');const y=w.pos[1];
+ hold(w,60,{x:1});assert.equal(w.mode,'ladder');assert.ok(Math.abs(w.pos[0])<.02,'se movió de lado '+w.pos[0]);assert.ok(Math.abs(w.pos[1]-y)<.2);const rest=w.pos[1];hold(w,30,{x:-1});assert.ok(Math.abs(w.pos[1]-rest)<.005);
+ hold(w,240,{z:1});assert.equal(w.mode,'ground');assert.ok(Math.abs(w.pos[1]-3)<.05);
+});
+test('escalera: de arriba se baja caminando hacia ella, sin caer, y corriendo se desliza',()=>{
+ const fall=[],w=M.walker(tower(),M.traits(STRONG),{at:[0,3,3],tell:e=>fall.push(e.kind)}),modes=new Set();hold(w,200,{z:-1,v:1},v=>modes.add(v.mode));assert.ok(!modes.has('air'),[...modes]);assert.equal(w.mode,'ladder');assert.ok(w.pos[1]>2,'se quedó arriba hasta soltar el control');
+ hold(w,2,{});const time=run=>{const q=M.walker(tower(),M.traits(STRONG),{at:[0,3,3]});hold(q,150,{z:-1,v:1});hold(q,2,{});let n=0;while(q.mode==='ladder'&&n++<600)q.step(1/60,{z:-1,v:-1,run});return n;};assert.ok(time(true)<time(false)*.5);assert.ok(!fall.includes('caida'));
+});
+test('la hoja decide el ritmo: más Fuerza, Destreza o Atletismo escala más rápido; una pared peor, más lento',()=>{
+ const p=(o,g='roca')=>M.traits(o).pace(M.GRIPS[g]);assert.ok(p({str:18})>p({str:10}));assert.ok(p({str:10,athletics:1,prof:4})>p({str:10}));assert.ok(p({str:10,dex:18},'escalera')>p({str:10},'escalera'));assert.ok(p({str:10},'escalera')>p({str:10},'roca')&&p({str:10},'roca')>p({str:10},'liso'));
+ assert.ok(p({str:10,speed:40})>p({str:10,speed:30}));assert.equal(M.inFeet(p({str:6,climb:30},'liso')),30);
+ const secs=who=>{const w=M.walker(tower(),M.traits(who),{at:[0,0,.6]});let n=0;while(w.pos[1]<2.9&&n++<2000){w.step(1/60,{z:1});if(w.mode!=='ladder')n--;}return n/60;};const fast=secs({str:20,dex:14,prof:4,athletics:1}),slow=secs({str:8,dex:8});assert.ok(fast<slow*.75,fast+' contra '+slow);
+});
+const shut=(o={})=>{const s=world(F.box(-2,0,3,2.9,3,.24),F.box(2,0,3,2.9,3,.24));s.doors.push(P.create(s,{hinge:[-.54,3],dir:[1,0],w:1.08,...o}));return s;};
+test('puerta: empujarla la abre de los dos lados, alejándose de quien pasa, y se puede cerrar',()=>{
+ for(const k of [1,-1]){const s=shut(),d=s.doors[0];assert.ok(s.ray([0,1.5,0],[0,0,1],9),'cerrada tapa la vista');const w=M.walker(s,M.traits(STRONG),{at:[0,0,3-k*2],yaw:k>0?0:Math.PI}),modes=[];hold(w,170,{z:k},v=>modes.push(v.mode));
+  assert.ok(modes.includes('door'));assert.ok(d.open);assert.ok((w.pos[2]-3)*k>1,'pasó');const tip=d.handle(1);assert.ok((tip[2]-3)*k>.5,'se abrió hacia el otro lado');
+  for(let i=0;i<120&&w.offer?.act!=='Cerrar';i++)w.step(1/60,{z:-k});w.yaw+=Math.PI;w.step(1/60,{});assert.equal(w.offer.act,'Cerrar',`a ${(w.pos[2]-3)*k}`);assert.ok((w.pos[2]-3)*k>.8,'se ofrece antes de volver a cruzarla');hold(w,90,i=>({act:i<3}));assert.ok(!d.open);assert.equal(w.mode,'ground');assert.ok((w.pos[2]-3)*k>.3);}
+});
+test('puerta con llave: no cede al empujar; forzarla tira contra su CD y el pícaro usa sus herramientas',()=>{
+ let d=2;const s=shut({lock:15}),said=[],w=M.walker(s,M.traits({str:10}),{at:[0,0,1.6],roll:()=>d,tell:e=>said.push(e)});hold(w,120,{z:1});assert.ok(!s.doors[0].open);assert.equal(w.offer.act,'Forzar');
+ hold(w,140,i=>({act:i<3}));assert.ok(!s.doors[0].open);assert.equal(said.filter(e=>e.kind==='tirada').length,1);d=19;hold(w,100,i=>({act:i<3}));assert.ok(s.doors[0].open);
+ const q=M.walker(shut({lock:15}),M.traits({str:8,dex:18,prof:3,tools:1}),{at:[0,0,2]});hold(q,2,{});assert.equal(q.offer.act,'Abrir cerradura');assert.equal(q.offer.mod,7);
+});
+test('una puerta no atraviesa a quien está en medio',()=>{const s=shut(),d=s.doors[0],w=M.walker(s,M.traits(STRONG),{at:[0,0,1.8]}),other={pos:[.1,0,3.6],height:1.7};s.bodies=()=>[w,other];hold(w,200,{z:1});assert.ok(Math.abs(d.angle)<.9);assert.equal(d.busy,w.mode==='door'?w:null);});
+const hole=(floor=0)=>{const s=world(F.box(0,0,3,6,floor+.95,.24),F.box(0,floor+2.05,3,6,1.5,.24),F.box(-1.75,floor+.95,3,2.5,1.1,.24),F.box(1.75,floor+.95,3,2.5,1.1,.24),...(floor?[F.box(0,floor-.2,1.4,6,.2,2.9)]:[]));return s;};
+test('ventana: con el botón se pasa; caminando con cuidado y corriendo de un salto',()=>{
+ for(const [run,kind,act] of [[false,'ventana','Pasar por la ventana'],[true,'clavado','Saltar por la ventana']]){const w=M.walker(hole(),M.traits(STRONG),{at:[.12,0,2.4]});w.step(1/60,{run});assert.equal(w.offer.act,act);w.step(1/60,{act:true,run});assert.equal(w.script.kind,kind);hold(w,120,{});assert.equal(w.mode,'ground');assert.ok(w.pos[2]>3.4&&Math.abs(w.pos[1])<.05);}
+});
+test('ventana alta: caminando te cuelgas por fuera y puedes volver a entrar; corriendo saltas y caes',()=>{
+ const s=hole(4),w=M.walker(s,M.traits(STRONG),{at:[0,4,2.4]});w.step(1/60,{act:true});hold(w,150,{z:1,v:1});assert.equal(w.mode,'hang');assert.ok(w.pos[2]>3.2);assert.ok(Math.abs(Math.cos(w.yaw)+1)<.05,'mira a la pared');
+ hold(w,3,{});hold(w,140,i=>i<60?{v:1,z:-1}:{});assert.equal(w.mode,'ground');assert.ok(w.pos[2]<2.8&&w.pos[1]>3.9,'volvió a entrar');
+ const said=[],q=M.walker(hole(4),M.traits(STRONG),{at:[0,4,2.4],tell:e=>said.push(e)});q.step(1/60,{act:true,run:true});hold(q,150,{});assert.equal(q.mode,'ground');assert.ok(q.pos[1]<.05);assert.equal(said.find(e=>e.kind==='caida')?.dice,1);
+});
+test('una ventana tapada o demasiado chica no se ofrece',()=>{const s=hole();s.add(F.box(0,0,3.6,2,2.6,.3));const w=M.walker(s,M.traits(STRONG),{at:[0,0,2.4]});w.step(1/60,{});assert.doesNotMatch(w.offer.act,/ventana/);const q=M.walker(world(F.box(0,0,3,6,1,.24),F.box(0,1.4,3,6,2,.24)),M.traits(STRONG),{at:[0,0,2.4]});q.step(1/60,{});assert.doesNotMatch(q.offer.act,/ventana/);});
+// Un esqueleto sencillo con las proporciones del Motor de personajes: basta para ver dónde caen manos y pies.
+function bones(){const N=[],home=[],parent=[],slot={};const add=(n,p,h)=>{slot[n]=N.length;N.push(n);parent.push(p?slot[p]:-1);home.push(h);};add('Hips',null,[0,.52,0]);add('Spine','Hips',[0,.08,0]);add('Chest','Spine',[0,.1,0]);add('Neck','Chest',[0,.13,0]);add('Head','Neck',[0,.05,0]);
+ for(const [s,m] of [['L',1],['R',-1]]){add('Shoulder'+s,'Chest',[m*.03,.1,0]);add('UpperArm'+s,'Shoulder'+s,[m*.07,0,0]);add('Forearm'+s,'UpperArm'+s,[m*.03,-.16,0]);add('Hand'+s,'Forearm'+s,[m*.02,-.15,0]);add('Fingers'+s,'Hand'+s,[0,-.04,0]);add('Thumb'+s,'Hand'+s,[0,-.02,.02]);add('Thigh'+s,'Hips',[m*.05,-.02,0]);add('Shin'+s,'Thigh'+s,[0,-.23,0]);add('Foot'+s,'Shin'+s,[0,-.23,0]);add('Toes'+s,'Foot'+s,[0,-.03,.06]);}
+ const now=new Float64Array(N.length*4),hip=[0,.52,0],reset=()=>{now.fill(0);for(let i=3;i<now.length;i+=4)now[i]=1;hip.splice(0,3,0,.52,0);};reset();return {rig:{slot,now,hip,home,parent,scale:1.75},reset};}
+test('los brazos no se cruzan: la mano izquierda siempre toma el lado izquierdo',()=>{
+ const cases=[['escalera',tower(),[0,0,.6],{z:1}],['muro',world(F.box(0,0,3,6,6,3,0,{grip:'hiedra'})),[0,0,1],i=>({z:1,act:i===20})],['borde',world(F.box(0,0,3,6,2.4,3)),[0,0,1],i=>({z:1,act:i===20})],['puerta',shut(),[0,0,1.4],{z:1}],['ventana',hole(),[0,0,2.4],i=>({act:i===1})]];
+ for(const [name,s,pos,input] of cases){const w=M.walker(s,M.traits(STRONG),{at:pos}),b=bones(),l=B.create(b,s,{height:1.75}),seen=new Set();hold(w,150,input,v=>{b.reset();l.set(v,v.pos,v.yaw,1/60);b.rig.pose();const k=v.script?v.script.kind:v.mode;seen.add(k);if(k==='ground'||k==='air')return;const u=[Math.cos(v.yaw),-Math.sin(v.yaw)],off=n=>{const p=l.where(n);assert.ok(p.every(Number.isFinite),name);return (p[0]-v.pos[0])*u[0]+(p[2]-v.pos[2])*u[1];};assert.ok(off('HandL')>off('HandR')+.05,name+' manos cruzadas en '+k);assert.ok(off('FootL')>off('FootR'),name+' pies cruzados en '+k);});assert.ok(seen.size>1,name+' '+[...seen]);}
+});
+test('en la escalera las manos caen en peldaños de verdad y siempre queda un pie firme',()=>{
+ const s=tower(),w=M.walker(s,M.traits(STRONG),{at:[0,0,.6]}),b=bones(),l=B.create(b,s,{height:1.75});let n=0;hold(w,150,{z:1},v=>{b.reset();l.set(v,v.pos,v.yaw,1/60);b.rig.pose();if(v.mode!=='ladder'||l.state.climb<1)return;n++;const firm=['FootL','FootR'].filter(f=>{const y=l.where(f)[1];return Math.abs(y/.3-Math.round(y/.3))<.35;});assert.ok(firm.length>=1);for(const h of ['HandL','HandR'])assert.ok(Math.abs(l.where(h)[2]-1.42)<.26,h+' lejos '+l.where(h)[2]);});assert.ok(n>40);
+});
+test('las casas del campo traen puertas con hoja, una con llave, y escaleras que llegan al tejado',()=>{
+ assert.equal(place.doors.length,3);assert.equal(place.doors.filter(d=>d.locked).length,1);assert.equal(S.ladders.size,3);
+ for(const l of S.ladders){const w=M.walker(S,M.traits(STRONG),{at:[l.at[0]+l.n[0]*.9,l.y0,l.at[1]+l.n[2]*.9],yaw:Math.atan2(-l.n[0],-l.n[2])});let top=0;hold(w,1500,()=>({x:-l.n[0],z:-l.n[2]}),v=>{if(v.mode==='ground')top=Math.max(top,v.pos[1]);});assert.ok(top>l.y1-.4,'no llega '+top+' de '+l.y1);}
 });

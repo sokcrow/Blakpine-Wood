@@ -60,10 +60,10 @@
 
   /* El conjunto de piezas con un índice por zonas: preguntar no recorre todo el mapa. ground(x,z) → {y,n} es el terreno. */
   function space({ground = () => ({y: 0, n: [0, 1, 0]}), cell = 4} = {}) {
-    const zones = new Map(), all = new Set(); let stamp = 0; const key = (i, j) => i * 73856 + j, at = v => floor(v / cell);
+    const zones = new Map(), all = new Set(), ladders = new Set(), doors = []; let stamp = 0; const key = (i, j) => i * 73856 + j, at = v => floor(v / cell);
     const over = (s, f) => { for (let i = at(s.lo[0]); i <= at(s.hi[0]); i++) for (let j = at(s.lo[2]); j <= at(s.hi[2]); j++) f(key(i, j)); };
-    function add(list) { for (const s of [].concat(list)) { if (all.has(s)) continue; all.add(s); s.seen = 0; over(s, k => { let z = zones.get(k); if (!z) zones.set(k, z = []); z.push(s); }); } return list; }
-    function drop(list) { for (const s of [].concat(list)) if (all.delete(s)) over(s, k => { const z = zones.get(k); z?.splice(z.indexOf(s), 1); }); }
+    function add(list) { for (const s of [].concat(list)) { if (all.has(s)) continue; all.add(s); if (s.ladder) ladders.add(s.ladder); s.seen = 0; over(s, k => { let z = zones.get(k); if (!z) zones.set(k, z = []); z.push(s); }); } return list; }
+    function drop(list) { for (const s of [].concat(list)) if (all.delete(s)) { if (s.ladder) ladders.delete(s.ladder); over(s, k => { const z = zones.get(k); z?.splice(z.indexOf(s), 1); }); } }
     function near(x, z, r, f) { stamp++; for (let i = at(x - r); i <= at(x + r); i++) for (let j = at(z - r); j <= at(z + r); j++) { const l = zones.get(key(i, j)); if (l) for (const s of l) if (s.seen !== stamp && s.lo[0] <= x + r && s.hi[0] >= x - r && s.lo[2] <= z + r && s.hi[2] >= z - r) { s.seen = stamp; f(s); } } }
     // El primer golpe de un rayo. want(s) deja fuera piezas (hojas, telas…). El terreno se tantea a pasos.
     function ray(o, d, far, {want = s => !s.ghost, land = false} = {}) {
@@ -85,7 +85,7 @@
     function push(p, r, heights, want = s => !s.ghost) {
       let wall = null, most = 0; for (let k = 0; k < 4; k++) { let moved = false; near(p[0], p[2], r, s => { if (!want(s)) return; for (const h of heights) { const y = p[1] + h; if (y <= s.lo[1] || y >= s.hi[1]) continue; let least = 1e9, P = null, out = false; for (const q of s.planes) { const side = hypot(q[0], q[2]), v = q[3] + r * side - (q[0] * p[0] + q[1] * y + q[2] * p[2]); if (v <= 0) { out = true; break; } if (side > .55 && v / side < least) { least = v / side; P = q; } } if (out || !P) continue; const side = hypot(P[0], P[2]), nx = P[0] / side, nz = P[2] / side; p[0] += nx * (least + 1e-4); p[2] += nz * (least + 1e-4); moved = true; if (least > most) { most = least; wall = {n: [nx, 0, nz], s}; } } }); if (!moved) break; } return wall;
     }
-    return {add, drop, near, ray, floorAt, roomAbove, push, ground, get size() { return all.size; }, all};
+    return {add, drop, near, ray, floorAt, roomAbove, push, ground, ladders, doors, bodies: null, get size() { return all.size; }, all};
   }
   return {solid, prism, box, post, beam, rock, carve, round, turned, space, dice, pierce, norm, cross, dot, sub, clip};
 });

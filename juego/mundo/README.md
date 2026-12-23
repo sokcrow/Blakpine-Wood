@@ -5,12 +5,13 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | Archivo | Qué hace |
 |---|---|
 | `fh-mundo-forma.js` | Piezas sólidas (caja, poste, viga, roca, prisma), espacio, rayos, suelo, techo y empujes |
-| `fh-mundo-paso.js` | Caminar, saltar, pasar, trepar, colgarse, escalar, agacharse, equilibrio y sigilo |
+| `fh-mundo-paso.js` | Caminar, saltar, pasar, trepar, colgarse, escalar, escaleras de mano, ventanas, puertas, agacharse, equilibrio y sigilo |
+| `fh-mundo-puerta.js` | Puertas con bisagra: la hoja frena, tapa la vista y gira de verdad |
 | `fh-mundo-cuerpo.js` | Pies y manos que se acomodan (IK) sobre la animación del Motor de personajes |
 | `fh-mundo-lugar.js` | Terreno, casas y cosas a partir de una lista de datos |
 | `fh-mundo-vista.js` | Dibujo, vista del personaje, carga por visión, casas que se abren, cámara |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
-| `fh-mundo-campo.js` | Datos del campo de pruebas: 15 zonas con letrero |
+| `fh-mundo-campo.js` | Datos del campo de pruebas: 16 zonas con letrero |
 | `fh-mundo-juego.js` | Controles, botones, panel y letreros |
 
 ## Un mapa es una lista
@@ -29,6 +30,16 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 - Caída: 1d6 por cada 10 pies.
 - La Destreza da soltura: hace más ágil el paso, el trepar y el equilibrio.
 - Sigilo: agachado, con la mitad del cuerpo cubierta o entre pasto alto, hay ventaja automática. Media cobertura +2 y tres cuartos +5 de CA se informan aparte. (La ventaja es regla de la casa.)
+
+- Ritmo al escalar: cuesta el doble, así que la base es la mitad de la velocidad (15 pies por turno con 30). Con velocidad de trepar se usa esa completa. Regla de la casa: encima va la soltura, `0.7 + 0.04 × (10 + Atletismo − CD)`, de 0.5 a 1.7; en escalera suma 0.03 por punto de Destreza. Está en `traits().pace(agarre)`.
+- Puerta con llave: Atletismo contra su CD, o Destreza con herramientas de ladrón para quien las usa. Si 10 + bono alcanza, no se tira. Se puede reintentar.
+
+## Escaleras, puertas y ventanas
+
+- `{kind: 'ladder', x, z, y, h, yaw}`: es un riel. Se sube y se baja, no hay lados. Al empujar contra ella te subes; desde arriba, camina hacia ella y te das la vuelta. Correr hacia abajo desliza. Manos y pies salen de la altura del cuerpo, así que siempre caen en un peldaño.
+- `doors: [{side, at, lock: 15}]` en una casa, o `{kind: 'puerta', x, z, yaw, w, h, lock}` suelta. Empujarla la abre, alejándose de quien pasa; el botón la abre o la cierra. `leaf: false` deja el hueco sin hoja. `space.bodies` dice a quién no debe atravesar.
+- Las ventanas no se declaran como tales: se busca el hueco en las piezas. Caminando se pasa con cuidado; corriendo, de un salto. Si afuera no hay piso cerca, caminando quedas colgado del borde.
+- `left(n)` es la izquierda de quien mira a una pared. Todo lo que ponga manos o pies en un muro sale de ahí; invertirla cruza los brazos.
 
 ## Vista
 

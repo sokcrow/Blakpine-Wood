@@ -62,7 +62,7 @@
  // El campo usa el motor nuevo: se abre aparte, con el cuerpo y los números de tu héroe.
  function fieldHero(profile){
   const c=profile.sheet,made=c.features?.creation?.input||{},has=(k,list)=>(list||[]).includes(k),rank=k=>has(k,c.expertise)?2:has(k,c.skillProficiencies)?1:0,held=c.attacks?.find(a=>a.id===c.activeAttackId);
-  return {name:profile.name,seed:profile.name,classId:c.classId,speciesId:c.speciesId||made.speciesId||'human',armorId:made.armorId||'none',weaponId:held&&!held.natural&&held.id!=='unarmed'?held.id:'',shield:made.shield===true,str:c.abilities?.str||10,dex:c.abilities?.dex||10,prof:2+Math.floor(((c.level||1)-1)/4),athletics:rank('athletics'),acrobatics:rank('acrobatics'),stealth:rank('stealth'),speed:c.speedFt||30};
+  return {name:profile.name,seed:profile.name,classId:c.classId,speciesId:c.speciesId||made.speciesId||'human',armorId:made.armorId||'none',weaponId:held&&!held.natural&&held.id!=='unarmed'?held.id:'',shield:made.shield===true,str:c.abilities?.str||10,dex:c.abilities?.dex||10,prof:2+Math.floor(((c.level||1)-1)/4),athletics:rank('athletics'),acrobatics:rank('acrobatics'),stealth:rank('stealth'),speed:c.speedFt||30,climb:c.features?.race?.climbFt||0,tools:c.classId==='rogue'?1:0};
  }
  function start(recipe,hero){
   try{

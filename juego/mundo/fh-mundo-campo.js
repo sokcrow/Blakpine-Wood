@@ -20,12 +20,12 @@
     ]},
     things: [
       // 1 · alturas: de lo que se pasa andando a lo que hay que alcanzar de un salto
-      ...walls,
+      ...walls, {kind: 'ladder', x: -24.85, z: 5.37, y: 0, h: 3.1, yaw: .3},
       // 2 · bardas y cercas
       {kind: 'lowwall', points: [[3.5, 3], [6.5, 4], [9, 3.4]], h: .85}, {kind: 'fence', points: [[-4, 6], [-6.5, 8.5], [-6, 12]]},
       // 3 · casa de dos pisos: puerta, ventanas, hiedra, escalera de mano, techo por el que se camina
       {kind: 'casa', x: 12.5, z: -15, yaw: .18, w: 7.6, d: 6.2, floors: 2, seed: 3, doors: [{side: 2, at: .3}], windows: [{side: 2, at: .72}, {side: 1, at: .5}, {side: 3, at: .35}, {side: 2, at: .3, floor: 1}, {side: 2, at: .75, floor: 1}, {side: 0, at: .5, floor: 1}], ivy: [{side: 3, at: .72, w: 1.8}], ladder: {side: 1, at: .82}, tone: '#dccaa2', roof: '#94593a'},
-      {kind: 'casa', x: -15.5, z: -19, yaw: -.3, w: 8.4, d: 5.6, floors: 1, seed: 8, doors: [{side: 2, at: .5}, {side: 0, at: .2}], windows: [{side: 2, at: .18}, {side: 2, at: .82}, {side: 1, at: .5}, {side: 0, at: .65}], ladder: {side: 3, at: .5}, tone: '#cdb89a', roof: '#6f6a52'},
+      {kind: 'casa', x: -15.5, z: -19, yaw: -.3, w: 8.4, d: 5.6, floors: 1, seed: 8, doors: [{side: 2, at: .5}, {side: 0, at: .2, lock: 15}], windows: [{side: 2, at: .18}, {side: 2, at: .82}, {side: 1, at: .5}, {side: 0, at: .65}], ladder: {side: 3, at: .5}, tone: '#cdb89a', roof: '#6f6a52'},
       {kind: 'crate', x: -9.9, z: -17.4, s: .8, yaw: .4}, {kind: 'crate', x: -9.6, z: -18.4, s: 1, yaw: .1}, {kind: 'barrel', x: 8.0, z: -10.4}, {kind: 'barrel', x: 8.9, z: -10.7}, {kind: 'crate', x: 17.6, z: -10.6, s: 1.1, yaw: .5},
       // 4 · túnel bajo: aquí se agacha solo
       block(8.1, 8, .5, 1.6, 6, 0, {y: 0}), block(10.4, 8, .5, 1.6, 6, 0, {y: 0}), {kind: 'block', x: 9.25, y: 1.18, z: 8, w: 1.9, h: .42, d: 6, yaw: 0, tint: '#8f877c'}, block(13, 8, .5, 2.2, 6, 0, {y: 0}), {kind: 'steps', x: 9.25, z: 12.2, y: 0, w: 2.6, n: 9, rise: .2, run: .33}, block(9.25, 16.1, 2.6, 1.8, 2, 0, {y: 0}), {kind: 'ramp', x: 9.25, z: 19.1, y: 0, w: 2.2, h: 1.8, d: 4, yaw: Math.PI},
@@ -44,7 +44,7 @@
       // 8 · pasto alto junto al guardia, para probar el sigilo
       {kind: 'pasto', x: -27, z: -5, r: 4.2, h: 1.15}, {kind: 'pasto', x: -20.5, z: -9.5, r: 3, h: 1.1}, {kind: 'pasto', x: 2, z: 20, r: 2.6, h: .8, thin: 6}, {kind: 'pasto', x: 14, z: 1, r: 2.4, h: .5, thin: 7}, {kind: 'pasto', x: -3, z: -13, r: 2, h: .45, thin: 7}, {kind: 'lowwall', points: [[-20, -13.4], [-24.5, -12.4]], h: 1.0}
     ],
-    signs: [['Conjuros y golpes', 17, -6.4, [22.5, -11.8]], ['Alturas', -17.5, 1.6, [-17.5, 6]], ['Barda', 6.3, 2.2, [6.3, 6]], ['Cerca', -5, 6.6, [-5.8, 9]], ['Túnel bajo', 9.25, 4.2, [9.25, 9]], ['Escalones y rampa', 11.2, 12, [9.25, 14]], ['Saltos', 24, 2.2, [24, 8]], ['Peña para escalar', 27.6, -22, [31, -27]], ['Muro casi liso', 36.6, 8, [38.5, 8]], ['Muro de piedra', 36.2, 17, [38, 17]], ['Casa: hiedra, escalera y techo', 11, -9.6, [12.5, -15]], ['Viga', -22, 11.4, [-21.4, 18]], ['Loma con piedras', -4, 19, [-4, 30]], ['Roble', 4.5, 11, [4.5, 13]], ['Sigilo: que no te vea', -18, -5.5, [-24, -7]]],
+    signs: [['Conjuros y golpes', 17, -6.4, [22.5, -11.8]], ['Alturas', -17.5, 1.6, [-17.5, 6]], ['Escalera de mano', -25.3, 3.7, [-24.8, 5.4]], ['Barda', 6.3, 2.2, [6.3, 6]], ['Cerca', -5, 6.6, [-5.8, 9]], ['Túnel bajo', 9.25, 4.2, [9.25, 9]], ['Escalones y rampa', 11.2, 12, [9.25, 14]], ['Saltos', 24, 2.2, [24, 8]], ['Peña para escalar', 27.6, -22, [31, -27]], ['Muro casi liso', 36.6, 8, [38.5, 8]], ['Muro de piedra', 36.2, 17, [38, 17]], ['Casa: puerta, hiedra y techo', 13.6, -10, [14.2, -12]], ['Viga', -22, 11.4, [-21.4, 18]], ['Loma con piedras', -4, 19, [-4, 30]], ['Roble', 4.5, 11, [4.5, 13]], ['Sigilo: que no te vea', -18, -5.5, [-24, -7]]],
     people: [{id: 'huesos', name: 'Esqueleto de práctica', beingId: 'skeleton', seed: 'Huesos', at: [21.4, -12.4], yaw: -.65, target: true}, {id: 'guardia', name: 'Guardia', beingId: 'guard', seed: 'Guardia del campo', passive: 12, path: [[-25.5, -14.5], [-17, -12.4], [-13, -7.5], [-19, -3.4], [-31, -10.5]]}, {id: 'vecina', name: 'Aldeana', beingId: 'commoner', seed: 'Rosa', at: [-9.6, -14.6], yaw: 2.6}]
   };
 });

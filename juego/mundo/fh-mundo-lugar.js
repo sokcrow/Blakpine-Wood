@@ -3,10 +3,10 @@
  * Cada cosa se vuelve piezas sólidas (fh-mundo-forma): lo que se ve es exactamente lo que se toca. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(typeof module === 'object' && module.exports ? require('./fh-mundo-forma.js') : root.FHMundoForma));
+  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-forma.js'), require('./fh-mundo-puerta.js')] : [root.FHMundoForma, root.FHMundoPuerta])));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoLugar = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (F) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (F, G) {
   'use strict';
   const {sin, cos, hypot, min, max, abs, floor, PI} = Math, clamp = (v, a, b) => max(a, min(b, v)), ease = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const hash = (x, y, s) => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1274126177); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
@@ -40,6 +40,7 @@
   }
   /* Casa de entramado. Se describe con medidas y opciones; devuelve sus partes por separado para poder abrirla como casa de muñecas. */
   function house({x, z, y = 0, yaw = 0, w = 7, d = 6, floors = 1, high = 2.7, pitch = .78, doors = [{side: 0, at: .5}], windows = [], ivy = [], ladder = null, chimney = true, seed = 1, tone = '#d9c7a0', roof = '#8a5a3c', open = false, table = true, inside = 'plano'} = {}) {
+    const leaves = [];
     const P = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; }, t = .24, W = w / 2, D = d / 2, corner = [[-W, -D], [W, -D], [W, D], [-W, D]], part = {shell: [], roof: [], floor: [], inside: []}, stone = {mat: 'piedra', tint: '#a49c90'}, plaster = {mat: 'yeso', tint: tone}, beam = {mat: 'madera', tint: '#6d4a30', ghost: true}, sill = {mat: 'madera', tint: '#6d4a30'}, top = y + floors * high;
     part.floor.push(F.box(x, y - .6, z, w + .16, .66, d + .16, yaw, {...stone, tint: '#8f877c'}), F.box(x, y + .04, z, w - .3, .05, d - .3, yaw, {mat: 'tabla', tint: '#a9784c'}));
     for (let s = 0; s < 4; s++) {
@@ -47,12 +48,14 @@
       for (let f = 0; f < floors; f++) {
         const y0 = y + .06 + f * high, H = high - .06 * (f ? 0 : 1) - (f ? 0 : 0), holes = [...(f ? [] : doors.filter(o => o.side === s).map(o => ({at: o.at * long, w: o.w || 1.15, y: 0, h: o.h || 2.15}))), ...windows.filter(o => o.side === s && (o.floor || 0) === f).map(o => ({at: o.at * long, w: o.w || .95, y: o.y ?? .95, h: o.h || 1.05}))];
         const low = f ? 0 : .62; if (low) part.shell.push(...wall(Pa, Pb, y0, low, t + .08, holes.map(o => ({...o, h: o.y < low ? o.h : 0, y: o.y < low ? o.y : low})).filter(o => o.h > 0), stone)); part.shell.push(...wall(Pa, Pb, y0 + low, y + (f + 1) * high - y0 - low, t, holes.map(o => ({...o, y: max(0, o.y - low), h: o.h - max(0, low - o.y)})), {...plaster, grip: f ? 'liso' : undefined}, sill));
+        if (!f) for (const o of doors) if (o.side === s && o.leaf !== false) { const u = o.at * long, w = (o.w || 1.15) - .05, A = P(a[0] + dir[0] * (u - w / 2), a[1] + dir[1] * (u - w / 2)), B = P(a[0] + dir[0] * (u + w / 2), a[1] + dir[1] * (u + w / 2)); leaves.push({hinge: A, dir: [(B[0] - A[0]) / w, (B[1] - A[1]) / w], y: y + .1, w, h: (o.h || 2.15) - .07, lock: o.lock || 0}); }
         // Entramado: postes, travesaños y riostras por fuera; son adorno, no estorban.
         const free = u => !holes.some(o => abs(u - o.at) < o.w / 2 + .12), off = t / 2 + .015, at = (u, h, k = off) => { const q = P(a[0] + dir[0] * u + out[0] * k, a[1] + dir[1] * u + out[1] * k); return [q[0], h, q[1]]; }, yb = y0 + low, yt = y + (f + 1) * high, n = max(2, Math.round(long / 1.7));
         for (let i = 0; i <= n; i++) { const u = clamp(long * i / n, .09, long - .09); if (free(u)) part.shell.push(F.beam(at(u, yb), at(u, yt), .16, .07, beam)); } part.shell.push(F.beam(at(0, yt - .08), at(long, yt - .08), .07, .17, beam)); if (low) part.shell.push(F.beam(at(0, yb + .05), at(long, yb + .05), .07, .13, beam)); if (free(.6) && long > 3) { part.shell.push(F.beam(at(.12, yb + .2), at(long / n - .05, yt - .2), .11, .05, beam)); part.shell.push(F.beam(at(long - .12, yb + .2), at(long - long / n + .05, yt - .2), .11, .05, beam)); }
       }
       for (const v of ivy.filter(o => o.side === s)) { const u = v.at * long, m = P(a[0] + dir[0] * u + out[0] * (t / 2 + .09), a[1] + dir[1] * u + out[1] * (t / 2 + .09)); part.shell.push(F.box(m[0], y, m[1], v.w || 1.6, v.h || top - y + .1, .16, yaw + [0, -PI / 2, PI, PI / 2][s], {mat: 'hiedra', tint: '#5c7f3f', grip: 'hiedra'})); }
-      if (ladder && ladder.side === s) { const u = ladder.at * long, k = t / 2 + .16, h = top - y + (ladder.over ?? .1) + (s % 2 ? (D - abs(u - D)) * pitch : 0), m = P(a[0] + dir[0] * u + out[0] * k, a[1] + dir[1] * u + out[1] * k), rail = {mat: 'madera', tint: '#8a6440', ghost: true}; part.shell.push(F.box(m[0], y, m[1], .56, h, .08, yaw + [0, -PI / 2, PI, PI / 2][s], {grip: 'escalera', hidden: true})); for (const q of [-.25, .25]) part.shell.push(F.beam([...[P(a[0] + dir[0] * (u + q) + out[0] * k, a[1] + dir[1] * (u + q) + out[1] * k)].flatMap(v => [v[0], y - .1, v[1]])], [...[P(a[0] + dir[0] * (u + q) + out[0] * k, a[1] + dir[1] * (u + q) + out[1] * k)].flatMap(v => [v[0], y + h + .25, v[1]])], .07, .07, rail)); for (let r = .3; r < h; r += .3) { const A = P(a[0] + dir[0] * (u - .25) + out[0] * k, a[1] + dir[1] * (u - .25) + out[1] * k), B = P(a[0] + dir[0] * (u + .25) + out[0] * k, a[1] + dir[1] * (u + .25) + out[1] * k); part.shell.push(F.beam([A[0], y + r, A[1]], [B[0], y + r, B[1]], .05, .05, rail)); } }
+      // La escalera de mano va por fuera del alero y sus largueros siguen sobre el techo, para bajarse de ella con calma.
+      if (ladder && ladder.side === s) { const u = ladder.at * long, roofY = s % 2 ? top + (D - abs(u - D)) * pitch + .17 : top - .45 * pitch + .17, k = .45 + .07, m = P(a[0] + dir[0] * u + out[0] * k, a[1] + dir[1] * u + out[1] * k), o = F.turned(out[0], out[1], yaw), wy = Math.atan2(-o[0], -o[1]); part.shell.push(...things.ladder({x: m[0], z: m[1], y, h: (open ? top : roofY) - y, yaw: wy})); for (const h of [.9, .5 * (top - y) + .5, top - y - .5]) for (const q of [-.24, .24]) { const A = P(a[0] + dir[0] * (u + q) + out[0] * t / 2, a[1] + dir[1] * (u + q) + out[1] * t / 2), B = P(a[0] + dir[0] * (u + q) + out[0] * k, a[1] + dir[1] * (u + q) + out[1] * k); part.shell.push(F.beam([A[0], y + h, A[1]], [B[0], y + h, B[1]], .05, .05, {mat: 'madera', tint: '#6d4a30', ghost: true})); } }
     }
     // Entrepisos con su hueco, y una escalera empinada pegada al muro del fondo.
     for (let f = 1; f < floors; f++) { const yy = y + f * high - .1, n = 14, run = .225, x0 = W - 1.15, x1 = x0 - n * run, z1 = -D + 1.18, rise = (high + .03) / n, tab = {mat: 'tabla', tint: '#a9784c'}, slab = (a, b, c, e) => { const q = P((a + b) / 2, (c + e) / 2); part.floor.push(F.box(q[0], yy, q[1], b - a, .13, e - c, yaw, {...tab, level: f})); }; slab(-W + .1, W - .1, z1, D - .1); slab(-W + .1, x1, -D + .1, z1); for (let i = 0; i < n; i++) { const q = P(x0 - (i + .5) * run, (z1 - D + .12) / 2 - .02); part.inside.push(F.box(q[0], y + (f - 1) * high + .06, q[1], run + .005, rise * (i + 1), z1 + D - .16, yaw, {...tab, tint: i % 2 ? '#a9784c' : '#9f7045'})); } }
@@ -61,11 +64,11 @@
     if (!open) { part.roof.push(slab(1), slab(-1), F.beam([...(p => [p[0], top + ridge + .16, p[1]])(P(-W - over, 0))], [...(p => [p[0], top + ridge + .16, p[1]])(P(W + over, 0))], .22, .12, {mat: 'madera', tint: '#6d4a30'})); for (const m of [-1, 1]) { const q = [P(m * (W - .12), -D), P(m * (W + .12), -D), P(m * (W + .12), D), P(m * (W - .12), D)], r = [P(m * (W - .12), 0), P(m * (W + .12), 0)]; part.roof.push(F.solid([[[q[0][0], top, q[0][1]], [q[3][0], top, q[3][1]], [r[0][0], top + ridge, r[0][1]]], [[q[1][0], top, q[1][1]], [q[2][0], top, q[2][1]], [r[1][0], top + ridge, r[1][1]]], [[q[0][0], top, q[0][1]], [q[1][0], top, q[1][1]], [q[2][0], top, q[2][1]], [q[3][0], top, q[3][1]]], [[q[0][0], top, q[0][1]], [q[1][0], top, q[1][1]], [r[1][0], top + ridge, r[1][1]], [r[0][0], top + ridge, r[0][1]]], [[q[3][0], top, q[3][1]], [q[2][0], top, q[2][1]], [r[1][0], top + ridge, r[1][1]], [r[0][0], top + ridge, r[0][1]]]], {mat: 'tabla', tint: '#9a7048'})); } }
     if (chimney && !open) { const c = P(-W + .9, D * .45); part.roof.push(F.box(c[0], top + .2, c[1], .75, ridge + .9, .75, yaw, {...stone})); part.roof.push(F.box(c[0], top + ridge + 1.1, c[1], .92, .14, .92, yaw, {...stone})); part.inside.push(F.box(c[0], y, c[1], 1.1, 1.5, .8, yaw, {...stone, tint: '#7f776c'})); }
     if (table) { const c = P(-.2, .3); part.inside.push(...things.table({x: c[0], z: c[1], y: y + .09, yaw: yaw + .1})); for (const [a, b] of [[-1.15, .3], [.75, .35]]) { const q = P(a, b); part.inside.push(...things.stool({x: q[0], z: q[1], y: y + .09})); } const q = P(-W + .75, -D + .75); part.inside.push(...things.crate({x: q[0], z: q[1], y: y + .09, s: .7, yaw: yaw + .2})); }
-    return {kind: 'casa', part, center: [x, z], yaw, half: [W, D], y, top, ridge: top + ridge, floors, high};
+    return {kind: 'casa', part, leaves, center: [x, z], yaw, half: [W, D], y, top, ridge: top + ridge, floors, high};
   }
 
   const wood = {mat: 'madera', tint: '#8a6440'}, plank = {mat: 'tabla', tint: '#a9784c'};
-  const things = {
+  const RUNG = .3, things = {
     crate: ({x, z, y = 0, s = .9, h = s, yaw = 0}) => [F.box(x, y, z, s, h, s, yaw, {...plank, frame: true})],
     // Muñeco de práctica: poste, cuerpo y cabeza de paja, brazos de palo.
     dummy: ({x, z, y = 0, yaw = 0}) => { const straw = {mat: 'paja', tint: '#d9b56a'}, [u, v] = F.turned(.62, 0, yaw); return [F.post(x, y, z, .06, 1, wood, 6), F.post(x, y + .72, z, .2, .72, straw, 9, .27), F.beam([x - u, y + 1.3, z - v], [x + u, y + 1.3, z + v], .09, .09, wood), F.post(x, y + 1.46, z, .1, .3, straw, 8, .17)]; },
@@ -81,6 +84,10 @@
     ramp: ({x, z, y = 0, w = 2, h = 1, d = 3, yaw = 0, mat = 'tabla', tint = '#a9784c'}) => { const P = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; }, f = [P(-w / 2, -d / 2), P(w / 2, -d / 2), P(w / 2, d / 2), P(-w / 2, d / 2)]; return [F.solid([f.map(p => [p[0], y, p[1]]), [[f[0][0], y + .02, f[0][1]], [f[1][0], y + .02, f[1][1]], [f[2][0], y + h, f[2][1]], [f[3][0], y + h, f[3][1]]], [[f[2][0], y, f[2][1]], [f[3][0], y, f[3][1]], [f[3][0], y + h, f[3][1]], [f[2][0], y + h, f[2][1]]], [[f[0][0], y, f[0][1]], [f[3][0], y, f[3][1]], [f[3][0], y + h, f[3][1]], [f[0][0], y + .02, f[0][1]]], [[f[1][0], y, f[1][1]], [f[2][0], y, f[2][1]], [f[2][0], y + h, f[2][1]], [f[1][0], y + .02, f[1][1]]]], {mat, tint})]; },
     steps: ({x, z, y = 0, w = 2, n = 6, rise = .18, run = .32, yaw = 0, mat = 'piedra', tint = '#a49c90'}) => Array.from({length: n}, (_, i) => { const [a, b] = F.turned(0, i * run, yaw); return F.box(x + a, y - .2, z + b, w, rise * (i + 1) + .2, run + .01, yaw, {mat, tint}); }),
     block: ({x, z, y = 0, w = 2, h = 1, d = 2, yaw = 0, mat = 'piedra', tint = '#a49c90', grip, hidden}) => [F.box(x, y, z, w, h, d, yaw, {mat, tint, grip, hidden})],
+    /* Escalera de mano: de frente (yaw) se sube. Los peldaños van cada 30 cm y los largueros siguen 80 cm sobre la llegada. */
+    ladder: ({x, z, y = 0, h = 3, w = .5, yaw = 0, rails = .8}) => {
+      const rail = {mat: 'madera', tint: '#8a6440', ghost: true}, P = q => { const [u, v] = F.turned(q, 0, yaw); return [x + u, z + v]; }, [nx, nz] = F.turned(0, -1, yaw), out = [F.box(x, y, z, w + .06, h - .05, .08, yaw, {grip: 'escalera', hidden: true, ladder: {at: [x, z], n: [nx, 0, nz], y0: y, y1: y + h, w, rails}})];
+      for (const q of [-w / 2, w / 2]) { const p = P(q); out.push(F.beam([p[0], y - .1, p[1]], [p[0], y + h + rails, p[1]], .07, .07, rail)); } for (let r = RUNG; r < h + .02; r += RUNG) { const A = P(-w / 2), B = P(w / 2); out.push(F.beam([A[0], y + r, A[1]], [B[0], y + r, B[1]], .045, .045, rail)); } return out; },
     beam: ({a, b, w = .24, h = .2, over = .04, ground}) => { const e = p => p.length > 2 ? p : [p[0], ground(p[0], p[1]).y + over, p[1]]; return [F.beam(e(a), e(b), w, h, wood)]; }
   };
 
@@ -88,14 +95,15 @@
   function place(spec) {
     const land = terrain(spec.land), space = F.space({ground: land.ground}), groups = [], houses = [], grass = []; let serial = 0;
     for (const item of spec.things || []) {
-      if (item.kind === 'casa') { const y = item.y ?? land.ground(item.x, item.z).y + .1, h = house({...item, y}); houses.push(h); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
+      if (item.kind === 'casa') { const y = item.y ?? land.ground(item.x, item.z).y + .1, h = house({...item, y}); houses.push(h); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
       if (item.kind === 'pasto') { grass.push(item); continue; }
+      if (item.kind === 'puerta') { const [u, v] = F.turned(1, 0, item.yaw || 0), w = item.w || 1.1; space.doors.push(G.create(space, {...item, hinge: [item.x - u * w / 2, item.z - v * w / 2], dir: [u, v], y: item.y ?? land.ground(item.x, item.z).y})); continue; }
       const make = things[item.kind]; if (!make) throw Error('LUGAR_COSA_DESCONOCIDA: ' + item.kind); const y = item.y ?? (item.x !== undefined && !item.points && !item.a && !['tree', 'rocks'].includes(item.kind) ? land.ground(item.x, item.z).y : item.y), list = make({...item, y, ground: land.ground}); space.add(list); groups.push({id: item.kind + serial++, list, house: null, part: null});
     }
     for (const g of groups) { g.lo = [1e9, 1e9, 1e9]; g.hi = [-1e9, -1e9, -1e9]; for (const s of g.list) for (let k = 0; k < 3; k++) { g.lo[k] = min(g.lo[k], s.lo[k]); g.hi[k] = max(g.hi[k], s.hi[k]); } }
     const deep = (x, z) => { let h = 0; for (const g of grass) { const d = hypot(x - g.x, z - g.z); if (d < g.r) h = max(h, g.h || 1.1); } return h; };
     const within = (x, z, y = 0) => houses.find(h => { const [a, b] = F.turned(x - h.center[0], z - h.center[1], -h.yaw); return abs(a) < h.half[0] && abs(b) < h.half[1] && y > h.y - .5 && y < h.ridge; }) || null;
-    return {bound: land.half - 3.5, spec, land, space, groups, houses, grass, deep, within, spawn: spec.spawn || [0, 0], signs: spec.signs || [], people: spec.people || []};
+    return {bound: land.half - 3.5, spec, land, space, groups, houses, doors: space.doors, grass, deep, within, spawn: spec.spawn || [0, 0], signs: spec.signs || [], people: spec.people || []};
   }
   return {terrain, house, wall, things, place, noise};
 });

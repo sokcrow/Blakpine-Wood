@@ -32,7 +32,7 @@
   /* Cuánto alcanza la vista en cada dirección, a la altura de los ojos. Es lo mismo que decide qué se carga y a quién ves. */
   function sight(space) {
     const reach = new Float32Array(RAYS).fill(8), shown = new Float32Array(RAYS).fill(8), eye = [0, 1.6, 0]; let from = 0;
-    const wide = s => !s.ghost && !s.hidden && s.hi[1] > eye[1] && max(s.hi[0] - s.lo[0], s.hi[2] - s.lo[2]) > 1.1;
+    const wide = s => !s.ghost && (!s.hidden || s.door) && s.hi[1] > eye[1] && max(s.hi[0] - s.lo[0], s.hi[2] - s.lo[2]) > 1.1;
     function look(p, height, all = false) { eye[0] = p[0]; eye[1] = p[1] + height; eye[2] = p[2]; const n = all ? RAYS : 64; for (let k = 0; k < n; k++) { const i = (from + k * (all ? 1 : 4)) % RAYS, a = i / RAYS * TAU, dx = cos(a), dz = sin(a); let top = -9, far = FAR, gap = 0, up = 0; for (let d = 1.2; d <= FAR; d += d < 16 ? 1.2 : 2.4) { const e = (space.ground(eye[0] + dx * d, eye[2] + dz * d).y + .25 - eye[1]) / d; if (e >= top) { top = e; gap = 0; if (e > 0) up = e; } else if (!gap && e < top - .02) gap = d; if (gap && d - gap > 4) { far = gap; break; } } const h = space.ray(eye, [dx, 0, dz], far, {want: wide}), l = up ? hypot(1, up) : 1, v = up ? space.ray(eye, [dx / l, up / l, dz / l], far * l, {want: wide}) : null; reach[i] = min(far, h ? h.t : FAR, v ? v.t / l : FAR); } from = (from + 1) % 4; }
     function settle(dt) { const k = min(1, dt * 7); for (let i = 0; i < RAYS; i++) shown[i] += (reach[i] - shown[i]) * k; }
     const far = (x, z) => { const a = atan2(z - eye[2], x - eye[0]) / TAU * RAYS, i = ((Math.round(a) % RAYS) + RAYS) % RAYS; return max(reach[i], min(reach[(i + 1) % RAYS], reach[(i + RAYS - 1) % RAYS]) ); };
@@ -93,6 +93,8 @@ void main(){float y=max(v.y,0.);vec3 c=mix(vec3(.66,.77,.84),vec3(.30,.52,.76),s
     const units = []; const unit = (id, lo, hi, make, more) => units.push({id, lo, hi, make, node: null, seenAt: -1e9, on: false, ...more});
     const N = 16; for (let j = 0; j < place.land.n - 1; j += N) for (let i = 0; i < place.land.n - 1; i += N) { const s = place.land.step, x = i * s - place.land.half, z = j * s - place.land.half; let lo = 1e9, hi = -1e9; for (let b = j; b <= min(j + N, place.land.n - 1); b++) for (let a = i; a <= min(i + N, place.land.n - 1); a++) { const y = place.land.Y[b * place.land.n + a]; lo = min(lo, y); hi = max(hi, y); } unit('suelo' + i + '·' + j, [x, lo, z], [x + N * s, hi, z + N * s], () => patch(i, j, N), {land: true}); }
     for (const g of place.groups) unit(g.id, g.lo, g.hi, () => build(g.list), {house: g.house, part: g.part});
+    // Cada puerta es su propia pieza: se arma en su bisagra y solo gira.
+    place.doors.forEach((d, i) => unit('puerta' + i, [d.hinge[0] - d.w, d.y, d.hinge[1] - d.w], [d.hinge[0] + d.w, d.y + d.h, d.hinge[1] + d.w], () => { const o = build(root.FHMundoPuerta.leaf(d)); o.matrixAutoUpdate = true; o.position.set(d.hinge[0], d.y, d.hinge[1]); o.rotation.y = d.yaw; return o; }, {door: d}));
     place.grass.forEach((g, i) => { const y = place.land.ground(g.x, g.z).y; unit('pasto' + i, [g.x - g.r, y, g.z - g.r], [g.x + g.r, y + 1.4, g.z + g.r], () => meadow(g), {}); }); state.total = units.length;
     function free(u) { u.node?.traverse(o => { if (o.geometry && o.geometry !== blade) o.geometry.dispose(); o.dispose?.(); }); if (u.node) scene.remove(u.node); u.node = null; }
     let turnAt = 0; function load(now, all) {
@@ -109,6 +111,7 @@ void main(){float y=max(v.y,0.);vec3 c=mix(vec3(.66,.77,.84),vec3(.30,.52,.76),s
     let slow = 0, since = 0, fx = null;
     function frame({now, dt, me, height}) {
       const p = me.pos; state.inside = place.within(p[0], p[2], p[1] + .5); eyes.look(p, max(.7, height * (.93 - .36 * me.crouch)), !since); eyes.settle(since ? dt : 9); since++; if (state.sky) { state.sky.position.copy(camera.position); state.sky.updateMatrixWorld(); } follow([p[0], p[1] - me.lift, p[2]], dt, height * (1 - .25 * me.crouch));
+      for (const u of units) if (u.door && u.node) u.node.rotation.y = u.door.yaw;
       if (now - turnAt > 140 || since < 3) { turnAt = now; load(now, since < 3); } wind.value = now / 1000;
       const F = fan.image.data; for (let i = 0; i < RAYS; i++) F[i * 4] = min(255, eyes.shown[i] / FAR * 255); fan.needsUpdate = true; U.fhEye.value.set(...eyes.eye); U.fhCam.value.copy(camera.position); U.fhMe.value.set(p[0], p[1] + height * .55, p[2]);
       // Casa de muñecas: un corte inclinado hacia la cámara quita techo y muro de enfrente.
