@@ -3,10 +3,10 @@
  * Decide posiciones y qué se puede hacer; el cuerpo (fh-mundo-cuerpo) solo lo interpreta. Metros y segundos. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory());
+  const api = Object.freeze(factory(typeof module === 'object' && module.exports ? require('./fh-mundo-sitio.js') : root.FHMundoSitio));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoPaso = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Site) {
   'use strict';
   const {hypot, min, max, abs, sqrt, atan2, floor, PI} = Math, FT = .3048, G = 11, R = .25, STEEP = .64, HURTS = 10 * FT - .1; // desde aquí la caída ya cuesta un dado
   const clamp = (v, a, b) => max(a, min(b, v)), lerp = (a, b, k) => a + (b - a) * k, turn = (a, b, k) => a + ((((b - a) % (2 * PI)) + 3 * PI) % (2 * PI) - PI) * k, mod = v => floor(((v ?? 10) - 10) / 2);
@@ -18,22 +18,26 @@
 
   /* De la hoja a lo que el cuerpo puede hacer. Salto: las reglas de 5e (altura 3 + mod. FUE pies, largo = FUE en pies; la mitad sin carrera).
    * La Destreza no sube el salto: da soltura, o sea, pasar y trepar más rápido. */
-  function traits({str = 10, dex = 10, prof = 2, athletics = 0, acrobatics = 0, stealth = 0, cha = 10, persuasion = 0, tools = 0, height = 1.75, speed = 30, climb = 0, bound = 0} = {}) {
+  function traits({str = 10, dex = 10, prof = 2, athletics = 0, acrobatics = 0, stealth = 0, cha = 10, persuasion = 0, tools = 0, height = 1.75, speed = 30, climb = 0, bound = 0, girth = null} = {}) {
     const S = mod(str), D = mod(dex), k = speed / 30, high = max(1, 3 + S) * FT, skill = S + prof * athletics;
     /* Escalar cuesta el doble (manual): la mitad de la velocidad, o la velocidad de trepar completa si se tiene.
      * Regla de la casa: sobre eso, la soltura. Cada punto que 10 + Atletismo pasa de la CD da 4 %, y en escalera cada punto de Destreza 3 %. */
     const pace = (grip = {dc: 0}) => climb ? WALK * climb / 30 : WALK / 2 * k * clamp(.7 + .04 * (10 + skill - grip.dc) + (grip.dc === 0 ? .03 * D : 0), .5, 1.7);
-    return Object.freeze({height, S, D, bound, pace, tools: tools ? D + prof * tools : null, walk: WALK * k, run: 4.3 * k, sneak: 1.25 * k, free: climb > 0,
+    return Object.freeze({height, size: Site.girth({height, ...girth}), S, D, bound, pace, tools: tools ? D + prof * tools : null, walk: WALK * k, run: 4.3 * k, sneak: 1.25 * k, free: climb > 0,
       high, highStill: high / 2, leap: str * FT, leapStill: str * FT / 2, reach: height * 1.24, athletics: skill, acrobatics: D + prof * acrobatics, stealth: D + prof * stealth, persuasion: mod(cha) + prof * persuasion, ease: clamp(1 - .055 * D, .7, 1.3)});
   }
 
+  // Qué tan alto está ahora: de pie, agachado o pecho a tierra.
+  const stature = me => lerp(me.height * (1 - .40 * me.crouch), me.who?.size.flat || me.height * .27, me.prone || 0);
   function walker(space, who, {at = [0, 0, 0], yaw = 0, roll = () => 1 + floor(Math.random() * 20), tell = () => {}} = {}) {
     const me = {pos: [...at], vel: [0, 0, 0], yaw, mode: 'ground', crouch: 0, low: false, height: who.height, tall: who.height, floor: {n: [0, 1, 0], s: null}, land: 0, lift: 0, offer: null, script: null, wall: null, balance: 0, peak: at[1], who, speed: 0, pressed: 0,
       // El arma: armed = {side, two, time} si lleva una; drawn = si la quiere en la mano; draw = cuánto lleva desenvainado (0 a 1).
-      armed: null, drawn: false, draw: 0, after: null, flung: null};
+      armed: null, drawn: false, draw: 0, after: null, flung: null,
+      // Pecho a tierra (lying lo pide, prone cuánto lleva), de lado por un paso angosto (tight, slim) y asomado (nook, lean).
+      lying: false, prone: 0, tilt: 0, tight: null, slim: 0, sidle: 0, nook: null, lean: 0};
     const busy = () => !!me.armed && me.draw > .5, spare = () => busy() ? me.armed.side === 'L' ? 'R' : 'L' : null;
     let rest = 0, lastAct = false, tired = 0, passed = new WeakSet(), still = 0;
-    const H = () => who.height * (1 - .40 * me.crouch), tall = who.height;
+    const H = () => stature(me), tall = who.height;
     const support = (x, z, from) => { let best = space.floorAt(x, z, from); for (const [i, j] of [[.13, 0], [-.13, 0], [0, .13], [0, -.13]]) { const f = space.floorAt(x + i, z + j, from); if (f.y > best.y + .02 && f.s) best = f; } return best; };
     const room = (x, y, z) => { let r = space.roomAbove(x, y + .03, z); if (r < .4) r = 4; for (const [i, j] of [[.16, 0], [-.16, 0], [0, .16], [0, -.16]]) { const v = space.roomAbove(x + i, y + .03, z + j); if (v > .4) r = min(r, v); } return r + .03; };
 
@@ -55,13 +59,14 @@
     }
     // Qué haría el botón en este momento, y con qué palabra se ofrece.
     function offer(dx, dz) {
-      if (me.mode === 'hang') return {act: 'Subir'}; if (me.mode === 'climb' || me.mode === 'ladder') return {act: 'Soltarse'}; if (me.mode !== 'ground') return null;
+      if (me.mode === 'hang') return {act: 'Subir'}; if (me.mode === 'climb' || me.mode === 'ladder') return {act: 'Soltarse'}; if (me.mode !== 'ground' || me.slim > .5) return null; if (me.lying) return {act: 'Levantarse'}; if (me.prone > 0) return null;
       const d = doorway(dx, dz); if (d) return d; const l = rungs(dx, dz); if (l) return l;
       const o = probe(dx, dz, R + .55), w = window(dx, dz); if (w) return {act: me.hurry ? 'Saltar por la ventana' : 'Pasar por la ventana', w}; if (o) {
-        const k = o.rise / tall; if (o.room > tall * .55) { if (o.over && k < .72) return {act: 'Pasar', o}; if (k < .8) return {act: 'Subir', o}; if (o.rise <= who.reach) return {act: 'Trepar', o}; if (o.rise <= who.reach + who.highStill) return {act: 'Alcanzar el borde', o}; }
+        const k = o.rise / tall, c = k > .62 && under(dx, dz); if (c) return c; if (o.room > tall * .55) { if (o.over && k < .72) return {act: 'Pasar', o}; if (k < .8) return {act: 'Subir', o}; if (o.rise <= who.reach) return {act: 'Trepar', o}; if (o.rise <= who.reach + who.highStill) return {act: 'Alcanzar el borde', o}; }
         if (o.grip) return {act: 'Escalar', o, dc: o.grip.dc}; if (o.rise > who.reach) return {act: 'Saltar', o, why: o.rise < Infinity && o.rise <= who.reach + who.high ? 'Alcanzas el borde si llegas con carrera' : 'No hay de dónde agarrarse'};
-      } return {act: 'Saltar'};
+      } return under(dx, dz) || {act: 'Saltar'};
     }
+    const under = (dx, dz) => Site.crawl(space, me.pos, dx, dz, {height: tall, flat: who.size.flat}) ? {act: 'Pecho a tierra'} : null;
     const say = (kind, more) => tell({kind, ...more});
     function face(n) { me.yaw = atan2(-n[0], -n[2]); }
     function play(kind, path, dur, more) { me.mode = 'script'; me.script = {kind, path, dur: dur * who.ease, t: 0, u: 0, ...more}; me.vel = [0, 0, 0]; if (more?.n) me.script.yaw = atan2(-more.n[0], -more.n[2]); }
@@ -95,7 +100,7 @@
     }
     function act(want, dx, dz, run, manual = false) {
       if (me.mode === 'hang') return hoist(); if (me.mode === 'climb' || me.mode === 'ladder') { if (abyss() > HURTS && !(me.sure > 0)) { me.sure = 2.5; return say('aviso', {text: `Son ${Math.round(abyss() / FT)} pies hasta el suelo. Otra vez para soltarte de todos modos`}); } me.sure = 0; const n = me.wall.n; me.mode = 'air'; me.peak = me.pos[1]; me.vel = [n[0] * 1.6, 1, n[2] * 1.6]; rest = .5; return; }
-      if (me.mode !== 'ground' || rest > 0) return; const e = offer(dx, dz); if (!e) return; const o = e.o;
+      if (me.mode !== 'ground' || rest > 0) return; const e = offer(dx, dz); if (!e) return; const o = e.o; if (e.act === 'Levantarse') return void lie(false); if (e.act === 'Pecho a tierra') return void lie(true);
       if (me.draw > 0 && ['Trepar', 'Escalar', 'Alcanzar el borde'].includes(e.act) && stow()) { me.after = {want, dx, dz, run}; return say('guarda'); }
       if (e.door) return operate(e, run, manual); if (e.ladder) return e.top ? descend(e.ladder) : mount(e.ladder); if (e.w) return through(e.w, run);
       if (me.crouch > .5 && room(...me.pos) < tall * .97 && e.act === 'Saltar') return say('techo');
@@ -128,14 +133,61 @@
     function lower(o) {
       const n = o.n, seat = [o.p[0] - n[0] * .3, o.top, o.p[2] - n[2] * .3]; say('descuelga'); play('trepar', [[...me.pos], [o.p[0] - n[0] * .08, o.top - tall * .12, o.p[2] - n[2] * .08], [o.p[0] + n[0] * (R + .03), o.top - tall * .62, o.p[2] + n[2] * (R + .03)], below(o)], 1.25, {n, hands: holds(o), rise: o.rise, seat, rev: true, then: () => { hang(o); still = 0; me.latch = 'down'; }});
     }
+    /* Paredes angostas. Se mide el hueco y se compara con el cuerpo: si pasa de frente, sigue; si no, de lado y a media velocidad (así se cobra apretarse en 5e).
+     * Un arma larga a la espalda abulta: si es lo único que estorba, se la descuelga, la lleva en la mano y la vuelve a colgar al salir. */
+    const load = () => me.armed?.back && me.draw < 1 ? who.size.pack : 0; let look_ = 0, nagged = 0, freed = 0;
+    function squeeze(dt, want, dx, dz) {
+      const size = who.size, was = me.tight; nagged = max(0, nagged - dt); let t = null, out = {r: R, k: 1, turn: 0}, d = want ? [dx, dz] : was?.axis; if (was && want) { const c = was.axis[0] * dx + was.axis[1] * dz; if (abs(c) > .25) d = [was.axis[0] * Math.sign(c), was.axis[1] * Math.sign(c)]; }
+      if (d && (was || look_++ % 3 === 0)) t = Site.slot(space, me.pos, d[0], d[1], {height: H(), wide: max(size.wide * 1.15, 2 * R + .02) + .28}); if (t && !want && !t.here) t = null;
+      me.tight = t; let side = false; if (t) {
+        freed = 0; const pack = load(); t.fit = t.width >= max(size.wide * 1.15, 2 * R + .02) ? 'holgado' : t.width >= size.wide * 1.15 ? 'justo' : t.width >= size.deep + pack ? 'lado' : t.width >= size.deep ? 'estorba' : 'no'; side = t.fit === 'lado';
+        if (t.fit === 'estorba' && !me.drawn) { me.drawn = true; me.unslung = true; say('angosto', {pack: true}); } if (me.unslung && me.draw < 1) out.k = 0; if (t.fit === 'no' && nagged <= 0) { nagged = 5; say('angosto', {width: t.width, need: size.deep}); }
+        if (t.fit === 'justo') { out.r = min(R, t.width / 2 - .015); out.k = .8; } if (side) { out.k = .5; if (me.slim > .7) out.r = clamp(t.width / 2 - .015, .05, R); }
+        if (want && !['no', 'estorba'].includes(t.fit) && abs(t.off) < .34) { const k = t.off * min(1, dt * 6); me.pos[0] += t.n[0] * k; me.pos[2] += t.n[1] * k; }
+      } else if (me.unslung && (freed += dt) > .7) { me.unslung = false; me.drawn = false; }
+      me.slim = clamp(me.slim + (side ? 1 : -1) * dt * 4, 0, 1); if (side) { const a = atan2(d[0], d[1]), near = v => abs(((v - me.yaw) % (2 * PI) + 3 * PI) % (2 * PI) - PI), lead = me.armed?.side === 'L' ? -1 : 1; me.flank = me.slim > .3 ? near(a + PI / 2) < near(a - PI / 2) ? 1 : -1 : lead; out.yaw = a + me.flank * PI / 2; } return out;
+    }
+    /* Pecho a tierra. El cuerpo ya no es un poste: cuentan la cabeza, el centro y los pies. Avanza a la mitad (gatear cuesta doble en 5e) y no se cae de ninguna orilla. */
+    const spine = [.42, 0, -.42], along = (p, yaw, k) => [p[0] + Math.sin(yaw) * k * tall, p[1], p[2] + Math.cos(yaw) * k * tall];
+    function lay(at, yaw, pack) {
+      const q = [...at], flat = who.size.flat + pack; for (let i = 0; i < 4; i++) for (const k of spine) { const c = along(q, yaw, k), x = c[0], z = c[2]; space.push(c, .17, [.27, flat - .05]); q[0] += c[0] - x; q[2] += c[2] - z; }
+      for (const k of spine) { const c = along(q, yaw, k), f = space.floorAt(c[0], c[2], q[1] + .4); if (Site.blocked(space, c[0], c[2], .14, q[1] + .27, q[1] + flat - .05)) return null; if (k >= 0 && space.roomAbove(c[0], max(f.y, q[1] - .3) + .04, c[2]) + .04 < flat - .02) return null; }
+      return reachable([[at[0], at[1] + .3, at[2]], [q[0], q[1] + .3, q[2]]]) ? q : null;
+    }
+    function lie(v = !me.lying) {
+      if (v === me.lying) return true; const p = me.pos; if (v) {
+        if (me.mode !== 'ground' || me.slim > .3) return false; let q = null, yaw = me.yaw; for (const t of [0, .5, -.5, 1, -1, PI / 2, -PI / 2]) { q = lay(p, me.yaw + t, load()); if (q && hypot(q[0] - p[0], q[2] - p[2]) < .6) { yaw = me.yaw + t; break; } q = null; }
+        if (!q) { say('aviso', {text: 'Aquí no cabes acostado'}); return false; } me.lying = true; me.slide_ = [q[0] - p[0], q[2] - p[2], yaw]; me.vel = [0, 0, 0]; me.nook = null; say('suelo'); return true;
+      }
+      if (space.roomAbove(p[0], p[1] + .05, p[2]) < tall * .54) { say('techo'); return false; } me.lying = false; return true;
+    }
+    function crawling(dt, want, dx, dz) {
+      const p = me.pos, x0 = p[0], z0 = p[2], yaw0 = me.yaw; me.low = false; me.roof = null; me.vel = [0, 0, 0]; me.speed = 0; me.slim = 0; me.tight = null; me.lean = 0; me.ledge = null; me.crouch = clamp(me.crouch + dt * 4, 0, .82);
+      if (!me.lying) { me.prone = max(0, me.prone - dt / .75); me.tilt *= me.prone; const f = support(p[0], p[2], p[1] + .3); if (abs(f.y - p[1]) < .45) p[1] = f.y; return; }
+      const was = me.prone; me.prone = min(1, was + dt / .6); if (me.slide_) { const k = min(1, (me.prone - was) / max(1e-6, 1 - was)); p[0] += me.slide_[0] * k; p[2] += me.slide_[1] * k; me.slide_[0] *= 1 - k; me.slide_[1] *= 1 - k; me.yaw = turn(me.yaw, me.slide_[2], k); if (me.prone >= 1) me.slide_ = null; }
+      const pack = load(); let v = 0; if (want && me.prone > .85) { let a = ((atan2(dx, dz) - me.yaw) % (2 * PI) + 3 * PI) % (2 * PI) - PI; const back = abs(a) > 2.3; if (back) a -= Math.sign(a) * PI; me.yaw += clamp(a, -1.7 * dt, 1.7 * dt); v = who.walk * .5 * max(0, Math.cos(a)) ** 2 * want * (back ? -.7 : 1); }
+      const go = (v_, yaw) => { const s = v_ < 0 ? -1 : 1, q = [x0 + Math.sin(yaw) * v_ * dt, p[1], z0 + Math.cos(yaw) * v_ * dt], r = lay(q, yaw, pack); if (!r) return false; const f = support(r[0], r[2], p[1] + .3), h = along(r, yaw, .3 * s); if (p[1] - f.y > .4 || p[1] - space.floorAt(h[0], h[2], p[1] + .35).y > .6 || f.n[1] < STEEP) return false; p[0] = r[0]; p[2] = r[2]; p[1] = f.y; me.floor = f; return true; };
+      if (want && me.prone > .85) { if (!go(v, me.yaw) && !go(v, yaw0)) { p[0] = x0; p[2] = z0; me.yaw = yaw0; } const c = along(p, me.yaw, .6); if (pack && !me.drawn && space.roomAbove(c[0], p[1] + .05, c[2]) + .05 < who.size.flat + pack) { me.drawn = true; me.unslung = true; say('angosto', {pack: true}); } }
+      if (me.unslung) { const c = along(p, me.yaw, .62); if (min(...[c, p, along(p, me.yaw, -.62)].map(q => space.roomAbove(q[0], p[1] + .05, q[2]))) > who.size.flat + who.size.pack + .1) { if ((freed += dt) > .7) { me.unslung = false; me.drawn = false; } } else freed = 0; }
+      me.speed = hypot(p[0] - x0, p[2] - z0) / max(dt, 1e-4); me.backing = v < 0; const y = k => { const c = along(p, me.yaw, k), f = space.floorAt(c[0], c[2], p[1] + .45); return clamp(f.y - p[1], -.5, .45); }; me.tilt += (atan2(y(.42) - y(-.42), .84 * tall) - me.tilt) * min(1, dt * 8);
+    }
+    // Asomarse: el cuerpo se queda; salen la cabeza y un hombro, o se alza lo justo sobre el borde.
+    let told = false; const eyeOf = () => tall * (.93 - .36 * me.crouch);
+    function peep(dt, want, input) {
+      const ask = !!input.peek && want < .25 && me.slim <= 0; if (!input.peek) told = false; if (ask && !me.nook) { me.nook = Site.nook(space, me.pos, input.look ?? me.yaw, {height: tall, eye: eyeOf()}); if (me.nook) me.nook.eye = eyeOf(); else if (!told) { told = true; say('aviso', {text: 'Aquí no hay nada de qué asomarse'}); } }
+      me.lean = clamp(me.lean + (ask && me.nook ? 1 : -1) * dt * 4.2, 0, 1); if (me.lean <= 0 && !ask) me.nook = null; if (me.nook && !want) me.yaw = turn(me.yaw, me.nook.yaw, min(1, dt * 9)); return me.nook?.kind === 'arriba' && ask ? clamp((.93 - (me.nook.eye + me.nook.off[1]) / tall) / .36, 0, .82) : null;
+    }
+    // Cuánto se corre la cabeza al asomarse, en el mundo.
+    me.lie = lie; me.shift = () => me.nook && me.lean > 0 && me.nook.side ? me.nook.off.map(v => v * me.lean * me.lean * (3 - 2 * me.lean)) : [0, 0, 0]; me.canPeek = look => me.mode === 'ground' && !me.lying && me.prone <= 0 && me.slim <= 0 && !!Site.nook(space, me.pos, look, {height: tall, eye: eyeOf()});
     function ground(dt, want, dx, dz, input) {
+      if (me.lying || me.prone > 0) return crawling(dt, want, dx, dz); const sq = squeeze(dt, want, dx, dz), rise = peep(dt, want, input);
       const p = me.pos; const gap = k => { const v = room(p[0] + dx * k, p[1], p[2] + dz * k); return v > tall * .42 ? v : 9; }, ahead = want ? min(gap(.3), gap(.55)) : 9, here = room(...p), tight = min(here, ahead), must = tight < tall * 1.01, need = must ? clamp((1 - (tight - .05) / tall) / .40, .3, 1.2) : 0;
-      me.low = must; me.roof = must ? tight : null; const bend = max(input.crouch ? .82 : 0, need); me.crouch += clamp(bend - me.crouch, -dt * 4.5, dt * 6);
-      const beamed = me.balance > .5, top = (input.run && me.crouch < .3 && !beamed ? who.run : me.crouch > .3 ? who.sneak : who.walk) * (beamed ? .7 : 1) * min(1, want), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
+      me.low = must; me.roof = must ? tight : null; const bend = max(rise ?? (input.crouch ? .82 : 0), need); me.crouch += clamp(bend - me.crouch, -dt * 4.5, dt * 6);
+      const beamed = me.balance > .5, top = (input.run && me.crouch < .3 && !beamed ? who.run : me.crouch > .3 ? who.sneak : who.walk) * (beamed ? .7 : 1) * min(1, want) * (me.tight && sq.k < 1 ? min(1, who.walk * sq.k / max(.1, input.run && me.crouch < .3 ? who.run : who.walk)) : 1), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
       me.vel[0] += (dx * top * a - me.vel[0]) * k; me.vel[2] += (dz * top * a - me.vel[2]) * k; me.vel[1] = 0; ledge(dt, want, dx, dz, !!input.run); if (me.mode !== 'ground') return; const x0 = p[0], z0 = p[2]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt;
-      const h = H(), wall = space.push(p, R, [.42, h * .5, h * .78, h - .07]); let f = support(p[0], p[2], p[1] + .4);
+      const h = H(), wall = space.push(p, sq.r, [.42, h * .5, h * .78, h - .07]); let f = support(p[0], p[2], p[1] + .4);
       if (f.y > -1e8 && (f.n[1] < STEEP && !f.s && f.y > p[1] + .002)) { p[0] = x0; p[2] = z0; f = support(x0, z0, p[1] + .4); }
-      me.speed = hypot(p[0] - x0, p[2] - z0) / max(dt, 1e-4); if (want) me.yaw = turn(me.yaw, atan2(dx, dz), min(1, dt * 10));
+      me.speed = hypot(p[0] - x0, p[2] - z0) / max(dt, 1e-4); if (sq.yaw !== undefined) me.yaw = turn(me.yaw, sq.yaw, min(1, dt * 9)); else if (want) me.yaw = turn(me.yaw, atan2(dx, dz), min(1, dt * 10)); me.sidle = me.slim > 0 ? ((p[0] - x0) * Math.cos(me.yaw) - (p[2] - z0) * Math.sin(me.yaw)) / max(dt, 1e-4) : 0;
       if (p[1] - f.y > .42) { const l = !input.run && want && rungs(dx, dz); if (l?.top) { p[0] = x0; p[2] = z0; return descend(l.ladder); } me.mode = 'air'; me.peak = p[1]; me.jumped = null; const v = max(hypot(me.vel[0], me.vel[2]), .8); if (hypot(me.vel[0], me.vel[2]) > .2) { const l = hypot(me.vel[0], me.vel[2]); me.vel[0] *= v / l; me.vel[2] *= v / l; } return; }
       me.lift += f.y - p[1]; me.lift = clamp(me.lift, -.5, .5); p[1] = f.y; me.floor = f; me.lift *= Math.exp(-dt * 13);
       if (f.n[1] < STEEP && !f.s) { const l = hypot(f.n[0], f.n[2]) || 1; p[0] += f.n[0] / l * dt * 2.2; p[2] += f.n[2] / l * dt * 2.2; }
@@ -270,7 +322,7 @@
       me.yaw = turn(me.yaw, atan2(go.look[0], go.look[1]), min(1, dt * 12)); me.speed = min(who.walk, hypot(me.pos[0] - x0, me.pos[2] - z0) / max(dt, 1e-4));
     }
     // Enfundar o desenfundar. Se puede caminando; en una puerta o a media barda, espera.
-    function sheathe(v) { if (!me.armed || me.mode === 'climb' || me.mode === 'hang') return false; me.drawn = v === undefined ? !me.drawn : !!v; me.after = null; return true; }
+    function sheathe(v) { if (!me.armed || me.mode === 'climb' || me.mode === 'hang') return false; const next = v === undefined ? !me.drawn : !!v; if (!next && me.armed.back && me.tight?.here && me.tight.width < who.size.deep + who.size.pack) { say('aviso', {text: 'Aquí no cabe a la espalda'}); return false; } me.unslung = false; me.drawn = next; me.after = null; return true; }
     function arm(dt) {
       if (!me.armed) return; const calm = me.mode === 'script' || me.mode === 'door' ? 0 : 1; me.draw = clamp(me.draw + (me.drawn ? 1 : -1) * dt / (me.armed.time || .8) * calm, 0, 1);
       if (me.after && me.draw <= 0) { const a = me.after; me.after = null; if (me.mode === 'ground') act(a.want, a.dx, a.dz, a.run); }
@@ -281,21 +333,21 @@
       // Nadie queda debajo del terreno: si aparece enterrado, sale a la superficie.
       if (me.mode !== 'script') { const g = space.ground(me.pos[0], me.pos[2]).y; if (me.pos[1] < g - .02) { me.pos[1] = g; me.vel[1] = max(0, me.vel[1]); } }
       dt = min(dt, .05); let dx = input.x || 0, dz = input.z || 0; const want = min(1, hypot(dx, dz)); if (want > .05) { dx /= hypot(input.x || 0, input.z || 0); dz /= hypot(input.x || 0, input.z || 0); } else dx = dz = 0; const go = want > .05 ? want : 0;
-      rest = max(0, rest - dt); tired = max(0, tired - dt); me.sure = max(0, (me.sure || 0) - dt); if (!want) { if (me.latch === 'down') me.latch = false; } if (me.mode !== 'ground') me.ledge = null; me.land = max(0, me.land - dt * 3.2); const fx = go ? dx : Math.sin(me.yaw), fz = go ? dz : Math.cos(me.yaw), pressed = input.act && !lastAct; lastAct = !!input.act; me.hurry = !!input.run;
+      rest = max(0, rest - dt); tired = max(0, tired - dt); me.sure = max(0, (me.sure || 0) - dt); if (!want) { if (me.latch === 'down') me.latch = false; } if (me.mode !== 'ground') { me.ledge = me.tight = me.nook = null; me.lying = false; me.lean = 0; me.prone = max(0, me.prone - dt * 4); me.slim = max(0, me.slim - dt * 5); } me.land = max(0, me.land - dt * 3.2); const fx = go ? dx : Math.sin(me.yaw), fz = go ? dz : Math.cos(me.yaw), pressed = input.act && !lastAct; lastAct = !!input.act; me.hurry = !!input.run;
       arm(dt); if (me.flung) { me.flung.tick(dt); if (!me.flung.spin) me.flung = null; } if (pressed) act(go, fx, fz, !!input.run, input.swing !== undefined);
       if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz); else if (me.mode === 'climb') climb(dt, me.armed && me.draw > 0 ? 0 : go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt, input, go, dx, dz); else if (me.mode === 'hang') me.armed && me.draw > 0 ? hanging(dt, 0, 0, 0, {}) : hanging(dt, go, dx, dz, input); else scripted(dt); edges();
       if (me.mode !== 'ground') me.balance = max(0, me.balance - dt * 5); me.offer = offer(fx, fz); return me;
     }
-    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.put = (p, y = me.yaw) => { me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = null; if (me.task) { me.task.door.busy = null; me.task = null; } const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
+    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.put = (p, y = me.yaw) => { me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; if (me.task) { me.task.door.busy = null; me.task = null; } const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
     me.put(at); return me;
   }
 
   /* ¿Cuánto te tapa lo que hay entre tú y quien mira? De 0 (a la vista) a 1 (no te ve).
    * Agachado detrás de algo que cubra la mitad, o entre pasto alto, tienes ventaja en Sigilo sin pedirla. */
-  function cover(space, eye, p, height, want) { let hid = 0; const s = [0.12, .38, .64, .92]; for (const k of s) { const t = [p[0], p[1] + height * k, p[2]], v = [t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]], l = hypot(...v) || 1; if (space.ray(eye, v.map(c => c / l), l - .15, {land: true, want: want || (q => !q.ghost || q.veil)})) hid++; } return hid / s.length; }
+  function cover(space, eye, p, height, want, shift = [0, 0, 0]) { let hid = 0; const s = [0.12, .38, .64, .92]; for (const k of s) { const out = k > .9 ? 1 : k > .6 ? .55 : 0, t = [p[0] + shift[0] * out, p[1] + height * k, p[2] + shift[2] * out], v = [t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]], l = hypot(...v) || 1; if (space.ray(eye, v.map(c => c / l), l - .15, {land: true, want: want || (q => !q.ghost || q.veil)})) hid++; } return hid / s.length; }
   function hiding(space, me, eyes, {grass = 0, dark = false} = {}) {
-    const h = me.height * (1 - .40 * me.crouch), sneak = me.crouch > .5; let worst = 1; for (const e of eyes) worst = min(worst, cover(space, e, me.pos, h)); const deep = grass > 0 && h < grass * 1.35;
-    const level = worst >= 1 ? 'total' : worst >= .75 ? 'tres cuartos' : worst >= .5 ? 'media' : 'ninguna'; return {cover: worst, level, sneak, grass: deep, advantage: sneak && (worst >= .5 || deep || dark), bonus: worst >= .75 ? 5 : worst >= .5 ? 2 : 0};
+    const h = stature(me), shift = me.shift?.() || [0, 0, 0], peek = me.lean > .5, sneak = me.crouch > .5 || me.prone > .5 || peek; let worst = 1; for (const e of eyes) worst = min(worst, cover(space, e, me.pos, h, null, shift)); const deep = grass > 0 && h < grass * 1.35;
+    const level = worst >= 1 ? 'total' : worst >= .75 ? 'tres cuartos' : worst >= .5 ? 'media' : 'ninguna'; return {cover: worst, level, sneak, peek, prone: me.prone > .5, grass: deep, advantage: sneak && (worst >= .5 || deep || dark), bonus: worst >= .75 ? 5 : worst >= .5 ? 2 : 0};
   }
-  return {traits, walker, cover, hiding, left, inFeet, GRIPS, FT, RUNG, ONE_HAND, RADIUS: R};
+  return {traits, walker, cover, hiding, stature, left, inFeet, GRIPS, FT, RUNG, ONE_HAND, RADIUS: R};
 });

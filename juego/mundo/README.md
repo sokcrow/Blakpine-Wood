@@ -6,6 +6,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 |---|---|
 | `fh-mundo-forma.js` | Piezas sólidas (caja, poste, viga, roca, prisma), espacio, rayos, suelo, techo y empujes |
 | `fh-mundo-paso.js` | Caminar, saltar, pasar, trepar, colgarse, escalar, escaleras de mano, ventanas, puertas, agacharse, equilibrio y sigilo |
+| `fh-mundo-sitio.js` | Mide por dónde cabe un cuerpo, los huecos a ras del suelo y desde dónde se puede asomar |
 | `fh-mundo-puerta.js` | Puertas con bisagra: la hoja frena, tapa la vista y gira de verdad |
 | `fh-mundo-bulto.js` | El volumen del cuerpo con su ropa, medido sobre la malla |
 | `fh-mundo-funda.js` | Dónde va cada arma guardada y su funda, medida sobre la hoja |
@@ -14,7 +15,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-lugar.js` | Terreno, casas y cosas a partir de una lista de datos |
 | `fh-mundo-vista.js` | Dibujo, vista del personaje, carga por visión, casas que se abren, cámara |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
-| `fh-mundo-campo.js` | Datos del campo de pruebas: 16 zonas con letrero |
+| `fh-mundo-campo.js` | Datos del campo de pruebas: 20 zonas con letrero |
 | `fh-mundo-juego.js` | Controles, botones, panel y letreros |
 
 ## Un mapa es una lista
@@ -38,6 +39,14 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 
 - Ritmo al escalar: cuesta el doble, así que la base es la mitad de la velocidad (15 pies por turno con 30). Con velocidad de trepar se usa esa completa. Regla de la casa: encima va la soltura, `0.7 + 0.04 × (10 + Atletismo − CD)`, de 0.5 a 1.7; en escalera suma 0.03 por punto de Destreza. Está en `traits().pace(agarre)`.
 - Puerta con llave: Atletismo contra su CD, o Destreza con herramientas de ladrón para quien las usa. Si 10 + bono alcanza, no se tira. Se puede reintentar.
+
+## Caber, arrastrarse y asomarse
+
+- `traits({girth: {wide, deep, pack}})`: hombros, grosor de lado y lo que abulta un arma a la espalda. `girth(cuerpo)` lo mide sobre la malla con su ropa. Sin medidas, se estiman por la altura.
+- Paso angosto (`me.tight`, `me.slim`): si no hay holgura para los hombros, pasa de lado y a media velocidad. Si solo estorba el arma de la espalda (`armed.back`), la lleva en la mano y la cuelga al salir. Si no cabe el cuerpo, no pasa y avisa con medidas. Apretado no hay espacio para golpear ni conjurar (regla de la casa; el manual da desventaja).
+- Pecho a tierra (`me.lie()`, `me.prone`): choca con cabeza, centro y pies, avanza a la mitad, no se cae de orillas y no se levanta sin lugar. El arma va atravesada sobre los antebrazos y se ladea si el hueco es angosto (`st.across`).
+- Asomarse (`input.peek`, `input.look`, `me.nook`, `me.lean`): los pies no se mueven; sale la cabeza por la orilla o se alza sobre la barda. `cover` mide el cuerpo ladeado (`me.shift()`), y de ahí sale ½ o ¾. Puntería y vista parten de ese ojo. Cuenta como sigilo.
+- Golpe contra un muro: `bar_` detiene la mano, `apart` gira la hoja, y `me.clank` dice dónde topó.
 
 ## Escaleras, puertas y ventanas
 

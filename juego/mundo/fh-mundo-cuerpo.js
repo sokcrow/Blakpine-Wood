@@ -79,7 +79,7 @@
       st.air = toward(st.air, me.mode === 'air' ? 1 : 0, dt * 7); st.climb = toward(st.climb, me.mode === 'climb' || me.mode === 'ladder' ? 1 : 0, dt * 6); st.hang = toward(st.hang, me.mode === 'hang' ? 1 : 0, dt * 7); st.script = toward(st.script, me.mode === 'script' ? 1 : 0, dt * 9); st.door = toward(st.door, me.mode === 'door' ? 1 : 0, dt * 9);
       // De un guion que ya tenía las manos puestas se pasa directo, sin soltar.
       if (me.script?.held) { st.script = 1; st.hang = st.climb = 0; } if (me.mode === 'climb' && st.hang > .3) st.climb = max(st.climb, st.hang); if (st.script > .3 && me.mode === 'hang') st.hang = max(st.hang, st.script); if (st.script > .3 && me.mode === 'ladder') st.climb = max(st.climb, st.script);
-      const off = max(st.climb, st.hang), loose = max(off, st.script, st.air), firm = 1 - loose, cr = st.cr = (st.cr || 0) + (me.crouch - (st.cr || 0)) * min(1, dt * 14), S = b.sheath, toolHand = S ? S.side : b.side, busyHand = b.armed && (!me.armed || me.draw > .5) ? toolHand : null;
+      const off = max(st.climb, st.hang), loose = max(off, st.script, st.air), firm = 1 - loose, prone = me.prone ? ease(0, 1, me.prone) * (1 - st.air) : 0, flank = me.slim ? ease(0, 1, me.slim) : 0, cr = (st.cr = (st.cr || 0) + (me.crouch - (st.cr || 0)) * min(1, dt * 14)) * (1 - prone), S = b.sheath, toolHand = S ? S.side : b.side, busyHand = b.armed && (!me.armed || me.draw > .5) ? toolHand : null;
       /* Agachado tiene su propio andar: pasos largos y bajos, con cada pie quieto en el suelo mientras le toca cargar el peso. Parado, un pie adelante y el talón de atrás arriba. */
       st.duck = toward(st.duck || 0, me.low ? 1 : 0, dt * 5); const sneak = ease(.15, .7, cr) * firm; st.sneak = sneak; const lope = skirt ? .40 : .52, stalk = st.stalk = toward(st.stalk || 0, me.speed > .12 ? 1 : 0, dt * 4.5); st.beat = ((st.beat || 0) + (sneak > 0 ? me.speed * dt / (lope * H) : 0)) % 1;
       if (sneak > 0) for (const s of ['L', 'R']) {
@@ -87,11 +87,19 @@
         const rest_ = s === 'L' ? [.085, .10, .0] : [-.085, skirt ? -.05 : -.085, skirt ? .35 : .5], h1 = lerp(rest_[2], heel, stalk), at = [lerp(rest_[0], m * .062, stalk) * tall, L[s].ankle + lerp(sin(stalk * PI) * .02 * tall, up, stalk) + sin(max(0, h1)) * .065 * tall, lerp(rest_[1] * tall, z + .025 * tall, stalk)]; clipFoot[s] = mix(clipFoot[s], at, sneak); clipToe[s] = slerp(clipToe[s], qm(ax([0, 1, 0], m * lerp(.28, .10, stalk)), ax([1, 0, 0], h1)), sneak);
       }
       const beat = sin((st.beat + .05) * 2 * PI) * stalk * sneak;
+      // De lado por un paso angosto: un pie se abre, el otro lo alcanza, sin cruzarse.
+      if (flank > 0) { const v = me.sidle || 0, dir = st.sideTo = abs(v) > .05 ? Math.sign(v) : st.sideTo || -(me.flank || 1); st.side = ((st.side || 0) + abs(v) * dt / (.24 * H)) % 1; st.sideGo = toward(st.sideGo || 0, abs(v) > .05 ? 1 : 0, dt * 5);
+        for (const s of ['L', 'R']) { const m = L[s].m, f = (st.side + (s === 'L' ? 0 : .5)) % 1, r = .068 * tall, down = f < .6, x = down ? lerp(r, -r, f / .6) : lerp(-r, r, ease(.6, 1, f)), up = down ? 0 : sin((f - .6) / .4 * PI) * .03 * tall; clipFoot[s] = mix(clipFoot[s], [m * .072 * tall + dir * x * st.sideGo, L[s].ankle + up * st.sideGo, .01 * tall], flank); clipToe[s] = slerp(clipToe[s], ax([0, 1, 0], m * .12), flank); } } else st.sideTo = 0;
+      // Asomado: cuánto y hacia qué lado sale la cabeza.
+      const out_ = me.lean > 0 && me.shift ? dirModel(me.shift())[0] / scale : 0; if (out_) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [out_ * (L[s].m * out_ > 0 ? .55 : .10), 0, 0]);
       // --- cadera y espalda
       const feet = {}; let sink = 0; for (const s of ['L', 'R']) { const f = clipFoot[s], w = toWorld([f[0], 0, f[2]]), g = calm ? space.floorAt(w[0], w[2], me.pos[1] + .5) : null; let y = g && abs(g.y - me.pos[1]) < .46 ? g.y - P[1] : (me.pos[1] - P[1]) * (calm ? 1 : 0), n = g && abs(g.y - me.pos[1]) < .46 && g.n[1] > .5 ? g.n : [0, 1, 0]; const c = st.foot[s]; c.y += (y - c.y) * min(1, dt * 16); c.n = nrm(mix(c.n, n, min(1, dt * 12))); feet[s] = c.y / scale; sink = min(sink, c.y / scale); }
       st.drop += (sink - st.drop) * min(1, dt * 14); const slope = calm ? -(dirModel(me.floor.n)[2]) : 0; st.pitch += ((slope * .35 * (me.speed > .3 ? 1 : .3)) - st.pitch) * min(1, dt * 6);
       const squash = me.land * .13 * tall * firm; hip[1] += (st.drop * .94) * firm - cr * tall * lerp(skirt ? .205 : .228, .275, st.duck) * firm - squash + abs(beat) * .008 * tall; hip[2] -= cr * tall * .035 * firm + squash * .35;
       const stoop = cr * .78 * firm + me.land * .35 * firm + st.pitch; bend('Hips', stoop * .35, -beat * .10, st.lean * firm); bend('Spine', stoop * .45, beat * .10, -st.lean * .4 * firm); bend('Chest', stoop * .35 + st.duck * cr * .1, 0, -st.lean * .3 * firm);
+      if (out_) { const a = Math.asin(max(-.75, min(.75, out_ * .62 / (headY - hipY)))); hip[0] += out_ * .44; hip[1] -= abs(out_) * .10; bend('Hips', 0, 0, -a * .25); bend('Spine', 0, 0, -a * .40); bend('Chest', 0, 0, -a * .35); bend('Neck', 0, 0, a * .30); bend('Head', 0, 0, a * .40); }
+      // Pecho a tierra: la pelvis al suelo, la espalda tendida con la pendiente y la cabeza alzada lo que deje el techo.
+      if (prone > 0) { const go = me.speed > .05; st.crawl = (((st.crawl || 0) + (me.backing ? -1 : 1) * me.speed * dt / (.40 * H)) % 1 + 1) % 1; st.crawlGo = toward(st.crawlGo || 0, go ? 1 : 0, dt * 4); const w = cos(st.crawl * 2 * PI) * st.crawlGo; for (let i = 0; i < 3; i++) hip[i] = lerp(hip[i], [w * .012 * tall, .082 * tall, -.05 * tall][i], prone); hip[1] += sin(prone * PI) * .06 * tall; bend('Hips', prone * (PI / 2 - .02 - me.tilt), 0, w * .07 * prone); bend('Spine', -.08 * prone, 0, -w * .10 * prone); bend('Chest', -.14 * prone, 0, -w * .06 * prone); bend('Neck', -.42 * prone, 0, 0); bend('Head', -.42 * prone, 0, 0); }
       if (st.air > 0) { const up = sat(me.vel[1] / 4), dn = sat(-me.vel[1] / 6); bend('Spine', st.air * (.10 * dn - .05 * up), 0, 0); }
       // Lanza: el cuerpo acompaña a la mano. Recibe un golpe: se dobla y vuelve.
       if (me.cast) { const u = me.cast.t / me.cast.dur, back = ease(0, .3, u) * (1 - ease(.36, .5, u)), out = ease(.36, .5, u) * (1 - ease(.74, 1, u)), m = L[castSide()].m; bend('Hips', .10 * out - .05 * back, m * (.22 * back - .20 * out), 0); bend('Spine', .10 * out - .10 * back, m * (.20 * back - .16 * out), 0); hip[1] -= .02 * tall * (back + out); }
@@ -110,7 +118,7 @@
       if (st.door > 0 && me.task) { const T = me.task, m = L[T.hand].m, push = T.push * st.door, k = T.force ? 2.4 : T.threw ? 1.8 : 1; bend('Hips', .07 * push * k, -m * .10 * push * k, 0); bend('Spine', .08 * push * k, -m * .14 * push * k, 0); }
       if (me.armed && me.draw > 0 && me.draw < 1 && S && off <= 0) { const u = me.draw, m = L[S.side].m, k = S.cross ? -m * (.34 * ease(0, .25, u) * (1 - ease(.3, .66, u)) - .44 * ease(.4, .72, u) * (1 - ease(.8, 1, u))) : 0; bend('Spine', .06 * sin(u * PI), k, 0); bend('Chest', 0, k * .9, 0); }
       // --- la mirada
-      const see = me.look ? toModel(me.look) : null, eye = tall * .92, want = me.gaze ? [me.gaze[0], me.gaze[1] || 0] : see && see[2] > -.3 && !off ? [atan2(see[0], max(.15, see[2])), atan2(eye - see[1], hypot(see[0], see[2]))] : [st.spin * .25, me.ledge ? .5 : 0]; st.look[0] += (max(me.gaze ? -1.25 : -1, min(me.gaze ? 1.25 : 1, want[0])) - st.look[0]) * min(1, dt * (me.gaze ? 14 : 5)); if (!(st.climb > .5 && me.move?.[1] > 0)) st.look[1] += (max(-.6, min(.6, want[1])) - st.look[1]) * min(1, dt * 5);
+      const see = me.look ? toModel(me.look) : null, eye = tall * .92, want = flank > .4 ? [1.15 * (st.sideTo || 0), 0] : me.gaze ? [me.gaze[0], me.gaze[1] || 0] : see && see[2] > -.3 && !off ? [atan2(see[0], max(.15, see[2])), atan2(eye - see[1], hypot(see[0], see[2]))] : [st.spin * .25, me.ledge ? .5 : 0]; st.look[0] += (max(me.gaze ? -1.25 : -1, min(me.gaze ? 1.25 : 1, want[0])) - st.look[0]) * min(1, dt * (me.gaze ? 14 : 5)); if (!(st.climb > .5 && me.move?.[1] > 0)) st.look[1] += (max(-.6, min(.6, want[1])) - st.look[1]) * min(1, dt * 5);
       bend('Neck', st.look[1] * .4 - stoop * .48, st.look[0] * .4, 0); bend('Head', st.look[1] * .6 - stoop * .48, st.look[0] * .55, 0);
       chain(['Hips', 'Spine', 'Chest', 'Neck', 'Head', 'ShoulderL', 'UpperArmL', 'ForearmL', 'HandL', 'ShoulderR', 'UpperArmR', 'ForearmR', 'HandR', 'ThighL', 'ShinL', 'FootL', 'ThighR', 'ShinR', 'FootR']);
 
@@ -125,6 +133,7 @@
       const onWall = (lx, h, far = 1.1) => { const o = [me.pos[0] + W[0] * .3 + side[0] * lx, me.pos[1] + h, me.pos[2] + W[2] * .3 + side[2] * lx], r = space.ray(o, [-W[0], 0, -W[2]], far); return r ? {p: r.p, n: r.n} : null; };
       // Peldaños: mano y pie contrarios cambian juntos y nunca queda menos de dos apoyos. Sale de la altura, así que subir, bajar y parar encajan siempre.
       const rung = (off, base) => { const S = stride(), c = (me.pos[1] - step.y0) / (S * RUNG) + off, n = Math.floor(c), u = c - n, k = ease(.62, 1, u), at = max(0, S * n + base); return {y: step.y0 + (at + S * k * (S * n + base < 0 ? 0 : 1)) * RUNG, out: sin(sat((u - .62) / .38) * PI)}; };
+      const low_ = (x, z) => { const g = toWorld([x, 0, z]), f = space.floorAt(g[0], g[2], me.pos[1] + .45); return max(-.12 * tall, min(.12 * tall, (f.y - P[1]) / scale)); };
       const toes = n => { const f = [0, 0, 1], up = dirModel(n), fwd = nrm(sub(f, mul(up, dot(f, up)))); return frame([0, 1, 0], [0, 0, 1], up, fwd); };
       for (const s of ['L', 'R']) {
         const m = L[s].m; let at = clipFoot[s], tip = clipToe[s];
@@ -163,19 +172,24 @@
           if (f) { let p = f.p; const h = hold(key, p, {far: .24, time: quick(.24), lift: .10, n: W, free: !moving(other, hand)}); const t = add(toModel(h.p), add(mul(face, .075 * tall / 1), [0, L[s].ankle * .4, 0])); at = mix(at, t, off); tip = slerp(tip, qm(ax([0, 1, 0], m * .3), ax([1, 0, 0], -.35)), off); }
           else { const a = add(X[id.Hips], [m * .06 * tall, -hipY * .93, .02 * tall + .03 * tall * sin(st.t * 1.7 + m)]); at = mix(at, a, off); tip = slerp(tip, ax([1, 0, 0], .55), off); }
         }
+        if (prone > 0) { const c = (st.crawl + (s === 'L' ? 0 : .5)) % 1, pull = lerp(s === 'L' ? .12 : .55, .5 + .5 * cos(c * 2 * PI), st.crawlGo), x = m * lerp(.075, .17, pull) * tall, z = lerp(-.52, -.35, pull) * tall, a = [x, low_(x, z) + .034 * tall, z]; at = mix(at, a, prone); at[1] += sin(prone * PI) * .02 * tall; leg(s, at, {toe: slerp(tip, ax([1, 0, 0], 1.95), prone), pole: nrm(mix([m * .12, 0, 1], [m * lerp(.35, 1, pull), -lerp(1, .12, pull), .25], prone))}); (st.prev = st.prev || {})[s] = sub(at, X[id.Hips]); continue; }
         leg(s, at, {toe: tip, pole: nrm([m * (.12 + (skirt ? -.04 : .22) * cr * firm + (step ? .32 : skirt ? .08 : .75) * off), 0, 1])}); (st.prev = st.prev || {})[s] = sub(at, X[id.Hips]);
       }
       cloth(before);
 
       // --- brazos
       const gun = weapon(off);
-      const armed = busyHand, hug = me.mode === 'ground' && firm > .9 && me.speed < 2.3 && !me.fight;
+      const armed = busyHand, hug = me.mode === 'ground' && firm > .9 && me.speed < 2.3 && !me.fight && flank < .05 && prone <= 0;
       for (const s of ['L', 'R']) {
         const m = L[s].m; let w = 0, at = null, point = [0, 1, 0], palm = [0, 0, 1], curl = .1, pole;
         // Agachado, los brazos van recogidos al frente, listos; acompañan apenas al pie contrario.
         if (sneak > 0 && armed !== s && !(s === toolHand && gun?.w > .01) && !me.cast && !(me.task && s === me.task.hand)) { const u = X[id['UpperArm' + s]], a = add(u, [m * .015 * tall, -.165 * tall, (.150 - m * beat * .045) * tall]); arm(s, a, nrm([-m * .30, .12, 1]), nrm([-m * .75, -.6, 0]), sneak, {curl: .4, pole: nrm([m * .55, -1, -.55])}); }
         if (s === toolHand && gun?.w > .01) { const g = ease_(s, gun); arm(s, g.at, g.point, g.palm, g.w, {curl: 1, pole: elbow(S, s, {...g, deep: .4}, gun.pose), deep: .4, path: !!gun.path}); st.hand[s] = 0; continue; }
         if (gun?.off && s !== toolHand && gun.off.w > .01) { const g = ease_(s, {...gun.off, pole: [m * .8, -.6, -.8]}); arm(s, g.at, g.point, g.palm, g.w, {curl: .9, pole: elbow(S, s, g, gun.pose), path: true}); if (!(off > 0 || me.task || me.cast || me.script)) continue; }
+        // Pecho a tierra: se apoya en antebrazos y codos, y el brazo que avanza es el contrario a la pierna.
+        if (prone > 0) { const c = (st.crawl + (s === 'L' ? .5 : 0)) % 1, down = c < .6, k = lerp(.5, down ? 1 - c / .6 : ease(.6, 1, c), st.crawlGo), x = m * .12 * tall, z = X[id['UpperArm' + s]][2] + lerp(.03, .17, k) * tall, a = [x, low_(x, z) + (.022 + (down ? 0 : sin((c - .6) / .4 * PI) * .03 * st.crawlGo)) * tall, z]; arm(s, a, nrm([-m * .38, .02, 1]), [0, -1, 0], prone, {curl: .12, pole: nrm([m, -.22, -.3])}); if (prone > .5) continue; }
+        // De lado entre dos muros: los brazos van pegados al costado, nunca por delante.
+        if (flank > 0) { arm(s, add(X[id['UpperArm' + s]], [m * .055 * tall, -.32 * tall, .015 * tall]), nrm([m * .06, -1, .08]), [-m, 0, 0], flank, {curl: .15, pole: nrm([m * .5, -.2, -.3])}); if (flank > .5) continue; }
         if (step && off > 0) {
           // Las manos van por los largueros y los pies hacen el trabajo. Mano y pie contrarios cambian juntos. Con el arma en la mano, la otra recorre todo el paso.
           const B = max(2, Math.round((stride() > 1 ? .84 : 1.0) * H / RUNG)), one = !!busyHand, g = rung(one ? .25 : s === 'L' ? 0 : .5, one ? B : s === 'L' ? B : B - 1), slide = me.slide, x = step.w / 2 + .012, y = slide ? me.pos[1] + .86 * H : min(g.y, step.y1 + step.rails - .06);
@@ -222,11 +236,20 @@
     }
     /* Tampoco se mete en paredes, puertas ni techos: si un extremo topa, el arma gira desde el puño hasta quedar a ras de lo que topó. */
     function apart(S, p, q, pivot, key, planted = 0) {
-      const all = st.apart = st.apart || {}, calm = off_ => all[key] = slerp(all[key] || [0, 0, 0, 1], off_, min(1, dt * 18)); let k = [0, 0, 0, 1];
-      if (!me.fight && me.mode !== 'script' && !(st.climb > 0 || st.hang > 0)) { const o = toWorld(pivot), gap = .02 * tall;
+      const all = st.apart = st.apart || {}, calm = off_ => {
+        const was = all[key] || [0, 0, 0, 1]; if (!me.fight) return all[key] = slerp(was, off_, min(1, dt * 18));
+        // En un golpe corrige en el acto, pero nunca más de prisa que el propio tajo: así la hoja se aparta sin brincar de un lado a otro.
+        const d = rot(q, [0, 1, 0]), far = 2 * Math.acos(min(1, abs(was[0] * off_[0] + was[1] * off_[1] + was[2] * off_[2] + was[3] * off_[3]))), own = st.edge ? Math.acos(max(-1, min(1, dot(d, st.edge)))) : 0; st.edge = d; const soft = slerp(was, off_, far > 1e-4 ? min(1, (own * 1.6 + 7 * dt) / far) : 1), pokes = y => { const v = rot(soft, sub(add(p, rot(q, [0, y, 0])), pivot)), l = len(v), r = l > .08 * tall && space.ray(toWorld(pivot), dirWorld(nrm(v)), l * scale); return r && l * scale - r.t > .015; }; return all[key] = pokes(S.up) || pokes(-S.down) ? off_ : soft; }; let k = [0, 0, 0, 1];
+      if (me.mode !== 'script' && !(st.climb > 0 || st.hang > 0)) { const o = toWorld(pivot), gap = .02 * tall;
         for (let i = 0; i < 6; i++) { let worst = null; for (const y of [S.up, -S.down]) { const v = rot(k, sub(add(p, rot(q, [0, y, 0])), pivot)), l = len(v); if (l < .08 * tall) continue; const d = nrm(v), r = space.ray(o, dirWorld(d), (l + gap) * scale); if (!r || r.t < .001) continue; const n = dirModel(r.n), into = -dot(d, n); if (into < .05 || planted > .01 && n[1] > .7) continue; const deep = l + gap - r.t / scale; if (!worst || deep > worst.deep) worst = {d, n, l, deep, h: r.t / scale * into}; }
           if (!worst || worst.deep < .003 * tall) break; const {d, n, l, deep, h} = worst, c = max(-.98, min(.3, -(h - gap) / l)), side = add(sub(d, mul(n, dot(d, n))), mul(abs(n[1]) > .6 || me.low ? [0, 0, d[2] < -.1 ? -1 : 1] : [0, 1, 0], min(1, deep / l * 3))), t = nrm(sub(side, mul(n, dot(side, n)))); k = qm(arc(d, nrm(add(mul(t, sqrt(1 - c * c)), mul(n, c)))), k); } }
       const turn = calm(k); return {p: add(pivot, rot(turn, sub(p, pivot))), q: qm(turn, q), turn, much: 1 - abs(turn[3])};
+    }
+    /* Un golpe contra la pared: la mano no la cruza y el arma topa. `me.clank` avisa dónde, para que el golpe rebote ahí. */
+    function bar_(S, c, slip) {
+      const grip = add(c.p, mul(rot(c.q, [0, 1, 0]), slip)), from = [X[id.Chest][0] * .5, max(X[id.Chest][1], .3 * tall), X[id.Chest][2] * .3], v = sub(grip, from), l = len(v), room = .07 * tall; let want = [0, 0, 0];
+      if (me.fight && l > .01) { const d = nrm(v), r = space.ray(toWorld(from), dirWorld(d), (l + room) * scale); if (r) want = mul(d, r.t / scale - room - l); const tip = add(c.p, rot(c.q, [0, S.up, 0])), b2 = sub(tip, grip), l2 = len(b2), h = space.ray(toWorld(add(grip, want)), dirWorld(nrm(b2)), l2 * scale); const hit = h && l2 * scale - h.t > .05 ? h : r; me.clank = hit ? {p: hit.p, n: hit.n, s: hit.s} : null; } else me.clank = null;
+      const w = st.stop || [0, 0, 0], fast = len(want) > len(w) ? 1 : min(1, dt * 12); st.stop = mix(w, want, fast); if (len(st.stop) < 1e-4) { st.stop = null; return; } c.p = add(c.p, st.stop); c.much = max(c.much || 0, 1);
     }
     /* La postura con el arma en la mano: de la animación sale el vaivén del cuerpo, y las manos van adonde el arma las necesita. */
     function held(S, natural, off) {
@@ -250,7 +273,11 @@
       // Al golpear, la animación dice por dónde del mango va la otra mano; el IK la deja justo encima.
       if (!second && me.fight && F?.two && !S.colors?.shield) { const n1 = rot(natural.q, [0, 1, 0]), v = sub(X[id['Fingers' + o]], natural.p), y = dot(v, n1), miss = len(sub(v, mul(n1, y))); if (miss < .075 * tall && y > -S.down && y < S.up) second = {y, w: k_(st.both)}; }
       if (second) { st.two.y = st.two.w > .02 ? lerp(st.two.y, second.y, min(1, dt * 12)) : second.y; st.two.w = toward(st.two.w, second.w, dt * 7); } else st.two.w = toward(st.two.w, 0, dt * 7);
-      const a = apart(S, c.p, c.q, add(c.p, mul(rot(c.q, [0, 1, 0]), slip)), 'mano', planted); return {p: a.p, q: a.q, slip, w: max(k, ready, c.much || 0, sat(a.much * 400), me.fight && F ? 1 : 0), second: st.two.w > .01 ? {y: st.two.y, w: st.two.w} : null};
+      // Pecho a tierra el arma va como la lleva un soldado: atravesada delante del pecho, sobre los antebrazos. Si el hueco es angosto, se ladea lo justo para caber; de lado, junto a la mano que va por delante: las largas paradas, las hojas hacia abajo.
+      { const lie = me.prone ? ease(0, 1, me.prone) : 0, side = me.slim ? ease(0, 1, me.slim) : 0; if (lie > 0) { const k = .5 + .5 * cos(((st.crawl || 0) + (m > 0 ? .5 : 0)) * 2 * PI) * (st.crawlGo || 0); const hx = m * .15 * tall, z0 = sh[2] + lerp(.09, .15, k) * tall, o = toWorld([0, .10 * tall, z0]), room = v => { const r = space.ray(o, dirWorld([v, 0, 0]), 1.6 * tall * scale); return (r ? r.t / scale : 1.6 * tall) - .05 * tall; }, long = S.down > .3 * tall;
+        const a = min(1.25, Math.asin(min(1, max(.12, (room(-m) + .15 * tall) / S.up))), long ? Math.asin(min(1, max(.12, (room(m) - .15 * tall) / S.down))) : 9); st.across = st.across === undefined ? a : toward(st.across, a, dt * 2.5);
+        c.p = mix(c.p, [hx, .085 * tall, z0], lie); c.q = slerp(c.q, frame([0, 1, 0], [m, 0, 0], nrm([-m * sin(st.across), .02 + me.tilt * cos(st.across), cos(st.across)]), [0, -1, 0]), lie); } else if (side > 0) { const long = S.down > .3 * tall, d = nrm(long ? [m * .10, 1, 0] : [m * .5, -.85, 0]); c.p = mix(c.p, add(sh, [m * (long ? .13 : .10) * tall, (long ? -.20 : -.27) * tall, 0]), side); c.q = slerp(c.q, frame([0, 1, 0], [m, 0, 0], d, [0, 0, 1]), side); } const k = max(lie, side); if (k > 0) { slip *= 1 - k; if (k > .3) second = null; c.much = max(c.much || 0, k); } }
+      if (me.fight || st.stop) bar_(S, c, slip); const a = apart(S, c.p, c.q, add(c.p, mul(rot(c.q, [0, 1, 0]), slip)), 'mano', planted); return {p: a.p, q: a.q, slip, w: max(k, ready, c.much || 0, sat(a.much * 400), me.fight && F ? 1 : 0), second: st.two.w > .01 ? {y: st.two.y, w: st.two.w} : null};
     }
     const seconds = (S, h) => { if (!h.second) return null; const o = other(S), d = rot(h.q, [0, 1, 0]), m = L[o].m; return {...hold_(S, add(h.p, mul(d, h.second.y)), d, [m * .3, 0, 1], o), w: h.second.w}; };
     /* El codo también esquiva: se busca, girando alrededor de la línea hombro-muñeca, el lugar más cercano al natural donde el brazo no cruza el arma ni el tronco. */
@@ -269,7 +296,7 @@
     // Muñeca y codo no brincan: cambian de postura con calma aunque la mano vaya clavada al mango.
     const ease_ = (s, g) => { const w = st.wrist[s], k = min(1, dt * 16); if (!w || st.t - w.t > .1) st.wrist[s] = {t: st.t, point: g.point, palm: g.palm, pole: nrm(g.pole)}; else { w.t = st.t; for (const n of ['point', 'palm', 'pole']) w[n] = nrm(rot(slerp([0, 0, 0, 1], arc(w[n], nrm(g[n])), k), w[n])); w.palm = nrm(sub(w.palm, mul(w.point, dot(w.palm, w.point)))); } return {...g, ...st.wrist[s]}; };
     // Al pasar una barda, lo que cuelga de la cadera se va hacia atrás con el vuelo, en vez de arrastrar por la piedra.
-    const trail = (S, G) => { if (!st.trail || S.style === 'correa') return null; const down = S.d[1] < 0 ? S.d : mul(S.d, -1), now1 = rot(G, down), a = arc(now1, nrm([now1[0] * .3, lerp(.16, .42, st.vault), -1])); return slerp([0, 0, 0, 1], a, ease(0, 1, st.trail)); };
+    const trail = (S, G) => { if (S.style !== 'correa' && me.prone > 0) { const d = S.d[1] < 0 ? S.d : mul(S.d, -1), now1 = rot(G, d); return slerp([0, 0, 0, 1], arc(now1, nrm([L[S.side].m * (S.cross ? -.10 : .10), -.06 + me.tilt * -1, -1])), ease(0, .8, me.prone)); } if (S.style !== 'correa' && me.slim > 0) { const now1 = rot(G, S.d[1] < 0 ? S.d : mul(S.d, -1)); return slerp([0, 0, 0, 1], arc(now1, nrm([now1[0] * .5 + L[S.side].m * (S.cross ? -.06 : .06), -1, .02])), ease(0, 1, me.slim)); } if (!st.trail || S.style === 'correa') return null; const down = S.d[1] < 0 ? S.d : mul(S.d, -1), now1 = rot(G, down), a = arc(now1, nrm([now1[0] * .3, lerp(.16, .42, st.vault), -1])); return slerp([0, 0, 0, 1], a, ease(0, 1, st.trail)); };
     // Guardada: la funda cede un poco si la pierna o la cabeza la empujan, y la mano del otro lado descansa en el puño.
     function stowed(S, rest, off) {
       const G = Q[id[S.bone]], T = add(X[id[S.bone]], rot(G, add(S.p, mul(S.d, S.y)))), t0 = trail(S, G); if (t0) { rest = {p: add(T, rot(t0, sub(rest.p, T))), q: qm(t0, rest.q)}; } const c = clear_(S, rest.p, rest.q, T, st.nest, n => /Arm|Fore/.test(n) || st.trail > .2 && /Thigh|Shin|Hips/.test(n), {turnOnly: true, gap: .002}), a = apart(S, c.p, c.q, T, 'funda'), R = qm(qi(G), qm(qm(qm(a.turn, c.turn || [0, 0, 0, 1]), t0 || [0, 0, 0, 1]), G)); return {p: a.p, q: a.q, R};
@@ -321,5 +348,13 @@
     function set(walker, at, yaw, step) { me = walker; P = at; dt = step; cy = cos(yaw); sy = sin(yaw); let d = yaw - st.yaw; d = ((d % (2 * PI)) + 3 * PI) % (2 * PI) - PI; st.yaw = yaw; st.spin += ((step ? d / step : 0) - st.spin) * min(1, step * 8); st.lean += (max(-.2, min(.2, -st.spin * me.speed * .012)) - st.lean) * min(1, step * 6); if (me.mode === 'ground' || me.mode === 'air') for (const k of ['fL', 'fR']) delete st.hold[k]; }
     b.rig.pose = pose; return {set, state: st, where: n => toWorld(X[id[n]] || [0, 0, 0]), detach() { b.rig.pose = b.rig.gear = null; }};
   }
-  return {create, frame, reach, qm, rot};
+  /* Cuánto ocupa de verdad este cuerpo, con su ropa: de frente (hombros) y de lado (pecho y espalda, o el ancho de la cabeza, que va volteada).
+   * Se quitan los extremos, para que un mechón o la punta de una capa no cuenten como complexión. */
+  function girth(b) {
+    const G = b.meshes?.[0]?.geometry?.attributes; if (!G?.skinIndex) return null; const k = b.rig.scale, slot = b.rig.slot, P = G.position, B = G.skinIndex, W = G.skinWeight, trunk = new Set(['Hips', 'Spine', 'Chest'].map(n => slot[n])), z = [], x = [];
+    for (let i = 0; i < P.count; i++) { let j = 0; for (let q = 1; q < 4; q++) if (W.array[i * 4 + q] > W.array[i * 4 + j]) j = q; const o = B.array[i * 4 + j]; if (trunk.has(o)) z.push(P.getZ(i)); else if (o === slot.Head) x.push(P.getX(i)); }
+    const span = a => { a.sort((u, v) => u - v); return a.length ? (a[Math.floor(a.length * .97)] - a[Math.floor(a.length * .03)]) * k : 0; }; let at = 0; for (let j = slot.UpperArmL; j >= 0; j = b.rig.parent[j]) at += b.rig.home[j][0];
+    return {deep: max(span(z), span(x) * .92), wide: 2 * (abs(at) * k + .062 * b.height)};
+  }
+  return {girth, create, frame, reach, qm, rot};
 });

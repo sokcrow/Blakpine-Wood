@@ -110,7 +110,7 @@ void main(){float y=max(v.y,0.);vec3 c=mix(vec3(.66,.77,.84),vec3(.30,.52,.76),s
     function blob() { const o = new THREE.Mesh(new THREE.PlaneGeometry(.95, .95), new THREE.MeshBasicMaterial({map: spot, transparent: true, depthWrite: false})); o.rotation.order = 'YXZ'; o.renderOrder = 1; scene.add(o); return o; }
     let slow = 0, since = 0, fx = null;
     function frame({now, dt, me, height}) {
-      const p = me.pos; state.inside = place.within(p[0], p[2], p[1] + .5); eyes.look(p, max(.7, height * (.93 - .36 * me.crouch)), !since); eyes.settle(since ? dt : 9); since++; if (state.sky) { state.sky.position.copy(camera.position); state.sky.updateMatrixWorld(); } follow([p[0], p[1] - me.lift, p[2]], dt, height * (1 - .25 * me.crouch));
+      const p = me.pos; state.inside = place.within(p[0], p[2], p[1] + .5); { const o = me.shift?.() || [0, 0, 0], low = me.prone || 0; eyes.look([p[0] + o[0], p[1], p[2] + o[2]], max(.7 - .4 * low, height * (.93 - .36 * me.crouch) * (1 - low) + .2 * height * low), !since); }; eyes.settle(since ? dt : 9); since++; if (state.sky) { state.sky.position.copy(camera.position); state.sky.updateMatrixWorld(); } { const o = me.shift?.() || [0, 0, 0]; follow([p[0] + o[0], p[1] - me.lift, p[2] + o[2]], dt, height * (1 - .25 * me.crouch - .4 * (me.prone || 0))); };
       for (const u of units) if (u.door && u.node) u.node.rotation.y = u.door.yaw;
       if (now - turnAt > 140 || since < 3) { turnAt = now; load(now, since < 3); } wind.value = now / 1000;
       const F = fan.image.data; for (let i = 0; i < RAYS; i++) F[i * 4] = min(255, eyes.shown[i] / FAR * 255); fan.needsUpdate = true; U.fhEye.value.set(...eyes.eye); U.fhCam.value.copy(camera.position); U.fhMe.value.set(p[0], p[1] + height * .55, p[2]);

@@ -218,3 +218,26 @@ test('al lado de una escalera o un mueble pegado al muro no se brinca a través 
 test('brincar bajo un piso no agarra el de arriba ni manda de lado a través de la casa',()=>{
  const s=world(F.box(0,0,2,1.2,.8,1),F.box(0,2.6,0,12,.2,12));let last=null;const w=M.walker(s,M.traits(STRONG),{at:[0,0,0]});for(let i=0;i<400;i++){w.step(1/60,{z:1,act:i%35===3});assert.ok(w.pos[1]<2.2,'atravesó el techo');if(last)assert.ok(Math.hypot(w.pos[0]-last[0],w.pos[2]-last[2])<.25,'salto de lado');last=[...w.pos];}
 });
+const LEAN={height:1.8,girth:{wide:.56,deep:.32,pack:.13}},pair=w=>world(F.box(-2-w/2,0,3,4,2.6,1.6),F.box(2+w/2,0,3,4,2.6,1.6));
+function squeeze(gap,{back=false,drawn=false,...who}={}){const said=[],w=M.walker(pair(gap),M.traits({...STRONG,...LEAN,...who}),{at:[.12,0,.5],tell:e=>said.push(e)});if(back||drawn){w.armed={side:'R',two:true,time:.8,back};w.drawn=drawn;w.draw=drawn?1:0;}let side=0,held=false,t=0;for(;t<800&&w.pos[2]<5;t++){const dx=-w.pos[0],dz=6-w.pos[2],l=Math.hypot(dx,dz);w.step(1/60,{x:dx/l,z:dz/l});side=Math.max(side,w.slim);held=held||w.drawn;}for(let i=0;i<150;i++)w.step(1/60,{});return {w,said,side,held,through:w.pos[2]>4.5,t:t/60};}
+test('paso angosto: de frente si cabe, de lado y despacio si no, y si el cuerpo no da, no pasa y lo dice',()=>{
+ const wide=squeeze(1.2),side=squeeze(.42),tight=squeeze(.3);assert.ok(wide.through&&wide.side===0);assert.ok(side.through&&side.side===1&&side.t>wide.t*1.2);assert.equal(side.w.slim,0,'al salir vuelve a andar de frente');assert.ok(!tight.through);assert.ok(tight.said.some(e=>e.kind==='angosto'&&e.need>e.width));
+ assert.ok(squeeze(.3,{height:1,girth:{wide:.34,deep:.2,pack:.08}}).through,'un cuerpo menudo sí cabe');assert.ok(!squeeze(.42,{girth:{wide:.8,deep:.46,pack:.13}}).through,'uno corpulento no');
+});
+test('un arma a la espalda abulta: si estorba la lleva en la mano y la vuelve a colgar al salir',()=>{
+ const a=squeeze(.40,{back:true});assert.ok(a.through&&a.held);assert.ok(a.said.some(e=>e.kind==='angosto'&&e.pack));assert.equal(a.w.drawn,false);const b=squeeze(.55,{back:true});assert.ok(b.through&&!b.held,'con lugar de sobra no la toca');const c=squeeze(.40,{back:true,drawn:true});assert.ok(c.through&&c.w.drawn,'si ya la traía en la mano, se queda en la mano');
+ const w=M.walker(pair(.40),M.traits({...STRONG,...LEAN}),{at:[0,0,3]});w.armed={side:'R',back:true,time:.5};w.drawn=true;w.draw=1;hold(w,20,{z:1});assert.equal(w.sheathe(false),false,'adentro no se la puede colgar');
+});
+test('pecho a tierra: pasa donde agachado no, a media velocidad, y no se levanta sin lugar',()=>{
+ const s=()=>world(F.box(0,.5,4,6,2,2)),low=M.walker(s(),M.traits({...STRONG,...LEAN}),{at:[0,0,1]});hold(low,400,{z:1,crouch:true});assert.ok(low.pos[2]<3.1,'agachado no pasa');
+ const w=M.walker(s(),M.traits({...STRONG,...LEAN}),{at:[0,0,2.2]});hold(w,30,{z:1});assert.equal(w.offer.act,'Pecho a tierra');w.step(1/60,{z:1,act:true});hold(w,60,{});assert.ok(w.lying&&w.prone===1);const z=w.pos[2];hold(w,60,{z:1});const v=w.pos[2]-z;assert.ok(v>.3&&v<=w.who.walk*.5+.02,'avanzó '+v);
+ while(w.pos[2]<4)w.step(1/60,{z:1});assert.equal(w.lie(false),false);assert.ok(w.lying);hold(w,400,{z:1});assert.ok(w.pos[2]>6);assert.ok(w.lie(false));hold(w,90,{});assert.equal(w.prone,0);
+ const wall=M.walker(world(F.box(0,0,3,8,2,.4)),M.traits({...STRONG,...LEAN}),{at:[0,0,.8]});wall.lie(true);hold(wall,400,{z:1});assert.ok(wall.pos[2]+.42*1.8<2.9,'la cabeza no entra en el muro');
+});
+test('pecho a tierra nadie se cae de una orilla',()=>{const w=M.walker(world(F.box(0,0,0,6,3,6)),M.traits({...STRONG,...LEAN}),{at:[0,3,0]});w.lie(true);hold(w,900,{z:1});assert.ok(w.pos[1]>2.9&&w.pos[2]<3.1);});
+test('asomarse: el cuerpo se queda en su sitio y la cobertura baja de total a media o tres cuartos',()=>{
+ const s=world(F.box(0,0,1,2,2.5,.3)),eye=[0,1.6,9],w=M.walker(s,M.traits({...STRONG,...LEAN}),{at:[.75,0,.5]});assert.equal(M.hiding(s,w,[eye]).level,'total');assert.ok(w.canPeek(0));const p=[...w.pos];hold(w,60,{peek:true,look:0});const h=M.hiding(s,w,[eye]);assert.ok(['media','tres cuartos'].includes(h.level),h.level);assert.ok(h.peek&&h.sneak&&h.advantage&&h.bonus>=2);assert.ok(Math.hypot(w.pos[0]-p[0],w.pos[2]-p[2])<.05);assert.ok(!s.ray([w.pos[0]+w.shift()[0],1.67,w.pos[2]],[0,0,1],4),'ya ve');hold(w,60,{});assert.equal(w.lean,0);assert.equal(M.hiding(s,w,[eye]).level,'total');
+ const b=world(F.box(0,0,1,4,1.2,.3)),c=M.walker(b,M.traits({...STRONG,...LEAN}),{at:[0,0,.5]});hold(c,60,{crouch:true});assert.equal(M.hiding(b,c,[eye]).level,'total');hold(c,60,{crouch:true,peek:true,look:0});assert.equal(c.nook.kind,'arriba');assert.equal(M.hiding(b,c,[eye]).level,'tres cuartos');hold(c,60,{crouch:true});assert.ok(c.crouch>.8);
+ assert.ok(!M.walker(world(),M.traits(STRONG),{at:[0,0,0]}).canPeek(0),'en campo abierto no hay de qué');
+});
+test('el campo tiene pasos para cada complexión',()=>{for(const [x,deep,ok] of [[16.23,.32,true],[17.66,.27,true],[17.66,.40,false]]){const w=M.walker(S,M.traits({...STRONG,height:1.8,girth:{wide:.56,deep}}),{at:[x,0,6.8]});for(let i=0;i<700&&w.pos[2]<11;i++){const dx=x-w.pos[0],dz=11.5-w.pos[2],l=Math.hypot(dx,dz);w.step(1/60,{x:dx/l,z:dz/l});}assert.equal(w.pos[2]>10.5,ok,x+' '+deep+' '+w.pos[2]);}});
