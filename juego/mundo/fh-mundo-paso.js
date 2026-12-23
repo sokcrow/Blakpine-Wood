@@ -187,7 +187,7 @@
     // Cuánto se corre la cabeza al asomarse, en el mundo.
     me.lie = lie; me.shift = () => me.nook && me.lean > 0 && me.nook.side ? me.nook.off.map(v => v * me.lean * me.lean * (3 - 2 * me.lean)) : [0, 0, 0]; me.canPeek = look => me.mode === 'ground' && !me.lying && me.prone <= 0 && me.slim <= 0 && !!Site.nook(space, me.pos, look, {height: tall, eye: eyeOf()});
     function ground(dt, want, dx, dz, input) {
-      if (me.lying || me.prone > 0) return crawling(dt, want, dx, dz); const sq = squeeze(dt, want, dx, dz), rise = peep(dt, want, input);
+      if (me.lying || me.prone > 0) return crawling(dt, want, dx, dz); [dx, dz] = steer(dt, want, dx, dz); const sq = squeeze(dt, want, dx, dz), rise = peep(dt, want, input);
       const p = me.pos, gap = k => beneath(p[0] + dx * k, p[1], p[2] + dz * k, dx, dz), ahead = want ? min(gap(.3), gap(.55)) : 9, here = room(...p), tight = min(here, ahead), must = tight < tall * 1.01, need = must ? clamp((1 - (tight - .05) / tall) / .40, .3, 1.2) : 0;
       me.low = must; me.roof = must ? tight : null; const bend = max(rise ?? (input.crouch ? .82 : 0), need); me.crouch += clamp(bend - me.crouch, -dt * 4.5, dt * 6);
       const beamed = me.balance > .5, top = (input.run && me.crouch < .3 && !beamed ? who.run : me.crouch > .3 ? who.sneak : who.walk) * (beamed ? .7 : 1) * min(1, want) * (me.tight && sq.k < 1 ? min(1, who.walk * sq.k / max(.1, input.run && me.crouch < .3 ? who.run : who.walk)) : 1), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
@@ -215,7 +215,10 @@
       const y = p[1] + me.vel[1] * dt, f = support(p[0], p[2], p[1] + .3); if (me.vel[1] <= 0 && y <= f.y) { p[1] = f.y; me.floor = f; me.mode = 'ground'; const drop = me.peak - f.y, feet = drop / FT; me.land = clamp(-me.vel[1] / 9, .12, 1); me.vel[1] = 0; rest = .12; me.lift = 0; if (feet >= 10) say('caida', {feet: Math.round(feet), dice: min(20, floor(feet / 10))}); else say('aterriza', {force: me.land}); } else p[1] = y;
     }
     function climb(dt, want, dx, dz) {
-      const p = me.pos, w = me.wall, n = w.n, side = left(n), firmly = me.latch === 'down' && want > 0, rise = firmly ? -want : -(dx * n[0] + dz * n[2]) * want, slip = firmly ? 0 : (dx * side[0] + dz * side[2]) * want, v = who.pace(w.grip || undefined); me.move = [slip * v * .8, rise * v]; me.speed = hypot(...me.move);
+      const p = me.pos, w = me.wall, n = w.n, side = left(n), firmly = me.latch === 'down' && want > 0, rise = firmly ? -want : -(dx * n[0] + dz * n[2]) * want, slip = firmly ? 0 : (dx * side[0] + dz * side[2]) * want, top = who.pace(w.grip || undefined);
+      /* A tirones, como escala la gente: despacio mientras la mano busca, rápido cuando las piernas empujan. El promedio es justo la velocidad de su hoja.
+       * beat cuenta los ciclos (dos manos y dos pies) y armful cuánto se avanza en cada uno; el cuerpo saca de ahí a quién le toca moverse. */
+      me.armful = tall * clamp(.22 + .13 * top, .27, .38); me.beat = me.beat || 0; const v = top / (1 - .42 * Math.cos(4 * PI * (me.beat - .40))); me.move = [slip * v * .8, rise * v]; me.speed = hypot(...me.move); const y0 = p[1], x0 = p[0], z0 = p[2];
       const q = [p[0] + side[0] * me.move[0] * dt, p[1] + me.move[1] * dt, p[2] + side[2] * me.move[0] * dt], see = h => space.ray([q[0] + n[0] * .35, q[1] + h, q[2] + n[2] * .35], [-n[0], 0, -n[2]], 1.35, {want: s => !!s.grip || !s.ghost}), chest = see(tall * .62), head = see(tall * .98), foot = see(tall * .16);
       // Un alero o un piso que sobresale: se suelta la pared y se cuelga de su orilla.
       if (rise > 0 && (room(p[0], p[1], p[2]) < tall * 1.04 || head && !GRIPS[head.s?.grip] || chest && !GRIPS[chest.s?.grip])) { const o = eave(p, n); if (o) return hang(o); }
@@ -223,7 +226,7 @@
       if (!hit || !GRIPS[hit.s?.grip]) { if (rise < 0 && space.floorAt(p[0], p[2], p[1] + .3).y > p[1] - .1) return down(); if (abs(slip) > .1 || !hit || abyss() > HURTS) return; me.mode = 'air'; me.peak = p[1]; return; }
       if (rise > 0 && room(q[0], q[1], q[2]) < tall) return; const l = hypot(hit.n[0], hit.n[2]); if (l < .3) return; const m = [hit.n[0] / l, 0, hit.n[2] / l], k = min(1, dt * 9), N = [lerp(n[0], m[0], k), 0, lerp(n[2], m[2], k)], z = hypot(N[0], N[2]); w.n = [N[0] / z, 0, N[2] / z]; if (hit.s !== w.s) { w.s = hit.s; w.grip = GRIPS[hit.s.grip]; }
       // El cuerpo queda a un brazo de la pared, medido a la altura del pecho.
-      const off = .33; me.pos = [lerp(q[0], hit.p[0] + m[0] * off, min(1, dt * 14)), q[1], lerp(q[2], hit.p[2] + m[2] * off, min(1, dt * 14))]; w.lean = foot && chest ? (chest.p[0] - foot.p[0]) * -m[0] + (chest.p[2] - foot.p[2]) * -m[2] : 0; me.yaw = turn(me.yaw, atan2(-w.n[0], -w.n[2]), min(1, dt * 9)); me.crouch = max(0, me.crouch - dt * 4);
+      const off = .33; me.pos = [lerp(q[0], hit.p[0] + m[0] * off, min(1, dt * 14)), q[1], lerp(q[2], hit.p[2] + m[2] * off, min(1, dt * 14))]; me.beat += hypot(((me.pos[0] - x0) * side[0] + (me.pos[2] - z0) * side[2]) * 1.9, me.pos[1] - y0) / me.armful; w.lean = foot && chest ? (chest.p[0] - foot.p[0]) * -m[0] + (chest.p[2] - foot.p[2]) * -m[2] : 0; me.yaw = turn(me.yaw, atan2(-w.n[0], -w.n[2]), min(1, dt * 9)); me.crouch = max(0, me.crouch - dt * 4);
       if (rise < 0) { const f = support(me.pos[0], me.pos[2], me.pos[1] + .3); if (f.y >= me.pos[1] - .02) { me.pos[1] = f.y; me.floor = f; down(); } }
     }
     function eave(p, n) { for (let h = tall * .8; h <= who.reach + .35; h += .09) { const v = space.ray([p[0] + n[0] * 1.5, p[1] + h, p[2] + n[2] * 1.5], [-n[0], 0, -n[2]], 1.75); if (!v || v.s?.grip) continue; const f = space.floorAt(v.p[0] - n[0] * .1, v.p[2] - n[2] * .1, p[1] + who.reach + .6), top = f.y, up = space.roomAbove(v.p[0] - n[0] * .1, top + .03, v.p[2] - n[2] * .1); if (f.n[1] < .5 || top < v.p[1] - .02 || top - p[1] > who.reach + .4 || up < tall * .5) continue; return {n, p: [v.p[0], top, v.p[2]], top, s: v.s, grip: null, rise: top - p[1], room: up}; } return null; }
@@ -337,8 +340,20 @@
     }
     /* Andar sin soltar la manija: el cuerpo va a donde uno quiera y la hoja lo sigue. Topar con ella la empuja; alejarse, la jala.
      * Si ya no da más y se insiste, se suelta. Devuelve hacia dónde mira. */
+    /* Quien va hacia el hueco pero toparía con el marco se corre lo justo para entrar. No jala a quien camina a lo largo del muro ni a quien va a otra parte. */
+    function funnel(dx, dz, want) {
+      if (want < .3) return null; const p = me.pos; for (const d of space.doors) {
+        if (abs(p[1] - d.y) > .6) continue; const rx = p[0] - d.hinge[0], rz = p[2] - d.hinge[1], off = rx * d.n[0] + rz * d.n[1], along = rx * d.dir[0] + rz * d.dir[1]; if (abs(off) > 1.25 || along < -.45 || along > d.w + .45) continue;
+        const s = off >= 0 ? 1 : -1, into = -(dx * d.n[0] + dz * d.n[1]) * s, slip = dx * d.dir[0] + dz * d.dir[1]; if (into < .55 && !(abs(off) < .3 && abs(into) > .55)) continue; if (d.locked && !d.open) continue;
+        // La hoja abierta también quita lugar: del lado de la bisagra se deja pasar entre ella y el otro marco.
+        const a = d.angle, leaf = abs(a) > .3 ? max(0, Math.cos(a)) * d.w : 0, room = R + .06, lo = min(d.w / 2, (abs(a) > .3 ? leaf + .33 : room)), hi = d.w - room, l = lo > hi ? hi : lo, need = clamp(along, l, hi) - along; if (abs(need) < .01 || need * slip < -.35) continue;
+        return {x: d.dir[0] * Math.sign(need), z: d.dir[1] * Math.sign(need), need: abs(need), off: abs(off)};
+      } return null;
+    }
+    // Desvía el rumbo hacia el hueco: más cuanto más cerca está el muro.
+    function steer(dt, want, dx, dz) { const f = funnel(dx, dz, want); if (!f) return [dx, dz]; const k = min(1.4, f.need / max(.12, f.off - .38)), x = dx + f.x * k, z = dz + f.z * k, l = hypot(x, z) || 1; return [x / l, z / l]; }
     function lead(k, dt, want, dx, dz) {
-      const d = k.door, p = me.pos, leash = tall * .43, gap = .31, lever = k.g ?? d.w - .11, slid = lever < d.w - .13, was = d.angle, v = (me.crouch > .4 ? who.sneak : who.walk * .8) * min(1, want);
+      const d = k.door, p = me.pos, leash = tall * .43, gap = .31, lever = k.g ?? d.w - .11, slid = lever < d.w - .13, was = d.angle, v = (me.crouch > .4 ? who.sneak : who.walk * .8) * min(1, want); [dx, dz] = steer(dt, want, dx, dz);
       k.lead = min(1, (k.lead || 0) + dt * 6); const q = [p[0] + dx * v * k.lead * dt, p[1], p[2] + dz * v * k.lead * dt]; space.push(q, R, [.42, tall * .5, tall * .78], x => !x.ghost && !x.door);
       const grip = a => { const c = Math.cos(a), s = Math.sin(a); return [d.hinge[0] + (d.dir[0] * c + d.n[0] * s) * lever, d.hinge[1] + (d.dir[1] * c + d.n[1] * s) * lever]; };
       const wrong = a => { const h = grip(a); return max(0, gap - offLeaf(d, q, a)) * 2 + (slid ? 0 : max(0, hypot(h[0] - q[0], h[1] - q[2]) - leash)); }, side = d.face(p), w = k.own || d.way || d.only, lo = w > 0 ? 0 : -DOOR_OPEN, hi = w < 0 ? 0 : DOOR_OPEN;

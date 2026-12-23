@@ -272,3 +272,13 @@ test('con la manija tomada se camina: la hoja sigue al cuerpo, no lo atraviesa, 
  // Hacia atrás la abre jalando; hacia adelante, empujando y cruza.
  for(const [only,z] of [[1,-1],[-1,1]]){const s=shut({only}),d=s.doors[0],w=M.walker(s,M.traits(LEAN),{at:[.2,0,2.3]});hold(w,120,i=>({act:i>2,swing:0,z:i>25?z:0}));assert.ok(d.angle*only>.6,'andando la mueve '+d.angle);if(z>0){hold(w,60,{act:true,swing:0,z});assert.ok(w.pos[2]>3.4,'cruza con ella '+w.pos[2]);}}
 });
+test('camina hacia el marco y se acomoda a la entrada; a lo largo del muro nadie lo desvía',()=>{
+ for(const k of [1,-1])for(const x of [-.75,-.45,0,.4,.8]){const w=M.walker(shut(),M.traits(LEAN),{at:[x,0,3-k*1.1],yaw:k>0?0:Math.PI});hold(w,330,{z:k});assert.ok((w.pos[2]-3)*k>.6,`desde ${x} hacia ${k} se quedó en ${w.pos}`);}
+ const w=M.walker(shut(),M.traits(LEAN),{at:[-1.6,0,2.4]});hold(w,110,{x:1});assert.ok(Math.abs(w.pos[2]-2.4)<.02,'derecho junto al muro');
+});
+test('escalar va por ciclos: el paso rápido y el lento promedian la velocidad de la hoja, y las manos y los pies se turnan',()=>{
+ const wall=()=>world({...F.box(0,0,3,6,14,1),grip:'hiedra'}),who=M.traits({...STRONG,prof:3,athletics:1,height:1.75}),s=wall(),w=M.walker(s,who,{at:[0,0,2]}),b=bones(),l=B.create(b,s,{height:1.75}),N=['HandL','HandR','FootL','FootR'];const draw=()=>{b.reset();l.set(w,w.pos,w.yaw,1/60);b.rig.pose();return N.map(n=>l.where(n)[1]-w.pos[1]);};
+ hold(w,60,i=>({z:1,act:i===2}),draw);assert.equal(w.mode,'climb');
+ for(const dir of [1,-1]){const y0=w.pos[1],span=N.map(()=>[9,-9]);let lo=9,hi=0,last=w.pos[1],up=0,n=dir>0?420:300;hold(w,n,{z:dir},()=>{const v=Math.abs(w.pos[1]-last)*60;last=w.pos[1];lo=Math.min(lo,v);hi=Math.max(hi,v);draw().forEach((y,i)=>{span[i][0]=Math.min(span[i][0],y);span[i][1]=Math.max(span[i][1],y);});});
+  const mean=Math.abs(w.pos[1]-y0)/(n/60),pace=who.pace({dc:5});assert.ok(Math.abs(mean/pace-1)<.08,`media ${mean} de ${pace}`);assert.ok(hi/lo>1.8,'a tirones '+lo+' '+hi);for(const [i,[a,z]] of span.entries())assert.ok(z-a>.2*1.75*.8,`${N[i]} ${dir>0?'sube':'baja'} recorre ${z-a}`);}
+});
