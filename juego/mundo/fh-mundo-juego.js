@@ -20,7 +20,7 @@
       if (e.kind === 'caida') noise({at: [...me.pos], r: 14, what: 'caida'}); else if (e.kind === 'aterriza' && e.force > .45) noise({at: [...me.pos], r: 2 + e.force * 9, what: 'golpe'});
       if (e.kind === 'tirada') say(`${e.name}: ${e.skill} ${e.d} ${sign(e.mod ?? sheet.athletics)} = ${e.total} contra CD ${e.dc}. ${e.ok ? e.good || 'Te sujetas.' : e.bad || 'Te resbalas.'}`, e.ok ? 'good' : 'bad');
       else if (e.kind === 'escala') say(`${e.name}: ${e.feet} pies por turno${e.one ? ' con una mano' : ''}.${e.name === 'Escalera' ? ' Corre hacia abajo para deslizarte.' : ''}`); else if (e.kind === 'ventana' && !e.run && e.drop > 1.6) say('Sales de espaldas y te cuelgas del borde.'); else if (e.kind === 'colgado') say('Colgado del borde: adelante para subir, atrás para soltarte.');
-      else if (e.kind === 'caida') say(`Caes ${e.feet} pies: ${e.dice}d6 de daño contundente.`, 'bad'); else if (e.kind === 'aviso') say(e.text + '.'); else if (e.kind === 'guarda') say('Guardas el arma: hacen falta las dos manos.'); else if (e.kind === 'techo') say('Aquí no cabes de pie.');
+      else if (e.kind === 'caida') say(`Caes ${e.feet} pies: ${e.dice}d6 de daño contundente.`, 'bad'); else if (e.kind === 'aviso') say(e.text + '.'); else if (e.kind === 'orilla') say(`${e.feet} pies de caída, ${e.dice}d6. ${e.hang ? 'Sigue hacia la orilla para descolgarte, o salta.' : 'De aquí solo se baja saltando.'}`); else if (e.kind === 'guarda') say('Guardas el arma: hacen falta las dos manos.'); else if (e.kind === 'techo') say('Aquí no cabes de pie.');
     }
     const roll = () => 1 + floor(Math.random() * 20);
     async function dress(profile, sheetOf, at, yaw, tell) {

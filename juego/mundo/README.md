@@ -30,7 +30,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 - Salto largo: tantos pies como la Fuerza; salto alto: 3 + modificador. Sin carrera, la mitad (reglas 2014).
 - Lo que llega al pecho se pasa o se sube sin tirar. Lo que alcanzan las manos se trepa. Lo demás pide salto o de dónde agarrarse.
 - Escalar es Atletismo: escalera 0, hiedra y red 5, tronco y roca 10, muro 15, casi liso 20. Si 10 + Atletismo alcanza, no se tira; si no, una tirada por pared. (Las CD son de la casa: el manual las deja al DM.)
-- Caída: 1d6 por cada 10 pies.
+- Caída: 1d6 por cada 10 pies. Instinto: nadie camina ni corre hacia una caída que lastima; frena (`me.ledge`) y, si se insiste, se descuelga (`script.rev`, trepar al revés) y baja escalando o se suelta si ya no lastima. Para lanzarse, saltar.
 - La Destreza da soltura: hace más ágil el paso, el trepar y el equilibrio.
 - Sigilo: agachado, con la mitad del cuerpo cubierta o entre pasto alto, hay ventaja automática. Media cobertura +2 y tres cuartos +5 de CA se informan aparte. (La ventaja es regla de la casa.)
 

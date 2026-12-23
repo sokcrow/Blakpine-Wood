@@ -39,7 +39,7 @@ test('escalar: lo fácil sube sin tirada, lo difícil tira Atletismo una vez',()
 test('una base de piedra sin agarre no engaña: arriba hay que tener de dónde asirse',()=>{
  const s=world(F.box(0,0,5,6,.7,4,0,{grip:'muro'}),F.box(0,.7,5,6,5,3.9));const r=walk(s,STRONG,[0,0],[[0,5]],{act:t=>t>1&&(t*2%1)<.5,time:6});assert.ok(!r.has('escala'));
 });
-test('caer de alto cuenta los dados de caída',()=>{const r=walk(world(F.box(0,0,0,3,7,3)),STRONG,[0,0,7],[[0,5]]);const f=r.said.find(e=>e.kind==='caida');assert.ok(f);assert.equal(f.dice??f.n??2,2);});
+test('caer de alto cuenta los dados de caída',()=>{const r=walk(world(F.box(0,0,0,3,7,3)),STRONG,[0,0,7],[[0,5]],{act:tap(.1)});const f=r.said.find(e=>e.kind==='caida');assert.ok(f);assert.equal(f.dice??f.n??2,2);});
 test('sobre una viga camina en equilibrio y llega',()=>{let b=0;const r=walk(S,STRONG,[-22,11.4],[[-21.4,18.8]],{every:w=>{if(w.balance)b++;}});assert.ok(r.done);assert.ok(r.w.pos[1]>0);assert.ok(b>30);});
 test('se sale de la zanja sin ayuda de la viga',()=>{const r=walk(S,STRONG,[-18,11],[[-18,19]]);assert.ok(r.done);});
 test('la casa se sube por fuera y por dentro',()=>{
@@ -172,6 +172,17 @@ test('corriendo, la barda no frena: se pasa de una y se cae lejos; con algo detr
 test('colgado, el cuerpo queda a donde dan sus brazos y llega ahí sin brincar',()=>{
  const w=M.walker(world(F.box(0,0,3,6,2.5,3)),M.traits(STRONG),{at:[0,0,2-.9]});w.grasp=1.6;let y=null,jump=0,hung=0;for(let i=0;i<240&&hung<30;i++){w.step(1/60,{z:hung?0:1,act:i===20,run:false});if(w.mode==='hang'){if(y!==null)jump=Math.max(jump,Math.abs(w.pos[1]-y));hung++;}y=w.pos[1];}
  assert.equal(w.mode,'hang');assert.ok(Math.abs(w.pos[1]-(2.5-1.6))<.01,String(w.pos[1]));assert.ok(jump<.2,'brinco '+jump);for(let i=0;i<150;i++)w.step(1/60,{act:i===0});assert.ok(Math.abs(w.pos[1]-2.5)<.05);
+});
+test('instinto: caminar o correr hacia un vacío que lastima no cuesta vida; se frena y se descuelga',()=>{
+ const go=(h,{grip=null,run=false,who={str:10},steps=700}={})=>{const s=world({...F.box(0,0,0,6,h,3),grip}),said=[],modes=[],w=M.walker(s,M.traits(who),{at:[0,h,0],roll:()=>1,tell:e=>said.push(e.kind)});for(let i=0;i<steps;i++){w.step(1/60,{z:1,v:1,run});if(modes[modes.length-1]!==w.mode)modes.push(w.mode);}return{w,said,modes};};
+ for(const run of [false,true]){const a=go(3.2,{run});assert.equal(a.w.mode,'ground');assert.ok(a.w.pos[1]<.01);assert.ok(a.modes.includes('hang'));assert.ok(!a.said.includes('caida'));}
+ const b=go(7);assert.equal(b.w.mode,'hang','no se suelta por seguir empujando');for(let i=0;i<5;i++)b.w.step(1/60,{});for(let i=0;i<200;i++)b.w.step(1/60,{z:1,v:-1});assert.ok(b.said.includes('caida'),'si insiste de verdad, cae');
+ const c=go(7,{grip:'roca',who:{str:16,prof:3,athletics:1}});assert.ok(c.modes.includes('climb'));assert.equal(c.w.mode,'ground');assert.ok(!c.said.includes('caida'));
+ const d=go(1.5,{steps:120});assert.ok(!d.modes.includes('hang'),'lo bajito se brinca');
+ const e=go(4,{steps:30}).w;for(let i=0;i<240;i++)e.step(1/60,{x:.25,z:.2});assert.ok(e.pos[1]>3.9&&e.pos[2]<1.5);
+});
+test('soltarse de lo alto al escalar pide confirmar',()=>{
+ const w=M.walker(world({...F.box(0,0,3,6,8,1),grip:'roca'}),M.traits({str:16,prof:3,athletics:1}),{at:[0,0,2]});for(let i=0;i<400&&w.pos[1]<4.5;i++)w.step(1/60,{z:1,act:i===2});assert.equal(w.mode,'climb');w.step(1/60,{act:true});assert.equal(w.mode,'climb');w.step(1/60,{});w.step(1/60,{act:true});assert.equal(w.mode,'air');
 });
 const folk=(o={})=>({name:'Guardia',dc:12,w:{pos:[0,0,0],yaw:0,height:1.7},...o});
 test('la gente ve hacia donde voltea la cabeza, no hacia donde camina',()=>{
