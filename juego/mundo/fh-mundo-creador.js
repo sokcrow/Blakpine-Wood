@@ -79,7 +79,7 @@
 
   /* h: preview(héroe) → ficha dibujada, guide(perfil) → qué ofrece el Motor para esa raza, done(héroe), cancel(), aim(cerca). */
   function open({el, drawer, h, from = null}) {
-    let d = from ? reopen(from) : made(MADE[floor(Math.random() * MADE.length)]), tab = from ? 'raza' : 'listos', pasted = '', guide = null, busy = false, again = false, closed = false, wait = 0; const body = el('div', 'm-make'), tabs = el('div', 'm-pick m-slim m-tabs'), status = el('p', 'm-help'); status.setAttribute('role', 'status');
+    let d = from ? reopen(from) : made(MADE[floor(Math.random() * MADE.length)]), tab = from ? 'raza' : 'listos', pasted = '', guide = null, busy = false, again = false, closed = false, wait = 0; const body = el('div', 'm-make'), tabs = el('div', 'm-pick m-slim m-steps'), status = el('p', 'm-help'); status.setAttribute('role', 'status');
     const button = (text, go, cls = '', on) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; if (on !== undefined) b.setAttribute('aria-pressed', String(!!on)); return b; };
     // Dibujar tarda un poco: si se toca mucho seguido, solo se hace el último.
     const later = (ms = 140) => { root.clearTimeout(wait); wait = root.setTimeout(draw, ms); };
@@ -154,10 +154,10 @@
       for (const [k, x] of slides) { const b = [...body.querySelectorAll('.m-slim,.m-dyes')].find(v => v.getAttribute('aria-label') === k); if (b) b.scrollLeft = x; } if (focus) { const b = [...drawer.querySelectorAll('button')].find(v => v.textContent === focus); b?.focus({preventScroll: true}); }
       if (!slides.length) for (const b of body.querySelectorAll('.m-slim [aria-pressed=true]')) { const p = b.parentNode; p.scrollLeft = max(0, b.offsetLeft - p.clientWidth / 2); }
     }
-    const shut = () => { closed = true; root.clearTimeout(wait); drawer.hidden = true; drawer.classList.remove('m-low-panel', 'm-maker'); watch.disconnect(); }, back = () => { if (closed) return; shut(); h.cancel(); };
+    const shut = () => { closed = true; root.clearTimeout(wait); drawer.hidden = true; drawer.className = 'm-panel'; watch.disconnect(); }, back = () => { if (closed) return; shut(); h.cancel(); };
     const watch = new root.MutationObserver(() => { if (drawer.hidden) back(); }), head = el('header'), x = button('✕', back), foot = el('div', 'm-row m-foot'); x.setAttribute('aria-label', 'Cerrar sin guardar'); head.append(el('h2', '', from ? 'Cambiar a ' + from.name : 'Crear personaje'), x);
     foot.append(button('Otro aspecto', () => { d = {...d, again: d.again + 1}; fresh({}); }), button(from ? 'Guardar' : 'Jugar con este personaje', () => { d = tidy({...d, name: field.value}); if (!d.name) { status.textContent = 'Ponle nombre para guardarlo.'; field.focus(); drawer.scrollTop = 0; return; } const taken = !from || from.name !== d.name ? h.taken?.(d.name) : false; if (taken) { status.textContent = 'Ya hay alguien con ese nombre. Escoge otro.'; field.focus(); drawer.scrollTop = 0; return; } const v = hero(d); shut(); h.done(v, from); }, 'main'));
-    drawer.classList.add('m-low-panel', 'm-maker'); drawer.setAttribute('aria-label', 'Crear personaje'); drawer.replaceChildren(head, who, status, tabs, body, foot); drawer.hidden = false; drawer.scrollTop = 0; watch.observe(drawer, {attributes: true, attributeFilter: ['hidden']}); h.aim(false); paint(); draw(); return {close: back};
+    drawer.className = 'm-panel m-low-panel m-maker'; drawer.setAttribute('aria-label', 'Crear personaje'); drawer.replaceChildren(head, who, status, tabs, body, foot); drawer.hidden = false; drawer.scrollTop = 0; watch.observe(drawer, {attributes: true, attributeFilter: ['hidden']}); h.aim(false); paint(); draw(); return {close: back};
   }
   return {open, hero, tidy, made: () => MADE.map(made), sheet, kit, equip, skills, start, reopen, look, races, CLASS, SKILL, SET, name};
 });

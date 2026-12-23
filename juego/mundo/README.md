@@ -230,3 +230,35 @@ Lo chico y lo blando (`LOOSE` en `fh-mundo-cosas.js`) no choca, y una prueba rev
 - `fh-mundo-razas.js`: rasgos de cada raza. `live` ya funciona en el mundo (visión, nado, vuelo, aire, suerte); `table` lo resuelve la mesa.
 
 Incluye material del System Reference Document 5.1 y 5.2.1 de Wizards of the Coast LLC, con licencia Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/legalcode). Lanae, Moonfae, Elnae y Undae son pueblos propios de este mundo; las razas que no están en ese documento llevan rasgos y diseño de la casa.
+
+## La pantalla (HUD)
+
+La pantalla es del mundo: íconos chicos en las orillas y nada en medio. `fh-mundo-marco.js` guarda los dibujos, los avisos, las fichas de estado y las pestañas.
+
+- **Avisos**: se ve uno a la vez, arriba al centro, y dura 3.4 s cuando mucho. Se enseñan los de tono `good`, `bad` o `ya` (respuesta a lo que tocaste); sin tono, `say(texto)` va directo al Registro. `short` es lo que cabe en pantalla y `die: {n, dc, ok}` lo muestra como un dado. El texto entero siempre queda en Ficha → Registro.
+- **Botón principal**: su dibujo sale de `forAct(acción)`; la palabra acompaña las primeras tres veces que se usa cada acción (`lumen.sabe`) y luego se quita. Una acción nueva necesita su línea en `ACTS`; la prueba avisa si falta.
+- **Agacharse** es un toque; mantenerlo es pecho a tierra. Asomarse, herramientas, farol y equipo aparecen solo cuando sirven.
+- **Descansar**: tocar la hora abre Descanso (corto, dormir, comer, sentarse), Esperar, Clima y Ritmo. No hay botón fijo para sentarse o acostarse; junto a una silla o una cama lo ofrece el botón principal, y si hay alguien enfrente gana Hablar.
+- Con ratón y teclado el mando es una barra baja con la tecla de cada ícono; los paneles se abren a un lado.
+
+## El alma y la charla
+
+Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (trasfondo, dos rasgos con d8, ideal, vínculo y defecto con d6), con textos propios.
+
+- **`rules/dnd/fh-dnd-soul.js`**: `attach(p, {saved, give, seed})` le pone a alguien `p.soul` (lo que se guarda: solo identificadores y números) y `p.nature` (lo que se deduce: temperamento, temas, necesidades, costumbres). Los dados caen siempre igual para el mismo `id`; `give` fija piezas sueltas. Al crear un NPC nuevo basta llamar `attach` y guardar `p.soul`.
+- **En qué se nota**: cada cuánto necesita platicar, rezar, comer o dormir; si prefiere la posada o la plaza; qué tan puntual es; si se le escapa un chisme frente a un extraño, y cuánto lo distrae un ruido.
+- **`rules/dnd/fh-dnd-talk.js`**: arma lo que dicen. El Director (`common`, `theme`) compara los temas de los dos y lo que pasa alrededor, y sopla uno. La opinión sale del oficio y los rasgos; la forma, del temperamento, la INT y el CAR; lo que nota, de la SAB. El otro apoya, discute, pregunta o esquiva. Recuerdan de qué hablaron y cómo se cayeron.
+- **Para darles más de qué hablar** se agregan ideas sueltas a `TOPICS`: oraciones completas en minúscula y, tras «|», a quién le son propias. No hay que escribir diálogos. Es una gramática, no un modelo de lenguaje: dice lo que esas ideas permiten.
+- **Con el jugador**: apoyar, discutir o preguntar por qué cambia la confianza; con ella cuentan su pasado y lo que les preocupa. «Fijarte en cómo es» tira Perspicacia y deja anotado lo que descubriste.
+- **Vista del DM** (Ficha → Pruebas): el alma completa de cada vecino, volver a tirarla, y de qué platican y por qué.
+- Los guiones del DM (`guiones`) siguen con las frases de `fh-dnd-story-text.js`: ahí manda la historia.
+
+## Agua, despensa y tiendas a la vista
+
+- **`fh-mundo-hogar.js`** (puro): cada casa tiene su tinaja (44 litros) y su despensa (12 lugares). El agua se gasta sola en cocinar y lavar, y cada quien bebe de ahí. La comida se come por orden de caducidad; el pescado y la carne se salan si hay sal, y lo pasado se tira. Se guarda en `lumen.<mapa>.hogar`.
+- **Sed**: es una necesidad más en `fh-mundo-mente.js`. Con agua en casa toma ahí; si no, va a la fuente o a la posada.
+- **Acarrear** (`acarrea <casa>` en el día de alguien, o por su cuenta si la tinaja baja de 28 %): toma la cubeta vacía, va al pozo o a la fuente más cercana (`wells` del mapa), la llena, regresa y la vacía. Con la cubeta en la mano no cambia de plan hasta terminar el viaje. En la fuente la hunde; en el pozo jala la soga.
+- **Compras**: escoge lo que falta en su casa (`wants`), lo carga y lo guarda al llegar.
+- **En el mapa**: `tinaja` más un `sitio` llamado `<casa>.agua`, y un `estante` con `despensa: true`.
+- **`fh-mundo-tienda.js`**: un `estante`, `mostrador`, `mesa_venta` o `puesto` con `vende: [productos]` y `tienda: id` enseña su mercancía. Se escoge ahí mismo y quien atiende contesta desde su lugar. Lo vendido desaparece de la repisa; los puestos de la calle se levantan al cerrar. Un producto nuevo necesita su figura en `FIG` (hay prueba que lo revisa).
+- Hablar con quien atiende sirve para vender y para ganarse la rebaja, que dura ese día.
