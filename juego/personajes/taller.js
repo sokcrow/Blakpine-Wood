@@ -94,14 +94,15 @@ export function features(ch) {
 }
 export function create({makeCanvas}) {
   const built = new Map();
-  function actor(key, {spec, profile, size = 512, clips = FIRST, live = false}) {
-    const raw = armed(spec, profile) || roll(profile), chosen = complete(raw), grow = (Number(raw.tall) || chosen.body.height) / chosen.body.height, ch = build(chosen), canvas = makeCanvas(size);
+  // under: la ropa que va bajo la armadura. Solo se cambia a quien trae armadura; a los demás, su atuendo es su ropa.
+  function actor(key, {spec, profile, under = null, size = 512, clips = FIRST, live = false}) {
+    const own = armed(spec, profile) || roll(profile), raw = under && own.armor?.chest && own.armor.chest !== 'ninguno' ? {...own, ...under} : own, chosen = complete(raw), grow = (Number(raw.tall) || chosen.body.height) / chosen.body.height, ch = build(chosen), canvas = makeCanvas(size);
     paintAtlas(canvas.getContext('2d'), ch, size, true);
     built.set(key, ch);
     const shape = geometry(ch); let face = null; try { face = portrait(shape, ch, canvas.getContext('2d').getImageData(0, 0, size, size)); } catch {}
     // De cerca la cara es otra capa, con párpados, cejas y boca que se mueven; entonces no va pintada en la piel.
     let mimic = null; if (live) try { mimic = features(ch); paintAtlas(canvas.getContext('2d'), ch, size); } catch { mimic = null; }
-    return {key, spec: chosen, geometry: shape, face, mimic, bones: skeleton(ch), grip: ch.grip?.side ? {side: ch.grip.side, kind: ch.grip.kind, off: (ch.grip.off || 0) * ch.grip.cm} : null, clips: clips.map(c => clip(ch, c)).filter(Boolean), height: ch.height * ch.scale * grow, scale: ch.scale * grow, canvas};
+    return {key, spec: chosen, geometry: shape, /* cada prenda, en el orden de la malla, y sus cuadros */ parts: ch.parts.map(p => ({name: p.name, n: p.F.length})), face, mimic, bones: skeleton(ch), grip: ch.grip?.side ? {side: ch.grip.side, kind: ch.grip.kind, off: (ch.grip.off || 0) * ch.grip.cm} : null, clips: clips.map(c => clip(ch, c)).filter(Boolean), height: ch.height * ch.scale * grow, scale: ch.scale * grow, canvas};
   }
   return {actor, clip: (key, name) => built.has(key) ? clip(built.get(key), name) : null, drop: key => built.delete(key), names: () => Object.keys(CLIPS)};
 }

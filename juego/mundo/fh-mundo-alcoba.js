@@ -3,12 +3,12 @@
  * Todo cambio es de una sola pieza: si se interrumpe o falla, nada se movió. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(root, node ? require('./fh-mundo-equipo.js') : root.FHMundoEquipo));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(root, node ? require('./fh-mundo-equipo.js') : root.FHMundoEquipo, node ? require('./fh-mundo-prenda.js') : root.FHMundoPrenda));
   if (node) module.exports = api;
   root.FHMundoAlcoba = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (root, E) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root, E, P) {
   'use strict';
-  const {sin, cos, abs, max, min, hypot, atan2, PI} = Math, KEY = 'lumen.equipo';
+  const {sin, cos, abs, max, min, hypot, atan2, PI} = Math, KEY = 'lumen.equipo', WEAR = 'lumen.ropa';
   const mins = n => n < 1 ? 'un momento' : n === 1 ? '1 minuto' : `${n} minutos`;
 
   /* Lugares para dejar algo cerca de una cama o de donde se está. stand(x, y, z): ¿cabe alguien de pie ahí? Solo se ofrece lo que se puede ir a recoger. */
@@ -27,29 +27,36 @@
   function create({view, place, map, tag, el, say, hud, drawer, sky, before = null, store = root.localStorage, h}) {
     const read = () => { try { const v = JSON.parse(store.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }, write = () => { try { store.setItem(KEY, JSON.stringify({...read(), [who]: gear.save()})); } catch { /* sin almacén se juega igual */ } };
     let gear = null, base = null, who = '', job = null, shown = [], moving = false, turn = 0; const btn = el('button', 'm-lamp m-gear'); btn.type = 'button'; btn.hidden = true; before ? hud.insertBefore(btn, before) : hud.append(btn);
-    const clear = l => { for (const s of l) view.unmodel(s.o); l.length = 0; }, set = (pile, look, type) => { const o = view.model(E.shape(pile, look, type)); o.position.set(...pile.at); o.rotation.y = pile.yaw; return {o, at: pile.at}; };
+    /* Los montones son las prendas de verdad: la malla y la textura del cuerpo con todo puesto (kit). Se pide una sola vez, cuando hace falta. */
+    const clear = l => { for (const s of l) drop(s); l.length = 0; }, drop = s => { s.gone = true; s.pile?.dispose(); };
+    // Cuánto hay libre a cada lado del montón, para que nada se meta en la cama o la pared.
+    const room = p => [-1, 1].map(m => { let d = 1; for (const y of [.15, .4]) { const q = place.space.ray([p.at[0], p.at[1] + y, p.at[2]], [m * Math.cos(p.yaw), 0, -m * Math.sin(p.yaw)], 1, {want: s => !s.ghost}); if (q) d = min(d, q.t); } return d; });
+    function set(pile, kit, map = null) { pile = {...pile, room: ['soporte', 'baul', 'mesa'].includes(pile.where) ? null : room(pile)}; const s = {at: pile.at, gone: false, pile: null, visible: true}; Promise.resolve(kit).then(D => { if (s.gone || !D) return; const o = s.pile = P.build(h.THREE, D, pile, map); o.group.position.set(...pile.at); o.group.rotation.y = pile.yaw; o.group.visible = false; view.scene.add(o.group); h.veil(o); }).catch(error => console.error('[Lumen] equipo a la vista', error)); return s; }
+    const show = s => { if (!s.pile) return; const how = seen(s.at); if (s.pile.group.visible = !!how) h.light(s.pile, s.at, how === 'gris'); };
+    let kit = null; const suit = () => kit ||= h.kit(base).catch(error => { kit = null; throw error; });
+    const closet = () => { try { const v = JSON.parse(store.getItem(WEAR)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }, ropa = hero => E.clothes(closet()[hero.name], hero.name);
     // Se ve como los muebles: si se está en el mismo cuarto o casa, siempre; de lejos, si los ojos llegan.
-    const seen = p => { if (view.above(p)) return false; const m = h.me().pos, H = place.within(p[0], p[2], p[1] + .5); return (H ? place.within(m[0], m[2], m[1] + .5) === H : hypot(p[0] - m[0], p[2] - m[2]) < 6) || !!view.knows(p); };
+    const seen = p => { if (view.above(p)) return false; const m = h.me().pos, H = place.within(p[0], p[2], p[1] + .5); return view.knows(p) || ((H ? place.within(m[0], m[2], m[1] + .5) === H : hypot(p[0] - m[0], p[2] - m[2]) < 6) ? view.sight?.black > .5 ? 'gris' : 'color' : null); };
     const fix = () => { for (const p of E.PARTS) { const a = gear.away[p]; if (!a || a.map !== tag) continue; const f = place.space.floorAt(a.at[0], a.at[2], a.at[1] + .6), out = max(abs(a.at[0]), abs(a.at[2])) > place.bound; if (out || abs(f.y - a.at[1]) > .6) { const [x, z] = map.spawn; gear.move(p, {at: [x + .8, place.space.floorAt(x + .8, z, 9).y, z], where: 'piso', name: 'el inicio'}); } } };
-    const draw = () => { clear(shown); for (const p of gear.piles(tag)) shown.push(set(p, base, gear.type)); };
-    const outfit = (g = gear) => E.outfit(base, {level: g.level, arms: g.armsOn}, who);
+    const draw = () => { clear(shown); for (const p of gear.piles(tag)) shown.push(set(p, suit())); };
+    const outfit = (g = gear) => E.outfit(base, {level: g.level, arms: g.armsOn}, E.garments(ropa({name: who})));
     // Quien entra a jugar: spec es su ficha completa. Devuelve la ficha con la que toca dibujarlo.
-    function load(hero, spec) { quit(); who = hero.name; base = spec; gear = E.create({saved: read()[who], armorId: hero.armorId, shield: !!spec.weapon?.shield, armed: !!spec.weapon && spec.weapon.type !== 'ninguna'}); fix(); draw(); return gear.full ? null : outfit(); }
+    function load(hero, spec, data = null) { quit(); trying = null; who = hero.name; base = spec; kit = data ? Promise.resolve(data) : null; gear = E.create({saved: read()[who], armorId: hero.armorId, shield: !!spec.weapon?.shield, armed: !!spec.weapon && spec.weapon.type !== 'ninguna'}); fix(); draw(); return gear.full ? null : outfit(); }
     const saved = hero => { const v = read()[hero.name]; return !!v && E.PARTS.some(p => v[p]); };
     const named = p => { const H = place.within(p[0], p[2], p[1] + .5), s = H && (map.shops?.[H.id]?.name || (H.id === 'cuartel' ? 'el cuartel' : H.id === 'templo' ? 'el templo' : 'una casa')); return `${s || 'campo abierto'}, ${map.city ? 'en la ciudad' : 'en el campo de pruebas'}`; };
     const copy = () => E.create({saved: gear.save(), armorId: h.hero().armorId, shield: gear.shield, armed: gear.armed});
 
     // ---- gastar el tiempo y, al final, cambiar todo de una vez
     function work(minutes, name, change, then) {
-      const m = h.me(), done = async () => { job = null; moving = true; const next = copy(); change(next); let ok = false; try { ok = await h.swap(E.outfit(base, {level: next.level, arms: next.armsOn}, who)); } catch (error) { console.error('[Lumen] equipo', error); } moving = false; if (!ok) return say('No pudiste cambiarte. Tu equipo sigue como estaba.', 'bad'); gear = next; write(); draw(); h.card(); then?.(); };
-      if (!minutes) return void done(); if (h.danger()) return say('No hay tiempo para eso: hay peligro cerca.', 'bad'); const secs = min(4, 1.2 + minutes * .28); job = {t: 0, secs, minutes, at: [...m.pos], done, task: null};
+      const m = h.me(), done = async () => { job = null; moving = true; const next = copy(); change(next); let ok = false; try { ok = await h.swap(outfit(next)); } catch (error) { console.error('[Lumen] equipo', error); } moving = false; if (!ok) return say('No pudiste cambiarte. Tu equipo sigue como estaba.', 'bad'); gear = next; write(); draw(); h.card(); then?.(); };
+      suit(); if (!minutes) return void done(); if (h.danger()) return say('No hay tiempo para eso: hay peligro cerca.', 'bad'); const secs = min(4, 1.2 + minutes * .28); job = {t: 0, secs, minutes, at: [...m.pos], done, task: null};
       if (h.live()) { const T = h.tiempo(); T.stop(); job.task = T.begin('viste', minutes); if (job.task) { job.task.name = name; job.task.secs = secs; } } say(`${name}: ${mins(minutes)}.`);
     }
     function quit(word) { if (!job) return; const T = h.tiempo(); if (job.task && T?.task() === job.task) T.stop(); job = null; if (word) say(word); }
     function step(dt) {
       const m = h.me(); if (!m || !gear) return; if (job) { job.t += dt; const T = h.tiempo(); if (h.danger() || hypot(m.pos[0] - job.at[0], m.pos[2] - job.at[2]) > .4 || !['ground', 'rest'].includes(m.mode)) quit('No terminaste de cambiarte: sigues como estabas.'); else if (job.task) { if (job.task.left <= 1e-6) job.done(); else if (T.task() !== job.task) quit('No terminaste de cambiarte: sigues como estabas.'); } else { sky.pass(job.minutes * dt / job.secs); if (job.t >= job.secs) job.done(); } }
-      const n = !job && !moving && ['ground', 'rest'].includes(m.mode) ? reach() : [], word = job ? 'Dejar de cambiarte' : n.length ? 'Tomar tu equipo' : ''; btn.hidden = !word || m.asleep; if (word && btn.textContent !== word) btn.textContent = word;
-      for (const s of shown) s.o.visible = seen(s.at); if ((turn += dt) > .5) { turn = 0; night(); }
+      const n = !job && !moving && !trying && ['ground', 'rest'].includes(m.mode) ? reach() : [], word = job ? 'Dejar de cambiarte' : n.length ? 'Tomar tu equipo' : ''; btn.hidden = !word || m.asleep; if (word && btn.textContent !== word) btn.textContent = word;
+      for (const s of shown) show(s); if (trying && (drawer.hidden || h.danger() || m.mode !== 'ground')) fitted(); if ((turn += dt) > .5) { turn = 0; night(); }
     }
     const reach = () => gear.near(tag, h.me().pos, {hand: h.me().mode === 'rest'});
 
@@ -58,9 +65,9 @@
     const button = (text, go, cls = '') => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; return b; };
     /* Antes de acostarse. go() es lo que acuesta de verdad; seat, la cama, si hay. */
     function ask(go, {seat = null} = {}) {
-      if (!gear || moving || job) return; const modes = gear.modes(); if (!modes.length) return go(); const m = h.me(), from = seat ? [seat.at[0], seat.y, seat.at[1]] : [...m.pos], inside = !!place.within(from[0], from[2], from[1] + .5), at = spots(place, h.stand, from, {yaw: seat ? seat.yaw : m.yaw, bed: !!seat}), dex = h.hero().dex;
+      if (!gear || moving || job || trying) return; const modes = gear.modes(); if (!modes.length) return go(); const m = h.me(), from = seat ? [seat.at[0], seat.y, seat.at[1]] : [...m.pos], inside = !!place.within(from[0], from[2], from[1] + .5), at = spots(place, h.stand, from, {yaw: seat ? seat.yaw : m.yaw, bed: !!seat}), dex = h.hero().dex;
       const places = ['soporte', 'baul', 'mesa', 'orden', 'mano', 'piso'].filter(k => at[k]); let mode = !inside && modes.includes('listo') ? 'listo' : modes[0], where = inside ? places[0] : places.includes('mano') ? 'mano' : places[0];
-      const capped = !!base.armor?.helmet && base.armor.helmet !== 'ninguno', LABEL = {comodo: ['Cómodo', gear.plain ? 'Ropa de dormir y nada más' : 'Sin armadura, en ropa sencilla'], listo: ['Preparado', gear.level === 'media' ? 'Tal como estás: solo el peto' : capped ? 'Sin casco; conservas el peto' : 'Solo conservas el peto'], puesto: gear.plain ? ['Vestido', 'Con tu ropa de viaje'] : ['Con toda la armadura', capped ? 'Casco y todo. Se duerme mal' : 'Sin quitarte nada. Se duerme mal']};
+      const capped = !!base.armor?.helmet && base.armor.helmet !== 'ninguno', LABEL = {comodo: ['Cómodo', gear.plain ? 'Solo con tu ropa de abajo' : 'Sin armadura, con tu ropa'], listo: ['Preparado', gear.level === 'media' ? 'Tal como estás: solo el peto' : capped ? 'Sin casco; conservas el peto' : 'Solo conservas el peto'], puesto: gear.plain ? ['Vestido', 'Con tu ropa de viaje'] : ['Con toda la armadura', capped ? 'Casco y todo. Se duerme mal' : 'Sin quitarte nada. Se duerme mal']};
       const how = el('div', 'm-pick'), put = el('div', 'm-pick'), sum = el('ul', 'm-can'), putHead = el('h3', '', '¿Dónde dejas lo que te quitas?'), pick = (box, list, now, tell, set) => box.replaceChildren(...list.map(k => { const b = button('', () => { set(k); show(); }), [a, c] = tell(k); b.append(el('strong', '', a), el('small', '', c)); b.setAttribute('aria-pressed', String(k === now)); return b; }));
       function show() {
         const p = gear.plan(mode, where, dex); pick(how, modes, mode, k => LABEL[k], k => { mode = k; }); pick(put, places, where, k => [E.WHERE[k].name, E.WHERE[k].info], k => { where = k; }); put.hidden = putHead.hidden = !p.drop.length;
@@ -81,18 +88,36 @@
     }
     btn.onclick = open;
 
+    /* ---- la ropa: se elige al crear al personaje, o después. Mientras se elige, se le ve sin armadura; al cerrar, queda como estaba. */
+    let trying = null, before_ = null;
+    const swatches = (box, list, now, set) => box.replaceChildren(...Object.entries(list).map(([name, c]) => { const b = button('', () => set(c), 'm-dye'); b.style.setProperty('--tono', c); b.setAttribute('aria-label', name); b.title = name; b.setAttribute('aria-pressed', String(c === now)); return b; }));
+    function dressing() {
+      const m = h.me(); if (!gear || moving || job || trying) return; if (h.danger()) return say('Con el peligro cerca no es momento de cambiarse.', 'bad'); if (m.mode !== 'ground') return say('Ponte de pie para probarte ropa.');
+      trying = ropa({name: who}); const styles = el('div', 'm-pick m-slim'), shirt = el('div', 'm-dyes'), pants = el('div', 'm-dyes'), bare = () => h.swap(E.outfit(base, {level: 'nada', arms: false}, E.garments(trying))).catch(error => console.error('[Lumen] ropa', error));
+      const put = v => { Object.assign(trying, v); paint(); bare(); }, paint = () => { styles.replaceChildren(...E.CLOTHES.map(c => { const b = button('', () => put({id: c.id})); b.append(el('strong', '', c.name)); b.title = c.info; b.setAttribute('aria-label', `${c.name}: ${c.info}`); b.setAttribute('aria-pressed', String(c.id === trying.id)); return b; })); swatches(shirt, E.SHIRTS, trying.shirt, c => put({shirt: c})); swatches(pants, E.PANTS, trying.pants, c => put({pants: c})); };
+      const foot = el('div', 'm-row m-foot'); foot.append(button('Usar esta ropa', () => { drawer.hidden = true; }, 'main')); drawer.replaceChildren(sheet('Su ropa'), el('p', 'm-help', gear.plain ? 'La lleva debajo de su atuendo y con ella duerme.' : 'La lleva debajo de la armadura; es lo que se le ve al quitársela.'), styles, el('h3', '', 'Camisa'), shirt, el('h3', '', 'Pantalón o falda'), pants, foot); drawer.classList.add('m-low-panel'); paint();
+      const c = view.cam; before_ = {yaw: c.yaw, far: c.far, pitch: c.pitch}; c.yaw = m.yaw + .3; c.far = 3.6; c.pitch = .16; frame(); bare();
+    }
+    // El panel tapa la mitad de abajo: la vista se corre para que el cuerpo entero quede arriba.
+    const frame = () => { const w = root.innerWidth, t = root.innerHeight; view.camera.setViewOffset?.(w, t, 0, Math.round(t * .27), w, t); };
+    // Se cierra el probador: la ropa queda guardada y el cuerpo vuelve a traer lo que traía.
+    async function fitted() {
+      const v = trying; trying = null; drawer.classList.remove('m-low-panel'); Object.assign(view.cam, before_); view.camera.clearViewOffset?.(); try { store.setItem(WEAR, JSON.stringify({...closet(), [who]: v})); } catch { /* sin almacén dura lo que la partida */ }
+      if (E.armored(base)) { base = {...base, ...E.garments(v, true)}; kit = null; } moving = true; try { await h.swap(outfit()); } catch (error) { console.error('[Lumen] ropa', error); } moving = false; h.card();
+    }
+
     // ---- los vecinos: quien duerme con armadura en casa se la quita y la deja junto a la cama
     let making = false; const clad = s => !!s && (Object.entries(s.armor || {}).some(([k, v]) => /helmet|chest|shoulders|arms|legs/.test(k) && v !== 'ninguno') || s.weapon && s.weapon.type !== 'ninguna');
     function night() {
       for (const p of h.people()) { if (!p.w || !p.mind || !p.day || !clad(p.spec)) continue; const down = !!p.mind.asleep;
-        if (!down && p.abed) { const b = p.b; p.b = p.abed.b; p.limbs = p.abed.limbs; p.w.armed = p.abed.armed; p.w.drawn = false; p.w.draw = 0; b.group.visible = false; p.abed.night = b; view.unmodel(p.abed.pile.o); p.pyjama = {b, limbs: p.abed.sleep}; p.abed = null; }
-        else if (down && !p.abed) { const wear = n => { const seat = p.w.rest?.seat; if (!seat || !p.mind.asleep || p.abed) return; const from = [seat.at[0], seat.y, seat.at[1]], at = spots(place, h.stand, from, {yaw: seat.yaw, bed: true}), k = at.orden && hypot(at.orden.at[0] - from[0], at.orden.at[2] - from[2]) < 1.9 ? 'orden' : 'piso', type = /placas|malla|escamas/.test(p.spec.armor.chest) ? 'pesada' : p.spec.armor.chest === 'ninguno' ? 'ninguna' : 'ligera'; p.abed = {b: p.b, limbs: p.limbs, armed: p.w.armed, sleep: n.limbs, pile: set({where: k, parts: E.PARTS, at: at[k].at, yaw: at[k].yaw}, p.spec, type)}; p.b.group.visible = false; p.b = n.b; p.limbs = n.limbs; p.w.armed = null; p.w.drawn = false; p.w.draw = 0; };
-          if (p.pyjama) wear(p.pyjama); else if (!making && !p.nude) { making = true; h.sew(p, E.outfit(p.spec, {level: 'nada', arms: false}, p.name)).then(n => { p.pyjama = n; n.b.group.visible = false; wear(n); }, error => { p.nude = true; console.error('[Lumen] ropa de dormir', p.id, error); }).finally(() => { making = false; }); } }
-        if (p.abed) p.abed.pile.o.visible = seen(p.abed.pile.at); }
+        if (!down && p.abed) { const b = p.b; p.b = p.abed.b; p.limbs = p.abed.limbs; p.w.armed = p.abed.armed; p.w.drawn = false; p.w.draw = 0; b.group.visible = false; p.abed.night = b; drop(p.abed.pile); p.pyjama = {b, limbs: p.abed.sleep}; p.abed = null; }
+        else if (down && !p.abed) { const wear = n => { const seat = p.w.rest?.seat; if (!seat || !p.mind.asleep || p.abed) return; const from = [seat.at[0], seat.y, seat.at[1]], at = spots(place, h.stand, from, {yaw: seat.yaw, bed: true}), k = at.orden && hypot(at.orden.at[0] - from[0], at.orden.at[2] - from[2]) < 1.9 ? 'orden' : 'piso'; p.abed = {b: p.b, limbs: p.limbs, armed: p.w.armed, sleep: n.limbs, pile: set({where: k, parts: E.PARTS, at: at[k].at, yaw: at[k].yaw}, p.b.data, p.b.meshes?.[0]?.material.map || null)}; p.b.group.visible = false; p.b = n.b; p.limbs = n.limbs; p.w.armed = null; p.w.drawn = false; p.w.draw = 0; };
+          if (p.pyjama) wear(p.pyjama); else if (!making && !p.nude) { making = true; h.sew(p, E.outfit(p.spec, {level: 'nada', arms: false}, E.own(p.spec) || E.garments(E.clothes(null, p.name)))).then(n => { p.pyjama = n; n.b.group.visible = false; wear(n); }, error => { p.nude = true; console.error('[Lumen] ropa de dormir', p.id, error); }).finally(() => { making = false; }); } }
+        if (p.abed) show(p.abed.pile); }
     }
-    return {load, saved, ask, open, step, quit, outfit, spots: (from, o) => spots(place, h.stand, from, o), get gear() { return gear; }, get base() { return base; }, get busy() { return !!job || moving; }, get shown() { return shown; },
+    return {load, saved, ropa, under: hero => E.garments(ropa(hero), true), dressing, ask, open, step, quit, outfit, spots: (from, o) => spots(place, h.stand, from, o), get gear() { return gear; }, get base() { return base; }, get busy() { return !!job || moving || !!trying; }, get shown() { return shown; },
       // Para la ficha y el renglón de estado.
-      ac: () => gear ? gear.ac(h.hero().dex) : 10, get quality() { return gear ? gear.quality : 1; }, status() { if (!gear || gear.full) return ''; const l = gear.level, w = l === 'nada' ? gear.plain ? 'En ropa de dormir' : 'Sin armadura' : l === 'media' ? 'Armadura a medias' : ''; return [w, gear.away.armas ? 'sin armas' : ''].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()); }};
+      ac: () => gear ? gear.ac(h.hero().dex) : 10, get quality() { return gear ? gear.quality : 1; }, status() { if (!gear || gear.full) return ''; const l = gear.level, w = l === 'nada' ? gear.plain ? 'En ropa sencilla' : 'Sin armadura' : l === 'media' ? 'Armadura a medias' : ''; return [w, gear.away.armas ? 'sin armas' : ''].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()); }};
   }
   return {create, spots};
 });

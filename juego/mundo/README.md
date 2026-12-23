@@ -207,7 +207,9 @@ La visión se calcula desde la cabeza, así que al subir una escalera se ve el p
 - Nada se pone solo. El cambio se hace de una vez al terminar el tiempo; si algo interrumpe, todo sigue como estaba. Con peligro cerca solo se pueden tomar las armas.
 - Se guarda en `lumen.equipo`, por personaje. Si el mapa cambió y el punto ya no existe, el equipo aparece en el inicio.
 - El cuerpo se vuelve a hacer con la misma ficha, con menos encima (`outfit`). Los vecinos con armadura o arma hacen lo mismo al dormir.
-- Provisional: la ropa de dormir sale de las prendas que ya hay, los montones son figuras simples teñidas con los colores del original y no hay animación de vestirse.
+- **La ropa va aparte de la armadura.** `clothes()` dice cuál es (estilo y dos colores); si no se elige, es la humilde. Va siempre debajo de la armadura y es lo que se ve al quitársela. Quien no usa armadura la trae bajo su atuendo. Se elige en el panel del personaje, «Elegir su ropa», y se guarda en `lumen.ropa` por nombre.
+- **Lo que se deja son las prendas propias**, no figuras. El taller entrega `parts` (cada prenda y sus cuadros) y `fh-mundo-prenda.js` corta esas mallas con su textura y las acomoda: tela, malla y pieles se aplastan y se doblan; lo rígido se queda parado o rueda; en el soporte se arma como en el cuerpo. El arma es la misma, con su funda si es de hoja, y el escudo se recarga de frente. `room` junta las cosas si el pasillo es angosto.
+- Provisional: no hay animación de vestirse, y la ropa solo se elige aquí, no en el creador del juego principal.
 
 Lo chico y lo blando (`LOOSE` en `fh-mundo-cosas.js`) no choca, y una prueba revisa que las calles queden libres.
 
