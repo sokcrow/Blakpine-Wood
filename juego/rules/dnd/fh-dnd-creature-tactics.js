@@ -66,7 +66,7 @@
   }
   const COUNT = {un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5};
   // Datos que el catálogo trae incompletos (arma versátil o ataque múltiple a elegir). Copia de acciones o null si no hace falta.
-  const VERSATILE = {'guard:action-0': ['1d6+1', 'piercing'], 'tribal-warrior:action-0': ['1d6+1', 'piercing'], 'druid:action-0': ['1d6', 'bludgeoning'], 'merfolk:action-0': ['1d6', 'piercing']};
+  const VERSATILE = {'guard:action-0': ['1d6+1', 'piercing'], 'tribal-warrior:action-0': ['1d6+1', 'piercing'], 'druid:action-0': ['1d6', 'bludgeoning'], 'merfolk:action-0': ['1d6', 'piercing'], 'werewolf-human:action-1': ['1d6+2', 'piercing']};
   function complete(actor, texts) {
     let changed = false;
     const actions = (actor.actions || []).map(a => {
