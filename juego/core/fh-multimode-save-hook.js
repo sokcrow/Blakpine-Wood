@@ -8,7 +8,7 @@
   'use strict';
   // Una sola versión para todos los scripts del motor D&D. Cambiarla en cada entrega
   // que toque alguno: así el teléfono nunca mezcla módulos viejos con nuevos.
-  const BUILD = '20261222-lumen71';
+  const BUILD = '20261222-lumen72';
   // Se ejecuta en el onerror de un <script>: pide el archivo otra vez, sin adelantar a los que siguen.
   function retryScript(tag) {
     for (var i = 0; i < 3; i++) {

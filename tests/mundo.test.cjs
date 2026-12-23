@@ -56,7 +56,7 @@ test('sigilo: cubierto y agachado hay ventaja; a la vista no',()=>{
  assert.ok(M.hiding(s,me(1),eye).advantage);assert.ok(!M.hiding(s,me(0),eye).advantage);assert.ok(!M.hiding(s,me(1,[5,0,2]),eye).advantage);assert.ok(M.hiding(s,me(1,[5,0,2]),eye,{grass:1.1}).advantage);
 });
 test('cada zona del campo tiene letrero en suelo firme y todo cae dentro del mapa',()=>{
- assert.ok(place.signs.length>=12);for(const [name,x,z] of place.signs){assert.ok(Math.hypot(x,z)<place.bound*1.4,name);const y=S.floorAt(x,z,50).y;assert.ok(S.roomAbove(x,y+.03,z)>1.9,name+' sin espacio');}
+ assert.ok(place.signs.length>=12);for(const [name,x,z,to] of place.signs){assert.equal(to.length,2,name);assert.ok(Math.hypot(x,z)<place.bound*1.4,name);const y=S.floorAt(x,z,50).y;assert.ok(S.roomAbove(x,y+.03,z)>1.9,name+' sin espacio');}
 });
 test('los cuerpos y números del héroe llegan al campo desde la pantalla de inicio',()=>{
  const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../juego/assets/fh-play-hub.js'),'utf8');assert.match(src,/lumen\.campo\.heroe/);assert.match(src,/juego\/mundo\/index\.html/);
