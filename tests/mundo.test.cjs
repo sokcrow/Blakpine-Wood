@@ -144,7 +144,7 @@ test('las casas del campo traen puertas con hoja, una con llave, y escaleras que
 const G=require(D+'fh-mundo-gente.js'),V=require(D+'fh-mundo-funda.js');
 const grab=(s,o={})=>{const w=M.walker(s,M.traits(STRONG),{at:[0,0,2.1],...o});w.step(1/60,{swing:0});assert.equal(w.offer.act,'Abrir');return w;};
 test('puerta a mano: sigue al ratón, se queda donde la sueltas y nunca pasa de 90 grados',()=>{
- const s=shut(),d=s.doors[0],heard=[];s.noise=e=>heard.push(e);const w=grab(s);hold(w,30,{act:true,swing:0});assert.equal(w.mode,'door');hold(w,60,{act:true,swing:-.01});assert.ok(Math.abs(d.angle+.6)<.05,'ángulo '+d.angle);const h=d.handle(w.task.s);assert.ok(at(w,h[0],h[2])<.85,'la manija al alcance');
+ const s=shut(),d=s.doors[0],heard=[];s.noise=e=>heard.push(e);const w=grab(s);hold(w,30,{act:true,swing:0});assert.equal(w.mode,'door');hold(w,60,{act:true,swing:-.01});assert.ok(Math.abs(d.angle+.6)<.05,'ángulo '+d.angle);const h=w.task.hold;assert.ok(at(w,h[0],h[2])<.85,'la manija al alcance');
  assert.equal(s.ray([.3,1.5,0],[0,0,1],9)!==null||s.ray([-.2,1.5,0],[0,0,1],9)!==null,true,'a medias todavía tapa');hold(w,20,{act:false,swing:0});assert.equal(w.mode,'ground');assert.ok(Math.abs(d.angle+.6)<.05,'se queda entornada');assert.equal(heard.length,0,'despacio no suena');
  const q=shut(),e=q.doors[0],v=grab(q);hold(v,260,{act:true,swing:-.02});assert.ok(Math.abs(e.angle+Math.PI/2)<1e-6);
 });
@@ -241,10 +241,10 @@ test('asomarse: el cuerpo se queda en su sitio y la cobertura baja de total a me
  assert.ok(!M.walker(world(),M.traits(STRONG),{at:[0,0,0]}).canPeek(0),'en campo abierto no hay de qué');
 });
 test('el campo tiene pasos para cada complexión',()=>{for(const [x,deep,ok] of [[16.23,.32,true],[17.66,.27,true],[17.66,.40,false]]){const w=M.walker(S,M.traits({...STRONG,height:1.8,girth:{wide:.56,deep}}),{at:[x,0,6.8]});for(let i=0;i<700&&w.pos[2]<11;i++){const dx=x-w.pos[0],dz=11.5-w.pos[2],l=Math.hypot(dx,dz);w.step(1/60,{x:dx/l,z:dz/l});}assert.equal(w.pos[2]>10.5,ok,x+' '+deep+' '+w.pos[2]);}});
-const pull=(o,at,yaw,f,n=300)=>{const s=shut(o),d=s.doors[0],w=M.walker(s,M.traits(LEAN),{at,yaw});let far=0,jump=0,last=[...w.pos];hold(w,n,f,v=>{if(v.task&&v.task.grip>.9){const h=d.handle(v.task.s);far=Math.max(far,Math.hypot(h[0]-v.pos[0],h[2]-v.pos[2]));}jump=Math.max(jump,Math.hypot(v.pos[0]-last[0],v.pos[2]-last[2]));last=[...v.pos];});return {d,w,far,jump};};
+const pull=(o,at,yaw,f,n=300)=>{const s=shut(o),d=s.doors[0],w=M.walker(s,M.traits(LEAN),{at,yaw});let far=0,jump=0,last=[...w.pos];hold(w,n,f,v=>{if(v.task&&v.task.grip>.9){const h=v.task.hold;far=Math.max(far,Math.hypot(h[0]-v.pos[0],h[2]-v.pos[2]));}jump=Math.max(jump,Math.hypot(v.pos[0]-last[0],v.pos[2]-last[2]));last=[...v.pos];});return {d,w,far,jump};};
 test('puerta: de cualquier cara se empuja o se jala, con la manija más cercana y sin jalones al cuerpo',()=>{
- for(const k of [1,-1]){const at=[0,0,3-k*.8],yaw=k>0?0:Math.PI;for(const way of [1,-1]){const r=pull({},at,yaw,i=>({act:i>2&&i<200,swing:i>30&&i<150?way*.013:0}));assert.ok(r.d.angle*way>1.4,`cara ${k} hacia ${way}: ${r.d.angle}`);assert.equal(r.w.mode,'ground');assert.ok(r.far<.75,'manija a '+r.far);assert.ok(r.jump<.09,'brinco '+r.jump);}
-  const w=M.walker(shut(),M.traits(LEAN),{at,yaw});hold(w,3,{act:true});assert.equal(Math.sign(w.task.s),k,'toma la manija de su cara');const t=pull({},at,yaw,i=>({act:i>2&&i<5}));assert.ok(Math.abs(t.d.angle)>1.5,'un toque la abre toda');}
+ for(const k of [1,-1]){const at=[0,0,3-k*.8],yaw=k>0?0:Math.PI;for(const way of [1,-1]){const r=pull({},at,yaw,i=>({act:i>2&&i<200,swing:i>30&&i<150?way*.013:0}));assert.ok(r.d.angle*way>1.4,`cara ${k} hacia ${way}: ${r.d.angle}`);assert.equal(r.w.mode,'ground');assert.ok(r.far<.85,'manija a '+r.far);assert.ok((3-r.w.pos[2])*k>.25,'se queda de su lado: '+r.w.pos[2]);assert.ok(r.jump<.09,'brinco '+r.jump);}
+  const w=M.walker(shut(),M.traits(LEAN),{at,yaw});hold(w,3,{act:true});assert.equal(Math.sign(w.task.s),k,'toma la manija de su cara');const t=pull({},at,yaw,i=>({act:i>2&&i<5}));assert.ok(Math.abs(t.d.angle)>1.5,'un toque la abre toda '+t.d.angle);assert.ok((3-t.w.pos[2])*k>.25,'sin cruzar');}
 });
 test('puerta de un solo sentido: por un lado se empuja y por el otro se jala, y andando se pasa igual',()=>{
  for(const only of [1,-1])for(const k of [1,-1]){const r=pull({only},[0,0,3-k*2],k>0?0:Math.PI,{z:k},400);assert.ok(r.d.angle*only>1.4);assert.ok((r.w.pos[2]-3)*k>1,`${only} ${k} se quedó en ${r.w.pos[2]}`);}
