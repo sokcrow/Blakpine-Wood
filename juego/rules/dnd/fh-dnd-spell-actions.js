@@ -488,6 +488,8 @@
   'conditionalDefenses','actions','creatureType','bestiaryId','saveBonuses','attacks','activeAttackId','saveProficiencies','skillProficiencies','expertise'];
  function takeBeastForm(a,id,form){
   const E=typeof module==='object'&&module.exports?require('./fh-dnd-bestiary'):globalThis.FHDndBestiary,beast=E.instantiate(id);
+  // El guardia o el druida traen su lanza o su bastón sin daño escrito: se completa como hace la IA.
+  if(form.kind==='jar'){const full=(typeof module==='object'&&module.exports?require('./fh-dnd-creature-tactics.js'):globalThis.FHDndCreatureTactics)?.complete(beast,globalThis.FH_DND_BESTIARY_ACTION_TEXT||{});if(full)beast.actions=full;}
   const original=Object.fromEntries(beastKeys.map(k=>[k,Object.hasOwn(a,k)?copy(a[k]):null]));
   for(const k of beastKeys)if(Object.hasOwn(beast,k))a[k]=copy(beast[k]);
   if(S.valid({...a,attacks:original.attacks,activeAttackId:original.activeAttackId})&&original.attacks){
