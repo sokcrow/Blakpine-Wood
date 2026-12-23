@@ -33,18 +33,20 @@
   // Fase de la luna: 0 nueva, 1 llena.
   const phase = minute => { const p = ((minute / DAY - 10962.76) / 29.530588 % 1 + 1) % 1; return {age: p, lit: (1 - cos(2 * PI * p)) / 2, name: ['Luna nueva', 'Luna creciente', 'Cuarto creciente', 'Luna casi llena', 'Luna llena', 'Luna menguante', 'Cuarto menguante', 'Luna menguante'][Math.round(p * 8) % 8]}; };
 
-  /* saved: lo guardado de la partida. tempo: 'dnd' (el tiempo pasa al andar, actuar o esperar) o 'corre' (un minuto por segundo). */
+  /* saved: lo guardado de la partida. tempo: 'dnd' (el tiempo pasa al andar, actuar o esperar), 'corre' (un minuto por segundo) o 'vivo' (lo lleva fh-mundo-tiempo: un día cada 4 horas reales). */
+  const TEMPOS = ['dnd', 'corre', 'vivo'];
   function create({saved = null, random = Math.random, speed = () => 30, changed = () => {}} = {}) {
     const ok = saved && typeof saved === 'object' ? saved : {}, game = {clock: {year: 1492, month: 4, day: 12, minutes: 600, ...ok.clock}, weather: {seed: 1 + floor(random() * 4e9), ...ok.weather}}; if (ok.dndTime) game.dndTime = ok.dndTime;
     const clock = Clock.create({gameState: game, readSpeed: speed}), core = Weather.createRuntime({gameState: game, config: {advanceClock: false}});
-    const set = {kind: KINDS[ok.kind] ? ok.kind : 'auto', tempo: ok.tempo === 'corre' ? 'corre' : 'dnd'}, v = {wet: clamp(+ok.wet || 0, 0, 1), snow: clamp(+ok.snow || 0, 0, 1)}, at = {cloud: 0, fall: 0, cold: 0, fog: 0, wind: 0}; let pending = 0, rate = 0, last = clock.minute(), first = true, bolt = 6, flash = 0, time = 0;
+    const set = {kind: KINDS[ok.kind] ? ok.kind : 'auto', tempo: TEMPOS.includes(ok.tempo) ? ok.tempo : 'dnd'}, v = {wet: clamp(+ok.wet || 0, 0, 1), snow: clamp(+ok.snow || 0, 0, 1)}, at = {cloud: 0, fall: 0, cold: 0, fog: 0, wind: 0}; let pending = 0, rate = 0, last = clock.minute(), first = true, bolt = 6, flash = 0, time = 0;
     // A dónde va el clima ahora mismo.
     function goal() {
       const w = core.view(), m = MADE[set.kind]; if (m) return {cloud: m.cloud, wind: m.wind, fall: m.fall || 0, fog: m.fog || 0, bolt: !!m.bolt, cold: !!m.cold, temp: m.cold ? min(w.temp, -2) : m.fall ? max(w.temp, 5) : w.temp, name: KINDS[set.kind]};
       const [cloud, wind, name] = TYPE[w.type] || TYPE.soleado, cold = w.phase === 'nieve' || w.phase === 'aguanieve'; return {cloud, wind, fall: w.phase === 'ninguna' ? 0 : w.intensity, fog: w.fog, bolt: w.type === 'tormenta' && !cold, cold, temp: w.temp, name: w.phase === 'nieve' ? 'Nieve' : w.phase === 'aguanieve' ? 'Aguanieve' : w.fog > 1 ? 'Niebla' : name};
     }
-    function step(dt) {
-      time += dt; if (pending > 0) { const go = min(pending, rate * dt, 60); if (go > 0) { clock.wait(go); pending -= go; } if (pending <= 1e-6) { pending = 0; changed(); } } else if (set.tempo === 'corre' && dt > 0) clock.wait(dt);
+    // flow: minutos que pasan en este paso cuando el tiempo lo lleva la mesa (tempo 'vivo'; ver fh-mundo-tiempo).
+    function step(dt, flow = 0) {
+      time += dt; const quick = flow > dt * 1.5; if (set.tempo === 'vivo' && flow > 0) clock.wait(flow); if (pending > 0) { const go = min(pending, rate * dt, 60); if (go > 0) { clock.wait(go); pending -= go; } if (pending <= 1e-6) { pending = 0; changed(); } } else if (set.tempo === 'corre' && dt > 0) clock.wait(dt);
       core.update(0); const g = goal(), minute = clock.minute(), gone = clamp(minute - last, 0, DAY); last = minute; const k = first ? 1 : 1 - Math.exp(-dt * .9 - gone * .05); for (const n of ['cloud', 'fall', 'wind', 'fog']) at[n] += (g[n] - at[n]) * k; at.cold += ((g.cold ? 1 : 0) - at.cold) * (first || at.fall < .05 ? 1 : k); first = false;
       // La lluvia moja y la nieve cuaja aunque el reloj esté quieto; secarse también, más lento.
       const c = clock.view(), m = game.clock.minutes, e = height(m), warm = max(0, g.temp), rain = at.fall * (1 - at.cold), flakes = at.fall * at.cold, pass = gone + dt * 2;
@@ -52,7 +54,7 @@
       if (g.bolt && at.fall > .6) { if ((bolt -= dt) <= 0) { flash = .34; bolt = 5 + random() * 9; } } else bolt = max(bolt, 2.5); flash = max(0, flash - dt); const glow = flash > 0 ? flash > .26 || flash < .17 ? min(1, flash * 5) : .15 : 0;
       const moon = phase(minute), clear = 1 - soft((at.cloud - .3) / .6) * .9, P = palette(e), day = soft((e + .2) / .52), lum = (P.horizon[0] + P.horizon[1] + P.horizon[2]) / 3, grey = [.94, .98, 1.05].map(q => q * (lum * .8 + .012)), over = soft((at.cloud - .25) / .7) * .88, dim = 1 - at.fall * .22, tone = l => l.map((q, i) => min(1, mix(q, grey[i], over) * dim + glow * .5));
       const moonlit = moon.lit * clear * (1 - day), direct = e > 0 ? soft(e / .34) * .74 * mix(1, .12, over) : soft(-e / .2) * moon.lit * clear * .13, cool = [.55, .68, 1], sky = mix(.05 + .085 * moonlit, .78, day) * mix(1, .86, over * day);
-      Object.assign(v, {minute, hour: c.hour, minuteOfHour: c.minute, day: c.day, month: c.month, date: `${c.day} de ${MONTHS[c.month - 1]}`, clock: `${c.hour}:${String(c.minute).padStart(2, '0')}`, season: core.view().season, temp: g.temp, name: g.name, kind: set.kind, tempo: set.tempo, elevation: e, dir: heading(m), night: 1 - day, moon, moonlit, cloud: at.cloud, fall: at.fall, rain, flakes, fog: at.fog, wind: at.wind, flash: glow, lightning: flash > 0, moving: pending > 0, time,
+      Object.assign(v, {minute, hour: c.hour, minuteOfHour: c.minute, day: c.day, month: c.month, date: `${c.day} de ${MONTHS[c.month - 1]}`, clock: `${c.hour}:${String(c.minute).padStart(2, '0')}`, season: core.view().season, temp: g.temp, name: g.name, kind: set.kind, tempo: set.tempo, elevation: e, dir: heading(m), night: 1 - day, moon, moonlit, cloud: at.cloud, fall: at.fall, rain, flakes, fog: at.fog, wind: at.wind, flash: glow, lightning: flash > 0, moving: pending > 0 || quick, time,
         zenith: tone(P.zenith), horizon: tone(P.horizon), sunTone: P.sun, sunPower: direct, skyPower: sky + glow * .8, skyTone: [0, 1, 2].map(i => mix(cool[i], [.913, .945, 1][i], day)), groundTone: [0, 1, 2].map(i => mix([.30, .36, .5][i], [.553, .518, .408][i], day)), stars: (1 - soft((e + .22) / .2)) * clear, reach: [mix(34, 1.5, soft(at.fog / 3)), mix(84, 13, soft(at.fog / 3)) * mix(1, .72, at.fall)]});
       // Los personajes traen la luz pintada: este es el tono que se les pone encima, sin contar faroles.
       const power = clamp((sky + direct * .7) / 1.25, 0, 1); v.tint = [0, 1, 2].map(i => min(1, mix(cool[i], 1, day) * power + (1 - power) * 0 + glow * .5)); if (day > .98) v.tint = v.tint.map(q => mix(q, 1, .55)); return v;
@@ -60,12 +62,14 @@
     step(0);
     const level = () => v.elevation > .06 ? 'clara' : v.elevation > -.13 || v.moon.lit > .85 && v.cloud < .5 ? 'tenue' : 'oscura';
     const api = {view: v, step, level, game, clock,
-      get kind() { return set.kind; }, set kind(k) { if (KINDS[k]) { set.kind = k; changed(); } }, get tempo() { return set.tempo; }, set tempo(k) { set.tempo = k === 'corre' ? k : 'dnd'; changed(); },
+      get kind() { return set.kind; }, set kind(k) { if (KINDS[k]) { set.kind = k; changed(); } }, get tempo() { return set.tempo; }, set tempo(k) { set.tempo = TEMPOS.includes(k) ? k : 'dnd'; changed(); },
+      // Un ratito que toma algo (una pregunta, una compra): pasa de golpe.
+      pass(minutes) { if (set.tempo !== 'corre' && minutes > 0 && !pending) clock.wait(minutes); },
       // Dejar pasar el tiempo: el cielo corre a la vista en vez de saltar.
       wait(minutes) { if (!(minutes > 0)) return false; pending = min(DAY, pending + minutes); rate = pending / clamp(1.4 + pending / 130, 1.6, 7); return true; },
       until(target) { pending = 0; const now = game.clock.minutes, d = ((target - now) % DAY + DAY) % DAY; return api.wait(d < 1 ? DAY : d); },
       season(name) { if (!SEASONS[name]) return; game.clock.month = SEASONS[name]; game.clock.day = 12; delete game.weather.nextAt; v.snow = 0; core.update(0); last = clock.minute(); first = true; changed(); },
-      move: metres => set.tempo === 'dnd' && !pending && clock.move(metres), action: () => set.tempo === 'dnd' && !pending && clock.action(),
+      move: metres => set.tempo === 'dnd' && !pending && clock.move(metres), action: () => set.tempo !== 'corre' && !pending && clock.action(),
       save: () => ({clock: game.clock, weather: game.weather, dndTime: game.dndTime, kind: set.kind, tempo: set.tempo, wet: v.wet, snow: v.snow}), rules: () => rules(v, level())};
     return api;
   }

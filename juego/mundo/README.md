@@ -108,6 +108,10 @@ Reglas de la casa:
 
 Un abanico de 256 rayos desde los ojos decide qué se carga. Lo ya cargado que dejas de ver se suelta después; el terreno no visto queda en penumbra. Los troncos delgados no tapan.
 
+**Caricatura.** La luz cae en escalones (`SKIN.fire`, en `fh-mundo-clima`), las texturas de `PAINT` son manchas planas sin grano, y cada arista lleva un trazo oscuro con grosor. El agua tiene tres tonos según el fondo, espuma de borde limpio y destellos dibujados. `ink: false` quita el trazo de una pieza: úsalo donde dos trozos del mismo muro se tocan.
+
+**Sin parpadeos.** Dos caras de distinto color no deben quedar en el mismo plano. En una casa, la riostra sobresale menos que el poste y el poste menos que el travesaño.
+
 ## Efectos
 
 `efectos.cast(conjuro, {hand, to, foot, hit})`. Un conjuro es `{tone, shape, radius}`; `plan({damage, area, size, attack, heal})` lo saca de los datos del manual. Todo va en un solo dibujo de hasta 1100 cuadros y baja de cantidad si el teléfono va justo. `hit(punto, radio)` avisa cuándo llega, para mostrar el daño en ese momento.
@@ -135,7 +139,25 @@ En el mapa, cada persona de `people` acepta: `sheet` (cambia la hoja de su `bein
 - **Relevo:** quien está de guardia espera a que llegue el siguiente, hasta hora y media.
 - Si se deja pasar el tiempo de golpe, cada quien aparece donde le toca (`settle`).
 - **Comercio:** los vecinos y quien juega compran de las mismas existencias; se resurte a las 5:00. Precios del SRD 5.1; fruta, pescado, huevos y pastel son de la casa. También son reglas de la casa el 10 % menos si le caes bien y el 20 % más con el arma en la mano.
-- En teléfono salen los primeros 14 de la lista.
+- En teléfono salen los primeros 14 de la lista. Una historia solo corre si su testigo, su villano y quien manda están entre ellos.
+- **Arquitectura:** `casa` acepta `vuelo` (el piso de arriba sale sobre la calle), `buhardas`, `cumbre: 'z'`, `roseton`, `contrafuertes` y `postigos`. Hay también `muralla`, `torre`, `porton` y `campanario`. La muralla solo ofrece agarre `liso` (CD 20): se sube por la escalera de piedra.
+
+## Lo que cada quien piensa
+
+- **Necesidades** (`fh-mundo-mente`): hambre, sueño, trato, fe y calma, de 0 a 1. Cuando una pasa de .7, la persona cambia un rato libre por lo que la quita. Los ratos con obligación no se tocan.
+- **Director:** ve todo y le sopla a cada quien tantas pistas como su Inteligencia permite. Antes de mirar, encarar, avisar, chismear o dejar su puesto, `prudent` pesa lo que gana contra lo que arriesga.
+- **Atención:** `notice` dice cuántos segundos le roba un ruido. Los pasos no distraen a quien trabaja, y lo repetido deja de importar.
+- **Sentidos** (`fh-mundo-gente`): se ve desde los ojos. `rango` (0 a 3) y la percepción pasiva alargan la vista y el oído.
+- **Identidad:** el jugador ve el oficio. El nombre aparece cuando se lo dicen; oírlo en una plática no dice de quién es.
+- **Rumores** (`fh-mundo-rumor`): usa la historia viva de Blakpine (`rules/dnd/fh-dnd-story`). Solo hablan los que están cerca y despiertos. Si no alcanzas a oír, ves «…».
+
+## El tiempo entre varios
+
+`fh-mundo-tiempo`: sin hacer nada, un día dura 4 horas reales. Quien espera o descansa está ocupado; con parte del grupo ocupada, el reloj corre hasta 4 veces más aprisa para los demás; con todos ocupados, hasta que el primero termine. Con peligro vuelve al paso normal. El DM lo detiene, lo baja a la mitad o lo sube a ×2 y ×4. Las proporciones son reglas de la casa. Todavía no hay red: los compañeros se simulan desde el panel del DM.
+
+## El mundo como modelo
+
+`fh-mundo-eirden` guarda los tamaños de aldea, villa y ciudad, el comercio y el consumo diario según los datos de Eirden. `settle` da casas, puestos, guardias y leva de una población; `extract`, qué parte dibuja el mapa.
 
 ## Agua
 

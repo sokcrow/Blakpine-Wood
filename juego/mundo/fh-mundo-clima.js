@@ -28,6 +28,8 @@ vec3 fhGlow(vec3 p,vec3 n){vec3 sum=vec3(0.);float room=fhRoom(p),lit=dot(n,n);f
  }`,
     fire: `
  outgoingLight+=diffuseColor.rgb*fhGlow(fhW,fhN);
+ // Caricatura: la luz cae en escalones, no en degradado. En proporción, para que de noche también se noten.
+ {float base=max(dot(diffuseColor.rgb,vec3(.3,.55,.15)),.004),L=dot(outgoingLight,vec3(.3,.55,.15))/base,v=log2(max(L,.004))*2.1+.35,f=fract(v),q=floor(v)+smoothstep(.44,.56,f);outgoingLight*=exp2((q-.35)/2.1-log2(max(L,.004)));float g=dot(outgoingLight,vec3(.3,.55,.15));outgoingLight=max(vec3(0.),mix(vec3(g),outgoingLight,1.16));}
  if(fhDark.y>.01){float d=distance(fhW.xz,fhEye.xz);outgoingLight+=vec3(dot(diffuseColor.rgb,vec3(.3,.55,.15)))*vec3(.80,.92,1.)*fhDark.y*(1.-smoothstep(fhDark.x*.82,fhDark.x,d));}`
   };
 
