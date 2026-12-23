@@ -58,3 +58,8 @@ test('la cara viva del motor llega con sus gestos y la pintada queda para quien 
  assert.ok(a.mimic);assert.equal(b.mimic,null);for(const k of ['parpadeo','izquierda','derecha','dolor','enojo','sueno'])assert.equal(a.mimic.moves[k].length,a.mimic.rest.length,k);
  assert.ok(a.mimic.rest.every(Number.isFinite));assert.ok(a.mimic.moves.parpadeo.some(v=>v));assert.equal(new Set(F.buffers(a.mimic)).size,F.buffers(a.mimic).length);
 });
+test('al cambiar de animación, lo que acomoda el cuerpo (agacharse, IK) no se suma dos veces',()=>{
+ const THREE=require('../juego/assets/vendor/three.min.js'),names=['Hips','WeaponL','WeaponR','Gear1','Gear2'],clip=name=>({name,n:2,dur:1,q:new Float32Array(Array.from({length:10},()=>[0,0,0,1]).flat()),p:new Float32Array([0,1,0,0,1,0]),move:{},strokes:[]});
+ const b=A.body(THREE,{geometry:{position:new Float32Array(9),normal:new Float32Array(9),bones:new Uint8Array(12),weights:new Uint8Array(12),uv:new Uint8Array(6),color:new Uint8Array(12),ink:new Uint8Array(12),index:new Uint16Array([0,1,2])},bones:names.map((name,i)=>({name,parent:i?0:-1,at:[0,i?0:1,0]})),clips:[clip('Reposo'),clip('Caminar')],scale:1,height:1.8,canvas:{}});
+ b.rig.pose=()=>{b.rig.hip[1]-=.4;};const y=()=>b.bones[0].position.y;b.play('Reposo');for(let i=0;i<30;i++)b.step(1/60);assert.ok(Math.abs(y()-.6)<1e-6);b.play('Caminar');for(let i=0;i<20;i++){b.step(1/60);assert.ok(Math.abs(y()-.6)<1e-5,'cuadro '+i+': '+y());}
+});

@@ -81,7 +81,7 @@
     data.bones.forEach((b, i) => (b.parent < 0 ? frame : bones[b.parent]).add(bones[i])); frame.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(bones), meshes = [skin, ink].map((m, i) => { const o = new THREE.SkinnedMesh(i ? rim : geo, m); o.bind(skeleton, new THREE.Matrix4()); frame.add(o); return o; });
     frame.scale.setScalar(data.scale); pivot.add(frame); group.add(pivot);
-    const clips = new Map(data.clips.map(c => [c.name, c])), home = data.bones.map(b => b.at), slot = Object.fromEntries(data.bones.map((b, i) => [b.name, i])), now = new Float32Array(n * 4), from = new Float32Array(n * 4), hip = [0, 0, 0], hipFrom = [0, 0, 0], strokes = new Map();
+    const clips = new Map(data.clips.map(c => [c.name, c])), home = data.bones.map(b => b.at), slot = Object.fromEntries(data.bones.map((b, i) => [b.name, i])), now = new Float32Array(n * 4), from = new Float32Array(n * 4), raw = new Float32Array(n * 4), hip = [0, 0, 0], hipFrom = [0, 0, 0], hipRaw = [0, 0, 0], strokes = new Map();
     let clip = null, phase = 0, fade = 1, once = null, alpha = -1, sit = 0;
     // Por aquí entra quien acomoda el cuerpo a lo que toca (juego/mundo): gira huesos después de la animación y antes de dibujar.
     const rig = {slot, now, hip, home, parent: data.bones.map(b => b.parent), scale: data.scale, pose: null, gear: null};
@@ -96,6 +96,7 @@
         now[m] = x0; now[m + 1] = y0; now[m + 2] = z0; now[m + 3] = w0;
       }
       for (let m = 0; m < 3; m++) { const v = c.p[i * 3 + m] * (1 - k) + c.p[j * 3 + m] * k; hip[m] = mix < 1 ? hipFrom[m] * (1 - mix) + v * mix : v; }
+      raw.set(now); hipRaw[0] = hip[0]; hipRaw[1] = hip[1]; hipRaw[2] = hip[2]; // la animación sola: de aquí sale la mezcla al cambiar de clip, para no sumar dos veces lo que acomoda rig.pose
       if (sit > 0) for (const name in SIT) { const m = slot[name] * 4, z = SIT[name]; let s = 0; for (let e = 0; e < 4; e++) s += now[m + e] * z[e]; let l = 0; for (let e = 0; e < 4; e++) { now[m + e] = now[m + e] * (1 - sit) + z[e] * (s < 0 ? -sit : sit); l += now[m + e] ** 2; } l = 1 / Math.sqrt(l || 1); for (let e = 0; e < 4; e++) now[m + e] *= l; }
       if (rig.pose) rig.pose();
       for (let b1 = 0; b1 < n; b1++) { const o = bones[b1], m = b1 * 4; o.quaternion.set(now[m], now[m + 1], now[m + 2], now[m + 3]); if (!b1) o.position.set(hip[0], hip[1], hip[2]); }
@@ -120,7 +121,7 @@
       const P = mask.geometry.attributes.position, A = P.array; A.set(M.rest); for (const k in have) { const v = have[k] / M.fine, d = M.moves[k]; if (v && d) for (let i = 0; i < A.length; i++) A[i] += d[i] * v; } P.needsUpdate = true;
     }
     const quiet = () => { for (const list of strokes.values()) for (const s of list) s.o.visible = false; };
-    function start(c) { if (clip) { from.set(now); hipFrom[0] = hip[0]; hipFrom[1] = hip[1]; hipFrom[2] = hip[2]; fade = 0; } quiet(); clip = c; phase = 0; }
+    function start(c) { if (clip) { from.set(raw); hipFrom[0] = hipRaw[0]; hipFrom[1] = hipRaw[1]; hipFrom[2] = hipRaw[2]; fade = 0; } quiet(); clip = c; phase = 0; }
     return {
       group, pivot, frame, meshes, rig, bones, side: data.spec?.weapon?.hand === 'izquierda' ? 'L' : 'R', height: data.height, spec: data.spec, armed: data.spec?.weapon?.type !== 'ninguna', key: data.key,
       has: name => clips.has(name), learn(c) { if (c) clips.set(c.name, c); }, get clip() { return clip?.name; }, get once() { return once; },

@@ -208,3 +208,6 @@ test('cada arma del manual tiene dónde guardarse, sin arrastrar por el suelo, y
    if(f.style==='vaina'){assert.ok(Math.abs(f.rows[f.rows.length-1][0]-f.up)<.03/k,'la funda llega a la punta');assert.ok(f.slit<f.long*.5);assert.equal(Math.sign(f.p[0]),weaponId==='dagger'?-1:1,'la espada va al lado contrario de la mano');}}
  }finally{for(const k in keep)if(keep[k]===undefined)delete globalThis[k];else globalThis[k]=keep[k];}
 });
+test('techo bajo: hasta alguien muy alto se dobla y pasa, y el cuerpo sabe a qué altura está el techo',()=>{
+ for(const height of [1.8,2.13]){const w=M.walker(world(F.box(0,1.18,5,4,.4,4)),M.traits({...STRONG,height}),{at:[0,0,1]});let roof=9;hold(w,600,{z:1},v=>{if(v.low)roof=Math.min(roof,v.roof);});assert.ok(w.pos[2]>7.5,height+' llegó a '+w.pos[2]);assert.ok(Math.abs(roof-1.18)<.08,String(roof));assert.equal(w.roof,null);}
+});

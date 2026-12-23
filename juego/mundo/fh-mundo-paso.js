@@ -124,8 +124,8 @@
       const n = o.n, seat = [o.p[0] - n[0] * .3, o.top, o.p[2] - n[2] * .3]; say('descuelga'); play('trepar', [[...me.pos], [o.p[0] - n[0] * .08, o.top - tall * .12, o.p[2] - n[2] * .08], [o.p[0] + n[0] * (R + .03), o.top - tall * .62, o.p[2] + n[2] * (R + .03)], below(o)], 1.25, {n, hands: holds(o), rise: o.rise, seat, rev: true, then: () => { hang(o); still = 0; me.latch = 'down'; }});
     }
     function ground(dt, want, dx, dz, input) {
-      const p = me.pos; const gap = k => { const v = room(p[0] + dx * k, p[1], p[2] + dz * k); return v > tall * .42 ? v : 9; }, ahead = want ? min(gap(.3), gap(.55)) : 9, here = room(...p), tight = min(here, ahead), must = tight < tall * 1.01, need = must ? clamp((1 - (tight - .05) / tall) / .40, .3, 1) : 0;
-      me.low = must; const bend = max(input.crouch ? .82 : 0, need); me.crouch += clamp(bend - me.crouch, -dt * 4.5, dt * 6);
+      const p = me.pos; const gap = k => { const v = room(p[0] + dx * k, p[1], p[2] + dz * k); return v > tall * .42 ? v : 9; }, ahead = want ? min(gap(.3), gap(.55)) : 9, here = room(...p), tight = min(here, ahead), must = tight < tall * 1.01, need = must ? clamp((1 - (tight - .05) / tall) / .40, .3, 1.2) : 0;
+      me.low = must; me.roof = must ? tight : null; const bend = max(input.crouch ? .82 : 0, need); me.crouch += clamp(bend - me.crouch, -dt * 4.5, dt * 6);
       const beamed = me.balance > .5, top = (input.run && me.crouch < .3 && !beamed ? who.run : me.crouch > .3 ? who.sneak : who.walk) * (beamed ? .7 : 1) * min(1, want), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
       me.vel[0] += (dx * top * a - me.vel[0]) * k; me.vel[2] += (dz * top * a - me.vel[2]) * k; me.vel[1] = 0; ledge(dt, want, dx, dz, !!input.run); if (me.mode !== 'ground') return; const x0 = p[0], z0 = p[2]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt;
       const h = H(), wall = space.push(p, R, [.42, h * .5, h * .78, h - .07]); let f = support(p[0], p[2], p[1] + .4);
