@@ -17,7 +17,7 @@ export const worn=a=>Object.keys(ARMOR).some(k=>a[k]!='ninguno');
 // helmets that hold the hair in: what is kept of each hairstyle
 const SNUG=/nasal|craneo|cofia_malla|capucha|astronauta|integral/;
 export function capped(h,helmet){if(helmet=='ninguno')return h;const o={...h,ahoge:0,volume:.95};
- if(/alta|chongo|media_cola/.test(o.tied))o.tied='nada';if(/hongo|rizado|pixie/.test(o.back))o.back='corto';if(o.back=='melenon')o.back='melena';if(o.fringe=='atras')o.fringe='ralo';
+ if(/alta|chongo|media_cola/.test(o.tied))o.tied='nada';if(/hongo|rizado|pixie/.test(o.back))o.back='corto';if(/melenon|cascada/.test(o.back))o.back='melena';if(o.fringe=='atras')o.fringe='ralo';
  if(SNUG.test(helmet)){if(!/calvo|rapado|degradado/.test(o.back))o.back='corto';o.tied='nada';if(!/^ninguna$/.test(o.sides)&&helmet!='capucha')o.sides='ninguna'}return o}
 
 // ---- surfaces. k is the chart (f, b, s); every one covers the whole sheet, pieces draw their own edges on top

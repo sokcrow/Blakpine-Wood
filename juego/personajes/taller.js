@@ -3,6 +3,7 @@
 import {BONES, CLIPS, bake, parentOf} from './motor/rig.js';
 import {complete, build, paintAtlas, mapUV} from './motor/character.js';
 import {effects} from './motor/effects.js';
+import {targets} from './motor/face.js';
 import {roll, known, beings} from './azar.js';
 
 const MOVE = ['WeaponL', 'WeaponR', 'Gear1', 'Gear2'];
@@ -81,14 +82,23 @@ export function portrait(g, ch, atlas, size = 96) {
 }
 
 const FIRST = ['Reposo'];
+const MIMIC = {parpadeo: 'Parpadear', izquierda: 'Mirar izquierda', derecha: 'Mirar derecha', arriba: 'Mirar arriba', abajo: 'Mirar abajo', feliz: 'Feliz', risa: 'Risa', enojo: 'Enojo', triste: 'Triste', sorpresa: 'Sorpresa', sueno: 'Sueño', dolor: 'Dolor'}, FINE = 20000;
+// La cara viva: puntos en reposo, colores y cuánto se corre cada punto en cada gesto.
+export function features(ch) {
+  const R = ch.face?.(); if (!R) return null; const T = targets(R.face), n = R.n * 3, rest = R.pose(R.rest, new Float32Array(n)), now = new Float32Array(n), moves = {}, color = new Uint8Array(R.n * 3);
+  for (const [k, name] of Object.entries(MIMIC)) { R.pose(T[name], now); const d = moves[k] = new Int16Array(n); for (let i = 0; i < n; i++) d[i] = Math.max(-32767, Math.min(32767, Math.round((now[i] - rest[i]) * FINE))); }
+  R.C.forEach((c, i) => color.set(rgb(c), i * 3)); return {rest, moves, color, index: new Uint16Array(R.I), fine: FINE};
+}
 export function create({makeCanvas}) {
   const built = new Map();
-  function actor(key, {spec, profile, size = 512, clips = FIRST}) {
+  function actor(key, {spec, profile, size = 512, clips = FIRST, live = false}) {
     const raw = armed(spec, profile) || roll(profile), chosen = complete(raw), grow = (Number(raw.tall) || chosen.body.height) / chosen.body.height, ch = build(chosen), canvas = makeCanvas(size);
-    paintAtlas(canvas.getContext('2d'), ch, size);
+    paintAtlas(canvas.getContext('2d'), ch, size, true);
     built.set(key, ch);
     const shape = geometry(ch); let face = null; try { face = portrait(shape, ch, canvas.getContext('2d').getImageData(0, 0, size, size)); } catch {}
-    return {key, spec: chosen, geometry: shape, face, bones: skeleton(ch), clips: clips.map(c => clip(ch, c)).filter(Boolean), height: ch.height * ch.scale * grow, scale: ch.scale * grow, canvas};
+    // De cerca la cara es otra capa, con párpados, cejas y boca que se mueven; entonces no va pintada en la piel.
+    let mimic = null; if (live) try { mimic = features(ch); paintAtlas(canvas.getContext('2d'), ch, size); } catch { mimic = null; }
+    return {key, spec: chosen, geometry: shape, face, mimic, bones: skeleton(ch), clips: clips.map(c => clip(ch, c)).filter(Boolean), height: ch.height * ch.scale * grow, scale: ch.scale * grow, canvas};
   }
   return {actor, clip: (key, name) => built.has(key) ? clip(built.get(key), name) : null, drop: key => built.delete(key), names: () => Object.keys(CLIPS)};
 }

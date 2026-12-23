@@ -284,6 +284,7 @@
     }
 
     const info = { render: { frame: 0, calls: 0, triangles: 0 }, memory: { geometries: 0, textures: 0 }, programs: [] };
+    globalThis.FHSoftRendererActive = true;
     const self = {
       isSoftRenderer: true, domElement: canvas, info, shadowMap: { enabled: false, autoUpdate: false }, xr: { enabled: false },
       debug: { checkShaderErrors: false }, outputEncoding: 0, toneMapping: 0, localClippingEnabled: false,

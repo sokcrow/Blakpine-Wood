@@ -8,6 +8,7 @@ Los personajes salen del «Motor de personajes» de Sok. `motor/` es una copia t
 - `taller.js`: arma malla, huesos, animaciones y retrato.
 - `entrada.js`: corre el taller en un hilo aparte, o en la página si el navegador no lo permite.
 - `fh-personajes.js`: el paquete que carga el juego. **No se edita**: se genera.
+- La cara va aparte, como en el motor: `taller.js` manda la capa y 12 gestos (parpadeo, miradas, dolor, enojo, risa…). `body.feel("dolor", 1)` hace un gesto; `body.closed(true)` cierra los ojos. Sin gráficos 3D, la cara va pintada.
 - `../rules/dnd/fh-dnd-actors.js`: los pone en el mapa y elige qué animación toca.
 
 ## Volver a empaquetar

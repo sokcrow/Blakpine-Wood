@@ -51,3 +51,10 @@ test('una ficha pegada sin arma toma la del héroe; si trae la suya, la conserva
  const w=F.armed(look,profile).weapon;assert.notEqual(w.type,'ninguna');assert.equal(w.shield,true);assert.equal(look.weapon,undefined);
  assert.equal(F.armed({...look,weapon:{type:'arco_corto'}},profile).weapon.type,'arco_corto');assert.equal(F.armed(undefined,profile),undefined);
 });
+test('la cara viva del motor llega con sus gestos y la pintada queda para quien no tiene 3D',()=>{
+ const paint=new Proxy({},{get:(t,k)=>k in t?t[k]:k==='getImageData'?()=>({data:new Uint8ClampedArray(64*64*4)}):k==='createLinearGradient'||k==='createRadialGradient'?()=>({addColorStop(){}}):()=>({addColorStop(){}}),set:(t,k,v)=>{t[k]=v;return true;}});
+ const had=globalThis.Path2D;globalThis.Path2D=class{addPath(){}};const shop=F.create({makeCanvas:s=>({width:s,height:s,getContext:()=>paint})});
+ const a=shop.actor('viva',{profile:{seed:'Bruna',name:'Bruna',classId:'fighter'},size:64,clips:[],live:true}),b=shop.actor('pintada',{profile:{seed:'Bruna',name:'Bruna',classId:'fighter'},size:64,clips:[]});globalThis.Path2D=had;
+ assert.ok(a.mimic);assert.equal(b.mimic,null);for(const k of ['parpadeo','izquierda','derecha','dolor','enojo','sueno'])assert.equal(a.mimic.moves[k].length,a.mimic.rest.length,k);
+ assert.ok(a.mimic.rest.every(Number.isFinite));assert.ok(a.mimic.moves.parpadeo.some(v=>v));assert.equal(new Set(F.buffers(a.mimic)).size,F.buffers(a.mimic).length);
+});

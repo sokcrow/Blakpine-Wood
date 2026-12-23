@@ -64,7 +64,7 @@
       if (worker) { worker.postMessage({id: j.id, ...j.ask}); return; }
       (win.requestIdleCallback || win.setTimeout)(() => { let out, error; try { const {act, key, name} = j.ask; out = act === 'clip' ? local.clip(key, name) : local.actor(key, j.ask); } catch (e) { error = e; } busy = null; error ? j.fail(error) : j.done(out); win.setTimeout(pump, 30); });
     }
-    return {ask: (ask, rank = () => 0, gone) => new Promise((done, fail) => { jobs.push({id: ++serial, ask, rank, gone, done, fail}); pump(); }), drop(key) { if (worker) worker.postMessage({act: 'drop', key}); else local?.drop(key); }, waiting: () => jobs.length + (busy ? 1 : 0), broken: () => failed, stop() { worker?.terminate(); worker = null; jobs.length = 0; }};
+    return {ask: (ask, rank = () => 0, gone) => new Promise((done, fail) => { if (ask.act === 'actor' && ask.live === undefined) ask = {...ask, live: !globalThis.FHSoftRendererActive}; jobs.push({id: ++serial, ask, rank, gone, done, fail}); pump(); }), drop(key) { if (worker) worker.postMessage({act: 'drop', key}); else local?.drop(key); }, waiting: () => jobs.length + (busy ? 1 : 0), broken: () => failed, stop() { worker?.terminate(); worker = null; jobs.length = 0; }};
   }
 
   // ---- un cuerpo en escena
@@ -107,6 +107,18 @@
       let list = strokes.get(c.name); if (!list) { list = c.strokes.map(s => { const q = new THREE.BufferGeometry(); q.setAttribute('position', at(s.position, 3)); q.setAttribute('color', at(s.color, 3)); const o = new THREE.Mesh(q, new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide})); o.frustumCulled = false; o.visible = false; frame.add(o); return {o, t0: s.t0, t1: s.t1}; }); strokes.set(c.name, list); }
       for (const s of list) s.o.visible = t >= s.t0 && t < s.t1;
     }
+    // ---- cara viva: parpadea, mira y hace gestos. Solo se recalcula cuando algo cambió.
+    const M = data.mimic; let mask = null, feelNow = null, feelFor = 0, shut = 0; const want = {}, have = {}, life = {t: Math.random() * 3, blink: -1, twice: false, look: 1, x: 0, y: 0};
+    if (M) { const q = new THREE.BufferGeometry(); q.setAttribute('position', at(new Float32Array(M.rest), 3)); const c = new Float32Array(M.color.length); for (let i = 0; i < c.length; i++) c[i] = Math.pow(M.color[i] / 255, 2.2); q.setAttribute('color', at(c, 3)); q.setIndex(at(M.index, 1)); mask = new THREE.Mesh(q, new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2})); mask.frustumCulled = false; mask.renderOrder = 1; bones[slot.Head].add(mask); meshes[0].renderOrder = 0; }
+    function mimic(dt) {
+      if (!mask || !mask.visible) return; const L = life; L.t -= dt; for (const k in want) want[k] = 0;
+      if (L.blink >= 0) { L.blink += dt; if (L.blink > .21) { L.blink = -1; L.t = L.twice ? .1 : 1.8 + Math.random() * 3.6; L.twice = !L.twice && Math.random() < .16; } } else if (L.t <= 0) L.blink = 0;
+      if ((L.look -= dt) <= 0) { L.look = 1 + Math.random() * 2.8; const still = Math.random() < .45; L.x = still ? 0 : Math.random() * 1.3 - .65; L.y = still ? 0 : Math.random() * .6 - .3; }
+      const b = L.blink < 0 ? 0 : L.blink < .07 ? L.blink / .07 : L.blink < .1 ? 1 : Math.max(0, 1 - (L.blink - .1) / .11); if (feelFor > 0 && (feelFor -= dt) <= 0) feelNow = null;
+      want.parpadeo = Math.max(b, shut); want[L.x > 0 ? 'izquierda' : 'derecha'] = Math.abs(L.x) * (1 - shut); want[L.y > 0 ? 'arriba' : 'abajo'] = Math.abs(L.y) * (1 - shut); if (feelNow) want[feelNow] = 1;
+      let moved = false; for (const k in want) { const o = have[k] || 0, v = k === 'parpadeo' ? want[k] : o + (want[k] - o) * Math.min(1, dt * 11), w = Math.abs(v) < .004 ? 0 : v; if (Math.abs(w - o) > .003 || w === 0 && o) { have[k] = w; moved = true; } } if (!moved) return;
+      const P = mask.geometry.attributes.position, A = P.array; A.set(M.rest); for (const k in have) { const v = have[k] / M.fine, d = M.moves[k]; if (v && d) for (let i = 0; i < A.length; i++) A[i] += d[i] * v; } P.needsUpdate = true;
+    }
     const quiet = () => { for (const list of strokes.values()) for (const s of list) s.o.visible = false; };
     function start(c) { if (clip) { from.set(now); hipFrom[0] = hip[0]; hipFrom[1] = hip[1]; hipFrom[2] = hip[2]; fade = 0; } quiet(); clip = c; phase = 0; }
     return {
@@ -117,15 +129,17 @@
       strike(name) { const c = clips.get(name); if (!c) return false; once = name; start(c); return true; },
       calm() { once = null; quiet(); },
       seat(v) { sit = v; },
+      // gesto de la cara por un rato; sin nombre, vuelve a la suya. closed: ojos cerrados (inconsciente o muerto).
+      feel(name, secs = 1.2) { feelNow = name && M?.moves[name] ? name : null; feelFor = secs; }, closed(v) { shut = v ? 1 : 0; }, get feeling() { return feelNow; }, face(on) { if (mask) mask.visible = on; },
       step(dt, rate = 1) {
         if (!clip) return; fade = Math.min(1, fade + dt / .2); phase += dt * (once ? 1.12 * PACE : rate) / clip.dur;
         if (once && phase >= 1) { once = null; quiet(); start(clips.get('Reposo') || clip); } else if (!once) phase %= 1;
-        sample(clip, phase); if (once && clip.strokes.length) ribbons(clip, phase);
+        sample(clip, phase); mimic(dt); if (once && clip.strokes.length) ribbons(clip, phase);
       },
-      tint(r, g1, b) { skin.color.setRGB(r, g1, b); },
-      fade(v, through = false) { const k = faint ? v * .62 : v; if (k === alpha && skin.depthTest === !through) return; alpha = k; for (const m of [skin, ink]) { m.transparent = k < 1; m.opacity = k; m.depthTest = !through; m.needsUpdate = true; } for (const o of meshes) o.renderOrder = through ? 20 : 0; meshes[1].visible = k > .5; },
+      tint(r, g1, b) { skin.color.setRGB(r, g1, b); mask?.material.color.setRGB(r, g1, b); },
+      fade(v, through = false) { const k = faint ? v * .62 : v; if (k === alpha && skin.depthTest === !through) return; alpha = k; for (const m of mask ? [skin, ink, mask.material] : [skin, ink]) { m.transparent = k < 1; m.opacity = k; m.depthTest = !through; m.needsUpdate = true; } for (const o of meshes) o.renderOrder = through ? 20 : 0; if (mask) mask.renderOrder = through ? 21 : 1; meshes[1].visible = k > .5; },
       outline(on) { meshes[1].visible = on && alpha > .5; },
-      dispose() { group.parent?.remove(group); geo.dispose(); rim.dispose(); map.dispose(); map.image?.close?.(); skin.dispose(); ink.dispose(); skeleton.dispose?.(); for (const l of strokes.values()) for (const s of l) { s.o.geometry.dispose(); s.o.material.dispose(); } }
+      dispose() { group.parent?.remove(group); geo.dispose(); rim.dispose(); map.dispose(); map.image?.close?.(); skin.dispose(); ink.dispose(); if (mask) { mask.geometry.dispose(); mask.material.dispose(); } skeleton.dispose?.(); for (const l of strokes.values()) for (const s of l) { s.o.geometry.dispose(); s.o.material.dispose(); } }
     };
   }
 
@@ -174,12 +188,12 @@
     function detach(id) { const p = people.get(id); if (!p) return; if (p.body) p.group.remove(p.body.group); if (p.base) { p.group.remove(p.base); for (const m of p.base.children) { m.geometry.dispose(); m.material.dispose(); } p.base = null; } p.loose = true; }
     function wear(p, group, tone) { p.group = group; p.tone = tone; p.loose = false; if (!p.body) return; for (const o of group.children) o.visible = false; p.base = ring(tone, clamp(p.body.height / 1.75, .6, 2.4)); group.add(p.base, p.body.group); group.userData.top = p.body.height + .12; }
     const react = (prev, next) => { for (const e of gestures(prev, next)) act(e.id, e.act, e.at); };
-    function act(id, name, at) { const p = id === 'player' ? me : people.get(id); if (!p?.body) return; if (name === 'dolor') { p.hurt = 1; return; } need(p.body, name, 9); p.queue = {name, at, until: last + 2600}; }
+    function act(id, name, at) { const p = id === 'player' ? me : people.get(id); if (!p?.body) return; if (name === 'dolor') { p.hurt = 1; p.body.feel('dolor', .9); return; } if (/^Ataque|Combo/.test(name)) p.body.feel('enojo', 1.4); need(p.body, name, 9); p.queue = {name, at, until: last + 2600}; }
     function speak(id, seed = '') { const p = people.get(id); if (!p?.body || p.path.length || snap?.fight) return; act(id, GESTURES[hash(id + seed) % GESTURES.length], heroAt); }
 
     function animate(p, dt, {fight, focus, cheap}) {
       const b = p.body, busy = p.path.length > 0, dead = p.row ? p.row.alive === false : false, down = p.down === true;
-      p.fall = clamp(p.fall + (dead || down ? dt / .55 : -dt / .5), 0, 1); p.still = p.speed > .15 ? 0 : p.still + dt;
+      p.fall = clamp(p.fall + (dead || down ? dt / .55 : -dt / .5), 0, 1); p.still = p.speed > .15 ? 0 : p.still + dt; b.closed(p.fall > .5);
       if (p.queue) { const q = p.queue; if (last > q.until || p.fall > .3) p.queue = null; else if (!busy && b.has(q.name)) { if (q.at) p.yaw = Math.atan2(q.at.x - p.pos.x, q.at.z - p.pos.z); b.strike(q.name); p.queue = null; } }
       const face = !busy && !dead && !b.once && focus && Math.hypot(focus.x - p.pos.x, focus.z - p.pos.z) > .2 ? Math.atan2(focus.x - p.pos.x, focus.z - p.pos.z) : null; if (face !== null) p.yaw = turn(p.yaw, face, Math.min(1, dt * 6));
       const pick = choose({dead, down, speed: p.speed, fight, armed: b.armed, rest: p.rest, still: p.still}); if (b.once && (p.speed > .4 || p.fall > .2)) b.calm(); if (!b.play(pick.clip)) { need(b, pick.clip, 7); b.play(pick.clip === 'Correr' && b.has('Caminar') ? 'Caminar' : 'Reposo'); }

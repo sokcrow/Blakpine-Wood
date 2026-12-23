@@ -2,7 +2,7 @@
 // A strand is a closed 4-sided blade: two edges resting on the skull, a raised ridge, a buried back.
 import {Shape,lerpP,real} from './kit.js';
 import {lerp,table,clamp,norm,sub,add,mul,cross,rng} from './mesh.js';
-export const HAIR={fringe:['centro','lado','recto','abierto','cortina','barrido','ralo','mini','puntas','atras','ninguno'],back:['corto','pixie','hongo','bob','bob_redondo','bob_ondulado','melena','lobo','largo','melenon','puntas','rizado','degradado','recogido','rapado','calvo'],sides:['ninguna','cortas','mejilla','bucles','tras_oreja','largas','una'],tied:['nada','coletas_bajas','coletas_altas','cola_baja','cola_lado','cola_alta','media_cola','chongo','dos_chongos','chongo_trenza','trenza','trenza_lateral']};
+export const HAIR={fringe:['centro','lado','recto','cubre','abierto','cortina','barrido','ralo','mini','puntas','atras','ninguno'],back:['corto','pixie','hongo','bob','bob_redondo','bob_ondulado','melena','lobo','largo','melenon','cascada','puntas','rizado','degradado','recogido','rapado','calvo'],sides:['ninguna','cortas','mejilla','bucles','tras_oreja','largas','una'],tied:['nada','coletas_bajas','coletas_altas','cola_baja','cola_lado','cola_alta','media_cola','chongo','dos_chongos','chongo_trenza','trenza','trenza_lateral']};
 // ---- the scalp: point of the bare head at column c and height y; `lim` is the lowest height that still follows the face
 const colAt=(row,c)=>{c=((c%12)+12)%12;const i=Math.floor(c);return lerpP(row[i],row[(i+1)%12],c-i)};
 export const scalp=(HD,c,y,lim)=>{const a=Math.abs((((c+6)%12)+12)%12-6),yc=Math.min(y,lim??(a<2.4?206:204)),r0=colAt(HD[0],c);if(yc<=r0[1]){const t=clamp((yc-44)/(r0[1]-44));return[r0[0]*Math.sqrt(t),yc,r0[2]*Math.sqrt(t)]}
@@ -33,14 +33,14 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
  const lowTie=/cola_baja|cola_lado|^trenza/.test(h.tied)&&/corto|recogido/.test(h.back),up=/chongo|_alta/.test(h.tied)||h.back=='recogido'||lowTie;
  // ---- skull shell, the ground every strand lies on
  // its rim lies on the skin along the hairline and it swells to full height a finger above, so hair grows out of the head
- const long=/melena|largo|melenon|bob|lobo/.test(h.back)&&!up,yb=[98,100,120,166,long?256:240,long?276:258,long?282:262],E0=fade?4:E;
+ const long=/melena|largo|melenon|cascada|bob|lobo/.test(h.back)&&!up,yb=[98,100,120,166,long?256:240,long?276:258,long?282:262],E0=fade?4:E;
  const cols=[...Array(12).keys()],yy=i=>yb[i>6?12-i:i],ring=f=>g.ring(cols.map(f),W),k0=g.P.length;
  const top=c=>Math.min(at(HD[0],c)[1],yy(c)-26),rows=[0,.3,.55,.78,.93,1].map((t,i)=>ring(c=>surf(c,lerp(top(c),yy(c),t),i==5?.8:E0*[1,1,.95,.8,.5][i],290)));
  g.cap12(rows[0],[surf(0,50,E0+2),[38*vol,44-E0*.6,-8],surf(6,54,E0+2),[-38*vol,44-E0*.6,-8]],W,'pelo');g.loft(rows,'pelo');g.hem(5);for(let i=k0;i<g.P.length;i++)(g.inkW??=[])[i]=shaved||fade?.45:.12;
  const fit=()=>{const k=B.spec.head;if(k!=1)g.px.forEach((p,i)=>{const q=B.hp(p),u=clamp((p[1]-291)/110);g.px[i]=lerpP(q,p,u);g.P[i]=real(g.px[i])});return g};if(shaved)return fit();
  const hang=p=>{const k=clamp((p[1]-240)/200);return k<=0?W:{Head:1-k,Chest:k}};
  // ---- strand from the crown: starts at column c0, ends at column c1 and height y1
- const FULL=[[0,.1],[.16,.5],[.42,1],[.66,1.02],[.84,.66],[1,.005]],CUT=[[0,.1],[.16,.5],[.42,1],[.8,1.02],[1,.86]];
+ const FULL=[[0,.1],[.16,.5],[.42,1],[.66,1.02],[.84,.66],[1,.005]],VEIL=[[0,.1],[.16,.5],[.42,1],[.78,1.04],[.92,.86],[1,.30]],CUT=[[0,.1],[.16,.5],[.42,1],[.8,1.02],[1,.86]];
  const fan=(c0,c1,y1,w,o={})=>{const D=80+y1-61,n=o.n||clamp(Math.round(D/36),5,12),P=[],hook=o.hook??0;y1+=jit(o.jit??5);
   for(let k=0;k<=n;k++){const t=k/n,d=Math.max(5,t*D),y=d<80?44+17*(d/80)**2:lerp(61,y1,(d-80)/(D-80)),low=clamp((y-215)/220),
     c=lerp(c0,c1,Math.pow(t,o.pow||1.5))+(o.sway||0)*Math.sin(t*Math.PI*2.1+(o.ph||0))*t+hook*clamp((t-.6)/.4)**2,
@@ -48,7 +48,7 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
    if(o.gather&&y>205){const u=clamp((y-205)/90)*o.gather;p[0]*=1-u;p[2]*=1-u*.7}
    // below the shoulders hair goes in front of the body or behind it, never through the arms
    if(y>270&&!o.free){const k=clamp((y-270)/70),fr=Math.abs(((c0+6)%12+12)%12-6)<2.85,z=fr?zF:zB;p[2]=lerp(p[2],fr?Math.max(p[2],z):Math.min(p[2],z-(o.e||0)),k);if(Math.abs(p[0])>64)p[0]=lerp(p[0],Math.sign(p[0])*(64+(Math.abs(p[0])-64)*.35),k)}
-   if(o.lift)p[1]-=o.lift*clamp((t-.72)/.28)**2;P.push({p,n:outN(p,y),d:Math.max(d,y+19),w:Math.max(.3,w*table(o.cut?CUT:FULL,t))})}
+   if(o.lift)p[1]-=o.lift*clamp((t-.72)/.28)**2;P.push({p,n:outN(p,y),d:Math.max(d,y+19),w:Math.max(.3,w*table(o.cut==2?VEIL:o.cut?CUT:FULL,t))})}
   strand(P,{roll:o.roll??(c1>c0?.3:-.3),ridge:o.ridge??.28,wt:y1>300?hang:W,streak:o.streak});
   // a lock ends in more than one point: a thinner sibling leaves it near the tip
   if(o.split){const s=o.split;fan(c0,c1+s*.42,y1-(y1-61)*.17,w*.62,{...o,split:0,jit:0,e:(o.e??5)-2.5,hook:hook+s*.22,n:Math.max(5,n-1)})}};
@@ -99,6 +99,13 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
    go([[5.78,.12,.90,34],[5.3,.36,.90,36],[4.8,.57,.86,36],[4.3,.77,.80,36],[3.75,.95,.71,34],[3.3,1.07,.62,28]],{lay:13,amp:.85});
    go([[5.4,.16,.93,44],[4.9,.44,.92,46],[4.4,.70,.87,44],[3.9,.92,.79,38]],{lay:-7,inner:1});
    both(m=>{fan(2.95*m,3.2*m,300,30,{bulge:17,e:4,split:m*.6});fan(2.55*m,2.62*m,440+len*170,30,{e:6,rest:7,lim:236,bulge:12,sway:.12+.20*wave,ph:m>0?.6:3.7,roll:.3*m,hook:-.12*m,split:m*.5})})}
+  // long wavy fall: close to the head, widest at the elbows, locks of many lengths that end in hooked points
+  if(h.back=='cascada'){const y=610+len*330,X=138+flare*84,pr=[[0,.64],[.10,.67],[.28,.82],[.52,.96],[.78,1],[1,.92]],o={prof:pr,curl:62,lam:420-wave*70,amp:.62},go=(L,e)=>{for(const[c,x,l,w,r]of L)for(const m of x<.05?[1]:[1,-1])mane(m>0?c:12-c,m*X*x,y*l+jit(10),w,{...o,ph:m*(.5+x*.9)+(e.lay||0)*.05,r:r||1,...e})};
+   go([[6,.01,.97,38],[5.55,.24,1,40],[5.1,.46,.97,41],[4.6,.67,.95,41],[4.1,.86,.93,40],[3.6,1,.90,37]],{});
+   go([[5.72,.14,.90,38],[5.2,.40,.86,38],[4.6,.68,.80,37],[4.0,.92,.84,35],[3.4,1.07,.78,31]],{lay:12,amp:.8});
+   go([[5.5,.20,.66,22,-1],[4.35,.80,.56,22,-1]],{lay:22,amp:.95});
+   go([[5.4,.16,.93,44],[4.9,.44,.92,46],[4.4,.70,.87,44],[3.9,.92,.79,38]],{lay:-7,inner:1});
+   both(m=>{const q=c=>m>0?c:12-c;fan(q(3.0),q(3.35),300,29,{bulge:15,e:4,split:m*.6});fan(q(2.85),q(3.3),226,24,{flick:46,fp:4,e:8,lift:20,bulge:12,ear:.9})})}
   // curls: short hooked locks planted all over the skull
   if(h.back=='rizado'){const s=.46+len*.55,cur=(c,y,z,w)=>{const m=lane%2?1:-1,j=jit(.12);strand(spline([[-.20,-16,E-4],[-.10,-26*s,E+20*s],[.24,-10,E+36*s],[.27,18*s,E+30*s],[.02,24*s,E+13*s],[-.14,10*s,E+16*s]].map(([a,b,e],i)=>{const cc=c+j+m*a*z,q=surf(cc,y+b,Math.min(c,12-c)<2.3&&y>60?E+(e-E)*.55:e);return{p:q,n:outN(q,y+b),w:w*[.4,.9,1.1,1,.7,.01][i]}}),5),{free:1,ridge:.5,depth:.42,roll:m*.25,ink:.6,d0:60+lane%5*22})};
    for(const[y,N,o]of[[52,5,0],[70,10,.5],[94,13,0],[121,16,.5],[148,16,0],[175,16,.5],[202,16,0],[229,16,.5],[252,14,0]])for(let i=0;i<N;i++){const c=(i+o)/N*12,a=Math.min(c,12-c);if(y>74&&a<(y>104?2.75:h.fringe=='ninguno'?0:2.2)||y>220&&a<3.9||y>150&&a<3.05)continue;cur(c,y+jit(5),y<60?2.4:y<80?1.4:.95,15+s*5)}}
@@ -115,6 +122,8 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
  const F=h.fringe,L=h.fringeLength??.5,fy=y=>y+(L-.5)*50,mirr=A=>[...A,...A.filter(q=>q[0]!=0).map(([a,b,...r])=>[-a,-b,...r])],FR={
   centro:mirr([[2.35,2.5,fy(264),17,3],[1.75,2.05,fy(236),21,6],[1.15,1.42,fy(190),21,8],[.55,.62,fy(186),20,8],[0,.08,fy(228),20,8]]),
   recto:mirr([[2.3,2.38,fy(268),19,0],[2.02,2.06,fy(204),20,1],[1.62,1.66,fy(190),22,2],[.98,1.0,fy(184),22,3],[.33,.34,fy(187),21,4]]),
+  // a full blunt curtain down to the bridge of the nose: the eyes stay hidden
+  cubre:mirr([[2.32,2.44,fy(268),20,0],[1.95,2.04,fy(248),22,1],[1.5,1.62,fy(240),23,2],[1.02,1.12,fy(243),23,2],[.56,.63,fy(238),22,2],[.14,.2,fy(243),21,2],[1.68,1.84,fy(236),17,3],[.76,.88,fy(232),17,3],[.30,.42,fy(233),16,3]]),
   lado:[[-1.9,-2.45,fy(270),19,2],[-1.35,-2.0,fy(258),23,4],[-.75,-1.45,fy(250),24,6],[-.1,-.85,fy(244),24,8],[.4,-.2,fy(226),21,10],[1.05,1.55,fy(178),20,9],[1.6,2.1,fy(222),21,6],[2.2,2.45,fy(262),18,3]],
   abierto:mirr([[2.1,2.5,fy(272),18,2],[1.35,2.08,fy(248),22,6],[.75,1.6,fy(214),22,9],[.22,1.02,fy(176),19,11]]),
   // parted in the middle, each half follows temple and cheek
@@ -124,7 +133,7 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
   ralo:[[-2.2,-2.5,fy(252),14,0],[-1.6,-1.9,fy(214),12,0],[-1.0,-1.2,fy(196),10,0],[-.45,-.35,fy(214),11,0],[.05,.2,fy(192),9,0],[.6,.8,fy(210),11,0],[1.15,1.4,fy(194),10,0],[1.7,2.0,fy(216),12,0],[2.25,2.5,fy(252),14,0]],
   mini:mirr([[2.25,2.4,fy(222),18,0],[1.62,1.68,fy(152),22,0],[.98,1.0,fy(147),22,0],[.33,.34,fy(149),21,0]]),
   puntas:[[-2.3,-2.55,fy(242),18,12],[-1.65,-2.05,fy(206),21,14],[-1.05,-1.25,fy(180),22,13],[-.5,-.35,fy(204),22,12],[.1,.38,fy(182),21,14],[.7,1.05,fy(196),22,12],[1.35,1.75,fy(180),21,14],[2.05,2.5,fy(236),19,14]]}[F];
- const ST=clamp(Math.round(h.streaks||0),0,6);if(FR){const cut=/recto|mini/.test(F),soft=/cortina|barrido/.test(F),SO=FR.map((q,i)=>[q[0],i]).filter(q=>Math.abs(q[0])<1.8&&q[0]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]),SP=[...SO.filter((_,i)=>i%2),...SO.filter((_,i)=>i%2==0)].slice(0,ST),isS=i=>SP.includes(i);FR.forEach(([a,b,y,w,f],i)=>{const g=Math.sign(b-a)||(i%2?1:-1);fan(a,b,y,w*(cut?1.04:1.12),{flick:f,cut:cut&&Math.abs(a)<2.1,e:4+(i%2)*3,bulge:cut?12:soft?10:11,jit:cut?1:4,rest:4+(i%2)*3,lim:Math.abs(b)>1.7?258:226,pow:soft?1.15:1.5,streak:isS(i),roll:cut?.12*Math.sign(a):undefined,ph:i,hook:cut?0:soft?-g*.10:g*.14,split:cut||F=='ralo'?0:-g*(soft?.45:.8)})})}
+ const ST=clamp(Math.round(h.streaks||0),0,6);if(FR){const cut=/recto|mini|cubre/.test(F),veil=F=='cubre',soft=/cortina|barrido/.test(F),SO=FR.map((q,i)=>[q[0],i]).filter(q=>Math.abs(q[0])<1.8&&q[0]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]),SP=[...SO.filter((_,i)=>i%2),...SO.filter((_,i)=>i%2==0)].slice(0,ST),isS=i=>SP.includes(i);FR.forEach(([a,b,y,w,f],i)=>{const g=Math.sign(b-a)||(i%2?1:-1);fan(a,b,y,w*(cut?1.04:1.12),{flick:f,cut:cut&&Math.abs(a)<2.1&&(veil?2:1),e:veil?1+(i%3)*3:4+(i%2)*3,bulge:veil?9:cut?12:soft?10:11,jit:veil?4:cut?1:4,rest:veil?2+(i%3)*2.5:4+(i%2)*3,lim:Math.abs(b)>1.7?258:226,pow:soft?1.15:1.5,streak:isS(i),roll:cut?.12*Math.sign(a):undefined,ph:i,hook:cut?0:soft?-g*.10:g*.14,split:cut||F=='ralo'?0:-g*(soft?.45:.8)})})}
  // slicked back: broad locks climb from the hairline, roll over the top and close at the back of the head
  else if(F=='atras'){const y1=at(HD[0],0)[1],rx=at(HD[0],3)[0],rf=at(HD[0],0)[2],rb=-at(HD[0],6)[2],dome=(x,z,e)=>{const r=Math.min(1,Math.hypot(x/rx,z/(z>0?rf:rb))),y=44+(y1-44)*r*r,n=norm([x,-70*(1-r)-14,z]);return[x+n[0]*e*vol,y+n[1]*e*vol,z+n[2]*e*vol]};
   for(let i=0;i<9;i++){const k=(i-4)/4,a=Math.abs(k),hi=1-.55*a*a,x=k*rx*.76,b=6-k*2.4,H0=(12+26*len)*hi,c=k*1.95,y0=table(LINE,a*1.95),w=(i%2?19:24)*(1-.12*a),lift=i%2?4:0,

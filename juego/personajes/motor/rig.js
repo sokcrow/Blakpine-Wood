@@ -122,7 +122,7 @@ const yawOf=q=>{const l=hypot(q[1],q[3])||1;return[0,q[1]/l,0,q[3]/l]};
 const LIMB=[['Thigh','Shin',[.3,.6,.85,1],[1,.94,.8,.72]],['Shin','Foot',[.3,.65,1],[.74,.66,.5]],['Foot','Toes',[.6,1.35],[.44,.36]]],ARMS=[['UpperArm','Forearm',[.6,1],[.55,.5]],['Forearm','Hand',[.5,1,1.4],[.45,.42,.42]]];
 const limbs=(f,sides,L,r)=>{const o=[];for(const s of sides)for(const[a,b,t,k]of L){const p=f.X[a+s],q=f.X[b+s];t.forEach((u,i)=>o.push([...mix(p,q,u),r*k[i]+.02]))}return o};
 // how far out (along n) the first and second joint of a column must be so the cloth between passes outside every point
-const reach=(P,A,B,n,pts)=>{const h=v=>dot(v,n),p0=h(P),ext=(top,t0,y0,y1,lo)=>{let m=-9;for(const q of pts){if(q[1]>y0+.03||q[1]<y1-.10)continue;const s=min(1,max(lo,(y0-q[1])/max(.02,y0-y1)));m=max(m,t0+(q[0]*n[0]+q[2]*n[2]+q[3]-t0)/s)}return m};
+const reach=(P,A,B,n,pts,up=.03)=>{const h=v=>dot(v,n),p0=h(P),ext=(top,t0,y0,y1,lo)=>{let m=-9;for(const q of pts){if(q[1]>y0+up||q[1]<y1-.10)continue;const s=min(1,max(lo,(y0-q[1])/max(.02,y0-y1)));m=max(m,t0+(q[0]*n[0]+q[2]*n[2]+q[3]-t0)/s)}return m};
  const a=ext(P,p0,P[1],A[1],.38),b=ext(A,max(h(A),a),A[1],B[1],.34);return[a,b]};
 // chains with two moving links. Each frame gives pivot, where both joints would hang, and how far out they must stay
 function chains(ch,fr,C,c){const J=ch.joints,N=fr.length,open=ch.openFront,thick=c.thigh||.052,rest=solve(null,J,c,null),K=[];
@@ -132,7 +132,7 @@ function chains(ch,fr,C,c){const J=ch.joints,N=fr.length,open=ch.openFront,thick
    return{P:add(f.X[b],rot(G,sub(J[b+'Mid'],J[b]))),q:y,n,pts:[...limbs(f,'LR',LIMB,thick),...(w.fold<.3?limbs(f,s,ARMS,thick*.8):[])]}},{k:[24,15],d:[4.4,3.6],wind:[.9,1.6],set:'C'})}
  make('Cape','Chest','Cape','CapeLow','~Cape',f=>{const y=yawOf(f.G.Chest);return{P:add(f.X.Chest,rot(f.G.Chest,sub(J.Cape,J.Chest))),q:slerp(y,f.G.Chest,.4),n:rot(y,[0,0,-1]),pts:limbs(f,'LR',LIMB,thick)}},{k:[24,15],d:[4.4,3.6],wind:[.9,1.6],set:'C'});
  for(const q of K){const r0=q.frame({...rest,Q:{},G:{...rest.G},X:{...rest.X}}),A=add(r0.P,q.oa),B=add(A,q.ob),z=reach(r0.P,A,B,r0.n,r0.pts);q.slack=[max(0,z[0]-dot(A,r0.n))*.55,max(0,z[1]-dot(B,r0.n))*.55];
-    q.F=fr.map(f=>{const o=q.frame(f),A=add(o.P,rot(o.q,q.oa)),B=add(A,rot(o.q,q.ob)),z=reach(o.P,A,B,o.n,o.pts);return{...o,A,B,za:z[0]-q.slack[0],zb:z[1]-q.slack[1],pts:0}});q.st=null}
+    q.F=fr.map(f=>{const o=q.frame(f),A=add(o.P,rot(o.q,q.oa)),B=add(A,rot(o.q,q.ob)),z=reach(o.P,A,B,o.n,o.pts,q.set=='S'?.14:.03);return{...o,A,B,za:z[0]-q.slack[0],zb:z[1]-q.slack[1],pts:0}});q.st=null}
  return K}
 // a cape wing: lifts a little with the arm, then opens and falls behind it once the elbow leaves the side
 function wing(f,J,s){const m=s=='L'?1:-1,iq=qi(f.G.Chest),v=nrm(rot(iq,sub(f.X['Forearm'+s],f.X['UpperArm'+s]))),v0=nrm(sub(J['Forearm'+s],J['UpperArm'+s])),el=Math.acos(max(-1,min(1,-v[1])))-Math.acos(-v0[1])*.6,la=hypot(...sub(J['Forearm'+s],J['UpperArm'+s])),h=(f.X['Hand'+s][1]-f.X['UpperArm'+s][1])/la,fold=max(ss(.42,.95,el),ss(-.55,.15,h)),lift=min(.16,max(0,el)*.4)*(1-fold);
@@ -186,7 +186,7 @@ export function bake(ch,name){let m=cache.get(ch);if(!m)cache.set(ch,m={});if(m[
     for(let j=1;j<=sub_;j++){const t=j/sub_;
      for(const q of S){const o=q.st,F=q.F[i%N],E=o.F,P=mix(E.P,F.P,t),ta=mix(E.A,F.A,t),tb=mix(E.B,F.B,t),n=F.n,za=lerp(E.za,F.za,t),zb=lerp(E.zb,F.zb,t),ph=TAU*cyc*(i+t)/N+q.oa[0]*9+q.oa[2]*5,fl=.05*sin(ph)+.03*sin(2*ph+1),
        go1=(x,v,to,k,d,w)=>{v=add(mul(v,Math.exp(-d*dt)),mul(add(mul(sub(to,x),k),add([0,0,-go*w],mul(n,fl*w))),dt));return[add(x,mul(v,dt)),v]},
-       fit=(o0,x,z,L)=>{let e=dot(sub(x,o0),n),need=min(.88*L,z-dot(o0,n));if(e<need)x=add(x,mul(n,need-e));let d=sub(x,o0),g=dot(d,n),r=sub(d,mul(n,g)),lr;{const w=max(-r[1],.5*hypot(...r),1e-4),h=hypot(r[0],r[2])||1,s=min(1,.45*w/h);r=[r[0]*s,-w,r[2]*s];if(q.set=='S')d=add(mul(n,g),r)}lr=hypot(...r)||1;if(g>=need-1e-6&&g>0&&need>0){const k=sqrt(max(1e-6,L*L-need*need));if(hypot(...d)!=L){const s=L/hypot(...d);if(g*s>=need)return add(o0,mul(d,s));return add(o0,add(mul(n,need),mul(r,k/lr)))}}return add(o0,mul(nrm(d),L))};
+       fit=(o0,x,z,L)=>{let e=dot(sub(x,o0),n),need=min((q.set=='S'?.985:.88)*L,z-dot(o0,n));if(e<need)x=add(x,mul(n,need-e));let d=sub(x,o0),g=dot(d,n),r=sub(d,mul(n,g)),lr;{const w=max(-r[1],.5*hypot(...r),1e-4),h=hypot(r[0],r[2])||1,s=min(1,.45*w/h);r=[r[0]*s,-w,r[2]*s];if(q.set=='S')d=add(mul(n,g),r)}lr=hypot(...r)||1;if(g>=need-1e-6&&g>0&&need>0){const k=sqrt(max(1e-6,L*L-need*need));if(hypot(...d)!=L){const s=L/hypot(...d);if(g*s>=need)return add(o0,mul(d,s));return add(o0,add(mul(n,need),mul(r,k/lr)))}}return add(o0,mul(nrm(d),L))};
       let[a,va]=go1(o.a,o.va,ta,q.k[0],q.d[0],q.wind[0]);const a1=fit(P,a,za,q.la);
       let[b,vb]=go1(o.b,o.vb,add(tb,mul(sub(a1,ta),.85)),q.k[1],q.d[1],q.wind[1]);const b1=fit(a1,b,zb,q.lb);
       const cap=v=>{const s=hypot(...v);return s>3?mul(v,3/s):v};o.va=cap(add(mul(va,.4),mul(sub(a1,o.a),.6/dt)));o.vb=cap(add(mul(vb,.4),mul(sub(b1,o.b),.6/dt)));o.a=a1;o.b=b1;o.ta=ta;o.tb=tb}

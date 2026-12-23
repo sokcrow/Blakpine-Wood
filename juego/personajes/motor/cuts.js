@@ -15,6 +15,7 @@ export const CUTS={
  'Largo con cortina':c('largo','cortina','largas','nada',{wave:.75,flare:.7,length:.6}),
  'Largo lacio':c('largo','recto','largas','nada',{wave:0,flare:.1,length:.8}),
  'Melena gigante':c('melenon','recto','largas','nada',{wave:.85,flare:.7,length:.75,sideLength:.5}),
+ 'Cascada sobre los ojos':c('cascada','cubre','largas','nada',{wave:.6,flare:.45,length:.6,sideLength:.75,volume:1.12}),
  'Rizado':c('rizado','ninguno','ninguna','nada',{length:.3}),
  'Media cola':c('largo','centro','mejilla','media_cola',{wave:.5}),
  'Cola alta larga':c('corto','centro','largas','cola_alta',{length:.8,wave:.6,flare:.8}),

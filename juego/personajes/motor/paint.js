@@ -70,7 +70,7 @@ export function face(x,f,skin){const sk=skinShadow(skin),lash=f.lashColor||'#171
  // where the eye sits: zx, zy scale it around its middle; it never crosses the nose or leaves the face
  const G=EYES[f.eyes],zx=z*(f.eyeWidth??1),zy=z*(f.eyeHeight??1)*(sq>.35?(G?.93:.9):1),hw=(G?27:32)*zx,ex=clampN(45+(f.eyeSpace??0)*8,Math.min(5+hw,45),Math.max(80.5-hw,Math.min(45,Math.max(5+hw,80.5-hw)))),ey=200-(f.eyeY??0)*8,ir=f.irisSize??1,put=()=>{x.translate(ex,ey);x.scale(zx,zy);x.translate(-45,-200)};
  const top=G?G.top:{afilado:183,sereno:182,redondo:176,cansado:189}[f.eyes]??183,bs=f.browSize??1,by=ey+(top-200)*zy-top-(f.browY??0)*8;let side=0;
- if(G)eyes(x,f,G,{iris:f.eyeColor,lash,skin,put,ir,fem});else mir(x,()=>{const iris=side++?f.eyeColor2||f.eyeColor:f.eyeColor;x.save();put();const T=y=>+(213-(213-y)*op).toFixed(2),o=T(192)-tl;
+ if(f.bare);else if(G)eyes(x,f,G,{iris:f.eyeColor,lash,skin,put,ir,fem});else mir(x,()=>{const iris=side++?f.eyeColor2||f.eyeColor:f.eyeColor;x.save();put();const T=y=>+(213-(213-y)*op).toFixed(2),o=T(192)-tl;
   const eye=`M21 ${T(203)}C27 ${T(191)} 40 ${T(185)} 52 ${T(185.5)}C60 ${T(186)} 66 ${o-2} 70 ${o}C69 ${T(203)} 62 211 50 213C38 214 27 211 21 ${T(203)}Z`;
   P(eye,'#fdfafa');x.save();x.clip(new Path2D(eye));P(`M10 170H80V${o+6}C62 ${T(193)} 40 ${T(192)} 16 ${T(206)}Z`,'#cdc6d2');
   const cy=T(199),rx=12.6,ry=15.2;const el=(a,b,c,d,s)=>{x.beginPath();x.ellipse(a,b,c,d,0,0,7);x.fillStyle=s;x.fill()};
@@ -83,14 +83,14 @@ export function face(x,f,skin){const sk=skinShadow(skin),lash=f.lashColor||'#171
   S(`M66 ${T(205)}C61 211 53 213.4 44 213.6`,lash,fem?1.7:1.3);
   S(`M27 ${T(185)-6}C36 ${T(180)-6.5} 52 ${T(178)-6} 66 ${o-13}`,tone(skin,.66,[1,.8,.78]),1.5);x.restore()});
  const bc=f.browColor||'#17141a';
- if(BROWS[f.brows]){const own=EYES[f.brows].top,d=clampN(top-own,-10,8),c=own-17,k=bs*(1+(zx-1)*.6);for(const m of[1,-1]){x.save();x.scale(m,1);x.translate(ex,clampN(d+by,-26,20)+c);x.scale(k,bs);x.translate(-45,-c);P(m<0&&BROWS[f.brows+'_i']||BROWS[f.brows],bc);if(FROWN[f.brows]&&(m>0||!BROWS[f.brows+'_i']))S(FROWN[f.brows],tone(skin,.62,[1,.8,.78]),1.4);x.restore()}}
+ if(f.bare);else if(BROWS[f.brows]){const own=EYES[f.brows].top,d=clampN(top-own,-10,8),c=own-17,k=bs*(1+(zx-1)*.6);for(const m of[1,-1]){x.save();x.scale(m,1);x.translate(ex,clampN(d+by,-26,20)+c);x.scale(k,bs);x.translate(-45,-c);P(m<0&&BROWS[f.brows+'_i']||BROWS[f.brows],bc);if(FROWN[f.brows]&&(m>0||!BROWS[f.brows+'_i']))S(FROWN[f.brows],tone(skin,.62,[1,.8,.78]),1.4);x.restore()}}
  else mir(x,()=>{x.save();x.translate(ex,clampN((G?clampN(G.top-180,-9,3):0)+by,-26,20)+168);x.scale(bs*(1+(zx-1)*.6),bs);x.translate(-45,-168);
   // brow: thick inside, fading outward
   const b={neutral:[172,167,171],firme:[177,168,167],suave:[168,167,175],alta:[165,159,165]}[f.brows]||[172,167,171],w=lerp1(2.7,4,sq),y=lerp1(0,4,sq);P(`M18 ${b[0]+y+w*.6}C27 ${b[1]+y-w} 48 ${b[1]+y-w-1} 75 ${b[2]+y}C52 ${b[1]+y+1} 34 ${b[1]+y+w*.7} 19 ${b[0]+y+w*1.5}Z`,bc);x.restore()});
  const n=lerp1(226,231,sq),my=lerp1(253,257,sq)+((f.chinY??291)-291)*.18,m=tone(skin,.45,[1,.66,.66]);
  P(`M-1 ${n-13}C-5 ${n-6} -7 ${n-1} -5 ${n+1}L0 ${n+3}C-2 ${n-2} -2 ${n-7} -1 ${n-13}Z`,sk);S(`M-4 ${n+1.5}L0 ${n+3.2}`,m,1.5);
- ({linea:()=>S(`M-10 ${my}C-4 ${my+.8} 4 ${my+.8} 10 ${my}`,m,1.8),sonrisa:()=>S(`M-15 ${my-3}C-8 ${my+1.6} 8 ${my+1.6} 15 ${my-3}`,m,1.9),seria:()=>S(`M-10 ${my+1.4}C-4 ${my-1.4} 4 ${my-1.4} 10 ${my+1.4}`,m,1.9),abierta:()=>{P(`M-12 ${my-3}C-5 ${my-1.5} 5 ${my-1.5} 12 ${my-3}C9 ${my+9} -9 ${my+9} -12 ${my-3}Z`,'#7d2f35');P(`M-7 ${my+4}C-3 ${my+1.5} 3 ${my+1.5} 7 ${my+4}C4 ${my+7} -4 ${my+7} -7 ${my+4}Z`,'#e08a85');S(`M-12.5 ${my-3}C-5 ${my-1.5} 5 ${my-1.5} 12.5 ${my-3}`,m,1.8)}}[f.mouth]||(()=>{}))();
- if(f.mouth!='ninguna'&&f.mouth!='abierta')P(`M-6 ${my+4.5}C-3 ${my+7.5} 3 ${my+7.5} 6 ${my+4.5}Z`,sk);
+ if(!f.bare)({linea:()=>S(`M-10 ${my}C-4 ${my+.8} 4 ${my+.8} 10 ${my}`,m,1.8),sonrisa:()=>S(`M-15 ${my-3}C-8 ${my+1.6} 8 ${my+1.6} 15 ${my-3}`,m,1.9),seria:()=>S(`M-10 ${my+1.4}C-4 ${my-1.4} 4 ${my-1.4} 10 ${my+1.4}`,m,1.9),abierta:()=>{P(`M-12 ${my-3}C-5 ${my-1.5} 5 ${my-1.5} 12 ${my-3}C9 ${my+9} -9 ${my+9} -12 ${my-3}Z`,'#7d2f35');P(`M-7 ${my+4}C-3 ${my+1.5} 3 ${my+1.5} 7 ${my+4}C4 ${my+7} -4 ${my+7} -7 ${my+4}Z`,'#e08a85');S(`M-12.5 ${my-3}C-5 ${my-1.5} 5 ${my-1.5} 12.5 ${my-3}`,m,1.8)}}[f.mouth]||(()=>{}))();
+ if(!f.bare&&f.mouth!='ninguna'&&f.mouth!='abierta')P(`M-6 ${my+4.5}C-3 ${my+7.5} 3 ${my+7.5} 6 ${my+4.5}Z`,sk);
  if(f.mark=='lunar'){x.beginPath();x.arc(60,223,2.1,0,7);x.fillStyle=lash;x.fill()}if(f.mark=='cicatriz')S('M-66 172L-50 236',tone(skin,.8,[1,.8,.8]),3.4);if(f.freckles)mir(x,()=>{for(const[a,b]of[[34,226],[42,230],[51,225],[25,231],[59,230]]){x.beginPath();x.arc(a,b,1.5,0,7);x.fillStyle=tone(skin,.78,[1,.86,.8]);x.fill()}});
  // ear hollow
  mir(x,()=>f.ear=='elfo'?P(`M${E+5} 194L${E+26} 176L${E+50} 152L${E+27} 192L${E+9} 220C${E+13} 208 ${E+10} 200 ${E+5} 194Z`,sk):P(`M${E+5} 192C${E+10} 182 ${E+18} 183 ${E+21} 190C${E+22} 204 ${E+16} 214 ${E+8} 222C${E+11} 208 ${E+9} 200 ${E+5} 192Z`,sk));x.restore()}
