@@ -33,6 +33,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 - Caída: 1d6 por cada 10 pies. Instinto: nadie camina ni corre hacia una caída que lastima; frena (`me.ledge`) y, si se insiste, se descuelga (`script.rev`, trepar al revés) y baja escalando o se suelta si ya no lastima. Para lanzarse, saltar.
 - La Destreza da soltura: hace más ágil el paso, el trepar y el equilibrio.
 - Agachado hay un andar propio (`fh-mundo-cuerpo.js`): rodillas dobladas, manos listas al frente y cada pie quieto en el suelo mientras carga el peso. Bajo un techo, el cuerpo se dobla lo que pida `me.roof`; hasta los muy altos pasan. Al cambiar de animación, `fh-dnd-actors.js` mezcla desde la animación sola, sin lo que acomoda `rig.pose`.
+- Ningún brinco, trepada o agarre se ofrece si el camino cruza algo sólido (`reachable` en `fh-mundo-paso.js`). El arma gira desde el puño para no meterse en paredes, puertas ni techos (`apart` en `fh-mundo-cuerpo.js`); bajo un techo bajo, lo largo se lleva tendido.
 - Sigilo: agachado, con la mitad del cuerpo cubierta o entre pasto alto, hay ventaja automática. Media cobertura +2 y tres cuartos +5 de CA se informan aparte. (La ventaja es regla de la casa.)
 
 - Ritmo al escalar: cuesta el doble, así que la base es la mitad de la velocidad (15 pies por turno con 30). Con velocidad de trepar se usa esa completa. Regla de la casa: encima va la soltura, `0.7 + 0.04 × (10 + Atletismo − CD)`, de 0.5 a 1.7; en escalera suma 0.03 por punto de Destreza. Está en `traits().pace(agarre)`.

@@ -23,7 +23,7 @@
   /* Cómo se lleva el arma en la mano cuando no se está golpeando. at: la mano, en brazos desde el medio de los hombros; d: hacia dónde apunta; e: hacia dónde mira el filo.
    * x + es el lado de la mano que la lleva. two: la otra mano también va en el mango. plant: el regatón descansa en el suelo y la mano corre por el asta. */
   const HOLD = {
-    dos: {two: 1, still: {at: [.20, -.62, .62], d: [.34, .86, .30], e: [0, -.3, .9]}, walk: {at: [.50, -.56, .62], d: [.40, .78, -.50], e: [0, .65, .75]}, run: {at: [.48, -.52, .64], d: [.40, .82, -.42], e: [0, .6, .8]}},
+    dos: {two: 1, low: {at: [.34, -.72, .52], d: [-.22, .02, 1], e: [0, -1, 0]}, still: {at: [.20, -.62, .62], d: [.34, .86, .30], e: [0, -.3, .9]}, walk: {at: [.50, -.56, .62], d: [.40, .78, -.50], e: [0, .65, .75]}, run: {at: [.48, -.52, .64], d: [.40, .82, -.42], e: [0, .6, .8]}},
     asta: {two: 1, plant: [1, 0], still: {at: [.56, -.52, .50], d: [0, 1, .03], e: [0, 0, 1]}, walk: {at: [.46, -.88, .34], d: [-.44, .82, .30], e: [0, -.3, 1]}, run: {at: [.46, -.86, .16], d: [-.26, .30, .90], e: [0, -1, .3]}},
     pica: {plant: [1, 0], still: {at: [.56, -.52, .50], d: [0, 1, .03], e: [0, 0, 1]}, walk: {at: [.56, -.62, .46], d: [.08, 1, .12], e: [0, 0, 1]}, run: {at: [.60, -.80, .12], d: [.06, .16, 1], e: [0, -1, .2]}},
     vara: {plant: [1, 1], still: {at: [.58, -.50, .52], d: [0, 1, .03], e: [0, 0, 1]}, walk: {at: [.58, -.50, .54], d: [0, 1, .06], e: [0, 0, 1]}, run: {at: [.60, -.80, .14], d: [.06, .18, 1], e: [0, -1, .2]}},
@@ -220,13 +220,22 @@
         if (!worst || worst.d < tall * .0012) break; const l = sub(at, piv), far = len(l), n = worst.n; if (far > .10 * tall || turnOnly) { const c = cross(l, n), s2 = dot(c, c) / (far * far || 1); keep.r = add(keep.r, mul(c, worst.d / max(far * far, .004 * tall * tall) / max(.25, s2))); const a = len(keep.r); if (a > .9) keep.r = mul(keep.r, .9 / a); if (!turnOnly && s2 < .2) keep.t = add(keep.t, mul(n, worst.d * .6)); } else keep.t = add(keep.t, mul(n, worst.d)); const t = len(keep.t); if (t > .16 * tall) keep.t = mul(keep.t, .16 * tall / t); }
       const k = turnBy(keep.r); return {p: add(add(pivot, keep.t), rot(k, arm)), q: qm(k, q), much: sat((len(keep.r) * .3 + len(keep.t) / tall) / .012), turn: k};
     }
+    /* Tampoco se mete en paredes, puertas ni techos: si un extremo topa, el arma gira desde el puño hasta quedar a ras de lo que topó. */
+    function apart(S, p, q, pivot, key, planted = 0) {
+      const all = st.apart = st.apart || {}, calm = off_ => all[key] = slerp(all[key] || [0, 0, 0, 1], off_, min(1, dt * 18)); let k = [0, 0, 0, 1];
+      if (!me.fight && me.mode !== 'script' && !(st.climb > 0 || st.hang > 0)) { const o = toWorld(pivot), gap = .02 * tall;
+        for (let i = 0; i < 6; i++) { let worst = null; for (const y of [S.up, -S.down]) { const v = rot(k, sub(add(p, rot(q, [0, y, 0])), pivot)), l = len(v); if (l < .08 * tall) continue; const d = nrm(v), r = space.ray(o, dirWorld(d), (l + gap) * scale); if (!r || r.t < .001) continue; const n = dirModel(r.n), into = -dot(d, n); if (into < .05 || planted > .01 && n[1] > .7) continue; const deep = l + gap - r.t / scale; if (!worst || deep > worst.deep) worst = {d, n, l, deep, h: r.t / scale * into}; }
+          if (!worst || worst.deep < .003 * tall) break; const {d, n, l, deep, h} = worst, c = max(-.98, min(.3, -(h - gap) / l)), side = add(sub(d, mul(n, dot(d, n))), mul(abs(n[1]) > .6 || me.low ? [0, 0, d[2] < -.1 ? -1 : 1] : [0, 1, 0], min(1, deep / l * 3))), t = nrm(sub(side, mul(n, dot(side, n)))); k = qm(arc(d, nrm(add(mul(t, sqrt(1 - c * c)), mul(n, c)))), k); } }
+      const turn = calm(k); return {p: add(pivot, rot(turn, sub(p, pivot))), q: qm(turn, q), turn, much: 1 - abs(turn[3])};
+    }
     /* La postura con el arma en la mano: de la animación sale el vaivén del cuerpo, y las manos van adonde el arma las necesita. */
     function held(S, natural, off) {
       const F = family(S), m = L[S.side].m, o = other(S), sh = X[id['UpperArm' + S.side]], sh2 = X[id['UpperArm' + o]], k_ = v => v * v * (3 - 2 * v); let p = natural.p, q = natural.q, slip = 0, second = null;
       st.carry = toward(st.carry, F && !me.fight && me.draw > .5 ? 1 : 0, dt * 5); st.both = toward(st.both, off > 0 || me.task || me.cast || me.script ? 0 : 1, dt * 6); const k = k_(st.carry), grab = k * k_(st.both);
-      st.walk = lerp(st.walk, ease(.12, .8, me.speed), min(1, dt * 6)); st.run = lerp(st.run, ease(2.2, 3.4, me.speed), min(1, dt * 6)); const planted = F?.plant && (me.mode === 'ground' || me.mode === 'door') ? lerp(lerp(F.plant[0], F.plant[1], st.walk), 0, st.run) : 0;
+      st.walk = lerp(st.walk, ease(.12, .8, me.speed), min(1, dt * 6)); st.run = lerp(st.run, ease(2.2, 3.4, me.speed), min(1, dt * 6)); const flat = ease(0, .9, st.flat = toward(st.flat || 0, me.low ? 1 : 0, dt * (me.low ? 11 : 4))); // bajo un techo bajo, lo largo se lleva tendido
+      const planted = F?.plant && (me.mode === 'ground' || me.mode === 'door') ? lerp(lerp(F.plant[0], F.plant[1], st.walk), 0, max(st.run, flat)) : 0;
       if (F && k > 0) {
-        const A = armOf(S.side), mid = mul(add(sh, sh2), .5), T = slerp([0, 0, 0, 1], Q[id.Chest], .55), pick = n => { const v = mix(mix(F.still[n], F.walk[n], st.walk), F.run[n], st.run); return n === 'e' && F.own ? v : [v[0] * m, v[1], v[2]]; }; let hand_ = add(mid, rot(T, mul(pick('at'), A))), d = nrm(rot(T, pick('d'))), e = pick('e');
+        const A = armOf(S.side), mid = mul(add(sh, sh2), .5), T = slerp([0, 0, 0, 1], Q[id.Chest], .55), pick = n => { let v = mix(mix(F.still[n], F.walk[n], st.walk), F.run[n], F.plant ? max(st.run, flat) : st.run); if (F.low) v = mix(v, F.low[n], flat); return n === 'e' && F.own ? v : [v[0] * m, v[1], v[2]]; }; let hand_ = add(mid, rot(T, mul(pick('at'), A))), d = nrm(rot(T, pick('d'))), e = pick('e');
         // El regatón se queda en su sitio del suelo y da un paso cuando el cuerpo ya lo dejó atrás.
         if (planted > .01) { const lead = .10 * tall * scale + me.speed * .20, f = dirWorld([m * .62 * A, 0, 0]), z = dirWorld([0, 0, 1]), x = me.pos[0] + f[0] * scale + z[0] * lead, y = me.pos[2] + f[2] * scale + z[2] * lead, g = space.floorAt(x, y, me.pos[1] + .5), h = hold('cane', [x, g && abs(g.y - me.pos[1]) < .5 ? g.y : me.pos[1], y], {far: me.speed > .2 ? .30 + me.speed * .12 : .14, time: me.speed > .2 ? min(.32, .30 / max(.6, me.speed)) : .3, lift: .10, n: [0, 1, 0]}), foot = toModel(h.p), up = nrm(sub(hand_, foot)), grow = len(sub(hand_, foot)) - S.down; d = nrm(mix(d, up, planted)); slip = max(-S.down * .75, min(S.up * .55, grow)) * planted; }
         else delete st.hold.cane;
@@ -236,12 +245,12 @@
         const g = frame([0, 1, 0], [m, 0, 0], d, e); p = mix(p, at, k); q = slerp(q, g, k); slip *= k; if (two > .01) second = {y: reach2, w: two};
       } else delete st.hold.cane;
       // Agachado con un arma de una mano: baja y al frente, lista, en vez de colgar hacia atrás.
-      const ready = !F && !me.fight && me.draw >= 1 ? st.sneak || 0 : 0; if (ready > 0) { const at = add(sh, [m * .05 * tall, -.17 * tall, .15 * tall]); p = mix(p, at, ready); q = slerp(q, frame([0, 1, 0], [m, 0, 0], nrm([m * .10, .16, 1]), [0, -1, .16]), ready); }
+      const ready = !F && !me.fight && me.draw >= 1 ? st.sneak || 0 : 0; if (ready > 0) { const at = add(sh, [m * .055 * tall, -.235 * tall, .085 * tall]), d = nrm([m * .16, -.34, 1]); p = mix(p, at, ready); q = slerp(q, frame([0, 1, 0], [m, 0, 0], d, [0, -1, -.34]), ready); }
       const axis = rot(q, [0, 1, 0]), busy2 = second && second.w > .5, c = clear_(S, p, q, add(p, mul(axis, slip)), st.fix, n => n === 'Forearm' + S.side || n === 'UpperArm' + S.side || busy2 && (n === 'Forearm' + o || n === 'UpperArm' + o) || me.fight && /Forearm|UpperArm/.test(n), {ground: planted < .5});
       // Al golpear, la animación dice por dónde del mango va la otra mano; el IK la deja justo encima.
       if (!second && me.fight && F?.two && !S.colors?.shield) { const n1 = rot(natural.q, [0, 1, 0]), v = sub(X[id['Fingers' + o]], natural.p), y = dot(v, n1), miss = len(sub(v, mul(n1, y))); if (miss < .075 * tall && y > -S.down && y < S.up) second = {y, w: k_(st.both)}; }
       if (second) { st.two.y = st.two.w > .02 ? lerp(st.two.y, second.y, min(1, dt * 12)) : second.y; st.two.w = toward(st.two.w, second.w, dt * 7); } else st.two.w = toward(st.two.w, 0, dt * 7);
-      return {p: c.p, q: c.q, slip, w: max(k, ready, c.much || 0, me.fight && F ? 1 : 0), second: st.two.w > .01 ? {y: st.two.y, w: st.two.w} : null};
+      const a = apart(S, c.p, c.q, add(c.p, mul(rot(c.q, [0, 1, 0]), slip)), 'mano', planted); return {p: a.p, q: a.q, slip, w: max(k, ready, c.much || 0, sat(a.much * 400), me.fight && F ? 1 : 0), second: st.two.w > .01 ? {y: st.two.y, w: st.two.w} : null};
     }
     const seconds = (S, h) => { if (!h.second) return null; const o = other(S), d = rot(h.q, [0, 1, 0]), m = L[o].m; return {...hold_(S, add(h.p, mul(d, h.second.y)), d, [m * .3, 0, 1], o), w: h.second.w}; };
     /* El codo también esquiva: se busca, girando alrededor de la línea hombro-muñeca, el lugar más cercano al natural donde el brazo no cruza el arma ni el tronco. */
@@ -263,7 +272,7 @@
     const trail = (S, G) => { if (!st.trail || S.style === 'correa') return null; const down = S.d[1] < 0 ? S.d : mul(S.d, -1), now1 = rot(G, down), a = arc(now1, nrm([now1[0] * .3, lerp(.16, .42, st.vault), -1])); return slerp([0, 0, 0, 1], a, ease(0, 1, st.trail)); };
     // Guardada: la funda cede un poco si la pierna o la cabeza la empujan, y la mano del otro lado descansa en el puño.
     function stowed(S, rest, off) {
-      const G = Q[id[S.bone]], T = add(X[id[S.bone]], rot(G, add(S.p, mul(S.d, S.y)))), t0 = trail(S, G); if (t0) { rest = {p: add(T, rot(t0, sub(rest.p, T))), q: qm(t0, rest.q)}; } const c = clear_(S, rest.p, rest.q, T, st.nest, n => /Arm|Fore/.test(n) || st.trail > .2 && /Thigh|Shin|Hips/.test(n), {turnOnly: true, gap: .002}), R = qm(qi(G), qm(qm(c.turn || [0, 0, 0, 1], t0 || [0, 0, 0, 1]), G)); return {p: c.p, q: c.q, R};
+      const G = Q[id[S.bone]], T = add(X[id[S.bone]], rot(G, add(S.p, mul(S.d, S.y)))), t0 = trail(S, G); if (t0) { rest = {p: add(T, rot(t0, sub(rest.p, T))), q: qm(t0, rest.q)}; } const c = clear_(S, rest.p, rest.q, T, st.nest, n => /Arm|Fore/.test(n) || st.trail > .2 && /Thigh|Shin|Hips/.test(n), {turnOnly: true, gap: .002}), a = apart(S, c.p, c.q, T, 'funda'), R = qm(qi(G), qm(qm(qm(a.turn, c.turn || [0, 0, 0, 1]), t0 || [0, 0, 0, 1]), G)); return {p: a.p, q: a.q, R};
     }
     function weapon(off) {
       const S = b.sheath, u = me.draw; now_ = null; if (!S || !me.armed) return null; const m = L[S.side].m, hand = id['Hand' + S.side], W = slot['Weapon' + S.side], bone = id[S.bone], G = Q[bone];
@@ -280,7 +289,7 @@
       }
       st.low = 0; const rest = {p: add(X[bone], rot(G, S.p)), q: qm(G, S.q)}; if (S.chain) hang(S, rest);
       const free = S.cross && !S.colors?.shield;
-      if (u <= 0) { st.carry = 0; st.both = toward(st.both, off > 0 || me.task || me.cast || me.script || me.crouch > .3 || me.mode === 'air' ? 0 : 1, dt * 5); const c = stowed(S, rest, off); rest.p = c.p; rest.q = c.q; b.scabbard?.slide(0, S.style === 'correa' ? null : c.R); now_ = rest; const e = st.both * st.both * (3 - 2 * st.both); let on = null; if (free && e > 0) { const d = axisOf(rest.q); on = {...hold_(S, add(rest.p, mul(d, restAt(S))), d, [-m * .3, .5, -.3], o), w: e}; } else if (off <= 0 && me.mode !== 'script') beside(S, rest); return {pose: rest, w: 0, off: on}; }
+      if (u <= 0) { st.carry = 0; st.both = toward(st.both, off > 0 || me.task || me.cast || me.script || me.mode === 'air' ? 0 : 1, dt * 5); const c = stowed(S, rest, off); rest.p = c.p; rest.q = c.q; b.scabbard?.slide(0, S.style === 'correa' ? null : c.R); now_ = rest; const e = st.both * st.both * (3 - 2 * st.both); let on = null; if (free && e > 0) { const d = axisOf(rest.q); on = {...hold_(S, add(rest.p, mul(d, restAt(S))), d, [-m * .3, .5, -.3], o), w: e}; } else if (off <= 0 && me.mode !== 'script') beside(S, rest); return {pose: rest, w: 0, off: on}; }
       if (len(st.nest.r) > 1e-4) { st.nest.r = mul(st.nest.r, exp(-dt * 8)); const T = add(X[bone], rot(G, add(S.p, mul(S.d, S.y)))), k = turnBy(st.nest.r); rest.p = add(T, rot(k, sub(rest.p, T))); rest.q = qm(k, rest.q); }
       const hold1 = held(S, natural, off), aim = {p: hold1.p, q: hold1.q};
       // Para que la hoja larga libre, la otra mano ladea la funda hacia afuera y la espada sale cruzando el pecho, que es donde el brazo da más de sí.

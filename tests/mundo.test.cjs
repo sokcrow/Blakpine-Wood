@@ -211,3 +211,10 @@ test('cada arma del manual tiene dónde guardarse, sin arrastrar por el suelo, y
 test('techo bajo: hasta alguien muy alto se dobla y pasa, y el cuerpo sabe a qué altura está el techo',()=>{
  for(const height of [1.8,2.13]){const w=M.walker(world(F.box(0,1.18,5,4,.4,4)),M.traits({...STRONG,height}),{at:[0,0,1]});let roof=9;hold(w,600,{z:1},v=>{if(v.low)roof=Math.min(roof,v.roof);});assert.ok(w.pos[2]>7.5,height+' llegó a '+w.pos[2]);assert.ok(Math.abs(roof-1.18)<.08,String(roof));assert.equal(w.roof,null);}
 });
+test('al lado de una escalera o un mueble pegado al muro no se brinca a través de la pared',()=>{
+ const s=()=>world(F.box(0,0,3,3,.95,1),F.box(0,0,3.7,8,7,.24));for(const run of [false,true])for(const push of [false,true]){const w=M.walker(s(),M.traits(STRONG),{at:[0,0,1]});for(let i=0;i<400;i++){w.step(1/60,{z:1,run,act:push&&i%40===5});assert.ok(w.pos[2]<3.7,'cruzó el muro');}}
+ const h=place.houses[0],c=Math.cos(h.yaw),n=Math.sin(h.yaw),at=(u,v)=>[h.center[0]+u*c+v*n,0,h.center[1]-u*n+v*c];for(const u of [.6,1.3,2])for(const run of [false,true]){const p=at(u,-1.2);p[1]=S.floorAt(p[0],p[2],h.y+.5).y;const w=M.walker(S,M.traits(STRONG),{at:p});for(let i=0;i<260;i++){w.step(1/60,{x:-n,z:-c,run,act:i%50===9});const x=w.pos[0]-h.center[0],z=w.pos[2]-h.center[1],v=x*n+z*c;assert.ok(v>-h.half[1],'salió por la pared desde '+u);}}
+});
+test('brincar bajo un piso no agarra el de arriba ni manda de lado a través de la casa',()=>{
+ const s=world(F.box(0,0,2,1.2,.8,1),F.box(0,2.6,0,12,.2,12));let last=null;const w=M.walker(s,M.traits(STRONG),{at:[0,0,0]});for(let i=0;i<400;i++){w.step(1/60,{z:1,act:i%35===3});assert.ok(w.pos[1]<2.2,'atravesó el techo');if(last)assert.ok(Math.hypot(w.pos[0]-last[0],w.pos[2]-last[2])<.25,'salto de lado');last=[...w.pos];}
+});
