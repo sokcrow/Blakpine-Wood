@@ -49,7 +49,7 @@
     const ruled = () => E.control?.lost() || '', SWAY = {exile: ['🌀', 'Estás en otro plano', () => 'Vuelves al acabar'], thrall: ['🧠', 'Tu cuerpo no te obedece', () => (Control.of(me(), 'thrall')?.by || 'Alguien') + ' da las órdenes'], lure: ['🎵', 'La canción te llama', () => 'Repites la salvación al acabar'], daze: ['💫', 'Estás en plena confusión', () => { const m = E.control.motion('player'); return 'Sacas ' + m.roll + ': ' + ({'random-move': 'caminas sin rumbo', 'random-melee': 'golpeas a quien esté cerca', none: 'no haces nada'}[m.kind] || ''); }], urge: ['🕊', 'Una voz te convenció', () => Control.of(me(), 'urge')?.mode === 'go' ? 'Te vas de aquí' : 'Bajas las armas'], panic: ['😱', 'Huyes con pánico', () => 'Repites la salvación al acabar']};
     const lostTurn = () => { if (me().hp > 0 && me().possessed) return 'poseído'; if (ruled()) return 'sin control'; const c = me().hp > 0 && (me().conditions || []).find(x => ['paralyzed', 'stunned', 'unconscious', 'incapacitated', 'petrified'].includes(x)); return c ? CONDITIONS[c] || c : ''; };
     const position = id => id === 'player' ? E.player() : E.mapActor(id)?.mapParticipant?.position;
-    const distance = id => { const a = E.player(), b = position(id); return a && b ? (d => E.walls?.any() ? E.walls.stretch(d, 'player', id) : d)(participants.distance(a, b)) : Infinity; };
+    const distance = id => { const a = E.player(), b = position(id); return a && b ? (d => E.walls?.tall() ? E.walls.stretch(d, 'player', id) : d)(participants.distance(a, b)) : Infinity; };
     const relation = id => id === 'player' ? 'player' : E.mapActor(id)?.mapParticipant?.relation;
     // label: lo que lee el jugador (nombre solo si se lo dijeron). real: para el panel del DM. someone: para empezar una frase.
     const label = id => id === 'player' ? me().name || 'Tú' : E.label(E.mapActor(id)), real = id => id === 'player' ? me().name || 'Tú' : (E.trueLabel || E.label)(E.mapActor(id));
@@ -275,7 +275,7 @@
     // Un conjuro lo deja fuera del alcance de tu arma por más que camines.
     function outOfHand(id, w) {
       if (id && (state.player.held?.orb || E.mapActor(id)?.held?.orb)) return state.player.held?.orb ? 'Estás en la esfera: nada sale de ella.' : label(id) + ' está en la esfera: nada le llega.';
-      if (!E.walls?.any() || !id || !w || reaches(id, w)) return ''; const me = E.walls.height('player'), it = E.walls.height(id), way = ': solo llegas con flechas o conjuros.';
+      if (!E.walls?.tall() || !id || !w || reaches(id, w)) return ''; const me = E.walls.height('player'), it = E.walls.height(id), way = ': solo llegas con flechas o conjuros.';
       if (me !== it && (w.reach || 5) < Math.abs(me - it)) return me > 0 ? 'Estás en el aire' + way : me < 0 ? 'Estás en una grieta' + way : label(id) + (it > 0 ? ' está en el aire' : ' cayó en una grieta') + way;
       const p = E.player(), q = position(id), list = state.walls || []; if (list.some(x => Walls.SPELLS[x.spell]?.cage && x.floor === p.floor && Walls.sideOf(x, p) !== Walls.sideOf(x, q))) return 'La jaula los separa' + way;
       return list.some(x => x.owner === 'player' && Walls.SPELLS[x.spell]?.wards && Walls.edge(x, q) > 0) && !['undead', 'construct'].includes(E.mapActor(id)?.creatureType) ? 'Tu caparazón se rompería al acercarte' + way : '';

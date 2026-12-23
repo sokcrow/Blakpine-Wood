@@ -214,7 +214,7 @@
   function targetDistance(id,p){
    if(!creatureFor(id))return targetPort.distanceFt?.(id,p);
    const target=readTarget(id);
-   const flat=target&&p.floor===target.floor?Math.hypot(p.x-target.x,p.z-target.z)/.3048:null;return flat===null||!walls?.any()?flat:walls.stretch(flat,'player',id);
+   const flat=target&&p.floor===target.floor?Math.hypot(p.x-target.x,p.z-target.z)/.3048:null;return flat===null||!walls?.tall()?flat:walls.stretch(flat,'player',id);
   }
   function canTarget(id,p,reach){
    if(!creatureFor(id))return targetPort.canAttack(id,p,reach);
@@ -1209,7 +1209,7 @@
    const action=row||simpleMapStrikes(actor).find(a=>a.id===actionId),from=actor.mapParticipant.position,
     to=targetId==='player'?player():mapActor(targetId)?.hp>0?readTarget(targetId):null;
    if(!action||!to||to.inactive||to.sleeping||to.inElevator||from.floor!==to.floor)return null;
-   const flat=participants.distance(from,to),distanceFt=walls?.any()?walls.stretch(flat,actorId,targetId):flat;
+   const flat=participants.distance(from,to),distanceFt=walls?.tall()?walls.stretch(flat,actorId,targetId):flat;
    if(distanceFt>action.reach+1e-8||!practiceMap.canTraverse(from,to,'attack')||grab?.outOfReach(actorId,targetId))return null;
    if(action.ranged&&walls?.any()&&arrows(actor,actionId)&&walls.deflects(from,to))return null;
    const playerTarget=targetId==='player',blindSense=playerTarget&&!dmUnseen&&combat.hasStyle(state.player,'blind-fighting')&&distanceFt<=10+1e-8,
@@ -2274,7 +2274,7 @@
   function aiSnapshot(id,own=null){
    const actor=mapActor(id),t=state.creatureTurns,from=actor.mapParticipant.position,rel=actor.mapParticipant.relation;
    const see=to=>{try{return teleportWorld.canSee(from,to)===true;}catch{return false;}};
-   const targets=[],far=(feet,other)=>walls?.any()?walls.stretch(feet,id,other):feet;
+   const targets=[],far=(feet,other)=>walls?.tall()?walls.stretch(feet,id,other):feet;
    // Al cuerpo poseído no lo atacan los del fantasma: ahora pelea con ellos.
    if(rel==='hostile'&&state.player.hp>0&&!state.player.possessed&&!(control?.lost()==='thrall'&&mapIds().some(k=>k!==id&&mapActor(k).hp>0&&mapActor(k).mapParticipant.relation==='ally'&&!mapActor(k).held?.exile))){const p=player();if(p&&!p.inactive&&!p.inElevator&&p.floor===from.floor)
     targets.push({id:'player',hp:state.player.hp,maxHp:state.player.maxHp||state.player.hp,distanceFt:far(participants.distance(from,p),'player'),visible:see(p)&&!combat.invisible(state.player)});}
