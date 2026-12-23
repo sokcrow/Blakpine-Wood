@@ -42,13 +42,13 @@
   }
   // Recorta un polígono con un plano y se queda con lo de adentro.
   function clip(poly, [a, b, c, d]) { const out = []; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], s = a * p[0] + b * p[1] + c * p[2] - d, t = a * q[0] + b * q[1] + c * q[2] - d; if (s <= EPS) out.push(p); if (s < -EPS && t > EPS || s > EPS && t < -EPS) { const k = s / (s - t); out.push([p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]); } } return out; }
-  function carve(planes, more, size = 60) {
-    const faces = []; planes.forEach((P, i) => { const N = [P[0], P[1], P[2]], s = norm(abs(N[1]) > .9 ? [1, 0, 0] : cross([0, 1, 0], N)), u = cross(N, s), o = N.map(v => v * P[3]); let f = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [0, 1, 2].map(k => o[k] + (s[k] * i + u[k] * j) * size)); planes.forEach((Q, j) => { if (i !== j && f.length) f = clip(f, Q); }); if (f.length > 2) faces.push(f); }); return solid(faces, more);
+  function carve(planes, more, size = 60, at = [0, 0, 0]) {
+    const faces = []; planes.forEach((P, i) => { const N = [P[0], P[1], P[2]], s = norm(abs(N[1]) > .9 ? [1, 0, 0] : cross([0, 1, 0], N)), u = cross(N, s), far = P[3] - dot(N, at), o = N.map((v, k) => at[k] + v * far); let f = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [0, 1, 2].map(k => o[k] + (s[k] * i + u[k] * j) * size)); planes.forEach((Q, j) => { if (i !== j && f.length) f = clip(f, Q); }); if (f.length > 2) faces.push(f); }); return solid(faces, more);
   }
   // Piedra irregular: la misma semilla da la misma piedra.
   function rock(x, y, z, r, seed, more, flat = .62, belly = .35) {
     const D = dice(seed), planes = [[0, -1, 0, -(y - r * belly)]]; const add = (n, k) => { n = norm(n); planes.push([...n, dot(n, [x, y, z]) + r * k]); };
-    add([D.between(-.12, .12), 1, D.between(-.12, .12)], flat); for (let i = 0; i < 8; i++) { const a = (i + D.between(-.25, .25)) / 8 * 2 * PI; add([cos(a), D.between(-.05, .35), sin(a)], D.between(.8, 1.02)); } for (let i = 0; i < 5; i++) { const a = D() * 2 * PI; add([cos(a), D.between(.8, 1.5), sin(a)], D.between(.78, .95)); } if (belly > .5) for (let i = 0; i < 6; i++) { const a = (i + D() * .5) / 6 * 2 * PI; add([cos(a), D.between(-1.1, -.6), sin(a)], D.between(.82, .95)); } return carve(planes, more, r * 4);
+    add([D.between(-.12, .12), 1, D.between(-.12, .12)], flat); for (let i = 0; i < 8; i++) { const a = (i + D.between(-.25, .25)) / 8 * 2 * PI; add([cos(a), D.between(-.05, .35), sin(a)], D.between(.8, 1.02)); } for (let i = 0; i < 5; i++) { const a = D() * 2 * PI; add([cos(a), D.between(.8, 1.5), sin(a)], D.between(.78, .95)); } if (belly > .5) for (let i = 0; i < 6; i++) { const a = (i + D() * .5) / 6 * 2 * PI; add([cos(a), D.between(-1.1, -.6), sin(a)], D.between(.82, .95)); } return carve(planes, more, r * 4, [x, y, z]);
   }
 
   const inside = (s, x, z) => x >= s.lo[0] && x <= s.hi[0] && z >= s.lo[2] && z <= s.hi[2];

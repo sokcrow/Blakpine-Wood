@@ -38,3 +38,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#15110b;color:#f7efdd;
 .m-hud .m-peek{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 190px);width:112px;border-color:#8fdcb1}
 @media(max-width:560px){.m-hud.peek .m-chip{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 252px)}}
 @media(max-height:460px){.m-hud .m-low{height:48px}.m-hud .m-peek{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 114px)}}
+/* Hora y clima, arriba a la derecha; abajo, el farol cuando hace falta luz. */
+.m-hud .m-hour{position:absolute;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;justify-content:center;min-height:56px;padding:5px 14px;text-align:right}.m-hour strong{font:700 19px/1.15 Georgia,serif;font-variant-numeric:tabular-nums}.m-hour small{color:#e0cfa9;font-size:13px}
+.m-hud .m-lamp{position:absolute;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 64px);padding:0 14px;font-size:14px;font-weight:600;border-color:#d9b26a;color:#ffe2a0}
+@media(max-width:560px){.m-note{width:calc(100vw - 172px)}}

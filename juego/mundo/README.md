@@ -14,6 +14,8 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-cuerpo.js` | Pies y manos que se acomodan (IK) sobre la animación del Motor de personajes |
 | `fh-mundo-lugar.js` | Terreno, casas y cosas a partir de una lista de datos |
 | `fh-mundo-vista.js` | Dibujo, vista del personaje, carga por visión, casas que se abren, cámara |
+| `fh-mundo-cielo.js` | Hora, clima, luz en cada punto y lo que cambian en las reglas. No dibuja |
+| `fh-mundo-clima.js` | Lluvia, nieve, charcos y luz de faroles, en la tarjeta gráfica |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
 | `fh-mundo-campo.js` | Datos del campo de pruebas: 20 zonas con letrero |
 | `fh-mundo-juego.js` | Controles, botones, panel y letreros |
@@ -87,6 +89,16 @@ Reglas de la casa:
 - La vista sale de la cabeza (`yaw + gaze`), no de los pies: clara hasta 56° a cada lado, y hasta 85° solo para lo que corre cerca. Fuera de eso no hay tirada de Sigilo.
 - Un ruido llega a su radio; cada pared le quita 38 %. Quien lo oye voltea.
 - Hablar tira Persuasión. Con el arma a la vista la CD sube 5; tras guardarla, 2 por un rato; sin haberla visto, baja 2. En pantalla no se explica. Un bastón de mago no asusta.
+
+## Tiempo, clima y luz
+
+- Un solo reloj: `GameState.clock` con `fh-dnd-clock` (andar 30 pies o actuar son 6 segundos; quieto no pasa) y el clima por estación de `fh-weather-core`. `cielo.tempo = 'corre'` lo deja correr a un minuto por segundo. `cielo.wait(min)` y `cielo.until(minuto)` lo adelantan a la vista.
+- `cielo.kind`: `auto` o los mismos nombres que `state.weather.kind` (`clear`, `rain`, `storm`, `snow`, `fog`) más `cloudy`. `cielo.save()` devuelve lo que se guarda.
+- `cielo.level()` es la luz del cielo: `clara`, `tenue` u `oscura`; con luna casi llena y despejado, la noche es tenue. `levelAt(lugar, luces, nivel, punto)` suma los faroles, que una pared corta.
+- `rules()`: lluvia o nieve fuerte y niebla ligera, desventaja en Percepción; viento fuerte, desventaja a distancia; niebla cerrada, 20 pies. De la casa: `space.slick` sube la CD de escalar (2 mojado, 5 hielo), `space.mire` frena a la mitad en nieve honda, y con lluvia el ruido llega menos lejos.
+- Quien vigila resta 5 a su Percepción pasiva si te ve en luz tenue o con mal clima, y a oscuras no te ve, salvo con visión en la oscuridad.
+- Luces: `{kind: 'farol', x, z, yaw}`; cada casa trae un farol por puerta y una lámpara por piso (`place.lamps`). Se dibujan las 6 más cercanas. En la gente, `lantern: true`.
+- `canopy(lugar)` mide a qué altura topa la lluvia; de ahí salen gotas, charcos y nieve. Los personajes llevan la luz pintada, así que se tiñen (`tint`).
 
 ## Vista
 

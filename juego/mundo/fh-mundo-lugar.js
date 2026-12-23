@@ -71,6 +71,7 @@
   const RUNG = .3, things = {
     crate: ({x, z, y = 0, s = .9, h = s, yaw = 0}) => [F.box(x, y, z, s, h, s, yaw, {...plank, frame: true})],
     // Muñeco de práctica: poste, cuerpo y cabeza de paja, brazos de palo.
+    farol: ({x, z, y = 0, yaw = 0, h = 2.5}) => { const [u, v] = F.turned(0, .5, yaw); return [F.post(x, y - .3, z, .07, h + .3, wood, 6), F.beam([x, y + h - .08, z], [x + u * 1.15, y + h - .08, z + v * 1.15], .06, .06, {...wood, ghost: true}), ...lantern(x + u, y + h - .34, z + v, yaw)]; },
     dummy: ({x, z, y = 0, yaw = 0}) => { const straw = {mat: 'paja', tint: '#d9b56a'}, [u, v] = F.turned(.62, 0, yaw); return [F.post(x, y, z, .06, 1, wood, 6), F.post(x, y + .72, z, .2, .72, straw, 9, .27), F.beam([x - u, y + 1.3, z - v], [x + u, y + 1.3, z + v], .09, .09, wood), F.post(x, y + 1.46, z, .1, .3, straw, 8, .17)]; },
     barrel: ({x, z, y = 0, r = .36, h = .95}) => [F.post(x, y, z, r, h, {mat: 'tabla', tint: '#94683e'}, 9)],
     table: ({x, z, y = 0, yaw = 0, w = 1.5, d = .8}) => { const P = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; }; return [F.box(x, y + .7, z, w, .07, d, yaw, plank), ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const q = P(i * (w / 2 - .1), j * (d / 2 - .1)); return F.box(q[0], y, q[1], .09, .7, .09, yaw, wood); })]; },
@@ -91,19 +92,27 @@
     beam: ({a, b, w = .24, h = .2, over = .04, ground}) => { const e = p => p.length > 2 ? p : [p[0], ground(p[0], p[1]).y + over, p[1]]; return [F.beam(e(a), e(b), w, h, wood)]; }
   };
 
+  // El farol en sí: base, vidrio y tapa. Es adorno; la luz va aparte, en place.lamps.
+  function lantern(x, y, z, yaw = 0) { const iron = {mat: 'madera', tint: '#3b3230', ghost: true}; return [F.box(x, y - .13, z, .17, .03, .17, yaw, iron), F.box(x, y - .10, z, .12, .19, .12, yaw, {mat: 'yeso', tint: '#ffd98a', ghost: true}), F.box(x, y + .09, z, .19, .04, .19, yaw, iron), F.box(x, y + .13, z, .03, .13, .03, yaw, iron)]; }
+  // Cada casa tiene un farol junto a cada puerta y una lámpara adentro.
+  function hangLamps(h, item, light) {
+    const add = (list, p, wall, more) => { list.push(...lantern(...p, h.yaw)); if (wall) list.push(F.beam([wall[0], p[1] + .24, wall[1]], [p[0], p[1] + .24, p[2]], .04, .04, {mat: 'madera', tint: '#3b3230', ghost: true})); light(p, more); };
+    for (const v of h.leaves) { const s = (v.hinge[0] + v.dir[0] * v.w / 2 - h.center[0]) * -v.dir[1] + (v.hinge[1] + v.dir[1] * v.w / 2 - h.center[1]) * v.dir[0] > 0 ? 1 : -1, n = [-v.dir[1] * s, v.dir[0] * s], a = [v.hinge[0] - v.dir[0] * .42, v.hinge[1] - v.dir[1] * .42]; add(h.part.shell, [a[0] + n[0] * .36, h.y + 1.95, a[1] + n[1] * .36], a); }
+    for (let f = 0; f < h.floors; f++) { const [u, v] = F.turned(h.half[0] * .25, -h.half[1] * .1, h.yaw); add(h.part.inside, [h.center[0] + u, h.y + f * h.high + 2.05, h.center[1] + v], null, {house: h, short: .75}); }
+  }
   /* Junta un lugar: things [{kind, ...}] en cualquier posición. Cada cosa sin y se posa en el terreno. */
   function place(spec) {
-    const land = terrain(spec.land), space = F.space({ground: land.ground}), groups = [], houses = [], grass = []; let serial = 0;
+    const land = terrain(spec.land), space = F.space({ground: land.ground}), groups = [], houses = [], grass = [], lamps = [], light = (p, more) => lamps.push({p, tone: [1, .62, .27], on: false, bright: 15 * .3048, dim: 45 * .3048, house: null, ...more}); let serial = 0;
     for (const item of spec.things || []) {
-      if (item.kind === 'casa') { const y = item.y ?? land.ground(item.x, item.z).y + .1, h = house({...item, y}); houses.push(h); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
+      if (item.kind === 'casa') { const y = item.y ?? land.ground(item.x, item.z).y + .1, h = house({...item, y}); houses.push(h); hangLamps(h, item, light); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
       if (item.kind === 'pasto') { grass.push(item); continue; }
       if (item.kind === 'puerta') { const [u, v] = F.turned(1, 0, item.yaw || 0), w = item.w || 1.1; space.doors.push(G.create(space, {...item, hinge: [item.x - u * w / 2, item.z - v * w / 2], dir: [u, v], y: item.y ?? land.ground(item.x, item.z).y})); continue; }
-      const make = things[item.kind]; if (!make) throw Error('LUGAR_COSA_DESCONOCIDA: ' + item.kind); const y = item.y ?? (item.x !== undefined && !item.points && !item.a && !['tree', 'rocks'].includes(item.kind) ? land.ground(item.x, item.z).y : item.y), list = make({...item, y, ground: land.ground}); space.add(list); groups.push({id: item.kind + serial++, list, house: null, part: null});
+      const make = things[item.kind]; if (!make) throw Error('LUGAR_COSA_DESCONOCIDA: ' + item.kind); const y = item.y ?? (item.x !== undefined && !item.points && !item.a && !['tree', 'rocks'].includes(item.kind) ? land.ground(item.x, item.z).y : item.y), list = make({...item, y, ground: land.ground}); if (item.kind === 'farol') { const [u, v] = F.turned(0, .5, item.yaw || 0); light([item.x + u, y + (item.h || 2.5) - .34, item.z + v]); } space.add(list); groups.push({id: item.kind + serial++, list, house: null, part: null});
     }
     for (const g of groups) { g.lo = [1e9, 1e9, 1e9]; g.hi = [-1e9, -1e9, -1e9]; for (const s of g.list) for (let k = 0; k < 3; k++) { g.lo[k] = min(g.lo[k], s.lo[k]); g.hi[k] = max(g.hi[k], s.hi[k]); } }
     const deep = (x, z) => { let h = 0; for (const g of grass) { const d = hypot(x - g.x, z - g.z); if (d < g.r) h = max(h, g.h || 1.1); } return h; };
     const within = (x, z, y = 0) => houses.find(h => { const [a, b] = F.turned(x - h.center[0], z - h.center[1], -h.yaw); return abs(a) < h.half[0] && abs(b) < h.half[1] && y > h.y - .5 && y < h.ridge; }) || null;
-    return {bound: land.half - 3.5, spec, land, space, groups, houses, doors: space.doors, grass, deep, within, spawn: spec.spawn || [0, 0], signs: spec.signs || [], people: spec.people || []};
+    return {bound: land.half - 3.5, spec, land, space, groups, houses, lamps, doors: space.doors, grass, deep, within, spawn: spec.spawn || [0, 0], signs: spec.signs || [], people: spec.people || []};
   }
   return {terrain, house, wall, things, place, noise};
 });

@@ -70,7 +70,7 @@
       const d = doorway(dx, dz); if (d) return d; const l = rungs(dx, dz); if (l) return l;
       const o = probe(dx, dz, R + .55), w = window(dx, dz); if (w) return {act: me.hurry ? 'Saltar por la ventana' : 'Pasar por la ventana', w}; if (o) {
         const k = o.rise / tall, c = k > .62 && under(dx, dz); if (c) return c; if (o.room > tall * .55) { if (o.over && k < .72) return {act: 'Pasar', o}; if (k < .8) return {act: 'Subir', o}; if (o.rise <= who.reach) return {act: 'Trepar', o}; if (o.rise <= who.reach + who.highStill) return {act: 'Alcanzar el borde', o}; }
-        if (o.grip) return {act: 'Escalar', o, dc: o.grip.dc}; if (o.rise > who.reach) return {act: 'Saltar', o, why: o.rise < Infinity && o.rise <= who.reach + who.high ? 'Alcanzas el borde si llegas con carrera' : 'No hay de dónde agarrarse'};
+        if (o.grip) return {act: 'Escalar', o, dc: slick(o.grip, o).dc}; if (o.rise > who.reach) return {act: 'Saltar', o, why: o.rise < Infinity && o.rise <= who.reach + who.high ? 'Alcanzas el borde si llegas con carrera' : 'No hay de dónde agarrarse'};
       } return under(dx, dz) || {act: 'Saltar'};
     }
     const under = (dx, dz) => Site.crawl(space, me.pos, dx, dz, {height: tall, flat: who.size.flat}) ? {act: 'Pecho a tierra'} : null;
@@ -96,10 +96,12 @@
     // Colgado, el cuerpo queda a donde dan los brazos (`grasp` lo mide el cuerpo dibujado), y llega ahí en un tirón corto, no de golpe.
     const dangle = () => min(tall * 1.14, me.grasp || 9), below = w => [w.p[0] + w.n[0] * .3, w.top - dangle(), w.p[2] + w.n[2] * .3];
     function hang(o) { stow(); me.mode = 'hang'; me.latch = false; me.wall = o; me.vel = [0, 0, 0]; o.from = [...me.pos]; o.t = 0; me.move = [0, 0]; face(o.n); say('colgado'); }
+    // Lo mojado y el hielo suben la CD de escalar (space.slick lo dice quien conoce el clima). A una escalera de mano no la cambian.
+    const slick = (g, o) => { const more = g && g.dc > 0 && space.slick ? space.slick(o?.p || me.pos, o?.n) : 0; return more ? {...g, dc: g.dc + more, name: g.name + (more > 2 ? ' con hielo' : /^(Muro|Tronco)/.test(g.name) ? ' mojado' : ' mojada')} : g; };
     // Agarrarse a una pared: 10 + Atletismo basta para lo fácil; lo difícil se tira una vez por pared.
     function cling(o) {
-      if (!o.grip) return false; if (o.s?.ladder) return mount(o.s.ladder); const key = o.s, sum = 10 + who.athletics; if (!who.free && !passed.has(key) && sum < o.grip.dc) { if (tired > 0) return false; const d = roll(), total = d + who.athletics, ok = total >= o.grip.dc; say('tirada', {skill: 'Atletismo', d, total, dc: o.grip.dc, ok, name: o.grip.name}); if (!ok) { tired = 1.6; me.vel = [o.n[0] * 1.2, 1.4, o.n[2] * 1.2]; me.mode = 'air'; me.peak = me.pos[1]; return false; } }
-      if (key) passed.add(key); stow(); me.mode = 'climb'; me.wall = o; me.vel = [0, 0, 0]; me.move = [0, 0]; face(o.n); if (me.pos[1] - me.floor.y < .3) me.pos[1] += .22; say('escala', {name: o.grip.name, feet: inFeet(who.pace(o.grip))}); return true;
+      if (!o.grip) return false; if (o.s?.ladder) return mount(o.s.ladder); const grip = slick(o.grip, o), key = o.s, sum = 10 + who.athletics; if (!who.free && !passed.has(key) && sum < grip.dc) { if (tired > 0) return false; const d = roll(), total = d + who.athletics, ok = total >= grip.dc; say('tirada', {skill: 'Atletismo', d, total, dc: grip.dc, ok, name: grip.name}); if (!ok) { tired = 1.6; me.vel = [o.n[0] * 1.2, 1.4, o.n[2] * 1.2]; me.mode = 'air'; me.peak = me.pos[1]; return false; } }
+      if (key) passed.add(key); stow(); me.mode = 'climb'; me.wall = o; me.vel = [0, 0, 0]; me.move = [0, 0]; face(o.n); if (me.pos[1] - me.floor.y < .3) me.pos[1] += .22; say('escala', {name: grip.name, feet: inFeet(who.pace(grip))}); return true;
     }
     function jump(dx, dz, run) {
       const h = run ? who.high : who.highStill, vy = sqrt(2 * G * h), air = 2 * vy / G, go = hypot(dx, dz) > .1, v = go ? max(me.speed, min((run ? who.leap : who.leapStill) / air, run ? 6.2 : 3.2)) : 0;
@@ -119,7 +121,7 @@
 
     /* Instinto: nadie camina hacia una caída que lastima. Frena en la orilla y, si se insiste, se da la vuelta y se descuelga. Para lanzarse está el salto.
      * Andando también se descuelga de lo que mide más que uno; corriendo, eso lo brinca. */
-    const sheer = (x, z, y, limit) => y - space.floorAt(x, z, y + .3).y > limit, abyss = () => me.pos[1] - space.floorAt(me.pos[0], me.pos[2], me.pos[1] + .1).y, brave = o => !!o?.grip && (who.free || passed.has(o.s) || 10 + who.athletics >= o.grip.dc);
+    const sheer = (x, z, y, limit) => y - space.floorAt(x, z, y + .3).y > limit, abyss = () => me.pos[1] - space.floorAt(me.pos[0], me.pos[2], me.pos[1] + .1).y, brave = o => !!o?.grip && (who.free || passed.has(o.s) || 10 + who.athletics >= slick(o.grip, o).dc);
     let nerve = 0, dread = 0, warned = 0;
     function ledge(dt, want, dx, dz, run) {
       const p = me.pos, limit = run ? HURTS : min(HURTS, tall * 1.3), v = hypot(me.vel[0], me.vel[2]), out = v > .05 ? [me.vel[0] / v, me.vel[2] / v] : [dx, dz], look = .14 + v * .11; me.ledge = null; warned = max(0, warned - dt); if (!out[0] && !out[1]) return void (nerve = 0);
@@ -190,7 +192,7 @@
       if (me.lying || me.prone > 0) return crawling(dt, want, dx, dz); [dx, dz] = steer(dt, want, dx, dz); const sq = squeeze(dt, want, dx, dz), rise = peep(dt, want, input);
       const p = me.pos, gap = k => beneath(p[0] + dx * k, p[1], p[2] + dz * k, dx, dz), ahead = want ? min(gap(.3), gap(.55)) : 9, here = room(...p), tight = min(here, ahead), must = tight < tall * 1.01, need = must ? clamp((1 - (tight - .05) / tall) / .40, .3, 1.2) : 0;
       me.low = must; me.roof = must ? tight : null; const bend = max(rise ?? (input.crouch ? .82 : 0), need); me.crouch += clamp(bend - me.crouch, -dt * 4.5, dt * 6);
-      const beamed = me.balance > .5, top = (input.run && me.crouch < .3 && !beamed ? who.run : me.crouch > .3 ? who.sneak : who.walk) * (beamed ? .7 : 1) * min(1, want) * (me.tight && sq.k < 1 ? min(1, who.walk * sq.k / max(.1, input.run && me.crouch < .3 ? who.run : who.walk)) : 1), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
+      const beamed = me.balance > .5, top = (input.run && me.crouch < .3 && !beamed ? who.run : me.crouch > .3 ? who.sneak : who.walk) * (beamed ? .7 : 1) * (space.mire ? space.mire(me.pos) : 1) * min(1, want) * (me.tight && sq.k < 1 ? min(1, who.walk * sq.k / max(.1, input.run && me.crouch < .3 ? who.run : who.walk)) : 1), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
       me.vel[0] += (dx * top * a - me.vel[0]) * k; me.vel[2] += (dz * top * a - me.vel[2]) * k; me.vel[1] = 0; ledge(dt, want, dx, dz, !!input.run); if (me.mode !== 'ground') return; const x0 = p[0], z0 = p[2]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt;
       const h = H(), wall = space.push(p, sq.r, [.42, h * .5, h * .78, h - .07], undefined, true); let f = support(p[0], p[2], p[1] + .4);
       if (f.y > -1e8 && (f.n[1] < STEEP && !f.s && f.y > p[1] + .002)) { p[0] = x0; p[2] = z0; f = support(x0, z0, p[1] + .4); }
@@ -211,11 +213,11 @@
       const p = me.pos; me.vel[1] -= G * dt; const c = want ? 2.4 * dt : 0; me.vel[0] += dx * c; me.vel[2] += dz * c; const v = hypot(me.vel[0], me.vel[2]); if (v > 6.4) { me.vel[0] *= 6.4 / v; me.vel[2] *= 6.4 / v; }
       const was = [p[0], p[2]]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt; me.speed = v; me.peak = max(me.peak, p[1]); me.crouch = max(0, me.crouch - dt * 4); const wall = space.push(p, R, [.12, tall * .4, tall * .75, tall - .1]); if (!reachable([[was[0], p[1] + tall * .5, was[1]], [p[0], p[1] + tall * .5, p[2]]])) { p[0] = was[0]; p[2] = was[1]; me.vel[0] = me.vel[2] = 0; } if (wall) { const d = me.vel[0] * wall.n[0] + me.vel[2] * wall.n[2]; if (d < 0) { me.vel[0] -= wall.n[0] * d; me.vel[2] -= wall.n[2] * d; } }
       if (me.vel[1] > 0) { const up = room(...p); if (up < tall + me.vel[1] * dt) { me.vel[1] = 0; p[1] += max(0, up - tall - .01); } }
-      if (rest <= 0 && me.vel[1] < 2.2) { const gx = want ? dx : Math.sin(me.yaw), gz = want ? dz : Math.cos(me.yaw), o = probe(gx, gz, R + .3); if (o) { if (o.rise > tall * .62 && o.rise <= who.reach + .06 && o.room > tall * .5) return hang(o); if (o.rise <= tall * .62 && o.rise > .35 && o.room > tall * .55 && me.vel[1] < 0) return up(o); if (o.grip && want && o.rise > who.reach && (passed.has(o.s) || who.free || 10 + who.athletics >= o.grip.dc)) return void cling(o); } }
+      if (rest <= 0 && me.vel[1] < 2.2) { const gx = want ? dx : Math.sin(me.yaw), gz = want ? dz : Math.cos(me.yaw), o = probe(gx, gz, R + .3); if (o) { if (o.rise > tall * .62 && o.rise <= who.reach + .06 && o.room > tall * .5) return hang(o); if (o.rise <= tall * .62 && o.rise > .35 && o.room > tall * .55 && me.vel[1] < 0) return up(o); if (o.grip && want && o.rise > who.reach && (passed.has(o.s) || who.free || 10 + who.athletics >= slick(o.grip, o).dc)) return void cling(o); } }
       const y = p[1] + me.vel[1] * dt, f = support(p[0], p[2], p[1] + .3); if (me.vel[1] <= 0 && y <= f.y) { p[1] = f.y; me.floor = f; me.mode = 'ground'; const drop = me.peak - f.y, feet = drop / FT; me.land = clamp(-me.vel[1] / 9, .12, 1); me.vel[1] = 0; rest = .12; me.lift = 0; if (feet >= 10) say('caida', {feet: Math.round(feet), dice: min(20, floor(feet / 10))}); else say('aterriza', {force: me.land}); } else p[1] = y;
     }
     function climb(dt, want, dx, dz) {
-      const p = me.pos, w = me.wall, n = w.n, side = left(n), firmly = me.latch === 'down' && want > 0, rise = firmly ? -want : -(dx * n[0] + dz * n[2]) * want, slip = firmly ? 0 : (dx * side[0] + dz * side[2]) * want, top = who.pace(w.grip || undefined);
+      const p = me.pos, w = me.wall, n = w.n, side = left(n), firmly = me.latch === 'down' && want > 0, rise = firmly ? -want : -(dx * n[0] + dz * n[2]) * want, slip = firmly ? 0 : (dx * side[0] + dz * side[2]) * want, top = who.pace(slick(w.grip, w) || undefined);
       /* A tirones, como escala la gente: despacio mientras la mano busca, rápido cuando las piernas empujan. El promedio es justo la velocidad de su hoja.
        * beat cuenta los ciclos (dos manos y dos pies) y armful cuánto se avanza en cada uno; el cuerpo saca de ahí a quién le toca moverse. */
       me.armful = tall * clamp(.22 + .13 * top, .27, .38); me.beat = me.beat || 0; const v = top / (1 - .42 * Math.cos(4 * PI * (me.beat - .40))); me.move = [slip * v * .8, rise * v]; me.speed = hypot(...me.move); const y0 = p[1], x0 = p[0], z0 = p[2];
