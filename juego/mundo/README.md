@@ -35,6 +35,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 - La Destreza da soltura: hace más ágil el paso, el trepar y el equilibrio.
 - Agachado hay un andar propio (`fh-mundo-cuerpo.js`): rodillas dobladas, manos listas al frente y cada pie quieto en el suelo mientras carga el peso. Bajo un techo, el cuerpo se dobla lo que pida `me.roof`; hasta los muy altos pasan. Al cambiar de animación, `fh-dnd-actors.js` mezcla desde la animación sola, sin lo que acomoda `rig.pose`.
 - Ningún brinco, trepada o agarre se ofrece si el camino cruza algo sólido (`reachable` en `fh-mundo-paso.js`). El arma gira desde el puño para no meterse en paredes, puertas ni techos (`apart` en `fh-mundo-cuerpo.js`); bajo un techo bajo, lo largo se lleva tendido.
+- Solo se agacha solo si el techo bajo cubre el camino y detrás hay por dónde seguir (`beneath`). Esquinas, repisas, bordes de ventana y mesas se rodean de pie, y chocan aunque sean una tabla delgada (`push(…, thin)`).
 - Sigilo: agachado, con la mitad del cuerpo cubierta o entre pasto alto, hay ventaja automática. Media cobertura +2 y tres cuartos +5 de CA se informan aparte. (La ventaja es regla de la casa.)
 
 - Ritmo al escalar: cuesta el doble, así que la base es la mitad de la velocidad (15 pies por turno con 30). Con velocidad de trepar se usa esa completa. Regla de la casa: encima va la soltura, `0.7 + 0.04 × (10 + Atletismo − CD)`, de 0.5 a 1.7; en escalera suma 0.03 por punto de Destreza. Está en `traits().pace(agarre)`.
@@ -51,7 +52,8 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 ## Escaleras, puertas y ventanas
 
 - `{kind: 'ladder', x, z, y, h, yaw}`: es un riel. Se sube y se baja, no hay lados. Al empujar contra ella te subes; desde arriba, camina hacia ella y te das la vuelta. Correr hacia abajo desliza. Las manos van por los largueros y los pies por los peldaños; todo sale de la altura del cuerpo, así que siempre encaja.
-- `doors: [{side, at, lock: 15}]` en una casa, o `{kind: 'puerta', x, z, yaw, w, h, lock}` suelta. Gira 90 grados. Empujarla la abre, alejándose de quien pasa; un toque al botón la abre o la cierra.
+- `doors: [{side, at, lock: 15}]` en una casa, o `{kind: 'puerta', x, z, yaw, w, h, lock}` suelta. Gira 90 grados hacia los dos lados; con `opens: 'dentro'` o `'fuera'` (casa) u `only: 1 | -1` (suelta), solo hacia uno.
+- Se toma la manija de la cara en que se está (`door.face`), desde donde se esté. Un toque la abre o cierra por completo; andando contra ella, se empuja, o se jala si solo abre hacia uno. El cuerpo no va a un sitio fijo (`stand`): se mueve si la manija se aleja, y al jalar da el paso fuera del barrido (`k.spot`) para que la hoja pase a su lado.
 - Puerta a mano: con el botón apretado, `input.swing` (radianes por paso) mueve la hoja y la mano no suelta la manija. Pasada `FLING` (4.2 rad/s), o si se suelta a medio tirón, se avienta y sigue sola. `din(velocidad)` dice a cuántos metros se oye, y `space.noise(e)` lo avisa: despacio 1.5 m, de golpe hasta 20.
 - `leaf: false` deja el hueco sin hoja. `space.bodies` dice a quién no debe atravesar.
 - Las ventanas no se declaran como tales: se busca el hueco en las piezas. Caminando se pasa con cuidado; corriendo, de un salto. Si afuera no hay piso cerca, caminando quedas colgado del borde.
@@ -68,7 +70,7 @@ Agarre (todo por IK; la animación solo pone el vaivén):
 - `HOLD`, en `fh-mundo-cuerpo.js`, dice cómo se lleva cada familia quieta, caminando y corriendo. Las de dos manos y las de asta van con las dos; quieta, el asta se planta en el suelo; el bastón va dando pasos.
 - Al golpear, la animación mueve el arma y el IK pone la otra mano sobre el mango.
 - `clear_` saca el arma del cuerpo y del suelo con el volumen de `fh-mundo-bulto`; `elbow` busca un codo que no cruce ni el arma ni el tronco.
-- Una hoja larga guardada lleva la otra mano en el pomo, o en la boca de la funda si es un espadón. Hachas y mazas van por detrás de la cadera.
+- La mano al puño del arma guardada es una advertencia (`me.warn`): solo parado y frente a una amenaza. Andando, agachado o con las manos ocupadas, no. Hachas y mazas van por detrás de la cadera.
 
 Reglas de la casa:
 

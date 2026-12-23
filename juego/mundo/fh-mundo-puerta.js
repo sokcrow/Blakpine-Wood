@@ -1,6 +1,6 @@
 /* Lumen · mundo sin cuadrícula — puertas con bisagra.
  * La hoja es una pieza sólida más: cerrada frena, tapa la vista y para conjuros; al girar, todo eso gira con ella.
- * Se abre alejándose de quien la empuja y no atraviesa a nadie. Suelta con fuerza sigue sola, y lo rápido que llega decide cuánto se oye. */
+ * Gira hacia los dos lados o hacia uno solo; no atraviesa a nadie. Suelta con fuerza sigue sola, y lo rápido que llega decide cuánto se oye. */
 (function (root, factory) {
   'use strict';
   const api = Object.freeze(factory(typeof module === 'object' && module.exports ? require('./fh-mundo-forma.js') : root.FHMundoForma));
@@ -12,9 +12,10 @@
   // A cuántos metros se oye una puerta que llega a su tope a tantos radianes por segundo: de un susurro a un portazo de 20 m.
   const din = v => v < 1.25 ? 1.5 : min(20, 1.5 + (v - 1.25) * 3.8);
 
-  /* hinge: [x,z] de la bisagra; dir: hacia dónde queda la hoja cerrada; y: el umbral; lock: CD para abrirla sin llave (0, sin llave). */
-  function create(space, {hinge, dir, y = 0, w = 1.09, h = 2.1, lock = 0, tint = '#7d5432'}) {
-    const n = [dir[1], -dir[0]], door = {hinge, dir, n, y, w, h, tint, lock, locked: lock > 0, angle: 0, piece: null, busy: null, spin: 0, way: 0, thrower: null};
+  /* hinge: [x,z] de la bisagra; dir: hacia dónde queda la hoja cerrada; y: el umbral; lock: CD para abrirla sin llave (0, sin llave);
+   * only: hacia qué lado gira (1 o −1, el signo de su ángulo); 0, hacia los dos. */
+  function create(space, {hinge, dir, y = 0, w = 1.09, h = 2.1, only = 0, lock = 0, tint = '#7d5432'}) {
+    const n = [dir[1], -dir[0]], door = {hinge, dir, n, y, w, h, tint, only, lock, locked: lock > 0, angle: 0, piece: null, busy: null, spin: 0, way: 0, thrower: null};
     const along = a => [dir[0] * cos(a) + n[0] * sin(a), dir[1] * cos(a) + n[1] * sin(a)], yawOf = d => atan2(-d[1], d[0]);
     function set(a) { const d = along(a), next = F.box(hinge[0] + d[0] * w / 2, y, hinge[1] + d[1] * w / 2, w, h, THICK, yawOf(d), {mat: 'tabla', tint, hidden: true, door}); if (door.piece) space.drop(door.piece); space.add(next); door.piece = next; door.angle = a; }
     // Gira hasta «a» si no hay nadie en medio. who: quien la mueve, que ya se aparta solo.
@@ -25,7 +26,7 @@
     const tell = (what, v) => space.noise?.({at: door.handle(1), r: din(v), what, v, door});
     /* La mueve a cierta velocidad (radianes por segundo) sin pasar de cerrada ni de los 90 grados. Devuelve 'tope', 'cerrada', 'choca' o ''. */
     function move(spin, dt, who) {
-      const w = door.way || (spin < 0 ? -1 : 1), a = max(0, min(OPEN, (door.angle + spin * dt) * w)) * w, was = door.angle; if (a === was) return ''; if (!turn(a, who)) return 'choca';
+      const w = door.way || only || (spin < 0 ? -1 : 1), a = max(0, min(OPEN, (door.angle + spin * dt) * w)) * w, was = door.angle; if (abs(a - was) < 1e-9) return ''; if (!turn(a, who)) return 'choca';
       if (abs(a) >= OPEN - 1e-6) { tell('abre', abs(spin) * .8); return 'tope'; } if (abs(a) < 1e-6) { door.way = 0; tell('cierra', abs(spin)); return 'cerrada'; } return '';
     }
     // Tras un empujón: sigue por su cuenta y se frena.
