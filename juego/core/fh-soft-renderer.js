@@ -78,7 +78,7 @@
         const p = spot(x, y, z); S[v * 3] = p[0]; S[v * 3 + 1] = p[1]; S[v * 3 + 2] = p[2]; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
       }
       x0 = Math.floor(Math.max(x0, -40)) - 2; y0 = Math.floor(Math.max(y0, -40)) - 2; const w = Math.min(700, Math.ceil(Math.min(x1, W + 40)) + 2 - x0), h = Math.min(900, Math.ceil(Math.min(y1, H + 40)) + 2 - y0); if (!(w > 3 && h > 3)) { b.w = 0; b.at = t; return null; }
-      const c = b.canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const ctx2 = c.getContext('2d'), img = ctx2.createImageData(w, h), D = img.data, Z = new Float32Array(w * h), U = g.uv.array, C = g.color.array, X = o.geometry.index.array, tone = o.material.color;
+      const c = b.canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const ctx2 = c.getContext('2d'), img = ctx2.createImageData(w, h), D = img.data, Z = new Float32Array(w * h), U = g.uv.array, C = g.color.array, X = o.geometry.index.array, tone = o.material.color, glow = !!o.userData.glow;
       const gamma = b.gamma || (b.gamma = Uint8Array.from({ length: 256 }, (_, i) => Math.round(Math.pow(i / 255, 1 / 2.2) * 255)));
       for (let i = 0; i < X.length; i += 3) {
         const a = X[i], q = X[i + 1], r = X[i + 2], ax = S[a * 3] - x0, ay = S[a * 3 + 1] - y0, bx = S[q * 3] - x0, by = S[q * 3 + 1] - y0, cx = S[r * 3] - x0, cy = S[r * 3 + 1] - y0, area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (!area) continue;
@@ -88,10 +88,10 @@
           const s = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / area, l = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / area, f = 1 - s - l; if (s < 0 || l < 0 || f < 0) continue;
           const d = f * za + s * zb + l * zc, j = y * w + x; if (d <= Z[j]) continue; Z[j] = d;
           const tx = Math.min(tex.w - 1, (f * U[a * 2] + s * U[q * 2] + l * U[r * 2]) / 65535 * tex.w | 0), ty = Math.min(tex.h - 1, (f * U[a * 2 + 1] + s * U[q * 2 + 1] + l * U[r * 2 + 1]) / 65535 * tex.h | 0), k = (ty * tex.w + tx) * 4;
-          D[j * 4] = tex.data[k] * kr; D[j * 4 + 1] = tex.data[k + 1] * kg; D[j * 4 + 2] = tex.data[k + 2] * kb; D[j * 4 + 3] = 255;
+          D[j * 4] = tex.data[k] * kr; D[j * 4 + 1] = tex.data[k + 1] * kg; D[j * 4 + 2] = tex.data[k + 2] * kb; D[j * 4 + 3] = glow ? tex.data[k + 3] : 255;
         }
       }
-      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const j = y * w + x; if (!Z[j] && (Z[j - 1] || Z[j + 1] || Z[j - w] || Z[j + w])) { D[j * 4] = 13; D[j * 4 + 1] = 10; D[j * 4 + 2] = 12; D[j * 4 + 3] = 255; } }
+      if (!glow) for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const j = y * w + x; if (!Z[j] && (Z[j - 1] || Z[j + 1] || Z[j - w] || Z[j + w])) { D[j * 4] = 13; D[j * 4 + 1] = 10; D[j * 4 + 2] = 12; D[j * 4 + 3] = 255; } }
       ctx2.putImageData(img, 0, 0); Object.assign(b, { at: t, cost: now() - t, w, h, dx: x0 - foot[0], dy: y0 - foot[1], deep: foot[2] }); return { b, foot };
     }
     function readMask() {

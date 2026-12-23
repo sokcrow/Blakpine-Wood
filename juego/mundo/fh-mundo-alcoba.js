@@ -34,17 +34,20 @@
     function set(pile, kit, map = null) { pile = {...pile, room: ['soporte', 'baul', 'mesa'].includes(pile.where) ? null : room(pile)}; const s = {at: pile.at, gone: false, pile: null, visible: true}; Promise.resolve(kit).then(D => { if (s.gone || !D) return; const o = s.pile = P.build(h.THREE, D, pile, map); o.group.position.set(...pile.at); o.group.rotation.y = pile.yaw; o.group.visible = false; view.scene.add(o.group); h.veil(o); }).catch(error => console.error('[Lumen] equipo a la vista', error)); return s; }
     const show = s => { if (!s.pile) return; const how = seen(s.at); if (s.pile.group.visible = !!how) h.light(s.pile, s.at, how === 'gris'); };
     let kit = null; const suit = () => kit ||= h.kit(base).catch(error => { kit = null; throw error; });
-    const closet = () => { try { const v = JSON.parse(store.getItem(WEAR)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }, ropa = hero => E.clothes(closet()[hero.name], hero.name);
+    const closet = () => { try { const v = JSON.parse(store.getItem(WEAR)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }, ropa = hero => E.clothes((hero.draft && hero.wearing) || closet()[hero.name] || hero.wearing, hero.name);
+    // Alguien recién hecho en el creador: guarda su ropa y empieza con todo su equipo encima.
+    const fresh = hero => { try { if (hero.wearing) store.setItem(WEAR, JSON.stringify({...closet(), [hero.name]: hero.wearing})); const v = read(); delete v[hero.name]; store.setItem(KEY, JSON.stringify(v)); } catch { /* sin almacén dura lo que la partida */ } };
+    // Lo que va debajo de la armadura; sin armadura y con ropa propia, la prenda completa.
     // Se ve como los muebles: si se está en el mismo cuarto o casa, siempre; de lejos, si los ojos llegan.
     const seen = p => { if (view.above(p)) return false; const m = h.me().pos, H = place.within(p[0], p[2], p[1] + .5); return view.knows(p) || ((H ? place.within(m[0], m[2], m[1] + .5) === H : hypot(p[0] - m[0], p[2] - m[2]) < 6) ? view.sight?.black > .5 ? 'gris' : 'color' : null); };
     const fix = () => { for (const p of E.PARTS) { const a = gear.away[p]; if (!a || a.map !== tag) continue; const f = place.space.floorAt(a.at[0], a.at[2], a.at[1] + .6), out = max(abs(a.at[0]), abs(a.at[2])) > place.bound; if (out || abs(f.y - a.at[1]) > .6) { const [x, z] = map.spawn; gear.move(p, {at: [x + .8, place.space.floorAt(x + .8, z, 9).y, z], where: 'piso', name: 'el inicio'}); } } };
     const draw = () => { clear(shown); for (const p of gear.piles(tag)) shown.push(set(p, suit())); };
     const outfit = (g = gear) => E.outfit(base, {level: g.level, arms: g.armsOn}, E.garments(ropa({name: who})));
     // Quien entra a jugar: spec es su ficha completa. Devuelve la ficha con la que toca dibujarlo.
-    function load(hero, spec, data = null) { quit(); trying = null; who = hero.name; base = spec; kit = data ? Promise.resolve(data) : null; gear = E.create({saved: read()[who], armorId: hero.armorId, shield: !!spec.weapon?.shield, armed: !!spec.weapon && spec.weapon.type !== 'ninguna'}); fix(); draw(); return gear.full ? null : outfit(); }
+    function load(hero, spec, data = null) { quit(); trying = null; who = hero.name; base = spec; kit = data ? Promise.resolve(data) : null; gear = E.create({saved: read()[who], armorId: hero.armorId, shield: !!spec.weapon?.shield, armed: !!spec.weapon && spec.weapon.type !== 'ninguna', natural: hero.natural, bonus: hero.armorBonus || 0}); fix(); draw(); return gear.full ? null : outfit(); }
     const saved = hero => { const v = read()[hero.name]; return !!v && E.PARTS.some(p => v[p]); };
     const named = p => { const H = place.within(p[0], p[2], p[1] + .5), s = H && (map.shops?.[H.id]?.name || (H.id === 'cuartel' ? 'el cuartel' : H.id === 'templo' ? 'el templo' : 'una casa')); return `${s || 'campo abierto'}, ${map.city ? 'en la ciudad' : 'en el campo de pruebas'}`; };
-    const copy = () => E.create({saved: gear.save(), armorId: h.hero().armorId, shield: gear.shield, armed: gear.armed});
+    const copy = () => E.create({saved: gear.save(), armorId: h.hero().armorId, shield: gear.shield, armed: gear.armed, natural: h.hero().natural, bonus: h.hero().armorBonus || 0});
 
     // ---- gastar el tiempo y, al final, cambiar todo de una vez
     function work(minutes, name, change, then) {
@@ -115,7 +118,7 @@
           if (p.pyjama) wear(p.pyjama); else if (!making && !p.nude) { making = true; h.sew(p, E.outfit(p.spec, {level: 'nada', arms: false}, E.own(p.spec) || E.garments(E.clothes(null, p.name)))).then(n => { p.pyjama = n; n.b.group.visible = false; wear(n); }, error => { p.nude = true; console.error('[Lumen] ropa de dormir', p.id, error); }).finally(() => { making = false; }); } }
         if (p.abed) show(p.abed.pile); }
     }
-    return {load, saved, ropa, under: hero => E.garments(ropa(hero), true), dressing, ask, open, step, quit, outfit, spots: (from, o) => spots(place, h.stand, from, o), get gear() { return gear; }, get base() { return base; }, get busy() { return !!job || moving || !!trying; }, get shown() { return shown; },
+    return {load, saved, ropa, fresh, under: hero => E.garments(ropa(hero), !(hero.plain && hero.armorId === 'none')), dressing, ask, open, step, quit, outfit, spots: (from, o) => spots(place, h.stand, from, o), get gear() { return gear; }, get base() { return base; }, get busy() { return !!job || moving || !!trying; }, get shown() { return shown; },
       // Para la ficha y el renglón de estado.
       ac: () => gear ? gear.ac(h.hero().dex) : 10, get quality() { return gear ? gear.quality : 1; }, status() { if (!gear || gear.full) return ''; const l = gear.level, w = l === 'nada' ? gear.plain ? 'En ropa sencilla' : 'Sin armadura' : l === 'media' ? 'Armadura a medias' : ''; return [w, gear.away.armas ? 'sin armas' : ''].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()); }};
   }

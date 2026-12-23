@@ -62,7 +62,7 @@
       if (busy || !jobs.length) return; if (!source && !makeWorker && !failed) { if (root.FHPersonajesFuente) source = root.FHPersonajesFuente; else if (root.FHPersonajesURL && win.document?.head) return fetchSource(); else failed = true; } if (!failed) start(); if (failed) { for (const j of jobs.splice(0)) j.fail(Error('sin taller')); return; }
       jobs.sort((a, b) => b.rank() - a.rank()); const j = busy = jobs.shift(); if (j.gone?.()) { busy = null; return pump(); }
       if (worker) { worker.postMessage({id: j.id, ...j.ask}); return; }
-      (win.requestIdleCallback || win.setTimeout)(() => { let out, error; try { const {act, key, name} = j.ask; out = act === 'clip' ? local.clip(key, name) : local.actor(key, j.ask); } catch (e) { error = e; } busy = null; error ? j.fail(error) : j.done(out); win.setTimeout(pump, 30); });
+      (win.requestIdleCallback || win.setTimeout)(() => { let out, error; try { const {act, key, name} = j.ask; out = act === 'clip' ? local.clip(key, name) : act === 'guia' ? local.guide(j.ask.profile) : local.actor(key, j.ask); } catch (e) { error = e; } busy = null; error ? j.fail(error) : j.done(out); win.setTimeout(pump, 30); });
     }
     return {ask: (ask, rank = () => 0, gone) => new Promise((done, fail) => { if (ask.act === 'actor' && ask.live === undefined) ask = {...ask, live: !globalThis.FHSoftRendererActive}; jobs.push({id: ++serial, ask, rank, gone, done, fail}); pump(); }), drop(key) { if (worker) worker.postMessage({act: 'drop', key}); else local?.drop(key); }, waiting: () => jobs.length + (busy ? 1 : 0), broken: () => failed, stop() { worker?.terminate(); worker = null; jobs.length = 0; }};
   }
@@ -75,11 +75,13 @@
     geo.setAttribute('uv', at(g.uv, 2, true)); geo.setAttribute('color', at(g.color, 4, true)); rim.setAttribute('color', at(g.ink, 4, true)); geo.setIndex(index); rim.setIndex(index);
     geo.boundingSphere = rim.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .55, 0), 1.5);
     const map = new THREE.Texture(data.image || data.canvas); map.flipY = false; map.encoding = THREE.sRGBEncoding; map.anisotropy = 2; map.needsUpdate = true;
-    const skin = new THREE.MeshBasicMaterial({map, vertexColors: true, skinning: true, side: THREE.DoubleSide}), ink = new THREE.MeshBasicMaterial({vertexColors: true, skinning: true, side: THREE.BackSide});
-    ink.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'float fhWide=length(modelMatrix[0].xyz);vec3 transformed=position+normal*clamp(length((modelViewMatrix*vec4(position,1.)).xyz)*.0018,.009,.07)/fhWide;'); };
+    const wide = (.5 + .5 * (g.pen ?? 1)).toFixed(3), skin = new THREE.MeshBasicMaterial({map, vertexColors: true, skinning: true, side: THREE.DoubleSide}), ink = new THREE.MeshBasicMaterial({vertexColors: true, skinning: true, side: THREE.BackSide});
+    ink.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `float fhWide=length(modelMatrix[0].xyz);vec3 transformed=position+normal*${wide}*clamp(length((modelViewMatrix*vec4(position,1.)).xyz)*.0018,.009,.07)/fhWide;`); };
     const bones = data.bones.map(b => { const o = new THREE.Bone(); o.name = b.name; o.position.set(...b.at); o.matrixAutoUpdate = false; o.updateMatrix(); return o; });
     data.bones.forEach((b, i) => (b.parent < 0 ? frame : bones[b.parent]).add(bones[i])); frame.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(bones), meshes = [skin, ink].map((m, i) => { const o = new THREE.SkinnedMesh(i ? rim : geo, m); o.bind(skeleton, new THREE.Matrix4()); frame.add(o); return o; });
+    // Alas de luz: la misma pintura, pero se ve a través y no lleva contorno.
+    let halo = null; if (g.glow) { const q = new THREE.BufferGeometry(); for (const k of ['position', 'skinIndex', 'skinWeight', 'uv', 'color']) q.setAttribute(k, geo.attributes[k]); q.setIndex(at(g.glow, 1)); q.boundingSphere = geo.boundingSphere; const o = new THREE.SkinnedMesh(q, new THREE.MeshBasicMaterial({map, vertexColors: true, skinning: true, side: THREE.DoubleSide, transparent: true, depthWrite: false})); o.bind(skeleton, new THREE.Matrix4()); o.frustumCulled = false; o.renderOrder = 2; o.userData.glow = true; frame.add(o); halo = o; }
     frame.scale.setScalar(data.scale); pivot.add(frame); group.add(pivot);
     const clips = new Map(data.clips.map(c => [c.name, c])), home = data.bones.map(b => b.at), slot = Object.fromEntries(data.bones.map((b, i) => [b.name, i])), now = new Float32Array(n * 4), from = new Float32Array(n * 4), raw = new Float32Array(n * 4), hip = [0, 0, 0], hipFrom = [0, 0, 0], hipRaw = [0, 0, 0], strokes = new Map();
     let clip = null, phase = 0, fade = 1, once = null, alpha = -1, sit = 0;
@@ -138,9 +140,9 @@
         sample(clip, phase); mimic(dt); if (once && clip.strokes.length) ribbons(clip, phase);
       },
       tint(r, g1, b) { skin.color.setRGB(r, g1, b); mask?.material.color.setRGB(r, g1, b); },
-      fade(v, through = false) { const k = faint ? v * .62 : v; if (k === alpha && skin.depthTest === !through) return; alpha = k; for (const m of mask ? [skin, ink, mask.material] : [skin, ink]) { m.transparent = k < 1; m.opacity = k; m.depthTest = !through; m.needsUpdate = true; } for (const o of meshes) o.renderOrder = through ? 20 : 0; if (mask) mask.renderOrder = through ? 21 : 1; meshes[1].visible = k > .5; },
+      fade(v, through = false) { const k = faint ? v * .62 : v; if (k === alpha && skin.depthTest === !through) return; alpha = k; for (const m of mask ? [skin, ink, mask.material] : [skin, ink]) { m.transparent = k < 1; m.opacity = k; m.depthTest = !through; m.needsUpdate = true; } for (const o of meshes) o.renderOrder = through ? 20 : 0; if (mask) mask.renderOrder = through ? 21 : 1; if (halo) { halo.material.opacity = k; halo.material.depthTest = !through; } meshes[1].visible = k > .5 && g.pen !== 0; },
       outline(on) { meshes[1].visible = on && alpha > .5; },
-      dispose() { group.parent?.remove(group); geo.dispose(); rim.dispose(); map.dispose(); map.image?.close?.(); skin.dispose(); ink.dispose(); if (mask) { mask.geometry.dispose(); mask.material.dispose(); } skeleton.dispose?.(); for (const l of strokes.values()) for (const s of l) { s.o.geometry.dispose(); s.o.material.dispose(); } }
+      dispose() { group.parent?.remove(group); geo.dispose(); rim.dispose(); map.dispose(); map.image?.close?.(); skin.dispose(); ink.dispose(); if (halo) { halo.geometry.dispose(); halo.material.dispose(); } if (mask) { mask.geometry.dispose(); mask.material.dispose(); } skeleton.dispose?.(); for (const l of strokes.values()) for (const s of l) { s.o.geometry.dispose(); s.o.material.dispose(); } }
     };
   }
 

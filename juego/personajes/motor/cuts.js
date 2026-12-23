@@ -17,7 +17,29 @@ export const CUTS={
  'Melena gigante':c('melenon','recto','largas','nada',{wave:.85,flare:.7,length:.75,sideLength:.5}),
  'Cascada sobre los ojos':c('cascada','cubre','largas','nada',{wave:.6,flare:.45,length:.6,sideLength:.75,volume:1.12}),
  'Rizado':c('rizado','ninguno','ninguna','nada',{length:.3}),
+ 'Nube de lana':c('vellon','rizos','ninguna','nada',{wave:.8}),
+ 'Vellón largo':c('vellon_largo','rizos','ninguna','nada',{wave:.85,flare:.6,length:.5}),
+ 'Ondas con volumen':c('oleada','cortina','mejilla','nada',{wave:.8,flare:.6}),
+ 'Oleada rizada':c('oleada','rizos','ninguna','nada',{wave:1,flare:.9,length:.7}),
+ 'Pompones':c('corto','rizos','cortas','pompones',{wave:.8}),
  'Media cola':c('largo','centro','mejilla','media_cola',{wave:.5}),
  'Cola alta larga':c('corto','centro','largas','cola_alta',{length:.8,wave:.6,flare:.8}),
  'Cola baja de lado':c('corto','cortina','ninguna','cola_lado',{wave:.5}),
+};
+// ready dyes. A dye sets colours only; the haircut stays. A colour left out goes back to the main one.
+const d=(color,o={})=>({color,splitColor:undefined,innerColor:undefined,tipColor:undefined,locks:'ninguno',streaks:0,...o});
+export const DYES={
+ 'Natural':d('#3a3436'),
+ 'Tinta y nieve':d('#26232a',{splitColor:'#ece8ee'}),
+ 'Chicle y cielo':d('#e87aa8',{splitColor:'#6cbce6'}),
+ 'Lava y carbón':d('#c8352f',{splitColor:'#2b2629'}),
+ 'Marco rubio':d('#4a3128',{locks:'frente',streakColor:'#ecd08c'}),
+ 'Una mecha':d('#2b2629',{locks:'uno',streakColor:'#e0457a'}),
+ 'Rayos de sol':d('#6b4530',{locks:'rayos',streakColor:'#e2b468'}),
+ 'Franjas':d('#2b2629',{locks:'franjas',streakColor:'#ddd3dc'}),
+ 'Zorrillo':d('#26232a',{locks:'zorrillo',streakColor:'#f0ecf0'}),
+ 'Secreto turquesa':d('#2b2629',{innerColor:'#35b7c6'}),
+ 'Secreto violeta':d('#e4d9e2',{innerColor:'#8a5cc8'}),
+ 'Atardecer':d('#7a2f4a',{innerColor:'#f0a03c',tipColor:'#e8604c'}),
+ 'Todo a la vez':d('#2b2629',{splitColor:'#ece8ee',innerColor:'#d8405f',locks:'frente',streakColor:'#5fc0dc'}),
 };

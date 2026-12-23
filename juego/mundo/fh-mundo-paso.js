@@ -18,14 +18,16 @@
 
   /* De la hoja a lo que el cuerpo puede hacer. Salto: las reglas de 5e (altura 3 + mod. FUE pies, largo = FUE en pies; la mitad sin carrera).
    * La Destreza no sube el salto: da soltura, o sea, pasar y trepar más rápido. */
-  function traits({str = 10, dex = 10, prof = 2, athletics = 0, acrobatics = 0, stealth = 0, cha = 10, persuasion = 0, tools = 0, height = 1.75, speed = 30, climb = 0, swim = 0, con = 10, bound = 0, girth = null} = {}) {
+  function traits({str = 10, dex = 10, prof = 2, athletics = 0, acrobatics = 0, stealth = 0, cha = 10, persuasion = 0, tools = 0, height = 1.75, speed = 30, climb = 0, swim = 0, con = 10, bound = 0, girth = null, hold = 0, gills, fly = 0, glide = false} = {}) {
     const S = mod(str), D = mod(dex), k = speed / 30, high = max(1, 3 + S) * FT, skill = S + prof * athletics;
     /* Escalar cuesta el doble (manual): la mitad de la velocidad, o la velocidad de trepar completa si se tiene.
      * Regla de la casa: sobre eso, la soltura. Cada punto que 10 + Atletismo pasa de la CD da 4 %, y en escalera cada punto de Destreza 3 %. */
     const pace = (grip = {dc: 0}) => climb ? WALK * climb / 30 : WALK / 2 * k * clamp(.7 + .04 * (10 + skill - grip.dc) + (grip.dc === 0 ? .03 * D : 0), .5, 1.7);
     return Object.freeze({height, size: Site.girth({height, ...girth}), S, D, bound, pace, tools: tools ? D + prof * tools : null, walk: WALK * k, run: 4.3 * k, sneak: 1.25 * k, free: climb > 0,
       // Nadar cuesta el doble, como escalar (o la velocidad de nado completa si se tiene); el Atletismo da soltura. Aguantar el aire: 1 + mod. CON minutos, y nunca menos de 30 segundos.
-      swim: swim ? WALK * swim / 30 : WALK / 2 * k * clamp(1 + .04 * skill, .8, 1.4), fish: swim > 0, breath: max(30, 60 * (1 + mod(con))),
+      swim: swim ? WALK * swim / 30 : WALK / 2 * k * clamp(1 + .04 * skill, .8, 1.4), fish: gills ?? swim > 0, breath: max(30, 60 * (1 + mod(con)), 60 * hold),
+      // Alas: a qué paso vuela (la velocidad de vuelo de su raza) y si sabe caer despacio.
+      fly: 4.3 * fly / 30, glide: !!(glide || fly),
       high, highStill: high / 2, leap: str * FT, leapStill: str * FT / 2, reach: height * 1.24, athletics: skill, acrobatics: D + prof * acrobatics, stealth: D + prof * stealth, persuasion: mod(cha) + prof * persuasion, ease: clamp(1 - .055 * D, .7, 1.3)});
   }
 
@@ -268,11 +270,17 @@
     }
     // Una tabla con aire abajo (mesa, repisa): chocar con ella no es querer subirse. Para eso está el botón.
     const hollow = w => w.s.lo[1] > me.pos[1] + .3 && w.s.hi[1] - w.s.lo[1] < .3 && space.floorAt(me.pos[0] - w.n[0] * (R + .3), me.pos[2] - w.n[2] * (R + .3), w.s.hi[1] + .1).y > w.s.hi[1] - .1 && !space.ray([me.pos[0], w.s.lo[1] - .08, me.pos[2]], [-w.n[0], 0, -w.n[2]], R + .25);
-    function air(dt, want, dx, dz) {
-      const p = me.pos; me.vel[1] -= G * dt; const c = want ? 2.4 * dt : 0; me.vel[0] += dx * c; me.vel[2] += dz * c; const v = hypot(me.vel[0], me.vel[2]); if (v > 6.4) { me.vel[0] *= 6.4 / v; me.vel[2] *= 6.4 / v; }
+    /* Con alas: en el aire, mantener el botón sube; soltarlo planea; agacharse baja aprisa. Nunca se cae uno: la cuenta de la caída empieza donde se pliegan. */
+    const CEILING = 22, soar = (dt, want, dx, dz, input) => {
+      const p = me.pos, top = who.fly || 3.2, k = min(1, dt * 2.6), v = [dx * top * want * (input.run || !who.fly ? 1 : .62), 0, dz * top * want * (input.run || !who.fly ? 1 : .62)], up = input.crouch ? -4.2 : input.act && who.fly ? (p[1] - space.ground(p[0], p[2]).y > CEILING ? 0 : 2.4) : who.fly ? -.9 : -1.5;
+      me.vel[0] += (v[0] - me.vel[0]) * k; me.vel[2] += (v[2] - me.vel[2]) * k; me.vel[1] += (up - me.vel[1]) * min(1, dt * 4) + G * dt; if (want) me.yaw = turn(me.yaw, atan2(dx, dz), min(1, dt * 5)); me.peak = p[1]; me.float = (me.float || 0) + dt;
+    };
+    function air(dt, want, dx, dz, input = {}) {
+      me.airborne = (me.airborne || 0) + dt; if (me.clipped) me.aloft = false; else if (who.glide && !me.aloft && (input.act && me.airborne > .22 && me.vel[1] < 1.4)) { me.aloft = true; me.float = 0; say('vuelo', {fly: who.fly > 0}); } if (me.aloft) soar(dt, want, dx, dz, input);
+      const p = me.pos; me.vel[1] -= G * dt; const c = want && !me.aloft ? 2.4 * dt : 0; me.vel[0] += dx * c; me.vel[2] += dz * c; const v = hypot(me.vel[0], me.vel[2]); const cap = me.aloft ? max(6.4, who.fly * 1.05) : 6.4; if (v > cap) { me.vel[0] *= cap / v; me.vel[2] *= cap / v; }
       const was = [p[0], p[2]]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt; me.speed = v; me.peak = max(me.peak, p[1]); me.crouch = max(0, me.crouch - dt * 4); const wall = space.push(p, R, [.12, tall * .4, tall * .75, tall - .1]); if (!reachable([[was[0], p[1] + tall * .5, was[1]], [p[0], p[1] + tall * .5, p[2]]])) { p[0] = was[0]; p[2] = was[1]; me.vel[0] = me.vel[2] = 0; } if (wall) { const d = me.vel[0] * wall.n[0] + me.vel[2] * wall.n[2]; if (d < 0) { me.vel[0] -= wall.n[0] * d; me.vel[2] -= wall.n[2] * d; } }
       if (me.vel[1] > 0) { const up = room(...p); if (up < tall + me.vel[1] * dt) { me.vel[1] = 0; p[1] += max(0, up - tall - .01); } }
-      if (rest <= 0 && me.vel[1] < 2.2) { const gx = want ? dx : Math.sin(me.yaw), gz = want ? dz : Math.cos(me.yaw), o = probe(gx, gz, R + .3); if (o) { if (o.rise > tall * .62 && o.rise <= who.reach + .06 && o.room > tall * .5) return hang(o); if (o.rise <= tall * .62 && o.rise > .35 && o.room > tall * .55 && me.vel[1] < 0) return up(o); if (o.grip && want && o.rise > who.reach && (passed.has(o.s) || who.free || 10 + who.athletics >= slick(o.grip, o).dc)) return void cling(o); } }
+      if (!me.aloft && rest <= 0 && me.vel[1] < 2.2) { const gx = want ? dx : Math.sin(me.yaw), gz = want ? dz : Math.cos(me.yaw), o = probe(gx, gz, R + .3); if (o) { if (o.rise > tall * .62 && o.rise <= who.reach + .06 && o.room > tall * .5) return hang(o); if (o.rise <= tall * .62 && o.rise > .35 && o.room > tall * .55 && me.vel[1] < 0) return up(o); if (o.grip && want && o.rise > who.reach && (passed.has(o.s) || who.free || 10 + who.athletics >= slick(o.grip, o).dc)) return void cling(o); } }
       const y = p[1] + me.vel[1] * dt, f = support(p[0], p[2], p[1] + .3), sea = level(p[0], p[2]); if (sea - f.y > tall * .72 && y < sea - tall * .4) { p[1] = y; return plunge(sea); } if (me.vel[1] <= 0 && y <= f.y) { p[1] = f.y; me.floor = f; me.mode = 'ground'; const drop = me.peak - f.y, feet = drop / FT; me.land = clamp(-me.vel[1] / 9, .12, 1); me.vel[1] = 0; rest = .12; me.lift = 0; if (feet >= 10) say('caida', {feet: Math.round(feet), dice: min(20, floor(feet / 10))}); else say('aterriza', {force: me.land}); } else p[1] = y;
     }
     function climb(dt, want, dx, dz) {
@@ -474,8 +482,8 @@
       dt = min(dt, .05); let dx = input.x || 0, dz = input.z || 0; const want = min(1, hypot(dx, dz)); if (want > .05) { dx /= hypot(input.x || 0, input.z || 0); dz /= hypot(input.x || 0, input.z || 0); } else dx = dz = 0; const go = want > .05 ? want : 0;
       rest = max(0, rest - dt); tired = max(0, tired - dt); me.sure = max(0, (me.sure || 0) - dt); if (!want) { if (me.latch === 'down') me.latch = false; } if (me.mode !== 'ground' && me.mode !== 'swim') me.wet = 0; if (me.mode !== 'ground') { me.ledge = me.tight = me.nook = null; me.lying = false; me.lean = 0; me.prone = max(0, me.prone - dt * 4); me.slim = max(0, me.slim - dt * 5); } me.land = max(0, me.land - dt * 3.2); const fx = go ? dx : Math.sin(me.yaw), fz = go ? dz : Math.cos(me.yaw), pressed = input.act && !lastAct; lastAct = !!input.act; me.hurry = !!input.run;
       arm(dt); if (me.flung) { me.flung.tick(dt); if (!me.flung.spin) me.flung = null; } if (pressed) act(go, fx, fz, !!input.run, input.swing !== undefined);
-      if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz); else if (me.mode === 'climb') climb(dt, me.armed && me.draw > 0 ? 0 : go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt, input, go, dx, dz); else if (me.mode === 'swim') swim(dt, go, dx, dz, input); else if (me.mode === 'rest') resting(dt, go); else if (me.mode === 'hang') me.armed && me.draw > 0 ? hanging(dt, 0, 0, 0, {}) : hanging(dt, go, dx, dz, input); else scripted(dt); edges();
-      if (me.mode !== 'ground') me.balance = max(0, me.balance - dt * 5); me.offer = offer(fx, fz); return me;
+      if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz, input); else if (me.mode === 'climb') climb(dt, me.armed && me.draw > 0 ? 0 : go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt, input, go, dx, dz); else if (me.mode === 'swim') swim(dt, go, dx, dz, input); else if (me.mode === 'rest') resting(dt, go); else if (me.mode === 'hang') me.armed && me.draw > 0 ? hanging(dt, 0, 0, 0, {}) : hanging(dt, go, dx, dz, input); else scripted(dt); edges();
+      if (me.mode !== 'air') { me.aloft = false; me.airborne = 0; } if (me.mode !== 'ground') me.balance = max(0, me.balance - dt * 5); me.offer = offer(fx, fz); return me;
     }
     me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; if (me.task) { me.task.door.busy = null; me.task = null; } const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
     me.put(at); return me;

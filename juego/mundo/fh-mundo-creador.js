@@ -1,0 +1,163 @@
+/* Lumen · mundo sin cuadrícula — crear a tu personaje.
+ * El Motor de personajes (juego/personajes) hace el cuerpo; el mundo lo mueve. Aquí solo se decide quién es:
+ * raza, cuerpo, cara, pelo, ropa, clase y kit. Lo que se le ve puesto —armadura, arma, escudo— sale del kit de su clase, nunca de un menú suelto.
+ * El candado del Motor revisa la ficha antes de dibujarla: aunque se edite lo guardado a mano, no pasa ropa de otra época ni medidas raras. */
+(function (root, factory) {
+  'use strict';
+  const node = typeof module === 'object' && module.exports, get = (file, name) => node ? require(file) : root[name];
+  const api = Object.freeze(factory(root, {K: get('../rules/dnd/fh-dnd-starting-equipment.js', 'FHDndStartingEquipment'), KT: get('../rules/dnd/fh-dnd-starting-equipment-strings.js', 'FH_DND_KIT_TEXT'), R: get('../rules/dnd/fh-dnd-rules.js', 'FHDndRules'), RT: get('../rules/dnd/fh-dnd-rules-strings.js', 'FH_DND_RULES_TEXT'), B: get('../rules/dnd/fh-dnd-backgrounds.js', 'FHDndBackgrounds'), BT: get('../rules/dnd/fh-dnd-background-strings.js', 'FH_DND_BACKGROUND_TEXT'), Z: get('./fh-mundo-razas.js', 'FHMundoRazas'), E: get('./fh-mundo-equipo.js', 'FHMundoEquipo')}));
+  if (node) module.exports = api;
+  root.FHMundoCreador = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root, deps) {
+  'use strict';
+  const {K, KT, R, RT, B, BT, Z, E} = deps;
+  const {max, min, floor, PI} = Math, own = (o, k) => o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null, mod = v => floor((v - 10) / 2), copy = v => JSON.parse(JSON.stringify(v));
+  const ABILITY = {str: 'Fuerza', dex: 'Destreza', con: 'Constitución', int: 'Inteligencia', wis: 'Sabiduría', cha: 'Carisma'}, SET = [15, 14, 13, 12, 10, 8];
+  const SKILL = {acrobatics: 'Acrobacias', animalHandling: 'Trato con animales', arcana: 'Conocimiento arcano', athletics: 'Atletismo', deception: 'Engaño', history: 'Historia', insight: 'Perspicacia', intimidation: 'Intimidación', investigation: 'Investigación', medicine: 'Medicina', nature: 'Naturaleza', perception: 'Percepción', performance: 'Interpretación', persuasion: 'Persuasión', religion: 'Religión', sleightOfHand: 'Juego de manos', stealth: 'Sigilo', survival: 'Supervivencia'};
+  // En qué orden pone cada clase sus mejores números, y qué suele saber hacer.
+  const CLASS = {
+    fighter: ['str con dex wis cha int', 'soldier', 'perception athletics'], barbarian: ['str con dex wis cha int', 'outlander', 'perception intimidation'], paladin: ['str cha con wis dex int', 'noble', 'insight religion'], ranger: ['dex wis con str int cha', 'outlander', 'perception stealth nature'],
+    rogue: ['dex con wis cha int str', 'criminal', 'perception acrobatics investigation sleightOfHand'], monk: ['dex wis con str int cha', 'hermit', 'acrobatics stealth'], cleric: ['wis con str dex cha int', 'acolyte', 'medicine persuasion'], druid: ['wis con dex int str cha', 'hermit', 'nature perception'], bard: ['cha dex con wis int str', 'entertainer', 'persuasion perception insight'],
+    sorcerer: ['cha con dex wis int str', 'charlatan', 'arcana insight'], warlock: ['cha con dex wis int str', 'charlatan', 'arcana intimidation'], wizard: ['int con dex wis cha str', 'sage', 'investigation insight'], artificer: ['int con dex wis cha str', 'guild-artisan', 'arcana investigation']
+  }, order = id => (CLASS[id] || CLASS.fighter)[0].split(' '), BACK = Object.keys(B.catalog);
+  // El reglamento y el Motor nombran distinto dos armaduras.
+  const MAIL = {chain: 'chain-mail', ring: 'ring-mail'}, wears = id => MAIL[id] || id, name = id => own(KT.names, id) || own(RT.weaponNames, id) || own(E.ARMOR, wears(id))?.[2] || String(id).replace(/-/g, ' ');
+
+  // ---- el kit: lo que la clase y el trasfondo dan de verdad
+  const TASTE = {battleaxe: 'longsword', club: 'mace'}, usual = d => { const c = K.defaults(d.classId, d.backgroundId); for (const s of Object.values(c)) s.picks = s.picks.map(id => TASTE[id] || id); return c; };
+  function kit(d) {
+    const choices = d.choices || usual(d), out = K.resolve({ancestryRules: '2014', backgroundRules: '2014', classId: d.classId, backgroundId: d.backgroundId, equipmentChoices: choices}, B.catalog[d.backgroundId]), inv = out.inventory;
+    return {choices, items: inv.items, coins: inv.coins, weapons: K.ownedWeapons(inv), armors: K.ownedArmor(inv).map(wears), shield: K.hasShield(inv)};
+  }
+  const two = id => !!K.weapons[id]?.twoHanded, grip = id => two(id) ? 'a dos manos' : K.weapons[id]?.range > 5 ? 'a distancia' : 'a una mano';
+  // Lo que lleva encima tiene que estar en su kit; si cambió el kit, toma lo mejor de lo que hay.
+  function equip(d) {
+    const k = kit(d), best = [...k.armors].sort((a, b) => E.ARMOR[b][1] - E.ARMOR[a][1])[0] || 'none', main = k.weapons.filter(w => K.weapons[w].range <= 5 && (!k.shield || !two(w))).sort((a, b) => K.weapons[b].die - K.weapons[a].die)[0] || k.weapons[0] || null;
+    const out = {...d, choices: k.choices}; if (out.armorId === undefined || out.armorId !== 'none' && !k.armors.includes(out.armorId)) out.armorId = best; if (out.weaponId === undefined || out.weaponId !== null && !k.weapons.includes(out.weaponId)) out.weaponId = main;
+    if (out.shield === undefined) out.shield = true; out.shield = !!(out.shield && k.shield && !(out.weaponId && two(out.weaponId))); return {draft: out, kit: k};
+  }
+  // Habilidades: las del trasfondo van puestas; de la clase, las que alcanza a escoger.
+  function skills(d) {
+    const c = R.classes[d.classId], given = B.catalog[d.backgroundId].skills || [], race = Object.keys(Z.gifts(d).skills), list = c.skills.filter(s => !given.includes(s) && !race.includes(s)), want = (d.skills || CLASS[d.classId][2].split(' ')).filter((s, i, a) => list.includes(s) && a.indexOf(s) === i).slice(0, c.skillCount);
+    if (!d.skills) for (const s of list) if (want.length < c.skillCount && !want.includes(s)) want.push(s); return {given, race, list, picked: want, count: c.skillCount};
+  }
+  const start = () => ({name: '', speciesId: 'human', subraceId: '', ancestry: '', body: 'masc', classId: 'fighter', again: 0, look: null, wearing: {id: 'trabajo', shirt: E.SHIRTS.Lino, pants: E.PANTS.Tierra}, plain: false, style: '', tint: null, outfit: null});
+  /* Gente ya hecha: se escoge, se le pone nombre y a jugar. Cambiarle algo es opcional. [nombre, raza, linaje o ascendencia, cuerpo, clase, conjunto, paleta, frase] */
+  const MADE = [['Ailén', 'human', '', 'fem', 'fighter', 'guardia', 14, 'Capitana de una villa que ya no existe'], ['Bastián', 'human', '', 'masc', 'paladin', 'sobrevesta', 13, 'Hizo un voto y no ha dormido bien desde entonces'], ['Yoruel', 'elf', 'high', 'masc', 'wizard', '', 17, 'Estudia estrellas que nadie más ve'], ['Nimue', 'elf', 'wood', 'fem', 'ranger', 'esclavina', 2, 'Conoce cada vereda del bosque'],
+    ['Brumilda', 'dwarf', 'hill', 'fem', 'cleric', 'faldon', 25, 'Cura con una mano y golpea con la otra'], ['Tordek', 'dwarf', 'mountain', 'masc', 'artificer', 'oficio_vendas', 9, 'Si está roto, lo arregla; si no, lo mejora'], ['Pip', 'halfling', 'lightfoot', 'masc', 'rogue', 'coleto', 5, 'Nadie lo ve entrar, todos lo oyen comer'], ['Wilda', 'gnome', 'rock', 'fem', 'bard', 'partida', 15, 'Sabe trescientas canciones y ninguna es corta'],
+    ['Grosha', 'half-orc', '', 'fem', 'barbarian', 'arena', 8, 'Ganó veinte combates y perdió la cuenta'], ['Damaris', 'tiefling', 'asmodeus', 'fem', 'warlock', 'medio_manto', 20, 'Firmó sin leer la letra chica'], ['Veshkar', 'dragonborn', 'bronze', 'masc', 'fighter', 'hombrera', 10, 'El último de su nido'], ['Sereth', 'aasimar', '', 'masc', 'sorcerer', 'sobretunica', 24, 'La luz le sale de las manos sin pedir permiso'],
+    ['Korvo', 'kenku', '', 'masc', 'rogue', 'viaje', 11, 'Repite lo que oye y cobra por ello'], ['Aruna', 'aarakocra', '', 'fem', 'monk', '', 7, 'Bajó de la montaña a ver el suelo'], ['Tagar', 'goliath', '', 'masc', 'barbarian', 'pieles', 28, 'Viene de donde no se derrite la nieve'], ['Maren', 'undae', '', 'fem', 'druid', '', 6, 'Extraña el mar cada noche']];
+  const made = ([name, speciesId, sub, body, classId, style, tint]) => tidy({name, speciesId, subraceId: sub, ancestry: sub, body, classId, style, tint, seed: 'hecho-' + name});
+  /* Una ficha del Motor de personajes, por ejemplo la que arma a partir de una imagen. Trae cómo es y qué viste; clase, kit y números se escogen aquí.
+   * Nada de lo pegado se dibuja sin pasar por el candado del taller. */
+  const KIN = {humano: 'human', elfo: 'elf', enano: 'dwarf', mediano: 'halfling', gnomo: 'gnome', orco: 'half-orc', semiorco: 'half-orc', tiefling: 'tiefling', draconido: 'dragonborn', celestial: 'aasimar', goliat: 'goliath', lanae: 'lanae', moonfae: 'moonfae', elnae: 'elnae', undae: 'undae', hada: 'fairy', aviano: 'aarakocra', kenku: 'kenku', goblin: 'goblin', kobold: 'kobold', lizalin: 'lizardfolk'}, WORN = ['top', 'vest', 'waist', 'bottom', 'dress', 'over', 'outer', 'legwear', 'shoes', 'armor', 'accessories'];
+  function sheet(text, d = start()) {
+    if (String(text).length > 40000) throw Error('Esa ficha es demasiado larga.'); const raw = String(text), a = raw.indexOf('{'), b = raw.lastIndexOf('}'); let s; try { s = JSON.parse(raw.slice(a, b + 1)); } catch { throw Error('Eso no es una ficha completa. Cópiala entera, desde la primera llave hasta la última.'); }
+    if (!s || !s.body || typeof s.body !== 'object') throw Error('A esa ficha le falta el cuerpo. Cópiala entera desde el Motor de personajes.'); const type = typeof s.race === 'string' ? s.race : s.race?.type, id = own(KIN, type) || 'human', kin = d.speciesId === id || type === 'humano' && /^(half-elf|gith|dhampir)$/.test(d.speciesId) ? d.speciesId : id;
+    return tidy({...d, name: String(s.name || d.name || ''), speciesId: kin, body: /delgada|curvy|reloj|esbelta|atleta$|voluptuosa/.test(s.body.build) ? 'fem' : 'masc', look: look({race: {type: 'humano'}, ...s}), outfit: Object.fromEntries(WORN.filter(k => s[k] && typeof s[k] === 'object').map(k => [k, copy(s[k])])), style: '', plain: false, seed: 'imagen-' + String(s.name || 'nueva')});
+  }
+  const races = Z.list(), raceOf = id => races.find(r => r.id === id) || races[0];
+  // Deja el borrador siempre legal: raza, subraza y ascendencia que existan, clase y trasfondo del reglamento.
+  function tidy(v) {
+    const d = {...start(), ...copy(v || {})}, r = raceOf(d.speciesId); d.speciesId = r.id; if (!r.subs.some(s => s.id === d.subraceId)) d.subraceId = r.subs[0]?.id || ''; d.ancestry = r.dragons ? r.dragons.some(s => s.id === d.ancestry) ? d.ancestry : r.dragons[0].id : '';
+    if (!own(CLASS, d.classId)) d.classId = 'fighter'; if (!BACK.includes(d.backgroundId)) d.backgroundId = CLASS[d.classId][1]; d.name = String(d.name || '').replace(/\s+/g, ' ').trim().slice(0, 40); d.body = d.body === 'fem' ? 'fem' : 'masc'; d.wearing = E.clothes(d.wearing, d.name); d.style = typeof d.style === 'string' ? d.style : ''; d.tint = Number.isInteger(d.tint) ? d.tint : null; if (d.outfit) d.style = ''; if (d.style || d.outfit) d.plain = false;
+    const n = d.points; if (!n || Object.keys(ABILITY).some(k => !Number.isInteger(n[k])) || Object.values(n).sort((a, b) => b - a).join() !== SET.join()) d.points = Object.fromEntries(order(d.classId).map((k, i) => [k, SET[i]]));
+    try { return equip(d).draft; } catch { delete d.choices; delete d.armorId; delete d.weaponId; return equip(d).draft; }
+  }
+  /* Borrador → héroe del mundo, en nivel 1. El héroe guarda el borrador (making) para poder volver a abrirlo en el creador. */
+  function hero(v) {
+    const d = tidy(v), k = kit(d), s = skills(d), num = Z.scores(d.points, d, order(d.classId)), known = Object.fromEntries([...s.given, ...s.picked].map(id => [id, 1])), tools = d.classId === 'rogue' || d.classId === 'artificer' || (B.catalog[d.backgroundId].tools || []).includes('thieves');
+    return Z.fit({name: d.name || 'Sin nombre', job: RT.classes[d.classId], seed: d.seed || d.name || 'Sin nombre', again: d.again, classId: d.classId, speciesId: d.speciesId, subraceId: d.subraceId, ancestry: d.ancestry, body: d.body, look: d.look, wearing: d.wearing, plain: d.plain, style: d.style, tint: d.tint, outfit: d.outfit, armorId: d.armorId, weaponId: d.weaponId, shield: d.shield, ...num, prof: 2, ...known, ...(tools && {tools: 1}), items: k.items, coins: k.coins, making: {...d, look: undefined, outfit: undefined}});
+  }
+  // Volver a abrir a alguien ya creado. Los que vienen hechos con el juego se toman como punto de partida.
+  const reopen = h => tidy({...(h.making || {speciesId: h.speciesId, classId: h.classId, name: h.name, body: /a$/i.test(h.name) ? 'fem' : 'masc', seed: h.seed || h.name}), look: h.look || null, outfit: h.outfit || null});
+
+  const WORD = {ninguno: 'Sin nada', ninguna: 'Sin nada', punta_corazon: 'De corazón', aguila_calva: 'Águila calva', aguila: 'Águila', ciguena: 'Cigüeña', bajo_ojos: 'Bajo los ojos', pecas_luz: 'Pecas de luz', pomulo: 'Pómulo', dragon: 'De dragón', puas: 'Púas', esceptico: 'Escéptico', atletico: 'Atlético', clasica: 'Clásica', libelula: 'Libélula', petalos: 'Pétalos', '': 'Sin marca'}, word = v => WORD[v] ?? (t => t[0].toUpperCase() + t.slice(1))(String(v).replace(/_/g, ' '));
+  const FEATURE = {horns: 'Cuernos', hornColor: 'Color de cuernos', crest: 'Cresta', tail: 'Cola', tusks: 'Colmillos', beard: 'Barba', nose: 'Nariz', bird: 'Ave', fae: 'Magia', faeWing: 'Alas', lineage: 'Linaje', sign: 'Marca de nacimiento', ear: 'Orejas'};
+  const TABS = [['listos', 'Listos'], ['raza', 'Raza'], ['cuerpo', 'Cuerpo'], ['cara', 'Cara'], ['pelo', 'Pelo'], ['ropa', 'Ropa'], ['clase', 'Clase y kit'], ['numeros', 'Números']];
+  const WHAT = ['race', 'skin', 'body', 'face', 'hair', 'glasses'], look = spec => Object.fromEntries(WHAT.filter(k => spec?.[k] !== undefined).map(k => [k, copy(spec[k])]));
+
+  /* h: preview(héroe) → ficha dibujada, guide(perfil) → qué ofrece el Motor para esa raza, done(héroe), cancel(), aim(cerca). */
+  function open({el, drawer, h, from = null}) {
+    let d = from ? reopen(from) : made(MADE[floor(Math.random() * MADE.length)]), tab = from ? 'raza' : 'listos', pasted = '', guide = null, busy = false, again = false, closed = false, wait = 0; const body = el('div', 'm-make'), tabs = el('div', 'm-pick m-slim m-tabs'), status = el('p', 'm-help'); status.setAttribute('role', 'status');
+    const button = (text, go, cls = '', on) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; if (on !== undefined) b.setAttribute('aria-pressed', String(!!on)); return b; };
+    // Dibujar tarda un poco: si se toca mucho seguido, solo se hace el último.
+    const later = (ms = 140) => { root.clearTimeout(wait); wait = root.setTimeout(draw, ms); };
+    async function draw() {
+      if (closed) return; if (busy) { again = true; return; } busy = true; status.textContent = 'Dibujando…'; const asked = d; let fail = false;
+      try { const v = hero(d), [spec, g] = await Promise.all([h.preview({...v, draft: true}), h.guide(v)]); if (closed) return; const first = !guide || guide.key !== asked.speciesId + asked.subraceId; guide = {...g, key: asked.speciesId + asked.subraceId}; if (spec && !d.look && d === asked) { d = {...d, look: look(spec)}; paint(); } else if (first) paint(); }
+      catch (error) { fail = true; console.error('[Lumen creador]', error); }
+      busy = false; if (closed) return; status.textContent = fail ? 'No se pudo dibujar ese cambio. Prueba con otro.' : ''; if (again) { again = false; draw(); }
+    }
+    const set = (v, ms) => { d = tidy({...d, ...v}); paint(); later(ms); }, fresh = v => set({...v, look: null}), part = (k, v, ms) => { if (!d.look) return; d = {...d, look: {...d.look, [k]: v !== null && typeof v === 'object' ? {...d.look[k], ...v} : v}}; paint(); later(ms); };
+    const row = (title, list, now, go, cls = 'm-pick m-slim') => { const box = el('div', cls); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title); box.append(...list.map(([id, text, info]) => { const b = button('', () => go(id), '', id === now); b.append(el('strong', '', text)); if (info) { b.title = info; } return b; })); return [el('h3', '', title), box]; };
+    const dyes = (title, list, now, go) => { const box = el('div', 'm-dyes'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title); [...new Set([...(now && !list.includes(now) ? [now] : []), ...list])].forEach((c, i) => { const b = button('', () => go(c), 'm-dye', c === now); b.style.setProperty('--tono', c); b.setAttribute('aria-label', `${title} ${i + 1}`); box.append(b); }); return [el('h3', '', title), box]; };
+    const slide = (title, value, a, b, step, tell, go) => { const l = el('label', '', title), v = el('b', '', tell(value)), i = el('input'); i.type = 'range'; i.min = a; i.max = b; i.step = step; i.value = value; i.oninput = () => { v.textContent = tell(Number(i.value)); go(Number(i.value)); }; l.append(v, i); return l; }, quiet = (k, v) => { if (!d.look) return; d = {...d, look: {...d.look, [k]: {...d.look[k], ...v}}}; later(260); };
+    const facts = list => { const u = el('ul', 'm-can'); for (const t of list) u.append(el('li', '', t)); return u; };
+
+    const choose = v => { d = v; field.value = d.name; status.textContent = ''; paint(); later(0); };
+    // Al azar, pero que se pueda jugar: raza, clase y un conjunto de los del ajuar.
+    const chance = () => { const pick = a => a[floor(Math.random() * a.length)], r = pick(races), s = pick([...(guide?.styles || []).map(v => v.id), '', '']); choose(tidy({name: field.value, speciesId: r.id, subraceId: r.subs.length ? pick(r.subs).id : '', ancestry: r.dragons ? pick(r.dragons).id : '', body: pick(['fem', 'masc']), classId: pick(Object.keys(CLASS)), style: s, tint: guide?.tints ? floor(Math.random() * guide.tints.length) : null, seed: 'azar-' + Math.random().toString(36).slice(2, 9)})); };
+    const PAGE = {
+      listos() {
+        const cards = el('div', 'm-pick m-made'); cards.setAttribute('role', 'group'); cards.setAttribute('aria-label', 'Personajes listos');
+        for (const m of MADE) { const b = button('', () => choose(made(m)), '', d.seed === 'hecho-' + m[0]); b.append(el('strong', '', m[0]), el('small', '', `${raceOf(m[1]).name}, ${RT.classes[m[4]].toLowerCase()}`)); b.title = m[7]; cards.append(b); }
+        const now = MADE.find(m => d.seed === 'hecho-' + m[0]), lot = el('div', 'm-row'); const l = el('label', 'm-paste', 'Ficha de tu personaje'), t = el('textarea'), go = el('div', 'm-row'); t.rows = 3; t.value = pasted; t.spellcheck = false; t.placeholder = 'Pega aquí la ficha copiada'; t.oninput = () => { pasted = t.value; }; l.append(t); lot.append(button('Sorpréndeme', chance), button('Desde una imagen', () => { l.scrollIntoView({block: 'center'}); t.focus({preventScroll: true}); }));
+        go.append(button('Usar esta ficha', () => { try { choose(sheet(pasted, d)); status.textContent = ''; } catch (error) { status.textContent = error.message; drawer.scrollTop = 0; } }));
+        return [el('p', 'm-help', now ? now[7] + '.' : 'Escoge uno y juega. Si quieres, en las otras pestañas le cambias lo que gustes.'), lot, cards, el('h3', '', 'Desde una imagen'), el('p', 'm-help', 'En la app Motor de personajes sube tu imagen, copia la ficha que te arma y pégala aquí. Su cara, su cuerpo y su ropa pasan al juego; la armadura y las armas las pone su clase.'), l, go];
+      },
+      raza() {
+        const r = raceOf(d.speciesId), g = Z.gifts({...d, con: hero(d).con}), out = [...row('Raza', races.map(x => [x.id, x.name, x.note]), d.speciesId, id => fresh({speciesId: id, subraceId: '', ancestry: ''})), el('p', 'm-help', r.note + '.')];
+        if (r.subs.length) out.push(...row('Linaje', r.subs.map(s => [s.id, s.name]), d.subraceId, id => fresh({subraceId: id}))); if (r.dragons) out.push(...row('Ascendencia', r.dragons.map(s => [s.id, s.name]), d.ancestry, id => fresh({ancestry: id})));
+        out.push(el('h3', '', 'Lo que ya funciona en el mundo'), facts(g.live)); if (g.table.length) out.push(el('h3', '', 'Lo que se resuelve en la mesa'), facts(g.table)); return out;
+      },
+      cuerpo() {
+        const out = row('Cuerpo', [['fem', 'De mujer'], ['masc', 'De hombre']], d.body, id => fresh({body: id})), L = d.look; if (!L || !guide) return out; const [a, b] = guide.tall, y = L.body.height || (a + b) / 2;
+        out.push(...row('Complexión', guide.builds[d.body].map(v => [v, word(v)]), L.body.build, v => part('body', {build: v, mix: v, mixAmount: 0}))); const f = el('div', 'm-fields'); f.append(slide('Estatura', y, a, b, .01, v => { const n = Math.round(v / .0254); return `${v.toFixed(2)} m · ${floor(n / 12)}′${n % 12}″`; }, v => quiet('body', {height: v})), slide('Hombros', L.body.shoulders ?? 1, .9, 1.12, .01, v => Math.round(v * 100) + ' %', v => quiet('body', {shoulders: v})), slide('Cadera', L.body.hips ?? 1, .9, 1.12, .01, v => Math.round(v * 100) + ' %', v => quiet('body', {hips: v}))); out.push(f);
+        if (guide.skins.length) out.push(...dyes('Piel', guide.skins, L.skin, c => part('skin', c))); for (const [k, list] of Object.entries(guide.traits)) if (!['beard', 'nose', 'sign'].includes(k)) out.push(...row(FEATURE[k] || word(k), list.map(v => [v, word(v)]), L.race[k] ?? list[0], v => part('race', {[k]: v}))); return out;
+      },
+      cara() {
+        const L = d.look; if (!L || !guide) return []; const out = [...row('Ojos', guide.eyes.map(v => [v, word(v)]), L.face.eyes, v => part('face', {eyes: v})), ...dyes('Color de ojos', guide.irises, L.face.eyeColor, c => part('face', {eyeColor: c, eyeColor2: undefined})), ...row('Cejas', guide.brows.map(v => [v, word(v)]), L.face.brows, v => part('face', {brows: v}))];
+        if (!guide.muzzle) { out.push(...row('Boca', guide.mouths.map(v => [v, word(v)]), L.face.mouth, v => part('face', {mouth: v})), ...row('Barbilla', guide.chins.map(v => [v, word(v)]), L.body.chin, v => part('body', {chin: v}))); }
+        for (const k of ['nose', 'sign', ...(d.body === 'masc' ? ['beard'] : [])]) if (guide.traits[k]) out.push(...row(FEATURE[k], guide.traits[k].map(v => [v, word(v)]), L.race[k] ?? guide.traits[k][0], v => part('race', {[k]: v}))); out.push(...row('Señas', [['', 'Sin marca'], ['lunar', 'Lunar'], ['cicatriz', 'Cicatriz']], L.face.mark || '', v => part('face', {mark: v}))); return out;
+      },
+      pelo() {
+        const L = d.look; if (!L || !guide) return []; if (guide.bald) return [el('p', 'm-help', 'A esta gente no le crece pelo.')]; const same = c => Object.entries(c.cut).every(([k, v]) => ['wave', 'length', 'seed'].includes(k) || L.hair[k] === v);
+        return [...row('Corte', [...guide.cuts.map(c => [c.name, c.name]), ...(d.body === 'masc' ? [['calvo', 'Rapado']] : [])], L.hair.back === 'calvo' ? 'calvo' : guide.cuts.find(same)?.name, n => part('hair', n === 'calvo' ? {back: 'calvo', fringe: 'ninguno', sides: 'ninguna', tied: 'nada'} : {...guide.cuts.find(c => c.name === n).cut, ahoge: 0})), ...dyes('Color de pelo', guide.hairs, L.hair.color, c => part('hair', {color: c}))];
+      },
+      ropa() {
+        const v = d.wearing, wear = o => set({wearing: {...v, ...o}});
+        const sets = [...(d.outfit ? [['imagen', 'La de su imagen']] : []), ['', d.armorId === 'none' ? 'Lo de su clase' : 'Ropa sencilla'], ...(guide?.styles || []).map(s => [s.id, s.name])], tints = guide?.tints || [], dress = [...row('Conjunto', sets, d.outfit ? 'imagen' : d.style, id => id === 'imagen' || set({style: id, outfit: null}))];
+        if (!d.outfit && (d.style || d.armorId === 'none' && !d.plain) && tints.length) { const box = el('div', 'm-dyes'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Colores'); tints.forEach((t, i) => { const b = button('', () => set({tint: i}), 'm-dye m-trio', i === d.tint); t.forEach((c, j) => b.style.setProperty('--t' + j, c)); b.setAttribute('aria-label', 'Colores ' + (i + 1)); box.append(b); }); dress.push(el('h3', '', 'Colores'), box); }
+        if (d.outfit || d.style) return [el('p', 'm-help', d.armorId === 'none' ? 'Es lo que lleva puesto.' : 'Se combina con su armadura: una parte va debajo y otra encima.'), ...dress];
+        return [...dress, el('p', 'm-help', d.armorId === 'none' ? 'Sin armadura puede llevar el atuendo de su oficio o su propia ropa.' : 'La lleva debajo de la armadura; es lo que se le ve al quitársela.'), ...(d.armorId === 'none' ? row('Qué lleva puesto', [['oficio', 'Atuendo de su clase'], ['propia', 'Su propia ropa']], d.plain ? 'propia' : 'oficio', id => set({plain: id === 'propia'})) : []), ...row('Prenda', E.CLOTHES.map(c => [c.id, c.name, c.info]), v.id, id => wear({id})), ...tones('Camisa', E.SHIRTS, v.shirt, c => wear({shirt: c})), ...tones('Pantalón o falda', E.PANTS, v.pants, c => wear({pants: c}))];
+      },
+      clase() {
+        const k = kit(d), out = [...row('Clase', Object.keys(CLASS).map(id => [id, RT.classes[id]]), d.classId, id => set({classId: id, backgroundId: CLASS[id][1], choices: undefined, armorId: undefined, weaponId: undefined, shield: undefined, skills: undefined, points: undefined, plain: false, look: d.look, style: '', tint: null})), ...row('Trasfondo', BACK.map(id => [id, BT.names[id] || id]), d.backgroundId, id => set({backgroundId: id, choices: undefined}))];
+        for (const s of K.slots(d.classId, d.backgroundId)) { const c = d.choices[s.id], pick = (o, picks) => set({choices: {...d.choices, [s.id]: {option: o.id, picks}}, ...(/armor/.test(s.id) && {armorId: undefined}), ...(/weapon/.test(s.id) && {weaponId: undefined}), ...(/shield|weapons/.test(s.id) && {shield: undefined})}); const list = s.options.filter(o => K.available(o, d.classId)); if (list.length > 1) out.push(...row(KT.slots[s.id] || s.id, list.map(o => [o.id, name(o.id)]), c?.option, id => { const o = s.options.find(x => x.id === id); pick(o, o.group ? Array(o.count).fill(K.groups[o.group][0]) : []); })); const o = s.options.find(x => x.id === c?.option); if (o?.group) c.picks.forEach((now, i) => out.push(chooser(list.length > 1 || i ? 'Cuál' : KT.slots[s.id] || s.id, K.groups[o.group], now, v => pick(o, c.picks.map((p, j) => j === i ? v : p))))); }
+        out.push(...row('Armadura puesta', [...k.armors, 'none'].filter((v, i, a) => a.indexOf(v) === i).map(id => [id, id === 'none' ? 'Ninguna' : name(id)]), d.armorId, id => set({armorId: id})), ...row('En la mano', [...k.weapons.map(id => [id, `${name(id)}, ${grip(id)}`]), [null, 'Nada']], d.weaponId, id => set({weaponId: id}))); if (k.shield) out.push(...row('Escudo', [[true, 'Puesto'], [false, 'Guardado']], d.shield, v => set({shield: v}))); if (k.shield && d.weaponId && two(d.weaponId)) out.push(el('p', 'm-help', 'Su arma ocupa las dos manos: el escudo va guardado.'));
+        const co = k.coins; out.push(el('h3', '', 'Todo lo que trae'), el('p', 'm-help', k.items.map(i => name(i.id) + (i.quantity > 1 ? ' ×' + i.quantity : '')).join(', ') + `. ${co.gp || 0} piezas de oro.`)); return out;
+      },
+      numeros() {
+        const v = hero(d), s = skills(d), box = el('div', 'm-nums'); for (const k of Object.keys(ABILITY)) { const l = el('label', '', ABILITY[k]), i = el('select'); for (const n of SET) { const o = el('option', '', String(n)); o.value = n; o.selected = n === d.points[k]; i.append(o); } const m = mod(v[k]); i.onchange = () => { const to = Number(i.value), other = Object.keys(d.points).find(x => d.points[x] === to); set({points: {...d.points, [other]: d.points[k], [k]: to}}, 600); }; l.append(i, el('b', '', `${v[k]} (${m < 0 ? '−' + -m : '+' + m})`)); box.append(l); }
+        const chips = el('div', 'm-row'); for (const id of s.list) { const on = s.picked.includes(id), b = button(SKILL[id], () => set({skills: on ? s.picked.filter(x => x !== id) : [...s.picked, id].slice(-s.count)}, 600), '', on); chips.append(b); }
+        return [el('p', 'm-help', 'Repartes 15, 14, 13, 12, 10 y 8. Al escoger un número, se cambia con el que lo tenía. Lo que ves a la derecha ya trae lo de su raza.'), box, el('h3', '', `Habilidades de su clase: ${s.picked.length} de ${s.count}`), chips, el('p', 'm-help', `Por su trasfondo${s.race.length ? ' y su raza' : ''} ya sabe ${[...new Set([...s.given, ...s.race])].map(x => SKILL[x]).join(', ')}.`)];
+      }
+    };
+    const tones = (title, list, now, go) => { const [t, box] = dyes(title, Object.values(list), now, go), names = Object.keys(list); [...box.children].forEach(b => { const c = b.style.getPropertyValue('--tono'), n = names.find(k => list[k] === c); if (n) { b.setAttribute('aria-label', n); b.title = n; } }); return [t, box]; };
+    const chooser = (title, list, now, go) => { const l = el('label', 'm-which', title), i = el('select'); for (const id of list) { const o = el('option', '', name(id)); o.value = id; o.selected = id === now; i.append(o); } i.onchange = () => go(i.value); l.append(i); return l; };
+
+    const who = el('label', 'm-which', 'Nombre'), field = el('input'); field.type = 'text'; field.maxLength = 40; field.autocomplete = 'off'; field.value = d.name; field.placeholder = 'Cómo se llama'; field.oninput = () => { d = {...d, name: field.value, seed: d.seed || 'nuevo-' + d.again}; status.textContent = ''; }; who.append(field);
+    function paint() {
+      const top = drawer.scrollTop, focus = drawer.contains(root.document.activeElement) ? root.document.activeElement.textContent : null, slides = [...body.querySelectorAll('.m-slim,.m-dyes')].map(b => [b.getAttribute('aria-label'), b.scrollLeft]);
+      tabs.replaceChildren(...TABS.map(([id, t]) => button(t, () => { tab = id; drawer.scrollTop = 0; h.aim(/cara|pelo/.test(id)); paint(); }, '', id === tab))); const page = PAGE[tab](); body.replaceChildren(...(page.length ? page : [el('p', 'm-help', 'Un momento, se está dibujando.')])); drawer.scrollTop = top;
+      for (const [k, x] of slides) { const b = [...body.querySelectorAll('.m-slim,.m-dyes')].find(v => v.getAttribute('aria-label') === k); if (b) b.scrollLeft = x; } if (focus) { const b = [...drawer.querySelectorAll('button')].find(v => v.textContent === focus); b?.focus({preventScroll: true}); }
+      if (!slides.length) for (const b of body.querySelectorAll('.m-slim [aria-pressed=true]')) { const p = b.parentNode; p.scrollLeft = max(0, b.offsetLeft - p.clientWidth / 2); }
+    }
+    const shut = () => { closed = true; root.clearTimeout(wait); drawer.hidden = true; drawer.classList.remove('m-low-panel', 'm-maker'); watch.disconnect(); }, back = () => { if (closed) return; shut(); h.cancel(); };
+    const watch = new root.MutationObserver(() => { if (drawer.hidden) back(); }), head = el('header'), x = button('✕', back), foot = el('div', 'm-row m-foot'); x.setAttribute('aria-label', 'Cerrar sin guardar'); head.append(el('h2', '', from ? 'Cambiar a ' + from.name : 'Crear personaje'), x);
+    foot.append(button('Otro aspecto', () => { d = {...d, again: d.again + 1}; fresh({}); }), button(from ? 'Guardar' : 'Jugar con este personaje', () => { d = tidy({...d, name: field.value}); if (!d.name) { status.textContent = 'Ponle nombre para guardarlo.'; field.focus(); drawer.scrollTop = 0; return; } const taken = !from || from.name !== d.name ? h.taken?.(d.name) : false; if (taken) { status.textContent = 'Ya hay alguien con ese nombre. Escoge otro.'; field.focus(); drawer.scrollTop = 0; return; } const v = hero(d); shut(); h.done(v, from); }, 'main'));
+    drawer.classList.add('m-low-panel', 'm-maker'); drawer.setAttribute('aria-label', 'Crear personaje'); drawer.replaceChildren(head, who, status, tabs, body, foot); drawer.hidden = false; drawer.scrollTop = 0; watch.observe(drawer, {attributes: true, attributeFilter: ['hidden']}); h.aim(false); paint(); draw(); return {close: back};
+  }
+  return {open, hero, tidy, made: () => MADE.map(made), sheet, kit, equip, skills, start, reopen, look, races, CLASS, SKILL, SET, name};
+});

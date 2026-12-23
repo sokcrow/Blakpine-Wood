@@ -1,6 +1,6 @@
 // wardrobe.js — dresses, suits and jackets, eyepatches, masks and headwear.
 // Dresses borrow the shirt machinery for the bodice, then hang one or more bells of cloth from the waist.
-import {Shape,H,FLOOR,lerpP} from './kit.js';
+import {isSmall} from './race.js';import {Shape,H,FLOOR,lerpP} from './kit.js';
 import {clamp,lerp,smooth,norm,cross,sub} from './mesh.js';
 import {capeW} from './garments.js';
 import {tools,worn} from './uniform.js';
@@ -16,7 +16,8 @@ export const DETAILS=['gafete_cordon','reloj_cadena','correa_muslo','mono_cintur
 
 // ---- what each dress asks of the bodice: [top type, sleeve, neck]
 const BODICE={victoriano:['blusa','jamon','alto'],sirvienta:['blusa','jamon','camisa'],gotico:['blusa','jamon','corazon'],princesa:['blusa','globo','corazon'],gala:['strapless','ninguna','redondo'],coctel:['strapless','ninguna','redondo'],verano:['tirantes','ninguna','redondo'],lolita:['blusa','globo','camisa'],qipao:['blusa','corta','alto'],...BODICE2};
-export function bodice(s){const d=s.dress,[type,sleeve,neck]=BODICE[d.type];return{...(/sirvienta|lolita/.test(d.type)&&{collarColor:d.color2}),type,sleeve:d.sleeve&&d.sleeve!='auto'&&!/tirantes|strapless/.test(type)?d.sleeve:sleeve,neck,color:d.color,color2:d.color2,pattern:d.pattern,...bodice2(d)}}
+// the small peoples go covered: a gown cut low or without shoulders gets a blouse up to the collarbone
+export function bodice(s){const d=s.dress,cover=isSmall(s.race?.type);let[type,sleeve,neck]=BODICE[d.type];if(cover){if(/tirantes|strapless/.test(type)){type='blusa';sleeve='corta'}if(/escote|corazon|^v$|cuadrado|recta/.test(neck))neck='redondo'}return{...(/sirvienta|lolita/.test(d.type)&&{collarColor:d.color2}),type,sleeve:d.sleeve&&d.sleeve!='auto'&&!/tirantes|strapless/.test(type)?d.sleeve:sleeve,neck,color:d.color,color2:d.color2,pattern:d.pattern,...bodice2(d)}}
 // front of the bodice, painted over the shirt chart
 export function bodicePaint(X,x,k){const{s,B,Y}=X,d=s.dress,c=d.color,c2=d.color2,c3=d.color3,T=B.D.torso,W=B.D.neck[0],f=k=='f',L=(p,w=5,col=c3)=>mir(x,()=>line(x,p,col,w));bodicePaint2(X,x,k);if(k=='s')return;
  if(f&&/victoriano|sirvienta/.test(d.type)){const v=d.type=='victoriano',a=[[W+(v?6:26),300],[W+(v?14:34),Y[0]],[T[2][1]*(v?.50:.62),Y[2]],[T[3][1]*(v?.46:.6),Y[3]],[T[4][1]*(v?.42:.7),Y[4]+50]],p=v?a:[[T[2][1]*.52,Y[1]+22],...a.slice(2)];
@@ -80,7 +81,9 @@ export function gown(X){const{s,B,L,Y,paint,flat,strip,put,cover,hx}=X,d=s.dress
  if(t=='lolita'){cloth('vest_a',c,{n:12,pat:d.pattern,f:x=>line(x,[[0,.9],[1,.9]],c3,.045)});frill('vol_a',c2,30);const P={hw:214,hf:180,hb:184,curve:.55},a=bell('Vestido',{...P,y1:886,N:24,rows:4,fold:7,chart:'vest_a',lining:'forro_v'});ruffle('Volante',last(a),{h:30,chart:'vol_a',am:10});const b=bell('Enagua',{...P,hw:196,hf:164,hb:168,y1:914,N:20,rows:3,e:5,chart:'vest_a'});ruffle('Volante bajo',last(b),{h:30,chart:'vol_a',am:10,layer:2});bow(X,0,Y[4]+10,-1,c3,2)}
  if(t=='qipao'){low=1;const pan=n=>strip(n,x=>{x.fillStyle=c;x.fillRect(0,0,1,1);px(x,420,900,(x,w,h)=>{if(d.pattern!='liso')D.pattern(x,d.pattern,c3,[0,0,w,h],1,c);else{rose(x,90,680,52,c3,5);rose(x,210,790,44,c3,5);D.branch(x,[80,860],[120,520],c3,1.5)}line(x,[[6,60],[6,h-8],[w-6,h-8],[w-6,60]],c2,14)})},5,10);pan('vest_a');const P={y1:1150,hw:138,hf:88,hb:96,fold:0,N:8,rows:6,e:8,chart:'vest_a',lining:'forro_v',curve:1};
   bell('Vestido',{...P,span:[-84,84],cut:q=>[lerp(-90,-70,smooth(.1,.5,q)),lerp(90,70,smooth(.1,.5,q))]});bell('Vestido, atrás',{...P,span:[96,264],cut:q=>[lerp(90,110,smooth(.1,.5,q)),lerp(270,250,smooth(.1,.5,q))]})}
- cover.add('cadera');if(t!='pieles')cover.add('cintura');if(low&&t!='qipao')for(let i=0;i<3;i++)cover.add('pierna'+i)}
+ cover.add('cadera');if(t!='pieles')cover.add('cintura');if(low&&t!='qipao')for(let i=0;i<3;i++)cover.add('pierna'+i);
+ // thighs well above the hem of a closed skirt are never seen, and would only poke through when dancing
+ const sk=X.parts.find(p=>p.name=='Vestido');if(sk&&!/qipao|pieles|tabardo/.test(t)&&-Math.min(...sk.P.map(q=>q[1]))*H+FLOOR>1020)cover.add('pierna0')}
 
 // bow of real cloth at angle a around the waist; side 1 = front, -1 = back
 let bows=0;export function bow(X,a,y,side,c,k=1){const{L,Y,put,flat}=X,g=new Shape('Moño',{layer:6,mat:'tela'}),n='mono'+(bows=(bows+1)%1e6),p=L.at(L.sect(clamp(y,Y[1],Y[6]),20),side>0?a:Math.PI-a),w=L.hang(.3),z=side;flat(n,c,.3);const P=(dx,dy,dz)=>[p[0]+dx*k,y+dy*k,p[2]+z*dz*k];
@@ -111,7 +114,7 @@ export function jacket(X){const{s,B,L,Y,paint,flat,strip,put,cover,parts}=X,o=s.
    if(bom&&k!='s'){const a=lerpP(A[1],A[2],.4);poly(x,[[a[0]-34,a[1]-4],[a[0]-4,a[1]-16],[a[0]+6,a[1]+8],[a[0]-24,a[1]+20]],o.band);line(x,[[a[0]-34,a[1]-4],[a[0]-4,a[1]-16],[a[0]+6,a[1]+8],[a[0]-24,a[1]+20]],INK,2.6,true)}},.9);
  const sl=bom?[[0,11],[1,19],[2,21],[3,21],[4,25],[4.6,29],[4.9,12],[5.25,10]]:dep?[[0,10],[1,14],[2,15],[3,15],[4,17],[5,21],[5.3,21]]:[[0,8],[1,9],[2,10],[3,10],[4,10],[5,11.5],[5.35,12]];
  const g=put(L.top(bom?'Bomber':cyb?'Chaqueta cyber':dep?'Chaqueta deportiva':suit&&!frac?'Saco':'Frac',{layer:5,e:bom?(/^falda/.test(s.bottom.type)||s.dress.type!='ninguno'?21:15):dep?13:11,neckE:9,chart:'exterior',sleeveChart:'exterior_manga',sleeveSpec:sl,open:op,hem:bom&&(/^falda/.test(s.bottom.type)||s.dress.type!='ninguno')?Y[4]+4:hem,flare:bom?-3:dep?13:frac?1:8,lining:'forro',drop:frac?q=>[30,14,0,-6,-4,0,0,0,-4,-6,0,14][q]:suit&&!dob?q=>[0,-10,4,0,0,0,0,0,0,0,4,-10][q]:null}));
- {const sh=parts.find(p=>p.name=='Torso'),w=T[2][1];if(sh)sh.F=sh.F.filter(F=>{if(F.tag?.sleeve||dep)return false;const q=[0,1,2].map(k=>F.f.reduce((a,v)=>a+sh.px[v][k]/F.f.length,0));return q[1]<Y[0]||q[2]>-8&&(!suit||frac||q[1]<vy+16)&&Math.abs(q[0])<w*.7});if(dep)parts.splice(0,parts.length,...parts.filter(p=>!/^(Cuello|Corbatín)$/.test(p.name)))}
+ {const sh=parts.find(p=>p.name=='Torso'),w=T[2][1];if(sh)sh.F=sh.F.filter(F=>{if(F.tag?.sleeve||dep&&!(X.ry>hem-24&&Math.max(...F.f.map(v=>sh.px[v][1]))>hem-24))return false;const q=[0,1,2].map(k=>F.f.reduce((a,v)=>a+sh.px[v][k]/F.f.length,0));return q[1]<Y[0]||Math.max(...F.f.map(v=>sh.px[v][1]))>hem-8||q[2]>-8&&(!suit||frac||q[1]<vy+16||X.ry)&&Math.abs(q[0])<w*.7});if(dep)parts.splice(0,parts.length,...parts.filter(p=>!/^(Cuello|Corbatín)$/.test(p.name)))}
  for(let i=0;i<5;i++)cover.add('brazo'+i);cover.add('hombro');cover.add('torso');
  if(suit&&s.top.type!='ninguno'){flat('puno',/sueter|trenzas/.test(s.top.type)||/tirantes|strapless/.test(s.top.type)?'#f1ece4':s.top.color,.6);const f=new Shape('Puños',{layer:3});L.cuffs(f,5.05,5.62,6,7,'puno');put(f.hem(4))}
  if(frac){paint('faldon',(x,k)=>{fillAll(x,c);line(x,[[0,Y[4]],[0,1250]],INK,k=='b'?4:.01);if(k=='b')mir(x,()=>btn(x,34,Y[4]+30,6))},.9);
@@ -133,13 +136,14 @@ export function face3d(X,a){const{s,B,L,Y,paint,flat,strip,put}=X,n=a.type;if(ex
  const c=a.color,c2=a.color2,HP=B.hp,hk=B.spec.head,fw=B.fw,hF=B.part.F.filter(F=>F.tag?.z=='cabeza'),px=B.part.px,g=new Shape(n,{layer:8,mat:'tela'}),V=s.hair.volume||1,sd=a.side=='derecho'?-1:1,S=x=>x*sd;
  // depth of the face at a head-sheet position, by shooting a ray at the head mesh
  const Z=(x,y)=>{let z=-1e9;for(const F of hF)for(const T of[[0,1,2],[0,2,3]]){const[p,q,r]=T.map(i=>px[F.f[i]]),d=(q[1]-r[1])*(p[0]-r[0])+(r[0]-q[0])*(p[1]-r[1]);if(Math.abs(d)<1e-6)continue;const u=((q[1]-r[1])*(x-r[0])+(r[0]-q[0])*(y-r[1]))/d,v=((r[1]-p[1])*(x-r[0])+(p[0]-r[0])*(y-r[1]))/d;if(u>-.001&&v>-.001&&u+v<1.001)z=Math.max(z,u*p[2]+v*q[2]+(1-u-v)*r[2])}return z};
- const on=(x,y,e)=>{const p=HP([x*fw,y,0]);let z=Z(p[0],p[1]),k=1;while(z<-1e8&&k>.6){k-=.04;p[1]-=1.5;z=Z(p[0]*k,p[1])}return[p[0],p[1],Math.max(z,-60)+e]};
+ const drake=s.race.snout!='ninguno';
+ const on=(x,y,e)=>{if(drake)return HP([x*fw,y,101-.0042*x*x-Math.max(0,Math.abs(x)-60)*.7+e/hk]);const p=HP([x*fw,y,0]);let z=Z(p[0],p[1]),k=1;while(z<-1e8&&k>.6){k-=.04;p[1]-=1.5;z=Z(p[0]*k,p[1])}return[p[0],p[1],Math.max(z,-60)+e]};
  // shell over the face: rows of [y, from, to] in face pixels
  const chin=291-(291-B.chinY)/hk,cy=y=>y>238?238+(y-238)*(chin-5-238)/(291-238):y;
  const shell=(rows,cols,e,chart,th=5,bulge=0)=>{rows=rows.map(([y,...r])=>[cy(y),...r]);const N=cols,R=rows.map(([y,x0,x1,dy=0],j)=>{const r=Array.from({length:N+1},(_,i)=>{const t=i/N;return on(lerp(x0,x1,t),y+dy*Math.sin(Math.PI*t),e+bulge*Math.sin(Math.PI*t)*Math.sin(Math.PI*(j+.3)/(rows.length-.4)))});return r});
   // facets never dip under the skin between their corners: smooth the depth once outwards
   const G=R.map((r,j)=>r.map((p,i)=>{let z=p[2];const a=r[i-1],b=r[i+1],u=R[j-1]?.[i],d=R[j+1]?.[i];if(a&&b)z=Math.max(z,(a[2]+b[2])/2);if(u&&d)z=Math.max(z,(u[2]+d[2])/2);return[p[0],p[1],z]}));g.loft(G.map(r=>g.ring(r,'Head')),chart,{open:true});return G};
- const strap=(y0,h,e,tilt,col,back)=>{const nm=n+'_c';strip(nm,x=>{x.fillStyle=col;x.fillRect(0,0,1,1)},3,1);const HR=B.head,ay=HR.map(r=>r.reduce((t,p)=>t+p[1]/12,0)),at=(y,k)=>{let i=0;while(i<ay.length-2&&ay[i+1]<y)i++;return lerpP(HR[i][k],HR[i+1][k],clamp((y-ay[i])/(ay[i+1]-ay[i])))},b=new Shape(n+' correa',{layer:7,mat:'tela'}),row=d=>Array.from({length:12},(_,k)=>{let p=at(HP([0,y0,0])[1],k);const y=HP([0,y0+d,0])[1]+p[0]*tilt;p=at(y,k);const l=Math.hypot(p[0],p[2]+10)||1;return[p[0]*(1+e/l),y,p[2]+(p[2]+10)/l*e]});b.loft([row(0),row(h)].map(r=>b.ring(r,'Head')),null,{strip:nm,skip:(r,i)=>back&&(i<2||i>9)});put(b.hem(3))};
+ const strap=(y0,h,e,tilt,col,back)=>{const nm=n+'_c';strip(nm,x=>{x.fillStyle=col;x.fillRect(0,0,1,1)},3,1);const HR=B.head,ay=HR.map(r=>r.reduce((t,p)=>t+p[1]/12,0)),at=(y,k)=>{let i=0;while(i<ay.length-2&&ay[i+1]<y)i++;return lerpP(HR[i][k],HR[i+1][k],clamp((y-ay[i])/(ay[i+1]-ay[i])))},b=new Shape(n+' correa',{layer:7,mat:'tela'}),row=d=>Array.from({length:12},(_,k)=>{if(drake){const t=k/12*2*Math.PI;return HP([Math.sin(t)*92*fw,y0-36+d+Math.sin(t)*40*tilt,-6+Math.cos(t)*98])}let p=at(HP([0,y0,0])[1],k);const y=HP([0,y0+d,0])[1]+p[0]*tilt;p=at(y,k);const l=Math.hypot(p[0],p[2]+10)||1;return[p[0]*(1+e/l),y,p[2]+(p[2]+10)/l*e]});b.loft([row(0),row(h)].map(r=>b.ring(r,'Head')),null,{strip:nm,skip:(r,i)=>back&&(i<2||i>9)});put(b.hem(3))};
  const chart=(f,d=3)=>paint(n,(x,k)=>{x.save();x.translate(0,291*(1-hk));x.scale(hk,hk);fillAll(x,c);x.save();x.scale(fw,1);f(x,k);x.restore();x.restore()},d);
  const hole=(x,p,fill='#120d12')=>{poly(x,p,fill);line(x,p,INK,3.4,true)},el=(x,X0,Y0,a,b,fill)=>{x.beginPath();x.ellipse(X0,Y0,a,b,0,0,7);x.fillStyle=fill;x.fill()};
  const eyes=(x,p)=>{for(const m of[1,-1]){x.save();x.beginPath();p.forEach((q,i)=>x[i?'lineTo':'moveTo'](q[0]*m,q[1]));x.closePath();x.clip();/* the living eyes are laid over the mask */if(!B.mode?.flat)fillAll(x,D.skinShadow(s.skin));else D.face(x,{...s.face,mouth:'ninguna',mark:'',blush:false,hair:s.hair.color,earX:B.earX,ear:s.body.ear,jaw:B.jaw,fw:1,chinY:291},s.skin);x.restore();line(x,p.map(q=>[q[0]*m,q[1]]),INK,3.6,true)}};

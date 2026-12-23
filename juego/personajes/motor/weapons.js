@@ -153,7 +153,7 @@ export function weapon(X){const{s,B,L,Y,put}=X,w=s.weapon,joints=B.joints,U=X.cm
   if(back){const a=(pole?.62:Math.PI-.62)*(S0=='L'?1:-1),e=.10,cs=Math.cos(a),sn=Math.sin(a),q=(down-up)/2,M=[[cs,sn,0],[-sn,cs,0],[0,0,1]].map(([x,y,zz])=>[x,y*Math.cos(e)+zz*Math.sin(e),zz*Math.cos(e)-y*Math.sin(e)]),mid=[0,Y[3]-10,bz-22];
    // wide heads and stocks hang a little farther out so they clear the back
    let far=0;g.px.forEach(p=>{const v=p[0]*M[0][2]+p[1]*M[1][2]+p[2];far=Math.max(far,Math.abs(p[1]-q)<260?v:0)});mid[2]-=Math.max(0,far-14);place(g,M,mid.map((v,k)=>v-M[1][k]*q),'Chest')}
-  else{const f=joints['Fingers'+S],m=S=='L'?1:-1,o=[f[0]-m*12,f[1]-4,f[2]],M=m>0?[[1,0,0],[0,1,0],[0,0,1]]:[[-1,0,0],[0,1,0],[0,0,-1]],at=c=>{const p=[c[0]*U,-c[1]*U,c[2]*U];return[0,1,2].map(k=>o[k]+M[0][k]*p[0]+M[1][k]*p[1]+M[2][k]*p[2])};place(g,M,o,'Weapon'+S);joints['Weapon'+S]=o;
+  else{const m=S=='L'?1:-1,o=[...joints['Grip'+S]],M=m>0?[[1,0,0],[0,1,0],[0,0,1]]:[[-1,0,0],[0,1,0],[0,0,-1]],at=c=>{const p=[c[0]*U,-c[1]*U,c[2]*U];return[0,1,2].map(k=>o[k]+M[0][k]*p[0]+M[1][k]*p[1]+M[2][k]*p[2])};place(g,M,o,'Weapon'+S);joints['Weapon'+S]=o;
    const G=d.gears||(str?[str,str]:[[0,0,0],[0,d.k=='cerbatana'?108:0,0]]);for(let i=0;i<4;i++)joints['Gear'+(i+1)]=at(G[Math.min(i,G.length-1)]);
    grip={side:S,type:t,blunt:/contundente/.test(d.d)?1:0,kind:d.k,s:d.s||0,up:up/H,down:down/H,cm:U/H,off:d.off,rim:d.s==1||d.k=='red'?Math.max(...g.px.map(p=>Math.hypot(p[0]-o[0],p[2]-o[2])))/H*(d.k=='red'?1:.75):0,links:d.gears&&[...d.gears,d.end].map(p=>p[1]*U/H),soft:d.soft,brace:str?-str[0]:0,pull:d.pull,fwd,axis:d.grip?1:0,reach:d.L*U/H}}
   put(g)}

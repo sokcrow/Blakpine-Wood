@@ -6,7 +6,12 @@ export const tone=(c,k,tint=[1,1,1])=>hex(rgb(c).map((v,i)=>k<1?v*k*tint[i]:v+(2
 export const lum=c=>{const[r,g,b]=rgb(c);return(r*.3+g*.59+b*.11)/255};
 export const shadow=c=>lum(c)<.22?tone(c,.62):tone(c,.82,[1,.97,.97]);
 export const seam=c=>lum(c)<.22?tone(c,1.16):tone(c,.55);
-export const skinShadow=c=>tone(c,.86,[1,.93,.9]);
+// shade of a skin: warm on natural tones, bluish on grey and blue ones, greenish on green ones
+export const shade=(c,k,t)=>{const[r,g,b]=rgb(c);return tone(c,k,b>=r?[t[2],(1+t[2])/2,1]:g>r?[t[1],1,t[2]]:t)};
+// the shade of a skin is warm, except on stone: the greyer the skin, the more neutral its shade
+export const grey=c=>{const v=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),m=Math.max(...v);return m?Math.max(0,1-(m-Math.min(...v))/m/.13):0};
+export const warm=(c,r)=>{const g=grey(c);return r.map(v=>v+(1.0-v)*g*.95)};
+export const skinShadow=c=>shade(c,.86-.02*grey(c),warm(c,[1,.93,.9]));
 export const INK='#0d0a0c';
 export const poly=(x,p,fill)=>{x.beginPath();p.forEach((q,i)=>x[i?'lineTo':'moveTo'](q[0],q[1]));x.closePath();x.fillStyle=fill;x.fill()};
 export const line=(x,p,c,w=2.4,close)=>{x.beginPath();p.forEach((q,i)=>x[i?'lineTo':'moveTo'](q[0],q[1]));if(close)x.closePath();x.strokeStyle=c;x.lineWidth=w;x.lineJoin='miter';x.lineCap='butt';x.stroke()};
@@ -23,12 +28,14 @@ export const mixc=(a,b,t)=>{const p=rgb(a),q=rgb(b);return hex(p.map((v,i)=>v+(q
 const star=(n,R,r)=>Array.from({length:n*2},(_,i)=>{const a=i*Math.PI/n,q=i%2?r:R;return[Math.sin(a)*q,-Math.cos(a)*q]});
 const HEART=[[0,-3],[4,-8],[9,-7],[10,-1],[0,10],[-10,-1],[-9,-7],[-4,-8]],LEAF=[[0,-12],[5,-3],[4,5],[0,10],[-4,5],[-5,-3]];
 const CAMO=[[[-30,-8],[-12,-20],[6,-14],[14,-24],[30,-12],[20,2],[28,12],[6,16],[-4,6],[-18,14]],[[-22,-16],[0,-10],[16,-18],[24,0],[8,8],[10,20],[-10,16],[-26,6]]];
-export const PRINTS=['liso','rayas','verticales','cuadros','puntos','rombos','zigzag','ondas','corazones','estrellas','flores','hojas','leopardo','cebra','camuflaje'];
+export const PRINTS=['liso','rayas','verticales','cuadros','puntos','rombos','zigzag','ondas','corazones','estrellas','flores','hojas','leopardo','cebra','camuflaje','partido','cuartelado','bordado'];
 export function pattern(x,kind,c2,box,k=1,base){const[a,b,w,h]=box,s=26*k;x.save();x.beginPath();x.rect(a,b,w,h);x.clip();
  const put=(p,X,Y,c,r=0,q=k)=>{const u=Math.cos(r)*q,v=Math.sin(r)*q;poly(x,p.map(([m,n])=>[X+m*u-n*v,Y+m*v+n*u]),c)};
  const grid=(sx,sy,f,off=.5)=>{sx*=k;sy*=k;for(let j=Math.floor(b/sy)-1;j*sy<b+h+sy;j++)for(let i=Math.floor(a/sx)-1;i*sx<a+w+sx;i++)f((i+(j&1?off:0))*sx,j*sy,i,j)};
  const mid=base?mixc(base,c2,.5):c2;
  if(kind=='rayas')for(let y=Math.floor(b/s)*s;y<b+h;y+=s){x.fillStyle=c2;x.fillRect(a,y,w,s*.42)}
+ if(kind=='partido'||kind=='cuartelado'){const m=440;x.fillStyle=c2;if(kind=='partido')x.fillRect(0,b,a+w,h);else{x.fillRect(0,b,a+w,Math.max(0,m-b));x.fillRect(a,m,-a,Math.max(0,b+h-m))}}
+ if(kind=='bordado'){grid(54,54,(X,Y,i,j)=>{put([[0,-13],[5,-5],[13,0],[5,5],[0,13],[-5,5],[-13,0],[-5,-5]],X,Y,c2);put([[0,-3],[3,0],[0,3],[-3,0]],X+27*k,Y,c2)},0)}
  if(kind=='verticales')for(let i=Math.floor(a/s)*s;i<a+w;i+=s){x.fillStyle=c2;x.fillRect(i,b,s*.3,h)}
  if(kind=='cuadros'){const g=s*1.4,l=(o,n)=>{const r=[];for(let v=Math.floor(o/g)*g;v<o+n;v+=g)r.push(v);return r},H=l(b,h),V=l(a,w);if(!base)x.globalAlpha=.5;x.fillStyle=mid;for(const y of H)x.fillRect(a,y,w,s*.6);for(const i of V)x.fillRect(i,b,s*.6,h);if(base){x.fillStyle=mixc(base,c2,.85);for(const y of H)for(const i of V)x.fillRect(i,y,s*.6,s*.6)}}
  if(kind=='puntos')grid(26,26,(X,Y)=>put([[0,-5],[5,0],[0,5],[-5,0]],X,Y,c2));
@@ -54,9 +61,9 @@ const clampN=(v,a,b)=>Math.min(b,Math.max(a,v));
 function eyes(x,f,G,{iris,lash,skin,put,ir,fem}){const P=(d,c)=>{x.fillStyle=c;x.fill(new Path2D(d))},el=([a,b,c,d],s)=>{x.beginPath();x.ellipse(a,b,c,d,0,0,7);x.fillStyle=s;x.fill()},[X,Y,A,B]=G.i;
  for(const m of[1,-1]){const c=m<0&&f.eyeColor2||iris,L=lum(c),t=(k,g)=>tone(c,L<.18?k*1.15:k,g);x.save();x.scale(m,1);put();
   P(fem?G.l:G.c,lash);x.save();x.clip(new Path2D(G.o));x.fillStyle='#c9c6d8';x.fillRect(0,130,110,110);x.save();x.translate(-3.2,7.5);P(G.o,'#fbfafc');x.fillRect(0,205,72,30);x.restore();x.translate(X,Y);x.scale(ir,ir);x.translate(-X,-Y);
-  el([X,Y,A,B],t(.40));x.save();x.beginPath();x.ellipse(X,Y,A-1.7,B-1.7,0,0,7);x.clip();x.fillStyle=c;x.fillRect(0,130,110,110);
-  P(`M${X-20} 130H${X+20}V${Y+2}Q${X} ${Y-11} ${X-20} ${Y+2}Z`,t(.66));el([X,Y+B*.66,A*.44,B*.24],t(1.5));x.restore();
-  el(G.p,t(.28));if(G.ring)el([G.p[0],G.p[1],G.p[2]-1.6,G.p[3]-1.6],t(.5));
+  el([X,Y,A,B],t(f.glow?.56:.40));x.save();x.beginPath();x.ellipse(X,Y,A-1.7,B-1.7,0,0,7);x.clip();x.fillStyle=c;x.fillRect(0,130,110,110);
+  P(`M${X-20} 130H${X+20}V${Y+2}Q${X} ${Y-11} ${X-20} ${Y+2}Z`,t(f.glow?.86:.66));el([X,Y+B*.66,A*.44,B*.24],t(1.5));x.restore();
+  el(f.slit?[G.p[0],G.p[1],G.p[2]*.42,G.p[3]*1.35]:G.p,f.glow?t(f.glow>1?1.62:.60):t(.28));if(G.ring&&!f.slit&&!f.glow)el([G.p[0],G.p[1],G.p[2]-1.6,G.p[3]-1.6],t(.5));
   for(const h of G.h)if(h)el([m<0?2*X-h[0]:h[0],h[1],h[2],h[3]],'#fff');x.restore();
   x.strokeStyle=tone(skin,.62,[1,.8,.78]);x.lineWidth=1.5;x.lineCap=x.lineJoin='round';x.stroke(new Path2D(G.f));x.restore()}}
 // a small picture of the eyes and brows for a menu
@@ -74,8 +81,8 @@ export function face(x,f,skin){const sk=skinShadow(skin),lash=f.lashColor||'#171
   const eye=`M21 ${T(203)}C27 ${T(191)} 40 ${T(185)} 52 ${T(185.5)}C60 ${T(186)} 66 ${o-2} 70 ${o}C69 ${T(203)} 62 211 50 213C38 214 27 211 21 ${T(203)}Z`;
   P(eye,'#fdfafa');x.save();x.clip(new Path2D(eye));P(`M10 170H80V${o+6}C62 ${T(193)} 40 ${T(192)} 16 ${T(206)}Z`,'#cdc6d2');
   const cy=T(199),rx=12.6,ry=15.2;const el=(a,b,c,d,s)=>{x.beginPath();x.ellipse(a,b,c,d,0,0,7);x.fillStyle=s;x.fill()};
-  x.translate(45,cy);x.scale(ir,ir);x.translate(-45,-cy);el(45,cy,rx+1.5,ry+1.5,tone(iris,.36));el(45,cy,rx,ry,iris);x.save();x.beginPath();x.ellipse(45,cy,rx,ry,0,0,7);x.clip();P(`M25 170H65V${cy-1}C55 ${cy+3} 35 ${cy+3} 25 ${cy-1}Z`,tone(iris,.62));el(45,cy+11,9,5.5,tone(iris,1.42));x.restore();
-  el(45,cy-1,4.4,6,tone(iris,.24));x.restore();
+  x.translate(45,cy);x.scale(ir,ir);x.translate(-45,-cy);el(45,cy,rx+1.5,ry+1.5,tone(iris,f.glow?.54:.36));el(45,cy,rx,ry,iris);x.save();x.beginPath();x.ellipse(45,cy,rx,ry,0,0,7);x.clip();P(`M25 170H65V${cy-1}C55 ${cy+3} 35 ${cy+3} 25 ${cy-1}Z`,tone(iris,f.glow?.86:.62));el(45,cy+11,9,5.5,tone(iris,1.42));x.restore();
+  el(45,cy-1,f.slit?2:4.4,f.slit?10:6,tone(iris,f.glow?f.glow>1?1.6:.60:.24));x.restore();
   el(39.5,cy-5,3.3,2.7,'#fff');el(50.5,cy+6,1.7,1.5,'#fff');
   // upper lid with its wing
   const k=fem?1:.72;P(`M17 ${T(206.5)}C25 ${T(191)-3*k} 38 ${T(184)-4*k} 52 ${T(184.5)-4*k}C61 ${T(185)-3.6*k} 69 ${o-5*k} ${fem?77:74} ${o-(fem?7:3)}C76 ${o-.5} 73 ${o+1.5} 70.5 ${o+4}C64 ${T(190.5)} 58 ${T(189)} 51 ${T(188.5)}C39 ${T(188)} 28 ${T(193)} 17 ${T(206.5)}Z`,lash);
@@ -87,10 +94,12 @@ export function face(x,f,skin){const sk=skinShadow(skin),lash=f.lashColor||'#171
  else mir(x,()=>{x.save();x.translate(ex,clampN((G?clampN(G.top-180,-9,3):0)+by,-26,20)+168);x.scale(bs*(1+(zx-1)*.6),bs);x.translate(-45,-168);
   // brow: thick inside, fading outward
   const b={neutral:[172,167,171],firme:[177,168,167],suave:[168,167,175],alta:[165,159,165]}[f.brows]||[172,167,171],w=lerp1(2.7,4,sq),y=lerp1(0,4,sq);P(`M18 ${b[0]+y+w*.6}C27 ${b[1]+y-w} 48 ${b[1]+y-w-1} 75 ${b[2]+y}C52 ${b[1]+y+1} 34 ${b[1]+y+w*.7} 19 ${b[0]+y+w*1.5}Z`,bc);x.restore()});
- const n=lerp1(226,231,sq),my=lerp1(253,257,sq)+((f.chinY??291)-291)*.18,m=tone(skin,.45,[1,.66,.66]);
+ /* the nostrils lie under the tip of the modelled nose, not between the eyes */const n=lerp1(235,239,sq),my=lerp1(253,257,sq)+((f.chinY??291)-291)*.18,m=tone(skin,.45,[1,.66,.66]);
  P(`M-1 ${n-13}C-5 ${n-6} -7 ${n-1} -5 ${n+1}L0 ${n+3}C-2 ${n-2} -2 ${n-7} -1 ${n-13}Z`,sk);S(`M-4 ${n+1.5}L0 ${n+3.2}`,m,1.5);
+ x.save();x.translate(0,my);x.scale(f.mw??1,1+((f.mw??1)-1)*.55);x.translate(0,-my);
  if(!f.bare)({linea:()=>S(`M-10 ${my}C-4 ${my+.8} 4 ${my+.8} 10 ${my}`,m,1.8),sonrisa:()=>S(`M-15 ${my-3}C-8 ${my+1.6} 8 ${my+1.6} 15 ${my-3}`,m,1.9),seria:()=>S(`M-10 ${my+1.4}C-4 ${my-1.4} 4 ${my-1.4} 10 ${my+1.4}`,m,1.9),abierta:()=>{P(`M-12 ${my-3}C-5 ${my-1.5} 5 ${my-1.5} 12 ${my-3}C9 ${my+9} -9 ${my+9} -12 ${my-3}Z`,'#7d2f35');P(`M-7 ${my+4}C-3 ${my+1.5} 3 ${my+1.5} 7 ${my+4}C4 ${my+7} -4 ${my+7} -7 ${my+4}Z`,'#e08a85');S(`M-12.5 ${my-3}C-5 ${my-1.5} 5 ${my-1.5} 12.5 ${my-3}`,m,1.8)}}[f.mouth]||(()=>{}))();
  if(!f.bare&&f.mouth!='ninguna'&&f.mouth!='abierta')P(`M-6 ${my+4.5}C-3 ${my+7.5} 3 ${my+7.5} 6 ${my+4.5}Z`,sk);
+ x.restore();
  if(f.mark=='lunar'){x.beginPath();x.arc(60,223,2.1,0,7);x.fillStyle=lash;x.fill()}if(f.mark=='cicatriz')S('M-66 172L-50 236',tone(skin,.8,[1,.8,.8]),3.4);if(f.freckles)mir(x,()=>{for(const[a,b]of[[34,226],[42,230],[51,225],[25,231],[59,230]]){x.beginPath();x.arc(a,b,1.5,0,7);x.fillStyle=tone(skin,.78,[1,.86,.8]);x.fill()}});
  // ear hollow
  mir(x,()=>f.ear=='elfo'?P(`M${E+5} 194L${E+26} 176L${E+50} 152L${E+27} 192L${E+9} 220C${E+13} 208 ${E+10} 200 ${E+5} 194Z`,sk):P(`M${E+5} 192C${E+10} 182 ${E+18} 183 ${E+21} 190C${E+22} 204 ${E+16} 214 ${E+8} 222C${E+11} 208 ${E+9} 200 ${E+5} 192Z`,sk));x.restore()}
@@ -101,18 +110,18 @@ export function cleft(x,y0,y1,k,c){if(k<=.04||y1-y0<8)return;const h=(y1-y0)*(.6
 // neckline outlines on the front of a top: right half from shoulder to centre
 export const NECKS={v:(W,Y)=>[[W+18,290],[W+10,322],[0,Y[1]+30]],v_profundo:(W,Y)=>[[W+26,290],[W+22,326],[0,Y[2]-10]],escote:(W,Y)=>[[W+26,290],[W+24,330],[W+16,lerp1(Y[1],Y[2],.38)],[22,Y[2]-16],[0,Y[2]-14]],cuadrado:(W,Y)=>[[W+22,290],[W+20,lerp1(Y[1],Y[2],.5)],[0,lerp1(Y[1],Y[2],.5)]],corazon:(W,Y)=>[[W+26,290],[W+24,Y[1]-4],[W+8,lerp1(Y[1],Y[2],.26)],[18,lerp1(Y[1],Y[2],.34)],[0,Y[2]-12]]};
 export const both=p=>[...p,...p.slice().reverse().filter(q=>q[0]).map(q=>[-q[0],q[1]])];
-const skinTones=c=>({s:skinShadow(c),d:tone(c,.72,[1,.9,.86]),p:tone(c,.96,[1,.9,.88]),h:tone(c,1+.55*lum(c)**2)});
+const skinTones=c=>({s:skinShadow(c),d:shade(c,.72,warm(c,[1,.9,.86])),p:shade(c,.96,warm(c,[1,.9,.88])),h:tone(c,1+.55*lum(c)**2)});
 // arms and hands: shoulder light, blushed elbow, shaded underside, knuckles
 export function arms(x,side,c,B,wear){const{s,d,p,h}=skinTones(c),A=B.D.arm,H=B.D.hand,at=(i,k)=>[lerp1(A[i][0],A[i][2],k),lerp1(A[i][1],A[i][3],k)],f=side=='f';fillAll(x,c);
- mir(x,()=>{poly(x,[at(0,.10),at(1,.10),at(2,.16),at(1,.30),at(0,.34)],h);poly(x,[at(0,.98),at(1,.84),at(2,.86),at(3,.98),at(3,1.2),at(1,1.3)],s);poly(x,[at(4,.96),at(5,.80),at(5,1.3),at(4,1.3)],s);
+ mir(x,()=>{poly(x,[at(0,.10),at(1,.10),at(2,.16),at(1,.30),at(0,.34)],h);poly(x,[at(0,.98),at(1,.84),at(2,.86),at(3,.98),at(3,1.2),at(1,1.3)],s);poly(x,[at(4,.96),at(5,1),at(4,1.3)],s);
+  // strong peoples: the edge of the shoulder, both heads of the arm and the long muscle of the forearm
+  if(B.power){const q=(t,k)=>{const i=Math.floor(t),a=at(i,k),b=at(Math.min(5,i+1),k);return[lerp1(a[0],b[0],t-i),lerp1(a[1],b[1],t-i)]},w=2.4+2.2*B.power;line(x,[q(.45,.92),q(.95,.66),q(1.25,.40),q(1.05,.16)],s,w);if(f){poly(x,[q(1.5,.34),q(2,.30),q(2.6,.44),q(2.1,.44)],s);line(x,[q(2.6,.44),q(2.75,.62),q(2.5,.80)],s,w)}else{line(x,[q(1.3,.52),q(2.1,.50),q(2.5,.44)],s,w);line(x,[q(2.2,.24),q(2.5,.44),q(2.3,.70)],s,w)}line(x,[q(3.15,.30),q(3.7,.44),q(4.4,.52)],s,w)}
   if(f){line(x,[at(3,.72),at(3,.46)],s,3);line(x,[at(5,.1),at(5,.5)],s,2.6)}
   else{poly(x,[at(2,.12),at(3,.02),at(4,.12),at(4,.52),at(3,.62),at(2,.5)],p);line(x,[at(3,.16),at(4,.34),at(3,.54)],d,3)}
-  poly(x,[[H[1][0]+4,H[1][1]-6],[H[1][2]-4,H[1][1]-2],[H[1][2]-4,H[1][1]+14],[H[1][0]+4,H[1][1]+10]],p);
-  if(f){poly(x,[[H[1][0]+2,H[1][1]],[H[1][0]-26,H[1][1]+9],[H[1][2]+12,H[1][1]-2],[H[2][2],H[2][1]+4],[H[2][0]+6,H[2][1]+4]],s);line(x,[[H[1][2]+17,H[0][1]+18],[H[1][2]+13,H[1][1]+12]],tone(c,.6,[1,.85,.8]),2.6)}
-  for(const k of[.27,.5,.73]){const X=lerp1(H[1][0],H[1][2],k),X2=lerp1(H[2][0],H[2][2],k);line(x,[[X,H[1][1]+2],[X2,H[2][1]+4]],d,2.6)}});if(wear?.sleeve)mir(x,()=>{const p=at(5,0),q=at(5,1),l=Math.hypot(q[0]-p[0],q[1]-p[1]),u=[(q[0]-p[0])/l,(q[1]-p[1])/l],v=[-u[1],u[0]].map(e=>u[0]>0?-e:e),P=(a,b)=>[p[0]+u[0]*a+v[0]*b,p[1]+u[1]*a+v[1]*b],c2=wear.color2,sm=lum(wear.color)<.25?tone(wear.color,.7):shadow(wear.color);
+ });if(wear?.sleeve)mir(x,()=>{const p=at(5,0),q=at(5,1),l=Math.hypot(q[0]-p[0],q[1]-p[1]),u=[(q[0]-p[0])/l,(q[1]-p[1])/l],v=[-u[1],u[0]].map(e=>u[0]>0?-e:e),P=(a,b)=>[p[0]+u[0]*a+v[0]*b,p[1]+u[1]*a+v[1]*b],c2=wear.color2,sm=lum(wear.color)<.25?tone(wear.color,.7):shadow(wear.color);
   // long swim sleeve: everything above the wrist line, with a stripe down the outside
   x.save();x.beginPath();x.rect(0,-500,900,3000);x.clip();poly(x,[P(-90,0),P(l+90,0),P(l+90,900),P(-90,900)],wear.color);poly(x,[...[0,1,2,3,4,5].map(i=>at(i,-.4)),...[5,4,3,2,1,0].map(i=>at(i,.22))],c2);poly(x,[at(0,1),at(1,.84),at(3,.98),at(3,1.3),at(1,1.4)],sm);line(x,[P(-90,6),P(l+90,6)],sm,5);x.restore()})}
-export function skin(x,side,c,B,wear){const{s,d,p,h}=skinTones(c),D=B.D,male=!B.fem,T=D.torso,L=D.leg,w=D.neck[0],y=T[2][0],hip=T[5],cr=T[6],strong=B.spec.build=='fuerte',f=side=='f',lx=(i,k)=>[lerp1(L[i][0],L[i][2],k),lerp1(L[i][1],L[i][3],k)];fillAll(x,c);
+export function skin(x,side,c,B,wear){const{s,d,p,h}=skinTones(c),D=B.D,male=!B.fem,T=D.torso,L=D.leg,w=D.neck[0],y=T[2][0],hip=T[5],cr=T[6],strong=/fuerte|musculoso|atletico/.test(B.spec.build)||B.power>.5,f=side=='f',lx=(i,k)=>[lerp1(L[i][0],L[i][2],k),lerp1(L[i][1],L[i][3],k)];fillAll(x,c);
  // sides turn away from the light; the waist gets the widest shade
  mir(x,()=>{poly(x,[[T[2][1]*1.3,y-34],[T[2][1]*.97,y-10],[T[3][1]*.94,T[3][0]],[T[4][1]*.86,T[4][0]+4],[T[5][1]*.97,hip[0]-20],[T[5][1]*1.3,hip[0]]],s);
   // thigh light, inner thigh shade, blushed knee, calf
@@ -124,10 +133,11 @@ export function skin(x,side,c,B,wear){const{s,d,p,h}=skinTones(c),D=B.D,male=!B.
  if(f){poly(x,[[-w-3,270],[w+3,270],[w+3,308],[0,326],[-w-3,308]],s);
   mir(x,()=>{line(x,[[6,344],[18,338],[T[0][1]*.95,335]],d,3);poly(x,[[20,344],[T[0][1]*.9,341],[T[0][1]*.8,350]],s);poly(x,[[T[0][1]*.72,354],[T[0][1]*1.02,350],[T[1][1]*.98,T[1][0]-14],[T[1][1]*.78,T[1][0]-26]],h)});
   if(male){const e=strong?1:.55;mir(x,()=>{poly(x,[[2,y-6],[T[2][1]*.58,y+3],[T[2][1]*.98,y-26],[T[2][1]*.98,y-10*e],[T[2][1]*.6,y+3+13*e],[2,y+7*e]],s);line(x,[[T[4][1],T[4][0]+22],[T[4][1]*.66,T[4][0]+38],[T[4][1]*.52,hip[0]]],s,4)});line(x,[[0,T[0][0]+20],[0,y-6]],s,3.4);
-   if(strong){line(x,[[0,y+12],[0,hip[0]-10]],s,3.4);mir(x,()=>{for(const q of[.18,.5])line(x,[[6,lerp1(y,hip[0],q)+10],[T[4][1]*.40,lerp1(y,hip[0],q)+4]],s,3);line(x,[[T[4][1]*.46,y+16],[T[4][1]*.44,T[4][0]+30]],s,3)})}}
+   if(B.forms?.some(q=>/musculoso|atletico/.test(q[0]))||B.power){/* six blocks with a lit top and a shaded foot */const a=y+26,b=hip[0]-24,W=T[4][1]*.42;line(x,[[0,a-4],[0,b+20]],s,5);mir(x,()=>{for(let i=0;i<3;i++){const u=lerp1(a,b,i/3),v=lerp1(a,b,(i+1)/3),k=1-i*.08;poly(x,[[4,v-7],[W*k,v-13],[W*k+3,v-4],[4,v+1]],s);poly(x,[[7,u+5],[W*k*.6,u+3],[W*k*.5,u+10],[7,u+13]],h);line(x,[[W*k+2,u-4],[W*k+4,v-10]],s,3.4)}for(let i=0;i<3;i++)poly(x,[[T[3][1]*.98,a-6+i*24],[T[3][1]*.62,a+8+i*24],[T[3][1]*.94,a+4+i*24]],s)})}else if(strong){line(x,[[0,y+12],[0,hip[0]-10]],s,3.4);mir(x,()=>{for(const q of[.18,.5])line(x,[[6,lerp1(y,hip[0],q)+10],[T[4][1]*.40,lerp1(y,hip[0],q)+4]],s,3);line(x,[[T[4][1]*.46,y+16],[T[4][1]*.44,T[4][0]+30]],s,3)})}}
+  if(B.spec.build=='atleta'||!male&&B.power){const a=y+44,b=hip[0]-22,W=T[4][1]*.40;mir(x,()=>{line(x,[[W*1.05,a-8],[W*.98,T[4][0]],[W*.8,b]],s,3.6);for(const q of[.12,.42])line(x,[[8,lerp1(a,b,q)],[W*.86,lerp1(a,b,q)-5]],s,3)})}
   poly(x,[[-3,T[4][0]+26],[3,T[4][0]+26],[2,T[4][0]+44],[-2,T[4][0]+44]],d);if(!male)line(x,[[0,T[3][0]+22],[0,T[4][0]+10]],s,2.8)}
  else{poly(x,[[-3,T[1][0]],[3,T[1][0]],[5,T[4][0]],[0,hip[0]],[-5,T[4][0]]],s);mir(x,()=>{poly(x,[[14,T[1][0]-18],[46,T[1][0]+20],[36,T[1][0]+66],[36,T[1][0]+24]],s);if(strong)line(x,[[T[3][1]*.8,T[3][0]-20],[T[4][1]*.4,T[4][0]+20]],s,3.4)})}
- if(wear)underwear(x,side,c,B,wear)}
+ wear?.belly?.(x,side);if(wear)underwear(x,side,c,B,wear)}
 // row of small angular scallops along a path; d is the side they hang to (1 = down)
 export function scallop(x,p,c,d=1,s=13,h=9){for(let i=0;i<p.length-1;i++){const[a,b]=[p[i],p[i+1]],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(L/s)),u=[(b[0]-a[0])/n,(b[1]-a[1])/n];for(let k=0;k<n;k++){const X=a[0]+u[0]*k,Y=a[1]+u[1]*k;poly(x,[[X,Y-d*2],[X+u[0]*.12,Y+u[1]*.12+d*h*.7],[X+u[0]*.5,Y+u[1]*.5+d*h],[X+u[0]*.88,Y+u[1]*.88+d*h*.7],[X+u[0],Y+u[1]-d*2]],c)}}line(x,p,tone(c,.8),2)}
 export function bow(x,X,Y,c,k=1){for(const m of[1,-1])poly(x,[[X,Y-2*k],[X+m*13*k,Y-8*k],[X+m*15*k,Y+5*k],[X,Y+2*k]],c);for(const m of[1,-1])poly(x,[[X,Y],[X+m*3*k,Y+1*k],[X+m*9*k,Y+14*k],[X+m*4*k,Y+13*k]],tone(c,.86));poly(x,[[X-3.5*k,Y-4*k],[X+3.5*k,Y-4*k],[X+3.5*k,Y+4*k],[X-3.5*k,Y+4*k]],tone(c,.72))}
@@ -178,7 +188,7 @@ export function hairStrip(strip,h,name='mechon'){const c=h.color,L=lum(c),dark=L
    const band=(v0,s,col)=>{const T=[[.04,0],[.13,-26],[.2,-6],[.30,-34],[.40,-8],[.5,-40],[.6,-10],[.72,-30],[.8,-4],[.9,-22],[.97,0]],B=[[.9,26],[.8,6],[.70,38],[.6,10],[.5,48],[.38,12],[.28,34],[.18,8],[.1,22]];P([...T,...B].map(([u,d],i)=>[u,v0+d*s*(.75+r(i,.5))]),col)};
    band(126+(l%2?7:-5),1,hi);for(const v of[330,520,720])P([[.30+r(v,.1),v],[.44,v-34],[.60,v+30+r(v+1,40)],[.48,v+100],[.40,v+40]],hi2);
    for(const[u,a,b,w]of[[.27+r(3,.08),40,230,.05],[.5,250,520,.045],[.22,420,700,.045],[.76,560,860,.045]])P([[u,a],[u+w,(a+b)/2],[u+.02,b],[u-w*.3,(a+b)/2]],fine)}
-  x.fillStyle=dark?tone(c,.45):tone(c,.55,[1,.84,.8]);x.fillRect(.81,0,.19,1);
+  x.fillStyle=dark?tone(c,.45):tone(c,.55+.17*Math.max(0,L-.6)/.4,warm(c,[1,.84,.8]));x.fillRect(.81,0,.19,1);
   if(h.tipColor){const y0=h.back=='largo'||h.tied!='nada'?.34:.18,g=x.createLinearGradient(0,y0,0,y0+.17),[a,b,d]=rgb(h.tipColor);g.addColorStop(0,`rgba(${a},${b},${d},0)`);g.addColorStop(1,h.tipColor);x.fillStyle=g;x.fillRect(0,0,1,1)}},6,8)}
 
 // roots painted on the scalp: a jagged hairline with sideburns, a soft shadow under it and a few short strokes

@@ -221,3 +221,12 @@ Lo chico y lo blando (`LOOSE` en `fh-mundo-cosas.js`) no choca, y una prueba rev
 - **En pelea** (`attack`). Improvisada: 1d4 más Fuerza, sin bono de competencia. La hoz, el martillo (1d4) y el hacha (1d6) son armas del manual y sí lo suman.
 - **El jugador** (`labor`, en `fh-mundo-faena.js`). Toma la herramienta de una percha (`herramientas`), va al sitio que pide y trabaja una hora: tira Atletismo o Supervivencia y lo que consigue va a la bolsa. Tecla H.
 - **Los vecinos.** `tasks` de la ciudad dice qué hace cada quien y dónde. De camino llevan la herramienta, salvo dentro de las casas.
+
+## Crear personaje
+
+- `fh-mundo-creador.js`. Abre en «Listos»: 16 personajes hechos, uno por clase al menos, para jugar sin tocar nada. Lo demás es opcional. Mientras está abierto no hay botones del mundo a la vista.
+- «Desde una imagen» recibe la ficha que arma la app Motor de personajes. Toma aspecto y ropa; clase, kit y números salen del reglamento. El juego todavía no lee imágenes por su cuenta: haría falta un servidor.
+- El kit sale de la clase y el trasfondo (las tablas de equipo de `rules/dnd`); la armadura, el arma y el escudo puestos tienen que estar en él.
+- `fh-mundo-razas.js`: rasgos de cada raza. `live` ya funciona en el mundo (visión, nado, vuelo, aire, suerte); `table` lo resuelve la mesa.
+
+Incluye material del System Reference Document 5.1 y 5.2.1 de Wizards of the Coast LLC, con licencia Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/legalcode). Lanae, Moonfae, Elnae y Undae son pueblos propios de este mundo; las razas que no están en ese documento llevan rasgos y diseño de la casa.

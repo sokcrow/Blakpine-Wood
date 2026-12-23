@@ -28,12 +28,12 @@
   const MODES = Object.freeze({comodo: {name: 'Cómodo', off: ['peto', 'resto', 'armas']}, listo: {name: 'Preparado', off: ['resto', 'armas']}, puesto: {name: 'Con toda la armadura', off: ['armas']}});
   const mod = v => floor(((v ?? 10) - 10) / 2), place = v => v && typeof v === 'object' && WHERE[v.where] && typeof v.map === 'string' && Array.isArray(v.at) && v.at.length === 3 && v.at.every(Number.isFinite) ? {map: v.map, where: v.where, at: v.at.map(n => +n.toFixed(3)), yaw: Number.isFinite(v.yaw) ? +v.yaw.toFixed(3) : 0, name: String(v.name || '').slice(0, 60)} : null;
 
-  function create({saved = null, armorId = 'none', shield = false, armed = true} = {}) {
+  function create({saved = null, armorId = 'none', shield = false, armed = true, natural = null, bonus = 0} = {}) {
     const [type, base, title] = ARMOR[armorId] || ARMOR.none, T = TYPES[type], plain = type === 'ninguna', away = {peto: place(saved?.peto), resto: plain ? null : place(saved?.resto), armas: armed ? place(saved?.armas) : null};
     // Sin peto no se queda uno con las hombreras: si una ficha guardada viene así, el resto está con el peto.
     if (away.peto && !plain && !away.resto) away.resto = {...away.peto};
     const has = p => p === 'armas' ? armed : p !== 'resto' || !plain, worn = (p, a = away) => has(p) && !a[p], level = (a = away) => worn('peto', a) ? plain || worn('resto', a) ? 'todo' : 'media' : 'nada';
-    const ac = (dex, a = away) => { const l = level(a), kept = l === 'todo' ? base : l === 'media' ? 10 + floor((base - 10) * .6) : 10, d = mod(dex); return kept + (l === 'nada' ? d : min(T.dex, d)) + (shield && worn('armas', a) ? 2 : 0); };
+    const ac = (dex, a = away) => { const l = level(a), kept = l === 'todo' ? base : l === 'media' ? 10 + floor((base - 10) * .6) : 10, d = mod(dex), bare = l === 'nada' || plain, skin = natural && (bare || natural.always) && !(natural.bare && shield && worn('armas', a)) ? natural.base + (natural.dex ? d : 0) : 0; /* piel, caparazón o defensa de su clase: vale si es mejor que lo puesto */ return max(skin, kept + (l === 'nada' ? d : min(T.dex, d))) + bonus + (shield && worn('armas', a) ? 2 : 0); };
     const quality = (a = away) => ({todo: T.sleep, media: T.half, nada: 1})[level(a)];
     // Minutos de armadura entre un estado y otro; las armas no cuentan, son una acción.
     const dress = (list, a = away) => { const p = list.includes('peto') && a.peto, r = list.includes('resto') && a.resto; return p && (r || plain) ? T.on : p ? T.on - T.halfOn : r ? T.halfOn : 0; }, strip = (list, a = away) => { const p = list.includes('peto') && worn('peto', a), r = list.includes('resto') && worn('resto', a); return p ? T.off - (r || plain ? 0 : T.halfOff) : r ? T.halfOff : 0; };
@@ -92,8 +92,8 @@
   const BARE = {helmet: 'ninguno', shoulders: 'ninguno', arms: 'ninguno', legs: 'ninguno', hips: 'ninguno'}, GEAR = /guant|carcaj|correa|bolsa|hombrera|brazal|capucha|sombrero|casco|funda|mochila|cinturon/;
   function outfit(spec, {level = 'todo', arms = true} = {}, wear = garments(clothes(null, spec.name))) {
     const s = structuredClone(spec); if (!arms) s.weapon = {...s.weapon, type: 'ninguna', shield: false}; if (level === 'todo') return s;
-    if (level === 'media') { s.armor = {...s.armor, ...BARE}; s.outer = {...s.outer, ...NONE}; if (s.shoes?.type === 'escarpe') s.shoes = {...s.shoes, type: 'bota_medieval', color: '#5a3d2c'}; return s; }
-    return {...s, armor: {...s.armor, ...BARE, chest: 'ninguno'}, outer: {...s.outer, ...NONE}, dress: {...s.dress, ...NONE}, legwear: {...s.legwear, ...NONE}, ...structuredClone(wear), shoes: {...s.shoes, type: 'descalzo'}, accessories: (s.accessories || []).filter(a => !GEAR.test(a.type))};
+    if (level === 'media') { s.armor = {...s.armor, ...BARE}; s.outer = {...s.outer, ...NONE}; s.over = {...s.over, ...NONE}; if (s.shoes?.type === 'escarpe') s.shoes = {...s.shoes, type: 'bota_medieval', color: '#5a3d2c'}; return s; }
+    return {...s, armor: {...s.armor, ...BARE, chest: 'ninguno'}, over: {...s.over, ...NONE}, outer: {...s.outer, ...NONE}, dress: {...s.dress, ...NONE}, legwear: {...s.legwear, ...NONE}, ...structuredClone(wear), shoes: {...s.shoes, type: 'descalzo'}, accessories: (s.accessories || []).filter(a => !GEAR.test(a.type))};
   }
 
   const kindOf = v => ({table: 'mesa', banco_taller: 'mesa', baul: 'baul', soporte: 'soporte'})[v] || null;

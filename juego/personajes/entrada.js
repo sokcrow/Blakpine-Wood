@@ -9,7 +9,7 @@ if (inWorker) {
     const {id, act, key, name} = data;
     try {
       if (act === 'drop') { shop.drop(key); return; }
-      const out = act === 'clip' ? shop.clip(key, name) : shop.actor(key, data);
+      const out = act === 'clip' ? shop.clip(key, name) : act === 'guia' ? shop.guide(data.profile) : shop.actor(key, data);
       const moved = Taller.buffers(out); if (out?.canvas) { out.image = out.canvas.transferToImageBitmap(); delete out.canvas; moved.push(out.image); }
       self.postMessage({id, out}, moved);
     } catch (error) { self.postMessage({id, error: String(error?.message || error)}); }
