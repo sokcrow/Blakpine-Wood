@@ -165,6 +165,10 @@ test('una barda se salta de lado con la mano libre; sin lugar a los costados, de
  const vault=(s,on)=>{const w=armed(M.walker(s,M.traits(STRONG),{at:[0,0,1.5]}),on);let k;hold(w,150,{z:1},v=>{if(v.script)k=v.script;});assert.equal(k.kind,'pasar');assert.ok(w.pos[2]>3.4);return k.plant;};const low=()=>world(F.box(0,0,3,6,.9,.3));
  assert.ok(vault(low(),false));assert.equal(vault(low(),true),'L','la derecha lleva la espada');const tight=low();tight.add([F.box(-.62,0,3,.5,3,1.6),F.box(.62,0,3,.5,3,1.6)]);assert.equal(vault(tight,false),null);
 });
+test('corriendo, la barda no frena: se pasa de una y se cae lejos; con algo detrás, se cae antes',()=>{
+ const run=(...more)=>{const w=M.walker(world(F.box(0,0,3,6,.9,.3),...more),M.traits(STRONG),{at:[0,0,0]});let k,slow=9,z=0,high=0,end;for(let i=0;i<200&&!end;i++){const was=w.script;w.step(1/60,{z:1,run:true});if(w.script){k=w.script;slow=Math.min(slow,(w.pos[2]-z)*60);high=Math.max(high,w.pos[1]);assert.ok(k.plant&&k.arc);}else if(was)end=[...w.pos];z=w.pos[2];}return{k,slow,high,end,v:Math.hypot(w.vel[0],w.vel[2])};};
+ const r=run();assert.ok(r.slow>2.5,'nunca se detiene: '+r.slow);assert.ok(r.high<.9,'la cadera pasa rozando, no de pie encima');assert.ok(r.end[2]>3.9);assert.ok(r.v>2.5);const t=run(F.box(0,0,4.6,6,3,.4));assert.ok(t.end[2]<4.4&&t.end[2]>3.2);
+});
 const folk=(o={})=>({name:'Guardia',dc:12,w:{pos:[0,0,0],yaw:0,height:1.7},...o});
 test('la gente ve hacia donde voltea la cabeza, no hacia donde camina',()=>{
  const p=folk(),front=[0,0,6],left_=[6,0,1];assert.ok(G.sees(p,front).look);assert.ok(!G.sees(p,left_).look);p.gaze=[1.2,0];assert.ok(!G.sees(p,front,{speed:.5}).look,'volteó a otro lado');assert.ok(G.sees(p,left_).look);assert.ok(!G.sees({...folk(),gaze:[0,0]},[0,0,-2],{speed:4}).look,'nadie ve a su espalda');

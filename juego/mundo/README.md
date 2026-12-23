@@ -44,7 +44,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 - Puerta a mano: con el botón apretado, `input.swing` (radianes por paso) mueve la hoja y la mano no suelta la manija. Pasada `FLING` (4.2 rad/s), o si se suelta a medio tirón, se avienta y sigue sola. `din(velocidad)` dice a cuántos metros se oye, y `space.noise(e)` lo avisa: despacio 1.5 m, de golpe hasta 20.
 - `leaf: false` deja el hueco sin hoja. `space.bodies` dice a quién no debe atravesar.
 - Las ventanas no se declaran como tales: se busca el hueco en las piezas. Caminando se pasa con cuidado; corriendo, de un salto. Si afuera no hay piso cerca, caminando quedas colgado del borde.
-- Bardas: se saltan de lado, con una mano encima, si hay lugar a ese costado (`script.plant`); si no, de frente. Por las ventanas, siempre de frente.
+- Bardas: se saltan de lado, con una mano encima, si hay lugar a ese costado (`script.plant`); si no, de frente. Por las ventanas, siempre de frente. De lado no se frena (`script.arc`): se apoya la mano contraria a la funda, la pelvis gira hacia donde van las piernas y cada cadera tiene tope de apertura; los pies suben antes de cruzar la piedra. El arma en la mano va en alto.
 - `left(n)` es la izquierda de quien mira a una pared. Todo lo que ponga manos o pies en un muro sale de ahí; invertirla cruza los brazos.
 
 ## El arma: guardada o en la mano
