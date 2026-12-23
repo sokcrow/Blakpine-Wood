@@ -253,3 +253,9 @@ test('ni una mesa, ni una esquina, ni el borde de una ventana hacen agacharse',(
  const table=()=>world(F.box(0,.7,2,1.5,.07,.8)),cases=[[table(),[0,0,.8]],[table(),[.9,0,.8]],[world(F.box(0,.9,2,1.2,.08,.4),F.box(0,0,2.2,3,3,.24)),[0,0,.8]],[world(F.box(.55,1.3,2,.8,.5,2)),[0,0,.5]]];
  for(const [i,[s,at]] of cases.entries()){const w=M.walker(s,M.traits(LEAN),{at});let most=0;hold(w,200,{z:1},v=>{most=Math.max(most,v.crouch);});assert.ok(most<.05,`caso ${i}: ${most}`);if(!i)assert.ok(w.pos[2]<1.4&&w.pos[1]===0,'la mesa frena y no se sube solo');}
 });
+test('puertas del campo: abrir, cerrar y volver a abrir a toques, sin dar un paso ni cambiar de lado',()=>{
+ for(const d of place.doors)for(const k of [1,-1])for(const a of [.15,.55,.95]){const p=[d.hinge[0]+d.dir[0]*a+d.n[0]*.6*k,0,d.hinge[1]+d.dir[1]*a+d.n[1]*.6*k];p[1]=S.floorAt(p[0],p[2],d.y+.4).y;const was=d.locked;d.locked=false;d.turn(0);d.way=0;
+  const w=M.walker(S,M.traits(LEAN),{at:p,yaw:Math.atan2(-d.n[0]*k,-d.n[1]*k)}),side=()=>((w.pos[0]-d.hinge[0])*d.n[0]+(w.pos[2]-d.hinge[1])*d.n[1])*k,name=`puerta ${place.doors.indexOf(d)} lado ${k} a ${a}`;
+  for(const open of [true,false,true]){hold(w,240,i=>({act:i>2&&i<5}),()=>assert.ok(side()>.15,name+' cambió de lado'));assert.equal(Math.abs(d.angle)>1.4,open,name+' '+d.angle);if(!open)assert.equal(d.angle,0,'cierra del todo');}
+  d.turn(0);d.way=0;d.locked=was;}
+});
