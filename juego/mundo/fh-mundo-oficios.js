@@ -32,6 +32,7 @@
     jarra: {name: 'Jarra', use: 'Sirve la bebida.', carry: 'cuelga', kind: 'contundente', make: v => Forja.tool('jarra', v), tip: [0, .11, .24]},
     cirio: {name: 'Encendedor de velas', use: 'Enciende velas altas.', carry: 'mano', kind: 'contundente', make: v => Forja.tool('cirio', v), tip: [0, .76, 0]},
     cubeta: {name: 'Cubeta', use: 'Acarrea agua.', carry: 'cuelga', kind: 'contundente', make: full => put(C.bucket(full === false ? null : 'agua'), {y: -.52}), tip: [0, -.2, 0]},
+    cuenco: {name: 'Cuenco', use: 'Para beber.', carry: 'mano', kind: 'contundente', harmless: true, make: () => [C.lathe([[.03, -.045, 'barro'], [.062, .01], [.066, .035], [.056, .034], [.054, .015, 'tela'], [0, .015]], {n: 9, turns: 1})], tip: [0, 0, 0]},
     caja: {name: 'Caja', use: 'Carga de un lado a otro.', two: true, carry: 'brazos', kind: 'contundente', make: () => put(C.crate(.44, .36, 'caja'), {y: -.18}), tip: [0, .2, 0]},
     hoja: {name: 'Hoja sin mango', use: 'Lista para afilar.', two: true, carry: 'mano', kind: 'cortante', make: v => Forja.tool('hoja', v), tip: [0, .3, 0]},
     semillas: {left: true, name: 'Bolsa de semilla', use: 'Siembra los surcos.', carry: 'cuelga', kind: 'contundente', harmless: true, make: () => put(C.sack('#ffffff', 'grano'), {y: -.36, size: .62}), tip: [0, 0, 0]}
@@ -76,6 +77,9 @@
     levanta: {tool: 'caja', T: 2.0, once: true, at(u) { const k = ease(.45, .95, u); return {p: [0, .13 + .42 * k, .29 - .055 * k], d: [0, 1, 0], e: [0, 0, 1], hug: .125, lean: .80 * (1 - k) - .06 * k, dip: .20 * (1 - k), hide: u < .12}; }},
     deja: {tool: 'caja', T: 2.0, once: true, bring: true, at(u) { const k = 1 - ease(.05, .6, u); return {p: [0, .13 + .42 * k, .29 - .055 * k], d: [0, 1, 0], e: [0, 0, 1], hug: .125, lean: .80 * (1 - k) * (1 - ease(.78, 1, u)) - .06 * k, dip: .20 * (1 - k) * (1 - ease(.78, 1, u)), hide: u > .80}; }},
     saca: {T: 1.5, at(u) { const a = cos(u * TAU), y = s => .70 + .12 * s * a; return {p: [-.018, y(1), .27], d: [0, 1, 0], e: [0, 0, 1], q: [.018, y(-1), .27], qd: [0, 1, 0], lean: .10 - .05 * abs(a), twist: .05 * a, dip: .015 * (1 + a)}; }},
+    // En la fuente no hay soga: se mete la cubeta por encima del brocal y sale llena.
+    hunde: {tool: 'cubeta', T: 3.6, at(u) { const k = ease(.08, .3, u) * (1 - ease(.76, .96, u)), d = ease(.3, .46, u) * (1 - ease(.56, .74, u)); return {p: [-.15 + .07 * k, .44 + .29 * k - .15 * d, .06 + .38 * k], d: [0, 1, 0], e: [0, 0, 1], lean: .16 * k + .20 * d, dip: .02 * d, empty: u < .46, full: u >= .46}; }},
+    toma: {tool: 'cuenco', T: 3.6, at(u) { const k = ease(.18, .36, u) * (1 - ease(.68, .86, u)), t = ease(.36, .5, u) * (1 - ease(.6, .72, u)); return {p: [-.11 + .085 * k, .56 + .285 * k, .19 - .045 * k], d: nrm([0, 1, -.75 * t]), e: nrm([0, .75 * t, 1]), lean: -.05 * t}; }},
     vacia: {tool: 'cubeta', T: 3.4, pour: [.36, .74], once: true, fx: 'agua', bring: true, at(u) { const k = ease(.12, .36, u) * (1 - ease(.78, .95, u)); return {p: [-.10 + .06 * k, .44 + .26 * k, .10 + .17 * k], d: nrm([0, 1, .95 * k]), e: nrm([0, -.95 * k, 1]), lean: .14 * k, empty: u > .70}; }}
   };
   const TAU = PI * 2;

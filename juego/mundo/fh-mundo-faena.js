@@ -29,7 +29,7 @@
     /* Cada cuadro, después de acomodar el cuerpo. shown: si a esa persona se le ve. */
     function step(key, w, shown, dt, t) {
       const A = w.toolAt; let h = held.get(key); if (!A || !shown) { if (h) { for (const k of ['a', 'b', 'float', 'catch']) if (h[k]) h[k].o.visible = false; if (h.line) h.line.o.visible = false; if (!A) clear(key); } w.struck = w.pours = null; return; } if (!h) held.set(key, h = {});
-      const r = A.raw || {}, T = O.TOOLS[A.name], kind = A.name + (r.bare || r.empty ? '-' : ''); set(h, 'a', kind, () => T.make(r.bare || r.empty ? false : undefined), A.p, A.q, A.k * A.show); if (A.two) set(h, 'b', A.two.name, () => O.TOOLS[A.two.name].make(), A.two.p, A.two.q, A.k * A.show); else if (h.b) h.b.o.visible = false;
+      const r = A.raw || {}, T = O.TOOLS[A.name], none = r.bare || r.empty || w.hollow && !r.full && A.name === 'cubeta', kind = A.name + (none ? '-' : ''); set(h, 'a', kind, () => T.make(none ? false : undefined), A.p, A.q, A.k * A.show); if (A.two) set(h, 'b', A.two.name, () => O.TOOLS[A.two.name].make(), A.two.p, A.two.q, A.k * A.show); else if (h.b) h.b.o.visible = false;
       fishing(h, w, A, t); if (w.struck) { hit(w.struck.fx, w.struck.at); w.struck = null; } if (w.pours) { h.drip = (h.drip || 0) - dt; if (h.drip <= 0) { h.drip = .05; const p = w.pours.at; if (w.pours.fx === 'chispas') { h.drip = .12; fx.chips(p, [1, .75, .3], 3, {speed: 2.6, size: .05, glow: .7}); } else { const f = FX[w.pours.fx]; fx.chips(p, hex(f[0]), 2, {speed: .35, size: f[3], down: true}); } } }
     }
     function clear(key) { const h = held.get(key); if (!h) return; drop(h, 'a'); drop(h, 'b'); cut(h); held.delete(key); }

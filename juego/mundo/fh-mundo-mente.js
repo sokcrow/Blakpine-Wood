@@ -24,12 +24,12 @@
   function veil(text, people, book) { let out = String(text || ''); for (const p of people) if (!book[p.id]) out = out.replace(word(first(p)), (m, at, all) => called(p, book, /(^|[.!?¡¿:«]\s*)$/.test(all.slice(0, at)))); return out.replace(/(^|[^\p{L}])a el /gu, '$1al ').replace(/(^|[^\p{L}])de el /gu, '$1del '); }
 
   // ---- necesidades: de 0 (satisfecho) a 1 (ya no aguanta). Cuánto suben por minuto, y con qué se quitan.
-  const NEEDS = Object.freeze({hambre: 1 / 420, sueno: 1 / 1080, trato: 1 / 700, fe: 1 / 2200, calma: -1 / 40});
-  const EASES = Object.freeze({come: {hambre: 1 / 30, trato: 1 / 300}, bebe: {hambre: 1 / 120, trato: 1 / 60}, duerme: {sueno: 1 / 400, calma: 1 / 60}, platica: {trato: 1 / 50}, compra: {trato: 1 / 240}, vende: {trato: 1 / 400}, descansa: {sueno: 1 / 400, calma: 1 / 30}, reza: {fe: 1 / 60, calma: 1 / 30}, oye: {fe: 1 / 45, calma: 1 / 30}});
+  const NEEDS = Object.freeze({hambre: 1 / 420, sed: 1 / 300, sueno: 1 / 1080, trato: 1 / 700, fe: 1 / 2200, calma: -1 / 40});
+  const EASES = Object.freeze({come: {hambre: 1 / 30, sed: 1 / 25, trato: 1 / 300}, bebe: {hambre: 1 / 120, sed: 1 / 20, trato: 1 / 60}, toma: {sed: 1 / 2}, fuente: {sed: 1 / 2}, duerme: {sueno: 1 / 400, calma: 1 / 60}, platica: {trato: 1 / 50}, compra: {trato: 1 / 240}, vende: {trato: 1 / 400}, descansa: {sueno: 1 / 400, calma: 1 / 30}, reza: {fe: 1 / 60, calma: 1 / 30}, oye: {fe: 1 / 45, calma: 1 / 30}});
   const seed = id => { let h = 11; for (const c of String(id)) h = (h * 33 + c.codePointAt(0)) >>> 0; return n => ((h >>> n * 3) % 100) / 100; };
-  function needs(p) { const r = seed(p.id); return {hambre: r(0) * .4, sueno: r(1) * .3, trato: r(2) * .6, fe: p.devout ? .3 : r(3) * .6, calma: 0}; } // «calma» sube con los sustos y baja sola
+  function needs(p) { const r = seed(p.id); return {hambre: r(0) * .4, sueno: r(1) * .3, trato: r(2) * .6, fe: p.devout ? .3 : r(3) * .6, sed: r(4) * .5, calma: 0}; } // «calma» sube con los sustos y baja sola
   function live(n, act, minutes, pace = {}) { if (!(minutes > 0)) return n; for (const k in NEEDS) n[k] = clamp(n[k] + NEEDS[k] * (pace[k] || 1) * minutes * (act === 'duerme' && k === 'hambre' ? .4 : 1) - (EASES[act]?.[k] || 0) * minutes); return n; }
-  const NAMES = {hambre: 'tiene hambre', sueno: 'está cansado', trato: 'quiere platicar', fe: 'necesita rezar', calma: 'sigue asustado'}, FEM = {sueno: 'está cansada', calma: 'sigue asustada'};
+  const NAMES = {hambre: 'tiene hambre', sed: 'tiene sed', sueno: 'está cansado', trato: 'quiere platicar', fe: 'necesita rezar', calma: 'sigue asustado'}, FEM = {sueno: 'está cansada', calma: 'sigue asustada'};
   const worst = n => Object.keys(NEEDS).map(k => [k, n[k]]).sort((a, b) => b[1] - a[1])[0], feels = (p, n) => { const [k, v] = worst(n); return v < .55 ? 'está a gusto' : p.fem && FEM[k] || NAMES[k]; };
 
   // ---- el Director: lo ve todo y sopla según lo listo que sea cada quien
@@ -40,13 +40,13 @@
     return all.slice(0, Director.capacity(wits(p).int));
   }
   // Qué hace con un rato suyo. Devuelve null si lo que tenía pensado le queda bien.
-  const GOAL = {hambre: {lleno: true}, sueno: {fresco: true}, trato: {acompanado: true}, fe: {enpaz: true}, calma: {enpaz: true}};
+  const GOAL = {hambre: {lleno: true}, sed: {saciado: true}, sueno: {fresco: true}, trato: {acompanado: true}, fe: {enpaz: true}, calma: {enpaz: true}};
   function choose(p, n, scene) {
-    const [k, v] = worst(n); if (v < .7) return null; const told = hints(p, scene), list = [], bag = (p.bag || 0) > 0;
+    const [k, v] = worst(n); if (v < .7) return null; const told = hints(p, scene), list = [], bag = scene.food ?? (p.bag || 0) > 0;
     const add = (id, pre, effects, cost, act, where) => { for (const h of told) { if (h.avoid?.includes(id)) cost += 6; if (h.prefer?.includes(id)) cost *= .5; } cost *= p.nature?.habit?.[id] ?? 1; list.push({id, pre, effects, cost, step: {act, where}}); };
-    add('comecasa', {comida: true}, {lleno: true}, 1.2, 'come', 'casa'); add('comeposada', {abierta: true}, {lleno: true, acompanado: true}, 2.4, 'come', 'posada'); add('compra', {mercado: true}, {comida: true}, 1, 'compra', 'mercado'); add('descansa', {}, {fresco: true, enpaz: true}, 1.5, 'descansa', 'casa');
-    add('platica', {seco: true}, {acompanado: true}, 1, 'platica', 'plaza'); add('bebe', {abierta: true}, {acompanado: true}, 1.8, 'bebe', 'posada'); add('oye', {}, {enpaz: true}, k === 'fe' ? .8 : 2, 'oye', 'templo');
-    const plan = Goap.plan({comida: bag, abierta: !!scene.inn, mercado: !!scene.market, seco: !scene.storm, lleno: false, fresco: false, acompanado: false, enpaz: false}, GOAL[k], list, 200), step = plan?.steps?.[0]?.step; return step ? {...step, need: k, hints: told.map(h => h.text)} : null;
+    add('toma', {agua: true}, {saciado: true}, .6, 'toma', 'casa'); add('fuente', {seco: true}, {saciado: true}, 1.3, 'fuente', 'fuente'); add('comecasa', {comida: true}, {lleno: true}, 1.2, 'come', 'casa'); add('comeposada', {abierta: true}, {lleno: true, saciado: true, acompanado: true}, 2.4, 'come', 'posada'); add('compra', {mercado: true}, {comida: true}, 1, 'compra', 'mercado'); add('descansa', {}, {fresco: true, enpaz: true}, 1.5, 'descansa', 'casa');
+    add('platica', {seco: true}, {acompanado: true}, 1, 'platica', 'plaza'); add('bebe', {abierta: true}, {acompanado: true, saciado: true}, 1.8, 'bebe', 'posada'); add('oye', {}, {enpaz: true}, k === 'fe' ? .8 : 2, 'oye', 'templo');
+    const plan = Goap.plan({comida: bag, agua: !!scene.water, saciado: false, abierta: !!scene.inn, mercado: !!scene.market, seco: !scene.storm, lleno: false, fresco: false, acompanado: false, enpaz: false}, GOAL[k], list, 200), step = plan?.steps?.[0]?.step; return step ? {...step, need: k, hints: told.map(h => h.text)} : null;
   }
 
   /* ¿Es prudente? Lo que gana contra lo que arriesga, visto con su sabiduría. what: qué está por hacer.

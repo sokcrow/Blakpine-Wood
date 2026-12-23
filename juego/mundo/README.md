@@ -243,3 +243,13 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - **Con el jugador**: apoyar, discutir o preguntar por qué cambia la confianza; con ella cuentan su pasado y lo que les preocupa. «Fijarte en cómo es» tira Perspicacia y deja anotado lo que descubriste.
 - **Vista del DM** (Ficha → Pruebas): el alma completa de cada vecino, volver a tirarla, y de qué platican y por qué.
 - Los guiones del DM (`guiones`) siguen con las frases de `fh-dnd-story-text.js`: ahí manda la historia.
+
+## Agua, despensa y tiendas a la vista
+
+- **`fh-mundo-hogar.js`** (puro): cada casa tiene su tinaja (44 litros) y su despensa (12 lugares). El agua se gasta sola en cocinar y lavar, y cada quien bebe de ahí. La comida se come por orden de caducidad; el pescado y la carne se salan si hay sal, y lo pasado se tira. Se guarda en `lumen.<mapa>.hogar`.
+- **Sed**: es una necesidad más en `fh-mundo-mente.js`. Con agua en casa toma ahí; si no, va a la fuente o a la posada.
+- **Acarrear** (`acarrea <casa>` en el día de alguien, o por su cuenta si la tinaja baja de 28 %): toma la cubeta vacía, va al pozo o a la fuente más cercana (`wells` del mapa), la llena, regresa y la vacía. Con la cubeta en la mano no cambia de plan hasta terminar el viaje. En la fuente la hunde; en el pozo jala la soga.
+- **Compras**: escoge lo que falta en su casa (`wants`), lo carga y lo guarda al llegar.
+- **En el mapa**: `tinaja` más un `sitio` llamado `<casa>.agua`, y un `estante` con `despensa: true`.
+- **`fh-mundo-tienda.js`**: un `estante`, `mostrador`, `mesa_venta` o `puesto` con `vende: [productos]` y `tienda: id` enseña su mercancía. Se escoge ahí mismo y quien atiende contesta desde su lugar. Lo vendido desaparece de la repisa; los puestos de la calle se levantan al cerrar. Un producto nuevo necesita su figura en `FIG` (hay prueba que lo revisa).
+- Hablar con quien atiende sirve para vender y para ganarse la rebaja, que dura ese día.

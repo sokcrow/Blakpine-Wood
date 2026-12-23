@@ -179,9 +179,18 @@
     }
     // Dar el nombre, o no, también es cosa de carácter.
     function name(p, ok) { const {t, curt} = voice(p), n = nick(p); if (ok) return curt ? `${n}.` : t.orgullo >= 2 ? `${n}. Seguro ya oíste de mí.` : t.amable >= 2 ? `Soy ${n}, para lo que necesites.` : t.alegre >= 2 ? `${n}. Y no se vale hacer rimas.` : `Me llamo ${n}.`; return p.watch ? 'Guardia. Con eso te basta.' : t.valor <= -1 ? 'Prefiero no decirlo, si no te molesta.' : t.directo >= 2 ? '¿Y para qué quieres saber?' : t.amable >= 2 ? 'Ay, mejor otro día.' : 'Todavía no nos conocemos tanto.'; }
+    /* Atender a quien mira la mercancía. what: 'mira', 'vende', 'nofia' o 'adios'; o: {thing, price, left, k}. El mismo producto se ofrece distinto según quién lo vende. */
+    function sell(p, what, o = {}) {
+      const {t, curt, charm} = voice(p), P = cap(o.price || ''), N = cap(o.thing || ''), k = o.k ?? 1, few = o.left === 1 ? 'Es lo último que queda.' : o.left <= 3 ? 'Quedan pocos.' : '';
+      if (what === 'vende') return pick(curt ? ['Hecho.', 'Bien.'] : t.amable >= 2 ? ['Que te sirva mucho.', 'Llévatelo con cuidado.', 'Gracias. Vuelve cuando quieras.'] : t.alegre >= 2 ? ['¡Vendido!', 'Buena mano la tuya para escoger.'] : ['Hecho. Es tuyo.', 'Gracias.', 'Aquí tienes tu cambio.']);
+      if (what === 'nofia') return pick(t.amable >= 2 ? [`No te alcanza. Cuesta ${o.price}.`, 'Ay, no puedo fiarte.'] : ['Aquí no se fía.', `Cuesta ${o.price}, ni una menos.`]);
+      if (what === 'adios') return pick(curt ? ['Como quieras.'] : ['Míralo con calma.', 'Aquí sigue, por si te decides.', 'Sin prisa.']);
+      const say = [k > 1 ? `Guarda eso y hablamos de precio. Así, ${o.price}.` : curt ? `${P}.` : t.orgullo >= 2 ? `${N}. No vas a hallar mejor. ${P}.` : t.directo >= 2 ? `${N}, ${o.price}. ¿Lo llevas?` : pick([`${N}. Cuesta ${o.price}.`, `Buen ojo. ${P}.`, `Eso sale en ${o.price}.`])];
+      if (k < 1) say.push(charm ? 'Para ti, con rebaja.' : 'Te lo dejo más barato.'); if (few && (t.directo >= 0 || charm)) say.push(few); return say.join(' ');
+    }
     // Cuánto cuesta leerle el carácter (Perspicacia): sube si es reservado o buen actor.
     const veil = p => clamp(10 + mod(p.soul.scores.cha) - floor(of(p).temper.habla / 2) - floor(max(0, bond(p.id)) / 2) + (p.soul.flaw === 'miente' ? 2 : 0), 5, 20);
-    return {chat, gossip, news, greet, name, subjects, reply, common, theme, stance, liking, bond, warm, veil, voice, read: of, idea, known: () => mem.told[HID] || [], save: () => JSON.parse(JSON.stringify(mem))};
+    return {chat, gossip, news, greet, name, sell, subjects, reply, common, theme, stance, liking, bond, warm, veil, voice, read: of, idea, known: () => mem.told[HID] || [], save: () => JSON.parse(JSON.stringify(mem))};
   }
   return {create, TOPICS: T, WORK, DOING, HERO};
 });

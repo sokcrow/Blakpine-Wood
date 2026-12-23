@@ -33,6 +33,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#15110b;color:#f7efdd;
 .m-sign{position:absolute;z-index:0;left:0;top:0;font:600 13px/1.3 Georgia,serif;color:#fbf0d6;text-shadow:0 1px 3px #000,0 0 3px #000,0 0 6px #000;white-space:nowrap}
 .m-mark{position:absolute;left:0;top:0;width:14px;height:14px;border-radius:50%;background:#ff7a4a;border:2px solid #fff}.m-alarm{position:absolute;left:0;top:0;font:800 28px/1 Georgia,serif;color:#ffd76a;text-shadow:0 0 4px #000,0 0 2px #000}.m-alarm.sure{color:#ff6a52}
 .m-who{position:absolute;left:0;top:0;color:#fbf0d6;font-size:13px;text-shadow:0 1px 3px #000,0 0 3px #000,0 0 6px #000;white-space:nowrap}
+.m-hud .m-price{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:0;min-height:44px;padding:4px 12px;border:1px solid #e0b766;border-radius:10px;background:rgba(24,17,10,.9);color:#fbf0d6;font-size:14px;line-height:1.25;white-space:nowrap;pointer-events:auto}.m-price span{color:#ffd98a;font-size:13px}.m-hud .m-price[hidden]{display:none}
 .m-say{position:absolute;left:0;top:0;margin:0;padding:5px 10px;max-width:210px;border-radius:10px;background:#fbf4e2;color:#2a1d10;font:600 13px/1.25 Georgia,serif;text-align:center}.m-say.far{opacity:.75;padding:1px 9px}
 .m-hud.hondo::before{content:"";position:absolute;inset:0;background:rgba(24,74,88,.5)}
 .m-wait{position:absolute;inset:0;display:grid;place-items:center;margin:0;background:#15110b;font:600 18px Georgia,serif}.m-wait a{color:#f0cd86;margin-left:8px}
