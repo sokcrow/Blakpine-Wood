@@ -34,7 +34,8 @@
       block(38.5, 8, 7, 4.4, 1.2, 1.3, {grip: 'liso', tint: '#b9b2a6'}), block(38, 17, 7, 3.8, 1.2, 1.5, {grip: 'muro'}),
       // 6 · saltos cada vez más largos, y una viga sobre la zanja
       ...jumps, {kind: 'steps', x: 24, z: 3.4, y: 0, w: 2, n: 5, rise: .22, run: .3},
-      {kind: 'beam', a: [-22, .12, 12.4], b: [-21.4, .12, 18.6], w: .22, h: .24},
+      {kind: 'beam', a: [-22, 11.6], b: [-21.4, 19.6], w: .22, h: .24},
+      {kind: 'steps', x: -18, z: 15.3, y: -2.1, w: 1.8, n: 8, rise: .36, run: .32}, {kind: 'crate', x: -18.2, z: 1.6, s: .75, yaw: .2}, {kind: 'crate', x: -16.2, z: 15.6, s: .8, yaw: .3},
       // 7 · piedras sueltas en la loma y árboles; el roble se trepa
       {kind: 'rocks', x: -5, z: 24, r: 4.5, n: 13, seed: 2, big: .75}, {kind: 'rocks', x: 33, z: -20, r: 4, n: 7, seed: 5, big: .7}, {kind: 'rocks', x: -29, z: -8, r: 3, n: 5, seed: 7, big: 1},
       {kind: 'tree', x: 4.5, z: 13, h: 7.5, r: .34, seed: 1, limb: true}, ...[[-9, 17], [-15, 27], [8, 27], [17, 25], [-31, 6], [-37, -4], [19, -30], [3, -29], [-6, -27], [38, -8], [-28, 28], [30, 34], [-39, 20], [-26, -33], [40, 28]].map(([x, z], i) => ({kind: 'tree', x, z, h: 4.8 + (i * 7 % 5) * .5, seed: i + 2})),
