@@ -27,10 +27,11 @@
       get sleepy() { return s.awake >= SLEEPY; },
       // Segundos reales acostado hasta dormirse: con mucho sueño, unos pocos.
       get onset() { return 3 + 6 * (1 - clamp(s.awake / SLEEPY, 0, 1)); }, get need() { return clamp(round(s.awake * .5 / 30) * 30, 60, FULL); },
-      // Pasan minutos del juego. pose: 'pie', 'sentado' o 'acostado'; work: qué tanto se esfuerza (0 quieto, 1 andando, 2 corriendo).
-      pass(minutes, {pose = 'pie', work = 0, wet = 0, warm = false, calm = pose !== 'pie'} = {}) {
+      // Pasan minutos del juego. ease: cuánto rinde dormir con lo que se trae puesto (1 cómodo).
+      // pose: 'pie', 'sentado' o 'acostado'; work: qué tanto se esfuerza (0 quieto, 1 andando, 2 corriendo).
+      pass(minutes, {pose = 'pie', work = 0, wet = 0, warm = false, calm = pose !== 'pie', ease = 1} = {}) {
         if (!(minutes > 0)) return; s.soaked = wet > .4 ? clamp(wet, s.soaked, 1) : max(0, s.soaked - minutes / (warm ? 45 : 120));
-        if (s.stage === 'dormido') { s.slept += minutes; s.awake = max(0, s.awake - minutes * max(2, s.from / FULL)); } else { s.awake += minutes * (pose === 'acostado' ? .5 : pose === 'sentado' ? .75 : 1 + .25 * max(0, work - 1)); }
+        if (s.stage === 'dormido') { s.slept += minutes; s.awake = max(0, s.awake - minutes * max(2, s.from / FULL) * ease); } else { s.awake += minutes * (pose === 'acostado' ? .5 : pose === 'sentado' ? .75 : 1 + .25 * max(0, work - 1)); }
         // Un descanso corto es una hora seguida de calma: sentado o acostado; de pie, cuenta la mitad.
         const was = s.eased; s.eased = calm && work < .3 ? s.eased + minutes * POSES[pose].rest : 0; if (was < 60 && s.eased >= 60 && s.stage !== 'dormido') s.short = true;
       },

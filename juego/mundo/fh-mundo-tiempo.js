@@ -12,7 +12,7 @@
   const {min, max} = Math, DAY = 1440, HOURS = 4, BASE = DAY / (HOURS * 3600), PUSH = 3; // PUSH: con casi todos ocupados, hasta 300 % más rápido
   const clamp = (v, a, b) => max(a, min(b, v)), SCALES = Object.freeze([0, .5, 1, 2, 4]);
   // Lo que ocupa a alguien, en minutos del juego. Los descansos son los del manual (2014).
-  const TASKS = Object.freeze({platica: {name: 'Platicar', minutes: 2}, compra: {name: 'Comprar', minutes: 3}, come: {name: 'Comer con calma', minutes: 30}, corto: {name: 'Descanso corto', minutes: 60}, largo: {name: 'Descanso largo', minutes: 480}, espera: {name: 'Esperar', minutes: 60}, faena: {name: 'Trabajar', minutes: 60}, sueno: {name: 'Dormir', minutes: 480}, sentado: {name: 'Descansas sentado', minutes: Infinity, pace: 1.5}, acostado: {name: 'Descansas acostado', minutes: Infinity, pace: 3}});
+  const TASKS = Object.freeze({platica: {name: 'Platicar', minutes: 2}, compra: {name: 'Comprar', minutes: 3}, come: {name: 'Comer con calma', minutes: 30}, corto: {name: 'Descanso corto', minutes: 60}, largo: {name: 'Descanso largo', minutes: 480}, espera: {name: 'Esperar', minutes: 60}, faena: {name: 'Trabajar', minutes: 60}, viste: {name: 'Cambiarse', minutes: 5}, sueno: {name: 'Dormir', minutes: 480}, sentado: {name: 'Descansas sentado', minutes: Infinity, pace: 1.5}, acostado: {name: 'Descansas acostado', minutes: Infinity, pace: 3}});
 
   /* saved: lo que devolvió save(). me: el id de este jugador. */
   function create({saved = null, me = 'yo'} = {}) {

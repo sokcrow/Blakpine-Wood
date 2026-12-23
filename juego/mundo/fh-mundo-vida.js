@@ -88,7 +88,7 @@
         }
         if (job.state === 'va') { if (now.talking) return {}; if (w.mode === 'rest') { w.rise(); return {}; } if ((job.look = (job.look || 0) - dt) <= 0) { job.look = .5; w.tool = haul(); } return travel(dt, now); }
         if (job.seat) { if (w.mode === 'ground') { if (!w.sit(job.seat)) { job.tries++; job.seat = null; begin(job.e); } return {}; } if (w.rest) { w.rest.act = job.def.act || null; w.rest.beat = rot; } if (job.e.act === 'compra' && job.t > 50) begin(job.e); return {}; }
-        if (flat(w.pos, job.at) > .9) { me.resume(); return {}; } const yaw = now.talking ? null : job.yaw; if (yaw !== null && abs(turn(w.yaw, yaw)) > .04 && !p.behind) w.yaw += turn(w.yaw, yaw) * Math.min(1, dt * 4);
+        if (flat(w.pos, job.at) > .9) { me.resume(); return {}; } const yaw = now.talking ? null : job.yaw; if (yaw !== null && abs(turn(w.yaw, yaw)) > .04 && !(p.turned > 0)) w.yaw += turn(w.yaw, yaw) * Math.min(1, dt * 4);
         if (now.talking) w.work = null; else if (!job.shop) chores(dt); if (job.state === 'va') return {};
         if (job.shop) { w.work = job.t > 1.2 ? 'charla' : null; if (job.t > 4 + rot * 3) { const open = (crew || []).some(q => q.shop === job.shop.id && q.mind?.selling), got = open && market.visit(job.shop.id, rnd); if (got) say(`Me llevo ${got.name.toLowerCase()}. ${Rutina.coins(got.cost)}.`, 'voz'); p.bag = (p.bag || 0) + (got ? 1 : 0); begin(job.e); } }
         return {};
@@ -158,7 +158,7 @@
         const t = p.path[leg]; go(t[0], t[1], {y: t[2] === undefined ? undefined : place.space.floorAt(t[0], t[1], t[2]).y, need: !!p.brisk, run: !!p.brisk, pace: .62}); return pilot.drive(dt);
       }
       // Quien no tiene ronda regresa a su sitio.
-      if (pilot.busy || pilot.state === 'espera') return pilot.drive(dt); if (hypot(w.pos[0] - start[0], w.pos[2] - start[1]) > .6) { if (pilot.state === 'cerca' || pilot.state === 'fallo') { wait = 5; pilot.stop(); return {}; } go(...start, {pace: .7}); return pilot.drive(dt); } if (pilot.state !== 'quieto') { pilot.stop(); } if (abs(turn(w.yaw, yaw)) > .1 && !p.behind) w.yaw += turn(w.yaw, yaw) * Math.min(1, dt * 3); return {};
+      if (pilot.busy || pilot.state === 'espera') return pilot.drive(dt); if (hypot(w.pos[0] - start[0], w.pos[2] - start[1]) > .6) { if (pilot.state === 'cerca' || pilot.state === 'fallo') { wait = 5; pilot.stop(); return {}; } go(...start, {pace: .7}); return pilot.drive(dt); } if (pilot.state !== 'quieto') { pilot.stop(); } if (abs(turn(w.yaw, yaw)) > .1 && !(p.turned > 0)) w.yaw += turn(w.yaw, yaw) * Math.min(1, dt * 3); return {};
     }; return me;
   }
   return {SHEETS, sheet, mind, nestOf};

@@ -196,6 +196,21 @@ En el mapa, cada persona de `people` acepta: `sheet` (cambia la hoja de su `bein
 
 La visión se calcula desde la cabeza, así que al subir una escalera se ve el piso de arriba en cuanto los ojos lo pasan.
 
+## Quitarse la armadura para dormir
+
+`fh-mundo-equipo.js` son las reglas y `fh-mundo-alcoba.js` las une con el mundo (pregunta, tiempo, cuerpo, montones).
+
+- El equipo son tres piezas: `peto`, `resto` (casco, hombreras, brazos y piernas) y `armas` (con el escudo). Cada una está puesta o en **un solo lugar**: mapa, punto y forma de dejarla. No hay lista aparte, así que no se pierde ni se duplica.
+- Antes de acostarse se pregunta cómo dormir (**cómodo**, **preparado**, **con toda la armadura**) y dónde dejar las cosas. Las armas siempre se sueltan. `place.stores` son los baúles, soportes y mesas; `spots()` solo ofrece puntos a los que se puede llegar a pie.
+- Minutos de poner y quitar, del SRD 5.2.1 (iguales en 2014): ligera 1 y 1, media 5 y 1, pesada 10 y 5. Las armas y el escudo, una acción.
+- **De la casa**: partir ese tiempo entre el peto y el resto, la CA de media armadura, los minutos de cada lugar y cuánto rinde el sueño con armadura (`ease` en `sueno.pass`).
+- Nada se pone solo. El cambio se hace de una vez al terminar el tiempo; si algo interrumpe, todo sigue como estaba. Con peligro cerca solo se pueden tomar las armas.
+- Se guarda en `lumen.equipo`, por personaje. Si el mapa cambió y el punto ya no existe, el equipo aparece en el inicio.
+- El cuerpo se vuelve a hacer con la misma ficha, con menos encima (`outfit`). Los vecinos con armadura o arma hacen lo mismo al dormir.
+- Provisional: la ropa de dormir sale de las prendas que ya hay, los montones son figuras simples teñidas con los colores del original y no hay animación de vestirse.
+
+Lo chico y lo blando (`LOOSE` en `fh-mundo-cosas.js`) no choca, y una prueba revisa que las calles queden libres.
+
 ## Objetos, herramientas y oficios
 
 - **Objetos** (`fh-mundo-cosas.js`). Pocas caras y una lámina pintada (`texture('cosas')`): la pintura da las tablas, los aros y las sombras. Un mismo barril o caja cambia de tapa y contenido con `tipo`. Lo que se ve es adorno; lo que choca es un bloque sencillo.
