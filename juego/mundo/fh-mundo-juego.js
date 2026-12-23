@@ -45,7 +45,7 @@
     }
 
     // ---- controles
-    const keys = new Set(), touch = {x: 0, z: 0, run: false}, press = {act: false, crouch: false}; let stick = null, drag = null, pinch = 0; const fingers = new Map();
+    const keys = new Set(), touch = {x: 0, z: 0, run: false}, press = {held: false, tap: false, crouch: false, get act() { return this.held || this.tap; }, set act(v) { this.held = v; if (v) this.tap = true; }}; let stick = null, drag = null, pinch = 0; const fingers = new Map();
     const MAP = {KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', ShiftLeft: 'run', ShiftRight: 'run'};
     root.addEventListener('keydown', e => { if (e.target.closest?.('input,select')) return; if (MAP[e.code]) { keys.add(MAP[e.code]); e.preventDefault(); } else if (e.code === 'Space') { if (!e.repeat) press.act = true; e.preventDefault(); } else if (e.code === 'KeyC' || e.code === 'ControlLeft') { if (!e.repeat) squat(); } else if (e.code === 'KeyQ') turnBy = -1; else if (e.code === 'KeyE') turnBy = 1; else if (e.code === 'Escape') panel(false); });
     root.addEventListener('keyup', e => { if (MAP[e.code]) keys.delete(MAP[e.code]); else if (e.code === 'Space') press.act = false; else if (e.code === 'KeyQ' || e.code === 'KeyE') turnBy = 0; }); root.addEventListener('blur', () => { keys.clear(); press.act = false; }); let turnBy = 0, idle = 9;
@@ -84,7 +84,7 @@
       const c = view.cam; if (turnBy) { c.yaw += turnBy * dt * 2; idle = 0; } idle += dt; let ix = touch.x + (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0), iz = touch.z + (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); const l = hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; } const x = ix * cos(c.yaw) + iz * sin(c.yaw), z = iz * cos(c.yaw) - ix * sin(c.yaw);
       // La cámara se acomoda detrás poco a poco si no la estás moviendo.
       if (idle > 1.2 && me.speed > .6 && me.mode === 'ground' && l > .2) { const d = (((me.yaw + PI - c.yaw) % (2 * PI)) + 3 * PI) % (2 * PI) - PI; if (abs(d) < 2.5) c.yaw += d * min(1, dt * .9); }
-      acc = min(.1, acc + dt); const before = me.mode; while (acc >= STEP) { me.step(STEP, {x, z, run: touch.run || keys.has('run'), crouch: press.crouch, act: press.act}); acc -= STEP; } if (before !== me.mode && me.mode === 'climb') c.pitch = min(c.pitch, .3);
+      acc = min(.1, acc + dt); const before = me.mode; while (acc >= STEP) { me.step(STEP, {x, z, run: touch.run || keys.has('run'), crouch: press.crouch, act: press.act}); press.tap = false; acc -= STEP; } if (before !== me.mode && me.mode === 'climb') c.pitch = min(c.pitch, .3);
       for (const p of people) if (p.w) { walk(p, dt); if (p.path) watch(p, dt); }
       const near = people.filter(p => p.w).sort((a, b) => hypot(a.w.pos[0] - me.pos[0], a.w.pos[2] - me.pos[2]) - hypot(b.w.pos[0] - me.pos[0], b.w.pos[2] - me.pos[2]))[0]; me.look = near && hypot(near.w.pos[0] - me.pos[0], near.w.pos[2] - me.pos[2]) < 5 ? [near.w.pos[0], near.w.pos[1] + 1.5, near.w.pos[2]] : null;
       pose(body, me, limbs, [me.pos[0], me.pos[1] - me.lift, me.pos[2]], dt, shade);
