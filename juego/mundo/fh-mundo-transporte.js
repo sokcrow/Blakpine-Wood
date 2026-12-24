@@ -210,7 +210,7 @@
        const g=gait(p,state),pose=C.horseLeg(g.hip,p.front,g.z,g.lift),id=legID(p),shoulder=id+'_escapula',s=rootPoint(shoulder,bob);
        put(shoulder,s,quat((pose.upper-(p.rest||0))*.26));put(id+'_brazo',g.hip,quat(pose.upper));put(id+'_cana',pose.knee,quat(pose.lower));put(id+'_casco',pose.foot,quat());
      }
-     skinPose();
+     if(skinNode.visible)skinPose();
    }
    // Bind completo en pose de referencia antes del primer fotograma.
    for(const b of bones)b.skin.identity();
@@ -224,7 +224,48 @@
    let shadow=null;if(view.blob){shadow=view.blob();shadow.position.set(0,.028,wheels.length?3.12:0);shadow.rotation.x=-PI/2;shadow.scale.set(1.45,2.8,1);shadow.material.opacity=.52;node.add(shadow);}
    return {node,parts,armature,shadow,prev:null,clock:0,drive:{speed:0,tail:null},motion:{distance:0,stride:0}};
  }
- function removeRig(view,rig){rig.shadow?.material?.dispose();view.unmodel(rig.node);}
+ // La vista plana no admite SkinnedMesh. Conservamos su malla y el
+ // esqueleto auxiliar que mueve la silla, las riendas y los estribos.
+ const horseURL=typeof document!=='undefined' && document.currentScript?.src
+   ? new URL('../../forest-horror/biblioteca/modelos_glb/caballo.glb',document.currentScript.src).href : null;
+ function loadHorse(rig){
+   new THREE.GLTFLoader().load(horseURL,({scene,animations})=>{
+     const mixer=new THREE.AnimationMixer(scene);
+     const clips=['Idle','Walk','Trot','Gallop'].map(name=>THREE.AnimationClip.findByName(animations,name));
+     const materials=new Set(),skeletons=new Set();
+     scene.traverse(n=>{
+       if(!n.isMesh)return;
+       materials.add(n.material);
+       if(n.skeleton)skeletons.add(n.skeleton);
+       n.frustumCulled=false;n.castShadow=true;
+     });
+     function dispose(){
+       mixer.stopAllAction();mixer.uncacheRoot(scene);
+       materials.forEach(m=>m.dispose());skeletons.forEach(s=>s.dispose?.());
+       if(!scene.parent)scene.traverse(n=>n.geometry?.dispose());
+     }
+     if(rig.removed||!clips.every(Boolean)){dispose();return;}
+     scene.scale.set(1.1,1.13,1.2);
+     rig.node.add(scene);
+     rig.armature.skinNode.visible=false;
+     const actions=clips.map(clip=>mixer.clipAction(clip));
+     rig.glb={scene,dispose,step(dt){
+       const speed=rig.drive.speed;
+       const i=speed<.05?0:1+Math.round(mixGait(rig.motion));
+       const next=actions[i];
+       if(this.current!==next){
+         this.current?.fadeOut(.16);
+         next.reset().fadeIn(.16).play();
+         this.current=next;
+       }
+       // Metros por ciclo a escala del mundo, según el tramo de apoyo.
+       next.timeScale=i?speed*clips[i].duration/[1,.96,1.76,2.93][i]:1;
+       mixer.update(Math.max(0,dt));
+     }};
+     rig.glb.step(.16);
+   },undefined,err=>console.warn('Se conserva el caballo local',err));
+ }
+ function removeRig(view,rig){rig.removed=true;rig.glb?.dispose();rig.shadow?.material?.dispose();view.unmodel(rig.node);}
  function buildRig(view,C){return mount(view,C.wagonRig({horseTint:'#bd8150',detail:view.state?.shadows===false?'medium':true}),C);}
  function buildHorse(view,C,o={}){
    const rig=mount(view,C.horseRig(o),C);
@@ -243,6 +284,7 @@
        rig.node.add(loop,strap);return {side,loop,strap};
      });
    }
+   if(!view.flat&&horseURL&&THREE.GLTFLoader)loadHorse(rig);
    return rig;
  }
  // Riendas: segmentos reutilizados, desde el filete deformado de la
@@ -271,7 +313,7 @@
    for(const {part,mesh} of rig.parts)if(part.kind==='wheel')mesh.rotation.x=animation(part,rig.motion).angle;
    const speed=dt>0?rig.motion.moved/dt:0;rig.drive.accel=dt>0?clamp((speed-rig.drive.speed)/dt,-5,5):0;rig.drive.speed=speed;
    rig.drive.turn=dt>0&&prev?clamp(angle(prev.yaw,p.yaw)/dt,-3,3):0;
-   rig.armature.step(rig.motion,rig.clock,dt,rig.drive);reins(rig);
+   rig.armature.step(rig.motion,rig.clock,dt,rig.drive);rig.glb?.step(dt);reins(rig);
  }
  // Los caballos del mapa conservan colisión local y reciben cuerpo animado
  // solo cuando el jugador se acerca. Se liberan mallas al alejarse.
