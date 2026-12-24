@@ -44,10 +44,24 @@
     return out;
   }
   // Dónde andaría a esa hora quien no tiene cuerpo: [x, z].
-  function whereabouts(p, minutes, place) { const e = Rutina.at(p.day, minutes + Rutina.slack(p.id)), house = id => place.houses.find(h => h.id === id)?.center, seat = g => place.seats.find(s => s.group === g)?.at; return {act: e.act, where: e.where, at: (e.where === 'casa' ? house(p.home) : place.spots[e.where]?.at || house(e.where) || seat(e.where)) || (e.act === 'compra' && seat('plaza')) || house(p.home)}; }
-  /* Quién merece cuerpo ahora. list: todos; on: los que ya lo tienen. Entra quien anda a menos de IN; sale quien queda más allá de OUT. */
+  function whereabouts(p, minutes, place) {
+    if (!p.day?.length) return {act: 'espera', where: null, at: p.at || p.path?.[0] || null};
+    const e = Rutina.at(p.day, minutes + Rutina.slack(p.id)), house = id => place.houses.find(h => h.id === id)?.center, seat = g => place.seats.find(s => s.group === g)?.at;
+    return {act: e.act, where: e.where, at: (e.where === 'casa' ? house(p.home) : place.spots[e.where]?.at || house(e.where) || seat(e.where) || place.spec?.rounds?.[e.where]?.[0]) || (e.act === 'compra' && seat('plaza')) || house(p.home) || p.at || p.path?.[0] || null};
+  }
+  /* Activos vivos solo en el área; no descontar cuerpos que no se pueden liberar. */
   const IN = 40, OUT = 58;
-  function pick(list, on, me, minutes, place, most) { const far = v => hypot(v[0] - me[0], v[1] - me[2]); const gone = on.filter(p => p.w && hypot(p.w.pos[0] - me[0], p.w.pos[2] - me[2]) > OUT); if (on.length - gone.length >= most) return {gone, next: null}; let next = null, top = IN; for (const p of list) if (!on.includes(p) && !p.busy) { const d = far(whereabouts(p, minutes, place).at); if (d < top) { top = d; next = p; } } return {gone, next}; }
+  function pick(list, on, me, minutes, place, most, retained = () => false) {
+    const far = v => Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1]) ? hypot(v[0] - me[0], v[1] - me[2]) : Infinity;
+    const active = new Set(on), gone = on.filter(p => p.w && hypot(p.w.pos[0] - me[0], p.w.pos[2] - me[2]) > OUT && !retained(p));
+    if (on.length - gone.length >= most) return {gone, next: null};
+    let next = null, top = IN;
+    for (const p of list) if (!active.has(p) && !p.busy && !p.gone) {
+      const d = far(whereabouts(p, minutes, place).at);
+      if (d < top) { top = d; next = p; }
+    }
+    return {gone, next};
+  }
   /* La vida de los que no ves: quien está en casa mira su despensa, y cada cuarto de hora uno compra lo que cree que falta, con su dinero y donde de veras atienden. */
   const EVERY = 15;
   function absent({list, on, people, market, hogar, bienes, place, rnd = Math.random}) {

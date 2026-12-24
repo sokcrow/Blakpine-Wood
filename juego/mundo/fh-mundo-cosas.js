@@ -143,8 +143,59 @@
   const at = o => ({x: o.x, y: o.y || 0, z: o.z, yaw: o.yaw || 0}), here = o => 'k' + Math.round(o.x * 10) + '·' + Math.round(o.z * 10);
   // Lo chico y lo blando no estorba: se pasa por encima o entre las hojas, sin chocar.
   const LOOSE = ['costal', 'cubeta', 'vasija', 'canasta', 'arbusto'];
+  // Caballo de tiro y carro de abasto. Pie de modelo en y=0, cabeza hacia +z.
+  // Piezas visibles de bajo polígono; colisión simple separada, igual que el resto del catálogo.
+  function oval(cx, cy, cz, rx, ry, rz, tint, cell = 'cuero') {
+    const n = 10, rows = [-.92,-.58,0,.58,.92].map(v => Array.from({length:n}, (_,i) => {
+      const a = i / n * TAU, r = Math.sqrt(1-v*v);
+      return [cx+rx*r*cos(a),cy+ry*v,cz+rz*r*sin(a)];
+    }));
+    const faces = [];
+    for (let j=0;j<rows.length-1;j++) for(let i=0;i<n;i++){
+      const k=(i+1)%n,a=rows[j][i],b=rows[j][k],c=rows[j+1][k],d=rows[j+1][i];
+      faces.push([a,b,c],[a,c,d]);
+    }
+    for(let i=0;i<n;i++){const k=(i+1)%n;faces.push([rows[0][i],rows[0][k],[cx,cy-ry,cz]],[rows[4][i],[cx,cy+ry,cz],rows[4][k]]);}
+    return skin(F.solid(faces,{ghost:true,tint}),cell);
+  }
+  function draftHorse(tint = '#885a3a') {
+    const dark='#423027', hoof='#332d29', p=[
+      F.box(0,.72,0,.68,.9,1.75,0,{mat:'tabla',hidden:true}),
+      oval(0,1.14,-.12,.38,.46,.85,tint), oval(0,1.16,.53,.35,.43,.38,tint), oval(0,1.14,-.72,.36,.43,.37,tint),
+      stick([0,1.18,.52],[0,1.72,.94],.39,'cuero',{h:.45,tint}),
+      oval(0,1.79,1.12,.22,.24,.40,tint), oval(0,1.60,1.40,.18,.16,.24,'#695044'),
+      stick([0,1.58,.55],[0,1.96,.98],.14,'cuero',{tint:dark}),
+      stick([0,1.38,-.88],[0,.53,-1.04],.11,'cuero',{tint:dark})
+    ];
+    for(const x of [-.23,.23])for(const z of [-.64,.52]){
+      const k=z<0?-.12:.08;
+      p.push(stick([x,1.08,z],[x,.59,z+k],.18,'cuero',{tint}),stick([x,.59,z+k],[x,.12,z],.115,'cuero',{tint:dark}),slab(.16,.13,.23,'cuero',{at:[x,0,z+.04],tint:hoof}));
+    }
+    for(const x of [-.12,.12]){p.push(stick([x,1.92,1.03],[x*1.35,2.15,.98],.105,'cuero',{tint}),oval(x*1.55,1.83,1.27,.045,.04,.045,'#171510'));}
+    return p;
+  }
+  function wagon(o) {
+    const p=[F.box(0,.25,0,1.68,1.30,2.65,0,{mat:'tabla',hidden:true}),slab(1.68,.13,2.65,'caja',{at:[0,.72,0]}),slab(1.68,.52,.08,'caja',{at:[0,.85,-1.28]}),slab(1.68,.36,.08,'caja',{at:[0,.85,1.28]})];
+    for(const x of [-.82,.82]){
+      p.push(slab(.08,.52,2.65,'caja',{at:[x,.85,0]}),stick([x,.71,1.13],[x*.40,.99,3.0],.095));
+      for(const z of [-.91,.91]){
+        const X=x*1.20,Y=.52,r=.50;
+        p.push(...put(wheel(.13,.20,'metal','metal'),{x:X,y:Y,z}));
+        for(let k=0;k<12;k++){
+          const a=k/12*TAU,b=(k+1)/12*TAU,point=t=>[X,Y+sin(t)*r,z+cos(t)*r];
+          p.push(stick(point(a),point(b),.09,'metal',{h:.085,tint:'#655849'}));
+          if(k%2===0)p.push(stick([X,Y,z],point(a),.05,'mango'));
+        }
+      }
+    }
+    p.push(...put(crate(.66,.60,'caja'),{x:-.38,y:.85,z:-.64}),...put(crate(.61,.47,'hierro'),{x:.36,y:.85,z:-.62}),...put(barrel(.30,.80,'cerrado'),{x:-.35,y:.85,z:.31}),...put(sack('#d9c8a3'),{x:.40,y:.85,z:.38}),...put(sack('#ddcbaa'),{x:.35,y:.85,z:.92}));
+    if(o.horse!==false){p.push(...put(draftHorse(o.horseTint),{z:3.12}));p.push(stick([-.39,1.01,2.75],[.39,1.01,2.75],.10,'cuero',{tint:'#4a3325'}));}
+    return p;
+  }
   // Lo que se pone en el mapa. tipo: cuál de sus variantes; si no se dice, la escoge el lugar y siempre es la misma.
   const things = {
+    caballo: o => put(draftHorse(o.tint), at(o)),
+    carreta_abasto: o => put(wagon(o), at(o)),
     barrel: o => put([solid(o.r || .36, o.h || .95), ...barrel(o.r, o.h, o.tipo || pick(here(o), ['cerrado', 'cerrado', 'agua', 'manzanas', 'abierto']), pick(here(o) + 't', ['#ffffff', '#efe0cc', '#e8d2c4']))], at(o)),
     barril_caido: o => put([F.box(0, 0, 0, .7, .7, .95, 0, {mat: 'tabla', hidden: true}), ...put(barrel(.36, .95, 'abierto'), {tip: PI / 2, y: .355, z: -.47})], at(o)),
     crate: o => put(crate(o.s, o.h, o.tipo || pick(here(o), ['caja', 'caja', 'hierro']), pick(here(o) + 't', ['#ffffff', '#f3e2d0', '#e6cdb8'])), at(o)),
