@@ -99,11 +99,12 @@ test('cuatro apoyos: durante apoyo la pezuña no patina; recoge la pata en vuelo
  const C=require('../juego/mundo/fh-mundo-cosas'),r=C.horseRig(),legs=r.parts.filter(p=>p.kind==='leg');
  a.equal(new Set(legs.map(p=>p.phase)).size,4);
  for(const p of legs){
+   const rest=C.horseLeg(p.hip,p.front);if(p.front)a.ok(Math.abs(rest.upper)<.20&&Math.abs(rest.lower)<.20,'manos casi rectas en reposo');
    let previous=null,raised=false;
    for(let t=0;t<3;t+=.005){
-     const g=T.gait(p,{distance:t,stride:1}),pose=C.horseLeg(p.hip,p.front,g.z,g.lift);
+     const g=T.gait(p,{distance:t,stride:1}),pose=C.horseLeg(g.hip,p.front,g.z,g.lift);
      a.ok(pose.foot[1]>=.1049);
-     a.ok(Math.abs(Math.hypot(...pose.knee.map((x,i)=>x-p.hip[i]))-.63)<1e-6);
+     a.ok(Math.abs(Math.hypot(...pose.knee.map((x,i)=>x-g.hip[i]))-.63)<1e-6);
      a.ok(Math.abs(Math.hypot(...pose.foot.map((x,i)=>x-pose.knee[i]))-.68)<1e-6);
      if(g.stance&&previous?.stance){a.ok(Math.abs(pose.foot[2]+t-previous.world)<1e-6,'sin patinaje durante apoyo');a.ok(Math.abs(pose.foot[1]-.105)<1e-6);}
      if(g.lift>.16)raised=true;

@@ -72,17 +72,23 @@
  // Marcha de cuatro tiempos. El tramo de apoyo recorre exactamente los
  // metros del caballo: la pezuña permanece fija en el suelo, y al despegar
  // pasa de atrás hacia delante con arco. Suavizamos el arranque y reposo.
+ const horseBob=state=>state.stride*(-.10+.013*cos(state.distance/1.48*4*PI));
  function gait(part,state){
    const cycle=1.48,stance=.61,u=((state.distance/cycle+(part.phase||0))%1+1)%1,half=cycle*stance/2;
    const k=u<stance?u/stance:(u-stance)/(1-stance),s=k*k*(3-2*k);
    const z=u<stance?half-cycle*u:-half+2*half*s;
    const lift=u<stance?0:.22*sin(PI*k)**2;
-   return {z:part.hip[2]+z*state.stride,lift:lift*state.stride,stance:u<stance};
+   const hip=[part.hip[0],part.hip[1]+horseBob(state),part.hip[2]];
+   return {hip,z:hip[2]+z*state.stride,lift:lift*state.stride,stance:u<stance};
  }
  function mount(view,spec,solver){
    const node=view.model(spec.body,{priority:true});
    const parts=spec.parts.map(part=>{const mesh=view.model(part.list);mesh.position.set(...part.pivot);node.add(mesh);return {part,mesh};});
-   return {node,parts,solver,prev:null,clock:0,motion:{distance:0,stride:0}};
+   // Sombra suave de contacto, también disponible en vista sencilla.
+   let shadow=null;if(view.blob){shadow=view.blob();shadow.position.set(0,.028,spec.parts.some(p=>p.kind==='wheel')?3.12:0);shadow.rotation.x=-PI/2;shadow.scale.set(1.45,2.8,1);shadow.material.opacity=.52;node.add(shadow);}
+   return {node,parts,solver,shadow,prev:null,clock:0,motion:{distance:0,stride:0}};
+ }
+ function removeRig(view,rig){rig.shadow?.material?.dispose();view.unmodel(rig.node);
  }
  function buildRig(view,C){return mount(view,C.wagonRig({horseTint:'#885a3a',detail:view.state?.shadows===false?'medium':true}),C.horseLeg);}
  function buildHorse(view,C,o={}){return mount(view,C.horseRig(o),C.horseLeg);}
@@ -96,12 +102,13 @@
      if(part.kind==='wheel'){mesh.rotation.x=animation(part,rig.motion).angle;continue;}
      if(part.hip){
        const id=part.hip.join(',');let pose=legs.get(id);
-       if(!pose){const g=gait(part,rig.motion);pose=rig.solver(part.hip,part.front,g.z,g.lift);legs.set(id,pose);}
-       if(part.kind==='leg'){mesh.position.set(...part.hip);mesh.rotation.x=pose.upper;}
+       if(!pose){const g=gait(part,rig.motion);pose={...rig.solver(g.hip,part.front,g.z,g.lift),hip:g.hip};legs.set(id,pose);}
+       if(part.kind==='leg'){mesh.position.set(...pose.hip);mesh.rotation.x=pose.upper;}
        else if(part.kind==='shin'){mesh.position.set(...pose.knee);mesh.rotation.x=pose.lower;}
        else if(part.kind==='hoof'){mesh.position.set(...pose.foot);mesh.rotation.x=0;}
        continue;
      }
+     mesh.position.y=part.pivot[1]+horseBob(rig.motion);
      if(part.kind==='breath'){mesh.scale.x=1+.018*sin(t*1.7);mesh.scale.y=1+.009*sin(t*1.7);}
      else if(part.kind==='head'){
        mesh.rotation.x=.027*sin(t*1.15)+v*.07*sin(walk*2);
@@ -119,12 +126,12 @@
      if(!me)return;
      for(const h of list){
        const d=hypot(h.x-me[0],h.z-me[2]);let rig=active.get(h.id);
-       if(d>far&&rig){active.delete(h.id);view.unmodel(rig.node);continue;}
+       if(d>far&&rig){active.delete(h.id);removeRig(view,rig);continue;}
        if(d<range&&!rig){rig=buildHorse(view,C,{tint:h.tint,detail:view.state?.shadows!==false});rig.clock=h.id.length*.79;active.set(h.id,rig);}
        if(rig){poseRig(rig,h,h.y,dt);rig.node.visible=true;}
      }
    }
-   return {step,active,dispose(){for(const rig of active.values())view.unmodel(rig.node);active.clear();}};
+   return {step,active,dispose(){for(const rig of active.values())removeRig(view,rig);active.clear();}};
  }
- return {routes,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,poseRig,gait,animals};
+ return {routes,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,poseRig,gait,animals,removeRig};
 });

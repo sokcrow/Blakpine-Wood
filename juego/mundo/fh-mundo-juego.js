@@ -140,7 +140,7 @@
     let dockCargo = null,dockKey=null, vehicle = null, targetVehicle = null, vehiclePlan = null;
     const Trans = root.FHMundoTransporte, horses=Trans.animals(view,root.FHMundoCosas,place.animals||[]);
     function dropVehicle(){
-      if(!vehicle)return;place.space.drop(vehicle.solids);view.unmodel(vehicle.node);vehicle=null;
+      if(!vehicle)return;place.space.drop(vehicle.solids);Trans.removeRig(view,vehicle);vehicle=null;
     }
     function vehicleSafe(p){
       const y=place.land.ground(p.x,p.z).y;

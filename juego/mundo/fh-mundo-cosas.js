@@ -249,12 +249,12 @@
     const tailPivot=[0,1.57,-.94],tail=horseTube([[0,0,.10,.10],[-.19,-.10,.105,.11],[-.43,-.14,.092,.08],[-.74,-.17,.065,.069],[-.99,-.23,.025,.038]],mane,q);
     add('tail',[tail],tailPivot);
     for(const side of [-1,1])for(const front of [false,true]){
-      const z=front?.50:-.69,hip=[side*(front?.245:.275),1.30,z],
+      const z=front?.50:-.69,hip=[side*(front?.245:.275),front?1.40:1.35,z],
         phase=(side<0?(front?.25:0):(front?.75:.5)),rest=horseLeg(hip,front);
       // Cuádriceps/antebrazo se afinan hacia la articulación y los tendones.
       const upper=horseTube([[.10,0,front?.126:.166,front?.146:.188],[-.06,0,front?.135:.176,front?.159:.205],[-.28,0,.098,.118],[-.53,0,.063,.075],[-.64,0,.063,.068]],tint,q);
       const lower=horseTube([[.035,0,.063,.069],[-.16,0,.056,.059],[-.48,0,.042,.050],[-.67,0,.060,.069]],dark,q);
-      const foot=horseTube([[-.095,.025,.086,.037],[-.059,.019,.083,.048],[.025,0,.059,.065]],hoof,q);
+      const foot=horseSmooth([[-.105,.025,.085,.105],[-.057,.018,.082,.093],[.025,0,.059,.065]].map(([y,z,w,d])=>Array.from({length:q},(_,i)=>[w*cos(i*TAU/q),y,z+d*sin(i*TAU/q)])),hoof);
       const common={hip:[hip[0],hip[1],hip[2]+offset],phase,front};
       add('leg',[upper],hip,{...common,rest:rest.upper});
       add('shin',[lower],rest.knee,{...common,rest:rest.lower});
