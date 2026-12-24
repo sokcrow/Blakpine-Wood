@@ -70,12 +70,12 @@ test('un giro comprueba el espacio barrido por el caballo, no solo ambos extremo
 test('la integración usa pivotes reales de Three en la escena normal y no reconstruye mallas por cuadro',()=>{
  const THREE=require('../juego/assets/vendor/three.min'),C=require('../juego/mundo/fh-mundo-cosas'),scene=new THREE.Scene();let builds=0;
  const view={model(list){builds++;a.ok(list.length>0);const node=new THREE.Group();scene.add(node);return node;}};
- const rig=T.buildRig(view,C);a.equal(builds,20);a.equal(scene.children.length,1);a.equal(rig.node.children.length,19);
+ const rig=T.buildRig(view,C);a.equal(builds,6);a.equal(scene.children.length,1);a.equal(rig.node.children.length,6);a.equal(rig.armature.bones.length,28);
  T.poseRig(rig,{x:8,z:-7,yaw:Math.PI},0,.1);scene.updateMatrixWorld(true);
  const wh=rig.parts.find(p=>p.part.kind==='wheel'),offset=new THREE.Vector3(...wh.part.pivot).applyMatrix4(rig.node.matrixWorld);
  a.ok(offset.distanceTo(wh.mesh.getWorldPosition(new THREE.Vector3()))<1e-6);
  for(let i=1;i<=10;i++)T.poseRig(rig,{x:8,z:-7-i*.1,yaw:Math.PI},0,.1);
- scene.updateMatrixWorld(true);a.equal(builds,20);a.ok(Math.abs(wh.mesh.rotation.x-2)<1e-6);
+ scene.updateMatrixWorld(true);a.equal(builds,6);a.ok(Math.abs(wh.mesh.rotation.x-2)<1e-6);
  a.ok(rig.parts.filter(p=>p.part.kind==='leg').some(p=>Math.abs(p.mesh.rotation.x)>.05));
  a.ok(new THREE.Vector3(...wh.part.pivot).applyMatrix4(rig.node.matrixWorld).distanceTo(wh.mesh.getWorldPosition(new THREE.Vector3()))<1e-6);
 });
@@ -84,9 +84,9 @@ test('caballo detallado: silueta orgánica, normales sanas, límites por nivel d
  const C=require('../juego/mundo/fh-mundo-cosas');
  const r=C.horseRig({detail:true}),m=C.horseRig({detail:false}),tri=l=>l.reduce((n,s)=>n+s.faces.reduce((n,f)=>n+f.length-2,0),0);
  const all=r=>[...r.body,...r.parts.flatMap(p=>p.list)];
- a.ok(tri(all(r))<1800&&tri(all(m))<1100&&tri(all(r))>tri(all(m)));
+ a.ok(tri(all(r))<2200&&tri(all(m))<1650&&tri(all(r))>tri(all(m)));
  for(const k of ['leg','shin','hoof'])a.equal(r.parts.filter(p=>p.kind===k).length,4);
- for(const k of ['head','breath','tail'])a.equal(r.parts.filter(p=>p.kind===k).length,1);
+ for(const k of ['head','neck','breath','tail'])a.equal(r.parts.filter(p=>p.kind===k).length,1);
  for(const s of all(r).filter(s=>!s.hidden)){
    a.equal(s.ink,false,'sin líneas negras de alambre');
    a.ok(s.lo.every(Number.isFinite)&&s.hi.every(Number.isFinite));
@@ -122,8 +122,49 @@ test('reposo respira y mueve cabeza y cola; al alejarse se libera sin perder col
  const rig=animals.active.get(h.id),head=rig.parts.find(x=>x.part.kind==='head').mesh,tail=rig.parts.find(x=>x.part.kind==='tail').mesh,was=[head.rotation.x,tail.rotation.y];
  for(let i=0;i<20;i++)animals.step([h.x,h.y,h.z-4],.1);
  a.notDeepEqual([head.rotation.x,tail.rotation.y],was);a.equal(rig.motion.distance,0);
- for(const x of rig.parts.filter(x=>x.part.kind==='hoof'))a.ok(Math.abs(x.mesh.position.y-.105)<1e-6);
+ for(const x of rig.armature.bones.filter(x=>x.id.endsWith('_casco')))a.ok(Math.abs(x.pose.elements[13]-.105)<1e-6);
  animals.step([h.x+60,h.y,h.z],.1);a.equal(animals.active.size,0);a.equal(scene.children.length,0);
  a.ok(place.space.ray([h.x-3,h.y+1,h.z],[1,0,0],6)?.s.hidden);
  animals.step([h.x,h.y,h.z-4],.1);a.equal(animals.active.size,1);animals.dispose();a.equal(scene.children.length,0);
+});
+
+test('esculpido por media sección: vértices y triángulos reflejados de torso',()=>{
+ const C=require('../juego/mundo/fh-mundo-cosas'),r=C.horseRig(),torso=r.parts.find(p=>p.kind==='breath').list[0];
+ const sig=f=>f.map(p=>p.map(n=>Math.round(n*1e6)).join(',')).sort().join(';');
+ const set=new Set(torso.faces.map(sig));
+ for(const f of torso.faces)a.ok(set.has(sig(f.map(([x,y,z])=>[-x,y,z]))),'topología reflejada exacta');
+ a.ok(torso.hi[0]>.40&&torso.hi[1]-torso.lo[1]>.90);
+});
+test('huesos y piel: esqueleto jerárquico, pesos normalizados, malla continua deformada',()=>{
+ const THREE=require('../juego/assets/vendor/three.min'),C=require('../juego/mundo/fh-mundo-cosas'),scene=new THREE.Scene();
+ const view={state:{shadows:false},model(list){const n=new THREE.Group(),P=[],N=[];for(const s of list)if(!s.hidden)for(let i=0;i<s.faces.length;i++){const f=s.faces[i];for(let k=1;k+1<f.length;k++)for(const j of [0,k,k+1]){P.push(...f[j]);N.push(...(s.nrm?.[i][j]||s.planes[i].slice(0,3)));}}if(P.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));n.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial()));}scene.add(n);return n;}};
+ const rig=T.buildHorse(view,C),arm=rig.armature,D=arm.data;
+ a.ok(arm.skeleton instanceof THREE.Skeleton&&arm.bones.length===28);
+ const by=id=>arm.bones.find(b=>b.id===id);a.equal(by('cuello2').bone.parent,by('cuello1').bone);a.equal(by('cola4').bone.parent,by('cola3').bone);a.equal(by('manoI_casco').bone.parent,by('manoI_cana').bone);
+ a.ok(D&&D.position.count>1000);for(let i=0;i<D.position.count;i++)a.ok(Math.abs(D.weight[i*2]+D.weight[i*2+1]-1)<1e-6);
+ T.poseRig(rig,{x:0,z:0,yaw:0},0,.05);const before=D.position.array.slice();
+ for(let i=1;i<=20;i++)T.poseRig(rig,{x:0,z:i*.07,yaw:i*.005},0,.05);
+ a.ok(D.position.array.some((v,i)=>Math.abs(v-before[i])>.04));
+ a.ok(D.position.array.every(Number.isFinite)&&D.normal.array.every(Number.isFinite)); 
+ a.ok(D.g.boundingSphere.radius<3);
+});
+test('cola con inercia: se propaga desde la raíz y amortigua tras parar',()=>{
+ let state;
+ for(let i=0;i<60;i++)state=T.tailPhysics(state,1/60,{turn:1.8,accel:1,stride:1});
+ const root=state[0].y,last=state[4].y;a.ok(Math.abs(root)>.1&&Math.abs(last)>0&&Math.abs(last)<Math.abs(root));
+ for(let i=0;i<360;i++)state=T.tailPhysics(state,1/60,{});
+ a.ok(state.every(o=>Math.abs(o.x)+Math.abs(o.y)+Math.abs(o.vx)+Math.abs(o.vy)<.006));
+});
+
+test('la escultura soldada es cerrada, simétrica y conserva pesos de ambos lados',()=>{
+ const M=require('../juego/mundo/fh-mundo-caballo-malla'),C=require('../juego/mundo/fh-mundo-cosas');
+ for(const [name,m] of Object.entries(M)){
+   const set=new Set(m.v.map(v=>v.join(','))),edge=new Map();
+   for(const [x,y,z] of m.v)a.ok(set.has([-x,y,z].join(',')));
+   for(const f of m.f)for(let j=0;j<3;j++){const k=[f[j],f[(j+1)%3]].sort((a,b)=>a-b).join(',');edge.set(k,(edge.get(k)||0)+1);}
+   a.ok([...edge.values()].every(n=>n===2));a.ok(m.f.length<(name==='high'?1300:900));
+   a.ok(m.w.every(([a,b,u])=>a>=0&&a<20&&b>=0&&b<20&&u>=0&&u<=.5));
+   const s=C.horseHull('#bd8150',name==='high');a.equal(s.faces.length,m.f.length);
+   a.equal(s.hints.length,s.faces.length);a.ok(s.nrm.every(f=>f.every(n=>Math.abs(Math.hypot(...n)-1)<1e-5)));
+ }
 });

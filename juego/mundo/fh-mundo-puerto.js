@@ -23,7 +23,7 @@
   // El casco fijo permite recorrer la cubierta sin que desaparezca bajo un PJ.
   {kind:'barco_mercante',id:'nave-mercante',x:0,z:20.2,y:.7,yaw:PI/2},
   {kind:'muelle',x:3.4,z:17.85,y:.7,w:1.6,d:3.3,down:5},
-  {kind:'caballo',x:13,z:-6,yaw:PI*.8,tint:'#a97b50'},
+  {kind:'caballo',x:13,z:-6,yaw:PI*.8,tint:'#c48c59'},
   house('almacen',-12,-13,10,7),house('cuartel',13,-19,11,7),house('casa-muelle',-22,-17),house('casa-redes',24,-12),house('casa-establo',23,-25),
   {kind:'abrevadero',x:13,z:-9,yaw:0},
   {kind:'puesto',x:-12,z:-5,w:3,tone:'#526b65'}, {kind:'crate',x:-8,z:-3,s:.82},{kind:'barrel',x:-9,z:-3},{kind:'costal',x:-8.5,z:-4.1},

@@ -41,3 +41,10 @@ Siguientes cortes: red de asentamientos/transportes determinista, descarga con t
 - La marcha tiene cuatro tiempos, hombro/cadera, rodilla/corvejón y pezuña por extremidad. IK de dos segmentos sobre el suelo: el apoyo recorre exactamente los metros avanzados, la pata se recoge y la pezuña se apoya plana. Ruedas siguen la distancia real, sin rodar al bloquearse.
 - De pie respiran, mueven la cabeza y agitan la cola. Los caballos del mapa también se animan, con cuerpos acotados por distancia y colisión persistente separada. Sin nuevas dependencias.
 - Validación geométrica y cinemática local, continuidad de carga y ruta. Sin certificación de móvil físico, multijugador o ciclo completo real de viaje.
+
+## Caballo según las guías de Sok (24 dic)
+- Referencia de vistas frontal, lateral y superior: escultura de secciones trazadas en una mitad y reflejadas al plano sagital. Unión de pecho, grupa, cuello, mandíbula y las cuatro extremidades mediante remallado de volumen de Blender, suavizado y reducción de triángulos. Se decima solo una mitad, se refleja y se comprueba que la superficie queda cerrada. Malla de 1276 / 874 triángulos de piel (alta/media), accesorios por separado; no se distribuyen las imágenes de referencia.
+- Anatomía revisada, crin con mechones, ojos, narinas, pezuñas claras, pelaje sin textura de cuero cosido.
+- Esqueleto de 28 huesos Three (pelvis/lumbar/tórax, 3 cervicales/cabeza, cuatro cadenas de miembros, cinco huesos de cola). Pesos de deformación interpolados desde las secciones y transferidos al volumen soldado. Se deforma una sola malla por caballo, también en vista sencilla mediante matrices de huesos, en vez de mover bloques separados.
+- Cola: resortes angulares por segmento, momento por aceleración y giro, gravedad hacia reposo y amortiguamiento. Conserva el apoyo de las pezuñas y el reloj de la carreta. Sin dependencias nuevas.
+- Regeneración opcional del volumen: `node tools/horse-sculpt.cjs > entrada.json`; `blender -b --python tools/horse-sculpt.py -- entrada.json juego/mundo/fh-mundo-caballo-malla.js`. El juego carga la malla local ya creada; no necesita Blender.

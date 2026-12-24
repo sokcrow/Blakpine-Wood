@@ -1,10 +1,10 @@
 /* Proyección local de los envíos: trayectos sobre el terreno, velocidad y paso seguro.
  * El libro sigue siendo autoridad de carga y reloj; los cuerpos nunca se trasladan por el carro. */
 (function(root,factory){
- const api=Object.freeze(factory());
+ const api=Object.freeze(factory(typeof module==='object'&&module.exports?require('../assets/vendor/three.min.js'):root.THREE));
  if(typeof module==='object'&&module.exports)module.exports=api;
  root.FHMundoTransporte=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(){
+})(typeof globalThis!=='undefined'?globalThis:this,function(THREE){
  'use strict';
  const {hypot,atan2,sin,cos,PI}=Math,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
  const routes={
@@ -81,42 +81,153 @@
    const hip=[part.hip[0],part.hip[1]+horseBob(state),part.hip[2]];
    return {hip,z:hip[2]+z*state.stride,lift:lift*state.stride,stance:u<stance};
  }
- function mount(view,spec,solver){
-   const node=view.model(spec.body,{priority:true});
-   const parts=spec.parts.map(part=>{const mesh=view.model(part.list);mesh.position.set(...part.pivot);node.add(mesh);return {part,mesh};});
-   // Sombra suave de contacto, también disponible en vista sencilla.
-   let shadow=null;if(view.blob){shadow=view.blob();shadow.position.set(0,.028,spec.parts.some(p=>p.kind==='wheel')?3.12:0);shadow.rotation.x=-PI/2;shadow.scale.set(1.45,2.8,1);shadow.material.opacity=.52;node.add(shadow);}
-   return {node,parts,solver,shadow,prev:null,clock:0,motion:{distance:0,stride:0}};
+ // Armadura equina única. Los huesos tienen jerarquía real; la malla
+ // continua conserva hasta dos pesos por vértice. Aplicamos las matrices
+ // en CPU para que también se deforme en la vista sencilla sin WebGL.
+ const vec=a=>new THREE.Vector3(...a), quat=(x=0,y=0,z=0)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z,'YXZ'));
+ const scale1=new THREE.Vector3(1,1,1),eye=new THREE.Matrix4();
+ const lerp=(a,b,u)=>a+(b-a)*u, angle=(a,b)=>atan2(sin(b-a),cos(b-a));
+ function tailPhysics(state,dt,drive={}){
+   const next=state||Array.from({length:5},()=>({x:0,y:0,vx:0,vy:0}));
+   const steps=Math.max(1,Math.ceil(dt/.012)),h=Math.min(dt,.15)/steps;
+   for(let k=0;k<steps;k++)for(let i=0;i<next.length;i++){
+     const o=next[i],prev=next[i-1],s=1-i*.10;
+     // Aceleración longitudinal y giros imparten momento; la gravedad
+     // recupera la caída, el amortiguamiento disipa energía de la cadena.
+     const pitch=i===0?clamp(-(drive.accel||0)*.045+(drive.stride||0)*.07,-.23,.23):prev.x*.44;
+     const yaw=i===0?clamp((drive.swish||0)-(drive.turn||0)*.13,-.48,.48):prev.y*.60;
+     o.vx+=(22*s*(pitch-o.x)-6.4*o.vx)*h;o.vy+=(19*s*(yaw-o.y)-5.2*o.vy)*h;
+     o.x=clamp(o.x+o.vx*h,-.35,.35);o.y=clamp(o.y+o.vy*h,-.44,.44);
+   }
+   return next;
  }
- function removeRig(view,rig){rig.shadow?.material?.dispose();view.unmodel(rig.node);
- }
- function buildRig(view,C){return mount(view,C.wagonRig({horseTint:'#885a3a',detail:view.state?.shadows===false?'medium':true}),C.horseLeg);}
- function buildHorse(view,C,o={}){return mount(view,C.horseRig(o),C.horseLeg);}
- function poseRig(rig,p,y,dt){
-   rig.motion=motion(rig.prev,p,dt,rig.motion);rig.prev={...p};rig.clock+=Math.max(0,dt);
-   rig.node.position.set(p.x,y,p.z);rig.node.rotation.y=p.yaw;
-   const walk=rig.motion.distance/1.48*2*PI,t=rig.clock,v=rig.motion.stride;
-   // El mismo cálculo cinemático mueve articulaciones y pezuña del mismo lado.
-   const legs=new Map();
-   for(const {part,mesh} of rig.parts){
-     if(part.kind==='wheel'){mesh.rotation.x=animation(part,rig.motion).angle;continue;}
-     if(part.hip){
-       const id=part.hip.join(',');let pose=legs.get(id);
-       if(!pose){const g=gait(part,rig.motion);pose={...rig.solver(g.hip,part.front,g.z,g.lift),hip:g.hip};legs.set(id,pose);}
-       if(part.kind==='leg'){mesh.position.set(...pose.hip);mesh.rotation.x=pose.upper;}
-       else if(part.kind==='shin'){mesh.position.set(...pose.knee);mesh.rotation.x=pose.lower;}
-       else if(part.kind==='hoof'){mesh.position.set(...pose.foot);mesh.rotation.x=0;}
-       continue;
+ const TAIL_BENDS=[[0,0,0],[0,-.16,-.13],[0,-.40,-.20],[0,-.66,-.24],[0,-.91,-.28]];
+ function makeArmature(view,node,spec,C){
+   const horse=spec.parts.filter(p=>p.kind!=='wheel'),P=horse.find(p=>p.kind==='breath'),offset=P.pivot[2];
+   const bones=[],by=new Map(),M=()=>new THREE.Matrix4(),Q=quat(),V=new THREE.Vector3();
+   const add=(id,p,parent=null,rx=0)=>{
+     const bone=new THREE.Bone();bone.name=id;
+     const rest=M().compose(vec(p),quat(rx),scale1),prev=parent?by.get(parent):null,local=prev?M().copy(prev.rest).invert().multiply(rest):rest;
+     local.decompose(bone.position,bone.quaternion,bone.scale);
+     (prev?.bone||node).add(bone);
+     const o={id,bone,parent:prev,rest:rest.clone(),inverse:rest.clone().invert(),pose:rest.clone(),skin:M(),p:[...p],i:bones.length};bones.push(o);by.set(id,o);return o;
+   };
+   add('pelvis',[0,1.48,offset-.82]);add('lumbar',[0,1.46,offset-.13],'pelvis');add('torax',[0,1.58,offset+.52],'lumbar');
+   const neck=horse.find(p=>p.kind==='neck'),head=horse.find(p=>p.kind==='head'),tail=horse.find(p=>p.kind==='tail');
+   add('cuello0',neck.pivot,'torax');add('cuello1',[0,1.73,offset+.73],'cuello0');add('cuello2',[0,1.94,offset+.91],'cuello1');add('cabeza',head.pivot,'cuello2');
+   TAIL_BENDS.forEach((d,i)=>add('cola'+i,d.map((v,k)=>v+tail.pivot[k]),i?'cola'+(i-1):'pelvis'));
+   const legID=p=>(p.front?'mano':'pie')+(p.hip[0]<0?'I':'D');
+   const ids={shoulder:'escapula',leg:'brazo',shin:'cana',hoof:'casco'};
+   for(const p of horse.filter(p=>p.hip)){
+     const id=legID(p),name=id+'_'+ids[p.kind],parent=p.kind==='shoulder'?(p.front?'torax':'pelvis'):id+'_'+ids[{leg:'shoulder',shin:'leg',hoof:'shin'}[p.kind]];
+     add(name,p.pivot,parent,p.rest||0);
+   }
+   const boneFor=p=>p.hip?legID(p)+'_'+ids[p.kind]:({breath:'lumbar',neck:'cuello0',head:'cabeza',tail:'cola0'}[p.kind]);
+   const rigParts=horse.map(part=>({part,mesh:by.get(boneFor(part)).bone}));
+   const blends=(v,anchors,ids)=>{
+     let k=0;while(k+1<anchors.length&&v>anchors[k+1])k++;
+     if(k===anchors.length-1)return [[by.get(ids[k]).i,1]];
+     const u=clamp((v-anchors[k])/(anchors[k+1]-anchors[k]),0,1);
+     return [[by.get(ids[k]).i,1-u],[by.get(ids[k+1]).i,u]];
+   };
+   const weights=(p,world,local)=>{
+     if(p.kind==='breath')return blends(world[2]-offset,[-.82,-.13,.52],['pelvis','lumbar','torax']);
+     if(p.kind==='neck')return blends(world[1],[1.48,1.73,1.94],['cuello0','cuello1','cuello2']);
+     if(p.kind==='tail')return blends(-local[1],[0,.16,.40,.66,.91],['cola0','cola1','cola2','cola3','cola4']);
+     if(p.hip){const name=boneFor(p),b=by.get(name),child=p.kind==='leg'?legID(p)+'_cana':p.kind==='shin'?legID(p)+'_casco':null;
+       if(child){const l=p.kind==='leg'?.63:.68,u=clamp((-local[1]-(l-.11))/.22,0,.5);if(u)return [[b.i,1-u],[by.get(child).i,u]];}
+       if(p.kind==='shin'&&local[1]>-.10){const u=clamp((local[1]+.10)/.24,0,.5);return [[b.i,1-u],[b.parent.i,u]];}
      }
-     mesh.position.y=part.pivot[1]+horseBob(rig.motion);
-     if(part.kind==='breath'){mesh.scale.x=1+.018*sin(t*1.7);mesh.scale.y=1+.009*sin(t*1.7);}
-     else if(part.kind==='head'){
-       mesh.rotation.x=.027*sin(t*1.15)+v*.07*sin(walk*2);
-       mesh.rotation.y=.065*sin(t*.63)*(1-v);
-     }else if(part.kind==='tail'){
-       mesh.rotation.y=.20*sin(t*1.5)+.12*v*sin(walk);mesh.rotation.x=.06*sin(t*1.33+1);
+     return [[by.get(boneFor(p)).i,1]];
+   };
+   const lists=[],wts=[];
+   const localPoint=(p,v)=>{const x=v[0]-p.pivot[0],y=v[1]-p.pivot[1],z=v[2]-p.pivot[2],r=-(p.rest||0);return [x,y*cos(r)-z*sin(r),y*sin(r)+z*cos(r)];};
+   function hullWeight(h,v){
+     const [a,b,u]=h,map=new Map();
+     for(const [i,k] of [[a,1-u],[b,u]])if(k>0){const p=horse[i];for(const [bone,w] of weights(p,v,localPoint(p,v)))map.set(bone,(map.get(bone)||0)+w*k);}
+     const near=[...map].sort((a,b)=>b[1]-a[1]).slice(0,2),sum=near.reduce((n,a)=>n+a[1],0)||1;
+     return near.map(([i,w])=>[i,w/sum]);
+   }
+   if(spec.hull){
+     const s=C.put([spec.hull],{z:offset})[0];
+     for(let i=0;i<s.faces.length;i++){const f=s.faces[i];for(let k=1;k+1<f.length;k++)for(const v of [0,k,k+1])wts.push(hullWeight(s.hints[i][v],f[v]));}
+     lists.push(s);
+   }
+   for(const p of horse){
+     const source=spec.hull?['breath','shoulder','leg','shin'].includes(p.kind)?[]:['neck','head'].includes(p.kind)?p.list.slice(1):p.list:p.list;
+     const list=C.put(source,{x:p.pivot[0],y:p.pivot[1],z:p.pivot[2],tip:p.rest||0});
+     for(let i=0;i<list.length;i++){
+       const s=list[i],original=source[i];
+       for(let j=0;j<s.faces.length;j++){const f=s.faces[j],local=original.faces[j];for(let k=1;k+1<f.length;k++)for(const v of [0,k,k+1])wts.push(weights(p,f[v],local[v]));}
+       lists.push(s);
      }
    }
+   const skinNode=view.model(lists,{priority:true});node.add(skinNode);
+   const skin=skinNode.children.find(o=>o.geometry?.attributes?.position),g=skin?.geometry,a=g?.attributes;
+   let data=null;
+   if(a){
+     if(a.position.count!==wts.length)throw Error('Caballo: pesos y vértices no coinciden');
+     const indices=new Uint16Array(wts.length*2),weight=new Float32Array(wts.length*2);
+     for(let i=0;i<wts.length;i++)for(let j=0;j<wts[i].length;j++){indices[2*i+j]=wts[i][j][0];weight[2*i+j]=wts[i][j][1];}
+     data={g,position:a.position,normal:a.normal,rest:a.position.array.slice(),normals:a.normal.array.slice(),indices,weight};
+     a.position.setUsage?.(THREE.DynamicDrawUsage);a.normal.setUsage?.(THREE.DynamicDrawUsage);
+   }
+   const put=(id,p,q=Q.identity(),s=scale1)=>{
+     const b=by.get(id);b.pose.compose(vec(p),q,s);
+     const local=M().copy(b.parent?b.parent.pose:eye).invert().multiply(b.pose);local.decompose(b.bone.position,b.bone.quaternion,b.bone.scale);
+     b.skin.copy(b.pose).multiply(b.inverse);
+   };
+   function skinPose(){
+     if(!data)return;
+     const {position,normal,rest,normals,indices,weight,g}=data,P=position.array,N=normal.array;
+     for(let i=0;i<position.count;i++){
+       const k=i*3,x=rest[k],y=rest[k+1],z=rest[k+2],nx=normals[k],ny=normals[k+1],nz=normals[k+2];let X=0,Y=0,Z=0,NX=0,NY=0,NZ=0;
+       for(let j=0;j<2;j++){const w=weight[i*2+j];if(!w)continue;const m=bones[indices[i*2+j]].skin.elements;
+         X+=w*(m[0]*x+m[4]*y+m[8]*z+m[12]);Y+=w*(m[1]*x+m[5]*y+m[9]*z+m[13]);Z+=w*(m[2]*x+m[6]*y+m[10]*z+m[14]);
+         NX+=w*(m[0]*nx+m[4]*ny+m[8]*nz);NY+=w*(m[1]*nx+m[5]*ny+m[9]*nz);NZ+=w*(m[2]*nx+m[6]*ny+m[10]*nz);
+       }
+       const len=hypot(NX,NY,NZ)||1;P[k]=X;P[k+1]=Y;P[k+2]=Z;N[k]=NX/len;N[k+1]=NY/len;N[k+2]=NZ/len;
+     }
+     position.needsUpdate=true;normal.needsUpdate=true;g.computeBoundingSphere();
+   }
+   const rootPoint=(id,bob)=>{const p=by.get(id).p;return [p[0],p[1]+bob,p[2]];};
+   const follow=(id,parent,rot)=>{const b=by.get(id),a=by.get(parent),q=new THREE.Quaternion().setFromRotationMatrix(a.pose),d=vec(b.p).sub(vec(a.p)).applyQuaternion(q),p=V.setFromMatrixPosition(a.pose).clone().add(d);put(id,p.toArray(),q.multiply(rot));};
+   function step(state,t,dt,drive){
+     const bob=horseBob(state),walk=state.distance/1.48*2*PI,v=state.stride,breath=1+.014*sin(t*1.7);
+     put('pelvis',rootPoint('pelvis',bob),quat(0,.014*v*sin(walk)));put('lumbar',rootPoint('lumbar',bob),quat(),new THREE.Vector3(breath,1,1));put('torax',rootPoint('torax',bob),quat(0,-.014*v*sin(walk)));
+     const n=.022*sin(t*1.1)+v*.042*sin(walk*2);
+     follow('cuello0','torax',quat(n*.38,.028*sin(t*.55)));follow('cuello1','cuello0',quat(n*.35,.020*sin(t*.64)));follow('cuello2','cuello1',quat(n*.33,0));follow('cabeza','cuello2',quat(-n*.25,.023*sin(t*.61)*(1-v)));
+     const physics=tailPhysics(drive.tail,dt,{accel:drive.accel,turn:drive.turn,swish:.15*sin(t*.90),stride:v});drive.tail=physics;
+     for(let i=0;i<5;i++){const o=physics[i];follow('cola'+i,i?'cola'+(i-1):'pelvis',quat(o.x,o.y));}
+     for(const p of horse.filter(p=>p.kind==='leg')){
+       const g=gait(p,state),pose=C.horseLeg(g.hip,p.front,g.z,g.lift),id=legID(p),shoulder=id+'_escapula',s=rootPoint(shoulder,bob);
+       put(shoulder,s,quat(pose.upper*.22));put(id+'_brazo',g.hip,quat(pose.upper));put(id+'_cana',pose.knee,quat(pose.lower));put(id+'_casco',pose.foot,quat());
+     }
+     skinPose();
+   }
+   // Bind completo en pose de referencia antes del primer fotograma.
+   for(const b of bones)b.skin.identity();
+   return {bones,skeleton:new THREE.Skeleton(bones.map(b=>b.bone),bones.map(b=>b.inverse)),parts:rigParts,data,step,skinNode};
+ }
+
+ function mount(view,spec,C){
+   const node=view.model(spec.body,{priority:true});
+   const wheels=spec.parts.filter(p=>p.kind==='wheel').map(part=>{const mesh=view.model(part.list);mesh.position.set(...part.pivot);node.add(mesh);return {part,mesh};});
+   const armature=makeArmature(view,node,spec,C),parts=[...wheels,...armature.parts];
+   let shadow=null;if(view.blob){shadow=view.blob();shadow.position.set(0,.028,wheels.length?3.12:0);shadow.rotation.x=-PI/2;shadow.scale.set(1.45,2.8,1);shadow.material.opacity=.52;node.add(shadow);}
+   return {node,parts,armature,shadow,prev:null,clock:0,drive:{speed:0,tail:null},motion:{distance:0,stride:0}};
+ }
+ function removeRig(view,rig){rig.shadow?.material?.dispose();view.unmodel(rig.node);}
+ function buildRig(view,C){return mount(view,C.wagonRig({horseTint:'#bd8150',detail:view.state?.shadows===false?'medium':true}),C);}
+ function buildHorse(view,C,o={}){return mount(view,C.horseRig(o),C);}
+ function poseRig(rig,p,y,dt){
+   const prev=rig.prev;
+   rig.motion=motion(prev,p,dt,rig.motion);rig.prev={...p};rig.clock+=Math.max(0,dt);
+   rig.node.position.set(p.x,y,p.z);rig.node.rotation.y=p.yaw;
+   for(const {part,mesh} of rig.parts)if(part.kind==='wheel')mesh.rotation.x=animation(part,rig.motion).angle;
+   const speed=dt>0?rig.motion.moved/dt:0;rig.drive.accel=dt>0?clamp((speed-rig.drive.speed)/dt,-5,5):0;rig.drive.speed=speed;
+   rig.drive.turn=dt>0&&prev?clamp(angle(prev.yaw,p.yaw)/dt,-3,3):0;
+   rig.armature.step(rig.motion,rig.clock,dt,rig.drive);
  }
  // Los caballos del mapa conservan colisión local y reciben cuerpo animado
  // solo cuando el jugador se acerca. Se liberan mallas al alejarse.
@@ -133,5 +244,5 @@
    }
    return {step,active,dispose(){for(const rig of active.values())removeRig(view,rig);active.clear();}};
  }
- return {routes,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,poseRig,gait,animals,removeRig};
+ return {routes,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,poseRig,gait,animals,removeRig,tailPhysics};
 });
