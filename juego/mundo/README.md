@@ -279,3 +279,9 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - `fh-mundo-partida.js`: lo guardado. Cada lugar guarda solo lo que cambió (`lumen.<mapa>.partida`: posición, destinos, encuentros y sucesos con testigos) y la vida va en `lumen.vida`. El cartucho junta todo `lumen.*` en un archivo con suma de comprobación; si está dañado se rechaza sin tocar la partida.
 - Rutas: con calma nadie usa ventanas, bardas ni saltos; con prisa o peligro, sí. Si alguien está encerrado, sale por donde pueda.
 - Mapas: `?mapa=odhar` (el de entrada), `villa`, `campo`.
+
+## Dinero y derrota (lumen106)
+
+- `fh-mundo-botin.js`: qué hacen los que te vencen. Con el GOAP de los monstruos comparan robar, secuestrar y rematar, en piezas de cobre; pesan lo que traes, tu nivel, qué tan conocido eres, a cuántos les tumbaste, si hay guardia cerca y el carácter de quien manda (`bent`). Rematar no borra la partida: despiertas con 1 PG.
+- Lo robado queda en `estado.stash` y se recupera al vencerlos. Preso (`estado.captive`) puedes soltarte, convencerlos o esperar el rescate, que se vuelve deuda (`estado.debt`) con quien pagó (`map.ransom`).
+- `fh-mundo-encargos.js`: trabajo pagado (`map.jobs`). Los encargos se entregan completos, una vez al día, y deben caber en una mochila. El medio jornal paga lo del SRD: 1 pp sin oficio, 1 po con oficio.

@@ -31,7 +31,9 @@
     }
     function show(text, small = '') {
       const {p, r} = open, head = el('header'), x = el('button', '', '✕'), words = el('p', 'm-words', text), list = el('div', 'm-row'); x.type = 'button'; x.setAttribute('aria-label', 'Terminar la plática'); x.onclick = close; head.append(el('h2', '', label(p)), x); words.setAttribute('role', 'status'); const add = (t, help, f) => { const b = el('button', '', t); b.type = 'button'; if (help) b.title = help; b.onclick = f; list.append(b); };
+      const J = c.jobs?.(), deal = open.deal; if (deal) { for (const o of deal) add(o.name, '', () => { open.deal = null; const t = o.f(); sky.pass(1); keep(); if (t) { bubble(p, t.replace(/[«»]/g, ''), 8); show(t); } }); add('Otra cosa', '', () => { open.deal = null; show(text, small); }); add('Adiós', '', close); return paint(); }
       if (p.soul && follow) { add('Pienso igual', '', () => chat(p, 'si')); add('No lo veo así', '', () => chat(p, 'no')); add('¿Por qué?', '', () => chat(p, 'porque')); add('Otra cosa', '', () => { follow = null; show(text, small); }); add('Adiós', '', close); return paint(); }
+      if (J) { for (const j of J.ready(p.id)) add('Entregar ' + J.thing(j), '', () => { const t = J.deliver(j); if (t) show(t); }); if (J.has(p.id)) add('¿Hay trabajo?', '', () => { const o = J.ask(p.id); open.deal = o.options; show(`«${o.text}»`); }); }
       if (!Mente.met(p, book)) add('¿Cómo te llamas?', '', () => ask(p)); if (market && p.shop && p.mind.selling) add('Vender lo que traes', '', () => { drawer.classList.remove('talk'); open = null; p.chat = 8; c.trade(p, r); });
       if (p.soul) { const l = charla.subjects(p, hero, {...turn, storm: sky.view.fall > .3, night: sky.view.night > .6, temp: sky.view.temp}).filter(o => !open.asked[o.id]), mine = l.filter(o => !o.id.startsWith('tema:')); for (const o of [...l.filter(o => o.id.startsWith('tema:')), ...mine.slice(-1)]) add(o.title, '', () => chat(p, o.id)); if (!read[p.id] && Object.keys(open.asked).length) add('Fijarte en cómo es', 'Perspicacia', () => gaze(p)); }
       if (rumor) { const own = rumor.options(p.id).slice(0, 3); if (!own.some(o => o.verb === 'rumors')) add('¿Qué se oye por ahí?', '', () => hearsay(p)); for (const o of own) add(veil(o.title), o.help, () => pick(p, o)); } add('Adiós', '', close); paint();
@@ -89,7 +91,7 @@
     }
     // El DM puede volver a tirar el alma de alguien; se guarda en el momento.
     function reroll(p) { Soul.attach(p, {seed: p.id + Math.random()}); delete read[p.id]; keep(); }
-    return {book, tiempo, rumor, charla, reroll, label, someone, veil, voice, bubble, talk, react, seen, flow, step, draw, busy, pals, dmView, close, keep, state, get friends() { return friends; }, get busyPals() { return [...tiempo.players].filter(([k, v]) => k !== tiempo.me && v).length; }, get dm() { return dm; }, set dm(v) { dm = !!v; keep(); }, get danger() { return danger; }, get talking() { return open?.p || null; }};
+    return {note, book, tiempo, rumor, charla, reroll, label, someone, veil, voice, bubble, talk, react, seen, flow, step, draw, busy, pals, dmView, close, keep, state, get friends() { return friends; }, get busyPals() { return [...tiempo.players].filter(([k, v]) => k !== tiempo.me && v).length; }, get dm() { return dm; }, set dm(v) { dm = !!v; keep(); }, get danger() { return danger; }, get talking() { return open?.p || null; }};
   }
   root.FHMundoTrato = Object.freeze({create});
 })(typeof globalThis !== 'undefined' ? globalThis : this);
