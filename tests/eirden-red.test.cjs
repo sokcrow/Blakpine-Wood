@@ -68,3 +68,15 @@ test('el navegador carga los tres módulos de los que depende la red antes de in
  for(const dep of ['fh-mundo-abasto.js','fh-mundo-rutina.js','fh-weather-core.js']){const at=html.indexOf(dep);a.ok(at>=0&&at<red,dep);}
  a.ok(red<html.indexOf('src="fh-mundo-juego.js'));
 });
+test('la proyección usa el manifiesto del libro en carga, tránsito y descarga; no duplica lo negociado',()=>{
+ const Trans=require(R+'fh-mundo-transporte'),st=storage(),w=go(st,'puerto'),m=w.market('puerto');
+ w.tick(clock(240));a.deepEqual(w.view().nextLoads.puerto,{raciones:12,sal:8,aceite:6});
+ for(let i=0;i<11;i++){m.purse+=50;a.ok(m.buy('almacen','raciones').ok);}
+ a.deepEqual(Trans.plan('puerto',w.view()).cargo,{raciones:1,sal:8,aceite:6});
+ w.tick(clock(285));a.deepEqual(Trans.plan('puerto',w.view()).cargo,{raciones:1,sal:8,aceite:6});
+ a.deepEqual(w.view().nextLoads.puerto,{});
+ w.tick(clock(420));const trip=w.view().shipments.find(t=>t.to==='villa');
+ a.ok(trip.status==='descargando');const q=Trans.plan('villa',w.view());
+ a.deepEqual(q.cargo,Trans.unload(trip,w.view().minute).remaining);a.equal(w.market('villa').shops.tienda.stock.raciones,12);
+ w.tick(clock(435));a.equal(w.market('villa').shops.tienda.stock.raciones,13);a.deepEqual(w.view().nextLoads.villa,{raciones:7,sal:6,aceite:4});
+});

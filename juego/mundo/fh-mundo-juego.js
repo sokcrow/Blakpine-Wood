@@ -134,25 +134,32 @@
     // El agua y la comida de cada casa.
     const LAR = `lumen.${tag}.hogar`, pantry = (() => { try { return JSON.parse(root.localStorage.getItem(LAR)) || null; } catch { return null; } })(), hogar = place.homes.length ? root.FHMundoHogar.create({homes: place.homes.map(o => { const n = (map.people || []).filter(p => p.home === o.id).length; return {id: o.id, bocas: n || 3, sola: !n}; }), saved: pantry, minute: sky.view.minute || 0}) : null, larder = () => { if (hogar) try { root.localStorage.setItem(LAR, JSON.stringify(hogar.save())); } catch {} };
     // Si se dejó pasar el tiempo de golpe, cada quien aparece donde le toca a esa hora.
-    let dockCargo = null, vehicle = null, targetVehicle = null, vehiclePlan = null;
+    let dockCargo = null,dockKey=null, vehicle = null, targetVehicle = null, vehiclePlan = null;
     const Trans = root.FHMundoTransporte;
     function dropVehicle(){
-      if(!vehicle)return;place.space.drop(vehicle.solids);view.unmodel(vehicle.node);view.unmodel(vehicle.cargo);vehicle=null;
+      if(!vehicle)return;place.space.drop(vehicle.solids);view.unmodel(vehicle.node);vehicle=null;
     }
     function vehicleSafe(p){
       const y=place.land.ground(p.x,p.z).y;
       return !Trans.blocked({...p,y},[me,...people.map(n=>n.w)].filter(Boolean).map(w=>w.pos));
     }
-    function moveVehicle(p,loaded){
+    function moveVehicle(p,cargo,dt){
       const C=root.FHMundoCosas,F=root.FHMundoForma, y=place.land.ground(p.x,p.z).y;
-      if(!vehicle)vehicle={node:view.model(C.things.carreta_abasto({x:0,y:0,z:0,loaded:false}),{priority:true}),cargo:view.model(C.wagonCargo(),{priority:true}),solids:[],last:null};
+      if(!vehicle)vehicle={...Trans.buildRig(view,C),cargo:null,cargoKey:null,solids:[],last:null};
+      Trans.poseRig(vehicle,p,y,dt);
       if(!vehicle.last||hypot(p.x-vehicle.last.x,p.z-vehicle.last.z)>.005||abs(p.yaw-vehicle.last.yaw)>.005){
         place.space.drop(vehicle.solids);
         vehicle.solids=Trans.solids(p,y,F);
         place.space.add(vehicle.solids);vehicle.last={...p};
-        for(const n of [vehicle.node,vehicle.cargo]){n.position.set(p.x,y,p.z);n.rotation.y=p.yaw;}
       }
-      vehicle.cargo.visible=loaded;vehicle.node.visible=true;
+      const key=C.cargoKey(cargo);
+      if(vehicle.cargoKey!==key){
+        if(vehicle.cargo){vehicle.node.remove(vehicle.cargo);view.unmodel(vehicle.cargo);vehicle.cargo=null;}
+        const shapes=C.wagonCargoFor(cargo);
+        if(shapes.length){vehicle.cargo=view.model(shapes);vehicle.node.add(vehicle.cargo);}
+        vehicle.cargoKey=key;
+      }
+      vehicle.node.visible=true;
     }
     function driveVehicle(dt){
       if(!red||!targetVehicle||!me)return;
@@ -165,12 +172,12 @@
         const first=!vehiclePlan||!vehicle?target:{...target,k:target.path?0:target.k};
         if(!first.visible){dropVehicle();vehiclePlan=null;return;}
         if(!vehicleSafe(Trans.pose(first)))return;
-        if(vehicle&&dist(vehicle.last)<8&&hypot(vehicle.last.x-Trans.pose(first).x,vehicle.last.z-Trans.pose(first).z)>3)return;
+        if(vehicle&&dist(vehicle.last)<8&&(hypot(vehicle.last.x-Trans.pose(first).x,vehicle.last.z-Trans.pose(first).z)>3||!Trans.sweep(vehicle.last,Trans.pose(first),vehicleSafe)))return;
         vehiclePlan=first;
       }else vehiclePlan=Trans.step(vehiclePlan,target,dt,vehicleSafe)||vehiclePlan;
       if(!vehiclePlan.visible){dropVehicle();vehiclePlan=null;return;}
       const p=Trans.pose(vehiclePlan);if(!vehicle&&!vehicleSafe(p))return;
-      moveVehicle(p,vehiclePlan.loaded);
+      moveVehicle(p,vehiclePlan.cargo,dt);
     }
     function unloadingVisual(){
       if(!red||!me)return;
@@ -182,8 +189,14 @@
         worker.normalDay||=worker.day;worker.day=ship?worker.supplyDay:worker.normalDay;
       }
       const C=root.FHMundoCosas,close=hypot(me.pos[0]+2,me.pos[2]-14)<40;
-      if(ship&&close&&!dockCargo){const shapes=[...C.put(C.crate(.85,.68,'caja'),{x:-2,y:.7,z:14}),...C.put(C.barrel(.32,.78,'cerrado'),{x:-3,y:.7,z:14}),...C.put(C.sack('#d9c8a3'),{x:-2.4,y:.7,z:15})];dockCargo=view.model(shapes,{priority:true});}
-      if(dockCargo){if(!ship||!close){view.unmodel(dockCargo);dockCargo=null;}else dockCargo.visible=!!view.knows([-2,1.2,14]);}
+      const unloaded=ship&&close?Trans.unload(ship,q.minute).unloaded:{},key=C.cargoKey(unloaded);
+      if(key!==dockKey){
+        if(dockCargo){view.unmodel(dockCargo);dockCargo=null;}
+        const pieces=C.wagonCargoFor(unloaded);
+        if(pieces.length)dockCargo=view.model(C.put(pieces,{x:-2.4,y:-.15,z:14}),{priority:true});
+        dockKey=key;
+      }
+      if(dockCargo)dockCargo.visible=!!view.knows([-2,1.2,14]);
     }
     function logisticsTick() {
       if (!red) return true;

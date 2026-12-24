@@ -158,7 +158,7 @@
     for(let i=0;i<n;i++){const k=(i+1)%n;faces.push([rows[0][i],rows[0][k],[cx,cy-ry,cz]],[rows[4][i],[cx,cy+ry,cz],rows[4][k]]);}
     return skin(F.solid(faces,{ghost:true,tint}),cell);
   }
-  function draftHorse(tint = '#885a3a') {
+  function draftHorse(tint = '#885a3a', rig = null) {
     const dark='#423027', hoof='#332d29', p=[
       F.box(0,.72,0,.68,.9,1.75,0,{mat:'tabla',hidden:true}),
       oval(0,1.14,-.12,.38,.46,.85,tint), oval(0,1.16,.53,.35,.43,.38,tint), oval(0,1.14,-.72,.36,.43,.37,tint),
@@ -169,30 +169,46 @@
     ];
     for(const x of [-.23,.23])for(const z of [-.64,.52]){
       const k=z<0?-.12:.08;
-      p.push(...put([oval(0,0,0,.105,.30,.115,tint)],{x,y:.84,z:z+k*.5,tip:Math.atan2(-k,.49)}),...put([oval(0,0,0,.065,.285,.075,dark)],{x,y:.35,z:z+k*.5,tip:Math.atan2(k,.47)}),oval(x,.07,z+.03,.083,.085,.117,hoof));
+      const leg=[...put([oval(0,0,0,.105,.30,.115,tint)],{x,y:.84,z:z+k*.5,tip:Math.atan2(-k,.49)}),...put([oval(0,0,0,.065,.285,.075,dark)],{x,y:.35,z:z+k*.5,tip:Math.atan2(k,.47)}),oval(x,.07,z+.03,.083,.085,.117,hoof)];
+      if(rig){const pivot=[x,1.13,z];rig.push({kind:'leg',pivot:[x,1.13,z+3.12],phase:(x<0?0:.5)+(z<0?.75:0),list:put(leg,{x:-pivot[0],y:-pivot[1],z:-pivot[2]})});}
+      else p.push(...leg);
     }
     for(const x of [-.12,.12]){p.push(...put([oval(0,0,0,.055,.13,.07,tint)],{x:x*1.25,y:2.04,z:.97,roll:x<0?.19:-.19,tip:-.17}),oval(x*1.57,1.85,1.24,.035,.035,.035,'#171510'));}
     return p;
   }
   const wagonCargo = () => [...put(crate(.66,.60,'caja'),{x:-.38,y:.85,z:-.64}),...put(crate(.61,.47,'hierro'),{x:.36,y:.85,z:-.62}),...put(barrel(.30,.80,'cerrado'),{x:-.35,y:.85,z:.31}),...put(sack('#d9c8a3'),{x:.40,y:.85,z:.38}),...put(sack('#ddcbaa'),{x:.35,y:.85,z:.92})];
-  function wagon(o) {
+  // Hasta seis bultos representativos; nunca se dibuja un artículo que no figure en el manifiesto.
+  const cargoKey=(m={})=>['raciones','sal','aceite'].map(id=>m[id]>6?2:m[id]>0?1:0).join('');
+  function wagonCargoFor(m={}){
+    const n=cargoKey(m).split('').map(Number),p=[];
+    for(let i=0;i<n[0];i++)p.push(...put(sack('#ddcbaa'),{x:.40-i*.73,y:.85,z:.88}));
+    for(let i=0;i<n[1];i++)p.push(...put(crate(.59,.50,'caja'),{x:-.39+i*.75,y:.85,z:-.66}));
+    for(let i=0;i<n[2];i++)p.push(...put(barrel(.28,.72,'cerrado'),{x:-.37+i*.74,y:.85,z:.10}));
+    return p;
+  }
+  function wagon(o,rig = null) {
     const p=[F.box(0,.25,0,1.68,1.30,2.65,0,{mat:'tabla',hidden:true}),slab(1.68,.13,2.65,'caja',{at:[0,.72,0]}),slab(1.68,.52,.08,'caja',{at:[0,.85,-1.28]}),slab(1.68,.36,.08,'caja',{at:[0,.85,1.28]})];
     for(const x of [-.82,.82]){
       p.push(slab(.08,.52,2.65,'caja',{at:[x,.85,0]}),stick([x,.71,1.13],[x*.40,.99,3.0],.095));
       for(const z of [-.91,.91]){
         const X=x*1.20,Y=.52,r=.50;
-        p.push(...put(wheel(.13,.20,'metal','metal'),{x:X,y:Y,z}));
+        const pieces=[...put(wheel(.13,.20,'metal','metal'),{x:X,y:Y,z})];
         for(let k=0;k<12;k++){
           const a=k/12*TAU,b=(k+1)/12*TAU,point=t=>[X,Y+sin(t)*r,z+cos(t)*r];
-          p.push(stick(point(a),point(b),.09,'metal',{h:.085,tint:'#655849'}));
-          if(k%2===0)p.push(stick([X,Y,z],point(a),.05,'mango'));
+          pieces.push(stick(point(a),point(b),.09,'metal',{h:.085,tint:'#655849'}));
+          if(k%2===0)pieces.push(stick([X,Y,z],point(a),.05,'mango'));
         }
+        if(rig)rig.push({kind:'wheel',pivot:[X,Y,z],radius:r,list:put(pieces,{x:-X,y:-Y,z:-z})});
+        else p.push(...pieces);
       }
     }
     if(o.loaded!==false)p.push(...wagonCargo());
-    if(o.horse!==false){p.push(...put(draftHorse(o.horseTint),{z:3.12}));p.push(stick([-.39,1.01,2.75],[.39,1.01,2.75],.10,'cuero',{tint:'#4a3325'}));}
+    if(o.horse!==false){p.push(...put(draftHorse(o.horseTint,rig),{z:3.12}));p.push(stick([-.39,1.01,2.75],[.39,1.01,2.75],.10,'cuero',{tint:'#4a3325'}));}
     return p;
   }
+  // Mismo modelo del catálogo, separado en ocho pivotes para la marcha.
+  // En reposo cada pieza vuelve exactamente a su posición original.
+  function wagonRig(o={}){const parts=[],body=wagon({...o,loaded:false},parts);return {body,parts};}
   // Nave mercante de dos mástiles (18 m): casco afinado por cuadernas, cubierta
   // transitable, bordas, castillo de popa, aparejo y velas recogidas en puerto.
   function merchantShip(o) {
@@ -257,5 +273,5 @@
   const TONES = ['#7fb0cf', '#b9574c', '#79b46a', '#c79be0', '#e0b25a'];
   function goods(t) { const [k, n] = String(t).split(':'), i = +n || 0; if (k === 'botella') return bottle(i, TONES[(i * 3 + 1) % 5]); if (k === 'pan') return put([lathe([[.0, 0, 'pan'], [.07, .02], [.085, .13], [.07, .25], [0, .28]], {n: 8, turns: 1})], {roll: PI / 2, x: .14, y: .07}); if (k === 'hogaza') return [lathe([[.10, 0, 'pan'], [.13, .04], [.09, .10], [0, .12]], {n: 9, turns: 1})]; if (k === 'queso') return [lathe([[.11, 0, 'queso'], [.11, .09, 'queso'], [0, .09]], {n: 10, turns: 2, ink: [0, 1]})]; if (k === 'pez') return put(fish(.32), {y: .045}); if (k === 'vasija') return jug(.42); if (k === 'cubeta') return put(bucket(null, false), {size: .7}); if (k === 'libros') return [slab(.34, .24, .16, 'libros', {top: 'tela'})]; if (k === 'caja') return [slab(.24, .18, .2, i ? 'hierro' : 'caja')]; if (k === 'costal') return put(sack(), {size: .42}); if (k === 'col') return [lathe([[.05, 0, 'col'], [.11, .05], [.10, .12], [0, .17]], {n: 8, turns: 1})]; if (k === 'calabaza') return [lathe([[.06, 0, 'calabaza'], [.13, .05], [.12, .13], [.03, .17, 'mango'], [.015, .22], [0, .22]], {n: 10, turns: 1})]; if (k === 'canasta') return basket(['manzanas', 'pan', 'col', 'calabaza', 'queso'][i]); if (k === 'tela') return put([lathe([[0, 0, 'tela'], [.06, .001, 'tela'], [.06, .3], [0, .301]], {n: 8, turns: 1, tint: TONES[i % 5]})], {roll: PI / 2, x: .15, y: .06}); if (k === 'monedas') return [lathe([[.09, 0, 'monedas'], [.05, .035], [0, .045]], {n: 7, turns: 1})]; if (k === 'lingote') return [slab(.2, .05, .08, 'metal', {tint: i ? '#e8c65c' : '#aab2bd'})]; if (k === 'herradura') return [slab(.12, .02, .13, 'metal', {tint: '#7c828e'})]; return [slab(.2, .2, .16, 'caja')]; }
   const SHELF = {mixto: ['botella:0', 'libros', 'vasija', 'caja', 'botella:3', 'tela:1', 'cubeta', 'costal'], botellas: ['botella:0', 'botella:1', 'botella:2', 'botella:3', 'botella:4', 'vasija'], pan: ['hogaza', 'pan', 'canasta:1', 'pan', 'hogaza', 'costal'], libros: ['libros', 'libros', 'vasija', 'libros', 'botella:2'], herreria: ['lingote', 'caja:1', 'herradura', 'lingote', 'cubeta', 'caja:1'], casa: ['vasija', 'cubeta', 'hogaza', 'costal', 'botella:4', 'tela:0', 'queso']};
-  return {NAMES, COLS, ROWS, SIDE, uvOf, paint, lathe, slab, stick, wedge, skin, put, mix, barrel, crate, sack, bucket, jug, vat, bottle, bush, basket, fish, log, wheel, wagonCargo, goods, SHELF, FILL, LOOSE, things};
+  return {NAMES, COLS, ROWS, SIDE, uvOf, paint, lathe, slab, stick, wedge, skin, put, mix, barrel, crate, sack, bucket, jug, vat, bottle, bush, basket, fish, log, wheel, wagonCargo, wagonRig, wagonCargoFor, cargoKey, goods, SHELF, FILL, LOOSE, things};
 });

@@ -42,9 +42,8 @@
     function snapshot(){return {v:2,clock:copy(date),state:copy(state),nextShip,carts:copy(carts),shipNo,cartNo,lastEvents:copy(lastEvents),markets:Object.fromEntries(Object.entries(market).map(([id,m])=>[id,copy(m.save())])),traveler:{purse:market[current].purse,bag:{...market[current].bag}}};}
     function save(c=date){date=copy(c);collect();try{storage.setItem(KEY,JSON.stringify(snapshot()));return true;}catch{return false;}}
     function add(event){lastEvents.push({...event,minute:state.minute});lastEvents=lastEvents.slice(-12);}
-    function cargoFrom(node,want,keep={}){
-      return Object.fromEntries(GOODS.map(g=>[g,Math.min(want[g],Math.max(0,qty(state.stock[node][g])-qty(keep[g])))]).filter(([,n])=>n>0));
-    }
+    const cargoOf=(s,want,keep={})=>Object.fromEntries(GOODS.map(g=>[g,Math.min(want[g],Math.max(0,qty(s[g])-qty(keep[g])))]).filter(([,n])=>n>0));
+    function cargoFrom(node,want,keep={}){return cargoOf(state.stock[node],want,keep);}
     function send(road,id,cargo){if(!Object.keys(cargo).length)return false;state=A.dispatch(state,{id,road,cargo,expected:state.rev}).state;add({kind:'salida',id,road,cargo});return true;}
     function advanceAt(at){
       if(at===state.minute)return;
@@ -79,8 +78,8 @@
       return {events,saved:events.length?save(date):true};
     }
     function view(){
-      const t=Object.values(state.shipments).filter(x=>x.status==='en_camino'||x.status==='emboscada'||x.status==='descargando');
-      return {clock:copy(date),minute:state.minute,shipments:t.map(x=>({...copy(x),eta:Math.max(0,(x.status==='descargando'?x.unloadAt:x.arrive)-state.minute),fromName:NAMES[x.from],toName:NAMES[x.to]})),nextShip:Math.max(0,nextShip-state.minute),nextCart:carts.length?Math.max(0,Math.min(...carts.map(c=>c.at))-state.minute):null,nextDepartures:Object.fromEntries(Object.keys(SHOPS).map(id=>[id,carts.some(c=>state.links[c.road]?.from===id)?Math.max(0,Math.min(...carts.filter(c=>state.links[c.road]?.from===id).map(c=>c.at))-state.minute):null])),lastEvents:copy(lastEvents),stock:copy(stocks())};
+      const t=Object.values(state.shipments).filter(x=>x.status==='en_camino'||x.status==='emboscada'||x.status==='descargando'),stock=stocks();
+      return {clock:copy(date),minute:state.minute,shipments:t.map(x=>({...copy(x),eta:Math.max(0,(x.status==='descargando'?x.unloadAt:x.arrive)-state.minute),fromName:NAMES[x.from],toName:NAMES[x.to]})),nextShip:Math.max(0,nextShip-state.minute),nextCart:carts.length?Math.max(0,Math.min(...carts.map(c=>c.at))-state.minute):null,nextDepartures:Object.fromEntries(Object.keys(SHOPS).map(id=>[id,carts.some(c=>state.links[c.road]?.from===id)?Math.max(0,Math.min(...carts.filter(c=>state.links[c.road]?.from===id).map(c=>c.at))-state.minute):null])),nextLoads:Object.fromEntries(Object.keys(SHOPS).map(id=>[id,carts.some(c=>state.links[c.road]?.from===id)?cargoOf(stock[id],id==='puerto'?SHIP:CART,id==='villa'?RESERVE:{}):{}])),lastEvents:copy(lastEvents),stock};
     }
     // Al restaurar, tiendas y libro son parte de la misma instantánea; las existencias de las tiendas mandan.
     collect();
