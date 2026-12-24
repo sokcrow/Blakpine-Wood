@@ -16,7 +16,20 @@ test('las casas vacías se llenan, una cama por persona, y siempre la misma gent
 });
 test('nadie repite nombre, y cada casa es de una raza', () => { const n = [...V.people, ...list].map(p => p.name.split(/[ ,]/)[0]); assert.equal(new Set(n).size, n.length); const by = {}; for (const p of list) { assert.ok(p.soul && p.nature && p.oficio, p.id); assert.equal(by[p.home] ??= p.race, p.race); } assert.ok(new Set(list.map(p => p.job)).size >= 5); });
 test('su día está en el mapa y los oficios de afuera no se amontonan', () => { for (const p of list) for (const e of p.day) assert.ok(e.where === 'casa' || place.houses.some(h => h.id === e.where) || place.spots[e.where] || place.seats.some(s => s.group === e.where) || e.act === 'compra', `${p.id}: ${e.act} ${e.where}`); for (const j of N.JOBS.filter(j => j.cupo && j.cupo < 3)) assert.ok(list.filter(p => p.job === j.id).length <= j.cupo, j.id); });
-test('solo tienen cuerpo los de cerca, con tope; los lejanos lo sueltan', () => { const p = list[0], h = place.houses.find(h => h.id === p.home).center, me = [h[0], 0, h[1]], a = N.pick(list, [], me, 120, place, 4); assert.equal(a.next.home, p.home); assert.equal(N.pick(list, [], [1e4, 0, 0], 120, place, 4).next, null); const on = list.slice(0, 4).map(q => Object.assign(q, {w: {pos: [me[0], 0, me[2]]}})); assert.equal(N.pick(list, on, me, 120, place, 4).next, null); on[1].w = {pos: [me[0] + 90, 0, me[2]]}; assert.deepEqual(N.pick(list, on, me, 120, place, 4).gone, [on[1]]); for (const q of on) q.w = null; });
+test('todos los vecinos cercanos pueden tener cuerpo y los lejanos lo sueltan', () => {
+  const crowd = list.slice(0, 18).map(p => ({...p, home: list[0].home}));
+  const [x,z] = place.houses.find(h => h.id === crowd[0].home).center, me = [x,0,z], on = [];
+  assert.equal(N.pick(crowd, on, [1e4,0,0], 120, place).next, null);
+  for (let i = 0; i < crowd.length; i++) {
+    const {next} = N.pick(crowd, on, me, 120, place);
+    assert.ok(next && !on.includes(next));
+    next.w = {pos: [...me]};
+    on.push(next);
+  }
+  assert.equal(N.pick(crowd, on, me, 120, place).next, null);
+  on[1].w.pos[0] += 90;
+  assert.deepEqual(N.pick(crowd, on, me, 120, place).gone, [on[1]]);
+});
 test('los que no ves también compran con su dinero y notan un robo', () => { const homes = place.homes.map(o => ({id: o.id, bocas: 2, sola: true})), hogar = H.create({homes}), market = T.market(V.shops), bienes = B.create({people: [...V.people, ...list], hogar, rnd: () => .99}), p = list[0], had = {}; for (const q of list) had[q.id] = bienes.all[q.id].bolsa; const seen = []; bienes.noticed = q => seen.push(q.id); bienes.takeChest(p.id, 5); const live = N.absent({list, on: () => [], people: V.people, market, hogar, bienes, place, rnd: () => .3}); for (let m = 0; m <= 1440 * 3; m += 5) live(m); assert.ok(market.sales > 12, String(market.sales)); assert.ok(list.some(q => bienes.all[q.id].bolsa < had[q.id])); assert.ok(Object.values(bienes.all).every(o => o.bolsa >= 0)); assert.deepEqual([...new Set(seen)], [p.id]); });
 test('con cuerpo viven su día: sin caídas, sin baños, y duermen en su cama', () => {
   const some = N.JOBS.map(j => list.find(p => p.job === j.id)).filter(Boolean).map(p => ({...p})), market = T.market(V.shops), streets = T.streets(V.streets), bad = []; let min = 360, s = 77; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647; for (const q of place.seats) q.by = q.hold = null;

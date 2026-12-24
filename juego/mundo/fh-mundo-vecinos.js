@@ -81,7 +81,20 @@
   function whereabouts(p, minutes, place) { const e = Rutina.at(p.day, minutes + Rutina.slack(p.id)), house = id => place.houses.find(h => h.id === id)?.center, seat = g => place.seats.find(s => s.group === g)?.at; return {act: e.act, where: e.where, at: (e.where === 'casa' ? house(p.home) : place.spots[e.where]?.at || house(e.where) || seat(e.where)) || (e.act === 'compra' && seat('plaza')) || house(p.home)}; }
   /* Quién merece cuerpo ahora. list: todos; on: los que ya lo tienen. Entra quien anda a menos de IN; sale quien queda más allá de OUT. */
   const IN = 40, OUT = 58;
-  function pick(list, on, me, minutes, place, most) { const far = v => hypot(v[0] - me[0], v[1] - me[2]); const gone = on.filter(p => p.w && hypot(p.w.pos[0] - me[0], p.w.pos[2] - me[2]) > OUT); if (on.length - gone.length >= most) return {gone, next: null}; let next = null, top = IN; for (const p of list) if (!on.includes(p) && !p.busy) { const d = far(whereabouts(p, minutes, place).at); if (d < top) { top = d; next = p; } } return {gone, next}; }
+  function pick(list, on, me, minutes, place) {
+    const gone = on.filter(p => p.w && hypot(p.w.pos[0] - me[0], p.w.pos[2] - me[2]) > OUT);
+    // Preparar un cuerpo por turno, por cercanía, hasta cubrir todo el barrio.
+    const active = new Set(on);
+    let next = null, top = IN;
+    for (const p of list) {
+      if (active.has(p) || p.busy) continue;
+      const at = whereabouts(p, minutes, place).at;
+      if (!at) continue;
+      const d = hypot(at[0] - me[0], at[1] - me[2]);
+      if (d < top) { top = d; next = p; }
+    }
+    return {gone, next};
+  }
   /* La vida de los que no ves: quien está en casa mira su despensa, y cada cuarto de hora uno compra lo que cree que falta, con su dinero y donde de veras atienden. */
   const EVERY = 15;
   function absent({list, on, people, market, hogar, bienes, place, rnd = Math.random}) {
