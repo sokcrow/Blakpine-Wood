@@ -86,5 +86,5 @@
   function glimpse(soul, margin = 0) { const out = [TRAITS[soul.traits[0]][0]]; if (margin >= 3) out.push(TRAITS[soul.traits[1]][0]); if (margin >= 6) out.push('Se fija uno y ' + FLAWS[soul.flaw][1] + '.'); if (margin >= 10) out.push(FLAWS[soul.flaw][0]); return out; }
   /* Le pone el alma a alguien: p.soul es lo que se guarda y p.nature lo que se deduce de ella. Una que ya venía guardada manda sobre lo demás. */
   function attach(p, {saved = null, give = {}, seed = null} = {}) { p.soul = normalize(saved) || create({id: p.id, name: p.name, trade: p.oficio, race: p.race || 'human', wits: p.wits, scores: p.sheet, give, seed}); p.nature = read(p.soul); return p; }
-  return {AXES, TRAITS, IDEALS, BONDS, FLAWS, BACKS, TRADES, clash, create, normalize, read, attach, sheet, glimpse, dice, mod};
+  return {AXES, AGES, TRAITS, IDEALS, BONDS, FLAWS, BACKS, TRADES, clash, create, normalize, read, attach, sheet, glimpse, dice, mod};
 });
