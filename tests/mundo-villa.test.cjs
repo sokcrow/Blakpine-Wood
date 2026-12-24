@@ -42,3 +42,33 @@ test('llovizna en el puesto: la vendedora se resguarda y vuelve a vender al seca
   c.run(60);
   assert.ok(m.mind.selling);
 });
+
+test('al sentarse se descarta el desnivel de marcha y se puede cancelar a mitad del gesto', () => {
+  const w = M.walker(place.space, M.traits({height: 1.1}), {at: [0, 0, 0]});
+  const seat = {kind: 'sienta', y: 0, h: .73, at: [0, .6], yaw: 0};
+  w.lift = .38; w.work = 'limpia';
+  assert.ok(w.sit(seat));
+  assert.equal(w.lift, 0); assert.equal(w.work, null);
+  for (let i = 0; i < 6; i++) w.step(.05, {});
+  assert.ok(w.rest.k > 0 && w.rest.k < 1);
+  w.step(.05, {x: 1});
+  for (let i = 0; i < 10; i++) w.step(.05, {});
+  assert.equal(w.mode, 'ground'); assert.equal(seat.by, null);
+});
+
+test('Jacinta se acerca al mostrador antes de limpiar y alterna con el estante', () => {
+  const c = town(['jacinta'], 9 * 60), p = c.who('jacinta'), seen = new Set();
+  c.run(70, {each() {
+    const w = p.w, j = p.mind.day.job;
+    if (!['limpia', 'cuida'].includes(w.work)) return;
+    seen.add(w.work);
+    assert.equal(j.state, 'hace');
+    assert.ok(flat(w.pos, j.at) <= (w.work === 'limpia' ? .12 : .26));
+    if (w.work === 'limpia') {
+      const [x, y, z] = w.pos;
+      const top = place.space.floorAt(x + .46 * Math.sin(w.yaw), z + .46 * Math.cos(w.yaw), y + 1.12);
+      assert.ok(top.y > y + .9);
+    }
+  }});
+  assert.ok(seen.has('limpia') && seen.has('cuida'));
+});

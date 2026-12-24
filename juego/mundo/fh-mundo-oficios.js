@@ -119,7 +119,8 @@
     if (needs === 'agua') { for (const d of [1.6, 2.4, 3.2, 4.2]) { const x = pos[0] + f[0] * d, z = pos[2] + f[1] * d, w = place.space.water(x, z), g = place.space.ground(x, z).y; if (w > g + .5 && w < pos[1] + 1 && place.space.floorAt(x, z, pos[1] + .5).y < w) return {at: [x, w, z]}; } return null; }
     if (needs === 'pasto') { const x = pos[0] + f[0] * .8, z = pos[2] + f[1] * .8; return place.deep(x, z) > .4 ? {at: [x, pos[1], z]} : null; }
     if (needs === 'surcos') { for (const p of place.plots || []) { const c = cos(-(p.yaw || 0)), s = sin(-(p.yaw || 0)), x = pos[0] + f[0] * .7 - p.x, z = pos[2] + f[1] * .7 - p.z, a = x * c + z * s, b = z * c - x * s; if (abs(a) < p.w / 2 + .3 && abs(b) < p.d / 2 + .3) return {at: [pos[0] + f[0] * .7, pos[1], pos[2] + f[1] * .7]}; } return null; }
-    const KIND = {heno: ['heno'], lena: ['tocon', 'tree'], piedra: ['rocks', 'crag'], yunque: ['yunque', 'fragua']}[needs] || []; let best = null, k = 9; for (const t of place.works || []) if (KIND.includes(t.kind)) { const d = ahead(t.x, t.z, 1.8 + (t.r || 0)); if (d !== null && d < k && abs((t.y ?? pos[1]) - pos[1]) < 1.6) { k = d; best = {at: [t.x, t.y ?? pos[1], t.z]}; } } return best;
+    const KIND = {heno: ['heno'], lena: ['tocon', 'tree'], piedra: ['rocks', 'crag'], yunque: ['yunque', 'fragua']}[needs] || []; let best = null, k = 9; for (const t of place.works || []) if (KIND.includes(t.kind)) { const reach = Math.max(.95, height * .61) + (t.r || 0);
+      const d = ahead(t.x, t.z, reach); if (d !== null && d < k && abs((t.y ?? pos[1]) - pos[1]) < .48) { k = d; best = {at: [t.x, t.y ?? pos[1], t.z]}; } } return best;
   }
   return {TOOLS, MOVES, CARRY, BASH, JOBS, toolOf, weapon, attack, site};
 });

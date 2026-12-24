@@ -164,6 +164,8 @@
     function sit(s) {
       if (me.mode !== 'ground' || s.by && s.by !== me) return false; me.drawn = false; s.by = me; const p = me.pos, r = me.rest = {seat: s, k: 0, a: 0, b: 0, v: 0, low: 0, from: [...p], yaw: me.yaw, up: false}, c = Math.cos(s.yaw), q = Math.sin(s.yaw);
       if (s.floor) { r.stand = r.edge = [...p]; r.face = s.yaw; } else if (s.kind === 'acuesta') { const u = (p[0] - s.at[0]) * c - (p[2] - s.at[1]) * q, half = s.half || .45, free = m => room(s.at[0] + c * m * (half + .35), s.y, s.at[1] - q * m * (half + .35)) > tall * .8 && !space.ray([s.at[0], s.y + .9, s.at[1]], [c * m, 0, -q * m], half + .5, {want: v => !v.ghost}); let m = u < 0 ? -1 : 1; if (abs(u) < half * .8 && !free(m) && free(-m)) m = -m; const at = k => [s.at[0] + c * m * k, s.y, s.at[1] - q * m * k]; r.edge = at(half - .10); r.stand = at(half + .24); r.face = atan2(c * m, -q * m); } else { r.edge = [s.at[0], s.y, s.at[1]]; r.stand = [s.at[0] + q * .30, s.y, s.at[1] + c * .30]; r.face = s.yaw; }
+      // La interpolación de escalones pertenece a la marcha, no al mueble.
+      me.lift = 0; me.low = false; me.work = null;
       me.mode = 'rest'; me.vel = [0, 0, 0]; me.speed = 0; me.lying = false; me.prone = 0; return true;
     }
     function rise() { if (me.rest) { me.rest.up = true; me.rest.to = null; } }
@@ -175,7 +177,7 @@
       const seat = {kind: lie ? 'acuesta' : 'sienta', floor: true, at: [p[0], p[2]], y: p[1], h: 0, yaw, by: null}; if (r) { r.seat.by = null; r.seat = seat; seat.by = me; r.k = PLAN.tendido.s * r.a; r.up = false; return true; } return sit(seat);
     }
     function resting(dt, want) {
-      const r = me.rest, s = r.seat, L = planOf(s), soft = u => u * u * (3 - 2 * u), way = (u, v, k) => u.map((c, i) => lerp(c, v[i], k)); me.crouch = max(0, me.crouch - dt * 4); if (want > .3 && r.k >= 1 && !me.asleep) r.up = true;
+      const r = me.rest, s = r.seat, L = planOf(s), soft = u => u * u * (3 - 2 * u), way = (u, v, k) => u.map((c, i) => lerp(c, v[i], k)); me.crouch = max(0, me.crouch - dt * 4); if (want > .3 && r.k > 0 && !me.asleep) r.up = true;
       // De acostado a sentado, sin pararse.
       if (r.to && !r.up) { r.k = max(L.s, r.k - dt / L.T); if (r.k <= L.s) { s.kind = 'sienta'; r.k = 1; r.to = null; } } else r.k = clamp(r.k + (r.up ? -1.15 : 1) * dt / L.T, 0, 1);
       const P = planOf(s), k = r.k, w = P.w ? soft(clamp(k / P.w, 0, 1)) : 1, was = me.pos; r.a = soft(clamp((k - P.w) / (P.s - P.w), 0, 1)); r.b = P.s < 1 ? soft(clamp((k - P.s) / (1 - P.s), 0, 1)) : 0; r.low = r.a * (s.floor ? .85 : .5) + r.b * (s.floor ? .85 : .75); r.low = min(1.5, r.low);
