@@ -143,8 +143,129 @@
   const at = o => ({x: o.x, y: o.y || 0, z: o.z, yaw: o.yaw || 0}), here = o => 'k' + Math.round(o.x * 10) + '·' + Math.round(o.z * 10);
   // Lo chico y lo blando no estorba: se pasa por encima o entre las hojas, sin chocar.
   const LOOSE = ['costal', 'cubeta', 'vasija', 'canasta', 'arbusto'];
+  // Caballo de tiro y carro de abasto. Pie de modelo en y=0, cabeza hacia +z.
+  // Piezas visibles de bajo polígono; colisión simple separada, igual que el resto del catálogo.
+  // Malla de anillos: mantiene volumen y silueta con pocas facetas.
+  function loft(rows, tint, cell = 'cuero') {
+    const n=rows[0].length,faces=[rows[0],rows[rows.length-1]];
+    for(let j=0;j<rows.length-1;j++)for(let i=0;i<n;i++){
+      const k=(i+1)%n;faces.push([rows[j][i],rows[j][k],rows[j+1][k],rows[j+1][i]]);
+    }
+    return skin(F.solid(faces,{ghost:true,tint}),cell);
+  }
+  function oval(cx,cy,cz,rx,ry,rz,tint,cell='cuero',n=6) {
+    const rows=[-.68,.68].map(v=>Array.from({length:n},(_,i)=>{
+      const a=i/n*TAU,r=Math.sqrt(1-v*v);return [cx+rx*r*cos(a),cy+ry*v,cz+rz*r*sin(a)];
+    }));
+    return loft(rows,tint,cell);
+  }
+  function draftHorse(tint = '#885a3a', rig = null) {
+    const dark='#423027', hoof='#332d29';
+    // Torso continuo de cuatro secciones, lomo, grupa y pecho.
+    const torso=[[-.98,.19,.24,1.15],[-.64,.34,.42,1.15],[.38,.37,.44,1.15],[.78,.21,.31,1.2]];
+    const p=[
+      F.box(0,.72,0,.68,.9,1.75,0,{mat:'tabla',hidden:true}),
+      loft(torso.map(([z,rx,ry,y])=>Array.from({length:6},(_,i)=>[rx*cos(i*TAU/6),y+ry*sin(i*TAU/6),z])),tint),
+      ...put([oval(0,0,0,.27,.59,.35,tint)],{y:1.49,z:.76,tip:.42}),
+      ...put([oval(0,0,0,.24,.29,.48,tint)],{y:1.79,z:1.13,tip:.34}),oval(0,1.59,1.46,.19,.18,.24,'#695044','cuero',4),
+      ...put([oval(0,0,0,.13,.49,.14,dark,'cuero',4)],{y:1.63,z:.57,tip:.45}),
+      stick([0,1.38,-.88],[0,.53,-1.04],.11,'cuero',{tint:dark})
+    ];
+    for(const x of [-.23,.23])for(const z of [-.64,.52]){
+      const k=z<0?-.12:.08,rows=[[1.14,.115,.12,z],[.63,.085,.085,z+k],[.08,.063,.065,z+.025]];
+      const leg=[loft(rows.map(([y,rx,rz,zz])=>Array.from({length:4},(_,i)=>[x+rx*cos(i*TAU/4+PI/4),y,zz+rz*sin(i*TAU/4+PI/4)])),tint),slab(.15,.10,.20,'cuero',{at:[x,.01,z+.04],tint:hoof})];
+      if(rig){const pivot=[x,1.13,z];rig.push({kind:'leg',pivot:[x,1.13,z+3.12],phase:(x<0?0:.5)+(z<0?.75:0),list:put(leg,{x:-pivot[0],y:-pivot[1],z:-pivot[2]})});}
+      else p.push(...leg);
+    }
+    for(const x of [-.12,.12]){
+      const q=[[x*1.25-.045,1.97,.91],[x*1.25+.045,1.97,.91],[x*1.52,2.20,1.00]],base=[x*1.25,1.97,1.03];
+      p.push(skin(F.solid([q,[q[0],base,q[1]],[q[1],base,q[2]],[q[2],base,q[0]]],{ghost:true,tint}),'cuero'));
+      const X=x*1.57,eye=[[X,1.83,1.215],[X,1.875,1.215],[X,1.875,1.26],[X,1.83,1.26]];
+      p.push(skin(F.solid([x>0?eye:[...eye].reverse()],{ghost:true,tint:'#171510'}),'cuero'));
+    }
+    return p;
+  }
+  const cargoSack=tint=>[lathe([[.19,0,'costal'],[.29,.22],[.10,.53],[0,.60]],{n:6,turns:1,tint})];
+  const cargoBarrel=(r,h)=>[lathe([[r*.83,0,'barril'],[r,h*.5],[r*.83,h,'tapa'],[0,h]],{n:5,turns:1})];
+  const wagonCargo = () => [...put(crate(.66,.60,'caja'),{x:-.38,y:.85,z:-.64}),...put(crate(.61,.47,'hierro'),{x:.36,y:.85,z:-.62}),...put(cargoBarrel(.30,.80),{x:-.35,y:.85,z:.31}),...put(cargoSack('#d9c8a3'),{x:.40,y:.85,z:.38})];
+  // Hasta seis bultos representativos; nunca se dibuja un artículo que no figure en el manifiesto.
+  const cargoKey=(m={})=>['raciones','sal','aceite'].map(id=>m[id]>6?2:m[id]>0?1:0).join('');
+  function wagonCargoFor(m={}){
+    const n=cargoKey(m).split('').map(Number),p=[];
+    for(let i=0;i<n[0];i++)p.push(...put(cargoSack('#ddcbaa'),{x:.40-i*.73,y:.85,z:.88}));
+    for(let i=0;i<n[1];i++)p.push(...put(crate(.59,.50,'caja'),{x:-.39+i*.75,y:.85,z:-.66}));
+    for(let i=0;i<n[2];i++)p.push(...put(cargoBarrel(.28,.72),{x:-.37+i*.74,y:.85,z:.10}));
+    return p;
+  }
+  function wagon(o,rig = null) {
+    const board=(w,h,d,at)=>{const b=F.box(...at,w,h,d,0,{ghost:true,tint:'#ffffff'});return skin(F.solid(b.faces.filter((f,i)=>b.planes[i][1]>-.8 && (Math.abs(w-d)<.1||Math.abs(b.planes[i][w<d?2:0])<.8)),{ghost:true,tint:'#ffffff'}),'caja');};
+    const p=[F.box(0,.25,0,1.68,1.30,2.65,0,{mat:'tabla',hidden:true}),slab(1.68,.13,2.65,'caja',{at:[0,.72,0]}),board(1.68,.52,.08,[0,.85,-1.28]),board(1.68,.36,.08,[0,.85,1.28])];
+    for(const x of [-.82,.82]){
+      p.push(board(.08,.52,2.65,[x,.85,0]),stick([x,.71,1.13],[x*.40,.99,3.0],.095));
+      for(const z of [-.91,.91]){
+        const X=x*1.20,Y=.52,r=.50;
+        // Una llanta de ocho lados con agujero real y cuatro radios.
+        const pieces=[],at=(k,rad,xx)=>[X+xx,Y+sin(k*TAU/8)*rad,z+cos(k*TAU/8)*rad];
+        for(let k=0;k<8;k++){
+          const j=(k+1)%8,A=at(k,r,-.045),B=at(j,r,-.045),C=at(j,r,.045),D=at(k,r,.045);
+          const E=at(k,r-.09,-.045),G=at(j,r-.09,-.045),H=at(j,r-.09,.045),I=at(k,r-.09,.045);
+          pieces.push(skin(F.solid([[A,B,G,E],[D,I,H,C],[A,D,C,B]],{ghost:true,tint:'#655849'}),'metal'));
+        }
+        // Dos radios diametrales, dos caras por radio.
+        for(let k=0;k<2;k++){
+          const a=k*2,b=a+4,angle=a*TAU/8,dy=cos(angle)*.034,dz=-sin(angle)*.034;
+          const u=at(a,r-.045,0),v=at(b,r-.045,0),q=[[u[0],u[1]+dy,u[2]+dz],[u[0],u[1]-dy,u[2]-dz],[v[0],v[1]-dy,v[2]-dz],[v[0],v[1]+dy,v[2]+dz]];
+          pieces.push(skin(F.solid([q,[...q].reverse()],{ghost:true,tint:'#8d6b43'}),'mango'));
+        }
+        const center=[[X,Y-.09,z],[X,Y,z+.09],[X,Y+.09,z],[X,Y,z-.09]],hub=[];
+        for(let i=0;i<4;i++){const j=(i+1)%4;hub.push([center[i],center[j],[X-.10,Y,z]],[center[j],center[i],[X+.10,Y,z]]);}
+        pieces.push(skin(F.solid(hub,{ghost:true,tint:'#554739'}),'metal'));
+        if(rig)rig.push({kind:'wheel',pivot:[X,Y,z],radius:r,list:put(pieces,{x:-X,y:-Y,z:-z})});
+        else p.push(...pieces);
+      }
+    }
+    if(o.loaded!==false)p.push(...wagonCargo());
+    if(o.horse!==false){p.push(...put(draftHorse(o.horseTint,rig),{z:3.12}));p.push(stick([-.39,1.01,2.75],[.39,1.01,2.75],.10,'cuero',{tint:'#4a3325'}));}
+    return p;
+  }
+  // Mismo modelo del catálogo, separado en ocho pivotes para la marcha.
+  // En reposo cada pieza vuelve exactamente a su posición original.
+  function wagonRig(o={}){const parts=[],body=wagon({...o,loaded:false},parts);return {body,parts};}
+  // Nave mercante de dos mástiles (18 m): casco afinado por cuadernas, cubierta
+  // transitable, bordas, castillo de popa, aparejo y velas recogidas en puerto.
+  function merchantShip(o) {
+    const wood={mat:'tabla',tint:'#754b30'}, trim={mat:'tabla',tint:'#9b7247'}, iron={mat:'metal',tint:'#54483f'};
+    const p=[], frames=[[-9,.25],[-7,1.55],[-4.5,2.65],[0,2.85],[4.5,2.5],[7,1.45],[9,.12]];
+    for(let i=0;i<frames.length-1;i++){
+      const [a,wa]=frames[i],[b,wb]=frames[i+1],mid=(a+b)/2,len=b-a;
+      // Suelo sólido por tramos, ancho conservador en las puntas. El casco exterior no invade el agua fuera de su silueta.
+      p.push(F.box(0,-.24,mid,2*Math.min(wa,wb),.24,len,0,trim));
+      for(const side of [-1,1]){
+        for(const [y,k,Y,K,t] of [[-1.35,.45,-.85,.68,'#533a29'],[-.85,.68,-.32,.88,'#65442e'],[-.32,.88,.21,1,'#8b603c']]){
+          const f=[[side*wa*k,y,a],[side*wb*k,y,b],[side*wb*K,Y,b],[side*wa*K,Y,a]];
+          p.push(F.solid([side===1?[...f].reverse():f],{mat:'tabla',tint:t,ghost:true}));
+        }
+        // Abertura para la pasarela en estribor en la sección central.
+        if(!(side===1&&i===3))p.push(F.beam([side*wa,.1,a],[side*wb,.1,b],.14,.64,wood),F.beam([side*wa,.72,a],[side*wb,.72,b],.15,.13,trim));
+      }
+    }
+    p.push(F.box(0,0,-5.5,3.55,1.08,2.5,0,wood),F.box(0,1.08,-5.5,3.8,.12,2.75,0,trim));
+    for(const [z,h,w] of [[-2.1,9.5,7.1],[4,7.5,5.1]]){
+      p.push(F.box(0,0,z,.29,h,.29,0,wood),F.beam([-w/2,h-.85,z],[w/2,h-.85,z],.18,.18,trim));
+      p.push(F.beam([-w/2+.1,h-.98,z],[w/2-.1,h-.98,z],.35,.3,{mat:'yeso',tint:'#e9dcb5',ghost:true}));
+      for(const side of [-1,1]){
+        p.push(F.beam([side*2.05,.2,z-1],[0,h-.23,z],.055,.055,{mat:'tabla',tint:'#4c3527',ghost:true}),F.beam([side*2.05,.2,z+1],[0,h-.23,z],.055,.055,{mat:'tabla',tint:'#4c3527',ghost:true}));
+      }
+    }
+    p.push(F.beam([0,.36,8],[0,1.48,10.5],.18,.2,trim),F.beam([0,1.3,10],[0,7.25,4],.055,.055,{...iron,ghost:true}));
+    p.push(F.box(.1,9.25,-2.1,.08,.85,1.7,0,{mat:'yeso',tint:'#8e3c38',ghost:true}));
+    return p;
+  }
   // Lo que se pone en el mapa. tipo: cuál de sus variantes; si no se dice, la escoge el lugar y siempre es la misma.
   const things = {
+    barco_mercante: o => put(merchantShip(o), at(o)),
+    caballo: o => put(draftHorse(o.tint), at(o)),
+    carreta_abasto: o => put(wagon(o), at(o)),
     barrel: o => put([solid(o.r || .36, o.h || .95), ...barrel(o.r, o.h, o.tipo || pick(here(o), ['cerrado', 'cerrado', 'agua', 'manzanas', 'abierto']), pick(here(o) + 't', ['#ffffff', '#efe0cc', '#e8d2c4']))], at(o)),
     barril_caido: o => put([F.box(0, 0, 0, .7, .7, .95, 0, {mat: 'tabla', hidden: true}), ...put(barrel(.36, .95, 'abierto'), {tip: PI / 2, y: .355, z: -.47})], at(o)),
     crate: o => put(crate(o.s, o.h, o.tipo || pick(here(o), ['caja', 'caja', 'hierro']), pick(here(o) + 't', ['#ffffff', '#f3e2d0', '#e6cdb8'])), at(o)),
@@ -175,5 +296,5 @@
   const TONES = ['#7fb0cf', '#b9574c', '#79b46a', '#c79be0', '#e0b25a'];
   function goods(t) { const [k, n] = String(t).split(':'), i = +n || 0; if (k === 'botella') return bottle(i, TONES[(i * 3 + 1) % 5]); if (k === 'pan') return put([lathe([[.0, 0, 'pan'], [.07, .02], [.085, .13], [.07, .25], [0, .28]], {n: 8, turns: 1})], {roll: PI / 2, x: .14, y: .07}); if (k === 'hogaza') return [lathe([[.10, 0, 'pan'], [.13, .04], [.09, .10], [0, .12]], {n: 9, turns: 1})]; if (k === 'queso') return [lathe([[.11, 0, 'queso'], [.11, .09, 'queso'], [0, .09]], {n: 10, turns: 2, ink: [0, 1]})]; if (k === 'pez') return put(fish(.32), {y: .045}); if (k === 'vasija') return jug(.42); if (k === 'cubeta') return put(bucket(null, false), {size: .7}); if (k === 'libros') return [slab(.34, .24, .16, 'libros', {top: 'tela'})]; if (k === 'caja') return [slab(.24, .18, .2, i ? 'hierro' : 'caja')]; if (k === 'costal') return put(sack(), {size: .42}); if (k === 'col') return [lathe([[.05, 0, 'col'], [.11, .05], [.10, .12], [0, .17]], {n: 8, turns: 1})]; if (k === 'calabaza') return [lathe([[.06, 0, 'calabaza'], [.13, .05], [.12, .13], [.03, .17, 'mango'], [.015, .22], [0, .22]], {n: 10, turns: 1})]; if (k === 'canasta') return basket(['manzanas', 'pan', 'col', 'calabaza', 'queso'][i]); if (k === 'tela') return put([lathe([[0, 0, 'tela'], [.06, .001, 'tela'], [.06, .3], [0, .301]], {n: 8, turns: 1, tint: TONES[i % 5]})], {roll: PI / 2, x: .15, y: .06}); if (k === 'monedas') return [lathe([[.09, 0, 'monedas'], [.05, .035], [0, .045]], {n: 7, turns: 1})]; if (k === 'lingote') return [slab(.2, .05, .08, 'metal', {tint: i ? '#e8c65c' : '#aab2bd'})]; if (k === 'herradura') return [slab(.12, .02, .13, 'metal', {tint: '#7c828e'})]; return [slab(.2, .2, .16, 'caja')]; }
   const SHELF = {mixto: ['botella:0', 'libros', 'vasija', 'caja', 'botella:3', 'tela:1', 'cubeta', 'costal'], botellas: ['botella:0', 'botella:1', 'botella:2', 'botella:3', 'botella:4', 'vasija'], pan: ['hogaza', 'pan', 'canasta:1', 'pan', 'hogaza', 'costal'], libros: ['libros', 'libros', 'vasija', 'libros', 'botella:2'], herreria: ['lingote', 'caja:1', 'herradura', 'lingote', 'cubeta', 'caja:1'], casa: ['vasija', 'cubeta', 'hogaza', 'costal', 'botella:4', 'tela:0', 'queso']};
-  return {NAMES, COLS, ROWS, SIDE, uvOf, paint, lathe, slab, stick, wedge, skin, put, mix, barrel, crate, sack, bucket, jug, vat, bottle, bush, basket, fish, log, wheel, goods, SHELF, FILL, LOOSE, things};
+  return {NAMES, COLS, ROWS, SIDE, uvOf, paint, lathe, slab, stick, wedge, skin, put, mix, barrel, crate, sack, bucket, jug, vat, bottle, bush, basket, fish, log, wheel, wagonCargo, wagonRig, wagonCargoFor, cargoKey, goods, SHELF, FILL, LOOSE, things};
 });

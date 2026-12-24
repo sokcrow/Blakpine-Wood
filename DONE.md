@@ -1,0 +1,37 @@
+# Eirden Survival libre — primer corte
+Base: afa9755 (Lumen 109 / PR #368), copia separada. Sin sustituir el motor ni alterar la rama Claude.
+- Beinn Odhar: dos guardias Durnhael nuevos con identidades estables, cama, turnos y patrulla.
+- Caballo y carreta de abasto dentro del mapa real, geometría propia de bajo polígono y colisión. Este corte no promete locomoción ni descarga automática.
+- La selección de cuerpos cercanos no omite personajes en móvil ni excede su presupuesto cuando un NPC está retenido por conversación/combate/memoria.
+- Núcleo puro de abasto: barco/carreta, inventario reservado, entrega, contratación, emboscada, recompensa única y revisión esperada. No conectado aún a las tiendas ni a la red.
+- Pruebas de geometría, rutinas y selección; abrir el mundo en portátil y móvil emulado, sin errores ni regresión en guardado.
+Resultado local: 26 pruebas de mundo/vecinos/guardias y 4 de logística, sin fallos. Chromium local no instalado, descarga rechazada (403), navegador externo no alcanza localhost. No certificación visual ni P2P.
+
+Siguientes cortes: red de asentamientos/transportes determinista, descarga con transferencia de existencias, contratos y pagos únicos, encuentros y protección por guardias, sincronización P2P con host autoritativo y reconexión. No publicar antes de recorrido completo real con dos jugadores.
+
+## Corte 2 — abasto conectado a la partida (candidato)
+- Reloj monotónico compartido entre Beinn Odhar y Vado del Sauce; viajar entre ellos cuesta 4 horas del juego. Tiempo de ruta provisional, no mapa intermedio ni distancia oficial de Eirden.
+- Barco (origen costero abstracto) y carreta: 3 h/4 h de viaje y 30 min de descarga; se separa el inicio de descarga de la transferencia real. Barco primero, carreta 45 min después de descargar. Las tres mercancías actuales (raciones, sal, aceite) ya no se rellenan mágicamente al amanecer en las dos tiendas de abasto; conservan la reserva del proveedor. Las demás conservan el comportamiento previo.
+- Libro y existencias guardados juntos; bolsa/dinero y reloj acompañan al PJ, los objetos dejados en suelo permanecen en su pueblo. Carga de carreta visible mientras descarga en Beinn Odhar, cerca y en línea de vista; no hay animación de porteadores todavía. Panel Partida → Abasto de Eirden. Costa aún sin escena ni modelo de barco; rutas, escoltas jugables y P2P pendientes.
+- Pruebas exactas de compra, descarga, tránsito, guardar/reabrir, cartucho, salto de hora, rescate de errores, emboscada y réplica de eventos: 13/13 relacionadas pasan. No publicar en main ni correr Codex Reviews. Validación visual de cada revisión en proceso.
+
+## Corte 3: puerto costero y transporte visible
+- Nuevo mapa `puerto` en el mismo motor Lumen, con camino al norte, dársena al sur, nave mercante nativa de dos mástiles, muelles transitables, almacén, caballo, carreta, dos guardias y cuatro trabajadores. El nombre y las distancias son provisionales.
+- Viaje desde Partida; red de abasto Mar abierto → Puerto → Vado → Odhar, con descarga y reserva reales. Los barcos previos en viaje conservan su destino. Sin fundir monedas ni duplicar mercancía.
+- 61 pruebas de módulos y rutinas pasan. Nave, PJ, guardia y trabajadores visibles en navegador real (vista sencilla); corregida la posición de inspección de carretas para no invadir la cámara del muelle. Todavía no hay desplazamiento físico del barco/carretas ni P2P, y la actividad de estibadores todavía es rutina ambiental.
+
+## Corte 4: desplazamiento de la carreta y descarga vinculada
+- Trayectos locales por caminos del Puerto, Vado y Beinn Odhar, con dirección y posición derivadas del libro de abasto y avance suavizado; los dos volúmenes de colisión se actualizan junto al modelo. La carreta no empuja ni transporta a un PJ/NPC: espera si alguien ocupa el tramo siguiente. Geometría y colisión se descargan fuera de la vecindad.
+- Estibadores del puerto alternan su rutina normal con la rutina de carga exclusivamente mientras el libro indica descarga. La entrega/stock no depende de sumar objetos cosméticos. Se conservan el barco fijo, la reserva, el reloj, las emboscadas abstractas y los guardados previos.
+- Pruebas de trayectos con la geometría real, bloqueo y reanudación, proyección y no duplicación: 65 módulos/rutinas. Pendiente inspeccionar animación de ruedas y caballo, barco en movimiento, escolta jugable, P2P y móvil físico.
+
+## Corte 5: marcha y manifiesto visual
+- La misma carreta tiene cuatro ejes de giro y cuatro patas articuladas alrededor de sus pivotes. Las ruedas giran por la distancia realmente recorrida, la marcha se detiene al bloquearse, y no se regeneran mallas por fotograma. La silueta en reposo conserva el modelo anterior. Los giros comprueban también el espacio barrido por el caballo.
+- Las cargas del puerto y Vado se dibujan a partir del manifiesto disponible (raciones, sal y aceite). Las compras y reservas cambian los bultos previstos. En descarga, la proyección de mercancía trasladada aumenta y la que queda disminuye, mientras el libro acredita el stock una única vez al final.
+- Pruebas de geometría, matrices reales de Three, manifiesto, reloj, colisión y guardado: 70 en la misma batería. Aún no se certifican visualmente los ciclos de marcha completos ni hay barco móvil, escoltas, bandas interactivas o P2P.
+
+## Integración en PR #368 (24 dic)
+- Se combinan las dos historias de trabajo de Eirden, conservando clima, gestos, manos, oficios, mobiliario, patrullas y cola de puertas de #368 junto con puerto, reloj común, red de abasto y transporte de la rama dot.
+- Conflictos resueltos en juego y vecinos: censo antes del hogar, selección cercana con presupuesto en el modo de mundo y liberación de puertas al retirar un cuerpo. Sin sustituir los controles de autor.
+- El catálogo conserva el límite existente de 700 triángulos por objeto: caballo 272, carreta cargada con caballo 691, barco 636. Se conserva colisión, cubierta, hueco de pasarela, cuatro ruedas y las cuatro patas articuladas. La carga dinámica mantiene el manifiesto.
+- El cierre/rebloqueo diferido de puertas compartidas sigue pendiente. Tampoco se certifican aún las escoltas, viaje físico completo, sincronización P2P o rendimiento en teléfono físico.

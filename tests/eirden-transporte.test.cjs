@@ -1,0 +1,81 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),T=require('../juego/mundo/fh-mundo-transporte'),L=require('../juego/mundo/fh-mundo-lugar');
+const world=(minute,shipments=[],stock={puerto:{raciones:0}},nextCart=null)=>({minute,shipments,stock,nextCart,nextDepartures:{puerto:nextCart},nextLoads:{puerto:nextCart!=null?stock.puerto:{}}});
+const trip=(from,to,road,depart,arrive,status='en_camino')=>({from,to,road,depart,arrive,unloadAt:arrive+30,status,cargo:{raciones:12,sal:6,aceite:3},id:road+'.1'});
+test('el carro solo transporta carga real y sale del puerto durante los primeros 12 minutos',()=>{
+ const t=trip('puerto','villa','camino-puerto-villa',100,220);
+ a.equal(T.plan('puerto',world(97)).loaded,false);
+ a.equal(T.plan('puerto',world(97,[],{puerto:{raciones:12}},3)).loaded,true);
+ let p=T.plan('puerto',world(100,[t]));a.deepEqual(T.pose(p),{x:8,z:-7,yaw:Math.PI});a.equal(p.loaded,true);
+ let q=T.plan('puerto',world(106,[t]));a.ok(T.pose(q).z< -17);
+ a.equal(T.plan('puerto',world(112,[t])).visible,false);
+ a.equal(T.plan('villa',world(214,[t])).path,T.routes.villa.in);
+ a.equal(T.plan('villa',world(220,[{...t,status:'descargando'}])).k,1);
+});
+test('la carga no atraviesa a una persona, ni cambia su posición, y avanza cuando se aparta',()=>{
+ const t=trip('puerto','villa','camino-puerto-villa',100,220);
+ const cur=T.plan('puerto',world(100,[t])),dest=T.plan('puerto',world(112,[t])),body=[8,0,-11.7],original=body.slice();
+ const safe=p=>!T.blocked({...p,y:0},[body]);
+ a.deepEqual(T.step(cur,dest,.1,safe),cur);a.deepEqual(body,original);
+ let next=T.step(cur,dest,.1,p=>!T.blocked({...p,y:0},[[15,0,-11.7]]));a.ok(next.k>0);a.equal(next.visible,true);
+ for(let i=0;i<400;i++)next=T.step(next,dest,.1,()=>true);
+ a.equal(next.k,1);a.equal(next.visible,false);
+});
+test('todos los trayectos de carreta atraviesan suelo libre del mapa nativo a intervalos regulares',()=>{
+ for(const [tag,r] of Object.entries(T.routes)){
+  const map=require('../juego/mundo/fh-mundo-'+tag),p=L.place(map);
+  for(const key of ['in','out'].filter(k=>r[k]))for(let i=0;i<=100;i++){
+   const q=T.sample(r[key],i/100);
+   for(const [off,rad] of [[-1.1,1.1],[0,1.1],[1.1,.85],[2.2,.45],[3.2,.45],[4.2,.45]]){
+    const x=q.x+Math.sin(q.yaw)*off,z=q.z+Math.cos(q.yaw)*off,y=p.land.ground(x,z).y;
+    const b=[x,y,z];p.space.push(b,rad,[.3,1,1.6]);a.ok(Math.hypot(b[0]-x,b[2]-z)<.08,tag+' '+key+' '+i);
+   }
+  }
+ }
+});
+test('estibadores del puerto tienen una rutina de carga y otra sin carga',()=>{
+ const port=require('../juego/mundo/fh-mundo-puerto');const workers=port.people.filter(p=>p.supplyDay);
+ a.equal(workers.length,2);for(const w of workers){a.equal(w.day[0].act,'platica');a.equal(w.supplyDay[0].act,'carga');a.ok(port.tasks[w.supplyDay[0].where].some(x=>x[1]==='levanta'));}
+});
+
+test('la marcha anima las cuatro ruedas por metros y cuatro patas con fases distintas, para al bloquearse',()=>{
+ const C=require('../juego/mundo/fh-mundo-cosas'),r=C.wagonRig(),flat=C.things.carreta_abasto({x:0,y:0,z:0,loaded:false});
+ a.equal(r.parts.filter(p=>p.kind==='wheel').length,4);a.equal(r.parts.filter(p=>p.kind==='leg').length,4);
+ const rebuilt=[...r.body,...r.parts.flatMap(p=>C.put(p.list,{x:p.pivot[0],y:p.pivot[1],z:p.pivot[2]}))];
+ const sig=x=>x.map(p=>JSON.stringify([p.lo.map(n=>Math.round(n*1e5)),p.hi.map(n=>Math.round(n*1e5)),p.mat])).sort();
+ a.deepEqual(sig(rebuilt),sig(flat),'rig en reposo conserva silueta y proporciones');
+ let state={distance:0,stride:0},p={x:8,z:-7};
+ for(let i=0;i<10;i++){let q={x:p.x,z:p.z-.1};state=T.motion(p,q,.1,state);p=q;}
+ a.ok(Math.abs(state.distance-1)<1e-8);a.ok(state.stride>.8);
+ const wheel=r.parts.find(p=>p.kind==='wheel');a.ok(Math.abs(T.animation(wheel,state).angle-2)<1e-8);
+ const legs=r.parts.filter(p=>p.kind==='leg').map(p=>T.animation(p,state).angle);
+ a.equal(new Set(legs.map(x=>x.toFixed(3))).size,4);
+ for(let i=0;i<20;i++)state=T.motion(p,p,.1,state);
+ a.ok(Math.abs(T.animation(wheel,state).angle-2)<1e-8);a.ok(state.stride<1e-8);
+ const jump=T.motion(p,{x:100,z:100},.1,state);a.equal(jump.distance,state.distance);
+});
+test('manifiesto visual y descarga no crean artículos que el registro no entregó',()=>{
+ const C=require('../juego/mundo/fh-mundo-cosas'),t=trip('puerto','villa','camino-puerto-villa',100,220,'descargando');
+ a.equal(C.wagonCargoFor({}).length,0);a.equal(C.cargoKey({raciones:12,sal:0,aceite:1}),'201');
+ a.ok(C.wagonCargoFor({sal:1}).length<C.wagonCargoFor(t.cargo).length);
+ for(const now of [220,225,235,249,250]){const {remaining,unloaded}=T.unload(t,now);for(const [id,n] of Object.entries(t.cargo))a.equal((remaining[id]||0)+(unloaded[id]||0),n);}
+ a.deepEqual(T.unload(t,250).remaining,{});a.deepEqual(T.unload(t,250).unloaded,t.cargo);
+});
+
+test('un giro comprueba el espacio barrido por el caballo, no solo ambos extremos',()=>{
+ const a0={x:0,z:0,yaw:0},a1={x:0,z:0,yaw:Math.PI/2},person=[2.4,0,2.4];
+ const safe=p=>!T.blocked({...p,y:0},[person]);a.ok(safe(a0)&&safe(a1));a.equal(T.sweep(a0,a1,safe),false);
+ a.equal(T.sweep(a0,a1,()=>true),true);
+});
+test('la integración usa pivotes reales de Three en la escena normal y no reconstruye mallas por cuadro',()=>{
+ const THREE=require('../juego/assets/vendor/three.min'),C=require('../juego/mundo/fh-mundo-cosas'),scene=new THREE.Scene();let builds=0;
+ const view={model(list){builds++;a.ok(list.length>0);const node=new THREE.Group();scene.add(node);return node;}};
+ const rig=T.buildRig(view,C);a.equal(builds,9);a.equal(scene.children.length,1);a.equal(rig.node.children.length,8);
+ T.poseRig(rig,{x:8,z:-7,yaw:Math.PI},0,.1);scene.updateMatrixWorld(true);
+ const wh=rig.parts.find(p=>p.part.kind==='wheel'),offset=new THREE.Vector3(...wh.part.pivot).applyMatrix4(rig.node.matrixWorld);
+ a.ok(offset.distanceTo(wh.mesh.getWorldPosition(new THREE.Vector3()))<1e-6);
+ for(let i=1;i<=10;i++)T.poseRig(rig,{x:8,z:-7-i*.1,yaw:Math.PI},0,.1);
+ scene.updateMatrixWorld(true);a.equal(builds,9);a.ok(Math.abs(wh.mesh.rotation.x-2)<1e-6);
+ a.ok(rig.parts.filter(p=>p.part.kind==='leg').some(p=>Math.abs(p.mesh.rotation.x)>.05));
+ a.ok(new THREE.Vector3(...wh.part.pivot).applyMatrix4(rig.node.matrixWorld).distanceTo(wh.mesh.getWorldPosition(new THREE.Vector3()))<1e-6);
+});
