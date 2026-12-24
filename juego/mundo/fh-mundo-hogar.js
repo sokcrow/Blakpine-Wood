@@ -34,7 +34,9 @@
       take: id => { if (all[id]) { all[id].fuera++; changes++; } }, leave: id => { if (all[id]?.fuera) { all[id].fuera--; changes++; } }, pour: (id, l = CUBETA) => { if (all[id]) wet(all[id], l); },
       drink: (id, l = BEBE) => { const h = all[id]; if (!h || h.agua < l) return false; wet(h, -l); return true; },
       // Lo que falta en casa: lo que no hay va primero. Llena, nada.
-      wants: id => { const h = all[id]; if (!h || h.comida.length >= CABEN - 2) return []; const n = g => h.comida.filter(f => f.good === g).length, l = Object.keys(GUARDA).filter(g => g !== 'raciones').sort((a, b) => n(a) - n(b)); return h.sal < 3 ? ['sal', ...l] : l; },
+      // sabe y sal: lo que recuerda quien compra; sin eso, lo que hay de verdad.
+      wants: (id, sabe = null, sal = null) => { const h = all[id]; if (!h) return []; const has = sabe || h.comida.map(f => f.good); if (has.length >= CABEN - 2) return []; const n = g => has.filter(f => f === g).length, l = Object.keys(GUARDA).filter(g => g !== 'raciones').sort((a, b) => n(a) - n(b)); return (sal ?? h.sal) < 3 ? ['sal', ...l] : l; },
+      remove: (id, f) => { if (all[id]?.comida.includes(f)) drop(all[id], f); },
       store: (id, good, at) => { const h = all[id]; if (!h) return false; if (good === 'sal') { h.sal = min(60, h.sal + 10); return true; } return put(h, good, at); },
       // Se come primero lo que está por pasarse. Con agua en la tinaja, también se bebe.
       eat: id => { const h = all[id]; if (!h) return null; const f = eats(h); if (f) drop(h, f); return f ? f.good : null; },

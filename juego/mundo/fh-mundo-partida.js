@@ -22,12 +22,12 @@
 
   /* Lo que cambió en un lugar: dónde quedó el jugador, qué fue de quien ya no está, y los sucesos con su causa, fecha y testigos. */
   function place(saved) {
-    const ok = plain(saved) ? saved : {}, me = {at: Array.isArray(ok.at) && ok.at.length === 3 && ok.at.every(num) ? ok.at.slice() : null, yaw: num(ok.yaw) ? ok.yaw : 0, fates: {}, encounters: {}, events: [], jobs: plain(ok.jobs) ? ok.jobs : null, stash: null, captive: null, debt: num(ok.debt) && ok.debt > 0 ? ok.debt : 0};
+    const ok = plain(saved) ? saved : {}, me = {at: Array.isArray(ok.at) && ok.at.length === 3 && ok.at.every(num) ? ok.at.slice() : null, yaw: num(ok.yaw) ? ok.yaw : 0, fates: {}, encounters: {}, events: [], jobs: plain(ok.jobs) ? ok.jobs : null, stash: null, captive: null, bienes: plain(ok.bienes) ? ok.bienes : null, debt: num(ok.debt) && ok.debt > 0 ? ok.debt : 0};
     if (plain(ok.fates)) for (const k in ok.fates) if (typeof ok.fates[k] === 'string') me.fates[k] = ok.fates[k]; if (plain(ok.encounters)) for (const k in ok.encounters) if (typeof ok.encounters[k] === 'string') me.encounters[k] = ok.encounters[k];
     if (Array.isArray(ok.events)) me.events = ok.events.filter(e => plain(e) && typeof e.what === 'string' && num(e.minute)).slice(-200).map(e => ({what: e.what, where: String(e.where || ''), minute: e.minute, who: Array.isArray(e.who) ? e.who.map(String) : [], text: String(e.text || '')}));
     if (plain(ok.stash)) { const s = ok.stash; me.stash = {purse: num(s.purse) && s.purse > 0 ? s.purse : 0, bag: {}}; if (plain(s.bag)) for (const g in s.bag) if (num(s.bag[g]) && s.bag[g] > 0) me.stash.bag[g] = Math.floor(s.bag[g]); }
     if (plain(ok.captive) && typeof ok.captive.by === 'string') me.captive = {by: ok.captive.by, tries: num(ok.captive.tries) ? ok.captive.tries : 0};
-    me.happen = e => { me.events.push({who: [], text: '', where: '', ...e}); if (me.events.length > 200) me.events.shift(); }; me.save = () => ({v: 1, at: me.at, yaw: me.yaw, fates: me.fates, encounters: me.encounters, events: me.events, jobs: me.jobs, stash: me.stash, captive: me.captive, debt: me.debt}); return me;
+    me.happen = e => { me.events.push({who: [], text: '', where: '', ...e}); if (me.events.length > 200) me.events.shift(); }; me.save = () => ({v: 1, at: me.at, yaw: me.yaw, fates: me.fates, encounters: me.encounters, events: me.events, jobs: me.jobs, stash: me.stash, captive: me.captive, debt: me.debt, bienes: me.bienes}); return me;
   }
   return {pack, read, load, place, sum};
 });

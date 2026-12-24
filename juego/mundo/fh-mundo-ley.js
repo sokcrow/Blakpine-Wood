@@ -1,0 +1,51 @@
+/* Lumen · tomar lo ajeno: quién te vio, quién lo nota después, y qué hace la guardia.
+ * Si alguien te mira, Juego de manos contra su Percepción pasiva. Si nadie mira, te lo llevas; el dueño lo descubre al volver, y si te vieron cerca, sospecha.
+ * Los arcones están junto a la cama de cada quien. Se abren con maña (CD 13) o a golpes (CD 15 y mucho ruido). Los bienes están en fh-mundo-bienes. */
+(function (root) {
+  'use strict';
+  const {hypot, sin, cos, abs, floor, PI} = Math, C = root.FHMundoCosas, T = root.FHMundoRutina, B = root.FHMundoBienes;
+  function create({view, place, map, people, bienes, market, hogar, el, hud, drawer, say, h}) {
+    const chests = [], NEAR = 14; let node = null, key = '', wait = 0, ask = null, calm = 0;
+    // El arcón, pegado a la cama y contra la pared: sin tapar el paso.
+    for (const id in bienes.all) {
+      const p = people.find(q => q.id === id), H = place.houses.find(v => v.id === p?.home), bed = place.seats.filter(s => s.kind === 'acuesta' && s.house === H)[p?.bed || 0]; if (!H || !bed) continue; let best = null, top = -1e9; const y = bed.y;
+      for (let r = .8; r <= 1.7; r += .15) for (let i = 0; i < 16; i++) { const a = i * PI / 8, x = bed.at[0] + sin(a) * r, z = bed.at[1] + cos(a) * r, f = place.space.floorAt(x, z, y + .5).y; if (abs(f - y) > .12 || place.within(x, z, f + .5) !== H) continue; if ([[.3, 0], [-.3, 0], [0, .3], [0, -.3]].some(([u, v]) => abs(place.space.floorAt(x + u, z + v, f + 1).y - f) > .04) || chests.some(c => hypot(c.at[0] - x, c.at[1] - z) < .8 && abs(c.y - f) < 1) || Object.values(place.spots).some(s => hypot(s.at[0] - x, s.at[1] - z) < .7)) continue;
+        let wall = 0, yaw = 0; for (let k = 0; k < 4; k++) { const d = H.yaw + k * PI / 2, hit = place.space.ray([x, f + .3, z], [sin(d), 0, cos(d)], .5); if (hit) { wall++; yaw = d + PI; } } const door = Math.min(9, ...place.doors.filter(d => d.house === H).map(d => hypot(d.hinge[0] - x, d.hinge[1] - z))), s = wall * 2 - r + Math.min(1.5, door); if (door > 1.1 && s > top) { top = s; best = {id, p, H, at: [x, z], y: f, yaw}; } }
+      if (best) chests.push(best);
+    }
+    const inside = () => { const m = h.me().pos; return place.within(m[0], m[2], m[1] + .5); }, now = () => h.minute();
+    function draw() { const H = inside(), list = H ? chests.filter(c => c.H === H) : [], k = list.map(c => c.id + bienes.all[c.id].abierta).join(); if (k === key) return; key = k; if (node) view.unmodel(node); node = null; if (list.length) node = view.model(list.flatMap(c => C.put([C.slab(.56, .26, .36, 'caja', {tint: '#c79a68'}), C.slab(.58, .09, .38, 'caja', {at: [0, .26, 0], tint: '#a3784b', ...(bienes.all[c.id].abierta && {tip: -.5})}), ...[-.18, .18].map(x => C.slab(.05, .36, .39, 'fierro', {at: [x, 0, 0]})), C.slab(.08, .09, .03, 'laton', {at: [0, .2, .19]})], {x: c.at[0], y: c.y, z: c.at[1], yaw: c.yaw}))); }
+    const chest = () => { const m = h.me(), H = inside(); if (!H) return null; for (const c of chests) { if (c.H !== H || abs(c.y - m.pos[1]) > .8) continue; const dx = c.at[0] - m.pos[0], dz = c.at[1] - m.pos[2], d = hypot(dx, dz); if (d < 1.3 && (dx * sin(m.yaw) + dz * cos(m.yaw)) / (d || 1) > .65) return {what: 'arca', chest: c}; } return null; };
+    // Quién está mirando ahora mismo.
+    const eyes = () => { const m = h.me().pos; return people.filter(p => p.saw && p.day && p.w && !p.mind?.asleep && !h.lost(p) && hypot(p.w.pos[0] - m[0], p.w.pos[2] - m[2]) < NEAR); }, passive = p => p.passive || 10 + floor(((p.wits?.wis ?? 10) - 10) / 2);
+    const first = p => h.label(p);
+    // Te vieron: grita, la guardia oye y queda la multa.
+    function caught(p, value) { const f = bienes.charge(value); h.voice(p, '¡Ladrón! ¡Guardia!', 'bad'); p.b.feel('enojo', 2); for (const g of people) if (g.watch && g.mind && g !== p) g.mind.hear({at: [...h.me().pos], r: 16, what: 'grito'}); h.tell('hay un ladrón: lo agarraron con las manos en lo ajeno.', [p.id]); h.happen('robo.visto', `Te vieron robando. Multa: ${T.coins(f)}.`, [p.id]); calm = 2; h.keep(); }
+    // Intentar llevarse algo. value: lo que vale. take(): lo toma de verdad.
+    function lift(value, take, what) { const seen = eyes(); if (seen.length) { const p = seen.sort((a, b) => passive(b) - passive(a))[0], dc = passive(p), d = h.roll(), t = d + h.hands(), ok = d === 20 || d > 1 && t >= dc; say(`Juego de manos: ${t} contra CD ${dc}. ${ok ? `Nadie notó nada: ${what}.` : 'Te vieron.'}`, ok ? 'good' : 'bad', {die: {n: t, dc, ok}}); if (!ok) { caught(p, value); return false; } } const ok = take(); if (ok && !seen.length) say(`Te llevas ${what}. Nadie te vio.`, 'ya', {short: what}); h.stow(); h.keep(); return ok; }
+    const give = (g, n = 1) => { market.bag[g] = (market.bag[g] || 0) + n; }, fits = g => (h.room?.(g, 1) ?? 1) > 0 || (say('No te cabe.', 'bad'), false);
+    const food = (home, f) => market && fits(f.good) && lift(T.GOODS[f.good].cost, () => bienes.takeFood(home, f.good, f.sal, now()) && (give(f.good), true), T.GOODS[f.good].name.toLowerCase());
+    const shelf = (shop, good) => market && !T.GOODS[good].now && fits(good) && lift(T.GOODS[good].cost, () => bienes.takeShelf(shop, good, market, now()) && (give(good), true), T.GOODS[good].name.toLowerCase());
+    function panel(title, text, acts) { const head = el('header'), x = el('button', '', '✕'), row = el('div', 'm-row'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => { drawer.hidden = true; }; head.append(el('h2', '', title), x); for (const [t, f, ok = true] of acts) { const b = el('button', '', t); b.type = 'button'; b.disabled = !ok; b.onclick = f; row.append(b); } drawer.className = 'm-panel talk'; drawer.setAttribute('aria-label', title); drawer.replaceChildren(head, el('p', 'm-words', text), row); drawer.hidden = false; x.focus({preventScroll: true}); }
+    function peek(c) {
+      const o = bienes.all[c.id], title = `Arcón · ${first(c.p)}`; if (!o.abierta) { const S = h.sheet(), pick = h.hands(), test = (name, bonus, dc, loud) => { drawer.hidden = true; const seen = eyes()[0]; if (seen) return caught(seen, 100); const d = h.roll(), t = d + bonus, ok = d === 20 || d > 1 && t >= dc; h.pass(1); if (loud) h.noise(12); say(`${name}: ${t} contra CD ${dc}. ${ok ? 'Se abre.' : 'No cede.'}`, ok ? 'good' : 'bad', {die: {n: t, dc, ok}}); if (ok) { bienes.open(c.id); h.keep(); peek(c); } }; return panel(title, 'Tiene llave.', [[`Abrir con maña · CD ${B.LOCK}`, () => test('Juego de manos', pick, B.LOCK, false)], [`Forzar · CD ${B.FORCE}`, () => test('Atletismo', S.athletics || 0, B.FORCE, true)]]); }
+      const l = Object.keys(o.cosas), text = [o.arca && T.coins(o.arca), ...l.map(g => T.GOODS[g].name.toLowerCase())].filter(Boolean).join(', '); panel(title, text ? text[0].toUpperCase() + text.slice(1) + '.' : 'Está vacío.', text ? [['Llevarte todo', () => { drawer.hidden = true; lift(o.arca + bienes.worth(l.map(good => ({good}))), () => { const g = bienes.takeChest(c.id, now()); if (!g) return false; market.purse += g.coins; for (const k in g.bag) give(k, g.bag[k]); return true; }, text); }]] : []);
+    }
+    // El dueño volvió y miró. Si alguien te vio rondando por ahí a esa hora, ya saben quién fue.
+    function noticed(p, list) {
+      const value = bienes.worth(list), box = list.some(t => t.owner), minute = Math.min(...list.map(t => t.minute)), H = place.houses.find(v => v.id === p.home), who = people.find(q => q !== p && q.glimpse && abs(q.glimpse.minute - minute) < 120 && H && hypot(q.glimpse.at[0] - H.center[0], q.glimpse.at[2] - H.center[1]) < NEAR); h.voice(p, box ? '¡Me vaciaron el arcón!' : 'Aquí falta comida. Yo no me la comí.', 'bad'); p.b?.feel('enojo', 2); h.tell(box ? `a ${p.oficio ? 'alguien de por aquí' : 'alguien'} le vaciaron el arcón mientras no estaba.` : 'anda alguien metiendo mano en despensas ajenas.', [p.id]);
+      if (who) { const f = bienes.charge(value); h.happen('robo.sospecha', `Te vieron cerca. Te culpan de un robo: ${T.coins(f)}.`, [p.id, who.id]); say(`Alguien te vio cerca. La guardia te busca: ${T.coins(f)}.`, 'bad', {short: 'Te buscan'}); } h.note(`${p.name} notó un robo de ${T.coins(value)}. ${who ? `${who.name} vio al jugador cerca.` : 'No sabe quién fue.'}`); h.keep();
+    }
+    // La guardia te alcanzó: pagas, vas al calabozo o corres.
+    function arrest(g) {
+      ask = el('section', 'm-panel talk'); const row = el('div', 'm-row'), hot = bienes.stolen(market.bag), names = Object.keys(hot).map(k => T.GOODS[k].name.toLowerCase()).join(', '), done = () => { ask.remove(); ask = null; }, add = (t, ok, f) => { const b = el('button', '', t); b.type = 'button'; b.disabled = !ok; b.onclick = () => { done(); f(); h.keep(); }; row.append(b); }, back = () => { for (const k in hot) { market.bag[k] -= hot[k]; if (!(market.bag[k] > 0)) delete market.bag[k]; } bienes.clear(); h.stow(); };
+      h.still(); add(`Pagar ${T.coins(bienes.fine)}`, market.purse >= bienes.fine, () => { market.purse -= bienes.fine; back(); say('Pagas la multa y devuelves lo ajeno.', 'good', {short: 'Asunto arreglado'}); }); add('Calabozo · 8 h', true, () => { back(); h.jail(480); }); add('Correr', true, () => { calm = 9; }); ask.setAttribute('role', 'dialog'); ask.setAttribute('aria-label', 'La guardia'); ask.append(el('header')); ask.firstChild.append(el('h2', '', first(g))); ask.append(el('p', 'm-words', `«Tú. Sabemos lo que hiciste.»${names ? ' Quiere de vuelta: ' + names + '.' : ''}`), row); hud.append(ask); row.querySelector('button:not(:disabled)')?.focus({preventScroll: true});
+    }
+    function step(dt) {
+      calm = Math.max(0, calm - dt); if ((wait -= dt) > 0) return; wait = .3; draw(); const m = h.me(), minute = now(); for (const p of people) if (p.saw && p.day) p.glimpse = {minute, at: [...m.pos]};
+      if (!bienes.fine || ask || calm > 0 || h.busy()) return; for (const g of people) if (g.watch && g.saw && g.w && !g.mind.asleep && !h.lost(g) && m.mode === 'ground' && hypot(g.w.pos[0] - m.pos[0], g.w.pos[2] - m.pos[2]) < 2.6) return arrest(g);
+    }
+    return {step, chests, chest, peek, food, shelf, noticed, eyes, get asking() { return !!ask; }, get wanted() { return bienes.fine; }, mine: (shop, good) => bienes.loot[shop]?.[good] > 0, dispose() { if (node) view.unmodel(node); }};
+  }
+  root.FHMundoLey = Object.freeze({create});
+})(typeof window !== 'undefined' ? window : globalThis);
