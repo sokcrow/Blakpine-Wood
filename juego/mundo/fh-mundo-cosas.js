@@ -162,16 +162,16 @@
     const dark='#423027', hoof='#332d29', p=[
       F.box(0,.72,0,.68,.9,1.75,0,{mat:'tabla',hidden:true}),
       oval(0,1.14,-.12,.38,.46,.85,tint), oval(0,1.16,.53,.35,.43,.38,tint), oval(0,1.14,-.72,.36,.43,.37,tint),
-      stick([0,1.18,.52],[0,1.72,.94],.39,'cuero',{h:.45,tint}),
-      oval(0,1.79,1.12,.22,.24,.40,tint), oval(0,1.60,1.40,.18,.16,.24,'#695044'),
-      stick([0,1.58,.55],[0,1.96,.98],.14,'cuero',{tint:dark}),
+      ...put([oval(0,0,0,.23,.48,.28,tint)],{y:1.49,z:.76,tip:.42}),
+      ...put([oval(0,0,0,.20,.24,.38,tint)],{y:1.79,z:1.13,tip:.34}), oval(0,1.59,1.46,.16,.15,.23,'#695044'),
+      ...put([oval(0,0,0,.11,.42,.12,dark)],{y:1.63,z:.57,tip:.45}),
       stick([0,1.38,-.88],[0,.53,-1.04],.11,'cuero',{tint:dark})
     ];
     for(const x of [-.23,.23])for(const z of [-.64,.52]){
       const k=z<0?-.12:.08;
-      p.push(stick([x,1.08,z],[x,.59,z+k],.18,'cuero',{tint}),stick([x,.59,z+k],[x,.12,z],.115,'cuero',{tint:dark}),slab(.16,.13,.23,'cuero',{at:[x,0,z+.04],tint:hoof}));
+      p.push(...put([oval(0,0,0,.105,.30,.115,tint)],{x,y:.84,z:z+k*.5,tip:Math.atan2(-k,.49)}),...put([oval(0,0,0,.065,.285,.075,dark)],{x,y:.35,z:z+k*.5,tip:Math.atan2(k,.47)}),oval(x,.07,z+.03,.083,.085,.117,hoof));
     }
-    for(const x of [-.12,.12]){p.push(stick([x,1.92,1.03],[x*1.35,2.15,.98],.105,'cuero',{tint}),oval(x*1.55,1.83,1.27,.045,.04,.045,'#171510'));}
+    for(const x of [-.12,.12]){p.push(...put([oval(0,0,0,.055,.13,.07,tint)],{x:x*1.25,y:2.04,z:.97,roll:x<0?.19:-.19,tip:-.17}),oval(x*1.57,1.85,1.24,.035,.035,.035,'#171510'));}
     return p;
   }
   function wagon(o) {
