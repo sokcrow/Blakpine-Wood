@@ -395,7 +395,7 @@
   }
   // Superficie soldada (voxel + reducción + espejo en Blender); no hay
   // intersecciones de pecho y hombro. Triángulos orientados hacia fuera.
-  function horseHull(tint='#bd8150',detail=true){
+  function horseHull(tint='#bd8150',detail=true,saddled=false){
     const m=horseMalla[detail?'high':'medium'],faces=m.f.map(f=>f.map(i=>m.v[i])),planes=[],sum=m.v.map(()=>[0,0,0]);
     for(let i=0;i<faces.length;i++){
       const [a,b,c]=faces[i],u=b.map((v,j)=>v-a[j]),v=c.map((x,j)=>x-a[j]),N=nrm([u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]]);
@@ -411,6 +411,9 @@
     const inside=(x,y,poly)=>{let b=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],c=poly[j];if((a[1]>y)!==(c[1]>y)&&x<(c[0]-a[0])*(y-a[1])/(c[1]-a[1])+a[0])b=!b;}return b;};
     s.faceTint=faces.map((f,i)=>{
       const [x,y,z]=f.reduce((a,p)=>a.map((v,j)=>v+p[j]/3),[0,0,0]);
+      if(saddled&&z>-.52&&z<.30&&y>1.36&&y<1.81&&(Math.abs(x)>.19||y>1.60)){
+        const edge=y<1.42||z<-.44||z>.23;return edge?'#a88154':'#6f3931';
+      }
       if(z>HZ(378)&&y>1.53)return mix('#8b6b51',.92+.10*(i%3));
       // Dark undercoat below the dimensional locks: no tan seams if a
       // facet intersects during neck deformation.
@@ -422,24 +425,21 @@
     });
     return s;
   }
-  function horseRig(o={}){const parts=[],body=detailedHorse(o.tint,parts,0,o.detail!==false);return {body,parts,hull:horseHull(o.tint,o.detail!==false)};}
+  function horseRig(o={}){const parts=[],body=detailedHorse(o.tint,parts,0,o.detail!==false);return {body,parts,hull:horseHull(o.tint,o.detail!==false,!!o.saddle)};}
   // Aparejo montable, independiente del tiro de la carreta. Manta curva,
   // silla de cuero con arzones, cincha y estribos de hierro huecos.
   function saddle(){
-    const out=[],cloth='#733d35',leather='#553723',
-      slabPart=(x,y,z,w,h,d,c,mat='cuero')=>skin(F.box(x,y,z,w,h,d,0,{ghost:true,tint:c,ink:false}),mat),
+    const out=[],leather='#553723',
       beam=(a,b,w,h,c,mat='cuero')=>skin(F.beam(a,b,w,h,{ghost:true,tint:c,ink:false}),mat);
-    for(let side of [-1,1]){
-      const rows=[[0,1.705],[.22,1.675],[.35,1.53],[.39,1.36]].map(([x,y])=>[side*x,y]);
-      for(let i=0;i<rows.length-1;i++){
-        const [a,b]=[rows[i],rows[i+1]],f=[[a[0],a[1],.33],[a[0],a[1],-.55],[b[0],b[1],-.64],[b[0],b[1],.24]];
-        out.push(skin(F.solid([f,[...f].reverse()],{ghost:true,tint:cloth,ink:false}),'pintada'));
-      }
-      out.push(beam([side*.34,1.57,.04],[side*.37,1.30,.04],.085,.04,'#69432d'));
-    }
-    out.push(slabPart(0,1.70,-.13,.49,.075,.68,leather));
-    out.push(slabPart(0,1.765,.19,.52,.10,.14,'#6a482e'));
-    out.push(slabPart(0,1.75,-.47,.49,.095,.13,'#775239'));
+    // La manta se colorea en la piel soldada: no se superponen polígonos
+    // que parpadeen o corten la tela en el pintor de la vista sencilla.
+    for(let side of [-1,1])out.push(beam([side*.32,1.63,.04],[side*.37,1.32,.04],.08,.04,'#69432d'));
+    // Arzones elevados y asiento hundido, volumen continuo en vez de tres
+    // cajas rectangulares. El centro queda a la altura del anclaje del jinete.
+    const rows=[[-.50,1.77,1.67,.13],[-.40,1.835,1.67,.238],
+      [-.20,1.78,1.67,.238],[.035,1.778,1.69,.213],[.19,1.849,1.70,.192],[.28,1.78,1.70,.11]]
+      .map(([z,a,b,w])=>mirrorRing([[0,a,z],[w*.72,a-.018,z],[w,(a+b)*.5,z],[w*.68,b+.012,z],[0,b,z]]));
+    out.push(horseSmooth(rows,leather,'cuero'));
     return out;
   }
   function bridle(){

@@ -67,7 +67,7 @@ test('silla y brida fijadas a huesos reales; el jinete monta a horcajadas y suje
 });
 
 test('el personaje real del motor, humano o mediano, conserva una pose montada válida',()=>{
- const fs=require('node:fs'),path=require('node:path'),A=require('../juego/rules/dnd/fh-dnd-actors.js');
+ const fs=require('node:fs'),path=require('node:path'),A=require('../juego/rules/dnd/fh-dnd-actors.js'),S=require(D+'fh-mundo-funda'),Bulk=require(D+'fh-mundo-bulto');
  const had=globalThis.document;globalThis.document={createElement:()=>({getContext:()=>({})})};
  (0,eval)(fs.readFileSync(path.join(__dirname,'../juego/personajes/fh-personajes.js'),'utf8'));globalThis.FHPersonajesFuente();globalThis.document=had;
  const hadPath=globalThis.Path2D;globalThis.Path2D=class{addPath(){}};
@@ -76,12 +76,14 @@ test('el personaje real del motor, humano o mediano, conserva una pose montada v
  try{for(const speciesId of ['human','halfling']){
    const data=shop.actor(speciesId,{profile:{seed:'Montura-'+speciesId,classId:'fighter',speciesId,weaponId:'longsword'},size:64,clips:['Reposo']});
    const b=A.body(THREE,data),{place,h,r}=setup(),w=M.walker(place.space,M.traits({height:b.height,bound:40}),{at:[1,0,0]});
+   b.sheath=S.fit(data);b.bulk=Bulk;if(b.sheath){const a=b.sheath;w.armed={side:a.side,two:a.two,focus:a.focus,time:a.time};b.scabbard=S.wear(THREE,b,a);}
    place.space.bodies=()=>[w];a.ok(r.start(w));hold(r,w,60);
    const l=B.create(b,place.space,{height:b.height});b.play('Reposo');
    for(let i=0;i<20;i++){l.set(w,w.pos,w.yaw,1/60);b.step(1/60);}
    const lf=l.where('FootL'),rf=l.where('FootR'),pel=l.where('Hips');
    a.ok([lf,rf,pel,l.where('HandL'),l.where('HandR')].flat().every(Number.isFinite));
    a.ok(lf[0]>.24&&rf[0]<-.24,'piernas abiertas');a.ok(pel[1]>1.74&&pel[1]<1.89);
+   if(b.sheath){a.equal(typeof b.rig.gear,'function','la espada se mantiene en funda al montar');a.ok(b.rig.gear('Weapon'+b.sheath.side)?.p?.every(Number.isFinite));}
    b.dispose?.();
  }}finally{globalThis.Path2D=hadPath;}
 });

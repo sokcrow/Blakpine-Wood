@@ -152,10 +152,15 @@
         const v=L[side].m,y=m.horseY+max(1.04,1.77-.36*h),
           foot=toModel(at(v*.465,y,.035)),toe=qm(ax([0,1,0],v*.12),ax([1,0,0],.12));
         leg(side,foot,{toe,k,pole:[v*1.1,.26,.85],w:k});
-        const hand=toModel(at(v*.19,m.seatY+.23*h,.30+.035*g));
+        const hand=toModel(at(v*.19,m.seatY+.17*h,.34+.035*g));
         arm(side,hand,nrm([-v*.10,-.10,1]),[0,-1,0],k,{curl:.76,pole:[v*.85,-.8,-.3]});
       }
-      cloth(before);b.rig.gear=null;busy=false;
+      cloth(before);
+      // El clip base lleva el arma: incluso con draw=0 hay que ejecutar la
+      // lógica de funda original. No debe atravesar las manos ni al caballo.
+      const gun=weapon(1);b.rig.gear=gun?.pose?gear:null;
+      if(b.scabbard)b.scabbard.node.visible=true;
+      busy=false;
     }
     function pose() {
       if (!me) return; busy = true; me.grasp = grasp; trace(); st.t += dt; H_ = height; if(me.mode==='mounted'&&me.mount)return ridePose(me.mount); if (me.mode === 'script' && st.from?.o !== me.script) st.from = {o: me.script, L: st.hold.hL?.p, R: st.hold.hR?.p}; if (me.mode === 'script') for (const k of ['hL', 'hR', 'fL', 'fR']) delete st.hold[k]; const scaling = me.mode === 'climb' ? rhythm() : (st.pace = null); const H = height, clipFoot = {L: X[id.FootL], R: X[id.FootR]}, clipToe = {L: Q[id.FootL], R: Q[id.FootR]}, before = [lift(Q, id.ThighL), lift(Q, id.ThighR)], calm = me.mode === 'ground' || me.mode === 'door', k = dt * 9;
