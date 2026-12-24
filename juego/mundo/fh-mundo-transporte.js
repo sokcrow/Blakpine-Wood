@@ -61,8 +61,8 @@
  function motion(prev,next,dt,state={distance:0,stride:0}) {
    const delta=prev&&next?hypot(next.x-prev.x,next.z-prev.z):0,
      fast=!!next?.ridden,moved=delta<=Math.max(.25,Math.max(0,dt)*(fast?6.8:2.4))?delta:0,
-     speed=dt>0?moved/dt:0,wanted=clamp(speed/1.1,0,1),to=fast?speed<1.65?0:speed<3.25?clamp((speed-1.65)/1.45,0,1):1+clamp((speed-3.4)/1.65,0,1):0;
-   return {distance:state.distance+moved,stride:state.stride+(wanted-state.stride)*clamp(dt*8,0,1),gaitMix:(state.gaitMix||0)+(to-(state.gaitMix||0))*clamp(dt*5,0,1),moved};
+     speed=dt>0?moved/dt:0,reverse=moved>1e-6&&fast&&Number.isFinite(next.yaw)?(next.x-prev.x)*sin(next.yaw)+(next.z-prev.z)*cos(next.yaw)<0:!!state.reverse,wanted=clamp(speed/1.1,0,1),to=fast&&!reverse?speed<1.65?0:speed<3.25?clamp((speed-1.65)/1.45,0,1):1+clamp((speed-3.4)/1.65,0,1):0;
+   return {distance:state.distance+(reverse?-moved:moved),reverse,stride:state.stride+(wanted-state.stride)*clamp(dt*8,0,1),gaitMix:(state.gaitMix||0)+(to-(state.gaitMix||0))*clamp(dt*5,0,1),moved};
  }
  function animation(part,state){
    if(part.kind==='wheel')return {angle:state.distance/part.radius%(2*PI),lift:0};
@@ -224,46 +224,71 @@
    let shadow=null;if(view.blob){shadow=view.blob();shadow.position.set(0,.028,wheels.length?3.12:0);shadow.rotation.x=-PI/2;shadow.scale.set(1.45,2.8,1);shadow.material.opacity=.52;node.add(shadow);}
    return {node,parts,armature,shadow,prev:null,clock:0,drive:{speed:0,tail:null},motion:{distance:0,stride:0}};
  }
- // La vista plana no admite SkinnedMesh. Conservamos su malla y el
- // esqueleto auxiliar que mueve la silla, las riendas y los estribos.
+ // El GLB de Codex se carga como mejora opcional, nunca como requisito
+ // para abrir el mundo. En vista sencilla se deforma la misma malla en CPU.
  const horseURL=typeof document!=='undefined' && document.currentScript?.src
    ? new URL('../../forest-horror/biblioteca/modelos_glb/caballo.glb',document.currentScript.src).href : null;
- function loadHorse(rig){
-   new THREE.GLTFLoader().load(horseURL,({scene,animations})=>{
-     const mixer=new THREE.AnimationMixer(scene);
-     const clips=['Idle','Walk','Trot','Gallop'].map(name=>THREE.AnimationClip.findByName(animations,name));
-     const materials=new Set(),skeletons=new Set();
-     scene.traverse(n=>{
-       if(!n.isMesh)return;
-       materials.add(n.material);
-       if(n.skeleton)skeletons.add(n.skeleton);
-       n.frustumCulled=false;n.castShadow=true;
-     });
-     function dispose(){
-       mixer.stopAllAction();mixer.uncacheRoot(scene);
-       materials.forEach(m=>m.dispose());skeletons.forEach(s=>s.dispose?.());
-       if(!scene.parent)scene.traverse(n=>n.geometry?.dispose());
-     }
-     if(rig.removed||!clips.every(Boolean)){dispose();return;}
+ function attachHorseGLB(rig,{scene,animations},flat=false){
+   const mixer=new THREE.AnimationMixer(scene),clips=['Idle','Walk','Trot','Gallop'].map(name=>THREE.AnimationClip.findByName(animations,name));
+   const materials=new Set(),skeletons=new Set(),geometries=new Set(),skinned=[],proxies=[];
+   scene.traverse(n=>{
+     if(!n.isMesh)return;
+     for(const m of Array.isArray(n.material)?n.material:[n.material])if(m)materials.add(m);
+     geometries.add(n.geometry);
+     if(n.skeleton){skeletons.add(n.skeleton);skinned.push(n);}
+     n.frustumCulled=false;n.castShadow=true;
+   });
+   let disposed=false;
+   function dispose(){
+     if(disposed)return;disposed=true;
+     mixer.stopAllAction();mixer.uncacheRoot(scene);scene.parent?.remove(scene);
+     materials.forEach(m=>m.dispose());skeletons.forEach(s=>s.dispose?.());geometries.forEach(g=>g.dispose());
+   }
+   function fail(err){dispose();rig.glb=null;rig.glbState='error';if(!rig.removed)rig.armature.skinNode.visible=true;console.warn('Se conserva el caballo local',err);}
+   if(rig.removed){dispose();return false;}
+   try{
+     if(!clips.every(Boolean)||!skinned.length)throw Error('El GLB debe tener esqueleto y los cuatro aires.');
      scene.scale.set(1.1,1.13,1.2);
-     rig.node.add(scene);
-     rig.armature.skinNode.visible=false;
-     const actions=clips.map(clip=>mixer.clipAction(clip));
-     rig.glb={scene,dispose,step(dt){
-       const speed=rig.drive.speed;
-       const i=speed<.05?0:1+Math.round(mixGait(rig.motion));
-       const next=actions[i];
-       if(this.current!==next){
-         this.current?.fadeOut(.16);
-         next.reset().fadeIn(.16).play();
-         this.current=next;
+     if(flat)for(const n of skinned){
+       const g=n.geometry.clone(),p=g.attributes.position,mesh=new THREE.Mesh(g,n.material);
+       mesh.position.copy(n.position);mesh.quaternion.copy(n.quaternion);mesh.scale.copy(n.scale);
+       mesh.frustumCulled=false;
+       n.parent.add(mesh);n.visible=false;geometries.add(g);p.setUsage(THREE.DynamicDrawUsage);
+       proxies.push({source:n,mesh,p});
+     }
+     rig.node.add(scene);const actions=clips.map(clip=>mixer.clipAction(clip)),v=new THREE.Vector3();
+     let paint=Infinity;
+     const skinFlat=()=>{
+       rig.node.updateMatrixWorld(true);
+       for(const {source,mesh,p} of proxies){
+         const rest=source.geometry.attributes.position;
+         for(let i=0;i<p.count;i++){
+           v.fromBufferAttribute(rest,i);source.boneTransform(i,v);p.setXYZ(i,v.x,v.y,v.z);
+         }
+         p.needsUpdate=true;mesh.geometry.computeBoundingSphere();
        }
-       // Metros por ciclo a escala del mundo, según el tramo de apoyo.
-       next.timeScale=i?speed*clips[i].duration/[1,.96,1.76,2.93][i]:1;
-       mixer.update(Math.max(0,dt));
+     };
+     rig.glb={scene,dispose,proxies,step(dt){
+       if(disposed)return;
+       try{
+         const speed=rig.drive.speed,backwards=rig.motion.reverse,i=speed<.05?0:backwards?1:1+Math.round(mixGait(rig.motion)),next=actions[i];
+         if(this.current!==next){
+           this.current?.fadeOut(.16);next.reset().fadeIn(.16).play();if(backwards&&i)next.time=clips[i].duration;this.current=next;
+         }
+         next.timeScale=i?(backwards?-1:1)*speed*clips[i].duration/[1,.96,1.76,2.93][i]:1;
+         mixer.update(Math.max(0,dt));
+         if(flat&&(paint+=Math.max(0,dt))>=.05){paint=0;skinFlat();}
+       }catch(err){fail(err);}
      }};
      rig.glb.step(.16);
-   },undefined,err=>console.warn('Se conserva el caballo local',err));
+     if(!rig.glb)return false;
+     rig.armature.skinNode.visible=false;rig.glbState='ready';return true;
+   }catch(err){fail(err);return false;}
+ }
+ function loadHorse(rig,flat){
+   rig.glbState='loading';
+   const fail=err=>{if(rig.removed)return;rig.glbState='error';rig.armature.skinNode.visible=true;console.warn('Se conserva el caballo local',err);};
+   try{new THREE.GLTFLoader().load(horseURL,g=>attachHorseGLB(rig,g,flat),undefined,fail);}catch(err){fail(err);}
  }
  function removeRig(view,rig){rig.removed=true;rig.glb?.dispose();rig.shadow?.material?.dispose();view.unmodel(rig.node);}
  function buildRig(view,C){return mount(view,C.wagonRig({horseTint:'#bd8150',detail:view.state?.shadows===false?'medium':true}),C);}
@@ -284,7 +309,7 @@
        rig.node.add(loop,strap);return {side,loop,strap};
      });
    }
-   if(!view.flat&&horseURL&&THREE.GLTFLoader)loadHorse(rig);
+   if(horseURL&&THREE.GLTFLoader)loadHorse(rig,!!view.flat);
    return rig;
  }
  // Riendas: segmentos reutilizados, desde el filete deformado de la
@@ -330,5 +355,5 @@
    }
    return {step,active,dispose(){for(const rig of active.values())removeRig(view,rig);active.clear();}};
  }
- return {routes,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,poseRig,gait,animals,removeRig,tailPhysics,horseBob,AIRES,reins};
+ return {routes,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,attachHorseGLB,poseRig,gait,animals,removeRig,tailPhysics,horseBob,AIRES,reins};
 });

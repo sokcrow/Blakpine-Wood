@@ -87,3 +87,47 @@ test('el personaje real del motor, humano o mediano, conserva una pose montada v
    b.dispose?.();
  }}finally{globalThis.Path2D=hadPath;}
 });
+
+test('reversa: sale recto de una pared sin giro de 180, frena, no desmonta en movimiento',()=>{
+ const {h,w,r}=setup({walls:[F.box(0,0,5,4,4,.3)]});a.ok(r.start(w));hold(r,w,60);r.change();r.change();
+ hold(r,w,180,{z:1});const at=h.z;a.ok(at>2);a.equal(r.current.blocked,true);a.equal(r.current.speed,0);
+ hold(r,w,80,{z:-1});a.ok(h.z<at-.75);a.ok(Math.abs(h.yaw)<.001);a.ok(r.current.speed<-.8&&r.current.speed>=-R.REVERSE-.001);
+ a.ok(w.mount.reversing);a.equal(w.mount.gait,'paso');a.equal(r.gait.id,'galope');a.ok(w.vel[2]<0&&w.speed>0);
+ a.equal(r.stop(w).ok,false);hold(r,w,60);a.equal(r.current.speed,0);a.ok(r.stop(w).ok);
+});
+test('reversa no atraviesa un muro trasero y permite salir de una intrusión de NPC',()=>{
+ const {h,w,r,place}=setup({walls:[F.box(0,0,-4,4,4,.3)]});a.ok(r.start(w));hold(r,w,60);
+ hold(r,w,240,{z:-1});a.ok(h.z>-3);a.equal(r.current.speed,0);
+ hold(r,w,120,{z:1});a.ok(h.z>-1);
+ hold(r,w,60);const old=h.z,npc={pos:[h.x,0,h.z+1.2],height:1.7};place.space.bodies=()=>[w,npc];const before=npc.pos.slice();
+ hold(r,w,45,{z:-1});a.ok(h.z<old-.35);a.deepEqual(npc.pos,before);
+});
+test('IK de marcha atrás: los apoyos compensan el desplazamiento negativo y no corren al quedar quieto',()=>{
+ const legs=C.horseRig().parts.filter(p=>p.kind==='leg');let p={x:0,z:0,yaw:0,ridden:true},state={distance:0,stride:0};
+ for(let i=0;i<180;i++){
+   const q={...p,z:p.z-R.REVERSE/60},next=T.motion(p,q,1/60,state);
+   if(i>60)for(const leg of legs){const a0=T.gait(leg,state),a1=T.gait(leg,next);if(a0.stance&&a1.stance)a.ok(Math.abs(q.z-p.z+a1.z-a0.z)<.0002);}
+   state=next;p=q;
+ }
+ a.ok(state.reverse);a.ok(state.distance < -3.29);a.equal(state.gaitMix,0);
+ const d=state.distance;for(let i=0;i<60;i++)state=T.motion(p,p,1/60,state);a.equal(state.distance,d);a.ok(state.stride<.001);
+});
+
+test('el GLB de Codex conserva las cuatro animaciones en vista sencilla y aplica Walk hacia atrás',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),ctx=vm.createContext({THREE,console,ArrayBuffer,Uint8Array,TextDecoder,TextEncoder,Promise});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../juego/assets/vendor/GLTFLoader.js'),'utf8'),ctx);
+ const file=fs.readFileSync(path.join(__dirname,'../forest-horror/biblioteca/modelos_glb/caballo.glb')),buf=file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength);
+ const glb=await new Promise((resolve,reject)=>new THREE.GLTFLoader().parse(buf,'',resolve,reject));
+ const scene=new THREE.Scene(),view={state:{shadows:false},flat:true,model(){const n=new THREE.Group();scene.add(n);return n;},unmodel(n){scene.remove(n);}};
+ const rig=T.buildHorse(view,C,{saddle:true});
+ a.ok(T.attachHorseGLB(rig,glb,true));a.equal(rig.glbState,'ready');a.equal(rig.armature.skinNode.visible,false);
+ a.equal(rig.glb.proxies.length,7);a.ok(rig.glb.proxies.every(p=>p.mesh.isMesh&&!p.mesh.isSkinnedMesh&&!p.source.visible&&p.p.array.every(Number.isFinite)));
+ const p=rig.glb.proxies[0],rest=p.p.array.slice();
+ const pos={x:0,z:0,yaw:0,ridden:true};
+ for(let i=0;i<7;i++){pos.z-=R.REVERSE*.06;T.poseRig(rig,pos,0,.06);}
+ a.ok(rig.motion.reverse);a.equal(rig.glb.current.getClip().name,'Walk');a.ok(rig.glb.current.timeScale<0);
+ a.ok(p.p.array.some((v,i)=>Math.abs(v-rest[i])>.01),'se deforma la piel del GLB, no una malla distinta');
+ a.ok(p.p.array.every(Number.isFinite));
+ const t=rig.glb.current.time;pos.z-=R.REVERSE*.06;T.poseRig(rig,pos,0,.06);a.ok(rig.glb.current.time<t||t<.12);
+ T.removeRig(view,rig);a.equal(rig.glb.scene.parent,null);
+});
