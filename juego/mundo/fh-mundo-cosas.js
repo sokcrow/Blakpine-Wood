@@ -183,8 +183,86 @@
       const X=x*1.57,eye=[[X,1.83,1.215],[X,1.875,1.215],[X,1.875,1.26],[X,1.83,1.26]];
       p.push(skin(F.solid([x>0?eye:[...eye].reverse()],{ghost:true,tint:'#171510'}),'cuero'));
     }
+    return p.map(s=>s.hidden?s:{...s,ink:false});
+  }
+  // Caballo de tiro de silueta anatómica. Secciones elípticas siguiendo el eje
+  // de cada músculo; sin alambres de arista ni cubos visibles. El volumen de
+  // colisión es independiente. La versión cercana reutiliza estas piezas.
+  const horseSmooth=(rows,tint,cell='cuero')=>{
+    const s=loft(rows,tint,cell),sum=new Map();
+    s.ink=false;
+    for(let i=0;i<s.faces.length;i++)for(const p of s.faces[i]){
+      const k=p.join(','),n=sum.get(k)||[0,0,0],f=s.planes[i];
+      sum.set(k,n.map((v,j)=>v+f[j]));
+    }
+    s.nrm=s.faces.map(f=>f.map(p=>nrm(sum.get(p.join(',')))));
+    return s;
+  };
+  // [y,z,semiancho,semialto]: los anillos son perpendiculares a la tangente
+  // del eje y dan continuidad real a pecho, vientre, cuello y morro.
+  function horseTube(rows,tint,n=10,cell='cuero',x=0){
+    return horseSmooth(rows.map(([y,z,w,h],j)=>{
+      const a=rows[Math.max(0,j-1)],b=rows[Math.min(rows.length-1,j+1)],dy=b[0]-a[0],dz=b[1]-a[1],m=hypot(dy,dz)||1;
+      return Array.from({length:n},(_,i)=>{const t=TAU*i/n;return [x+w*cos(t),y+dz/m*h*sin(t),z-dy/m*h*sin(t)];});
+    }),tint,cell);
+  }
+  function horseEllipsoid(x,y,z,rx,ry,rz,tint,n=8){
+    return horseTube([[y,z-rz,.02,.025],[y,z-rz*.55,rx*.83,ry*.83],[y,z,rx,ry],[y,z+rz*.55,rx*.83,ry*.83],[y,z+rz,.02,.025]],tint,n,'cuero',x);
+  }
+  // IK de dos huesos en el plano sagital. El objetivo es el tobillo, no una
+  // rotación decorativa: las pezuñas conservan el contacto durante el apoyo.
+  function horseLeg(hip,front,footZ=hip[2],lift=0){
+    const A=.63,B=.68,ankle=.105+lift,dy=ankle-hip[1],dz=footZ-hip[2],
+      d=min(A+B-.0005,max(.06,hypot(dy,dz))),uy=dy/(hypot(dy,dz)||1),uz=dz/(hypot(dy,dz)||1),
+      along=(A*A-B*B+d*d)/(2*d),bend=Math.sqrt(max(0,A*A-along*along))*(front?-1:1),
+      ky=hip[1]+uy*along-uz*bend,kz=hip[2]+uz*along+uy*bend,fy=hip[1]+uy*d,fz=hip[2]+uz*d;
+    return {knee:[hip[0],ky,kz],foot:[hip[0],fy,fz],upper:Math.atan2(hip[2]-kz,hip[1]-ky),lower:Math.atan2(kz-fz,ky-fy)};
+  }
+  function detailedHorse(tint='#885a3a', rig=null,offset=0,detail=true){
+    const dark=mix(tint,.48),mane='#382820',hoof='#3b322b',n=detail?10:6,q=detail?8:5,
+      p=[F.box(0,.50,0,.79,1.32,2.5,0,{mat:'tabla',hidden:true})];
+    const add=(kind,list,pivot,extra={})=>{
+      if(!rig){p.push(...put(list,{x:pivot[0],y:pivot[1],z:pivot[2],tip:extra.rest||0}));return;}
+      rig.push({kind,list,pivot:[pivot[0],pivot[1],pivot[2]+offset],...extra});
+    };
+    // Lomo curvado, grupa redondeada, pecho profundo y vientre recogido.
+    const trunk=horseTube([[1.28,-1.06,.06,.13],[1.33,-.91,.24,.31],[1.36,-.68,.36,.39],[1.34,-.30,.37,.42],[1.31,.10,.39,.45],[1.35,.46,.35,.43],[1.40,.71,.25,.36],[1.38,.84,.10,.22]],tint,n);
+    add('breath',put([trunk],{y:-1.34}),[0,1.34,0]);
+    // Cuello potente que nace en la cruz y se estrecha hacia la nuca.
+    const neck=horseTube([[1.33,.42,.29,.34],[1.51,.59,.27,.32],[1.72,.71,.22,.27],[1.92,.84,.17,.21],[2.02,1.00,.13,.15]],tint,n);
+    const head=horseTube([[2.03,.91,.08,.10],[2.02,1.01,.185,.20],[1.95,1.16,.19,.20],[1.83,1.30,.145,.145],[1.69,1.44,.125,.11],[1.66,1.57,.145,.09],[1.68,1.63,.10,.055]],tint,n);
+    const muzzle=horseTube([[1.66,1.44,.124,.083],[1.65,1.53,.147,.10],[1.66,1.62,.10,.06]],mix(tint,.63),q);
+    const crest=horseTube([[1.51,.37,.095,.10],[1.72,.48,.10,.12],[1.93,.65,.093,.12],[2.10,.90,.080,.09],[2.09,1.03,.035,.048]],mane,q);
+    const headPieces=[neck,head,muzzle,crest];
+    for(const side of [-1,1]){
+      // Orejas triangulares, con base gruesa y punta estrecha, no botones.
+      const X=side*.115,ear=horseTube([[2.13,.94,.056,.052],[2.23,.93,.049,.042],[2.34,.88,.012,.014]],tint,5,'cuero',X);
+      headPieces.push(ear);
+      // Vista lateral: ojo oscuro, brillo pequeño y narina en el hocico.
+      headPieces.push(horseEllipsoid(side*.174,1.99,1.18,.024,.037,.052,'#27211d',6));
+      headPieces.push(horseEllipsoid(side*.129,1.69,1.555,.013,.023,.032,'#41332d',5));
+      if(detail)headPieces.push(horseEllipsoid(side*.193,2.002,1.192,.006,.009,.010,'#ad947b',5));
+    }
+    // Lucero estrecho en el frente (no se confunde con ojos humanos).
+    if(detail)headPieces.push(horseTube([[2.066,1.157,.035,.030],[1.962,1.34,.026,.025],[1.79,1.48,.013,.019]],'#d7c6a7',5));
+    const neckPivot=[0,1.40,.51];add('head',put(headPieces,{y:-neckPivot[1],z:-neckPivot[2]}),neckPivot);
+    const tailPivot=[0,1.57,-.94],tail=horseTube([[0,0,.10,.10],[-.19,-.10,.105,.11],[-.43,-.14,.092,.08],[-.74,-.17,.065,.069],[-.99,-.23,.025,.038]],mane,q);
+    add('tail',[tail],tailPivot);
+    for(const side of [-1,1])for(const front of [false,true]){
+      const z=front?.50:-.69,hip=[side*(front?.245:.275),1.30,z],
+        phase=(side<0?(front?.25:0):(front?.75:.5)),rest=horseLeg(hip,front);
+      // Cuádriceps/antebrazo se afinan hacia la articulación y los tendones.
+      const upper=horseTube([[.10,0,front?.126:.166,front?.146:.188],[-.06,0,front?.135:.176,front?.159:.205],[-.28,0,.098,.118],[-.53,0,.063,.075],[-.64,0,.063,.068]],tint,q);
+      const lower=horseTube([[.035,0,.063,.069],[-.16,0,.056,.059],[-.48,0,.042,.050],[-.67,0,.060,.069]],dark,q);
+      const foot=horseTube([[-.095,.025,.086,.037],[-.059,.019,.083,.048],[.025,0,.059,.065]],hoof,q);
+      const common={hip:[hip[0],hip[1],hip[2]+offset],phase,front};
+      add('leg',[upper],hip,{...common,rest:rest.upper});
+      add('shin',[lower],rest.knee,{...common,rest:rest.lower});
+      add('hoof',[foot],rest.foot,common);
+    }
     return p;
   }
+  function horseRig(o={}){const parts=[],body=detailedHorse(o.tint,parts,0,o.detail!==false);return {body,parts};}
   const cargoSack=tint=>[lathe([[.19,0,'costal'],[.29,.22],[.10,.53],[0,.60]],{n:6,turns:1,tint})];
   const cargoBarrel=(r,h)=>[lathe([[r*.83,0,'barril'],[r,h*.5],[r*.83,h,'tapa'],[0,h]],{n:5,turns:1})];
   const wagonCargo = () => [...put(crate(.66,.60,'caja'),{x:-.38,y:.85,z:-.64}),...put(crate(.61,.47,'hierro'),{x:.36,y:.85,z:-.62}),...put(cargoBarrel(.30,.80),{x:-.35,y:.85,z:.31}),...put(cargoSack('#d9c8a3'),{x:.40,y:.85,z:.38})];
@@ -225,7 +303,15 @@
       }
     }
     if(o.loaded!==false)p.push(...wagonCargo());
-    if(o.horse!==false){p.push(...put(draftHorse(o.horseTint,rig),{z:3.12}));p.push(stick([-.39,1.01,2.75],[.39,1.01,2.75],.10,'cuero',{tint:'#4a3325'}));}
+    if(o.horse!==false){
+      p.push(...put(o.detail?detailedHorse(o.horseTint,rig,3.12,o.detail!=='medium'):draftHorse(o.horseTint,rig),{z:3.12}));
+      p.push(stick([-.39,1.01,2.75],[.39,1.01,2.75],.10,'cuero',{tint:'#4a3325'}));
+      if(o.detail)for(const side of [-1,1]){
+        // Tirantes de cuero: conectan el tiro al petral, no flotan junto al cuerpo.
+        p.push(stick([side*.39,1.01,2.75],[side*.30,1.30,3.67],.045,'cuero',{tint:'#4a3325',ink:false}));
+        p.push(stick([side*.30,1.30,3.67],[side*.19,1.63,3.79],.06,'cuero',{tint:'#4a3325',ink:false}));
+      }
+    }
     return p;
   }
   // Mismo modelo del catálogo, separado en ocho pivotes para la marcha.
@@ -296,5 +382,5 @@
   const TONES = ['#7fb0cf', '#b9574c', '#79b46a', '#c79be0', '#e0b25a'];
   function goods(t) { const [k, n] = String(t).split(':'), i = +n || 0; if (k === 'botella') return bottle(i, TONES[(i * 3 + 1) % 5]); if (k === 'pan') return put([lathe([[.0, 0, 'pan'], [.07, .02], [.085, .13], [.07, .25], [0, .28]], {n: 8, turns: 1})], {roll: PI / 2, x: .14, y: .07}); if (k === 'hogaza') return [lathe([[.10, 0, 'pan'], [.13, .04], [.09, .10], [0, .12]], {n: 9, turns: 1})]; if (k === 'queso') return [lathe([[.11, 0, 'queso'], [.11, .09, 'queso'], [0, .09]], {n: 10, turns: 2, ink: [0, 1]})]; if (k === 'pez') return put(fish(.32), {y: .045}); if (k === 'vasija') return jug(.42); if (k === 'cubeta') return put(bucket(null, false), {size: .7}); if (k === 'libros') return [slab(.34, .24, .16, 'libros', {top: 'tela'})]; if (k === 'caja') return [slab(.24, .18, .2, i ? 'hierro' : 'caja')]; if (k === 'costal') return put(sack(), {size: .42}); if (k === 'col') return [lathe([[.05, 0, 'col'], [.11, .05], [.10, .12], [0, .17]], {n: 8, turns: 1})]; if (k === 'calabaza') return [lathe([[.06, 0, 'calabaza'], [.13, .05], [.12, .13], [.03, .17, 'mango'], [.015, .22], [0, .22]], {n: 10, turns: 1})]; if (k === 'canasta') return basket(['manzanas', 'pan', 'col', 'calabaza', 'queso'][i]); if (k === 'tela') return put([lathe([[0, 0, 'tela'], [.06, .001, 'tela'], [.06, .3], [0, .301]], {n: 8, turns: 1, tint: TONES[i % 5]})], {roll: PI / 2, x: .15, y: .06}); if (k === 'monedas') return [lathe([[.09, 0, 'monedas'], [.05, .035], [0, .045]], {n: 7, turns: 1})]; if (k === 'lingote') return [slab(.2, .05, .08, 'metal', {tint: i ? '#e8c65c' : '#aab2bd'})]; if (k === 'herradura') return [slab(.12, .02, .13, 'metal', {tint: '#7c828e'})]; return [slab(.2, .2, .16, 'caja')]; }
   const SHELF = {mixto: ['botella:0', 'libros', 'vasija', 'caja', 'botella:3', 'tela:1', 'cubeta', 'costal'], botellas: ['botella:0', 'botella:1', 'botella:2', 'botella:3', 'botella:4', 'vasija'], pan: ['hogaza', 'pan', 'canasta:1', 'pan', 'hogaza', 'costal'], libros: ['libros', 'libros', 'vasija', 'libros', 'botella:2'], herreria: ['lingote', 'caja:1', 'herradura', 'lingote', 'cubeta', 'caja:1'], casa: ['vasija', 'cubeta', 'hogaza', 'costal', 'botella:4', 'tela:0', 'queso']};
-  return {NAMES, COLS, ROWS, SIDE, uvOf, paint, lathe, slab, stick, wedge, skin, put, mix, barrel, crate, sack, bucket, jug, vat, bottle, bush, basket, fish, log, wheel, wagonCargo, wagonRig, wagonCargoFor, cargoKey, goods, SHELF, FILL, LOOSE, things};
+  return {NAMES, COLS, ROWS, SIDE, uvOf, paint, lathe, slab, stick, wedge, skin, put, mix, barrel, crate, sack, bucket, jug, vat, bottle, bush, basket, fish, log, wheel, wagonCargo, wagonRig, horseRig, horseLeg, wagonCargoFor, cargoKey, goods, SHELF, FILL, LOOSE, things};
 });

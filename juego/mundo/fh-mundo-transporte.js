@@ -69,17 +69,62 @@
    const phase=state.distance/1.42*2*PI+(part.phase||0)*2*PI;
    const swing=sin(phase);return {angle:swing*.32*state.stride,lift:Math.max(0,cos(phase))*.09*state.stride};
  }
- // Se crean las ocho piezas una sola vez y se vinculan al padre de la carreta.
- // El motor de vista provee las mallas, no hace falta otra escena o un motor aparte.
- function buildRig(view,C){
-   const rig=C.wagonRig({horseTint:'#885a3a'}),node=view.model(rig.body,{priority:true});
-   const parts=rig.parts.map(part=>{const mesh=view.model(part.list);mesh.position.set(...part.pivot);node.add(mesh);return {part,mesh};});
-   return {node,parts,prev:null,motion:{distance:0,stride:0}};
+ // Marcha de cuatro tiempos. El tramo de apoyo recorre exactamente los
+ // metros del caballo: la pezuña permanece fija en el suelo, y al despegar
+ // pasa de atrás hacia delante con arco. Suavizamos el arranque y reposo.
+ function gait(part,state){
+   const cycle=1.48,stance=.61,u=((state.distance/cycle+(part.phase||0))%1+1)%1,half=cycle*stance/2;
+   const k=u<stance?u/stance:(u-stance)/(1-stance),s=k*k*(3-2*k);
+   const z=u<stance?half-cycle*u:-half+2*half*s;
+   const lift=u<stance?0:.22*sin(PI*k)**2;
+   return {z:part.hip[2]+z*state.stride,lift:lift*state.stride,stance:u<stance};
  }
+ function mount(view,spec,solver){
+   const node=view.model(spec.body,{priority:true});
+   const parts=spec.parts.map(part=>{const mesh=view.model(part.list);mesh.position.set(...part.pivot);node.add(mesh);return {part,mesh};});
+   return {node,parts,solver,prev:null,clock:0,motion:{distance:0,stride:0}};
+ }
+ function buildRig(view,C){return mount(view,C.wagonRig({horseTint:'#885a3a',detail:view.state?.shadows===false?'medium':true}),C.horseLeg);}
+ function buildHorse(view,C,o={}){return mount(view,C.horseRig(o),C.horseLeg);}
  function poseRig(rig,p,y,dt){
-   rig.motion=motion(rig.prev,p,dt,rig.motion);rig.prev={...p};
+   rig.motion=motion(rig.prev,p,dt,rig.motion);rig.prev={...p};rig.clock+=Math.max(0,dt);
    rig.node.position.set(p.x,y,p.z);rig.node.rotation.y=p.yaw;
-   for(const {part,mesh} of rig.parts){const a=animation(part,rig.motion);mesh.rotation.x=a.angle;mesh.position.y=part.pivot[1]+a.lift;}
+   const walk=rig.motion.distance/1.48*2*PI,t=rig.clock,v=rig.motion.stride;
+   // El mismo cálculo cinemático mueve articulaciones y pezuña del mismo lado.
+   const legs=new Map();
+   for(const {part,mesh} of rig.parts){
+     if(part.kind==='wheel'){mesh.rotation.x=animation(part,rig.motion).angle;continue;}
+     if(part.hip){
+       const id=part.hip.join(',');let pose=legs.get(id);
+       if(!pose){const g=gait(part,rig.motion);pose=rig.solver(part.hip,part.front,g.z,g.lift);legs.set(id,pose);}
+       if(part.kind==='leg'){mesh.position.set(...part.hip);mesh.rotation.x=pose.upper;}
+       else if(part.kind==='shin'){mesh.position.set(...pose.knee);mesh.rotation.x=pose.lower;}
+       else if(part.kind==='hoof'){mesh.position.set(...pose.foot);mesh.rotation.x=0;}
+       continue;
+     }
+     if(part.kind==='breath'){mesh.scale.x=1+.018*sin(t*1.7);mesh.scale.y=1+.009*sin(t*1.7);}
+     else if(part.kind==='head'){
+       mesh.rotation.x=.027*sin(t*1.15)+v*.07*sin(walk*2);
+       mesh.rotation.y=.065*sin(t*.63)*(1-v);
+     }else if(part.kind==='tail'){
+       mesh.rotation.y=.20*sin(t*1.5)+.12*v*sin(walk);mesh.rotation.x=.06*sin(t*1.33+1);
+     }
+   }
  }
- return {routes,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,poseRig};
+ // Los caballos del mapa conservan colisión local y reciben cuerpo animado
+ // solo cuando el jugador se acerca. Se liberan mallas al alejarse.
+ function animals(view,C,list){
+   const active=new Map(),range=42,far=49;
+   function step(me,dt){
+     if(!me)return;
+     for(const h of list){
+       const d=hypot(h.x-me[0],h.z-me[2]);let rig=active.get(h.id);
+       if(d>far&&rig){active.delete(h.id);view.unmodel(rig.node);continue;}
+       if(d<range&&!rig){rig=buildHorse(view,C,{tint:h.tint,detail:view.state?.shadows!==false});rig.clock=h.id.length*.79;active.set(h.id,rig);}
+       if(rig){poseRig(rig,h,h.y,dt);rig.node.visible=true;}
+     }
+   }
+   return {step,active,dispose(){for(const rig of active.values())view.unmodel(rig.node);active.clear();}};
+ }
+ return {routes,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,poseRig,gait,animals};
 });

@@ -70,12 +70,59 @@ test('un giro comprueba el espacio barrido por el caballo, no solo ambos extremo
 test('la integración usa pivotes reales de Three en la escena normal y no reconstruye mallas por cuadro',()=>{
  const THREE=require('../juego/assets/vendor/three.min'),C=require('../juego/mundo/fh-mundo-cosas'),scene=new THREE.Scene();let builds=0;
  const view={model(list){builds++;a.ok(list.length>0);const node=new THREE.Group();scene.add(node);return node;}};
- const rig=T.buildRig(view,C);a.equal(builds,9);a.equal(scene.children.length,1);a.equal(rig.node.children.length,8);
+ const rig=T.buildRig(view,C);a.equal(builds,20);a.equal(scene.children.length,1);a.equal(rig.node.children.length,19);
  T.poseRig(rig,{x:8,z:-7,yaw:Math.PI},0,.1);scene.updateMatrixWorld(true);
  const wh=rig.parts.find(p=>p.part.kind==='wheel'),offset=new THREE.Vector3(...wh.part.pivot).applyMatrix4(rig.node.matrixWorld);
  a.ok(offset.distanceTo(wh.mesh.getWorldPosition(new THREE.Vector3()))<1e-6);
  for(let i=1;i<=10;i++)T.poseRig(rig,{x:8,z:-7-i*.1,yaw:Math.PI},0,.1);
- scene.updateMatrixWorld(true);a.equal(builds,9);a.ok(Math.abs(wh.mesh.rotation.x-2)<1e-6);
+ scene.updateMatrixWorld(true);a.equal(builds,20);a.ok(Math.abs(wh.mesh.rotation.x-2)<1e-6);
  a.ok(rig.parts.filter(p=>p.part.kind==='leg').some(p=>Math.abs(p.mesh.rotation.x)>.05));
  a.ok(new THREE.Vector3(...wh.part.pivot).applyMatrix4(rig.node.matrixWorld).distanceTo(wh.mesh.getWorldPosition(new THREE.Vector3()))<1e-6);
+});
+
+test('caballo detallado: silueta orgánica, normales sanas, límites por nivel de detalle',()=>{
+ const C=require('../juego/mundo/fh-mundo-cosas');
+ const r=C.horseRig({detail:true}),m=C.horseRig({detail:false}),tri=l=>l.reduce((n,s)=>n+s.faces.reduce((n,f)=>n+f.length-2,0),0);
+ const all=r=>[...r.body,...r.parts.flatMap(p=>p.list)];
+ a.ok(tri(all(r))<1800&&tri(all(m))<1100&&tri(all(r))>tri(all(m)));
+ for(const k of ['leg','shin','hoof'])a.equal(r.parts.filter(p=>p.kind===k).length,4);
+ for(const k of ['head','breath','tail'])a.equal(r.parts.filter(p=>p.kind===k).length,1);
+ for(const s of all(r).filter(s=>!s.hidden)){
+   a.equal(s.ink,false,'sin líneas negras de alambre');
+   a.ok(s.lo.every(Number.isFinite)&&s.hi.every(Number.isFinite));
+   a.ok(s.nrm.every(f=>f.every(q=>Math.abs(Math.hypot(...q)-1)<1e-5)));
+   a.ok(s.planes.every(q=>Math.abs(Math.hypot(...q.slice(0,3))-1)<1e-5));
+   a.ok(s.uv.every(f=>f.every(p=>p.every(v=>v>=0&&v<=1))));
+ }
+});
+test('cuatro apoyos: durante apoyo la pezuña no patina; recoge la pata en vuelo',()=>{
+ const C=require('../juego/mundo/fh-mundo-cosas'),r=C.horseRig(),legs=r.parts.filter(p=>p.kind==='leg');
+ a.equal(new Set(legs.map(p=>p.phase)).size,4);
+ for(const p of legs){
+   let previous=null,raised=false;
+   for(let t=0;t<3;t+=.005){
+     const g=T.gait(p,{distance:t,stride:1}),pose=C.horseLeg(p.hip,p.front,g.z,g.lift);
+     a.ok(pose.foot[1]>=.1049);
+     a.ok(Math.abs(Math.hypot(...pose.knee.map((x,i)=>x-p.hip[i]))-.63)<1e-6);
+     a.ok(Math.abs(Math.hypot(...pose.foot.map((x,i)=>x-pose.knee[i]))-.68)<1e-6);
+     if(g.stance&&previous?.stance){a.ok(Math.abs(pose.foot[2]+t-previous.world)<1e-6,'sin patinaje durante apoyo');a.ok(Math.abs(pose.foot[1]-.105)<1e-6);}
+     if(g.lift>.16)raised=true;
+     previous={stance:g.stance,world:pose.foot[2]+t};
+   }
+   a.ok(raised);
+ }
+});
+test('reposo respira y mueve cabeza y cola; al alejarse se libera sin perder colisión',()=>{
+ const THREE=require('../juego/assets/vendor/three.min'),C=require('../juego/mundo/fh-mundo-cosas'),L=require('../juego/mundo/fh-mundo-lugar'),P=require('../juego/mundo/fh-mundo-puerto'),place=L.place(P),scene=new THREE.Scene();
+ const view={state:{shadows:false},model(){const n=new THREE.Group();scene.add(n);return n;},unmodel(n){scene.remove(n);}};
+ a.equal(place.animals.length,1);const h=place.animals[0],animals=T.animals(view,C,place.animals);
+ const hit=place.space.ray([h.x-3,h.y+1,h.z],[1,0,0],6);a.ok(hit?.s.hidden);
+ animals.step([h.x,h.y,h.z-4],.1);a.equal(animals.active.size,1);a.equal(scene.children.length,1);
+ const rig=animals.active.get(h.id),head=rig.parts.find(x=>x.part.kind==='head').mesh,tail=rig.parts.find(x=>x.part.kind==='tail').mesh,was=[head.rotation.x,tail.rotation.y];
+ for(let i=0;i<20;i++)animals.step([h.x,h.y,h.z-4],.1);
+ a.notDeepEqual([head.rotation.x,tail.rotation.y],was);a.equal(rig.motion.distance,0);
+ for(const x of rig.parts.filter(x=>x.part.kind==='hoof'))a.ok(Math.abs(x.mesh.position.y-.105)<1e-6);
+ animals.step([h.x+60,h.y,h.z],.1);a.equal(animals.active.size,0);a.equal(scene.children.length,0);
+ a.ok(place.space.ray([h.x-3,h.y+1,h.z],[1,0,0],6)?.s.hidden);
+ animals.step([h.x,h.y,h.z-4],.1);a.equal(animals.active.size,1);animals.dispose();a.equal(scene.children.length,0);
 });

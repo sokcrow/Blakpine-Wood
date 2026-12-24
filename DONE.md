@@ -35,3 +35,9 @@ Siguientes cortes: red de asentamientos/transportes determinista, descarga con t
 - Conflictos resueltos en juego y vecinos: censo antes del hogar, selección cercana con presupuesto en el modo de mundo y liberación de puertas al retirar un cuerpo. Sin sustituir los controles de autor.
 - El catálogo conserva el límite existente de 700 triángulos por objeto: caballo 272, carreta cargada con caballo 691, barco 636. Se conserva colisión, cubierta, hueco de pasarela, cuatro ruedas y las cuatro patas articuladas. La carga dinámica mantiene el manifiesto.
 - El cierre/rebloqueo diferido de puertas compartidas sigue pendiente. Tampoco se certifican aún las escoltas, viaje físico completo, sincronización P2P o rendimiento en teléfono físico.
+
+## Caballos vivos — anatomía y marcha articulada
+- El cuerpo cercano está modelado con secciones elípticas orgánicas, cuello y morro proporcionados, crin, orejas, ojos, narinas, cola y patas afinadas. Normales suavizadas, sin líneas de alambre sobre la piel. Dos niveles de detalle en ejecución (1690/1046 triángulos del caballo); el catálogo estático compacto conserva el límite de 700.
+- La marcha tiene cuatro tiempos, hombro/cadera, rodilla/corvejón y pezuña por extremidad. IK de dos segmentos sobre el suelo: el apoyo recorre exactamente los metros avanzados, la pata se recoge y la pezuña se apoya plana. Ruedas siguen la distancia real, sin rodar al bloquearse.
+- De pie respiran, mueven la cabeza y agitan la cola. Los caballos del mapa también se animan, con cuerpos acotados por distancia y colisión persistente separada. Sin nuevas dependencias.
+- Validación geométrica y cinemática local, continuidad de carga y ruta. Sin certificación de móvil físico, multijugador o ciclo completo real de viaje.
