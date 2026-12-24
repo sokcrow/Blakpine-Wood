@@ -1,7 +1,7 @@
 /* Eirden libre: reloj y abasto compartidos por los asentamientos de la partida.
  * El registro de transporte y las existencias gestionadas se guardan en un solo valor:
  * no se puede guardar una entrega sin su mercancía o revivir un envío al volver al pueblo.
- * La costa es un nodo de abasto provisional, no un mapa jugable ni una afirmación de distancias del lore.
+ * El puerto es una escena jugable; sus tiempos y el nombre son provisionales, no lore canónico.
  */
 (function(root,factory){
   'use strict';
@@ -11,13 +11,13 @@
   root.FHMundoRed=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(A,T,W){
   'use strict';
-  const KEY='lumen.eirden.abasto.v2', GOODS=['raciones','sal','aceite'], SHOPS={villa:'tienda',odhar:'almacen'}, NAMES={costa:'Costa (origen de abasto)',villa:'Vado del Sauce',odhar:'Beinn Odhar'};
-  const ROADS=[{id:'mar',kind:'barco',from:'costa',to:'villa',minutes:180,unloadMinutes:30,risk:0,guards:0,capacity:26},{id:'camino-villa-odhar',kind:'carreta',from:'villa',to:'odhar',minutes:240,unloadMinutes:30,risk:32,guards:2,capacity:18}];
+  const KEY='lumen.eirden.abasto.v2', GOODS=['raciones','sal','aceite'], SHOPS={puerto:'almacen',villa:'tienda',odhar:'almacen'}, NAMES={costa:'Mar abierto',puerto:'Puerto costero',villa:'Vado del Sauce',odhar:'Beinn Odhar'};
+  const ROADS=[{id:'mar-puerto',kind:'barco',from:'costa',to:'puerto',minutes:180,unloadMinutes:30,risk:0,guards:0,capacity:26},{id:'camino-puerto-villa',kind:'carreta',from:'puerto',to:'villa',minutes:120,unloadMinutes:30,risk:16,guards:2,capacity:26},{id:'camino-villa-odhar',kind:'carreta',from:'villa',to:'odhar',minutes:240,unloadMinutes:30,risk:32,guards:2,capacity:18}];
   const SHIP={raciones:12,sal:8,aceite:6}, CART={raciones:8,sal:6,aceite:4}, RESERVE={raciones:6,sal:3,aceite:2};
   const copy=v=>JSON.parse(JSON.stringify(v)), qty=x=>Number.isSafeInteger(x)&&x>=0?x:0, minute=c=>Math.floor(W.absoluteMinute(c)-W.absoluteMinute({year:1000,month:1,day:1,minutes:0}));
   const read=(storage,key)=>{const v=storage.getItem(key);return v===null||v===''?null:JSON.parse(v);};
   function open({storage,maps,current,clock,seed='eirden-abasto-v2'}){
-    if(!SHOPS[current]||!maps?.villa?.shops?.tienda||!maps?.odhar?.shops?.almacen)throw Error('RED_MAPAS');
+    if(!SHOPS[current]||Object.entries(SHOPS).some(([id,shop])=>!maps?.[id]?.shops?.[shop]))throw Error('RED_MAPAS');
     let saved;
     try{saved=read(storage,KEY);}catch{throw Error('RED_GUARDADO_DANADO');}
     if(saved&&(!saved.state||saved.v!==2||saved.state.v!==1||!saved.markets||!saved.clock||!Number.isSafeInteger(saved.nextShip)||!Array.isArray(saved.carts)))throw Error('RED_GUARDADO_DANADO');
@@ -32,7 +32,10 @@
     let date=copy(saved?.clock||clock);
     const stocks=()=>Object.fromEntries(Object.keys(SHOPS).map(id=>[id,Object.fromEntries(GOODS.map(g=>[g,qty(market[id].shops[SHOPS[id]].stock[g])]))]));
     let state=saved?.state||A.create({seed,minute:minute(date),places:[{id:'costa',stock:{raciones:180,sal:120,aceite:90}},...Object.entries(stocks()).map(([id,stock])=>({id,stock}))],roads:ROADS});
-    let nextShip=saved?.nextShip??state.minute+30,carts=saved?.carts?.map(x=>({...x}))||[],shipNo=qty(saved?.shipNo),cartNo=qty(saved?.cartNo),lastEvents=Array.isArray(saved?.lastEvents)?saved.lastEvents.slice(-12):[];
+    // Migración de la previsualización anterior: una carga ya despachada conserva
+    // su destino y no vuelve al almacén. Los siguientes barcos usan la nueva costa.
+    if(!state.stock.puerto){state.stock.puerto=stocks().puerto;for(const r of ROADS)state.links[r.id]={...(state.links[r.id]||r)};}
+    let nextShip=saved?.nextShip??state.minute+30,carts=saved?.carts?.map(x=>({...x,road:x.road||'camino-villa-odhar'}))||[],shipNo=qty(saved?.shipNo),cartNo=qty(saved?.cartNo),lastEvents=Array.isArray(saved?.lastEvents)?saved.lastEvents.slice(-12):[];
     // El mercado vivo es la entrada de compras y ventas; el libro de abasto mueve solo estas mercancías.
     function collect(){for(const [id,stock] of Object.entries(stocks()))state.stock[id]=stock;}
     function mirror(){for(const id of Object.keys(SHOPS))for(const g of GOODS)market[id].shops[SHOPS[id]].stock[g]=qty(state.stock[id][g]);}
@@ -48,7 +51,8 @@
       const r=A.advance(state,{minute:at,expected:state.rev});state=r.state;
       for(const e of r.result){
         const t=state.shipments[e.id];add({...e,cargo:t.cargo});
-        if(e.kind==='entrega'&&t.road==='mar')carts.push({at:at+45,ship:t.id});
+        if(e.kind==='entrega'&&t.to==='puerto')carts.push({at:at+45,ship:t.id,road:'camino-puerto-villa'});
+        if(e.kind==='entrega'&&t.to==='villa')carts.push({at:at+45,ship:t.id,road:'camino-villa-odhar'});
       }
     }
     function nextTransit(){return Math.min(Infinity,...Object.values(state.shipments).filter(t=>t.status==='en_camino'||t.status==='descargando').map(t=>t.status==='descargando'?t.unloadAt:t.incident?t.at:t.arrive));}
@@ -63,9 +67,9 @@
         const at=Math.min(to,Math.max(state.minute,nextShip),Math.max(state.minute,cartAt),Math.max(state.minute,nextTransit()));
         advanceAt(at);
         // Procesar primero llegadas y luego nuevos despachos de la misma hora.
-        if(nextShip<=state.minute){const id='mar.'+(++shipNo);send('mar',id,cargoFrom('costa',SHIP));nextShip=state.minute+1440;}
+        if(nextShip<=state.minute){const id='mar.'+(++shipNo);send('mar-puerto',id,cargoFrom('costa',SHIP));nextShip=state.minute+1440;}
         const due=carts.filter(x=>x.at<=state.minute);carts=carts.filter(x=>x.at>state.minute);
-        for(const x of due){const id='carreta.'+(++cartNo);send('camino-villa-odhar',id,cargoFrom('villa',CART,RESERVE));}
+        for(const x of due){if(x.road==='camino-puerto-villa')send(x.road,'carreta-puerto.'+x.ship,cargoFrom('puerto',SHIP));else send(x.road,'carreta.'+(++cartNo),cargoFrom('villa',CART,RESERVE));}
         if(++guard>10000)throw Error('RED_SALTO_EXCESIVO');
       }
       mirror();
@@ -80,7 +84,7 @@
     }
     // Al restaurar, tiendas y libro son parte de la misma instantánea; las existencias de las tiendas mandan.
     collect();
-    return {market:id=>market[id],current,clock:()=>copy(date),save,tick,view,snapshot,journey:to=>SHOPS[to]&&to!==current?ROADS[1].minutes:0};
+    return {market:id=>market[id],current,clock:()=>copy(date),save,tick,view,snapshot,journey:to=>SHOPS[to]&&to!==current?Math.abs(({puerto:0,villa:120,odhar:360})[to]-({puerto:0,villa:120,odhar:360})[current]):0};
   }
   return {open,KEY,GOODS,SHOPS,NAMES,ROADS};
 });

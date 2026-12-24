@@ -193,8 +193,38 @@
     if(o.horse!==false){p.push(...put(draftHorse(o.horseTint),{z:3.12}));p.push(stick([-.39,1.01,2.75],[.39,1.01,2.75],.10,'cuero',{tint:'#4a3325'}));}
     return p;
   }
+  // Nave mercante de dos mástiles (18 m): casco afinado por cuadernas, cubierta
+  // transitable, bordas, castillo de popa, aparejo y velas recogidas en puerto.
+  function merchantShip(o) {
+    const wood={mat:'tabla',tint:'#754b30'}, trim={mat:'tabla',tint:'#9b7247'}, iron={mat:'metal',tint:'#54483f'};
+    const p=[], frames=[[-9,.25],[-7,1.55],[-4.5,2.65],[0,2.85],[4.5,2.5],[7,1.45],[9,.12]];
+    for(let i=0;i<frames.length-1;i++){
+      const [a,wa]=frames[i],[b,wb]=frames[i+1],mid=(a+b)/2,len=b-a;
+      // Suelo sólido por tramos, ancho conservador en las puntas. El casco exterior no invade el agua fuera de su silueta.
+      p.push(F.box(0,-.24,mid,2*Math.min(wa,wb),.24,len,0,trim));
+      for(const side of [-1,1]){
+        for(const [y,k,h,t] of [[-1.35,.58,.59,'#533a29'],[-.85,.81,.56,'#65442e'],[-.32,1,.53,'#8b603c']]){
+          p.push(F.beam([side*wa*k,y,a],[side*wb*k,y,b],.19,h,{mat:'tabla',tint:t,ghost:true}));
+        }
+        // Abertura para la pasarela en estribor en la sección central.
+        if(!(side===1&&i===3))p.push(F.beam([side*wa,.1,a],[side*wb,.1,b],.14,.64,wood),F.beam([side*wa,.72,a],[side*wb,.72,b],.15,.13,trim));
+      }
+    }
+    p.push(F.box(0,0,-5.5,3.55,1.08,2.5,0,wood),F.box(0,1.08,-5.5,3.8,.12,2.75,0,trim));
+    for(const [z,h,w] of [[-2.1,9.5,7.1],[4,7.5,5.1]]){
+      p.push(F.box(0,0,z,.29,h,.29,0,wood),F.beam([-w/2,h-.85,z],[w/2,h-.85,z],.18,.18,trim));
+      p.push(F.beam([-w/2+.1,h-.98,z],[w/2-.1,h-.98,z],.35,.3,{mat:'yeso',tint:'#e9dcb5',ghost:true}));
+      for(const side of [-1,1]){
+        p.push(F.beam([side*2.05,.2,z-1],[0,h-.23,z],.055,.055,{mat:'tabla',tint:'#4c3527',ghost:true}),F.beam([side*2.05,.2,z+1],[0,h-.23,z],.055,.055,{mat:'tabla',tint:'#4c3527',ghost:true}));
+      }
+    }
+    p.push(F.beam([0,.36,8],[0,1.48,10.5],.18,.2,trim),F.beam([0,1.3,10],[0,7.25,4],.055,.055,{...iron,ghost:true}));
+    p.push(F.box(.1,9.25,-2.1,.08,.85,1.7,0,{mat:'yeso',tint:'#8e3c38',ghost:true}));
+    return p;
+  }
   // Lo que se pone en el mapa. tipo: cuál de sus variantes; si no se dice, la escoge el lugar y siempre es la misma.
   const things = {
+    barco_mercante: o => put(merchantShip(o), at(o)),
     caballo: o => put(draftHorse(o.tint), at(o)),
     carreta_abasto: o => put(wagon(o), at(o)),
     barrel: o => put([solid(o.r || .36, o.h || .95), ...barrel(o.r, o.h, o.tipo || pick(here(o), ['cerrado', 'cerrado', 'agua', 'manzanas', 'abierto']), pick(here(o) + 't', ['#ffffff', '#efe0cc', '#e8d2c4']))], at(o)),
