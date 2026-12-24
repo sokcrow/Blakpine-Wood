@@ -33,16 +33,17 @@
   // Fase de la luna: 0 nueva, 1 llena.
   const phase = minute => { const p = ((minute / DAY - 10962.76) / 29.530588 % 1 + 1) % 1; return {age: p, lit: (1 - cos(2 * PI * p)) / 2, name: ['Luna nueva', 'Luna creciente', 'Cuarto creciente', 'Luna casi llena', 'Luna llena', 'Luna menguante', 'Cuarto menguante', 'Luna menguante'][Math.round(p * 8) % 8]}; };
 
+  /* chill: grados que se le quitan al clima por estar en lo alto. */
   /* saved: lo guardado de la partida. tempo: 'dnd' (el tiempo pasa al andar, actuar o esperar), 'corre' (un minuto por segundo) o 'vivo' (lo lleva fh-mundo-tiempo: un día cada 4 horas reales). */
   const TEMPOS = ['dnd', 'corre', 'vivo'];
-  function create({saved = null, random = Math.random, speed = () => 30, changed = () => {}} = {}) {
+  function create({chill = 0, saved = null, random = Math.random, speed = () => 30, changed = () => {}} = {}) {
     const ok = saved && typeof saved === 'object' ? saved : {}, game = {clock: {year: 1492, month: 4, day: 12, minutes: 600, ...ok.clock}, weather: {seed: 1 + floor(random() * 4e9), ...ok.weather}}; if (ok.dndTime) game.dndTime = ok.dndTime;
     const clock = Clock.create({gameState: game, readSpeed: speed}), core = Weather.createRuntime({gameState: game, config: {advanceClock: false}});
     const set = {kind: KINDS[ok.kind] ? ok.kind : 'auto', tempo: TEMPOS.includes(ok.tempo) ? ok.tempo : 'dnd'}, v = {wet: clamp(+ok.wet || 0, 0, 1), snow: clamp(+ok.snow || 0, 0, 1)}, at = {cloud: 0, fall: 0, cold: 0, fog: 0, wind: 0}; let pending = 0, rate = 0, last = clock.minute(), first = true, bolt = 6, flash = 0, time = 0;
     // A dónde va el clima ahora mismo.
     function goal() {
       const w = core.view(), m = MADE[set.kind]; if (m) return {cloud: m.cloud, wind: m.wind, fall: m.fall || 0, fog: m.fog || 0, bolt: !!m.bolt, cold: !!m.cold, temp: m.cold ? min(w.temp, -2) : m.fall ? max(w.temp, 5) : w.temp, name: KINDS[set.kind]};
-      const [cloud, wind, name] = TYPE[w.type] || TYPE.soleado, cold = w.phase === 'nieve' || w.phase === 'aguanieve'; return {cloud, wind, fall: w.phase === 'ninguna' ? 0 : w.intensity, fog: w.fog, bolt: w.type === 'tormenta' && !cold, cold, temp: w.temp, name: w.phase === 'nieve' ? 'Nieve' : w.phase === 'aguanieve' ? 'Aguanieve' : w.fog > 1 ? 'Niebla' : name};
+      const [cloud, wind, name] = TYPE[w.type] || TYPE.soleado, temp = w.temp - chill, cold = w.phase === 'nieve' || w.phase === 'aguanieve' || w.phase !== 'ninguna' && temp < 1; return {cloud, wind, fall: w.phase === 'ninguna' ? 0 : w.intensity, fog: w.fog, bolt: w.type === 'tormenta' && !cold, cold, temp, name: w.phase === 'nieve' || cold && w.phase !== 'aguanieve' ? 'Nieve' : w.phase === 'aguanieve' ? 'Aguanieve' : w.fog > 1 ? 'Niebla' : name};
     }
     // flow: minutos que pasan en este paso cuando el tiempo lo lleva la mesa (tempo 'vivo'; ver fh-mundo-tiempo).
     function step(dt, flow = 0) {
@@ -67,7 +68,7 @@
       pass(minutes) { if (set.tempo !== 'corre' && minutes > 0 && !pending) clock.wait(minutes); },
       // Dejar pasar el tiempo: el cielo corre a la vista en vez de saltar.
       wait(minutes) { if (!(minutes > 0)) return false; pending = min(DAY, pending + minutes); rate = pending / clamp(1.4 + pending / 130, 1.6, 7); return true; },
-      halt() { pending = 0; },
+      halt() { pending = 0; }, get rushing() { return pending > 0; },
       until(target) { pending = 0; const now = game.clock.minutes, d = ((target - now) % DAY + DAY) % DAY; return api.wait(d < 1 ? DAY : d); },
       season(name) { if (!SEASONS[name]) return; game.clock.month = SEASONS[name]; game.clock.day = 12; delete game.weather.nextAt; v.snow = 0; core.update(0); last = clock.minute(); first = true; changed(); },
       move: metres => set.tempo === 'dnd' && !pending && clock.move(metres), action: () => set.tempo !== 'corre' && !pending && clock.action(),

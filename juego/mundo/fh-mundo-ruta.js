@@ -12,6 +12,8 @@
   /* Regla de la casa: a qué CD está cada maniobra para quien no va jugando. Se compara 10 + el mejor de Atletismo y Acrobacias; sin tirar.
    * Escalar usa la CD de la pared, solo con Atletismo, como en quien juega. */
   const MOVES = Object.freeze({pasar: 8, subir: 5, baja: 0, trepar: 10, ventana: 10, descuelga: 12, salto: 12, alcanzar: 13});
+  // Sentido común: sin prisa ni peligro nadie sale por la ventana, brinca una barda ni trepa un muro. Si lo encerraron, sí (ver pilot).
+  const ODD = new Set(['ventana', 'pasar', 'trepar', 'alcanzar', 'escalar', 'salto', 'descuelga']);
   const KIND = {Pasar: 'pasar', Subir: 'subir', Trepar: 'trepar', 'Alcanzar el borde': 'alcanzar', Escalar: 'escalar', 'Pasar por la ventana': 'ventana'};
   const solid = s => !s.ghost && !s.door;
 
@@ -19,7 +21,7 @@
   function can(who, edge, {need = false, hands = true, keys = null, slick = 0, wet = false} = {}) {
     const best = 10 + max(who.athletics, who.acrobatics), k = edge.kind; if (k === 'anda') return true; if (k === 'baja') return true; if (k === 'nado') return need || wet || who.fish; /* nadie se echa al río por gusto */ if (!hands) return k === 'puerta' && edge.door.open;
     if (k === 'puerta') { const d = edge.door; return !d.locked || !!keys?.(d) || need && d.lock <= 18 + max(who.athletics, who.tools ?? -9); }
-    if (k === 'escalera') return true; if (k === 'escalar') return who.free || 10 + who.athletics + (need ? 4 : 0) >= edge.dc + slick; return best + (need ? 2 : 0) >= MOVES[k];
+    if (k === 'escalera') return true; if (!need && ODD.has(k)) return false; if (k === 'escalar') return who.free || 10 + who.athletics + (need ? 4 : 0) >= edge.dc + slick; return best + (need ? 2 : 0) >= MOVES[k];
   }
 
   /* Un mapa que se va descubriendo: cada sitio guarda a dónde se llega desde ahí. Vale para una sola hoja, porque el alcance depende de ella. */
@@ -95,16 +97,16 @@
 
   /* Quien maneja un cuerpo: go(meta) y, en cada paso, drive(dt) → los controles. Si algo no sale (se atora, se resbala, le cierran), lo descarta y busca por otro lado. */
   function pilot(w, m, {hands = true, keys = null, tidy = false} = {}) {
-    const me = {state: 'quieto', route: [], i: 0, goal: null, fails: 0, doing: null, get busy() { return this.state === 'piensa' || this.state === 'anda'; }}; let find = null, fresh = null, opt = {}, ban = new Map(), t = 0, locked = null, tap = 0, close = 1e9, idle = 0, shut = null, clock = 0;
+    const me = {state: 'quieto', route: [], i: 0, goal: null, fails: 0, doing: null, get busy() { return this.state === 'piensa' || this.state === 'anda'; }}; let find = null, fresh = null, opt = {}, ban = new Map(), t = 0, locked = null, tap = 0, close = 1e9, idle = 0, shut = null, clock = 0, trapped = false;
     const flat = (a, b) => hypot(a[0] - b[0], a[2] - b[2]), rest = {x: 0, z: 0};
     function plan() { for (const [k, until] of ban) if (until < clock) ban.delete(k); find = search(m, [...w.pos], me.goal, {...opt, hands, keys, ban}); me.state = 'piensa'; }
-    me.go = (goal, o = {}) => { const g = [goal[0], goal[2] ?? 0, goal[1]]; if (goal[2] === undefined) g[1] = m.floor(goal[0], goal[1], o.from ?? 1e9).y; me.goal = g; opt = o; me.fails = 0; shut = null; fresh = null; if (!afoot()) me.state = 'espera'; else if (me.state === 'anda' && me.route[me.i]?.kind === 'anda') fresh = search(m, [...w.pos], g, {...opt, hands, keys, ban}); else plan(); };
+    me.go = (goal, o = {}) => { const g = [goal[0], goal[2] ?? 0, goal[1]]; if (goal[2] === undefined) g[1] = m.floor(goal[0], goal[1], o.from ?? 1e9).y; me.goal = g; opt = o; trapped = false; me.fails = 0; shut = null; fresh = null; if (!afoot()) me.state = 'espera'; else if (me.state === 'anda' && me.route[me.i]?.kind === 'anda') fresh = search(m, [...w.pos], g, {...opt, hands, keys, ban}); else plan(); };
     me.stop = () => { me.state = 'quieto'; me.route = []; find = fresh = null; shut = null; };
     const afoot = () => w.mode === 'ground' || w.mode === 'swim', next = () => { me.i++; t = 0; close = 1e9; idle = 0; tap = 0; };
     function fail(e) { ban.set((e.kind === 'anda' ? 'anda' : e.kind) + m.key(...e.to), clock + 45); if (++me.fails > 5) { me.state = 'fallo'; return rest; } if (afoot()) plan(); else me.state = 'espera'; return rest; }
     me.drive = (dt, ms = 2) => {
       clock += dt; me.doing = null; if (me.state === 'espera') { if (afoot()) plan(); else return w.mode === 'air' || w.mode === 'script' ? rest : {x: -Math.sin(w.yaw) , z: -Math.cos(w.yaw), v: -1}; }
-      if (me.state === 'piensa') { if (!find.work(ms)) return rest; me.route = find.route; me.reached = find.reached; me.i = -1; next(); me.state = 'anda'; }
+      if (me.state === 'piensa') { if (!find.work(ms)) return rest; if (!find.reached && !opt.need && !trapped && find.seen < 90) { trapped = true; opt = {...opt, need: true}; plan(); return rest; } me.route = find.route; me.reached = find.reached; me.i = -1; next(); me.state = 'anda'; }
       if (me.state !== 'anda') return rest; if (fresh && w.mode === 'ground' && fresh.work(ms)) { me.route = fresh.route; me.reached = fresh.reached; fresh = null; me.i = -1; next(); while (me.route[me.i]?.kind === 'anda' && !me.route[me.i].exact && me.i < me.route.length - 1 && flat(w.pos, me.route[me.i].to) < .6) next(); } const e = me.route[me.i];
       // Ya pasó: cierra tras de sí si es de buena costumbre y nadie viene detrás.
       if (shut) { shut.t += dt; const d = shut.door; if (w.mode === 'door') return rest; if (!d.open || shut.t > 4 || shut.tries > 2) { if (!d.angle && shut.key) d.locked = true; shut = null; } else { const h = d.handle(d.face(w.pos)), dx = h[0] - w.pos[0], dz = h[2] - w.pos[2], l = hypot(dx, dz) || 1; if (l > 1.15) return {x: dx / l * .6, z: dz / l * .6}; w.yaw = atan2(dx, dz); shut.wait = (shut.wait || 0) - dt; if (shut.wait <= 0 && w.offerAt(dx / l, dz / l)?.act === 'Cerrar') { shut.tries++; shut.wait = .6; return {x: 0, z: 0, act: true}; } return rest; } }

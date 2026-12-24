@@ -270,3 +270,12 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - Lo que se deja queda en el piso y se recoge, también una bolsa entera con lo suyo. Lo que no cabe al comprar no se cobra; lo que sobra por otra vía cae a los pies. Con el costal en la mano, sacar el arma lo suelta.
 - Las bolsas puestas se dibujan en el cuerpo. Su lugar y los tirantes se miden sobre la malla, así sirven para cualquier raza y armadura.
 - `market.bag` sigue siendo la cuenta de lo que se trae; `sync()` la empata con los cuadros.
+
+## Un cachito completo: Beinn Odhar (lumen105)
+
+- `fh-mundo-odhar.js`: el mapa. La fortaleza, su gente con oficio y rutina, el camino al norte y el paso del Hjalrok con sus asaltantes. `encounters` dice dónde se pelea, cuánto cobran, qué dejan, a dónde huyen, quién paga y qué se cuenta después. `chill` son los grados que se le quitan al clima por estar en lo alto.
+- `fh-mundo-duelo.js`: las reglas del combate por turnos, sin pantalla y sin depender del mapa. Los números de las criaturas se comparan con el bestiario SRD en `tests/mundo-duelo.test.cjs`. Crítico de la casa: el máximo de los dados más otra tirada.
+- `fh-mundo-combate.js`: el combate en el mismo mapa. Mide pies y coberturas de verdad, mueve a cada quien con su ruta, y pinta la fila de turnos, el mando y los números. Perder no acaba la partida: despiertas en `map.refuge` con media vida y sin monedas.
+- `fh-mundo-partida.js`: lo guardado. Cada lugar guarda solo lo que cambió (`lumen.<mapa>.partida`: posición, destinos, encuentros y sucesos con testigos) y la vida va en `lumen.vida`. El cartucho junta todo `lumen.*` en un archivo con suma de comprobación; si está dañado se rechaza sin tocar la partida.
+- Rutas: con calma nadie usa ventanas, bardas ni saltos; con prisa o peligro, sí. Si alguien está encerrado, sale por donde pueda.
+- Mapas: `?mapa=odhar` (el de entrada), `villa`, `campo`.

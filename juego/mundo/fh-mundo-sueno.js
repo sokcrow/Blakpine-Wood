@@ -42,6 +42,8 @@
         const want = s.stage === 'dormido' ? 1 : s.stage === 'cabeceo' ? .35 + .25 * Math.sin(s.t * 3) : 0; s.shut += clamp(want - s.shut, -dt * 1.6, dt * .9); return news;
       },
       // Se queda dormido donde esté. force: ya no aguantó.
+      // Durmió, y ya: amanece descansado.
+      reset() { s.stage = 'despierto'; s.awake = s.slept = s.t = s.next = 0; },
       drop() { s.stage = 'dormido'; s.slept = 0; s.from = max(s.awake, 1); s.t = 0; },
       // ¿Acaba de completar un descanso corto? Solo lo dice una vez.
       get short() { const v = !!s.short; s.short = false; return v; },
