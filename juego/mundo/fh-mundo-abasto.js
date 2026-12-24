@@ -21,7 +21,7 @@
       stock[p.id]={};for(const [good,qty] of Object.entries(p.stock||{})){if(!ident(good)||!n(qty))fail('EXISTENCIAS');stock[p.id][good]=qty;}
     }
     for(const r of roads){
-      if(!ident(r.id)||links[r.id]||!stock[r.from]||!stock[r.to]||r.from===r.to||!['carreta','barco'].includes(r.kind)||!n(r.minutes)||!r.minutes||!n(r.risk)||r.risk>100||!n(r.guards)||!n(r.capacity)||!r.capacity)fail('RUTA');
+      if(!ident(r.id)||links[r.id]||!stock[r.from]||!stock[r.to]||r.from===r.to||!['carreta','barco'].includes(r.kind)||!n(r.minutes)||!r.minutes||(r.unloadMinutes!==undefined&&!n(r.unloadMinutes))||!n(r.risk)||r.risk>100||!n(r.guards)||!n(r.capacity)||!r.capacity)fail('RUTA');
       links[r.id]={...r};
     }
     return {v:1,seed:String(seed),minute,stock,links,shipments:{},wallets:{},rev:0};
@@ -40,7 +40,7 @@
       for(const [g,q] of rows)s.stock[r.from][g]-=q;
       // Mayor riesgo en ruta solitaria; la escolta del NPC reduce el riesgo, no lo anula.
       const danger=Math.max(0,r.risk-r.guards*8),incident=roll(s.seed,id)<danger;
-      const trip={id,road,kind:r.kind,from:r.from,to:r.to,depart:s.minute,arrive:s.minute+r.minutes,at:s.minute+Math.ceil(r.minutes/2),cargo:{...cargo},status:'en_camino',incident,escort:null,reward,paid:false};
+      const trip={id,road,kind:r.kind,from:r.from,to:r.to,depart:s.minute,arrive:s.minute+r.minutes,unloadAt:s.minute+r.minutes+(r.unloadMinutes||0),at:s.minute+Math.ceil(r.minutes/2),cargo:{...cargo},status:'en_camino',incident,escort:null,reward,paid:false};
       s.shipments[id]=trip;return clone(trip);
     });
   }
@@ -57,9 +57,14 @@
       if(!n(minute)||minute<s.minute)fail('RELOJ');
       s.minute=minute;const events=[];
       for(const t of Object.values(s.shipments)){
-        if(t.status!=='en_camino')continue;
-        if(t.incident&&minute>=t.at){t.status='emboscada';events.push({id:t.id,kind:'emboscada',place:t.road});continue;}
-        if(minute>=t.arrive){deliver(s,t);events.push({id:t.id,kind:'entrega',place:t.to});}
+        if(t.status==='en_camino'){
+          if(t.incident&&minute>=t.at){t.status='emboscada';events.push({id:t.id,kind:'emboscada',place:t.road});continue;}
+          if(minute>=t.arrive){
+            if((t.unloadAt??t.arrive)>t.arrive){t.status='descargando';events.push({id:t.id,kind:'descarga',place:t.to});}
+            else {deliver(s,t);events.push({id:t.id,kind:'entrega',place:t.to});continue;}
+          }
+        }
+        if(t.status==='descargando'&&minute>=(t.unloadAt??t.arrive)){deliver(s,t);events.push({id:t.id,kind:'entrega',place:t.to});}
       }
       return events;
     });
@@ -68,12 +73,12 @@
     return change(state,expected,s=>{
       const t=s.shipments[id];if(!t||t.status!=='emboscada'||typeof won!=='boolean')fail('ENCUENTRO');
       if(!won){t.status='perdido';return clone(t);}
-      t.incident=false;t.status='en_camino';if(s.minute>=t.arrive)deliver(s,t);return clone(t);
+      t.incident=false;t.status='en_camino';if(s.minute>=t.arrive){const duration=Math.max(0,(t.unloadAt??t.arrive)-t.arrive);if(!duration)deliver(s,t);else{t.arrive=s.minute;t.unloadAt=s.minute+duration;t.status='descargando';}}return clone(t);
     });
   }
   // Devuelve solo los vehículos de esta zona; nunca da cuerpo al censo de otros lugares.
   function local(state,zone){
-    return Object.values(state.shipments).filter(t=>t.status==='en_camino'||t.status==='emboscada').filter(t=>zone===t.road||zone===t.from&&state.minute===t.depart&&t.status==='en_camino').map(t=>({id:t.id,kind:t.kind,guards:state.links[t.road].guards,progress:Math.max(0,Math.min(1,(Math.min(state.minute,t.status==='emboscada'?t.at:Infinity)-t.depart)/(t.arrive-t.depart))),status:t.status,escort:t.escort}));
+    return Object.values(state.shipments).filter(t=>t.status==='en_camino'||t.status==='emboscada'||t.status==='descargando').filter(t=>t.status==='descargando'?zone===t.to:zone===t.road||zone===t.from&&state.minute===t.depart&&t.status==='en_camino').map(t=>({id:t.id,kind:t.kind,guards:state.links[t.road].guards,progress:Math.max(0,Math.min(1,(Math.min(state.minute,t.status==='emboscada'?t.at:Infinity)-t.depart)/(t.arrive-t.depart))),status:t.status,escort:t.escort}));
   }
   return {create,dispatch,hire,advance,resolve,local};
 });

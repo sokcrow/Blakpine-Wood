@@ -8,13 +8,13 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
   const {PI, sin, cos, hypot, min, max, round, floor, abs} = Math;
-  function create({THREE, view, place, doc, hud, el, say, I, C, market, stow, tag, h}) {
+  function create({THREE, view, place, doc, hud, el, say, I, C, market, stow, tag, shared = false, h}) {
     const K = root.FHMundoCarga, T = root.FHMundoRutina, F = root.FHMundoTienda, {put, stick} = C, KEY = `lumen.${tag}.carga`, saved = (() => { try { return JSON.parse(root.localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
     // Sin mercado (el campo) la cuenta es propia; con mercado, la bolsa es la misma que compra y vende.
     const bag = () => market ? market.bag : (own ||= {...(saved.bag || {})}); let own = null, piles = (Array.isArray(saved.piles) ? saved.piles : []).map(K.pile).filter(Boolean).slice(0, 40);
     const limits = () => K.limits(h.hero().str ?? 10, h.sturdy()), purse = () => market ? floor(market.purse / 100) + floor(market.purse % 100 / 10) + market.purse % 10 : 0, puesto = () => K.worn(h.hero(), h.away()) + purse() / 50, all = () => K.r1(pack.total + puesto());
-    const pack = K.create({saved: saved.pack, limit: () => limits().top - puesto()}); let sig = '', open = false, pick = null, cell = 56, spin = 0, exhibit = null, shownKey = '', drag = null, wait = 0, worn = null, note = '';
-    const keep = () => { try { root.localStorage.setItem(KEY, JSON.stringify({pack: pack.save(), piles: piles.map(({node, ...p}) => p), ...(market ? {} : {bag: bag()})})); } catch { /* sin almacén se juega igual */ } };
+    const carried = shared ? (()=>{try{return JSON.parse(root.localStorage.getItem('lumen.eirden.carga'))||saved.pack;}catch{return saved.pack;}})() : saved.pack; const pack = K.create({saved: carried, limit: () => limits().top - puesto()}); let sig = '', open = false, pick = null, cell = 56, spin = 0, exhibit = null, shownKey = '', drag = null, wait = 0, worn = null, note = '';
+    const keep = () => { try { root.localStorage.setItem(KEY, JSON.stringify({...(shared ? {} : {pack: pack.save()}), piles: piles.map(({node, ...p}) => p), ...(market ? {} : {bag: bag()})})); if(shared)root.localStorage.setItem('lumen.eirden.carga',JSON.stringify(pack.save())); } catch { /* sin almacén se juega igual */ } };
     // La cuenta del mercado y los cuadros dicen lo mismo. Lo que no cupo queda a los pies.
     const count = () => { const b = bag(), c = pack.count(); for (const g in b) if (!c[g]) delete b[g]; Object.assign(b, c); sig = JSON.stringify(b); wait = 0; stow(); keep(); };
     function sync() { const s = JSON.stringify(bag()); if (s === sig) return; const over = pack.match(bag()), list = Object.entries(over); if (list.length) { lay({bag: null, items: list.map(([good, n]) => ({good, n, x: 0, y: 0, r: false}))}); say('No te cupo todo: lo demás queda a tus pies.', 'bad', {short: 'No te cabe todo'}); } count(); if (open) fill(); }

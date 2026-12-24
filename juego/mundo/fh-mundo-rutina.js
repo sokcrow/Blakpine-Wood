@@ -45,11 +45,11 @@
   });
   const coins = cp => { const g = floor(cp / 100), s = floor(cp % 100 / 10), c = cp % 10; return [g && g + ' po', s && s + ' pp', c && c + ' pc'].filter(Boolean).join(' ') || '0 pc'; };
   /* El mercado: tiendas con existencias y caja. Los vecinos también compran, así que lo que se llevan ya no está; cada madrugada se resurte. */
-  function market(shops = {}, {saved = null, purse = 1500} = {}) {
+  function market(shops = {}, {saved = null, purse = 1500, supplyManaged = {}} = {}) {
     const all = {}, ok = saved && typeof saved === 'object' ? saved : {}; for (const id in shops) { const s = shops[id], was = ok.shops?.[id]; all[id] = {id, name: s.name, front: s.front, coins: was?.coins ?? s.coins ?? 2000, full: {...s.goods}, stock: {}}; for (const g in s.goods) all[id].stock[g] = was?.stock?.[g] ?? s.goods[g]; }
     const me = {shops: all, purse: ok.purse ?? purse, bag: {...(ok.bag || {})}, day: ok.day ?? null, sales: 0};
     me.price = (good, k = 1) => max(1, round(GOODS[good].cost * k)); me.worth = good => floor(GOODS[good].cost / 2);
-    me.dawn = n => { if (me.day === n) return false; const first = me.day === null; me.day = n; if (first) return false; for (const id in all) { const s = all[id]; for (const g in s.full) s.stock[g] = max(s.stock[g] || 0, s.full[g]); s.coins = max(s.coins, shops[id].coins ?? 2000); } return true; };
+    me.dawn = n => { if (me.day === n) return false; const first = me.day === null; me.day = n; if (first) return false; for (const id in all) { const s = all[id]; for (const g in s.full) if (!supplyManaged[id]?.includes(g)) s.stock[g] = max(s.stock[g] || 0, s.full[g]); s.coins = max(s.coins, shops[id].coins ?? 2000); } return true; };
     me.buy = (id, good, k = 1) => { const s = all[id], c = me.price(good, k); if (!s || !(s.stock[good] > 0)) return {ok: false, why: 'Ya no queda.'}; if (me.purse < c) return {ok: false, why: `Te falta dinero: cuesta ${coins(c)}.`}; me.purse -= c; s.coins += c; s.stock[good]--; if (!GOODS[good].now) me.bag[good] = (me.bag[good] || 0) + 1; return {ok: true, cost: c}; };
     me.sell = (id, good) => { const s = all[id], c = me.worth(good); if (!s || !(me.bag[good] > 0)) return {ok: false, why: 'No traes de eso.'}; if (c < 1) return {ok: false, why: 'Eso no vale nada aquí.'}; if (s.coins < c) return {ok: false, why: 'No tiene con qué pagarte.'}; me.purse += c; s.coins -= c; if (!--me.bag[good]) delete me.bag[good]; s.stock[good] = (s.stock[good] || 0) + 1; return {ok: true, cost: c}; };
     // Un vecino se lleva lo más barato de comer que haya, o cualquier cosa sencilla. wants: lo que falta en su despensa, por orden.
