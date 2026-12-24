@@ -114,6 +114,27 @@
     escoba: {work: 'barre', act: 'Barrer', takes: 15, note: 'Queda limpio.'}
   };
   // Dónde está lo que cada tarea necesita, a no más de «far» metros y de frente. Devuelve {at} o null.
+  // Las herramientas tienen medidas en metros. Acercar al operario, no encoger el yunque.
+  const anvilGap = h => .29 + .235 * h;
+  function fit(w, place, work, anvil) {
+    if (w.bench || !['forja', 'limpia', 'amasa'].includes(work)) return;
+    const [x,y,z] = w.pos, dx = sin(w.yaw), dz = cos(w.yaw);
+    let top, distance;
+    if (work === 'forja') {
+      const target = anvil || site(place, w.pos, w.yaw, 'yunque', w.height)?.at;
+      if (!target) return;
+      distance = hypot(target[0]-x, target[2]-z);
+      top = place.space.floorAt(target[0], target[2], target[1] + 1).y;
+      w.yaw = Math.atan2(target[0]-x, target[2]-z);
+    } else {
+      top = place.space.floorAt(x + dx*.46, z + dz*.46, y + 1.12).y;
+    }
+    if (top - y < .55 || top - y > 1.18) return;
+    const desired = top - y - (work === 'forja' ? .48 : .60) * w.height;
+    const rise = desired > .055 ? desired : 0;
+    w.bench = {work, top, distance, rise, yaw: w.yaw, base: [...w.pos], k: rise ? 0 : 1,
+      n: max(1, Math.ceil(rise / (.22 * w.height)))};
+  }
   function site(place, pos, yaw, needs, height = 1.7) {
     if (!needs) return {at: pos}; const f = [sin(yaw), cos(yaw)], ahead = (x, z, far, wide = .3) => { const dx = x - pos[0], dz = z - pos[2], d = hypot(dx, dz); return d < far && (d < .5 || (dx * f[0] + dz * f[1]) / d > wide) ? d : null; };
     if (needs === 'agua') { for (const d of [1.6, 2.4, 3.2, 4.2]) { const x = pos[0] + f[0] * d, z = pos[2] + f[1] * d, w = place.space.water(x, z), g = place.space.ground(x, z).y; if (w > g + .5 && w < pos[1] + 1 && place.space.floorAt(x, z, pos[1] + .5).y < w) return {at: [x, w, z]}; } return null; }
@@ -122,5 +143,5 @@
     const KIND = {heno: ['heno'], lena: ['tocon', 'tree'], piedra: ['rocks', 'crag'], yunque: ['yunque', 'fragua']}[needs] || []; let best = null, k = 9; for (const t of place.works || []) if (KIND.includes(t.kind)) { const reach = Math.max(.95, height * .61) + (t.r || 0);
       const d = ahead(t.x, t.z, reach); if (d !== null && d < k && abs((t.y ?? pos[1]) - pos[1]) < .48) { k = d; best = {at: [t.x, t.y ?? pos[1], t.z]}; } } return best;
   }
-  return {TOOLS, MOVES, CARRY, BASH, JOBS, toolOf, weapon, attack, site};
+  return {TOOLS, MOVES, CARRY, BASH, JOBS, toolOf, weapon, attack, site, fit, anvilGap};
 });

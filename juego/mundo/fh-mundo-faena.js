@@ -27,12 +27,31 @@
     }
     function hit(kind, p) { if (kind === 'golpe') return; if (kind === 'chispas') return fx.chips(p, [1, .72, .25], 14, {speed: 3.4, size: .09, glow: .9}); if (kind === 'vapor') return fx.smoke(p, 'golpe', 5, {size: .17, rise: 1.5, alpha: .34, tone: [.92, .95, .97]}); const f = FX[kind]; if (!f) return; fx.chips(p, hex(f[0]), f[1], {speed: f[2], size: f[3]}); if (['tierra', 'polvo'].includes(kind)) fx.smoke(p, 'golpe', kind === 'polvo' ? 2 : 1, {size: .28, rise: .4, alpha: .35, tone: hex('#c2a77c')}); }
     /* Cada cuadro, después de acomodar el cuerpo. shown: si a esa persona se le ve. */
+    // Tarima plegable de madera. La altura sigue la subida de los pies.
+    function platform() {
+      const wood = (x,y,z,a,b,c,tint) => C.slab(a,b,c,'mango',{at:[x,y,z],tint});
+      const pieces = [];
+      for (const m of [-1,1]) {
+        pieces.push(wood(0,.85,m*.099,.50,.15,.194,'#b07a46'));
+        pieces.push(wood(m*.185,0,0,.065,.85,.33,'#765036'));
+        pieces.push(wood(0,.55,m*.13,.41,.15,.04,'#885933'));
+      }
+      return pieces;
+    }
     function step(key, w, shown, dt, t) {
-      const A = w.toolAt; let h = held.get(key); if (!A || !shown) { if (h) { for (const k of ['a', 'b', 'float', 'catch']) if (h[k]) h[k].o.visible = false; if (h.line) h.line.o.visible = false; if (!A) clear(key); } w.struck = w.pours = null; return; } if (!h) held.set(key, h = {});
+      const A = w.toolAt, bench = w.bench; let h = held.get(key);
+      if (shown && bench?.rise && bench.k > 0) {
+        if (!h) held.set(key, h = {});
+        if (!h.stand) h.stand = {o: node(platform())};
+        const o = h.stand.o;
+        o.visible = true; o.position.set(...bench.base); o.rotation.y = bench.yaw;
+        o.scale.y = bench.rise * bench.k;
+      } else if (h?.stand) drop(h, 'stand');
+      if (!A || !shown) { if (h) { for (const k of ['a', 'b', 'float', 'catch']) if (h[k]) h[k].o.visible = false; if (h.line) h.line.o.visible = false; if (!A && !h.stand) clear(key); } w.struck = w.pours = null; return; } if (!h) held.set(key, h = {});
       const r = A.raw || {}, T = O.TOOLS[A.name], none = r.bare || r.empty || w.hollow && !r.full && A.name === 'cubeta', kind = A.name + (none ? '-' : ''); set(h, 'a', kind, () => T.make(none ? false : undefined), A.p, A.q, A.k * A.show); if (A.two) set(h, 'b', A.two.name, () => O.TOOLS[A.two.name].make(), A.two.p, A.two.q, A.k * A.show); else if (h.b) h.b.o.visible = false;
       fishing(h, w, A, t); if (w.struck) { hit(w.struck.fx, w.struck.at); w.struck = null; } if (w.pours) { h.drip = (h.drip || 0) - dt; if (h.drip <= 0) { h.drip = .05; const p = w.pours.at; if (w.pours.fx === 'chispas') { h.drip = .12; fx.chips(p, [1, .75, .3], 3, {speed: 2.6, size: .05, glow: .7}); } else { const f = FX[w.pours.fx]; fx.chips(p, hex(f[0]), 2, {speed: .35, size: f[3], down: true}); } } }
     }
-    function clear(key) { const h = held.get(key); if (!h) return; drop(h, 'a'); drop(h, 'b'); cut(h); held.delete(key); }
+    function clear(key) { const h = held.get(key); if (!h) return; drop(h, 'a'); drop(h, 'b'); drop(h, 'stand'); cut(h); held.delete(key); }
     return {step, clear, hit, held, dispose() { for (const k of [...held.keys()]) clear(k); }};
   }
   /* El jugador y sus herramientas: tomarlas de una percha, trabajar donde se puede y, si hace falta, pegar con ellas.
@@ -71,10 +90,21 @@
     const live = () => sky.tempo === 'vivo' && !!place.spec.city;
     function start() {
       const m = h.me(), J = O.JOBS[m.tool]; if (!J || m.mode !== 'ground' || job || blow > 0 || m.cast) return; if (m.armed && m.draw > 0 && !m.armed.focus) return say('Guarda el arma primero: necesitas las manos.', 'ya', {short: 'Guarda el arma'}); const s = O.site(place, m.pos, m.yaw, J.needs, m.height); if (!s) return say(J.why, 'ya'); if (m.lying || m.prone > 0) return say('Ponte de pie.', 'ya'); const secs = J.work === 'pesca' ? 15.2 : 7;
+      if (J.work === 'forja') {
+        const dx = s.at[0] - m.pos[0], dz = s.at[2] - m.pos[2], d = hypot(dx,dz);
+        if (!d) return;
+        const gap = O.anvilGap(m.height);
+        m.approach = [s.at[0]-gap*dx/d, m.pos[1], s.at[2]-gap*dz/d];
+        job = {J, s, tool: m.tool, secs, approach: true, t: 0};
+        return;
+      }
+      begin(m, J, s, secs);
+    }
+    function begin(m, J, s, secs) {
       if (J.needs) m.yaw = Math.atan2(s.at[0] - m.pos[0], s.at[2] - m.pos[2]); let r = null; if (J.skill) { const d = h.roll(), g = h.hero(), bonus = J.skill === 'athletics' ? h.sheet().athletics : mod(g.wis) + (g.prof || 2) * (g.survival || 0), total = d + bonus; r = {d, bonus, total, ok: total >= J.dc, great: total >= J.dc + 5}; }
       job = {J, r, t: 0, secs, task: null, at: [...m.pos], yaw: m.yaw}; m.lure = !r || r.ok; m.work = J.work; if (live()) { if (!h.trato().busy('faena', J.takes)) { stop(); return; } job.task = h.trato().tiempo.task(); job.task.secs = secs; job.task.name = J.act; }
     }
-    function stop(word) { if (!job) return; const m = h.me(); if (job.task && h.trato().tiempo.task() === job.task) h.trato().tiempo.stop(); job = null; m.work = null; if (word) say(word); }
+    function stop(word) { if (!job) return; const m = h.me(); if (job.task && h.trato().tiempo.task() === job.task) h.trato().tiempo.stop(); job = null; m.approach = null; m.work = null; if (word) say(word); }
     function finish() {
       const {J, r} = job; stop(); if (!r) return say(J.note, 'good'); const roll = `${J.skillName} ${r.total} (${r.d}${sign(r.bonus)}) contra CD ${J.dc}.`; if (!r.ok) return say(`${roll} ${J.fail}`, 'bad', {die: {n: r.total, dc: J.dc, ok: false}}); const [good, n] = J.gives[r.great ? 1 : 0], G = root_().FHMundoRutina.GOODS[good]; if (market) { market.bag[good] = (market.bag[good] || 0) + n; stow(); } say(`${roll} ${r.great ? '¡Muy bien! ' : ''}Consigues ${G.name.toLowerCase()}${n > 1 ? ' ×' + n : ''}.${market ? ' Va a tu bolsa: puedes venderlo.' : ''}`, 'good', {short: `${G.name}${n > 1 ? ' ×' + n : ''}`, die: {n: r.total, dc: J.dc, ok: true}});
     }
@@ -86,7 +116,20 @@
     }
     function step(dt) {
       const m = h.me(); if (!m) return; if (blow > 0) { blow -= dt; if (lands > 0 && (lands -= dt) <= 0) land(); if (blow <= 0) m.bash = null; }
-      if (job) { job.t += dt; const T = h.trato()?.tiempo; if (hypot(m.pos[0] - job.at[0], m.pos[2] - job.at[2]) > .35 || m.mode !== 'ground' || m.speed > .6 || m.cast || (m.drawn && !m.armed?.focus) || !m.tool) stop('Dejas la tarea a medias.'); else if (job.task) { if (job.task.left <= 1e-6) finish(); else if (T.task() !== job.task) { job.task = null; stop(); } } else { sky.pass(job.J.takes * dt / job.secs); if (job.t >= job.secs) finish(); } }
+      if (job?.approach) {
+        const q = m.approach;
+        job.t += dt;
+        if (!q || m.mode !== 'ground' || m.cast || m.tool !== job.tool || job.t > 3 || (job.climbing && !m.work)) {
+          stop('Dejas la tarea a medias.');
+        } else if (hypot(m.pos[0]-q[0], m.pos[2]-q[2]) < .05 && m.speed < .12) {
+          job.climbing = true;
+          m.work = job.J.work; O.fit(m, place, m.work, job.s.at);
+          if (m.bench?.k === 1 && !m.bench.down) {
+            m.approach = null;
+            begin(m, job.J, job.s, job.secs);
+          }
+        }
+      } else if (job) { job.t += dt; const T = h.trato()?.tiempo; if (!m.work || hypot(m.pos[0] - job.at[0], m.pos[2] - job.at[2]) > .35 || m.mode !== 'ground' || m.speed > .6 || m.cast || (m.drawn && !m.armed?.focus) || !m.tool) stop('Dejas la tarea a medias.'); else if (job.task) { if (job.task.left <= 1e-6) finish(); else if (T.task() !== job.task) { job.task = null; stop(); } } else { sky.pass(job.J.takes * dt / job.secs); if (job.t >= job.secs) finish(); } }
       rack = near(); const J = m.tool && O.JOBS[m.tool], word = job ? 'Dejar de trabajar' : rack ? 'Herramientas' : J ? J.act : ''; if (word !== shown) { shown = word; btn.hidden = !word; if (word) root_().FHMundoMarco.face(root_().document, btn, job ? 'cerrar' : 'herramienta', word, 'H'); } btn.disabled = m.mode !== 'ground';
     }
     btn.onclick = () => press(); function press() { if (job) return stop('Dejas la tarea a medias.'); if (rack) return open(rack); start(); }

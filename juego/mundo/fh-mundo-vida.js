@@ -71,16 +71,19 @@
       if (!last && flat(w.pos, q) < 2.6 && abs(w.pos[1] - q[1]) < 1.2) { job.leg++; job.sent = false; return pilot.drive(dt, now.think); }
       const precise = last && (job.haul || place.spec.tasks?.[job.spot]?.length || job.spot && job.def.work);
       const gap = flat(w.pos, q);
+      const smith = last && place.spec.tasks?.[job.spot]?.[job.chore?.i]?.[1] === 'forja';
+      // El margen de la cuadrícula rodea el tocón. El último tramo usa las colisiones del cuerpo.
+      const closeSmith = smith && gap < .57 && abs(w.pos[1] - q[1]) < .15;
       // Completar el último paso con el caminante y sus colisiones, sin saltar al destino.
-      if (precise && w.mode === 'ground' && gap < .78 && gap > .09 &&
-          (job.align || 0) < 1.4 && m.straight(w.pos, q)) {
+      if (precise && w.mode === 'ground' && gap < .78 && gap > (smith ? .03 : .09) &&
+          (job.align || 0) < 1.4 && (closeSmith || m.straight(w.pos, q))) {
         job.align = (job.align || 0) + dt;
         const pace = Math.min(.5, gap * 1.6) / gap;
         return {x: (q[0] - w.pos[0]) * pace, z: (q[2] - w.pos[2]) * pace};
       }
       if ((precise && gap <= .09 && abs(w.pos[1] - q[1]) < .32 && w.mode === 'ground') || ['llego', 'cerca', 'fallo'].includes(pilot.state)) { if (!last) { job.leg++; job.sent = false; return {}; } job.align = 0;
         const chore = place.spec.tasks?.[job.spot]?.[job.chore?.i]?.[1];
-        const tolerance = chore === 'limpia' || chore === 'amasa' ? .12 : precise ? .25 : .75;
+        const tolerance = chore === 'forja' ? .10 : chore === 'limpia' || chore === 'amasa' ? .12 : precise ? .25 : .75;
         if (gap < tolerance && abs(w.pos[1] - q[1]) < (precise ? .32 : .6)) { pilot.stop(); job.state = 'hace'; job.there = true; job.t = 0; return {}; } job.tries++; pilot.stop();
         if (job.tries >= 2 && job.chore && place.spec.tasks?.[job.spot]?.length > 1) {
           // Si el paso está ocupado, probar la siguiente tarea en vez de repetir la misma ruta.
@@ -93,9 +96,16 @@
       return pilot.drive(dt, now.think);
     }
     /* Un oficio son varias cosas seguidas, no una sola pose: la panadera acomoda el estante, la monja enciende velas. place.spec.tasks[sitio] = [[sitio, trabajo, segundos], …] */
-    const tables = new WeakMap(), tooHigh = new WeakSet();
+    const tables = new WeakMap();
     function station(s, work) {
       const at = [s.at[0], s.y, s.at[1]];
+      if (work === 'forja') {
+        const target = O.site(place, at, s.yaw, 'yunque', w.height)?.at;
+        if (target) {
+          const gap = O.anvilGap(w.height);
+          return [target[0] - Math.sin(s.yaw)*gap, s.y, target[2] - Math.cos(s.yaw)*gap];
+        }
+      }
       if (work !== 'limpia' && work !== 'amasa') return at;
       if (tables.has(s)) return tables.get(s);
       const dx = Math.sin(s.yaw), dz = Math.cos(s.yaw);
@@ -103,8 +113,7 @@
       for (let d = .24; d <= .80; d += .025) {
         const top = place.space.floorAt(at[0] + dx*d, at[2] + dz*d, s.y + 1.12);
         if (top.y < s.y + .66 || top.n[1] < .95) continue;
-        if (top.y - s.y > w.height * .84) tooHigh.add(s);
-        const step = Math.max(0, d - .32);
+        const step = Math.max(0, d - Math.min(.32, .25 * w.height));
         const q = [at[0] + dx*step, s.y, at[2] + dz*step];
         if (m.straight(at, q)) { at[0] = q[0]; at[2] = q[2]; }
         break;
@@ -123,19 +132,17 @@
       const s = place.spots[name];
       if (s) {
         job.at = station(s, work); job.yaw = s.yaw;
-        if ((work === 'limpia' || work === 'amasa') && tooHigh.has(s)) {
-          // No estirar los brazos por encima de una encimera fuera de alcance.
-          w.work = w.tool = null; c.i = (c.i + 1) % list.length; c.t = 0; return;
-        }
-        const tolerance = work === 'limpia' || work === 'amasa' ? .12 : .26;
+        const tolerance = work === 'forja' ? .10 : work === 'limpia' || work === 'amasa' ? .12 : .26;
         if (flat(w.pos, job.at) > tolerance || abs(w.pos[1] - s.y) > .32) {
           pilot.stop(); job.state = 'va'; job.there = false; job.sent = false;
           job.legs = []; job.leg = job.tries = 0; w.work = null; w.tool = haul(); return;
         }
         if (abs(turn(w.yaw, s.yaw)) > .25 || w.speed > .3) { w.work = null; return; }
       }
-      c.t += dt;
+      if (w.bench && (w.bench.work !== work || w.bench.down)) { w.work = null; return; }
       w.work = work; w.tool = O.toolOf(work);
+      O.fit(w, place, work);
+      if (!w.bench || w.bench.k >= 1) c.t += dt;
     }
     // Lo que lleva encima de camino: solo lo que se usa afuera, y adentro de una casa no estorba con el mango.
     function haul() { if (job?.haul) return bucket && job.haul.stage !== 'toma' ? 'cubeta' : null; const list = place.spec.tasks?.[job?.spot]; if (!list) return O.MOVES[job?.def?.work]?.bring && job.spot && !indoors() ? O.toolOf(job.def.work) : null; job.chore ||= {i: floor_(rot * list.length), t: 0}; const work = list[job.chore.i % list.length][1]; return O.MOVES[work]?.bring && !indoors() ? O.toolOf(work) : null; }

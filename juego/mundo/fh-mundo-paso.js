@@ -479,6 +479,28 @@
     // input: x,z hacia dónde (de -1 a 1, en el mundo), v (subir o bajar en escalera, sin importar la cámara), run, crouch, act (mantener o soltar: cuenta al apretar), swing (cuánto se mueve la puerta que se tiene agarrada).
     const edges = () => { const m = who.bound; if (m) { me.pos[0] = clamp(me.pos[0], -m, m); me.pos[2] = clamp(me.pos[2], -m, m); } };
     function step(dt, input = {}) {
+      // Las coordenadas de ruta se mantienen en el piso. El cuerpo sube por peldaños.
+      const bench = me.bench;
+      if (bench) {
+        const interrupt = input.act || input.jump || input.crouch || hypot(input.x || 0, input.z || 0) > .05;
+        if (me.mode !== 'ground' || me.work !== bench.work || me.cast || me.bash || interrupt) bench.down = true;
+        if (bench.down && me.work === bench.work) me.work = null;
+        const delta = min(dt, .05) / (.42 * bench.n);
+        bench.k = clamp(bench.k + (bench.down ? -delta : delta), 0, 1);
+        if (me.mode !== 'ground' || bench.down && (!bench.rise || bench.k <= 0)) me.bench = null;
+        else if (bench.down || bench.k < 1) {
+          me.vel = [0,0,0]; me.speed = me.lift = 0;
+          me.yaw = bench.yaw; return me;
+        }
+      }
+      if (me.approach) {
+        const q = me.approach, dx = q[0]-me.pos[0], dz = q[2]-me.pos[2], d = hypot(dx,dz);
+        if (me.mode !== 'ground' || input.act || input.jump || input.crouch || input.x || input.z) me.approach = null;
+        else if (d > .025) {
+          const v = min(.52, d * 2.6) / d;
+          input = {...input, x: dx*v, z: dz*v, run: false};
+        }
+      }
       // Nadie queda debajo del terreno: si aparece enterrado, sale a la superficie.
       if (me.mode !== 'script') { const g = space.ground(me.pos[0], me.pos[2]).y; if (me.pos[1] < g - .02) { me.pos[1] = g; me.vel[1] = max(0, me.vel[1]); } }
       dt = min(dt, .05); let dx = input.x || 0, dz = input.z || 0; const want = min(1, hypot(dx, dz)); if (want > .05) { dx /= hypot(input.x || 0, input.z || 0); dz /= hypot(input.x || 0, input.z || 0); } else dx = dz = 0; const go = want > .05 ? want : 0;
@@ -487,7 +509,7 @@
       if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz, input); else if (me.mode === 'climb') climb(dt, me.armed && me.draw > 0 ? 0 : go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt, input, go, dx, dz); else if (me.mode === 'swim') swim(dt, go, dx, dz, input); else if (me.mode === 'rest') resting(dt, go); else if (me.mode === 'hang') me.armed && me.draw > 0 ? hanging(dt, 0, 0, 0, {}) : hanging(dt, go, dx, dz, input); else scripted(dt); edges();
       if (me.mode !== 'air') { me.aloft = false; me.airborne = 0; } if (me.mode !== 'ground') me.balance = max(0, me.balance - dt * 5); me.offer = offer(fx, fz); return me;
     }
-    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; if (me.task) { me.task.door.busy = null; me.task = null; } const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
+    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { me.bench = me.approach = null; if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; if (me.task) { me.task.door.busy = null; me.task = null; } const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
     me.put(at); return me;
   }
 

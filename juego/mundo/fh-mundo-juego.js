@@ -317,6 +317,7 @@
       const climate = sky.view;
       w.weather = person?.watch || person?.beingId === 'guard' || combate.on || !open(w.pos) ? null
         : climate.rain > .04 ? 'rain' : climate.temp >= 28 ? 'heat' : climate.temp <= 7 ? 'cold' : null;
+      if (w.bench?.rise) at[1] += w.bench.k * w.bench.rise;
       w.weatherOffset = person ? (person.seed8 + 1) * .79 : 0;
       w.fight = !!b.once; const v = w.prone > 0 || w.slim > .3 ? 0 : w.mode === 'ground' || w.mode === 'door' ? w.speed * (w.crouch > .4 ? 1.25 : 1) : w.script?.v || w.rest?.v || 0, pick = w.aloft && w.who.fly && b.has('Volar') ? {clip: 'Volar', rate: w.vel[1] > .5 ? 1.25 : w.vel[1] < -.4 ? .7 : 1} : A.choose({speed: v, armed: true}), free = w.armed && w.draw <= .5 && b.has('Reposo' + FREE) ? FREE : ''; if (!b.play(pick.clip + free)) b.play((b.has('Caminar' + free) && v > .15 ? 'Caminar' : 'Reposo') + free); b.group.position.set(...at); b.group.rotation.y = w.yaw; l.set(w, at, w.yaw, dt); b.step(dt, pick.rate * (w.backing && w.mode === 'door' ? -1 : 1)); if (sh) { const f = place.space.floorAt(w.pos[0], w.pos[2], w.pos[1] + .3), up = w.pos[1] - f.y; sh.visible = up < 3 && b.group.visible; sh.position.set(w.pos[0], f.y + .03, w.pos[2]); sh.rotation.set(-PI / 2 + atan2(f.n[2], f.n[1]), 0, -atan2(f.n[0], f.n[1])); sh.scale.setScalar(max(.4, 1 - up * .25)); sh.material.opacity = view.state.shadows ? .45 : 1; } }
     function frame(now) {

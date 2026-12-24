@@ -2,9 +2,9 @@
 const test = require('node:test'), assert = require('node:assert/strict'), R = '../juego/mundo/';
 const L = require(R + 'fh-mundo-lugar.js'), M = require(R + 'fh-mundo-paso.js'), B = require(R + 'fh-mundo-vida.js'), T = require(R + 'fh-mundo-rutina.js'), V = require(R + 'fh-mundo-villa.js');
 const place = L.place(V), flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
-function town(ids, from, seed = 3) {
+function town(ids, from, seed = 3, height = 1.72) {
   let s = seed * 7919; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, market = T.market(V.shops), streets = T.streets(V.streets), heard = [], people = V.people.filter(p => ids.includes(p.id)).map(p => ({...p})); let min = from; for (const s of place.seats) { s.by = null; s.hold = null; }
-  for (const p of people) { p.w = M.walker(place.space, M.traits({...B.sheet(p), height: 1.72, bound: place.bound}), {at: [0, 0, 0], tell: e => { if (e.kind === 'caida' && e.dice) heard.push('CAIDA ' + p.id); if (e.kind === 'nada') heard.push('NADA ' + p.id); }}); if (p.watch) p.w.armed = {side: 'R', time: .8}; p.mind = B.mind(p, place, {crew: people, market, streets, rnd, say: t => heard.push(p.id + ': ' + t)}); }
+  for (const p of people) { p.w = M.walker(place.space, M.traits({...B.sheet(p), height, bound: place.bound}), {at: [0, 0, 0], tell: e => { if (e.kind === 'caida' && e.dice) heard.push('CAIDA ' + p.id); if (e.kind === 'nada') heard.push('NADA ' + p.id); }}); if (p.watch) p.w.armed = {side: 'R', time: .8}; p.mind = B.mind(p, place, {crew: people, market, streets, rnd, say: t => heard.push(p.id + ': ' + t)}); }
   for (const p of people) p.mind.settle(min); const foe = {pos: [0, 0, -300], speed: 0};
   return {people, market, heard, who: id => people.find(p => p.id === id), get min() { return min; }, run(minutes, {rain = 0, each} = {}) { const dt = 1 / 15; for (let i = 0; i < minutes * 15; i++) { min += dt; for (const p of people) { const now = {me: foe, seen: false, minutes: min % 1440, fall: rain, think: 50}; for (let k = 0; k < 2; k++) p.w.step(dt / 2, p.mind.step(dt / 2, now)); } if (each?.()) return true; } return !each; }};
 }
@@ -71,4 +71,50 @@ test('Jacinta se acerca al mostrador antes de limpiar y alterna con el estante',
     }
   }});
   assert.ok(seen.has('limpia') && seen.has('cuida'));
+});
+
+test('el herrero de 86 cm sube, forja, baja, templa y vuelve al yunque', () => {
+  const c = town(['baldo'], 9 * 60, 3, .86), w = c.who('baldo').w;
+  let up = false, hit = false, down = false, water = false;
+  const back = c.run(110, {each() {
+    const b = w.bench;
+    if (b?.work === 'forja') {
+      if (b.k > 0 && b.k < 1 && !b.down) up = true;
+      if (b.k === 1 && w.work === 'forja') {
+        assert.ok(b.rise > .35 && b.rise < .40);
+        assert.ok(b.distance > .42 && b.distance < .57);
+        hit = true;
+        if (water) return true;
+      }
+      if (hit && b.down) down = true;
+    }
+    if (down && !b && w.work === 'templa') water = true;
+  }});
+  assert.ok(up && hit && down && water && back);
+});
+
+test('el jugador prepara la tarima antes de gastar tiempo de oficio y la libera al moverse', () => {
+  const F = require(R + 'fh-mundo-faena.js'), previous = globalThis.FHMundoMarco;
+  globalThis.FHMundoMarco = {face() {}};
+  try {
+    for (const height of [.86, 1.90]) {
+      const w = M.walker(place.space, M.traits({height}), {at: [14.06, 0, -9.5], yaw: Math.PI/2});
+      w.tool = 'martillo';
+      let elapsed = 0;
+      const labor = F.labor({place, el: () => ({}), more: {prepend() {}}, say() {},
+        sky: {pass(t) { elapsed += t; }}, h: {me: () => w, roll: () => 10, sheet: () => ({athletics: 4}), hero: () => ({}), trato: () => null}});
+      labor.start();
+      for (let i = 0; i < 170; i++) {
+        w.step(1/60, {}); labor.step(1/60);
+        if (labor.job?.approach) assert.equal(elapsed, 0);
+      }
+      assert.equal(w.work, 'forja'); assert.ok(elapsed > 0);
+      assert.equal(w.bench.rise > 0, height < 1);
+      for (let i = 0; i < 95; i++) { w.step(1/60, {x:-1}); labor.step(1/60); }
+      assert.equal(labor.busy, false); assert.equal(w.bench, null); assert.equal(w.work, null);
+    }
+  } finally {
+    if (previous === undefined) delete globalThis.FHMundoMarco;
+    else globalThis.FHMundoMarco = previous;
+  }
 });
