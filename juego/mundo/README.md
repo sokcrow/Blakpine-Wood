@@ -20,7 +20,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-clima.js` | Lluvia, nieve, charcos y luz de faroles, en la tarjeta gráfica |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
 | `fh-mundo-rutina.js` | El día de cada quien, las calles y el mercado (existencias, caja y precios). Puras cuentas |
-| `fh-mundo-villa.js` | Datos de la ciudad «Vado del Sauce», con sus 17 vecinos. Es el mapa por omisión |
+| `fh-mundo-villa.js` | Datos de la ciudad «Vado del Sauce», con sus 17 vecinos. |
 | `fh-mundo-campo.js` | Datos del campo de pruebas: 20 zonas con letrero |
 | `fh-mundo-juego.js` | Controles, botones, panel y letreros |
 
@@ -142,7 +142,7 @@ En el mapa, cada persona de `people` acepta: `sheet` (cambia la hoja de su `bein
 
 ## La ciudad y sus rutinas
 
-`fh-mundo-villa` es el mapa por omisión; `?mapa=campo` (o el botón del panel) abre el campo de pruebas.
+El mapa por omisión es Beinn Odhar; `?mapa=villa` y `?mapa=campo` (o Partida, en el panel) abren los otros dos.
 
 - El día se escribe como texto: `'6:30 come casa'`, `'18:00 guardia puerta'`. `ACTS`, en `fh-mundo-rutina`, dice qué postura lleva cada cosa. El lugar puede ser una casa, un sitio de `spots`, un grupo de bancas o una ronda. Cada vecino se adelanta o atrasa siempre lo mismo, hasta 12 minutos.
 - `worker`, en `fh-mundo-vida`, lo lleva hasta allá por las calles y aparta asiento o cama. Ver algo, huir o perseguir lo interrumpe; después retoma. Con lluvia fuerte todos se meten menos los guardias.
