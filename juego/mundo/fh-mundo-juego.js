@@ -165,7 +165,15 @@
     function judge(p, dt) {
       const v = N.sees(p, me.pos, {speed: me.speed}), chase = p.mind.chasing, eye = N.eye(p); p.saw = v.look && M.cover(place.space, eye, me.pos, M.stature(me), null, me.shift()) < .75; const was = p.wary > 0; if (p.saw && !O.spots(p, v.d, glow)) p.saw = false; p.spots = p.saw && v.d < rules.range * (rules.blurred ? .6 : 1) && (chase || p.sure || !furtive()); N.mood(p, {drawn: bare(), focus: focus(), seen: p.saw}, dt); if (!was && p.wary > 0) { p.b.feel(p.watch ? 'enojo' : 'sorpresa', 1.6); if (!p.watch && !p.target && v.d < 5) p.back = .9; } if (p.saw && map.city && !p.foe) { const armed = bare() && !focus(), sneaking = furtive() && !me.under && v.clear && v.d < 9 && (glow === 'clara' || v.d < 4); if (armed || sneaking) trato.react(p, {armed, sneaking}); else if (v.clear && v.d < 5 && !p.watch && !p.heed && !(p.bored > 0)) { p.bored = 50 + Math.random() * 60; if (Mente.prudent(p, 'mira', {stranger: trato.book[p.id] !== 'trato', busy: !!p.w.work}).ok) p.heed = {at: N.eye({w: me}), t: .9, turn: false}; } } p.bored = max(0, (p.bored || 0) - dt); if (p.watch && p.w.armed && !p.drawn && p.w.work !== 'entrena') p.w.drawn = p.wary > 0 && p.saw;
     }
-    const partner = () => people.filter(p => p.w && p.mind && !p.target && !combate.holds(p) && (p.soul || p.says)).map(p => ({p, dx: p.w.pos[0] - me.pos[0], dz: p.w.pos[2] - me.pos[2]})).filter(v => hypot(v.dx, v.dz) < 2.3 && abs(p_(v)) < 1.9 && (v.dx * sin(me.yaw) + v.dz * cos(me.yaw)) / (hypot(v.dx, v.dz) || 1) > .5).sort((a, b) => hypot(a.dx, a.dz) - hypot(b.dx, b.dz))[0]?.p || null, p_ = v => v.p.w.pos[1] - me.pos[1];
+    function partner() {
+      let best = null, score = Infinity;
+      for (const p of people) {
+        if (!p.w || !p.mind || p.gone || p.target || combate.holds(p) || !(p.soul || p.says)) continue;
+        const d = root.FHMundoFaena.interaction(place.space, me, p.w.pos, true);
+        if (d < score) { score = d; best = p; }
+      }
+      return best;
+    }
     const talk = p => { const thanks = combate.greet(p); if (thanks) return trato.voice(p, thanks, 'good'); return trato.talk(p); };
     // El guardia ve hacia donde voltea la cabeza. Agachado y cubierto tiras Sigilo con ventaja; si no, basta con que mire.
     function watch(p, dt) {

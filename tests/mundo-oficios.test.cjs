@@ -16,3 +16,27 @@ test('las perchas ofrecen herramientas que existen y cada una es pieza aparte, p
 test('para trabajar hace falta el sitio: caña con agua, azada con surcos, hacha con tocón, martillo con yunque',()=>{const p=city(),at=(x,z,y=0)=>[x,p.space.floorAt(x,z,y+1).y,z],look=(a,b)=>Math.atan2(b[0]-a[0],b[1]-a[2]);const pier=at(-30.5,48.4);assert(O.site(p,pier,0,'agua'));assert.equal(O.site(p,pier,Math.PI,'agua'),null);assert(O.site(p,at(-15,68.7),Math.PI,'surcos'));assert.equal(O.site(p,at(0,-20),0,'surcos'),null);const s=at(4.2,73.55);assert(O.site(p,s,look(s,[4.2,72.6]),'lena'));assert.equal(O.site(p,s,0,'lena'),null);const f=at(14.06,-9.5);assert(O.site(p,f,Math.PI/2,'yunque'));assert(O.site(p,at(-12.6,63.7),-1.6,'pasto'));});
 test('cada tarea de la ciudad tiene sitio donde pararse, y se llega de una a otra andando',()=>{const p=city(),who=M.traits({str:10,dex:10,height:1.8}),m=R.map(p.space,who),w=M.walker(p.space,who,{at:[0,-47],yaw:0});for(const k in p.spec.tasks){const spots=[...new Set(p.spec.tasks[k].map(t=>t[0]))];for(const n of spots){const s=p.spots[n];assert(s,n+' no existe');const k=[[0,0],[.15,0],[-.15,0],[0,.15],[0,-.15]].some(([a,b])=>m.stand(s.at[0]+a,s.y,s.at[1]+b)===1);assert(k,n+': no cabe nadie');}for(const [,work] of p.spec.tasks[k])assert(O.MOVES[work]||['reza','cuida','ofrece','limpia'].includes(work),work);}
   for(const [a,b] of[['campo.a','campo.siega'],['campo.b','campo.heno'],['campo.heno','campo.lena'],['fragua','fragua.rueda'],['descarga','descarga.b'],['panaderia.horno','panaderia.mesa'],['pozo','pozo.vasija']]){const A=p.spots[a],Z=p.spots[b],t=R.pilot(w,m,{hands:true,keys:()=>true});w.put([A.at[0],A.y,A.at[1]]);t.go([Z.at[0],Z.at[1],Z.y],{near:.3,most:60000});let i=0;for(;i<60*60&&!['llego','cerca','fallo'].includes(t.state);i++)w.step(1/60,t.drive(1/60,Infinity));assert.equal(t.state,'llego',`${a} → ${b}: ${t.state} en ${w.pos.map(v=>v.toFixed(1))}`);}});
+
+test('la escoba toca el suelo en la pasada, vuelve en alto y mantiene parejo el borde', () => {
+  const move = O.MOVES.barre, tip = O.TOOLS.escoba.tip[1];
+  const y = u => {
+    const {p, d, e, s} = move.at(u);
+    assert.ok(Math.abs(e[1]) < .001 && Math.abs(e[0]*d[0]+e[2]*d[2]) < .001);
+    return 1.7*p[1] + (tip-s)*d[1];
+  };
+  for (let i=0;i<=50;i++) assert.ok(Math.abs(y(i/100)) < .025);
+  assert.ok(y(.77) > .07);
+  assert.ok(Math.abs(y(1)-y(0)) < .001);
+});
+
+test('interacción frente al jugador, con distancia, desnivel y paredes', () => {
+  const {interaction} = require('../juego/mundo/fh-mundo-faena.js');
+  const F = require('../juego/mundo/fh-mundo-forma.js');
+  const space = F.space({ground:()=>({y:0,n:[0,1,0]})}), me = {pos:[0,0,0],yaw:0,height:1.7};
+  const can = (at, person=true) => Number.isFinite(interaction(space,me,at,person));
+  assert.ok(can([0,0,3]) && can([0,0,2.5],false));
+  assert.ok(!can([0,0,3.1]) && !can([0,0,2.6],false));
+  assert.ok(!can([0,0,-2]) && !can([0,2,1]));
+  space.add([F.box(0,0,1,3,3,.2)]);
+  assert.ok(!can([0,0,2]) && !can([0,0,2],false));
+});

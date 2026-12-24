@@ -25,7 +25,7 @@
     hacha: {name: 'Hacha de leña', use: 'Parte leña y tira árboles.', two: true, carry: 'hombro', kind: 'cortante', damage: '1d6', real: true, make: v => Forja.tool('hacha', v), tip: [0, .46, .18]},
     pico: {name: 'Pico', use: 'Rompe piedra.', two: true, carry: 'hombro', kind: 'perforante', make: v => Forja.tool('pico', v), tip: [0, .44, .34]},
     cana: {name: 'Caña de pescar', use: 'Pesca desde la orilla o el muelle.', two: true, carry: 'hombro', kind: 'contundente', make: v => Forja.tool('cana', v), tip: [0, 2.06, .06]},
-    escoba: {name: 'Escoba', use: 'Barre.', two: true, carry: 'mano', kind: 'contundente', make: v => Forja.tool('escoba', v), tip: [0, 1.02, 0]},
+    escoba: {name: 'Escoba', use: 'Barre.', two: true, carry: 'mano', kind: 'contundente', make: v => Forja.tool('escoba', v), tip: [0, 1.076, 0]},
     rodillo: {name: 'Rodillo', use: 'Estira la masa.', two: true, carry: 'mano', kind: 'contundente', make: v => Forja.tool('rodillo', v), tip: [0, .1, 0]},
     pala_pan: {name: 'Pala de pan', use: 'Mete y saca el pan del horno.', two: true, carry: 'hombro', kind: 'contundente', make: v => Forja.tool('pala_pan', v), tip: [0, 1.0, 0]},
     trapo: {name: 'Trapo', use: 'Limpia mesas y mostradores.', carry: 'mano', kind: 'contundente', harmless: true, make: v => Forja.tool('trapo', v), tip: [0, 0, .1]},
@@ -53,9 +53,14 @@
   /* Los movimientos. T: segundos por vuelta; hit: en qué momento pega; fx: qué salta al pegar.
    * at(u, t) → {p, d, e, l: metros a los que va la otra mano sobre el mango, o q/qd: su punto propio, lean, twist, dip}. bring: si se lleva la herramienta de camino. */
   const swing = (u, up, down) => u < up ? ease(0, up, u) : u < down ? 1 - ease(up, down, u) ** 2 : 0;
+  // Girar por el arco del golpe. Mezclar dos direcciones casi opuestas acelera de golpe a mitad del recorrido.
+  function strikeArc(start, end, k, x) {
+    const angle = start + (end - start) * k;
+    return {d: nrm([x, sin(angle), cos(angle)]), e: [0, -cos(angle), sin(angle)]};
+  }
   const MOVES = {
-    cava: {tool: 'azada', T: 2.1, hit: .60, fx: 'tierra', bring: true, at(u) { const k = swing(u, .42, .60), drag = ease(.62, .8, u) * (1 - ease(.84, 1, u)); return {p: mix([-.05, .47, .19 - .05 * drag], [-.10, .70, .16], k), d: nrm(mix([.02, -.72, .70 - .26 * drag], [.03, .95, -.12], k)), e: nrm(mix([0, -.70, -.72], [0, .12, 1], k)), l: .34, lean: .50 - .52 * k, dip: .035 * (1 - k)}; }},
-    palea: {tool: 'pala', T: 3.0, hit: .26, fx: 'tierra', bring: true, at(u) { const down = ease(.08, .26, u) * (1 - ease(.40, .58, u)), lift = ease(.40, .58, u) * (1 - ease(.80, 1, u)), toss = ease(.62, .72, u) * (1 - ease(.80, 1, u)); return {s: -.37, p: [-.07 + .02 * toss, .56 - .07 * down + .03 * lift, .12 + .05 * down], d: nrm([.10 + .75 * toss, -.80 + .36 * lift + .1 * toss, .62 + .35 * lift]), e: nrm([0, .62, .80]), l: .36, lean: .20 + .28 * down + .06 * lift, twist: .55 * toss, dip: .03 * down}; }},
+    cava: {tool: 'azada', T: 2.1, hit: .60, fx: 'tierra', bring: true, at(u) { const k = swing(u, .42, .60), drag = ease(.62, .8, u) * (1 - ease(.84, 1, u)); return {p: mix([-.05, .47, .19 - .05 * drag], [-.10, .70, .16], k), ...strikeArc(Math.atan2(-.72, .70 - .26 * drag), 1.697, k, .025), l: .34, lean: .50 - .52 * k, dip: .035 * (1 - k)}; }},
+    palea: {tool: 'pala', T: 3.0, hit: .26, fx: 'tierra', bring: true, at(u) { const down = ease(.08, .26, u) * (1 - ease(.40, .58, u)), lift = ease(.40, .58, u) * (1 - ease(.80, 1, u)), toss = ease(.62, .72, u) * (1 - ease(.80, 1, u)); return {s: -.19, p: [-.055 + .02 * toss, .635 - .055 * down + .03 * lift, .14 + .035 * down], d: nrm([.10 + .75 * toss, -.80 + .36 * lift + .1 * toss, .62 + .35 * lift]), e: nrm([0, .62, .80]), l: .28, lean: .20 + .28 * down + .06 * lift, twist: .55 * toss, dip: .03 * down}; }},
     siega: {tool: 'guadana', T: 2.2, hit: .48, fx: 'pasto', bring: true, at(u) { const k = u < .56 ? ease(.18, .56, u) : 1 - ease(.60, 1, u), a = -.95 + 1.75 * k, up = u > .56 ? sin(ease(.56, 1, u) * PI) * .10 : 0; return {p: [-.12 + .10 * k, .52 + up * .4, .20], d: nrm([sin(a) * .55, -.60 + up * 2.2, cos(a) * .55 + .10]), e: nrm([cos(a), .02, -sin(a)]), l: .40, lean: .20, twist: -.42 + .85 * k, dip: .03}; }},
     corta: {tool: 'hoz', T: 1.7, hit: .55, fx: 'pasto', bring: true, at(u) { const k = u < .58 ? ease(.3, .58, u) : 1 - ease(.62, 1, u); return {p: [-.20 + .22 * k, .30, .27], d: nrm([-.4 + .9 * k, -.25, .75]), e: nrm([.9, 0, .4]), q: [.05, .29, .30], qd: [0, 1, .1], lean: .72, twist: -.12 + .2 * k, dip: .10}; }},
     heno: {tool: 'horca', T: 2.8, hit: .24, fx: 'paja', bring: true, at(u) { const stab = ease(.06, .24, u) * (1 - ease(.36, .58, u)), lift = ease(.36, .58, u) * (1 - ease(.78, 1, u)); return {s: -.40, p: [-.08, .53 - .04 * stab + .06 * lift, .12 + .09 * stab], d: nrm([.05 + .35 * lift, -.42 * (1 - lift) + .62 * lift - .12 * stab, .85]), e: [0, 1, 0], l: .42, lean: .22 + .24 * stab - .16 * lift, twist: .32 * lift, dip: .03 * stab}; }},
@@ -65,13 +70,20 @@
     aviva: {tool: 'atizador', T: 2.3, hit: .4, fx: 'brasas', at(u, t) { const k = .5 + .5 * sin(u * TAU); return {p: [-.07 + .02 * sin(t * 2.1), .55, .20 + .07 * k], d: nrm([.10, -.06 - .06 * k, 1]), e: [0, 1, 0], lean: .10 + .08 * k}; }},
     templa: {tool: 'tenazas', T: 4.2, hit: .28, fx: 'vapor', at(u) { const k = ease(.1, .28, u) * (1 - ease(.72, .88, u)); return {p: [-.05, .66 - .06 * k, .20 + .04 * k], d: nrm(mix([0, .25, 1], [0, -1, .42], k)), e: [1, 0, 0], lean: .10 + .14 * k}; }},
     afila: {tool: 'hoja', T: 2.6, spark: [.12, .86], fx: 'chispas', at(u) { const k = .5 + .5 * sin(u * TAU); return {p: [-.15 + .10 * k, .565, .20], d: nrm([1, .05, .06]), e: nrm([0, -.7, .7]), l: .34, lean: .20, dip: .02}; }},
-    lena: {tool: 'hacha', T: 2.4, hit: .60, fx: 'astillas', bring: true, at(u) { const k = swing(u, .44, .60); return {p: mix([-.02, .44, .24], [-.09, .84, .06], k), d: nrm(mix([.02, -.18, 1], [.04, .72, -.66], k)), e: nrm(mix([0, -1, -.18], [0, .66, .72], k)), l: -.15 + .22 * k, lean: .42 - .50 * k, dip: .05 * (1 - k)}; }},
-    pica: {tool: 'pico', T: 2.2, hit: .60, fx: 'piedra', bring: true, at(u) { const k = swing(u, .44, .60); return {p: mix([-.03, .43, .22], [-.10, .80, .08], k), d: nrm(mix([.02, -.35, .95], [.03, .84, -.50], k)), e: nrm(mix([0, -.95, -.35], [0, .5, .84], k)), l: -.14 + .26 * k, lean: .46 - .50 * k, dip: .04 * (1 - k)}; }},
+    lena: {tool: 'hacha', T: 2.4, hit: .60, fx: 'astillas', bring: true, at(u) { const k = swing(u, .44, .60); return {p: mix([-.02, .44, .24], [-.09, .84, .06], k), ...strikeArc(-.178, 2.313, k, .03), l: -.15 + .22 * k, lean: .42 - .50 * k, dip: .05 * (1 - k)}; }},
+    pica: {tool: 'pico', T: 2.2, hit: .60, fx: 'piedra', bring: true, at(u) { const k = swing(u, .44, .60); return {p: mix([-.03, .43, .22], [-.10, .80, .08], k), ...strikeArc(-.353, 2.108, k, .03), l: -.14 + .26 * k, lean: .46 - .50 * k, dip: .04 * (1 - k)}; }},
     pesca: {tool: 'cana', T: 16, bring: true, at(u, t) { const back = ease(0, .035, u) * (1 - ease(.05, .085, u)), pull = ease(.80, .83, u) * (1 - ease(.90, .97, u)), tug = pull * sin(t * 17) * .03, bob = sin(t * .9) * .012, y = .20 + bob + .85 * pull + .9 * back + tug; return {p: [-.055, .50 + .05 * pull, .13 - .02 * back], d: nrm([.02, y, 1 - 1.5 * back - .35 * pull]), e: nrm([0, 1, -y]), l: .24, lean: .05 - .12 * pull, line: u < .055 || u > .985 ? 0 : u < .10 ? ease(.055, .10, u) : u > .83 ? 1 - ease(.83, .93, u) : 1, bite: u > .74 && u < .83, catch: u > .83}; }},
     amasa: {tool: 'rodillo', T: 1.5, at(u) { const k = .5 + .5 * sin(u * TAU); return {p: [0, .578, .165 + .13 * k], d: [1, 0, 0], e: [0, 1, 0], l: .165, r: -.165, lean: .16 + .12 * k, over: true}; }},
     hornea: {tool: 'pala_pan', T: 5.2, at(u) { const k = ease(.1, .34, u) * (1 - ease(.62, .86, u)); return {s: -.24, p: [-.12, .58, .04 + .22 * k], d: nrm([.06, -.04, 1]), e: [0, 1, 0], l: .34, lean: .04 + .20 * k, bare: u > .48 && u < .86}; }},
     limpia: {tool: 'trapo', T: 1.5, at(u) { const v = u * TAU; return {p: [.03 + .075 * sin(v), .585, .235 + .04 * cos(v)], d: [0, 1, 0], e: nrm([.2, 0, 1]), q: [.12, .575, .17], qd: [1, 0, 0], rest: true, flat: true, lean: .16, twist: .06 * sin(v)}; }},
-    barre: {tool: 'escoba', T: 1.7, hit: .45, fx: 'polvo', bring: true, at(u) { const k = u < .5 ? ease(.1, .5, u) : 1 - ease(.55, 1, u), up = u > .5 ? sin(ease(.55, 1, u) * PI) * .10 : 0; return {p: [-.03 - .03 * k, .60, .13], d: nrm([-.38 + .72 * k, -.78 + up, .42]), e: [0, 0, 1], l: .32, lean: .16, twist: -.12 + .26 * k}; }},
+    barre: {tool: 'escoba', T: 1.7, hit: .45, fx: 'polvo', bring: true, at(u) {
+      const back = ease(.54, 1, u), k = ease(.06, .5, u) - back;
+      // Mantener el borde ancho paralelo al suelo. Solo se levanta al volver.
+      const d = nrm([-.22 + .60 * k, -.88, .43]), e = nrm([d[2], 0, -d[0]]);
+      const s = -.12, y = (.016 - d[1] * (TOOLS.escoba.tip[1] - s)) / 1.7;
+      return {s, p: [-.055 + .065 * k, y + .045 * sin(PI * back), .155], d, e,
+        l: .235, lean: .16, twist: -.12 + .26 * k};
+    }},
     enciende: {tool: 'cirio', T: 4.6, at(u) { const k = ease(.08, .3, u) * (1 - ease(.72, .92, u)); return {p: mix([-.13, .56, .14], [-.05, .66, .23], k), d: nrm(mix([0, 1, .5], [.03, .42, 1], k)), e: [0, 0, 1], q: null, lean: .05 * k}; }},
     sirve: {tool: 'jarra', T: 4.4, pour: [.36, .66], fx: 'cerveza', at(u) { const k = ease(.12, .34, u) * (1 - ease(.68, .88, u)); return {p: [-.10 + .06 * k, .60 + .07 * k, .19 + .05 * k], d: nrm([.02, 1 - .5 * k, .85 * k]), e: nrm([0, -.85 * k, 1]), lean: .07 * k}; }},
     levanta: {tool: 'caja', T: 2.0, once: true, at(u) { const k = ease(.45, .95, u); return {p: [0, .13 + .42 * k, .29 - .055 * k], d: [0, 1, 0], e: [0, 0, 1], hug: .125, lean: .80 * (1 - k) - .06 * k, dip: .20 * (1 - k), hide: u < .12}; }},
@@ -107,7 +119,7 @@
     if (needs === 'agua') { for (const d of [1.6, 2.4, 3.2, 4.2]) { const x = pos[0] + f[0] * d, z = pos[2] + f[1] * d, w = place.space.water(x, z), g = place.space.ground(x, z).y; if (w > g + .5 && w < pos[1] + 1 && place.space.floorAt(x, z, pos[1] + .5).y < w) return {at: [x, w, z]}; } return null; }
     if (needs === 'pasto') { const x = pos[0] + f[0] * .8, z = pos[2] + f[1] * .8; return place.deep(x, z) > .4 ? {at: [x, pos[1], z]} : null; }
     if (needs === 'surcos') { for (const p of place.plots || []) { const c = cos(-(p.yaw || 0)), s = sin(-(p.yaw || 0)), x = pos[0] + f[0] * .7 - p.x, z = pos[2] + f[1] * .7 - p.z, a = x * c + z * s, b = z * c - x * s; if (abs(a) < p.w / 2 + .3 && abs(b) < p.d / 2 + .3) return {at: [pos[0] + f[0] * .7, pos[1], pos[2] + f[1] * .7]}; } return null; }
-    const KIND = {heno: ['heno'], lena: ['tocon', 'tree'], piedra: ['rocks', 'crag'], yunque: ['yunque', 'fragua']}[needs] || []; let best = null, k = 9; for (const t of place.works || []) if (KIND.includes(t.kind)) { const d = ahead(t.x, t.z, 1.5 + (t.r || 0)); if (d !== null && d < k && abs((t.y ?? pos[1]) - pos[1]) < 1.6) { k = d; best = {at: [t.x, t.y ?? pos[1], t.z]}; } } return best;
+    const KIND = {heno: ['heno'], lena: ['tocon', 'tree'], piedra: ['rocks', 'crag'], yunque: ['yunque', 'fragua']}[needs] || []; let best = null, k = 9; for (const t of place.works || []) if (KIND.includes(t.kind)) { const d = ahead(t.x, t.z, 1.8 + (t.r || 0)); if (d !== null && d < k && abs((t.y ?? pos[1]) - pos[1]) < 1.6) { k = d; best = {at: [t.x, t.y ?? pos[1], t.z]}; } } return best;
   }
   return {TOOLS, MOVES, CARRY, BASH, JOBS, toolOf, weapon, attack, site};
 });

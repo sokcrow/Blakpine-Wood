@@ -37,15 +37,35 @@
   }
   /* El jugador y sus herramientas: tomarlas de una percha, trabajar donde se puede y, si hace falta, pegar con ellas.
    * h da lo que hay alrededor: me(), sheet(), hero(), roll(), aim(), market, trato, sky, say, drawer, el, stow(). */
+  // Medir desde el torso. La tolerancia final deja tocar el frente de la propia percha.
+  function interaction(space, m, at, person = false) {
+    const dx = at[0] - m.pos[0], dz = at[2] - m.pos[2], dy = at[1] - m.pos[1];
+    const d = hypot(dx, dz), range = person ? 3 : 2.5;
+    if (hypot(d, dy) > range || Math.abs(dy) > 1.25) return Infinity;
+    const facing = (dx * sin(m.yaw) + dz * Math.cos(m.yaw)) / (d || 1);
+    if (person && d > .65 && facing < .3) return Infinity;
+    const y = m.pos[1] + (m.height || 1.7) * .8, rise = at[1] + (person ? 1.32 : 1.05) - y;
+    const length = hypot(d, rise), margin = person ? .05 : .28;
+    if (length > margin && space.ray([m.pos[0], y, m.pos[2]], [dx / length, rise / length, dz / length], length - margin)) return Infinity;
+    return d + (person ? .65 * (1 - facing) : 0);
+  }
   function labor({view, place, say, el, hud, more, drawer, market, stow, sky, fx, h}) {
     const btn = el('button', 'm-job'); btn.type = 'button'; btn.hidden = true; more.prepend(btn); let job = null, rack = null, home = null, shown = '', blow = 0, lands = 0, serial = 0;
     const mod = v => Math.floor(((v ?? 10) - 10) / 2), sign = v => (v < 0 ? '−' : '+') + Math.abs(v), busy = () => !!job, dice = (id) => { const w = O.weapon(id); return w ? `${w.improvised ? 'Improvisada, ' : ''}${w.dice} de daño ${w.kind}` : 'No sirve para pelear'; };
-    const near = () => { const p = h.me().pos; return place.racks.find(r => hypot(r.x - p[0], r.z - p[2]) < 2.1 && Math.abs(r.y - p[1]) < 1.2) || null; };
+    const near = () => {
+      const m = h.me();
+      let best = null, score = Infinity;
+      for (const r of place.racks) {
+        const d = interaction(place.space, m, [r.x, r.y, r.z]);
+        if (d < score) { score = d; best = r; }
+      }
+      return best;
+    };
     function take(id, r) { const m = h.me(); if (m.tool) back(); m.tool = id; home = r; view.util(r.id + ':' + id, true); drawer.hidden = true; if (m.armed && m.drawn && !m.armed.focus) m.sheathe?.(); say(`Tomas: ${O.TOOLS[id].name.toLowerCase()}. ${O.TOOLS[id].use}`); }
     function back() { const m = h.me(); if (!m.tool) return; stop(); if (home) view.util(home.id + ':' + m.tool, false); m.tool = null; home = null; }
     function open(r) {
       const m = h.me(), head = el('header'), x = el('button', '', '✕'), list = el('div', 'm-goods'); drawer.hidden = false; drawer.className = 'm-panel'; drawer.setAttribute('aria-label', 'Herramientas'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => { drawer.hidden = true; }; head.append(el('h2', '', 'Herramientas'), x);
-      for (const id of new Set(r.holds)) { const n = el('div'), t = el('span'), b = el('button', '', m.tool === id ? 'Dejar' : 'Tomar'); b.type = 'button'; b.setAttribute('aria-label', `${b.textContent}: ${O.TOOLS[id].name}`); t.append(el('strong', '', O.TOOLS[id].name), el('small', '', `${O.TOOLS[id].use} ${dice(id)}.`)); b.onclick = () => { if (m.tool === id) { back(); drawer.hidden = true; } else take(id, r); }; n.append(t, b); list.append(n); }
+      for (const id of new Set(r.holds)) { const n = el('div'), t = el('span'), b = el('button', '', m.tool === id ? 'Dejar' : 'Tomar'); b.type = 'button'; b.setAttribute('aria-label', `${b.textContent}: ${O.TOOLS[id].name}`); t.append(el('strong', '', O.TOOLS[id].name), el('small', '', `${O.TOOLS[id].use} ${dice(id)}.`)); b.onclick = () => { if (m.tool === id) { back(); drawer.hidden = true; } else if (Number.isFinite(interaction(place.space, m, [r.x, r.y, r.z]))) take(id, r); else drawer.hidden = true; }; n.append(t, b); list.append(n); }
       const extra = m.tool && !r.holds.includes(m.tool) ? [(() => { const b = el('button', '', `Dejar aquí: ${O.TOOLS[m.tool].name.toLowerCase()}`); b.type = 'button'; b.onclick = () => { back(); drawer.hidden = true; }; return b; })()] : []; drawer.replaceChildren(head, el('p', 'm-help', 'Una herramienta también golpea. Si no es un arma del manual cuenta como improvisada: 1d4 y sin bono de competencia.'), list, ...extra); x.focus();
     }
     const live = () => sky.tempo === 'vivo' && !!place.spec.city;
@@ -73,5 +93,5 @@
     return {step, press, strike, take, back, start, stop, open, get busy() { return !!job; }, get job() { return job; }, get rack() { return rack; }};
   }
   const root_ = () => typeof globalThis !== 'undefined' ? globalThis : this;
-  return {create, labor, FX};
+  return {create, labor, interaction, FX};
 });

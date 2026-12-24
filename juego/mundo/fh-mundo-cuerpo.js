@@ -333,6 +333,20 @@
       let raw; if (works) { const u0 = T.u || 0, u = M.once || me.bash ? min(.999, T.t / M.T) : T.t / M.T % 1; T.u = u; raw = M.at(u, T.t, T.name); if (M.hit !== undefined && (u0 < M.hit && u >= M.hit) && T.k > .8) T.struck = M.fx || 'golpe'; T.pours = M.pour && u > M.pour[0] && u < M.pour[1] || M.spark && u > M.spark[0] && u < M.spark[1] ? M.fx : null; } else { raw = D ? O.CARRY[D.carry](D) : T.now?.raw || {p: [-.15, .45, .05], d: [0, 1, 0], e: [0, 0, 1]}; T.pours = null; if (D?.left) raw = {...raw, p: [-raw.p[0], raw.p[1], raw.p[2]]}; if (D && me.speed > .2) { const w = sin((me.stride || st.t * me.speed * 2.4) * 2) * .006 * min(1, me.speed); raw = {...raw, p: [raw.p[0], raw.p[1] + w, raw.p[2]]}; } }
       const met = 1 / 1.7, next = {raw, p: raw.p, d: raw.d, e: raw.e, lean: raw.lean || 0, twist: raw.twist || 0, dip: raw.dip || 0, s: raw.s || 0, q: raw.l !== undefined ? add(raw.p, mul(raw.d, raw.l * met)) : raw.q || [.15, .45, .05], qd: raw.qd || raw.d, qw: raw.l !== undefined || raw.q || raw.hug ? 1 : 0, p2: raw.p2 || null, d2: raw.d2, e2: raw.e2}, a = T.was, b = T.blend < 1 && a ? ease(0, 1, T.blend) : 1;
       T.now = b < 1 ? {...next, p: mix(a.p, next.p, b), d: nrm(mix(a.d, next.d, b)), e: nrm(mix(a.e, next.e, b)), lean: lerp(a.lean, next.lean, b), twist: lerp(a.twist, next.twist, b), dip: lerp(a.dip, next.dip, b), s: lerp(a.s, next.s, b), q: mix(a.q, next.q, b), qd: nrm(mix(a.qd, next.qd, b)), qw: lerp(a.qw, next.qw, b)} : next;
+      // Si el mango pasa del hombro al suelo, rodear el costado en vez de invertirlo de golpe.
+      if (b < 1 && D?.two && !raw.hug) {
+        const n = T.now;
+        const arcWeight = ease(.25, .93, -dot(a.d, next.d));
+        if (arcWeight > 0) {
+          const via = nrm(cross(a.d, [1, 0, 0]));
+          const middle = via[2] < 0 ? mul(via, -1) : via;
+          n.d = nrm(add(mix(a.d, next.d, b), mul(middle, arcWeight * 4 * b * (1 - b))));
+        }
+        if (raw.l !== undefined) {
+          n.q = add(n.p, mul(n.d, raw.l * met));
+          n.qd = n.d;
+        }
+      }
       T.stance = toward(T.stance, works && (D?.two || M.tool2) && !raw.hug && !me.rest ? 1 : 0, dt * 2.5); T.side = D?.left ? 'L' : 'R'; T.lean = T.now.lean; T.twist = T.now.twist; T.dip = T.now.dip; return T;
     }
     // De la postura a las dos manos.
