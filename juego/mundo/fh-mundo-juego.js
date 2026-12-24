@@ -145,7 +145,7 @@
     }
     function moveVehicle(p,loaded){
       const C=root.FHMundoCosas,F=root.FHMundoForma, y=place.land.ground(p.x,p.z).y;
-      if(!vehicle)vehicle={node:view.model(C.things.carreta_abasto({x:0,y:0,z:0,loaded:false})),cargo:view.model(C.wagonCargo()),solids:[],last:null};
+      if(!vehicle)vehicle={node:view.model(C.things.carreta_abasto({x:0,y:0,z:0,loaded:false}),{priority:true}),cargo:view.model(C.wagonCargo(),{priority:true}),solids:[],last:null};
       if(!vehicle.last||hypot(p.x-vehicle.last.x,p.z-vehicle.last.z)>.005||abs(p.yaw-vehicle.last.yaw)>.005){
         place.space.drop(vehicle.solids);
         vehicle.solids=Trans.solids(p,y,F);
@@ -182,7 +182,7 @@
         worker.normalDay||=worker.day;worker.day=ship?worker.supplyDay:worker.normalDay;
       }
       const C=root.FHMundoCosas,close=hypot(me.pos[0]+2,me.pos[2]-14)<40;
-      if(ship&&close&&!dockCargo){const shapes=[...C.put(C.crate(.85,.68,'caja'),{x:-2,y:.7,z:14}),...C.put(C.barrel(.32,.78,'cerrado'),{x:-3,y:.7,z:14}),...C.put(C.sack('#d9c8a3'),{x:-2.4,y:.7,z:15})];dockCargo=view.model(shapes);}
+      if(ship&&close&&!dockCargo){const shapes=[...C.put(C.crate(.85,.68,'caja'),{x:-2,y:.7,z:14}),...C.put(C.barrel(.32,.78,'cerrado'),{x:-3,y:.7,z:14}),...C.put(C.sack('#d9c8a3'),{x:-2.4,y:.7,z:15})];dockCargo=view.model(shapes,{priority:true});}
       if(dockCargo){if(!ship||!close){view.unmodel(dockCargo);dockCargo=null;}else dockCargo.visible=!!view.knows([-2,1.2,14]);}
     }
     function logisticsTick() {
