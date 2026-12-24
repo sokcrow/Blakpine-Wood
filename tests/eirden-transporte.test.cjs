@@ -26,7 +26,7 @@ test('todos los trayectos de carreta atraviesan suelo libre del mapa nativo a in
   const map=require('../juego/mundo/fh-mundo-'+tag),p=L.place(map);
   for(const key of ['in','out'].filter(k=>r[k]))for(let i=0;i<=100;i++){
    const q=T.sample(r[key],i/100);
-   for(const [off,rad] of [[-1.1,1.1],[0,1.1],[1.1,.85],[2.2,.45],[3.2,.45],[4.2,.45]]){
+   for(const [off,rad] of [[-1.1,1.1],[0,1.1],[1.1,.85],[2.2,.56],[3.2,.56],[4.2,.56]]){
     const x=q.x+Math.sin(q.yaw)*off,z=q.z+Math.cos(q.yaw)*off,y=p.land.ground(x,z).y;
     const b=[x,y,z];p.space.push(b,rad,[.3,1,1.6]);a.ok(Math.hypot(b[0]-x,b[2]-z)<.08,tag+' '+key+' '+i);
    }
@@ -84,7 +84,10 @@ test('caballo detallado: silueta orgánica, normales sanas, límites por nivel d
  const C=require('../juego/mundo/fh-mundo-cosas');
  const r=C.horseRig({detail:true}),m=C.horseRig({detail:false}),tri=l=>l.reduce((n,s)=>n+s.faces.reduce((n,f)=>n+f.length-2,0),0);
  const all=r=>[...r.body,...r.parts.flatMap(p=>p.list)];
- a.ok(tri(all(r))<2200&&tri(all(m))<1650&&tri(all(r))>tri(all(m)));
+ // Presupuesto de lo que se renderiza: la escultura sustituye, no
+ // duplica, las secciones de construcción.
+ const visible=r=>[r.hull,...r.parts.flatMap(p=>['breath','shoulder','leg','shin'].includes(p.kind)?[]:['neck','head'].includes(p.kind)?p.list.slice(1):p.list)];
+ a.ok(tri(visible(r))<2200&&tri(visible(m))<1650&&tri(visible(r))>tri(visible(m)));
  for(const k of ['leg','shin','hoof'])a.equal(r.parts.filter(p=>p.kind===k).length,4);
  for(const k of ['head','neck','breath','tail'])a.equal(r.parts.filter(p=>p.kind===k).length,1);
  for(const s of all(r).filter(s=>!s.hidden)){
@@ -166,5 +169,33 @@ test('la escultura soldada es cerrada, simétrica y conserva pesos de ambos lado
    a.ok(m.w.every(([a,b,u])=>a>=0&&a<20&&b>=0&&b<20&&u>=0&&u<=.5));
    const s=C.horseHull('#bd8150',name==='high');a.equal(s.faces.length,m.f.length);
    a.equal(s.hints.length,s.faces.length);a.ok(s.nrm.every(f=>f.every(n=>Math.abs(Math.hypot(...n)-1)<1e-5)));
+ }
+});
+
+
+test('anatomía: carpo, caña, antebrazo y muslo mantienen volumen en ambas resoluciones',()=>{
+ const M=require('../juego/mundo/fh-mundo-caballo-malla');
+ function width(m,y,front){
+   const x=[];
+   for(const f of m.f)for(let i=0;i<3;i++){
+     const a=m.v[f[i]],b=m.v[f[(i+1)%3]];
+     if((a[1]-y)*(b[1]-y)>=0)continue;
+     const t=(y-a[1])/(b[1]-a[1]),px=a[0]+(b[0]-a[0])*t,z=a[2]+(b[2]-a[2])*t;
+     if(px>.08&&(front?z>0:z<0))x.push(px);
+   }
+   return Math.max(...x)-Math.min(...x);
+ }
+ for(const m of Object.values(M)){
+   for(const front of [false,true]){
+     const cannon=width(m,.36,front),joint=width(m,.76,front),muscle=width(m,.99,front);
+     a.ok(cannon>=.091,'caña robusta');
+     a.ok(joint>=.134,'carpo/corvejón definido');
+     a.ok(muscle>joint*1.30,'masa muscular sobre la articulación');
+   }
+   // Todos los vértices pertenecen a la misma superficie soldada.
+   const edges=m.v.map(()=>[]);
+   for(const f of m.f)for(let i=0;i<3;i++){const a=f[i],b=f[(i+1)%3];edges[a].push(b);edges[b].push(a);}
+   const seen=new Set([0]),pending=[0];while(pending.length){for(const b of edges[pending.pop()])if(!seen.has(b)){seen.add(b);pending.push(b);}}
+   a.equal(seen.size,m.v.length);
  }
 });

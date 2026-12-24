@@ -22,7 +22,7 @@ for name,parts in D.items():
     mesh.remesh_voxel_size=.032 if name=='high' else .044
     mesh.use_remesh_preserve_volume=True
     bpy.ops.object.voxel_remesh()
-    smooth=obj.modifiers.new('Refine anatomical seams','SMOOTH');smooth.factor=.52;smooth.iterations=3 if name=='high' else 2;bpy.ops.object.modifier_apply(modifier=smooth.name)
+    smooth=obj.modifiers.new('Refine anatomical seams','SMOOTH');smooth.factor=.55;smooth.iterations=5 if name=='high' else 4;bpy.ops.object.modifier_apply(modifier=smooth.name)
     # Sculpt half only. Decimate half, then mirror exactly with a welded sagittal seam.
     bm=bmesh.new();bm.from_mesh(obj.data)
     bmesh.ops.bisect_plane(bm,geom=list(bm.verts)+list(bm.edges)+list(bm.faces),dist=.0001,plane_co=(0,0,0),plane_no=(1,0,0),clear_inner=True,clear_outer=False)

@@ -17,7 +17,7 @@
   for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dz=b[1]-a[1],n=hypot(dx,dz);if(d<=n||i===pts.length-1){const t=clamp(d/n,0,1);return {x:a[0]+dx*t,z:a[1]+dz*t,yaw:atan2(dx,dz)};}d-=n;}
  }
  // Cuerpo del carro [ancho 2.3; z ±1.4], tiro [z 1 a 4.85]. Se comprueba todo el volumen, no solo el eje.
- function footprint(p,r=.45){return [{x:p.x,z:p.z,yaw:p.yaw,w:1.13+r,min:-1.45-r,max:1.45+r},{x:p.x,z:p.z,yaw:p.yaw,w:.47+r,min:1.25-r,max:4.88+r}];}
+ function footprint(p,r=.45){return [{x:p.x,z:p.z,yaw:p.yaw,w:1.13+r,min:-1.45-r,max:1.45+r},{x:p.x,z:p.z,yaw:p.yaw,w:.56+r,min:1.25-r,max:4.88+r}];}
  function blocked(p,bodies,r=.45){const c=cos(p.yaw),s=sin(p.yaw);return bodies.some(b=>{if(!b||b[1]<p.y-1||b[1]>p.y+2.7)return false;const dx=b[0]-p.x,dz=b[2]-p.z,u=dx*c-dz*s,v=dx*s+dz*c;return footprint(p,r).some(f=>Math.abs(u)<=f.w&&v>=f.min&&v<=f.max);});}
  // Comprueba también el arco del caballo cuando el eje cambia de dirección.
  function sweep(a,b,safe){
@@ -56,7 +56,7 @@
   const k=target.path?Math.min(target.k,current.k+rate*dt/Math.max(1,length(target.path))):0;
   const next={...target,k,visible:target.visible||k<1};return sweep(pose(current),pose(next),safe)?next:{...current,cargo:target.cargo,loaded:target.loaded};
  }
- function solids(p,y,F){const horse=F.turned(0,3.12,p.yaw);return [F.box(p.x,y+.25,p.z,2.26,1.30,2.65,p.yaw,{hidden:true}),F.box(p.x+horse[0],y+.5,p.z+horse[1],.85,1.33,2.5,p.yaw,{hidden:true})];}
+ function solids(p,y,F){const horse=F.turned(0,3.12,p.yaw);return [F.box(p.x,y+.25,p.z,2.26,1.30,2.65,p.yaw,{hidden:true}),F.box(p.x+horse[0],y+.5,p.z+horse[1],1.12,1.33,2.5,p.yaw,{hidden:true})];}
  // Marcha a partir de metros recorridos, nunca del reloj de pared.
  function motion(prev,next,dt,state={distance:0,stride:0}) {
    const delta=prev&&next?hypot(next.x-prev.x,next.z-prev.z):0;

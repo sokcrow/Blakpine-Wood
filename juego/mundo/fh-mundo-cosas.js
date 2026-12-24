@@ -224,13 +224,15 @@
   // Sección lateral esculpida: dorso y vientre no son simétricos entre sí.
   function horseTorso(tint,detail){
     const sections=[
-      [-1.11,1.39,1.14,1.00,.055],[-1.02,1.59,1.34,1.02,.25],
-      [-.82,1.73,1.31,.98,.41],[-.55,1.71,1.28,.93,.43],
-      [-.23,1.64,1.25,.79,.39],[.13,1.64,1.25,.78,.43],
-      [.44,1.76,1.25,.84,.42],[.65,1.70,1.24,.91,.32],[.80,1.48,1.27,1.07,.10]];
+      [-1.18,1.39,1.30,1.19,.035],[-1.10,1.58,1.34,1.03,.25],
+      [-.95,1.72,1.36,1.08,.43],[-.76,1.76,1.36,1.04,.485],
+      [-.53,1.73,1.31,.97,.455],[-.29,1.67,1.29,.87,.42],
+      [.03,1.67,1.28,.86,.475],[.29,1.72,1.28,.89,.50],
+      [.48,1.78,1.31,.94,.475],[.67,1.70,1.26,1.00,.38],
+      [.83,1.51,1.23,1.04,.17],[.88,1.34,1.24,1.13,.06]];
     const shape=sections.map(([z,top,mid,belly,w])=>mirrorRing(detail?[
-      [0,top,z],[w*.64,top-(top-mid)*.22,z],[w,mid+.08,z],
-      [w*.96,mid-.12,z],[w*.56,belly+.05,z],[0,belly,z]
+      [0,top,z],[w*.67,top-(top-mid)*.26,z],[w,mid+.04,z],
+      [w*.93,mid-.16,z],[w*.58,belly+.07,z],[0,belly,z]
     ]:[[0,top,z],[w*.76,top-(top-mid)*.40,z],[w,mid-.04,z],[w*.67,belly+.07,z],[0,belly,z]]));
     return horseSmooth(shape,tint);
   }
@@ -248,7 +250,7 @@
   }
   function detailedHorse(tint='#bc8050', rig=null,offset=0,detail=true){
     const dark=mix(tint,.87),mane='#39302b',hoof='#c5ae91',n=detail?10:8,q=detail?8:6,
-      p=[F.box(0,.50,0,.86,1.32,2.6,0,{mat:'tabla',hidden:true})];
+      p=[F.box(0,.50,0,1.12,1.32,2.6,0,{mat:'tabla',hidden:true})];
     const add=(kind,list,pivot,extra={})=>{
       if(!rig){p.push(...put(list,{x:pivot[0],y:pivot[1],z:pivot[2],tip:extra.rest||0}));return;}
       rig.push({kind,list,pivot:[pivot[0],pivot[1],pivot[2]+offset],...extra});
@@ -257,21 +259,30 @@
     add('breath',put([trunk],{y:-1.34}),[0,1.34,0]);
     // Cruz ancha y garganta limpia: el cuello sale del pecho, no de un tubo
     // superpuesto. Quijada y frente definidas con secciones independientes.
-    const neck=horseTube([[1.29,.47,.34,.39],[1.53,.58,.31,.35],[1.71,.72,.25,.30],[1.91,.83,.20,.24],[2.04,.97,.14,.15]],tint,n);
-    const crest=horseTube([[1.68,.40,.08,.075],[1.85,.53,.095,.09],[2.04,.73,.10,.10],[2.15,.94,.09,.07],[2.14,1.05,.05,.04]],mane,q);
-    const hair=[neck,crest];
-    // Crin con mechones triangulares que caen hacia las caras del cuello.
-    // Cada mechón está anclado en la cresta y su cara visible queda por
-    // fuera de la piel, sin atravesar el volumen de la garganta.
-    for(let j=0;j<(detail?7:5);j++){
-      const u=j/(detail?6:4),y=2.15-.42*u,z=1.01-.59*u,w=.22+.12*u;
-      for(const sign of [-1,1]){
-        const A=[sign*.045,y+.025,z+.065], B=[sign*.065,y-.055,z-.09], C=[sign*(w+.045),y-.15,z+.035], D=[sign*(w+.034),y-.35-.04*u,z-.075];
-        const E=[sign*(w+.011),y-.15,z+.035],G=[sign*w,y-.35-.04*u,z-.075];
-        const s=skin(F.solid([[A,B,D,C],[A,E,G,B],[C,D,G,E],[A,C,E],[B,G,D]],{ghost:true,tint:mix(mane,.90+.10*(j%3)),ink:false}),'pelaje');
-        s.nrm=s.faces.map((f,i)=>f.map(()=>s.planes[i].slice(0,3)));hair.push(s);
-      }
+    const neckRows=[[1.29,.47,.39,.40],[1.53,.58,.36,.37],[1.71,.72,.285,.32],[1.91,.83,.224,.245],[2.04,.97,.14,.15]],neck=horseTube(neckRows,tint,n);
+    // Crin continua sobre la cresta: sus secciones siguen la misma
+    // tangente que el cuello y quedan fuera de la piel soldada. La orilla
+    // alterna mechones largos y cortos sin fragmentos enterrados.
+    const hair=[neck],rows=[];
+    for(let j=0;j<neckRows.length-1;j++){
+      const a=neckRows[j],b=neckRows[j+1];for(const f of [0,.5])rows.push(a.map((x,k)=>x+(b[k]-x)*f));
     }
+    rows.push(neckRows[neckRows.length-1]);
+    const strip=rows.map(([y,z,w,h],i)=>{
+      const a=rows[Math.max(0,i-1)],b=rows[Math.min(rows.length-1,i+1)],dy=b[0]-a[0],dz=b[1]-a[1],m=hypot(dy,dz)||1;
+      const sweep=i===0?.15:i===1?.43:i===rows.length-1?.62:i%2?1.26:.88;
+      return [-.30,-.05,.30,.65,sweep].sort((a,b)=>a-b).map(t=>{
+        const r=.055+Math.sin(PI*i/(rows.length-1))*.025;
+        return [(w+r)*sin(t),y+dz/m*(h+r)*cos(t),z-dy/m*(h+r)*cos(t)];
+      });
+    });
+    const strands=[];
+    for(let j=0;j<strip.length-1;j++)for(let k=0;k<4;k++){
+      const a=strip[j][k],b=strip[j+1][k],c=strip[j+1][k+1],d=strip[j][k+1];
+      strands.push([a,b,c],[a,c,d],[c,b,a],[d,c,a]);
+    }
+    const maneSurface=skin(F.solid(strands,{ghost:true,tint:mane,ink:false}),'pelaje');
+    maneSurface.nrm=maneSurface.faces.map((f,i)=>f.map(()=>maneSurface.planes[i].slice(0,3)));hair.push(maneSurface);
     const neckPivot=[0,1.48,.53];add('neck',put(hair,{y:-neckPivot[1],z:-neckPivot[2]}),neckPivot);
     const head=horseTube([[2.05,.94,.11,.13],[2.04,1.05,.20,.22],[1.97,1.18,.201,.21],[1.84,1.32,.158,.17],[1.71,1.49,.136,.13],[1.68,1.61,.145,.102],[1.69,1.66,.10,.064]],tint,n);
     // Color de la misma piel en el hocico y lucero. Sin una segunda
@@ -294,18 +305,41 @@
     face.push(horseTube([[2.168,1.020,.075,.035],[2.121,1.125,.108,.038],[2.070,1.18,.060,.025],[2.012,1.24,.013,.009]],mane,6));
     const headPivot=[0,2.05,.98];add('head',put(face,{y:-headPivot[1],z:-headPivot[2]}),headPivot);
     // Cola larga, pesada y continua para distribuir los pesos de cinco vértebras.
-    const tailPivot=[0,1.65,-1.01],tail=horseTube([[0,0,.080,.075],[-.16,-.13,.106,.10],[-.40,-.20,.135,.10],[-.66,-.24,.126,.09],[-.91,-.28,.09,.07],[-1.18,-.32,.016,.027]],mane,q);
+    const tailPivot=[0,1.64,-1.07],tail=horseTube([[0,0,.080,.075],[-.16,-.13,.106,.10],[-.40,-.20,.135,.10],[-.66,-.24,.126,.09],[-.91,-.28,.09,.07],[-1.18,-.32,.016,.027]],mane,q);
     add('tail',[tail],tailPivot);
     for(const side of [-1,1])for(const front of [false,true]){
-      const z=front?.53:-.68,hip=[side*(front?.255:.285),front?1.40:1.35,z],
+      const z=front?.53:-.68,hip=[side*(front?.30:.32),front?1.40:1.35,z],
         phase=(side<0?(front?.25:0):(front?.75:.5)),rest=horseLeg(hip,front);
-      const root=[side*(front?.24:.29),front?1.62:1.61,front?.43:-.86];
+      const root=[side*(front?.26:.29),front?1.62:1.61,front?.43:-.86];
       // Escápula y anca: músculos grandes y estrechamiento hacia la rodilla.
-      const upperShoulder=horseTube([[root[1]+.025,root[2],.036,.063],[root[1]-.06,root[2]+.035,front?.125:.148,front?.157:.19],[hip[1]-.055,hip[2]+.018,front?.126:.14,.145],[hip[1]-.19,hip[2]+.025,.080,.097]],tint,q,'pelaje',root[0]);
+      // Pecho, escápula y grupa se esculpen como volúmenes largos, no
+      // cilindros: trapecio arriba, masa del tríceps/glúteo abajo y tendón
+      // estrecho hacia carpo/corvejón. Se sueldan antes de triangular.
+      const upperShoulder=horseTube(front?[
+        [1.69,.35,.055,.075],[1.57,.44,.151,.215],
+        [1.40,.54,.205,.263],[1.24,.56,.181,.205],
+        [1.12,.55,.114,.144]
+      ]:[
+        [1.74,-.80,.073,.092],[1.61,-.83,.19,.24],
+        [1.43,-.79,.235,.300],[1.23,-.68,.212,.265],
+        [1.08,-.57,.135,.156]
+      ],tint,q,'pelaje',root[0]);
       add('shoulder',put([upperShoulder],{x:-root[0],y:-root[1],z:-root[2]}),root,{hip:[hip[0],hip[1],hip[2]+offset],phase,front});
-      const upper=horseTube([[.11,0,front?.128:.155,front?.145:.183],[-.08,0,front?.133:.16,front?.158:.197],[-.29,0,.092,.112],[-.53,0,.070,.079],[-.64,0,.063,.068]],tint,q);
-      const lower=horseTube([[.042,0,.068,.075],[-.15,0,.056,.061],[-.48,0,.043,.05],[-.67,0,.064,.077]],dark,q);
-      const foot=horseSmooth([[-.105,.027,.092,.110],[-.065,.02,.086,.10],[.029,0,.061,.065]].map(([y,z,w,d])=>mirrorRing(Array.from({length:q/2+1},(_,i)=>[w*sin(PI*i/(q/2)),y,z+d*cos(PI*i/(q/2))]))),hoof);
+      const upper=horseTube(front?[
+        [.12,-.02,.147,.17],[0,0,.190,.225],[-.15,.015,.185,.205],
+        [-.30,.015,.149,.164],[-.43,.005,.103,.117],
+        [-.55,0,.076,.083],[-.65,0,.085,.085]
+      ]:[
+        [.16,-.04,.181,.215],[.03,-.04,.230,.289],[-.12,-.035,.225,.272],
+        [-.29,-.035,.179,.209],[-.44,-.02,.12,.144],
+        [-.54,0,.088,.105],[-.65,0,.087,.098]
+      ],tint,q);
+      // Caña resistente, nudillos visibles y menudillo abultado; no toda
+      // la pierna tiene igual grosor ni una sección muscular hasta el casco.
+      const lower=horseTube([[.055,0,.086,.092],[-.07,0,.090,.096],
+        [-.21,0,.065,.072],[-.40,0,.059,.066],[-.53,.007,.068,.075],
+        [-.61,.016,.079,.092],[-.668,.016,.078,.088]],dark,q);
+      const foot=horseSmooth([[-.105,.035,.108,.129],[-.055,.025,.102,.120],[.048,.006,.087,.095]].map(([y,z,w,d])=>mirrorRing(Array.from({length:q/2+1},(_,i)=>[w*sin(PI*i/(q/2)),y,z+d*cos(PI*i/(q/2))]))),hoof);
       const common={hip:[hip[0],hip[1],hip[2]+offset],phase,front};
       add('leg',[upper],hip,{...common,rest:rest.upper});
       add('shin',[lower],rest.knee,{...common,rest:rest.lower});
@@ -324,7 +358,7 @@
     const s=skin(bounds({faces,planes,mat:'cosas',tint,ghost:true,ink:false}), 'pelaje');
     s.nrm=m.f.map((f,i)=>f.map(j=>{const N=nrm(sum[j]);return nrm(N.map((v,k)=>.42*v+.58*planes[i][k]));}));
     s.hints=m.f.map(f=>f.map(i=>m.w[i]));
-    s.faceTint=faces.map(f=>{const c=f.reduce((a,p)=>a.map((v,i)=>v+p[i]/3),[0,0,0]);if(c[2]>1.51&&c[1]>1.55)return '#786253';if(c[2]>1.10&&c[1]>1.76&&Math.abs(c[0])<.057)return '#e0cdb1';if(c[1]<.78)return mix(tint,.91);return tint;});
+    s.faceTint=faces.map(f=>{const c=f.reduce((a,p)=>a.map((v,i)=>v+p[i]/3),[0,0,0]);if(c[2]>1.51&&c[1]>1.55)return '#786253';if(c[2]>1.10&&c[1]>1.76&&Math.abs(c[0])<.057)return '#e0cdb1';return mix(tint,c[1]<.75?.94:1);});
     return s;
   }
   function horseRig(o={}){const parts=[],body=detailedHorse(o.tint,parts,0,o.detail!==false);return {body,parts,hull:horseHull(o.tint,o.detail!==false)};}
