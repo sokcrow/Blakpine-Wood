@@ -53,7 +53,7 @@ test('puerto nativo: agua, barco sólido, animales, camino, muelle, tiendas y NP
  const L=require(R+'fh-mundo-lugar'),port=maps.puerto,place=L.place(port);
  a.equal(port.city,true);a.equal(place.land.water(0,20),-.9);a.equal(place.land.water(...port.spawn),-Infinity);
  const hull=port.things.find(t=>t.id==='nave-mercante');a.ok(C.things.barco_mercante(hull).some(p=>!p.ghost));
- a.ok(port.things.some(t=>t.kind==='caballo'));a.ok(port.things.some(t=>t.kind==='carreta_abasto'));
+ a.ok(port.things.some(t=>t.kind==='caballo'));a.ok(require(R+'fh-mundo-transporte').routes.puerto.out.length>2);a.ok(!port.things.some(t=>t.kind==='carreta_abasto'));
  a.equal(port.people.filter(x=>x.watch).length,2);a.ok(port.spots.descarga&&port.spots['almacen.frente']);
  a.ok(place.land.ground(...port.spawn).y>=-.1);
 });

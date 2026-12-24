@@ -8,7 +8,7 @@
  'use strict';
  const d=(...x)=>T.day(x), PI=Math.PI;
  const house=(id,x,z,w=8,dep=6)=>({kind:'casa',id,x,z,w,d:dep,yaw:0,floors:1,seed:14,tone:'#d8c6a6',roof:'#6f6356',doors:[{side:2,at:.5}],windows:[{side:2,at:.2}],furnish:[{kind:'cama',x:-2,z:-1.5},{kind:'cama',x:2,z:-1.5},{kind:'table',x:0,z:0,w:1.2},{kind:'banca',x:0,z:1,w:1.4}]});
- const spots={puerta:{at:[0,-31],yaw:PI},plaza:{at:[0,-10],yaw:0},descarga:{at:[-4,13],y:.7,yaw:0},'descarga.b':{at:[-4,2],y:.7,yaw:PI},'descarga.c':{at:[-6,-6],yaw:0},'descarga.2':{at:[-1,12],y:.7,yaw:0},muelle:{at:[3,14],y:.7,yaw:0},'muelle.2':{at:[7,14],y:.7,yaw:0},'almacen.frente':{at:[-12,-8],yaw:PI},'almacen.mostrador':{at:[-12,-11],yaw:0},'almacen.estante':{at:[-10,-12],yaw:PI},patio:{at:[14,-12],yaw:PI}};
+ const spots={puerta:{at:[0,-31],yaw:PI},plaza:{at:[-3,-10],yaw:0},'plaza.2':{at:[-1,-10],yaw:0},descarga:{at:[-4,13],y:.7,yaw:0},'descarga.b':{at:[-4,2],y:.7,yaw:PI},'descarga.c':{at:[-6,-6],yaw:0},'descarga.2':{at:[-1,12],y:.7,yaw:0},muelle:{at:[3,14],y:.7,yaw:0},'muelle.2':{at:[7,14],y:.7,yaw:0},'almacen.frente':{at:[-12,-8],yaw:PI},'almacen.mostrador':{at:[-12,-11],yaw:0},'almacen.estante':{at:[-10,-12],yaw:PI},patio:{at:[14,-12],yaw:PI}};
  return {id:'puerto',name:'Puerto costero',city:true,settlement:{people:300,realm:'ARE',kind:'caserio'},spawn:[0,-6],yaw:0,tempo:'vivo',sky:.3525,
  land:{size:108,seed:42,wave:.22,marks:[
   {kind:'llano',x:0,z:-15,w:80,d:40,y:0,soft:3},
@@ -23,7 +23,6 @@
   // El casco fijo permite recorrer la cubierta sin que desaparezca bajo un PJ.
   {kind:'barco_mercante',id:'nave-mercante',x:0,z:20.2,y:.7,yaw:PI/2},
   {kind:'muelle',x:3.4,z:17.85,y:.7,w:1.6,d:3.3,down:5},
-  {kind:'carreta_abasto',id:'carreta-puerto',x:8,z:-7,yaw:PI,loaded:false,horseTint:'#704d33'},
   {kind:'caballo',x:13,z:-6,yaw:PI*.8,tint:'#a97b50'},
   house('almacen',-12,-13,10,7),house('cuartel',13,-19,11,7),house('casa-muelle',-22,-17),house('casa-redes',24,-12),house('casa-establo',23,-25),
   {kind:'abrevadero',x:13,z:-9,yaw:0},
@@ -36,8 +35,8 @@
   {id:'puerto-vigilante',name:'Guardia del camino',beingId:'guard',watch:true,passive:12,dc:12,home:'cuartel',bed:0,seed:'guardia-puerto',day:d('0:00 guardia puerta')},
   {id:'puerto-ronda',name:'Guardia de los muelles',beingId:'guard',watch:true,lantern:true,passive:12,dc:12,home:'cuartel',bed:1,seed:'ronda-puerto',day:d('0:00 ronda ciudad')},
   {id:'puerto-marinero',name:'Marinero',beingId:'commoner',seed:'marinero',oficio:'Marinero',home:'casa-redes',day:d('0:00 pesca muelle')},
-  {id:'puerto-estibador',name:'Estibador',beingId:'commoner',seed:'cargador',oficio:'Estibador',home:'casa-muelle',day:d('0:00 carga descarga')},
-  {id:'puerto-estibadora',name:'Estibadora',beingId:'commoner',fem:true,seed:'cargadora',oficio:'Estibadora',home:'casa-muelle',day:d('0:00 carga descarga.2')},
+  {id:'puerto-estibador',name:'Estibador',beingId:'commoner',seed:'cargador',oficio:'Estibador',home:'casa-muelle',supplyDay:d('0:00 carga descarga'),day:d('0:00 platica plaza')},
+  {id:'puerto-estibadora',name:'Estibadora',beingId:'commoner',fem:true,seed:'cargadora',oficio:'Estibadora',home:'casa-muelle',supplyDay:d('0:00 carga descarga.2'),day:d('0:00 platica plaza.2')},
   {id:'puerto-tendero',name:'Encargado de abasto',beingId:'commoner',seed:'almacenista',oficio:'Mercader',home:'almacen',shop:'almacen',day:d('0:00 vende almacen.mostrador')}
  ],tasks:{descarga:[['descarga','levanta',3],['descarga.b','deja',3],['descarga.c','deja',3],['descarga','barre',5]],'descarga.2':[['descarga.2','levanta',3],['descarga.b','deja',3],['descarga.2','barre',5]]},
  shops:{almacen:{name:'Abasto del puerto',front:'almacen.frente',coins:5000,goods:{raciones:0,sal:0,aceite:0,cuerda:5,antorcha:12}}},

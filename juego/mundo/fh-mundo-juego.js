@@ -134,27 +134,56 @@
     // El agua y la comida de cada casa.
     const LAR = `lumen.${tag}.hogar`, pantry = (() => { try { return JSON.parse(root.localStorage.getItem(LAR)) || null; } catch { return null; } })(), hogar = place.homes.length ? root.FHMundoHogar.create({homes: place.homes.map(o => { const n = (map.people || []).filter(p => p.home === o.id).length; return {id: o.id, bocas: n || 3, sola: !n}; }), saved: pantry, minute: sky.view.minute || 0}) : null, larder = () => { if (hogar) try { root.localStorage.setItem(LAR, JSON.stringify(hogar.save())); } catch {} };
     // Si se dejó pasar el tiempo de golpe, cada quien aparece donde le toca a esa hora.
-    let unloadingNode = null, dockCargo = null;
-    function unloadingVisual() {
-      if(!red||!me)return;
-      if(tag==='puerto'){
-        const q=red.view(), ship=q.shipments.find(t=>t.kind==='barco'&&t.to===tag&&t.status==='descargando');
-        const C=root.FHMundoCosas, close=hypot(me.pos[0]+2,me.pos[2]-14)<40;
-        // La mercancía está en el muelle durante la descarga, no en el inventario hasta terminar.
-        if(ship&&close&&!dockCargo){const shapes=[...C.put(C.crate(.85,.68,'caja'),{x:-2,y:.7,z:14}),...C.put(C.barrel(.32,.78,'cerrado'),{x:-3,y:.7,z:14}),...C.put(C.sack('#d9c8a3'),{x:-2.4,y:.7,z:15})];dockCargo=view.model(shapes);}
-        if(dockCargo){if(!ship||!close){view.unmodel(dockCargo);dockCargo=null;}else dockCargo.visible=!!view.knows([-2,1.2,14]);}
-        const cart=map.things.find(t=>t.id==='carreta-puerto'),stock=q.stock.puerto||{}, waiting=q.nextCart!==null&&Object.values(stock).some(n=>n>0);
-        const near=hypot(me.pos[0]-cart.x,me.pos[2]-cart.z)<35;
-        if(waiting&&near&&!unloadingNode)unloadingNode=view.model(C.put(C.wagonCargo(),{x:cart.x,y:place.land.ground(cart.x,cart.z).y,z:cart.z,yaw:cart.yaw}));
-        if(unloadingNode){if(!waiting||!near){view.unmodel(unloadingNode);unloadingNode=null;}else unloadingNode.visible=!!view.knows([cart.x,1,cart.z]);}
-        return;
+    let dockCargo = null, vehicle = null, targetVehicle = null, vehiclePlan = null;
+    const Trans = root.FHMundoTransporte;
+    function dropVehicle(){
+      if(!vehicle)return;place.space.drop(vehicle.solids);view.unmodel(vehicle.node);view.unmodel(vehicle.cargo);vehicle=null;
+    }
+    function vehicleSafe(p){
+      const y=place.land.ground(p.x,p.z).y;
+      return !Trans.blocked({...p,y},[me,...people.map(n=>n.w)].filter(Boolean).map(w=>w.pos));
+    }
+    function moveVehicle(p,loaded){
+      const C=root.FHMundoCosas,F=root.FHMundoForma, y=place.land.ground(p.x,p.z).y;
+      if(!vehicle)vehicle={node:view.model(C.things.carreta_abasto({x:0,y:0,z:0,loaded:false})),cargo:view.model(C.wagonCargo()),solids:[],last:null};
+      if(!vehicle.last||hypot(p.x-vehicle.last.x,p.z-vehicle.last.z)>.005||abs(p.yaw-vehicle.last.yaw)>.005){
+        place.space.drop(vehicle.solids);
+        vehicle.solids=Trans.solids(p,y,F);
+        place.space.add(vehicle.solids);vehicle.last={...p};
+        for(const n of [vehicle.node,vehicle.cargo]){n.position.set(p.x,y,p.z);n.rotation.y=p.yaw;}
       }
-      if(tag!=='odhar')return;
-      const cargo=red.view().shipments.find(t=>t.kind==='carreta'&&t.to===tag&&t.status==='descargando'), cart=map.things.find(t=>t.id==='carreta-grano');
-      if(!cart)return;
-      const y=place.land.ground(cart.x,cart.z).y, close=hypot(me.pos[0]-cart.x,me.pos[2]-cart.z)<35;
-      if(cargo&&close&&!unloadingNode){const C=root.FHMundoCosas;unloadingNode=view.model(C.put(C.wagonCargo(),{x:cart.x,y,z:cart.z,yaw:cart.yaw||0}));}
-      if(unloadingNode){if(!cargo||!close){view.unmodel(unloadingNode);unloadingNode=null;}else unloadingNode.visible=!!view.knows([cart.x,y+1,cart.z]);}
+      vehicle.cargo.visible=loaded;vehicle.node.visible=true;
+    }
+    function driveVehicle(dt){
+      if(!red||!targetVehicle||!me)return;
+      const target=targetVehicle,goal=Trans.pose(target);
+      // No hay geometría ni colisión de transportes que queden fuera de la vecindad.
+      const dist=p=>hypot(me.pos[0]-p.x,me.pos[2]-p.z);
+      if(dist(goal)>52&&(!vehicle||dist(vehicle.last)>52)){dropVehicle();vehiclePlan=null;return;}
+      if(!vehiclePlan||vehiclePlan.id!==target.id){
+        // El reloj adelantado no debe hacer aparecer un carro encima de nadie.
+        const first=!vehiclePlan||!vehicle?target:{...target,k:target.path?0:target.k};
+        if(!first.visible){dropVehicle();vehiclePlan=null;return;}
+        if(!vehicleSafe(Trans.pose(first)))return;
+        if(vehicle&&dist(vehicle.last)<8&&hypot(vehicle.last.x-Trans.pose(first).x,vehicle.last.z-Trans.pose(first).z)>3)return;
+        vehiclePlan=first;
+      }else vehiclePlan=Trans.step(vehiclePlan,target,dt,vehicleSafe)||vehiclePlan;
+      if(!vehiclePlan.visible){dropVehicle();vehiclePlan=null;return;}
+      const p=Trans.pose(vehiclePlan);if(!vehicle&&!vehicleSafe(p))return;
+      moveVehicle(p,vehiclePlan.loaded);
+    }
+    function unloadingVisual(){
+      if(!red||!me)return;
+      const q=red.view();targetVehicle=Trans.plan(tag,q);
+      if(tag!=='puerto')return;
+      const ship=q.shipments.find(t=>t.kind==='barco'&&t.to===tag&&t.status==='descargando');
+      // Personal real: las rutinas cambian sin crear cuerpos extra ni cargar cajas fuera de tiempo.
+      for(const worker of people.filter(p=>p.supplyDay)){
+        worker.normalDay||=worker.day;worker.day=ship?worker.supplyDay:worker.normalDay;
+      }
+      const C=root.FHMundoCosas,close=hypot(me.pos[0]+2,me.pos[2]-14)<40;
+      if(ship&&close&&!dockCargo){const shapes=[...C.put(C.crate(.85,.68,'caja'),{x:-2,y:.7,z:14}),...C.put(C.barrel(.32,.78,'cerrado'),{x:-3,y:.7,z:14}),...C.put(C.sack('#d9c8a3'),{x:-2.4,y:.7,z:15})];dockCargo=view.model(shapes);}
+      if(dockCargo){if(!ship||!close){view.unmodel(dockCargo);dockCargo=null;}else dockCargo.visible=!!view.knows([-2,1.2,14]);}
     }
     function logisticsTick() {
       if (!red) return true;
@@ -370,7 +399,7 @@
       // La cámara se acomoda detrás poco a poco si no la estás moviendo.
       if (idle > 1.2 && me.speed > .6 && me.slim <= 0 && !(me.prone > 0 && me.backing) && me.mode === 'ground' && l > .2) { const d = (((me.yaw + PI - c.yaw) % (2 * PI)) + 3 * PI) % (2 * PI) - PI; if (abs(d) < 2.5) c.yaw += d * min(1, dt * .9); }
       else if (idle > .8 && ['climb', 'ladder', 'hang'].includes(me.mode)) { const d = (((me.yaw + PI * .86 - c.yaw) % (2 * PI)) + 3 * PI) % (2 * PI) - PI; c.yaw += d * min(1, dt * 1.6); }
-      acc = min(.1, acc + dt); const before = me.mode; me.clipped = RZ.clipped(hero, alcoba.gear?.level); while (acc >= STEP) { me.step(STEP, law({x: sueno.asleep ? 0 : x, z: sueno.asleep ? 0 : z, v: abs(iz) > .25 ? -iz : 0, run: touch.run || keys.has('run'), crouch: press.crouch, act: press.act, swing, peek: press.peek, look: c.yaw + PI})); swing = 0; press.tap = false; acc -= STEP; } if (l > .3 && press.peek) press.peek = false; if (before !== me.mode && (me.mode === 'climb' || me.mode === 'ladder')) c.pitch = min(c.pitch, .3);
+      driveVehicle(dt); acc = min(.1, acc + dt); const before = me.mode; me.clipped = RZ.clipped(hero, alcoba.gear?.level); while (acc >= STEP) { me.step(STEP, law({x: sueno.asleep ? 0 : x, z: sueno.asleep ? 0 : z, v: abs(iz) > .25 ? -iz : 0, run: touch.run || keys.has('run'), crouch: press.crouch, act: press.act, swing, peek: press.peek, look: c.yaw + PI})); swing = 0; press.tap = false; acc -= STEP; } if (l > .3 && press.peek) press.peek = false; if (before !== me.mode && (me.mode === 'climb' || me.mode === 'ladder')) c.pitch = min(c.pitch, .3);
       thinkers = people.filter(p => p.mind?.pilot.state === 'piensa').length || 1; for (const p of people) if (p.w && p.mind) { if (combate.holds(p)) { combate.walk(p, dt); continue; } walk(p, dt); if (p.mind.asleep) continue; judge(p, dt); if (p.watch || p.foe) watch(p, dt); if (p.w.work === 'entrena' && p.b.armed && p.w.mode === 'ground') { p.w.drawn = true; p.spar = (p.spar || 0) - dt; if (p.spar <= 0 && p.w.draw >= 1) { p.spar = 2.1 + Math.random() * 1.4; p.b.strike('Ataque'); } } } swimming(dt); steps(dt); if (map.city) trato.step(dt); combate.step(dt); ley?.step(dt); toil(); company(dt);
       const near = people.filter(p => p.w).sort((a, b) => hypot(a.w.pos[0] - me.pos[0], a.w.pos[2] - me.pos[2]) - hypot(b.w.pos[0] - me.pos[0], b.w.pos[2] - me.pos[2]))[0]; me.look = near && hypot(near.w.pos[0] - me.pos[0], near.w.pos[2] - me.pos[2]) < 5 ? [near.w.pos[0], near.w.pos[1] + 1.5, near.w.pos[2]] : null;
       // Parado frente a una amenaza, lleva la mano al puño como advertencia; el guardia hace lo mismo antes de sacar la suya.
@@ -394,7 +423,7 @@
       }
     }
     root.addEventListener('resize', () => view.size(), {signal}); view.size(); wear(hero, false); root.requestAnimationFrame(frame); if (view.flat) say('Este navegador no tiene gráficos 3D: se ve una versión sencilla.', 'ya', {short: 'Vista sencilla'});
-    const api = {place, view, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, travelWorld, stop() { if (alive) keep(); alive = false; if(unloadingNode){view.unmodel(unloadingNode);unloadingNode=null;} if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); ley?.dispose(); ends.abort(); sound?.dispose(); shop.stop(); view.dispose(); }}; const go = new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); } return api;
+    const api = {place, view, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, travelWorld, stop() { if (alive) keep(); alive = false; dropVehicle(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); ley?.dispose(); ends.abort(); sound?.dispose(); shop.stop(); view.dispose(); }}; const go = new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); } return api;
   }
   root.FHMundoJuego = Object.freeze({start, visit, READY, KEY});
 })(typeof window !== 'undefined' ? window : globalThis);

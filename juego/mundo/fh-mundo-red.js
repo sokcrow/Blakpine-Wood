@@ -80,7 +80,7 @@
     }
     function view(){
       const t=Object.values(state.shipments).filter(x=>x.status==='en_camino'||x.status==='emboscada'||x.status==='descargando');
-      return {clock:copy(date),minute:state.minute,shipments:t.map(x=>({...copy(x),eta:Math.max(0,(x.status==='descargando'?x.unloadAt:x.arrive)-state.minute),fromName:NAMES[x.from],toName:NAMES[x.to]})),nextShip:Math.max(0,nextShip-state.minute),nextCart:carts.length?Math.max(0,Math.min(...carts.map(c=>c.at))-state.minute):null,lastEvents:copy(lastEvents),stock:copy(stocks())};
+      return {clock:copy(date),minute:state.minute,shipments:t.map(x=>({...copy(x),eta:Math.max(0,(x.status==='descargando'?x.unloadAt:x.arrive)-state.minute),fromName:NAMES[x.from],toName:NAMES[x.to]})),nextShip:Math.max(0,nextShip-state.minute),nextCart:carts.length?Math.max(0,Math.min(...carts.map(c=>c.at))-state.minute):null,nextDepartures:Object.fromEntries(Object.keys(SHOPS).map(id=>[id,carts.some(c=>state.links[c.road]?.from===id)?Math.max(0,Math.min(...carts.filter(c=>state.links[c.road]?.from===id).map(c=>c.at))-state.minute):null])),lastEvents:copy(lastEvents),stock:copy(stocks())};
     }
     // Al restaurar, tiendas y libro son parte de la misma instantánea; las existencias de las tiendas mandan.
     collect();

@@ -7,9 +7,9 @@ test('caballo y carreta de abasto: geometría finita, cuatro ruedas, carga y col
  assert.ok(horse.length>20 && cart.length>bare.length && bare.length>50);
  for(const s of [...horse,...cart]) {assert.ok(s.lo.every(Number.isFinite)&&s.hi.every(Number.isFinite));assert.ok(s.faces.every(f=>f.length>=3&&f.every(p=>p.every(Number.isFinite))));}
  assert.ok(cart.some(s=>s.hidden&&!s.ghost)); assert.ok(horse.some(s=>s.hidden&&!s.ghost));
- const o=O.things.find(t=>t.id==='carreta-grano'); assert.ok(o);
- const y=place.land.ground(o.x,o.z).y,r=place.space.ray([o.x-2,y+1,o.z],[1,0,0],4,{land:true});
- assert.ok(r,'colisión lateral real');
+ const X=require(R+'fh-mundo-transporte.js'),F=require(R+'fh-mundo-forma.js'),o=X.pose({park:X.routes.odhar.park}); const y=place.land.ground(o.x,o.z).y,shapes=X.solids(o,y,F);
+ place.space.add(shapes);const r=place.space.ray([o.x-2,y+1,o.z],[1,0,0],4);assert.ok(r&&shapes.includes(r.s),'colisión lateral real del carro dinámico');
+ place.space.drop(shapes); const empty=place.space.ray([o.x-2,y+1,o.z],[1,0,0],4);assert.ok(!empty||!shapes.includes(empty.s),'sin colisión fantasma al liberar');
 });
 test('dos guardias nuevos con cama individual y turnos en Beinn Odhar',()=>{
  const guards=O.people.filter(p=>p.stream&&p.watch);assert.equal(guards.length,2);assert.equal(O.people.filter(p=>p.watch).length,6);
