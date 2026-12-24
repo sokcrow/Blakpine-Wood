@@ -107,8 +107,8 @@ test('cuatro apoyos: durante apoyo la pezuña no patina; recoge la pata en vuelo
    for(let t=0;t<3;t+=.005){
      const g=T.gait(p,{distance:t,stride:1}),pose=C.horseLeg(g.hip,p.front,g.z,g.lift);
      a.ok(pose.foot[1]>=.1049);
-     a.ok(Math.abs(Math.hypot(...pose.knee.map((x,i)=>x-g.hip[i]))-.63)<1e-6);
-     a.ok(Math.abs(Math.hypot(...pose.foot.map((x,i)=>x-pose.knee[i]))-.68)<1e-6);
+     a.ok(Math.abs(Math.hypot(...pose.knee.map((x,i)=>x-g.hip[i]))-p.A)<1e-6);
+     a.ok(Math.abs(Math.hypot(...pose.foot.map((x,i)=>x-pose.knee[i]))-p.B)<1e-6);
      if(g.stance&&previous?.stance){a.ok(Math.abs(pose.foot[2]+t-previous.world)<1e-6,'sin patinaje durante apoyo');a.ok(Math.abs(pose.foot[1]-.105)<1e-6);}
      if(g.lift>.16)raised=true;
      previous={stance:g.stance,world:pose.foot[2]+t};
@@ -136,7 +136,7 @@ test('esculpido por media sección: vértices y triángulos reflejados de torso'
  const sig=f=>f.map(p=>p.map(n=>Math.round(n*1e6)).join(',')).sort().join(';');
  const set=new Set(torso.faces.map(sig));
  for(const f of torso.faces)a.ok(set.has(sig(f.map(([x,y,z])=>[-x,y,z]))),'topología reflejada exacta');
- a.ok(torso.hi[0]>.40&&torso.hi[1]-torso.lo[1]>.90);
+ a.ok(torso.hi[0]>.36&&torso.hi[0]<.42&&torso.hi[1]-torso.lo[1]>.80);
 });
 test('huesos y piel: esqueleto jerárquico, pesos normalizados, malla continua deformada',()=>{
  const THREE=require('../juego/assets/vendor/three.min'),C=require('../juego/mundo/fh-mundo-cosas'),scene=new THREE.Scene();
@@ -187,9 +187,9 @@ test('anatomía: carpo, caña, antebrazo y muslo mantienen volumen en ambas reso
  }
  for(const m of Object.values(M)){
    for(const front of [false,true]){
-     const cannon=width(m,.36,front),joint=width(m,.76,front),muscle=width(m,.99,front);
-     a.ok(cannon>=.091,'caña robusta');
-     a.ok(joint>=.134,'carpo/corvejón definido');
+     const cannon=width(m,.34,front),joint=width(m,.61,front),muscle=width(m,.94,front);
+     a.ok(cannon>=.092,'caña robusta');
+     a.ok(joint>=.112,'carpo/corvejón definido');
      a.ok(muscle>joint*1.30,'masa muscular sobre la articulación');
    }
    // Todos los vértices pertenecen a la misma superficie soldada.
@@ -197,5 +197,27 @@ test('anatomía: carpo, caña, antebrazo y muslo mantienen volumen en ambas reso
    for(const f of m.f)for(let i=0;i<3;i++){const a=f[i],b=f[(i+1)%3];edges[a].push(b);edges[b].push(a);}
    const seen=new Set([0]),pending=[0];while(pending.length){for(const b of edges[pending.pop()])if(!seen.has(b)){seen.add(b);pending.push(b);}}
    a.equal(seen.size,m.v.length);
+ }
+});
+
+test('guía de Sok: articulaciones alcanzan sus puntos de perfil y las normales son compatibles',()=>{
+ const C=require('../juego/mundo/fh-mundo-cosas'),M=require('../juego/mundo/fh-mundo-caballo-malla');
+ const px=p=>[780-p[2]*275,940-p[1]*275];
+ for(const p of C.horseRig().parts.filter(p=>p.kind==='leg')){
+   const pose=C.horseLeg(p.hip,p.front),k=px(pose.knee);
+   const goal=p.front?[644,778]:[996,766];
+   a.ok(Math.hypot(k[0]-goal[0],k[1]-goal[1])<14,'articulación próxima al trazado');
+   for(let stride=0;stride<=1.001;stride+=.1)for(let t=0;t<2;t+=.025){
+     const g=T.gait(p,{distance:t,stride}),q=C.horseLeg(g.hip,p.front,g.z,g.lift);
+     a.ok(Math.abs(q.foot[2]-g.z)<1e-6&&Math.abs(q.foot[1]-(.105+g.lift))<1e-6,'objetivo de apoyo alcanzable');
+   }
+ }
+ for(const m of Object.values(M)){
+   a.equal(m.n.length,m.f.length);a.ok(m.n.filter(Boolean).length>m.f.length*.45);
+   for(let i=0;i<m.n.length;i++)if(m.n[i]){
+     const n=m.n[i];a.ok(Math.abs(Math.hypot(...n)-1)<.001);
+     const [A,B,C]=m.f[i].map(j=>m.v[j]),u=B.map((v,j)=>v-A[j]),v=C.map((v,j)=>v-A[j]),c=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...c);
+     a.ok(c.reduce((s,x,j)=>s+x*n[j]/l,0)>.45,'normal coherente con la escultura');
+   }
  }
 });

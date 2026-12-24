@@ -221,32 +221,77 @@
       return mirrorRing(Array.from({length:side+1},(_,i)=>{const t=PI*i/side;return [w*sin(t),y+dz/m*h*cos(t),z-dy/m*h*cos(t)];}),x);
     }),tint,cell);
   }
-  // Sección lateral esculpida: dorso y vientre no son simétricos entre sí.
+  // Coordenadas de trazado lateral de la guía de Sok (perfil ortográfico).
+  // Piso y=940, centro longitudinal x=780; escala común a todas las piezas.
+  // El ancho sale de la vista frontal/superior, no del grosor lateral.
+  const HZ=x=>(780-x)/275,HY=y=>(940-y)/275;
+  function horseProfile(rows,tint,detail,muscle=false){
+    const n=detail?6:5;
+    return horseSmooth(rows.map(([px,top,bottom,w,mid=(top+bottom)/2],j)=>{
+      const z=HZ(px),a=HY(top),b=HY(bottom),m=HY(mid);
+      return mirrorRing(Array.from({length:n+1},(_,i)=>{
+        const t0=PI*i/n,theta=muscle&&i>0&&i<n?t0+.075*Math.sin(j*1.65+i*.9):t0,u=cos(theta),v=sin(theta);
+        return [w*v*(1+.04*u),m+u*(u>=0?a-m:m-b),z+(muscle&&i>0&&i<n?.027*Math.sin(j*.87+i*1.37)*v:0)];
+      }));
+    }),tint);
+  }
   function horseTorso(tint,detail){
-    const sections=[
-      [-1.18,1.39,1.30,1.19,.035],[-1.10,1.58,1.34,1.03,.25],
-      [-.95,1.72,1.36,1.08,.43],[-.76,1.76,1.36,1.04,.485],
-      [-.53,1.73,1.31,.97,.455],[-.29,1.67,1.29,.87,.42],
-      [.03,1.67,1.28,.86,.475],[.29,1.72,1.28,.89,.50],
-      [.48,1.78,1.31,.94,.475],[.67,1.70,1.26,1.00,.38],
-      [.83,1.51,1.23,1.04,.17],[.88,1.34,1.24,1.13,.06]];
-    const shape=sections.map(([z,top,mid,belly,w])=>mirrorRing(detail?[
-      [0,top,z],[w*.67,top-(top-mid)*.26,z],[w,mid+.04,z],
-      [w*.93,mid-.16,z],[w*.58,belly+.07,z],[0,belly,z]
-    ]:[[0,top,z],[w*.76,top-(top-mid)*.40,z],[w,mid-.04,z],[w*.67,belly+.07,z],[0,belly,z]]));
-    return horseSmooth(shape,tint);
+    return horseProfile([
+      [1024,535,605,.035],[1014,504,635,.21,562],[991,481,647,.31,550],
+      [952,468,650,.378,548],[917,458,650,.39,548],[884,463,642,.359,547],
+      [851,471,652,.325,556],[814,476,668,.326,568],[778,479,680,.353,570],
+      [737,479,684,.377,570],[699,469,680,.374,568],[662,453,677,.362,565],
+      [627,443,666,.34,565],[596,467,650,.29,575],[577,495,632,.22,575],[562,558,610,.055]
+    ],tint,detail,true);
+  }
+  // Cada anillo de cuello lleva dos límites diferentes dibujados en el
+  // perfil: cresta y garganta; no son cilindros de radio uniforme.
+  const neckGuide=[
+    [686,458,590,649,.265],[662,437,566,607,.319],
+    [624,409,545,557,.284],[585,369,524,512,.245],
+    [540,343,505,472,.210],[501,330,486,437,.172],
+    [476,345,471,419,.126]
+  ];
+  function neckAt(row,t,pad=0){
+    const [cx,cy,tx,ty,w]=row,A=[HY(cy),HZ(cx)],B=[HY(ty),HZ(tx)],dy=(A[0]-B[0])/2,dz=(A[1]-B[1])/2,L=hypot(dy,dz)||1;
+    return [(w+pad)*sin(t),(A[0]+B[0])/2+(dy+pad*dy/L)*cos(t),(A[1]+B[1])/2+(dz+pad*dz/L)*cos(t)];
   }
   function horseEllipsoid(x,y,z,rx,ry,rz,tint,n=8){
     return horseTube([[y,z-rz,.02,.025],[y,z-rz*.55,rx*.83,ry*.83],[y,z,rx,ry],[y,z+rz*.55,rx*.83,ry*.83],[y,z+rz,.02,.025]],tint,n,'pelaje',x);
   }
   // IK de dos huesos en el plano sagital. El objetivo es el tobillo, no una
   // rotación decorativa: las pezuñas conservan el contacto durante el apoyo.
-  function horseLeg(hip,front,footZ=hip[2],lift=0){
-    const A=.63,B=.68,ankle=.105+lift,dy=ankle-hip[1],dz=footZ-hip[2],
+  function horseLeg(hip,front,footZ=hip[2]+(front?.027:-.18),lift=0){
+    const A=front?.414:.47,B=front?.486:.52,ankle=.105+lift,dy=ankle-hip[1],dz=footZ-hip[2],
       d=min(A+B-.0005,max(.06,hypot(dy,dz))),uy=dy/(hypot(dy,dz)||1),uz=dz/(hypot(dy,dz)||1),
       along=(A*A-B*B+d*d)/(2*d),bend=Math.sqrt(max(0,A*A-along*along))*(front?-1:1),
       ky=hip[1]+uy*along-uz*bend,kz=hip[2]+uz*along+uy*bend,fy=hip[1]+uy*d,fz=hip[2]+uz*d;
-    return {knee:[hip[0],ky,kz],foot:[hip[0],fy,fz],upper:Math.atan2(hip[2]-kz,hip[1]-ky),lower:Math.atan2(kz-fz,ky-fy)};
+    return {knee:[hip[0],ky,kz],foot:[hip[0],fy,fz],upper:Math.atan2(hip[2]-kz,hip[1]-ky),lower:Math.atan2(kz-fz,ky-fy),A,B};
+  }
+  // Proyecta el iris/ollar sobre la piel que realmente se dibuja.
+  // Evita ojos y nariz como piezas flotantes. El contorno usa coordenadas
+  // de la guía en YZ y se ajusta a cada resolución del volumen soldado.
+  function horseSurfaceX(detail,y,z){
+    const m=horseMalla[detail?'high':'medium'];let maxX=-Infinity;
+    for(const f of m.f){
+      const [a,b,c]=f.map(i=>m.v[i]),dy=b[1]-a[1],dz=b[2]-a[2],ey=c[1]-a[1],ez=c[2]-a[2],D=dy*ez-dz*ey;
+      if(Math.abs(D)<1e-8)continue;
+      const u=((y-a[1])*ez-(z-a[2])*ey)/D,v=(dy*(z-a[2])-dz*(y-a[1]))/D;
+      if(u>=-1e-5&&v>=-1e-5&&u+v<=1.00001)maxX=Math.max(maxX,a[0]+u*(b[0]-a[0])+v*(c[0]-a[0]));
+    }
+    return maxX;
+  }
+  function horseMark(detail,side,outline,tint){
+    function at([px,py],offset=.012){
+      const y=HY(py),z=HZ(px),maxX=horseSurfaceX(detail,y,z);
+      return Number.isFinite(maxX)?[side*(maxX+offset),y,z]:null;
+    }
+    const center=outline.reduce((a,p)=>a.map((v,k)=>v+p[k]/outline.length),[0,0]),c=at(center),outer=outline.map(p=>at(p));
+    if(!c||outer.some(p=>!p))return [];
+    const triangles=outer.map((a,i)=>[c,a,outer[(i+1)%outer.length]]);
+    const f=skin(F.solid([...triangles,...triangles.map(f=>[...f].reverse())],{ghost:true,tint,ink:false}),'pelaje');
+    f.nrm=f.faces.map((face,i)=>face.map(()=>f.planes[i].slice(0,3)));
+    return [f];
   }
   function detailedHorse(tint='#bc8050', rig=null,offset=0,detail=true){
     const dark=mix(tint,.87),mane='#39302b',hoof='#c5ae91',n=detail?10:8,q=detail?8:6,
@@ -257,90 +302,91 @@
     };
     const trunk=horseTorso(tint,detail);
     add('breath',put([trunk],{y:-1.34}),[0,1.34,0]);
-    // Cruz ancha y garganta limpia: el cuello sale del pecho, no de un tubo
-    // superpuesto. Quijada y frente definidas con secciones independientes.
-    const neckRows=[[1.29,.47,.39,.40],[1.53,.58,.36,.37],[1.71,.72,.285,.32],[1.91,.83,.224,.245],[2.04,.97,.14,.15]],neck=horseTube(neckRows,tint,n);
-    // Crin continua sobre la cresta: sus secciones siguen la misma
-    // tangente que el cuello y quedan fuera de la piel soldada. La orilla
-    // alterna mechones largos y cortos sin fragmentos enterrados.
-    const hair=[neck],rows=[];
-    for(let j=0;j<neckRows.length-1;j++){
-      const a=neckRows[j],b=neckRows[j+1];for(const f of [0,.5])rows.push(a.map((x,k)=>x+(b[k]-x)*f));
+    // Referencia longitudinal: dorso arqueado, garganta alta, hocico
+    // descendente y mejilla profunda. El ángulo del perfil viene del trazado.
+    const nr=detail?6:5,neck=horseSmooth(neckGuide.map(row=>mirrorRing(Array.from({length:nr+1},(_,i)=>neckAt(row,PI*i/nr)))),tint);
+    const hair=[neck];
+    // Manto continuo sobre la cresta; los extremos alternan largo y
+    // corto como la guía. Se comprueba cada punto lateral contra el volumen
+    // real para que no se entierre al soldar el cuello.
+    const rows=[];
+    for(let j=1;j<neckGuide.length-1;j++){
+      const a=neckGuide[j],b=neckGuide[j+1];
+      for(const f of [0,.46])rows.push(a.map((v,k)=>v+(b[k]-v)*f));
     }
-    rows.push(neckRows[neckRows.length-1]);
-    const strip=rows.map(([y,z,w,h],i)=>{
-      const a=rows[Math.max(0,i-1)],b=rows[Math.min(rows.length-1,i+1)],dy=b[0]-a[0],dz=b[1]-a[1],m=hypot(dy,dz)||1;
-      const sweep=i===0?.15:i===1?.43:i===rows.length-1?.62:i%2?1.26:.88;
-      return [-.30,-.05,.30,.65,sweep].sort((a,b)=>a-b).map(t=>{
-        const r=.055+Math.sin(PI*i/(rows.length-1))*.025;
-        return [(w+r)*sin(t),y+dz/m*(h+r)*cos(t),z-dy/m*(h+r)*cos(t)];
+    rows.push(neckGuide[neckGuide.length-1]);
+    const hairStrip=rows.map((r,i)=>{
+      const end=i===0?.40:i===rows.length-1?.64:i%2?1.55:.88;
+      return [-Math.min(1.20,end*.76),-.47,0,.42,Math.max(.60,end)].map(t=>{
+        const P=neckAt(r,t,.060),x=horseSurfaceX(detail,P[1],P[2]);
+        if(Math.abs(t)>.33&&Number.isFinite(x))P[0]=Math.sign(t)*Math.max(Math.abs(P[0]),x+.032);
+        return P;
       });
     });
     const strands=[];
-    for(let j=0;j<strip.length-1;j++)for(let k=0;k<4;k++){
-      const a=strip[j][k],b=strip[j+1][k],c=strip[j+1][k+1],d=strip[j][k+1];
-      strands.push([a,b,c],[a,c,d],[c,b,a],[d,c,a]);
+    for(let j=0;j<hairStrip.length-1;j++)for(let k=0;k<4;k++){
+      const [a,b,c,d]=[hairStrip[j][k],hairStrip[j+1][k],hairStrip[j+1][k+1],hairStrip[j][k+1]];
+      strands.push([a,b,c],[a,c,d]);
     }
-    const maneSurface=skin(F.solid(strands,{ghost:true,tint:mane,ink:false}),'pelaje');
+    const maneSurface=skin(F.solid([...strands,...strands.map(f=>[...f].reverse())],{ghost:true,tint:mane,ink:false}),'pelaje');
+    maneSurface.faceTint=maneSurface.faces.map((f,i)=>['#4b3c32','#43342c','#514036','#352b27'][Math.floor(i/2)%4]);
     maneSurface.nrm=maneSurface.faces.map((f,i)=>f.map(()=>maneSurface.planes[i].slice(0,3)));hair.push(maneSurface);
-    const neckPivot=[0,1.48,.53];add('neck',put(hair,{y:-neckPivot[1],z:-neckPivot[2]}),neckPivot);
-    const head=horseTube([[2.05,.94,.11,.13],[2.04,1.05,.20,.22],[1.97,1.18,.201,.21],[1.84,1.32,.158,.17],[1.71,1.49,.136,.13],[1.68,1.61,.145,.102],[1.69,1.66,.10,.064]],tint,n);
-    // Color de la misma piel en el hocico y lucero. Sin una segunda
-    // malla flotante ni superficies coplanares que parpadeen.
-    head.faceTint=head.faces.map(f=>{
-      const c=f.reduce((a,p)=>a.map((v,i)=>v+p[i]/f.length),[0,0,0]);
-      if(c[2]>1.51)return '#786253';
-      if(Math.abs(c[0])<.040&&c[2]>1.16&&c[1]>1.80)return '#dfc9aa';
-      return tint;
-    });
+    const neckPivot=[0,1.57,.56];add('neck',put(hair,{y:-neckPivot[1],z:-neckPivot[2]}),neckPivot);
+    const head=horseProfile([
+      [513,372,417,.048],[502,349,435,.135],[489,334,449,.163],
+      [471,330,462,.178],[451,344,464,.161],[433,367,468,.142],
+      [410,397,488,.126],[389,425,506,.121],[374,451,505,.115],
+      [361,467,490,.078],[357,477,484,.021]
+    ],tint,detail);
     const face=[head];
     for(const side of [-1,1]){
-      const X=side*.127,ear=horseTube([[2.14,.99,.066,.050],[2.26,.94,.054,.041],[2.35,.89,.010,.012]],tint,6,'pelaje',X);
-      const inner=horseTube([[2.18,1.001,.037,.014],[2.27,.971,.029,.012],[2.33,.91,.006,.006]],'#6a4535',4,'pelaje',X);
+      const X=side*.125,ear=horseTube([[2.12,1.105,.061,.054],[2.23,1.15,.064,.046],[2.34,1.222,.012,.014]],tint,6,'pelaje',X);
+      const inner=horseTube([[2.159,1.137,.038,.019],[2.25,1.18,.039,.015],[2.32,1.225,.006,.008]],'#6a4535',4,'pelaje',X);
       face.push(ear,inner);
-      face.push(horseEllipsoid(side*.193,2.002,1.19,.014,.022,.042,'#30221d',6));
-      face.push(horseEllipsoid(side*.135,1.701,1.585,.012,.020,.031,'#42342c',6));
+      // Órbita de ojo y ollar: formas ovaladas oscuras, nada de píxeles.
+      face.push(...horseMark(detail,side,[[424,391],[429,385],[437,385],[444,390],[437,396],[429,397]],'#352520'));
+      face.push(...horseMark(detail,side,[[366,470],[373,470],[376,477],[374,484],[369,486],[365,480]],'#3b2923'));
+      face.push(...horseMark(detail,side,[[430,389],[434,387],[437,389],[434,392]],'#9e8265'));
     }
-    // Lucero y flequillo caído: el pelaje es continuo, no cuero cosido.
-    face.push(horseTube([[2.168,1.020,.075,.035],[2.121,1.125,.108,.038],[2.070,1.18,.060,.025],[2.012,1.24,.013,.009]],mane,6));
-    const headPivot=[0,2.05,.98];add('head',put(face,{y:-headPivot[1],z:-headPivot[2]}),headPivot);
-    // Cola larga, pesada y continua para distribuir los pesos de cinco vértebras.
-    const tailPivot=[0,1.64,-1.07],tail=horseTube([[0,0,.080,.075],[-.16,-.13,.106,.10],[-.40,-.20,.135,.10],[-.66,-.24,.126,.09],[-.91,-.28,.09,.07],[-1.18,-.32,.016,.027]],mane,q);
-    add('tail',[tail],tailPivot);
+    // Flequillo descendente sobre frente, con punta hacia dentro.
+    face.push(horseTube([[2.215,1.105,.086,.033],[2.163,1.183,.123,.039],[2.108,1.238,.105,.037],[2.065,1.285,.045,.023],[2.033,1.3,.012,.007]],mane,6));
+    const headPivot=[0,HY(365),HZ(477)];add('head',put(face,{y:-headPivot[1],z:-headPivot[2]}),headPivot);
+    const tailPivot=[0,HY(487),HZ(1000)],tail=horseTube([[0,0,.080,.071],[-.16,-.13,.106,.10],[-.40,-.20,.125,.10],[-.66,-.24,.113,.087],[-.91,-.28,.073,.062],[-1.14,-.33,.009,.012]],mane,q);
+    const locks=[tail,horseTube([[-.20,-.11,.042,.031],[-.42,-.15,.065,.053],[-.69,-.19,.053,.041],[-.95,-.24,.012,.018]],'#514035',6,'pelaje',.058),
+      horseTube([[-.24,-.16,.041,.039],[-.49,-.28,.059,.061],[-.69,-.33,.041,.047],[-.88,-.39,.008,.012]],'#342925',6,'pelaje',-.047)];
+    add('tail',locks,tailPivot);
     for(const side of [-1,1])for(const front of [false,true]){
-      const z=front?.53:-.68,hip=[side*(front?.30:.32),front?1.40:1.35,z],
+      // Puntos de articulación tomados de la guía: codo/estifle cerca
+      // del vientre, carpo/corvejón mucho más abajo, menudillo junto al casco.
+      const z=front?HZ(644):HZ(929),hip=[side*(front?.205:.215),front?HY(664):HY(659),z],
         phase=(side<0?(front?.25:0):(front?.75:.5)),rest=horseLeg(hip,front);
-      const root=[side*(front?.26:.29),front?1.62:1.61,front?.43:-.86];
-      // Escápula y anca: músculos grandes y estrechamiento hacia la rodilla.
-      // Pecho, escápula y grupa se esculpen como volúmenes largos, no
-      // cilindros: trapecio arriba, masa del tríceps/glúteo abajo y tendón
-      // estrecho hacia carpo/corvejón. Se sueldan antes de triangular.
+      const root=[side*(front?.184:.185),front?HY(501):HY(487),front?HZ(662):HZ(908)];
       const upperShoulder=horseTube(front?[
-        [1.69,.35,.055,.075],[1.57,.44,.151,.215],
-        [1.40,.54,.205,.263],[1.24,.56,.181,.205],
-        [1.12,.55,.114,.144]
+        [1.69,.37,.045,.062],[1.57,.46,.141,.185],
+        [1.40,.59,.183,.225],[1.23,.61,.173,.185],
+        [1.075,.53,.129,.141],[.98,.49,.09,.087]
       ]:[
-        [1.74,-.80,.073,.092],[1.61,-.83,.19,.24],
-        [1.43,-.79,.235,.300],[1.23,-.68,.212,.265],
-        [1.08,-.57,.135,.156]
+        [1.73,-.50,.063,.079],[1.61,-.61,.162,.23],
+        [1.44,-.71,.210,.284],[1.26,-.66,.194,.228],
+        [1.10,-.53,.146,.163],[.98,-.55,.09,.10]
       ],tint,q,'pelaje',root[0]);
-      add('shoulder',put([upperShoulder],{x:-root[0],y:-root[1],z:-root[2]}),root,{hip:[hip[0],hip[1],hip[2]+offset],phase,front});
+      const shoulderShapes=[upperShoulder];
+      if(front)shoulderShapes.push(horseTube([[1.51,.67,.035,.054],[1.40,.69,.107,.115],[1.28,.72,.132,.126],[1.15,.66,.086,.095],[1.075,.58,.047,.053]],tint,q,'pelaje',side*.105));
+      add('shoulder',put(shoulderShapes,{x:-root[0],y:-root[1],z:-root[2]}),root,{hip:[hip[0],hip[1],hip[2]+offset],phase,front});
+      const A=rest.A,B=rest.B;
       const upper=horseTube(front?[
-        [.12,-.02,.147,.17],[0,0,.190,.225],[-.15,.015,.185,.205],
-        [-.30,.015,.149,.164],[-.43,.005,.103,.117],
-        [-.55,0,.076,.083],[-.65,0,.085,.085]
+        [.12,0,.105,.125],[.035,0,.118,.139],[-.09,.005,.105,.113],
+        [-.22,.008,.070,.079],[-A+.07,.004,.063,.075],[-A-.025,0,.072,.082]
       ]:[
-        [.16,-.04,.181,.215],[.03,-.04,.230,.289],[-.12,-.035,.225,.272],
-        [-.29,-.035,.179,.209],[-.44,-.02,.12,.144],
-        [-.54,0,.088,.105],[-.65,0,.087,.098]
+        [.13,-.03,.131,.158],[.025,-.02,.137,.166],[-.11,-.02,.111,.14],
+        [-.28,-.01,.073,.102],[-A+.07,0,.065,.081],[-A-.028,0,.075,.081]
       ],tint,q);
-      // Caña resistente, nudillos visibles y menudillo abultado; no toda
-      // la pierna tiene igual grosor ni una sección muscular hasta el casco.
-      const lower=horseTube([[.055,0,.086,.092],[-.07,0,.090,.096],
-        [-.21,0,.065,.072],[-.40,0,.059,.066],[-.53,.007,.068,.075],
-        [-.61,.016,.079,.092],[-.668,.016,.078,.088]],dark,q);
-      const foot=horseSmooth([[-.105,.035,.108,.129],[-.055,.025,.102,.120],[.048,.006,.087,.095]].map(([y,z,w,d])=>mirrorRing(Array.from({length:q/2+1},(_,i)=>[w*sin(PI*i/(q/2)),y,z+d*cos(PI*i/(q/2))]))),hoof);
-      const common={hip:[hip[0],hip[1],hip[2]+offset],phase,front};
+      const lower=horseTube([[.045,0,.074,.075],[-.055,0,.074,.076],
+        [-B*.34,-.015,.063,.067],[-B*.62,-.022,.060,.066],[-B*.79,-.027,.068,.076],
+        [-B+.055,-.004,.073,.079],[-B-.008,.018,.065,.068]],dark,q);
+      // Menudillo adelantado, casco trapezoidal inclinado hacia delante.
+      const foot=horseSmooth([[-.105,.055,.091,.108],[-.064,.034,.087,.105],[.038,.005,.076,.083]].map(([y,z,w,d])=>mirrorRing(Array.from({length:q/2+1},(_,i)=>[w*sin(PI*i/(q/2)),y,z+d*cos(PI*i/(q/2))]))),hoof);
+      const common={hip:[hip[0],hip[1],hip[2]+offset],phase,front,footZ:rest.foot[2]+offset,A,B};
       add('leg',[upper],hip,{...common,rest:rest.upper});
       add('shin',[lower],rest.knee,{...common,rest:rest.lower});
       add('hoof',[foot],rest.foot,common);
@@ -356,9 +402,24 @@
       planes.push([...N,dot(N,a)]);for(const j of m.f[i])for(let k=0;k<3;k++)sum[j][k]+=N[k];
     }
     const s=skin(bounds({faces,planes,mat:'cosas',tint,ghost:true,ink:false}), 'pelaje');
-    s.nrm=m.f.map((f,i)=>f.map(j=>{const N=nrm(sum[j]);return nrm(N.map((v,k)=>.42*v+.58*planes[i][k]));}));
+    s.nrm=m.f.map((f,i)=>f.map(j=>{
+      const N=nrm(sum[j]),guide=m.n?.[i];
+      return nrm(N.map((v,k)=>guide?.length===3?.14*v+.23*planes[i][k]+.63*guide[k]:.42*v+.58*planes[i][k]));
+    }));
     s.hints=m.f.map(f=>f.map(i=>m.w[i]));
-    s.faceTint=faces.map(f=>{const c=f.reduce((a,p)=>a.map((v,i)=>v+p[i]/3),[0,0,0]);if(c[2]>1.51&&c[1]>1.55)return '#786253';if(c[2]>1.10&&c[1]>1.76&&Math.abs(c[0])<.057)return '#e0cdb1';return mix(tint,c[1]<.75?.94:1);});
+    const maneOutline=[[478,330],[510,331],[548,347],[589,375],[624,405],[655,433],[675,450],[665,461],[650,448],[633,461],[620,437],[603,448],[584,414],[567,432],[548,397],[533,409],[515,374],[505,390],[491,350]];
+    const inside=(x,y,poly)=>{let b=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],c=poly[j];if((a[1]>y)!==(c[1]>y)&&x<(c[0]-a[0])*(y-a[1])/(c[1]-a[1])+a[0])b=!b;}return b;};
+    s.faceTint=faces.map((f,i)=>{
+      const [x,y,z]=f.reduce((a,p)=>a.map((v,j)=>v+p[j]/3),[0,0,0]);
+      if(z>HZ(378)&&y>1.53)return mix('#8b6b51',.92+.10*(i%3));
+      // Dark undercoat below the dimensional locks: no tan seams if a
+      // facet intersects during neck deformation.
+      if(inside(780-z*275,940-y*275,maneOutline))return '#47382f';
+      const face=y>1.80&&z>1.07&&Math.abs(x)<.07;
+      const n=planes[i],spot=(Y,Z,ry,rz)=>Math.exp(-(((y-Y)/ry)**2+((z-Z)/rz)**2));
+      const shoulder=.11*spot(1.45,.56,.26,.23),flank=.075*spot(1.46,-.52,.23,.28);
+      return mix(tint,(face?1.12:1)*(1+shoulder+flank+.07*n[1]-.025*Math.max(0,-n[1])));
+    });
     return s;
   }
   function horseRig(o={}){const parts=[],body=detailedHorse(o.tint,parts,0,o.detail!==false);return {body,parts,hull:horseHull(o.tint,o.detail!==false)};}

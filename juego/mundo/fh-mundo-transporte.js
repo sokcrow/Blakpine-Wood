@@ -72,14 +72,14 @@
  // Marcha de cuatro tiempos. El tramo de apoyo recorre exactamente los
  // metros del caballo: la pezuña permanece fija en el suelo, y al despegar
  // pasa de atrás hacia delante con arco. Suavizamos el arranque y reposo.
- const horseBob=state=>state.stride*(-.10+.013*cos(state.distance/1.48*4*PI));
+ const horseBob=state=>state.stride*(-.080+.003*cos(state.distance/1.10*4*PI));
  function gait(part,state){
-   const cycle=1.48,stance=.61,u=((state.distance/cycle+(part.phase||0))%1+1)%1,half=cycle*stance/2;
+   const cycle=1.10,stance=.61,u=((state.distance/cycle+(part.phase||0))%1+1)%1,half=cycle*stance/2;
    const k=u<stance?u/stance:(u-stance)/(1-stance),s=k*k*(3-2*k);
    const z=u<stance?half-cycle*u:-half+2*half*s;
-   const lift=u<stance?0:.22*sin(PI*k)**2;
+   const lift=u<stance?0:.18*sin(PI*k)**2;
    const hip=[part.hip[0],part.hip[1]+horseBob(state),part.hip[2]];
-   return {hip,z:hip[2]+z*state.stride,lift:lift*state.stride,stance:u<stance};
+   return {hip,z:(part.footZ??hip[2])+z*state.stride,lift:lift*state.stride,stance:u<stance};
  }
  // Armadura equina única. Los huesos tienen jerarquía real; la malla
  // continua conserva hasta dos pesos por vértice. Aplicamos las matrices
@@ -112,9 +112,9 @@
      (prev?.bone||node).add(bone);
      const o={id,bone,parent:prev,rest:rest.clone(),inverse:rest.clone().invert(),pose:rest.clone(),skin:M(),p:[...p],i:bones.length};bones.push(o);by.set(id,o);return o;
    };
-   add('pelvis',[0,1.48,offset-.82]);add('lumbar',[0,1.46,offset-.13],'pelvis');add('torax',[0,1.58,offset+.52],'lumbar');
+   add('pelvis',[0,1.63,offset-.50]);add('lumbar',[0,1.53,offset-.12],'pelvis');add('torax',[0,1.56,offset+.57],'lumbar');
    const neck=horse.find(p=>p.kind==='neck'),head=horse.find(p=>p.kind==='head'),tail=horse.find(p=>p.kind==='tail');
-   add('cuello0',neck.pivot,'torax');add('cuello1',[0,1.73,offset+.73],'cuello0');add('cuello2',[0,1.94,offset+.91],'cuello1');add('cabeza',head.pivot,'cuello2');
+   add('cuello0',neck.pivot,'torax');add('cuello1',[0,1.73,offset+.85],'cuello0');add('cuello2',[0,1.96,offset+.99],'cuello1');add('cabeza',head.pivot,'cuello2');
    TAIL_BENDS.forEach((d,i)=>add('cola'+i,d.map((v,k)=>v+tail.pivot[k]),i?'cola'+(i-1):'pelvis'));
    const legID=p=>(p.front?'mano':'pie')+(p.hip[0]<0?'I':'D');
    const ids={shoulder:'escapula',leg:'brazo',shin:'cana',hoof:'casco'};
@@ -131,11 +131,11 @@
      return [[by.get(ids[k]).i,1-u],[by.get(ids[k+1]).i,u]];
    };
    const weights=(p,world,local)=>{
-     if(p.kind==='breath')return blends(world[2]-offset,[-.82,-.13,.52],['pelvis','lumbar','torax']);
-     if(p.kind==='neck')return blends(world[1],[1.48,1.73,1.94],['cuello0','cuello1','cuello2']);
+     if(p.kind==='breath')return blends(world[2]-offset,[-.50,-.12,.57],['pelvis','lumbar','torax']);
+     if(p.kind==='neck')return blends(world[1],[1.57,1.73,1.96],['cuello0','cuello1','cuello2']);
      if(p.kind==='tail')return blends(-local[1],[0,.16,.40,.66,.91],['cola0','cola1','cola2','cola3','cola4']);
      if(p.hip){const name=boneFor(p),b=by.get(name),child=p.kind==='leg'?legID(p)+'_cana':p.kind==='shin'?legID(p)+'_casco':null;
-       if(child){const l=p.kind==='leg'?.63:.68,u=clamp((-local[1]-(l-.11))/.22,0,.5);if(u)return [[b.i,1-u],[by.get(child).i,u]];}
+       if(child){const l=p.kind==='leg'?p.A:p.B,u=clamp((-local[1]-(l-.11))/.22,0,.5);if(u)return [[b.i,1-u],[by.get(child).i,u]];}
        if(p.kind==='shin'&&local[1]>-.10){const u=clamp((local[1]+.10)/.24,0,.5);return [[b.i,1-u],[b.parent.i,u]];}
      }
      return [[by.get(boneFor(p)).i,1]];
@@ -193,7 +193,7 @@
    const rootPoint=(id,bob)=>{const p=by.get(id).p;return [p[0],p[1]+bob,p[2]];};
    const follow=(id,parent,rot)=>{const b=by.get(id),a=by.get(parent),q=new THREE.Quaternion().setFromRotationMatrix(a.pose),d=vec(b.p).sub(vec(a.p)).applyQuaternion(q),p=V.setFromMatrixPosition(a.pose).clone().add(d);put(id,p.toArray(),q.multiply(rot));};
    function step(state,t,dt,drive){
-     const bob=horseBob(state),walk=state.distance/1.48*2*PI,v=state.stride,breath=1+.014*sin(t*1.7);
+     const bob=horseBob(state),walk=state.distance/1.10*2*PI,v=state.stride,breath=1+.014*sin(t*1.7);
      put('pelvis',rootPoint('pelvis',bob),quat(0,.014*v*sin(walk)));put('lumbar',rootPoint('lumbar',bob),quat(),new THREE.Vector3(breath,1,1));put('torax',rootPoint('torax',bob),quat(0,-.014*v*sin(walk)));
      const n=.022*sin(t*1.1)+v*.042*sin(walk*2);
      follow('cuello0','torax',quat(n*.38,.028*sin(t*.55)));follow('cuello1','cuello0',quat(n*.35,.020*sin(t*.64)));follow('cuello2','cuello1',quat(n*.33,0));follow('cabeza','cuello2',quat(-n*.25,.023*sin(t*.61)*(1-v)));
@@ -201,7 +201,7 @@
      for(let i=0;i<5;i++){const o=physics[i];follow('cola'+i,i?'cola'+(i-1):'pelvis',quat(o.x,o.y));}
      for(const p of horse.filter(p=>p.kind==='leg')){
        const g=gait(p,state),pose=C.horseLeg(g.hip,p.front,g.z,g.lift),id=legID(p),shoulder=id+'_escapula',s=rootPoint(shoulder,bob);
-       put(shoulder,s,quat(pose.upper*.22));put(id+'_brazo',g.hip,quat(pose.upper));put(id+'_cana',pose.knee,quat(pose.lower));put(id+'_casco',pose.foot,quat());
+       put(shoulder,s,quat((pose.upper-(p.rest||0))*.26));put(id+'_brazo',g.hip,quat(pose.upper));put(id+'_cana',pose.knee,quat(pose.lower));put(id+'_casco',pose.foot,quat());
      }
      skinPose();
    }
