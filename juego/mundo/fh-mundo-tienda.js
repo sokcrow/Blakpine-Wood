@@ -35,12 +35,12 @@
   // Lo que se tiene enfrente: de lo que hay a la mano, lo que está más de frente. keep: lo que ya se miraba, para que no brinque.
   function nearest(list, pos, yaw, keep = null) { let best = null, top = .62; for (const u of list) { const dx = u.at[0] - pos[0], dz = u.at[2] - pos[2], d = hypot(dx, dz); if (d > 1.65 || d < .12 || abs(u.at[1] - pos[1] - .9) > 1.4) continue; const f = (dx * sin(yaw) + dz * cos(yaw)) / d, k = f - d * .12 + (keep && keep.slot === u.slot ? .05 : 0); if (f > .7 && k > top) { best = {...u, f, d}; top = k; } } return best; }
 
-  function create({THREE, view, place, market, hogar, people, el, hud, drawer, say, stow, h}) {
+  function create({THREE, view, place, market, hogar, people, folk = people, el, hud, drawer, say, stow, h}) {
     const shops = {}, tag = el('button', 'm-price'); tag.type = 'button'; tag.hidden = true; tag.tabIndex = -1; tag.onclick = () => choose(); hud.append(tag); let focus = null, held = null, open = null, spin = 0, wait = 0;
     for (const s of place.slots || []) if (market?.shops[s.shop]) (shops[s.shop] ||= {id: s.shop, slots: [], list: [], key: '', node: null}).slots.push(s);
     const minds = id => people.find(p => p.shop === id && p.w && p.mind), seller = id => { const p = minds(id); return p && p.mind.selling ? p : null; };
     // Un puesto en la calle se levanta al irse quien lo atiende; adentro, la mercancía se queda.
-    const out = s => s.slots.some(q => q.house) || !!people.find(p => p.shop === s.id && (p.mind?.selling || p.day && Rutina.at(p.day, h.minutes()).sells));
+    const out = s => s.slots.some(q => q.house) || !!folk.find(p => p.shop === s.id && (p.mind?.selling || p.day && Rutina.at(p.day, h.minutes()).sells));
     const near = (at, far) => { const p = h.me().pos; return hypot(at[0] - p[0], at[1] - p[2]) < far; };
     function draw(o, list) { if (o.node) { view.unmodel(o.node); o.node = null; } if (list.length) { o.node = view.model(list); o.node.traverse(m => { m.frustumCulled = true; }); } }
     function stock(s) {

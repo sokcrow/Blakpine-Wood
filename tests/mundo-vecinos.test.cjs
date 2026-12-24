@@ -35,3 +35,24 @@ test('con cuerpo viven su día: sin caídas, sin baños, y duermen en su cama', 
   const some = N.JOBS.map(j => list.find(p => p.job === j.id)).filter(Boolean).map(p => ({...p})), market = T.market(V.shops), streets = T.streets(V.streets), bad = []; let min = 360, s = 77; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647; for (const q of place.seats) q.by = q.hold = null;
   for (const p of some) { p.w = M.walker(place.space, M.traits({str: 10, dex: 10, height: 1.72, bound: place.bound}), {at: [0, 0, 0], tell: e => { if (e.kind === 'caida' && e.dice || e.kind === 'nada') bad.push(p.id + e.kind); }}); p.mind = Vida.mind(p, place, {crew: some, market, streets, rnd}); }
   const go = to => { for (const p of some) p.mind.settle(min % 1440); for (; min < to; min += 1 / 15) for (const p of some) for (let k = 0; k < 2; k++) p.w.step(1 / 30, p.mind.step(1 / 30, {me: {pos: [0, 0, -300], speed: 0}, seen: false, minutes: min % 1440, fall: 0, think: 50})); }; go(500); min = 1020; go(1090); assert.deepEqual(bad, []); min = 1440 + 120; for (const p of some) p.mind.settle(120); assert.ok(some.every(p => p.mind.asleep && p.w.rest.seat.house.id === p.home)); });
+
+test('un censo de 1500 vecinos conserva pobladores, pero no crea 1500 cuerpos al recorrer el mapa', () => {
+  const crowd = Array.from({length:1500},(_,i)=>({id:'p'+i,at:[(i%50)*4,Math.floor(i/50)*4],watch:i%37===0,shop:i%61===0?'tienda':null})), on=[];
+  for (const me of [[0,0,0],[60,0,60],[150,0,95],[0,0,0]]) {
+    for(let j=0;j<30;j++) {
+      const {gone,next}=N.pick(crowd,on,me,480,place,14);
+      for(const p of gone){on.splice(on.indexOf(p),1);delete p.w;}
+      if(next){ assert.ok(!on.includes(next));assert.ok(Math.hypot(next.at[0]-me[0],next.at[1]-me[2])<N.IN);next.w={pos:[next.at[0],0,next.at[1]]};on.push(next);}
+      assert.ok(on.length<=14);
+    }
+    assert.ok(on.length>0);
+    assert.ok(on.every(p=>Math.hypot(p.w.pos[0]-me[0],p.w.pos[2]-me[2])<=N.OUT));
+  }
+  assert.equal(crowd.length,1500);assert.equal(new Set(crowd.map(p=>p.id)).size,1500);
+});
+test('al llenarse el presupuesto cambia a un servicio próximo sin quitar a quien está hablando o persiguiendo',()=>{
+ const a={id:'a',at:[34,0],w:{pos:[34,0,0]}}, b={id:'b',at:[38,0],w:{pos:[38,0,0]}}, g={id:'guard',watch:true,at:[15,0]};
+ const r=N.pick([a,b,g],[a,b],[0,0,0],480,place,2,p=>p===b);
+ assert.equal(r.next,g);assert.deepEqual(r.gone,[a]);
+ assert.equal(N.pick([a,b,g],[a,b],[0,0,0],480,place,2,()=>true).next,null);
+});

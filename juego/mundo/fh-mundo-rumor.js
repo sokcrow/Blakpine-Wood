@@ -8,7 +8,7 @@
   root.FHMundoRumor = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Story, Mente, Soul, Talk) {
   'use strict';
-  const {hypot, floor, min, abs} = Math, NEAR = 16, FACE = 4.6, d2 = (a, b) => a && b ? hypot(a.w.pos[0] - b.w.pos[0], a.w.pos[2] - b.w.pos[2]) + abs(a.w.pos[1] - b.w.pos[1]) * 3 : 1e9;
+  const {hypot, floor, min, abs} = Math, NEAR = 16, FACE = 4.6, d2 = (a, b) => a?.w && b?.w ? hypot(a.w.pos[0] - b.w.pos[0], a.w.pos[2] - b.w.pos[2]) + abs(a.w.pos[1] - b.w.pos[1]) * 3 : 1e9;
   const pick = (l, r) => l[min(l.length - 1, floor(r() * l.length))];
 
   /* people: la gente del mapa (con .w y .mind). guiones: las historias que pueden correr aquí. news: lo que ya se oye por ahí, [{text, who:[ids]}].
@@ -33,6 +33,7 @@
       if (s && random() < .55) { s.plan = null; plan = Story.think(s, {minute, hero: 'forastero', npcs: group.map(inside), player: world.me ? {x: world.me.pos[0], z: world.me.pos[2], floor: floor((world.me.pos[1] + .4) / 2.7), near: true, busy: !s.known || random() < .7} : null}, {random}); }
       if (plan && ok.some(p => p.id === plan.who)) {
         const a = by(plan.who), b = plan.targetId && plan.targetId !== 'player' ? by(plan.targetId) : null, about = [s.villain].includes(plan.targetId) ? null : by(s.villain), risky = about && a.id !== s.villain && about !== a && d2(about, a) < 5 && ['tell', 'gossip', 'ask'].includes(plan.action);
+        if (b && (!b.w || !b.mind)) { s.plan = null; rest = 3; return; }
         if (risky) { const v = Mente.prudent(a, 'chisme', {subject: true}); note(`${Mente.first(a)} se lo calla: ${v.why}.`); s.plan = null; rest = 3; return; }
         const run = near => { if (!near && b) { s.plan = null; return flush(); } const out = Story.act(s, {minute, hero: 'forastero', npcs: group.map(inside), player: null}, {random}); for (const h of out.notes) note(h); if (s.log[0]) note(s.log[0].text); perform(a, b, out.lines.filter(l => l.id !== 'player')); };
         rest = 8; if (!b) return run(true); pair = [a, b]; if (!a.mind.meet(b, run)) { pair = null; s.plan = null; } return;

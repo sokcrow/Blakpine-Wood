@@ -80,28 +80,37 @@
   // Dónde andaría a esa hora quien no tiene cuerpo: [x, z].
   function whereabouts(p, minutes, place) {
     if (!p.day?.length) return {act: 'espera', where: null, at: p.at || p.path?.[0] || null};
-    const e = Rutina.at(p.day, minutes + Rutina.slack(p.id)), house = id => place.houses.find(h => h.id === id)?.center, seat = g => place.seats.find(s => s.group === g)?.at;
+    const e = Rutina.at(p.day, minutes + Math.round(Rutina.slack(p.id) * (p.watch ? 1 : Math.min(1.5, p.nature?.late ?? 1)))), house = id => place.houses.find(h => h.id === id)?.center, seat = g => place.seats.find(s => s.group === g)?.at;
     return {act: e.act, where: e.where, at: (e.where === 'casa' ? house(p.home) : place.spots[e.where]?.at || house(e.where) || seat(e.where) || place.spec?.rounds?.[e.where]?.[0]) || (e.act === 'compra' && seat('plaza')) || house(p.home) || p.at || p.path?.[0] || null};
   }
   /* Activos vivos solo en el área; no descontar cuerpos que no se pueden liberar. */
   const IN = 40, OUT = 58;
   function pick(list, on, me, minutes, place, most = Infinity, retained = () => false) {
     const far = v => Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1]) ? hypot(v[0] - me[0], v[1] - me[2]) : Infinity;
-    const active = new Set(on), gone = on.filter(p => p.w && hypot(p.w.pos[0] - me[0], p.w.pos[2] - me[2]) > OUT && !retained(p));
-    if (on.length - gone.length >= most) return {gone, next: null};
-    let next = null, top = IN;
+    const active = new Set(on), distance = p => p.w ? hypot(p.w.pos[0] - me[0], p.w.pos[2] - me[2]) : Infinity;
+    const gone = on.filter(p => p.w && (p.gone || distance(p) > OUT) && !retained(p));
+    // Los servicios locales necesitan cuerpo antes que un transeúnte, no antes que el radio.
+    const priority = p => p.watch || p.shop ? 12 : 0;
+    let next = null, top = Infinity;
     for (const p of list) if (!active.has(p) && !p.busy && !p.gone) {
-      const d = far(whereabouts(p, minutes, place).at);
-      if (d < top) { top = d; next = p; }
+      const d = far(whereabouts(p, minutes, place).at), score = d - priority(p);
+      if (d < IN && score < top) { top = score; next = p; }
+    }
+    if (!next) return {gone, next: null};
+    if (on.length - gone.length >= most) {
+      const free = on.filter(p => !gone.includes(p) && !retained(p) && distance(p) > 22)
+        .sort((a,b) => (distance(b)-priority(b)) - (distance(a)-priority(a)))[0];
+      if (!free || distance(free) - priority(free) < top + 10) return {gone, next: null};
+      gone.push(free);
     }
     return {gone, next};
   }
   /* La vida de los que no ves: quien está en casa mira su despensa, y cada cuarto de hora uno compra lo que cree que falta, con su dinero y donde de veras atienden. */
   const EVERY = 15;
   function absent({list, on, people, market, hogar, bienes, place, rnd = Math.random}) {
-    let last = null, turn = 0; return minute => { if (last === null || minute < last || minute - last > 720) { last = minute; return; } while (minute - last >= EVERY) { last += EVERY; const idle = list.filter(p => !on().includes(p)); if (!idle.length) continue; const m = ((last % 1440) + 1440) % 1440, p = idle[turn++ % idle.length];
+    let last = null, turn = 0; return minute => { if (last === null || minute < last || minute - last > 720) { last = minute; return; } while (minute - last >= EVERY) { last += EVERY; const idle = list.filter(p => !on().includes(p)); if (!idle.length) continue; const m = ((last % 1440) + 1440) % 1440, buyers = idle.filter(q => !q.watch && !q.shop), p = buyers.length ? buyers[turn++ % buyers.length] : null;
       for (const q of idle) { const w = whereabouts(q, m, place); if (w.where === 'casa' && w.act !== 'duerme') { const l = bienes.look(q, last); if (l.length) bienes.noticed?.(q, l); } }
-      if (m < 420 || m > 1110) continue; const want = bienes.wants(p), shops = Object.keys(market.shops).filter(id => people.some(q => q.shop === id && q.day && Rutina.at(q.day, m).sells)); for (const g of (want || []).slice(0, 4)) { const s = shops.find(id => market.shops[id].stock[g] > 0); if (!s) continue; const v = market.visit(s, rnd, [g], bienes.purse(p)); if (v) { bienes.pay(p, v.cost); hogar.store(p.home, v.good, last); break; } } } };
+      if (!p || m < 420 || m > 1110) continue; const want = bienes.wants(p), shops = Object.keys(market.shops).filter(id => people.some(q => q.shop === id && q.day && Rutina.at(q.day, m).sells)); for (const g of (want || []).slice(0, 4)) { const s = shops.find(id => market.shops[id].stock[g] > 0); if (!s) continue; const v = market.visit(s, rnd, [g], bienes.purse(p)); if (v) { bienes.pay(p, v.cost); hogar.store(p.home, v.good, last); break; } } } };
   }
   return {create, whereabouts, pick, absent, IN, OUT, JOBS, FEM, MASC};
 });
