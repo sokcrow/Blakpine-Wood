@@ -41,6 +41,6 @@
   {id:'puerto-tendero',name:'Encargado de abasto',beingId:'commoner',seed:'almacenista',oficio:'Mercader',home:'almacen',shop:'almacen',day:d('0:00 vende almacen.mostrador')}
  ],tasks:{descarga:[['descarga','levanta',3],['descarga.b','deja',3],['descarga.c','deja',3],['descarga','barre',5]],'descarga.2':[['descarga.2','levanta',3],['descarga.b','deja',3],['descarga.2','barre',5]]},
  shops:{almacen:{name:'Abasto del puerto',front:'almacen.frente',coins:5000,goods:{raciones:0,sal:0,aceite:0,cuerda:5,antorcha:12}}},
- signs:[['Camino hacia Vado del Sauce',0,-29,[0,-47]],['Almacén',-5,-7,[-12,-13]],['Carretas y caballos',5,-4,[8,-7]],['Muelle marítimo',0,-1,[0,13]],['Barco mercante',0,10,[0,20]]]
+ signs:[['Camino hacia Vado del Sauce',0,-29,[0,-47]],['Almacén',-5,-7,[-12,-13]],['Carretas y caballos',3,-11,[10,-7]],['Muelle marítimo',0,-1,[0,13]],['Barco mercante',0,10,[0,20]]]
  };
 });

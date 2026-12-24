@@ -18,4 +18,4 @@ Siguientes cortes: red de asentamientos/transportes determinista, descarga con t
 ## Corte 3: puerto costero y transporte visible
 - Nuevo mapa `puerto` en el mismo motor Lumen, con camino al norte, dársena al sur, nave mercante nativa de dos mástiles, muelles transitables, almacén, caballo, carreta, dos guardias y cuatro trabajadores. El nombre y las distancias son provisionales.
 - Viaje desde Partida; red de abasto Mar abierto → Puerto → Vado → Odhar, con descarga y reserva reales. Los barcos previos en viaje conservan su destino. Sin fundir monedas ni duplicar mercancía.
-- 61 pruebas de módulos y rutinas pasan. Pendiente inspección del navegador; todavía no hay desplazamiento físico del barco/carretas ni P2P, y la actividad de estibadores todavía es rutina ambiental.
+- 61 pruebas de módulos y rutinas pasan. Nave, PJ, guardia y trabajadores visibles en navegador real (vista sencilla); corregida la posición de inspección de carretas para no invadir la cámara del muelle. Todavía no hay desplazamiento físico del barco/carretas ni P2P, y la actividad de estibadores todavía es rutina ambiental.
