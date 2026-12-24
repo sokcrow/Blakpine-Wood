@@ -131,3 +131,54 @@ test('el GLB de Codex conserva las cuatro animaciones en vista sencilla y aplica
  const t=rig.glb.current.time;pos.z-=R.REVERSE*.06;T.poseRig(rig,pos,0,.06);a.ok(rig.glb.current.time<t||t<.12);
  T.removeRig(view,rig);a.equal(rig.glb.scene.parent,null);
 });
+
+test('recuperar una montura atrapada por la carreta después de desmontar sin perderla',()=>{
+ const {h,w,r,place}=setup();a.ok(r.start(w));hold(r,w,60);a.ok(r.stop(w).ok);hold(r,w,60);
+ const orig={x:h.x,z:h.z},cart=T.solids({x:0,z:0,yaw:0},0,F);
+ place.space.add(cart);
+ a.equal(r.start(w,h),false,'el arranque antiguo rechaza el volumen ocupado');
+ a.ok(r.recoveryNear(w)===h,'la montura sigue alcanzable aunque no pueda montarse');
+ const result=r.recover(w,h);
+ a.ok(result.ok);a.equal(h.id,'caballo');a.equal(place.animals.length,1);a.ok(Math.hypot(h.x-orig.x,h.z-orig.z)>.4);
+ a.ok(!T.blocked({x:0,z:0,yaw:0,y:0},r.cartBodies(),.56));
+ const pos=r.save();a.equal(pos.caballo.x,h.x.toFixed(3)*1);
+});
+
+test('la carreta espera al caballo estacionado, y reanuda sin atraparlo cuando se retira',()=>{
+ const {h,w,r}=setup();w.put([10,0,10]);const p={x:0,z:-4.1,y:0,yaw:0};
+ a.ok(T.blocked(p,r.cartBodies(),.56),'el volumen de enganche alcanza al caballo aunque no tenga jinete');
+ h.x=8; a.equal(T.blocked(p,r.cartBodies(),.56),false);
+});
+test('rescate de jinete con carro superpuesto, preserva identidad y deja un sitio de montar y bajar',()=>{
+ const {h,w,r,place}=setup();a.ok(r.start(w));hold(r,w,60);
+ const cart=T.solids({x:0,z:0,yaw:0},0,F);place.space.add(cart);
+ a.equal(r.action(w),'Liberar caballo');
+ const q=r.recover(w);
+ a.ok(q.ok);a.equal(w.mode,'ground');a.equal(h.ridden,false);a.equal(r.current,null);a.equal(place.animals.length,1);
+ a.ok(!T.blocked({x:0,z:0,y:0,yaw:0},r.cartBodies(),.56));
+ a.ok(r.near(w)===h,'recupera también el sitio para montar sin perder el caballo');
+ a.ok(r.start(w));hold(r,w,60);a.equal(r.current.phase,'montado');
+});
+test('no permite llamar a un caballo normal ni recuperar desde lejos',()=>{
+ const {h,w,r}=setup();a.equal(r.recoveryNear(w),null);a.equal(r.recover(w,h).ok,false);
+ w.put([10,0,10]);a.equal(r.recoveryNear(w),null);a.equal(r.recover(w,h).ok,false);
+});
+test('un guardado antiguo con caballo dentro del volumen del carro se restaura a un punto libre',()=>{
+ const {place,h,w}=setup();w.put([12,0,12]);const saved={caballo:{x:5,y:0,z:0,yaw:0}};
+ place.space.add(T.solids({x:5,z:0,yaw:0},0,F));
+ const r=R.create(place,saved);
+ a.ok(Math.hypot(h.x-5,h.z)>.3);
+ a.equal(T.blocked({x:5,y:0,z:0,yaw:0},r.cartBodies(),.56),false);
+ a.equal(h.id,'caballo');a.equal(place.animals.length,1);
+});
+test('mapa nativo: caballo superpuesto con geometría de una carreta estática se recupera por acción contextual',()=>{
+ const map={...port,things:[...port.things,{kind:'carreta_abasto',x:13,z:-6,yaw:0,horse:false,loaded:false}]};
+ const place=L.place(map),h=place.animals[0],w=M.walker(place.space,M.traits({height:1.75,bound:place.bound}),{at:[11.4,0,-6]});place.space.bodies=()=>[w];const r=R.create(place);
+ a.equal(r.action(w),'Liberar caballo');
+ a.ok(r.recover(w).ok);
+ for(const s of [-1,1]){
+   const [x,z]=R.offset(h,s*1.05,0);w.put([x,place.space.floorAt(x,z,h.y+.3).y,z]);
+   if(r.near(w)===h)break;
+ }
+ a.equal(r.action(w),'Montar');a.ok(r.start(w));hold(r,w,60);a.equal(r.current.phase,'montado');a.equal(place.animals.length,1);
+});

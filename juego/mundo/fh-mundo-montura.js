@@ -6,29 +6,29 @@
  'use strict';
  const {sin,cos,hypot,atan2,abs,PI,min,max}=Math,clamp=(v,a,b)=>min(b,max(a,v)),mix=(a,b,k)=>a+(b-a)*k,smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
  const GAITS=[{id:'paso',name:'Paso',speed:1.65},{id:'trote',name:'Trote',speed:3.25},{id:'galope',name:'Galope',speed:5.5}];
- const REVERSE=1.10, SEAT={y:1.78,z:-.13},turn=(a,b)=>atan2(sin(b-a),cos(b-a));
+ const SAMPLES=[[-.69,.49],[-.05,.55],[.65,.47],[1.27,.26]], REVERSE=1.10, SEAT={y:1.78,z:-.13},turn=(a,b)=>atan2(sin(b-a),cos(b-a));
  function offset(p,x,z){return [p.x+cos(p.yaw)*x+sin(p.yaw)*z,p.z-sin(p.yaw)*x+cos(p.yaw)*z];}
  const solid=h=>F.box(h.x,h.y+.18,h.z,1.06,1.61,2.58,h.yaw,{mat:'tabla',hidden:true});
  function bodyFree(space,who,x,y,z,r){
    return !(space.bodies?.()||[]).some(b=>b!==who&&b?.pos&&abs(b.pos[1]-y)<2.0&&hypot(b.pos[0]-x,b.pos[2]-z)<r+.29);
  }
  function create(place,saved={}){
-   const space=place.space,list=place.animals||[];let ride=null;
+   const space=place.space,list=place.animals||[],homes=new Map(list.map(h=>[h.id,{x:h.x,y:h.y,z:h.z,yaw:h.yaw}]));let ride=null;
    const own=(h,s)=>h.solids?.includes(s),want=h=>s=>!s.ghost&&!own(h,s);
-   function clear(h,p,who=null,height=1.75,mounted=true,from=null){
+   function clear(h,p,who=null,height=1.75,mounted=true,from=null,ignore=null,margin=0){
      if(![p.x,p.y,p.z,p.yaw].every(Number.isFinite)||max(abs(p.x),abs(p.z))>place.bound-1.9)return false;
-     const W=want(h),samples=[[-.69,.49],[-.05,.55],[.65,.47],[1.27,.26]];
+     const W=s=>want(h)(s)&&!ignore?.has(s),samples=SAMPLES;
      for(let [z,r] of samples){
        const [x,zz]=offset(p,0,z),f=space.floorAt(x,zz,p.y+.27,W);
        if(abs(f.y-p.y)>.29||f.n[1]<.80||space.water(x,zz)>f.y+.22)return false;
        const top=p.y+(z>1?2.28:1.81);
-       if(Site.blocked(space,x,zz,r,p.y+.14,top,W))return false;
+       if(Site.blocked(space,x,zz,r+margin,p.y+.14,top,W))return false;
      }
      // Un NPC puede entrar después de montar. Permite únicamente salir de un
      // contacto ya existente, sin iniciar otro contacto ni mover al NPC.
      for(const b of space.bodies?.()||[]){
        if(b===who||!b?.pos||abs(b.pos[1]-p.y)>=2)continue;
-       const depth=q=>max(0,...samples.map(([z,r])=>{const [x,zz]=offset(q,0,z);return r+.29-hypot(b.pos[0]-x,b.pos[2]-zz);}));
+       const depth=q=>max(0,...samples.map(([z,r])=>{const [x,zz]=offset(q,0,z);return r+.29+margin-hypot(b.pos[0]-x,b.pos[2]-zz);}));
        const after=depth(p);
        if(after>0){
          const before=from?depth(from):0;
@@ -48,7 +48,10 @@
    function apply(h,p){space.drop(h.solids||[]);Object.assign(h,p);h.solids=[solid(h)];space.add(h.solids);}
    for(const h of list){
      const q=saved?.[h.id];
-     if(q&&[q.x,q.y,q.z,q.yaw].every(Number.isFinite)&&clear(h,q,null,1.75,false))apply(h,{x:q.x,y:q.y,z:q.z,yaw:q.yaw});
+     if(q&&[q.x,q.y,q.z,q.yaw].every(Number.isFinite)){
+       if(clear(h,q,null,1.75,false))apply(h,{x:q.x,y:q.y,z:q.z,yaw:q.yaw});
+       else {const safe=findSafe(h,q,null,1.75);if(safe)apply(h,safe);}
+     }
      h.rideable=h.rideable!==false;h.ridden=false;
    }
    function near(me){
@@ -69,12 +72,100 @@
        const [xx,zz]=offset(h,x*sign,z),f=space.floorAt(xx,zz,h.y+.38,want(h));
        if(abs(f.y-h.y)>.35||f.n[1]<.75||space.water(xx,zz)>f.y+.08||max(abs(xx),abs(zz))>place.bound-.5)continue;
        const height=who.height||1.75;
-       if(Site.blocked(space,xx,zz,.28,f.y+.06,f.y+height-.02)||!bodyFree(space,who,xx,f.y,zz,.28))continue;
+       if(Site.blocked(space,xx,zz,.28,f.y+.06,f.y+height-.02,want(h))||!bodyFree(space,who,xx,f.y,zz,.28))continue;
        const [sx,sz]=offset(h,.58*sign,z),dx=xx-sx,dz=zz-sz,d=hypot(dx,dz);
        if(space.ray([sx,h.y+.85,sz],[dx/(d||1),0,dz/(d||1)],d,{want:want(h)}))continue;
        return {pos:[xx,f.y,zz],yaw:h.yaw,side:sign};
      }
      return null;
+   }
+   // La carreta y el caballo tienen volúmenes completos, incluso sin jinete.
+   function cartBodies(){return list.flatMap(h=>[-1.05,-.55,0,.55,1.05,1.40].map(z=>{const q=offset(h,0,z);return [q[0],h.y,q[1]];}));}
+   function contactInitial(h,p){
+     const nearby=[];space.near(p.x,p.z,2.3,s=>{if(want(h)(s))nearby.push(s);});
+     return new Set(nearby.filter(s=>SAMPLES.some(([z,r])=>{
+       const [x,zz]=offset(p,0,z);return Site.blocked(space,x,zz,r,p.y+.14,p.y+(z>1?2.28:1.81),x=>x===s);
+     })));
+   }
+   function atGround(h,base,x,z,yaw=base.yaw){
+     const f=space.floorAt(x,z,base.y+.27,s=>want(h)(s)&&!s.rideTraffic);return {x,y:f.y,z,yaw};
+   }
+   function canShift(h,who){
+     for(const d of [-.32,.32]){
+       const q=offset(h,0,d),p=atGround(h,h,q[0],q[1]);
+       if(clear(h,p,who,who?.height||1.75,true))return true;
+     }
+     for(const a of [-.22,.22])if(clear(h,{x:h.x,y:h.y,z:h.z,yaw:h.yaw+a},who,who?.height||1.75,true))return true;
+     return false;
+   }
+   const needsRecovery=(h,who)=>!clear(h,h,who,who?.height||1.75,true)||!canShift(h,who);
+   function recoveryNear(me){
+     if(!me||me.mode!=='ground'||me.prone>.05||me.lying||me.wet>.2||me.task||me.bench||me.work||me.cast||me.draw>.15)return null;
+     let best=null,d=Infinity;
+     for(const h of list)if(h.rideable&&!h.ridden&&abs(me.pos[1]-h.y)<.65){
+       const dx=h.x-me.pos[0],dz=h.z-me.pos[2],len=hypot(dx,dz);
+       if(len>3.1||len>=d||!needsRecovery(h,me))continue;
+       const contact=contactInitial(h,h);
+       // Se puede alcanzar la montura por cabeza, flanco o grupa, aun si la
+       // propia carreta que la aprisiona tapa el centro.
+       const visible=[0,-1,1.1].some(z=>{
+         const [x,zz]=offset(h,0,z),a=x-me.pos[0],b=zz-me.pos[2],l=hypot(a,b);
+         return l<3.35&&!space.ray([me.pos[0],me.pos[1]+.95,me.pos[2]],[a/(l||1),0,b/(l||1)],l,{want:s=>want(h)(s)&&!contact.has(s)});
+       });
+       if(visible){best=h;d=len;}
+     }
+     return best;
+   }
+   function findSafe(h,base,who,height,landingWho=who){
+     const contact=contactInitial(h,base);
+     for(let radius=.45;radius<=5.05;radius+=.45){
+       for(let i=0;i<16;i++){
+         const preferred=landingWho&&landingWho.mode!=='mounted'?atan2(landingWho.pos[0]-base.x,landingWho.pos[2]-base.z):base.yaw;
+         const a=(i%2?1:-1)*Math.ceil(i/2)*PI/8+preferred;
+         for(const turnBy of [0,PI/4,-PI/4,PI/2,-PI/2]){
+           const q=atGround(h,base,base.x+sin(a)*radius,base.z+cos(a)*radius,base.yaw+turnBy);
+           if(abs(q.y-base.y)>.35||!clear(h,q,who,height,true,null,null,.14))continue;
+           // Guiar el caballo fuera de SU contacto inicial, sin pasar por
+           // ninguna otra pared, carro, agua o cuerpo. El destino es estricto.
+           const n=Math.ceil(radius/.25);let ok=true,prev=base;
+           for(let j=1;j<n;j++){
+             const k=j/n,p=atGround(h,base,base.x+(q.x-base.x)*k,base.z+(q.z-base.z)*k,base.yaw+turn(base.yaw,q.yaw)*k);
+             if(abs(p.y-prev.y)>.29||!clear(h,p,who,height,false,prev,contact)){ok=false;break;}
+             prev=p;
+           }
+           if(ok&&(!landingWho||landing({...h,...q},landingWho)))return q;
+         }
+       }
+     }
+     return null;
+   }
+   function mountedRecovery(me){
+     return !!(ride&&ride.who===me&&ride.phase==='montado'&&abs(ride.speed)<=.28&&(!clear(ride.h,ride.h,me,me.height,true)||ride.stalled&&!canShift(ride.h,me)));
+   }
+   function action(me){
+     if(ride)return mountedRecovery(me)?'Liberar caballo':'Desmontar';
+     const trapped=recoveryNear(me);return trapped?'Liberar caballo':near(me)?'Montar':null;
+   }
+   function recover(me,h=ride?.h||recoveryNear(me)){
+     const mounted=ride?.who===me;
+     if(mounted&&(ride.phase!=='montado'||abs(ride.speed)>.28))return {ok:false,why:'Detén el caballo antes de liberarlo.'};
+     if(!h||(!mounted&&recoveryNear(me)!==h)||mounted&&!mountedRecovery(me)&&landing(h,me))return {ok:false,why:'El caballo aún se puede mover normalmente.'};
+     const height=me.height||1.75,base={x:h.x,y:h.y,z:h.z,yaw:h.yaw};
+     // A pie no ocupar el cuerpo del PJ; montado la recuperación termina
+     // desmontando en un lado comprobado. No modifica carga ni otro caballo.
+     const who=mounted?me:null;let q=findSafe(h,base,who,height,me),returned=false;
+     // Último recurso explícito: mismo caballo al punto de monturas de origen.
+     // No se permite para una montura sana ni como medio de viajar.
+     if(!q){
+       const home=homes.get(h.id);
+       if(home){q=clear(h,home,who,height,true,null,null,.14)&&landing({...h,...home},me)?home:findSafe(h,home,who,height,me);returned=!!q;}
+     }
+     if(!q)return {ok:false,why:'Sigue bloqueado: espera a que se aparte la carreta o los vecinos.'};
+     const end=mounted?landing({...h,...q},me):null;
+     if(mounted&&!end)return {ok:false,why:'No hay sitio seguro para bajar aquí.'};
+     apply(h,q);
+     if(mounted){h.ridden=false;delete me.mount;me.put(end.pos,end.yaw);ride=null;}
+     return {ok:true,returned};
    }
    function start(me,h=near(me)){
      if(ride||!h||near(me)!==h||!clear(h,h,me,me.height,true))return false;
@@ -140,14 +231,14 @@
        if(straight.last!==base){last=straight.last;hit=straight.hit;}
        else if(abs(turn(base.yaw,yaw))>1e-6){const spin=attempt(yaw,0);last=spin.last;hit=true;}
      }
-     r.blocked=hit;if(hit)r.speed=0;
+     r.blocked=hit;if(hit){r.speed=0;r.stalled=true;}else if(hypot(last.x-h.x,last.z-h.z)>.005||abs(turn(h.yaw,last.yaw))>.005)r.stalled=false;
      if(hypot(last.x-h.x,last.z-h.z)>1e-6||abs(turn(h.yaw,last.yaw))>1e-6)apply(h,last);
      if(abs(r.speed)<.03)r.speed=0;r.check=(r.check||0)+dt;if(r.check>=.6){r.check=0;const q=landing(h,me);if(q)r.lastSafe=q.pos;}sync(me,0);return r;
    }
    function pose(me,bob){if(ride&&ride.who===me)sync(me,bob);}
    function save(){return Object.fromEntries(list.map(h=>[h.id,{x:+h.x.toFixed(3),y:+h.y.toFixed(3),z:+h.z.toFixed(3),yaw:+h.yaw.toFixed(4)}]));}
    function safePlayer(me){return ride?.who===me?(landing(ride.h,me)?.pos||ride.lastSafe):null;}
-   return {near,start,stop,change,update,pose,save,safePlayer,get current(){return ride;},get gait(){return ride?GAITS[ride.gear]:null;}};
+   return {near,recoveryNear,mountedRecovery,action,recover,cartBodies,start,stop,change,update,pose,save,safePlayer,get current(){return ride;},get gait(){return ride?GAITS[ride.gear]:null;}};
  }
  return {create,GAITS,REVERSE,SEAT,solid,offset};
 });

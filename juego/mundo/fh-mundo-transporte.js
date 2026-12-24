@@ -56,7 +56,7 @@
   const k=target.path?Math.min(target.k,current.k+rate*dt/Math.max(1,length(target.path))):0;
   const next={...target,k,visible:target.visible||k<1};return sweep(pose(current),pose(next),safe)?next:{...current,cargo:target.cargo,loaded:target.loaded};
  }
- function solids(p,y,F){const horse=F.turned(0,3.12,p.yaw);return [F.box(p.x,y+.25,p.z,2.26,1.30,2.65,p.yaw,{hidden:true}),F.box(p.x+horse[0],y+.5,p.z+horse[1],1.12,1.33,2.5,p.yaw,{hidden:true})];}
+ function solids(p,y,F){const horse=F.turned(0,3.12,p.yaw);return [F.box(p.x,y+.25,p.z,2.26,1.30,2.65,p.yaw,{hidden:true,rideTraffic:true}),F.box(p.x+horse[0],y+.5,p.z+horse[1],1.12,1.33,2.5,p.yaw,{hidden:true,rideTraffic:true})];}
  // Marcha a partir de metros recorridos, nunca del reloj de pared.
  function motion(prev,next,dt,state={distance:0,stride:0}) {
    const delta=prev&&next?hypot(next.x-prev.x,next.z-prev.z):0,
