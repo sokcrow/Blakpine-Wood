@@ -65,6 +65,9 @@
   }
 
   // Distancia entre dos cuerpos, en pies, ya descontado lo que ocupan.
+  /* Hasta dónde llega de verdad el arma que se ve: brazo y hoja, en metros de cuerpo a cuerpo. up: lo que mide el arma arriba del puño; 0, a puño limpio.
+   * La regla (5 pies además de lo que ocupan los cuerpos) deja pegar desde un poco más lejos: esa diferencia se cubre con un paso al frente. */
+  const touch = (height = 1.75, up = 0) => max(.95, (up ? height * .33 + up * .85 : height * .42) + .15), stepIn = (metres, contact) => max(0, min(1.6, metres - contact));
   const gap = metres => max(0, (metres - SLACK) / FT), inReach = (a, metres) => gap(metres) <= a.reach + .3;
 
   /* units: [{id, name, side: 'jugador'|'enemigo', hp, max, ac, dex, con, int, speed, attacks, …}]. roll(caras) tira un dado. */
@@ -119,5 +122,5 @@
   }
   // La hoja de una criatura, lista para pelear.
   const foe = (id, more = {}) => ({...(FOES[id] || FOES.commoner), prof: 2, ...more});
-  return {FOES, POWERS, SPELLS, FT, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
+  return {FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
 });
