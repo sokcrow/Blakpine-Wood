@@ -423,6 +423,35 @@
     return s;
   }
   function horseRig(o={}){const parts=[],body=detailedHorse(o.tint,parts,0,o.detail!==false);return {body,parts,hull:horseHull(o.tint,o.detail!==false)};}
+  // Aparejo montable, independiente del tiro de la carreta. Manta curva,
+  // silla de cuero con arzones, cincha y estribos de hierro huecos.
+  function saddle(){
+    const out=[],cloth='#733d35',leather='#553723',
+      slabPart=(x,y,z,w,h,d,c,mat='cuero')=>skin(F.box(x,y,z,w,h,d,0,{ghost:true,tint:c,ink:false}),mat),
+      beam=(a,b,w,h,c,mat='cuero')=>skin(F.beam(a,b,w,h,{ghost:true,tint:c,ink:false}),mat);
+    for(let side of [-1,1]){
+      const rows=[[0,1.705],[.22,1.675],[.35,1.53],[.39,1.36]].map(([x,y])=>[side*x,y]);
+      for(let i=0;i<rows.length-1;i++){
+        const [a,b]=[rows[i],rows[i+1]],f=[[a[0],a[1],.33],[a[0],a[1],-.55],[b[0],b[1],-.64],[b[0],b[1],.24]];
+        out.push(skin(F.solid([f,[...f].reverse()],{ghost:true,tint:cloth,ink:false}),'pintada'));
+      }
+      out.push(beam([side*.34,1.57,.04],[side*.37,1.30,.04],.085,.04,'#69432d'));
+    }
+    out.push(slabPart(0,1.70,-.13,.49,.075,.68,leather));
+    out.push(slabPart(0,1.765,.19,.52,.10,.14,'#6a482e'));
+    out.push(slabPart(0,1.75,-.47,.49,.095,.13,'#775239'));
+    return out;
+  }
+  function bridle(){
+    const out=[],strap=(a,b,w=.03)=>skin(F.beam(a,b,w,.025,{ghost:true,tint:'#503624',ink:false}),'cuero');
+    for(const s of [-1,1]){
+      out.push(strap([s*.11,2.12,1.11],[s*.169,1.87,1.28]));
+      out.push(strap([s*.169,1.87,1.28],[s*.116,1.74,1.47]));
+      out.push(strap([s*.116,1.74,1.47],[0,1.76,1.51],.043));
+      out.push(strap([s*.113,2.11,1.13],[0,2.13,1.12],.047));
+    }
+    return out;
+  }
   const cargoSack=tint=>[lathe([[.19,0,'costal'],[.29,.22],[.10,.53],[0,.60]],{n:6,turns:1,tint})];
   const cargoBarrel=(r,h)=>[lathe([[r*.83,0,'barril'],[r,h*.5],[r*.83,h,'tapa'],[0,h]],{n:5,turns:1})];
   const wagonCargo = () => [...put(crate(.66,.60,'caja'),{x:-.38,y:.85,z:-.64}),...put(crate(.61,.47,'hierro'),{x:.36,y:.85,z:-.62}),...put(cargoBarrel(.30,.80),{x:-.35,y:.85,z:.31}),...put(cargoSack('#d9c8a3'),{x:.40,y:.85,z:.38})];
@@ -542,5 +571,5 @@
   const TONES = ['#7fb0cf', '#b9574c', '#79b46a', '#c79be0', '#e0b25a'];
   function goods(t) { const [k, n] = String(t).split(':'), i = +n || 0; if (k === 'botella') return bottle(i, TONES[(i * 3 + 1) % 5]); if (k === 'pan') return put([lathe([[.0, 0, 'pan'], [.07, .02], [.085, .13], [.07, .25], [0, .28]], {n: 8, turns: 1})], {roll: PI / 2, x: .14, y: .07}); if (k === 'hogaza') return [lathe([[.10, 0, 'pan'], [.13, .04], [.09, .10], [0, .12]], {n: 9, turns: 1})]; if (k === 'queso') return [lathe([[.11, 0, 'queso'], [.11, .09, 'queso'], [0, .09]], {n: 10, turns: 2, ink: [0, 1]})]; if (k === 'pez') return put(fish(.32), {y: .045}); if (k === 'vasija') return jug(.42); if (k === 'cubeta') return put(bucket(null, false), {size: .7}); if (k === 'libros') return [slab(.34, .24, .16, 'libros', {top: 'tela'})]; if (k === 'caja') return [slab(.24, .18, .2, i ? 'hierro' : 'caja')]; if (k === 'costal') return put(sack(), {size: .42}); if (k === 'col') return [lathe([[.05, 0, 'col'], [.11, .05], [.10, .12], [0, .17]], {n: 8, turns: 1})]; if (k === 'calabaza') return [lathe([[.06, 0, 'calabaza'], [.13, .05], [.12, .13], [.03, .17, 'mango'], [.015, .22], [0, .22]], {n: 10, turns: 1})]; if (k === 'canasta') return basket(['manzanas', 'pan', 'col', 'calabaza', 'queso'][i]); if (k === 'tela') return put([lathe([[0, 0, 'tela'], [.06, .001, 'tela'], [.06, .3], [0, .301]], {n: 8, turns: 1, tint: TONES[i % 5]})], {roll: PI / 2, x: .15, y: .06}); if (k === 'monedas') return [lathe([[.09, 0, 'monedas'], [.05, .035], [0, .045]], {n: 7, turns: 1})]; if (k === 'lingote') return [slab(.2, .05, .08, 'metal', {tint: i ? '#e8c65c' : '#aab2bd'})]; if (k === 'herradura') return [slab(.12, .02, .13, 'metal', {tint: '#7c828e'})]; return [slab(.2, .2, .16, 'caja')]; }
   const SHELF = {mixto: ['botella:0', 'libros', 'vasija', 'caja', 'botella:3', 'tela:1', 'cubeta', 'costal'], botellas: ['botella:0', 'botella:1', 'botella:2', 'botella:3', 'botella:4', 'vasija'], pan: ['hogaza', 'pan', 'canasta:1', 'pan', 'hogaza', 'costal'], libros: ['libros', 'libros', 'vasija', 'libros', 'botella:2'], herreria: ['lingote', 'caja:1', 'herradura', 'lingote', 'cubeta', 'caja:1'], casa: ['vasija', 'cubeta', 'hogaza', 'costal', 'botella:4', 'tela:0', 'queso']};
-  return {NAMES, COLS, ROWS, SIDE, uvOf, paint, lathe, slab, stick, wedge, skin, put, mix, barrel, crate, sack, bucket, jug, vat, bottle, bush, basket, fish, log, wheel, wagonCargo, wagonRig, horseRig, horseLeg, mirrorRing, horseHull, wagonCargoFor, cargoKey, goods, SHELF, FILL, LOOSE, things};
+  return {NAMES, COLS, ROWS, SIDE, uvOf, paint, lathe, slab, stick, wedge, skin, put, mix, barrel, crate, sack, bucket, jug, vat, bottle, bush, basket, fish, log, wheel, wagonCargo, wagonRig, horseRig, horseLeg, saddle, bridle, mirrorRing, horseHull, wagonCargoFor, cargoKey, goods, SHELF, FILL, LOOSE, things};
 });

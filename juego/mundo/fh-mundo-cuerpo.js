@@ -138,8 +138,27 @@
     const skirt = Object.keys(CLOTH).some(n => slot[n] !== undefined && /skirt|robe|falda|tunic/i.test(n));
     function cloth(before) { const dl = lift(Q, id.ThighL) - before[0], dr = lift(Q, id.ThighR) - before[1]; if (abs(dl) + abs(dr) < .02) return; for (const n in CLOTH) { const [a, c, k] = CLOTH[n], i = slot[n], low = slot[n + 'Low'], v = max(-.5, min(1.75, (dl * a + dr * c) / max(.01, a + c) * k)); if (i === undefined) continue; put(i, qm(ax([1, 0, 0], -v), q(i))); if (low !== undefined && v > 0) put(low, qm(ax([1, 0, 0], v * .72), q(low))); } }
 
+    // Jinete: pelvis sobre la silla, piernas a ambos lados del caballo
+    // y manos en las riendas. Los mismos huesos reales del personaje y
+    // la misma IK de manos/pies; nunca sustituimos al jinete por una figura.
+    function ridePose(m){
+      const k=sat(m.blend),before=[lift(Q,id.ThighL),lift(Q,id.ThighR)],h=height,g=m.gait==='galope'?1:m.gait==='trote'?.6:.2;
+      const at=(x,y,z)=>[m.center[0]+cos(m.yaw)*x+sin(m.yaw)*z,y,m.center[1]-sin(m.yaw)*x+cos(m.yaw)*z];
+      const seat=toModel(at(0,m.seatY+.035,-.13));
+      for(let i=0;i<3;i++)hip[i]=lerp(hip[i],seat[i],k);
+      bend('Hips',.045*g*k,0,0);bend('Spine',(.10*g+.025*sin(st.t*5))*k,0,st.lean*.65*k);bend('Chest',.09*g*k,0,0);
+      trace();
+      for(const side of ['L','R']){
+        const v=L[side].m,y=m.horseY+max(1.04,1.77-.36*h),
+          foot=toModel(at(v*.465,y,.035)),toe=qm(ax([0,1,0],v*.12),ax([1,0,0],.12));
+        leg(side,foot,{toe,k,pole:[v*1.1,.26,.85],w:k});
+        const hand=toModel(at(v*.19,m.seatY+.23*h,.30+.035*g));
+        arm(side,hand,nrm([-v*.10,-.10,1]),[0,-1,0],k,{curl:.76,pole:[v*.85,-.8,-.3]});
+      }
+      cloth(before);b.rig.gear=null;busy=false;
+    }
     function pose() {
-      if (!me) return; busy = true; me.grasp = grasp; trace(); st.t += dt; H_ = height; if (me.mode === 'script' && st.from?.o !== me.script) st.from = {o: me.script, L: st.hold.hL?.p, R: st.hold.hR?.p}; if (me.mode === 'script') for (const k of ['hL', 'hR', 'fL', 'fR']) delete st.hold[k]; const scaling = me.mode === 'climb' ? rhythm() : (st.pace = null); const H = height, clipFoot = {L: X[id.FootL], R: X[id.FootR]}, clipToe = {L: Q[id.FootL], R: Q[id.FootR]}, before = [lift(Q, id.ThighL), lift(Q, id.ThighR)], calm = me.mode === 'ground' || me.mode === 'door', k = dt * 9;
+      if (!me) return; busy = true; me.grasp = grasp; trace(); st.t += dt; H_ = height; if(me.mode==='mounted'&&me.mount)return ridePose(me.mount); if (me.mode === 'script' && st.from?.o !== me.script) st.from = {o: me.script, L: st.hold.hL?.p, R: st.hold.hR?.p}; if (me.mode === 'script') for (const k of ['hL', 'hR', 'fL', 'fR']) delete st.hold[k]; const scaling = me.mode === 'climb' ? rhythm() : (st.pace = null); const H = height, clipFoot = {L: X[id.FootL], R: X[id.FootR]}, clipToe = {L: Q[id.FootL], R: Q[id.FootR]}, before = [lift(Q, id.ThighL), lift(Q, id.ThighR)], calm = me.mode === 'ground' || me.mode === 'door', k = dt * 9;
       st.air = toward(st.air, me.mode === 'air' && !me.aloft ? 1 : 0, dt * 7); st.fly = toward(st.fly || 0, me.aloft ? 1 : 0, dt * 6); st.climb = toward(st.climb, me.mode === 'climb' || me.mode === 'ladder' ? 1 : 0, dt * 6); st.hang = toward(st.hang, me.mode === 'hang' ? 1 : 0, dt * 7); st.script = toward(st.script, me.mode === 'script' ? 1 : 0, dt * 9); st.door = toward(st.door, me.mode === 'door' ? 1 : 0, dt * 9);
       // De un guion que ya tenía las manos puestas se pasa directo, sin soltar.
       if (me.script?.held) { st.script = 1; st.hang = st.climb = 0; } if (me.mode === 'climb' && st.hang > .3) st.climb = max(st.climb, st.hang); if (st.script > .3 && me.mode === 'hang') st.hang = max(st.hang, st.script); if (st.script > .3 && me.mode === 'ladder') st.climb = max(st.climb, st.script);
