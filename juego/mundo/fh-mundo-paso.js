@@ -3,10 +3,10 @@
  * Decide posiciones y qué se puede hacer; el cuerpo (fh-mundo-cuerpo) solo lo interpreta. Metros y segundos. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(typeof module === 'object' && module.exports ? require('./fh-mundo-sitio.js') : root.FHMundoSitio));
+  const api = Object.freeze(factory(typeof module === 'object' && module.exports ? require('./fh-mundo-sitio.js') : root.FHMundoSitio, typeof module === 'object' && module.exports ? require('./fh-mundo-oficios.js') : root.FHMundoOficios));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoPaso = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Site) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Site, O) {
   'use strict';
   const {hypot, min, max, abs, sqrt, atan2, floor, PI} = Math, FT = .3048, G = 11, R = .25, STEEP = .64, HURTS = 10 * FT - .1; // desde aquí la caída ya cuesta un dado
   const clamp = (v, a, b) => max(a, min(b, v)), lerp = (a, b, k) => a + (b - a) * k, turn = (a, b, k) => a + ((((b - a) % (2 * PI)) + 3 * PI) % (2 * PI) - PI) * k, mod = v => floor(((v ?? 10) - 10) / 2);
@@ -481,14 +481,29 @@
     function step(dt, input = {}) {
       // Las coordenadas de ruta se mantienen en el piso. El cuerpo sube por peldaños.
       const bench = me.bench;
-      if (bench) {
+      if (bench?.stage) {
+        if (input.act || input.jump || input.crouch || input.x || input.z || me.cast || me.bash ||
+            (bench.stage !== 'return' && me.work !== bench.work)) {
+          O.interruptStand(me); me.work = null;
+        } else {
+          input = O.transport(me,min(dt,.05));
+          // Al colocar la pieza el suelo de referencia sigue siendo la base, no la tapa.
+          if (me.bench?.placed && !me.bench.stage) return me;
+        }
+      } else if (bench) {
         const interrupt = input.act || input.jump || input.crouch || hypot(input.x || 0, input.z || 0) > .05;
         if (me.mode !== 'ground' || me.work !== bench.work || me.cast || me.bash || interrupt) bench.down = true;
         if (bench.down && me.work === bench.work) me.work = null;
         const delta = min(dt, .05) / (.42 * bench.n);
         bench.k = clamp(bench.k + (bench.down ? -delta : delta), 0, 1);
-        if (me.mode !== 'ground' || bench.down && (!bench.rise || bench.k <= 0)) me.bench = null;
-        else if (bench.down || bench.k < 1) {
+        if (me.mode !== 'ground' || bench.down && (!bench.rise || bench.k <= 0)) {
+          if (bench.stand && !interrupt && me.mode === 'ground' && !me.cast && !me.bash) {
+            O.liftStand(me,bench.stand); bench.stage = 'return'; bench.time = 0;
+            return me;
+          }
+          O.interruptStand(me);
+        }
+        else if (bench.down || bench.k < 1 || bench.stand) {
           me.vel = [0,0,0]; me.speed = me.lift = 0;
           me.yaw = bench.yaw; return me;
         }
@@ -509,7 +524,7 @@
       if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz, input); else if (me.mode === 'climb') climb(dt, me.armed && me.draw > 0 ? 0 : go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt, input, go, dx, dz); else if (me.mode === 'swim') swim(dt, go, dx, dz, input); else if (me.mode === 'rest') resting(dt, go); else if (me.mode === 'hang') me.armed && me.draw > 0 ? hanging(dt, 0, 0, 0, {}) : hanging(dt, go, dx, dz, input); else scripted(dt); edges();
       if (me.mode !== 'air') { me.aloft = false; me.airborne = 0; } if (me.mode !== 'ground') me.balance = max(0, me.balance - dt * 5); me.offer = offer(fx, fz); return me;
     }
-    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { me.bench = me.approach = null; if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; if (me.task) { me.task.door.busy = null; me.task = null; } const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
+    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { O.release(me); me.approach = null; if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; if (me.task) { me.task.door.busy = null; me.task = null; } const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
     me.put(at); return me;
   }
 

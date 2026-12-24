@@ -75,10 +75,21 @@ test('Jacinta se acerca al mostrador antes de limpiar y alterna con el estante',
 
 test('el herrero de 86 cm sube, forja, baja, templa y vuelve al yunque', () => {
   const c = town(['baldo'], 9 * 60, 3, .86), w = c.who('baldo').w;
+  const stand = place.stands.find(s=>s.key === 'fragua'), stages = new Set();
   let up = false, hit = false, down = false, water = false;
   const back = c.run(110, {each() {
     const b = w.bench;
     if (b?.work === 'forja') {
+      assert.equal(stand.owner, w);
+      if (b.stage) stages.add(b.stage);
+      if (b.stage === 'bring' || b.stage === 'return') {
+        assert.equal(w.carryStand,stand);
+        assert.equal(stand.box,null);
+      }
+      if (b.placed && !b.stage) {
+        assert.ok(place.space.all.has(stand.box));
+        assert.equal(w.pos[1],b.base[1]);
+      }
       if (b.k > 0 && b.k < 1 && !b.down) up = true;
       if (b.k === 1 && w.work === 'forja') {
         assert.ok(b.rise > .35 && b.rise < .40);
@@ -88,12 +99,19 @@ test('el herrero de 86 cm sube, forja, baja, templa y vuelve al yunque', () => {
       }
       if (hit && b.down) down = true;
     }
-    if (down && !b && w.work === 'templa') water = true;
+    if (down && !b && w.work === 'templa') {
+      assert.equal(stand.owner,null); assert.deepEqual(stand.at,stand.home);
+      water = true;
+    }
   }});
   assert.ok(up && hit && down && water && back);
+  assert.deepEqual([...stages], ['fetch','bring','return']);
+  c.who('baldo').mind.day.clear();
+  assert.equal(stand.owner,null);
 });
 
 test('el jugador prepara la tarima antes de gastar tiempo de oficio y la libera al moverse', () => {
+  const place = L.place(V);
   const F = require(R + 'fh-mundo-faena.js'), previous = globalThis.FHMundoMarco;
   globalThis.FHMundoMarco = {face() {}};
   try {
@@ -104,7 +122,7 @@ test('el jugador prepara la tarima antes de gastar tiempo de oficio y la libera 
       const labor = F.labor({place, el: () => ({}), more: {prepend() {}}, say() {},
         sky: {pass(t) { elapsed += t; }}, h: {me: () => w, roll: () => 10, sheet: () => ({athletics: 4}), hero: () => ({}), trato: () => null}});
       labor.start();
-      for (let i = 0; i < 170; i++) {
+      for (let i = 0; i < 260; i++) {
         w.step(1/60, {}); labor.step(1/60);
         if (labor.job?.approach) assert.equal(elapsed, 0);
       }
@@ -117,4 +135,26 @@ test('el jugador prepara la tarima antes de gastar tiempo de oficio y la libera 
     if (previous === undefined) delete globalThis.FHMundoMarco;
     else globalThis.FHMundoMarco = previous;
   }
+});
+
+test('una sola tarima física por fragua, con reserva, traslado y colisión', () => {
+  const O = require(R+'fh-mundo-oficios.js');
+  const stands = place.stands.filter(s=>s.key === 'fragua');
+  assert.equal(stands.length,1);
+  const s = stands[0], [x,y,z] = s.home;
+  const actor = () => M.walker(place.space,M.traits({height:.86}),{at:[x,y,z+.58],yaw:Math.PI});
+  const a = actor(), b = actor();
+  assert.equal(place.space.floorAt(x,z,y+.3).s,s.box);
+  assert.ok(O.moveStand(a,place));
+  assert.equal(s.box,null); assert.equal(s.owner,a);
+  assert.equal(O.moveStand(b,place),false);
+  assert.equal(O.fit(b,place,'forja',[14.9,0,-9.5]),false);
+  a.yaw = -Math.PI/2;
+  assert.ok(O.moveStand(a,place));
+  assert.notDeepEqual(s.at,s.home);
+  assert.equal(place.space.floorAt(s.at[0],s.at[2],y+.3).s,s.box);
+  assert.ok(O.moveStand(b,place));
+  assert.ok(O.moveStand(b,place));
+  assert.deepEqual(s.at,s.home);
+  assert.equal(s.owner,null);
 });

@@ -220,7 +220,8 @@
     const wells = pools.filter(w => !w.dry); space.water = (x, z) => W.inside(wells, x, z)?.level ?? land.water(x, z); space.flow = land.flow; space.seats = seats; for (const k in spots) { const s = spots[k]; if (s.y === undefined) s.y = space.floorAt(...s.at, land.ground(...s.at).y + 5.5, q => !q.ghost && !q.hidden).y; }
     const deep = (x, z) => { let h = 0; for (const g of grass) { const d = hypot(x - g.x, z - g.z); if (d < g.r) h = max(h, g.h || 1.1); } return h; };
     const within = (x, z, y = 0) => houses.find(h => { const [a, b] = F.turned(x - h.center[0], z - h.center[1], -h.yaw); return abs(a) < h.half[0] && b > -h.half[1] && b < h.half[1] + (y > h.y + h.high - .2 ? h.vuelo : 0) && y > h.y - .5 && y < h.ridge; }) || null;
-    return {bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs: spec.signs || [], people: spec.people || []};
+    const stands = O.workshops(space, spec.tasks, spots);
+    return {stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs: spec.signs || [], people: spec.people || []};
   }
   return {terrain, house, wall, things, place, noise};
 });

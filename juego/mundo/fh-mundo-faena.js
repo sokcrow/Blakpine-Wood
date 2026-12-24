@@ -38,21 +38,39 @@
       }
       return pieces;
     }
+    // El objeto pertenece al taller. Su visibilidad no depende de que el operario tenga herramienta.
+    const stands = (place?.stands || []).map(s => ({s,o:node(platform())}));
+    function drawStands(player) {
+      for (const {s,o} of stands) {
+        const w = s.owner, b = w?.bench;
+        const carry = w?.carryStand === s;
+        const focus = carry ? w.pos : s.at;
+        if (hypot(focus[0]-player.pos[0],focus[2]-player.pos[2])>40) { o.visible = false; continue; }
+        let mix = carry ? 1 : 0, at = s.at;
+        if (b?.stage && b.pause) {
+          const t = min(1,b.pause/.24);
+          mix = b.stage === 'fetch' ? t : 1-t;
+          if (b.stage === 'return') at = s.home;
+          if (b.stage === 'bring') at = b.base;
+        }
+        o.visible = true; o.rotation.y = mix ? w.yaw : s.yaw;
+        o.position.set(...at);
+        if (mix) {
+          const d = w.height*.205;
+          o.position.lerp(up.set(w.pos[0]+sin(w.yaw)*d,w.pos[1]+w.height*.54-.08,w.pos[2]+Math.cos(w.yaw)*d),mix);
+        }
+        o.scale.y = b?.placed && !b.stage ? .16+(s.h-.16)*b.k : .16;
+      }
+    }
     function step(key, w, shown, dt, t) {
-      const A = w.toolAt, bench = w.bench; let h = held.get(key);
-      if (shown && bench?.rise && bench.k > 0) {
-        if (!h) held.set(key, h = {});
-        if (!h.stand) h.stand = {o: node(platform())};
-        const o = h.stand.o;
-        o.visible = true; o.position.set(...bench.base); o.rotation.y = bench.yaw;
-        o.scale.y = bench.rise * bench.k;
-      } else if (h?.stand) drop(h, 'stand');
-      if (!A || !shown) { if (h) { for (const k of ['a', 'b', 'float', 'catch']) if (h[k]) h[k].o.visible = false; if (h.line) h.line.o.visible = false; if (!A && !h.stand) clear(key); } w.struck = w.pours = null; return; } if (!h) held.set(key, h = {});
+      if (key === 'yo') drawStands(w);
+      const A = w.carryStand || w.bench?.stage ? null : w.toolAt; let h = held.get(key);
+      if (!A || !shown) { if (h) { for (const k of ['a', 'b', 'float', 'catch']) if (h[k]) h[k].o.visible = false; if (h.line) h.line.o.visible = false; if (!A) clear(key); } w.struck = w.pours = null; return; } if (!h) held.set(key, h = {});
       const r = A.raw || {}, T = O.TOOLS[A.name], none = r.bare || r.empty || w.hollow && !r.full && A.name === 'cubeta', kind = A.name + (none ? '-' : ''); set(h, 'a', kind, () => T.make(none ? false : undefined), A.p, A.q, A.k * A.show); if (A.two) set(h, 'b', A.two.name, () => O.TOOLS[A.two.name].make(), A.two.p, A.two.q, A.k * A.show); else if (h.b) h.b.o.visible = false;
       fishing(h, w, A, t); if (w.struck) { hit(w.struck.fx, w.struck.at); w.struck = null; } if (w.pours) { h.drip = (h.drip || 0) - dt; if (h.drip <= 0) { h.drip = .05; const p = w.pours.at; if (w.pours.fx === 'chispas') { h.drip = .12; fx.chips(p, [1, .75, .3], 3, {speed: 2.6, size: .05, glow: .7}); } else { const f = FX[w.pours.fx]; fx.chips(p, hex(f[0]), 2, {speed: .35, size: f[3], down: true}); } } }
     }
-    function clear(key) { const h = held.get(key); if (!h) return; drop(h, 'a'); drop(h, 'b'); drop(h, 'stand'); cut(h); held.delete(key); }
-    return {step, clear, hit, held, dispose() { for (const k of [...held.keys()]) clear(k); }};
+    function clear(key) { const h = held.get(key); if (!h) return; drop(h, 'a'); drop(h, 'b'); cut(h); held.delete(key); }
+    return {step, clear, hit, held, dispose() { for (const {o} of stands) view.unmodel(o); for (const k of [...held.keys()]) clear(k); }};
   }
   /* El jugador y sus herramientas: tomarlas de una percha, trabajar donde se puede y, si hace falta, pegar con ellas.
    * h da lo que hay alrededor: me(), sheet(), hero(), roll(), aim(), market, trato, sky, say, drawer, el, stow(). */
@@ -69,6 +87,15 @@
     return d + (person ? .65 * (1 - facing) : 0);
   }
   function labor({view, place, say, el, hud, more, drawer, market, stow, sky, fx, h}) {
+    const carry = el('button','m-job');
+    carry.style?.setProperty('--x','126'); carry.style?.setProperty('--y','128');
+    carry.type = 'button'; carry.hidden = true; more.prepend(carry);
+    function moveStand() {
+      const w = h.me();
+      if (!w || job || w.bench || w.mode !== 'ground') return;
+      if (!O.moveStand(w,place)) say(w.carryStand ? 'Busca suelo libre delante de ti.' : 'Acércate a una tarima libre.');
+    }
+    carry.onclick = moveStand;
     const btn = el('button', 'm-job'); btn.type = 'button'; btn.hidden = true; more.prepend(btn); let job = null, rack = null, home = null, shown = '', blow = 0, lands = 0, serial = 0;
     const mod = v => Math.floor(((v ?? 10) - 10) / 2), sign = v => (v < 0 ? '−' : '+') + Math.abs(v), busy = () => !!job, dice = (id) => { const w = O.weapon(id); return w ? `${w.improvised ? 'Improvisada, ' : ''}${w.dice} de daño ${w.kind}` : 'No sirve para pelear'; };
     const near = () => {
@@ -90,7 +117,9 @@
     const live = () => sky.tempo === 'vivo' && !!place.spec.city;
     function start() {
       const m = h.me(), J = O.JOBS[m.tool]; if (!J || m.mode !== 'ground' || job || blow > 0 || m.cast) return; if (m.armed && m.draw > 0 && !m.armed.focus) return say('Guarda el arma primero: necesitas las manos.', 'ya', {short: 'Guarda el arma'}); const s = O.site(place, m.pos, m.yaw, J.needs, m.height); if (!s) return say(J.why, 'ya'); if (m.lying || m.prone > 0) return say('Ponte de pie.', 'ya'); const secs = J.work === 'pesca' ? 15.2 : 7;
+      if (m.carryStand && (J.work !== 'forja' || m.height*.48 >= .735)) return say('Deja la tarima primero.');
       if (J.work === 'forja') {
+        if (place.stands?.some(t => t.owner && t.owner !== m && t.sites.some(p => hypot(p[0]-s.at[0],p[2]-s.at[2])<1.35))) return say('La fragua está ocupada.');
         const dx = s.at[0] - m.pos[0], dz = s.at[2] - m.pos[2], d = hypot(dx,dz);
         if (!d) return;
         const gap = O.anvilGap(m.height);
@@ -116,14 +145,19 @@
     }
     function step(dt) {
       const m = h.me(); if (!m) return; if (blow > 0) { blow -= dt; if (lands > 0 && (lands -= dt) <= 0) land(); if (blow <= 0) m.bash = null; }
+      carry.hidden = !!job || !!m.bench || m.mode !== 'ground' || (!m.carryStand && !O.nearbyStand(m,place));
+      if (!carry.hidden) root_().FHMundoMarco.face(root_().document,carry,m.carryStand ? 'bajar' : 'recoge',
+        m.carryStand ? 'Dejar tarima' : 'Cargar tarima','Y');
       if (job?.approach) {
         const q = m.approach;
         job.t += dt;
-        if (!q || m.mode !== 'ground' || m.cast || m.tool !== job.tool || job.t > 3 || (job.climbing && !m.work)) {
+        if ((!q && !job.climbing) || m.mode !== 'ground' || m.cast || m.tool !== job.tool || job.t > (job.climbing ? 12 : 3) || (job.climbing && !m.work)) {
           stop('Dejas la tarea a medias.');
-        } else if (hypot(m.pos[0]-q[0], m.pos[2]-q[2]) < .05 && m.speed < .12) {
-          job.climbing = true;
-          m.work = job.J.work; O.fit(m, place, m.work, job.s.at);
+        } else if (job.climbing || hypot(m.pos[0]-q[0], m.pos[2]-q[2]) < .05 && m.speed < .12) {
+          if (!job.climbing) {
+            m.approach = null; job.climbing = true; m.work = job.J.work;
+            if (O.fit(m,place,m.work,job.s.at) === false || !m.bench) return stop('La tarima no está disponible.');
+          }
           if (m.bench?.k === 1 && !m.bench.down) {
             m.approach = null;
             begin(m, job.J, job.s, job.secs);
@@ -133,7 +167,7 @@
       rack = near(); const J = m.tool && O.JOBS[m.tool], word = job ? 'Dejar de trabajar' : rack ? 'Herramientas' : J ? J.act : ''; if (word !== shown) { shown = word; btn.hidden = !word; if (word) root_().FHMundoMarco.face(root_().document, btn, job ? 'cerrar' : 'herramienta', word, 'H'); } btn.disabled = m.mode !== 'ground';
     }
     btn.onclick = () => press(); function press() { if (job) return stop('Dejas la tarea a medias.'); if (rack) return open(rack); start(); }
-    return {step, press, strike, take, back, start, stop, open, get busy() { return !!job; }, get job() { return job; }, get rack() { return rack; }};
+    return {step, press, moveStand, strike, take, back, start, stop, open, get busy() { return !!job; }, get job() { return job; }, get rack() { return rack; }};
   }
   const root_ = () => typeof globalThis !== 'undefined' ? globalThis : this;
   return {create, labor, interaction, FX};

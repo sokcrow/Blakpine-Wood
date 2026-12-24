@@ -116,23 +116,136 @@
   // Dónde está lo que cada tarea necesita, a no más de «far» metros y de frente. Devuelve {at} o null.
   // Las herramientas tienen medidas en metros. Acercar al operario, no encoger el yunque.
   const anvilGap = h => .29 + .235 * h;
+  // Una sola pieza por taller, incluso cuando cambia la persona que lo atiende.
+  const flat = (a,b) => hypot(a[0]-b[0],a[2]-b[2]);
+  const ahead = (p,yaw,d) => [p[0]+sin(yaw)*d,p[1],p[2]+cos(yaw)*d];
+  function solid(s, at, yaw, h = .16) {
+    if (s.box) s.space.drop(s.box);
+    s.at = [...at]; s.yaw = yaw; s.h = h;
+    s.box = C.slab(.50,h,.40,'mango',{at:s.at,yaw,ghost:false,hidden:true});
+    s.space.add(s.box);
+  }
+  function clearSpot(space, at) {
+    const [x,y,z] = at;
+    for (const a of [-.25,0,.25]) for (const b of [-.23,0,.23]) {
+      if (abs(space.floorAt(x+a,z+b,y+.32).y-y) > .09 ||
+          space.ray([x+a,y+.025,z+b],[0,1,0],.34)) return false;
+    }
+    return true;
+  }
+  function workshops(space, tasks, spots) {
+    const stands = [];
+    for (const list of Object.values(tasks || {})) for (const [id,work] of list) {
+      if (!['forja','limpia','amasa'].includes(work) || !spots[id]) continue;
+      const key = id.startsWith('puesto.') ? id : id.split('.')[0];
+      const q = spots[id], p = [q.at[0],q.y,q.at[1]];
+      const prior = stands.find(s=>s.key === key);
+      if (prior) { prior.sites.push(p); continue; }
+      for (const angle of [PI/2,-PI/2,PI,2.35,-2.35,1.1,-1.1]) {
+        const yaw = q.yaw + angle, at = ahead(p,yaw,.84);
+        if (!clearSpot(space,at) || space.ray([p[0],p[1]+.44,p[2]],[sin(yaw),0,cos(yaw)],.8)) continue;
+        const s = {key,space,sites:[p],home:at,heading:yaw,owner:null};
+        solid(s,at,yaw); stands.push(s); break;
+      }
+    }
+    return stands;
+  }
+  function liftStand(w,s) {
+    if (s.owner && s.owner !== w || w.carryStand || flat(w.pos,s.at) > .82 || abs(w.pos[1]-s.at[1]) > .28) return false;
+    s.owner = w; s.space.drop(s.box); s.box = null; w.carryStand = s; w.drawn = false;
+    return true;
+  }
+  function interruptStand(w) {
+    const s = w.carryStand || w.bench?.stand;
+    if (s?.owner === w && (!s.box || w.bench?.placed)) {
+      // Si se corta el viaje, dejarla junto al operario en vez de reaparecer en el taller.
+      if (s.box) { s.space.drop(s.box); s.box = null; }
+      for (const angle of [PI/2,-PI/2,PI,0]) {
+        const at = ahead(w.pos,w.yaw+angle,.59);
+        if (clearSpot(s.space,at) && !s.space.ray([w.pos[0],w.pos[1]+.25,w.pos[2]],
+            [sin(w.yaw+angle),0,cos(w.yaw+angle)],.59)) {
+          solid(s,at,w.yaw); s.owner = null; break;
+        }
+      }
+    }
+    release(w);
+  }
+  function release(w) {
+    const s = w.carryStand || w.bench?.stand;
+    if (s?.owner === w) {
+      if (!s.box || w.bench?.placed) solid(s,s.home,s.heading);
+      s.owner = null;
+    }
+    w.carryStand = null; w.bench = null;
+  }
+  function moveStand(w,place) {
+    if (w.bench || w.mode !== 'ground' || w.cast || w.bash || w.lying || w.work) return false;
+    const s = w.carryStand;
+    if (!s) {
+      const near = nearbyStand(w,place);
+      return !!near && liftStand(w,near);
+    }
+    const at = ahead(w.pos,w.yaw,.62);
+    if (flat(at,s.home)<.35) at.splice(0,3,...s.home);
+    if (!clearSpot(s.space,at) || s.space.ray([w.pos[0],w.pos[1]+.21,w.pos[2]],[sin(w.yaw),0,cos(w.yaw)],.6)) return false;
+    solid(s,at,w.yaw); w.carryStand = null; s.owner = null;
+    return true;
+  }
+  function nearbyStand(w,place) {
+    return place.stands?.find(s=>!s.owner && flat(w.pos,s.at)<=.82 && abs(w.pos[1]-s.at[1])<.28 &&
+      !s.space.ray([w.pos[0],w.pos[1]+.36,w.pos[2]],nrm([s.at[0]-w.pos[0],0,s.at[2]-w.pos[2]]),flat(w.pos,s.at)));
+  }
+  // Los desplazamientos se hacen con el caminante normal. Una interrupción libera la reserva.
+  function transport(w,dt) {
+    const b = w.bench, s = b.stand;
+    b.time = (b.time || 0) + dt;
+    if (b.time > 5 || w.mode !== 'ground') { interruptStand(w); w.work = null; return {}; }
+    const returning = b.stage === 'return', pickup = b.stage === 'fetch';
+    const dest = returning ? s.home : pickup ? s.at : b.base;
+    const d = flat(w.pos,dest), stop = pickup || returning ? .49 : .035;
+    if (d > stop) {
+      const v = min(.65, max(.12,(d-stop)*3))/d;
+      return {x:(dest[0]-w.pos[0])*v,z:(dest[2]-w.pos[2])*v};
+    }
+    w.vel = [0,0,0]; w.speed = w.lift = 0;
+    w.yaw = pickup || returning ? Math.atan2(dest[0]-w.pos[0],dest[2]-w.pos[2]) : b.yaw;
+    b.pause = (b.pause || 0) + dt;
+    if (b.pause < .24) return {};
+    b.pause = b.time = 0;
+    if (returning) { release(w); return {}; }
+    if (pickup) {
+      if (!liftStand(w,s)) { release(w); w.work = null; return {}; }
+      b.stage = 'bring';
+    } else {
+      w.carryStand = null; b.placed = true; b.stage = null;
+      b.base = [...w.pos]; solid(s,b.base,b.yaw,b.rise);
+    }
+    return {};
+  }
   function fit(w, place, work, anvil) {
     if (w.bench || !['forja', 'limpia', 'amasa'].includes(work)) return;
     const [x,y,z] = w.pos, dx = sin(w.yaw), dz = cos(w.yaw);
-    let top, distance;
+    let top, distance, yaw = w.yaw;
     if (work === 'forja') {
       const target = anvil || site(place, w.pos, w.yaw, 'yunque', w.height)?.at;
       if (!target) return;
       distance = hypot(target[0]-x, target[2]-z);
       top = place.space.floorAt(target[0], target[2], target[1] + 1).y;
-      w.yaw = Math.atan2(target[0]-x, target[2]-z);
+      yaw = Math.atan2(target[0]-x, target[2]-z);
     } else {
       top = place.space.floorAt(x + dx*.46, z + dz*.46, y + 1.12).y;
     }
     if (top - y < .55 || top - y > 1.18) return;
     const desired = top - y - (work === 'forja' ? .48 : .60) * w.height;
     const rise = desired > .055 ? desired : 0;
-    w.bench = {work, top, distance, rise, yaw: w.yaw, base: [...w.pos], k: rise ? 0 : 1,
+    let stand = null;
+    if (rise) {
+      stand = w.carryStand || place.stands?.find(s => s.sites.some(p => flat(p,w.pos)<1.35 && abs(p[1]-y)<.35));
+      if (!stand || stand.owner && stand.owner !== w || flat(stand.at,w.pos)>3 && !w.carryStand) return false;
+      stand.owner = w;
+    }
+    w.yaw = yaw;
+    w.bench = {stand, stage:stand ? w.carryStand ? 'bring' : 'fetch' : null, work, top, distance, rise, yaw: w.yaw, base: [...w.pos], k: rise ? 0 : 1,
       n: max(1, Math.ceil(rise / (.22 * w.height)))};
   }
   function site(place, pos, yaw, needs, height = 1.7) {
@@ -143,5 +256,5 @@
     const KIND = {heno: ['heno'], lena: ['tocon', 'tree'], piedra: ['rocks', 'crag'], yunque: ['yunque', 'fragua']}[needs] || []; let best = null, k = 9; for (const t of place.works || []) if (KIND.includes(t.kind)) { const reach = Math.max(.95, height * .61) + (t.r || 0);
       const d = ahead(t.x, t.z, reach); if (d !== null && d < k && abs((t.y ?? pos[1]) - pos[1]) < .48) { k = d; best = {at: [t.x, t.y ?? pos[1], t.z]}; } } return best;
   }
-  return {TOOLS, MOVES, CARRY, BASH, JOBS, toolOf, weapon, attack, site, fit, anvilGap};
+  return {TOOLS, MOVES, CARRY, BASH, JOBS, toolOf, weapon, attack, site, fit, anvilGap, workshops, release, interruptStand, moveStand, nearbyStand, transport, liftStand};
 });

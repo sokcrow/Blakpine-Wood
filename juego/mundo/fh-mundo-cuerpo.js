@@ -165,10 +165,11 @@
         clipFoot.R = add(clipFoot.R, [-spread,0,0]);
       }
       // Asomado: cuánto y hacia qué lado sale la cabeza.
-      const tool = haft(firm > .5 && prone <= 0 && sits <= 0); if (tool?.stance > .01) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [L[s].m * .028 * tall * tool.stance, 0, L[s].m * .075 * tall * tool.stance]);
+      const transporting = me.carryStand || me.bench?.stage;
+      const tool = haft(!transporting && firm > .5 && prone <= 0 && sits <= 0); if (tool?.stance > .01) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [L[s].m * .028 * tall * tool.stance, 0, L[s].m * .075 * tall * tool.stance]);
       const out_ = me.lean > 0 && me.shift ? dirModel(me.shift())[0] / scale : 0; if (out_) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [out_ * (L[s].m * out_ > 0 ? .55 : .10), 0, 0]);
       // --- cadera y espalda
-      const feet = {}; let sink = 0; for (const s of ['L', 'R']) { const f = clipFoot[s], w = toWorld([f[0], 0, f[2]]), g = calm ? space.floorAt(w[0], w[2], me.pos[1] + .5) : null; let y = g && abs(g.y - me.pos[1]) < .46 ? g.y - P[1] : (me.pos[1] - P[1]) * (calm ? 1 : 0), n = g && abs(g.y - me.pos[1]) < .46 && g.n[1] > .5 ? g.n : [0, 1, 0]; if (me.bench?.rise) { y = 0; n = [0,1,0]; }
+      const feet = {}; let sink = 0; for (const s of ['L', 'R']) { const f = clipFoot[s], w = toWorld([f[0], 0, f[2]]), g = calm ? space.floorAt(w[0], w[2], me.pos[1] + .5) : null; let y = g && abs(g.y - me.pos[1]) < .46 ? g.y - P[1] : (me.pos[1] - P[1]) * (calm ? 1 : 0), n = g && abs(g.y - me.pos[1]) < .46 && g.n[1] > .5 ? g.n : [0, 1, 0]; if (me.bench?.placed) { y = 0; n = [0,1,0]; }
         const c = st.foot[s]; c.y += (y - c.y) * min(1, dt * 16); c.n = nrm(mix(c.n, n, min(1, dt * 12))); feet[s] = c.y / scale; sink = min(sink, c.y / scale); }
       st.drop += (sink - st.drop) * min(1, dt * 14); const slope = calm ? -(dirModel(me.floor.n)[2]) : 0; st.pitch += ((slope * .35 * (me.speed > .3 ? 1 : .3)) - st.pitch) * min(1, dt * 6);
       const squash = me.land * .13 * tall * firm; hip[1] += (st.drop * .94) * firm - cr * tall * lerp(skirt ? .205 : .228, .275, st.duck) * firm - squash + abs(beat) * .008 * tall; hip[2] -= cr * tall * .035 * firm + squash * .35;
@@ -212,6 +213,11 @@
       else if (st.script > 0 && me.script) { const u = me.script.u, kind = me.script.kind, tight = kind === 'ventana' || kind === 'clavado', m = (tight ? ease(.12, .4, u) * (1 - ease(.68, .95, u)) : sin(min(1, u * 1.15) * PI)) * st.script, b = kind === 'trepar' ? 1.5 : kind === 'clavado' ? 1.9 : tight ? 1.75 : kind === 'bajarse' ? .7 : 1; bend('Hips', .42 * b * m, 0, 0); bend('Spine', .34 * (tight ? 1.25 : b) * m, 0, 0); bend('Chest', .16 * b * m, 0, 0); if (tight) bend('Neck', (kind === 'clavado' ? -.5 : .15) * m, 0, 0); }
       if (st.door > 0 && me.task) { const T = me.task, m = L[T.hand].m, push = T.push * st.door, k = T.force ? 2.4 : T.threw ? 1.8 : 1; bend('Hips', .07 * push * k, -m * .10 * push * k, 0); bend('Spine', .08 * push * k, -m * .14 * push * k, 0); }
       if (me.armed && me.draw > 0 && me.draw < 1 && S && off <= 0) { const u = me.draw, m = L[S.side].m, k = S.cross ? -m * (.34 * ease(0, .25, u) * (1 - ease(.3, .66, u)) - .44 * ease(.4, .72, u) * (1 - ease(.8, 1, u))) : 0; bend('Spine', .06 * sin(u * PI), k, 0); bend('Chest', 0, k * .9, 0); }
+      const pickup = me.bench?.pause ? sin(PI * sat(me.bench.pause / .24)) : 0;
+      if (pickup) {
+        bend('Hips', .32 * pickup, 0, 0); bend('Spine', .26 * pickup, 0, 0);
+        hip[1] -= .11 * tall * pickup; hip[2] -= .035 * tall * pickup;
+      }
       if (tool) { const k = tool.k, e = tool.lean * k, y = tool.twist * k; bend('Hips', e * .42, y * .25, 0); bend('Spine', e * .36, y * .40, 0); bend('Chest', e * .22, y * .35, 0); bend('Neck', -e * .22, -y * .4, 0); hip[1] -= tool.dip * k * tall; hip[2] += ((tool.now.advance || 0) * k - e * .11) * tall; }
       // Una sola reacción a la vez. Al cambiar el tiempo, bajar primero las manos.
       const freeWeather = me.mode === 'ground' && firm > .95 && !busyHand && !me.drawn && !(me.draw > 0)
@@ -300,7 +306,7 @@
           else { const a = add(X[id.Hips], [m * .06 * tall, -hipY * .93, .02 * tall + .03 * tall * sin(st.t * 1.7 + m)]); at = mix(at, a, off); tip = slerp(tip, ax([1, 0, 0], .55), off); }
         }
         if (prone > 0) { const c = (st.crawl + (s === 'L' ? 0 : .5)) % 1, pull = lerp(s === 'L' ? .12 : .55, .5 + .5 * cos(c * 2 * PI), st.crawlGo), x = m * lerp(.075, .17, pull) * tall, z = lerp(-.52, -.35, pull) * tall, a = [x, low_(x, z) + .034 * tall, z]; at = mix(at, a, prone); at[1] += sin(prone * PI) * .02 * tall; leg(s, at, {toe: slerp(tip, ax([1, 0, 0], 1.95), prone), pole: nrm(mix([m * .12, 0, 1], [m * lerp(.35, 1, pull), -lerp(1, .12, pull), .25], prone))}); (st.prev = st.prev || {})[s] = sub(at, X[id.Hips]); continue; }
-        if (me.bench?.rise && me.bench.k < 1) {
+        if (me.bench?.placed && me.bench.k < 1) {
           const cycle = me.bench.k * me.bench.n, u = cycle - Math.floor(cycle);
           const step = sin(PI * sat(2*u - (s === 'L' ? 0 : 1)));
           at[1] += .075 * tall * step;
@@ -315,6 +321,12 @@
       const armed = busyHand, hug = me.mode === 'ground' && firm > .9 && me.speed < 2.3 && !me.fight && !me.work && !tool && flank < .05 && prone <= 0;
       for (const s of ['L', 'R']) {
         const m = L[s].m; let w = 0, at = null, point = [0, 1, 0], palm = [0, 0, 1], curl = .1, pole;
+        if (me.carryStand || pickup) {
+          const reach = min(.18, .145*height) / scale;
+          arm(s, [m*reach, (.54-.20*pickup)*tall, (.205+.05*pickup)*tall],
+            [0,-.25,.97], [-m,0,0], me.carryStand ? 1 : min(1,me.bench.pause/.12), {curl:.55});
+          continue;
+        }
         if (grips?.[s] && grips[s].w > .01) { const g = grips[s]; arm(s, g.at, g.point, g.palm, g.w, {curl: g.curl, pole: g.pole}); st.hand[s] = 0; if (s === tool.side && tool.name) lodge(tool, g); if (g.w > .6) continue; }
         // Agachado, los brazos van recogidos al frente, listos; acompañan apenas al pie contrario.
         if (sneak > 0 && armed !== s && !(s === toolHand && gun?.w > .01) && !me.cast && !(me.task && s === me.task.hand)) { const u = X[id['UpperArm' + s]], a = add(u, [m * .015 * tall, -.165 * tall, (.150 - m * beat * .045) * tall]); arm(s, a, nrm([-m * .30, .12, 1]), nrm([-m * .75, -.6, 0]), sneak, {curl: .4, pole: nrm([m * .55, -1, -.55])}); }
