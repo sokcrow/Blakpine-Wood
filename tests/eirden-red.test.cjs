@@ -48,3 +48,10 @@ test('un almacenamiento fallido no afirma guardar; el registro corrupto no se re
  const st=storage(),w=go(st);st.setItem=()=>{throw Error('quota')};a.equal(w.tick(clock(30)).saved,false);a.equal(w.save(clock(30)),false);
  const bad=storage();bad.setItem(Red.KEY,'{');a.throws(()=>go(bad),/RED_GUARDADO_DANADO/);a.equal(bad.getItem(Red.KEY),'{');
 });
+test('el navegador carga los tres módulos de los que depende la red antes de inicializarla',()=>{
+ const html=require('fs').readFileSync(require('path').resolve(__dirname,'../juego/mundo/index.html'),'utf8');
+ const red=html.indexOf('src="fh-mundo-red.js');
+ a.ok(red>=0);
+ for(const dep of ['fh-mundo-abasto.js','fh-mundo-rutina.js','fh-weather-core.js']){const at=html.indexOf(dep);a.ok(at>=0&&at<red,dep);}
+ a.ok(red<html.indexOf('src="fh-mundo-juego.js'));
+});
