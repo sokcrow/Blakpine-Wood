@@ -44,3 +44,55 @@ test('si lo pierden de vista busca, se rinde y vuelve a su ronda; y va a ver un 
  const at=[-9,0,-9];r.mind.hear({at,r:14});assert.equal(r.mind.want,'curiosea');let near=9;for(let i=0;i<450;i++){a.w.step(1/30,r.mind.step(1/30,DAY));near=Math.min(near,Math.hypot(a.w.pos[0]-at[0],a.w.pos[2]-at[2]));}assert.ok(near<1.6);assert.equal(r.mind.want,'rutina');
 });
 test('pensar no detiene el juego: la búsqueda se reparte entre cuadros',()=>{const a=someone({},[0,0]),s=R.search(a.map,[...a.w.pos],[-15.5,a.S.floorAt(-15.5,-17).y,-17],{need:true});let n=0;while(!s.work(.2))n++;assert.ok(n>1);assert.ok(s.reached);});
+
+test('panadería: seis personas cruzan por turnos, incluso si se encuentran en el umbral', () => {
+  const place = L.place(require(D+'fh-mundo-villa.js')), space = place.space;
+  const door = place.doors.find(d => Math.hypot(d.center[0]-17.4,d.center[2]+17.6)<.01);
+  const who = M.traits({height:1.72,bound:place.bound}), map = R.map(space,who);
+  const group = [], dt = 1/30;
+  space.bodies = () => group.map(a=>a.w);
+  function arrive(side, gap) {
+    const x = door.center[0]+side*gap, z = door.center[2];
+    const w = M.walker(space,who,{at:[x,space.floorAt(x,z,.5).y,z],yaw:-side*Math.PI/2});
+    const pilot = R.pilot(w,map,{tidy:true});
+    pilot.go([door.center[0]-side*1.84,z,side>0?0:.19],{near:.3});
+    group.push({w,pilot,side});
+    return w;
+  }
+  function cross(late = false) {
+    let opens = 0, closes = 0;
+    for (let frame = 0; frame < 22*30; frame++) {
+      for (const {w,pilot} of group) {
+        const before = w.mode;
+        w.step(dt,pilot.drive(dt,Infinity));
+        if (before !== 'door' && w.mode === 'door') {
+          if (w.task.shut) closes++; else opens++;
+        }
+      }
+      if (late && group.length === 1 && door.busy?.task.shut) arrive(-1,1.7);
+      if (group.every(a=>a.pilot.state==='llego')) break;
+    }
+    for (const {w,pilot,side} of group) {
+      assert.equal(pilot.state,'llego');
+      assert.ok((w.pos[0]-door.center[0])*side < -.4);
+    }
+    assert.equal(opens,1);
+    assert.equal(closes,late ? 2 : 1);
+    assert.equal(door.angle,0); assert.equal(door.busy,null);
+    assert.equal(door.line.length,0);
+    group.length = 0;
+  }
+  for (const direction of [0,1,-1]) {
+    for (let i=0;i<6;i++) arrive(direction || (i%2 ? 1 : -1),direction ? .76+i*.23 : .295+i*.015);
+    cross();
+  }
+  // Ya estaba cerrando cuando llegó otro vecino. Suelta la manija y le deja pasar.
+  arrive(-1,1.7); cross(true);
+  const first = arrive(-1,.8), second = arrive(1,.9);
+  for (let i=0;i<90 && !door.busy;i++) for (const a of group) a.w.step(dt,a.pilot.drive(dt,Infinity));
+  assert.equal(door.busy,first);
+  first.put([14,0,-17.6]);
+  assert.equal(door.busy,null); assert.equal(door.line.length,1);
+  group[1].pilot.stop();
+  assert.equal(second.doorTurn,null); assert.equal(door.line.length,0);
+});

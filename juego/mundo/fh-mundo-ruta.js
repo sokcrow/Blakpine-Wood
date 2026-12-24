@@ -99,24 +99,84 @@
   function pilot(w, m, {hands = true, keys = null, tidy = false} = {}) {
     const me = {state: 'quieto', route: [], i: 0, goal: null, fails: 0, doing: null, get busy() { return this.state === 'piensa' || this.state === 'anda'; }}; let find = null, fresh = null, opt = {}, ban = new Map(), t = 0, locked = null, tap = 0, close = 1e9, idle = 0, shut = null, clock = 0, trapped = false;
     const flat = (a, b) => hypot(a[0] - b[0], a[2] - b[2]), rest = {x: 0, z: 0};
-    function plan() { for (const [k, until] of ban) if (until < clock) ban.delete(k); find = search(m, [...w.pos], me.goal, {...opt, hands, keys, ban}); me.state = 'piensa'; }
-    me.go = (goal, o = {}) => { const g = [goal[0], goal[2] ?? 0, goal[1]]; if (goal[2] === undefined) g[1] = m.floor(goal[0], goal[1], o.from ?? 1e9).y; me.goal = g; opt = o; trapped = false; me.fails = 0; shut = null; fresh = null; if (!afoot()) me.state = 'espera'; else if (me.state === 'anda' && me.route[me.i]?.kind === 'anda') fresh = search(m, [...w.pos], g, {...opt, hands, keys, ban}); else plan(); };
-    me.stop = () => { me.state = 'quieto'; me.route = []; find = fresh = null; shut = null; };
+    // Reservar el paso antes de llegar a la manija. La espera no consume el tiempo de ruta.
+    function leaveLine() { w.doorTurn?.cancel(); }
+    function yieldAt(edge) {
+      const d = edge?.door;
+      if (w.doorTurn && w.doorTurn.door !== d) leaveLine();
+      if (!d || abs(w.pos[1]-d.y) > .85 || flat(w.pos,d.center) > 2.45 && !w.doorTurn) return null;
+      const line = d.line ||= [];
+      if (!w.doorTurn) {
+        const turn = {door:d, side:d.side(edge.from || w.pos), cancel() {
+          const i = line.indexOf(turn);
+          if (i >= 0) line.splice(i,1);
+          if (w.doorTurn === turn) w.doorTurn = null;
+        }};
+        line.push(turn); w.doorTurn = turn;
+      }
+      const turn = w.doorTurn;
+      turn.absent = 0;
+      if (w.mode === 'door' || line[0] === turn && (!d.busy || d.busy === w) && !d.spin) return null;
+      if (w.mode !== 'ground') return rest;
+      // Esperar a un lado del vano, fuera del arco que describe la hoja.
+      const i = line.indexOf(turn);
+      let ahead = 0;
+      for (let j=0; j<i; j++) if (line[j].side === turn.side) ahead++;
+      const depth = d.w + .38 + min(3,ahead)*.54;
+      const dx = d.center[0] + turn.side*(d.n[0]*depth + d.dir[0]*.45) - w.pos[0];
+      const dz = d.center[2] + turn.side*(d.n[1]*depth + d.dir[1]*.45) - w.pos[2];
+      const dist = hypot(dx,dz);
+      if (dist < .12) return rest;
+      // No retroceder por un desnivel ni abrir otra puerta mientras se espera.
+      const step = min(.42,dist), x = w.pos[0]+dx*step/dist, z = w.pos[2]+dz*step/dist;
+      if (abs(m.floor(x,z,w.pos[1]+.42).y-w.pos[1]) > .42) return rest;
+      const k = min(.82,dist*1.7)/dist;
+      return {x:dx*k,z:dz*k, yielding:true};
+    }
+    function plan() { leaveLine(); for (const [k, until] of ban) if (until < clock) ban.delete(k); find = search(m, [...w.pos], me.goal, {...opt, hands, keys, ban}); me.state = 'piensa'; }
+    me.go = (goal, o = {}) => { leaveLine(); const g = [goal[0], goal[2] ?? 0, goal[1]]; if (goal[2] === undefined) g[1] = m.floor(goal[0], goal[1], o.from ?? 1e9).y; me.goal = g; opt = o; trapped = false; me.fails = 0; shut = null; fresh = null; if (!afoot()) me.state = 'espera'; else if (me.state === 'anda' && me.route[me.i]?.kind === 'anda') fresh = search(m, [...w.pos], g, {...opt, hands, keys, ban}); else plan(); };
+    me.stop = () => { leaveLine(); me.state = 'quieto'; me.route = []; find = fresh = null; shut = null; };
     const afoot = () => w.mode === 'ground' || w.mode === 'swim', next = () => { me.i++; t = 0; close = 1e9; idle = 0; tap = 0; };
-    function fail(e) { ban.set((e.kind === 'anda' ? 'anda' : e.kind) + m.key(...e.to), clock + 45); if (++me.fails > 5) { me.state = 'fallo'; return rest; } if (afoot()) plan(); else me.state = 'espera'; return rest; }
+    function fail(e) { leaveLine(); ban.set((e.kind === 'anda' ? 'anda' : e.kind) + m.key(...e.to), clock + 45); if (++me.fails > 5) { me.state = 'fallo'; return rest; } if (afoot()) plan(); else me.state = 'espera'; return rest; }
     me.drive = (dt, ms = 2) => {
       clock += dt; me.doing = null; if (me.state === 'espera') { if (afoot()) plan(); else return w.mode === 'air' || w.mode === 'script' ? rest : {x: -Math.sin(w.yaw) , z: -Math.cos(w.yaw), v: -1}; }
       if (me.state === 'piensa') { if (!find.work(ms)) return rest; if (!find.reached && !opt.need && !trapped && find.seen < 90) { trapped = true; opt = {...opt, need: true}; plan(); return rest; } me.route = find.route; me.reached = find.reached; me.i = -1; next(); me.state = 'anda'; }
       if (me.state !== 'anda') return rest; if (fresh && w.mode === 'ground' && fresh.work(ms)) { me.route = fresh.route; me.reached = fresh.reached; fresh = null; me.i = -1; next(); while (me.route[me.i]?.kind === 'anda' && !me.route[me.i].exact && me.i < me.route.length - 1 && flat(w.pos, me.route[me.i].to) < .6) next(); } const e = me.route[me.i];
       // Ya pasó: cierra tras de sí si es de buena costumbre y nadie viene detrás.
-      if (shut) { shut.t += dt; const d = shut.door; if (w.mode === 'door') return rest; if (!d.open || shut.t > 4 || shut.tries > 2) { if (!d.angle && shut.key) d.locked = true; shut = null; } else { const h = d.handle(d.face(w.pos)), dx = h[0] - w.pos[0], dz = h[2] - w.pos[2], l = hypot(dx, dz) || 1; if (l > 1.15) return {x: dx / l * .6, z: dz / l * .6}; w.yaw = atan2(dx, dz); shut.wait = (shut.wait || 0) - dt; if (shut.wait <= 0 && w.offerAt(dx / l, dz / l)?.act === 'Cerrar') { shut.tries++; shut.wait = .6; return {x: 0, z: 0, act: true}; } return rest; } }
+      if (shut) {
+        const d = shut.door;
+        shut.t += dt;
+        if (w.mode === 'door') return rest;
+        if (!d.open || d.busy || d.traffic(w) || shut.t > 4 || shut.tries > 2) {
+          if (!d.angle && shut.key) { d.locked = true; d.relock = false; }
+          shut = null;
+        } else {
+          const h = d.handle(d.face(w.pos)), dx = h[0] - w.pos[0], dz = h[2] - w.pos[2], l = hypot(dx,dz) || 1;
+          if (l > 1.15) return {x:dx/l*.6, z:dz/l*.6};
+          w.yaw = atan2(dx,dz); shut.wait = (shut.wait || 0) - dt;
+          const offer = shut.wait <= 0 && w.offerAt(dx/l,dz/l);
+          if (offer?.door === d && offer.act === 'Cerrar') {
+            shut.tries++; shut.wait = .6;
+            return {x:0, z:0, act:true, tidy:true};
+          }
+          return rest;
+        }
+      }
+      const doorEdge = e?.kind === 'puerta' ? e : e?.kind === 'anda' && e.exact && me.route[me.i+1]?.kind === 'puerta' ? me.route[me.i+1] : null;
+      const waiting = yieldAt(doorEdge);
+      if (waiting) return waiting;
       if (!e) { me.state = me.reached ? 'llego' : 'cerca'; return rest; } t += dt; me.doing = e.kind; const p = w.pos, run = !!opt.run;
       if (e.kind === 'anda') {
         const d = flat(p, e.to), dx = (e.to[0] - p[0]) / (d || 1), dz = (e.to[2] - p[2]) / (d || 1), last = me.i === me.route.length - 1; if (w.mode === 'ground' && d < (e.exact ? .14 : last ? .25 : .34)) { if (abs(p[1] - e.to[1]) > .9) return fail(e); next(); return me.drive(0, ms); }
         if (w.mode === 'hang' || w.mode === 'climb' || w.mode === 'ladder') { me.state = 'espera'; return rest; } if (d < close - .04) { close = d; idle = 0; } else if (afoot()) idle += dt; if (idle > 1.8) return fail(e); const k = (e.exact || last) && d < .7 ? max(.3, d / .7) : 1; return {x: dx * k * (run ? 1 : opt.pace || .8), z: dz * k * (run ? 1 : opt.pace || .8), run: run && d > 1.2};
       }
       if (e.kind === 'nado') { const d = flat(p, e.to), dx = (e.to[0] - p[0]) / (d || 1), dz = (e.to[2] - p[2]) / (d || 1); if (d < .55) { next(); return me.drive(0, ms); } if (d < close - .04) { close = d; idle = 0; } else if ((idle += dt) > 4) return fail(e); return {x: dx, z: dz, run}; }
-      const there = w.mode === 'ground' && abs(p[1] - e.to[1]) < .45 && flat(p, e.to) < (e.kind === 'puerta' ? .4 : e.kind === 'salto' ? 1.3 : .95); if (there && t > .2) { const d = e.door; next(); if (d && d.open && tidy && !run) shut = {door: d, t: 0, tries: 0, key: locked === d}; return rest; }
+      const there = w.mode === 'ground' && abs(p[1] - e.to[1]) < .45 && flat(p, e.to) < (e.kind === 'puerta' ? .4 : e.kind === 'salto' ? 1.3 : .95); if (there && t > .2) { const d = e.door; next();
+        if (d) {
+          leaveLine();
+          if (locked === d) { d.relock = true; locked = null; }
+          if (d.open && tidy && !run && !d.traffic(w)) shut = {door:d,t:0,tries:0,key:!!d.relock};
+        } return rest; }
       if (t > e.time * 2.5 + 6) return fail(e); tap -= dt; let dir = e.n ? [-e.n[0], -e.n[2]] : [(e.to[0] - p[0]) / (flat(p, e.to) || 1), (e.to[2] - p[2]) / (flat(p, e.to) || 1)], act = false; const press = ok => { if (tap <= 0 && afoot() && ok) { tap = .5; act = true; } };
       if (e.kind === 'puerta') { const o = e.door.locked && w.offerAt(...dir); if (o?.door === e.door) { if (o.key) locked = e.door; press(true); return {x: dir[0] * .2, z: dir[1] * .2, act}; } return {x: dir[0] * .8, z: dir[1] * .8, run: false}; }
       if (e.kind === 'escalera') { if (!e.up) dir = [e.n[0], e.n[2]]; press(w.offerAt(...dir)?.ladder); return {x: dir[0], z: dir[1], v: e.up ? 1 : -1, act, run: run && e.up}; }

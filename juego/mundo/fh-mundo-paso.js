@@ -154,7 +154,7 @@
       me.under = me.sunk > .28; if (me.under && !who.fish) { me.breath -= dt; if (me.breath <= 0) { me.breath = 0; if (me.diving) say('ahogo', {}); me.diving = false; } } else me.breath = min(who.breath || 60, me.breath + dt * (who.breath || 60) / 4);
       if (!me.diving && w - bottom < tall * .62) { me.mode = 'ground'; p[1] = max(p[1], min(bottom, p[1] + .25)); me.lift = clamp(p[1] - bottom, -.5, .5) * -1; p[1] = bottom; me.under = false; me.sunk = 0; me.crouch = 0; me.ducked = false; return; }
       // Empujar hacia el muelle lo sube solo; el botón también.
-      if (want > .5 && wall && wall.n[0] * dx + wall.n[2] * dz < -.4) { me.pressed += dt; if (me.pressed > .3) { const o = shore(dx, dz); if (o) { me.pressed = 0; me.under = false; me.sunk = 0; return up(o); } } } else me.pressed = 0;
+      if (!input.yielding && want > .5 && wall && wall.n[0] * dx + wall.n[2] * dz < -.4) { me.pressed += dt; if (me.pressed > .3) { const o = shore(dx, dz); if (o) { me.pressed = 0; me.under = false; me.sunk = 0; return up(o); } } } else me.pressed = 0;
     }
     // ---- sentarse y acostarse
     function seatBy(dx, dz) { if (!space.seats || !space.seats.length) return null; let best = null, l = 1.15; for (const s of space.seats) { if (s.by && s.by !== me || abs(s.y - me.pos[1]) > .5) continue; const x = s.at[0] - me.pos[0], z = s.at[1] - me.pos[2], d = hypot(x, z); if (d < l && (d < .3 || (x * dx + z * dz) / d > .5)) { l = d; best = s; } } return best; }
@@ -268,7 +268,7 @@
       // Corriendo, la barda se toma antes de chocar con ella.
       if (input.run && want > .5 && me.speed > 2 && rest <= 0 && !input.crouch && me.crouch < .2) { const o = probe(dx, dz, R + .50); if (o?.over && o.rise > .42 && o.rise < tall * .62 && o.room > tall * .55 && -(o.n[0] * dx + o.n[2] * dz) > .75) { me.pressed = 0; return over(o, true); } }
       // Empujar contra algo bajo lo pasa solo; lo alto pide el botón.
-      if (want > .5 && wall && wall.n[0] * dx + wall.n[2] * dz < -.55) { me.pressed += dt; const D = wall.s.door; if (D && !D.locked && abs(D.angle) < 1.2 && !D.busy && !D.spin && me.pressed > .08) { me.pressed = 0; return operate({act: 'Abrir', door: D}, input.run); } if (wall.s.ladder && me.pressed > .22) { const l = rungs(dx, dz); if (l) { me.pressed = 0; return mount(l.ladder); } } if (me.pressed > (input.run ? .03 : .16)) { const o = probe(dx, dz); if (o && o.rise < tall * .62 && o.room > tall * .55 && !input.crouch && !hollow(wall)) { me.pressed = 0; const w = window(dx, dz); w ? w.land && through(w, false) : o.over && o.rise > .42 ? over(o, input.run) : up(o); } } } else me.pressed = 0;
+      if (!input.yielding && want > .5 && wall && wall.n[0] * dx + wall.n[2] * dz < -.55) { me.pressed += dt; const D = wall.s.door; if (D && !D.locked && abs(D.angle) < 1.2 && !D.busy && !D.spin && me.pressed > .08) { me.pressed = 0; return operate({act: 'Abrir', door: D}, input.run); } if (wall.s.ladder && me.pressed > .22) { const l = rungs(dx, dz); if (l) { me.pressed = 0; return mount(l.ladder); } } if (me.pressed > (input.run ? .03 : .16)) { const o = probe(dx, dz); if (o && o.rise < tall * .62 && o.room > tall * .55 && !input.crouch && !hollow(wall)) { me.pressed = 0; const w = window(dx, dz); w ? w.land && through(w, false) : o.over && o.rise > .42 ? over(o, input.run) : up(o); } } } else me.pressed = 0;
     }
     // Una tabla con aire abajo (mesa, repisa): chocar con ella no es querer subirse. Para eso está el botón.
     const hollow = w => w.s.lo[1] > me.pos[1] + .3 && w.s.hi[1] - w.s.lo[1] < .3 && space.floorAt(me.pos[0] - w.n[0] * (R + .3), me.pos[2] - w.n[2] * (R + .3), w.s.hi[1] + .1).y > w.s.hi[1] - .1 && !space.ray([me.pos[0], w.s.lo[1] - .08, me.pos[2]], [-w.n[0], 0, -w.n[2]], R + .25);
@@ -440,6 +440,9 @@
     }
     function dooring(dt, input = {}, want = 0, dx = 0, dz = 0) {
       const k = me.task, d = k.door, x0 = me.pos[0], z0 = me.pos[2]; k.t += dt; k.carry = !k.manual && !k.shut && want > .5 && (dx * d.n[0] + dz * d.n[1]) * -k.home > .4; let spin = 0, go = stand(k, k.stage === 'toma' ? k.start : me.pos, k.pulls);
+      if (k.tidy && k.stage !== 'suelta' && d.traffic(me)) {
+        k.stage = 'suelta'; k.spin = 0;
+      }
       if (k.stage === 'toma') {
         const u = clamp(k.t / k.reach, 0, 1), g = u * u * (3 - 2 * u); k.grip = g; me.pos[0] = lerp(k.start[0], go.at[0], g); me.pos[2] = lerp(k.start[2], go.at[1], g); if (k.manual) { k.swing = (k.swing || 0) + (input.swing || 0); k.moved += abs(input.swing || 0); }
         if (u >= 1) { k.stage = k.ok ? 'gira' : 'forcejea'; k.t = 0; k.aim = d.angle + (k.swing || 0); }
@@ -479,6 +482,8 @@
     // input: x,z hacia dónde (de -1 a 1, en el mundo), v (subir o bajar en escalera, sin importar la cámara), run, crouch, act (mantener o soltar: cuenta al apretar), swing (cuánto se mueve la puerta que se tiene agarrada).
     const edges = () => { const m = who.bound; if (m) { me.pos[0] = clamp(me.pos[0], -m, m); me.pos[2] = clamp(me.pos[2], -m, m); } };
     function step(dt, input = {}) {
+      // Si se interrumpe el piloto por conversación, peligro o cambio de plan, ceder el turno.
+      if (me.doorTurn && (me.doorTurn.absent += dt) > .6) me.doorTurn.cancel();
       // Las coordenadas de ruta se mantienen en el piso. El cuerpo sube por peldaños.
       const bench = me.bench;
       if (bench?.stage) {
@@ -520,11 +525,21 @@
       if (me.mode !== 'script') { const g = space.ground(me.pos[0], me.pos[2]).y; if (me.pos[1] < g - .02) { me.pos[1] = g; me.vel[1] = max(0, me.vel[1]); } }
       dt = min(dt, .05); let dx = input.x || 0, dz = input.z || 0; const want = min(1, hypot(dx, dz)); if (want > .05) { dx /= hypot(input.x || 0, input.z || 0); dz /= hypot(input.x || 0, input.z || 0); } else dx = dz = 0; const go = want > .05 ? want : 0;
       rest = max(0, rest - dt); tired = max(0, tired - dt); me.sure = max(0, (me.sure || 0) - dt); if (!want) { if (me.latch === 'down') me.latch = false; } if (me.mode !== 'ground' && me.mode !== 'swim') me.wet = 0; if (me.mode !== 'ground') { me.ledge = me.tight = me.nook = null; me.lying = false; me.lean = 0; me.prone = max(0, me.prone - dt * 4); me.slim = max(0, me.slim - dt * 5); } me.land = max(0, me.land - dt * 3.2); const fx = go ? dx : Math.sin(me.yaw), fz = go ? dz : Math.cos(me.yaw), pressed = input.act && !lastAct; lastAct = !!input.act; me.hurry = !!input.run;
-      arm(dt); if (me.flung) { me.flung.tick(dt); if (!me.flung.spin) me.flung = null; } if (pressed) act(go, fx, fz, !!input.run, input.swing !== undefined);
+      arm(dt); if (me.flung) { me.flung.tick(dt); if (!me.flung.spin) me.flung = null; } if (pressed) {
+        act(go, fx, fz, !!input.run, input.swing !== undefined);
+        if (input.tidy && me.task?.shut) me.task.tidy = true;
+      }
       if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz, input); else if (me.mode === 'climb') climb(dt, me.armed && me.draw > 0 ? 0 : go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt, input, go, dx, dz); else if (me.mode === 'swim') swim(dt, go, dx, dz, input); else if (me.mode === 'rest') resting(dt, go); else if (me.mode === 'hang') me.armed && me.draw > 0 ? hanging(dt, 0, 0, 0, {}) : hanging(dt, go, dx, dz, input); else scripted(dt); edges();
       if (me.mode !== 'air') { me.aloft = false; me.airborne = 0; } if (me.mode !== 'ground') me.balance = max(0, me.balance - dt * 5); me.offer = offer(fx, fz); return me;
     }
-    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { O.release(me); me.approach = null; if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; if (me.task) { me.task.door.busy = null; me.task = null; } const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
+    me.releaseDoor = () => {
+      me.doorTurn?.cancel();
+      if (me.task?.door.busy === me) me.task.door.busy = null;
+      if (me.flung) { me.flung.spin = 0; me.flung.thrower = null; me.flung = null; }
+      me.task = null; me.backing = false;
+      if (me.mode === 'door') me.mode = 'ground';
+    };
+    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { me.releaseDoor(); O.release(me); me.approach = null; if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
     me.put(at); return me;
   }
 

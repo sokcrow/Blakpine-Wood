@@ -33,8 +33,18 @@
     function tick(dt) {
       if (!door.spin) return; door.spin *= Math.exp(-dt * .9); const r = move(door.spin, dt, door.thrower); if (r === 'choca') tell('golpea', abs(door.spin) * .7); if (r || abs(door.spin) < .25) { door.spin = 0; door.thrower = null; }
     }
+    // También cuenta el jugador o un vecino que no sigue una ruta.
+    function traffic(who) {
+      if (door.line?.length) return true;
+      for (const b of space.bodies?.() || []) {
+        if (b === who || abs(b.pos[1]-y) > .85) continue;
+        const x = b.pos[0]-door.center[0], z = b.pos[2]-door.center[2];
+        if (abs(x*n[0]+z*n[1]) < w+.38 && abs(x*dir[0]+z*dir[1]) < w*.5+.32) return true;
+      }
+      return false;
+    }
     const side = p => (p[0] - hinge[0]) * n[0] + (p[2] - hinge[1]) * n[1] >= 0 ? 1 : -1;
-    Object.defineProperties(door, {yaw: {get: () => yawOf(along(door.angle))}, open: {get: () => abs(door.angle) > .1}}); Object.assign(door, {turn, move, tick, tell, side,
+    Object.defineProperties(door, {yaw: {get: () => yawOf(along(door.angle))}, open: {get: () => abs(door.angle) > .1}}); Object.assign(door, {turn, move, tick, tell, side, traffic,
       // Hacia dónde mira la hoja girada, y de qué lado de ella está alguien.
       frame() { const d = along(door.angle); return {d, m: [d[1], -d[0]]}; }, face(p) { const d = along(door.angle); return (p[0] - hinge[0]) * d[1] - (p[2] - hinge[1]) * d[0] >= 0 ? 1 : -1; }, center: [hinge[0] + dir[0] * w / 2, y, hinge[1] + dir[1] * w / 2],
       // La manija, del lado s de la hoja, tal como está girada ahora.
