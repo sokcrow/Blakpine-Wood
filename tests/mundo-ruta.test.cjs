@@ -23,6 +23,7 @@ test('sube y baja por la escalera de mano, sin lastimarse',()=>{const a=someone(
 test('una puerta con llave: la abre quien la tiene; los demás no la fuerzan sin necesidad',()=>{
  const S=L.place(C).space,d=S.doors.find(v=>v.locked),e={kind:'puerta',door:d},who=M.traits({});assert.equal(R.can(who,e),false);assert.equal(R.can(who,e,{keys:()=>true}),true);assert.equal(R.can(M.traits({str:16,athletics:1}),e,{need:true}),true);
  const x=d.center[0]+d.n[0]*.8,z=d.center[2]+d.n[1]*.8,a=someone({},[x,z],{keys:()=>true,roll:()=>1}),b=a.S.doors.find(v=>v.locked);a.w.yaw=Math.atan2(-d.n[0],-d.n[1]);assert.equal(a.w.offerAt(-d.n[0],-d.n[1]).act,'Abrir con llave');a.w.step(1/60,{act:true});for(let i=0;i<90;i++)a.w.step(1/60,{});assert.equal(b.locked,false);assert.ok(!a.said.some(v=>v.kind==='tirada'));
+ for(let i=0;i<180;i++)b.settle(1/30);assert.ok(b.open);assert.equal(b.locked,false);
 });
 test('cien viajes al azar: llega, no se atora y no se lastima',()=>{
  let s=41;const rnd=()=>(s=s*16807%2147483647)/2147483647,B=['commoner','guard','bandit-captain','zombie'];let bad=0,hurt=0;
@@ -95,4 +96,47 @@ test('panadería: seis personas cruzan por turnos, incluso si se encuentran en e
   assert.equal(door.busy,null); assert.equal(door.line.length,1);
   group[1].pilot.stop();
   assert.equal(second.doorTurn,null); assert.equal(door.line.length,0);
+});
+
+test('la llave de un vecino se vuelve a cerrar después de tráfico estacionario', () => {
+  const place=L.place(require(D+'fh-mundo-villa.js')), space=place.space;
+  const door=place.doors.find(d=>Math.hypot(d.center[0]-17.4,d.center[2]+17.6)<.01);
+  door.lock=15; door.locked=true;
+  const who=M.traits({height:1.72,bound:place.bound}), map=R.map(space,who), dt=1/30;
+  const w=M.walker(space,who,{at:[door.center[0]+1.7,space.floorAt(door.center[0]+1.7,door.center[2],.5).y,door.center[2]],yaw:-Math.PI/2});
+  w.keys=()=>true; const pilot=R.pilot(w,map,{tidy:true,keys:w.keys}); pilot.go([door.center[0]-2.5,door.center[2],0],{near:.3});
+  let traffic=null; space.bodies=()=>[w,...(traffic?[traffic]:[])];
+  for(let i=0;i<25*30;i++){
+    w.step(dt,pilot.drive(dt,Infinity));
+    if(!traffic && door.open && door.angle>1.3) traffic={pos:[door.center[0]+.8,door.y,door.center[2]+.45],height:1.72};
+    door.settle?.(dt);
+    if(pilot.state==='llego')break;
+  }
+  assert.equal(pilot.state,'llego'); assert.ok(traffic); assert.ok(door.open); assert.equal(door.locked,false);
+  traffic=null;
+  for(let i=0;i<180;i++)door.settle?.(dt);
+  assert.equal(door.angle,0); assert.equal(door.locked,true);
+});
+
+test('el cierre diferido respeta obstrucciones, colas y ambos sentidos, y no cambia una puerta manual',()=>{
+  const P=require(D+'fh-mundo-puerta.js');
+  const place=L.place(C), space=place.space;
+  let bodies=[]; space.bodies=()=>bodies;
+  for(const sign of [-1,1]){
+    const door=P.create(space,{hinge:[0,0],dir:[1,0],lock:15});
+    // Una apertura manual sigue abierta; el cierre pendiente pertenece a la llave del vecino.
+    door.locked=false; assert.ok(door.turn(sign*P.OPEN)); 
+    for(let i=0;i<60;i++)door.settle(1/30); assert.equal(door.angle,sign*P.OPEN);
+    door.relock=true; door.deferredClose=true;
+    const angle=door.angle;
+    door.line=[{}]; for(let i=0;i<60;i++)door.settle(1/30); assert.equal(door.angle,angle);door.line=[];
+    bodies=[{pos:[.8,0,-sign*.8],height:1.7}];
+    for(let i=0;i<60;i++)door.settle(1/30); assert.equal(door.angle,angle);assert.equal(door.locked,false);
+    bodies=[]; for(let i=0;i<120;i++)door.settle(1/30);
+    assert.equal(door.angle,0);assert.equal(door.locked,true);
+    // Una manija que cierra en sentido inverso no depende del piloto anterior.
+    door.locked=false;assert.ok(door.turn(-sign*P.OPEN));door.relock=true;assert.ok(door.turn(0));assert.equal(door.locked,true);
+    door.locked=false;assert.ok(door.turn(sign*P.OPEN));door.relock=true;door.deferredClose=true;
+    door.cancelDeferred();for(let i=0;i<180;i++)door.settle(1/30);assert.ok(door.open);assert.equal(door.locked,false);
+  }
 });

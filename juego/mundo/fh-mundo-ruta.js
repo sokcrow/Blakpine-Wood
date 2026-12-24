@@ -148,7 +148,8 @@
         shut.t += dt;
         if (w.mode === 'door') return rest;
         if (!d.open || d.busy || d.traffic(w) || shut.t > 4 || shut.tries > 2) {
-          if (!d.angle && shut.key) { d.locked = true; d.relock = false; }
+          if (!d.angle && shut.key) { d.locked = true; d.relock = d.deferredClose = false; }
+          else if (d.relock && d.angle) d.deferredClose = true;
           shut = null;
         } else {
           const h = d.handle(d.face(w.pos)), dx = h[0] - w.pos[0], dz = h[2] - w.pos[2], l = hypot(dx,dz) || 1;
@@ -175,7 +176,10 @@
         if (d) {
           leaveLine();
           if (locked === d) { d.relock = true; locked = null; }
-          if (d.open && tidy && !run && !d.traffic(w)) shut = {door:d,t:0,tries:0,key:!!d.relock};
+          if (d.open && tidy && !run) {
+            if (!d.traffic(w)) shut = {door:d,t:0,tries:0,key:!!d.relock};
+            else if (d.relock) d.deferredClose = true;
+          }
         } return rest; }
       if (t > e.time * 2.5 + 6) return fail(e); tap -= dt; let dir = e.n ? [-e.n[0], -e.n[2]] : [(e.to[0] - p[0]) / (flat(p, e.to) || 1), (e.to[2] - p[2]) / (flat(p, e.to) || 1)], act = false; const press = ok => { if (tap <= 0 && afoot() && ok) { tap = .5; act = true; } };
       if (e.kind === 'puerta') { const o = e.door.locked && w.offerAt(...dir); if (o?.door === e.door) { if (o.key) locked = e.door; press(true); return {x: dir[0] * .2, z: dir[1] * .2, act}; } return {x: dir[0] * .8, z: dir[1] * .8, run: false}; }

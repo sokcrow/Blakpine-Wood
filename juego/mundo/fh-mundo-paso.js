@@ -370,6 +370,7 @@
      * la mueve (input.swing, radianes) mientras mantiene el botón. Pasada cierta velocidad ya no se acompaña: sigue por su cuenta. */
     function operate(e, run, manual = false) {
       const d = e.door, shut = e.act === 'Cerrar', p = me.pos, f = d.face(p); let force = false;
+      if (manual && !shut && !d.locked) d.cancelDeferred?.();
       if (d.locked) { manual = false; if (tired > 0) return; const sum = 10 + e.mod; let ok = e.key || sum >= d.lock; if (!ok) { const r = roll(), total = r + e.mod; ok = total >= d.lock; say('tirada', {skill: e.pick ? 'Herramientas de ladrón' : 'Atletismo', d: r, mod: e.mod, total, dc: d.lock, ok, name: 'Puerta con llave', good: e.pick ? 'La cerradura cede.' : 'La puerta cede.', bad: 'No cede.'}); } force = !e.pick && !e.key; if (ok) { d.locked = false; say('puerta', {ok, pick: e.pick}); } else tired = 1.2; e.ok = ok; } else e.ok = true;
       // La mano es la que queda de ese lado, así el brazo no cruza el cuerpo. Si esa lleva el arma, la otra.
       const h = d.handle(f), {m} = d.frame(), off = (h[0] - p[0]) * -m[1] * f + (h[2] - p[2]) * m[0] * f, hand = spare() || (abs(off) < .06 ? f > 0 ? 'L' : 'R' : off > 0 ? 'L' : 'R'), way = d.way || d.only || -f;
