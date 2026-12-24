@@ -76,13 +76,61 @@
     }
     const calm_ = (key, axis, v) => { const flat = v => sub(v, mul(axis, dot(v, axis))), want = nrm(flat(v)), w = st.bend[key]; let out = want; if (w && st.t - w.t < .1 && len(flat(w.p)) > .05) { const was = nrm(flat(w.p)), a = atan2(dot(cross(was, want), axis), dot(was, want)), top = dt * 7; out = nrm(rot(ax(axis, max(-top, min(top, a * min(1, dt * 18)))), was)); } st.bend[key] = {t: st.t, p: out}; return out; };
     // point: hacia dónde van los dedos; palm: hacia dónde mira la palma; curl: cuánto se cierra la mano.
+    // Los clips articulados dejan Fingers neutro. Cerrar cada falange una sola vez.
+    const digits = ['Index', 'Middle', 'Ring', 'Pinky'];
+    const hands = {};
+    for (const side of ['L', 'R']) {
+      const m = L[side].m, d = L[side].point, z = [0, 0, 1], inward = [m*d[1], -m*d[0], 0];
+      if (![...digits, ...digits.map(n => n + 'Tip'), 'ThumbTip'].every(n => slot[n + side] != null)) continue;
+      const local = (a, b, c) => nrm(add(add(mul(d, a), mul(z, b)), mul(inward, c)));
+      const base = local(.70, .62, .20);
+      const thumb = (a, b) => {
+        const root = arc(base, local(...a));
+        return [root, qm(qi(root), arc(base, local(...b)))];
+      };
+      const open = thumb([.52,.84,.14], [.62,.76,.10]), grip = thumb([.50,.42,.80], [.52,-.30,.70]);
+      const joints = digits.flatMap((name, i) => [
+        [slot[name + side], ax(inward, m * .16 * (1.5-i)), ax(z, -m * (1.12 + .06*i))],
+        [slot[name + 'Tip' + side], ax(z, -m * .06), ax(z, -m * (i === 3 ? 1.50 : 1.52))]
+      ]);
+      joints.push([slot['Thumb' + side], open[0], grip[0]], [slot['ThumbTip' + side], open[1], grip[1]]);
+      hands[side] = joints;
+    }
+    function fingers(side, curl, weight) {
+      const joints = hands[side], root = id['Fingers' + side], amount = sat(curl);
+      const bend = joints ? [0,0,0,1] : euler(0, 0, -L[side].m * (.12 + amount * 1.05));
+      put(root, slerp(q(root), bend, weight));
+      if (joints) for (const [i, open, grip] of joints) put(i, slerp(q(i), slerp(open, grip, amount), weight));
+      chain(['Fingers' + side, 'Thumb' + side]);
+    }
+    // Limitar la flexión respecto al antebrazo, incluso al mezclar dos poses.
+    function limitWrist(fore, dir) {
+      const cosA = dot(fore, dir);
+      if (cosA >= cos(.95)) return dir;
+      const angle = Math.acos(max(-1, min(1, cosA)));
+      const axis = cross(fore, dir);
+      return angle > 3.05 ? fore : rot(ax(axis, .95 * (1 - ease(2, 3.05, angle))), fore);
+    }
     function arm(s, at, point, palm, w, {curl = .15, pole, deep = .55, path = false} = {}) {
-      if (w < .01) return; const l = L[s], S = id['Shoulder' + s], U = id['UpperArm' + s], A = id['Forearm' + s], H = id['Hand' + s], G = id['Fingers' + s], was = [Q[U], Q[A], Q[H], q(G)], goal = sub(at, mul(point, l.palm * deep * 1.6)), old = path && w < 1 ? [sub(X[A], X[U]), sub(X[H], X[U])] : null; X[U] = add(X[S], rot(Q[S], home[U]));
+      if (w < .01) return; const l = L[s], S = id['Shoulder' + s], U = id['UpperArm' + s], A = id['Forearm' + s], H = id['Hand' + s], was = [Q[U], Q[A], Q[H]], goal = sub(at, mul(point, l.palm * deep * 1.6)), old = path && w < 1 ? [sub(X[A], X[U]), sub(X[H], X[U])] : null; X[U] = add(X[S], rot(Q[S], home[U]));
       const high = ease(.1, .45, (at[1] - X[U][1]) / (l.upper + l.fore)); if (high > 0) { put(S, qm(q(S), euler(0, 0, l.m * .38 * high * w))); chain(['Shoulder' + s, 'UpperArm' + s]); X[U] = add(X[S], rot(Q[S], home[U])); }
       // path: la mano viaja de donde la trae la animación a su lugar, en vez de mezclar giros; así nunca toma el camino largo.
       let wrist = goal, w1 = w; if (old) { const e = nrm(old[1]), b = sub(old[0], mul(e, dot(old[0], e))), bl = len(b); wrist = mix(add(X[U], old[1]), goal, w); pole = nrm(add(mul(bl > .01 ? mul(b, 1 / bl) : pole, 1 - w), mul(pole, w))); pole = calm_('via' + s, nrm(sub(wrist, X[U])), pole); w1 = min(1, w * 4); }
-      const [u, f, n] = reach(X[U], wrist, l.upper, l.fore, pole || rot(Q[id.Chest], [l.m * .75, -.65, -.45])), nn = nrm(mul(n, 1)), up = frame(l.u, l.un, u, nn), fo = frame(l.f, l.fn, f, nn), thumb = mul(cross(palm, point), l.m), ha = frame(l.point, [0, 0, 1], point, thumb);
-      glob('UpperArm' + s, slerp(was[0], up, w1)); X[A] = add(X[U], rot(Q[U], home[A])); glob('Forearm' + s, slerp(was[1], fo, w1)); X[H] = add(X[A], rot(Q[A], home[H])); glob('Hand' + s, slerp(was[2], ha, w)); put(G, slerp(was[3], euler(0, 0, -l.m * (.12 + curl * 1.05)), w)); chain(['Fingers' + s, 'Thumb' + s]);
+      const elbowPole = pole || rot(Q[id.Chest], [l.m * .75, -.65, -.45]);
+      let [u, f, n] = reach(X[U], wrist, l.upper, l.fore, elbowPole);
+      const safe = limitWrist(f, nrm(point));
+      if (w === 1 && dot(safe, point) < .9999) {
+        // Volver a colocar la muñeca para que los nudillos sigan en el mango.
+        wrist = sub(at, mul(safe, l.palm * deep * 1.6));
+        [u, f, n] = reach(X[U], wrist, l.upper, l.fore, elbowPole);
+      }
+      const up = frame(l.u, l.un, u, n), fo = frame(l.f, l.fn, f, n);
+      glob('UpperArm' + s, slerp(was[0], up, w1)); X[A] = add(X[U], rot(Q[U], home[A]));
+      glob('Forearm' + s, slerp(was[1], fo, w1)); X[H] = add(X[A], rot(Q[A], home[H]));
+      const thumb = mul(cross(palm, point), l.m), ha = frame(l.point, [0,0,1], safe, thumb);
+      const hand = slerp(was[2], ha, w), dir = rot(hand, l.point), final = limitWrist(rot(Q[A], l.f), dir);
+      glob('Hand' + s, qm(arc(dir, final), hand));
+      fingers(s, curl, w);
     }
     // La falda y los faldones siguen a los muslos, para que la rodilla no los atraviese.
     const CLOTH = {SkirtF: [.5, .5, .95], SkirtFL: [1, 0, .95], SkirtFR: [0, 1, .95], SkirtSL: [.8, 0, .55], SkirtSR: [0, .8, .55], SkirtBL: [.5, .1, .15], SkirtBR: [.1, .5, .15]};
@@ -106,6 +154,16 @@
       // De lado por un paso angosto: un pie se abre, el otro lo alcanza, sin cruzarse.
       if (flank > 0) { const v = me.sidle || 0, dir = st.sideTo = abs(v) > .05 ? Math.sign(v) : st.sideTo || -(me.flank || 1); st.side = ((st.side || 0) + abs(v) * dt / (.24 * H)) % 1; st.sideGo = toward(st.sideGo || 0, abs(v) > .05 ? 1 : 0, dt * 5);
         for (const s of ['L', 'R']) { const m = L[s].m, f = (st.side + (s === 'L' ? 0 : .5)) % 1, r = .068 * tall, down = f < .6, x = down ? lerp(r, -r, f / .6) : lerp(-r, r, ease(.6, 1, f)), up = down ? 0 : sin((f - .6) / .4 * PI) * .03 * tall; clipFoot[s] = mix(clipFoot[s], [m * .072 * tall + dir * x * st.sideGo, L[s].ankle + up * st.sideGo, .01 * tall], flank); clipToe[s] = slerp(clipToe[s], ax([0, 1, 0], m * .12), flank); } } else st.sideTo = 0;
+      // Dos líneas de apoyo según la cadera. Conservar el vaivén lateral del clip.
+      const walking = calm && !me.fight && !me.aloft ? ease(.12, .65, me.speed) * firm * (1 - max(sneak, flank, prone)) : 0;
+      st.width = toward(st.width || 0, walking, dt * 6);
+      if (calm && st.width > 0 && !me.rest) {
+        const hips = abs(j('ThighL')[0] - j('ThighR')[0]);
+        const width = min(.116*tall, max(.078*tall, hips*.86)) * (1 - .18*ease(1.9, 3, me.speed));
+        const spread = max(0, width - (clipFoot.L[0] - clipFoot.R[0])) * .5 * ease(0,1,st.width);
+        clipFoot.L = add(clipFoot.L, [spread,0,0]);
+        clipFoot.R = add(clipFoot.R, [-spread,0,0]);
+      }
       // Asomado: cuánto y hacia qué lado sale la cabeza.
       const tool = haft(firm > .5 && prone <= 0 && sits <= 0); if (tool?.stance > .01) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [L[s].m * .028 * tall * tool.stance, 0, L[s].m * .075 * tall * tool.stance]);
       const out_ = me.lean > 0 && me.shift ? dirModel(me.shift())[0] / scale : 0; if (out_) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [out_ * (L[s].m * out_ > 0 ? .55 : .10), 0, 0]);
@@ -358,7 +416,7 @@
     }
     // Se asienta donde de verdad quedó el puño, para que nunca flote junto a la mano.
     function lodge(T, g) {
-      const N = T.now, s = T.side, D = O.TOOLS[T.name], hug = N.raw.hug, miss = hug ? [0, 0, 0] : sub(X[id['Hand' + s]], sub(g.at, mul(g.point, L[s].palm * .55 * 1.6))), p = add(mul(N.at, tall), miss), spin = ax([0, 1, 0], st.yaw), q = qm(spin, frame([0, 1, 0], [0, 0, 1], N.d, nrm(add(N.e, [1e-4, 0, 0])))), k = height / 1.7, w = add(toWorld(p), mul(rot(q, [0, 1, 0]), -N.s * k)), far = v => add(w, mul(rot(q, v), k)); const A = me.toolAt = me.toolAt || {}; Object.assign(A, {name: T.name, p: w, q, k, show: N.raw.hide ? 0 : ease(.32, .62, T.k), tip: far(D.tip), raw: N.raw, u: T.u, works: T.key in O.MOVES ? T.key : null, two: null});
+      const N = T.now, s = T.side, D = O.TOOLS[T.name], hug = N.raw.hug, miss = hug ? [0, 0, 0] : sub(X[id['Hand' + s]], sub(g.at, mul(rot(Q[id['Hand' + s]], L[s].point), L[s].palm * .55 * 1.6))), p = add(mul(N.at, tall), miss), spin = ax([0, 1, 0], st.yaw), q = qm(spin, frame([0, 1, 0], [0, 0, 1], N.d, nrm(add(N.e, [1e-4, 0, 0])))), k = height / 1.7, w = add(toWorld(p), mul(rot(q, [0, 1, 0]), -N.s * k)), far = v => add(w, mul(rot(q, v), k)); const A = me.toolAt = me.toolAt || {}; Object.assign(A, {name: T.name, p: w, q, k, show: N.raw.hide ? 0 : ease(.32, .62, T.k), tip: far(D.tip), raw: N.raw, u: T.u, works: T.key in O.MOVES ? T.key : null, two: null});
       if (N.p2 && T.k > .5) { const q2 = qm(spin, frame([0, 1, 0], [0, 0, 1], N.d2, N.e2)); A.two = {name: O.MOVES[T.key]?.tool2, p: toWorld(mul(N.p2, tall)), q: q2}; } if (T.struck) { me.struck = {fx: T.struck, at: T.key === 'forja' ? add(A.two?.p || w, mul(rot(A.two?.q || q, [0, .56, 0]), k)) : A.tip}; T.struck = null; } me.pours = T.pours ? {fx: T.pours, at: A.tip} : null;
     }
     /* El arma: guardada, saliendo, en la mano o colgando mientras la otra mano trabaja. Da su sitio en el cuerpo y, si hace falta, adónde va la mano.
