@@ -41,6 +41,40 @@
         if (r() < .15) p.devout = true; Soul.attach(p, {give: {age: floor(old ? ages[0] + span * (.88 + r() * .1) : ages[0] + span * (.08 + r() * .55)), ...(many > 1 && {bond: 'familia'})}}); mates.push(p); out.push(p);
       }
     }
+    // Segunda pasada para conservar las semillas, nombres y oficios de las partidas existentes.
+    // Las plazas de huéspedes, servicio y guardia no son vivienda familiar.
+    const households = new Map();
+    for (const p of [...(map.people || []), ...out]) {
+      if (!households.has(p.home)) households.set(p.home, []);
+      households.get(p.home).push(p);
+    }
+    for (const h of homes) {
+      if (have.has(h.id) || ['cuartel', 'salon', 'templo', 'capilla', 'posada', 'refugio'].includes(h.id)) continue;
+      const family = households.get(h.id) || [], taken = new Set(family.map(p => p.bed ?? 0));
+      const race = family[0]?.speciesId || 'human', subraceId = family[0]?.subraceId;
+      for (let bed = 0; bed < h.beds; bed++) {
+        if (taken.has(bed)) continue;
+        const id = h.id + '.' + (bed + 1), seed = map.id + '/' + id, r = dice(seed);
+        const fem = r() < .5, pool = seats[fem ? 'fem' : 'masc'];
+        let first;
+        while (pool.length && !first) {
+          const name = pool.splice(floor(r() * pool.length), 1)[0];
+          if (!used.has(name)) first = name;
+        }
+        first ||= (fem ? 'Alda-' : 'Aldo-') + id;
+        used.add(first);
+        const by = 5 * floor(r() * 10), square = map.id === 'odhar' ? 'patio' : 'plaza';
+        const day = Rutina.day(['6:20 come casa', '7:20 labora casa', '11:00 platica ' + square,
+          '12:20 come casa', '13:10 labora casa', '17:00 platica ' + square, '18:50 come casa', '21:00 duerme'].map(t => shift(t, by)));
+        const crafts = JOBS.filter(j => j.day.some(t => t.includes('labora casa')));
+        const job = crafts[floor(r() * crafts.length)], oficio = job.name[fem ? 1 : 0];
+        const p = {id, seed, name: first + ', ' + oficio.toLowerCase(), oficio, job: job.id, fem,
+          body: fem ? 'fem' : 'masc', beingId: 'commoner', home: h.id, bed, day, race, speciesId: race,
+          subraceId, dc: 9 + floor(r() * 4), rango: 0, extra: true, wits: {int: 10, wis: 11}};
+        Soul.attach(p, {give: {bond: 'familia'}});
+        out.push(p);
+      }
+    }
     return out;
   }
   // Dónde andaría a esa hora quien no tiene cuerpo: [x, z].

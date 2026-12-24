@@ -99,7 +99,10 @@
       step(dt, now) {
         if (now.day !== undefined) p.minute = now.day; checkHome(dt); if (job?.e.act === 'toma' && job.there && !job.sip) { job.sip = true; hogar?.drink(mine); }
         let e = Rutina.at(p.day, now.minutes + late); // con lluvia fuerte, lo de afuera espera; los guardias no
-        if (now.storm && Rutina.ACTS[e.act].open) e = override ||= {act: 'descansa', where: houseOf('casa') ? 'casa' : 'posada'}; else override = null;
+        const exposed = a => a && (Rutina.ACTS[a.act].open || a.act === 'vende' && a.where.startsWith('puesto.'));
+        if (now.storm && (exposed(e) || exposed(own))) {
+          e = override ||= {act: 'descansa', where: houseOf('casa') ? 'casa' : houseOf('refugio') ? 'refugio' : 'posada'};
+        } else override = null;
         if (clock !== null) { const gone = ((now.minutes - clock) % 1440 + 1440) % 1440; if (gone < 60) Mente.live(need, job?.there && !job.bare && !job.haul ? job.e.act : '', gone, p.nature?.pace); } clock = now.minutes; if (now.scared) need.calma = Math.min(1, need.calma + dt * .3); if (!override) { if (e === spent) e = rest_?.of === e ? rest_ : rest_ = {of: e, at: e.at, act: 'descansa', where: 'casa', ...Rutina.ACTS.descansa}; else spent = null; e = wish(e, now); } p.minute = now.day ?? now.minutes; unpack();
         if (bucket && job?.haul && !now.scared) { job.haul.last = e !== job.e; e = job.e; } // con la cubeta en la mano, primero termina el viaje
         if (!job) begin(e); else if (e !== job.e) {
@@ -148,12 +151,12 @@
 
     // Devuelve los controles de este paso; null: que haga lo que ya hacía (platicar, mirar).
     me.step = (dt, now) => {
-      const night = now.minutes >= NIGHT || now.minutes < DAWN, foe = now.me; if (now.fall > .12) { wet += dt; dry = 0; } else { dry += dt; if (dry > 5) wet = 0; }
+      const night = now.minutes >= NIGHT || now.minutes < DAWN, foe = now.me; if ((now.rain ?? now.fall) > .04) { wet += dt; dry = 0; } else { dry += dt; if (dry > 5) wet = 0; }
       age += dt; if (me.recall && Ojos.left(me.recall, age) <= 0 && !me.chasing) me.recall = null; if (p.watch && now.seen && (now.sneak || now.bare || me.chasing)) { me.recall = Ojos.recall(p, foe, age, int); peeked += dt; } else if (peeked > 0) { if (!now.seen && !me.chasing && want === 'rutina' && peeked > .12 && me.recall) { const m = me.recall; if (puerta() || !Mente.prudent(p, 'sale', {loud: true}).ok) p.heed = {at: [m.at[0], m.at[1] + 1.5, m.at[2]], t: 2.5}; else { set('curiosea'); place0 = [...m.at]; wait = .5; } } peeked = 0; }
       if (p.watch) {
         // Lo que lo mueve: quien anda a escondidas, o con el arma desnuda sin guardarla.
         if (!me.chasing && now.seen && (now.sneak || now.bare)) ripe += dt; else ripe = Math.max(0, ripe - dt * .5); if (!me.chasing && ripe > (now.sneak ? .4 : 2.2) * (age < grudge ? .4 : 1)) alarm(foe.pos);
-      } else if (home && !day && want !== 'huye') { const shelter = night || wet > 1.2; if (shelter && want !== 'casa') set('casa'); else if (!shelter && want === 'casa' && dry > 5) set('rutina'); }
+      } else if (home && !day && p.beingId !== 'guard' && want !== 'huye') { const shelter = night || wet > 1.2; if (shelter && want !== 'casa') set('casa'); else if (!shelter && want === 'casa' && dry > 5) set('rutina'); }
 
       if (w.mode === 'rest' && want !== 'rutina') { w.rise(); return {}; } if (want !== 'rutina' && want !== 'platica') w.work = w.tool = null;
       if (want === 'persigue') {
@@ -176,7 +179,7 @@
         if (wait > 0) { wait -= dt; return {}; } if (pilot.state === 'quieto' && !(inside() && far(nest) < .8)) go(nest[0], nest[2], {y: nest[1], need: want === 'huye', run: want === 'huye' || now.fall > .12 && !inside()}); else if (pilot.state === 'fallo' || pilot.state === 'cerca') { pilot.stop(); wait = 6; }
         if (pilot.state === 'llego' && want === 'huye') { stood += dt; if (stood > 18) { stood = 0; set('rutina'); } return {}; } return pilot.busy || pilot.state === 'espera' ? pilot.drive(dt) : {};
       }
-      if (day) { if (wait > 0) { wait -= dt; return {}; } now.storm = wet > 2.5 || want === 'rutina' && dry < 5 && wet > 0; return day.step(dt, now); }
+      if (day) { if (wait > 0) { wait -= dt; return {}; } now.storm = !p.watch && p.beingId !== 'guard' && wet > .8; return day.step(dt, now); }
       if (now.talking) { return w.mode === 'ground' ? {} : pilot.drive(dt); } if (wait > 0) { wait -= dt; return {}; }
       if (p.path) {
         if (pilot.busy || pilot.state === 'espera') return pilot.drive(dt); if (pilot.state === 'llego' || pilot.state === 'cerca' || pilot.state === 'fallo') { pilot.stop(); leg = (leg + 1) % p.path.length; wait = p.path[leg].pause ?? (p.brisk ? .5 : 1.6); return {}; }

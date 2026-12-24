@@ -31,3 +31,14 @@ test('nadar: el río cubre, se flota, se sale por la orilla y el aire se acaba',
   const t = M.traits({str: 10, dex: 10, con: 10, speed: 30, height: 1.7, bound: place.bound}), said = [], w = M.walker(place.space, t, {at: [16, 0, 38], tell: e => said.push(e.kind)}); w.put([16, place.space.ground(16, 38).y, 38], 0); const go = (n, o) => { for (let i = 0; i < n * 60; i++) w.step(1 / 60, o); };
   go(8, {x: 0, z: 1}); assert.equal(w.mode, 'swim'); assert.ok(Math.abs(t.swim - t.walk / 2) < 1e-6); const top = w.breath; w.diving = true; go(4, {}); assert.ok(w.under); assert.ok(w.breath < top); go(80, {}); assert.ok(said.includes('ahogo')); assert.ok(!w.under); go(25, {x: 0, z: -1}); assert.equal(w.mode, 'ground');
 });
+
+test('llovizna en el puesto: la vendedora se resguarda y vuelve a vender al secar', () => {
+  const c = town(['marta'], 9 * 60), m = c.who('marta');
+  assert.ok(m.mind.selling);
+  c.run(2, {rain: .08});
+  assert.equal(m.mind.day.job.e.where, 'casa');
+  c.run(3);
+  assert.equal(m.mind.day.job.e.where, 'casa');
+  c.run(60);
+  assert.ok(m.mind.selling);
+});

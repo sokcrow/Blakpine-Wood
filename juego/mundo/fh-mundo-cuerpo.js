@@ -150,6 +150,19 @@
       if (st.door > 0 && me.task) { const T = me.task, m = L[T.hand].m, push = T.push * st.door, k = T.force ? 2.4 : T.threw ? 1.8 : 1; bend('Hips', .07 * push * k, -m * .10 * push * k, 0); bend('Spine', .08 * push * k, -m * .14 * push * k, 0); }
       if (me.armed && me.draw > 0 && me.draw < 1 && S && off <= 0) { const u = me.draw, m = L[S.side].m, k = S.cross ? -m * (.34 * ease(0, .25, u) * (1 - ease(.3, .66, u)) - .44 * ease(.4, .72, u) * (1 - ease(.8, 1, u))) : 0; bend('Spine', .06 * sin(u * PI), k, 0); bend('Chest', 0, k * .9, 0); }
       if (tool) { const k = tool.k, e = tool.lean * k, y = tool.twist * k; bend('Hips', e * .42, y * .25, 0); bend('Spine', e * .36, y * .40, 0); bend('Chest', e * .22, y * .35, 0); bend('Neck', -e * .22, -y * .4, 0); hip[1] -= tool.dip * k * tall; hip[2] -= e * .11 * tall; }
+      // Una sola reacción a la vez. Al cambiar el tiempo, bajar primero las manos.
+      const freeWeather = me.mode === 'ground' && firm > .95 && !busyHand && !me.drawn && !(me.draw > 0)
+        && !me.fight && !me.cast && !me.work && !me.task && !tool && !me.bash && !me.rest
+        && cr < .05 && prone === 0 && flank < .05 && !(me.balance > .05) && !me.aloft;
+      const climate = freeWeather ? me.weather : null;
+      if (!st.weatherWeight) st.weather = climate;
+      const tWeather = st.t + (me.weatherOffset || 0), wipe = tWeather % 8;
+      const active = climate && climate === st.weather && (climate !== 'heat' || wipe < 1.55);
+      st.weatherWeight = toward(st.weatherWeight || 0, active ? 1 : 0, dt * (active ? 2.2 : 2.3));
+      const gesture = freeWeather ? ease(0, 1, st.weatherWeight) : 0;
+      const chill = st.weather === 'cold' ? gesture : 0;
+      const shiver = chill * sin(tWeather * 31) * (.5 + .5 * sin(tWeather * 3));
+      if (chill) bend('Chest', .09 * chill, .018 * shiver, .014 * shiver);
       // --- la mirada
       const see = me.look ? toModel(me.look) : null, eye = tall * .92, want = scaling ? scaling.turn === 'down' ? [-near1(scaling.b, TURN.down.fR + .15) * .62 * scaling.go, .55 * scaling.go] : scaling.turn === 'up' ? [near1(scaling.b, TURN.up.hL + .12) * .28 * scaling.go, -.10 - .38 * scaling.go] : [scaling.dir[0] * .7 * scaling.go, -.05] : step_down() ? [.45 * sin((me.pos[1] - me.ladder.y0) / (stride() * RUNG) * 2 * PI), .5] : flank > .4 ? [1.15 * (st.sideTo || 0), 0] : me.gaze ? [me.gaze[0], me.gaze[1] || 0] : see && see[2] > -.3 && !off ? [atan2(see[0], max(.15, see[2])), atan2(eye - see[1], hypot(see[0], see[2]))] : [st.spin * .25, me.ledge ? .5 : 0]; st.look[0] += (max(me.gaze ? -1.25 : -1, min(me.gaze ? 1.25 : 1, want[0])) - st.look[0]) * min(1, dt * (me.gaze ? 14 : 5)); if (scaling || !(st.climb > .5 && me.move?.[1] > 0)) st.look[1] += (max(-.6, min(.6, want[1])) - st.look[1]) * min(1, dt * 5);
       bend('Neck', st.look[1] * .4 - stoop * .48, st.look[0] * .4, 0); bend('Head', st.look[1] * .6 - stoop * .48, st.look[0] * .55, 0);
@@ -285,6 +298,20 @@
           else if (W1 === 'limpia') { const v = t * 4.2; if (main) { at = [(.03 + .06 * sin(v)) * tall, .575 * tall, (.23 + .035 * cos(v)) * tall]; point = nrm([-.3, -.15, 1]); palm = [0, -1, 0]; curl = .25; } else { at = [m * .12 * tall, .575 * tall, .17 * tall]; point = nrm([0, -.2, 1]); palm = [0, -1, 0]; curl = .2; } }
           else if (W1 === 'ofrece') { const k = ease(.1, .3, (t * .16 + (main ? 0 : .5)) % 1) * (1 - ease(.55, .75, (t * .16 + (main ? 0 : .5)) % 1)); at = mix([m * .10 * tall, .575 * tall, .17 * tall], [m * .17 * tall, .66 * tall, .25 * tall], k); point = nrm([m * .3 * k, -.2 + .3 * k, 1]); palm = nrm(mix([0, -1, 0], [-m * .2, 1, 0], k)); curl = .2; }
           else { const k = ease(.2, .35, (t * .23 + (main ? 0 : .4)) % 1) * (1 - ease(.5, .7, (t * .23 + (main ? 0 : .4)) % 1)); w = k * firm; at = [m * .12 * tall, (.60 + .05 * sin(t * 5)) * tall, .20 * tall]; point = nrm([-m * .1, .35, 1]); palm = nrm([-m * .5, .8, 0]); curl = .25; }
+          st.hand[s] = 0;
+        } else if (gesture > .01 && (chill || s === 'R') && !gun?.w && !grips && !(b.sheath?.colors?.shield && s !== toolHand)) {
+          // Objetivos en el espacio del cuerpo. arm resuelve la longitud de cada segmento.
+          w = gesture;
+          if (chill) {
+            at = add(X[id.Chest], [m * .027 * tall, (.025 + m * .035 + .005 * shiver) * tall, .151 * tall]);
+            point = nrm([-m, .3, .08]); palm = [0, 0, -1]; curl = .48;
+            pole = nrm([m * .5, -1, .12]);
+          } else {
+            const rain = st.weather === 'rain', sweep = rain ? .05 : ease(.42, 1.42, wipe);
+            at = add(X[id.Head], [m * (.085 - sweep * .083) * tall, (rain ? .109 : .073) * tall, (rain ? .122 : .096) * tall]);
+            point = nrm([-m, .16, .08]); palm = rain ? [0, -1, 0] : [0, 0, -1];
+            pole = nrm([m, -.52, .35]);
+          }
           st.hand[s] = 0;
         } else if (hug && armed !== s) {
           // Cerca de una pared, la mano la busca y se queda en ella un paso.
