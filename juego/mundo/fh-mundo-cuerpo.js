@@ -144,15 +144,15 @@
     function ridePose(m){
       const k=sat(m.blend),before=[lift(Q,id.ThighL),lift(Q,id.ThighR)],h=height,g=m.gait==='galope'?1:m.gait==='trote'?.6:.2;
       const at=(x,y,z)=>[m.center[0]+cos(m.yaw)*x+sin(m.yaw)*z,y,m.center[1]-sin(m.yaw)*x+cos(m.yaw)*z];
-      const seat=toModel(at(0,m.seatY+.035,-.13));
+      const scale=m.horseScale||1,seat=toModel(at(0,m.seatY+.035,m.seatZ??-.13));
       for(let i=0;i<3;i++)hip[i]=lerp(hip[i],seat[i],k);
       bend('Hips',.045*g*k,0,0);bend('Spine',(.10*g+.025*sin(st.t*5))*k,0,st.lean*.65*k);bend('Chest',.09*g*k,0,0);
       trace();
       for(const side of ['L','R']){
-        const v=L[side].m,y=m.horseY+max(1.04,1.77-.36*h),
-          foot=toModel(at(v*.465,y,.035)),toe=qm(ax([0,1,0],v*.12),ax([1,0,0],.12));
+        const v=L[side].m,y=m.horseY+max(.9,1.77*scale-.36*h),
+          foot=toModel(at(v*.465*scale,y,.035*scale)),toe=qm(ax([0,1,0],v*.12),ax([1,0,0],.12));
         leg(side,foot,{toe,k,pole:[v*1.1,.26,.85],w:k});
-        const hand=toModel(at(v*.19,m.seatY+.17*h,.34+.035*g));
+        const hand=toModel(at(v*.19*scale,m.seatY+.17*h,(.34+.035*g)*scale));
         arm(side,hand,nrm([-v*.10,-.10,1]),[0,-1,0],k,{curl:.76,pole:[v*.85,-.8,-.3]});
       }
       cloth(before);

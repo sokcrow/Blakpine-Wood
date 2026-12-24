@@ -1,14 +1,14 @@
 /* Eirden: caballo libre y jinete. No consume ni mueve las carretas del abasto. */
 (function(root,factory){
- const api=Object.freeze(factory(typeof module==='object'&&module.exports?require('./fh-mundo-forma'):root.FHMundoForma,typeof module==='object'&&module.exports?require('./fh-mundo-sitio'):root.FHMundoSitio));
+ const api=Object.freeze(factory(typeof module==='object'&&module.exports?require('./fh-mundo-forma'):root.FHMundoForma,typeof module==='object'&&module.exports?require('./fh-mundo-sitio'):root.FHMundoSitio,typeof module==='object'&&module.exports?require('./fh-mundo-transporte'):root.FHMundoTransporte));
  if(typeof module==='object'&&module.exports)module.exports=api;root.FHMundoMontura=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(F,Site){
+})(typeof globalThis!=='undefined'?globalThis:this,function(F,Site,Trans){
  'use strict';
  const {sin,cos,hypot,atan2,abs,PI,min,max}=Math,clamp=(v,a,b)=>min(b,max(a,v)),mix=(a,b,k)=>a+(b-a)*k,smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
  const GAITS=[{id:'paso',name:'Paso',speed:1.65},{id:'trote',name:'Trote',speed:3.25},{id:'galope',name:'Galope',speed:5.5}];
- const SAMPLES=[[-.69,.49],[-.05,.55],[.65,.47],[1.27,.26]], REVERSE=1.10, SEAT={y:1.78,z:-.13},turn=(a,b)=>atan2(sin(b-a),cos(b-a));
+ const SCALE=Trans.HORSE_RIG_SCALE,SAMPLES=[[-.69,.44],[-.05,.47],[.65,.40],[1.12,.26]], REVERSE=1.10, SEAT={y:1.78*SCALE,z:-.13*SCALE},turn=(a,b)=>atan2(sin(b-a),cos(b-a));
  function offset(p,x,z){return [p.x+cos(p.yaw)*x+sin(p.yaw)*z,p.z-sin(p.yaw)*x+cos(p.yaw)*z];}
- const solid=h=>F.box(h.x,h.y+.18,h.z,1.06,1.61,2.58,h.yaw,{mat:'tabla',hidden:true});
+ const solid=h=>F.box(h.x,h.y+.14,h.z,.88,1.41,2.38,h.yaw,{mat:'tabla',hidden:true});
  function bodyFree(space,who,x,y,z,r){
    return !(space.bodies?.()||[]).some(b=>b!==who&&b?.pos&&abs(b.pos[1]-y)<2.0&&hypot(b.pos[0]-x,b.pos[2]-z)<r+.29);
  }
@@ -21,7 +21,7 @@
      for(let [z,r] of samples){
        const [x,zz]=offset(p,0,z),f=space.floorAt(x,zz,p.y+.27,W);
        if(abs(f.y-p.y)>.29||f.n[1]<.80||space.water(x,zz)>f.y+.22)return false;
-       const top=p.y+(z>1?2.28:1.81);
+       const top=p.y+(z>1?2.06:1.56);
        if(Site.blocked(space,x,zz,r+margin,p.y+.14,top,W))return false;
      }
      // Un NPC puede entrar después de montar. Permite únicamente salir de un
@@ -41,12 +41,13 @@
      }
      if(mounted){
        const [x,z]=offset(p,0,SEAT.z),top=p.y+SEAT.y+height*.57+.13;
-       if(Site.blocked(space,x,z,.48,p.y+1.45,top,W)||space.roomAbove(x,p.y+1.88,z,4)<top-p.y-1.88)return false;
+       if(Site.blocked(space,x,z,.45,p.y+SEAT.y-.24,top,W)||space.roomAbove(x,p.y+SEAT.y+.14,z,4)<top-p.y-SEAT.y-.14)return false;
      }
      return true;
    }
    function apply(h,p){space.drop(h.solids||[]);Object.assign(h,p);h.solids=[solid(h)];space.add(h.solids);}
    for(const h of list){
+     apply(h,{x:h.x,y:h.y,z:h.z,yaw:h.yaw});
      const q=saved?.[h.id];
      if(q&&[q.x,q.y,q.z,q.yaw].every(Number.isFinite)){
        if(clear(h,q,null,1.75,false))apply(h,{x:q.x,y:q.y,z:q.z,yaw:q.yaw});
@@ -84,7 +85,7 @@
    function contactInitial(h,p){
      const nearby=[];space.near(p.x,p.z,2.3,s=>{if(want(h)(s))nearby.push(s);});
      return new Set(nearby.filter(s=>SAMPLES.some(([z,r])=>{
-       const [x,zz]=offset(p,0,z);return Site.blocked(space,x,zz,r,p.y+.14,p.y+(z>1?2.28:1.81),x=>x===s);
+       const [x,zz]=offset(p,0,z);return Site.blocked(space,x,zz,r,p.y+.14,p.y+(z>1?2.06:1.56),x=>x===s);
      })));
    }
    function atGround(h,base,x,z,yaw=base.yaw){
@@ -181,7 +182,7 @@
      const k=r.phase==='montando'?smooth((r.t-.15)/.85):r.phase==='desmontando'?1-smooth(r.t/.87):1;
      me.pos=[mix(origin[0],x,k),mix(origin[1],h.y+dy+bob,p),mix(origin[2],z,k)];me.yaw=r.phase==='montando'?r.yaw+turn(r.yaw,h.yaw)*p:h.yaw;
      me.speed=abs(r.speed);me.vel=[sin(h.yaw)*r.speed,0,cos(h.yaw)*r.speed];me.mode='mounted';me.floor={y:h.y,n:[0,1,0],s:null};me.lift=0;me.offer=null;
-     me.mount={blend:p,seatY:h.y+SEAT.y+bob,horseY:h.y+bob,center:[h.x,h.z],yaw:h.yaw,gait:r.speed<-.03?'paso':GAITS[r.gear].id,speed:abs(r.speed),reversing:r.speed<-.03,phase:r.phase,side:r.side};
+     me.mount={blend:p,seatY:h.y+SEAT.y+bob,seatZ:SEAT.z,horseScale:SCALE,horseY:h.y+bob,center:[h.x,h.z],yaw:h.yaw,gait:r.speed<-.03?'paso':GAITS[r.gear].id,speed:abs(r.speed),reversing:r.speed<-.03,phase:r.phase,side:r.side};
    }
    function stop(me){
      if(!ride||ride.who!==me||ride.phase!=='montado')return {ok:false,why:'Espera a terminar de montar.'};

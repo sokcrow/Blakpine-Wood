@@ -20,7 +20,7 @@ test('montar en el puerto real, mover jinete/caballo, cambiar aire, frenar, desm
 });
 test('un muro bloquea al caballo a galope; al rodear se mueve, no atraviesa al NPC',()=>{
  const wall=F.box(0,0,7,4,4,.35),{place,h,w,r}=setup({walls:[wall]});a.ok(r.start(w));hold(r,w,60);r.change();r.change();
- hold(r,w,180,{z:1});a.ok(h.z<5.35);a.ok(h.z>1.5);a.equal(r.current.speed,0);a.equal(r.current.blocked,true);
+ hold(r,w,180,{z:1});a.ok(h.z+1.38<=6.825+.02,'el hocico a escala conserva margen antes del muro');a.ok(h.z>1.5);a.equal(r.current.speed,0);a.equal(r.current.blocked,true);
  // Colisión actualizada, no deja caja invisible en el origen.
  const original=place.space.ray([-2,.9,0],[1,0,0],4);a.equal(original,null);
  const now=place.space.ray([h.x-2,h.y+.9,h.z],[1,0,0],4);a.ok(now?.s.hidden);
@@ -63,7 +63,7 @@ test('silla y brida fijadas a huesos reales; el jinete monta a horcajadas y suje
  const b={rig:{slot,now,hip,home,parent,scale:1.75}},l=B.create(b,place.space,{height:1.75});l.set(w,w.pos,w.yaw,1/60);b.rig.pose();
  const Lf=l.where('FootL'),Rf=l.where('FootR'),hl=l.where('HandL'),hr=l.where('HandR'),pel=l.where('Hips');
  a.ok(Lf[0]>.35&&Rf[0]<-.35,'pies a ambos lados');
- a.ok(Lf[1]>1&&Rf[1]>1);a.ok(hl[0]>0&&hr[0]<0);a.ok(pel[1]>1.76&&pel[1]<1.86);T.poseRig(rig,h,h.y,1/60);T.reins(rig,[hr,hl],[Rf,Lf]);a.ok(rig.stirrups[0].loop.position.y>1);a.ok(rig.reins.every(r=>r.nodes.every(n=>Number.isFinite(n.scale.z))));
+ a.ok(Lf[1]>.87&&Rf[1]>.87);a.ok(hl[0]>0&&hr[0]<0);a.ok(pel[1]>R.SEAT.y-.04&&pel[1]<R.SEAT.y+.09);T.poseRig(rig,h,h.y,1/60);T.reins(rig,[hr,hl],[Rf,Lf]);a.ok(rig.stirrups[0].loop.position.y>.85);a.ok(rig.reins.every(r=>r.nodes.every(n=>Number.isFinite(n.scale.z))));
 });
 
 test('el personaje real del motor, humano o mediano, conserva una pose montada válida',()=>{
@@ -82,7 +82,7 @@ test('el personaje real del motor, humano o mediano, conserva una pose montada v
    for(let i=0;i<20;i++){l.set(w,w.pos,w.yaw,1/60);b.step(1/60);}
    const lf=l.where('FootL'),rf=l.where('FootR'),pel=l.where('Hips');
    a.ok([lf,rf,pel,l.where('HandL'),l.where('HandR')].flat().every(Number.isFinite));
-   a.ok(lf[0]>.24&&rf[0]<-.24,'piernas abiertas');a.ok(pel[1]>1.74&&pel[1]<1.89);
+   a.ok(lf[0]>.24&&rf[0]<-.24,'piernas abiertas');a.ok(pel[1]>R.SEAT.y-.04&&pel[1]<R.SEAT.y+.12);
    if(b.sheath){a.equal(typeof b.rig.gear,'function','la espada se mantiene en funda al montar');a.ok(b.rig.gear('Weapon'+b.sheath.side)?.p?.every(Number.isFinite));}
    b.dispose?.();
  }}finally{globalThis.Path2D=hadPath;}
@@ -181,4 +181,34 @@ test('mapa nativo: caballo superpuesto con geometría de una carreta estática s
    if(r.near(w)===h)break;
  }
  a.equal(r.action(w),'Montar');a.ok(r.start(w));hold(r,w,60);a.equal(r.current.phase,'montado');a.equal(place.animals.length,1);
+});
+
+test('GLB visible: escala de 2,04 m, galope de cuatro apoyos, IK y suela tangente al piso inclinado',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),ctx=vm.createContext({THREE,console,ArrayBuffer,Uint8Array,TextDecoder,TextEncoder,Promise});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../juego/assets/vendor/GLTFLoader.js'),'utf8'),ctx);
+ const file=fs.readFileSync(path.join(__dirname,'../forest-horror/biblioteca/modelos_glb/caballo.glb')),buf=file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength);
+ const glb=await new Promise((resolve,reject)=>new THREE.GLTFLoader().parse(buf,'',resolve,reject));
+ const view={model(){return new THREE.Group();},state:{shadows:true}};
+ const n=new THREE.Vector3(0,1,-.035).normalize(),ground=z=>z*.035;
+ const rig=T.buildHorse(view,C,{floorAt:(x,z)=>({y:ground(z),n:n.toArray()})});
+ a.ok(T.attachHorseGLB(rig,glb,false));a.ok(Math.abs(rig.node.scale.y*rig.glb.scene.scale.y-T.GLB_SCALE)<1e-6);
+ const size=new THREE.Box3().setFromObject(rig.glb.scene).getSize(new THREE.Vector3());a.ok(size.y>2&&size.y<2.1);
+ const pos={x:0,y:0,z:0,yaw:0,ridden:true},dt=1/60,last=new Map();
+ let suspension=0,contacts=0,maxError=0,starts=new Set();
+ for(let i=0;i<320;i++){
+   pos.z+=5.5*dt;pos.y=ground(pos.z);T.poseRig(rig,pos,pos.y,dt);if(i<100)continue;
+   const f=rig.glb.ik.feet;if(f.every(p=>!p.stance))suspension++;
+   for(const p of f){
+     if(p.stance){
+       const up=new THREE.Vector3(0,1,0).applyQuaternion(p.foot.getWorldQuaternion(new THREE.Quaternion()).multiply(p.restQ.clone().invert()));
+       a.ok(up.dot(n)>.9999,'la suela mantiene la normal, aunque el corvejón se doble');
+       a.ok(Math.abs(p.actual.y-ground(p.actual.z))<.009,'la suela no flota ni atraviesa');
+       if(last.get(p)?.on)a.ok(Math.abs(p.actual.z-last.get(p).z)<.014,'apoyo estable durante el avance');
+       if(last.get(p)&&!last.get(p).on)starts.add(p.index);
+       maxError=Math.max(maxError,p.error);contacts++;
+     }
+     last.set(p,{on:p.stance,z:p.actual.z});
+   }
+ }
+ a.ok(suspension>10);a.ok(contacts>200);a.equal(starts.size,4);a.ok(maxError<.010);
 });
