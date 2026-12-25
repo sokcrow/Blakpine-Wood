@@ -49,6 +49,16 @@
   return {path:null,k:0,id:tag+'-local',visible:true,cargo,loaded:positive(cargo),park:map.park};
  }
  function pose(plan){return plan.path?sample(plan.path,plan.k):{x:plan.park[0],z:plan.park[1],yaw:plan.park[2]};}
+ // Punto a pie junto al eje del carro; nunca dentro de su volumen ni del tiro.
+ // La elección de lado tiene histéresis en el juego y se comprueba el camino
+ // antes de dar una orden de caminar. La función no mueve al PJ.
+ function escortPoint(p,player,safe,prefer=0){
+   if(!p||!player||!Number.isFinite(p.yaw))return null;
+   const c=cos(p.yaw),s=sin(p.yaw),sides=prefer?[prefer,-prefer]:[-1,1];
+   const choices=sides.map(side=>({side,x:p.x+c*side*3.4-s*1.7,z:p.z-s*side*3.4-c*1.7}));
+   if(!prefer)choices.sort((a,b)=>hypot(a.x-player[0],a.z-player[2])-hypot(b.x-player[0],b.z-player[2]));
+   return choices.find(q=>safe(q))||null;
+ }
  // El seguimiento de ruta suaviza saltos de reloj y no cruza un cuerpo o suelo no apto.
  // Si se carga muy tarde o no hay observador próximo se puede aplicar directamente la proyección.
  function step(current,target,dt,safe,rate=1.7){
@@ -463,5 +473,5 @@
    }
    return {step,active,dispose(){for(const rig of active.values())removeRig(view,rig);active.clear();}};
  }
- return {routes,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,attachHorseGLB,poseRig,gait,animals,removeRig,tailPhysics,horseBob,AIRES,reins,HORSE_RIG_SCALE,GLB_SCALE,GLB_GAITS,glbFootPhase};
+ return {routes,escortPoint,length,sample,footprint,blocked,plan,pose,step,solids,motion,animation,unload,sweep,buildRig,buildHorse,attachHorseGLB,poseRig,gait,animals,removeRig,tailPhysics,horseBob,AIRES,reins,HORSE_RIG_SCALE,GLB_SCALE,GLB_GAITS,glbFootPhase};
 });

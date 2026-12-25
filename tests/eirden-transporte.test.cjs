@@ -221,3 +221,21 @@ test('guía de Sok: articulaciones alcanzan sus puntos de perfil y las normales 
    }
  }
 });
+
+test('el punto de escolta queda al lateral del carro y nunca manda al PJ cruzar un lado bloqueado',()=>{
+ const T=require('../juego/mundo/fh-mundo-transporte'),p={x:3,z:-7,yaw:Math.PI*.25,y:0};
+ const q=T.escortPoint(p,[5,0,-9],v=>!T.blocked(p,[[v.x,0,v.z]]));a.ok(q);a.equal(T.blocked(p,[[q.x,0,q.z]]),false);
+ const alternate=T.escortPoint(p,[5,0,-9],v=>v.side!==q.side,q.side);a.equal(alternate.side,-q.side);
+ a.equal(T.escortPoint(p,[5,0,-9],()=>false),null);
+});
+
+test('el viajero puede salir por el portón norte de Vado y andar hasta la explanada de descarga sin caída ficticia',()=>{
+ const M=require('../juego/mundo/fh-mundo-paso'),p=L.place(require('../juego/mundo/fh-mundo-villa')),events=[];
+ const actor=M.walker(p.space,M.traits({str:16,dex:12,height:1.72,bound:p.bound}),{at:[0,0,-52],yaw:Math.PI,tell:e=>events.push(e)});
+ for(let i=0;i<620;i++)actor.step(1/60,{x:0,z:-1});
+ a.ok(actor.pos[2]<-69&&actor.pos[2]>-71);
+ for(let i=0;i<360;i++)actor.step(1/60,{x:1,z:0});
+ a.ok(Math.hypot(actor.pos[0]-10,actor.pos[2]+70)<1);
+ a.equal(actor.mode,'ground');
+ a.equal(events.some(e=>e.kind==='orilla'||e.kind==='caida'),false);
+});

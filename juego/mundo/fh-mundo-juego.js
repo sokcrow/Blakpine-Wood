@@ -20,7 +20,7 @@
   // Los lugares que se pueden visitar. El campo de pruebas sigue ahí, con una zona para cada movimiento.
   const MAPS = {puerto: () => root.FHMundoPuerto, odhar: () => root.FHMundoOdhar, villa: () => root.FHMundoVilla, campo: () => root.FHMundoCampo}, WHERE = 'lumen.mundo.lugar';
   function chosen() { let id = new URLSearchParams(root.location.search).get('mapa'); try { id ||= root.localStorage.getItem(WHERE); } catch {} return (MAPS[id] || MAPS.odhar)() || root.FHMundoCampo; }
-  function visit(id, {journey = false} = {}) { const old = root.FHMundo; if(old?.mounted){old.disallowRide();return false;} if (journey && old?.live && old.map.city && MAPS[id]().city && !old.travelWorld(id)) return false; try { root.localStorage.setItem(WHERE, id); } catch {} if (old?.live) old.stop(); const stage = doc.getElementById('mundo'), c = stage.querySelector('canvas'), hud = stage.querySelector('.m-hud'), note = hud.querySelector('.m-note'); c.replaceWith(c.cloneNode(false)); note?.replaceChildren(); hud.replaceChildren(...(note ? [note] : [])); return root.FHMundo = start({map: MAPS[id]()}); }
+  function visit(id, {journey = false} = {}) { const old = root.FHMundo; if(old?.mounted){old.disallowRide();return false;} if (journey && old?.live && old.map.city && MAPS[id]().city && !old.travelWorld(id)) return false; try { root.localStorage.setItem(WHERE, id); const url=new URL(root.location.href);url.searchParams.set('mapa',id);url.searchParams.delete('zona');root.history.replaceState(root.history.state,'',url.href); } catch {} if (old?.live) old.stop(); const stage = doc.getElementById('mundo'), c = stage.querySelector('canvas'), hud = stage.querySelector('.m-hud'), note = hud.querySelector('.m-note'); c.replaceWith(c.cloneNode(false)); note?.replaceChildren(); hud.replaceChildren(...(note ? [note] : [])); return root.FHMundo = start({map: MAPS[id]()}); }
 
   function start({map = chosen(), forceSoft = false} = {}) {
     const ends = new AbortController(), {signal} = ends, tag = map.id || 'campo';
@@ -137,7 +137,7 @@
     // El agua y la comida de cada casa.
     const LAR = `lumen.${tag}.hogar`, pantry = (() => { try { return JSON.parse(root.localStorage.getItem(LAR)) || null; } catch { return null; } })(), hogar = place.homes.length ? root.FHMundoHogar.create({homes: place.homes.map(o => { const n = (map.people || []).filter(p => p.home === o.id).length; return {id: o.id, bocas: todos.filter(p => p.home === o.id).length || 3, sola: !n}; }), saved: pantry, minute: sky.view.minute || 0}) : null, larder = () => { if (hogar) try { root.localStorage.setItem(LAR, JSON.stringify(hogar.save())); } catch {} };
     // Si se dejó pasar el tiempo de golpe, cada quien aparece donde le toca a esa hora.
-    let dockCargo = null,dockKey=null, vehicle = null, targetVehicle = null, vehiclePlan = null;
+    let dockCargo = null,dockKey=null, vehicle = null, targetVehicle = null, vehiclePlan = null, escortWalk=null, escortMoving=0, escortNotified=null, escortFollow=false, escortSide=0;
     const Trans = root.FHMundoTransporte, horses=Trans.animals(view,root.FHMundoCosas,place.animals||[],(x,z,h)=>place.space.floorAt(x,z,h.y+.27,s=>!s.ghost&&!h.solids?.includes(s))),
       RIDE='lumen.'+tag+'.monturas', riding=root.FHMundoMontura.create(place,open_(RIDE)||{});
     const disallowRide=()=>say('Desmonta primero para hacer eso.','ya',{short:'Desmonta primero'});
@@ -215,6 +215,71 @@
       }
       if(!r.saved)say('No se pudo guardar el abasto. No cierres la partida todavía.','bad');
       return r.saved;
+    }
+    // Contrato de la caravana: se contrata junto al carro real, se sigue su
+    // salida a pie, y solo entonces se habilita el viaje acompañado.
+    function escortSafe(){return me&&me.mode==='ground'&&!riding.current&&!combate?.on&&!combate?.talking&&!ley?.asking&&!sueno.asleep&&!sky.view.moving&&!trato.tiempo.task()&&trato.danger<.5&&life().hp>0;}
+    function escortEvidence(id,pending=false){
+      if(!escortSafe()||!vehicle||!vehiclePlan?.visible||vehiclePlan.id!==(pending?tag+'-local':id+'-salida')||!vehicle.last||!vehicle.node.visible)return null;
+      const p=vehicle.last,y=place.land.ground(p.x,p.z).y,d=hypot(me.pos[0]-p.x,me.pos[2]-p.z);
+      return {id:vehiclePlan.id,k:vehiclePlan.k,near:d<=8&&abs(me.pos[1]-y)<2};
+    }
+    function escortAt(x,z,r=8){return escortSafe()&&Number.isFinite(x)&&Number.isFinite(z)&&hypot(me.pos[0]-x,me.pos[2]-z)<=r&&abs(me.pos[1]-place.land.ground(x,z).y)<2;}
+    function escortAtExit(){const q=Trans.routes[tag]?.out?.at(-1);return !!q&&escortAt(q[0],q[1]);}
+    function escortNearDepot(){const q=Trans.routes[tag]?.park;return !!q&&escortAt(q[0],q[1]);}
+    function escortGuide(){
+      if(!escortFollow)return null;if(!escortSafe()){escortFollow=false;escortSide=0;return null;}const c=red?.escortActive(hero.name);
+      if(!c||c.from!==tag||!['reservada','escolta'].includes(c.status)){escortFollow=false;escortSide=0;return null;}
+      const route=Trans.routes[tag],active=vehiclePlan?.id===(c.status==='reservada'?tag+'-local':c.id+'-salida')&&vehicle?.last;
+      const end=route?.out?.at(-1);
+      if(c.status==='escolta'&&!active&&end&&escortAtExit()){escortFollow=false;escortSide=0;return null;}
+      if(!active&&!(end&&c.status==='escolta'&&c.k>=.8))return null;
+      const p=active?vehicle.last:Trans.pose({path:route.out,k:1});
+      const valid=q=>{
+        const ground=place.space.floorAt(q.x,q.z,me.pos[1]+.6),y=ground.y,d=hypot(q.x-me.pos[0],q.z-me.pos[2]);
+        if(!Number.isFinite(y)||abs(y-me.pos[1])>1.1||place.space.water(q.x,q.z)>y+.08||Trans.blocked({...p,y},[[q.x,y,q.z]],.4))return false;
+        if(d<.2)return true;return !place.space.ray([me.pos[0],me.pos[1]+.8,me.pos[2]],[(q.x-me.pos[0])/d,0,(q.z-me.pos[2])/d],d,{want:o=>!o.ghost});
+      };
+      const q=Trans.escortPoint(p,me.pos,valid,escortSide);if(!q)return null;escortSide=q.side;
+      const dx=q.x-me.pos[0],dz=q.z-me.pos[2],d=hypot(dx,dz);if(d<.40)return {x:0,z:0};
+      const pace=min(1,d*.63);return {x:dx/d*pace,z:dz/d*pace};
+    }
+    function escortStep(dt){
+      if(!red||!me)return;const c=red.escortActive(hero.name),now=[...me.pos],d=escortWalk?hypot(now[0]-escortWalk[0],now[2]-escortWalk[2]):0;escortWalk=now;escortMoving=d>.001&&d<.6?2:Math.max(0,escortMoving-dt);
+      if(c?.status!=='escolta'||c.from!==tag||!escortSafe()){red.escortBreak();escortMoving=0;return;}
+      const observed=escortEvidence(c.id);if(!observed?.near){red.escortBreak();escortMoving=0;return;}
+      if(red.escortObserve({id:c.id,player:hero.name,observed,walking:escortMoving>0&&d<.6})){
+        const v=red.escortView(hero.name).active;
+        if(v.credit>=.45&&v.k>=.80&&escortNotified!==c.id){escortNotified=c.id;say('Salida escoltada. Acércate al final del camino para viajar con la caravana.','good',{short:'Escolta · Viajar'});}
+      }
+    }
+    function escortTravel(c){
+      if(!escortSafe())return say('Para viajar con la caravana, ponte de pie y termina la actividad.','bad');
+      const args={id:c.id,player:hero.name,atExit:escortAtExit()},r=c.status==='viaje'?red.escortResume(args):red.escortBeginTravel(args);
+      if(!r.ok)return say(r.why||'No se puede retomar este viaje.','bad');
+      if(r.minutes>0){if(!sky.clock.wait(r.minutes))return say('No se pudo avanzar el viaje.','bad');sky.step(0);if(!logisticsTick())return;}
+      const end=red.escortEndTravel(args);if(!end.ok)return say(end.why,'bad');
+      say('Llegaste con la caravana. Acércate a su descarga cuando termine para cobrar.','good');
+      visit(end.to,{journey:false});
+    }
+    function escortPanel(){
+      const box=el('section','m-goods');box.append(el('h3','','Contratos de escolta'));
+      if(!red)return box;const q=red.escortView(hero.name),c=q.active;
+      const row=(title,sub,buttons=[])=>{const d=el('div'),h=el('span');h.append(el('strong','',title),el('small','',sub));d.append(h,...buttons);box.append(d);};
+      const btn=(label,f,disabled=false)=>{const b=el('button','',label);b.type='button';b.disabled=disabled;b.onclick=f;return b;};
+      if(c){
+        const follow=btn(escortFollow?'Dejar de acompañar':'Acompañar a pie',()=>{escortFollow=!escortFollow;escortSide=0;panel(false);say(escortFollow?'Acompañas el carro por el lateral. Moverte manualmente cancela el seguimiento.':'Dejas de seguir al carro.','ya');},tag!==c.from||!escortSafe());
+        const abandon=btn('Renunciar',()=>{const r=red.escortAbandon({id:c.id,player:hero.name});say(r.ok?'Renuncias al contrato. No recibes paga.':'No se pudo guardar la renuncia.',r.ok?'ya':'bad');panel(true);});
+        if(c.status==='reservada'){row('Reserva · '+root.FHMundoRed.NAMES[c.to],'Salida prevista en '+Math.max(0,c.depart-red.view().minute)+' min. Quédate junto al carro cargado y acompáñalo a pie cuando arranque.',[follow,abandon]);}
+        else if(c.status==='escolta'){
+          const expired=!red.view().shipments.some(t=>t.id===c.id&&t.status==='en_camino'),pct=Math.floor(Math.min(1,c.credit/q.minimum)*100),ready=red.escortReady({id:c.id,player:hero.name,atExit:escortAtExit()});
+          row('Escolta · '+root.FHMundoRed.NAMES[c.to], expired?'La caravana partió sin que la acompañaras. Renuncia para tomar otro contrato.':'Marcha acompañada '+pct+'%. Sigue a pie por el lateral del carro hasta el final del camino. Paga '+T.coins(c.pay)+'.',[follow,btn('Viajar con la caravana',()=>escortTravel(c),!ready),abandon]);
+        }else if(c.status==='viaje')row('Viaje iniciado','Retoma el viaje para llegar con la carga.',[btn('Retomar viaje',()=>escortTravel(c),tag!==c.from||!escortSafe()),abandon]);
+        else row('Entrega · '+root.FHMundoRed.NAMES[c.to],'Espera que termine la descarga y acércate al carro de destino.',[btn('Cobrar '+T.coins(c.pay),()=>{const r=red.escortClaim({id:c.id,player:hero.name,nearDepot:escortNearDepot()});say(r.ok?'Escolta completada. Cobras '+T.coins(r.pay)+'.':r.why,r.ok?'good':'bad');panel(true);},tag!==c.to||!escortNearDepot()||red.view().shipments.some(t=>t.id===c.id)),abandon]);
+      }else if(q.offers.length){
+        for(const t of q.offers){const observation=escortEvidence(t.id,t.pending);row('Escoltar a '+root.FHMundoRed.NAMES[t.to],T.coins(t.pay)+' al entregar. '+(t.pending?'Sale en '+Math.max(0,t.depart-red.view().minute)+' min; reserva junto al carro cargado.':'Acércate al carro cargado al iniciar la salida.'),[btn('Aceptar escolta',()=>{const r=red.escortAccept({id:t.id,player:hero.name,observed:escortEvidence(t.id,t.pending)});say(r.ok?(r.contract.status==='reservada'?'Escolta reservada. Sigue al carro a pie cuando salga.':'Contrato aceptado. Sigue al carro a pie hasta la salida.'):r.why,r.ok?'good':'bad');panel(false);},!observation?.near||observation.k>.20)]);}
+      }else box.append(el('p','m-help','Sin escoltas disponibles. El encargado del puerto contrata antes de salir una caravana de suministros hacia Vado del Sauce.'));
+      if(q.done)box.append(el('small','m-help','Escoltas completadas: '+q.done));return box;
     }
     function travelWorld(to) {
       if(riding.current){disallowRide();return false;}
@@ -400,7 +465,7 @@
       const facts = el('div', 'm-facts'), fact = (id, name, v) => { const n = el('span'); n.title = name; n.setAttribute('aria-label', `${name}: ${v}`); n.append(I.icon(doc, id), el('b', '', String(v)), el('small', '', name)); facts.append(n); }; fact('curar', 'Vida', `${life().hp}/${life().max}`); fact('escudo', 'Armadura', alcoba.ac()); fact('pared', 'Atletismo', sign(sheet.athletics)); fact('oculto', 'Sigilo', sign(sheet.stealth)); fact('ojo', 'Percepción', wits(hero).passive);
       const fold = (name, ...nodes) => { const d = el('details', 'm-fold'); d.append(el('summary', '', name), ...nodes); return d; }, okRow = el('div', 'm-row'); okRow.append(ok); robeBtn.prepend(I.icon(doc, 'ropa'));
       const history = () => { const l = el('ol', 'm-log'); for (const e of [...log].reverse().slice(0, 40)) { const li = el('li', e.tone); li.append(el('small', '', e.hour), e.text); l.append(li); } return log.length ? l : el('p', 'm-help', 'Aquí queda lo que vaya pasando.'); };
-      const T_ = I.tabs(doc, [{id: 'ficha', name: 'Ficha', icon: 'escudo', nodes: () => [blocks, facts, robe, own, fold('Lo que puede hacer', out), fold('Cambiar números', fields, okRow)]}, {id: 'magia', name: 'Conjuros', icon: 'foco', nodes: () => [book]}, {id: 'registro', name: 'Registro', icon: 'libro', nodes: () => [history()]}, {id: 'partida', name: 'Partida', icon: 'mapa', nodes: () => [saves, el('p', 'm-help', 'Se guarda sola en este aparato. El archivo sirve para llevarla a otro.'), el('h3', '', 'Viajar'), trips, ...(map.city?[supplyPanel()]:[]), ...((l = [...(jobs?.list(id => trato.label(people.find(p => p.id === id) || {name: id})) || []), ...(estado.debt ? [{where: 'Deuda', text: `Rescate: ${T.coins(estado.debt)}.`}] : [])]) => l.length ? [el('h3', '', 'Encargos'), ((o = el('ol', 'm-log')) => { for (const v of l) { const li = el('li'); li.append(el('small', '', v.where), v.text); o.append(li); } return o; })()] : [])(), ...(estado.events.length ? [el('h3', '', 'Lo que ha pasado'), ((l = el('ol', 'm-log')) => { for (const e of [...estado.events].reverse().slice(0, 12)) { const li = el('li'); li.append(el('small', '', e.where), e.text); l.append(li); } return l; })()] : [])]}, {id: 'campo', name: 'Pruebas', icon: 'ajustes', nodes: () => [quick, fold('Ir a una zona', zones), ...(map.city ? [dmBox()] : []), fold('Controles', help), foot]}], page, id => { page = id; });
+      const T_ = I.tabs(doc, [{id: 'ficha', name: 'Ficha', icon: 'escudo', nodes: () => [blocks, facts, robe, own, fold('Lo que puede hacer', out), fold('Cambiar números', fields, okRow)]}, {id: 'magia', name: 'Conjuros', icon: 'foco', nodes: () => [book]}, {id: 'registro', name: 'Registro', icon: 'libro', nodes: () => [history()]}, {id: 'partida', name: 'Partida', icon: 'mapa', nodes: () => [saves, el('p', 'm-help', 'Se guarda sola en este aparato. El archivo sirve para llevarla a otro.'), el('h3', '', 'Viajar'), trips, ...(map.city?[supplyPanel(),escortPanel()]:[]), ...((l = [...(jobs?.list(id => trato.label(people.find(p => p.id === id) || {name: id})) || []), ...(estado.debt ? [{where: 'Deuda', text: `Rescate: ${T.coins(estado.debt)}.`}] : [])]) => l.length ? [el('h3', '', 'Encargos'), ((o = el('ol', 'm-log')) => { for (const v of l) { const li = el('li'); li.append(el('small', '', v.where), v.text); o.append(li); } return o; })()] : [])(), ...(estado.events.length ? [el('h3', '', 'Lo que ha pasado'), ((l = el('ol', 'm-log')) => { for (const e of [...estado.events].reverse().slice(0, 12)) { const li = el('li'); li.append(el('small', '', e.where), e.text); l.append(li); } return l; })()] : [])]}, {id: 'campo', name: 'Pruebas', icon: 'ajustes', nodes: () => [quick, fold('Ir a una zona', zones), ...(map.city ? [dmBox()] : []), fold('Controles', help), foot]}], page, id => { page = id; });
       drawer.replaceChildren(head, T_.bar, T_.box); x.focus({preventScroll: true});
     }
     // Comprar y vender. Regla de la casa: si le caes bien, 10 % menos; si te ve con el arma en la mano, 20 % más.
@@ -431,7 +496,7 @@
       const H = t => el('h3', '', t), T_ = I.tabs(doc, [{id: 'descanso', name: 'Descanso', icon: 'fogata', nodes: () => [camp, can]}, {id: 'esperar', name: 'Esperar', icon: 'reloj', nodes: () => [pass, H('Hasta'), until]}, {id: 'clima', name: 'Clima', icon: 'nube', nodes: () => [kinds, H('Estación'), when, H('Luz y sonido'), more]}, {id: 'ritmo', name: 'Ritmo', icon: 'ajustes', nodes: () => [H('El reloj avanza'), pace, ...(map.city ? [H('Paso del tiempo, lo decide el DM'), scale, H('Compañeros de prueba'), pals, H('Compañeros ocupados'), away] : [])]}], timePage, id => { timePage = id; });
       drawer.replaceChildren(head, state, T_.bar, T_.box); show(); x.focus({preventScroll: true});
     }
-    function travel(x, z, to = [0, 0]) { if(riding.current)return disallowRide(); const y = atan2(to[0] - x, to[1] - z); me.put([x, place.space.floorAt(x, z).y, z], y); view.cam.ready = false; view.cam.yaw = me.yaw + PI; idle = 9; }
+    function travel(x, z, to = [0, 0]) { if(riding.current)return disallowRide(); red?.escortBreak(); escortWalk=null;escortMoving=0;escortFollow=false;escortSide=0; const y = atan2(to[0] - x, to[1] - z); me.put([x, place.space.floorAt(x, z).y, z], y); view.cam.ready = false; view.cam.yaw = me.yaw + PI; idle = 9; }
     // ---- letreros de cada zona
     const signs = map.signs.map(([text, x, z]) => { const n = el('span', 'm-sign', text); n.hidden = true; hud.append(n); return {n, p: [x, place.space.floorAt(x, z).y + 2.5, z]}; }), marks = Array.from({length: 4}, () => { const n = el('i', 'm-mark'); n.hidden = true; hud.append(n); return n; }), bell = () => { const n = el('span', 'm-alarm'); n.hidden = true; hud.append(n); return n; }, alarm = people.map(bell);
     function pin(n, p, show, W, H) { const s = show && view.screen(p); n.hidden = !s || s[0] < .02 || s[0] > .98 || s[1] < .04 || s[1] > .92; if (!n.hidden) { const half = n.classList.contains('m-say') ? min(n.offsetWidth / 2 + 6, W / 2) : 0; n.style.transform = `translate(${clamp(s[0] * W, half, W - half).toFixed(1)}px,${(s[1] * H).toFixed(1)}px) translate(-50%,-50%)`; } }
@@ -447,19 +512,20 @@
       w.fight = !!b.once; const v = w.prone > 0 || w.slim > .3 ? 0 : w.mode === 'ground' || w.mode === 'door' ? w.speed * (w.crouch > .4 ? 1.25 : 1) : w.script?.v || w.rest?.v || 0, pick = w.aloft && w.who.fly && b.has('Volar') ? {clip: 'Volar', rate: w.vel[1] > .5 ? 1.25 : w.vel[1] < -.4 ? .7 : 1} : A.choose({speed: v, armed: true}), free = w.armed && w.draw <= .5 && b.has('Reposo' + FREE) ? FREE : ''; if (!b.play(pick.clip + free)) b.play((b.has('Caminar' + free) && v > .15 ? 'Caminar' : 'Reposo') + free); b.group.position.set(...at); b.group.rotation.y = w.yaw; l.set(w, at, w.yaw, dt); b.step(dt, pick.rate * (w.backing && w.mode === 'door' ? -1 : 1)); if (sh) { const f = place.space.floorAt(w.pos[0], w.pos[2], w.pos[1] + .3), up = w.pos[1] - f.y; sh.visible = w.mode!=='mounted' && up < 3 && b.group.visible; sh.position.set(w.pos[0], f.y + .03, w.pos[2]); sh.rotation.set(-PI / 2 + atan2(f.n[2], f.n[1]), 0, -atan2(f.n[0], f.n[1])); sh.scale.setScalar(max(.4, 1 - up * .25)); sh.material.opacity = view.state.shadows ? .45 : 1; } }
     function frame(now) {
       if (!alive) return; root.requestAnimationFrame(frame); const dt = clamp((now - last) / 1000, 0, .1); last = now; if (!me || !body) return; tick++;
-      const c = view.cam; if (turnBy) { c.yaw += turnBy * dt * 2; idle = 0; } idle += dt; let ix = touch.x + (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0), iz = touch.z + (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); const l = hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; } const x = ix * cos(c.yaw) + iz * sin(c.yaw), z = iz * cos(c.yaw) - ix * sin(c.yaw);
+      const c = view.cam; if (turnBy) { c.yaw += turnBy * dt * 2; idle = 0; } idle += dt; let ix = touch.x + (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0), iz = touch.z + (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); const l = hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; } let x = ix * cos(c.yaw) + iz * sin(c.yaw), z = iz * cos(c.yaw) - ix * sin(c.yaw); if(l>.12||press.act||riding.current){escortFollow=false;escortSide=0;}
       // La cámara se acomoda detrás poco a poco si no la estás moviendo.
       if (idle > 1.2 && me.speed > .6 && me.slim <= 0 && !(me.prone > 0 && me.backing) && ['ground','mounted'].includes(me.mode) && l > .2) { const d = (((me.yaw + PI - c.yaw) % (2 * PI)) + 3 * PI) % (2 * PI) - PI; if (abs(d) < 2.5) c.yaw += d * min(1, dt * .9); }
       else if (idle > .8 && ['climb', 'ladder', 'hang'].includes(me.mode)) { const d = (((me.yaw + PI * .86 - c.yaw) % (2 * PI)) + 3 * PI) % (2 * PI) - PI; c.yaw += d * min(1, dt * 1.6); }
-      driveVehicle(dt); acc = min(.1, acc + dt); const before = me.mode; me.clipped = RZ.clipped(hero, alcoba.gear?.level);
+      driveVehicle(dt);const guide=escortGuide();if(guide){x=guide.x;z=guide.z;} acc = min(.1, acc + dt); const before = me.mode; me.clipped = RZ.clipped(hero, alcoba.gear?.level);
       while (acc >= STEP) {
         if(riding.current){
           const pause=sueno.asleep||combate.on||!life().hp||ley?.asking||sky.view.moving;
           riding.update(me,STEP,{x:pause?0:x,z:pause?0:z});
           if(pause&&riding.current?.phase==='montado'&&abs(riding.current.speed)<.28)riding.stop(me);
-        }else me.step(STEP, law({x: sueno.asleep ? 0 : x, z: sueno.asleep ? 0 : z, v: abs(iz) > .25 ? -iz : 0, run: touch.run || keys.has('run'), crouch: press.crouch, act: press.act, swing, peek: press.peek, look: c.yaw + PI}));
+        }else me.step(STEP, law({x: sueno.asleep ? 0 : x, z: sueno.asleep ? 0 : z, v: guide ? 1 : abs(iz) > .25 ? -iz : 0, run: touch.run || keys.has('run'), crouch: press.crouch, act: press.act, swing, peek: press.peek, look: c.yaw + PI}));
         swing = 0; press.tap = false; acc -= STEP;
       }
+      escortStep(dt);
       horses.step(me.pos,dt);
       if(riding.current){const rig=horses.active.get(riding.current.h.id);riding.pose(me,rig?(rig.glb?.bodyBob??Trans.horseBob(rig.motion)*Trans.HORSE_RIG_SCALE):0);}
       airBtn.hidden=!riding.current;low.hidden=!!riding.current;armBtn.hidden=hitBtn.hidden=castBtn.hidden=!!riding.current;
@@ -483,6 +549,7 @@
         const g = people.find(p => p.watch && p.w), seen = g?.known, n = me.lean > .5 ? me.nook : null, eye = seen ? [g.w.pos[0], g.w.pos[1] + 1.6, g.w.pos[2]] : n ? [me.pos[0] + n.dir[0] * 7, me.pos[1] + 1.6, me.pos[2] + n.dir[2] * 7] : null;
         const h = M.hiding(place.space, me, eye ? [eye] : [], {grass: place.deep(me.pos[0], me.pos[2])}), t = [], st = (id, text, tone = '', badge = '') => t.push({id, text, tone, badge}), ac = h.bonus ? ` (+${h.bonus} CA y salv. DES)` : '', cover = h.level === 'total' ? 'cobertura total' : h.level === 'ninguna' ? '' : `cobertura ${h.level === 'media' ? '½' : '¾'}${ac}`;
         if(riding.current)st('caballo','Montado · '+(riding.current.speed<-.03?'Reversa':riding.current.blocked?'Obstáculo · retrocede':riding.gait.name)); else if (me.mode === 'swim') st('nada', me.under ? `Bajo el agua: ${me.who?.fish ? 'respiras aquí' : me.breath > 36000 ? 'no necesitas aire' : me.breath > 180 ? `aire para ${Math.floor(me.breath / 60)} minutos` : `aire para ${Math.ceil(me.breath)} s`}` : place.space.rough() ? 'Nadando en agua brava' : 'Nadando', me.under && me.breath < 15 ? 'bad' : '', me.under ? String(Math.ceil(me.breath)) : ''); else if (me.aloft) t.push(me.who.fly ? 'Volando' : 'Planeando'); else if (me.wet > .35) st('agua', 'El agua te frena'); else if (me.rest) st(me.rest.b >= 1 ? 'cama' : 'silla', me.rest.b >= 1 ? 'Acostado' : 'Sentado'); else if (me.prone > .5) st('pecho', 'Pecho a tierra: avanzas a la mitad'); else if (me.slim > .5) st('pasar', 'De lado, a media velocidad'); else if (me.low && !press.crouch) st('agacha', 'Agachado: techo bajo'); else if (me.balance > .5) st('peso', 'En equilibrio');
+        const contract=red?.escortActive(hero.name);if(contract?.status==='escolta'&&contract.from===tag){const pct=Math.floor(Math.min(1,contract.credit/.45)*100),ready=red.escortReady({id:contract.id,player:hero.name,atExit:escortAtExit()});st('pie',ready?'Escolta · Viaja con la caravana':('Escolta · '+pct+'%'+(escortEvidence(contract.id)?.near?'':' · Acércate')),ready?'good':'');}else if(contract?.status==='reservada'&&contract.from===tag)st('pie','Escolta · Salida en '+Math.max(0,contract.depart-red.view().minute)+' min');else if(contract?.status==='destino'&&contract.to===tag)st('pie','Escolta · Verifica la descarga');
         if (cover && (n || h.sneak && seen)) st('escudo', cover[0].toUpperCase() + cover.slice(1), 'good', h.bonus ? '+' + h.bonus : ''); if (h.sneak && h.advantage && (seen || h.grass || n)) st('oculto', `Ventaja en Sigilo${h.grass ? ', entre pasto alto' : ''}`, 'good'); else if (h.sneak && glow !== 'clara') st('luna', glow === 'tenue' ? 'En penumbra: te notan peor' : 'A oscuras');
         { const v = sky.view, w = `${v.name}, ${Math.round(v.temp)}°`, id = I.forSky(v); if (hourAt.textContent !== v.clock) hourAt.textContent = v.clock; if (hourIs.dataset.id !== id) { hourIs.dataset.id = id; hourIs.replaceChildren(I.icon(doc, id)); } hour.setAttribute('aria-label', `Tiempo y descanso: ${v.clock}, ${w}`); hour.title = w; lampBtn.hidden = !mine.on && sky.level() === 'clara'; I.face(doc, lampBtn, 'farol', mine.on ? 'Apagar farol' : 'Encender farol'); lampBtn.setAttribute('aria-pressed', String(mine.on)); }
         if (mochila?.strain?.slow) st('bolsa', mochila.strain.text, mochila.strain.slow > 10 ? 'bad' : 'warn'); { const w = alcoba.status(); if (w) st('ropa', w, 'warn'); } if (sueno.sleepy) st('sueno', sueno.say(), 'warn'); chip.dataset.all = t.map(s => s.text).join(' · '); I.states(doc, chip, t);

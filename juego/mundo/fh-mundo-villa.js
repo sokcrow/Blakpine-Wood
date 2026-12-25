@@ -84,6 +84,10 @@
     land: {size: 168, seed: 12, wave: .7, marks: [
       {kind: 'colina', x: -66, z: -74, r: 16, h: 4}, {kind: 'colina', x: 62, z: 76, r: 18, h: 3.4}, {kind: 'colina', x: -58, z: 78, r: 16, h: 2.6},
       {kind: 'llano', x: 0, z: -15, w: 122, d: 94, y: 0, soft: 6}, {kind: 'llano', x: 0, z: 67, w: 60, d: 18, y: 0, soft: 6},
+      // La explanada de abasto conecta a pie el portón norte con la
+      // descarga lateral. Evita la zanja que aislaba el carro del camino.
+      {kind: 'llano', x: 5, z: -70, w: 20, d: 19, y: 0, soft: 6},
+      {kind: 'camino', w: 3.4, points: [[0, -74], [4, -70], [10, -70]]},
       {kind: 'camino', w: 4, points: [[0, -84], [0, -57]]}, {kind: 'camino', w: 4.4, stone: true, points: [[0, -57], [0, -20]]}, {kind: 'camino', w: 4.4, stone: true, points: [[0, 3], [0, 33]]}, {kind: 'camino', w: 3.2, points: [[0, 57], [0, 66], [2, 84]]}, {kind: 'camino', w: 2.2, points: [[0, 65], [16, 65]]},
       {kind: 'camino', w: 3.2, points: [[-52, -36], [52, -36]]}, {kind: 'camino', w: 3.4, stone: true, points: [[-34, 2], [34, 2]]}, {kind: 'camino', w: 3, points: [[-53, 2], [-34, 2]]}, {kind: 'camino', w: 3, points: [[34, 2], [53, 2]]}, {kind: 'camino', w: 3.4, points: [[-48, 28], [52, 28]]}, {kind: 'camino', w: 2.4, points: [[-50, -36], [-50, 2]]}, {kind: 'camino', w: 2.4, points: [[50, -36], [50, 28]]}, {kind: 'camino', w: 2.2, points: [[-12, -36], [-12, -43]]},
       {kind: 'llano', x: 0, z: -8, w: 29, d: 25, y: 0, soft: .6, path: 1, stone: true},
@@ -139,7 +143,7 @@
       posada: {name: 'Posada «La Nutria»', front: 'posada.frente', coins: 6000, goods: {cerveza: 40, vino: 12, comida: 20, cuarto: 2}}, panaderia: {name: 'Panadería', front: 'panaderia.frente', coins: 1500, goods: {pan: 24, pastel: 8, harina: 20}}, herreria: {name: 'Herrería', front: 'fragua.frente', coins: 9000, goods: {daga: 3, martillo: 3, clavos: 5, flechas: 6, espada: 1}},
       tienda: {name: 'Tienda de Nuria', front: 'tienda.frente', coins: 12000, goods: {antorcha: 20, aceite: 8, cuerda: 4, raciones: 12, saco: 2, mochila: 2, morral: 2, bolsa: 3, costal: 6, farol: 2, pocion: 1, sal: 10, cera: 4, ceramica: 6, hierbas: 3, tejidos: 4}}, fruta: {name: 'Puesto de fruta', front: 'puesto.fruta.frente', coins: 400, goods: {fruta: 40, verdura: 30}}, pescado: {name: 'Puesto de pescado', front: 'puesto.pescado.frente', coins: 500, goods: {pescado: 14}}, queso: {name: 'Puesto de la granja', front: 'puesto.queso.frente', coins: 600, goods: {queso: 10, huevos: 12, carne: 4}}
     },
-    signs: [['Puerta norte', 0, -52, [0, -60]], ['Plaza y mercado', 0, -20, [0, -8]], ['Posada «La Nutria»', -13.6, -12.6, [-20, -11.5]], ['Panadería', 14.6, -15, [20, -16]], ['Herrería', 13, -7, [20, -5]], ['Tienda de Nuria', -10, 5.6, [-10, 10]], ['Templo', 10.6, 5.8, [10.6, 14]], ['Cuartel', -10.4, -41.6, [-12, -48]], ['Muralla', 18.5, -54.6, [12, -57]], ['Muelle', -30, 31.8, [-30, 45]], ['Orilla para nadar', 16, 33.2, [16, 46]], ['Puente', 2.6, 29.4, [0, 45]], ['Granja', 3, 63.4, [15, 70]]],
+    signs: [['Puerta norte', 0, -52, [0, -60]], ['Depósito de caravanas', 5.4, -69, [10, -70]], ['Plaza y mercado', 0, -20, [0, -8]], ['Posada «La Nutria»', -13.6, -12.6, [-20, -11.5]], ['Panadería', 14.6, -15, [20, -16]], ['Herrería', 13, -7, [20, -5]], ['Tienda de Nuria', -10, 5.6, [-10, 10]], ['Templo', 10.6, 5.8, [10.6, 14]], ['Cuartel', -10.4, -41.6, [-12, -48]], ['Muralla', 18.5, -54.6, [12, -57]], ['Muelle', -30, 31.8, [-30, 45]], ['Orilla para nadar', 16, 33.2, [16, 46]], ['Puente', 2.6, 29.4, [0, 45]], ['Granja', 3, 63.4, [15, 70]]],
     people
   };
 });

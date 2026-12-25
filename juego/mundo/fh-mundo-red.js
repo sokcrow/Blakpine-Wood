@@ -14,6 +14,7 @@
   const KEY='lumen.eirden.abasto.v2', GOODS=['raciones','sal','aceite'], SHOPS={puerto:'almacen',villa:'tienda',odhar:'almacen'}, NAMES={costa:'Mar abierto',puerto:'Puerto costero',villa:'Vado del Sauce',odhar:'Beinn Odhar'};
   const ROADS=[{id:'mar-puerto',kind:'barco',from:'costa',to:'puerto',minutes:180,unloadMinutes:30,risk:0,guards:0,capacity:26},{id:'camino-puerto-villa',kind:'carreta',from:'puerto',to:'villa',minutes:120,unloadMinutes:30,risk:16,guards:2,capacity:26},{id:'camino-villa-odhar',kind:'carreta',from:'villa',to:'odhar',minutes:240,unloadMinutes:30,risk:32,guards:2,capacity:18}];
   const SHIP={raciones:12,sal:8,aceite:6}, CART={raciones:8,sal:6,aceite:4}, RESERVE={raciones:6,sal:3,aceite:2};
+  const ESCORT_ROAD='camino-puerto-villa', ESCORT_PAY=50, ESCORT_MIN=.45, ESCORT_END=.80;
   const copy=v=>JSON.parse(JSON.stringify(v)), qty=x=>Number.isSafeInteger(x)&&x>=0?x:0, minute=c=>Math.floor(W.absoluteMinute(c)-W.absoluteMinute({year:1000,month:1,day:1,minutes:0}));
   const read=(storage,key)=>{const v=storage.getItem(key);return v===null||v===''?null:JSON.parse(v);};
   function open({storage,maps,current,clock,seed='eirden-abasto-v2'}){
@@ -30,6 +31,8 @@
     // Nunca se suman las bolsas de dos guardados antiguos.
     if(saved?.traveler){market[current].purse=qty(saved.traveler.purse);market[current].bag={...saved.traveler.bag};}
     let date=copy(saved?.clock||clock);
+    let contracts=copy(saved?.contracts||{}), sight=null;
+    if(!contracts||Array.isArray(contracts)||typeof contracts!=='object')throw Error('RED_GUARDADO_DANADO');
     const stocks=()=>Object.fromEntries(Object.keys(SHOPS).map(id=>[id,Object.fromEntries(GOODS.map(g=>[g,qty(market[id].shops[SHOPS[id]].stock[g])]))]));
     let state=saved?.state||A.create({seed,minute:minute(date),places:[{id:'costa',stock:{raciones:180,sal:120,aceite:90}},...Object.entries(stocks()).map(([id,stock])=>({id,stock}))],roads:ROADS});
     // Migración de la previsualización anterior: una carga ya despachada conserva
@@ -39,12 +42,15 @@
     // El mercado vivo es la entrada de compras y ventas; el libro de abasto mueve solo estas mercancías.
     function collect(){for(const [id,stock] of Object.entries(stocks()))state.stock[id]=stock;}
     function mirror(){for(const id of Object.keys(SHOPS))for(const g of GOODS)market[id].shops[SHOPS[id]].stock[g]=qty(state.stock[id][g]);}
-    function snapshot(){return {v:2,clock:copy(date),state:copy(state),nextShip,carts:copy(carts),shipNo,cartNo,lastEvents:copy(lastEvents),markets:Object.fromEntries(Object.entries(market).map(([id,m])=>[id,copy(m.save())])),traveler:{purse:market[current].purse,bag:{...market[current].bag}}};}
+    function snapshot(){return {v:2,clock:copy(date),state:copy(state),nextShip,carts:copy(carts),shipNo,cartNo,lastEvents:copy(lastEvents),contracts:copy(contracts),markets:Object.fromEntries(Object.entries(market).map(([id,m])=>[id,copy(m.save())])),traveler:{purse:market[current].purse,bag:{...market[current].bag}}};}
     function save(c=date){date=copy(c);collect();try{storage.setItem(KEY,JSON.stringify(snapshot()));return true;}catch{return false;}}
     function add(event){lastEvents.push({...event,minute:state.minute});lastEvents=lastEvents.slice(-12);}
     const cargoOf=(s,want,keep={})=>Object.fromEntries(GOODS.map(g=>[g,Math.min(want[g],Math.max(0,qty(s[g])-qty(keep[g])))]).filter(([,n])=>n>0));
     function cargoFrom(node,want,keep={}){return cargoOf(state.stock[node],want,keep);}
-    function send(road,id,cargo){if(!Object.keys(cargo).length)return false;state=A.dispatch(state,{id,road,cargo,expected:state.rev}).state;add({kind:'salida',id,road,cargo});return true;}
+    function send(road,id,cargo){
+      const c=contracts[id];if(!Object.keys(cargo).length){if(c?.status==='reservada'){market[c.from].shops[SHOPS[c.from]].coins+=c.pay;c.status='cancelada';add({kind:'escolta_cancelada',id,place:c.from,cargo:{}});}return false;}
+      state=A.dispatch(state,{id,road,cargo,expected:state.rev}).state;if(c?.status==='reservada'){c.status='escolta';c.k=0;c.credit=0;sight=null;}add({kind:'salida',id,road,cargo});return true;
+    }
     function advanceAt(at){
       if(at===state.minute)return;
       const r=A.advance(state,{minute:at,expected:state.rev});state=r.state;
@@ -81,9 +87,67 @@
       const t=Object.values(state.shipments).filter(x=>x.status==='en_camino'||x.status==='emboscada'||x.status==='descargando'),stock=stocks();
       return {clock:copy(date),minute:state.minute,shipments:t.map(x=>({...copy(x),eta:Math.max(0,(x.status==='descargando'?x.unloadAt:x.arrive)-state.minute),fromName:NAMES[x.from],toName:NAMES[x.to]})),nextShip:Math.max(0,nextShip-state.minute),nextCart:carts.length?Math.max(0,Math.min(...carts.map(c=>c.at))-state.minute):null,nextDepartures:Object.fromEntries(Object.keys(SHOPS).map(id=>[id,carts.some(c=>state.links[c.road]?.from===id)?Math.max(0,Math.min(...carts.filter(c=>state.links[c.road]?.from===id).map(c=>c.at))-state.minute):null])),nextLoads:Object.fromEntries(Object.keys(SHOPS).map(id=>[id,carts.some(c=>state.links[c.road]?.from===id)?cargoOf(stock[id],id==='puerto'?SHIP:CART,id==='villa'?RESERVE:{}):{}])),lastEvents:copy(lastEvents),stock};
     }
+    // Contrato físico del modo libre. La ruta se habilita por etapas: la primera
+    // no tiene emboscadas; las demás requieren el futuro encuentro de carretera.
+    const activeContract=player=>Object.values(contracts).find(c=>c.player===player&&['reservada','escolta','viaje','destino'].includes(c.status));
+    const validPlayer=p=>typeof p==='string'&&p.trim().length>0&&p.length<=120;
+    const trip=id=>state.shipments[id];
+    const queued=id=>carts.find(c=>c.road===ESCORT_ROAD&&'carreta-puerto.'+c.ship===id);
+    const offer=id=>{
+      if(contracts[id]||current!=='puerto')return null;
+      const t=trip(id);if(t&&t.road===ESCORT_ROAD&&t.status==='en_camino'&&state.minute<t.depart+12)return {id,from:t.from,to:t.to,pay:ESCORT_PAY,pending:false,depart:t.depart};
+      const q=queued(id);if(q&&q.at>=state.minute&&Object.keys(cargoOf(stocks().puerto,SHIP)).length)return {id,from:'puerto',to:'villa',pay:ESCORT_PAY,pending:true,depart:q.at};
+      return null;
+    };
+    const observation=(id,o,arrival=false)=>o&&o.id===id+(arrival?'-entrada':'-salida')&&o.near===true&&Number.isFinite(o.k)&&o.k>=0&&o.k<=1;
+    function escortAccept({id,player,observed}){
+      const t=offer(id),present=t?.pending?observed?.id==='puerto-local'&&observed.near===true:observation(id,observed)&&observed.k<=.20;if(!t||!validPlayer(player)||activeContract(player)||!present)return {ok:false,why:'Acércate a la caravana al salir del puerto.'};
+      const purse=market[current].shops[SHOPS[current]], before=purse.coins;if(before<t.pay)return {ok:false,why:'El comerciante no puede pagar esta escolta.'};
+      const c={id,player,from:t.from,to:t.to,pay:t.pay,status:t.pending?'reservada':'escolta',credit:0,k:t.pending?0:observed.k,accepted:state.minute,depart:t.depart};
+      contracts[id]=c;purse.coins-=c.pay; if(!save()){delete contracts[id];purse.coins=before;return {ok:false,why:'No se pudo guardar el contrato.'};}
+      sight=t.pending?null:{id,k:observed.k};return {ok:true,contract:copy(c)};
+    }
+    function escortObserve({id,player,observed,walking}){
+      const c=contracts[id],t=trip(id);
+      if(!c||c.player!==player||c.status!=='escolta'||c.from!==current||!t||t.status!=='en_camino'||!observation(id,observed)){sight=null;return false;}
+      const prev=sight,high=c.k;sight={id,k:observed.k};c.k=Math.max(c.k,observed.k);
+      // Solo avance continuo observado con el PJ en movimiento: saltos de reloj,
+      // teletransportes, recargas y pausas no suman metros ficticios.
+      const dk=prev?.id===id?observed.k-Math.max(prev.k,high):0;if(walking!==true||!(dk>0&&dk<=.04))return false;
+      const before=c.credit;c.credit=Math.min(1,c.credit+dk);
+      if(Math.floor(before*20)!==Math.floor(c.credit*20)){if(!save()){c.credit=before;return false;}return true;}return false;
+    }
+    function escortReady({id,player,atExit}){
+      const c=contracts[id],t=trip(id);return !!(c&&c.player===player&&c.status==='escolta'&&c.from===current&&t?.status==='en_camino'&&state.minute<t.arrive&&c.credit>=ESCORT_MIN&&c.k>=ESCORT_END&&atExit===true);
+    }
+    function escortBeginTravel({id,player,atExit}){
+      if(!escortReady({id,player,atExit}))return {ok:false,why:'Acompaña el carro hasta la salida del camino.'};
+      const c=contracts[id],t=trip(id);c.status='viaje';c.left=state.minute;if(!save()){c.status='escolta';delete c.left;return {ok:false,why:'No se pudo guardar el viaje.'};}
+      return {ok:true,to:t.to,minutes:t.arrive-state.minute};
+    }
+    function escortResume({id,player}){const c=contracts[id],t=trip(id);return c?.player===player&&c.status==='viaje'&&c.from===current&&t?{ok:true,to:t.to,minutes:Math.max(0,t.arrive-state.minute)}:{ok:false};}
+    function escortEndTravel({id,player}){
+      const c=contracts[id],t=trip(id);if(!c||c.player!==player||c.status!=='viaje'||c.from!==current)return {ok:false,why:'No existe un viaje de escolta.'};
+      if(!t||!['descargando','entregado'].includes(t.status))return {ok:false,why:'La carga no ha llegado.'};
+      c.status='destino';c.arrival=state.minute;if(!save()){c.status='viaje';delete c.arrival;return {ok:false,why:'No se pudo guardar la llegada.'};}
+      return {ok:true,to:c.to};
+    }
+    function escortClaim({id,player,nearDepot}){
+      const c=contracts[id],t=trip(id);if(!c||c.player!==player||c.to!==current||c.status!=='destino'||t?.status!=='entregado'||nearDepot!==true)return {ok:false,why:'Llega con la escolta y verifica la descarga en el almacén de destino.'};
+      const m=market[current],before=m.purse;if(!Number.isSafeInteger(before+c.pay))return {ok:false,why:'Bolsa inválida.'};
+      m.purse+=c.pay;c.status='pagada';c.paidAt=state.minute;
+      if(!save()){m.purse=before;c.status='destino';delete c.paidAt;return {ok:false,why:'No se pudo guardar el cobro.'};}
+      return {ok:true,pay:c.pay};
+    }
+    function escortAbandon({id,player}){
+      const c=contracts[id];if(!c||c.player!==player||!['reservada','escolta','viaje','destino'].includes(c.status))return {ok:false};
+      const source=market[c.from].shops[SHOPS[c.from]],before=source.coins,old=c.status;source.coins+=c.pay;c.status='abandonada';
+      if(!save()){source.coins=before;c.status=old;return {ok:false};}sight=null;return {ok:true};
+    }
+    function escortView(player){return {active:copy(activeContract(player)||null),offers:[...Object.values(state.shipments).map(t=>t.id),...carts.filter(c=>c.road===ESCORT_ROAD).map(c=>'carreta-puerto.'+c.ship)].map(offer).filter(Boolean),done:Object.values(contracts).filter(c=>c.player===player&&c.status==='pagada').length,minimum:ESCORT_MIN,end:ESCORT_END};}
     // Al restaurar, tiendas y libro son parte de la misma instantánea; las existencias de las tiendas mandan.
     collect();
-    return {market:id=>market[id],current,clock:()=>copy(date),save,tick,view,snapshot,journey:to=>SHOPS[to]&&to!==current?Math.abs(({puerto:0,villa:120,odhar:360})[to]-({puerto:0,villa:120,odhar:360})[current]):0};
+    return {market:id=>market[id],current,escortActive:player=>copy(activeContract(player)||null),escortView,escortAccept,escortObserve,escortReady,escortBeginTravel,escortResume,escortEndTravel,escortClaim,escortAbandon,escortBreak:()=>{sight=null;},clock:()=>copy(date),save,tick,view,snapshot,journey:to=>SHOPS[to]&&to!==current?Math.abs(({puerto:0,villa:120,odhar:360})[to]-({puerto:0,villa:120,odhar:360})[current]):0};
   }
   return {open,KEY,GOODS,SHOPS,NAMES,ROADS};
 });
