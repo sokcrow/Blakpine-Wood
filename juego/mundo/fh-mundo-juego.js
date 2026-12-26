@@ -520,13 +520,21 @@
         if (!alive || allies.get(m.id) !== a) { made.b.scabbard?.dispose(); made.b.dispose(); shop.drop(made.key); return; } const first = !a.b; if (!first) unally(a); Object.assign(a, made); a.shade = view.blob(); veil(a.b); a.b.group.visible = a.shade.visible = false; if (first) say(`${nameOf(m)} está en la partida.`, 'good', {short: `Llegó ${nameOf(m)}`});
       }).catch(error => console.error('[Lumen juntos]', error)).finally(() => { a.busy = false; });
     }
+    // El caballo que monta un compañero es el mismo de este mapa: se mueve con él y queda donde lo deje. Si dos montan el mismo, se lo queda quien entró primero.
+    const SADDLE = {...root.FHMundoMontura.SEAT, scale: Trans.HORSE_RIG_SCALE};
+    function saddle(a, s) {
+      const r = s?.mode === 'mounted' && s.ride, h = r && place.animals?.[r.n] || null; if (a.horse && a.horse !== h) { a.horse.ridden = false; a.horse = null; } if (!h) return null;
+      if (riding.current?.h === h) { if (party.before(a.m)) riding.stop(me); return null; } if (h.ridden && a.horse !== h) return null; a.horse = h; h.ridden = true; const y = place.space.floorAt(r.pos[0], r.pos[2], r.pos[1] + .5, q => !q.ghost && !h.solids?.includes(q)).y;
+      if (hypot(h.x - r.pos[0], h.z - r.pos[2]) > .002 || abs(h.yaw - r.yaw) > .002 || abs(h.y - y) > .01) { place.space.drop(h.solids || []); Object.assign(h, {x: r.pos[0], y, z: r.pos[2], yaw: r.yaw}); h.solids = [root.FHMundoMontura.solid(h)]; place.space.add(h.solids); } return h;
+    }
+    function reined(a) { const rig = a.horse && a.known && a.w.mount?.blend > .6 && horses.active.get(a.horse.id); if (rig) Trans.reins(rig, [a.limbs.where('HandR'), a.limbs.where('HandL')], [a.limbs.where('FootR'), a.limbs.where('FootL')]); }
     function together(dt, now) {
-      if (!party) return; if (tick % 20 === 0) party.sky(sky.view.minute || 0, sky.kind); party.move(me, {tag, lamp: mine.on});
-      for (const [id, a] of allies) if (!party.mates.has(id)) { allies.delete(id); if (a.b) say(`${nameOf(a.m)} salió de la partida.`, '', {short: `Salió ${nameOf(a.m)}`}); unally(a); }
+      if (!party) return; if (tick % 20 === 0) party.sky(sky.view.minute || 0, sky.kind); party.move(me, {tag, lamp: mine.on, horse: riding.current ? place.animals.indexOf(riding.current.h) : -1});
+      for (const [id, a] of allies) if (!party.mates.has(id)) { allies.delete(id); saddle(a, null); if (a.b) say(`${nameOf(a.m)} salió de la partida.`, '', {short: `Salió ${nameOf(a.m)}`}); unally(a); }
       for (const m of party.mates.values()) {
         let a = allies.get(m.id); if (!a) allies.set(m.id, a = {m, id: 'junto.' + m.id, seed8: allies.size % 8, w: null, b: null, busy: false}); if (m.ficha && a.mark !== m.mark && !a.busy) embodyAlly(a, m); if (!a.w) continue;
-        const s = m.track.at(root.performance.now()); a.gone = !s || s.map !== tag || party.gone(m); a.where = s?.map; if (a.gone) { a.b.group.visible = a.shade.visible = false; if (a.hung) a.hung.visible = false; if (a.lamp) a.lamp.on = false; continue; }
-        root.FHMundoJuntos.follow(a.w, s, place.space, dt); if (!a.met) { a.met = true; if (party.before(m) && me.mode === 'ground' && me.speed < .3 && !combate.on && hypot(a.w.pos[0] - me.pos[0], a.w.pos[2] - me.pos[2]) < .8) beside(a); } glimpse(a, now / 1000); if (a.known) { pose(a.b, a.w, a.limbs, [a.w.pos[0], a.w.pos[1], a.w.pos[2]], dt, a.shade, a); if (a.how === 'color') tint(a.b, a.w); }
+        const s = m.track.at(root.performance.now()); a.gone = !s || s.map !== tag || party.gone(m); a.where = s?.map; const horse = saddle(a, a.gone ? null : s); if (a.gone) { a.b.group.visible = a.shade.visible = false; if (a.hung) a.hung.visible = false; if (a.lamp) a.lamp.on = false; continue; }
+        root.FHMundoJuntos.follow(a.w, s, place.space, dt, horse, SADDLE); if (!a.met) { a.met = true; if (party.before(m) && me.mode === 'ground' && me.speed < .3 && !combate.on && hypot(a.w.pos[0] - me.pos[0], a.w.pos[2] - me.pos[2]) < .8) beside(a); } glimpse(a, now / 1000); if (a.known) { pose(a.b, a.w, a.limbs, [a.w.pos[0], a.w.pos[1], a.w.pos[2]], dt, a.shade, a); reined(a); if (a.how === 'color') tint(a.b, a.w); }
         if (s.lamp && !a.lamp) { a.lamp = {p: [0, 0, 0], tone: [1, .66, .32], ...SKY.LANTERN, carried: true}; a.hung = lantern(); } if (a.lamp) { a.lamp.on = s.lamp; a.hung.visible = s.lamp && a.known; a.lamp.hidden = !a.hung.visible; carry(a.lamp, a.hung, a.w, a.limbs); }
       }
       if (tick % 30 === 0 && !combate.on && !sueno.asleep && !sky.rushing) { const host = party.host; if (host?.air && host.air.kind !== sky.kind) sky.kind = host.air.kind; let ahead = 0; for (const m of party.mates.values()) if (m.air && party.status(m) === 'aqui') ahead = max(ahead, m.air.minute - (sky.view.minute || 0)); if (ahead > 4 && ahead < 43200) sky.wait(min(1440, ahead)); }

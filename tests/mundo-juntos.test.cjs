@@ -69,3 +69,11 @@ test('quien entra solo a mirar se ve, ve a los demás y puede pedir lo que le fa
 test('un aparato que se fue sin avisar deja de contar', () => {
   const h = hall(), a = h.enter('a'), b = h.enter('b'), A = J.session(a.room, h.clock), B = J.session(b.room, h.clock); A.wear({name: 'Bruna'}); B.wear({name: 'Nim'}); A.close(); assert.equal(B.players.length, 1); h.pass(J.LOST + 100); assert.equal(B.players.length, 0); assert.equal(B.host, null); B.close();
 });
+test('a caballo viaja el caballo, y quien no lo tiene ve a su jinete sin él', () => {
+  const m = body({mode: 'mounted', pos: [4, 1.2, 9]}); m.mount = {center: [4.1, 9.2], horseY: .1, yaw: 1.2, blend: 1, gait: 'galope', reversing: false, side: -1};
+  const a = J.pack(m, {tag: 'puerto', horse: 1}), s = J.unpack(a); assert.equal(a.length, 20); assert.ok(Math.abs(s.ride.yaw - 1.2) < 1e-6); assert.deepEqual({...s.ride, yaw: 1.2}, {n: 1, pos: [4.1, .1, 9.2], yaw: 1.2, k: 1, gait: 'galope', back: false, side: -1});
+  assert.equal(J.unpack(a.map((v, i) => i === 13 ? -2 : v)), null); assert.equal(J.unpack(a.map((v, i) => i === 19 ? 3 : v)), null); assert.equal(J.pack(m, {tag: 'puerto'}).length, 13);
+  const t = J.track(); t.push({...s, t: 0}, 0); t.push({...s, t: 100, ride: {...s.ride, pos: [5.1, .1, 9.2]}}, 100); const half = t.at(50 + J.DELAY); assert.ok(half.ride.pos[0] > 4.4 && half.ride.pos[0] < 4.8);
+  const space = {floorAt: () => ({y: 0, n: [0, 1, 0]})}, w = {height: 1.7}, seat = {y: 1.4, z: -.1, scale: .8}; J.follow(w, s, space, .03, {x: 4.1, y: .1, z: 9.2, yaw: 1.2}, seat); assert.equal(w.mode, 'mounted'); assert.ok(Math.abs(w.mount.seatY - 1.5) < 1e-9); assert.equal(w.mount.gait, 'galope');
+  J.follow(w, s, space, .03, null, seat); assert.equal(w.mode, 'air'); assert.equal(w.mount, undefined);
+});

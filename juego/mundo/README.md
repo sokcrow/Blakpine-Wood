@@ -294,6 +294,7 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - **Qué viaja:** la posición y postura propias (una lista de enteros, unos 60 caracteres) hasta 10 veces por segundo y solo si cambió; cada 2.5 s, un aviso de que se sigue ahí. La ficha va una vez al llegar alguien (`ficha`) y se vuelve a pedir si se perdió (`pide`). El mapa no viaja.
 - **Cómo se ve:** cada quien calcula solo a su personaje. A los demás se les dibuja unos 160 ms tarde para que el paso salga parejo; si la red anda a saltos, hasta 600 ms.
 - **Orden:** el de abrir la página, igual para todos (`rank`). De ahí salen el lugar de aparición, el número de los nombres repetidos (`label`) y quién lleva el clima (`host`). La hora es la de quien va más adelante.
+- **Caballos:** quien monta manda también su caballo (cuál, dónde y a qué aire) y los demás mueven el mismo de su mapa (`saddle` en `fh-mundo-juego.js`). Queda donde lo deje, y si dos montan el mismo se lo queda quien entró primero. Quien llega después lo ve en su lugar de origen hasta que alguien lo monte.
 - **Solo lectores:** quien entra sin permiso para mandar avisos lleva su ficha y sus pedidos dentro de su propio paso (`F` y `q`), y se juega igual.
 - **Límite:** no hay tope de jugadores. Cada compañero a la vista cuenta como un vecino en el presupuesto de cuerpos. Probado con cinco simulados.
 - **Todavía es de cada teléfono:** puertas, vecinos, tiendas, combate, objetos y monturas (quien va a caballo se ve a pie).

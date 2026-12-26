@@ -12,21 +12,25 @@
   const {round, min, max, abs, hypot, sin, cos, atan2, PI} = Math, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => max(a, min(b, v));
   const MODES = ['ground', 'air', 'climb', 'hang', 'ladder', 'swim', 'script', 'door', 'rest', 'mounted'], MAPS = ['odhar', 'villa', 'puerto', 'campo'], SKIES = ['auto', 'clear', 'cloudy', 'rain', 'storm', 'snow', 'fog'];
   // BEAT: cada cuánto se manda si algo cambió. ALIVE: aviso de que se sigue aquí. DELAY: cuánto se dibuja tarde para que el paso salga parejo. En ms.
+  const AIRS = ['paso', 'trote', 'galope'];
   const BEAT = 100, ALIVE = 2500, DELAY = 160, QUIET = 7000, LOST = 25000, JUMP = 6, FAR = 1e6;
   const bytes = o => new TextEncoder().encode(JSON.stringify(o)).length;
   const turn = d => (((d % (2 * PI)) + 3 * PI) % (2 * PI)) - PI;
 
   // ---- lo que viaja: una lista de enteros. Metros en centímetros, giros en centésimas de radián.
-  function pack(me, {tag = 'odhar', lamp = false, time = 0} = {}) {
+  function pack(me, {tag = 'odhar', lamp = false, time = 0, horse = -1} = {}) {
     const r = me.rest, out = [round(time), max(0, MAPS.indexOf(tag)), round(me.pos[0] * 100), round((me.pos[1] - (me.lift || 0)) * 100), round(me.pos[2] * 100), round(turn(me.yaw) * 100), max(0, MODES.indexOf(me.mode)), round((me.speed || 0) * 10), round((me.crouch || 0) * 10), round((me.prone || 0) * 10), round((me.slim || 0) * 10), round((me.draw || 0) * 10), lamp ? 1 : 0];
     if (r) out.push(r.seat.kind === 'acuesta' ? 1 : 0, r.seat.floor ? 1 : 0, round((r.seat.h || 0) * 100), round((r.k || 0) * 10), round((r.b || 0) * 10));
+    // A caballo viaja también el caballo: cuál es, dónde pisa, hacia dónde mira y a qué aire va.
+    const h = me.mode === 'mounted' && horse >= 0 && me.mount; if (h) out.push(horse, round(h.center[0] * 100), round(h.horseY * 100), round(h.center[1] * 100), round(turn(h.yaw) * 100), round(h.blend * 10), max(0, AIRS.indexOf(h.gait)) + (h.reversing ? 4 : 0) + (h.side < 0 ? 8 : 0));
     return out;
   }
   // Lo que llega viene de otro aparato: si no tiene la forma esperada, se ignora entero.
   function unpack(a) {
-    if (!Array.isArray(a) || a.length !== 13 && a.length !== 18 || !a.every(v => Number.isFinite(v) && abs(v) < (1e11)) || abs(a[2]) > FAR || abs(a[3]) > FAR || abs(a[4]) > FAR || !MODES[a[6]] || !MAPS[a[1]]) return null;
+    if (!Array.isArray(a) || ![13, 18, 20].includes(a.length) || !a.every(v => Number.isFinite(v) && abs(v) < (1e11)) || abs(a[2]) > FAR || abs(a[3]) > FAR || abs(a[4]) > FAR || !MODES[a[6]] || !MAPS[a[1]]) return null;
     const u = v => clamp(v / 10, 0, 1), s = {t: a[0], map: MAPS[a[1]], pos: [a[2] / 100, a[3] / 100, a[4] / 100], yaw: turn(a[5] / 100), mode: MODES[a[6]], speed: clamp(a[7] / 10, 0, 30), crouch: u(a[8]), prone: u(a[9]), slim: u(a[10]), draw: u(a[11]), lamp: !!a[12]};
     if (s.mode === 'rest') { if (a.length !== 18) return null; s.rest = {seat: {kind: a[13] ? 'acuesta' : 'sienta', floor: !!a[14], h: clamp(a[15] / 100, 0, 3)}, k: u(a[16]), b: u(a[17])}; }
+    if (s.mode === 'mounted' && a.length === 20) { if (a[13] < 0 || a[13] % 1 || !AIRS[a[19] & 3] || [14, 15, 16].some(i => abs(a[i]) > FAR)) return null; s.ride = {n: a[13], pos: [a[14] / 100, a[15] / 100, a[16] / 100], yaw: turn(a[17] / 100), k: u(a[18]), gait: AIRS[a[19] & 3], back: !!(a[19] & 4), side: a[19] & 8 ? -1 : 1}; }
     return s;
   }
   // La ficha: solo lo que hace falta para dibujar y nombrar a alguien. Va una vez, no en cada paso.
@@ -55,17 +59,19 @@
         if (!list.length) return null; const t = now - zero - clamp(DELAY, late + BEAT * .6, 600), n = list.length; if (t >= list[n - 1].t) return {...list[n - 1], rise: 0, held: t - list[n - 1].t};
         let i = n - 1; while (i > 0 && list[i - 1].t > t) i--; if (!i) return {...list[0], rise: 0, held: 0}; const a = list[i - 1], b = list[i], d = [0, 1, 2].map(j => b.pos[j] - a.pos[j]);
         if (a.map !== b.map || hypot(...d) > JUMP) return {...b, rise: 0, held: 0}; const k = (t - a.t) / (b.t - a.t), m = n => lerp(a[n], b[n], k);
-        return {...(k < .5 && a.mode !== b.mode ? a : b), t, pos: a.pos.map((v, j) => v + d[j] * k), yaw: turn(a.yaw + turn(b.yaw - a.yaw) * k), speed: m('speed'), crouch: m('crouch'), prone: m('prone'), slim: m('slim'), draw: m('draw'), rise: d[1] / ((b.t - a.t) / 1000), held: 0};
+        return {...(k < .5 && a.mode !== b.mode ? a : b), t, pos: a.pos.map((v, j) => v + d[j] * k), yaw: turn(a.yaw + turn(b.yaw - a.yaw) * k), speed: m('speed'), ...(a.ride && b.ride && a.ride.n === b.ride.n && {ride: {...b.ride, pos: a.ride.pos.map((v, j) => lerp(v, b.ride.pos[j], k)), yaw: turn(a.ride.yaw + turn(b.ride.yaw - a.ride.yaw) * k), k: lerp(a.ride.k, b.ride.k, k)}}), crouch: m('crouch'), prone: m('prone'), slim: m('slim'), draw: m('draw'), rise: d[1] / ((b.t - a.t) / 1000), held: 0};
       }
     };
   }
   // Pasa ese instante al cuerpo que lo representa aquí. Nadie calcula su física: ya la calculó su teléfono.
-  function follow(w, s, space, dt) {
+  // horse: el caballo de este mapa que trae, si se pudo tomar; seat: dónde va la silla.
+  function follow(w, s, space, dt, horse = null, seat = null) {
     const f = [sin(s.yaw), 0, cos(s.yaw)], floor = space.floorAt(s.pos[0], s.pos[2], s.pos[1] + .35), high = s.pos[1] - floor.y; let mode = s.mode;
-    if (mode === 'script' || mode === 'door' || mode === 'mounted') mode = high > .3 ? 'air' : 'ground';
+    if (mode === 'script' || mode === 'door' || mode === 'mounted' && !horse) mode = high > .3 ? 'air' : 'ground';
     if (mode === 'ladder') { let best = null, k = 1.6; for (const l of space.ladders || []) { const d = hypot(l.at[0] - s.pos[0], l.at[1] - s.pos[2]); if (d < k && s.pos[1] > l.y0 - 1 && s.pos[1] < l.y1 + 1) { best = l; k = d; } } if (best) w.ladder = best; else mode = 'climb'; }
     w.pos = [...s.pos]; w.yaw = s.yaw; w.lift = 0; w.mode = mode; w.speed = s.speed; w.floor = floor; w.vel = [f[0] * s.speed, mode === 'air' ? s.rise : 0, f[2] * s.speed]; w.crouch = s.crouch; w.prone = s.prone; w.lying = s.prone > .5; w.slim = s.slim; w.draw = w.armed ? s.draw : 0; w.drawn = w.draw > .5; w.script = null; w.task = null;
     w.rest = mode === 'rest' ? {...s.rest, a: undefined} : null; if (mode === 'climb' || mode === 'hang' || mode === 'ladder') { w.wall = {n: [-f[0], 0, -f[2]]}; w.move = [0, s.rise]; w.armful = w.height * .3; w.beat = (w.beat || 0) + abs(s.rise) * dt / w.armful; }
+    if (mode === 'mounted') { const r = s.ride; w.drawn = false; w.draw = 0; w.floor = {y: horse.y, n: [0, 1, 0], s: null}; w.mount = {blend: r.k, seatY: r.pos[1] + seat.y, seatZ: seat.z, horseScale: seat.scale, horseY: r.pos[1], center: [horse.x, horse.z], yaw: horse.yaw, gait: r.gait, speed: s.speed, reversing: r.back, phase: 'montado', side: r.side}; } else delete w.mount;
     return w;
   }
 
