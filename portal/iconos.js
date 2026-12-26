@@ -5,6 +5,7 @@ const SHAPES = {
   'compartir': '<path d="M13 3l8 7-8 7v-4.200C8.500 12.800 5.500 14.500 3 19c.3-6 3.500-11 10-11.600Z"/>',
   'copiar': '<path d="M8 2h13v14h-3V5H8z"/><path d="M3 7h13v15H3z"/>',
   'puerta': '<path fill-rule="evenodd" d="M5 22V9c0-4 3-7 7-7s7 3 7 7v13Zm9.500-9.500a1.300 1.300 0 1 0 0 2.600 1.300 1.300 0 0 0 0-2.600Z"/>',
+  'puerta-abierta': '<path fill-rule="evenodd" d="M5 22V9c0-4 3-7 7-7s7 3 7 7v13h-3V9.500C16 7 14.300 5 12 5v17Z"/>',
   'atras': '<path d="M14 4l3 2.500L11.500 12l5.500 5.500L14 20l-8-8z"/>',
   'mas': '<path d="M10.500 4h3v6.500H20v3h-6.500V20h-3v-6.500H4v-3h6.500z"/>',
   'ojo': '<path fill-rule="evenodd" d="M1.500 12S5.500 5 12 5s10.500 7 10.500 7-4 7-10.500 7S1.500 12 1.500 12ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><circle cx="12" cy="12" r="2"/>',

@@ -13,7 +13,7 @@ test('Reglas reales: sólo el DM publica; invitado inscrito lee la versión actu
  try{
   await env.withSecurityRulesDisabled(async c=>{
    const db=c.firestore();
-   await sdk.setDoc(path(db),{ownerId:'dm',ruleset:'legacy',status:'active'});
+   await sdk.setDoc(path(db),{ownerId:'dm',ruleset:'legacy',status:'active',createdAt:new Date('2026-11-20')});
    for(const who of ['guest','removed']){
     await sdk.setDoc(path(db,'members',who),{userId:who,status:who==='removed'?'removed':'active'});
     await sdk.setDoc(path(db,'lobbyParticipants',who),{userId:who,roomId,state:'joined'});
@@ -61,7 +61,7 @@ test('Protocolo real en Firestore: DM e invitado reciben el mapa de 7 MiB idént
  const project=require('./helpers/lumen-large-map.cjs')(true),validate=p=>assert.equal(p.schema,'forest-horror-map-v1');
  let stop=()=>{};
  try{
-  await env.withSecurityRulesDisabled(async c=>sdk.setDoc(sdk.doc(c.firestore(),'campaigns',cid),{ownerId:'dm',ruleset:'legacy',status:'active',name:'Prueba'}));
+  await env.withSecurityRulesDisabled(async c=>sdk.setDoc(sdk.doc(c.firestore(),'campaigns',cid),{ownerId:'dm',ruleset:'legacy',status:'active',name:'Prueba',createdAt:new Date('2026-11-20')}));
   const doc=cartridges.changeMap(cartridges.createCartridge(context),context,validate,{name:'120 × 120',project,expectedRevision:1});
   const dmStore=playStore(sdk,dm,()=> 'dm');
   await dmStore.publish(doc.cartridge,context,doc.mapId,validate);

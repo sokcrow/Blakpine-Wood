@@ -1,5 +1,6 @@
 import {firebaseConfig} from './config.js';
 import {campaignAccess} from './cartridge-access.js';
+import {openBook,asCampaign} from './libro.js';
 import {workspaceStore,EditorWorkspace,libraryURL} from './editor-workspace-model.js';
 import {exportCartridge,cartridgeFilename} from './cartridge.js';
 import {C,cartridgeError,recoveryError} from './cartridge-strings.js?v=20261124-layer-fix';
@@ -35,19 +36,20 @@ async function activate(){
  });
  try{
   if(!api)throw Error('EDITOR_UNAVAILABLE');
-  const [apps,authSDK,fs]=await Promise.all([
+  const [apps,authSDK]=await Promise.all([
    import('https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js'),
-   import('https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js'),
-   import('https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js')]);
-  const instance=apps.getApps()[0]||apps.initializeApp(firebaseConfig),auth=authSDK.getAuth(instance),db=fs.getFirestore(instance);
+   import('https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js')]);
+  const instance=apps.getApps()[0]||apps.initializeApp(firebaseConfig),auth=authSDK.getAuth(instance);
   const user=await new Promise((resolve,reject)=>{
    const unsubscribe=authSDK.onAuthStateChanged(auth,next=>{resolve(next);queueMicrotask(()=>unsubscribe());},reject);
   });
   uid=user?.uid;if(!uid)throw Error('CARTRIDGE_ACCESS');
+  // La partida está en este aparato; Firebase solo dice de quién es la cuenta.
+  const book=openBook(uid);
   const verify=async()=>{
    if(accessLost)throw Error('CARTRIDGE_ACCESS');
    return campaignAccess({uid,campaignId:params.get('campaign'),currentUid:()=>auth.currentUser?.uid,
-    readCampaign:id=>fs.getDocFromServer(fs.doc(db,'campaigns',id))});
+    readCampaign:async id=>asCampaign(book,id)});
   };
   const context=await verify(),id=params.get('workspace');
   const record=await workspaceStore.read(context,id,p=>api.validate(p));await verify();

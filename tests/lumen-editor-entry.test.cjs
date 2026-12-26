@@ -30,11 +30,10 @@ async function boot({signedIn=true,iframe=false,loadError=null}={}){
  const sandbox=vm.createContext({window:win,document:doc,location,URLSearchParams,queueMicrotask,setTimeout,clearTimeout,
   firebaseConfig:{},campaignAccess,workspaceStore:w.workspaceStore,EditorWorkspace:w.EditorWorkspace,libraryURL:w.libraryURL,
   exportCartridge:m.exportCartridge,cartridgeFilename:m.cartridgeFilename,...strings,
-  mockApps:{getApps:()=>[],initializeApp:()=>({})},mockAuth:authSDK,mockFirestore:{getFirestore:()=>({}),doc:()=>({}),getDocFromServer:async()=>({exists:()=>true,data:()=>({ownerId:'dm',ruleset:'legacy',status:'active',name:'Campaña'})})}});
+  mockApps:{getApps:()=>[],initializeApp:()=>({})},mockAuth:authSDK,openBook:()=>({}),asCampaign:()=>({exists:()=>true,data:()=>({ownerId:'dm',ruleset:'legacy',status:'active',name:'Campaña'})})});
  let source=fs.readFileSync('portal/editor-workspace.js','utf8').replace(/^import .*;\n/gm,'');
  source=source.replace(/import\('https:\/\/www\.gstatic\.com\/firebasejs\/13\.3\.0\/firebase-app\.js'\)/,"Promise.resolve(mockApps)")
-  .replace(/import\('https:\/\/www\.gstatic\.com\/firebasejs\/13\.3\.0\/firebase-auth\.js'\)/,"Promise.resolve(mockAuth)")
-  .replace(/import\('https:\/\/www\.gstatic\.com\/firebasejs\/13\.3\.0\/firebase-firestore\.js'\)/,"Promise.resolve(mockFirestore)");
+  .replace(/import\('https:\/\/www\.gstatic\.com\/firebasejs\/13\.3\.0\/firebase-auth\.js'\)/,"Promise.resolve(mockAuth)");
  vm.runInContext(source,sandbox);await tick();await tick();
  return {actions:()=>actions,nodes,location,auth,events,changed:()=>changed(),loaded:()=>loaded,ruleset:()=>ruleset,
   signOut:()=>{auth.currentUser=null;listeners.forEach(fn=>fn(null));},stops:()=>stops,

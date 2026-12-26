@@ -111,7 +111,7 @@ test('Reglas de sala limitan al DM y a miembros identificados por UID',()=>{
  assert.match(area,/allow create: if docId == 'current' && owner\(cid\)/);
  assert.match(area,/allow update: if docId == 'current' && owner\(cid\)/);
  assert.match(area,/allow list: if false/);
- assert.match(area,/allow create: if signed\(\) && uid == request\.auth\.uid/);
+ assert.match(area,/allow create: if account\(\) && uid == request\.auth\.uid/);
  assert.match(area,/get\(lobbyPath\(cid\)\)\.data\.roomId/);
  assert.match(area,/resource\.data\.userId == uid/);
  assert.match(area,/allow delete: if false/g);
@@ -123,51 +123,48 @@ const leer=f=>fs.readFileSync(path.join(base,'portal',f),'utf8');
 test('No hay claves privadas y las pantallas no hablan con Firebase por su cuenta',()=>{
  assert.match(leer('config.js'),/projectId: 'rol-serv'/);
  assert.doesNotMatch(leer('config.js'),/serviceAccount|private_key|BEGIN PRIVATE KEY/);
- const app=leer('app.js'),datos=leer('datos-firebase.js');
- assert.doesNotMatch(app,/createUserWithEmail|signInAnonymously|writeBatch|collectionGroup|service_role/);
- assert.match(datos,/createUserWithEmailAndPassword/);assert.match(datos,/signInAnonymously/);assert.match(datos,/linkWithCredential/);
- // Ni contraseña ni correo se guardan fuera de Firebase Auth.
- assert.doesNotMatch(datos,/setDoc\([^)]*(password|email)/);assert.doesNotMatch(app,/localStorage\.setItem|document\.cookie\s*=/);
+ const app=leer('app.js'),cuentas=leer('cuentas.js');
+ assert.doesNotMatch(app,/createUserWithEmail|signInAnonymously|writeBatch|collectionGroup|service_role|firebasejs/);
+ assert.match(cuentas,/createUserWithEmailAndPassword/);assert.match(cuentas,/signInAnonymously/);assert.match(cuentas,/linkWithCredential/);
+ assert.doesNotMatch(app,/document\.cookie\s*=/);
  // Con dirección de regreso, Firebase rechaza el correo mientras el dominio no esté dado de alta.
- assert.match(datos,/sendPasswordResetEmail\(auth, email\)/);
+ assert.match(cuentas,/sendPasswordResetEmail\(auth, email\)/);
+});
+test('A Firebase solo se escribe el saludo: ni partidas, ni personajes, ni mapas, ni perfiles',()=>{
+ const escribe=/\b(setDoc|updateDoc|addDoc|writeBatch|runTransaction|deleteDoc)\b/,nuevo=['app.js','datos.js','armar.js','cuentas.js','libro.js','mesa-viva.js','linea.js','hilo.js','mapa-publicado.js','characters.js','editor-workspace.js'];
+ for(const f of nuevo)assert.doesNotMatch(leer(f),escribe,f);
+ const saludo=leer('saludo.js');assert.match(saludo,escribe);assert.deepEqual([...new Set([...saludo.matchAll(/(?:doc|collection)\(db, '(\w+)'/g)].map(m=>m[1]))],['mesas']);assert.doesNotMatch(saludo,/people|hero|sheet|table/);
 });
 test('Las dos fuentes de datos ofrecen las mismas funciones a las pantallas',async()=>{
- const {firebaseData}=await import('../portal/datos-firebase.js'),{localData}=await import('../portal/datos-prueba.js');
+ const {openData}=await import('../portal/datos.js'),{localData}=await import('../portal/datos-prueba.js');
  const caja=new Map(),store={getItem:k=>caja.get(k)??null,setItem:(k,v)=>caja.set(k,v),removeItem:k=>caja.delete(k)};
- const real=firebaseData({authSdk:{},auth:{},fs:{},db:{},store}),prueba=localData({store});
- for(const k of Object.keys(real).filter(k=>!['raw','kind'].includes(k)))assert.equal(typeof prueba[k],typeof real[k],k);
- for(const k of ['watch','signUp','signIn','guest','rename','reset','signOut'])assert.equal(typeof prueba.session[k],typeof real.session[k],k);
+ const real=openData({kind:'firebase',session:{me:null},greet:()=>({}),lines:()=>({}),store}),prueba=localData({store});
+ for(const k of Object.keys(real).filter(k=>k!=='kind'))assert.equal(typeof prueba[k],typeof real[k],k);
+ for(const k of ['watch','signUp','signIn','guest','rename','reset','signOut'])assert.equal(typeof prueba.session[k],'function',k);
 });
-test('Número de partida: ocho dígitos parejos, se lee con espacios y acepta el código de antes',async()=>{
+test('Número de partida: ocho dígitos parejos, se lee con espacios o dentro del enlace que se comparte',async()=>{
  const n=await import('../portal/number-model.js'),vistos=new Set();
  for(let i=0;i<300;i++){const v=n.makeNumber();assert.match(v,n.NUMBER);vistos.add(v);}
  assert.ok(vistos.size>295);assert.throws(()=>n.makeNumber({}),/NUMBER_CRYPTO_REQUIRED/);
  assert.equal(n.showNumber('48271936'),'4827 1936');assert.equal(n.showNumber('48'),'48');
- for(const v of ['48271936',' 4827 1936 ','4827-1936'])assert.deepEqual(n.readTicket(v),{kind:'number',value:'48271936'});
- assert.equal(n.readTicket('ab'.repeat(24)).kind,'code');
- for(const v of ['','4827','482719360','hola 1234 5678'])assert.throws(()=>n.readTicket(v),/TICKET_INVALID/);
-});
-test('Una mesa que nadie apagó se da por apagada a las 18 horas',async()=>{
- const {isLit}=await import('../portal/number-model.js'),t=1e12,h=36e5;
- assert.equal(isLit({open:true,since:t-2*h},t),true);assert.equal(isLit({open:true,since:t-19*h},t),false);
- assert.equal(isLit({open:false,since:t},t),false);assert.equal(isLit(null,t),false);
+ for(const v of ['48271936',' 4827 1936 ','4827-1936','https://ejemplo.mx/portal/#entrar/48271936'])assert.equal(n.readNumber(v),'48271936');
+ for(const v of ['','4827','482719360','hola 1234 5678','ab'.repeat(24)])assert.throws(()=>n.readNumber(v),/TICKET_INVALID/);
 });
 test('Los textos hablan como quien juega: sin palabras del sistema ni signos de adorno',async()=>{
  const {S}=await import('../portal/strings.js'),todo=[];
- (function ver(v){if(typeof v==='string')todo.push(v);else if(typeof v==='function')todo.push(v('x','y','z'));else for(const k in v)ver(v[k]);})(S);
+ (function ver(v){if(typeof v==='string')todo.push(v);else if(typeof v==='function')ver([].concat(v('x','y','z')));else for(const k in v)ver(v[k]);})(S);
  assert.ok(todo.length>100);
  for(const t of todo){assert.doesNotMatch(t,/firebase|firestore|índice|cartucho|membres|inscri|\bUID\b|reglamento|sesión 3D/i,t);assert.doesNotMatch(t,/[✧✦◆✥♛♟⚿▶→]|\p{Extended_Pictographic}/u,t);}
- assert.match(S.modes['moon-system'].text,/todavía no se puede jugar/i);
+ assert.match(S.home.soon,/todavía no se puede jugar/i);
 });
 test('Identidad: emblema, arte propio, letra incluida y botones que se alcanzan con el pulgar',()=>{
  const css=leer('portal.css'),html=leer('index.html');
  for(const f of ['lumen-hero.webp','mode-dnd.webp','mode-blakpine.webp','mode-moon.webp','lugares/odhar.webp','lugares/villa.webp','lugares/puerto.webp']){assert.ok(css.includes(f),f);assert.equal(fs.readFileSync(path.join(base,'portal/assets',f)).toString('ascii',8,12),'WEBP');}
  for(const f of ['grenze-gotisch-600','alegreya-sans-500','alegreya-sans-800']){assert.ok(css.includes(f+'.woff2'));assert.ok(fs.statSync(path.join(base,'portal/assets/letras',f+'.woff2')).size<40000);}
- assert.match(html,/assets\/lumen-logo\.webp/);assert.doesNotMatch(css,/https?:/);
+ assert.match(html,/assets\/lumen-logo\.webp/);assert.doesNotMatch(css.replaceAll('http://www.w3.org/2000/svg',''),/https?:/);
  assert.match(css,/min-height:52px/);assert.match(css,/:focus-visible/);assert.match(css,/prefers-reduced-motion/);assert.doesNotMatch(css,/transition:\s*all/);
 });
-test('Perfiles y nombres: solo el nombre se comparte',()=>{
+test('Perfiles de la versión anterior: nadie los lista y cada quien cambia solo el suyo',()=>{
  const rules=fs.readFileSync(path.join(base,'firestore.rules'),'utf8'),profile=rules.slice(rules.indexOf('match /profiles/{uid}'),rules.indexOf('match /{document=**}'));
  assert.match(profile,/allow list: if false;/);assert.match(profile,/request\.auth\.uid == uid/);
- assert.match(leer('datos-firebase.js'),/setDoc\(at\('profiles', user\.uid\), \{displayName: name, updatedAt: stamp\(\)\}\)/);
 });

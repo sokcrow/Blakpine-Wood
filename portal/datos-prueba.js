@@ -1,50 +1,49 @@
-// El mismo juego de funciones que datos-firebase.js, pero guarda solo en este aparato. Sirve para enseñar y probar la página sin Firebase.
-import {makeNumber, readTicket, DOOR_DAYS, isLit} from './number-model.js';
+// La página de prueba: las mismas pantallas, el mismo libro y la misma mesa viva, con gente de mentira al otro lado de la línea. No toca Firebase.
+import {openData} from './datos.js';
+import {openBook, hero} from './libro.js';
+import {hostTable} from './mesa-viva.js';
+import {thread, pair} from './hilo.js';
 import {cleanDisplayName} from './profile-model.js';
-import {campaignName, availableRuleset} from './campaign-model.js';
+import {makeNumber} from './number-model.js';
 
-const KEY = 'lumen-portal.prueba';
-const seed = () => {
-  const now = Date.now(), day = 864e5, table = (open, map, ago) => ({open, map, since: now - ago});
-  return {me: null, people: {dm: {name: 'Mara', email: 'mara@ejemplo.mx'}, ju: {name: 'Iker'}, a: {name: 'Lucía'}, b: {name: 'Teo'}},
-    games: {
-      odhar: {name: 'El paso del Hjalrok', ruleset: 'dnd', status: 'active', ownerId: 'dm', number: '48271936', openUntil: now + 6 * day, table: table(true, 'odhar', 12 * 60e3), created: now - 9 * day, members: {dm: {dm: true}, a: {hero: {name: 'Bruna', job: 'Guerrera'}}, b: {hero: {name: 'Edda', job: 'Maga'}}}},
-      vado: {name: 'Deudas en Vado del Sauce', ruleset: 'dnd', status: 'active', ownerId: 'a', number: '30584417', openUntil: now + 2 * day, table: table(false, 'villa', 5 * day), created: now - 30 * day, members: {a: {dm: true}, dm: {hero: {name: 'Nim', job: 'Pícaro'}}, ju: {}}},
-      pinos: {name: 'Niebla en la 81', ruleset: 'legacy', status: 'active', ownerId: 'dm', number: '71190052', openUntil: 0, created: now - 60 * day, members: {dm: {dm: true}, b: {}}}
-    }};
-};
+const KEY = 'lumen-prueba', PASO = 'PasoDelHjalrok000001', VADO = 'DeudasEnVado00000002', PINOS = 'NieblaEnLa8100000003';
+export const NUMBERS = Object.freeze({entra: '48271936', espera: '30584417', falla: '99999999'});
+const PEOPLE = {lucia: ['Lucía', {name: 'Bruna', job: 'Guerrera'}], teo: ['Teo', {name: 'Edda', job: 'Maga'}]};
 // Hay navegadores que niegan el almacén con solo nombrarlo: entonces la prueba dura lo que la visita.
-const own = () => { try { return globalThis.localStorage; } catch { return null; } };
-export function localData({store = own()} = {}) {
-  let data; try { data = JSON.parse(store.getItem(KEY)); } catch { /* se empieza de nuevo */ } if (!data?.games) data = seed();
-  const listeners = new Set(), watchers = new Set(), later = f => queueMicrotask(f);
-  const save = () => { try { store.setItem(KEY, JSON.stringify(data)); } catch { /* dura lo que la visita */ } for (const f of [...listeners]) later(f); };
-  const me = () => { const p = data.people[data.me]; return p ? {uid: data.me, name: p.name, guest: !p.email, email: p.email || ''} : null; };
-  const uid = () => { if (!data.me) throw Error('SESSION_REQUIRED'); return data.me; };
-  const enter = id => { data.me = id; save(); for (const f of watchers) later(() => f(me())); return me(); };
-  const entry = (id, g) => ({id, name: g.name, ruleset: g.ruleset, active: g.status === 'active', mine: g.ownerId === data.me, ownerId: g.ownerId, number: g.number, table: g.table || null, lit: isLit(g.table), created: g.created});
-  const on = f => { listeners.add(f); later(f); return () => listeners.delete(f); };
-  const game = g => { const v = data.games[g.id]; if (!v) throw Error('NO_GAME'); return v; }, fresh = () => 'p' + makeNumber();
+const own = () => { try { const s = globalThis.localStorage; s.getItem(KEY); return s; } catch { return null; } };
+const box = () => { const m = new Map(); return {getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k)}; };
+
+export function localData({store = own() || box(), quick = false} = {}) {
+  let state; try { state = JSON.parse(store.getItem(KEY)); } catch { /* se empieza de nuevo */ } const wait = (f, ms) => setTimeout(f, quick ? 0 : ms), day = 864e5, watchers = new Set();
+  function seed() {
+    const now = Date.now(); state = {v: 2, me: null, people: {mara: {name: 'Mara', email: 'mara@ejemplo.mx'}, iker: {name: 'Iker'}}}; const mara = openBook('mara', {store}), iker = openBook('iker', {store}); for (const g of mara.games()) if (![PASO, PINOS].includes(g.id)) mara.archive(g.id);
+    if (!mara.game(PASO)) { mara.create({id: PASO, name: 'El paso del Hjalrok', ruleset: 'dnd', created: now - 9 * day}); mara.create({id: PINOS, name: 'Niebla en la 81', ruleset: 'legacy', created: now - 60 * day}); }
+    mara.edit(PASO, g => { g.name = 'El paso del Hjalrok'; g.number = NUMBERS.entra; g.door = true; g.table = {open: false, map: 'odhar'}; g.people = {lucia: {name: 'Lucía', hero: PEOPLE.lucia[1], at: 1}, teo: {name: 'Teo', hero: PEOPLE.teo[1], at: 2}}; });
+    const seat = (b, number, host, id, name, dm, map, hero = null) => b.sit({number, host, id, name, dm, ruleset: 'dnd', map, hero}); seat(mara, NUMBERS.espera, 'lucia', VADO, 'Deudas en Vado del Sauce', 'Lucía', 'villa', {name: 'Nim', job: 'Pícaro'}); seat(iker, NUMBERS.espera, 'lucia', VADO, 'Deudas en Vado del Sauce', 'Lucía', 'villa'); seat(iker, NUMBERS.entra, 'mara', PASO, 'El paso del Hjalrok', 'Mara', 'odhar', {name: 'Nim', job: 'Pícaro'}); mara.close(); iker.close(); save();
+  }
+  const save = () => { try { store.setItem(KEY, JSON.stringify(state)); } catch { /* dura lo que la visita */ } }; if (state?.v !== 2) seed();
+  const me = () => { const p = state.people[state.me]; return p ? {uid: state.me, name: p.name, guest: !p.email, email: p.email || ''} : null; }, enter = id => { state.me = id; save(); for (const f of watchers) queueMicrotask(() => f(me())); return me(); };
   const session = {
-    get me() { return me(); }, watch(f) { watchers.add(f); later(() => f(me())); return () => watchers.delete(f); },
-    async signUp({name, email}) { const wanted = cleanDisplayName(name), id = data.me && !data.people[data.me].email ? data.me : fresh(); data.people[id] = {name: wanted, email}; return enter(id); },
-    async signIn({email}) { const id = Object.keys(data.people).find(k => data.people[k].email === email); if (!id) throw Error('auth/invalid-credential'); return enter(id); },
-    async guest(name) { const id = fresh(); data.people[id] = {name: cleanDisplayName(name)}; return enter(id); },
-    async rename(name) { data.people[uid()].name = cleanDisplayName(name); return enter(data.me).name; },
-    async reset() {}, async signOut() { enter(null); }
+    get me() { return me(); }, watch(f) { watchers.add(f); queueMicrotask(() => f(me())); return () => watchers.delete(f); },
+    async signUp({name, email}) { const wanted = cleanDisplayName(name), id = state.me && !state.people[state.me].email ? state.me : 'p' + makeNumber(); state.people[id] = {name: wanted, email}; return enter(id); },
+    async signIn({email}) { const id = Object.keys(state.people).find(k => state.people[k].email === email); if (!id) throw Error('auth/invalid-credential'); return enter(id); },
+    async guest(name) { const id = 'p' + makeNumber(); state.people[id] = {name: cleanDisplayName(name)}; return enter(id); }, async rename(name) { state.people[state.me].name = cleanDisplayName(name); save(); return me().name; }, async reset() {}, async signOut() { enter(null); }
   };
-  const door = n => Object.values(data.games).find(g => g.number === n)?.openUntil || 0;
-  return {kind: 'prueba', session,
-    list: change => on(() => data.me && change({games: Object.entries(data.games).filter(([, g]) => g.status === 'active' && g.members[data.me] && !g.members[data.me].out).map(([id, g]) => entry(id, g)).sort((a, b) => b.lit - a.lit || b.created - a.created), trouble: null})),
-    async create({name, ruleset}) { if (me().guest) throw Error('ACCOUNT_REQUIRED'); const id = 'g' + makeNumber(); data.games[id] = {name: campaignName(name), ruleset: availableRuleset(ruleset), status: 'active', ownerId: uid(), number: makeNumber(), openUntil: Date.now() + DOOR_DAYS * 864e5, created: Date.now(), members: {[data.me]: {dm: true}}}; save(); return id; },
-    async join(value) { const t = readTicket(value), hit = Object.entries(data.games).find(([, g]) => g.number === t.value && g.openUntil > Date.now() && g.status === 'active'); if (!hit) throw Error('TICKET_CLOSED'); const seat = hit[1].members[uid()]; if (seat?.out) throw Error('REMOVED'); if (!seat) { hit[1].members[data.me] = {}; save(); } return hit[0]; },
-    watch: (id, change) => on(() => { const g = data.games[id]; if (!g || !g.members[data.me] || g.members[data.me].out) return change({game: null, problem: Error('NO_GAME')}); const members = Object.entries(g.members).map(([k, m]) => ({uid: k, dm: !!m.dm, active: !m.out, name: m.name || data.people[k].name, hero: m.hero || null, joined: 0})); change({game: entry(id, g), members, me: members.find(m => m.uid === data.me), problem: null}); }),
-    watchDoor: (n, change) => on(() => change(door(n))),
-    async light(g, map) { const v = game(g); v.table = {open: true, map, since: Date.now()}; if (v.openUntil > Date.now()) v.openUntil = Date.now() + DOOR_DAYS * 864e5; save(); },
-    async dim(g) { game(g).table.open = false; save(); }, async rename(g, name) { game(g).name = campaignName(name); save(); }, async archive(g, yes = true) { game(g).status = yes ? 'archived' : 'active'; save(); },
-    async openDoor(g, yes) { game(g).openUntil = yes ? Date.now() + DOOR_DAYS * 864e5 : 0; save(); }, async newNumber(g) { const v = game(g); v.number = makeNumber(); v.openUntil = Date.now() + DOOR_DAYS * 864e5; save(); return v.number; },
-    async remove(g, who) { game(g).members[who].out = true; save(); }, async restore(g, who) { delete game(g).members[who].out; save(); }, async seatHero(g, h) { game(g).members[uid()].hero = h; save(); }, async seatName(g, n) { game(g).members[uid()].name = n; save(); }, async sitDown() {},
-    // Solo para la página de prueba: verla como quien dirige, como jugador o como alguien que llega por primera vez.
-    as: id => enter(id), start: () => { data = seed(); return enter(null); }
+  // Un compañero de mentira: contesta lo justo para verse sentado.
+  function bot(o, uid, alive) { const [name, h] = PEOPLE[uid] || ['Alguien', null], say = o.gate(uid, name); if (say !== 'pasa' || !alive()) return; const [a, b] = pair(), w = thread(b); w.onmessage = m => { if (m.t === 'late') w.send({t: 'late'}); }; o.arrive(uid, name, thread(a)); if (h) w.send({t: 'soy', hero: hero(h)}); }
+  const line = {
+    host(o) { let on = true; const alive = () => on; o.state('poniendo'); wait(() => { if (!on) return; o.state('puesta'); Object.keys(PEOPLE).forEach((u, i) => wait(() => on && bot(o, u, alive), 3500 + i * 3500)); }, 700); return {renew() {}, review: u => wait(() => on && bot(o, u, alive), 300), drop() {}, async close() { on = false; }}; },
+    guest(o) {
+      let on = true, now = '', far = null; const say = s => { if (on && s !== now) { now = s; o.state(s, {host: other.host, name: other.name, dm: other.dm, open: true}); } }, later = (f, ms) => wait(() => on && f(), ms);
+      const other = {[NUMBERS.entra]: {host: 'mara', name: 'El paso del Hjalrok', dm: 'Mara', map: 'odhar', id: PASO}, [NUMBERS.espera]: {host: 'lucia', name: 'Deudas en Vado del Sauce', dm: 'Lucía', map: 'villa', id: VADO, late: true}, [NUMBERS.falla]: {host: 'nadie', name: 'Una red difícil', dm: 'Rafa', bad: true}}[o.number];
+      const go = () => { say('tocando'); later(() => { say('conectando'); later(() => { if (other.bad) return say('fallo'); far?.close(); const book = openBook(other.host, {store: box()}); book.create({id: other.id, name: other.name, ruleset: 'dnd'}); let gate; far = hostTable({book, id: other.id, me: {uid: other.host, name: other.dm}, line: v => { gate = v; v.state('puesta'); return {renew() {}, review() {}, drop() {}, async close() {}}; }}); far.start(); const mine = far, up = () => on && far === mine; Object.keys(PEOPLE).filter(u => u !== other.host).forEach(u => bot(gate, u, up)); const uid = state.me, name = me().name; gate.gate(uid, name); const [a, b] = pair(); gate.arrive(uid, name, thread(a)); o.arrive(thread(b, {most: 64e6, rate: 1e6, burst: 1e6}), {host: other.host, open: true}); say('dentro'); later(() => up() && mine.light({map: other.map}), 2600); }, 1100); }, 1100); };
+      o.state('buscando'); if (!other) later(() => { on && o.state('no-existe', null); }, 500); else later(() => { if (other.late) { say('ausente'); later(go, 7000); } else go(); }, 800);
+      return {again: () => { now = ''; go(); }, lost() { if (!on) return; say('cortada'); later(go, 1200); }, close() { on = false; void far?.close(); far = null; }};
+    }
   };
+  const mesas = {[NUMBERS.entra]: {host: 'mara', open: true}, [NUMBERS.espera]: {host: 'lucia', open: false}, [NUMBERS.falla]: {host: 'nadie', open: true}};
+  const greet = () => ({async look(n) { return mesas[n] ? {...mesas[n], at: Date.now()} : null; }, watch(n, f) { let on = true; queueMicrotask(() => on && f(mesas[n] ? {...mesas[n], at: Date.now()} : null)); return () => { on = false; }; }});
+  const data = openData({kind: 'prueba', session, greet, lines: () => line, store});
+  // Solo para la página de prueba: verla como quien dirige, como jugador o como alguien que llega por primera vez.
+  return Object.assign(data, {async as(id) { await data.rest(); return enter(id); }, async start() { await data.rest(); seed(); return enter(null); }});
 }
