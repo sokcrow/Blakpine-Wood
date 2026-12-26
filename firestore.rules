@@ -5,10 +5,41 @@
 // status:pending|approved|rejected, revision:int[1..1000000],
 // createdAt:timestamp immutable, updatedAt:timestamp}. JSON is an untrusted
 // proposal until the campaign owner reviews it; only the DM can approve.
+// Número de partida (26 dic 2026): numbers/{8 dígitos}: {campaignId, ownerId, name, openUntil, createdAt}.
+// Quien lo escribe ve solo el nombre de la partida, y solo mientras la puerta está abierta (máximo 7 días).
+// campaigns/{cid} puede llevar number (8 dígitos) y table {open, map, since}. members/{uid} puede llevar name y hero.
+// campaigns/{cid}/seats/{uid} y /signals/{id}: saludo para conectar los aparatos entre sí. Los pasos y golpes no pasan por aquí.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
+    // Un invitado entra con número y nombre, sin correo. Puede jugar, pero no dirigir: perdería la partida al cambiar de aparato.
+    function guest() { return request.auth.token.firebase.sign_in_provider == 'anonymous'; }
+    function numberPath(code) { return /databases/$(database)/documents/numbers/$(code); }
+    function isNumber(code) { return code is string && code.matches('^[0-9]{8}$'); }
+    function numberValid(code, cid) {
+      return isNumber(code) && get(numberPath(code)).data.campaignId == cid &&
+        get(numberPath(code)).data.openUntil > request.time &&
+        get(campaignPath(cid)).data.status == 'active';
+    }
+    // El número que dice la partida y el documento del número siempre se escriben juntos.
+    function numberMatches(data, cid) {
+      return data.get('number', null) == null ||
+        (isNumber(data.number) && getAfter(numberPath(data.number)).data.campaignId == cid);
+    }
+    function doorTime(value) {
+      return value is timestamp && value <= request.time + duration.value(8, 'd');
+    }
+    function validTable(t) {
+      return t is map && t.keys().hasOnly(['open','map','since']) && t.open is bool &&
+        t.map in ['odhar','villa','puerto'] && t.since is timestamp;
+    }
+    function validSeatName(data) {
+      return !('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 32);
+    }
+    function validHero(data) {
+      return !('hero' in data) || (data.hero is string && data.hero.size() <= 8000);
+    }
     function campaignPath(cid) {
       return /databases/$(database)/documents/campaigns/$(cid);
     }
@@ -85,8 +116,10 @@ service cloud.firestore {
         get(memberPath(cid,uid)).data.status == 'active';
     }
     function creationAllowed(cid) {
+      // Quien está en la partida puede hacer sus personajes. El DM puede quitarle el permiso, no tiene que darlo.
       return member(cid) &&
-        get(/databases/$(database)/documents/campaigns/$(cid)/characterPermissions/$(request.auth.uid)).data.canCreate == true;
+        (!exists(/databases/$(database)/documents/campaigns/$(cid)/characterPermissions/$(request.auth.uid)) ||
+         get(/databases/$(database)/documents/campaigns/$(cid)/characterPermissions/$(request.auth.uid)).data.canCreate == true);
     }
     function validCharacterPermission(data,uid) {
       return data.keys().hasAll(['userId','canCreate','updatedBy','updatedAt']) &&
@@ -110,7 +143,8 @@ service cloud.firestore {
     }
     function validCampaign(data) {
       return data.keys().hasAll(['ownerId','name','ruleset','status','createdAt','updatedAt']) &&
-        data.keys().hasOnly(['ownerId','name','ruleset','status','createdAt','updatedAt']) &&
+        data.keys().hasOnly(['ownerId','name','ruleset','status','createdAt','updatedAt','number','table']) &&
+        (!('table' in data) || validTable(data.table)) &&
         data.ownerId is string &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
         data.ruleset in ['legacy','dnd'] &&
@@ -125,7 +159,8 @@ service cloud.firestore {
     }
     function validMembership(data, uid) {
       return data.keys().hasAll(['userId','role','status','joinedAt','inviteCode','removedAt']) &&
-        data.keys().hasOnly(['userId','role','status','joinedAt','inviteCode','removedAt']) &&
+        data.keys().hasOnly(['userId','role','status','joinedAt','inviteCode','removedAt','name','hero']) &&
+        validSeatName(data) && validHero(data) &&
         data.userId == uid && data.status == 'active' &&
         data.joinedAt == request.time && data.removedAt == null;
     }
@@ -138,7 +173,8 @@ service cloud.firestore {
         get(campaignPath(cid)).data.status == 'active';
     }
     match /campaigns/{cid} {
-      allow create: if signed() && validCampaign(request.resource.data) &&
+      allow create: if signed() && !guest() && validCampaign(request.resource.data) &&
+        numberMatches(request.resource.data, cid) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.status == 'active' &&
         request.resource.data.createdAt == request.time &&
@@ -146,7 +182,8 @@ service cloud.firestore {
       allow get: if owner(cid) || member(cid);
       allow list: if signed() && resource.data.ownerId == request.auth.uid;
       allow update: if owner(cid) && validCampaign(request.resource.data) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','status','updatedAt']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','status','number','table','updatedAt']) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['number']) || numberMatches(request.resource.data, cid)) &&
         request.resource.data.updatedAt == request.time;
       allow delete: if false;
       match /characterPermissions/{uid} {
@@ -269,8 +306,8 @@ service cloud.firestore {
         allow delete: if false;
       }
       match /members/{uid} {
-        allow get: if signed() && (uid == request.auth.uid || owner(cid));
-        allow list: if owner(cid);
+        allow get: if signed() && (uid == request.auth.uid || owner(cid) || member(cid));
+        allow list: if owner(cid) || member(cid);
         allow create: if signed() && uid == request.auth.uid &&
           validMembership(request.resource.data, uid) &&
           (
@@ -283,7 +320,8 @@ service cloud.firestore {
               exists(campaignPath(cid)) &&
               get(campaignPath(cid)).data.ownerId != request.auth.uid &&
               request.resource.data.role == 'member' &&
-              invitationValid(request.resource.data.inviteCode, cid)
+              (invitationValid(request.resource.data.inviteCode, cid) ||
+               numberValid(request.resource.data.inviteCode, cid))
             )
           );
         allow update: if owner(cid) && uid != request.auth.uid &&
@@ -291,8 +329,58 @@ service cloud.firestore {
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','removedAt']) &&
           request.resource.data.status == 'removed' &&
           request.resource.data.removedAt == request.time;
+        // Deshacer: el DM puede regresar a quien sacó.
+        allow update: if owner(cid) && uid != request.auth.uid &&
+          resource.data.role == 'member' && resource.data.status == 'removed' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','removedAt']) &&
+          request.resource.data.status == 'active' && request.resource.data.removedAt == null;
+        // Cada quien cambia solo su nombre en la mesa y su personaje.
+        allow update: if signed() && uid == request.auth.uid && resource.data.status == 'active' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','hero']) &&
+          validSeatName(request.resource.data) && validHero(request.resource.data);
         allow delete: if false;
       }
+      // Quién tiene el mapa abierto en este momento y con qué aparato saludar.
+      match /seats/{uid} {
+        allow get, list: if member(cid);
+        allow create, update: if member(cid) && uid == request.auth.uid &&
+          request.resource.data.keys().hasOnly(['peer','at']) &&
+          request.resource.data.peer is string && request.resource.data.peer.matches('^[a-f0-9]{16}$') &&
+          request.resource.data.at == request.time;
+        allow delete: if signed() && uid == request.auth.uid;
+      }
+      match /signals/{id} {
+        allow get, list: if signed() && resource.data.to == request.auth.uid && member(cid);
+        allow create: if member(cid) &&
+          request.resource.data.keys().hasOnly(['from','to','a','b','kind','sdp','at']) &&
+          request.resource.data.from == request.auth.uid && request.resource.data.to is string &&
+          request.resource.data.a is string && request.resource.data.a.matches('^[a-f0-9]{16}$') &&
+          request.resource.data.b is string && request.resource.data.b.matches('^[a-f0-9]{16}$') &&
+          request.resource.data.kind in ['offer','answer'] &&
+          request.resource.data.sdp is string && request.resource.data.sdp.size() <= 20000 &&
+          request.resource.data.at == request.time;
+        allow update: if false;
+        allow delete: if signed() && request.auth.uid in [resource.data.to, resource.data.from];
+      }
+    }
+    match /numbers/{code} {
+      // Un número cerrado y uno que no existe responden igual: «no». Nadie puede pedir la lista.
+      allow get: if signed() && (resource.data.ownerId == request.auth.uid || resource.data.openUntil > request.time);
+      allow list: if false;
+      allow create: if signed() && !guest() && isNumber(code) &&
+        request.resource.data.keys().hasAll(['campaignId','ownerId','name','openUntil','createdAt']) &&
+        request.resource.data.keys().hasOnly(['campaignId','ownerId','name','openUntil','createdAt']) &&
+        request.resource.data.ownerId == request.auth.uid && request.resource.data.campaignId is string &&
+        getAfter(campaignPath(request.resource.data.campaignId)).data.ownerId == request.auth.uid &&
+        getAfter(campaignPath(request.resource.data.campaignId)).data.number == code &&
+        request.resource.data.name == getAfter(campaignPath(request.resource.data.campaignId)).data.name &&
+        doorTime(request.resource.data.openUntil) && request.resource.data.createdAt == request.time;
+      allow update: if signed() && resource.data.ownerId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['openUntil','name']) &&
+        request.resource.data.name == getAfter(campaignPath(resource.data.campaignId)).data.name &&
+        doorTime(request.resource.data.openUntil);
+      allow delete: if signed() && resource.data.ownerId == request.auth.uid &&
+        getAfter(campaignPath(resource.data.campaignId)).data.number != code;
     }
     // Índice personal de membresías, consultable mediante collectionGroup + where(userId==uid).
     match /{path=**}/members/{uid} {

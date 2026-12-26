@@ -1,0 +1,19 @@
+/* Entrada al mapa desde una partida, con la letra y los colores del portal. */
+@font-face{font-family:"Grenze Gotisch";font-weight:600;font-display:swap;src:url("../../portal/assets/letras/grenze-gotisch-600.woff2") format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:500;font-display:swap;src:url("../../portal/assets/letras/alegreya-sans-500.woff2") format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:800;font-display:swap;src:url("../../portal/assets/letras/alegreya-sans-800.woff2") format("woff2")}
+.mesa-entrada{position:absolute;inset:0;z-index:9;overflow:auto;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:max(14px,env(safe-area-inset-top)) max(18px,calc((100% - 760px)/2)) 40px;background:#0b0907;color:#f3e7cf;font:500 18px/1.45 "Alegreya Sans",system-ui,sans-serif}
+.mesa-entrada h1{margin:14px 0 0;font:600 clamp(42px,10vw,60px)/1 "Grenze Gotisch",Georgia,serif;color:#f4d493}
+.mesa-entrada p{margin:0}.mesa-guia{font-size:21px;font-weight:800}
+.mesa-entrada button{font:inherit;color:inherit;border:0;border-radius:3px;background:#2a1d11;cursor:pointer;touch-action:manipulation}.mesa-entrada button:focus-visible{outline:3px solid #f4d493;outline-offset:3px}
+.mesa-entrada .mesa-volver,.mesa-entrada .mesa-mas{min-height:48px;padding:8px 12px;margin-left:-12px;background:none;color:#f4d493;font-weight:800;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:1px}
+.mesa-elenco{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;margin-top:6px}.mesa-elenco button{display:grid;gap:2px;min-height:78px;padding:12px 14px;text-align:left;align-content:center}.mesa-elenco button:hover{background:#3a2917}
+.mesa-elenco strong{font:600 26px/1.05 "Grenze Gotisch",Georgia,serif;color:#f4d493;overflow-wrap:anywhere}.mesa-elenco small{font-size:16px;color:#c9b694}.mesa-elenco .ocupado strong{color:#c9b694}.mesa-elenco button[hidden],.mesa-mas[hidden]{display:none}
+.mesa-sala{color:#c9b694}
+/* mientras abre: la vista del lugar, con su nombre */
+.mesa-entrada.entrando{justify-content:flex-end;padding-bottom:max(12vh,60px);background:linear-gradient(#0b090759,#0b090733 40%,#0b0907f2 86%) #0b0907;background-size:cover;background-position:center}
+.entrando[data-lugar=odhar]{background-image:linear-gradient(#0b090759,#0b090733 40%,#0b0907f2 86%),url("../../portal/assets/lugares/odhar.webp")}.entrando[data-lugar=villa]{background-image:linear-gradient(#0b090759,#0b090733 40%,#0b0907f2 86%),url("../../portal/assets/lugares/villa.webp")}.entrando[data-lugar=puerto]{background-image:linear-gradient(#0b090759,#0b090733 40%,#0b0907f2 86%),url("../../portal/assets/lugares/puerto.webp")}
+.entrando .mesa-elenco,.entrando .mesa-guia,.entrando .mesa-volver{display:none}.entrando .mesa-sala{font-size:21px;font-weight:800;color:#f3e7cf}
+.mesa-salir{position:absolute;z-index:6;left:calc(max(10px,env(safe-area-inset-left)) + 136px);top:max(14px,env(safe-area-inset-top));min-height:44px;padding:4px 16px 4px 30px;border:0;border-radius:3px;background:#15110bd9;color:#f4d493;font:800 17px/1 "Alegreya Sans",system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+.mesa-salir::before{content:"";position:absolute;left:14px;top:50%;width:8px;height:8px;border:solid;border-width:0 0 3px 3px;transform:translateY(-50%) rotate(45deg)}.mesa-salir:focus-visible{outline:3px solid #f4d493;outline-offset:2px}
+@media(min-width:700px){.mesa-elenco{grid-template-columns:repeat(4,minmax(0,1fr))}}
