@@ -14,8 +14,10 @@
   <div class="m-hud"><div class="m-note" role="log" aria-live="polite"></div></div>
   <form class="m-entrada">
     <h1>Beinn Odhar</h1>
-    <p>Elige quién eres. En el otro teléfono, abre esta misma página y elige a alguien más.</p>
+    <p>Elige quién eres. Los demás abren esta misma página en su teléfono o PC y eligen a alguien más.</p>
+    <p class="m-teclas">En PC caminas con WASD o las flechas, corres con Shift y giras la cámara arrastrando el ratón.</p>
     <div class="m-elige"></div>
+    <button type="button" class="m-mas">Ver más personajes</button>
     <p class="m-sala" role="status">Buscando la partida en común…</p>
   </form>
 </main>
@@ -111,18 +113,21 @@
   var party = J.open(J.later(window.claude && window.claude.use ? window.claude.use('room') : null));
   try { old = JSON.parse(localStorage.getItem(G.KEY) || 'null'); } catch (e) {}
   var heroes = G.READY.slice(); if (old && old.name && !heroes.some(function (h) { return h.name === old.name; })) heroes.unshift(old);
-  heroes.forEach(function (h) {
-    var b = document.createElement('button'), n = document.createElement('strong'), s = document.createElement('small'); b.type = 'button'; n.textContent = h.name; s.textContent = h.job || ''; b.append(n, s); b.onclick = function () { enter(h); }; list.append(b); buttons.push([b, h, s]);
+  // Los personajes hechos del creador, para que alcance a todos sin repetir. Se enseñan unos cuantos y el resto a pedido.
+  var C = window.FHMundoCreador, made = C.made().map(C.hero).filter(function (h) { return !heroes.some(function (o) { return o.name === h.name; }); }), more = form.querySelector('.m-mas'), few = Math.max(8, heroes.length);
+  heroes = heroes.concat(made); more.onclick = function () { buttons.forEach(function (v) { v[0].hidden = false; }); more.hidden = true; buttons[few][0].focus(); };
+  heroes.forEach(function (h, i) {
+    var b = document.createElement('button'), n = document.createElement('strong'), s = document.createElement('small'); b.type = 'button'; n.textContent = h.name; s.textContent = h.job || ''; b.append(n, s); b.hidden = i >= few; b.onclick = function () { enter(h); }; list.append(b); buttons.push([b, h, s]);
   });
   function show() {
     var names = []; party.mates.forEach(function (m) { if (m.ficha) names.push(m.ficha.name); });
-    line.textContent = party.dead ? 'Aquí no se pudo abrir la partida en común. Abre la página en Chrome con tu cuenta de Claude, o entra y juega solo.' : !party.linked ? 'Buscando la partida en común…' : names.length ? 'Ya están adentro: ' + names.join(', ') + '.' : party.mates.size ? 'Hay otro teléfono eligiendo personaje.' : 'Conectado. Todavía no hay nadie más.';
+    line.textContent = party.dead ? 'Aquí no se pudo abrir la partida en común. Abre la página en Chrome con tu cuenta de Claude, o entra y juega solo.' : !party.linked ? 'Buscando la partida en común…' : names.length ? 'Ya están adentro: ' + names.join(', ') + '.' : party.mates.size ? 'Hay alguien más eligiendo personaje.' : 'Conectado. Todavía no hay nadie más.';
     buttons.forEach(function (v) { var taken = names.indexOf(v[1].name) >= 0; v[0].classList.toggle('ocupado', taken); v[2].textContent = (v[1].job || '') + (taken ? ' · ya lo trae alguien' : ''); });
   }
   party.onchange = show; show();
   function enter(h) {
     try { localStorage.setItem(G.KEY, JSON.stringify(h)); localStorage.setItem('lumen.mundo.lugar', 'odhar'); } catch (e) {}
-    buttons.forEach(function (v) { v[0].disabled = true; }); line.textContent = 'Preparando Beinn Odhar…';
+    buttons.forEach(function (v) { v[0].disabled = true; }); more.disabled = true; line.textContent = 'Preparando Beinn Odhar…';
     setTimeout(function () {
       try { window.FHMundo = G.start({who: h}); form.remove(); }
       catch (error) { console.error('[Lumen juntos]', error); line.innerHTML = 'No se pudo abrir el mapa. <a href="">Intentar otra vez</a>'; }

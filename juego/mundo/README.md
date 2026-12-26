@@ -287,12 +287,14 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - Lo robado queda en `estado.stash` y se recupera al vencerlos. Preso (`estado.captive`) puedes soltarte, convencerlos o esperar el rescate, que se vuelve deuda (`estado.debt`) con quien pagó (`map.ransom`).
 - `fh-mundo-encargos.js`: trabajo pagado (`map.jobs`). Los encargos se entregan completos, una vez al día, y deben caber en una mochila. El medio jornal paga lo del SRD: 1 pp sin oficio, 1 po con oficio.
 
-## Jugar juntos (prueba de dos teléfonos)
+## Jugar juntos (teléfonos y PC)
 
 `juntos.html` pide personaje y abre Beinn Odhar con quien tenga la misma página. `node tools/armar-prueba-juntos.cjs <carpeta>` junta sus archivos para subirla como página privada, que debe declarar `room: {topics: {ficha: 'interact', pide: 'interact'}}`.
 
 - **Qué viaja:** la posición y postura propias (una lista de enteros, unos 60 caracteres) hasta 10 veces por segundo y solo si cambió; cada 2.5 s, un aviso de que se sigue ahí. La ficha va una vez al llegar alguien (`ficha`) y se vuelve a pedir si se perdió (`pide`). El mapa no viaja.
 - **Cómo se ve:** cada quien calcula solo a su personaje. A los demás se les dibuja unos 160 ms tarde para que el paso salga parejo; si la red anda a saltos, hasta 600 ms.
-- **Hora y clima:** la hora es la de quien va más adelante; el clima lo lleva quien entró primero.
+- **Orden:** el de abrir la página, igual para todos (`rank`). De ahí salen el lugar de aparición, el número de los nombres repetidos (`label`) y quién lleva el clima (`host`). La hora es la de quien va más adelante.
+- **Solo lectores:** quien entra sin permiso para mandar avisos lleva su ficha y sus pedidos dentro de su propio paso (`F` y `q`), y se juega igual.
+- **Límite:** no hay tope de jugadores. Cada compañero a la vista cuenta como un vecino en el presupuesto de cuerpos. Probado con cinco simulados.
 - **Todavía es de cada teléfono:** puertas, vecinos, tiendas, combate, objetos y monturas (quien va a caballo se ve a pie).
 - **Por dónde viaja:** `session(room)` recibe cualquier objeto con `emit`, `on`, `presence`, `peers`, `onPeers`, `connected` y `onConnection`. La página privada usa la sala de claude.ai, porque ahí el navegador no permite conexión directa entre teléfonos (WebRTC). La conexión directa con el DM de anfitrión entraría como otra sala con esas mismas funciones.

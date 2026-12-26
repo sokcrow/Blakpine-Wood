@@ -57,3 +57,15 @@ test('la sala puede abrir tarde, o no abrir', async () => {
   B.wear({name: 'Edda'}); open(a.room); await new Promise(r => setImmediate(r)); h.pass(3000); assert.equal(B.mates.get('a').ficha.name, 'Bruna'); assert.equal(A.mates.get('b').ficha.name, 'Edda'); A.close(); B.close();
   const C = J.session(J.later(null), h.clock); await new Promise(r => setImmediate(r)); assert.ok(C.dead); C.wear({name: 'Nim'}); C.move(body(), {}); C.close();
 });
+test('cinco a la vez: lugares distintos, nombres repetidos con número y todos con la ficha de todos', () => {
+  const h = hall(), S = ['a', 'b', 'c', 'd', 'e'].map(id => { const p = h.enter(id); return {p, s: J.session(p.room, h.clock)}; }), names = ['Bruna', 'Nim', 'Bruna', 'Edda', 'Bruna']; S.forEach(({s}, i) => s.wear({name: names[i]})); h.pass(3000); S.forEach(({s}) => s.move(body(), {}));
+  assert.deepEqual(S.map(({s}) => s.rank), [0, 1, 2, 3, 4]); for (const {s} of S) { assert.equal(s.players.length, 4); assert.deepEqual([[s.id, s.label()], ...s.players.map(m => [m.id, s.label(m)])].sort().map(v => v[1]), ['Bruna', 'Nim', 'Bruna 2', 'Edda', 'Bruna 3']); }
+  assert.equal(S[0].s.host, null); assert.ok(S.slice(1).every(({s}) => s.host.id === 'a')); S[0].p.leave(); assert.ok(S.slice(2).every(({s}) => s.host.id === 'b')); assert.equal(S[2].s.label(), 'Bruna'); for (const {s} of S) s.close();
+});
+test('quien entra solo a mirar se ve, ve a los demás y puede pedir lo que le falta', async () => {
+  const h = hall(), a = h.enter('a'), b = h.enter('b'), v = h.enter('v'); v.deny = true; a.lose = true; const A = J.session(a.room, h.clock), B = J.session(b.room, h.clock), V = J.session(v.room, h.clock); A.wear({name: 'Bruna'}); B.wear({name: 'Nim'}); V.wear({name: 'Edda'}); await new Promise(r => setImmediate(r));
+  assert.equal(A.mates.get('v').ficha.name, 'Edda'); assert.equal(V.mates.get('b').ficha.name, 'Nim'); assert.equal(V.mates.get('a').ficha, null); a.lose = false; for (let i = 0; i < 8; i++) { h.pass(700); await new Promise(r => setImmediate(r)); } assert.equal(V.mates.get('a').ficha.name, 'Bruna'); assert.equal(v.presence.q, undefined); A.close(); B.close(); V.close();
+});
+test('un aparato que se fue sin avisar deja de contar', () => {
+  const h = hall(), a = h.enter('a'), b = h.enter('b'), A = J.session(a.room, h.clock), B = J.session(b.room, h.clock); A.wear({name: 'Bruna'}); B.wear({name: 'Nim'}); A.close(); assert.equal(B.players.length, 1); h.pass(J.LOST + 100); assert.equal(B.players.length, 0); assert.equal(B.host, null); B.close();
+});

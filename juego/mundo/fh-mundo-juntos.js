@@ -13,6 +13,7 @@
   const MODES = ['ground', 'air', 'climb', 'hang', 'ladder', 'swim', 'script', 'door', 'rest', 'mounted'], MAPS = ['odhar', 'villa', 'puerto', 'campo'], SKIES = ['auto', 'clear', 'cloudy', 'rain', 'storm', 'snow', 'fog'];
   // BEAT: cada cuánto se manda si algo cambió. ALIVE: aviso de que se sigue aquí. DELAY: cuánto se dibuja tarde para que el paso salga parejo. En ms.
   const BEAT = 100, ALIVE = 2500, DELAY = 160, QUIET = 7000, LOST = 25000, JUMP = 6, FAR = 1e6;
+  const bytes = o => new TextEncoder().encode(JSON.stringify(o)).length;
   const turn = d => (((d % (2 * PI)) + 3 * PI) % (2 * PI)) - PI;
 
   // ---- lo que viaja: una lista de enteros. Metros en centímetros, giros en centésimas de radián.
@@ -33,7 +34,7 @@
   function ficha(h) {
     const o = {}; for (const k of WORDS) if (typeof h?.[k] === 'string' && h[k]) o[k] = h[k].slice(0, 48); for (const k of NUMBERS) if (Number.isFinite(h?.[k])) o[k] = clamp(h[k], -1e9, 1e9); for (const k of ['fem', 'plain', 'shield']) if (typeof h?.[k] === 'boolean') o[k] = h[k]; if (typeof h?.shield === 'string') o.shield = h.shield.slice(0, 48);
     o.name = (o.name || 'Alguien').replace(/[\u0000-\u001f\u007f]/g, ''); if (typeof h?.seed === 'number') o.seed = h.seed;
-    for (const k of ['look', 'outfit']) if (h?.[k] && typeof h[k] === 'object') { const t = JSON.stringify(h[k]); if (t.length + JSON.stringify(o).length < MOST) o[k] = JSON.parse(t); }
+    for (const k of ['wearing', 'look', 'outfit']) if (h?.[k] && typeof h[k] === 'object') { if (bytes(h[k]) + bytes(o) < MOST) o[k] = JSON.parse(JSON.stringify(h[k])); }
     return o;
   }
   const mark = o => { let n = 2166136261; for (const c of JSON.stringify(o)) n = Math.imul(n ^ c.codePointAt(0), 16777619); return (n >>> 0).toString(36); };
@@ -70,45 +71,53 @@
 
   /* La partida en común. room: por dónde viajan los mensajes. Un compañero es {id, ficha, mark, track, state, paused}. */
   function session(room, {now = () => performance.now(), stamp = () => Date.now(), set = (f, t) => setInterval(f, t), clear = t => clearInterval(t)} = {}) {
-    const born = stamp(), start = now(), mates = new Map(), stats = {sent: 0, bytes: 0, heard: 0, since: now()}, offs = []; let self = null, mine = null, mineMark = '', state = null, key = '', at = -1e9, air = null, paused = false, dead = false, linked = !!room.connected?.(), hung = null, change = () => {}, asked = new Map(), told = -1e9, closed = false;
+    const born = stamp(), start = now(), mates = new Map(), stats = {sent: 0, bytes: 0, heard: 0, since: now()}, offs = []; let self = null, mine = null, mineMark = '', state = null, key = '', at = -1e9, air = null, paused = false, dead = false, linked = !!room.connected?.(), hung = null, change = () => {}, asked = new Map(), told = -1e9, owed = false, mute = false, want = '', closed = false;
     const mate = id => { let m = mates.get(id); if (!m) mates.set(id, m = {id, ficha: null, mark: '', want: '', track: track(), paused: false, born: Infinity, air: null, seen: now()}); return m; };
-    const count = o => { stats.sent++; stats.bytes += new TextEncoder().encode(JSON.stringify(o)).length; };
+    const count = o => { stats.sent++; stats.bytes += bytes(o); };
     const push = patch => { hung = {...hung, ...patch}; for (const k in hung) if (hung[k] === null) delete hung[k]; count(hung); return room.presence(patch).catch(error => { if (/revoked|not_granted|capability/.test(error?.code || '')) fail(error.code); }); };
     const fail = code => { if (dead) return; dead = code || true; linked = false; change(); };
     // La ficha se avisa a quien va llegando. Si la página no deja mandar avisos, va junto con el paso.
-    function tell() { if (!mine || dead) return; told = now(); const o = {m: mineMark, h: mine}; count(o); Promise.resolve(room.emit('ficha', o)).catch(error => { if (error?.code === 'not_permitted') push({F: mine}); }); }
+    function tell() { owed = false; if (!mine || dead) return; if (now() - told < 400) { owed = true; return; } told = now(); if (mute) return; const o = {m: mineMark, h: mine}; count(o); Promise.resolve(room.emit('ficha', o)).catch(error => { if (error?.code === 'not_permitted') { mute = true; push({F: mine}); } }); }
     function learn(m, data, id) { const h = data && typeof data === 'object' ? ficha(data) : null; if (!h || typeof id !== 'string' || m.mark === id) return; m.ficha = h; m.mark = id; change(); }
     function hear(p) {
-      const v = p.presence || {}, m = mate(p.peer), was = m.paused; if (typeof v.m === 'string') m.want = v.m.slice(0, 12); m.paused = !!v.z; if (Number.isFinite(v.b)) m.born = v.b; if (Array.isArray(v.c) && Number.isFinite(v.c[0])) m.air = {minute: v.c[0], kind: SKIES[v.c[1]] || 'auto'};
-      if (v.F && m.mark !== m.want) learn(m, v.F, m.want); const s = unpack(v.e); if (s) { stats.heard++; if (m.track.push(s, now())) m.seen = now(); else if (!m.track.last) m.seen = now(); } if (was !== m.paused) change();
+      const v = p.presence || {}, m = mate(p.peer), was = m.paused, knew = m.want; if (typeof v.m === 'string') m.want = v.m.slice(0, 12); m.paused = !!v.z; if (Array.isArray(v.q) && v.q.includes(self) && m.last !== p) tell(); if (Number.isFinite(v.b)) m.born = v.b; if (Array.isArray(v.c) && Number.isFinite(v.c[0])) m.air = {minute: v.c[0], kind: SKIES[v.c[1]] || 'auto'};
+      if (v.F && m.mark !== m.want) learn(m, v.F, m.want); const s = unpack(v.e); if (s) { stats.heard++; if (m.track.push(s, now())) m.seen = now(); else if (!m.track.last) m.seen = now(); } if (was !== m.paused || knew !== m.want) change();
     }
     offs.push(room.onPeers(({peers, joined, left}) => {
-      const own = peers.find(p => p.sameTab); if (own) self = own.peer; let fresh = false; for (const p of joined) if (!p.sameTab && p.kind !== 'agent') { fresh = true; mate(p.peer); } for (const p of peers) if (!p.sameTab && p.kind !== 'agent') { const m = mate(p.peer); if (m.last !== p) { m.last = p; hear(p); } }
-      for (const p of left) if (mates.delete(p.peer)) { asked.delete(p.peer); change(); } if (fresh) { change(); if (now() - told > 400) tell(); }
+      const own = peers.find(p => p.sameTab); if (own) self = own.peer; let fresh = false; for (const p of joined) if (!p.sameTab && p.kind !== 'agent') { fresh = true; mate(p.peer); } for (const p of peers) if (!p.sameTab && p.kind !== 'agent') { const m = mate(p.peer); if (m.last !== p) { hear(p); m.last = p; } }
+      for (const p of left) if (mates.delete(p.peer)) { asked.delete(p.peer); change(); } if (fresh) { change(); tell(); }
     }, e => fail(e?.code)));
     offs.push(room.on('ficha', m => { if (m.sameTab || m.kind === 'agent') return; stats.heard++; learn(mate(m.peer), m.data?.h, m.data?.m); }, e => fail(e?.code)));
-    offs.push(room.on('pide', m => { if (!m.sameTab && m.data?.a === self && now() - told > 400) tell(); }, e => fail(e?.code)));
+    offs.push(room.on('pide', m => { if (!m.sameTab && m.data?.a === self) tell(); }, e => fail(e?.code)));
     if (room.onConnection) offs.push(room.onConnection(v => { linked = v; change(); }, e => fail(e?.code)));
     // Los avisos se pueden perder: si falta la ficha de alguien, se le pide otra vez.
     const timer = set(() => {
-      if (dead) return; const t = now(); for (const m of mates.values()) if (m.want && m.want !== m.mark && t - (asked.get(m.id) ?? -1e9) > 2000) { asked.set(m.id, t); const o = {a: m.id}; count(o); Promise.resolve(room.emit('pide', o)).catch(() => {}); }
+      if (dead) return; if (owed) tell(); const t = now(), miss = [...mates.values()].filter(m => m.want && m.want !== m.mark); for (const m of miss) if (!mute && t - (asked.get(m.id) ?? -1e9) > 2000) { asked.set(m.id, t); const o = {a: m.id}; count(o); Promise.resolve(room.emit('pide', o)).catch(error => { if (error?.code === 'not_permitted') mute = true; }); }
+      // Quien entró solo a mirar no puede mandar avisos: lo que le falta lo pide en su propio paso.
+      if (mute) { const k = miss.map(m => m.id).slice(0, 8).join(); if (k !== want || k && t - told > 2000) { want = k; told = t; push({q: k ? k.split(',') : null}); } }
       if (state && t - at > ALIVE) send(true);
     }, 700);
     function send(force = false) {
       const t = now(); if (!state || dead || !force && t - at < BEAT - 4) return false; const k = state.slice(1).join() + '|' + (air ? air.join() : ''); if (!force && k === key) return false;
       const e = [round(t - start), ...state.slice(1)]; at = t; key = k; push({e, ...(air && {c: air})}); return true;
     }
+    // El orden en que abrieron la página, igual para todos: de ahí salen los lugares, los nombres repetidos y quién lleva el clima.
+    const before = m => m.born < born || m.born === born && m.id < self, older = (a, b) => a.born - b.born || (a.id < b.id ? -1 : 1);
+    const gone = m => !m.paused && now() - max(m.track.heard, m.seen) > LOST; push({b: born});
     return {
+      before, get rank() { let n = 0; for (const m of mates.values()) if (before(m)) n++; return n; }, get players() { return [...mates.values()].filter(m => m.want && !gone(m)); },
+      // Dos con el mismo personaje: el primero conserva el nombre y los demás llevan número. Sin m, el propio.
+      label(m = null) { const h = m ? m.ficha : mine; if (!h) return 'Alguien'; let n = 1; for (const o of mates.values()) if (o !== m && o.ficha?.name === h.name && (m ? older(o, m) < 0 : before(o))) n++; if (m && mine?.name === h.name && !before(m)) n++; return n > 1 ? `${h.name} ${n}` : h.name; },
       get id() { return self; }, get linked() { return linked && !dead; }, get dead() { return dead; }, get stats() { return stats; }, get born() { return born; }, mates,
       set onchange(f) { change = f || (() => {}); },
       // Quien entró primero lleva el clima. La hora es la del que va más adelante: el reloj de nadie regresa.
-      get host() { let best = born, who = null; for (const m of mates.values()) if (m.born < best || m.born === best && who === null && m.id < self) { best = m.born; who = m; } return who; },
-      wear(h) { const o = ficha(h), id = mark(o); if (id === mineMark) return; mine = o; mineMark = id; push({m: id, b: born}); tell(); },
+      get host() { return [...mates.values()].filter(m => before(m) && !gone(m)).sort(older)[0] || null; },
+      wear(h) { const o = ficha(h), id = mark(o); if (id === mineMark) return; mine = o; mineMark = id; told = -1e9; push({m: id, ...(mute && {F: mine})}); tell(); },
       move(me, more) { state = pack(me, more); return send(); },
       sky(minute, kind) { air = [Math.floor(minute), max(0, SKIES.indexOf(kind))]; },
       pause(v) { if (paused === !!v || dead) return; paused = !!v; push({z: paused ? 1 : null}); if (!paused) send(true); },
       status(m) { return m.paused ? 'pausa' : now() - max(m.track.heard, m.seen) > QUIET ? 'mudo' : m.track.last ? 'aqui' : 'llega'; },
-      gone: m => !m.paused && now() - max(m.track.heard, m.seen) > LOST,
+      gone,
       close() { if (closed) return; closed = true; clear(timer); for (const f of offs) f?.(); mates.clear(); }
     };
   }
