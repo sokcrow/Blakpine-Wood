@@ -13,7 +13,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#14100f;color:#f3ead8;
 h1{margin:0 0 10px;font:400 clamp(44px,12vmin,64px)/.95 "Bebas Kai",Impact,sans-serif;color:#ffe2a0;text-wrap:balance}
 .caja p{margin:0 0 12px}
 #lugares{display:grid;gap:10px;margin:0 0 14px}
-#lugares button{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:10px;min-height:58px;padding:8px 22px 8px 16px;border:0;background:#0a0705;color:#e7dcc6;text-align:left;font:14px/1.3 Arial,"Liberation Sans",sans-serif;clip-path:polygon(0 12%,38% 0,97% 5%,100% 52%,96% 96%,30% 100%,2% 88%);cursor:pointer}
+#lugares button{display:grid;grid-template-columns:46px 92px 1fr;align-items:center;gap:10px;min-height:62px;padding:8px 22px 8px 14px;border:0;background:#0a0705;color:#e7dcc6;text-align:left;font:14px/1.3 Arial,"Liberation Sans",sans-serif;clip-path:polygon(0 12%,38% 0,97% 5%,100% 52%,96% 96%,30% 100%,2% 88%);cursor:pointer}
+#lugares img{display:block;border-radius:50%;background:#f3ead8;padding:5px}
+#lugares button.ocupado img{filter:grayscale(1)}
 #lugares strong{font:400 29px/1 "Bebas Kai",Impact,sans-serif;color:#ff6a42}
 #lugares button[data-rol=dm] strong{color:#e7dcc6}
 #lugares button:disabled{opacity:.45;cursor:default}
