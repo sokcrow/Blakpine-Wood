@@ -10,7 +10,7 @@
   const {min, max, hypot, atan2, sin, cos, abs, PI, exp, floor} = Math, clamp = (v, a, b) => min(b, max(a, v)), suave = k => k * k * (3 - 2 * k), mezcla = (a, b, k) => a + (b - a) * k;
 
   // Todos los tiempos del combate, en segundos.
-  const RITMO = Object.freeze({carrera: 7.2, minima: .42, maxima: .85, gira: .3, vuelta: .06, choques: [.64, .6, .5, .42, .36], remate: .46, golpe: [.42, .36, .32], fin: .3, relevo: .14, regreso: .55, amague: .27});
+  const RITMO = Object.freeze({carrera: 7.2, minima: .42, maxima: .85, gira: .3, vuelta: .06, choques: [.64, .6, .5, .42, .36], remate: .46, golpe: [.42, .36, .32], fin: .3, relevo: .14, regreso: .55, caida: .6, amague: .27});
 
   // El camino de la emboscada: un claro entre árboles, con la carreta que venían cuidando.
   const MAPA = {
@@ -24,7 +24,7 @@
     ],
     grass: [[-6, -7.4, 3], [3, -8, 3], [9, -6.6, 2.4], [-13, -3, 2.4], [13, 3, 2.4], [-10, 6.4, 2.6], [0, 7.6, 2.8], [8, 6.8, 2.6]].map(([x, z, r]) => ({x, z, r, h: .55, thin: 9}))
   };
-  const CASA = {heroe: [[-2.5, .3], [-3.9, -2], [-5, 1.8]], rival: [[2.5, .3], [4, -2.2], [5.1, 1.9]]};
+  const CASA = {heroe: [[-2.5, .3], [-3.9, -2], [-5, 1.8]], rival: [[2.3, .2], [3.9, -2.6], [4.3, 2.7]]};
   const CLIPS = ['Reposo', 'En guardia', 'Correr', 'Ataque', 'Ataque especial', 'Combo', 'Victoria', 'Caminar'];
 
   function create({THREE, canvas, renderer, win = root, doc = root.document, motor, clase = {}, suena = () => {}, quieto = false} = {}) {
@@ -33,7 +33,7 @@
     // El combate se ve completo: aquí nadie se esconde detrás de una caja, así que la vista no recorta por lo que tape.
     if (view.eyes) { view.eyes.look = () => {}; view.eyes.settle = () => {}; view.eyes.shown?.fill(120); view.eyes.reach?.fill(120); view.eyes.sees = () => true; view.eyes.box = () => true; }
     const suelo = (x, z) => place.land.ground(x, z).y;
-    let T = 0, freno = 0, guion = [], alto = 0, fase = 'plan', camara = {x: 0, z: 0, far: 9, yaw: 0, pitch: .3, y: 0}, meta = {...camara}, velocidad = 1, lado = 1, alzada = null, golpeCam = 0;
+    let T = 0, freno = 0, guion = [], alto = 0, fase = 'plan', camara = {x: 0, z: 0, far: 9, yaw: 0, pitch: .3, y: 0}, meta = {...camara}, velocidad = 1, lado = 1, golpeCam = 0;
 
     async function carga(unidades, avisa = () => {}) {
       const taller = root.FHDndActors.workshop({win}), n = {heroe: 0, rival: 0}; let hechos = 0;
@@ -57,7 +57,7 @@
         aplica(x, t);
         if (x.e === 'sp') en(t, () => hud.sp(x.id, x.d)); else if (x.e === 'estado') en(t, () => { hud.estado(x.id, x.estado, x.p, x.c); suena('estado'); }); else if (x.e === 'tiembla') en(t, () => { hud.letrero(x.id, 'TEMBLOR', '#d8a53c'); fx.burst?.(punto(x.id, .3), 'trueno', 14); suena('tiembla'); });
         else if (x.e === 'aturde') en(t, () => { const a = actores.get(x.id); hud.letrero(x.id, x.nivel > 1 ? 'ATURDIDO +' : 'ATURDIDO', '#ffd36b', 1.3); a.b.feel('dolor', 2); a.brillo = 1; suena('aturde'); golpeCam = max(golpeCam, .5); });
-        else if (x.e === 'cae') en(t, () => { const a = actores.get(x.id); a.cae = 1; a.b.closed(true); a.b.calm(); hud.letrero(x.id, 'CAE', '#e06a5f', 1.2); fx.smoke?.(punto(x.id, .1), 'golpe', 6, {wide: .6, size: .4, alpha: .45}); suena('cae'); });
+        else if (x.e === 'cae') en(t, () => { const a = actores.get(x.id); a.cae = 1; a.b.closed(true); a.b.calm(); hud.letrero(x.id, 'CAE', '#e06a5f', 1.35, 1700); fx.smoke?.(punto(x.id, .1), 'golpe', 6, {wide: .6, size: .4, alpha: .45}); suena('cae'); });
         else if (x.e === 'panico') en(t, () => { hud.letrero(x.id, 'PÁNICO', '#b58cff', 1.2); actores.get(x.id).b.feel('dolor', 3); suena('panico'); }); else if (x.e === 'arde') en(t, () => { hud.dano(x.id, x.d, {tono: '#ff8a4a'}); fx.splash?.('fuego', punto(x.id, .6), [0, 1, 0], .7); suena('fuego'); }); else if (x.e === 'gana') en(t, () => { hud.gana(x); suena('gana'); });
       };
       while (i < eventos.length) {
@@ -88,8 +88,8 @@
           else { en(t, () => { const m = punto(a_, .62), v = [vx, .25, vz], T_ = actores.get(a_); fx.strike(m, [-vx, .3, -vz], 'cuerpo', fuerte || x.critico); fx.burst?.(m, 'golpe', fuerte ? 16 : 8, {dir: v}); if (fuerte) fx.smoke?.(punto(a_, .05), 'golpe', 4, {wide: .5, size: .35, alpha: .4}); T_.empuje = fuerte ? 1 : .6; T_.b.feel('dolor', .9); T_.brillo = .8; actores.get(de).b.feel('enojo', .8); hud.dano(a_, x.dano, x); if (x.sangra) hud.dano(de, x.sangra, {tono: '#d2453f'}); suena(x.tapa && !x.dano ? 'guardia' : 'golpe', fuerte ? 2 : 1); golpeCam = max(golpeCam, fuerte ? .9 : .35); freno = max(freno, fuerte ? .1 : .045); }); mueve(a_, t + .02, fuerte ? .34 : .2, p.x + vx * saca, p.z + vz * saca); }
           previo = t;
         }
-        const fin = previo + RITMO.fin; ultimo = previo; for (const x of grupo) if (x.e === 'cae') caidos.add(x.id); for (const id of [a, b]) { if (caidos.has(id)) continue; const c = actores.get(id).casa, p = P.get(id), d = hypot(c[0] - p.x, c[1] - p.z), sale = fin; if (d > .2) { mueve(id, sale, max(RITMO.regreso, d / 6.5), c[0], c[1], {corre: d > 1.4, suelta: true}); } libre[id] = sale + .02; vuelta = max(vuelta, sale + max(RITMO.regreso, d / 6.5)); }
-        en(fin, () => hud.cierra(g)); t0 = previo + RITMO.relevo;
+        const remate = grupo.some(x => x.e === 'cae') ? RITMO.caida : 0, fin = previo + RITMO.fin + remate; ultimo = previo + remate; for (const x of grupo) if (x.e === 'cae') caidos.add(x.id); for (const id of [a, b]) { if (caidos.has(id)) continue; const c = actores.get(id).casa, p = P.get(id), d = hypot(c[0] - p.x, c[1] - p.z), sale = fin; if (d > .2) { mueve(id, sale, max(RITMO.regreso, d / 6.5), c[0], c[1], {corre: d > 1.4, suelta: true}); } libre[id] = sale + .02; vuelta = max(vuelta, sale + max(RITMO.regreso, d / 6.5)); }
+        en(fin, () => hud.cierra(g)); t0 = previo + RITMO.relevo + remate;
       }
       // las caídas y quien ya no está: no vuelve a su sitio
       cues.forEach((c, n) => c.n = n); cues.sort((x, y) => x.t - y.t || x.n - y.n); guion = cues; T = 0; alto = max(ultimo + .45, vuelta - .35); guion.push({t: alto, f: () => { fase = 'plan'; meta.par = null; alFin?.(); }}); guion.sort((x, y) => x.t - y.t); corre(0); return {dura: alto, primero: cues.find(c => c.t > 0)?.t ?? 0};
@@ -105,20 +105,35 @@
         const m = a.mira && actores.get(a.mira); let quiere = p?.corre && p.suelta && hypot(p.x1 - p.x0, p.z1 - p.z0) > 2.4 && T < p.t1 - .16 ? atan2(p.x1 - p.x0, p.z1 - p.z0) : m && !(p?.corre && p.suelta) ? atan2(m.x - a.x, m.z - a.z) : a.lado === 'heroe' ? PI / 2 : -PI / 2, dif = ((quiere - a.ve + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI; a.ve += dif * (1 - exp(-dt * 16));
         if (a.b.once && a.tiro) { const r = T < a.tiro.t ? a.tiro.rapido : 1.25; a.b.step(dt * r); if (T > a.tiro.corta && a.tiro.t < T) { a.b.calm(); a.tiro = null; a.b.play(a.fondo); } } else { a.b.play(a.cae ? 'Reposo' : a.fondo); a.b.step(a.cae ? 0 : dt, a.ritmo); }
         a.empuje *= exp(-dt * 7); a.brillo *= exp(-dt * 6); a.caida += ((a.cae ? 1 : 0) - a.caida) * (1 - exp(-dt * 6)); const y = suelo(a.x, a.z), q = a.b.pivot; a.b.group.position.set(a.x, y + a.caida * .12, a.z); a.b.group.rotation.y = a.ve; q.rotation.x = -a.empuje * .42 - a.caida * PI / 2 * .97 + (a.visto?.aturde && !a.cae ? .16 + sin(now * .004) * .05 : 0); q.position.z = -a.empuje * .06; q.position.y = 0;
-        const L = sky.view.tint || [1, 1, 1], w = 1 + a.brillo * .9; a.b.tint(min(2, (L[0] ?? 1) * w), min(2, (L[1] ?? 1) * w * (1 - a.brillo * .2)), min(2, (L[2] ?? 1) * w * (1 - a.brillo * .25))); if (a.cae) { a.cae += dt; const v = clamp(2.4 - a.cae, 0, 1); a.b.fade(v); if (v <= 0) a.b.group.visible = false; a.sombra.material.opacity = v; } else a.sombra.material.opacity = 1;
+        const L = sky.view.tint || [1, 1, 1], w = 1 + a.brillo * .9; a.b.tint(min(2, (L[0] ?? 1) * w), min(2, (L[1] ?? 1) * w * (1 - a.brillo * .2)), min(2, (L[2] ?? 1) * w * (1 - a.brillo * .25))); if (a.cae) { a.cae += dt; const v = clamp(2.4 - a.cae, 0, 1); a.b.fade(v); a.vela = 1; if (v <= 0) a.b.group.visible = false; a.sombra.material.opacity = v; } 
         a.sombra.visible = a.b.group.visible; a.sombra.position.set(a.x, y + .02, a.z); a.sombra.rotation.set(-PI / 2, 0, 0); if (a.visto) { a.hpAnte = a.hpAnte > a.visto.hp ? max(a.visto.hp, a.hpAnte - dt * a.visto.maxHp * .55) : a.visto.hp; }
       }
-      encuadra(d0); sky.step?.(0); view.frame({now, dt: d0, me: foco, height: 1.75, air: sky.view, lamps: place.lamps, dark: 60, passive: 14, int: 12});
+      encuadra(d0); despeja(fase === 'accion' && meta.par?.map(id => actores.get(id)), d0); sky.step?.(0); view.frame({now, dt: d0, me: foco, height: 1.75, air: sky.view, lamps: place.lamps, dark: 60, passive: 14, int: 12});
       const s = golpeCam; golpeCam *= exp(-d0 * 9); if (s > .02 && !quieto) { const c = view.camera; c.position.x += sin(now * .09) * s * .07; c.position.y += cos(now * .11) * s * .06; c.updateMatrixWorld(); }
     }
-    // Encuadre: todos a la vista mientras se elige; cerca de la pareja mientras chocan. alzada: parte de la pantalla que tapan las cartas.
+    /* Encuadre: la cámara se acerca todo lo que se pueda sin sacar a nadie de cuadro. Mientras se elige caben todos;
+     * en el choque, los dos completos con su barra. libre: la parte de la pantalla que no tapan el tablero ni las cartas. */
     let caja = {w: 16, h: 9, abajo: .3};
+    const base = (yaw, pitch) => { const c = cos(pitch), s = sin(pitch), a = sin(yaw), b = cos(yaw); return {r: [b, 0, -a], u: [-a * s, c, -b * s], f: [-a * c, -s, -b * c]}; }, escalar = (v, q) => v[0] * q[0] + v[1] * q[1] + v[2] * q[2];
+    function cuerpos(lista, B) { const o = []; for (const a of lista) { const y = suelo(a.x, a.z), ancho = .32; for (const [h, k] of [[0, 0], [1.04, 0], [.6, 1], [.6, -1]]) o.push([a.x + B.r[0] * ancho * k, y + a.alto * h, a.z + B.r[2] * ancho * k]); } return o; }
+    function libre(accion, parado) { const {w, h} = caja, px = v => 2 * v / w, py = v => 2 * v / h, lado_ = accion ? parado ? 40 : 90 : parado ? 34 : 56; return accion ? {x0: -1 + px(lado_), x1: 1 - px(lado_), y0: -1 + py(parado ? h * .14 : 40), y1: 1 - py(parado ? h * .235 : 84)} : {x0: -1 + px(lado_), x1: 1 - px(lado_), y0: -1 + py(h * caja.abajo + 34), y1: 1 - py(parado ? 112 : 56)}; }
+    function ajusta(P, yaw, pitch, q, cerca) {
+      const B = base(yaw, pitch), ty = Math.tan(view.camera.fov * PI / 360), tx = ty * caja.w / caja.h, c = [0, 1, 2].map(k => P.reduce((s, p) => s + p[k], 0) / P.length); let far = 8;
+      for (let n = 0; n < 14; n++) { let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const p of P) { const v = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], z = max(.4, far + escalar(v, B.f)), x = escalar(v, B.r) / z / tx, y = escalar(v, B.u) / z / ty; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y); } const k = max((x1 - x0) / (q.x1 - q.x0), (y1 - y0) / (q.y1 - q.y0)), dx = ((x0 + x1) - (q.x0 + q.x1)) / 2 * far * tx, dy = ((y0 + y1) - (q.y0 + q.y1)) / 2 * far * ty; for (let m = 0; m < 3; m++) c[m] += B.r[m] * dx + B.u[m] * dy; far = clamp(far * (1 + (k - 1) * .8), cerca, 17); }
+      return {x: c[0], y: c[1], z: c[2], far, yaw, pitch};
+    }
+    // Quien no pelea y queda entre la cámara y el choque se vuelve casi transparente, para no taparlo.
+    function despeja(par, dt) {
+      const c = view.camera.position, m = par && {x: (par[0].x + par[1].x) / 2, z: (par[0].z + par[1].z) / 2}, dx = m ? m.x - c.x : 0, dz = m ? m.z - c.z : 0, L = hypot(dx, dz) || 1;
+      for (const a of actores.values()) { if (a.cae) continue; let t = 1; if (m && !par.includes(a)) { const px = a.x - c.x, pz = a.z - c.z, d = (px * dx + pz * dz) / L, s = abs(px * dz - pz * dx) / L; if (d < L - .55 && (d < 1.9 || s < .55 + .28 * d)) t = .12; } a.vela = (a.vela ?? 1) + (t - (a.vela ?? 1)) * (1 - exp(-dt * 14)); const q = a.vela > .97 ? 1 : floor(a.vela * 12) / 12 || .08; if (q !== a.velo) { a.velo = q; a.b.fade(q); } a.sombra.material.opacity = q; }
+    }
+    // Lo menos lejos que puede estar la cámara, desde donde apunta ahora, para que esos puntos no se salgan.
+    function minimo(P, c) { const B = base(c.yaw, c.pitch), ty = Math.tan(view.camera.fov * PI / 360), tx = ty * caja.w / caja.h, mx = 1 - 2 * 30 / caja.w; let d = 0; for (const p of P) { const v = [p[0] - c.x, p[1] - c.y, p[2] - c.z], z = escalar(v, B.f); d = max(d, abs(escalar(v, B.r)) / tx / mx - z, abs(escalar(v, B.u)) / ty / .94 - z); } return min(17, d); }
     function encuadra(dt) {
-      const parado = caja.w / caja.h < .8, par = meta.par?.map(id => actores.get(id)); let q;
-      if (fase === 'accion' && par) { const [a, b] = par, x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, d = hypot(a.x - b.x, a.z - b.z); q = parado ? {x, z, far: clamp(3.2 + d * 1.15, 4.4, 11), yaw: -.35 * lado - .1, pitch: .2, y: -.55} : {x, z, far: clamp(2.7 + d * .72, 3.8, 8), yaw: .3 * lado, pitch: .14, y: -.12}; }
-      else q = parado ? {x: -.5, z: -.45, far: 13.8, yaw: -PI / 2 + .06, pitch: .52, y: -2.75} : {x: 0, z: .3, far: 9, yaw: 0, pitch: .3, y: -1.35};
-      const v = 1 - exp(-dt * (fase === 'accion' ? 5.5 : 3.4)); for (const k of ['x', 'z', 'far', 'yaw', 'pitch', 'y']) camara[k] += (q[k] - camara[k]) * (alzada ? v : 1); alzada = true;
-      foco.pos = [camara.x, camara.y, camara.z]; view.cam.yaw = camara.yaw; view.cam.pitch = camara.pitch; view.cam.far = camara.far; if (view.cam.aim && view.cam.ready) { view.cam.aim.set(camara.x, camara.y + 1.75 * .82, camara.z); view.cam.now = camara.far; }
+      const parado = caja.w / caja.h < .8, par = fase === 'accion' && meta.par?.map(id => actores.get(id)), yaw = par ? parado ? lado > 0 ? -.98 : -.72 : .3 * lado : parado ? -PI / 2 + .1 : 0, pitch = par ? parado ? .24 : .13 : parado ? .46 : .27, vivos = par || [...actores.values()].filter(a => a.cae < .6);
+      const P = cuerpos(vivos.length ? vivos : [...actores.values()], base(yaw, pitch)), q = ajusta(P, yaw, pitch, libre(!!par, parado), par ? 3.1 : 5); if (!camara.lista) Object.assign(camara, q, {lista: true});
+      const v = 1 - exp(-dt * (par ? 7.5 : 4)); for (const k of ['x', 'y', 'z', 'yaw', 'pitch']) camara[k] += (q[k] - camara[k]) * v; const lejos = max(q.far, par ? minimo(P, camara) : 0); camara.far += (lejos - camara.far) * (1 - exp(-dt * (lejos > camara.far ? 15 : par ? 5 : 4)));
+      foco.pos = [camara.x, camara.y - 1.75 * .82, camara.z]; view.cam.yaw = camara.yaw; view.cam.pitch = camara.pitch; view.cam.far = camara.far; if (view.cam.aim && view.cam.ready) { view.cam.aim.set(camara.x, camara.y, camara.z); view.cam.now = camara.far; }
     }
     const V = new THREE.Vector3(); function pantalla(id, k, W, H) { const a = actores.get(id); if (!a) return null; V.set(a.x, suelo(a.x, a.z) + a.alto * k, a.z).project(view.camera); return {x: (V.x + 1) / 2 * W, y: (1 - V.y) / 2 * H, z: V.z, e: 1 / max(.1, hypot(view.camera.position.x - a.x, view.camera.position.z - a.z))}; }
     return {carga, pon, juega, frame, pantalla, view, actores, place, tam(w, h, abajo) { caja = {w, h, abajo}; view.size(w, h); }, get fase() { return fase; }, get reloj() { return T; }, get ocupado() { return guion.length > 0; }, set velocidad(v) { velocidad = v; }, get velocidad() { return velocidad; }, celebra(l) { for (const a of actores.values()) if (a.lado === l && !a.cae) { a.fondo = 'Victoria'; a.mira = null; } }, corta() { guion = []; }, dispose() { view.dispose?.(); }};
