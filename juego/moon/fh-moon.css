@@ -1,0 +1,24 @@
+@font-face{font-family:"Bebas Kai";src:url(letras/BebasKai.ttf);font-display:block}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#14100f;color:#f3ead8;font:16px/1.45 Arial,"Liberation Sans",Helvetica,sans-serif;color-scheme:dark;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#mesa{position:fixed;inset:0;touch-action:manipulation}
+#mundo,#tablero{position:absolute;inset:0;width:100%;height:100%;display:block}
+#tablero{pointer-events:none}
+#botones button{position:absolute;left:0;top:0;margin:0;padding:0;border:0;background:none;color:transparent;font-size:0;cursor:pointer;touch-action:manipulation}
+#botones button:focus{outline:none}
+#botones button:focus-visible{outline:3px solid #ffe2a0;outline-offset:1px}
+.oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+#portada{position:absolute;inset:0;display:grid;place-items:center;overflow:auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:rgba(20,14,12,.72)}
+.caja{width:min(470px,100%)}
+h1{margin:0 0 10px;font:400 clamp(44px,12vmin,64px)/.95 "Bebas Kai",Impact,sans-serif;color:#ffe2a0;text-wrap:balance}
+.caja p{margin:0 0 12px}
+.caja ul{list-style:none;margin:0 0 18px;padding:0;font-size:15px}
+.caja li{margin:0 0 6px}
+.caja b{color:#ffe2a0}
+#pelear{display:block;width:100%;min-height:56px;border:2px solid #ffd7a0;background:#c8463c;color:#fff;font:400 27px/1 "Bebas Kai",Impact,sans-serif;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);cursor:pointer}
+#pelear:disabled{background:#3a2a28;border-color:#6b5648;color:#cdbfae;font-size:20px;cursor:default}
+#pelear:focus-visible{outline:3px solid #fff;outline-offset:-7px}
+progress{display:block;width:100%;height:6px;margin-top:10px;border:0;appearance:none;background:#3a2a28;color:#e9c46a}
+progress::-webkit-progress-bar{background:#3a2a28}progress::-webkit-progress-value{background:#e9c46a}progress::-moz-progress-bar{background:#e9c46a}
+@media(max-height:480px){.caja{width:min(720px,100%)}.caja ul{font-size:14px;margin-bottom:10px}h1{font-size:40px;margin-bottom:6px}.caja p{margin-bottom:8px}#pelear{min-height:48px}}
+#portada[hidden]{display:none}
