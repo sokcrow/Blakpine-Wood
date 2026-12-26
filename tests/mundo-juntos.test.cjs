@@ -77,3 +77,12 @@ test('a caballo viaja el caballo, y quien no lo tiene ve a su jinete sin él', (
   const space = {floorAt: () => ({y: 0, n: [0, 1, 0]})}, w = {height: 1.7}, seat = {y: 1.4, z: -.1, scale: .8}; J.follow(w, s, space, .03, {x: 4.1, y: .1, z: 9.2, yaw: 1.2}, seat); assert.equal(w.mode, 'mounted'); assert.ok(Math.abs(w.mount.seatY - 1.5) < 1e-9); assert.equal(w.mount.gait, 'galope');
   J.follow(w, s, space, .03, null, seat); assert.equal(w.mode, 'air'); assert.equal(w.mount, undefined);
 });
+test('lo que alguien cambia en el mundo queda para todos, también para quien llega después', () => {
+  const h = hall(), a = h.enter('a'), b = h.enter('b'), A = J.session(a.room, h.clock); h.pass(100); const B = J.session(b.room, h.clock); A.wear({name: 'Bruna'}); B.wear({name: 'Nim'}); h.pass(700);
+  B.fact('podhar.3', [120, 0]); h.pass(200); assert.deepEqual(A.facts.get('podhar.3').v, [120, 0]); A.fact('podhar.3', [0, 0]); h.pass(1400); assert.deepEqual(B.facts.get('podhar.3').v, [0, 0]); B.fact('podhar.5', [90, 0]); h.pass(1400); B.close(); b.leave();
+  h.pass(50); const c = h.enter('c'), C = J.session(c.room, h.clock); h.pass(700); assert.deepEqual(C.facts.get('podhar.3').v, [0, 0]); assert.deepEqual(C.facts.get('podhar.5').v, [90, 0]); assert.equal(A.facts.size, 2); A.close(); C.close();
+});
+test('un hecho torcido no entra y la cuenta no se rompe', () => {
+  const h = hall(), a = h.enter('a'), b = h.enter('b'), A = J.session(a.room, h.clock); b.room.presence({b: 1, m: 'x', f: [['p', [1, 0], NaN, 'j1'], [3, 1, 1, 'j1'], ['ok', 'gana', 4, 'j1'], ['largo', 'x'.repeat(90), 5, 'j1'], null], h: ['x'], D: 5, y: 7});
+  assert.deepEqual([...A.facts.keys()], ['ok']); const m = A.mates.get('b'); assert.equal(m.vital, null); assert.equal(m.war, null); assert.equal(m.talk, null); A.fact('ok', 'habla'); assert.equal(A.facts.get('ok').n, 5); A.close();
+});

@@ -70,9 +70,15 @@
   const touch = (height = 1.75, up = 0) => max(.95, (up ? height * .33 + up * .85 : height * .42) + .15), stepIn = (metres, contact) => max(0, min(1.6, metres - contact));
   const gap = metres => max(0, (metres - SLACK) / FT), inReach = (a, metres) => gap(metres) <= a.reach + .3;
 
+  const OUTS = ['', 'caido', 'muriendo', 'estable', 'muerto', 'huyo'], FLAGS = ['dodge', 'loose', 'rage', 'open', 'stabbed'];
+  const sound = rows => Array.isArray(rows) && rows.length > 1 && rows.length <= 24 && new Set(rows.map(r => r?.[0])).size === rows.length && rows.every(r => Array.isArray(r) && r.length >= 17 && typeof r[0] === 'string' && typeof r[2] === 'string' && r.slice(3, 17).every(v => Number.isFinite(v) && Math.abs(v) < 1e5) && (r[1] === 0 || r[1] === 1) && OUTS[r[7]] !== undefined && r[4] > 0);
+  // Lo que se gana se reparte: monedas parejas y las cosas de una en una.
+  const share = (purse, loot, n, i) => { n = max(1, n); const bag = {}; let turn = 0; for (const k of Object.keys(loot || {}).sort()) for (let j = 0; j < loot[k]; j++) if (turn++ % n === i) bag[k] = (bag[k] || 0) + 1; return {purse: floor((purse || 0) / n) + (i < (purse || 0) % n ? 1 : 0), bag}; };
+
   /* units: [{id, name, side: 'jugador'|'enemigo', hp, max, ac, dex, con, int, speed, attacks, …}]. roll(caras) tira un dado. */
   function create({units, roll = s => 1 + floor(Math.random() * s)}) {
-    const all = units.map(u => ({speed: 30, saves: [], half: 1, ...u, max: u.max ?? u.hp, move: 0, action: 0, bonus: 0, reaction: 1, swings: 0, dodge: false, loose: false, rage: false, open: false, slow: 0, out: u.hp > 0 ? '' : 'caido', deaths: {ok: 0, bad: 0}})), by = id => all.find(u => u.id === id);
+    const seat = u => ({speed: 30, saves: [], half: 1, ...u, max: u.max ?? u.hp, move: 0, action: 0, bonus: 0, reaction: 1, swings: 0, dodge: false, loose: false, rage: false, open: false, slow: 0, out: u.hp > 0 ? '' : 'caido', deaths: {ok: 0, bad: 0}});
+    const all = units.map(seat), by = id => all.find(u => u.id === id);
     const me = {units: all, order: [], round: 0, i: -1, by, surprised: new Set(), get now() { return all.length && me.order[me.i] || null; }}, up = u => !u.out && u.hp > 0, foes = u => all.filter(v => v.side !== u.side && up(v)), pals = u => all.filter(v => v.side === u.side && v !== u && up(v));
     me.up = up; me.foes = foes; me.pals = pals;
     me.begin = (surprised = []) => { me.surprised = new Set(surprised); for (const u of all) u.init = roll(20) + mod(u.dex); me.order = [...all].sort((a, b) => b.init - a.init || (b.dex ?? 10) - (a.dex ?? 10) || a.id.localeCompare(b.id)); me.round = 1; me.i = -1; for (const u of all) if (me.surprised.has(u.id)) u.reaction = 0; return me.order; };
@@ -113,6 +119,16 @@
       const total = dice(n, s.dice[1]); for (const [b, ctx = {}] of hits) { const v = me.save(b, s.save, a.spell.dc, s.save === 'dex' && !s.bare ? ctx.cover || 0 : 0), dmg = v.ok ? s.half ? floor(total / 2) : 0 : total; out.push({b, save: v, hit: !v.ok, damage: dmg ? me.hurt(b, dmg, s.type) : 0, push: !v.ok && s.push || 0}); } return out;
     };
     me.power = (u, id, life) => { const p = POWERS[id]; if (p.uses && life && !(life.left(id) > 0) || p.bonus && !(u.bonus > 0)) return null; if (p.bonus) u.bonus--; if (p.uses && life) life.used[id]++; if (id === 'aliento') return {heal: me.heal(u, roll(10) + u.level)}; if (id === 'impetu') u.action++; if (id === 'furia') u.rage = true; if (id === 'carrera') u.move += u.speed; if (id === 'zafar') u.loose = true; return {}; };
+    /* La pelea en común: una lista por cada quien, en el orden de los turnos, y de vuelta. Los dados los tira un solo aparato a la vez; los demás solo copian. */
+    me.snap = () => me.order.map(u => [u.id, u.side === 'enemigo' ? 1 : 0, u.stat || '', u.hp, u.max, u.ac, u.init, OUTS.indexOf(u.out), floor(u.move), u.action, u.bonus, u.reaction, u.swings, FLAGS.reduce((n, k, i) => n + (u[k] ? 1 << i : 0), me.surprised.has(u.id) ? 32 : 0), u.slow, u.deaths.ok, u.deaths.bad]);
+    // make: arma a quien falte a partir de su lista. Lo que no tenga la forma esperada no cambia nada.
+    me.restore = (rows, round, i, make = () => null) => {
+      if (!sound(rows) || !Number.isInteger(i) || i < -1 || i >= rows.length || !Number.isInteger(round)) return false; const list = []; for (const r of rows) { let u = by(r[0]); if (!u) { u = make(r); if (!u) return false; u = seat(u); } list.push([u, r]); }
+      me.surprised.clear(); for (const [u, r] of list) { if (!all.includes(u)) all.push(u); [u.hp, u.max, u.ac, u.init] = [r[3], r[4], r[5], r[6]]; u.out = OUTS[r[7]]; [u.move, u.action, u.bonus, u.reaction, u.swings] = r.slice(8, 13); FLAGS.forEach((k, n) => { u[k] = !!(r[13] & 1 << n); }); if (r[13] & 32) me.surprised.add(u.id); u.slow = r[14]; u.deaths = {ok: r[15], bad: r[16]}; }
+      me.order = list.map(v => v[0]); me.round = round; me.i = i; return true;
+    };
+    // Alguien llega a media pelea: tira su iniciativa y juega cuando le toque, sin mover el turno de nadie.
+    me.join = u => { if (by(u.id)) return null; const v = seat(u); v.init = roll(20) + mod(v.dex); all.push(v); let at = me.order.findIndex(o => o.init < v.init); if (at < 0) at = me.order.length; me.order.splice(at, 0, v); if (at <= me.i) me.i++; return v; };
     me.over = () => { const side = s => all.some(u => u.side === s && up(u)); if (!side('enemigo')) return 'gana'; if (!side('jugador')) return 'pierde'; return null; };
     /* Lo que decide una criatura, con el mismo planeador de Blakpine. spots: [{unit, metres, seen, reach}] de sus enemigos. */
     me.think = (u, spots, {stuck = false} = {}) => { const shot = {self: {id: u.id, hp: u.hp, maxHp: u.max, int: u.int, speedLeftFt: stuck ? 0 : u.move, actionAvailable: u.action > 0 || u.swings > 0, attackBonus: u.attacks[0]?.bonus, strikes: u.attacks.map(k => ({id: k.id, reach: k.reach, ranged: !!k.ranged, average: (k.count * (k.die + 1) / 2 + k.mod) * (k.times || 1)}))}, targets: spots.filter(s => up(s.unit)).map(s => ({id: s.unit.id, hp: s.unit.hp, maxHp: s.unit.max, ac: s.unit.ac, distanceFt: gap(s.metres), visible: s.seen, reachable: s.reach !== false})), allies: pals(u).length}, r = Goap.decide(shot); r.flee = Goap.wantsToFlee(shot);
@@ -122,5 +138,5 @@
   }
   // La hoja de una criatura, lista para pelear.
   const foe = (id, more = {}) => ({...(FOES[id] || FOES.commoner), prof: 2, ...more});
-  return {FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
+  return {OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
 });
