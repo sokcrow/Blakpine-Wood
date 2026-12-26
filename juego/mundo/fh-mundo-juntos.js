@@ -1,0 +1,125 @@
+/* Lumen · jugar juntos — varios teléfonos en el mismo mapa.
+ * Cada quien mueve solo a su personaje y manda solo lo suyo: dónde está y qué hace, y nada si no cambió. El mapa no viaja; todos lo traen.
+ * No sabe por dónde viajan los mensajes: recibe una «sala» con emit, on, presence, peers, onPeers, connected y onConnection.
+ * Hoy la sala es la de una página privada; una conexión directa entre teléfonos cabe aquí si ofrece esas mismas funciones. */
+(function (root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.FHMundoJuntos = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const {round, min, max, abs, hypot, sin, cos, atan2, PI} = Math, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => max(a, min(b, v));
+  const MODES = ['ground', 'air', 'climb', 'hang', 'ladder', 'swim', 'script', 'door', 'rest', 'mounted'], MAPS = ['odhar', 'villa', 'puerto', 'campo'], SKIES = ['auto', 'clear', 'cloudy', 'rain', 'storm', 'snow', 'fog'];
+  // BEAT: cada cuánto se manda si algo cambió. ALIVE: aviso de que se sigue aquí. DELAY: cuánto se dibuja tarde para que el paso salga parejo. En ms.
+  const BEAT = 100, ALIVE = 2500, DELAY = 160, QUIET = 7000, LOST = 25000, JUMP = 6, FAR = 1e6;
+  const turn = d => (((d % (2 * PI)) + 3 * PI) % (2 * PI)) - PI;
+
+  // ---- lo que viaja: una lista de enteros. Metros en centímetros, giros en centésimas de radián.
+  function pack(me, {tag = 'odhar', lamp = false, time = 0} = {}) {
+    const r = me.rest, out = [round(time), max(0, MAPS.indexOf(tag)), round(me.pos[0] * 100), round((me.pos[1] - (me.lift || 0)) * 100), round(me.pos[2] * 100), round(turn(me.yaw) * 100), max(0, MODES.indexOf(me.mode)), round((me.speed || 0) * 10), round((me.crouch || 0) * 10), round((me.prone || 0) * 10), round((me.slim || 0) * 10), round((me.draw || 0) * 10), lamp ? 1 : 0];
+    if (r) out.push(r.seat.kind === 'acuesta' ? 1 : 0, r.seat.floor ? 1 : 0, round((r.seat.h || 0) * 100), round((r.k || 0) * 10), round((r.b || 0) * 10));
+    return out;
+  }
+  // Lo que llega viene de otro aparato: si no tiene la forma esperada, se ignora entero.
+  function unpack(a) {
+    if (!Array.isArray(a) || a.length !== 13 && a.length !== 18 || !a.every(v => Number.isFinite(v) && abs(v) < (1e11)) || abs(a[2]) > FAR || abs(a[3]) > FAR || abs(a[4]) > FAR || !MODES[a[6]] || !MAPS[a[1]]) return null;
+    const u = v => clamp(v / 10, 0, 1), s = {t: a[0], map: MAPS[a[1]], pos: [a[2] / 100, a[3] / 100, a[4] / 100], yaw: turn(a[5] / 100), mode: MODES[a[6]], speed: clamp(a[7] / 10, 0, 30), crouch: u(a[8]), prone: u(a[9]), slim: u(a[10]), draw: u(a[11]), lamp: !!a[12]};
+    if (s.mode === 'rest') { if (a.length !== 18) return null; s.rest = {seat: {kind: a[13] ? 'acuesta' : 'sienta', floor: !!a[14], h: clamp(a[15] / 100, 0, 3)}, k: u(a[16]), b: u(a[17])}; }
+    return s;
+  }
+  // La ficha: solo lo que hace falta para dibujar y nombrar a alguien. Va una vez, no en cada paso.
+  const WORDS = ['name', 'classId', 'speciesId', 'subraceId', 'ancestry', 'body', 'armorId', 'weaponId', 'style', 'seed'], NUMBERS = ['str', 'dex', 'con', 'int', 'wis', 'cha', 'prof', 'speed', 'again', 'tint'], MOST = 3600;
+  function ficha(h) {
+    const o = {}; for (const k of WORDS) if (typeof h?.[k] === 'string' && h[k]) o[k] = h[k].slice(0, 48); for (const k of NUMBERS) if (Number.isFinite(h?.[k])) o[k] = clamp(h[k], -1e9, 1e9); for (const k of ['fem', 'plain', 'shield']) if (typeof h?.[k] === 'boolean') o[k] = h[k]; if (typeof h?.shield === 'string') o.shield = h.shield.slice(0, 48);
+    o.name = (o.name || 'Alguien').replace(/[\u0000-\u001f\u007f]/g, ''); if (typeof h?.seed === 'number') o.seed = h.seed;
+    for (const k of ['look', 'outfit']) if (h?.[k] && typeof h[k] === 'object') { const t = JSON.stringify(h[k]); if (t.length + JSON.stringify(o).length < MOST) o[k] = JSON.parse(t); }
+    return o;
+  }
+  const mark = o => { let n = 2166136261; for (const c of JSON.stringify(o)) n = Math.imul(n ^ c.codePointAt(0), 16777619); return (n >>> 0).toString(36); };
+
+  /* El camino de alguien: guarda sus últimos avisos y dice dónde iba hace un instante. Los relojes de dos teléfonos no coinciden:
+   * se toma como cero el aviso que menos tardó en llegar, y se espera un poco más si la red anda a saltos. */
+  function track() {
+    const list = []; let zero = Infinity, late = 0, heard = -1e9;
+    return {
+      get heard() { return heard; }, get late() { return late; }, get last() { return list[list.length - 1] || null; },
+      push(s, now) {
+        const top = list[list.length - 1]; if (top && s.t <= top.t) { if (s.t < top.t - 5000) { list.length = 0; zero = Infinity; late = 0; } else { heard = now; return false; } }
+        const lag = now - s.t; zero = min(zero + 2, lag); late = max(late * .95, lag - zero); heard = now;
+        // Quieto no manda nada: al volver a andar, el paso empieza ahora y no desde que se detuvo.
+        if (top && s.t - top.t > BEAT * 3) list.push({...top, t: s.t - BEAT}); list.push(s); if (list.length > 24) list.splice(0, list.length - 24); return true;
+      },
+      at(now) {
+        if (!list.length) return null; const t = now - zero - clamp(DELAY, late + BEAT * .6, 600), n = list.length; if (t >= list[n - 1].t) return {...list[n - 1], rise: 0, held: t - list[n - 1].t};
+        let i = n - 1; while (i > 0 && list[i - 1].t > t) i--; if (!i) return {...list[0], rise: 0, held: 0}; const a = list[i - 1], b = list[i], d = [0, 1, 2].map(j => b.pos[j] - a.pos[j]);
+        if (a.map !== b.map || hypot(...d) > JUMP) return {...b, rise: 0, held: 0}; const k = (t - a.t) / (b.t - a.t), m = n => lerp(a[n], b[n], k);
+        return {...(k < .5 && a.mode !== b.mode ? a : b), t, pos: a.pos.map((v, j) => v + d[j] * k), yaw: turn(a.yaw + turn(b.yaw - a.yaw) * k), speed: m('speed'), crouch: m('crouch'), prone: m('prone'), slim: m('slim'), draw: m('draw'), rise: d[1] / ((b.t - a.t) / 1000), held: 0};
+      }
+    };
+  }
+  // Pasa ese instante al cuerpo que lo representa aquí. Nadie calcula su física: ya la calculó su teléfono.
+  function follow(w, s, space, dt) {
+    const f = [sin(s.yaw), 0, cos(s.yaw)], floor = space.floorAt(s.pos[0], s.pos[2], s.pos[1] + .35), high = s.pos[1] - floor.y; let mode = s.mode;
+    if (mode === 'script' || mode === 'door' || mode === 'mounted') mode = high > .3 ? 'air' : 'ground';
+    if (mode === 'ladder') { let best = null, k = 1.6; for (const l of space.ladders || []) { const d = hypot(l.at[0] - s.pos[0], l.at[1] - s.pos[2]); if (d < k && s.pos[1] > l.y0 - 1 && s.pos[1] < l.y1 + 1) { best = l; k = d; } } if (best) w.ladder = best; else mode = 'climb'; }
+    w.pos = [...s.pos]; w.yaw = s.yaw; w.lift = 0; w.mode = mode; w.speed = s.speed; w.floor = floor; w.vel = [f[0] * s.speed, mode === 'air' ? s.rise : 0, f[2] * s.speed]; w.crouch = s.crouch; w.prone = s.prone; w.lying = s.prone > .5; w.slim = s.slim; w.draw = w.armed ? s.draw : 0; w.drawn = w.draw > .5; w.script = null; w.task = null;
+    w.rest = mode === 'rest' ? {...s.rest, a: undefined} : null; if (mode === 'climb' || mode === 'hang' || mode === 'ladder') { w.wall = {n: [-f[0], 0, -f[2]]}; w.move = [0, s.rise]; w.armful = w.height * .3; w.beat = (w.beat || 0) + abs(s.rise) * dt / w.armful; }
+    return w;
+  }
+
+  /* La partida en común. room: por dónde viajan los mensajes. Un compañero es {id, ficha, mark, track, state, paused}. */
+  function session(room, {now = () => performance.now(), stamp = () => Date.now(), set = (f, t) => setInterval(f, t), clear = t => clearInterval(t)} = {}) {
+    const born = stamp(), start = now(), mates = new Map(), stats = {sent: 0, bytes: 0, heard: 0, since: now()}, offs = []; let self = null, mine = null, mineMark = '', state = null, key = '', at = -1e9, air = null, paused = false, dead = false, linked = !!room.connected?.(), hung = null, change = () => {}, asked = new Map(), told = -1e9, closed = false;
+    const mate = id => { let m = mates.get(id); if (!m) mates.set(id, m = {id, ficha: null, mark: '', want: '', track: track(), paused: false, born: Infinity, air: null, seen: now()}); return m; };
+    const count = o => { stats.sent++; stats.bytes += new TextEncoder().encode(JSON.stringify(o)).length; };
+    const push = patch => { hung = {...hung, ...patch}; for (const k in hung) if (hung[k] === null) delete hung[k]; count(hung); return room.presence(patch).catch(error => { if (/revoked|not_granted|capability/.test(error?.code || '')) fail(error.code); }); };
+    const fail = code => { if (dead) return; dead = code || true; linked = false; change(); };
+    // La ficha se avisa a quien va llegando. Si la página no deja mandar avisos, va junto con el paso.
+    function tell() { if (!mine || dead) return; told = now(); const o = {m: mineMark, h: mine}; count(o); Promise.resolve(room.emit('ficha', o)).catch(error => { if (error?.code === 'not_permitted') push({F: mine}); }); }
+    function learn(m, data, id) { const h = data && typeof data === 'object' ? ficha(data) : null; if (!h || typeof id !== 'string' || m.mark === id) return; m.ficha = h; m.mark = id; change(); }
+    function hear(p) {
+      const v = p.presence || {}, m = mate(p.peer), was = m.paused; if (typeof v.m === 'string') m.want = v.m.slice(0, 12); m.paused = !!v.z; if (Number.isFinite(v.b)) m.born = v.b; if (Array.isArray(v.c) && Number.isFinite(v.c[0])) m.air = {minute: v.c[0], kind: SKIES[v.c[1]] || 'auto'};
+      if (v.F && m.mark !== m.want) learn(m, v.F, m.want); const s = unpack(v.e); if (s) { stats.heard++; if (m.track.push(s, now())) m.seen = now(); else if (!m.track.last) m.seen = now(); } if (was !== m.paused) change();
+    }
+    offs.push(room.onPeers(({peers, joined, left}) => {
+      const own = peers.find(p => p.sameTab); if (own) self = own.peer; let fresh = false; for (const p of joined) if (!p.sameTab && p.kind !== 'agent') { fresh = true; mate(p.peer); } for (const p of peers) if (!p.sameTab && p.kind !== 'agent') { const m = mate(p.peer); if (m.last !== p) { m.last = p; hear(p); } }
+      for (const p of left) if (mates.delete(p.peer)) { asked.delete(p.peer); change(); } if (fresh) { change(); if (now() - told > 400) tell(); }
+    }, e => fail(e?.code)));
+    offs.push(room.on('ficha', m => { if (m.sameTab || m.kind === 'agent') return; stats.heard++; learn(mate(m.peer), m.data?.h, m.data?.m); }, e => fail(e?.code)));
+    offs.push(room.on('pide', m => { if (!m.sameTab && m.data?.a === self && now() - told > 400) tell(); }, e => fail(e?.code)));
+    if (room.onConnection) offs.push(room.onConnection(v => { linked = v; change(); }, e => fail(e?.code)));
+    // Los avisos se pueden perder: si falta la ficha de alguien, se le pide otra vez.
+    const timer = set(() => {
+      if (dead) return; const t = now(); for (const m of mates.values()) if (m.want && m.want !== m.mark && t - (asked.get(m.id) ?? -1e9) > 2000) { asked.set(m.id, t); const o = {a: m.id}; count(o); Promise.resolve(room.emit('pide', o)).catch(() => {}); }
+      if (state && t - at > ALIVE) send(true);
+    }, 700);
+    function send(force = false) {
+      const t = now(); if (!state || dead || !force && t - at < BEAT - 4) return false; const k = state.slice(1).join() + '|' + (air ? air.join() : ''); if (!force && k === key) return false;
+      const e = [round(t - start), ...state.slice(1)]; at = t; key = k; push({e, ...(air && {c: air})}); return true;
+    }
+    return {
+      get id() { return self; }, get linked() { return linked && !dead; }, get dead() { return dead; }, get stats() { return stats; }, get born() { return born; }, mates,
+      set onchange(f) { change = f || (() => {}); },
+      // Quien entró primero lleva el clima. La hora es la del que va más adelante: el reloj de nadie regresa.
+      get host() { let best = born, who = null; for (const m of mates.values()) if (m.born < best || m.born === best && who === null && m.id < self) { best = m.born; who = m; } return who; },
+      wear(h) { const o = ficha(h), id = mark(o); if (id === mineMark) return; mine = o; mineMark = id; push({m: id, b: born}); tell(); },
+      move(me, more) { state = pack(me, more); return send(); },
+      sky(minute, kind) { air = [Math.floor(minute), max(0, SKIES.indexOf(kind))]; },
+      pause(v) { if (paused === !!v || dead) return; paused = !!v; push({z: paused ? 1 : null}); if (!paused) send(true); },
+      status(m) { return m.paused ? 'pausa' : now() - max(m.track.heard, m.seen) > QUIET ? 'mudo' : m.track.last ? 'aqui' : 'llega'; },
+      gone: m => !m.paused && now() - max(m.track.heard, m.seen) > LOST,
+      close() { if (closed) return; closed = true; clear(timer); for (const f of offs) f?.(); mates.clear(); }
+    };
+  }
+  /* La sala puede tardar en abrir, o no abrir nunca. Mientras, se juega: lo propio se guarda y se manda al llegar.
+   * wait: una promesa con la sala, o con null si esta página no puede tenerla. */
+  function later(wait) {
+    let room = null, over = false, mine = {}; const queue = [], bad = [], gone = {code: 'not_granted', message: 'Sin sala'};
+    const hook = (name, args) => { let off = null, dead = false; const onError = args[args.length - 1]; if (over) queueMicrotask(() => onError?.(gone)); else if (room) off = room[name](...args); else { queue.push(() => { if (!dead) off = room[name](...args); }); bad.push(() => { if (!dead) onError?.(gone); }); } return () => { dead = true; off?.(); }; };
+    Promise.resolve(wait).catch(() => null).then(r => { if (!r) { over = true; for (const f of bad) f(); return; } room = r; for (const f of queue) f(); if (Object.keys(mine).length) Promise.resolve(room.presence(mine)).catch(() => {}); });
+    return {connected: () => !!room?.connected(), peers: () => room ? room.peers() : [], on: (...a) => hook('on', a), onPeers: (...a) => hook('onPeers', a), onConnection: (...a) => hook('onConnection', a),
+      emit: (k, d) => room ? room.emit(k, d) : over ? Promise.reject(gone) : Promise.resolve(), presence(patch) { if (room) return room.presence(patch); if (over) return Promise.reject(gone); for (const k in patch) if (patch[k] === null) delete mine[k]; else mine[k] = patch[k]; return Promise.resolve(); }};
+  }
+  let current = null; return {BEAT, ALIVE, DELAY, QUIET, LOST, MAPS, MODES, SKIES, pack, unpack, ficha, mark, track, follow, session, later, open(room, more) { current?.close(); return current = session(room, more); }, get session_() { return current; }};
+});

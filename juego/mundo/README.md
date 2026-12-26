@@ -23,6 +23,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-villa.js` | Datos de la ciudad «Vado del Sauce», con sus 17 vecinos. |
 | `fh-mundo-campo.js` | Datos del campo de pruebas: 20 zonas con letrero |
 | `fh-mundo-juego.js` | Controles, botones, panel y letreros |
+| `fh-mundo-juntos.js` | Varios teléfonos en el mismo mapa: qué se manda, cómo se suaviza y qué pasa si falla la red |
 
 ## Un mapa es una lista
 
@@ -285,3 +286,13 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - `fh-mundo-botin.js`: qué hacen los que te vencen. Con el GOAP de los monstruos comparan robar, secuestrar y rematar, en piezas de cobre; pesan lo que traes, tu nivel, qué tan conocido eres, a cuántos les tumbaste, si hay guardia cerca y el carácter de quien manda (`bent`). Rematar no borra la partida: despiertas con 1 PG.
 - Lo robado queda en `estado.stash` y se recupera al vencerlos. Preso (`estado.captive`) puedes soltarte, convencerlos o esperar el rescate, que se vuelve deuda (`estado.debt`) con quien pagó (`map.ransom`).
 - `fh-mundo-encargos.js`: trabajo pagado (`map.jobs`). Los encargos se entregan completos, una vez al día, y deben caber en una mochila. El medio jornal paga lo del SRD: 1 pp sin oficio, 1 po con oficio.
+
+## Jugar juntos (prueba de dos teléfonos)
+
+`juntos.html` pide personaje y abre Beinn Odhar con quien tenga la misma página. `node tools/armar-prueba-juntos.cjs <carpeta>` junta sus archivos para subirla como página privada, que debe declarar `room: {topics: {ficha: 'interact', pide: 'interact'}}`.
+
+- **Qué viaja:** la posición y postura propias (una lista de enteros, unos 60 caracteres) hasta 10 veces por segundo y solo si cambió; cada 2.5 s, un aviso de que se sigue ahí. La ficha va una vez al llegar alguien (`ficha`) y se vuelve a pedir si se perdió (`pide`). El mapa no viaja.
+- **Cómo se ve:** cada quien calcula solo a su personaje. A los demás se les dibuja unos 160 ms tarde para que el paso salga parejo; si la red anda a saltos, hasta 600 ms.
+- **Hora y clima:** la hora es la de quien va más adelante; el clima lo lleva quien entró primero.
+- **Todavía es de cada teléfono:** puertas, vecinos, tiendas, combate, objetos y monturas (quien va a caballo se ve a pie).
+- **Por dónde viaja:** `session(room)` recibe cualquier objeto con `emit`, `on`, `presence`, `peers`, `onPeers`, `connected` y `onConnection`. La página privada usa la sala de claude.ai, porque ahí el navegador no permite conexión directa entre teléfonos (WebRTC). La conexión directa con el DM de anfitrión entraría como otra sala con esas mismas funciones.
