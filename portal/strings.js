@@ -23,7 +23,7 @@ export const S = Object.freeze({
   wheel: {left: 'Girar a la izquierda', right: 'Girar a la derecha'},
   games: {
     title: 'Mis partidas', back: 'Mis partidas', host: 'La diriges tú', play: dm => dm ? `Dirige ${dm}` : 'Juegas', openMine: 'Abrir mi partida', openTheirs: 'Ir a la mesa', enterNow: 'La mesa está puesta: entrar', here: 'Mesa puesta', lit: 'Mesa encendida', unlit: 'Mesa apagada',
-    people: n => n === 1 ? '1 jugador' : `${n} jugadores`, another: 'Entrar con otro número', anotherText: 'Escribe el número que te pasaron.', create: 'Abrir una partida', createText: 'Dirige la tuya y pásale el número a tu grupo.',
+    people: n => n === 1 ? '1 jugador' : `${n} jugadores`, nobody: 'Todavía sin jugadores', another: 'Entrar con otro número', anotherText: 'Escribe el número que te pasaron.', create: 'Abrir una partida', createText: 'Dirige la tuya y pásale el número a tu grupo.',
     emptyTitle: 'Tu primera partida', empty: 'Entra con el número que te pasaron o abre la tuya.', forget: 'Quitar de mi lista', forgot: name => `Quité «${name}» de tu lista.`, trunk: 'En el baúl', takeOut: 'Sacar del baúl', tookOut: name => `«${name}» está de vuelta.`,
     bring: 'Abrir una partida guardada', brought: name => `«${name}» ya está en este aparato.`, copied: n => n === 1 ? 'Traje a este aparato la partida que ya dirigías.' : `Traje a este aparato las ${n} partidas que ya dirigías.`
   },

@@ -98,7 +98,7 @@ function games() {
   const art = g => g.map && S.places[g.map] ? g.map : g.ruleset, find = () => list.find(g => g.id === chosen) || list[0];
   function under() {
     if (chosen === 'nueva') return paint('elegida', `<p>${me.guest ? S.create.needAccount : G.createText}</p>${link(me.guest ? S.auth.signup : G.create, '#nueva', 'boton oro')}`); if (chosen === 'numero') return paint('elegida', `<p>${G.anotherText}</p>${link(G.another, '#entrar', 'boton oro')}`);
-    const g = find(); if (!g) return; paint('elegida', `<p class="${g.here ? 'viva' : ''}">${g.here ? `${icon('vela')} <strong>${g.mine && g.lit ? G.lit : G.here}</strong> ` : ''}<span>${esc(g.mine ? [G.host, g.people ? G.people(g.people) : ''].filter(Boolean).join(', ') : G.play(g.dm) + (g.hero ? `, llevas a ${g.hero.name}` : ''))}</span></p>${link(g.mine ? G.openMine : g.here ? G.enterNow : G.openTheirs, '#mesa/' + g.id, 'boton oro')}${g.mine ? '' : button(G.forget, 'forget:' + g.id, 'callado')}`);
+    const g = find(); if (!g) return; paint('elegida', `<p class="${g.here ? 'viva' : ''}">${g.here ? `${icon('vela')} <strong>${g.mine && g.lit ? G.lit : G.here}</strong> ` : ''}<span>${esc(g.mine ? g.people ? G.people(g.people) : G.nobody : G.play(g.dm) + (g.hero ? `, llevas a ${g.hero.name}` : ''))}</span></p>${link(g.mine ? G.openMine : g.here ? G.enterNow : G.openTheirs, '#mesa/' + g.id, 'boton oro')}${g.mine ? '' : button(G.forget, 'forget:' + g.id, 'callado')}`);
   }
   function draw() {
     const key = JSON.stringify(list.map(g => [g.id, g.name, g.map, g.here])); if (key !== keys) {
@@ -135,7 +135,7 @@ async function table(ticket, id, then) {
   const game = () => dm ? data.game(id) : t.data, dmName = () => (dm ? me.name : t.data?.people.find(p => p.dm)?.name || t.info?.dm || data.seat(t.number)?.dm) || J.dm, lit = () => dm ? !!game().table?.open : t.state === 'dentro' && !!t.data?.table, myHero = () => dm ? game().hero : t.hero;
   function frame(g) {
     const kind = (dm ? 'dm' : 'ju') + (g?.ruleset || ''); if (ready === kind) return; ready = kind; stopWheel = null;
-    screen(`<header id="cartel"></header><div class="mesa-orden"><section id="jugar"></section><section id="tocan" aria-live="assertive"></section>${dm ? paper('<div id="pase"></div>') : ''}<section id="grupo"></section>
+    screen(`<header id="cartel"></header><section id="tocan" aria-live="assertive"></section><div class="mesa-orden"><section id="jugar"></section>${dm ? paper('<div id="pase"></div>') : ''}<section id="grupo"></section>
       ${g?.ruleset === 'dnd' ? `<details class="hojas"><summary>${T.sheets}</summary><div id="campaign-characters"></div></details>` : ''}
       ${dm ? `<details class="ajustes"><summary>${T.settings}</summary><form id="renombrar" novalidate>${field('name', T.name, {value: g.name, more: 'maxlength="80" autocomplete="off"'})}<button type="submit" class="filo">${T.saveName}</button></form><div class="renglon"><p>${T.fileHint}</p>${button(T.file, 'file', 'filo')}</div><div class="renglon"><p>${T.newNumberHint}</p>${button(T.newNumber, 'number', 'filo')}</div><div class="renglon"><p>${T.archiveHint}</p>${button(T.archive, 'archive', 'filo')}</div></details>` : ''}</div>`, 'mesa');
     form('renombrar', async v => { t.rename(v.name); say(T.nameSaved); }); let sheets = null;
