@@ -86,7 +86,7 @@ Lumen no tiene servidor. **El aparato de quien dirige es el servidor de su parti
 | Aparato de quien dirige | La partida completa: nombre, gente, personajes, hojas, mapa en juego (`libro.js`, `mapa-publicado.js`). Se puede bajar en un archivo y abrir en otro aparato |
 | Aparato de quien juega | A qué mesas ha entrado, su personaje y su avance en el mapa |
 | Firebase, cuentas | Correo, contraseña (cifrada por Firebase) y nombre |
-| Firebase, base de datos | Solo el saludo, en `mesas/{número}`: a quién le toca el número y si la mesa está puesta. El papelito de quien toca se borra al conectarse |
+| Firebase, base de datos | Solo el saludo, en `mesas/{número}`: a quién le toca el número y si la mesa está puesta. El papelito de quien toca va dirigido a quien dirige en ese momento, así que un dueño nuevo del número no puede leerlo; se borra al conectarse, a los pocos minutos si esa persona se fue, y al levantar la mesa |
 
 ### El camino de una conexión
 

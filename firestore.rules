@@ -356,13 +356,13 @@ service cloud.firestore {
         d.open is bool && word(d.clave) && d.at == request.time;
     }
     function validToque(d) {
-      return d.keys().hasAll(['name','turno','offer','at']) && d.keys().hasOnly(['name','turno','offer','at']) &&
+      return d.keys().hasAll(['name','turno','offer','para','at']) && d.keys().hasOnly(['name','turno','offer','para','at']) &&
         shortText(d.name, 32) && d.name.size() >= 1 && word(d.turno) &&
         d.offer is string && d.offer.size() <= 8000 && d.at == request.time;
     }
     // La mesa está puesta si su dueño lo dijo hace poco. La hora es la de Firebase, no la de un teléfono.
-    function mesaPuesta(n) {
-      return get(mesaPath(n)).data.open == true && get(mesaPath(n)).data.at > request.time - duration.value(12, 'm');
+    function mesaPuesta(n, dm) {
+      return get(mesaPath(n)).data.host == dm && get(mesaPath(n)).data.open == true && get(mesaPath(n)).data.at > request.time - duration.value(12, 'm');
     }
     match /mesas/{n} {
       // Con el número se ve si la mesa está puesta y cómo se llama. La lista no se le da a nadie.
@@ -374,16 +374,17 @@ service cloud.firestore {
         (resource.data.host == request.auth.uid || resource.data.at < request.time - duration.value(180, 'd'));
       allow delete: if account() && resource.data.host == request.auth.uid;
       match /toques/{uid} {
-        // Un saludo por persona y por mesa. Lo leen esa persona y quien dirige; nadie más ve la dirección de nadie.
-        allow get: if signed() && (uid == request.auth.uid || get(mesaPath(n)).data.host == request.auth.uid);
-        allow list: if account() && get(mesaPath(n)).data.host == request.auth.uid && request.query.limit <= 40;
-        allow create: if signed() && uid == request.auth.uid && validToque(request.resource.data) && mesaPuesta(n);
-        allow update: if signed() && uid == request.auth.uid && validToque(request.resource.data) && mesaPuesta(n);
-        allow update: if account() && uid != request.auth.uid && get(mesaPath(n)).data.host == request.auth.uid &&
+        // Un saludo por persona y por mesa, dirigido a quien dirige en ese momento (para). Solo lo leen esos dos:
+        // si el número cambia de dueño, el nuevo no ve la dirección de quien tocó antes.
+        allow get: if signed() && (uid == request.auth.uid || resource.data.para == request.auth.uid);
+        allow list: if account() && resource.data.para == request.auth.uid && request.query.limit <= 40;
+        allow create: if signed() && uid == request.auth.uid && validToque(request.resource.data) && mesaPuesta(n, request.resource.data.para);
+        allow update: if signed() && uid == request.auth.uid && validToque(request.resource.data) && mesaPuesta(n, request.resource.data.para);
+        allow update: if account() && uid != request.auth.uid && resource.data.para == request.auth.uid &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','answer','de']) &&
           request.resource.data.state in ['pasa','espera','no','llena'] && word(request.resource.data.de) &&
           (!('answer' in request.resource.data) || (request.resource.data.answer is string && request.resource.data.answer.size() <= 8000));
-        allow delete: if signed() && (uid == request.auth.uid || get(mesaPath(n)).data.host == request.auth.uid);
+        allow delete: if signed() && (uid == request.auth.uid || resource.data.para == request.auth.uid);
       }
     }
     // Predeterminado cerrado para rutas no aprobadas, guardados y sesiones.
