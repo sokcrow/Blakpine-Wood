@@ -13,7 +13,9 @@ const seed = () => {
       pinos: {name: 'Niebla en la 81', ruleset: 'legacy', status: 'active', ownerId: 'dm', number: '71190052', openUntil: 0, created: now - 60 * day, members: {dm: {dm: true}, b: {}}}
     }};
 };
-export function localData({store = globalThis.localStorage} = {}) {
+// Hay navegadores que niegan el almacén con solo nombrarlo: entonces la prueba dura lo que la visita.
+const own = () => { try { return globalThis.localStorage; } catch { return null; } };
+export function localData({store = own()} = {}) {
   let data; try { data = JSON.parse(store.getItem(KEY)); } catch { /* se empieza de nuevo */ } if (!data?.games) data = seed();
   const listeners = new Set(), watchers = new Set(), later = f => queueMicrotask(f);
   const save = () => { try { store.setItem(KEY, JSON.stringify(data)); } catch { /* dura lo que la visita */ } for (const f of [...listeners]) later(f); };

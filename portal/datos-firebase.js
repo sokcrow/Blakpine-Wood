@@ -8,6 +8,8 @@ import {isWaitingLobby, isJoinedParticipant} from './lobby-model.js';
 const SDK = 'https://www.gstatic.com/firebasejs/13.3.0/';
 const KNOWN = 'lumen-portal.partidas.';
 
+const own = () => { try { return globalThis.localStorage; } catch { return null; } };
+
 export async function openFirebase(config, {emulator = false} = {}) {
   const [app, auth, fs] = await Promise.all(['app', 'auth', 'firestore'].map(n => import(SDK + 'firebase-' + n + '.js')));
   const instance = app.initializeApp(config);
@@ -18,7 +20,7 @@ export async function openFirebase(config, {emulator = false} = {}) {
   return firebaseData({authSdk: auth, auth: door, fs, db});
 }
 
-export function firebaseData({authSdk, auth, fs, db, store = globalThis.localStorage}) {
+export function firebaseData({authSdk, auth, fs, db, store = own()}) {
   let user = null;
   const at = (...path) => fs.doc(db, ...path), stamp = () => fs.serverTimestamp(), uid = () => { if (!user) throw Error('SESSION_REQUIRED'); return user.uid; };
   const until = (days = DOOR_DAYS) => fs.Timestamp.fromMillis(Date.now() + days * 864e5);
