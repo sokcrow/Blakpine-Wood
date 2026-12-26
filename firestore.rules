@@ -8,7 +8,7 @@
 // 26 dic 2026: Lumen ya no guarda partidas aquí. La partida vive en el aparato de quien dirige.
 // Firebase guarda las cuentas (Auth) y, mientras la mesa está puesta, un aviso y un saludo por persona:
 //   mesas/{8 dígitos}: {host, name, dm, open, clave, at}         a quién le toca ese número
-//   mesas/{n}/toques/{uid}: {name, turno, offer, at, state, answer, de}   el saludo para conectar dos aparatos
+//   mesas/{n}/toques/{uid}: {name, turno, offer, para, at, state, answer, de}   el saludo para conectar dos aparatos
 // Todo lo de campaigns, invitations y profiles es de la versión anterior: sigue abierto para la página
 // que hoy está en línea, solo a cuentas con correo, y se retira cuando esa página se reemplace.
 rules_version = '2';
