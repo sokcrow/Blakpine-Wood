@@ -187,8 +187,7 @@ select{min-height:52px;padding:8px 14px;border:0;border-radius:3px;background:va
 
 /* con poco ancho, el regreso manda sobre la palabra: el emblema basta */
 @media(max-width:480px){header:has(.vuelve) .marca span{display:none}}
-/* recién abierta, lo primero es pasar el número */
-@media(max-width:859px){.sola>.papel{order:-1}}
+/* los dos pasos de la primera vez: pasar el número y empezar */
 .paso{display:inline-grid;place-items:center;width:1.5em;height:1.5em;margin-right:.45em;border-radius:50%;background:var(--oro);color:var(--noche);font-size:.82em;line-height:1;vertical-align:.08em}.papel .paso{background:var(--tinta);color:var(--oro-alto)}
 @media(min-width:860px){
   .portada{display:grid;grid-template-columns:1fr minmax(0,460px);gap:60px;align-items:end;min-height:min(92vh,820px);padding-top:110px;padding-bottom:70px}
