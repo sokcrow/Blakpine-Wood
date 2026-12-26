@@ -72,7 +72,7 @@
   // ── Nivel 2 ──
   'hold-person':{s:'wis',c:['paralyzed'],r:true,t:['humanoid'],n:[1,1],range:60},
   'blindness-deafness':{s:'con',c:['blinded'],r:true,n:[1,1],range:30},
-  'crown-of-madness':{s:'wis',c:['charmed'],r:true,t:['humanoid'],range:120},
+  'crown-of-madness':{mode:'dm'}, // lo resuelve fh-dnd-control.js
   'web':{s:'dex',c:['restrained'],range:60,area:'cube:20'},
   'xge-clavo-mental':{s:'wis',h:true,d:[['psychic','3d8']],u:'1d8',range:60},
   'xge-nube-de-bolas-de-nieve-de-sn-lloc':{s:'dex',h:true,d:[['cold','3d6']],u:'1d6',range:90,area:'sphere:5'},
@@ -96,11 +96,11 @@
   'phantasmal-killer':{c:['frightened'],r:true},
   'black-tentacles':{c:['restrained']},
   'xge-esfera-vitriolica':{s:'dex',h:true,d:[['acid','10d4']],u:'2d4',range:150,area:'sphere:20'},
-  'dominate-beast':{s:'wis',c:['charmed'],t:['beast'],range:60},
+  'dominate-beast':{mode:'dm'}, // lo resuelve fh-dnd-control.js
   'fire-shield':{mode:'utility'},'banishment':{mode:'dm'},'confusion':{mode:'dm'},'polymorph':{mode:'dm'},
   // ── Nivel 5 ──
   'hold-monster':{s:'wis',c:['paralyzed'],r:true,n:[1,1],immuneTypes:['undead'],range:90},
-  'dominate-person':{s:'wis',c:['charmed'],t:['humanoid'],range:60},
+  'dominate-person':{mode:'dm'},
   'xge-estatica-sinaptica':{s:'int',h:true,d:[['psychic','8d6']],range:120,area:'sphere:20'},
   'xge-inmolacion':{s:'dex',h:true,d:[['fire','8d6']],range:90},
   'xge-inundacion-de-energia-negativa':{s:'con',h:true,d:[['necrotic','5d12']],range:60},
@@ -119,14 +119,14 @@
   'power-word-kill':{mode:'power-word',threshold:100,kill:true,range:60},
   'xge-palabra-de-poder-dolor':{mode:'dm'},
   'xge-grito-psiquico':{s:'int',h:true,d:[['psychic','14d6']],c:['stunned'],r:true,n:[10,0],range:90},
-  'prismatic-spray':{mode:'dm'},'feeblemind':{mode:'dm'},'weird':{c:['frightened'],r:true},
+  'prismatic-spray':{mode:'utility'},'feeblemind':{mode:'dm'},'weird':{c:['frightened'],r:true},
   'ice-knife':{mode:'dm'},'xge-cuchillo-de-hielo':{mode:'dm'},'disintegrate':{},
   'irresistible-dance':{mode:'dm'},'reverse-gravity':{mode:'dm'},'plane-shift':{mode:'dm'},'imprisonment':{mode:'dm'},
-  'magic-jar':{mode:'dm'},'contagion':{mode:'dm'},'geas':{mode:'dm'},'modify-memory':{mode:'dm'},
+  'magic-jar':{mode:'utility'},'contagion':{mode:'dm'},'geas':{mode:'utility'},'modify-memory':{mode:'dm'},
   'animal-friendship':{s:'wis',c:['charmed'],t:['beast'],n:[1,1],range:30},
-  'dominate-monster':{s:'wis',c:['charmed'],range:60},
+  'dominate-monster':{mode:'dm'},
   'calm-emotions':{mode:'dm'},'compulsion':{mode:'dm'},'enthrall':{mode:'dm'},'divine-word':{mode:'dm'},
-  'resilient-sphere':{mode:'dm'},'bane':{mode:'dm'},'grease':{s:'dex',c:['prone'],range:60,area:'cube:10'},
+  'resilient-sphere':{mode:'utility'},'bane':{mode:'utility'},'grease':{s:'dex',c:['prone'],range:60,area:'cube:10'},
   'gust-of-wind':{mode:'dm'},'light':{mode:'utility'},'hallow':{mode:'utility'},'magic-circle':{mode:'utility'},'scrying':{mode:'utility'},
   'contact-other-plane':{mode:'utility'},'dispel-evil-and-good':{mode:'utility'},'planar-binding':{mode:'utility'},
   'sunbeam':{c:['blinded']},'sunburst':{c:['blinded']},'banishing-smite':{mode:'utility'},'blinding-smite':{mode:'utility'},'staggering-smite':{mode:'utility'}
@@ -183,13 +183,21 @@
   if(rule.s&&s.dc&&rule.h!==undefined)s.dc.dc_success=rule.h?'half':'none';
   if(rule.d&&!s.damage?.length)s.damage=rule.d.map(([type,dice],i)=>({type,...(s.level===0?{damage_at_character_level:cantripScale(dice)}:{damage_at_slot_level:scaled(dice,i===0?rule.u:null,s.level)})}));
   if(rule.mode==='pool')delete s.damage;
+  // El cubo de 10 pies es para objetos: contra criaturas alcanza a una sola.
+  if(s.id==='disintegrate')delete s.area_of_effect;
  }
  for(const s of Object.values(D.spells))normalizeSpell(s);
  const DM_REASONS={choice:'Requiere una elección abierta del DM.'};
  const persistent=new Set(['moonbeam','spirit-guardians','call-lightning','flaming-sphere','cloud-of-daggers','wall-of-fire','wall-of-ice','wall-of-thorns','blade-barrier','insect-plague','incendiary-cloud','cloudkill','storm-of-vengeance','black-tentacles','web','entangle','grease','xge-amanecer','xge-tierra-en-erupcion']);
+ // Los muros los levanta y resuelve FHDndWalls: aquí solo se paga el conjuro.
+ const WALLS=new Set(['wall-of-fire','wall-of-ice','wall-of-thorns','blade-barrier','wind-wall','wall-of-stone','wall-of-force','prismatic-wall','forcecage']);
+ // Lo mismo con las zonas que se quedan en el mapa.
+ const ZONES=new Set(['moonbeam','spirit-guardians','flaming-sphere','cloud-of-daggers','insect-plague','incendiary-cloud','cloudkill','black-tentacles','web','entangle','grease','sleet-storm','stinking-cloud','spike-growth','fog-cloud','darkness','silence','create-bonfire','xge-amanecer','xge-tierra-en-erupcion','call-lightning','guardian-of-faith','gust-of-wind','reverse-gravity','storm-of-vengeance','earthquake','antilife-shell','globe-of-invulnerability','antimagic-field']);
  function mode(id){
   const s=D.spells[id],rule=R[id]||{};if(!s)return null;
+  if(ZONES.has(id))return 'utility';
   if(rule.mode)return rule.mode;
+  if(WALLS.has(id))return 'utility';
   if(s.heal_at_slot_level)return 'heal';
   if(s.damage?.length&&s.damage.every(d=>DAMAGE.includes(d.type))){
    if(s.attack_type)return 'attack';

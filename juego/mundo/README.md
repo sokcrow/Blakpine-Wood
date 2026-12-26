@@ -1,0 +1,305 @@
+# El mundo de Lumen (motor de mapa sin cuadrícula)
+
+Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, lo que se toca y lo que tapa la vista sale de la misma pieza: no hay casillas ni mapas de colisión aparte.
+
+| Archivo | Qué hace |
+|---|---|
+| `fh-mundo-forma.js` | Piezas sólidas (caja, poste, viga, roca, prisma), espacio, rayos, suelo, techo y empujes |
+| `fh-mundo-paso.js` | Caminar, saltar, pasar, trepar, colgarse, escalar, escaleras de mano, ventanas, puertas, agacharse, equilibrio y sigilo |
+| `fh-mundo-sitio.js` | Mide por dónde cabe un cuerpo, los huecos a ras del suelo y desde dónde se puede asomar |
+| `fh-mundo-puerta.js` | Puertas con bisagra: la hoja frena, tapa la vista y gira de verdad |
+| `fh-mundo-bulto.js` | El volumen del cuerpo con su ropa, medido sobre la malla |
+| `fh-mundo-funda.js` | Dónde va cada arma guardada y su funda, medida sobre la hoja |
+| `fh-mundo-gente.js` | Lo que los demás ven, oyen y opinan |
+| `fh-mundo-cuerpo.js` | Pies y manos que se acomodan (IK) sobre la animación del Motor de personajes |
+| `fh-mundo-lugar.js` | Terreno, casas y cosas a partir de una lista de datos |
+| `fh-mundo-vista.js` | Dibujo, vista del personaje, carga por visión, casas que se abren, cámara |
+| `fh-mundo-ruta.js` | Por dónde llega un personaje que no maneja nadie: busca el camino según su hoja y mueve el mismo cuerpo que quien juega |
+| `fh-mundo-vida.js` | Qué quiere cada quien (rutina, casa, ruido, persecución) y sus hojas del SRD |
+| `fh-mundo-cielo.js` | Hora, clima, luz en cada punto y lo que cambian en las reglas. No dibuja |
+| `fh-mundo-clima.js` | Lluvia, nieve, charcos y luz de faroles, en la tarjeta gráfica |
+| `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
+| `fh-mundo-rutina.js` | El día de cada quien, las calles y el mercado (existencias, caja y precios). Puras cuentas |
+| `fh-mundo-villa.js` | Datos de la ciudad «Vado del Sauce», con sus 17 vecinos. |
+| `fh-mundo-campo.js` | Datos del campo de pruebas: 20 zonas con letrero |
+| `fh-mundo-juego.js` | Controles, botones, panel y letreros |
+| `fh-mundo-juntos.js` | Varios teléfonos en el mismo mapa: qué se manda, cómo se suaviza y qué pasa si falla la red |
+
+## Un mapa es una lista
+
+```js
+{name: 'Aldea', spawn: [0, 0], land: {size: 60, seed: 3, wave: .5, marks: [{kind: 'camino', w: 2, points: [[0, -20], [0, 20]]}]},
+ things: [{kind: 'casa', x: 6, z: 4, yaw: .3, w: 7, d: 5, floors: 2, seed: 1, doors: [{side: 2, at: .5}], windows: [{side: 1, at: .5}]},
+          {kind: 'fence', points: [[-3, 2], [-6, 5]]}, {kind: 'tree', x: -8, z: 0, h: 6, seed: 2}], signs: [], people: []}
+```
+
+## Reglas
+
+- Salto largo: tantos pies como la Fuerza; salto alto: 3 + modificador. Sin carrera, la mitad (reglas 2014).
+- Lo que llega al pecho se pasa o se sube sin tirar. Lo que alcanzan las manos se trepa. Lo demás pide salto o de dónde agarrarse.
+- Escalar es Atletismo: escalera 0, hiedra y red 5, tronco y roca 10, muro 15, casi liso 20. Si 10 + Atletismo alcanza, no se tira; si no, una tirada por pared. (Las CD son de la casa: el manual las deja al DM.)
+- Caída: 1d6 por cada 10 pies. Instinto: nadie camina ni corre hacia una caída que lastima; frena (`me.ledge`) y, si se insiste, se descuelga (`script.rev`, trepar al revés) y baja escalando o se suelta si ya no lastima. Para lanzarse, saltar.
+- La Destreza da soltura: hace más ágil el paso, el trepar y el equilibrio.
+- Agachado hay un andar propio (`fh-mundo-cuerpo.js`): rodillas dobladas, manos listas al frente y cada pie quieto en el suelo mientras carga el peso. Bajo un techo, el cuerpo se dobla lo que pida `me.roof`; hasta los muy altos pasan. Al cambiar de animación, `fh-dnd-actors.js` mezcla desde la animación sola, sin lo que acomoda `rig.pose`.
+- Ningún brinco, trepada o agarre se ofrece si el camino cruza algo sólido (`reachable` en `fh-mundo-paso.js`). El arma gira desde el puño para no meterse en paredes, puertas ni techos (`apart` en `fh-mundo-cuerpo.js`); bajo un techo bajo, lo largo se lleva tendido.
+- Solo se agacha solo si el techo bajo cubre el camino y detrás hay por dónde seguir (`beneath`). Esquinas, repisas, bordes de ventana y mesas se rodean de pie, y chocan aunque sean una tabla delgada (`push(…, thin)`).
+- Sigilo: agachado, con la mitad del cuerpo cubierta o entre pasto alto, hay ventaja automática. Media cobertura +2 y tres cuartos +5 de CA se informan aparte. (La ventaja es regla de la casa.)
+
+- Ritmo al escalar: cuesta el doble, así que la base es la mitad de la velocidad (15 pies por turno con 30). Con velocidad de trepar se usa esa completa. Regla de la casa: encima va la soltura, `0.7 + 0.04 × (10 + Atletismo − CD)`, de 0.5 a 1.7; en escalera suma 0.03 por punto de Destreza. Está en `traits().pace(agarre)`.
+- Puerta con llave: Atletismo contra su CD, o Destreza con herramientas de ladrón para quien las usa. Si 10 + bono alcanza, no se tira. Se puede reintentar.
+
+## Caber, arrastrarse y asomarse
+
+- `traits({girth: {wide, deep, pack}})`: hombros, grosor de lado y lo que abulta un arma a la espalda. `girth(cuerpo)` lo mide sobre la malla con su ropa. Sin medidas, se estiman por la altura.
+- Paso angosto (`me.tight`, `me.slim`): si no hay holgura para los hombros, pasa de lado y a media velocidad. Si solo estorba el arma de la espalda (`armed.back`), la lleva en la mano y la cuelga al salir. Si no cabe el cuerpo, no pasa y avisa con medidas. Apretado no hay espacio para golpear ni conjurar (regla de la casa; el manual da desventaja).
+- Pecho a tierra (`me.lie()`, `me.prone`): choca con cabeza, centro y pies, avanza a la mitad, no se cae de orillas y no se levanta sin lugar. El arma va atravesada sobre los antebrazos y se ladea si el hueco es angosto (`st.across`).
+- Asomarse (`input.peek`, `input.look`, `me.nook`, `me.lean`): los pies no se mueven; sale la cabeza por la orilla o se alza sobre la barda. `cover` mide el cuerpo ladeado (`me.shift()`), y de ahí sale ½ o ¾. Puntería y vista parten de ese ojo. Cuenta como sigilo.
+- Golpe contra un muro: `bar_` detiene la mano, `apart` gira la hoja, y `me.clank` dice dónde topó.
+
+## Escaleras, puertas y ventanas
+
+- `{kind: 'ladder', x, z, y, h, yaw}`: es un riel. Se sube y se baja, no hay lados. Al empujar contra ella te subes; desde arriba, camina hacia ella y te das la vuelta. Correr hacia abajo desliza. Las manos van por los largueros y los pies por los peldaños; todo sale de la altura del cuerpo, así que siempre encaja.
+- `doors: [{side, at, lock: 15}]` en una casa, o `{kind: 'puerta', x, z, yaw, w, h, lock}` suelta. Gira 90 grados hacia los dos lados; con `opens: 'dentro'` o `'fuera'` (casa) u `only: 1 | -1` (suelta), solo hacia uno.
+- Se toma la manija de la cara en que se está (`door.face`), desde donde se esté. Un toque la abre o cierra por completo; andando contra ella, se empuja, o se jala si solo abre hacia uno. El cuerpo nunca cambia de lado de la hoja. Al empujar se queda en su sitio y la mano se desliza por ella (`hold`). Si la hoja viene hacia él, sale de su arco hacia afuera (`aside`, `arc`), le pasa por delante y vuelve a donde estaba; pegado a la bisagra, al abrir, retrocede con ella. Solo quien va andando la acompaña y cruza (`k.carry`).
+- Quien camina hacia una entrada y toparía con el marco se corre lo justo (`funnel`, `steer`); a lo largo del muro nadie lo desvía.
+- Con la manija tomada también se camina (`lead`): topar con la hoja la empuja, alejarse la jala, y si ya no da más y se insiste, se suelta. El dedo la mueve a la vez.
+- Escalar va por ciclos (`me.beat`, `me.armful`): al subir guía la mano, sigue el pie contrario y las piernas empujan; al bajar guía el pie. El avance va a tirones, pero su promedio es la velocidad de la hoja. En el cuerpo: `rhythm`, `TURN`, `grab`.
+- El hueco en los muros (`fhGap`) solo se abre cuando algo tapa de veras al personaje.
+- Puerta a mano: con el botón apretado, `input.swing` (radianes por paso) mueve la hoja y la mano no suelta la manija. Pasada `FLING` (4.2 rad/s), o si se suelta a medio tirón, se avienta y sigue sola. `din(velocidad)` dice a cuántos metros se oye, y `space.noise(e)` lo avisa: despacio 1.5 m, de golpe hasta 20.
+- `leaf: false` deja el hueco sin hoja. `space.bodies` dice a quién no debe atravesar.
+- Las ventanas no se declaran como tales: se busca el hueco en las piezas. Caminando se pasa con cuidado; corriendo, de un salto. Si afuera no hay piso cerca, caminando quedas colgado del borde.
+- Bardas: se saltan de lado, con una mano encima, si hay lugar a ese costado (`script.plant`); si no, de frente. Por las ventanas, siempre de frente. De lado no se frena (`script.arc`): se apoya la mano contraria a la funda, la pelvis gira hacia donde van las piernas y cada cadera tiene tope de apertura; los pies suben antes de cruzar la piedra. El arma en la mano va en alto.
+- Orillas: colgado, el cuerpo queda a la altura que dan sus brazos (`me.grasp`, medido del esqueleto). Al subir (`script.seat`), las manos no sueltan hasta que un pie está plantado arriba.
+- `left(n)` es la izquierda de quien mira a una pared. Todo lo que ponga manos o pies en un muro sale de ahí; invertirla cruza los brazos.
+
+## El arma: guardada o en la mano
+
+`andador.armed = {side, two, time, focus}`; `sheathe()` la saca o la guarda y `draw` va de 0 a 1. Las hojas van a la cintura, del lado contrario a la mano. Al sacarlas, la otra mano ladea la funda y la hoja sale por su eje; en las largas, la boca va abierta por el canto y por ahí libra el último tramo. Hachas y mazas cuelgan de una anilla; astas, arcos y mazos, de una correa a la espalda.
+
+Agarre (todo por IK; la animación solo pone el vaivén):
+
+- `HOLD`, en `fh-mundo-cuerpo.js`, dice cómo se lleva cada familia quieta, caminando y corriendo. Las de dos manos y las de asta van con las dos; quieta, el asta se planta en el suelo; el bastón va dando pasos.
+- Al golpear, la animación mueve el arma y el IK pone la otra mano sobre el mango.
+- `clear_` saca el arma del cuerpo y del suelo con el volumen de `fh-mundo-bulto`; `elbow` busca un codo que no cruce ni el arma ni el tronco.
+- La mano al puño del arma guardada es una advertencia (`me.warn`): solo parado y frente a una amenaza. Andando, agachado o con las manos ocupadas, no. Hachas y mazas van por detrás de la cadera.
+
+Reglas de la casa:
+
+- Con el arma en la mano, la escalera se sube con una sola: 20 % más lento. Bajar, 5 %. Una barda, 20 % más lento.
+- Escalar o trepar pide las dos manos: el arma se guarda antes.
+- Quien usa bastón o báculo como foco lo necesita en la mano para conjurar. Si lo trae guardado, lo saca primero.
+
+## La gente
+
+- La vista sale de la cabeza (`yaw + gaze`), no de los pies: clara hasta 56° a cada lado, y hasta 85° solo para lo que corre cerca. Fuera de eso no hay tirada de Sigilo.
+- Un ruido llega a su radio; cada pared le quita 38 %. Quien lo oye voltea.
+- Hablar tira Persuasión. Con el arma a la vista la CD sube 5; tras guardarla, 2 por un rato; sin haberla visto, baja 2. En pantalla no se explica. Un bastón de mago no asusta.
+
+## Tiempo, clima y luz
+
+- Un solo reloj: `GameState.clock` con `fh-dnd-clock` (andar 30 pies o actuar son 6 segundos; quieto no pasa) y el clima por estación de `fh-weather-core`. `cielo.tempo = 'corre'` lo deja correr a un minuto por segundo. `cielo.wait(min)` y `cielo.until(minuto)` lo adelantan a la vista.
+- `cielo.kind`: `auto` o los mismos nombres que `state.weather.kind` (`clear`, `rain`, `storm`, `snow`, `fog`) más `cloudy`. `cielo.save()` devuelve lo que se guarda.
+- `cielo.level()` es la luz del cielo: `clara`, `tenue` u `oscura`; con luna casi llena y despejado, la noche es tenue. `levelAt(lugar, luces, nivel, punto)` suma los faroles, que una pared corta.
+- `rules()`: lluvia o nieve fuerte y niebla ligera, desventaja en Percepción; viento fuerte, desventaja a distancia; niebla cerrada, 20 pies. De la casa: `space.slick` sube la CD de escalar (2 mojado, 5 hielo), `space.mire` frena a la mitad en nieve honda, y con lluvia el ruido llega menos lejos.
+- Quien vigila resta 5 a su Percepción pasiva si te ve en luz tenue o con mal clima, y a oscuras no te ve, salvo con visión en la oscuridad.
+- Luces: `{kind: 'farol', x, z, yaw}`; cada casa trae un farol por puerta y una lámpara por piso (`place.lamps`). Se dibujan las 6 más cercanas. En la gente, `lantern: true`.
+- `canopy(lugar)` mide a qué altura topa la lluvia; de ahí salen gotas, charcos y nieve. Los personajes llevan la luz pintada, así que se tiñen (`tint`).
+
+## Vista
+
+Un abanico de 256 rayos desde los ojos decide qué se carga. Lo ya cargado que dejas de ver se suelta después; el terreno no visto queda en penumbra. Los troncos delgados no tapan.
+
+**Caricatura.** La luz cae en escalones (`SKIN.fire`, en `fh-mundo-clima`), las texturas de `PAINT` son manchas planas sin grano, y cada arista lleva un trazo oscuro con grosor. El agua tiene tres tonos según el fondo, espuma de borde limpio y destellos dibujados. `ink: false` quita el trazo de una pieza: úsalo donde dos trozos del mismo muro se tocan.
+
+**Sin parpadeos.** Dos caras de distinto color no deben quedar en el mismo plano. En una casa, la riostra sobresale menos que el poste y el poste menos que el travesaño.
+
+## Hasta dónde se ve y cuánto se recuerda
+
+`fh-mundo-ojos.js` hace la cuenta para todos: jugador, NPC y carga del mapa. Las constantes están juntas al principio del archivo.
+
+- **Alcance:** 10 pies por punto de Percepción pasiva (10 → 100 pies), con tope de 60 m. Luz tenue, lluvia fuerte o niebla ligera: −5 a la pasiva. Niebla cerrada: 20 pies.
+- **Oscuridad:** sin visión en la oscuridad, 2 pies. Lo que tiene luz se ve de lejos y a color. Con visión en la oscuridad se ve hasta su alcance (60 pies los de siempre; una ficha puede traer `darkvision` en metros), pero en grises.
+- **Memoria:** lo que se deja de ver queda en gris apagado. A una criatura se la recuerda un minuto con INT 10; cada +1 de modificador lo duplica y cada −1 lo parte a la mitad. Un lugar, diez veces más. Son segundos reales. La figura gris se queda donde se la vio por última vez y se borra al mirar ahí y no encontrarla.
+- **Carga:** cada 140 ms `memo.look` marca en un plano de un metro lo que se ve. Una pieza solo se arma si se ve, o si se recuerda y cae dentro del alcance; lo demás se suelta a los 5 s. El mismo plano lleva pintada la luz de los faroles fijos, así que alumbran todos a la vez.
+- **NPC:** usan el mismo alcance y la misma memoria (`mind.memory`). Al perder a alguien buscan primero donde lo vieron, luego hacia donde iba y luego a los lados: de uno a cinco lugares según INT. Le avisan a otro guardia a menos de 14 m, y si lo vieron solo un momento van a ver. El DM ve la lista en «Quién te recuerda».
+
+## Efectos
+
+`efectos.cast(conjuro, {hand, to, foot, hit})`. Un conjuro es `{tone, shape, radius}`; `plan({damage, area, size, attack, heal})` lo saca de los datos del manual. Todo va en un solo dibujo de hasta 1100 cuadros y baja de cantidad si el teléfono va justo. `hit(punto, radio)` avisa cuándo llega, para mostrar el daño en ese momento.
+
+El cuerpo acompaña: `andador.cast = {to, t, dur}` lleva la mano libre hacia el blanco y `andador.jolt = {d, t, k}` dobla a quien recibe el golpe.
+
+## La gente se mueve como quien juega
+
+Los personajes del mapa usan el mismo cuerpo (`fh-mundo-paso`) y los mismos controles. `fh-mundo-ruta` revisa desde cada sitio qué se podría hacer (andar, abrir, saltar una barda, entrar por la ventana, escalar, usar la escalera, descolgarse, brincar), lo compara con la hoja y toma lo más rápido. Nunca elige una caída que haga daño.
+
+- **Con calma** se camina, se abren puertas (y se cierran) y se usan escaleras; lo demás cuesta mucho y casi no se elige.
+- **Con necesidad** (perseguir, huir) cuenta solo el tiempo: también se saltan bardas, se entra por la ventana y se escala.
+- **Regla de la casa, sin tirar:** se compara 10 + el mejor de Atletismo y Acrobacias con `MOVES` (barda 8, trepar o ventana 10, descolgarse o saltar 12, alcanzar un borde 13); con necesidad, +2. Escalar usa la CD de la pared y solo Atletismo; con necesidad se atreve hasta 4 por debajo, y ahí sí tira.
+- Una puerta con llave la abre quien vive ahí. Otros solo la fuerzan con necesidad.
+- Si algo falla (se atora, le estorban), descarta ese paso 45 s y busca por otro lado.
+
+En el mapa, cada persona de `people` acepta: `sheet` (cambia la hoja de su `beingId`), `home` (número de casa: vuelve de noche o con lluvia), `watch` (vigila, persigue, va a ver los ruidos), `path` (ronda; el tercer número es desde qué altura se busca el piso), `brisk` (hace su ronda corriendo y con parkour) y `hands: false` (solo camina).
+
+## La ciudad y sus rutinas
+
+El mapa por omisión es Beinn Odhar; `?mapa=villa` y `?mapa=campo` (o Partida, en el panel) abren los otros dos.
+
+- El día se escribe como texto: `'6:30 come casa'`, `'18:00 guardia puerta'`. `ACTS`, en `fh-mundo-rutina`, dice qué postura lleva cada cosa. El lugar puede ser una casa, un sitio de `spots`, un grupo de bancas o una ronda. Cada vecino se adelanta o atrasa siempre lo mismo, hasta 12 minutos.
+- `worker`, en `fh-mundo-vida`, lo lleva hasta allá por las calles y aparta asiento o cama. Ver algo, huir o perseguir lo interrumpe; después retoma. Con lluvia fuerte todos se meten menos los guardias.
+- **Relevo:** quien está de guardia espera a que llegue el siguiente, hasta hora y media.
+- Si se deja pasar el tiempo de golpe, cada quien aparece donde le toca (`settle`).
+- **Comercio:** los vecinos y quien juega compran de las mismas existencias; se resurte a las 5:00. Precios del SRD 5.1; fruta, pescado, huevos y pastel son de la casa. También son reglas de la casa el 10 % menos si le caes bien y el 20 % más con el arma en la mano.
+- En teléfono salen los primeros 14 de la lista. Una historia solo corre si su testigo, su villano y quien manda están entre ellos.
+- **Arquitectura:** `casa` acepta `vuelo` (el piso de arriba sale sobre la calle), `buhardas`, `cumbre: 'z'`, `roseton`, `contrafuertes` y `postigos`. Hay también `muralla`, `torre`, `porton` y `campanario`. La muralla solo ofrece agarre `liso` (CD 20): se sube por la escalera de piedra.
+
+## Lo que cada quien piensa
+
+- **Necesidades** (`fh-mundo-mente`): hambre, sueño, trato, fe y calma, de 0 a 1. Cuando una pasa de .7, la persona cambia un rato libre por lo que la quita. Los ratos con obligación no se tocan.
+- **Director:** ve todo y le sopla a cada quien tantas pistas como su Inteligencia permite. Antes de mirar, encarar, avisar, chismear o dejar su puesto, `prudent` pesa lo que gana contra lo que arriesga.
+- **Atención:** `notice` dice cuántos segundos le roba un ruido. Los pasos no distraen a quien trabaja, y lo repetido deja de importar.
+- **Sentidos** (`fh-mundo-gente`): se ve desde los ojos. `rango` (0 a 3) y la percepción pasiva alargan la vista y el oído.
+- **Identidad:** el jugador ve el oficio. El nombre aparece cuando se lo dicen; oírlo en una plática no dice de quién es.
+- **Rumores** (`fh-mundo-rumor`): usa la historia viva de Blakpine (`rules/dnd/fh-dnd-story`). Solo hablan los que están cerca y despiertos. Si no alcanzas a oír, ves «…».
+
+## El tiempo entre varios
+
+`fh-mundo-tiempo`: sin hacer nada, un día dura 4 horas reales. Quien espera o descansa está ocupado; con parte del grupo ocupada, el reloj corre hasta 4 veces más aprisa para los demás; con todos ocupados, hasta que el primero termine. Con peligro vuelve al paso normal. El DM lo detiene, lo baja a la mitad o lo sube a ×2 y ×4. Las proporciones son reglas de la casa. Todavía no hay red: los compañeros se simulan desde el panel del DM.
+
+## El mundo como modelo
+
+`fh-mundo-eirden` guarda los tamaños de aldea, villa y ciudad, el comercio y el consumo diario según los datos de Eirden. `settle` da casas, puestos, guardias y leva de una población; `extract`, qué parte dibuja el mapa.
+
+## Agua
+
+- Un río es una marca `rio` del terreno. Se vadea con el agua a la cintura; más hondo, se nada a la mitad de la velocidad. Se sale por la orilla, un muelle o una escalera.
+- El aire dura 1 minuto más el modificador de Constitución (mínimo 30 s). En tormenta el agua es brava: Atletismo CD 10 cada 6 s.
+- Regla de la casa: caer en agua honda perdona los primeros 20 pies y una salvación CD 15 deja el resto a la mitad.
+- Quien no maneja nadie cruza por el puente; solo nada si le urge.
+
+## Agua: de dónde viene
+
+`fh-mundo-agua.js` dibuja toda el agua del mundo con un solo estilo plano: azules lisos, líneas blancas, espuma en la orilla y ondas donde algo la toca.
+
+- **Origen.** El manantial del norte baja por una canaleta y un tubo hasta la fuente; lo que sobra va al río. Los pozos llegan a la capa de agua (`table`), que depende del río más cercano. Cada estanque lleva su `why`, y el jugador lo lee la primera vez que se acerca.
+- **Pozos.** Son huecos de verdad (`holes`): se puede caer, nadar en el fondo y salir por los peldaños. Dentro, la cámara mira desde la boca y el tejadillo se oculta.
+- **Salpicar.** Entrar, caminar o nadar mueve el agua; también cuando lo hace un NPC.
+
+## Descansar y dormir
+
+`fh-mundo-sueno.js` lleva las cuentas y no toca la pantalla.
+
+- **Posturas.** Sentado y acostado el tiempo corre más aprisa. De pie se descansa la mitad: un descanso corto toma 2 horas en vez de 1.
+- **Dormirse.** Acostado y cómodo, primero cabecea y luego se duerme; con más sueño tarda menos. Hacen falta 6 horas para un descanso largo.
+- **Comodidad** (`comfort`). No se puede con frío, calor, lluvia, nieve, suelo o ropa mojados, pendiente o peligro. Cama y techo ayudan.
+- **Dormido.** Pantalla a oscuras. Despiertan el peligro, la incomodidad, los pasos cercanos, un guardia en la calle o el botón.
+- **Sin dormir.** Da sueño a las 12 horas. Desde las 24, cada hora pide Constitución CD 10 +1 por hora; si falla, cae dormido.
+
+La visión se calcula desde la cabeza, así que al subir una escalera se ve el piso de arriba en cuanto los ojos lo pasan.
+
+## Quitarse la armadura para dormir
+
+`fh-mundo-equipo.js` son las reglas y `fh-mundo-alcoba.js` las une con el mundo (pregunta, tiempo, cuerpo, montones).
+
+- El equipo son tres piezas: `peto`, `resto` (casco, hombreras, brazos y piernas) y `armas` (con el escudo). Cada una está puesta o en **un solo lugar**: mapa, punto y forma de dejarla. No hay lista aparte, así que no se pierde ni se duplica.
+- Antes de acostarse se pregunta cómo dormir (**cómodo**, **preparado**, **con toda la armadura**) y dónde dejar las cosas. Las armas siempre se sueltan. `place.stores` son los baúles, soportes y mesas; `spots()` solo ofrece puntos a los que se puede llegar a pie.
+- Minutos de poner y quitar, del SRD 5.2.1 (iguales en 2014): ligera 1 y 1, media 5 y 1, pesada 10 y 5. Las armas y el escudo, una acción.
+- **De la casa**: partir ese tiempo entre el peto y el resto, la CA de media armadura, los minutos de cada lugar y cuánto rinde el sueño con armadura (`ease` en `sueno.pass`).
+- Nada se pone solo. El cambio se hace de una vez al terminar el tiempo; si algo interrumpe, todo sigue como estaba. Con peligro cerca solo se pueden tomar las armas.
+- Se guarda en `lumen.equipo`, por personaje. Si el mapa cambió y el punto ya no existe, el equipo aparece en el inicio.
+- El cuerpo se vuelve a hacer con la misma ficha, con menos encima (`outfit`). Los vecinos con armadura o arma hacen lo mismo al dormir.
+- **La ropa va aparte de la armadura.** `clothes()` dice cuál es (estilo y dos colores); si no se elige, es la humilde. Va siempre debajo de la armadura y es lo que se ve al quitársela. Quien no usa armadura la trae bajo su atuendo. Se elige en el panel del personaje, «Elegir su ropa», y se guarda en `lumen.ropa` por nombre.
+- **Lo que se deja son las prendas propias**, no figuras. El taller entrega `parts` (cada prenda y sus cuadros) y `fh-mundo-prenda.js` corta esas mallas con su textura y las acomoda: tela, malla y pieles se aplastan y se doblan; lo rígido se queda parado o rueda; en el soporte se arma como en el cuerpo. El arma es la misma, con su funda si es de hoja, y el escudo se recarga de frente. `room` junta las cosas si el pasillo es angosto.
+- Provisional: no hay animación de vestirse, y la ropa solo se elige aquí, no en el creador del juego principal.
+
+Lo chico y lo blando (`LOOSE` en `fh-mundo-cosas.js`) no choca, y una prueba revisa que las calles queden libres.
+
+## Objetos, herramientas y oficios
+
+- **Objetos** (`fh-mundo-cosas.js`). Pocas caras y una lámina pintada (`texture('cosas')`): la pintura da las tablas, los aros y las sombras. Un mismo barril o caja cambia de tapa y contenido con `tipo`. Lo que se ve es adorno; lo que choca es un bloque sencillo.
+- **Herramientas** (`fh-mundo-forja.js`). Se esculpen por piezas, en centímetros y con filo biselado, como las armas del Motor.
+- **Oficios** (`fh-mundo-oficios.js`). `TOOLS` dice qué es cada una y cómo se lleva; `MOVES`, el movimiento de cada tarea; `JOBS`, qué puede hacer el jugador con ella. Las manos llegan al mango con IK, en cualquier cuerpo.
+- **En pelea** (`attack`). Improvisada: 1d4 más Fuerza, sin bono de competencia. La hoz, el martillo (1d4) y el hacha (1d6) son armas del manual y sí lo suman.
+- **El jugador** (`labor`, en `fh-mundo-faena.js`). Toma la herramienta de una percha (`herramientas`), va al sitio que pide y trabaja una hora: tira Atletismo o Supervivencia y lo que consigue va a la bolsa. Tecla H.
+- **Los vecinos.** `tasks` de la ciudad dice qué hace cada quien y dónde. De camino llevan la herramienta, salvo dentro de las casas.
+
+## Crear personaje
+
+- `fh-mundo-creador.js`. Abre en «Listos»: 16 personajes hechos, uno por clase al menos, para jugar sin tocar nada. Lo demás es opcional. Mientras está abierto no hay botones del mundo a la vista.
+- «Desde una imagen» recibe la ficha que arma la app Motor de personajes. Toma aspecto y ropa; clase, kit y números salen del reglamento. El juego todavía no lee imágenes por su cuenta: haría falta un servidor.
+- El kit sale de la clase y el trasfondo (las tablas de equipo de `rules/dnd`); la armadura, el arma y el escudo puestos tienen que estar en él.
+- `fh-mundo-razas.js`: rasgos de cada raza. `live` ya funciona en el mundo (visión, nado, vuelo, aire, suerte); `table` lo resuelve la mesa.
+
+Incluye material del System Reference Document 5.1 y 5.2.1 de Wizards of the Coast LLC, con licencia Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/legalcode). Lanae, Moonfae, Elnae y Undae son pueblos propios de este mundo; las razas que no están en ese documento llevan rasgos y diseño de la casa.
+
+## La pantalla (HUD)
+
+La pantalla es del mundo: íconos chicos en las orillas y nada en medio. `fh-mundo-marco.js` guarda los dibujos, los avisos, las fichas de estado y las pestañas.
+
+- **Avisos**: se ve uno a la vez, arriba al centro, y dura 3.4 s cuando mucho. Se enseñan los de tono `good`, `bad` o `ya` (respuesta a lo que tocaste); sin tono, `say(texto)` va directo al Registro. `short` es lo que cabe en pantalla y `die: {n, dc, ok}` lo muestra como un dado. El texto entero siempre queda en Ficha → Registro.
+- **Botón principal**: su dibujo sale de `forAct(acción)`; la palabra acompaña las primeras tres veces que se usa cada acción (`lumen.sabe`) y luego se quita. Una acción nueva necesita su línea en `ACTS`; la prueba avisa si falta.
+- **Agacharse** es un toque; mantenerlo es pecho a tierra. Asomarse, herramientas, farol y equipo aparecen solo cuando sirven.
+- **Descansar**: tocar la hora abre Descanso (corto, dormir, comer, sentarse), Esperar, Clima y Ritmo. No hay botón fijo para sentarse o acostarse; junto a una silla o una cama lo ofrece el botón principal, y si hay alguien enfrente gana Hablar.
+- Con ratón y teclado el mando es una barra baja con la tecla de cada ícono; los paneles se abren a un lado.
+
+## El alma y la charla
+
+Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (trasfondo, dos rasgos con d8, ideal, vínculo y defecto con d6), con textos propios.
+
+- **`rules/dnd/fh-dnd-soul.js`**: `attach(p, {saved, give, seed})` le pone a alguien `p.soul` (lo que se guarda: solo identificadores y números) y `p.nature` (lo que se deduce: temperamento, temas, necesidades, costumbres). Los dados caen siempre igual para el mismo `id`; `give` fija piezas sueltas. Al crear un NPC nuevo basta llamar `attach` y guardar `p.soul`.
+- **En qué se nota**: cada cuánto necesita platicar, rezar, comer o dormir; si prefiere la posada o la plaza; qué tan puntual es; si se le escapa un chisme frente a un extraño, y cuánto lo distrae un ruido.
+- **`rules/dnd/fh-dnd-talk.js`**: arma lo que dicen. El Director (`common`, `theme`) compara los temas de los dos y lo que pasa alrededor, y sopla uno. La opinión sale del oficio y los rasgos; la forma, del temperamento, la INT y el CAR; lo que nota, de la SAB. El otro apoya, discute, pregunta o esquiva. Recuerdan de qué hablaron y cómo se cayeron.
+- **Para darles más de qué hablar** se agregan ideas sueltas a `TOPICS`: oraciones completas en minúscula y, tras «|», a quién le son propias. No hay que escribir diálogos. Es una gramática, no un modelo de lenguaje: dice lo que esas ideas permiten.
+- **Con el jugador**: apoyar, discutir o preguntar por qué cambia la confianza; con ella cuentan su pasado y lo que les preocupa. «Fijarte en cómo es» tira Perspicacia y deja anotado lo que descubriste.
+- **Vista del DM** (Ficha → Pruebas): el alma completa de cada vecino, volver a tirarla, y de qué platican y por qué.
+- Los guiones del DM (`guiones`) siguen con las frases de `fh-dnd-story-text.js`: ahí manda la historia.
+
+## Agua, despensa y tiendas a la vista
+
+- **`fh-mundo-hogar.js`** (puro): cada casa tiene su tinaja (44 litros) y su despensa (12 lugares). El agua se gasta sola en cocinar y lavar, y cada quien bebe de ahí. La comida se come por orden de caducidad; el pescado y la carne se salan si hay sal, y lo pasado se tira. Se guarda en `lumen.<mapa>.hogar`.
+- **Sed**: es una necesidad más en `fh-mundo-mente.js`. Con agua en casa toma ahí; si no, va a la fuente o a la posada.
+- **Acarrear** (`acarrea <casa>` en el día de alguien, o por su cuenta si la tinaja baja de 28 %): toma la cubeta vacía, va al pozo o a la fuente más cercana (`wells` del mapa), la llena, regresa y la vacía. Con la cubeta en la mano no cambia de plan hasta terminar el viaje. En la fuente la hunde; en el pozo jala la soga.
+- **Compras**: escoge lo que falta en su casa (`wants`), lo carga y lo guarda al llegar.
+- **En el mapa**: `tinaja` más un `sitio` llamado `<casa>.agua`, y un `estante` con `despensa: true`.
+- **`fh-mundo-tienda.js`**: un `estante`, `mostrador`, `mesa_venta` o `puesto` con `vende: [productos]` y `tienda: id` enseña su mercancía. Se escoge ahí mismo y quien atiende contesta desde su lugar. Lo vendido desaparece de la repisa; los puestos de la calle se levantan al cerrar. Un producto nuevo necesita su figura en `FIG` (hay prueba que lo revisa).
+- Hablar con quien atiende sirve para vender y para ganarse la rebaja, que dura ese día.
+
+## La mochila
+
+- `fh-mundo-carga.js` son las cuentas, sin pantalla: cada cosa tiene tamaño en cuadros, peso y cuántas se apilan. Mochila (espalda, 5×6, 30 lb), morral (hombro, 4×4, 15), bolsa (cintura, 3×2, 6), costal (una mano, 5×5, 30) y cinto (6×2, 15, solo lo que cuelga). Tope 15× Fuerza; desde 5× se camina 10 pies menos y desde 10×, 20 menos. Orco y goliat cargan el doble. Lo puesto pesa la mitad.
+- `fh-mundo-mochila.js` es la pantalla (botón, B o I): lo escogido gira a un lado; se arrastra o se toca el cuadro; R gira, X deja, flechas mueven. Mientras está abierta el mundo sigue, pero no se dibuja.
+- Lo que se deja queda en el piso y se recoge, también una bolsa entera con lo suyo. Lo que no cabe al comprar no se cobra; lo que sobra por otra vía cae a los pies. Con el costal en la mano, sacar el arma lo suelta.
+- Las bolsas puestas se dibujan en el cuerpo. Su lugar y los tirantes se miden sobre la malla, así sirven para cualquier raza y armadura.
+- `market.bag` sigue siendo la cuenta de lo que se trae; `sync()` la empata con los cuadros.
+
+## Un cachito completo: Beinn Odhar (lumen105)
+
+- `fh-mundo-odhar.js`: el mapa. La fortaleza, su gente con oficio y rutina, el camino al norte y el paso del Hjalrok con sus asaltantes. `encounters` dice dónde se pelea, cuánto cobran, qué dejan, a dónde huyen, quién paga y qué se cuenta después. `chill` son los grados que se le quitan al clima por estar en lo alto.
+- `fh-mundo-duelo.js`: las reglas del combate por turnos, sin pantalla y sin depender del mapa. Los números de las criaturas se comparan con el bestiario SRD en `tests/mundo-duelo.test.cjs`. Crítico de la casa: el máximo de los dados más otra tirada.
+- `fh-mundo-combate.js`: el combate en el mismo mapa. Mide pies y coberturas de verdad, mueve a cada quien con su ruta, y pinta la fila de turnos, el mando y los números. Perder no acaba la partida: despiertas en `map.refuge` con media vida y sin monedas.
+- `fh-mundo-partida.js`: lo guardado. Cada lugar guarda solo lo que cambió (`lumen.<mapa>.partida`: posición, destinos, encuentros y sucesos con testigos) y la vida va en `lumen.vida`. El cartucho junta todo `lumen.*` en un archivo con suma de comprobación; si está dañado se rechaza sin tocar la partida.
+- Rutas: con calma nadie usa ventanas, bardas ni saltos; con prisa o peligro, sí. Si alguien está encerrado, sale por donde pueda.
+- Mapas: `?mapa=odhar` (el de entrada), `villa`, `campo`.
+
+## Dinero y derrota (lumen106)
+
+- `fh-mundo-botin.js`: qué hacen los que te vencen. Con el GOAP de los monstruos comparan robar, secuestrar y rematar, en piezas de cobre; pesan lo que traes, tu nivel, qué tan conocido eres, a cuántos les tumbaste, si hay guardia cerca y el carácter de quien manda (`bent`). Rematar no borra la partida: despiertas con 1 PG.
+- Lo robado queda en `estado.stash` y se recupera al vencerlos. Preso (`estado.captive`) puedes soltarte, convencerlos o esperar el rescate, que se vuelve deuda (`estado.debt`) con quien pagó (`map.ransom`).
+- `fh-mundo-encargos.js`: trabajo pagado (`map.jobs`). Los encargos se entregan completos, una vez al día, y deben caber en una mochila. El medio jornal paga lo del SRD: 1 pp sin oficio, 1 po con oficio.
+
+## Jugar juntos (teléfonos y PC)
+
+`juntos.html` pide personaje y abre Beinn Odhar con quien tenga la misma página. `node tools/armar-prueba-juntos.cjs <carpeta>` junta sus archivos para subirla como página privada, que debe declarar `room: {topics: {ficha: 'interact', pide: 'interact'}}`.
+
+- **Qué viaja:** la posición y postura propias (una lista de enteros, unos 60 caracteres) hasta 10 veces por segundo y solo si cambió; cada 2.5 s, un aviso de que se sigue ahí. La ficha va una vez al llegar alguien (`ficha`) y se vuelve a pedir si se perdió (`pide`). El mapa no viaja.
+- **Cómo se ve:** cada quien calcula solo a su personaje. A los demás se les dibuja unos 160 ms tarde para que el paso salga parejo; si la red anda a saltos, hasta 600 ms.
+- **Orden:** el de abrir la página, igual para todos (`rank`). De ahí salen el lugar de aparición, el número de los nombres repetidos (`label`) y quién lleva el clima (`host`). La hora es la de quien va más adelante.
+- **Caballos:** quien monta manda también su caballo (cuál, dónde y a qué aire) y los demás mueven el mismo de su mapa (`saddle` en `fh-mundo-juego.js`). Queda donde lo deje, y si dos montan el mismo se lo queda quien entró primero. Quien llega después lo ve en su lugar de origen hasta que alguien lo monte.
+- **Hechos:** lo que alguien cambia y ya quedó así (una puerta, un encuentro resuelto) viaja como `[clave, valor, cuenta, quién]`. Gana la cuenta más alta. Quien entró primero lo repite todo, para quien llegue después.
+- **Puertas:** mientras alguien mueve una, los demás llevan su hoja al mismo lugar en cuanto no haya nadie en medio (`hinges`). Las que abren los vecinos siguen siendo de cada aparato.
+- **Peleas:** un solo aparato la lleva a la vez: el de quien tiene el turno; a las criaturas las mueve el último que jugó. Tira los dados y publica la hoja entera (`snap` en `fh-mundo-duelo.js`) con los últimos golpes; los demás copian (`restore`) y los ven. Entran todos los que estén a 44 m, también a media pelea. Si quien la lleva se queda sin señal 4 s, la toma quien entró antes; si alguien no juega su turno en 60 s, se pasa. El botín se reparte (`share`) y al perder corren la misma suerte. «Curar» llega al compañero herido que tengas al lado.
+- **Aún por aparato:** vecinos, tiendas, tomar lo ajeno, carretas y la recompensa de quien ofreció el trabajo.
+- **Solo lectores:** quien entra sin permiso para mandar avisos lleva su ficha y sus pedidos dentro de su propio paso (`F` y `q`), y se juega igual.
+- **Límite:** no hay tope de jugadores. Cada compañero a la vista cuenta como un vecino en el presupuesto de cuerpos. Probado con cinco simulados.
+- **Todavía es de cada teléfono:** puertas, vecinos, tiendas, combate, objetos y monturas (quien va a caballo se ve a pie).
+- **Por dónde viaja:** `session(room)` recibe cualquier objeto con `emit`, `on`, `presence`, `peers`, `onPeers`, `connected` y `onConnection`. La página privada usa la sala de claude.ai, porque ahí el navegador no permite conexión directa entre teléfonos (WebRTC). La conexión directa con el DM de anfitrión entraría como otra sala con esas mismas funciones.

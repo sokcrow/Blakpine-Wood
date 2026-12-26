@@ -35,11 +35,11 @@
    return Number.isInteger(ft)&&ft>0&&ft<=60?[{id:a.id,label,reach:ft}]:[];
   });
  }
- function start(s,id,{rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune,chooseManeuver,fliesInRange,now,expandedEnv}={}){
+ function start(s,id,{only=null,rollInitiative=false,surprise=false,random=Math.random,chooseLuck,allyFortune,chooseManeuver,fliesInRange,now,expandedEnv}={}){
   if(s.creatureTurns||!ids(s).some(k=>s.actors[k].hp>0)||s.player.hp<=0||s.player.classId==='unassigned')
    fail('DND_PARTICIPANT_TURNS');
   const riding=riderMount(s),controlled=riding?.mode==='controlled'?riding.id:null;
-  let order=['player',...ids(s).filter(k=>s.actors[k].hp>0&&k!==controlled)];
+  let order=['player',...ids(s).filter(k=>s.actors[k].hp>0&&k!==controlled&&(!only||only.includes(k)))];
   const basis=rollInitiative?JSON.parse(JSON.stringify(s)):s;
   const initiative=rollInitiative?order.map(id=>{
    const a=id==='player'?basis.player:basis.actors[id],first=B.rollDie(20,random),raw={roll:first,dice:[first]},
@@ -362,5 +362,5 @@
   if(!B.validState(s)||!has(s.player,'healer')||s.creatureTurns||!participant(s,id)?.hp)fail('DND_HEALER');
   const n=JSON.parse(JSON.stringify(s));delete n.actors[id].healerTreated;n.revision++;return n;
  }
- return Object.freeze({riderMount,mounting,mountTravel,mountTerrainCost,settleMount,mountedMeleeAdvantage,redirectMountAttack,mountedDamageAfterSave,shield,kin,maneuver,stand,shieldCheck,handRange,activeHand,handAction,healerUses,buyKit,useKit,recoverTreatment,relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
+ return Object.freeze({sizeOfPlayer,riderMount,mounting,mountTravel,mountTerrainCost,settleMount,mountedMeleeAdvantage,redirectMountAttack,mountedDamageAfterSave,shield,kin,maneuver,stand,shieldCheck,handRange,activeHand,handAction,healerUses,buyKit,useKit,recoverTreatment,relations,participant,ids,place,simpleMelee,start,drop,checkLink,check,attempt,distance});
 });

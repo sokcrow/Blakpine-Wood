@@ -10,8 +10,9 @@
  const touchedKey='feat:fey-touched:misty-step',envoyKey='feat:outlands-envoy:misty-step';
  const balance=actor=>C.balances(actor).find(r=>r.key===key);
  const touched=actor=>actor.features?.feats?.some(f=>['fey-touched','outlands-envoy'].includes(f.id)&&f.spells?.some(s=>s.id==='misty-step'))===true;
+ const knows=actor=>actor.spellcasting?.spells?.some(s=>s.id==='misty-step')===true;
  function options(actor){
-  return C.balances(actor).filter(x=>x.remaining&&(x.key===key||touched(actor)&&((x.key===touchedKey||x.key===envoyKey)||x.key.startsWith('class:slot:')&&+x.key.split(':').at(-1)>=2)));
+  return C.balances(actor).filter(x=>x.remaining&&(x.key===key||touched(actor)&&(x.key===touchedKey||x.key===envoyKey)||(touched(actor)||knows(actor))&&x.key.startsWith('class:slot:')&&+x.key.split(':').at(-1)>=2));
  }
  const point=p=>p&&Number.isInteger(p.floor)&&Number.isFinite(p.x)&&Number.isFinite(p.z);
  function reason(state,from,to,world,resource=key){

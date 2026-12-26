@@ -2,24 +2,25 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self'; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com; img-src 'self' data:; frame-src 'self' https://*.firebaseapp.com https://*.web.app; base-uri 'self'; object-src 'none'; form-action 'self'">
-<title>LUMEN · Portal</title>
+<meta name="theme-color" content="#0b0907">
+<meta name="description" content="La mesa de rol de tu grupo, en el celular o en la PC. Entra con tu número de partida.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self'; connect-src 'self' https://*.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; img-src 'self' data:; font-src 'self'; frame-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'">
+<title>Lumen</title>
+<link rel="icon" href="./assets/lumen-logo.webp">
+<link rel="preload" href="./assets/letras/grenze-gotisch-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./portal.css">
 <script type="module" src="./app.js"></script>
 </head>
 <body>
 <header>
-  <a class="brand" href="#inicio" aria-label="LUMEN · Inicio">
-    <img class="brand-mark" src="./assets/lumen-logo.webp" alt="" width="62" height="62">
-    <span><span class="brand-name">LUMEN</span><span class="brand-caption">LIENZO UNIFICADO DE MUNDOS,<br> ESCENAS Y NARRATIVAS</span></span>
-  </a>
-  <nav aria-label="Navegación principal" id="nav"></nav>
+  <a class="marca" href="#inicio" aria-label="Lumen, inicio"><img src="./assets/lumen-logo.webp" alt="" width="46" height="46"><span>Lumen</span></a>
+  <nav aria-label="Principal" id="nav"></nav>
 </header>
-<p id="notice" role="status" aria-live="polite"></p>
 <p id="cartridge-warning" role="status" hidden></p>
 <main id="app" tabindex="-1" aria-busy="true"></main>
 <footer id="footer"></footer>
-<noscript>El portal requiere JavaScript. <a href="../index.html?editor=1">Abrir editor original</a>.</noscript>
+<div id="notice" role="status" aria-live="polite"></div>
+<noscript>Para abrir Lumen activa JavaScript en tu navegador. <a href="../index.html?editor=1">Abrir solo el editor de mapas</a>.</noscript>
 </body></html>

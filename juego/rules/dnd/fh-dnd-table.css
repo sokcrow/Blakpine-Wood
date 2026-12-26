@@ -1,0 +1,151 @@
+/* Mesa de D&D: pensada para el teléfono en horizontal; en vertical las piezas se apilan. */
+.fh-table,.tb-shade{--tb-ink:#f6ecd8;--tb-soft:#cbbb9b;--tb-line:#6b5838;--tb-panel:#17110af0;--tb-gold:#e3bb69;--tb-foe:#d5665c;--tb-ally:#5fb58c;--tb-folk:#d3b257;font:15px/1.3 system-ui,sans-serif;color:var(--tb-ink);user-select:none;-webkit-user-select:none}
+.fh-table{position:fixed;inset:0;z-index:20;pointer-events:none}
+.fh-table.tb-away{display:none}
+.fh-table *,.tb-shade *{box-sizing:border-box}
+.fh-table button,.tb-shade button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.fh-table button{pointer-events:auto}
+.fh-table button:focus-visible,.tb-shade :focus-visible{outline:3px solid #ffe2a0;outline-offset:2px}
+.fh-table [hidden]{display:none!important}
+.tb-hero{position:absolute;left:max(10px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));display:flex;align-items:center;gap:9px;width:min(250px,44vw);padding:6px 10px 6px 6px;border:1px solid var(--tb-line);border-radius:12px;background:var(--tb-panel);text-align:left}
+.tb-hero-icon{flex:none;width:42px;height:42px;border-radius:9px;background:#2c2114;display:grid;place-items:center;font-size:22px}
+.tb-hero-icon img{width:36px;height:36px;object-fit:contain}
+.tb-hero-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.tb-hero strong{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-hero small{font-size:12px;color:var(--tb-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-bar{position:relative;display:block;height:16px;border-radius:5px;background:#35120f;overflow:hidden}
+.tb-bar i{position:absolute;inset:0 auto 0 0;background:#3f9a63;transition:width .35s}
+.tb-bar i.mid{background:#c58a2c}.tb-bar i.low{background:#c2453a}
+.tb-bar b{position:absolute;inset:0;text-align:center;font-size:12px;line-height:16px;font-weight:700;text-shadow:0 1px 2px #000}
+.tb-order{position:absolute;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:5px;margin:0;padding:5px 8px;max-width:min(46vw,480px);overflow-x:auto;list-style:none;border-radius:12px;background:var(--tb-panel);border:1px solid var(--tb-line);pointer-events:auto;scrollbar-width:none}
+.tb-order li{flex:none}
+.tb-order button{width:36px;height:36px;padding:0;border-radius:50%;border:2px solid var(--tb-folk);background:#241a0f;font-size:13px;font-weight:700;opacity:.72}
+.tb-order img{width:24px;height:24px;display:block;margin:auto}
+.tb-order .rel-hostile button{border-color:var(--tb-foe)}.tb-order .rel-ally button,.tb-order .rel-player button{border-color:var(--tb-ally)}
+.tb-order .now button{opacity:1;box-shadow:0 0 0 3px var(--tb-gold);transform:scale(1.08)}
+.tb-round-no{font-size:12px;color:var(--tb-soft);padding:0 3px}
+.tb-quick{position:absolute;right:max(116px,calc(env(safe-area-inset-right) + 116px));top:max(12px,env(safe-area-inset-top));display:flex;gap:8px}
+.tb-round{width:46px;height:46px;border-radius:50%;border:1px solid var(--tb-line);background:var(--tb-panel);font-size:20px;padding:0}
+.tb-dm{font-size:14px!important;font-weight:800;color:var(--tb-gold)!important}
+.tb-dock{position:absolute;left:max(150px,calc(env(safe-area-inset-left) + 150px));right:max(10px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:flex-end;gap:7px}
+.tb-bar-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px}
+.tb-act{min-width:70px;max-width:128px;min-height:62px;padding:6px 9px;border-radius:12px;border:1px solid var(--tb-line);background:var(--tb-panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center}
+.tb-act strong{font-size:13px;line-height:1.15}
+.tb-act small{font-size:11px;color:var(--tb-soft);max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-glyph{font-size:19px;line-height:1}
+.fh-table .tb-act.main{background:#7a2c22;border-color:#e59b86}.fh-table .tb-act.main small{color:#f5d3c6}
+.fh-table .tb-act.end{background:#7a5a1d;border-color:#f0cd86}
+.fh-table .tb-act.on{border-color:var(--tb-gold);box-shadow:inset 0 0 0 2px var(--tb-gold)}
+.tb-act.off{opacity:.55;filter:saturate(.4)}
+.tb-act:active,.tb-item:active,.tb-chip:active{transform:scale(.97)}
+.tb-status{margin:0;display:flex;align-items:center;gap:9px;padding:4px 11px;border-radius:9px;background:var(--tb-panel);font-size:13px}
+.tb-dot{color:#8b7c63;text-decoration:line-through}.tb-dot.on{color:#bfe8cd;text-decoration:none}.tb-dot.on::before{content:'● ';color:#6fd096}
+.tb-target{width:min(330px,100%);padding:8px 10px;border-radius:12px;border:1px solid var(--tb-line);background:var(--tb-panel);display:flex;flex-direction:column;gap:6px}
+.tb-target .tb-bar{height:7px}.tb-target .tb-bar i{background:var(--tb-foe)}.tb-target .tb-bar.rel-neutral i{background:var(--tb-folk)}.tb-target .tb-bar.rel-ally i{background:var(--tb-ally)}
+.tb-target-head{display:flex;align-items:center;gap:8px}
+.tb-target-head strong{color:var(--tb-folk)}.tb-target-head.rel-hostile strong{color:#f19a8f}.tb-target-head.rel-ally strong{color:#8fdcb4}
+.tb-line-text{flex:1;min-width:0;display:flex;flex-direction:column}.tb-line-text small{color:var(--tb-soft);font-size:12.5px}
+.tb-row,.tb-chips{display:flex;flex-wrap:wrap;gap:7px}
+.tb-chip{min-height:40px;padding:6px 12px;border-radius:10px;border:1px solid var(--tb-line);background:#2a2013;font-size:13.5px!important}
+.tb-chip:disabled{opacity:.45}.tb-chip[aria-pressed=true]{background:#57421d;border-color:var(--tb-gold)}
+.tb-mini{min-width:40px;height:40px;padding:0 8px;border-radius:9px;border:1px solid var(--tb-line);background:#2a2013}
+.tb-log{position:absolute;left:max(10px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 66px);width:min(270px,40vw);display:flex;flex-direction:column;gap:4px}
+.tb-log p{margin:0;padding:4px 9px;border-radius:7px;background:#0e0a06cc;font-size:12.5px;transition:opacity 1.2s}
+.tb-log .old{opacity:0}.tb-log .spoken{display:none}
+/* Runas: lo que el personaje no entiende */
+.tb-runes{font-style:normal;line-height:1.55}.tb-runes svg{vertical-align:-.2em;overflow:visible}.tb-bubble.is-runes{font-size:17px;background:#f3e6c4;color:#4a3112}.tb-tongue,.tb-runes-line{opacity:.75;font-style:normal}.tb-runes-line{display:block;margin-top:4px}
+.tb-banner{position:absolute;left:0;right:0;top:34%;text-align:center;font:700 clamp(30px,7vw,54px)/1 Georgia,serif;color:#ffe6ad;text-shadow:0 3px 14px #000,0 0 3px #000;opacity:0}
+.tb-banner.on{animation:tb-banner 1.5s ease-out}
+@keyframes tb-banner{0%{opacity:0;transform:scale(1.25)}15%,70%{opacity:1;transform:none}100%{opacity:0}}
+/* El aviso del motor ya sale en el registro de la mesa. */
+body.fh-table-on #toast{opacity:0!important}
+body.fh-table-on .dnd-target-status{z-index:19}
+.tb-shade{position:fixed;inset:0;z-index:91;display:flex;align-items:flex-end;justify-content:center;background:#0008}
+.tb-sheet{width:min(860px,100%);max-height:min(88vh,88dvh);display:flex;flex-direction:column;border-radius:18px 18px 0 0;border:1px solid var(--tb-line);border-bottom:0;background:#1a130b}
+.tb-sheet>header{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 6px 18px}
+.tb-sheet h2{margin:0;font:700 21px/1.2 Georgia,serif}.tb-sheet h3{margin:14px 0 7px;font-size:14px;color:var(--tb-gold)}
+.tb-close{width:46px;height:46px;border:0;background:transparent;font-size:20px}
+.tb-body{overflow:auto;padding:2px 18px max(16px,env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.tb-note{margin:2px 0 8px;color:var(--tb-soft);font-size:13.5px}
+.tb-speech{margin:4px 0 14px;font:italic 18px/1.4 Georgia,serif}
+.tb-grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin:6px 0}
+.tb-item{position:relative;min-height:54px;padding:8px 11px;border-radius:11px;border:1px solid var(--tb-line);background:#261c10;text-align:left;display:flex;flex-direction:column;gap:2px}
+.tb-item strong{font-size:14.5px}.tb-item small{font-size:12.5px;color:var(--tb-soft)}.tb-item.off{opacity:.55}
+.tb-tag{font-size:11px;font-style:normal;color:#9fd4ff}
+.tb-die{min-width:58px;min-height:48px;border-radius:11px;border:1px solid var(--tb-line);background:#35280f;font-weight:700}
+.tb-main,.tb-second{min-height:50px;padding:0 20px;border-radius:12px;border:1px solid var(--tb-line);background:#2a2013;margin:12px 8px 0 0}
+.tb-shade .tb-main{background:var(--tb-gold);border-color:#ffe2a0;color:#1b1307;font-weight:800;font-size:17px}.tb-main:disabled{opacity:.5}
+.tb-switch{display:flex;align-items:center;gap:12px;min-height:46px}.tb-switch input{width:24px;height:24px;accent-color:var(--tb-gold)}
+.tb-line{display:flex;align-items:center;gap:7px;padding:7px 0;border-top:1px solid #3b2e1b}
+.tb-shade select,.tb-shade input[type=search]{min-height:44px;border-radius:10px;border:1px solid var(--tb-line);background:#261c10;color:inherit;font:inherit;font-size:16px;padding:0 10px}
+.tb-spawn input[type=search]{width:100%;margin-top:9px}
+.tb-adopted>details{border-top:1px solid #3b2e1b;padding:8px 0}
+@media(max-height:480px){.tb-act{min-height:54px;min-width:62px;padding:4px 7px}.tb-glyph{font-size:16px}.tb-act strong{font-size:12px}.tb-dock{left:128px;gap:5px}.tb-hero{padding:4px 8px 4px 4px}.tb-hero-icon{width:36px;height:36px}.tb-hero-icon img{width:30px;height:30px}.tb-log{top:62px}}
+@media(max-width:640px){.tb-order{top:auto;bottom:auto;left:10px;transform:none;top:calc(max(8px,env(safe-area-inset-top)) + 80px);max-width:calc(100vw - 80px)}.tb-quick{flex-direction:column;right:max(17px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 88px)}.tb-log{top:calc(max(8px,env(safe-area-inset-top)) + 136px);width:min(290px,72vw)}.tb-dock{left:10px;bottom:170px}.tb-hero{width:52vw}
+ /* En vertical la tarjeta del enemigo sube, para no tapar al personaje en el centro. */
+ .tb-target{position:fixed;left:10px;top:calc(max(8px,env(safe-area-inset-top)) + 134px);width:min(350px,calc(100vw - 86px))}.fh-table:has(.tb-target:not([hidden])) .tb-log{top:calc(max(8px,env(safe-area-inset-top)) + 262px)}}
+@media(prefers-reduced-motion:reduce){.tb-banner.on{animation:none;opacity:1}.tb-bar i,.tb-log p{transition:none}}
+/* Rótulos sobre las fichas, flechas a enemigos fuera de cuadro y destino del paso. */
+.tb-floats{position:absolute;inset:0;overflow:hidden}
+.fh-table .tb-tag-float{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;max-width:150px;padding:2px 7px 3px;border:0;border-radius:7px;background:#0e0a06a8;font-size:12px;line-height:1.15;will-change:transform}
+.tb-tag-float b{max-width:136px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f3dfae}
+.tb-tag-float.rel-hostile b{color:#ffb3a8}.tb-tag-float.rel-ally b{color:#a9ecc9}
+.tb-tag-float.picked{background:#2b1a0ee8;box-shadow:0 0 0 2px var(--tb-gold)}
+.tb-tag-float.now b{text-decoration:underline;text-underline-offset:3px}
+.tb-tag-hp{display:block;width:58px;height:5px;border-radius:3px;background:#3a1512;overflow:hidden}.tb-tag-hp i{display:block;height:100%;background:var(--tb-foe)}
+.tb-tag-float em,.tb-tag-float small{display:none}
+.tb-tag-float.out{flex-direction:row;gap:6px;padding:5px 9px;border-radius:16px;background:#4a1a14e6}
+.tb-tag-float.out em{display:inline-block;font-style:normal;color:#ffb3a8;font-size:15px}.tb-tag-float.out small{display:inline;color:#f3d6cf;white-space:nowrap}.tb-tag-float.out b{max-width:84px}
+.fh-table .tb-go{position:absolute;left:0;top:0;min-height:42px;padding:4px 14px;border-radius:21px;border:2px solid #ffe2a0;background:var(--tb-gold);color:#1b1307;font-weight:800;font-size:14px;white-space:nowrap}
+.tb-go::after{content:'';position:absolute;left:50%;top:100%;margin-left:-7px;border:7px solid transparent;border-top-color:#ffe2a0;border-bottom:0}
+.tb-ping{position:absolute;width:44px;height:26px;margin:-13px 0 0 -22px;border-radius:50%;border:3px solid var(--tb-gold);animation:tb-ping .7s ease-out forwards}
+@keyframes tb-ping{0%{transform:scale(.3);opacity:1}100%{transform:scale(1.3);opacity:0}}
+body.fh-table-on .dnd-target-status{display:none}
+.tb-order button{font-size:19px;line-height:1}
+@media(prefers-reduced-motion:reduce){.tb-ping{animation-duration:.01s}}
+/* El nombre del lugar baja para no tapar la iniciativa. */
+body.fh-table-on .fh-location-hud{top:calc(max(8px,env(safe-area-inset-top)) + 58px)!important}
+
+/* PX, subida de nivel e iconos propios */
+.tb-xp{display:block;height:4px;border-radius:3px;background:#2a2114;overflow:hidden}.tb-xp i{display:block;height:100%;width:0;background:var(--tb-gold);transition:width .6s}
+.tb-pic{width:26px;height:26px;object-fit:contain;display:block}
+.tb-item.with-pic{display:grid;grid-template-columns:30px 1fr;column-gap:9px;align-items:center;text-align:left}.tb-item.with-pic>.tb-pic,.tb-item.with-pic>.tb-glyph{grid-row:1/span 2}
+.tb-gains{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:9px}.tb-gains li{display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:center}
+.tb-xp-row{align-items:center}.tb-wide{width:auto!important;padding:0 12px!important}
+
+.tb-whispers{margin:8px 0;padding:8px 12px;border:1px solid var(--tb-line,#3a2f1d);border-radius:12px}.tb-whispers summary{cursor:pointer;min-height:32px;display:flex;align-items:center}.tb-whispers ul{margin:6px 0;padding-left:18px;display:grid;gap:5px}
+
+/* Historia viva: globos, pistas, diario y vista del DM */
+.tb-bubble{position:absolute;left:0;top:0;max-width:min(260px,72vw);padding:8px 12px;border-radius:14px 14px 14px 4px;background:#fdf6e3;color:#2a2013;font:600 14px/1.3 system-ui,sans-serif;box-shadow:0 4px 14px #0008;pointer-events:none;animation:tbBubble .18s ease-out;width:max-content}
+@keyframes tbBubble{from{opacity:0}to{opacity:1}}
+.tb-clue{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:56px;min-height:56px;padding:6px 8px;border-radius:16px;border:2px solid var(--tb-gold);background:#1b150cee;color:#f4e6c4;pointer-events:auto;cursor:pointer}.tb-clue small{font:600 11px system-ui,sans-serif}
+.tb-book{position:relative}.tb-book.new::after{content:'';position:absolute;right:4px;top:4px;width:10px;height:10px;border-radius:50%;background:#e0533d}
+.tb-notes{margin:0 0 10px;padding-left:18px;display:grid;gap:6px}.tb-notes .is-urgente{color:#ffb38a}.tb-notes .is-final{color:var(--tb-gold)}
+.tb-track{display:grid;grid-template-columns:minmax(120px,1.2fr) 1fr 34px;gap:10px;align-items:center;margin:5px 0;font-size:13px}.tb-track .tb-bar{height:9px;background:#2c2114}.tb-track .tb-bar i{background:var(--tb-gold)}
+@media (prefers-reduced-motion:reduce){.tb-bubble{animation:none}}
+
+/* PC: números de atajo, botones más cómodos y todo el ancho */
+.tb-bar-actions{counter-reset:tecla}.tb-act{counter-increment:tecla;position:relative}
+.tb-keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0}.tb-keys dt{font-weight:700;color:var(--tb-gold)}.tb-keys dd{margin:0}
+@media (hover:hover) and (pointer:fine){
+.tb-act::after{content:counter(tecla);position:absolute;left:6px;top:4px;font:700 11px system-ui,sans-serif;color:var(--tb-soft);opacity:.8}
+.fh-table button:hover,.tb-shade button:hover{filter:brightness(1.18)}
+.tb-act{min-width:92px}
+}
+@media (min-width:1100px) and (min-height:620px){
+.tb-hero{width:300px}.tb-act{min-height:70px;max-width:150px}.tb-act strong{font-size:14px}.tb-act small{font-size:12px;max-width:130px}.tb-log{width:340px;top:calc(max(8px,env(safe-area-inset-top)) + 86px)}.tb-log p{font-size:13.5px}.tb-order button{width:42px;height:42px}.tb-order{max-width:640px}
+.tb-bubble{max-width:340px;font-size:16px}.tb-sheet{max-width:760px}
+}
+/* Escritorio de historias del DM. */
+.tb-desk{display:block}.tb-desk .tb-story{width:100%;margin:0 0 7px}.tb-back{margin:10px 0 2px}
+.tb-field{display:flex;flex-direction:column;gap:5px;margin:13px 0}.tb-field[hidden]{display:none}.tb-field>label{font-weight:700;font-size:15px}.tb-field small{color:var(--tb-soft);font-size:12.5px}
+.tb-field input[type=text],.tb-desk .tb-whispers input{width:100%;min-width:0;min-height:46px;box-sizing:border-box;border-radius:10px;border:1px solid var(--tb-line);background:#261c10;color:inherit;font:inherit;font-size:16px;padding:0 11px}.tb-field select{width:100%;min-height:46px}
+.tb-field input::placeholder,.tb-desk input::placeholder{color:#a08e70;opacity:1}.tb-desk .tb-whispers input{margin:7px 0 0}
+.tb-lead{display:flex;align-items:center;gap:9px}.tb-lead>span{flex:none;color:var(--tb-gold);font-style:italic}.tb-lead input{flex:1}
+.tb-sample{margin:16px 0 4px;padding:2px 14px 10px;border-left:3px solid var(--tb-gold);background:#20170d}.tb-sample .tb-speech{margin:7px 0;font-size:16px}.tb-warn{margin:10px 0 0;color:#ffb3a8;font-weight:700}
+/* Puntos legendarios bajo el retrato del jefe y su lista en la hoja del DM */
+.tb-order li{position:relative}.tb-stars{position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);padding:0 4px;border-radius:7px;background:#120c06e6;color:var(--tb-gold);font-size:9px;line-height:12px;letter-spacing:.5px;white-space:nowrap;pointer-events:none}
+.tb-legend{margin:-2px 0 8px;padding:0 10px;border-left:3px solid var(--tb-gold)}.tb-legend summary{min-height:40px;display:flex;align-items:center;cursor:pointer;color:var(--tb-gold);font-size:14px}.tb-legend .tb-second{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin:0 0 6px;text-align:left}.tb-legend .tb-second small{opacity:.8;white-space:nowrap}.tb-legend .tb-second:disabled{opacity:.45}
+.tb-ficha{width:100%;box-sizing:border-box;margin:0 0 8px;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,235,200,.25);background:rgba(0,0,0,.35);color:inherit;font:13px/1.35 ui-monospace,monospace;resize:vertical}
+.tb-order img.tb-face,.tb-order .tb-face{width:100%;height:100%;border-radius:50%;object-fit:cover}.tb-hero-icon img.tb-face{width:100%;height:100%;border-radius:9px}.tb-speech .tb-face{float:left;width:72px;height:72px;margin:0 12px 6px 0;border-radius:12px;background:#2c2114;border:1px solid var(--tb-line)}.tb-speech:has(.tb-face){min-height:78px}
+.tb-row.tb-looks{margin:0 0 12px}.tb-ficha+.tb-chip+.tb-note{margin-top:10px}

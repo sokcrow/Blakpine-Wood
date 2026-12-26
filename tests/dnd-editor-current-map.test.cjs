@@ -81,7 +81,7 @@ test('Lumen.play invoca el lanzamiento DnD con el JSON editado y callback',()=>{
  assert.deepEqual(errors,[]);
 });
 test('Probar 3D usa DnD cuando se eligió ese reglamento y Legacy por defecto',()=>{
- assert.match(html,/FHEditorCatalog\?\.ruleset\?\.\(\)==='dnd'\)\{launchDndCurrentMap\(\)/);
+ assert.match(html,/FHEditorCatalog\?\.ruleset\?\.\(\)==='dnd'\)\{if\(window\.FHPlayHub\)window\.FHPlayHub\.open\(\{map:'editor'\}\);else launchDndCurrentMap\(\)/);
  assert.match(html,/window\.FHMultimodeSaveSelection=null;preview3DSelectedMap=null;launch3DPreview\(\)/);
  assert.match(html,/id="fhModesDndLocal"/);
 });

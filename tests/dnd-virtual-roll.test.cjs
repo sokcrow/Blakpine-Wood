@@ -46,7 +46,7 @@ test('dado manual: no ejecuta antes de pulsar, cancelar no consume, bloqueo y ci
 test('resultado de fallo, privacidad del diálogo y retirada sin cabeza visible',()=>{
  const {document}=dom();let clock=0;const ui=createUI({document,text:T,readHead:()=>null,now:()=>clock});
  ui.request({label:'Ataque',modifier:5,knownDifficulty:false},()=>({roll:1,total:6,hit:false}));
- assert.ok(nodes(document.body).some(n=>n.textContent==='CD —'));assert.ok(!nodes(document.body).some(n=>n.className==='dnd-roll-chance'));
+ assert.ok(nodes(document.body).some(n=>n.textContent==='Dificultad oculta'));assert.ok(!nodes(document.body).some(n=>n.className==='dnd-roll-chance'));
  nodes(document.body).find(n=>n.attrs['aria-label']==='Tirar D20').click();clock=1000;ui.tick();clock=2200;ui.tick();const result=nodes(document.body).find(n=>n.className==='dnd-roll-result is-failure');assert.ok(result.hidden);ui.close();
 });
 test('motor conectado al diálogo: cero dados al preparar y al cancelar; tirada al confirmar',()=>{
@@ -68,11 +68,11 @@ test('navegador sin dado cargado no hace una tirada automática',()=>{
  assert.equal(session.rollSkill('perception',12),null);assert.equal(used,0);session.close();
 });
 test('motor ensamblado carga dado antes del motor y bloquea movimiento durante el diálogo',()=>{
- const {html}=require('./helpers/forest-engine.cjs')();const patched=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
- assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v=20261220-iadm')<patched.indexOf('fh-dnd-engine.js?v=20261220-iadm'));
- assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v=20261130-target-feedback')<patched.indexOf('fh-dnd-dice-physics.js?v=20261130-target-feedback'));
- assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v=20261130-target-feedback')<patched.indexOf('fh-dnd-roll-ui.js?v=20261220-iadm'));
- assert.ok(patched.includes('fh-dnd-roll-ui.css?v=20261130-target-feedback'));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
+ const {BUILD}=require('../juego/core/fh-multimode-save-hook.js'); const {html}=require('./helpers/forest-engine.cjs')();const patched=require('../juego/core/fh-multimode-save-hook.js').patch(html,'https://example.test/');
+ assert.ok(patched.indexOf('fh-dnd-roll-ui.js?v='+BUILD)<patched.indexOf('fh-dnd-engine.js?v='+BUILD));
+ assert.ok(patched.indexOf('vendor/cannon-es-0.20.0.js?v='+BUILD)<patched.indexOf('fh-dnd-dice-physics.js?v='+BUILD));
+ assert.ok(patched.indexOf('fh-dnd-dice-physics.js?v='+BUILD)<patched.indexOf('fh-dnd-roll-ui.js?v='+BUILD));
+ assert.ok(patched.includes('fh-dnd-roll-ui.css?v='+BUILD));assert.ok(patched.includes('!window.FHDndRollUI?.isOpen()){if(!fhBarrierAdvance(dt))moveUpdate(dt);'));
 });
 test('ataque automático aplica una vez sin diálogo; alcance sigue siendo obligatorio',()=>{
  const Engine=require('../juego/rules/dnd/fh-dnd-engine.js'),Combat=require('../juego/rules/dnd/fh-dnd-combat.js');let requests=0,used=0,writes=0,hits=0,reachable=true;

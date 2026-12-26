@@ -1,0 +1,60 @@
+/* Lumen · mundo sin cuadrícula — el día de cada quien: a qué hora se levanta, dónde trabaja, dónde come y cuándo duerme; y el comercio que eso mueve.
+ * Son datos y cuentas, sin cuerpo ni dibujo: fh-mundo-vida pregunta «¿qué le toca ahora?» y se encarga de que llegue y lo haga. */
+(function (root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.FHMundoRutina = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const {hypot, min, max, floor, round, abs} = Math, DAY = 1440;
+  /* Cada cosa que se puede hacer: con qué cuerpo (work), si se hace sentado o acostado (rest), y si la lluvia la corta (open). */
+  const ACTS = Object.freeze({
+    duerme: {rest: 'acuesta', name: 'duerme'}, come: {rest: 'sienta', act: 'come', name: 'come'}, bebe: {free: true, rest: 'sienta', act: 'bebe', name: 'bebe en la posada'}, descansa: {free: true, rest: 'sienta', name: 'descansa'}, labora: {rest: 'sienta', name: 'trabaja en lo suyo'}, despacha: {rest: 'sienta', name: 'atiende los asuntos del lugar'}, oye: {free: true, rest: 'sienta', name: 'reza en silencio'}, platica: {free: true, rest: 'sienta', name: 'platica en la plaza', open: true},
+    vende: {work: 'ofrece', name: 'atiende su puesto', sells: true}, forja: {work: 'forja', name: 'trabaja en la forja', sells: true}, amasa: {work: 'amasa', name: 'amasa el pan'}, cava: {work: 'cava', name: 'trabaja la tierra', open: true}, pesca: {work: 'pesca', name: 'pesca', open: true}, reza: {work: 'reza', name: 'reza'}, cuida: {work: 'cuida', name: 'cuida el templo'}, carga: {work: 'carga', name: 'trabaja', open: true}, entrena: {work: 'entrena', name: 'entrena'},
+    compra: {free: true, name: 'hace sus compras', open: true}, guardia: {duty: true, name: 'está de guardia'}, ronda: {duty: true, name: 'hace su ronda'}, corre: {name: 'corre por los techos', open: true}, casa: {name: 'se resguarda'},
+    acarrea: {name: 'acarrea agua', open: true, haul: true}, toma: {work: 'toma', name: 'toma agua'}, fuente: {work: 'toma', name: 'bebe en la fuente', open: true}
+  });
+  // Lee un día escrito como ['6:30 come casa', '7:30 forja fragua', …] y lo deja en orden.
+  function day(list) { return list.map(t => { const [h, act, ...where] = t.split(' '), [a, b = 0] = h.split(':').map(Number); if (!ACTS[act]) throw Error('RUTINA_DESCONOCIDA: ' + act); return Object.freeze({at: a * 60 + b, act, where: where.join(' ') || 'casa', ...ACTS[act]}); }).sort((a, b) => a.at - b.at); }
+  // Lo que toca a esa hora. Antes de la primera del día sigue valiendo la última de ayer.
+  function at(plan, minutes) { const m = ((minutes % DAY) + DAY) % DAY; let e = plan[plan.length - 1]; for (const v of plan) if (v.at <= m) e = v; return e; }
+  // Nadie es un reloj: cada quien se adelanta o se atrasa siempre lo mismo, hasta 12 minutos.
+  function slack(id) { let h = 7; for (const c of String(id)) h = (h * 31 + c.codePointAt(0)) >>> 0; return h % 25 - 12; }
+
+  /* Las calles: puntos y tramos. way() da por dónde ir de un lado a otro sin explorar toda la ciudad. */
+  function streets({points = [], links = []} = {}) {
+    const next = points.map(() => []); for (const [a, b] of links) { const l = hypot(points[a][0] - points[b][0], points[a][1] - points[b][1]); next[a].push([b, l]); next[b].push([a, l]); }
+    const d2 = (p, q) => hypot(p[0] - q[0], p[1] - q[1]);
+    function way(from, to, {least = 20} = {}) {
+      if (!points.length || d2(from, to) < least) return []; const cost = points.map(p => { const d = d2(p, from); return d < 26 ? d * 1.15 : 1e9; }), back = points.map(() => -1), done = points.map(() => false); if (cost.every(c => c >= 1e9)) { let k = 0; points.forEach((p, i) => { if (d2(p, from) < d2(points[k], from)) k = i; }); cost[k] = d2(points[k], from); }
+      for (;;) { let k = -1; for (let i = 0; i < points.length; i++) if (!done[i] && cost[i] < 1e9 && (k < 0 || cost[i] < cost[k])) k = i; if (k < 0) break; done[k] = true; for (const [n, l] of next[k]) if (cost[k] + l < cost[n]) { cost[n] = cost[k] + l; back[n] = k; } }
+      let end = -1, best = 1e9; points.forEach((p, i) => { const d = d2(p, to), c = cost[i] + d * 1.15; if (cost[i] < 1e9 && d < 30 && c < best) { best = c; end = i; } }); if (end < 0) points.forEach((p, i) => { const c = cost[i] + d2(p, to) * 3; if (cost[i] < 1e9 && c < best) { best = c; end = i; } }); if (end < 0) return [];
+      const out = []; for (let k = end; k >= 0; k = back[k]) out.unshift(points[k]); while (out.length > 1 && d2(from, out[1]) < d2(out[0], out[1])) out.shift(); while (out.length > 1 && d2(to, out[out.length - 2]) < d2(out[out.length - 1], out[out.length - 2])) out.pop(); return out;
+    }
+    return {points, links, way};
+  }
+
+  /* Lo que se compra y se vende, en piezas de cobre. Precios del SRD 5.1; lo que ahí no viene (fruta, pescado, huevos) es de la casa. */
+  const GOODS = Object.freeze({
+    pan: {name: 'Hogaza de pan', cost: 2, food: 1}, pastel: {name: 'Pastel de carne', cost: 8, food: 1}, fruta: {name: 'Fruta de temporada', cost: 1, food: 1}, verdura: {name: 'Verdura', cost: 1, food: 1}, queso: {name: 'Trozo de queso', cost: 10, food: 1}, huevos: {name: 'Media docena de huevos', cost: 6, food: 1}, pescado: {name: 'Pescado fresco', cost: 5, food: 1}, carne: {name: 'Trozo de carne', cost: 30, food: 1},
+    cerveza: {name: 'Tarro de cerveza', cost: 4, now: 1}, vino: {name: 'Jarra de vino', cost: 20, now: 1}, comida: {name: 'Comida del día', cost: 30, now: 1}, cuarto: {name: 'Cuarto por la noche', cost: 50, now: 1, sleep: 1},
+    raciones: {name: 'Raciones de un día', cost: 50}, antorcha: {name: 'Antorcha', cost: 1}, aceite: {name: 'Frasco de aceite', cost: 10}, cuerda: {name: 'Cuerda de cáñamo, 50 pies', cost: 100}, mochila: {name: 'Mochila', cost: 200}, morral: {name: 'Morral de cuero', cost: 100}, bolsa: {name: 'Bolsa de cintura', cost: 50}, costal: {name: 'Costal', cost: 1}, saco: {name: 'Saco de dormir', cost: 100}, farol: {name: 'Farol con capucha', cost: 500}, pocion: {name: 'Poción de curación', cost: 5000},
+    harina: {name: 'Libra de harina', cost: 2}, sal: {name: 'Libra de sal', cost: 5}, cera: {name: 'Libra de cera', cost: 20}, ceramica: {name: 'Vasija de barro', cost: 20}, hierbas: {name: 'Manojo de hierbas medicinales', cost: 50}, tejidos: {name: 'Yarda de tejido', cost: 50}, // precios de Eirden
+    daga: {name: 'Daga', cost: 200}, martillo: {name: 'Martillo', cost: 100}, clavos: {name: 'Diez pitones de hierro', cost: 100}, flechas: {name: 'Veinte flechas', cost: 100}, herradura: {name: 'Herradura', cost: 20}, lena: {name: 'Brazada de leña', cost: 4}, heno: {name: 'Paca de heno', cost: 4}, piedra: {name: 'Piedra labrada', cost: 6}, espada: {name: 'Espada corta', cost: 1000}
+  });
+  const coins = cp => { const g = floor(cp / 100), s = floor(cp % 100 / 10), c = cp % 10; return [g && g + ' po', s && s + ' pp', c && c + ' pc'].filter(Boolean).join(' ') || '0 pc'; };
+  /* El mercado: tiendas con existencias y caja. Los vecinos también compran, así que lo que se llevan ya no está; cada madrugada se resurte. */
+  function market(shops = {}, {saved = null, purse = 1500, supplyManaged = {}} = {}) {
+    const all = {}, ok = saved && typeof saved === 'object' ? saved : {}; for (const id in shops) { const s = shops[id], was = ok.shops?.[id]; all[id] = {id, name: s.name, front: s.front, coins: was?.coins ?? s.coins ?? 2000, full: {...s.goods}, stock: {}}; for (const g in s.goods) all[id].stock[g] = was?.stock?.[g] ?? s.goods[g]; }
+    const me = {shops: all, purse: ok.purse ?? purse, bag: {...(ok.bag || {})}, day: ok.day ?? null, sales: 0};
+    me.price = (good, k = 1) => max(1, round(GOODS[good].cost * k)); me.worth = good => floor(GOODS[good].cost / 2);
+    me.dawn = n => { if (me.day === n) return false; const first = me.day === null; me.day = n; if (first) return false; for (const id in all) { const s = all[id]; for (const g in s.full) if (!supplyManaged[id]?.includes(g)) s.stock[g] = max(s.stock[g] || 0, s.full[g]); s.coins = max(s.coins, shops[id].coins ?? 2000); } return true; };
+    me.buy = (id, good, k = 1) => { const s = all[id], c = me.price(good, k); if (!s || !(s.stock[good] > 0)) return {ok: false, why: 'Ya no queda.'}; if (me.purse < c) return {ok: false, why: `Te falta dinero: cuesta ${coins(c)}.`}; me.purse -= c; s.coins += c; s.stock[good]--; if (!GOODS[good].now) me.bag[good] = (me.bag[good] || 0) + 1; return {ok: true, cost: c}; };
+    me.sell = (id, good) => { const s = all[id], c = me.worth(good); if (!s || !(me.bag[good] > 0)) return {ok: false, why: 'No traes de eso.'}; if (c < 1) return {ok: false, why: 'Eso no vale nada aquí.'}; if (s.coins < c) return {ok: false, why: 'No tiene con qué pagarte.'}; me.purse += c; s.coins -= c; if (!--me.bag[good]) delete me.bag[good]; s.stock[good] = (s.stock[good] || 0) + 1; return {ok: true, cost: c}; };
+    // Un vecino se lleva lo más barato de comer que haya, o cualquier cosa sencilla. wants: lo que falta en su despensa, por orden.
+    me.visit = (id, rnd = Math.random, wants = null, most = Infinity) => { const s = all[id]; if (!s) return null; const list = Object.keys(s.stock).filter(g => s.stock[g] > 0 && !GOODS[g].sleep && (GOODS[g].food || GOODS[g].cost <= 10) && GOODS[g].cost <= most); if (!list.length) return null; const need = wants && wants.filter(g => list.includes(g)); if (need && !need.length) return null; const good = need ? need[floor(rnd() * min(3, need.length))] : list[floor(rnd() * list.length)]; s.stock[good]--; s.coins += GOODS[good].cost; me.sales++; return {good, cost: GOODS[good].cost, name: GOODS[good].name}; };
+    me.save = () => ({purse: me.purse, bag: me.bag, day: me.day, shops: Object.fromEntries(Object.entries(all).map(([k, s]) => [k, {coins: s.coins, stock: s.stock}]))}); return me;
+  }
+  return {ACTS, day, at, slack, streets, GOODS, coins, market, DAY};
+});

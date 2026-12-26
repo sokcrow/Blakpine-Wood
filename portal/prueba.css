@@ -1,0 +1,3 @@
+.prueba{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;padding:10px max(18px,calc((100vw - 1160px)/2));background:var(--marfil);color:var(--tinta);font-size:16px;line-height:1.35;position:relative;z-index:4}
+.prueba div{display:flex;gap:6px;flex-wrap:wrap}.prueba button{min-height:44px;padding:6px 12px;font-size:16px;background:none;color:var(--tinta);box-shadow:inset 0 0 0 2px var(--tinta)}.prueba button:hover{background:#1d130b1c}.prueba button[aria-pressed=true]{background:var(--tinta);color:var(--oro-alto)}
+.prueba :focus-visible{outline-color:var(--liston)}

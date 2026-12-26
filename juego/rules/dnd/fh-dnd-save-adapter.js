@@ -41,6 +41,37 @@
     Number.isSafeInteger(a.maxHp)&&a.maxHp>=a.hp);
  }
  const validateRulesetState=data=>combat.validState(data)||legacyState(data);
+ // Lo que estaba pasando en la pelea y no vive en la ficha: furia, bendiciones, efectos, quién te sujeta y tu forma.
+ function carryLive(old,next){
+  const p=next.player,same=old.classId===p.classId;
+  for(const key of ['buffs','lingering','stable','ghostProof','prism','rift','jar',...(same?['raging','reckless','smiteArmed']:[])])
+   if(old[key]!==undefined&&p[key]===undefined)p[key]=copy(old[key]);
+  const held=old.held;
+  if(plain(held)){
+   if(held.exile?old.warlockEffects?.banishment:held.orb?old.warlockEffects?.['resilient-sphere']:held.by==='mind'?old.warlockEffects?.telekinesis:held.zone?next.walls?.some(w=>w.id===held.zone):next.actors[held.by]?.hp>0)p.held=copy(held);
+   else p.conditions=p.conditions.filter(c=>!(held.conditions||[]).includes(c));
+  }
+  // Un fantasma sigue dentro si él también quedó guardado ahí.
+  if(plain(old.possessed)){if(next.actors[old.possessed.by]?.held?.by==='player')p.possessed=copy(old.possessed);else if(old.possessed.put)p.conditions=p.conditions.filter(c=>c!=='incapacitated');}
+  // Confusión, dominio, destierro o maldición: siguen si quien los sostiene también quedó guardado.
+  for(const [key,e] of Object.entries(plain(old.warlockEffects)?old.warlockEffects:{})){
+   if(!plain(e)||typeof e.kind!=='string'||p.warlockEffects?.[key])continue;
+   if(e.owner==='dm'||e.owner==='player'||next.actors[e.owner]?.hp>0)p.warlockEffects={...p.warlockEffects,[key]:copy(e)};
+   else{p.conditions=p.conditions.filter(c=>!(e.put||[]).includes(c));if(['exile','orb','grasp'].includes(e.kind))delete p.held;}
+  }
+  const form=old.warlockEffects?.polymorph,own=form?.original;
+  if(!plain(own)||typeof form.beast!=='string')return next;
+  if(Number.isSafeInteger(own.hp))p.hp=Math.min(p.maxHp,own.hp);
+  const F=typeof module==='object'&&module.exports?require('./fh-dnd-forms.js'):globalThis.FHDndForms;
+  if(!F||!(old.hp>0)||!(p.hp>0)||form.owner!=='player'&&!next.actors[form.owner])return next;
+  try{
+   const again=F.take(next,'player',{form:form.beast,kind:form.kind||'polymorph',owner:form.owner,actionId:form.actionId??null,expires:form.expires,concentrating:form.concentrating===true});
+   again.revision=next.revision;again.player.hp=Math.min(again.player.maxHp,old.hp);again.player.temporaryHp=old.temporaryHp;
+   if(p.held)again.player.held=p.held,again.player.conditions=[...p.conditions];
+   if(again.player.attacks.some(a=>a.id===old.activeAttackId))again.player.activeAttackId=old.activeAttackId;
+   return combat.validState(again)?again:next;
+  }catch{return next;}
+ }
  function migrate(state,character=null){
   if(combat.validState(state)){
    const next=copy(state);
@@ -127,8 +158,10 @@
     if(Number.isFinite(old.longstride?.expires))next.player.longstride={expires:old.longstride.expires};
     if(Array.isArray(old.ritualCopies)&&old.features?.feats?.find(f=>f.id==='ritual-caster')?.choices?.magicClass===
      character.features?.feats?.find(f=>f.id==='ritual-caster')?.choices?.magicClass)next.player.ritualCopies=old.ritualCopies.filter(id=>typeof id==='string').slice(0,100);
-    combat.syncSpellVeil(next);
-    if(!combat.validState(next))throw Error('DND_SAVE_INVALID');
+    const live=carryLive(old,next);
+    combat.syncSpellVeil(live);
+    if(!combat.validState(live))throw Error('DND_SAVE_INVALID');
+    return live;
    }
    return next;
   }

@@ -3,7 +3,7 @@
  function mount({host,document:doc=host.ownerDocument,read,write,notice=()=>{},dm=false,chooseElven=null,choosePiercer=null,canWhip=null,spellAttackContext=null,chooseFlamesDie=null,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,readPlayerPosition=()=>null,readExpandedEnvironment=()=>null,readMinute=()=>null}){
   const TR=root.FHDndCreatureTraits,X=root.FH_DND_CREATURE_TRAIT_TEXT,UI=root.FHDndCreatureTraitUI;const T=root.FH_DND_BESTIARY_TEXT,D=root.FHDndContent2014,B=root.FHDndBestiary,M=root.FHDndSpellActions,CT=root.FH_DND_CONTENT_TEXT;
   if(!T||!D||!B||!M||!root.FHDndBestiaryUI)return ()=>{};let closed=false;
-  const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},button=(label,run)=>{const n=el('button',label);n.type='button';n.onclick=()=>{try{run();}catch(e){notice(e.message==='DND_METAMAGIC_TIMING'?'Una magia de acción adicional sólo permite otro truco de una acción en ese turno.':e.message==='DND_METAMAGIC_POINTS'?'No quedan puntos de hechicería suficientes.':e.message==='DND_SPELL_EFFECT_MANUAL'?T.manualSpell:e.message==='DND_BONUS_ACTION_UNAVAILABLE'?'No tenés una acción adicional disponible en este turno.':T.error);} };return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
+  const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;},button=(label,run)=>{const n=el('button',label);n.type='button';n.onclick=()=>{try{run();}catch(e){notice(e.message==='DND_SPELL_TARGET'?'Ese conjuro no funciona con ese blanco: revisa el tipo de criatura, el alcance y sus inmunidades.':e.message==='DND_SPELL_COMPONENTS'?'Te falta una mano libre, la voz o un material para ese conjuro.':e.message==='DND_SPELL_SLOT'?'No te quedan espacios para ese conjuro.':e.message==='DND_METAMAGIC_TIMING'?'Una magia de acción adicional sólo permite otro truco de una acción en ese turno.':e.message==='DND_METAMAGIC_POINTS'?'No quedan puntos de hechicería suficientes.':e.message==='DND_SPELL_EFFECT_MANUAL'?T.manualSpell:e.message==='DND_BONUS_ACTION_UNAVAILABLE'?'No tenés una acción adicional disponible en este turno.':T.error);} };return n;},field=(label,input)=>{const n=el('label');input.setAttribute('aria-label',label);n.append(el('span',label),input);return n;};
   const damageUI=root.FHDndDamageUI;
   const featNames=root.FH_DND_FEAT_TEXT?.names||{};
   const featTitle=grant=>featNames[grant.origin.slice(5)]||({'feat:magic-initiate':'Iniciado en la magia','feat:artificer-initiate':'Iniciado artífice','feat:fey-touched':'Toque feérico','feat:shadow-touched':'Toque sombrío','feat:wood-elf-magic':'Magia de los elfos de los bosques','feat:ritual-caster':'Lanzador ritual'})[grant.origin];
@@ -48,8 +48,9 @@
   const box=el('section');box.className='dnd-encounter';host.append(box);
   function commit(state){if(closed)return;write(state);render();}
   function select(entries){const n=el('select');for(const [id,name]of entries){const o=el('option',name);o.value=id;n.append(o);}return n;}
+  let driver=null,stowed=false,agreed=false;
   function render(){
-   box.replaceChildren();const state=read();if(!state)return;
+   driver=null;box.replaceChildren();const state=read();if(!state)return;
    if(state.lastEncounterAction)damageResult(state.lastEncounterAction);
    if(state.lastSpell)damageResult(state.lastSpell,true);
    if(dm){
@@ -137,7 +138,7 @@
    };
    const describeSpell=result=>{
     const ls=result.lastSpell;if(!ls?.events?.length||ls.manual)return null;
-    const who=id=>id==='player'?T.self:(T.names[result.actors[id]?.bestiaryId]||id);
+    const who=id=>id==='player'?T.self:(result.actors[id]?.npc?.name||T.names[result.actors[id]?.bestiaryId]||id);
     const parts=ls.events.map(e=>{
      if(e.blocked)return who(e.targetId)+': el conjuro no le afecta';
      const bits=[];
@@ -221,14 +222,14 @@
     const adjudicate=(!M.automatic(spellId)&&spellId!=='thorn-whip'&&spellId!=='lesser-restoration'&&(M.spellMode?M.spellMode(spellId)!=='utility':isInitiate))||isRitual||reaction;
     if(isRitual&&s.creatureTurns){notice('Sal de Rondas y confirma que puedes concentrarte durante el ritual.');return;}
     if(adjudicate&&(!components.checked||!confirm.checked)){notice('Confirma primero los componentes y el objetivo del conjuro.');return;}
-    if(adjudicate&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
+    if(adjudicate&&!agreed&&doc.defaultView?.confirm?.(isRitual?'¿El DM confirma que se completó el ritual sin interrupciones y adjudica su efecto en mesa?':reaction?
      'El DM confirma que ocurrió el disparador de la reacción y resuelve el efecto en mesa. ¿Registrar el lanzamiento?':
      'El efecto de este conjuro se resuelve en mesa. ¿Registrar el lanzamiento y gastar su recurso si corresponde?')!==true)return;
     const result=M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,now:readMinute(),
      ...(spellId==='lesser-restoration'&&restoration.value?{restore:restoration.value}:{}),
      metamagic,metamagicExtras:metaExtra.hidden||metaExtraLine.hidden||!metaExtra.value?[]:[metaExtra.value],...(metamagic==='transmuted'?{metamagicFrom:metaFrom.value,metamagicType:metaTo.value}:{}),
      ...(metamagic==='twinned'?{mapAttacks,twinnedCreatures:true}:metamagic==='careful'?{metamagicTargets}:metamagic==='heightened'?{heightenedTarget:spellTarget}:{}),slotLevel:choice?.level??Number(slot.value),targets:ids,...(veil?{now:readMinute(),touchConfirmed:ids}:trace?{now:readMinute(),nearConfirmed:ids}:{}),innate:isInitiate?choice.id==='free':innate.checked,
-     markHitDie:origin==='feat:aberrant-dragonmark'&&spell.level===1&&doc.defaultView?.confirm?.(root.FH_DND_EXPANDED_FEAT_TEXT.labels.mark)===true,ritual:isRitual,components:{verbal:components.checked,somatic:components.checked,material:components.checked&&!focus,
+     markHitDie:origin==='feat:aberrant-dragonmark'&&spell.level===1&&doc.defaultView?.confirm?.(root.FH_DND_EXPANDED_FEAT_TEXT.labels.mark)===true,ritual:isRitual,components:{verbal:components.checked,somatic:components.checked,...(stowed?{stowed:true}:{}),material:components.checked&&!focus,
       materialHand:materialHand.checked,pactFocus:!pactLine.hidden&&pactBox.checked,costlyMaterial:costly.checked,consumedMaterial:costly.checked,...(focus?{artisanTool:focus,focusConfirmed:true}:{})},
      targetConfirmed:confirm.checked,...(!auraField.hidden&&aura.checked?{ignite:true,now:readMinute()}:{}),...(mapAttack?{mapAttack}:{}),
      ...(spellId==='thorn-whip'?{whipAttack:true}:{}),...(!orbField.hidden?{damageType:orbType.value}:{}),...(dm?{traitDecisions:{[spellTarget]:{acceptSpell:acceptSpell.checked}},environment:{sunlight:sunlight.checked}}:{}),
@@ -236,7 +237,7 @@
      {expandedEnv:readExpandedEnvironment(),dm:dm||adjudicate,chooseEmpowered:info=>maybeRepeat(info),chooseSeeking:info=>maybeRepeat(info)[0],chooseElven,choosePiercer,chooseFlamesDie,chooseLuck,allyFortune,chooseTomb,chooseFamiliarResistance,chooseTalisman,playerPosition:readPlayerPosition(),chooseLegendary:info=>UI.choose({...info,target:read().actors[info.targetId]})});
     commit(result);
     if(result.lastSpell.delayed){notice('Ralentizar ('+result.lastSpell.delayed.roll+' en el d20): requiere la acción de tu siguiente turno.');return;}
-    notice(adjudicate?'Lanzamiento registrado. El DM aplica el efecto de mesa.':result.lastSpell.registered?(CT.spellNames[spellId]||spellId)+': efecto registrado ('+durationText(spell.duration)+').':describeSpell(result)||T.spellDone,4200);
+    if(adjudicate&&agreed)return;notice(adjudicate?'Lanzamiento registrado. El DM aplica el efecto de mesa.':result.lastSpell.registered?(CT.spellNames[spellId]||spellId)+': efecto registrado ('+durationText(spell.duration)+').':describeSpell(result)||T.spellDone,4200);
    });
    const sync=()=>{
     const g=selectGrant(),spell=D.spells[g.id],profile=M.attackRange?.(state.player,g.id),isInitiate=M.initiate(g),focus=M.artisanFocus(state.player,g);
@@ -272,12 +273,29 @@
     showExtra();
     focusName.textContent=focus?'Foco de INT: '+(root.FH_DND_BACKGROUND_TEXT?.toolNames?.[focus]||focus)+'. Elige esta opción sólo si puedes empuñar el útil. No sustituye materiales con coste ni consumibles.':'';
    };spells.onchange=sync;if(completing&&grants.some(g=>g.origin===pending.origin&&g.id===pending.spellId))spells.value=pending.origin+'|'+pending.spellId;sync();
+   driver=request=>{
+    if(![...spells.options].some(o=>o.value===request.origin+'|'+request.id))return false;
+    spells.value=request.origin+'|'+request.id;sync();
+    if(!(request.targets||[]).length)return false;
+    targets.value=request.targets[0];
+    if(casting.options.length&&request.level){const m=[...casting.options].find(o=>o.value==='class:slot:'+request.level);if(m&&casting.value!=='free')casting.value=m.value;}
+    if(!slot.disabled&&Number.isInteger(request.level))slot.value=request.level;
+    showExtra();for(const {opt}of additional)opt.checked=request.targets.slice(1).includes(opt.value);
+    if(extraVeil.hidden&&request.targets.length>1){extraVeil.hidden=false;}
+    components.checked=materialHand.checked=confirm.checked=true;
+    const spell=D.spells[request.id];
+    if((spell.materialGp>0||spell.consumed)&&!selectGrant()?.ignoreMaterial){if(doc.defaultView?.confirm?.('Este conjuro pide un material con costo'+(spell.materialGp?' ('+spell.materialGp+' po)':'')+'. ¿Lo tienes?')!==true)return false;costly.checked=true;}
+    const before=read().lastSpell?.id;stowed=request.stowed===true;agreed=request.agreed===true;try{castButton.onclick();}finally{stowed=agreed=false;}return read().lastSpell?.id!==before;
+   };
    magic.append(delayN,field(T.spell,spells),field(root.FH_DND_TEXT?.selectTarget||T.confirm,targets),extraVeil,slotField,modeLine,modeHelp,
     restoration,whipNote,rangeInfo,ruleInfo,orbField,metaLine,metaExtraLine,metaTip,metaFromLine,metaToLine,auraField,...(dm?[field(X.acceptSpell,acceptSpell),field(X.sunlight,sunlight)]:[]),
     field(T.components,components),focusName,focusLine,pactLine,field('El material o foco ya está en la mano (o en el escudo)',materialHand),
     field(T.costly,costly),field(T.confirm,confirm),innateField,ritualField,castButton);
    if(dm){const manual=el('details');manual.append(el('summary',T.manual));const damage=el('input'),healing=el('input');for(const n of [damage,healing]){n.type='number';n.min='0';n.max='100000';n.value='0';}const dtype=select(Object.entries(X.damageTypes)),condition=select([['',T.conditions],...Object.entries(T.conditionNames)]);manual.append(field(T.damage,damage),field(T.heal,healing),dtype,condition,button(T.cast,()=>{const [origin,spellId]=spells.value.split('|'),s=read();commit(M.cast(s,{id:'cast-'+root.crypto.randomUUID(),revision:s.revision,actorId:'player',origin,spellId,...(spellId==='lesser-restoration'&&restoration.value?{restore:restoration.value}:{}),slotLevel:Number(slot.value),targets:[targets.value],innate:innate.checked,ritual:ritual.checked,components:{verbal:components.checked,somatic:components.checked,material:components.checked,materialHand:materialHand.checked,costlyMaterial:costly.checked,consumedMaterial:costly.checked},targetConfirmed:confirm.checked,traitDecisions:{[targets.value]:{acceptSpell:acceptSpell.checked}},environment:{sunlight:sunlight.checked},manual:true,outcomes:[{targetId:targets.value,damage:Number(damage.value),healing:Number(healing.value),type:dtype.value,...(condition.value?{conditions:[condition.value]}:{})}]},{dm:true}));notice(T.spellDone);}));damageUI?.selected(dtype,undefined,X.damageTypes);magic.append(manual);}damageUI?.selected(spells,value=>(D.spells[value.split('|')[1]]?.damage||[]).map(item=>({type:item.type,magical:item.magical===true})),X.damageTypes);box.append(magic);
-  }render();const unmount=()=>{closed=true;box.remove();};unmount.refresh=()=>{if(!closed)render();};return unmount;
+  }render();const unmount=()=>{closed=true;box.remove();};
+  // La mesa elige conjuro, nivel y blancos; el lanzamiento es el mismo del formulario.
+  unmount.cast=request=>{if(closed)return false;render();return driver?driver(request):false;};
+  unmount.refresh=()=>{if(!closed)render();};return unmount;
  }
  root.FHDndEncounterUI=Object.freeze({mount});
 })(globalThis);

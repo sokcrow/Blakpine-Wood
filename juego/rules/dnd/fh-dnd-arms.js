@@ -112,7 +112,7 @@
   if(p.warlockEffects?.slow)return 1;
   const thr=p.features?.class?.choices?.invocations?.includes('thirsting-blade')||p.features?.feats?.some(f=>f.invocation==='thirsting-blade');
   const amount=Math.max(p.features?.class?.extraAttack??1,thr&&w?.id&&p.pactWeaponId===w.id?2:1);
-  return Number.isInteger(amount)&&amount>=1&&amount<=4?amount:1;
+  return (Number.isInteger(amount)&&amount>=1&&amount<=4?amount:1)+(p.buffs?.haste?1:0);
  }
  const usingLoading=(p,w)=>crossbows.has(formId(w))?!(has(p,'crossbow-expert')&&w.proficient===true):
   isGamePowder(w)&&w.loading&&!has(p,'gunner');

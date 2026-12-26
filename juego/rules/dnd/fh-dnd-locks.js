@@ -104,12 +104,18 @@
   const pad=state.padlock===undefined?item?.padlock:state.padlock;
   return !pad&&!(state.open===undefined?item?.open:state.open);
  }
- /** En combate por rondas cada intento gasta la acción del turno. */
+ // Mismas condiciones que impiden actuar en FHDndBestiary.canAct (0 PG o incapacitado).
+ const DISABLING=Object.freeze(['incapacitated','paralyzed','stunned','unconscious','petrified']);
+ const disabled=p=>!!p&&(p.hp<=0||!!p.conditions?.some(c=>DISABLING.includes(c)));
+ /** Hace falta poder actuar. En combate por rondas cada intento gasta la acción del turno
+  * (con Lentitud no hay acción si ya usaste la acción adicional). */
  function actionState(state){
+  if(disabled(state?.player))return 'cannot-act';
   const t=state?.creatureTurns;
   if(!t?.active)return 'free';
   if(t.order?.[t.at]!=='player'||t.surprised?.includes('player'))return 'not-your-turn';
   if(t.actionsUsed?.includes('player'))return 'action-used';
+  if(state.player?.warlockEffects?.slow&&t.bonusActionsUsed?.includes('player'))return 'action-used';
   return 'action';
  }
  function spendAction(state){
@@ -124,7 +130,7 @@
   chooseTitle:'¿Cómo lo intentas?',
   untrained:' · sin competencia',
   open:'Abrir',close:'Cerrar',placePadlock:'Poner candado',
-  notYourTurn:'Espera a tu turno para intentarlo.',actionUsed:'Ya usaste tu acción en este turno.',
+  notYourTurn:'Espera a tu turno para intentarlo.',actionUsed:'Ya usaste tu acción en este turno.',cannotAct:'No puedes actuar en tu estado actual.',
   cancelled:'Lo dejas cerrado.',
   locked:'Está cerrado con llave.',
   padlocked:'Tiene un candado.',

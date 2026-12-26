@@ -31,9 +31,9 @@ test('el catálogo queda normalizado: sin espacios sobrantes ni alcances de OCR'
 test('cada conjuro tiene una clasificación y los de combate se resuelven solos',()=>{
  const count=R.audit();
  a.equal(Object.values(count).reduce((n,v)=>n+v,0),Object.keys(D.spells).length);
- for(const id of ['fireball','fire-bolt','hold-person','sleep','cure-wounds','magic-missile','power-word-stun','false-life','xge-tanido-por-los-muertos','chromatic-orb','frostbite','web','fear'])
+ for(const id of ['fireball','fire-bolt','hold-person','sleep','cure-wounds','magic-missile','power-word-stun','false-life','xge-tanido-por-los-muertos','chromatic-orb','frostbite','fear'])
   a.ok(R.standard(id),id);
- a.equal(R.mode('shield'),'utility');a.equal(R.mode('polymorph'),'dm');a.equal(R.mode('branding-smite'),'utility');
+ a.equal(R.mode('shield'),'utility');a.equal(R.mode('polymorph'),'dm');a.equal(R.mode('branding-smite'),'utility');a.equal(R.mode('web'),'utility','las zonas se colocan en el mapa');
 });
 
 test('resumen: daño, alcance, salvación y estado calculados',()=>{
@@ -50,7 +50,7 @@ test('resumen: daño, alcance, salvación y estado calculados',()=>{
 
 test('cada conjuro automático se puede lanzar sin DM sobre un blanco válido',()=>{
  const ids=Object.keys(D.spells).filter(id=>M.automatic(id)&&/^1 (bonus )?action$/.test(D.spells[id].casting_time));
- a.ok(ids.length>=120,String(ids.length));
+ a.ok(ids.length>=104,String(ids.length)); // las zonas del mapa se colocan aparte (dnd-hazards, dnd-cataclysm)
  for(const id of ids){
   const s=state([id]),spell=D.spells[id];
   const self=spell.heal_at_slot_level||R.mode(id)==='temp-hp';

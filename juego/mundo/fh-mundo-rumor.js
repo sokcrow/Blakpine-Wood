@@ -1,0 +1,65 @@
+/* Lumen · mundo sin cuadrícula — la gente habla entre sí. Usa la historia viva que ya tenía Blakpine (FHDndStory: metas, planes, rumores que se deforman)
+ * y le pone cuerpo: quien quiere contar algo camina hasta el otro, se lo dice, y el otro contesta. Solo hablan los que están cerca, despiertos y para quienes es prudente.
+ * Entre rumor y rumor platican de lo suyo: el Director les sopla un tema en común y FHDndTalk arma lo que dicen, según el alma de cada quien. Puro: el juego le dice dónde está cada quien y dibuja los globos. */
+(function (root, factory) {
+  'use strict';
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(node ? require('../rules/dnd/fh-dnd-story.js') : root.FHDndStory, node ? require('./fh-mundo-mente.js') : root.FHMundoMente, node ? require('../rules/dnd/fh-dnd-soul.js') : root.FHDndSoul, node ? require('../rules/dnd/fh-dnd-talk.js') : root.FHDndTalk));
+  if (node) module.exports = api;
+  root.FHMundoRumor = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Story, Mente, Soul, Talk) {
+  'use strict';
+  const {hypot, floor, min, abs} = Math, NEAR = 16, FACE = 4.6, d2 = (a, b) => a?.w && b?.w ? hypot(a.w.pos[0] - b.w.pos[0], a.w.pos[2] - b.w.pos[2]) + abs(a.w.pos[1] - b.w.pos[1]) * 3 : 1e9;
+  const pick = (l, r) => l[min(l.length - 1, floor(r() * l.length))];
+
+  /* people: la gente del mapa (con .w y .mind). guiones: las historias que pueden correr aquí. news: lo que ya se oye por ahí, [{text, who:[ids]}].
+   * line(id, text, toId): alguien dice algo. note(text): algo para el DM. */
+  function create({people, guiones = [], news = [], saved = null, random = Math.random, line = () => {}, note = () => {}, talk = null}) {
+    for (const p of people) if (!p.soul && p.day) Soul.attach(p); talk ||= Talk.create({people, random, first: Mente.first, saved: saved?.talk}); const themes = [], told = t => { themes.unshift(t); themes.length = min(themes.length, 5); };
+    // Lo que cada quien hace ahora y lo que le toca después, según su rutina de verdad.
+    const doing = p => { const l = p.day || [], m = (minute % 1440 + 1440) % 1440; if (!l.length) return {}; let i = l.length - 1; for (let k = 0; k < l.length; k++) if (l[k].at <= m) i = k; const n = l[(i + 1) % l.length]; return {act: p.mind?.day?.own?.act || l[i].act, next: n.act, at: `${floor(n.at / 60)}:${String(n.at % 60).padStart(2, '0')}`}; };
+    const by = id => people.find(p => p.id === id), folk = () => people.filter(p => p.day && p.w && p.mind); let s = saved?.story || null, turn = saved?.turn || 0, rest = 4, queue = [], pair = null, minute = 0; const facts = saved?.facts || news.map(n => ({text: n.text, known: n.who.slice()}));
+    function begin() { const here = id => people.some(p => p.id === id && p.day); let g = null; for (let i = 0; i < guiones.length && !g; i++, turn++) { const v = guiones[turn % guiones.length]; if ([v.witness, v.villain, v.leader].every(here)) g = v; } if (!g) return; const cast = people.filter(p => p.day).map(p => ({id: p.id, name: Mente.first(p), guard: !!p.watch, stats: {int: Mente.wits(p).int, insight: floor((Mente.wits(p).wis - 10) / 2)}})); s = Story.create(cast, {minute, random, guion: g, id: g.title}); if (s) s.facts = facts; }
+    const talks = p => !p.mind.asleep && !p.target && !(p.chat > 0) && !p.mind.chasing && p.mind.want === 'rutina' && !(p.alert > 0) && p.w.mode !== 'swim' && !(p.mind.day.job?.def.name && p.mind.day.job.e.act === 'corre');
+    // El grupito con más gente cerca de alguien; si el jugador anda por ahí, el suyo.
+    function circle(me) { const l = folk().filter(talks); let best = [], top = -1; for (const p of l) { const g = l.filter(q => d2(p, q) < NEAR / 2), k = g.length - (me ? min(6, hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]) / 12) : 0) + random() * .8; if (g.length > 1 && k > top) { top = k; best = g; } } return best; }
+    const flush = () => { queue = []; if (pair) { for (const p of pair) p.mate = null; pair[0].mind.part(); } pair = null; };
+    // Se dicen las líneas una por una; mientras, se miran.
+    function perform(a, b, lines) { pair = b ? [a, b] : [a]; let at = 0; queue = lines.map(l => { const q = {...l, at}; at += 1.7 + l.text.length * .042; return q; }); queue.push({end: true, at: at + .3}); rest = 5 + random() * 6; }
+    function beat(world) {
+      const group = circle(world.me); if (group.length < 2) { rest = 3; return; } const scene = p => ({danger: world.danger, armed: world.armed && world.near(p) < 9, duty: p.mind.duty && p.watch ? p.mind.duty.act === 'guardia' ? 'puerta' : 'ronda' : null, stranger: world.near(p) < 3.2});
+      const ok = group.filter(p => { const v = Mente.prudent(p, 'chisme', scene(p)); return v.ok; }); if (!ok.length) { rest = 4; return; }
+      if (!s && guiones.length || s?.ending && minute - (s.endedAt ?? minute) > 900) begin();
+      const inside = p => ({id: p.id, x: p.w.pos[0], z: p.w.pos[2], floor: floor((p.w.pos[1] + .4) / 2.7), asleep: false}); let plan = null;
+      if (s && random() < .55) { s.plan = null; plan = Story.think(s, {minute, hero: 'forastero', npcs: group.map(inside), player: world.me ? {x: world.me.pos[0], z: world.me.pos[2], floor: floor((world.me.pos[1] + .4) / 2.7), near: true, busy: !s.known || random() < .7} : null}, {random}); }
+      if (plan && ok.some(p => p.id === plan.who)) {
+        const a = by(plan.who), b = plan.targetId && plan.targetId !== 'player' ? by(plan.targetId) : null, about = [s.villain].includes(plan.targetId) ? null : by(s.villain), risky = about && a.id !== s.villain && about !== a && d2(about, a) < 5 && ['tell', 'gossip', 'ask'].includes(plan.action);
+        if (b && (!b.w || !b.mind)) { s.plan = null; rest = 3; return; }
+        if (risky) { const v = Mente.prudent(a, 'chisme', {subject: true}); note(`${Mente.first(a)} se lo calla: ${v.why}.`); s.plan = null; rest = 3; return; }
+        const run = near => { if (!near && b) { s.plan = null; return flush(); } const out = Story.act(s, {minute, hero: 'forastero', npcs: group.map(inside), player: null}, {random}); for (const h of out.notes) note(h); if (s.log[0]) note(s.log[0].text); perform(a, b, out.lines.filter(l => l.id !== 'player')); };
+        rest = 8; if (!b) return run(true); pair = [a, b]; if (!a.mind.meet(b, run)) { pair = null; s.plan = null; } return;
+      }
+      if (s) s.plan = null; const a = pick(ok, random), b = group.filter(q => q !== a && d2(a, q) < FACE).sort((p, q) => d2(a, p) - d2(a, q))[0]; if (!b) { rest = 3; return; }
+      const f = facts.find(v => v.known.includes(a.id) && !v.known.includes(b.id)); if (f && random() < (a.soul.flaw === 'chismoso' ? .75 : .35)) { perform(a, b, talk.news(a, b, f)); f.known.push(b.id); (f.from ||= {})[b.id] = a.id; told({who: [a.id, b.id], name: 'una noticia', why: `${Mente.first(b)} no la sabía`}); return; }
+      const third = group.find(q => q !== a && q !== b && d2(b, q) < FACE && d2(a, q) < FACE) || null, need = a.mind.day.needs, out = random() < .22 && talk.gossip(a, b, group.map(q => q.id)) || talk.chat(a, b, {minute, storm: world.storm, night: world.night, temp: world.temp, scare: need.calma > .5 || b.mind.day.needs.calma > .5, hungry: need.hambre > .6, tired: need.sueno > .7, inn: a.mind.day.job?.e?.where === 'posada', doing, third}); if (!out) { rest = 3; return; } told({who: [a.id, b.id], name: out.name, why: out.why}); perform(a, b, out.lines);
+    }
+    return {
+      get story() { return s; }, facts, talk, themes, doing, get pair() { return pair; }, begin,
+      /* dt en segundos reales; world: {minute, me, danger, armed, storm, night, temp, near(p)}. */
+      step(dt, world) {
+        minute = world.minute; if (pair) { for (const p of pair) if (!p.w || p.mind.asleep || p.mind.chasing || p.chat > 0) { flush(); break; } if (pair?.[1]) { pair[0].mate = pair[1]; pair[1].mate = pair[0]; if (queue.length && d2(pair[0], pair[1]) > 7) flush(); } }
+        if (queue.length) { for (const q of queue) q.at -= dt; while (queue.length && queue[0].at <= 0) { const q = queue.shift(); if (q.end) { flush(); break; } line(q.id, q.text, pair?.find(p => p.id !== q.id)?.id || null); } return; }
+        if ((rest -= dt) > 0) return; if (pair) { if (rest < -30) flush(); return; } beat(world);
+      },
+      // Lo que hizo el forastero, contado por quienes lo vieron.
+      deed(kind, on, weight, witnesses) { if (!s) begin(); return s ? Story.deed(s, {kind, on, weight, witnesses}) : null; },
+      tell(text, who) { if (facts.some(f => f.text === text)) return; facts.unshift({text, known: who.slice()}); facts.length = min(facts.length, 14); },
+      trust: id => s?.minds[id]?.trust.player || 0,
+      // Lo que el jugador puede preguntarle a alguien ahora, y qué pasa cuando lo hace.
+      options: id => s && s.minds[id] ? Story.options(s, id).filter(o => !['mediate', 'accuse', 'translate', 'gesture'].includes(o.verb) || o.verb === 'mediate') : [], dc: (id, verb) => Story.difficulty(s, id, verb),
+      choose(id, verb, o) { const out = Story.choose(s, id, verb, {random, ...o}); return out; },
+      gossip(id) { const f = facts.find(v => v.known.includes(id) && !v.known.includes('player')); if (!f) return null; f.known.push('player'); return f.text; },
+      view: () => s && Story.view(s), dmView: () => s && Story.dmView(s), save: () => { const {facts: _, plan, ...rest} = s || {}; return {story: s ? {...rest, plan: null, facts} : null, turn, facts, talk: talk.save()}; }
+    };
+  }
+  return {create};
+});

@@ -5,10 +5,18 @@
 // status:pending|approved|rejected, revision:int[1..1000000],
 // createdAt:timestamp immutable, updatedAt:timestamp}. JSON is an untrusted
 // proposal until the campaign owner reviews it; only the DM can approve.
+// 26 dic 2026: Lumen ya no guarda partidas aquí. La partida vive en el aparato de quien dirige.
+// Firebase guarda las cuentas (Auth) y, mientras la mesa está puesta, un aviso y un saludo por persona:
+//   mesas/{8 dígitos}: {host, name, dm, open, clave, at}         a quién le toca ese número
+//   mesas/{n}/toques/{uid}: {name, turno, offer, para, at, state, answer, de}   el saludo para conectar dos aparatos
+// Todo lo de campaigns, invitations y profiles es de la versión anterior: sigue abierto para la página
+// que hoy está en línea, solo a cuentas con correo, y se retira cuando esa página se reemplace.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
+    // Un invitado entra con número y nombre, sin correo. Puede tocar en una mesa y nada más.
+    function account() { return signed() && request.auth.token.firebase.sign_in_provider != 'anonymous'; }
     function campaignPath(cid) {
       return /databases/$(database)/documents/campaigns/$(cid);
     }
@@ -42,6 +50,11 @@ service cloud.firestore {
     function releasePath(cid, rid) {
       return /databases/$(database)/documents/campaigns/$(cid)/worldReleases/$(rid);
     }
+    // Lo pesado (mapas publicados y hojas) solo cabe en las partidas que ya existían. Así una cuenta
+    // recién hecha no puede llenar el espacio gratis del proyecto.
+    function fromBefore(cid) {
+      return get(campaignPath(cid)).data.createdAt < timestamp.value(1798324200000); // 26 dic 2026, 22:30 UTC
+    }
     function activeLegacy(cid) {
       return get(campaignPath(cid)).data.status == 'active' &&
         get(campaignPath(cid)).data.ruleset == 'legacy';
@@ -69,11 +82,11 @@ service cloud.firestore {
         data.createdAt == request.time;
     }
     function owner(cid) {
-      return signed() && exists(campaignPath(cid)) &&
+      return account() && exists(campaignPath(cid)) &&
         get(campaignPath(cid)).data.ownerId == request.auth.uid;
     }
     function member(cid) {
-      return signed() && exists(memberPath(cid, request.auth.uid)) &&
+      return account() && exists(memberPath(cid, request.auth.uid)) &&
         get(memberPath(cid, request.auth.uid)).data.status == 'active';
     }
     function activeDnd(cid) {
@@ -138,13 +151,13 @@ service cloud.firestore {
         get(campaignPath(cid)).data.status == 'active';
     }
     match /campaigns/{cid} {
-      allow create: if signed() && validCampaign(request.resource.data) &&
+      allow create: if account() && validCampaign(request.resource.data) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.status == 'active' &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time;
       allow get: if owner(cid) || member(cid);
-      allow list: if signed() && resource.data.ownerId == request.auth.uid;
+      allow list: if account() && resource.data.ownerId == request.auth.uid;
       allow update: if owner(cid) && validCampaign(request.resource.data) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','status','updatedAt']) &&
         request.resource.data.updatedAt == request.time;
@@ -159,7 +172,7 @@ service cloud.firestore {
       match /characters/{id} {
         allow read: if activeDnd(cid) && (owner(cid) ||
           (member(cid) && resource.data.ownerUid == request.auth.uid));
-        allow create: if signed() && activeDnd(cid) && id.matches('^[a-f0-9-]{36}$') &&
+        allow create: if account() && activeDnd(cid) && fromBefore(cid) && id.matches('^[a-f0-9-]{36}$') &&
           validDndCharacter(request.resource.data,cid) &&
           request.resource.data.createdBy == request.auth.uid &&
           request.resource.data.createdAt == request.time &&
@@ -167,7 +180,7 @@ service cloud.firestore {
           ((owner(cid) && request.resource.data.status == 'approved') ||
            (creationAllowed(cid) && request.resource.data.ownerUid == request.auth.uid &&
             request.resource.data.status == 'pending'));
-        allow update: if signed() && activeDnd(cid) &&
+        allow update: if account() && activeDnd(cid) && fromBefore(cid) &&
           validDndCharacter(request.resource.data,cid) &&
           request.resource.data.ownerUid == resource.data.ownerUid &&
           request.resource.data.createdBy == resource.data.createdBy &&
@@ -182,13 +195,13 @@ service cloud.firestore {
       match /worldReleases/{rid} {
         allow get: if releaseReader(cid,rid);
         allow list: if false;
-        allow create: if owner(cid) && activeLegacy(cid) && rid.matches('^[a-f0-9-]{36}$') &&
+        allow create: if owner(cid) && activeLegacy(cid) && fromBefore(cid) && rid.matches('^[a-f0-9-]{36}$') &&
           validRelease(request.resource.data);
         allow update, delete: if false;
         match /chunks/{part} {
           allow get: if releaseReader(cid,rid);
           allow list: if false;
-          allow create: if owner(cid) && activeLegacy(cid) && rid.matches('^[a-f0-9-]{36}$') &&
+          allow create: if owner(cid) && activeLegacy(cid) && fromBefore(cid) && rid.matches('^[a-f0-9-]{36}$') &&
             part.matches('^(0|[1-9][0-9]{0,2})$') && int(part) < 256 &&
             !exists(releasePath(cid,rid)) &&
             request.resource.data.keys().hasAll(['data']) &&
@@ -246,7 +259,7 @@ service cloud.firestore {
       }
       match /lobbyParticipants/{uid} {
         allow get, list: if owner(cid) || member(cid);
-        allow create: if signed() && uid == request.auth.uid &&
+        allow create: if account() && uid == request.auth.uid &&
           (owner(cid) || member(cid)) &&
           validLobbyParticipant(request.resource.data,uid) &&
           request.resource.data.state == 'joined' &&
@@ -255,7 +268,7 @@ service cloud.firestore {
           get(lobbyPath(cid)).data.status == 'waiting' &&
           request.resource.data.roomId == get(lobbyPath(cid)).data.roomId &&
           request.resource.data.updatedAt == request.time;
-        allow update: if signed() && uid == request.auth.uid &&
+        allow update: if account() && uid == request.auth.uid &&
           (owner(cid) || member(cid)) &&
           resource.data.userId == uid &&
           validLobbyParticipant(request.resource.data,uid) &&
@@ -269,9 +282,9 @@ service cloud.firestore {
         allow delete: if false;
       }
       match /members/{uid} {
-        allow get: if signed() && (uid == request.auth.uid || owner(cid));
-        allow list: if owner(cid);
-        allow create: if signed() && uid == request.auth.uid &&
+        allow get: if account() && (uid == request.auth.uid || owner(cid) || member(cid));
+        allow list: if owner(cid) || member(cid);
+        allow create: if account() && uid == request.auth.uid &&
           validMembership(request.resource.data, uid) &&
           (
             (
@@ -296,13 +309,13 @@ service cloud.firestore {
     }
     // Índice personal de membresías, consultable mediante collectionGroup + where(userId==uid).
     match /{path=**}/members/{uid} {
-      allow list: if signed() && resource.data.userId == request.auth.uid;
+      allow list: if account() && resource.data.userId == request.auth.uid;
     }
     match /invitations/{code} {
       // Solo quien conoce el código aleatorio puede obtener un documento individual.
-      allow get: if signed() && code.matches('^[A-F0-9]{48}$');
-      allow list: if signed() && owner(resource.data.campaignId);
-      allow create: if signed() && code.matches('^[A-F0-9]{48}$') &&
+      allow get: if account() && code.matches('^[A-F0-9]{48}$');
+      allow list: if account() && owner(resource.data.campaignId);
+      allow create: if account() && code.matches('^[A-F0-9]{48}$') &&
         request.resource.data.keys().hasAll(['campaignId','createdBy','createdAt','expiresAt','revoked']) &&
         request.resource.data.keys().hasOnly(['campaignId','createdBy','createdAt','expiresAt','revoked']) &&
         request.resource.data.campaignId is string &&
@@ -322,16 +335,57 @@ service cloud.firestore {
     // Etiqueta pública mínima para resolver nombres de miembros sin exponer correos.
     // El UID del documento determina quién puede modificarlo; no se permiten listados.
     match /profiles/{uid} {
-      allow get: if signed();
+      allow get: if account();
       allow list: if false;
-      allow create: if signed() && request.auth.uid == uid &&
+      allow create: if account() && request.auth.uid == uid &&
         validProfile(request.resource.data) &&
         request.resource.data.updatedAt == request.time;
-      allow update: if signed() && request.auth.uid == uid &&
+      allow update: if account() && request.auth.uid == uid &&
         validProfile(request.resource.data) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','updatedAt']) &&
         request.resource.data.updatedAt == request.time;
       allow delete: if false;
+    }
+    // ---- La versión nueva: solo esto.
+    function mesaPath(n) { return /databases/$(database)/documents/mesas/$(n); }
+    function word(v) { return v is string && v.matches('^[a-f0-9]{16}$'); }
+    function shortText(v, most) { return v is string && v.size() <= most && !v.matches('(?s).*[<>\\x00-\\x1f].*'); }
+    function validMesa(d) {
+      return d.keys().hasAll(['host','name','dm','open','clave','at']) && d.keys().hasOnly(['host','name','dm','open','clave','at']) &&
+        d.host == request.auth.uid && shortText(d.name, 80) && shortText(d.dm, 32) &&
+        d.open is bool && word(d.clave) && d.at == request.time;
+    }
+    function validToque(d) {
+      return d.keys().hasAll(['name','turno','offer','para','at']) && d.keys().hasOnly(['name','turno','offer','para','at']) &&
+        shortText(d.name, 32) && d.name.size() >= 1 && word(d.turno) &&
+        d.offer is string && d.offer.size() <= 8000 && d.at == request.time;
+    }
+    // La mesa está puesta si su dueño lo dijo hace poco. La hora es la de Firebase, no la de un teléfono.
+    function mesaPuesta(n, dm) {
+      return get(mesaPath(n)).data.host == dm && get(mesaPath(n)).data.open == true && get(mesaPath(n)).data.at > request.time - duration.value(12, 'm');
+    }
+    match /mesas/{n} {
+      // Con el número se ve si la mesa está puesta y cómo se llama. La lista no se le da a nadie.
+      allow get: if signed();
+      allow list: if false;
+      allow create: if account() && n.matches('^[0-9]{8}$') && validMesa(request.resource.data);
+      // Un número tiene un solo dueño. Solo queda libre si nadie lo usó en medio año.
+      allow update: if account() && validMesa(request.resource.data) &&
+        (resource.data.host == request.auth.uid || resource.data.at < request.time - duration.value(180, 'd'));
+      allow delete: if account() && resource.data.host == request.auth.uid;
+      match /toques/{uid} {
+        // Un saludo por persona y por mesa, dirigido a quien dirige en ese momento (para). Solo lo leen esos dos:
+        // si el número cambia de dueño, el nuevo no ve la dirección de quien tocó antes.
+        allow get: if signed() && (uid == request.auth.uid || resource.data.para == request.auth.uid);
+        allow list: if account() && resource.data.para == request.auth.uid && request.query.limit <= 40;
+        allow create: if signed() && uid == request.auth.uid && validToque(request.resource.data) && mesaPuesta(n, request.resource.data.para);
+        allow update: if signed() && uid == request.auth.uid && validToque(request.resource.data) && mesaPuesta(n, request.resource.data.para);
+        allow update: if account() && uid != request.auth.uid && resource.data.para == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','answer','de']) &&
+          request.resource.data.state in ['pasa','espera','no','llena'] && word(request.resource.data.de) &&
+          (!('answer' in request.resource.data) || (request.resource.data.answer is string && request.resource.data.answer.size() <= 8000));
+        allow delete: if signed() && (uid == request.auth.uid || resource.data.para == request.auth.uid);
+      }
     }
     // Predeterminado cerrado para rutas no aprobadas, guardados y sesiones.
     match /{document=**} { allow read, write: if false; }

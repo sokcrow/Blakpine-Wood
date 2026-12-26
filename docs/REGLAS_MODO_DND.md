@@ -530,3 +530,314 @@ Ahora funciona así:
 - **Vida de aldea**: solo se mueven por su cuenta los pobladores de «Poblar aldea» y las criaturas a las que el DM asigna rol, casa, trabajo, puesto o grupo en el panel. Lo demás que coloca el DM se queda donde está.
 - **IA de combate**: activa por defecto para hostiles y aliados. Espera 1,5 s al empezar el turno de la criatura. Si el DM usa una acción manual con esa criatura, o toca el panel «Criaturas del mapa · DM» durante su turno, la IA deja de jugarla hasta que termine el combate.
 - Los tests de dotes que simulan a un DM jugando a mano apagan la IA con `fh_dnd_creature_ai_v1 = '0'`.
+
+## 25. NPC de D&D (fase 1): ficha, editor y nombre sobre la ficha
+
+Un NPC es una criatura del bestiario D&D con datos de persona. Módulo `juego/rules/dnd/fh-dnd-npc.js` (`FHDndNpc`); no comparte nada con los NPC de Blakpine Wood ni con las Sombras (§8).
+
+- **Editor:** en el inspector de cualquier objeto (salvo muros, puertas, ventanas, escaleras, zonas, luces y recintos generados automáticamente, que se rehacen al guardar) está la sección «NPC de D&D». Se elige la especie del bestiario (humanoides primero), nombre, actitud (neutral, aliado u hostil), color de la ficha, rutina, frase y nota del DM. Se guarda en `item.dndNpc = {version:1, bestiaryId, relation, name, color?, greeting?, dmNote?, role?}`.
+- **Al jugar:** en una partida D&D, cada NPC del piso aparece una vez junto a su objeto (por ejemplo, el tendero junto al mostrador). Su id es `npc-<id del objeto>`. Si ya existe, vivo o caído, no se repite. También está el botón «Colocar NPC del mapa (del editor)» en «Vida de la criatura · DM». Respeta el máximo de 24 criaturas.
+- **Datos en la partida:** `actor.npc = {version:1, name, color?, greeting?, dmNote?, sourceItem}`. Con una rutina elegida, `actor.life = {role, tag}`; la etiqueta es el nombre en minúsculas y sirve como «Dueño» en «Lugar para la IA». Sin rutina, se queda donde aparece.
+- **Lo que se ve:** la ficha usa el color elegido (o el de la actitud) y muestra el nombre encima, solo cuando el personaje la percibe (§22). Los avisos de combate y del panel usan el nombre. El panel del DM muestra además la frase y la nota del DM.
+- **Pendiente:** «Hablar» con el NPC, tienda propia y cambio de actitud al atacarlo (fase 2); pantalla separada del DM y los jugadores, donde los jugadores no ven la nota ni el nombre hasta que el NPC se presenta (fase 3, depende de abrir la partida D&D en línea en LUMEN). `publicView()` ya excluye la nota del DM.
+
+## 26. La Vigía: director IA de las partidas D&D (fase 1, solo mide)
+
+«El Director» en estos documentos es la persona que dirige el proyecto; la IA se llama **Vigía** para no confundirlas. Módulo `juego/rules/dnd/fh-dnd-vigia.js` (`FHDndVigia`), exclusivo de DnD. Es complementaria del DM: ninguno manda sobre el otro.
+
+- **Qué hace hoy:** cada medio segundo mira la partida y mide la **tensión de 0 a 100**. Sube con criaturas hostiles cerca del personaje en el mismo piso (hasta 60 ft), con las que lo ven, con PG perdidos de golpe y con ruido cercano (puertas y cerraduras forzadas o con ganzúa, y ataques). Baja sola cuando no pasa nada. No mueve criaturas, no manda pistas y no guarda nada en la partida.
+- **Fases:** Calma (menos de 35), Acecho (35 o más) y Respiro: si la tensión se queda en 70 o más durante 90 s de exploración, la Vigía marca 60 s de respiro, como el director de Alien Isolation. En combate solo observa y no cuenta ese tiempo.
+- **Dónde se ve:** panel «Vigía · DM», dentro de «Criaturas del mapa · DM», plegado por defecto: barra de tensión, fase y motivo. Casilla «Vigía activa» para pausarla (`fh_dnd_vigia_v1 = '0'`). Hoy DM y jugador comparten pantalla; los jugadores no deben ver este panel.
+- **Afinar:** los números están en `FHDndVigia.CONFIG`.
+- **Siguiente (fases 2 a 5):** pistas vagas en exploración a través de `FHDndLife` (investigar, acechar, replegarse) y en combate a través de un campo `hint` en `FHDndGoap.decide()` (presionar, flanquear, replegarse); cada criatura decide si hace caso. Luego, controles del DM y la Vigía en línea solo en la pantalla del DM.
+
+## 27. Mesa de juego y combate automático (22-12-2026)
+
+Prioridad del Director: «hay que trabajar en el sistema dnd y dejarlo funcionando al 100% para que una partida vaya fluida». La pantalla de juego (`fh-dnd-table.js`) muestra sólo lo que sirve en ese momento y el motor hace el resto.
+
+- **Caminar**: tocar el suelo. En combate sale un botón «Ir aquí · N pies» antes de gastar movimiento.
+- **Botón principal**: cambia solo entre «Atacar», «Ir y atacar», «Acercarme» y «Correr» según el alcance y el movimiento que queda.
+- **Turnos de las criaturas**: los juega la IA (GOAP, §18). El DM puede tomar el control de una desde «DM»; sólo entonces deja de jugar sola. Usan ataque múltiple, efectos al golpear, conjuros y reacciones de su ficha.
+- **Huida**: una criatura que escapa sale del encuentro y da su PX. Acorralada, pelea.
+- **Clases**: furia, ataque furtivo, ki, castigo divino, oleada de acción, segundo aliento y las demás acciones propias aparecen como botón cuando se pueden usar.
+- **Conjuros de apoyo** (`fh-dnd-buffs.js`): Armadura de mago, Escudo de la fe, Bendición, Perdición, Guía, Heroísmo, Celeridad, Marca del cazador, Maleficio, castigos y las invocaciones aplican sus números y terminan solos al acabarse la duración o la concentración. Escudo se ofrece cuando un ataque iba a dar.
+- **Críticos**: dado base al máximo más una tirada extra (regla crítica del Director, sin cambios).
+
+Reglas de la casa que añade la mesa:
+
+1. **Lanzar con las manos ocupadas**: al lanzar se guarda y se vuelve a sacar el arma sin gastar acción.
+2. **Sigilo**: para esconderte no debe verte ningún enemigo. Ya oculto, puedes recorrer hasta 15 pies a la vista antes de que te descubran, para poder sorprender.
+
+## 28. Editor fácil (22-12-2026)
+
+Prioridad del Director: «el motor de Mapas 3d tenga sentido y sea fácil de usar».
+
+- Es la entrada normal de `?editor=1`, en vertical y horizontal. El editor completo de §14 sigue en ☰ → «Modo avanzado» y se recuerda la elección (`lumen_editor_mode_v1`).
+- **No hay formato nuevo**: `fh-easy-editor.js` cambia el mismo `project` con `record()` y `undo()`. La geometría es pura y tiene pruebas (`fh-easy-map.js`, `tests/easy-map.test.cjs`).
+- **Sala**: arrastrar crea suelo y muros. Dos salas que se pisan se unen; si sólo se tocan comparten muro. **Puerta**: tocar un muro; quitarla repone el muro.
+- **Criaturas**: van a `map.dndPopulation` con `pos` en casillas (hasta 24) y ahora también entran en deshacer y rehacer. El nombre, la frase y el secreto son los de §25.
+- **Muros y suelos**: piedra junto a suelos de piedra y tablones junto a madera. El acabado automático de una sala lleva `surfaceStyle.auto`; uno elegido a mano no se toca.
+- **Mis mapas** se guardan en el teléfono (`lumen_my_maps_v1`). Si cambia un mapa con partida empezada, «Jugar» pregunta si empezar de nuevo o seguir la anterior.
+- En una campaña del portal el modo fácil sólo se activa con reglamento D&D y el guardado sigue siendo el del cartucho.
+
+## 29. Encuentros con jefe y arma según la distancia
+
+- Los mapas listos arman el grupo con `squad()`: un jefe más fuerte que su escolta, dentro del mismo presupuesto de experiencia. Si a ese nivel no cabe un jefe, queda el encuentro simple.
+- El jefe lleva `tough: true` en `dndPopulation`: entra con 1.6 veces sus PG promedio (casi el máximo de sus dados). Es regla de la casa.
+- Con un rival a 5 pies, el GOAP valora los ataques a distancia al 60 %, porque dispararían con desventaja.
+
+## 30. Experiencia y nivel (22-12-2026)
+
+Prioridad del Director: «Que dé XP según su CR y qué jugadores participaron para dividir la XP total, subida de nivel en auto».
+
+- `fh-dnd-experience.js` es puro: PX por desafío, tabla de niveles, quién participó (`ledger`) y reparto (`split`). Participa quien actuó, pegó o recibió daño en ese combate.
+- Los PX viven en `sheet.experience`. Una ficha sin ese dato empieza con el mínimo de su nivel.
+- **Subida automática**: al terminar la pelea, `levelUp` avanza cada nivel con `FHDndProgression.advance` (mismas reglas que el creador) y las elecciones recomendadas de los héroes listos. Conserva las elecciones previas y las heridas: sólo suma los PG nuevos. Se apaga en «DM».
+- El nivel y los PX se escriben también en la ficha guardada (`fh_dnd_characters_v1`), sin efectos ni heridas de la partida. Editar la ficha no borra los PX.
+- La mesa local lleva un personaje; el reparto ya admite varios (`E.party`) para cuando exista el juego sincronizado.
+
+## 31. El kit de las criaturas y las pistas del Director
+
+- `fh-dnd-creature-kit.js` lee del SRD los alientos, miradas, auras, curas, invisibilidad y teletransporte, y convierte los conjuros de la ficha en jugadas con su **utilidad esperada** (PG de provecho). El GOAP usa una sólo si vale más que golpear.
+- **Sin spam**: lo recién usado vale menos, los alientos se recargan con 5–6, los usos por día y los espacios se gastan, y una mente de INT 8 o más no malgasta un espacio alto en quien ya cae ni baña de fuego a los suyos.
+- Los estados con salvación repetida usan `lingering`; los de un conjuro terminan si su lanzador pierde la concentración.
+- `fh-dnd-director.js`: el Director (la Vigía) **sopla observaciones**, nunca órdenes. INT 3 o menos: ninguna; 4–11: una; 12–15: dos; 16–19: tres; 20+: cuatro. Con poca INT a veces se entienden mal. Si la mesa sufre, calla un poco a los hostiles. Sólo el DM ve la lista («Lo que el Director les sopla»).
+- Acciones legendarias en el punto 37; muros, engullir y transformaciones en el 38; zonas en el 39; posesión en el 40.
+- Quien no puede actuar pierde su turno solo. Un héroe estable y sin aliados queda «por muerto»: los enemigos se olvidan de él media hora después de despertar.
+
+## 32. Historia viva: «El testigo»
+
+Prioridad del Director: varios NPC que piensen por su cuenta, con rumores, testigos y tiradas propias, y un Director que interviene según lo que hacen.
+
+- `fh-dnd-story.js` (puro) guarda en `state.story` la mente de cada NPC: cuánto cree, de quién sospecha, qué teme y cuánto confía en el jugador. Cada momento uno decide con el planificador del GOAP: contar, buscar pruebas, desmentir, desacreditar, amenazar, preguntar o chismear.
+- Todo se resuelve con sus estadísticas: Persuasión, Engaño o Intimidación contra Perspicacia. El rumor cambia de boca en boca (cuántos muertos, quién fue).
+- El Director sopla a los dos lados, más a quien va perdiendo y a quien tiene más INT. La trama avanza a favor de quien tira mejor y termina aunque nadie intervenga.
+- La verdad se sortea: malvado, en duelo o guardián. El jugador puede escuchar, leer intenciones, respaldar, desmentir, revisar pistas, acusar, pedir que reúnan al pueblo, pactar, redimir o pelear. Seis finales.
+- `fh-dnd-story-text.js` pone las frases con los hechos reales; `fh-dnd-story-stage.js` mueve a la gente, los globos y los giros; `fh-dnd-story-ui.js` dibuja la charla, las pistas, el diario y la pestaña «Historia» del DM.
+- `map.dndStory = {id, place, spots:[{x,y}]}` la activa en un mapa. Sin eso, el DM puede empezarla si hay 4 personas o más. No usa ningún servicio externo ni cuesta dinero.
+
+## 33. Móvil y PC
+
+- Arrastrar gira la cámara de forma libre, con el dedo o el ratón. La rueda y el pellizco acercan.
+- Atajos en PC: Enter o 1–9 para los botones, Tab cambia de enemigo, F ataca, C conjuros, X termina el turno, R dados, B diario, M panel del DM, ? muestra la lista.
+
+### 33.1 Asalto, finales y mapa 3D
+
+- Mientras hay combate la historia no se da por terminada: el final se decide al acabar la pelea. Si el testigo cae pero el culpable también, el pueblo le recuerda; si solo cae el testigo, el culpable vuelve al bosque.
+- En el asalto, el testigo recibe PG temporales (8 + 4 por nivel del personaje) para que haya tiempo de llegar.
+- Si el asalto no puede nacer (mapa cargando, gente apretada) se reintenta cada 4 s y la pestaña «Historia» del DM dice por qué.
+- Mientras el jugador habla con alguien, esa persona se queda quieta. Con un vecino elegido, la acción principal es «Hablar»; atacar queda en su tarjeta y pide confirmación.
+- El motor usa Three.js r128: no existe `removeFromParent`. Un fallo al dibujar nunca deshace el estado de la partida.
+
+## 34. Historias escritas por el DM (guiones)
+
+- El DM las escribe en DM → Historia → «Escribir una historia». Hay tres clases: secreto (alguien oculta algo y alguien lo vio), disputa (dos personas quieren cosas opuestas) y amenaza (algo se acerca y no todos lo creen).
+- El formulario son frases por completar («vio…», «en…», «para…»). De ahí salen los diálogos, las pistas y los finales, y la muestra enseña al momento cómo sonará. Lo que se deja vacío (personas, pistas) lo pone el Director.
+- `FHDndStoryScript` limpia lo escrito, trae las frases de cada clase, las ideas listas y los rivales por nivel. `FHDndStory` decide; `FHDndStoryStage` lo lleva al mapa; `FHDndStoryDesk` es la pantalla.
+- Se guardan en `state.stories` (las partidas con `state.story` se convierten solas). Hasta 4 activas a la vez.
+- Reparto del escenario: habla primero la que lleva más tiempo callada; quien está ocupado en una no aparece en otra; mientras una está en su desenlace, las demás no estallan, y después hay 45 s de respiro.
+- «Que corra la voz»: el DM añade un hecho a media partida. Dos vecinos lo saben al momento, lo cuentan a los demás y mueve lo que cree la gente.
+- Si quien avisaba falta por otra causa, alguien que ya le creía toma el relevo.
+- El jugador nunca ve temas que no conoce: aparecen como «¿Algo nuevo?». El título sí se muestra al terminar.
+- Los guiones y el borrador se guardan en el navegador (`lumen_dnd_guiones_v1`, `lumen_dnd_guion_borrador_v1`); no se comparten en línea todavía.
+
+## 35. Explicación de conjuros
+
+- `fh-dnd-spell-help.js` (`FHDndSpellHelp`) da un resumen propio en español de cada conjuro del SRD: `brief(id)` para la lista y `full(id)` para su ficha. Solo explica; no resuelve nada.
+- La lista muestra primero lo que la mesa automatiza (daño, cura, mejoras) y, si no hay nada de eso, el resumen. Las distancias salen en pies.
+- Al añadir un conjuro nuevo hay que añadir su resumen: `tests/dnd-spell-help.test.cjs` lo exige.
+
+## 36. Idiomas, runas y conjuros en la charla
+
+- `fh-dnd-tongues.js` (`FHDndTongues`): cada criatura habla los idiomas de su especie, o los de `actor.npc.languages` si el DM los pone. El personaje entiende los de `player.languages`. Quien no los tiene habla común.
+- Si no entiende, el globo, la ficha de charla, la crónica y «lo que oíste al pasar» salen en runas. Las siete escrituras son dibujos propios del proyecto; no se usa ninguna fuente ni alfabeto de otro juego.
+- Antes de dibujar, `veil` cambia cada palabra por letras inventadas. El texto real no llega a la pantalla, ni siquiera cifrado; al ganar el idioma, lo que diga después sí se lee.
+- *Comprender idiomas* deja entender pero no contestar. *Don de lenguas* sirve para las dos cosas. También se puede hablar con señas (Interpretación) o traducir a los demás lo que uno entendió.
+- «Con magia» aparece en la charla si el personaje tiene Hechizar persona, Sugestión, Calmar emociones, Zona de la verdad, Detectar pensamientos o los dos de idiomas. Gastan su espacio y cambian la historia. Hechizar persona dura 1 hora y después esa persona sabe que fue magia.
+- Entre vecinos sin idioma común nadie convence a nadie: hace falta un intérprete. En un guion, «¿Habla un idioma que nadie entiende?» trae a alguien de fuera o cambia el idioma de la persona elegida.
+- El DM cambia idiomas en DM → Criaturas → «Idiomas de cada quien» y en el editor, en la hoja «Personaje». La Taberna trae a Hrolda, que solo habla gigante.
+- Falta: con un solo personaje local, las runas dependen de ese personaje. En línea, cada jugador tendrá que recibir su propia versión del texto desde el servidor.
+
+### 36.1 Archivos que la red corta
+
+- El motor llega en 13 partes y más de 100 módulos. Si uno falla, `onerror` llama a `fhRetryScript`, que lo pide hasta 3 veces en ese mismo punto para no cambiar el orden.
+- Las pruebas con jsdom no detectan una variable sin declarar dentro de un módulo. Antes de entregar hay que abrir la partida en un navegador de verdad.
+
+## 37. Acciones y resistencia legendarias
+
+- `fh-dnd-legendary.js` lee las opciones de las 30 criaturas legendarias del SRD (`rows`) y decide cuál conviene (`pick`). Es puro: no tira dados ni toca el estado.
+- **Cuándo**: en `finishClockRound`, al acabar el turno de otra criatura y antes de pasar al siguiente. Una sola opción cada vez, con 3 puntos que vuelven al empezar su propio turno (`actor.legendSpent`). No puede incapacitada, sorprendida ni muerta.
+- **Cómo**: `borrowTurn` le presta el turno con las mismas reglas (ataque, salvación, conjuro o paso) y luego devuelve el turno, las acciones y el movimiento de su dueño. No gasta su acción, su reacción ni su movimiento.
+- **Qué elige**: cada opción vale los PG que espera quitar o recuperar. `pick` reparte los puntos entre los turnos que quedan y evita repetir la misma si hay otra parecida.
+- **Resistencia legendaria**: `combat.setLegendaryPolicy` deja que las criaturas que juegan solas conviertan un fallo en éxito. La guardan para lo que las deja fuera de combate o les quita mucha vida; no la gastan en trucos ni, con INT 8 o más, en conjuros menores.
+- **DM**: en «Escena», cada jefe tiene su lista para usar una opción a mano (sólo en combate y fuera de su turno). Con los turnos automáticos apagados, todo queda en sus manos. Cuatro opciones las cuenta siempre él: Drenaje psíquico (aboleth), Nube de tinta (kraken), Canalizar energía negativa (señor de las momias) y Escudo resplandeciente (unicornio).
+- La muerte del héroe sin aliados en pie termina el combate; antes los enemigos seguían esperando turno tras turno.
+- Las preguntas del navegador (por ejemplo «¿Usas Escudo?») detienen la página entera. El vigilante de `fh-preview-diagnostics.js` ya no toma esa pausa por un motor caído.
+
+## 38. Muros mágicos, presas tragadas y transformaciones
+
+**Muros** (`fh-dnd-walls.js`, viven en `state.walls`)
+- Siete conjuros: fuego, viento, piedra, fuerza, hielo, espinas y barrera de cuchillas. El de luz prismática está en el apartado 43. `castSpell` solo los paga (`mode: 'utility'`) y `walls.raise` los levanta y hace el daño.
+- El motor envuelve `teleportWorld`, `practiceMap` y `participantMap` (`through`): el muro sólido corta paso y disparo, el opaco la vista y el de viento desvía flechas. Todo lo que pregunta por la vista o el paso lo respeta sin saber que hay muros.
+- Daño al aparecer, al cruzar (una vez por turno) y al empezar o acabar el turno, según el conjuro. Hielo y piedra se rompen por tramos de 10 pies: «Romper muro» en la barra. Caen con la concentración (`sweepHazards`).
+- **Jugador**: el conjuro abre la colocación con vista previa en 3D. Toca el mapa para moverlo; botones para girar, largo, línea o anillo y lado que quema.
+- **IA**: `wallPlays` busca dónde le conviene. Quien piensa rodea el fuego o lo cruza solo si aguanta; golpea el tramo que le estorba y se aparta de las llamas. Nunca encierra al personaje en un muro de fuerza.
+
+**Agarrar y tragar** (`fh-dnd-grab.js`, vive en `actor.held`)
+- Lee del SRD quién agarra (CD, si apresa, a cuántos) y los nueve que tragan. El daño repetido llega al empezar el turno de la criatura; escupe si le hacen bastante daño desde dentro y suelta si muere o no puede actuar.
+- Dentro, nadie de fuera alcanza a la presa y ella solo alcanza a quien la tragó. El personaje tiene «Zafarte», o «Salir» si basta la Fuerza.
+- Cada golpe de un ataque múltiple guarda ahora su `actionId`; antes los efectos añadidos (veneno, derribo, agarre) se perdían en los ataques múltiples.
+
+**Transformaciones** (`fh-dnd-forms.js`, sobre `warlockEffects.polymorph`)
+- Forma salvaje (acción de clase, límites por nivel), Polimorfar, Polimorfar verdadero y Cambiar de forma. A 0 PG o al perder la concentración vuelve la forma original con el daño que sobró. Transformado no se lanzan conjuros ni Escudo. Los golpes de la bestia llevan su alcance, su segundo daño, su derribo o veneno y su agarre; tragarse a alguien con tu forma lo decide el DM.
+- Al volver a una partida guardada siguen la forma, la presa, la furia, las bendiciones y los efectos con salvación (`carryLive` en `fh-dnd-save-adapter.js`).
+- Los licántropos en forma humana pasan a híbrido en su primer turno. En «Escena», el DM transforma a cualquiera con 🐾 y lo devuelve con ↩.
+
+**Dibujo** (`fh-dnd-scenery.js`): muros, vista previa y ficha del personaje transformado. `scene()` del motor dice qué hay que dibujar.
+
+Los personajes rápidos de nivel 7 o más llevan ahora conjuros altos útiles (muros, Polimorfar, Cono de frío, Desintegrar…); antes salían los primeros de la lista.
+
+## 39. Conjuros que se quedan en el mapa
+
+Las zonas usan la misma lista y el mismo módulo que los muros (`state.walls`, `fh-dnd-walls.js`), con `zone: true`. Son 23 conjuros:
+
+- **Hieren a quien entra o empieza ahí**: Rayo de luna, Guardianes espirituales, Nube de dagas, Plaga de insectos, Nube aniquiladora, Nube incendiaria, Tentáculos negros, Esfera de llamas, Crear hoguera, Amanecer y Guardián de la fe (se agota al hacer 60 de daño).
+- **Enredan, tiran o frenan**: Telaraña, Enmarañar, Grasa, Tormenta de aguanieve, Tierra en erupción y Crecimiento espinoso (hiere por cada 5 pies). El terreno difícil cuesta el doble de pies.
+- **Tapan o callan**: Nube de oscurecimiento, Nube apestosa, Oscuridad y Silencio. Una zona opaca corta la vista si hay más de 6 pies de ella entre los dos.
+- **Golpean cada turno**: Llamar al relámpago y Arma espiritual.
+
+Cómo funcionan:
+- `raise` extiende la zona ya pagada (`lay`), `affect` hace el daño y el efecto con una sola salvación, `tread` atiende a quien se mueve, `turn` al empezar o acabar el turno, y `sweep` la quita con la concentración o el tiempo. Una vez por turno para cada criatura.
+- Quien queda enredado lleva `held.zone` y se suelta con «Zafarte» o cuando la zona desaparece. Una partida guardada conserva la zona y a quien está enredado.
+- **Jugador**: al lanzarlo elige el sitio con vista previa; el botón dice a cuántos alcanza y si te toca a ti. Si el conjuro lo permite, la barra añade «Mover», «Otro rayo» o «Arma espiritual», y gasta la acción o la acción adicional que toca.
+- **Cámara**: mientras colocas un conjuro o un muro, `gaze()` de la mesa lleva la cámara al punto elegido; tocar a un enemigo o su icono pone la zona sobre él.
+- **IA**: `zonePlays` busca el sitio que alcanza a más enemigos sin tocar a los suyos; `aiSpirit` usa el arma espiritual con la acción adicional; `aiLeaveHeat` sale de lo que hiere, contando el terreno difícil; `aiStruggle` se suelta si no tiene a nadie a mano. Dentro del silencio no lanza conjuros con palabras.
+- Sigue con el DM: que el fuego queme la telaraña, la Oscuridad ante quien ve en ella, Tormenta de venganza, Invertir la gravedad y Ráfaga de viento.
+
+## 40. Posesión del fantasma
+
+Vive en `fh-dnd-possess.js`. El fantasma lleva `held = {by, inside, ghost}` y su víctima `possessed = {by, name, was}`.
+
+- **Entrar** (recarga 6, a 5 pies): el humanoide salva Carisma con CD 13. Si se resiste, o cuando la posesión acaba, es inmune a ese fantasma 24 horas. No entra en quien tenga Protección contra el bien y el mal o Disipar el bien y el mal, ni en quien esté transformado.
+- **Dentro**: nada alcanza al fantasma salvo lo que expulsa muertos vivientes, y su turno se salta.
+- **Criatura poseída**: cambia de bando y la IA la juega solo con sus golpes, sin conjuros ni dones. Se lee «(posesión)» junto al nombre. Si era aliada y la tumban, queda inconsciente y vuelve en sí con 1 PG al acabar la pelea; no da PX.
+- **Personaje poseído**: pierde la concentración y su turno pasa solo. Su cuerpo camina hacia el aliado más cercano y le da un golpe con el arma en mano, sin su competencia; sin aliados, se hiere a sí mismo. Los enemigos del bando del fantasma no lo atacan.
+- **Salir**: el cuerpo cae a 0 PG, Expulsar muertos vivientes (el fantasma salva Sabiduría), Disipar el bien y el mal (botón «Sacar al espíritu» junto a la víctima), el DM con 👻↩ en «Escena», o el final del combate.
+- **IA**: `aiPossess` compara lo que gana con lo que haría su toque; prefiere a quien pega fuerte y tiene compañeros cerca.
+
+**Regla de la casa**: el personaje repite la salvación al final de cada uno de sus turnos, con ventaja desde la segunda. En el manual dura hasta que lo saquen; en una mesa de una persona eso dejaría a alguien sin jugar.
+
+Protección contra el bien y el mal y Disipar el bien y el mal ya imponen desventaja a los ataques de aberraciones, celestiales, elementales, feéricos, infernales y muertos vivientes.
+
+Carga: `patch()` en `juego/core/fh-multimode-save-hook.js` pone `fhRetryScript` en todos los archivos del motor, no solo en los de D&D. Antes, uno solo que la red cortara dejaba el mapa sin abrir.
+
+## 41. Dominar, confundir y desterrar
+
+Vive en `fh-dnd-control.js`. Cada efecto se guarda en `actor.warlockEffects[clave] = {owner, actionId, dc, expires, concentrating, kind…}`, la pieza que ya usaba el brujo, así que `syncWarlockEffects` lo quita al caducar, al caer la víctima o al perder la concentración quien lo lanzó.
+
+| Conjuro o don | `kind` | Qué hace |
+| --- | --- | --- |
+| Dominar bestia, persona y monstruo; Esclavizar (aboleth); Hechizar (súcubo o íncubo) | `thrall` | Cambia de bando (`side`, y `was` para volver). Cada golpe que recibe le da otra salvación. |
+| Destierro | `exile` | Sale del mapa (`held.exile`): nadie lo alcanza y su turno se salta. Vuelve donde estaba. Celestiales, elementales, feéricos e infernales no vuelven si la concentración aguanta el minuto, y dan sus PX. |
+| Confusión | `daze` | El d10 de cada turno (`creatureTurns.warlockMotion`): camina sin rumbo, no hace nada, golpea a quien tenga al lado o actúa normal. Salva al acabar su turno. |
+| Lentitud; Ralentizar (gólem de piedra) | `slow` | Mitad de velocidad, −2 a la CA y a Destreza, un ataque y sin reacciones. |
+| Lanzar maldición | `curse` | Puede perder su acción, te ataca con desventaja, recibe 1d8 necrótico de tus golpes o tiene desventaja en Fuerza. |
+| Encanto feérico (dríade), Hechizar (vampiro) | `friend` | No puede dañar a quien lo hechizó. Cada golpe que recibe le da otra salvación. |
+| Canción tentadora (arpía) | `lure` | Hechizado e incapacitado, camina hacia ella. Salva al acabar su turno y con cada golpe. |
+
+- **Jugador**: la hoja del conjuro dice quién puede caer y por qué no los demás. En Confusión el área se corre lo justo para dejarte fuera a ti y a los tuyos. Si tu turno no es tuyo, la barra dice por qué y pasa sola.
+- **Deshacerlo**: Disipar magia y Quitar maldición abren esta misma hoja cuando hay algo que deshacer; los dones de monstruo no se disipan. Atacar a quien te obedece rompe tu dominio.
+- **IA**: `controlPlays` compara lo que gana con golpear. Domina al que más pega, no destierra a su único rival y no repite en quien es inmune. Los usan liche, rakshasa, nagas, archimago, esfinges, glabrezu y los monstruos con esos dones.
+- **DM**: 🧠 junto a cada criatura en «Escena» pone un efecto sin tirada durante 1 minuto; 🧠↩ lo quita. Hay otro botón para el personaje.
+- **Final de la pelea**: si solo quedan enemigos que te obedecen, se rinden y dan sus PX. Si solo quedan desterrados, «Dejar pasar el minuto» lo termina sin esperar turnos.
+
+**Reglas de la casa**
+- El personaje dominado repite la salvación al final de cada turno, con ventaja desde la segunda, y pierde su concentración. En el manual solo salva cuando recibe daño.
+- Si estás dominado y no te quedan aliados, tu cuerpo se queda quieto en vez de herirse, y los enemigos sí te atacan.
+- Si te destierran y cae el último de los tuyos, vuelves en ese momento.
+- La ventaja por estar peleando empieza en el segundo asalto o si ya hay heridas.
+- El aliado dominado que cae queda inconsciente y vuelve con 1 PG al acabar la pelea.
+
+Corregido de paso: en combate los aliados ya no cierran el paso al personaje (5e deja cruzar su espacio), y quien huye invisible a 25 pies o más sale de la pelea en vez de alargarla sin fin. Además, en un turno confuso sin d8 de dirección, el registro guardaba un campo vacío y el ataque siguiente del personaje fallaba con «No se pudo resolver el ataque».
+
+Los conjuros que faltaban de esta familia están en el punto 42.
+
+## 42. Sugestión en combate, Compulsión, Corona de la locura, Danza irresistible y Mirada penetrante
+
+Viven también en `fh-dnd-control.js` y usan la misma pieza del punto 41. `FHDndControl.MODES` lista lo que se elige al lanzarlos.
+
+| Conjuro | `kind` | Qué hace |
+| --- | --- | --- |
+| Sugestión, Sugestión en masa (hasta 12, sin concentración) | `urge` | `rest`: baja las armas y espera. `go`: se va. Exige que te entienda (`fh-dnd-tongues.js`) y se rompe con cualquier daño. |
+| Compulsión | `march` | `steer` marca un rumbo con la acción adicional. En su turno puede golpear y luego gasta todo su paso en esa dirección, con ataques de oportunidad pero sin entrar en un peligro evidente. Salva al acabar de caminar. |
+| Corona de la locura | `crown` | Ataca cuerpo a cuerpo al compañero más herido que tenga al lado; sin nadie al lado actúa normal. Desde el turno siguiente, mantenerla cuesta la acción. |
+| Danza irresistible | `dance` | Sin salvación al caer. No avanza, ataca y salva Destreza con desventaja, y a él lo golpean con ventaja. Con su acción intenta parar. |
+| Mirada penetrante | `gaze` | `sleep`, `panic` o `sick`. En los turnos siguientes, «Mirar a otro» usa la acción sin gastar espacio (`concentration.gazed` recuerda quién resistió). |
+
+- **Final de la pelea**: si todos los enemigos en pie te hacen caso, la pelea acaba. Los de «baja las armas» se rinden, los de «vete» salen del mapa, y todos dan sus PX.
+- **IA**: mago, lamia, ginoesfinge y rakshasa lanzan Sugestión al que más pega y los entiende. Nadie ataca a quien bajó las armas o duerme mientras quede otro peleando. Un compañero gasta su acción en despertar a quien duerme por la mirada. Quien baila intenta parar si no alcanza a nadie o si es listo y tiene buena probabilidad.
+- **DM**: 🧠 también ofrece «Baja las armas» y «Baila sin parar».
+
+**Reglas de la casa**: quien ya está herido o lleva más de un asalto peleando salva con ventaja contra Sugestión. El personaje convencido repite la salvación al acabar cada turno, con ventaja desde la segunda.
+
+Corregido de paso: atacar a quien está inconsciente, aturdido o petrificado ahora da ventaja, y golpear de cerca a quien está inconsciente es crítico. Antes solo pasaba con quien estaba paralizado, así que Dormir no servía de mucho.
+
+Recipiente mágico, Geas, Telequinesis y la esfera están en el apartado 45.
+
+## 43. Conjuros que cambian el campo entero
+
+Viven en `fh-dnd-cataclysm.js`, que amplía los muros y zonas de `fh-dnd-walls.js`: usan la misma lista (`state.walls`), los mismos turnos y el mismo dibujo.
+
+- **Ráfaga de viento:** una línea de 60 × 10 pies que sale de quien la lanza y va con él. Quien empieza su turno dentro salva Fuerza o retrocede 15 pies (si choca o entra en otra zona, le pasa lo de siempre). Avanzar contra el viento cuesta el doble. Se gira con la acción adicional. Un viento fuerte deshace las nubes que toca (niebla, apestosa, aniquiladora, incendiaria) y acaba con su concentración.
+- **Invertir la gravedad:** 50 pies de radio. Quien no vuela y no tiene algo fijo a mano (pared, reja, mueble) sube sin tirada; si lo tiene, salva Destreza. Arriba no puede moverse ni alcanzar a mano a quien está abajo, y al revés; flechas y conjuros cuentan la distancia real. Al acabar cae: 1d6 por cada 10 pies y queda derribado. La altura es de 100 pies al aire libre y la del techo del mapa bajo techo (también se golpea al subir).
+- **Tormenta de venganza:** se coloca dejando a su dueño justo en el borde. Trueno al aparecer; después, al empezar cada turno suyo: ácido, seis rayos contra sus enemigos, granizo y, desde el quinto, viento helado que tapa la vista, hace difícil el terreno e impide las flechas. A los aliados los alcanza.
+- **Terremoto:** 100 pies. Al lanzarlo y al final de cada turno de su dueño, Destreza o al suelo y Constitución o se pierde la concentración. Al empezar su turno siguiente se abren de una a seis grietas de 10 a 100 pies de hondo, nunca bajo quien lo lanzó. Quien cae recibe daño de caída y trepa la mitad de su velocidad cada turno. Los edificios que se caen los decide el DM.
+- **Caparazón antivida:** 10 pies alrededor de quien lo lanza. Los vivos no entran ni salen; muertos vivientes y constructos sí. Si su dueño se mueve de modo que obligue a alguien vivo a cruzarlo, se rompe.
+- **Muro prismático:** línea de 90 pies o anillo de 30, 10 minutos, sin concentración. No puede aparecer donde hay alguien. Quien lo lanza y sus aliados lo cruzan sin daño. A 20 pies ciega (Constitución). Cruzarlo son cinco colores de 10d6 (Destreza, mitad), el añil (apresado y tres salvaciones: libre o piedra) y el violeta (cegado y Sabiduría o a otro plano: el personaje vuelve al minuto). Nada lo atraviesa volando. Romperlo capa por capa lo lleva el DM.
+- **Jaula de fuerza:** anillo de 20 pies, 1 hora, sin concentración ni salvación. No se rompe a golpes; entre los barrotes pasan flechas y conjuros.
+- **Telaraña que arde:** cualquier fuego (conjuro, aliento, muro o zona) la prende entera: 2d4 a quien empieza ahí su turno y, tras una ronda, desaparece y suelta a los enredados.
+
+Ninguna criatura del SRD trae estos conjuros en su lista, así que la IA no los lanza sola; sí los entiende cuando los sufre: rodea el muro prismático, no huye flotando y espera o dispara desde la jaula. El botón de atacar dice por qué no llegas cuando el blanco está en el aire, en una grieta, tras la jaula o al otro lado de tu caparazón.
+
+Los siete que quedaban (esfera, globo, telequinesis, antimagia, rociada, recipiente y geas) están en el apartado 45.
+
+### Detalles de la mesa que acompañan a estos conjuros
+
+- Si estás derribado y te queda movimiento, te levantas solo al caminar o atacar con los botones; también hay un botón «Levantarte».
+- Tu héroe se ve tendido cuando está derribado o a 0 PG.
+- Al empezar tu turno, o al volver a una pelea guardada, ya hay un enemigo elegido, el más cercano.
+- Los botones de arma del panel del enemigo también caminan hasta él si está lejos.
+
+## 44. Rutina de los NPC, lo que ves y cómo se llaman
+
+### Rutina
+
+- Aldeano: trabaja en su horario, come a mediodía o con hambre hasta quedar satisfecho, duerme de noche y, en su rato libre, va a un sitio concreto (la plaza, el pozo, su casa, su propio sitio) y se queda ahí unos minutos. Guardia: hace su ronda y se detiene en cada punto. Bestia: pasta un rato largo entre paseo y paseo.
+- La historia manda cuando alguien va a hablar con otra persona. Juntarse en la plaza no interrumpe el trabajo, la comida ni el sueño. Ahí forman un corro: cada quien tiene su lugar, mira al centro y no queda encimado con otro. Si alguien le tapa el paso, lo rodea.
+- El DM marca los lugares en «Lugar para la IA»; hay uno nuevo, «Punto de reunión». Sin lugares marcados, cada quien se queda donde lo pusieron.
+- Quien no está a la vista avanza una vez por segundo. Por solo caminar, la partida se guarda cada 20 segundos; lo que hace el jugador se guarda al momento.
+
+### Lo que ves
+
+- Se dibuja solo a quien tu personaje ve: línea de visión, luz y alcance. Árboles, muros y puertas cerradas tapan. Fuera de combate no basta una rendija: hay que verle también un costado.
+- El rótulo de quien no es enemigo sale a 30 pies o menos, o si lo tocas.
+
+### Cómo se llaman
+
+- La primera vez se lee lo que se ve: oficio («Tabernera»), cargo («Guardia») o aspecto («Aldeana», «Anciano», «Forastera»). Quien no es humanoide se lee con el nombre de su especie.
+- En la charla, «¿Cómo te llamas?» lo revela, sin tirada. Hace falta un idioma en común.
+- El diario, los avisos y los finales tampoco revelan nombres que tu personaje no sabe. Si oyes un nombre en una frase, ya puede leerse, aunque no sepas a quién pertenece.
+- El panel del DM muestra siempre los nombres reales. En el editor, «Cómo lo ven antes de saber su nombre» cambia el rótulo.
+- Datos: `actor.npc.met` (se presentó), `actor.npc.heard` (le suena), `actor.npc.trade` y `actor.life.trade` (oficio). Código: `FHDndNpc.describe`, `seenAs`, `veil`.
+
+## 45. Los últimos siete conjuros
+
+- **Telequinesis:** tu característica de conjuros contra su Fuerza (d20 cada uno; el empate es suyo). Hasta tamaño Enorme y 60 pies. Eliges empujar 30 pies, atraer a tu lado o alzar a 30 pies. Queda apresado hasta el final de tu turno siguiente; alzado, además, no se mueve y al soltarlo cae (3d6 y derribado). Con la concentración viva, «Mover con la mente» lo repite cada turno con la acción, sin gastar espacio. Fuera de combate suelta al momento. La usa el gigante de las nubes.
+- **Esfera resistente** (en la lista, «Esfera elástica»): Destreza; tamaño Grande o menor. Nada entra ni sale, en los dos sentidos, tampoco las zonas. Tú y los tuyos entran sin tirada. Dentro, una criatura pierde su turno. No se mueve rodando.
+- **Globo de invulnerabilidad:** 10 pies, quieto donde lo lanzas. Quien está dentro no recibe conjuros de nivel 5 o menos lanzados desde fuera (un nivel más por cada nivel de espacio sobre 6), ni el efecto de esas zonas. Hacia fuera sí se lanza. La IA no gasta conjuros contra quien está a salvo. Lo usan el archimago y el liche si enfrente hay lanzadores.
+- **Campo antimagia:** 10 pies, va contigo. No se lanzan conjuros desde dentro, hacia dentro ni desde fuera; las zonas no hacen efecto dentro y los conjuros de control quedan en pausa. La armadura animada, la espada voladora y la alfombra asfixiante caen inertes; lo invocado pierde su turno. Las bonificaciones de armas mágicas y las bendiciones ya puestas no se apagan solas: eso lo decide el DM.
+- **Rociada prismática:** cono de 60 pies. Cada quien salva Destreza y tira un d8: cinco colores de 10d6 (mitad si salva), añil (apresado y camino de volverse piedra), violeta (cegado y quizá a otro plano); con un 8, dos rayos. La mesa propone el cono que alcanza a más enemigos.
+- **Recipiente mágico** (en la lista, «Receptáculo mágico»): fuera de combate preparas la joya. Luego «Ocupar un cuerpo», con una acción, sobre un humanoide a 100 pies que ves: Carisma, y si te rechaza queda a salvo 24 horas. Usas sus PG, CA, ataques y físico con tu mente, tu clase y tus conjuros; él espera dentro. «Volver a tu cuerpo» lo devuelve con los PG que le queden, si el tuyo está a 100 pies o menos. Si el cuerpo muere, salvas Carisma contra tu propia CD: vuelves, o caes a 0 PG. Tu cuerpo vacío se marca en el suelo y nadie lo ataca.
+- **Geas:** al hablar con alguien que te entiende, fuera de combate (tarda un minuto). Sabiduría. Durante 30 días hace lo razonable que le pidas y no te ataca. Si es fuerte (más de 35 PG) y se pone en tu contra, rompe la orden y sufre 5d10 psíquicos una vez al día. Levantar maldición lo quita. La lamia y el naga guardián no lo usan en combate, por el minuto.
+
+Código: `fh-dnd-control.js` (`grasp`, `orb`, `oath`), `fh-dnd-cataclysm.js` (globo, antimagia y `spray`), `fh-dnd-walls.js` (`ward`, `nulled`), `fh-dnd-jar.js` y `warded` en el motor. Pruebas: `tests/dnd-last-spells.test.cjs`.

@@ -1,0 +1,98 @@
+/* Lumen · mundo sin cuadrícula — el trato con la gente: qué sabes de cada quien, lo que se oye al pasar, platicar, y el tiempo que todo eso toma.
+ * El jugador solo ve oficios («Herrero», «Monja», «Guardia») hasta que alguien le dice su nombre. Lo que un vecino piensa o necesita solo lo ve el DM. */
+(function (root) {
+  'use strict';
+  const {hypot, max, min, floor, abs, round, PI} = Math;
+  function create(c) {
+    const {doc, hud, el, say, people, map, place, sky, market, N, S, drawer, tag} = c, Mente = root.FHMundoMente, Tiempo = root.FHMundoTiempo, KEY = `lumen.${tag}.trato`, saved = (() => { try { return JSON.parse(root.localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
+    // Cada quien nace con su alma y se guarda aquí: la próxima vez es la misma persona.
+    const Soul = root.FHDndSoul, souls = saved.souls || {}; for (const p of c.folk || people) if (p.oficio && !p.target) Soul.attach(p, {saved: souls[p.id] || p.soul});
+    const census = c.folk || people, charla = root.FHDndTalk.create({people: census, saved: saved.charla, first: Mente.first}), read = saved.leidos || {};
+    const book = saved.book || {}, tiempo = Tiempo.create({saved: saved.tiempo}), log = []; let dm = !!saved.dm, danger = 0, open = null, crumbs = 0, fresh = 0, friends = 0, cool = {}; const me = () => c.me();
+    const note = t => { log.unshift(t); log.length = min(log.length, 14); }, label = p => Mente.label(p, book), someone = p => Mente.someone(p, book), veil = t => Mente.veil(t, census, book), first = Mente.first;
+    const keep = () => { try { root.localStorage.setItem(KEY, JSON.stringify({book, dm, tiempo: tiempo.save(), rumor: rumor?.save(), souls: Object.fromEntries((c.folk || people).filter(p => p.soul).map(p => [p.id, p.soul])), charla: charla.save(), leidos: read})); } catch {} };
+
+    // ---- globos: lo que dicen, encima de quien lo dice. Si no alcanzas a oír, solo ves que hablan.
+    const bubbles = [0, 1, 2].map(() => { const n = el('p', 'm-say'); n.hidden = true; hud.prepend(n); return {n, p: null, left: 0}; });
+    const audible = (p, r) => { const m = me(); return !!m && N.hears(place.space, {w: m}, {at: N.eye(p), r}); };
+    function bubble(p, text, r = 8) { const m = me(); if (!m || !p.w || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 17) return false; const ok = audible(p, r), b = bubbles.find(b => b.p === p) || bubbles.find(b => !b.p) || bubbles.sort((a, b) => a.left - b.left)[0]; b.p = p; b.left = 1.6 + text.length * .05; b.n.textContent = ok ? text : '…'; b.n.classList.toggle('far', !ok); if (ok) for (const n of Mente.overhear(text, census, book)) { fresh = 1; note(`El jugador oyó el nombre de ${n}.`); } return ok; }
+    // Lo que se dice en voz alta por oficio (relevos, compras) o porque algo pasó contigo.
+    function voice(p, text, tone = 'voz') { const heard = bubble(p, text, tone === 'voz' ? 7 : 26); if (tone !== 'voz' && heard) say(`${label(p)}: «${text}»`, tone, {quiet: true}); }
+    const rumor = map.guiones && root.FHMundoRumor ? root.FHMundoRumor.create({people: census, guiones: map.guiones, news: map.news || [], saved: saved.rumor, line: (id, text) => { const p = people.find(q => q.id === id); if (p) { p.b?.feel?.('feliz', .8); bubble(p, text); } }, note, talk: charla}) : null;
+
+    // ---- platicar
+    const say2 = (n, cls, t) => { const x = el(n, cls, t); return x; };
+    let hero = null, turn = null, follow = null;
+    function close() { open = null; follow = null; drawer.hidden = true; drawer.classList.remove('talk'); }
+    function talk(p) {
+      if (p.mind.asleep) return say(`${label(p)} duerme.`, 'ya', {short: 'Duerme'}); const armed = c.bare() && !c.focus(), v = Mente.prudent(p, 'platica', {armed}); c.turnTo(p.w.pos); p.chat = 5; sky.pass(1);
+      const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)}; if (p.soul) r.text = charla.greet(p, hero, {...turn, ok: r.ok, tense: r.tense, night: sky.view.night > .6, wet: st.wet, tired: st.tired, armed: st.armed}); if (p.shop) p.deal = {k: r.tense ? 1.2 : r.ok ? .9 : 1, day: floor((sky.view.minute || 0) / 1440)}; p.b.feel(r.ok ? 'feliz' : r.tense ? 'enojo' : 'triste', 1.8); note(`${first(p)}: ${v.why}; Persuasión ${r.total} contra CD ${r.dc}.`); bubble(p, r.text, 12);
+      if (!v.ok && !r.ok) return say(`${label(p)}: «${r.text}»`, 'bad', {quiet: true}); open = {p, r, asked: {}}; follow = null; show(`«${r.text}»`, `Persuasión: ${r.total}`);
+    }
+    function show(text, small = '') {
+      const {p, r} = open, head = el('header'), x = el('button', '', '✕'), words = el('p', 'm-words', text), list = el('div', 'm-row'); x.type = 'button'; x.setAttribute('aria-label', 'Terminar la plática'); x.onclick = close; head.append(el('h2', '', label(p)), x); words.setAttribute('role', 'status'); const add = (t, help, f) => { const b = el('button', '', t); b.type = 'button'; if (help) b.title = help; b.onclick = f; list.append(b); };
+      const J = c.jobs?.(), deal = open.deal; if (deal) { for (const o of deal) add(o.name, '', () => { open.deal = null; const t = o.f(); sky.pass(1); keep(); if (t) { bubble(p, t.replace(/[«»]/g, ''), 8); show(t); } }); add('Otra cosa', '', () => { open.deal = null; show(text, small); }); add('Adiós', '', close); return paint(); }
+      if (p.soul && follow) { add('Pienso igual', '', () => chat(p, 'si')); add('No lo veo así', '', () => chat(p, 'no')); add('¿Por qué?', '', () => chat(p, 'porque')); add('Otra cosa', '', () => { follow = null; show(text, small); }); add('Adiós', '', close); return paint(); }
+      if (J) { for (const j of J.ready(p.id)) add('Entregar ' + J.thing(j), '', () => { const t = J.deliver(j); if (t) show(t); }); if (J.has(p.id)) add('¿Hay trabajo?', '', () => { const o = J.ask(p.id); open.deal = o.options; show(`«${o.text}»`); }); }
+      if (!Mente.met(p, book)) add('¿Cómo te llamas?', '', () => ask(p)); if (market && p.shop && p.mind.selling) add('Vender lo que traes', '', () => { drawer.classList.remove('talk'); open = null; p.chat = 8; c.trade(p, r); });
+      if (p.soul) { const l = charla.subjects(p, hero, {...turn, storm: sky.view.fall > .3, night: sky.view.night > .6, temp: sky.view.temp}).filter(o => !open.asked[o.id]), mine = l.filter(o => !o.id.startsWith('tema:')); for (const o of [...l.filter(o => o.id.startsWith('tema:')), ...mine.slice(-1)]) add(o.title, '', () => chat(p, o.id)); if (!read[p.id] && Object.keys(open.asked).length) add('Fijarte en cómo es', 'Perspicacia', () => gaze(p)); }
+      if (rumor) { const own = rumor.options(p.id).slice(0, 3); if (!own.some(o => o.verb === 'rumors')) add('¿Qué se oye por ahí?', '', () => hearsay(p)); for (const o of own) add(veil(o.title), o.help, () => pick(p, o)); } add('Adiós', '', close); paint();
+      function paint() { drawer.className = 'm-panel talk'; drawer.setAttribute('aria-label', 'Plática'); drawer.replaceChildren(head, words, ...(small || read[p.id]?.length ? [el('p', 'm-help', small || read[p.id].join(' '))] : []), list); drawer.hidden = false; x.focus({preventScroll: true}); }
+    }
+    // Seguir la plática: el motor arma la respuesta con su alma, y lo que dices cambia cuánto confía en ti.
+    function chat(p, what) { open.asked[what] = true; sky.pass(what.length > 3 ? 2 : 1); const a = charla.reply(p, hero, what, turn); if (!a) return close(); follow = a.open ? a.topic : null; bubble(p, a.text, 8); note(`${first(p)} confía ${charla.bond(p.id).toFixed(1)} en el jugador.`); keep(); show(`«${a.text}»`); }
+    // Perspicacia: cuanto mejor la mirada, más se le nota.
+    function gaze(p) { open.asked.gaze = true; read[p.id] = []; const d = c.roll(), total = d + floor(((hero.wis ?? 10) - 10) / 2), dc = charla.veil(p), ok = d === 20 || d > 1 && total >= dc; if (ok) read[p.id] = Soul.glimpse(p.soul, d === 20 ? 10 : total - dc); keep(); show(ok ? read[p.id].join(' ') : 'No le sacas nada con la mirada.', `Perspicacia: ${total}`); }
+    function ask(p) {
+      const st = open.asked; sky.pass(1); if (st.name) return show('«Ya te dije que no.»'); const good = open.r.ok || c.roll() + c.sheet().persuasion >= N.difficulty(p, {drawn: c.bare(), focus: c.focus()}) - 3; if (!good) { st.name = true; return show(`«${charla.name(p, false)}»`); }
+      const was = book[p.id]; book[p.id] = 'trato'; keep(); show(`«${charla.name(p, true)}»`, was === 'oido' ? 'Ya habías oído ese nombre. Ahora sabes de quién es.' : `Ahora sabes cómo se llama: ${p.oficio.toLowerCase()}.`);
+    }
+    function hearsay(p) { sky.pass(2); const t = open.asked.news ? null : rumor.gossip(p.id); open.asked.news = true; if (!t) return show('«Nada que no sepas ya.»'); const x = 'Dicen que ' + t; Mente.overhear(x, census, book); show(`«${x}»`); }
+    function pick(p, o) {
+      let roll = null, extra = {}; const mod = {persuasion: c.sheet().persuasion}[o.skill] ?? max(0, c.sheet().persuasion - 1); sky.pass(o.skill ? 3 : 2); if (o.skill) { const d = c.roll(), dc = rumor.dc(p.id, o.verb), total = d + mod; roll = {total, dc, ok: d === 20 || d > 1 && total >= dc}; extra = {success: roll.ok, natural: d, margin: total - dc}; }
+      const out = rumor.choose(p.id, o.verb, extra), lines = out.lines.filter(l => l.id === p.id).map(l => l.text); for (const t of lines) for (const n of Mente.overhear(t, census, book)) note(`El jugador oyó el nombre de ${n}.`); if (lines[0]) bubble(p, lines[0], 12); keep(); if (open) show(lines.map(t => `«${t}»`).join(' ') || veil(out.notes[0] || '') || '«…»', [roll && `${{persuasion: 'Persuasión', insight: 'Perspicacia', deception: 'Engaño', intimidation: 'Intimidación'}[o.skill] || 'Tirada'}: ${roll.total}. ${roll.ok ? 'Funciona.' : 'No funciona.'}`, lines.length && veil(out.notes.join(' '))].filter(Boolean).join(' '));
+    }
+
+    // ---- lo que la gente vio de ti se cuenta después
+    const zone = pos => { let best = null, d = 1e9; for (const [n, x, z] of map.signs || []) { const k = hypot(x - pos[0], z - pos[2]); if (k < d) { d = k; best = n; } } return best ? best.toLowerCase().replace(/ «.*»/, '') : 'la calle'; };
+    function seen(p, kind) { const now = sky.game.clock.minutes, k = kind + p.id; if (cool[k] !== undefined && abs(now - cool[k]) < 45) return false; cool[k] = now; const at = zone(me().pos); rumor?.tell(kind === 'arma' ? `hay un forastero con el arma en la mano, cerca de ${/^(puerta|plaza|posada|panadería|herrería|tienda|muralla|orilla|granja)/.test(at) ? 'la ' : 'el '}${at}.` : `alguien anda a escondidas cerca de ${/^(puerta|plaza|posada|panadería|herrería|tienda|muralla|orilla|granja)/.test(at) ? 'la ' : 'el '}${at}.`, [p.id]); return true; }
+    // ¿Es prudente meterse? Quien no vigila mejor avisa, y solo si hay guardia cerca.
+    function react(p, {armed, sneaking}) {
+      if (p.watch || !(armed || sneaking) || !seen(p, armed ? 'arma' : 'sigilo')) return; const m = me(), guard = people.find(q => q.watch && q.w && q.mind && !q.mind.asleep && hypot(q.w.pos[0] - p.w.pos[0], q.w.pos[2] - p.w.pos[2]) < 26), v = Mente.prudent(p, 'avisa', {armed, sneaking, guard: !!guard, far: hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 6});
+      if (v.ok) { voice(p, armed ? '¡Guardia! ¡Trae un arma!' : '¡Guardia! Ahí hay alguien.', 'bad'); guard.mind.hear({at: [...m.pos], r: 14, what: 'grito'}); guard.heed = {at: [...m.pos], t: 3}; } else bubble(p, armed ? 'Mejor me voy por otro lado.' : 'Yo no vi nada.', 6); note(`${first(p)} te vio ${armed ? 'armado' : 'a escondidas'}: ${v.ok ? 'avisa' : 'se calla'} (${v.why}).`);
+    }
+
+    // ---- tiempo
+    const span = Tiempo.span; function busy(what, minutes) { if (danger > .5) { say('No es momento: hay peligro cerca.', 'bad', {short: 'Peligro cerca'}); return false; } const t = tiempo.begin(what, minutes); close(); say(tiempo.players.size > 1 ? `${t.name}: ${span(t.left)}. El tiempo corre más aprisa para todos.` : `${t.name}: ${span(t.left)}.`); return true; }
+    const I = root.FHMundoMarco, plate = el('button', 'm-busy'); plate.type = 'button'; plate.hidden = true; plate.onclick = () => { const t = tiempo.stop(); if (t) say(`Dejas de ${t.what === 'espera' ? 'esperar' : t.what === 'faena' ? 'trabajar' : t.what === 'viste' ? 'cambiarte' : 'descansar'}. Te faltaban ${span(t.left)}.`); }; hud.append(plate);
+    function pals(n, b) { friends = n; for (let i = 1; i <= 4; i++) { const id = 'p' + i; if (i > n) { tiempo.leave(id); continue; } tiempo.join(id); if (i <= b) { if (!tiempo.task(id)) tiempo.begin('largo', 480, id); } else tiempo.stop(id); } }
+    // Devuelve los minutos del juego que pasan en este paso.
+    function flow(dt) {
+      danger = c.peril?.() || people.some(p => p.mind?.chasing) ? 1 : max(0, danger - dt / 6); tiempo.danger = danger; const mine = tiempo.task(), m = me(); if (mine && (danger > .5 || m && m.speed > .8)) { tiempo.stop(); if (!mine.pace && mine.what !== 'sueno') say(danger > .5 ? 'Algo te interrumpe.' : `Dejas de ${mine.what === 'espera' ? 'esperar' : mine.what === 'faena' ? 'trabajar' : mine.what === 'viste' ? 'cambiarte' : 'descansar'}.`, danger > .5 ? 'bad' : '', {short: danger > .5 ? 'Interrumpido' : ''}); }
+      const r = tiempo.step(dt); for (const d of r.done) { if (d.id === tiempo.me) ['sueno', 'faena', 'viste'].includes(d.what) || say(`${d.name}: terminado. Son las ${sky.view.clock}.`, 'good', {short: `${d.name} · listo`}); else tiempo.begin('largo', 480, d.id); } const t = tiempo.task(); plate.hidden = !t || !!t.pace; if (t) { const w = span(t.left); if (plate.dataset.w !== t.name + w) { plate.dataset.w = t.name + w; plate.replaceChildren(I.icon(doc, 'reloj'), w, I.icon(doc, 'cerrar')); plate.setAttribute('aria-label', `${t.name}: faltan ${w}. Toca para dejarlo.`); } } return r.minutes;
+    }
+    const world = () => { const m = me(); return {minute: (sky.view.minute || 0), me: m, danger: danger > .5, armed: c.bare() && !c.focus(), storm: sky.view.fall > .3, night: sky.view.night > .6, temp: sky.view.temp, near: p => m ? hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) : 1e9}; };
+    let soldout = 0;
+    function step(dt) {
+      if (rumor && !sky.view.moving) rumor.step(dt, world()); if (open) { const p = open.p, m = me(); if (drawer.hidden) open = null; else if (!m || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 3.6 || p.mind.chasing) close(); else p.chat = max(p.chat, 1.5); }
+      if ((crumbs += dt) > 15) { crumbs = 0; keep(); if (rumor && market) for (const id in market.shops) { const s = market.shops[id], g = Object.keys(s.stock).find(k => s.stock[k] === 0), who = people.find(p => p.shop === id); if (g && who) rumor.tell(`ya no queda ${S.GOODS[g].name.toLowerCase()} hasta mañana.`, [who.id]); } }
+      for (const b of bubbles) if (b.p && (b.left -= dt) <= 0) b.p = null;
+    }
+    // ---- letreros: el oficio, y nada más. El DM ve también el nombre, lo que hace y cómo se siente.
+    const tags = [0, 1, 2, 3].map(() => { const n = el('span', 'm-who'); n.hidden = true; hud.prepend(n); return n; }), state = p => p.mind.day ? `${first(p)} · ${p.mind.does}, ${Mente.feels(p, p.mind.day.needs)}` : first(p);
+    function draw(pin, W, H) {
+      const m = me(), top = p => [p.w.pos[0], p.w.pos[1] + (p.w.rest ? p.w.rest.seat.kind === 'acuesta' ? .9 : p.b.height * .8 : p.b.height) + .2, p.w.pos[2]]; for (const b of bubbles) if (b.p?.w) { const t = top(b.p); t[1] += .16; pin(b.n, t, b.p.known, W, H); } else b.n.hidden = true;
+      const close = people.filter(p => p.mind && p.known && !c.still?.(p) && !bubbles.some(b => b.p === p)).map(p => ({p, d: hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2])})).filter(v => v.d < (dm ? 16 : 8)).sort((a, b) => a.d - b.d); tags.forEach((n, i) => { const v = close[i]; if (!v) { n.hidden = true; return; } pin(n, top(v.p), true, W, H); const t = dm ? state(v.p) : label(v.p); if (n.textContent !== t) n.textContent = t; });
+    }
+    // Lo que ve el DM: qué trae cada quien en la cabeza, qué se rumora de verdad y qué les sopla el Director.
+    function dmView() {
+      const box = el('div', 'm-dm'), v = rumor?.dmView(), ul = (t, l) => { if (!l.length) return; box.append(el('h3', '', t)); const u = el('ul', 'm-can'); for (const x of l) u.append(el('li', '', x)); box.append(u); }; if (v) ul('El rumor de verdad', [v.truth, ...v.labels.map((n, i) => `${n}: ${[v.tracks.truth, v.tracks.cover, v.tracks.exposure][i] ?? 0}`)]);
+      const B = c.bienes?.(); if (B) ul('Bolsa, arcón y lo que cree que le falta', Object.values(B.all).map(o => { const p = (c.folk || people).find(q => q.id === o.id); return p && `${first(p)}: trae ${S.coins(o.bolsa)}, guarda ${S.coins(o.arca)}. ${p.shop ? '' : 'Compraría: ' + ((B.wants(p) || []).slice(0, 3).map(g => S.GOODS[g].name.toLowerCase()).join(', ') || 'nada') + '.'}`; }).filter(Boolean));
+      if (c.hogar) ul('Agua y comida en casa', Object.values(c.hogar.homes).filter(h => !h.sola).map(h => `${map.shops?.[h.id]?.name || (census.find(p => p.home === h.id) ? 'Casa de ' + first(census.find(p => p.home === h.id)) : h.id)}: tinaja ${c.hogar.say(h.id)} (${Math.round(h.agua)} litros)${h.fuera ? ', alguien fue por agua' : ''}; ${h.comida.length} de comida${h.comida.some(f => f.sal) ? ', parte en sal' : ''}.`)); ul('De qué platican', (rumor?.themes || []).map(t => `${t.who.map(id => first(census.find(p => p.id === id) || {name:id})).join(' y ')}: ${t.name} (${t.why}).`)); ul('El Director sopla', [...(v?.hints || []).slice(0, 4).map(h => `A ${h.to}: ${h.text}`), ...people.filter(p => p.mind?.day?.own).map(p => `${first(p)} cambia de planes: ${Mente.feels(p, p.mind.day.needs)}.${p.mind.day.own.hints[0] ? ' ' + p.mind.day.own.hints[0] : ''}`)]); ul('Quién te recuerda', people.filter(p => p.mind?.memory).map(p => { const m = p.mind.memory, O = root.FHMundoOjos; return `${first(p)} te vio hace ${O.say(m.ago)}; se le olvida en ${O.say(m.left)}.`; })); ul('Últimas decisiones', log.slice(0, 8)); if (map.settlement) { const E = root.FHMundoEirden, config = map.settlement, local = census.filter(p => p.day), active = local.filter(p => p.w).length, lines = [`Censo del centro: ${local.length} vecinos, ${active} con cuerpo; ${place.houses.length} edificios.`]; if (E.REALMS[config.realm] && (!config.kind || E.SIZES[config.kind])) { const w = E.settle(config.people, config); lines.push(`${w.name} de ${w.people} habitantes: ${w.houses} casas, ${w.stalls} puestos, ${w.guards} guardias (${w.watch} por turno) y ${w.levy} en leva.`, `Come ${w.food} kg y bebe ${w.water.toLocaleString('es')} litros al día.`); } else lines.push(`${config.people} habitantes del asentamiento; aún no hay datos económicos del reino ${config.realm}.`); ul('El lugar, según Eirden', lines); } return box;
+    }
+    // El DM puede volver a tirar el alma de alguien; se guarda en el momento.
+    function reroll(p) { Soul.attach(p, {seed: p.id + Math.random()}); delete read[p.id]; keep(); }
+    return {note, book, tiempo, rumor, charla, reroll, label, someone, veil, voice, bubble, talk, react, seen, flow, step, draw, busy, pals, dmView, close, keep, state, get friends() { return friends; }, get busyPals() { return [...tiempo.players].filter(([k, v]) => k !== tiempo.me && v).length; }, get dm() { return dm; }, set dm(v) { dm = !!v; keep(); }, get danger() { return danger; }, get talking() { return open?.p || null; }};
+  }
+  root.FHMundoTrato = Object.freeze({create});
+})(typeof globalThis !== 'undefined' ? globalThis : this);

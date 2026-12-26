@@ -26,6 +26,9 @@
     let a = h >>> 0;
     return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   }
+  /* El guardado de la partida se identifica por la fecha del mapa: cada aldea necesita la suya
+   * para no abrir la partida de otra. Sale de la semilla, así la misma aldea conserva su guardado. */
+  function mapDate(...parts) { let h = 2166136261; for (const c of 'aldea|' + parts.join('|')) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return new Date(Date.UTC(2001, 0, 1) + (h >>> 0) * 1000).toISOString(); }
   const overlap = (a, b, m = 0) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 
   /* Lotes candidatos a ambos lados de las cuatro calles. face = lado de la puerta. */
@@ -96,6 +99,8 @@
     items.push({id: 'calle_ns', type: 'cobblestone', x: r0, y: 2, w: ROAD, h: SIZE - 4, label: 'Calle del pozo'});
     // Plaza: pozo, puesto del mercado y cambista; braseros en las esquinas.
     furniture('barril_madera_medieval', C + 0.5, C + 0.5, 0, {label: 'Pozo', lifePlace: {kind: 'water'}});
+    // Donde se junta la gente cuando no trabaja.
+    furniture('banco_largo_medieval', C - 0.5, C + 3.4, 0, {label: 'Banco de la plaza', lifePlace: {kind: 'social'}});
     furniture('mesa_taberna_medieval', C - 3.5, C - 4, 0, {label: 'Puesto del mercado', shop: {vendor: 'market'}});
     furniture('mesa_pequena', C + 4, C - 4, 0, {label: 'Cambista', shop: {vendor: 'changer', fee: 0.05}});
     for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) furniture('brasero_medieval', C + dx * (PLAZA / 2 - 0.8), C + dy * (PLAZA / 2 - 0.8), 0, {label: 'Brasero de la plaza'});
@@ -188,11 +193,11 @@
     }
 
     // Pobladores: cada casa con 1–2 vecinos; trabajos repartidos; guardias del cuartel.
-    const jobs = [...buildings.filter(b => b.work).map(b => b.work), ...fields.map(f => f.id)];
+    const jobs = [...buildings.filter(b => b.work).map(b => ({id: b.work, trade: b.kind})), ...fields.map(f => ({id: f.id, trade: 'field'}))];
     let j = 0;
     for (const h of buildings.filter(b => b.kind === 'house')) for (let k = 0; k < h.residents; k++) {
       const work = jobs.length ? jobs[j++ % jobs.length] : undefined;
-      population.push({bestiaryId: 'commoner', relation: 'neutral', at: h.home, life: {role: 'villager', tag: h.tag + (k ? '_' + (k + 1) : ''), home: h.home, ...(work ? {work} : {})}});
+      population.push({bestiaryId: 'commoner', relation: 'neutral', at: h.home, life: {role: 'villager', tag: h.tag + (k ? '_' + (k + 1) : ''), home: h.home, ...(work ? {work: work.id, trade: work.trade} : {}), ...(work?.trade === 'tavern' ? {workFrom: 600, workTo: 1320} : {})}});
     }
     const barracks = buildings.find(b => b.kind === 'barracks');
     if (barracks) for (let k = 0; k < 3; k++) population.push({bestiaryId: 'guard', relation: 'neutral', at: barracks.home, life: {role: 'guard', tag: 'guardia_' + (k + 1), group: 'aldea', home: barracks.home, post: barracks.post}});
@@ -206,13 +211,13 @@
     items.push(spawn);
     const floorId = 'aldea';
     return {
-      schema: 'forest-horror-map-v1', version: 1, title: name, createdAt: new Date(0).toISOString(),
+      schema: 'forest-horror-map-v1', version: 1, title: name, createdAt: mapDate(seed, houseCount, waterMode),
       units: {gridPx: 70, columns: SIZE, rows: SIZE, fitGridToImage: false, feetPerCell: 5, metersPerCell: 1.524, snapCell: 1, originPx: {x: 0, y: 0}},
       itemDefs: [], mainFloorId: floorId,
       environment: {enabled: true, version: 1, terrain: {seed: seed + '-relieve', amplitudeM: 1.2, wavelengthM: 65, transitionM: 8, meshStepM: 1.5}, forest: {seed: seed + '-bosque', density: 0.65, spacingM: 5, sectorM: 24}},
       floors: [{id: floorId, name, elevationFt: 0, ceilingHeightFt: 10, reference: null, roof: {enabled: true, shape: 'gable', ridgeAxis: 'auto', riseFt: 6, coverColor: '#7A5A34', chimneyFt: 3}, items}],
-      initialGameState: {flags: {}, inventory: [], clock: {year: 2026, month: 6, day: 1, minutes: 7 * 60}, player: {floorId, x: (spawn.x + 0.5) * 1.524, z: (spawn.y + 0.5) * 1.524}},
-      dndPopulation: population,
+      initialGameState: {flags: {}, inventory: [], clock: {year: 2026, month: 6, day: 1, minutes: 7 * 60}, player: {floorId, x: spawn.x * 1.524, z: spawn.y * 1.524}},
+      dndPopulation: population, dndStory: {id: 'testigo', place: 'el bosque', spots: []},
       notes: 'Aldea generada · semilla «' + seed + '» · ' + buildings.length + ' edificios, ' + fields.length + ' campos, ' + population.length + ' pobladores.' + (waters.length ? ' Agua: ' + waters.map(w => w.label).join(', ') + '.' : '')
     };
   }

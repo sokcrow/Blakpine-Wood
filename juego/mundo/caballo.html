@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,"><title>Black Pine · Caballo</title>
+<style>
+body{margin:0;background:#162420;color:#f6eddb;font:16px system-ui;overflow:hidden}
+canvas{display:block;touch-action:none;cursor:grab}
+header,footer{position:fixed;left:0;right:0;text-align:center}header{top:5%;pointer-events:none}footer{bottom:6%}
+small{letter-spacing:4px;color:#ebbe81}h1{margin:6px;font:36px Georgia}
+button{border:1px solid #ffffff42;color:inherit;background:#192824;border-radius:24px;padding:12px clamp(9px,3vw,26px);font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#efc38c;color:#182420}
+p{color:#ccdbce;font-size:14px}
+
+
+@media(max-height:480px){header{top:2%}h1,footer p{display:none}footer{bottom:2%}button{padding:7px 12px}}
+</style>
+<header><small>BLACK PINE</small><h1>Caballo</h1></header>
+<footer><p id="info">Cargando el modelo…</p>
+<button aria-pressed="true">Reposo</button> <button>Paso</button> <button>Trote</button> <button>Galope</button></footer>
+<script src="../assets/vendor/three.min.js"></script>
+<script src="../assets/vendor/GLTFLoader.js"></script>
+<script src="../core/fh-soft-renderer.js?v=20261224-lumen109"></script>
+<script src="fh-mundo-forma.js"></script>
+<script src="fh-mundo-caballo-malla.js"></script>
+<script src="fh-mundo-cosas.js"></script>
+<script src="fh-mundo-transporte.js?v=20261224-ik-casco"></script>
+<script>
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(35,1,.1,100);
+const renderer=FHSoftRenderer.create(THREE,{antialias:true});
+renderer.setClearColor(0x213530);
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+document.body.prepend(renderer.domElement);
+scene.background=new THREE.Color(0x213530);
+scene.fog=new THREE.Fog(0x213530,5,17);
+scene.add(new THREE.HemisphereLight(0xfff5df,0xc7c2bf,1.25));
+const sun=new THREE.DirectionalLight(0xffe0b2,1.55);
+sun.position.set(4,7,3);scene.add(sun);
+const ground=new THREE.GridHelper(60,60,0x52665a,0x354d43);
+scene.add(ground);
+const T=FHMundoTransporte,rig=T.buildHorse({model:()=>new THREE.Group(),flat:!!renderer.isSoftRenderer},FHMundoCosas);
+scene.add(rig.node);
+const buttons=[...document.querySelectorAll('button')],clock=new THREE.Clock();
+let gear=0,angle=1.16,speed=0;
+const pos={x:0,z:0,yaw:0,ridden:true};
+buttons.forEach((b,i)=>b.onclick=()=>{
+ gear=i;
+ buttons.forEach(x=>x.setAttribute('aria-pressed',x===b));
+});
+const canvas=renderer.domElement;
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))angle-=e.movementX*.012};
+onresize=()=>{
+ renderer.setSize(innerWidth,innerHeight);
+ camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+};
+onresize();
+THREE.DefaultLoadingManager.onError=()=>document.querySelector('#info').textContent='Error de carga. Recarga la página.';
+function frame(){
+ const dt=Math.min(.05,clock.getDelta());
+ speed+=([0,1.65,3.25,5.5][gear]-speed)*dt*8;
+ pos.z+=speed*dt;
+ T.poseRig(rig,pos,0,dt);
+ rig.node.position.z=0;
+ ground.position.z=-pos.z%1;
+ if(rig.glbState==='ready')document.querySelector('#info').textContent='Arrastra para girar la cámara'+(renderer.isSoftRenderer?' · Vista sencilla':'');
+ else if(rig.glbState==='error'||!rig.glbState)document.querySelector('#info').textContent='No se pudo cargar el modelo. Puedes volver al juego.';
+ const r=Math.max(7.1,6.3/camera.aspect,7.1*520/innerHeight);
+ camera.position.set(r*Math.sin(angle),2.25,r*Math.cos(angle));
+ camera.lookAt(0,1.14,0);
+ renderer.render(scene,camera);requestAnimationFrame(frame);
+}
+frame();
+</script></html>

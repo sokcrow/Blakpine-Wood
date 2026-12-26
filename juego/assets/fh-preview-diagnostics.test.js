@@ -125,7 +125,13 @@ test('el watchdog detecta ausencia de fotogramas y respeta pestañas ocultas',()
  e.window.dispatch('message',{source,data:{type:'FOREST_PREVIEW_DIAGNOSTIC',kind:'frame'}});
  e.document.hidden=true;e.advance(9000);assert.deepEqual(failures,[]);
  e.document.hidden=false;e.document.dispatch('visibilitychange',{});e.advance(1000);assert.deepEqual(failures,[]);
- e.advance(9000);assert.match(failures[0],/8 segundos/);
+ for(let i=0;i<9;i++)e.advance(1000);assert.match(failures[0],/8 segundos/);
+});
+test('pensar una respuesta con calma no cuenta como motor detenido',()=>{
+ const e=environment(),source={},failures=[];
+ e.api.mount({container:{ownerDocument:e.document,appendChild(){}},frame:{contentWindow:source},onFailure:x=>failures.push(x)});
+ const frame=()=>e.window.dispatch('message',{source,data:{type:'FOREST_PREVIEW_DIAGNOSTIC',kind:'frame'}});
+ frame();e.advance(1000);e.advance(60000);assert.deepEqual(failures,[],'la página entera estaba en pausa');frame();e.advance(1000);assert.deepEqual(failures,[]);
 });
 
 test('el informe distingue bloqueo de movimiento y estado de render sin copiar la partida',()=>{

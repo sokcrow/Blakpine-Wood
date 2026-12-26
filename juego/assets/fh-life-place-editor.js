@@ -9,7 +9,7 @@
   const commit = () => { try { win.eval('record')(); } catch (_) {} try { win.render(); } catch (_) {} };
   const reopen = () => { try { win.openInspector(); } catch (_) {} };
   const KINDS = [['', '— Ninguno —'], ['home', 'Casa'], ['work', 'Trabajo'], ['food', 'Comida / despensa'], ['field', 'Cultivo / pasto'], ['bed', 'Cama'],
-    ['den', 'Guarida de bestias'], ['post', 'Puesto de guardia'], ['patrol', 'Punto de patrulla'], ['barracks', 'Cuartel'], ['water', 'Agua para beber']];
+    ['den', 'Guarida de bestias'], ['post', 'Puesto de guardia'], ['patrol', 'Punto de patrulla'], ['barracks', 'Cuartel'], ['water', 'Agua para beber'], ['social', 'Punto de reunión']];
   const el = (tag, text, cls) => { const e = doc.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
   const clean = v => String(v || '').trim().replace(/\s+/g, '_').slice(0, 60);
 
