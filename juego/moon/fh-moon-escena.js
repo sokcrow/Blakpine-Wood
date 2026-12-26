@@ -24,7 +24,7 @@
     ],
     grass: [[-6, -7.4, 3], [3, -8, 3], [9, -6.6, 2.4], [-13, -3, 2.4], [13, 3, 2.4], [-10, 6.4, 2.6], [0, 7.6, 2.8], [8, 6.8, 2.6]].map(([x, z, r]) => ({x, z, r, h: .55, thin: 9}))
   };
-  const CASA = {heroe: [[-2.5, .3], [-3.9, -2], [-5, 1.8]], rival: [[2.3, .2], [3.9, -2.6], [4.3, 2.7]]};
+  const CASA = {heroe: [[-2.7, -.2], [-4.3, -2.4], [-3.7, 2.6]], rival: [[2.7, .1], [4.2, -2.2], [3.9, 2.3]]};
   const CLIPS = ['Reposo', 'En guardia', 'Correr', 'Ataque', 'Ataque especial', 'Combo', 'Victoria', 'Caminar'];
 
   function create({THREE, canvas, renderer, win = root, doc = root.document, motor, clase = {}, suena = () => {}, quieto = false} = {}) {
@@ -44,7 +44,7 @@
         b.play('En guardia'); b.step(Math.random()); actores.set(u.id, a); avisa(++hechos, unidades.length);
       }));
     }
-    function pon(unidades) { for (const u of unidades) { const a = actores.get(u.id); if (!a) continue; a.visto = {hp: u.hp, maxHp: u.maxHp, sp: u.sp, estados: JSON.parse(JSON.stringify(u.estados)), aturde: u.aturde, subido: u.subido, umbrales: u.umbrales, cruzados: u.cruzados, velocidad: u.velocidad, nombre: u.nombre, cae: u.cae}; a.hpAnte ??= u.hp; if (!u.cae) { a.caida = 0; a.cae = 0; a.b.group.visible = true; a.b.fade?.(1); a.b.closed?.(false); } } }
+    function pon(unidades) { for (const u of unidades) { const a = actores.get(u.id); if (!a) continue; a.visto = {hp: u.hp, maxHp: u.maxHp, sp: u.sp, estados: JSON.parse(JSON.stringify(u.estados)), aturde: u.aturde, subido: u.subido, umbrales: u.umbrales, cruzados: u.cruzados, velocidad: u.velocidad, nombre: u.nombre, cae: u.cae}; a.hpAnte ??= u.hp; if (u.cae) { if (!a.cae) { a.cae = 9; a.caida = 1; } } else { a.caida = 0; a.cae = 0; a.b.group.visible = true; a.b.fade?.(1); a.b.closed?.(false); } } }
 
     // ---- el guion de un turno
     function juega(eventos, {hud, alFin}) {
@@ -63,7 +63,7 @@
       while (i < eventos.length) {
         const g = eventos[i]; if (g.e !== 'accion') { if (g.e === 'finTurno') { aplica(g, max(t0, vuelta)); i++; continue; } resto(g, max(ultimo + .2, t0)); ultimo = max(ultimo + .2, t0); t0 = ultimo; i++; continue; }
         const grupo = []; i++; while (i < eventos.length && eventos[i].e !== 'sigue') grupo.push(eventos[i++]); i++;
-        const {a, b} = g, choque = g.tipo === 'choque', pa = {...P.get(a)}, pb = {...P.get(b)}, inicio = max(t0, libre[a] || 0, libre[b] || 0), dx = pb.x - pa.x, dz = pb.z - pa.z, dist = hypot(dx, dz) || 1, ux = dx / dist, uz = dz / dist, A = actores.get(a), B = actores.get(b), brecha = .62 + (A.alto + B.alto) * .2;
+        const {a, b} = g, choque = g.tipo === 'choque', pa = {...P.get(a)}, pb = {...P.get(b)}, inicio = max(t0, libre[a] || 0, libre[b] || 0), dx = pb.x - pa.x, dz = pb.z - pa.z, dist = hypot(dx, dz) || 1, ux = dx / dist, uz = dz / dist, A = actores.get(a), B = actores.get(b), brecha = .84 + (A.alto + B.alto) * .2;
         const corre = clamp((choque ? (dist - brecha) / 2 : dist - brecha) / RITMO.carrera, RITMO.minima, RITMO.maxima), llega = inicio + corre; let cx, cz, tc = inicio, eje = {x: ux, z: uz};
         const lanzas = grupo.filter(x => x.e === 'lanza');
         en(inicio, () => { fase = 'accion'; lado = -lado; meta.par = [a, b]; hud.abre(g, {t: inicio, llega, n: lanzas.length}); suena('corre'); });
@@ -108,7 +108,7 @@
         const L = sky.view.tint || [1, 1, 1], w = 1 + a.brillo * .9; a.b.tint(min(2, (L[0] ?? 1) * w), min(2, (L[1] ?? 1) * w * (1 - a.brillo * .2)), min(2, (L[2] ?? 1) * w * (1 - a.brillo * .25))); if (a.cae) { a.cae += dt; const v = clamp(2.4 - a.cae, 0, 1); a.b.fade(v); a.vela = 1; if (v <= 0) a.b.group.visible = false; a.sombra.material.opacity = v; } 
         a.sombra.visible = a.b.group.visible; a.sombra.position.set(a.x, y + .02, a.z); a.sombra.rotation.set(-PI / 2, 0, 0); if (a.visto) { a.hpAnte = a.hpAnte > a.visto.hp ? max(a.visto.hp, a.hpAnte - dt * a.visto.maxHp * .55) : a.visto.hp; }
       }
-      encuadra(d0); despeja(fase === 'accion' && meta.par?.map(id => actores.get(id)), d0); sky.step?.(0); view.frame({now, dt: d0, me: foco, height: 1.75, air: sky.view, lamps: place.lamps, dark: 60, passive: 14, int: 12});
+      encuadra(d0); const mio = fase !== 'accion' && !ojo.todos && ojo.yo && actores.get(ojo.yo); despeja(fase === 'accion' ? meta.par?.map(id => actores.get(id)) : mio ? [mio, mio] : null, d0); sky.step?.(0); view.frame({now, dt: d0, me: foco, height: 1.75, air: sky.view, lamps: place.lamps, dark: 60, passive: 14, int: 12});
       const s = golpeCam; golpeCam *= exp(-d0 * 9); if (s > .02 && !quieto) { const c = view.camera; c.position.x += sin(now * .09) * s * .07; c.position.y += cos(now * .11) * s * .06; c.updateMatrixWorld(); }
     }
     /* Encuadre: la cámara se acerca todo lo que se pueda sin sacar a nadie de cuadro. Mientras se elige caben todos;
@@ -116,7 +116,7 @@
     let caja = {w: 16, h: 9, abajo: .3};
     const base = (yaw, pitch) => { const c = cos(pitch), s = sin(pitch), a = sin(yaw), b = cos(yaw); return {r: [b, 0, -a], u: [-a * s, c, -b * s], f: [-a * c, -s, -b * c]}; }, escalar = (v, q) => v[0] * q[0] + v[1] * q[1] + v[2] * q[2];
     function cuerpos(lista, B) { const o = []; for (const a of lista) { const y = suelo(a.x, a.z), ancho = .32; for (const [h, k] of [[0, 0], [1.04, 0], [.6, 1], [.6, -1]]) o.push([a.x + B.r[0] * ancho * k, y + a.alto * h, a.z + B.r[2] * ancho * k]); } return o; }
-    function libre(accion, parado) { const {w, h} = caja, px = v => 2 * v / w, py = v => 2 * v / h, lado_ = accion ? parado ? 40 : 90 : parado ? 34 : 56; return accion ? {x0: -1 + px(lado_), x1: 1 - px(lado_), y0: -1 + py(parado ? h * .14 : 40), y1: 1 - py(parado ? h * .235 : 84)} : {x0: -1 + px(lado_), x1: 1 - px(lado_), y0: -1 + py(h * caja.abajo + 34), y1: 1 - py(parado ? 112 : 56)}; }
+    function libre(accion, parado) { const {w, h} = caja, px = v => 2 * v / w, py = v => 2 * v / h, lado_ = accion ? parado ? 40 : 90 : parado ? 34 : 56; return accion ? {x0: -1 + px(lado_), x1: 1 - px(lado_), y0: -1 + py(parado ? h * .17 : 62), y1: 1 - py(parado ? h * .235 : 84)} : {x0: -1 + px(lado_), x1: 1 - px(lado_), y0: -1 + py(h * caja.abajo + 34), y1: 1 - py(parado ? 112 : 56)}; }
     function ajusta(P, yaw, pitch, q, cerca) {
       const B = base(yaw, pitch), ty = Math.tan(view.camera.fov * PI / 360), tx = ty * caja.w / caja.h, c = [0, 1, 2].map(k => P.reduce((s, p) => s + p[k], 0) / P.length); let far = 8;
       for (let n = 0; n < 14; n++) { let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const p of P) { const v = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], z = max(.4, far + escalar(v, B.f)), x = escalar(v, B.r) / z / tx, y = escalar(v, B.u) / z / ty; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y); } const k = max((x1 - x0) / (q.x1 - q.x0), (y1 - y0) / (q.y1 - q.y0)), dx = ((x0 + x1) - (q.x0 + q.x1)) / 2 * far * tx, dy = ((y0 + y1) - (q.y0 + q.y1)) / 2 * far * ty; for (let m = 0; m < 3; m++) c[m] += B.r[m] * dx + B.u[m] * dy; far = clamp(far * (1 + (k - 1) * .8), cerca, 17); }
@@ -129,14 +129,28 @@
     }
     // Lo menos lejos que puede estar la cámara, desde donde apunta ahora, para que esos puntos no se salgan.
     function minimo(P, c) { const B = base(c.yaw, c.pitch), ty = Math.tan(view.camera.fov * PI / 360), tx = ty * caja.w / caja.h, mx = 1 - 2 * 30 / caja.w; let d = 0; for (const p of P) { const v = [p[0] - c.x, p[1] - c.y, p[2] - c.z], z = escalar(v, B.f); d = max(d, abs(escalar(v, B.r)) / tx / mx - z, abs(escalar(v, B.u)) / ty / .94 - z); } return min(17, d); }
-    function encuadra(dt) {
-      const parado = caja.w / caja.h < .8, par = fase === 'accion' && meta.par?.map(id => actores.get(id)), yaw = par ? parado ? lado > 0 ? -.98 : -.72 : .3 * lado : parado ? -PI / 2 + .1 : 0, pitch = par ? parado ? .24 : .13 : parado ? .46 : .27, vivos = par || [...actores.values()].filter(a => a.cae < .6);
-      const P = cuerpos(vivos.length ? vivos : [...actores.values()], base(yaw, pitch)), q = ajusta(P, yaw, pitch, libre(!!par, parado), par ? 3.1 : 5); if (!camara.lista) Object.assign(camara, q, {lista: true});
-      const v = 1 - exp(-dt * (par ? 7.5 : 4)); for (const k of ['x', 'y', 'z', 'yaw', 'pitch']) camara[k] += (q[k] - camara[k]) * v; const lejos = max(q.far, par ? minimo(P, camara) : 0); camara.far += (lejos - camara.far) * (1 - exp(-dt * (lejos > camara.far ? 15 : par ? 5 : 4)));
-      foco.pos = [camara.x, camara.y - 1.75 * .82, camara.z]; view.cam.yaw = camara.yaw; view.cam.pitch = camara.pitch; view.cam.far = camara.far; if (view.cam.aim && view.cam.ready) { view.cam.aim.set(camara.x, camara.y, camara.z); view.cam.now = camara.far; }
+    /* Desde mi personaje: la cámara va pegada a su espalda, él queda a la izquierda, su menú a la derecha y los rivales al fondo.
+     * Se busca el giro que deja a los rivales donde no los tapan ni él ni el menú. */
+    let ojo = {yo: null, lista: null, todos: false};
+    function detras(A, otros, parado) {
+      const ty = Math.tan(view.camera.fov * PI / 360), tx = ty * caja.w / caja.h, k = parado ? {alto: .37, x: -.5, y: -.17, pitch: .3, meta: .06} : {alto: .62, x: -.56, y: -.2, pitch: .2, meta: .34}, far = A.alto / (k.alto * 2 * ty), pies = suelo(A.casa[0], A.casa[1]), C = [A.casa[0], pies + A.alto / 2, A.casa[1]];
+      const m = otros.length ? otros.reduce((o, b) => [o[0] + b.casa[0] / otros.length, o[1] + b.casa[1] / otros.length], [0, 0]) : [C[0] + (A.lado === 'heroe' ? 6 : -6), C[2]]; let yaw = atan2(-(m[0] - C[0]), -(m[1] - C[2])), q;
+      for (let n = 0; n < 7; n++) { const B = base(yaw, k.pitch); q = {x: C[0] - (B.r[0] * k.x * tx + B.u[0] * k.y * ty) * far, y: C[1] - (B.u[1] * k.y * ty) * far, z: C[2] - (B.r[2] * k.x * tx + B.u[2] * k.y * ty) * far, far, yaw, pitch: k.pitch}; const v = [m[0] - q.x, .9 + pies - q.y, m[1] - q.z], z = max(.5, far + escalar(v, B.f)), x = escalar(v, B.r) / z / tx; yaw += (x - k.meta) * tx * -.9 * z / hypot(v[0], v[2]); }
+      return q;
     }
-    const V = new THREE.Vector3(); function pantalla(id, k, W, H) { const a = actores.get(id); if (!a) return null; V.set(a.x, suelo(a.x, a.z) + a.alto * k, a.z).project(view.camera); return {x: (V.x + 1) / 2 * W, y: (1 - V.y) / 2 * H, z: V.z, e: 1 / max(.1, hypot(view.camera.position.x - a.x, view.camera.position.z - a.z))}; }
-    return {carga, pon, juega, frame, pantalla, view, actores, place, tam(w, h, abajo) { caja = {w, h, abajo}; view.size(w, h); }, get fase() { return fase; }, get reloj() { return T; }, get ocupado() { return guion.length > 0; }, set velocidad(v) { velocidad = v; }, get velocidad() { return velocidad; }, celebra(l) { for (const a of actores.values()) if (a.lado === l && !a.cae) { a.fondo = 'Victoria'; a.mira = null; } }, corta() { guion = []; }, dispose() { view.dispose?.(); }};
+    function encuadra(dt) {
+      const yo = fase !== 'accion' && !ojo.todos && ojo.yo && actores.get(ojo.yo); if (yo && !yo.cae) {
+        const q = detras(yo, [...actores.values()].filter(a => a.lado !== yo.lado && a.cae < .6), caja.w / caja.h < .8); if (!camara.lista) Object.assign(camara, q, {lista: true}); const v = 1 - exp(-dt * 5); for (const k of ['x', 'y', 'z', 'yaw', 'pitch', 'far']) camara[k] += (k === 'yaw' ? ((q.yaw - camara.yaw + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI : q[k] - camara[k]) * v; pone(); return;
+      }
+      const parado = caja.w / caja.h < .8, par = fase === 'accion' && meta.par?.map(id => actores.get(id)), mia = par && par.some(a => ojo.lista?.includes(a.id)), mano = ojo.yo && actores.get(ojo.yo)?.lado === 'rival' ? -1 : 1, yaw = par ? parado ? mano * (lado > 0 ? -.82 : -.56) : .3 * lado : parado ? mano * (-PI / 2 + .1) : 0, pitch = par ? parado ? .24 : .13 : parado ? .46 : .27, vivos = par || [...actores.values()].filter(a => a.cae < .6);
+      const P = cuerpos(vivos.length ? vivos : [...actores.values()], base(yaw, pitch)), q = ajusta(P, yaw, pitch, libre(!!par, parado), par ? 3.1 : 5); if (!camara.lista) Object.assign(camara, q, {lista: true});
+      const v = 1 - exp(-dt * (par ? 7.5 : 4)); camara.yaw = ((camara.yaw + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI; for (const k of ['x', 'y', 'z', 'yaw', 'pitch']) camara[k] += (k === 'yaw' ? ((q.yaw - camara.yaw + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI : q[k] - camara[k]) * v; const lejos = max(q.far * (par && ojo.lista && !mia ? 1.14 : 1), par ? minimo(P, camara) : 0); camara.far += (lejos - camara.far) * (1 - exp(-dt * (lejos > camara.far ? 15 : par ? 5 : 4)));
+      pone();
+    }
+    function pone() { foco.pos = [camara.x, camara.y - 1.75 * .82, camara.z]; view.cam.yaw = camara.yaw; view.cam.pitch = camara.pitch; view.cam.far = camara.far; if (view.cam.aim && view.cam.ready) { view.cam.aim.set(camara.x, camara.y, camara.z); view.cam.now = camara.far; }
+    }
+    const V = new THREE.Vector3(), S = new THREE.Vector3(); function pantalla(id, k, W, H) { const a = actores.get(id); if (!a) return null; V.set(a.x, suelo(a.x, a.z) + a.alto * k, a.z).project(view.camera); return {x: (V.x + 1) / 2 * W, y: (1 - V.y) / 2 * H, z: V.z, m: H / 2 / Math.tan(view.camera.fov * PI / 360) / max(.3, view.camera.position.distanceTo(S.set(a.x, suelo(a.x, a.z), a.z)))}; }
+    return {carga, pon, juega, frame, pantalla, view, actores, place, tam(w, h, abajo) { caja = {w, h, abajo}; view.size(w, h); }, get fase() { return fase; }, get reloj() { return T; }, get ocupado() { return guion.length > 0; }, set velocidad(v) { velocidad = v; }, get velocidad() { return velocidad; }, mira(o) { ojo = {...ojo, ...o}; }, celebra(l) { for (const a of actores.values()) if (a.lado === l && !a.cae) { a.fondo = 'Victoria'; a.mira = null; } }, corta() { guion = []; fase = 'plan'; meta.par = null; }, lugar() { for (const a of actores.values()) { a.x = a.casa[0]; a.z = a.casa[1]; a.paso = a.mira = a.tiro = null; a.fondo = 'En guardia'; a.ritmo = 1; a.cae = a.caida = a.empuje = 0; a.hpAnte = undefined; a.velo = 1; a.vela = 1; a.b.calm(); a.b.closed(false); a.b.fade(1); a.b.group.visible = true; } }, dispose() { view.dispose?.(); }};
   }
   return {create, MAPA, RITMO, CLIPS};
 });

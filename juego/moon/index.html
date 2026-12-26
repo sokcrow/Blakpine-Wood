@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Moon System en 3D</title>
-<meta name="claude:search" content="Combate por turnos en 3D con el Moon System: tres héroes contra tres bandidos en un camino del bosque. Se elige una skill por personaje y cada choque se resuelve moneda por moneda, con vida y sanidad bajo cada quien. Juego de rol táctico, prueba para Lumen.">
+<meta name="claude:search" content="Combate por turnos en 3D con el Moon System, desde los ojos de un solo personaje: eliges a uno de tres héroes o llevas a los bandidos como DM. Cada choque se resuelve moneda por moneda, con vida y sanidad a los pies de cada quien. Se juega solo o entre varios aparatos. Juego de rol táctico, prueba para Lumen.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14100f">
 <link rel="stylesheet" href="fh-moon.css">
@@ -16,15 +16,16 @@
   <p id="voz" role="status" class="oculto"></p>
   <section id="portada">
     <div class="caja">
-      <h1>Emboscada en&nbsp;el&nbsp;camino</h1>
-      <p>Bruna, Korgan y Nim contra tres bandidos. Elige una skill para cada quien y aprieta Listo.</p>
-      <ul>
-        <li><b>Monedas:</b> cada una suma su número si cae cara. Las moradas restan.</li>
-        <li><b>Choque:</b> quien saca menos pierde una moneda. Quien se queda sin monedas recibe el golpe.</li>
-        <li><b>Sanidad:</b> el rombo azul. Mientras más alta, más caras.</li>
-      </ul>
-      <button id="pelear" type="button" disabled>Vistiendo a los personajes…</button>
+      <h1>¿Quién eres?</h1>
+      <p id="carga">Vistiendo a los personajes…</p>
       <progress id="avance" max="6" value="0" aria-label="Avance"></progress>
+      <div id="lugares">
+        <button type="button" data-rol="bruna" disabled><strong>Bruna</strong><span>Espada. Monedas parejas y crítico</span></button>
+        <button type="button" data-rol="korgan" disabled><strong>Korgan</strong><span>Hacha. Pocas monedas y monedas inversas</span></button>
+        <button type="button" data-rol="nim" disabled><strong>Nim</strong><span>Estoque. Muchas monedas, y esquiva</span></button>
+        <button type="button" data-rol="dm" disabled><strong>DM</strong><span>Los tres bandidos</span></button>
+      </div>
+      <p id="sala">Puedes jugar solo: los demás van en automático.</p>
     </div>
   </section>
 </main>
@@ -51,6 +52,7 @@
 <script src="fh-moon-sonido.js"></script>
 <script src="fh-moon-escena.js"></script>
 <script src="fh-moon-lienzo.js"></script>
+<script src="fh-moon-mesa.js"></script>
 <script src="fh-moon-juego.js"></script>
 <script src="fh-moon-pagina.js"></script>
 </body>

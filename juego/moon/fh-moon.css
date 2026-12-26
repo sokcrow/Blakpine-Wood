@@ -12,13 +12,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#14100f;color:#f3ead8;
 .caja{width:min(470px,100%)}
 h1{margin:0 0 10px;font:400 clamp(44px,12vmin,64px)/.95 "Bebas Kai",Impact,sans-serif;color:#ffe2a0;text-wrap:balance}
 .caja p{margin:0 0 12px}
-.caja ul{list-style:none;margin:0 0 18px;padding:0;font-size:15px}
-.caja li{margin:0 0 6px}
-.caja b{color:#ffe2a0}
-#pelear{display:block;width:100%;min-height:56px;border:2px solid #ffd7a0;background:#c8463c;color:#fff;font:400 27px/1 "Bebas Kai",Impact,sans-serif;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);cursor:pointer}
-#pelear:disabled{background:#3a2a28;border-color:#6b5648;color:#cdbfae;font-size:20px;cursor:default}
-#pelear:focus-visible{outline:3px solid #fff;outline-offset:-7px}
-progress{display:block;width:100%;height:6px;margin-top:10px;border:0;appearance:none;background:#3a2a28;color:#e9c46a}
+#lugares{display:grid;gap:10px;margin:0 0 14px}
+#lugares button{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:10px;min-height:58px;padding:8px 22px 8px 16px;border:0;background:#0a0705;color:#e7dcc6;text-align:left;font:14px/1.3 Arial,"Liberation Sans",sans-serif;clip-path:polygon(0 12%,38% 0,97% 5%,100% 52%,96% 96%,30% 100%,2% 88%);cursor:pointer}
+#lugares strong{font:400 29px/1 "Bebas Kai",Impact,sans-serif;color:#ff6a42}
+#lugares button[data-rol=dm] strong{color:#e7dcc6}
+#lugares button:disabled{opacity:.45;cursor:default}
+#lugares button.ocupado strong{color:#8a7f70}
+#lugares button:focus-visible{outline:3px solid #ffe877;outline-offset:-6px}
+#lugares button:not(:disabled):hover{background:#23130c}
+#sala{font-size:14px;color:#cfc4b8}
+progress{display:block;width:100%;height:6px;margin:0 0 14px;border:0;appearance:none;background:#3a2a28;color:#e9c46a}
 progress::-webkit-progress-bar{background:#3a2a28}progress::-webkit-progress-value{background:#e9c46a}progress::-moz-progress-bar{background:#e9c46a}
-@media(max-height:480px){.caja{width:min(720px,100%)}.caja ul{font-size:14px;margin-bottom:10px}h1{font-size:40px;margin-bottom:6px}.caja p{margin-bottom:8px}#pelear{min-height:48px}}
+@media(max-height:480px){.caja{width:min(760px,100%)}h1{font-size:40px;margin-bottom:4px}.caja p{margin-bottom:6px}#lugares{grid-template-columns:1fr 1fr}}
 #portada[hidden]{display:none}
