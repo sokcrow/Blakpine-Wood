@@ -15,6 +15,7 @@ export function openData({kind, session, greet, lines, before = async () => [], 
   async function bring() { const b = mine(), mark = 'lumen-libro.antes.' + b.uid; if (me().guest) return 0; try { if (store.getItem(mark)) return 0; } catch { return 0; } let n = 0; for (const g of await before(b.uid)) if (!b.game(g.id)) { try { b.create(g); n++; } catch { /* una que no se entiende no detiene a las demás */ } } store.setItem(mark, '1'); return n; }
 
   globalThis.addEventListener?.('pagehide', () => { hosting?.table.wave(); sitting?.table.wave(); });
+  globalThis.document?.addEventListener('visibilitychange', () => hosting?.table.away(document.visibilityState === 'hidden'));
   const api = {
     kind, bring, onNews(f) { news.add(f); return () => news.delete(f); },
     session: {

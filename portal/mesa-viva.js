@@ -32,7 +32,7 @@ function mapRoom({send, bye}) {
 
 /* Lado de quien dirige. line(opciones) abre la línea (linea.js o la de prueba). change() cuando algo que se ve cambió; news({type, name, uid}) para avisar. */
 export function hostTable({book, id, me, line, change = () => {}, news = () => {}, release = async () => null}) {
-  const seats = new Map(), refused = new Set(), asking = new Map(); let status = 'poniendo', wire = null, over = false, room = null, note = 0; const mine = word();
+  const seats = new Map(), refused = new Set(), asking = new Map(); let away = false, status = 'poniendo', wire = null, over = false, room = null, note = 0; const mine = word();
   const game = () => book.game(id), all = o => { for (const s of seats.values()) s.wire.send(o); }, others = (o, not, light) => { for (const s of seats.values()) if (s !== not && s.in) s.wire.send(o, light); };
   const people = () => { const g = game(); return [{uid: me.uid, name: me.name, dm: true, here: true, hero: g.hero}, ...Object.entries(g.people).map(([uid, p]) => ({uid, name: p.name, dm: false, here: seats.has(uid), out: !!p.out, mute: !!p.mute, hero: p.hero, at: p.at})).sort((a, b) => a.at - b.at)]; };
   // Lo que se le cuenta a cada jugador: lo que ve en la pantalla y nada más.
@@ -51,7 +51,7 @@ export function hostTable({book, id, me, line, change = () => {}, news = () => {
     const s = {uid, wire: w, peer: word(), in: false, presence: {}, heard: Date.now()}; seats.set(uid, s);
     w.onclose = () => { if (seats.get(uid) !== s) return; leaveMap(s); seats.delete(uid); wire?.drop(uid); news({type: 'sale', uid, name: game()?.people[uid]?.name || ''}); share(); };
     w.onmessage = m => { s.heard = Date.now(); try { hear(s, m); } catch (error) { if (/NO_ROOM/.test(error.message)) w.send({t: 'aviso', que: 'sin-lugar'}); else console.warn('[Lumen] mesa', error.message); } };
-    if (!old) news({type: 'entra', uid, name: p.name}); share();
+    if (away) w.send({t: 'lejos', si: true}); if (!old) news({type: 'entra', uid, name: p.name}); share();
   }
   function leaveMap(s) { if (!s.in) return; s.in = false; s.presence = {}; others({t: 'sale', de: s.peer}, s); room?.feed({t: 'sale', de: s.peer}); }
   function hear(s, m) {
@@ -100,6 +100,8 @@ export function hostTable({book, id, me, line, change = () => {}, news = () => {
     hero(h) { const v = hero(h); if (v) { book.edit(id, g => { g.hero = v; }); share(); } },
     sheets: {list: () => book.sheets(id), save(r) { book.keepSheet(id, r); const s = seats.get(r.ownerUid); if (s) hojas(s); change(); }, mute(uid, on) { book.edit(id, g => { if (g.people[uid]) g.people[uid].mute = !!on; }); const s = seats.get(uid); if (s) hojas(s); }},
     room() { let own = {}; const r = mapRoom({bye: () => { others({t: 'sale', de: mine}); room = null; }, send(o) { if (o.t === 'sale') return; if (o.t === 'mapa') { own = o.p; others({t: 'entra', de: mine, p: own}); return; } if (o.t === 'p') own = merge(own, o.p); others({...o, de: mine}, null, o.t === 'p' && Object.keys(o.p).join() === 'e'); }}); room = {feed: r.feed, own: () => own}; r.wire(true, mine); for (const s of seats.values()) if (s.in) r.feed({t: 'entra', de: s.peer, p: s.presence}); return r.room; },
+    // Quien dirige se fue a otra app: el teléfono puede dormir esta página en cualquier momento, así que se avisa al salir.
+    away(on) { if (away === on) return; away = on; all({t: 'lejos', si: on}); },
     // La página se está cerrando: se avisa sin esperar nada.
     wave() { for (const s of seats.values()) s.wire.send({t: 'pausa'}); },
     async close({free = false} = {}) { if (over) return; over = true; clearInterval(pulse); clearTimeout(note); off(); for (const s of seats.values()) s.wire.send({t: 'pausa'}); const w = wire; wire = null; await new Promise(r => setTimeout(r, 60)); for (const s of [...seats.values()]) s.wire.close(); seats.clear(); await w?.close({free}); }
@@ -109,7 +111,7 @@ export function hostTable({book, id, me, line, change = () => {}, news = () => {
 
 /* Lado de quien juega. state(estado) dice en qué va la conexión; change() cuando la mesa cambió. */
 export function guestTable({number, name, host = null, seat = null, line, change = () => {}, news = () => {}}) {
-  let status = 'buscando', info = null, wire = null, data = seat ? {id: seat.id, name: seat.name, ruleset: seat.ruleset, number, table: null, people: []} : null, tu = null, yo = '', over = false, room = null, heard = 0, link = null, mine = seat?.hero || null, sheets = {list: [], can: true}, piece = null; const asks = new Set(); let ended = false;
+  let away = false, status = 'buscando', info = null, wire = null, data = seat ? {id: seat.id, name: seat.name, ruleset: seat.ruleset, number, table: null, people: []} : null, tu = null, yo = '', over = false, room = null, heard = 0, link = null, mine = seat?.hero || null, sheets = {list: [], can: true}, piece = null; const asks = new Set(); let ended = false;
   // Lo que manda el otro aparato también se revisa: solo se guarda lo que tiene la forma esperada.
   function clean(v) {
     if (!plain(v) || !ID.test(v.id || '') || !text(v.name, 80)) return null; const legacy = v.ruleset === 'legacy', t = plain(v.table) && v.table.open === true && (legacy || MAPS.includes(v.table.map)) ? {open: true, map: text(v.table.map, 256), name: text(v.table.name, 160), release: text(v.table.release, 64)} : null;
@@ -121,17 +123,17 @@ export function guestTable({number, name, host = null, seat = null, line, change
     else if (['entra', 'sale', 'p', 'k'].includes(t)) { if (typeof m.de === 'string') room?.feed(m); }
     else if (t === 'hojas') { sheets = {list: (Array.isArray(m.list) ? m.list : []).slice(0, 20).map(sheet).filter(Boolean), can: m.can !== false}; for (const f of asks) f(); }
     else if (t === 'pieza') { piece?.(m.v); piece = null; } else if (t === 'aviso') news({type: 'sin-lugar'});
-    else if (t === 'numero') { if (/^[0-9]{8}$/.test(m.n || '')) { over = true; stop(); news({type: 'mudanza', number: m.n}); } }
+    else if (t === 'lejos') { away = m.si === true; change(); } else if (t === 'numero') { if (/^[0-9]{8}$/.test(m.n || '')) { over = true; stop(); news({type: 'mudanza', number: m.n}); } }
     else if (t === 'otro') { status = 'otra-pestana'; ended = true; cut(); link.close(); change(); }
     else if (t === 'fuera') { status = 'no'; cut(); link.close(); change(); } else if (t === 'pausa') { const w = wire; cut(); w?.close(); link.lost(); change(); }
   }
   function cut() { room?.wire(false); wire = null; yo = ''; if (data) data = {...data, table: null, people: data.people.map(p => ({...p, here: false}))}; piece?.(null); piece = null; }
-  function arrive(w, v) { info = v || info; wire = w; heard = Date.now(); w.onclose = () => { if (wire !== w) return; cut(); link.lost(); change(); }; w.onmessage = hear; if (asks.size) w.send({t: 'hojas'}); }
+  function arrive(w, v) { away = false; info = v || info; wire = w; heard = Date.now(); w.onclose = () => { if (wire !== w) return; cut(); link.lost(); change(); }; w.onmessage = hear; if (asks.size) w.send({t: 'hojas'}); }
   const pulse = setInterval(() => { if (!wire) return; if (Date.now() - heard > MUTE) { const w = wire; w.close(); return; } wire.send({t: 'late'}); }, PING);
   pulse.unref?.();
   const stop = () => { clearInterval(pulse); const w = wire; cut(); w?.close(); link?.close(); };
   const api = {
-    number, get state() { return status; }, get info() { return info; }, get data() { return data; }, get uid() { return tu; }, get hero() { return mine; }, get host() { return info?.host || host; },
+    number, get state() { return status; }, get away() { return away; }, get info() { return info; }, get data() { return data; }, get uid() { return tu; }, get hero() { return mine; }, get host() { return info?.host || host; },
     start() { link = line({number, name: () => name, host, arrive, state: (s, v) => { if (over) return; if (v) info = v; if (ended || status === 'no' && s !== 'buscando') return; status = s; change(); }}); }, again() { status = 'buscando'; if (ended) { ended = false; api.start(); } else link.again(); },
     setHero(h) { const v = hero(h); if (!v) return; mine = v; wire?.send({t: 'soy', hero: v}); change(); }, rename(n) { name = n; wire?.send({t: 'nombre', name: n}); },
     room() { const r = mapRoom({send: o => wire?.send(o, o.t === 'p' && Object.keys(o.p).join() === 'e'), bye: () => { room = null; }}); room = r; if (wire && yo) r.wire(true, yo); return r.room; },

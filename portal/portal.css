@@ -160,6 +160,7 @@ details[open]>summary::after{transform:translateY(2px) rotate(225deg)}
 .aguarda{display:grid;justify-items:start;gap:6px;border-left:3px solid var(--oro);padding:16px 18px;background:var(--madera);border-radius:3px;width:100%}.aguarda strong{font-size:21px;line-height:1.25}.aguarda p{color:var(--humo)}
 .heroe{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;margin-top:4px}.heroe span:first-child{color:var(--humo)}
 #pase{display:grid;gap:10px;justify-items:start}#pase .acciones{margin-top:8px}
+@media(max-width:480px){#pase .acciones{gap:4px}#pase .acciones>*{padding-inline:20px 28px}}
 .toca{display:grid;gap:12px;padding:18px 20px;background:var(--marfil);color:var(--tinta);border-radius:50% 50% 4px 4px/12px 12px 4px 4px;animation:toca .5s var(--rapido)}.toca+.toca{margin-top:12px}#tocan{max-width:560px;margin-top:6px}.toca strong{font:600 27px/1.1 var(--titulo)}.toca .callado{color:var(--tinta)}.toca .oro{color:var(--oro-alto)}.toca .oro::before{border-image-source:var(--b-tinta)}.toca .oro::after{border-image-source:var(--b-tinta2)}
 .toca.flota{position:fixed;z-index:60;left:50%;top:max(12px,env(safe-area-inset-top));width:min(420px,calc(100% - 24px));margin-left:calc(min(420px,100% - 24px)/-2);box-shadow:0 12px 40px #000c}@keyframes toca{from{transform:translateY(-18px);opacity:0}}
 .puerta{display:flex;gap:10px;margin-top:10px}.puerta .icono{margin-top:3px}.mesa .papel{margin-right:9px}#pase .callado{margin-left:-12px}#jugar>.callado{margin-left:-12px}
@@ -188,6 +189,7 @@ select{min-height:52px;padding:8px 14px;border:0;border-radius:3px;background:va
 @media(max-width:480px){header:has(.vuelve) .marca span{display:none}}
 /* recién abierta, lo primero es pasar el número */
 @media(max-width:859px){.sola>.papel{order:-1}}
+.paso{display:inline-grid;place-items:center;width:1.5em;height:1.5em;margin-right:.45em;border-radius:50%;background:var(--oro);color:var(--noche);font-size:.82em;line-height:1;vertical-align:.08em}.papel .paso{background:var(--tinta);color:var(--oro-alto)}
 @media(min-width:860px){
   .portada{display:grid;grid-template-columns:1fr minmax(0,460px);gap:60px;align-items:end;min-height:min(92vh,820px);padding-top:110px;padding-bottom:70px}
   .portada::before{height:auto;bottom:0;background:linear-gradient(#0b0907a6,#0b090700 30%,#0b090700 60%,var(--noche)),linear-gradient(90deg,#0b090700 45%,#0b0907b8),url("./assets/lumen-hero.webp") 100% 46%/120% auto no-repeat}
@@ -196,6 +198,7 @@ select{min-height:52px;padding:8px 14px;border:0;border-radius:3px;background:va
   .dirigir{grid-template-columns:1fr auto;align-items:center;padding:46px 0 70px}.dirigir h2,.dirigir p{grid-column:1}.dirigir .acciones{grid-area:1/2/3/3;margin:0}
   .rueda{--w:290px}.letrero strong{font-size:31px}.gira{bottom:136px}.gira.izq{left:calc(50% - 400px)}.gira.der{right:calc(50% - 400px)}
   .mesa-orden{grid-template-columns:1.35fr 1fr;gap:48px 64px;align-items:start}#jugar{grid-area:1/1}.mesa-orden>.papel{grid-area:1/2/4/3}.mesa-orden>#grupo{grid-column:1}.mesa-orden>details{grid-column:1/-1}
+  .mesa-orden.pasos{grid-template-columns:1fr 1.35fr}.pasos>#jugar{grid-area:1/2/3/3}.pasos>.papel{grid-area:1/1}.pasos>#grupo{grid-column:1}
   .mesa .cubo::before{inset-inline:0}.mesa .rueda{--w:240px;margin:0;width:100%!important}.mesa .gira.izq{left:0}.mesa .gira.der{right:0}.mesa .gira{bottom:88px}
 }
 /* arte de cada opción y de cada escena */
