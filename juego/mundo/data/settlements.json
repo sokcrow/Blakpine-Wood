@@ -1,0 +1,72 @@
+{
+  "settlements": [
+    {
+      "id": "vado_del_sauce",
+      "name": "Vado del Sauce",
+      "type": "pueblo",
+      "biome": "forest_river",
+      "stock": {
+        "comida": 55,
+        "madera_combustible": 80,
+        "metal_herramientas": 45,
+        "bienes_comercio": 36
+      },
+      "urgentOrders": {
+        "comida": [
+          {"good": "pescado", "quantity": 3, "reward": 24, "description": "Lleva pescado fresco a la cocina antes del anochecer."},
+          {"good": "carne", "quantity": 2, "reward": 35, "description": "Consigue carne para las despensas del pueblo."}
+        ],
+        "madera_combustible": [
+          {"good": "lena", "quantity": 4, "reward": 20, "description": "Entrega leña seca para los hogares y hornos."},
+          {"good": "carbon", "quantity": 2, "reward": 32, "description": "Trae carbón vegetal para mantener las fraguas encendidas."}
+        ],
+        "metal_herramientas": [
+          {"good": "clavos", "quantity": 2, "reward": 28, "description": "Faltan clavos para reparar el embarcadero."},
+          {"good": "hierro", "quantity": 3, "reward": 40, "description": "Entrega hierro para reponer las herramientas del almacén."}
+        ],
+        "bienes_comercio": [
+          {"good": "tejidos", "quantity": 2, "reward": 38, "description": "Consigue tejido para los comerciantes locales."},
+          {"good": "sal_refinada", "quantity": 3, "reward": 30, "description": "Trae sal refinada para conservar las provisiones."}
+        ]
+      },
+      "caravan": {
+        "daysUntilNext": 2,
+        "supplies": ["sal_refinada", "hierro", "espada", "malla_importada"]
+      }
+    },
+    {
+      "id": "blakpine_village",
+      "name": "Villa de Blakpine",
+      "type": "villa",
+      "biome": "forest_river",
+      "stock": {
+        "comida": 55,
+        "madera_combustible": 80,
+        "metal_herramientas": 45,
+        "bienes_comercio": 36
+      },
+      "urgentOrders": {
+        "comida": [
+          {"good": "pescado", "quantity": 2, "reward": 18, "description": "Entrega pescado para la despensa comunal."},
+          {"good": "grano", "quantity": 3, "reward": 22, "description": "Lleva grano al molino de la villa."}
+        ],
+        "madera_combustible": [
+          {"good": "lena", "quantity": 3, "reward": 15, "description": "Acarrea leña seca para pasar la noche fría."},
+          {"good": "carbon", "quantity": 1, "reward": 18, "description": "Consigue carbón para la fragua local."}
+        ],
+        "metal_herramientas": [
+          {"good": "clavos", "quantity": 1, "reward": 18, "description": "Entrega clavos para el muelle y las cercas."},
+          {"good": "anzuelos", "quantity": 2, "reward": 16, "description": "Repón los anzuelos del pescador de la villa."}
+        ],
+        "bienes_comercio": [
+          {"good": "tejidos", "quantity": 1, "reward": 24, "description": "Trae tejido resistente para reparar ropa de trabajo."},
+          {"good": "sal_refinada", "quantity": 2, "reward": 20, "description": "Entrega sal para conservar la pesca."}
+        ]
+      },
+      "caravan": {
+        "daysUntilNext": 3,
+        "supplies": ["sal_refinada", "hierro", "espada"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "tiers": {
+    "village_toolsmith": {
+      "description": "Herrero local de hierro dulce para herramientas, útiles domésticos y reparaciones sencillas.",
+      "canCraft": ["martillo", "hacha", "pico", "clavos", "herradura", "anzuelos", "bisagras", "hierro"],
+      "cannotCraft": ["espada", "espada_larga", "mandoble", "katana", "alabarda", "armadura_placas"],
+      "repairs": [
+        {"id": "martillo", "description": "Ajusta la cabeza y reemplaza o asegura el mango."},
+        {"id": "hacha", "description": "Afila el filo y afirma la cabeza de hierro."},
+        {"id": "pico", "description": "Recoloca la punta y refuerza su unión con el mango."}
+      ],
+      "limitations": {
+        "fineSteelRepair": "El herrero no tiene el temple ni las herramientas para reparar acero fino.",
+        "armorRepair": "Solo admite ajustes sencillos de hebillas y piezas de hierro de trabajo."
+      }
+    }
+  },
+  "items": {
+    "martillo": {"description": "Martillo de hierro dulce para clavazón, ajuste y trabajo cotidiano."},
+    "hacha": {"description": "Hacha sencilla para partir leña y labores de monte."},
+    "pico": {"description": "Pico de hierro para romper piedra y suelo duro."},
+    "clavos": {"description": "Pitones de hierro hechos para puertas, cercas y embarcaderos."},
+    "herradura": {"description": "Herradura de hierro corriente, ajustada al casco de una montura."},
+    "anzuelos": {"description": "Anzuelos de hierro hechos a mano para aparejos de pesca."},
+    "bisagras": {"description": "Bisagras robustas para portones, puertas y arcones."},
+    "hierro": {"description": "Barra de hierro dulce para reparaciones y herramientas sencillas."}
+  }
+}
