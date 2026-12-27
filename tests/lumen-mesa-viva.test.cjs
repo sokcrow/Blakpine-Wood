@@ -64,3 +64,6 @@ test('La misma persona en dos pestañas: se queda la última y la otra avisa, si
 test('Pedir de más no hace trabajar de más al aparato de quien dirige', async () => {
   const s = await setup(), a = s.join('ana', 'Ana'); await until(() => a.table.data?.people.length === 2); let n = 0; const send = a.a.send; a.a.send = d => { if (/"t":"hojas"/.test(d)) n++; send(d); }; for (let i = 0; i < 300; i++) a.raw.send('{"t":"hojas"}'); await wait(80); assert.ok(n <= 60, String(n)); assert.equal(s.host.count, 1); await s.end();
 });
+test('Quien dirige sale a otra app: a quien está se le avisa, y se quita al volver', async () => {
+  const s = await setup(), a = s.join('ana', 'Ana'); await until(() => a.table.data?.people.length === 2); assert.equal(a.table.away, false); s.host.away(true); await until(() => a.table.away); const b = s.join('beto', 'Beto'); await until(() => b.table.away); s.host.away(false); await until(() => !a.table.away && !b.table.away); await s.end();
+});

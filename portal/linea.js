@@ -57,7 +57,10 @@ export function guestLine({greet, number, name, host = null, state, arrive, Peer
   function seen(v) {
     if (over) return; const was = info; info = v; if (live()) return;
     if (!v) { drop(); return say('no-existe'); } if (host && v.host !== host) { drop(); return say('otra-persona'); } if (!v.open) { drop(); return say('ausente'); }
-    if (['no', 'llena'].includes(now)) return; if (!was?.open || was.clave !== v.clave || ['', 'buscando', 'ausente', 'sin-red', 'no-existe'].includes(now)) { tries = silent = 0; void knock(); } else state(now, info);
+    if (['no', 'llena'].includes(now)) return;
+    // Quien dirige volvió a su página (la renueva al regresar): no se espera al siguiente intento. Si lo último fue un fallo, quizá no eran las redes sino que se había ido.
+    if (was?.open && was.clave === v.clave && v.at > was.at && ['no-contesta', 'fallo'].includes(now)) { silent = 0; tries = now === 'fallo' ? 2 : 0; return void knock(); }
+    if (!was?.open || was.clave !== v.clave || ['', 'buscando', 'ausente', 'sin-red', 'no-existe'].includes(now)) { tries = silent = 0; void knock(); } else state(now, info);
   }
   async function knock() {
     drop(); if (over) return; if (!Peer) return say('fallo'); const pc = new Peer({iceServers: ice}), t = turn = {pc, turno: word(), calm: null, wire: null}; if (!['cortada', 'no-contesta', 'espera'].includes(now)) say('tocando');
