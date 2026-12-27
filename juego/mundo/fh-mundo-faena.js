@@ -96,8 +96,8 @@
       if (!O.moveStand(w,place)) say(w.carryStand ? 'Busca suelo libre delante de ti.' : 'Acércate a una tarima libre.');
     }
     carry.onclick = moveStand;
-    const btn = el('button', 'm-job'); btn.type = 'button'; btn.hidden = true; more.prepend(btn); let job = null, rack = null, offer = null, home = null, shown = '', blow = 0, lands = 0, serial = 0;
-    const mod = v => Math.floor(((v ?? 10) - 10) / 2), sign = v => (v < 0 ? '−' : '+') + Math.abs(v), busy = () => !!job, dice = (id) => { const w = O.weapon(id); return w ? `${w.improvised ? 'Improvisada, ' : ''}${w.dice} de daño ${w.kind}` : 'No sirve para pelear'; };
+    const btn = el('button', 'm-job'); btn.type = 'button'; btn.hidden = true; more.prepend(btn); let job = null, duel = null, rack = null, offer = null, home = null, shown = '', blow = 0, lands = 0, serial = 0;
+    const mod = v => Math.floor(((v ?? 10) - 10) / 2), sign = v => (v < 0 ? '−' : '+') + Math.abs(v), busy = () => !!job || !!duel, dice = (id) => { const w = O.weapon(id); return w ? `${w.improvised ? 'Improvisada, ' : ''}${w.dice} de daño ${w.kind}` : 'No sirve para pelear'; };
     const near = () => {
       const m = h.me();
       let best = null, score = Infinity;
@@ -137,8 +137,9 @@
     }
     const live = () => sky.tempo === 'vivo' && !!place.spec.city;
     function start() {
-      const m = h.me(), J = O.JOBS[m.tool]; if (!J || m.mode !== 'ground' || job || blow > 0 || m.cast) return; if (m.armed && m.draw > 0 && !m.armed.focus) return say('Guarda el arma primero: necesitas las manos.', 'ya', {short: 'Guarda el arma'}); const s = O.site(place, m.pos, m.yaw, J.needs, m.height); if (!s) return say(J.why, 'ya'); if (m.lying || m.prone > 0) return say('Ponte de pie.', 'ya'); const secs = J.work === 'pesca' ? 15.2 : 7;
+      const m = h.me(), J = O.JOBS[m.tool]; if (!J || m.mode !== 'ground' || job || duel || blow > 0 || m.cast) return; if (m.armed && m.draw > 0 && !m.armed.focus) return say('Guarda el arma primero: necesitas las manos.', 'ya', {short: 'Guarda el arma'}); const s = O.site(place, m.pos, m.yaw, J.needs, m.height); if (!s) return say(J.why, 'ya'); if (m.lying || m.prone > 0) return say('Ponte de pie.', 'ya'); const secs = J.work === 'pesca' ? 15.2 : 7;
       if (m.carryStand && (J.work !== 'forja' || m.height*.48 >= .735)) return say('Deja la tarima primero.');
+      if (J.work === 'pesca') { m.yaw = Math.atan2(s.at[0] - m.pos[0], s.at[2] - m.pos[2]); const end = () => { duel = null; if (m.work === 'pesca') m.work = null; }; const handle = h.fishing?.({at: s.at, end}); if (!handle) return say('No logras echar la línea al agua.', 'ya'); duel = handle; m.work = 'pesca'; sky.action(); return; }
       if (J.work === 'forja') {
         if (place.stands?.some(t => t.owner && t.owner !== m && t.sites.some(p => hypot(p[0]-s.at[0],p[2]-s.at[2])<1.35))) return say('La fragua está ocupada.');
         const dx = s.at[0] - m.pos[0], dz = s.at[2] - m.pos[2], d = hypot(dx,dz);
@@ -166,7 +167,8 @@
     }
     function step(dt) {
       const m = h.me(); if (!m) return; if (blow > 0) { blow -= dt; if (lands > 0 && (lands -= dt) <= 0) land(); if (blow <= 0) m.bash = null; }
-      carry.hidden = !!job || !!m.bench || m.mode !== 'ground' || (!m.carryStand && !O.nearbyStand(m,place));
+      if (duel && (m.mode !== 'ground' || m.tool !== 'cana' || m.cast || m.lying || m.prone > 0)) { const current = duel; duel = null; current.close?.(); }
+      carry.hidden = !!job || !!duel || !!m.bench || m.mode !== 'ground' || (!m.carryStand && !O.nearbyStand(m,place));
       if (!carry.hidden) root_().FHMundoMarco.face(root_().document,carry,m.carryStand ? 'bajar' : 'recoge',
         m.carryStand ? 'Dejar tarima' : 'Cargar tarima','Y',m.carryStand ? 'Dejar tarima' : 'Cargar tarima');
       if (job?.approach) {
@@ -185,12 +187,12 @@
           }
         }
       } else if (job) { job.t += dt; const T = h.trato()?.tiempo; if (!m.work || hypot(m.pos[0] - job.at[0], m.pos[2] - job.at[2]) > .35 || m.mode !== 'ground' || m.speed > .6 || m.cast || (m.drawn && !m.armed?.focus) || !m.tool) stop('Dejas la tarea a medias.'); else if (job.task) { if (job.task.left <= 1e-6) finish(); else if (T.task() !== job.task) { job.task = null; stop(); } } else { sky.pass(job.J.takes * dt / job.secs); if (job.t >= job.secs) finish(); } }
-      if (water) draw(dt); rack = near(); offer = !job && !water ? source() : null; const J = m.tool && O.JOBS[m.tool], word = job ? 'Dejar de trabajar' : water ? 'Dejar' : offer ? offer.act : rack && !ready(m) ? 'Herramientas' : J ? J.act : ''; if (word !== shown) { shown = word; btn.hidden = !word; if (word) root_().FHMundoMarco.face(root_().document, btn, job || water ? 'cerrar' : offer ? 'agua' : 'herramienta', word, 'H', word); } btn.disabled = m.mode !== 'ground';
+      if (water) draw(dt); rack = near(); offer = !job && !duel && !water ? source() : null; const J = m.tool && O.JOBS[m.tool], word = duel ? 'Dejar de pescar' : job ? 'Dejar de trabajar' : water ? 'Dejar' : offer ? offer.act : rack && !ready(m) ? 'Herramientas' : J ? J.act : ''; if (word !== shown) { shown = word; btn.hidden = !word; if (word) root_().FHMundoMarco.face(root_().document, btn, duel || job || water ? 'cerrar' : offer ? 'agua' : 'herramienta', word, 'H', word); } btn.disabled = m.mode !== 'ground';
     }
-    btn.onclick = () => press(); function press() { if (job) return stop('Dejas la tarea a medias.'); if (water) return letGo(); if (offer) return fetch(offer); if (rack && !ready(h.me())) return open(rack); start(); }
+    btn.onclick = () => press(); function press() { if (duel) return duel.close?.(); if (job) return stop('Dejas la tarea a medias.'); if (water) return letGo(); if (offer) return fetch(offer); if (rack && !ready(h.me())) return open(rack); start(); }
     // Con la herramienta en la mano y de frente a lo que pide, se trabaja aunque la percha quede cerca (el yunque de Beinn Odhar está junto a la suya).
     function ready(m) { const J = m?.tool && O.JOBS[m.tool]; return !!J?.needs && m.mode === 'ground' && !!O.site(place, m.pos, m.yaw, J.needs, m.height); }
-    return {step, press, moveStand, strike, take, back, start, stop, open, get busy() { return !!job || !!water; }, get water() { return water; }, get job() { return job; }, get rack() { return rack; }};
+    return {step, press, moveStand, strike, take, back, start, stop, open, get busy() { return !!job || !!duel || !!water; }, get water() { return water; }, get job() { return job; }, get rack() { return rack; }};
   }
   const root_ = () => typeof globalThis !== 'undefined' ? globalThis : this;
   return {create, labor, interaction, FX};
