@@ -545,7 +545,7 @@
     function travel(x, z, to = [0, 0]) { if(riding.current)return disallowRide(); red?.escortBreak(); escortWalk=null;escortMoving=0;escortFollow=false;escortSide=0; const y = atan2(to[0] - x, to[1] - z); me.put([x, place.space.floorAt(x, z).y, z], y); view.cam.ready = false; view.cam.yaw = me.yaw + PI; idle = 9; }
     // ---- letreros de cada zona
     const signs = map.signs.map(([text, x, z]) => { const n = el('span', 'm-sign', text); n.hidden = true; hud.append(n); return {n, p: [x, place.space.floorAt(x, z).y + 2.5, z]}; }), marks = Array.from({length: 4}, () => { const n = el('i', 'm-mark'); n.hidden = true; hud.append(n); return n; }), alarm = people.map(() => sobre.eye());
-    function pin(n, p, show, W, H) { const s = show && view.screen(p); n.hidden = !s || s[0] < .02 || s[0] > .98 || s[1] < .04 || s[1] > .92; if (!n.hidden) { const half = n.classList.contains('m-say') ? min(n.offsetWidth / 2 + 6, W / 2) : 0; n.style.transform = `translate(${clamp(s[0] * W, half, W - half).toFixed(1)}px,${(s[1] * H).toFixed(1)}px) translate(-50%,-50%)`; } }
+    function pin(n, p, show, W, H) { const s = show && view.screen(p); n.hidden = !s || s[0] < .02 || s[0] > .98 || s[1] < .04 || s[1] > .92; if (!n.hidden) { const half = n.classList.contains('m-say') ? min(n.offsetWidth / 2 + 6, W / 2) : 0; n.style.transform = `translate(${clamp(s[0] * W, half, W - half).toFixed(1)}px,${(s[1] * H).toFixed(1)}px) translate(-50%,-50%)`; return [s[0] * W, s[1] * H]; } return null; }
 
     place.space.bodies = () => [me, ...people.map(p => p.w), ...[...allies.values()].map(a => !a.gone && a.w)].filter(Boolean);
     let last = root.performance.now(), acc = 0, tick = 0; const STEP = 1 / 60;
