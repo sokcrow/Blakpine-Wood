@@ -11,7 +11,7 @@
   root.FHMundoRed=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(A,T,W){
   'use strict';
-  const KEY='lumen.eirden.abasto.v2', GOODS=['raciones','sal','aceite'], SHOPS={puerto:'almacen',villa:'tienda',odhar:'almacen'}, NAMES={costa:'Mar abierto',puerto:'Puerto costero',villa:'Vado del Sauce',odhar:'Beinn Odhar'};
+  const KEY='lumen.eirden.abasto.v2', GOODS=['raciones','sal','aceite'], SHOPS={puerto:'almacen',villa:'almacen',odhar:'almacen'}, NAMES={costa:'Mar abierto',puerto:'Puerto costero',villa:'Vado del Sauce',odhar:'Beinn Odhar'};
   const ROADS=[{id:'mar-puerto',kind:'barco',from:'costa',to:'puerto',minutes:180,unloadMinutes:30,risk:0,guards:0,capacity:26},{id:'camino-puerto-villa',kind:'carreta',from:'puerto',to:'villa',minutes:120,unloadMinutes:30,risk:16,guards:2,capacity:26},{id:'camino-villa-odhar',kind:'carreta',from:'villa',to:'odhar',minutes:240,unloadMinutes:30,risk:32,guards:2,capacity:18}];
   const SHIP={raciones:12,sal:8,aceite:6}, CART={raciones:8,sal:6,aceite:4}, RESERVE={raciones:6,sal:3,aceite:2};
   const ESCORT_ROAD='camino-puerto-villa', ESCORT_PAY=50, ESCORT_MIN=.45, ESCORT_END=.80;
@@ -35,6 +35,9 @@
     if(!contracts||Array.isArray(contracts)||typeof contracts!=='object')throw Error('RED_GUARDADO_DANADO');
     const stocks=()=>Object.fromEntries(Object.keys(SHOPS).map(id=>[id,Object.fromEntries(GOODS.map(g=>[g,qty(market[id].shops[SHOPS[id]].stock[g])]))]));
     let state=saved?.state||A.create({seed,minute:minute(date),places:[{id:'costa',stock:{raciones:180,sal:120,aceite:90}},...Object.entries(stocks()).map(([id,stock])=>({id,stock}))],roads:ROADS});
+    // Las entregas previas abastecían la tienda. Al introducir el almacén, deja
+    // esas existencias allí y empieza la red con la reserva inicial del almacén.
+    if(saved&&!saved.markets?.villa?.shops?.almacen)state.stock.villa=stocks().villa;
     // Migración de la previsualización anterior: una carga ya despachada conserva
     // su destino y no vuelve al almacén. Los siguientes barcos usan la nueva costa.
     if(!state.stock.puerto){state.stock.puerto=stocks().puerto;for(const r of ROADS)state.links[r.id]={...(state.links[r.id]||r)};}

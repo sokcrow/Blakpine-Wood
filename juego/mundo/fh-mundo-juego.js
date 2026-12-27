@@ -212,27 +212,27 @@
       if(!red||!me)return;
       const q=red.view();targetVehicle=Trans.plan(tag,q);
       if(tag!=='puerto')return;
-      const ship=q.shipments.find(t=>t.kind==='barco'&&t.to===tag&&t.status==='descargando');
+      const ship=q.shipments.find(t=>t.to===tag&&t.status==='descargando'&&(tag==='puerto'?t.kind==='barco':t.kind==='carreta'));
       // Personal real: las rutinas cambian sin crear cuerpos extra ni cargar cajas fuera de tiempo.
       for(const worker of todos.filter(p=>p.supplyDay)){
         worker.normalDay||=worker.day;worker.day=ship?worker.supplyDay:worker.normalDay;
       }
-      const C=root.FHMundoCosas,close=hypot(me.pos[0]+2,me.pos[2]-14)<40;
+      const C=root.FHMundoCosas,at=tag==='villa'?[-34,0,30.6]:[-2.4,-.15,14],close=hypot(me.pos[0]-at[0],me.pos[2]-at[2])<40;
       const unloaded=ship&&close?Trans.unload(ship,q.minute).unloaded:{},key=C.cargoKey(unloaded);
       if(key!==dockKey){
         if(dockCargo){view.unmodel(dockCargo);dockCargo=null;}
         const pieces=C.wagonCargoFor(unloaded);
-        if(pieces.length)dockCargo=view.model(C.put(pieces,{x:-2.4,y:-.15,z:14}),{priority:true});
+        if(pieces.length)dockCargo=view.model(C.put(pieces,{x:at[0],y:at[1],z:at[2]}),{priority:true});
         dockKey=key;
       }
-      if(dockCargo)dockCargo.visible=!!view.knows([-2,1.2,14]);
+      if(dockCargo)dockCargo.visible=!!view.knows([at[0],at[1]+1.2,at[2]]);
     }
     function logisticsTick() {
       if (!red) return true;
       const r=red.tick(sky.game.clock);
       for(const e of r.events)if(e.place===tag){
         if(e.kind==='descarga')say('Ha llegado un transporte. Están descargando los suministros.','good',{short:'Descargando abasto'});
-        if(e.kind==='entrega')say('Abasto recibido: '+Object.entries(e.cargo||{}).map(([g,n])=>n+' × '+(T.GOODS[g]?.name||g)).join(', ')+'.','good',{short:'Abasto en la tienda'});
+        if(e.kind==='entrega')say('Abasto recibido en el almacén: '+Object.entries(e.cargo||{}).map(([g,n])=>n+' × '+(T.GOODS[g]?.name||g)).join(', ')+'.','good',{short:'Abasto en el almacén'});
       }
       if(!r.saved)say('No se pudo guardar el abasto. No cierres la partida todavía.','bad');
       return r.saved;
