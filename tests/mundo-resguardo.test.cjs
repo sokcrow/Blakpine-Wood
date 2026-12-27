@@ -77,3 +77,14 @@ test('inspeccionar la tinaja muestra el volumen y el porcentaje incluso en la in
     assert.ok(corto.includes(porcentaje+' %'));
   }
 });
+
+test('las casas de vecinos generados también se cierran', () => {
+  const place = L.place(V);
+  const vecinos = mundo('vecinos').create(V, place.homes.map(({id}) => ({
+    id, beds: place.seats.filter(s => s.house?.id === id && s.kind === 'acuesta').length
+  })));
+  const r = FHMundoResguardo.create(place,vecinos,{model:l=>l,unmodel(){}});
+  r.step(1260);
+  for (const h of r.homes) for (const d of h.doors) d.settle(.05);
+  assert.ok(r.homes.some(h => h.house.id === "n1" && h.closed && h.doors.some(d => d.locked) && h.house.shutters.length));
+});
