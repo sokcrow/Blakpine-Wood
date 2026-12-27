@@ -23,6 +23,8 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-clima.js` | Lluvia, nieve, charcos y luz de faroles, en la tarjeta gráfica |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
 | `fh-mundo-rutina.js` | El día de cada quien, las calles y el mercado (existencias, caja y precios). Puras cuentas |
+| `fh-mundo-vecinos.js` | Quién vive en las casas, quién entra al pueblo cada día (`crowd`) y a quién le toca cuerpo según dónde andas |
+| `fh-mundo-gentio.js` | Mucha gente sin que se trabe: figuras de lejos, turnos para acomodar cuerpos y el aforo que mide la fluidez |
 | `fh-mundo-villa.js` | Datos de la ciudad «Vado del Sauce», con sus 17 vecinos. |
 | `fh-mundo-campo.js` | Datos del campo de pruebas: 20 zonas con letrero |
 | `fh-mundo-juego.js` | Controles, botones, panel y letreros |
@@ -153,7 +155,11 @@ El mapa por omisión es Beinn Odhar; `?mapa=villa` y `?mapa=campo` (o Partida, e
 - **Relevo:** quien está de guardia espera a que llegue el siguiente, hasta hora y media.
 - Si se deja pasar el tiempo de golpe, cada quien aparece donde le toca (`settle`).
 - **Comercio:** los vecinos y quien juega compran de las mismas existencias; se resurte a las 5:00. Precios del SRD 5.1; fruta, pescado, huevos y pastel son de la casa. También son reglas de la casa el 10 % menos si le caes bien y el 20 % más con el arma en la mano.
-- En teléfono salen los primeros 14 de la lista. Una historia solo corre si su testigo, su villano y quien manda están entre ellos.
+- **Gente en la calle.** No hay tope de cuerpos. Además de quienes viven en las casas, entra gente del resto del pueblo (`crowd` en `fh-mundo-vecinos`: 5.5 % de `settlement.people`, hasta 88): llega por la mañana, pasea, compra y platica, y de noche se va por la orilla. No tienen cama, despensa ni bolsa. Con lluvia se van. Quienes trabajan en casa también salen a pasear dos veces al día.
+- **Pasear** (`pasea` en `ACTS`): de esquina en esquina por `streets`, más seguido cerca de las bancas de la plaza o del patio, y nunca a menos de 14 m de una emboscada (`promenade`). `wander` dice por dónde anda quien no tiene cuerpo.
+- **Quién tiene cuerpo:** en la calle, a menos de 40 m; dentro de una casa, a menos de 24. Se sueltan a los 58 (o a los 30 si ya entraron a una casa) y solo si no los ves. Los nuevos aparecen en una esquina que no estás mirando y llegan caminando.
+- **Aforo** (`aforo` en `fh-mundo-gentio`): con menos de 36 cuadros por segundo ya no entra nadie y los de lejos se simplifican; con menos de 29, se sueltan los más lejanos. Nunca baja de 14 en teléfono ni de 24 en PC, lo que cabía antes.
+- **De lejos** cada quien cambia a una figura de unas 5,000 caras y luego de 2,500 (la completa tiene unas 13,000), cuando la diferencia ya mide menos de 2 puntos de pantalla. Su cuerpo se acomoda cada 2 a 4 cuadros; el paso no se detiene. En pelea o hablando contigo, siempre completo.
 - **Arquitectura:** `casa` acepta `vuelo` (el piso de arriba sale sobre la calle), `buhardas`, `cumbre: 'z'`, `roseton`, `contrafuertes` y `postigos`. Hay también `muralla`, `torre`, `porton` y `campanario`. La muralla solo ofrece agarre `liso` (CD 20): se sube por la escalera de piedra.
 
 ## Lo que cada quien piensa
@@ -315,6 +321,6 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - **Peleas:** un solo aparato la lleva a la vez: el de quien tiene el turno; a las criaturas las mueve el último que jugó. Tira los dados y publica la hoja entera (`snap` en `fh-mundo-duelo.js`) con los últimos golpes; los demás copian (`restore`) y los ven. Entran todos los que estén a 44 m, también a media pelea. Si quien la lleva se queda sin señal 4 s, la toma quien entró antes; si alguien no juega su turno en 60 s, se pasa. El botín se reparte (`share`) y al perder corren la misma suerte. «Curar» llega al compañero herido que tengas al lado.
 - **Aún por aparato:** vecinos, tiendas, tomar lo ajeno, carretas y la recompensa de quien ofreció el trabajo.
 - **Solo lectores:** quien entra sin permiso para mandar avisos lleva su ficha y sus pedidos dentro de su propio paso (`F` y `q`), y se juega igual.
-- **Límite:** no hay tope de jugadores. Cada compañero a la vista cuenta como un vecino en el presupuesto de cuerpos. Probado con cinco simulados.
+- **Límite:** no hay tope de jugadores. Los vecinos ya no tienen un número fijo: si con más compañeros baja la fluidez, entran menos. Probado con cinco simulados.
 - **Todavía es de cada teléfono:** puertas, vecinos, tiendas, combate, objetos y monturas (quien va a caballo se ve a pie).
 - **Por dónde viaja:** `session(room)` recibe cualquier objeto con `emit`, `on`, `presence`, `peers`, `onPeers`, `connected` y `onConnection`. La página privada usa la sala de claude.ai, porque ahí el navegador no permite conexión directa entre teléfonos (WebRTC). La conexión directa con el DM de anfitrión entraría como otra sala con esas mismas funciones.

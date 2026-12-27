@@ -56,3 +56,43 @@ test('al llenarse el presupuesto cambia a un servicio próximo sin quitar a quie
  assert.equal(r.next,g);assert.deepEqual(r.gone,[a]);
  assert.equal(N.pick([a,b,g],[a,b],[0,0,0],480,place,2,()=>true).next,null);
 });
+
+// ---- la calle llena
+const G = require(R + 'fh-mundo-gentio.js');
+test('entra gente que no vive en las casas dibujadas: siempre la misma, sin repetir nombre y con su día en el mapa', () => {
+  for (const map of [V, O]) {
+    const pl = L.place(map), casa = N.create(map, beds(pl)), otros = [...map.people, ...casa], gente = N.crowd(map, otros), first = p => p.name.split(/[ ,]/)[0];
+    assert.ok(gente.length >= 60, `${map.id}: ${gente.length}`); assert.deepEqual(N.crowd(map, otros).map(p => [p.id, p.name, p.day]), gente.map(p => [p.id, p.name, p.day]));
+    assert.equal(new Set([...otros, ...gente].map(first)).size, otros.length + gente.length);
+    for (const p of gente) { assert.ok(p.soul && p.stray && !p.home); for (const e of p.day) assert.ok(e.stroll || e.away || e.act === 'compra' || pl.houses.some(h => h.id === e.where) || pl.seats.some(s => s.group === e.where), `${p.id}: ${e.act} ${e.where}`); }
+    const fuera = h => gente.filter(p => N.whereabouts(p, h * 60, pl).at).length; assert.ok(fuera(12) > gente.length * .8); assert.equal(fuera(3), 0);
+  }
+});
+test('nadie se pasea por donde hay una emboscada', () => { const e = O.encounters[0]; for (const q of T.promenade(O).points) assert.ok(Math.hypot(q[0] - e.at[0], q[1] - e.at[1]) >= e.r + 14); assert.ok(T.promenade(O).exits.length > 0); });
+test('quien está dentro de una casa espera a que te acerques; quien anda en la calle, no', () => {
+  const casa = place.houses.find(h => h.id === list[0].home).center, en = {id: 'en', home: list[0].home, day: T.day(['0:00 come casa'])}, calle = {id: 'calle', at: [casa[0] + 34, casa[1]]};
+  assert.equal(N.pick([en], [], [casa[0] + 34, 0, casa[1]], 600, place).next, null); assert.equal(N.pick([en, calle], [], [casa[0] + 10, 0, casa[1]], 600, place).next.id, 'en'); assert.equal(N.pick([calle], [], [casa[0], 0, casa[1]], 600, place).next, calle);
+});
+test('pasean de un lado a otro con su cuerpo y de noche se van', () => {
+  const some = N.crowd(V, [...V.people, ...list]).slice(0, 6).map(p => ({...p})), streets = T.streets(V.streets), market = T.market(V.shops); let min = 660, s = 31; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, trip = new Map();
+  for (const p of some) { p.w = M.walker(place.space, M.traits({str: 10, dex: 10, height: 1.72, bound: place.bound}), {at: [0, 0, 0]}); p.mind = Vida.mind(p, place, {crew: some, market, streets, rnd}); p.mind.settle(min); }
+  const go = n => { for (let i = 0; i < n * 30; i++) { min += 1 / 300; for (const p of some) { const a = [...p.w.pos]; p.w.step(1 / 30, p.mind.step(1 / 30, {me: {pos: [0, 0, -300], speed: 0}, seen: false, minutes: min % 1440, fall: 0, think: 50})); trip.set(p.id, (trip.get(p.id) || 0) + Math.hypot(p.w.pos[0] - a[0], p.w.pos[2] - a[2])); } } };
+  go(60); assert.ok([...trip.values()].filter(d => d > 20).length >= 5, JSON.stringify([...trip])); min = 1435; go(90); assert.ok(some.filter(p => p.mind.day.away).length >= 5); assert.ok(N.pick([], some, [0, 0, 0], 1435, place).gone.length >= 5);
+});
+test('el aforo no tiene tope: solo frena si el aparato va lento, y nunca baja de lo que ya cabía', () => {
+  const a = G.aforo(14), run = (fps, secs, n) => { for (let i = 0; i < fps * secs; i++) a.step(1 / fps, n); };
+  run(60, 5, 90); assert.equal(a.room(90), Infinity); run(33, 2, 90); assert.equal(a.room(90), 90); run(33, 6, 90); assert.equal(a.ahorro, 2); assert.equal(a.room(90), 90);
+  run(20, 6, 90); assert.ok(a.room(90) < 90); run(20, 400, 14); assert.equal(a.room(14), 14); run(60, 30, 14); assert.ok(a.room(14) > 14);
+});
+test('la figura de lejos es la misma persona con menos caras', () => {
+  const n = 24, position = [], normal = [], bones = [], index = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const a = j / n * 2 * Math.PI; position.push(Math.sin(a) * .2, i / n, Math.cos(a) * .2); normal.push(Math.sin(a), 0, Math.cos(a)); bones.push(0, 0, 0, 0); if (i < n && j < n) { const k = i * (n + 1) + j; index.push(k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1); } }
+  const v = position.length / 3, src = {position: Float32Array.from(position), normal: Float32Array.from(normal), bones: Uint8Array.from(bones), weights: Uint8Array.from({length: v * 4}, (_, i) => i % 4 ? 0 : 255), index: Uint16Array.from(index), rgb: new Float32Array(v * 3).fill(.5), ink: new Float32Array(v * 4).fill(1)}, out = G.cluster(src, .12, [0]);
+  assert.ok(out.index.length < index.length / 4 && out.index.length > 60); const ys = [...out.position].filter((_, i) => i % 3 === 1); assert.ok(Math.min(...ys) < .08 && Math.max(...ys) > .92); assert.ok(Math.max(...out.index) < out.position.length / 3); assert.ok(out.rgb.every(c => Math.abs(c - .5) < 1e-6));
+});
+test('si alguien del grupito pierde su cuerpo mientras caminan a contarse algo, la plática sigue y el juego no se traba', () => {
+  const Rumor = require(R + 'fh-mundo-rumor.js'), names = ['una', 'torvin', 'iona', 'isla', 'dorn'], people = O.people.filter(p => names.includes(p.id)).map((p, i) => ({...p, w: {pos: [i * .8, 0, 0], mode: 'ground'}})); let pending = null, met = 0;
+  for (const p of people) p.mind = {asleep: false, chasing: false, want: 'rutina', duty: null, day: {job: null, needs: {hambre: 0, sueno: 0, trato: 0, fe: 0, calma: 0}}, part() {}, meet(q, done) { pending = done; return true; }};
+  let s = 5; const random = () => (s = s * 16807 % 2147483647) / 2147483647, r = Rumor.create({people, guiones: O.guiones, news: O.news, random}), world = {minute: 700, me: {pos: [2, 0, 3]}, danger: false, armed: false, storm: false, night: false, temp: 12, near: () => 9};
+  for (let i = 0; i < 40000 && met < 3; i++) { world.minute += 1 / 60; r.step(.2, world); if (pending) { const lost = people.find(p => !r.pair?.includes(p) && p.w), w = lost?.w, f = pending; pending = null; if (lost) lost.w = null; f(true); if (lost) lost.w = w; met++; } }
+  assert.ok(met > 0, 'nadie se acercó a platicar');
+});
