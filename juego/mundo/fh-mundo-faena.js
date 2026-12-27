@@ -88,7 +88,7 @@
   }
   function labor({view, place, say, el, hud, more, drawer, market, stow, sky, fx, h}) {
     const carry = el('button','m-job');
-    carry.style?.setProperty('--x','126'); carry.style?.setProperty('--y','128');
+    
     carry.type = 'button'; carry.hidden = true; more.prepend(carry);
     function moveStand() {
       const w = h.me();
@@ -147,7 +147,7 @@
       const m = h.me(); if (!m) return; if (blow > 0) { blow -= dt; if (lands > 0 && (lands -= dt) <= 0) land(); if (blow <= 0) m.bash = null; }
       carry.hidden = !!job || !!m.bench || m.mode !== 'ground' || (!m.carryStand && !O.nearbyStand(m,place));
       if (!carry.hidden) root_().FHMundoMarco.face(root_().document,carry,m.carryStand ? 'bajar' : 'recoge',
-        m.carryStand ? 'Dejar tarima' : 'Cargar tarima','Y');
+        m.carryStand ? 'Dejar tarima' : 'Cargar tarima','Y',m.carryStand ? 'Dejar tarima' : 'Cargar tarima');
       if (job?.approach) {
         const q = m.approach;
         job.t += dt;
@@ -164,7 +164,7 @@
           }
         }
       } else if (job) { job.t += dt; const T = h.trato()?.tiempo; if (!m.work || hypot(m.pos[0] - job.at[0], m.pos[2] - job.at[2]) > .35 || m.mode !== 'ground' || m.speed > .6 || m.cast || (m.drawn && !m.armed?.focus) || !m.tool) stop('Dejas la tarea a medias.'); else if (job.task) { if (job.task.left <= 1e-6) finish(); else if (T.task() !== job.task) { job.task = null; stop(); } } else { sky.pass(job.J.takes * dt / job.secs); if (job.t >= job.secs) finish(); } }
-      rack = near(); const J = m.tool && O.JOBS[m.tool], word = job ? 'Dejar de trabajar' : rack ? 'Herramientas' : J ? J.act : ''; if (word !== shown) { shown = word; btn.hidden = !word; if (word) root_().FHMundoMarco.face(root_().document, btn, job ? 'cerrar' : 'herramienta', word, 'H'); } btn.disabled = m.mode !== 'ground';
+      rack = near(); const J = m.tool && O.JOBS[m.tool], word = job ? 'Dejar de trabajar' : rack ? 'Herramientas' : J ? J.act : ''; if (word !== shown) { shown = word; btn.hidden = !word; if (word) root_().FHMundoMarco.face(root_().document, btn, job ? 'cerrar' : 'herramienta', word, 'H', word); } btn.disabled = m.mode !== 'ground';
     }
     btn.onclick = () => press(); function press() { if (job) return stop('Dejas la tarea a medias.'); if (rack) return open(rack); start(); }
     return {step, press, moveStand, strike, take, back, start, stop, open, get busy() { return !!job; }, get job() { return job; }, get rack() { return rack; }};

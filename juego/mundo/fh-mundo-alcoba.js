@@ -58,7 +58,7 @@
     function quit(word) { if (!job) return; const T = h.tiempo(); if (job.task && T?.task() === job.task) T.stop(); job = null; if (word) say(word, 'ya', {short: 'Sin terminar'}); }
     function step(dt) {
       const m = h.me(); if (!m || !gear) return; if (job) { job.t += dt; const T = h.tiempo(); if (h.danger() || hypot(m.pos[0] - job.at[0], m.pos[2] - job.at[2]) > .4 || !['ground', 'rest'].includes(m.mode)) quit('No terminaste de cambiarte: sigues como estabas.'); else if (job.task) { if (job.task.left <= 1e-6) job.done(); else if (T.task() !== job.task) quit('No terminaste de cambiarte: sigues como estabas.'); } else { sky.pass(job.minutes * dt / job.secs); if (job.t >= job.secs) job.done(); } }
-      const n = !job && !moving && !trying && ['ground', 'rest'].includes(m.mode) ? reach() : [], word = job ? 'Dejar de cambiarte' : n.length ? 'Tomar tu equipo' : ''; btn.hidden = !word || m.asleep; if (word) root.FHMundoMarco.face(root.document, btn, job ? 'cerrar' : 'armadura', word);
+      const n = !job && !moving && !trying && ['ground', 'rest'].includes(m.mode) ? reach() : [], word = job ? 'Dejar de cambiarte' : n.length ? 'Tomar tu equipo' : ''; btn.hidden = !word || m.asleep; if (word) root.FHMundoMarco.face(root.document, btn, job ? 'cerrar' : 'armadura', word, '', job ? 'Dejar' : 'Equipo');
       for (const s of shown) show(s); if (trying && (drawer.hidden || h.danger() || m.mode !== 'ground')) fitted(); if ((turn += dt) > .5) { turn = 0; night(); }
     }
     const reach = () => gear.near(tag, h.me().pos, {hand: h.me().mode === 'rest'});

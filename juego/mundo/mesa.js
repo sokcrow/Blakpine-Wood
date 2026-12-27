@@ -8,8 +8,8 @@
   var id = (host && host.id) || q.get('partida') || 'solo', box = $('.mesa-entrada'), list = $('.mesa-elenco'), line = $('.mesa-sala'), go = $('.mesa-entrar'), buttons = [], started = false, front = -1;
   function leave() { try { if (window.FHMundo && window.FHMundo.live) window.FHMundo.stop(); } catch (e) { /* ya estaba cerrado */ } if (host) host.onExit(); else if (window.parent !== window) window.parent.postMessage({type: 'LUMEN_SALIR'}, '*'); else location.href = new URL('../../portal/index.html', document.baseURI).href; }
 
-  // Cada partida guarda lo suyo en este aparato. El elenco y lo que ya se aprendió de los botones son de la persona, no de la partida.
-  var NOW = 'mesa.actual', BOX = 'mesa.guardado.', OWN = ['lumen.heroes', 'lumen.sabe'];
+  // Cada partida guarda lo suyo en este aparato. El elenco es de la persona, no de la partida.
+  var NOW = 'mesa.actual', BOX = 'mesa.guardado.', OWN = ['lumen.heroes'];
   try {
     var last = localStorage.getItem(NOW) || 'solo';
     if (last !== id) {
@@ -20,9 +20,10 @@
   } catch (e) { /* sin almacén, la partida dura lo que la visita */ }
 
   var room = host ? host.room : window.claude && window.claude.use ? window.claude.use('room') : null, alone = !room, party = alone ? {mates: new Map(), linked: false, dead: true} : J.open(J.later(room));
+  // A quien se sienta con un número, el portal le da un id que empieza con «n» y sus ocho cifras; quien dirige entra con el de su partida.
+  var leads = !alone && !/^n\d{8}/.test(id);
+  $('.mesa-volver').textContent = host && !alone ? 'Volver a la partida' : 'Salir del mapa';
   $('#mesa-lugar').textContent = PLACES[map]; document.title = PLACES[map] + ' · Lumen'; $('.mesa-volver').onclick = leave;
-  // El motor trae su propio «Salir a Lumen», que lleva al editor: aquí regresa a la mesa.
-  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.m-panel button'); if (b && /^Salir a Lumen$/.test(b.textContent.trim())) { e.preventDefault(); e.stopImmediatePropagation(); leave(); } }, true);
 
   var old = null; try { old = JSON.parse(localStorage.getItem(G.KEY) || 'null'); } catch (e) { /* se elige de nuevo */ }
   var own = []; try { own = JSON.parse(localStorage.getItem('lumen.heroes') || '[]').filter(function (h) { return h && typeof h.name === 'string'; }); } catch (e) { own = []; }
@@ -50,12 +51,11 @@
     var url = new URL(location.href); url.searchParams.set('mapa', map); history.replaceState(history.state, '', url.href);
     buttons.forEach(function (v) { v[0].disabled = true; }); go.disabled = true; box.classList.add('entrando'); line.textContent = 'Abriendo ' + PLACES[map] + '…';
     // Un respiro para que se alcance a pintar el aviso antes de armar el mapa.
-    setTimeout(function () { try { window.FHMundo = G.start({who: h}); reveal(); } catch (error) { console.error('[Lumen mesa]', error); started = false; box.classList.remove('entrando'); buttons.forEach(function (v) { v[0].disabled = false; }); go.disabled = false; line.textContent = 'No se pudo abrir el mapa en este aparato. Cierra otras pestañas y vuelve a tocar tu personaje.'; } }, 80);
+    setTimeout(function () { try { window.FHMundo = G.start({who: h, mesa: {salir: leave, solo: alone, dirige: leads}}); reveal(); } catch (error) { console.error('[Lumen mesa]', error); started = false; box.classList.remove('entrando'); buttons.forEach(function (v) { v[0].disabled = false; }); go.disabled = false; line.textContent = 'No se pudo abrir el mapa en este aparato. Cierra otras pestañas y vuelve a tocar tu personaje.'; } }, 80);
   }
   // La portada del lugar se queda hasta que el mapa ya tiene a quién enseñar: nada de pantalla negra.
   function reveal() {
     var since = Date.now(), t = setInterval(function () { if (!(window.FHMundo && window.FHMundo.me) && Date.now() - since < 40000) return; clearInterval(t); requestAnimationFrame(function () { requestAnimationFrame(function () { box.remove(); }); }); }, 120);
-    var out = document.createElement('button'); out.type = 'button'; out.className = 'mesa-salir'; out.textContent = 'Mesa'; out.setAttribute('aria-label', 'Volver a la mesa'); out.onclick = leave; document.getElementById('mundo').append(out);
   }
   box.dataset.lugar = map;
   if (host && host.hero && !host.choose) enter(host.hero);
