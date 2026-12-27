@@ -47,7 +47,8 @@
       store.setItem(key, JSON.stringify(record));
       if (active) store.setItem(WORLD_ACTIVE, record.worldId);
       return true;
-    } catch {
+    } catch (error) {
+      console.warn('[Lumen partida] Guardado mundial local rechazado', {worldId: record.worldId, name: error.name, message: error.message});
       if (previous !== undefined) try {
         if (previous === null) store.removeItem(key);
         else store.setItem(key, previous);

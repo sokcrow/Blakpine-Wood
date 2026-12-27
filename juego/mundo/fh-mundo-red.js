@@ -183,7 +183,16 @@
       nodeId: node, clock: nextClock, traveler,
       state: engine.exportWorldState(next)
     });
-    const save = () => persist(record(state, at, date));
+    let warned = false;
+    function saveRecord(value) {
+      try {
+        if (persist(value)) { warned = false; return true; }
+        if (!warned) console.warn('[Lumen viaje] Guardado local no disponible; la campaña sigue en memoria.', {worldId: world.meta.id, nodeId: value.nodeId});
+      } catch (error) { if (!warned) console.warn('[Lumen viaje] Guardado local', error); }
+      warned = true;
+      return false;
+    }
+    const save = () => saveRecord(record(state, at, date));
     function localSync(node, currentClock, bag, advance = true) {
       if (walking || node !== at) return false;
       if (bag) traveler = {purse: bag.purse, bag: {...bag.bag}};
@@ -203,18 +212,24 @@
         return (state.relations[JSON.stringify([a.factionId, b.factionId].sort())]?.standing ?? 0) > -70;
       }});
     }
-    async function journey(to, suspended = () => false) {
-      if (walking || to === at) throw new Error('Ya estás ahí o hay un viaje en curso.');
+    async function journey(to, suspended = () => false, onDay = () => {}) {
+      if (walking) throw new Error('Ya hay un viaje en curso.');
+      if (!map.nodeById.has(at)) throw new Error('No se encontró el nodo de salida: ' + at);
+      if (!map.nodeById.has(to)) throw new Error('No se encontró el destino: ' + to);
+      if (to === at) throw new Error('Ya estás en el destino. Usa Entrar al asentamiento.');
       const routes = router(), route = routes.findRoute(at, to);
-      if (!route?.legs.length) throw new Error('No hay una ruta accesible desde aquí.');
+      if (!route?.legs.length) throw new Error('No hay una ruta accesible entre ' + map.nodeById.get(at).name + ' y ' + map.nodeById.get(to).name + '.');
       walking = true;
+      let days = 0, phase = 'iniciar itinerario';
       try {
         let next = state, progress = travel.startTravel(route);
         const nextClock = {clock: copy(date)};
         const events = [];
-        let days = 0, stranded = at;
+        let stranded = at;
         while (progress.status !== 'llegada' && progress.status !== 'perdida') {
-          if (suspended() || days >= 730) throw new Error('El viaje no pudo completarse.');
+          if (suspended()) throw new Error('Se cerró el escenario que inició el viaje.');
+          if (days >= 730) throw new Error('El itinerario superó el máximo de 730 jornadas.');
+          phase = 'resolver tramo ' + route.legs[progress.legIndex]?.edgeId;
           const outcome = travel.advanceTravelDay(route, progress, {
             cityDays: routes.closestCityDays,
             danger(leg) {
@@ -233,18 +248,26 @@
           else if (outcome.progress.status === 'perdida') stranded = route.legs[outcome.progress.legIndex].from;
           progress = outcome.progress;
           events.push(...outcome.events);
+          phase = 'simular la jornada ' + (days + 1);
           next = engine.advanceDay(next, map);
+          phase = 'avanzar el reloj';
           W.advanceClock(nextClock, 1440);
-          if (++days % 2 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+          days++;
+          onDay(days);
+          if (days % 2 === 0) await new Promise(resolve => setTimeout(resolve, 0));
         }
         if (suspended()) throw new Error('El viaje se interrumpió.');
         const destination = progress.status === 'llegada' ? to : stranded;
-        if (!persist(record(next, destination, nextClock.clock))) throw new Error('No se pudo guardar el viaje.');
+        phase = 'registrar la llegada';
         state = next;
         at = destination;
         date = nextClock.clock;
         observedDay = today(date);
-        return {days, events, arrived: progress.status === 'llegada'};
+        const saved = saveRecord(record(state, at, date));
+        return {days, events, saved, arrived: progress.status === 'llegada'};
+      } catch (cause) {
+        console.error('[Lumen viaje]', {worldId: world.meta.id, from: at, to, days, phase}, cause);
+        throw new Error('Viaje interrumpido al ' + phase + ': ' + (cause.message || String(cause)), {cause});
       } finally { walking = false; }
     }
     function orders(id) {

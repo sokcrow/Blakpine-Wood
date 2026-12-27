@@ -241,17 +241,38 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0907;color:#f3e7cf;
 .m-cuarto{position:absolute;z-index:0;left:0;top:0;padding:5px 12px 6px;font:600 20px/1 var(--titulo);color:var(--tinta);background:var(--claro);clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%);padding-bottom:14px;white-space:nowrap;pointer-events:none}
 .m-carta{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.m-hud .m-carta button:disabled{opacity:.5}.m-hud .talk .m-carta~.m-row{grid-template-columns:1.7fr 1fr;gap:8px;border-top:0}.m-hud .talk .m-carta~.m-row button{border-bottom:0}
 
-/* Atlas del mundo */
-.m-panel.m-world {width:min(760px,calc(100% - 24px));max-height:calc(100% - 28px)}
-.m-world-page {display:grid;gap:10px}
-.m-world-page section {min-width:0}
-.m-world input,.m-world select {min-width:0;max-width:100%;background:#211c14;color:#f5e4be;border:1px solid #77684d;border-radius:5px;padding:.45em}
-.m-world-atlas,.m-world-draft {display:block;width:100%;height:auto;border:1px solid #6e5d40;border-radius:6px;margin:8px 0;cursor:crosshair;box-sizing:border-box}
-.m-world-draft {max-width:530px;image-rendering:pixelated}
-.m-world-form {width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
-.m-world-form[hidden],.m-world-edit[hidden] {display:none}
-.m-world-form label {display:grid;gap:3px}
-.m-world-edit {grid-column:1/-1}
-.m-world-edit input[type=number] {width:5em;margin-right:4px}
-.m-world-page .m-goods {margin-top:10px}
-.m-world-page section > select,.m-world-page section > input[type=search] {width:100%;box-sizing:border-box;margin-top:4px}
+/* Atlas del mundo: el visor conserva espacio cuando se despliega la ficha. */
+.m-panel.m-world{width:min(820px,calc(100% - 24px));box-sizing:border-box;max-height:calc(100% - 20px);overscroll-behavior:contain}
+.m-world-page,.m-world-holder{display:grid;gap:8px;min-width:0}
+.m-world-page{overflow:visible}
+.m-world-status,.m-world-date{margin:0;overflow-wrap:anywhere}
+.m-world-change summary,.m-world-sheet summary{min-height:44px;align-content:center;padding:4px 10px;cursor:pointer;color:var(--claro)}
+.m-world-change,.m-world-sheet{border:1px solid var(--filo);border-radius:8px;background:var(--madera)}
+.m-world-actions,.m-world-info{padding:4px 10px 8px}
+.m-world-info p{margin:3px 0}
+.m-world input,.m-world select{min-width:0;max-width:100%;min-height:42px;background:#211c14;color:#f5e4be;border:1px solid #77684d;border-radius:5px;padding:.45em}
+.m-world-frame{position:relative;min-width:0}
+.m-world-atlas,.m-world-draft{display:block;width:100%;height:auto;border:1px solid #6e5d40;border-radius:6px;box-sizing:border-box}
+.m-world-atlas{height:clamp(230px,48vh,460px);height:clamp(230px,48dvh,460px);min-height:230px;cursor:grab;touch-action:none;background:#294451}
+.m-world-atlas:active{cursor:grabbing}
+.m-world-tools{position:absolute;top:6px;right:6px;gap:4px;margin:0}
+.m-hud .m-world-tools button,.m-hud .m-world-travel button{min-height:44px;min-width:44px;padding:4px 10px;border:1px solid var(--filo);border-radius:6px;background:var(--madera)}
+.m-hud .m-world-travel button.main{background:var(--oro);color:var(--tinta)}
+.m-world-filters{display:grid;grid-template-columns:minmax(90px,1fr) minmax(110px,1.25fr);gap:6px}
+.m-world-travel{position:sticky;bottom:0;z-index:1;margin:0;padding:6px;background:var(--noche);align-items:center;gap:6px}
+.m-world-distance{display:block;color:var(--humo)}
+.m-world-draft{max-width:530px;image-rendering:pixelated;cursor:crosshair;margin:6px 0}
+.m-world-form{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
+.m-world-form[hidden],.m-world-edit[hidden]{display:none}
+.m-world-form label{display:grid;gap:3px}
+.m-world-edit{grid-column:1/-1}
+.m-world-edit input[type=number]{width:5em;margin-right:4px}
+@media(max-width:600px){
+  .m-panel.m-world{width:100%;max-height:calc(100% - var(--sa));padding:8px 10px var(--sb)}
+  .m-panel.m-world h2{font-size:27px}
+  .m-world-atlas{height:clamp(180px,42vh,380px);height:clamp(180px,42dvh,380px);min-height:180px}
+  .m-world-sheet{border-radius:12px 12px 0 0}
+  .m-world-info{max-height:22vh;max-height:22dvh;overflow:auto}
+  .m-world-travel{display:grid;grid-template-columns:1fr 1.35fr}
+  .m-world-distance{grid-column:1/-1}
+}

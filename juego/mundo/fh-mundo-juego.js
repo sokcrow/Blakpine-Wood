@@ -23,20 +23,14 @@
   const mapOf = id => Object.hasOwn(MAPS, id) ? MAPS[id]() : Aldea?.from(id) || null, HAMLETS = 'lumen.villas', hamlets = () => { try { const v = JSON.parse(root.localStorage.getItem(HAMLETS) || '[]'); return Array.isArray(v) ? v.filter(k => Aldea?.read(k)).slice(0, 8) : []; } catch { return []; } }, remember = id => { if (Aldea?.read(id)) try { root.localStorage.setItem(HAMLETS, JSON.stringify([id, ...hamlets().filter(k => k !== id)].slice(0, 8))); } catch { /* sin almacén dura lo que la visita */ } }, TREK = 180;
   function chosen() { let id = new URLSearchParams(root.location.search).get('mapa'); try { id ||= root.localStorage.getItem(WHERE); } catch {} return id && mapOf(id) || MAPS.odhar() || root.FHMundoCampo; }
   function visit(id, {journey = false, session = null, atlas = false, report = ''} = {}) {
+    if (session) return visitWorld(session,{atlas,report});
+    if (worldTransition) return false;
     const old = root.FHMundo;
     if (old?.worldSession?.busy) return false;
     if (old?.mounted) { old.disallowRide(); return false; }
-    const node = session?.map.nodeById.get(session.nodeId);
-    const waters = node ? (node.waterIds || []).map(key => session.map.waterById.get(key)) : [];
-    if (node) id = 'abierto-' + PT.sum(JSON.stringify([session.map.world.meta.id, node.id]));
-    if (old?.live && session && old.worldSession === session && old.map.id === id) {
-      if (atlas) old.openAtlas(report); else old.panel(false);
-      return old;
-    }
-    const next = node ? Aldea.worldSite(node, waters, id) : mapOf(id);
+    const next = mapOf(id);
     if (!next) return false;
     if (journey && old?.live && old.map.city && next.city && !old.travelWorld(id)) return false;
-    if (session && !session.save()) throw new Error('No se pudo guardar el mundo.');
     if (old?.live) old.stop();
     try {
       root.localStorage.setItem(WHERE, id);
@@ -53,7 +47,63 @@
     hud.replaceChildren(...(note ? [note] : []));
     remember(id);
     const scene = root.FHMundo = start({map: next, worldSession: session, restoreWorld: false});
-    if (session) session.save();
+    if (atlas) scene.openAtlas(report);
+    else if (report) scene.trato.note(report);
+    return scene;
+  }
+
+  let worldTransition = false;
+  async function visitWorld(session, {atlas, report}) {
+    const old = root.FHMundo, node = session.map.nodeById.get(session.nodeId);
+    if (worldTransition || session.busy || old?.worldSession?.busy) throw new Error('Espera a que termine la transición del mundo.');
+    if (old?.mounted) throw new Error('Desmonta antes de entrar al asentamiento.');
+    if (!node) throw new Error('El asentamiento activo no existe: ' + session.nodeId);
+    const id = 'abierto-' + PT.sum(JSON.stringify([session.map.world.meta.id, node.id]));
+    if (old?.live && old.worldSession === session && old.map.id === id) {
+      if (atlas) old.openAtlas(report); else old.panel(false);
+      return old;
+    }
+    const map = Aldea.worldSite(node, (node.waterIds || []).map(key => session.map.waterById.get(key)).filter(Boolean), id);
+    const stage = doc.getElementById('mundo'), canvas = stage.querySelector(':scope > canvas'), hud = stage.querySelector(':scope > .m-hud');
+    const incomingCanvas = canvas.cloneNode(false), incomingHud = hud.cloneNode(false);
+    const note = hud.querySelector('.m-note');
+    incomingHud.className = 'm-hud';
+    if (note) incomingHud.append(note.cloneNode(false));
+    const controller = new AbortController();
+    let scene, timeout;
+    worldTransition = true;
+    old?.suspendAtlasScene(true);
+    incomingCanvas.style.visibility = incomingHud.style.visibility = 'hidden';
+    stage.prepend(incomingCanvas, incomingHud);
+    try {
+      scene = start({map, worldSession: session, restoreWorld: false, controller, preparing: true});
+      const loaded = await Promise.race([scene.sceneReady, new Promise(resolve => {
+        timeout = root.setTimeout(() => resolve(false), 20000);
+      })]);
+      if (!loaded || !scene.me) throw new Error('El personaje o el escenario 3D no terminó de cargar.');
+    } catch (cause) {
+      try { if (scene) scene.stop(false); else controller.abort(); }
+      finally {
+        incomingCanvas.remove(); incomingHud.remove();
+        old?.suspendAtlasScene(false); old?.view.size();
+      }
+      throw new Error('No se pudo abrir ' + node.name + ': ' + (cause.message || String(cause)), {cause});
+    } finally {
+      root.clearTimeout(timeout); worldTransition = false;
+    }
+    try { if (old?.live) old.stop(); }
+    catch (error) { console.warn('[Lumen atlas] cerrar escenario anterior',error); }
+    root.FHMundo = scene;
+    canvas.remove(); hud.remove();
+    incomingCanvas.style.visibility = incomingHud.style.visibility = '';
+    scene.suspendAtlasScene(false);
+    try {
+      root.localStorage.setItem(WHERE,id);
+      const url = new URL(root.location.href);
+      url.searchParams.set('mapa',id); url.searchParams.delete('zona');
+      root.history.replaceState(root.history.state,'',url.href);
+    } catch (error) { console.warn('[Lumen atlas] guardar ubicación',error); }
+    if (!session.save()) scene.trato.note('Asentamiento abierto. El guardado local no está disponible.');
     if (atlas) scene.openAtlas(report);
     else if (report) scene.trato.note(report);
     return scene;
@@ -61,9 +111,10 @@
 
   // mesa: cómo se juega desde una partida de Lumen. {salir: volver a la partida, dirige: si es quien dirige, solo: si juega por su cuenta}. Sin ella, es el banco de pruebas.
   let mesa = null;
-  function start({map = chosen(), forceSoft = false, who = null, mesa: from = mesa, worldSession = null, restoreWorld = true} = {}) {
+  function start({map = chosen(), forceSoft = false, who = null, mesa: from = mesa, worldSession = null, restoreWorld = true, controller, preparing = false} = {}) {
     mesa = from; const banco = !mesa, manda = banco || !!mesa.dirige || !!mesa.solo;
-    const ends = new AbortController(), {signal} = ends, tag = map.id || 'campo', worldNodeId = map.worldNodeId;
+    let pausedForAtlas = preparing, committed = !preparing;
+    const ends = controller ?? new AbortController(), {signal} = ends, tag = map.id || 'campo', worldNodeId = map.worldNodeId;
     const stage = doc.getElementById('mundo'), canvas = stage.querySelector('canvas'), hud = stage.querySelector('.m-hud'), note = stage.querySelector('.m-note'), THREE = root.THREE;
     const place = L.place(map), view = V.create({THREE, canvas, place, forceSoft}), shop = A.workshop({win: root}), taller = shop; let serial = 0;
     // Lo que cambió en este lugar, y el cuerpo de quien juega entre pelea y pelea.
@@ -93,7 +144,7 @@
     if (map.city && ['puerto','villa','odhar'].includes(tag)) try {
       red = root.FHMundoRed.open({storage:root.localStorage,maps:{puerto:MAPS.puerto(),villa:MAPS.villa(),odhar:MAPS.odhar()},current:tag,clock:stored?.clock||map.start?.clock||{year:1492,month:4,day:12,minutes:600}});
     } catch (error) { redError=true; console.error('[Eirden abasto]',error); }
-    const keep = () => { if (!alive) return; try { root.localStorage.setItem(AIR, JSON.stringify({...sky.save(), sueno: sueno.save(), quiet, lantern: mine.on})); } catch {} if (worldSession) { worldSession.localSync(worldNodeId, sky.game.clock, market); worldSession.save(); } else if(red)red.save(sky.game.clock); else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock}); preserve(); };
+    const keep = () => { if (!alive || !committed) return; try { root.localStorage.setItem(AIR, JSON.stringify({...sky.save(), sueno: sueno.save(), quiet, lantern: mine.on})); } catch {} if (worldSession) { worldSession.localSync(worldNodeId, sky.game.clock, market); worldSession.save(); } else if(red)red.save(sky.game.clock); else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock}); preserve(); };
     let quiet = !!stored?.quiet; const mine = {p: [0, 0, 0], tone: [1, .66, .32], on: !!stored?.lantern, ...SKY.LANTERN, carried: true}, sky = SKY.create({chill: map.aldea ? Aldea.chill(map.zone, date0.month) : map.chill || 0, saved: red || lone || worldSession ? {...(stored || map.start || {}),clock:red ? red.clock() : date0} : stored || map.start, ...(map.sky && {random: () => map.sky}), speed: () => hero.speed || 30, changed: () => root.setTimeout(keep)}), sparks = []; let rules = sky.rules(), glow = 'clara', walked = null, savedAt = 0; if (map.tempo && !stored) sky.tempo = map.tempo; place.space.rough = () => sky.view.wind > .8 && sky.view.fall > .5 ? 1 : 0;
     const Z = root.FHMundoSueno, sueno = Z.create({saved: stored?.sueno, awake: min(960, (sky.game.clock.minutes - 420 + 1440) % 1440)});
     const sound = root.FHWeatherAudio?.createRuntime({root, outside: () => !me || !place.within(me.pos[0], me.pos[2], me.pos[1] + .5), volume: quiet ? 0 : .5}), lamps = () => [...place.lamps, mine, ...people.map(p => p.lamp).filter(Boolean), ...(party ? [...allies.values()].map(a => a.lamp).filter(Boolean) : []), ...sparks];
@@ -181,7 +232,7 @@
     async function wear(h, keep) {
       h = RZ.fit(h);
       const mine = ++asked, at = keep && me ? [...me.pos] : estado.at && max(abs(estado.at[0]), abs(estado.at[2])) < place.bound ? [estado.at[0], place.space.floorAt(estado.at[0], estado.at[2], estado.at[1] + .5).y, estado.at[2]] : (q => [q[0], place.land.ground(...q).y, q[1]])(berth()), yaw = keep && me ? me.yaw : estado.at ? estado.yaw : map.yaw || 0; hud.classList.add('busy');
-      try { const profile = profileOf(h); const under = alcoba.under(h); let full = null, now = null; if (alcoba.saved(h)) { const {look, ...who} = profile, d = await kit({profile: who, look, under}); full = whole(d); if (mine !== asked) return; now = alcoba.load(h, full, d); } const made = await dress(profile, gifted(h), at, yaw, told, now, under); made.w.perks = Abrigo.perks(made.spec, mochila?.clothes); if (mine === asked && !full) alcoba.load(h, made.spec); if (mine !== asked) { made.b.scabbard?.dispose(); made.b.dispose(); return; } if (body) { body.scabbard?.dispose(); body.dispose(); shop.drop(body.key); } hero = h; body = made.b; body.key = made.key; me = made.w; limbs = made.limbs; sheet = made.traits; write(h); party?.wear(shown_()); if (!keep) view.cam.yaw = yaw + PI; card(made.face); combate?.vital(); } catch (error) { console.error('[Lumen campo]', error); say('No se pudo vestir al personaje. Intenta con otro.', 'bad'); } finally { hud.classList.remove('busy'); }
+      try { const profile = profileOf(h); const under = alcoba.under(h); let full = null, now = null; if (alcoba.saved(h)) { const {look, ...who} = profile, d = await kit({profile: who, look, under}); full = whole(d); if (mine !== asked || !alive || signal.aborted) return false; now = alcoba.load(h, full, d); } const made = await dress(profile, gifted(h), at, yaw, told, now, under); made.w.perks = Abrigo.perks(made.spec, mochila?.clothes); if (mine === asked && !full) alcoba.load(h, made.spec); if (mine !== asked || !alive || signal.aborted) { made.b.scabbard?.dispose(); made.b.dispose(); return; } if (body) { body.scabbard?.dispose(); body.dispose(); shop.drop(body.key); } hero = h; body = made.b; body.key = made.key; me = made.w; limbs = made.limbs; sheet = made.traits; if (committed) { write(h); party?.wear(shown_()); } if (!keep) view.cam.yaw = yaw + PI; card(made.face); combate?.vital(); return true; } catch (error) { console.error('[Lumen campo]', error); say('No se pudo vestir al personaje. Intenta con otro.', 'bad'); if (preparing) throw error; return false; } finally { hud.classList.remove('busy'); }
     }
 
     // ---- la gente, su día y el mercado
@@ -461,7 +512,7 @@
     // ---- controles
     const keys = new Set(), touch = {x: 0, z: 0, run: false}, press = {held: false, tap: false, crouch: false, peek: false, get act() { return this.held || this.tap; }, set act(v) { this.held = v; if (v) this.tap = true; }}; let stick = null, drag = null, pinch = 0; const fingers = new Map();
     const MAP = {KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', ShiftLeft: 'run', ShiftRight: 'run'};
-    root.addEventListener('keydown', e => { if (e.target.closest?.('input,select,textarea')) return; if (MAP[e.code]) { keys.add(MAP[e.code]); e.preventDefault(); } else if (e.code === 'Space') { if (!e.repeat) primary();  e.preventDefault(); } else if (e.code === 'KeyC' || e.code === 'ControlLeft') { if (!e.repeat) squat(); } else if (e.code === 'KeyP' && posadas?.puede) posadas.llama(); else if (e.code === 'KeyF') throwSpell(); else if (e.code === 'KeyG') hitOut(); else if (e.code === 'Enter' && combate.on) { if (!e.target.closest?.('button')) combate.end(); } else if (e.code === 'KeyY' && !e.repeat) labor?.moveStand(); else if (e.code === 'KeyH') { if (!e.repeat && labor) labor.press(); } else if (e.code === 'KeyM') { if (!e.repeat) rideGait(); } else if (e.code === 'KeyE') { if (!e.repeat) use(); } else if (e.code === 'KeyR') { if (!e.repeat) swap(); } else if (e.code === 'KeyL') { if (!e.repeat) light(); } else if (e.code === 'KeyT') { if (!e.repeat) almanac(drawer.hidden); } else if (e.code === 'KeyV') { if (!e.repeat) prone(); } else if (e.code === 'KeyN') { if (!e.repeat) rest(!!me?.rest && me.rest.seat.kind === 'sienta' || !!me?.lying); } else if (e.code === 'KeyQ') press.peek = true; else if (e.code === 'KeyZ') turnBy = -1; else if (e.code === 'KeyX') turnBy = 1; else if (e.code === 'Escape') panel(false); }, {signal});
+    root.addEventListener('keydown', e => { if (pausedForAtlas || worldSession?.busy || e.target.closest?.('input,select,textarea,button,summary')) return; if (MAP[e.code]) { keys.add(MAP[e.code]); e.preventDefault(); } else if (e.code === 'Space') { if (!e.repeat) primary();  e.preventDefault(); } else if (e.code === 'KeyC' || e.code === 'ControlLeft') { if (!e.repeat) squat(); } else if (e.code === 'KeyP' && posadas?.puede) posadas.llama(); else if (e.code === 'KeyF') throwSpell(); else if (e.code === 'KeyG') hitOut(); else if (e.code === 'Enter' && combate.on) { if (!e.target.closest?.('button')) combate.end(); } else if (e.code === 'KeyY' && !e.repeat) labor?.moveStand(); else if (e.code === 'KeyH') { if (!e.repeat && labor) labor.press(); } else if (e.code === 'KeyM') { if (!e.repeat) rideGait(); } else if (e.code === 'KeyE') { if (!e.repeat) use(); } else if (e.code === 'KeyR') { if (!e.repeat) swap(); } else if (e.code === 'KeyL') { if (!e.repeat) light(); } else if (e.code === 'KeyT') { if (!e.repeat) almanac(drawer.hidden); } else if (e.code === 'KeyV') { if (!e.repeat) prone(); } else if (e.code === 'KeyN') { if (!e.repeat) rest(!!me?.rest && me.rest.seat.kind === 'sienta' || !!me?.lying); } else if (e.code === 'KeyQ') press.peek = true; else if (e.code === 'KeyZ') turnBy = -1; else if (e.code === 'KeyX') turnBy = 1; else if (e.code === 'Escape') panel(false); }, {signal});
     root.addEventListener('keyup', e => { if (MAP[e.code]) keys.delete(MAP[e.code]); else if (e.code === 'Space' || e.code === 'KeyE') press.act = false; else if (e.code === 'KeyQ') press.peek = false; else if (['KeyZ', 'KeyX'].includes(e.code)) turnBy = 0; }, {signal}); root.addEventListener('blur', () => { keys.clear(); press.act = press.peek = false; }, {signal}); let turnBy = 0, idle = 9, poke = null;
     // Con la manija agarrada, el dedo o el ratón mueven la mano: la hoja sigue al puntero por la pantalla.
     let swing = 0; const gripping = () => me?.task?.manual && press.held;
@@ -647,7 +698,7 @@
     function upload() { const i = el('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { const f = i.files?.[0]; if (!f) return; const c = f.size > 3e6 ? {ok: false, why: 'El archivo es demasiado grande para ser una partida.'} : PT.read(await f.text()); if (!c.ok) return say(c.why, 'bad'); root.FHMundo.stop(); if (!PT.load(root.localStorage, c.data)) { visit(mapOf(tag) ? tag : 'odhar'); return; } let to = null; try { to = root.localStorage.getItem(WHERE); } catch {} if (to?.startsWith('abierto-')) {
         const world = PT.worldRead(root.localStorage);
         if (world) try {
-          return visit(null, {session: await root.FHMundoMapaUI.openCampaign(world.mode, {restoreId: world.worldId,
+          return await visit(null, {session: await root.FHMundoMapaUI.openCampaign(world.mode, {restoreId: world.worldId,
             clock: () => sky.game.clock, traveler: () => ({purse: 1500, bag: {}})})});
         } catch (error) { console.error('[Lumen mundo abierto]', error); }
       }
@@ -922,7 +973,7 @@
       if (t) return pose(p.b, w, p.limbs, at, t, p.shade, p); p.b.group.position.set(...at); p.b.group.rotation.y = w.yaw; p.shade.position.x = at[0]; p.shade.position.z = at[2];
     }
     function frame(now) {
-      if (!alive) return; root.requestAnimationFrame(frame); const raw = min((now - last) / 1000, 1), dt = clamp((now - last) / 1000, 0, .1); last = now; if (!me || !body || worldSession?.busy) return; tick++;
+      if (!alive) return; root.requestAnimationFrame(frame); const raw = min((now - last) / 1000, 1), dt = clamp((now - last) / 1000, 0, .1); last = now; if (!me || !body || pausedForAtlas || worldSession?.busy) return; tick++;
       if (ley) me.lockMenu = ley.lockMenu;
       const c = view.cam; if (turnBy) { c.yaw += turnBy * dt * 2; idle = 0; } idle += dt; let ix = touch.x + (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0), iz = touch.z + (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); const l = hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; } let x = ix * cos(c.yaw) + iz * sin(c.yaw), z = iz * cos(c.yaw) - ix * sin(c.yaw); if(l>.12||press.act||riding.current){escortFollow=false;escortSide=0;}
       // La cámara se acomoda detrás poco a poco si no la estás moviendo.
@@ -973,15 +1024,19 @@
         const can = !riding.current&&(press.peek || me.speed < .3 && me.canPeek(c.yaw + PI)); peekBtn.hidden = !can; hud.classList.toggle('peek', can); peekBtn.setAttribute('aria-pressed', String(press.peek)); low.disabled = me.mode !== 'ground' && me.mode !== 'swim'; if (me.mode === 'swim') I.face(doc, low, me.diving ? 'flota' : 'hunde', me.diving ? 'A flote' : 'Sumergirse', 'C', me.diving ? 'A flote' : 'Hundirse'); else if (me.lying) I.face(doc, low, 'agacha', 'Quedar agachado', 'C', 'Agachar'); else I.face(doc, low, 'agacha', 'Agacharse. Mantén para echarte pecho a tierra', 'C', press.crouch ? 'De pie' : 'Agachar'); opened(); hud.classList.toggle('hondo', view.camera.position.y < place.space.water(view.camera.position.x, view.camera.position.z));
       }
     }
-    root.addEventListener('resize', () => view.size(), {signal}); view.size(); wear(hero, false); root.requestAnimationFrame(frame); if (view.flat) say('Este navegador no tiene gráficos 3D: se ve una versión sencilla.', 'ya', {short: 'Vista sencilla'});
-    const api = {pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, openAtlas, stop() { if (alive) keep(); alive = false; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); arado?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
+    root.addEventListener('resize', () => view.size(), {signal}); view.size(); const sceneReady = wear(hero, false); root.requestAnimationFrame(frame); if (view.flat) say('Este navegador no tiene gráficos 3D: se ve una versión sencilla.', 'ya', {short: 'Vista sencilla'});
+    const api = {pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, openAtlas, sceneReady, suspendAtlasScene(value) {
+      pausedForAtlas = value;
+      if (value) { keys.clear(); touch.x = touch.z = 0; }
+      else if (!committed) { committed = true; write(hero); party?.wear(shown_()); }
+    }, stop(save = true) { if (alive && save) keep(); alive = false; asked++; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); arado?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
     if (restoreWorld && !worldSession) root.setTimeout(async () => {
       const saved = PT.worldRead(root.localStorage);
       if (!alive || root.FHMundo !== api || !saved) return;
       try {
         const session = await root.FHMundoMapaUI.openCampaign(saved.mode, {restoreId: saved.worldId,
           clock: () => sky.game.clock, traveler: () => ({purse: 1500, bag: {}})});
-        if (alive && root.FHMundo === api) visit(null, {session});
+        if (alive && root.FHMundo === api) await visit(null, {session});
       } catch (error) { if (alive) say(error.message, 'bad'); }
     }, 0);
     return api;
