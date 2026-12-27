@@ -26,7 +26,7 @@
   function completa(E, elegidos) { const orden = {}; for (const id of ORDEN) if (elegidos[id]) orden[id] = elegidos[id]; return {...E.planes, ...B.sugiere(E, orden), ...orden}; }
 
   function create({room = null, rol, semilla = 1, ahora = () => Date.now(), clave = Math.floor(Math.random() * 1e9).toString(36), corre = () => {}, salta = () => {}, cambia = () => {}, libre = () => true}) {
-    const desde = ahora(), yo = {rol, desde, clave}; let j = clave + '.0', s = semilla, L = [], E = nueva(s), mios = {}, listo = false, gente = [], primero = null, pide = 0, quieto = 0, cerrada = false, off = null, dicho = '';
+    const desde = ahora(), yo = {rol, desde, clave}; let j = clave + '.0', s = semilla, L = [], H = [], E = nueva(s), mios = {}, listo = false, gente = [], primero = null, pide = 0, quieto = 0, cerrada = false, off = null, dicho = '';
     const antes = (a, b) => a.desde - b.desde || (a.clave < b.clave ? -1 : 1);
     function oye(peers) { gente = []; for (const p of peers || []) { const v = p.presence; if (p.sameTab || p.kind === 'agent' || !v || typeof v.k !== 'string' || !Number.isFinite(v.d) || !LUGARES.includes(v.r) && v.r !== 'mira') continue; gente.push({peer: p.peer, clave: v.k.slice(0, 12), desde: v.d, rol: v.r, n: v.n, planes: lee(v.p) || {}, listo: v.y === 1, j: v.j, s: v.s, L: Array.isArray(v.L) ? v.L.filter(t => typeof t === 'string').slice(0, 200) : null, pide: v.q | 0, u: typeof v.u === 'string' && lee(v.u) ? v.u : null}); } gente.sort(antes); revisa(); }
     const todos = () => [...gente, yo].sort(antes), ancla = () => todos()[0], duenos = () => { const o = {}; for (const g of todos()) if (g.rol !== 'mira' && !o[g.rol]) o[g.rol] = g; return o; };
@@ -34,8 +34,8 @@
     // Quiénes faltan: solo cuenta quien está conectado y tiene a alguien que pueda actuar.
     function cuenta() { const D = duenos(), o = []; if (!E.fin) for (const r of LUGARES) { const g = D[r]; if (!g || !suyas(E, r).some(id => B.puede(B.de(E, id)))) continue; o.push({rol: r, yo: g === yo, listo: g === yo ? listo : g.j === j && g.n === L.length && g.listo}); } return o; }
     function elegidos(solo = false) { const D = duenos(), o = {}; for (const r of LUGARES) { const g = D[r]; if (!g) continue; if (g === yo) { if (!solo || listo) Object.assign(o, limpia(E, r, mios)); } else if (g.j === j && g.n === L.length && (!solo || g.listo)) Object.assign(o, limpia(E, r, g.planes)); } return o; }
-    function avanza(texto) { const planes = lee(texto), base = E, r = B.resuelve(E, planes); L.push(texto); E = r.estado; mios = {}; listo = false; primero = null; quieto = 0; corre({antes: base, planes, eventos: r.eventos, estado: E}); }
-    function rehace(lista, id, sem) { const otra = id !== j; j = id; s = sem; L = []; E = nueva(s); for (const t of lista) { const p = lee(t); if (!p || E.fin) break; E = B.resuelve(E, p).estado; L.push(t); } mios = {}; listo = false; primero = null; salta({estado: E, nueva: otra}); }
+    function avanza(texto) { const planes = lee(texto), base = E, r = B.resuelve(E, planes); L.push(texto); H.push(r.eventos); E = r.estado; mios = {}; listo = false; primero = null; quieto = 0; corre({antes: base, planes, eventos: r.eventos, estado: E}); }
+    function rehace(lista, id, sem) { const otra = id !== j; j = id; s = sem; L = []; E = nueva(s); H = []; for (const t of lista) { const p = lee(t); if (!p || E.fin) break; const r = B.resuelve(E, p); E = r.estado; H.push(r.eventos); L.push(t); } mios = {}; listo = false; primero = null; salta({estado: E, nueva: otra, eventos: H}); }
     function revisa() {
       if (cerrada) return; const a = ancla();
       if (a !== yo && a.L && typeof a.j === 'string' && Number.isFinite(a.s)) {
@@ -54,7 +54,7 @@
     function otra() { if (ancla() !== yo) { pide++; di(); return; } j = clave + '.' + (Number(j.split('.')[1]) + 1 || 1) + Math.floor(ahora() % 1e6).toString(36); s = Math.floor(ahora() % 1e9); rehace([], j, s); salta({estado: E, nueva: true}); di(); cambia(); }
     if (room) off = room.onPeers(({peers}) => oye(peers), () => { gente = []; room = null; revisa(); });
     const api = {
-      ESPERA, revisa, otra, get estado() { return E; }, get turnos() { return L.length; }, get rol() { return yo.rol; }, get listo() { return listo; }, get mios() { return mios; }, get juego() { return j; }, get semilla() { return s; }, cuenta, suyas: () => yo.rol === 'mira' ? [] : suyas(E, yo.rol), elegidos: () => elegidos(false), completa: () => completa(E, elegidos(false)), get jugadores() { return gente.length + 1; }, duenos,
+      ESPERA, revisa, otra, get estado() { return E; }, get turnos() { return L.length; }, get historia() { return H; }, get rol() { return yo.rol; }, get listo() { return listo; }, get mios() { return mios; }, get juego() { return j; }, get semilla() { return s; }, cuenta, suyas: () => yo.rol === 'mira' ? [] : suyas(E, yo.rol), elegidos: () => elegidos(false), completa: () => completa(E, elegidos(false)), get jugadores() { return gente.length + 1; }, duenos,
       get repetido() { const D = duenos(); return yo.rol !== 'mira' && D[yo.rol] !== yo; }, get resta() { return primero === null ? null : Math.max(0, Math.ceil(ESPERA - (ahora() - primero) / 1000)); }, get ancla() { return ancla() === yo; },
       cambiaRol(r) { yo.rol = r; mios = {}; listo = false; revisa(); }, elige(p) { if (listo) return; mios = limpia(E, yo.rol, p); revisa(); }, listo_() { if (listo || E.fin) return false; listo = true; revisa(); return true; }, cierra() { cerrada = true; off?.(); }
     }; di(); return api;

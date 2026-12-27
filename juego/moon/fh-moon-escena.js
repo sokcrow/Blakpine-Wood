@@ -3,8 +3,10 @@
  *
  * Reglas del ritmo, para que nunca se vea trabado:
  *  · al apretar «Listo» los primeros dos arrancan en ese mismo cuadro; las monedas giran mientras corren;
- *  · la pareja que sigue sale antes de que la anterior acabe de regresar;
- *  · el choque se acelera si se alarga. */
+ *  · la pareja que sigue sale antes de que la anterior acabe de acomodarse;
+ *  · el choque se acelera si se alarga.
+ * Nadie vuelve a su formación: cada quien se queda donde terminó su choque y de ahí sale el turno que sigue. Los sitios salen de los
+ * eventos del turno, nunca del reloj de cada aparato, así que quedan iguales en todas las pantallas. */
 (function (root, factory) { 'use strict'; const api = Object.freeze(factory(root)); if (typeof module === 'object' && module.exports) module.exports = api; root.FHMoonEscena = api; })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
   const {min, max, hypot, atan2, sin, cos, abs, PI, exp, floor} = Math, clamp = (v, a, b) => min(b, max(a, v)), suave = k => k * k * (3 - 2 * k), mezcla = (a, b, k) => a + (b - a) * k;
@@ -24,6 +26,10 @@
     ],
     grass: [[-6, -7.4, 3], [3, -8, 3], [9, -6.6, 2.4], [-13, -3, 2.4], [13, 3, 2.4], [-10, 6.4, 2.6], [0, 7.6, 2.8], [8, 6.8, 2.6]].map(([x, z, r]) => ({x, z, r, h: .55, thin: 9}))
   };
+  // Hasta dónde se pelea, y cuánto aire se deja con quien no está en ese choque.
+  const CAMPO = {x: 5.2, z: 3.3, aire: 1.9};
+  // Lo que estorba si queda entre la cámara y mi personaje: [x, z, radio]. El segundo es el caballo de la carreta.
+  const BULTOS = [[-9.6, -3.6, 1.9], [-7.2, -2.7, 2.2], ...MAPA.things.flatMap(t => t.points ? t.points.map(p => [...p, .7]) : t.kind === 'carreta_abasto' || t.kind === 'rocks' || t.x === undefined ? [] : [[t.x, t.z, t.kind === 'tree' ? .7 : .55]])];
   const CASA = {heroe: [[-2.7, -.2], [-4.3, -2.4], [-3.7, 2.6]], rival: [[2.7, .1], [4.2, -2.2], [3.9, 2.3]]};
   const CLIPS = ['Reposo', 'En guardia', 'Correr', 'Ataque', 'Ataque especial', 'Combo', 'Victoria', 'Caminar'];
 
@@ -40,15 +46,25 @@
       for (const a of actores.values()) { a.b.dispose(); view.scene.remove(a.sombra); } actores.clear();
       await Promise.all(unidades.map(async u => {
         const casa = CASA[u.lado][n[u.lado]++], data = await taller.ask({act: 'actor', key: 'moon-' + u.id, profile: u.perfil, spec: u.perfil.spec, size: win.innerWidth < 820 ? 512 : 1024, clips: CLIPS, live: true}), b = view.person(root.FHDndActors.body(THREE, data));
-        const a = {id: u.id, lado: u.lado, b, casa, alto: data.height || 1.75, x: casa[0], z: casa[1], yaw: u.lado === 'heroe' ? PI / 2 : -PI / 2, mira: null, paso: null, fondo: 'En guardia', ritmo: 1, inclina: 0, empuje: 0, caida: 0, cae: 0, sombra: view.blob(), brillo: 0, visto: null, giro: 0}; a.ve = a.yaw;
+        const a = {id: u.id, lado: u.lado, b, casa, inicio: casa, alto: data.height || 1.75, x: casa[0], z: casa[1], yaw: u.lado === 'heroe' ? PI / 2 : -PI / 2, mira: null, paso: null, fondo: 'En guardia', ritmo: 1, inclina: 0, empuje: 0, caida: 0, cae: 0, sombra: view.blob(), brillo: 0, visto: null, giro: 0}; a.ve = a.yaw;
         b.play('En guardia'); b.step(Math.random()); actores.set(u.id, a); avisa(++hechos, unidades.length);
       }));
     }
     function pon(unidades) { for (const u of unidades) { const a = actores.get(u.id); if (!a) continue; a.visto = {hp: u.hp, maxHp: u.maxHp, sp: u.sp, estados: JSON.parse(JSON.stringify(u.estados)), aturde: u.aturde, subido: u.subido, umbrales: u.umbrales, cruzados: u.cruzados, velocidad: u.velocidad, nombre: u.nombre, cae: u.cae}; a.hpAnte ??= u.hp; if (u.cae) { if (!a.cae) { a.cae = 9; a.caida = 1; } } else { a.caida = 0; a.cae = 0; a.b.group.visible = true; a.b.fade?.(1); a.b.closed?.(false); } } }
 
+    // ---- los sitios: dónde está parado cada quien entre turno y turno
+    const dentro = p => { p.x = clamp(p.x, -CAMPO.x, CAMPO.x); p.z = clamp(p.z, -CAMPO.z, CAMPO.z); return p; }, fino = v => Math.round(v * 1e4) / 1e4, sitios = () => new Map([...actores].map(([id, a]) => [id, {x: a.casa[0], z: a.casa[1], cae: !!a.visto?.cae}])), formacion = () => new Map([...actores].map(([id, a]) => [id, {x: a.inicio[0], z: a.inicio[1], cae: false}]));
+    // Se hace a un lado lo justo para no quedar encima de nadie: solo se mueven los que se le pasan en «quienes».
+    function separa(P, quienes, aire = CAMPO.aire) { for (let n = 0; n < 10; n++) { let toca = false; for (const id of quienes) { const p = P.get(id); if (p.cae) continue; for (const [o, q] of P) { if (o === id || q.cae) continue; let dx = p.x - q.x, dz = p.z - q.z, d = hypot(dx, dz); if (d >= aire - .01) continue; toca = true; if (d < .05) { dx = 0; dz = id < o ? 1 : -1; d = 1; } const f = (aire - min(d, aire)) * (quienes.includes(o) ? .5 : 1) || aire * .5; p.x += dx / d * f; p.z += dz / d * f; } dentro(p); } if (!toca) break; } }
+    // Sin mover a nadie: dónde quedan todos después de esos turnos. Con esto se pone al día quien entra a media pelea.
+    function trasTurnos(turnos) { let P = formacion(); for (const eventos of turnos) P = arma(eventos, P, null).P; return P; }
+    function planta(P) { for (const [id, p] of P) { const a = actores.get(id); a.casa = [fino(p.x), fino(p.z)]; } }
+    // Entre turnos cada quien mira al rival que tiene más cerca.
+    function encara() { for (const a of actores.values()) { let m = null, d = 1e9; for (const o of actores.values()) { if (o.lado === a.lado || o.cae || o.visto?.cae) continue; const q = hypot(o.casa[0] - a.casa[0], o.casa[1] - a.casa[1]); if (q < d) { d = q; m = o.id; } } a.mira = m; } }
+
     // ---- el guion de un turno
-    function juega(eventos, {hud, alFin}) {
-      const P = new Map([...actores].map(([id, a]) => [id, {x: a.x, z: a.z}])), cues = [], caidos = new Set(), en = (t, f) => cues.push({t, f}), libre = {}; let t0 = 0, i = 0, ultimo = 0, vuelta = 0;
+    function arma(eventos, P, hud) {
+      const cues = [], en = (t, f) => cues.push({t, f}), libre = {}; let t0 = 0, i = 0, ultimo = 0, vuelta = 0;
       const aplica = (x, t) => en(t, () => { for (const [id, v] of Object.entries(x.u || {})) { const a = actores.get(id); if (a) Object.assign(a.visto, v); } });
       const mueve = (id, t, d, x, z, o = {}) => { const p = P.get(id); p.x = x; p.z = z; en(t, () => { const a = actores.get(id); a.paso = {x0: a.x, z0: a.z, x1: x, z1: z, t0: t, t1: t + max(.001, d), corre: !!o.corre, suelta: o.suelta}; if (o.mira) a.mira = o.mira; a.fondo = o.corre ? 'Correr' : 'En guardia'; a.ritmo = o.corre ? clamp(hypot(x - a.x, z - a.z) / d / 5.2, .9, 1.9) : 1; }); };
       const tira = (id, t, clip, amague = RITMO.amague) => en(t - amague, () => { const a = actores.get(id), c = a.b.has(clip) ? clip : 'Ataque', dur = {Ataque: 1.285, 'Ataque especial': 1.6, Combo: 2.47}[c], toca = {Ataque: .43, 'Ataque especial': .5, Combo: .24}[c]; a.b.strike(c); a.tiro = {t, rapido: toca * dur / 1.12 / amague, corta: t + .2, clip: c}; });
@@ -63,12 +79,16 @@
       while (i < eventos.length) {
         const g = eventos[i]; if (g.e !== 'accion') { if (g.e === 'finTurno') { aplica(g, max(t0, vuelta)); i++; continue; } resto(g, max(ultimo + .2, t0)); ultimo = max(ultimo + .2, t0); t0 = ultimo; i++; continue; }
         const grupo = []; i++; while (i < eventos.length && eventos[i].e !== 'sigue') grupo.push(eventos[i++]); i++;
-        const {a, b} = g, choque = g.tipo === 'choque', pa = {...P.get(a)}, pb = {...P.get(b)}, inicio = max(t0, libre[a] || 0, libre[b] || 0), dx = pb.x - pa.x, dz = pb.z - pa.z, dist = hypot(dx, dz) || 1, ux = dx / dist, uz = dz / dist, A = actores.get(a), B = actores.get(b), brecha = .84 + (A.alto + B.alto) * .2;
-        const corre = clamp((choque ? (dist - brecha) / 2 : dist - brecha) / RITMO.carrera, RITMO.minima, RITMO.maxima), llega = inicio + corre; let cx, cz, tc = inicio, eje = {x: ux, z: uz};
+        const {a, b} = g, choque = g.tipo === 'choque', pa = {...P.get(a)}, pb = {...P.get(b)}, inicio = max(t0, libre[a] || 0, libre[b] || 0), dx = pb.x - pa.x, dz = pb.z - pa.z, dist = hypot(dx, dz) || 1, A = actores.get(a), B = actores.get(b), brecha = .84 + (A.alto + B.alto) * .2; let ux = dx / dist, uz = dz / dist;
+        const corre = clamp((choque ? (dist - brecha) / 2 : dist - brecha) / RITMO.carrera, RITMO.minima, RITMO.maxima), llega = inicio + corre; let tc = inicio; const ajenos = [...P].filter(([id, p]) => id !== a && id !== b && !p.cae).map(([, p]) => p);
         const lanzas = grupo.filter(x => x.e === 'lanza');
-        en(inicio, () => { fase = 'accion'; lado = -lado; meta.par = [a, b]; hud.abre(g, {t: inicio, llega, n: lanzas.length}); suena('corre'); });
-        if (choque) { cx = (pa.x + pb.x) / 2 * .72; cz = (pa.z + pb.z) / 2 * .8; mueve(a, inicio, corre, cx - ux * brecha / 2, cz - uz * brecha / 2, {corre: true, mira: b}); mueve(b, inicio, corre, cx + ux * brecha / 2, cz + uz * brecha / 2, {corre: true, mira: a}); }
-        else { mueve(a, inicio, corre, pb.x - ux * brecha, pb.z - uz * brecha, {corre: true, mira: b}); en(inicio, () => { if (!B.cae) B.mira = a; }); }
+        en(inicio, () => { fase = 'accion'; lado = -lado; meta.par = [a, b]; hud.abre(g, izquierda(a, b)); suena('corre'); });
+        if (choque) { // se encuentran a la mitad; si ahí hay alguien, un poco a un lado
+          let mejor = null; for (const lx of [0, .8, -.8, 1.6, -1.6, 2.4, -2.4]) { const p = dentro({x: (pa.x + pb.x) / 2 * .88 - uz * lx, z: (pa.z + pb.z) / 2 * .88 + ux * lx}), cerca = ajenos.reduce((n, o) => n + max(0, 1.75 - hypot(o.x - p.x, o.z - p.z)) * 3, 0), v = cerca + abs(lx) * .5; if (!mejor || v < mejor.v - 1e-9) mejor = {v, ...p}; }
+          mueve(a, inicio, corre, mejor.x - ux * brecha / 2, mejor.z - uz * brecha / 2, {corre: true, mira: b}); mueve(b, inicio, corre, mejor.x + ux * brecha / 2, mejor.z + uz * brecha / 2, {corre: true, mira: a});
+        } else { // llega por el lado que esté libre
+          let mejor = null; for (const g_ of [0, .5, -.5, 1, -1, 1.6, -1.6, 2.3, -2.3]) { const x = ux * cos(g_) - uz * sin(g_), z = ux * sin(g_) + uz * cos(g_), p = {x: pb.x - x * brecha, z: pb.z - z * brecha}, v = abs(g_) * .5 + ajenos.reduce((n, o) => n + max(0, 1.2 - hypot(o.x - p.x, o.z - p.z)) * 3, 0) + max(0, abs(p.x) - CAMPO.x) + max(0, abs(p.z) - CAMPO.z); if (!mejor || v < mejor.v - 1e-9) mejor = {v, ...p, ux: x, uz: z}; }
+          ux = mejor.ux; uz = mejor.uz; mueve(a, inicio, corre, mejor.x, mejor.z, {corre: true, mira: b}); en(inicio, () => { if (!B.cae) B.mira = a; }); }
         // choque, moneda por moneda
         let k = 0; tc = llega;
         for (const x of lanzas) { const t = k ? tc + RITMO.choques[min(k, RITMO.choques.length - 1)] : llega + .08, gira = min(RITMO.gira, k ? (t - tc) * .7 : corre * .8); k++;
@@ -81,18 +101,22 @@
           if (x.e === 'lanza') continue;
           if (x.e === 'guardia') { const t = max(inicio + .1, previo - .3); aplica(x, t); en(t, () => { hud.guardia(x); suena('guardia'); }); defiende = true; continue; }
           if (x.e !== 'golpe' && x.e !== 'esquiva') { const t = previo + (x.e === 'cae' ? .02 : x.e === 'aturde' ? .1 : .06); resto(x, t); continue; }
-          const t = h ? previo + RITMO.golpe[min(h, RITMO.golpe.length - 1)] : choque ? tc + RITMO.remate : llega + .1, de = x.de, a_ = x.a, fuerte = ++h === total && total > 1 || total === 1, p = P.get(a_), q = P.get(de), L = hypot(p.x - q.x, p.z - q.z) || 1, vx = (p.x - q.x) / L, vz = (p.z - q.z) / L, saca = x.e === 'esquiva' && x.ok ? 0 : fuerte ? .95 : .3;
+          const t = h ? previo + RITMO.golpe[min(h, RITMO.golpe.length - 1)] : choque ? tc + RITMO.remate : llega + .1, de = x.de, a_ = x.a, fuerte = ++h === total && total > 1 || total === 1, p = P.get(a_), q = P.get(de), L = hypot(p.x - q.x, p.z - q.z) || 1, vx = (p.x - q.x) / L, vz = (p.z - q.z) / L, saca = x.e === 'esquiva' && x.ok ? 0 : fuerte ? 1.5 : .3;
           tira(de, t, clipDe(de, fuerte), min(.3, h > 1 ? (t - previo) * .75 : .3)); en(t - .2, () => hud.moneda(x, t)); if (L > brecha + .15) mueve(de, t - .22, .2, p.x - vx * brecha, p.z - vz * brecha, {mira: a_});
           aplica(x, t);
           if (x.e === 'esquiva') { const s = h % 2 ? 1 : -1; if (x.ok) { mueve(a_, t - .16, .2, p.x - vz * .8 * s, p.z + vx * .8 * s, {mira: de}); en(t, () => { hud.letrero(a_, 'ESQUIVA', '#9fe3d8'); suena('aire'); }); } }
           else { en(t, () => { const m = punto(a_, .62), v = [vx, .25, vz], T_ = actores.get(a_); fx.strike(m, [-vx, .3, -vz], 'cuerpo', fuerte || x.critico); fx.burst?.(m, 'golpe', fuerte ? 16 : 8, {dir: v}); if (fuerte) fx.smoke?.(punto(a_, .05), 'golpe', 4, {wide: .5, size: .35, alpha: .4}); T_.empuje = fuerte ? 1 : .6; T_.b.feel('dolor', .9); T_.brillo = .8; actores.get(de).b.feel('enojo', .8); hud.dano(a_, x.dano, x); if (x.sangra) hud.dano(de, x.sangra, {tono: '#d2453f'}); suena(x.tapa && !x.dano ? 'guardia' : 'golpe', fuerte ? 2 : 1); golpeCam = max(golpeCam, fuerte ? .9 : .35); freno = max(freno, fuerte ? .1 : .045); }); mueve(a_, t + .02, fuerte ? .34 : .2, p.x + vx * saca, p.z + vz * saca); }
           previo = t;
         }
-        const remate = grupo.some(x => x.e === 'cae') ? RITMO.caida : 0, fin = previo + RITMO.fin + remate; ultimo = previo + remate; for (const x of grupo) if (x.e === 'cae') caidos.add(x.id); for (const id of [a, b]) { if (caidos.has(id)) continue; const c = actores.get(id).casa, p = P.get(id), d = hypot(c[0] - p.x, c[1] - p.z), sale = fin; if (d > .2) { mueve(id, sale, max(RITMO.regreso, d / 6.5), c[0], c[1], {corre: d > 1.4, suelta: true}); } libre[id] = sale + .02; vuelta = max(vuelta, sale + max(RITMO.regreso, d / 6.5)); }
+        const remate = grupo.some(x => x.e === 'cae') ? RITMO.caida : 0, fin = previo + RITMO.fin + remate; ultimo = previo + remate; for (const x of grupo) if (x.e === 'cae') P.get(x.id).cae = true;
+        // Se quedan donde terminaron. Solo dan un paso si quedaron encimados con alguien o fuera del claro.
+        const era = [a, b].map(id => ({...P.get(id)})); for (const id of [a, b]) dentro(P.get(id)); separa(P, [a, b]); [a, b].forEach((id, n) => { const p = P.get(id), d = hypot(p.x - era[n].x, p.z - era[n].z); if (!p.cae && d > .04) mueve(id, previo + .36, .3, p.x, p.z, {mira: n ? a : b}); libre[id] = previo + .36 + (d > .04 ? .3 : 0); }); vuelta = max(vuelta, fin);
         en(fin, () => hud.cierra(g)); t0 = previo + RITMO.relevo + remate;
       }
-      // las caídas y quien ya no está: no vuelve a su sitio
-      cues.forEach((c, n) => c.n = n); cues.sort((x, y) => x.t - y.t || x.n - y.n); guion = cues; T = 0; alto = max(ultimo + .45, vuelta - .35); guion.push({t: alto, f: () => { fase = 'plan'; meta.par = null; alFin?.(); }}); guion.sort((x, y) => x.t - y.t); corre(0); return {dura: alto, primero: cues.find(c => c.t > 0)?.t ?? 0};
+      for (const p of P.values()) { p.x = fino(p.x); p.z = fino(p.z); } cues.forEach((c, n) => c.n = n); cues.sort((x, y) => x.t - y.t || x.n - y.n); return {cues, P, alto: max(ultimo + .45, vuelta)};
+    }
+    function juega(eventos, {hud, alFin}) {
+      const g = arma(eventos, sitios(), hud); guion = g.cues; T = 0; alto = g.alto; planta(g.P); const primero = guion.find(c => c.t > 0)?.t ?? 0; guion.push({t: alto, f: () => { fase = 'plan'; meta.par = null; encara(); alFin?.(); }}); guion.sort((x, y) => x.t - y.t); corre(0); return {dura: alto, primero};
     }
     const punto = (id, k = .6) => { const a = actores.get(id); return [a.x, suelo(a.x, a.z) + a.alto * k, a.z]; }, medio = (a, b, h) => { const p = actores.get(a), q = actores.get(b); return [(p.x + q.x) / 2, suelo(p.x, p.z) + h * (p.alto + q.alto) / 3.5, (p.z + q.z) / 2]; };
     function corre(dt) { T += dt; while (guion.length && guion[0].t <= T + 1e-6) guion.shift().f(); }
@@ -129,20 +153,30 @@
     }
     // Lo menos lejos que puede estar la cámara, desde donde apunta ahora, para que esos puntos no se salgan.
     function minimo(P, c) { const B = base(c.yaw, c.pitch), ty = Math.tan(view.camera.fov * PI / 360), tx = ty * caja.w / caja.h, mx = 1 - 2 * 30 / caja.w; let d = 0; for (const p of P) { const v = [p[0] - c.x, p[1] - c.y, p[2] - c.z], z = escalar(v, B.f); d = max(d, abs(escalar(v, B.r)) / tx / mx - z, abs(escalar(v, B.u)) / ty / .94 - z); } return min(17, d); }
-    /* Desde mi personaje: la cámara va pegada a su espalda, él queda a la izquierda, su menú a la derecha y los rivales al fondo.
+    /* Desde mi personaje: la cámara va pegada a su espalda, él queda a la izquierda y los rivales al fondo.
+     * Su menú va a la derecha de sus piernas; con el celular acostado, a su izquierda, como en Luminos.
      * Se busca el giro que deja a los rivales donde no los tapan ni él ni el menú. */
     let ojo = {yo: null, lista: null, todos: false};
+    let visto_ = {clave: '', q: null};
     function detras(A, otros, parado) {
-      const ty = Math.tan(view.camera.fov * PI / 360), tx = ty * caja.w / caja.h, k = parado ? {alto: .35, x: -.5, y: caja.h < 800 ? .18 : .12, pitch: .3, meta: .06} : {alto: .62, x: -.56, y: -.2, pitch: .2, meta: .34}, far = A.alto / (k.alto * 2 * ty), pies = suelo(A.casa[0], A.casa[1]), C = [A.casa[0], pies + A.alto / 2, A.casa[1]];
-      const m = otros.length ? otros.reduce((o, b) => [o[0] + b.casa[0] / otros.length, o[1] + b.casa[1] / otros.length], [0, 0]) : [C[0] + (A.lado === 'heroe' ? 6 : -6), C[2]]; let yaw = atan2(-(m[0] - C[0]), -(m[1] - C[2])), q;
-      for (let n = 0; n < 7; n++) { const B = base(yaw, k.pitch); q = {x: C[0] - (B.r[0] * k.x * tx + B.u[0] * k.y * ty) * far, y: C[1] - (B.u[1] * k.y * ty) * far, z: C[2] - (B.r[2] * k.x * tx + B.u[2] * k.y * ty) * far, far, yaw, pitch: k.pitch}; const v = [m[0] - q.x, .9 + pies - q.y, m[1] - q.z], z = max(.5, far + escalar(v, B.f)), x = escalar(v, B.r) / z / tx; yaw += (x - k.meta) * tx * -.9 * z / hypot(v[0], v[2]); }
-      return q;
+      const todos = [...actores.values()].filter(a => a !== A && a.cae < .6), clave = [A.id, caja.w, caja.h, ...[A, ...todos].flatMap(a => [a.id, ...a.casa])].join(); if (visto_.clave === clave) return visto_.q;
+      const ty = Math.tan(view.camera.fov * PI / 360), tx = ty * caja.w / caja.h, k = parado ? {alto: .35, x: -.5, y: caja.h < 800 ? .18 : .12, pitch: [.3, .4, .5, .6], menu: [-.1, .95, -.6, -.06]} : {alto: .6, x: -.4, y: -.2, pitch: [.2, .28, .36], menu: [-1.2, -.42, -1, .9]}, far = A.alto / (k.alto * 2 * ty), pies = suelo(A.casa[0], A.casa[1]), C = [A.casa[0], pies + A.alto / 2, A.casa[1]];
+      const m = otros.length ? otros.reduce((o, b) => [o[0] + b.casa[0] / otros.length, o[1] + b.casa[1] / otros.length], [0, 0]) : [C[0] + (A.lado === 'heroe' ? 6 : -6), C[2]], base0 = atan2(-(m[0] - C[0]), -(m[1] - C[2]));
+      const pon_ = (yaw, pitch) => { const B = base(yaw, pitch); return {x: C[0] - (B.r[0] * k.x * tx + B.u[0] * k.y * ty) * far, y: C[1] - (B.u[1] * k.y * ty) * far, z: C[2] - (B.r[2] * k.x * tx + B.u[2] * k.y * ty) * far, far, yaw, pitch}; }, ve = (q, B, p, h) => { const v = [p[0] - q.x, suelo(p[0], p[1]) + h - q.y, p[1] - q.z], z = far + escalar(v, B.f); return {x: escalar(v, B.r) / max(.3, z) / tx, y: escalar(v, B.u) / max(.3, z) / ty, z}; };
+      // Se prueban varios giros y alturas; gana el que deja ver a todos los rivales sin taparlos con mi cuerpo ni entre ellos.
+      const ancho = .36 / far / tx; let mejor = null; for (const pitch of k.pitch) for (let g = -1.5; g <= 1.5; g += .1) { const yaw = base0 + g, q = pon_(yaw, pitch), B = base(yaw, pitch), cam = [q.x - B.f[0] * far, q.z - B.f[2] * far], puestos = []; let v = abs(g) * .12 + (pitch - k.pitch[0]) * 1.6; for (const [x, z, r] of BULTOS) { const dx = C[0] - cam[0], dz = C[2] - cam[1], t = clamp(((x - cam[0]) * dx + (z - cam[1]) * dz) / (dx * dx + dz * dz), 0, .92), d = hypot(cam[0] + dx * t - x, cam[1] + dz * t - z); if (d < r + .35) v += 9; }
+        for (const o of todos) { const r = o.lado !== A.lado, w = r ? 1 : .3, f = ve(q, B, o.casa, 0), c = ve(q, B, o.casa, o.alto * .8), an = .34 / max(.3, f.z) / tx; if (f.z < .6) { v += r ? 8 : 0; continue; } if (!r && f.z < far && abs(f.x) < 1.2) v += f.x > -.2 ? 3 : .6; const borde = max(0, abs(f.x) + an * 1.25 - .97); v += w * borde * 7 + (r && borde > .3 ? 4 : 0); const tapa = max(0, ancho + an - abs(c.x - k.x)) / (ancho + an); if (f.z > far) v += w * tapa * 4; if (r) { const en_ = q => q.x > k.menu[0] - an * .5 && q.x < k.menu[1] + an * .5 && q.y > k.menu[2] && q.y < k.menu[3]; v += (en_(f) ? 1.6 : 0) + (en_(c) ? 1.6 : 0) + max(0, c.y - (parado ? .72 : .66)) * 5; } for (const p of puestos) v += w * p.w * max(0, 1 - abs(p.x - f.x) / (an + p.an)) * max(0, 1 - abs(p.y - f.y) / .2) * 2.4; puestos.push({x: f.x, y: f.y, an, w}); }
+        if (!mejor || v < mejor.v) mejor = {v, q}; }
+      visto_ = {clave, q: mejor.q}; return mejor.q;
     }
+    /* La cámara del choque se pone de lado a la pareja, siempre del mismo lado del camino, para que no dé vueltas de un choque a otro.
+     * Devuelve quién queda a la izquierda en pantalla: el tablero acomoda a los dos igual. */
+    function izquierda(a, b) { const A = actores.get(a), B = actores.get(b); let dx = B.x - A.x, dz = B.z - A.z, izq = a; if (dx < 0) { dx = -dx; dz = -dz; izq = b; } meta.eje = atan2(-dz, dx); return izq; }
     function encuadra(dt) {
       const yo = fase !== 'accion' && !ojo.todos && ojo.yo && actores.get(ojo.yo); if (yo && !yo.cae) {
         const q = detras(yo, [...actores.values()].filter(a => a.lado !== yo.lado && a.cae < .6), caja.w / caja.h < .8); if (!camara.lista) Object.assign(camara, q, {lista: true}); const v = 1 - exp(-dt * 5); for (const k of ['x', 'y', 'z', 'yaw', 'pitch', 'far']) camara[k] += (k === 'yaw' ? ((q.yaw - camara.yaw + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI : q[k] - camara[k]) * v; pone(); return;
       }
-      const parado = caja.w / caja.h < .8, par = fase === 'accion' && meta.par?.map(id => actores.get(id)), mia = par && par.some(a => ojo.lista?.includes(a.id)), mano = ojo.yo && actores.get(ojo.yo)?.lado === 'rival' ? -1 : 1, yaw = par ? parado ? mano * (lado > 0 ? -.82 : -.56) : .3 * lado : parado ? mano * (-PI / 2 + .1) : 0, pitch = par ? parado ? .24 : .13 : parado ? .46 : .27, vivos = par || [...actores.values()].filter(a => a.cae < .6);
+      const parado = caja.w / caja.h < .8, par = fase === 'accion' && meta.par?.map(id => actores.get(id)), mia = par && par.some(a => ojo.lista?.includes(a.id)), mano = ojo.yo && actores.get(ojo.yo)?.lado === 'rival' ? -1 : 1, yaw = par ? meta.eje + (parado ? (meta.eje > .35 || meta.eje >= -.35 && mano < 0 ? -1 : 1) * (lado > 0 ? .8 : .56) * (abs(meta.eje) > .35 ? 1 : -1) : .3 * lado) : parado ? mano * (-PI / 2 + .1) : 0, pitch = par ? parado ? .24 : .13 : parado ? .46 : .27, vivos = par || [...actores.values()].filter(a => a.cae < .6);
       const P = cuerpos(vivos.length ? vivos : [...actores.values()], base(yaw, pitch)), q = ajusta(P, yaw, pitch, libre(!!par, parado), par ? 3.1 : 5); if (!camara.lista) Object.assign(camara, q, {lista: true});
       const v = 1 - exp(-dt * (par ? 7.5 : 4)); camara.yaw = ((camara.yaw + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI; for (const k of ['x', 'y', 'z', 'yaw', 'pitch']) camara[k] += (k === 'yaw' ? ((q.yaw - camara.yaw + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI : q[k] - camara[k]) * v; const lejos = max(q.far * (par && ojo.lista && !mia ? 1.14 : 1), par ? minimo(P, camara) : 0); camara.far += (lejos - camara.far) * (1 - exp(-dt * (lejos > camara.far ? 15 : par ? 5 : 4)));
       pone();
@@ -150,7 +184,7 @@
     function pone() { foco.pos = [camara.x, camara.y - 1.75 * .82, camara.z]; view.cam.yaw = camara.yaw; view.cam.pitch = camara.pitch; view.cam.far = camara.far; if (view.cam.aim && view.cam.ready) { view.cam.aim.set(camara.x, camara.y, camara.z); view.cam.now = camara.far; }
     }
     const V = new THREE.Vector3(), S = new THREE.Vector3(); function pantalla(id, k, W, H) { const a = actores.get(id); if (!a) return null; V.set(a.x, suelo(a.x, a.z) + a.alto * k, a.z).project(view.camera); return {x: (V.x + 1) / 2 * W, y: (1 - V.y) / 2 * H, z: V.z, m: H / 2 / Math.tan(view.camera.fov * PI / 360) / max(.3, view.camera.position.distanceTo(S.set(a.x, suelo(a.x, a.z), a.z)))}; }
-    return {carga, pon, juega, frame, pantalla, view, actores, place, tam(w, h, abajo, choque = .1) { caja = {w, h, abajo, choque}; view.size(w, h); }, get fase() { return fase; }, get reloj() { return T; }, get ocupado() { return guion.length > 0; }, set velocidad(v) { velocidad = v; }, get velocidad() { return velocidad; }, mira(o) { ojo = {...ojo, ...o}; }, celebra(l) { for (const a of actores.values()) if (a.lado === l && !a.cae) { a.fondo = 'Victoria'; a.mira = null; } }, corta() { guion = []; fase = 'plan'; meta.par = null; }, lugar() { for (const a of actores.values()) { a.x = a.casa[0]; a.z = a.casa[1]; a.paso = a.mira = a.tiro = null; a.fondo = 'En guardia'; a.ritmo = 1; a.cae = a.caida = a.empuje = 0; a.hpAnte = undefined; a.velo = 1; a.vela = 1; a.b.calm(); a.b.closed(false); a.b.fade(1); a.b.group.visible = true; } }, dispose() { view.dispose?.(); }};
+    return {carga, pon, juega, frame, pantalla, view, actores, place, tam(w, h, abajo, choque = .1) { caja = {w, h, abajo, choque}; view.size(w, h); }, get fase() { return fase; }, get reloj() { return T; }, get ocupado() { return guion.length > 0; }, set velocidad(v) { velocidad = v; }, get velocidad() { return velocidad; }, mira(o) { ojo = {...ojo, ...o}; }, celebra(l) { for (const a of actores.values()) if (a.lado === l && !a.cae) { a.fondo = 'Victoria'; a.mira = null; } }, corta() { guion = []; fase = 'plan'; meta.par = null; }, lugar(turnos = []) { planta(trasTurnos(turnos)); for (const a of actores.values()) { a.x = a.casa[0]; a.z = a.casa[1]; a.paso = a.mira = a.tiro = null; a.fondo = 'En guardia'; a.ritmo = 1; a.cae = a.caida = a.empuje = 0; a.hpAnte = undefined; a.velo = 1; a.vela = 1; a.b.calm(); a.b.closed(false); a.b.fade(1); a.b.group.visible = true; } encara(); }, sitios: () => [...actores].map(([id, a]) => id + ':' + a.casa.join()).join(' '), dispose() { view.dispose?.(); }};
   }
   return {create, MAPA, RITMO, CLIPS};
 });
