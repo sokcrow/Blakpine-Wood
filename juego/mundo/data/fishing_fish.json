@@ -1,0 +1,30 @@
+{
+  "trucha_plateada": {
+    "name": "trucha plateada",
+    "dc": 12,
+    "stamina": 3,
+    "lineTension": 3,
+    "moveWeights": {
+      "embiste": 2,
+      "tiron_profundo": 2,
+      "salto": 2,
+      "coletazo_rapido": 1,
+      "giro_enredo": 1,
+      "a_flote_cansado": 2
+    }
+  },
+  "lucio": {
+    "name": "lucio",
+    "dc": 14,
+    "stamina": 5,
+    "lineTension": 3,
+    "moveWeights": {
+      "embiste": 3,
+      "tiron_profundo": 2,
+      "salto": 1,
+      "coletazo_rapido": 2,
+      "giro_enredo": 2,
+      "a_flote_cansado": 1
+    }
+  }
+}

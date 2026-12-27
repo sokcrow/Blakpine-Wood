@@ -1,0 +1,119 @@
+{
+  "actions": {
+    "anclar": {
+      "name": "Anclar",
+      "attribute": "str"
+    },
+    "jalar": {
+      "name": "Jalar",
+      "attribute": "str"
+    },
+    "tensar": {
+      "name": "Tensar",
+      "attribute": "str"
+    },
+    "dar_cuerda": {
+      "name": "Dar cuerda",
+      "attribute": "dex"
+    },
+    "asegurar": {
+      "name": "Asegurar",
+      "attribute": "dex"
+    },
+    "desenredar": {
+      "name": "Desenredar",
+      "attribute": "dex"
+    },
+    "seguir_movimiento": {
+      "name": "Seguir el movimiento",
+      "attribute": "dex"
+    },
+    "aflojar": {
+      "name": "Aflojar",
+      "attribute": "dex"
+    }
+  },
+  "moves": {
+    "embiste": {
+      "good": [
+        "anclar"
+      ],
+      "bad": [
+        "dar_cuerda",
+        "aflojar"
+      ],
+      "texts": [
+        "El pez está hundiendo la cabeza hacia el fondo.",
+        "El pez está tirando de la caña hacia abajo de golpe.",
+        "El pez está buscando el lecho del agua."
+      ]
+    },
+    "tiron_profundo": {
+      "good": [
+        "tensar",
+        "anclar"
+      ],
+      "bad": [
+        "aflojar"
+      ],
+      "texts": [
+        "El pez está tirando con todo su peso.",
+        "El pez está resistiendo con un peso constante en la línea."
+      ]
+    },
+    "salto": {
+      "good": [
+        "dar_cuerda"
+      ],
+      "bad": [
+        "anclar",
+        "jalar"
+      ],
+      "texts": [
+        "El pez está rompiendo la superficie.",
+        "El pez está sacudiéndose en el aire."
+      ]
+    },
+    "coletazo_rapido": {
+      "good": [
+        "seguir_movimiento"
+      ],
+      "bad": [
+        "jalar",
+        "anclar"
+      ],
+      "texts": [
+        "El pez está sacudiendo el agua a un costado.",
+        "El pez está dando latigazos y arrastrando el sedal de lado."
+      ]
+    },
+    "giro_enredo": {
+      "good": [
+        "desenredar",
+        "asegurar"
+      ],
+      "bad": [
+        "jalar"
+      ],
+      "texts": [
+        "El pez está dando vueltas en el mismo punto.",
+        "El pez está haciendo vibrar el sedal en círculos.",
+        "El pez está girando bajo la boya sin avanzar."
+      ]
+    },
+    "a_flote_cansado": {
+      "good": [
+        "jalar"
+      ],
+      "bad": [
+        "dar_cuerda",
+        "aflojar"
+      ],
+      "texts": [
+        "El pez está flotando de lado, inmóvil.",
+        "El pez está dejando de tirar de la línea.",
+        "El pez está soltando burbujas lentas en la superficie."
+      ]
+    }
+  }
+}
