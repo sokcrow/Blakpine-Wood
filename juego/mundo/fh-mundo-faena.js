@@ -185,9 +185,11 @@
           }
         }
       } else if (job) { job.t += dt; const T = h.trato()?.tiempo; if (!m.work || hypot(m.pos[0] - job.at[0], m.pos[2] - job.at[2]) > .35 || m.mode !== 'ground' || m.speed > .6 || m.cast || (m.drawn && !m.armed?.focus) || !m.tool) stop('Dejas la tarea a medias.'); else if (job.task) { if (job.task.left <= 1e-6) finish(); else if (T.task() !== job.task) { job.task = null; stop(); } } else { sky.pass(job.J.takes * dt / job.secs); if (job.t >= job.secs) finish(); } }
-      if (water) draw(dt); rack = near(); offer = !job && !water ? source() : null; const J = m.tool && O.JOBS[m.tool], word = job ? 'Dejar de trabajar' : water ? 'Dejar' : offer ? offer.act : rack ? 'Herramientas' : J ? J.act : ''; if (word !== shown) { shown = word; btn.hidden = !word; if (word) root_().FHMundoMarco.face(root_().document, btn, job || water ? 'cerrar' : offer ? 'agua' : 'herramienta', word, 'H', word); } btn.disabled = m.mode !== 'ground';
+      if (water) draw(dt); rack = near(); offer = !job && !water ? source() : null; const J = m.tool && O.JOBS[m.tool], word = job ? 'Dejar de trabajar' : water ? 'Dejar' : offer ? offer.act : rack && !ready(m) ? 'Herramientas' : J ? J.act : ''; if (word !== shown) { shown = word; btn.hidden = !word; if (word) root_().FHMundoMarco.face(root_().document, btn, job || water ? 'cerrar' : offer ? 'agua' : 'herramienta', word, 'H', word); } btn.disabled = m.mode !== 'ground';
     }
-    btn.onclick = () => press(); function press() { if (job) return stop('Dejas la tarea a medias.'); if (water) return letGo(); if (offer) return fetch(offer); if (rack) return open(rack); start(); }
+    btn.onclick = () => press(); function press() { if (job) return stop('Dejas la tarea a medias.'); if (water) return letGo(); if (offer) return fetch(offer); if (rack && !ready(h.me())) return open(rack); start(); }
+    // Con la herramienta en la mano y de frente a lo que pide, se trabaja aunque la percha quede cerca (el yunque de Beinn Odhar está junto a la suya).
+    function ready(m) { const J = m?.tool && O.JOBS[m.tool]; return !!J?.needs && m.mode === 'ground' && !!O.site(place, m.pos, m.yaw, J.needs, m.height); }
     return {step, press, moveStand, strike, take, back, start, stop, open, get busy() { return !!job || !!water; }, get water() { return water; }, get job() { return job; }, get rack() { return rack; }};
   }
   const root_ = () => typeof globalThis !== 'undefined' ? globalThis : this;

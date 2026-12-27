@@ -19,6 +19,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-doblez.js` | La ropa doblada de verdad: toma la malla de la prenda del Motor y la dobla. `doblado.webp` son sus fotos para la mochila; se rehacen con `herramientas/doblar-ropa.cjs` al cambiar el ropero o el Motor |
 | `fh-mundo-abrigo.js` | Prendas contra el clima, lo que gana quien las trae y cuánto frío o calor se siente (el medidor se dibuja en `fh-mundo-cabeza.js`) |
 | `fh-mundo-calor.js` | Todo lo que calienta (fogatas, braseros, fraguas, chimeneas, conjuros de fuego): cuánto abriga, cuánta nieve derrite y dónde se ponen las manos |
+| `fh-mundo-muebles.js` | Muebles y piezas grandes con forma propia: mostrador, mesa, cama, chimenea, escalera, altar, fragua, lancha, pino… |
 | `fh-mundo-aldea.js` | villas que se levantan solas según el clima. De una receta (`aldea-nieve-chica-7`: zona, tamaño y número) sale siempre el mismo lugar, así que solo se guarda o se manda ese nombre. Cada villa tiene un presupuesto y compra en orden: lo que ahí hace falta para vivir y, si sobra, lo bonito. Los grados de la zona deciden ese orden, la distancia entre casas, los techos, las ventanas, la leña, la sombra y lo que vende la tienda. Usa los planos de `fh-mundo-villa.js`; las casas sin dueño las llena `fh-mundo-vecinos.js`. |
 | `fh-mundo-lugar.js` | Terreno, casas y cosas a partir de una lista de datos |
 | `fh-mundo-vista.js` | Dibujo, vista del personaje, carga por visión, casas que se abren, cámara |
@@ -26,8 +27,12 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-vida.js` | Qué quiere cada quien (rutina, casa, ruido, persecución) y sus hojas del SRD |
 | `fh-mundo-cielo.js` | Hora, clima, luz en cada punto y lo que cambian en las reglas. No dibuja |
 | `fh-mundo-clima.js` | Lluvia, nieve, charcos y luz de faroles, en la tarjeta gráfica |
+| `fh-mundo-taberna.js` | Planos de las tabernas y posadas, su gente, la carta que pides sentado y los cuartos en renta |
+| `fh-mundo-vajilla.js` | Platos con su comida, tazas con su bebida, quién las sirve y cómo se come y se bebe de ellas |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
 | `fh-mundo-rutina.js` | El día de cada quien, las calles y el mercado (existencias, caja y precios). Puras cuentas |
+| `fh-mundo-vecinos.js` | Quién vive en las casas, quién entra al pueblo cada día (`crowd`) y a quién le toca cuerpo según dónde andas |
+| `fh-mundo-gentio.js` | Mucha gente sin que se trabe: figuras de lejos, turnos para acomodar cuerpos y el aforo que mide la fluidez |
 | `fh-mundo-villa.js` | Datos de la ciudad «Vado del Sauce», con sus 17 vecinos. |
 | `fh-mundo-campo.js` | Datos del campo de pruebas: 20 zonas con letrero |
 | `fh-mundo-juego.js` | Controles, botones, panel y letreros |
@@ -158,7 +163,11 @@ El mapa por omisión es Beinn Odhar; `?mapa=villa` y `?mapa=campo` (o Partida, e
 - **Relevo:** quien está de guardia espera a que llegue el siguiente, hasta hora y media.
 - Si se deja pasar el tiempo de golpe, cada quien aparece donde le toca (`settle`).
 - **Comercio:** los vecinos y quien juega compran de las mismas existencias; se resurte a las 5:00. Precios del SRD 5.1; fruta, pescado, huevos y pastel son de la casa. También son reglas de la casa el 10 % menos si le caes bien y el 20 % más con el arma en la mano.
-- En teléfono salen los primeros 14 de la lista. Una historia solo corre si su testigo, su villano y quien manda están entre ellos.
+- **Gente en la calle.** No hay tope de cuerpos. Además de quienes viven en las casas, entra gente del resto del pueblo (`crowd` en `fh-mundo-vecinos`: 5.5 % de `settlement.people`, hasta 88): llega por la mañana, pasea, compra y platica, y de noche se va por la orilla. No tienen cama, despensa ni bolsa. Con lluvia se van. Quienes trabajan en casa también salen a pasear dos veces al día.
+- **Pasear** (`pasea` en `ACTS`): de esquina en esquina por `streets`, más seguido cerca de las bancas de la plaza o del patio, y nunca a menos de 14 m de una emboscada (`promenade`). `wander` dice por dónde anda quien no tiene cuerpo.
+- **Quién tiene cuerpo:** en la calle, a menos de 40 m; dentro de una casa, a menos de 24. Se sueltan a los 58 (o a los 30 si ya entraron a una casa) y solo si no los ves. Los nuevos aparecen en una esquina que no estás mirando y llegan caminando.
+- **Aforo** (`aforo` en `fh-mundo-gentio`): con menos de 34 cuadros por segundo ya no entra nadie y los de lejos se simplifican; con menos de 27, se sueltan los más lejanos. Nunca baja de 14 en teléfono ni de 24 en PC, lo que cabía antes. Los primeros 8 segundos no cuentan (el aparato está cargando) y, si el navegador dice tener menos de 8 GB, caben unos 22 vecinos por GB.
+- **De lejos** cada quien cambia a una figura de unas 5,000 caras y luego de 2,500 (la completa tiene unas 13,000), cuando la diferencia ya mide menos de 2 puntos de pantalla. Su cuerpo se acomoda cada 2 a 5 cuadros; el paso no se detiene. En pelea o hablando contigo, siempre completo.
 - **Arquitectura:** `casa` acepta `vuelo` (el piso de arriba sale sobre la calle), `buhardas`, `cumbre: 'z'`, `roseton`, `contrafuertes` y `postigos`. Hay también `muralla`, `torre`, `porton` y `campanario`. La muralla solo ofrece agarre `liso` (CD 20): se sube por la escalera de piedra.
 
 ## Lo que cada quien piensa
@@ -225,11 +234,31 @@ Lo chico y lo blando (`LOOSE` en `fh-mundo-cosas.js`) no choca, y una prueba rev
 ## Objetos, herramientas y oficios
 
 - **Objetos** (`fh-mundo-cosas.js`). Pocas caras y una lámina pintada (`texture('cosas')`): la pintura da las tablas, los aros y las sombras. Un mismo barril o caja cambia de tapa y contenido con `tipo`. Lo que se ve es adorno; lo que choca es un bloque sencillo.
+- **Muebles** (`fh-mundo-muebles.js`). Usan la misma lámina pintada. Lo que choca es un bloque oculto (`hidden`) con las medidas de siempre; lo que se ve va encima y no estorba (`ghost`). `build(clase, molde)` guarda el mueble armado y junta sus trozos en una sola pieza (`melt`), así que repetirlo casi no cuesta. Un mueble nuevo va aquí; `fh-mundo-lugar` lo toma solo.
+  - `banca` con `respaldo: true` es la de capilla. `{kind: 'tree', tipo: 'pino'}` es un pino, para tierra fría.
+  - La chimenea va a la izquierda de la puerta; `hogar: {x, z, yaw}` en una casa la pone en otro lado (el fuego mira hacia +x girado `yaw`). Su tiro sigue en los pisos de arriba si no hay muebles en medio.
+  - Una prueba revisa que nada de la calle quede dentro de una casa y que la chimenea no atraviese muebles.
 - **Herramientas** (`fh-mundo-forja.js`). Se esculpen por piezas, en centímetros y con filo biselado, como las armas del Motor.
 - **Oficios** (`fh-mundo-oficios.js`). `TOOLS` dice qué es cada una y cómo se lleva; `MOVES`, el movimiento de cada tarea; `JOBS`, qué puede hacer el jugador con ella. Las manos llegan al mango con IK, en cualquier cuerpo.
 - **En pelea** (`attack`). Improvisada: 1d4 más Fuerza, sin bono de competencia. La hoz, el martillo (1d4) y el hacha (1d6) son armas del manual y sí lo suman.
 - **El jugador** (`labor`, en `fh-mundo-faena.js`). Toma la herramienta de una percha (`herramientas`), va al sitio que pide y trabaja una hora: tira Atletismo o Supervivencia y lo que consigue va a la bolsa. Tecla H.
 - **Los vecinos.** `tasks` de la ciudad dice qué hace cada quien y dónde. De camino llevan la herramienta, salvo dentro de las casas.
+
+## Las tabernas y posadas
+
+- **Planos** (`fh-mundo-taberna.js`). `meson(id, {chico, guest})` y `refugio(id)` devuelven una casa con `tabiques` (muros de adentro con sus puertas) y `rooms`. Las villas usan el mesón, las chicas la versión chica y las de nieve el refugio.
+- **Quién atiende.** `gente()` da cocina, turno de mañana y turno de tarde. Quien está en `<casa>.mesas` toma el pedido (`pide`), recoge en `pase` o `pase2` y sirve; el posadero solo sirve si no hay nadie en las mesas.
+- **Pedir.** Al sentarte viene alguien y se abre la carta; el botón Pedir (P) lo vuelve a llamar. Se paga al pedir y se devuelve si te levantas antes.
+- **Cuartos.** `cuarto` y `cuarto_lujo` se rentan en la barra: das con un cuarto libre, su llave y hasta el mediodía siguiente. Se guarda en `lumen.<mapa>.cuarto` y se avisa a la partida con el hecho `r<mapa>.<cuarto>`. La cama de un cuarto ajeno no se puede usar.
+- **Barandal.** Un sólido con `barandal: true` no lo brincan los vecinos.
+
+## La vajilla y el servicio de la posada
+
+- **Diseños** (`fh-mundo-vajilla.js`). `PLATOS` y `TAZAS`: cada uno se dibuja según lo que queda, de lleno a vacío. Para agregar uno, basta otra entrada con `make(cuánto queda)` y ponerlo en `CARTA`, que dice qué se sirve en cada región y a qué hora.
+- **Quién pide qué** (`order`). Sale de quién es: no cambia de taza, y el plato va por día y hora. En casa se come lo que hay en la despensa.
+- **El lugar en la mesa** (`lay`). Se mide sobre la mesa de verdad: el plato al frente y la taza hacia la orilla, donde alcanza quien sirve. En una silla suelta, el plato va en las piernas.
+- **El servicio** (`create`). El cliente pide; quien atiende arma la charola en la barra, sirve la bebida, la lleva, la deja, rellena con la jarra y recoge lo vacío. `fh-mundo-vida.js` solo lo lleva de un lado a otro. Lo que nadie ve se sirve solo, sin mandar a nadie.
+- **Las manos** (`arm`). Dicen adónde va cada mano con el cubierto, el bocado o el asa; `fh-mundo-cuerpo.js` las lleva con IK. El plato y la taza bajan de verdad con cada bocado y cada trago.
 
 ## Crear personaje
 
@@ -290,6 +319,10 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - `fh-mundo-mochila.js` es la pantalla (botón, B o I): lo escogido gira a un lado; se arrastra o se toca el cuadro; R gira, X deja, flechas mueven. Mientras está abierta el mundo sigue, pero no se dibuja.
 - Lo que se deja queda en el piso y se recoge, también una bolsa entera con lo suyo. Lo que no cabe al comprar no se cobra; lo que sobra por otra vía cae a los pies. Con el costal en la mano, sacar el arma lo suelta.
 - Las bolsas puestas se dibujan en el cuerpo. Su lugar y los tirantes se miden sobre la malla, así sirven para cualquier raza y armadura.
+- `fh-mundo-macuto.js` es el modelo de la mochila, hecho con curvas y sin descargar nada. `figure()` da tres versiones: la fina (espalda y pantalla), la ligera (`fina: false`, para las repisas) y la `sencilla` (vista sin tarjeta de video). `mia` le pone el listón rojo. `tirantes()` la amarra al cuerpo que la trae y `estorbo()` la separa de lo que se guarda en la espalda. Morral, bolsa y costal siguen en `FIG`, en `fh-mundo-tienda.js`.
+- `fh-mundo-talabarte.js` son las demás bolsas (zurrón, mochila de carga, morral, cartera, bolsa, bolsita, estuche y carcaj) y las flechas. `BAGS`, `SLOTS` y `KITS` de `fh-mundo-carga.js` dicen cuánto cabe, dónde va cada una y con cuáles empieza cada clase (una sola vez por personaje).
+- `fh-mundo-viveres.js` son los artículos sueltos (comida, velas, leña, herradura…). Las armas y el escudo guardados no llevan figura aparte: en la mochila sale el mismo modelo del Motor que va en la mano (`forged()` en `fh-mundo-mochila.js`).
+- Las flechas y los virotes se gastan de uno en uno. Al ganar se recoge la mitad de lo tirado; sin ninguno, el arco solo pega de cerca (`armOf`, `loosed` y `pickUp` en `fh-mundo-combate.js`).
 - `market.bag` sigue siendo la cuenta de lo que se trae; `sync()` la empata con los cuadros.
 
 ## Un cachito completo: Beinn Odhar (lumen105)
@@ -320,6 +353,6 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - **Peleas:** un solo aparato la lleva a la vez: el de quien tiene el turno; a las criaturas las mueve el último que jugó. Tira los dados y publica la hoja entera (`snap` en `fh-mundo-duelo.js`) con los últimos golpes; los demás copian (`restore`) y los ven. Entran todos los que estén a 44 m, también a media pelea. Si quien la lleva se queda sin señal 4 s, la toma quien entró antes; si alguien no juega su turno en 60 s, se pasa. El botín se reparte (`share`) y al perder corren la misma suerte. «Curar» llega al compañero herido que tengas al lado.
 - **Aún por aparato:** vecinos, tiendas, tomar lo ajeno, carretas y la recompensa de quien ofreció el trabajo.
 - **Solo lectores:** quien entra sin permiso para mandar avisos lleva su ficha y sus pedidos dentro de su propio paso (`F` y `q`), y se juega igual.
-- **Límite:** no hay tope de jugadores. Cada compañero a la vista cuenta como un vecino en el presupuesto de cuerpos. Probado con cinco simulados.
+- **Límite:** no hay tope de jugadores. Los vecinos ya no tienen un número fijo: si con más compañeros baja la fluidez, entran menos. Probado con cinco simulados.
 - **Todavía es de cada teléfono:** puertas, vecinos, tiendas, combate, objetos y monturas (quien va a caballo se ve a pie).
 - **Por dónde viaja:** `session(room)` recibe cualquier objeto con `emit`, `on`, `presence`, `peers`, `onPeers`, `connected` y `onConnection`. La página privada usa la sala de claude.ai, porque ahí el navegador no permite conexión directa entre teléfonos (WebRTC). La conexión directa con el DM de anfitrión entraría como otra sala con esas mismas funciones.

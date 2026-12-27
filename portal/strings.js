@@ -31,11 +31,11 @@ export const S = Object.freeze({
   // Los pasos para llegar a la partida de otra persona. Cada uno dice qué pasa y qué sigue.
   join: {
     you: 'Tú', dm: 'Quien dirige', retry: 'Volver a intentar', other: 'Usar otro número', leave: 'Dejar de esperar',
-    buscando: () => ['Buscando la partida…', ''], tocando: dm => [`Avisándole a ${dm} que llegaste…`, ''], conectando: () => ['Conectando los dos aparatos…', 'Van directo uno con otro, sin nadie en medio.'],
+    buscando: () => ['Buscando la partida…', ''], tocando: dm => [`Avisándole a ${dm} que llegaste…`, ''], conectando: () => ['Conectando los dos aparatos…', 'Primero se intenta directo, de un aparato al otro.'], desvio: () => ['Buscando otro camino…', 'Sus redes no se dejaron unir directo. Esto tarda unos segundos más.'],
     espera: dm => [`${dm} tiene la puerta cerrada.`, 'Ya le avisamos que llegaste. En cuanto te abra, entras.'], ausente: dm => [`${dm} todavía no abre la partida.`, 'Deja esta página abierta: en cuanto la abra, entras sin tocar nada.'],
     'no-contesta': dm => [`${dm} no contesta.`, 'Quizá está en otra app o se quedó sin internet. Deja esta página abierta: en cuanto regrese, entras sin tocar nada.'],
     lejos: dm => [`${dm} salió un momento de Lumen.`, 'Deja esta página abierta: en cuanto regrese, sigues sin tocar nada.'], cortada: () => ['Se cortó la conexión.', 'Volviendo a entrar. No pierdes tu lugar ni tu personaje.'],
-    fallo: () => ['Tu red y la de quien dirige no se dejan conectar.', 'Pasa con algunos datos móviles. Prueben que uno de los dos se cambie a wifi, o a los datos del otro, y vuelve a intentar.'],
+    fallo: () => ['No se pudo conectar con quien dirige.', 'Recarguen Lumen los dos y vuelve a intentar. Si sigue igual, prueben que uno se cambie de red: de datos a wifi, o al revés.'],
     'otra-pestana': () => ['Abriste esta partida en otro lado.', 'Solo puedes estar en ella desde una pestaña o un aparato a la vez.'],
     'sin-red': () => ['Este aparato no tiene internet.', 'En cuanto regrese, volvemos a intentar.'], 'no-existe': () => ['Ese número ya no es de ninguna partida.', 'Quien dirige pudo haberlo cambiado. Pídele el nuevo.'], 'otra-persona': () => ['Ese número ahora es de otra persona.', 'No es la partida a la que entrabas. Pide el número nuevo antes de entrar.'],
     no: () => ['No puedes entrar a esta partida.', 'Solo quien dirige puede abrirte.'], llena: () => ['La partida está llena.', 'Caben doce jugadores a la vez. Intenta cuando alguien salga.'], dentro: dm => [`Ya estás en la partida de ${dm}.`, '']

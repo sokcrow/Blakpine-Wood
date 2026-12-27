@@ -101,7 +101,7 @@ De todos. Lo que llega por un hilo se mide, se cuenta y se revisa antes de usars
 
 Lo que queda abierto, a sabiendas:
 
-- Sin un servidor de paso (TURN), algunas redes móviles no se dejan conectar. La página lo dice y propone el wifi.
+- Algunas redes no se dejan unir directo. El segundo intento va por el relevo (`relevo.js` y `relevo/worker.js`, en Cloudflare, plan gratis). Si tampoco, la página lo dice.
 - Alguien con mala fe puede gastar la cuota diaria gratis de Firebase. No cuesta dinero, pero ese día no se podría entrar. Se cierra con App Check.
 - Quien dirige y cada jugador conocen la dirección de internet del otro, como en cualquier llamada directa.
 

@@ -56,7 +56,8 @@
     }
     // Lo que se ofrecería a quien juega si estuviera parado aquí mirando hacia allá.
     function hurdle(p, dir, out) {
-      scout.pos = [...p]; scout.mode = 'ground'; const e = scout.offerAt(dir[0], dir[1]), kind = e && KIND[e.act]; if (!kind) return;
+      scout.pos = [...p]; scout.mode = 'ground'; const e = scout.offerAt(dir[0], dir[1]), kind = e && KIND[e.act]; if (!kind) return; // Del otro lado de un barandal está el hueco de la escalera: un vecino no lo brinca.
+      if (space.ray([p[0], p[1] + .5, p[2]], [dir[0], 0, dir[1]], 1.4)?.s?.barandal) return;
       // Que no sea por un pelo: un paso a los lados también se tiene que poder.
       for (const s of [.07, -.07]) { scout.pos = [p[0] + dir[1] * s, p[1], p[2] - dir[0] * s]; scout.mode = 'ground'; if (KIND[scout.offerAt(dir[0], dir[1])?.act] !== kind) return; } const o = e.o || e.w, n = o.n; let to = null, time = 1.4;
       if (kind === 'pasar') to = o.over; else if (kind === 'ventana') { to = o.land; time = 1.9; } else if (kind === 'escalar') { const top = summit(p, o); if (!top) return; to = top.to; time = top.rise / who.pace(o.grip) + 1.8; } else { to = o.up; time = kind === 'subir' ? .9 : kind === 'trepar' ? 1.5 : 2.6; }

@@ -35,7 +35,7 @@
         const a = by(plan.who), b = plan.targetId && plan.targetId !== 'player' ? by(plan.targetId) : null, about = [s.villain].includes(plan.targetId) ? null : by(s.villain), risky = about && a.id !== s.villain && about !== a && d2(about, a) < 5 && ['tell', 'gossip', 'ask'].includes(plan.action);
         if (b && (!b.w || !b.mind)) { s.plan = null; rest = 3; return; }
         if (risky) { const v = Mente.prudent(a, 'chisme', {subject: true}); note(`${Mente.first(a)} se lo calla: ${v.why}.`); s.plan = null; rest = 3; return; }
-        const run = near => { if (!near && b) { s.plan = null; return flush(); } const out = Story.act(s, {minute, hero: 'forastero', npcs: group.map(inside), player: null}, {random}); for (const h of out.notes) note(h); if (s.log[0]) note(s.log[0].text); perform(a, b, out.lines.filter(l => l.id !== 'player')); };
+        const run = near => { if (!near && b || !a.w || b && !b.w) { s.plan = null; return flush(); } const here = group.filter(p => p.w && p.mind); /* mientras caminaba, alguno del grupito pudo quedarse sin cuerpo: contarlo trababa el juego */ const out = Story.act(s, {minute, hero: 'forastero', npcs: here.map(inside), player: null}, {random}); for (const h of out.notes) note(h); if (s.log[0]) note(s.log[0].text); perform(a, b, out.lines.filter(l => l.id !== 'player')); };
         rest = 8; if (!b) return run(true); pair = [a, b]; if (!a.mind.meet(b, run)) { pair = null; s.plan = null; } return;
       }
       if (s) s.plan = null; const a = pick(ok, random), b = group.filter(q => q !== a && d2(a, q) < FACE).sort((p, q) => d2(a, p) - d2(a, q))[0]; if (!b) { rest = 3; return; }
