@@ -7,10 +7,10 @@
     "passes": []
   },
   "nodes": [
-    {"id": "waterdeep", "name": "Waterdeep", "type": "ciudad", "x": 20, "y": 37, "factionId": "lords-alliance", "waterIds": ["sea-of-swords"]},
-    {"id": "daggerford", "name": "Daggerford", "type": "pueblo", "x": 27, "y": 45, "factionId": "lords-alliance", "waterIds": ["delimbiyr"]},
-    {"id": "baldurs-gate", "name": "Baldur’s Gate", "type": "puerto", "x": 30, "y": 68, "factionId": "flaming-fist", "waterIds": ["chionthar", "sea-of-swords"]},
-    {"id": "berdusk", "name": "Berdusk", "type": "ciudad", "x": 57, "y": 65, "waterIds": ["chionthar"]}
+    {"id": "waterdeep", "name": "Waterdeep", "type": "ciudad", "x": 20, "y": 37, "factionId": "lords-alliance", "waterIds": ["sea-of-swords"], "biome": "costa", "elevation": 20, "climate": "templado", "tributeRate": 0, "economyProfileId": "waterdeep"},
+    {"id": "daggerford", "name": "Daggerford", "type": "pueblo", "x": 27, "y": 45, "factionId": "lords-alliance", "waterIds": ["delimbiyr"], "biome": "llanura", "elevation": 35, "climate": "templado", "tributeRate": 0.1, "economyProfileId": "daggerford", "parentCityId": "waterdeep"},
+    {"id": "baldurs-gate", "name": "Baldur’s Gate", "type": "ciudad", "x": 30, "y": 68, "factionId": "flaming-fist", "waterIds": ["chionthar", "sea-of-swords"], "biome": "costa", "elevation": 15, "climate": "templado", "tributeRate": 0, "economyProfileId": "baldurs-gate", "cityLayoutId": "baldurs-gate"},
+    {"id": "berdusk", "name": "Berdusk", "type": "ciudad", "x": 57, "y": 65, "waterIds": ["chionthar"], "biome": "valle", "elevation": 240, "climate": "templado", "tributeRate": 0, "economyProfileId": "berdusk"}
   ],
   "edges": [
     {"id": "high-road", "from": "waterdeep", "to": "daggerford", "type": "terrestre", "travelDays": 4},
@@ -30,5 +30,10 @@
   "dangerZones": [
     {"id": "trade-way-wilds", "name": "Campiña de la Ruta del Comercio", "geometry": {"type": "ellipse", "x": 31, "y": 55, "rx": 5, "ry": 8}, "dangerLevel": 2, "creatureIds": ["lobo"]}
   ],
-  "economyProfiles": {}
+  "economyProfiles": {
+    "waterdeep": {"stock": {"comida": 48, "madera_combustible": 41, "metal_herramientas": 77, "bienes_comercio": 82}, "production": ["metal_herramientas", "bienes_comercio"], "consumption": ["comida", "madera_combustible"], "imports": ["comida", "madera_combustible"], "exports": ["metal_herramientas", "bienes_comercio"], "blacksmithTier": "city_swordsmith"},
+    "daggerford": {"stock": {"comida": 82, "madera_combustible": 74, "metal_herramientas": 32, "bienes_comercio": 52}, "production": ["comida", "madera_combustible"], "consumption": ["comida", "madera_combustible"], "imports": ["metal_herramientas", "bienes_comercio"], "exports": ["comida", "madera_combustible"], "blacksmithTier": "village_toolsmith"},
+    "baldurs-gate": {"stock": {"comida": 46, "madera_combustible": 38, "metal_herramientas": 75, "bienes_comercio": 85}, "production": ["metal_herramientas", "bienes_comercio"], "consumption": ["comida", "madera_combustible"], "imports": ["comida", "madera_combustible"], "exports": ["metal_herramientas", "bienes_comercio"], "blacksmithTier": "city_swordsmith"},
+    "berdusk": {"stock": {"comida": 65, "madera_combustible": 59, "metal_herramientas": 72, "bienes_comercio": 62}, "production": ["metal_herramientas", "bienes_comercio"], "consumption": ["comida", "madera_combustible"], "imports": ["comida", "madera_combustible"], "exports": ["metal_herramientas", "bienes_comercio"], "blacksmithTier": "city_swordsmith"}
+  }
 }

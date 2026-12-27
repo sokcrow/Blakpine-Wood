@@ -230,6 +230,13 @@
       const node = {id, name: name?.trim() || nameFor[type] + ' ' + (world.nodes.length + 1),
         type, ...xy(cell), biome: biomes[cells[cell]], variantSeed: Math.floor(rng() * 4294967296),
         waterIds: water ? [water.id] : []};
+      // Reutilizar la semilla del lugar sin alterar la secuencia de colocación.
+      const latitude = Math.floor(cell / cols) / Math.max(1, rows - 1);
+      node.elevation = type === 'puerto' ? 3 : cells[cell] === 'montana'
+        ? 900 + node.variantSeed % 1600 : 20 + node.variantSeed % 480;
+      node.climate = node.elevation >= 1500 || latitude < 0.2 ? 'frio' :
+        latitude < 0.7 ? 'templado' : cells[cell] === 'tierra' && type !== 'puerto' && waterNear[cell] > 2 * Math.max(dx, dy) ? 'arido' : 'calido';
+      node.tributeRate = 0;
       if (factionId) node.factionId = factionId;
       const site = {node, cell, index: world.nodes.length};
       byCell.set(cell, site);
@@ -314,12 +321,15 @@
         const cell = settlementCell(city, false);
         if (cell < 0) throw new RangeError('Falta tierra para colocar los pueblos.');
         const town = place('pueblo', cell, city.node.factionId);
+        Object.assign(town.node, {parentCityId: city.node.id, tributeRate: 0.10});
         links.push([city, town]);
         const villages = 2 + Math.floor(rng() * 4);
         for (let j = 0; j < villages; j++) {
           const villageCell = settlementCell(town, true);
           if (villageCell < 0) throw new RangeError('Falta tierra para colocar las villas.');
-          links.push([town, place('villa', villageCell, city.node.factionId)]);
+          const village = place('villa', villageCell, city.node.factionId);
+          Object.assign(village.node, {parentCityId: city.node.id, tributeRate: 0.10});
+          links.push([town, village]);
         }
       }
     }

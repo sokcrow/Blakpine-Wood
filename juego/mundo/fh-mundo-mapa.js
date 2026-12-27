@@ -47,9 +47,23 @@
     return entries;
   }
 
+  // Los mapas anteriores sólo indican el bioma. No alterar el JSON del llamador.
+  function geography(node) {
+    const biome = (node.biome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const mountain = /montan|alpino|cordillera|mountain/.test(biome);
+    const elevation = node.elevation ?? (mountain ? 1600 : 0);
+    const climate = node.climate ?? (
+      /arid|desiert|desert|seco/.test(biome) ? 'arido' :
+      /frio|nieve|taiga|tundra|polar|snow/.test(biome) ? 'frio' :
+      /tropic|calid|selva|sabana|calor/.test(biome) ? 'calido' :
+      elevation >= 1500 ? 'frio' : 'templado');
+    return {elevation, climate};
+  }
+
   function build(world, schema = defaultSchema) {
     if (!schema) throw new TypeError('Pasa el esquema a build() o utiliza load().');
     check(world, schema, schema, 'world_map');
+    world = {...world, nodes: world.nodes.map(node => ({...node, ...geography(node)}))};
     const nodeById = index(world.nodes, 'nodes');
     const edgeById = index(world.edges, 'edges');
     const waterById = index(world.waterEcosystems, 'waterEcosystems');
@@ -103,6 +117,28 @@
       return null;
     }
 
+    const cities = world.nodes.filter(n => n.type === 'ciudad');
+    for (const node of world.nodes) {
+      const dependent = node.type === 'villa' || node.type === 'pueblo';
+      if (node.parentCityId !== undefined) {
+        const city = nodeById.get(node.parentCityId);
+        if (!city || city.type !== 'ciudad' || city === node ||
+            (city.factionId && node.factionId && city.factionId !== node.factionId)) {
+          throw new TypeError(node.id + ' — ciudad de dependencia inválida');
+        }
+      } else if (dependent && node.factionId) {
+        let best = Infinity;
+        for (const city of cities) {
+          if (city.factionId !== node.factionId) continue;
+          const distance = (city.x - node.x) ** 2 + (city.y - node.y) ** 2;
+          if (distance < best) {
+            best = distance;
+            node.parentCityId = city.id;
+          }
+        }
+      }
+      node.tributeRate ??= dependent && node.parentCityId ? 0.10 : 0;
+    }
     return {world, nodeById, edgesByNode, waterById, factionById, neighbors, travelDays};
   }
 
@@ -119,5 +155,5 @@
     return build(world, contract);
   }
 
-  return Object.freeze({build, load});
+  return Object.freeze({build, load, geography});
 });

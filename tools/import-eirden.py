@@ -105,7 +105,39 @@ def convert(archive, warnings):
         biome = get(water, "bioma", default=get(row, "bioma"))
         if biome:
             node["biome"] = biome
+        terrain_name = slug(biome)
+        mountain = re.search(r"montan|alpino|cordillera|mountain", terrain_name)
+        elevation = number(row, "elevation", "elevacion", "altitud", "altura_m", "altitud_m",
+                           default=number(water, "altitud_m", "altura_m", default=1600 if mountain else 0))
+        climate = slug(get(row, "climate", "clima", default=get(water, "clima")))
+        if climate not in ("frio", "templado", "calido", "arido"):
+            if re.search(r"arid|desiert|desert|seco", terrain_name):
+                climate = "arido"
+            elif re.search(r"frio|nieve|taiga|tundra|polar|snow", terrain_name):
+                climate = "frio"
+            elif re.search(r"tropic|calid|selva|sabana|calor", terrain_name):
+                climate = "calido"
+            else:
+                climate = "frio" if elevation >= 1500 else "templado"
+        node.update(elevation=elevation, climate=climate)
+        rate = number(row, "tribute_rate", "tributerate", "tasa_tributo")
+        if rate is not None and 0 <= rate <= 1:
+            node["tributeRate"] = rate
+        node["parentCityId"] = get(row, "parent_city_id", "parentcityid", "ciudad_matriz")
         nodes[key] = node
+
+    cities = defaultdict(list)
+    for node in nodes.values():
+        if node["type"] == "ciudad" and "factionId" in node:
+            cities[node["factionId"]].append(node)
+    for node in nodes.values():
+        parent = node.pop("parentCityId")
+        candidates = cities[node.get("factionId")]
+        if node["type"] in ("villa", "pueblo") and candidates:
+            city = min(candidates, key=lambda c: (c["id"] != parent,
+                       (c["x"] - node["x"]) ** 2 + (c["y"] - node["y"]) ** 2))
+            node["parentCityId"] = city["id"]
+        node.setdefault("tributeRate", 0.10 if "parentCityId" in node else 0)
 
     aliases = {slug(node["name"]): key for key, node in nodes.items()}
     for row in t["Reinos"]:
