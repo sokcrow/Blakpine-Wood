@@ -153,7 +153,7 @@
     const LAR = `lumen.${tag}.hogar`, pantry = (() => { try { return JSON.parse(root.localStorage.getItem(LAR)) || null; } catch { return null; } })(), hogar = place.homes.length ? root.FHMundoHogar.create({homes: place.homes.map(o => { const n = (map.people || []).filter(p => p.home === o.id).length; return {id: o.id, bocas: todos.filter(p => p.home === o.id).length || 3, sola: !n}; }), saved: pantry, minute: sky.view.minute || 0}) : null, larder = () => { if (hogar) try { root.localStorage.setItem(LAR, JSON.stringify(hogar.save())); } catch {} };
     // Si se dejó pasar el tiempo de golpe, cada quien aparece donde le toca a esa hora.
     let dockCargo = null,dockKey=null, vehicle = null, targetVehicle = null, vehiclePlan = null, escortWalk=null, escortMoving=0, escortNotified=null, escortFollow=false, escortSide=0;
-    const Trans = root.FHMundoTransporte, horses=Trans.animals(view,root.FHMundoCosas,place.animals||[],(x,z,h)=>place.space.floorAt(x,z,h.y+.27,s=>!s.ghost&&!h.solids?.includes(s))),
+    const Trans = root.FHMundoTransporte, horses=Trans.animals(view,root.FHMundoCosas,place.animals||[],(x,z,h)=>place.space.floorAt(x,z,h.y+.27,s=>!s.ghost&&!h.solids?.includes(s)),p=>!paved(p)),
       RIDE='lumen.'+tag+'.monturas', riding=root.FHMundoMontura.create(place,open_(RIDE)||{});
     const disallowRide=()=>say('Desmonta primero para hacer eso.','ya',{short:'Desmonta primero'});
     const rideAllowed=()=>me&&me.mode==='ground'&&!combate?.on&&!sueno.asleep&&!sky.view.moving&&!maker&&!ley?.asking&&trato.danger<.5&&drawer.hidden&&life().hp>0;
@@ -682,6 +682,7 @@
       }
       escortStep(dt);
       horses.step(me.pos,dt);
+      for(const rig of [...horses.active.values(),vehicle])if(rig?.glb&&tick%4===0)tint({group:rig.glb.scene},{pos:rig.node.position.toArray(),height:1.7});
       if(riding.current){const rig=horses.active.get(riding.current.h.id);riding.pose(me,rig?(rig.glb?.bodyBob??Trans.horseBob(rig.motion)*Trans.HORSE_RIG_SCALE):0);}
       airBtn.hidden=!riding.current;low.hidden=!!riding.current;armBtn.hidden=hitBtn.hidden=castBtn.hidden=!!riding.current;
       if(riding.current){const a=riding.current.speed<-.03?'Reversa':riding.gait.name;if(airBtn.dataset.gait!==a){airBtn.dataset.gait=a;I.face(doc,airBtn,'caballo',a+' · Cambiar aire','M',a);}}

@@ -17,8 +17,8 @@ TRONCO = [
     (.15, 1.530, .858, .312, .40, .24), (.30, 1.592, .868, .282, .38, .36), (.42, 1.575, .895, .258, .38, .36), (.52, 1.50, .935, .232, .42, .22),
     (.60, 1.40, .99, .188, .46, .10), (.655, 1.29, 1.08, .110, .5, 0), (.675, 1.22, 1.14, .03, .5, 0)]
 # y: crin (atrás), garganta (adelante), medio ancho
-CUELLO = [(1.05, .12, .60, .15), (1.22, .10, .668, .195), (1.38, .13, .672, .182), (1.52, .22, .690, .152), (1.64, .345, .722, .124), (1.76, .455, .772, .106),
-          (1.88, .558, .842, .096), (1.97, .640, .895, .090), (2.035, .720, .900, .076), (2.068, .790, .868, .03)]
+CUELLO = [(1.05, .12, .60, .15), (1.22, .10, .668, .195), (1.38, .13, .672, .182), (1.52, .22, .690, .152), (1.64, .330, .728, .130), (1.76, .425, .778, .114),
+          (1.88, .515, .842, .102), (1.97, .597, .895, .094), (2.035, .680, .900, .078), (2.072, .765, .868, .03)]
 # t a lo largo de la cabeza (nuca a belfo): hacia la frente, hacia la quijada, medio ancho
 NUCA, DIR = np.array([.805, 2.000]), np.array([.600, -.800])
 CABEZA = [(-.035, .02, .05, .03), (.0, .056, .100, .076), (.06, .074, .165, .100), (.13, .082, .208, .112), (.20, .078, .212, .109), (.27, .068, .178, .096),
@@ -35,8 +35,10 @@ def ring(a, b, w, p=2.25):
     """1 en el borde de un corte ovalado un poco cuadrado."""
     return (np.abs(a) ** p + np.abs(b) ** p + 1e-12) ** (1 / p) - 1
 
-def norm(f, h):
-    g = np.gradient(f, h); m = np.sqrt(sum(x * x for x in g)); return f / np.maximum(m, 1e-3)
+def norm(f, h, along):
+    """Campo a distancia aproximada. A lo largo del corte (along) el gradiente se limita: en las puntas de la tabla se dispara."""
+    g = np.gradient(f, h); side = np.sqrt(sum(g[i] ** 2 for i in range(3) if i != along)); m = np.sqrt(side ** 2 + np.minimum(np.abs(g[along]), 1.5 * side) ** 2)
+    return np.clip(f / np.maximum(m, .5), -.2, .6)
 
 def smin(a, b, k):
     h = np.clip(.5 + .5 * (b - a) / k, 0, 1); return b + (a - b) * h - k * h * (1 - h)
@@ -46,26 +48,26 @@ def field(X, Y, Z, h):
     out = {}
     T, lo, hi = table(TRONCO); v = T(Z); top, bot, w, mid, thin = [v[..., i] for i in range(5)]
     c = bot + (top - bot) * mid; up = Y > c; u = np.where(up, (Y - c) / np.maximum(top - c, .01), (Y - c) / np.maximum(c - bot, .01))
-    q = ring(X / (w * (1 - thin * np.clip(u, 0, 1) ** 1.5)), u, None, 2.2); e = np.maximum(np.maximum(lo - Z, Z - hi), 0); out['tronco'] = np.maximum(norm(q, h), 0 * q - 1) + e * 1.0
+    q = ring(X / (w * (1 - thin * np.clip(u, 0, 1) ** 1.5)), u, 2.2); out['tronco'] = np.maximum(norm(q, h, 2), np.maximum(lo - Z, Z - hi))
     T, lo, hi = table(CUELLO); v = T(Y); zb, zf, w = [v[..., i] for i in range(3)]; c = (zb + zf) / 2; u = (Z - c) / ((zf - zb) / 2)
-    out['cuello'] = norm(ring(X / (w * (1 + .18 * np.clip(u, -1, 1))), u, None, 2.1), h) + np.maximum(np.maximum(lo - Y, Y - hi), 0)
+    out['cuello'] = norm(ring(X / (w * (1 + .18 * np.clip(u, -1, 1))), u, 2.1), h, 1); out['cuello'] = np.maximum(out['cuello'], np.maximum(lo - Y, Y - hi))
     dz, dy = Z - NUCA[0], Y - NUCA[1]; t = dz * DIR[0] + dy * DIR[1]; n = dz * -DIR[1] + dy * DIR[0]
     T, lo, hi = table(CABEZA); v = T(t); a, b, w = [v[..., i] for i in range(3)]; u = np.where(n > 0, n / a, n / b)
     # La quijada es más angosta que la frente; el morro se redondea.
-    out['cabeza'] = norm(ring(X / (w * (1 - .30 * np.clip(-u, 0, 1) ** 1.6 - .10 * np.clip(u, 0, 1) ** 2)), u, None, 2.3), h) + np.maximum(np.maximum(lo - t, t - hi), 0)
+    out['cabeza'] = norm(ring(X / (w * (1 - .30 * np.clip(-u, 0, 1) ** 1.6 - .10 * np.clip(u, 0, 1) ** 2)), u, 2.3), h, 1); out['cabeza'] = np.where(np.abs(n) > .35, .6, np.maximum(out['cabeza'], np.maximum(lo - t, t - hi)))
     ax = np.abs(X)
     for name, rows in (('mano', MANO), ('pie', PIE)):
         T, lo, hi = table(rows); v = T(Y); zb, zf, w, xc = [v[..., i] for i in range(4)]
-        out[name] = norm(ring((ax - xc) / w, (Z - (zb + zf) / 2) / ((zf - zb) / 2), None, 2.15), h) + np.maximum(np.maximum(lo - Y, Y - hi), 0)
+        out[name] = norm(ring((ax - xc) / w, (Z - (zb + zf) / 2) / ((zf - zb) / 2), 2.15), h, 1); out[name] = np.maximum(out[name], np.maximum(lo - Y, Y - hi))
     f = smin(out['tronco'], out['cuello'], .085); f = smin(f, out['cabeza'], .035)
     ball = lambda c, r: (np.sqrt(((ax - c[0]) / r[0]) ** 2 + ((Y - c[1]) / r[1]) ** 2 + ((Z - c[2]) / r[2]) ** 2) - 1) * min(r)
     at = lambda t, n: (NUCA[1] + DIR[1] * t + DIR[0] * n, NUCA[0] + DIR[0] * t - DIR[1] * n)   # y, z desde la cabeza
     # Mejilla, arco del ojo, ollar y barba: lo que hace cara de caballo.
     y, z = at(.165, -.085); f = smin(f, ball((.062, y, z), (.050, .088, .088)), .03)
-    y, z = at(.150, .034); f = smin(f, ball((.088, y, z), (.030, .040, .046)), .022)
+    y, z = at(.150, .026); f = smin(f, ball((.090, y, z), (.027, .036, .042)), .022)
     y, z = at(.585, .020); f = smin(f, ball((.045, y, z), (.032, .038, .040)), .020)
     y, z = at(.600, -.072); f = smin(f, ball((0, y, z), (.042, .030, .038)), .025)
-    f = smin(f, out['mano'], .060); f = smin(f, out['pie'], .060)
+    f = smin(f, out['mano'], .040); f = smin(f, out['pie'], .042)
     # Pecho partido en dos y ollar hundido.
     f = smin(f, ball((.095, 1.17, .600), (.095, .130, .085)), .05)
     y, z = at(.603, .022); f = -smin(-f, ball((.079, y, z), (.013, .021, .013)), .010)
