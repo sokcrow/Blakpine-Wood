@@ -175,7 +175,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0907;color:#f3e7cf;
 .m-golpe{position:absolute;left:0;top:0;font:600 42px/1 var(--titulo);color:#fff0c2;text-shadow:var(--sombra);white-space:nowrap}.m-golpe.mal{color:#ff8a6b}.m-golpe.bien{color:var(--claro)}.m-golpe.nada{font:800 21px/1 "Alegreya Sans",sans-serif;color:var(--marfil)}.m-golpe.crit{font-size:60px}
 @media(max-height:480px){.m-ini{right:auto;left:50%;transform:translateX(-50%);top:calc(var(--sa) - 6px)}.pelea .m-note{top:calc(var(--sa) + 90px)}.m-mano{right:calc(var(--sd) + 196px);bottom:var(--sb);max-height:calc(100% - 100px)}}
 @media(min-width:800px) and (min-height:481px){.m-ini{right:auto;left:50%;transform:translateX(-50%);top:calc(var(--sa) - 4px)}.pelea .m-note{top:calc(var(--sa) + 98px)}.pelea .m-bag{left:calc(var(--si) + 4px)}}
-@media(hover:hover) and (pointer:fine) and (min-width:800px){.m-mano button:hover:not(:disabled){background:var(--madera-alta)}.m-hud .m-duelo>.d-hit:not(.lejos,:disabled):hover::before{background-image:var(--c-oro2)}.m-hud .m-duelo>.d-hit:is(.lejos,:disabled):hover::before{background-image:var(--c-noche)}.m-duelo>.d-hit small{bottom:auto;top:-12px}.m-duelo>.d-hit[data-key]::after{bottom:-14px}}
+@media(hover:hover) and (pointer:fine) and (min-width:800px){.m-mano button:hover:not(:disabled){background:var(--madera-alta)}.m-hud .m-duelo>.d-hit:not(.lejos,:disabled):hover::before{background-image:var(--c-oro2)}.m-hud .m-duelo>.d-hit:is(.lejos,:disabled):hover::before{background-image:var(--c-noche)}.m-duelo>.d-hit small{bottom:auto;top:-12px}
+/* En PC las tres van en fila, derechas, para que la tecla no tape la palabra. */
+.m-duelo{bottom:calc(var(--sb) + 58px)}.m-duelo .d-more{--x:-98;--y:0;--g:0deg}.m-duelo .d-end{--x:-184;--y:0;--g:0deg}.m-hud .m-duelo>:is(.d-more,.d-end){padding-bottom:9px}.m-duelo>:is(.d-more,.d-end)[data-key]::after{bottom:-16px}.m-duelo>.d-hit[data-key]::after{bottom:-12px}.m-pies{bottom:78px}.m-mano{bottom:calc(var(--sb) + 190px)}}
 .negro>:not(.m-lids,.m-note){visibility:hidden!important}
 
 /* Entrada de la prueba en grupo (juntos.html). */
