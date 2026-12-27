@@ -12,6 +12,17 @@ Combate del Moon System sobre el motor 3D de Lumen, visto desde un solo personaj
 - `motor/fh-personajes.js`: copia del Motor de personajes del 26 dic 2026 (sus notas llegan a la 2.46). Lumen sigue con la suya.
 - `armar-pagina.mjs <salida>`: junta la página. Prueba de reglas: `node --test tests/moon-batalla.test.cjs tests/moon-mesa.test.cjs`.
 
-Iconos. Salen del repo de Luminos (`Assets/Icons` y `Assets/Images/Buttons`), achicados: armas y skills, guardia y esquiva, SKILLS, VIEW, el retrato de cada personaje y el de la victoria. Son dibujos propios los siete pecados, los tres tipos de daño, los estados y las monedas, porque en Luminos son enlaces a imágenes de Limbus. No hay arte ni audio de Limbus. Para cambiar cualquiera: poner `iconos/<nombre>.webp` y agregar el nombre a `ARCHIVOS` en `fh-moon-iconos.js`.
+Iconos. Salen del repo de Luminos (`Assets/Icons` y `Assets/Images/Buttons`), achicados: armas y skills, guardia y esquiva, SKILLS, VIEW, el retrato de cada personaje y el de la victoria. Son dibujos propios los siete pecados, los tres tipos de daño y las monedas, porque en Luminos son enlaces a imágenes de Limbus. No hay arte ni audio de Limbus. Para cambiar cualquiera: poner `iconos/<nombre>.webp` y agregar el nombre a `ARCHIVOS` en `fh-moon-iconos.js`.
 
 Dónde va cada uno, según `combat-v073-live.html`: el heptágono de la skill lleva el color y el sello de su pecado; junto al nombre, el tipo de daño; a la derecha, monedas y cuánto suma cada una; en los estados, potencia a la izquierda del icono y cuenta a la derecha; en el choque, el poder va dentro del heptágono y abajo se dice qué moneda pega y qué deja. Letra: Bebas Kai (Dharma Type, licencia SIL OFL 1.1).
+
+## Los iconos que da Sok
+
+Cada uno es un archivo en `iconos/suyos/`, `.webp` o `.png` y sin fondo, con este nombre:
+
+- Estados: `bleed`, `burn`, `rupture`, `sinking`, `tremor`, `poise`, `charge`, `bind`
+- Pecados: `wrath`, `lust`, `sloth`, `gluttony`, `gloom`, `pride`, `envy`
+- Daño: `slash`, `pierce`, `blunt`
+- Monedas: `heads`, `tails`, `heads-inverse`, `tails-inverse`
+
+Se arma la página otra vez y ya salen. Mientras falte uno de estado, en su lugar va el nombre; de los demás, el dibujo que ya estaba.

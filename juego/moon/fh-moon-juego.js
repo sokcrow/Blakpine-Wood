@@ -36,7 +36,7 @@
     }
     function tam(w, h, dpr = 1, o = {}) { razon = dpr; lienzo.width = Math.round(w * dpr); lienzo.height = Math.round(h * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0); L.tam(w, h, o, dpr); escena.tam(w, h, L.alto(), L.bajo()); cambio(); }
     function cuadro(now, dt) { if (mesa && now - revisado > 240) { revisado = now; mesa.revisa(); } escena.frame(now, dt); if (medidas.espera && [...escena.actores.values()].some((a, i) => Math.abs(a.x - medidas.antes[i]) > .01)) { medidas.espera = false; medidas.primero = now - medidas.arranque; medidas.movio = now; } g.setTransform(razon, 0, 0, razon, 0, 0); L.dibuja(now); }
-    async function empieza(avisa) { const perfiles = [...G.HEROES.map(h => ({...h, lado: 'heroe'})), ...G.RIVALES.map(h => ({...h, lado: 'rival'}))]; await Promise.all([escena.carga(perfiles, avisa), root.FHMoonIconos.carga(root.FHMoonBase || 'iconos/', win.Image)]); escena.pon(E.unidades); L.pon({estado: null}); }
+    async function empieza(avisa) { const perfiles = [...G.HEROES.map(h => ({...h, lado: 'heroe'})), ...G.RIVALES.map(h => ({...h, lado: 'rival'}))]; await Promise.all([escena.carga(perfiles, avisa), root.FHMoonIconos.carga(root.FHMoonBase || 'iconos/', win.Image)]); root.FHMoonIconos.cargaSuyos(root.FHMoonBase || 'iconos/', root.FHMoonSuyos, win.Image); escena.pon(E.unidades); L.pon({estado: null}); }
     return {empieza, entra, cuadro, tam, toca, elige, apunta, listo, regiones: () => L.regiones(), escena, L, medidas, get mesa() { return mesa; }, get estado() { return E; }, get planes() { return mio; }, get modo() { return modo; }, get activo() { return activo; }, get nav() { return nav; }};
   }
   return {create};
