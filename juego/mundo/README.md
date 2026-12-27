@@ -285,6 +285,7 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - `fh-mundo-mochila.js` es la pantalla (botón, B o I): lo escogido gira a un lado; se arrastra o se toca el cuadro; R gira, X deja, flechas mueven. Mientras está abierta el mundo sigue, pero no se dibuja.
 - Lo que se deja queda en el piso y se recoge, también una bolsa entera con lo suyo. Lo que no cabe al comprar no se cobra; lo que sobra por otra vía cae a los pies. Con el costal en la mano, sacar el arma lo suelta.
 - Las bolsas puestas se dibujan en el cuerpo. Su lugar y los tirantes se miden sobre la malla, así sirven para cualquier raza y armadura.
+- `fh-mundo-macuto.js` es el modelo de la mochila, hecho con curvas y sin descargar nada. `figure()` da tres versiones: la fina (espalda y pantalla), la ligera (`fina: false`, para las repisas) y la `sencilla` (vista sin tarjeta de video). `mia` le pone el listón rojo. `tirantes()` la amarra al cuerpo que la trae y `estorbo()` la separa de lo que se guarda en la espalda. Morral, bolsa y costal siguen en `FIG`, en `fh-mundo-tienda.js`.
 - `market.bag` sigue siendo la cuenta de lo que se trae; `sync()` la empata con los cuadros.
 
 ## Un cachito completo: Beinn Odhar (lumen105)

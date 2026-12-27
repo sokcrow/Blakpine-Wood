@@ -3,10 +3,10 @@
  * figure() y nearest() son puros; create() dibuja y atiende. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(root, node ? require('./fh-mundo-cosas.js') : root.FHMundoCosas, node ? require('./fh-mundo-forja.js') : root.FHMundoForja, node ? require('./fh-mundo-rutina.js') : root.FHMundoRutina, node ? require('./fh-mundo-hogar.js') : root.FHMundoHogar));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(root, node ? require('./fh-mundo-cosas.js') : root.FHMundoCosas, node ? require('./fh-mundo-forja.js') : root.FHMundoForja, node ? require('./fh-mundo-rutina.js') : root.FHMundoRutina, node ? require('./fh-mundo-hogar.js') : root.FHMundoHogar, node ? require('./fh-mundo-macuto.js') : root.FHMundoMacuto));
   if (node) module.exports = api;
   root.FHMundoTienda = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (root, C, Forja, Rutina, Hogar) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root, C, Forja, Rutina, Hogar, Macuto) {
   'use strict';
   const {PI, sin, cos, hypot, abs, min, max, floor} = Math, {lathe, slab, stick, put, wedge} = C, {GOODS, coins} = Rutina;
   const roll = (r, l, cell, tint, more) => put([lathe([[0, 0, cell], [r, .001, cell], [r, l], [r, l + .001, cell], [0, l + .002]].filter((p, i) => i !== 3), {n: 9, turns: 1, tint, ink: [1, 2], ...more})], {roll: PI / 2, x: l / 2, y: r});
@@ -24,7 +24,7 @@
     cerveza: () => [lathe([[.055, 0, 'cubeta'], [.06, .02], [.056, .13], [.06, .15], [.052, .15, 'costal'], [.035, .175], [0, .18]], {n: 9, turns: 1, ink: [0, 3]}), stick([.055, .04, 0], [.095, .06, 0], .018), stick([.095, .055, 0], [.095, .12, 0], .018), stick([.095, .115, 0], [.055, .13, 0], .018)], vino: () => put(Forja.tool('jarra'), {y: 0}).length ? stand(Forja.tool('jarra')) : [], comida: () => [lathe([[.07, 0, 'barro'], [.13, .035], [.135, .05], [.115, .048], [.10, .035, 'calabaza'], [0, .05]], {n: 11, turns: 1, ink: [1]}), ...put(C.goods('hogaza'), {x: .19, size: .6})],
     cuarto: () => [lathe([[.045, .012, 'laton'], [.045, .024, 'laton'], [0, .024]], {n: 9, turns: 1}), slab(.022, .014, .15, 'laton', {at: [0, .012, .10]}), slab(.05, .014, .02, 'laton', {at: [.022, .012, .15]}), slab(.05, .014, .02, 'laton', {at: [.022, .012, .115]}), slab(.16, .012, .3, 'cuero', {at: [0, 0, .06]})],
     raciones: () => [...put(C.sack('#d9c29a'), {size: .36}), slab(.12, .05, .08, 'pan', {at: [.15, 0, .04]})], antorcha: () => put([lathe([[.014, 0, 'mango'], [.02, .3], [.04, .33, 'soga'], [.045, .44], [.02, .48], [0, .485]], {n: 7, turns: 1})], {tip: PI / 2 - .16, z: -.22, y: .03}), aceite: () => C.bottle(3, '#e0b25a'), cuerda: () => [0, 1, 2].map(i => lathe([[.075, i * .035, 'soga'], [.125, i * .035 + .008], [.13, i * .035 + .03], [.08, i * .035 + .038]], {n: 12, turns: 3, ink: [1]})),
-    mochila: () => [slab(.3, .3, .16, 'cuero', {tint: '#b98a5a'}), slab(.31, .12, .18, 'cuero', {at: [0, .2, 0], tint: '#8f6238'}), ...[-.08, .08].map(x => slab(.03, .16, .02, 'laton', {at: [x, .12, .092]})), ...put(roll(.05, .34, 'tela', '#7a8a5a'), {y: .31})], saco: () => [...roll(.10, .38, 'tela', '#8a7a5c'), ...[-.1, .1].map(x => put([lathe([[.104, 0, 'cuero'], [.104, .03]], {n: 9, turns: 1})], {roll: PI / 2, x: x + .015, y: .1})).flat()],
+    mochila: () => Macuto.figure({fina: false}), saco: () => [...roll(.10, .38, 'tela', '#8a7a5c'), ...[-.1, .1].map(x => put([lathe([[.104, 0, 'cuero'], [.104, .03]], {n: 9, turns: 1})], {roll: PI / 2, x: x + .015, y: .1})).flat()],
     morral: () => [slab(.3, .22, .1, 'cuero', {tint: '#a5784a'}), slab(.31, .13, .115, 'cuero', {at: [0, .10, .004], tint: '#7c5431'}), slab(.05, .05, .02, 'laton', {at: [0, .085, .062]}), stick([-.14, .2, 0], [-.05, .34, 0], .022, 'cuero'), stick([-.05, .34, 0], [.05, .34, 0], .022, 'cuero'), stick([.05, .34, 0], [.14, .2, 0], .022, 'cuero')],
     bolsa: () => [slab(.15, .11, .085, 'cuero', {tint: '#94704b'}), slab(.155, .065, .10, 'cuero', {at: [0, .075, .004], tint: '#64452c'}), slab(.035, .035, .016, 'laton', {at: [0, .066, .054]}), slab(.05, .05, .03, 'cuero', {at: [0, .125, -.03], tint: '#64452c'})],
     costal: () => put(C.sack('#e2cfa6'), {size: .5}),
