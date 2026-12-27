@@ -149,5 +149,8 @@
     collect();
     return {market:id=>market[id],current,escortActive:player=>copy(activeContract(player)||null),escortView,escortAccept,escortObserve,escortReady,escortBeginTravel,escortResume,escortEndTravel,escortClaim,escortAbandon,escortBreak:()=>{sight=null;},clock:()=>copy(date),save,tick,view,snapshot,journey:to=>SHOPS[to]&&to!==current?Math.abs(({puerto:0,villa:120,odhar:360})[to]-({puerto:0,villa:120,odhar:360})[current]):0};
   }
-  return {open,KEY,GOODS,SHOPS,NAMES,ROADS};
+  // Fuera de la red (una villa generada) la bolsa y el reloj del viajero siguen siendo los mismos: se leen y se dejan en el mismo registro.
+  function traveler(storage){try{const v=read(storage,KEY);return v?.v===2&&v.traveler&&v.clock?{purse:qty(v.traveler.purse),bag:{...v.traveler.bag},clock:copy(v.clock)}:null;}catch{return null;}}
+  function carry(storage,{purse,bag,clock}){try{const v=read(storage,KEY);if(v?.v!==2||!v.traveler)return false;v.traveler={purse:qty(purse),bag:{...bag}};if(minute(clock)>minute(v.clock))v.clock=copy(clock);storage.setItem(KEY,JSON.stringify(v));return true;}catch{return false;}}
+  return {open,traveler,carry,KEY,GOODS,SHOPS,NAMES,ROADS};
 });

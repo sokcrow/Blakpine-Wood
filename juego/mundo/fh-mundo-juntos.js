@@ -10,6 +10,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const {round, min, max, abs, hypot, sin, cos, atan2, PI} = Math, lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => max(a, min(b, v));
+  // Un lugar viaja como número: los escritos a mano por su sitio en la lista, y las villas generadas por su receta, de 100 en adelante.
+  const Aldea = () => typeof module === 'object' && module.exports ? require('./fh-mundo-aldea.js') : globalThis.FHMundoAldea, placeNo = tag => { const k = MAPS.indexOf(tag), c = k < 0 ? Aldea()?.code(tag) ?? -1 : -1; return k >= 0 ? k : c >= 0 ? c + 100 : 0; }, placeId = n => MAPS[n] || (n >= 100 && Aldea()?.decode(n - 100)) || null;
   const MODES = ['ground', 'air', 'climb', 'hang', 'ladder', 'swim', 'script', 'door', 'rest', 'mounted'], MAPS = ['odhar', 'villa', 'puerto', 'campo'], SKIES = ['auto', 'clear', 'cloudy', 'rain', 'storm', 'snow', 'fog'];
   // BEAT: cada cuánto se manda si algo cambió. ALIVE: aviso de que se sigue aquí. DELAY: cuánto se dibuja tarde para que el paso salga parejo. En ms.
   const AIRS = ['paso', 'trote', 'galope'];
@@ -19,7 +21,7 @@
 
   // ---- lo que viaja: una lista de enteros. Metros en centímetros, giros en centésimas de radián.
   function pack(me, {tag = 'odhar', lamp = false, time = 0, horse = -1} = {}) {
-    const r = me.rest, out = [round(time), max(0, MAPS.indexOf(tag)), round(me.pos[0] * 100), round((me.pos[1] - (me.lift || 0)) * 100), round(me.pos[2] * 100), round(turn(me.yaw) * 100), max(0, MODES.indexOf(me.mode)), round((me.speed || 0) * 10), round((me.crouch || 0) * 10), round((me.prone || 0) * 10), round((me.slim || 0) * 10), round((me.draw || 0) * 10), lamp ? 1 : 0];
+    const r = me.rest, out = [round(time), placeNo(tag), round(me.pos[0] * 100), round((me.pos[1] - (me.lift || 0)) * 100), round(me.pos[2] * 100), round(turn(me.yaw) * 100), max(0, MODES.indexOf(me.mode)), round((me.speed || 0) * 10), round((me.crouch || 0) * 10), round((me.prone || 0) * 10), round((me.slim || 0) * 10), round((me.draw || 0) * 10), lamp ? 1 : 0];
     if (r) out.push(r.seat.kind === 'acuesta' ? 1 : 0, r.seat.floor ? 1 : 0, round((r.seat.h || 0) * 100), round((r.k || 0) * 10), round((r.b || 0) * 10));
     // A caballo viaja también el caballo: cuál es, dónde pisa, hacia dónde mira y a qué aire va.
     const h = me.mode === 'mounted' && horse >= 0 && me.mount; if (h) out.push(horse, round(h.center[0] * 100), round(h.horseY * 100), round(h.center[1] * 100), round(turn(h.yaw) * 100), round(h.blend * 10), max(0, AIRS.indexOf(h.gait)) + (h.reversing ? 4 : 0) + (h.side < 0 ? 8 : 0));
@@ -27,8 +29,8 @@
   }
   // Lo que llega viene de otro aparato: si no tiene la forma esperada, se ignora entero.
   function unpack(a) {
-    if (!Array.isArray(a) || ![13, 18, 20].includes(a.length) || !a.every(v => Number.isFinite(v) && abs(v) < (1e11)) || abs(a[2]) > FAR || abs(a[3]) > FAR || abs(a[4]) > FAR || !MODES[a[6]] || !MAPS[a[1]]) return null;
-    const u = v => clamp(v / 10, 0, 1), s = {t: a[0], map: MAPS[a[1]], pos: [a[2] / 100, a[3] / 100, a[4] / 100], yaw: turn(a[5] / 100), mode: MODES[a[6]], speed: clamp(a[7] / 10, 0, 30), crouch: u(a[8]), prone: u(a[9]), slim: u(a[10]), draw: u(a[11]), lamp: !!a[12]};
+    if (!Array.isArray(a) || ![13, 18, 20].includes(a.length) || !a.every(v => Number.isFinite(v) && abs(v) < (1e11)) || abs(a[2]) > FAR || abs(a[3]) > FAR || abs(a[4]) > FAR || !MODES[a[6]] || !placeId(a[1])) return null;
+    const u = v => clamp(v / 10, 0, 1), s = {t: a[0], map: placeId(a[1]), pos: [a[2] / 100, a[3] / 100, a[4] / 100], yaw: turn(a[5] / 100), mode: MODES[a[6]], speed: clamp(a[7] / 10, 0, 30), crouch: u(a[8]), prone: u(a[9]), slim: u(a[10]), draw: u(a[11]), lamp: !!a[12]};
     if (s.mode === 'rest') { if (a.length !== 18) return null; s.rest = {seat: {kind: a[13] ? 'acuesta' : 'sienta', floor: !!a[14], h: clamp(a[15] / 100, 0, 3)}, k: u(a[16]), b: u(a[17])}; }
     if (s.mode === 'mounted' && a.length === 20) { if (a[13] < 0 || a[13] % 1 || !AIRS[a[19] & 3] || [14, 15, 16].some(i => abs(a[i]) > FAR)) return null; s.ride = {n: a[13], pos: [a[14] / 100, a[15] / 100, a[16] / 100], yaw: turn(a[17] / 100), k: u(a[18]), gait: AIRS[a[19] & 3], back: !!(a[19] & 4), side: a[19] & 8 ? -1 : 1}; }
     return s;
@@ -154,5 +156,5 @@
     return {connected: () => !!room?.connected(), peers: () => room ? room.peers() : [], on: (...a) => hook('on', a), onPeers: (...a) => hook('onPeers', a), onConnection: (...a) => hook('onConnection', a),
       emit: (k, d) => room ? room.emit(k, d) : over ? Promise.reject(gone) : Promise.resolve(), presence(patch) { if (room) return room.presence(patch); if (over) return Promise.reject(gone); for (const k in patch) if (patch[k] === null) delete mine[k]; else mine[k] = patch[k]; return Promise.resolve(); }};
   }
-  let current = null; return {BEAT, ALIVE, DELAY, QUIET, LOST, MAPS, MODES, SKIES, pack, unpack, ficha, mark, track, follow, session, later, open(room, more) { current?.close(); return current = session(room, more); }, get session_() { return current; }};
+  let current = null; return {placeNo, placeId, BEAT, ALIVE, DELAY, QUIET, LOST, MAPS, MODES, SKIES, pack, unpack, ficha, mark, track, follow, session, later, open(room, more) { current?.close(); return current = session(room, more); }, get session_() { return current; }};
 });
