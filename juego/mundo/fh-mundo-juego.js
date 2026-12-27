@@ -52,6 +52,38 @@
     return scene;
   }
 
+  const modulesUrl = new URL('.', doc.currentScript?.src || doc.baseURI);
+  let settlementModule;
+  const layoutRequests = new Map();
+
+  function loadWorldScript(file) {
+    return new Promise((resolve,reject) => {
+      const script = doc.createElement('script');
+      script.src = new URL(file,modulesUrl);
+      script.onload = resolve;
+      script.onerror = () => { script.remove(); reject(new Error('No se pudo cargar '+file)); };
+      doc.head.append(script);
+    });
+  }
+  function loadSettlement() {
+    settlementModule ||= (async () => {
+      if (!root.FHMundoClimaLocal) await loadWorldScript('fh-mundo-clima-local.js');
+      if (!root.FHMundoAsentamiento) await loadWorldScript('fh-mundo-asentamiento.js');
+      return root.FHMundoAsentamiento;
+    })().catch(error => { settlementModule = null; throw error; });
+    return settlementModule;
+  }
+  function loadLayout(id) {
+    if (!id || !/^[a-z0-9][a-z0-9_-]*$/i.test(id)) return null;
+    if (!layoutRequests.has(id)) layoutRequests.set(id,root.fetch(new URL('data/city_layouts/'+id+'.json',modulesUrl))
+      .then(response => {
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error('Plantilla '+id+' — HTTP '+response.status);
+        return response.json();
+      }).catch(error => { layoutRequests.delete(id); throw error; }));
+    return layoutRequests.get(id);
+  }
+
   let worldTransition = false;
   async function visitWorld(session, {atlas, report}) {
     const old = root.FHMundo, node = session.map.nodeById.get(session.nodeId);
@@ -59,11 +91,18 @@
     if (old?.mounted) throw new Error('Desmonta antes de entrar al asentamiento.');
     if (!node) throw new Error('El asentamiento activo no existe: ' + session.nodeId);
     const id = 'abierto-' + PT.sum(JSON.stringify([session.map.world.meta.id, node.id]));
-    if (old?.live && old.worldSession === session && old.map.id === id) {
+    let planner, plan;
+    worldTransition = true;
+    try {
+      const [module,template] = await Promise.all([loadSettlement(),loadLayout(node.cityLayoutId)]);
+      planner = module;
+      plan = planner.plan(session.map.world.meta.id,node,template);
+    } finally { worldTransition = false; }
+    if (old?.live && old.worldSession === session && old.map.localPlan?.key === plan.key) {
       if (atlas) old.openAtlas(report); else old.panel(false);
       return old;
     }
-    const map = Aldea.worldSite(node, (node.waterIds || []).map(key => session.map.waterById.get(key)).filter(Boolean), id);
+    const map = Aldea.worldSite(node, (node.waterIds || []).map(key => session.map.waterById.get(key)).filter(Boolean), id, plan, planner);
     const stage = doc.getElementById('mundo'), canvas = stage.querySelector(':scope > canvas'), hud = stage.querySelector(':scope > .m-hud');
     const incomingCanvas = canvas.cloneNode(false), incomingHud = hud.cloneNode(false);
     const note = hud.querySelector('.m-note');
@@ -145,7 +184,7 @@
       red = root.FHMundoRed.open({storage:root.localStorage,maps:{puerto:MAPS.puerto(),villa:MAPS.villa(),odhar:MAPS.odhar()},current:tag,clock:stored?.clock||map.start?.clock||{year:1492,month:4,day:12,minutes:600}});
     } catch (error) { redError=true; console.error('[Eirden abasto]',error); }
     const keep = () => { if (!alive || !committed) return; try { root.localStorage.setItem(AIR, JSON.stringify({...sky.save(), sueno: sueno.save(), quiet, lantern: mine.on})); } catch {} if (worldSession) { worldSession.localSync(worldNodeId, sky.game.clock, market); worldSession.save(); } else if(red)red.save(sky.game.clock); else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock}); preserve(); };
-    let quiet = !!stored?.quiet; const mine = {p: [0, 0, 0], tone: [1, .66, .32], on: !!stored?.lantern, ...SKY.LANTERN, carried: true}, sky = SKY.create({chill: map.aldea ? Aldea.chill(map.zone, date0.month) : map.chill || 0, saved: red || lone || worldSession ? {...(stored || map.start || {}),clock:red ? red.clock() : date0} : stored || map.start, ...(map.sky && {random: () => map.sky}), speed: () => hero.speed || 30, changed: () => root.setTimeout(keep)}), sparks = []; let rules = sky.rules(), glow = 'clara', walked = null, savedAt = 0; if (map.tempo && !stored) sky.tempo = map.tempo; place.space.rough = () => sky.view.wind > .8 && sky.view.fall > .5 ? 1 : 0;
+    let quiet = !!stored?.quiet; const mine = {p: [0, 0, 0], tone: [1, .66, .32], on: !!stored?.lantern, ...SKY.LANTERN, carried: true}, sky = SKY.create({chill: map.climateLocal ? Aldea.chill(map.zone, date0.month) + ({nieve:-6,templado:15,calor:31}[map.zone] - map.climateLocal.temperatureC) : map.aldea ? Aldea.chill(map.zone, date0.month) : map.chill || 0, saved: red || lone || worldSession ? {...(stored || map.start || {}),clock:red ? red.clock() : date0} : stored || map.start, ...(map.sky && {random: () => map.sky}), speed: () => hero.speed || 30, changed: () => root.setTimeout(keep)}), sparks = []; let rules = sky.rules(), glow = 'clara', walked = null, savedAt = 0; if (map.tempo && !stored) sky.tempo = map.tempo; place.space.rough = () => sky.view.wind > .8 && sky.view.fall > .5 ? 1 : 0;
     const Z = root.FHMundoSueno, sueno = Z.create({saved: stored?.sueno, awake: min(960, (sky.game.clock.minutes - 420 + 1440) % 1440)});
     const sound = root.FHWeatherAudio?.createRuntime({root, outside: () => !me || !place.within(me.pos[0], me.pos[2], me.pos[1] + .5), volume: quiet ? 0 : .5}), lamps = () => [...place.lamps, mine, ...people.map(p => p.lamp).filter(Boolean), ...(party ? [...allies.values()].map(a => a.lamp).filter(Boolean) : []), ...sparks];
     const open = p => !view.roof.covered(p); place.space.slick = (p, n, w) => rules.slick && !w?.perks?.grip && open(n ? [p[0] + n[0] * .4, p[1], p[2] + n[2] * .4] : p) ? rules.slick : 0; place.space.mire = (p, w) => rules.mire < 1 && !w?.perks?.snow && open(p) && !Calor.bare(fires(), p, sky.view.snow) ? paved(p) ? (1 + rules.mire) / 2 : rules.mire : 1;
@@ -267,7 +306,7 @@
     }
     const people = (map.people || []).filter(p => !estado.fates[p.id]).map(p => ({...(p.speciesId && {darkvision: RZ.darkvision(p)}), ...p, w: null, b: null, limbs: null, seen: 0, shade: null}));
     // Los vecinos de las camas libres: existen todos, pero solo tienen cuerpo los que andan cerca.
-    const beds = {}; for (const s of place.seats) if (s.kind === 'acuesta' && s.house?.id && !s.house.rooms?.some(r => r.tier && r.id === s.room)) beds[s.house.id] = (beds[s.house.id] || 0) + 1; const Vecinos = root.FHMundoVecinos, enCasa = map.city && market ? Vecinos.create(map, place.homes.map(o => ({id: o.id, beds: beds[o.id] || 0}))) : [], vecinos = map.city && market ? [...enCasa, ...Vecinos.crowd(map, [...(map.people || []), ...enCasa])].filter(p => !estado.fates[p.id]).map(p => ({...(p.speciesId && {darkvision: RZ.darkvision(p)}), ...p, w: null, b: null, limbs: null, seen: 0, shade: null})) : [], todos = [...people, ...vecinos];
+    const beds = {}; for (const s of place.seats) if (s.kind === 'acuesta' && s.house?.id && !s.house.rooms?.some(r => r.tier && r.id === s.room)) beds[s.house.id] = (beds[s.house.id] || 0) + 1; const Vecinos = root.FHMundoVecinos, enCasa = map.city && market && !map.localPlan ? Vecinos.create(map, place.homes.map(o => ({id: o.id, beds: beds[o.id] || 0}))) : [], vecinos = map.city && market && !map.localPlan ? [...enCasa, ...Vecinos.crowd(map, [...(map.people || []), ...enCasa])].filter(p => !estado.fates[p.id]).map(p => ({...(p.speciesId && {darkvision: RZ.darkvision(p)}), ...p, w: null, b: null, limbs: null, seen: 0, shade: null})) : [], todos = [...people, ...vecinos];
     T.convocar(place, todos);
     // El agua y la comida de cada casa.
     const LAR = `lumen.${tag}.hogar`, pantry = (() => { try { return JSON.parse(root.localStorage.getItem(LAR)) || null; } catch { return null; } })(), hogar = place.homes.length ? root.FHMundoHogar.create({homes: place.homes.map(o => { const n = (map.people || []).filter(p => p.home === o.id).length; return {id: o.id, bocas: todos.filter(p => p.home === o.id).length || 3, sola: !n}; }), saved: pantry, minute: sky.view.minute || 0}) : null, larder = () => { if (hogar) try { root.localStorage.setItem(LAR, JSON.stringify(hogar.save())); } catch {} try { root.localStorage.setItem(NIVEL, JSON.stringify(pozos.save())); if (arado) root.localStorage.setItem(SURCO, JSON.stringify(arado.save())); } catch {} };

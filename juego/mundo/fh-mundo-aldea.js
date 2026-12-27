@@ -146,35 +146,176 @@
       streets: {points, links}, things, spots, wells, rounds: {calles: loop}, shops, tasks, signs, people, jobs, news, guiones, oficios: ['tejido', 'talla', 'cesto', 'mandados', ...(has_('templo') ? ['costura', 'retiro'] : [])], budget: {got: buy.got.map(v => v.name), left: buy.left.map(v => v.name)}, plan: {r: R, half: G.wall ? H : R, wall: !!G.wall, plaza: P, roads, lots}
     };
   }
-  function worldSite(node, waters, sessionKey) {
-    const biome = (node.biome || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-    const zone = /nieve|frio|tundra|snow|montana/.test(biome) ? 'nieve' :
-      /calor|seco|desert|tropical/.test(biome) ? 'calor' : 'templado';
-    const size = ['ciudad', 'fortaleza'].includes(node.type) ? 'grande' :
-      ['pueblo', 'puerto'].includes(node.type) ? 'mediana' : 'chica';
-    const seed = Number.isInteger(node.variantSeed) ? node.variantSeed % MOST : floor(dice(sessionKey)() * MOST);
-    const base = create({zone, size, seed, forge: node.type === 'villa'});
-    const waterSites = [], marks = [...base.land.marks], things = [...base.things], signs = [...base.signs];
-    let edge = base.land.size / 2;
-    for (const [i, water] of waters.entries()) {
-      // Orillas locales para pescar. La extensión del agua mundial queda en el atlas.
-      const wide = water.type === 'costa' || water.type === 'mar_profundo';
-      const w = wide ? 19 : water.type === 'rio' ? 12 : 15;
-      const z = base.land.size / 2 + 6 + i * 28, x = i % 2 ? 13 : -13;
-      const points = [[x - 8, z], [x + 8, z]];
-      const bank = z - w / 2 - 1;
-      marks.push({kind: 'rio', w, bank: 3.2, deep: wide ? 4 : 2.6, level: -.8, speed: water.type === 'rio' ? .25 : .025, points});
-      things.push({kind: 'herramientas', x: x - 2.5, z: bank - 1, yaw: 0, trae: ['cana']});
-      signs.push([water.name, x, bank - 1, [x, bank - 2]]);
-      waterSites.push({id: water.id, x, z, type: water.type});
-      edge = Math.max(edge, z + w / 2 + 10);
+  const localSites = new Map();
+  function worldSite(node, waters, sessionKey, plan, {contains,project,segments}) {
+    if (localSites.has(plan.key)) return localSites.get(plan.key);
+    const {scale,geometry,environment,buildings} = plan;
+    const {climate,temperatureC,traits,materials} = environment;
+    const zone = temperatureC <= 7 ? 'nieve' : ['arido','calido'].includes(climate) ? 'calor' : 'templado';
+    const cold = traits.includes('nieve'), upland = traits.includes('terrazas');
+    const seed = Number.isInteger(node.variantSeed) ? node.variantSeed % MOST : floor(dice(plan.key)() * MOST);
+    const Z=ZONES[zone], L=logic(temperatureC), to=p=>p.map(v=>(v-.5)*scale);
+    const base=create({zone,size:node.type==='ciudad'?'grande':'mediana',seed});
+    const things=[], marks=[], spots={}, signs=[], people=[], shops={}, homes=[], points=[], links=[], waterSites=[];
+    const add=(kind,[x,z],more={})=>things.push({kind,x,z,...more});
+    const sign=(name,at)=>signs.push([name,...at,at]);
+    const point=(name,at,yaw=0)=>{ spots[name]={at,yaw}; return at; };
+    const flat=([x,z],w,d,yaw=0)=>marks.push({kind:'llano',x,z,w,d,yaw,y:0,soft:upland?1.4:3});
+    const path=(a,b)=>{
+      marks.push({kind:'camino',points:[a,b],w:2.1});
+      links.push([points.push(a)-1,points.push(b)-1]);
+    };
+    const polygons=geometry.water.map(w=>({
+      ...w,kind:'agua_poligono',polygon:w.polygon.map(to),level:-.55,deep:w.type==='costa'?4:2.7,speed:w.type==='rio'?.25:.02
+    }));
+    marks.push(...polygons);
+    const wet=p=>polygons.some(w=>contains(w.polygon,p));
+    const gates=geometry.gates.map(g=>({...g,at:to(g.position)}));
+    for (const {points} of geometry.walls) for (const [a,b] of segments(points.map(to))) {
+      const length=hypot(b[0]-a[0],b[1]-a[1]);
+      if (!length) continue;
+      const at=t=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t)];
+      const gaps=gates.map(g=>project(g.at,a,b)).filter(g=>g.d<4).map(g=>g.t).sort((x,y)=>x-y);
+      const section=(start,end)=>{
+        const n=Math.ceil((end-start)*length/18);
+        for(let i=0;i<n;i++) things.push({kind:'muralla',a:at(lerp(start,end,i/n)),b:at(lerp(start,end,(i+1)/n)),y:0});
+      };
+      let start=0;
+      for(const gap of gaps) {
+        section(start,sat(gap-2.7/length));
+        start=sat(gap+2.7/length);
+      }
+      section(start,1);
     }
-    return {...base, id: sessionKey, name: node.name, worldNodeId: node.id, worldType: node.type,
-      things, signs, waterSites, land: {...base.land, size: edge * 2, marks},
-      shops: Object.fromEntries(Object.entries(base.shops).map(([id, shop]) => [
-        id, {...shop, name: id === 'almacen' ? 'Almacén de ' + node.name :
-          id === 'herreria' ? 'Herrería de ' + node.name : shop.name}
-      ]))};
+    for(const [i,g] of gates.entries()) {
+      sign(g.name,point(i?'puerta.'+i:'puerta',g.at));
+      add('farol',[g.at[0]+2.4,g.at[1]+1.6]);
+    }
+    function bridge(a,b) {
+      add('muelle',[(a[0]+b[0])/2,(a[1]+b[1])/2],{
+        w:3,d:hypot(a[0]-b[0],a[1]-b[1])+.3,y:.1,yaw:atan2(b[0]-a[0],b[1]-a[1]),rail:true
+      });
+    }
+    for(const b of geometry.bridges) {
+      const route=b.points.map(to);
+      for(const [a,z] of segments(route)) bridge(a,z);
+      sign(b.name,route[0]);
+    }
+    for(const [i,l] of geometry.landmarks.entries()) {
+      const at=to(l.position);
+      sign(l.name,point('hito.'+i,at));
+      if (l.type==='muelle') add('muelle',at,{y:.1,w:3,d:8});
+      else if (['castillo','ciudadela','fortaleza','torre'].includes(l.type)) add('torre',at,{r:3.7,h:11,roof:Z.roofs[0]});
+      else if (l.type==='mercado') {
+        const n=node.type==='ciudad'?5:3;
+        for(let j=0;j<n;j++) add('puesto',[at[0]+(j-(n-1)/2)*2.8,at[1]],{yaw:0,seed:i+j+1,vende:['fruta','verdura']});
+      } else if (l.type==='granja') {
+        for(const dz of [-4,0,4]) add('surcos',[at[0],at[1]+dz],{w:12,d:3,siembra:cold?'col':'calabaza'});
+      } else if (l.type==='templo') {
+        const [x,z]=at;
+        things.push(build('templo','templo-hito-'+i,{x,z,yaw:0},L,Z,i));
+        flat(at,8,10);
+      } else if (['jardin','cementerio'].includes(l.type)) {
+        add('tree',at,{tipo:Z.tree,h:5,seed:i+seed});
+        add('banco',[at[0]+2,at[1]+1]);
+      } else if (['plaza','patio','gremio','aduana','taller'].includes(l.type)) {
+        flat(at,10,10);
+        add(l.type==='plaza'?'fuente':'banco',at);
+      }
+    }
+    const labels={posada:'Posada',tienda:'Tienda',almacen:'Almacén',cuartel:'Cuartel',gremio:'Gremio',aduana:'Aduana',
+      herreria:plan.smith==='city_swordsmith'?'Espadero':'Herrería'};
+    for(const [i,lot] of buildings.entries()) {
+      const at=to(lot.position), [x,z]=at, id=lot.service||'casa-'+(i+1);
+      const source=['almacen','gremio','aduana'].includes(id)?'tienda':PLAN[id]?id:lot.type==='noble'?'a1':'casa-rosa';
+      const blueprint=id==='posada'?(L.cold>.5?Taberna.refugio(id):Taberna.meson(id,{chico:true})):
+        id==='almacen'?WAREHOUSE:PLAN[source];
+      // Los solares estrechos usan casetas sólidas sin interiores ni servicios.
+      if(lot.compact) {
+        add('muralla',at,{a:[x-1.7,z],b:[x+1.7,z],y:0,h:2.1,t:2.4,plain:true});
+        continue;
+      }
+      const h=build(source,id,{x,z,yaw:lot.yaw},L,Z,i,blueprint);
+      if (materials.includes('adobe')) {h.tone='#bd9469';h.roof='#a27952';h.pitch=.28;}
+      if (materials.includes('caña')) h.roof='#ad925b';
+      if (materials.includes('piedra') && L.cold>.5) h.tone='#a5a6a0';
+      things.push(h);
+      flat(at,h.w+.8,h.d+1.4,h.yaw);
+      const front=(u,v)=>{ const [a,b]=turn(u,v,h.yaw);return [x+a,z+b]; };
+      const street=front(0,h.d/2+2.8);
+      path(front(0,h.d/2+1.25),street);
+      homes.push({id,at:street,district:lot.district});
+      if (lot.service) {
+        sign(labels[id],point(id,street));
+        if(base.shops[id]) shops[id]={...base.shops[id],name:labels[id]+' de '+node.name};
+        if(id==='almacen') for(const [key,dx] of [['descarga',0],['descarga.b',-1.8],['descarga.c',1.8]]) point(key,front(dx,h.d/2+2.2));
+        if(id==='herreria') {
+          const angle=h.yaw-FORJA.yaw;
+          const move=(a,b)=>{ const [u,v]=turn(a-FORJA.x,b-FORJA.z,angle);return [x+u,z+v]; };
+          for(const t of YARD) {
+            const [u,v]=move(t.x,t.z);
+            add(t.kind,[u,v],{...t,x:u,z:v,yaw:(t.yaw||0)+angle});
+          }
+          for(const [key,s] of Object.entries(Villa.spots)) if (key.startsWith('fragua')) point(key,move(...s.at),s.yaw+angle);
+        }
+      }
+      if(L.cold>.5) add('lena',front(h.w/2+.65,0),{yaw:h.yaw+PI/2});
+      if(upland && i%2===0) add('tree',front(h.w/2+2.5,2),{tipo:'pino',h:4.8,seed:seed+i});
+      if(climate==='arido' && i%5===0) add('pozo',front(h.w/2+1.5,0),{fed:'hondo',why:'Cisterna del barrio'});
+    }
+    for(const [i,district] of geometry.districts.entries()) {
+      const home=homes.find(h=>h.district===i);
+      if(home) sign(district.name,home.at);
+    }
+    for(const p of base.people) {
+      const home=homes.find(h=>h.id===p.home);
+      if(!home || people.length>=plan.count) continue;
+      people.push({...p,at:home.at,...(p.id==='herreria' && plan.smith==='city_swordsmith' && {oficio:'Espadero',name:'Espadero de '+node.name})});
+    }
+    const roles={puerto:'Pescador',militar:'Guardia',artesanal:'Artesano',mercado:'Mercader',
+      noble:'Vecino',residencial:node.type==='villa'?'Labrador':'Vecino'};
+    const spawn=homes.find(h=>h.id==='posada')?.at||homes[0]?.at||gates[0]?.at||[0,0];
+    for(let i=people.length;i<plan.count;i++) {
+      const home=homes[i%homes.length], type=geometry.districts[home?.district]?.type||'residencial', oficio=roles[type], fem=i%2===1;
+      const p={id:'vecino-local-'+i,seed:seed+i,name:(fem?FEM:MASC)[i%FEM.length]+' '+(i+1),
+        oficio,fem,body:fem?'fem':'masc',at:home?.at||spawn,home:home?.id,beingId:type==='militar'?'guard':'commoner',
+        day:d('7:30 come casa','9:00 platica casa','15:00 descansa casa','21:30 duerme')};
+      Soul.attach(p,{give:{bond:'pueblo'}});
+      people.push(p);
+    }
+    let edge=scale/2+16;
+    for(const [i,water] of waters.entries()) {
+      const coast=['costa','mar_profundo'].includes(water.type);
+      const polygon=polygons.find(w=>w.name===water.name)||polygons.find(w=>coast?['puerto','costa'].includes(w.type):w.type===water.type);
+      const candidates=polygon?segments([...polygon.polygon,polygon.polygon[0]]).flatMap(([a,b])=>{
+        const len=hypot(b[0]-a[0],b[1]-a[1]);
+        if(len<5) return [];
+        const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,normal=[-(b[1]-a[1])/len,(b[0]-a[0])/len];
+        const side=contains(polygon.polygon,[x+normal[0],z+normal[1]])?1:-1;
+        const shore=[x-normal[0]*side*3,z-normal[1]*side*3];
+        if(wet(shore)||shore.some(v=>abs(v)>scale*.5+4)||things.some(t=>t.kind==='casa'&&hypot(t.x-shore[0],t.z-shore[1])<8)) return [];
+        return [{x:x+normal[0]*side*5,z:z+normal[1]*side*5,shore}];
+      }):[];
+      candidates.sort((a,b)=>hypot(a.shore[0]-spawn[0],a.shore[1]-spawn[1])-hypot(b.shore[0]-spawn[0],b.shore[1]-spawn[1]));
+      let site=candidates[0];
+      if(!site) {
+        const w=coast?19:12,z=scale/2+25+i*28,x=i%2?13:-13;
+        marks.push({kind:'rio',w,bank:3.2,deep:coast?4:2.6,level:-.8,speed:coast?.025:.25,points:[[x-8,z],[x+8,z]]});
+        site={x,z,shore:[x,z-w/2-1.5]};
+        edge=max(edge,z+w/2+10);
+      }
+      add('herramientas',site.shore,{yaw:0,trae:['cana']});
+      sign(water.name,site.shore);
+      waterSites.push({id:water.id,x:site.x,z:site.z,type:water.type});
+    }
+    const spec={...base,id:sessionKey,name:node.name,worldNodeId:node.id,worldType:node.type,zone,seed,spawn,
+      things,spots,signs,people,shops,waterSites,jobs:[],news:[],guiones:[],wells:[],rounds:{calles:[]},streets:{points,links},
+      settlement:{...base.settlement,kind:node.type,people:node.population||people.length},
+      land:{...base.land,size:edge*2,step:scale>300?1.6:1,wave:upland?1.7:.6,marks},
+      start:{...base.start,snow:cold?.72:0},climateLocal:environment,localPlan:plan};
+    if(localSites.size>=6) localSites.delete(localSites.keys().next().value);
+    localSites.set(plan.key,spec);
+    return spec;
   }
 
   const from = s => { const q = read(s); return q ? create(q) : null; };

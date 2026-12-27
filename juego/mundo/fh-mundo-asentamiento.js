@@ -1,0 +1,97 @@
+/* Planifica la geometría local a partir del nodo y de la plantilla opcional. */
+(function (root, factory) {
+  'use strict';
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./fh-mundo-clima-local.js'));
+  else root.FHMundoAsentamiento = factory(root.FHMundoClimaLocal);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Clima) {
+  'use strict';
+  const profiles = {
+    villa: [170,8,20,['residencial','artesanal'],['granja','taller']],
+    pueblo: [220,20,45,['mercado','residencial','artesanal'],['mercado','plaza']],
+    ciudad: [420,45,90,['mercado','artesanal','militar','noble','residencial'],['mercado','ciudadela','gremio']],
+    puerto: [240,20,45,['puerto','mercado','residencial'],['muelle','aduana']],
+    fortaleza: [210,15,35,['militar','residencial'],['patio','ciudadela']],
+    posta: [130,4,8,['residencial'],['plaza']]
+  };
+  function random(key) {
+    let seed = 2166136261;
+    for (const c of key) seed = Math.imul(seed ^ c.codePointAt(0), 16777619);
+    return () => ((seed = Math.imul(seed, 1664525) + 1013904223 | 0) >>> 0) / 4294967296;
+  }
+  function contains(polygon, [x,z]) {
+    let inside = false;
+    for (let i=0,j=polygon.length-1;i<polygon.length;j=i++) {
+      const [a,b]=polygon[i], [c,d]=polygon[j];
+      if ((b>z)!==(d>z) && x<a+(c-a)*(z-b)/(d-b)) inside=!inside;
+    }
+    return inside;
+  }
+  function project(p,a,b) {
+    const dx=b[0]-a[0], dz=b[1]-a[1];
+    const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/(dx*dx+dz*dz||1)));
+    return {t,d:Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dz)};
+  }
+  const box = (x,z,w,d) => [[x,z],[x+w,z],[x+w,z+d],[x,z+d]];
+  const segments = points => points.slice(1).map((b,i)=>[points[i],b]);
+
+  function procedural(type, districts, landmarks, rng) {
+    const walls=[], gates=[], water=[];
+    if (['ciudad','fortaleza'].includes(type)) {
+      walls.push({points:[...box(.1,.1,.8,.8),[.1,.1]]});
+      gates.push({name:'Puerta principal',position:[.5,.9]});
+    }
+    if (type==='puerto') water.push({name:'Costa',type:'costa',polygon:box(0,.78,1,.22)});
+    return {walls,gates,water,bridges:[],districts:districts.map((kind,i)=>({
+      name:kind[0].toUpperCase()+kind.slice(1),type:kind,density:type==='villa'?.38:.65,
+      polygon:box(.15+i%3*.24+rng()*.025,.14+Math.floor(i/3)*.33+rng()*.025,.21,.26)
+    })),landmarks:landmarks.map((kind,i)=>({
+      type:kind,name:{granja:'Campos de cultivo',taller:'Taller rural',mercado:'Mercado',plaza:'Plaza',
+        ciudadela:'Ciudadela',gremio:'Gremio',muelle:'Muelle',aduana:'Aduana',patio:'Patio militar'}[kind],
+      position:kind==='muelle'?[.42,.78]:[.24+.25*i,.47]
+    }))};
+  }
+
+  function plan(worldId,node,template=null) {
+    const environment=Clima.environment(node);
+    const key=JSON.stringify([worldId,node.id,node.variantSeed??null,environment.climate,environment.elevation,
+      node.cityLayoutId??null,node.biome??null,node.type,node.population??null,!!template]);
+    const rng=random(key), [size,low,high,types,landmarks]=profiles[node.type]||profiles.posta;
+    const geometry=template||procedural(node.type,types,landmarks,rng);
+    const scale=template?Math.max(285,size,Math.min(490,360+8*geometry.districts.length)):size;
+    const count=Math.min(high,low+Math.floor(node.population>0?Math.log2(node.population+1)*3:(high-low)*.55));
+    const buildings=[];
+    const obstacles=[...geometry.walls,...geometry.bridges].flatMap(o=>segments(o.points));
+    const shores=geometry.water.flatMap(w=>segments([...w.polygon,w.polygon[0]]));
+    const wet=p=>geometry.water.some(w=>contains(w.polygon,p));
+    function available(p,d,r) {
+      return box(p[0]-r,p[1]-r,r*2,r*2).every(q=>contains(d.polygon,q)&&!wet(q)) && !wet(p) &&
+        ![...obstacles,...shores].some(([a,b])=>project(p,a,b).d<r*Math.SQRT2+.002) &&
+        ![...geometry.landmarks,...geometry.gates].some(l=>Math.hypot(l.position[0]-p[0],l.position[1]-p[1])<r+.009) &&
+        buildings.every(b=>Math.abs(b.position[0]-p[0])>r+b.radius+.005 || Math.abs(b.position[1]-p[1])>r+b.radius+.005);
+    }
+    for (const [district,d] of geometry.districts.entries()) {
+      const xs=d.polygon.map(p=>p[0]), zs=d.polygon.map(p=>p[1]);
+      const x=Math.min(...xs), z=Math.min(...zs), w=Math.max(...xs)-x, h=Math.max(...zs)-z;
+      const target=Math.max(1,Math.round(Math.min(11,w*h*230)*d.density));
+      let placed=0;
+      for (let attempt=0;attempt<420&&placed<target;attempt++) {
+        const compact=attempt>=350 && placed===0;
+        const position=[x+w*rng(),z+h*rng()], radius=(compact?4:d.type==='militar'?7.3:7)/scale;
+        if (!available(position,d,radius)) continue;
+        buildings.push({position,radius,compact,district,type:d.type,yaw:Math.floor(rng()*4)*Math.PI/2});
+        placed++;
+      }
+    }
+    const services=node.type==='villa'?[['herreria','artesanal'],['posada','residencial']]:
+      [['posada','mercado'],['tienda','mercado'],['almacen','puerto'],['cuartel','militar'],['herreria','artesanal']];
+    if (node.type==='ciudad') services.push(['gremio','artesanal']);
+    if (node.type==='puerto') services.push(['aduana','puerto']);
+    for (const [service,type] of services) {
+      const free=b=>!b.service&&!b.compact;
+      const lot=buildings.find(b=>free(b)&&b.type===type)||buildings.find(free);
+      if (lot) lot.service=service;
+    }
+    return {key,scale,count,environment,geometry,buildings,smith:node.type==='ciudad'?'city_swordsmith':'village_toolsmith'};
+  }
+  return Object.freeze({plan,contains,project,segments});
+});

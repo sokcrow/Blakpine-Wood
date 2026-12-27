@@ -7,12 +7,14 @@
     "passes": []
   },
   "nodes": [
-    {"id": "waterdeep", "name": "Waterdeep", "type": "ciudad", "x": 20, "y": 37, "factionId": "lords-alliance", "waterIds": ["sea-of-swords"], "biome": "costa", "elevation": 20, "climate": "templado", "tributeRate": 0, "economyProfileId": "waterdeep"},
-    {"id": "daggerford", "name": "Daggerford", "type": "pueblo", "x": 27, "y": 45, "factionId": "lords-alliance", "waterIds": ["delimbiyr"], "biome": "llanura", "elevation": 35, "climate": "templado", "tributeRate": 0.1, "economyProfileId": "daggerford", "parentCityId": "waterdeep"},
+    {"id": "waterdeep", "name": "Waterdeep", "type": "ciudad", "x": 20, "y": 37, "factionId": "lords-alliance", "waterIds": ["sea-of-swords"], "biome": "costa", "elevation": 20, "climate": "templado", "tributeRate": 0, "economyProfileId": "waterdeep", "cityLayoutId": "waterdeep"},
+    {"id": "daggerford", "name": "Daggerford", "type": "pueblo", "x": 27, "y": 45, "factionId": "lords-alliance", "waterIds": ["delimbiyr"], "biome": "llanura", "elevation": 35, "climate": "templado", "tributeRate": 0.1, "economyProfileId": "daggerford", "parentCityId": "waterdeep", "cityLayoutId": "daggerford"},
     {"id": "baldurs-gate", "name": "Baldur’s Gate", "type": "ciudad", "x": 30, "y": 68, "factionId": "flaming-fist", "waterIds": ["chionthar", "sea-of-swords"], "biome": "costa", "elevation": 15, "climate": "templado", "tributeRate": 0, "economyProfileId": "baldurs-gate", "cityLayoutId": "baldurs-gate"},
-    {"id": "berdusk", "name": "Berdusk", "type": "ciudad", "x": 57, "y": 65, "waterIds": ["chionthar"], "biome": "valle", "elevation": 240, "climate": "templado", "tributeRate": 0, "economyProfileId": "berdusk"}
+    {"id": "berdusk", "name": "Berdusk", "type": "ciudad", "x": 57, "y": 65, "waterIds": ["chionthar"], "biome": "valle", "elevation": 240, "climate": "templado", "tributeRate": 0, "economyProfileId": "berdusk"},
+    {"id": "neverwinter", "name": "Neverwinter", "type": "ciudad", "x": 18, "y": 18, "biome": "costa", "elevation": 15, "climate": "templado", "waterIds": ["neverwinter-river", "sea-of-swords"], "cityLayoutId": "neverwinter", "economyProfileId": "neverwinter"}
   ],
   "edges": [
+    {"id": "high-road-north", "from": "waterdeep", "to": "neverwinter", "type": "terrestre", "travelDays": 8},
     {"id": "high-road", "from": "waterdeep", "to": "daggerford", "type": "terrestre", "travelDays": 4},
     {"id": "trade-way", "from": "daggerford", "to": "baldurs-gate", "type": "terrestre", "travelDays": 12},
     {"id": "coastal-passage", "from": "waterdeep", "to": "baldurs-gate", "type": "maritima", "travelDays": 8},
@@ -21,6 +23,7 @@
   "waterEcosystems": [
     {"id": "sea-of-swords", "name": "Mar de las Espadas", "type": "costa", "fishIds": [], "navigable": true},
     {"id": "delimbiyr", "name": "Delimbiyr", "type": "rio", "fishIds": ["trucha_plateada"], "navigable": false},
+    {"id": "neverwinter-river", "name": "Río Neverwinter", "type": "rio", "fishIds": ["trucha_plateada"], "navigable": true},
     {"id": "chionthar", "name": "Chionthar", "type": "rio", "fishIds": ["trucha_plateada"], "navigable": true}
   ],
   "factions": [
@@ -34,6 +37,7 @@
     "waterdeep": {"stock": {"comida": 48, "madera_combustible": 41, "metal_herramientas": 77, "bienes_comercio": 82}, "production": ["metal_herramientas", "bienes_comercio"], "consumption": ["comida", "madera_combustible"], "imports": ["comida", "madera_combustible"], "exports": ["metal_herramientas", "bienes_comercio"], "blacksmithTier": "city_swordsmith"},
     "daggerford": {"stock": {"comida": 82, "madera_combustible": 74, "metal_herramientas": 32, "bienes_comercio": 52}, "production": ["comida", "madera_combustible"], "consumption": ["comida", "madera_combustible"], "imports": ["metal_herramientas", "bienes_comercio"], "exports": ["comida", "madera_combustible"], "blacksmithTier": "village_toolsmith"},
     "baldurs-gate": {"stock": {"comida": 46, "madera_combustible": 38, "metal_herramientas": 75, "bienes_comercio": 85}, "production": ["metal_herramientas", "bienes_comercio"], "consumption": ["comida", "madera_combustible"], "imports": ["comida", "madera_combustible"], "exports": ["metal_herramientas", "bienes_comercio"], "blacksmithTier": "city_swordsmith"},
-    "berdusk": {"stock": {"comida": 65, "madera_combustible": 59, "metal_herramientas": 72, "bienes_comercio": 62}, "production": ["metal_herramientas", "bienes_comercio"], "consumption": ["comida", "madera_combustible"], "imports": ["comida", "madera_combustible"], "exports": ["metal_herramientas", "bienes_comercio"], "blacksmithTier": "city_swordsmith"}
+    "berdusk": {"stock": {"comida": 65, "madera_combustible": 59, "metal_herramientas": 72, "bienes_comercio": 62}, "production": ["metal_herramientas", "bienes_comercio"], "consumption": ["comida", "madera_combustible"], "imports": ["comida", "madera_combustible"], "exports": ["metal_herramientas", "bienes_comercio"], "blacksmithTier": "city_swordsmith"},
+    "neverwinter": {"stock": {"comida": 65, "madera_combustible": 59, "metal_herramientas": 72, "bienes_comercio": 62}, "production": ["metal_herramientas", "bienes_comercio"], "consumption": ["comida", "madera_combustible"], "imports": ["comida", "madera_combustible"], "exports": ["metal_herramientas", "bienes_comercio"], "blacksmithTier": "city_swordsmith"}
   }
 }

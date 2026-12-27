@@ -13,9 +13,23 @@
   const noise = (x, y, s) => { const i = floor(x), j = floor(y), u = ease(0, 1, x - i), v = ease(0, 1, y - j), a = hash(i, j, s), b = hash(i + 1, j, s), c = hash(i, j + 1, s), d = hash(i + 1, j + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
   const line = (p, x, z) => { let best = 1e9; for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1], l = (c - a) ** 2 + (d - b) ** 2, t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / (l || 1), 0, 1); best = min(best, hypot(x - a - (c - a) * t, z - b - (d - b) * t)); } return best; };
 
+  function inWater(m, x, z) {
+    if (x < m.bounds[0] || x > m.bounds[2] || z < m.bounds[1] || z > m.bounds[3]) return false;
+    let inside = false;
+    for (let i=0,j=m.polygon.length-1;i<m.polygon.length;j=i++) {
+      const [a,b]=m.polygon[i], [c,d]=m.polygon[j];
+      if ((b>z)!==(d>z) && x<a+(c-a)*(z-b)/(d-b)) inside=!inside;
+    }
+    return inside;
+  }
+
   /* Terreno: ondulación suave más rasgos (colina, hoyo, zanja, camino, llano). Se muestrea fino, pero nada se mueve por casillas. */
   function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75} = {}) {
     const n = Math.ceil(size / step) + 1, half = size / 2, Y = new Float32Array(n * n), tone = new Uint8Array(n * n);
+    const polygonWaters = marks.filter(m => m.kind === 'agua_poligono').map(m => {
+      const x=m.polygon.map(p=>p[0]), z=m.polygon.map(p=>p[1]);
+      return {...m,shore:[...m.polygon,m.polygon[0]],bounds:[min(...x),min(...z),max(...x),max(...z)]};
+    });
     const raw = (x, z) => {
       let y = (noise(x / 15, z / 15, seed) - .5) * 2.2 * wave + (noise(x / 5, z / 5, seed + 7) - .5) * .42 * wave, path = 0, rock = 0, wet = 0;
       for (const m of marks) {
@@ -26,6 +40,11 @@
       for (const m of marks) if (m.kind === 'llano') { const c = cos(m.yaw || 0), s = sin(m.yaw || 0), a = x - m.x, b = z - m.z, u = abs(a * c - b * s) - m.w / 2, v = abs(a * s + b * c) - m.d / 2, k = 1 - ease(0, m.soft || 2.5, hypot(max(0, u), max(0, v))); y += ((m.y || 0) - y) * k; if (m.path) path = max(path, k > .97 ? m.path * (m.stone ? 2 : 1) : 0); }
       // Un río: el lecho baja en talud suave, así que se entra y se sale caminando; donde haya muelle, se trepa.
       for (const m of marks) if (m.kind === 'rio') { const k = 1 - ease(m.w / 2 - m.bank, m.w / 2, line(m.points, x, z)); y += (m.level - m.deep - y) * k; wet = max(wet, k); if (k > .02 && y < m.level + .3) rock = 3; }
+      for (const m of polygonWaters) if (inWater(m,x,z)) {
+        y = min(y,m.level-m.deep*ease(0,4,line(m.shore,x,z)));
+        wet = 1;
+        rock = 3;
+      }
       const edge = max(abs(x), abs(z)) - (half - 7); if (edge > 0) y += edge * edge * .10 * (1 - wet); return [y, path, rock];
     };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const [y, p, r] = raw(i * step - half, j * step - half); Y[j * n + i] = y; tone[j * n + i] = r ? r > 1 ? r : 2 : p > 1.5 ? 4 : p > .5 ? 1 : 0; }
@@ -35,9 +54,9 @@
     const rivers = marks.filter(m => m.kind === 'rio');
     // El nivel del agua donde la hay, y hacia dónde corre. Sin agua: −∞.
     const wetAt = rivers.length ? Uint8Array.from({length: n * n}, (_, k) => { const x = (k % n) * step - half, z = floor(k / n) * step - half; return rivers.some(m => line(m.points, x, z) < m.w / 2 + 2) ? 1 : 0; }) : null;
-    const water = (x, z) => { if (!wetAt || !wetAt[clamp(Math.round((z + half) / step), 0, n - 1) * n + clamp(Math.round((x + half) / step), 0, n - 1)]) return -Infinity; for (const m of rivers) if (line(m.points, x, z) < m.w / 2 + 1 && ground(x, z).y < m.level) return m.level; return -Infinity; };
+    const water = (x, z) => { for (const m of polygonWaters) if (inWater(m,x,z)) return m.level; if (!wetAt || !wetAt[clamp(Math.round((z + half) / step), 0, n - 1) * n + clamp(Math.round((x + half) / step), 0, n - 1)]) return -Infinity; for (const m of rivers) if (line(m.points, x, z) < m.w / 2 + 1 && ground(x, z).y < m.level) return m.level; return -Infinity; };
     const flow = (x, z) => { for (const m of rivers) { let best = 1e9, v = null; for (let i = 0; i + 1 < m.points.length; i++) { const a = m.points[i], b = m.points[i + 1], d = line([a, b], x, z); if (d < best) { best = d; const l = hypot(b[0] - a[0], b[1] - a[1]); v = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } } if (best < m.w / 2) { const k = (m.speed ?? .3) * (1 - ease(m.w * .15, m.w / 2, best)); return [v[0] * k, v[1] * k]; } } return [0, 0]; };
-    return {size, step, n, half, Y, tone, ground, rivers, water, flow, noise: (x, z, s) => noise(x, z, seed + s)};
+    return {size, step, n, half, Y, tone, ground, rivers, polygonWaters, water, flow, noise: (x, z, s) => noise(x, z, seed + s)};
   }
 
   // Un muro entre dos puntos con sus huecos: puertas y ventanas de verdad, por las que se pasa y se mira.
