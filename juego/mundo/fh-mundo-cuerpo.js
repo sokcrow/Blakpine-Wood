@@ -3,10 +3,10 @@
  * rodillas al agacharse, brazos al saltar. No decide a dónde se va: eso es fh-mundo-paso. Trabaja en las medidas del propio cuerpo. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(typeof module === 'object' && module.exports ? require('./fh-mundo-oficios.js') : root.FHMundoOficios));
+  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-oficios.js'), require('./fh-mundo-gesto.js')] : [root.FHMundoOficios, root.FHMundoGesto])));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoCuerpo = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (O) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (O, Gesto) {
   'use strict';
   const {sin, cos, hypot, min, max, abs, sqrt, atan2, exp, PI} = Math, lerp = (a, b, k) => a + (b - a) * k;
   const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => hypot(a[0], a[1], a[2]), nrm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -31,13 +31,14 @@
   };
   const clampy = v => max(-.7, min(.7, v)), family = S => { const k = S.kind, alone = S.colors?.shield; return k === 'dos' ? HOLD.dos : k === 'asta' || k === 'corte' ? alone ? HOLD.pica : HOLD.asta : k === 'baston' || k === 'baculo' ? HOLD.vara : k === 'ballesta' ? HOLD.ballesta : null; };
 
-  function create(b, space, {height = 1.75} = {}) {
+  function create(b, space, {height = 1.75, seed = 'alguien'} = {}) {
     const {slot, now, hip, home, parent, scale} = b.rig, J = home.map(() => [0, 0, 0]); home.forEach((h, i) => { J[i] = parent[i] < 0 ? [...h] : add(J[parent[i]], h); });
     const id = Object.fromEntries(BODY.map(n => [n, slot[n]])), order = BODY.map(n => slot[n]).sort((x, y) => x - y), Q = [], X = [], q = i => [now[i * 4], now[i * 4 + 1], now[i * 4 + 2], now[i * 4 + 3]], put = (i, v) => { now[i * 4] = v[0]; now[i * 4 + 1] = v[1]; now[i * 4 + 2] = v[2]; now[i * 4 + 3] = v[3]; }, j = n => J[id[n]], span = (n, m) => len(sub(j(m), j(n)));
     const L = {}; for (const s of ['L', 'R']) { const T = 'Thigh' + s, S = 'Shin' + s, F = 'Foot' + s, U = 'UpperArm' + s, A = 'Forearm' + s, H = 'Hand' + s, d = nrm(sub(j(S), j(T))), e = nrm(sub(j(F), j(S))), u = nrm(sub(j(A), j(U))), f = nrm(sub(j(H), j(A))); L[s] = {m: s === 'L' ? 1 : -1, d, e, u, f, dn: nrm(cross(d, [0, 0, -1])), en: nrm(cross(e, [0, 0, -1])), un: nrm(cross(u, [0, 0, 1])), fn: nrm(cross(f, [0, 0, 1])), thigh: span(T, S), shin: span(S, F), upper: span(U, A), fore: span(A, H), palm: span(H, 'Fingers' + s), point: nrm(sub(j('Fingers' + s), j(H))), ankle: j(F)[1]}; }
     const tall = height / scale, hipY = J[id.Hips][1], headY = J[id.Head][1];
     const st = {yaw: 0, spin: 0, foot: {L: {y: 0, n: [0, 1, 0]}, R: {y: 0, n: [0, 1, 0]}}, drop: 0, air: 0, climb: 0, hang: 0, script: 0, door: 0, look: [0, 0], lean: 0, pitch: 0, hold: {}, hand: {L: 0, R: 0}, swing: 0, low: 0, carry: 0, both: 1, walk: 0, run: 0, fix: {t: [0, 0, 0], r: [0, 0, 0]}, nest: {t: [0, 0, 0], r: [0, 0, 0]}, wide: {L: 0, R: 0}, elbow: {L: 0, R: 0}, two: {y: 0, w: 0}, wrist: {}, bend: {}, sway: 0, t: 0, arms: 0};
     // Del suelo a la palma con los brazos arriba y casi estirados: a esa altura se cuelga cada quien.
+    const gesto = st.gesto = Gesto?.player(seed) || null, offset = [...String(seed)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) * .11;
     const armspan = L.L.upper + L.L.fore, grasp = (J[id.UpperArmL][1] + sqrt(max(.01, armspan * armspan - (.24 / scale) ** 2)) * .95) * scale;
     let me = null, dt = 0, busy = false, P = [0, 0, 0], cy = 1, sy = 0;
     const toModel = w => { const x = w[0] - P[0], y = w[1] - P[1], z = w[2] - P[2]; return [(x * cy - z * sy) / scale, y / scale, (x * sy + z * cy) / scale]; }, dirModel = d => [d[0] * cy - d[2] * sy, d[1], d[0] * sy + d[2] * cy], toWorld = m => { const x = m[0] * scale, z = m[2] * scale; return [P[0] + x * cy + z * sy, P[1] + m[1] * scale, P[2] - x * sy + z * cy]; }, dirWorld = d => [d[0] * cy + d[2] * sy, d[1], d[2] * cy - d[0] * sy];
@@ -97,10 +98,10 @@
       hands[side] = joints;
     }
     function fingers(side, curl, weight) {
-      const joints = hands[side], root = id['Fingers' + side], amount = sat(curl);
+      const joints = hands[side], root = id['Fingers' + side], each = Array.isArray(curl) ? curl : null, amount = sat(each ? (each[0] + each[1] + each[2] + each[3]) / 4 : curl);
       const bend = joints ? [0,0,0,1] : euler(0, 0, -L[side].m * (.12 + amount * 1.05));
       put(root, slerp(q(root), bend, weight));
-      if (joints) for (const [i, open, grip] of joints) put(i, slerp(q(i), slerp(open, grip, amount), weight));
+      if (joints) joints.forEach(([i, open, grip], n) => put(i, slerp(q(i), slerp(open, grip, each ? sat(each[n >> 1]) : amount), weight)));
       chain(['Fingers' + side, 'Thumb' + side]);
     }
     // Limitar la flexión respecto al antebrazo, incluso al mezclar dos poses.
@@ -243,19 +244,22 @@
         hip[1] -= .11 * tall * pickup; hip[2] -= .035 * tall * pickup;
       }
       if (tool) { const k = tool.k, e = tool.lean * k, y = tool.twist * k; bend('Hips', e * .42, y * .25, 0); bend('Spine', e * .36, y * .40, 0); bend('Chest', e * .22, y * .35, 0); bend('Neck', -e * .22, -y * .4, 0); hip[1] -= tool.dip * k * tall; hip[2] += ((tool.now.advance || 0) * k - e * .11) * tall; }
-      // Una sola reacción a la vez. Al cambiar el tiempo, bajar primero las manos.
-      const freeWeather = me.mode === 'ground' && firm > .95 && !busyHand && !me.drawn && !(me.draw > 0)
-        && !me.fight && !me.cast && !me.work && !me.task && !tool && !me.bash && !me.rest
-        && cr < .05 && prone === 0 && flank < .05 && !(me.balance > .05) && !me.aloft;
-      const climate = freeWeather ? me.weather : null;
-      if (!st.weatherWeight) st.weather = climate;
-      const tWeather = st.t + (me.weatherOffset || 0), wipe = tWeather % 8;
-      const active = climate && climate === st.weather && (climate !== 'heat' || wipe < 1.55);
-      st.weatherWeight = toward(st.weatherWeight || 0, active ? 1 : 0, dt * (active ? 2.2 : 2.3));
-      const gesture = freeWeather ? ease(0, 1, st.weatherWeight) : 0;
-      const chill = st.weather === 'cold' ? gesture : 0;
-      const shiver = chill * sin(tWeather * 31) * (.5 + .5 * sin(tWeather * 3));
-      if (chill) bend('Chest', .09 * chill, .018 * shiver, .014 * shiver);
+      const gunBoth = !!S?.two;
+      // Tomar o dejar algo: el cuerpo se inclina hacia la cosa, y si está en el piso se agacha por ella.
+      const J = me.take && (me.mode === 'ground' || me.mode === 'rest') && !off && prone === 0 && flank < .05 ? me.take : null, F_ = J ? Gesto.phase(J) : null; let grabber = null;
+      if (J) {
+        const t = toModel(J.to); J.hand ||= J.side || (busyHand ? busyHand === 'L' ? 'R' : 'L' : t[0] > .03 * tall ? 'L' : t[0] < -.03 * tall ? 'R' : S?.side || 'R'); grabber = J.hand; const m = L[grabber].m, d = J.low * F_.go * F_.k, r = (1 - J.low) * F_.go * F_.k * ease(.24 * tall, .5 * tall, hypot(t[0], t[2]));
+        hip[1] -= .200 * tall * d * (1 - sits); hip[2] -= .055 * tall * d * (1 - sits); bend('Hips', .46 * d + .06 * r, -m * .08 * r, 0); bend('Spine', .42 * d + .14 * r, -m * (.10 * d + .10 * r), 0); bend('Chest', .20 * d + .06 * r, -m * (.10 * d + .12 * r), 0); bend('Neck', -.18 * d, 0, 0);
+      }
+      /* Los gestos sueltos: frío, lluvia, calor, plática y esperar. Uno a la vez, con pausas, y solo si el cuerpo no está en otra cosa. */
+      const idle = me.mode === 'ground' && firm > .95 && !me.fight && !me.cast && (!me.work || me.work === 'charla') && !me.task && !tool && !me.bash && !me.rest && !me.bench && !me.carryStand && !J && cr < .05 && prone === 0 && flank < .05 && !(me.balance > .05) && !me.aloft && !(me.draw > 0 && me.draw < 1) && !out_ && !(me.land > .05);
+      const lend = s => busyHand !== s && !(gunBoth && me.draw > .5) && !(b.sheath?.colors?.shield && s !== toolHand), ges = st.ges = gesto ? gesto.step(dt, {ok: idle, L: lend('L'), R: lend('R'), speed: me.speed, talk: me.talking || me.work === 'charla', chill: me.weather === 'cold' ? me.chill ?? .5 : 0, rain: me.weather === 'rain', heat: me.weather === 'heat'}) : null;
+      const cold = st.cold = toward(st.cold || 0, idle && me.weather === 'cold' ? sat((me.chill || 0) * 1.4) : 0, dt * .6); let shrug = cold * .30; if (cold) { bend('Chest', .045 * cold, 0, 0); bend('Neck', .05 * cold, 0, 0); }
+      if (ges) {
+        const B = ges.body, k = ges.k, v = ges.flip ? ges.side : 1; if (B) { for (const [n, x] of [['Hips', B.hips], ['Spine', B.spine], ['Chest', B.chest], ['Neck', B.neck], ['Head', B.head]]) if (x) bend(n, x[0] * k, x[1] * k * v, x[2] * k * v); if (B.hip) { hip[0] += B.hip[0] * tall * k * v; hip[1] += B.hip[1] * tall * k; hip[2] += B.hip[2] * tall * k; } shrug = max(shrug, (B.shrug || 0) * k); }
+        if (ges.tilt) bend('Head', 0, 0, ges.side * ges.tilt * k); if (ges.puff && !me.under) me.puffs = (me.puffs || 0) + 1;
+      }
+      if (shrug > .01) for (const s of ['L', 'R']) bend('Shoulder' + s, 0, 0, L[s].m * .16 * shrug);
       // --- la mirada
       const see = me.look ? toModel(me.look) : null, eye = tall * .92, want = scaling ? scaling.turn === 'down' ? [-near1(scaling.b, TURN.down.fR + .15) * .62 * scaling.go, .55 * scaling.go] : scaling.turn === 'up' ? [near1(scaling.b, TURN.up.hL + .12) * .28 * scaling.go, -.10 - .38 * scaling.go] : [scaling.dir[0] * .7 * scaling.go, -.05] : step_down() ? [.45 * sin((me.pos[1] - me.ladder.y0) / (stride() * RUNG) * 2 * PI), .5] : flank > .4 ? [1.15 * (st.sideTo || 0), 0] : me.gaze ? [me.gaze[0], me.gaze[1] || 0] : see && see[2] > -.3 && !off ? [atan2(see[0], max(.15, see[2])), atan2(eye - see[1], hypot(see[0], see[2]))] : [st.spin * .25, me.ledge ? .5 : 0]; st.look[0] += (max(me.gaze ? -1.25 : -1, min(me.gaze ? 1.25 : 1, want[0])) - st.look[0]) * min(1, dt * (me.gaze ? 14 : 5)); if (scaling || !(st.climb > .5 && me.move?.[1] > 0)) st.look[1] += (max(-.6, min(.6, want[1])) - st.look[1]) * min(1, dt * 5);
       bend('Neck', st.look[1] * .4 - stoop * .48, st.look[0] * .4, 0); bend('Head', st.look[1] * .6 - stoop * .48, st.look[0] * .55, 0);
@@ -330,6 +334,7 @@
           else { const a = add(X[id.Hips], [m * .06 * tall, -hipY * .93, .02 * tall + .03 * tall * sin(st.t * 1.7 + m)]); at = mix(at, a, off); tip = slerp(tip, ax([1, 0, 0], .55), off); }
         }
         if (prone > 0) { const c = (st.crawl + (s === 'L' ? 0 : .5)) % 1, pull = lerp(s === 'L' ? .12 : .55, .5 + .5 * cos(c * 2 * PI), st.crawlGo), x = m * lerp(.075, .17, pull) * tall, z = lerp(-.52, -.35, pull) * tall, a = [x, low_(x, z) + .034 * tall, z]; at = mix(at, a, prone); at[1] += sin(prone * PI) * .02 * tall; leg(s, at, {toe: slerp(tip, ax([1, 0, 0], 1.95), prone), pole: nrm(mix([m * .12, 0, 1], [m * lerp(.35, 1, pull), -lerp(1, .12, pull), .25], prone))}); (st.prev = st.prev || {})[s] = sub(at, X[id.Hips]); continue; }
+        if (ges?.feet) at[1] += ges.feet(m) * tall * ges.k;
         if (me.bench?.placed && me.bench.k < 1) {
           const cycle = me.bench.k * me.bench.n, u = cycle - Math.floor(cycle);
           const step = sin(PI * sat(2*u - (s === 'L' ? 0 : 1)));
@@ -350,6 +355,12 @@
           arm(s, [m*reach, (.54-.20*pickup)*tall, (.205+.05*pickup)*tall],
             [0,-.25,.97], [-m,0,0], me.carryStand ? 1 : min(1,me.bench.pause/.12), {curl:.55});
           continue;
+        }
+        if (s === grabber) {
+          // La mano va a la cosa con los dedos abiertos, se cierran, y vuelve con ella al costado.
+          const h = X[id.Hips], sh = X[id['UpperArm' + s]], l = L[s], far = (l.upper + l.fore) * .97, bag = J.stow === 'pecho' ? add(X[id.Chest], [m * .03 * tall, -.04 * tall, .17 * tall]) : add(h, [m * .125 * tall, .035 * tall, F_.back ? .035 * tall : .06 * tall]); let goal = toModel(J.to); const v = sub(goal, sh), n = len(v); if (n > far) goal = add(sh, mul(v, far / n));
+          const p = mix(bag, goal, F_.go), up = sin(F_.go * PI) * .045 * tall * (F_.back ? 1 : .6); at = add(p, [0, up, up * .7]); const down = J.low > .35 || goal[1] < sh[1] - .22 * tall ? 1 : 0;
+          arm(s, at, nrm(mix([-m * .15, -.7, .5], down ? [-m * .12, -.85, .55] : [-m * .10, -.05, 1], F_.go)), nrm(mix([-m, -.1, 0], down ? [-m * .35, -.3, -.6] : [-m * .55, -.75, 0], F_.go)), F_.k, {curl: [F_.grip * .9, F_.grip, F_.grip, F_.grip * 1.05, F_.grip * .85], pole: nrm([m * .8, -.6, -.7]), path: true}); st.hand[s] = 0; J.at = toWorld(X[id['Fingers' + s]]); J.held = F_.hold; if (F_.k > .3) continue;
         }
         if (grips?.[s] && grips[s].w > .01) { const g = grips[s]; arm(s, g.at, g.point, g.palm, g.w, {curl: g.curl, pole: g.pole}); st.hand[s] = 0; if (s === tool.side && tool.name) lodge(tool, g); if (g.w > .6) continue; }
         // Agachado, los brazos van recogidos al frente, listos; acompañan apenas al pie contrario.
@@ -411,25 +422,16 @@
           else if (W1 === 'ofrece') { const k = ease(.1, .3, (t * .16 + (main ? 0 : .5)) % 1) * (1 - ease(.55, .75, (t * .16 + (main ? 0 : .5)) % 1)); at = mix([m * .10 * tall, .575 * tall, .17 * tall], [m * .17 * tall, .66 * tall, .25 * tall], k); point = nrm([m * .3 * k, -.2 + .3 * k, 1]); palm = nrm(mix([0, -1, 0], [-m * .2, 1, 0], k)); curl = .2; }
           else { const k = ease(.2, .35, (t * .23 + (main ? 0 : .4)) % 1) * (1 - ease(.5, .7, (t * .23 + (main ? 0 : .4)) % 1)); w = k * firm; at = [m * .12 * tall, (.60 + .05 * sin(t * 5)) * tall, .20 * tall]; point = nrm([-m * .1, .35, 1]); palm = nrm([-m * .5, .8, 0]); curl = .25; }
           st.hand[s] = 0;
-        } else if (gesture > .01 && (chill || s === 'R') && !gun?.w && !grips && !(b.sheath?.colors?.shield && s !== toolHand)) {
-          // Objetivos en el espacio del cuerpo. arm resuelve la longitud de cada segmento.
-          w = gesture;
-          if (chill) {
-            at = add(X[id.Chest], [m * .027 * tall, (.025 + m * .035 + .005 * shiver) * tall, .151 * tall]);
-            point = nrm([-m, .3, .08]); palm = [0, 0, -1]; curl = .48;
-            pole = nrm([m * .5, -1, .12]);
-          } else {
-            const rain = st.weather === 'rain', sweep = rain ? .05 : ease(.42, 1.42, wipe);
-            at = add(X[id.Head], [m * (.085 - sweep * .083) * tall, (rain ? .109 : .073) * tall, (rain ? .122 : .096) * tall]);
-            point = nrm([-m, .16, .08]); palm = rain ? [0, -1, 0] : [0, 0, -1];
-            pole = nrm([m, -.52, .35]);
-          }
-          st.hand[s] = 0;
+        } else if (ges?.[s]?.p) {
+          // El codo y la muñeca salen del destino de la mano; far: la mano va al otro lado del cuerpo.
+          const g = ges[s], from = X[id[g.from]], o = g.far ? g.p[0] : m * g.p[0]; w = ges.k; at = add(from, [o * tall, g.p[1] * tall, g.p[2] * tall]); point = nrm(g.point); palm = nrm(g.palm); curl = g.curl; pole = nrm(g.pole); st.hand[s] = 0;
+          arm(s, at, point, palm, w, {curl, pole, path: true}); continue;
         } else if (hug && armed !== s) {
           // Cerca de una pared, la mano la busca y se queda en ella un paso.
           const ch = .73 * H * (1 - .33 * cr), o = [me.pos[0], me.pos[1] + ch, me.pos[2]], d = nrm(dirWorld([m, 0, .55])), f = dirWorld([0, 0, 1]), r1 = space.ray(o, d, .74), r2 = me.speed < .3 ? space.ray([o[0] + dirWorld([m, 0, 0])[0] * .16, o[1], o[2] + dirWorld([m, 0, 0])[2] * .16], f, .55) : null, r = r1 && r2 ? (r1.t < r2.t ? r1 : r2) : r1 || r2, good = r && abs(r.n[1]) < .5 && r.t > .16; st.hand[s] = toward(st.hand[s], good ? 1 : 0, dt * (good ? 3.6 : 5)); if (good) { st.near = st.near || {}; const h = hold('h' + s, r.p, {far: .34, time: .3, lift: .10, n: r.n}); st.near[s] = {p: h.p, n: r.n}; } const v = st.near?.[s]; if (v && st.hand[s] > 0) { w = ease(0, 1, st.hand[s]) * .92; const n = dirModel(v.n); at = add(toModel(v.p), mul(n, .016 * tall)); point = nrm(add([0, .9, .35], mul(n, -.2))); palm = mul(n, -1); curl = 0; pole = nrm([m * .7, -1, -.4]); }
         } else st.hand[s] = toward(st.hand[s], 0, dt * 5);
         if (w > .01 && at) { arm(s, at, point, palm, w, {curl, pole}); continue; }
+        if (armed !== s && hands[s] && !me.fight && !me.aloft && Gesto) { const only = ges?.[s] && !ges[s].p ? ges[s].curl : null, soft = Gesto.loose(st.t + offset, m, me.speed, me.afraid || 0); fingers(s, only ? soft.map((c, i) => lerp(c, only[i], ges.k)) : soft, .8 * firm); }
         // Sin nada que tocar: brazos para el equilibrio, el salto y la caída.
         st.arms = max(me.balance * firm, st.air); if (st.arms > .01) { const up = sat(me.vel[1] / 4), bal = me.balance * firm, sw = sin(st.t * 3.1 + m) * .08 * bal, d = st.air > bal ? [m * .62, -.25 + .75 * up + .25 * sat(-me.vel[1] / 6), .42 - .2 * up] : [m, -.02 + sw * m, .06], u = nrm(d), l = L[s], at = add(X[id['UpperArm' + s]], mul(u, (l.upper + l.fore) * (st.air > bal ? .8 : .96))); arm(s, add(at, mul(u, l.palm)), u, [0, -1, 0], st.arms * (armed === s ? .55 : .9), {curl: armed === s ? 1 : .1, pole: [0, -1, -.35]}); }
       }

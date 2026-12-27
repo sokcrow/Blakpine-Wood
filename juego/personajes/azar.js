@@ -5,7 +5,7 @@ import {CUTS} from './motor/cuts.js';
 import {LOOKS} from './motor/looks.js';
 import {ARSENAL} from './motor/weapons.js';
 import {lock} from './candado.js';
-import {STYLES, HABIT, wearing} from './ajuar.js';
+import {STYLES, HABIT, wearing, warm} from './ajuar.js';
 
 export function dice(text) {
   let h = 2166136261; for (const c of String(text)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); }
@@ -193,6 +193,9 @@ const JOBS = {
 export const TINTS = Object.freeze([...FOLK, ...ROAD, ...RICH, ...MAGE, ...DARK, ...HOLY, ...HIDE]);
 const CLASS = {artificer: 'smith', barbarian: 'wild', bard: 'bard', cleric: 'crusader', druid: 'druid', fighter: 'soldier', monk: 'monk', paladin: 'crusader', ranger: 'scout', rogue: 'rogue', sorcerer: 'mage', warlock: 'warlock', wizard: 'mage'};
 
+// Quiénes se abrigan cuando hace frío. Los muertos, los de otros planos y los que nacieron en el hielo, no.
+const KEEPS_WARM = new Set(['worker', 'noble', 'guard', 'knight', 'soldier', 'crusader', 'rogue', 'shadow', 'scout', 'mage', 'warlock', 'priest', 'monk', 'cultist', 'bard', 'smith', 'wild', 'druid', 'raider']), COLD_BLOOD = new Set(['zombie', 'skeleton', 'ghoul', 'mummy', 'vampire', 'spirit', 'shade', 'fiend', 'angel', 'genie', 'efreet', 'azer', 'metal', 'rock', 'clay', 'flesh', 'cloud', 'storm', 'fire', 'frost', 'medusa']);
+
 // ---- criaturas con cuerpo de persona: especie, oficio y arma de siempre. Lo que no está aquí no tiene ese cuerpo.
 const BEINGS = {
   commoner: ['human', 'worker'], noble: ['human', 'noble', 'rapier'], guard: ['human', 'guard', 'spear', 1], knight: ['human', 'knight', 'greatsword'], veteran: ['human', 'soldier', 'longsword'], gladiator: ['human', 'raider', 'spear', 1], bandit: ['human', 'rogue', 'scimitar'], 'bandit-captain': ['human', 'rogue', 'scimitar'], thug: ['human', 'rogue', 'mace'], spy: ['human', 'shadow', 'shortsword'], assassin: ['human', 'shadow', 'shortsword'], scout: ['human', 'scout', 'longbow'],
@@ -224,14 +227,18 @@ const some = (r, v) => Array.isArray(v) ? r.one(v) : v;
 
 /* perfil → ficha del motor.
  * {seed, again, name, speciesId, subraceId, ancestry, classId, armorId, weaponId, shield, beingId, tall, body, age}
+ * clima: 'frio' viste para el invierno (solo a gente sorteada).
  * age: 'nino' o 'adolescente' (solo vecinos; siempre vestidos y sin armas). speciesId junto a un beingId humano: ese oficio, con otra raza. */
 export function roll(profile = {}) {
   const f = profile, being = BEINGS[f.beingId], r = dice([f.seed || f.name || 'alguien', f.again || 0].join('·')), key = being && !(being[0] === 'human' && f.speciesId) ? being[0] : kindOf(f), kind = SPECIES[key] || human, race = Object.fromEntries(Object.entries(kind.race || MAN).map(([k, v]) => [k, some(r, v)]));
   const age = !f.classId && /^(nino|adolescente)$/.test(f.age) ? f.age : null, job = JOBS[age ? 'worker' : being ? being[1] : CLASS[f.classId] || 'worker'], own = r.one(job.pal), p = TINTS[f.tint] || own, hint = f.body === 'fem' ? true : f.body === 'masc' ? false : kind.fem ? true : kind.masc ? false : reads(f.name), fem = hint ?? r.chance(.5);
   const wantArmor = age ? '' : being ? being[4] || job.armor || '' : f.armorId || '', trade = Object.keys(JOBS).find(k => JOBS[k] === job), d2 = dice([f.seed || f.name || 'alguien', f.again || 0, 'ajuar'].join('·')),
     // el conjunto: el que pide el creador, o uno del oficio para que dos vecinos no salgan calcados
-    style = age ? null : Object.hasOwn(STYLES, f.style || '') ? f.style : !f.classId && !f.style && HABIT[trade] && !(fem && trade === 'worker' && d2.chance(.4)) && d2.chance(.55) ? d2.one(HABIT[trade]) : null, wear = style ? wearing(style, d2, p, fem) : job.wear(r, p, fem, String(wantArmor).toLowerCase().replace(/[^a-z]/g, ''));
-  const plates = wantArmor && wantArmor !== 'none' ? armor(wantArmor, p, r) : null, wears = {...BARE, ...(wear.armor || {}), ...(plates && (style || !(wear.armor && !HEAVY.test(wantArmor))) ? {...plates, side: wear.armor?.side || 'ambos'} : {})};
+    style = age ? null : Object.hasOwn(STYLES, f.style || '') ? f.style : !f.classId && !f.style && HABIT[trade] && !(fem && trade === 'worker' && d2.chance(.4)) && d2.chance(.55) ? d2.one(HABIT[trade]) : null, chosen = style ? wearing(style, d2, p, fem) : job.wear(r, p, fem, String(wantArmor).toLowerCase().replace(/[^a-z]/g, ''));
+  const plates = wantArmor && wantArmor !== 'none' ? armor(wantArmor, p, r) : null;
+  // En tierra fría la gente se abriga. Sale de otro dado, para que la cara, el pelo y los colores sean los de siempre.
+  const wear = f.clima === 'frio' && KEEPS_WARM.has(trade) && !(being && COLD_BLOOD.has(being[0])) ? warm(chosen, dice([f.seed || f.name || 'alguien', f.again || 0, 'frio'].join('·')), p, {trade, plates: !!plates, age}) : chosen;
+  const wears = {...BARE, ...(wear.armor || {}), ...(plates && (style || !(wear.armor && !HEAVY.test(wantArmor))) ? {...plates, side: wear.armor?.side || 'ambos'} : {})};
   const covered = !being && !plates ? 'ninguno' : r.one(job.helmet || ['ninguno']); if (covered !== 'ninguno' && kind.cap !== false && !kind.cat) wears.helmet = covered;
   if (wears.color === undefined) Object.assign(wears, {color: p[3], color2: p[2], color3: '#c9a24a'});
   if (job === JOBS.mage && wears.helmet === 'sombrero_mago') Object.assign(wears, {color: p[0], color2: p[3], color3: p[2]});

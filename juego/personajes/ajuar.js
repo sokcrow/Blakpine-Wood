@@ -26,6 +26,25 @@ export const STYLES = Object.freeze({
 export const HABIT = Object.freeze({worker: ['coleto', 'sobretunica', 'oficio_vendas'], guard: ['guardia', 'guardia', 'sobrevesta', 'esclavina'], soldier: ['guardia', 'faldon', 'pieles', 'viaje'], knight: ['sobrevesta', 'banda', 'medio_manto'], crusader: ['sobrevesta', 'faldon'], rogue: ['coleto', 'esclavina', 'hombrera'], scout: ['esclavina', 'coleto', 'viaje'], bard: ['partida', 'medio_manto', 'viaje'], smith: ['oficio_vendas', 'coleto'], jarl: ['pieles'], raider: ['hombrera', 'pieles'], noble: ['medio_manto', 'sobretunica']});
 export const wearing = (id, r, p, fem) => ({dress: NONE, ...STYLES[id].make(r, p, fem)});
 
+/* Ropa de frío. Cada quien conserva lo de su oficio y encima se abriga: manga larga y cuello alto, algo en los hombros, guantes, bufanda, gorro o capucha y bota forrada.
+ * No cambia armadura ni CA. rough: gente de monte, más piel y menos lana. */
+const FUR = [['#8a6a4a', '#4a3020', '#d8dadd'], ['#6a5038', '#33261c', '#c9b79a'], ['#9a8a76', '#5a4a3c', '#ece6da'], ['#55483e', '#2c2420', '#a89a88']], WOOL = ['#8c3f35', '#3f5a6a', '#5a6b43', '#b08a4a', '#6a4a5a', '#d8cdb4', '#7a6a5a'];
+export function warm(wear, r, p, {trade = 'worker', plates = false, age = null} = {}) {
+  const w = {...wear}, on = g => g && g.type && g.type !== 'ninguno', rough = /wild|druid|raider|jarl/.test(trade), fur = r.one(FUR), wool = r.one(WOOL), has = new Set((w.accessories || []).map(a => a.type)), more = [], long = s => /^(ninguna|corta|codo|remangada)$/.test(s || '') ? 'recta' : s;
+  if (on(w.dress)) { if (w.dress.sleeve) w.dress = {...w.dress, sleeve: long(w.dress.sleeve)}; if (!on(w.top) && /tunica|tabardo|pieles/.test(w.dress.type)) w.top = cloth('camisa', p[1], p[0], {sleeve: 'recta', neck: 'alto'}); if (!on(w.bottom)) w.bottom = hose('#4a4038'); }
+  else if (!plates && !on(w.vest) && r.chance(.6)) w.top = cloth('sueter', rough ? '#7a6a58' : wool, p[1], {sleeve: 'recta', neck: 'alto'});
+  else w.top = on(w.top) && w.top.type !== 'sin_mangas' ? {...w.top, sleeve: long(w.top.sleeve || 'recta'), neck: r.chance(.6) ? 'alto' : w.top.neck} : cloth('camisa', rough ? '#7a6a58' : p[1], p[0], {sleeve: 'recta', neck: 'alto'});
+  if (/^(short|falda_media)$/.test(w.bottom?.type || '')) w.bottom = cloth('recto', w.bottom.color, w.bottom.color2);
+  // Los hombros: capa de piel, manto con capucha, poncho o cuello de piel. Lo que ya trae y abriga se queda.
+  const cloak = kind => ({type: 'capa', cape: kind, color: kind === 'piel' ? fur[0] : p[0], color2: kind === 'piel' ? fur[1] : p[2], lining: fur[1]}), heavy = on(w.outer) && /^(piel|capucha|clasica)$/.test(w.outer.cape || ''), pickOf = age ? ['cuello', 'poncho'] : plates ? ['piel', 'cuello', 'cuello'] : rough ? ['piel', 'piel', 'cuello'] : ['piel', 'piel', 'capucha', 'capucha', 'cuello', 'cuello', 'poncho'];
+  if (!heavy) { const k = r.one(pickOf); if (k === 'cuello') { w.over = over('cuello_piel', fur[0], fur[1], {color3: fur[2]}); if (on(w.outer) && w.outer.cape !== 'espalda') w.outer = NONE; } else { w.outer = k === 'poncho' ? {type: 'poncho', color: wool, color2: p[1], pattern: r.one(['liso', 'rayas', 'zigzag'])} : cloak(k); if (/esclavina|medio_manto|cuello_piel/.test(w.over?.type || '')) w.over = NONE; } }
+  if (!has.has('guantes') && r.chance(plates ? .9 : .75)) more.push({type: 'guantes', color: r.one([p[3], fur[1], wool]), color2: '#2a1e16'});
+  if (!has.has('gorguera') && w.over?.type !== 'cuello_piel' && w.outer?.type !== 'poncho' && r.chance(.7)) more.push({type: 'bufanda', color: wool, color2: p[1]});
+  const s = w.shoes || {}; if (s.type !== 'escarpe' && s.type !== 'bota_alta') w.shoes = {type: 'bota_piel', color: s.color || p[3], color2: fur[2]};
+  // Los guantes y la bufanda van primero: una ficha solo admite cinco adornos.
+  w.accessories = [...more, ...(w.accessories || [])]; return w;
+}
+
 /* Ropa que viene de fuera (una ficha hecha a partir de una imagen). El reglamento manda: la armadura es la del kit.
  * Si la del dibujo pesa lo mismo que la del kit, se respeta su aspecto; si no, se conservan sus colores y nada más. */
 const WEIGHT = {cuero: 1, gambeson: 1, brigantina: 1, correas: 0, huesos: 0, malla: 2, escamas: 2, peto: 2, placas: 3}, SLOTS = ['top', 'vest', 'waist', 'bottom', 'dress', 'over', 'outer', 'legwear', 'shoes'], obj = v => v && typeof v === 'object' && !Array.isArray(v), chestOf = a => a?.chest && a.chest !== 'ninguno' ? a.chest : null;
