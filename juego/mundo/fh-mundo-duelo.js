@@ -9,6 +9,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Rules, Gear, Goap) {
   'use strict';
   const {floor, max, min, ceil} = Math, FT = .3048, mod = v => floor(((v ?? 10) - 10) / 2), SLACK = .55; // SLACK: lo que ocupan los dos cuerpos, en metros
+  // Sin flechas, el arco sirve para pegar: arma improvisada, 1d4 y fuerza, sin competencia.
+  const improvised = h => arm('golpe', 'Golpe con el arma', mod(h.str), 1, 4, mod(h.str), 'contundente', {str: true});
   const arm = (id, name, bonus, count, die, plus, type, more = {}) => Object.freeze({id, name, bonus, count, die, mod: plus, type, reach: 5, ...more});
   // reach: pies que alcanza. far: pies a los que llega con desventaja. times: cuántas veces por acción.
   const FOES = Object.freeze({
@@ -108,7 +110,7 @@
       if (b.out === 'muriendo') { b.deaths.bad += crit ? 2 : 1; if (b.deaths.bad >= 3 || n >= b.max) b.out = 'muerto'; return n; } const left = b.hp - n; b.hp = max(0, left); if (!b.hp) b.out = b.lead ? -left >= b.max ? 'muerto' : 'muriendo' : 'caido'; if (b.out) { b.rage = false; b.deaths = {ok: 0, bad: b.out === 'muerto' ? 3 : 0}; } return n;
     };
     me.heal = (b, n) => { if (b.out && b.out !== 'muriendo') return 0; const was = b.hp; b.hp = min(b.max, b.hp + n); if (b.hp > 0) b.out = ''; return b.hp - was; };
-    me.save = (b, ability, dc, plus = 0) => { const x = roll(20), y = ability === 'dex' && b.dodge ? roll(20) : x, d = max(x, y), total = d + mod(b[ability]) + (b.saves.includes(ability) ? b.prof || 2 : 0) + plus; return {d, total, dc, ok: total >= dc}; };
+    me.save = (b, ability, dc, plus = 0) => { const x = roll(20), y = ability === 'dex' && b.dodge ? roll(20) : x, d = max(x, y), total = d + mod(b[ability]) + (b.saves.includes(ability) ? b.prof || 2 : 0) + (b.ward || 0) + plus; return {d, total, dc, ok: total >= dc}; };
     me.lastBreath = u => { const d = roll(20), s = u.deaths; if (d === 20) { u.out = ''; u.hp = 1; return {d, ok: true, back: true}; } if (d >= 10) s.ok++; else s.bad += d === 1 ? 2 : 1; if (s.ok >= 3) u.out = 'estable'; if (s.bad >= 3) u.out = 'muerto'; return {d, ok: d >= 10, end: u.out !== 'muriendo'}; };
     // El conjuro ya con su blanco o blancos: tira lo que toque y reparte el daño. hits: [unidad, {cover}].
     me.cast = (a, id, hits, lift = 0) => {
@@ -138,5 +140,5 @@
   }
   // La hoja de una criatura, lista para pelear.
   const foe = (id, more = {}) => ({...(FOES[id] || FOES.commoner), prof: 2, ...more});
-  return {OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
+  return {improvised, OUTS, sound, share, FOES, POWERS, SPELLS, FT, SLACK, touch, stepIn, create, hero, vida, foe, gap, inReach, spellsOf, slotsOf, levelOf, mod};
 });

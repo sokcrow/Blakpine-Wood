@@ -34,7 +34,7 @@
   // Qué tan alto está ahora: de pie, agachado o pecho a tierra.
   const stature = me => lerp(me.height * (1 - .40 * me.crouch), me.who?.size.flat || me.height * .27, me.prone || 0);
   function walker(space, who, {at = [0, 0, 0], yaw = 0, roll = () => 1 + floor(Math.random() * 20), tell = () => {}} = {}) {
-    const me = {pos: [...at], vel: [0, 0, 0], yaw, mode: 'ground', crouch: 0, low: false, height: who.height, tall: who.height, floor: {n: [0, 1, 0], s: null}, land: 0, lift: 0, offer: null, script: null, wall: null, balance: 0, peak: at[1], who, speed: 0, pressed: 0,
+    const me = {pos: [...at], vel: [0, 0, 0], yaw, mode: 'ground', crouch: 0, low: false, height: who.height, tall: who.height, floor: {n: [0, 1, 0], s: null}, land: 0, lift: 0, offer: null, script: null, wall: null, balance: 0, peak: at[1], get who() { return who; }, set who(v) { who = v; }, speed: 0, pressed: 0,
       // El arma: armed = {side, two, time} si lleva una; drawn = si la quiere en la mano; draw = cuánto lleva desenvainado (0 a 1).
       armed: null, drawn: false, draw: 0, after: null, flung: null,
       // Pecho a tierra (lying lo pide, prone cuánto lleva), de lado por un paso angosto (tight, slim) y asomado (nook, lean).

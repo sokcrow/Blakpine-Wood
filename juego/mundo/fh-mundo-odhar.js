@@ -2,10 +2,10 @@
  * Lugar, gente, credos y la historia de la puerta cerrada (Q01) salen de los datos de Eirden. Las casas repiten los planos de Vado del Sauce, en piedra. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-rutina.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-villa.js')] : [root.FHMundoRutina, root.FHDndSoul, root.FHMundoVilla])));
+  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-rutina.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-villa.js'), require('./fh-mundo-ropero.js')] : [root.FHMundoRutina, root.FHDndSoul, root.FHMundoVilla, root.FHMundoRopero])));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoOdhar = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Soul, Villa) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Soul, Villa, Ropero) {
   'use strict';
   const {PI} = Math, S = 0, E = PI / 2, N = PI, W = -PI / 2, STONE = ['#b9b3a6', '#aaa79d', '#c2b9a6', '#b0a898'], SLATE = ['#5f6470', '#565b61', '#6a665c'];
   // Un plano ya probado, en otro sitio: cambian el nombre (también el de sus rincones), el lugar y los colores.
@@ -72,7 +72,7 @@
       {id: 'heridos', who: 'sorcha', shift: 'survival', ask: 'La capilla necesita manos para los enfermos.'}
     ],
     ransom: {who: 'iona', at: [2.6, -30], name: 'el puesto del camino'},
-    encounters: [{id: 'paso', name: 'El paso del Hjalrok', at: [0, -70], r: 16, toll: 200, purse: 1400, loot: {raciones: 2, antorcha: 3}, home: [2, -97], lead: 'hrolf', allies: 44, ask: 'El paso es nuestro. Dos monedas de oro, o te vuelves por donde viniste.', reward: {who: 'iona', coins: 2500, offer: 'Echa a los Skelvargr del Hjalrok. Los encuentras al norte, arriba del puesto.', text: 'El paso respira otra vez. Toma: Beinn Odhar paga lo que debe.'}, tales: {gana: 'alguien de fuera echó del Hjalrok a los Skelvargr.', paga: 'un forastero pagó a los Skelvargr para cruzar el paso.', habla: 'un forastero cruzó el paso sin sacar el arma ni la bolsa.', pierde: 'encontraron a alguien medio muerto en el Hjalrok, sin una moneda.', secuestra: 'los Skelvargr se llevaron a alguien del Hjalrok y piden rescate.', mata: 'dejaron a alguien por muerto en la nieve del Hjalrok.', escapa: 'alguien se les soltó a los Skelvargr en su propio campamento.'}}],
+    encounters: [{id: 'paso', name: 'El paso del Hjalrok', at: [0, -70], r: 16, toll: 200, purse: 1400, loot: {raciones: 2, antorcha: 3, botas_invierno: 1}, home: [2, -97], lead: 'hrolf', allies: 44, ask: 'El paso es nuestro. Dos monedas de oro, o te vuelves por donde viniste.', reward: {who: 'iona', coins: 2500, offer: 'Echa a los Skelvargr del Hjalrok. Los encuentras al norte, arriba del puesto.', text: 'El paso respira otra vez. Toma: Beinn Odhar paga lo que debe.'}, tales: {gana: 'alguien de fuera echó del Hjalrok a los Skelvargr.', paga: 'un forastero pagó a los Skelvargr para cruzar el paso.', habla: 'un forastero cruzó el paso sin sacar el arma ni la bolsa.', pierde: 'encontraron a alguien medio muerto en el Hjalrok, sin una moneda.', secuestra: 'los Skelvargr se llevaron a alguien del Hjalrok y piden rescate.', mata: 'dejaron a alguien por muerto en la nieve del Hjalrok.', escapa: 'alguien se les soltó a los Skelvargr en su propio campamento.'}}],
     land: {size: 212, seed: 41, wave: .9, marks: [
       // La montaña a los lados del camino y a la espalda del fuerte.
       {kind: 'colina', x: -42, z: -48, r: 36, h: 17, steep: 1.7}, {kind: 'colina', x: 44, z: -44, r: 37, h: 19, steep: 1.7}, {kind: 'colina', x: -36, z: -90, r: 30, h: 15, steep: 1.6}, {kind: 'colina', x: 38, z: -92, r: 31, h: 16, steep: 1.6}, {kind: 'colina', x: -72, z: 20, r: 34, h: 16, steep: 1.5}, {kind: 'colina', x: 74, z: 24, r: 35, h: 17, steep: 1.5}, {kind: 'colina', x: 0, z: 100, r: 36, h: 22, steep: 1.6}, {kind: 'colina', x: -52, z: 84, r: 30, h: 15}, {kind: 'colina', x: 54, z: 86, r: 30, h: 16},
@@ -107,8 +107,8 @@
     },
     rounds: {fuerte: [[0, 8], [-14, 9], [-16, 28], [-16, 42], [0, 42], [16, 42], [16, 30], [15, 10], [0, 31]]},
     shops: {
-      refugio: {name: 'El Refugio', front: 'refugio.frente', coins: 4000, goods: {cerveza: 40, vino: 6, comida: 24, cuarto: 2}}, herreria: {name: 'Fragua de Dorn', front: 'fragua.frente', coins: 8000, goods: {daga: 4, martillo: 4, clavos: 6, flechas: 8, espada: 2}},
-      almacen: {name: 'Almacén de la fortaleza', front: 'almacen.frente', coins: 9000, goods: {antorcha: 24, aceite: 8, cuerda: 5, raciones: 20, saco: 3, mochila: 2, morral: 2, bolsa: 2, costal: 8, farol: 2, pocion: 2, sal: 12, cera: 3, ceramica: 4, hierbas: 3, tejidos: 6, pan: 16, queso: 8, botas_nieve: 3, guantes: 4, bufanda: 4, capa: 2, manto: 2}}
+      refugio: {name: 'El Refugio', front: 'refugio.frente', coins: 4000, goods: {cerveza: 40, vino: 6, comida: 24, cuarto: 2}}, herreria: {name: 'Fragua de Dorn', front: 'fragua.frente', coins: 8000, goods: {daga: 4, martillo: 4, clavos: 6, flechas: 8, virotes: 6, carcaj: 2, espada: 2}},
+      almacen: {name: 'Almacén de la fortaleza', front: 'almacen.frente', coins: 9000, goods: {antorcha: 24, aceite: 8, cuerda: 5, raciones: 20, saco: 3, mochila: 2, zurron: 2, armazon: 2, morral: 2, cartera: 1, bolsa: 2, bolsita: 5, estuche: 2, costal: 8, farol: 2, pocion: 2, sal: 12, cera: 3, ceramica: 4, hierbas: 3, tejidos: 6, pan: 16, queso: 8, ...Ropero.rack({cold: 1}), botas_nieve: 3, guantes: 4, bufanda: 4, capa: 2, manto: 2, bufanda_brasa: 1}}
     },
     signs: [['Puerta de Beinn Odhar', 0, 3, [0, -10]], ['Patio', 0, 14, [0, 22]], ['El Refugio', -21, 27, [-28, 29]], ['Cuartel Durnhael', -21, 13, [-28, 11.5]], ['Almacén', 21, 11, [28, 9]], ['Fragua', 21, 23, [29, 27]], ['Capilla del Linaje', 17.6, 43, [27, 43]], ['Gran salón', 0, 48, [0, 55]], ['Muralla', 19.5, 3.4, [12, 2]], ['Puesto del camino', 1, -25, [0, -40]], ['Paso del Hjalrok', -5, -54, [0, -70]]],
     people

@@ -5,10 +5,10 @@
  * Hay una espalda, un hombro, una mano libre y un carcaj; en el cinturón caben hasta tres bolsitas. Las flechas y los virotes se cuentan de una en una. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-abrigo.js')] : [root.FHMundoRutina, root.FHMundoAbrigo])));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-abrigo.js'), require('./fh-mundo-ropero.js')] : [root.FHMundoRutina, root.FHMundoAbrigo, root.FHMundoRopero])));
   if (node) module.exports = api;
   root.FHMundoCarga = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Abrigo) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Abrigo, Ropero) {
   'use strict';
   const {GOODS} = Rutina, {min, max, floor} = Math, own = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null;
   // slot: dónde va puesta. w y h: cuadros. lb: lo que aguanta. tare: lo que pesa vacía. only: lo único que recibe, y lo recibe antes que las demás.
@@ -36,7 +36,7 @@
     pocion: [1, 1, .5, 2, 'Roja y tibia. Quien la bebe recupera 2d4 + 2 puntos de golpe.', 1], harina: [1, 1, 1, 2, 'Molida en la villa. Mantenla seca.'], sal: [1, 1, 1, 2, 'Lo que separa la carne buena de la podrida.'], cera: [1, 1, 1, 2, 'Para velas, sellos y costuras que no dejan pasar el agua.'], ceramica: [2, 2, 3, 1, 'Barro cocido. Si la avientas, se oye en toda la calle.'],
     hierbas: [1, 2, .5, 3, 'Las conoce quien sabe curar. Huelen a monte.'], tejidos: [2, 1, 1, 3, 'Una yarda. Sirve de ropa, de venda o de regalo.'], daga: [1, 2, 1, 1, '1d4 perforante. Sutil, ligera y se puede lanzar.', 1], espada: [1, 4, 2, 1, '1d6 perforante. Sutil y ligera.'], martillo: [1, 2, 3, 1, 'Para clavar pitones, y para convencer clavos.', 1],
     clavos: [1, 1, 2.5, 1, 'Diez pitones. Entran en la roca con martillo.'], flechas: [1, 3, 1, 1, 'Veinte, con plumas buenas.'], herradura: [1, 1, 1, 4, 'Usada. Hay quien la cuelga en la puerta.'], lena: [3, 2, 8, 1, 'Seca. Alcanza para una fogata corta.'], heno: [4, 4, 25, 1, 'Una paca. Estorba más de lo que pesa.'], piedra: [2, 2, 15, 1, 'Labrada a escuadra. Nadie carga esto por gusto.'],
-    botas_nieve: [2, 2, 4, 1, 'Forradas y de suela ancha: pisan sobre la nieve, no adentro.'], guantes: [1, 1, .5, 1, 'Por fuera cuero, por dentro lana. Agarran aunque haya hielo.'], bufanda: [2, 1, .5, 1, 'De lana. Tapa el cuello, que es por donde entra el frío.'], capa: [2, 2, 3, 1, 'Encerada y con capucha. El agua resbala.'], manto: [3, 3, 8, 1, 'Piel de invierno, pesada. Con ella se cruza la sierra.'], sandalias: [2, 1, 1, 1, 'Cuero y aire. Para tierra caliente.']
+...Ropero.things // la ropa, doblada: fh-mundo-ropero
   });
   const thing = g => { const t = own(THINGS, g) || [1, 1, 1, 1, '']; return {w: t[0], h: t[1], lb: t[2], stack: t[3], text: t[4], hangs: !!t[5]}; };
   const ARMOR = Object.freeze({padded: 8, leather: 10, 'studded-leather': 13, hide: 12, 'chain-shirt': 20, 'scale-mail': 45, breastplate: 20, 'half-plate': 40, 'ring-mail': 40, 'chain-mail': 55, splint: 60, plate: 65}), SHIELD = 6;
@@ -99,7 +99,9 @@
         for (const q of inside) if (can(q.good, q.n, s, q.x, q.y, q.r)) items.push(q); else for (let i = 0; i < q.n; i++) if (!one(q.good, false)) { back(was); return null; } return {slot: s, left: one(old, false) ? null : old};
       },
       // Ponerse una prenda; la que estorba en ese lugar se guarda. Si no cabe, todo queda como estaba.
-      don(id) { const t = me.get(id), P = t && Abrigo.piece(t.good); if (!P) return false; const was = copy(), old = on[P.slot]; me.drop(id, 1); on[P.slot] = t.good; if (old && !one(old, false)) { back(was); return false; } return true; },
+      don(id) { const t = me.get(id), P = t && Abrigo.piece(t.good); if (!P) return false; if (me.tied(t.good)) return false; const was = copy(), old = on[P.slot]; me.drop(id, 1); on[P.slot] = t.good; if (old && !one(old, false)) { back(was); return false; } return true; },
+      // ¿Pide sintonía y ya se sostienen tres? La que se quita al ponérsela no cuenta.
+      tied: good => { const P = Abrigo.piece(good); return !!P?.magic?.tie && Object.values(on).filter(g => Abrigo.PIECES[g].magic?.tie && Abrigo.PIECES[g].slot !== P.slot).length >= Abrigo.TIES; },
       doff(slot) { const g = on[slot]; if (!g) return false; const was = copy(); delete on[slot]; if (one(g, false)) return true; back(was); return false; },
       // Quitarse una vacía y guardarla en otra.
       stow(slot) { const b = bags[slot]; if (!b || within(slot).length) return false; bags[slot] = null; if (one(b, false)) return true; bags[slot] = b; return false; },
@@ -113,7 +115,7 @@
       /* Lo primero que trae cada quien, una sola vez por nombre. Si nadie ha guardado nada ni cambiado de bolsas, sale con las de su oficio; si la partida ya venía de antes,
        * se queda con lo suyo, y a quien tira y no trae con qué se le dan su carcaj y veinte. Devuelve lo que hay que sumarle a la cuenta, o null si ya había salido. */
       equip(name, h) {
-        if (!name || who.includes(name)) return null; who = [...who.slice(-11), name]; const K1 = kit(h), have = me.count(), same = b => Object.keys(SLOTS).every(s => s === 'carcaj' || (bags[s] || null) === b[s]), clean = !Object.keys(on).length && items.every(t => Object.values(BUNDLES).some(b => b[0] === t.good)) && [null, ...Object.keys(KITS)].some(classId => same(kit({classId}).bags));
+        if (!name || who.includes(name)) return null; who = [...who.slice(-11), name]; const K1 = kit(h), have = loose(me.count()), same = b => Object.keys(SLOTS).every(s => s === 'carcaj' || (bags[s] || null) === b[s]), clean = !Object.keys(on).length && items.every(t => Object.values(BUNDLES).some(b => b[0] === t.good)) && [null, ...Object.keys(KITS)].some(classId => same(kit({classId}).bags));
         bags = {...(clean ? K1.bags : bags), carcaj: bags.carcaj || K1.bags.carcaj}; return Object.fromEntries(Object.entries(K1.goods).filter(([g]) => !have[g]));
       },
       save: () => ({...(who.length && {who: [...who]}), bags: {...bags}, on: {...on}, items: items.map(({good, n, bag, x, y, r}) => ({good, n, bag, x, y, r: r ? 1 : 0}))})

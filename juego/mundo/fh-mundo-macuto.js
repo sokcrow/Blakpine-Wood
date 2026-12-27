@@ -146,6 +146,6 @@
 
   const ASA = {alto: [.056, H * .95, BACK + .01], bajo: [.108, H * .10, BACK + .014]};
   // Las herramientas con que está hecha, para las demás bolsas (fh-mundo-talabarte). armar: con cuántas caras.
-  const armar = (f, sencilla = false) => { const was = poca; poca = sencilla; try { return weld([f()].flat(4).filter(s => !sencilla || !s.shell)); } finally { poca = was; } };
+  const armar = (f, sencilla = false, tinta = !sencilla) => { const was = poca; poca = sencilla; try { return weld([f()].flat(4).filter(s => tinta || !s.shell)); } finally { poca = was; } };
   return {figure, tirantes, estorbo, TONE, H, BACK, taller: {sheet, weld, cord, strap, plate, clasp, buckle, stitches, smooth, facing, turn, curve, armar, pobre: () => poca}};
 });
