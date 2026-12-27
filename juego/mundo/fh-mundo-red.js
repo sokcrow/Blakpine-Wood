@@ -167,7 +167,12 @@
   function traveler(storage){try{const v=read(storage,KEY);return v?.v===2&&v.traveler&&v.clock?{purse:qty(v.traveler.purse),bag:{...v.traveler.bag},clock:copy(v.clock)}:null;}catch{return null;}}
   function carry(storage,{purse,bag,clock}){try{const v=read(storage,KEY);if(v?.v!==2||!v.traveler)return false;v.traveler={purse:qty(purse),bag:{...bag}};if(minute(clock)>minute(v.clock))v.clock=copy(clock);storage.setItem(KEY,JSON.stringify(v));return true;}catch{return false;}}
   // Adaptador de la campaña abierta. La red regional original conserva su propio reloj.
-  function openWorld({engine, travel, map, catalogs, saved, clock, market, startNodeId, persist}) {
+  function openWorld(options) {
+    const ready = options.engine.ready?.();
+    return ready ? ready.then(() => startWorld(options)) : startWorld(options);
+  }
+
+  function startWorld({engine, travel, map, catalogs, saved, clock, market, startNodeId, persist}) {
     const world = map.world;
     let state = saved ? engine.importWorldState(saved.state, map) : engine.createWorldState(map, catalogs);
     let at = saved?.nodeId ?? startNodeId;

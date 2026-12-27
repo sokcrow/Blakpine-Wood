@@ -87,17 +87,21 @@
         ? null : legs.reduce((sum, leg) => sum + leg.distanceKm, 0);
       return {from, to, legs, stops, distanceKm, travelDays: legs.reduce((sum, leg) => sum + leg.travelDays, 0)};
     }
-    function findRoute(from, to) {
-      if (!forward.has(from) || !forward.has(to)) return null;
-      const {prior, reached} = search(from, id => forward.get(id), id => id === to);
+    function findDestination(from, accepts, canPass) {
+      if (!forward.has(from)) return null;
+      const adjacent = id => canPass ? forward.get(id).filter(step => canPass(step.to)) : forward.get(id);
+      const {prior, reached} = search(from, adjacent, accepts);
       if (reached === null) return null;
       const steps = [];
-      for (let id = to; id !== from;) {
+      for (let id = reached; id !== from;) {
         const step = prior.get(id);
         steps.push(step);
         id = step.from;
       }
-      return describe(from, to, steps.reverse());
+      return describe(from, reached, steps.reverse());
+    }
+    function findRoute(from, to) {
+      return forward.has(to) ? findDestination(from, id => id === to) : null;
     }
     function findOrigin(to, isOrigin) {
       if (!reverse.has(to)) return null;
@@ -112,7 +116,7 @@
       return describe(reached, to, steps);
     }
 
-    return {map, findRoute, findOrigin, closestCityDays};
+    return {map, findRoute, findDestination, findOrigin, closestCityDays};
   }
 
   function incidentChance(risk, cityDays, danger = 0, duration = 1) {

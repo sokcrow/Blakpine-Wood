@@ -3,12 +3,26 @@
   'use strict';
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./fh-mundo-viaje.js'), require('./fh-mundo-economia.js'),
-      require('./data/settlements.json'), require('./data/blacksmith.json'));
+      require('./data/settlements.json'), require('./data/blacksmith.json'), require('./fh-mundo-tributos.js'));
   } else {
-    root.FHMundoSimulacion = factory(root.FHMundoViaje, root.FHMundoEconomia);
+    const base = root.document?.currentScript?.src || root.document?.baseURI;
+    const engine = factory(root.FHMundoViaje, root.FHMundoEconomia, undefined, undefined,
+      () => root.FHMundoTributos);
+    let loading;
+    root.FHMundoSimulacion = Object.freeze({...engine, ready() {
+      if (root.FHMundoTributos) return Promise.resolve();
+      loading ||= import(new URL('./fh-mundo-tributos.js', base).href)
+        .catch(error => { loading = null; throw error; });
+      return loading;
+    }});
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Viaje, Economia, defaultSettlements, defaultBlacksmith) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Viaje, Economia, defaultSettlements, defaultBlacksmith, tributeModule) {
   'use strict';
+  function tributes() {
+    const api = typeof tributeModule === 'function' ? tributeModule() : tributeModule;
+    if (!api) throw new Error('El módulo de tributos aún no está disponible.');
+    return api;
+  }
   const RESOURCES = ['comida', 'madera_combustible', 'metal_herramientas', 'bienes_comercio'];
   const WAR_GOODS = ['acero', 'espada_larga'];
   const CITY_TIER = 'city_swordsmith', LOCAL_TIER = 'village_toolsmith';
@@ -62,7 +76,9 @@
       const forbidden = blacksmith?.tiers?.[LOCAL_TIER]?.cannotCraft || [];
       const craft = local ? catalog.filter(good => !forbidden.includes(good) && !WAR_GOODS.includes(good))
         : canForgeWarGoods(node, profile) ? WAR_GOODS : [];
-      return [node.id, {stock: startingStock(template, profile), goods: {},
+      const fiscal = tributes().defaults();
+      if (tributes().quantity(profile.treasuryGold)) fiscal.treasuryGold = profile.treasuryGold;
+      return [node.id, {...fiscal, stock: startingStock(template, profile), goods: {},
         blacksmith: {tier: local ? LOCAL_TIER : canForgeWarGoods(node, profile) ? CITY_TIER : null,
           canCraft: [...craft]}}];
     }));
@@ -165,6 +181,16 @@
 
     caravan.finishedDay = state.day;
     const getFaction = id => router.map.nodeById.get(id).factionId;
+    if (caravan.kind === 'tributo') {
+      if (caravan.status === 'llegada') {
+        const fiscal = tributes(), destination = state.nodes[caravan.to];
+        destination.pendingTributes = fiscal.combine(destination.pendingTributes, caravan.cargo);
+        if (router.map.nodeById.get(caravan.to).type === 'ciudad') fiscal.admit(destination);
+      }
+      state.events.push({type: caravan.status === 'llegada' ? 'tributo_entregado' : 'tributo_perdido',
+        caravanId: caravan.id, nodeId: caravan.to, cargo: clone(caravan.cargo)});
+      return;
+    }
     if (caravan.status === 'llegada') {
       const destination = state.nodes[caravan.to];
       for (const [key, units] of Object.entries(caravan.cargo.stock)) {
@@ -180,10 +206,52 @@
     }
   }
 
+  function sendCaravan(state, route, cargo, kind) {
+    const id = 'caravana-' + state.nextCaravanId++;
+    const progress = Viaje.startTravel(route);
+    state.caravans.push({id, from: route.from, to: route.to, status: progress.status, route, progress,
+      cargo, departedDay: state.day, ...(kind && {kind})});
+    state.events.push({type: kind === 'tributo' ? 'tributo_despachado' : 'salida',
+      caravanId: id, from: route.from, to: route.to});
+  }
+
+  function collectTributes(state, router) {
+    const fiscal = tributes();
+    for (const {route, cargo} of fiscal.assessDay(state, router)) {
+      const local = state.nodes[route.from];
+      fiscal.debit(local, cargo);
+      local.lastTributeDay = state.day;
+      if (router.map.nodeById.get(route.from).type === 'pueblo') {
+        local.pendingTributes = fiscal.combine(local.pendingTributes, cargo);
+      } else {
+        sendCaravan(state, route, {...cargo, goods: {}}, 'tributo');
+      }
+    }
+  }
+
+  function forwardTributes(state, router) {
+    const fiscal = tributes();
+    // Reúne las caravanas de esta semana. Una demora larga no retiene todo el depósito.
+    const age = state.day % fiscal.period, cycle = state.day - age;
+    const collecting = new Set(age < fiscal.period - 1 ? state.caravans.filter(caravan =>
+      caravan.kind === 'tributo' && ACTIVE.has(caravan.status) && caravan.departedDay >= cycle).map(caravan => caravan.to) : []);
+    for (const node of router.map.world.nodes) {
+      const local = state.nodes[node.id];
+      if (node.type !== 'pueblo' || collecting.has(node.id) || !fiscal.hasCargo(local.pendingTributes)) continue;
+      const city = fiscal.cityOf(node, router);
+      const route = city && router.findRoute(node.id, city.id);
+      if (!route?.legs.length) continue;
+      const {cargo, remaining} = fiscal.takeShipment(local.pendingTributes);
+      sendCaravan(state, route, {...cargo, goods: {}}, 'tributo');
+      local.pendingTributes = remaining;
+    }
+  }
+
   function dispatch(state, router) {
     const settlements = router.map.world.nodes.filter(node => node.type !== 'posta');
     const incoming = new Map(settlements.map(node => [node.id, Object.fromEntries(RESOURCES.map(key => [key, 0]))]));
-    for (const caravan of state.caravans) if (ACTIVE.has(caravan.status)) {
+    for (const caravan of state.caravans) if (ACTIVE.has(caravan.status) &&
+        (caravan.kind !== 'tributo' || router.map.nodeById.get(caravan.to).type === 'ciudad')) {
       for (const [key, units] of Object.entries(caravan.cargo.stock)) incoming.get(caravan.to)[key] += units;
     }
     let dispatched = 0;
@@ -211,11 +279,7 @@
             source.goods[good]--;
           }
         }
-        const id = 'caravana-' + state.nextCaravanId++;
-        const progress = Viaje.startTravel(route);
-        state.caravans.push({id, from: route.from, to: route.to, status: progress.status, route, progress,
-          cargo: {stock: {[key]: units}, goods}, departedDay: state.day});
-        state.events.push({type: 'salida', caravanId: id, from: route.from, to: route.to});
+        sendCaravan(state, route, {stock: {[key]: units}, goods});
         dispatched++;
       }
     }
@@ -229,9 +293,14 @@
     next.events = [];
     produceDay(next, world);
     const router = Viaje.createRouter(worldMap, {canTraverse: (a, b) => standing(next, a.factionId, b.factionId) > -70});
+    for (const node of world.nodes) if (node.type === 'ciudad') tributes().admit(next.nodes[node.id]);
     const danger = riskByNode(next, router);
-    for (const caravan of next.caravans) if (ACTIVE.has(caravan.status)) continueCaravan(next, caravan, router, danger);
+    // Una caravana nueva sale al cierre de la jornada y empieza a avanzar al día siguiente.
+    const underway = next.caravans.slice();
+    collectTributes(next, router);
+    for (const caravan of underway) if (ACTIVE.has(caravan.status)) continueCaravan(next, caravan, router, danger);
     next.caravans = next.caravans.filter(caravan => ACTIVE.has(caravan.status) || next.day - caravan.finishedDay <= 30);
+    forwardTributes(next, router);
     dispatch(next, router);
     return next;
   }
@@ -249,11 +318,18 @@
         state.nextCaravanId < 1 || !state.nodes || !state.dangerZones || !state.relations ||
         !Array.isArray(state.caravans) || !Array.isArray(state.events)) fail('cabecera');
     if (Object.keys(state.nodes).length !== map.nodeById.size) fail('nodos');
+    const fiscal = tributes();
     for (const id of map.nodeById.keys()) {
       const node = own(state.nodes, id);
       if (!node?.stock || !RESOURCES.every(key => stockLevel(node.stock[key])) ||
           !node.goods || !Object.values(node.goods).every(n => Number.isSafeInteger(n) && n >= 0) ||
           !Array.isArray(node.blacksmith?.canCraft)) fail('reservas de ' + id);
+      for (const [key, value] of Object.entries(fiscal.defaults())) if (!Object.hasOwn(node, key)) node[key] = value;
+      const type = map.nodeById.get(id).type;
+      if (!fiscal.quantity(node.treasuryGold) || !fiscal.quantity(node.lastTributeDay) ||
+          node.lastTributeDay > state.day || node.lastTributeDay % fiscal.period !== 0 ||
+          !fiscal.validCargo(node.pendingTributes) ||
+          (type !== 'pueblo' && type !== 'ciudad' && fiscal.hasCargo(node.pendingTributes))) fail('tributos de ' + id);
     }
     const caravanIds = new Set();
     for (const caravan of state.caravans) {
@@ -266,6 +342,15 @@
           !caravan.cargo?.stock || !caravan.cargo?.goods ||
           !Object.entries(caravan.cargo.stock).every(([key, n]) => RESOURCES.includes(key) && stockLevel(n)) ||
           !Object.entries(caravan.cargo.goods).every(([key, n]) => WAR_GOODS.includes(key) && stockLevel(n))) fail('caravana');
+      if (caravan.kind !== undefined) {
+        const source = map.nodeById.get(caravan.from), destination = map.nodeById.get(caravan.to);
+        const townLeg = source.type === 'villa' && destination.type === 'pueblo' &&
+          source.parentCityId === destination.parentCityId && source.factionId === destination.factionId;
+        const cityLeg = source.type === 'pueblo' && destination.type === 'ciudad' && source.parentCityId === destination.id;
+        if (caravan.kind !== 'tributo' || (!townLeg && !cityLeg) ||
+            !fiscal.validCargo(caravan.cargo, 100) || !fiscal.hasCargo(caravan.cargo) ||
+            Object.keys(caravan.cargo.goods).length) fail('carga fiscal de ' + caravan.id);
+      }
       caravanIds.add(caravan.id);
       let from = route.from;
       for (const leg of route.legs) {
