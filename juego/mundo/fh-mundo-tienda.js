@@ -68,7 +68,8 @@
 
   function create({THREE, view, place, market, hogar, people, folk = people, el, hud, drawer, say, stow, h}) {
     const shops = {}, tag = el('button', 'm-price'); tag.type = 'button'; tag.hidden = true; tag.tabIndex = -1; tag.onclick = () => choose(); hud.append(tag); let focus = null, held = null, open = null, spin = 0, wait = 0;
-    for (const s of place.slots || []) if (market?.shops[s.shop]) (shops[s.shop] ||= {id: s.shop, slots: [], list: [], key: '', node: null}).slots.push(s);
+    const posadas = new Set((place.houses || []).filter(h => h.rooms?.some(r => r.tier)).map(h => h.id));
+    for (const s of place.slots || []) if (market?.shops[s.shop] && !posadas.has(s.shop)) (shops[s.shop] ||= {id: s.shop, slots: [], list: [], key: '', node: null}).slots.push(s);
     const minds = id => people.find(p => p.shop === id && p.w && p.mind), seller = id => { const p = minds(id); return p && p.mind.selling ? p : null; };
     // Un puesto en la calle se levanta al irse quien lo atiende; adentro, la mercancía se queda.
     const out = s => s.slots.some(q => q.house) || !!folk.find(p => p.shop === s.id && (p.mind?.selling || p.day && Rutina.at(p.day, h.minutes()).sells));

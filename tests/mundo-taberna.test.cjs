@@ -46,3 +46,48 @@ test('cada posada indica quién entrega las llaves en la barra', () => {
   }
   assert.equal(S.hospedaje({id: 'cocina', rooms: []}, V.people), '');
 });
+
+test('el posadero cobra por diálogo, respeta reservas y permite renovar y devolver', () => {
+  const facts = new Map(), nodo = () => ({append() {}, style: {}}), p = V.people.find(q => q.id === 'olmo');
+  function cliente(key) {
+    const market = T.market(V.shops), n = nodo();
+    const inn = S.create({market, place: villa, el: nodo, tool: nodo, hud: n, extras: n, Vajilla: D,
+      servicio: {}, coins: T.coins, store: {}, stow() {}, minute: () => 1100, me: () => ({}),
+      party: () => ({key, facts, fact: (id, v) => facts.set(id, {by: key, v})})});
+    const opcion = nombre => inn.recepcion(p).opciones.find(o => o.nombre.startsWith(nombre));
+    return {inn, market, opcion};
+  }
+  const a = cliente('uno'), b = cliente('dos'), lujo = 'Rentar habitación de lujo';
+  assert.equal(a.inn.recepcion(V.people.find(q => q.id === 'candela')), null);
+  assert.match(a.opcion('Consultar').hacer(), /De lujo: 1/);
+  const pendiente = b.opcion(lujo), saldo = b.market.purse, precio = a.market.price(S.LUJO);
+  const caja = a.market.shops.posada.coins;
+  assert.match(a.opcion(lujo).hacer(), /llave/);
+  assert.equal(a.market.shops.posada.coins, caja + precio);
+  assert.equal(b.opcion(lujo), undefined);
+  assert.match(pendiente.hacer(), /no quedan/);
+  assert.equal(b.market.purse, saldo);
+  const {room, until} = a.inn.mio;
+  a.opcion('Renovar').hacer();
+  assert.deepEqual(a.inn.mio, {room, until: until + 1440});
+  assert.equal(a.market.purse, saldo - 2 * precio);
+  a.opcion('Devolver').hacer();
+  assert.equal(a.inn.mio, null);
+  assert.ok(b.opcion(lujo));
+  b.market.purse = 0;
+  assert.match(b.opcion('Rentar habitación sencilla').hacer(), /faltan/);
+  assert.equal(b.inn.mio, null);
+  b.market.purse = saldo;
+  b.opcion('Rentar habitación sencilla').hacer();
+  assert.ok(b.inn.mio);
+});
+
+test('Olmo no toma pedidos aunque sea el único en la barra', () => {
+  const seat = villa.seats.find(s => s.house?.id === 'posada' && s.kind === 'sienta' && !s.room);
+  const guest = {id: 'yo', guest: true, w: {pos: [seat.at[0], seat.y, seat.at[1]], yaw: seat.yaw, height: 1.7, mode: 'rest', rest: {seat, k: 1, act: null}}};
+  const c = town(V, villa, ['olmo'], 780, {guest});
+  c.run(2);
+  assert.ok(c.service.mine());
+  assert.equal(c.service.call(), null);
+  assert.equal(c.service.ask({dish: 'sopa'}), false);
+});

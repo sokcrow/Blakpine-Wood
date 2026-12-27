@@ -149,7 +149,7 @@
     const vuelven = id => { const m = mod(now(), 1440), l = c.people().flatMap(p => (p.day || []).filter(e => e.where === id + '.mesas').map(e => e.at)).sort((a, b) => a - b), t = l.find(v => v > m) ?? l[0]; return t === undefined ? '' : ` Vuelven a las ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}.`; };
     function llama() {
       const M = servicio.mine(); if (!M || M.want) return; if (hoja) return; const v = servicio.call(); if (!v) return say('Nadie atiende las mesas ahora.' + vuelven(M.seat.house.id), 'ya', {short: 'Nadie atiende'});
-      if (!servicio.mozos(M.bar).length) return abre(v.p, 'Dime qué te llevo.'); if (v.near > 2.2) T().bubble(v.p, v.busy ? some(['Ahorita voy, déjame dejar esto.', 'Un momento y estoy contigo.']) : some(['¡Voy!', 'Ya voy para allá.']), 14);
+      if (v.near > 2.2) T().bubble(v.p, v.busy ? some(['Ahorita voy, déjame dejar esto.', 'Un momento y estoy contigo.']) : some(['¡Voy!', 'Ya voy para allá.']), 14);
     }
     btn.onclick = llama;
     // Lo que se dice al servir. A los demás se les oye de vez en cuando, no siempre.
@@ -171,22 +171,69 @@
     // En la barra solo se ofrecen los que están libres de verdad.
     function surte() { for (const h of casas) { const S = market.shops[h.id]; if (S) for (const t of [SIMPLE, LUJO]) if (t in S.stock) S.stock[t] = libres(h.rooms, t, tomado).length; } }
     /* Ya se pagó en la barra: escoge el libre, entrega la llave y dice cuál es. Pagar otra vez el mismo tipo alarga la renta un día. */
-    function renta(p, good) {
+    function renta(p, good, anunciar = true) {
       const h = casas.find(q => q.id === p.shop); if (!h) return false; const old = mio && de(mio.room), sigue = old && old.house === h && old.tier === good, r = sigue ? old : libres(h.rooms, good, tomado)[0]; if (!r) { surte(); return false; }
       const until = sigue ? mio.until + NOCHE : due(now()); if (!sigue) suelta(); mio = {room: r.id, until}; guarda(); avisa(r.id, until); surte(); const que = llamado(r), hoy = Math.floor(until / NOCHE) === Math.floor(now() / NOCHE);
+      if (!anunciar) return true;
       T().bubble(p, sigue ? `Te lo dejo un día más. Quédate con la llave.` : `Aquí está tu llave: es el ${low(que)}, subiendo la escalera. Se entrega ${hoy ? 'hoy' : 'mañana'} al mediodía.`, 12); say(`Tienes la llave del ${low(que)}, en el piso de arriba.`, 'good', {quiet: true}); return true;
+    }
+    // Cada acción vuelve a comprobar la llave y las reservas al pulsar.
+    function recepcion(p) {
+      const h = p.shop && casas.find(q => q.id === p.shop);
+      if (!h || !market.shops[h.id]) return null;
+      const propia = () => mio && de(mio.room);
+      const actual = propia();
+      const opciones = [];
+      const libresDe = tier => libres(h.rooms, tier, tomado).length;
+      const tarifa = p.deal?.k ?? 1;
+      const resumen = () => {
+        const simples = libresDe(SIMPLE), lujo = libresDe(LUJO);
+        return simples + lujo ? `Habitaciones sencillas libres: ${simples}. De lujo: ${lujo}.` : 'Tenemos todas las habitaciones ocupadas.';
+      };
+      function ofrecer(tier, titulo) {
+        const precio = market.price(tier, tarifa);
+        opciones.push({nombre: titulo + ' · ' + coins(precio), hacer() {
+          if (propia()?.id !== actual?.id || (actual && now() >= mio.until)) return 'Ha cambiado tu reserva. Consulta la disponibilidad.';
+          if (!actual && !libresDe(tier)) return 'Ya no quedan habitaciones de ese tipo.';
+          if (market.purse < precio) return 'Te faltan ' + coins(precio - market.purse) + ' para pagar la estancia.';
+          // Renovar conserva la misma habitación, incluso si no quedan otras libres.
+          if (!renta(p, tier, false)) return 'Esa habitación ya no está disponible.';
+          market.purse -= precio;
+          market.shops[h.id].coins += precio;
+          c.stow();
+          const r = propia(), dias = Math.floor(mio.until / NOCHE) - Math.floor(now() / NOCHE);
+          const salida = dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : 'en ' + dias + ' días';
+          return (actual ? 'Conserva tu llave.' : 'Aquí tienes tu llave.') + ' Te corresponde el cuarto ' + r.n + ', arriba. La salida es ' + salida + ' al mediodía.';
+        }});
+      }
+      if (!actual) {
+        if (libresDe(SIMPLE)) ofrecer(SIMPLE, 'Rentar habitación sencilla');
+        if (libresDe(LUJO)) ofrecer(LUJO, 'Rentar habitación de lujo');
+      } else if (actual.house === h) {
+        ofrecer(actual.tier, 'Renovar hospedaje por una noche');
+        opciones.push({nombre: 'Devolver la llave', hacer() {
+          if (propia()?.id !== actual.id) return 'Esa llave ya no está a tu nombre.';
+          suelta();
+          c.stow();
+          return 'Gracias por devolver la llave. Buen viaje.';
+        }});
+      }
+      opciones.push({nombre: 'Consultar disponibilidad', hacer: resumen});
+      const saludo = actual ? actual.house === h ? 'Tu cuarto es el ' + actual.n + '. ¿Necesitas algo?' : 'Primero devuelve la llave en la otra posada.'
+        : libresDe(SIMPLE) + libresDe(LUJO) ? 'Bienvenido. ¿Necesitas una habitación?' : resumen();
+      return {saludo, opciones};
     }
     let wait = 0;
     function step(dt) {
       const m = c.me(), M = servicio.mine(), s = !M || c.busy() ? '' : M.want ? 'viene' : hoja ? 'carta' : 'pide'; if (hoja && (!M || drawer.hidden || hoja.n.parentNode !== drawer)) { if (!M) cerrar(); else { hoja = null; servicio.no(); } }
       if (s !== was) { was = s; btn.hidden = !s || s === 'carta'; btn.disabled = s === 'viene'; I.face(c.doc, btn, 'comida', s === 'viene' ? 'Tu pedido viene en camino' : 'Pedir de comer o beber', 'P', s === 'viene' ? 'Ya viene' : 'Pedir'); }
       if (m && m.keys !== llave) m.keys = llave; const r = mio && de(mio.room); if (r) for (const d of r.doors) if (d.angle && !d.locked) d.relock = true; if ((wait -= dt) > 0) return; wait = 1; surte();
-      if (r && now() > mio.until) { const que = low(llamado(r)); suelta(); for (const d of r.doors) if (place.within(...[0, 2].map(i => m.pos[i]), m.pos[1] + .5) === r.house) d.locked = false; say(`Ya es mediodía: entregas la llave de tu ${que.replace(/ \d+$/, '')}. En la barra puedes rentarlo otra vez.`, '', {short: 'Se acabó la renta'}); }
+      if (r && now() >= mio.until) { const que = low(llamado(r)); suelta(); for (const d of r.doors) if (place.within(...[0, 2].map(i => m.pos[i]), m.pos[1] + .5) === r.house) d.locked = false; say(`Ya es mediodía: entregas la llave de tu ${que.replace(/ \d+$/, '')}. En la barra puedes rentarlo otra vez.`, '', {short: 'Se acabó la renta'}); }
     }
     // El letrero va sobre la puerta: se ve desde la escalera y se quita al estar dentro.
     function draw(pin, W, H) { const m = c.me(), r = mio && de(mio.room), d = r?.doors[0], at = d && d.handle(1), y = m && m.pos[1]; const far = at ? Math.hypot(at[0] - m.pos[0], at[2] - m.pos[2]) : 99; pin(pinta, at ? [at[0], at[1] + 1.25, at[2]] : [0, 0, 0], !!at && far < 14 && Math.abs(at[1] - 1 - y) < 1.6 && far > 1.6 && drawer.hidden, W, H); }
     if (mio) avisa(mio.room, mio.until);
-    return {step, draw, renta, habla, deja, dueno, llave, llama, carta, tomado: id => { const r = de(id); return !!r && tomado(r); }, get mio() { return mio; }, get puede() { return was === 'pide'; }, get abierta() { return !!hoja; }};
+    return {step, draw, renta, recepcion, habla, deja, dueno, llave, llama, carta, tomado: id => { const r = de(id); return !!r && tomado(r); }, get mio() { return mio; }, get puede() { return was === 'pide'; }, get abierta() { return !!hoja; }};
   }
   return {hospedaje, create, things, LOOSE, meson, refugio, gente, oficio, due, libres, llamado, SIMPLE, LUJO, SALIDA};
 });

@@ -118,8 +118,8 @@
   function create(place, {people = () => [], minute = () => 720, seen = () => true, busy = () => false, rnd = Math.random, fx = null, guest = () => null, talk = () => {}, left = () => {}} = {}) {
     const region = place.houses?.some(h => h.id === 'refugio') ? 'altas' : 'vado', mesas = new Map(), errands = new Map(), rest = new Map(), counters = {};
     const barOf = house => house?.id && place.spots?.[house.id + '.barra'] ? house.id + '.barra' : null, casaDe = spot => /^(.+)\.(barra|mesas)$/.exec(spot || '')?.[1] || null,
-      // Quienes atienden las mesas de esa casa ahora. Donde no hay, sirve quien está en la barra.
-      mozos = bar => people().filter(p => p.w && p.mind?.day?.job?.spot === bar.replace(/barra$/, 'mesas') && ['ground', 'door'].includes(p.w.mode)), keeper = bar => mozos(bar)[0] || people().find(p => p.w && p.mind?.day?.job?.spot === bar && p.mind.day.job.def?.sells && ['ground'].includes(p.w.mode)) || null, visible = M => seen(M.P.plate);
+      // Quienes atienden las mesas de esa casa ahora. La persona de la barra se encarga del hospedaje.
+      mozos = bar => people().filter(p => p.w && p.mind?.day?.job?.spot === bar.replace(/barra$/, 'mesas') && ['ground', 'door'].includes(p.w.mode)), keeper = bar => mozos(bar)[0] || null, visible = M => seen(M.P.plate);
     const wait = (M, a, b) => { M.act = null; M.pause = a + rnd() * (b - a); };
     function dishOf(M, id, left = 1) { return id ? {id, left, at: [...M.P.plate], to: null, still: 0} : null; }
     const cupOf = (M, c, level = 1) => c ? {...c, level, at: [...M.P.cup], to: null} : null;
@@ -184,7 +184,7 @@
       const post = p.mind?.day?.job?.spot, spot = barOf({id: casaDe(post)}), w = p.w; if (!spot || w.mode !== 'ground') return null; let E = errands.get(p.id); // Si se fueron todos antes de servirles, regresa con lo que trae.
       if (E && ['pide', 'lleva', 'rellena'].includes(E.kind) && !['vuelve', 'deja'].includes(E.stage) && !w.take && E.all.every(M => !M.p)) { if (E.kind === 'lleva' && E.stage !== 'arma' && E.tray) { E.stage = 'vuelve'; E.t = 0; E.step = null; } else drop(p, E); E = errands.get(p.id); }
       if (!E) {
-        if ((rest.get(p.id) || 0) > 0 || busy(p) || post === spot && mozos(spot).length) return null; const n = needs(spot); if (!n) return null; const [kind, M] = n; if (!visible(M) && !seen(w.pos)) { settleNow(kind, M); return null; }
+        if ((rest.get(p.id) || 0) > 0 || busy(p) || post === spot) return null; const n = needs(spot); if (!n) return null; const [kind, M] = n; if (!visible(M) && !seen(w.pos)) { settleNow(kind, M); return null; }
         // Quien lleva las mesas recoge en la ventana de la cocina; si otro ya está ahí, en el otro lado.
         const casa = casaDe(spot), pase = [casa + '.pase', casa + '.pase2'].filter(k => post !== spot && place.spots[k]), pick = pase.find(k => ![...errands.values()].some(e => e.pick === k)) || pase[0] || spot, bar = place.spots[pick]; let S = null; if (abs(M.seat.y - bar.y) < .6) for (const s of M.P.stands) { const q = reachable(s, stand, [bar.at[0], bar.y, bar.at[1]]); if (q) { S = {...q, yaw: s.yaw, m: s.m, near: s.m === M.P.m}; break; } } if (!S) { M.skip = true; settleNow(kind, M); M.skip = false; return null; }
         E = {kind, M, S, all: [M], bar: {at: [bar.at[0], bar.y, bar.at[1]], yaw: bar.yaw}, load: [], tray: null, stage: kind === 'lleva' ? 'arma' : 'va', t: 0, age: 0, shop: spot, post, pick};

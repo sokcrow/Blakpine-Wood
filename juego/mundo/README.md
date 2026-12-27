@@ -247,9 +247,9 @@ Lo chico y lo blando (`LOOSE` en `fh-mundo-cosas.js`) no choca, y una prueba rev
 ## Las tabernas y posadas
 
 - **Planos** (`fh-mundo-taberna.js`). `meson(id, {chico, guest})` y `refugio(id)` devuelven una casa con `tabiques` (muros de adentro con sus puertas) y `rooms`. Las villas usan el mesón, las chicas la versión chica y las de nieve el refugio.
-- **Quién atiende.** `gente()` da cocina, turno de mañana y turno de tarde. Quien está en `<casa>.mesas` toma el pedido (`pide`), recoge en `pase` o `pase2` y sirve; el posadero solo sirve si no hay nadie en las mesas.
+- **Quién atiende.** `gente()` da cocina, turno de mañana y turno de tarde. Quien está en `<casa>.mesas` toma el pedido (`pide`), recoge en `pase` o `pase2` y sirve. El posadero se ocupa del hospedaje y no toma pedidos.
 - **Pedir.** Al sentarte viene alguien y se abre la carta; el botón Pedir (P) lo vuelve a llamar. Se paga al pedir y se devuelve si te levantas antes.
-- **Cuartos.** `cuarto` y `cuarto_lujo` se rentan en la barra: das con un cuarto libre, su llave y hasta el mediodía siguiente. Se guarda en `lumen.<mapa>.cuarto` y se avisa a la partida con el hecho `r<mapa>.<cuarto>`. La cama de un cuarto ajeno no se puede usar.
+- **Cuartos.** `cuarto` y `cuarto_lujo` se rentan al hablar con el posadero. El diálogo permite consultar disponibilidad, renovar la misma habitación y devolver la llave antes de salir. Al pagar recibes la llave y la hora de salida. Se guarda en `lumen.<mapa>.cuarto` y se avisa a la partida con el hecho `r<mapa>.<cuarto>`. La cama de un cuarto ajeno no se puede usar.
 - **Barandal.** Un sólido con `barandal: true` no lo brincan los vecinos.
 
 ## La vajilla y el servicio de la posada

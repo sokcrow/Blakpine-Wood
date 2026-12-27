@@ -40,14 +40,25 @@
     function talk(p) {
       if (p.mind.asleep) return say(`${label(p)} duerme.`, 'ya', {short: 'Duerme'}); const armed = c.bare() && !c.focus(), v = Mente.prudent(p, 'platica', {armed}); c.turnTo(p.w.pos); p.chat = 5; sky.pass(1);
       const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)}; if (p.soul) r.text = charla.greet(p, hero, {...turn, ok: r.ok, tense: r.tense, night: sky.view.night > .6, wet: st.wet, tired: st.tired, armed: st.armed}); if (p.shop) p.deal = {k: r.tense ? 1.2 : r.ok ? .9 : 1, day: floor((sky.view.minute || 0) / 1440)}; p.b.feel(r.ok ? 'feliz' : r.tense ? 'enojo' : 'triste', 1.8); note(`${first(p)}: ${v.why}; Persuasión ${r.total} contra CD ${r.dc}.`); say(`Persuasión: ${r.total} contra CD ${r.dc}.`, r.ok ? 'good' : 'bad', {die: {n: r.total, dc: r.dc, ok: r.ok, name: 'Persuasión'}});
-      if (!v.ok && !r.ok) { bubble(p, r.text, 12); return say(`${label(p)}: «${r.text}»`, 'bad', {quiet: true}); } open = {p, r, asked: {}}; follow = null; show(`«${r.text}»`);
+      if (!v.ok && !r.ok) { bubble(p, r.text, 12); return say(`${label(p)}: «${r.text}»`, 'bad', {quiet: true}); } open = {p, r, asked: {}}; follow = null;
+      open.posada = !!c.recepcion?.(p);
+      show(open.posada ? '' : `«${r.text}»`);
     }
     function show(text, small = '') {
+      const hospedaje = c.recepcion?.(open.p);
+      if (open.posada && hospedaje && !text) text = '«' + hospedaje.saludo + '»';
       const {p, r} = open, head = el('header'), x = el('button', '', '✕'), cut = text.startsWith('«') ? text.lastIndexOf('»') + 1 : 0, speech = text.slice(1, max(1, cut - 1)).replace(/» «/g, ' '), rest = text.slice(cut).trim(), list = el('div', 'm-row'); x.type = 'button'; x.setAttribute('aria-label', 'Terminar la plática'); x.onclick = close; if (speech && open.last !== text) { open.last = text; bubble(p, speech, 12); c.tell?.(p.id, label(p), speech); } head.append(...[root.FHMundoMarco.portrait(doc, p.face)].filter(Boolean), el('h2', '', label(p)), x); const words = [speech && el('p', 'm-sordo', speech), rest && el('p', 'm-words', rest)].filter(Boolean); for (const n of words) n.setAttribute('role', 'status'); const add = (t, help, f) => { const b = el('button', '', t); b.type = 'button'; if (help) b.title = help; b.onclick = f; list.append(b); };
+      if (hospedaje && open.posada) {
+        for (const opcion of hospedaje.opciones) add(opcion.nombre, '', () => show('«' + opcion.hacer() + '»'));
+        add('Conversar', '', () => { open.posada = false; show('«' + r.text + '»'); });
+        add('Despedirse', '', close);
+        return paint();
+      }
+      if (hospedaje && !follow && !open.deal) add('Hospedaje', '', () => { open.posada = true; show(''); });
       const J = c.jobs?.(), deal = open.deal; if (deal) { for (const o of deal) add(o.name, '', () => { open.deal = null; const t = o.f(); sky.pass(1); keep(); if (t) show(/«/.test(t) ? t : `«${t}»`); }); add('Otra cosa', '', () => { open.deal = null; show(text, small); }); add('Adiós', '', close); return paint(); }
       if (p.soul && follow) { add('Pienso igual', '', () => chat(p, 'si')); add('No lo veo así', '', () => chat(p, 'no')); add('¿Por qué?', '', () => chat(p, 'porque')); add('Otra cosa', '', () => { follow = null; show(text, small); }); add('Adiós', '', close); return paint(); }
       if (J) { for (const j of J.ready(p.id)) add('Entregar ' + J.thing(j), '', () => { const t = J.deliver(j); if (t) show(t); }); if (J.has(p.id)) add('¿Hay trabajo?', '', () => { const o = J.ask(p.id); open.deal = o.options; show(`«${o.text}»`); }); }
-      if (!Mente.met(p, book)) add('¿Cómo te llamas?', '', () => ask(p)); if (market && p.shop && p.mind.selling) add('Vender lo que traes', '', () => { drawer.classList.remove('talk'); open = null; p.chat = 8; c.trade(p, r); });
+      if (!Mente.met(p, book)) add('¿Cómo te llamas?', '', () => ask(p)); if (!hospedaje && market && p.shop && p.mind.selling) add('Vender lo que traes', '', () => { drawer.classList.remove('talk'); open = null; p.chat = 8; c.trade(p, r); });
       if (p.soul) { const l = charla.subjects(p, hero, {...turn, storm: sky.view.fall > .3, night: sky.view.night > .6, temp: sky.view.temp}).filter(o => !open.asked[o.id]), mine = l.filter(o => !o.id.startsWith('tema:')); for (const o of [...l.filter(o => o.id.startsWith('tema:')), ...mine.slice(-1)]) add(o.title, '', () => chat(p, o.id)); if (!read[p.id] && Object.keys(open.asked).length) add('Fijarte en cómo es', 'Perspicacia', () => gaze(p)); }
       if (rumor) { const own = rumor.options(p.id).slice(0, 3); if (!own.some(o => o.verb === 'rumors')) add('¿Qué se oye por ahí?', '', () => hearsay(p)); for (const o of own) add(veil(o.title), o.help, () => pick(p, o)); } add('Adiós', '', close); paint();
       function paint() { drawer.className = 'm-panel talk'; drawer.setAttribute('aria-label', 'Plática'); drawer.replaceChildren(head, ...words, ...(small || read[p.id]?.length ? [el('p', 'm-help', small || read[p.id].join(' '))] : []), list); drawer.hidden = false; x.focus({preventScroll: true}); }
