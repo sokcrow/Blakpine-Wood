@@ -33,3 +33,9 @@ test('mover el mundo es de quien dirige: a un invitado no le salen Dirigir, Clim
   const j = src('fh-mundo-juego.js'); assert.match(j, /manda = banco \|\| !!mesa\.dirige \|\| !!mesa\.solo/); assert.match(j, /\.\.\.\(manda \? \[\{id: 'dirigir'/); assert.match(j, /\.\.\.\(manda \? \[\{id: 'clima'/);
 });
 test('el toque que abre una hoja no escoge lo que quedó debajo del dedo', () => { assert.match(src('fh-mundo-juego.js'), /if \(on && e\.detail && on !== pressed\) \{ e\.stopPropagation/); });
+test('el celular va acostado: la pantalla se arregla antes que nada y el marco suelto existe', () => {
+  const h = src('mesa.html'), p = src('fh-mundo-pantalla.js'); assert.ok(h.indexOf('fh-mundo-pantalla.js') < h.indexOf('fh-mundo.css')); assert.match(src('pantalla.html'), /mesa\.html'\+location\.search/); assert.match(p, /requestFullscreen/); assert.match(p, /lock\('landscape'\)/); assert.match(p, /rotate\(90deg\)/); assert.match(p, /pointer:coarse/);
+});
+test('el índice trae todo lo del jugador, y Dirigir solo a quien dirige', () => {
+  const j = src('fh-mundo-juego.js'), l = j.slice(j.indexOf("index.setAttribute('aria-label'"), j.indexOf('hud.append(index)')); for (const w of ['Mochila', 'Hoja', 'Conjuros', 'Diario', 'Descanso', 'Partida']) assert.ok(l.includes(`'${w}'`), w); assert.match(l, /manda \? \[\['dirigir'/); for (const [, i] of l.matchAll(/\['[a-z]+', '[A-Z][a-z]+', '([a-z]+)'\]/g)) assert.ok(I.DRAW[i], i);
+});

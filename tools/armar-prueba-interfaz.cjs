@@ -13,4 +13,5 @@ put('index.html', text('portal/index.html').replace(/<meta http-equiv="Content-S
 const seen = new Set(['juego/personajes/fh-personajes.js', 'juego/mundo/mesa.js']);
 put('juego/mundo/mesa.html', text('juego/mundo/mesa.html').replace(/(src|href)="([^":?]+)\?[^"]*"/g, '$1="$2"')); for (const m of text('juego/mundo/mesa.html').matchAll(/(?:src|href)="([^":?]+\.(?:js|css))/g)) seen.add(path.posix.normalize('juego/mundo/' + m[1]));
 for (const f of seen) if (!f.endsWith('.css')) copy(f); for (const f of ['mesa.css', 'fh-mundo.css']) put('juego/mundo/' + f, text('juego/mundo/' + f).replaceAll('../../portal/', '../../'));
+put('juego/mundo/pantalla.html', text('juego/mundo/pantalla.html').replace('../../portal/index.html', '../../index.html'));
 console.log(files + ' archivos en ' + out);

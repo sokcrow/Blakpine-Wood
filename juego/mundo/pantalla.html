@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0907">
+<title>Lumen · El mapa</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b0907;overscroll-behavior:none}iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#0b0907}</style>
+</head>
+<body>
+<script>
+// Cuando el mapa se abre suelto en un celular, sin portal/ alrededor, esta hoja hace de marco para poder girarlo (ver fh-mundo-pantalla.js).
+(function(){var f=document.createElement('iframe');f.title='El mapa de Lumen';f.allow='fullscreen; autoplay';f.src='mesa.html'+location.search;f.onload=function(){f.contentWindow.focus()};document.body.append(f);
+addEventListener('message',function(e){if(e.source===f.contentWindow&&e.data&&e.data.type==='LUMEN_SALIR')location.href=new URL('../../portal/index.html',document.baseURI).href})})();
+</script>
+</body>
+</html>

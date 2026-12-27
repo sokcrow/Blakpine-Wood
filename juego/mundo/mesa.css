@@ -18,3 +18,10 @@
 .entrando[data-lugar=odhar]{background-image:linear-gradient(#0b090759,#0b090733 40%,#0b0907f2 86%),url("../../portal/assets/lugares/odhar.webp")}.entrando[data-lugar=villa]{background-image:linear-gradient(#0b090759,#0b090733 40%,#0b0907f2 86%),url("../../portal/assets/lugares/villa.webp")}.entrando[data-lugar=puerto]{background-image:linear-gradient(#0b090759,#0b090733 40%,#0b0907f2 86%),url("../../portal/assets/lugares/puerto.webp")}
 .entrando .mesa-tambor,.entrando .mesa-entrar,.entrando .mesa-guia,.entrando .mesa-volver{display:none}.entrando .mesa-sala{align-self:flex-start;font-size:21px;font-weight:800;color:#f3e7cf}
 @media(prefers-reduced-motion:reduce){.mesa-elenco{scroll-behavior:auto}}
+/* El celular va acostado: a la izquierda a dónde vas, a la derecha la ruleta de quién eres. */
+@media(max-height:480px){
+.mesa-entrada{display:grid;grid-template:auto 1fr auto auto/minmax(0,44%) minmax(0,1fr);gap:4px 28px;padding:max(8px,var(--corte-a,0px)) max(20px,var(--corte-d,0px)) max(14px,var(--corte-b,0px)) max(24px,var(--corte-i,0px))}
+.mesa-entrada .mesa-volver{grid-area:1/1;justify-self:start}.mesa-entrada h1{grid-area:2/1;align-self:end;justify-self:start;margin:0 0 4px;text-align:left;font-size:clamp(42px,7.500vw,64px)}.mesa-sala{grid-area:3/1;justify-self:start;text-align:left}.mesa-entrada .mesa-entrar{grid-area:4/1;justify-self:start;margin-top:6px;min-height:56px}
+.mesa-guia{grid-area:1/2;align-self:center;justify-self:center}.mesa-tambor{grid-area:2/2/5/3;align-self:stretch;min-height:0;max-height:none;margin:0}.mesa-elenco strong{font-size:38px;max-width:44vw}
+.mesa-entrada.entrando{display:flex;padding-bottom:max(24px,var(--corte-b,0px))}
+}

@@ -101,8 +101,8 @@
       const foot = el('div', 'm-row m-foot'); foot.append(button('Usar esta ropa', () => { drawer.hidden = true; }, 'main')); drawer.replaceChildren(sheet('Su ropa'), el('p', 'm-help', gear.plain ? 'La lleva debajo de su atuendo y con ella duerme.' : 'La lleva debajo de la armadura; es lo que se le ve al quitársela.'), styles, el('h3', '', 'Camisa'), shirt, el('h3', '', 'Pantalón o falda'), pants, foot); drawer.className = 'm-panel m-low-panel'; paint();
       const c = view.cam; before_ = {yaw: c.yaw, far: c.far, pitch: c.pitch}; c.yaw = m.yaw + .3; c.far = 3.6; c.pitch = .16; frame(); bare();
     }
-    // El panel tapa la mitad de abajo: la vista se corre para que el cuerpo entero quede arriba.
-    const frame = () => { const w = root.innerWidth, t = root.innerHeight; view.camera.setViewOffset?.(w, t, 0, Math.round(t * .27), w, t); };
+    // El panel tapa la mitad de abajo, o la derecha en pantalla baja: la vista se corre para que se vea el cuerpo entero.
+    const frame = () => { const w = root.innerWidth, t = root.innerHeight; const low = t <= 480; view.camera.setViewOffset?.(w, t, low ? Math.round(w * .24) : 0, Math.round(t * (low ? .02 : .27)), w, t); };
     // Se cierra el probador: la ropa queda guardada y el cuerpo vuelve a traer lo que traía.
     async function fitted() {
       const v = trying; trying = null; drawer.classList.remove('m-low-panel'); Object.assign(view.cam, before_); view.camera.clearViewOffset?.(); try { store.setItem(WEAR, JSON.stringify({...closet(), [who]: v})); } catch { /* sin almacén dura lo que la partida */ }
@@ -118,7 +118,7 @@
           if (p.pyjama) wear(p.pyjama); else if (!making && !p.nude) { making = true; h.sew(p, E.outfit(p.spec, {level: 'nada', arms: false}, E.own(p.spec) || E.garments(E.clothes(null, p.name)))).then(n => { p.pyjama = n; n.b.group.visible = false; wear(n); }, error => { p.nude = true; console.error('[Lumen] ropa de dormir', p.id, error); }).finally(() => { making = false; }); } }
         if (p.abed) show(p.abed.pile); }
     }
-    return {load, saved, ropa, fresh, under: hero => E.garments(ropa(hero), !(hero.plain && hero.armorId === 'none')), dressing, ask, open, step, quit, outfit, spots: (from, o) => spots(place, h.stand, from, o), get gear() { return gear; }, get base() { return base; }, get busy() { return !!job || moving || !!trying; }, get shown() { return shown; },
+    return {load, saved, ropa, fresh, under: hero => E.garments(ropa(hero), !(hero.plain && hero.armorId === 'none')), dressing, ask, open, step, quit, outfit, spots: (from, o) => spots(place, h.stand, from, o), get gear() { return gear; }, get trying() { return !!trying; }, get base() { return base; }, get busy() { return !!job || moving || !!trying; }, get shown() { return shown; },
       // Para la ficha y el renglón de estado.
       ac: () => gear ? gear.ac(h.hero().dex) : 10, get quality() { return gear ? gear.quality : 1; }, status() { if (!gear || gear.full) return ''; const l = gear.level, w = l === 'nada' ? gear.plain ? 'En ropa sencilla' : 'Sin armadura' : l === 'media' ? 'Armadura a medias' : ''; return [w, gear.away.armas ? 'sin armas' : ''].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()); }};
   }
