@@ -72,10 +72,13 @@
     // Un puesto en la calle se levanta al irse quien lo atiende; adentro, la mercancía se queda.
     const out = s => s.slots.some(q => q.house) || !!folk.find(p => p.shop === s.id && (p.mind?.selling || p.day && Rutina.at(p.day, h.minutes()).sells));
     const near = (at, far) => { const p = h.me().pos; return hypot(at[0] - p[0], at[1] - p[2]) < far; };
+    // La ropa va aparte: es la prenda del Motor, doblada. La que falta se pide y el estante se acomoda al llegar.
+    const real = g => !!h.doblez && !!Ropero.PIECES[g];
+    function shelve(s, list) { for (const o of s.cloth || []) o.dispose(); s.cloth = []; for (const u of list) { const o = h.cloth(u.slot.good, u.at, u.slot.yaw + sin(u.at[0] * 7 + u.k * 3) * .12, .86); if (o) s.cloth.push(o); else if (h.doblez.get(u.slot.good) === null && !(s.asked ||= new Set()).has(u.slot.good)) { s.asked.add(u.slot.good); h.doblez.ask(u.slot.good).then(() => { s.key = ''; }); } } }
     function draw(o, list) { if (o.node) { view.unmodel(o.node); o.node = null; } if (list.length) { o.node = view.model(list); o.node.traverse(m => { m.frustumCulled = true; }); } }
     function stock(s) {
       const nearBy = s.slots.some(q => near(q.at, 34)), live = nearBy && out(s), hide = held && held.shop === s.id ? held.key : '', key = live ? JSON.stringify(market.shops[s.id].stock) + hide : 'no'; if (key === s.key) return; s.key = key; s.list = live ? shown(s.slots, market.shops[s.id].stock) : [];
-      draw(s, s.list.filter(u => !held || held.slot !== u.slot || held.k !== u.k).flatMap(u => put(figure(u.slot.good), {x: u.at[0], y: u.at[1], z: u.at[2], yaw: u.slot.yaw + sin(u.at[0] * 7 + u.k * 3) * .12})));
+      const seen = s.list.filter(u => !held || held.slot !== u.slot || held.k !== u.k); if (h.doblez) shelve(s, seen.filter(u => real(u.slot.good))); draw(s, seen.filter(u => !real(u.slot.good)).flatMap(u => put(figure(u.slot.good), {x: u.at[0], y: u.at[1], z: u.at[2], yaw: u.slot.yaw + sin(u.at[0] * 7 + u.k * 3) * .12})));
     }
     // La casa: el agua de la tinaja a su nivel, la cubeta junto a ella (si nadie la trae) y la comida, cada cosa donde se guarda.
     const homes = (place.homes || []).map(o => ({...o, node: null, key: ''}));
@@ -92,7 +95,7 @@
     // ---- escoger
     const today = () => floor(h.stamp() / 1440), rate = p => h.bare() ? 1.2 : p?.deal && p.deal.day === today() ? p.deal.k : 1;
     function label(u) { const g = GOODS[u.slot.good], p = seller(u.slot.shop); return [g.name, `${coins(market.price(u.slot.good, rate(p)))}`]; }
-    function lift(u) { const was = held; if (was?.node) view.unmodel(was.node); held = u ? {slot: u.slot, k: u.k, at: u.at, shop: u.slot.shop, key: '#' + u.slot.units[u.k].join(), node: view.model(put(figure(u.slot.good), {size: 1.12}))} : null; for (const s of [was?.shop, held?.shop]) if (s && shops[s]) stock(shops[s]); if (u) { const [a, b] = label(u); tag.replaceChildren(el('strong', '', a), el('span', '', b)); tag.setAttribute('aria-label', `Elegir: ${a}, ${b}`); } }
+    function lift(u) { const was = held; if (was?.cloth) was.cloth.dispose(); else if (was?.node) view.unmodel(was.node); const cl = u && real(u.slot.good) ? h.cloth(u.slot.good, u.at, u.slot.yaw) : null; held = u ? {slot: u.slot, k: u.k, at: u.at, shop: u.slot.shop, key: '#' + u.slot.units[u.k].join(), cloth: cl, node: cl ? cl.group : u && real(u.slot.good) ? null : view.model(put(figure(u.slot.good), {size: 1.12}))} : null; for (const s of [was?.shop, held?.shop]) if (s && shops[s]) stock(shops[s]); if (u) { const [a, b] = label(u); tag.replaceChildren(el('strong', '', a), el('span', '', b)); tag.setAttribute('aria-label', `Elegir: ${a}, ${b}`); } }
     // Lo que contesta quien vende va en su globo; en la hoja queda la mercancía y el trato.
     let told = ''; const tell = (p, what, o, secs = 9) => { const t = told = h.trato().charla.sell(p, what, o); if (open) h.trato().hold(p, t); else h.trato().bubble(p, t, secs); p.b.feel(what === 'vende' ? 'feliz' : what === 'nofia' ? 'triste' : 'calma', 1); return t; };
     function shut(word = false) { if (!open) return; const p = open.p; open = null; drawer.hidden = true; drawer.classList.remove('talk'); if (word && p) tell(p, 'adios', {}, 4); }

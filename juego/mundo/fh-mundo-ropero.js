@@ -74,7 +74,7 @@
     brazales: ['manos', 'Brazales de cuero', 200, 1, 2, 1, 'Protegen del latigazo de la cuerda.', 'guantes', '#7a4a2c', GOLD, adorn('manos', 'brazales', '#7a4a2c', GOLD), 'De arquero'],
     // pies
     botas: ['pies', 'Botas de camino', 100, 2, 2, 3, 'Suela gruesa y caña corta.', 'botas', '#5a3d2c', '#3a2a1e', shoe('bota_medieval', '#5a3d2c', '#8a6a4a'), 'Para andar'],
-    botas_altas: ['pies', 'Botas de montar', 300, 2, 2, 4, 'Hasta la rodilla. Brillan si las cuidas.', 'botas', '#2f2620', GOLD, shoe('bota_alta', '#2f2620', GOLD), 'De jinete'],
+    botas_altas: ['pies', 'Botas de montar', 300, 2, 2, 4, 'Hasta la rodilla. Brillan si las cuidas.', 'botas', '#4a382c', GOLD, shoe('bota_alta', '#4a382c', GOLD), 'De jinete'],
     mocasines: ['pies', 'Mocasines', 50, 2, 1, 1, 'Suaves y sin tacón.', 'zapatos', '#8a5a36', '#c9a05a', shoe('mocasin', '#8a5a36', '#c9a05a'), 'Ligeros'],
     botas_nieve: ['pies', 'Botas de nieve', 200, 2, 2, 4, 'Forradas y de suela ancha: pisan sobre la nieve, no adentro.', '', '', '', shoe('bota_piel', '#6a5038', '#d8dadd'), 'La nieve honda no te frena'],
     sandalias: ['pies', 'Sandalias', 20, 2, 1, 1, 'Cuero y aire. Para tierra caliente.', '', '', '', shoe('sandalias', '#7a5a3a', '#4a3020'), 'El calor te pega menos'],
@@ -104,7 +104,7 @@
     botas_elficas: ['pies', 'Botas élficas', 35000, 2, 2, 2, 'No hacen ruido ni sobre hojas secas.', 'botas', '#4a6b43', '#a9c98a', shoe('bota_alta', '#4a6b43', '#a9c98a'), 'Ventaja en Sigilo', {stealth: true}],
     botas_invierno: ['pies', 'Botas invernales', 35000, 2, 2, 4, 'La escarcha se aparta antes de que pises.', 'botas', '#7fa8c0', '#eef6fb', shoe('bota_piel', '#7fa8c0', '#eef6fb'), 'Ni nieve ni hielo te frenan, y quitan mucho frío', {snow: true, warm: .28, tie: true}],
     guantes_trepar: ['manos', 'Guantes de nadar y trepar', 30000, 1, 1, .5, 'La palma se pega a lo que toca.', 'guantes', '#3f7a7a', '#d8b25a', adorn('manos', 'guantes', '#3f7a7a', '#d8b25a'), 'Trepas y nadas sin perder velocidad', {climb: true, grip: true, tie: true}],
-    anteojos_noche: ['cara', 'Anteojos nocturnos', 25000, 1, 1, .3, 'Cristal oscuro que aclara la noche.', 'anteojos', '#3a3a44', '#9fe0c0', adorn('cara', 'lentes', '#3a3a44', '#9fe0c0'), 'Ves 60 pies a oscuras, en grises', {dark: 60}],
+    anteojos_noche: ['cara', 'Anteojos nocturnos', 25000, 1, 1, .3, 'Cristal oscuro que aclara la noche.', 'anteojos', '#3a3a44', '#9fe0c0', adorn('cara', 'lentes', '#c09a52', '#9fe0c0'), 'Ves 60 pies a oscuras, en grises', {dark: 60}],
     bufanda_brasa: ['cuello', 'Bufanda de brasa', 15000, 2, 1, .5, 'Tibia al tacto. Dicen que la tejieron junto a una forja.', 'rollo', '#d8653a', '#ffd98a', adorn('cuello', 'bufanda', '#d8653a', '#ffd98a'), 'Quita mucho frío', {warm: .3, ours: true}],
     camisa_brisa: ['torso', 'Camisa de brisa', 15000, 2, 2, .5, 'Se mueve aunque no haya viento.', 'camisa', '#bfe0e6', '#5d9ab0', top(cloth('blusa', '#bfe0e6', '#5d9ab0', {sleeve: 'campana', neck: 'v'})), 'Quita mucho calor', {cool: .7, ours: true}]
   };
