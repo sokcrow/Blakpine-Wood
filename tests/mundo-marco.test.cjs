@@ -25,3 +25,17 @@ test('los dibujos que se piden por nombre existen', () => {
 test('sentarse y acostarse viven en Descanso: no hay un botón siempre puesto', () => {
   const j = src('fh-mundo-juego.js'); assert.doesNotMatch(j, /restBtn|m-rest/); assert.match(j, /name: 'Descanso'/); assert.doesNotMatch(src('fh-mundo.css'), /\.m-rest/);
 });
+test('cada control lleva ícono y palabra, y no se vuelve a pintar si no cambió', () => {
+  const d = doc(), b = d.createElement('button'); let painted = 0; const set = b.replaceChildren; b.replaceChildren = (...n) => { painted++; set.apply(b, n); };
+  I.face(d, b, 'espada', 'Golpear', 'G', 'Golpear'); I.face(d, b, 'espada', 'Golpear', 'G', 'Golpear'); assert.equal(painted, 1); assert.equal(b.kids.at(-1).tag, 'em'); assert.equal(b.kids.at(-1).textContent, 'Golpear'); assert.equal(b.dataset.key, 'G');
+});
+test('mover el mundo es de quien dirige: a un invitado no le salen Dirigir, Clima ni Ritmo', () => {
+  const j = src('fh-mundo-juego.js'); assert.match(j, /manda = banco \|\| !!mesa\.dirige \|\| !!mesa\.solo/); assert.match(j, /\.\.\.\(manda \? \[\{id: 'dirigir'/); assert.match(j, /\.\.\.\(manda \? \[\{id: 'clima'/);
+});
+test('el toque que abre una hoja no escoge lo que quedó debajo del dedo', () => { assert.match(src('fh-mundo-juego.js'), /if \(on && e\.detail && on !== pressed\) \{ e\.stopPropagation/); });
+test('el celular va acostado: la pantalla se arregla antes que nada y el marco suelto existe', () => {
+  const h = src('mesa.html'), p = src('fh-mundo-pantalla.js'); assert.ok(h.indexOf('fh-mundo-pantalla.js') < h.indexOf('fh-mundo.css')); assert.match(src('pantalla.html'), /mesa\.html'\+location\.search/); assert.match(p, /requestFullscreen/); assert.match(p, /lock\('landscape'\)/); assert.match(p, /rotate\(90deg\)/); assert.match(p, /pointer:coarse/);
+});
+test('el índice trae todo lo del jugador, y Dirigir solo a quien dirige', () => {
+  const j = src('fh-mundo-juego.js'), l = j.slice(j.indexOf("index.setAttribute('aria-label'"), j.indexOf('hud.append(index)')); for (const w of ['Mochila', 'Hoja', 'Conjuros', 'Diario', 'Descanso', 'Partida']) assert.ok(l.includes(`'${w}'`), w); assert.match(l, /manda \? \[\['dirigir'/); for (const [, i] of l.matchAll(/\['[a-z]+', '[A-Z][a-z]+', '([a-z]+)'\]/g)) assert.ok(I.DRAW[i], i);
+});

@@ -234,12 +234,19 @@ Incluye material del System Reference Document 5.1 y 5.2.1 de Wizards of the Coa
 
 ## La pantalla (HUD)
 
-La pantalla es del mundo: íconos chicos en las orillas y nada en medio. `fh-mundo-marco.js` guarda los dibujos, los avisos, las fichas de estado y las pestañas.
+La pantalla es del mundo: controles en las orillas y nada en medio. `fh-mundo-marco.js` guarda los dibujos, los avisos, las fichas de estado y las pestañas; `fh-mundo.css` los viste con la identidad de la página (negro y dorado, vela, rosetón y papel; ver `portal/DESIGN.md`) y con sus mismas letras.
 
-- **Avisos**: se ve uno a la vez, arriba al centro, y dura 3.4 s cuando mucho. Se enseñan los de tono `good`, `bad` o `ya` (respuesta a lo que tocaste); sin tono, `say(texto)` va directo al Registro. `short` es lo que cabe en pantalla y `die: {n, dc, ok}` lo muestra como un dado. El texto entero siempre queda en Ficha → Registro.
-- **Botón principal**: su dibujo sale de `forAct(acción)`; la palabra acompaña las primeras tres veces que se usa cada acción (`lumen.sabe`) y luego se quita. Una acción nueva necesita su línea en `ACTS`; la prueba avisa si falta.
+- **Cada botón lleva ícono y palabra.** `face(doc, botón, ícono, nombre, tecla, palabra)` pone los tres. Los íconos son figuras llenas con remate en cuña, no líneas sueltas: uno nuevo va en `DRAW` con `P`, `S` u `O`.
+- **La vida es una vela** (`.m-vida`): la altura de la cera es `--hp`. El rosetón de la derecha junta los controles del pulgar; su centro se enciende (`data-luz`) solo cuando hay algo que hacer enfrente.
+- **Papel es para decidir**: pláticas, tratos y órdenes de la guardia, con el retrato de quien habla. Lo elegido se marca con el listón rojo.
+- **Quién ve qué**: `start({mesa: {salir, solo, dirige}})`. Dirigir, Clima y Ritmo solo le salen a quien dirige, a quien juega solo y al banco de pruebas.
+- **Con una hoja abierta** los controles se guardan (`.abierto`), y el toque que la abrió no cuenta para lo que quedó debajo del dedo.
+- **En el celular, siempre acostada y completa** (`fh-mundo-pantalla.js`). El mapa vive en un marco: lo pone `portal/`, o `pantalla.html` si se abre suelto. El mismo toque que entra pide pantalla completa y fija la orientación; donde no se puede, el marco se dibuja girado y el juego no se entera, porque el navegador le entrega los toques ya acomodados. Por eso las medidas de la pantalla baja (`max-height:480px`) son las del celular. Si se pierde al cambiar de app, el siguiente toque la recupera; se puede apagar en Partida → Controles. Lo que se escribe va en un renglón derecho, fuera del marco. `--corte-a|d|b|i` traen la muesca de la cámara.
+- **El índice** (`.m-indice`): con cualquier hoja abierta, Mochila, Hoja, Conjuros, Diario, Descanso y Partida quedan a un toque, siempre en la orilla derecha. En pantalla baja las hojas salen a un lado y la vista se corre (`aside`) para no tapar a quien tienes enfrente.
+- **Avisos**: se ve uno a la vez, arriba al centro, y dura 3.4 s cuando mucho. Se enseñan los de tono `good`, `bad` o `ya` (respuesta a lo que tocaste); sin tono, `say(texto)` va directo al Diario. `short` es lo que cabe en pantalla y `die: {n, dc, ok}` lo muestra como un dado. El texto entero siempre queda en la hoja, en Diario.
+- **Botón principal**: su dibujo sale de `forAct(acción)` y la palabra siempre lo acompaña. Una acción nueva necesita su línea en `ACTS`; la prueba avisa si falta.
 - **Agacharse** es un toque; mantenerlo es pecho a tierra. Asomarse, herramientas, farol y equipo aparecen solo cuando sirven.
-- **Descansar**: tocar la hora abre Descanso (corto, dormir, comer, sentarse), Esperar, Clima y Ritmo. No hay botón fijo para sentarse o acostarse; junto a una silla o una cama lo ofrece el botón principal, y si hay alguien enfrente gana Hablar.
+- **Descansar**: tocar la hora abre Descanso (corto, dormir, comer, sentarse), Esperar y, para quien dirige, Clima y Ritmo. No hay botón fijo para sentarse o acostarse; junto a una silla o una cama lo ofrece el botón principal, y si hay alguien enfrente gana Hablar.
 - Con ratón y teclado el mando es una barra baja con la tecla de cada ícono; los paneles se abren a un lado.
 
 ## El alma y la charla
@@ -251,7 +258,7 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - **`rules/dnd/fh-dnd-talk.js`**: arma lo que dicen. El Director (`common`, `theme`) compara los temas de los dos y lo que pasa alrededor, y sopla uno. La opinión sale del oficio y los rasgos; la forma, del temperamento, la INT y el CAR; lo que nota, de la SAB. El otro apoya, discute, pregunta o esquiva. Recuerdan de qué hablaron y cómo se cayeron.
 - **Para darles más de qué hablar** se agregan ideas sueltas a `TOPICS`: oraciones completas en minúscula y, tras «|», a quién le son propias. No hay que escribir diálogos. Es una gramática, no un modelo de lenguaje: dice lo que esas ideas permiten.
 - **Con el jugador**: apoyar, discutir o preguntar por qué cambia la confianza; con ella cuentan su pasado y lo que les preocupa. «Fijarte en cómo es» tira Perspicacia y deja anotado lo que descubriste.
-- **Vista del DM** (Ficha → Pruebas): el alma completa de cada vecino, volver a tirarla, y de qué platican y por qué.
+- **Vista del DM** (la hoja, en Dirigir): el alma completa de cada vecino, volver a tirarla, y de qué platican y por qué.
 - Los guiones del DM (`guiones`) siguen con las frases de `fh-dnd-story-text.js`: ahí manda la historia.
 
 ## Agua, despensa y tiendas a la vista
