@@ -61,7 +61,7 @@
   // A qué distancia se cambia de figura en esta pantalla. ahorro: 0 normal, 1 y 2 cuando el aparato va justo.
   const reach = (high, fov = 46, ahorro = 0) => CELLS.map(c => c * high / (2 * tan(fov * PI / 360) * FINE * (1 + ahorro * .7)));
   // Cada cuántos cuadros se acomoda un cuerpo a tantos metros. Fuera de cuadro casi no importa.
-  const pace = (d, shown, ahorro = 0) => !shown ? d < 5 ? 2 : 8 : d < 9 - ahorro * 2 ? 1 : d < 18 - ahorro * 4 ? 2 : d < 30 - ahorro * 6 ? 3 : 4;
+  const pace = (d, shown, ahorro = 0) => !shown ? d < 5 ? 2 : 8 : d < 8 - ahorro * 2 ? 1 : d < 15 - ahorro * 4 ? 2 : d < 24 - ahorro * 5 ? 3 : 5;
   /* Junta el tiempo de los cuadros que se salta y lo entrega de una vez: la animación no se atrasa. */
   function turno(p, dt, tick, every) { p.owed = (p.owed || 0) + dt; if (every > 1 && (tick + (p.seed8 || 0)) % every) return 0; const t = min(p.owed, .2); p.owed = 0; return t; }
   // Lo que ve la cámara, con margen para brazos y herramientas.
