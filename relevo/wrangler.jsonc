@@ -1,0 +1,10 @@
+{
+  // El camino de repuesto de Lumen. Publicar: npx wrangler deploy (desde esta carpeta).
+  "name": "lumen-relevo",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": {"ORIGENES": "https://sokcrow.github.io"},
+  "durable_objects": {"bindings": [{"name": "SALA", "class_name": "Sala"}]},
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["Sala"]}]
+}
