@@ -116,7 +116,7 @@
     const priority = p => p.watch || p.shop ? 12 : 0;
     let next = null, top = Infinity;
     for (const p of list) if (!active.has(p) && !p.busy && !p.gone) {
-      const at = whereabouts(p, minutes, place), d = far(at.at), score = d - priority(p) + (at.in ? 12 : 0);
+      const at = whereabouts(p, minutes, place), away = far(at.at), /* quien pasea sin que nadie lo vea anda por cualquier lado: le toca pasar por tu calle */ d = p.stray && at.act === 'pasea' ? away * .5 : away, score = d - priority(p) + (at.in ? 12 : 0);
       if (d < (at.in ? HOME : IN) && score < top) { top = score; next = p; }
     }
     if (!next) return {gone, next: null};
