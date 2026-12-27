@@ -4,7 +4,7 @@
   'use strict';
   var J = window.FHMundoJuntos, G = window.FHMundoJuego, PT = window.FHMundoPartida, C = window.FHMundoCreador, q = new URLSearchParams(location.search), $ = function (s) { return document.querySelector(s); };
   var host = null; try { host = window.parent !== window && window.parent.lumenMesa || null; } catch (e) { /* otra dirección: se usa lo de la página */ }
-  var PLACES = {odhar: 'Beinn Odhar', villa: 'Vado del Sauce', puerto: 'Puerto costero'}, map = (host && host.map) || q.get('mapa'); if (!PLACES[map]) map = 'odhar';
+  var PLACES = {odhar: 'Beinn Odhar', villa: 'Vado del Sauce', puerto: 'Puerto costero'}, map = (host && host.map) || q.get('mapa'); var made = window.FHMundoAldea && window.FHMundoAldea.from(map); if (made) PLACES[map] = made.name; if (!Object.prototype.hasOwnProperty.call(PLACES, map)) map = 'odhar';
   var id = (host && host.id) || q.get('partida') || 'solo', box = $('.mesa-entrada'), list = $('.mesa-elenco'), line = $('.mesa-sala'), go = $('.mesa-entrar'), buttons = [], started = false, front = -1;
   function leave() { try { if (window.FHMundo && window.FHMundo.live) window.FHMundo.stop(); } catch (e) { /* ya estaba cerrado */ } if (host) host.onExit(); else if (window.parent !== window) window.parent.postMessage({type: 'LUMEN_SALIR'}, '*'); else location.href = new URL('../../portal/index.html', document.baseURI).href; }
 
