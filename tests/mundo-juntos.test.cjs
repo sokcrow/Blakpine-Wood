@@ -86,3 +86,7 @@ test('un hecho torcido no entra y la cuenta no se rompe', () => {
   const h = hall(), a = h.enter('a'), b = h.enter('b'), A = J.session(a.room, h.clock); b.room.presence({b: 1, m: 'x', f: [['p', [1, 0], NaN, 'j1'], [3, 1, 1, 'j1'], ['ok', 'gana', 4, 'j1'], ['largo', 'x'.repeat(90), 5, 'j1'], null], h: ['x'], D: 5, y: 7});
   assert.deepEqual([...A.facts.keys()], ['ok']); const m = A.mates.get('b'); assert.equal(m.vital, null); assert.equal(m.war, null); assert.equal(m.talk, null); A.fact('ok', 'habla'); assert.equal(A.facts.get('ok').n, 5); A.close();
 });
+test('lo que te contesta un vecino les llega a los demás, y lo mal hecho se ignora', () => {
+  const h = hall(), A = h.enter('a'), a = J.session(A.room, h.clock), b = J.session(h.enter('b').room, h.clock); a.say(['mairi', 'Panadera', 'El pan sale a las seis.']); assert.deepEqual(b.mates.get('a').said, {id: 'mairi', who: 'Panadera', text: 'El pan sale a las seis.'});
+  a.say(['m', 'x', 'z'.repeat(900)]); assert.equal(b.mates.get('a').said.text.length, 320); a.say(null); assert.equal(b.mates.get('a').said, null); for (const g of ['hola', ['x', 'y', {}], ['x', 'y', ''], ['x', 'y']]) { A.room.presence({g}); assert.equal(b.mates.get('a').said, null); }
+});
