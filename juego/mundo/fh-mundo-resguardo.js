@@ -3,19 +3,31 @@
   'use strict';
   function create(place, people, view) {
     const homes = [];
+    const locks = place.space.shutterLocks = new WeakMap();
     for (const house of place.houses) {
       const residents = people.filter(p => p.home === house.id && !p.watch && !p.target);
       if (!house.privateWindows || !house.id || !residents.length || house.rooms?.length || people.some(p => p.shop === house.id || p.watch && p.home === house.id)) continue;
       const doors = place.doors.filter(d => d.house === house && !d.room && !d.lock);
       for (const d of doors) { d.lock = 15; d.privateHome = house.id; }
-      homes.push({house, residents, doors, closed: null, node: null, solids: []});
+      homes.push({opened: new Set(), house, residents, doors, closed: null, node: null, solids: []});
     }
     function change(o, closed) {
       if (closed === o.closed) return;
       o.closed = closed;
+      o.opened.clear();
+      render(o);
+    }
+    function render(o) {
       if (o.node) view.unmodel(o.node);
       place.space.drop(o.solids);
-      const list = o.house.shutters.flatMap(w => closed ? w.closed : w.open);
+      const list = o.house.shutters.flatMap(w => {
+        if (!o.closed || o.opened.has(w)) return w.open;
+        locks.set(w.closed[0], () => {
+          o.opened.add(w);
+          render(o);
+        });
+        return w.closed;
+      });
       o.solids = list.filter(s => !s.ghost);
       place.space.add(o.solids);
       o.node = list.length ? view.model(list) : null;

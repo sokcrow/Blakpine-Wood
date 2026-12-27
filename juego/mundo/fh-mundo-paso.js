@@ -73,7 +73,17 @@
     // Qué haría el botón en este momento, y con qué palabra se ofrece.
     function offer(dx, dz) {
       if (me.mode === 'hang') return {act: 'Subir'}; if (me.mode === 'climb' || me.mode === 'ladder') return {act: 'Soltarse'}; if (me.mode === 'rest') return {act: 'Levantarse'}; if (me.mode === 'swim') { const o = shore(dx, dz), l = !o && rungs(dx, dz); return o ? {act: 'Salir del agua', o} : l && !l.top ? l : me.diving ? {act: 'Salir a flote'} : {act: 'Sumergirse'}; } if (me.mode !== 'ground' || me.slim > .5) return null; if (me.lying) return {act: 'Levantarse'}; if (me.prone > 0) return null;
-      const d = doorway(dx, dz); if (d) return d; const l = rungs(dx, dz); if (l) return l; const seat = seatBy(dx, dz); if (seat) return {act: seat.kind === 'acuesta' ? 'Acostarse' : 'Sentarse', seat};
+      const d = doorway(dx, dz); if (d) return d;
+      if (space.shutterLocks) {
+        const [x,y,z] = me.pos;
+        const hit = space.ray([x,y + 1.38,z], [dx,0,dz], 1.35);
+        const shutter = hit && space.shutterLocks.get(hit.s);
+        if (shutter) {
+          const pick = who.tools != null && who.tools >= who.athletics;
+          return {act: pick ? 'Abrir cerradura' : 'Forzar ventana', shutter, pick, dc:15, mod:pick ? who.tools : who.athletics};
+        }
+      }
+      const l = rungs(dx, dz); if (l) return l; const seat = seatBy(dx, dz); if (seat) return {act: seat.kind === 'acuesta' ? 'Acostarse' : 'Sentarse', seat};
       const o = probe(dx, dz, R + .55), w = window(dx, dz); if (w) return {act: me.hurry ? 'Saltar por la ventana' : 'Pasar por la ventana', w}; if (o) {
         const k = o.rise / tall, c = k > .62 && under(dx, dz); if (c) return c; if (o.room > tall * .55) { if (o.over && k < .72) return {act: 'Pasar', o}; if (k < .8) return {act: 'Subir', o}; if (o.rise <= who.reach) return {act: 'Trepar', o}; if (o.rise <= who.reach + who.highStill) return {act: 'Alcanzar el borde', o}; }
         if (o.grip) return {act: 'Escalar', o, dc: slick(o.grip, o).dc}; if (o.rise > who.reach) return {act: 'Saltar', o, why: o.rise < Infinity && o.rise <= who.reach + who.high ? 'Alcanzas el borde si llegas con carrera' : 'No hay de dónde agarrarse'};
@@ -118,6 +128,10 @@
       if (me.mode === 'rest') return rise(); if (me.mode === 'swim') { const e = offer(dx, dz); if (e.o) return up(e.o); if (e.ladder) return mount(e.ladder); me.diving = !me.diving; return; }
       if (me.mode !== 'ground' || rest > 0) return; const e = offer(dx, dz); if (!e) return; const o = e.o; if (e.act === 'Levantarse') return void lie(false); if (e.act === 'Pecho a tierra') return void lie(true);
       if (me.draw > 0 && ['Trepar', 'Escalar', 'Alcanzar el borde'].includes(e.act) && stow()) { me.after = {want, dx, dz, run}; return say('guarda'); }
+      if (e.shutter) {
+        if (tired <= 0 && unlock(e, 'Ventana cerrada', e.dc)) e.shutter();
+        return;
+      }
       if (e.seat) return void sit(e.seat); if (e.door) return operate(e, run, manual); if (e.ladder) return e.top ? descend(e.ladder) : mount(e.ladder); if (e.w) return through(e.w, run);
       if (me.crouch > .5 && room(...me.pos) < tall * .97 && e.act === 'Saltar') return say('techo');
       if (e.act === 'Pasar') return over(o, run); if (e.act === 'Subir' || e.act === 'Trepar') return up(o); if (e.act === 'Escalar') return void cling(o);
@@ -368,10 +382,17 @@
     }
     /* Se toma la manija que se tiene más cerca, desde donde se esté, y se empuja o se jala. Un toque la abre o la cierra por completo; «manual»: quien juega
      * la mueve (input.swing, radianes) mientras mantiene el botón. Pasada cierta velocidad ya no se acompaña: sigue por su cuenta. */
+    function unlock(e, name, dc) {
+      const d = roll(), total = d + e.mod, ok = total >= dc;
+      say('tirada', {skill: e.pick ? 'Herramientas de ladrón' : 'Atletismo', d, mod:e.mod, total, dc, ok, name,
+        good:e.shutter ? 'El postigo cede.' : e.pick ? 'La cerradura cede.' : 'La puerta cede.', bad:'No cede.'});
+      if (!ok) tired = 1.2;
+      return ok;
+    }
     function operate(e, run, manual = false) {
       const d = e.door, shut = e.act === 'Cerrar', p = me.pos, f = d.face(p); let force = false;
       if (manual && !shut && !d.locked) d.cancelDeferred?.();
-      if (d.locked) { manual = false; if (tired > 0) return; const sum = 10 + e.mod; let ok = e.key || sum >= d.lock; if (!ok) { const r = roll(), total = r + e.mod; ok = total >= d.lock; say('tirada', {skill: e.pick ? 'Herramientas de ladrón' : 'Atletismo', d: r, mod: e.mod, total, dc: d.lock, ok, name: 'Puerta con llave', good: e.pick ? 'La cerradura cede.' : 'La puerta cede.', bad: 'No cede.'}); } force = !e.pick && !e.key; if (ok) { d.locked = false; say('puerta', {ok, pick: e.pick}); } else tired = 1.2; e.ok = ok; } else e.ok = true;
+      if (d.locked) { manual = false; if (tired > 0) return; const ok = e.key || unlock(e, 'Puerta con llave', d.lock); force = !e.pick && !e.key; if (ok) { d.locked = false; say('puerta', {ok, pick: e.pick}); } e.ok = ok; } else e.ok = true;
       // La mano es la que queda de ese lado, así el brazo no cruza el cuerpo. Si esa lleva el arma, la otra.
       const h = d.handle(f), {m} = d.frame(), off = (h[0] - p[0]) * -m[1] * f + (h[2] - p[2]) * m[0] * f, hand = spare() || (abs(off) < .06 ? f > 0 ? 'L' : 'R' : off > 0 ? 'L' : 'R'), way = d.way || d.only || -f;
       me.mode = 'door'; me.vel = [0, 0, 0]; me.crouch = min(me.crouch, .82); d.busy = me;

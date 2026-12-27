@@ -111,7 +111,8 @@ test('puerta: empujarla la abre de los dos lados, alejándose de quien pasa, y s
 test('puerta con llave: no cede al empujar; forzarla tira contra su CD y el pícaro usa sus herramientas',()=>{
  let d=2;const s=shut({lock:15}),said=[],w=M.walker(s,M.traits({str:10}),{at:[0,0,1.6],roll:()=>d,tell:e=>said.push(e)});hold(w,120,{z:1});assert.ok(!s.doors[0].open);assert.equal(w.offer.act,'Forzar');
  hold(w,140,i=>({act:i<3}));assert.ok(!s.doors[0].open);assert.equal(said.filter(e=>e.kind==='tirada').length,1);d=19;hold(w,100,i=>({act:i<3}));assert.ok(s.doors[0].open);
- const q=M.walker(shut({lock:15}),M.traits({str:8,dex:18,prof:3,tools:1}),{at:[0,0,2]});hold(q,2,{});assert.equal(q.offer.act,'Abrir cerradura');assert.equal(q.offer.mod,7);
+ const q=M.walker(shut({lock:15}),M.traits({str:8,dex:18,prof:3,tools:1}),{at:[0,0,2],roll:()=>1,tell:e=>said.push(e)});hold(q,2,{});assert.equal(q.offer.act,'Abrir cerradura');assert.equal(q.offer.mod,7);
+ hold(q,60,i=>({act:i<3}));assert.equal(said.filter(e=>e.kind==='tirada').at(-1).skill,'Herramientas de ladrón');assert.equal(said.filter(e=>e.kind==='tirada').at(-1).ok,false);
 });
 test('una puerta no atraviesa a quien está en medio',()=>{const s=shut(),d=s.doors[0],w=M.walker(s,M.traits(STRONG),{at:[0,0,1.8]}),other={pos:[.1,0,3.6],height:1.7};s.bodies=()=>[w,other];hold(w,200,{z:1});assert.ok(Math.abs(d.angle)<.9);assert.equal(d.busy,w.mode==='door'?w:null);});
 const hole=(floor=0)=>{const s=world(F.box(0,0,3,6,floor+.95,.24),F.box(0,floor+2.05,3,6,1.5,.24),F.box(-1.75,floor+.95,3,2.5,1.1,.24),F.box(1.75,floor+.95,3,2.5,1.1,.24),...(floor?[F.box(0,floor-.2,1.4,6,.2,2.9)]:[]));return s;};

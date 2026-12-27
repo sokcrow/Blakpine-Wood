@@ -88,3 +88,26 @@ test('las casas de vecinos generados también se cierran', () => {
   for (const h of r.homes) for (const d of h.doors) d.settle(.05);
   assert.ok(r.homes.some(h => h.house.id === "n1" && h.closed && h.doors.some(d => d.locked) && h.house.shutters.length));
 });
+
+test('forzar una ventana exige tirada y solo abre el postigo elegido', () => {
+  const M = mundo('paso'), place = L.place(V), events = [];
+  const r = FHMundoResguardo.create(place,[{home:'casa-rosa'}],{model:l=>l,unmodel(){}});
+  r.step(1320);
+  const h = r.homes[0], [a,b] = h.house.shutters.map(w=>w.closed[0]);
+  const [x,,z] = a.lo.map((v,i)=>(v+a.hi[i])/2);
+  const dir = Math.atan2(h.house.center[0]-x,h.house.center[1]-z);
+  const yaw = Math.round(dir/(Math.PI/2))*Math.PI/2;
+  const attempt = (tools,die) => {
+    const w = M.walker(place.space,M.traits({tools,dex:18,prof:3}),{
+      at:[x-.65*Math.sin(yaw),h.house.y,z-.65*Math.cos(yaw)],yaw,roll:()=>die,tell:e=>events.push(e)});
+    w.step(.03,{});
+    assert.ok(w.offer?.shutter, w.offer?.act);
+    w.step(.03,{act:true});
+    return events.filter(e=>e.kind==='tirada').at(-1);
+  };
+  assert.equal(attempt(1,1).ok,false);
+  assert.ok(h.solids.includes(a));
+  assert.equal(attempt(0,1).skill,'Atletismo');
+  assert.equal(attempt(1,8).skill,'Herramientas de ladrón');
+  assert.ok(!h.solids.includes(a) && h.solids.includes(b));
+});
