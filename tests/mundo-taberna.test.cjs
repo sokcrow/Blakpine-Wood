@@ -38,3 +38,11 @@ test('la llave abre solo tu cuarto; un compañero no puede rentar el mismo', () 
   for (const s of villa.seats) s.by = null; const olmo = {shop: 'posada'}, a = mk('a', {pos: [0, 0, 0]}), b = mk('b', {pos: [0, 0, 0]}); assert.ok(a.renta(olmo, S.LUJO)); assert.equal(b.renta(olmo, S.LUJO), false, 'solo hay uno de lujo'); assert.ok(b.renta(olmo, S.SIMPLE)); assert.notEqual(a.mio.room, b.mio.room);
   const mine = villa.doors.find(d => d.room === a.mio.room), other = villa.doors.find(d => d.room === b.mio.room); assert.ok(a.llave(mine)); assert.ok(!a.llave(other)); assert.ok(a.dueno(villa.seats.find(s => s.room === b.mio.room))); assert.ok(!a.dueno(villa.seats.find(s => s.room === a.mio.room))); const until = a.mio.until; a.renta(olmo, S.LUJO); assert.equal(a.mio.until, until + 1440); assert.equal(mk('a', {pos: [0, 0, 0]}).mio.room, a.mio.room, 'se guarda al salir');
 });
+
+test('cada posada indica quién entrega las llaves en la barra', () => {
+  for (const [place, map, id, nombre] of [[villa, V, 'posada', 'Olmo'], [odhar, O, 'refugio', 'Mársali']]) {
+    const casa = place.houses.find(h => h.id === id);
+    assert.equal(S.hospedaje(casa, map.people), 'Para rentar un cuarto, habla con ' + nombre + ' en la barra.');
+  }
+  assert.equal(S.hospedaje({id: 'cocina', rooms: []}, V.people), '');
+});

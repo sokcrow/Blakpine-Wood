@@ -115,6 +115,11 @@
   const due = minute => { const day = Math.floor(minute / NOCHE), of = minute - day * NOCHE; return (of < 300 ? day : day + 1) * NOCHE + SALIDA; };
   /* rooms: los de una casa. taken(room): si alguien más lo tiene. Devuelve los libres de ese precio. */
   const libres = (rooms, tier, taken) => rooms.filter(r => r.tier === tier && !taken(r));
+  function hospedaje(casa, gente) {
+    if (!casa?.rooms?.some(r => r.tier)) return '';
+    const nombre = gente.find(p => p.shop === casa.id)?.name?.split(',')[0];
+    return nombre ? 'Para rentar un cuarto, habla con ' + nombre + ' en la barra.' : 'Pregunta por los cuartos en la barra.';
+  }
   const llamado = r => r.tier === LUJO ? 'Cuarto de lujo' : 'Cuarto ' + r.n;
   /* ---- lo que puede hacer quien juega: pedir sentado a la mesa y rentar un cuarto con su llave.
    * No pide permisos: sentarse basta para que alguien venga. Cada aparato lleva a sus propios vecinos; de los cuartos sí se avisan entre todos cuáles están tomados. */
@@ -133,7 +138,7 @@
       const cost = () => (hoja.dish ? market.price('comida') : 0) + (hoja.cup ? market.price(hoja.cup[3]) : 0), tiles = [], tile = (kind, v, name, good) => { const b = el('button'); b.type = 'button'; b.append(el('strong', '', name), el('small', '', S?.stock[good] > 0 ? coins(market.price(good)) : 'Hoy ya no queda')); b.disabled = !(S?.stock[good] > 0); b.onclick = () => { hoja[kind] = hoja[kind] === v ? null : v; paint(); }; tiles.push([b, kind, v]); grid.append(b); };
       const paint = () => { const n = cost(), falta = n - market.purse; for (const [b, k, v] of tiles) b.setAttribute('aria-pressed', String(hoja[k] === v)); ok.disabled = !n || falta > 0; ok.textContent = !n ? 'Escoge algo' : falta > 0 ? `Te falta ${coins(falta)}` : `Pedir · ${coins(n)}`; };
       for (const d of carta()) tile('dish', d, PLATOS[d].name, 'comida'); for (const b of BEBER) tile('cup', b, b[2], b[3]);
-      for (const b of [x, ok, no]) b.type = 'button'; x.setAttribute('aria-label', 'Cerrar la carta'); const deja = () => { servicio.no(); cerrar(); }; x.onclick = no.onclick = deja; ok.onclick = () => pide(); head.append(el('h2', '', 'La carta'), x); help.textContent = `Traes ${coins(market.purse)}. Te lo llevan a la mesa.`; row.append(ok, no);
+      for (const b of [x, ok, no]) b.type = 'button'; x.setAttribute('aria-label', 'Cerrar la carta'); const deja = () => { servicio.no(); cerrar(); }; x.onclick = no.onclick = deja; ok.onclick = () => pide(); head.append(el('h2', '', 'La carta'), x); help.textContent = `Traes ${coins(market.purse)}. Te lo llevan a la mesa.` + (' ' + hospedaje(M.seat.house, c.people())).trimEnd(); row.append(ok, no);
       drawer.className = 'm-panel talk'; drawer.setAttribute('aria-label', 'La carta'); drawer.replaceChildren(head, grid, help, row); drawer.hidden = false; hoja.n = head; paint();
     }
     function pide() {
@@ -183,5 +188,5 @@
     if (mio) avisa(mio.room, mio.until);
     return {step, draw, renta, habla, deja, dueno, llave, llama, carta, tomado: id => { const r = de(id); return !!r && tomado(r); }, get mio() { return mio; }, get puede() { return was === 'pide'; }, get abierta() { return !!hoja; }};
   }
-  return {create, things, LOOSE, meson, refugio, gente, oficio, due, libres, llamado, SIMPLE, LUJO, SALIDA};
+  return {hospedaje, create, things, LOOSE, meson, refugio, gente, oficio, due, libres, llamado, SIMPLE, LUJO, SALIDA};
 });
