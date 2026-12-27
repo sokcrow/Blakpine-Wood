@@ -10,6 +10,7 @@
   const {hypot, min, max, floor, round, abs} = Math, DAY = 1440;
   /* Cada cosa que se puede hacer: con qué cuerpo (work), si se hace sentado o acostado (rest), y si la lluvia la corta (open). */
   const ACTS = Object.freeze({
+    misa: {work:'reza', name:'oficia la misa'}, asiste: {rest:'sienta', name:'escucha la misa'},
     duerme: {rest: 'acuesta', name: 'duerme'}, come: {rest: 'sienta', act: 'come', name: 'come'}, bebe: {free: true, rest: 'sienta', act: 'bebe', name: 'bebe en la posada'}, descansa: {free: true, rest: 'sienta', name: 'descansa'}, labora: {rest: 'sienta', name: 'trabaja en lo suyo'}, despacha: {rest: 'sienta', name: 'atiende los asuntos del lugar'}, oye: {free: true, rest: 'sienta', name: 'reza en silencio'}, platica: {free: true, rest: 'sienta', name: 'platica en la plaza', open: true},
     vende: {work: 'ofrece', name: 'atiende su puesto', sells: true}, forja: {work: 'forja', name: 'trabaja en la forja', sells: true}, amasa: {work: 'amasa', name: 'amasa el pan'}, cocina: {work: 'cuida', name: 'cocina'}, atiende: {work: 'ofrece', name: 'atiende las mesas'}, cava: {work: 'cava', name: 'trabaja la tierra', open: true}, pesca: {work: 'pesca', name: 'pesca', open: true}, reza: {work: 'reza', name: 'reza'}, cuida: {work: 'cuida', name: 'cuida el templo'}, carga: {work: 'carga', name: 'trabaja', open: true}, entrena: {work: 'entrena', name: 'entrena'},
     pasea: {name: 'anda por la calle', open: true, stroll: true}, fuera: {name: 'vuelve a su casa', away: true},
@@ -20,6 +21,35 @@
   function day(list) { return list.map(t => { const [h, act, ...where] = t.split(' '), [a, b = 0] = h.split(':').map(Number); if (!ACTS[act]) throw Error('RUTINA_DESCONOCIDA: ' + act); return Object.freeze({at: a * 60 + b, act, where: where.join(' ') || 'casa', ...ACTS[act]}); }).sort((a, b) => a.at - b.at); }
   // Lo que toca a esa hora. Antes de la primera del día sigue valiendo la última de ayer.
   function at(plan, minutes) { const m = ((minutes % DAY) + DAY) % DAY; let e = plan[plan.length - 1]; for (const v of plan) if (v.at <= m) e = v; return e; }
+  // La convocatoria comparte reloj con los vecinos simulados a distancia.
+  const MISA = {inicio: 600, fin: 640, partes: [
+    [0, 'Sean bienvenidos. Recordemos a quienes hoy no pudieron venir.'],
+    [8, 'Quien tenga pan de sobra, que lo comparta con su vecino.'],
+    [18, 'Inclinemos la cabeza. Pidamos amparo para quienes andan por los caminos.'],
+    [30, 'Que no falte abrigo en nuestras casas ni consuelo en las horas difíciles.'],
+    [37, 'Vayan en paz. Que sus manos lleven alivio a quien lo necesite.']
+  ]};
+  function convocar(place, gente) {
+    for (const casa of ['templo','capilla']) {
+      const altar = casa + '.altar';
+      if (!place.spots[altar]) continue;
+      const guia = gente.find(p => p.home === casa && p.day?.some(e => e.act === 'reza' && e.where === altar));
+      if (!guia) continue;
+      guia.misa = {at:MISA.inicio-20, act:'misa', where:altar, ...ACTS.misa};
+      const libres = gente.filter(p => p !== guia && p.day?.length && p.home && !p.watch && !p.shop && !p.staff && !p.target && !p.stray &&
+        !['duerme','corre','despacha','acarrea','cocina','atiende'].includes(at(p.day,MISA.inicio).act));
+      const habitual = p => p.devout || p.day.some(e => e.act === 'oye' && e.where === casa);
+      libres.sort((a,b) => Number(habitual(b))-Number(habitual(a)));
+      const bancos = place.seats.filter(s => s.house?.id === casa && s.kind === 'sienta');
+      libres.slice(0, Math.min(4,bancos.length)).forEach((p,i) => {
+        p.misa = {at:MISA.inicio-30+i*3, act:'asiste', where:casa, ...ACTS.asiste};
+      });
+    }
+  }
+  function agenda(p, minutes, late = 0) {
+    const m = ((minutes % DAY) + DAY) % DAY;
+    return p.misa && m >= p.misa.at && m < MISA.fin ? p.misa : at(p.day, minutes+late);
+  }
   // Nadie es un reloj: cada quien se adelanta o se atrasa siempre lo mismo, hasta 12 minutos.
   function slack(id) { let h = 7; for (const c of String(id)) h = (h * 31 + c.codePointAt(0)) >>> 0; return h % 25 - 12; }
 
@@ -74,5 +104,5 @@
     me.visit = (id, rnd = Math.random, wants = null, most = Infinity) => { const s = all[id]; if (!s) return null; const list = Object.keys(s.stock).filter(g => s.stock[g] > 0 && !GOODS[g].sleep && !GOODS[g].wear && (GOODS[g].food || GOODS[g].cost <= 10) && GOODS[g].cost <= most); if (!list.length) return null; const need = wants && wants.filter(g => list.includes(g)); if (need && !need.length) return null; const good = need ? need[floor(rnd() * min(3, need.length))] : list[floor(rnd() * list.length)]; s.stock[good]--; s.coins += GOODS[good].cost; me.sales++; return {good, cost: GOODS[good].cost, name: GOODS[good].name}; };
     me.save = () => ({purse: me.purse, bag: me.bag, day: me.day, shops: Object.fromEntries(Object.entries(all).map(([k, s]) => [k, {coins: s.coins, stock: s.stock}]))}); return me;
   }
-  return {ACTS, day, at, slack, streets, promenade, wander, GOODS, coins, market, DAY};
+  return {ACTS, MISA, convocar, agenda, day, at, slack, streets, promenade, wander, GOODS, coins, market, DAY};
 });

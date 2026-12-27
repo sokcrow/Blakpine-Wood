@@ -49,7 +49,7 @@
       if (e.act === 'compra') { const all = shopsOpen().filter(s => Object.keys(s.stock).some(g => s.stock[g] > 0 && Rutina.GOODS[g].cost <= 30)), s = all[floor_(rnd() * all.length)]; if (s) { const f = place.spots[s.front], side = (rot - .5) * 1.1; return {shop: s, at: [f.at[0] + Math.cos(f.yaw) * side, f.y, f.at[1] - Math.sin(f.yaw) * side], yaw: f.yaw}; } const seat = seatIn('plaza', 'sienta'); if (seat) { seat.hold = p; const n = beside(seat); return {seat, at: n[0] || [seat.at[0], seat.y, seat.at[1]], yaw: seat.yaw, tries: n}; } }
       if (e.act === 'acarrea') { const id = e.where === 'casa' ? mine : e.where, s = place.spots[id + '.agua']; if (s) return {haul: {id, stage: 'toma', trips: 0}, at: [s.at[0], s.y, s.at[1]], yaw: s.yaw}; }
       if (e.act === 'toma') { const s = place.spots[mine + '.agua']; if (s) return {spot: mine + '.agua', at: [s.at[0], s.y, s.at[1]], yaw: s.yaw}; }
-      const s = spotOf(e.where); if (s) return {spot: s.name, at: [s.at[0], s.y, s.at[1]], yaw: s.yaw}; const h = houseOf(e.where) || houseOf('casa'), n = h && nestOf(h, place, m); return n ? {at: n, yaw: w.yaw} : {at: [...w.pos], yaw: w.yaw};
+      const s = spotOf(e.where); if (s) return {spot: s.name, at: [s.at[0], s.y, s.at[1]], yaw: s.yaw + (e.act === 'misa' ? Math.PI : 0)}; const h = houseOf(e.where) || houseOf('casa'), n = h && nestOf(h, place, m); return n ? {at: n, yaw: w.yaw} : {at: [...w.pos], yaw: w.yaw};
     }
     /* Andar por la calle: de esquina en esquina, sin repetir la última, con un rato de pausa en cada una. La primera es donde ya se le contaba sin cuerpo. */
     let corner = null; function amble() {
@@ -142,6 +142,20 @@
       w.tool = E.tool; if (abs(turn(w.yaw, E.yaw)) > .25 || w.speed > .3) { w.work = null; return true; } place.service.work(p, dt); w.work = E.work_ || null; return true;
     }
     function chores(dt) {
+      if (job.e.act === 'misa' || job.e.act === 'reza') {
+        w.tool = null;
+        w.work = 'reza';
+        if (job.e.act === 'misa') {
+          const elapsed = clock - Rutina.MISA.inicio;
+          const parte = Rutina.MISA.partes.filter(([min]) => min <= elapsed).at(-1);
+          if (parte && job.parte !== parte[0]) {
+            job.parte = parte[0];
+            say(parte[1], 'voz');
+          }
+          if (parte && parte[0] !== 18) w.work = 'bendice';
+        }
+        return;
+      }
       if (serving(dt)) return;
       const list = place.spec.tasks?.[job.spot];
       if (!list?.length) { w.work = job.def.work || null; w.tool = O.toolOf(w.work); return; }
@@ -176,7 +190,7 @@
       if (!w.bench || w.bench.k >= 1) c.t += dt;
     }
     // Lo que lleva encima de camino: solo lo que se usa afuera, y adentro de una casa no estorba con el mango.
-    function haul() { if (job?.errand) return job.tray; if (job?.def.stroll || job?.def.away) return p.carry && !indoors() ? p.carry : null; if (job?.haul) return bucket && job.haul.stage !== 'toma' ? 'cubeta' : null; const list = place.spec.tasks?.[job?.spot]; if (!list) return O.MOVES[job?.def?.work]?.bring && job.spot && !indoors() ? O.toolOf(job.def.work) : null; job.chore ||= {i: floor_(rot * list.length), t: 0}; const work = list[job.chore.i % list.length][1]; return O.MOVES[work]?.bring && !indoors() ? O.toolOf(work) : null; }
+    function haul() { if (job?.e.act === 'misa' || job?.e.act === 'reza') return null; if (job?.errand) return job.tray; if (job?.def.stroll || job?.def.away) return p.carry && !indoors() ? p.carry : null; if (job?.haul) return bucket && job.haul.stage !== 'toma' ? 'cubeta' : null; const list = place.spec.tasks?.[job?.spot]; if (!list) return O.MOVES[job?.def?.work]?.bring && job.spot && !indoors() ? O.toolOf(job.def.work) : null; job.chore ||= {i: floor_(rot * list.length), t: 0}; const work = list[job.chore.i % list.length][1]; return O.MOVES[work]?.bring && !indoors() ? O.toolOf(work) : null; }
     const indoors = () => !!place.within(w.pos[0], w.pos[2], w.pos[1] + .5);
     // Un rato suyo: si algo le aprieta (hambre, sueño, ganas de platicar), cambia de plan. Lo decide su cabeza con lo que el Director le sopla.
     const scene = now => ({storm: !!now.storm, inn: (crew || []).some(q => q.shop === 'posada' && selling(q)), market: shopsOpen().length > 0, danger: !!now.danger, night: now.minutes > 1290 || now.minutes < 300, food: hogar ? hogar.food(mine) > 0 : undefined, water: !!hogar && hogar.level(mine) > .03, crowd: place.seats.filter(s => s.house?.id === 'posada' && s.kind === 'sienta' && (s.by || s.hold)).length > 7});
@@ -200,15 +214,15 @@
       // Lo interrumpieron (persiguió, huyó, fue a ver un ruido): retoma desde donde haya quedado.
       resume() { if (job) { job.state = 'va'; job.there = false; job.wait = 0; w.work = null; if (!job.path) route(); else job.sent = false; } },
       // Lo pone de una vez donde le toca a esa hora; para arrancar y para cuando se deja pasar el tiempo.
-      settle(minutes) { override = own = null; if (clock !== null) { let left = ((minutes - clock) % 1440 + 1440) % 1440, t = clock; while (left > 0) { const go = Math.min(30, left); Mente.live(need, Rutina.at(p.day, t + late).act, go, p.nature?.pace); t += go; left -= go; } } clock = p.routineClock = minutes; const e = Rutina.at(p.day, minutes + late); clear(); if (w.mode === 'rest') w.put([...w.rest.from]); job = {e, def: Rutina.ACTS[e.act], t: 0, state: 'va', tries: 0, wait: 0, there: false, legs: [], leg: 0, ...target(e)}; if (job.path) { const q = job.path[(job.leg = floor_(rnd() * job.path.length))]; w.put([q[0], floorY(q[0], q[1], q[2] ?? 1.5), q[1]], w.yaw); job.leg = (job.leg + 1) % job.path.length; return; } w.put([job.at[0], job.at[1], job.at[2]], job.yaw); job.state = 'hace'; job.there = true; if (job.seat) { w.sit(job.seat); w.rest.k = w.rest.a = 1; w.rest.b = job.seat.kind === 'acuesta' ? 1 : 0; w.pos = [job.seat.at[0], job.seat.y, job.seat.at[1]]; w.yaw = job.seat.yaw; } },
+      settle(minutes) { override = own = null; if (clock !== null) { let left = ((minutes - clock) % 1440 + 1440) % 1440, t = clock; while (left > 0) { const go = Math.min(30, left); Mente.live(need, Rutina.agenda(p, t, late).act, go, p.nature?.pace); t += go; left -= go; } } clock = p.routineClock = minutes; const e = Rutina.agenda(p, minutes, late); clear(); if (w.mode === 'rest') w.put([...w.rest.from]); job = {e, def: Rutina.ACTS[e.act], t: 0, state: 'va', tries: 0, wait: 0, there: false, legs: [], leg: 0, ...target(e)}; if (job.path) { const q = job.path[(job.leg = floor_(rnd() * job.path.length))]; w.put([q[0], floorY(q[0], q[1], q[2] ?? 1.5), q[1]], w.yaw); job.leg = (job.leg + 1) % job.path.length; return; } w.put([job.at[0], job.at[1], job.at[2]], job.yaw); job.state = 'hace'; job.there = true; if (job.seat) { w.sit(job.seat); w.rest.k = w.rest.a = 1; w.rest.b = job.seat.kind === 'acuesta' ? 1 : 0; w.pos = [job.seat.at[0], job.seat.y, job.seat.at[1]]; w.yaw = job.seat.yaw; } },
       step(dt, now) {
         if (now.day !== undefined) p.minute = now.day; p.routineClock = now.minutes; checkHome(dt); if (job?.e.act === 'toma' && job.there && !job.sip) { job.sip = true; hogar?.drink(mine); }
-        let e = Rutina.at(p.day, now.minutes + late); // con lluvia fuerte, lo de afuera espera; los guardias no
+        let e = Rutina.agenda(p, now.minutes, late); // con lluvia fuerte, lo de afuera espera; los guardias no
         const exposed = a => a && (Rutina.ACTS[a.act].open || a.act === 'vende' && a.where.startsWith('puesto.'));
         if (now.storm && (exposed(e) || exposed(own))) {
           e = override ||= p.stray ? {act: 'fuera', where: 'casa'} : {act: 'descansa', where: houseOf('casa') ? 'casa' : houseOf('refugio') ? 'refugio' : 'posada'};
         } else override = null;
-        if (clock !== null) { const gone = ((now.minutes - clock) % 1440 + 1440) % 1440; if (gone < 60) Mente.live(need, job?.there && !job.bare && !job.haul ? job.e.act : '', gone, p.nature?.pace); } clock = now.minutes; if (now.scared) need.calma = Math.min(1, need.calma + dt * .3); if (!override) { if (e === spent) e = rest_?.of === e ? rest_ : rest_ = {of: e, at: e.at, act: 'descansa', where: 'casa', ...Rutina.ACTS.descansa}; else spent = null; e = wish(e, now); } p.minute = now.day ?? now.minutes; unpack();
+        if (clock !== null) { const gone = ((now.minutes - clock) % 1440 + 1440) % 1440; if (gone < 60) Mente.live(need, job?.there && !job.bare && !job.haul ? job.e.act : '', gone, p.nature?.pace); } clock = now.minutes; if (now.scared) need.calma = Math.min(1, need.calma + dt * .3); if (!override && e !== p.misa && e.act !== 'reza') { if (e === spent) e = rest_?.of === e ? rest_ : rest_ = {of: e, at: e.at, act: 'descansa', where: 'casa', ...Rutina.ACTS.descansa}; else spent = null; e = wish(e, now); } p.minute = now.day ?? now.minutes; unpack();
         if (bucket && job?.haul && !now.scared) { job.haul.last = e !== job.e; e = job.e; } // con la cubeta en la mano, primero termina el viaje
         if (!job) begin(e); else if (e !== job.e) {
           // La guardia no se abandona: se espera al relevo, hasta hora y media.

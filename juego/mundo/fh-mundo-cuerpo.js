@@ -10,6 +10,13 @@
   'use strict';
   const {sin, cos, hypot, min, max, abs, sqrt, atan2, exp, PI} = Math, lerp = (a, b, k) => a + (b - a) * k;
   const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => hypot(a[0], a[1], a[2]), nrm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  // Reúne las palmas, inclina cabeza y torso y vuelve a abrir los brazos.
+  function oracion(t, bendice) {
+    const u = (t % 8) / 8;
+    const junta = ease(.03,.24,u) * (1-ease(.74,.98,u));
+    const inclina = ease(.25,.43,u) * (1-ease(.57,.73,u));
+    return {junta, inclina, abre: (bendice ? .21 : .075)*(1-junta), altura: .66 + .09*junta - .04*inclina};
+  }
   const qm = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]], qi = q => [-q[0], -q[1], -q[2], q[3]], rot = (q, v) => { const t = mul(cross(q, v), 2); return add(add(v, mul(t, q[3])), cross(q, t)); }, ax = (a, t) => { const n = nrm(a), s = sin(t / 2); return [n[0] * s, n[1] * s, n[2] * s, cos(t / 2)]; };
   const euler = (x, y, z) => qm(qm(ax([1, 0, 0], x), ax([0, 1, 0], y)), ax([0, 0, 1], z));
   const slerp = (a, b, t) => { let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]; const s = d < 0 ? -1 : 1, r = [0, 1, 2, 3].map(i => a[i] * (1 - t) + b[i] * t * s), l = hypot(...r) || 1; return r.map(v => v / l); };
@@ -277,6 +284,13 @@
       if (shrug > .01) for (const s of ['L', 'R']) bend('Shoulder' + s, 0, 0, L[s].m * .16 * shrug);
       // --- la mirada
       const see = me.look ? toModel(me.look) : null, eye = tall * .92, want = scaling ? scaling.turn === 'down' ? [-near1(scaling.b, TURN.down.fR + .15) * .62 * scaling.go, .55 * scaling.go] : scaling.turn === 'up' ? [near1(scaling.b, TURN.up.hL + .12) * .28 * scaling.go, -.10 - .38 * scaling.go] : [scaling.dir[0] * .7 * scaling.go, -.05] : step_down() ? [.45 * sin((me.pos[1] - me.ladder.y0) / (stride() * RUNG) * 2 * PI), .5] : flank > .4 ? [1.15 * (st.sideTo || 0), 0] : me.gaze ? [me.gaze[0], me.gaze[1] || 0] : see && see[2] > -.3 && !off ? [atan2(see[0], max(.15, see[2])), atan2(eye - see[1], hypot(see[0], see[2]))] : [st.spin * .25, me.ledge ? .5 : 0]; st.look[0] += (max(me.gaze ? -1.25 : -1, min(me.gaze ? 1.25 : 1, want[0])) - st.look[0]) * min(1, dt * (me.gaze ? 14 : 5)); if (scaling || !(st.climb > .5 && me.move?.[1] > 0)) st.look[1] += (max(-.6, min(.6, want[1])) - st.look[1]) * min(1, dt * 5);
+      const rezo = me.work === 'reza' || me.work === 'bendice';
+      st.oracion = rezo ? (st.oracion || 0) + dt : 0;
+      const rito = rezo && oracion(st.oracion, me.work === 'bendice');
+      if (rito) {
+        bend('Spine', .14*rito.inclina, 0, 0);
+        bend('Head', .32*rito.inclina, 0, 0);
+      }
       bend('Neck', st.look[1] * .4 - stoop * .48, st.look[0] * .4, 0); bend('Head', st.look[1] * .6 - stoop * .48, st.look[0] * .55, 0);
       chain(['Hips', 'Spine', 'Chest', 'Neck', 'Head', 'ShoulderL', 'UpperArmL', 'ForearmL', 'HandL', 'ShoulderR', 'UpperArmR', 'ForearmR', 'HandR', 'ThighL', 'ShinL', 'FootL', 'ThighR', 'ShinR', 'FootR']);
 
@@ -433,7 +447,12 @@
           else if (W1 === 'forja') { at = [m * .07 * tall, .50 * tall, .27 * tall]; point = [0, -.1, 1]; palm = [-m, 0, 0]; curl = 1; }
           else if (W1 === 'amasa') { const k = .5 + .5 * sin(t * 3.6 + (main ? 0 : .6)); at = [m * .065 * tall, (.585 - .015 * k) * tall, lerp(.17, .27, k) * tall]; point = nrm([-m * .2, -.35, 1]); palm = [0, -1, 0]; curl = .3; }
           else if (W1 === 'pesca') { at = main ? [m * .04 * tall, .60 * tall, .20 * tall] : [m * .02 * tall, .66 * tall, .30 * tall]; at[1] += sin(t * .8) * .008 * tall; point = nrm([0, .3, 1]); palm = [-m, 0, 0]; curl = 1; }
-          else if (W1 === 'reza') { at = [m * .012 * tall, .74 * tall, .15 * tall]; point = nrm([0, 1, .35]); palm = [-m, 0, 0]; curl = 0; }
+          else if (rito) {
+            at = [m*(.012+rito.abre)*tall, rito.altura*tall, (.16+.045*rito.inclina)*tall];
+            point = nrm([m*rito.abre*2, 1, .35+rito.abre*3]);
+            palm = nrm([-m, rito.abre*4, 0]);
+            curl = .12*(1-rito.junta);
+          }
           // Encender velas, acomodar cosas en un estante: una mano sube, la otra espera. Limpiar: la palma da vueltas sobre la mesa.
           else if (W1 === 'cuida') { const v = (t * .22 + (main ? 0 : .5)) % 1, k = ease(.05, .3, v) * (1 - ease(.55, .8, v)); at = mix([m * .08 * tall, .56 * tall, .16 * tall], [m * .05 * tall, .78 * tall, .27 * tall], k); point = nrm([0, .2 + .4 * k, 1]); palm = nrm([-m, -.3, 0]); curl = .55; }
           else if (W1 === 'limpia') { const v = t * 4.2; if (main) { at = [(.03 + .06 * sin(v)) * tall, .575 * tall, (.23 + .035 * cos(v)) * tall]; point = nrm([-.3, -.15, 1]); palm = [0, -1, 0]; curl = .25; } else { at = [m * .12 * tall, .575 * tall, .17 * tall]; point = nrm([0, -.2, 1]); palm = [0, -1, 0]; curl = .2; } }
@@ -679,5 +698,5 @@
       const off = r => pure.get(r) !== false && (far.get(r) || 0) > .055 * tall, stay = [], last = []; for (let i = 0; i < a.length; i += 3) (off(root_(a[i])) ? last : stay).push(a[i], a[i + 1], a[i + 2]); if (!last.length) return null; I.array.set([...stay, ...last]); I.needsUpdate = true; return {g, n: stay.length, all: a.length}; }).filter(Boolean);
     return hide => { for (const v of done) g_(v, hide); }; function g_(v, hide) { v.g.setDrawRange(0, hide ? v.n : v.all); }
   }
-  return {girth, shieldOff, create, frame, reach, qm, rot};
+  return {oracion, girth, shieldOff, create, frame, reach, qm, rot};
 });

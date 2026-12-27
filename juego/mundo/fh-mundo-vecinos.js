@@ -102,7 +102,7 @@
   // Dónde andaría a esa hora quien no tiene cuerpo: [x, z]. Quien ya se fue del pueblo no anda en ningún lado.
   function whereabouts(p, minutes, place) {
     if (!p.day?.length) return {act: 'espera', where: null, at: p.at || p.path?.[0] || null};
-    const e = Rutina.at(p.day, minutes + Math.round(Rutina.slack(p.id) * (p.watch ? 1 : Math.min(1.5, p.nature?.late ?? 1)))), house = id => place.houses.find(h => h.id === id)?.center, seat = g => place.seats.find(s => s.group === g)?.at;
+    const e = Rutina.agenda(p, minutes, Math.round(Rutina.slack(p.id) * (p.watch ? 1 : Math.min(1.5, p.nature?.late ?? 1)))), house = id => place.houses.find(h => h.id === id)?.center, seat = g => place.seats.find(s => s.group === g)?.at;
     if (e.away) return {act: e.act, where: null, at: null}; if (e.stroll) return {act: e.act, where: null, at: Rutina.wander(place.spec, p.id, minutes) || house(p.home) || null};
     return {act: e.act, where: e.where, in: !!e.rest && !!(e.where === 'casa' || house(e.where)), at: (e.where === 'casa' ? house(p.home) : place.spots[e.where]?.at || house(e.where) || seat(e.where) || place.spec?.rounds?.[e.where]?.[0]) || (e.act === 'compra' && seat('plaza')) || house(p.home) || p.at || p.path?.[0] || (p.stray ? Rutina.wander(place.spec, p.id, minutes) : null)};
   }
@@ -117,7 +117,8 @@
     const priority = p => p.watch || p.shop ? 12 : 0;
     let next = null, top = Infinity;
     for (const p of list) if (!active.has(p) && !p.busy && !p.gone) {
-      const at = whereabouts(p, minutes, place), away = far(at.at), /* quien pasea sin que nadie lo vea anda por cualquier lado: le toca pasar por tu calle */ d = p.stray && at.act === 'pasea' ? away * .5 : away, score = d - priority(p) + (at.in ? 12 : 0);
+      const at = whereabouts(p, minutes, place), away = far(at.at), /* quien pasea sin que nadie lo vea anda por cualquier lado: le toca pasar por tu calle */ d = p.stray && at.act === 'pasea' ? away * .5 : away, score = d - priority(p) + (at.in ? 12 : 0)
+        - (d < 14 && at.act === "misa" ? 36 : d < 14 && at.act === "asiste" ? 30 : 0);
       if (d < (at.in ? HOME : IN) && score < top) { top = score; next = p; }
     }
     if (!next) return {gone, next: null};
