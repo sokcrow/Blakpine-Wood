@@ -128,6 +128,22 @@
       if (me.mode === 'rest') return rise(); if (me.mode === 'swim') { const e = offer(dx, dz); if (e.o) return up(e.o); if (e.ladder) return mount(e.ladder); me.diving = !me.diving; return; }
       if (me.mode !== 'ground' || rest > 0) return; const e = offer(dx, dz); if (!e) return; const o = e.o; if (e.act === 'Levantarse') return void lie(false); if (e.act === 'Pecho a tierra') return void lie(true);
       if (me.draw > 0 && ['Trepar', 'Escalar', 'Alcanzar el borde'].includes(e.act) && stow()) { me.after = {want, dx, dz, run}; return say('guarda'); }
+      if (me.lockMenu && e.dc && (e.shutter || e.door)) {
+        if (tired > 0) return;
+        return me.lockMenu(e, pick => {
+          const current = offer(Math.sin(me.yaw), Math.cos(me.yaw));
+          if (me.mode !== 'ground' || tired > 0 || !current || current.dc !== e.dc ||
+              current.door !== e.door || current.shutter !== e.shutter) return null;
+          current.pick = pick;
+          current.mod = pick ? (who.tools ?? who.D) : who.athletics;
+          if (current.door) operate(current, false);
+          else {
+            current.ok = unlock(current, 'Ventana cerrada', current.dc);
+            if (current.ok) current.shutter();
+          }
+          return current.ok;
+        });
+      }
       if (e.shutter) {
         if (tired <= 0 && unlock(e, 'Ventana cerrada', e.dc)) e.shutter();
         return;

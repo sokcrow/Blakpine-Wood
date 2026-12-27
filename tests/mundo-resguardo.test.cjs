@@ -111,3 +111,22 @@ test('forzar una ventana exige tirada y solo abre el postigo elegido', () => {
   assert.equal(attempt(1,8).skill,'Herramientas de ladrón');
   assert.ok(!h.solids.includes(a) && h.solids.includes(b));
 });
+
+test('el kit comprado persiste y permite elegir ganzúa aun sin competencia', () => {
+  const T = mundo('rutina'), M = mundo('paso'), place = L.place(V);
+  const market = T.market(V.shops);
+  assert.ok(market.buy('tienda','ganzuas').ok);
+  assert.equal(T.market(V.shops,{saved:market.save()}).bag.ganzuas,1);
+  const r = FHMundoResguardo.create(place,[{home:'casa-rosa'}],{model:l=>l,unmodel(){}});
+  r.step(1320);
+  const h = r.homes[0], a = h.house.shutters[0].closed[0];
+  const [x,,z] = a.lo.map((v,i)=>(v+a.hi[i])/2);
+  const yaw = Math.round(Math.atan2(h.house.center[0]-x,h.house.center[1]-z)/(Math.PI/2))*Math.PI/2;
+  const w = M.walker(place.space,M.traits({dex:16}),{at:[x-.65*Math.sin(yaw),h.house.y,z-.65*Math.cos(yaw)],yaw,roll:()=>12});
+  let choose;
+  w.lockMenu = (_,run)=>{choose=run};
+  w.step(.03,{act:true});
+  assert.ok(h.solids.includes(a));
+  assert.equal(choose(true),true);
+  assert.ok(!h.solids.includes(a));
+});

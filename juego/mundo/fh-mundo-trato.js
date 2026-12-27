@@ -115,7 +115,7 @@
     function dmView() {
       const box = el('div', 'm-dm'), v = rumor?.dmView(), ul = (t, l) => { if (!l.length) return; box.append(el('h3', '', t)); const u = el('ul', 'm-can'); for (const x of l) u.append(el('li', '', x)); box.append(u); }; if (v) ul('El rumor de verdad', [v.truth, ...v.labels.map((n, i) => `${n}: ${[v.tracks.truth, v.tracks.cover, v.tracks.exposure][i] ?? 0}`)]);
       const B = c.bienes?.();
-      if (B?.cases?.length) ul('Denuncias del cuartel', B.cases.map(v => {
+      if (B?.cases?.length) ul('Denuncias del cuartel', B.cases.filter(v => v.state !== 'marca').map(v => {
         const owner = census.find(p => p.id === v.owner);
         return (owner?.name || v.owner) + ' · ' + v.state + (v.proof ? ' · mercancía reconocida' : v.witness ? ' · testigo directo' : ' · sin autor identificado');
       }));

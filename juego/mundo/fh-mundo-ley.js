@@ -84,6 +84,15 @@
     }
     function investigate(minute) {
       for (const c of cases) {
+        if (c.state === 'marca') {
+          const resident = people.find(p => p.home === c.home && p.w && !p.mind?.asleep &&
+            !h.lost(p) && hypot(...p.w.pos.map((v,i)=>v-c.at[i])) < 3 &&
+            clear(eye(p), [c.at[0],c.at[1]+1,c.at[2]]));
+          if (!resident) continue;
+          Object.assign(c,{owner:resident.id,state:'pendiente',value:0,goods:[],damage:true});
+          h.voice(resident,'Alguien forzó el cierre. Voy a avisar a la guardia.', 'voz');
+          h.keep();
+        }
         if (!['pendiente','investigando'].includes(c.state)) continue;
         if (c.owner === 'viajero') {
           if (c.state === 'investigando' && minute >= c.until) {
@@ -100,10 +109,10 @@
         if (c.state === 'investigando') {
           if (minute < c.until) continue;
           c.state = 'cerrado';
-          const msg = 'La guardia te informa que no hubo testigos ni pruebas. No pudimos recuperar tus pertenencias.';
+          const msg = c.damage ? 'Se archivó la denuncia por daños sin identificar al responsable.' : 'La guardia te informa que no hubo testigos ni pruebas. No pudimos recuperar tus pertenencias.';
           h.happen('robo.archivado', 'El cuartel notifica a ' + p.name + ' el cierre sin pruebas.', [p.id]);
           h.note('Aviso del cuartel para ' + p.name + ': ' + msg);
-          if (p.w && p.b && !p.mind?.asleep) h.voice(p, 'Me llegó el aviso del cuartel. No recuperaron lo mío.', 'ya');
+          if (p.w && p.b && !p.mind?.asleep) h.voice(p, c.damage ? msg : 'Me llegó el aviso del cuartel. No recuperaron lo mío.', 'ya');
           h.keep();
           continue;
         }
@@ -128,10 +137,37 @@
         } else {
           c.state = 'investigando';
           c.until = minute + plazo;
-          h.happen('robo.denuncia', p.name + ' denunció un robo sin identificar al responsable.', [p.id]);
+          h.happen('robo.denuncia', p.name + (c.damage ? ' denunció una cerradura forzada.' : ' denunció un robo sin identificar al responsable.'), [p.id]);
         }
         h.keep();
       }
+    }
+    function lockMenu(e, attempt) {
+      if (!drawer.hidden || h.busy()) return;
+      h.still();
+      const actor = h.me(), kit = () => market.bag.ganzuas > 0;
+      const run = pick => {
+        drawer.hidden = true;
+        if (actor !== h.me() || h.busy() || (pick && !kit())) return;
+        const witness = eyes().sort((a,b) => Number(b.watch)-Number(a.watch))[0];
+        const ok = attempt(pick);
+        if (ok == null) return say('Acércate y mira de nuevo la cerradura.');
+        const at = [...actor.pos];
+        h.noise({at, r: pick ? 2 : 14, what:'golpe'});
+        if (witness) caught(witness,100);
+        else if (ok && !pick) {
+          const home = (e.door || e.shutter).house?.id;
+          if (home && !cases.some(c => c.state === 'marca' && c.home === home))
+            cases.push({home, at, state:'marca', found:now()});
+        }
+        h.keep();
+      };
+      const s = h.sheet(), bonus = n => n >= 0 ? '+' + n : String(n);
+      panel(e.door ? 'Puerta con llave' : 'Postigo cerrado',
+        'CD ' + e.dc + ' · Forzar hace ruido y puede dejar marcas. ' +
+        (kit() ? 'La ganzúa es discreta.' : 'Para usar ganzúa necesitas un kit de ladrón.'),
+        [['Forzar ' + bonus(s.athletics), () => run(false)],
+         ['Ganzúa ' + bonus(s.tools ?? s.D), () => run(true), kit()]]);
     }
     function caught(p, value) {
       h.voice(p, '¡Ladrón! ¡Guardia!', 'bad');
@@ -167,7 +203,7 @@
       calm = Math.max(0, calm - dt); if ((wait -= dt) > 0) return; wait = .3; draw(); const m = h.me(), minute = now(); investigate(minute);
       if (!bienes.fine || ask || calm > 0 || h.busy()) return; for (const g of people) if (conoce(g) && sees(g) && m.mode === 'ground' && hypot(g.w.pos[0] - m.pos[0], g.w.pos[2] - m.pos[2]) < 2.6) return arrest(g);
     }
-    return {step, investigate, report, reconoce, conoce, asalto, denuncia, chests, chest, peek, food, shelf, noticed, eyes, get asking() { return !!ask; }, get wanted() { return bienes.fine; }, mine: (shop, good) => bienes.loot[shop]?.[good] > 0, dispose() { if (node) view.unmodel(node); }};
+    return {step, lockMenu, investigate, report, reconoce, conoce, asalto, denuncia, chests, chest, peek, food, shelf, noticed, eyes, get asking() { return !!ask; }, get wanted() { return bienes.fine; }, mine: (shop, good) => bienes.loot[shop]?.[good] > 0, dispose() { if (node) view.unmodel(node); }};
   }
   root.FHMundoLey = Object.freeze({create});
 })(typeof window !== 'undefined' ? window : globalThis);

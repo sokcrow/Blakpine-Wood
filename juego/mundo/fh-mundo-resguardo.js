@@ -22,10 +22,10 @@
       place.space.drop(o.solids);
       const list = o.house.shutters.flatMap(w => {
         if (!o.closed || o.opened.has(w)) return w.open;
-        locks.set(w.closed[0], () => {
+        locks.set(w.closed[0], Object.assign(() => {
           o.opened.add(w);
           render(o);
-        });
+        }, {house:o.house}));
         return w.closed;
       });
       o.solids = list.filter(s => !s.ghost);

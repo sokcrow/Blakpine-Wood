@@ -120,6 +120,14 @@
     function opens(p) { const m = h.minutes(), l = (p.day || []).filter(e => e.sells), e = l.find(e => e.at > m) || l[0]; return e ? `Vuelve a las ${floor(e.at / 60)}:${String(e.at % 60).padStart(2, '0')}.` : ''; }
     function show(text) {
       const {slot: s, p} = open, g = GOODS[s.good], T = h.trato(), k = rate(p), c = market.price(s.good, k), n = market.shops[s.shop].stock[s.good] || 0, head = el('header'), x = el('button', '', '✕'), words = el('p', text === told ? 'm-sordo' : 'm-words', text), row = el('div', 'm-row'), add = (t, f, cls = '') => { const b = el('button', cls, t); b.type = 'button'; b.onclick = f; row.append(b); return b; }; x.type = 'button'; x.setAttribute('aria-label', 'Dejarlo en su lugar'); x.onclick = () => shut(true); head.append(el('h2', '', g.name), x); words.setAttribute('role', 'status');
+      if (market.shops[s.shop].stock.ganzuas > 0) {
+        add('Kit de ladrón · ' + coins(market.price('ganzuas', k)), () => {
+          if (!h.room('ganzuas', 1)) return show('No cabe en tu mochila.');
+          const sale = market.buy(s.shop, 'ganzuas', k);
+          if (!sale.ok) return show(sale.why);
+          stow(); h.action(); show('Guardas el kit de ladrón en tu mochila.');
+        });
+      }
       if (n > 0) { const b = add(g.sleep ? `Tomar el cuarto · ${coins(c)}` : `Llevar · ${coins(c)}`, () => buy(1), 'main'); if (!g.now && c <= 50 && n >= 5) add(`Llevar 5 · ${coins(c * 5)}`, () => buy(5)); void b; } add(`Platicar con ${T.label(p).toLowerCase() === T.label(p) ? T.label(p) : T.book[p.id] === 'trato' ? T.label(p) : (p.fem ? 'la ' : 'el ') + T.label(p).toLowerCase()}`, () => { shut(); T.talk(p); }); if (n > 0 && !g.now && h.law?.()) add('Guardártelo sin pagar', () => { const at = held && [...held.at]; shut(); if (h.law().shelf(s.shop, s.good) && at) h.reach?.(at, {good: s.good}); stock(shops[s.shop]); }); if (h.wardrobe && Object.keys(market.shops[s.shop].stock).some(q => GOODS[q].wear && market.shops[s.shop].stock[q] > 0)) add('Ver la ropa', () => { shut(); closet = {id: s.shop, p}; h.wardrobe(); }); add('Dejar', () => shut(true));
       drawer.className = 'm-panel talk'; drawer.setAttribute('aria-label', g.name); drawer.replaceChildren(head, words, el('p', 'm-help', `${n > 0 ? n === 1 ? 'Queda uno' : `Quedan ${n}` : 'Ya no queda'} · Traes ${coins(market.purse)}${k < 1 ? ' · Con rebaja' : k > 1 ? ' · Más caro: traes el arma en la mano' : ''}`), row); drawer.hidden = false; (row.querySelector('.main') || x).focus({preventScroll: true});
     }
