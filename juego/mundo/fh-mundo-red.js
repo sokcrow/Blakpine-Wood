@@ -166,5 +166,101 @@
   // Fuera de la red (una villa generada) la bolsa y el reloj del viajero siguen siendo los mismos: se leen y se dejan en el mismo registro.
   function traveler(storage){try{const v=read(storage,KEY);return v?.v===2&&v.traveler&&v.clock?{purse:qty(v.traveler.purse),bag:{...v.traveler.bag},clock:copy(v.clock)}:null;}catch{return null;}}
   function carry(storage,{purse,bag,clock}){try{const v=read(storage,KEY);if(v?.v!==2||!v.traveler)return false;v.traveler={purse:qty(purse),bag:{...bag}};if(minute(clock)>minute(v.clock))v.clock=copy(clock);storage.setItem(KEY,JSON.stringify(v));return true;}catch{return false;}}
-  return {open,traveler,carry,KEY,GOODS,SHOPS,NAMES,ROADS};
+  // Adaptador de la campaña abierta. La red regional original conserva su propio reloj.
+  function openWorld({engine, travel, map, catalogs, saved, clock, market, startNodeId, persist}) {
+    const world = map.world;
+    let state = saved ? engine.importWorldState(saved.state, map) : engine.createWorldState(map, catalogs);
+    let at = saved?.nodeId ?? startNodeId;
+    if (!map.nodeById.has(at)) at = world.nodes[0]?.id;
+    if (!at) throw new Error('El mapa necesita al menos un asentamiento.');
+    let date = copy(saved?.clock ?? clock), walking = false;
+    let traveler = copy(saved?.traveler ?? market);
+    const today = c => Math.floor(W.absoluteMinute(c) / 1440);
+    let observedDay = today(date);
+    const record = (next, node, nextClock) => ({
+      worldId: world.meta.id, mode: world.meta.mode,
+      ...(world.meta.mode === 'generate' && {world}),
+      nodeId: node, clock: nextClock, traveler,
+      state: engine.exportWorldState(next)
+    });
+    const save = () => persist(record(state, at, date));
+    function localSync(node, currentClock, bag, advance = true) {
+      if (walking || node !== at) return false;
+      if (bag) traveler = {purse: bag.purse, bag: {...bag.bag}};
+      if (!advance) return true;
+      const day = today(currentClock);
+      if (W.absoluteMinute(currentClock) >= W.absoluteMinute(date)) date = copy(currentClock);
+      const changed = day > observedDay;
+      while (observedDay < day) {
+        state = engine.advanceDay(state, map);
+        observedDay++;
+      }
+      return changed;
+    }
+    function router() {
+      return travel.createRouter(map, {canTraverse(a, b) {
+        if (!a.factionId || !b.factionId || a.factionId === b.factionId) return true;
+        return (state.relations[JSON.stringify([a.factionId, b.factionId].sort())]?.standing ?? 0) > -70;
+      }});
+    }
+    async function journey(to, suspended = () => false) {
+      if (walking || to === at) throw new Error('Ya estás ahí o hay un viaje en curso.');
+      const routes = router(), route = routes.findRoute(at, to);
+      if (!route?.legs.length) throw new Error('No hay una ruta accesible desde aquí.');
+      walking = true;
+      try {
+        let next = state, progress = travel.startTravel(route);
+        const nextClock = {clock: copy(date)};
+        const events = [];
+        let days = 0, stranded = at;
+        while (progress.status !== 'llegada' && progress.status !== 'perdida') {
+          if (suspended() || days >= 730) throw new Error('El viaje no pudo completarse.');
+          const outcome = travel.advanceTravelDay(route, progress, {
+            cityDays: routes.closestCityDays,
+            danger(leg) {
+              const a = map.nodeById.get(leg.from), b = map.nodeById.get(leg.to);
+              const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+              return world.dangerZones.reduce((risk, zone) => {
+                const g = zone.geometry;
+                const inside = g.type === 'ellipse' && g.rx > 0 && g.ry > 0
+                  ? ((x - g.x) / g.rx) ** 2 + ((y - g.y) / g.ry) ** 2 <= 1
+                  : Math.hypot(x - g.x, y - g.y) <= 2;
+                return inside ? Math.max(risk, next.dangerZones[zone.id] || 0) : risk;
+              }, 0);
+            }
+          });
+          if (outcome.progress.at) stranded = outcome.progress.at;
+          else if (outcome.progress.status === 'perdida') stranded = route.legs[outcome.progress.legIndex].from;
+          progress = outcome.progress;
+          events.push(...outcome.events);
+          next = engine.advanceDay(next, map);
+          W.advanceClock(nextClock, 1440);
+          if (++days % 2 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        if (suspended()) throw new Error('El viaje se interrumpió.');
+        const destination = progress.status === 'llegada' ? to : stranded;
+        if (!persist(record(next, destination, nextClock.clock))) throw new Error('No se pudo guardar el viaje.');
+        state = next;
+        at = destination;
+        date = nextClock.clock;
+        observedDay = today(date);
+        return {days, events, arrived: progress.status === 'llegada'};
+      } finally { walking = false; }
+    }
+    function orders(id) {
+      const node = map.nodeById.get(id), local = state.nodes[id];
+      const template = catalogs.settlements.settlements.find(item => item.id === (node.settlementId ?? id));
+      const economy = globalThis.FHMundoEconomia;
+      return Object.entries(economy.supplies).flatMap(([key, good]) => {
+        const list = template?.urgentOrders?.[key]?.filter(order => Object.hasOwn(T.GOODS, order.good));
+        const variants = list?.length ? list : [{good, quantity: 3, reward: Math.max(6, T.GOODS[good].cost * 3),
+          description: 'Se necesitan provisiones de ' + economy.names[key].toLowerCase() + '.'}];
+        return variants.map((order, i) => ({...order, id: 'urgente.' + key + '.' + i, urgent: local.stock[key] < 30}));
+      });
+    }
+    return {map, catalogs, router, save, journey, localSync, orders,
+      get state() { return state; }, get nodeId() { return at; }, get busy() { return walking; },
+      clock: () => copy(date), traveler: () => copy(traveler)};
+  }
+  return {open,openWorld,traveler,carry,KEY,GOODS,SHOPS,NAMES,ROADS};
 });

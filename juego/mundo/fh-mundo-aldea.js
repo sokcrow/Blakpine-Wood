@@ -54,14 +54,14 @@
   const FEM = ['Aldonza', 'Brisa', 'Candela', 'Delfina', 'Estrella', 'Fabiola', 'Graciela', 'Hortensia', 'Irene', 'Lorenza', 'Magdalena', 'Nieves', 'Olalla', 'Pilar', 'Remedios', 'Soledad'], MASC = ['Abelardo', 'Bruno', 'Cipriano', 'Diego', 'Efraín', 'Fermín', 'Genaro', 'Hernán', 'Ignacio', 'Joaquín', 'Lisandro', 'Marcial', 'Néstor', 'Ovidio', 'Plácido', 'Rodrigo'];
 
   const made = new Map(); // la última que se pidió: armarla dos veces da lo mismo
-  function create({zone = 'nieve', size = 'chica', seed = 1} = {}) {
-    const key = id(zone, size, seed); if (made.has(key)) return made.get(key); let spec; const G = SIZES[size], whole = 4 + G.homes + G.with.length;
+  function create({zone = 'nieve', size = 'chica', seed = 1, forge = false} = {}) {
+    const key = id(zone, size, seed) + (forge && size === 'chica' ? '.forja' : ''); if (made.has(key)) return made.get(key); let spec; const shape = SIZES[size], G = forge && size === 'chica' ? {...shape, with: ['herreria']} : shape, whole = 4 + G.homes + G.with.length;
     // Si no caben todas las casas, el terreno crece un poco y se vuelve a trazar.
-    for (let room = 0; room < 8; room++) { spec = raise(key, zone, size, seed, room * 2.5); if (spec.things.filter(t => t.kind === 'casa').length === whole) break; }
+    for (let room = 0; room < 8; room++) { spec = raise(key, zone, size, seed, room * 2.5, G); if (spec.things.filter(t => t.kind === 'casa').length === whole) break; }
     made.clear(); made.set(key, spec); return spec;
   }
-  function raise(key, zone, size, seed, room) {
-    const Z = ZONES[zone], G = SIZES[size], r = dice(key), L = logic(Z.temp), R = round(G.r * lerp(1, .86, L.cold) + room), P = 8.6, HALF = 1.7;
+  function raise(key, zone, size, seed, room, G) {
+    const Z = ZONES[zone], r = dice(key), L = logic(Z.temp), R = round(G.r * lerp(1, .86, L.cold) + room), P = 8.6, HALF = 1.7;
     const buy = spend(L, G.homes, round(G.homes * 3.6) + 31 + round(r() * 9)), has = buy.has, things = [], spots = {}, lots = [], signs = [], name = Z.names.map(l => r.one(l)).join(' ');
     // Calles: una de norte a sur con sus vueltas, y otra que la cruza en la plaza.
     const bend = (n, far, side) => Array.from({length: n + 1}, (_, i) => { const t = (i / n) * 2 - 1, k = t * far, s = abs(t) < .01 ? 0 : side[i % 2] * sat((abs(k) - P) / 14) * (1 - sat((abs(k) - far + 6) / 6)); return [s, k]; }), sway = [r.in(-4, 4), r.in(-4, 4)], lean = r.in(-7, 7), main = bend(8, R + 3, sway), cross = bend(6, R - 6, [r.in(-3.5, 3.5), r.in(-3.5, 3.5)]).map(([a, b]) => [b, a + b / R * lean * sat((abs(b) - P) / 12)]), roads = [main, cross];
@@ -146,11 +146,42 @@
       streets: {points, links}, things, spots, wells, rounds: {calles: loop}, shops, tasks, signs, people, jobs, news, guiones, oficios: ['tejido', 'talla', 'cesto', 'mandados', ...(has_('templo') ? ['costura', 'retiro'] : [])], budget: {got: buy.got.map(v => v.name), left: buy.left.map(v => v.name)}, plan: {r: R, half: G.wall ? H : R, wall: !!G.wall, plaza: P, roads, lots}
     };
   }
+  function worldSite(node, waters, sessionKey) {
+    const biome = (node.biome || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const zone = /nieve|frio|tundra|snow|montana/.test(biome) ? 'nieve' :
+      /calor|seco|desert|tropical/.test(biome) ? 'calor' : 'templado';
+    const size = ['ciudad', 'fortaleza'].includes(node.type) ? 'grande' :
+      ['pueblo', 'puerto'].includes(node.type) ? 'mediana' : 'chica';
+    const seed = Number.isInteger(node.variantSeed) ? node.variantSeed % MOST : floor(dice(sessionKey)() * MOST);
+    const base = create({zone, size, seed, forge: node.type === 'villa'});
+    const waterSites = [], marks = [...base.land.marks], things = [...base.things], signs = [...base.signs];
+    let edge = base.land.size / 2;
+    for (const [i, water] of waters.entries()) {
+      // Orillas locales para pescar. La extensión del agua mundial queda en el atlas.
+      const wide = water.type === 'costa' || water.type === 'mar_profundo';
+      const w = wide ? 19 : water.type === 'rio' ? 12 : 15;
+      const z = base.land.size / 2 + 6 + i * 28, x = i % 2 ? 13 : -13;
+      const points = [[x - 8, z], [x + 8, z]];
+      const bank = z - w / 2 - 1;
+      marks.push({kind: 'rio', w, bank: 3.2, deep: wide ? 4 : 2.6, level: -.8, speed: water.type === 'rio' ? .25 : .025, points});
+      things.push({kind: 'herramientas', x: x - 2.5, z: bank - 1, yaw: 0, trae: ['cana']});
+      signs.push([water.name, x, bank - 1, [x, bank - 2]]);
+      waterSites.push({id: water.id, x, z, type: water.type});
+      edge = Math.max(edge, z + w / 2 + 10);
+    }
+    return {...base, id: sessionKey, name: node.name, worldNodeId: node.id, worldType: node.type,
+      things, signs, waterSites, land: {...base.land, size: edge * 2, marks},
+      shops: Object.fromEntries(Object.entries(base.shops).map(([id, shop]) => [
+        id, {...shop, name: id === 'almacen' ? 'Almacén de ' + node.name :
+          id === 'herreria' ? 'Herrería de ' + node.name : shop.name}
+      ]))};
+  }
+
   const from = s => { const q = read(s); return q ? create(q) : null; };
   // La villa vista desde arriba, para enseñarla antes de entrar. Medidas en metros.
   function sketch(spec) {
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSite, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });

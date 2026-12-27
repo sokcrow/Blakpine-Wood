@@ -45,7 +45,10 @@
       "texts": [
         "El pez está hundiendo la cabeza hacia el fondo.",
         "El pez está tirando de la caña hacia abajo de golpe.",
-        "El pez está buscando el lecho del agua."
+        "El pez está buscando el lecho del agua.",
+        "El pez está cargando su peso contra la línea tensa.",
+        "El pez está haciendo vibrar la caña con pulsos graves.",
+        "El pez está empujando agua oscura junto a las piedras."
       ]
     },
     "tiron_profundo": {
@@ -58,7 +61,11 @@
       ],
       "texts": [
         "El pez está tirando con todo su peso.",
-        "El pez está resistiendo con un peso constante en la línea."
+        "El pez está resistiendo con un peso constante en la línea.",
+        "El pez está avanzando despacio sin ceder terreno.",
+        "El pez está cargando la línea como si algo se hubiera trabado.",
+        "El pez está tensando el sedal desde abajo del agua.",
+        "El pez está dejando sentir su fuerza de manera pareja."
       ]
     },
     "salto": {
@@ -71,7 +78,11 @@
       ],
       "texts": [
         "El pez está rompiendo la superficie.",
-        "El pez está sacudiéndose en el aire."
+        "El pez está sacudiéndose en el aire.",
+        "El pez está apareciendo entre salpicaduras repentinas.",
+        "El pez está retorciéndose fuera del agua por un instante.",
+        "El pez está cayendo de costado y agitando la superficie.",
+        "El pez está dejando un golpe hueco sobre el agua."
       ]
     },
     "coletazo_rapido": {
@@ -84,7 +95,11 @@
       ],
       "texts": [
         "El pez está sacudiendo el agua a un costado.",
-        "El pez está dando latigazos y arrastrando el sedal de lado."
+        "El pez está dando latigazos y arrastrando el sedal de lado.",
+        "El pez está cambiando de dirección junto a la orilla.",
+        "El pez está haciendo chasquear la línea hacia un costado.",
+        "El pez está levantando espuma a un lado del bote.",
+        "El pez está tirando en diagonal entre dos corrientes."
       ]
     },
     "giro_enredo": {
@@ -98,7 +113,11 @@
       "texts": [
         "El pez está dando vueltas en el mismo punto.",
         "El pez está haciendo vibrar el sedal en círculos.",
-        "El pez está girando bajo la boya sin avanzar."
+        "El pez está girando bajo la boya sin avanzar.",
+        "El pez está rodeando algo sumergido junto al fondo.",
+        "El pez está cambiando de rumbo alrededor de las raíces.",
+        "El pez está dibujando círculos en el agua quieta.",
+        "El pez está cruzando una y otra vez bajo la superficie."
       ]
     },
     "a_flote_cansado": {
@@ -112,7 +131,11 @@
       "texts": [
         "El pez está flotando de lado, inmóvil.",
         "El pez está dejando de tirar de la línea.",
-        "El pez está soltando burbujas lentas en la superficie."
+        "El pez está soltando burbujas lentas en la superficie.",
+        "El pez está quedándose quieto entre dos tirones.",
+        "El pez está dejando que la corriente lo sostenga.",
+        "El pez está ladeado bajo el reflejo del agua.",
+        "El pez está mostrando apenas el lomo entre las ondas."
       ]
     }
   }

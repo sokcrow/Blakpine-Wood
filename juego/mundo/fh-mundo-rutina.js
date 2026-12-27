@@ -90,16 +90,23 @@
     raciones: {name: 'Raciones de un día', cost: 50}, antorcha: {name: 'Antorcha', cost: 1}, aceite: {name: 'Frasco de aceite', cost: 10}, cuerda: {name: 'Cuerda de cáñamo, 50 pies', cost: 100}, mochila: {name: 'Mochila', cost: 200}, morral: {name: 'Morral de cuero', cost: 100}, bolsa: {name: 'Bolsa de cintura', cost: 50}, costal: {name: 'Costal', cost: 1}, zurron: {name: 'Zurrón de cazador', cost: 150}, armazon: {name: 'Mochila de carga', cost: 400}, cartera: {name: 'Cartera de estudioso', cost: 250}, bolsita: {name: 'Bolsita de cordón', cost: 20}, estuche: {name: 'Estuche de frascos', cost: 100}, carcaj: {name: 'Carcaj', cost: 100}, saco: {name: 'Saco de dormir', cost: 100}, farol: {name: 'Farol con capucha', cost: 500}, pocion: {name: 'Poción de curación', cost: 5000},
     harina: {name: 'Libra de harina', cost: 2}, sal: {name: 'Libra de sal', cost: 5}, cera: {name: 'Libra de cera', cost: 20}, ceramica: {name: 'Vasija de barro', cost: 20}, hierbas: {name: 'Manojo de hierbas medicinales', cost: 50}, tejidos: {name: 'Yarda de tejido', cost: 50}, // precios de Eirden
     daga: {name: 'Daga', cost: 200}, martillo: {name: 'Martillo', cost: 100}, clavos: {name: 'Diez pitones de hierro', cost: 100}, flechas: {name: 'Veinte flechas', cost: 100}, virotes: {name: 'Veinte virotes', cost: 100}, flecha: {name: 'Flecha', cost: 5}, virote: {name: 'Virote', cost: 5}, herradura: {name: 'Herradura', cost: 20}, lena: {name: 'Brazada de leña', cost: 4}, heno: {name: 'Paca de heno', cost: 4}, piedra: {name: 'Piedra labrada', cost: 6}, espada: {name: 'Espada corta', cost: 1000},
+    acero: {name: 'Barra de acero', cost: 80, rare: true},
+    espada_larga: {name: 'Espada larga', cost: 1500, rare: true},
     ...Economia.goods,
     ...Ropero.goods // la ropa: fh-mundo-ropero
   });
   const coins = cp => { const g = floor(cp / 100), s = floor(cp % 100 / 10), c = cp % 10; return [g && g + ' po', s && s + ' pp', c && c + ' pc'].filter(Boolean).join(' ') || '0 pc'; };
   /* El mercado: tiendas con existencias y caja. Los vecinos también compran, así que lo que se llevan ya no está; cada madrugada se resurte. */
-  function market(shops = {}, {saved = null, purse = 1500, supplyManaged = {}, settlement = null, regional = false} = {}) {
+  function market(shops = {}, {saved = null, purse = 1500, supplyManaged = {}, settlement = null, regional = false, worldTrade = null} = {}) {
     const all = {}, ok = saved && typeof saved === 'object' ? saved : {};
     const economy = settlement ? Economia.create(ok.economy, settlement) : null;
+    const permits = good => worldTrade ? worldTrade.catalog.includes(good) : Economia.canBlacksmithCraft(good);
+    if (economy && worldTrade) Object.defineProperty(economy, 'stock', {
+      enumerable: true, get: () => worldTrade.local().stock
+    });
+    const warGoods = ['acero', 'espada_larga'];
     for (const [id, s] of Object.entries(shops)) {
-      const was = ok.shops?.[id], full = id === 'herreria' ? {...Economia.tools} : {...s.goods};
+      const was = ok.shops?.[id], full = id === 'herreria' ? Object.fromEntries(Object.entries(Economia.tools).filter(([good]) => permits(good))) : {...s.goods};
       if (id !== 'herreria' && s.goods.cuerda) full.ganzuas = 2;
       const stock = Object.fromEntries(Object.entries(full).map(([g, n]) => [g, was?.stock?.[g] ?? n]));
       if (id !== 'herreria') {
@@ -112,6 +119,14 @@
           if (!(g in stock)) stock[g] = was?.stock?.[g] ?? 0;
         }
       }
+      if (worldTrade && (id === 'almacen' || id === 'herreria')) for (const good of warGoods) {
+        if ((id === 'herreria') !== permits(good)) continue;
+        Object.defineProperty(stock, good, {
+          enumerable: true,
+          get: () => worldTrade.local().goods[good] || 0,
+          set: n => { worldTrade.local().goods[good] = n; }
+        });
+      }
       all[id] = {id, name: s.name, front: s.front, coins: was?.coins ?? s.coins ?? 2000, full, stock};
     }
     const me = {shops: all, purse: ok.purse ?? purse, bag: {...(ok.bag || {})}, day: ok.day ?? null, sales: 0, economy};
@@ -121,6 +136,7 @@
     me.price = (good, k = 1) => max(1, round(GOODS[good].cost * k * multiplier(good)));
     me.worth = good => floor(GOODS[good].cost * multiplier(good) / 2);
     me.receive = (good, n) => adjust(good, n * 2);
+    me.smithAllows = permits;
     const toolKey = (id, source) => source + ':' + id;
     me.toolWear = (id, source) => economy && Object.hasOwn(Economia.repairable, id) ? economy.wear[toolKey(id, source)] || 0 : 0;
     me.wearTool = (id, source) => {
@@ -185,7 +201,7 @@
     };
     me.buy = (id, good, k = 1, requested = 1) => {
       const shop = all[id], c = GOODS[good] && me.price(good, k);
-      if (!shop || !c || !(shop.stock[good] > 0) || id === 'herreria' && !Economia.canBlacksmithCraft(good)) return {ok: false, why: 'Ya no queda.'};
+      if (!shop || !c || !(shop.stock[good] > 0) || id === 'herreria' && !permits(good)) return {ok: false, why: 'Ya no queda.'};
       const n = min(max(1, floor(requested)), shop.stock[good], floor(me.purse / c));
       if (!n) return {ok: false, why: `Te falta dinero: cuesta ${coins(c)}.`};
       me.purse -= c * n;
@@ -198,7 +214,7 @@
     me.sell = (id, good) => {
       const shop = all[id];
       if (!shop || !GOODS[good] || !(me.bag[good] > 0)) return {ok: false, why: 'No traes de eso.'};
-      if (id === 'herreria' && !Economia.canBlacksmithCraft(good)) return {ok: false, why: 'Aquí solo compro herramientas y materiales de trabajo.'};
+      if (id === 'herreria' && !permits(good)) return {ok: false, why: 'Aquí solo compro herramientas y materiales de trabajo.'};
       const c = me.worth(good);
       if (c < 1) return {ok: false, why: 'Eso no vale nada aquí.'};
       if (shop.coins < c) return {ok: false, why: 'No tiene con qué pagarte.'};

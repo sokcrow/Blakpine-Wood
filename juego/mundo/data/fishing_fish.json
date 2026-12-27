@@ -1,8 +1,12 @@
 {
   "trucha_plateada": {
     "name": "trucha plateada",
+    "description": "Pez de río ágil, común en corrientes frías y claras.",
+    "ecosystem": "rio",
     "dc": 12,
     "stamina": 3,
+    "value": 5,
+    "foodContribution": 2,
     "lineTension": 3,
     "moveWeights": {
       "embiste": 2,
@@ -15,8 +19,12 @@
   },
   "lucio": {
     "name": "lucio",
+    "description": "Depredador paciente de aguas tranquilas, fuerte al morder el anzuelo.",
+    "ecosystem": "lago",
     "dc": 14,
     "stamina": 5,
+    "value": 12,
+    "foodContribution": 3,
     "lineTension": 3,
     "moveWeights": {
       "embiste": 3,
@@ -26,5 +34,38 @@
       "giro_enredo": 2,
       "a_flote_cansado": 1
     }
+  },
+  "carpa_de_estanque": {
+    "name": "carpa de estanque",
+    "description": "Pez resistente de aguas poco profundas y fondos fangosos.",
+    "ecosystem": "estanque",
+    "dc": 10,
+    "stamina": 2,
+    "value": 3,
+    "foodContribution": 2,
+    "lineTension": 3,
+    "moveWeights": {"embiste": 1, "tiron_profundo": 1, "salto": 1, "coletazo_rapido": 1, "giro_enredo": 1, "a_flote_cansado": 2}
+  },
+  "bacalao_costero": {
+    "name": "bacalao costero",
+    "description": "Pez de aguas salobres que frecuenta bajos rocosos cerca de la costa.",
+    "ecosystem": "costa",
+    "dc": 13,
+    "stamina": 4,
+    "value": 10,
+    "foodContribution": 3,
+    "lineTension": 4,
+    "moveWeights": {"embiste": 1, "tiron_profundo": 2, "salto": 1, "coletazo_rapido": 2, "giro_enredo": 2, "a_flote_cansado": 1}
+  },
+  "mero_abismal": {
+    "name": "mero abismal",
+    "description": "Gran pez de profundidad, difícil de cansar y valioso como provisión.",
+    "ecosystem": "mar_profundo",
+    "dc": 17,
+    "stamina": 7,
+    "value": 35,
+    "foodContribution": 6,
+    "lineTension": 5,
+    "moveWeights": {"embiste": 2, "tiron_profundo": 3, "salto": 0, "coletazo_rapido": 2, "giro_enredo": 2, "a_flote_cansado": 1}
   }
 }
