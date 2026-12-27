@@ -109,9 +109,9 @@
       const say = (p, clause, how, who) => { done.push(clause); return utter(p, clause, how, who); }, turns = clamp(round(2 + (va.t.habla + vb.t.habla) * .45 + like() * .25 + random() * 1.6), 2, 7), again = P.last && P.last.topic === topic && abs((w.minute || 0) - P.last.minute) < 4320;
       // 1. abre: con una pregunta si es curioso, con lo que hace, o con lo que piensa
       const hi = P.last && abs((w.minute || 0) - P.last.minute) < 60 || va.curt ? '' : like() <= -2 ? '' : pick([`${cap(name || nick(b))}, `, `${cap(name || nick(b))}, `, 'Oye, ', va.t.alegre > 0 ? '¡Qué tal! ' : 'Mira, ']); let asked = false; const lead = s => hi ? cap(hi) + (/[.!] $/.test(hi) ? cap(s) : s.replace(/^([¿¡]?)(\p{Lu})(?=\p{Ll}|\s)/u, (m, q, c) => q + (people.some(p => s.startsWith(first(p))) ? c : c.toLowerCase()))) : cap(s);
-      if (again && chance(.6)) { const c = idea(a, topic, side(sa)); put(a, tail(a, cap(`Sigo pensando en lo que hablamos: ${sex(done[done.push(c) - 1], a)}.`))); }
+      if (again && chance(.6)) { const c = idea(a, topic, side(sa)); if (!c) return null; put(a, tail(a, cap(`Sigo pensando en lo que hablamos: ${sex(done[done.push(c) - 1], a)}.`))); }
       else if (va.t.curioso + va.t.amable * .5 + random() * 2 > 1.6) { asked = query(topic, b, w); put(a, lead(asked.q), 'q'); }
-      else { const own = topic === 'trabajo' && chance(.5), c = idea(a, topic, own ? 'yo' : side(sa)); put(a, tail(a, lead(say(a, c, 'abre', ''))), own ? 'yo' : 'op'); }
+      else { const own = topic === 'trabajo' && chance(.5), c = idea(a, topic, own ? 'yo' : side(sa)); if (!c) return null; put(a, tail(a, lead(say(a, c, 'abre', ''))), own ? 'yo' : 'op'); }
       // 2. contesta a eso
       const dodge = (Bt[topic] || 0) < 0; if (dodge) { put(b, pick([`Mejor hablemos de otra cosa${back ? ', ' + back : ''}.`, 'De eso no me preguntes.', vb.t.directo > 1 ? 'No quiero hablar de eso.' : 'Ah, eso… nada, nada.'])); P.like -= .1; if (turns > 2) put(a, va.t.amable > 0 ? 'Como quieras. Aquí ando.' : va.t.curioso > 1 ? 'Qué raro te pusiste.' : 'Bueno, bueno.'); return wrap(); }
       const agree = sa * sb > 0, last = () => out[out.length - 1], how = p => last().kind !== 'op' ? 'oye' : stance(p, topic) * stance(by(last().id), topic) > 0 ? 'apoya' : 'discute';

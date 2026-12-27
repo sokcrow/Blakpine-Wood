@@ -21,6 +21,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-vida.js` | Qué quiere cada quien (rutina, casa, ruido, persecución) y sus hojas del SRD |
 | `fh-mundo-cielo.js` | Hora, clima, luz en cada punto y lo que cambian en las reglas. No dibuja |
 | `fh-mundo-clima.js` | Lluvia, nieve, charcos y luz de faroles, en la tarjeta gráfica |
+| `fh-mundo-vajilla.js` | Platos con su comida, tazas con su bebida, quién las sirve y cómo se come y se bebe de ellas |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
 | `fh-mundo-rutina.js` | El día de cada quien, las calles y el mercado (existencias, caja y precios). Puras cuentas |
 | `fh-mundo-villa.js` | Datos de la ciudad «Vado del Sauce», con sus 17 vecinos. |
@@ -225,6 +226,14 @@ Lo chico y lo blando (`LOOSE` en `fh-mundo-cosas.js`) no choca, y una prueba rev
 - **En pelea** (`attack`). Improvisada: 1d4 más Fuerza, sin bono de competencia. La hoz, el martillo (1d4) y el hacha (1d6) son armas del manual y sí lo suman.
 - **El jugador** (`labor`, en `fh-mundo-faena.js`). Toma la herramienta de una percha (`herramientas`), va al sitio que pide y trabaja una hora: tira Atletismo o Supervivencia y lo que consigue va a la bolsa. Tecla H.
 - **Los vecinos.** `tasks` de la ciudad dice qué hace cada quien y dónde. De camino llevan la herramienta, salvo dentro de las casas.
+
+## La vajilla y el servicio de la posada
+
+- **Diseños** (`fh-mundo-vajilla.js`). `PLATOS` y `TAZAS`: cada uno se dibuja según lo que queda, de lleno a vacío. Para agregar uno, basta otra entrada con `make(cuánto queda)` y ponerlo en `CARTA`, que dice qué se sirve en cada región y a qué hora.
+- **Quién pide qué** (`order`). Sale de quién es: no cambia de taza, y el plato va por día y hora. En casa se come lo que hay en la despensa.
+- **El lugar en la mesa** (`lay`). Se mide sobre la mesa de verdad: el plato al frente y la taza hacia la orilla, donde alcanza quien sirve. En una silla suelta, el plato va en las piernas.
+- **El servicio** (`create`). El cliente pide; quien atiende arma la charola en la barra, sirve la bebida, la lleva, la deja, rellena con la jarra y recoge lo vacío. `fh-mundo-vida.js` solo lo lleva de un lado a otro. Lo que nadie ve se sirve solo, sin mandar a nadie.
+- **Las manos** (`arm`). Dicen adónde va cada mano con el cubierto, el bocado o el asa; `fh-mundo-cuerpo.js` las lleva con IK. El plato y la taza bajan de verdad con cada bocado y cada trago.
 
 ## Crear personaje
 
