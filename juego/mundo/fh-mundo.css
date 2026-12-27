@@ -239,4 +239,4 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0907;color:#f3e7cf;
 
 /* La taberna: la carta en la mesa y el letrero de tu cuarto sobre su puerta. */
 .m-cuarto{position:absolute;z-index:0;left:0;top:0;padding:5px 12px 6px;font:600 20px/1 var(--titulo);color:var(--tinta);background:var(--claro);clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%);padding-bottom:14px;white-space:nowrap;pointer-events:none}
-.m-carta{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.m-hud .m-carta button:disabled{opacity:.5}
+.m-carta{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.m-hud .m-carta button:disabled{opacity:.5}.m-hud .talk .m-carta~.m-row{grid-template-columns:1.7fr 1fr;gap:8px;border-top:0}.m-hud .talk .m-carta~.m-row button{border-bottom:0}

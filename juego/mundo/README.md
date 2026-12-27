@@ -24,6 +24,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-vida.js` | Qué quiere cada quien (rutina, casa, ruido, persecución) y sus hojas del SRD |
 | `fh-mundo-cielo.js` | Hora, clima, luz en cada punto y lo que cambian en las reglas. No dibuja |
 | `fh-mundo-clima.js` | Lluvia, nieve, charcos y luz de faroles, en la tarjeta gráfica |
+| `fh-mundo-taberna.js` | Planos de las tabernas y posadas, su gente, la carta que pides sentado y los cuartos en renta |
 | `fh-mundo-vajilla.js` | Platos con su comida, tazas con su bebida, quién las sirve y cómo se come y se bebe de ellas |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
 | `fh-mundo-rutina.js` | El día de cada quien, las calles y el mercado (existencias, caja y precios). Puras cuentas |
@@ -239,6 +240,14 @@ Lo chico y lo blando (`LOOSE` en `fh-mundo-cosas.js`) no choca, y una prueba rev
 - **En pelea** (`attack`). Improvisada: 1d4 más Fuerza, sin bono de competencia. La hoz, el martillo (1d4) y el hacha (1d6) son armas del manual y sí lo suman.
 - **El jugador** (`labor`, en `fh-mundo-faena.js`). Toma la herramienta de una percha (`herramientas`), va al sitio que pide y trabaja una hora: tira Atletismo o Supervivencia y lo que consigue va a la bolsa. Tecla H.
 - **Los vecinos.** `tasks` de la ciudad dice qué hace cada quien y dónde. De camino llevan la herramienta, salvo dentro de las casas.
+
+## Las tabernas y posadas
+
+- **Planos** (`fh-mundo-taberna.js`). `meson(id, {chico, guest})` y `refugio(id)` devuelven una casa con `tabiques` (muros de adentro con sus puertas) y `rooms`. Las villas usan el mesón, las chicas la versión chica y las de nieve el refugio.
+- **Quién atiende.** `gente()` da cocina, turno de mañana y turno de tarde. Quien está en `<casa>.mesas` toma el pedido (`pide`), recoge en `pase` o `pase2` y sirve; el posadero solo sirve si no hay nadie en las mesas.
+- **Pedir.** Al sentarte viene alguien y se abre la carta; el botón Pedir (P) lo vuelve a llamar. Se paga al pedir y se devuelve si te levantas antes.
+- **Cuartos.** `cuarto` y `cuarto_lujo` se rentan en la barra: das con un cuarto libre, su llave y hasta el mediodía siguiente. Se guarda en `lumen.<mapa>.cuarto` y se avisa a la partida con el hecho `r<mapa>.<cuarto>`. La cama de un cuarto ajeno no se puede usar.
+- **Barandal.** Un sólido con `barandal: true` no lo brincan los vecinos.
 
 ## La vajilla y el servicio de la posada
 
