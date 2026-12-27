@@ -33,7 +33,9 @@
     // Un hueco entre la cama y la pared no sirve: tiene que poderse salir de ahí andando.
     function roomy(p0) { const seen = new Set([m.key(...p0)]), open = [p0]; while (open.length && seen.size < 40) for (const e of m.near(open.shift())) { if (!['anda', 'escalera', 'puerta'].includes(e.kind)) continue; const k = m.key(...e.to); if (!seen.has(k)) { seen.add(k); open.push(e.to); } } return seen.size >= 40; }
     const isFree = s => (!s.by || s.by === w) && (!s.hold || s.hold === p);
-    function seatIn(where, kind) { const h = houseOf(where), l = place.seats.filter(s => s.kind === kind && (h ? s.house === h : s.group === where)); if (kind === 'acuesta') { const b = l[p.bed || 0]; return b && isFree(b) ? b : l.find(isFree) || null; } const ok = l.filter(s => isFree(s) && beside(s).length); if (!ok.length) return null; // con otros cerca, pero no encima
+    // Su cuarto, si duerme en uno: a los de los demás no entra ni se sienta ahí.
+    const propio = () => { const h = houseOf(p.home); return h?.rooms?.length ? place.seats.filter(s => s.kind === 'acuesta' && s.house === h)[p.bed || 0]?.room || null : null; }, ajeno = r => !!r && r !== propio();
+    function seatIn(where, kind) { const h = houseOf(where), l = place.seats.filter(s => s.kind === kind && (h ? s.house === h : s.group === where) && (kind === 'acuesta' || !ajeno(s.room))); if (kind === 'acuesta') { const b = l[p.bed || 0]; return b && isFree(b) ? b : l.find(s => isFree(s) && !ajeno(s.room)) || null; } const ok = l.filter(s => isFree(s) && beside(s).length); if (!ok.length) return null; // con otros cerca, pero no encima
       const busy = s => l.filter(q => q !== s && (q.by || q.hold) && hypot(q.at[0] - s.at[0], q.at[1] - s.at[1]) < 1.7).length; return ok.map((s, i) => ({s, k: (kind === 'sienta' && where !== 'casa' ? busy(s) * .6 : 0) + ((i * 7 + rot * 24) % 11) / 11})).sort((a, b) => b.k - a.k)[0].s; }
     function spotOf(name) { const S = place.spots, list = [name, name + '.2', name + '.3'].map(k => S[k] && {...S[k], name: k}).filter(Boolean); return list.find(s => !other(q => q.mind?.duty?.spot === s.name && !(q.mind.duty.leaving))) || list[0] || null; }
     const selling = q => q.mind ? q.mind.selling : q.day?.length && Rutina.at(q.day, (clock ?? 0) + Rutina.slack(q.id)).sells;
@@ -75,8 +77,9 @@
     function unpack() { if (!hogar || !pack.length || !mine || place.within(w.pos[0], w.pos[2], w.pos[1] + .5)?.id !== mine) return; p.reach = {good: pack[0], h: .54, put: true}; for (const g of pack.splice(0)) hogar.store(mine, g, now_()); p.bag = 0; }
     const go = (q, o = {}) => pilot.go([q[0], q[2], q[1]], {pace: p.stride || .78 + rot * .12, most: 24000, ...o});
     // De camino: por las calles, sin detenerse en cada esquina, y al final hasta el sitio exacto.
+      // .45: la cuadrícula va cada medio metro y junto a una mesa el punto más cercano puede quedar a .36. Con menos, buscaba por todo el pueblo sin llegar.
     function travel(dt, now) {
-      const last = job.leg >= job.legs.length, q = last ? job.at : job.legs[job.leg], hurry = !!job.hurry; if (!job.sent) { job.sent = true; go(q, {near: last ? .3 : 1, run: hurry}); }
+      const last = job.leg >= job.legs.length, q = last ? job.at : job.legs[job.leg], hurry = !!job.hurry; if (!job.sent) { job.sent = true; go(q, {near: last ? .45 : 1, run: hurry}); }
       if (!last && flat(w.pos, q) < 2.6 && abs(w.pos[1] - q[1]) < 1.2) { job.leg++; job.sent = false; return pilot.drive(dt, now.think); }
       const precise = last && (job.haul || place.spec.tasks?.[job.spot]?.length || job.spot && job.def.work);
       const gap = flat(w.pos, q);

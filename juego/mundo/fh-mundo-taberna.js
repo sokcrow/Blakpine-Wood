@@ -116,5 +116,72 @@
   /* rooms: los de una casa. taken(room): si alguien más lo tiene. Devuelve los libres de ese precio. */
   const libres = (rooms, tier, taken) => rooms.filter(r => r.tier === tier && !taken(r));
   const llamado = r => r.tier === LUJO ? 'Cuarto de lujo' : 'Cuarto ' + r.n;
-  return {things, LOOSE, meson, refugio, gente, oficio, due, libres, llamado, SIMPLE, LUJO, SALIDA};
+  /* ---- lo que puede hacer quien juega: pedir sentado a la mesa y rentar un cuarto con su llave.
+   * No pide permisos: sentarse basta para que alguien venga. Cada aparato lleva a sus propios vecinos; de los cuartos sí se avisan entre todos cuáles están tomados. */
+  function create(c) {
+    const {el, say, I, place, market, drawer, servicio, Vajilla, extras, hud, tag, coins} = c, {PLATOS, TAZAS, CARTA} = Vajilla, KEY = `lumen.${tag}.cuarto`, FACT = `r${tag}.`, mod = (a, n) => (a % n + n) % n, low = t => t[0].toLowerCase() + t.slice(1), now = () => c.minute(), T = () => c.trato();
+    const altas = servicio.region === 'altas', BEBER = altas ? [['quaich', 'hidromiel', 'Quaich de hidromiel', 'cerveza'], ['copa', 'vino', 'Copa de vino', 'vino']] : [['tarro', 'cerveza', 'Tarro de cerveza', 'cerveza'], ['copa', 'vino', 'Copa de vino', 'vino']];
+    // Tres platos por comida, distintos cada día.
+    const carta = () => { const m = now(), of = mod(m, 1440), day = Math.floor(m / 1440), l = CARTA[servicio.region][of > 240 && of < 660 ? 'manana' : 'dia'], u = [...new Set(l)]; return [0, 1, 2].map(i => u[mod(day + i, u.length)]).filter((v, i, a) => a.indexOf(v) === i); };
+    const dicho = w => [w.dish && PLATOS[w.dish].name, w.cup && (BEBER.find(b => b[0] === w.cup.id)?.[2] || `${TAZAS[w.cup.id].name.split(' ')[0]} de ${w.cup.drink}`)].filter(Boolean).map((t, i) => i ? low(t) : t).join(' y '), some = l => l[Math.floor(Math.random() * l.length)];
+
+    // ---- pedir
+    const btn = c.tool('m-pide', 'comida', 'Pedir de comer', 'P', 'Pedir'); btn.hidden = true; extras.append(btn); let hoja = null, was = '';
+    const cerrar = () => { if (hoja) { hoja = null; drawer.hidden = true; drawer.classList.remove('talk'); } };
+    function abre(p, text) {
+      const M = servicio.mine(); if (!M) return; hoja = {p, dish: null, cup: null}; if (p) T().hold(p, text); const S = market.shops[M.seat.house.id], head = el('header'), x = el('button', '', '✕'), grid = el('div', 'm-pick m-carta'), row = el('div', 'm-row'), ok = el('button', 'main'), no = el('button', '', 'Nada, gracias'), help = el('p', 'm-help');
+      const cost = () => (hoja.dish ? market.price('comida') : 0) + (hoja.cup ? market.price(hoja.cup[3]) : 0), tiles = [], tile = (kind, v, name, good) => { const b = el('button'); b.type = 'button'; b.append(el('strong', '', name), el('small', '', S?.stock[good] > 0 ? coins(market.price(good)) : 'Hoy ya no queda')); b.disabled = !(S?.stock[good] > 0); b.onclick = () => { hoja[kind] = hoja[kind] === v ? null : v; paint(); }; tiles.push([b, kind, v]); grid.append(b); };
+      const paint = () => { const n = cost(), falta = n - market.purse; for (const [b, k, v] of tiles) b.setAttribute('aria-pressed', String(hoja[k] === v)); ok.disabled = !n || falta > 0; ok.textContent = !n ? 'Escoge algo' : falta > 0 ? `Te falta ${coins(falta)}` : `Pedir · ${coins(n)}`; };
+      for (const d of carta()) tile('dish', d, PLATOS[d].name, 'comida'); for (const b of BEBER) tile('cup', b, b[2], b[3]);
+      for (const b of [x, ok, no]) b.type = 'button'; x.setAttribute('aria-label', 'Cerrar la carta'); const deja = () => { servicio.no(); cerrar(); }; x.onclick = no.onclick = deja; ok.onclick = () => pide(); head.append(el('h2', '', 'La carta'), x); help.textContent = `Traes ${coins(market.purse)}. Te lo llevan a la mesa.`; row.append(ok, no);
+      drawer.className = 'm-panel talk'; drawer.setAttribute('aria-label', 'La carta'); drawer.replaceChildren(head, grid, help, row); drawer.hidden = false; hoja.n = head; paint();
+    }
+    function pide() {
+      const M = servicio.mine(), h = hoja, id = M?.seat.house.id; if (!h || !M || !servicio.attend(M)) { cerrar(); return say('Ya no hay quien tome tu pedido.', 'ya', {short: 'Nadie atiende'}); } const S = market.shops[id], goods = [h.dish && 'comida', h.cup?.[3]].filter(Boolean); let paid = 0; const back = () => { market.purse += paid; S.coins -= paid; };
+      for (const g of goods) { const r = market.buy(id, g); if (!r.ok) { back(); return say(r.why, 'bad'); } paid += r.cost; } if (!servicio.ask({dish: h.dish, cup: h.cup && {id: h.cup[0], drink: h.cup[1]}, paid})) { back(); return cerrar(); } c.stow(); cerrar(); say(`Pediste: ${low(dicho(M.want))}, ${coins(paid)}.`, 'good', {short: 'Pedido'});
+    }
+    // La hora a la que vuelve a haber quien atienda las mesas de esa casa.
+    const vuelven = id => { const m = mod(now(), 1440), l = c.people().flatMap(p => (p.day || []).filter(e => e.where === id + '.mesas').map(e => e.at)).sort((a, b) => a - b), t = l.find(v => v > m) ?? l[0]; return t === undefined ? '' : ` Vuelven a las ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}.`; };
+    function llama() {
+      const M = servicio.mine(); if (!M || M.want) return; if (hoja) return; const v = servicio.call(); if (!v) return say('Nadie atiende las mesas ahora.' + vuelven(M.seat.house.id), 'ya', {short: 'Nadie atiende'});
+      if (!servicio.mozos(M.bar).length) return abre(v.p, 'Dime qué te llevo.'); if (v.near > 2.2) T().bubble(v.p, v.busy ? some(['Ahorita voy, déjame dejar esto.', 'Un momento y estoy contigo.']) : some(['¡Voy!', 'Ya voy para allá.']), 14);
+    }
+    btn.onclick = llama;
+    // Lo que se dice al servir. A los demás se les oye de vez en cuando, no siempre.
+    const LINEAS = {pide: ['¿Qué te traigo?', 'Buenas. ¿Qué va a ser?', 'Bienvenido a la mesa. ¿Qué se te antoja?'], va: ['Enseguida sale.', 'Va, ya lo pido en la cocina.'], nada: ['Aquí ando si se te ofrece algo.'], luego: ['Te dejo pensarlo. Me llamas.'], sirve: ['Aquí tienes. Buen provecho.', 'Servido. Cuidado, que quema.'], otros: ['¿Qué te sirvo?', '¿Lo de siempre?', '¿Ya saben qué van a pedir?', 'Hoy la cocina está inspirada. ¿Qué te traigo?']};
+    function habla(p, M, que) {
+      if (!M.p?.guest) { if (que === 'pide' && (M.oye = Math.random() < .5)) T().bubble(p, some(LINEAS.otros)); else if (que === 'quiere' && M.oye && M.want) T().bubble(M.p, dicho(M.want) + '.'); return; }
+      if (que === 'pide') { if (drawer.hidden) abre(p, some(LINEAS.pide)); else if (!hoja) T().bubble(p, some(LINEAS.pide), 12); return; } if (que === 'sirve') { if (M.dicho === M.want) return; M.dicho = M.want; }
+      T().bubble(p, que === 'va' ? `${dicho(M.want)}. ${some(LINEAS.va)}` : que === 'sirve' && !M.want?.dish ? 'Aquí tienes. Salud.' : some(LINEAS[que]), 12);
+    }
+    const deja = want => { if (!want.paid) return; market.purse += want.paid; c.stow(); say(`Te levantaste antes de que llegara tu pedido. Te devuelven ${coins(want.paid)}.`, '', {short: 'Pedido cancelado'}); };
+
+    // ---- los cuartos: una llave, un cuarto, hasta el mediodía siguiente
+    const casas = place.houses.filter(h => h.rooms?.some(r => r.tier)), all = casas.flatMap(h => h.rooms.filter(r => r.tier).map(r => ({...r, house: h, doors: place.doors.filter(d => d.room === r.id)}))), de = id => all.find(r => r.id === id) || null; let mio = (() => { try { const v = JSON.parse(c.store.getItem(KEY)); return v && de(v.room) && Number.isFinite(v.until) ? v : null; } catch { return null; } })();
+    const pinta = el('b', 'm-cuarto', 'Tu cuarto'); pinta.hidden = true; hud.append(pinta);
+    const ajeno_ = r => { const p = c.party(), f = p?.facts.get(FACT + r.id); return !!f && f.by !== p.key && f.v?.[0] > now(); }, tomado = r => mio?.room === r.id || ajeno_(r) || place.seats.some(s => s.room === r.id && s.by && s.by !== c.me());
+    const avisa = (room, until) => c.party()?.fact(FACT + room, [until]), guarda = () => { try { mio ? c.store.setItem(KEY, JSON.stringify(mio)) : c.store.removeItem(KEY); } catch {} };
+    const llave = d => !!d.room && mio?.room === d.room, dueno = s => { const r = s?.room && de(s.room); return !!s?.room && !(r && mio?.room === r.id); };
+    function suelta() { if (!mio) return; avisa(mio.room, 0); mio = null; guarda(); surte(); }
+    // En la barra solo se ofrecen los que están libres de verdad.
+    function surte() { for (const h of casas) { const S = market.shops[h.id]; if (S) for (const t of [SIMPLE, LUJO]) if (t in S.stock) S.stock[t] = libres(h.rooms, t, tomado).length; } }
+    /* Ya se pagó en la barra: escoge el libre, entrega la llave y dice cuál es. Pagar otra vez el mismo tipo alarga la renta un día. */
+    function renta(p, good) {
+      const h = casas.find(q => q.id === p.shop); if (!h) return false; const old = mio && de(mio.room), sigue = old && old.house === h && old.tier === good, r = sigue ? old : libres(h.rooms, good, tomado)[0]; if (!r) { surte(); return false; }
+      const until = sigue ? mio.until + NOCHE : due(now()); if (!sigue) suelta(); mio = {room: r.id, until}; guarda(); avisa(r.id, until); surte(); const que = llamado(r), hoy = Math.floor(until / NOCHE) === Math.floor(now() / NOCHE);
+      T().bubble(p, sigue ? `Te lo dejo un día más. Quédate con la llave.` : `Aquí está tu llave: es el ${low(que)}, subiendo la escalera. Se entrega ${hoy ? 'hoy' : 'mañana'} al mediodía.`, 12); say(`Tienes la llave del ${low(que)}, en el piso de arriba.`, 'good', {quiet: true}); return true;
+    }
+    let wait = 0;
+    function step(dt) {
+      const m = c.me(), M = servicio.mine(), s = !M || c.busy() ? '' : M.want ? 'viene' : hoja ? 'carta' : 'pide'; if (hoja && (!M || drawer.hidden || hoja.n.parentNode !== drawer)) { if (!M) cerrar(); else { hoja = null; servicio.no(); } }
+      if (s !== was) { was = s; btn.hidden = !s || s === 'carta'; btn.disabled = s === 'viene'; I.face(c.doc, btn, 'comida', s === 'viene' ? 'Tu pedido viene en camino' : 'Pedir de comer o beber', 'P', s === 'viene' ? 'Ya viene' : 'Pedir'); }
+      if (m && m.keys !== llave) m.keys = llave; const r = mio && de(mio.room); if (r) for (const d of r.doors) if (d.angle && !d.locked) d.relock = true; if ((wait -= dt) > 0) return; wait = 1; surte();
+      if (r && now() > mio.until) { const que = low(llamado(r)); suelta(); for (const d of r.doors) if (place.within(...[0, 2].map(i => m.pos[i]), m.pos[1] + .5) === r.house) d.locked = false; say(`Ya es mediodía: entregas la llave de tu ${que.replace(/ \d+$/, '')}. En la barra puedes rentarlo otra vez.`, '', {short: 'Se acabó la renta'}); }
+    }
+    // El letrero va sobre la puerta: se ve desde la escalera y se quita al estar dentro.
+    function draw(pin, W, H) { const m = c.me(), r = mio && de(mio.room), d = r?.doors[0], at = d && d.handle(1), y = m && m.pos[1]; const far = at ? Math.hypot(at[0] - m.pos[0], at[2] - m.pos[2]) : 99; pin(pinta, at ? [at[0], at[1] + 1.25, at[2]] : [0, 0, 0], !!at && far < 14 && Math.abs(at[1] - 1 - y) < 1.6 && far > 1.6 && drawer.hidden, W, H); }
+    if (mio) avisa(mio.room, mio.until);
+    return {step, draw, renta, habla, deja, dueno, llave, llama, carta, tomado: id => { const r = de(id); return !!r && tomado(r); }, get mio() { return mio; }, get puede() { return was === 'pide'; }, get abierta() { return !!hoja; }};
+  }
+  return {create, things, LOOSE, meson, refugio, gente, oficio, due, libres, llamado, SIMPLE, LUJO, SALIDA};
 });

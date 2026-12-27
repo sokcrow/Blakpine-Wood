@@ -236,3 +236,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0907;color:#f3e7cf;
 .m-villa>svg path{fill:none}.m-villa .calle{stroke:#a98d61;stroke-width:3.4;stroke-linejoin:round}.m-villa>svg .plaza{fill:#bfae8c}.m-villa .muro{stroke:#4d4a48;stroke-width:2}.m-villa>svg .verde{fill:#4f7a3a}.m-villa>svg .casa{fill:#6b4433}.m-villa>svg .oficio{fill:#c07f2c}.m-villa>svg .agua{fill:#2f7fc4}.m-villa>svg .fuego{fill:#f0560f}
 @media(min-width:900px){.m-villa{grid-template-columns:220px minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.m-hud *,.m-hud *::before,.m-hud *::after{animation:none!important;transition:none!important}}
+
+/* La taberna: la carta en la mesa y el letrero de tu cuarto sobre su puerta. */
+.m-cuarto{position:absolute;z-index:0;left:0;top:0;padding:5px 12px 6px;font:600 20px/1 var(--titulo);color:var(--tinta);background:var(--claro);clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%);padding-bottom:14px;white-space:nowrap;pointer-events:none}
+.m-carta{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.m-hud .m-carta button:disabled{opacity:.5}
