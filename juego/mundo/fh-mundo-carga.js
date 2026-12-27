@@ -4,10 +4,10 @@
  * Regla de la casa: lo que se trae puesto pesa la mitad, porque va repartido en el cuerpo. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(node ? require('./fh-mundo-rutina.js') : root.FHMundoRutina));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-abrigo.js')] : [root.FHMundoRutina, root.FHMundoAbrigo])));
   if (node) module.exports = api;
   root.FHMundoCarga = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Abrigo) {
   'use strict';
   const {GOODS} = Rutina, {min, max, floor} = Math, own = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null;
   // slot: dónde va puesta. w y h: cuadros. lb: lo que aguanta. tare: lo que pesa vacía.
@@ -24,7 +24,8 @@
     mochila: [3, 3, 5, 1, 'De cuero, con correas. Le caben 30 libras.'], morral: [2, 2, 2, 1, 'Se cruza al hombro. Le caben 15 libras.'], bolsa: [1, 1, 1, 1, 'Para lo chico: va en la cintura y aguanta 6 libras.'], costal: [1, 1, .5, 3, 'Tela burda. Carga 30 libras, pero te ocupa una mano.'],
     pocion: [1, 1, .5, 2, 'Roja y tibia. Quien la bebe recupera 2d4 + 2 puntos de golpe.', 1], harina: [1, 1, 1, 2, 'Molida en la villa. Mantenla seca.'], sal: [1, 1, 1, 2, 'Lo que separa la carne buena de la podrida.'], cera: [1, 1, 1, 2, 'Para velas, sellos y costuras que no dejan pasar el agua.'], ceramica: [2, 2, 3, 1, 'Barro cocido. Si la avientas, se oye en toda la calle.'],
     hierbas: [1, 2, .5, 3, 'Las conoce quien sabe curar. Huelen a monte.'], tejidos: [2, 1, 1, 3, 'Una yarda. Sirve de ropa, de venda o de regalo.'], daga: [1, 2, 1, 1, '1d4 perforante. Sutil, ligera y se puede lanzar.', 1], espada: [1, 4, 2, 1, '1d6 perforante. Sutil y ligera.'], martillo: [1, 2, 3, 1, 'Para clavar pitones, y para convencer clavos.', 1],
-    clavos: [1, 1, 2.5, 1, 'Diez pitones. Entran en la roca con martillo.'], flechas: [1, 3, 1, 1, 'Veinte, con plumas buenas.'], herradura: [1, 1, 1, 4, 'Usada. Hay quien la cuelga en la puerta.'], lena: [3, 2, 8, 1, 'Seca. Alcanza para una fogata corta.'], heno: [4, 4, 25, 1, 'Una paca. Estorba más de lo que pesa.'], piedra: [2, 2, 15, 1, 'Labrada a escuadra. Nadie carga esto por gusto.']
+    clavos: [1, 1, 2.5, 1, 'Diez pitones. Entran en la roca con martillo.'], flechas: [1, 3, 1, 1, 'Veinte, con plumas buenas.'], herradura: [1, 1, 1, 4, 'Usada. Hay quien la cuelga en la puerta.'], lena: [3, 2, 8, 1, 'Seca. Alcanza para una fogata corta.'], heno: [4, 4, 25, 1, 'Una paca. Estorba más de lo que pesa.'], piedra: [2, 2, 15, 1, 'Labrada a escuadra. Nadie carga esto por gusto.'],
+    botas_nieve: [2, 2, 4, 1, 'Forradas y de suela ancha: pisan sobre la nieve, no adentro.'], guantes: [1, 1, .5, 1, 'Por fuera cuero, por dentro lana. Agarran aunque haya hielo.'], bufanda: [2, 1, .5, 1, 'De lana. Tapa el cuello, que es por donde entra el frío.'], capa: [2, 2, 3, 1, 'Encerada y con capucha. El agua resbala.'], manto: [3, 3, 8, 1, 'Piel de invierno, pesada. Con ella se cruza la sierra.'], sandalias: [2, 1, 1, 1, 'Cuero y aire. Para tierra caliente.']
   });
   const thing = g => { const t = own(THINGS, g) || [1, 1, 1, 1, '']; return {w: t[0], h: t[1], lb: t[2], stack: t[3], text: t[4], hangs: !!t[5]}; };
   const ARMOR = Object.freeze({padded: 8, leather: 10, 'studded-leather': 13, hide: 12, 'chain-shirt': 20, 'scale-mail': 45, breastplate: 20, 'half-plate': 40, 'ring-mail': 40, 'chain-mail': 55, splint: 60, plate: 65}), SHIELD = 6;
@@ -38,9 +39,9 @@
 
   /* La carga de alguien. saved: lo guardado. limit(): libras que todavía puede cargar en total (sin contar lo puesto). */
   function create({saved = null, limit = () => Infinity} = {}) {
-    let serial = 1, items = [], bags = {espalda: 'mochila', hombro: null, cintura: 'bolsa', mano: null};
+    let serial = 1, items = [], on = {}, bags = {espalda: 'mochila', hombro: null, cintura: 'bolsa', mano: null};
     const spec = b => b === 'cinto' ? BELT : bags[b] ? BAGS[bags[b]] : null, dims = (t, r = t.r) => { const s = thing(t.good); return r ? [s.h, s.w] : [s.w, s.h]; }, weigh = t => thing(t.good).lb * t.n;
-    const within = b => items.filter(t => t.bag === b), held = b => within(b).reduce((s, t) => s + weigh(t), 0), total = () => items.reduce((s, t) => s + weigh(t), 0) + Object.values(bags).reduce((s, b) => s + (b ? BAGS[b].tare : 0), 0);
+    const within = b => items.filter(t => t.bag === b), held = b => within(b).reduce((s, t) => s + weigh(t), 0), total = () => items.reduce((s, t) => s + weigh(t), 0) + Object.values(bags).reduce((s, b) => s + (b ? BAGS[b].tare : 0), 0) + Object.values(on).reduce((s, g) => s + thing(g).lb / 2, 0);
     const hits = (t, x, y, w, h) => { const [a, b] = dims(t); return x < t.x + a && t.x < x + w && y < t.y + b && t.y < y + h; };
     // ¿Cabe aquí? Mira el espacio, lo que aguanta la bolsa y, en el cinto, si se puede colgar.
     function can(good, n, b, x, y, r, skip = null) {
@@ -55,9 +56,9 @@
       if (total() + thing(good).lb > limit() + 1e-6) return false; const B = own(BAGS, good); if (on && B && B.slot !== 'mano' && !bags[B.slot]) { bags[B.slot] = good; return true; } const t = items.find(t => t.good === good && t.n < thing(good).stack && held(t.bag) + thing(good).lb <= spec(t.bag).lb + 1e-6); if (t) { t.n++; return true; }
       for (const b of way(good)) { const p = spot(good, 1, b); if (p) { items.push({id: serial++, good, n: 1, ...p}); return true; } } return false;
     }
-    const copy = () => ({items: items.map(t => ({...t})), bags: {...bags}}), back = v => { items = v.items; bags = v.bags; };
+    const copy = () => ({items: items.map(t => ({...t})), bags: {...bags}, on: {...on}}), back = v => { items = v.items; bags = v.bags; on = v.on; };
     const me = {
-      get items() { return items; }, get bags() { return {...bags}; }, get total() { return r1(total()); }, get busy() { return !!bags.mano; }, spec, dims, held: b => r1(held(b)), within, can, get: id => items.find(t => t.id === id) || null,
+      get items() { return items; }, get bags() { return {...bags}; }, get on() { return {...on}; }, get total() { return r1(total()); }, get busy() { return !!bags.mano; }, spec, dims, held: b => r1(held(b)), within, can, get: id => items.find(t => t.id === id) || null,
       places: () => ['espalda', 'hombro', 'cintura', 'cinto', 'mano'].filter(b => spec(b)),
       add(good, n = 1) { let k = 0; while (k < n && one(good)) k++; return k; },
       // Cuántos más caben, sin tocar nada.
@@ -77,6 +78,9 @@
       drop(id, n = 1) { const t = me.get(id); if (!t) return null; const k = min(n, t.n); t.n -= k; if (!t.n) items = items.filter(q => q !== t); return {good: t.good, n: k}; },
       // Ponerse una bolsa que se traía guardada.
       wear(id) { const t = me.get(id), B = t && own(BAGS, t.good); if (!B || bags[B.slot]) return false; me.drop(id, 1); bags[B.slot] = t.good; return true; },
+      // Ponerse una prenda; la que estorba en ese lugar se guarda. Si no cabe, todo queda como estaba.
+      don(id) { const t = me.get(id), P = t && Abrigo.piece(t.good); if (!P) return false; const was = copy(), old = on[P.slot]; me.drop(id, 1); on[P.slot] = t.good; if (old && !one(old, false)) { back(was); return false; } return true; },
+      doff(slot) { const g = on[slot]; if (!g) return false; const was = copy(); delete on[slot]; if (one(g, false)) return true; back(was); return false; },
       // Quitarse una vacía y guardarla en otra.
       stow(slot) { const b = bags[slot]; if (!b || within(slot).length) return false; bags[slot] = null; if (one(b, false)) return true; bags[slot] = b; return false; },
       // Soltar la bolsa con todo: es lo primero que se hace cuando hay que correr o pelear.
@@ -86,9 +90,9 @@
         const B = pile.bag && BAGS[pile.bag], mass = (B ? B.tare : 0) + pile.items.reduce((s, t) => s + weigh(t), 0); if (B && !bags[B.slot] && total() + mass <= limit() + 1e-6) { bags[B.slot] = pile.bag; for (const t of pile.items) if (can(t.good, t.n, B.slot, t.x, t.y, !!t.r)) items.push({id: serial++, ...t, r: !!t.r, bag: B.slot}); else me.add(t.good, t.n); return {bag: null, items: []}; }
         const left = []; for (const t of pile.items) { const k = me.add(t.good, t.n); if (k < t.n) left.push({...t, n: t.n - k}); } return {bag: B && !left.length && one(pile.bag) ? null : pile.bag, items: left};
       },
-      save: () => ({bags: {...bags}, items: items.map(({good, n, bag, x, y, r}) => ({good, n, bag, x, y, r: r ? 1 : 0}))})
+      save: () => ({bags: {...bags}, on: {...on}, items: items.map(({good, n, bag, x, y, r}) => ({good, n, bag, x, y, r: r ? 1 : 0}))})
     };
-    if (saved && typeof saved === 'object') { if (saved.bags && typeof saved.bags === 'object') for (const s in SLOTS) bags[s] = own(BAGS, saved.bags[s])?.slot === s ? saved.bags[s] : null; for (const t of Array.isArray(saved.items) ? saved.items : []) if (t && own(THINGS, t.good) && Number.isInteger(t.n) && t.n > 0 && t.n <= thing(t.good).stack && can(t.good, t.n, t.bag, t.x, t.y, !!t.r)) items.push({id: serial++, good: t.good, n: t.n, bag: t.bag, x: t.x, y: t.y, r: !!t.r}); }
+    if (saved && typeof saved === 'object') { if (saved.on && typeof saved.on === 'object') for (const g of Abrigo.tidy(Object.values(saved.on))) on[Abrigo.PIECES[g].slot] = g; if (saved.bags && typeof saved.bags === 'object') for (const s in SLOTS) bags[s] = own(BAGS, saved.bags[s])?.slot === s ? saved.bags[s] : null; for (const t of Array.isArray(saved.items) ? saved.items : []) if (t && own(THINGS, t.good) && Number.isInteger(t.n) && t.n > 0 && t.n <= thing(t.good).stack && can(t.good, t.n, t.bag, t.x, t.y, !!t.r)) items.push({id: serial++, good: t.good, n: t.n, bag: t.bag, x: t.x, y: t.y, r: !!t.r}); }
     return me;
   }
   // Un montón guardado que venga roto no se pierde entero: se queda lo que se entiende.

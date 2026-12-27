@@ -85,5 +85,22 @@
     const covers = (p, r = 34) => { const s = spot(p); return !!s && busy.some(b => s[0] + r > b.x0 && s[0] - r < b.x1 && s[1] + 10 > b.y0 && s[1] - 10 < b.y1); };
     return {life, still, check, eye, eyes, begin, over, covers, quiet, get busy() { return busy; }};
   }
-  return {LEAD, FOLLOW, STAY, frame, pages, readTime, settle, gaze, create};
+  /* Frío y calor. Dos piezas que dicen lo mismo:
+   * dial, siete vidrios bajo la hora: el de en medio es estar a gusto; hacia el copo se encienden los del frío y hacia la llama los del calor.
+   * veil, el vidrio de tu retrato: se escarcha por la orilla o se enciende desde abajo. */
+  const EDGE = [[30, 1.5], [44, 9.5], [55, 18], [58.5, 31], [56, 45], [50, 60], [46, 78.5], [30, 75.8], [14, 78.5], [10, 60], [4, 45], [1.5, 31], [5, 18], [16, 9.5]];
+  function frost(n) {
+    const hot = n > 0, k = abs(n), out = [], N = EDGE.length; let s = 11; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+    for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) { const a = EDGE[i], b = EDGE[(i + 1) % N], u = (j + .1) / 3, w = (j + 1) / 3, p = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], q = [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w], m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], wild = r(), low = clamp((m[1] - 14) / 46, 0, 1);
+      const d = hot ? low * (9 + 7 * k * wild + 4 * k) : (3 + 3.5 * k * (.35 + wild)) * (m[1] < 40 ? 1.15 : .9); if (d < 2) continue; const v = hot ? [(30 - m[0]) * (.10 + .06 * k), -d] : [30 - m[0], 40 - m[1]], l = hot ? 1 : Math.hypot(...v) / d, f = c => c.toFixed(1); out.push(`M${f(p[0])} ${f(p[1])}L${f(m[0] + v[0] / l + (wild - .5) * 3)} ${f(m[1] + v[1] / l)}L${f(q[0])} ${f(q[1])}Z`); }
+    return out.join('');
+  }
+  function temple({doc, icon, names}) {
+    const NS = 'http://www.w3.org/2000/svg', svg = (tag, at) => { const n = doc.createElementNS(NS, tag); for (const k in at) n.setAttribute(k, at[k]); return n; }, dial = doc.createElement('span'), rose = svg('svg', {viewBox: '0 0 104 22', 'aria-hidden': 'true'}), veil = svg('svg', {viewBox: '0 0 60 80', 'aria-hidden': 'true'}), ice = svg('path', {}), panes = []; let now = null;
+    // Los vidrios cuelgan en arco, con punta abajo, como la orilla del rosetón.
+    for (let i = -3; i <= 3; i++) { const P = (a, r) => { const t = a * .0165; return [52 + Math.sin(t) * r, Math.cos(t) * r - 878].map(v => v.toFixed(2)).join(' '); }, tall = i ? 890 : 893, p = svg('path', {d: `M${P(i - .44, 880)}L${P(i + .44, 880)}L${P(i + .44, tall)}L${P(i, tall + 5)}L${P(i - .44, tall)}Z`}); p.dataset.n = i; panes.push(p); rose.append(p); }
+    dial.className = 'm-temple'; dial.append(icon('frio'), rose, icon('fuego')); veil.classList.add('m-velo'); veil.append(ice); veil.style.opacity = 0;
+    return {dial, veil, set(n) { if (n === now) return; now = n; for (const p of panes) { const i = +p.dataset.n; p.classList.toggle('on', n === 0 ? i === 0 : i * n > 0 && abs(i) <= abs(n)); } dial.dataset.lado = n < 0 ? 'frio' : n > 0 ? 'calor' : ''; dial.dataset.n = abs(n); dial.title = names[n]; if (n) { veil.dataset.lado = dial.dataset.lado; ice.setAttribute('d', frost(n)); } veil.style.opacity = [0, .55, .8, 1][abs(n)]; }};
+  }
+  return {frost, temple, LEAD, FOLLOW, STAY, frame, pages, readTime, settle, gaze, create};
 });
