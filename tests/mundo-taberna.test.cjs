@@ -18,9 +18,16 @@ test('cada taberna tiene cocina, escalera arriba y cuartos con puerta; el de luj
 });
 test('la mesera va a la mesa, espera a que escojas, y trae lo que pediste', () => {
   const said = [], seat = villa.seats.find(s => s.house?.id === 'posada' && s.kind === 'sienta' && !s.room), yo = {id: 'yo', guest: true, w: {pos: [seat.at[0], seat.y, seat.at[1]], yaw: seat.yaw, height: 1.7, mode: 'rest', rest: {seat, k: 1, act: null}}}; let back = null;
-  const c = town(V, villa, ['olmo', 'candela', 'tino'], 13 * 60, {guest: yo, talk: (p, m, q) => said.push([p.id, q]), left: w => { back = w; }}); seat.by = yo.w;
+  const c = town(V, villa, ['olmo', 'candela', 'tino', 'remigia'], 13 * 60, {guest: yo, talk: (p, m, q) => said.push([p.id, q]), left: w => { back = w; }}); seat.by = yo.w;
   assert.ok(c.run(90, () => said.length), 'nadie llegó a la mesa'); assert.equal(said[0][1], 'pide'); assert.match(said[0][0], /candela|tino/); const p = c.who(said[0][0]), m = c.service.mine(); assert.ok(Math.hypot(p.w.pos[0] - seat.at[0], p.w.pos[2] - seat.at[1]) < 2); assert.equal(m.want, null);
-  assert.ok(c.service.ask({dish: 'estofado', cup: {id: 'tarro', drink: 'cerveza'}, paid: 34})); assert.equal(c.service.ask({dish: 'sopa'}), false, 'un pedido a la vez'); assert.ok(c.run(120, () => m.dish && m.cup), 'no llegó la comida'); assert.equal(m.dish.id, 'estofado'); assert.equal(m.want, null); assert.ok(!c.service.errands.has('olmo'), 'con meseros, el posadero se queda en la barra');
+  assert.ok(c.service.ask({dish: 'estofado', cup: {id: 'tarro', drink: 'cerveza'}, paid: 34})); assert.equal(c.service.ask({dish: 'sopa'}), false, 'un pedido a la vez'); const cocina = new Set();
+  assert.ok(c.run(120, () => {
+    const t = c.service.tickets.get('remigia');
+    if (t) cocina.add(t.stage);
+    if ([...c.service.errands.values()].some(e => e.todo?.some(it => it.ready))) cocina.add('barra');
+    return m.dish && m.cup;
+  }), 'no llegó la comida: ' + [...cocina]);
+  assert.deepEqual([...cocina], ['filetea','menea','emplata','barra']); assert.equal(m.dish.id, 'estofado'); assert.equal(m.want, null); assert.ok(!c.service.errands.has('olmo'), 'con meseros, el posadero se queda en la barra');
   assert.ok(c.service.call().p); c.service.ask({dish: 'sopa', cup: null, paid: 30}); yo.w.rest = null; c.run(1); assert.equal(back?.paid, 30, 'si te levantas antes, se te devuelve');
 });
 test('sin nadie que atienda no hay a quién pedirle', () => {

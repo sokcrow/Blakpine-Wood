@@ -235,7 +235,9 @@
 
   /* p.w es su cuerpo. now(): {me, seen, bare, sneak, minutes, fall, cold} — lo que pasa alrededor en este momento. say(texto, tono): lo que dice en voz alta. */
   function mind(p, place, {say = () => {}, crew = null, market = null, streets = null, hogar = null, bienes = null, rnd} = {}) {
-    const w = p.w, who = w.who, home = p.home === undefined ? null : typeof p.home === 'string' ? place.houses.find(h => h.id === p.home) || null : place.houses[p.home], keys = d => !!home && d.house === home; w.keys = keys;
+    const w = p.w, who = w.who, home = p.home === undefined ? null : typeof p.home === 'string' ? place.houses.find(h => h.id === p.home) || null : place.houses[p.home], keys = d => !!home && d.house === home && (!d.room || d.room === bedRoom);
+    const bedRoom = home && place.seats.filter(s => s.house === home && s.kind === 'acuesta')[p.bed || 0]?.room;
+    w.keys = keys;
     const m = p.day ? shared(place, who) : Ruta.map(place.space, who), pilot = Ruta.pilot(w, m, {hands: p.hands !== false, keys, tidy: true}), start = [w.pos[0], w.pos[2]], yaw = p.yaw || 0; let want = 'rutina', leg = 0, wait = 0, wet = 0, dry = 9, lost = 0, calm = 0, close = 0, ripe = 0, asked = 0, place0 = null, told = false, look = 0, base = 0, stood = 0, mate = null;
     // Dónde se queda en su casa: piso libre, lejos de la puerta, no encima de la mesa.
     const nest = home && nestOf(home, place, m);
@@ -286,6 +288,19 @@
         if (wait > 0) { wait -= dt; return {}; } if (pilot.state === 'quieto' && !(inside() && far(nest) < .8)) go(nest[0], nest[2], {y: nest[1], need: want === 'huye', run: want === 'huye' || now.fall > .12 && !inside()}); else if (pilot.state === 'fallo' || pilot.state === 'cerca') { pilot.stop(); wait = 6; }
         if (pilot.state === 'llego' && want === 'huye') { stood += dt; if (stood > 18) { stood = 0; set('rutina'); } return {}; } return pilot.busy || pilot.state === 'espera' ? pilot.drive(dt) : {};
       }
+      // Acudir al cuartel sin sustituir la agenda de forma permanente.
+      if (p.reportTo && !now.talking && !day?.asleep && !now.danger) {
+        if (w.mode === 'rest') { w.rise(); return {}; }
+        if (want !== 'denuncia') {
+          set('denuncia');
+          go(p.reportTo[0], p.reportTo[2], {y:p.reportTo[1], near:1.35});
+          wait = 55;
+        }
+        if ((wait -= dt) > 0 && pilot.state !== 'fallo') return pilot.drive(dt);
+        p.reportTo = null;
+        p.reportRetry = (now.day ?? 0) + 60;
+      }
+      if (want === 'denuncia') set('rutina');
       if (day) { if (wait > 0) { wait -= dt; return {}; } now.storm = !p.watch && p.beingId !== 'guard' && wet > .8; return day.step(dt, now); }
       if (now.talking) { return w.mode === 'ground' ? {} : pilot.drive(dt); } if (wait > 0) { wait -= dt; return {}; }
       if (p.path) {

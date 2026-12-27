@@ -356,3 +356,15 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - **Límite:** no hay tope de jugadores. Los vecinos ya no tienen un número fijo: si con más compañeros baja la fluidez, entran menos. Probado con cinco simulados.
 - **Todavía es de cada teléfono:** puertas, vecinos, tiendas, combate, objetos y monturas (quien va a caballo se ve a pie).
 - **Por dónde viaja:** `session(room)` recibe cualquier objeto con `emit`, `on`, `presence`, `peers`, `onPeers`, `connected` y `onConnection`. La página privada usa la sala de claude.ai, porque ahí el navegador no permite conexión directa entre teléfonos (WebRTC). La conexión directa con el DM de anfitrión entraría como otra sala con esas mismas funciones.
+
+## Seguridad doméstica y denuncias
+
+Las viviendas particulares con residentes cierran postigos y cortinas al quedar vacías y entre las 20:00 y las 06:00. El postigo entra en el índice de colisiones. La puerta espera a que se despeje el paso antes de cerrar. Los vecinos usan la llave de su casa y, en interiores compartidos, la de su dormitorio. Desde dentro se puede quitar el cerrojo.
+
+Al revisar sus bienes, un vecino que detecta un faltante busca a un guardia o se dirige al cuartel. En el panel del Director se pueden consultar las denuncias. Pasar por la zona no identifica al ladrón. Una declaración directa o presentar mercancía robada a su dueño permite identificarlo. La noticia tarda una hora del mundo en llegar al resto de la guardia. Después de tres días sin pruebas, el cuartel archiva el caso y envía un aviso. Tras un asalto, el viajero puede denunciarlo al hablar con un guardia.
+
+## Cocina y agua
+
+En la posada, la cocina recibe las comandas que contienen un plato. Quien cocina prepara los ingredientes, trabaja al fogón y deja el plato en el pase. El mesero recoge el plato y sirve la bebida. Fuera de la vista se simplifica el servicio de los demás comensales. Inspeccionar la tinaja muestra los litros que quedan y su porcentaje sobre 44 litros.
+
+Las pruebas de estas mecánicas están en `tests/mundo-resguardo.test.cjs`, `tests/mundo-taberna.test.cjs` y `tests/mundo-vajilla.test.cjs`.

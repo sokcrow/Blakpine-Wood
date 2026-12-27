@@ -1,5 +1,5 @@
 /* Lumen · tomar lo ajeno: quién te vio, quién lo nota después, y qué hace la guardia.
- * Si alguien te mira, Juego de manos contra su Percepción pasiva. Si nadie mira, te lo llevas; el dueño lo descubre al volver, y si te vieron cerca, sospecha.
+ * Si alguien te mira, Juego de manos contra su Percepción pasiva. Si nadie mira, te lo llevas; el dueño lo descubre al volver, y denuncia sin atribuir culpas por cercanía.
  * Los arcones están junto a la cama de cada quien. Se abren con maña (CD 13) o a golpes (CD 15 y mucho ruido). Los bienes están en fh-mundo-bienes. */
 (function (root) {
   'use strict';
@@ -17,10 +17,131 @@
     function draw() { const H = inside(), list = H ? chests.filter(c => c.H === H) : [], k = list.map(c => c.id + bienes.all[c.id].abierta).join(); if (k === key) return; key = k; if (node) view.unmodel(node); node = null; if (list.length) node = view.model(list.flatMap(c => C.put([C.slab(.56, .26, .36, 'caja', {tint: '#c79a68'}), C.slab(.58, .09, .38, 'caja', {at: [0, .26, 0], tint: '#a3784b', ...(bienes.all[c.id].abierta && {tip: -.5})}), ...[-.18, .18].map(x => C.slab(.05, .36, .39, 'fierro', {at: [x, 0, 0]})), C.slab(.08, .09, .03, 'laton', {at: [0, .2, .19]})], {x: c.at[0], y: c.y, z: c.at[1], yaw: c.yaw}))); }
     const chest = () => { const m = h.me(), H = inside(); if (!H) return null; for (const c of chests) { if (c.H !== H || abs(c.y - m.pos[1]) > .8) continue; const dx = c.at[0] - m.pos[0], dz = c.at[1] - m.pos[2], d = hypot(dx, dz); if (d < 1.3 && (dx * sin(m.yaw) + dz * cos(m.yaw)) / (d || 1) > .65) return {what: 'arca', chest: c}; } return null; };
     // Quién está mirando ahora mismo.
-    const eyes = () => { const m = h.me().pos; return people.filter(p => p.saw && p.day && p.w && !p.mind?.asleep && !h.lost(p) && hypot(p.w.pos[0] - m[0], p.w.pos[2] - m[2]) < NEAR); }, passive = p => p.passive || 10 + floor(((p.wits?.wis ?? 10) - 10) / 2);
+    const eyes = () => { const m = h.me().pos; return people.filter(p => p.day && sees(p) && hypot(p.w.pos[0] - m[0], p.w.pos[2] - m[2]) < NEAR); }, passive = p => p.passive || 10 + floor(((p.wits?.wis ?? 10) - 10) / 2);
     const first = p => h.label(p);
-    // Te vieron: grita, la guardia oye y queda la multa.
-    function caught(p, value) { const f = bienes.charge(value); h.voice(p, '¡Ladrón! ¡Guardia!', 'bad'); p.b.feel('enojo', 2); for (const g of people) if (g.watch && g.mind && g !== p) g.mind.hear({at: [...h.me().pos], r: 16, what: 'grito'}); h.tell('hay un ladrón: lo agarraron con las manos en lo ajeno.', [p.id]); h.happen('robo.visto', `Te vieron robando. Multa: ${T.coins(f)}.`, [p.id]); calm = 2; h.keep(); }
+    const cases = bienes.cases;
+    const plazo = 3 * 1440, aviso = 60; // minutos del reloj del mundo
+    const post = place.doors.find(d => d.house?.id === 'cuartel' && !d.room);
+    const clear = (a, b) => {
+      const delta = b.map((v,i) => v - a[i]), d = hypot(...delta);
+      return d < .1 || !place.space.ray(a, delta.map(v => v/d), d-.05);
+    };
+    const eye = p => [p.w.pos[0], p.w.pos[1] + (p.w.height || 1.7)*.88, p.w.pos[2]];
+    function sees(p) {
+      const m = h.me();
+      return p.saw && p.w && !p.mind?.asleep && !h.lost(p) &&
+        clear(eye(p), [m.pos[0],m.pos[1]+(m.sneak ? .64 : 1.15),m.pos[2]]);
+    }
+    function report(p, value, witness = false, goods = []) {
+      const file = {owner:p.id, value, witness, goods, state:'pendiente', found:now()};
+      cases.push(file);
+      if (cases.length > 60) {
+        const old = cases.findIndex(c => c.state === 'cerrado' || c.state === 'pagado');
+        if (old >= 0) cases.splice(old,1);
+      }
+      h.note(p.name + (witness ? ' vio el intento de robo.' : ' encontró un faltante. No conoce al responsable.'));
+      h.keep();
+    }
+    // Un asalto al viajero también puede denunciarse, sin revelar quién ganó el combate.
+    function asalto() {
+      cases.push({owner:'viajero', state:'pendiente', found:now()});
+      h.keep();
+    }
+    function denuncia(g) {
+      const c = cases.find(v => v.owner === 'viajero' && v.state === 'pendiente');
+      if (!g) return !!c;
+      if (!g.watch || !c) return 'No queda ninguna denuncia por registrar.';
+      c.state = 'investigando';
+      c.filed = now();
+      c.until = c.filed + plazo;
+      h.happen('robo.denuncia', 'La guardia recibe tu denuncia.', [g.id]);
+      h.keep();
+      return 'Queda registrado. Buscaremos testigos durante tres días.';
+    }
+    // La coincidencia de tipo no basta: solo si todas las unidades que lleva
+    // provienen del robo a este comerciante puede reconocer la que le ofrece.
+    function reconoce(p, good) {
+      const n = market.bag[good] || 0;
+      if (!n || !(bienes.loot[p.shop]?.[good] >= n)) return false;
+      const record = bienes.thefts.find(t => t.from === p.shop && t.good === good && !t.presented);
+      if (!record) return true;
+      record.presented = record.known = true;
+      let file = cases.find(v => v.owner === p.id && v.goods?.includes(good) &&
+        (v.state === 'pendiente' || v.state === 'investigando'));
+      if (!file) {
+        report(p, T.GOODS[good].cost, false, [good]);
+        file = cases[cases.length - 1];
+      }
+      file.proof = good;
+      file.state = 'pendiente';
+      investigate(now());
+      h.keep();
+      return true;
+    }
+    function conoce(g) {
+      return !!bienes.fine && g.watch && cases.some(c => c.state === 'identificado' &&
+        (c.guard === g.id || now() >= c.filed + aviso));
+    }
+    function investigate(minute) {
+      for (const c of cases) {
+        if (!['pendiente','investigando'].includes(c.state)) continue;
+        if (c.owner === 'viajero') {
+          if (c.state === 'investigando' && minute >= c.until) {
+            c.state = 'cerrado';
+            const message = 'El cuartel cerró tu denuncia sin pruebas. No recuperaron tus pertenencias.';
+            say(message, 'ya');
+            h.happen('robo.archivado', message, []);
+            h.keep();
+          }
+          continue;
+        }
+        const p = people.find(v => v.id === c.owner);
+        if (!p) continue;
+        if (c.state === 'investigando') {
+          if (minute < c.until) continue;
+          c.state = 'cerrado';
+          const msg = 'La guardia te informa que no hubo testigos ni pruebas. No pudimos recuperar tus pertenencias.';
+          h.happen('robo.archivado', 'El cuartel notifica a ' + p.name + ' el cierre sin pruebas.', [p.id]);
+          h.note('Aviso del cuartel para ' + p.name + ': ' + msg);
+          if (p.w && p.b && !p.mind?.asleep) h.voice(p, 'Me llegó el aviso del cuartel. No recuperaron lo mío.', 'ya');
+          h.keep();
+          continue;
+        }
+        if (!p.w || p.mind?.asleep || h.lost(p)) continue;
+        const guard = people.find(g => g.watch && g.w && !g.mind?.asleep && !h.lost(g) &&
+          hypot(...eye(g).map((x,i) => x-eye(p)[i])) < 3 && clear(eye(g),eye(p)));
+        const q = p.w.pos;
+        const atPost = post && hypot(q[0]-post.center[0], q[1]-post.y, q[2]-post.center[1]) < 2.4 &&
+          clear(eye(p), post.handle(post.face(q)));
+        if (!guard && !atPost && !p.watch) {
+          if (post && !p.reportTo && minute >= (p.reportRetry || 0)) p.reportTo = [post.center[0],post.y,post.center[1]];
+          continue;
+        }
+        p.reportTo = null;
+        c.filed = minute;
+        if (c.witness || c.proof) {
+          c.state = 'identificado';
+          c.guard = p.watch ? p.id : guard?.id;
+          const fine = bienes.charge(c.value);
+          const why = c.proof ? 'Intentaste venderle al dueño su mercancía robada.' : 'Un testigo directo te identificó.';
+          h.happen('robo.visto', why + ' Multa de ' + T.coins(fine) + '.', [p.id]);
+        } else {
+          c.state = 'investigando';
+          c.until = minute + plazo;
+          h.happen('robo.denuncia', p.name + ' denunció un robo sin identificar al responsable.', [p.id]);
+        }
+        h.keep();
+      }
+    }
+    function caught(p, value) {
+      h.voice(p, '¡Ladrón! ¡Guardia!', 'bad');
+      p.b?.feel('enojo', 2);
+      for (const g of people) if (g.watch && g.w && g.mind && g !== p && hypot(...eye(g).map((x,i)=>x-eye(p)[i])) < 16)
+        g.mind.hear({at:[...p.w.pos], r:16, what:'grito'});
+      report(p, value, true);
+      investigate(now());
+      calm = 2;
+    }
     // Intentar llevarse algo. value: lo que vale. take(): lo toma de verdad.
     function lift(value, take, what) { const seen = eyes(); if (seen.length) { const p = seen.sort((a, b) => passive(b) - passive(a))[0], dc = passive(p), d = h.roll(), t = d + h.hands(), ok = d === 20 || d > 1 && t >= dc; say(`Juego de manos: ${t} contra CD ${dc}. ${ok ? `Nadie notó nada: ${what}.` : 'Te vieron.'}`, ok ? 'good' : 'bad', {die: {n: t, dc, ok, name: 'Juego de manos'}}); if (!ok) { caught(p, value); return false; } } const ok = take(); if (ok && !seen.length) say(`Te llevas ${what}. Nadie te vio.`, 'ya', {short: what}); h.stow(); h.keep(); return ok; }
     const give = (g, n = 1) => { market.bag[g] = (market.bag[g] || 0) + n; }, fits = g => (h.room?.(g, 1) ?? 1) > 0 || (say('No te cabe.', 'bad'), false);
@@ -33,8 +154,9 @@
     }
     // El dueño volvió y miró. Si alguien te vio rondando por ahí a esa hora, ya saben quién fue.
     function noticed(p, list) {
-      const value = bienes.worth(list), box = list.some(t => t.owner), minute = Math.min(...list.map(t => t.minute)), H = place.houses.find(v => v.id === p.home), who = people.find(q => q !== p && q.glimpse && abs(q.glimpse.minute - minute) < 120 && H && hypot(q.glimpse.at[0] - H.center[0], q.glimpse.at[2] - H.center[1]) < NEAR); h.voice(p, box ? '¡Me vaciaron el arcón!' : 'Aquí falta comida. Yo no me la comí.', 'bad'); p.b?.feel('enojo', 2); h.tell(box ? `a ${p.oficio ? 'alguien de por aquí' : 'alguien'} le vaciaron el arcón mientras no estaba.` : 'anda alguien metiendo mano en despensas ajenas.', [p.id]);
-      if (who) { const f = bienes.charge(value); h.happen('robo.sospecha', `Te vieron cerca. Te culpan de un robo: ${T.coins(f)}.`, [p.id, who.id]); say(`Alguien te vio cerca. La guardia te busca: ${T.coins(f)}.`, 'bad', {short: 'Te buscan'}); } h.note(`${p.name} notó un robo de ${T.coins(value)}. ${who ? `${who.name} vio al jugador cerca.` : 'No sabe quién fue.'}`); h.keep();
+      h.voice(p, list.some(t => t.owner) ? '¡Me vaciaron el arcón!' : 'Aquí faltan cosas. Voy a denunciarlo.', 'bad');
+      p.b?.feel('enojo', 2);
+      report(p, bienes.worth(list), false, list.map(t => t.good));
     }
     // La guardia te alcanzó: pagas, vas al calabozo o corres.
     function arrest(g) {
@@ -42,10 +164,10 @@
       h.still(); add(`Pagar ${T.coins(bienes.fine)}`, market.purse >= bienes.fine, () => { market.purse -= bienes.fine; back(); say('Pagas la multa y devuelves lo ajeno.', 'good', {short: 'Asunto arreglado'}); }); add('Calabozo · 8 h', true, () => { back(); h.jail(480); }); add('Correr', true, () => { calm = 9; }); ask.setAttribute('role', 'dialog'); ask.setAttribute('aria-label', 'La guardia'); ask.append(el('header')); ask.firstChild.append(...[root.FHMundoMarco?.portrait(root.document, g.face)].filter(Boolean), el('h2', '', first(g))); ask.append(...(names ? [el('p', 'm-words', `Quiere de vuelta: ${names}.`)] : []), row); hud.append(ask); h.hold(g, 'Tú. Sabemos lo que hiciste.'); row.querySelector('button:not(:disabled)')?.focus({preventScroll: true});
     }
     function step(dt) {
-      calm = Math.max(0, calm - dt); if ((wait -= dt) > 0) return; wait = .3; draw(); const m = h.me(), minute = now(); for (const p of people) if (p.saw && p.day) p.glimpse = {minute, at: [...m.pos]};
-      if (!bienes.fine || ask || calm > 0 || h.busy()) return; for (const g of people) if (g.watch && g.saw && g.w && !g.mind.asleep && !h.lost(g) && m.mode === 'ground' && hypot(g.w.pos[0] - m.pos[0], g.w.pos[2] - m.pos[2]) < 2.6) return arrest(g);
+      calm = Math.max(0, calm - dt); if ((wait -= dt) > 0) return; wait = .3; draw(); const m = h.me(), minute = now(); investigate(minute);
+      if (!bienes.fine || ask || calm > 0 || h.busy()) return; for (const g of people) if (conoce(g) && sees(g) && m.mode === 'ground' && hypot(g.w.pos[0] - m.pos[0], g.w.pos[2] - m.pos[2]) < 2.6) return arrest(g);
     }
-    return {step, chests, chest, peek, food, shelf, noticed, eyes, get asking() { return !!ask; }, get wanted() { return bienes.fine; }, mine: (shop, good) => bienes.loot[shop]?.[good] > 0, dispose() { if (node) view.unmodel(node); }};
+    return {step, investigate, report, reconoce, conoce, asalto, denuncia, chests, chest, peek, food, shelf, noticed, eyes, get asking() { return !!ask; }, get wanted() { return bienes.fine; }, mine: (shop, good) => bienes.loot[shop]?.[good] > 0, dispose() { if (node) view.unmodel(node); }};
   }
   root.FHMundoLey = Object.freeze({create});
 })(typeof window !== 'undefined' ? window : globalThis);

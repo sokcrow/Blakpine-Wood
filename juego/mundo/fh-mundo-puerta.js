@@ -68,9 +68,20 @@
     set(0); return door;
   }
   // La hoja para dibujar, medida desde su bisagra: tablas, dos herrajes y manija por ambos lados.
-  function leaf({w, h, tint}) {
+  function leaf({w, h, tint, house, room, lock}) {
     const iron = {mat: 'yeso', tint: '#3b3835'}, out = [], n = 5; for (let i = 0; i < n; i++) out.push(F.box(w * (i + .5) / n, 0, 0, w / n, h, THICK - (i % 2 ? .012 : 0), 0, {mat: 'madera', tint}));
-    for (const y of [.3, h - .42]) out.push(F.box(w * .44, y, 0, w * .84, .09, THICK + .025, 0, iron)); out.push(F.box(w - .11, HANDLE - .09, 0, .07, .18, THICK + .02, 0, iron), F.box(w - .11, HANDLE - .02, 0, .035, .035, .2, 0, iron)); for (const s of [-1, 1]) out.push(F.box(w - .15, HANDLE - .025, s * .1, .13, .045, .03, 0, iron)); return out;
+    for (const y of [.3, h - .42]) out.push(F.box(w * .44, y, 0, w * .84, .09, THICK + .025, 0, iron)); out.push(F.box(w - .11, HANDLE - .09, 0, .07, .18, THICK + .02, 0, iron), F.box(w - .11, HANDLE - .02, 0, .035, .035, .2, 0, iron)); for (const s of [-1, 1]) out.push(F.box(w - .15, HANDLE - .025, s * .1, .13, .045, .03, 0, iron));
+    if (lock || room || house?.privateWindows) {
+      const brass = {mat:'metal', tint:'#c79749'}, keyhole = {mat:'metal', tint:'#271e19'};
+      for (const side of [-1,1]) {
+        const x = w-.115, y = HANDLE-.255, z = side*(THICK/2+.018);
+        out.push(F.box(x,y,z,.13,.15,.035,0,iron),
+          F.box(x,y+.014,z+side*.02,.092,.122,.013,0,brass),
+          F.box(x,y+.072,z+side*.031,.039,.04,.012,0,keyhole),
+          F.box(x,y+.036,z+side*.031,.019,.045,.012,0,keyhole));
+      }
+    }
+    return out;
   }
   return {create, leaf, din, OPEN, HANDLE, FLING};
 });

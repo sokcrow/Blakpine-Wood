@@ -127,7 +127,7 @@
       const seat = w.rest.seat, P0 = lay(seat, place.space); if (!P0) return null; if (mesas.get(seat)?.p === p) return mesas.get(seat); const P = closer(P0, w.height); let M = mesas.get(seat); const bar = barOf(seat.house), home = !bar, was = M; M = {seat, P, p, w, bar, home, hands: (s, m, B) => arm(w, s, m, B), placed: (s, miss, B) => settle(w, s, miss, B), dish: null, cup: null, want: null, act: null, pause: 1, course: 0, asked: 0, gone: 0, hold: {}, lean: 0, nod: 0, scoot: 0, last: ''}; if (was) { M.dish = was.dish && was.dish.left <= .02 && !home ? was.dish : null; } mesas.set(seat, M);
       const good = p.mind?.day?.job?.dish?.good || (home ? p.mind?.day?.job?.dish : null), o = order(p, {minute: minute(), act: w.rest.act, region, good: typeof good === 'string' ? good : null, home: home || p.home === seat.house?.id && !bar}); M.want = p.guest ? null : o; if (p.guest) { M.pause = 1; w.vajilla = true; return M; }
       // Ya estaba ahí cuando se le empezó a ver: la mesa lleva rato puesta.
-      if (!w.vajilla || !visible(M)) { const k = .25 + rnd() * .75; M.dish = dishOf(M, o.dish, k); M.cup = cupOf(M, o.cup, .3 + rnd() * .7); M.want = null; M.pause = rnd() * 4; } w.vajilla = true; return M;
+      if (home && !w.vajilla || !visible(M)) { const k = .25 + rnd() * .75; M.dish = dishOf(M, o.dish, k); M.cup = cupOf(M, o.cup, .3 + rnd() * .7); M.want = null; M.pause = rnd() * 4; } w.vajilla = true; return M;
     }
     function leave(M) { if (M.p?.guest && M.want) left(M.want, M); M.p = null; if (M.w?.mesa === M) M.w.mesa = null; M.w = null; M.hold = {}; M.act = null; M.want = null; M.gone = 0; if (M.cup) { M.cup.at = [...M.P.cup]; M.cup.to = null; } if (M.dish) M.dish.left = 0; if (M.P.lap && !M.busy) mesas.delete(M.seat); }
 
@@ -180,13 +180,75 @@
     const over = (at, c) => at && [at[0], at[1] + TAZAS[c.id].h + .035, at[2]];
     const free = E => { for (const M of E.all) M.busy = false; }, drop = (p, E) => { if (p.w) p.w.pour = null; errands.delete(p.id); free(E); rest.set(p.id, needs(E.shop) ? 1 : 3 + rnd() * 4); };
     /* Lo que le toca hacer ahora a quien atiende, o null si puede seguir con lo suyo. stand(x, y, z): si ahí cabe de pie. Devuelve {at, yaw, tool, work}: vida lo lleva y, ya en su sitio, llama a work(). */
+    // La comanda pertenece a la mesa. El cocinero completa un plato por turno.
+    const cocina = bar => bar.replace(/barra$/, 'cocina');
+    const chef = bar => people().find(p => p.w && p.mind?.day?.job?.spot === cocina(bar));
+    const kitchenOpen = bar => !!chef(bar);
+    const tickets = new Map();
+    function kitchenJob(p, post, stand) {
+      let task = tickets.get(p.id);
+      if (!task) {
+        for (const E of errands.values()) {
+          if (E.stage !== 'arma' || cocina(E.shop) !== post) continue;
+          const it = E.todo.find(o => o.kind === 'dish' && !o.ready && !o.cook && o.M.p);
+          if (!it) continue;
+          it.cook = p.id;
+          task = {E, it, post, stage:'filetea', t:0};
+          tickets.set(p.id, task);
+          break;
+        }
+      }
+      if (!task) return null;
+      const {E, stage} = task, pass = counter(E);
+      if (stage === 'emplata') {
+        task.at = null;
+        const a = pass.at, yaw = pass.yaw + PI;
+        for (const d of [.76,.88,1,1.12]) {
+          const x = a[0]-sin(yaw)*d, z = a[2]-cos(yaw)*d;
+          if (stand(x,E.bar.at[1],z)) { task.at = [x,E.bar.at[1],z]; break; }
+        }
+        if (!task.at) return null;
+        task.yaw = yaw;
+        task.tool = null;
+      } else {
+        const dest = place.spots[stage === 'filetea' ? post : post.replace(/cocina$/, 'fogon')];
+        task.at = [dest.at[0],dest.y,dest.at[1]];
+        task.yaw = dest.yaw;
+        task.tool = O.toolOf(stage);
+      }
+      return task;
+    }
+    function cook(p, task, dt) {
+      task.t += dt;
+      task.work_ = task.stage === 'emplata' ? null : task.stage;
+      if (task.stage === 'emplata') {
+        const {it,E} = task;
+        if (p.w.take || task.t < .45) return;
+        const q = counter(E), i = E.todo.indexOf(it);
+        const at = add(q.at, [.19*cos(q.yaw)*(i ? -1 : 1), .02, -.19*sin(q.yaw)*(i ? -1 : 1)]);
+        Gesto.take(p.w, at, {side:'R', put:true, time:1.15, grab:()=>{
+          it.ready = at;
+          it.cook = null;
+          tickets.delete(p.id);
+        }});
+      } else if (task.t >= (task.stage === 'filetea' ? 2.7 : 5.2)) {
+        task.stage = task.stage === 'filetea' ? 'menea' : 'emplata';
+        task.t = 0;
+      }
+    }
     function errand(p, stand) {
+      const job = p.mind?.day?.job?.spot;
+      if (job?.endsWith('.cocina')) return kitchenJob(p,job,stand);
       const post = p.mind?.day?.job?.spot, spot = barOf({id: casaDe(post)}), w = p.w; if (!spot || w.mode !== 'ground') return null; let E = errands.get(p.id); // Si se fueron todos antes de servirles, regresa con lo que trae.
       if (E && ['pide', 'lleva', 'rellena'].includes(E.kind) && !['vuelve', 'deja'].includes(E.stage) && !w.take && E.all.every(M => !M.p)) { if (E.kind === 'lleva' && E.stage !== 'arma' && E.tray) { E.stage = 'vuelve'; E.t = 0; E.step = null; } else drop(p, E); E = errands.get(p.id); }
       if (!E) {
-        if ((rest.get(p.id) || 0) > 0 || busy(p) || post === spot) return null; const n = needs(spot); if (!n) return null; const [kind, M] = n; if (!visible(M) && !seen(w.pos)) { settleNow(kind, M); return null; }
+        if ((rest.get(p.id) || 0) > 0 || busy(p) || post === spot) return null; const n = needs(spot); if (!n) return null; const [kind, M] = n; if (!M.p?.guest && !visible(M) && !seen(w.pos)) { settleNow(kind, M); return null; }
         // Quien lleva las mesas recoge en la ventana de la cocina; si otro ya está ahí, en el otro lado.
-        const casa = casaDe(spot), pase = [casa + '.pase', casa + '.pase2'].filter(k => post !== spot && place.spots[k]), pick = pase.find(k => ![...errands.values()].some(e => e.pick === k)) || pase[0] || spot, bar = place.spots[pick]; let S = null; if (abs(M.seat.y - bar.y) < .6) for (const s of M.P.stands) { const q = reachable(s, stand, [bar.at[0], bar.y, bar.at[1]]); if (q) { S = {...q, yaw: s.yaw, m: s.m, near: s.m === M.P.m}; break; } } if (!S) { M.skip = true; settleNow(kind, M); M.skip = false; return null; }
+        const casa = casaDe(spot), pase = [casa + '.pase', casa + '.pase2'].filter(k => post !== spot && place.spots[k]), pick = pase.find(k => ![...errands.values()].some(e => e.pick === k)) || pase[0] || spot, bar = place.spots[pick]; let S = null; if (abs(M.seat.y - bar.y) < .6) for (const s of M.P.stands) { const q = reachable(s, stand, [bar.at[0], bar.y, bar.at[1]]); if (q) { S = {...q, yaw: s.yaw, m: s.m, near: s.m === M.P.m}; break; } } if (!S) {
+          if (!visible(M) && !M.p?.guest) settleNow(kind, M);
+          else if (M.p?.guest && M.want) { left(M.want,M); M.want = null; M.nada = true; }
+          return null;
+        }
         E = {kind, M, S, all: [M], bar: {at: [bar.at[0], bar.y, bar.at[1]], yaw: bar.yaw}, load: [], tray: null, stage: kind === 'lleva' ? 'arma' : 'va', t: 0, age: 0, shop: spot, post, pick};
         // De una vuelta atiende a los que tenga a la mano en esa orilla de la mesa.
         E.all.push(...same(E, kind).slice(0, /pide|lleva/.test(kind) ? 1 : 3)); for (const N of E.all) N.busy = true; errands.set(p.id, E); counter(E); E.bar = {...E.bar, at: close(E, counter(E), stand)};
@@ -205,11 +267,18 @@
     function onTray(E, it) { const T = E.tray, o = it?.on; if (!T || !o) return null; const c = cos(T.yaw), z = sin(T.yaw); return [T.at[0] + o[0] * c + o[2] * z, T.at[1] + o[1], T.at[2] - o[0] * z + o[2] * c]; }
     /* Ya está en su sitio y de frente: hace lo que toca. */
     function work(p, dt) {
+      if (tickets.has(p.id)) return cook(p,tickets.get(p.id),dt);
       const E = errands.get(p.id), w = p.w, M = E?.M; if (!E) return; E.t += dt; E.work_ = null; const next = s => { E.stage = s; E.t = 0; E.step = null; };
       if (E.stage === 'arma') {
         const Q = counter(E); if (!E.tray) { E.tray = {at: [...Q.at], yaw: Q.yaw, table: true}; } const it = E.todo[0];
         if (!it) { if (w.take) return; if (!E.step) { E.step = 'toma'; Gesto.take(w, add(E.tray.at, [0, .02, 0]), {side: 'L', time: .8, grab: () => {}}); return; } next('va'); return; }
-        if (it.kind === 'dish') { if (w.take) return; E.moving = it; Gesto.take(w, add(onTray(E, it), [0, .05, 0]), {side: 'R', put: true, time: SERVE.arma, grab: () => { E.load.push(it); E.todo.shift(); E.moving = null; E.t = 0; }}); return; }
+        if (it.kind === 'dish') {
+          if (!it.ready || w.take) return;
+          if (!it.picked) {
+            Gesto.take(w, it.ready, {side:'R', time:.75, grab:()=>{it.picked = true; E.moving = it;}});
+            return;
+          }
+          E.moving = it; Gesto.take(w, add(onTray(E, it), [0, .05, 0]), {side: 'R', put: true, time: SERVE.arma, grab: () => { E.load.push(it); E.todo.shift(); E.moving = null; E.t = 0; }}); return; }
         // La bebida se sirve ahí mismo, a la vista: el tarro vacío en la charola y la jarra encima.
         if (!E.load.includes(it)) E.load.push(it); if (w.take) return; E.pour = true; E.work_ = 'sirve'; w.pour = over(onTray(E, it), it); const T = O.MOVES.sirve.T; if (w.tool !== 'jarra') { E.t = 0; return; } it.level = ease(.40, .66, E.t / T); if (E.t >= T * .92) { it.level = 1; for (const v of E.todo) if (v !== it) { v.level = 1; E.load.push(v); } E.todo = []; E.pour = false; w.pour = null; E.t = 0; E.work_ = null; } return;
       }
@@ -245,15 +314,23 @@
     function ask(want) { const M = mine(); if (!M || M.want || !attend(M)) return false; M.want = want; M.nada = false; M.tomado = true; M.asked = M.called = 0; return true; }
     // La charola que alguien lleva en la mano, para dibujarla con lo que trae.
     function step(dt) {
+      for (const [id, task] of tickets) {
+        const p = people().find(q => q.id === id);
+        if (!task.it.M.p || !p?.w || p.mind?.day?.job?.spot !== task.post || ![...errands.values()].includes(task.E)) {
+          task.it.cook = null;
+          tickets.delete(id);
+        }
+      }
       for (const [id, v] of rest) if (v > 0) rest.set(id, v - dt); const here = new Set();
       const G = guest(); for (const p of G ? [...people(), G] : people()) { const w = p.w; if (!w) continue; if (p.guest && !(w.rest && barOf(w.rest.seat?.house) && !w.rest.seat.room)) { if (w.mesa) w.mesa = null; continue; } if (w.rest && (p.guest || /^(come|bebe)$/.test(w.rest.act || '')) && w.rest.seat?.kind === 'sienta' && !(w.rest.up && !w.mesa)) { const M = w.rest.k >= .3 || w.mesa ? sit(p, w) : null; w.mesa = M; if (M) here.add(M); } else { if (w.mesa) w.mesa = null; if (!w.vajilla && w.mode === 'ground') w.vajilla = true; } }
       for (const M of mesas.values()) {
         glide(M.dish, dt); glide(M.cup, dt); if (M.p && !here.has(M)) leave(M); if (M.p) { live(M, dt); if (M.p.guest) w_act(M); if (M.home || !M.bar) continue; const k = keeper(M.bar); // Sin nadie en la barra, cada quien se sirve.
-          if (M.want && !M.busy && M.asked > (k ? 100 : 5)) { M.home_ = true; start(M, 'pone'); M.asked = 0; } else if (!k && !M.p.guest && !M.busy && M.cup && !M.cup.level && M.asked > 20) { M.cup.level = 1; M.asked = 0; } if (!k && M.dish && M.dish.left <= .02 && !visible(M)) M.dish = null; continue; }
+          if (!visible(M) && !M.p.guest && M.want && !M.busy && M.asked > (k ? 100 : 5)) { M.home_ = true; start(M, 'pone'); M.asked = 0; } else if (!k && !M.p.guest && !M.busy && M.cup && !M.cup.level && M.asked > 20) { M.cup.level = 1; M.asked = 0; } if (!k && M.dish && M.dish.left <= .02 && !visible(M)) M.dish = null; continue; }
         M.gone += dt; if (M.busy) continue; if (M.P.lap || !visible(M) && M.gone > 1 || M.gone > 240) mesas.delete(M.seat); }
-      for (const [id, E] of errands) { E.age += dt; const p = people().find(q => q.id === id), j = p?.mind?.day?.job; if (!p || !p.w || j?.spot !== E.post || E.age > 90 || p.w.mode !== 'ground' && p.w.mode !== 'door') { errands.delete(id); free(E); if (p?.w) p.w.pour = null; for (const M of E.all) { if (E.age > 90 && E.kind !== 'rellena') settleNow(E.kind, M); if (M.fill && M.p) { M.fill = null; if (M.cup) M.cup.to = [...M.P.cup]; } } } else if (E.tool === 'charola' && p.w.toolAt?.name === 'charola') { if (p.w.toolAt.show > .3) E.tray = {at: p.w.toolAt.p, yaw: p.w.yaw, hand: true}; } }
+      for (const [id, E] of errands) { E.age += dt; const p = people().find(q => q.id === id), j = p?.mind?.day?.job; if (!p || !p.w || j?.spot !== E.post || E.age > 90 || p.w.mode !== 'ground' && p.w.mode !== 'door') { errands.delete(id); free(E); if (p?.w) p.w.pour = null; for (const M of E.all) { if (E.age > 90 && M.p?.guest && M.want) { left(M.want,M); M.want = null; M.nada = true; }
+          else if (E.age > 90 && E.kind !== 'rellena' && !visible(M)) settleNow(E.kind, M); if (M.fill && M.p) { M.fill = null; if (M.cup) M.cup.to = [...M.P.cup]; } } } else if (E.tool === 'charola' && p.w.toolAt?.name === 'charola') { if (p.w.toolAt.show > .3) E.tray = {at: p.w.toolAt.p, yaw: p.w.yaw, hand: true}; } }
     }
-    return {region, mesas, errands, mine, call, ask, attend, mozos, no() { const M = mine(); if (M) M.nada = true; }, step, errand, work, onTray, counter, needs, keeper, get list() { return [...mesas.values()]; }, dispose() { mesas.clear(); errands.clear(); }};
+    return {region, mesas, errands, tickets, kitchenOpen, mine, call, ask, attend, mozos, no() { const M = mine(); if (M) M.nada = true; }, step, errand, work, onTray, counter, needs, keeper, get list() { return [...mesas.values()]; }, dispose() { tickets.clear(); mesas.clear(); errands.clear(); }};
   }
 
   // ---------------------------------------------------------------- las manos de quien come
@@ -325,9 +402,19 @@
         if (M.cup) { const T = TAZAS[M.cup.id]; if (T.base) show(slot('b'), `base|${M.cup.id}`, M.cup.at, yawQ(P.yaw)); if (hc?.what === 'cup' && hc.world && hc.fresh) { show(slot('t'), cupKey(M.cup), hc.world, cupQ(hc.yaw, hc.tip, hc.m)); if (M.splash) { M.splash = false; fx?.chips([hc.world[0], hc.world[1] + T.h, hc.world[2]], [1, .93, .72], 5, {speed: 1.0, size: .022, down: true}); } } else show(slot('t'), cupKey(M.cup), add(M.cup.at, off), cupQ(P.yaw, 0, P.m)); if (steam && M.cup.drink === 'tisana' && M.cup.level > .4 && Math.random() < .5 && fx) fx.smoke([M.cup.at[0], M.cup.at[1] + T.h, M.cup.at[2]], 'fuerza', 1, {tone: [.96, .95, .92], wide: .02, push: .02, rise: .18, size: .035, grow: .10, life: 1.2, alpha: .15}); }
         if (hf?.fresh && hf.world) { if (hf.what === 'spoon') show(slot('c'), `cuchara|${hf.full || '-'}`, hf.world, aim(hf.dir), hf.S); else if (hf.what === 'morsel') show(slot('c'), `bocado|${hf.tone}`, hf.world, yawQ(P.yaw), hf.S); } if (hc) hc.fresh = false; if (hf) hf.fresh = false;
       }
+      for (const [id, task] of service.tickets || []) {
+        if (task.stage !== 'emplata') continue;
+        const w = service.who?.(id);
+        if (!w || !near(w.pos)) continue;
+        const at = w.take?.at || add(w.pos,[.28*sin(w.yaw),w.height*.56,.28*cos(w.yaw)]);
+        show('chef'+id, dishKey({id:task.it.id,left:1}), at, yawQ(w.yaw));
+      }
       for (const [id, E] of service.errands) {
         const T = E.tray, w = E.M && service.who?.(id); if (!near(E.at || E.bar.at)) continue; const J = w?.take, inHand = J?.held && J.at, onHand = T?.hand; if (T && T.table && !(E.stage !== 'arma' && w?.toolAt?.show > .3)) { show('ch' + id, 'charola', T.at, yawQ(T.yaw)); }
         if (E.stage === 'deja') { show('ch' + id, 'charola', E.put, yawQ(E.bar.yaw)); E.tray = {at: E.put, yaw: E.bar.yaw, table: true}; }
+        if (E.stage === 'arma') for (const [i,it] of E.todo.entries()) {
+          if (it.ready && !it.picked) show('pase'+id+i, dishKey({id:it.id,left:1}), it.ready, yawQ(E.bar.yaw));
+        }
         if (E.tray) E.load.forEach((it, i) => { if (it === E.moving && inHand) return; if (it === E.moving && J?.put && J.u > .46) return; const p = service.onTray(E, it); if (p) show('l' + i + id, it.kind === 'dish' ? dishKey({id: it.id, left: it.left ?? 1}) : cupKey(it), p, yawQ(E.tray.yaw + PI)); }); if (E.moving && inHand) { const it = E.moving; show('m' + id, it.kind === 'dish' ? dishKey({id: it.id, left: it.left ?? 1}) : cupKey(it), [J.at[0], J.at[1] - (it.kind === 'dish' ? .055 : .10), J.at[2]], yawQ(w.yaw + PI)); } if (E.moving && !J) E.moving = null;
       }
       for (const [k, o] of live) if (o.at !== stamp) { view.scene.remove(o.n); live.delete(k); }

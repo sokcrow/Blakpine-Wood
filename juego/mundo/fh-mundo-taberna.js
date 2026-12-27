@@ -78,16 +78,16 @@
 
   /* Mesón de plaza: cocina atrás con ventana al salón, barra al fondo y mesas para la gente de la calle. chico: la venta de una aldea. */
   function meson(id, {chico = false, guest = false} = {}) {
-    const Wd = chico ? 6.7 : 8, D = chico ? 4.4 : 5, kx = chico ? -2.8 : -3.6, kz = chico ? -.6 : -.8, cx = (-Wd + kx) / 2, px = cx + .15, bx = kx + 2.6, bw = chico ? 2.8 : 3.7, bz = -D + 2.45, vuelo = .45;
+    const Wd = chico ? 6.7 : 8, D = chico ? 4.4 : 5, kx = chico ? -2.8 : -3.6, kz = chico ? -.6 : -.8, cx = (-Wd + kx) / 2, px = cx + .55, bx = kx + 2.6, bw = chico ? 2.8 : 3.7, bz = -D + 2.45, vuelo = .45;
     const up = chico ? altos(id, Wd, D, vuelo, {z0: -1.05, z1: .35, atras: [[-Wd, -2.9, SIMPLE], [-2.9, .9, SIMPLE, {}]], frente: [[-Wd, -.4, LUJO], [-.4, Wd, null, {name: 'servicio', beds: 3, first: 0, door: 3.6}]]})
       : altos(id, Wd, D, vuelo, {atras: [[-Wd, -4.6, SIMPLE], [-4.6, -1.1, SIMPLE], [-1.1, 2.4, guest ? null : SIMPLE, {name: 'huesped', first: 1}]], frente: [[-Wd, -1.6, LUJO], [-1.6, 2.4, SIMPLE], [2.4, Wd, null, {name: 'servicio', beds: 4, first: 0, door: 4.3}]]});
     const tables = chico ? [[4.7, 2.6], [4.7, -.35], [1.95, 2.6], [-2.5, 2.7]] : [[5.7, 3.2], [5.7, .15], [2.65, 3.2], [2.65, .15], [-2.7, 3.2], [-5.0, 3.2]];
     return {kind: 'casa', id, w: Wd * 2, d: D * 2, floors: 2, vuelo, pitch: chico ? .74 : .70, buhardas: chico ? [.3, .7] : [.16, .5, .84], doors: [{side: 2, at: .5, w: 1.3}, {side: 0, at: (kx - .75 + Wd) / (2 * Wd)}], tabiques: [wall(0, [-Wd + .1, kz], [kx, kz], [], {windows: [{at: px + Wd - .1, w: 1.9, y: .96, h: .95}]}), wall(0, [kx, -D + .1], [kx, kz], [{at: D - .1 + kz - .72, w: 1.05, leaf: false}]), ...up.walls], rooms: up.rooms,
       windows: [{side: 2, at: .2, w: 1.3}, {side: 2, at: .8, w: 1.3}, {side: 1, at: .72}, {side: 3, at: .68}, ...(chico ? [.12, .3, .62, .85] : [.1, .24, .5, .68, .86]).map(at => ({side: 2, at, floor: 1})), ...(chico ? [.12, .4] : [.12, .33, .55]).map(at => ({side: 0, at, floor: 1})), {side: 1, at: .3, floor: 1}],
       furnish: [
-        {kind: 'fogon', x: cx - .5, z: -D + .60, w: chico ? 1.5 : 1.7}, {kind: 'ollas', x: cx - .5 - .02, z: kz - .07, y: 1.98, yaw: PI, n: 4}, {kind: 'table', x: cx - .15 + (chico ? .2 : 0), z: kz - 1.28, w: chico ? 1.3 : 1.5, d: .7}, {kind: 'guiso', x: cx - .15 + (chico ? .2 : 0), z: kz - 1.28, y: .77}, {kind: 'estante', x: -Wd + .3, z: (kz - D) / 2 + -.1, yaw: E, w: 1.3, despensa: true}, {kind: 'tinaja', x: kx - .55, z: -D + 1.35}, sitio(id, 'agua', kx - 1.26, -D + 1.35, E),
-        sitio(id, 'fogon', cx - .42, -D + 1.38, PI), sitio(id, 'cocina', cx - .15, kz - 1.95, 0), sitio(id, 'alacena', -Wd + .98, (kz - D) / 2 - .25, W),
-        {kind: 'mostrador', x: px, z: kz + .43, w: 2.1}, sitio(id, 'pase', px - .5, kz + 1.12, PI), sitio(id, 'pase2', px + .55, kz + 1.12, PI),
+        {kind: 'fogon', x: cx - .5, z: -D + .60, w: chico ? 1.5 : 1.7}, {kind: 'ollas', x: cx - .5 - .02, z: kz - .07, y: 1.98, yaw: PI, n: 4}, {kind: 'table', x: cx - .93, z: kz - 1.28, w: chico ? 1.3 : 1.5, d: .7}, {kind: 'guiso', x: cx - .93, z: kz - 1.28, y: .77}, {kind: 'estante', x: -Wd + .3, z: (kz - D) / 2 + -.1, yaw: E, w: 1.3, despensa: true}, {kind: 'tinaja', x: kx - .55, z: -D + 1.35}, sitio(id, 'agua', kx - 1.26, -D + 1.35, E),
+        sitio(id, 'fogon', cx - .42, -D + 1.38, PI), sitio(id, 'cocina', cx - .93, kz - 1.95, 0), sitio(id, 'alacena', -Wd + .98, (kz - D) / 2 - .25, W),
+        {kind: 'mostrador', x: px, z: kz + .43, w: 2.1}, sitio(id, 'pase', px - .28, kz + 1.12, PI), sitio(id, 'pase2', px + .46, kz + 1.12, PI),
         {kind: 'mostrador', x: bx, z: bz, w: bw, ...vende(id)}, {kind: 'estante', x: bx - .5, z: -D + .28, w: 2.4, seed: 5, trae: 'botellas'}, {kind: 'toneles', x: bx + 1.75, z: -D + .5}, sitio(id, 'barra', bx, bz - .95, 0), sitio(id, 'barril', bx + 1.05, bz - .93, 2.4), sitio(id, 'frente', bx, bz + 1, PI), sitio(id, 'mesas', bx + 1.2, bz + 1.25, 0), sitio(id, 'mesas2', chico ? -.2 : -.4, 1.6, W),
         ...tables.flatMap(([x, z]) => mesa(x, z)), {kind: 'lampara', x: -Wd * .55, z: 2.2}, {kind: 'lampara', x: cx, z: -D * .55}, ...up.furnish]};
   }
@@ -142,8 +142,11 @@
       drawer.className = 'm-panel talk'; drawer.setAttribute('aria-label', 'La carta'); drawer.replaceChildren(head, grid, help, row); drawer.hidden = false; hoja.n = head; paint();
     }
     function pide() {
-      const M = servicio.mine(), h = hoja, id = M?.seat.house.id; if (!h || !M || !servicio.attend(M)) { cerrar(); return say('Ya no hay quien tome tu pedido.', 'ya', {short: 'Nadie atiende'}); } const S = market.shops[id], goods = [h.dish && 'comida', h.cup?.[3]].filter(Boolean); let paid = 0; const back = () => { market.purse += paid; S.coins -= paid; };
-      for (const g of goods) { const r = market.buy(id, g); if (!r.ok) { back(); return say(r.why, 'bad'); } paid += r.cost; } if (!servicio.ask({dish: h.dish, cup: h.cup && {id: h.cup[0], drink: h.cup[1]}, paid})) { back(); return cerrar(); } c.stow(); cerrar(); say(`Pediste: ${low(dicho(M.want))}, ${coins(paid)}.`, 'good', {short: 'Pedido'});
+      const M = servicio.mine(), h = hoja, id = M?.seat.house.id; if (!h || !M || !servicio.attend(M)) { cerrar(); return say('Ya no hay quien tome tu pedido.', 'ya', {short: 'Nadie atiende'}); } if (h.dish && !servicio.kitchenOpen(M.bar)) return say('La cocina está cerrada. Puedes pedir una bebida.', 'ya');
+      const S = market.shops[id], goods = [h.dish && 'comida', h.cup?.[3]].filter(Boolean); let paid = 0;
+      const sold = [];
+      const back = () => { market.purse += paid; S.coins -= paid; for (const g of sold) S.stock[g]++; };
+      for (const g of goods) { const r = market.buy(id, g); if (!r.ok) { back(); return say(r.why, 'bad'); } paid += r.cost; sold.push(g); } if (!servicio.ask({shop:id, sold, dish: h.dish, cup: h.cup && {id: h.cup[0], drink: h.cup[1]}, paid})) { back(); return cerrar(); } c.stow(); cerrar(); say(`Pediste: ${low(dicho(M.want))}, ${coins(paid)}.`, 'good', {short: 'Pedido'});
     }
     // La hora a la que vuelve a haber quien atienda las mesas de esa casa.
     const vuelven = id => { const m = mod(now(), 1440), l = c.people().flatMap(p => (p.day || []).filter(e => e.where === id + '.mesas').map(e => e.at)).sort((a, b) => a - b), t = l.find(v => v > m) ?? l[0]; return t === undefined ? '' : ` Vuelven a las ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}.`; };
@@ -159,7 +162,10 @@
       if (que === 'pide') { if (drawer.hidden) abre(p, some(LINEAS.pide)); else if (!hoja) T().bubble(p, some(LINEAS.pide), 12); return; } if (que === 'sirve') { if (M.dicho === M.want) return; M.dicho = M.want; }
       T().bubble(p, que === 'va' ? `${dicho(M.want)}. ${some(LINEAS.va)}` : que === 'sirve' && !M.want?.dish ? 'Aquí tienes. Salud.' : some(LINEAS[que]), 12);
     }
-    const deja = want => { if (!want.paid) return; market.purse += want.paid; c.stow(); say(`Te levantaste antes de que llegara tu pedido. Te devuelven ${coins(want.paid)}.`, '', {short: 'Pedido cancelado'}); };
+    const deja = want => { if (!want.paid) return;
+      const shop = market.shops[want.shop];
+      if (shop) { shop.coins -= want.paid; for (const g of want.sold || []) shop.stock[g]++; }
+      market.purse += want.paid; c.stow(); say(`Se canceló el pedido. Te devuelven ${coins(want.paid)}.`, '', {short: 'Pedido cancelado'}); };
 
     // ---- los cuartos: una llave, un cuarto, hasta el mediodía siguiente
     const casas = place.houses.filter(h => h.rooms?.some(r => r.tier)), all = casas.flatMap(h => h.rooms.filter(r => r.tier).map(r => ({...r, house: h, doors: place.doors.filter(d => d.room === r.id)}))), de = id => all.find(r => r.id === id) || null; let mio = (() => { try { const v = JSON.parse(c.store.getItem(KEY)); return v && de(v.room) && Number.isFinite(v.until) ? v : null; } catch { return null; } })();
