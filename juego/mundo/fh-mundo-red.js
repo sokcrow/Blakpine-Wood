@@ -16,6 +16,7 @@
   const SHIP={raciones:12,sal:8,aceite:6}, CART={raciones:8,sal:6,aceite:4}, RESERVE={raciones:6,sal:3,aceite:2};
   const ESCORT_ROAD='camino-puerto-villa', ESCORT_PAY=50, ESCORT_MIN=.45, ESCORT_END=.80;
   const copy=v=>JSON.parse(JSON.stringify(v)), qty=x=>Number.isSafeInteger(x)&&x>=0?x:0, minute=c=>Math.floor(W.absoluteMinute(c)-W.absoluteMinute({year:1000,month:1,day:1,minutes:0}));
+  const dawnFrom=W.absoluteMinute({year:1000,month:1,day:1,minutes:0})-300;
   const read=(storage,key)=>{const v=storage.getItem(key);return v===null||v===''?null:JSON.parse(v);};
   function open({storage,maps,current,clock,seed='eirden-abasto-v2'}){
     if(!SHOPS[current]||Object.entries(SHOPS).some(([id,shop])=>!maps?.[id]?.shops?.[shop]))throw Error('RED_MAPAS');
@@ -25,7 +26,7 @@
     const legacy=id=>{try{return read(storage,`lumen.${id}.mercado`);}catch{return null;}};
     const market={};
     for(const id of Object.keys(SHOPS)){
-      market[id]=T.market(maps[id].shops,{saved:saved?.markets[id]||legacy(id),supplyManaged:{[SHOPS[id]]:GOODS}});
+      market[id]=T.market(maps[id].shops,{saved:saved?.markets[id]||legacy(id),supplyManaged:{[SHOPS[id]]:GOODS},settlement:'pueblo',regional:true});
     }
     // Al migrar se conservan las tiendas de cada lugar y la bolsa del asentamiento en que estaba el PJ.
     // Nunca se suman las bolsas de dos guardados antiguos.
@@ -54,11 +55,18 @@
       const c=contracts[id];if(!Object.keys(cargo).length){if(c?.status==='reservada'){market[c.from].shops[SHOPS[c.from]].coins+=c.pay;c.status='cancelada';add({kind:'escolta_cancelada',id,place:c.from,cargo:{}});}return false;}
       state=A.dispatch(state,{id,road,cargo,expected:state.rev}).state;if(c?.status==='reservada'){c.status='escolta';c.k=0;c.credit=0;sight=null;}add({kind:'salida',id,road,cargo});return true;
     }
+    const economyDay=at=>{
+      const day=Math.floor((at+dawnFrom)/1440);
+      let changed=false;
+      for(const m of Object.values(market))if(m.economyDay(day))changed=true;
+      return changed;
+    };
     function advanceAt(at){
       if(at===state.minute)return;
       const r=A.advance(state,{minute:at,expected:state.rev});state=r.state;
       for(const e of r.result){
         const t=state.shipments[e.id];add({...e,cargo:t.cargo});
+        if(e.kind==='entrega'&&t.kind==='carreta')market[t.to]?.caravan();
         if(e.kind==='entrega'&&t.to==='puerto')carts.push({at:at+45,ship:t.id,road:'camino-puerto-villa'});
         if(e.kind==='entrega'&&t.to==='villa')carts.push({at:at+45,ship:t.id,road:'camino-villa-odhar'});
       }
@@ -67,12 +75,15 @@
     // Se recorren los hitos cronológicamente hasta el reloj actual incluso al esperar, cambiar de mapa o recargar.
     // Un salto de calendario hacia atrás no hace resucitar la mercancía ni el dinero.
     function tick(c){
-      date=copy(c);const to=minute(date);if(!Number.isSafeInteger(to))throw Error('RED_RELOJ');if(to<=state.minute)return {events:[],saved:true};
+      date=copy(c);const to=minute(date);if(!Number.isSafeInteger(to))throw Error('RED_RELOJ');
+      let changed=economyDay(state.minute);
+      if(to<=state.minute)return {events:[],saved:changed?save(date):true};
       collect();const before=lastEvents.length?lastEvents[lastEvents.length-1]:null, events=[];
       let guard=0;
       while(state.minute<to){
         const cartAt=Math.min(Infinity,...carts.map(x=>x.at));
         const at=Math.min(to,Math.max(state.minute,nextShip),Math.max(state.minute,cartAt),Math.max(state.minute,nextTransit()));
+        if(economyDay(at))changed=true;
         advanceAt(at);
         // Procesar primero llegadas y luego nuevos despachos de la misma hora.
         if(nextShip<=state.minute){const id='mar.'+(++shipNo);send('mar-puerto',id,cargoFrom('costa',SHIP));nextShip=state.minute+1440;}
@@ -84,7 +95,7 @@
       const start=before?lastEvents.findIndex(x=>x===before)+1:0;
       events.push(...lastEvents.slice(start));
       // Las salidas, entregas y emboscadas se persisten inmediatamente con sus existencias.
-      return {events,saved:events.length?save(date):true};
+      return {events,saved:events.length||changed?save(date):true};
     }
     function view(){
       const t=Object.values(state.shipments).filter(x=>x.status==='en_camino'||x.status==='emboscada'||x.status==='descargando'),stock=stocks();

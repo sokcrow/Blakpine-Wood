@@ -150,7 +150,7 @@
     }
 
     // ---- la gente, su día y el mercado
-    const BAG = `lumen.${tag}.mercado`, bought = (() => { try { return JSON.parse(root.localStorage.getItem(BAG)) || null; } catch { return null; } })(), market = red ? red.market(tag) : map.shops ? T.market(map.shops, {saved: bought}) : null, streets = map.streets ? T.streets(map.streets) : null, stow = () => { if (!alive) return; if (red) { if (!red.save(sky.game.clock)) say('No se pudo guardar el abasto en este navegador.','bad'); } else if (market) { if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock}); try { root.localStorage.setItem(BAG, JSON.stringify(market.save())); } catch {} } }; if (lone) { market.purse = lone.purse; market.bag = {...lone.bag}; }
+    const BAG = `lumen.${tag}.mercado`, bought = (() => { try { return JSON.parse(root.localStorage.getItem(BAG)) || null; } catch { return null; } })(), market = red ? red.market(tag) : map.shops ? T.market(map.shops, {saved: bought, settlement: map.aldea ? (map.size === 'grande' ? 'pueblo' : 'villa') : null}) : null, streets = map.streets ? T.streets(map.streets) : null, stow = () => { if (!alive) return; if (red) { if (!red.save(sky.game.clock)) say('No se pudo guardar el abasto en este navegador.','bad'); } else if (market) { if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock}); try { root.localStorage.setItem(BAG, JSON.stringify(market.save())); } catch {} } }; if (lone) { market.purse = lone.purse; market.bag = {...lone.bag}; }
     const people = (map.people || []).filter(p => !estado.fates[p.id]).map(p => ({...(p.speciesId && {darkvision: RZ.darkvision(p)}), ...p, w: null, b: null, limbs: null, seen: 0, shade: null}));
     // Los vecinos de las camas libres: existen todos, pero solo tienen cuerpo los que andan cerca.
     const beds = {}; for (const s of place.seats) if (s.kind === 'acuesta' && s.house?.id && !s.house.rooms?.some(r => r.tier && r.id === s.room)) beds[s.house.id] = (beds[s.house.id] || 0) + 1; const Vecinos = root.FHMundoVecinos, enCasa = map.city && market ? Vecinos.create(map, place.homes.map(o => ({id: o.id, beds: beds[o.id] || 0}))) : [], vecinos = map.city && market ? [...enCasa, ...Vecinos.crowd(map, [...(map.people || []), ...enCasa])].filter(p => !estado.fates[p.id]).map(p => ({...(p.speciesId && {darkvision: RZ.darkvision(p)}), ...p, w: null, b: null, limbs: null, seen: 0, shade: null})) : [], todos = [...people, ...vecinos];
@@ -542,7 +542,19 @@
       ac: () => alcoba.ac(), naked: () => hero.armorId === 'none' || !!alcoba.gear?.away.peto, unarmed: () => !me.armed, resist: () => RZ.gifts(hero).resist.map(k => RESIST[k]).filter(Boolean), quiet: () => { trato.close(); drawer.hidden = true; trato.tiempo.stop(); press.crouch = false; }, still: () => { keys.clear(); touch.x = touch.z = 0; press.act = false; }}});
     root.addEventListener('pagehide', keep, {signal}); doc.addEventListener('visibilitychange', () => { if (doc.hidden) keep(); }, {signal});
     // Trabajo pagado: encargos y medio jornal.
-    let shift = null; const jobs = map.jobs && market ? root.FHMundoEncargos.create({jobs: map.jobs, saved: estado.jobs, market, h: {stow: () => { estado.jobs = jobs.save(); stow(); keep(); }, day: () => floor((sky.view.minute || 0) / 1440), extra: id => combate.bounty(id), skill: k => ({ok: !!hero[k]}),
+    const economyRules = root.FHMundoEconomia;
+    function urgentOrders() {
+      const reserves = market?.economy?.stock;
+      const keeper = people.find(p => p.shop === 'almacen');
+      if (!reserves || !keeper) return [];
+      return Object.entries(economyRules.supplies).flatMap(([category, good]) => {
+        const id = 'urgente.' + category;
+        if (reserves[category] >= 30 && !jobs?.accepted(id)) return [];
+        return [{id, who: keeper.id, good, n: 3, pays: Math.max(6, T.GOODS[good].cost * 3),
+          ask: `Tenemos escasez de ${economyRules.names[category].toLowerCase()}. Pago extra si consigues provisiones.`}];
+      });
+    }
+    let shift = null; const jobs = market && (map.jobs || market.economy) ? root.FHMundoEncargos.create({jobs: map.jobs, saved: estado.jobs, market, h: {stow: () => { estado.jobs = jobs.save(); stow(); keep(); }, day: () => floor((sky.view.minute || 0) / 1440), urgent: urgentOrders, extra: id => combate.bounty(id), skill: k => ({ok: !!hero[k]}),
       work(minutes, done) { trato.close(); if (sky.tempo !== 'vivo') { sky.wait(minutes); return paid(done()); } if (trato.busy('faena', minutes)) shift = {task: trato.tiempo.task(), done, at: [...me.pos]}; }}}) : null;
     const paid = n => say(`Terminas el medio jornal: ${T.coins(n)}.`, 'good', {short: `Ganas ${T.coins(n)}`});
     function toil() { if (!shift) return; if (shift.task.left <= 1e-6) { const f = shift.done; shift = null; return paid(f()); } if (trato.tiempo.task() !== shift.task || hypot(me.pos[0] - shift.at[0], me.pos[2] - shift.at[2]) > 1) { if (trato.tiempo.task() === shift.task) trato.tiempo.stop(); shift = null; say('Dejas el jornal a medias: no te pagan.', 'bad', {short: 'Sin paga'}); } }
@@ -573,12 +585,85 @@
       drawer.replaceChildren(head, T_.bar, T_.box); x.focus({preventScroll: true});
     }
     // Comprar y vender. Regla de la casa: si le caes bien, 10 % menos; si te ve con el arma en la mano, 20 % más.
-    // Vender lo que se trae. Para comprar no hay lista: la mercancía está en su repisa (fh-mundo-tienda).
+    // Panel de comercio y servicios del mostrador.
     function trade(p) {
-      drawer.hidden = false; drawer.className = 'm-panel'; const shop = market.shops[p.shop], head = el('header'), x = el('button', '', '✕'), purse = el('p', 'm-help'), mineAt = el('div', 'm-goods'), word = el('p', 'm-help'); drawer.setAttribute('aria-label', shop.name); word.setAttribute('role', 'status'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => { drawer.hidden = true; }; head.append(el('h2', '', shop.name), x);
-      function show(text) { purse.textContent = `Traes ${T.coins(market.purse)}. Lo que está a la venta lo tienes a la vista: acércate y elígelo.`; if (text) word.textContent = text; const list = Object.keys(market.bag);
-        mineAt.replaceChildren(...(list.length ? list.map(g => { const n = el('div'), b = el('button', '', 'Vender'), t = el('span'); t.append(el('strong', '', `${T.GOODS[g].name}${market.bag[g] > 1 ? ' ×' + market.bag[g] : ''}`), el('small', '', `Te da ${T.coins(market.worth(g))}`)); b.type = 'button'; b.disabled = market.worth(g) < 1; b.setAttribute('aria-label', `Vender: ${T.GOODS[g].name}`); b.onclick = () => { if (ley?.reconoce(p, g)) { trato.hold(p, 'Eso es mío. ¿De dónde lo sacaste?'); return show(''); } const v = market.sell(p.shop, g); if (v.ok) { stow(); sky.action(); } show(v.ok ? `Vendes: ${T.GOODS[g].name.toLowerCase()}, ${T.coins(v.cost)}.` : v.why); }; n.append(t, b); return n; }) : [el('p', 'm-help', 'No traes nada para vender.')])); }
-      show(); drawer.replaceChildren(head, purse, el('h3', '', 'Lo que traes'), mineAt, word); x.focus({preventScroll: true});
+      const shop = market.shops[p.shop];
+      if (!shop) return;
+      drawer.hidden = false;
+      drawer.className = 'm-panel';
+      const head = el('header'), x = el('button', '', '✕'), purse = el('p', 'm-help');
+      const mineAt = el('div', 'm-goods'), services = el('div', 'm-goods'), word = el('p', 'm-help');
+      drawer.setAttribute('aria-label', shop.name);
+      word.setAttribute('role', 'status');
+      x.type = 'button';
+      x.setAttribute('aria-label', 'Cerrar');
+      x.onclick = () => { drawer.hidden = true; };
+      head.append(el('h2', '', shop.name), x);
+      function row(name, detail, action, run, disabled = false) {
+        const n = el('div'), t = el('span'), b = el('button', '', action);
+        t.append(el('strong', '', name), el('small', '', detail));
+        b.type = 'button';
+        b.disabled = disabled;
+        b.onclick = run;
+        n.append(t, b);
+        return n;
+      }
+      function show(message = '') {
+        purse.textContent = `Traes ${T.coins(market.purse)}.`;
+        word.textContent = message;
+        const list = Object.keys(market.bag).filter(g => T.GOODS[g]);
+        mineAt.replaceChildren(...list.map(g => row(
+          `${T.GOODS[g].name}${market.bag[g] > 1 ? ' ×' + market.bag[g] : ''}`,
+          `Te da ${T.coins(market.worth(g))}`, 'Vender', () => {
+            if (me.tool === g && labor.toolSource() === 'propia' && market.bag[g] === 1) return show('Guarda la herramienta antes de venderla.');
+            if (ley?.reconoce(p, g)) return trato.hold(p, 'Eso es mío. ¿De dónde lo sacaste?');
+            const sale = market.sell(p.shop, g);
+            if (sale.ok) { stow(); sky.action(); }
+            show(sale.ok ? `Vendes ${T.GOODS[g].name.toLowerCase()} por ${T.coins(sale.cost)}.` : sale.why);
+          }, market.worth(g) < 1 || p.shop === 'herreria' && !economyRules.canBlacksmithCraft(g)
+        )));
+        if (!list.length) mineAt.append(el('p', 'm-help', 'No traes nada para vender.'));
+        services.replaceChildren();
+        if (p.shop === 'almacen' && market.economy) {
+          const stock = Object.entries(market.economy.stock).map(([k, n]) => `${economyRules.names[k]} ${n}%`);
+          services.append(el('p', 'm-help', stock.join(' · ')));
+          if (!red && market.economy.nextCaravanDay !== null) services.append(el('p', 'm-help', `Próxima caravana en ${Math.max(0, market.economy.nextCaravanDay - market.day)} días.`));
+        }
+        if (p.shop === 'herreria') {
+          const tool = me.tool, source = labor.toolSource(), cost = market.repairCost(tool, source);
+          services.append(cost ? row(T.GOODS[tool].name, `Reparación · ${T.coins(cost)}`, 'Reparar', () => {
+            if (me.tool !== tool || labor.toolSource() !== source) return show('Primero toma la herramienta.');
+            const repaired = market.repair(tool, source);
+            if (repaired.ok) { stow(); sky.action(); }
+            show(repaired.ok ? 'El herrero deja la herramienta lista para trabajar.' : repaired.why);
+          }) : el('p', 'm-help', 'Trae un hacha, un pico o un martillo gastado para repararlo.'));
+          if (me.tool && labor.toolSource() === 'propia') services.append(row(
+            T.GOODS[me.tool].name, 'En la mano', 'Guardar', () => { if (!labor.busy) { labor.back(); show(); } }
+          ));
+          for (const g of Object.keys(economyRules.repairable)) {
+            if (!market.bag[g] || me.tool === g && labor.toolSource() === 'propia') continue;
+            services.append(row(T.GOODS[g].name, 'En tu bolsa', 'Tomar', () => {
+              if (market.bag[g] && !labor.busy && !combate.on && me.mode === 'ground') { labor.take(g, null); show(); drawer.hidden = false; }
+            }));
+          }
+        }
+        const catalog = p.shop === 'herreria' ? economyRules.tools : p.shop === 'almacen' ? economyRules.imports : {};
+        const day = floor((sky.view.minute || 0) / 1440);
+        const k = bare() && !focus() ? 1.2 : p.deal?.day === day ? p.deal.k : 1;
+        for (const g of Object.keys(catalog)) {
+          const n = shop.stock[g] || 0;
+          if (!n) continue;
+          services.append(row(T.GOODS[g].name, `${n} disponibles · ${T.coins(market.price(g, k))}`, 'Comprar', () => {
+            if (!(mochila?.room(g, 1) ?? 1)) return show('No te cabe. Acomoda tus cosas primero.');
+            const sale = market.buy(p.shop, g, k);
+            if (sale.ok) { stow(); sky.action(); }
+            show(sale.ok ? `Compras ${T.GOODS[g].name.toLowerCase()} por ${T.coins(sale.cost)}.` : sale.why);
+          }));
+        }
+      }
+      show();
+      drawer.replaceChildren(head, purse, services, el('h3', '', 'Lo que traes'), mineAt, word);
+      x.focus({preventScroll: true});
     }
     // Pagó un cuarto: lo llevan arriba, a una cama libre.
     function lodge(p, good) { if (posadas?.renta(p, good)) return; const bed = place.seats.find(s => s.kind === 'acuesta' && s.house?.id === p.shop && !s.by && !s.hold), a = bed && alcoba.spots([bed.at[0], bed.y, bed.at[1]], {yaw: bed.yaw, bed: true}).mano; if (!a) { say('Duermes ocho horas en una cama de verdad.', 'good'); sueno.drop(); forcedNap = true; doze(480); return; } say('Te llevan a tu cuarto, arriba.', 'good'); trato.close(); me.put([...a.at], a.yaw); view.cam.ready = false; alcoba.ask(() => { if (me.mode === 'ground') me.sit(bed); }, {seat: bed}); }

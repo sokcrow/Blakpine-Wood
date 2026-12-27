@@ -2,10 +2,10 @@
  * Son datos y cuentas, sin cuerpo ni dibujo: fh-mundo-vida pregunta «¿qué le toca ahora?» y se encarga de que llegue y lo haga. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(node ? require('./fh-mundo-ropero.js') : root.FHMundoRopero));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(node ? require('./fh-mundo-ropero.js') : root.FHMundoRopero, node ? require('./fh-mundo-economia.js') : root.FHMundoEconomia));
   if (node) module.exports = api;
   root.FHMundoRutina = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Ropero) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Ropero, Economia) {
   'use strict';
   const {hypot, min, max, floor, round, abs} = Math, DAY = 1440;
   /* Cada cosa que se puede hacer: con qué cuerpo (work), si se hace sentado o acostado (rest), y si la lluvia la corta (open). */
@@ -90,24 +90,139 @@
     raciones: {name: 'Raciones de un día', cost: 50}, antorcha: {name: 'Antorcha', cost: 1}, aceite: {name: 'Frasco de aceite', cost: 10}, cuerda: {name: 'Cuerda de cáñamo, 50 pies', cost: 100}, mochila: {name: 'Mochila', cost: 200}, morral: {name: 'Morral de cuero', cost: 100}, bolsa: {name: 'Bolsa de cintura', cost: 50}, costal: {name: 'Costal', cost: 1}, zurron: {name: 'Zurrón de cazador', cost: 150}, armazon: {name: 'Mochila de carga', cost: 400}, cartera: {name: 'Cartera de estudioso', cost: 250}, bolsita: {name: 'Bolsita de cordón', cost: 20}, estuche: {name: 'Estuche de frascos', cost: 100}, carcaj: {name: 'Carcaj', cost: 100}, saco: {name: 'Saco de dormir', cost: 100}, farol: {name: 'Farol con capucha', cost: 500}, pocion: {name: 'Poción de curación', cost: 5000},
     harina: {name: 'Libra de harina', cost: 2}, sal: {name: 'Libra de sal', cost: 5}, cera: {name: 'Libra de cera', cost: 20}, ceramica: {name: 'Vasija de barro', cost: 20}, hierbas: {name: 'Manojo de hierbas medicinales', cost: 50}, tejidos: {name: 'Yarda de tejido', cost: 50}, // precios de Eirden
     daga: {name: 'Daga', cost: 200}, martillo: {name: 'Martillo', cost: 100}, clavos: {name: 'Diez pitones de hierro', cost: 100}, flechas: {name: 'Veinte flechas', cost: 100}, virotes: {name: 'Veinte virotes', cost: 100}, flecha: {name: 'Flecha', cost: 5}, virote: {name: 'Virote', cost: 5}, herradura: {name: 'Herradura', cost: 20}, lena: {name: 'Brazada de leña', cost: 4}, heno: {name: 'Paca de heno', cost: 4}, piedra: {name: 'Piedra labrada', cost: 6}, espada: {name: 'Espada corta', cost: 1000},
+    ...Economia.goods,
     ...Ropero.goods // la ropa: fh-mundo-ropero
   });
   const coins = cp => { const g = floor(cp / 100), s = floor(cp % 100 / 10), c = cp % 10; return [g && g + ' po', s && s + ' pp', c && c + ' pc'].filter(Boolean).join(' ') || '0 pc'; };
   /* El mercado: tiendas con existencias y caja. Los vecinos también compran, así que lo que se llevan ya no está; cada madrugada se resurte. */
-  function market(shops = {}, {saved = null, purse = 1500, supplyManaged = {}} = {}) {
-    const all = {}, ok = saved && typeof saved === 'object' ? saved : {}; for (const id in shops) { const s = shops[id], was = ok.shops?.[id]; all[id] = {id, name: s.name, front: s.front, coins: was?.coins ?? s.coins ?? 2000, full: {...s.goods}, stock: {}}; if (s.goods.cuerda || id === 'herreria') {
-      all[id].full.ganzuas = 2;
-      all[id].stock.ganzuas = was?.stock?.ganzuas ?? 2;
+  function market(shops = {}, {saved = null, purse = 1500, supplyManaged = {}, settlement = null, regional = false} = {}) {
+    const all = {}, ok = saved && typeof saved === 'object' ? saved : {};
+    const economy = settlement ? Economia.create(ok.economy, settlement) : null;
+    for (const [id, s] of Object.entries(shops)) {
+      const was = ok.shops?.[id], full = id === 'herreria' ? {...Economia.tools} : {...s.goods};
+      if (id !== 'herreria' && s.goods.cuerda) full.ganzuas = 2;
+      const stock = Object.fromEntries(Object.entries(full).map(([g, n]) => [g, was?.stock?.[g] ?? n]));
+      if (id !== 'herreria') {
+        for (const [g, n] of Object.entries(was?.stock || {})) {
+          if (Object.hasOwn(GOODS, g) && !(g in stock) && !Object.hasOwn(Economia.imports, g)) stock[g] = n;
+        }
+      }
+      if (economy && id === 'almacen') {
+        for (const g of [...Object.keys(Economia.imports), ...Object.values(Economia.supplies)]) {
+          if (!(g in stock)) stock[g] = was?.stock?.[g] ?? 0;
+        }
+      }
+      all[id] = {id, name: s.name, front: s.front, coins: was?.coins ?? s.coins ?? 2000, full, stock};
     }
-    for (const g in s.goods) all[id].stock[g] = was?.stock?.[g] ?? s.goods[g]; }
-    const me = {shops: all, purse: ok.purse ?? purse, bag: {...(ok.bag || {})}, day: ok.day ?? null, sales: 0};
-    me.price = (good, k = 1) => max(1, round(GOODS[good].cost * k)); me.worth = good => floor(GOODS[good].cost / 2);
-    me.dawn = n => { if (me.day === n) return false; const first = me.day === null; me.day = n; if (first) return false; for (const id in all) { const s = all[id]; for (const g in s.full) if (!GOODS[g].rare && !supplyManaged[id]?.includes(g)) s.stock[g] = max(s.stock[g] || 0, s.full[g]); s.coins = max(s.coins, shops[id].coins ?? 2000); } return true; };
-    me.buy = (id, good, k = 1) => { const s = all[id], c = me.price(good, k); if (!s || !(s.stock[good] > 0)) return {ok: false, why: 'Ya no queda.'}; if (me.purse < c) return {ok: false, why: `Te falta dinero: cuesta ${coins(c)}.`}; me.purse -= c; s.coins += c; s.stock[good]--; if (!GOODS[good].now) me.bag[good] = (me.bag[good] || 0) + 1; return {ok: true, cost: c}; };
-    me.sell = (id, good) => { const s = all[id], c = me.worth(good); if (!s || !(me.bag[good] > 0)) return {ok: false, why: 'No traes de eso.'}; if (c < 1) return {ok: false, why: 'Eso no vale nada aquí.'}; if (s.coins < c) return {ok: false, why: 'No tiene con qué pagarte.'}; me.purse += c; s.coins -= c; if (!--me.bag[good]) delete me.bag[good]; s.stock[good] = (s.stock[good] || 0) + 1; return {ok: true, cost: c}; };
-    // Un vecino se lleva lo más barato de comer que haya, o cualquier cosa sencilla. wants: lo que falta en su despensa, por orden.
-    me.visit = (id, rnd = Math.random, wants = null, most = Infinity) => { const s = all[id]; if (!s) return null; const list = Object.keys(s.stock).filter(g => s.stock[g] > 0 && !GOODS[g].sleep && !GOODS[g].wear && (GOODS[g].food || GOODS[g].cost <= 10) && GOODS[g].cost <= most); if (!list.length) return null; const need = wants && wants.filter(g => list.includes(g)); if (need && !need.length) return null; const good = need ? need[floor(rnd() * min(3, need.length))] : list[floor(rnd() * list.length)]; s.stock[good]--; s.coins += GOODS[good].cost; me.sales++; return {good, cost: GOODS[good].cost, name: GOODS[good].name}; };
-    me.save = () => ({purse: me.purse, bag: me.bag, day: me.day, shops: Object.fromEntries(Object.entries(all).map(([k, s]) => [k, {coins: s.coins, stock: s.stock}]))}); return me;
+    const me = {shops: all, purse: ok.purse ?? purse, bag: {...(ok.bag || {})}, day: ok.day ?? null, sales: 0, economy};
+    const category = good => Economia.category(good, GOODS[good]);
+    const adjust = (good, n) => Economia.change(economy, category(good), n);
+    const multiplier = good => Economia.getPriceMultiplier(economy, category(good));
+    me.price = (good, k = 1) => max(1, round(GOODS[good].cost * k * multiplier(good)));
+    me.worth = good => floor(GOODS[good].cost * multiplier(good) / 2);
+    me.receive = (good, n) => adjust(good, n * 2);
+    const toolKey = (id, source) => source + ':' + id;
+    me.toolWear = (id, source) => economy && Object.hasOwn(Economia.repairable, id) ? economy.wear[toolKey(id, source)] || 0 : 0;
+    me.wearTool = (id, source) => {
+      if (!economy || !Object.hasOwn(Economia.repairable, id)) return false;
+      const key = toolKey(id, source), previous = me.toolWear(id, source);
+      economy.wear[key] = min(100, previous + 20);
+      return economy.wear[key] !== previous;
+    };
+    me.repairCost = (id, source) => me.toolWear(id, source) ? max(1, round(Economia.repairable[id] * multiplier(id))) : 0;
+    me.repair = (id, source) => {
+      const smith = all.herreria, cost = me.repairCost(id, source);
+      if (!smith || !cost) return {ok: false, why: 'No hay una herramienta gastada que pueda reparar.'};
+      if (me.purse < cost) return {ok: false, why: 'No te alcanza para la reparación.'};
+      me.purse -= cost;
+      smith.coins += cost;
+      delete economy.wear[toolKey(id, source)];
+      return {ok: true, cost};
+    };
+    me.caravan = () => {
+      if (!economy || !all.almacen) return false;
+      for (const [g, n] of Object.entries(Economia.delivery(economy))) {
+        const stock = all.almacen.stock;
+        stock[g] = Object.hasOwn(Economia.imports, g) ? max(stock[g] || 0, n) : (stock[g] || 0) + n;
+      }
+      return true;
+    };
+    me.economyDay = n => {
+      if (!economy || economy.day !== null && n <= economy.day) return false;
+      const previous = economy.day;
+      economy.day = n;
+      const cadence = settlement === 'pueblo' ? 2 : 3;
+      if (!regional && all.almacen && economy.nextCaravanDay === null) economy.nextCaravanDay = (previous ?? n) + cadence;
+      // Las reservas están acotadas. Limita la simulación al recuperar un calendario muy antiguo.
+      const firstDay = max(previous === null ? n + 1 : previous + 1, n - 365);
+      if (economy.nextCaravanDay !== null && economy.nextCaravanDay < firstDay) {
+        economy.nextCaravanDay += Math.ceil((firstDay - economy.nextCaravanDay) / cadence) * cadence;
+      }
+      for (let day = firstDay; day <= n; day++) {
+        Economia.consumeDay(economy);
+        if (!regional && economy.nextCaravanDay === day) {
+          me.caravan();
+          economy.nextCaravanDay += cadence;
+        }
+      }
+      return true;
+    };
+    me.dawn = n => {
+      if (me.day !== null && n <= me.day) return false;
+      const first = me.day === null;
+      me.day = n;
+      if (!regional) me.economyDay(n);
+      if (first) return !!economy;
+      for (const [id, shop] of Object.entries(all)) {
+        for (const g in shop.full) {
+          if (GOODS[g].rare || supplyManaged[id]?.includes(g) || Object.hasOwn(Economia.imports, g)) continue;
+          if (economy && category(g) && economy.stock[category(g)] < 30) continue;
+          shop.stock[g] = max(shop.stock[g] || 0, shop.full[g]);
+        }
+        shop.coins = max(shop.coins, shops[id].coins ?? 2000);
+      }
+      return true;
+    };
+    me.buy = (id, good, k = 1, requested = 1) => {
+      const shop = all[id], c = GOODS[good] && me.price(good, k);
+      if (!shop || !c || !(shop.stock[good] > 0) || id === 'herreria' && !Economia.canBlacksmithCraft(good)) return {ok: false, why: 'Ya no queda.'};
+      const n = min(max(1, floor(requested)), shop.stock[good], floor(me.purse / c));
+      if (!n) return {ok: false, why: `Te falta dinero: cuesta ${coins(c)}.`};
+      me.purse -= c * n;
+      shop.coins += c * n;
+      shop.stock[good] -= n;
+      if (!GOODS[good].now) me.bag[good] = (me.bag[good] || 0) + n;
+      if (!Object.hasOwn(Economia.imports, good)) adjust(good, -2 * n);
+      return {ok: true, cost: c * n, n};
+    };
+    me.sell = (id, good) => {
+      const shop = all[id];
+      if (!shop || !GOODS[good] || !(me.bag[good] > 0)) return {ok: false, why: 'No traes de eso.'};
+      if (id === 'herreria' && !Economia.canBlacksmithCraft(good)) return {ok: false, why: 'Aquí solo compro herramientas y materiales de trabajo.'};
+      const c = me.worth(good);
+      if (c < 1) return {ok: false, why: 'Eso no vale nada aquí.'};
+      if (shop.coins < c) return {ok: false, why: 'No tiene con qué pagarte.'};
+      me.purse += c;
+      shop.coins -= c;
+      if (!--me.bag[good]) delete me.bag[good];
+      shop.stock[good] = (shop.stock[good] || 0) + 1;
+      if (!Object.hasOwn(Economia.imports, good)) me.receive(good, 1);
+      return {ok: true, cost: c};
+    };
+    me.visit = (id, rnd = Math.random, wants = null, most = Infinity) => {
+      const shop = all[id];
+      if (!shop) return null;
+      const list = Object.keys(shop.stock).filter(g => GOODS[g] && shop.stock[g] > 0 && !GOODS[g].sleep && !GOODS[g].wear && (GOODS[g].food || GOODS[g].cost <= 10) && me.price(g) <= most);
+      const options = wants ? wants.filter(g => list.includes(g)).slice(0, 3) : list;
+      if (!options.length) return null;
+      const good = options[floor(rnd() * options.length)], cost = me.price(good);
+      shop.stock[good]--;
+      shop.coins += cost;
+      me.sales++;
+      return {good, cost, name: GOODS[good].name};
+    };
+    me.save = () => ({purse: me.purse, bag: me.bag, day: me.day, ...(economy && {economy}), shops: Object.fromEntries(Object.entries(all).map(([k, s]) => [k, {coins: s.coins, stock: s.stock}]))});
+    return me;
   }
   return {ACTS, MISA, convocar, agenda, day, at, slack, streets, promenade, wander, GOODS, coins, market, DAY};
 });
