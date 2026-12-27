@@ -6,6 +6,7 @@ import {LOOKS} from './motor/looks.js';
 import {ARSENAL} from './motor/weapons.js';
 import {lock} from './candado.js';
 import {STYLES, HABIT, wearing} from './ajuar.js';
+import {suited} from './clima.js';
 
 export function dice(text) {
   let h = 2166136261; for (const c of String(text)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); }
@@ -224,6 +225,7 @@ const some = (r, v) => Array.isArray(v) ? r.one(v) : v;
 
 /* perfil → ficha del motor.
  * {seed, again, name, speciesId, subraceId, ancestry, classId, armorId, weaponId, shield, beingId, tall, body, age}
+ * clima: 'frio' o 'calor' (clima.js): la misma persona, abrigada o ligera.
  * age: 'nino' o 'adolescente' (solo vecinos; siempre vestidos y sin armas). speciesId junto a un beingId humano: ese oficio, con otra raza. */
 export function roll(profile = {}) {
   const f = profile, being = BEINGS[f.beingId], r = dice([f.seed || f.name || 'alguien', f.again || 0].join('·')), key = being && !(being[0] === 'human' && f.speciesId) ? being[0] : kindOf(f), kind = SPECIES[key] || human, race = Object.fromEntries(Object.entries(kind.race || MAN).map(([k, v]) => [k, some(r, v)]));
@@ -261,5 +263,7 @@ export function roll(profile = {}) {
     // el motor mide a cada raza dentro de lo suyo; lo que pase de ahí se escala al dibujar
     ...(tall && {tall})
   };
-  return lock(sheet, {creature: !!being, hero: !!f.classId});
+  // clima: 'frio' o 'calor'. Solo la gente del lugar se viste según el tiempo; el héroe trae lo que eligió, y una criatura, lo suyo.
+  const local = f.clima && !f.classId && (!being || being[0] === 'human' || f.speciesId) && !/^(rags|bones|wrapped|shroud|gloom)$/.test(trade);
+  return lock(local ? suited(sheet, f.clima, {r: dice([f.seed || f.name || 'alguien', f.again || 0, f.clima].join('·')), p, fem, trade, young: !!age}) : sheet, {creature: !!being, hero: !!f.classId});
 }
