@@ -8,7 +8,7 @@
   root.FHMundoBotin = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Goap, Rutina) {
   'use strict';
-  const {min, max, round} = Math, KEEP = ['mochila', 'morral', 'bolsa', 'costal', 'farol'], WORTH = 20;
+  const {min, max, round} = Math, KEEP = ['mochila', 'morral', 'bolsa', 'costal', 'farol', 'zurron', 'armazon', 'cartera', 'bolsita', 'estuche', 'carcaj'], WORTH = 20;
   // Lo que vale la pena cargar: lo caro, nunca las bolsas ni la comida de a centavo.
   function goods(bag = {}) { const out = {}; for (const g in bag) if (bag[g] > 0 && Rutina.GOODS[g]?.cost >= WORTH && !KEEP.includes(g)) out[g] = bag[g]; return out; }
   const value = bag => Object.keys(bag).reduce((n, g) => n + Rutina.GOODS[g].cost / 2 * bag[g], 0);

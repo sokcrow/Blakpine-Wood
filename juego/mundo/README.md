@@ -14,6 +14,9 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-cuerpo.js` | Pies y manos que se acomodan (IK) sobre la animación del Motor de personajes |
 | `fh-mundo-gesto.js` | Gestos sueltos (frío, lluvia, calor, plática, esperar), dedos, qué tan abrigado va cada quien y la mano que toma cosas |
 | `fh-mundo-ropero.js` | Catálogo de prendas: nombre, precio, tamaño doblada, cómo viste, qué aporta y sus encantos. Solo usa lo que deja pasar `personajes/candado.js`. El menú está en `fh-mundo-mochila.js` (hoja «Ropa») |
+| `fh-mundo-pozo.js` | Pozos: de dónde les llega el agua (río, río subterráneo o lluvia), nivel que baja y se repone, y la soga con su cubeta |
+| `fh-mundo-arado.js` | El arado de caballo: recorrido, surcos que salen conforme se avanza, tiros y quién lo guía. El campo va en `arado` del mapa y el sitio se llama `arado` |
+| `fh-mundo-doblez.js` | La ropa doblada de verdad: toma la malla de la prenda del Motor y la dobla. `doblado.webp` son sus fotos para la mochila; se rehacen con `herramientas/doblar-ropa.cjs` al cambiar el ropero o el Motor |
 | `fh-mundo-abrigo.js` | Prendas contra el clima, lo que gana quien las trae y cuánto frío o calor se siente (el medidor se dibuja en `fh-mundo-cabeza.js`) |
 | `fh-mundo-calor.js` | Todo lo que calienta (fogatas, braseros, fraguas, chimeneas, conjuros de fuego): cuánto abriga, cuánta nieve derrite y dónde se ponen las manos |
 | `fh-mundo-muebles.js` | Muebles y piezas grandes con forma propia: mostrador, mesa, cama, chimenea, escalera, altar, fragua, lancha, pino… |
@@ -316,6 +319,10 @@ Los jugadores se crean con las reglas de 2024. Un NPC usa el flujo de 2014 (tras
 - `fh-mundo-mochila.js` es la pantalla (botón, B o I): lo escogido gira a un lado; se arrastra o se toca el cuadro; R gira, X deja, flechas mueven. Mientras está abierta el mundo sigue, pero no se dibuja.
 - Lo que se deja queda en el piso y se recoge, también una bolsa entera con lo suyo. Lo que no cabe al comprar no se cobra; lo que sobra por otra vía cae a los pies. Con el costal en la mano, sacar el arma lo suelta.
 - Las bolsas puestas se dibujan en el cuerpo. Su lugar y los tirantes se miden sobre la malla, así sirven para cualquier raza y armadura.
+- `fh-mundo-macuto.js` es el modelo de la mochila, hecho con curvas y sin descargar nada. `figure()` da tres versiones: la fina (espalda y pantalla), la ligera (`fina: false`, para las repisas) y la `sencilla` (vista sin tarjeta de video). `mia` le pone el listón rojo. `tirantes()` la amarra al cuerpo que la trae y `estorbo()` la separa de lo que se guarda en la espalda. Morral, bolsa y costal siguen en `FIG`, en `fh-mundo-tienda.js`.
+- `fh-mundo-talabarte.js` son las demás bolsas (zurrón, mochila de carga, morral, cartera, bolsa, bolsita, estuche y carcaj) y las flechas. `BAGS`, `SLOTS` y `KITS` de `fh-mundo-carga.js` dicen cuánto cabe, dónde va cada una y con cuáles empieza cada clase (una sola vez por personaje).
+- `fh-mundo-viveres.js` son los artículos sueltos (comida, velas, leña, herradura…). Las armas y el escudo guardados no llevan figura aparte: en la mochila sale el mismo modelo del Motor que va en la mano (`forged()` en `fh-mundo-mochila.js`).
+- Las flechas y los virotes se gastan de uno en uno. Al ganar se recoge la mitad de lo tirado; sin ninguno, el arco solo pega de cerca (`armOf`, `loosed` y `pickUp` en `fh-mundo-combate.js`).
 - `market.bag` sigue siendo la cuenta de lo que se trae; `sync()` la empata con los cuadros.
 
 ## Un cachito completo: Beinn Odhar (lumen105)

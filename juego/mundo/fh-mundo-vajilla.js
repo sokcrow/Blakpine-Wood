@@ -76,7 +76,8 @@
     taza: {name: 'Tacita de barro', r: .044, h: .078, grip: .048, hold: .040, make: (k, d) => [lathe([[.024, 0, 'metal'], [.026, .008], [.042, .034], [.045, .078], [.038, .078], [.036, .034], [0, .016]], {n: 12, turns: 1, tint: '#fff0d8', ink: [0, 3]}), lathe([[.0452, .054, 'metal'], [.0462, .066]], {n: 12, turns: 1, tint: '#4a78b8', ink: []}), ...wet(.036, .022, .068, k, d)]}
   };
   function stickCone(a, b, r0, r1, tint) { const d = sub(b, a), l = hypot(...d), roll = Math.atan2(d[0], d[1]); return put([lathe([[r0, 0, 'metal'], [r1, l]], {n: 9, turns: 1, tint, ink: []})], {roll: -roll, x: a[0], y: a[1], z: a[2]})[0]; }
-  const spoon = tint => [stick([0, 0, -.045], [0, 0, .080], .013, 'mango', {h: .009, tint: '#d8a868', ink: false}), ...put([lathe([[0, 0, 'mango'], [.015, .004], [.019, .011], [.014, .012, 'mango'], [0, .006]], {n: 8, turns: 1, tint: '#d8a868', ink: [2]}), ...(tint ? [dome(.014, .008, .010, tint)] : [])], {y: -.006, z: .096})], morsel = tint => [slab(.032, .020, .026, 'tela', {at: [0, -.010, 0], tint}), slab(.033, .006, .027, 'cuero', {at: [0, .008, 0], tint: '#c07a40', ink: false})];
+  // La cuchara mide 20 cm y nace en los dedos: el mango va hacia atrás y el cuenco hacia adelante.
+  const spoon = tint => [stick([0, 0, -.080], [0, 0, .086], .014, 'mango', {h: .010, tint: '#d8a868', ink: false}), slab(.021, .013, .022, 'mango', {at: [0, -.0065, -.082], tint: '#c8924f', ink: false}), ...put([lathe([[0, 0, 'mango'], [.017, .004], [.0225, .013], [.0170, .014, 'mango'], [0, .006]], {n: 9, turns: 1, tint: '#d8a868', ink: [2]}), ...(tint ? [dome(.0165, .010, .011, tint)] : [])], {y: -.007, z: .100})], morsel = tint => [slab(.032, .020, .026, 'tela', {at: [0, -.010, 0], tint}), slab(.033, .006, .027, 'cuero', {at: [0, .008, 0], tint: '#c07a40', ink: false})];
   const charola = () => [lathe([[.180, 0, 'mango'], [.206, .006], [.213, .022, 'laton'], [.204, .023], [.192, .010, 'tapa'], [0, .010]], {n: 18, turns: 3, tint: '#c98e58', ink: [0, 2]})];
 
   // ---------------------------------------------------------------- quién pide qué
@@ -89,7 +90,7 @@
   /* Cada quien tiene su costumbre: la taza no cambia, el plato sí, según el día y la hora. */
   function order(p, {minute = 720, act = 'come', region = 'vado', course = 0, good = null, home = false} = {}) {
     const M = CARTA[region] || CARTA.vado, h = hash(p.id || p.name || p.seed), of = (minute % 1440 + 1440) % 1440, early = of > 240 && of < 660, day = floor(minute / 1440), fine = p.beingId === 'noble', calm = p.beingId === 'priest' || !!p.old || early;
-    const cup = home ? early || calm ? ['taza', 'tisana'] : ['barro', 'agua'] : fine ? M.fina : calm ? ['taza', 'tisana'] : p.speciesId === 'goliath' || region === 'altas' && p.speciesId === 'dwarf' ? ['cuerno', 'hidromiel'] : one(M.tazas, h);
+    const cup = home ? early || calm ? ['taza', 'tisana'] : ['barro', 'agua'] : fine ? /^(dwarf|goliath|half-orc|orc|dragonborn|lizardfolk)$/.test(p.speciesId || '') ? ['tarro', 'vino'] /* la copa se pierde en una mano grande */ : M.fina : calm ? ['taza', 'tisana'] : p.speciesId === 'goliath' || region === 'altas' && p.speciesId === 'dwarf' ? ['cuerno', 'hidromiel'] : one(M.tazas, h);
     const dish = good ? DESPENSA[good] || 'hogaza' : act === 'bebe' ? (course ? null : (h + day) % 5 < 2 ? one(M.botana, (h >>> 3) + day) : null) : course > 1 ? null : course ? ((h + day) % 2 ? one(['pastel', 'tabla', 'hogaza'], h + day) : null) : one(early ? M.manana : fine && region === 'vado' ? ['pierna', 'trucha', 'pastel'] : M.dia, (h >>> 2) + day + (of > 960 ? 2 : 0)); return {dish, cup: {id: cup[0], drink: cup[1]}};
   }
 
@@ -132,7 +133,8 @@
 
     // ---- lo que hace quien está sentado
     const LONG = {bocado: 2.7, trago: 3.5, limpia: 1.5, llama: 2.4, empuja: 1.0, jala: 1.0, pone: 1.7, brinda: 3.4};
-    const start = (M, name, more) => { M.act = {name, t: 0, T: LONG[name], done: false, ...more}; M.last = name; };
+    // Con manos grandes se come más despacio y agachándose al plato.
+    const start = (M, name, more) => { M.act = {name, t: 0, T: LONG[name] * (M.big && name === 'bocado' ? 1.2 : 1), done: false, ...more}; M.last = name; };
     const across = M => { for (const N of mesas.values()) if (N !== M && N.p && N.cup && !N.act && N.cup.level > .2 && hypot(N.seat.at[0] - M.seat.at[0], N.seat.at[1] - M.seat.at[1]) < 1.9 && cos(N.seat.yaw - M.seat.yaw) < -.8 && N.w.rest.act === 'bebe') return N; return null; };
     function choose(M) {
       const D = M.dish, K = M.cup, act = M.w.rest.act; if (M.want && M.home) { start(M, 'pone'); return; }
@@ -149,7 +151,7 @@
     function live(M, dt) {
       const w = M.w, A = M.act; M.hold = {}; let lean = .10 + (M.dish && M.dish.left > .02 ? .03 : 0), nod = 0; M.scoot += (min(.13, max(0, M.P.near - .24)) - M.scoot) * min(1, dt * 4); if (w.rest.k < 1 || w.rest.up) { M.act = null; M.lean = max(0, M.lean - dt); M.nod *= 1 - min(1, dt * 5); return; }
       if (M.want) { M.asked += dt; M.called = (M.called || 0) + dt; } if (!A) { if ((M.pause -= dt) <= 0) choose(M); } else {
-        A.t += dt; const u = sat(A.t / A.T); if (A.name === 'bocado') { const k = ease(.04, .22, u) * (1 - ease(.28, .44, u)); lean += .10 * ease(.02, .2, u) * (1 - ease(.8, 1, u)) + .05 * k; nod = .10 * k - .02 * ease(.4, .52, u) * (1 - ease(.62, .75, u)); if (!A.done && u > .56 && M.dish) { A.done = true; M.dish.left = max(0, M.dish.left - 1 / (PLATOS[M.dish.id].bites)); if (M.dish.left < .5 / PLATOS[M.dish.id].bites) M.dish.left = 0; } }
+        A.t += dt; const u = sat(A.t / A.T); if (A.name === 'bocado') { const k = ease(.04, .22, u) * (1 - ease(.28, .44, u)); lean += (M.big ? .17 : .10) * ease(.02, .2, u) * (1 - ease(.8, 1, u)) + .05 * k; nod = .10 * k - .02 * ease(.4, .52, u) * (1 - ease(.62, .75, u)); if (!A.done && u > .56 && M.dish) { A.done = true; M.dish.left = max(0, M.dish.left - 1 / (PLATOS[M.dish.id].bites)); if (M.dish.left < .5 / PLATOS[M.dish.id].bites) M.dish.left = 0; } }
         else if (A.name === 'trago' || A.name === 'brinda') { const k = ease(A.name === 'brinda' ? .50 : .30, A.name === 'brinda' ? .64 : .46, u) * (1 - ease(.74, .84, u)); M.hold.cup = true; nod = -.20 * k; lean += .08 * (1 - k) * sin(u * PI) - .08 * k; if (!A.done && u > .68 && M.cup) { A.done = true; M.cup.level = max(M.home ? .12 : 0, M.cup.level - SIP * (.8 + rnd() * .5)); if (M.cup.level < SIP * .4) M.cup.level = 0; } if (A.name === 'brinda' && !A.clink && u > .34) { A.clink = true; if (A.mate.act?.name === 'brinda' && !A.mate.act.clink) M.splash = true; } }
         else if (A.name === 'empuja' || A.name === 'jala') { M.hold.cup = 'mesa'; const k = ease(.25, .80, u), a = A.name === 'empuja' ? M.P.cup : M.P.edge, b = A.name === 'empuja' ? M.P.edge : M.P.cup; if (M.cup) M.cup.at = mix(a, b, k); lean += .08 * sin(u * PI); }
         else if (A.name === 'pone') { if (!A.done) { A.done = true; const o = M.want || {}; M.dish = dishOf(M, o.dish); M.cup = cupOf(M, o.cup); } lean += .08 * sin(u * PI); }
@@ -264,10 +266,24 @@
     if (toast) { lift = ease(.10, .30, u) * (1 - ease(.40, .52, u)); const N = A.mate, c = mul(add(M.P.plate, N.P.plate), .5), q = B.toModel([c[0], M.P.y + .34 + .02 * sin(u * 40) * (1 - ease(.34, .42, u)) * ease(.32, .35, u), c[2]]); q[2] -= (T.r + .012) * k; const g = mix(C0, q, lift); p = up > 0 ? mix(g, p, ease(.40, .56, u)) : g; }
     return {p, tip, up, lift};
   }
+  /* Cómo se toma algo chico. shape: la forma de los dedos; at: dónde queda la pinza [a lo largo, palma, pulgar] en anchos de mano; axis: hacia dónde sale la cuchara; slide: cuánto la toma de la punta.
+   * lapiz: descansa entre el pulgar y el índice y el mango sale por arriba de la mano. punta: manos grandes; la prenden con dos yemas y los demás dedos no estorban. */
+  const TOMA = {
+    lapiz: {shape: {bend: [[.80, .80], [1.00, 1.00], [1.22, 1.25], [1.32, 1.35]], open: 0, thumb: [[.74, .30, .60], [.84, -.06, .54]]}, at: [.90, .47, .32], axis: [.50, .80, -.34], slide: 0},
+    punta: {shape: {bend: [[.75, .80], [.52, .60], [.34, .42], [.12, .26]], open: .10, thumb: [[.74, .30, .60], [.84, -.06, .54]]}, at: [.92, .50, .31], axis: [.46, .85, -.25], slide: .056}
+  };
+  for (const k in TOMA) TOMA[k].axis = nrm(TOMA[k].axis);
+  const GRANDE = .132, big = W => W > GRANDE, sized = W => max(.94, min(1.36, W / .116));
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // Gira la mano para que lo que toma apunte hacia dir y los dedos vayan lo más posible hacia ref. Devuelve los tres ejes de la mano.
+  function facing(axis, dir, ref, m) {
+    const e = nrm(sub([1, 0, 0], mul(axis, axis[0]))), g = cross(axis, e), f1 = nrm(dir), f2 = nrm(sub(ref, mul(f1, dot(ref, f1)))), f3 = mul(cross(f1, f2), -m), col = k => add(add(mul(f1, axis[k]), mul(f2, e[k])), mul(f3, g[k])); return {a: col(0), u: col(1), v: col(2)};
+  }
+  const spot = (R, l, W) => add(add(mul(R.a, l[0] * W), mul(R.u, l[1] * W)), mul(R.v, l[2] * W));
   function arm(w, s, m, B) {
     const M = w.mesa; if (!M) return null; const P = M.P, A = M.act, u = A ? sat(A.t / A.T) : 0, tall = B.tall, k = 1 / B.scale, mine = s === P.cupHand, deskW = P.rest[s], desk = () => { const d = B.toModel(deskW), i = m > 0 ? 0 : 1, wave = M.want && !A ? [0, 1, 2, 3].map(j => .18 + .32 * max(0, sin(B.t * 9 - j * .9)) * (sin(B.t * .9 + i) > .2 ? 1 : 0)).concat(.2) : [.20, .24, .30, .36, .2]; return {at: add(d, [0, .016 * tall, 0]), point: nrm([-m * .55, -.02, 1]), palm: [0, -1, 0], curl: wave, pole: [m * .9, -.55, -.35]}; }; M.held ||= {}; M.held[s] = null;
     if (w.rest?.up) return desk(); if (mine) {
-      if (!M.cup || !(M.cup.at && !M.cup.to)) return desk(); const T = TAZAS[M.cup.id], on = !!A && M.hold.cup, g = (T.grip + .004) * k, hy = T.hold * k; let p = B.toModel(M.cup.at), tip = 0, up = 0, lift = 0; if (on === true) ({p, tip, up, lift} = cupPose(M, B, u, A)); const near = on ? on === true ? ease(0, .12, u) * (1 - ease(.94, 1, u)) : 1 : .999, U = rx([0, 1, 0], -tip), at = add(add(p, mul(U, hy)), [m * g * cos(ASA), 0, -g * sin(ASA)]); const h = max(up, lift * .6);
+      if (!M.cup || !(M.cup.at && !M.cup.to)) return desk(); const T = TAZAS[M.cup.id], on = !!A && M.hold.cup, fat = max(0, B.palm / .76 * B.scale - .116), g = (T.grip + .004 + fat * .75) * k, hy = max(.012, T.hold - fat * (T.h < .16 ? 1.1 : 0)) * k; /* una mano grande toma lo chico más abajo y por fuera, para no taparlo */ let p = B.toModel(M.cup.at), tip = 0, up = 0, lift = 0; if (on === true) ({p, tip, up, lift} = cupPose(M, B, u, A)); const near = on ? on === true ? ease(0, .12, u) * (1 - ease(.94, 1, u)) : 1 : .999, U = rx([0, 1, 0], -tip), at = add(add(p, mul(U, hy)), [m * g * cos(ASA), 0, -g * sin(ASA)]); const h = max(up, lift * .6);
       if (on === true || on === 'mesa') M.held[s] = {what: 'cup', p, tip, m}; return {at, point: nrm(mix([-m * .10, .05, 1], [-m * .55, .62, .45], h)), palm: nrm([-m, 0, .35 * (1 - h) - .15 * h]), curl: T.grip > .06 ? [.92, .95, .98, 1, .7] : [.55, .58, .62, .68, .5], pole: nrm(mix([m * .85, -.7, -.35], [m * .9, -.75, .1], h)), near};
     }
     const D = M.dish, eats = D && D.left > .02 && !D.to, dish = D && PLATOS[D.id]; if (A?.name === 'llama') { const v = ease(0, .25, u) * (1 - ease(.78, 1, u)), a = desk(), top = add(B.head, [m * .20 * tall, .17 * tall + .012 * sin(u * 26) * tall, .06 * tall]); return {at: mix(a.at, top, v), point: nrm(mix(a.point, [m * .12 * sin(u * 22), 1, .1], v)), palm: nrm(mix(a.palm, [0, 0, 1], v)), curl: a.curl.map(c => lerp(c, .05, v)), pole: nrm(mix(a.pole, [m, -.5, -.1], v))}; }
@@ -275,12 +291,20 @@
     if (A?.name === 'pone' || A?.name === 'empuja' || A?.name === 'jala') { const v = sin(u * PI), a = desk(); if (A.name !== 'pone' || !D) return a; return {...a, at: mix(a.at, add(B.toModel(P.plate), [m * .13 * k, .05 * k, -.03 * k]), v), palm: nrm(mix(a.palm, [-m, 0, 0], v)), curl: .3}; }
     if (!eats) return desk();
     const c = B.toModel(D.at), y = dish.top * k, on = A?.name === 'bocado', dip = on ? ease(.02, .18, u) * (1 - ease(.26, .34, u)) : 0, up = on ? ease(.28, .52, u) * (1 - ease(.62, .86, u)) : 0, full = on && u > .20 && u < .57, mouth = mouthOf(B), stir = on && dish.eat === 'cuchara' ? sin(ease(.10, .28, u) * PI * 2) * .022 * k : 0;
-    if (dish.eat === 'cuchara') { const rest_ = add(c, [m * .035 * k + stir, y + .030 * k - .036 * k * dip, -.012 * k + .02 * k * dip]), tipP = add(mix(rest_, add(mouth, [0, -.004 * tall, .008 * tall]), up), [0, .02 * tall * sin(up * PI), .035 * tall * sin(up * PI)]), G = mix([m * .058 * k, .064 * k, -.052 * k], [m * .080 * k, -.022 * k, .052 * k], up); M.held[s] = {what: 'spoon', tip: tipP, back: G, full: full ? dish.piece : null}; return {at: add(tipP, G), point: nrm(mix([-m * .45, -.25, 1], [-m * .72, .60, .10], up)), palm: nrm(mix([-m * .6, -.8, .1], [-m * .25, -.35, -1], up)), curl: [.62, .78, .88, .92, .55], pole: nrm(mix([m * .9, -.6, -.35], [m, -.62, .1], up))}; }
-    const a = desk(), go = on ? ease(.02, .18, u) * (1 - ease(.86, 1, u)) : 0, pick = add(c, [m * .045 * k, y + .012 * k, -.02 * k]), q = mix(mix(a.at, pick, go), add(mouth, [m * .012 * tall, -.006 * tall, .020 * tall]), up); q[2] += .03 * tall * sin(up * PI); if (full) M.held[s] = {what: 'morsel', at: q, tone: dish.piece}; return {at: q, point: nrm(mix(mix(a.point, [-m * .35, -.55, 1], go), [-m * .75, .55, -.05], up)), palm: nrm(mix(mix(a.palm, [-m * .3, -1, 0], go), [-m * .2, -.2, -1], up)), curl: full ? [.55, .60, .72, .80, .55] : on && u < .2 ? .25 : a.curl, pole: nrm(mix([m * .9, -.55, -.35], [m, -.6, .1], up))};
+    const W = B.palm / .76, wide = W * B.scale, grab = TOMA[big(wide) ? 'punta' : 'lapiz'], fix = M.fix ||= [0, 0, 0], from = R => sub(spot(R, grab.at, W), mul(R.a, .669 * W)); M.big = big(wide);
+    if (dish.eat === 'cuchara') {
+      const S = sized(wide), front = (.100 + grab.slide) * S * k, rest_ = add(c, [m * .030 * k + stir, y + .026 * k - .036 * k * dip, -.004 * k + .02 * k * dip]), tip = add(mix(rest_, add(mouth, [0, -.004 * tall, .012 * tall]), up), [m * .02 * tall * sin(up * PI), .03 * tall * sin(up * PI), .045 * tall * sin(up * PI)]);
+      const dir = nrm(mix([-m * .50, M.big ? -.80 : -.66, .46], [-m * .56, .50, -.62], up)), R = facing(grab.axis, dir, nrm(mix([-m * .35, -.10, 1], [-m * .85, .30, .15], up)), m); M.held[s] = {what: 'spoon', tip, grab, S, m, k, front, full: full ? dish.piece : null};
+      return {at: sub(add(add(tip, fix), mul(dir, -front)), from(R)), point: R.a, palm: R.u, curl: grab.shape, pole: nrm(mix([m * .9, -.6, -.35], [m, -.55, .1], up))};
+    }
+    const a = desk(), go = on ? ease(.02, .18, u) * (1 - ease(.86, 1, u)) : 0, pick = add(c, [m * .045 * k, y + .012 * k, -.02 * k]), q = mix(mix(a.at, pick, go), add(mouth, [m * .012 * tall, -.006 * tall, .020 * tall]), up); q[2] += .03 * tall * sin(up * PI); const pz = TOMA.punta, R = facing(pz.axis, nrm(mix([-m * .25, -.90, .30], [-m * .60, .10, -.75], up)), nrm(mix([-m * .35, -.25, 1], [-m * .55, .80, .05], up)), m), hold = on ? go : 0; if (full) M.held[s] = {what: 'morsel', tip: q, m, S: sized(wide), tone: dish.piece}; const off = sub(spot(R, pz.at, W), mul(R.a, .669 * W)); return {at: sub(add(q, mul(full ? fix : [0, 0, 0], hold)), mul(off, hold)), point: nrm(mix(a.point, R.a, hold)), palm: nrm(mix(a.palm, R.u, hold)), curl: on && u > .05 && u < .95 ? pz.shape : a.curl, pole: nrm(mix([m * .9, -.55, -.35], [m, -.6, .1], up))};
   }
   /* Dónde quedó de verdad la palma: lo que lleva se asienta ahí. miss: lo que le faltó al brazo; toWorld y dirWorld: del cuerpo al mundo. */
-  function settle(w, s, miss, {toWorld, dirWorld, scale}) {
-    const M = w.mesa, H = M?.held?.[s]; if (!H) return; if (H.what === 'cup') { H.world = toWorld(add(H.p, miss)); H.yaw = w.yaw; } else if (H.what === 'spoon') { H.world = toWorld(add(add(H.tip, H.back), miss)); H.dir = nrm(dirWorld(mul(H.back, -1))); } else H.world = toWorld(add(H.at, miss)); H.fresh = true;
+  function settle(w, s, miss, {toWorld, dirWorld, scale, pinch}) {
+    const M = w.mesa, H = M?.held?.[s]; if (!H) return; H.fresh = true; if (H.what === 'cup') { H.world = toWorld(add(H.p, miss)); H.yaw = w.yaw; return; }
+    // Entre las yemas de verdad: así cabe igual en una mano de niño que en la de un goliat. Lo que le falte para llegar se corrige en el cuadro que sigue.
+    const g = pinch(), axis = H.grab ? nrm(add(add(mul(g.a, H.grab.axis[0]), mul(g.u, H.grab.axis[1])), mul(g.v, H.grab.axis[2]))) : null, tip = axis ? add(g.p, mul(axis, H.front)) : g.p, e = sub(H.tip, tip), F = M.fix ||= [0, 0, 0]; for (let i = 0; i < 3; i++) F[i] = max(-.09, min(.09, F[i] + e[i] * .35)); H.miss = hypot(...e) * scale;
+    if (axis) { H.world = toWorld(add(g.p, mul(axis, H.grab.slide * H.S * H.k))); H.dir = nrm(dirWorld(axis)); } else H.world = toWorld(g.p);
   }
 
   // ---------------------------------------------------------------- el dibujo
@@ -299,7 +323,7 @@
         if (!near(M.P.plate)) continue; const id = n++, P = M.P, slot = k => k + P.plate.map(x => x.toFixed(2)).join(), held = M.w?.mesa === M && M.held || {}, hc = held[P.cupHand], hf = held[P.hand], pone = M.act?.name === 'pone' ? 1 - ease(.25, .8, M.act.t / M.act.T) : 0, off = pone ? [-sin(P.yaw) * .20 * pone, .10 * pone, -cos(P.yaw) * .20 * pone] : [0, 0, 0];
         if (M.dish) { show(slot('d'), dishKey(M.dish), add(M.dish.at, off), yawQ(P.yaw + PI)); if (steam && PLATOS[M.dish.id].hot && M.dish.left > .3 && fx && hypot(P.plate[0] - me[0], P.plate[2] - me[2]) < 8 && Math.random() < .7) fx.smoke([M.dish.at[0], M.dish.at[1] + PLATOS[M.dish.id].top + .03, M.dish.at[2]], 'fuerza', 1, {tone: [.96, .95, .92], wide: .05, push: .03, rise: .20, size: .055, grow: .16, life: 1.5, alpha: .16}); }
         if (M.cup) { const T = TAZAS[M.cup.id]; if (T.base) show(slot('b'), `base|${M.cup.id}`, M.cup.at, yawQ(P.yaw)); if (hc?.what === 'cup' && hc.world && hc.fresh) { show(slot('t'), cupKey(M.cup), hc.world, cupQ(hc.yaw, hc.tip, hc.m)); if (M.splash) { M.splash = false; fx?.chips([hc.world[0], hc.world[1] + T.h, hc.world[2]], [1, .93, .72], 5, {speed: 1.0, size: .022, down: true}); } } else show(slot('t'), cupKey(M.cup), add(M.cup.at, off), cupQ(P.yaw, 0, P.m)); if (steam && M.cup.drink === 'tisana' && M.cup.level > .4 && Math.random() < .5 && fx) fx.smoke([M.cup.at[0], M.cup.at[1] + T.h, M.cup.at[2]], 'fuerza', 1, {tone: [.96, .95, .92], wide: .02, push: .02, rise: .18, size: .035, grow: .10, life: 1.2, alpha: .15}); }
-        if (hf?.fresh && hf.world) { if (hf.what === 'spoon') show(slot('c'), `cuchara|${hf.full || '-'}`, hf.world, aim(hf.dir)); else if (hf.what === 'morsel') show(slot('c'), `bocado|${hf.tone}`, hf.world, yawQ(P.yaw)); } if (hc) hc.fresh = false; if (hf) hf.fresh = false;
+        if (hf?.fresh && hf.world) { if (hf.what === 'spoon') show(slot('c'), `cuchara|${hf.full || '-'}`, hf.world, aim(hf.dir), hf.S); else if (hf.what === 'morsel') show(slot('c'), `bocado|${hf.tone}`, hf.world, yawQ(P.yaw), hf.S); } if (hc) hc.fresh = false; if (hf) hf.fresh = false;
       }
       for (const [id, E] of service.errands) {
         const T = E.tray, w = E.M && service.who?.(id); if (!near(E.at || E.bar.at)) continue; const J = w?.take, inHand = J?.held && J.at, onHand = T?.hand; if (T && T.table && !(E.stage !== 'arma' && w?.toolAt?.show > .3)) { show('ch' + id, 'charola', T.at, yawQ(T.yaw)); }

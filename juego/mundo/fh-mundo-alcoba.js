@@ -49,7 +49,7 @@
     async function redress() { if (!gear || moving || job || trying) return false; moving = true; let ok = false; try { ok = await h.swap(outfit()); } catch (error) { console.error('[Lumen] prenda', error); } moving = false; h.card(); return ok; }
     // El escudo: al brazo o colgado. Suelto, es la misma malla que trae puesta.
     async function sling(up) { if (!gear?.shield || moving || job || trying || gear.up === up) return false; gear.hold(up); write(); return redress(); }
-    const loose = () => suit().then(D => P.build(h.THREE, D, {where: 'espalda', parts: ['armas']}));
+    const loose = () => suit().then(D => P.build(h.THREE, D, {where: 'espalda', parts: ['armas']})), weapon = () => suit().then(D => P.build(h.THREE, D, {where: 'vitrina', parts: ['armas']}));
     const saved = hero => { const v = read()[hero.name]; return !!v && (E.PARTS.some(p => v[p]) || v.escudo === 'atras') || extras().length > 0; };
     const named = p => { const H = place.within(p[0], p[2], p[1] + .5), s = H && (map.shops?.[H.id]?.name || (H.id === 'cuartel' ? 'el cuartel' : H.id === 'templo' ? 'el templo' : 'una casa')); return `${s || 'campo abierto'}, ${map.city ? 'en la ciudad' : 'en el campo de pruebas'}`; };
     const copy = () => E.create({saved: gear.save(), armorId: h.hero().armorId, shield: gear.shield, armed: gear.armed, natural: h.hero().natural, bonus: h.hero().armorBonus || 0});
@@ -123,7 +123,7 @@
           if (p.pyjama) wear(p.pyjama); else if (!making && !p.nude) { making = true; h.sew(p, E.outfit(p.spec, {level: 'nada', arms: false}, E.own(p.spec) || E.garments(E.clothes(null, p.name)))).then(n => { p.pyjama = n; n.b.group.visible = false; wear(n); }, error => { p.nude = true; console.error('[Lumen] ropa de dormir', p.id, error); }).finally(() => { making = false; }); } }
         if (p.abed) show(p.abed.pile); }
     }
-    return {load, redress, sling, loose, dressed: () => gear ? E.outfit(base, {level: gear.level, arms: gear.armsOn, up: gear.up}, E.garments(ropa({name: who}))) : null, saved, ropa, fresh, under: hero => E.garments(ropa(hero), !(hero.plain && hero.armorId === 'none')), dressing, ask, open, step, quit, outfit, spots: (from, o) => spots(place, h.stand, from, o), get gear() { return gear; }, get trying() { return !!trying; }, get base() { return base; }, get busy() { return !!job || moving || !!trying; }, get shown() { return shown; },
+    return {load, redress, sling, loose, weapon, dressed: () => gear ? E.outfit(base, {level: gear.level, arms: gear.armsOn, up: gear.up}, E.garments(ropa({name: who}))) : null, saved, ropa, fresh, under: hero => E.garments(ropa(hero), !(hero.plain && hero.armorId === 'none')), dressing, ask, open, step, quit, outfit, spots: (from, o) => spots(place, h.stand, from, o), get gear() { return gear; }, get trying() { return !!trying; }, get base() { return base; }, get busy() { return !!job || moving || !!trying; }, get shown() { return shown; },
       // Para la ficha y el renglón de estado.
       ac: () => (gear ? gear.ac(h.hero().dex) : 10) + (h.boon?.().ac || 0), get quality() { return gear ? gear.quality : 1; }, status() { if (!gear || gear.full) return ''; const l = gear.level, w = l === 'nada' ? gear.plain ? 'En ropa sencilla' : 'Sin armadura' : l === 'media' ? 'Armadura a medias' : ''; return [w, gear.away.armas ? 'sin armas' : ''].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()); }};
   }

@@ -3,10 +3,10 @@
  * figure() y nearest() son puros; create() dibuja y atiende. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(root, node ? require('./fh-mundo-cosas.js') : root.FHMundoCosas, node ? require('./fh-mundo-forja.js') : root.FHMundoForja, node ? require('./fh-mundo-rutina.js') : root.FHMundoRutina, node ? require('./fh-mundo-hogar.js') : root.FHMundoHogar, node ? require('./fh-mundo-ropero.js') : root.FHMundoRopero));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(root, node ? require('./fh-mundo-cosas.js') : root.FHMundoCosas, node ? require('./fh-mundo-forja.js') : root.FHMundoForja, node ? require('./fh-mundo-rutina.js') : root.FHMundoRutina, node ? require('./fh-mundo-hogar.js') : root.FHMundoHogar, node ? require('./fh-mundo-macuto.js') : root.FHMundoMacuto, node ? require('./fh-mundo-talabarte.js') : root.FHMundoTalabarte, node ? require('./fh-mundo-ropero.js') : root.FHMundoRopero, node ? require('./fh-mundo-viveres.js') : root.FHMundoViveres));
   if (node) module.exports = api;
   root.FHMundoTienda = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (root, C, Forja, Rutina, Hogar, Ropero) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root, C, Forja, Rutina, Hogar, Macuto, Talabarte, Ropero, Viveres) {
   'use strict';
   const {PI, sin, cos, hypot, abs, min, max, floor} = Math, {lathe, slab, stick, put, wedge} = C, {GOODS, coins} = Rutina;
   const roll = (r, l, cell, tint, more) => put([lathe([[0, 0, cell], [r, .001, cell], [r, l], [r, l + .001, cell], [0, l + .002]].filter((p, i) => i !== 3), {n: 9, turns: 1, tint, ink: [1, 2], ...more})], {roll: PI / 2, x: l / 2, y: r});
@@ -18,23 +18,23 @@
     bufanda: () => [...put(roll(.055, .22, 'tela', '#a34a3e'), {}), slab(.09, .012, .2, 'tela', {at: [-.05, 0, .12], tint: '#a34a3e'}), slab(.09, .013, .03, 'tela', {at: [-.05, 0, .20], tint: '#d8cdb4'})],
     capa: () => [slab(.34, .05, .26, 'tela', {tint: '#5f6c56'}), slab(.32, .045, .24, 'tela', {at: [0, .05, 0], tint: '#556150'}), slab(.17, .05, .15, 'tela', {at: [0, .095, -.02], tint: '#4a5545'}), slab(.035, .02, .035, 'laton', {at: [0, .145, .05]})],
     manto: () => [...put(roll(.12, .40, 'costal', '#8a6a4a'), {}), ...[-.205, .205].map(x => put([lathe([[.125, 0, 'costal'], [.13, .03], [.11, .045], [0, .045]], {n: 9, turns: 1, tint: '#ece6da'})], {roll: x < 0 ? PI / 2 : -PI / 2, x: x + (x < 0 ? .02 : -.02), y: .12})).flat(), ...[-.09, .09].map(x => slab(.03, .255, .255, 'cuero', {at: [x, -.004, 0], tint: '#4a3020'}))],
-    pan: () => C.goods('hogaza'), pastel: () => [lathe([[.10, 0, 'barro'], [.125, .05], [.13, .055, 'pan'], [.09, .10], [0, .115]], {n: 11, turns: 1, ink: [1]}), ...[0, 1, 2].map(i => slab(.05, .008, .012, 'corte', {at: [0, .104, 0], yaw: i * PI / 3, tint: '#8a5a30', ink: false}))], fruta: () => C.goods('canasta:0'), verdura: () => [...put(C.goods('col'), {x: -.07}), ...put(C.goods('col'), {x: .09, z: .04, size: .85})],
-    queso: () => C.goods('queso'), huevos: () => [...C.basket(null, .15), lathe([[.13, .10, 'heno'], [0, .12]], {n: 8, turns: 1, ink: []}), ...[[0, 0], [.06, .03], [-.06, .02], [.02, -.06], [-.03, .07], [-.05, -.05]].map(([x, z]) => put([lathe([[0, 0, 'costal'], [.026, .018], [.022, .044], [0, .06]], {n: 7, turns: 1, tint: '#fff4e2', ink: []})], {x, y: .115, z})).flat()],
-    pescado: () => [...put(C.fish(.34), {x: -.17, y: .05, yaw: PI / 2}), slab(.42, .015, .2, 'tapa')], carne: () => [lathe([[.05, .02, 'pintada'], [.10, .05], [.095, .12], [.05, .16], [0, .165]], {n: 9, turns: 1, tint: '#b8503f'}), ...put([stick([0, 0, 0], [0, .16, 0], .03, 'costal')], {y: .11, x: .04, roll: -.9}), slab(.32, .015, .22, 'tapa')],
+    pan: () => C.goods('hogaza'), fruta: () => C.goods('canasta:0'), verdura: () => [...put(C.goods('col'), {x: -.07}), ...put(C.goods('col'), {x: .09, z: .04, size: .85})],
+    queso: () => C.goods('queso'), 
+    pescado: () => [...put(C.fish(.34), {x: -.17, y: .05, yaw: PI / 2}), slab(.42, .015, .2, 'tapa')], 
     cerveza: () => [lathe([[.055, 0, 'cubeta'], [.06, .02], [.056, .13], [.06, .15], [.052, .15, 'costal'], [.035, .175], [0, .18]], {n: 9, turns: 1, ink: [0, 3]}), stick([.055, .04, 0], [.095, .06, 0], .018), stick([.095, .055, 0], [.095, .12, 0], .018), stick([.095, .115, 0], [.055, .13, 0], .018)], vino: () => put(Forja.tool('jarra'), {y: 0}).length ? stand(Forja.tool('jarra')) : [], comida: () => [lathe([[.07, 0, 'barro'], [.13, .035], [.135, .05], [.115, .048], [.10, .035, 'calabaza'], [0, .05]], {n: 11, turns: 1, ink: [1]}), ...put(C.goods('hogaza'), {x: .19, size: .6})],
     cuarto_lujo: () => [...put(FIG.cuarto(), {}), slab(.10, .018, .08, 'tela', {at: [0, .008, -.05], tint: '#7d3f38'}), slab(.03, .02, .16, 'tela', {at: [.0, .014, -.02], tint: '#c9973f'})],
     cuarto: () => [lathe([[.045, .012, 'laton'], [.045, .024, 'laton'], [0, .024]], {n: 9, turns: 1}), slab(.022, .014, .15, 'laton', {at: [0, .012, .10]}), slab(.05, .014, .02, 'laton', {at: [.022, .012, .15]}), slab(.05, .014, .02, 'laton', {at: [.022, .012, .115]}), slab(.16, .012, .3, 'cuero', {at: [0, 0, .06]})],
-    raciones: () => [...put(C.sack('#d9c29a'), {size: .36}), slab(.12, .05, .08, 'pan', {at: [.15, 0, .04]})], antorcha: () => put([lathe([[.014, 0, 'mango'], [.02, .3], [.04, .33, 'soga'], [.045, .44], [.02, .48], [0, .485]], {n: 7, turns: 1})], {tip: PI / 2 - .16, z: -.22, y: .03}), aceite: () => C.bottle(3, '#e0b25a'), cuerda: () => [0, 1, 2].map(i => lathe([[.075, i * .035, 'soga'], [.125, i * .035 + .008], [.13, i * .035 + .03], [.08, i * .035 + .038]], {n: 12, turns: 3, ink: [1]})),
-    mochila: () => [slab(.3, .3, .16, 'cuero', {tint: '#b98a5a'}), slab(.31, .12, .18, 'cuero', {at: [0, .2, 0], tint: '#8f6238'}), ...[-.08, .08].map(x => slab(.03, .16, .02, 'laton', {at: [x, .12, .092]})), ...put(roll(.05, .34, 'tela', '#7a8a5a'), {y: .31})], saco: () => [...roll(.10, .38, 'tela', '#8a7a5c'), ...[-.1, .1].map(x => put([lathe([[.104, 0, 'cuero'], [.104, .03]], {n: 9, turns: 1})], {roll: PI / 2, x: x + .015, y: .1})).flat()],
-    morral: () => [slab(.3, .22, .1, 'cuero', {tint: '#a5784a'}), slab(.31, .13, .115, 'cuero', {at: [0, .10, .004], tint: '#7c5431'}), slab(.05, .05, .02, 'laton', {at: [0, .085, .062]}), stick([-.14, .2, 0], [-.05, .34, 0], .022, 'cuero'), stick([-.05, .34, 0], [.05, .34, 0], .022, 'cuero'), stick([.05, .34, 0], [.14, .2, 0], .022, 'cuero')],
-    bolsa: () => [slab(.15, .11, .085, 'cuero', {tint: '#94704b'}), slab(.155, .065, .10, 'cuero', {at: [0, .075, .004], tint: '#64452c'}), slab(.035, .035, .016, 'laton', {at: [0, .066, .054]}), slab(.05, .05, .03, 'cuero', {at: [0, .125, -.03], tint: '#64452c'})],
+    aceite: () => C.bottle(3, '#e0b25a'),
+    mochila: () => Macuto.figure({fina: false}), 
+    // Las bolsas, el carcaj y las flechas: fh-mundo-talabarte. Lo demás que falta aquí: fh-mundo-viveres.
+    ...Object.fromEntries(Talabarte.ALL.map(id => [id, () => Talabarte.figure(id, {fina: false, cinto: false})])),
     costal: () => put(C.sack('#e2cfa6'), {size: .5}),
     farol: () => [slab(.13, .025, .13, 'fierro'), slab(.095, .14, .095, 'laton', {at: [0, .025, 0], tint: '#ffd98a'}), ...[-1, 1].flatMap(a => [-1, 1].map(b => slab(.014, .15, .014, 'fierro', {at: [a * .055, .025, b * .055], ink: false}))), lathe([[.085, .165, 'fierro'], [.03, .215], [0, .22]], {n: 6, turns: 1}), stick([-.03, .215, 0], [0, .27, 0], .01, 'fierro'), stick([.03, .215, 0], [0, .27, 0], .01, 'fierro')],
-    pocion: () => C.bottle(0, '#d0483e'), harina: () => put(C.sack('#fff6e4', 'grano'), {size: .4}), sal: () => [lathe([[.07, 0, 'barro'], [.09, .05], [.08, .11], [.07, .11, 'costal'], [0, .15]], {n: 9, turns: 1, tint: '#f4f6fa'})], cera: () => [[-.06, 0, .17], [0, .03, .21], [.06, -.01, .14]].map(([x, z, h]) => put([lathe([[.02, 0, 'costal'], [.019, h], [.004, h + .004, 'fierro'], [0, h + .025]], {n: 7, turns: 1, tint: '#fff2cf'})], {x, z})).flat(),
-    ceramica: () => C.jug(.42), hierbas: () => put([lathe([[.012, 0, 'soga'], [.03, .12], [.075, .24, 'hojas'], [.06, .32], [0, .35]], {n: 8, turns: 1})], {tip: PI / 2 - .2, z: -.16, y: .03}), tejidos: () => [...put(roll(.05, .32, 'tela', '#7fb0cf'), {z: -.05}), ...put(roll(.05, .32, 'tela', '#b9574c'), {z: .055}), ...put(roll(.05, .32, 'tela', '#79b46a'), {y: .085})],
+    pocion: () => C.bottle(0, '#d0483e'), sal: () => [lathe([[.07, 0, 'barro'], [.09, .05], [.08, .11], [.07, .11, 'costal'], [0, .15]], {n: 9, turns: 1, tint: '#f4f6fa'})], 
+    ceramica: () => C.jug(.42), 
     daga: () => lay([wedge(.030, .012, .006, .004, .2), slab(.09, .018, .018, 'laton', {at: [0, -.009, -.012]}), stick([0, 0, -.02], [0, 0, -.12], .022, 'cuero')], .02), espada: () => lay([wedge(.042, .014, .012, .005, .46), slab(.15, .022, .024, 'laton', {at: [0, -.011, -.016]}), stick([0, 0, -.03], [0, 0, -.16], .026, 'cuero'), ...put([lathe([[0, 0, 'laton'], [.024, .012], [.024, .03], [0, .042]], {n: 7, turns: 1})], {tip: -PI / 2, z: -.155})], .025),
-    martillo: () => stand(put(Forja.tool('martillo'), {tip: PI / 2, z: -.06})), clavos: () => [slab(.2, .06, .14, 'caja'), ...[-.06, -.02, .02, .06].map((x, i) => stick([x, .06, -.03 + (i % 2) * .05], [x + .02, .13, .02 - (i % 2) * .05], .012, 'fierro'))], flechas: () => [lathe([[.045, 0, 'cuero'], [.055, .24], [.05, .24, 'cuero'], [0, .2]], {n: 8, turns: 1}), ...[[-.02, 0], [.02, .015], [0, -.022], [.01, .03]].map(([x, z]) => stick([x, .1, z], [x * 1.7, .36, z * 1.7], .01, 'mango')), ...[[-.034, 0], [.034, .025], [0, -.037]].map(([x, z]) => slab(.03, .07, .006, 'costal', {at: [x, .3, z], tint: '#e8604a', ink: false}))]
-  };
+    martillo: () => stand(put(Forja.tool('martillo'), {tip: PI / 2, z: -.06})), };
+  for (const id of Viveres.ALL) FIG[id] = () => Viveres.figure(id, {fina: false});
   const lay = (l, y) => put(l, {y, z: 0}), stand = l => { const y = min(...l.map(s => s.lo[1])); return put(l, {y: -y}); };
   /* La ropa doblada: una figura por forma, con los colores de cada prenda (fh-mundo-ropero). */
   const both = f => [-1, 1].flatMap(f), FOLD = {
@@ -73,10 +73,13 @@
     // Un puesto en la calle se levanta al irse quien lo atiende; adentro, la mercancía se queda.
     const out = s => s.slots.some(q => q.house) || !!folk.find(p => p.shop === s.id && (p.mind?.selling || p.day && Rutina.at(p.day, h.minutes()).sells));
     const near = (at, far) => { const p = h.me().pos; return hypot(at[0] - p[0], at[1] - p[2]) < far; };
+    // La ropa va aparte: es la prenda del Motor, doblada. La que falta se pide y el estante se acomoda al llegar.
+    const real = g => !!h.doblez && !!Ropero.PIECES[g];
+    function shelve(s, list) { for (const o of s.cloth || []) o.dispose(); s.cloth = []; for (const u of list) { const o = h.cloth(u.slot.good, u.at, u.slot.yaw + sin(u.at[0] * 7 + u.k * 3) * .12, .86); if (o) s.cloth.push(o); else if (h.doblez.get(u.slot.good) === null && !(s.asked ||= new Set()).has(u.slot.good)) { s.asked.add(u.slot.good); h.doblez.ask(u.slot.good).then(() => { s.key = ''; }); } } }
     function draw(o, list) { if (o.node) { view.unmodel(o.node); o.node = null; } if (list.length) { o.node = view.model(list); o.node.traverse(m => { m.frustumCulled = true; }); } }
     function stock(s) {
       const nearBy = s.slots.some(q => near(q.at, 34)), live = nearBy && out(s), hide = held && held.shop === s.id ? held.key : '', key = live ? JSON.stringify(market.shops[s.id].stock) + hide : 'no'; if (key === s.key) return; s.key = key; s.list = live ? shown(s.slots, market.shops[s.id].stock) : [];
-      draw(s, s.list.filter(u => !held || held.slot !== u.slot || held.k !== u.k).flatMap(u => put(figure(u.slot.good), {x: u.at[0], y: u.at[1], z: u.at[2], yaw: u.slot.yaw + sin(u.at[0] * 7 + u.k * 3) * .12})));
+      const seen = s.list.filter(u => !held || held.slot !== u.slot || held.k !== u.k); if (h.doblez) shelve(s, seen.filter(u => real(u.slot.good))); draw(s, seen.filter(u => !real(u.slot.good)).flatMap(u => put(figure(u.slot.good), {x: u.at[0], y: u.at[1], z: u.at[2], yaw: u.slot.yaw + sin(u.at[0] * 7 + u.k * 3) * .12})));
     }
     // La casa: el agua de la tinaja a su nivel, la cubeta junto a ella (si nadie la trae) y la comida, cada cosa donde se guarda.
     const homes = (place.homes || []).map(o => ({...o, node: null, key: ''}));
@@ -93,7 +96,7 @@
     // ---- escoger
     const today = () => floor(h.stamp() / 1440), rate = p => h.bare() ? 1.2 : p?.deal && p.deal.day === today() ? p.deal.k : 1;
     function label(u) { const g = GOODS[u.slot.good], p = seller(u.slot.shop); return [g.name, `${coins(market.price(u.slot.good, rate(p)))}`]; }
-    function lift(u) { const was = held; if (was?.node) view.unmodel(was.node); held = u ? {slot: u.slot, k: u.k, at: u.at, shop: u.slot.shop, key: '#' + u.slot.units[u.k].join(), node: view.model(put(figure(u.slot.good), {size: 1.12}))} : null; for (const s of [was?.shop, held?.shop]) if (s && shops[s]) stock(shops[s]); if (u) { const [a, b] = label(u); tag.replaceChildren(el('strong', '', a), el('span', '', b)); tag.setAttribute('aria-label', `Elegir: ${a}, ${b}`); } }
+    function lift(u) { const was = held; if (was?.cloth) was.cloth.dispose(); else if (was?.node) view.unmodel(was.node); const cl = u && real(u.slot.good) ? h.cloth(u.slot.good, u.at, u.slot.yaw) : null; held = u ? {slot: u.slot, k: u.k, at: u.at, shop: u.slot.shop, key: '#' + u.slot.units[u.k].join(), cloth: cl, node: cl ? cl.group : u && real(u.slot.good) ? null : view.model(put(figure(u.slot.good), {size: 1.12}))} : null; for (const s of [was?.shop, held?.shop]) if (s && shops[s]) stock(shops[s]); if (u) { const [a, b] = label(u); tag.replaceChildren(el('strong', '', a), el('span', '', b)); tag.setAttribute('aria-label', `Elegir: ${a}, ${b}`); } }
     // Lo que contesta quien vende va en su globo; en la hoja queda la mercancía y el trato.
     let told = ''; const tell = (p, what, o, secs = 9) => { const t = told = h.trato().charla.sell(p, what, o); if (open) h.trato().hold(p, t); else h.trato().bubble(p, t, secs); p.b.feel(what === 'vende' ? 'feliz' : what === 'nofia' ? 'triste' : 'calma', 1); return t; };
     function shut(word = false) { if (!open) return; const p = open.p; open = null; drawer.hidden = true; drawer.classList.remove('talk'); if (word && p) tell(p, 'adios', {}, 4); }

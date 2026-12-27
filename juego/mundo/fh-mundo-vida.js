@@ -66,7 +66,10 @@
     function hauling(dt) {
       const H = job.haul; H.t = (H.t || 0) + dt; w.tool = bucket && H.stage !== 'llena' ? 'cubeta' : null;
       if (H.stage === 'toma') { w.work = null; if (H.t < .7) return; if (hogar && hogar.enough(H.id)) return done(); H.well = well(H.id); if (!H.well) return done(); if (!bucket) { bucket = H.id; hogar?.take(H.id); } w.hollow = true; w.tool = 'cubeta'; return move(H.well, 'llena'); }
-      if (H.stage === 'llena') { const dip = /^fuente/.test(H.well); w.work = dip ? 'hunde' : 'saca'; w.tool = dip ? 'cubeta' : null; if (H.t < (dip ? O.MOVES.hunde.T : 7.5)) return; w.hollow = false; w.tool = 'cubeta'; return move(H.id + '.agua', 'vacia'); }
+      if (H.stage === 'llena') { const dip = /^fuente/.test(H.well); w.work = dip ? 'hunde' : 'saca'; w.tool = dip ? 'cubeta' : null; const Z = place.pozos, s = place.spots[H.well], hole = !dip && Z?.near(s.at[0], s.at[1]);
+        // En el pozo se espera turno; luego baja la cubeta con la soga, la sube llena y la vacía en la suya.
+        if (hole) { if (H.asked && !H.asked.busy && !H.asked.done) H.asked = null; if (!H.asked && !(H.asked = Z.begin(hole, w, {own: true}))) { w.work = null; return H.t > 45 ? done() : undefined; } if (!H.asked.done) return; w.work = null; H.asked = null; }
+        else if (H.t < (dip ? O.MOVES.hunde.T : 7.5)) return; w.hollow = false; w.tool = 'cubeta'; return move(H.id + '.agua', 'vacia'); }
       w.work = 'vacia'; w.tool = 'cubeta'; const T = O.MOVES.vacia.T; if (!H.fed && H.t > T * .55) { H.fed = true; hogar?.pour(H.id); need.sed = Math.max(0, need.sed - .4); } if (H.t < T) return; w.work = null; w.hollow = true; H.fed = false; H.trips++; if (H.last) return done(); if (H.trips < 4 && !(hogar && hogar.enough(H.id)) && (hogar || H.trips < 1)) { H.stage = 'toma'; H.t = 0; return; } done();
     }
     // Terminó antes de la hora: deja la cubeta y descansa en su casa hasta lo que sigue.
@@ -144,6 +147,9 @@
       if (!list?.length) { w.work = job.def.work || null; w.tool = O.toolOf(w.work); return; }
       const c = job.chore ||= {i: floor_(rot * list.length), t: 0};
       let [name, work, secs] = list[c.i % list.length];
+      // El arado camina: quien lo guía va con él hasta que se cansa o se acaba el campo.
+      const plow = work === 'ara' ? place.arado : null; job.push = null;
+      if (plow) { if (plow.who === w) { c.t += dt; if (plow.field.done || c.t > secs * (.8 + rot * .5) && !plow.turning) { plow.quit(w); w.work = null; c.i = (c.i + 1) % list.length; c.t = 0; } else { w.work = 'ara'; job.at = [...w.pos]; job.yaw = null; job.push = plow; } return; } if (plow.field.done || plow.who) { c.i = (c.i + 1) % list.length; c.t = 0; [name, work, secs] = list[c.i]; } }
       if (w.bench?.stand && c.t >= (O.MOVES[work]?.once ? O.MOVES[work].T : secs * (.8 + rot * .5))) {
         w.work = w.tool = null; w.bench.down = true; return;
       }
@@ -162,7 +168,7 @@
         if (abs(turn(w.yaw, s.yaw)) > .25 || w.speed > .3) { w.work = null; return; }
       }
       if (w.bench && (w.bench.work !== work || w.bench.down)) { w.work = null; return; }
-      w.work = work; w.tool = O.toolOf(work);
+      w.work = work; w.tool = O.toolOf(work); if (work === 'ara' && place.arado) { c.t = 0; place.arado.begin(w); return; }
       if (O.fit(w, place, work) === false) {
         w.work = w.tool = null; job.wait = 1;
         c.i = (c.i + 1) % list.length; c.t = 0; return;
@@ -218,7 +224,7 @@
         if (job.state === 'va') { if (now.talking) return {}; if (w.mode === 'rest') { w.rise(); return {}; } if ((job.look = (job.look || 0) - dt) <= 0) { job.look = .5; w.tool = haul(); } return travel(dt, now); }
         if (job.seat) { if (hogar && job.e.act === 'come' && !job.fed && w.mode === 'rest' && place.within(w.pos[0], w.pos[2], w.pos[1] + .5)?.id === mine) { job.fed = true; const g = hogar.eat(mine), wet = hogar.drink(mine, 2); job.dish = g; if (!g) { job.bare = true; say('No quedó nada de comer. Voy a ver al mercado.', 'voz'); } else if (!wet) say('Ni una gota en la tinaja.', 'voz'); } if (w.mode === 'ground') { if (!w.sit(job.seat)) { job.tries++; job.seat = null; begin(job.e); } return {}; } if (w.rest) { w.rest.act = job.def.act || null; w.rest.beat = rot; } if (job.e.act === 'compra' && job.t > 50) begin(job.e); return {}; }
         if (flat(w.pos, job.at) > .9) { me.resume(); return {}; } const yaw = now.talking ? null : job.yaw; if (yaw !== null && abs(turn(w.yaw, yaw)) > .04 && !(p.turned > 0)) w.yaw += turn(w.yaw, yaw) * Math.min(1, dt * 4);
-        if (now.talking || w.mode !== 'ground') w.work = null; else if (job.def.away) { w.work = null; w.tool = haul(); } else if (job.def.stroll) { w.tool = haul(); w.work = w.tool && p.chore && job.t > .6 ? p.chore : null; if (job.t > (job.stay || 4)) begin(job.e); } else if (job.haul) hauling(dt); else if (!job.shop) chores(dt); if (job.state === 'va') return {};
+        if (now.talking || w.mode !== 'ground') w.work = null; else if (job.def.away) { w.work = null; w.tool = haul(); } else if (job.def.stroll) { w.tool = haul(); w.work = w.tool && p.chore && job.t > .6 ? p.chore : null; if (job.t > (job.stay || 4)) begin(job.e); } else if (job.haul) hauling(dt); else if (!job.shop) chores(dt); if (job.state === 'va') return {}; if (job.push && w.work === 'ara') { const m = now.me?.pos; return job.push.drive(w, dt, 1, q => !m || hypot(q.x - m[0], q.z - m[2]) > 1.5); }
         if (job.shop) { w.work = job.t > 1.2 && !job.paid ? 'charla' : null; if (job.paid) { if ((job.paid -= dt) <= 0) begin(job.e); } else if (job.t > 4 + rot * 3) { const open = (crew || []).some(q => q.shop === job.shop.id && selling(q)), got = open && pack.length < 4 && market.visit(job.shop.id, rnd, hogar ? (bienes?.wants(p) || hogar.wants(mine)).filter(g => !pack.includes(g)) : null, bienes ? bienes.purse(p) : Infinity); if (got) bienes?.pay(p, got.cost); if (got) say(`Me llevo ${got.name.toLowerCase()}. ${Rutina.coins(got.cost)}.`, 'voz'); p.bag = (p.bag || 0) + (got ? 1 : 0); if (got && hogar) pack.push(got.good); if (got) { p.reach = {good: got.good, h: .56}; job.paid = 1.5; } else begin(job.e); } }
         return {};
       }

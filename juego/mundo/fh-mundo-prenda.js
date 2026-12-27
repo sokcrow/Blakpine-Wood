@@ -66,6 +66,7 @@
     // Los brazos caen: giran en el hombro lo que cada punto pesa en el brazo.
     const armBones = new Set(D.bones.map((b, i) => /^(UpperArm|Forearm|Hand|Finger)/.test(b.name) ? i : -1)), hang = (m, turn) => each(m, (p, n, i) => { const v = m.v[i]; let w = 0; for (let c = 0; c < 4; c++) if (armBones.has(g.bones[v * 4 + c])) w += g.weights[v * 4 + c] / 255; if (w < .01) return null; const s = p[0] > 0 ? 1 : -1, R = RZ(-s * turn * w), q = R([p[0] - s * abs(shoulder[0]), p[1] - shoulder[1], p[2]]); return [[q[0] + s * abs(shoulder[0]), q[1] + shoulder[1], q[2]], R(n)]; });
     const [left, right] = pile.room || [1, 1], tight = right < .56, near = (x, w) => x < 0 ? -max(0, min(-x, left - w)) : max(0, min(x, right - w)); if (where === 'espalda') { const m = cut(D, n => n === 'Escudo'); if (m.v.length) { const J = {}; D.bones.forEach(b => { const q = b.parent < 0 ? null : J[D.bones[b.parent].name]; J[b.name] = b.at.map((v, c) => v + (q ? q[c] : 0)); }); face(m, [0, 1, 2].map(c => box(m).mid[c] - (J.ForearmL[c] + J.HandL[c]) / 2 * k)); const b = box(m); move(m, ...b.mid.map(v => -v)); } return {gear: m, sheath: null}; } // solo el escudo, centrado y de frente
+    if (where === 'vitrina') { const m = arms(D).blade; if (m.v.length) move(m, ...box(m).mid.map(v => -v)); return {gear: m, sheath: null}; } // solo el arma, parada y centrada: la misma que se lleva en la mano
     const armAxis = Math.atan2(abs(J.HandL[0] - J.UpperArmL[0]), J.UpperArmL[1] - J.HandL[1]), hood = HOOD.test(spec.armor?.helmet || ''), shut = where === 'baul', y0 = where === 'mesa' ? .77 : 0;
 
     if (where === 'soporte') { // como en el cuerpo, con los hombros en el travesaño
@@ -94,16 +95,22 @@
   }
 
   // ---- a la escena. map: la textura del personaje, si ya está en la tarjeta; si no, se sube y se suelta con el montón.
-  function build(THREE, D, pile, map = null) {
-    const {gear, sheath} = lay(D, pile), group = new THREE.Group(), g = D.geometry, junk = [], at = (a, n, norm) => new THREE.BufferAttribute(a, n, norm); if (!map) { map = new THREE.Texture(D.image || D.canvas); map.flipY = false; map.encoding = THREE.sRGBEncoding; map.anisotropy = 2; map.needsUpdate = true; junk.push(map); }
-    const add = (geo, mat, cast) => { const o = new THREE.Mesh(geo, mat); o.castShadow = cast; group.add(o); junk.push(geo, mat); }, line = () => { const m = new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.BackSide}); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed=position+normal*clamp(length((modelViewMatrix*vec4(position,1.)).xyz)*.0018,.007,.05);'); }; return m; };
+  // thin: lo más delgado que puede ser la orilla de tinta. uv: si la textura viene recortada.
+  function mesh(THREE, D, gear, map, {thin = .007, uv = null, col = null, ink = null} = {}) {
+    const group = new THREE.Group(), g = D.geometry, junk = [], at = (a, n, norm) => new THREE.BufferAttribute(a, n, norm);
+    const add = (geo, mat, cast) => { const o = new THREE.Mesh(geo, mat); o.castShadow = cast; group.add(o); junk.push(geo, mat); }, line = () => { const m = new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.BackSide, ...(thin < .007 && {polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 12})}); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed=position+normal*clamp(length((modelViewMatrix*vec4(position,1.)).xyz)*.0018,${thin.toFixed(4)},.05);`); }; m.customProgramCacheKey = () => 'orilla' + thin; return m; };
     if (gear.v.length) {
       const n = gear.v.length, pick = (src, size, Type) => { const a = new Type(n * size); for (let i = 0; i < n; i++) for (let c = 0; c < size; c++) a[i * size + c] = src[gear.v[i] * size + c]; return a; }, index = new (n > 65535 ? Uint32Array : Uint16Array)(n / 4 * 6); for (let i = 0; i < n / 4; i++) index.set([0, 1, 2, 0, 2, 3].map(j => i * 4 + j), i * 6);
-      const skin = new THREE.BufferGeometry(), rim = new THREE.BufferGeometry(), pos = at(new Float32Array(gear.pos), 3), nor = at(new Float32Array(gear.nor), 3), ix = at(index, 1); for (const q of [skin, rim]) { q.setAttribute('position', pos); q.setAttribute('normal', nor); q.setIndex(ix); } skin.setAttribute('uv', at(pick(g.uv, 2, Uint16Array), 2, true)); skin.setAttribute('color', at(pick(g.color, 4, Uint8Array), 4, true)); rim.setAttribute('color', at(pick(g.ink, 4, Uint8Array), 4, true));
+      const skin = new THREE.BufferGeometry(), rim = new THREE.BufferGeometry(), pos = at(new Float32Array(gear.pos), 3), nor = at(new Float32Array(gear.nor), 3), ix = at(index, 1); for (const q of [skin, rim]) { q.setAttribute('position', pos); q.setAttribute('normal', nor); q.setIndex(ix); } skin.setAttribute('uv', uv ? at(uv, 2) : at(pick(g.uv, 2, Uint16Array), 2, true)); skin.setAttribute('color', at(col ? new Uint8Array(col) : pick(g.color, 4, Uint8Array), 4, true)); rim.setAttribute('color', at(ink ? new Uint8Array(ink) : pick(g.ink, 4, Uint8Array), 4, true));
       add(skin, new THREE.MeshBasicMaterial({map, vertexColors: true, side: THREE.DoubleSide}), true); add(rim, line(), false);
     }
+    return {group, junk, add, line, at};
+  }
+  function build(THREE, D, pile, map = null) {
+    const {gear, sheath} = lay(D, pile), own = map ? null : new THREE.Texture(D.image || D.canvas); if (own) { map = own; map.flipY = false; map.encoding = THREE.sRGBEncoding; map.anisotropy = 2; map.needsUpdate = true; }
+    const {group, junk, add, line, at} = mesh(THREE, D, gear, map); if (own) junk.push(own);
     if (sheath) for (const ink of [0, 1]) { const q = new THREE.BufferGeometry(); q.setAttribute('position', at(new Float32Array(sheath.pos), 3)); q.setAttribute('normal', at(new Float32Array(sheath.nor), 3)); q.setAttribute('color', at(new Float32Array(ink ? sheath.col.length : sheath.col).map(v => ink ? .004 : v), 3)); add(q, ink ? line() : new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide}), !ink); }
     return {group, dispose() { group.parent?.remove(group); for (const j of junk) j.dispose(); }};
   }
-  return {sort, lay, build, box, OWN};
+  return {sort, lay, build, mesh, box, OWN, tools: {cut, each, box, spin, move, drop, join, flat, RX, RY, RZ}};
 });
