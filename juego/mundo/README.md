@@ -14,6 +14,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-cuerpo.js` | Pies y manos que se acomodan (IK) sobre la animación del Motor de personajes |
 | `fh-mundo-gesto.js` | Gestos sueltos (frío, lluvia, calor, plática, esperar), dedos, qué tan abrigado va cada quien y la mano que toma cosas |
 | `fh-mundo-abrigo.js` | Prendas contra el clima, lo que gana quien las trae y cuánto frío o calor se siente (el medidor se dibuja en `fh-mundo-cabeza.js`) |
+| `fh-mundo-calor.js` | Todo lo que calienta (fogatas, braseros, fraguas, chimeneas, conjuros de fuego): cuánto abriga, cuánta nieve derrite y dónde se ponen las manos |
 | `fh-mundo-lugar.js` | Terreno, casas y cosas a partir de una lista de datos |
 | `fh-mundo-vista.js` | Dibujo, vista del personaje, carga por visión, casas que se abren, cámara |
 | `fh-mundo-ruta.js` | Por dónde llega un personaje que no maneja nadie: busca el camino según su hoja y mueve el mismo cuerpo que quien juega |

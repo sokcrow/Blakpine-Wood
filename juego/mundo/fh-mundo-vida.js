@@ -163,6 +163,12 @@
       if (own?.haul) return own; if (asked === null || ((now.minutes - asked) % 1440 + 1440) % 1440 >= 8) { asked = now.minutes; const v = Mente.choose(p, need, scene(now)); if (v && (v.act !== e.act || v.where !== e.where) && (!own || own.act !== v.act)) own = {at: e.at, act: v.act, where: v.where, base: e, need: v.need, hints: v.hints, ...Rutina.ACTS[v.act]}; else if (!v && own) own = null; }
       return own || e;
     }
+    // La ronda pasa por los fuegos: con frío, el guardia se arrima a cada uno un momento antes de seguir.
+    const stops = new Map(), hearthBy = q => (place.hearths || []).filter(h => h.hands && !h.house && hypot(h.p[0] - q[0], h.p[2] - q[1]) < 4).sort((a, b) => hypot(a.p[0] - q[0], a.p[2] - q[1]) - hypot(b.p[0] - q[0], b.p[2] - q[1]))[0];
+    function detour(now, q) {
+      if (!now.cold || now.danger || now.scared || stops.get(q) > now.minutes) return false; const f = hearthBy(q); if (!f) return false; stops.set(q, now.minutes + 20);
+      const dx = w.pos[0] - f.p[0], dz = w.pos[2] - f.p[2], k = (f.hands - .6) / (hypot(dx, dz) || 1), x = f.p[0] + dx * k, z = f.p[2] + dz * k; job.near = f; go([x, floorY(x, z, 2.2), z], {need: false, pace: .66, near: .3}); return true;
+    }
     const me = {
       needs: need, get own() { return own; }, get does2() { return job?.e.act; },
       get job() { return job; }, get selling() { return !!job?.there && !!job.def.sells; }, get asleep() { return !!job && job.e.act === 'duerme' && w.mode === 'rest' && w.rest.k >= 1; }, get does() { return !job ? 'espera' : job.state === 'va' && !job.path ? 'va de camino' : job.def.name; }, clear,
@@ -185,7 +191,8 @@
         }
         if (w.mode === 'rest' && !(job.seat && w.rest.seat === job.seat)) { w.rise(); return {}; } if (job.wait > 0) { job.wait -= dt; return {}; } job.t += dt;
         if (job.path) {
-          if (now.talking) return {}; if (pilot.busy || pilot.state === 'espera') { const q = job.path[job.leg]; if (job.e.act === 'ronda' && flat(w.pos, [q[0], 0, q[1]]) < 1.6 && !q[3]) { job.leg = (job.leg + 1) % job.path.length; } else return pilot.drive(dt, now.think); } else if (pilot.state !== 'quieto') { if (pilot.state === 'llego' || ++job.tries > 2) { job.leg = (job.leg + 1) % job.path.length; job.tries = 0; } pilot.stop(); job.wait = brisk(job.e) ? .5 : .3; return {}; }
+          if (job.near && !now.talking) { const d = hypot(job.near.p[0] - w.pos[0], job.near.p[2] - w.pos[2]); if (d > job.near.hands - .35 && (pilot.busy || pilot.state === 'espera')) return pilot.drive(dt, now.think); pilot.stop(); if (d < job.near.hands) job.wait = 9; job.near = null; job.leg = (job.leg + 1) % job.path.length; return {}; }
+          if (now.talking) return {}; if (pilot.busy || pilot.state === 'espera') { const q = job.path[job.leg]; if (job.e.act === 'ronda' && flat(w.pos, [q[0], 0, q[1]]) < 1.6 && !q[3]) { if (detour(now, q)) return pilot.drive(dt, now.think); job.leg = (job.leg + 1) % job.path.length; } else return pilot.drive(dt, now.think); } else if (pilot.state !== 'quieto') { if (pilot.state === 'llego' || ++job.tries > 2) { job.leg = (job.leg + 1) % job.path.length; job.tries = 0; } pilot.stop(); job.wait = brisk(job.e) ? .5 : .3; return {}; }
           const q = job.path[job.leg]; job.there = true; go([q[0], floorY(q[0], q[1], q[2] ?? 2.2), q[1]], {need: brisk(job.e), run: brisk(job.e), pace: .66, near: 1}); return pilot.drive(dt, now.think);
         }
         if (w.bench?.stage || w.bench?.down) return {};

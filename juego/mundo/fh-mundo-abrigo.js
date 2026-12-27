@@ -54,7 +54,5 @@
       const to = sense(sky, P, {...c, soak: me.soak}); me.v = me.first ? to : me.v + (to - me.v) * (1 - Math.exp(-dt * .45)); me.first = false; return me.level = level(me.v, me.level);
     }}; return me;
   }
-  // Qué tan cerca está de unas brasas: 1 junto a ellas, 0 a más de tres metros.
-  const fire = (list, p) => max(0, ...list.map(q => abs((q[1] ?? p[1]) - p[1]) > 2 ? 0 : clamp(1.35 - hypot(q[0] - p[0], q[2] - p[2]) / 2.4, 0, 1)));
-  return {PIECES, WHERE, piece, tidy, wear, perks, range, sense, level, NAMES, vigor, helps, body, fire};
+  return {PIECES, WHERE, piece, tidy, wear, perks, range, sense, level, NAMES, vigor, helps, body};
 });

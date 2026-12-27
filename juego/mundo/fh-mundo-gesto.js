@@ -60,7 +60,13 @@
   // Con lluvia, la mano hace visera; con calor, se limpia la frente.
   const LLUVIA = {visera: {T: [2.4, 4], hands: 1, walk: true, hand: m => ({from: 'Head', p: [.035, .109, .122], point: [-m, .16, .08], palm: [0, -1, 0], curl: .1, pole: [m, -.52, .35]}), body: () => ({neck: [.08, 0, 0], shrug: .3})}, encoge: FRIO.cierra},
     CALOR = {frente: {T: [1.5, 2], hands: 1, walk: true, hand: (m, t, u) => ({from: 'Head', p: [.085 - .083 * ease(.25, .85, u) * 1.4, .073, .096], point: [-m, .16, .08], palm: [0, 0, -1], curl: .12, pole: [m, -.52, .35]}), body: () => ({head: [-.06, 0, 0]})}, abanica: {T: [2, 3], hands: 1, walk: true, hand: (m, t) => ({from: 'Head', p: [.075, -.050, .150], point: [-m * (.5 + .35 * wave(t, 2.4)), .8, .1], palm: [-m * .3, 0, -1], curl: .06, pole: [m * .8, -1, 0]}), body: () => ({head: [-.08, 0, 0]})}};
-  const SETS = {frio: FRIO, calma: CALMA, habla: HABLA, lluvia: LLUVIA, calor: CALOR};
+  // Las manos al fuego: palmas abiertas hacia las brasas y, a ratos, una frotada. f: el fuego, {turn: cuánto queda de lado, low: qué tan abajo}.
+  const palmas = (m, t, u, main, f) => { const rub = ease(.44, .50, u) * (1 - ease(.62, .68, u)), k = wave(t, 2.1) * (main ? 1 : -1), side = sin(max(-.8, min(.8, f?.turn || 0))) * .14, low = f?.low ?? 1; return {from: 'Chest', p: [lerp(.062, .010, rub) + m * side, lerp(-.070 - .050 * low, -.055, rub) + .006 * wave(t, .4, m * .1) + .010 * k * rub, lerp(.225, .175, rub) + .016 * k * rub], point: [-m * .22 * rub + m * .10 * (1 - rub), lerp(.42, .50, rub), 1], palm: [-m * rub, -(.85) * (1 - rub), .55 * (1 - rub)], curl: [.05, .06, .09, .14, .05].map((c, i) => c + .10 * rub + .05 * sin(t * 1.3 + i * .8 + m)), pole: [m * .75, -1, -.2]}; };
+  const LUMBRE = {
+    calienta: {T: [6.5, 9], hands: 2, hand: palmas, body: (t, u) => ({spine: [.05, 0, 0], chest: [.07, .012 * wave(t, .16), 0], neck: [.10, 0, 0], head: [.06, .05 * wave(t, .11), 0], shrug: .35 * (1 - ease(.3, .9, u))})},
+    calientauna: {T: [5, 7], hands: 1, lone: true, hand: (m, t, u, main, f) => palmas(m, t, u < .4 ? u : .4, main, f), body: () => ({chest: [.05, 0, 0], neck: [.10, 0, 0], head: [.05, 0, 0], shrug: .25})}
+  };
+  const SETS = {lumbre: LUMBRE, frio: FRIO, calma: CALMA, habla: HABLA, lluvia: LLUVIA, calor: CALOR};
 
   /* Qué tan abrigada va una persona, de 0 (piel al aire) a 1 (pieles, guantes y bufanda). Sale de la ropa que de verdad trae. */
   function warmth(s) {
@@ -76,7 +82,7 @@
   /* Quien escoge. step(dt, c) → {k, name, body, L, R, feet} o null.
    * c: {ok: las manos y el cuerpo están libres, L, R: qué manos lo están, speed, talk, chill, rain, heat}. */
   function player(seed) {
-    const rnd = dice(seed), one = l => l[floor(rnd() * l.length)], S = {g: null, set: '', name: '', t: 0, T: 0, k: 0, main: 'R', wait: 1 + rnd() * 7, last: '', still: 0, mood: ''};
+    const rnd = dice(seed), one = l => l[floor(rnd() * l.length)], S = {g: null, set: '', name: '', t: 0, T: 0, k: 0, main: 'R', wait: 1 + rnd() * 7, last: '', still: 0, mood: '', warmed: false, since: 0, away: 0};
     const free = c => (c.L ? 1 : 0) + (c.R ? 1 : 0), mood = c => c.talk ? 'habla' : c.rain ? 'lluvia' : c.heat ? 'calor' : c.chill > .02 ? 'frio' : 'calma';
     const fits = (g, c) => g.hands <= free(c) && !(g.lone && free(c) > 1) && (g.walk || c.speed < .12) && c.speed < 2.4 && !(g.only > c.chill);
     // La pausa es casi todo: con mucho frío se repite cada pocos segundos; abrigado, muy de vez en cuando.
@@ -86,13 +92,19 @@
       let l = Object.keys(from).filter(n => n !== S.last && fits(from[n], c)); if (m === 'frio' && c.chill < .2) l = l.filter(n => /cierra|frota|sopla/.test(n)); if (!l.length) return false;
       const n = one(l), g = from[n]; Object.assign(S, {g, set: m, name: n, last: n, t: 0, T: lerp(g.T[0], g.T[1], rnd()), k: 0, main: free(c) === 1 ? c.L ? 'L' : 'R' : rnd() < .62 ? 'R' : 'L', puffed: false}); return true;
     }
+    /* Una vez por visita al fuego: se detiene, se calienta y ya. Vuelve a hacerlo si se fue de verdad, o si tras un buen rato sigue con frío. */
+    const AGAIN = 45, STILL = 100; function hearth(dt, c) {
+      S.since += dt; S.away = c.fire ? 0 : S.away + dt; if (S.warmed && (S.away > 4 && S.since > AGAIN || c.fire && S.since > STILL)) S.warmed = false;
+      if (!c.fire || S.warmed || !c.ok || c.talk || S.still < .9 || S.set === 'lumbre' && S.g) return; if (S.g) { S.t = max(S.t, S.T); return; }
+      const n = Object.keys(LUMBRE).find(n => fits(LUMBRE[n], c)); if (!n) return; const g = LUMBRE[n]; Object.assign(S, {g, set: 'lumbre', name: n, last: n, t: 0, T: lerp(g.T[0], g.T[1], rnd()), k: 0, main: free(c) === 1 ? c.L ? 'L' : 'R' : 'R', puffed: false, warmed: true, since: 0});
+    }
     function step(dt, c) {
       const now = mood(c); S.still = c.ok && c.speed < .1 ? S.still + dt : 0; if (now !== S.mood) { if (now === 'habla') S.wait = min(S.wait, .4 + rnd() * .8); else if (S.mood) S.wait = max(S.wait, 1.5 + rnd() * 4); S.mood = now; }
-      if (!S.g) { if (!c.ok) return null; S.wait -= dt; if (S.wait > 0) return null; if (!choose(c)) { S.wait = 1 + rnd() * 2; return null; } }
-      const g = S.g, able = c.ok && g.hands <= free(c) && (g.hands !== 1 || c[S.main]) && (g.walk || c.speed < .25) && (S.set === 'habla') === !!c.talk; S.t += dt; const on = able && S.t < S.T;
+      hearth(dt, c); if (!S.g) { if (!c.ok) return null; S.wait -= dt; if (S.wait > 0) return null; if (!choose(c)) { S.wait = 1 + rnd() * 2; return null; } }
+      const g = S.g, able = c.ok && g.hands <= free(c) && (g.hands !== 1 || c[S.main]) && (g.walk || c.speed < .25) && (S.set !== 'lumbre' || !!c.fire) && (S.set === 'habla') === !!c.talk; S.t += dt; const on = able && S.t < S.T;
       S.k = min(1, max(0, S.k + dt * (on ? 2.5 : able ? -2.2 : -4.5))); if (!on && S.k <= 0) { S.g = null; S.wait = rest(now, c); return null; }
       const u = sat(S.t / (S.T + .3)), out = {k: ease(0, 1, S.k), name: S.name, set: S.set, main: S.main, side: S.main === 'L' ? 1 : -1, tilt: g.tilt || 0, body: g.body?.(S.t, u) || null, feet: g.feet ? m => g.feet(m, S.t) : null, flip: !!g.side};
-      if (g.hands) for (const s of ['L', 'R']) if (g.hands === 2 || s === S.main) out[s] = g.hand(s === 'L' ? 1 : -1, S.t, u, s === S.main);
+      if (g.hands) for (const s of ['L', 'R']) if (g.hands === 2 || s === S.main) out[s] = g.hand(s === 'L' ? 1 : -1, S.t, u, s === S.main, c.fire);
       if (g.breath && !S.puffed && u > g.breath[0]) { S.puffed = true; out.puff = true; } return out;
     }
     return {step, state: S};
