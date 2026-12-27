@@ -112,11 +112,11 @@
    * S: cómo descansa el arma, de fh-mundo-funda; sus puntos ya vienen medidos. Devuelve qué tan atrás del pecho llega lo que queda en el lugar de la mochila. */
   function estorbo(S, b, k, bag) {
     if (!S?.probe || !b.rig) return 0; const {home, parent, slot, scale} = b.rig, at = [0, 0, 0], [x, y, z, w] = S.q; for (let j = slot.Chest; j >= 0; j = parent[j]) for (let i = 0; i < 3; i++) at[i] += home[j][i]; let far = 0;
-    for (const p of S.probe) { const t = mul(cross([x, y, z], p), 2), v = add(add(S.base, S.p), add(p, add(mul(t, w), cross([x, y, z], t)))), q = mul(sub(v, at), scale); if (abs(q[0]) < .20 * bag.size && q[1] > bag.y - .01 * k && q[1] < bag.y + .45 * bag.size) far = max(far, -q[2]); }
+    for (const p of S.probe) { const t = mul(cross([x, y, z], p), 2), v = add(add(S.base, S.p), add(p, add(mul(t, w), cross([x, y, z], t)))), q = mul(sub(v, at), scale); if (abs(q[0]) < .20 * bag.size && q[1] > bag.y - .01 * k && q[1] < bag.y + (bag.tall || .45) * bag.size) far = max(far, -q[2]); }
     return min(far, .30 * k);
   }
   /* Los tirantes ya puestos. Van del borde de arriba de la mochila, por encima del hombro, bajan por el pecho y regresan bajo el brazo a la esquina de abajo.
-   * Se miden sobre la malla de quien la trae (ropa, armadura y capa incluidas), así le quedan a cualquier raza. bag: {y, z, size}, dónde va la mochila respecto al pecho.
+   * Se miden sobre la malla de quien la trae (ropa, armadura y capa incluidas), así le quedan a cualquier raza. bag: {y, z, size}, dónde va la mochila respecto al pecho; asa y back, de dónde se amarra cuando no es la mochila de siempre.
    * Devuelve piezas en el espacio del pecho. */
   function tirantes(b, k, bag, {sencilla = false} = {}) { poca = sencilla; try { return weld(loops(b, k, bag, !sencilla)); } finally { poca = false; } }
   function loops(b, k, bag, fina) {
@@ -130,7 +130,7 @@
       const X = m * x0, slice = over.filter(p => abs(p[0] - X) < .034 * k), R1 = (a, w = .16) => { let r = 0; for (const p of slice) { const y = p[1], z = p[2] - mid, d = hypot(y, z); if (d > .36 * k) continue; let e = atan2(y, z) - a; e -= round(e / TAU) * TAU; if (abs(e) < w) r = max(r, d * cos(e)); } return r; };
       // Bajo el brazo: el radio visto desde arriba, a cada altura, sin contar el brazo.
       const R2 = (f, y, w = .20) => { let r = 0; for (const p of body) { if (abs(p[1] - y) > .035 * k) continue; const d = hypot(p[0], p[2] - mid); let e = atan2(p[0], p[2] - mid) - f; e -= round(e / TAU) * TAU; if (abs(e) < w) r = max(r, d * cos(e)); } return r; };
-      const top = [m * ASA.alto[0] * bag.size, bag.y + ASA.alto[1] * bag.size, bag.z - BACK * bag.size], low = [m * ASA.bajo[0] * bag.size, bag.y + ASA.bajo[1] * bag.size, bag.z - ASA.bajo[2] * bag.size], P = [], U = [];
+      const {alto, bajo} = bag.asa || ASA, top = [m * alto[0] * bag.size, bag.y + alto[1] * bag.size, bag.z - (bag.back ?? BACK) * bag.size], low = [m * bajo[0] * bag.size, bag.y + bajo[1] * bag.size, bag.z - bajo[2] * bag.size], P = [], U = [];
       let last = .1 * k; const A0 = PI * .80, A1 = PI * .02; for (let i = 0; i <= 9; i++) { const a = lerp(A0, A1, i / 9), r = R1(a) || last; last = r; P.push([X, sin(a) * (r + lift), mid + cos(a) * (r + lift)]); U.push([0, sin(a), cos(a)]); }
       const end = P[P.length - 1], f0 = atan2(X, end[2] - mid), f1 = m * PI * .80, y1 = min(end[1] - .10 * k, low[1] + .045 * k); for (let i = 1; i <= 8; i++) { const t = i / 8, f = lerp(f0, f1, t), y = lerp(end[1], y1, soft(0, .75, t) * .85 + .15 * t), r = R2(f, y) || last; last = r; P.push([sin(f) * (r + lift), y, mid + cos(f) * (r + lift)]); U.push([sin(f), 0, cos(f)]); }
       // Se tensa la cinta: se acorta donde puede y nunca se mete en el cuerpo.
@@ -145,5 +145,7 @@
   function turn(s, a, b, c, at) { const c1 = nrm(c), a1 = nrm(cross(b, c1)), b1 = cross(c1, a1), R = p => [0, 1, 2].map(e => a1[e] * p[0] + b1[e] * p[1] + c1[e] * p[2]), faces = s.faces.map(f => f.map(p => add(R(p), at))); return bounds({...s, faces, planes: s.planes.map((P, i) => { const N = R(P); return [...N, dot(N, faces[i][0])]; }), nrm: s.nrm.map(f => f.map(R))}); }
 
   const ASA = {alto: [.056, H * .95, BACK + .01], bajo: [.108, H * .10, BACK + .014]};
-  return {figure, tirantes, estorbo, TONE, H, BACK};
+  // Las herramientas con que está hecha, para las demás bolsas (fh-mundo-talabarte). armar: con cuántas caras.
+  const armar = (f, sencilla = false) => { const was = poca; poca = sencilla; try { return weld([f()].flat(4).filter(s => !sencilla || !s.shell)); } finally { poca = was; } };
+  return {figure, tirantes, estorbo, TONE, H, BACK, taller: {sheet, weld, cord, strap, plate, clasp, buckle, stitches, smooth, facing, turn, curve, armar, pobre: () => poca}};
 });
