@@ -1,4 +1,4 @@
-/* Lumen · mucha gente a la vez sin que se trabe. No hay un tope de cuerpos: caben los que el aparato pueda mover.
+/* Lumen · mucha gente a la vez sin que se trabe. No hay un tope de cuerpos: caben los que el aparato pueda mover (y guardar en su memoria).
  *  - figura(): la misma persona con menos caras, para verla de lejos. Se elige según cuánto mide en la pantalla, así que no se nota.
  *  - turno(): quien está lejos o a espaldas de la cámara acomoda su cuerpo cada dos, tres o más cuadros; caminar, camina siempre.
  *  - aforo(): mide qué tan fluido va el juego. Mientras alcance, entra otro vecino; si se atora, primero simplifica a los de lejos y solo al final suelta al más lejano. */
@@ -68,15 +68,20 @@
   function lens(camera) { const e = camera.matrixWorld.elements, w = tan((camera.fov || 46) * PI / 360) * (camera.aspect || 1), f = [-e[8], -e[9], -e[10]], r = [e[0], e[1], e[2]], o = [e[12], e[13], e[14]], slope = sqrt(1 + w * w); return q => { const x = q[0] - o[0], y = q[1] + .9 - o[1], z = q[2] - o[2], a = x * f[0] + y * f[1] + z * f[2]; return a > -1.4 && abs(x * r[0] + y * r[1] + z * r[2]) < max(0, a) * w + 1.4 * slope; }; }
 
   /* piso: los cuerpos que siempre caben, los mismos de antes. De ahí para arriba manda la fluidez.
-   * Con menos de 36 cuadros por segundo ya no entra nadie y se simplifica a los de lejos; si aun así baja de 29, se suelta al más lejano. Al recuperarse, vuelven. */
-  function aforo(piso) {
-    const me = {piso, most: Infinity, ahorro: 0, fps: 60, open: true}; let sum = 0, n = 0, slow = 0, stuck = 0, good = 0;
+   * Con menos de 34 cuadros por segundo ya no entra nadie y se simplifica a los de lejos; si aun así baja de 27, se suelta al más lejano. Al recuperarse, vuelven.
+   * gigas: la memoria que dice tener el aparato (navigator.deviceMemory). Cada vecino ocupa unos 10 MB; con poca memoria el navegador cierra la página, así que ahí hay cupo. */
+  const cabida = (piso, gigas) => gigas > 0 && gigas < 8 ? max(piso, Math.round(gigas * 22)) : Infinity;
+  function aforo(piso, gigas) {
+    const cupo = cabida(piso, gigas);
+    const me = {piso, cupo, most: Infinity, ahorro: 0, fps: 60, open: true}; let sum = 0, n = 0, slow = 0, stuck = 0, good = 0, warm = 8;
     me.step = (dt, bodies) => {
-      if (!(dt > 0)) return me; sum += dt; n++; if (sum < 1) return me; me.fps = n / sum; sum = n = 0; me.open = me.fps >= 36;
-      if (me.open) { good++; slow = stuck = 0; if (good >= 3 && me.most !== Infinity) { good = 0; if (bodies >= me.most - 1) me.most++; } else if (good >= 20 && me.ahorro) { good = 0; me.ahorro--; } return me; }
-      good = 0; if (++slow >= 2 && me.ahorro < 2) { slow = 0; me.ahorro++; } else if (me.ahorro === 2 && me.fps < 29 && ++stuck >= 2) { stuck = 0; me.most = max(piso, min(me.most, bodies) - 2); } return me;
+      if (!(dt > 0)) return me; sum += dt; n++; if (sum < 1) return me; me.fps = n / sum; sum = n = 0;
+      if (warm > 0) { warm--; me.open = true; return me; } // al entrar, el aparato va lento por estar cargando el pueblo, no por la gente
+      me.open = me.fps >= 34;
+      if (me.open) { good++; slow = stuck = 0; if (me.most !== Infinity && (good >= 3 || me.fps >= 45)) { if (bodies >= me.most - 1) me.most += me.fps >= 45 ? 3 : 1; good = 0; } else if (good >= 20 && me.ahorro) { good = 0; me.ahorro--; } return me; }
+      good = 0; if (++slow >= 2 && me.ahorro < 2) { slow = 0; me.ahorro++; } else if (me.ahorro === 2 && me.fps < 27 && ++stuck >= 2) { stuck = 0; me.most = max(piso, min(me.most, bodies) - 2); } return me;
     };
-    me.room = bodies => min(me.most, me.open ? Infinity : max(piso, bodies)); return me;
+    me.room = bodies => min(cupo, me.most, me.open ? Infinity : max(piso, bodies)); return me;
   }
   return {figura, cluster, simplify, reach, pace, turno, lens, aforo, CELLS};
 });

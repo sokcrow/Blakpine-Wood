@@ -81,7 +81,7 @@ test('pasean de un lado a otro con su cuerpo y de noche se van', () => {
 });
 test('el aforo no tiene tope: solo frena si el aparato va lento, y nunca baja de lo que ya cabía', () => {
   const a = G.aforo(14), run = (fps, secs, n) => { for (let i = 0; i < fps * secs; i++) a.step(1 / fps, n); };
-  run(60, 5, 90); assert.equal(a.room(90), Infinity); run(33, 2, 90); assert.equal(a.room(90), 90); run(33, 6, 90); assert.equal(a.ahorro, 2); assert.equal(a.room(90), 90);
+  run(20, 7, 90); assert.equal(a.room(90), Infinity); run(60, 5, 90); assert.equal(a.room(90), Infinity); run(33, 2, 90); assert.equal(a.room(90), 90); run(33, 6, 90); assert.equal(a.ahorro, 2); assert.equal(a.room(90), 90);
   run(20, 6, 90); assert.ok(a.room(90) < 90); run(20, 400, 14); assert.equal(a.room(14), 14); run(60, 30, 14); assert.ok(a.room(14) > 14);
 });
 test('la figura de lejos es la misma persona con menos caras', () => {
@@ -95,4 +95,7 @@ test('si alguien del grupito pierde su cuerpo mientras caminan a contarse algo, 
   let s = 5; const random = () => (s = s * 16807 % 2147483647) / 2147483647, r = Rumor.create({people, guiones: O.guiones, news: O.news, random}), world = {minute: 700, me: {pos: [2, 0, 3]}, danger: false, armed: false, storm: false, night: false, temp: 12, near: () => 9};
   for (let i = 0; i < 40000 && met < 3; i++) { world.minute += 1 / 60; r.step(.2, world); if (pending) { const lost = people.find(p => !r.pair?.includes(p) && p.w), w = lost?.w, f = pending; pending = null; if (lost) lost.w = null; f(true); if (lost) lost.w = w; met++; } }
   assert.ok(met > 0, 'nadie se acercó a platicar');
+});
+test('con poca memoria el aforo deja cupo; con bastante, o sin saberlo, no', () => {
+  assert.equal(G.aforo(14, 8).room(90), Infinity); assert.equal(G.aforo(14).room(90), Infinity); assert.equal(G.aforo(14, 4).room(20), 88); assert.equal(G.aforo(14, .5).room(20), 14);
 });

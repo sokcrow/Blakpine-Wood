@@ -94,6 +94,12 @@ export function portrait(g, ch, atlas, size = 96) {
 }
 
 const FIRST = ['Reposo'];
+/* Lo que hace falta para pedirle más animaciones a un cuerpo que ya se entregó: articulaciones, agarre y proporciones.
+ * La malla y las pinturas se sueltan: con la calle llena, guardarlas por cada vecino se comía la memoria del teléfono. */
+export function bony(ch) {
+  const {parts, charts, atlas, face, mode, spec, bare, ...own} = ch, rest = ch.joints.Jaw && face ? {rest: face().rest} : null;
+  bonesOf(ch); return {...own, boneList: ch.boneList, boneAt: slots(ch), face: rest && (() => rest)};
+}
 const MIMIC = {parpadeo: 'Parpadear', izquierda: 'Mirar izquierda', derecha: 'Mirar derecha', arriba: 'Mirar arriba', abajo: 'Mirar abajo', feliz: 'Feliz', risa: 'Risa', enojo: 'Enojo', triste: 'Triste', sorpresa: 'Sorpresa', sueno: 'Sueño', dolor: 'Dolor'}, FINE = 20000;
 // La cara viva: puntos en reposo, colores y cuánto se corre cada punto en cada gesto.
 export function features(ch) {
@@ -108,13 +114,13 @@ export function create({makeCanvas}) {
   function actor(key, {spec, profile, look = null, under = null, size = 512, clips = FIRST, live = false}) {
     const own = armed(spec, profile) || person(roll(profile), look, profile, under), raw = lock(under && !profile?.outfit && !profile?.style && own.armor?.chest && own.armor.chest !== 'ninguno' ? {...own, ...under} : own, {creature: known(profile?.beingId) || spec?.kind === 'criatura' && !profile?.classId, hero: !!profile?.classId}), chosen = complete(raw), grow = (Number(raw.tall) || chosen.body.height) / chosen.body.height, ch = build(chosen), canvas = makeCanvas(size);
     paintAtlas(canvas.getContext('2d'), ch, size, true);
-    built.set(key, ch);
     const shape = geometry(ch); let face = null; try { face = portrait(shape, ch, canvas.getContext('2d').getImageData(0, 0, size, size)); } catch {}
     // De cerca la cara es otra capa, con párpados, cejas y boca que se mueven; entonces no va pintada en la piel.
     let mimic = null; if (live) try { mimic = features(ch); paintAtlas(canvas.getContext('2d'), ch, size); } catch { mimic = null; }
-    return {key, spec: {...chosen, ...(known(profile?.beingId) || spec?.kind === 'criatura' && !profile?.classId ? {kind: 'criatura'} : {})}, geometry: shape, /* cada prenda, en el orden de la malla, y sus cuadros */ parts: ch.parts.map(p => ({name: p.name, n: p.F.length})), face, mimic, bones: skeleton(ch), grip: ch.grip?.side ? {side: ch.grip.side, kind: ch.grip.kind, off: (ch.grip.off || 0) * ch.grip.cm} : null, clips: clips.map(c => clip(ch, c)).filter(Boolean), height: ch.height * ch.scale * grow, scale: ch.scale * grow, canvas};
+    const first = clips.map(c => clip(ch, c)).filter(Boolean); built.set(key, bony(ch));
+    return {key, spec: {...chosen, ...(known(profile?.beingId) || spec?.kind === 'criatura' && !profile?.classId ? {kind: 'criatura'} : {})}, geometry: shape, /* cada prenda, en el orden de la malla, y sus cuadros */ parts: ch.parts.map(p => ({name: p.name, n: p.F.length})), face, mimic, bones: skeleton(ch), grip: ch.grip?.side ? {side: ch.grip.side, kind: ch.grip.kind, off: (ch.grip.off || 0) * ch.grip.cm} : null, clips: first, height: ch.height * ch.scale * grow, scale: ch.scale * grow, canvas};
   }
-  return {actor, guide, clip: (key, name) => built.has(key) ? clip(built.get(key), name) : null, drop: key => built.delete(key), names: () => Object.keys(CLIPS)};
+  return {actor, guide, /* en una copia: así las cuentas de cada animación también se sueltan */ clip: (key, name) => built.has(key) ? clip({...built.get(key)}, name) : null, drop: key => built.delete(key), names: () => Object.keys(CLIPS)};
 }
 
 // Quién es (del creador) sobre lo que lleva puesto (del sorteo de su oficio y su equipo).
