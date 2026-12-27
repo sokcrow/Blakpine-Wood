@@ -1,0 +1,34 @@
+{
+  "meta": {"id": "faerun", "name": "Faerûn · Costa de la Espada", "mode": "faerun", "version": 1, "width": 100, "height": 100},
+  "terrain": {
+    "mountains": [],
+    "forests": [],
+    "biomes": [{"id": "costa-espada", "name": "Costa de la Espada", "x": 22, "y": 36, "biome": "costa_templada"}],
+    "passes": []
+  },
+  "nodes": [
+    {"id": "waterdeep", "name": "Waterdeep", "type": "ciudad", "x": 20, "y": 37, "factionId": "lords-alliance", "waterIds": ["sea-of-swords"]},
+    {"id": "daggerford", "name": "Daggerford", "type": "pueblo", "x": 27, "y": 45, "factionId": "lords-alliance", "waterIds": ["delimbiyr"]},
+    {"id": "baldurs-gate", "name": "Baldur’s Gate", "type": "puerto", "x": 30, "y": 68, "factionId": "flaming-fist", "waterIds": ["chionthar", "sea-of-swords"]},
+    {"id": "berdusk", "name": "Berdusk", "type": "ciudad", "x": 57, "y": 65, "waterIds": ["chionthar"]}
+  ],
+  "edges": [
+    {"id": "high-road", "from": "waterdeep", "to": "daggerford", "type": "terrestre", "travelDays": 4},
+    {"id": "trade-way", "from": "daggerford", "to": "baldurs-gate", "type": "terrestre", "travelDays": 12},
+    {"id": "coastal-passage", "from": "waterdeep", "to": "baldurs-gate", "type": "maritima", "travelDays": 8},
+    {"id": "chionthar-passage", "from": "baldurs-gate", "to": "berdusk", "type": "fluvial", "travelDays": 8, "returnTravelDays": 5}
+  ],
+  "waterEcosystems": [
+    {"id": "sea-of-swords", "name": "Mar de las Espadas", "type": "costa", "fishIds": [], "navigable": true},
+    {"id": "delimbiyr", "name": "Delimbiyr", "type": "rio", "fishIds": ["trucha_plateada"], "navigable": false},
+    {"id": "chionthar", "name": "Chionthar", "type": "rio", "fishIds": ["trucha_plateada"], "navigable": true}
+  ],
+  "factions": [
+    {"id": "lords-alliance", "name": "Alianza de los Señores", "relations": []},
+    {"id": "flaming-fist", "name": "Puño Llameante", "relations": []}
+  ],
+  "dangerZones": [
+    {"id": "trade-way-wilds", "name": "Campiña de la Ruta del Comercio", "geometry": {"type": "ellipse", "x": 31, "y": 55, "rx": 5, "ry": 8}, "dangerLevel": 2, "creatureIds": ["lobo"]}
+  ],
+  "economyProfiles": {}
+}
