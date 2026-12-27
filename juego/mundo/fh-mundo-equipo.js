@@ -30,16 +30,18 @@
 
   function create({saved = null, armorId = 'none', shield = false, armed = true, natural = null, bonus = 0} = {}) {
     const [type, base, title] = ARMOR[armorId] || ARMOR.none, T = TYPES[type], plain = type === 'ninguna', away = {peto: place(saved?.peto), resto: plain ? null : place(saved?.resto), armas: armed ? place(saved?.armas) : null};
+    // El escudo va al brazo, o a la espalda: ahí no protege, pero deja la mano libre.
+    let up = saved?.escudo !== 'atras';
     // Sin peto no se queda uno con las hombreras: si una ficha guardada viene así, el resto está con el peto.
     if (away.peto && !plain && !away.resto) away.resto = {...away.peto};
     const has = p => p === 'armas' ? armed : p !== 'resto' || !plain, worn = (p, a = away) => has(p) && !a[p], level = (a = away) => worn('peto', a) ? plain || worn('resto', a) ? 'todo' : 'media' : 'nada';
-    const ac = (dex, a = away) => { const l = level(a), kept = l === 'todo' ? base : l === 'media' ? 10 + floor((base - 10) * .6) : 10, d = mod(dex), bare = l === 'nada' || plain, skin = natural && (bare || natural.always) && !(natural.bare && shield && worn('armas', a)) ? natural.base + (natural.dex ? d : 0) : 0; /* piel, caparazón o defensa de su clase: vale si es mejor que lo puesto */ return max(skin, kept + (l === 'nada' ? d : min(T.dex, d))) + bonus + (shield && worn('armas', a) ? 2 : 0); };
+    const ac = (dex, a = away) => { const l = level(a), kept = l === 'todo' ? base : l === 'media' ? 10 + floor((base - 10) * .6) : 10, d = mod(dex), bare = l === 'nada' || plain, skin = natural && (bare || natural.always) && !(natural.bare && shield && up && worn('armas', a)) ? natural.base + (natural.dex ? d : 0) : 0; /* piel, caparazón o defensa de su clase: vale si es mejor que lo puesto */ return max(skin, kept + (l === 'nada' ? d : min(T.dex, d))) + bonus + (shield && up && worn('armas', a) ? 2 : 0); };
     const quality = (a = away) => ({todo: T.sleep, media: T.half, nada: 1})[level(a)];
     // Minutos de armadura entre un estado y otro; las armas no cuentan, son una acción.
     const dress = (list, a = away) => { const p = list.includes('peto') && a.peto, r = list.includes('resto') && a.resto; return p && (r || plain) ? T.on : p ? T.on - T.halfOn : r ? T.halfOn : 0; }, strip = (list, a = away) => { const p = list.includes('peto') && worn('peto', a), r = list.includes('resto') && worn('resto', a); return p ? T.off - (r || plain ? 0 : T.halfOff) : r ? T.halfOff : 0; };
     const fetch_ = (list, a) => max(0, ...list.filter(p => p !== 'armas' && a[p]).map(p => WHERE[a[p].where].get));
     const me = {
-      type, title, armed, shield, plain, get away() { return {...away}; }, get level() { return level(); }, get full() { return PARTS.every(p => !away[p]); }, get armsOn() { return worn('armas'); }, ac: dex => ac(dex), get quality() { return quality(); },
+      type, title, armed, shield, plain, get away() { return {...away}; }, get level() { return level(); }, get full() { return PARTS.every(p => !away[p]); }, get armsOn() { return worn('armas'); }, get up() { return !shield || up; }, hold(v) { up = !!v; return me; }, get slung() { return shield && !up && worn('armas'); }, ac: dex => ac(dex), get quality() { return quality(); },
       // Cómo se puede dormir con lo que se trae puesto ahora. Lo que ya está lejos no se vuelve a quitar.
       modes() { const l = level(), out = []; if (l !== 'nada' || worn('armas')) out.push('comodo'); if (!plain && l !== 'nada') out.push('listo'); if (l === 'todo') out.push('puesto'); return out; },
       /* Lo que pasaría: piezas que se quita, minutos, CA al despertar y minutos para volver a estar completo. */
@@ -58,7 +60,7 @@
       // Montones de este mapa: lo que quedó junto se dibuja junto.
       piles(map) { const all = new Map(); for (const p of PARTS) { const a = away[p]; if (!a || a.map !== map) continue; const k = a.where + a.at.join(); if (!all.has(k)) all.set(k, {...a, parts: []}); all.get(k).parts.push(p); } return [...all.values()]; },
       where() { const names = [...new Set(PARTS.filter(p => away[p]).map(p => away[p].name).filter(Boolean))]; return names.join(' y '); },
-      save: () => ({...away})
+      save: () => ({...away, ...(!up && {escudo: 'atras'})})
     };
     return me;
   }
@@ -90,8 +92,8 @@
 
   // ---- Cómo se ve: la misma ficha del Motor, con menos encima. wear: lo que da garments().
   const BARE = {helmet: 'ninguno', shoulders: 'ninguno', arms: 'ninguno', legs: 'ninguno', hips: 'ninguno'}, GEAR = /guant|carcaj|correa|bolsa|hombrera|brazal|capucha|sombrero|casco|funda|mochila|cinturon/;
-  function outfit(spec, {level = 'todo', arms = true} = {}, wear = garments(clothes(null, spec.name))) {
-    const s = structuredClone(spec); if (!arms) s.weapon = {...s.weapon, type: 'ninguna', shield: false}; if (level === 'todo') return s;
+  function outfit(spec, {level = 'todo', arms = true, up = true} = {}, wear = garments(clothes(null, spec.name))) {
+    const s = structuredClone(spec); if (!arms) s.weapon = {...s.weapon, type: 'ninguna', shield: false}; else if (!up && s.weapon) s.weapon = {...s.weapon, shield: false}; if (level === 'todo') return s;
     if (level === 'media') { s.armor = {...s.armor, ...BARE}; s.outer = {...s.outer, ...NONE}; s.over = {...s.over, ...NONE}; if (s.shoes?.type === 'escarpe') s.shoes = {...s.shoes, type: 'bota_medieval', color: '#5a3d2c'}; return s; }
     return {...s, armor: {...s.armor, ...BARE, chest: 'ninguno'}, over: {...s.over, ...NONE}, outer: {...s.outer, ...NONE}, dress: {...s.dress, ...NONE}, legwear: {...s.legwear, ...NONE}, ...structuredClone(wear), shoes: {...s.shoes, type: 'descalzo'}, accessories: (s.accessories || []).filter(a => !GEAR.test(a.type))};
   }

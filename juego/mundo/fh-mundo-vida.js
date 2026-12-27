@@ -213,7 +213,7 @@
     }; return me;
   }
   // Piso libre dentro de una casa, lejos de la puerta y no encima de la mesa.
-  function nestOf(home, place, m) { if (home.nest) return home.nest; let best = null, top = -1; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const x = home.center[0] + i * .5, z = home.center[1] + j * .5, y = home.y; if (place.within(x, z, y + .5) !== home || abs(place.space.floorAt(x, z, y + 1.6).y - y) > .25 || m.stand(x, y, z) !== 1) continue; const s = Math.min(3, ...place.space.doors.filter(d => d.house === home).map(d => hypot(x - d.center[0], z - d.center[2]))) - hypot(i, j) * .1; if (s > top) { top = s; best = [x, y, z]; } } return home.nest = best || [home.center[0], home.y, home.center[1]]; }
+  function nestOf(home, place, m) { if (home.nest) return home.nest; let best = null, top = -1; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const x = home.center[0] + i * .5, z = home.center[1] + j * .5, y = place.space.floorAt(x, z, home.y + 1.6).y; if (place.within(x, z, home.y + .5) !== home || abs(y - home.y) > .25 || m.stand(x, y, z) !== 1) continue; const s = Math.min(3, ...place.space.doors.filter(d => d.house === home).map(d => hypot(x - d.center[0], z - d.center[2]))) - hypot(i, j) * .1; if (s > top) { top = s; best = [x, y, z]; } } return home.nest = best || [home.center[0], home.y, home.center[1]]; }
 
   /* p.w es su cuerpo. now(): {me, seen, bare, sneak, minutes, fall, cold} — lo que pasa alrededor en este momento. say(texto, tono): lo que dice en voz alta. */
   function mind(p, place, {say = () => {}, crew = null, market = null, streets = null, hogar = null, bienes = null, rnd} = {}) {

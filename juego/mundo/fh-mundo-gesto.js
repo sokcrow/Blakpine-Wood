@@ -69,11 +69,11 @@
   const SETS = {lumbre: LUMBRE, frio: FRIO, calma: CALMA, habla: HABLA, lluvia: LLUVIA, calor: CALOR};
 
   /* Qué tan abrigada va una persona, de 0 (piel al aire) a 1 (pieles, guantes y bufanda). Sale de la ropa que de verdad trae. */
-  function warmth(s) {
+  function warmth(s, whole = false) { // whole: la suma entera, sin topar en 1
     if (!s) return .4; const on = g => !!g && !!g.type && g.type !== 'ninguno', has = t => (s.accessories || []).some(a => a.type === t), long = g => /^(recta|ajustada|holgada|farol|campana|auto)$/.test(g?.sleeve || 'recta'), A = s.armor || {}, plate = A.chest && A.chest !== 'ninguno'; let n = 0;
-    if (on(s.dress)) n += s.dress.type === 'pieles' ? .30 : .18; if (on(s.top)) n += (s.top.type === 'sueter' ? .24 : s.top.type === 'sin_mangas' ? .04 : .10) * (long(s.top) ? 1 : .5); if (s.top?.neck === 'alto') n += .04; if (on(s.vest)) n += .08; if (plate) n += A.chest === 'gambeson' || A.chest === 'cuero' ? .12 : .06;
-    if (on(s.bottom) && !/short|media/.test(s.bottom.type)) n += .08; if (on(s.outer)) n += {piel: .34, capucha: .28, clasica: .24, plumas: .24}[s.outer.cape] ?? (s.outer.type === 'poncho' ? .26 : .14); if (s.over?.type === 'cuello_piel') n += .26; else if (on(s.over)) n += .06; for (const p of ['shoulders', 'arms', 'legs', 'hips']) if (A[p] === 'pieles') n += .05;
-    if (has('bufanda')) n += .12; if (has('guantes')) n += .12; if (/capucha|cofia/.test(A.helmet || '')) n += .06; if (on(s.shoes) && s.shoes.type !== 'descalzo') n += s.shoes.type === 'bota_piel' ? .10 : s.shoes.type === 'sandalias' ? .01 : .06; return sat(n);
+    if (on(s.dress)) n += s.dress.type === 'pieles' ? .30 : .18; if (on(s.top)) n += (s.top.type === 'sueter' ? .24 : s.top.type === 'sin_mangas' ? .04 : .10) * (long(s.top) ? 1 : .5); if (s.top?.neck === 'alto') n += .04; if (on(s.vest)) n += s.vest.type === 'sobretunica' ? .14 : .08; if (plate) n += A.chest === 'gambeson' || A.chest === 'cuero' ? .12 : .06;
+    if (on(s.bottom) && !/short|media/.test(s.bottom.type)) n += .08; if (on(s.legwear)) n += .03; if (on(s.outer)) n += {piel: .34, capucha: .28, clasica: .24, plumas: .24}[s.outer.cape] ?? (s.outer.type === 'poncho' ? .26 : .14); if (s.over?.type === 'cuello_piel') n += .26; else if (on(s.over)) n += .06; for (const p of ['shoulders', 'arms', 'legs', 'hips']) if (A[p] === 'pieles') n += .05;
+    if (has('bufanda')) n += .12; if (has('guantes')) n += .12; if (/capucha|cofia/.test(A.helmet || '')) n += .06; else if (has('cinta_pelo')) n += .04; else if (has('cofia')) n += .02; if (on(s.shoes) && s.shoes.type !== 'descalzo') n += s.shoes.type === 'bota_piel' ? .10 : s.shoes.type === 'sandalias' ? .01 : .06; return whole ? n : sat(n);
   }
   /* Cuánto frío siente: el que hace, menos lo que lleva puesto. view: el cielo (fh-mundo-cielo). */
   const chill = (view, warm = .4) => { const t = view?.temp ?? 15; if (t > 9) return 0; const bite = sat((9 - t) / 16 + .18 + (view.wind || 0) * .12 + (view.flakes || 0) * .15); return sat(bite * 1.25 * (1 - warm * .92)); };
