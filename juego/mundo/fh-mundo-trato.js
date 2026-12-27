@@ -42,6 +42,19 @@
       open.posada = !!c.recepcion?.(p);
       show(open.posada ? '' : `«${r.text}»`);
     }
+    function dialogueLine(text, cls = '') {
+      const line = el('p', cls);
+      // Los datos reconocibles se resaltan sin interpretar el contenido como HTML.
+      const details = /(^|[^\p{L}\p{N}])((?:\d{1,2}:\d{2})|(?:\d+(?:[.,]\d+)?(?:\s*%|\s+(?:po|pp|pc|horas?|días?|minutos?|litros?|raciones?|monedas?)(?:\s+de\s+(?:oro|plata|cobre))?))|(?:cuarto(?:s)?(?: de lujo| común)?|llaves?|encargos?|mediodía|medianoche|amanecer|anochecer))(?![\p{L}\p{N}])/giu;
+      let cursor = 0;
+      for (const match of text.matchAll(details)) {
+        const start = match.index + match[1].length;
+        line.append(text.slice(cursor, start), el('mark', '', match[2]));
+        cursor = start + match[2].length;
+      }
+      line.append(text.slice(cursor));
+      return line;
+    }
     function show(text, small = '') {
       const hospedaje = c.recepcion?.(open.p);
       if (open.posada && hospedaje && !text) text = '«' + hospedaje.saludo + '»';
@@ -64,9 +77,9 @@
       const words = el('div', 'm-dialogue-copy');
       words.tabIndex = 0;
       words.setAttribute('role', 'status');
-      if (speech) words.append(el('p', '', speech));
-      if (rest) words.append(el('p', '', rest));
-      if (small || read[p.id]?.length) words.append(el('p', 'm-help', small || read[p.id].join(' ')));
+      if (speech) words.append(dialogueLine(speech));
+      if (rest) words.append(dialogueLine(rest));
+      if (small || read[p.id]?.length) words.append(dialogueLine(small || read[p.id].join(' '), 'm-help'));
       const add = (t, help, f) => {
         const b = el('button', '', t);
         b.type = 'button';
