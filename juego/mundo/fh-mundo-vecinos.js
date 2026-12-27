@@ -13,17 +13,17 @@
   // Nombres que no son también palabras corrientes: lo que se cuenta de alguien se reconoce por su nombre.
   const FEM = 'Aldara Berta Catalina Dorotea Elvira Fermina Gertrudis Herminia Inés Juana Leonor Matilda Noelia Otilia Petra Quiteria Rufina Sabina Teresa Úrsula Valeria Ximena Yolanda Zoraida Brígida Casilda Eulalia Griselda'.split(' '), MASC = 'Anselmo Benito Cosme Damián Evaristo Fabián Gaspar Hilario Isidro Jacinto Lázaro Mateo Nicanor Octavio Pascual Quintín Ramiro Saturnino Tobías Ubaldo Valentín Wenceslao Zacarías Baltasar Crispín Eliseo Gonzalo Leandro'.split(' ');
   const KIN = [['human', 60], ['half-elf', 9], ['dwarf', 9, 'hill'], ['halfling', 8, 'lightfoot'], ['half-orc', 6], ['undae', 8]];
-  // Cada oficio: cómo se llama y su día. Lo de afuera ({cupo}) tiene pocos lugares; el resto trabaja en casa.
+  // Cada oficio: cómo se llama y su día. {cupo}: cuántos puestos fijos hay de ese trabajo (un muelle, dos parcelas). No limita quién sale: todos pasean, compran y platican.
   const JOBS = [
     {id: 'pesca', cupo: 1, name: ['Pescador', 'Pescadora'], day: ['5:10 come casa', '6:00 pesca muelle', '12:40 come casa', '13:50 pesca muelle', '17:30 compra mercado', '18:40 bebe posada', '20:40 duerme']},
     {id: 'campo', cupo: 2, name: ['Granjero', 'Granjera'], spots: ['campo.b2', 'campo.a3'], day: ['5:20 come casa', '6:20 cava @', '12:15 come casa', '13:20 cava @', '17:20 platica plaza', '18:40 come casa', '20:20 duerme']},
     {id: 'aguador', cupo: 2, name: ['Aguador', 'Aguadora'], day: ['5:50 come casa', '6:40 acarrea panaderia', '8:00 acarrea casa', '9:30 acarrea tienda', '11:00 platica plaza', '12:30 come posada', '14:00 acarrea herreria', '16:00 compra mercado', '18:30 come casa', '20:30 duerme']},
-    {id: 'tejido', cupo: 6, name: ['Tejedor', 'Tejedora'], day: ['6:40 come casa', '7:40 labora casa', '10:40 compra mercado', '11:50 labora casa', '13:10 come casa', '14:10 labora casa', '17:20 platica plaza', '19:00 come casa', '21:00 duerme']},
-    {id: 'costura', cupo: 6, name: ['Sastre', 'Costurera'], day: ['6:20 come casa', '7:10 acarrea casa', '8:20 labora casa', '12:40 come posada', '13:50 labora casa', '16:20 compra mercado', '17:30 oye templo', '18:50 come casa', '20:40 duerme']},
-    {id: 'talla', cupo: 6, name: ['Carpintero', 'Carpintera'], day: ['6:00 come casa', '7:00 labora casa', '12:10 come casa', '13:10 labora casa', '16:50 compra mercado', '18:10 bebe posada', '21:10 duerme']},
-    {id: 'cesto', cupo: 4, name: ['Cestero', 'Cestera'], day: ['7:00 come casa', '8:00 platica plaza', '9:20 labora casa', '12:50 come casa', '14:00 labora casa', '17:00 acarrea casa', '18:20 come casa', '19:20 platica plaza', '21:00 duerme']},
-    {id: 'mandados', cupo: 5, name: ['Recadero', 'Recadera'], day: ['6:30 come casa', '7:30 compra mercado', '9:00 platica plaza', '10:20 compra mercado', '12:20 come posada', '13:40 descansa casa', '15:20 compra mercado', '17:10 acarrea casa', '19:10 come casa', '21:20 duerme']},
-    {id: 'retiro', old: true, name: ['Anciano', 'Anciana'], day: ['7:10 come casa', '8:30 oye templo', '10:00 platica plaza', '12:30 come casa', '13:30 descansa casa', '16:00 platica plaza', '18:10 come casa', '19:50 duerme']}
+    {id: 'tejido', cupo: 6, name: ['Tejedor', 'Tejedora'], day: ['6:40 come casa', '7:40 labora casa', '9:00 pasea', '10:40 compra mercado', '11:50 labora casa', '13:10 come casa', '14:10 labora casa', '15:30 pasea', '17:20 platica plaza', '19:00 come casa', '21:00 duerme']},
+    {id: 'costura', cupo: 6, name: ['Sastre', 'Costurera'], day: ['6:20 come casa', '7:10 acarrea casa', '8:20 labora casa', '10:10 pasea', '11:20 labora casa', '12:40 come posada', '13:50 labora casa', '15:00 pasea', '16:20 compra mercado', '17:30 oye templo', '18:50 come casa', '20:40 duerme']},
+    {id: 'talla', cupo: 6, name: ['Carpintero', 'Carpintera'], day: ['6:00 come casa', '7:00 labora casa', '9:30 pasea', '10:50 labora casa', '12:10 come casa', '13:10 pasea', '14:20 labora casa', '16:50 compra mercado', '18:10 bebe posada', '21:10 duerme']},
+    {id: 'cesto', cupo: 4, name: ['Cestero', 'Cestera'], day: ['7:00 come casa', '8:00 platica plaza', '9:20 labora casa', '11:00 pasea', '12:50 come casa', '14:00 labora casa', '15:40 pasea', '17:00 acarrea casa', '18:20 come casa', '19:20 platica plaza', '21:00 duerme']},
+    {id: 'mandados', cupo: 5, name: ['Recadero', 'Recadera'], day: ['6:30 come casa', '7:30 compra mercado', '9:00 platica plaza', '10:20 compra mercado', '12:20 come posada', '13:40 descansa casa', '14:20 pasea', '15:20 compra mercado', '17:10 acarrea casa', '19:10 come casa', '21:20 duerme']},
+    {id: 'retiro', old: true, name: ['Anciano', 'Anciana'], day: ['7:10 come casa', '8:30 oye templo', '10:00 platica plaza', '12:30 come casa', '13:30 descansa casa', '14:50 pasea', '16:00 platica plaza', '18:10 come casa', '19:50 duerme']}
   ];
   const shift = (text, by) => { const [h, ...r] = text.split(' '), [a, b] = h.split(':').map(Number), m = a * 60 + b + by; return `${floor(m / 60)}:${String(m % 60).padStart(2, '0')} ${r.join(' ')}`; };
   /* map: el pueblo. homes: [{id, beds}] de las casas. Devuelve la gente de las casas de vivienda sin dueño. */
@@ -65,8 +65,8 @@
         first ||= (fem ? 'Alda-' : 'Aldo-') + id;
         used.add(first);
         const by = 5 * floor(r() * 10), square = map.id === 'odhar' ? 'patio' : 'plaza';
-        const day = Rutina.day(['6:20 come casa', '7:20 labora casa', '11:00 platica ' + square,
-          '12:20 come casa', '13:10 labora casa', '17:00 platica ' + square, '18:50 come casa', '21:00 duerme'].map(t => shift(t, by)));
+        const day = Rutina.day(['6:20 come casa', '7:20 labora casa', '9:20 pasea', '11:00 platica ' + square,
+          '12:20 come casa', '13:10 labora casa', '15:00 pasea', '17:00 platica ' + square, '18:50 come casa', '21:00 duerme'].map(t => shift(t, by)));
         const crafts = ALL.filter(j => j.day.some(t => t.includes('labora casa')));
         const job = crafts[floor(r() * crafts.length)], oficio = job.name[fem ? 1 : 0];
         const p = {id, seed, name: first + ', ' + oficio.toLowerCase(), oficio, job: job.id, fem,
@@ -78,24 +78,47 @@
     }
     return out;
   }
-  // Dónde andaría a esa hora quien no tiene cuerpo: [x, z].
+  /* La gente que entra al pedazo dibujado: el pueblo tiene mil y tantos y aquí solo caben unas casas. Vienen por la mañana, andan por la calle y al anochecer se van.
+   * No ocupan cama ni despensa. Siempre los mismos en el mismo pueblo. */
+  const NEW_F = 'Abril Adela Amparo Anselma Beatriz Blanca Camila Carlota Celia Clotilde Consuelo Damiana Delfina Edelmira Emilia Estela Eufemia Felisa Florencia Gala Graciela Hilda Imelda Irene Jimena Josefa Lorenza Lucrecia Macaria Marcela Micaela Nieves Odilia Paloma Perla Ramona Regina Rosenda Salomé Serafina Tecla Tomasa Trinidad Victoria'.split(' '), NEW_M = 'Abelardo Agustín Alonso Ambrosio Andrés Aurelio Bernabé Bruno Calixto Camilo Casimiro Clemente Delfín Dionisio Edmundo Elías Emiliano Esteban Eugenio Ezequiel Felipe Florencio Fulgencio Germán Guillermo Heriberto Horacio Ignacio Joaquín Julián Leopoldo Macario Marcelino Melchor Modesto Norberto Onofre Plácido Remigio Rodrigo Severino Sixto Teodoro Vicente'.split(' ');
+  const STREET = [
+    {name: ['Barrendero', 'Barrendera'], carry: 'escoba', work: 'barre'}, {name: ['Cargador', 'Cargadora'], carry: 'caja'}, {name: ['Lavandero', 'Lavandera'], carry: 'cubeta'}, {name: ['Buhonero', 'Buhonera']}, {name: ['Mensajero', 'Mensajera'], pace: 1.05},
+    {name: ['Leñador', 'Leñadora'], carry: 'hacha'}, {name: ['Jornalero', 'Jornalera'], carry: 'horca'}, {name: ['Aprendiz', 'Aprendiz']}, {name: ['Arriero', 'Arriera']}, {name: ['Albañil', 'Albañila'], carry: 'pala'}, {name: ['Peregrino', 'Peregrina'], pace: .66}, {name: ['Viajero', 'Viajera']}
+  ];
+  const SHIFTS = [['6:40 pasea', '9:40 compra mercado', '10:40 pasea', '12:40 come @inn', '13:40 pasea', '17:10 platica @square', '18:10 pasea', '19:50 fuera'], ['7:20 pasea', '11:20 compra mercado', '12:20 pasea', '16:10 compra mercado', '17:00 pasea', '20:40 fuera'], ['5:40 pasea', '8:30 platica @square', '9:30 pasea', '14:30 compra mercado', '15:30 pasea', '19:10 fuera'], ['10:30 pasea', '15:00 compra mercado', '16:00 pasea', '19:10 bebe @inn', '20:50 pasea', '23:00 fuera']];
+  const SHARE = .055;
+  function crowd(map, others = []) {
+    const size = map.settlement?.people || 0; if (!size || !map.streets || Rutina.promenade(map).points.length < 4) return [];
+    const used = new Set(others.map(p => String(p.name).split(/[ ,]/)[0])), F = NEW_F.filter(n => !used.has(n)), M = NEW_M.filter(n => !used.has(n)), groups = new Set((map.things || []).map(t => t.group).filter(Boolean)), ids = new Set((map.things || []).map(t => t.id).filter(Boolean)), inn = ['posada', 'refugio'].find(k => ids.has(k)), square = ['plaza', 'patio'].find(k => groups.has(k)), shops = Object.keys(map.shops || {}).length > 1, out = [];
+    for (let i = 0; i < Math.round(size * SHARE); i++) {
+      const id = 'calle.' + (i + 1), r = dice(map.id + '/' + id), fem = r() < .5, pool = fem ? F : M, first = pool.splice(floor(r() * pool.length), 1)[0]; if (!first) break;
+      let n = r() * 100, kin = KIN[0]; for (const k of KIN) if ((n -= k[1]) < 0) { kin = k; break; }
+      const job = STREET[(i * 5 + floor(r() * 2)) % STREET.length], name = job.name[fem ? 1 : 0], by = floor(r() * 10) * 5, shift_ = SHIFTS[i % SHIFTS.length], day = Rutina.day(shift_.filter(t => (!t.includes('@inn') || inn && i % 3 === 0) && (!t.includes('@square') || square && i % 2 === 0) && (!t.includes('compra') || shops)).map(t => shift(t.replace('@inn', inn).replace('@square', square), by)));
+      const p = {id, seed: `${map.id}/${id}/${first}`, name: `${first}, ${name.toLowerCase()}`, oficio: name, job: 'calle', fem, body: fem ? 'fem' : 'masc', beingId: 'commoner', day, stray: true, extra: true, rango: 0, dc: 9 + floor(r() * 4), wits: {int: 8 + floor(r() * 6), wis: 8 + floor(r() * 7)}, carry: job.carry || null, chore: job.work || null, stride: job.pace || .74 + r() * .2, race: kin[0], ...(kin[0] !== 'human' && {speciesId: kin[0], ...(kin[2] && {subraceId: kin[2]})})};
+      Soul.attach(p); out.push(p);
+    }
+    return out;
+  }
+  // Dónde andaría a esa hora quien no tiene cuerpo: [x, z]. Quien ya se fue del pueblo no anda en ningún lado.
   function whereabouts(p, minutes, place) {
     if (!p.day?.length) return {act: 'espera', where: null, at: p.at || p.path?.[0] || null};
     const e = Rutina.at(p.day, minutes + Math.round(Rutina.slack(p.id) * (p.watch ? 1 : Math.min(1.5, p.nature?.late ?? 1)))), house = id => place.houses.find(h => h.id === id)?.center, seat = g => place.seats.find(s => s.group === g)?.at;
-    return {act: e.act, where: e.where, at: (e.where === 'casa' ? house(p.home) : place.spots[e.where]?.at || house(e.where) || seat(e.where) || place.spec?.rounds?.[e.where]?.[0]) || (e.act === 'compra' && seat('plaza')) || house(p.home) || p.at || p.path?.[0] || null};
+    if (e.away) return {act: e.act, where: null, at: null}; if (e.stroll) return {act: e.act, where: null, at: Rutina.wander(place.spec, p.id, minutes) || house(p.home) || null};
+    return {act: e.act, where: e.where, in: !!e.rest && !!(e.where === 'casa' || house(e.where)), at: (e.where === 'casa' ? house(p.home) : place.spots[e.where]?.at || house(e.where) || seat(e.where) || place.spec?.rounds?.[e.where]?.[0]) || (e.act === 'compra' && seat('plaza')) || house(p.home) || p.at || p.path?.[0] || (p.stray ? Rutina.wander(place.spec, p.id, minutes) : null)};
   }
   /* Activos vivos solo en el área; no descontar cuerpos que no se pueden liberar. */
-  const IN = 40, OUT = 58;
+  const IN = 40, OUT = 58, HOME = 24; // HOME: a quien está dentro de una casa no se le ve desde la calle; su cuerpo espera a que te acerques
   function pick(list, on, me, minutes, place, most = Infinity, retained = () => false) {
     const far = v => Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1]) ? hypot(v[0] - me[0], v[1] - me[2]) : Infinity;
     const active = new Set(on), distance = p => p.w ? hypot(p.w.pos[0] - me[0], p.w.pos[2] - me[2]) : Infinity;
-    const gone = on.filter(p => p.w && (p.gone || distance(p) > OUT) && !retained(p));
+    // Quien ya entró a una casa y quedó lejos también suelta su cuerpo: así el lugar es para los de la calle.
+    const gone = on.filter(p => p.w && (p.gone || p.mind?.day?.away || distance(p) > OUT || distance(p) > HOME + 6 && p.day && whereabouts(p, minutes, place).in) && !retained(p));
     // Los servicios locales necesitan cuerpo antes que un transeúnte, no antes que el radio.
     const priority = p => p.watch || p.shop ? 12 : 0;
     let next = null, top = Infinity;
     for (const p of list) if (!active.has(p) && !p.busy && !p.gone) {
-      const d = far(whereabouts(p, minutes, place).at), score = d - priority(p);
-      if (d < IN && score < top) { top = score; next = p; }
+      const at = whereabouts(p, minutes, place), away = far(at.at), /* quien pasea sin que nadie lo vea anda por cualquier lado: le toca pasar por tu calle */ d = p.stray && at.act === 'pasea' ? away * .5 : away, score = d - priority(p) + (at.in ? 12 : 0);
+      if (d < (at.in ? HOME : IN) && score < top) { top = score; next = p; }
     }
     if (!next) return {gone, next: null};
     if (on.length - gone.length >= most) {
@@ -113,5 +136,5 @@
       for (const q of idle) { const w = whereabouts(q, m, place); if (w.where === 'casa' && w.act !== 'duerme') { const l = bienes.look(q, last); if (l.length) bienes.noticed?.(q, l); } }
       if (!p || m < 420 || m > 1110) continue; const want = bienes.wants(p), shops = Object.keys(market.shops).filter(id => people.some(q => q.shop === id && q.day && Rutina.at(q.day, m).sells)); for (const g of (want || []).slice(0, 4)) { const s = shops.find(id => market.shops[id].stock[g] > 0); if (!s) continue; const v = market.visit(s, rnd, [g], bienes.purse(p)); if (v) { bienes.pay(p, v.cost); hogar.store(p.home, v.good, last); break; } } } };
   }
-  return {create, whereabouts, pick, absent, IN, OUT, JOBS, FEM, MASC};
+  return {create, crowd, whereabouts, pick, absent, IN, OUT, JOBS, FEM, MASC};
 });

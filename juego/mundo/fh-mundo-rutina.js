@@ -12,6 +12,7 @@
   const ACTS = Object.freeze({
     duerme: {rest: 'acuesta', name: 'duerme'}, come: {rest: 'sienta', act: 'come', name: 'come'}, bebe: {free: true, rest: 'sienta', act: 'bebe', name: 'bebe en la posada'}, descansa: {free: true, rest: 'sienta', name: 'descansa'}, labora: {rest: 'sienta', name: 'trabaja en lo suyo'}, despacha: {rest: 'sienta', name: 'atiende los asuntos del lugar'}, oye: {free: true, rest: 'sienta', name: 'reza en silencio'}, platica: {free: true, rest: 'sienta', name: 'platica en la plaza', open: true},
     vende: {work: 'ofrece', name: 'atiende su puesto', sells: true}, forja: {work: 'forja', name: 'trabaja en la forja', sells: true}, amasa: {work: 'amasa', name: 'amasa el pan'}, cava: {work: 'cava', name: 'trabaja la tierra', open: true}, pesca: {work: 'pesca', name: 'pesca', open: true}, reza: {work: 'reza', name: 'reza'}, cuida: {work: 'cuida', name: 'cuida el templo'}, carga: {work: 'carga', name: 'trabaja', open: true}, entrena: {work: 'entrena', name: 'entrena'},
+    pasea: {name: 'anda por la calle', open: true, stroll: true}, fuera: {name: 'vuelve a su casa', away: true},
     compra: {free: true, name: 'hace sus compras', open: true}, guardia: {duty: true, name: 'está de guardia'}, ronda: {duty: true, name: 'hace su ronda'}, corre: {name: 'corre por los techos', open: true}, casa: {name: 'se resguarda'},
     acarrea: {name: 'acarrea agua', open: true, haul: true}, toma: {work: 'toma', name: 'toma agua'}, fuente: {work: 'toma', name: 'bebe en la fuente', open: true}
   });
@@ -35,6 +36,22 @@
     return {points, links, way};
   }
 
+  /* Por dónde se pasea la gente: las calles sin lo que cae cerca de una emboscada. exits: las orillas por donde se entra y se sale del pedazo dibujado. */
+  const strolls = new WeakMap();
+  function promenade(spec = {}) {
+    if (strolls.has(spec)) return strolls.get(spec);
+    const {points = [], links = []} = spec.streets || {}, calm = points.map(p => !(spec.encounters || []).some(e => hypot(p[0] - e.at[0], p[1] - e.at[1]) < e.r + 14)), next = points.map(() => []);
+    for (const [a, b] of links) if (calm[a] && calm[b]) { next[a].push(b); next[b].push(a); }
+    // Solo el tramo que se junta con el centro: lo que queda del otro lado de la emboscada no cuenta.
+    const seen = new Set(); let core = []; points.forEach((p, i) => { if (!calm[i] || seen.has(i)) return; const part = [i]; seen.add(i); for (const k of part) for (const n of next[k]) if (!seen.has(n)) { seen.add(n); part.push(n); } if (part.length > core.length) core = part; });
+    // El corazón del pueblo es donde están las bancas de la plaza o del patio: ahí pasa más gente que en las orillas.
+    const seats = (spec.things || []).filter(t => t.group === 'plaza' || t.group === 'patio'), heart = seats.length ? [seats.reduce((n, t) => n + t.x, 0) / seats.length, seats.reduce((n, t) => n + t.z, 0) / seats.length] : (spec.spawn || [0, 0]).slice(0, 2), l = core.map(i => points[i]), busy = l.flatMap(p => { const d = hypot(p[0] - heart[0], p[1] - heart[1]); return Array(d < 20 ? 4 : d < 38 ? 2 : 1).fill(p); });
+    const out = {points: l, busy, heart, exits: core.filter(i => next[i].length < 2).map(i => points[i])}; if (!out.exits.length) out.exits = out.points.slice(0, 1);
+    strolls.set(spec, out); return out;
+  }
+  // Dónde anda a esa hora quien pasea y nadie ve: cambia de esquina cada pocos minutos, y siempre sale lo mismo.
+  function wander(spec, id, minutes) { const l = promenade(spec).busy; if (!l.length) return null; let h = 2166136261; for (const c of id + '/' + floor(minutes / 6)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } h ^= h >>> 15; return l[(h >>> 0) % l.length]; }
+
   /* Lo que se compra y se vende, en piezas de cobre. Precios del SRD 5.1; lo que ahí no viene (fruta, pescado, huevos) es de la casa. */
   const GOODS = Object.freeze({
     pan: {name: 'Hogaza de pan', cost: 2, food: 1}, pastel: {name: 'Pastel de carne', cost: 8, food: 1}, fruta: {name: 'Fruta de temporada', cost: 1, food: 1}, verdura: {name: 'Verdura', cost: 1, food: 1}, queso: {name: 'Trozo de queso', cost: 10, food: 1}, huevos: {name: 'Media docena de huevos', cost: 6, food: 1}, pescado: {name: 'Pescado fresco', cost: 5, food: 1}, carne: {name: 'Trozo de carne', cost: 30, food: 1},
@@ -57,5 +74,5 @@
     me.visit = (id, rnd = Math.random, wants = null, most = Infinity) => { const s = all[id]; if (!s) return null; const list = Object.keys(s.stock).filter(g => s.stock[g] > 0 && !GOODS[g].sleep && !GOODS[g].wear && (GOODS[g].food || GOODS[g].cost <= 10) && GOODS[g].cost <= most); if (!list.length) return null; const need = wants && wants.filter(g => list.includes(g)); if (need && !need.length) return null; const good = need ? need[floor(rnd() * min(3, need.length))] : list[floor(rnd() * list.length)]; s.stock[good]--; s.coins += GOODS[good].cost; me.sales++; return {good, cost: GOODS[good].cost, name: GOODS[good].name}; };
     me.save = () => ({purse: me.purse, bag: me.bag, day: me.day, shops: Object.fromEntries(Object.entries(all).map(([k, s]) => [k, {coins: s.coins, stock: s.stock}]))}); return me;
   }
-  return {ACTS, day, at, slack, streets, GOODS, coins, market, DAY};
+  return {ACTS, day, at, slack, streets, promenade, wander, GOODS, coins, market, DAY};
 });
