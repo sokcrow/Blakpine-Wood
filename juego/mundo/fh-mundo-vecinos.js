@@ -28,6 +28,7 @@
   const shift = (text, by) => { const [h, ...r] = text.split(' '), [a, b] = h.split(':').map(Number), m = a * 60 + b + by; return `${floor(m / 60)}:${String(m % 60).padStart(2, '0')} ${r.join(' ')}`; };
   /* map: el pueblo. homes: [{id, beds}] de las casas. Devuelve la gente de las casas de vivienda sin dueño. */
   function create(map, homes) {
+    const ALL = map.oficios ? JOBS.filter(j => map.oficios.includes(j.id)) : JOBS; // un lugar puede decir qué oficios caben en él
     const out = [], used = new Set((map.people || []).map(p => String(p.name).split(/[ ,]/)[0])), full = {}, lived = new Set((map.people || []).map(p => p.home)), have = new Set(Object.keys(map.shops || {})), seats = {fem: [...FEM], masc: [...MASC]};
     for (const h of homes) {
       if (lived.has(h.id) || !(h.beds > 0) || have.has(h.id)) continue; const r = dice(map.id + '/' + h.id), roll = r(); if (roll < .06) continue; // alguna casa está de veras vacía
@@ -35,7 +36,7 @@
       const many = h.beds > 1 && roll > .24 ? 2 : 1, tie = many < 2 ? 'solo' : r() < .62 ? 'pareja' : r() < .5 ? 'hermanos' : 'padres', mates = [];
       for (let i = 0; i < many; i++) {
         const fem = tie === 'pareja' && i && r() < .9 ? !mates[0].fem : r() < .5, pool = seats[fem ? 'fem' : 'masc'], at = floor(r() * pool.length), first = pool.splice(at, 1)[0] || (fem ? 'Vecina ' : 'Vecino ') + (out.length + 1); if (used.has(first)) { i--; continue; } used.add(first);
-        const old = tie === 'padres' && !i || many < 2 && r() < .3, open = JOBS.filter(j => !!j.old === old && (!j.cupo || (full[j.id] || 0) < j.cupo) && !(mates[0]?.job === j.id)), choice = open.length ? open : JOBS.filter(j => j.day.some(t => /labora/.test(t))), job = choice[floor(r() * choice.length)], k = full[job.id] = (full[job.id] || 0) + 1, by = (floor(r() * 9) - 3) * 5, id = `${h.id}.${i + 1}`, ages = Soul.AGES?.[kin[0]] || [18, 68], span = ages[1] - ages[0];
+        const old = tie === 'padres' && !i || many < 2 && r() < .3, open = ALL.filter(j => !!j.old === old && (!j.cupo || (full[j.id] || 0) < j.cupo) && !(mates[0]?.job === j.id)), choice = open.length ? open : ALL.filter(j => j.day.some(t => /labora/.test(t))), job = choice[floor(r() * choice.length)], k = full[job.id] = (full[job.id] || 0) + 1, by = (floor(r() * 9) - 3) * 5, id = `${h.id}.${i + 1}`, ages = Soul.AGES?.[kin[0]] || [18, 68], span = ages[1] - ages[0];
         const spot = job.spots?.[k - 1], day = Rutina.day(job.day.map(t => shift(spot ? t.replace('@', spot) : t, by))), v = n => 8 + floor(r() * n), wits = {int: v(6), wis: v(7)}, name = job.name[fem ? 1 : 0];
         const p = {id, job: job.id, tie, name: `${first}, ${name.toLowerCase()}`, oficio: name, fem, body: fem ? 'fem' : 'masc', beingId: 'commoner', seed: `${map.id}/${id}/${first}`, dc: 9 + floor(r() * 4), home: h.id, bed: i, day, wits, rango: 0, extra: true, ...(kin[0] !== 'human' && {speciesId: kin[0], ...(kin[2] && {subraceId: kin[2]})}), race: kin[0]};
         if (r() < .15) p.devout = true; Soul.attach(p, {give: {age: floor(old ? ages[0] + span * (.88 + r() * .1) : ages[0] + span * (.08 + r() * .55)), ...(many > 1 && {bond: 'familia'})}}); mates.push(p); out.push(p);
@@ -66,7 +67,7 @@
         const by = 5 * floor(r() * 10), square = map.id === 'odhar' ? 'patio' : 'plaza';
         const day = Rutina.day(['6:20 come casa', '7:20 labora casa', '11:00 platica ' + square,
           '12:20 come casa', '13:10 labora casa', '17:00 platica ' + square, '18:50 come casa', '21:00 duerme'].map(t => shift(t, by)));
-        const crafts = JOBS.filter(j => j.day.some(t => t.includes('labora casa')));
+        const crafts = ALL.filter(j => j.day.some(t => t.includes('labora casa')));
         const job = crafts[floor(r() * crafts.length)], oficio = job.name[fem ? 1 : 0];
         const p = {id, seed, name: first + ', ' + oficio.toLowerCase(), oficio, job: job.id, fem,
           body: fem ? 'fem' : 'masc', beingId: 'commoner', home: h.id, bed, day, race, speciesId: race,
