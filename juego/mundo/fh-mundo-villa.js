@@ -2,10 +2,10 @@
  * al sur el río, con muelle y puente, y del otro lado la granja. Son datos: cosas con posición, giro y tamaño libres, y el día de cada vecino. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-eirden.js'), require('../rules/dnd/fh-dnd-soul.js')] : [root.FHMundoRutina, root.FHMundoEirden, root.FHDndSoul])));
+  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-eirden.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-ropero.js')] : [root.FHMundoRutina, root.FHMundoEirden, root.FHDndSoul, root.FHMundoRopero])));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoVilla = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Eirden, Soul) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Eirden, Soul, Ropero) {
   'use strict';
   const {PI} = Math, S = 0, E = PI / 2, N = PI, W = -PI / 2; // hacia dónde da la fachada
   const block = (x, z, w, h, d, yaw = 0, more = {}) => ({kind: 'block', x, z, w, h, d, yaw, ...more});
@@ -141,7 +141,7 @@
     rounds: {ciudad: [[-9, -42.5], [0, -36], [12, -21], [12.8, -8], [7, 3.4], [0, 14], [0, 28], [-30, 29.5], [-30, 44], [-14, 28.4], [-14, 2.4], [-40, 2], [-50, -18], [-50, -36], [-26, -36], [0, -52]], techos: [[-10, -20], [-20.8, -11.5, 20], [-34, 2], [-36, -4, 9], [-13, 3], [0, 30], [2, 45, 3], [0, 14]]},
     shops: {
       posada: {name: 'Posada «La Nutria»', front: 'posada.frente', coins: 6000, goods: {cerveza: 40, vino: 12, comida: 20, cuarto: 2}}, panaderia: {name: 'Panadería', front: 'panaderia.frente', coins: 1500, goods: {pan: 24, pastel: 8, harina: 20}}, herreria: {name: 'Herrería', front: 'fragua.frente', coins: 9000, goods: {daga: 3, martillo: 3, clavos: 5, flechas: 6, espada: 1}},
-      tienda: {name: 'Tienda de Nuria', front: 'tienda.frente', coins: 12000, goods: {antorcha: 20, aceite: 8, cuerda: 4, raciones: 12, saco: 2, mochila: 2, morral: 2, bolsa: 3, costal: 6, farol: 2, pocion: 1, sal: 10, cera: 4, ceramica: 6, hierbas: 3, tejidos: 4, botas_nieve: 1, guantes: 2, bufanda: 2, capa: 2, manto: 1, sandalias: 2}}, fruta: {name: 'Puesto de fruta', front: 'puesto.fruta.frente', coins: 400, goods: {fruta: 40, verdura: 30}}, pescado: {name: 'Puesto de pescado', front: 'puesto.pescado.frente', coins: 500, goods: {pescado: 14}}, queso: {name: 'Puesto de la granja', front: 'puesto.queso.frente', coins: 600, goods: {queso: 10, huevos: 12, carne: 4}}
+      tienda: {name: 'Tienda de Nuria', front: 'tienda.frente', coins: 12000, goods: {antorcha: 20, aceite: 8, cuerda: 4, raciones: 12, saco: 2, mochila: 2, morral: 2, bolsa: 3, costal: 6, farol: 2, pocion: 1, sal: 10, cera: 4, ceramica: 6, hierbas: 3, tejidos: 4, ...Ropero.rack({cold: .3, hot: .4, rich: 1}), botas_nieve: 1, guantes: 2, bufanda: 2, capa: 2, manto: 1, sandalias: 2, capa_elfica: 1, anteojos_noche: 1}}, fruta: {name: 'Puesto de fruta', front: 'puesto.fruta.frente', coins: 400, goods: {fruta: 40, verdura: 30}}, pescado: {name: 'Puesto de pescado', front: 'puesto.pescado.frente', coins: 500, goods: {pescado: 14}}, queso: {name: 'Puesto de la granja', front: 'puesto.queso.frente', coins: 600, goods: {queso: 10, huevos: 12, carne: 4}}
     },
     signs: [['Puerta norte', 0, -52, [0, -60]], ['Depósito de caravanas', 5.4, -69, [10, -70]], ['Plaza y mercado', 0, -20, [0, -8]], ['Posada «La Nutria»', -13.6, -12.6, [-20, -11.5]], ['Panadería', 14.6, -15, [20, -16]], ['Herrería', 13, -7, [20, -5]], ['Tienda de Nuria', -10, 5.6, [-10, 10]], ['Templo', 10.6, 5.8, [10.6, 14]], ['Cuartel', -10.4, -41.6, [-12, -48]], ['Muralla', 18.5, -54.6, [12, -57]], ['Muelle', -30, 31.8, [-30, 45]], ['Orilla para nadar', 16, 33.2, [16, 46]], ['Puente', 2.6, 29.4, [0, 45]], ['Granja', 3, 63.4, [15, 70]]],
     people
