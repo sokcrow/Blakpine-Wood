@@ -479,7 +479,9 @@
     } if (market?.dawn(floor((v.minute - 300) / 1440))) { stow(); bienes?.dawn(); } const gone = v.minute - (then ?? v.minute); if (gone > 0) pozos.pass(gone, v.rain || 0); if (hogar && !v.moving && gone > 0 && gone < 60) hogar.pass(gone, v.minute); if (v.moving) skip += gone; else if (skip) { if (skip > 15) hogar?.skip(skip, v.minute); else hogar?.pass(skip, v.minute); if (skip > 15) for (const p of people) if (p.mind) p.mind.settle(sky.game.clock.minutes % 1440); skip = 0; } }
     // Los vecinos de las casas sin dueño: existen todos, pero solo tienen cuerpo los que andan cerca.
     // Bolsa, arcón y memoria de cada vecino.
-    const bienes = map.city && market ? root.FHMundoBienes.create({people: todos, hogar, saved: estado.bienes}) : null; const resguardo = map.city && root.FHMundoResguardo?.create(place, todos, view); let ley = null; if (bienes) bienes.noticed = (p, list) => ley?.noticed(p, list);
+    const bienes = map.city && market ? root.FHMundoBienes.create({people: todos, hogar, saved: estado.bienes}) : null; const resguardo = map.city && root.FHMundoResguardo?.create(place, todos, view, {sunrise: SKY.RISE, sunset: SKY.SET});
+    resguardo?.step(sky.game.clock.minutes);
+    let ley = null; if (bienes) bienes.noticed = (p, list) => ley?.noticed(p, list);
     const Mente = root.FHMundoMente, TT = root.FHMundoTiempo; let trato = null;
     // El censo conserva a todos. Solo los grupos de encuentro permanecen juntos por ahora:
     // un ataque o parlamento no debe poder arrancar con la mitad de sus criaturas cargadas.

@@ -1,18 +1,18 @@
 /* Cierres de viviendas y locales: puerta y ventanas siguen horarios distintos. */
 (function(root){
   'use strict';
-  function create(place, people, view) {
+  function create(place, people, view, {sunrise = 360, sunset = 1080} = {}) {
     const homes = [];
     const locks = place.space.shutterLocks = new WeakMap();
     for (const house of place.houses) {
-      const staff = people.filter(p => p.shop === house.id || p.staff === house.id);
       const residents = people.filter(p => p.home === house.id && !p.watch && !p.target);
-      const shop = staff.length > 0 || !!place.spec?.shops?.[house.id];
+      const shop = house.commercial;
+      const inn = shop && house.rooms?.some(room => room.tier);
       const cold = (place.spec?.chill || 0) >= 9;
       if (!house.id || house.rooms?.length && !shop || !shop && (!house.privateWindows || !residents.length)) continue;
-      const doors = place.doors.filter(d => d.house === house && !d.room && !d.lock);
-      for (const d of doors) { d.lock = shop ? 18 : 15; d.privateHome = house.id; }
-      homes.push({opened: new Set(), house, residents, staff, shop, cold, doors, closed: null, node: null, solids: []});
+      const doors = place.doors.filter(d => d.house === house && !d.room && (shop || !d.lock));
+      for (const d of doors) { d.lock ||= shop ? 18 : 15; d.privateHome = house.id; }
+      homes.push({opened: new Set(), house, residents, shop, inn, cold, doors, doorsOpen: null, pendingOpen: new Set(), closed: null, node: null, solids: []});
     }
     function change(o, closed) {
       if (closed === o.closed) return;
@@ -24,7 +24,7 @@
       if (o.node) view.unmodel(o.node);
       place.space.drop(o.solids);
       const list = o.house.shutters.flatMap(w => {
-        if (!o.closed && !o.cold || o.opened.has(w)) return w.open;
+        if (!o.closed && (o.shop || !o.cold) || o.opened.has(w)) return w.open;
         locks.set(w.closed[0], Object.assign(() => {
           o.opened.add(w);
           render(o);
@@ -35,27 +35,53 @@
       place.space.add(o.solids);
       o.node = list.length ? view.model(list) : null;
     }
+    function publicDoors(o, open) {
+      if (o.doorsOpen !== open) {
+        o.doorsOpen = open;
+        o.pendingOpen.clear();
+        for (const d of o.doors) {
+          if (open) {
+            d.cancelDeferred();
+            d.locked = false;
+            if (!d.open) o.pendingOpen.add(d);
+          } else if (!d.angle && !d.busy && !d.spin && !d.traffic()) {
+            d.cancelDeferred();
+            d.locked = true;
+          } else {
+            d.deferredClose = d.relock = true;
+          }
+        }
+      }
+      for (const d of o.pendingOpen) {
+        const [x,z] = o.house.center;
+        const inward = d.only || d.side([x,d.y,z]);
+        if (d.open || !d.busy && !d.spin && !d.traffic() && d.turn(inward * Math.PI / 2)) {
+          o.pendingOpen.delete(d);
+        }
+      }
+    }
     function step(minute) {
-      const hour = minute % 1440 / 60;
+      const time = ((minute % 1440) + 1440) % 1440;
+      const night = time >= sunset || time < sunrise;
       for (const o of homes) {
+        if (o.shop) {
+          // El acceso público sigue el horario del local, aunque el tendero almuerce
+          // o el cuerpo de un NPC todavía no haya cargado.
+          publicDoors(o, o.inn ? time >= 420 && time < 1320 : time >= 480 && time < 1140);
+          change(o, night);
+          continue;
+        }
         const empty = !o.residents.some(p => {
           const q = p.w?.pos;
-          return q && place.within(q[0], q[2], q[1]+.5) === o.house;
+          return q && place.within(q[0], q[2], q[1] + .5) === o.house;
         });
-        const attendant = o.staff.some(p => p.mind?.selling || p.day?.some((e, i, day) => {
-          if (!e.sells) return false;
-          const start = e.at / 60, end = (day[i + 1]?.at ?? e.at + 240) / 60;
-          return hour >= start && hour < end;
-        }));
-        const open = o.shop && attendant && hour >= 6 && hour < (o.house.id === 'posada' || o.house.id === 'refugio' ? 22 : 19);
-        const secure = o.shop ? !open : empty || hour >= 20 || hour < 6;
-        if (secure !== o.closed || (o.cold && o.closed === null)) {
-          for (const d of o.doors) {
-            if (secure) d.deferredClose = d.relock = true;
-            else { d.cancelDeferred(); d.locked = false; }
-          }
-          change(o, secure);
+        const secure = empty || time >= 1200 || time < 360;
+        if (secure === o.closed) continue;
+        for (const d of o.doors) {
+          if (secure) d.deferredClose = d.relock = true;
+          else { d.cancelDeferred(); d.locked = false; }
         }
+        change(o, secure);
       }
     }
     function dispose() {

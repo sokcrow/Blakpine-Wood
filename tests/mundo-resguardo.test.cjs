@@ -7,7 +7,7 @@ test('la ventana cerrada obstruye un rayo y la casa se cierra al salir', () => {
   const place = L.place(V), house = place.houses.find(h => h.id === 'casa-rosa');
   const residents = [{home:house.id, w:{pos:[house.center[0],house.y+.1,house.center[1]]}}];
   const r = FHMundoResguardo.create(place,residents,{model:l=>l,unmodel(){}});
-  const d = r.homes[0].doors[0];
+  const d = r.homes.find(entry => entry.house.id === 'casa-rosa').doors[0];
   assert.ok(d);
   const block = house.shutters[0].closed[0], mid = block.lo.map((v,i)=>(v+block.hi[i])/2);
   const dir = block.hi[0]-block.lo[0] < .1 ? [1,0,0] : [0,0,1];
@@ -93,7 +93,7 @@ test('forzar una ventana exige tirada y solo abre el postigo elegido', () => {
   const M = mundo('paso'), place = L.place(V), events = [];
   const r = FHMundoResguardo.create(place,[{home:'casa-rosa'}],{model:l=>l,unmodel(){}});
   r.step(1320);
-  const h = r.homes[0], [a,b] = h.house.shutters.map(w=>w.closed[0]);
+  const h = r.homes.find(entry => entry.house.id === 'casa-rosa'), [a,b] = h.house.shutters.map(w=>w.closed[0]);
   const [x,,z] = a.lo.map((v,i)=>(v+a.hi[i])/2);
   const dir = Math.atan2(h.house.center[0]-x,h.house.center[1]-z);
   const yaw = Math.round(dir/(Math.PI/2))*Math.PI/2;
@@ -119,7 +119,7 @@ test('el kit comprado persiste y permite elegir ganzúa aun sin competencia', ()
   assert.equal(T.market(V.shops,{saved:market.save()}).bag.ganzuas,1);
   const r = FHMundoResguardo.create(place,[{home:'casa-rosa'}],{model:l=>l,unmodel(){}});
   r.step(1320);
-  const h = r.homes[0], a = h.house.shutters[0].closed[0];
+  const h = r.homes.find(entry => entry.house.id === 'casa-rosa'), a = h.house.shutters[0].closed[0];
   const [x,,z] = a.lo.map((v,i)=>(v+a.hi[i])/2);
   const yaw = Math.round(Math.atan2(h.house.center[0]-x,h.house.center[1]-z)/(Math.PI/2))*Math.PI/2;
   const w = M.walker(place.space,M.traits({dex:16}),{at:[x-.65*Math.sin(yaw),h.house.y,z-.65*Math.cos(yaw)],yaw,roll:()=>12});
@@ -129,4 +129,37 @@ test('el kit comprado persiste y permite elegir ganzúa aun sin competencia', ()
   assert.ok(h.solids.includes(a));
   assert.equal(choose(true),true);
   assert.ok(!h.solids.includes(a));
+});
+
+test('los locales abren sus puertas por horario y sus postigos por la luz del día', () => {
+  const place = L.place(V), {RISE, SET} = mundo('cielo');
+  const r = FHMundoResguardo.create(place, [], {model: pieces => pieces, unmodel() {}}, {sunrise: RISE, sunset: SET});
+  const inn = r.homes.find(o => o.house.id === 'posada');
+  const shop = r.homes.find(o => o.house.id === 'tienda');
+  for (const o of [inn, shop]) {
+    assert.ok(o.doors.length);
+    assert.equal(o.house.shutters.length, V.things.find(t => t.id === o.house.id).windows.length);
+  }
+
+  r.step(60);
+  for (const o of [inn, shop]) {
+    assert.ok(o.doors.every(d => d.locked && !d.open));
+    assert.ok(o.solids.includes(o.house.shutters[0].closed[0]));
+  }
+  r.step(RISE);
+  for (const o of [inn, shop]) assert.equal(o.solids.length, 0);
+  r.step(570);
+  for (const o of [inn, shop]) assert.ok(o.doors.every(d => d.open && !d.locked));
+  r.step(750);
+  assert.ok(shop.doors.every(d => d.open));
+
+  r.step(SET);
+  assert.ok(inn.doors.every(d => d.open));
+  for (const o of [inn, shop]) assert.ok(o.solids.includes(o.house.shutters[0].closed[0]));
+  r.step(1320);
+  for (const o of [inn, shop]) for (const d of o.doors) {
+    for (let i = 0; i < 55; i++) d.settle(.05);
+    assert.ok(d.locked && !d.open);
+  }
+  r.dispose();
 });
