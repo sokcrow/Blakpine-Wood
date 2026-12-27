@@ -15,6 +15,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-gesto.js` | Gestos sueltos (frío, lluvia, calor, plática, esperar), dedos, qué tan abrigado va cada quien y la mano que toma cosas |
 | `fh-mundo-abrigo.js` | Prendas contra el clima, lo que gana quien las trae y cuánto frío o calor se siente (el medidor se dibuja en `fh-mundo-cabeza.js`) |
 | `fh-mundo-calor.js` | Todo lo que calienta (fogatas, braseros, fraguas, chimeneas, conjuros de fuego): cuánto abriga, cuánta nieve derrite y dónde se ponen las manos |
+| `fh-mundo-muebles.js` | Muebles y piezas grandes con forma propia: mostrador, mesa, cama, chimenea, escalera, altar, fragua, lancha, pino… |
 | `fh-mundo-lugar.js` | Terreno, casas y cosas a partir de una lista de datos |
 | `fh-mundo-vista.js` | Dibujo, vista del personaje, carga por visión, casas que se abren, cámara |
 | `fh-mundo-ruta.js` | Por dónde llega un personaje que no maneja nadie: busca el camino según su hoja y mueve el mismo cuerpo que quien juega |
@@ -220,6 +221,10 @@ Lo chico y lo blando (`LOOSE` en `fh-mundo-cosas.js`) no choca, y una prueba rev
 ## Objetos, herramientas y oficios
 
 - **Objetos** (`fh-mundo-cosas.js`). Pocas caras y una lámina pintada (`texture('cosas')`): la pintura da las tablas, los aros y las sombras. Un mismo barril o caja cambia de tapa y contenido con `tipo`. Lo que se ve es adorno; lo que choca es un bloque sencillo.
+- **Muebles** (`fh-mundo-muebles.js`). Usan la misma lámina pintada. Lo que choca es un bloque oculto (`hidden`) con las medidas de siempre; lo que se ve va encima y no estorba (`ghost`). `build(clase, molde)` guarda el mueble armado y junta sus trozos en una sola pieza (`melt`), así que repetirlo casi no cuesta. Un mueble nuevo va aquí; `fh-mundo-lugar` lo toma solo.
+  - `banca` con `respaldo: true` es la de capilla. `{kind: 'tree', tipo: 'pino'}` es un pino, para tierra fría.
+  - La chimenea va a la izquierda de la puerta; `hogar: {x, z, yaw}` en una casa la pone en otro lado (el fuego mira hacia +x girado `yaw`). Su tiro sigue en los pisos de arriba si no hay muebles en medio.
+  - Una prueba revisa que nada de la calle quede dentro de una casa y que la chimenea no atraviese muebles.
 - **Herramientas** (`fh-mundo-forja.js`). Se esculpen por piezas, en centímetros y con filo biselado, como las armas del Motor.
 - **Oficios** (`fh-mundo-oficios.js`). `TOOLS` dice qué es cada una y cómo se lleva; `MOVES`, el movimiento de cada tarea; `JOBS`, qué puede hacer el jugador con ella. Las manos llegan al mango con IK, en cualquier cuerpo.
 - **En pelea** (`attack`). Improvisada: 1d4 más Fuerza, sin bono de competencia. La hoz, el martillo (1d4) y el hacha (1d6) son armas del manual y sí lo suman.
