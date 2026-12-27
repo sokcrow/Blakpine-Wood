@@ -90,7 +90,7 @@
   /* Cada quien tiene su costumbre: la taza no cambia, el plato sí, según el día y la hora. */
   function order(p, {minute = 720, act = 'come', region = 'vado', course = 0, good = null, home = false} = {}) {
     const M = CARTA[region] || CARTA.vado, h = hash(p.id || p.name || p.seed), of = minute % 1440, early = of > 240 && of < 660, day = floor(minute / 1440), fine = p.beingId === 'noble', calm = p.beingId === 'priest' || !!p.old || early;
-    const cup = home ? early || calm ? ['taza', 'tisana'] : ['barro', 'agua'] : fine ? M.fina : calm ? ['taza', 'tisana'] : p.speciesId === 'goliath' || region === 'altas' && p.speciesId === 'dwarf' ? ['cuerno', 'hidromiel'] : one(M.tazas, h);
+    const cup = home ? early || calm ? ['taza', 'tisana'] : ['barro', 'agua'] : fine ? /^(dwarf|goliath|half-orc|orc|dragonborn|lizardfolk)$/.test(p.speciesId || '') ? ['tarro', 'vino'] /* la copa se pierde en una mano grande */ : M.fina : calm ? ['taza', 'tisana'] : p.speciesId === 'goliath' || region === 'altas' && p.speciesId === 'dwarf' ? ['cuerno', 'hidromiel'] : one(M.tazas, h);
     const dish = good ? DESPENSA[good] || 'hogaza' : act === 'bebe' ? (course ? null : (h + day) % 5 < 2 ? one(M.botana, (h >>> 3) + day) : null) : course > 1 ? null : course ? ((h + day) % 2 ? one(['pastel', 'tabla', 'hogaza'], h + day) : null) : one(early ? M.manana : fine && region === 'vado' ? ['pierna', 'trucha', 'pastel'] : M.dia, (h >>> 2) + day + (of > 960 ? 2 : 0)); return {dish, cup: {id: cup[0], drink: cup[1]}};
   }
 
