@@ -35,7 +35,7 @@
   ...[[-26,-31],[27,-33],[-34,-20],[34,-22],[16,-35]].map(([x,z],seed)=>({kind:'tree',x,z,h:5.5,seed:seed+20})),
   {kind:'pozo',x:-18,z:-8},
   // Lo que hay donde se pesca y se amarra.
-  {kind:'red_seca',x:20.5,z:-7.2,yaw:.35},{kind:'red_seca',x:23.8,z:-7.4,yaw:-.2,w:2.2},{kind:'noray',x:-6.2,z:16.1,y:.7},{kind:'noray',x:6.4,z:16.1,y:.7},{kind:'soga',x:-7.1,z:15.7,y:.7},{kind:'soga',x:9.2,z:15.6,y:.7},{kind:'cubeta',x:4,z:14.9,y:.7,trae:'pescado'},{kind:'crate',x:8.3,z:14.2,y:.7,s:.66,tipo:'pescado',yaw:.2},{kind:'lancha',x:-10.5,z:18.3,y:-.78,yaw:PI/2+.06}
+  {kind:'red_seca',x:20.7,z:-7.2,yaw:.3},{kind:'red_seca',x:27.4,z:-7.3,yaw:-.25,w:2.4},{kind:'noray',x:-6.2,z:16.1,y:.7},{kind:'noray',x:6.4,z:16.1,y:.7},{kind:'soga',x:-7.1,z:15.7,y:.7},{kind:'soga',x:9.2,z:15.6,y:.7},{kind:'cubeta',x:4,z:14.9,y:.7,trae:'pescado'},{kind:'crate',x:8.3,z:14.2,y:.7,s:.66,tipo:'pescado',yaw:.2},{kind:'lancha',x:-10.5,z:18.3,y:-.78,yaw:PI/2+.06}
  ],spots,wells:[],rounds:{ciudad:[[0,-31],[0,-12],[14,-12],[0,-6],[0,7],[3,14],[0,7],[0,-6]]},
  people:[
   {id:'puerto-vigilante',name:'Guardia del camino',beingId:'guard',watch:true,passive:12,dc:12,home:'cuartel',bed:0,seed:'guardia-puerto',day:d('0:00 guardia puerta')},
