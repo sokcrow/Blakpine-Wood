@@ -96,7 +96,7 @@
       if (!O.moveStand(w,place)) say(w.carryStand ? 'Busca suelo libre delante de ti.' : 'Acércate a una tarima libre.');
     }
     carry.onclick = moveStand;
-    const btn = el('button', 'm-job'); btn.type = 'button'; btn.hidden = true; more.prepend(btn); let job = null, rack = null, home = null, shown = '', blow = 0, lands = 0, serial = 0;
+    const btn = el('button', 'm-job'); btn.type = 'button'; btn.hidden = true; more.prepend(btn); let job = null, rack = null, offer = null, home = null, shown = '', blow = 0, lands = 0, serial = 0;
     const mod = v => Math.floor(((v ?? 10) - 10) / 2), sign = v => (v < 0 ? '−' : '+') + Math.abs(v), busy = () => !!job, dice = (id) => { const w = O.weapon(id); return w ? `${w.improvised ? 'Improvisada, ' : ''}${w.dice} de daño ${w.kind}` : 'No sirve para pelear'; };
     const near = () => {
       const m = h.me();
@@ -107,12 +107,33 @@
       }
       return best;
     };
-    function take(id, r) { const m = h.me(); if (m.tool) back(); m.tool = id; home = r; view.util(r.id + ':' + id, true); drawer.hidden = true; if (m.armed && m.drawn && !m.armed.focus) m.sheathe?.(); say(`Tomas: ${O.TOOLS[id].name.toLowerCase()}. ${O.TOOLS[id].use}`); }
-    function back() { const m = h.me(); if (!m.tool) return; stop(); if (home) view.util(home.id + ':' + m.tool, false); m.tool = null; home = null; }
+    function take(id, r) { const m = h.me(); if (m.tool) back(); m.tool = id; m.hollow = id === 'cubeta'; home = r; view.util(r.id + ':' + id, true); drawer.hidden = true; if (m.armed && m.drawn && !m.armed.focus) m.sheathe?.(); say(`Tomas: ${O.TOOLS[id].name.toLowerCase()}. ${O.TOOLS[id].use}`); }
+    function back() { const m = h.me(); letGo(); if (!m.tool) return; stop(); m.hollow = false; if (home) view.util(home.id + ':' + m.tool, false); m.tool = null; home = null; }
     function open(r) {
       const m = h.me(), head = el('header'), x = el('button', '', '✕'), list = el('div', 'm-goods'); drawer.hidden = false; drawer.className = 'm-panel'; drawer.setAttribute('aria-label', 'Herramientas'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => { drawer.hidden = true; }; head.append(el('h2', '', 'Herramientas'), x);
       for (const id of new Set(r.holds)) { const n = el('div'), t = el('span'), b = el('button', '', m.tool === id ? 'Dejar' : 'Tomar'); b.type = 'button'; b.setAttribute('aria-label', `${b.textContent}: ${O.TOOLS[id].name}`); t.append(el('strong', '', O.TOOLS[id].name), el('small', '', `${O.TOOLS[id].use} ${dice(id)}.`)); b.onclick = () => { if (m.tool === id) { back(); drawer.hidden = true; } else if (Number.isFinite(interaction(place.space, m, [r.x, r.y, r.z]))) take(id, r); else drawer.hidden = true; }; n.append(t, b); list.append(n); }
       const extra = m.tool && !r.holds.includes(m.tool) ? [(() => { const b = el('button', '', `Dejar aquí: ${O.TOOLS[m.tool].name.toLowerCase()}`); b.type = 'button'; b.onclick = () => { back(); drawer.hidden = true; }; return b; })()] : []; drawer.replaceChildren(head, el('p', 'm-help', 'Una herramienta también golpea. Si no es un arma del manual cuenta como improvisada: 1d4 y sin bono de competencia.'), list, ...extra); x.focus();
+    }
+    /* Agua, con las manos: en un pozo se baja la cubeta con la soga; en una fuente o un río se hunde la que se trae; frente a una tinaja se vacía.
+     * Sin cubeta propia, lo que sale del pozo se bebe. */
+    let water = null; const holds = () => h.me().tool === 'cubeta', homeOf = () => { const m = h.me(); for (const o of place.homes || []) { const s = place.spots[o.id + '.agua']; if (s && hypot(m.pos[0] - s.at[0], m.pos[2] - s.at[1]) < 1.2 && Math.abs(m.pos[1] - s.y) < 1) return o.id; } return null; };
+    function source() {
+      const m = h.me(); if (!place.pozos || m.mode !== 'ground' || m.prone > 0 || m.carryStand || m.tool && !holds()) return null; const front = (x, z) => ((x - m.pos[0]) * sin(m.yaw) + (z - m.pos[2]) * Math.cos(m.yaw)) / (hypot(x - m.pos[0], z - m.pos[2]) || 1) > .5, full = holds() && !m.hollow;
+      const A = place.arado; if (!m.tool && A && !A.who && !A.field.done) { const q = A.stand; if (hypot(q.x - m.pos[0], q.z - m.pos[2]) < 1.1 && Math.abs(q.y - m.pos[1]) < .6) return {act: 'Arar', do: 'ara'}; }
+      if (full) { const id = homeOf(); return id && h.hogar?.() ? {act: 'Vaciar', do: 'vacia', id} : null; } const w = place.pozos.near(m.pos[0], m.pos[2], 1.85); if (w && Math.abs(w.y - m.pos[1]) < .6 && front(w.x, w.z)) return {act: 'Sacar agua', do: 'saca', w};
+      if (!holds()) return null; const f = (place.pools || []).find(p => ['fuente', 'manantial'].includes(p.kind) && hypot(p.x - m.pos[0], p.z - m.pos[2]) < p.r + 1.1 && front(p.x, p.z)); return f || O.site(place, m.pos, m.yaw, 'agua', m.height) ? {act: 'Llenar', do: 'hunde'} : null;
+    }
+    function fetch(s) {
+      const m = h.me(); if (job || water || blow > 0 || m.cast || m.lying) return; if (m.armed && m.draw > 0 && !m.armed.focus) return say('Guarda el arma primero: necesitas las manos.', 'ya', {short: 'Guarda el arma'});
+      if (s.do === 'ara') { const q = place.arado.stand; if (m.armed && m.drawn) m.sheathe?.(); m.yaw = q.yaw; m.work = 'ara'; place.arado.begin(m); water = {...s, rows: place.arado.field.rows}; sky.action(); return say('Camina para que el caballo avance.', 'ya', {short: 'Camina para arar'}); }
+      if (s.do === 'saca') { const own = holds(), q = place.pozos.begin(s.w, m, {own}); if (!q) return say('Alguien está sacando agua. Espera tu turno.', 'ya', {short: 'Espera tu turno'}); m.yaw = Math.atan2(s.w.x - m.pos[0], s.w.z - m.pos[2]); if (own) m.tool = null; water = {...s, q, own}; } else water = {...s}; water.t = 0; water.at = [...m.pos]; m.work = s.do; sky.action();
+    }
+    function letGo() { if (!water) return; const m = h.me(), s = water; water = null; if (s.do === 'ara') place.arado.quit(m); if (s.q) place.pozos.quit(m); if (s.own) m.tool = 'cubeta'; else if (m.tool === 'cuenco') m.tool = null; m.work = null; }
+    function draw(dt) {
+      const m = h.me(), s = water; s.t = (s.t || 0) + dt; if (s.do === 'ara') { const A = place.arado, n = A.field.rows; if (A.who !== m || m.mode !== 'ground' || m.cast || !m.work) return letGo(); if (n > s.rows) { s.rows = n; say(`Surco ${n} de ${A.track.n}.`, 'good', {short: `Surco ${n} de ${A.track.n}`}); } if (A.field.done) { letGo(); say('El campo queda arado, listo para sembrar.', 'good', {short: 'Campo arado'}); } return; } if (m.mode !== 'ground' || m.speed > .6 || m.cast || m.drawn && !m.armed?.focus || hypot(m.pos[0] - s.at[0], m.pos[2] - s.at[2]) > .4 || !m.work) return letGo();
+      if (s.do === 'saca') { if (!s.q.done) { if (!s.q.busy) letGo(); return; } if (s.own) { letGo(); m.hollow = false; return say(`Llenas tu cubeta. El pozo queda ${place.pozos.book.say(s.w)}.`, 'good', {short: 'Cubeta llena'}); } m.tool = 'cuenco'; m.work = 'toma'; s.do = 'toma'; s.t = 0; return; }
+      if (s.do === 'toma') { if (s.t > O.MOVES.toma.T + .4) { letGo(); say('Bebes agua fresca.', 'good', {short: 'Agua fresca'}); } return; }
+      if (s.t < O.MOVES[s.do].T) { if (s.do === 'vacia' && !s.fed && s.t > O.MOVES.vacia.T * .55) { s.fed = true; h.hogar().pour(s.id); } return; } letGo(); m.hollow = s.do === 'vacia'; say(s.do === 'vacia' ? `Vacías la cubeta. La tinaja queda ${h.hogar().say(s.id)}.` : 'Llenas la cubeta.', 'good', {short: s.do === 'vacia' ? `Tinaja ${h.hogar().say(s.id)}` : 'Cubeta llena'});
     }
     const live = () => sky.tempo === 'vivo' && !!place.spec.city;
     function start() {
@@ -164,12 +185,12 @@
           }
         }
       } else if (job) { job.t += dt; const T = h.trato()?.tiempo; if (!m.work || hypot(m.pos[0] - job.at[0], m.pos[2] - job.at[2]) > .35 || m.mode !== 'ground' || m.speed > .6 || m.cast || (m.drawn && !m.armed?.focus) || !m.tool) stop('Dejas la tarea a medias.'); else if (job.task) { if (job.task.left <= 1e-6) finish(); else if (T.task() !== job.task) { job.task = null; stop(); } } else { sky.pass(job.J.takes * dt / job.secs); if (job.t >= job.secs) finish(); } }
-      rack = near(); const J = m.tool && O.JOBS[m.tool], word = job ? 'Dejar de trabajar' : rack && !ready(m) ? 'Herramientas' : J ? J.act : ''; if (word !== shown) { shown = word; btn.hidden = !word; if (word) root_().FHMundoMarco.face(root_().document, btn, job ? 'cerrar' : 'herramienta', word, 'H', word); } btn.disabled = m.mode !== 'ground';
+      if (water) draw(dt); rack = near(); offer = !job && !water ? source() : null; const J = m.tool && O.JOBS[m.tool], word = job ? 'Dejar de trabajar' : water ? 'Dejar' : offer ? offer.act : rack && !ready(m) ? 'Herramientas' : J ? J.act : ''; if (word !== shown) { shown = word; btn.hidden = !word; if (word) root_().FHMundoMarco.face(root_().document, btn, job || water ? 'cerrar' : offer ? 'agua' : 'herramienta', word, 'H', word); } btn.disabled = m.mode !== 'ground';
     }
-    btn.onclick = () => press(); function press() { if (job) return stop('Dejas la tarea a medias.'); if (rack && !ready(h.me())) return open(rack); start(); }
+    btn.onclick = () => press(); function press() { if (job) return stop('Dejas la tarea a medias.'); if (water) return letGo(); if (offer) return fetch(offer); if (rack && !ready(h.me())) return open(rack); start(); }
     // Con la herramienta en la mano y de frente a lo que pide, se trabaja aunque la percha quede cerca (el yunque de Beinn Odhar está junto a la suya).
     function ready(m) { const J = m?.tool && O.JOBS[m.tool]; return !!J?.needs && m.mode === 'ground' && !!O.site(place, m.pos, m.yaw, J.needs, m.height); }
-    return {step, press, moveStand, strike, take, back, start, stop, open, get busy() { return !!job; }, get job() { return job; }, get rack() { return rack; }};
+    return {step, press, moveStand, strike, take, back, start, stop, open, get busy() { return !!job || !!water; }, get water() { return water; }, get job() { return job; }, get rack() { return rack; }};
   }
   const root_ = () => typeof globalThis !== 'undefined' ? globalThis : this;
   return {create, labor, interaction, FX};
