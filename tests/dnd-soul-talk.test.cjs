@@ -34,3 +34,8 @@ test('con el jugador: saluda según cómo llega, y lo hondo pide confianza', () 
   const again = K.create({people: l, saved: JSON.parse(JSON.stringify(t.save()))}); assert.equal(again.bond('ciro'), t.bond('ciro'), 'se acuerda');
 });
 test('las noticias dicen de quién vienen', () => { const l = folk(), t = K.create({people: l, random: () => .1}), n = t.news(who(l, 'rosa'), who(l, 'olmo'), {text: 'subió el pan.', from: {rosa: 'ciro'}}); assert.equal(n[0].text, 'Me contó Ciro que subió el pan.'); });
+
+test('cualquier oficio tiene algo que decir de su trabajo: nadie se queda sin frase', () => {
+  const N = require(J + 'mundo/fh-mundo-vecinos.js'), people = [...V.people, ...N.crowd(V, V.people)].map((p, i) => ({...p, oficio: i % 9 ? p.oficio : 'Oficio raro'})); let n = 9; const random = () => (n = n * 16807 % 2147483647) / 2147483647, t = K.create({people, random});
+  for (let i = 0; i < 1500; i++) { const a = people[Math.floor(random() * people.length)], b = people[Math.floor(random() * people.length)]; if (a === b) continue; const out = t.chat(a, b, {...W, minute: i * 7, topic: i % 3 ? 'trabajo' : undefined}); assert.ok(out && out.lines.length); for (const l of out.lines) neat(l.text); }
+});
