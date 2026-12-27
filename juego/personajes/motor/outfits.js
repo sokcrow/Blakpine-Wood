@@ -11,7 +11,7 @@ const{poly,line,mir,fillAll,seam,shadow,tone,INK}=D,TAU=2*Math.PI,RAD=Math.PI/18
 export const DRESSES2=['tunica','tabardo','campesina','corte','habito','hechicero','sacerdotisa','kimono','pieles','neon'];
 // these are short or slit, so trousers stay on under them
 export const OVERPANTS=/^(tunica|tabardo|pieles|neon)$/;
-export const CAPES=['clasica','espalda','capucha','corta','piel','rasgada','plumas'];
+export const CAPES=['clasica','espalda','capucha','corta','piel','rasgada','plumas','borlas'];
 export const EXTRAS=['corona','tiara','cuernos','halo','orejas_gato','plumas_pelo','penacho','auriculares','collar_colmillos','collar_cuentas','gorguera','pintura_guerra','pintura_cuerpo','implante','brazo_mecanico','carcaj','mochila_aire','alas_angel','alas_demonio','alas_mecanicas','cola_gato','cola_demonio'];
 export const BODICE2={tunica:['camiseta','recta','v'],tabardo:['camiseta','ajustada','redondo'],campesina:['blusa','farol','escote'],corte:['blusa','trompeta','cuadrado'],habito:['blusa','campana','redondo'],hechicero:['blusa','trompeta','v'],sacerdotisa:['blusa','campana','alto'],kimono:['cruzada','trompeta','redondo'],pieles:['tirantes','ninguna','redondo'],neon:['camiseta','ajustada','alto']};
 const star=(x,X,Y,r,c,n=5,k=.45)=>poly(x,Array.from({length:n*2},(_,i)=>{const a=i/n*Math.PI,q=i%2?r*k:r;return[X+Math.sin(a)*q,Y-Math.cos(a)*q]}),c);
@@ -52,7 +52,7 @@ export function gown2(X,K){const{s,B,L,Y,paint,flat,strip,put}=X,{bell,ruffle,la
  return low}
 
 // ---- capes that hang from the back, and the poncho
-export function capeBack(X){const{s,B,L,Y,paint,flat,put,kx}=X,o=s.outer,c=o.color,m=o.color2,t=o.cape,rag=t=='rasgada',fe=t=='plumas';flat('capa_forro',o.lining||tone(c,.6));const arm=s.armor.chest!='ninguno'?8:0,e=(X.topE||2)+9+arm,hp=(s.armor.hips!='ninguno'?34:0)+(s.armor.legs!='ninguno'?8:0),bz=y=>L.at(L.sect(clamp(y,Y[0],Y[6]),e),Math.PI)[2];
+export function capeBack(X){const{s,B,L,Y,paint,flat,put,kx}=X,o=s.outer,c=o.color,m=o.color2,t=o.cape,rag=t=='rasgada',fe=t=='plumas';flat('capa_forro',o.lining||tone(c,.6));const arm=s.armor.chest!='ninguno'?8:0,e=(X.topE||2)+9+arm+(!arm&&s.vest.type!='ninguno'?/* it lies over the vest too */10:0),hp=(s.armor.hips!='ninguno'?34:0)+(s.armor.legs!='ninguno'?8:0),bz=y=>L.at(L.sect(clamp(y,Y[0],Y[6]),e),Math.PI)[2];
  const plume=(x)=>{for(let y=1330,i=0;y>280;y-=44,i++)for(let q=-330+(i%2)*17;q<=330;q+=34){const u=[c,m,tone(c,1.2),c,tone(m,.8)][(i*2+Math.round(q/34)+40)%5];poly(x,[[q-15,y-40],[q+15,y-40],[q+15,y+4],[q,y+28],[q-15,y+4]],u);line(x,[[q-15,y-10],[q-15,y+4],[q,y+28],[q+15,y+4],[q+15,y-10]],INK,2.6);line(x,[[q,y-30],[q,y+18]],shadow(u),2.6)}};
  paint('capa',(x,k)=>{if(fe)return plume(x);fillAll(x,c);mir(x,()=>{for(const[a,b]of[[22,50],[52,112],[80,170]])line(x,[[a,350],[lerp(a,b,.5),760],[b,1230]],shadow(c),5);if(!rag&&o.type=='capa')line(x,[[230,1212],[0,1222]],m,14)});line(x,[[0,340],[0,1240]],seam(c),2.6);if(t=='espalda'){const y=690;poly(x,[[0,y-90],[62,y-30],[44,y+66],[0,y+100],[-44,y+66],[-62,y-30]],m);line(x,[[0,y-90],[62,y-30],[44,y+66],[0,y+100],[-44,y+66],[-62,y-30]],INK,4,true);star(x,0,y+6,44,c,4,.36)}},.9);
  const w=[[66,322,-6],[62,316,-26],[50,314,-42],[32,312,-52],[16,312,-55],[0,312,-56]].map(([x,y,z])=>[x*lerp(kx,1,.2),y-arm*.5,z-(X.topE||0)*.4-arm*.6]),r=(y,W,dz,ed)=>[1,.86,.66,.44,.22,0].map((u,i)=>[W*u,y+(i==0?-14:0)+(rag&&y>1000?[-150,-20,-90,0,-120,-40][i]:rag&&y>850?-10:0),Math.min(bz(y)-3+dz-hp*smooth(560,720,y),-40)*(1-.42*u*u*(hp?.7:1))-(i%2?9:0)*smooth(400,700,y)+(ed||0)*u*u]);

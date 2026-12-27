@@ -29,7 +29,7 @@ export function finEars(X){const{s,B,paint,flat,put}=X,T=FINS[s.body.ear],c=s.ra
   g.loft(rows,'aleta_m',{flip:m<0});g.cap(rows[0],'aleta_m',m<0);g.cap([...rows.at(-1)],'aleta_m',m>0);
   ray.forEach(([d,l,rib])=>rib&&r.blade([[.06,4.6],[.45,3.6],[.85,2.4],[1.05,.8]].map(([t,w])=>({p:at(add(o,add(mul(d,l*t),[0,d[1]*10,0])),3.4*t),w,t:w})),'Head','aleta_v',{side:[m*n[0],n[1],n[2]]}))});
  g.inkW=g.P.map(()=>.7);r.inkW=r.P.map(()=>.4);put(g);put(r)}
-export function webbing(X){const{s,B,flat,put,parts}=X;if(s.accessories.some(a=>/^(guantes|guantelete|brazo_mec)/.test(a.type))||parts.some(p=>/Guantelete/.test(p.name)))return;
+export function webbing(X){const{s,B,flat,put,parts}=X;if(s.accessories.some(a=>/^(guantes|manoplas|guantelete|brazo_mec)/.test(a.type))||parts.some(p=>/Guantelete/.test(p.name)))return;
  const g=new Shape('Membranas de los dedos',{layer:1,mat:'tela'});flat('membrana',s.race.finColor,.3);both((m,S)=>webs(g,handOf(B.D,m),S,m,'membrana'));g.inkW=g.P.map(()=>.4);put(g)}
 // a long furry foot flat on the floor: broad toes, tufts at the ankle, no shoes
 export function hareFeet(X){const{s,B,paint,flat,put}=X,J=B.joints,c=furOf(s),q=(B.fem?.90:1)*(/^nino/.test(s.body.build)?.92:1),x=J.FootL[0]+2,g=new Shape('Patas de conejo',{layer:3,mat:'tela'}),k=new Shape('Pelo de las patas',{layer:4,mat:'tela'});X.cover.add('pie').add('pierna6');

@@ -6,7 +6,7 @@ const nrm=a=>{const l=hypot(...a)||1;return a.map(v=>v/l)},lerp=(a,b,t)=>a+(b-a)
 const same=o=>new Proxy(o,{get:(t,k)=>typeof t[k]=='string'?t[t[k]]:t[k]});
 // ---- at rest and walking: arm pose of the armed hand, direction, edge
 export const CARRY=same({
- una:{up:[.42,-1,-.02],fore:[.24,-1,.34],d:[.34,-.66,.72],e:[0,-1,-.2],run:[.36,-.42,-.86]},daga:'una',estoque:'una',sombrilla:{up:[.42,-1,.16],fore:[.16,.30,1],d:[.10,1,-.08],run:[.06,1,.24]},
+ una:{up:[.42,-1,-.02],fore:[.24,-1,.34],d:[.34,-.66,.72],e:[0,-1,-.2],run:[.36,-.42,-.86]},daga:'una',estoque:'una',sombrilla:{up:[.42,-1,.16],fore:[.16,.30,1],d:[.10,1,-.08],run:[.06,1,.24]},/* a cup stays upright */taza:{up:[.36,-1,.10],fore:[.02,-.02,1],d:[0,1,.02],run:[0,1,.10]},
  dos:{up:[.46,-1,.30],fore:[.10,.62,.74],d:[.22,.60,-.78],e:[0,.8,.6],run:[.22,.66,-.72]},
  asta:{up:[.58,-1,.02],fore:[.42,-.42,1],d:[0,1,.03],run:[.10,.42,1]},corte:'asta',baston:'asta',baculo:'asta',lanzar:'asta',cerbatana:'asta',
  arco:{up:[.52,-1,-.04],fore:[.36,-.82,.50],d:[.30,.36,.88],e:[0,-.9,.42],run:[.16,.42,.9]},
@@ -16,7 +16,7 @@ export const CARRY=same({
  honda:{up:[.44,-1,.10],fore:[.24,-.1,1],d:[.05,-1,.12],run:[.05,-1,-.1]},red:{up:[.50,-1,.12],fore:[.30,.12,1],d:[.05,-1,.10],run:[.05,-1,-.2]}});
 // ---- ready stance
 export const GUARD=same({
- una:{at:[-.42,-.46,.62],d:[.16,.80,.58],e:[.1,-.5,.8],b:[-.42,.05,.12,0,0]},sombrilla:'una',
+ una:{at:[-.42,-.46,.62],d:[.16,.80,.58],e:[.1,-.5,.8],b:[-.42,.05,.12,0,0]},sombrilla:'una',taza:{at:[-.40,-.46,.58],d:[0,1,.04],e:[.1,0,1],b:[-.42,.05,.12,0,0]},
  dos:{at:[-.12,-.50,.76],d:[.08,.86,.50],e:[0,-.5,.86],b:[-.36,.10,.12,.01,0],two:1},
  daga:{at:[-.22,-.44,.72],d:[.30,.46,.84],e:[0,-.8,.5],b:[-.42,.10,.26,.02,0]},
  estoque:{at:[-.30,-.32,.86],d:[.12,.20,.97],e:[-.2,-1,.2],b:[.62,.10,.02,.01,0],lead:1},
@@ -36,7 +36,7 @@ export const STRIKE=same({
   T(1.2,[.26,[-.50,-.46,-.06],[.12,.16,.98],[0,-1,.2],[-.95,-.25,.02,.03,-.02]],[.42,[-.02,-.10,1.04],[.02,.02,1],[0,-1,0],[.35,.30,.30,.07,.12]],[.52,[-.02,-.12,1.02],[.02,.02,1],[0,-1,0],[.35,.30,.30,.07,.12]],[.74,[-.36,-.40,.50],[.10,.50,.86],[0,-.8,.5],[-.3,0,.12,.02,.02]]),
   // back-handed rising cut, from the left hip to the right shoulder
   T(1.2,[.26,[.34,-.56,.34],[.62,-.48,-.60],[-.7,.2,-.8],[.40,.40,.24,.05,.03]],[.36,[.24,-.30,.76],[.80,-.10,.58],[-.4,.7,-.5],[.15,.20,.18,.04,.05]],[.44,[-.12,.06,.90],[.10,.44,.89],[-.9,.4,0],[-.15,-.05,.12,.03,.06]],[.52,[-.62,.34,.44],[-.62,.72,.28],[-.5,-.2,-.7],[-.55,-.30,.06,.03,.07]],[.70,[-.56,.10,.44],[-.4,.72,.5],[-.3,-.3,-.7],[-.5,-.2,.08,.03,.05]])],
- sombrilla:'una',
+ sombrilla:'una',taza:'una',
  dos:[T(1.6,[.28,[-.12,.52,.22],[-.10,.55,-.84],[0,.84,.55],[-.46,-.12,-.16,0,-.01]],[.38,[-.06,.42,.66],[-.03,.98,.20],[0,-.2,.98],[-.10,.02,.05,.01,.04]],[.45,[.02,-.12,.88],[.02,.10,.99],[0,-1,.1],[.10,.10,.36,.06,.09]],[.54,[.04,-.62,.66],[.05,-.42,.90],[0,-.9,-.42],[.14,.12,.48,.09,.10]],[.66,[.04,-.62,.64],[.05,-.36,.93],[0,-.93,-.36],[.12,.1,.44,.08,.09]]),
   T(1.6,[.30,[-.50,.06,.12],[-.60,.52,-.62],[-.5,-.1,.8],[-1.0,-.55,.02,.03,0]],[.40,[-.34,-.18,.66],[-.90,.12,.40],[.4,0,.9],[-.30,-.10,.14,.05,.05]],[.47,[.02,-.22,.84],[.10,.02,1],[1,0,-.1],[.25,.20,.18,.06,.07]],[.56,[.32,-.40,.52],[.90,-.30,.32],[.2,-.4,-.9],[.60,.48,.18,.05,.07]],[.68,[.32,-.40,.48],[.90,-.18,.20],[.1,-.4,-.9],[.58,.46,.14,.03,.05]]),
   // and back: rising from the left
@@ -79,7 +79,7 @@ const at0=(G,t)=>{const v=flat({},G),b=sin(t*TAU);v[1]+=.012*b;v[4]+=.012*sin(t*
 export function guard(k,t){const G=GUARD[k];if(!G)return null;const b=sin(t*TAU),q=sin(t*TAU-.8),v=at0(G,t),p=stand(G.b,G);p.hips.p[1]+=.006*b;p.arm={L:guardArm(G,q),R:{}};p.wield=wield(v,G,{pull:G.draw?.97+.03*b:0,show:G.draw||k=='cerbatana'?1:undefined});return p}
 // Blows are staged like drawn animation: the wind-up is held, the blow itself takes about a tenth of a second, and the last pose is held before going back.
 // SNAP = seconds of the blow. Chains, lashes and staffs that call magic keep the timing of their table
-const SNAP={daga:.10,estoque:.13,una:.115,sombrilla:.115,asta:.12,baston:.12,baculo:.13,dos:.135,corte:.145},HEAVY={dos:1.12,corte:1.15,asta:1.05};
+const SNAP={daga:.10,estoque:.13,una:.115,sombrilla:.115,taza:.115,asta:.12,baston:.12,baculo:.13,dos:.135,corte:.145},HEAVY={dos:1.12,corte:1.15,asta:1.05};
 const bold=(b,i)=>i?[b[0]*1.1,b[1]*1.1,b[2]*1.3+.02,b[3]*1.25+.014,b[4]*1.8]:[b[0]*1.05,b[1]*1.1,b[2]+.02,b[3]+.022,b[4]-.015];
 const PLAN={};
 // a chain of blows of one family, in seconds: keys of the swing and when each one lands
@@ -91,7 +91,7 @@ function plan(k,list,blunt){const id=k+list+(blunt?'b':'');if(PLAN[id])return PL
  const dur=t+.40*h+.05;K.push([dur-.05,g],[dur,g]);return PLAN[id]={dur,hits,K:K.map(([q,v])=>[q/dur,v])}}
 function swing(k,list,t,blunt){const G=GUARD[k],P=plan(k,list,blunt),K=P.K,v=track(t,K),e=.02/P.dur,dv=abs(track(min(1,t+e),K)[13]-track(max(0,t-e),K)[13]),p=stand(v.slice(9),{...G,lift:min(.030,dv*.6)});p.arm={L:guardArm(G,sin(t*TAU)),R:{}};
  let l=0;if(k=='latigo')for(const i of P.hits){const d=STRIKE[k][i.i].dur;l=max(l,ss(i.t0-.14*d,i.t0,t*P.dur)*(1-ss(i.t1+.10*d,i.t1+.22*d,t*P.dur)))}p.wield=wield(v,G,{lash:l});return p}
-const CHAIN={una:[0,2,1],sombrilla:[0,1,0],dos:[1,2,0],daga:[1,0,0],estoque:[0,1,0],asta:[0,0,1],corte:[0,2,1],baston:[0,1,0],baculo:[1,1],mangual:[0,1],latigo:[0,1]};
+const CHAIN={una:[0,2,1],sombrilla:[0,1,0],taza:[0,2,1],dos:[1,2,0],daga:[1,0,0],estoque:[0,1,0],asta:[0,0,1],corte:[0,2,1],baston:[0,1,0],baculo:[1,1],mangual:[0,1],latigo:[0,1]};
 const SHOOT={arco:[2.2,2.2],ballesta:[1.9,1.9],fusil:[2,2],pistola:[1.4,1.4],cerbatana:[1.8,1.8]},HURL={lanzar:1.5,dardo:1.2,red:1.6,honda:1.9,una:1.4,daga:1.3};
 export const throws=(g)=>/^(lanzar|dardo|red|honda)$/.test(g.kind)||/^(hacha_mano|martillo_ligero|daga)$/.test(g.type);
 // n = 0 attack, 1 special attack, 2 chain
@@ -139,7 +139,7 @@ function brawl(n){if(BRAWL[n])return BRAWL[n];const L=[['directo','cruzado'],['a
 export const brawler=t=>{const f=brawl(0).f(0),b=sin(t*TAU),q=sin(t*TAU-.8);f.hips.p[1]+=.006*b;f.chest[0]-=.02*b;f.arm.L.fore[1]+=.05*q;f.arm.R.fore[1]+=.05*b;return f};
 function kick(t){const c=ss(.12,.30,t)*(1-ss(.62,.84,t)),x=ss(.20,.45,t)*(1-ss(.48,.74,t)),y=sin(PI*sat((t-.10)/.78)),p=stand([lerp(-.45,-.15,c),lerp(.05,-.12,c),.10-.24*x,0,0]);p.hips.p[2]=lerp(-.006,.050,c);p.hips.p[1]=lerp(-.040,-.020,c);p.foot.R={x:lerp(.040,-.010,c),yaw:lerp(.72,.05,c),z:lerp(-.080,.13,c)+.30*x,y:.20*c+.20*x,pitch:lerp(-.16,-.35,c)+.95*x,toe:1-c};p.foot.L.z=lerp(.085,.045,c);p.foot.L.yaw=lerp(.1,.5,c);p.arm={L:{up:[.5,-.8,.45],fore:[-.1,.75,.7]},R:{up:[.55,-1,lerp(.12,-.35,x)],fore:[-.05,lerp(.95,.1,x),.62]}};p.fist=1;p.kick=1;return p}
 // ---- a portrait with the weapon
-export const PORTRAIT=same({una:{at:[-.62,-.24,.34],d:[-.16,.80,-.58],e:[0,.6,.8]},daga:{at:[-.34,-.30,.68],d:[.62,.76,.20],e:[0,-.2,1]},estoque:{at:[-.20,-.10,.62],d:[.05,1,.04],e:[0,0,1]},sombrilla:{at:[-.44,-.36,.42],d:[.14,.90,-.42]},
+export const PORTRAIT=same({una:{at:[-.62,-.24,.34],d:[-.16,.80,-.58],e:[0,.6,.8]},daga:{at:[-.34,-.30,.68],d:[.62,.76,.20],e:[0,-.2,1]},estoque:{at:[-.20,-.10,.62],d:[.05,1,.04],e:[0,0,1]},sombrilla:{at:[-.44,-.36,.42],d:[.14,.90,-.42]},taza:{at:[-.30,-.34,.66],d:[0,1,.02],e:[.45,0,1]},
  dos:{at:[-.02,-.40,.62],d:[.0,-1,.10],e:[-1,0,0],two:1,plant:1},asta:{at:[-.66,-.24,.34],d:[-.06,1,.02],e:[0,0,1]},corte:'asta',baston:'asta',baculo:'asta',lanzar:'asta',cerbatana:'asta',
  arco:{at:[-.70,-.44,.36],d:[.10,1,.16],e:[-.3,0,1]},ballesta:{at:[-.60,-.46,.36],d:[-.12,.90,-.40],e:[-1,0,0]},fusil:'ballesta',pistola:{at:[-.40,.02,.46],d:[.10,1,.12],e:[-1,0,0]},
  dardo:{at:[-.34,.0,.56],d:[.4,.6,.6]},mangual:{at:[-.60,-.18,.36],d:[-.1,.95,.3]},latigo:{at:[-.60,-.40,.40],d:[-.2,-.2,.95]},honda:{at:[-.52,-.06,.5],d:[0,-1,.1]},red:{at:[-.60,-.10,.4],d:[-.1,-1,.1]}});
@@ -147,7 +147,7 @@ export function portrait(g,t){const a=sin(t*TAU),p={hips:{p:[-.016,-.010+.0016*a
  if(!g?.side)return p;const q=PORTRAIT[g.kind],G=GUARD[g.kind];p.wield=wield(flat({...q,b:G.b},G),{...q},{plant:q.plant});if(q.two){p.hips.r[1]=0;p.chest[1]=0;p.head[1]=0}return p}
 // ---- waiting with the weapon: calm, weight on one leg, breathing
 const HIPHAND={waist:[.030,.014,.012],pole:[1,.05,-.55],hand:[0,0,.35]},CHIN={chin:[.040,-.062,.026],pole:[.75,-1,.45]};
-const WAIT=same({una:{at:[-.50,-.80,.26],d:[.10,-.56,.82],e:[0,-.8,-.5],free:HIPHAND,y:-.30},sombrilla:'baculo',estoque:{at:[-.48,-.78,.30],d:[.16,-.70,.70],e:[-.2,-.7,-.6],free:HIPHAND,y:.25},daga:{at:[-.40,-.62,.40],d:[.42,-.62,.66],e:[0,-.7,-.7],free:HIPHAND,y:-.35},
+const WAIT=same({una:{at:[-.50,-.80,.26],d:[.10,-.56,.82],e:[0,-.8,-.5],free:HIPHAND,y:-.30},sombrilla:'baculo',taza:{at:[-.34,-.40,.62],d:[0,1,.02],e:[.35,0,1],free:HIPHAND,y:-.12},estoque:{at:[-.48,-.78,.30],d:[.16,-.70,.70],e:[-.2,-.7,-.6],free:HIPHAND,y:.25},daga:{at:[-.40,-.62,.40],d:[.42,-.62,.66],e:[0,-.7,-.7],free:HIPHAND,y:-.35},
  dos:{at:[-.16,-.60,.56],d:[-.52,-.66,.54],e:[-.4,-.4,-.8],two:1,y:.18},asta:{at:[-.66,-.26,.30],d:[-.02,1,.03],e:[0,0,1],free:HIPHAND,y:-.10},corte:{at:[-.44,-.74,.34],d:[.90,-.28,.30],e:[-.1,-1,.1],two:1,y:-.12},baston:{at:[-.38,-.62,.40],d:[.84,.42,.20],e:[0,0,1],two:1,y:-.1},
  baculo:{at:[-.60,-.30,.40],d:[-.02,1,.04],e:[0,0,1],free:HIPHAND,y:-.15},lanzar:'asta',cerbatana:'asta',arco:{at:[-.56,-.74,.30],d:[.10,.52,.84],e:[0,-.84,.52],free:HIPHAND,y:-.2},ballesta:{at:[-.44,-.52,.46],d:[.46,-.56,.66],e:[-1,0,0],free:HIPHAND,y:-.2},fusil:{at:[-.44,-.40,.44],d:[.10,.94,-.30],e:[-1,0,0],free:HIPHAND,y:-.2},
  pistola:{at:[-.44,-.02,.44],d:[.08,1,.10],e:[-1,0,0],free:HIPHAND,y:-.25},dardo:{at:[-.38,-.30,.56],d:[.3,.5,.8],e:[0,-1,0],free:HIPHAND,y:-.2},mangual:{at:[-.56,-.48,.44],d:[-.1,.82,.55],e:[0,-.4,.9],free:HIPHAND,y:-.25},latigo:{at:[-.56,-.66,.44],d:[-.1,-.1,1],e:[0,-1,0],free:HIPHAND,y:-.25},honda:{at:[-.52,-.30,.5],d:[0,-1,.1],e:[0,.1,1],free:HIPHAND,y:-.2},red:{at:[-.60,-.20,.4],d:[-.1,-1,.1],e:[0,.1,1],free:HIPHAND,y:-.2}});

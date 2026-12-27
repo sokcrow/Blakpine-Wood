@@ -50,7 +50,7 @@
     else if (slot === 'hombros') m = /^capa|^manto/.test(id) ? tuck(spin(flat(m, .3), RY(PI)), wide * 1.12, wide * 2.3, .055) : id === 'banda' ? face(flat(m, .3)) : tuck(flat(m, .3), wide * 1.12, wide * 2.3);
     else if (slot === 'pies') m = two((q, s) => drop(spin(q, RY(s * .1)), s * .068));
     else if (slot === 'manos') m = two((q, s) => { spin(q, RZ(s * -arm)); return drop(face(flat(q, .55)), s * .075, 0, 0); });
-    else if (slot === 'cabeza') { if (id === 'caperuza') m = face(flat(m, .42)); }
+    else if (slot === 'cabeza') { if (/^(caperuza|capucha_piel)$/.test(id)) m = face(flat(m, .42)); }
     else if (id === 'aretes') m = two((q, s) => drop(face(q), s * .022));
     else if (slot === 'cara' || slot === 'cuello') m = face(flat(m, slot === 'cara' ? .6 : .45));
     return drop(m);
@@ -80,6 +80,6 @@
     function photo(id, w, h, px = 72) { const at = sheet && cell(id); if (!at) return null; const c = root.document.createElement('canvas'), W = c.width = w * px, H = c.height = h * px, s = min(W, H) * (w === h ? 1 : 1.12); c.getContext('2d').imageSmoothingQuality = 'high'; c.getContext('2d').drawImage(sheet, ...at, at[2], (W - s) / 2, (H - s) / 2, s, s); return c; }
     return {get, ask, copy, exhibit, photos, photo, dispose() { alive = false; for (const j of free) j.dispose(); made.clear(); }};
   }
-  const PHOTOS = root.document?.currentScript?.src ? new URL('doblado.webp?v=20261227-doblez', root.document.currentScript.src).href : null;
+  const PHOTOS = root.document?.currentScript?.src ? new URL('doblado.webp?v=20261227-invierno', root.document.currentScript.src).href : null;
   return {PHOTOS, IDS, SHEET, DUMMY, spec, folded, cell, create};
 });

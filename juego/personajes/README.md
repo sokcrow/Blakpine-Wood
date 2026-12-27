@@ -1,6 +1,6 @@
 # Personajes 3D de Lumen
 
-Los personajes salen del «Motor de personajes» de Sok. `motor/` es una copia tal cual de sus módulos: no se edita aquí. Cuando él cambie su motor, se copian otra vez los archivos y se empaqueta.
+Los personajes salen del «Motor de personajes» de Sok. `motor/` es una copia tal cual de sus módulos: no se edita aquí. Cuando él cambie su motor, se copian otra vez los archivos y se empaqueta. Versión actual: 2.44. Sus huesos de ayuda (cadera, rodilla, regazo, punta de dedos) se reparten entre los de siempre en `taller.js`, porque el juego también mueve el cuerpo por su cuenta.
 
 ## Piezas
 

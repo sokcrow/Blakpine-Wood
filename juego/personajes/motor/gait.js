@@ -16,9 +16,9 @@ export const GAITS={
  saltarina:st({n:'saltarina',tempo:.76,S:1.02,lift:1.9,x:.004,bob:2.4,push:1.1,roll:1.1,turn:1.2,twist:1.15,arm:1.3,out:.10,bend:.12,head:-.05,rx:.004,ryaw:-.06,rtempo:.8,rout:.03,hand:'abierta'})};
 export const WALKS=['auto',...Object.keys(GAITS)];
 // what each body does when nobody says otherwise
-const BY={delgada:'ligera',delgado:'suelta',curvy:'pasarela',fuerte:'pesada',musculoso:'firme',reloj:'pasarela',esbelto:'elegante',atletico:'deportiva',robusto:'pesada',esbelta:'elegante',atleta:'deportiva',voluptuosa:'pasarela',nino:'saltarina',adolescente:'suelta'};
+const BY={delgada:'ligera',delgado:'suelta',curvy:'pasarela',fuerte:'pesada',musculoso:'firme',reloj:'pasarela',esbelto:'elegante',atletico:'deportiva',robusto:'pesada',esbelta:'elegante',atleta:'deportiva',voluptuosa:'pasarela',voluptuosa_adulta:'pasarela',esbelta_joven:'elegante',nino:'saltarina',adolescente:'suelta'};
 // neighbours that share a style still differ a little
-const TWEAK={curvy:{roll:1.3,x:-.014,shift:.014},voluptuosa:{tempo:1.12,roll:1.7,bob:1.1},robusto:{x:.034,yaw:.26,tempo:1.24,roll:1.4,rout:.19,out:.22},atleta:{roll:1.2,x:-.008,out:.05,tempo:.92},esbelta:{roll:1.05,x:-.014},adolescente:{tempo:.98,chest:.15,arm:.9}};
+const TWEAK={curvy:{roll:1.3,x:-.014,shift:.014},voluptuosa:{tempo:1.12,roll:1.7,bob:1.1},robusto:{x:.034,yaw:.26,tempo:1.24,roll:1.4,rout:.19,out:.22},atleta:{roll:1.2,x:-.008,out:.05,tempo:.92},esbelta:{roll:1.05,x:-.014},voluptuosa_adulta:{tempo:1.08,roll:1.5,bob:1.05},esbelta_joven:{roll:1.1,x:-.012},adolescente:{tempo:.98,chest:.15,arm:.9}};
 export function gaitOf(build,walk='auto'){const k=walk=='auto'||!GAITS[walk]?BY[build]||'normal':walk;return walk=='auto'&&TWEAK[build]?{...GAITS[k],...TWEAK[build]}:GAITS[k]}
 const swing=(a,out,bend,cr)=>({up:[out,-cos(a),sin(a)],fore:[out*.35-cr*max(0,a),-cos(a+bend),sin(a+bend)]});
 export function walk(t,c,step){const g=c.gait||BASE,o={duty:.6,S:.125*g.S*(c.leg||1),strike:.40*g.strike,push:.62*g.push,lift:.030*g.lift},k=cos(t*TAU),s=sin(t*TAU-.35),w=min(1.2,c.sway)*g.roll,q=g.arm,n=g.twist;

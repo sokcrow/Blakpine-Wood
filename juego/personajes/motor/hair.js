@@ -13,6 +13,8 @@ export const LINE=[[0,101],[.5,99],[1,102],[1.5,111],[1.9,119],[2.2,137],[2.42,1
 // hair is modelled on a head of size 1 and then grows or shrinks with the real one
 export const unit=B=>{const k=B.spec.head;return B.head.map(r=>r.map(([x,y,z])=>[x/k,291-(291-y)/k,(z-(1-k)*10)/k]))};
 export const roots=(B,k)=>{const HD=unit(B),P=[],J=(c,i)=>(i%2?1:-1)*(c<2?4.5:c<2.9?2.5:4);for(let c=k=='f'?0:3,i=0;c<=(k=='f'?3.001:6.001);c+=k=='f'?.13:.16,i++)P.push([Math.abs(scalp(HD,c,table(LINE,c),262)[0]),table(LINE,c)+J(c,i)]);return P.map(([x,y])=>{const q=B.hp([x,y,0]);return[q[0],q[1]]})};
+// the same line seen from the side, front to back: [-depth, height]
+export const sideRoots=B=>{const HD=unit(B),P=[],J=(c,i)=>(i%2?1:-1)*(c<2?4.5:c<2.9?2.5:4);for(const[a,b,d]of[[0,3.001,.13],[3,6.001,.16]])for(let c=a,i=0;c<=b;c+=d,i++){const p=scalp(HD,c,table(LINE,c),262),q=B.hp([p[0],table(LINE,c)+J(c,i),p[2]]);P.push([-q[2],q[1]])}return P};
 // ---- dye. Every lock knows where it grows, in which layer it lies and to which side it falls, so three things can be mixed on any hairdo:
 // splitColor (each half of the head its own colour), locks + streakColor (only some locks painted) and innerColor (the layer underneath)
 // S: {f0,f1 faces, x,y,z middle, w width, g lock it belongs to, zone, under, half}
@@ -32,6 +34,8 @@ function dye(g,h,S,shell){const inner=h.innerColor,split=h.splitColor,kind=h.loc
   const y=mid(F)[1];if(inner&&(s.zone=='tied'?s.under:fade?y>(s.zone=='back'?104:124)&&mid(F)[2]<46:y>(s.under?150+s.g*37%26:176)&&(s.under||i>=2&&/back|sides/.test(s.zone)))){F.chart='mechon_i';continue}
   if(split&&(s.half??(Math.abs(s.x)<Math.max(9,s.w*.55)?mid(F)[0]:s.x))>0)F.chart='mechon_2'}
  for(let j=shell[0];j<shell[1];j++){const F=g.F[j],m=mid(F);if(!/^pelo_[fbs]$/.test(F.chart))continue;const v=F.chart.slice(4);if(inner&&m[1]>(fade?112:182)&&(fade?Math.abs(m[0])>58||m[2]<-20:m[2]<34))F.chart='pelo_i'+v;else if(split&&m[0]>0)F.chart='pelo_2'+v}}
+// locks that rest on the shoulders stay with them when the head turns (character.js, softHair)
+export const RESTS=Symbol('rests');
 export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape('Cabello',{mat:'pelo',layer:9,sides:true}),W='Head',HD=unit(B),vol=h.volume??1,R=rng((h.seed||1)*7919),len=h.length??.5,wave=h.wave??.35,flare=h.flare??.4,jit=a=>(R()-.5)*2*a;
  const at=colAt;
  // point on the skull at column c (0 = nose, 3 = left ear, 6 = nape), height y, pushed out by e
@@ -46,7 +50,7 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
  let lane=0,zone='back',lock=0,layer=0;const recs=[],shell=[0,0];const TIP=q=>q.w<1.5?.04:null;
  const strand=(pts,o={})=>g.solid(()=>{const K=pts.length-1;pts.forEach((q,k)=>{const t=k/K,v=TIP(q)??(o.free?table([[0,.3],[.5,.5],[.85,.55],[1,.3]],t):table([[0,.08],[.35,.16],[.7,.42],[.9,.5],[1,.3]],t))*(o.ink??1);for(let i=0;i<4;i++)(g.inkW??=[])[g.P.length+k*4+i]=v});const rows=pts.map((q,k)=>{const d=norm(sub(pts[Math.min(pts.length-1,k+1)].p,pts[Math.max(0,k-1)].p)),s=norm(cross(d,q.n)),n=cross(s,d),w=q.w,sag=o.free?0:w*w/170,P=(a,b)=>add(q.p,add(mul(s,a),mul(n,b))),r=o.roll||0;
    return g.ring([P(-w,-sag+(r<0?2:-1)),P(w*r,w*(o.ridge??.36)),P(w,-sag+(r>0?2:-1)),P(-w*r*.5,-w*(o.depth??.26)-1)],o.wt||W)});
-  const f0=g.F.length;g.loft(rows,'pelo');g.cap(rows[0],'pelo');g.cap(rows.at(-1),'pelo',true);let len0=0;const D=pts.map((q,k)=>{if(k)len0+=Math.hypot(...sub(q.p,pts[k-1].p));return clamp((q.d??(o.d0!=null?o.d0+len0:q.p[1]+19))/1000,.001,.999)}),a=(lane++%4)*.2;
+  const f0=g.F.length;g.loft(rows,'pelo');/* a lock that lies on others has no underside until near its tip */if(o.thin)g.F=g.F.filter((F,j)=>j<f0||!(F.tag?.i>1&&F.tag.r<K*o.thin));g.cap(rows[0],'pelo');g.cap(rows.at(-1),'pelo',true);let len0=0;const D=pts.map((q,k)=>{if(k)len0+=Math.hypot(...sub(q.p,pts[k-1].p));return clamp((q.d??(o.d0!=null?o.d0+len0:q.p[1]+19))/1000,.001,.999)}),a=(lane++%4)*.2;
   for(let j=f0;j<g.F.length;j++){const F=g.F[j],{r,i}=F.tag||{};F.chart=o.streak?'mecha':'mechon';F.uv=i<2?[[a+i*.1+.004,D[r]],[a+i*.1+.004,D[r+1]],[a+i*.1+.096,D[r+1]],[a+i*.1+.096,D[r]]]:F.f.map((_,q)=>[q<2?.88:.94,D[r??0]])}
   let x=0,y=0,z=0,n=0,wm=0;for(const q of pts){x+=q.p[0]*q.w;y+=q.p[1]*q.w;z+=q.p[2]*q.w;n+=q.w;wm=Math.max(wm,q.w)}recs.push({f0,f1:g.F.length,x:x/n,y:y/n,z:z/n,w:wm,g:o.lock??++lock,zone:o.zone||zone,under:!!(o.under??(zone=='back'&&layer==1&&!fade)),half:o.half})});
  const TR=B.D.torso,zF=TR[1][2]+TR[1][4]+14,zB=Math.min(TR[0][3],TR[1][3],TR[2][3])-14;const both=f=>{f(1);f(-1)},shaved=h.back=='rapado',fade=h.back=='degradado',E=shaved?3:12;
@@ -79,10 +83,23 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
     p[0]=X+(o.prof?1:m)*A*wv*Math.sin(s)+m*cu*(6+wave*(o.curl??30))*(o.r||1);p[2]=lerp(q[2],zM-L-6*wave,u)-A*.5*wv*Math.cos(s);p[1]=y-cu*cu*wave*(o.curl??30)*.73}
    if(o.inner&&y<236)continue;P.push({p,n:o.inner?norm([-p[0]*.3,0,90]):y>220?norm([p[0]*.45,0,-90]):outN(p,y),d,w:Math.max(.3,w*clamp(.12+d/105)*table([[0,1],[.3,1],[.62,1.1],[.84,.85],[.94,.42],[1,.005]],t))})}
   strand(P,{roll:.28*m*(o.r||1),ridge:.3,wt:hang,ink:.45,under:o.inner?true:h.back=='largo'&&!L})};
+ // ---- long hair that follows the head: a = 0 falls from the middle of the nape, 1 from over the ear. Down to the ears it lies on the skull; then it draws
+ // near the neck in one line and rests on shoulders and back. Every lock keeps the depth of the body at its own place, so from above the whole is a U
+ const RT=B.rows.torso,AB=Math.min(B.D.arm[0][5],B.D.arm[1][5],-30),CX=B.D.cap[0],soon=p=>{const k=clamp((p[1]-226)/96);return k<=0?W:{Head:1-k,Chest:k,[RESTS]:1}},backAt=(x,y)=>{x=Math.abs(x);const at=r=>{for(let c=6;c>3;c--){const p=r[c],q=r[c-1];if(x<=q[0])return lerp(p[2],q[2],clamp((x-p[0])/Math.max(1,q[0]-p[0])))}return r[3][2]};let i=0;while(i<5&&TR[i+1][0]<y)i++;const t=clamp((y-TR[i][0])/(TR[i+1][0]-TR[i][0]));return Math.min(lerp(at(RT[i]),at(RT[i+1]),t),/* and the shoulder, wherever it stands out behind */lerp(-24,AB,smooth(CX*.45,CX*.8,x)*smooth(306,338,y)))},
+  drape=(a,ye,w,o={})=>{const m=a<0?-1:1,b=Math.abs(a),longEar=!/^humana$/.test(B.spec.ear||'humana'),/* a long ear stays in sight: the locks go down behind it */c0=6-m*b*(longEar?2.15:2.72),L=o.lay||0,n=clamp(Math.round((ye-(o.from||40))/42),8,15),P=[],A=(4+wave*31)*(o.amp??1),lam=o.lam||250-wave*60,curl=o.curl??6+wave*30,ph=o.ph||0,sm=u=>u*u*(3-2*u),D=80+ye-61,d0=o.from?o.from+19:5,X=(o.X||84+flare*66)*Math.sin(b*1.42);let deep=0;
+   for(let k=0;k<=n;k++){const t=k/n,d=lerp(d0,D,t),y=d<80?44+17*(d/80)**2:d-19,f=clamp((y-200)/(ye-200)),e=E+5+L+(8+flare*7)*Math.sin(Math.PI*clamp(d/330)**.8),cu_=c0-m*b*(longEar?1.15:.62)*(1-sm(clamp((y-70)/(longEar?95:140)))),q=surf(cu_,Math.min(y,214),Math.max(e,earE(cu_,Math.min(y,214))*.8+L*.5+3));let p=[q[0],y,q[2]];
+    if(y>190){const u=sm(clamp((y-196-30*b)/(150-34*b))),nk=Math.exp(-(((y-292)/52)**2)),x=X*m*(o.prof?table(o.prof,f):lerp(.86,1,sm(clamp((y-300)/150)))*(1-.12*clamp((f-.72)/.28))),
+      /* never through what it rests on, and once pushed out it hangs from there */z0=Math.min(backAt(x+8,b<.7?Math.max(y,348):y),lerp(zB+14,-22,b*b))-(B.caped?/* flat under a cape */3+L*.35:15+(o.body||0)*Math.sin(Math.PI*clamp(f))+9*(1-b*b)+L*(1.25-.75*f));deep=y>330?Math.min(deep,z0):z0;
+      p[0]=lerp(q[0],x,u)*(1-.05*nk);p[2]=lerp(q[2],y>330?deep:z0,u)+nk*(1-b)*4;
+      const wv=sm(clamp((y-205)/160))*(1-.35*b*b),s=(y-200)/lam*2*Math.PI+ph,g_=b*1.42*m,cu=clamp((f-.74)/.26)**2,sw=A*wv*Math.sin(s)+m*cu*curl*(o.r||1);p[0]+=sw*Math.cos(g_*.8);p[2]+=Math.min(6,Math.abs(sw))*Math.sign(sw)*m*Math.sin(g_*.8)*.5-A*.5*wv*Math.max(-.3,Math.cos(s));p[1]=y-cu*cu*wave*22;
+      /* and never into the figure as it is dressed: the wave and the width of the lock count too */if(B.rest&&y>296){const h=w*.62,z=Math.min(...[-h,0,h].flatMap(q=>[-16,2].map(v=>B.rest(p[0]+q,p[1]+v))))-(B.caped?3:5+w*.34)-L*.45;if(p[2]>z)p[2]=Math.max(z,p[2]-46*smooth(296,322,y))}}
+    const g_=b*1.42*m,s0=outN(p,y),dn=sm(clamp((y-150)/130)),nn=[Math.sin(g_),0,-Math.cos(g_)];
+    P.push({p,n:norm(s0.map((v,i)=>lerp(v,nn[i],dn))),d,w:Math.max(.3,w*(o.from?table([[0,.05],[.14,.62],[.3,1]],t):clamp(.12+d/105))*table([[0,1],[.3,1],[.60,1.08],[.82,.80],[.93,.42],[1,.005]],t))})}
+   strand(P,{roll:.28*m*(o.r||1),ridge:.32,depth:.30,wt:soon,thin:L?.62:0,ink:.45,under:!L})};
  // ---- strand combed over the skull from (c0,y0) into a tie at (c1,y1)
  const comb=(c0,y0,c1,y1,w,o={})=>{const n=o.n||5,P=[];for(let k=0;k<=n;k++){const t=k/n,c=lerp(c0,c1,t),y=lerp(y0,y1,Math.pow(t,o.py||1))+(o.arc||0)*Math.sin(t*Math.PI),p=surf(c,y,Math.max(earE(c,y),o.point?lerp(1,E+4,clamp(t*3.2)):E+3+(o.e||0))+(o.bulge??6)*Math.sin(Math.PI*t));if(y>215){const u=clamp((y-215)/60)*.22;p[0]*=1-u;p[2]*=1-u*.8}P.push({p,n:outN(p,y),w:w*table(o.point?[[0,.12],[.14,.75],[.35,1],[.7,1],[.88,.55],[1,.01]]:[[0,.35],[.3,1],[.7,.85],[1,.36]],t),d:o.point?40+t*300:null})}strand(P,{roll:o.roll??.25,ridge:o.ridge??.4,ink:o.ink,under:y0>=200||y0>=186&&Math.abs(c0-6)<1})};
  // one tuft of wool: it leaves the scalp, swells and rolls back under itself
- const puff=(c,y,z,w,s=1)=>{const m=lane%2?1:-1,j=jit(.10);strand(spline([[0,-30,E-4],[.02*m,-27,E+15*s],[.06*m,-8,E+31*s],[.09*m,16,E+33*s],[.05*m,35,E+21*s],[-.04*m,38,E+3]].map(([a,b,e])=>[a,b,e>E+9?E+(e-E)*1.22:e]).map(([a,b,e],i)=>{const cc=c+j+a*z,q=surf(cc,y+b*(.7+s*.3),Math.min(((c%12)+12)%12,12-((c%12)+12)%12)<2.6&&y>90?Math.min(e,E+16*s):e);return{p:q,n:outN(q,y+b),w:w*[.40,.84,1.08,1.14,.94,.34][i]}}),7),{free:1,ridge:.40,depth:.46,roll:m*.12,ink:1,d0:50+lane%5*24,under:y>205})};
+ const puff=(c,y,z,w,s=1)=>{const m=lane%2?1:-1,j=jit(.10);strand(spline([[0,-30,E-4],[.02*m,-27,E+15*s],[.06*m,-8,E+31*s],[.09*m,16,E+33*s],[.05*m,35,E+21*s],[-.04*m,38,E+3]].map(([a,b,e])=>[a,b,e>E+9?E+(e-E)*1.22:e]).map(([a,b,e],i)=>{const cc=c+j+a*z,q=surf(cc,y+b*(.7+s*.3),Math.min(((c%12)+12)%12,12-((c%12)+12)%12)<2.6&&y>90?Math.min(e,E+16*s):e);return{p:q,n:outN(q,y+b),w:w*[.40,.84,1.08,1.14,.94,.34][i]}}),h.back=='vellon_largo'?5:7),{free:1,ridge:.40,depth:.46,roll:m*.12,ink:1,d0:50+lane%5*24,under:y>205})};
  const low=y=>{const p=surf(6,y,E+4);const u=clamp((y-215)/60)*.22;return[0,p[1],p[2]*(1-u*.8)]};
  // ---- free bundle hanging from a tie: strands around a core, tips of different length curling away
  const tail=(b,o)=>{const L=o.len,N=o.n||6,sp=o.spread??22,out=norm([o.out[0],0,o.out[1]]),sd=[-out[2],0,out[0]],dr=o.drift||[0,0],lift=o.lift??12,w=o.w||17;
@@ -112,26 +129,26 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
   if(h.back=='pixie'){bk([[4.15,250+k*.6,22,0,.05],[4.85,264+k*.6,25,0],[5.5,272+k*.6,25,0],[6,276+k*.6,23,0]],{e:-3,bulge:7,rest:2,lim:290,split:.5});bk([[3.1,166,22,0,.15],[3.75,184,25,0,.05],[4.45,208+k*.5,27,2,.1],[5.15,222+k*.5,27,2,.1],[5.8,230+k*.5,24,2]],{e:4,bulge:11,rest:9,split:-.6,ear:0});bk([[3.4,138,21,4,.2],[4.2,158,24,6,.2],[5.0,170,24,6,.2],[5.7,176,22,6]],{e:9,bulge:13,rest:15,split:.6,ear:0})}
   // sides shaved close, long only on top
   if(fade)bk([[2.75,126,23,0,.1],[3.4,128,25,0,.1],[4.15,136,26,0,.1],[4.9,150,26,0],[5.6,160,24,0]],{e:2,bulge:9+len*8,rest:7,split:.5,ear:0});
+  /* it goes round head and neck like a U, from ear to ear, in three layers of locks of different width and length. Every long style falls like this;
+     each one has its own length, width and wave */
+  /* over: another layer covers the crown, so the locks start under it; few: without the last one */
+  const fall=(y,o={})=>{const w_=o.w||1,F0=o.over?{from:o.over}:{},go=(L,e)=>L.forEach(([a,l,w,ph],i)=>{for(const m of a?[1,-1]:[1])drape(m*a,Math.max(250,y*l+jit(e.jit)),w*w_,{...o,...e,amp:e.amp*(o.amp||1),ph:ph*(o.k||1)+(m<0&&a<.6?.45:0),r:a>.6||!(i%2)?1:-.7})});
+   go([[0,1,37,0],[.21,.99,37,.3],[.42,.96,36,.6],[.62,.91,34,.9],[.81,.84,31,1.2],[.98,.76,26,1.5]],{lay:0,jit:8,amp:1.15,...F0});if(o.few>1)return;
+   go([[.11,.93,30,.9],[.32,.88,31,1.2],[.53,.82,30,1.5],[.73,.75,28,1.8],[.92,.66,23,2.1]],{lay:9,jit:12,amp:1.3,...F0});if(o.few)return;
+   go([[.02,.80,18,1.7],[.25,.74,20,2.0],[.47,.70,19,2.3],[.68,.61,18,2.6]],{lay:17,jit:12,amp:1.4,from:128})};
+  if(h.back=='largo')fall(430+len*330);
   // wolf cut: spiky short crown over a thin long nape
-  if(h.back=='lobo'){const y=330+len*120;bk([[3.75,y*.86,21,10,.1],[4.45,y*.95,24,8,-.1],[5.15,y,25,10,.1],[5.7,y*1.02,23,8,-.1],[6,y*1.04,20,6]],{bulge:9,rest:9,gather:.24,split:.5});bk([[2.95,226,25,20,.2],[3.75,240,28,24,-.15],[4.55,252,29,24,.2],[5.35,258,28,20,-.15]],{e:7,fp:3,bulge:15,lift:10,split:.8});bk([[3.3,178,24,20,.25],[4.25,188,27,24,-.2],[5.2,196,27,24,.2],[5.85,198,22,18]],{e:12,fp:3,bulge:15,lift:12,split:-.8})}
+  if(h.back=='lobo'){const y=330+len*120;fall(y+18,{X:66+flare*22,amp:.6,curl:-6,w:.86,over:120,few:1});bk([[2.95,226,25,20,.2],[3.75,240,28,24,-.15],[4.55,252,29,24,.2],[5.35,258,28,20,-.15]],{e:7,fp:3,bulge:15,lift:10,split:.8});bk([[3.3,178,24,20,.25],[4.25,188,27,24,-.2],[5.2,196,27,24,.2],[5.85,198,22,18]],{e:12,fp:3,bulge:15,lift:12,split:-.8})}
   // a mane wider than the shoulders that ends in big curls
   // one bell from crown to tips: no pinch at the neck, neighbours wave together, light locks inside and in front
-  if(h.back=='melenon'){const y=690+len*400,X=164+flare*70,pr=[[0,.60],[.12,.66],[.35,.84],[.62,1],[.82,.98],[1,.78]],o={prof:pr,curl:34,lam:215-wave*25,amp:.72},go=(L,e)=>{for(const[c,x,l,w]of L)for(const m of x<.05?[1]:[1,-1])mane(m>0?c:12-c,m*X*x,y*l+jit(14),w,{...o,ph:m*x*1.3,...e})};
-   go([[6,.01,1,40],[5.55,.24,1.01,42],[5.1,.46,.98,43],[4.6,.66,.94,43],[4.1,.84,.88,42],[3.6,1,.80,38]],{});
-   go([[5.78,.12,.90,34],[5.3,.36,.90,36],[4.8,.57,.86,36],[4.3,.77,.80,36],[3.75,.95,.71,34],[3.3,1.07,.62,28]],{lay:13,amp:.85});
-   go([[5.4,.16,.93,44],[4.9,.44,.92,46],[4.4,.70,.87,44],[3.9,.92,.79,38]],{lay:-7,inner:1});
+  if(h.back=='melenon'){const y=690+len*400,X=130+flare*74;fall(y,{X,prof:[[0,.74],[.14,.80],[.34,.95],[.6,1.04],[.82,1],[1,.80]],lam:215-wave*25,amp:.95,curl:34,body:9,w:1.16});
    both(m=>{fan(2.95*m,3.2*m,300,30,{bulge:17,e:4,split:m*.6});fan(2.55*m,2.62*m,440+len*170,30,{e:6,rest:7,lim:236,bulge:12,sway:.12+.20*wave,ph:m>0?.6:3.7,roll:.3*m,hook:-.12*m,split:m*.5})})}
   // long wavy fall: close to the head, widest at the elbows, locks of many lengths that end in hooked points
-  if(h.back=='cascada'){const y=610+len*330,X=138+flare*84,pr=[[0,.64],[.10,.67],[.28,.82],[.52,.96],[.78,1],[1,.92]],o={prof:pr,curl:62,lam:420-wave*70,amp:.62},go=(L,e)=>{for(const[c,x,l,w,r]of L)for(const m of x<.05?[1]:[1,-1])mane(m>0?c:12-c,m*X*x,y*l+jit(10),w,{...o,ph:m*(.5+x*.9)+(e.lay||0)*.05,r:r||1,...e})};
-   go([[6,.01,.97,38],[5.55,.24,1,40],[5.1,.46,.97,41],[4.6,.67,.95,41],[4.1,.86,.93,40],[3.6,1,.90,37]],{});
-   go([[5.72,.14,.90,38],[5.2,.40,.86,38],[4.6,.68,.80,37],[4.0,.92,.84,35],[3.4,1.07,.78,31]],{lay:12,amp:.8});
-   go([[5.5,.20,.66,22,-1],[4.35,.80,.56,22,-1]],{lay:22,amp:.95});
-   go([[5.4,.16,.93,44],[4.9,.44,.92,46],[4.4,.70,.87,44],[3.9,.92,.79,38]],{lay:-7,inner:1});
+  if(h.back=='cascada'){const y=610+len*330,X=100+flare*66;fall(y,{X,prof:[[0,.80],[.12,.84],[.32,.95],[.6,1.02],[.82,1],[1,.90]],lam:420-wave*70,amp:1,curl:46,body:5,w:1.08});
    both(m=>{const q=c=>m>0?c:12-c;fan(q(3.0),q(3.35),300,29,{bulge:15,e:4,split:m*.6});fan(q(2.85),q(3.3),226,24,{flick:46,fp:4,e:8,lift:20,bulge:12,ear:.9})})}
-  function waves(y,X,k){const pr=[[0,.62],[.12,.74],[.34,.94],[.6,1],[.82,.94],[1,.74]],o={prof:pr,curl:30,lam:206-wave*20,amp:.74*k},go=(L,e)=>{for(const[c,x,l,w,r]of L)for(const m of x<.05?[1]:[1,-1])mane(m>0?c:12-c,m*X*x,y*l+jit(12),w,{...o,ph:m*x*1.5+(e.lay||0)*.12,r:r||1,...e})};
-   go([[6,.01,1,40],[5.5,.25,1,42],[5.0,.48,.98,43],[4.5,.69,.95,43],[4.0,.87,.90,42],[3.5,1,.83,38]],{});go([[5.72,.14,.88,36,-1],[5.2,.38,.86,38],[4.7,.60,.82,38,-1],[4.2,.80,.76,37],[3.6,1.0,.68,34,-1]],{lay:15,amp:1.15*k});go([[5.4,.16,.93,44],[4.8,.48,.91,46],[4.2,.78,.86,42]],{lay:-7,inner:1});
+  function waves(y,X,k){fall(y,{X,prof:[[0,.80],[.12,.86],[.34,.98],[.62,1.04],[.84,.98],[1,.80]],lam:206-wave*20,amp:1.05*k,curl:30,body:7,k:1.2,w:1.1,over:140,few:1});
    // in front of the shoulders: locks that swing in and out and end in a curl
-   both(m=>{const q=c=>m>0?c:12-c,y1=Math.min(y*.86,470);for(const[c,x,l,w,s,o]of[[3.05,80,1,19,1,0],[2.8,62,.82,16,1,5],[3.45,100,.92,19,-1,-5]]){const ye=y1*l,P=[],n=20;
+   both(m=>{const q=c=>m>0?c:12-c,y1=Math.min(y*.86,470);for(const[c,x,l,w,s,o]of[[3.05,80,1,19,1,0],[2.8,62,.82,16,1,5],[3.45,100,.92,19,-1,-5]]){const ye=y1*l,P=[],n=13;
      for(let i=0;i<=n;i++){const t=i/n,Y=lerp(62,ye,t),a=surf(q(c),Math.min(Y,226),E+9+o*.6+13*Math.sin(Math.PI*clamp((Y-60)/230)),250),u=smooth(225,370,Y),v=smooth(180,280,Y),f=(Y-200)/(30-wave*4),A=(5+wave*8)*v;
       P.push({p:[lerp(a[0],m*x,u)+m*s*A*Math.sin(f)-m*s*20*smooth(.84,1,t),Y-6*smooth(.9,1,t),lerp(a[2],Math.max(zF+4,a[2]*.72)+o,u)+A*.5*Math.cos(f)],n:u<.5?outN(a,Y):norm([m*.35,0,1]),d:Y-20,w:w*table([[0,.12],[.12,.7],[.35,1],[.62,1.12],[.82,.9],[.94,.5],[1,.02]],t)})}
      strand(P,{free:1,wt:hang,roll:.28*m*s,ridge:.36,ink:.6})}})}
@@ -139,23 +156,18 @@ export function buildHair(B,h){if(h.back=='calvo')return null;const g=new Shape(
   if(h.back=='rizado'){const s=.46+len*.55,cur=(c,y,z,w)=>{const m=lane%2?1:-1,j=jit(.12);strand(spline([[-.20,-16,E-4],[-.10,-26*s,E+20*s],[.24,-10,E+36*s],[.27,18*s,E+30*s],[.02,24*s,E+13*s],[-.14,10*s,E+16*s]].map(([a,b,e],i)=>{const cc=c+j+m*a*z,q=surf(cc,y+b,Math.min(c,12-c)<2.3&&y>60?E+(e-E)*.55:e);return{p:q,n:outN(q,y+b),w:w*[.4,.9,1.1,1,.7,.01][i]}}),5),{free:1,ridge:.5,depth:.42,roll:m*.25,ink:.6,d0:60+lane%5*22,under:y>198})};
    for(const[y,N,o]of[[52,5,0],[70,10,.5],[94,13,0],[121,16,.5],[148,16,0],[175,16,.5],[202,16,0],[229,16,.5],[252,14,0]])for(let i=0;i<N;i++){const c=(i+o)/N*12,a=Math.min(c,12-c);if(y>74&&a<(y>104?2.75:h.fringe=='ninguno'?0:2.2)||y>220&&a<3.9||y>150&&a<3.05)continue;cur(c,y+jit(5),y<60?2.4:y<80?1.4:.95,15+s*5)}}
   // wool: fat rounded tufts that puff out and roll in, piled over the skull like a cloud; the long one lets a wavy mane out from under it
-  if(/^vellon/.test(h.back)){const lg=h.back=='vellon_largo';if(lg)waves(560+len*330,142+flare*62,1.05);
+  if(/^vellon/.test(h.back)){const lg=h.back=='vellon_largo';if(lg)waves(560+len*330,104+flare*62,1.05);
    for(const[y,N,o,w]of[[56,4,.5,34],[80,8,0,34],[114,10,.5,34],[150,11,0,34],[188,11,.5,34],[226,11,0,33],...(lg?[]:[[262,11,.5,29]])])for(let i=0;i<N;i++){const c=(i+o)/N*12,a=Math.min(c,12-c);if(y>84&&a<(y>120?2.75:2.35)||y>206&&a<2.95)continue;puff(c,y+jit(5),y<60?2.1:y<90?1.35:1,w*(.92+len*.16),(y>240?.70:y>210?.95:1.12)*(.8+len*.5))}}
   // big soft waves with body from the root: a full crown, a wide bell to the chest, ends that roll out
-  if(h.back=='oleada'){const y=430+len*250;waves(y,128+flare*64,1.2);
-   bk([[2.85,292,30,0,-.1],[3.6,300,33,0,.1],[4.45,306,34,0,-.1],[5.3,308,33,0,.1],[6,310,29,0]],{e:10,bulge:30,rest:16,sway:.16,split:.8,jit:8,free:1,ripple:0,ep:[[0,0],[.35,6],[.6,-4],[.8,16],[1,4]]});
+  if(h.back=='oleada'){const y=430+len*250;waves(y,98+flare*62,1.2);
+   bk([[2.85,292,30,0,-.1],[3.6,300,33,0,.1],[4.45,306,34,0,-.1],[5.3,308,33,0,.1],[6,310,29,0]],{e:10,bulge:30,rest:16,sway:.16,jit:8,free:1,ripple:0,ep:[[0,0],[.35,6],[.6,-4],[.8,16],[1,4]]});
    bk([[3.1,226,30,0,.12],[3.95,234,33,0,-.12],[4.85,240,33,0,.12],[5.7,242,30,0,-.1]],{e:17,bulge:34,rest:24,sway:.15,split:-.8,jit:8,free:1,ripple:0,ep:[[0,0],[.4,5],[.64,-5],[.85,14],[1,2]]})}
   if(h.back=='corto'){bk([[3.5,238+k,27,0,.1],[4.35,264+k,31,-2],[5.2,286+k,31,-2],[6,296+k,29,0]],{gather:.26,bulge:13});bk([[3.1,216,24,8,.15],[4.0,230+k*.6,30,6,.25],[4.95,246+k*.6,31,5,.2],[5.75,256+k*.6,25,5,.1]],{e:9,bulge:14,split:-1,hook:-.12})}
-  if(h.back=='melena'){const y=300+len*70;bk([[2.95,y-26,26,-4,-.1],[3.7,y-8,31,-2],[4.55,y+2,32,0],[5.35,y+10,32,0],[6,y+14,30,2]],{bulge:20,sway:.08*wave});bk([[3.3,y-52,24,8,.2],[4.15,y-40,28,10,.15],[5.0,y-34,28,8,-.15],[5.7,y-30,24,8]].map(q=>h.innerColor?[q[0],q[1],q[2]*1.25,...q.slice(3)]:q),{e:11,bulge:20,split:1,hook:.1,sway:.08*wave})}
+  if(h.back=='melena'){const y=300+len*70;fall(y+22,{X:80+flare*30,prof:[[0,1],[.6,1],[1,.86]],amp:.55,curl:-12,body:3,w:1.05,over:110,few:2});bk([[3.3,y-52,24,8,.2],[4.15,y-40,28,10,.15],[5.0,y-34,28,8,-.15],[5.7,y-30,24,8]].map(q=>h.innerColor?[q[0],q[1],q[2]*1.25,...q.slice(3)]:q),{e:11,bulge:20,split:1,hook:.1,sway:.08*wave})}
   if(h.back=='puntas'){const f=32+len*30;bk([[3.55,240+k,24,f*.6,-.15],[4.4,264+k,26,f*.6,.15],[5.25,284+k,26,f*.5,-.1],[6,298+k,24,f*.5]],{gather:.16,fp:3,bulge:12});bk([[3.0,206,26,f*1.1,.2],[3.9,218,30,f*1.25,-.2],[4.75,230,31,f*1.2,.2],[5.6,236,28,f*1.1,-.2]],{e:8,fp:3,bulge:14,lift:16,split:1});bk([[3.4,160,25,f*1.25,.25],[4.4,170,28,f*1.35,-.2],[5.4,178,27,f*1.3,.2]],{e:13,fp:2.8,bulge:13,lift:24,split:-1})}
-  if(h.back=='largo'){const y=430+len*330,X=78+flare*92;
-   // under layer: broad and even; top layer: shorter, its waves half a step later so the locks read one by one
-   for(const[c,x,l,w,ph]of[[6,.01,1.0,38,0],[5.35,.34,1.0,40,.3],[4.7,.64,.97,40,.7],[4.05,.88,.92,38,1.1],[3.35,1.0,.84,33,1.5]])for(const m of x<.1?[1]:[1,-1])mane(m>0?c:12-c,m*X*x,y*l+jit(8),w,{ph});
-   for(const[c,x,l,w,ph]of[[5.68,.17,.92,29,1.7],[5.0,.50,.86,31,2.1],[4.35,.78,.78,31,2.5],[3.65,1.02,.70,28,2.9]])for(const m of[1,-1])mane(m>0?c:12-c,m*X*x,y*l+jit(12),w,{ph:ph+(m<0?.5:0),lay:10,r:l<.75?1:-.6,amp:1.1});
-   both(m=>fan(m>0?2.95:9.05,m>0?3.1:8.9,300,32,{bulge:17,e:3,flick:2,split:m*.6}))}
  }
  // ---- fringe: [start column, end column, tip height, half width, flick]
- zone='fringe';const F=h.fringe,L=h.fringeLength??.5,fy=y=>y+(L-.5)*50,mirr=A=>[...A,...A.filter(q=>q[0]!=0).map(([a,b,...r])=>[-a,-b,...r])],FR={
+ zone='fringe';const F=h.fringe,L=h.fringeLength??.5,fy=y=>y+(L-.5)*50-(B.own?/* his eyes sit higher */B.own.eye+1:0),mirr=A=>[...A,...A.filter(q=>q[0]!=0).map(([a,b,...r])=>[-a,-b,...r])],FR={
   centro:mirr([[2.35,2.5,fy(264),17,3],[1.75,2.05,fy(236),21,6],[1.15,1.42,fy(190),21,8],[.55,.62,fy(186),20,8],[0,.08,fy(228),20,8]]),
   recto:mirr([[2.3,2.38,fy(268),19,0],[2.02,2.06,fy(204),20,1],[1.62,1.66,fy(190),22,2],[.98,1.0,fy(184),22,3],[.33,.34,fy(187),21,4]]),
   // a full blunt curtain down to the bridge of the nose: the eyes stay hidden

@@ -12,7 +12,11 @@ import {CUTS} from './motor/cuts.js';
 const MOVE = ['WeaponL', 'WeaponR', 'Gear1', 'Gear2'];
 /* Cada cuerpo lleva solo los huesos que tiene: los de siempre, y los de mandíbula, cola, alas y dedos cuando le tocan.
  * Los de siempre van primero y en el mismo orden para todos; de ellos depende quien mueve el cuerpo (juego/mundo). */
-const EXTRA = /^(Jaw|Tail\d|TailTip|Wing|Fae|(Index|Middle|Ring|Pinky)(Tip)?[LR]$|ThumbTip)/, CORE = BONES.filter(b => !EXTRA.test(b)), REST = BONES.filter(b => EXTRA.test(b));
+// El motor trae además huesos de ayuda (cadera, rodilla, regazo, punta de los dedos) que solo se mueven en sus propias animaciones.
+// Aquí el cuerpo también se mueve por su cuenta: lo que cuelga de ellos se reparte entre los huesos de verdad.
+const AID = /^((Hip|Knee|Lap|Side|Drape)|(Index|Middle|Ring|Pinky)End)[LR]$/, HOLD = {Hip: s => ['Hips', 'Thigh' + s], Knee: s => ['Thigh' + s, 'Shin' + s], Lap: () => ['Hips'], Side: () => ['Hips'], Drape: s => ['Thigh' + s]};
+const plain = w => { if (!Object.keys(w).some(b => AID.test(b))) return w; const o = {}; for (const b in w) { const s = b.at(-1), k = b.slice(0, -1), to = !AID.test(b) ? [b] : k.endsWith('End') ? [k.slice(0, -3) + 'Tip' + s] : HOLD[k](s); for (const t of to) o[t] = (o[t] || 0) + w[b] / to.length; } return o; };
+const EXTRA = /^(Jaw|Tail\d|TailTip|Wing|Fae|(Index|Middle|Ring|Pinky)(Tip)?[LR]$|ThumbTip)/, OWN = BONES.filter(b => !AID.test(b)), CORE = OWN.filter(b => !EXTRA.test(b)), REST = OWN.filter(b => EXTRA.test(b));
 export const bonesOf = ch => ch.boneList ||= [...CORE, ...REST.filter(b => ch.joints[b])];
 const slots = ch => ch.boneAt ||= Object.fromEntries(bonesOf(ch).map((b, i) => [b, i]));
 const byte = v => Math.max(0, Math.min(255, Math.round(v * 255)));
@@ -20,7 +24,7 @@ const rgb = c => [1, 3, 5].map(i => parseInt(String(c).slice(i, i + 2), 16) || 0
 
 // Los cuatro huesos que más pesan, en bytes que siempre suman 255.
 function weights(w, at) {
-  const e = Object.entries(w).filter(x => x[1] > .001).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = e.reduce((a, x) => a + x[1], 0) || 1;
+  const e = Object.entries(plain(w)).filter(x => x[1] > .001).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = e.reduce((a, x) => a + x[1], 0) || 1;
   const bones = [0, 0, 0, 0], k = [0, 0, 0, 0]; let left = 255;
   e.forEach(([b, v], i) => { bones[i] = at[b] ?? 0; k[i] = i === e.length - 1 ? left : Math.min(left, Math.round(v / sum * 255)); left -= k[i]; });
   if (!e.length) k[0] = 255;

@@ -14,7 +14,7 @@
   // Los cinco lugares de la ropa y los cuatro de los accesorios. Una prenda por lugar.
   const WHERE = Object.freeze({cabeza: 'Cabeza', torso: 'Torso', manos: 'Manos', piernas: 'Piernas', pies: 'Pies', hombros: 'Hombros', cuello: 'Cuello', cintura: 'Cintura', cara: 'Cara'}), MAIN = Object.freeze(['cabeza', 'torso', 'manos', 'piernas', 'pies']);
   // Los adornos del Motor que ocupan cada lugar: al ponerse uno, el otro se quita.
-  const ADORN = Object.freeze({cabeza: /^(corona|tiara|cinta_pelo|cofia|bonete|diadema|penacho|plumas_pelo)$/, manos: /^(guantes|vendas|guantelete|brazales)$/, cuello: /^(medallon|llave|placa|gargantilla|cadena|collar_colmillos|collar_cuentas|gorguera|bufanda)$/, cara: /^(parche|parche_medico|venda_ojo|antifaz|mascara_\w+|lentes|aretes|aretes_barra)$/});
+  const ADORN = Object.freeze({cabeza: /^(corona|tiara|cinta_pelo|cofia|bonete|diadema|penacho|plumas_pelo)$/, manos: /^(guantes|manoplas|vendas|guantelete|brazales)$/, cuello: /^(medallon|llave|placa|gargantilla|cadena|collar_colmillos|collar_cuentas|gorguera|bufanda)$/, cara: /^(parche|parche_medico|venda_ojo|antifaz|mascara_\w+|lentes|aretes|aretes_barra)$/});
   const clear = (s, slot) => (s.accessories || []).filter(a => !ADORN[slot].test(a.type));
   // Bajo una armadura de placas o malla solo caben camisa y calzas; el peto se queda.
   const plated = s => !!s.armor?.chest && !/^(ninguno|correas)$/.test(s.armor.chest);
@@ -30,6 +30,8 @@
   const hat = (helmet, color, color2, color3 = GOLD) => s => { const a = s.armor || {}, bare = !['chest', 'shoulders', 'arms', 'legs', 'hips'].some(k => a[k] && a[k] !== 'ninguno'); return {armor: {...a, helmet, ...(bare && {color, color2, color3})}, accessories: clear(s, 'cabeza')}; };
   const cape = (kind, color, color2, lining = '#33261c') => s => ({outer: {type: 'capa', cape: kind, color, color2, lining}, ...(/esclavina|medio_manto|cuello_piel/.test(s.over?.type || '') && {over: NONE})});
   const over = (type, color, color2, color3 = color2, more) => s => ({over: cloth(type, color, color2, {color3, belt: '#4a3020', emblem: 'ninguno', hem: 'liso', side: 'izquierdo', ...more}), ...(on(s.outer) && {outer: NONE})});
+  // Abrigos cerrados, con mangas y forro. El peto queda tapado: deja de verse, no de proteger. band: botones y broches.
+  const coat = (type, color, color2, band) => s => ({outer: cloth(type, color, color2, {lining: color2, band}), ...(on(s.over) && {over: NONE}), ...(plated(s) && {armor: {...s.armor, chest: 'ninguno', shoulders: 'ninguno', hips: 'ninguno'}, ...(!on(s.top) && {top: cloth('camisa', '#d8cdb4', '#6a4630', {sleeve: 'recta', neck: 'camisa'})})})});
   const waist = (type, color, color2) => () => ({waist: {type, color, color2}});
   const sash = {sleeve: 'recta', neck: 'v'};
 
@@ -42,6 +44,9 @@
     diadema: ['cabeza', 'Diadema', 300, 1, 1, .2, 'De latón, para los días de fiesta.', 'aro', '#e0b04a', '#7a2f3a', adorn('cabeza', 'diadema', '#e0b04a', '#7a2f3a'), 'De fiesta'],
     plumas: ['cabeza', 'Plumas de cuervo', 60, 1, 1, .1, 'Se amarran al pelo. Cada pueblo les da su sentido.', 'plumas', '#2b2a3a', '#b5413a', adorn('cabeza', 'plumas_pelo', '#2b2a3a', '#b5413a'), 'De viaje'],
     caperuza: ['cabeza', 'Caperuza de lana', 60, 2, 1, 1, 'Cubre cabeza y cuello.', 'gorro', '#5a6b43', '#3a4630', hat('capucha', '#5a6b43', '#3a4630'), 'Abriga la cabeza'],
+    gorro_lana: ['cabeza', 'Gorro de lana', 40, 1, 1, .3, 'Tejido, con vuelta sobre las orejas.', 'gorro', '#7a3a34', '#d8cdb4', hat('gorro_lana', '#7a3a34', '#d8cdb4', '#d8cdb4'), 'Abriga la cabeza'],
+    gorro_piel: ['cabeza', 'Gorro de piel', 300, 2, 1, 1, 'Paño arriba y piel alrededor.', 'gorro', '#7a2f35', '#8a6a4a', hat('gorro_piel', '#7a2f35', '#8a6a4a', '#d8b25a'), 'Abriga mucho la cabeza'],
+    capucha_piel: ['cabeza', 'Capucha forrada', 350, 2, 2, 2, 'La orilla de piel corta el viento en la cara.', 'gorro', '#5b6b52', '#d9c7a6', hat('capucha_piel', '#5b6b52', '#d9c7a6', '#5a3d2c'), 'Abriga cabeza y cuello'],
     sombrero: ['cabeza', 'Sombrero de ala ancha', 100, 2, 2, 1, 'De fieltro y con punta. Da su propia sombra.', 'sombrero', '#4b3f63', GOLD, hat('sombrero_mago', '#4b3f63', '#2b2240'), 'Da sombra'],
     capellina: ['cabeza', 'Capellina', 500, 2, 2, 5, 'Casco de ala: para la lluvia de flechas y la del cielo.', 'casco', '#aeb4ba', '#5a3d2c', hat('capellina', '#aeb4ba', '#5a3d2c'), 'Da sombra'],
     casco_nasal: ['cabeza', 'Casco nasal', 500, 2, 2, 5, 'De una pieza, con guarda en la nariz.', 'casco', '#9aa2a8', '#5a3d2c', hat('nasal', '#9aa2a8', '#5a3d2c'), 'De batalla'],
@@ -70,6 +75,7 @@
     falda_larga: ['piernas', 'Falda larga', 100, 2, 2, 2, 'De paño, hasta el tobillo.', 'falda', '#4a5a6b', '#efe6d2', low(cloth('falda_larga', '#4a5a6b', '#efe6d2')), 'De paño'],
     // manos
     guantes: ['manos', 'Guantes forrados', 100, 1, 1, .5, 'Por fuera cuero, por dentro lana. Agarran aunque haya hielo.', 'guantes', '#6f4e36', '#ece6da', adorn('manos', 'guantes', '#5a4030', '#d8cdb4'), 'Lo mojado y el hielo no estorban al escalar'],
+    manoplas: ['manos', 'Manoplas de lana', 80, 1, 1, .5, 'Los dedos juntos se calientan entre ellos.', 'guantes', '#7a3a34', '#d8cdb4', adorn('manos', 'manoplas', '#7a3a34', '#d8cdb4'), 'Lo más tibio para las manos'],
     vendas: ['manos', 'Vendas de manos', 5, 1, 1, .2, 'Tiras de lino para nudillos y muñecas.', 'rollo', '#d8c8a0', '#a89470', adorn('manos', 'vendas', '#d8c8a0', '#a89470'), 'Ligeras'],
     brazales: ['manos', 'Brazales de cuero', 200, 1, 2, 1, 'Protegen del latigazo de la cuerda.', 'guantes', '#7a4a2c', GOLD, adorn('manos', 'brazales', '#7a4a2c', GOLD), 'De arquero'],
     // pies
@@ -81,6 +87,9 @@
     // hombros
     capa: ['hombros', 'Capa encerada', 300, 2, 2, 3, 'Encerada y con capucha. El agua resbala.', '', '', '', cape('capucha', '#4f5a48', '#8a6a41'), 'La lluvia no te cala'],
     manto: ['hombros', 'Manto de piel', 1000, 3, 2, 8, 'Piel de invierno, pesada. Con ella se cruza la sierra.', '', '', '', cape('piel', '#8a6a4a', '#4a3020'), 'Lo que más abriga'],
+    pelliza: ['hombros', 'Pelliza', 1200, 2, 2, 8, 'Paño largo forrado de piel, con broches al frente.', 'capa', '#7a2f35', '#d9c7a6', coat('pelliza', '#7a2f35', '#d9c7a6', '#d8b25a'), 'Para el peor invierno'],
+    zamarra: ['hombros', 'Zamarra', 800, 2, 2, 6, 'De borrego: el cuero afuera y la lana adentro.', 'capa', '#9a6a42', '#efe4cf', coat('zamarra', '#9a6a42', '#efe4cf', '#4a3020'), 'De pastor de sierra'],
+    chaqueta_pieles: ['hombros', 'Chaqueta de pieles', 600, 2, 2, 5, 'Retazos cosidos a mano. Corta, para caminar.', 'capa', '#7d5f45', '#b79a78', coat('chaqueta_pieles', '#7d5f45', '#b79a78', '#4a3020'), 'Muy abrigadora'],
     capa_corta: ['hombros', 'Capa corta', 200, 2, 2, 2, 'Hasta la cintura. No se pisa.', 'capa', '#7d2430', GOLD, cape('corta', '#7d2430', GOLD), 'Abriga la espalda'],
     poncho: ['hombros', 'Poncho', 150, 2, 2, 3, 'Una manta con hoyo para la cabeza.', 'capa', '#a8622f', '#efe0c0', () => ({outer: cloth('poncho', '#a8622f', '#efe0c0', {pattern: 'rayas'}), over: NONE}), 'Cobija de día y de noche'],
     esclavina: ['hombros', 'Esclavina', 120, 2, 1, 1, 'Cubre hombros y pecho.', 'capa', '#4a5a6b', GOLD, over('esclavina', '#4a5a6b', GOLD, GOLD, {hem: 'picos'}), 'Cubre los hombros'],
@@ -120,7 +129,7 @@
   const goods = Object.freeze(Object.fromEntries(Object.entries(PIECES).map(([id, p]) => [id, Object.freeze({name: p.name, cost: p.cost, wear: true, ...(p.magic && {rare: true})})]))), things = Object.freeze(Object.fromEntries(Object.entries(PIECES).map(([id, p]) => [id, [p.w, p.h, p.lb, 1, p.text]])));
   /* Lo que vende una tienda según el clima. cold y hot: 0 a 1. seed: la pieza encantada que tiene cada pueblo, siempre la misma. */
   function rack({cold = 0, hot = 0, rich = 0, seed = null} = {}) {
-    const n = (v, k = 3) => Math.round(v * k), out = {botas_nieve: n(cold, 4), guantes: n(cold, 5), bufanda: n(cold, 4) + 1, manto: n(cold, 2), cinta: n(cold), caperuza: n(cold), sueter: n(cold), sobretunica: n(cold, 2), sayo_piel: n(cold, 1), habito: n(cold, 2), calzas_piel: n(cold, 2), cuello_piel: n(cold, 2),
+    const n = (v, k = 3) => Math.round(v * k), out = {botas_nieve: n(cold, 4), guantes: n(cold, 5), bufanda: n(cold, 4) + 1, manto: n(cold, 2), cinta: n(cold), manoplas: n(cold, 4), gorro_lana: n(cold, 4), gorro_piel: n(cold, 2), capucha_piel: n(cold, 2), pelliza: n(cold, 1), zamarra: n(cold, 2), chaqueta_pieles: n(cold, 2), caperuza: n(cold), sueter: n(cold), sobretunica: n(cold, 2), sayo_piel: n(cold, 1), habito: n(cold, 2), calzas_piel: n(cold, 2), cuello_piel: n(cold, 2),
       sandalias: n(hot, 5), sombrero: 1 + n(hot, 2), sin_mangas: n(hot), calzon: n(hot), falda: 1 + n(hot, 1), capa: 2, camisa: 2, pantalon: 2, calzas: 1, botas: 2, tunica: 1, vestido: 1, casaca: 1, coleto: 1, bombachos: 1, falda_larga: 1, mocasines: 1, poncho: 1, capa_corta: 1, esclavina: 1, cinturon: 1, fajin: 1, cofia: 1, vendas: 2, brazales: 1, cuentas: 1, parche: 1, aretes: 1,
       jubon: rich, corte: rich, toga: rich, botas_altas: rich, medallon: rich, tiara: rich, diadema: rich, plumas: rich, corse: rich, banda: rich, capellina: rich, casco_nasal: rich};
     if (seed !== null) { const pool = Object.keys(PIECES).filter(k => PIECES[k].magic && !(PIECES[k].magic.warm && hot > .5) && !(PIECES[k].magic.cool && cold > .5)); out[pool[Math.abs(seed) % pool.length]] = 1; }

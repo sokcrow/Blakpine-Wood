@@ -11,14 +11,14 @@ export const ALLOWED = Object.freeze({
   top: W('ninguno camiseta sin_mangas camisa blusa sueter cruzada chaleco'), neck: W('redondo v alto camisa cuadrado camisa_abierta encaje'),
   sleeve: W('ninguna corta codo recta ajustada holgada farol campana remangada'), vest: W('ninguno sastre cruzado jubon coleto sobretunica'),
   waist: W('ninguno cinturon corse fajin cinturones cinturon_ancho faja_hebillas'), bottom: W('ninguno ajustado recto vestir holgado short falda_larga falda_media'),
-  dress: W('ninguno tunica tabardo campesina corte habito hechicero sacerdotisa pieles'), dressSleeve: W('auto ninguna corta codo recta ajustada farol campana'), outer: W('ninguno capa poncho'), cape: OPTIONS.cape, over: OPTIONS.over, legwear: W('ninguno calcetas vendas_pierna'),
+  dress: W('ninguno tunica tabardo campesina corte habito hechicero sacerdotisa pieles'), dressSleeve: W('auto ninguna corta codo recta ajustada farol campana'), outer: W('ninguno capa poncho pelliza zamarra chaqueta_pieles'), cape: OPTIONS.cape, over: OPTIONS.over, legwear: W('ninguno calcetas vendas_pierna'),
   shoes: W('descalzo zapatos mocasin bota_alta bota_medieval escarpe sandalias bota_piel'), pattern: W('liso rayas verticales cuadros puntos rombos zigzag ondas hojas flores estrellas partido cuartelado bordado'),
-  helmet: W('ninguno yelmo visera barbuta nasal capellina cofia_malla capucha craneo sombrero_mago'), chest: W('ninguno placas malla escamas cuero gambeson huesos peto brigantina correas'),
+  helmet: W('ninguno yelmo visera barbuta nasal capellina cofia_malla capucha craneo sombrero_mago gorro_piel capucha_piel gorro_lana'), chest: W('ninguno placas malla escamas cuero gambeson huesos peto brigantina correas'),
   shoulders: W('ninguno placas cuero pieles huesos puas escamas laminas gambeson'), arms: W('ninguno placas malla cuero pieles huesos'), legs: W('ninguno placas malla cuero pieles'), hips: W('ninguno placas malla cuero pieles taparrabo'),
   weapon: W('ninguna garrote clava daga hacha_mano jabalina martillo_ligero maza baston hoz lanza_inf ballesta_ligera dardo arco_corto honda hacha mangual guja hacha_doble espadon alabarda lanza espada mazo lucero pica estoque cimitarra espada_corta tridente pico_guerra martillo latigo cerbatana ballesta_mano ballesta_pesada arco red arpon baculo'),
   shield: W('medieval redondo tribal broquel puas roto torre'), idle: W('natural baja atras hombro cruzada diagonal plantada'), ready: OPTIONS.ready, walk: W('auto normal ligera firme pesada suelta'),
   lens: W('ovalados redondos media_luna'), expression: W('neutral feliz enojo triste'),
-  accessory: W('medallon llave aretes hombreras correas brazales bolsa broche bufanda lentes guantes vendas guantelete diadema parche venda_ojo cinta_pelo cofia corona tiara gorguera plumas_pelo penacho collar_colmillos collar_cuentas pintura_guerra carcaj'),
+  accessory: W('medallon llave aretes hombreras correas brazales bolsa broche bufanda lentes guantes manoplas vendas guantelete diadema parche venda_ojo cinta_pelo cofia corona tiara gorguera plumas_pelo penacho collar_colmillos collar_cuentas pintura_guerra carcaj'),
   // solo para monstruos y seres de otros planos: la gente trae sus alas, cuernos y cola por su raza
   creature: W('alas_angel alas_demonio cuernos halo orejas_gato cola_gato cola_demonio mascara_hueso pintura_cuerpo')
 });
