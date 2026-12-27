@@ -1,7 +1,7 @@
 /* La pantalla del jugador, con la identidad de Lumen (portal/DESIGN.md): negro y dorado, la vela, el rosetón y el libro.
  * - La vida sale sobre la cabeza cuando cambia: el rojo cae, lo perdido se queda claro un momento y se va.
  * - Los botones del pulgar son los vidrios del rosetón, alrededor de su centro. El centro se enciende en oro cuando hay algo que hacer enfrente.
- * - Las pláticas y las decisiones van en papel. Lo elegido lleva el listón rojo. Lo demás es de noche con filo de oro.
+ * - Las conversaciones van sobre el escenario. Los paneles de compra y consulta conservan su propia presentación.
  * Los dibujos de fondo (--h- hoja, --v- vidrio, --c- centro) van aquí dentro para no pedir archivos. */
 @font-face{font-family:"Grenze Gotisch";font-weight:600;font-display:swap;src:url("../../portal/assets/letras/grenze-gotisch-600.woff2") format("woff2")}
 @font-face{font-family:"Alegreya Sans";font-weight:500;font-display:swap;src:url("../../portal/assets/letras/alegreya-sans-500.woff2") format("woff2")}
@@ -98,7 +98,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0907;color:#f3e7cf;
 .m-iris{left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:radial-gradient(circle,var(--noche) 0 4.500px,#fff3d6 5px 7.500px,var(--noche) 8px);transform:translateX(var(--mira,0));transition:transform .12s}.m-ojo em{font-size:16px;font-weight:800;line-height:1.1;color:#fff3d6;text-shadow:var(--sombra);white-space:nowrap}
 .m-ojo:is([data-id=nada],[data-id=oye]) .m-parpado{clip-path:path("M0 17C10 14 19 13 28 13S46 14 56 17C46 29 37 34 28 34S10 29 0 17Z")}.m-ojo[data-id=nada]{--tono:#a9967a}.m-ojo[data-id=nada] .m-iris{opacity:.35}.m-ojo[data-id=nota] .m-parpado{animation:m-abre .24s cubic-bezier(.2,.8,.3,1)}@keyframes m-abre{from{transform:scaleY(.3)}}
 .m-ojo:is([data-id=vio],[data-id=caza]){--tono:#d8513a}.m-ojo:is([data-id=vio],[data-id=caza]) .m-parpado{animation:m-clava .34s cubic-bezier(.2,.8,.3,1)}@keyframes m-clava{0%{transform:scale(.6)}55%{transform:scale(1.3)}100%{transform:none}}.m-ojo[data-id=caza] .m-parpado{animation:m-acecha .5s ease-in-out infinite alternate}@keyframes m-acecha{to{transform:scale(1.14)}}.m-flecha{display:none;position:absolute;left:50%;top:17px;width:0;height:0;transform:rotate(var(--rumbo,0))}.m-flecha::after{content:"";position:absolute;left:33px;top:-9px;width:13px;height:18px;background:var(--tono);clip-path:polygon(0 0,100% 50%,0 100%,30% 50%)}.fuera .m-flecha{display:block}
-.m-say{position:absolute;left:0;top:0;z-index:3;margin:0;padding:9px 15px 10px;width:max-content;max-width:min(var(--ancho,250px),var(--tope,100vw),calc(100vw - 32px));border-radius:22px/16px;background:#f7e9c6;color:var(--tinta);font-size:18px;font-weight:500;line-height:1.2;text-align:center;text-wrap:balance;filter:drop-shadow(0 2px 0 #8f6f3d) drop-shadow(0 3px 5px #0b090780)}.m-say::after{content:"";position:absolute;left:calc(50% + var(--cola,0px));bottom:-9px;width:18px;height:11px;margin-left:-9px;background:inherit;clip-path:polygon(0 0,100% 0,50% 100%)}.m-say.far{opacity:.8;padding:2px 14px}.m-say span{display:block}.m-say small{display:block;font-size:15px;font-weight:800;color:var(--liston)}.m-say.sigue{pointer-events:auto;cursor:pointer}.m-say i{display:block;margin-top:2px;font-size:15px;font-style:normal;font-weight:800;color:var(--tinta-suave)}
+.m-say{position:absolute;left:0;top:0;z-index:3;margin:0;width:max-content;max-width:min(var(--ancho,250px),var(--tope,100vw),calc(100vw - 32px),70vw);color:#fff9ec;font-size:clamp(15px,2.2vw,17px);font-weight:800;line-height:1.23;text-align:center;text-wrap:balance;text-shadow:-1px 0 2px #14110f,1px 0 2px #14110f,0 1px 2px #14110f,0 2px 5px #080705}
+.m-say span,.m-say small,.m-say i{display:block;animation:m-voice-in .18s ease-out}.m-say small,.m-say i{color:#f6e6cb;font-size:.82em;font-weight:500}.m-say i{margin-top:2px;font-style:normal}.m-say.sigue{pointer-events:auto;cursor:pointer}
+@keyframes m-voice-in{from{opacity:0}}
 .m-sordo{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 .m-hud.hondo::before{content:"";position:absolute;inset:0;background:rgba(18,60,74,.5)}
 .m-wait{position:absolute;inset:0;display:grid;place-items:center;margin:0;background:#0b0907;font:600 30px var(--titulo);color:var(--claro)}.m-wait a{color:var(--claro);margin-left:8px}
@@ -275,4 +277,103 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0907;color:#f3e7cf;
   .m-world-info{max-height:22vh;max-height:22dvh;overflow:auto}
   .m-world-travel{display:grid;grid-template-columns:1fr 1.35fr}
   .m-world-distance{grid-column:1/-1}
+}
+
+/* Conversación activa. La carta de la posada y el comercio conservan sus paneles. */
+.m-hud .m-panel.talk.m-dialogue {
+  --dialogue-pad: 14px;
+  top: auto;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: min(780px, calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height: min(210px, 39%);
+  margin: 0 auto;
+  padding: 8px var(--dialogue-pad) 12px;
+  border: 0;
+  border-radius: 12px;
+  color: #fff6e7;
+  background: linear-gradient(112deg, #171818e5, #1b1d1ccc 65%, #1b1d1cdd);
+  backdrop-filter: blur(5px);
+  box-shadow: 0 6px 24px #07090930;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #baa98e88 transparent;
+  animation: m-dialogue-in .16s ease-out;
+}
+.m-hud .m-dialogue:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 5px 16px;
+}
+.m-dialogue-line {min-width: 0}
+.m-hud .m-dialogue header {min-height: 0; gap: 8px}
+.m-hud .m-dialogue h2 {
+  color: #edcf98;
+  font: 800 14px/1.1 "Alegreya Sans", system-ui, sans-serif;
+}
+.m-hud .m-dialogue header .m-dialogue-close {
+  width: 44px;
+  min-height: 44px;
+  height: 44px;
+  margin: -5px -6px -5px 0;
+  background: none;
+  color: #fbecd6;
+  font-size: 15px;
+  border-radius: 50%;
+}
+.m-dialogue-copy {
+  max-block-size: 2.65em;
+  overflow: auto;
+  padding: 0 5px 0 0;
+  scrollbar-width: thin;
+  font-size: 17px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.m-dialogue-copy p {margin: 0}
+.m-dialogue-copy p + p {margin-top: .45em}
+.m-hud .m-dialogue .m-help {color: #efe1ca; font-size: .92em}
+.m-hud .m-dialogue .m-dialogue-options {
+  display: flex;
+  align-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  max-height: 104px;
+  margin: 0;
+  padding: 2px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  scrollbar-width: thin;
+}
+.m-hud .m-dialogue .m-dialogue-options button {
+  min-height: 38px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid #fff2d63b;
+  border-radius: 24px;
+  background: #fff8eb12;
+  color: #fff8eb;
+  font-size: 15px;
+  line-height: 1.16;
+  overflow-wrap: anywhere;
+}
+.m-hud .m-dialogue .m-dialogue-options button::before {content: none}
+.m-hud .m-dialogue :focus-visible {outline: 2px solid #f3cd92; outline-offset: -2px}
+.m-hud .m-dialogue .m-dialogue-options button:is(:hover,:focus-visible,:active):not(:disabled) {background: #fff1cd36}
+@keyframes m-dialogue-in {from {opacity: 0; transform: translateY(5px)}}
+@media (max-width: 768px), (pointer: coarse) {
+  .m-hud .m-panel.talk.m-dialogue {--dialogue-pad: 10px}
+  .m-hud .m-dialogue .m-dialogue-options button {min-height: 44px; padding-inline: 10px}
+}
+@media (max-width: 768px) and (min-height: 481px) {
+  .m-hud .m-dialogue:not([hidden]) {grid-template-columns: minmax(0, 1fr)}
+  .m-hud .m-dialogue .m-dialogue-options {max-height: 104px}
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-hud .m-panel.talk.m-dialogue,.m-say span,.m-say small,.m-say i {animation: none}
 }

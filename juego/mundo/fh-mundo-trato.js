@@ -12,12 +12,11 @@
     const note = t => { log.unshift(t); log.length = min(log.length, 14); }, label = p => Mente.label(p, book), someone = p => Mente.someone(p, book), veil = t => Mente.veil(t, census, book), first = Mente.first;
     const keep = () => { try { root.localStorage.setItem(KEY, JSON.stringify({book, dm, tiempo: tiempo.save(), rumor: rumor?.save(), souls: Object.fromEntries((c.folk || people).filter(p => p.soul).map(p => [p.id, p.soul])), charla: charla.save(), leidos: read})); } catch {} };
 
-    // ---- globos: lo que dicen, encima de quien lo dice. Si no alcanzas a oír, solo ves que hablan.
-    // Es el único lugar donde se lee lo que dicen: la hoja de la plática trae solo tus opciones. Lo largo va en varias hojas del mismo globo; tocarlo pasa a la que sigue.
+    // ---- voces ambientales proyectadas sobre la escena. Se paginan las frases largas.
     const bubbles = [0, 1, 2, 3].map(() => { const n = el('p', 'm-say'), b = {n, p: null, left: 0, list: [], at: 0}; n.hidden = true; n.onclick = () => b.list.length > 1 && leaf(b, (b.at + 1) % b.list.length); hud.prepend(n); return b; });
     function leaf(b, i) { b.n.hidden = true; b.at = i; b.left = Cabeza.readTime(b.list[i]); const more = b.list.length > 1; b.n.replaceChildren(...(b.who ? [el('small', '', b.who)] : []), el('span', '', b.list[i]), ...(more ? [el('i', '', `${i + 1} de ${b.list.length}`)] : [])); b.n.classList.toggle('sigue', more); const n = b.list[i].length; b.n.style.setProperty('--ancho', `${round(min(300, max(96, 21 * Math.sqrt(n) + 56)))}px`); }
     const free_ = p => bubbles.find(b => b.p === p) || bubbles.find(b => !b.p) || bubbles.filter(b => !mine_(b.p)).sort((a, b) => a.left - b.left)[0];
-    function fill(p, text, who = '') { const b = free_(p); b.p = p; b.who = who; b.list = Cabeza.pages(text); leaf(b, 0); return b; }
+    function fill(p, text, who = '') { const b = free_(p); b.p = p; b.who = who; b.list = Cabeza.pages(text, 120); leaf(b, 0); return b; }
     const audible = (p, r) => { const m = me(); return !!m && N.hears(place.space, {w: m}, {at: N.eye(p), r}); };
     function bubble(p, text, r = 8) { const m = me(); if (!m || !p.w || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 17) return false; const ok = mine_(p) || audible(p, r), b = fill(p, ok ? text : '…'); b.n.classList.toggle('far', !ok); if (ok) for (const n of Mente.overhear(text, census, book)) { fresh = 1; note(`El jugador oyó el nombre de ${n}.`); } return ok; }
     // Quien te habla con otra hoja abierta (la tienda, la guardia, quien te cierra el paso): su globo también se queda hasta que la hoja se cierra.
@@ -34,9 +33,8 @@
     const rumor = map.guiones && root.FHMundoRumor ? root.FHMundoRumor.create({people: census, guiones: map.guiones, news: map.news || [], saved: saved.rumor, line: (id, text) => { const p = people.find(q => q.id === id); if (p) { p.b?.feel?.('feliz', .8); bubble(p, text); } }, note, talk: charla}) : null;
 
     // ---- platicar
-    const say2 = (n, cls, t) => { const x = el(n, cls, t); return x; };
     let hero = null, turn = null, follow = null;
-    function close() { if (open) { c.tell?.(null); for (const b of bubbles) if (b.p === open.p) b.left = max(b.left, 1.5); } open = null; follow = null; drawer.hidden = true; drawer.classList.remove('talk'); }
+    function close() { if (open) { c.tell?.(null); for (const b of bubbles) if (b.p === open.p) b.left = max(b.left, 1.5); } open = null; follow = null; drawer.hidden = true; drawer.classList.remove('talk', 'm-dialogue'); }
     function talk(p) {
       if (p.mind.asleep) return say(`${label(p)} duerme.`, 'ya', {short: 'Duerme'}); const armed = c.bare() && !c.focus(), v = Mente.prudent(p, 'platica', {armed}); c.turnTo(p.w.pos); p.chat = 5; sky.pass(1);
       const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)}; if (p.soul) r.text = charla.greet(p, hero, {...turn, ok: r.ok, tense: r.tense, night: sky.view.night > .6, wet: st.wet, tired: st.tired, armed: st.armed}); if (p.shop) p.deal = {k: r.tense ? 1.2 : r.ok ? .9 : 1, day: floor((sky.view.minute || 0) / 1440)}; p.b.feel(r.ok ? 'feliz' : r.tense ? 'enojo' : 'triste', 1.8); note(`${first(p)}: ${v.why}; Persuasión ${r.total} contra CD ${r.dc}.`); say(`Persuasión: ${r.total} contra CD ${r.dc}.`, r.ok ? 'good' : 'bad', {die: {n: r.total, dc: r.dc, ok: r.ok, name: 'Persuasión'}});
@@ -47,7 +45,35 @@
     function show(text, small = '') {
       const hospedaje = c.recepcion?.(open.p);
       if (open.posada && hospedaje && !text) text = '«' + hospedaje.saludo + '»';
-      const {p, r} = open, head = el('header'), x = el('button', '', '✕'), cut = text.startsWith('«') ? text.lastIndexOf('»') + 1 : 0, speech = text.slice(1, max(1, cut - 1)).replace(/» «/g, ' '), rest = text.slice(cut).trim(), list = el('div', 'm-row'); x.type = 'button'; x.setAttribute('aria-label', 'Terminar la plática'); x.onclick = close; if (speech && open.last !== text) { open.last = text; bubble(p, speech, 12); c.tell?.(p.id, label(p), speech); } head.append(...[root.FHMundoMarco.portrait(doc, p.face)].filter(Boolean), el('h2', '', label(p)), x); const words = [speech && el('p', 'm-sordo', speech), rest && el('p', 'm-words', rest)].filter(Boolean); for (const n of words) n.setAttribute('role', 'status'); const add = (t, help, f) => { const b = el('button', '', t); b.type = 'button'; if (help) b.title = help; b.onclick = f; list.append(b); };
+      const {p, r} = open;
+      const head = el('header'), x = el('button', 'm-dialogue-close', '✕');
+      const cut = text.startsWith('«') ? text.lastIndexOf('»') + 1 : 0;
+      const speech = cut ? text.slice(1, cut - 1).replace(/» «/g, ' ') : '';
+      const rest = text.slice(cut).trim(), list = el('div', 'm-row m-dialogue-options');
+      list.setAttribute('role', 'group');
+      list.setAttribute('aria-label', 'Respuestas');
+      x.type = 'button';
+      x.setAttribute('aria-label', 'Terminar la plática');
+      x.onclick = close;
+      if (speech && open.last !== text) {
+        open.last = text;
+        bubble(p, speech, 12);
+        c.tell?.(p.id, label(p), speech);
+      }
+      head.append(el('h2', '', label(p)), x);
+      const words = el('div', 'm-dialogue-copy');
+      words.tabIndex = 0;
+      words.setAttribute('role', 'status');
+      if (speech) words.append(el('p', '', speech));
+      if (rest) words.append(el('p', '', rest));
+      if (small || read[p.id]?.length) words.append(el('p', 'm-help', small || read[p.id].join(' ')));
+      const add = (t, help, f) => {
+        const b = el('button', '', t);
+        b.type = 'button';
+        if (help) b.title = help;
+        b.onclick = f;
+        list.append(b);
+      };
       if (hospedaje && open.posada) {
         for (const opcion of hospedaje.opciones) add(opcion.nombre, '', () => show('«' + opcion.hacer() + '»'));
         add('Conversar', '', () => { open.posada = false; show('«' + r.text + '»'); });
@@ -62,7 +88,16 @@
       if (!Mente.met(p, book)) add('¿Cómo te llamas?', '', () => ask(p)); if (!hospedaje && market && p.shop && p.mind.selling) add(p.shop === 'herreria' ? 'Herramientas y reparaciones' : p.shop === 'almacen' ? 'Comercio y abasto' : 'Vender lo que traes', '', () => { drawer.classList.remove('talk'); open = null; p.chat = 8; c.trade(p, r); });
       if (p.soul) { const l = charla.subjects(p, hero, {...turn, storm: sky.view.fall > .3, night: sky.view.night > .6, temp: sky.view.temp}).filter(o => !open.asked[o.id]), mine = l.filter(o => !o.id.startsWith('tema:')); for (const o of [...l.filter(o => o.id.startsWith('tema:')), ...mine.slice(-1)]) add(o.title, '', () => chat(p, o.id)); if (!read[p.id] && Object.keys(open.asked).length) add('Fijarte en cómo es', 'Perspicacia', () => gaze(p)); }
       if (rumor) { const own = rumor.options(p.id).slice(0, 3); if (!own.some(o => o.verb === 'rumors')) add('¿Qué se oye por ahí?', '', () => hearsay(p)); for (const o of own) add(veil(o.title), o.help, () => pick(p, o)); } add('Adiós', '', close); paint();
-      function paint() { drawer.className = 'm-panel talk'; drawer.setAttribute('aria-label', 'Plática'); drawer.replaceChildren(head, ...words, ...(small || read[p.id]?.length ? [el('p', 'm-help', small || read[p.id].join(' '))] : []), list); drawer.hidden = false; x.focus({preventScroll: true}); }
+      function paint() {
+        drawer.className = 'm-panel talk m-dialogue';
+        drawer.setAttribute('aria-label', 'Plática con ' + label(p));
+        drawer.removeAttribute('aria-modal');
+        const copy = el('div', 'm-dialogue-line');
+        copy.append(head, words);
+        drawer.replaceChildren(copy, list);
+        drawer.hidden = false;
+        x.focus({preventScroll: true});
+      }
     }
     // Seguir la plática: el motor arma la respuesta con su alma, y lo que dices cambia cuánto confía en ti.
     function chat(p, what) { open.asked[what] = true; sky.pass(what.length > 3 ? 2 : 1); const a = charla.reply(p, hero, what, turn); if (!a) return close(); follow = a.open ? a.topic : null; note(`${first(p)} confía ${charla.bond(p.id).toFixed(1)} en el jugador.`); keep(); show(`«${a.text}»`); }
@@ -108,7 +143,19 @@
     // ---- letreros: el oficio, y nada más. El DM ve también el nombre, lo que hace y cómo se siente.
     const tags = [0, 1, 2, 3].map(() => { const n = el('span', 'm-who'); n.hidden = true; hud.prepend(n); return n; }), state = p => p.mind.day ? `${first(p)} · ${p.mind.does}, ${Mente.feels(p, p.mind.day.needs)}` : first(p);
     function draw(pin, W, H) {
-      const m = me(), top = p => [p.w.pos[0], p.w.pos[1] + (p.w.rest ? p.w.rest.seat.kind === 'acuesta' ? .9 : p.b.height * .8 : p.b.height) + .2, p.w.pos[2]]; for (const b of [...bubbles].sort((a, b) => mine_(b.p) - mine_(a.p))) { const mine = mine_(b.p), w = b.p?.echo?.w; if (w) b.p.w.pos = [w.pos[0] + Math.sin(w.yaw) * 1.2, w.pos[1], w.pos[2] + Math.cos(w.yaw) * 1.2]; if (b.p?.w && (mine || b.p.known)) sobre.over(b.n, top(b.p), mine); else b.n.hidden = true; }
+      const m = me(), top = p => [p.w.pos[0], p.w.pos[1] + (p.w.rest ? p.w.rest.seat.kind === 'acuesta' ? .9 : p.b.height * .8 : p.b.height) + .2, p.w.pos[2]];
+      for (const b of [...bubbles].sort((a, b) => Number(mine_(b.p)) - Number(mine_(a.p)))) {
+        const mine = mine_(b.p), w = b.p?.echo?.w;
+        if (w) b.p.w.pos = [w.pos[0] + Math.sin(w.yaw) * 1.2, w.pos[1], w.pos[2] + Math.cos(w.yaw) * 1.2];
+        if (!b.p?.w || b.p === open?.p && !drawer.hidden || !(mine || b.p.known)) {
+          b.n.hidden = true;
+          continue;
+        }
+        const lingering = mine || [...echoes.values()].includes(b.p);
+        const opacity = (lingering ? 1 : min(1, b.left / .32)) * (b.n.classList.contains('far') ? .72 : 1);
+        b.n.style.opacity = opacity.toFixed(2);
+        sobre.over(b.n, top(b.p), mine);
+      }
       const close = people.filter(p => p.mind && p.known && !c.still?.(p) && !bubbles.some(b => b.p === p)).map(p => ({p, d: hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2])})).filter(v => v.d < (dm ? 16 : 8)).sort((a, b) => a.d - b.d); const set = []; /* en un grupito, el nombre del más cercano tapa a los de atrás: encimados no se lee ninguno */ tags.forEach((n, i) => { const v = close[i]; if (!v) { n.hidden = true; return; } const q = pin(n, top(v.p), true, W, H), t = dm ? state(v.p) : label(v.p), wide = t.length * 4.4 + 6; if (v.p.eyed || sobre.covers(top(v.p)) || q && set.some(o => abs(o[0] - q[0]) < o[2] + wide && abs(o[1] - q[1]) < 18)) n.hidden = true; else if (q) set.push([...q, wide]); if (n.textContent !== t) n.textContent = t; });
     }
     // Lo que ve el DM: qué trae cada quien en la cabeza, qué se rumora de verdad y qué les sopla el Director.
