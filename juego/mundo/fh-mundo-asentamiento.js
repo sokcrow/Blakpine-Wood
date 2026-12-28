@@ -52,12 +52,30 @@
     }))};
   }
 
+  function carnvaelRoadGraph(key) {
+    const rng=random(key+'|roads-v1');
+    const bend=z=>z+(rng()-.5)*.02;
+    // Coordenadas normalizadas y anchos en metros. El eje va de oeste a este.
+    const points=[
+      [0,bend(.36)], [.12,bend(.34)], [.23,bend(.30)], [.34,bend(.28)],
+      [.456,bend(.30)], [.60,bend(.33)], [.72,bend(.31)], [.85,bend(.26)], [1,bend(.24)],
+      [.41,bend(.21)], [.33,bend(.12)], [.67,bend(.42)], [.71,bend(.55)]
+    ];
+    const main=[0,1,2,3,4,5,6,7,8];
+    const links=segments(main);
+    links.push([4,9],[9,10],[5,11],[11,12]);
+    return {points,links,main,plaza:4,entrances:[0,8],widthMain:4.5,widthBranch:2.75};
+  }
+
   function plan(worldId,node,template=null) {
     const environment=Clima.environment(node);
     const key=JSON.stringify([worldId,node.id,node.variantSeed??null,environment.climate,environment.elevation,
       node.cityLayoutId??null,node.biome??null,node.type,node.population??null,!!template]);
     const rng=random(key), [size,low,high,types,landmarks]=profiles[node.type]||profiles.posta;
     const geometry=template||procedural(node.type,types,landmarks,rng);
+    if (worldId==='eirden' && node.id==='M3' && node.type==='villa' && !template) {
+      geometry.roadGraph=carnvaelRoadGraph(key);
+    }
     const scale=template?Math.max(285,size,Math.min(490,360+8*geometry.districts.length)):size;
     const count=Math.min(high,low+Math.floor(node.population>0?Math.log2(node.population+1)*3:(high-low)*.55));
     const buildings=[];
