@@ -84,7 +84,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0907;color:#f3e7cf;
 .m-hud>:is(.m-card,.m-state,.m-side,.m-stick,.m-pad,.m-bag,.m-duelo,.m-ini,.m-mano,.m-busy){z-index:2}
 .m-sign{position:absolute;z-index:0;left:0;top:0;font:600 25px/1 var(--titulo);color:var(--claro);text-shadow:var(--sombra);white-space:nowrap}
 .m-mark{position:absolute;left:0;top:0;width:14px;height:14px;border-radius:50%;background:var(--liston);border:2px solid #fff}
-.m-who{position:absolute;left:0;top:0;color:var(--marfil);font-size:17px;font-weight:800;text-shadow:var(--sombra);white-space:nowrap}.m-junto{font:800 17px/1.1 "Alegreya Sans",sans-serif;color:var(--claro)}
+.m-junto{font:800 17px/1.1 "Alegreya Sans",sans-serif;color:var(--claro)}
 .m-hud .m-price{position:absolute;left:0;top:0;flex-direction:column;gap:0;min-height:52px;padding:4px 18px 5px;background:linear-gradient(200deg,#f3e1b8,var(--papel));color:var(--tinta);box-shadow:0 2px 0 #8f6f3d;line-height:1.15}.m-price span{font-weight:500;font-size:16px;color:var(--tinta-suave)}.m-hud .m-price[hidden]{display:none}
 /* Lo que sale sobre las cabezas (fh-mundo-cabeza.js): la barra de vida, el dado, los ojos y los globos. */
 .m-barra{position:absolute;left:0;top:0;z-index:2;display:flex;align-items:center;filter:drop-shadow(0 2px 3px #0b0907b3)}.m-barra .m-ac{position:relative;left:auto;bottom:auto;z-index:1;margin-right:-9px}.m-tira{position:relative;display:block;width:86px;height:11px;overflow:hidden;background:var(--noche);box-shadow:inset 0 0 0 1.500px var(--oro);clip-path:polygon(0 0,calc(100% - 7px) 0,100% 50%,calc(100% - 7px) 100%,0 100%,5px 50%)}.mia .m-tira{width:172px;height:26px;clip-path:polygon(0 0,calc(100% - 13px) 0,100% 50%,calc(100% - 13px) 100%,0 100%)}.m-tira::before{content:"";position:absolute;inset:0;background:var(--oro)}.m-tira::after{content:"";position:absolute;inset:2px 3px;background:var(--noche);clip-path:inherit}.mia .m-tira::after{inset:2px 3px 2px 2px}
@@ -464,6 +464,40 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0907;color:#f3e7cf;
 @media (prefers-reduced-motion: reduce) {
   .m-hud .m-panel.talk.m-dialogue,.m-hud .m-dialogue .m-dialogue-options,.m-say span,.m-say small,.m-say i {animation: none}
 }
-.m-hud.m-chat-focus > :is(.m-pad,.m-stick,.m-card,.m-side,.m-bag,.m-duelo,.m-mano,.m-indice,.m-who,.m-sign) {
+.m-hud.m-chat-focus > :is(.m-pad,.m-stick,.m-card,.m-side,.m-bag,.m-duelo,.m-mano,.m-indice,.m-location,.m-sign) {
   visibility: hidden;
+}
+
+.m-location {
+  position: absolute;
+  z-index: 3;
+  top: max(19%,calc(env(safe-area-inset-top) + 78px));
+  left: max(18px,env(safe-area-inset-left));
+  right: max(18px,env(safe-area-inset-right));
+  text-align: center;
+  pointer-events: none;
+}
+.m-location p {
+  display: inline-block;
+  max-width: min(100%,32ch);
+  margin: 0;
+  color: #fff2cf;
+  font: 600 clamp(23px,4vw,39px)/1.12 var(--titulo,serif);
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 3px #15110d, 0 2px 9px #14100d;
+  animation: m-location-in 2.7s both;
+}
+.m-location p::after {
+  content: "";
+  display: block;
+  width: 2em;
+  height: 1px;
+  margin: .2em auto 0;
+  background: currentColor;
+  opacity: .64;
+}
+.m-hud:is(.pelea,.abierto) > .m-location {visibility: hidden}
+@keyframes m-location-in {
+  0%,100% {opacity: 0}
+  11%,85% {opacity: 1}
 }

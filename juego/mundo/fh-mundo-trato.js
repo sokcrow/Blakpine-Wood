@@ -299,10 +299,10 @@
       // En tu plática, lo último que te dijeron se queda hasta que contestas.
       for (const b of bubbles) if (b.p && (b.left -= dt) <= 0) { if (b.at < b.list.length - 1) leaf(b, b.at + 1); else if (mine_(b.p) || [...echoes.values()].includes(b.p)) b.left = .5; else b.p = null; }
     }
-    // ---- letreros: el oficio, y nada más. El DM ve también el nombre, lo que hace y cómo se siente.
-    const tags = [0, 1, 2, 3].map(() => { const n = el('span', 'm-who'); n.hidden = true; hud.prepend(n); return n; }), state = p => p.mind.day ? `${first(p)} · ${p.mind.does}, ${Mente.feels(p, p.mind.day.needs)}` : first(p);
-    function draw(pin, W, H) {
-      const m = me(), top = p => [p.w.pos[0], p.w.pos[1] + (p.w.rest ? p.w.rest.seat.kind === 'acuesta' ? .9 : p.b.height * .8 : p.b.height) + .2, p.w.pos[2]];
+    // El director conserva el nombre y el estado en su lista de vecinos.
+    const state = p => p.mind.day ? `${first(p)} · ${p.mind.does}, ${Mente.feels(p, p.mind.day.needs)}` : first(p);
+    function draw() {
+      const top = p => [p.w.pos[0], p.w.pos[1] + (p.w.rest ? p.w.rest.seat.kind === 'acuesta' ? .9 : p.b.height * .8 : p.b.height) + .2, p.w.pos[2]];
       for (const b of [...bubbles].sort((a, b) => Number(mine_(b.p)) - Number(mine_(a.p)))) {
         const mine = mine_(b.p), w = b.p?.echo?.w;
         if (w) b.p.w.pos = [w.pos[0] + Math.sin(w.yaw) * 1.2, w.pos[1], w.pos[2] + Math.cos(w.yaw) * 1.2];
@@ -315,7 +315,6 @@
         b.n.style.opacity = opacity.toFixed(2);
         sobre.over(b.n, b.p.w.height ? N.eye(b.p) : top(b.p), mine, true);
       }
-      const close = people.filter(p => p.mind && p.known && !c.still?.(p) && !bubbles.some(b => b.p === p)).map(p => ({p, d: hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2])})).filter(v => v.d < (dm ? 16 : 8)).sort((a, b) => a.d - b.d); const set = []; /* en un grupito, el nombre del más cercano tapa a los de atrás: encimados no se lee ninguno */ tags.forEach((n, i) => { const v = close[i]; if (!v) { n.hidden = true; return; } const q = pin(n, top(v.p), true, W, H), t = dm ? state(v.p) : label(v.p), wide = t.length * 4.4 + 6; if (v.p.eyed || sobre.covers(top(v.p)) || q && set.some(o => abs(o[0] - q[0]) < o[2] + wide && abs(o[1] - q[1]) < 18)) n.hidden = true; else if (q) set.push([...q, wide]); if (n.textContent !== t) n.textContent = t; });
     }
     // Lo que ve el DM: qué trae cada quien en la cabeza, qué se rumora de verdad y qué les sopla el Director.
     function dmView() {

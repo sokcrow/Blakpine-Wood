@@ -276,7 +276,7 @@
   function place(spec) {
     const animals=[], stores = [], slots = [], homes = [], land = terrain(spec.land), holes = [], pools = [], falls = [], canals = [], ground = (x, z) => { for (const h of holes) if (abs(x - h.x) < h.r && abs(z - h.z) < h.r && hypot(x - h.x, z - h.z) < h.r) return {y: h.y, n: [0, 1, 0]}; return land.ground(x, z); }, space = F.space({ground}), groups = [], houses = [], seats = [], spots = {...(spec.spots || {})}, grass = [], lamps = [], hearths = [], racks = [], plots = [], works = [], light = (p, more) => lamps.push({p, tone: [1, .62, .27], on: false, bright: 15 * .3048, dim: 45 * .3048, house: null, ...more}); let serial = 0;
     for (const item of spec.things || []) {
-      if (item.kind === 'casa') { const y = item.y ?? land.ground(item.x, item.z).y + .1, commercial = !!item.id && (!!spec.shops?.[item.id] || spec.people?.some(p => p.shop === item.id || p.staff === item.id)), privateWindows = !!item.id && !/templo|capilla|iglesia|cuartel|castillo/.test(item.id) && !item.rooms?.length && !commercial && (spec.people?.some(p => p.home === item.id) || spec.city && item.furnish?.some(f => f.kind === "cama")) && !spec.people?.some(p => p.watch && p.home === item.id), h = house({...item, y, privateWindows: privateWindows || commercial}); h.privateWindows = privateWindows; h.commercial = commercial; h.id = item.id || null; houses.push(h); for (const v of h.seats) seats.push(Object.assign(v, {house: h})); stores.push(...h.stores); for (const s of h.slots) slots.push(Object.assign(s, {house: h})); if (h.keep.vat) homes.push({id: h.id, house: h, ...h.keep}); for (const k in h.spots) spots[k] = h.spots[k]; for (const q of h.hearths) hearths.push(q.r ? Object.assign(q, {house: h}) : q); hangLamps(h, item, light); space.add(h.colliders); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h, room: v.room || null})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
+      if (item.kind === 'casa') { const y = item.y ?? land.ground(item.x, item.z).y + .1, commercial = !!item.id && (!!spec.shops?.[item.id] || spec.people?.some(p => p.shop === item.id || p.staff === item.id)), privateWindows = !!item.id && !/templo|capilla|iglesia|cuartel|castillo/.test(item.id) && !item.rooms?.length && !commercial && (spec.people?.some(p => p.home === item.id) || spec.city && item.furnish?.some(f => f.kind === "cama")) && !spec.people?.some(p => p.watch && p.home === item.id), h = house({...item, y, privateWindows: privateWindows || commercial}); h.privateWindows = privateWindows; h.commercial = commercial; h.id = item.id || null; h.name = item.name; houses.push(h); for (const v of h.seats) seats.push(Object.assign(v, {house: h})); stores.push(...h.stores); for (const s of h.slots) slots.push(Object.assign(s, {house: h})); if (h.keep.vat) homes.push({id: h.id, house: h, ...h.keep}); for (const k in h.spots) spots[k] = h.spots[k]; for (const q of h.hearths) hearths.push(q.r ? Object.assign(q, {house: h}) : q); hangLamps(h, item, light); space.add(h.colliders); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h, room: v.room || null})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
       if (item.kind === 'pasto') { grass.push(item); continue; }
       if (item.kind === 'puerta') { const [u, v] = F.turned(1, 0, item.yaw || 0), w = item.w || 1.1; space.doors.push(G.create(space, {...item, hinge: [item.x - u * w / 2, item.z - v * w / 2], dir: [u, v], y: item.y ?? land.ground(item.x, item.z).y})); continue; }
       // Canal: una zanja angosta de piedra a ras del suelo; el agua se ve, y encima se camina.
@@ -291,8 +291,58 @@
     const wells = pools.filter(w => !w.dry); space.water = (x, z) => W.inside(wells, x, z)?.level ?? land.water(x, z); space.flow = land.flow; space.seats = seats; for (const k in spots) { const s = spots[k]; if (s.y === undefined) s.y = space.floorAt(...s.at, land.ground(...s.at).y + 5.5, q => !q.ghost && !q.hidden).y; }
     const deep = (x, z) => { let h = 0; for (const g of grass) { const d = hypot(x - g.x, z - g.z); if (d < g.r) h = max(h, g.h || 1.1); } return h; };
     const within = (x, z, y = 0) => houses.find(h => { const [a, b] = F.turned(x - h.center[0], z - h.center[1], -h.yaw); return abs(a) < h.half[0] && b > -h.half[1] && b < h.half[1] + (y > h.y + h.high - .2 ? h.vuelo : 0) && y > h.y - .5 && y < h.ridge; }) || null;
+    // Los letreros antiguos conservan sus destinos de viaje. Asignar los de
+    // fachada a su edificio para anunciarlo al cruzar la puerta.
+    const signs = spec.signs || [], assigned = new Set(), buildingNames = new Map();
+    const distanceToHouse = (h, x, z) => {
+      const [a, b] = F.turned(x - h.center[0], z - h.center[1], -h.yaw);
+      return hypot(max(0, abs(a) - h.half[0]), max(0, abs(b) - h.half[1]));
+    };
+    for (const h of houses) {
+      const shop = spec.shops?.[h.id];
+      const front = spots[h.id]?.at;
+      let sign = null, best = 5;
+      for (const row of signs) {
+        const [, x, z, target] = row;
+        const gap = distanceToHouse(h, x, z);
+        const belongs = spec.localPlan
+          ? front && hypot(x - front[0], z - front[1]) < .01
+          : target && distanceToHouse(h, ...target) === 0;
+        if (belongs && gap < best) { sign = row; best = gap; }
+      }
+      if (sign) assigned.add(sign);
+      const title = h.name || shop?.name || sign?.[0];
+      if (title) buildingNames.set(h, {title});
+    }
+    const plan = spec.localPlan, districtContains = globalThis.FHMundoAsentamiento?.contains;
+    const districts = districtContains && plan?.scale
+      ? plan.geometry.districts.filter(d => d.name).map(d => ({title: d.name, polygon: d.polygon}))
+      : [];
+    const areas = signs.filter(s => !assigned.has(s)).map(([title, x, z, target]) => ({title, x, z, target}));
+    function namedLocation([x, y, z], current) {
+      const house = within(x, z, y + .25);
+      if (buildingNames.has(house)) return buildingNames.get(house);
+      if (districts.length) {
+        const position = [x / plan.scale + .5, z / plan.scale + .5];
+        const district = districts.find(d => districtContains(d.polygon, position));
+        if (district) return district;
+      }
+      if (house) return null;
+      // Los mapas escritos a mano indican zonas abiertas con un punto, no
+      // un polígono. Dejar margen al salir para que el borde no parpadee.
+      const distanceToArea = ({x: ax, z: az, target}) => target
+        ? min(hypot(x - ax, z - az), hypot(x - target[0], z - target[1]))
+        : hypot(x - ax, z - az);
+      if (areas.includes(current) && distanceToArea(current) < 8) return current;
+      let near = null, distance = 6;
+      for (const area of areas) {
+        const gap = distanceToArea(area);
+        if (gap < distance) { near = area; distance = gap; }
+      }
+      return near;
+    }
     const stands = O.workshops(space, spec.tasks, spots);
-    return {animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs: spec.signs || [], people: spec.people || []};
+    return {animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
   }
   return {terrain, house, wall, things, place, noise};
 });
