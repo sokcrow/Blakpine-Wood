@@ -33,8 +33,8 @@
     const rumor = map.guiones && root.FHMundoRumor ? root.FHMundoRumor.create({people: census, guiones: map.guiones, news: map.news || [], saved: saved.rumor, line: (id, text) => { const p = people.find(q => q.id === id); if (p) { p.b?.feel?.('feliz', .8); bubble(p, text); } }, note, talk: charla}) : null;
 
     // ---- platicar
-    let hero = null, turn = null, follow = null;
-    function close() { if (open) { c.tell?.(null); for (const b of bubbles) if (b.p === open.p) b.left = max(b.left, 1.5); } open = null; follow = null; drawer.hidden = true; drawer.classList.remove('talk', 'm-dialogue'); }
+    let hero = null, turn = null, follow = null, writing = null;
+    function close() { if (open) { c.tell?.(null); for (const b of bubbles) if (b.p === open.p) b.left = max(b.left, 1.5); } open = null; follow = null; writing = null; drawer.hidden = true; drawer.classList.remove('talk', 'm-dialogue'); }
     function talk(p) {
       if (p.mind.asleep) return say(`${label(p)} duerme.`, 'ya', {short: 'Duerme'}); const armed = c.bare() && !c.focus(), v = Mente.prudent(p, 'platica', {armed}); c.turnTo(p.w.pos); p.chat = 5; sky.pass(1);
       const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)}; if (p.soul) r.text = charla.greet(p, hero, {...turn, ok: r.ok, tense: r.tense, night: sky.view.night > .6, wet: st.wet, tired: st.tired, armed: st.armed}); if (p.shop) p.deal = {k: r.tense ? 1.2 : r.ok ? .9 : 1, day: floor((sky.view.minute || 0) / 1440)}; p.b.feel(r.ok ? 'feliz' : r.tense ? 'enojo' : 'triste', 1.8); note(`${first(p)}: ${v.why}; Persuasión ${r.total} contra CD ${r.dc}.`); say(`Persuasión: ${r.total} contra CD ${r.dc}.`, r.ok ? 'good' : 'bad', {die: {n: r.total, dc: r.dc, ok: r.ok, name: 'Persuasión'}});
@@ -75,11 +75,9 @@
       }
       head.append(el('h2', '', label(p)), x);
       const words = el('div', 'm-dialogue-copy');
-      words.tabIndex = 0;
-      words.setAttribute('role', 'status');
-      if (speech) words.append(dialogueLine(speech));
-      if (rest) words.append(dialogueLine(rest));
-      if (small || read[p.id]?.length) words.append(dialogueLine(small || read[p.id].join(' '), 'm-help'));
+      const visibleText = [speech, rest, small || read[p.id]?.join(' ')].filter(Boolean).join(' ');
+      const pageSize = hud.clientWidth < 365 ? 82 : hud.clientWidth < 545 ? 105 : 124;
+      const pages = Cabeza.pages(visibleText, pageSize);
       const add = (t, help, f) => {
         const b = el('button', '', t);
         b.type = 'button';
@@ -105,11 +103,80 @@
         drawer.className = 'm-panel talk m-dialogue';
         drawer.setAttribute('aria-label', 'Plática con ' + label(p));
         drawer.removeAttribute('aria-modal');
-        const copy = el('div', 'm-dialogue-line');
-        copy.append(head, words);
+        const copy = el('div', 'm-dialogue-line'), advance = el('button', 'm-dialogue-next');
+        const announcement = el('p', 'm-sordo');
+        announcement.setAttribute('role', 'status');
+        words.setAttribute('aria-hidden', 'true');
+        advance.type = 'button';
+        const sequence = writing = {speaker: p, index: 0, elapsed: 0, done: false, parts: [], count: 0,
+          render, complete, advancePage};
+        copy.append(head, words, announcement, advance);
         drawer.replaceChildren(copy, list);
         drawer.hidden = false;
+        advance.onclick = advancePage;
+        words.onclick = advancePage;
+        startPage();
         x.focus({preventScroll: true});
+
+        function startPage() {
+          const text = pages[sequence.index] || '';
+          const line = dialogueLine(text);
+          words.replaceChildren(line);
+          announcement.textContent = text;
+          sequence.parts = [];
+          sequence.count = 0;
+          sequence.elapsed = 0;
+          sequence.done = false;
+          sequence.rendered = -1;
+          for (const node of Array.from(line.childNodes)) {
+            const content = Array.from(node.textContent);
+            const author = node.nodeType === 3 ? el('span') : node;
+            const shown = doc.createTextNode('');
+            const waiting = el('span', 'm-dialogue-unwritten', content.join(''));
+            if (author !== node) node.replaceWith(author);
+            author.replaceChildren(shown, waiting);
+            sequence.parts.push({shown, waiting, content, start: sequence.count});
+            sequence.count += content.length;
+          }
+          list.hidden = true;
+          advance.hidden = false;
+          advance.textContent = pages.length > 1 ? (sequence.index + 1) + ' / ' + pages.length + ' · Completar' : 'Completar';
+          advance.setAttribute('aria-label', 'Completar la página');
+          if (!sequence.count || root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) complete();
+          else render(0);
+        }
+        function render(count) {
+          if (sequence.rendered === count) return;
+          sequence.rendered = count;
+          for (const part of sequence.parts) {
+            const end = max(0, min(part.content.length, count - part.start));
+            if (end === part.end) continue;
+            part.end = end;
+            part.shown.data = part.content.slice(0, end).join('');
+            part.waiting.textContent = part.content.slice(end).join('');
+          }
+        }
+        function complete() {
+          render(sequence.count);
+          sequence.done = true;
+          if (sequence.index + 1 < pages.length) {
+            advance.textContent = (sequence.index + 1) + ' / ' + pages.length + ' · Seguir';
+            advance.setAttribute('aria-label', 'Página siguiente');
+          } else {
+            list.hidden = false;
+            const focused = doc.activeElement === advance;
+            advance.hidden = true;
+            if (focused) list.querySelector('button')?.focus({preventScroll: true});
+          }
+        }
+        function advancePage() {
+          if (writing !== sequence) return;
+          if (!sequence.done) complete();
+          else if (sequence.index + 1 < pages.length) {
+            sequence.index++;
+            startPage();
+          }
+        }
       }
     }
     // Seguir la plática: el motor arma la respuesta con su alma, y lo que dices cambia cuánto confía en ti.
@@ -147,7 +214,13 @@
     const world = () => { const m = me(); return {minute: (sky.view.minute || 0), me: m, danger: danger > .5, armed: c.bare() && !c.focus(), storm: sky.view.fall > .3, night: sky.view.night > .6, temp: sky.view.temp, near: p => m ? hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) : 1e9}; };
     let soldout = 0;
     function step(dt) {
-      if (rumor && !sky.view.moving) rumor.step(dt, world()); if (open) { const p = open.p, m = me(); if (drawer.hidden) open = null; else if (!m || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 3.6 || p.mind.chasing) close(); else p.chat = max(p.chat, 1.5); }
+      if (rumor && !sky.view.moving) rumor.step(dt, world()); if (open) { const p = open.p, m = me(); if (drawer.hidden || !drawer.classList.contains('m-dialogue')) { open = null; writing = null; } else if (!m || !p.w || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 3.6 || p.mind.chasing) close(); else p.chat = max(p.chat, 1.5); }
+      if (writing && open?.p === writing.speaker && !writing.done) {
+        writing.elapsed += dt;
+        const count = floor(writing.elapsed * 44);
+        if (count >= writing.count) writing.complete();
+        else writing.render(count);
+      }
       if ((crumbs += dt) > 15) { crumbs = 0; keep(); if (rumor && market) for (const id in market.shops) { const s = market.shops[id], g = Object.keys(s.stock).find(k => s.stock[k] === 0), who = people.find(p => p.shop === id); if (g && who) rumor.tell(`ya no queda ${S.GOODS[g].name.toLowerCase()} hasta mañana.`, [who.id]); } }
       if (held && !hud.querySelector(':scope>.m-panel:not([hidden])')) { if (!open) c.tell?.(null); for (const b of bubbles) if (b.p === held) b.left = max(b.left, 1.5); held = null; }
       // En tu plática, lo último que te dijeron se queda hasta que contestas.
@@ -167,7 +240,7 @@
         const lingering = mine || [...echoes.values()].includes(b.p);
         const opacity = (lingering ? 1 : min(1, b.left / .32)) * (b.n.classList.contains('far') ? .72 : 1);
         b.n.style.opacity = opacity.toFixed(2);
-        sobre.over(b.n, top(b.p), mine);
+        sobre.over(b.n, top(b.p), mine, true);
       }
       const close = people.filter(p => p.mind && p.known && !c.still?.(p) && !bubbles.some(b => b.p === p)).map(p => ({p, d: hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2])})).filter(v => v.d < (dm ? 16 : 8)).sort((a, b) => a.d - b.d); const set = []; /* en un grupito, el nombre del más cercano tapa a los de atrás: encimados no se lee ninguno */ tags.forEach((n, i) => { const v = close[i]; if (!v) { n.hidden = true; return; } const q = pin(n, top(v.p), true, W, H), t = dm ? state(v.p) : label(v.p), wide = t.length * 4.4 + 6; if (v.p.eyed || sobre.covers(top(v.p)) || q && set.some(o => abs(o[0] - q[0]) < o[2] + wide && abs(o[1] - q[1]) < 18)) n.hidden = true; else if (q) set.push([...q, wide]); if (n.textContent !== t) n.textContent = t; });
     }
@@ -184,7 +257,7 @@
     }
     // El DM puede volver a tirar el alma de alguien; se guarda en el momento.
     function reroll(p) { Soul.attach(p, {seed: p.id + Math.random()}); delete read[p.id]; keep(); }
-    return {note, book, tiempo, rumor, charla, reroll, label, someone, veil, voice, bubble, hold, heard, talk, react, seen, flow, step, draw, busy, pals, dmView, close, keep, state, get friends() { return friends; }, get busyPals() { return [...tiempo.players].filter(([k, v]) => k !== tiempo.me && v).length; }, get dm() { return dm; }, set dm(v) { dm = !!v; keep(); }, get danger() { return danger; }, get talking() { return open?.p || held; }};
+    return {note, book, tiempo, rumor, charla, reroll, label, someone, veil, voice, bubble, hold, heard, talk, react, seen, flow, step, draw, busy, pals, dmView, close, keep, state, get friends() { return friends; }, get busyPals() { return [...tiempo.players].filter(([k, v]) => k !== tiempo.me && v).length; }, get dm() { return dm; }, set dm(v) { dm = !!v; keep(); }, get danger() { return danger; }, get talking() { return open?.p || held; }, get speaking() { return writing && !writing.done && open?.p === writing.speaker && !drawer.hidden && drawer.classList.contains('m-dialogue') ? open.p : null; }};
   }
   root.FHMundoTrato = Object.freeze({create});
 })(typeof globalThis !== 'undefined' ? globalThis : this);

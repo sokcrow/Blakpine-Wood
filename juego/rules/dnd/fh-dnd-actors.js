@@ -111,16 +111,40 @@
       for (const s of list) s.o.visible = t >= s.t0 && t < s.t1;
     }
     // ---- cara viva: parpadea, mira y hace gestos. Solo se recalcula cuando algo cambió.
-    const M = data.mimic; let mask = null, feelNow = null, feelFor = 0, shut = 0; const want = {}, have = {}, life = {t: Math.random() * 3, blink: -1, twice: false, look: 1, x: 0, y: 0};
+    const M = data.mimic, jaw = bones[slot.Jaw];
+    let mask = null, feelNow = null, feelFor = 0, shut = 0, speech = 0;
+    // La expresión existente de sorpresa abre la boca. Aislamos sus vértices
+    // de labios por la altura del interior pintado para conservar ojos y cejas.
+    let mouth = M?.moves.habla, checkedMouth = false;
+    function prepareMouth() {
+      if (checkedMouth || mouth || !M?.moves.sorpresa) return;
+      checkedMouth = true;
+      let low = Infinity, high = -Infinity;
+      for (let i = 0; i < M.color.length; i += 3) {
+        if (M.color[i] !== 125 || M.color[i + 1] !== 47 || M.color[i + 2] !== 53) continue;
+        low = Math.min(low, M.rest[i + 1]);
+        high = Math.max(high, M.rest[i + 1]);
+      }
+      if (Number.isFinite(low)) {
+        mouth = new Int16Array(M.rest.length);
+        for (let i = 0; i < mouth.length; i += 3) {
+          const y = M.rest[i + 1], opened = y + M.moves.sorpresa[i + 1] / M.fine;
+          if (Math.min(y, opened) > high + .007 || Math.max(y, opened) < low - .007) continue;
+          mouth.set(M.moves.sorpresa.subarray(i, i + 3), i);
+        }
+      }
+    } const want = {}, have = {}, life = {t: Math.random() * 3, blink: -1, twice: false, look: 1, x: 0, y: 0};
     if (M) { const q = new THREE.BufferGeometry(); q.setAttribute('position', at(new Float32Array(M.rest), 3)); const c = new Float32Array(M.color.length); for (let i = 0; i < c.length; i++) c[i] = Math.pow(M.color[i] / 255, 2.2); q.setAttribute('color', at(c, 3)); q.setIndex(at(M.index, 1)); mask = new THREE.Mesh(q, new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2})); mask.frustumCulled = false; mask.renderOrder = 1; bones[slot.Head].add(mask); meshes[0].renderOrder = 0; }
     function mimic(dt) {
       if (!mask || !mask.visible) return; const L = life; L.t -= dt; for (const k in want) want[k] = 0;
       if (L.blink >= 0) { L.blink += dt; if (L.blink > .21) { L.blink = -1; L.t = L.twice ? .1 : 1.8 + Math.random() * 3.6; L.twice = !L.twice && Math.random() < .16; } } else if (L.t <= 0) L.blink = 0;
       if ((L.look -= dt) <= 0) { L.look = 1 + Math.random() * 2.8; const still = Math.random() < .45; L.x = still ? 0 : Math.random() * 1.3 - .65; L.y = still ? 0 : Math.random() * .6 - .3; }
       const b = L.blink < 0 ? 0 : L.blink < .07 ? L.blink / .07 : L.blink < .1 ? 1 : Math.max(0, 1 - (L.blink - .1) / .11); if (feelFor > 0 && (feelFor -= dt) <= 0) feelNow = null;
-      want.parpadeo = Math.max(b, shut); want[L.x > 0 ? 'izquierda' : 'derecha'] = Math.abs(L.x) * (1 - shut); want[L.y > 0 ? 'arriba' : 'abajo'] = Math.abs(L.y) * (1 - shut); if (feelNow) want[feelNow] = 1;
+      want.parpadeo = Math.max(b, shut); want[L.x > 0 ? 'izquierda' : 'derecha'] = Math.abs(L.x) * (1 - shut); want[L.y > 0 ? 'arriba' : 'abajo'] = Math.abs(L.y) * (1 - shut); if (feelNow) want[feelNow] = 1 - speech * .65;
+      if (speech) prepareMouth();
+      if (mouth) want.habla = speech;
       let moved = false; for (const k in want) { const o = have[k] || 0, v = k === 'parpadeo' ? want[k] : o + (want[k] - o) * Math.min(1, dt * 11), w = Math.abs(v) < .004 ? 0 : v; if (Math.abs(w - o) > .003 || w === 0 && o) { have[k] = w; moved = true; } } if (!moved) return;
-      const P = mask.geometry.attributes.position, A = P.array; A.set(M.rest); for (const k in have) { const v = have[k] / M.fine, d = M.moves[k]; if (v && d) for (let i = 0; i < A.length; i++) A[i] += d[i] * v; } P.needsUpdate = true;
+      const P = mask.geometry.attributes.position, A = P.array; A.set(M.rest); for (const k in have) { const v = have[k] / M.fine, d = k === 'habla' ? mouth : M.moves[k]; if (v && d) for (let i = 0; i < A.length; i++) A[i] += d[i] * v; } P.needsUpdate = true;
     }
     const quiet = () => { for (const list of strokes.values()) for (const s of list) s.o.visible = false; };
     function start(c) { if (clip) { from.set(raw); hipFrom[0] = hipRaw[0]; hipFrom[1] = hipRaw[1]; hipFrom[2] = hipRaw[2]; fade = 0; } quiet(); clip = c; phase = 0; }
@@ -132,12 +156,13 @@
       strike(name) { const c = clips.get(name); if (!c) return false; once = name; start(c); return true; },
       calm() { once = null; quiet(); },
       seat(v) { sit = v; },
+      speak(amount) { speech = clamp(amount || 0, 0, 1); },
       // gesto de la cara por un rato; sin nombre, vuelve a la suya. closed: ojos cerrados (inconsciente o muerto).
       feel(name, secs = 1.2) { feelNow = name && M?.moves[name] ? name : null; feelFor = secs; }, closed(v) { shut = v ? 1 : 0; }, get feeling() { return feelNow; }, face(on) { if (mask) mask.visible = on; },
       step(dt, rate = 1) {
         if (!clip) return; fade = Math.min(1, fade + dt / .2); phase += dt * (once ? 1.12 * PACE : rate) / clip.dur;
         if (once && phase >= 1) { once = null; quiet(); start(clips.get('Reposo') || clip); } else if (!once) phase %= 1;
-        sample(clip, phase); mimic(dt); if (once && clip.strokes.length) ribbons(clip, phase);
+        sample(clip, phase); if (jaw && speech) jaw.rotateX(speech * .22); mimic(dt); if (once && clip.strokes.length) ribbons(clip, phase);
       },
       tint(r, g1, b) { skin.color.setRGB(r, g1, b); mask?.material.color.setRGB(r, g1, b); },
       fade(v, through = false) { const k = faint ? v * .62 : v; if (k === alpha && skin.depthTest === !through) return; alpha = k; for (const m of mask ? [skin, ink, mask.material] : [skin, ink]) { m.transparent = k < 1; m.opacity = k; m.depthTest = !through; m.needsUpdate = true; } for (const o of meshes) o.renderOrder = through ? 20 : 0; if (mask) mask.renderOrder = through ? 21 : 1; if (halo) { halo.material.opacity = k; halo.material.depthTest = !through; } meshes[1].visible = k > .5 && g.pen !== 0; },
