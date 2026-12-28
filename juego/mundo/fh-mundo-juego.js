@@ -238,7 +238,28 @@
     // El carcaj de adorno sobra en quien juega: el suyo va en la mochila y enseña las flechas que quedan.
     const unquiver = s => s?.accessories?.some(a => a.type === 'carcaj') ? {...s, accessories: s.accessories.filter(a => a.type !== 'carcaj')} : s;
     async function dress(profile, sheetOf, at, yaw, tell, spec = null, under = null, shop = taller) {
-      const {look = null, ...who} = profile || {}, key = 'm' + ++serial, yo = tell === told, form = async what => shop.ask({act: 'actor', key, ...what, size: view.state.shadows ? 1024 : 512, clips: ['Reposo']}, () => 5); let data = await form(spec ? {spec: yo ? unquiver(spec) : spec} : {profile: who, look, under}); if (yo && !spec && unquiver(data.spec) !== data.spec) data = await form({spec: unquiver(whole(data))}); const b = view.person(A.body(THREE, data)); b.data = data; b.fade(1); b.play('Reposo'); const hold = S.fit(data); b.sheath = hold; b.bulk = root.FHMundoBulto; b.scabbard = S.wear(THREE, b, hold); for (const name of ['Caminar', 'Correr', 'En guardia', ...(sheetOf.fly ? ['Volar'] : []), ...(!b.armed && tell === told ? ['Ataque'] : []), ...(b.armed ? ['Ataque', 'Reposo' + FREE, 'Caminar' + FREE, 'Correr' + FREE] : [])]) shop.ask({act: 'clip', key, name}, () => 4).then(c => b.learn(c), () => {});
+      const {look = null, ...who} = profile || {}, key = 'm' + ++serial, yo = tell === told;
+      // El cuerpo entra al mundo con sus ciclos básicos, sin depender de la
+      // prioridad de los encargos de clips que siguen a la carga de la malla.
+      const movement = ['Reposo', 'Caminar', 'Correr'];
+      const form = what => shop.ask({act: 'actor', key, ...what,
+        size: view.state.shadows ? 1024 : 512, clips: movement}, () => 5);
+      let data = await form(spec ? {spec: yo ? unquiver(spec) : spec} : {profile: who, look, under});
+      if (yo && !spec && unquiver(data.spec) !== data.spec) data = await form({spec: unquiver(whole(data))});
+      const b = view.person(A.body(THREE, data));
+      b.data = data;
+      b.fade(1);
+      b.play('Reposo');
+      const hold = S.fit(data);
+      b.sheath = hold;
+      b.bulk = root.FHMundoBulto;
+      b.scabbard = S.wear(THREE, b, hold);
+      const extras = ['En guardia', ...(sheetOf.fly ? ['Volar'] : []),
+        ...(b.armed || yo ? ['Ataque'] : []),
+        ...(b.armed ? movement.map(name => name + FREE) : [])];
+      for (const name of extras) shop.ask({act: 'clip', key, name}, () => 4).then(clip => {
+        if (alive && b.group.parent) b.learn(clip);
+      }, () => {});
       b.girth = C.girth(b); b.warm = Gesto.warmth(data.spec); const traits = M.traits({...sheetOf, height: b.height, bound: place.bound, girth: b.girth}), w = M.walker(place.space, traits, {at, yaw, roll: tell === told ? luck : roll, tell}); w.perks = Abrigo.perks(data.spec); if (hold) { w.armed = {back: hold.style === 'correa', side: hold.side, two: hold.two, time: hold.time, focus: hold.focus, hip: hold.cross ? hold.side === 'L' ? 'R' : 'L' : null}; w.drawn = sheetOf.drawn ?? hold.focus; w.draw = w.drawn ? 1 : 0; } return {b, w, traits, limbs: C.create(b, place.space, {height: b.height, seed: profile?.seed || profile?.name || 'yo'}), key, yard: shop, face: data.face, spec: whole(data)};
     }
     // La ficha que devuelve el Motor no trae la estatura de la especie: se vuelve a poner para que el otro cuerpo mida igual.
@@ -490,7 +511,7 @@
     people.splice(0, people.length, ...roster);
     // Aquí la gente se viste para el frío: por estar en lo alto, por ser invierno o porque ya cuajó la nieve.
     const wintry = () => (map.chill || 0) >= 8 || sky.view.season === 'invierno' && map.zone !== 'calor' || sky.view.snow > .35;
-    const embody = (p, ready = null, from = null) => { const at = p.at || p.path?.[0] || map.spawn; return dress({seed: p.seed, name: p.name, ...(p.body && {body: p.body}), ...(p.look || {beingId: p.beingId}), ...(p.speciesId && {speciesId: p.speciesId, subraceId: p.subraceId || ''}), ...(wintry() && {clima: 'frio'})}, {...(p.speciesId ? RZ.fit({...B.sheet(p), speciesId: p.speciesId, subraceId: p.subraceId}) : B.sheet(p)), drawn: !!p.drawn}, [at[0], place.land.ground(...at).y, at[1]], p.yaw || 0, e => { if ((e.kind === 'chapuzon' || e.kind === 'moja') && view.knows(e.at)) view.water.splash(e.at[0], e.at[1], e.at[2], .3 + e.force); }, null, null, from || taller).then(m => { if (!alive) { m.b.scabbard?.dispose(); m.b.dispose(); return; } Object.assign(p, m); p.mind = B.mind(p, place, {crew: todos, market, streets, hogar, bienes, say: (t, tone) => trato.voice(p, t, tone)}); if (p.day) p.mind.settle(sky.game.clock.minutes % 1440); p.shade = view.blob(); if (!view.flat) Gentio.figura(THREE, p.b, doc); veil(p.b); p.seed8 = todos.indexOf(p) % 8; p.b.group.visible = false; ready?.(p); }); }; for (const p of people) embody(p).catch(error => console.error('[Lumen]',p.id,error));
+    const embody = (p, ready = null, from = null) => { const at = p.at || p.path?.[0] || map.spawn; return dress({seed: p.seed, name: p.name, ...(p.body && {body: p.body}), ...(p.look || {beingId: p.beingId}), ...(p.speciesId && {speciesId: p.speciesId, subraceId: p.subraceId || ''}), ...(wintry() && {clima: 'frio'})}, {...(p.speciesId ? RZ.fit({...B.sheet(p), speciesId: p.speciesId, subraceId: p.subraceId}) : B.sheet(p)), drawn: !!p.drawn}, [at[0], place.land.ground(...at).y, at[1]], p.yaw || 0, e => { if ((e.kind === 'chapuzon' || e.kind === 'moja') && view.knows(e.at)) view.water.splash(e.at[0], e.at[1], e.at[2], .3 + e.force); }, null, null, from || taller).then(m => { if (!alive) { m.b.scabbard?.dispose(); m.b.dispose(); return; } Object.assign(p, m); p.mind = B.mind(p, place, {crew: todos, market, streets, hogar, bienes, say: (t, tone) => trato.voice(p, t, tone)}); if (p.day) p.mind.settle(sky.game.clock.minutes % 1440); p.shade = view.blob(); if (!view.flat) Gentio.figura(THREE, p.b, doc); veil(p.b); p.seed8 = todos.indexOf(p) % 8; p.owed = 0; p.poseInView = false; p.b.group.visible = false; ready?.(p); }); }; for (const p of people) embody(p).catch(error => console.error('[Lumen]',p.id,error));
     /* Vestir y soltar cuerpos según te mueves. No hay tope: entra gente mientras el juego vaya fluido (fh-mundo-gentio). El número es lo que cabe siempre, aunque el aparato vaya justo. */
     const near_ = [], aforo = Gentio.aforo(view.state.shadows ? 24 : 14, root.navigator?.deviceMemory); let hunt = 0, dressing = false, still_ = 0;
     // Con procesador y memoria de sobra, dos talleres visten vecinos a la vez y la calle se llena en la mitad del tiempo.
@@ -957,7 +978,36 @@
       w.weather = combate.on || !open(w.pos) ? null : climate.rain > .04 ? 'rain' : climate.temp >= 28 ? 'heat' : climate.temp <= 7 ? 'cold' : null; w.chill = w.weather === 'cold' ? Gesto.chill(climate, b.warm) : 0; if (w === me && !combate.on) { const v = clima.v; if (w.weather !== 'rain' || v < -.4) w.weather = v < -.1 ? 'cold' : v > .3 ? 'heat' : w.weather === 'rain' ? 'rain' : climate.temp <= 7 && w.weather ? 'cold' : null; w.chill = max(0, -v); } else if (w.chill) w.chill *= 1 - .75 * Calor.heat(hearths, w.pos); warmUp(w, dt, person);
       w.talking = person ? person.chat > 0 || !!trato?.rumor?.pair?.includes(person) : !!trato?.talking && !drawer.hidden; if (w.weather === 'cold') breathe(b, w, l, dt); w.afraid = person?.wary > 0 && person.saw && !person.watch ? 1 : 0;
       if (w.bench?.rise) at[1] += w.bench.k * w.bench.rise;
-      w.fight = !!b.once; const v = w.prone > 0 || w.slim > .3 ? 0 : w.mode === 'ground' || w.mode === 'door' ? w.speed * (w.crouch > .4 ? 1.25 : 1) : w.script?.v || w.rest?.v || 0, pick = w.aloft && w.who.fly && b.has('Volar') ? {clip: 'Volar', rate: w.vel[1] > .5 ? 1.25 : w.vel[1] < -.4 ? .7 : 1} : A.choose({speed: v, armed: true}), free = w.armed && w.draw <= .5 && b.has('Reposo' + FREE) ? FREE : ''; if (!b.play(pick.clip + free)) b.play((b.has('Caminar' + free) && v > .15 ? 'Caminar' : 'Reposo') + free); b.group.position.set(...at); b.group.rotation.y = w.yaw; l.set(w, at, w.yaw, dt); b.speak?.(person && trato?.speaking === person ? .34 + .25 * sin(last * .031) + .16 * sin(last * .049) : 0); b.step(dt, pick.rate * (w.backing && w.mode === 'door' ? -1 : 1)); if (sh) { const f = place.space.floorAt(w.pos[0], w.pos[2], w.pos[1] + .3), up = w.pos[1] - f.y; sh.visible = w.mode!=='mounted' && up < 3 && b.group.visible; sh.position.set(w.pos[0], f.y + .03, w.pos[2]); sh.rotation.set(-PI / 2 + atan2(f.n[2], f.n[1]), 0, -atan2(f.n[0], f.n[1])); sh.scale.setScalar(max(.4, 1 - up * .25)); sh.material.opacity = view.state.shadows ? .45 : 1; } }
+      w.fight = !!b.once;
+      const walking = w.mode === 'ground' || w.mode === 'door';
+      const v = w.prone > 0 || w.slim > .3 ? 0 : walking
+        ? w.speed * (w.crouch > .4 ? 1.25 : 1) : w.script?.v || w.rest?.v || 0;
+      const pick = w.aloft && w.who.fly && b.has('Volar')
+        ? {clip: 'Volar', rate: w.vel[1] > .5 ? 1.25 : w.vel[1] < -.4 ? .7 : 1}
+        : A.choose({speed: v, armed: true});
+      const free = w.armed && w.draw <= .5 ? FREE : '';
+      // Si el clip sin arma llega tarde, mantener el mismo ciclo con el básico.
+      if (!b.play(pick.clip + free) && !b.play(pick.clip)) {
+        if (v <= .15 || (!b.play('Caminar' + free) && !b.play('Caminar'))) {
+          if (!b.play('Reposo' + free)) b.play('Reposo');
+        }
+      }
+      b.group.position.set(...at);
+      b.group.rotation.y = w.yaw;
+      l.set(w, at, w.yaw, dt);
+      b.speak?.(person && trato?.speaking === person ? .34 + .25 * sin(last * .031) + .16 * sin(last * .049) : 0);
+      b.step(dt, pick.rate * (w.backing && w.mode === 'door' ? -1 : 1));
+      if (sh) {
+        const f = place.space.floorAt(w.pos[0], w.pos[2], w.pos[1] + .3);
+        if (!Number.isFinite(f?.y) || !f.n?.every(Number.isFinite)) { sh.visible = false; return; }
+        const up = w.pos[1] - f.y;
+        sh.visible = w.mode !== 'mounted' && up < 3 && b.group.visible;
+        sh.position.set(w.pos[0], f.y + .03, w.pos[2]);
+        sh.rotation.set(-PI / 2 + atan2(f.n[2], f.n[1]), 0, -atan2(f.n[0], f.n[1]));
+        sh.scale.setScalar(max(.4, 1 - up * .25));
+        sh.material.opacity = view.state.shadows ? .45 : 1;
+      }
+    }
     /* Los compañeros que juegan desde otro aparato (fh-mundo-juntos). Cada quien mueve al suyo; aquí solo se dibujan, con las mismas reglas de vista que todos. */
     function berth() { const [x, z] = [[0, 0], [1.2, .3], [-1.2, .3], [.6, 1.4], [-.6, 1.4], [1.8, 1.5], [-1.8, 1.5], [0, 2.5]][(party?.rank || 0) % 8]; return [map.spawn[0] + x, map.spawn[1] + z]; }
     const nameOf = m => party.label(m), apart = (x, z, but) => [...allies.values()].every(a => a === but || !a.w || a.gone || hypot(a.w.pos[0] - x, a.w.pos[2] - z) > .8);
@@ -1039,9 +1089,16 @@
     const round_ = v => Math.round(v);
     function namesakes(W, H) { for (const [id, n] of tags) if (!allies.has(id)) { n.remove(); tags.delete(id); } for (const [id, a] of allies) { let n = tags.get(id); if (!n) { n = el('span', 'm-sign m-junto'); hud.append(n); tags.set(id, n); } const d = a.w ? hypot(a.w.pos[0] - me.pos[0], a.w.pos[2] - me.pos[2]) : 0, st = party.status(a.m), w = nameOf(a.m) + (d > 9 || !a.known && d > 2 ? ` · ${Math.round(d)} m` : '') + (st === 'mudo' ? ' · sin señal' : st === 'pausa' ? ' · en pausa' : ''); if (n.textContent !== w) n.textContent = w; pin(n, a.w ? [a.w.pos[0], a.w.pos[1] + a.b.height * (a.w.prone > .5 ? .4 : 1) + .3, a.w.pos[2]] : [0, 0, 0], !!a.w && !a.gone, W, H); } }
     // De lejos o fuera de cuadro, el cuerpo se acomoda menos seguido y con menos caras; el paso no se detiene. En pelea o hablando contigo, completo.
-    function attend(p, d, dt, shown, cut) {
-      const w = p.w, at = [w.pos[0], w.pos[1] - w.lift, w.pos[2]], full = p.chat > 0 || p.foe || !!w.bench || !!w.take || !!p.b.once || combate.holds(p), t = Gentio.turno(p, dt, tick, full ? 1 : Gentio.pace(d, shown, aforo.ahorro)); p.b.far?.set(d < cut[0] ? 0 : d < cut[1] ? 1 : 2);
-      if (t) return pose(p.b, w, p.limbs, at, t, p.shade, p); p.b.group.position.set(...at); p.b.group.rotation.y = w.yaw; p.shade.position.x = at[0]; p.shade.position.z = at[2];
+    function attend(p, d, dt, shown, cut, resumed) {
+      const w = p.w, at = [w.pos[0], w.pos[1] - w.lift, w.pos[2]];
+      const full = p.chat > 0 || p.foe || !!w.bench || !!w.take || !!p.b.once || combate.holds(p);
+      if (resumed) p.owed = 0;
+      const t = Gentio.turno(p, dt, tick, full || resumed ? 1 : Gentio.pace(d, shown, aforo.ahorro));
+      p.b.far?.set(d < cut[0] ? 0 : d < cut[1] ? 1 : 2);
+      if (t) {
+        if (resumed) p.limbs.resume(w.yaw);
+        return pose(p.b, w, p.limbs, at, t, p.shade, p);
+      } p.b.group.position.set(...at); p.b.group.rotation.y = w.yaw; p.shade.position.x = at[0]; p.shade.position.z = at[2];
     }
     function frame(now) {
       if (!alive) return; root.requestAnimationFrame(frame); const raw = min((now - last) / 1000, 1), dt = clamp((now - last) / 1000, 0, .1); last = now; if (!me || !body || pausedForAtlas || worldSession?.busy) return; tick++;
@@ -1080,7 +1137,12 @@
       if(riding.current&&me.mount?.blend>.6){const rig=horses.active.get(riding.current.h.id);if(rig)Trans.reins(rig,[limbs.where('HandR'),limbs.where('HandL')],[limbs.where('FootR'),limbs.where('FootL')]);}
       faena.step('yo', me, true, dt, now / 1000); { const L = w => w === me ? limbs : people.find(p => p.w === w)?.limbs; pozos.step(dt, me.pos, w => { const l = L(w); return l && (w === me || people.find(p => p.w === w).known) ? [l.where('HandL'), l.where('HandR')] : null; }); }
       const inView = Gentio.lens(view.camera), cut = Gentio.reach(root.innerHeight || 720, view.camera.fov, aforo.ahorro);
-      for (const p of people) if (p.w) { glimpse(p, now / 1000); const see = p.known, d = hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]); p.w.look = d < 6 && (p.look || trato.talking === p) && !p.mind?.asleep ? [me.pos[0], me.pos[1] + 1.5, me.pos[2]] : null; if (p.reach) { Gesto.take(p.w, Gesto.front(p.w, .46, (p.w.height || 1.7) * p.reach.h), {item: p.reach.good, put: !!p.reach.put}); p.reach = null; } Gesto.tick(p.w, dt); if (see) { attend(p, d, dt, inView(p.w.pos), cut); const e = view.camera.position; /* quien pasa pegado a la cámara no tapa la pantalla */ if (hypot(p.w.pos[0] - e.x, p.w.pos[2] - e.z) < .8 && e.y < p.w.pos[1] + p.b.height + .3 && e.y > p.w.pos[1] - .3) p.b.group.visible = false; } if (p.w.take || carried_.has(p.w)) hands_(p.w, see && d < 20); faena.step(p.id, p.w, see && d < 34 && p.b.group.visible, dt, now / 1000); }
+      for (const p of people) if (p.w) { const was = p.known; glimpse(p, now / 1000); const see = p.known, d = hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]); p.w.look = d < 6 && (p.look || trato.talking === p) && !p.mind?.asleep ? [me.pos[0], me.pos[1] + 1.5, me.pos[2]] : null; if (p.reach) { Gesto.take(p.w, Gesto.front(p.w, .46, (p.w.height || 1.7) * p.reach.h), {item: p.reach.good, put: !!p.reach.put}); p.reach = null; } Gesto.tick(p.w, dt); const shown = see && inView(p.w.pos);
+        if (see || !p.gone && !p.memo && d < 12) {
+          attend(p, d, dt, shown, cut, (see && !was) || (shown && !p.poseInView));
+        } else p.owed = 0;
+        p.poseInView = shown;
+        if (see) { const e = view.camera.position; /* quien pasa pegado a la cámara no tapa la pantalla */ if (hypot(p.w.pos[0] - e.x, p.w.pos[2] - e.z) < .8 && e.y < p.w.pos[1] + p.b.height + .3 && e.y > p.w.pos[1] - .3) p.b.group.visible = false; } if (p.w.take || carried_.has(p.w)) hands_(p.w, see && d < 20); faena.step(p.id, p.w, see && d < 34 && p.b.group.visible, dt, now / 1000); }
       servicio.step(dt); posadas?.step(dt); vajilla.step(dt, me.pos);
       aside(dt); together(dt, now); if (maker) for (const p of [...people, ...allies.values()]) if (p.b) p.b.group.visible = p.shade.visible = false; weather(dt); feel(dt); burn(dt); if (mochila?.paint(dt)) return; const npc = !maker && !alcoba?.trying && trato.interlocutor;
       const dialogue = npc ? {id:npc.id, hero:N.eye({w:me}), npc:N.eye(npc)} : null;

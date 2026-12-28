@@ -185,6 +185,13 @@
       if(b.scabbard)b.scabbard.node.visible=true;
       busy=false;
     }
+    const UP = [0, 1, 0];
+    const validNormal = n => n?.length === 3 && n.every(Number.isFinite);
+    function contact(x, z, limit) {
+      if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(limit)) return null;
+      const f = space.floorAt(x, z, limit);
+      return Number.isFinite(f?.y) ? {y: f.y, n: validNormal(f.n) ? f.n : UP} : null;
+    }
     function pose() {
       if (!me) return; busy = true; me.grasp = grasp; trace(); st.t += dt; H_ = height; if(me.mode==='mounted'&&me.mount)return ridePose(me.mount); if (me.mode === 'script' && st.from?.o !== me.script) st.from = {o: me.script, L: st.hold.hL?.p, R: st.hold.hR?.p}; if (me.mode === 'script') for (const k of ['hL', 'hR', 'fL', 'fR']) delete st.hold[k]; const scaling = me.mode === 'climb' ? rhythm() : (st.pace = null); const H = height, clipFoot = {L: X[id.FootL], R: X[id.FootR]}, clipToe = {L: Q[id.FootL], R: Q[id.FootR]}, before = [lift(Q, id.ThighL), lift(Q, id.ThighR)], calm = me.mode === 'ground' || me.mode === 'door', k = dt * 9;
       st.air = toward(st.air, me.mode === 'air' && !me.aloft ? 1 : 0, dt * 7); st.fly = toward(st.fly || 0, me.aloft ? 1 : 0, dt * 6); st.climb = toward(st.climb, me.mode === 'climb' || me.mode === 'ladder' ? 1 : 0, dt * 6); st.hang = toward(st.hang, me.mode === 'hang' ? 1 : 0, dt * 7); st.script = toward(st.script, me.mode === 'script' ? 1 : 0, dt * 9); st.door = toward(st.door, me.mode === 'door' ? 1 : 0, dt * 9);
@@ -216,9 +223,26 @@
       const tool = haft(!transporting && firm > .5 && prone <= 0 && sits <= 0); if (tool?.stance > .01) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [L[s].m * .028 * tall * tool.stance, 0, L[s].m * .075 * tall * tool.stance]);
       const out_ = me.lean > 0 && me.shift ? dirModel(me.shift())[0] / scale : 0; if (out_) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [out_ * (L[s].m * out_ > 0 ? .55 : .10), 0, 0]);
       // --- cadera y espalda
-      const feet = {}; let sink = 0; for (const s of ['L', 'R']) { const f = clipFoot[s], w = toWorld([f[0], 0, f[2]]), g = calm ? space.floorAt(w[0], w[2], me.pos[1] + .5) : null; let y = g && abs(g.y - me.pos[1]) < .46 ? g.y - P[1] : (me.pos[1] - P[1]) * (calm ? 1 : 0), n = g && abs(g.y - me.pos[1]) < .46 && g.n[1] > .5 ? g.n : [0, 1, 0]; if (me.bench?.placed) { y = 0; n = [0,1,0]; }
-        const c = st.foot[s]; c.y += (y - c.y) * min(1, dt * 16); c.n = nrm(mix(c.n, n, min(1, dt * 12))); feet[s] = c.y / scale; sink = min(sink, c.y / scale); }
-      st.drop += (sink - st.drop) * min(1, dt * 14); const slope = calm ? -(dirModel(me.floor.n)[2]) : 0; st.pitch += ((slope * .35 * (me.speed > .3 ? 1 : .3)) - st.pitch) * min(1, dt * 6);
+      const feet = {};
+      let sink = 0;
+      const standingY = Number.isFinite(me.pos[1]) ? me.pos[1] : P[1];
+      for (const side of ['L', 'R']) {
+        const f = clipFoot[side], w = toWorld([f[0], 0, f[2]]);
+        // floorAt comprueba terreno, suelos, pavimento y tableros sólidos
+        // aunque sus mallas visuales aún no se hayan dibujado.
+        const g = calm ? contact(w[0], w[2], standingY + .5) : null;
+        const near = g && abs(g.y - standingY) < .46;
+        const y = me.bench?.placed ? 0 : calm ? (near ? g.y : standingY) - P[1] : 0;
+        const n = !me.bench?.placed && near && g.n[1] > .5 ? g.n : UP;
+        const c = st.foot[side], prior = Number.isFinite(c.y) ? c.y : 0;
+        c.y = lerp(prior, Number.isFinite(y) ? y : 0, min(1, dt * 16));
+        c.n = nrm(mix(validNormal(c.n) ? c.n : UP, n, min(1, dt * 12)));
+        feet[side] = c.y / scale;
+        sink = min(sink, feet[side]);
+      }
+      st.drop += (sink - st.drop) * min(1, dt * 14);
+      const slope = calm && validNormal(me.floor?.n) ? -dirModel(me.floor.n)[2] : 0;
+      st.pitch += (slope * .35 * (me.speed > .3 ? 1 : .3) - st.pitch) * min(1, dt * 6);
       const squash = me.land * .13 * tall * firm; hip[1] += (st.drop * .94) * firm - cr * tall * lerp(skirt ? .205 : .228, .275, st.duck) * firm - squash + abs(beat) * .008 * tall; hip[2] -= cr * tall * .035 * firm + squash * .35;
       const stoop = cr * .78 * firm + me.land * .35 * firm + st.pitch; bend('Hips', stoop * .35, -beat * .10, st.lean * firm); bend('Spine', stoop * .45, beat * .10, -st.lean * .4 * firm); bend('Chest', stoop * .35 + st.duck * cr * .1, 0, -st.lean * .3 * firm);
       if (out_) { const a = Math.asin(max(-.75, min(.75, out_ * .62 / (headY - hipY)))); hip[0] += out_ * .44; hip[1] -= abs(out_) * .10; bend('Hips', 0, 0, -a * .25); bend('Spine', 0, 0, -a * .40); bend('Chest', 0, 0, -a * .35); bend('Neck', 0, 0, a * .30); bend('Head', 0, 0, a * .40); }
@@ -305,7 +329,7 @@
       const onWall = (lx, h, far = 1.1) => { const o = [me.pos[0] + W[0] * .3 + side[0] * lx, me.pos[1] + h, me.pos[2] + W[2] * .3 + side[2] * lx], r = space.ray(o, [-W[0], 0, -W[2]], far); return r ? {p: r.p, n: r.n} : null; };
       // Peldaños: mano y pie contrarios cambian juntos y nunca queda menos de dos apoyos. Sale de la altura, así que subir, bajar y parar encajan siempre.
       const rung = (off, base) => { const S = stride(), c = (me.pos[1] - step.y0) / (S * RUNG) + off, n = Math.floor(c), u = c - n, k = ease(.62, 1, u), at = max(0, S * n + base); return {y: step.y0 + (at + S * k * (S * n + base < 0 ? 0 : 1)) * RUNG, out: sin(sat((u - .62) / .38) * PI)}; };
-      const low_ = (x, z) => { const g = toWorld([x, 0, z]), f = space.floorAt(g[0], g[2], me.pos[1] + .45); return max(-.12 * tall, min(.12 * tall, (f.y - P[1]) / scale)); };
+      const low_ = (x, z) => { const g = toWorld([x, 0, z]), f = contact(g[0], g[2], me.pos[1] + .45); return f ? max(-.12 * tall, min(.12 * tall, (f.y - P[1]) / scale)) : 0; };
       const toes = n => { const f = [0, 0, 1], up = dirModel(n), fwd = nrm(sub(f, mul(up, dot(f, up)))); return frame([0, 1, 0], [0, 0, 1], up, fwd); };
       for (const s of ['L', 'R']) {
         const m = L[s].m; let at = clipFoot[s], tip = clipToe[s];
@@ -502,8 +526,8 @@
       }
       if (works && (key === 'limpia' || key === 'amasa')) {
         // El trapo y el rodillo siguen la tapa, independientemente de la escala del cuerpo.
-        const top = space.floorAt(P[0] + sy*.46, P[2] + cy*.46, me.pos[1] + 1.12);
-        if (top.y > me.pos[1] + .65 && top.n[1] > .95) {
+        const top = contact(P[0] + sy*.46, P[2] + cy*.46, me.pos[1] + 1.12);
+        if (top && top.y > me.pos[1] + .65 && top.n[1] > .95) {
           const edge = space.ray([P[0], top.y - .025, P[2]], [sy, 0, cy], .6);
           if (edge) {
             const y = (top.y - P[1]) / height;
@@ -678,7 +702,13 @@
     /* Se llama antes de avanzar la animación. who: el andador; at: dónde se dibuja; yaw: hacia dónde mira. */
     const castSide = () => b.armed && (b.sheath?.side || b.side) === 'L' ? 'R' : 'L';
     function set(walker, at, yaw, step) { me = walker; P = at; dt = step; cy = cos(yaw); sy = sin(yaw); let d = yaw - st.yaw; d = ((d % (2 * PI)) + 3 * PI) % (2 * PI) - PI; st.yaw = yaw; st.spin += ((step ? d / step : 0) - st.spin) * min(1, step * 8); st.lean += (max(-.2, min(.2, -st.spin * me.speed * .012)) - st.lean) * min(1, step * 6); if (me.mode === 'ground' || me.mode === 'air') for (const k of ['fL', 'fR']) delete st.hold[k]; }
-    b.rig.pose = pose; return {set, state: st, where: n => toWorld(X[id[n]] || [0, 0, 0]), detach() { b.rig.pose = b.rig.gear = null; }};
+    function resume(yaw) {
+      st.yaw = yaw;
+      st.spin = st.lean = st.drop = st.pitch = 0;
+      for (const side of ['L', 'R']) st.foot[side] = {y: 0, n: UP};
+      st.bend = {};
+    }
+    b.rig.pose = pose; return {set, resume, state: st, where: n => toWorld(X[id[n]] || [0, 0, 0]), detach() { b.rig.pose = b.rig.gear = null; }};
   }
   /* Cuánto ocupa de verdad este cuerpo, con su ropa: de frente (hombros) y de lado (pecho y espalda, o el ancho de la cabeza, que va volteada).
    * Se quitan los extremos, para que un mechón o la punta de una capa no cuenten como complexión. */
