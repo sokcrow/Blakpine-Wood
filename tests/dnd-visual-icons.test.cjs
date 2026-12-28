@@ -12,7 +12,7 @@ const expected={
 };
 test('ficha D&D utiliza los seis PNG originales de Luminos',()=>{
  for(const [id,sha]of Object.entries(expected)){
-  const bytes=fs.readFileSync(path.join(root,'juego/assets/dnd-icons',id+'.png'));
+  const bytes=fs.readFileSync(path.join(root,'juego/assets/dnd-icons',(id==='con' ? 'constitution' : id)+'.png'));
   assert.equal(bytes.toString('hex',0,8),'89504e470d0a1a0a',id);
   const gitHash=crypto.createHash('sha1')
    .update(Buffer.from('blob '+bytes.length+String.fromCharCode(0))).update(bytes).digest('hex');

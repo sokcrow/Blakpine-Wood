@@ -63,8 +63,18 @@ test('al cambiar de animación, lo que acomoda el cuerpo (agacharse, IK) no se s
  const b=A.body(THREE,{geometry:{position:new Float32Array(9),normal:new Float32Array(9),bones:new Uint8Array(12),weights:new Uint8Array(12),uv:new Uint8Array(6),color:new Uint8Array(12),ink:new Uint8Array(12),index:new Uint16Array([0,1,2])},bones:names.map((name,i)=>({name,parent:i?0:-1,at:[0,i?0:1,0]})),clips:[clip('Reposo'),clip('Caminar')],scale:1,height:1.8,canvas:{}});
  b.rig.pose=()=>{b.rig.hip[1]-=.4;};const y=()=>b.bones[0].position.y;b.play('Reposo');for(let i=0;i<30;i++)b.step(1/60);assert.ok(Math.abs(y()-.6)<1e-6);b.play('Caminar');for(let i=0;i<20;i++){b.step(1/60);assert.ok(Math.abs(y()-.6)<1e-5,'cuadro '+i+': '+y());}
 });
-test('el taller no guarda la malla ni las pinturas de quien ya entregó: con la calle llena se comían la memoria',()=>{
- const J={Hips:[0,1,0]},ch={parts:[1],charts:{},atlas:{},spec:{},mode:0,joints:J,grip:{side:'R'},shape:{hip:1},scale:1,face:()=>({rest:{m:{}}})},s=F.bony(ch);
- for(const k of ['parts','charts','atlas','spec'])assert.equal(s[k],undefined,k);assert.equal(s.face,null);assert.equal(s.joints,J);assert.deepEqual([s.grip,s.shape,s.scale],[ch.grip,ch.shape,1]);assert.ok(s.boneList.length&&s.boneAt.Hips>=0);
+test('el taller libera las pinturas y solo guarda las alas y los vértices de capa y falda con peso mayor a .45',()=>{
+ const cuerpo={name:'Torso',P:[[0,1,0]],W:[{Hips:1}],F:[]};
+ const capa={name:'Capa',P:[[0,1,1],[0,.8,1],[0,.6,1]],W:[{CapeL:.45,Hips:.55},{CapeL:.46,Hips:.54},{CapeL:.44,Hips:.56}],F:[]};
+ const falda={name:'Falda',P:[[1,1,0],[1,.7,0]],W:[{SkirtR:.4,Hips:.6},{SkirtR:.8,Hips:.2}],F:[]};
+ const ala={name:'Ala izquierda',P:[[0,1,0],[-1,1,0]],W:[{Hips:1},{WingL:1}],F:[]};
+ const J={Hips:[0,1,0]},ch={parts:[cuerpo,capa,falda,ala],charts:{},atlas:{},spec:{},mode:0,joints:J,grip:{side:'R'},shape:{hip:1},scale:1,face:()=>({rest:{m:{}},pose(){}})},s=F.bony(ch);
+ assert.deepEqual(s.parts,[
+  {name:capa.name,P:[capa.P[1]],W:[capa.W[1]]},
+  {name:falda.name,P:[falda.P[1]],W:[falda.W[1]]},
+  {name:ala.name,P:ala.P,W:ala.W}
+ ]);
+ for(const k of ['charts','atlas','spec'])assert.equal(s[k],undefined,k);
+ assert.equal(s.face,null);assert.equal(s.joints,J);assert.deepEqual([s.grip,s.shape,s.scale],[ch.grip,ch.shape,1]);assert.ok(s.boneList.length&&s.boneAt.Hips>=0);
  assert.deepEqual(F.bony({...ch,joints:{...J,Jaw:[0,1,0]}}).face(),{rest:{m:{}}});
 });

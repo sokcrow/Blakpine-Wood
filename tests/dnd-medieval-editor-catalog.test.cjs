@@ -1,4 +1,5 @@
 'use strict';
+const vm=require('node:vm');
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..'),api=require('../juego/assets/fh-medieval-catalog.js');
 const catalog=JSON.parse(fs.readFileSync(path.join(root,'forest-horror/biblioteca/catalogo_muebles.json'),'utf8')).furniture;
@@ -33,9 +34,36 @@ test('Portal transmite modo del contexto y no publica campañas DnD como Legacy'
  assert.match(fs.readFileSync(path.join(root,'portal/libro.js'),'utf8'),/\['legacy', 'dnd'\]\.includes\(p\.ruleset\)/);
  assert.match(workspace,/api\.setRuleset\(context\.rulesetId\)/);
  assert.match(library,/api\.setRuleset\(this\.context\.rulesetId\)/);
- assert.match(html,/window\.FHEditorCatalog\.setRuleset\(rulesetId\)/);
  assert.match(html,/lumenEditorRuleset==='dnd'/);
  assert.match(html,/fh-medieval-catalog\.js/);
+});
+
+test('LumenEditor transmite el modo guardado al cargar y admite la ausencia del catálogo',()=>{
+ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const fragment=html.match(/window\.LumenEditor\s*=\s*(Object\.freeze\(\{[\s\S]*?)^\s*read\(\)\s*\{/m);
+ assert.ok(fragment,'Falta el bloque de LumenEditor anterior a read()');
+ const modes=[];
+ const window={FHEditorCatalog:{setRuleset(mode){modes.push(mode);}}};
+ const noop=()=>{};
+ const editor=vm.runInNewContext(fragment[1]+'})',{
+  window,lumenEditorRuleset:'legacy',validate:noop,ensureLumenEditorInitialized:noop,
+  clearTimeout:noop,saveTimer:null,clone:structuredClone,newProject:()=>({units:{}}),
+  floorDefault:()=>({}),floorRefArchive:new Map(),rememberFloorRefs:noop,
+  closeInspector:noop,closeModal:noop,refreshFloorTabs:noop,setupImage:noop,
+  render:noop,setTimeout:noop,fitMap:noop
+ });
+ const raw={units:{},floors:[{id:'PB'}]};
+ editor.setRuleset('dnd');
+ assert.deepEqual(modes,[]);
+ editor.load(raw,noop);
+ assert.deepEqual(modes,['dnd']);
+ editor.setRuleset('legacy');
+ assert.deepEqual(modes,['dnd']);
+ editor.load(raw,noop);
+ assert.deepEqual(modes,['dnd','legacy']);
+ delete window.FHEditorCatalog;
+ editor.setRuleset('dnd');
+ assert.doesNotThrow(()=>editor.load(raw,noop));
 });
 
 test('Cartucho DnD conserva el modelId al guardar y no acepta mezclas de identidad',async()=>{

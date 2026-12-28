@@ -16,7 +16,7 @@
    if(help)button.type='button';
    const fallback=el('span',abbrev);fallback.setAttribute('aria-hidden','true');
    if(assetScript){
-    const img=el('img');img.src=new URL('dnd-icons/'+id+'.png',assetScript).href;img.alt='';img.width=24;img.height=24;img.loading='lazy';img.decoding='async';img.style.cssText='object-fit:contain;vertical-align:middle';
+    const img=el('img');img.src=new URL('dnd-icons/'+(id==='con' ? 'constitution' : id)+'.png',assetScript).href;img.alt='';img.width=24;img.height=24;img.loading='lazy';img.decoding='async';img.style.cssText='object-fit:contain;vertical-align:middle';
     fallback.hidden=true;
     img.addEventListener('error',()=>{img.hidden=true;fallback.hidden=false;},{once:true});
     button.append(img);
