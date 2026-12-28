@@ -139,12 +139,12 @@
     if (floors > 1 && !open) {
       const [cx, cz] = P(0, vuelo / 2);
       colliders.push(F.box(cx, capBottom, cz, w, capTop - capBottom, d + vuelo, yaw,
-        {mat: 'tabla', hidden: true}));
+        {mat: 'tabla', hidden: true, climbable: false}));
     }
     // Los tabiques visibles y sus puertas quedan en las medidas originales.
-    for (const q of tabiques) { const f = q.floor || 0, y0 = y + f * high + (f ? .03 : .09), A = P(...q.a), B = P(...q.b), long = hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]), dir = [(q.b[0] - q.a[0]) / long, (q.b[1] - q.a[1]) / long], ds = q.doors || [], wallHeight = high - (f ? .02 : .2); part.inside.push(...wall(A, B, y0, wallHeight, q.t || .14, [...ds.map(o => ({at: o.at, w: o.w || 1, y: 0, h: 2.06})), ...(q.windows || [])], {...plaster, ink: false, grip: 'liso'}, sill));
+    for (const q of tabiques) { const f = q.floor || 0, y0 = y + f * high + (f ? .03 : .09), A = P(...q.a), B = P(...q.b), long = hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]), dir = [(q.b[0] - q.a[0]) / long, (q.b[1] - q.a[1]) / long], ds = q.doors || [], wallHeight = high - (f ? .02 : .2); part.inside.push(...wall(A, B, y0, wallHeight, q.t || .14, [...ds.map(o => ({at: o.at, w: o.w || 1, y: 0, h: 2.06})), ...(q.windows || [])], {...plaster, ink: false, climbable: false}, {...sill, climbable: false}));
       if (f > 0) {
-        const invisible = {mat: 'yeso', grip: 'liso', hidden: true};
+        const invisible = {mat: 'yeso', climbable: false, hidden: true};
         const visibleTop = y0 + wallHeight;
         const limit = f === floors - 1 && !open ? capTop : y + (f + 1) * high;
         if (limit > visibleTop) {
