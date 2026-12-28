@@ -31,12 +31,14 @@
       return {...m,shore:[...m.polygon,m.polygon[0]],bounds:[min(...x),min(...z),max(...x),max(...z)]};
     });
     const raw = (x, z) => {
+      let roadInfluence = 0;
       let y = (noise(x / 15, z / 15, seed) - .5) * 2.2 * wave + (noise(x / 5, z / 5, seed + 7) - .5) * .42 * wave, path = 0, rock = 0, wet = 0;
       for (const m of marks) {
         if (m.kind === 'colina') { const d = hypot((x - m.x) / (m.rx || m.r), (z - m.z) / (m.rz || m.r)); if (d < 1) y += m.h * ease(0, 1, m.steep ? min(1, (1 - d) * m.steep) : 1 - d); }
         else if (m.kind === 'zanja') { const d = line(m.points, x, z); y -= m.h * (1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); if (d < m.w / 2 + .3) rock = 1; }
-        else if (m.kind === 'camino') { const d = line(m.points, x, z) + (noise(x, z, seed + 3) - .5) * .7; path = max(path, 1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); y -= .06 * path; if (m.stone && path > .5) path = 2; }
+        else if (m.kind === 'camino') { const d = line(m.points, x, z) + (noise(x, z, seed + 3) - .5) * .7; roadInfluence = max(roadInfluence, 1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); path = max(path, roadInfluence); if (m.stone && path > .5) path = 2; }
       }
+      y -= .06 * roadInfluence;
       for (const m of marks) if (m.kind === 'llano') { const c = cos(m.yaw || 0), s = sin(m.yaw || 0), a = x - m.x, b = z - m.z, u = abs(a * c - b * s) - m.w / 2, v = abs(a * s + b * c) - m.d / 2, k = 1 - ease(0, m.soft || 2.5, hypot(max(0, u), max(0, v))); y += ((m.y || 0) - y) * k; if (m.path) path = max(path, k > .97 ? m.path * (m.stone ? 2 : 1) : 0); }
       // Un río: el lecho baja en talud suave, así que se entra y se sale caminando; donde haya muelle, se trepa.
       for (const m of marks) if (m.kind === 'rio') { const k = 1 - ease(m.w / 2 - m.bank, m.w / 2, line(m.points, x, z)); y += (m.level - m.deep - y) * k; wet = max(wet, k); if (k > .02 && y < m.level + .3) rock = 3; }

@@ -182,10 +182,29 @@
     const sign=(name,at)=>signs.push([name,...at,at]);
     const point=(name,at,yaw=0)=>{ spots[name]={at,yaw}; return at; };
     const flat=([x,z],w,d,yaw=0)=>marks.push({kind:'llano',x,z,w,d,yaw,y:0,soft:upland?1.4:3});
-    const path=(a,b)=>{
-      marks.push({kind:'camino',points:[a,b],w:2.1});
-      links.push([points.push(a)-1,points.push(b)-1]);
+    const graph=!geometry.blocked && buildings.every(lot=>lot.access) && geometry.roadGraph;
+    const indexOf=p=>{
+      const i=graph?points.findIndex(q=>hypot(q[0]-p[0],q[1]-p[1])<1e-7):-1;
+      return i<0?points.push(p)-1:i;
     };
+    const path=(a,b,w=2.1)=>{
+      const from=indexOf(a), end=indexOf(b);
+      if(from===end) return;
+      marks.push({kind:'camino',points:[points[from],points[end]],w});
+      links.push([from,end]);
+    };
+    if(graph) {
+      const nodes=graph.points.map(to);
+      // Las dos aceras pueden compartir la misma proyección sobre el eje.
+      for(const [i,[from,end]] of graph.links.entries()) {
+        const a=nodes[from], b=nodes[end], width=i<graph.main.length-1?graph.widthMain:graph.widthBranch;
+        const cuts=buildings.filter(lot=>lot.access.link===i).map(lot=>to(lot.access.point));
+        cuts.sort((p,q)=>project(p,a,b).t-project(q,a,b).t);
+        for(const [start,finish] of segments([a,...cuts,b])) path(start,finish,width);
+      }
+      const [x,z]=nodes[graph.plaza];
+      marks.push({kind:'llano',x,z,w:10,d:10,y:0,soft:.6,path:1,stone:true});
+    }
     const polygons=geometry.water.map(w=>({
       ...w,kind:'agua_poligono',polygon:w.polygon.map(to),level:-.55,deep:w.type==='costa'?4:2.7,speed:w.type==='rio'?.25:.02
     }));
@@ -263,7 +282,7 @@
       things.push(h);
       flat(at,h.w+.8,h.d+1.4,h.yaw);
       const front=(u,v)=>{ const [a,b]=turn(u,v,h.yaw);return [x+a,z+b]; };
-      const street=front(0,h.d/2+2.8);
+      const street=graph?to(lot.access.point):front(0,h.d/2+2.8);
       path(front(0,h.d/2+1.25),street);
       homes.push({id,at:street,district:lot.district});
       if (lot.service) {
@@ -271,7 +290,7 @@
         if(base.shops[id]) shops[id]={...base.shops[id],name:labels[id]+' de '+displayName};
         if(id==='almacen') for(const [key,dx] of [['descarga',0],['descarga.b',-1.8],['descarga.c',1.8]]) point(key,front(dx,h.d/2+2.2));
         if(id==='herreria') {
-          const angle=h.yaw-FORJA.yaw;
+          const angle=h.yaw-FORJA.yaw+(graph?PI:0);
           const move=(a,b)=>{ const [u,v]=turn(a-FORJA.x,b-FORJA.z,angle);return [x+u,z+v]; };
           for(const t of YARD) {
             const [u,v]=move(t.x,t.z);
