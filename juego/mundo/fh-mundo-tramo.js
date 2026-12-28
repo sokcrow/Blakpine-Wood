@@ -57,5 +57,31 @@
     };
   }
 
-  return Object.freeze({resolveEdge, buildRouteGeometry});
+  function buildRoutePlaceSpec(resolvedEdge, options = {}) {
+    const geometry = buildRouteGeometry(resolvedEdge, options);
+    const {edgeId, seed, distanceKm, metersPerKm, visualMeters, land, centerline,
+      spawn, spots, signs, streets} = geometry;
+    const {from, to, type, travelDays} = resolvedEdge;
+    const localName = value => {
+      const name = typeof value === 'string' ? value.trim() : '';
+      const words = name.split(/[^\p{L}\p{N}_:-]+/u);
+      return [edgeId, from, to].some(id => name === id || words.includes(id)) ? '' : name;
+    };
+    const fromName = localName(options.fromName);
+    const toName = localName(options.toName);
+    if (fromName) signs[0][0] = fromName;
+    if (toName) signs[1][0] = toName;
+
+    return {
+      id: 'tramo:' + edgeId,
+      name: localName(options.name) || (toName ? 'Camino a ' + toName : 'Camino'),
+      route: {edgeId, from, to, type, travelDays, distanceKm, metersPerKm, visualMeters, centerline},
+      seed, spawn, yaw: spots.entry.yaw,
+      land: {...land, seed},
+      spots, signs, streets,
+      things: [], people: [], tasks: []
+    };
+  }
+
+  return Object.freeze({resolveEdge, buildRouteGeometry, buildRoutePlaceSpec});
 });
