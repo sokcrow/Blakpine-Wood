@@ -146,9 +146,30 @@
       streets: {points, links}, things, spots, wells, rounds: {calles: loop}, shops, tasks, signs, people, jobs, news, guiones, oficios: ['tejido', 'talla', 'cesto', 'mandados', ...(has_('templo') ? ['costura', 'retiro'] : [])], budget: {got: buy.got.map(v => v.name), left: buy.left.map(v => v.name)}, plan: {r: R, half: G.wall ? H : R, wall: !!G.wall, plaza: P, roads, lots}
     };
   }
+  const roots = {
+    R: ['Ar', 'Bel', 'Cor', 'Dun', 'El', 'Fen', 'Glen', 'Kel', 'Mor', 'Tor'],
+    P: ['Ald', 'Bran', 'Cal', 'Dor', 'Er', 'Fal', 'Gal', 'Lor', 'Or', 'Val'],
+    S: ['An', 'Ber', 'Car', 'Del', 'Eld', 'Fin', 'Gar', 'Lin', 'Mel', 'Nor'],
+    T: ['Bal', 'Cer', 'Dal', 'Ed', 'Fer', 'Gil', 'Mar', 'Sol', 'Tar', 'Var']
+  };
+  const stems = ['an', 'ar', 'al', 'am', 'en', 'er', 'el', 'em', 'in', 'ir', 'il', 'is', 'on', 'or', 'ol', 'un'];
+  const endings = ['a', 'al', 'ara', 'as', 'ath', 'ea', 'el', 'en', 'era', 'eth', 'ia', 'iel', 'in', 'is', 'on', 'or', 'ora', 'un'];
+  function worldSiteName(node, worldId) {
+    if (worldId !== 'eirden' || node.type !== 'posta' || node.name !== node.id) return node.name;
+    const match = /^([RPST])(\d\d)-(\d\d)$/.exec(node.id);
+    if (!match) return node.name;
+    const [, group, route, stop] = match, starts = roots[group];
+    if (+route < 1 || +route > 37 || +stop < 1 || +stop > 70) return node.name;
+    // Hasta 37 rutas de 70 postas por grupo. El paso coprimo con 2880 permuta las combinaciones sin repetirlas.
+    const index = ((Number(route) - 1) * 70 + Number(stop) - 1) * 173;
+    return starts[index % starts.length] + stems[floor(index / starts.length) % stems.length] +
+      endings[floor(index / (starts.length * stems.length)) % endings.length];
+  }
   const localSites = new Map();
   function worldSite(node, waters, sessionKey, plan, {contains,project,segments}) {
     if (localSites.has(plan.key)) return localSites.get(plan.key);
+    const [worldId] = JSON.parse(plan.key);
+    const displayName = worldSiteName(node, worldId);
     const {scale,geometry,environment,buildings} = plan;
     const {climate,temperatureC,traits,materials} = environment;
     const zone = temperatureC <= 7 ? 'nieve' : ['arido','calido'].includes(climate) ? 'calor' : 'templado';
@@ -247,7 +268,7 @@
       homes.push({id,at:street,district:lot.district});
       if (lot.service) {
         sign(labels[id],point(id,street));
-        if(base.shops[id]) shops[id]={...base.shops[id],name:labels[id]+' de '+node.name};
+        if(base.shops[id]) shops[id]={...base.shops[id],name:labels[id]+' de '+displayName};
         if(id==='almacen') for(const [key,dx] of [['descarga',0],['descarga.b',-1.8],['descarga.c',1.8]]) point(key,front(dx,h.d/2+2.2));
         if(id==='herreria') {
           const angle=h.yaw-FORJA.yaw;
@@ -270,7 +291,7 @@
     for(const p of base.people) {
       const home=homes.find(h=>h.id===p.home);
       if(!home || people.length>=plan.count) continue;
-      people.push({...p,at:home.at,...(p.id==='herreria' && plan.smith==='city_swordsmith' && {oficio:'Espadero',name:'Espadero de '+node.name})});
+      people.push({...p,at:home.at,...(p.id==='herreria' && plan.smith==='city_swordsmith' && {oficio:'Espadero',name:'Espadero de '+displayName})});
     }
     const roles={puerto:'Pescador',militar:'Guardia',artesanal:'Artesano',mercado:'Mercader',
       noble:'Vecino',residencial:node.type==='villa'?'Labrador':'Vecino'};
@@ -308,7 +329,7 @@
       sign(water.name,site.shore);
       waterSites.push({id:water.id,x:site.x,z:site.z,type:water.type});
     }
-    const spec={...base,id:sessionKey,name:node.name,worldNodeId:node.id,worldType:node.type,zone,seed,spawn,
+    const spec={...base,id:sessionKey,name:displayName,worldNodeId:node.id,worldType:node.type,zone,seed,spawn,
       things,spots,signs,people,shops,waterSites,jobs:[],news:[],guiones:[],wells:[],rounds:{calles:[]},streets:{points,links},
       settlement:{...base.settlement,kind:node.type,people:node.population||people.length},
       land:{...base.land,size:edge*2,step:scale>300?1.6:1,wave:upland?1.7:.6,marks},
@@ -324,5 +345,5 @@
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSite, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, worldSite, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });
