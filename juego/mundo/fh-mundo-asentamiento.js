@@ -67,16 +67,44 @@
     return {points,links,main,plaza:4,entrances:[0,8],widthMain:4.5,widthBranch:2.75};
   }
 
+  function roadCandidates({roadGraph,districts},scale) {
+    const {points,links,main,widthMain,widthBranch}=roadGraph;
+    const candidates=[], radius=7/scale, spacing=7/scale;
+    for (const [link,[from,to]] of links.entries()) {
+      const [x,z]=points[from], [endX,endZ]=points[to];
+      const dx=endX-x, dz=endZ-z, length=Math.hypot(dx,dz);
+      if (!Number.isFinite(length) || length<=0) continue;
+      const width=link<main.length-1?widthMain:widthBranch;
+      // Semidiagonal del lote cuadrado más media vía y un metro de margen.
+      const offset=radius*Math.SQRT2+(width/2+1)/scale;
+      const samples=Math.max(1,Math.floor(length/spacing));
+      for (let i=0;i<samples;i++) {
+        const t=.5+(i-(samples-1)/2)*spacing/length;
+        const point=[x+t*dx,z+t*dz];
+        for (const side of [-1,1]) {
+          const u=point[0]-side*offset*dz/length, v=point[1]+side*offset*dx/length;
+          const position=[u,v];
+          const district=districts.findIndex(d=>contains(d.polygon,position));
+          if (district<0) continue;
+          const yaw=Math.atan2(point[0]-u,point[1]-v);
+          candidates.push({district,position,radius,yaw,access:{link,point}});
+        }
+      }
+    }
+    return candidates;
+  }
+
   function plan(worldId,node,template=null) {
     const environment=Clima.environment(node);
     const key=JSON.stringify([worldId,node.id,node.variantSeed??null,environment.climate,environment.elevation,
       node.cityLayoutId??null,node.biome??null,node.type,node.population??null,!!template]);
     const rng=random(key), [size,low,high,types,landmarks]=profiles[node.type]||profiles.posta;
     const geometry=template||procedural(node.type,types,landmarks,rng);
+    const scale=template?Math.max(285,size,Math.min(490,360+8*geometry.districts.length)):size;
     if (worldId==='eirden' && node.id==='M3' && node.type==='villa' && !template) {
       geometry.roadGraph=carnvaelRoadGraph(key);
+      geometry.roadCandidates=roadCandidates(geometry,scale);
     }
-    const scale=template?Math.max(285,size,Math.min(490,360+8*geometry.districts.length)):size;
     const count=Math.min(high,low+Math.floor(node.population>0?Math.log2(node.population+1)*3:(high-low)*.55));
     const buildings=[];
     const obstacles=[...geometry.walls,...geometry.bridges].flatMap(o=>segments(o.points));
