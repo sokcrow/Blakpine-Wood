@@ -94,6 +94,72 @@
     return candidates;
   }
 
+  function segmentDistance(a,b,c,d) {
+    const side=([x,z],[u,v],[p,q])=>(u-x)*(q-z)-(v-z)*(p-x);
+    if (side(a,b,c)*side(a,b,d)<0 && side(c,d,a)*side(c,d,b)<0) return 0;
+    return Math.min(project(a,c,d).d,project(b,c,d).d,project(c,a,b).d,project(d,a,b).d);
+  }
+
+  function lotChecks(geometry) {
+    const obstacles=[...geometry.walls,...geometry.bridges].flatMap(o=>segments(o.points));
+    const shores=geometry.water.flatMap(w=>segments([...w.polygon,w.polygon[0]]));
+    const wet=p=>geometry.water.some(w=>contains(w.polygon,p));
+    const sites=[...geometry.landmarks,...geometry.gates];
+    function rejection(p,d,r) {
+      const corners=box(p[0]-r,p[1]-r,r*2,r*2);
+      if (!d || !corners.every(q=>contains(d.polygon,q))) return 'district';
+      if (wet(p) || corners.some(wet)) return 'water';
+      const near=([a,b])=>project(p,a,b).d<r*Math.SQRT2+.002;
+      if (shores.some(near)) return 'shore';
+      if (obstacles.some(near)) return 'obstacle';
+      if (sites.some(l=>Math.hypot(l.position[0]-p[0],l.position[1]-p[1])<r+.009)) return 'site';
+      return null;
+    }
+    function clearAccess(start,end,halfWidth) {
+      const blocked=([a,b])=>segmentDistance(start,end,a,b)<=halfWidth;
+      return !wet(start) && !wet(end) && !shores.some(blocked) && !obstacles.some(blocked) &&
+        !sites.some(l=>project(l.position,start,end).d<halfWidth+.009);
+    }
+    return {rejection,clearAccess};
+  }
+
+  function validateRoadCandidates(geometry,scale) {
+    const {roadGraph,roadCandidates,districts}=geometry;
+    const {points,links,main,widthMain,widthBranch,plaza}=roadGraph;
+    const {rejection,clearAccess}=lotChecks(geometry);
+    const roads=links.map(([from,to],i)=>({
+      a:points[from],b:points[to],width:i<main.length-1?widthMain:widthBranch
+    }));
+    const [px,pz]=points[plaza];
+    function reason({position:p,district,radius,yaw,access}) {
+      const cause=rejection(p,districts[district],radius);
+      if (cause) return cause;
+      const footprint=radius*Math.SQRT2;
+      if (Math.hypot(p[0]-px,p[1]-pz)<footprint+8/scale) return 'plaza';
+      // El mismo metro de margen que en roadCandidates, con tolerancia numérica.
+      if (roads.some(({a,b,width})=>project(p,a,b).d+1e-12<footprint+(width/2+1)/scale)) return 'road';
+      const road=roads[access?.link], point=access?.point;
+      if (!road || !point || !Number.isFinite(yaw) || !(project(point,road.a,road.b).d<=1e-12)) return 'access';
+      const dx=point[0]-p[0], dz=point[1]-p[1];
+      const distance=Math.hypot(dx,dz);
+      if (Math.hypot(Math.sin(yaw)-dx/distance,Math.cos(yaw)-dz/distance)>1e-9) return 'yaw';
+      // Desde el borde del lote hasta el eje de la vía, corredor de dos metros.
+      const t=radius/Math.max(Math.abs(dx),Math.abs(dz));
+      const facade=[p[0]+t*dx,p[1]+t*dz];
+      return clearAccess(facade,point,1/scale)?null:'corridor';
+    }
+    const roadValidCandidates=[], roadRejectionCounts={
+      district:0,water:0,shore:0,obstacle:0,site:0,plaza:0,road:0,access:0,yaw:0,corridor:0
+    };
+    // Solo la primera causa por lote. La selección entre vecinos corresponde a M3.2c.
+    for (const candidate of roadCandidates) {
+      const cause=reason(candidate);
+      if (cause) roadRejectionCounts[cause]++;
+      else roadValidCandidates.push(candidate);
+    }
+    return {roadValidCandidates,roadRejectionCounts};
+  }
+
   function plan(worldId,node,template=null) {
     const environment=Clima.environment(node);
     const key=JSON.stringify([worldId,node.id,node.variantSeed??null,environment.climate,environment.elevation,
@@ -104,16 +170,13 @@
     if (worldId==='eirden' && node.id==='M3' && node.type==='villa' && !template) {
       geometry.roadGraph=carnvaelRoadGraph(key);
       geometry.roadCandidates=roadCandidates(geometry,scale);
+      Object.assign(geometry,validateRoadCandidates(geometry,scale));
     }
     const count=Math.min(high,low+Math.floor(node.population>0?Math.log2(node.population+1)*3:(high-low)*.55));
     const buildings=[];
-    const obstacles=[...geometry.walls,...geometry.bridges].flatMap(o=>segments(o.points));
-    const shores=geometry.water.flatMap(w=>segments([...w.polygon,w.polygon[0]]));
-    const wet=p=>geometry.water.some(w=>contains(w.polygon,p));
+    const {rejection}=lotChecks(geometry);
     function available(p,d,r) {
-      return box(p[0]-r,p[1]-r,r*2,r*2).every(q=>contains(d.polygon,q)&&!wet(q)) && !wet(p) &&
-        ![...obstacles,...shores].some(([a,b])=>project(p,a,b).d<r*Math.SQRT2+.002) &&
-        ![...geometry.landmarks,...geometry.gates].some(l=>Math.hypot(l.position[0]-p[0],l.position[1]-p[1])<r+.009) &&
+      return !rejection(p,d,r) &&
         buildings.every(b=>Math.abs(b.position[0]-p[0])>r+b.radius+.005 || Math.abs(b.position[1]-p[1])>r+b.radius+.005);
     }
     const fourLots=!template && (node.type==='posta'||node.type==='villa');
