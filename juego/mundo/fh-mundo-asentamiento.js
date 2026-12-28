@@ -123,6 +123,12 @@
     return {rejection,clearAccess};
   }
 
+  function facade({position:[x,z],radius,access}) {
+    const dx=access.point[0]-x, dz=access.point[1]-z;
+    const t=radius/Math.max(Math.abs(dx),Math.abs(dz));
+    return [x+t*dx,z+t*dz];
+  }
+
   function validateRoadCandidates(geometry,scale) {
     const {roadGraph,roadCandidates,districts}=geometry;
     const {points,links,main,widthMain,widthBranch,plaza}=roadGraph;
@@ -131,7 +137,8 @@
       a:points[from],b:points[to],width:i<main.length-1?widthMain:widthBranch
     }));
     const [px,pz]=points[plaza];
-    function reason({position:p,district,radius,yaw,access}) {
+    function reason(candidate) {
+      const {position:p,district,radius,yaw,access}=candidate;
       const cause=rejection(p,districts[district],radius);
       if (cause) return cause;
       const footprint=radius*Math.SQRT2;
@@ -144,20 +151,62 @@
       const distance=Math.hypot(dx,dz);
       if (Math.hypot(Math.sin(yaw)-dx/distance,Math.cos(yaw)-dz/distance)>1e-9) return 'yaw';
       // Desde el borde del lote hasta el eje de la vía, corredor de dos metros.
-      const t=radius/Math.max(Math.abs(dx),Math.abs(dz));
-      const facade=[p[0]+t*dx,p[1]+t*dz];
-      return clearAccess(facade,point,1/scale)?null:'corridor';
+      return clearAccess(facade(candidate),point,1/scale)?null:'corridor';
     }
     const roadValidCandidates=[], roadRejectionCounts={
       district:0,water:0,shore:0,obstacle:0,site:0,plaza:0,road:0,access:0,yaw:0,corridor:0
     };
-    // Solo la primera causa por lote. La selección entre vecinos corresponde a M3.2c.
+    // Solo la primera causa por lote.
     for (const candidate of roadCandidates) {
       const cause=reason(candidate);
       if (cause) roadRejectionCounts[cause]++;
       else roadValidCandidates.push(candidate);
     }
     return {roadValidCandidates,roadRejectionCounts};
+  }
+
+  function corridorClear(lot,other,scale) {
+    const start=facade(lot), end=lot.access.point;
+    const extent=other.radius+1/scale;
+    // Recortar el segmento al intervalo de cada eje de la caja expandida.
+    let enter=0, exit=1;
+    for (const axis of [0,1]) {
+      const offset=other.position[axis]-start[axis], delta=end[axis]-start[axis];
+      if (delta===0) {
+        if (Math.abs(offset)>extent) return true;
+        continue;
+      }
+      const a=(offset-extent)/delta, b=(offset+extent)/delta;
+      enter=Math.max(enter,Math.min(a,b));
+      exit=Math.min(exit,Math.max(a,b));
+    }
+    return enter>exit;
+  }
+
+  function selectRoadLots({roadValidCandidates,districts},scale) {
+    const quota=4;
+    const groups=districts.map((_,i)=>roadValidCandidates.filter(c=>c.district===i));
+    const selected=[];
+    function compatible(a,b) {
+      const gap=a.radius+b.radius+.005;
+      return (Math.abs(a.position[0]-b.position[0])>gap || Math.abs(a.position[1]-b.position[1])>gap) &&
+        corridorClear(a,b,scale) && corridorClear(b,a,scale);
+    }
+    function search(district,start,needed) {
+      if (district===groups.length) return true;
+      const group=groups[district];
+      for (let i=start;i<=group.length-needed;i++) {
+        const lot=group[i];
+        if (!selected.every(other=>compatible(lot,other))) continue;
+        selected.push(lot);
+        const complete=needed===1 ? search(district+1,0,quota) : search(district,i+1,needed-1);
+        if (complete) return true;
+        selected.pop();
+      }
+      return false;
+    }
+    if (!search(0,0,quota)) return null;
+    return selected.map(lot=>({...lot,compact:false,type:districts[lot.district].type}));
   }
 
   function plan(worldId,node,template=null) {
@@ -167,20 +216,29 @@
     const rng=random(key), [size,low,high,types,landmarks]=profiles[node.type]||profiles.posta;
     const geometry=template||procedural(node.type,types,landmarks,rng);
     const scale=template?Math.max(285,size,Math.min(490,360+8*geometry.districts.length)):size;
+    const buildings=[];
     if (worldId==='eirden' && node.id==='M3' && node.type==='villa' && !template) {
+      const polygons=[box(.105,.10,.351,.46),box(.456,.10,.364,.46)];
+      const originalDistricts=geometry.districts;
+      geometry.districts=originalDistricts.map((d,i)=>({...d,polygon:polygons[i]}));
       geometry.roadGraph=carnvaelRoadGraph(key);
       geometry.roadCandidates=roadCandidates(geometry,scale);
       Object.assign(geometry,validateRoadCandidates(geometry,scale));
+      const lots=selectRoadLots(geometry,scale);
+      // M3.3: si geometry.blocked es true, no materializar roadGraph.
+      geometry.blocked=!lots;
+      if (lots) buildings.push(...lots);
+      else geometry.districts=originalDistricts;
     }
     const count=Math.min(high,low+Math.floor(node.population>0?Math.log2(node.population+1)*3:(high-low)*.55));
-    const buildings=[];
     const {rejection}=lotChecks(geometry);
     function available(p,d,r) {
       return !rejection(p,d,r) &&
         buildings.every(b=>Math.abs(b.position[0]-p[0])>r+b.radius+.005 || Math.abs(b.position[1]-p[1])>r+b.radius+.005);
     }
     const fourLots=!template && (node.type==='posta'||node.type==='villa');
-    for (const [district,d] of geometry.districts.entries()) {
+    const pendingDistricts=buildings.length?[]:geometry.districts;
+    for (const [district,d] of pendingDistricts.entries()) {
       const xs=d.polygon.map(p=>p[0]), zs=d.polygon.map(p=>p[1]);
       const x=Math.min(...xs), z=Math.min(...zs), w=Math.max(...xs)-x, h=Math.max(...zs)-z;
       const target=fourLots?4:Math.max(1,Math.round(Math.min(11,w*h*230)*d.density));
