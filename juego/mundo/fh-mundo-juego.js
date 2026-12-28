@@ -80,7 +80,7 @@
         if (response.status === 404) return null;
         if (!response.ok) throw new Error('Plantilla '+id+' — HTTP '+response.status);
         return response.json();
-      }).catch(error => { layoutRequests.delete(id); throw error; }));
+      }).catch(() => { layoutRequests.delete(id); return null; }));
     return layoutRequests.get(id);
   }
 
