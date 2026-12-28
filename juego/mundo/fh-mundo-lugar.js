@@ -113,8 +113,24 @@
       // La escalera de mano va por fuera del alero y sus largueros siguen sobre el techo, para bajarse de ella con calma.
       if (ladder && ladder.side === s) { const u = ladder.at * long, roofY = s % 2 ? top + (D + vuelo / 2 - abs(u - D - vuelo / 2)) * pitch + .17 : top - .45 * pitch + .17, k = .45 + .07, m = P(a[0] + dir[0] * u + out[0] * k, a[1] + dir[1] * u + out[1] * k), o = F.turned(out[0], out[1], yaw), wy = Math.atan2(-o[0], -o[1]); part.shell.push(...things.ladder({x: m[0], z: m[1], y, h: (open ? top : roofY) - y, yaw: wy})); for (const h of [.9, .5 * (top - y) + .5, top - y - .5]) for (const q of [-.24, .24]) { const A = P(a[0] + dir[0] * (u + q) + out[0] * t / 2, a[1] + dir[1] * (u + q) + out[1] * t / 2), B = P(a[0] + dir[0] * (u + q) + out[0] * k, a[1] + dir[1] * (u + q) + out[1] * k); part.shell.push(F.beam([A[0], y + h, A[1]], [B[0], y + h, B[1]], .05, .05, {mat: 'madera', tint: '#6d4a30', ghost: true})); } }
     }
-    // Entrepisos con su hueco, y una escalera empinada pegada al muro del fondo.
-    for (let f = 1; f < floors; f++) { const yy = y + f * high - .1, n = 14, run = .225, x0 = W - 1.15, x1 = x0 - n * run, z1 = -D + 1.18, rise = (high + .03) / n, tab = {mat: 'tabla', tint: '#a9784c'}, slab = (a, b, c, e) => { const q = P((a + b) / 2, (c + e) / 2); part.floor.push(F.box(q[0], yy, q[1], b - a, .13, e - c, yaw, {...tab, level: f})); }; slab(-W + .1, W - .1, z1, D + vuelo - .1); slab(-W + .1, x1, -D + .1, z1); for (let i = 0; i < n; i++) { const q = P(x0 - (i + .5) * run, (z1 - D + .12) / 2 - .02); part.inside.push(F.box(q[0], y + (f - 1) * high + .06, q[1], run + .005, rise * (i + 1), z1 + D - .16, yaw, {...tab, tint: '#b9814f', ink: false})); } part.inside.push(...C.put(M.stairs({x0, run, rise, n, zb: -D + .12, zf: z1 - .04, base: y + (f - 1) * high + .06}), {x, z, yaw})); }
+    // Entrepisos con hueco y una escalera pegada al muro del fondo.
+    for (let f = 1; f < floors; f++) {
+      const yy = y + f * high - .1, n = 14, run = .225, rise = (high + .03) / n;
+      const x0 = W - 1.15, x1 = x0 - n * run, z1 = -D + 1.18, base = y + (f - 1) * high + .06;
+      const tab = {mat: 'tabla', tint: '#a9784c'};
+      const slab = (a, b, c, e) => {
+        const q = P((a + b) / 2, (c + e) / 2);
+        part.floor.push(F.box(q[0], yy, q[1], b - a, .13, e - c, yaw, {...tab, level: f}));
+      };
+      slab(-W + .1, W - .1, z1, D + vuelo - .1);
+      slab(-W + .1, x1, -D + .1, z1);
+      for (let i = 0; i < n; i++) {
+        const q = P(x0 - (i + .5) * run, (z1 - D + .12) / 2 - .02);
+        part.inside.push(F.box(q[0], base, q[1], run + .005, rise * (i + 1), z1 + D - .16,
+          yaw, {...tab, tint: '#b9814f', ink: false, stairTread: true}));
+      }
+      part.inside.push(...C.put(M.stairs({x0, run, rise, n, zb: -D + .12, zf: z1 - .04, base}), {x, z, yaw}));
+    }
     /* Techo a dos aguas: dos losas por las que se puede caminar, y los triángulos de los lados. cumbre: hacia dónde corre el caballete.
        A lo largo (L) va el caballete; a lo ancho (A), las aguas, centradas en c por si el piso de arriba vuela. */
     const over = .45, turn = cumbre === 'z', L = turn ? DV : W, A = turn ? W : D + vuelo / 2, c = turn ? 0 : vuelo / 2, R = (l, q) => turn ? P(q + c, l) : P(l, q + c), ridge = A * pitch, th = .17, V = (l, q, h) => { const p = R(l, q); return [p[0], h, p[1]]; }, sheet = (pts, up) => F.solid([pts, pts.map(p => [p[0], p[1] + up, p[2]]), ...pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return [p, q, [q[0], q[1] + up, q[2]], [p[0], p[1] + up, p[2]]]; })], {mat: 'teja', tint: roof});

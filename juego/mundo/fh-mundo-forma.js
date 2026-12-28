@@ -77,7 +77,7 @@
     // El piso bajo un punto, sin contar lo que quede por encima de «from».
     function floorAt(x, z, from = 1e9, want = s => !s.ghost) {
       const g = ground(x, z); let y = g.y <= from ? g.y : -1e9, n = g.n, s = null;
-      near(x, z, .001, q => { if (!want(q)) return; let top = 1e9, bottom = -1e9, N = null; for (const P of q.planes) { const w = P[3] - P[0] * x - P[2] * z; if (abs(P[1]) < 1e-9) { if (w < 0) return; continue; } const h = w / P[1]; if (P[1] > 0) { if (h < top) { top = h; N = P; } } else bottom = max(bottom, h); } if (!N || top < bottom || top > from || top <= y) return; y = top; n = [N[0], N[1], N[2]]; s = q; }); return {y, n, s};
+      near(x, z, .001, q => { if (q.walkable === false || !want(q)) return; let top = 1e9, bottom = -1e9, N = null; for (const P of q.planes) { const w = P[3] - P[0] * x - P[2] * z; if (abs(P[1]) < 1e-9) { if (w < 0) return; continue; } const h = w / P[1]; if (P[1] > 0) { if (h < top) { top = h; N = P; } } else bottom = max(bottom, h); } if (!N || top < bottom || top > from || top <= y) return; y = top; n = [N[0], N[1], N[2]]; s = q; }); return {y, n, s};
     }
     // Cuánto espacio libre hay hacia arriba desde y. lid(): también qué pieza es la que tapa.
     const roomAbove = (x, y, z, far = 4) => lid(x, y, z, far).r;
