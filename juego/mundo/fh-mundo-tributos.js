@@ -20,7 +20,8 @@
   }
 
   function assess(local, rate = .10) {
-    if (resources.some(key => local.stock[key] < floorStock)) return empty();
+    if (!Number.isFinite(rate) || rate < 0 || rate > 1 ||
+        resources.some(key => local.stock[key] < floorStock)) return empty();
     const gold = Math.floor(local.treasuryGold * rate);
     if (gold > 0) return {stock: {}, gold};
     const stock = {};

@@ -83,7 +83,7 @@
           canCraft: [...craft]}}];
     }));
     return {
-      version: 1, worldId: world.meta.id, day: 0, nextCaravanId: 1, nodes, caravans: [],
+      version: 1, worldId: world.meta.id, mapVersion: world.meta.version, day: 0, nextCaravanId: 1, nodes, caravans: [],
       relations: startingRelations(world),
       dangerZones: Object.fromEntries(world.dangerZones.map(zone => [zone.id, zone.dangerLevel ?? 1])),
       events: []
@@ -220,6 +220,7 @@
     for (const {route, cargo} of fiscal.assessDay(state, router)) {
       const local = state.nodes[route.from];
       fiscal.debit(local, cargo);
+      state.events.push({type: 'tributo_cobrado', nodeId: route.from, cargo: clone(cargo)});
       local.lastTributeDay = state.day;
       if (router.map.nodeById.get(route.from).type === 'pueblo') {
         local.pendingTributes = fiscal.combine(local.pendingTributes, cargo);
@@ -309,7 +310,7 @@
     return JSON.stringify({version: 1, worlds: {[state.worldId]: state}});
   }
 
-  function importWorldState(serialized, worldMap) {
+  function importWorldState(serialized, worldMap, options) {
     const map = Viaje.createRouter(worldMap).map;
     const save = JSON.parse(serialized), state = save?.worlds && own(save.worlds, map.world.meta.id);
     const fail = detail => { throw new TypeError('Guardado mundial inválido: ' + detail); };
@@ -317,7 +318,18 @@
         !Number.isSafeInteger(state.day) || state.day < 0 || !Number.isSafeInteger(state.nextCaravanId) ||
         state.nextCaravanId < 1 || !state.nodes || !state.dangerZones || !state.relations ||
         !Array.isArray(state.caravans) || !Array.isArray(state.events)) fail('cabecera');
-    if (Object.keys(state.nodes).length !== map.nodeById.size) fail('nodos');
+    // Un mapa ampliado puede añadir asentamientos a una partida anterior.
+    // Sus cuentas se abren una sola vez. Las existentes y las cargas se conservan.
+    const savedMapVersion = state.mapVersion ?? 1, mapVersion = map.world.meta.version;
+    if (!Number.isSafeInteger(savedMapVersion) || savedMapVersion < 1 || savedMapVersion > mapVersion ||
+        Object.keys(state.nodes).some(id => !map.nodeById.has(id))) fail('revisión del mapa');
+    const added = new Set([...map.nodeById.keys()].filter(id => !Object.hasOwn(state.nodes, id)));
+    if (added.size) {
+      if (savedMapVersion === mapVersion || state.caravans.some(c => added.has(c?.from) || added.has(c?.to))) fail('nodos');
+      const {nodes} = createWorldState(map, options);
+      for (const id of added) Object.defineProperty(state.nodes, id, {value: nodes[id], enumerable: true, writable: true});
+    }
+    state.mapVersion = mapVersion;
     const fiscal = tributes();
     for (const id of map.nodeById.keys()) {
       const node = own(state.nodes, id);
@@ -351,6 +363,8 @@
             !fiscal.validCargo(caravan.cargo, 100) || !fiscal.hasCargo(caravan.cargo) ||
             Object.keys(caravan.cargo.goods).length) fail('carga fiscal de ' + caravan.id);
       }
+      const serial = /^caravana-([1-9][0-9]*)$/.exec(caravan.id);
+      if (!serial || Number(serial[1]) >= state.nextCaravanId) fail('contador de caravanas');
       caravanIds.add(caravan.id);
       let from = route.from;
       for (const leg of route.legs) {

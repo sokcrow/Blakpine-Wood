@@ -174,7 +174,7 @@
 
   function startWorld({engine, travel, map, catalogs, saved, clock, market, startNodeId, persist}) {
     const world = map.world;
-    let state = saved ? engine.importWorldState(saved.state, map) : engine.createWorldState(map, catalogs);
+    let state = saved ? engine.importWorldState(saved.state, map, catalogs) : engine.createWorldState(map, catalogs);
     let at = saved?.nodeId ?? startNodeId;
     if (!map.nodeById.has(at)) at = world.nodes[0]?.id;
     if (!at) throw new Error('El mapa necesita al menos un asentamiento.');
