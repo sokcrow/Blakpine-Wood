@@ -21,5 +21,41 @@
       distanceKm: edge.distanceKm ?? null, type: edge.type, waypoints};
   }
 
-  return Object.freeze({resolveEdge});
+  function buildRouteGeometry(edge, options = {}) {
+    const id = value => typeof value === 'string' && value.trim().length > 0;
+    if (!edge || !id(edge.edgeId) || !id(edge.from) || !id(edge.to) || edge.from === edge.to ||
+        edge.type !== 'terrestre' || !Number.isFinite(edge.distanceKm) || edge.distanceKm <= 0) {
+      throw new RangeError('Tramo terrestre o distancia inválidos');
+    }
+    if (!options || typeof options !== 'object' || Array.isArray(options)) throw new TypeError('Opciones inválidas');
+    const {metersPerKm = 6, min = 96, max = 180, width = 3, margin = 12} = options;
+    if (![metersPerKm, min, max, width, margin].every(n => Number.isFinite(n) && n > 0) ||
+        min > max || width > min || margin < width) throw new RangeError('Escala o dimensiones inválidas');
+    const scaled = edge.distanceKm * metersPerKm;
+    const visualMeters = Math.max(min, Math.min(max, scaled));
+    const size = visualMeters + 2 * margin;
+    if (!Number.isFinite(scaled) || !Number.isFinite(size)) throw new RangeError('Distancia visual inválida');
+    let seed = 2166136261;
+    for (const char of edge.edgeId) seed = Math.imul(seed ^ char.codePointAt(0), 16777619) >>> 0;
+    const canonical = [[0, -visualMeters / 2], [0, 0], [0, visualMeters / 2]];
+    const forward = edge.from < edge.to;
+    const centerline = (forward ? canonical : [...canonical].reverse()).map(p => [...p]);
+    const yaw = Math.atan2(centerline[1][0] - centerline[0][0], centerline[1][1] - centerline[0][1]);
+    const spot = at => ({at: [...at], yaw});
+    const sign = (name, at) => [name, ...at, [...at]];
+    return {
+      edgeId: edge.edgeId, seed, distanceKm: edge.distanceKm, metersPerKm, visualMeters,
+      land: {size, step: 1, wave: 0, marks: [
+        {kind: 'llano', x: 0, z: 0, w: width + 2, d: visualMeters + margin, yaw: 0, y: 0, soft: 2},
+        {kind: 'camino', points: canonical, w: width}
+      ]},
+      centerline,
+      streets: {points: canonical.map(p => [...p]), links: [[0, 1], [1, 2]]},
+      spawn: [...centerline[0]],
+      spots: {entry: spot(centerline[0]), exit: spot(centerline[centerline.length - 1])},
+      signs: [sign('Inicio del camino', centerline[0]), sign('Fin del camino', centerline[centerline.length - 1])]
+    };
+  }
+
+  return Object.freeze({resolveEdge, buildRouteGeometry});
 });
