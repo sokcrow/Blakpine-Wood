@@ -34,7 +34,7 @@
 
     // ---- platicar
     let hero = null, turn = null, follow = null, writing = null;
-    function close() { if (open) { c.tell?.(null); for (const b of bubbles) if (b.p === open.p) b.left = max(b.left, 1.5); } open = null; follow = null; writing = null; drawer.hidden = true; drawer.classList.remove('talk', 'm-dialogue'); }
+    function close() { if (open) { c.tell?.(null); for (const b of bubbles) if (b.p === open.p) { b.p = null; b.n.hidden = true; } } open = null; follow = null; writing = null; drawer.hidden = true; drawer.classList.remove('talk', 'm-dialogue'); }
     function talk(p) {
       if (p.mind.asleep) return say(`${label(p)} duerme.`, 'ya', {short: 'Duerme'}); const armed = c.bare() && !c.focus(), v = Mente.prudent(p, 'platica', {armed}); c.turnTo(p.w.pos); p.chat = 5; sky.pass(1);
       const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)}; if (p.soul) r.text = charla.greet(p, hero, {...turn, ok: r.ok, tense: r.tense, night: sky.view.night > .6, wet: st.wet, tired: st.tired, armed: st.armed}); if (p.shop) p.deal = {k: r.tense ? 1.2 : r.ok ? .9 : 1, day: floor((sky.view.minute || 0) / 1440)}; p.b.feel(r.ok ? 'feliz' : r.tense ? 'enojo' : 'triste', 1.8); note(`${first(p)}: ${v.why}; Persuasión ${r.total} contra CD ${r.dc}.`); say(`Persuasión: ${r.total} contra CD ${r.dc}.`, r.ok ? 'good' : 'bad', {die: {n: r.total, dc: r.dc, ok: r.ok, name: 'Persuasión'}});
@@ -45,7 +45,7 @@
     function dialogueLine(text, cls = '') {
       const line = el('p', cls);
       // Los datos reconocibles se resaltan sin interpretar el contenido como HTML.
-      const details = /(^|[^\p{L}\p{N}])((?:\d{1,2}:\d{2})|(?:\d+(?:[.,]\d+)?(?:\s*%|\s+(?:po|pp|pc|horas?|días?|minutos?|litros?|raciones?|monedas?)(?:\s+de\s+(?:oro|plata|cobre))?))|(?:cuarto(?:s)?(?: de lujo| común)?|llaves?|encargos?|mediodía|medianoche|amanecer|anochecer))(?![\p{L}\p{N}])/giu;
+      const details = /(^|[^\p{L}\p{N}])((?:\d{1,2}:\d{2})|(?:\d+(?:[.,]\d+)?(?:\s*%|\s+(?:po|pp|pc|horas?|días?|minutos?|litros?|raciones?|monedas?)(?:\s+de\s+(?:oro|plata|cobre))?))|(?:cuarto(?:s)?(?: de lujo| común)?|llaves?|encargos?|posada|mercado|cuartel|muelle|almacén|herrería|mediodía|medianoche|amanecer|anochecer))(?![\p{L}\p{N}])/giu;
       let cursor = 0;
       for (const match of text.matchAll(details)) {
         const start = match.index + match[1].length;
@@ -62,7 +62,7 @@
       const head = el('header'), x = el('button', 'm-dialogue-close', '✕');
       const cut = text.startsWith('«') ? text.lastIndexOf('»') + 1 : 0;
       const speech = cut ? text.slice(1, cut - 1).replace(/» «/g, ' ') : '';
-      const rest = text.slice(cut).trim(), list = el('div', 'm-row m-dialogue-options');
+      const rest = text.slice(cut).trim(), list = el('div', 'm-dialogue-options');
       list.setAttribute('role', 'group');
       list.setAttribute('aria-label', 'Respuestas');
       x.type = 'button';
@@ -76,8 +76,7 @@
       head.append(el('h2', '', label(p)), x);
       const words = el('div', 'm-dialogue-copy');
       const visibleText = [speech, rest, small || read[p.id]?.join(' ')].filter(Boolean).join(' ');
-      const pageSize = hud.clientWidth < 365 ? 82 : hud.clientWidth < 545 ? 105 : 124;
-      const pages = Cabeza.pages(visibleText, pageSize);
+      const pages = Cabeza.pages(visibleText, 126);
       const add = (t, help, f) => {
         const b = el('button', '', t);
         b.type = 'button';
@@ -109,16 +108,93 @@
         words.setAttribute('aria-hidden', 'true');
         advance.type = 'button';
         const sequence = writing = {speaker: p, index: 0, elapsed: 0, done: false, parts: [], count: 0,
-          render, complete, advancePage};
+          render, complete, resize};
         copy.append(head, words, announcement, advance);
-        drawer.replaceChildren(copy, list);
+        const rail = el('div', 'm-dialogue-rail');
+        rail.append(list);
+        drawer.replaceChildren(copy, rail);
         drawer.hidden = false;
+        copy.onclick = e => { if (!e.target.closest('button')) advancePage(); };
         advance.onclick = advancePage;
-        words.onclick = advancePage;
+        // Mantener una única flecha con teclado, ratón y pantalla táctil.
+        const options = Array.from(list.children);
+        // Dejar la última respuesta visible completa y señalar las que siguen.
+        function more() {
+          rail.classList.toggle('more', !list.hidden && list.scrollHeight > list.clientHeight + list.scrollTop + 1);
+        }
+        list.onscroll = more;
+        function showOptions() {
+          advance.hidden = true;
+          list.hidden = false;
+          list.style.removeProperty('--alto');
+          list.scrollTop = 0;
+          const limit = list.clientHeight;
+          let height = 0;
+          for (const item of options) {
+            const bottom = item.offsetTop + item.offsetHeight + 2;
+            if (bottom > limit) break;
+            height = bottom;
+          }
+          if (height) list.style.setProperty('--alto', height + 'px');
+          select(options[0]);
+          options[0]?.focus({preventScroll: true});
+          more();
+        }
+        function select(b) {
+          if (!options.includes(b)) return;
+          for (const item of options) item.classList.toggle('is-current', item === b);
+        }
+        list.addEventListener('focusin', e => select(e.target));
+        list.onpointermove = e => {
+          if (e.pointerType === 'mouse' && options.includes(e.target)) e.target.focus({preventScroll: true});
+        };
+        list.onkeydown = e => {
+          if (!['ArrowUp','ArrowDown'].includes(e.key)) return;
+          e.preventDefault();
+          const i = options.indexOf(e.target) + (e.key === 'ArrowUp' ? -1 : 1);
+          options[(i + options.length) % options.length].focus();
+        };
+        list.hidden = true;
         startPage();
-        x.focus({preventScroll: true});
+        if (!advance.hidden) advance.focus({preventScroll: true});
+        if (doc.fonts?.status === 'loading') doc.fonts.ready.then(() => { if (writing === sequence) resize(); });
 
-        function startPage() {
+        // Medir la fuente y el ancho reales. Al girar el teléfono, solo partir
+        // el texto pendiente, sin repetir una página que el jugador ya leyó.
+        function fit() {
+          const i = sequence.index, text = pages[i] || '';
+          sequence.width = root.innerWidth;
+          sequence.height = root.innerHeight;
+          const limit = parseFloat(root.getComputedStyle(words).lineHeight) * 3 + 1;
+          function fits(s) {
+            const line = dialogueLine(s);
+            words.replaceChildren(line);
+            return line.offsetHeight <= limit;
+          }
+          if (fits(text)) return;
+          const letters = Array.from(text);
+          let lo = 1, hi = letters.length;
+          while (lo + 1 < hi) {
+            const mid = (lo + hi) >> 1;
+            if (fits(letters.slice(0, mid).join(''))) lo = mid;
+            else hi = mid;
+          }
+          const part = letters.slice(0, lo).join('');
+          const cut = part.lastIndexOf(' ');
+          const end = cut > 0 ? cut : part.length;
+          pages.splice(i, 1, text.slice(0,end).trim(), text.slice(end).trim());
+        }
+        function resize() {
+          const done = sequence.done, elapsed = sequence.elapsed, count = sequence.rendered;
+          fit();
+          startPage(true);
+          sequence.elapsed = elapsed;
+          if (!sequence.done && (done || count >= sequence.count)) complete();
+          else if (!sequence.done) render(count);
+        }
+
+        function startPage(measured = false) {
+          if (!measured) fit();
           const text = pages[sequence.index] || '';
           const line = dialogueLine(text);
           words.replaceChildren(line);
@@ -139,8 +215,9 @@
             sequence.count += content.length;
           }
           list.hidden = true;
+          rail.classList.remove('more');
           advance.hidden = false;
-          advance.textContent = pages.length > 1 ? (sequence.index + 1) + ' / ' + pages.length + ' · Completar' : 'Completar';
+          advance.textContent = '';
           advance.setAttribute('aria-label', 'Completar la página');
           if (!sequence.count || root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) complete();
           else render(0);
@@ -160,14 +237,9 @@
           render(sequence.count);
           sequence.done = true;
           if (sequence.index + 1 < pages.length) {
-            advance.textContent = (sequence.index + 1) + ' / ' + pages.length + ' · Seguir';
+            advance.textContent = 'Seguir';
             advance.setAttribute('aria-label', 'Página siguiente');
-          } else {
-            list.hidden = false;
-            const focused = doc.activeElement === advance;
-            advance.hidden = true;
-            if (focused) list.querySelector('button')?.focus({preventScroll: true});
-          }
+          } else showOptions();
         }
         function advancePage() {
           if (writing !== sequence) return;
@@ -215,6 +287,7 @@
     let soldout = 0;
     function step(dt) {
       if (rumor && !sky.view.moving) rumor.step(dt, world()); if (open) { const p = open.p, m = me(); if (drawer.hidden || !drawer.classList.contains('m-dialogue')) { open = null; writing = null; } else if (!m || !p.w || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 3.6 || p.mind.chasing) close(); else p.chat = max(p.chat, 1.5); }
+      if (writing && open && (writing.width !== root.innerWidth || writing.height !== root.innerHeight)) writing.resize();
       if (writing && open?.p === writing.speaker && !writing.done) {
         writing.elapsed += dt;
         const count = floor(writing.elapsed * 44);
@@ -240,7 +313,7 @@
         const lingering = mine || [...echoes.values()].includes(b.p);
         const opacity = (lingering ? 1 : min(1, b.left / .32)) * (b.n.classList.contains('far') ? .72 : 1);
         b.n.style.opacity = opacity.toFixed(2);
-        sobre.over(b.n, top(b.p), mine, true);
+        sobre.over(b.n, b.p.w.height ? N.eye(b.p) : top(b.p), mine, true);
       }
       const close = people.filter(p => p.mind && p.known && !c.still?.(p) && !bubbles.some(b => b.p === p)).map(p => ({p, d: hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2])})).filter(v => v.d < (dm ? 16 : 8)).sort((a, b) => a.d - b.d); const set = []; /* en un grupito, el nombre del más cercano tapa a los de atrás: encimados no se lee ninguno */ tags.forEach((n, i) => { const v = close[i]; if (!v) { n.hidden = true; return; } const q = pin(n, top(v.p), true, W, H), t = dm ? state(v.p) : label(v.p), wide = t.length * 4.4 + 6; if (v.p.eyed || sobre.covers(top(v.p)) || q && set.some(o => abs(o[0] - q[0]) < o[2] + wide && abs(o[1] - q[1]) < 18)) n.hidden = true; else if (q) set.push([...q, wide]); if (n.textContent !== t) n.textContent = t; });
     }
@@ -257,7 +330,7 @@
     }
     // El DM puede volver a tirar el alma de alguien; se guarda en el momento.
     function reroll(p) { Soul.attach(p, {seed: p.id + Math.random()}); delete read[p.id]; keep(); }
-    return {note, book, tiempo, rumor, charla, reroll, label, someone, veil, voice, bubble, hold, heard, talk, react, seen, flow, step, draw, busy, pals, dmView, close, keep, state, get friends() { return friends; }, get busyPals() { return [...tiempo.players].filter(([k, v]) => k !== tiempo.me && v).length; }, get dm() { return dm; }, set dm(v) { dm = !!v; keep(); }, get danger() { return danger; }, get talking() { return open?.p || held; }, get speaking() { return writing && !writing.done && open?.p === writing.speaker && !drawer.hidden && drawer.classList.contains('m-dialogue') ? open.p : null; }};
+    return {note, book, tiempo, rumor, charla, reroll, label, someone, veil, voice, bubble, hold, heard, talk, react, seen, flow, step, draw, busy, pals, dmView, close, keep, state, get friends() { return friends; }, get busyPals() { return [...tiempo.players].filter(([k, v]) => k !== tiempo.me && v).length; }, get dm() { return dm; }, set dm(v) { dm = !!v; keep(); }, get danger() { return danger; }, get talking() { return open?.p || held; }, get interlocutor() { return open?.p.w && !drawer.hidden && drawer.classList.contains('m-dialogue') ? open.p : null; }, get speaking() { return writing && !writing.done && open?.p === writing.speaker && !drawer.hidden && drawer.classList.contains('m-dialogue') ? open.p : null; }};
   }
   root.FHMundoTrato = Object.freeze({create});
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -59,6 +59,83 @@
  { vec2 q=fhW.xz-fhBox.xy; float c=cos(fhBox.w),s=sin(fhBox.w); vec2 l=abs(vec2(q.x*c-q.y*s,q.x*s+q.y*c)); if(fhSize.x>0.&&l.x<fhSize.x&&l.y<fhSize.y&&(dot(fhCut.xyz,fhW)>fhCut.w&&(fhN.y<.5||fhW.y>fhMe.y+.2)||fhW.y>fhBox.z))discard;
  ${solid ? ` vec3 to=fhMe-fhCam; float L=length(to); vec3 dir=to/L; float t=dot(fhW-fhCam,dir); vec3 near=fhW-fhCam-dir*t; float w=(1.05*smoothstep(0.,L*.6,t)+.25)*fhGap; if(fhGap>.02&&t<L-.75&&t>0.&&dot(near,near)<w*w&&fhW.y>fhMe.y-.35){ float k=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,4.); if(k<${solid === 2 ? '3.' : '3.'}||dot(near,near)<w*w*.72)discard; }` : ''} }`};
 
+  function dialogueCamera(camera, cam, space) {
+    // Plano de dos. El seguimiento normal conserva su órbita y su distancia de
+    // colisión. La toma se mezcla encima, sin escribir en yaw, pitch ni far.
+    let shot = null;
+    const mixPoint = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+    function clearLens(a, b, margin = .2) {
+      const d = b.map((v,i) => v - a[i]), length = hypot(...d);
+      if (length < .001) return true;
+      return !space.ray(a, d.map(v => v / length), length + margin, {land:true});
+    }
+    function clearPath(from, to) {
+      // Margen lateral para que las esquinas del plano cercano no rocen un marco.
+      const r = camera.near;
+      return clearLens(from, to) && [[r,0,0], [-r,0,0], [0,r,0], [0,-r,0], [0,0,r], [0,0,-r]].every(offset =>
+        clearLens(from.map((v,i) => v + offset[i]), to.map((v,i) => v + offset[i]), 0));
+    }
+    function compose(hero, npc, base, start) {
+      const center = mixPoint(hero, npc, .5);
+      const dx = npc[0] - hero[0], dz = npc[2] - hero[2], gap = hypot(dx, dz);
+      const axis = atan2(dx, dz) + PI, side = sin(cam.yaw - axis) < 0 ? -1 : 1;
+      const narrow = camera.aspect < .85, angle = narrow ? .61 : 1.02;
+      const span = 2 * Math.tan(camera.fov * PI / 360);
+      // Ajustar a la separación real de las caras, incluso a través de una barra.
+      const reach = turn => max(2.1 / span, gap * abs(sin(turn)) / (.58 * camera.aspect * span) + gap * .35,
+        abs(hero[1] - npc[1]) * 2.6 / span, gap * .5 + 1.35);
+      const target = (at, zoom) => {
+        const x = at[0] - center[0], z = at[2] - center[2], yaw = atan2(x, z);
+        const scale = span * hypot(x, at[1] - center[1], z) / zoom;
+        const offset = narrow ? 0 : min(.36, scale * camera.aspect * .073);
+        return {at, zoom, aim:[center[0] + cos(yaw) * offset,
+          center[1] - scale * (narrow ? .235 : .17), center[2] - sin(yaw) * offset]};
+      };
+      // Elegir una sola vez el hombro visible. Comprobar ambas miradas y
+      // también el recorrido de la lente, incluidas vigas y puertas finas.
+      for (const turn of [angle, 1.38, -angle, -1.38]) {
+        const yaw = axis + side * turn;
+        if (cos(yaw - cam.yaw) < -.32) continue;
+        const distance = reach(turn);
+        const at = [center[0] + sin(yaw) * distance, center[1] + .28,
+          center[2] + cos(yaw) * distance];
+        if (clearLens(hero, at) && clearLens(npc, at) && clearPath(base, at) && (base === start || clearPath(start, at))) return target(at, 1);
+      }
+      // En una estancia con techo recortado la vista original puede estar
+      // fuera del edificio. Acercar con la óptica sin cruzar el techo.
+      const far = hypot(...base.map((v,i) => v - center[i]));
+      return target(base, clamp(far / reach(angle), 1, 2.25));
+    }
+    return function conversation(eyes, dt) {
+      if (!eyes && !shot) return;
+      const base = camera.position.toArray(), focus = cam.aim.toArray();
+      if (eyes && (!shot || shot.leaving || shot.id !== eyes.id || shot.aspect !== camera.aspect)) {
+        const goal = compose(eyes.hero, eyes.npc, base, shot?.current.at || base);
+        shot = {id:eyes.id, aspect:camera.aspect, goal, t:0, zoom:shot?.zoom ?? camera.zoom,
+          start:shot?.current || {at:base, aim:focus, zoom:1}};
+      }
+      if (!eyes && !shot.leaving) {
+        shot.leaving = true;
+        shot.start = shot.current;
+        shot.t = 0;
+      }
+      const s = shot, end = eyes ? s.goal : {at:base, aim:focus, zoom:1};
+      s.t = min(1, s.t + dt / (eyes ? .68 : .52));
+      const k = 1 - (1 - s.t) ** 3;
+      const at = mixPoint(s.start.at, end.at, k), aim = mixPoint(s.start.aim, end.aim, k);
+      const zoom = s.start.zoom + (end.zoom - s.start.zoom) * k;
+      s.current = {at, aim, zoom};
+      camera.position.set(...at);
+      camera.lookAt(...aim);
+      if (camera.zoom !== zoom * s.zoom) {
+        camera.zoom = zoom * s.zoom;
+        camera.updateProjectionMatrix();
+      }
+      camera.updateMatrixWorld();
+      if (!eyes && s.t === 1) shot = null;
+    };
+  }
+
   function create({THREE, canvas, place, win = root, doc = root.document, quality, renderer: given, forceSoft = false} = {}) {
     const soft = !given && root.FHSoftRenderer, renderer = given || (soft ? root.FHSoftRenderer.create(THREE, {canvas, antialias: true, powerPreference: 'high-performance'}, {force: forceSoft}) : new THREE.WebGLRenderer({canvas, antialias: true})), flat = renderer.isSoftRenderer === true, linear = c => flat ? c : Math.pow(c, 2.2);
     const pix = {value: new THREE.Vector3(1, .0011, .01)}, wind = {value: 0}, gust = {value: 1}, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, 1, .12, 130), eyes = sight(place.space), sky = '#a9c4d6'; renderer.setClearColor?.(sky); if (flat) renderer.reach = 26; else { renderer.outputEncoding = THREE.sRGBEncoding; scene.fog = new THREE.Fog(sky, 34, 84); }
@@ -176,6 +253,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     // ---- cámara que gira alrededor
     const cam = {yaw: PI, pitch: .42, far: 6.2, at: new THREE.Vector3(), aim: new THREE.Vector3(), ready: false}, tmp = new THREE.Vector3();
     function follow(p, dt, height) { const goal = tmp.set(p[0], p[1] + height * .82, p[2]); if (!cam.ready) { cam.aim.copy(goal); cam.ready = true; } cam.aim.x += (goal.x - cam.aim.x) * min(1, dt * 12); cam.aim.z += (goal.z - cam.aim.z) * min(1, dt * 12); cam.aim.y += (goal.y - cam.aim.y) * min(1, dt * 7); /* Dentro de un pozo se mira desde arriba, por la boca. */ const pit = (place.holes || []).find(h => hypot(p[0] - h.x, p[2] - h.z) < h.r && p[1] < place.land.ground(h.x, h.z).y - .6) || null; state.shaft = pit; cam.dive = (cam.dive || 0) + ((pit ? 1 : 0) - (cam.dive || 0)) * min(1, dt * 4); const tip = cam.pitch + (1.42 - cam.pitch) * cam.dive, c = cos(tip), out = [sin(cam.yaw) * c, sin(tip), cos(cam.yaw) * c], wall = state.inside || pit ? null : place.space.ray([cam.aim.x, cam.aim.y, cam.aim.z], out, cam.far + .3, {want: s => !s.ghost && !s.hidden && s.hi[1] - s.lo[1] > 1.5 && min(s.hi[0] - s.lo[0], s.hi[2] - s.lo[2]) > .9}), clear = f => state.inside || !place.within(cam.aim.x + out[0] * f, cam.aim.z + out[2] * f, cam.aim.y + out[1] * f); let room = wall ? max(2.3, min(cam.far, wall.t - .3)) : pit ? max(cam.far, place.land.ground(pit.x, pit.z).y - p[1] + 3.4) : cam.far; while (room > 2.4 && !clear(room + .3)) room -= .35; cam.now = cam.now ? cam.now + (room - cam.now) * min(1, dt * (room < cam.now ? 14 : 3)) : room; const f = cam.now; camera.position.set(cam.aim.x + sin(cam.yaw) * c * f, cam.aim.y + sin(tip) * f, cam.aim.z + cos(cam.yaw) * c * f); const g = place.space.ground(camera.position.x, camera.position.z).y + .35; if (camera.position.y < g) camera.position.y = g; camera.lookAt(cam.aim); if (state.shake > 0) { const k = state.shake * .5, t = win.performance?.now?.() ?? 0; camera.position.x += sin(t * .071) * k; camera.position.y += sin(t * .093 + 1) * k; camera.rotation.z += sin(t * .083) * k * .08; } camera.updateMatrixWorld(); }
+    const conversation = dialogueCamera(camera, cam, place.space);
     const shadowKit = () => new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, skinning: true});
     function person(b) { const m = b.meshes?.[0]; if (m && !flat) { m.castShadow = true; m.customDepthMaterial = shadowKit(); m.frustumCulled = false; b.meshes[1].frustumCulled = false; } scene.add(b.group); return b; }
     const spot = (() => { const c = doc.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 4, 32, 32, 31); r.addColorStop(0, 'rgba(0,0,0,.5)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
@@ -192,9 +270,10 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     /* La vista sale de donde está la cabeza: al subir una escalera, en cuanto los ojos pasan el piso ya se ve el cuarto de arriba.
        Con los ojos justo a la altura de la losa se toma lo de encima, para no quedarse viendo madera. */
     function head(y, me, height) { const low = me.prone || 0, rest = me.rest ? me.rest.low || 0 : 0; let e = max(.7 - .4 * low, height * (.93 - .36 * me.crouch) * (1 - low) + .2 * height * low) * (1 - rest * .55); const h = state.inside; if (h && h.floors > 1) for (let f = 1; f < h.floors; f++) { const k = y + e - (h.y + f * h.high); if (k > -.24 && k < .1) e += .1 - k; } return e; }
-    function frame({now, dt, me, height, air = null, lamps = [], warm = [], dark = 0, passive = 10, int = 10, blurred = false, fog = FAR}) {
+    function frame({now, dt, me, height, dialogue = null, air = null, lamps = [], warm = [], dark = 0, passive = 10, int = 10, blurred = false, fog = FAR}) {
       mindful = int; if (air) { const l = sight0 = Ojos.light(air, {passive, darkvision: dark, blurred, fog}); U.fhSight.value.set(l.out + (1 - l.dim) * 40, l.in + (1 - l.shut) * 40, l.dark, l.dim); }
       const p = me.pos; state.inside = place.within(p[0], p[2], p[1] + .5); const tall_ = head(p[1], me, height); { const o = me.shift?.() || [0, 0, 0], low = me.prone || 0; eyes.look([p[0] + o[0], p[1], p[2] + o[2]], tall_, !since); }; eyes.settle(since ? dt : 9); since++; if (state.sky) { state.sky.position.copy(camera.position); state.sky.updateMatrixWorld(); } { const o = me.shift?.() || [0, 0, 0]; follow([p[0] + o[0], p[1] - me.lift, p[2] + o[2]], dt, height * (1 - .25 * me.crouch - .4 * (me.prone || 0) - .3 * (me.rest?.low || 0))); };
+      conversation(dialogue, dt);
       for (const u of units) if (u.door && u.node) u.node.rotation.y = u.door.yaw;
       if (now - turnAt > 140 || since < 3) { turnAt = now; load(now, since < 3, lamps); } wind.value = now / 1000; if (air) weather(air, p, lamps, warm);
       const F = fan.image.data; for (let i = 0; i < RAYS; i++) F[i * 4] = min(255, eyes.shown[i] / FAR * 255); fan.needsUpdate = true; U.fhEye.value.set(...eyes.eye); U.fhCam.value.copy(camera.position); U.fhMe.value.set(p[0], p[1] + height * .55, p[2]);
@@ -215,5 +294,5 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     const above = p => { const S = U.fhSize.value, B = U.fhBox.value; if (!(S.x > 0) || p[1] < B.z - .5) return false; const a = p[0] - B.x, b = p[2] - B.y, c = cos(B.w), s = sin(B.w); return abs(a * c - b * s) < S.x && abs(a * s + b * c) < S.y; };
     return {above, model, unmodel, exhibit, icon, showcase, mirror, util, knows, memo, get sight() { return sight0; }, ripple, water, effects(f) { fx = f; return f; }, scene, camera, renderer, cam, eyes, state, frame, size, person, blob, screen, units, load, flat, roof, storm, dispose() { storm.dispose(); water.dispose(); for (const u of units) free(u); memoMap.dispose(); renderer.dispose?.(); }};
   }
-  return {create, sight, PAINT, RAYS, FAR};
+  return {create, dialogueCamera, sight, PAINT, RAYS, FAR};
 });
