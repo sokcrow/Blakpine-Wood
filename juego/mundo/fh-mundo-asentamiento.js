@@ -36,6 +36,7 @@
 
   function procedural(type, districts, landmarks, rng) {
     const walls=[], gates=[], water=[];
+    const [width,depth,stride]=type==='posta'?[.32,.30,.24]:type==='villa'?[.28,.30,.31]:[.21,.26,.24];
     if (['ciudad','fortaleza'].includes(type)) {
       walls.push({points:[...box(.1,.1,.8,.8),[.1,.1]]});
       gates.push({name:'Puerta principal',position:[.5,.9]});
@@ -43,7 +44,7 @@
     if (type==='puerto') water.push({name:'Costa',type:'costa',polygon:box(0,.78,1,.22)});
     return {walls,gates,water,bridges:[],districts:districts.map((kind,i)=>({
       name:kind[0].toUpperCase()+kind.slice(1),type:kind,density:type==='villa'?.38:.65,
-      polygon:box(.15+i%3*.24+rng()*.025,.14+Math.floor(i/3)*.33+rng()*.025,.21,.26)
+      polygon:box(.15+i%3*stride+rng()*.025,.14+Math.floor(i/3)*.33+rng()*.025,width,depth)
     })),landmarks:landmarks.map((kind,i)=>({
       type:kind,name:{granja:'Campos de cultivo',taller:'Taller rural',mercado:'Mercado',plaza:'Plaza',
         ciudadela:'Ciudadela',gremio:'Gremio',muelle:'Muelle',aduana:'Aduana',patio:'Patio militar'}[kind],
@@ -69,20 +70,29 @@
         ![...geometry.landmarks,...geometry.gates].some(l=>Math.hypot(l.position[0]-p[0],l.position[1]-p[1])<r+.009) &&
         buildings.every(b=>Math.abs(b.position[0]-p[0])>r+b.radius+.005 || Math.abs(b.position[1]-p[1])>r+b.radius+.005);
     }
+    const fourLots=!template && (node.type==='posta'||node.type==='villa');
     for (const [district,d] of geometry.districts.entries()) {
       const xs=d.polygon.map(p=>p[0]), zs=d.polygon.map(p=>p[1]);
       const x=Math.min(...xs), z=Math.min(...zs), w=Math.max(...xs)-x, h=Math.max(...zs)-z;
-      const target=Math.max(1,Math.round(Math.min(11,w*h*230)*d.density));
-      let placed=0;
-      for (let attempt=0;attempt<420&&placed<target;attempt++) {
-        const compact=attempt>=350 && placed===0;
-        const position=[x+w*rng(),z+h*rng()], radius=(compact?4:d.type==='militar'?7.3:7)/scale;
-        if (!available(position,d,radius)) continue;
+      const target=fourLots?4:Math.max(1,Math.round(Math.min(11,w*h*230)*d.density));
+      const start=buildings.length;
+      function place(position,compact=false) {
+        const radius=(compact?4:d.type==='militar'?7.3:7)/scale;
+        if (!available(position,d,radius)) return;
         buildings.push({position,radius,compact,district,type:d.type,yaw:Math.floor(rng()*4)*Math.PI/2});
-        placed++;
+      }
+      for (let attempt=0;attempt<420&&buildings.length-start<target;attempt++) {
+        place([x+w*rng(),z+h*rng()],!fourLots && attempt>=350 && buildings.length===start);
+      }
+      if (fourLots && buildings.length-start<target) {
+        buildings.length=start;
+        for (const row of [.25,.75]) for (const column of [.25,.75]) {
+          place([x+w*column,z+h*row]);
+        }
       }
     }
-    const services=node.type==='villa'?[['herreria','artesanal'],['posada','residencial']]:
+    const services=fourLots && node.type==='posta'?[['posada','residencial'],['tienda','residencial']]:
+      node.type==='villa'?[['herreria','artesanal'],['posada','residencial']]:
       [['posada','mercado'],['tienda','mercado'],['almacen','puerto'],['cuartel','militar'],['herreria','artesanal']];
     if (node.type==='ciudad') services.push(['gremio','artesanal']);
     if (node.type==='puerto') services.push(['aduana','puerto']);
