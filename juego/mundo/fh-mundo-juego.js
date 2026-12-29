@@ -197,6 +197,111 @@
     return visitWorld(context.session, {returning:true});
   }
 
+  async function completeRoute() {
+    if (worldTransition) throw new Error('Ya hay una transición en curso.');
+    const old = root.FHMundo, context = old?.routeContext;
+    const {session, origin, edge} = context || {};
+    checkRouteScene(old, session, origin, true);
+    const routeMap = old.map, worldMap = session.map, to = edge?.to;
+    const direct = leg => leg?.edgeId === 'R01:1' && leg.from === origin && leg.to === to;
+    function valid(busy) {
+      const exit = routeMap?.spots?.exit?.at, me = old.me;
+      return old.live && root.FHMundo === old && old.routeContext === context && old.map === routeMap &&
+        context.session === session && context.origin === origin && context.edge === edge &&
+        session.map === worldMap && worldMap.world.meta.id === 'eirden' && session.nodeId === origin &&
+        session.busy === busy && !old.mounted && me?.mode === 'ground' &&
+        direct(edge) && edge.type === 'terrestre' && direct(routeMap.route) && routeMap.route.type === edge.type &&
+        Array.isArray(exit) && exit.length === 2 && exit.every(Number.isFinite) &&
+        Number.isFinite(me.pos?.[0]) && Number.isFinite(me.pos[2]) &&
+        hypot(me.pos[0] - exit[0], me.pos[2] - exit[1]) <= 1;
+    }
+    if (!(origin === 'M3' && to === 'R01-01' || origin === 'R01-01' && to === 'M3') || !valid(false)) {
+      throw new Error('Debes estar a pie en la salida del tramo piloto.');
+    }
+    const route = session.router().findRoute(origin, to);
+    if (route?.legs?.length !== 1 || !direct(route.legs[0])) throw new Error('El tramo directo ya no está disponible.');
+
+    worldTransition = true;
+    let tx, store, scene, warning, durable = false;
+    try {
+      old.suspendAtlasScene(true);
+      const snapshot = old.routeSnapshot();
+      tx = await session.prepareJourney(to, () => !valid(true));
+      function validate() {
+        if (!valid(true) || tx.arrived !== true || tx.session.nodeId !== to) {
+          throw new Error('El viaje no terminó en la salida prevista.');
+        }
+      }
+      validate();
+      const passenger = tx.session.traveler();
+      const contents = bag => Object.keys(bag).sort().map(key => [key, bag[key]]);
+      const carried = contents(snapshot.bag), expected = contents(passenger.bag);
+      if (snapshot.purse !== passenger.purse || carried.length !== expected.length ||
+          carried.some(([key, value], i) => key !== expected[i][0] || value !== expected[i][1])) {
+        throw new Error('La bolsa del tramo difiere de la del viajero.');
+      }
+      const node = worldMap.nodeById.get(to);
+      if (node?.id !== to) throw new Error('No existe el asentamiento de llegada.');
+      const id = 'abierto-' + PT.sum(JSON.stringify([worldMap.world.meta.id, to]));
+      const [planner, template] = await Promise.all([loadSettlement(), loadLayout(node.cityLayoutId)]);
+      validate();
+      const waters = (node.waterIds || []).map(key => worldMap.waterById.get(key)).filter(Boolean);
+      function build(layout) {
+        const plan = planner.plan(worldMap.world.meta.id, node, layout);
+        if (layout != null && !plan?.buildings?.some(b => b && !b.compact)) return null;
+        return Aldea.worldSite(node, waters, id, plan, planner);
+      }
+      let map;
+      if (template != null) {
+        try { map = build(template); }
+        catch { /* El asentamiento puede construirse sin plantilla. */ }
+        if (!map) layoutRequests.delete(node.cityLayoutId);
+      }
+      map ||= build(null);
+      if (map?.id !== id) throw new Error('Identificador de llegada inválido.');
+      const facade = preparedSession(session, tx.session);
+      store = stagedSceneStorage(root.localStorage);
+      const seed = arrivalSeed(map, edge, snapshot, store.storage, tx.session.clock());
+      for (const [key, value] of Object.entries(seed.writes)) store.storage.setItem(key, value);
+      scene = await swapScene(old, {map, who:snapshot.hero, worldSession:facade.session,
+        arrivalEntry:seed.entry, arrivalStore:store.storage}, node.name, validate, incoming => {
+        validate();
+        if (!incoming.live || incoming.map !== map || incoming.worldSession !== facade.session) {
+          throw new Error('La escena de llegada cambió durante el viaje.');
+        }
+        const result = tx.commit({requireSaved:true});
+        if (result?.saved !== true) throw new Error('No se pudo confirmar la llegada.');
+        durable = true;
+        scene = incoming;
+        facade.activate();
+        try {
+          const flush = store.activate();
+          if (!flush.ok) warning = flush;
+        } catch (error) { warning = error; }
+      });
+      root.localStorage.setItem(WHERE, id);
+      const url = new URL(root.location.href);
+      url.searchParams.set('mapa', id);
+      url.searchParams.delete('zona');
+      root.history.replaceState(root.history.state, '', url.href);
+    } catch (error) {
+      if (!durable) {
+        tx?.discard();
+        store?.discard();
+        if (old.live && root.FHMundo === old) old.suspendAtlasScene(false);
+        throw error;
+      }
+      if (root.FHMundo !== scene) throw new Error('Viaje guardado; vuelve a abrir el asentamiento de destino', {cause:error});
+      warning = error;
+    } finally { worldTransition = false; }
+    if (warning) {
+      console.warn('[Lumen tramo] llegada guardada', warning);
+      try { scene.trato.note('Viaje guardado. No se pudo completar la actualización local del asentamiento.'); }
+      catch { /* El aviso también queda en consola. */ }
+    }
+    return scene;
+  }
+
   // Entrada exclusiva de QA. La clave ordinaria sigue determinando la semilla del terreno.
   function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false} = {}) {
     const fail = reason => ({ok:false, reason});
@@ -353,9 +458,11 @@
     return scene;
   }
 
+  const activeTravelSessions = new WeakMap();
   function preparedSession(real, staged) {
+    real = activeTravelSessions.get(real) || real;
     let active = false;
-    function activate() { active = true; }
+    function activate() { if (!active) activeTravelSessions.set(session, real); active = true; }
     const blocked = () => new Error('Espera a que se confirme el viaje.');
     const session = {
       get map() { return active ? real.map : staged.map; },
@@ -1753,5 +1860,5 @@
     }, 0);
     return api;
   }
-  root.FHMundoJuego = Object.freeze({start, visit, visitRoute, cancelRoute, READY, KEY, buildGraphPilotSpec});
+  root.FHMundoJuego = Object.freeze({start, visit, visitRoute, cancelRoute, completeRoute, READY, KEY, buildGraphPilotSpec});
 })(typeof window !== 'undefined' ? window : globalThis);
