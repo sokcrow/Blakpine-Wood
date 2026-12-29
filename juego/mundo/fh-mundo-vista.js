@@ -136,7 +136,8 @@
     };
   }
 
-  function create({THREE, canvas, place, win = root, doc = root.document, quality, renderer: given, forceSoft = false, fogCone = false} = {}) {
+  function create({THREE, canvas, place, win = root, doc = root.document, quality, renderer: given, forceSoft = false, fogCone = false, fogConeStable = false} = {}) {
+    const stableCone = fogCone === true && fogConeStable === true;
     const soft = !given && root.FHSoftRenderer, renderer = given || (soft ? root.FHSoftRenderer.create(THREE, {canvas, antialias: true, powerPreference: 'high-performance'}, {force: forceSoft}) : new THREE.WebGLRenderer({canvas, antialias: true})), flat = renderer.isSoftRenderer === true, linear = c => flat ? c : Math.pow(c, 2.2);
     const pix = {value: new THREE.Vector3(1, .0011, .01)}, wind = {value: 0}, gust = {value: 1}, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, 1, .12, 130), eyes = sight(place.space), sky = '#a9c4d6'; renderer.setClearColor?.(sky); if (flat) renderer.reach = 26; else { renderer.outputEncoding = THREE.sRGBEncoding; scene.fog = new THREE.Fog(sky, 34, 84); }
     const phone = quality ? quality === 'low' : min(win.innerWidth || 1200, (win.innerHeight || 800) * 1.6) < 820 || (win.navigator?.deviceMemory || 8) <= 4; const state = {shadows: !flat && !phone, ratio: 1, inside: null, drawn: 0, total: 0, built: 0, fps: 60};
@@ -257,7 +258,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       return m;
     }
     function startReveal(u, now) {
-      if (u.reveal) return;
+      if (u.reveal || stableCone && u.revealed) return;
       const uniform = {value: 0}, clones = new Map(), meshes = [];
       u.node.traverse(o => {
         if (!o.isMesh) return;
@@ -269,6 +270,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       });
       u.reveal = {start: now, uniform, clones, meshes};
       reveals.add(u);
+      if (stableCone) u.revealed = true;
     }
     function endReveal(u) {
       if (!reveals.delete(u)) return;
@@ -287,7 +289,13 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
         else u.reveal.uniform.value = max(0, t);
       }
     }
-    function free(u) { endReveal(u); u.node?.traverse(o => { if (o.geometry && o.geometry !== blade) o.geometry.dispose(); o.dispose?.(); }); if (u.node) scene.remove(u.node); u.node = null; }
+    function free(u) {
+      endReveal(u);
+      if (stableCone) u.revealed = false;
+      u.node?.traverse(o => { if (o.geometry && o.geometry !== blade) o.geometry.dispose(); o.dispose?.(); });
+      if (u.node) scene.remove(u.node);
+      u.node = null;
+    }
     /* Qué se tiene armado: lo que se ve con la luz que hay y lo que se recuerda dentro del alcance de la vista. Lo demás se suelta. */
     let sectors, direction;
     function conePlan(E) {
@@ -321,9 +329,26 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       if (!valid(preload)) return null;
       return {visible: new Set(plan.visible), preload: new Set([...preload.visible, ...plan.visible])};
     }
+    // Solo compiten las piezas que ya habrían vencido a los 5 s. En empate
+    // de distancia gana la más reciente y luego el orden fijo de las unidades.
+    const extraLimit = 32, retained = stableCone ? [] : null;
+    function retainHidden(u, far) {
+      let i = retained.length;
+      while (i > 0) {
+        const prev = retained[i - 1];
+        if (prev.keepDistance < far || prev.keepDistance === far && prev.seenAt >= u.seenAt) break;
+        i--;
+      }
+      if (i === extraLimit) { free(u); return; }
+      if (retained.length === extraLimit) free(retained.pop());
+      u.keepDistance = far;
+      for (let j = retained.length; j > i; j--) retained[j] = retained[j - 1];
+      retained[i] = u;
+    }
     let turnAt = 0; function load(now, all, lamps = []) {
       const E = eyes.eye, missing = []; memo.look(now / 1000, E, sight0, lamps, (x, z) => eyes.sees(x, z, .9), mindful); memoMap.needsUpdate = true; state.drawn = state.built = 0; const deep = new Set(); { const {n, step, half, room} = memo; for (let j = max(0, floor((E[2] - FAR + half) / step)); j < min(n, (E[2] + FAR + half) / step); j++) for (let i = max(0, floor((E[0] - FAR + half) / step)); i < min(n, (E[0] + FAR + half) / step); i++) { const k = room[j * n + i]; if (k < 0 || deep.has(k)) continue; const x = (i + .5) * step - half, z = (j + .5) * step - half, h = place.houses[k], [a, b] = root.FHMundoForma.turned(x - h.center[0], z - h.center[1], -h.yaw); if (abs(a) < h.half[0] * .75 && abs(b) < h.half[1] * .75 && memo.sees(x, z)) deep.add(k); } }
       const plan = fogCone === true && conePlan(E), visible = [], preload = [];
+      const keepRadius = stableCone && plan ? min(sight0.keep, FAR) : 0;
       for (const u of units) {
         const far = hypot(max(u.lo[0] - E[0], 0, E[0] - u.hi[0]), max(u.lo[2] - E[2], 0, E[2] - u.hi[2])), q = memo.box(u.lo, u.hi), inner = u.part === 'inside' && state.inside !== u.house; let see = q === 2 || far < sight0.out && far < sight0.keep && sight0.black < .5 && u.hi[1] > E[1] + 1.2 && eyes.box(u.lo, u.hi); if (inner) see = see && deep.has(place.houses.indexOf(u.house));
         const controlled = plan && u.sector != null;
@@ -340,7 +365,14 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
           if (!u.node) queue.push([far - (u.land ? 6 : inner ? -4 : 0), u]);
         }
         if (!u.node) continue;
-        if (!want && now - u.seenAt > 5000) { free(u); continue; }
+        if (!want && now - u.seenAt > 5000) {
+          if (controlled && !see && !u.gone && far < keepRadius && now - u.seenAt <= 15000) {
+            u.node.visible = false;
+            if (u.reveal) endReveal(u);
+            retainHidden(u, far);
+          } else free(u);
+          continue;
+        }
         const wasVisible = u.node.visible;
         u.node.visible = controlled ? see : want || now - u.seenAt < 900 && !inner;
         if (u.over && u.over === state.shaft || u.gone) u.node.visible = false;
@@ -348,6 +380,10 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
         if (controlled && !flat && !wasVisible && u.node.visible) startReveal(u, now);
         if (u.node.visible) state.drawn++;
         state.built++;
+      }
+      if (retained) {
+        state.built += retained.length;
+        retained.length = 0;
       }
       // Lo que falta se arma de lo más cercano a lo más lejano, unas pocas piezas por vuelta; el suelo, un poco antes.
       const nearest = (a, b) => a[0] - b[0];
