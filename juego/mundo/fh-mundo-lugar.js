@@ -383,6 +383,61 @@
     return result;
   }
 
+  function createMetricRoutePhysics(window, {biome, step = 1} = {}) {
+    const edgeId = window?.edgeId;
+    if (typeof edgeId !== 'string' || !edgeId.trim()) throw new RangeError('Tramo inválido');
+
+    function build(candidate, previous) {
+      if (candidate?.edgeId !== edgeId) throw new RangeError('Ventana de otro tramo');
+      const {tiles} = candidate;
+      if (!Array.isArray(tiles) || !tiles.length || tiles.length > 9) throw new RangeError('Ventana inválida');
+      const {seed, size} = previous?.tiles[0] ?? tiles[0] ?? {};
+      const expected = Object.entries({edgeId, seed, size, biome, step});
+      for (const part of [candidate, ...tiles]) {
+        if (!part) throw new RangeError('Sector inválido');
+        for (const [key, value] of expected) {
+          if (Object.hasOwn(part, key) && part[key] !== value)
+            throw new RangeError('Ventana incompatible: ' + key);
+        }
+      }
+      const sampler = sampleSectorWindow(candidate, {biome, step});
+      if (candidate.world !== undefined) {
+        if (!Array.isArray(candidate.world) || candidate.world.length !== 2)
+          throw new RangeError('Posición de ventana inválida');
+        sampler.tileAt(...candidate.world);
+      }
+      return sampler;
+    }
+
+    let active = build(window);
+    const delegate = method => (x, z) => active[method](x, z);
+    const space = F.space({ground: delegate('ground')});
+    space.water = delegate('water');
+    space.flow = delegate('flow');
+    space.getWaterInfo = delegate('getWaterInfo');
+
+    function replaceWindow(next, actorAt) {
+      if (!Array.isArray(actorAt) || actorAt.length !== 3 || ![...actorAt].every(Number.isFinite))
+        throw new RangeError('Posición del actor inválida');
+      const [x, , z] = actorAt;
+      const candidate = build(next, active);
+      if (!candidate.tiles.some(tile => active.tiles.some(old =>
+            old.tileId === tile.tileId && old.ix === tile.ix && old.iz === tile.iz)))
+        throw new RangeError('Ventanas de terreno incompatibles o sin solapamiento');
+
+      // El radio de Paso.walker debe tener suelo en ambas ventanas, incluso en costuras.
+      for (const dx of [-.25, 0, .25]) for (const dz of [-.25, 0, .25]) {
+        const before = active.ground(x + dx, z + dz);
+        const after = candidate.ground(x + dx, z + dz);
+        if (!Number.isFinite(after.y) || before.y !== after.y)
+          throw new RangeError('Terreno discontinuo bajo el actor');
+      }
+      active = candidate;
+      return active;
+    }
+    return {space, get sampler() { return active; }, replaceWindow};
+  }
+
   // Sólo pendiente. Incluye ambas caras de cada celda, incluso en tangencias.
   function certifySlopeDisk(input) {
     const {land, x, z, r, minNormalY = .96} = input ?? {};
@@ -826,5 +881,5 @@
     const stands = O.workshops(space, spec.tasks, spots);
     return {animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
   }
-  return {terrain, certifyDryDisk, certifySlopeDisk, riverProfile, riverDraftProfile, sampleHydrologyRegion, sampleSectorWindow, house, wall, things, place, noise};
+  return {terrain, certifyDryDisk, certifySlopeDisk, riverProfile, riverDraftProfile, sampleHydrologyRegion, sampleSectorWindow, createMetricRoutePhysics, house, wall, things, place, noise};
 });
