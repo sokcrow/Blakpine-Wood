@@ -297,7 +297,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
         sectors = [];
         direction = new THREE.Vector3();
         for (const u of units) {
-          if (!u.house && !u.door) continue;
+          if (!u.house && !u.door && !/^(tree|rocks|arbusto|surcos|banco|barrel|puesto)[0-9]+$/.test(u.id)) continue;
           const bounds = [u.lo[0], u.lo[2], u.hi[0], u.hi[2]];
           if (!bounds.every(Number.isFinite) || bounds[0] >= bounds[2] || bounds[1] >= bounds[3]) continue;
           u.sector = String(sectors.length);
