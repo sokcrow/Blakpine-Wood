@@ -149,6 +149,10 @@
     const cos = angle === Math.PI / 2 ? 0 : Math.cos(angle)
     return ([minX, minZ, maxX, maxZ]) => {
       if (minX <= x && x <= maxX && minZ <= z && z <= maxZ) return true
+      const limit = (far + marginDistance) * (1 + 16 * Number.EPSILON)
+      const ax = Math.max(minX - x, 0, x - maxX)
+      const az = Math.max(minZ - z, 0, z - maxZ)
+      if (Math.hypot(ax, az) > limit) return false
       const rectangle = [
         [minX - x, minZ - z], [maxX - x, minZ - z],
         [maxX - x, maxZ - z], [minX - x, maxZ - z]
@@ -198,11 +202,12 @@
 
     const visible = []
     const preload = []
+    const sameMargins = marginAngle === 0 && marginDistance === 0
     for (const [id, bounds] of catalog) {
       if (players.some(player => player.visible(bounds))) {
         visible.push(id)
         preload.push(id)
-      } else if (players.some(player => player.preload(bounds))) {
+      } else if (!sameMargins && players.some(player => player.preload(bounds))) {
         preload.push(id)
       }
     }
