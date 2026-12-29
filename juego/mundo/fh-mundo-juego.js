@@ -472,7 +472,8 @@
 
   // mesa: cómo se juega desde una partida de Lumen. {salir: volver a la partida, dirige: si es quien dirige, solo: si juega por su cuenta}. Sin ella, es el banco de pruebas.
   let mesa = null;
-  function start({map = chosen(), forceSoft = false, who = null, mesa: from = mesa, worldSession = null, routeContext = null, arrivalStore = null, restoreWorld = true, controller, preparing = false} = {}) {
+  function start({map = chosen(), forceSoft = false, who = null, mesa: from = mesa, worldSession = null, routeContext = null, arrivalStore = null, arrivalEntry = null, restoreWorld = true, controller, preparing = false} = {}) {
+    if (arrivalEntry !== null && (routeContext || !preparing || !arrivalStore || worldSession?.busy !== true)) throw new Error('La entrada requiere una llegada en preparación.');
     mesa = from; const banco = !mesa, manda = banco || !!mesa.dirige || !!mesa.solo;
     let pausedForAtlas = preparing, committed = !preparing;
     const ends = controller ?? new AbortController(), {signal} = ends, tag = map.id || 'campo', worldNodeId = map.worldNodeId;
@@ -624,8 +625,41 @@
     async function wear(h, keep) {
       if (routeContext && keep) return false;
       h = RZ.fit(h);
-      const mine = ++asked, at = keep && me ? [...me.pos] : estado.at && max(abs(estado.at[0]), abs(estado.at[2])) < place.bound ? [estado.at[0], place.space.floorAt(estado.at[0], estado.at[2], estado.at[1] + .5).y, estado.at[2]] : (q => [q[0], place.land.ground(...q).y, q[1]])(berth()), yaw = keep && me ? me.yaw : estado.at ? estado.yaw : map.yaw || 0; hud.classList.add('busy');
-      try { const profile = profileOf(h); const under = alcoba.under(h); let full = null, now = null; if (alcoba.saved(h)) { const {look, ...who} = profile, d = await kit({profile: who, look, under}); full = whole(d); if (mine !== asked || !alive || signal.aborted) return false; now = alcoba.load(h, full, d); } const made = await dress(profile, gifted(h), at, yaw, told, now, under); made.w.perks = Abrigo.perks(made.spec, mochila?.clothes); if (mine === asked && !full) alcoba.load(h, made.spec); if (mine !== asked || !alive || signal.aborted) { made.b.scabbard?.dispose(); made.b.dispose(); return; } if (body) { body.scabbard?.dispose(); body.dispose(); shop.drop(body.key); } hero = h; body = made.b; body.key = made.key; me = made.w; limbs = made.limbs; sheet = made.traits; if (committed && !routeContext) { write(h); party?.wear(shown_()); } if (!keep) view.cam.yaw = yaw + PI; card(made.face); combate?.vital(); return true; } catch (error) { console.error('[Lumen campo]', error); say('No se pudo vestir al personaje. Intenta con otro.', 'bad'); if (preparing) throw error; return false; } finally { hud.classList.remove('busy'); }
+      const entry = !keep && !me && arrivalEntry !== null;
+      let at, yaw;
+      if (entry) {
+        const {at: point, yaw: angle} = arrivalEntry;
+        if (!Array.isArray(point) || point.length !== 2 || !Number.isFinite(point[0]) || !Number.isFinite(point[1]) ||
+            !Number.isFinite(angle) || !(max(abs(point[0]), abs(point[1])) < place.bound)) throw new Error('Entrada de llegada inválida.');
+        const [x, z] = point, ground = place.space.ground(x, z);
+        if (!Number.isFinite(ground?.y)) throw new Error('Terreno de llegada inválido.');
+        const floor = place.space.floorAt(x, z, ground.y + .5);
+        if (!Number.isFinite(floor?.y) || (!floor.s && !(Number.isFinite(floor.n?.[1]) && floor.n[1] >= .64)) ||
+            !(place.space.water(x, z) <= floor.y + .12)) throw new Error('Suelo de llegada intransitable.');
+        at = [x, floor.y, z];
+        yaw = angle;
+      } else {
+        at = keep && me ? [...me.pos] : estado.at && max(abs(estado.at[0]), abs(estado.at[2])) < place.bound ? [estado.at[0], place.space.floorAt(estado.at[0], estado.at[2], estado.at[1] + .5).y, estado.at[2]] : (q => [q[0], place.land.ground(...q).y, q[1]])(berth());
+        yaw = keep && me ? me.yaw : estado.at ? estado.yaw : map.yaw || 0;
+      }
+      const mine = ++asked;
+      hud.classList.add('busy');
+      try { const profile = profileOf(h); const under = alcoba.under(h); let full = null, now = null; if (alcoba.saved(h)) { const {look, ...who} = profile, d = await kit({profile: who, look, under}); full = whole(d); if (mine !== asked || !alive || signal.aborted) return false; now = alcoba.load(h, full, d); } const made = await dress(profile, gifted(h), at, yaw, told, now, under); made.w.perks = Abrigo.perks(made.spec, mochila?.clothes); if (mine === asked && !full) alcoba.load(h, made.spec); if (mine !== asked || !alive || signal.aborted) { made.b.scabbard?.dispose(); made.b.dispose(); return; }
+        if (entry) {
+          try {
+            const [x, y, z] = at;
+            if (!at.every(Number.isFinite) || !at.every((v, i) => made.w.pos[i] === v) || made.w.yaw !== yaw ||
+                root.FHMundoRuta.map(place.space, made.w.who, {bound: place.bound}).stand(x, y, z) !== 1) {
+              throw new Error('No hay espacio de pie en la entrada.');
+            }
+          } catch (error) {
+            made.b.scabbard?.dispose();
+            made.b.dispose();
+            shop.drop(made.key);
+            throw error;
+          }
+        }
+        if (body) { body.scabbard?.dispose(); body.dispose(); shop.drop(body.key); } hero = h; body = made.b; body.key = made.key; me = made.w; limbs = made.limbs; sheet = made.traits; if (committed && !routeContext) { write(h); party?.wear(shown_()); } if (!keep) view.cam.yaw = yaw + PI; card(made.face); combate?.vital(); return true; } catch (error) { console.error('[Lumen campo]', error); say('No se pudo vestir al personaje. Intenta con otro.', 'bad'); if (preparing) throw error; return false; } finally { hud.classList.remove('busy'); }
     }
 
     // ---- la gente, su día y el mercado
