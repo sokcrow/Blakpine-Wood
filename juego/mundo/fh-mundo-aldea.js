@@ -469,7 +469,7 @@
     return box.every(Number.isFinite)?box:null;
   }
   // Metros centrados. El disco completo debe librar edificios, calles y puertas.
-  function gardenKit(reservation, scale, {zone, seed = 1, clearFootprint} = {}) {
+  function gardenKit(reservation, scale, {zone, seed = 1, clearFootprint, border = false, heightAt} = {}) {
     const empty = reason => ({props: [], marks: [], reason});
     const {id, type, position, polygon, boundsMeters: bounds, areaM2, entry, access} = reservation?.garden || {};
     const dense = (a, n) => Array.isArray(a) && a.length === n && Array.from(a).every((_, i) => Object.hasOwn(a, i));
@@ -503,6 +503,33 @@
     const side = (x,z,d) => [max(bounds[0],min(bounds[2],x-d*ez)), max(bounds[1],min(bounds[3],z+d*ex))];
     const strip = [side(ux,uz,1), side(ux,uz,-1), side(cx,cz,-1), side(cx,cz,1)];
     const marks = [{kind:'superficie_poligono', material:'tierra', rings:[strip]}];
+    function borderWalls() {
+      const walls = [], t = .35, r = hypot(1,t/2) + .6;
+      const at = (d, offset = 0) => [ux-(2+offset)*ex-d*ez, uz-(2+offset)*ez+d*ex];
+      for (const d of [3.5,-3.5]) {
+        const [x,z] = at(d);
+        if (max(abs(x-cx),abs(z-cz)) + r > half || toLine(corridor,x,z) <= r+1) return [];
+        if (disks.some(p => hypot(x-p.x,z-p.z) <= r+p.r)) return [];
+        const disk = {x,z,kind:'muralla',zoneId:id,r};
+        if (clearFootprint({...disk}) !== true) return [];
+        disks.push(disk);
+        let low = Infinity, high = -Infinity;
+        for (let u = -1; u <= 1; u += .25) {
+          for (const offset of [-t/2,0,t/2]) {
+            const y = heightAt(...at(d+u,offset));
+            if (!Number.isFinite(y)) return [];
+            low = min(low,y);
+            high = max(high,y);
+          }
+        }
+        if (high > low + .15) return [];
+        walls.push({kind:'muralla', a:at(d-1), b:at(d+1), y:low-.05, h:.5, t, crown:0, plain:true});
+      }
+      return walls;
+    }
+    if (border === true && typeof heightAt === 'function') {
+      try { props.push(...borderWalls()); } catch { /* Conservar el jardín sin borde. */ }
+    }
     return {props, marks, reason: null};
   }
   // clearFootprint({x,z,r,zoneId,kind}) incluye en r la holgura solicitada.
