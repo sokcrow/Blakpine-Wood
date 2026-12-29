@@ -127,5 +127,49 @@
     };
   }
 
-  return Object.freeze({resolveEdge, buildRouteGeometry, buildRoutePlaceSpec});
+  // El orden from → to del atlas fija el eje +Z. Cada consulta crea una sola baldosa.
+  function buildMetricRouteIndex(edge, options = {}) {
+    if (!options || typeof options !== 'object' || Array.isArray(options))
+      throw new TypeError('Opciones inválidas');
+    const {sectorSize = 128} = options;
+    const {id, edgeId = id, from, to, type, distanceKm} = edge ?? {};
+    const totalMeters = Number.isFinite(distanceKm) ? distanceKm * 1000 : NaN;
+    if (![edgeId, from, to].every(value => typeof value === 'string' && value.trim()) ||
+        from === to || type !== 'terrestre' ||
+        !(totalMeters > 0 && totalMeters <= Number.MAX_SAFE_INTEGER) ||
+        !Number.isSafeInteger(sectorSize) || sectorSize <= 0)
+      throw new RangeError('Tramo métrico o tamaño de sector inválido');
+
+    const count = Math.ceil(totalMeters / sectorSize);
+    if (!Number.isSafeInteger(count * sectorSize))
+      throw new RangeError('Extensión física fuera de rango');
+
+    function sectorAt(progressMeters, direction = 1) {
+      if (!Number.isFinite(progressMeters) || progressMeters < 0 || progressMeters > totalMeters)
+        throw new RangeError('Progreso fuera del tramo');
+      const reverse = direction === -1 || direction === 'reverse';
+      if (!reverse && direction !== 1 && direction !== 'forward')
+        throw new RangeError('Sentido inválido');
+
+      const meters = reverse ? totalMeters - progressMeters : progressMeters;
+      let index = Math.min(Math.floor(meters / sectorSize), count - 1);
+      // La resta inversa puede redondear al otro lado de una frontera exacta.
+      if (reverse && index > 0 && progressMeters > totalMeters - index * sectorSize) index--;
+      else if (reverse && index + 1 < count && progressMeters <= totalMeters - (index + 1) * sectorSize) index++;
+
+      const startMeters = index * sectorSize;
+      const endMeters = Math.min(startMeters + sectorSize, totalMeters);
+      const tileId = edgeId + ':' + index;
+      let seed = 2166136261;
+      for (const char of tileId) seed = Math.imul(seed ^ char.codePointAt(0), 16777619) >>> 0;
+      return {
+        index, tileId, seed, startMeters, endMeters, spanMeters: endMeters - startMeters,
+        size: sectorSize, origin: [-sectorSize / 2, startMeters], center: [0, startMeters + sectorSize / 2]
+      };
+    }
+
+    return {edgeId, from, to, totalMeters, sectorSize, count, sectorAt};
+  }
+
+  return Object.freeze({resolveEdge, buildRouteGeometry, buildRoutePlaceSpec, buildMetricRouteIndex});
 });
