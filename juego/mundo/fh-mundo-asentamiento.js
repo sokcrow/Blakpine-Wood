@@ -583,6 +583,186 @@
   }
 
 
+  // Geometría en metros. La caja solo descarta obstáculos lejanos, también
+  // comprobamos contención cuando no hay intersección entre los bordes.
+  function gardenShape(points,margin=0,closed=false) {
+    const xs=points.map(p=>p[0]), zs=points.map(p=>p[1]);
+    return {points,margin,closed,edges:segments(closed?[...points,points[0]]:points),
+      bounds:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]};
+  }
+
+  function gardenConflict(shape,other) {
+    const [x,z,u,v]=shape.bounds, [a,b,c,d]=other.bounds;
+    const gap=shape.margin+other.margin-1e-8;
+    if (u+gap<=a || v+gap<=b || c+gap<=x || d+gap<=z) return false;
+    return (shape.closed && contains(shape.points,other.points[0])) ||
+      (other.closed && contains(other.points,shape.points[0])) ||
+      shape.edges.some(([p,q])=>other.edges.some(([r,s])=>segmentDistance(p,q,r,s)<gap));
+  }
+
+  function gardenTerrain([x,z],size,heightAt) {
+    const row=[];
+    for (let j=0;j<=size;j++) {
+      for (let i=0;i<=size;i++) {
+        const h=heightAt(x+i,z+j);
+        if (!Number.isFinite(h)) throw new Error('invalid_height');
+        if ((i && Math.abs(h-row[i-1])>.12+1e-9) || (j && Math.abs(h-row[i])>.12+1e-9)) return false;
+        row[i]=h;
+      }
+    }
+    return true;
+  }
+
+  function gardenApproach(from,to,distance,heightAt) {
+    const steps=Math.ceil(distance*2);
+    let previous;
+    for (let i=0;i<=steps;i++) {
+      const t=i/steps;
+      const h=heightAt(from[0]+(to[0]-from[0])*t,from[1]+(to[1]-from[1])*t);
+      if (!Number.isFinite(h)) throw new Error('invalid_height');
+      if (i && Math.abs(h-previous)>.12*distance/steps+1e-9) return false;
+      previous=h;
+    }
+    return true;
+  }
+
+  function reservePublicGarden(result,options) {
+    const fail=reason=>({ok:false,reason});
+    try {
+      const {key,scale,geometry,buildings}=result;
+      const {type,template,footprints,heightAt,clearFootprint,clearCorridor}=options;
+      const graph=geometry?.roadGraph;
+      if (geometry?.blocked===true) return fail('blocked_geometry');
+      if (!['pueblo','ciudad'].includes(type) || template!==false || !graph) return fail('unsupported_layout');
+      const positive=n=>Number.isFinite(n) && n>0;
+      const valid=(list,test)=>Array.isArray(list) && [...list].every(test);
+      if (typeof key!=='string' || !key.trim() || !positive(scale) || !Array.isArray(buildings) ||
+          !footprints || typeof footprints!=='object' ||
+          ![heightAt,clearFootprint,clearCorridor].every(fn=>typeof fn==='function')) return fail('invalid_input');
+      const to=p=>p.map(n=>(n-.5)*scale), norm=p=>p.map(m=>m/scale+.5);
+      const {walls,landmarks=[],gates=[],water=[],bridges=[]}=geometry;
+      if (walls?.length!==1 || !valid(walls[0].points,roadPoint)) return fail('unsupported_wall');
+      const ring=walls[0].points.map(to);
+      if (ring.length===5 && !roadDistance(ring[0],ring[4])) ring.pop();
+      const [left,top,right,bottom]=gardenShape(ring).bounds;
+      if (ring.length!==4 || new Set(ring.map(p=>p.join(','))).size!==4 ||
+          segments([...ring,ring[0]]).some(([a,b])=>a[0]!==b[0] && a[1]!==b[1])) return fail('unsupported_wall');
+
+      const {points,links,main,widthMain,widthBranch}=graph;
+      const index=i=>Number.isInteger(i) && i>=0 && i<points.length;
+      if (!valid(points,roadPoint) || !valid(main,index) || main.length<2 || new Set(main).size!==main.length ||
+          !valid(links,l=>valid(l,index) && l.length===2 && roadDistance(points[l[0]],points[l[1]])*scale>1e-8) ||
+          !positive(widthMain) || !positive(widthBranch) ||
+          (graph.plaza!==undefined && !index(graph.plaza))) return fail('invalid_graph');
+      const pair=(i,j)=>i<j?i+','+j:j+','+i;
+      const trunk=new Set(segments(main).map(([i,j])=>pair(i,j)));
+      const roads=links.map(([i,j],link)=>{
+        const width=trunk.has(pair(i,j))?widthMain:widthBranch;
+        return {...gardenShape([to(points[i]),to(points[j])],width/2),link};
+      });
+      const pairs=new Set(links.map(([i,j])=>pair(i,j)));
+      if (pairs.size!==links.length || [...trunk].some(k=>!pairs.has(k))) return fail('invalid_graph');
+      const neighbors=points.map(()=>[]);
+      for (const [i,j] of links) {
+        neighbors[i].push(j);
+        neighbors[j].push(i);
+      }
+      const connected=new Set([main[0]]);
+      for (const i of connected) {
+        for (const j of neighbors[i]) connected.add(j);
+      }
+      if (connected.size!==points.length) return fail('invalid_graph');
+
+      const obstacles=[];
+      const site=(p,r)=>obstacles.push(gardenShape(box(p[0]-r,p[1]-r,2*r,2*r),1,true));
+      const center=graph.plazaCenter??points[graph.plaza]??landmarks.find(l=>l.type==='plaza')?.position;
+      if (center!==undefined && !roadPoint(center)) return fail('invalid_plaza');
+      const plaza=center && to(center);
+      if (plaza) site(plaza,9);
+      for (const l of [...landmarks,...gates]) {
+        if (!roadPoint(l.position) || (l.radius!==undefined && (!Number.isFinite(l.radius) || l.radius<0))) return fail('invalid_site');
+        const civic=['plaza','mercado','market'].includes(l.type);
+        site(to(l.position),Math.max(civic?9:4,(l.radius??0)*scale));
+      }
+      for (const w of water) {
+        if (!valid(w.polygon,roadPoint) || w.polygon.length<3) return fail('invalid_water');
+        obstacles.push(gardenShape(w.polygon.map(to),1,true));
+      }
+      for (const bridge of bridges) {
+        if (!valid(bridge.points,roadPoint) || bridge.points.length<2 ||
+            !positive(bridge.width??widthMain)) return fail('invalid_bridge');
+        obstacles.push(gardenShape(bridge.points.map(to),(bridge.width??widthMain)/2+1));
+      }
+      for (const lot of buildings) {
+        const kind=lot.service??'home', kit=footprints[kind];
+        if (!roadPoint(lot.position) || !roadPoint(lot.access?.point) || !Number.isFinite(lot.yaw) ||
+            (lot.radius!==undefined && (!Number.isFinite(lot.radius) || lot.radius<0)) ||
+            !Object.hasOwn(footprints,kind) || !valid(kit,Number.isFinite) || kit.length!==4 ||
+            kit[0]>=kit[1] || kit[2]>=kit[3]) return fail('invalid_lot');
+        const {link,point}=lot.access;
+        if (!Number.isInteger(link) || link<0 || link>=links.length) return fail('invalid_lot');
+        const [from,end]=links[link];
+        if (project(point,points[from],points[end]).d>1e-8) return fail('invalid_lot');
+        const [x,z]=to(lot.position), c=Math.cos(lot.yaw), s=Math.sin(lot.yaw);
+        const corners=box(kit[0],kit[2],kit[1]-kit[0],kit[3]-kit[2])
+          .map(([u,v])=>[x+u*c+v*s,z+v*c-u*s]);
+        if (!corners.flat().every(Number.isFinite)) return fail('invalid_lot');
+        obstacles.push(gardenShape(corners,1,true),gardenShape([[x,z],to(lot.access.point)],1.5));
+      }
+
+      // Centros anclados al perímetro. Ordenar antes de consultar la geometría nativa.
+      for (const size of [20,18,16]) {
+        const inset=size/2+3, candidates=[];
+        if ((right-left)*(bottom-top)>4*65536) return fail('candidate_budget');
+        for (let x=left+inset;x<=right-inset+1e-8;x+=2) {
+          for (let z=top+inset;z<=bottom-inset+1e-8;z+=2) {
+            const square=gardenShape(box(x-size/2,z-size/2,size,size),0,true);
+            if (roads.some(r=>gardenConflict({...square,margin:1},r)) ||
+                obstacles.some(o=>gardenConflict(square,o))) continue;
+            const position=[x,z], penalty=plaza?.length ? .25*roadDistance(position,plaza) : 0;
+            for (const [entryIndex,[a,b]] of square.edges.entries()) {
+              const entry=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+              let nearest;
+              for (const {points:[p,q],link} of roads) {
+                const {t,d}=project(entry,p,q);
+                if (nearest && d>=nearest.distance-1e-8) continue;
+                const point=[p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])];
+                nearest={link,point,distance:d};
+              }
+              const {link,point,distance}=nearest;
+              if (distance<1-1e-8 || distance>18+1e-8 || project(position,entry,point).t>0) continue;
+              const path=gardenShape([entry,point],1);
+              if (roads.some(r=>r.link!==link && gardenConflict(path,r)) ||
+                  obstacles.some(o=>gardenConflict(path,o))) continue;
+              candidates.push({square,position,entry,entryIndex,link,point,distance,score:distance+penalty});
+            }
+          }
+        }
+        candidates.sort((a,b)=>a.score-b.score || a.position[0]-b.position[0] ||
+          a.position[1]-b.position[1] || a.link-b.link || a.entryIndex-b.entryIndex);
+        let previous,clear;
+        for (const {square,position,entry,link,point,distance} of candidates.slice(0,256)) {
+          if (square!==previous) {
+            previous=square;
+            clear=clearFootprint({bounds:[...square.bounds],marginMeters:1});
+            if (typeof clear!=='boolean') return fail('invalid_clearance');
+            if (clear) clear=gardenTerrain(square.bounds,size,heightAt);
+          }
+          if (!clear || !gardenApproach(entry,point,distance,heightAt)) continue;
+          const open=clearCorridor({from:[...entry],to:[...point],widthMeters:2});
+          if (typeof open!=='boolean') return fail('invalid_clearance');
+          if (!open) continue;
+          return {ok:true,garden:{id:'jardin-publico:'+key,type:'jardin',name:'Jardín público',
+            position:norm(position),polygon:square.points.map(norm),boundsMeters:square.bounds,
+            areaM2:size*size,entry:norm(entry),access:{link,point:norm(point),widthMeters:2}}};
+        }
+      }
+      return fail('no_reservation');
+    } catch {
+      return fail('garden_error');
+    }
+  }
+
   function draftDistricts(base){
   const g=base?.geometry;if(!g||g.gates?.length!==2||g.water?.length)return {reason:'unsupported_geometry'}; const [a,b]=g.gates.map(x=>x.position),vx=b[0]-a[0],vz=b[1]-a[1],len=Math.hypot(vx,vz),dx=vx/len,dz=vz/len;
   const market=g.landmarks.find(l=>l.type==='mercado')?.position,plaza=g.landmarks.find(l=>l.type==='plaza')?.position;
@@ -868,5 +1048,5 @@
   function serviceRule(id) {
     return buildingCatalog.get(id) || null;
   }
-  return Object.freeze({plan,contains,project,segments,serviceRule,routeCost,selectRoute});
+  return Object.freeze({plan,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
 });
