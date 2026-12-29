@@ -378,6 +378,26 @@
     }
     if(point) for(const [key,s] of Object.entries(Villa.spots)) if (key.startsWith('fragua')) point(key,move(...s.at),s.yaw+angle);
   }
+  // En Villa los tres elementos del patio siguen al cuartel y están en coordenadas de mundo.
+  const barracks=PLAN.cuartel, yardStart=Villa.things.indexOf(barracks)+1;
+  const [dummyA,dummyB,rail]=Villa.things.slice(yardStart,yardStart+3);
+  function barracksYard(h,add,point) {
+    const angle=h.yaw-barracks.yaw;
+    const move=(x,z)=>{
+      const [u,v]=turn(x-barracks.x,z-barracks.z,angle);
+      return [h.x+u,h.z+v];
+    };
+    for(const t of [dummyA,dummyB]) {
+      const [x,z]=move(t.x,t.z);
+      add(t.kind,[x,z],{...t,x,z,yaw:t.yaw+angle});
+    }
+    const points=rail.points.map(p=>move(...p));
+    add(rail.kind,points[0],{...rail,points});
+    if(point) for(const key of ['patio','patio.2']) {
+      const s=Villa.spots[key];
+      point(key,move(...s.at),s.yaw+angle);
+    }
+  }
   function siteExterior(h,i,L,upland,climate,seed,front,add) {
     if(L.cold>.5) add('lena',front(h.w/2+.65,0),{yaw:h.yaw+PI/2});
     if(upland && i%2===0) add('tree',front(h.w/2+2.5,2),{tipo:'pino',h:4.8,seed:seed+i});
@@ -432,6 +452,7 @@
       const {things,add}=siteParts(upland);
       things.push(h);
       if(service==='herreria') smithYard(h,graph,add);
+      if(service==='cuartel' && graph) barracksYard(h,add);
       siteExterior(h,i,L,upland,climate,seed,(x,z)=>[x,z],add);
       const {space}=Lugar.place({things,land:{wave:0},city:true,shops:{[service]:{}}});
       let found=false;
@@ -663,6 +684,24 @@
     }
   }
 
+  function fitsBarracksYard(node,plan,lot,index) {
+    const {terrainLotDraft,terrainRoadDraft,geometry,buildings}=plan;
+    const box=lot.footprintMeters, Lugar=globalThis.FHMundoLugar;
+    if(terrainLotDraft?.reason!==null || buildings!==terrainLotDraft.buildings ||
+       !geometry.roadGraph || geometry.roadGraph!==terrainRoadDraft?.graph ||
+       lot.compact!==false || node.waterIds?.length || geometry.water.length ||
+       !Array.isArray(box) || box.length!==4 || ![...box].every(Number.isFinite) ||
+       box[0]>=box[1] || box[2]>=box[3] || typeof Lugar?.place!=='function') return false;
+    const tolerance=1e-8;
+    try {
+      const bounds=siteFootprint(node,plan,Lugar,'cuartel',{graph:true,index,type:lot.type});
+      return bounds && box[0]<=bounds[0]+tolerance && box[1]>=bounds[1]-tolerance &&
+        box[2]<=bounds[2]+tolerance && box[3]>=bounds[3]-tolerance;
+    } catch {
+      return false;
+    }
+  }
+
   function worldSite(node, waters, sessionKey, plan, api) {
     // plan.key conserva la semilla. El prefijo separa las variantes de las claves JSON originales.
     const {cacheKey} = plan;
@@ -671,7 +710,9 @@
     const pilot=plan.geometry.defenses!==undefined && node.type==='pueblo' &&
       plan.key===JSON.stringify(['eirden',node.id,node.variantSeed??null,plan.environment.climate,plan.environment.elevation,
         node.cityLayoutId??null,node.biome??null,node.type,node.population??null,false]);
-    if (!pilot && localSites.has(siteKey)) return localSites.get(siteKey);
+    // La clave sobrevive a JSON, pero la identidad de los borradores se pierde.
+    const cacheable=!pilot && !(plan.geometry.roadGraph && plan.buildings.some(lot=>lot.service==='cuartel'));
+    if (cacheable && localSites.has(siteKey)) return localSites.get(siteKey);
     const {contains,project,segments}=api;
     const [worldId] = JSON.parse(plan.key);
     const displayName = worldSiteName(node, worldId);
@@ -755,6 +796,7 @@
         if(base.shops[id]) shops[id]={...base.shops[id],name:labels[id]+' de '+displayName};
         if(id==='almacen') for(const [key,dx] of [['descarga',0],['descarga.b',-1.8],['descarga.c',1.8]]) point(key,front(dx,h.d/2+2.2));
         if(id==='herreria') smithYard(h,graph,add,point);
+        if(id==='cuartel' && graph && fitsBarracksYard(node,plan,lot,i)) barracksYard(h,add,point);
       }
       siteExterior(h,i,L,upland,climate,seed,front,add);
     }
@@ -845,7 +887,7 @@
       settlement:{...base.settlement,kind:node.type,people:node.population||people.length},
       land:{...land,size:edge*2,marks},
       start:{...base.start,snow:cold?.72:0},climateLocal:environment,localPlan:plan};
-    if(pilot) return spec;
+    if(!cacheable) return spec;
     if(localSites.size>=6) localSites.delete(localSites.keys().next().value);
     localSites.set(siteKey,spec);
     return spec;
