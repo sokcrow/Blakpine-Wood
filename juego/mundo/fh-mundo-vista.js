@@ -236,7 +236,58 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     // Cada puerta es su propia pieza: se arma en su bisagra y solo gira.
     place.doors.forEach((d, i) => unit('puerta' + i, [d.hinge[0] - d.w, d.y, d.hinge[1] - d.w], [d.hinge[0] + d.w, d.y + d.h, d.hinge[1] + d.w], () => { const o = build(root.FHMundoPuerta.leaf(d)); o.matrixAutoUpdate = true; o.position.set(d.hinge[0], d.y, d.hinge[1]); o.rotation.y = d.yaw; return o; }, {door: d}));
     place.grass.forEach((g, i) => { const y = place.land.ground(g.x, g.z).y; unit('pasto' + i, [g.x - g.r, y, g.z - g.r], [g.x + g.r, y + 1.4, g.z + g.r], () => meadow(g), {}); }); state.total = units.length;
-    function free(u) { u.node?.traverse(o => { if (o.geometry && o.geometry !== blade) o.geometry.dispose(); o.dispose?.(); }); if (u.node) scene.remove(u.node); u.node = null; }
+    const reveals = new Set();
+    // Bayer 4x4 en pantalla. La tinta y la superficie conservan los mismos píxeles.
+    const revealCut = `
+      vec2 fhCell = mod(floor(gl_FragCoord.xy), 4.0);
+      vec2 fhLow = mod(fhCell, 2.0);
+      vec2 fhHigh = floor(fhCell * 0.5);
+      float fhRank = 4.0 * (2.0 * mod(fhLow.x + fhLow.y, 2.0) + fhLow.y)
+                   + 2.0 * mod(fhHigh.x + fhHigh.y, 2.0) + fhHigh.y;
+      if (fhReveal * 16.0 < fhRank + 0.5) discard;
+    `;
+    function revealMaterial(base, uniform) {
+      const m = base.clone();
+      m.customProgramCacheKey = () => base.customProgramCacheKey() + ':fhReveal4';
+      m.onBeforeCompile = (shader, renderer) => {
+        base.onBeforeCompile(shader, renderer);
+        shader.uniforms.fhReveal = uniform;
+        shader.fragmentShader = 'uniform float fhReveal;\n' + shader.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, main => main + revealCut);
+      };
+      return m;
+    }
+    function startReveal(u, now) {
+      if (u.reveal) return;
+      const uniform = {value: 0}, clones = new Map(), meshes = [];
+      u.node.traverse(o => {
+        if (!o.isMesh) return;
+        const base = o.material;
+        if (!clones.has(base)) clones.set(base, revealMaterial(base, uniform));
+        meshes.push([o, base, o.castShadow]);
+        o.material = clones.get(base);
+        o.castShadow = false;
+      });
+      u.reveal = {start: now, uniform, clones, meshes};
+      reveals.add(u);
+    }
+    function endReveal(u) {
+      if (!reveals.delete(u)) return;
+      for (const [o, base, cast] of u.reveal.meshes) {
+        o.material = base;
+        o.castShadow = cast;
+      }
+      for (const m of u.reveal.clones.values()) m.dispose();
+      u.reveal = null;
+    }
+    function stepReveals(now) {
+      for (const u of reveals) {
+        if (u.gone || u.over && u.over === state.shaft) u.node.visible = false;
+        const t = (now - u.reveal.start) / 180;
+        if (!u.node.visible || t >= 1) endReveal(u);
+        else u.reveal.uniform.value = max(0, t);
+      }
+    }
+    function free(u) { endReveal(u); u.node?.traverse(o => { if (o.geometry && o.geometry !== blade) o.geometry.dispose(); o.dispose?.(); }); if (u.node) scene.remove(u.node); u.node = null; }
     /* Qué se tiene armado: lo que se ve con la luz que hay y lo que se recuerda dentro del alcance de la vista. Lo demás se suelta. */
     let sectors, direction;
     function conePlan(E) {
@@ -280,8 +331,11 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
         }
         if (!u.node) continue;
         if (!want && now - u.seenAt > 5000) { free(u); continue; }
+        const wasVisible = u.node.visible;
         u.node.visible = controlled ? see : want || now - u.seenAt < 900 && !inner;
         if (u.over && u.over === state.shaft || u.gone) u.node.visible = false;
+        if (u.reveal && (!controlled || !u.node.visible)) endReveal(u);
+        if (controlled && !flat && !wasVisible && u.node.visible) startReveal(u, now);
         if (u.node.visible) state.drawn++;
         state.built++;
       }
@@ -292,7 +346,10 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       for (const [, u] of builds) {
         u.node = u.make();
         u.node.userData.unit = u.id;
-        if (plan && u.sector != null) u.node.visible = u.on && !u.gone && !(u.over && u.over === state.shaft);
+        if (plan && u.sector != null) {
+          u.node.visible = u.on && !u.gone && !(u.over && u.over === state.shaft);
+          if (!flat && u.node.visible) startReveal(u, now);
+        }
         scene.add(u.node);
         if (u.node.visible) state.drawn++;
         state.built++;
@@ -334,6 +391,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       if (flat) { const C = U.fhCut.value, B = U.fhBox.value, S = U.fhSize.value, cs = cos(B.w), sn = sin(B.w), k = camera.position, m = U.fhMe.value, to = [m.x - k.x, m.y - k.y, m.z - k.z], L = hypot(...to), d = to.map(v => v / L); renderer.skip = (x, y, z, o) => { if (o.fhNever) return false; if (S.x > 0) { const a = x - B.x, b = z - B.y; if (abs(a * cs - b * sn) < S.x && abs(a * sn + b * cs) < S.y && (y > B.z || C.x * x + C.y * y + C.z * z > C.w)) return true; } if (o.userData.unit?.startsWith?.('suelo') || y < m.y - .35) return false; const v = [x - k.x, y - k.y, z - k.z], t = v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; return state.gap && t > 0 && t < L - .75 && (v[0] - d[0] * t) ** 2 + (v[1] - d[1] * t) ** 2 + (v[2] - d[2] * t) ** 2 < 1.1; }; }
       if (state.shadows) { sun.target.position.set(p[0], p[1], p[2]); sun.position.set(p[0] + lead.x * 22, p[1] + lead.y * 22, p[2] + lead.z * 22); } else if (lead.lengthSq()) sun.position.copy(lead).multiplyScalar(20);
       if (!flat) water.step(dt, p, (x, z) => eyes.sees(x, z, 1)); state.shake = fx ? fx.step(dt, camera) : 0;
+      if (reveals.size) stepReveals(now);
       renderer.render(scene, camera);
       // Si el teléfono no alcanza, primero se quitan sombras y luego nitidez. Nunca al revés del que juega.
       state.fps += ((dt ? 1 / dt : 60) - state.fps) * .04; if (since > 90 && !flat && !given) { slow = state.fps < 34 ? slow + dt : 0; if (slow > 2.5) { slow = 0; if (state.shadows) { state.shadows = sun.castShadow = false; for (const k in mats) mats[k].needsUpdate = true; } else if (state.ratio > .6) { state.ratio -= .2; size(); /* cambiar de tamaño borra el lienzo: sin esto se ve un cuadro negro */ renderer.render(scene, camera); } } }
