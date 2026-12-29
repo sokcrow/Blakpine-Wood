@@ -383,6 +383,33 @@
     if(upland && i%2===0) add('tree',front(h.w/2+2.5,2),{tipo:'pino',h:4.8,seed:seed+i});
     if(climate==='arido' && i%5===0) add('pozo',front(h.w/2+1.5,0),{fed:'hondo',why:'Cisterna del barrio'});
   }
+  // Un rectángulo o una lista con halo incluido. Tanto las áreas como las huellas
+  // usan [minX,minZ,maxX,maxZ] en metros centrados. alwaysLoaded guarda índices originales.
+  function selectSiteThings(spec, bounds, footprintOf) {
+    if (!Array.isArray(spec?.things) || typeof footprintOf !== 'function')
+      throw new TypeError('Se requieren spec.things y footprintOf');
+    const finiteBox = box => Array.isArray(box) && box.length === 4 &&
+      [0,1,2,3].every(i => Object.hasOwn(box, i) && Number.isFinite(box[i]));
+    const areas = finiteBox(bounds) ? [bounds] : bounds;
+    if (!Array.isArray(areas) || !areas.length) throw new TypeError('Faltan áreas activas');
+    for (const area of areas) {
+      if (!finiteBox(area) || area[0] >= area[2] || area[1] >= area[3])
+        throw new TypeError('Área activa inválida');
+    }
+
+    const things = [], indices = [], alwaysLoaded = [];
+    spec.things.forEach((thing, index) => {
+      const box = footprintOf(thing, index);
+      if (!finiteBox(box) || box[0] > box[2] || box[1] > box[3]) {
+        alwaysLoaded.push(index);
+      } else if (!areas.some(([x0,z0,x1,z1]) =>
+        box[0] <= x1 && box[2] >= x0 && box[1] <= z1 && box[3] >= z0)) return;
+      things.push(thing);
+      indices.push(index);
+    });
+    return {things, indices, alwaysLoaded};
+  }
+
   // Metros locales [minX,maxX,minZ,maxZ]. El selector gira la caja una sola vez.
   // Sin índice se reserva la unión de las variantes posibles antes de asignar solares.
   function siteFootprint(node,plan,Lugar,service,options={}) {
@@ -674,5 +701,5 @@
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, worldSite, siteObstacles, siteFootprint, landDraft, roadContext, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, worldSite, selectSiteThings, siteObstacles, siteFootprint, landDraft, roadContext, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });
