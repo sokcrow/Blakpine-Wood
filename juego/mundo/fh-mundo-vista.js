@@ -153,18 +153,30 @@
     };
   }
 
-  function create({THREE, canvas, place, win = root, doc = root.document, quality, renderer: given, forceSoft = false, fogCone = false, fogConeStable = false, metricFogBounds = null} = {}) {
+  function create({THREE, canvas, place, win = root, doc = root.document, quality, renderer: given, forceSoft = false, fogCone = false, fogConeStable = false, metricFogBounds = null, metricPhysics = null} = {}) {
     const stableCone = fogCone === true && fogConeStable === true;
-    const metricFog = metricFogBounds !== null;
+    const metric = metricPhysics !== null, metricFog = metricFogBounds !== null || metric;
+    const rectFor = sampler => {
+      const tiles = sampler?.tiles;
+      if (!Array.isArray(tiles) || !tiles.length || tiles.length > 9 || tiles.some(t => t?.size !== 128 || !Array.isArray(t.origin) || !Number.isFinite(t.origin[0]) || !Number.isFinite(t.origin[1]))) throw new RangeError('Ventana métrica inválida');
+      const rect = [min(...tiles.map(t=>t.origin[0])),min(...tiles.map(t=>t.origin[1])),max(...tiles.map(t=>t.origin[0]+128)),max(...tiles.map(t=>t.origin[1]+128))];
+      if ((rect[2]-rect[0])*(rect[3]-rect[1]) !== tiles.length*128**2) throw new RangeError('Ventana métrica incompleta');
+      return rect;
+    };
+    let activeSampler = metric ? metricPhysics.sampler : null;
+    if (metric) {
+      if (metricFogBounds !== null || place.space !== metricPhysics.space || typeof metricPhysics.replaceWindow !== 'function' || [place.houses,place.groups,place.grass,place.land.rivers,place.land.polygonWaters,place.pools,place.falls].some(a=>a?.length)) throw new RangeError('Escena métrica seca inválida');
+      metricFogBounds = rectFor(activeSampler);
+    }
     if (metricFog && (!Array.isArray(metricFogBounds) || metricFogBounds.length !== 4 || ![...metricFogBounds].every(Number.isFinite) ||
         ![128, 256, 384].includes(metricFogBounds[2] - metricFogBounds[0]) || ![128, 256, 384].includes(metricFogBounds[3] - metricFogBounds[1])))
       throw new RangeError('Límites de niebla métricos inválidos');
-    const bounds = metricFog ? Object.freeze([...metricFogBounds]) : [0, 0, 0, 0],
+    let bounds = metricFog ? Object.freeze([...metricFogBounds]) : [0, 0, 0, 0],
       origin = metricFog ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : [0, 0],
       memoHalf = metricFog ? max(bounds[2] - bounds[0], bounds[3] - bounds[1]) / 2 : place.land.half,
       loaded = (x, z) => !metricFog || x >= bounds[0] && x < bounds[2] && z >= bounds[1] && z < bounds[3];
     const soft = !given && root.FHSoftRenderer, renderer = given || (soft ? root.FHSoftRenderer.create(THREE, {canvas, antialias: true, powerPreference: 'high-performance'}, {force: forceSoft}) : new THREE.WebGLRenderer({canvas, antialias: true})), flat = renderer.isSoftRenderer === true, linear = c => flat ? c : Math.pow(c, 2.2);
-    const pix = {value: new THREE.Vector3(1, .0011, .01)}, wind = {value: 0}, gust = {value: 1}, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, 1, .12, 130), eyes = sight(place.space, {stableWant: stableCone, sectorHalf: place.spec?.land?.exteriorRelief !== undefined ? place.land.half : null}), sky = '#a9c4d6'; renderer.setClearColor?.(sky); if (flat) renderer.reach = 26; else { renderer.outputEncoding = THREE.sRGBEncoding; scene.fog = new THREE.Fog(sky, 34, 84); }
+    const pix = {value: new THREE.Vector3(1, .0011, .01)}, wind = {value: 0}, gust = {value: 1}, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, 1, .12, 130), eyes = sight(place.space, {stableWant: stableCone, sectorHalf: !metric && place.spec?.land?.exteriorRelief !== undefined ? place.land.half : null, sectorBounds: metric ? () => bounds : null}), sky = '#a9c4d6'; renderer.setClearColor?.(sky); if (flat) renderer.reach = 26; else { renderer.outputEncoding = THREE.sRGBEncoding; scene.fog = new THREE.Fog(sky, 34, 84); }
     const phone = quality ? quality === 'low' : min(win.innerWidth || 1200, (win.innerHeight || 800) * 1.6) < 820 || (win.navigator?.deviceMemory || 8) <= 4; const state = {shadows: !flat && !phone, ratio: 1, inside: null, drawn: 0, total: 0, built: 0, fps: 60};
     if (!flat) { const g = new THREE.SphereGeometry(110, 24, 12), m = new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, fog: false, uniforms: {t: {value: 0}, zen: {value: new THREE.Vector3(.30, .52, .76)}, hor: {value: new THREE.Vector3(.66, .77, .84)}, sunAt: {value: new THREE.Vector3(0, 1, 0)}, sunTone: {value: new THREE.Vector3(1, .94, .82)}, cover: {value: .3}, stars: {value: 0}, moon: {value: new THREE.Vector2(0, 0)}, day: {value: 1}, none: {value: new THREE.Vector3(.3, .33, .36)}, thick: {value: 0}}, vertexShader: 'varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 v;uniform float t;uniform vec3 zen;uniform vec3 hor;uniform vec3 sunAt;uniform vec3 sunTone;uniform float cover;uniform float stars;uniform vec2 moon;uniform float day;uniform vec3 none;uniform float thick;float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
 void main(){vec3 d=normalize(v);float y=max(d.y,0.);float yb=y*9.;yb=(floor(yb)+smoothstep(.35,.65,fract(yb)))/9.;vec3 c=mix(hor,zen,smoothstep(0.,.55,mix(y,yb,.55)));float s=dot(d,sunAt);
@@ -176,9 +188,11 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     if (!flat) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; sun.castShadow = state.shadows; Object.assign(sun.shadow.camera, {left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 50}); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0012; sun.shadow.normalBias = .03; }
     const fan = new THREE.DataTexture(new Uint8Array(RAYS * 4), RAYS, 1, THREE.RGBAFormat); fan.wrapS = THREE.RepeatWrapping; fan.minFilter = fan.magFilter = THREE.LinearFilter;
     // Lo que se recuerda del lugar, como un dibujo visto desde arriba.
-    const memo = Ojos.map(memoHalf, (x, z) => { if (!loaded(x, z)) return -1; return place.houses.findIndex(h => { const [a, b] = root.FHMundoForma.turned(x - h.center[0], z - h.center[1], -h.yaw); return abs(a) < h.half[0] && abs(b) < h.half[1]; }); }, 1, metricFog ? {origin} : undefined), memoMap = new THREE.DataTexture(memo.pic, memo.n, memo.n, THREE.RGBAFormat); memoMap.minFilter = memoMap.magFilter = THREE.LinearFilter; for (const l of place.lamps) if (l.house) l.room = place.houses.indexOf(l.house);
+    const makeMemo = (rect, org, half) => Ojos.map(half, (x, z) => { if (metricFog && !(x >= rect[0] && x < rect[2] && z >= rect[1] && z < rect[3])) return -1; return place.houses.findIndex(h => { const [a, b] = root.FHMundoForma.turned(x - h.center[0], z - h.center[1], -h.yaw); return abs(a) < h.half[0] && abs(b) < h.half[1]; }); }, 1, metricFog ? {origin: org} : undefined);
+    let memo = makeMemo(bounds, origin, memoHalf), memoMap = new THREE.DataTexture(memo.pic, memo.n, memo.n, THREE.RGBAFormat); memoMap.minFilter = memoMap.magFilter = THREE.LinearFilter; for (const l of place.lamps) if (l.house) l.room = place.houses.indexOf(l.house);
+    let memoTime = 0;
     let sight0 = {out: 1e3, in: 1e3, dark: 0, dim: 0, black: 0, shut: 0, keep: FAR}, mindful = 10;
-    const U = {fhSight: {value: new THREE.Vector4(1e3, 1e3, 0, 0)}, fhMemo: {value: memoMap}, fhMemoAt: {value: new THREE.Vector2(memo.half, memo.n * memo.step)}, fhMemoOrigin: {value: new THREE.Vector2(...origin)}, fhMemoBounds: {value: new THREE.Vector4(...bounds)}, fhMemoStrict: {value: metricFog ? 1 : 0}, fhVoid: {value: new THREE.Vector3(0, 0, 0)}, fhFan: {value: fan}, fhEye: {value: new THREE.Vector3()}, fhCam: {value: new THREE.Vector3()}, fhMe: {value: new THREE.Vector3()}, fhCut: {value: new THREE.Vector4(0, 1, 0, 999)}, fhBox: {value: new THREE.Vector4()}, fhSize: {value: new THREE.Vector2()}, fhNight: {value: 0}, fhGap: {value: 0}}, roof = root.FHMundoCielo.canopy(place), storm = root.FHMundoClima.create({THREE, scene, roof, phone, flat, house: {fhBox: U.fhBox, fhSize: U.fhSize}}), K = root.FHMundoClima.SKIN; Object.assign(U, storm.U);
+    const U = {fhSight: {value: new THREE.Vector4(1e3, 1e3, 0, 0)}, fhMemo: {value: memoMap}, fhMemoAt: {value: new THREE.Vector2(memo.half, memo.n * memo.step)}, fhMemoOrigin: {value: new THREE.Vector2(...origin)}, fhMemoBounds: {value: new THREE.Vector4(...bounds)}, fhMemoStrict: {value: metricFog ? 1 : 0}, fhVoid: {value: new THREE.Vector3(0, 0, 0)}, fhFan: {value: fan}, fhEye: {value: new THREE.Vector3()}, fhCam: {value: new THREE.Vector3()}, fhMe: {value: new THREE.Vector3()}, fhCut: {value: new THREE.Vector4(0, 1, 0, 999)}, fhBox: {value: new THREE.Vector4()}, fhSize: {value: new THREE.Vector2()}, fhNight: {value: 0}, fhGap: {value: 0}}; let roof = metric ? root.FHMundoCielo.canopyWorld(place.space,{bounds}) : root.FHMundoCielo.canopy(place); const storm = root.FHMundoClima.create({THREE, scene, roof, phone, flat, house: {fhBox: U.fhBox, fhSize: U.fhSize}}), K = root.FHMundoClima.SKIN; Object.assign(U, storm.U);
     function dress(m, solid = 1, sway = false, holes = [], tibio = 0) { m.onBeforeCompile = s => { Object.assign(s.uniforms, U, {fhWind: wind, fhGust: gust}); s.vertexShader = 'varying vec3 fhW;varying vec3 fhN;uniform float fhWind;uniform float fhGust;\n' + s.vertexShader.replace('#include <project_vertex>', `${sway ? '#ifdef USE_INSTANCING\n vec4 fhB=instanceMatrix*vec4(0.,0.,0.,1.); float fhK=position.y*position.y; transformed.x+=(sin(fhWind*1.7+fhB.x*.7+fhB.z*.5)*.10+max(0.,fhGust-1.)*.16)*fhK*fhGust; transformed.z+=cos(fhWind*1.3+fhB.x*.4)*.07*fhK*fhGust;\n#endif\n' : ''}#include <project_vertex>\n vec4 fhP=vec4(transformed,1.);\n#ifdef USE_INSTANCING\n fhP=instanceMatrix*fhP;\n#endif\n fhW=(modelMatrix*fhP).xyz; fhN=mat3(modelMatrix)*normal;`); s.fragmentShader = SHADER.uniforms + K.head + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + K.skin(sway, tibio)).replace('#include <envmap_fragment>', K.fire + '\n#include <envmap_fragment>').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + SHADER.cut(solid) + holes.map(h => ` if(distance(fhW.xz,vec2(${h.x.toFixed(3)},${h.z.toFixed(3)}))<${(h.r - .03).toFixed(3)})discard;`).join('\n')).replace('#include <fog_fragment>', SHADER.body(solid) + '\n#include <fog_fragment>\nif(fhMemoStrict>.5 && (any(lessThan(fhW.xz,fhMemoBounds.xy))||any(greaterThanEqual(fhW.xz,fhMemoBounds.zw))))gl_FragColor.rgb=vec3(0.);'); }; m.customProgramCacheKey = () => 'mundo' + solid + sway + holes.length + tibio; return m; }
     const maps = {}, mats = {}, random = seed => { let s = seed * 9301 + 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
     const Cosas = root.FHMundoCosas; function texture(name) { if (maps[name]) return maps[name]; const c = doc.createElement('canvas'); if (name === 'cosas') { const side = phone ? 128 : 256; c.width = Cosas.COLS * side; c.height = Cosas.ROWS * side; Cosas.paint(c.getContext('2d'), side); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return maps[name] = t; } c.width = c.height = 128; const g = c.getContext('2d'); (PAINT[name] || PAINT.yeso)(g, random(name.length * 31 + name.charCodeAt(0))); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = phone ? 2 : 4; return maps[name] = t; }
@@ -255,7 +269,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     // ---- lo que entra y sale de la escena
     const descriptor = (id, lo, hi, make, more) => ({id, lo, hi, make, node: null, seenAt: -1e9, on: false, ...more});
     const units = []; const unit = (...args) => units.push(descriptor(...args));
-    const N = 16; for (let j = 0; j < place.land.n - 1; j += N) for (let i = 0; i < place.land.n - 1; i += N) { const s = place.land.step, x = i * s - place.land.half, z = j * s - place.land.half; let lo = 1e9, hi = -1e9; for (let b = j; b <= min(j + N, place.land.n - 1); b++) for (let a = i; a <= min(i + N, place.land.n - 1); a++) { const y = place.land.Y[b * place.land.n + a]; lo = min(lo, y); hi = max(hi, y); } unit('suelo' + i + '·' + j, [x, lo, z], [x + N * s, hi, z + N * s], () => patch(i, j, N), {land: true}); }
+    const N = 16; if (!metric) for (let j = 0; j < place.land.n - 1; j += N) for (let i = 0; i < place.land.n - 1; i += N) { const s = place.land.step, x = i * s - place.land.half, z = j * s - place.land.half; let lo = 1e9, hi = -1e9; for (let b = j; b <= min(j + N, place.land.n - 1); b++) for (let a = i; a <= min(i + N, place.land.n - 1); a++) { const y = place.land.Y[b * place.land.n + a]; lo = min(lo, y); hi = max(hi, y); } unit('suelo' + i + '·' + j, [x, lo, z], [x + N * s, hi, z + N * s], () => patch(i, j, N), {land: true}); }
     // Ventana opcional. La lista nueva toma posesión de los tramos compartidos.
     function metricTerrainUnits(sampler, previous = []) {
       const tiles = sampler?.tiles, ids = new Set();
@@ -305,6 +319,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       for (const u of old.values()) if (u.node) free(u);
       return next;
     }
+    if (metric) units.push(...metricTerrainUnits(activeSampler));
     water.units(unit);
     for (const g of place.groups) unit(g.id, g.lo, g.hi, () => build(g.list), {house: g.house, part: g.part, over: g.over});
     const shells = place.spec?.staticShutterCull === true ? new Map() : null;
@@ -422,8 +437,28 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       for (let j = retained.length; j > i; j--) retained[j] = retained[j - 1];
       retained[i] = u;
     }
-    let turnAt = 0; function load(now, all, lamps = []) {
-      const E = eyes.eye, missing = []; memo.look(now / 1000, E, sight0, lamps, (x, z) => loaded(E[0], E[2]) && loaded(x, z) && eyes.sees(x, z, .9), mindful); memoMap.needsUpdate = true; state.drawn = state.built = 0; const deep = new Set(); { const {n, step, half, room} = memo, [ox, oz] = origin; for (let j = max(0, floor((E[2] - oz - FAR + half) / step)); j < min(n, (E[2] - oz + FAR + half) / step); j++) for (let i = max(0, floor((E[0] - ox - FAR + half) / step)); i < min(n, (E[0] - ox + FAR + half) / step); i++) { const k = room[j * n + i]; if (k < 0 || deep.has(k)) continue; const x = ox + (i + .5) * step - half, z = oz + (j + .5) * step - half, h = place.houses[k], [a, b] = root.FHMundoForma.turned(x - h.center[0], z - h.center[1], -h.yaw); if (abs(a) < h.half[0] * .75 && abs(b) < h.half[1] * .75 && memo.sees(x, z)) deep.add(k); } }
+    let turnAt = 0;
+    function syncMetricWindow() {
+      if (!metric || activeSampler === metricPhysics.sampler) return false;
+      const sampler = metricPhysics.sampler, rect = Object.freeze(rectFor(sampler)), org = [(rect[0]+rect[2])/2,(rect[1]+rect[3])/2], half = max(rect[2]-rect[0],rect[3]-rect[1])/2;
+      const nextMemo = makeMemo(rect,org,half), nextRoof = root.FHMundoCielo.canopyWorld(place.space,{bounds:rect});
+      for(let j=0;j<nextMemo.n;j++) for(let i=0;i<nextMemo.n;i++) {
+        const x=org[0]+i+.5-half,z=org[1]+j+.5-half;
+        if(x>=rect[0]&&x<rect[2]&&z>=rect[1]&&z<rect[3]&&loaded(x,z)) nextMemo.when[j*nextMemo.n+i]=memo.when[memo.at(x,z)];
+      }
+      nextMemo.look(memoTime,[rect[2],0,rect[3]],sight0,[],()=>false,mindful);
+      const nextMap = new THREE.DataTexture(nextMemo.pic,nextMemo.n,nextMemo.n,THREE.RGBAFormat); nextMap.minFilter=nextMap.magFilter=THREE.LinearFilter; nextMap.needsUpdate=true;
+      const terrainUnits=metricTerrainUnits(sampler,units.filter(u=>u.terrain)), others=units.filter(u=>!u.terrain);
+      const roofPic=storm.U.fhRoof.value.image.data;
+      for(let i=0;i<nextRoof.H.length;i++) roofPic[i*4]=min(255,max(0,Math.round((nextRoof.H[i]-nextRoof.lo)/nextRoof.span*255)));
+      storm.U.fhRoof.value.needsUpdate=true; storm.U.fhRoofAt.value.set(0,1,nextRoof.lo,nextRoof.span); storm.U.fhRoofRect.value.set(...rect);
+      memoMap.dispose(); memoMap=nextMap; memo=nextMemo; roof=nextRoof; bounds=rect; origin=org; memoHalf=half; activeSampler=sampler;
+      U.fhMemo.value=memoMap; U.fhMemoAt.value.set(memo.half,memo.n*memo.step); U.fhMemoOrigin.value.set(...org); U.fhMemoBounds.value.set(...rect);
+      units.splice(0,units.length,...terrainUnits,...others); sectors=null; turnAt=-Infinity; state.total=units.length;
+      return true;
+    }
+    function load(now, all, lamps = []) {
+      const E = eyes.eye, missing = []; memoTime = now / 1000; memo.look(memoTime, E, sight0, lamps, (x, z) => loaded(E[0], E[2]) && loaded(x, z) && eyes.sees(x, z, .9), mindful); memoMap.needsUpdate = true; state.drawn = state.built = 0; const deep = new Set(); { const {n, step, half, room} = memo, [ox, oz] = origin; for (let j = max(0, floor((E[2] - oz - FAR + half) / step)); j < min(n, (E[2] - oz + FAR + half) / step); j++) for (let i = max(0, floor((E[0] - ox - FAR + half) / step)); i < min(n, (E[0] - ox + FAR + half) / step); i++) { const k = room[j * n + i]; if (k < 0 || deep.has(k)) continue; const x = ox + (i + .5) * step - half, z = oz + (j + .5) * step - half, h = place.houses[k], [a, b] = root.FHMundoForma.turned(x - h.center[0], z - h.center[1], -h.yaw); if (abs(a) < h.half[0] * .75 && abs(b) < h.half[1] * .75 && memo.sees(x, z)) deep.add(k); } }
       const plan = fogCone === true && conePlan(E), visible = [], preload = [];
       const keepRadius = stableCone && plan ? min(sight0.keep, FAR) : 0;
       for (const u of units) {
@@ -501,7 +536,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
        Con los ojos justo a la altura de la losa se toma lo de encima, para no quedarse viendo madera. */
     function head(y, me, height) { const low = me.prone || 0, rest = me.rest ? me.rest.low || 0 : 0; let e = max(.7 - .4 * low, height * (.93 - .36 * me.crouch) * (1 - low) + .2 * height * low) * (1 - rest * .55); const h = state.inside; if (h && h.floors > 1) for (let f = 1; f < h.floors; f++) { const k = y + e - (h.y + f * h.high); if (k > -.24 && k < .1) e += .1 - k; } return e; }
     function frame({now, dt, me, height, playerFixedCamera = false, dialogue = null, air = null, lamps = [], warm = [], dark = 0, passive = 10, int = 10, blurred = false, fog = FAR, beforeDraw = null}) {
-      mindful = int; if (air) { const l = sight0 = Ojos.light(air, {passive, darkvision: dark, blurred, fog}); U.fhSight.value.set(l.out + (1 - l.dim) * 40, l.in + (1 - l.shut) * 40, l.dark, l.dim); }
+      syncMetricWindow(); mindful = int; if (air) { const l = sight0 = Ojos.light(air, {passive, darkvision: dark, blurred, fog}); U.fhSight.value.set(l.out + (1 - l.dim) * 40, l.in + (1 - l.shut) * 40, l.dark, l.dim); }
       const p = me.pos; state.inside = place.within(p[0], p[2], p[1] + .5); const tall_ = head(p[1], me, height); { const o = me.shift?.() || [0, 0, 0], low = me.prone || 0; eyes.look([p[0] + o[0], p[1], p[2] + o[2]], tall_, !since); }; eyes.settle(since ? dt : 9); since++; if (state.sky) { state.sky.position.copy(camera.position); state.sky.updateMatrixWorld(); } { const o = me.shift?.() || [0, 0, 0]; if (playerFixedCamera && !flat && !dialogue) cam.far = 4; follow([p[0] + o[0], p[1] - me.lift, p[2] + o[2]], dt, height * (1 - .25 * me.crouch - .4 * (me.prone || 0) - .3 * (me.rest?.low || 0))); };
       conversation(dialogue, dt);
       for (const u of units) if (u.door && u.node) u.node.rotation.y = u.door.yaw;
@@ -543,7 +578,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     const screen = p => { tmp.set(...p).project(camera); return tmp.z < 1 ? [(tmp.x * .5 + .5), (.5 - tmp.y * .5)] : null; };
     // ¿Está en un piso que ahora no se dibuja, porque el jugador anda abajo?
     const above = p => { const S = U.fhSize.value, B = U.fhBox.value; if (!(S.x > 0) || p[1] < B.z - .5) return false; const a = p[0] - B.x, b = p[2] - B.y, c = cos(B.w), s = sin(B.w); return abs(a * c - b * s) < S.x && abs(a * s + b * c) < S.y; };
-    return {above, model, unmodel, exhibit, icon, showcase, mirror, util, knows, memo, get sight() { return sight0; }, ripple, water, effects(f) { fx = f; return f; }, scene, camera, renderer, cam, eyes, state, frame, size, person, blob, screen, units, metricTerrainUnits, load, flat, roof, storm, dispose() { storm.dispose(); water.dispose(); for (const u of units) free(u); memoMap.dispose(); renderer.dispose?.(); }};
+    return {above, model, unmodel, exhibit, icon, showcase, mirror, util, knows, get memo() { return memo; }, get sight() { return sight0; }, ripple, water, effects(f) { fx = f; return f; }, scene, camera, renderer, cam, eyes, state, frame, size, person, blob, screen, units, metricTerrainUnits, syncMetricWindow, load, flat, get roof() { return roof; }, storm, dispose() { storm.dispose(); water.dispose(); for (const u of units) free(u); memoMap.dispose(); renderer.dispose?.(); }};
   }
   return {create, dialogueCamera, sight, PAINT, RAYS, FAR};
 });
