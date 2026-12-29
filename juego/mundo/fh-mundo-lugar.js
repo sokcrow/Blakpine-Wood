@@ -24,7 +24,30 @@
   }
 
   /* Terreno: ondulación suave más rasgos (colina, hoyo, zanja, camino, llano). Se muestrea fino, pero nada se mueve por casillas. */
-  function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75} = {}) {
+  function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75, exteriorRelief} = {}) {
+    // origin es el centro mundial. Los vecinos comparten perfil, semilla y paso.
+    let exteriorHeight;
+    if (exteriorRelief !== undefined) {
+      const {biome, origin} = exteriorRelief ?? {};
+      if (!Number.isFinite(size) || size <= 0 || size > 128 || !Number.isFinite(step) || step < .25 ||
+          !Number.isInteger(size / step) || size / step * step !== size || !Number.isFinite(seed) ||
+          !Array.isArray(origin) || origin.length !== 2 || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1]))
+        throw new RangeError('Sector exterior inválido: origen y semilla finitos, tamaño ≤ 128 m y paso ≥ 0.25 m que divida el tamaño');
+      // Amplitud en metros de cada capa, de mayor a menor longitud de onda.
+      const profiles = {
+        pradera: [1.6, .32, .06], bosque: [3.5, 1.3, .38], colinas: [9, 2.8, .55],
+        montana: [18, 6, 1.3], costa: [1.1, .24, .05], ribera: [.8, .18, .04], pantano: [.45, .14, .035]
+      };
+      const key = biome === 'montaña' ? 'montana' : biome;
+      if (typeof key !== 'string' || !Object.hasOwn(profiles, key)) throw new RangeError('Bioma exterior inválido');
+      const [large, medium, small] = profiles[key], [ox, oz] = origin;
+      exteriorHeight = (x, z) => {
+        const u = ox + x, v = oz + z;
+        const broad = noise(u / 36, v / 36, seed) - .5;
+        const ridge = key === 'montana' ? .5 - 2 * abs(broad) : broad;
+        return large * ridge + medium * (noise(u / 12, v / 12, seed + 7) - .5) + small * (noise(u / 4, v / 4, seed + 13) - .5);
+      };
+    }
     const n = Math.ceil(size / step) + 1, half = size / 2, Y = new Float32Array(n * n), tone = new Uint8Array(n * n);
     const polygonWaters = marks.filter(m => m.kind === 'agua_poligono').map(m => {
       const x=m.polygon.map(p=>p[0]), z=m.polygon.map(p=>p[1]);
@@ -64,7 +87,9 @@
     const terrainMarks = marks.some(m=>m.kind==='superficie_poligono')?marks.filter(m=>m.kind!=='superficie_poligono'):marks;
     const raw = (x, z) => {
       let roadInfluence = 0;
-      let y = (noise(x / 15, z / 15, seed) - .5) * 2.2 * wave + (noise(x / 5, z / 5, seed + 7) - .5) * .42 * wave, path = 0, rock = 0, wet = 0;
+      let y = exteriorHeight ? exteriorHeight(x, z) :
+        (noise(x / 15, z / 15, seed) - .5) * 2.2 * wave + (noise(x / 5, z / 5, seed + 7) - .5) * .42 * wave;
+      let path = 0, rock = 0, wet = 0;
       for (const m of terrainMarks) {
         if (m.kind === 'colina') { const d = hypot((x - m.x) / (m.rx || m.r), (z - m.z) / (m.rz || m.r)); if (d < 1) y += m.h * ease(0, 1, m.steep ? min(1, (1 - d) * m.steep) : 1 - d); }
         else if (m.kind === 'zanja') { const d = line(m.points, x, z); y -= m.h * (1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); if (d < m.w / 2 + .3) rock = 1; }
@@ -84,12 +109,19 @@
         wet = 1;
         rock = 3;
       }
-      const edge = max(abs(x), abs(z)) - (half - 7); if (edge > 0) y += edge * edge * .10 * (1 - wet); return [y, path, rock];
+      if (!exteriorHeight) {
+        const edge = max(abs(x), abs(z)) - (half - 7);
+        if (edge > 0) y += edge * edge * .10 * (1 - wet);
+      }
+      return [y, path, rock];
     };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const [y, p, r] = raw(i * step - half, j * step - half); Y[j * n + i] = y; tone[j * n + i] = r ? r > 1 ? r : 2 : p > 1.5 ? 4 : p > .5 ? 1 : 0; }
     const at = (i, j) => Y[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
     // La altura sale del mismo triángulo que se dibuja: el pie nunca flota ni se hunde.
-    function ground(x, z) { const u = clamp((x + half) / step, 0, n - 1.001), v = clamp((z + half) / step, 0, n - 1.001), i = floor(u), j = floor(v), a = u - i, b = v - j, p = at(i, j), q = at(i + 1, j), r = at(i, j + 1), s = at(i + 1, j + 1); let y, dx, dz; if (a + b <= 1) { dx = q - p; dz = r - p; y = p + dx * a + dz * b; } else { dx = s - r; dz = s - q; y = s - dx * (1 - a) - dz * (1 - b); } const l = hypot(dx / step, 1, dz / step); return {y, n: [-dx / step / l, 1 / l, -dz / step / l]}; }
+    function ground(x, z) {
+      const limit = exteriorHeight ? n - 1 : n - 1.001, u = clamp((x + half) / step, 0, limit), v = clamp((z + half) / step, 0, limit);
+      const i = exteriorHeight ? min(floor(u), n - 2) : floor(u), j = exteriorHeight ? min(floor(v), n - 2) : floor(v);
+      const a = u - i, b = v - j, p = at(i, j), q = at(i + 1, j), r = at(i, j + 1), s = at(i + 1, j + 1); let y, dx, dz; if (a + b <= 1) { dx = q - p; dz = r - p; y = p + dx * a + dz * b; } else { dx = s - r; dz = s - q; y = s - dx * (1 - a) - dz * (1 - b); } const l = hypot(dx / step, 1, dz / step); return {y, n: [-dx / step / l, 1 / l, -dz / step / l]}; }
     const rivers = marks.filter(m => m.kind === 'rio');
     // El nivel del agua donde la hay, y hacia dónde corre. Sin agua: −∞.
     const wetAt = rivers.length ? Uint8Array.from({length: n * n}, (_, k) => { const x = (k % n) * step - half, z = floor(k / n) * step - half; return rivers.some(m => line(m.points, x, z) < m.w / 2 + 2) ? 1 : 0; }) : null;
@@ -112,7 +144,19 @@
       const [vx, vz] = type === 'river' ? flow(x, z) : [0,0], speed = hypot(vx, vz);
       return {type, depth, flowDir: Number.isFinite(speed) && speed > 0 ? [vx / speed, vz / speed] : [0,0]};
     }
-    return {size, step, n, half, Y, tone, ground, rivers, polygonWaters, water, flow, getWaterInfo, noise: (x, z, s) => noise(x, z, seed + s)};
+    // El clamp interno sólo protege los índices. La física exterior requiere un sector local.
+    const local = sample => (x, z) => {
+      if (!Number.isFinite(x) || !Number.isFinite(z) || abs(x) > half || abs(z) > half)
+        throw new RangeError('Consulta fuera del sector exterior');
+      return sample(x, z);
+    };
+    const land = {size, step, n, half, Y, tone, ground, rivers, polygonWaters, water, flow, getWaterInfo, noise: (x, z, s) => noise(x, z, seed + s)};
+    if (exteriorHeight) {
+      land.ground = local(ground);
+      land.water = local(water);
+      land.flow = local(flow);
+    }
+    return land;
   }
 
   // Un muro entre dos puntos con sus huecos: puertas y ventanas de verdad, por las que se pasa y se mira.
