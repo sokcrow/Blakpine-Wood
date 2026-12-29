@@ -150,6 +150,54 @@
     return visitWorld(context.session, {returning:true});
   }
 
+  // Entrada exclusiva de QA. La clave ordinaria sigue determinando la semilla del terreno.
+  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false} = {}) {
+    const fail = reason => ({ok:false, reason});
+    if (explicitQa !== true) return fail('explicit_qa_required');
+    if (worldId !== 'eirden' || node?.type !== 'pueblo' || !node.id) return fail('unsupported_node');
+    if (template != null || node.cityLayoutId != null || node.waterIds?.length) return fail('unsupported_layout');
+    try {
+      const baseline = planner.plan(worldId, node, null);
+      if (!baseline?.geometry || !baseline.key) return fail('baseline_failed');
+      if (baseline.geometry.water?.length || baseline.geometry.roadGraph) return fail('unsupported_layout');
+      const ctx = Aldea.roadContext(node, baseline, planner, L);
+      if (!ctx?.sampler || typeof ctx.clearCorridor !== 'function') return fail('terrain_required');
+      const services = ['posada', 'tienda', 'almacen', 'cuartel', 'herreria'];
+      const footprints = {};
+      for (const kind of ['home', ...services]) {
+        const box = Aldea.siteFootprint(node, baseline, L, kind, {graph:true});
+        if (!box) return fail('invalid_footprints');
+        footprints[kind] = box;
+      }
+      const candidate = planner.plan(worldId, node, null, {
+        terrainFor:() => ctx.sampler, clearCorridor:ctx.clearCorridor,
+        extendDistricts:true, generateLots:true, footprints
+      });
+      const graph = candidate?.geometry?.roadGraph, draft = candidate?.terrainLotDraft;
+      if (!graph?.links?.length || !graph.points?.length || candidate.geometry.blocked ||
+          graph !== candidate.terrainRoadDraft?.graph) {
+        return fail(candidate?.terrainRoadDraft?.reason || draft?.reason || 'road_graph_required');
+      }
+      if (candidate.key !== baseline.key) return fail('key_mismatch');
+      if (draft?.reason !== null) return fail(draft?.reason || 'lots_required');
+      const {buildings} = candidate;
+      if (!Array.isArray(buildings) || !buildings.every(lot => lot?.compact === false && lot.access)) return fail('invalid_access');
+      if (buildings.filter(lot => lot.service).length !== services.length ||
+          !services.every(id => buildings.filter(lot => lot.service === id).length === 1)) return fail('invalid_services');
+      const targets = draft.targets;
+      if (!Array.isArray(targets) || targets.length !== baseline.geometry.districts.length ||
+          !targets.every((target, i) => target === baseline.buildings.filter(b => b.district === i).length &&
+            buildings.filter(b => b.district === i).length >= target)) return fail('district_deficit');
+      const plan = {...candidate, cacheKey:'graph-pilot-v1'};
+      const isolatedId = 'abierto-' + PT.sum(JSON.stringify([worldId, node.id])) + '-qa-graph-v1';
+      const map = Aldea.worldSite(node, [], isolatedId, plan, planner);
+      if (map?.id !== isolatedId) return fail('invalid_site');
+      return {ok:true, map, plan};
+    } catch {
+      return fail('graph_pilot_failed');
+    }
+  }
+
   async function visitWorld(session, {atlas, report, returning = false}) {
     const old = root.FHMundo, node = session.map.nodeById.get(session.nodeId);
     if (worldTransition || session.busy || old?.worldSession?.busy) throw new Error('Espera a que termine la transición del mundo.');
@@ -1484,5 +1532,5 @@
     }, 0);
     return api;
   }
-  root.FHMundoJuego = Object.freeze({start, visit, visitRoute, cancelRoute, READY, KEY});
+  root.FHMundoJuego = Object.freeze({start, visit, visitRoute, cancelRoute, READY, KEY, buildGraphPilotSpec});
 })(typeof window !== 'undefined' ? window : globalThis);
