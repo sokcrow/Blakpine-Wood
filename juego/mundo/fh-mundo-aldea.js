@@ -697,25 +697,33 @@
     const point=p=>pair(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
     const segment=s=>pair(s) && point(s[0]) && point(s[1]);
     const dist=(a,b)=>hypot(b[0]-a[0],b[1]-a[1]);
-    const {towers,walls,gate}=draft??{};
+    const {towers,walls}=draft??{};
+    const multi=Object.hasOwn(draft??{},'gates');
+    const gates=multi ? draft.gates : [draft?.gate];
     if(draft?.ok!==true || draft.reason!==null || !Number.isFinite(reach) || reach<=0 ||
        !Number.isFinite(draft.reach) || abs(draft.reach-reach)>eps ||
-       !Array.isArray(towers) || towers.length<3 || towers.length>66 || ![...towers].every(point) ||
-       !Array.isArray(walls) || walls.length!==towers.length-1 || ![...walls].every(segment) ||
-       !point(gate?.position) || !segment(gate.ends) || !Number.isFinite(gate.width))
+       multi===Object.hasOwn(draft,'gate') || !Array.isArray(gates) || gates.length<1 || gates.length>2 ||
+       !Array.isArray(towers) || towers.length<3 || towers.length>64+2*gates.length ||
+       !Array.isArray(walls) || walls.length!==towers.length-gates.length)
       return fail('invalid_draft');
-
-    const [left,right]=gate.ends, width=dist(left,right);
-    if(gate.width+eps<minGateWidth+1.1 || abs(width-gate.width)>eps ||
-       dist(gate.position,[lerp(left[0],right[0],.5),lerp(left[1],right[1],.5)])>eps)
+    const dense=(list,valid)=>[...list].every((v,i)=>Object.hasOwn(list,i) && valid(v));
+    if(!dense(towers,point) || !dense(walls,segment) ||
+       !dense(gates,g=>point(g?.position) && segment(g.ends) && Number.isFinite(g.width) &&
+         (!multi || pair(g.towerIndices)))) return fail('invalid_draft');
+    if(multi && new Set(gates.flatMap(g=>g.towerIndices)).size!==2*gates.length)
       return fail('invalid_gate');
+    for(const {ends:[left,right],width,position} of gates) {
+      if(width+eps<minGateWidth+1.1 || abs(dist(left,right)-width)>eps ||
+         dist(position,[lerp(left[0],right[0],.5),lerp(left[1],right[1],.5)])>eps)
+        return fail('invalid_gate');
+    }
     for(const [i,p] of towers.entries()) {
       if(towers.slice(i+1).some(q=>dist(p,q)<=2*base)) return fail('tower_overlap');
     }
 
-    // La puerta completa el ciclo. Cada extremo debe apuntar a su única torre.
+    // Las puertas completan el ciclo. Cada extremo debe apuntar a su única torre.
     const neighbors=towers.map(()=>new Set()), spans=[];
-    function connect([a,b],offset) {
+    function connect([a,b],offset,indices) {
       const length=dist(a,b);
       if(!Number.isFinite(length) || length<=eps) return false;
       const ux=(b[0]-a[0])/length, uz=(b[1]-a[1])/length;
@@ -728,6 +736,7 @@
       const start=owner(a,-1), end=owner(b,1);
       if(!start || !end || start===end) return false;
       const i=towers.indexOf(start), j=towers.indexOf(end);
+      if(indices && (indices[0]!==i || indices[1]!==j)) return false;
       if(neighbors[i].has(j)) return false;
       neighbors[i].add(j);
       neighbors[j].add(i);
@@ -749,10 +758,15 @@
       spans.push(span);
       return dist(start,end);
     }
-    const gateDistance=connect(gate.ends,r);
-    if(!gateDistance) return fail('invalid_gate');
-    const gateClearMeters=gateDistance-2*base;
-    if(gateClearMeters+eps<minGateWidth) return fail('narrow_gate');
+    const gateClearMetersByGate=[];
+    for(const gate of gates) {
+      const gateDistance=connect(gate.ends,r,multi ? gate.towerIndices : undefined);
+      if(!gateDistance) return fail('invalid_gate');
+      const clear=gateDistance-2*base;
+      if(clear+eps<minGateWidth) return fail('narrow_gate');
+      gateClearMetersByGate.push(clear);
+    }
+    const gateClearMeters=Math.min(...gateClearMetersByGate);
     if(!walls.every(w=>connect(w,reach)) || neighbors.some(s=>s.size!==2)) return fail('invalid_wall');
     const seen=new Set([0]);
     for(const i of seen) for(const j of neighbors[i]) seen.add(j);
@@ -765,7 +779,7 @@
         if(clearFootprint && clearFootprint({kind:'torre',x,z,r:base})!==true) return fail('blocked_footprint');
         things.push({kind:'torre',x,z,y,r,h:towerHeight,n:16,roof:null});
       }
-      for(const {a:start,b:end,length,ux,uz} of spans.slice(1)) {
+      for(const {a:start,b:end,length,ux,uz} of spans.slice(gates.length)) {
         const count=Math.ceil((length-.02)/17.98) || 1;
         const at=d=>[start[0]+ux*d,start[1]+uz*d];
         for(let i=0;i<count;i++) {
@@ -777,7 +791,7 @@
           things.push({kind:'muralla',a,b,y,h:wallHeight,t,crown:0,plain:true});
         }
       }
-      return {ok:true,reason:null,things,gateClearMeters};
+      return {ok:true,reason:null,things,gateClearMeters,...(multi ? {gateClearMetersByGate} : {})};
     } catch {
       return fail(budget<0?'sample_limit':'terrain_error');
     }
