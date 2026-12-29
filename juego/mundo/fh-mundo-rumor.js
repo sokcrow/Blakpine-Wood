@@ -39,7 +39,13 @@
         rest = 8; if (!b) return run(true); pair = [a, b]; if (!a.mind.meet(b, run)) { pair = null; s.plan = null; } return;
       }
       if (s) s.plan = null; const a = pick(ok, random), b = group.filter(q => q !== a && d2(a, q) < FACE).sort((p, q) => d2(a, p) - d2(a, q))[0]; if (!b) { rest = 3; return; }
-      const f = facts.find(v => v.known.includes(a.id) && !v.known.includes(b.id)); if (f && random() < (a.soul.flaw === 'chismoso' ? .75 : .35)) { perform(a, b, talk.news(a, b, f)); f.known.push(b.id); (f.from ||= {})[b.id] = a.id; told({who: [a.id, b.id], name: 'una noticia', why: `${Mente.first(b)} no la sabía`}); return; }
+      const f = facts.find(v => v.known.includes(a.id) && !v.known.includes(b.id));
+      if (f && random() < (a.soul.flaw === 'chismoso' ? .75 : .35)) {
+        perform(a, b, talk.news(a, b, f));
+        const first = queue.find(q => q.id === a.id && q.text.trim());
+        if (first) first.news = {fact: f, from: a.id, to: b.id};
+        return;
+      }
       const third = group.find(q => q !== a && q !== b && d2(b, q) < FACE && d2(a, q) < FACE) || null, need = a.mind.day.needs, out = random() < .22 && talk.gossip(a, b, group.map(q => q.id)) || talk.chat(a, b, {minute, storm: world.storm, night: world.night, temp: world.temp, scare: need.calma > .5 || b.mind.day.needs.calma > .5, hungry: need.hambre > .6, tired: need.sueno > .7, inn: a.mind.day.job?.e?.where === 'posada', doing, third}); if (!out) { rest = 3; return; } told({who: [a.id, b.id], name: out.name, why: out.why}); perform(a, b, out.lines);
     }
     return {
@@ -47,12 +53,33 @@
       /* dt en segundos reales; world: {minute, me, danger, armed, storm, night, temp, near(p)}. */
       step(dt, world) {
         minute = world.minute; if (pair) { for (const p of pair) if (!p.w || p.mind.asleep || p.mind.chasing || p.chat > 0) { flush(); break; } if (pair?.[1]) { pair[0].mate = pair[1]; pair[1].mate = pair[0]; if (queue.length && d2(pair[0], pair[1]) > 7) flush(); } }
-        if (queue.length) { for (const q of queue) q.at -= dt; while (queue.length && queue[0].at <= 0) { const q = queue.shift(); if (q.end) { flush(); break; } line(q.id, q.text, pair?.find(p => p.id !== q.id)?.id || null); } return; }
+        if (queue.length) {
+          for (const q of queue) q.at -= dt;
+          while (queue.length && queue[0].at <= 0) {
+            const q = queue.shift();
+            if (q.end) { flush(); break; }
+            const listener = pair?.find(p => p.id !== q.id);
+            const {fact, from, to} = q.news || {};
+            if (fact && (pair?.[0]?.id !== from || q.id !== from || listener?.id !== to || !listener.w || !facts.includes(fact) || !fact.known.includes(from))) { flush(); break; }
+            line(q.id, q.text, listener?.id || null);
+            if (fact && !fact.known.includes(to)) {
+              fact.known.push(to);
+              (fact.from ||= {})[to] = from;
+              told({who: [from, to], name: 'una noticia', why: `${Mente.first(listener)} no la sabía`});
+            }
+          }
+          return;
+        }
         if ((rest -= dt) > 0) return; if (pair) { if (rest < -30) flush(); return; } beat(world);
       },
       // Lo que hizo el forastero, contado por quienes lo vieron.
       deed(kind, on, weight, witnesses) { if (!s) begin(); return s ? Story.deed(s, {kind, on, weight, witnesses}) : null; },
-      tell(text, who) { if (facts.some(f => f.text === text)) return; facts.unshift({text, known: who.slice()}); facts.length = min(facts.length, 14); },
+      tell(text, who) {
+        const fact = facts.find(f => f.text === text);
+        if (fact) { for (const id of who) if (!fact.known.includes(id)) fact.known.push(id); return; }
+        facts.unshift({text, known: [...new Set(who)]});
+        facts.length = min(facts.length, 14);
+      },
       trust: id => s?.minds[id]?.trust.player || 0,
       // Lo que el jugador puede preguntarle a alguien ahora, y qué pasa cuando lo hace.
       options: id => s && s.minds[id] ? Story.options(s, id).filter(o => !['mediate', 'accuse', 'translate', 'gesture'].includes(o.verb) || o.verb === 'mediate') : [], dc: (id, verb) => Story.difficulty(s, id, verb),
