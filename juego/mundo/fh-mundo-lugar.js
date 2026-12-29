@@ -13,15 +13,19 @@
   const noise = (x, y, s) => { const i = floor(x), j = floor(y), u = ease(0, 1, x - i), v = ease(0, 1, y - j), a = hash(i, j, s), b = hash(i + 1, j, s), c = hash(i, j + 1, s), d = hash(i + 1, j + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
   const line = (p, x, z) => { let best = 1e9; for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1], l = (c - a) ** 2 + (d - b) ** 2, t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / (l || 1), 0, 1); best = min(best, hypot(x - a - (c - a) * t, z - b - (d - b) * t)); } return best; };
 
-  // Consulta independiente del terreno. U/V sólo describe la sección futura.
+  // El terreno reutiliza los tramos validados en cada consulta.
   function riverProfile(mark, x, z) {
+    return prepareRiver(mark)(x, z);
+  }
+
+  function prepareRiver(mark) {
     const {kind, points, levels, w: width, deep: depth, bank, profile} = mark ?? {};
     if (kind !== 'rio' || (profile !== 'U' && profile !== 'V') ||
         !Array.isArray(points) || points.length < 2 || !Array.isArray(levels) || levels.length !== points.length ||
-        ![x, z, width, depth, bank].every(Number.isFinite) || width <= 0 || depth <= 0 || bank <= 0 || bank > width / 2)
+        ![width, depth, bank].every(Number.isFinite) || width <= 0 || depth <= 0 || bank <= 0 || bank > width / 2)
       throw new RangeError('Perfil de río inválido');
 
-    let best = null;
+    const segments = [];
     for (let i = 0; i < points.length; i++) {
       const p = points[i];
       if (!Array.isArray(p) || p.length !== 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(levels[i]))
@@ -35,20 +39,28 @@
         continue;
       }
       const length2 = dx * dx + dz * dz;
-      const dot = (x - ax) * dx + (z - az) * dz;
-      if (!Number.isFinite(length2) || length2 === 0 || !Number.isFinite(dot))
+      if (!Number.isFinite(length2) || length2 === 0)
         throw new RangeError('Proyección de río inválida');
-      const t = clamp(dot / length2, 0, 1);
-      const distance = t === 1 ? hypot(x - p[0], z - p[1]) : hypot(x - ax - t * dx, z - az - t * dz);
-      if (!Number.isFinite(distance)) throw new RangeError('Distancia de río inválida');
-      // En vértices y cruces gana el primer tramo en orden de recorrido.
-      if (best && distance >= best.distance) continue;
-      const level = start === end ? start : (1 - t) * start + t * end;
       const length = hypot(dx, dz);
-      best = {index: i - 1, t, distance, level, width, depth, bank, flowDir: [dx / length, dz / length]};
+      segments.push({index: i - 1, ax, az, bx: p[0], bz: p[1], dx, dz, length2, start, end, flowDir: [dx / length, dz / length]});
     }
-    if (!best) throw new RangeError('Río sin recorrido');
-    return best;
+    if (!segments.length) throw new RangeError('Río sin recorrido');
+    return function sample(x, z) {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) throw new RangeError('Perfil de río inválido');
+      let best = null;
+      for (const {index, ax, az, bx, bz, dx, dz, length2, start, end, flowDir} of segments) {
+        const dot = (x - ax) * dx + (z - az) * dz;
+        if (!Number.isFinite(dot)) throw new RangeError('Proyección de río inválida');
+        const t = clamp(dot / length2, 0, 1);
+        const distance = t === 1 ? hypot(x - bx, z - bz) : hypot(x - ax - t * dx, z - az - t * dz);
+        if (!Number.isFinite(distance)) throw new RangeError('Distancia de río inválida');
+        // En vértices y cruces gana el primer tramo en orden de recorrido.
+        if (best && distance >= best.distance) continue;
+        const level = start === end ? start : (1 - t) * start + t * end;
+        best = {index, t, distance, level, width, depth, bank, flowDir};
+      }
+      return best;
+    };
   }
 
   function inWater(m, x, z) {
@@ -63,6 +75,11 @@
 
   /* Terreno: ondulación suave más rasgos (colina, hoyo, zanja, camino, llano). Se muestrea fino, pero nada se mueve por casillas. */
   function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75, exteriorRelief} = {}) {
+    const rivers = marks.filter(m => m.kind === 'rio');
+    const riverSamples = new Map();
+    for (const m of rivers) {
+      if (Object.hasOwn(m, 'profile') || Object.hasOwn(m, 'levels')) riverSamples.set(m, prepareRiver(m));
+    }
     // origin es el centro mundial. Los vecinos comparten perfil, semilla y paso.
     let exteriorHeight;
     if (exteriorRelief !== undefined) {
@@ -141,7 +158,22 @@
         for(const surface of globalSurfaces) if(surface.rings.reduce((inside,ring)=>inside!==inWater(ring,x,z),false)) path=max(path,surface.value);
       }
       // Un río: el lecho baja en talud suave, así que se entra y se sale caminando; donde haya muelle, se trepa.
-      for (const m of terrainMarks) if (m.kind === 'rio') { const k = 1 - ease(m.w / 2 - m.bank, m.w / 2, line(m.points, x, z)); y += (m.level - m.deep - y) * k; wet = max(wet, k); if (k > .02 && y < m.level + .3) rock = 3; }
+      for (const m of rivers) {
+        const sample = riverSamples.get(m);
+        if (sample) {
+          const {distance, level, width, depth, bank} = sample(x, z);
+          if (distance >= width / 2) continue;
+          const k = m.profile === 'U' ? 1 - ease(width / 2 - bank, width / 2, distance) : max(0, 1 - 2 * distance / width);
+          y = min(y, y + (level - depth - y) * k);
+          wet = max(wet, k);
+          if (k > .02 && y < level + .3) rock = 3;
+        } else {
+          const k = 1 - ease(m.w / 2 - m.bank, m.w / 2, line(m.points, x, z));
+          y += (m.level - m.deep - y) * k;
+          wet = max(wet, k);
+          if (k > .02 && y < m.level + .3) rock = 3;
+        }
+      }
       for (const m of polygonWaters) if (inWater(m,x,z)) {
         y = min(y,m.level-m.deep*ease(0,4,line(m.shore,x,z)));
         wet = 1;
@@ -160,29 +192,70 @@
       const limit = exteriorHeight ? n - 1 : n - 1.001, u = clamp((x + half) / step, 0, limit), v = clamp((z + half) / step, 0, limit);
       const i = exteriorHeight ? min(floor(u), n - 2) : floor(u), j = exteriorHeight ? min(floor(v), n - 2) : floor(v);
       const a = u - i, b = v - j, p = at(i, j), q = at(i + 1, j), r = at(i, j + 1), s = at(i + 1, j + 1); let y, dx, dz; if (a + b <= 1) { dx = q - p; dz = r - p; y = p + dx * a + dz * b; } else { dx = s - r; dz = s - q; y = s - dx * (1 - a) - dz * (1 - b); } const l = hypot(dx / step, 1, dz / step); return {y, n: [-dx / step / l, 1 / l, -dz / step / l]}; }
-    const rivers = marks.filter(m => m.kind === 'rio');
     // El nivel del agua donde la hay, y hacia dónde corre. Sin agua: −∞.
     const wetAt = rivers.length ? Uint8Array.from({length: n * n}, (_, k) => { const x = (k % n) * step - half, z = floor(k / n) * step - half; return rivers.some(m => line(m.points, x, z) < m.w / 2 + 2) ? 1 : 0; }) : null;
-    const water = (x, z) => { for (const m of polygonWaters) if (inWater(m,x,z)) return m.level; if (!wetAt || !wetAt[clamp(Math.round((z + half) / step), 0, n - 1) * n + clamp(Math.round((x + half) / step), 0, n - 1)]) return -Infinity; for (const m of rivers) if (line(m.points, x, z) < m.w / 2 + 1 && ground(x, z).y < m.level) return m.level; return -Infinity; };
-    const flow = (x, z) => { for (const m of rivers) { let best = 1e9, v = null; for (let i = 0; i + 1 < m.points.length; i++) { const a = m.points[i], b = m.points[i + 1], l = hypot(b[0] - a[0], b[1] - a[1]);
-      if (!Number.isFinite(l) || l === 0) continue;
-      const d = line([a, b], x, z);
-      if (d < best) { best = d; v = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } } if (best < m.w / 2) { const k = (m.speed ?? .3) * (1 - ease(m.w * .15, m.w / 2, best)); return [v[0] * k, v[1] * k]; } } return [0, 0]; };
+    const nearRiver = (x, z) => wetAt && wetAt[clamp(Math.round((z + half) / step), 0, n - 1) * n + clamp(Math.round((x + half) / step), 0, n - 1)];
+    function scalarSample(m, x, z) {
+      let distance = 1e9, flowDir = null;
+      for (let i = 0; i + 1 < m.points.length; i++) {
+        const a = m.points[i], b = m.points[i + 1], l = hypot(b[0] - a[0], b[1] - a[1]);
+        if (!Number.isFinite(l) || l === 0) continue;
+        const d = line([a, b], x, z);
+        if (d < distance) {
+          distance = d;
+          flowDir = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+        }
+      }
+      return {distance, flowDir, level: m.level};
+    }
+    function current(mark, sample) {
+      if (!sample?.flowDir || sample.distance >= mark.w / 2) return [0, 0];
+      const k = (mark.speed ?? .3) * (1 - ease(mark.w * .15, mark.w / 2, sample.distance));
+      return [sample.flowDir[0] * k, sample.flowDir[1] * k];
+    }
+    function wetMarkAt(x, z) {
+      for (const mark of polygonWaters) if (inWater(mark, x, z)) return {mark, sample: null, level: mark.level};
+      if (!nearRiver(x, z)) return null;
+      const y = ground(x, z).y;
+      for (const mark of rivers) {
+        const profile = riverSamples.get(mark);
+        const sample = profile ? profile(x, z) : scalarSample(mark, x, z);
+        if (sample.distance < mark.w / 2 + (profile ? 0 : 1) && y < sample.level)
+          return {mark, sample, level: sample.level};
+      }
+      return null;
+    }
+    const water = riverSamples.size ? (x, z) => wetMarkAt(x, z)?.level ?? -Infinity : (x, z) => {
+      for (const m of polygonWaters) if (inWater(m,x,z)) return m.level;
+      if (nearRiver(x, z)) for (const m of rivers) if (line(m.points, x, z) < m.w / 2 + 1 && ground(x, z).y < m.level) return m.level;
+      return -Infinity;
+    };
+    const flow = riverSamples.size ? (x, z) => {
+      const winner = wetMarkAt(x, z);
+      return winner ? current(winner.mark, winner.sample) : [0, 0];
+    } : (x, z) => {
+      for (const m of rivers) {
+        const sample = scalarSample(m, x, z);
+        if (sample.distance < m.w / 2) return current(m, sample);
+      }
+      return [0, 0];
+    };
     function getWaterInfo(x, z) {
       const dry = {type:'none', depth:0, flowDir:[0,0]};
       if (!Number.isFinite(x) || !Number.isFinite(z) || abs(x) > half || abs(z) > half) return dry;
-      const level = water(x, z);
+      const winner = riverSamples.size ? wetMarkAt(x, z) : null;
+      const level = riverSamples.size ? winner?.level : water(x, z);
       if (!Number.isFinite(level)) return dry;
       const depth = max(0, level - ground(x, z).y);
       if (!Number.isFinite(depth) || depth === 0) return dry;
-      const polygon = polygonWaters.find(m => inWater(m, x, z));
-      const mark = polygon || rivers.find(m => m.level === level && line(m.points, x, z) < m.w / 2 + 1);
+      const polygon = winner ? winner.mark.kind === 'agua_poligono' : polygonWaters.find(m => inWater(m, x, z));
+      const mark = winner ? winner.mark : polygon || rivers.find(m => m.level === level && line(m.points, x, z) < m.w / 2 + 1);
       const kind = mark?.type;
       let type = polygon ? 'lake' : 'river';
       if (['costa','puerto','mar_profundo','mar','sea'].includes(kind)) type = 'sea';
       else if (['rio','río','river','canal'].includes(kind)) type = 'river';
       else if (['lago','laguna','estanque','lake','pond'].includes(kind)) type = 'lake';
-      const [vx, vz] = type === 'river' ? flow(x, z) : [0,0], speed = hypot(vx, vz);
+      const [vx, vz] = type === 'river' ? (winner ? current(mark, winner.sample) : flow(x, z)) : [0,0], speed = hypot(vx, vz);
       return {type, depth, flowDir: Number.isFinite(speed) && speed > 0 ? [vx / speed, vz / speed] : [0,0]};
     }
     // El clamp interno sólo protege los índices. La física exterior requiere un sector local.
