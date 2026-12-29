@@ -73,13 +73,32 @@
     })().catch(error => { settlementModule = null; throw error; });
     return settlementModule;
   }
+  function validLayout(layout, id) {
+    const unit = n => Number.isFinite(n) && n >= 0 && n <= 1;
+    const point = p => Array.isArray(p) && p.length === 2 && p.every(unit);
+    const path = (points, size) => Array.isArray(points) && points.length >= size && points.every(point);
+    const nonBlank = value => typeof value === 'string' && value.trim().length > 0;
+    const named = item => nonBlank(item?.name);
+    const typed = item => named(item) && nonBlank(item.type);
+    return layout && (!Object.hasOwn(layout, 'id') || layout.id === id)
+      && ['walls','water','bridges','gates','districts','landmarks'].every(key => Array.isArray(layout[key]))
+      && layout.districts.length > 0
+      && layout.walls.every(w => path(w?.points,2))
+      && layout.water.every(w => typed(w) && path(w.polygon,3))
+      && layout.bridges.every(b => named(b) && path(b.points,2))
+      && layout.gates.every(g => named(g) && point(g.position))
+      && layout.districts.every(d => typed(d) && path(d.polygon,3) && Number.isFinite(d.density) && d.density > 0)
+      && layout.landmarks.every(l => typed(l) && point(l.position));
+  }
   function loadLayout(id) {
     if (!id || !/^[a-z0-9][a-z0-9_-]*$/i.test(id)) return null;
     if (!layoutRequests.has(id)) layoutRequests.set(id,root.fetch(new URL('data/city_layouts/'+id+'.json',modulesUrl))
-      .then(response => {
+      .then(async response => {
         if (response.status === 404) return null;
         if (!response.ok) throw new Error('Plantilla '+id+' — HTTP '+response.status);
-        return response.json();
+        const layout = await response.json();
+        if (!validLayout(layout, id)) throw new Error('Plantilla inválida: '+id);
+        return layout;
       }).catch(() => { layoutRequests.delete(id); return null; }));
     return layoutRequests.get(id);
   }
@@ -91,18 +110,29 @@
     if (old?.mounted) throw new Error('Desmonta antes de entrar al asentamiento.');
     if (!node) throw new Error('El asentamiento activo no existe: ' + session.nodeId);
     const id = 'abierto-' + PT.sum(JSON.stringify([session.map.world.meta.id, node.id]));
-    let planner, plan;
+    function buildSpec(planner, template) {
+      const plan = planner.plan(session.map.world.meta.id,node,template);
+      if (template != null && !plan?.buildings?.some(b => b && !b.compact)) return null;
+      if (old?.live && old.worldSession === session && old.map.localPlan?.key === plan.key) return {reuse:true};
+      const waters = (node.waterIds || []).map(key => session.map.waterById.get(key)).filter(Boolean);
+      return {map:Aldea.worldSite(node, waters, id, plan, planner)};
+    }
+    let spec;
     worldTransition = true;
     try {
-      const [module,template] = await Promise.all([loadSettlement(),loadLayout(node.cityLayoutId)]);
-      planner = module;
-      plan = planner.plan(session.map.world.meta.id,node,template);
+      const [planner,template] = await Promise.all([loadSettlement(),loadLayout(node.cityLayoutId)]);
+      if (template != null) {
+        try { spec = buildSpec(planner,template); }
+        catch { /* La plantilla puede pasar la validación y fallar al construir el asentamiento. */ }
+        if (!spec) layoutRequests.delete(node.cityLayoutId);
+      }
+      spec ||= buildSpec(planner,null);
     } finally { worldTransition = false; }
-    if (old?.live && old.worldSession === session && old.map.localPlan?.key === plan.key) {
+    if (spec.reuse) {
       if (atlas) old.openAtlas(report); else old.panel(false);
       return old;
     }
-    const map = Aldea.worldSite(node, (node.waterIds || []).map(key => session.map.waterById.get(key)).filter(Boolean), id, plan, planner);
+    const {map} = spec;
     const stage = doc.getElementById('mundo'), canvas = stage.querySelector(':scope > canvas'), hud = stage.querySelector(':scope > .m-hud');
     const incomingCanvas = canvas.cloneNode(false), incomingHud = hud.cloneNode(false);
     const note = hud.querySelector('.m-note');
