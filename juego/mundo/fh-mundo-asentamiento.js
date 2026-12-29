@@ -1067,6 +1067,180 @@
     return buildingCatalog.get(id) || null;
   }
 
+  // Diagnóstico de anillo sin accesos. Los radios solo sitúan las torres.
+  // Cada disco o franja se evalúa una vez. La caché de puntos tiene su propio límite.
+  function selectTerrainRing(input) {
+    const fail=reason=>({ok:false,reason});
+    const {center,radius,bearings,offsets,footprint,bounds,sampler,
+      towerRadius:r,wallThickness,overlap,innerDryRadius=0}=input??{};
+    const finite=Number.isFinite;
+    const numbers=(values,min,max)=>Array.isArray(values) && values.length>=min &&
+      values.length<=max && [...values].every(finite);
+    const point=p=>numbers(p,2,2);
+    if (!point(center) || !numbers(bounds,4,4) || bounds[0]>=bounds[2] || bounds[1]>=bounds[3] ||
+        !Array.isArray(footprint) || footprint.length<3 || footprint.length>128 || ![...footprint].every(point) ||
+        !numbers(bearings,3,16) || !numbers(offsets,1,5) ||
+        ![radius,r,wallThickness,overlap,innerDryRadius].every(finite) ||
+        radius<=0 || r<=0 || r>50 || wallThickness<=0 || wallThickness>=2*r ||
+        overlap<0 || innerDryRadius<0 || typeof sampler?.ground!=='function' ||
+        typeof sampler.water!=='function' || (sampler.grade!==undefined && typeof sampler.grade!=='function'))
+      return fail('invalid_input');
+
+    const eps=1e-8, turn=2*Math.PI, half=wallThickness/2;
+    const reach=Math.sqrt(r*r-half*half)-overlap;
+    const choices=[...new Set(offsets.map(d=>radius+d))].sort((a,b)=>b-a);
+    if (!(reach>0) || choices[0]>1000 || choices.at(-1)<=innerDryRadius+r)
+      return fail('invalid_dimensions');
+    const angles=bearings.map(a=>((a%turn)+turn)%turn).sort((a,b)=>a-b);
+    // Cada lado queda en su propio sector abierto salvo por sus extremos.
+    for (const [i,angle] of angles.entries()) {
+      const gap=(angles[i+1]??angles[0]+turn)-angle;
+      if (gap<=eps || gap>=Math.PI-eps) return fail('invalid_bearings');
+    }
+
+    const dist=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+    const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    const limit=footprint.slice();
+    if (dist(limit[0],limit.at(-1))<=eps) limit.pop();
+    const boundary=segments([...limit,limit[0]]);
+    for (const [i,[a,b]] of boundary.entries()) {
+      const next=boundary[(i+1)%boundary.length][1];
+      if (dist(a,b)<=eps || project(next,a,b).d<=eps || project(a,b,next).d<=eps)
+        return fail('invalid_footprint');
+      for (let j=i+2;j<boundary.length;j++) {
+        if (i===0 && j===boundary.length-1) continue;
+        const [c,d]=boundary[j];
+        if (Math.min(project(a,c,d).d,project(b,c,d).d,project(c,a,b).d,project(d,a,b).d)<=eps ||
+            cross(a,b,c)*cross(a,b,d)<0 && cross(c,d,a)*cross(c,d,b)<0)
+          return fail('invalid_footprint');
+      }
+    }
+
+    const step=.25, samples=new Map(), sampleLimit=new RangeError();
+    let evaluations=0;
+    function safe(x,z) {
+      const key=x+','+z;
+      if (samples.has(key)) return samples.get(key);
+      if (samples.size>=4000000) throw sampleLimit;
+      let ok=false;
+      if (x>=bounds[0] && x<=bounds[2] && z>=bounds[1] && z<=bounds[3] &&
+          contains(limit,[x,z]) && sampler.water(x,z)===-Infinity) {
+        const ground=sampler.ground(x,z);
+        const n=ground?.n;
+        const grade=sampler.grade ? sampler.grade(x,z) : ground?.grade ??
+          (n?.[1]>0 ? Math.hypot(n[0],n[2])/n[1] : NaN);
+        ok=finite(ground?.y) && finite(grade) && grade>=0 && grade<=.12;
+      }
+      samples.set(key,ok);
+      return ok;
+    }
+    function disk([x,z]) {
+      if (++evaluations>2000) throw sampleLimit;
+      if (!safe(x,z)) return false;
+      const count=Math.ceil(r/step);
+      for (let i=1;i<=count;i++) {
+        const d=i*r/count, samplesAround=4*Math.ceil(turn*d/(4*step));
+        for (let j=0;j<samplesAround;j++) {
+          const angle=turn*j/samplesAround;
+          if (!safe(x+d*Math.cos(angle),z+d*Math.sin(angle))) return false;
+        }
+      }
+      return true;
+    }
+    function strip({a,length,ux,uz}) {
+      if (++evaluations>2000) throw sampleLimit;
+      const count=Math.ceil(length/step), lanes=Math.ceil(half/step);
+      for (let i=0;i<=count;i++) {
+        const along=i*length/count;
+        for (let j=-lanes;j<=lanes;j++) {
+          const side=half*j/lanes;
+          if (!safe(a[0]+ux*along-uz*side,a[1]+uz*along+ux*side)) return false;
+        }
+      }
+      return true;
+    }
+
+    const layers=angles.map(angle=>choices.map(d=>({
+      d,p:[center[0]+d*Math.cos(angle),center[1]+d*Math.sin(angle)],edges:[]
+    })));
+    for (const [i,layer] of layers.entries()) {
+      for (const from of layer) for (const to of layers[(i+1)%layers.length]) {
+        const a=from.p, b=to.p, length=dist(a,b), area=cross(center,a,b)/2;
+        if (!(length>2*r && area>0 && finite(area))) continue;
+        const ux=(b[0]-a[0])/length, uz=(b[1]-a[1])/length;
+        const wall=[[a[0]+reach*ux,a[1]+reach*uz],[b[0]-reach*ux,b[1]-reach*uz]];
+        from.edges.push({from,to,a,length,area,ux,uz,wall});
+      }
+    }
+
+    // Fijar el primer disco conserva el coste del cierre. En empate gana
+    // la suma de radios y luego el primer recorrido en orden descendente.
+    const better=(p,q)=>!q || p.area>q.area || (p.area===q.area && p.sum>q.sum);
+    function bestCycle(excluded) {
+      let best;
+      for (const start of layers[0]) {
+        let states=new Map([[start,{area:0,sum:0,path:[]}]]);
+        for (let i=0;i<layers.length && states.size;i++) {
+          const next=new Map();
+          for (const [from,state] of states) {
+            if (from.valid===false || excluded.has(from)) continue;
+            for (const edge of from.edges) {
+              if (edge.valid===false || excluded.has(edge) || (i===layers.length-1 && edge.to!==start)) continue;
+              const candidate={area:state.area+edge.area,sum:state.sum+from.d,path:[...state.path,edge]};
+              if (better(candidate,next.get(edge.to))) next.set(edge.to,candidate);
+            }
+          }
+          states=next;
+        }
+        const cycle=states.get(start);
+        if (cycle?.path.length && better(cycle,best)) best=cycle;
+      }
+      return best;
+    }
+
+    function conflict(path) {
+      for (const {from} of path) {
+        for (const edge of path) {
+          if (edge.from!==from && dist(from.p,edge.a)<=2*r) return [from,edge.from];
+          const {t,d}=project(from.p,...edge.wall);
+          if (t>0 && t<1 && d<=r+half) return [from,edge];
+        }
+      }
+    }
+
+    // El óptimo provisional acota los ciclos aún sin muestrear. Un fallo
+    // local elimina el disco o lado para todos los recorridos siguientes.
+    const pending=[new Set()];
+    let best, attempts=0;
+    try {
+      while (pending.length) {
+        if (++attempts>2000) return fail('search_limit');
+        const excluded=pending.pop();
+        const cycle=bestCycle(excluded);
+        if (!cycle || (best && !better(cycle,best))) continue;
+        const pair=conflict(cycle.path);
+        if (pair) {
+          for (const item of pair) pending.push(new Set([...excluded,item]));
+          continue;
+        }
+        if (cycle.path.some(({from})=>!(from.valid??=disk(from.p))) ||
+            cycle.path.some(edge=>!(edge.valid??=strip(edge)))) {
+          pending.push(excluded);
+          continue;
+        }
+        best=cycle;
+      }
+    } catch (error) {
+      return fail(error===sampleLimit?'sample_limit':'terrain_error');
+    }
+    if (!best) return fail('no_safe_cycle');
+    const ring=best.path.map(edge=>edge.a);
+    ring.push([...ring[0]]);
+    return {ok:true,reason:null,angles,radii:best.path.map(edge=>edge.from.d),ring,area:best.area,
+      walls:best.path.map(edge=>edge.wall),towers:ring.slice(1).map(p=>[...p]),reach,
+      seam:Math.max(0,r-Math.hypot(reach,half))};
+  }
+
   // Diagnóstico en metros locales [x,z]. bounds=[minX,minZ,maxX,maxZ],
   // footprint es el polígono límite, road=[inicio radial,salida], bearings en
   // radianes desde +X hacia +Z. offsets son incrementos del radio nominal.
@@ -1351,5 +1525,5 @@
     return draft;
   }
 
-  return Object.freeze({plan,planSettlementDefenses,draftTerrainPerimeter,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
+  return Object.freeze({plan,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
 });
