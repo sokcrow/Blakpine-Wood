@@ -162,6 +162,35 @@
     return land;
   }
 
+  // origin es el centro mundial del primer sector. La muestra [0,0] está en minCorner.
+  // Las filas avanzan en +z y las columnas en +x. Sólo el perímetro regional drena al exterior.
+  function sampleHydrologyRegion({origin, biome, seed, sectorSize = 128, step = 1, sectorCount = 3} = {}) {
+    if (sectorSize !== 128 || step !== 1 || sectorCount !== 3)
+      throw new RangeError('La región requiere 3 × 3 sectores de 128 m con paso de 1 m');
+    const size = sectorSize * sectorCount, cells = sectorSize / step, width = size / step + 1;
+    if (width * width > 262144) throw new RangeError('Región hidrológica demasiado grande');
+    if (!Array.isArray(origin) || origin.length !== 2 || !Number.isFinite(seed))
+      throw new RangeError('Se requieren un origen [x, z] y una semilla finitos');
+    const [ox, oz] = origin;
+    if (![ox, oz].every(v => Number.isFinite(v) && abs(v) <= Number.MAX_SAFE_INTEGER - size))
+      throw new RangeError('Origen fuera del intervalo de muestreo');
+
+    const heights = new Float32Array(width * width);
+    for (let row = 0; row < sectorCount; row++) for (let col = 0; col < sectorCount; col++) {
+      const center = [ox + col * sectorSize, oz + row * sectorSize];
+      const {Y, n} = terrain({size: sectorSize, step, seed, marks: [], exteriorRelief: {origin: center, biome}});
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const y = Y[j * n + i], index = (row * cells + j) * width + col * cells + i;
+        if (!Number.isFinite(y)) throw new RangeError('Altura exterior no finita');
+        if ((row > 0 && j === 0) || (col > 0 && i === 0)) {
+          if (heights[index] !== y) throw new RangeError('Alturas distintas en el borde compartido');
+        } else heights[index] = y;
+      }
+    }
+    const minCorner = [ox - sectorSize / 2, oz - sectorSize / 2];
+    return {width, height: width, step, heights, origin: [ox, oz], minCorner, size, sectorSize, sectorCount};
+  }
+
   // Un muro entre dos puntos con sus huecos: puertas y ventanas de verdad, por las que se pasa y se mira.
   function wall(a, b, y, h, t, holes = [], more = {}, trim) {
     const L = hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], yaw = Math.atan2(d[0], d[1]) - PI / 2, out = [], piece = (u0, u1, y0, y1, k = more, w = t) => { if (u1 - u0 < .02 || y1 - y0 < .02) return; const m = (u0 + u1) / 2; out.push(F.box(a[0] + d[0] * m, y0, a[1] + d[1] * m, u1 - u0, y1 - y0, w, yaw, k)); };
@@ -463,5 +492,5 @@
     const stands = O.workshops(space, spec.tasks, spots);
     return {animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
   }
-  return {terrain, house, wall, things, place, noise};
+  return {terrain, sampleHydrologyRegion, house, wall, things, place, noise};
 });
