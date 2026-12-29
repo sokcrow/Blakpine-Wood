@@ -34,12 +34,15 @@
   const box = (x,z,w,d) => [[x,z],[x+w,z],[x+w,z+d],[x,z+d]];
   const segments = points => points.slice(1).map((b,i)=>[points[i],b]);
 
-  function procedural(type, districts, landmarks, rng) {
+  function procedural(worldId, type, districts, landmarks, rng) {
     const walls=[], gates=[], water=[];
     const [width,depth,stride]=type==='posta'?[.32,.30,.24]:type==='villa'?[.28,.30,.31]:[.21,.26,.24];
-    if (['ciudad','fortaleza'].includes(type)) {
+    const walledTown=worldId==='eirden' && type==='pueblo';
+    if (walledTown || ['ciudad','fortaleza'].includes(type)) {
       walls.push({points:[...box(.1,.1,.8,.8),[.1,.1]]});
-      gates.push({name:'Puerta principal',position:[.5,.9]});
+      if (walledTown) {
+        gates.push({name:'Puerta norte',position:[.5,.1]}, {name:'Puerta sur',position:[.5,.9]});
+      } else gates.push({name:'Puerta principal',position:[.5,.9]});
     }
     if (type==='puerto') water.push({name:'Costa',type:'costa',polygon:box(0,.78,1,.22)});
     return {walls,gates,water,bridges:[],districts:districts.map((kind,i)=>({
@@ -214,7 +217,7 @@
     const key=JSON.stringify([worldId,node.id,node.variantSeed??null,environment.climate,environment.elevation,
       node.cityLayoutId??null,node.biome??null,node.type,node.population??null,!!template]);
     const rng=random(key), [size,low,high,types,landmarks]=profiles[node.type]||profiles.posta;
-    const geometry=template||procedural(node.type,types,landmarks,rng);
+    const geometry=template||procedural(worldId,node.type,types,landmarks,rng);
     const scale=template?Math.max(285,size,Math.min(490,360+8*geometry.districts.length)):size;
     const buildings=[];
     if (worldId==='eirden' && node.id==='M3' && node.type==='villa' && !template) {
