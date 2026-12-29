@@ -19,6 +19,105 @@
   // Por dónde cae un chorro: del labio al vaso, en parábola.
   const arc = (a, b, k, rise = 0) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k * k + rise * 4 * k * (1 - k), a[2] + (b[2] - a[2]) * k];
 
+  // Alturas originales en metros, por filas. El perímetro completo drena al exterior.
+  function buildHydrology({width, height, step, heights} = {}) {
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 3 || height < 3 ||
+        width * height > 262144 || !Number.isFinite(step) || step <= 0)
+      throw new RangeError('Dimensiones o paso inválidos');
+    const n = width * height;
+    if (!(Array.isArray(heights) || ArrayBuffer.isView(heights)) || heights.length !== n)
+      throw new TypeError('Se requiere una altura por celda');
+    const filled = new Float64Array(n), depth = new Float64Array(n);
+    const downstream = new Int32Array(n), accumulation = new Uint32Array(n);
+    const order = new Int32Array(n), heap = new Int32Array(n), seen = new Uint8Array(n);
+    const offsets = [-width-1, -width, -width+1, -1, 1, width-1, width, width+1];
+    const border = i => i < width || i >= n - width || i % width === 0 || i % width === width - 1;
+    const before = (a, b) => filled[a] < filled[b] || (filled[a] === filled[b] && a < b);
+    let size = 0;
+    function push(i, parent) {
+      seen[i] = 1;
+      downstream[i] = parent;
+      filled[i] = parent < 0 ? heights[i] : max(heights[i], filled[parent]);
+      depth[i] = filled[i] - heights[i];
+      let k = size++;
+      while (k > 0) {
+        const p = (k - 1) >> 1;
+        if (!before(i, heap[p])) break;
+        heap[k] = heap[p];
+        k = p;
+      }
+      heap[k] = i;
+    }
+    function pop() {
+      const first = heap[0], last = heap[--size];
+      let k = 0;
+      while (2 * k + 1 < size) {
+        let child = 2 * k + 1;
+        if (child + 1 < size && before(heap[child + 1], heap[child])) child++;
+        if (!before(heap[child], last)) break;
+        heap[k] = heap[child];
+        k = child;
+      }
+      heap[k] = last;
+      return first;
+    }
+    let minHeight = Infinity, maxHeight = -Infinity;
+    for (let i = 0; i < n; i++) {
+      if (!Number.isFinite(heights[i])) throw new TypeError('Altura no finita');
+      minHeight = min(minHeight, heights[i]);
+      maxHeight = max(maxHeight, heights[i]);
+    }
+    if (!Number.isFinite(maxHeight - minHeight)) throw new RangeError('Rango de alturas no finito');
+    for (let i = 0; i < n; i++) if (border(i)) push(i, -1);
+    for (let k = 0; k < n; k++) {
+      const i = order[k] = pop();
+      for (const delta of offsets) {
+        const j = i + delta;
+        if (j >= 0 && j < n && !seen[j] && abs(j % width - i % width) <= 1) push(j, i);
+      }
+    }
+
+    // Cada destino inferior ya salió del montón. En plano se conserva el padre, también anterior.
+    accumulation.fill(1);
+    for (let k = n - 1; k >= 0; k--) {
+      const i = order[k];
+      if (border(i)) continue;
+      let best = -1;
+      for (const delta of offsets) {
+        const j = i + delta;
+        if (filled[j] >= filled[i]) continue;
+        // El paso común se cancela. Los vecinos se recorren por índice ascendente.
+        const diagonal = abs(delta) !== 1 && abs(delta) !== width;
+        const slope = (filled[i] - filled[j]) / (diagonal ? Math.SQRT2 : 1);
+        if (slope > best) {
+          best = slope;
+          downstream[i] = j;
+        }
+      }
+      accumulation[downstream[i]] += accumulation[i];
+    }
+
+    // La primera celda extraída de cada componente D8 desagua fuera de él.
+    const basins = [];
+    seen.fill(0);
+    for (const start of order) {
+      if (!depth[start] || seen[start]) continue;
+      const level = filled[start], cells = [start];
+      seen[start] = 1;
+      for (let k = 0; k < cells.length; k++) {
+        for (const delta of offsets) {
+          const j = cells[k] + delta;
+          if (!seen[j] && depth[j] > 0 && filled[j] === level) {
+            seen[j] = 1;
+            cells.push(j);
+          }
+        }
+      }
+      basins.push({level, cells, spill: {from: start, to: downstream[start]}});
+    }
+    return {filled, depth, downstream, accumulation, basins};
+  }
+
   // ---- dibujo
   const NOISE = `float h2(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y);}
 // Celdas que respiran: la distancia a la frontera entre dos dibuja la red de líneas.
@@ -135,5 +234,5 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
     }
     return {ripple, splash, step, units, top, drop, size: h => { if (spray) spray.material.uniforms.tall.value = h; }, dispose() { nearMap.dispose(); dots.dispose(); top.dispose(); drop.dispose(); if (spray) { scene.remove(spray); spray.material.dispose(); } }};
   }
-  return {table, inside, arc, away, create};
+  return {table, inside, arc, away, create, buildHydrology};
 });
