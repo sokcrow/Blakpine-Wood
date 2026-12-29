@@ -1067,6 +1067,49 @@
     return buildingCatalog.get(id) || null;
   }
 
+  function validateTerrainSegment(a,b,sampler,width=6) {
+    const fail=reason=>({ok:false,reason});
+    const finite=Number.isFinite;
+    const point=p=>Array.isArray(p) && p.length===2 && finite(p[0]) && finite(p[1]);
+    if (!point(a) || !point(b) || !finite(width) || width<=0 ||
+        typeof sampler?.ground!=='function' || typeof sampler.water!=='function' ||
+        (sampler.grade!==undefined && typeof sampler.grade!=='function')) return fail('invalid');
+
+    const dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
+    if (!length) return fail('degenerate');
+    const along=Math.ceil(length/.25), across=2*Math.ceil(width/.5);
+    // Reserve up to three sampler calls per point, including both edges.
+    if ((along+1)*(across+1)*3>200000) return fail('sample_limit');
+    const ds=length/along, dt=width/across;
+    if (!ds || !dt) return fail('degenerate');
+    const previous=[];
+    try {
+      for (let i=0;i<=along;i++) {
+        const cx=i===along ? b[0] : a[0]+dx*(i/along);
+        const cz=i===along ? b[1] : a[1]+dz*(i/along);
+        let left;
+        for (let j=0;j<=across;j++) {
+          const offset=width*(j/across-.5);
+          const x=cx-(dz/length)*offset, z=cz+(dx/length)*offset;
+          if (!finite(x) || !finite(z)) return fail('invalid');
+          if (sampler.water(x,z)!==-Infinity) return fail('wet');
+          const ground=sampler.ground(x,z);
+          if (!finite(ground?.y)) return fail('invalid');
+          const n=ground.n;
+          const grade=sampler.grade ? sampler.grade(x,z) : ground.grade ??
+            (n?.[1]>0 && [n[0],n[1],n[2]].every(finite) ? Math.hypot(n[0],n[2])/n[1] : NaN);
+          if (!finite(grade) || grade<0) return fail('invalid');
+          if (grade>.12+1e-9 || (i>0 && Math.abs(ground.y-previous[j])>(.12+1e-9)*ds) ||
+              (j>0 && Math.abs(ground.y-left)>(.12+1e-9)*dt)) return fail('slope');
+          previous[j]=left=ground.y;
+        }
+      }
+      return {ok:true};
+    } catch {
+      return fail('terrain_error');
+    }
+  }
+
   // Diagnóstico de anillo sin accesos. Los radios solo sitúan las torres.
   // Cada disco o franja se evalúa una vez. La caché de puntos tiene su propio límite.
   function selectTerrainRing(input) {
@@ -1525,5 +1568,5 @@
     return draft;
   }
 
-  return Object.freeze({plan,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
+  return Object.freeze({plan,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,validateTerrainSegment,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
 });
