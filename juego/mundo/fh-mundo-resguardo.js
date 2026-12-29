@@ -34,6 +34,7 @@
       o.solids = list.filter(s => !s.ghost);
       place.space.add(o.solids);
       o.node = list.length ? view.model(list) : null;
+      if (o.node?.userData && typeof o.node.userData === 'object') o.node.userData.shutterHouse = o.house.id;
       if (place.spec?.staticShutterCull === true && o.node) {
         // view.model crea geometrías propias por material y contorno. Omitir las repetidas.
         const owners = new Map();
