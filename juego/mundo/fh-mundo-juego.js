@@ -611,7 +611,49 @@
     people.splice(0, people.length, ...roster);
     // Aquí la gente se viste para el frío: por estar en lo alto, por ser invierno o porque ya cuajó la nieve.
     const wintry = () => (map.chill || 0) >= 8 || sky.view.season === 'invierno' && map.zone !== 'calor' || sky.view.snow > .35;
-    const embody = (p, ready = null, from = null) => { const at = p.at || p.path?.[0] || map.spawn; return dress({seed: p.seed, name: p.name, ...(p.body && {body: p.body}), ...(p.look || {beingId: p.beingId}), ...(p.speciesId && {speciesId: p.speciesId, subraceId: p.subraceId || ''}), ...(wintry() && {clima: 'frio'})}, {...(p.speciesId ? RZ.fit({...B.sheet(p), speciesId: p.speciesId, subraceId: p.subraceId}) : B.sheet(p)), drawn: !!p.drawn}, [at[0], place.land.ground(...at).y, at[1]], p.yaw || 0, e => { if ((e.kind === 'chapuzon' || e.kind === 'moja') && view.knows(e.at)) view.water.splash(e.at[0], e.at[1], e.at[2], .3 + e.force); }, null, null, from || taller).then(m => { if (!alive) { m.b.scabbard?.dispose(); m.b.dispose(); return; } Object.assign(p, m); p.mind = B.mind(p, place, {crew: todos, market, streets, hogar, bienes, say: (t, tone) => trato.voice(p, t, tone)}); if (p.day) p.mind.settle(sky.game.clock.minutes % 1440); p.shade = view.blob(); if (!view.flat) Gentio.figura(THREE, p.b, doc); veil(p.b); p.seed8 = todos.indexOf(p) % 8; p.owed = 0; p.poseInView = false; p.b.group.visible = false; ready?.(p); }); }; for (const p of people) embody(p).catch(error => console.error('[Lumen]',p.id,error));
+    const embody = (p, ready = null, from = null, spawnAt = null) => { const at = spawnAt || p.at || p.path?.[0] || map.spawn; return dress({seed: p.seed, name: p.name, ...(p.body && {body: p.body}), ...(p.look || {beingId: p.beingId}), ...(p.speciesId && {speciesId: p.speciesId, subraceId: p.subraceId || ''}), ...(wintry() && {clima: 'frio'})}, {...(p.speciesId ? RZ.fit({...B.sheet(p), speciesId: p.speciesId, subraceId: p.subraceId}) : B.sheet(p)), drawn: !!p.drawn}, [at[0], spawnAt ? spawnAt[2] : place.land.ground(...at).y, at[1]], p.yaw || 0, e => { if ((e.kind === 'chapuzon' || e.kind === 'moja') && view.knows(e.at)) view.water.splash(e.at[0], e.at[1], e.at[2], .3 + e.force); }, null, null, from || taller).then(m => {
+      const saved = spawnAt && {pack: p.pack, needs: p.needs, routineClock: p.routineClock};
+      let presented = false, initialClock;
+      try {
+        if (!alive) {
+          if (!spawnAt) { m.b.scabbard?.dispose(); m.b.dispose(); }
+          return;
+        }
+        Object.assign(p, m);
+        p.mind = B.mind(p, place, {crew: todos, market, streets, hogar, bienes, say: (t, tone) => trato.voice(p, t, tone)});
+        if (spawnAt) {
+          initialClock = p.routineClock;
+          const before = [...p.w.pos];
+          if (!safeBody(p, spawnAt)) return;
+          if (p.day) p.mind.settle(sky.game.clock.minutes % 1440, false);
+          if (!before.every((v, i) => v === p.w.pos[i]) || !safeBody(p, spawnAt)) return;
+        } else if (p.day) p.mind.settle(sky.game.clock.minutes % 1440);
+        p.shade = view.blob(); if (!view.flat) Gentio.figura(THREE, p.b, doc); veil(p.b); p.seed8 = todos.indexOf(p) % 8; p.owed = 0; p.poseInView = false; p.b.group.visible = false;
+        ready?.(p);
+        presented = true;
+      } finally {
+        if (spawnAt && !presented) {
+          if (p.w === m.w) {
+            p.w.releaseDoor();
+            if (p.w.mode === 'rest') p.w.put([...p.w.rest.from]);
+            p.mind?.day?.clear();
+            faena.clear(p.id);
+            if (p.shade) { view.scene.remove(p.shade); p.shade.geometry.dispose(); p.shade.material.dispose(); }
+            // Sólo descartar datos creados al vestir si la rutina no avanzó.
+            if (p.routineClock === initialClock || p.routineClock == null) {
+              for (const key of Object.keys(saved)) {
+                if (saved[key] == null && p[key] != null) p[key] = saved[key];
+              }
+            }
+            Object.assign(p, {w: null, b: null, limbs: null, mind: null, shade: null, key: null});
+          }
+          m.limbs.detach?.();
+          m.b.scabbard?.dispose();
+          m.b.dispose();
+          m.yard.drop(m.key);
+        }
+      }
+    }); }; for (const p of people) embody(p).catch(error => console.error('[Lumen]',p.id,error));
     /* Vestir y soltar cuerpos según te mueves. No hay tope: entra gente mientras el juego vaya fluido (fh-mundo-gentio). El número es lo que cabe siempre, aunque el aparato vaya justo. */
     const near_ = [], aforo = Gentio.aforo(view.state.shadows ? 24 : 14, root.navigator?.deviceMemory); let hunt = 0, dressing = false, still_ = 0;
     // Con procesador y memoria de sobra, dos talleres visten vecinos a la vez y la calle se llena en la mitad del tiempo.
@@ -619,16 +661,119 @@
     // Un lugar de la calle, cerca y fuera de tu vista: la gente llega caminando, no aparece.
     function corner(p) { const w = p.w; for (const q of T.promenade(map).points.map(q => [q, hypot(q[0] - me.pos[0], q[1] - me.pos[2]) + Math.random() * 12]).filter(q => q[1] > 12 && q[1] < Vecinos.OUT - 6).sort((a, b) => a[1] - b[1]).map(v => v[0])) { const y = place.space.floorAt(q[0], q[1], 2.2).y; if (p.mind.map.stand(q[0], y, q[1]) === 1 && !view.knows([q[0], y, q[1]])) { w.put([q[0], y, q[1]]); return true; } } return false; }
     const dist = p => hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]);
-    function leaves(p) { drop_(p.w); p.w.releaseDoor(); if (p.w.mode === 'rest') p.w.put([...p.w.rest.from]); p.mind.day?.clear(); faena.step(p.id, p.w, false, 0, last / 1000); const a=people.indexOf(p), b=near_.indexOf(p); if(a>=0)people.splice(a,1); if(b>=0)near_.splice(b,1); if (p.hung) { view.scene.remove(p.hung); p.hung.traverse?.(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); } p.hung = p.lamp = null; view.scene.remove(p.shade); p.shade.geometry.dispose(); p.shade.material.dispose(); p.limbs.detach?.(); p.b.scabbard?.dispose(); p.b.dispose(); (p.yard || shop).drop(p.key); Object.assign(p, {w: null, b: null, limbs: null, mind: null, shade: null, known: false, saw: false, spots: false, memo: null, how: null, heed: null, mate: null, chat: 0, alert: 0, sure: false, seen: 0, rolled: null, wary: 0}); }
+    function leaves(p, unpresented = false) { if (!unpresented) drop_(p.w); p.w.releaseDoor(); if (p.w.mode === 'rest') p.w.put([...p.w.rest.from]); p.mind.day?.clear(); faena.step(p.id, p.w, false, 0, last / 1000); const a=people.indexOf(p), b=near_.indexOf(p); if(a>=0)people.splice(a,1); if(b>=0)near_.splice(b,1); if (p.hung) { view.scene.remove(p.hung); p.hung.traverse?.(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); } p.hung = p.lamp = null; view.scene.remove(p.shade); p.shade.geometry.dispose(); p.shade.material.dispose(); p.limbs.detach?.(); p.b.scabbard?.dispose(); p.b.dispose(); (p.yard || shop).drop(p.key); Object.assign(p, {w: null, b: null, limbs: null, mind: null, shade: null, known: false, saw: false, spots: false, memo: null, how: null, heed: null, mate: null, chat: 0, alert: 0, sure: false, seen: 0, rolled: null, wary: 0}); }
+    // La rutina puede cambiar la posición al asentarse. Comprobar también el cuerpo final.
+    function hiddenEntry(pos, height = 1.6) {
+      if (party || root.FHMundoJuntos?.session_ || !pos || !me?.pos || typeof view.knows !== 'function') return false;
+      const x = pos[0], y = pos[1], z = pos[2];
+      if (![x, y, z, me.pos[0], me.pos[1], me.pos[2], height].every(Number.isFinite) || height <= 0) return false;
+      return hypot(x - me.pos[0], z - me.pos[2]) >= 2 && !view.knows([x, y, z]) && !view.knows([x, y + height, z]);
+    }
+    function vacant(x, z, p) {
+      for (const a of people) {
+        if (a !== p && a.w && !(hypot(x - a.w.pos[0], z - a.w.pos[2]) >= 1)) return false;
+      }
+      for (const turn of vistiendo) {
+        if (turn.p !== p && turn.anchor && hypot(x - turn.anchor[0], z - turn.anchor[1]) < 1) return false;
+      }
+      return true;
+    }
+    function safeBody(p, [x, z]) {
+      const pos = p.w.pos;
+      return hiddenEntry(pos, p.w.height) && pos[0] === x && pos[2] === z && dist(p) <= Vecinos.OUT &&
+        vacant(x, z, p) && p.mind.map.stand(...pos) === 1;
+    }
+    function entryAt(x, z) {
+      const d = hypot(x - me.pos[0], z - me.pos[2]);
+      if (!(d >= 2 && d <= Vecinos.OUT) || !vacant(x, z)) return null;
+      const y = place.space.floorAt?.(x, z, 2.2)?.y;
+      if (!hiddenEntry([x, y, z])) return null;
+      walkable ||= root.FHMundoRuta.map(place.space, me.who);
+      return walkable.stand(x, y, z) === 1 ? [x, z, y] : null;
+    }
+    function streetEntries() {
+      const core = new Set(T.promenade(map).points), seen = new Set(), entries = [];
+      function sample(x, z) {
+        if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+        const key = x + ',' + z;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const point = entryAt(x, z);
+        if (point) entries.push(point);
+      }
+      for (const q of core) sample(q?.[0], q?.[1]);
+      const {points = [], links = []} = map.streets || {};
+      for (const [a, b] of links) {
+        // El mismo sentido de cálculo evita diferencias de redondeo en enlaces inversos.
+        const from = points[min(a, b)], to = points[max(a, b)];
+        if (!core.has(from) || !core.has(to)) continue;
+        const dx = to[0] - from[0], dz = to[1] - from[1];
+        const steps = Math.ceil(hypot(dx, dz) / 4);
+        if (!Number.isSafeInteger(steps)) continue;
+        for (let i = 1; i < steps; i++) sample(from[0] + dx * (i / steps), from[1] + dz * (i / steps));
+      }
+      return entries;
+    }
+    function streetEntry(points, x, z, id) {
+      let best = null, score = Infinity, hash = 0;
+      for (const c of String(id)) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+      for (const q of points) {
+        const d = hypot(q[0] - x, q[1] - z);
+        if (d < 3 || d > 20) continue;
+        const delta = abs(d - (3 + hash % 18));
+        if (!best || delta < score || (delta === score && (q[0] < best[0] || (q[0] === best[0] && q[1] < best[1])))) {
+          best = q;
+          score = delta;
+        }
+      }
+      return best;
+    }
     function company(dt) {
       if (!streaming.length || (hunt -= dt) > 0) return; hunt = .8; living?.(sky.view.minute || 0);
       // Alguien de la pelea que aquí todavía no tenía cuerpo: primero él.
       const due = !dressing && combate.wants?.(); if (due) { dressing = true; embody(due, () => { people.push(due); if (streaming.includes(due)) near_.push(due); }).catch(error => console.error('[Lumen vecinos]', due.id, error)).finally(() => { dressing = false; }); }
       if (combate.on || combate.talking || sky.view.moving || ley?.asking) return; const wet = sky.view.rain > .04;
       const retained = p => p.known || !!p.memo || p.chat > 0 || p.mind?.want !== 'rutina' || trato.talking === p || trato.rumor?.pair?.includes(p);
-      const {gone, next} = Vecinos.pick(streaming.filter(p => !(wet && p.stray && !p.w) && ![...vistiendo].some(v => v.p === p)), near_, me.pos, sky.game.clock.minutes % 1440, place, max(1, aforo.room(near_.length + vistiendo.size) - vistiendo.size), retained);
-      for (const p of gone) leaves(p); const yard = yards.find(y => ![...vistiendo].some(v => v.yard === y)); if (!next || !yard || dressing) return; const p = next, turn = {p, yard}; vistiendo.add(turn); hunt = .1;
-      embody(p, () => { const passing = p.day && T.agenda(p, sky.game.clock.minutes).stroll; if (dist(p) > Vecinos.IN && passing && corner(p)) p.mind.day.resume(); else if (dist(p)>Vecinos.OUT) { leaves(p); return; } else if (p.day && view.knows(p.w.pos)) { if (still_ > 15 && passing && corner(p)) p.mind.day.resume(); else if (p.stray) { if (still_ > 15) { leaves(p); return; } } const home = place.houses.find(h => h.id === p.home); const n = home && root.FHMundoVida.nestOf(home, place, p.mind.map); if (n && hypot(n[0]-me.pos[0],n[2]-me.pos[2])<Vecinos.OUT && !view.knows(n)) { p.mind.day.clear(); p.w.put([...n]); p.mind.day.resume(); } } people.push(p); near_.push(p); }).catch(error => console.error('[Lumen vecinos]', p.id, error)).finally(() => { vistiendo.delete(turn); hunt = min(hunt, .1); });
+      const minutes = sky.game.clock.minutes % 1440, anchors = map.fogNpcSafe === true ? new Map() : null;
+      let streetsHidden;
+      const candidates = streaming.filter(p => {
+        if ((wet && p.stray && !p.w) || [...vistiendo].some(v => v.p === p)) return false;
+        if (!anchors || p.w) return true;
+        if (party || root.FHMundoJuntos?.session_ || p.busy || p.gone) return false;
+        const job = Vecinos.whereabouts?.(p, minutes, place), at = job?.at;
+        if (!Array.isArray(at) || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) return false;
+        const [x, z] = at;
+        if (!me?.pos || hypot(x - me.pos[0], z - me.pos[2]) > Vecinos.OUT + 20) return false;
+        const agenda = p.day && T.agenda(p, minutes);
+        const mobile = job.errand || job.stroll || job.roam || p.watch || agenda?.stroll ||
+          [job.kind, job.work, job.action, job.task, job.job, job.type, job.act, agenda?.work]
+            .some(k => ['compra', 'pasea', 'ronda', 'oficio'].includes(k));
+        if (mobile) streetsHidden ||= streetEntries();
+        const anchor = mobile ? streetEntry(streetsHidden, x, z, p.id) : entryAt(x, z);
+        if (!anchor) return false;
+        anchors.set(p, anchor);
+        return true;
+      });
+      const {gone, next} = Vecinos.pick(candidates, near_, me.pos, minutes, place, max(1, aforo.room(near_.length + vistiendo.size) - vistiendo.size), retained);
+      for (const p of gone) leaves(p); const yard = yards.find(y => ![...vistiendo].some(v => v.yard === y)); if (!next || !yard || dressing) return;
+      const p = next, turn = {p, yard, anchor: anchors?.get(p)};
+      if (anchors && (!turn.anchor || p.w)) return;
+      vistiendo.add(turn); hunt = .1;
+      embody(p, () => {
+        if (!anchors) {
+          const passing = p.day && T.agenda(p, sky.game.clock.minutes).stroll;
+          if (dist(p) > Vecinos.IN && passing && corner(p)) p.mind.day.resume();
+          else if (dist(p) > Vecinos.OUT) { leaves(p); return; }
+          else if (p.day && view.knows(p.w.pos)) {
+            if (still_ > 15 && passing && corner(p)) p.mind.day.resume();
+            else if (p.stray && still_ > 15) { leaves(p); return; }
+            const home = place.houses.find(h => h.id === p.home);
+            const n = home && root.FHMundoVida.nestOf(home, place, p.mind.map);
+            if (n && hypot(n[0]-me.pos[0],n[2]-me.pos[2])<Vecinos.OUT && !view.knows(n)) { p.mind.day.clear(); p.w.put([...n]); p.mind.day.resume(); }
+          }
+        }
+        people.push(p); near_.push(p);
+      }, yard, turn.anchor).catch(error => console.error('[Lumen vecinos]', p.id, error)).finally(() => { vistiendo.delete(turn); hunt = min(hunt, .1); });
     }
     const living = streaming.length && bienes ? Vecinos.absent({list: streaming.filter(p => !p.stray), on: () => near_, people: map.people, market, hogar, bienes, place}) : null;
     const bare = () => !!me.armed && me.draw > .5, focus = () => !!me.armed?.focus;
