@@ -167,12 +167,17 @@
     return starts[index % starts.length] + stems[floor(index / starts.length) % stems.length] +
       endings[floor(index / (starts.length * stems.length)) % endings.length];
   }
-  function siteDraft(node, plan) {
-    const {scale,environment} = plan;
+  function siteParams(node, plan) {
+    const {environment} = plan;
     const {climate,temperatureC,traits} = environment;
     const zone = temperatureC <= 7 ? 'nieve' : ['arido','calido'].includes(climate) ? 'calor' : 'templado';
     const cold = traits.includes('nieve'), upland = traits.includes('terrazas');
     const seed = Number.isInteger(node.variantSeed) ? node.variantSeed % MOST : floor(dice(plan.key)() * MOST);
+    return {zone,cold,upland,seed};
+  }
+  function siteDraft(node, plan) {
+    const {scale} = plan;
+    const {zone,cold,upland,seed} = siteParams(node,plan);
     const base=create({zone,size:node.type==='ciudad'?'grande':'mediana',seed});
     return {zone,cold,upland,seed,base,land:{...base.land,size:(scale/2+16)*2,step:scale>300?1.6:1,wave:upland?1.7:.6,marks:[]}};
   }
@@ -181,49 +186,20 @@
     if (node.waterIds?.length || plan.geometry?.water?.length) return null;
     return siteDraft(node,plan).land;
   }
-  const localSites = new Map();
-  function worldSite(node, waters, sessionKey, plan, {contains,project,segments}) {
-    if (localSites.has(plan.key)) return localSites.get(plan.key);
-    const [worldId] = JSON.parse(plan.key);
-    const displayName = worldSiteName(node, worldId);
-    const {scale,geometry,environment,buildings} = plan;
-    const {climate,temperatureC,traits,materials} = environment;
-    const {zone,cold,upland,seed,base,land} = siteDraft(node,plan);
-    const Z=ZONES[zone], L=logic(temperatureC), to=p=>p.map(v=>(v-.5)*scale);
-    const things=[], marks=[], spots={}, signs=[], people=[], shops={}, homes=[], points=[], links=[], waterSites=[];
+  function siteParts(upland) {
+    const things=[], marks=[], spots={}, signs=[];
     const add=(kind,[x,z],more={})=>things.push({kind,x,z,...more});
     const sign=(name,at)=>signs.push([name,...at,at]);
     const point=(name,at,yaw=0)=>{ spots[name]={at,yaw}; return at; };
     const flat=([x,z],w,d,yaw=0)=>marks.push({kind:'llano',x,z,w,d,yaw,y:0,soft:upland?1.4:3});
-    const graph=!geometry.blocked && buildings.every(lot=>lot.access) && geometry.roadGraph;
-    const huesar=worldId==='eirden' && node.id==='PB-JAU3' && graph;
-    const indexOf=p=>{
-      const i=graph?points.findIndex(q=>hypot(q[0]-p[0],q[1]-p[1])<1e-7):-1;
-      return i<0?points.push(p)-1:i;
-    };
-    const path=(a,b,w=2.1)=>{
-      const from=indexOf(a), end=indexOf(b);
-      if(from===end) return;
-      marks.push({kind:'camino',points:[points[from],points[end]],w});
-      links.push([from,end]);
-    };
-    if(graph) {
-      const nodes=graph.points.map(to);
-      // Las dos aceras pueden compartir la misma proyección sobre el eje.
-      for(const [i,[from,end]] of graph.links.entries()) {
-        const a=nodes[from], b=nodes[end], width=i<graph.main.length-1?graph.widthMain:graph.widthBranch;
-        const cuts=buildings.filter(lot=>lot.access.link===i).map(lot=>to(lot.access.point));
-        cuts.sort((p,q)=>project(p,a,b).t-project(q,a,b).t);
-        for(const [start,finish] of segments([a,...cuts,b])) path(start,finish,width);
-      }
-      const [x,z]=nodes[graph.plaza];
-      marks.push({kind:'llano',x,z,w:10,d:10,y:0,soft:.6,path:1,stone:true});
-    }
-    const polygons=geometry.water.map(w=>({
-      ...w,kind:'agua_poligono',polygon:w.polygon.map(to),level:-.55,deep:w.type==='costa'?4:2.7,speed:w.type==='rio'?.25:.02
-    }));
-    marks.push(...polygons);
-    const wet=p=>polygons.some(w=>contains(w.polygon,p));
+    return {things,marks,spots,signs,add,sign,point,flat};
+  }
+  function siteObstacles(node, plan, {project,segments}, opts={}) {
+    const {geometry,scale,environment} = plan;
+    const {zone,cold,upland,seed} = opts.draft ?? siteParams(node,plan);
+    const {huesar} = opts;
+    const Z=ZONES[zone], L=logic(environment.temperatureC), to=p=>p.map(v=>(v-.5)*scale);
+    const {things,marks,spots,signs,add,sign,point,flat}=siteParts(upland);
     const gates=geometry.gates.map(g=>({...g,at:to(g.position)}));
     for (const {points} of geometry.walls) for (const [a,b] of segments(points.map(to))) {
       const length=hypot(b[0]-a[0],b[1]-a[1]);
@@ -281,6 +257,56 @@
         } else add(l.type==='plaza'?'fuente':'banco',at);
       }
     }
+    return {things,marks,spots,signs,gates};
+  }
+  const localSites = new Map();
+  function worldSite(node, waters, sessionKey, plan, api) {
+    if (localSites.has(plan.key)) return localSites.get(plan.key);
+    const {contains,project,segments}=api;
+    const [worldId] = JSON.parse(plan.key);
+    const displayName = worldSiteName(node, worldId);
+    const {scale,geometry,environment,buildings} = plan;
+    const {climate,temperatureC,traits,materials} = environment;
+    const draft=siteDraft(node,plan);
+    const {zone,cold,upland,seed,base,land} = draft;
+    const Z=ZONES[zone], L=logic(temperatureC), to=p=>p.map(v=>(v-.5)*scale);
+    const {things,marks,spots,signs,add,sign,point,flat}=siteParts(upland);
+    const people=[], shops={}, homes=[], points=[], links=[], waterSites=[];
+    const graph=!geometry.blocked && buildings.every(lot=>lot.access) && geometry.roadGraph;
+    const huesar=worldId==='eirden' && node.id==='PB-JAU3' && graph;
+    const indexOf=p=>{
+      const i=graph?points.findIndex(q=>hypot(q[0]-p[0],q[1]-p[1])<1e-7):-1;
+      return i<0?points.push(p)-1:i;
+    };
+    const path=(a,b,w=2.1)=>{
+      const from=indexOf(a), end=indexOf(b);
+      if(from===end) return;
+      marks.push({kind:'camino',points:[points[from],points[end]],w});
+      links.push([from,end]);
+    };
+    if(graph) {
+      const nodes=graph.points.map(to);
+      // Las dos aceras pueden compartir la misma proyección sobre el eje.
+      for(const [i,[from,end]] of graph.links.entries()) {
+        const a=nodes[from], b=nodes[end], width=i<graph.main.length-1?graph.widthMain:graph.widthBranch;
+        const cuts=buildings.filter(lot=>lot.access.link===i).map(lot=>to(lot.access.point));
+        cuts.sort((p,q)=>project(p,a,b).t-project(q,a,b).t);
+        for(const [start,finish] of segments([a,...cuts,b])) path(start,finish,width);
+      }
+      const [x,z]=nodes[graph.plaza];
+      marks.push({kind:'llano',x,z,w:10,d:10,y:0,soft:.6,path:1,stone:true});
+    }
+    const polygons=geometry.water.map(w=>({
+      ...w,kind:'agua_poligono',polygon:w.polygon.map(to),level:-.55,deep:w.type==='costa'?4:2.7,speed:w.type==='rio'?.25:.02
+    }));
+    marks.push(...polygons);
+    const wet=p=>polygons.some(w=>contains(w.polygon,p));
+    const obstacles=siteObstacles(node,plan,api,{draft,huesar});
+    const {gates}=obstacles;
+    things.push(...obstacles.things);
+    marks.push(...obstacles.marks);
+    Object.assign(spots,obstacles.spots);
+    signs.push(...obstacles.signs);
     const labels={posada:'Posada',tienda:'Tienda',almacen:'Almacén',cuartel:'Cuartel',gremio:'Gremio',aduana:'Aduana',
       herreria:plan.smith==='city_swordsmith'?'Espadero':'Herrería'};
     for(const [i,lot] of buildings.entries()) {
@@ -409,5 +435,5 @@
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, worldSite, landDraft, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, worldSite, siteObstacles, landDraft, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });
