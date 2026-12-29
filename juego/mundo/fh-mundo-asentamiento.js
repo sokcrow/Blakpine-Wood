@@ -199,7 +199,7 @@
     const roads=links.map(([from,to],i)=>({
       a:points[from],b:points[to],width:i<main.length-1?widthMain:widthBranch
     }));
-    const [px,pz]=points[plaza];
+    const [px,pz]=roadGraph.plazaCenter??points[plaza];
     function reason(candidate) {
       const {position:p,district,radius,yaw,access}=candidate;
       const cause=rejection(p,districts[district],radius);
@@ -246,21 +246,22 @@
     return enter>exit;
   }
 
+  function compatible(a,b,scale) {
+    const gap=a.radius+b.radius+.005;
+    return (Math.abs(a.position[0]-b.position[0])>gap || Math.abs(a.position[1]-b.position[1])>gap) &&
+      corridorClear(a,b,scale) && corridorClear(b,a,scale);
+  }
+
   function selectRoadLots({roadValidCandidates,districts},scale) {
     const quota=4;
     const groups=districts.map((_,i)=>roadValidCandidates.filter(c=>c.district===i));
     const selected=[];
-    function compatible(a,b) {
-      const gap=a.radius+b.radius+.005;
-      return (Math.abs(a.position[0]-b.position[0])>gap || Math.abs(a.position[1]-b.position[1])>gap) &&
-        corridorClear(a,b,scale) && corridorClear(b,a,scale);
-    }
     function search(district,start,needed) {
       if (district===groups.length) return true;
       const group=groups[district];
       for (let i=start;i<=group.length-needed;i++) {
         const lot=group[i];
-        if (!selected.every(other=>compatible(lot,other))) continue;
+        if (!selected.every(other=>compatible(lot,other,scale))) continue;
         selected.push(lot);
         const complete=needed===1 ? search(district+1,0,quota) : search(district,i+1,needed-1);
         if (complete) return true;
@@ -335,6 +336,15 @@
   const roadPoint=p=>Array.isArray(p) && p.length===2 && [...p].every(v=>Number.isFinite(v) && v>=0 && v<=1);
   const roadFailure=reason=>({graph:null,reason});
 
+  const roadDistance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  function roadPerimeter(wallInput) {
+    const lines=wallInput.map(w=>w.points);
+    const area=l=>Math.abs(l.slice(1).reduce((sum,p,i)=>sum+l[i][0]*p[1]-l[i][1]*p[0],0));
+    const closed=lines.filter(l=>l.length>=4 && roadDistance(l[0],l.at(-1))<=1e-9 && area(l)>1e-9)
+      .sort((a,b)=>area(b)-area(a));
+    return closed[0] || (!lines.length?[[0,0],[1,0],[1,1],[0,1],[0,0]]:null);
+  }
+
   // El ancla sustituye a la plaza solo para buscar el recorrido entre puertas.
   function buildTerrainRoadGraph(geometry, scale, sampler, select, plaza) {
     const eps=1e-9, same=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<=eps;
@@ -354,9 +364,7 @@
     const wallInput=geometry.walls===undefined?[]:geometry.walls;
     if (!Array.isArray(wallInput) || [...wallInput].some(w=>!w || !Array.isArray(w.points) || w.points.length<2 || ![...w.points].every(roadPoint))) return roadFailure('invalid_walls');
     const lines=wallInput.map(w=>w.points);
-    const area=l=>Math.abs(l.slice(1).reduce((sum,p,i)=>sum+l[i][0]*p[1]-l[i][1]*p[0],0));
-    const closed=lines.filter(l=>l.length>=4 && same(l[0],l.at(-1)) && area(l)>eps).sort((a,b)=>area(b)-area(a));
-    const ring=closed[0] || (!lines.length?[[0,0],[1,0],[1,1],[0,1],[0,0]]:null);
+    const ring=roadPerimeter(wallInput);
     if (!ring) return roadFailure('no_closed_perimeter');
     const walls=(lines.length?lines:[ring]).flatMap(l=>l.slice(1).map((b,i)=>[l[i],b])).filter(([a,b])=>!same(a,b));
     const perimeter=segments(ring);
@@ -455,6 +463,82 @@
     return winner?{graph:winner.graph,reason:null}:roadFailure('no_free_anchor_corridor');
   }
 
+  function extendRoadBranches(input) {
+    if(!input||typeof input!=='object'||Array.isArray(input))return {graph:null,reason:'invalid_input',deficits:[]};
+    const {geometry,graph,scale,sampler,clearCorridor,scoreDistrict,minBranchMeters=10}=input;
+    const fail=reason=>({graph:null,reason,deficits:[]}), eps=1e-8;
+    if(!Number.isFinite(minBranchMeters)||minBranchMeters<10||minBranchMeters>14)return fail('invalid_branch_minimum');
+    const point=p=>Array.isArray(p)&&p.length===2&&[...p].every(v=>Number.isFinite(v)&&v>=0&&v<=1);
+    const same=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<eps;
+    const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    const on=(p,a,b)=>Math.abs(cross(a,b,p))<eps&&p[0]>=Math.min(a[0],b[0])-eps&&p[0]<=Math.max(a[0],b[0])+eps&&p[1]>=Math.min(a[1],b[1])-eps&&p[1]<=Math.max(a[1],b[1])+eps;
+    const intersects=(a,b,c,d)=>on(a,c,d)||on(b,c,d)||on(c,a,b)||on(d,a,b)||cross(a,b,c)*cross(a,b,d)<-eps*eps&&cross(c,d,a)*cross(c,d,b)<-eps*eps;
+    const inside=(p,poly)=>{let yes=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(on(p,a,b))return false;if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;}return yes;};
+    const dense=(a,p)=>Array.isArray(a)&&[...a].every(p);
+    if(!dense(geometry?.districts,d=>!!d)||!dense(graph?.points,point)||!dense(graph?.main,i=>Number.isInteger(i)&&graph.points[i])||graph.main.length<2||!Number.isFinite(scale)||scale<=0||typeof clearCorridor!=='function'||typeof scoreDistrict!=='function')return fail('invalid_input');
+    const seen=new Set();
+    if(!dense(graph.links,l=>{if(!dense(l,i=>Number.isInteger(i)&&graph.points[i])||l.length!==2||l[0]===l[1])return false;const key=[...l].sort((a,b)=>a-b).join(':');if(seen.has(key))return false;seen.add(key);return true;}))return fail('invalid_links');
+    if(new Set(graph.main).size!==graph.main.length||!graph.main.slice(1).every((i,j)=>graph.links[j]?.[0]===graph.main[j]&&graph.links[j]?.[1]===i))return fail('invalid_main_order');
+    if(!Number.isInteger(graph.plaza)||!graph.main.includes(graph.plaza)||!dense(graph.entrances,i=>Number.isInteger(i)&&graph.main.includes(i))||graph.entrances.length!==2||graph.entrances[0]!==graph.main[0]||graph.entrances[1]!==graph.main.at(-1))return fail('invalid_anchors');
+    const connected=new Set([graph.main[0]]);for(let i=0;i<graph.points.length;i++)for(const [a,b] of graph.links)if(connected.has(a)||connected.has(b)){connected.add(a);connected.add(b);}
+    if(connected.size!==graph.points.length)return fail('disconnected_graph');
+    if(geometry.districts.some(d=>!dense(d.polygon,point)||d.polygon.length<3))return fail('invalid_districts');
+    const wallInput=geometry.walls===undefined?[]:geometry.walls;
+    if(!dense(wallInput,w=>!!w&&dense(w.points,point)&&w.points.length>=2))return fail('invalid_walls');
+    const ring=roadPerimeter(wallInput);
+    if(!ring)return fail('no_closed_perimeter');
+    const walls=wallInput.flatMap(w=>w.points.slice(1).map((b,i)=>[w.points[i],b]));
+    const aim=poly=>{const xs=poly.map(p=>p[0]),zs=poly.map(p=>p[1]),lo=[Math.min(...xs),Math.min(...zs)],hi=[Math.max(...xs),Math.max(...zs)],out=[];for(const x of [.25,.5,.75])for(const z of [.25,.5,.75]){const p=[lo[0]+(hi[0]-lo[0])*x,lo[1]+(hi[1]-lo[1])*z];if(inside(p,poly))out.push(p);}return out;};
+    const scores=g=>geometry.districts.map((d,i)=>{const v=scoreDistrict(i,g);if(!Number.isFinite(v?.count)||!Number.isFinite(v?.target)||v.count<0||v.target<0)throw Error();return {district:i,type:d.type,count:v.count,target:v.target,missing:Math.max(0,v.target-v.count)};});
+    const projection=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/(dx*dx+dz*dz||1)));return [a[0]+t*dx,a[1]+t*dz];};
+    let current=structuredClone(graph),counts,added=[];
+    try{counts=scores(current);}catch{return fail('score_error');}
+    for(let round=0;round<geometry.districts.length*2;round++){
+      let best=null;
+      for(const d of counts.filter(d=>d.missing>0))for(const target of aim(geometry.districts[d.district].polygon))for(let i=1;i<current.main.length;i++){
+        const a=current.points[current.main[i-1]],b=current.points[current.main[i]],from=projection(target,a,b);
+        const length=Math.hypot(from[0]-target[0],from[1]-target[1]);
+        const nearest=Math.min(...current.main.slice(1).map((v,j)=>{const p=projection(target,current.points[current.main[j]],current.points[v]);return Math.hypot(p[0]-target[0],p[1]-target[1]);}));
+        if(length>nearest+eps||length*scale<minBranchMeters-eps||!inside(target,ring)||!inside([(from[0]+target[0])/2,(from[1]+target[1])/2],ring)||walls.some(([p,q])=>intersects(from,target,p,q)))continue;
+        const clash=current.links.some(([u,v])=>{const p=current.points[u],q=current.points[v];if(!intersects(from,target,p,q))return false;return !on(from,p,q)||Math.abs(cross(p,q,target))<eps||on(target,p,q);});
+        if(clash)continue;
+        const points=current.points.map(p=>[...p]),main=[...current.main],previousBranches=current.links.slice(main.length-1).map(l=>[...l]);
+        let junction=same(from,a)?main[i-1]:same(from,b)?main[i]:points.push(from)-1;
+        if(junction===points.length-1&&!same(from,a)&&!same(from,b))main.splice(i,0,junction);
+        const end=points.push(target)-1,links=[...main.slice(1).map((v,j)=>[main[j],v]),...previousBranches,[junction,end]];
+        const next={...current,points,main,links,widthBranch:2.75};let measured,cost;
+        try{if(clearCorridor([from,target],scale,{widthMain:2.75,approachMeters:0})!==true)continue;
+          cost=typeof sampler?.cost==='function'?sampler.cost([from,target],scale):Math.hypot(target[0]-from[0],target[1]-from[1])*scale;if(!Number.isFinite(cost)||cost<0)continue;measured=scores(next);
+        }catch{return fail('callback_error');}
+        if(measured.some((m,j)=>m.count<counts[j].count||m.target!==counts[j].target))continue;
+        const gain=measured.reduce((sum,m,j)=>sum+counts[j].missing-m.missing,0);
+        if(gain>0&&(!best||gain>best.gain||(gain===best.gain&&cost<best.cost-eps)))best={next,measured,gain,cost,district:d.district};
+      }
+      if(!best)break;
+      current=best.next;counts=best.measured;added.push({district:best.district,gain:best.gain,cost:best.cost});
+    }
+    const deficits=counts.filter(d=>d.missing>0);
+    return {graph:current,reason:deficits.length?'district_deficit':null,deficits,added};
+  }
+
+  // Diagnóstico únicamente: no altera solares, geometría ni el grafo materializado.
+  function districtRoadDraft(geometry, buildings, graph, scale, sampler, clearCorridor, minBranchMeters) {
+    const targets=geometry.districts.map((_,i)=>buildings.filter(b=>b.district===i&&!b.compact).length);
+    const cache=new WeakMap();
+    function score(g) {
+      if(cache.has(g))return cache.get(g);
+      const candidateGeometry={...geometry,roadGraph:g};
+      candidateGeometry.roadCandidates=roadCandidates(candidateGeometry,scale);
+      const {roadValidCandidates,roadRejectionCounts}=validateRoadCandidates(candidateGeometry,scale),selected=[];
+      for(const lot of roadValidCandidates)if(selected.every(other=>compatible(lot,other,scale)))selected.push(lot);
+      const counts=targets.map((target,i)=>({target,count:selected.filter(b=>b.district===i).length}));
+      const data={counts,valid:roadValidCandidates.length,candidates:candidateGeometry.roadCandidates.length,compatible:selected.length,roadRejectionCounts};cache.set(g,data);return data;
+    }
+    const initial=score(graph);
+    const result=extendRoadBranches({geometry,graph,scale,sampler:{cost:(points,scale)=>routeCost(points,sampler,scale)},clearCorridor,minBranchMeters,scoreDistrict:(i,g)=>score(g).counts[i]});
+    return {...result,diagnostics:{initial,final:result.graph?score(result.graph):null}};
+  }
+
   function plan(worldId,node,template=null,options={}) {
     const environment=Clima.environment(node);
     const key=JSON.stringify([worldId,node.id,node.variantSeed??null,environment.climate,environment.elevation,
@@ -521,6 +605,7 @@
       try {
         const sampler=options.terrainFor(node,{key,scale,environment,geometry});
         result.terrainRoadDraft=buildAnchoredRoadGraph(geometry,scale,sampler,options.clearCorridor,options.anchorOptions);
+        if (options.extendDistricts===true && result.terrainRoadDraft.graph) result.terrainRoadDraft=districtRoadDraft(geometry,buildings,result.terrainRoadDraft.graph,scale,sampler,options.clearCorridor,options.minBranchMeters);
       } catch {
         result.terrainRoadDraft=roadFailure('terrain_error');
       }
