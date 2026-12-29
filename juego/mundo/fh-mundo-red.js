@@ -282,18 +282,20 @@
           walking = false;
           return true;
         }
-        function commit() {
+        function commit({requireSaved = false} = {}) {
           if (result) return result;
           if (!pending) throw new Error('El viaje ya se descartó.');
           pending = false;
           try {
             phase = 'registrar la llegada';
             const value = record(next, destination, nextClock.clock);
+            const mustSave = requireSaved === true;
+            if (mustSave && !saveRecord(value)) throw new Error('No se pudo guardar el viaje.');
             state = next;
             at = destination;
             date = nextClock.clock;
             observedDay = arrivalDay;
-            result = {days, events, saved: saveRecord(value), arrived};
+            result = {days, events, saved: mustSave || saveRecord(value), arrived};
             return result;
           } catch (cause) {
             throw interrupted(cause);
