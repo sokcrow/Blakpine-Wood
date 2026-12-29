@@ -209,5 +209,92 @@
     return { valid: true, visible: visible.sort(), preload: preload.sort() }
   }
 
-  return { selectStreamPlan, selectViewPlan }
+  function createSectorGrid(o) {
+    const fail = reason => ({ ok: false, reason })
+    const { worldId, nodeId, revision, scale, sectorMeters, population,
+      householdOccupancy, wallPolygon } = o ?? {}
+    if (![worldId, nodeId, revision].every(id => typeof id === "string" && id.trim()) ||
+        !Number.isFinite(scale) || scale <= 0 ||
+        !Number.isFinite(sectorMeters) || sectorMeters <= 0 ||
+        !Number.isSafeInteger(population) || population < 0 ||
+        !Number.isFinite(householdOccupancy) || householdOccupancy <= 0) {
+      return fail("invalid_parameters")
+    }
+
+    // Solo rectángulos alineados con XZ, recorridos en cualquiera de los dos sentidos.
+    if (!Array.isArray(wallPolygon) || wallPolygon.length !== 4) return fail("unsupported_wall")
+    const xs = new Set()
+    const zs = new Set()
+    for (const point of wallPolygon) {
+      if (!Array.isArray(point) || point.length !== 2 ||
+          !Number.isFinite(point[0]) || !Number.isFinite(point[1]) ||
+          Math.max(Math.abs(point[0]), Math.abs(point[1])) > scale / 2) {
+        return fail("unsupported_wall")
+      }
+      xs.add(point[0])
+      zs.add(point[1])
+    }
+    if (xs.size !== 2 || zs.size !== 2 ||
+        new Set(wallPolygon.map(point => point.join(","))).size !== 4 ||
+        wallPolygon.some(([x, z], i) => {
+          const next = wallPolygon[(i + 1) % 4]
+          return x !== next[0] && z !== next[1]
+        })) return fail("unsupported_wall")
+
+    const minX = Math.min(...xs)
+    const minZ = Math.min(...zs)
+    const maxX = Math.max(...xs)
+    const maxZ = Math.max(...zs)
+    const area = (maxX - minX) * (maxZ - minZ)
+    if (!Number.isFinite(area) || area <= 0) return fail("unsupported_wall")
+    const nX = Math.ceil((maxX - minX) / sectorMeters)
+    const nZ = Math.ceil((maxZ - minZ) / sectorMeters)
+    const demand = Math.ceil(population / householdOccupancy)
+    if (!Number.isSafeInteger(nX * nZ) || !nX || !nZ || !Number.isSafeInteger(demand)) {
+      return fail("invalid_size")
+    }
+
+    const id = (x, z) => x + ":" + z
+    const key = (x, z) => JSON.stringify([worldId, nodeId, revision, x, z])
+    const sectors = []
+    const neighbors = []
+    const shares = []
+    let left = demand
+    for (let z = 0; z < nZ; z++) {
+      for (let x = 0; x < nX; x++) {
+        const lo = [minX + x * sectorMeters, minZ + z * sectorMeters]
+        const hi = [Math.min(maxX, minX + (x + 1) * sectorMeters),
+          Math.min(maxZ, minZ + (z + 1) * sectorMeters)]
+        const cellArea = (hi[0] - lo[0]) * (hi[1] - lo[1])
+        if (!(cellArea > 0)) return fail("invalid_precision")
+        const exact = demand * (cellArea / area)
+        const homesDemand = Math.floor(exact)
+        const sector = { id: id(x, z), key: key(x, z), x, z, lo, hi, area: cellArea, homesDemand }
+        sectors.push(sector)
+        shares.push({ sector, remainder: exact - homesDemand })
+        left -= homesDemand
+
+        // Cada borde compartido se registra una sola vez.
+        for (const [u, v] of [[x + 1, z], [x, z + 1]]) {
+          if (u >= nX || v >= nZ) continue
+          const boundary = u !== x ? [[hi[0], lo[1]], [...hi]] : [[lo[0], hi[1]], [...hi]]
+          neighbors.push({
+            id: JSON.stringify([sector.key, key(u, v)].sort()),
+            from: sector.id, to: id(u, v), boundary
+          })
+        }
+      }
+    }
+
+    // Reparte los hogares restantes por mayor residuo, con desempate en orden de recorrido.
+    if (left < 0 || left > sectors.length) return fail("invalid_precision")
+    shares.sort((a, b) => b.remainder - a.remainder)
+    for (let i = 0; i < left; i++) shares[i].sector.homesDemand++
+    return {
+      ok: true, coordinateSystem: "global XZ metres", scale, area, demand,
+      dimensions: [nX, nZ], sectors, neighbors
+    }
+  }
+
+  return { selectStreamPlan, selectViewPlan, createSectorGrid }
 })
