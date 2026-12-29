@@ -327,6 +327,35 @@
     }
     return {sampler,clearCorridor};
   }
+  function streetPatrol(graph,to) {
+    const nodes=graph.points.map(to), adjacent=nodes.map(()=>[]);
+    for(const [edge,[a,b]] of graph.links.entries()) {
+      if(hypot(nodes[a][0]-nodes[b][0],nodes[a][1]-nodes[b][1])<1e-7) continue;
+      adjacent[a].push([edge,b]);
+      adjacent[b].push([edge,a]);
+    }
+    // Retirar sólo las puertas terminales, sin desplazar cruces ni agotar el tramo.
+    for(const i of graph.entrances) {
+      if(adjacent[i].length!==1) continue;
+      const j=adjacent[i][0][1], [x,z]=nodes[i], [nx,nz]=nodes[j];
+      const length=hypot(nx-x,nz-z);
+      if(length>2+1e-7) nodes[i]=[x+2*(nx-x)/length,z+2*(nz-z)/length];
+    }
+    const used=new Set(), route=[];
+    function visit(i) {
+      route.push(nodes[i]);
+      for(const [edge,j] of adjacent[i]) {
+        if(used.has(edge)) continue;
+        used.add(edge);
+        visit(j);
+        route.push(nodes[i]);
+      }
+    }
+    visit(graph.main[0]);
+    // La ronda es cíclica: el último enlace de regreso lo cierra el guardia.
+    route.pop();
+    return route;
+  }
   const localSites = new Map();
   function worldSite(node, waters, sessionKey, plan, api) {
     if (localSites.has(plan.key)) return localSites.get(plan.key);
@@ -342,6 +371,7 @@
     const people=[], shops={}, homes=[], points=[], links=[], waterSites=[];
     const graph=!geometry.blocked && buildings.every(lot=>lot.access) && geometry.roadGraph;
     const huesar=worldId==='eirden' && node.id==='PB-JAU3' && graph;
+    const plazaCenter=!huesar && graph?.plazaCenter;
     const indexOf=p=>{
       const i=graph?points.findIndex(q=>hypot(q[0]-p[0],q[1]-p[1])<1e-7):-1;
       return i<0?points.push(p)-1:i;
@@ -361,8 +391,10 @@
         cuts.sort((p,q)=>project(p,a,b).t-project(q,a,b).t);
         for(const [start,finish] of segments([a,...cuts,b])) path(start,finish,width);
       }
-      const [x,z]=nodes[graph.plaza];
-      marks.push({kind:'llano',x,z,w:10,d:10,y:0,soft:.6,path:1,stone:true});
+      if(!plazaCenter) {
+        const [x,z]=nodes[graph.plaza];
+        marks.push({kind:'llano',x,z,w:10,d:10,y:0,soft:.6,path:1,stone:true});
+      }
     }
     const polygons=geometry.water.map(w=>({
       ...w,kind:'agua_poligono',polygon:w.polygon.map(to),level:-.55,deep:w.type==='costa'?4:2.7,speed:w.type==='rio'?.25:.02
@@ -370,6 +402,12 @@
     marks.push(...polygons);
     const wet=p=>polygons.some(w=>contains(w.polygon,p));
     const obstacles=siteObstacles(node,plan,api,{draft,huesar});
+    if(plazaCenter) {
+      const [x,z]=to(plazaCenter);
+      const plaza=obstacles.marks.find(m=>m.kind==='llano' && m.w===10 && m.d===10 && hypot(m.x-x,m.z-z)<1e-7);
+      if(plaza) Object.assign(plaza,{soft:.6,path:1,stone:true});
+      else marks.push({kind:'llano',x,z,w:10,d:10,y:0,soft:.6,path:1,stone:true});
+    }
     const {gates}=obstacles;
     things.push(...obstacles.things);
     marks.push(...obstacles.marks);
@@ -486,6 +524,8 @@
         line[i]=[x+(nx-x)*t,z+(nz-z)*t];
       }
       rondas=[...line,...line.slice(1,-1).reverse()];
+    } else if(plazaCenter) {
+      rondas=streetPatrol(graph,to);
     }
     const spec={...base,id:sessionKey,name:displayName,worldNodeId:node.id,worldType:node.type,zone,seed,spawn,routeExits,
       things,spots,signs,people,shops,waterSites,jobs:[],news:[],guiones:[],wells:[],rounds:{calles:rondas},streets:{points,links},
