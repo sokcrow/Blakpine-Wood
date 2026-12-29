@@ -1211,6 +1211,25 @@
         return pose(p.b, w, p.limbs, at, t, p.shade, p);
       } p.b.group.position.set(...at); p.b.group.rotation.y = w.yaw; p.shade.position.x = at[0]; p.shade.position.z = at[2];
     }
+    function canExitToRoute() {
+      return map.routeExits?.length && alive && root.FHMundo === api && worldSession &&
+        worldSession.nodeId === map.worldNodeId && !routeContext && !worldTransition &&
+        life().hp > 0 && arado?.who !== me && worldReady();
+    }
+    function crossedExit(prevX, prevZ, currX, currZ) {
+      // Un salto de más de un metro en un paso fijo es una reubicación.
+      if (hypot(currX - prevX, currZ - prevZ) > 1) return;
+      for (const exit of map.routeExits) {
+        const [ax, az] = exit.at, [nx, nz] = exit.normal;
+        const prev = (prevX - ax) * nx + (prevZ - az) * nz;
+        const curr = (currX - ax) * nx + (currZ - az) * nz;
+        if (!(prev < 0 && curr >= 0)) continue;
+        const t = -prev / (curr - prev);
+        const dx = prevX - ax + t * (currX - prevX);
+        const dz = prevZ - az + t * (currZ - prevZ);
+        if (abs(dx * nz - dz * nx) <= exit.width / 2 - .35) return exit;
+      }
+    }
     function frame(now) {
       if (!alive) return; root.requestAnimationFrame(frame); const raw = min((now - last) / 1000, 1), dt = clamp((now - last) / 1000, 0, .1); last = now; if (!me || !body || pausedForAtlas || worldSession?.busy) return; tick++;
       if (ley) me.lockMenu = ley.lockMenu;
@@ -1231,7 +1250,26 @@
           const pause=sueno.asleep||combate.on||!life().hp||ley?.asking||sky.view.moving;
           riding.update(me,STEP,{x:pause?0:x,z:pause?0:z});
           if(pause&&riding.current?.phase==='montado'&&abs(riding.current.speed)<.28)riding.stop(me);
-        }else if (arado?.who === me) { const q = law({x, z, v: iz}); me.step(STEP, arado.drive(me, STEP, min(1, hypot(q.x || 0, q.z || 0)))); } else me.step(STEP, law({x: sueno.asleep ? 0 : x, z: sueno.asleep ? 0 : z, v: guide ? 1 : abs(iz) > .25 ? -iz : 0, run: touch.run || keys.has('run'), crouch: press.crouch, act: press.act, swing, peek: press.peek, look: c.yaw + PI}));
+        } else {
+          let input;
+          if (arado?.who === me) {
+            const q = law({x, z, v: iz});
+            input = arado.drive(me, STEP, min(1, hypot(q.x || 0, q.z || 0)));
+          } else {
+            input = law({x: sueno.asleep ? 0 : x, z: sueno.asleep ? 0 : z, v: guide ? 1 : abs(iz) > .25 ? -iz : 0, run: touch.run || keys.has('run'), crouch: press.crouch, act: press.act, swing, peek: press.peek, look: c.yaw + PI});
+          }
+          const checkExit = canExitToRoute();
+          const prevX = me.pos[0], prevZ = me.pos[2];
+          me.step(STEP, input);
+          if (checkExit && canExitToRoute()) {
+            const exit = crossedExit(prevX, prevZ, me.pos[0], me.pos[2]);
+            if (exit) {
+              swing = 0; press.tap = false; acc = 0;
+              visitRoute(worldSession, exit.to).catch(err => say(err.message, 'bad'));
+              return;
+            }
+          }
+        }
         swing = 0; press.tap = false; acc -= STEP;
       }
       escortStep(dt);
