@@ -315,6 +315,135 @@
     return {nodes, edges, chains, indegree, lakeMask, basins: lakes, spillAnchors};
   }
 
+  // H3 conserva la topología. Una entrada húmeda aún carece de perfil hidráulico.
+  function buildRiverMarkDrafts(network) {
+    const {nodes, edges, chains, basins, spillAnchors, indegree, lakeMask} = network ?? {};
+    if (![nodes, edges, chains, basins, spillAnchors].every(Array.isArray))
+      throw new TypeError('Red H3 incompleta');
+    if ((indegree !== undefined || lakeMask !== undefined) &&
+        (!(indegree instanceof Uint8Array) || !(lakeMask instanceof Uint8Array) ||
+         indegree.length !== lakeMask.length || indegree.length > 262144))
+      throw new TypeError('Máscaras H3 inválidas');
+
+    const validId = id => Number.isInteger(id) && id >= 0 && id < (lakeMask?.length ?? 262144);
+    const validPoint = p => validId(p?.id) && [p.x, p.z, p.surfaceY].every(Number.isFinite);
+    const basinByCell = new Map(), basinById = new Map();
+    for (const basin of basins) {
+      const {id, level, cells, spill} = basin;
+      if (!validId(id) || !Number.isFinite(level) || !Array.isArray(cells) || !cells.includes(id) ||
+          spill?.from !== id || !validId(spill.to) || basinById.has(id))
+        throw new RangeError('Cuenca H3 inválida');
+      basinById.set(id, basin);
+      for (const cell of cells) {
+        if (!validId(cell) || basinByCell.has(cell) || (lakeMask && lakeMask[cell] !== 1))
+          throw new RangeError('Celda de cuenca inválida o repetida');
+        basinByCell.set(cell, basin);
+      }
+    }
+
+    const byId = new Map(), kinds = new Set(['plain', 'stream', 'transition', 'cascade', 'outlet']);
+    for (const node of nodes) {
+      const {id, kind, basinId, widthM, depthM, speedMps, slopeDeg} = node;
+      const basin = basinByCell.get(id);
+      if (!validPoint(node) || byId.has(id) || !Number.isInteger(node.indegree) ||
+          node.indegree < 0 || node.indegree > 8 || (indegree && indegree[id] !== node.indegree))
+        throw new RangeError('Nodo H3 inválido o repetido');
+      if (basin) {
+        if (kind !== 'inlet' || !node.indegree || basinId !== basin.id || node.surfaceY !== basin.level ||
+            [widthM, depthM, speedMps, slopeDeg].some(value => value !== null))
+          throw new RangeError('Entrada de cuenca inválida');
+      } else if (basinId !== null || (lakeMask && lakeMask[id] !== 0) || !kinds.has(kind) ||
+          ![widthM, depthM, speedMps, slopeDeg].every(Number.isFinite) ||
+          widthM <= 0 || widthM > 8 || depthM <= 0 || depthM > 2 ||
+          speedMps < 0 || speedMps > 6 || slopeDeg < 0 || slopeDeg > 90)
+        throw new RangeError('Perfil de nodo inválido');
+      byId.set(id, node);
+    }
+
+    const splits = new Set(), anchored = new Set();
+    function matchesNode(point) {
+      const node = byId.get(point.id);
+      return !node || (node.x === point.x && node.z === point.z && node.surfaceY === point.surfaceY);
+    }
+    const anchors = spillAnchors.map(({from, to, wet, saddle, pending}) => {
+      const basin = basinById.get(from);
+      if (!basin || anchored.has(from) || basin.spill.to !== to || basinByCell.has(to) ||
+          !validPoint(wet) || !validPoint(saddle) || wet.id !== from || saddle.id !== to ||
+          wet.surfaceY !== basin.level || saddle.surfaceY > wet.surfaceY ||
+          !Number.isFinite(wet.surfaceY - saddle.surfaceY) || !matchesNode(wet) || !matchesNode(saddle) ||
+          pending !== !byId.has(to) || (lakeMask && lakeMask[to] !== 0))
+        throw new RangeError('Ancla de vertedero inválida');
+      anchored.add(from);
+      splits.add(to);
+      return {from, to, wet: {...wet}, saddle: {...saddle}, pending};
+    });
+    if (anchored.size !== basins.length) throw new RangeError('Falta un vertedero');
+
+    const next = new Map(), incoming = new Map();
+    for (const {from, to} of edges) {
+      const a = byId.get(from), b = byId.get(to);
+      if (!a || !b || from === to || next.has(from) || a.kind === 'inlet' || a.kind === 'outlet' ||
+          b.surfaceY > a.surfaceY || !Number.isFinite(a.surfaceY - b.surfaceY) ||
+          !Number.isFinite(hypot(b.x - a.x, b.z - a.z)) || (a.x === b.x && a.z === b.z))
+        throw new RangeError('Arista H3 inválida o repetida');
+      next.set(from, to);
+      incoming.set(to, (incoming.get(to) ?? 0) + 1);
+    }
+    if (indegree) {
+      for (let i = 0; i < indegree.length; i++) {
+        if ((indegree[i] && !byId.has(i)) || lakeMask[i] !== Number(basinByCell.has(i)))
+          throw new RangeError('Máscaras incoherentes con la red');
+      }
+    }
+    const starts = new Set();
+    for (const {id, kind, indegree: count} of nodes) {
+      if ((incoming.get(id) ?? 0) !== count || next.has(id) !== (kind !== 'inlet' && kind !== 'outlet'))
+        throw new RangeError('Grado de nodo incoherente');
+      if (next.has(id) && (count !== 1 || splits.has(id))) starts.add(id);
+    }
+
+    // Un ciclo plano puede atravesar confluencias o volver por un vertedero.
+    const visited = new Set(), path = new Set();
+    for (const node of nodes) {
+      let current = node.id;
+      while (byId.has(current) && !visited.has(current)) {
+        if (path.has(current)) throw new RangeError('Ciclo en la red H3');
+        path.add(current);
+        current = next.get(current) ?? basinByCell.get(current)?.spill.to;
+      }
+      for (const id of path) visited.add(id);
+      path.clear();
+    }
+
+    // Eliminar cada salida de una copia local detecta tanto omisiones como repeticiones.
+    const drafts = chains.map(({id, nodeIds}) => {
+      if (!Array.isArray(nodeIds) || nodeIds.length < 2 || nodeIds[0] !== id || !starts.has(id))
+        throw new RangeError('Inicio de tramo inválido');
+      const points = [], levels = [], widths = [], depths = [], speeds = [], kinds = [];
+      let last;
+      for (let i = 0; i < nodeIds.length; i++) {
+        const current = nodeIds[i];
+        if (i > 0 && (!next.has(last.id) || next.get(last.id) !== current ||
+            (i < nodeIds.length - 1 && starts.has(current))))
+          throw new RangeError('Tramo interrumpido o arista repetida');
+        if (i > 0) next.delete(last.id);
+        last = byId.get(current);
+        points.push([last.x, last.z]);
+        levels.push(last.surfaceY);
+        widths.push(last.widthM);
+        depths.push(last.depthM);
+        speeds.push(last.speedMps);
+        kinds.push(last.kind);
+      }
+      if (last.kind !== 'inlet' && last.kind !== 'outlet' && !starts.has(last.id))
+        throw new RangeError('Tramo incompleto');
+      return {id, nodeIds: nodeIds.slice(), points, levels, widths, depths, speeds, kinds,
+        basinId: last.basinId, unresolvedInlet: last.kind === 'inlet', ready: false};
+    });
+    if (next.size) throw new RangeError('Faltan aristas en los tramos');
+    return {ready: false, drafts, spillAnchors: anchors};
+  }
+
   // ---- dibujo
   const NOISE = `float h2(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y);}
 // Celdas que respiran: la distancia a la frontera entre dos dibuja la red de líneas.
@@ -460,5 +589,6 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
     }
     return {ripple, splash, step, units, top, drop, size: h => { if (spray) spray.material.uniforms.tall.value = h; }, dispose() { nearMap.dispose(); dots.dispose(); top.dispose(); drop.dispose(); if (spray) { scene.remove(spray); spray.material.dispose(); } }};
   }
-  return {table, inside, arc, away, create, buildHydrology, deriveChannelProfile, extractChannelNetwork};
+  return {table, inside, arc, away, create, buildHydrology, deriveChannelProfile, extractChannelNetwork,
+    buildRiverMarkDrafts};
 });
