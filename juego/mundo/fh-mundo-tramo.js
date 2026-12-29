@@ -76,6 +76,46 @@
     if (fromName) signs[0][0] = fromName;
     if (toName) signs[1][0] = toName;
 
+    const {vegetation = false, sample} = options;
+    const things = [];
+    if (vegetation === true && ['bosque', 'colinas'].includes(land.exteriorRelief?.biome) &&
+        typeof sample?.ground === 'function' && typeof sample.water === 'function') {
+      // La copa del pino nativo alcanza .235 * 1.08 * h. Muestreamos el disco máximo.
+      const radius = 1.25, roadHalf = land.marks[1].w / 2;
+      const offsets = [[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]];
+      const suitable = (x, z) => {
+        try {
+          const {y, n} = sample.ground(x, z);
+          const level = sample.water(x, z);
+          return Number.isFinite(y) && Number.isFinite(n[1]) && n[1] >= .96 && n[1] <= 1 &&
+            (level === -Infinity || Number.isFinite(level) && level < y);
+        } catch {
+          return false;
+        }
+      };
+      let state = seed;
+      const random = () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 4294967296;
+      };
+      // Cuatro grupos en el eje canónico. Cada candidato consume su semilla aunque se descarte.
+      for (const fraction of [-.34, -.12, .12, .34]) {
+        const side = random() < .5 ? -1 : 1;
+        const center = fraction * visualMeters;
+        for (const dz of [-6.5, 0, 6.5]) {
+          const x = side * (12 + random() * 6);
+          const z = center + dz + random() - .5;
+          const h = 3.5 + random();
+          const treeSeed = state;
+          if (Math.abs(x) <= roadHalf + radius + 1 || Math.abs(x) + radius + 1 >= land.size / 2 ||
+              Math.abs(z) + radius + 1 >= visualMeters / 2 ||
+              things.some(t => Math.hypot(t.x - x, t.z - z) < 2 * radius + 3) ||
+              !offsets.every(([dx, dz]) => suitable(x + dx, z + dz))) continue;
+          things.push({kind: 'tree', tipo: 'pino', x, z, h, r: .24, seed: treeSeed});
+        }
+      }
+    }
+
     return {
       id: 'tramo:' + edgeId,
       name: localName(options.name) || (toName ? 'Camino a ' + toName : 'Camino'),
@@ -83,7 +123,7 @@
       seed, spawn, yaw: spots.entry.yaw,
       land: {...land, seed},
       spots, signs, streets,
-      things: [], people: [], tasks: []
+      things, people: [], tasks: []
     };
   }
 
