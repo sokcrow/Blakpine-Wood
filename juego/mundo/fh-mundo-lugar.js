@@ -30,6 +30,27 @@
       const x=m.polygon.map(p=>p[0]), z=m.polygon.map(p=>p[1]);
       return {...m,shore:[...m.polygon,m.polygon[0]],bounds:[min(...x),min(...z),max(...x),max(...z)]};
     });
+    // Pintura de parcelas/plazas: no modifica altura ni la física. Anillos en metros centrados, regla par/impar.
+    const denseSurface = a => Array.isArray(a) && Array.from(a).every((_,i)=>Object.hasOwn(a,i));
+    const surfaceCross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    const surfaceSame=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+    const surfaceOn=(a,b,p)=>abs(surfaceCross(a,b,p))<1e-9&&p[0]>=min(a[0],b[0])-1e-9&&p[0]<=max(a[0],b[0])+1e-9&&p[1]>=min(a[1],b[1])-1e-9&&p[1]<=max(a[1],b[1])+1e-9;
+    const surfaceIntersects=(a,b,c,d)=>{const p=surfaceCross(a,b,c),q=surfaceCross(a,b,d),r=surfaceCross(c,d,a),t=surfaceCross(c,d,b);return ((p>1e-9&&q< -1e-9||p< -1e-9&&q>1e-9)&&(r>1e-9&&t< -1e-9||r< -1e-9&&t>1e-9))||surfaceOn(a,b,c)||surfaceOn(a,b,d)||surfaceOn(c,d,a)||surfaceOn(c,d,b);};
+    const surfaces = marks.flatMap(m=>{
+      if(m.kind!=='superficie_poligono'||!['tierra','piedra'].includes(m.material)||!denseSurface(m.rings)||!m.rings.length) return [];
+      const rings=[];for(const input of m.rings){
+        if(!denseSurface(input)||input.length<3||!input.every(p=>denseSurface(p)&&p.length===2&&p.every(Number.isFinite))) return [];
+        const polygon=surfaceSame(input[0],input[input.length-1])?input.slice(0,-1):input;
+        if(polygon.length<3||polygon.length>4096)return [];
+        for(let i=0;i<polygon.length;i++){const a=polygon[i],b=polygon[(i+1)%polygon.length];if(surfaceSame(a,b))return [];
+          for(let j=i+2;j<polygon.length;j++){if(i===0&&j===polygon.length-1)continue;if(surfaceIntersects(a,b,polygon[j],polygon[(j+1)%polygon.length]))return [];}
+          for(const ring of rings)for(let j=0;j<ring.polygon.length;j++)if(surfaceIntersects(a,b,ring.polygon[j],ring.polygon[(j+1)%ring.polygon.length]))return [];
+        }
+        let bounds=[Infinity,Infinity,-Infinity,-Infinity],area=0;for(let i=0;i<polygon.length;i++){const [x,z]=polygon[i],[u,v]=polygon[(i+1)%polygon.length];bounds=[min(bounds[0],x),min(bounds[1],z),max(bounds[2],x),max(bounds[3],z)];area+=x*v-z*u;}
+        if(!Number.isFinite(area)||abs(area)<1e-9)return [];rings.push({polygon,bounds});
+      }
+      return [{rings,value:m.material==='piedra'?2:1}];
+    });
     const raw = (x, z) => {
       let roadInfluence = 0;
       let y = (noise(x / 15, z / 15, seed) - .5) * 2.2 * wave + (noise(x / 5, z / 5, seed + 7) - .5) * .42 * wave, path = 0, rock = 0, wet = 0;
@@ -40,6 +61,7 @@
       }
       y -= .06 * roadInfluence;
       for (const m of marks) if (m.kind === 'llano') { const c = cos(m.yaw || 0), s = sin(m.yaw || 0), a = x - m.x, b = z - m.z, u = abs(a * c - b * s) - m.w / 2, v = abs(a * s + b * c) - m.d / 2, k = 1 - ease(0, m.soft || 2.5, hypot(max(0, u), max(0, v))); y += ((m.y || 0) - y) * k; if (m.path) path = max(path, k > .97 ? m.path * (m.stone ? 2 : 1) : 0); }
+      for(const surface of surfaces) if(surface.rings.reduce((inside,ring)=>inside!==inWater(ring,x,z),false)) path=max(path,surface.value);
       // Un río: el lecho baja en talud suave, así que se entra y se sale caminando; donde haya muelle, se trepa.
       for (const m of marks) if (m.kind === 'rio') { const k = 1 - ease(m.w / 2 - m.bank, m.w / 2, line(m.points, x, z)); y += (m.level - m.deep - y) * k; wet = max(wet, k); if (k > .02 && y < m.level + .3) rock = 3; }
       for (const m of polygonWaters) if (inWater(m,x,z)) {
