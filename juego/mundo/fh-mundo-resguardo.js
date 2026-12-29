@@ -34,6 +34,26 @@
       o.solids = list.filter(s => !s.ghost);
       place.space.add(o.solids);
       o.node = list.length ? view.model(list) : null;
+      if (place.spec?.staticShutterCull === true && o.node) {
+        // view.model crea geometrías propias por material y contorno. Omitir las repetidas.
+        const owners = new Map();
+        o.node.traverse(m => {
+          const g = m.geometry;
+          if (g) owners.set(g, owners.has(g) ? null : m);
+        });
+        for (const [g, m] of owners) {
+          if (!m || !(m.isMesh || m.isLineSegments) || m.isInstancedMesh || m.isSkinnedMesh) continue;
+          if (!g.isBufferGeometry || !(g.attributes?.position?.count > 0) || typeof g.computeBoundingSphere !== 'function') continue;
+          g.computeBoundingSphere();
+          const sphere = g.boundingSphere;
+          if (!sphere?.center || sphere.radius < 0) continue;
+          const {x, y, z} = sphere.center;
+          if (![x, y, z, sphere.radius].every(Number.isFinite)) continue;
+          // Margen de 0.25 m para la tinta y los bordes del encuadre al girar la cámara.
+          sphere.radius += .25;
+          m.frustumCulled = true;
+        }
+      }
     }
     function publicDoors(o, open) {
       if (o.doorsOpen !== open) {
