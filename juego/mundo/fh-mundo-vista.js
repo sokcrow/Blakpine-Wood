@@ -136,7 +136,7 @@
     };
   }
 
-  function create({THREE, canvas, place, win = root, doc = root.document, quality, renderer: given, forceSoft = false} = {}) {
+  function create({THREE, canvas, place, win = root, doc = root.document, quality, renderer: given, forceSoft = false, fogCone = false} = {}) {
     const soft = !given && root.FHSoftRenderer, renderer = given || (soft ? root.FHSoftRenderer.create(THREE, {canvas, antialias: true, powerPreference: 'high-performance'}, {force: forceSoft}) : new THREE.WebGLRenderer({canvas, antialias: true})), flat = renderer.isSoftRenderer === true, linear = c => flat ? c : Math.pow(c, 2.2);
     const pix = {value: new THREE.Vector3(1, .0011, .01)}, wind = {value: 0}, gust = {value: 1}, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, 1, .12, 130), eyes = sight(place.space), sky = '#a9c4d6'; renderer.setClearColor?.(sky); if (flat) renderer.reach = 26; else { renderer.outputEncoding = THREE.sRGBEncoding; scene.fog = new THREE.Fog(sky, 34, 84); }
     const phone = quality ? quality === 'low' : min(win.innerWidth || 1200, (win.innerHeight || 800) * 1.6) < 820 || (win.navigator?.deviceMemory || 8) <= 4; const state = {shadows: !flat && !phone, ratio: 1, inside: null, drawn: 0, total: 0, built: 0, fps: 60};
@@ -238,15 +238,65 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     place.grass.forEach((g, i) => { const y = place.land.ground(g.x, g.z).y; unit('pasto' + i, [g.x - g.r, y, g.z - g.r], [g.x + g.r, y + 1.4, g.z + g.r], () => meadow(g), {}); }); state.total = units.length;
     function free(u) { u.node?.traverse(o => { if (o.geometry && o.geometry !== blade) o.geometry.dispose(); o.dispose?.(); }); if (u.node) scene.remove(u.node); u.node = null; }
     /* Qué se tiene armado: lo que se ve con la luz que hay y lo que se recuerda dentro del alcance de la vista. Lo demás se suelta. */
+    let sectors, direction;
+    function conePlan(E) {
+      const selector = root.FHMundoSectores;
+      if (typeof selector?.selectViewPlan !== 'function') return null;
+      if (!sectors) {
+        sectors = [];
+        direction = new THREE.Vector3();
+        for (const u of units) {
+          if (!u.house && !u.door) continue;
+          const bounds = [u.lo[0], u.lo[2], u.hi[0], u.hi[2]];
+          if (!bounds.every(Number.isFinite) || bounds[0] >= bounds[2] || bounds[1] >= bounds[3]) continue;
+          u.sector = String(sectors.length);
+          sectors.push({id: u.sector, bounds});
+        }
+      }
+      const {x, y, z} = camera.position, {x: dx, z: dz} = camera.getWorldDirection(direction);
+      const halfAngle = Math.atan(Math.tan(camera.fov * Math.PI / 360) / camera.zoom * camera.aspect);
+      const far = FAR + hypot(x - E[0], y - E[1], z - E[2]);
+      const plan = selector.selectViewPlan({sectors, views: [{role: 'player', x, z, dx, dz, halfAngle, far}], marginAngle: .30, marginDistance: 5});
+      if (!plan?.valid || !Array.isArray(plan.visible) || !Array.isArray(plan.preload)) return null;
+      return {visible: new Set(plan.visible), preload: new Set(plan.preload)};
+    }
     let turnAt = 0; function load(now, all, lamps = []) {
       const E = eyes.eye, missing = []; memo.look(now / 1000, E, sight0, lamps, (x, z) => eyes.sees(x, z, .9), mindful); memoMap.needsUpdate = true; state.drawn = state.built = 0; const deep = new Set(); { const {n, step, half, room} = memo; for (let j = max(0, floor((E[2] - FAR + half) / step)); j < min(n, (E[2] + FAR + half) / step); j++) for (let i = max(0, floor((E[0] - FAR + half) / step)); i < min(n, (E[0] + FAR + half) / step); i++) { const k = room[j * n + i]; if (k < 0 || deep.has(k)) continue; const x = (i + .5) * step - half, z = (j + .5) * step - half, h = place.houses[k], [a, b] = root.FHMundoForma.turned(x - h.center[0], z - h.center[1], -h.yaw); if (abs(a) < h.half[0] * .75 && abs(b) < h.half[1] * .75 && memo.sees(x, z)) deep.add(k); } }
+      const plan = fogCone === true && conePlan(E), visible = [], preload = [];
       for (const u of units) {
         const far = hypot(max(u.lo[0] - E[0], 0, E[0] - u.hi[0]), max(u.lo[2] - E[2], 0, E[2] - u.hi[2])), q = memo.box(u.lo, u.hi), inner = u.part === 'inside' && state.inside !== u.house; let see = q === 2 || far < sight0.out && far < sight0.keep && sight0.black < .5 && u.hi[1] > E[1] + 1.2 && eyes.box(u.lo, u.hi); if (inner) see = see && deep.has(place.houses.indexOf(u.house));
-        const want = see || q === 1 && !inner && far < sight0.keep; if (want) { u.seenAt = now; if (!u.node) missing.push([far - (u.land ? 6 : inner ? -4 : 0), u]); }
-        u.on = see; if (u.node) { u.node.visible = want || now - u.seenAt < 900 && !inner; if (!want && now - u.seenAt > 5000) free(u); } if (u.over && u.node && u.over === state.shaft || u.gone && u.node) u.node.visible = false; if (u.node?.visible) state.drawn++; if (u.node) state.built++;
+        const controlled = plan && u.sector != null;
+        let want = see || q === 1 && !inner && far < sight0.keep;
+        if (controlled) {
+          if (see && q === 2) see = eyes.box(u.lo, u.hi);
+          want = see && plan.preload.has(u.sector);
+          see = see && plan.visible.has(u.sector);
+        }
+        u.on = see;
+        if (want) {
+          u.seenAt = now;
+          const queue = controlled ? (see ? visible : preload) : missing;
+          if (!u.node) queue.push([far - (u.land ? 6 : inner ? -4 : 0), u]);
+        }
+        if (!u.node) continue;
+        if (!want && now - u.seenAt > 5000) { free(u); continue; }
+        u.node.visible = controlled ? see : want || now - u.seenAt < 900 && !inner;
+        if (u.over && u.over === state.shaft || u.gone) u.node.visible = false;
+        if (u.node.visible) state.drawn++;
+        state.built++;
       }
       // Lo que falta se arma de lo más cercano a lo más lejano, unas pocas piezas por vuelta; el suelo, un poco antes.
-      if (!all) missing.sort((a, b) => a[0] - b[0]); for (const [, u] of all ? missing : missing.slice(0, 4)) { u.node = u.make(); u.node.userData.unit = u.id; scene.add(u.node); state.drawn++; state.built++; }
+      const nearest = (a, b) => a[0] - b[0];
+      const builds = all ? missing : missing.sort(nearest).slice(0, 4);
+      builds.push(...visible.sort(nearest).concat(preload.sort(nearest)).slice(0, 4));
+      for (const [, u] of builds) {
+        u.node = u.make();
+        u.node.userData.unit = u.id;
+        if (plan && u.sector != null) u.node.visible = u.on && !u.gone && !(u.over && u.over === state.shaft);
+        scene.add(u.node);
+        if (u.node.visible) state.drawn++;
+        state.built++;
+      }
     }
     // ¿Cómo ve el jugador a alguien parado ahí? 'color', 'gris' o null. lit: función que dice si le da un farol (solo se pregunta si hace falta).
     function knows(p, lit = () => false) { const E = eyes.eye, d = hypot(p[0] - E[0], p[2] - E[2]); if (d > FAR || !eyes.sees(p[0], p[2], 1)) return null; const room = !!place.within(p[0], p[2], p[1] + .5), o = {room, body: .5}, q = Ojos.looks(sight0, d, o); return q === 'color' ? q : lit() ? 'color' : q; }
