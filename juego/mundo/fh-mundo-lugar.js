@@ -95,7 +95,24 @@
     const wetAt = rivers.length ? Uint8Array.from({length: n * n}, (_, k) => { const x = (k % n) * step - half, z = floor(k / n) * step - half; return rivers.some(m => line(m.points, x, z) < m.w / 2 + 2) ? 1 : 0; }) : null;
     const water = (x, z) => { for (const m of polygonWaters) if (inWater(m,x,z)) return m.level; if (!wetAt || !wetAt[clamp(Math.round((z + half) / step), 0, n - 1) * n + clamp(Math.round((x + half) / step), 0, n - 1)]) return -Infinity; for (const m of rivers) if (line(m.points, x, z) < m.w / 2 + 1 && ground(x, z).y < m.level) return m.level; return -Infinity; };
     const flow = (x, z) => { for (const m of rivers) { let best = 1e9, v = null; for (let i = 0; i + 1 < m.points.length; i++) { const a = m.points[i], b = m.points[i + 1], d = line([a, b], x, z); if (d < best) { best = d; const l = hypot(b[0] - a[0], b[1] - a[1]); v = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } } if (best < m.w / 2) { const k = (m.speed ?? .3) * (1 - ease(m.w * .15, m.w / 2, best)); return [v[0] * k, v[1] * k]; } } return [0, 0]; };
-    return {size, step, n, half, Y, tone, ground, rivers, polygonWaters, water, flow, noise: (x, z, s) => noise(x, z, seed + s)};
+    function getWaterInfo(x, z) {
+      const dry = {type:'none', depth:0, flowDir:[0,0]};
+      if (!Number.isFinite(x) || !Number.isFinite(z) || abs(x) > half || abs(z) > half) return dry;
+      const level = water(x, z);
+      if (!Number.isFinite(level)) return dry;
+      const depth = max(0, level - ground(x, z).y);
+      if (!Number.isFinite(depth) || depth === 0) return dry;
+      const polygon = polygonWaters.find(m => inWater(m, x, z));
+      const mark = polygon || rivers.find(m => m.level === level && line(m.points, x, z) < m.w / 2 + 1);
+      const kind = mark?.type;
+      let type = polygon ? 'lake' : 'river';
+      if (['costa','puerto','mar_profundo','mar','sea'].includes(kind)) type = 'sea';
+      else if (['rio','río','river','canal'].includes(kind)) type = 'river';
+      else if (['lago','laguna','estanque','lake','pond'].includes(kind)) type = 'lake';
+      const [vx, vz] = type === 'river' ? flow(x, z) : [0,0], speed = hypot(vx, vz);
+      return {type, depth, flowDir: Number.isFinite(speed) && speed > 0 ? [vx / speed, vz / speed] : [0,0]};
+    }
+    return {size, step, n, half, Y, tone, ground, rivers, polygonWaters, water, flow, getWaterInfo, noise: (x, z, s) => noise(x, z, seed + s)};
   }
 
   // Un muro entre dos puntos con sus huecos: puertas y ventanas de verdad, por las que se pasa y se mira.
