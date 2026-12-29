@@ -517,7 +517,11 @@
   }
 
   function worldSite(node, waters, sessionKey, plan, api) {
-    if (localSites.has(plan.key)) return localSites.get(plan.key);
+    // plan.key conserva la semilla. El prefijo separa las variantes de las claves JSON originales.
+    const {cacheKey} = plan;
+    if (cacheKey != null && (typeof cacheKey !== 'string' || !cacheKey.trim())) throw new TypeError('cacheKey debe ser una cadena no vacía');
+    const siteKey = cacheKey == null ? plan.key : 'variant:' + JSON.stringify([plan.key, cacheKey]);
+    if (localSites.has(siteKey)) return localSites.get(siteKey);
     const {contains,project,segments}=api;
     const [worldId] = JSON.parse(plan.key);
     const displayName = worldSiteName(node, worldId);
@@ -691,7 +695,7 @@
       land:{...land,size:edge*2,marks},
       start:{...base.start,snow:cold?.72:0},climateLocal:environment,localPlan:plan};
     if(localSites.size>=6) localSites.delete(localSites.keys().next().value);
-    localSites.set(plan.key,spec);
+    localSites.set(siteKey,spec);
     return spec;
   }
 
