@@ -303,9 +303,10 @@
   }
 
   // Entrada exclusiva de QA. La clave ordinaria sigue determinando la semilla del terreno.
-  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false} = {}) {
+  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false, gardenPilot = false} = {}) {
     const fail = reason => ({ok:false, reason});
     if (explicitQa !== true) return fail('explicit_qa_required');
+    if (gardenPilot === true && defensePilot === true) return fail('incompatible_pilots');
     if (worldId !== 'eirden' || node?.type !== 'pueblo' || !node.id) return fail('unsupported_node');
     if (template != null || node.cityLayoutId != null || node.waterIds?.length) return fail('unsupported_layout');
     try {
@@ -344,24 +345,23 @@
       const isolatedId = 'abierto-' + PT.sum(JSON.stringify([worldId, node.id])) + '-qa-graph-v1';
       const map = Aldea.worldSite(node, [], isolatedId, plan, planner);
       if (map?.id !== isolatedId) return fail('invalid_site');
-      if (defensePilot === true && buildings.length <= 200 && !plan.geometry.water?.length) {
-        const nonWall = L.place({...map, things:map.things.filter(t => !(t.kind === 'muralla' && !t.plain))});
-        const solids = [...nonWall.space.all].filter(s => !s.ghost && !s.hidden);
+      if (gardenPilot === true || (defensePilot === true && buildings.length <= 200 && !plan.geometry.water?.length)) {
+        const place = gardenPilot === true ? L.place(map) :
+          L.place({...map, things:map.things.filter(t => !(t.kind === 'muralla' && !t.plain))});
+        const solids = [...place.space.all].filter(s => !s.ghost && !s.hidden);
         const paths = map.land.marks.filter(m => m.kind === 'camino');
-        const defenses = planner.planSettlementDefenses(plan, {
-          worldId:'eirden', type:node.type, template:false,
-          clearFootprint({bounds, marginMeters:m} = {}) {
+        function clearBox(bounds, m = 0, allowRoad = false) {
             if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite) ||
                 !Number.isFinite(m) || m < 0) return false;
             const [x0,z0,x1,z1] = bounds, box = [x0-m,z0-m,x1+m,z1+m];
             const x = (x0+x1)/2, z = (z0+z1)/2, r = max((x1-x0)/2,(z1-z0)/2)+m;
-            const {land, bound} = nonWall, {step, half} = land ?? {};
+            const {land, bound} = place, {step, half} = land ?? {};
             if (x0 >= x1 || z0 >= z1 || ![x,z,r,bound,half,step].every(Number.isFinite) ||
                 step <= 0 || half <= 0 || bound <= 0 || box.some(v => abs(v) > min(bound,half))) return false;
             const hit = solids.some(s => s.hi[0] >= box[0] && s.lo[0] <= box[2] &&
               s.hi[2] >= box[1] && s.lo[2] <= box[3]);
             if (hit) return false;
-            const road = paths.some(p => planner.segments(p.points).some(([a,b]) =>
+            const road = !allowRoad && paths.some(p => planner.segments(p.points).some(([a,b]) =>
               planner.project([x,z],a,b).d <= r+p.w/2));
             if (road || typeof land.water !== 'function' || typeof land.getWaterInfo !== 'function') return false;
             const overlaps = b => b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1];
@@ -394,7 +394,37 @@
               }
             }
             return true;
+        }
+        if (gardenPilot === true) {
+          const heightAt = (x,z) => place.land.ground(x,z).y;
+          function clearCorridor({from, to, widthMeters}) {
+            const [x,z] = from, dx = to[0]-x, dz = to[1]-z, r = widthMeters/2;
+            const steps = Math.ceil(hypot(dx,dz)/.2);
+            if (!Number.isSafeInteger(steps) || steps < 1 || !Number.isFinite(r) || r <= 0) return false;
+            for (let i = 0; i <= steps; i++) {
+              const px = x+dx*i/steps, pz = z+dz*i/steps;
+              if (!clearBox([px-r,pz-r,px+r,pz+r], 0, true)) return false;
+            }
+            return true;
           }
+          const res = planner.reservePublicGarden(plan, {
+            type:node.type, template:false, footprints, heightAt, clearCorridor,
+            clearFootprint:({bounds,marginMeters}) => Number.isFinite(marginMeters) && clearBox(bounds,marginMeters)
+          });
+          if (res?.ok !== true || !res.garden?.access) return fail(res?.reason || 'garden_failed');
+          const kit = Aldea.gardenKit(res, plan.scale, {
+            zone:map.zone, seed:map.seed, border:true, heightAt,
+            clearFootprint:({x,z,r}) => clearBox([x-r,z-r,x+r,z+r])
+          });
+          if (kit?.reason || !kit?.props?.length || !kit.marks?.length) return fail(kit?.reason || 'garden_kit_failed');
+          const gardenPlan = {...plan, cacheKey:plan.cacheKey + '-garden-v1', garden:res.garden};
+          const gardenMap = {...map, id:isolatedId + '-garden-v1', localPlan:gardenPlan,
+            things:[...map.things,...kit.props], land:{...map.land, marks:[...map.land.marks,...kit.marks]}};
+          return {ok:true, map:gardenMap, plan:gardenPlan};
+        }
+        const defenses = planner.planSettlementDefenses(plan, {
+          worldId:'eirden', type:node.type, template:false,
+          clearFootprint:({bounds,marginMeters} = {}) => Number.isFinite(marginMeters) && clearBox(bounds,marginMeters)
         });
         if (defenses?.ok !== true) return fail(defenses?.reason || 'defenses_failed');
         const defensePlan = {...plan, cacheKey:plan.cacheKey + '-defense-v1', geometry:{...plan.geometry, defenses}};
