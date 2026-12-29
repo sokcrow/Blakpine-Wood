@@ -1110,6 +1110,81 @@
     }
   }
 
+  // Cruce en metros locales. La pendiente se valida por separado.
+  function validateGateCrossingSegment(a,b,input) {
+    const fail=reason=>({ok:false,reason});
+    const {ring,gate,towers,walls,towerRadius:r,wallThickness,width=6}=input??{};
+    const {position,width:span,ends,roadIndex,edge,towerIndices,id,name}=gate??{};
+    const finite=Number.isFinite, eps=1e-8;
+    const point=p=>Array.isArray(p) && p.length===2 && finite(p[0]) && finite(p[1]);
+    const pair=p=>Array.isArray(p) && p.length===2 && point(p[0]) && point(p[1]);
+    const dist=(p,q)=>Math.hypot(q[0]-p[0],q[1]-p[1]);
+    const label=s=>typeof s==='string' && s.trim().length>0;
+    if (!point(a) || !point(b) || ![width,r,wallThickness,span].every(finite) ||
+        width<=0 || r<=0 || wallThickness<=0 || wallThickness>=2*r || span<=0 ||
+        !Array.isArray(ring) || ring.length<4 || ![...ring].every(point) ||
+        dist(ring[0],ring.at(-1))!==0 || !Number.isSafeInteger(edge) || edge<0 || edge>=ring.length-1 ||
+        !point(position) || !pair(ends) || !Number.isSafeInteger(roadIndex) || roadIndex<0 || roadIndex>1 ||
+        (id!==undefined && !label(id) && !Number.isSafeInteger(id)) || (name!==undefined && !label(name)) ||
+        !Array.isArray(towers) || ![...towers].every(point) ||
+        !Array.isArray(towerIndices) || towerIndices.length!==2 ||
+        ![...towerIndices].every(i=>Number.isSafeInteger(i) && i>=0 && i<towers.length) ||
+        towerIndices[0]===towerIndices[1] || !Array.isArray(walls) || !walls.length ||
+        ![...walls].every(w=>pair(w) && dist(...w)>eps && finite(dist(...w)))) return fail('invalid');
+
+    const sides=segments(ring);
+    for (const [i,[p,q]] of sides.entries()) {
+      const next=sides[(i+1)%sides.length][1];
+      if (!finite(dist(p,q)) || dist(p,q)<=eps || project(next,p,q).d<=eps ||
+          project(p,q,next).d<=eps) return fail('invalid_ring');
+      for (let j=i+2;j<sides.length;j++) {
+        if (i===0 && j===sides.length-1) continue;
+        if (!(segmentDistance(p,q,...sides[j])>eps)) return fail('invalid_ring');
+      }
+      if (i!==edge && !(segmentDistance(a,b,p,q)>eps)) return fail('other_border');
+    }
+
+    const [start,end]=sides[edge], length=dist(start,end);
+    const ux=(end[0]-start[0])/length, uz=(end[1]-start[1])/length;
+    const along=p=>(p[0]-start[0])*ux+(p[1]-start[1])*uz;
+    const side=p=>(p[1]-start[1])*ux-(p[0]-start[0])*uz;
+    const center=along(position), first=center-span/2, last=center+span/2;
+    const matches=(p,d)=>Math.abs(side(p))<=eps && Math.abs(along(p)-d)<=eps;
+    const [i,j]=towerIndices;
+    if (!(first>r && last<length-r) || !matches(position,center) ||
+        !matches(ends[0],first) || !matches(ends[1],last) ||
+        !matches(towers[i],first-r) || !matches(towers[j],last+r)) return fail('invalid_gate');
+
+    const da=side(a), db=side(b), travel=dist(a,b);
+    if (!finite(travel) || Math.abs(da)<=eps || Math.abs(db)<=eps ||
+        (da>0)===(db>0) || contains(ring,a)===contains(ring,b)) return fail('invalid_crossing');
+    const offset=(b[0]-a[0])*ux+(b[1]-a[1])*uz;
+    const crossing=along(a)+offset*(da/(da-db));
+    if (!(Math.abs(offset)<=eps*travel && crossing>first+eps && crossing<last-eps))
+      return fail('invalid_crossing');
+
+    // Limitar el redondeo en el umbral físico de 6 m libres entre torres.
+    const radius=r+.55+width/2, margin=(width+wallThickness)/2;
+    const tolerance=Math.min(eps,64*Number.EPSILON*Math.max(1,length,travel,radius));
+    if (!finite(radius) || !finite(margin) || span+2*tolerance<width+1.1) return fail('tower_clearance');
+    for (const [k,p] of towers.entries()) {
+      const distance=project(p,a,b).d;
+      if (!finite(distance) || distance<radius-tolerance) return fail('tower_clearance');
+      for (let n=k+1;n<towers.length;n++) {
+        if (dist(p,towers[n])<=2*r) return fail('tower_overlap');
+      }
+    }
+    for (const [k,[p,q]] of walls.entries()) {
+      const distance=segmentDistance(a,b,p,q);
+      if (!finite(distance) || distance<margin-tolerance) return fail('wall_clearance');
+      if (segmentDistance(...ends,p,q)<=eps) return fail('wall_overlap');
+      for (let n=k+1;n<walls.length;n++) {
+        if (segmentDistance(p,q,...walls[n])<=eps) return fail('wall_overlap');
+      }
+    }
+    return {ok:true};
+  }
+
   // Diagnóstico de anillo sin accesos. Los radios solo sitúan las torres.
   // Cada disco o franja se evalúa una vez. La caché de puntos tiene su propio límite.
   function selectTerrainRing(input) {
@@ -1568,5 +1643,5 @@
     return draft;
   }
 
-  return Object.freeze({plan,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,validateTerrainSegment,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
+  return Object.freeze({plan,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,validateTerrainSegment,validateGateCrossingSegment,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
 });
