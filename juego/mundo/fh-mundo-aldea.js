@@ -508,10 +508,12 @@
       const i=graph?points.findIndex(q=>hypot(q[0]-p[0],q[1]-p[1])<1e-7):-1;
       return i<0?points.push(p)-1:i;
     };
-    const path=(a,b,w=2.1)=>{
+    const roadSurface=geometry.roadSurfaceProfile;
+    const mainStone=graph && roadSurface && Number.isFinite(roadSurface.mainStoneCenterWidth) && roadSurface.mainStoneCenterWidth>0 && roadSurface.mainStoneCenterWidth<=graph.widthMain ? roadSurface.mainStoneCenterWidth : null;
+    const path=(a,b,w=2.1,stoneCenterWidth=null)=>{
       const from=indexOf(a), end=indexOf(b);
       if(from===end) return;
-      marks.push({kind:'camino',points:[points[from],points[end]],w});
+      marks.push({kind:'camino',points:[points[from],points[end]],w,...(stoneCenterWidth===null?{}:{stoneCenterWidth})});
       links.push([from,end]);
     };
     if(graph) {
@@ -521,7 +523,7 @@
         const a=nodes[from], b=nodes[end], width=i<graph.main.length-1?graph.widthMain:graph.widthBranch;
         const cuts=buildings.filter(lot=>lot.access.link===i).map(lot=>to(lot.access.point));
         cuts.sort((p,q)=>project(p,a,b).t-project(q,a,b).t);
-        for(const [start,finish] of segments([a,...cuts,b])) path(start,finish,width);
+        for(const [start,finish] of segments([a,...cuts,b])) path(start,finish,width,i<graph.main.length-1?mainStone:null);
       }
       if(!plazaCenter) {
         const [x,z]=nodes[graph.plaza];
@@ -642,7 +644,15 @@
     } else if(plazaCenter) {
       rondas=streetPatrol(graph,to);
     }
-    const spec={...base,id:sessionKey,name:displayName,worldNodeId:node.id,worldType:node.type,zone,seed,spawn,routeExits,
+    // El planificador entrega rectángulos disjuntos en metros centrados. Son pintura, no física ni rutas GOAP.
+    const surfacePlan=geometry.surfacePlan;let surfaceStatus;
+    if(surfacePlan!==undefined){
+      const dense=a=>Array.isArray(a)&&Array.from(a).every((_,i)=>Object.hasOwn(a,i));
+      const rs=surfacePlan?.rectangles;const valid=surfacePlan?.units==='meters-centered'&&dense(rs)&&rs.every(r=>r&&['tierra','piedra'].includes(r.material)&&dense(r.bounds)&&r.bounds.length===4&&r.bounds.every(Number.isFinite)&&r.bounds[0]<r.bounds[2]&&r.bounds[1]<r.bounds[3]&&r.bounds.every(v=>abs(v)<=edge));
+      if(valid)for(const {material,bounds:[x0,z0,x1,z1]} of rs)marks.push({kind:'superficie_poligono',material,rings:[[[x0,z0],[x1,z0],[x1,z1],[x0,z1]]]});
+      surfaceStatus={reason:valid?null:'invalid_surface_plan',count:valid?rs.length:0};
+    }
+    const spec={...base,id:sessionKey,name:displayName,worldNodeId:node.id,worldType:node.type,zone,seed,spawn,routeExits,...(surfaceStatus?{surfaceStatus}:{}) ,
       things,spots,signs,people,shops,waterSites,jobs:[],news:[],guiones:[],wells:[],rounds:{calles:rondas},streets:{points,links},
       settlement:{...base.settlement,kind:node.type,people:node.population||people.length},
       land:{...land,size:edge*2,marks},
