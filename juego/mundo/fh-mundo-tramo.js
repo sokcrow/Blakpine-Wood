@@ -28,13 +28,17 @@
       throw new RangeError('Tramo terrestre o distancia inválidos');
     }
     if (!options || typeof options !== 'object' || Array.isArray(options)) throw new TypeError('Opciones inválidas');
-    const {metersPerKm = 6, min = 96, max = 180, width = 3, margin = 12} = options;
+    const {metersPerKm = 6, min = 96, max = 180, width = 3, margin = 12, exteriorRelief} = options;
     if (![metersPerKm, min, max, width, margin].every(n => Number.isFinite(n) && n > 0) ||
         min > max || width > min || margin < width) throw new RangeError('Escala o dimensiones inválidas');
     const scaled = edge.distanceKm * metersPerKm;
     const visualMeters = Math.max(min, Math.min(max, scaled));
-    const size = visualMeters + 2 * margin;
+    const size = visualMeters + 2 * margin, {biome, origin} = exteriorRelief ?? {};
     if (!Number.isFinite(scaled) || !Number.isFinite(size)) throw new RangeError('Distancia visual inválida');
+    if (exteriorRelief !== undefined && (!Number.isInteger(size) || size > 128 ||
+        !['pradera', 'bosque', 'colinas', 'montana', 'montaña', 'costa', 'ribera', 'pantano'].includes(biome) ||
+        !Array.isArray(origin) || origin.length !== 2 || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1])))
+      throw new RangeError('Sector exterior inválido: tamaño entero ≤ 128 m, origen finito y bioma válido');
     let seed = 2166136261;
     for (const char of edge.edgeId) seed = Math.imul(seed ^ char.codePointAt(0), 16777619) >>> 0;
     const canonical = [[0, -visualMeters / 2], [0, 0], [0, visualMeters / 2]];
@@ -45,7 +49,7 @@
     const sign = (name, at) => [name, ...at, [...at]];
     return {
       edgeId: edge.edgeId, seed, distanceKm: edge.distanceKm, metersPerKm, visualMeters,
-      land: {size, step: 1, wave: 0, marks: [
+      land: {size, step: 1, wave: 0, ...(exteriorRelief !== undefined && {exteriorRelief: {biome, origin: origin.slice()}}), marks: [
         {kind: 'llano', x: 0, z: 0, w: width + 2, d: visualMeters + margin, yaw: 0, y: 0, soft: 2},
         {kind: 'camino', points: canonical, w: width}
       ]},
