@@ -444,6 +444,55 @@
     return {ready: false, drafts, spillAnchors: anchors};
   }
 
+  // Propuesta solo para QA. Cada nodo conserva sus propias dimensiones.
+  function draftRiverMark(draft, options) {
+    const {explicitQa, origin, bankFraction, profile} = options ?? {};
+    const validPair = p => Array.isArray(p) && p.length === 2 && Object.hasOwn(p, 0) &&
+      Object.hasOwn(p, 1) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+    if (explicitQa !== true || !validPair(origin) || !Number.isFinite(bankFraction) ||
+        bankFraction <= 0 || bankFraction > .5 || (profile !== 'U' && profile !== 'V'))
+      throw new RangeError('Opciones de marca de río QA inválidas');
+
+    const {id, nodeIds, points, levels, widths, depths, speeds, kinds, basinId, unresolvedInlet, ready} = draft ?? {};
+    const arrays = [nodeIds, points, levels, widths, depths, speeds, kinds];
+    const validId = value => Number.isInteger(value) && value >= 0 && value < 262144;
+    if (ready !== false || unresolvedInlet !== false || basinId !== null || !validId(id) ||
+        !Array.isArray(points) || points.length < 2 || points.length > 262144 ||
+        !arrays.every(values => Array.isArray(values) && values.length === points.length) || nodeIds[0] !== id)
+      throw new RangeError('Se requiere un tramo H4 seco y resuelto');
+
+    const seen = new Set(), local = [], banks = [];
+    const dryKinds = new Set(['plain', 'stream', 'transition', 'cascade', 'outlet']);
+    const [ox, oz] = origin;
+    for (let i = 0; i < points.length; i++) {
+      if (!arrays.every(values => Object.hasOwn(values, i)) || !validId(nodeIds[i]) || seen.has(nodeIds[i]) ||
+          !validPair(points[i]) || !Number.isFinite(levels[i]) || !dryKinds.has(kinds[i]) ||
+          (kinds[i] === 'outlet' && i !== points.length - 1) ||
+          !Number.isFinite(widths[i]) || widths[i] <= 0 || widths[i] > 8 ||
+          !Number.isFinite(depths[i]) || depths[i] <= 0 || depths[i] > 2 ||
+          !Number.isFinite(speeds[i]) || speeds[i] < 0 || speeds[i] > 6)
+        throw new RangeError('Nodo seco H4 inválido o repetido');
+      seen.add(nodeIds[i]);
+
+      const [x, z] = points[i], lx = x - ox, lz = z - oz;
+      const bank = widths[i] * bankFraction;
+      if (!Number.isFinite(lx) || !Number.isFinite(lz) || lx + ox !== x || lz + oz !== z || bank <= 0)
+        throw new RangeError('Pérdida de precisión en la marca de río');
+      if (i > 0) {
+        const dx = lx - local[i - 1][0], dz = lz - local[i - 1][1];
+        const length2 = dx * dx + dz * dz;
+        if (dx !== x - points[i - 1][0] || dz !== z - points[i - 1][1] ||
+            !Number.isFinite(length2) || length2 === 0 || levels[i] > levels[i - 1] ||
+            !Number.isFinite(levels[i - 1] - levels[i]))
+          throw new RangeError('Tramo local de río inválido');
+      }
+      local.push([lx, lz]);
+      banks.push(bank);
+    }
+    return {ready: false, id, nodeIds: nodeIds.slice(), kind: 'rio', profile, points: local,
+      levels: levels.slice(), widths: widths.slice(), depths: depths.slice(), speeds: speeds.slice(), banks};
+  }
+
   // ---- dibujo
   const NOISE = `float h2(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y);}
 // Celdas que respiran: la distancia a la frontera entre dos dibuja la red de líneas.
@@ -590,5 +639,5 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
     return {ripple, splash, step, units, top, drop, size: h => { if (spray) spray.material.uniforms.tall.value = h; }, dispose() { nearMap.dispose(); dots.dispose(); top.dispose(); drop.dispose(); if (spray) { scene.remove(spray); spray.material.dispose(); } }};
   }
   return {table, inside, arc, away, create, buildHydrology, deriveChannelProfile, extractChannelNetwork,
-    buildRiverMarkDrafts};
+    buildRiverMarkDrafts, draftRiverMark};
 });
