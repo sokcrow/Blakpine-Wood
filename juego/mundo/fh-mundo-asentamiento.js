@@ -332,7 +332,130 @@
     return lots;
   }
 
-  function plan(worldId,node,template=null) {
+  const roadPoint=p=>Array.isArray(p) && p.length===2 && [...p].every(v=>Number.isFinite(v) && v>=0 && v<=1);
+  const roadFailure=reason=>({graph:null,reason});
+
+  // El ancla sustituye a la plaza solo para buscar el recorrido entre puertas.
+  function buildTerrainRoadGraph(geometry, scale, sampler, select, plaza) {
+    const eps=1e-9, same=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<=eps;
+    const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    const on=(p,a,b)=>Math.abs(cross(a,b,p))<=eps && p[0]>=Math.min(a[0],b[0])-eps && p[0]<=Math.max(a[0],b[0])+eps && p[1]>=Math.min(a[1],b[1])-eps && p[1]<=Math.max(a[1],b[1])+eps;
+    const intersects=(a,b,c,d)=>on(a,c,d) || on(b,c,d) || on(c,a,b) || on(d,a,b) || cross(a,b,c)*cross(a,b,d)<-eps*eps && cross(c,d,a)*cross(c,d,b)<-eps*eps;
+    const gateInput=geometry.gates===undefined?[]:geometry.gates;
+    if (!Array.isArray(gateInput) || [...gateInput].some(g=>!g || !roadPoint(g.position))) return roadFailure('invalid_gates');
+    const gates=gateInput.map(g=>[...g.position]);
+    gates.sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+    let pair=null, best=0;
+    for (let i=0;i<gates.length;i++) for (let j=i+1;j<gates.length;j++) {
+      const d=Math.hypot(gates[i][0]-gates[j][0],gates[i][1]-gates[j][1]);
+      if (d>best+eps) {best=d;pair=[gates[i],gates[j]];}
+    }
+    if (!pair) return roadFailure('missing_opposite_gates');
+    const wallInput=geometry.walls===undefined?[]:geometry.walls;
+    if (!Array.isArray(wallInput) || [...wallInput].some(w=>!w || !Array.isArray(w.points) || w.points.length<2 || ![...w.points].every(roadPoint))) return roadFailure('invalid_walls');
+    const lines=wallInput.map(w=>w.points);
+    const area=l=>Math.abs(l.slice(1).reduce((sum,p,i)=>sum+l[i][0]*p[1]-l[i][1]*p[0],0));
+    const closed=lines.filter(l=>l.length>=4 && same(l[0],l.at(-1)) && area(l)>eps).sort((a,b)=>area(b)-area(a));
+    const ring=closed[0] || (!lines.length?[[0,0],[1,0],[1,1],[0,1],[0,0]]:null);
+    if (!ring) return roadFailure('no_closed_perimeter');
+    const walls=(lines.length?lines:[ring]).flatMap(l=>l.slice(1).map((b,i)=>[l[i],b])).filter(([a,b])=>!same(a,b));
+    const perimeter=segments(ring);
+    const boundary=p=>perimeter.some(([a,b])=>on(p,a,b));
+    const inside=p=>!boundary(p) && contains(ring,p);
+    if (!inside(plaza) || pair.some(p=>!boundary(p) && !contains(ring,p))) return roadFailure('invalid_gate_or_plaza');
+    const legal=(a,b,gate)=>!same(a,b) && roadPoint(a) && roadPoint(b) && inside([(a[0]+b[0])/2,(a[1]+b[1])/2]) && walls.every(([c,d])=>{
+      if (!intersects(a,b,c,d)) return true;
+      const p=same(a,gate)?a:same(b,gate)?b:null, q=p===a?b:a;
+      return !!p && on(p,c,d) && Math.abs(cross(c,d,q))>eps && !on(q,c,d) && (!on(c,a,b) || same(c,p)) && (!on(d,a,b) || same(d,p));
+    });
+    const leg=(a,b,gate)=>{
+      const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz); if (len<=eps) return [];
+      const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2],off=Math.min(.15,len*.4);
+      const alternatives=[[a,b],...[1,-1].map(sign=>[a,[mid[0]-sign*dz/len*off,mid[1]+sign*dx/len*off],b])];
+      return alternatives.filter(path=>path.slice(1,-1).every(inside) && path.slice(1).every((p,i)=>legal(path[i],p,gate)));
+    };
+    const candidates=[];
+    const approaches=leg(pair[0],plaza,pair[0]), exits=leg(plaza,pair[1],pair[1]);
+    for (const left of approaches) for (const right of exits) {
+      const path=[...left,...right.slice(1)];
+      if (path.some((p,i)=>path.slice(0,i).some(q=>same(p,q)))) continue;
+      if (path.slice(1).some((p,i)=>path.slice(i+3).some((q,j)=>intersects(path[i],p,path[i+j+2],q)))) continue;
+      candidates.push(path);
+    }
+    if (!candidates.length) return roadFailure('no_legal_geometry');
+    let chosen;
+    try {
+      chosen=select(candidates.map(path=>path.map(p=>[...p])),sampler,scale,{widthMain:4.5});
+    } catch {
+      return roadFailure('selector_error');
+    }
+    if (!chosen || !Number.isInteger(chosen.index) || chosen.index<0 || chosen.index>=candidates.length || !Number.isFinite(chosen.cost) || chosen.cost<0) return roadFailure('no_viable_route');
+    const picked=candidates[chosen.index];
+    if (!Array.isArray(chosen.points) || chosen.points.length!==picked.length || [...chosen.points].some((p,i)=>!roadPoint(p) || !same(p,picked[i]))) return roadFailure('invalid_selector_path');
+    const points=picked.map(p=>[...p]),main=points.map((_,i)=>i),plazaIndex=points.findIndex(p=>same(p,plaza));
+    return {graph:{points,links:main.slice(1).map((i)=>[i-1,i]),main,plaza:plazaIndex,entrances:[0,main.length-1],widthMain:4.5,widthBranch:2.75},reason:null};
+  }
+
+  function buildAnchoredRoadGraph(geometry,scale,sampler,clearCorridor,anchorOptions={}) {
+    if (!geometry || typeof geometry!=='object' || Array.isArray(geometry) ||
+        !Number.isFinite(scale) || scale<=0 || typeof sampler?.ground!=='function' ||
+        typeof sampler.water!=='function' || typeof clearCorridor!=='function') return roadFailure('invalid_input');
+    if (!anchorOptions || typeof anchorOptions!=='object' || Array.isArray(anchorOptions)) return roadFailure('invalid_anchor_options');
+    const {minMeters=4,maxMeters=8,stepMeters=2}=anchorOptions;
+    if (![minMeters,maxMeters,stepMeters].every(Number.isFinite) || minMeters<=0 ||
+        maxMeters<minMeters || stepMeters<=0 || (maxMeters-minMeters)/stepMeters>8) {
+      return roadFailure('invalid_anchor_options');
+    }
+    const landmarks=geometry.landmarks;
+    if (!Array.isArray(landmarks) || [...landmarks].some(l=>!l || typeof l.type!=='string' || !roadPoint(l.position))) return roadFailure('invalid_landmarks');
+    const candidates=landmarks.filter(l=>['plaza','mercado'].includes(l.type));
+    candidates.sort((a,b)=>(a.type==='plaza'?0:1)-(b.type==='plaza'?0:1) || a.position[0]-b.position[0] || a.position[1]-b.position[1]);
+    if (!candidates.length) return roadFailure('missing_landmark');
+    const center=[...candidates[0].position];
+    // El índice entero acota la búsqueda incluso si sumar el paso no cambia el radio.
+    const steps=Math.ceil((maxMeters-minMeters)/stepMeters);
+    let winner=null,clearanceError=false,terrainError=false;
+    for (let ring=0;ring<=steps;ring++) {
+      const r=ring===steps?maxMeters:minMeters+ring*stepMeters;
+      for (let i=0;i<8;i++) {
+        const angle=i*Math.PI/4,k=r/scale,cos=Math.cos(angle),sin=Math.sin(angle);
+        const anchor=[center[0]+(Math.abs(cos)<1e-12?0:cos)*k,center[1]+(Math.abs(sin)<1e-12?0:sin)*k];
+        if (!roadPoint(anchor)) continue;
+        let selectedCost;
+        const select=(paths,nativeSampler,nativeScale,options)=>{
+          const indices=[];
+          for (const [index,points] of paths.entries()) {
+            try {
+              const clearance={...options,anchor:[...anchor],plazaCenter:[...center]};
+              if (clearCorridor(points.map(p=>[...p]),nativeScale,clearance)===true) indices.push(index);
+            } catch {
+              clearanceError=true;
+              return null;
+            }
+          }
+          if (!indices.length) return null;
+          const sample=method=>(...args)=>{
+            try { return nativeSampler[method](...args); }
+            catch (error) { terrainError=true; throw error; }
+          };
+          const chosen=selectRoute(indices.map(index=>paths[index]),{ground:sample('ground'),water:sample('water')},nativeScale,options);
+          if (!chosen || !Number.isInteger(chosen.index) || chosen.index<0 || chosen.index>=indices.length) return null;
+          selectedCost=chosen.cost;
+          return {...chosen,index:indices[chosen.index]};
+        };
+        const result=buildTerrainRoadGraph(geometry,scale,sampler,select,anchor);
+        if (clearanceError) return roadFailure('clearance_error');
+        if (terrainError) return roadFailure('terrain_error');
+        if (result.reason==='selector_error' || result.reason==='invalid_selector_path') return roadFailure(result.reason);
+        if (result.graph && (!winner || selectedCost<winner.cost-1e-9)) {
+          winner={graph:{...result.graph,plazaCenter:[...center]},cost:selectedCost};
+        }
+      }
+    }
+    return winner?{graph:winner.graph,reason:null}:roadFailure('no_free_anchor_corridor');
+  }
+
+  function plan(worldId,node,template=null,options={}) {
     const environment=Clima.environment(node);
     const key=JSON.stringify([worldId,node.id,node.variantSeed??null,environment.climate,environment.elevation,
       node.cityLayoutId??null,node.biome??null,node.type,node.population??null,!!template]);
@@ -393,7 +516,16 @@
       const lot=buildings.find(b=>free(b)&&b.type===type)||buildings.find(free);
       if (lot) lot.service=service;
     }
-    return {key,scale,count,environment,geometry,buildings,smith:node.type==='ciudad'?'city_swordsmith':'village_toolsmith'};
+    const result={key,scale,count,environment,geometry,buildings,smith:node.type==='ciudad'?'city_swordsmith':'village_toolsmith'};
+    if (!template && typeof options?.terrainFor==='function' && typeof options.clearCorridor==='function') {
+      try {
+        const sampler=options.terrainFor(node,{key,scale,environment,geometry});
+        result.terrainRoadDraft=buildAnchoredRoadGraph(geometry,scale,sampler,options.clearCorridor,options.anchorOptions);
+      } catch {
+        result.terrainRoadDraft=roadFailure('terrain_error');
+      }
+    }
+    return result;
   }
   // La escala describe el plan ordinario. Las plantillas conservan su propia selección.
   const buildingCatalog = new Map();
