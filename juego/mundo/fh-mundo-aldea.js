@@ -638,6 +638,151 @@
     return {props:excluded.size ? props.filter(p => !excluded.has(p)) : props, marks, reason:null};
   }
 
+  // QA en metros locales. Lugar usa -Infinity para terreno seco y entierra
+  // la base un metro bajo y. Se mide cada sólido sin modificar el relieve.
+  function perimeterThings(draft, options={}) {
+    const fail=reason=>({ok:false,reason,things:[]});
+    const {heightAt,waterAt,wallHeight=4,towerHeight=8,clearFootprint}=options??{};
+    const {towerRadius:r=3,wallThickness:t=1.6,overlap=.2,minGateWidth=6}=options??{};
+    if(typeof heightAt!=='function' || typeof waterAt!=='function' ||
+       (clearFootprint!==undefined && typeof clearFootprint!=='function') ||
+       ![wallHeight,towerHeight,r,t,overlap,minGateWidth].every(Number.isFinite) ||
+       wallHeight<=2.2 || towerHeight<wallHeight || r<=0 || t<=0 || t>=2*r || overlap<0 || minGateWidth<6)
+      return fail('invalid_options');
+
+    const things=[], step=.25;
+    let budget=4000000;
+    function foundation(sample) {
+      let low=Infinity, high=-Infinity;
+      function check(x,z) {
+        if(--budget<0) throw new RangeError();
+        const y=heightAt(x,z);
+        if(!Number.isFinite(y) || waterAt(x,z)!==-Infinity) return false;
+        low=min(low,y);
+        high=max(high,y);
+        return high-low<=.5;
+      }
+      return sample(check) ? low : null;
+    }
+    function disk(x,z,r) {
+      return foundation(check=>{
+        if(!check(x,z)) return false;
+        const rings=Math.ceil(r/step);
+        for(let i=1;i<=rings;i++) {
+          const radius=r*i/rings, count=4*Math.ceil(PI*radius/(2*step));
+          for(let j=0;j<count;j++) {
+            const angle=2*PI*j/count;
+            if(!check(x+radius*cos(angle),z+radius*sin(angle))) return false;
+          }
+        }
+        return true;
+      });
+    }
+    function strip(a,b,half) {
+      const dx=b[0]-a[0], dz=b[1]-a[1], length=hypot(dx,dz);
+      const rows=Math.ceil(length/step), lanes=Math.ceil(half/step);
+      return foundation(check=>{
+        for(let i=0;i<=rows;i++) {
+          const x=a[0]+dx*i/rows, z=a[1]+dz*i/rows;
+          for(let j=-lanes;j<=lanes;j++) {
+            const offset=half*j/lanes;
+            if(!check(x-dz/length*offset,z+dx/length*offset)) return false;
+          }
+        }
+        return true;
+      });
+    }
+    const eps=1e-7, base=r+.55, reach=Math.sqrt(r*r-(t/2)**2)-overlap;
+    const pair=p=>Array.isArray(p) && p.length===2 && Object.hasOwn(p,0) && Object.hasOwn(p,1);
+    const point=p=>pair(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+    const segment=s=>pair(s) && point(s[0]) && point(s[1]);
+    const dist=(a,b)=>hypot(b[0]-a[0],b[1]-a[1]);
+    const {towers,walls,gate}=draft??{};
+    if(draft?.ok!==true || draft.reason!==null || !Number.isFinite(reach) || reach<=0 ||
+       !Number.isFinite(draft.reach) || abs(draft.reach-reach)>eps ||
+       !Array.isArray(towers) || towers.length<3 || towers.length>66 || ![...towers].every(point) ||
+       !Array.isArray(walls) || walls.length!==towers.length-1 || ![...walls].every(segment) ||
+       !point(gate?.position) || !segment(gate.ends) || !Number.isFinite(gate.width))
+      return fail('invalid_draft');
+
+    const [left,right]=gate.ends, width=dist(left,right);
+    if(gate.width+eps<minGateWidth+1.1 || abs(width-gate.width)>eps ||
+       dist(gate.position,[lerp(left[0],right[0],.5),lerp(left[1],right[1],.5)])>eps)
+      return fail('invalid_gate');
+    for(const [i,p] of towers.entries()) {
+      if(towers.slice(i+1).some(q=>dist(p,q)<=2*base)) return fail('tower_overlap');
+    }
+
+    // La puerta completa el ciclo. Cada extremo debe apuntar a su única torre.
+    const neighbors=towers.map(()=>new Set()), spans=[];
+    function connect([a,b],offset) {
+      const length=dist(a,b);
+      if(!Number.isFinite(length) || length<=eps) return false;
+      const ux=(b[0]-a[0])/length, uz=(b[1]-a[1])/length;
+      function owner(p,sign) {
+        const matches=towers.filter(q=>abs(dist(p,q)-offset)<=eps);
+        if(matches.length!==1) return null;
+        const q=matches[0];
+        return hypot(q[0]-p[0]-sign*offset*ux,q[1]-p[1]-sign*offset*uz)<=eps ? q : null;
+      }
+      const start=owner(a,-1), end=owner(b,1);
+      if(!start || !end || start===end) return false;
+      const i=towers.indexOf(start), j=towers.indexOf(end);
+      if(neighbors[i].has(j)) return false;
+      neighbors[i].add(j);
+      neighbors[j].add(i);
+      for(const p of towers) {
+        if(p===start || p===end) continue;
+        const along=max(0,min(length,(p[0]-a[0])*ux+(p[1]-a[1])*uz));
+        if(hypot(p[0]-a[0]-along*ux,p[1]-a[1]-along*uz)<=base+t/2) return false;
+      }
+      // Proyectar ambos rectángulos sobre sus ejes para detectar cruces y solapes.
+      const span={a,b,length,ux,uz};
+      function separated(p,q) {
+        const dx=q.a[0]-p.a[0]+(q.length*q.ux-p.length*p.ux)/2;
+        const dz=q.a[1]-p.a[1]+(q.length*q.uz-p.length*p.uz)/2;
+        const cosine=abs(p.ux*q.ux+p.uz*q.uz), sine=abs(p.ux*q.uz-p.uz*q.ux);
+        return 2*abs(dx*p.ux+dz*p.uz)>p.length+q.length*cosine+t*sine ||
+          2*abs(dz*p.ux-dx*p.uz)>t*(1+cosine)+q.length*sine;
+      }
+      if(spans.some(s=>!separated(s,span) && !separated(span,s))) return false;
+      spans.push(span);
+      return dist(start,end);
+    }
+    const gateDistance=connect(gate.ends,r);
+    if(!gateDistance) return fail('invalid_gate');
+    const gateClearMeters=gateDistance-2*base;
+    if(gateClearMeters+eps<minGateWidth) return fail('narrow_gate');
+    if(!walls.every(w=>connect(w,reach)) || neighbors.some(s=>s.size!==2)) return fail('invalid_wall');
+    const seen=new Set([0]);
+    for(const i of seen) for(const j of neighbors[i]) seen.add(j);
+    if(seen.size!==towers.length) return fail('disconnected');
+
+    try {
+      for(const [x,z] of towers) {
+        const y=disk(x,z,base);
+        if(y===null) return fail('unsafe_tower');
+        if(clearFootprint && clearFootprint({kind:'torre',x,z,r:base})!==true) return fail('blocked_footprint');
+        things.push({kind:'torre',x,z,y,r,h:towerHeight,n:16,roof:null});
+      }
+      for(const {a:start,b:end,length,ux,uz} of spans.slice(1)) {
+        const count=Math.ceil((length-.02)/17.98) || 1;
+        const at=d=>[start[0]+ux*d,start[1]+uz*d];
+        for(let i=0;i<count;i++) {
+          const a=i ? at(length*i/count-.01) : [...start];
+          const b=i+1<count ? at(length*(i+1)/count+.01) : [...end];
+          const y=strip(a,b,t/2);
+          if(y===null) return fail('unsafe_wall');
+          if(clearFootprint && clearFootprint({kind:'muralla',a:[...a],b:[...b],t})!==true) return fail('blocked_footprint');
+          things.push({kind:'muralla',a,b,y,h:wallHeight,t,crown:0,plain:true});
+        }
+      }
+      return {ok:true,reason:null,things,gateClearMeters};
+    } catch {
+      return fail(budget<0?'sample_limit':'terrain_error');
+    }
+  }
+
   // El DTO sólo referencia el recinto ya construido. Comprobar en metros, con los
   // accesos y exteriores definitivos, antes de añadir sólidos a la escena.
   function siteTowers(plan, {project,segments,contains}, things, marks, exits, roof) {
@@ -938,5 +1083,5 @@
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, gardenKit, worldSite, selectSiteThings, siteObstacles, siteFootprint, landDraft, roadContext, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, gardenKit, worldSite, selectSiteThings, siteObstacles, siteFootprint, landDraft, roadContext, perimeterThings, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });
