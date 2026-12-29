@@ -516,12 +516,91 @@
     return {props, marks, reason:null};
   }
 
+  // El DTO sólo referencia el recinto ya construido. Comprobar en metros, con los
+  // accesos y exteriores definitivos, antes de añadir sólidos a la escena.
+  function siteTowers(plan, {project,segments,contains}, things, marks, exits, roof) {
+    const {geometry:g,scale,key,buildings}=plan, d=g.defenses;
+    const point=p=>Array.isArray(p) && p.length===2 && [...p].every(v=>Number.isFinite(v) && v>=0 && v<=1);
+    const positive=v=>Number.isFinite(v) && v>0;
+    const same=(a,b)=>point(a) && point(b) && a[0]===b[0] && a[1]===b[1];
+    const to=p=>p.map(v=>(v-.5)*scale);
+    if(d?.ok!==true || d.type!=='pueblo' || d.reason!==null || g.blocked || !positive(scale) ||
+       !Array.isArray(d.towers) || !Array.isArray(d.walls) || !Array.isArray(d.gates) ||
+       !g.walls.length || !g.gates.length || d.walls.length!==g.walls.length || d.gates.length!==g.gates.length ||
+       !g.gates.every((gate,i)=>same(gate.position,d.gates[i]?.position))) return;
+
+    const edges=[];
+    for(const [i,wall] of g.walls.entries()) {
+      const copy=d.walls[i]?.points;
+      if(!Array.isArray(copy) || copy.length!==wall.points.length || copy.length<2 ||
+         !wall.points.every((p,j)=>same(p,copy[j]))) return;
+      for(const [a,b] of segments(wall.points.map(to))) {
+        if(!hypot(a[0]-b[0],a[1]-b[1])) return;
+        edges.push({a,b,i});
+      }
+    }
+    const roads=marks.filter(m=>m.kind==='camino' || m.kind==='rio');
+    const graph=g.roadGraph;
+    if(graph) {
+      if(!Array.isArray(graph.links) || !graph.links.length || !Array.isArray(graph.points) ||
+         !Array.isArray(graph.main) || graph.main.length<2) return;
+      for(const [i,link] of graph.links.entries()) {
+        if(!Array.isArray(link) || link.length!==2 || !link.every(j=>Number.isInteger(j) && point(graph.points[j]))) return;
+        roads.push({points:link.map(j=>to(graph.points[j])),w:i<graph.main.length-1?graph.widthMain:graph.widthBranch});
+      }
+    }
+    for(const e of exits) roads.push({points:[e.inside,e.at],w:e.width});
+    for(const b of g.bridges) roads.push({points:b.points.map(to),w:max(3,b.width??3)});
+    if(roads.some(r=>!positive(r.w) || r.points.length<2 || !r.points.flat().every(Number.isFinite)) ||
+       buildings.some(l=>!point(l.position) || !positive(l.radius) || (l.access && !point(l.access.point))) ||
+       g.water.some(w=>w.polygon.length<3 || !w.polygon.every(point)) ||
+       g.landmarks.some(l=>!point(l.position) || !positive(l.radius??1))) return;
+
+    // La base de Lugar sobresale .55 m. Reservar los 4 m del planner más 1 m de margen.
+    const clearance=3, seen=new Set();
+    for(const t of d.towers) {
+      if(t?.type!=='decorative' || t.heightMeters!==5 || !point(t.position) ||
+         !Number.isSafeInteger(t.wallIndex) || !g.walls[t.wallIndex] || typeof t.id!=='string') continue;
+      const prefix='torre:'+key+':'+t.wallIndex+':';
+      const index=Number(t.id.slice(prefix.length));
+      if(!Number.isSafeInteger(index) || index<0 || t.id!==prefix+index || seen.has(t.id)) continue;
+      const p=to(t.position), [x,z]=p;
+      const near=(q,r)=>hypot(x-q[0],z-q[1])<=clearance+r;
+      const touches=(points,r)=>segments(points).some(([a,b])=>project(p,a,b).d<=clearance+r);
+      const contacts=edges.filter(e=>project(p,e.a,e.b).d<=clearance+1);
+      if(contacts.length!==1 || contacts[0].i!==t.wallIndex ||
+         project(p,contacts[0].a,contacts[0].b).d>1e-7 ||
+         near(contacts[0].a,1) || near(contacts[0].b,1)) continue;
+      if(g.gates.some(gate=>near(to(gate.position),6.7)) ||
+         roads.some(r=>touches(r.points,r.w/2)) ||
+         buildings.some(l=>near(to(l.position),l.radius*scale) ||
+           (l.access && touches([to(l.position),to(l.access.point)],1.5))) ||
+         g.landmarks.some(l=>near(to(l.position),max(6,l.radius??0))) ||
+         marks.some(m=>m.kind==='llano' && near([m.x,m.z],hypot(m.w,m.d)/2))) continue;
+      if(g.water.some(w=>{
+        const ring=w.polygon.map(to);
+        return contains(ring,p) || touches([...ring,ring[0]],0);
+      })) continue;
+      const footprint=lotAt(x,z,0,[-clearance,clearance,-clearance,clearance]);
+      if(things.some(o=>{
+        if(o.kind==='muralla') return o.plain && project(p,o.a,o.b).d<=clearance+o.t/2;
+        if(o.kind==='casa') return !apart(footprint,lotAt(o.x,o.z,o.yaw,[-o.w/2,o.w/2,-o.d/2,o.d/2]),1);
+        return near([o.x,o.z],max(3,o.r??0));
+      })) continue;
+      seen.add(t.id);
+      things.push({kind:'torre',id:t.id,x,z,y:0,r:1.45,h:t.heightMeters,roof});
+    }
+  }
+
   function worldSite(node, waters, sessionKey, plan, api) {
     // plan.key conserva la semilla. El prefijo separa las variantes de las claves JSON originales.
     const {cacheKey} = plan;
     if (cacheKey != null && (typeof cacheKey !== 'string' || !cacheKey.trim())) throw new TypeError('cacheKey debe ser una cadena no vacía');
     const siteKey = cacheKey == null ? plan.key : 'variant:' + JSON.stringify([plan.key, cacheKey]);
-    if (localSites.has(siteKey)) return localSites.get(siteKey);
+    const pilot=plan.geometry.defenses!==undefined && node.type==='pueblo' &&
+      plan.key===JSON.stringify(['eirden',node.id,node.variantSeed??null,plan.environment.climate,plan.environment.elevation,
+        node.cityLayoutId??null,node.biome??null,node.type,node.population??null,false]);
+    if (!pilot && localSites.has(siteKey)) return localSites.get(siteKey);
     const {contains,project,segments}=api;
     const [worldId] = JSON.parse(plan.key);
     const displayName = worldSiteName(node, worldId);
@@ -668,6 +747,7 @@
       }
       marks.push({kind:'camino',points:access,w:exit.width});
     }
+    if(pilot) siteTowers(plan,api,things,marks,routeExits,Z.roofs[0]);
     let rondas=[];
     if(huesar) {
       const line=graph.main.map(i=>to(graph.points[i]));
@@ -694,6 +774,7 @@
       settlement:{...base.settlement,kind:node.type,people:node.population||people.length},
       land:{...land,size:edge*2,marks},
       start:{...base.start,snow:cold?.72:0},climateLocal:environment,localPlan:plan};
+    if(pilot) return spec;
     if(localSites.size>=6) localSites.delete(localSites.keys().next().value);
     localSites.set(siteKey,spec);
     return spec;
