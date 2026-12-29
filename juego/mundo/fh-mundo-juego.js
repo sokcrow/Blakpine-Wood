@@ -306,6 +306,31 @@
     return scene;
   }
 
+  function preparedSession(real, staged) {
+    let active = false;
+    function activate() { active = true; }
+    const blocked = () => new Error('Espera a que se confirme el viaje.');
+    const session = {
+      get map() { return active ? real.map : staged.map; },
+      get catalogs() { return active ? real.catalogs : staged.catalogs; },
+      router(...args) {
+        if (!active) throw blocked();
+        return real.router(...args);
+      },
+      save(...args) { return active ? real.save(...args) : false; },
+      journey(...args) { return active ? real.journey(...args) : Promise.reject(blocked()); },
+      prepareJourney(...args) { return active ? real.prepareJourney(...args) : Promise.reject(blocked()); },
+      localSync(...args) { return active ? real.localSync(...args) : false; },
+      orders(...args) { return active ? real.orders(...args) : []; },
+      get state() { return active ? real.state : staged.state; },
+      get nodeId() { return active ? real.nodeId : staged.nodeId; },
+      get busy() { return active ? real.busy : true; },
+      clock(...args) { return active ? real.clock(...args) : staged.clock(); },
+      traveler(...args) { return active ? real.traveler(...args) : staged.traveler(); }
+    };
+    return {session, activate};
+  }
+
   async function swapScene(old, options, name, validate, beforeActivate = null) {
     const stage = doc.getElementById('mundo'), canvas = stage.querySelector(':scope > canvas'), hud = stage.querySelector(':scope > .m-hud');
     const incomingCanvas = canvas.cloneNode(false), incomingHud = hud.cloneNode(false);
