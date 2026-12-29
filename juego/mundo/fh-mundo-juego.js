@@ -113,6 +113,53 @@
     if (session.busy || old.mounted) throw new Error('Termina el viaje o desmonta antes de cambiar de escena.');
   }
 
+  // Prepara la llegada sin guardar la posición de entrada en la partida del lugar.
+  function arrivalSeed(map, edge, snapshot, storage, clock) {
+    const named = v => typeof v === 'string' && v.trim().length > 0;
+    const point = v => Array.isArray(v) && v.length === 2 && Number.isFinite(v[0]) && Number.isFinite(v[1]);
+    if (!named(map?.id) || !named(edge?.edgeId) || !named(edge.from) || !named(edge.to) ||
+        edge.from === edge.to || map.worldNodeId !== edge.to || !Array.isArray(map.routeExits)) {
+      throw new Error('Destino de llegada inválido.');
+    }
+    const exits = map.routeExits.filter(e => e?.edgeId === edge.edgeId && e.to === edge.from);
+    if (exits.length !== 1) throw new Error('Hace falta una única salida de regreso.');
+    const {at, inside, normal, width} = exits[0];
+    const size = map.land?.size;
+    if (!point(at) || !point(inside) || !point(normal) || !Number.isFinite(width) || width <= .7 ||
+        !Number.isFinite(size) || size <= 7 ||
+        inside.some(v => abs(v) >= size / 2 - 3.5)) {
+      throw new Error('Geometría de llegada inválida.');
+    }
+    const [nx, nz] = normal, dx = inside[0] - at[0], dz = inside[1] - at[1];
+    const depth = dx * nx + dz * nz, lateral = abs(dx * nz - dz * nx);
+    if (abs(hypot(nx, nz) - 1) > 1e-6 || !Number.isFinite(depth) || depth >= 0 || !(lateral <= width / 2 - .35)) {
+      throw new Error('La entrada debe quedar dentro del paso.');
+    }
+
+    const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+    const {hero, life, purse, bag, pack, gear, wear, sky} = snapshot || {};
+    if (![hero, life, bag, pack, gear, wear, sky, sky?.sueno, clock].every(record) ||
+        !named(hero.name) || !Number.isFinite(purse) || purse < 0 ||
+        typeof sky.quiet !== 'boolean' || typeof sky.lantern !== 'boolean' ||
+        ![clock.year, clock.month, clock.day, clock.minutes].every(Number.isFinite)) {
+      throw new Error('Datos de llegada incompletos.');
+    }
+    const writes = {}, tag = 'lumen.' + map.id;
+    function merge(key, patch) {
+      const raw = storage.getItem(key);
+      const previous = raw === null ? {} : JSON.parse(raw);
+      if (!record(previous)) throw new Error('Registro inválido: ' + key);
+      writes[key] = JSON.stringify({...previous, ...patch});
+    }
+    merge('lumen.vida', {[hero.name]:life});
+    merge('lumen.equipo', {[hero.name]:gear});
+    merge('lumen.ropa', {[hero.name]:wear});
+    merge(tag+'.carga', {pack});
+    merge(tag+'.mercado', {purse, bag});
+    merge(tag+'.cielo', {clock, sueno:sky.sueno, quiet:sky.quiet, lantern:sky.lantern});
+    return {entry:{at:[...inside], yaw:atan2(-nx, -nz)}, writes};
+  }
+
   async function visitRoute(session, destId) {
     if (worldTransition) throw new Error('Ya hay una transición en curso.');
     const old = root.FHMundo, origin = session?.nodeId;
