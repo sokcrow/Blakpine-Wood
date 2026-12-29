@@ -370,5 +370,133 @@
     return { valid: true, total: catalog.length, sectors: [...selected.values()] }
   }
 
-  return { selectStreamPlan, selectViewPlan, createSectorGrid, selectMaterializationPlan }
+  // Una instancia por grid/revisión. build(id, parcels) y prepareDispose(id)
+  // pueden devolver promesas. La preparación debe conservar el sector intacto.
+  // dispose(id) es físico y estrictamente síncrono. Un fallo debe dejarlo intacto.
+  function createSectorLifecycle({ build, dispose, prepareDispose, buildBudget = 4, disposeBudget = 4 }) {
+    if (typeof build !== "function" || typeof dispose !== "function") {
+      throw new TypeError("Se requieren build y dispose")
+    }
+    if (Object.prototype.toString.call(dispose) === "[object AsyncFunction]") {
+      throw new TypeError("dispose debe ser síncrono. Use prepareDispose para trabajo asíncrono")
+    }
+    if (prepareDispose !== undefined && typeof prepareDispose !== "function") {
+      throw new TypeError("prepareDispose debe ser una función")
+    }
+    if (![buildBudget, disposeBudget].every(n => Number.isSafeInteger(n) && n >= 0)) {
+      throw new RangeError("Presupuesto de sectores inválido")
+    }
+
+    const built = new Set()
+    const inFlight = new Set()
+    const prepared = new Set()
+    const quarantined = new Set()
+    const succeeded = result => result !== false && result?.ok !== false
+    let releasable = new Set()
+
+    function free(id) {
+      prepared.delete(id)
+      try {
+        const result = dispose(id)
+        if (typeof result?.then === "function") {
+          // El estado físico es incierto hasta reemplazar esta instancia.
+          built.delete(id)
+          quarantined.add(id)
+          Promise.resolve(result).catch(() => {})
+          return
+        }
+        if (succeeded(result)) built.delete(id)
+      } catch {
+        // El sector sigue construido y se podrá reintentar en otro tick.
+      } finally {
+        inFlight.delete(id)
+      }
+    }
+
+    function run(id, building, parcels) {
+      inFlight.add(id)
+      function finish(result) {
+        if (succeeded(result)) {
+          if (building) built.add(id)
+          else if (releasable.has(id)) prepared.add(id)
+        }
+        inFlight.delete(id)
+      }
+      try {
+        const result = building ? build(id, parcels) : prepareDispose(id)
+        if (typeof result?.then === "function") {
+          Promise.resolve(result).then(finish, () => finish(false))
+        } else {
+          finish(result)
+        }
+      } catch {
+        finish(false)
+      }
+    }
+
+    function tick({ streamPlan, materializationPlan } = {}) {
+      const current = new Set()
+      releasable = current
+      const { load, keep, release, blocked } = streamPlan ?? {}
+      if (![load, keep, release].every(Array.isArray) ||
+          materializationPlan?.valid === false) {
+        prepared.clear()
+        return
+      }
+
+      // Solo indexa los lotes solicitados. El orden de carga lo da streaming.
+      const pending = new Set(load.filter(id =>
+        !built.has(id) && !inFlight.has(id) && !quarantined.has(id)))
+      if (pending.size && buildBudget && materializationPlan?.valid === true) {
+        const batches = new Map()
+        for (const sector of materializationPlan.sectors) {
+          if (pending.has(sector.id)) batches.set(sector.id, sector.parcels)
+        }
+        let remaining = buildBudget
+        for (const id of pending) {
+          if (current !== releasable) return
+          if (!batches.has(id)) continue
+          run(id, true, batches.get(id))
+          if (--remaining === 0) break
+        }
+      }
+
+      // Un plan repetido puede haber quedado obsoleto mientras terminaba una baja.
+      if (current !== releasable) return
+      if (blocked !== false || !disposeBudget || !release.length ||
+          !load.every(id => built.has(id)) || !keep.every(id => built.has(id))) {
+        prepared.clear()
+        return
+      }
+      const retained = new Set([...load, ...keep])
+      for (const id of release) {
+        if (!retained.has(id) && built.has(id)) current.add(id)
+      }
+      for (const id of prepared) {
+        if (!current.has(id)) prepared.delete(id)
+      }
+      let remaining = disposeBudget
+      for (const id of current) {
+        if (current !== releasable) return
+        if (inFlight.has(id)) continue
+        if (prepareDispose && !prepared.has(id)) run(id, false)
+        else {
+          inFlight.add(id)
+          free(id)
+        }
+        if (--remaining === 0) break
+      }
+    }
+
+    return {
+      tick,
+      get quarantinedIds() { return [...quarantined] },
+      get builtIds() { return [...built] },
+      get readyIds() { return [...built] },
+      get inFlightIds() { return [...inFlight] }
+    }
+  }
+
+  return { selectStreamPlan, selectViewPlan, createSectorGrid, selectMaterializationPlan,
+    createSectorLifecycle }
 })
