@@ -218,8 +218,8 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     }
     // ---- terreno por tramos
     const COLOR = [['#7f9b4e', '#6d8a42', '#93a85c'], ['#b8986a', '#a98a5e', '#c2a478'], ['#8f8a80', '#827c72', '#99938a'], ['#a8946c', '#8f7f5e', '#b5a37c'], ['#a39a8c', '#958c7f', '#b0a798']].map((l, i) => (place.spec?.land?.tonos?.[i] || l).map(c => rgb(c).map(linear))); // tonos: el pasto y el camino propios de una zona
-    function patch(i0, j0, n) {
-      const {land} = place, firm = [], twin = new Map(), g = new THREE.BufferGeometry(), w = min(n, land.n - 1 - i0), d = min(n, land.n - 1 - j0), p = [], q = [], c = [], t = [], ix = [], paved = []; for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) { const a = i0 + i, b = j0 + j, x = a * land.step - land.half, z = b * land.step - land.half, y = land.Y[b * land.n + a], N = [0, 1, 0], l = land.Y[b * land.n + max(0, a - 1)], r = land.Y[b * land.n + min(land.n - 1, a + 1)], u = land.Y[max(0, b - 1) * land.n + a], v = land.Y[min(land.n - 1, b + 1) * land.n + a], nx = (l - r) / (2 * land.step), nz = (u - v) / (2 * land.step), L = hypot(nx, 1, nz); N[0] = nx / L; N[1] = 1 / L; N[2] = nz / L; let tone = land.tone[b * land.n + a]; firm.push(tone === 4 ? 1 : 0); if (tone === 4 && !flat) for (const [e, f] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) { const o = land.tone[(b + f) * land.n + a + e]; if (o !== undefined && o !== 4) { tone = o; break; } } const steep = N[1] < .78 && tone !== 3 ? 2 : tone, m = land.noise(x / 6, z / 6, 11), C = COLOR[steep], A = C[0], B = m > .5 ? C[1] : C[2], k = abs(m - .5) * 2; p.push(x, y, z); q.push(...N); c.push(A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k); t.push(x / METRES.suelo, z / METRES.suelo); }
+    function patch(i0, j0, n, land = place.land) {
+      const firm = [], twin = new Map(), g = new THREE.BufferGeometry(), w = min(n, land.n - 1 - i0), d = min(n, land.n - 1 - j0), p = [], q = [], c = [], t = [], ix = [], paved = []; for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) { const a = i0 + i, b = j0 + j, x = a * land.step - land.half, z = b * land.step - land.half, y = land.Y[b * land.n + a], N = [0, 1, 0], l = land.Y[b * land.n + max(0, a - 1)], r = land.Y[b * land.n + min(land.n - 1, a + 1)], u = land.Y[max(0, b - 1) * land.n + a], v = land.Y[min(land.n - 1, b + 1) * land.n + a], nx = (l - r) / (2 * land.step), nz = (u - v) / (2 * land.step), L = hypot(nx, 1, nz); N[0] = nx / L; N[1] = 1 / L; N[2] = nz / L; let tone = land.tone[b * land.n + a]; firm.push(tone === 4 ? 1 : 0); if (tone === 4 && !flat) for (const [e, f] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) { const o = land.tone[(b + f) * land.n + a + e]; if (o !== undefined && o !== 4) { tone = o; break; } } const steep = N[1] < .78 && tone !== 3 ? 2 : tone, m = land.noise(x / 6, z / 6, 11), C = COLOR[steep], A = C[0], B = m > .5 ? C[1] : C[2], k = abs(m - .5) * 2; p.push(x, y, z); q.push(...N); c.push(A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k); t.push(x / METRES.suelo, z / METRES.suelo); }
       for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const a = j * (w + 1) + i, b = a + 1, e = a + w + 1, f = e + 1, T = land.tone, k = (j0 + j) * land.n + i0 + i, q4 = [T[k], T[k + 1], T[k + land.n], T[k + land.n + 1]].filter(t => t === 4).length; if (flat) { (q4 === 4 ? paved : ix).push(a, e, b, b, e, f); continue; } if (q4 < 4) ix.push(a, e, b, b, e, f); if (!q4) continue;
         const same = v => { if (!twin.has(v)) { twin.set(v, p.length / 3); const m = land.noise(p[v * 3] / 6, p[v * 3 + 2] / 6, 11), A = COLOR[4][0], B = COLOR[4][m > .5 ? 1 : 2], u = abs(m - .5) * 2; for (const [l, n] of [[p, 3], [q, 3], [t, 2]]) for (let h = 0; h < n; h++) l.push(l[v * n + h]); c.push(...A.map((x, h) => x + (B[h] - x) * u)); firm.push(firm[v]); } return twin.get(v); }; paved.push(...[a, e, b, b, e, f].map(same)); }
       for (const [k, a, s] of [['position', p, 3], ['normal', q, 3], ['color', c, 3], ['uv', t, 2], ['firm', firm, 1]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), s)); g.setIndex([...ix, ...paved]); if (paved.length) { g.addGroup(0, ix.length, 0); g.addGroup(ix.length, paved.length, 1); } const o = new THREE.Mesh(g, paved.length ? [material('suelo'), material('adoquin')] : material('suelo')); o.receiveShadow = true; o.matrixAutoUpdate = false; return o;
@@ -232,8 +232,58 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     const water = root.FHMundoAgua.create({THREE, scene, place, uniforms: U, air: A, SHADER, head: K.head, flat, phone}), {ripple} = water;
 
     // ---- lo que entra y sale de la escena
-    const units = []; const unit = (id, lo, hi, make, more) => units.push({id, lo, hi, make, node: null, seenAt: -1e9, on: false, ...more});
+    const descriptor = (id, lo, hi, make, more) => ({id, lo, hi, make, node: null, seenAt: -1e9, on: false, ...more});
+    const units = []; const unit = (...args) => units.push(descriptor(...args));
     const N = 16; for (let j = 0; j < place.land.n - 1; j += N) for (let i = 0; i < place.land.n - 1; i += N) { const s = place.land.step, x = i * s - place.land.half, z = j * s - place.land.half; let lo = 1e9, hi = -1e9; for (let b = j; b <= min(j + N, place.land.n - 1); b++) for (let a = i; a <= min(i + N, place.land.n - 1); a++) { const y = place.land.Y[b * place.land.n + a]; lo = min(lo, y); hi = max(hi, y); } unit('suelo' + i + '·' + j, [x, lo, z], [x + N * s, hi, z + N * s], () => patch(i, j, N), {land: true}); }
+    // Ventana opcional. La lista nueva toma posesión de los tramos compartidos.
+    function metricTerrainUnits(sampler, previous = []) {
+      const tiles = sampler?.tiles, ids = new Set();
+      if (!Array.isArray(tiles) || !tiles.length || tiles.length > 9) throw new RangeError('Ventana inválida');
+      for (const {tileId, center, land} of tiles) {
+        if (typeof tileId !== 'string' || !tileId || ids.has(tileId) ||
+            !Array.isArray(center) || center.length !== 2 || !Object.prototype.hasOwnProperty.call(center, 0) || !Object.prototype.hasOwnProperty.call(center, 1) || !Number.isFinite(center[0]) || !Number.isFinite(center[1]) ||
+            land?.step !== 1 || land.half !== 64 || land.n !== 129 ||
+            !(land.Y instanceof Float32Array) || !(land.tone instanceof Uint8Array) || land.Y.length !== 129 ** 2 || land.tone.length !== land.Y.length ||
+            typeof land.noise !== 'function' || !land.Y.every(Number.isFinite) ||
+            !land.tone.every(t => Number.isInteger(t) && COLOR[t]))
+          throw new RangeError('Sector de terreno inválido');
+        ids.add(tileId);
+      }
+      const old = new Map(previous.map(u => [u.id, u])), next = [];
+      for (const {tileId, center: [cx, cz], seed, land} of tiles) {
+        // El muestreador regenera los arreglos incluso en sectores compartidos.
+        const prior = old.get(tileId + ':suelo:0:0')?.terrain;
+        const reuse = prior && prior.cx === cx && prior.cz === cz && prior.seed === seed &&
+          land.Y.every((y, k) => y === prior.land.Y[k] && land.tone[k] === prior.land.tone[k]);
+        const terrain = {cx, cz, seed, land};
+        for (let j = 0; j < 128; j += N) for (let i = 0; i < 128; i += N) {
+          const id = tileId + ':suelo:' + i + ':' + j;
+          if (reuse && old.has(id)) {
+            next.push(old.get(id));
+            old.delete(id);
+            continue;
+          }
+          const x = cx + i - land.half, z = cz + j - land.half;
+          let lo = Infinity, hi = -Infinity;
+          for (let b = j; b <= j + N; b++) for (let a = i; a <= i + N; a++) {
+            const y = land.Y[b * land.n + a];
+            lo = min(lo, y);
+            hi = max(hi, y);
+          }
+          const u = descriptor(id, [x, lo, z], [x + N, hi, z + N], () => {
+            if (!u.node) {
+              u.node = patch(i, j, N, land);
+              u.node.position.set(cx, 0, cz);
+              u.node.updateMatrix();
+            }
+            return u.node;
+          }, {land: true, terrain});
+          next.push(u);
+        }
+      }
+      for (const u of old.values()) if (u.node) free(u);
+      return next;
+    }
     water.units(unit);
     for (const g of place.groups) unit(g.id, g.lo, g.hi, () => build(g.list), {house: g.house, part: g.part, over: g.over});
     const shells = place.spec?.staticShutterCull === true ? new Map() : null;
@@ -472,7 +522,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     const screen = p => { tmp.set(...p).project(camera); return tmp.z < 1 ? [(tmp.x * .5 + .5), (.5 - tmp.y * .5)] : null; };
     // ¿Está en un piso que ahora no se dibuja, porque el jugador anda abajo?
     const above = p => { const S = U.fhSize.value, B = U.fhBox.value; if (!(S.x > 0) || p[1] < B.z - .5) return false; const a = p[0] - B.x, b = p[2] - B.y, c = cos(B.w), s = sin(B.w); return abs(a * c - b * s) < S.x && abs(a * s + b * c) < S.y; };
-    return {above, model, unmodel, exhibit, icon, showcase, mirror, util, knows, memo, get sight() { return sight0; }, ripple, water, effects(f) { fx = f; return f; }, scene, camera, renderer, cam, eyes, state, frame, size, person, blob, screen, units, load, flat, roof, storm, dispose() { storm.dispose(); water.dispose(); for (const u of units) free(u); memoMap.dispose(); renderer.dispose?.(); }};
+    return {above, model, unmodel, exhibit, icon, showcase, mirror, util, knows, memo, get sight() { return sight0; }, ripple, water, effects(f) { fx = f; return f; }, scene, camera, renderer, cam, eyes, state, frame, size, person, blob, screen, units, metricTerrainUnits, load, flat, roof, storm, dispose() { storm.dispose(); water.dispose(); for (const u of units) free(u); memoMap.dispose(); renderer.dispose?.(); }};
   }
   return {create, dialogueCamera, sight, PAINT, RAYS, FAR};
 });
