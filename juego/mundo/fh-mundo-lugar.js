@@ -335,6 +335,54 @@
     return land;
   }
 
+  function sampleSectorWindow(window, {biome, step = 1} = {}) {
+    const input = window?.tiles;
+    if (!Array.isArray(input) || input.length < 1 || input.length > 9)
+      throw new RangeError('La ventana requiere de 1 a 9 sectores');
+    const {size, seed} = input[0] ?? {};
+    if (!Number.isInteger(size) || size < 1 || size > 128 || !Number.isFinite(seed))
+      throw new RangeError('Tamaño o semilla de sector inválidos');
+
+    const half = size / 2, ids = new Set(), cells = new Set();
+    const aligned = index => Number.isSafeInteger(index) && Math.abs(index * size) <= Number.MAX_SAFE_INTEGER / 2 - size;
+    const pair = p => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+    for (const tile of input) {
+      const {tileId, ix, iz, origin, center} = tile ?? {};
+      if (typeof tileId !== 'string' || !tileId || ids.has(tileId) || !aligned(ix) || !aligned(iz) ||
+          cells.has(`${ix},${iz}`) || tile.size !== size || tile.seed !== seed ||
+          !pair(origin) || !pair(center) || origin[0] !== ix * size - half || origin[1] !== iz * size ||
+          center[0] !== ix * size || center[1] !== iz * size + half)
+        throw new RangeError('Sector duplicado o desalineado en la ventana');
+      ids.add(tileId);
+      cells.add(`${ix},${iz}`);
+    }
+
+    const tiles = input.map(tile => {
+      const [cx, cz] = tile.center;
+      const land = terrain({size, seed, step, marks: [], exteriorRelief: {origin: tile.center, biome}});
+      const toLocal = (x, z) => [x - cx, z - cz];
+      return {...tile, origin: [...tile.origin], center: [cx, cz], land, toLocal};
+    });
+    // En bordes gana el sector que empieza allí. Si falta, sólo cuentan
+    // vecinos cuyo rectángulo cerrado contiene el punto exacto.
+    const owners = tiles.slice().sort((a, b) => b.iz - a.iz || b.ix - a.ix);
+    function tileAt(x, z) {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) throw new RangeError('Coordenadas no finitas');
+      for (const tile of owners) {
+        const [ox, oz] = tile.origin;
+        if (x >= ox && x <= ox + size && z >= oz && z <= oz + size) return tile;
+      }
+      throw new RangeError('Consulta fuera de los sectores cargados');
+    }
+    const delegate = method => (x, z) => {
+      const tile = tileAt(x, z);
+      return tile.land[method](...tile.toLocal(x, z));
+    };
+    const result = {tiles, tileAt, ground: delegate('ground'), water: delegate('water'), flow: delegate('flow')};
+    if (typeof tiles[0].land.getWaterInfo === 'function') result.getWaterInfo = delegate('getWaterInfo');
+    return result;
+  }
+
   // Sólo pendiente. Incluye ambas caras de cada celda, incluso en tangencias.
   function certifySlopeDisk(input) {
     const {land, x, z, r, minNormalY = .96} = input ?? {};
@@ -778,5 +826,5 @@
     const stands = O.workshops(space, spec.tasks, spots);
     return {animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
   }
-  return {terrain, certifyDryDisk, certifySlopeDisk, riverProfile, riverDraftProfile, sampleHydrologyRegion, house, wall, things, place, noise};
+  return {terrain, certifyDryDisk, certifySlopeDisk, riverProfile, riverDraftProfile, sampleHydrologyRegion, sampleSectorWindow, house, wall, things, place, noise};
 });
