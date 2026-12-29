@@ -362,6 +362,11 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
       }
       return segments;
     }
+    // La fila entera pertenece al mismo tramo, incluso en cruces y esquinas.
+    function riverLevel(m, i, t) {
+      const {levels} = m;
+      return levels ? (1 - t) * levels[i] + t * levels[i + 1] : m.level;
+    }
     function sheet(m, segments, index, k0, k1) {
       const {i, a, L, d} = segments[index], n = [-d[1], d[0]];
       function miter(neighbor) {
@@ -370,7 +375,19 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
         return abs(k) < 1e-10 ? n : [s[0] / k, s[1] / k];
       }
       const n0 = miter(segments[index - 1]), n1 = miter(segments[index + 1]);
-      const rows = max(1, round((k1 - k0) / 1.4)), cols = 18, p = [], q = [], r = [], s = [], w = m.w + 2; for (let j = 0; j <= rows; j++) for (let c = 0; c <= cols; c++) { const u = k0 + (k1 - k0) * j / rows, v = (c / cols - .5) * w, t = u / L, x = a[0] + d[0] * u + (n0[0] + (n1[0] - n0[0]) * t) * v, z = a[1] + d[1] * u + (n0[1] + (n1[1] - n0[1]) * t) * v; p.push(x, m.level, z); q.push(m.level - place.land.ground(x, z).y); r.push(u + (m.off?.[i] || 0), v); s.push((m.speed ?? .3) * 1.7); }
+      const rows = max(1, round((k1 - k0) / 1.4)), cols = 18, p = [], q = [], r = [], s = [], w = m.w + 2;
+      for (let j = 0; j <= rows; j++) {
+        const u = k0 + (k1 - k0) * j / rows, t = u / L, level = riverLevel(m, i, t);
+        for (let c = 0; c <= cols; c++) {
+          const v = (c / cols - .5) * w;
+          const x = a[0] + d[0] * u + (n0[0] + (n1[0] - n0[0]) * t) * v;
+          const z = a[1] + d[1] * u + (n0[1] + (n1[1] - n0[1]) * t) * v;
+          p.push(x, level, z);
+          q.push(level - place.land.ground(x, z).y);
+          r.push(u + (m.off?.[i] || 0), v);
+          s.push((m.speed ?? .3) * 1.7);
+        }
+      }
       return mesh(p, q, r, s, grid(rows, cols));
     }
     function polygonSheet(water) {
@@ -407,10 +424,22 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
         add('aguacosta'+i,[a,w.level-.1,b],[c,w.level+.1,d],() => polygonSheet(w),{land:true});
       }
       for (const [r, m] of (place.land.rivers || []).entries()) {
+        if (Object.hasOwn(m, 'profile') || Object.hasOwn(m, 'levels')) {
+          const Lugar = typeof module === 'object' && module.exports ? require('./fh-mundo-lugar.js') : globalThis.FHMundoLugar;
+          Lugar.riverProfile(m, m.points?.[0]?.[0], m.points?.[0]?.[1]);
+        }
         const segments = riverSegments(m.points);
         for (const [index, {i, a, b, L}] of segments.entries()) {
           const n = max(1, round(L / 20));
-          for (let k = 0; k < n; k++) { const at = u => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], p = at(k / n), q = at((k + 1) / n), h = m.w / 2; add('agua' + r + '·' + i + '·' + k, [min(p[0], q[0]) - h * abs(b[1] - a[1]) / L, m.level - .1, min(p[1], q[1]) - h * abs(b[0] - a[0]) / L], [max(p[0], q[0]) + h * abs(b[1] - a[1]) / L, m.level + .1, max(p[1], q[1]) + h * abs(b[0] - a[0]) / L], () => sheet(m, segments, index, L * k / n, L * (k + 1) / n), {land: true}); }
+          const at = u => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], h = m.w / 2;
+          for (let k = 0; k < n; k++) {
+            const k0 = L * k / n, k1 = L * (k + 1) / n, p = at(k / n), q = at((k + 1) / n);
+            const y0 = riverLevel(m, i, k0 / L), y1 = riverLevel(m, i, k1 / L);
+            add('agua' + r + '·' + i + '·' + k,
+              [min(p[0], q[0]) - h * abs(b[1] - a[1]) / L, min(y0, y1) - .1, min(p[1], q[1]) - h * abs(b[0] - a[0]) / L],
+              [max(p[0], q[0]) + h * abs(b[1] - a[1]) / L, max(y0, y1) + .1, max(p[1], q[1]) + h * abs(b[0] - a[0]) / L],
+              () => sheet(m, segments, index, k0, k1), {land: true});
+          }
         }
       }
       (place.pools || []).forEach((w, i) => add('vaso' + i, [w.x - w.r, w.level - .1, w.z - w.r], [w.x + w.r, w.level + .1, w.z + w.r], () => { w.drawn = w.level; return w.sheet = disc(w); }));
