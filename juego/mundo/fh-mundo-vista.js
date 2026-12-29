@@ -307,9 +307,19 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       const {x, y, z} = camera.position, {x: dx, z: dz} = camera.getWorldDirection(direction);
       const halfAngle = Math.atan(Math.tan(camera.fov * Math.PI / 360) / camera.zoom * camera.aspect);
       const far = FAR + hypot(x - E[0], y - E[1], z - E[2]);
-      const plan = selector.selectViewPlan({sectors, views: [{role: 'player', x, z, dx, dz, halfAngle, far}], marginAngle: .30, marginDistance: 5});
-      if (!plan?.valid || !Array.isArray(plan.visible) || !Array.isArray(plan.preload)) return null;
-      return {visible: new Set(plan.visible), preload: new Set(plan.preload)};
+      const view = {role: 'player', x, z, dx, dz, halfAngle, far};
+      const select = views => selector.selectViewPlan({sectors, views, marginAngle: 0, marginDistance: 0});
+      const valid = plan => plan?.valid && Array.isArray(plan.visible) && Array.isArray(plan.preload);
+      const plan = select([view]);
+      if (!valid(plan)) return null;
+      const step = PI / 3, preloadHalf = min(PI / 2, max(halfAngle, step));
+      const preload = select([0, -step, step].map(angle => ({
+        ...view, halfAngle: preloadHalf,
+        dx: dx * cos(angle) - dz * sin(angle),
+        dz: dx * sin(angle) + dz * cos(angle)
+      })));
+      if (!valid(preload)) return null;
+      return {visible: new Set(plan.visible), preload: new Set([...preload.visible, ...plan.visible])};
     }
     let turnAt = 0; function load(now, all, lamps = []) {
       const E = eyes.eye, missing = []; memo.look(now / 1000, E, sight0, lamps, (x, z) => eyes.sees(x, z, .9), mindful); memoMap.needsUpdate = true; state.drawn = state.built = 0; const deep = new Set(); { const {n, step, half, room} = memo; for (let j = max(0, floor((E[2] - FAR + half) / step)); j < min(n, (E[2] + FAR + half) / step); j++) for (let i = max(0, floor((E[0] - FAR + half) / step)); i < min(n, (E[0] + FAR + half) / step); i++) { const k = room[j * n + i]; if (k < 0 || deep.has(k)) continue; const x = (i + .5) * step - half, z = (j + .5) * step - half, h = place.houses[k], [a, b] = root.FHMundoForma.turned(x - h.center[0], z - h.center[1], -h.yaw); if (abs(a) < h.half[0] * .75 && abs(b) < h.half[1] * .75 && memo.sees(x, z)) deep.add(k); } }
