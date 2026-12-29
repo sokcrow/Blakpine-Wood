@@ -118,6 +118,80 @@
     return {filled, depth, downstream, accumulation, basins};
   }
 
+  // Perfil por celda sobre H1. Sólo un descenso real puede iniciar un cauce.
+  function deriveChannelProfile({width, height, step, hydrology, minCatchmentM2 = 64} = {}) {
+    const n = width * height, area = step * step;
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 3 || height < 3 ||
+        n > 262144 || !Number.isFinite(step) || step <= 0 || area === 0 ||
+        !Number.isFinite(area * n) || !Number.isFinite(minCatchmentM2) || minCatchmentM2 <= 0)
+      throw new RangeError('Dimensiones, paso o área de captación inválidos');
+    const {filled, depth, downstream, accumulation} = hydrology ?? {};
+    if (!(filled instanceof Float64Array) || !(depth instanceof Float64Array) ||
+        !(downstream instanceof Int32Array) || !(accumulation instanceof Uint32Array) ||
+        [filled, depth, downstream, accumulation].some(a => a.length !== n))
+      throw new TypeError('Se requieren los cuatro arreglos de H1 con una entrada por celda');
+
+    const incoming = new Uint8Array(n), queue = new Int32Array(n);
+    const computed = new Uint32Array(n).fill(1);
+    const catchmentM2 = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const j = downstream[i], x = i % width;
+      if (!Number.isFinite(filled[i]) || !Number.isFinite(depth[i]) || depth[i] < 0 ||
+          accumulation[i] < 1 || accumulation[i] > n)
+        throw new RangeError('Datos de celda inválidos');
+      catchmentM2[i] = accumulation[i] * area;
+      if (i < width || i >= n - width || x === 0 || x === width - 1) {
+        if (j !== -1) throw new RangeError('El borde debe drenar al exterior');
+        continue;
+      }
+      if (j < 0 || j >= n || j === i || abs(j % width - x) > 1 ||
+          abs(floor(j / width) - floor(i / width)) > 1 ||
+          filled[j] > filled[i] || !Number.isFinite(filled[i] - filled[j]))
+        throw new RangeError('Destino D8 inválido');
+      incoming[j]++;
+    }
+
+    // De cabeceras a salidas: un plano sólo continúa el cauce que recibe.
+    const mask = new Uint8Array(n), kind = new Array(n).fill(null);
+    const dirX = new Float64Array(n), dirZ = new Float64Array(n), slopeDeg = new Float64Array(n);
+    const widthM = new Float64Array(n), depthM = new Float64Array(n), speedMps = new Float64Array(n);
+    let count = 0;
+    for (let i = 0; i < n; i++) if (!incoming[i]) queue[count++] = i;
+    for (let k = 0; k < count; k++) {
+      const i = queue[k], j = downstream[i];
+      if (accumulation[i] !== computed[i])
+        throw new RangeError('Acumulación incoherente con el drenaje');
+      if (j !== -1) computed[j] += computed[i];
+      const drop = j === -1 ? 0 : filled[i] - filled[j];
+      if (depth[i] === 0 && catchmentM2[i] >= minCatchmentM2 && (drop > 0 || mask[i])) {
+        mask[i] = 1;
+        if (j === -1) {
+          // Fin conectado en el perímetro, sin inventar pendiente ni dirección exterior.
+          kind[i] = 'outlet';
+        } else {
+          const dx = j % width - i % width, dz = floor(j / width) - floor(i / width);
+          const distance = hypot(dx, dz);
+          dirX[i] = dx / distance;
+          dirZ[i] = dz / distance;
+          const angle = slopeDeg[i] = Math.atan2(drop, step * distance) * 180 / PI;
+          // [0,5) llanura, [5,25) rápidos, [25,60] transición, (60,90] cascada.
+          kind[i] = angle < 5 ? 'plain' : angle < 25 ? 'stream' : angle <= 60 ? 'transition' : 'cascade';
+          if (depth[j] === 0) mask[j] = 1;
+        }
+        // Estimaciones provisionales de tamaño y velocidad, sin aforo de caudal.
+        const scale = Math.log1p(catchmentM2[i]);
+        widthM[i] = min(8, .4 + .55 * scale);
+        depthM[i] = min(2, .08 + .09 * scale);
+        speedMps[i] = min(6, .1 + .04 * scale + .08 * slopeDeg[i]);
+      } else {
+        mask[i] = 0;
+      }
+      if (j !== -1 && --incoming[j] === 0) queue[count++] = j;
+    }
+    if (count !== n) throw new RangeError('Ciclo en el drenaje');
+    return {mask, kind, catchmentM2, dirX, dirZ, slopeDeg, widthM, depthM, speedMps};
+  }
+
   // ---- dibujo
   const NOISE = `float h2(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y);}
 // Celdas que respiran: la distancia a la frontera entre dos dibuja la red de líneas.
@@ -234,5 +308,5 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
     }
     return {ripple, splash, step, units, top, drop, size: h => { if (spray) spray.material.uniforms.tall.value = h; }, dispose() { nearMap.dispose(); dots.dispose(); top.dispose(); drop.dispose(); if (spray) { scene.remove(spray); spray.material.dispose(); } }};
   }
-  return {table, inside, arc, away, create, buildHydrology};
+  return {table, inside, arc, away, create, buildHydrology, deriveChannelProfile};
 });
