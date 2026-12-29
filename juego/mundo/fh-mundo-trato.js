@@ -193,7 +193,7 @@
             words.replaceChildren(line);
             return line.offsetHeight <= limit;
           }
-          if (fits(text)) return;
+          if (fits(text)) return 0;
           const letters = Array.from(text);
           let lo = 1, hi = letters.length;
           while (lo + 1 < hi) {
@@ -204,11 +204,19 @@
           const part = letters.slice(0, lo).join('');
           const cut = part.lastIndexOf(' ');
           const end = cut > 0 ? cut : part.length;
-          pages.splice(i, 1, text.slice(0,end).trim(), text.slice(end).trim());
+          const rest = text.slice(end).trimStart();
+          pages.splice(i, 1, text.slice(0, end).trimEnd(), rest);
+          return letters.length - Array.from(rest).length;
         }
         function resize() {
           const done = sequence.done, elapsed = sequence.elapsed, count = sequence.rendered;
-          fit();
+          // Keep the typewriter clock and cursor relative to the original page.
+          let consumed = fit();
+          while (consumed && sequence.pageStart + consumed <= count) {
+            sequence.pageStart += consumed;
+            sequence.index++;
+            consumed = fit();
+          }
           startPage(true);
           sequence.elapsed = elapsed;
           if (!sequence.done && (done || count >= sequence.count)) complete();
@@ -222,7 +230,8 @@
           words.replaceChildren(line);
           announcement.textContent = text;
           sequence.parts = [];
-          sequence.count = 0;
+          if (!measured) sequence.pageStart = 0;
+          sequence.count = sequence.pageStart;
           sequence.elapsed = 0;
           sequence.done = false;
           sequence.rendered = -1;
@@ -241,8 +250,8 @@
           advance.hidden = false;
           advance.textContent = '';
           advance.setAttribute('aria-label', 'Completar la página');
-          if (!sequence.count || root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) complete();
-          else render(0);
+          if (sequence.count === sequence.pageStart || root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) complete();
+          else render(sequence.pageStart);
         }
         function render(count) {
           if (sequence.rendered === count) return;
