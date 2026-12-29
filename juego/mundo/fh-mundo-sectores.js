@@ -296,5 +296,74 @@
     }
   }
 
-  return { selectStreamPlan, selectViewPlan, createSectorGrid }
+  // Busca el primer extremo superior mayor que la coordenada. Solo la
+  // última celda incluye su extremo superior. Se usan los límites en metros.
+  function sectorAxisIndex(sectors, count, stride, axis, value) {
+    let low = 0
+    let high = count - 1
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2)
+      if (value < sectors[mid * stride].hi[axis]) high = mid
+      else low = mid + 1
+    }
+    return low
+  }
+
+  // grid de createSectorGrid, catálogo global de { parcelId, globalIndex, x, z }
+  // en metros e IDs solicitados (Array o Set). Rechaza el plan completo ante
+  // entradas inválidas. Conserva referencias en orden de catálogo y sectores
+  // en orden de grid, incluso los solicitados sin parcelas. total es lógico.
+  function selectMaterializationPlan(input) {
+    const { grid, catalog, requestedIds } = input ?? {}
+    const invalid = { valid: false, total: 0, sectors: [] }
+    const requested = new Set()
+    if (grid?.ok !== true || grid.coordinateSystem !== "global XZ metres" ||
+        !Array.isArray(grid.dimensions) || grid.dimensions.length !== 2 ||
+        !Array.isArray(grid.sectors) || !Array.isArray(catalog) ||
+        !readIds(requestedIds, requested)) return invalid
+
+    const { dimensions: [width, height], sectors } = grid
+    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
+        width < 1 || height < 1 || width * height !== sectors.length) return invalid
+
+    const selected = new Map()
+    for (let i = 0; i < sectors.length; i++) {
+      const x = i % width
+      const z = Math.floor(i / width)
+      const { id, lo, hi } = sectors[i] ?? {}
+      if (id !== x + ":" + z || sectors[i].x !== x || sectors[i].z !== z ||
+          !Array.isArray(lo) || lo.length !== 2 || !Array.isArray(hi) ||
+          hi.length !== 2 || !validBounds([...lo, ...hi])) return invalid
+      const column = sectors[x]
+      const row = sectors[i - x]
+      if (lo[0] !== column.lo[0] || hi[0] !== column.hi[0] ||
+          lo[1] !== row.lo[1] || hi[1] !== row.hi[1] ||
+          (x && lo[0] !== sectors[i - 1].hi[0]) ||
+          (z && lo[1] !== sectors[i - width].hi[1])) return invalid
+      if (requested.has(id)) selected.set(id, { id, parcels: [] })
+    }
+    if (selected.size !== requested.size) return invalid
+
+    const parcelIds = new Set()
+    const indices = new Set()
+    const [minX, minZ] = sectors[0].lo
+    const [maxX, maxZ] = sectors[sectors.length - 1].hi
+    for (const parcel of catalog) {
+      const { parcelId, globalIndex, x, z } = parcel ?? {}
+      const id = canonicalId(parcelId)
+      if (!id || parcelIds.has(id) || !Number.isSafeInteger(globalIndex) ||
+          globalIndex < 0 || indices.has(globalIndex) ||
+          !Number.isFinite(x) || !Number.isFinite(z) ||
+          x < minX || x > maxX || z < minZ || z > maxZ) return invalid
+      parcelIds.add(id)
+      indices.add(globalIndex)
+
+      const column = sectorAxisIndex(sectors, width, 1, 0, x)
+      const row = sectorAxisIndex(sectors, height, width, 1, z)
+      selected.get(sectors[row * width + column].id)?.parcels.push(parcel)
+    }
+    return { valid: true, total: catalog.length, sectors: [...selected.values()] }
+  }
+
+  return { selectStreamPlan, selectViewPlan, createSectorGrid, selectMaterializationPlan }
 })
