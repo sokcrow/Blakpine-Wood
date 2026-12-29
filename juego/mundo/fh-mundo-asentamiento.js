@@ -212,6 +212,66 @@
     return selected.map(lot=>({...lot,compact:false,type:districts[lot.district].type}));
   }
 
+  function huesarLots(geometry,scale,key) {
+    const rng=random(key+'|huesar-v1');
+    const [market,plaza]=geometry.landmarks.map(l=>l.position);
+    const [north,south]=geometry.gates.map(g=>g.position);
+    const points=[north,[.5,.39],plaza,[.5,.68],south,
+      [.39,.495],[.32,.495],[market[0],.495],
+      [.555,.392],[.77,.38],[.32,.576],[.305,.779],[.55,.675],[.77,.695]];
+    const main=[0,1,2,3,4], links=segments(main);
+    // La transversal desemboca delante de los puestos. Cada calle comparte su cruce.
+    links.push([2,5],[5,6],[6,7],[1,8],[8,9],[6,10],[10,11],[3,12],[12,13]);
+    const graph={points,links,main,plaza:2,entrances:[0,4],widthMain:4.5,widthBranch:2.75};
+    geometry.roadGraph=graph;
+    const [trade,home,craft]=geometry.districts;
+    geometry.districts=[
+      {...trade,polygon:box(.17,.32,.30,.27)},
+      {type:'militar',name:'Cuartel',polygon:box(.32,.14,.16,.12)},
+      {...craft,polygon:box(.32,.26,.17,.13)},
+      {...home,name:'Barrio noreste',polygon:box(.54,.28,.24,.24)},
+      {...home,name:'Barrio suroeste',polygon:box(.20,.54,.24,.245)},
+      {...home,name:'Barrio sureste',polygon:box(.55,.58,.23,.22)}
+    ];
+    const candidates=[];
+    function frontage(link,t,side,district,meters,service) {
+      const [from,to]=links[link], [x,z]=points[from], [u,v]=points[to];
+      const dx=u-x, dz=v-z, length=Math.hypot(dx,dz);
+      const point=[x+t*dx,z+t*dz], radius=meters/scale;
+      const width=link<main.length-1?graph.widthMain:graph.widthBranch;
+      const offset=radius*Math.SQRT2+(width/2+1)/scale;
+      const position=[point[0]-side*offset*dz/length,point[1]+side*offset*dx/length];
+      const yaw=Math.atan2(point[0]-position[0],point[1]-position[1]);
+      candidates.push({position,radius,district,yaw,access:{link,point},service});
+    }
+    // Reservas en tramos rectos, incluida la extensión lateral del patio de la fragua.
+    frontage(6,.05,1,0,8,'posada');
+    frontage(5,.03,-1,0,7,'tienda');
+    frontage(6,.92,-1,0,7,'almacen');
+    frontage(0,.32,1,1,7.3,'cuartel');
+    frontage(0,.76,1,2,11.5,'herreria');
+    // Dos aceras por manzana. La semidiagonal de una casa de 6,8 × 5,8 m mide 4,47 m.
+    for (const [link,district] of [[8,3],[10,4],[12,5]]) {
+      for (const side of [-1,1]) {
+        const shift=(rng()-.5)*.025;
+        for (const t of [.20,.43,.66,.89]) frontage(link,t+shift,side,district,4.5);
+      }
+    }
+    geometry.roadCandidates=candidates;
+    Object.assign(geometry,validateRoadCandidates(geometry,scale));
+    const lots=[];
+    for (const lot of geometry.roadValidCandidates) {
+      const conflict=other=>{
+        const gap=lot.radius+other.radius+.005;
+        return lot.position.every((v,i)=>Math.abs(v-other.position[i])<=gap) ||
+          !corridorClear(lot,other,scale) || !corridorClear(other,lot,scale);
+      };
+      if (lots.some(conflict)) continue;
+      lots.push({...lot,compact:false,type:geometry.districts[lot.district].type});
+    }
+    return lots;
+  }
+
   function plan(worldId,node,template=null) {
     const environment=Clima.environment(node);
     const key=JSON.stringify([worldId,node.id,node.variantSeed??null,environment.climate,environment.elevation,
@@ -233,6 +293,8 @@
       if (lots) buildings.push(...lots);
       else geometry.districts=originalDistricts;
     }
+    const huesar=worldId==='eirden' && node.id==='PB-JAU3' && !template;
+    if (huesar) buildings.push(...huesarLots(geometry,scale,key));
     const count=Math.min(high,low+Math.floor(node.population>0?Math.log2(node.population+1)*3:(high-low)*.55));
     const {rejection}=lotChecks(geometry);
     function available(p,d,r) {
@@ -240,7 +302,7 @@
         buildings.every(b=>Math.abs(b.position[0]-p[0])>r+b.radius+.005 || Math.abs(b.position[1]-p[1])>r+b.radius+.005);
     }
     const fourLots=!template && (node.type==='posta'||node.type==='villa');
-    const pendingDistricts=buildings.length?[]:geometry.districts;
+    const pendingDistricts=huesar||buildings.length?[]:geometry.districts;
     for (const [district,d] of pendingDistricts.entries()) {
       const xs=d.polygon.map(p=>p[0]), zs=d.polygon.map(p=>p[1]);
       const x=Math.min(...xs), z=Math.min(...zs), w=Math.max(...xs)-x, h=Math.max(...zs)-z;
@@ -266,7 +328,7 @@
       [['posada','mercado'],['tienda','mercado'],['almacen','puerto'],['cuartel','militar'],['herreria','artesanal']];
     if (node.type==='ciudad') services.push(['gremio','artesanal']);
     if (node.type==='puerto') services.push(['aduana','puerto']);
-    for (const [service,type] of services) {
+    for (const [service,type] of huesar?[]:services) {
       const free=b=>!b.service&&!b.compact;
       const lot=buildings.find(b=>free(b)&&b.type===type)||buildings.find(free);
       if (lot) lot.service=service;

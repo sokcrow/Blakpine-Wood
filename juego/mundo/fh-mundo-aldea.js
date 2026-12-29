@@ -260,7 +260,11 @@
         add('banco',[at[0]+2,at[1]+1]);
       } else if (['plaza','patio','gremio','aduana','taller'].includes(l.type)) {
         flat(at,10,10);
-        add(l.type==='plaza'?'fuente':'banco',at);
+        if (l.type==='plaza' && worldId==='eirden' && node.id==='PB-JAU3' && graph) {
+          const fuente=[at[0]+5.5,at[1]];
+          flat(fuente,6,6);
+          add('fuente',fuente);
+        } else add(l.type==='plaza'?'fuente':'banco',at);
       }
     }
     const labels={posada:'Posada',tienda:'Tienda',almacen:'Almacén',cuartel:'Cuartel',gremio:'Gremio',aduana:'Aduana',
@@ -363,8 +367,19 @@
       }
       marks.push({kind:'camino',points:access,w:exit.width});
     }
+    let rondas=[];
+    if(worldId==='eirden' && node.id==='PB-JAU3' && graph) {
+      const line=graph.main.map(i=>to(graph.points[i]));
+      const last=line.length-1;
+      for(const [i,j] of [[0,1],[last,last-1]]) {
+        const [x,z]=line[i], [nx,nz]=line[j];
+        const t=2/hypot(nx-x,nz-z);
+        line[i]=[x+(nx-x)*t,z+(nz-z)*t];
+      }
+      rondas=[...line,...line.slice(1,-1).reverse()];
+    }
     const spec={...base,id:sessionKey,name:displayName,worldNodeId:node.id,worldType:node.type,zone,seed,spawn,routeExits,
-      things,spots,signs,people,shops,waterSites,jobs:[],news:[],guiones:[],wells:[],rounds:{calles:[]},streets:{points,links},
+      things,spots,signs,people,shops,waterSites,jobs:[],news:[],guiones:[],wells:[],rounds:{calles:rondas},streets:{points,links},
       settlement:{...base.settlement,kind:node.type,people:node.population||people.length},
       land:{...base.land,size:edge*2,step:scale>300?1.6:1,wave:upland?1.7:.6,marks},
       start:{...base.start,snow:cold?.72:0},climateLocal:environment,localPlan:plan};
