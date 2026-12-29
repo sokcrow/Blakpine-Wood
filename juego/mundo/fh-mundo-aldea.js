@@ -420,6 +420,75 @@
     }
     return box.every(Number.isFinite)?box:null;
   }
+  // Metros centrados. El disco completo debe librar edificios, calles y puertas.
+  // clearFootprint({x,z,r,zoneId,kind}) incluye en r la holgura solicitada.
+  function zoneKits(zones, {seed, zone, clearFootprint, clearance = .6} = {}) {
+    const props = [], marks = [], placed = [], paths = [];
+    const empty = reason => ({props: [], marks: [], reason});
+    if (typeof clearFootprint !== 'function') return empty('missing_clearFootprint');
+    if (!Number.isFinite(clearance) || clearance < 0) return empty('invalid_clearance');
+    if (!Array.isArray(zones) || seed == null || !Object.hasOwn(ZONES, zone)) return empty('missing_zone_data');
+
+    const dense = a => Array.isArray(a) && Array.from(a).every((_, i) => Object.hasOwn(a, i));
+    const point = p => dense(p) && p.length === 2 && p.every(Number.isFinite);
+    if (!dense(zones) || zones.some(area => !area || typeof area !== 'object')) return empty('missing_zone_data');
+    const kits = {huerto: 2.1, arboleda: 2.4, plaza: 3.5, plaza_tierra: 3.5, paso: 1.8};
+    // También se protege el acceso de las reservas y de las zonas vecinas.
+    for (const area of zones) {
+      if (!area.access && area.accessVerified !== true) continue;
+      const accesses = Array.isArray(area.access) ? area.access : [area.access];
+      if (!dense(accesses)) return empty('missing_access_geometry');
+      for (const access of accesses) {
+        const {entry, at, path = []} = access || {};
+        if (!point(entry) || !point(at) || !dense(path) || !path.every(point)) return empty('missing_access_geometry');
+        if (path.length) {
+          const same = (a,b) => hypot(a[0]-b[0], a[1]-b[1]) < 1e-6;
+          if (path.length < 2 || !(same(path[0],entry) || same(path[path.length-1],entry)) || !path.some(p=>same(p,at))) return empty('missing_access_geometry');
+        }
+        paths.push(path.length ? path : [entry, at]);
+      }
+    }
+
+    // El centro y la distancia a cada arista bastan incluso con concavidades e islas interiores.
+    function fits(rings, x, z, r) {
+      let inside = false;
+      for (const ring of rings) {
+        if (toLine([...ring, ring[0]], x, z) <= r) return false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [a,b] = ring[i], [c,d] = ring[j];
+          if ((b > z) !== (d > z) && x < a + (c-a)*(z-b)/(d-b)) inside = !inside;
+        }
+      }
+      return inside;
+    }
+
+    for (const {id, kind, rings, accessVerified, access} of zones) {
+      if (!Object.hasOwn(kits, kind) || accessVerified !== true) continue;
+      if (kind === 'paso') continue; // los pasos se materializan desde el grafo peatonal, no como props aislados
+      if (!access || Array.isArray(access) && !access.length) return empty('missing_access_geometry');
+      if (id == null || !dense(rings) || !rings.length || !rings.every(ring => dense(ring) && ring.length >= 3 && ring.every(point))) return empty('missing_zone_geometry');
+      const random = dice(JSON.stringify([seed, id]));
+      const xs = rings[0].map(p => p[0]), zs = rings[0].map(p => p[1]);
+      const left = min(...xs), right = max(...xs), top = min(...zs), bottom = max(...zs);
+      const radius = kits[kind], r = radius + clearance;
+      const count = kind === 'huerto' || kind === 'arboleda' ? min(12, 1 + floor((right-left)*(bottom-top)/(12*r*r))) : 1;
+      for (let attempt = 0, remaining = count; attempt < 80 && remaining; attempt++) {
+        const x = random.in(left, right), z = random.in(top, bottom);
+        if (!fits(rings, x, z, r) || paths.some(path => toLine(path, x, z) <= r + 1)) continue;
+        if (placed.some(p => hypot(p.x-x, p.z-z) <= p.radius + r)) continue;
+        let clear; try { clear = clearFootprint({x, z, r, zoneId: id, kind}); } catch { return empty('clearance_error'); }
+        if (clear !== true) continue;
+        placed.push({x, z, radius});
+        remaining--;
+        const variant = floor(random() * MOST) + 1;
+        if (kind === 'huerto') props.push({kind:'surcos', x, z, w:3.2, d:2.2, siembra:zone === 'nieve' ? 'col' : 'calabaza', seed:variant});
+        else if (kind === 'arboleda') props.push({kind:'tree', x, z, tipo:ZONES[zone].tree, h:4.8, seed:variant});
+        else marks.push({kind:'llano', x, z, w:4, d:4, y:0, soft:.6, path:1});
+      }
+    }
+    return {props, marks, reason:null};
+  }
+
   function worldSite(node, waters, sessionKey, plan, api) {
     if (localSites.has(plan.key)) return localSites.get(plan.key);
     const {contains,project,segments}=api;
@@ -589,5 +658,5 @@
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, worldSite, siteObstacles, siteFootprint, landDraft, roadContext, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, worldSite, siteObstacles, siteFootprint, landDraft, roadContext, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });
