@@ -39,13 +39,14 @@
     if (!Array.isArray(points) || points.length<2 || !Number.isFinite(scale) || scale<=0 ||
         typeof sampler?.ground!=='function' || typeof sampler.water!=='function' ||
         !options || typeof options!=='object' || Array.isArray(options)) return Infinity;
-    const {allowWaterCrossing=false,defensiveGrade=.12}=options;
-    if (typeof allowWaterCrossing!=='boolean' || !Number.isFinite(defensiveGrade) ||
+    const {waterCrossingAt,defensiveGrade=.12}=options;
+    if ((waterCrossingAt!==undefined && typeof waterCrossingAt!=='function') ||
+        !Number.isFinite(defensiveGrade) ||
         defensiveGrade<.12) return Infinity;
 
     function elevation(x,z) {
       const water=sampler.water(x,z);
-      if (water!==-Infinity && (!allowWaterCrossing || !Number.isFinite(water))) return NaN;
+      if (water!==-Infinity && (!Number.isFinite(water) || waterCrossingAt?.(x,z,water)!==true)) return NaN;
       return sampler.ground(x,z)?.y;
     }
     const normalized=v=>Number.isFinite(v) && v>=0 && v<=1;
@@ -71,8 +72,8 @@
         const height=elevation(sx,sz);
         if (!Number.isFinite(height)) return Infinity;
         const grade=Math.abs(height-y)/run;
-        // Cada punto porcentual de exceso añade diez veces la distancia del paso.
-        if (grade>defensiveGrade+1e-12) segmentCost+=run*1000*(grade-defensiveGrade);
+        // Cada 0.1 punto porcentual de exceso añade diez veces la distancia del paso.
+        if (grade>defensiveGrade+1e-12) segmentCost+=run*10000*(grade-defensiveGrade);
         y=height;
       }
       cost+=segmentCost;
