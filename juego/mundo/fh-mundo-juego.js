@@ -306,7 +306,7 @@
     return scene;
   }
 
-  async function swapScene(old, options, name, validate) {
+  async function swapScene(old, options, name, validate, beforeActivate = null) {
     const stage = doc.getElementById('mundo'), canvas = stage.querySelector(':scope > canvas'), hud = stage.querySelector(':scope > .m-hud');
     const incomingCanvas = canvas.cloneNode(false), incomingHud = hud.cloneNode(false);
     const note = hud.querySelector('.m-note');
@@ -324,6 +324,17 @@
       })]);
       validate?.();
       if (!loaded || !scene.me) throw new Error('El personaje o el escenario 3D no terminó de cargar.');
+      // beforeActivate debe ejecutarse de forma síncrona antes de cerrar la escena anterior.
+      if (beforeActivate !== null) {
+        if (Object.prototype.toString.call(beforeActivate) === '[object AsyncFunction]') {
+          throw new TypeError('beforeActivate debe ser síncrono.');
+        }
+        const result = beforeActivate(scene);
+        if (typeof result?.then === 'function') {
+          if (result instanceof Promise) result.catch(() => {});
+          throw new TypeError('beforeActivate debe ser síncrono.');
+        }
+      }
     } catch (cause) {
       try { if (scene) scene.stop(false); else controller.abort(); }
       finally {
