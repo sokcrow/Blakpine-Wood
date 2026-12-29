@@ -335,6 +335,44 @@
     return land;
   }
 
+  // Sólo pendiente. Incluye ambas caras de cada celda, incluso en tangencias.
+  function certifySlopeDisk(input) {
+    const {land, x, z, r, minNormalY = .96} = input ?? {};
+    const {size, half, step, n, Y} = land ?? {};
+    if (![x, z, r, minNormalY, size, half, step].every(Number.isFinite) ||
+        r <= 0 || minNormalY <= 0 || minNormalY > 1 ||
+        half <= 0 || size / 2 !== half || step <= 0 ||
+        !Number.isSafeInteger(n) || n < 2 || n > 4096 || n !== Math.ceil(size / step) + 1 ||
+        !Number.isFinite((n - 1) * step) || !(Y instanceof Float32Array) || Y.length !== n * n ||
+        r > half - max(abs(x), abs(z)) || max(abs(x), abs(z)) > half - r) return false;
+
+    // Ampliar una celda a cada lado incluye las dos vecinas de una arista.
+    const first = center => max(0, floor((center - r + half) / step) - 1);
+    const last = center => min(n - 2, floor((center + r + half) / step) + 1);
+    const i0 = first(x), i1 = last(x), j0 = first(z), j1 = last(z);
+    if (i0 > i1 || j0 > j1 || (i1 - i0 + 1) * (j1 - j0 + 1) > 65536 ||
+        !Y.every(Number.isFinite)) return false;
+
+    const margin = 8 * Number.EPSILON * size;
+    const acceptable = (dx, dz) => {
+      const length = hypot(dx / step, 1, dz / step);
+      return Number.isFinite(length) && 1 / length >= minNormalY;
+    };
+    for (let j = j0; j <= j1; j++) {
+      const dz = max(0, j * step - half - z, z - ((j + 1) * step - half));
+      for (let i = i0; i <= i1; i++) {
+        const dx = max(0, i * step - half - x, x - ((i + 1) * step - half));
+        if (hypot(dx, dz) > r + margin) continue;
+
+        // Misma diagonal y gradientes que ground para a + b <= 1 y a + b > 1.
+        const k = j * n + i;
+        const p = Y[k], q = Y[k + 1], bottom = Y[k + n], s = Y[k + n + 1];
+        if (!acceptable(q - p, bottom - p) || !acceptable(s - bottom, s - q)) return false;
+      }
+    }
+    return true;
+  }
+
   // Sólo certifica límites y agua potencial. La pendiente se comprueba aparte.
   function certifyDryDisk(input) {
     const {land, pools, x, z, r} = input ?? {};
@@ -740,5 +778,5 @@
     const stands = O.workshops(space, spec.tasks, spots);
     return {animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
   }
-  return {terrain, certifyDryDisk, riverProfile, riverDraftProfile, sampleHydrologyRegion, house, wall, things, place, noise};
+  return {terrain, certifyDryDisk, certifySlopeDisk, riverProfile, riverDraftProfile, sampleHydrologyRegion, house, wall, things, place, noise};
 });
