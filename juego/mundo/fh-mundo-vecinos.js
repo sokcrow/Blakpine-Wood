@@ -117,9 +117,11 @@
       if (!post) continue;
       seen.add(p.id);
       const key = post.act + '/' + post.where, prev = posts.get(key);
-      if (!prev || post.since < prev.since || (post.since === prev.since && post.id < prev.id)) posts.set(key, post);
+      const rank = Number.isInteger(p.rango) && p.rango >= 0 ? p.rango : 0;
+      if (!prev || post.since < prev.post.since || (post.since === prev.post.since &&
+          (rank > prev.rank || (rank === prev.rank && post.id < prev.post.id)))) posts.set(key, {post, rank});
     }
-    return [...posts.values()];
+    return [...posts.values()].map(entry => entry.post);
   }
   // Dónde andaría a esa hora quien no tiene cuerpo: [x, z]. Quien ya se fue del pueblo no anda en ningún lado.
   function whereabouts(p, minutes, place) {
