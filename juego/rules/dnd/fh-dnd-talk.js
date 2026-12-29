@@ -46,6 +46,76 @@
   const del = s => s.replace(/(^|\s)de el /g, '$1del ');
   const PRESSING = {lluvia: 1, calor: 1, frio: 1, noche: 1, susto: 1, sueno: 1};
 
+  // El trasfondo es el único origen registrado. Las afinidades se derivan al hablar.
+  function personality(p, c = {}, t = Soul.read(p.soul).temper) {
+    const unit = x => clamp((x + 3) / 6, 0, 1);
+    const tags = [kinTrade(String(p.oficio || '').toLowerCase()), p.soul.back].filter(Boolean);
+    const traits = {
+      formalidad: unit((t.amable - t.directo) / 2),
+      agresividad: unit((t.directo - t.amable) / 2),
+      supersticion: p.soul.traits.includes('supersticioso') ? unit(t.cree) : 0,
+      codicia: unit(t.codicia)
+    };
+    const mood = ['fastidiado', 'alegre', 'triste', 'enojo', 'feliz'].includes(c.mood) ? c.mood : 'neutral';
+    return {tags, traits, mood};
+  }
+
+  function select(lines, profile, random, recent = []) {
+    const {tags = [], traits, mood} = profile ?? {};
+    const unit = value => Number.isFinite(value) && value >= 0 && value <= 1;
+    const isMap = map => map !== null && typeof map === 'object' && !Array.isArray(map);
+    const validMap = (map, valid) => isMap(map) && Object.values(map).every(valid);
+    if (!validMap(traits, unit) || !Array.isArray(tags)) return null;
+    const counts = new Map();
+    for (const line of lines) {
+      const id = line?.id;
+      if (typeof id === 'string' && id.trim()) counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    const eligible = [], last = recent.slice(-4);
+    for (const line of lines) {
+      if (counts.get(line?.id) !== 1) continue;
+      const {req = {}, weights = {}, base = 1, mood: bonuses = {}} = line;
+      if (!Number.isFinite(base) || base < 0 || !validMap(weights, Number.isFinite) ||
+          !validMap(bonuses, Number.isFinite) || !isMap(req)) continue;
+      if (req.tag !== undefined && !tags.includes(req.tag)) continue;
+      if (req.mood !== undefined && req.mood !== mood) continue;
+      const {min = {}, max = {}} = req;
+      if (!validMap(min, unit) || !validMap(max, unit)) continue;
+      if (!Object.entries(min).every(([k, limit]) => traits[k] >= limit)) continue;
+      if (!Object.entries(max).every(([k, limit]) => traits[k] <= limit)) continue;
+      let score = base + (bonuses[mood] ?? 0);
+      for (const [k, weight] of Object.entries(weights)) score += (traits[k] ?? 0) * weight;
+      if (Number.isFinite(score) && score > 0) eligible.push({line, score});
+    }
+    if (!eligible.length) return null;
+    const fresh = eligible.filter(({line}) => !last.includes(line.id));
+    const pool = fresh.length ? fresh : eligible;
+    let total = pool.reduce((sum, item) => sum + item.score, 0);
+    if (!Number.isFinite(total)) {
+      const largest = pool.reduce((best, item) => max(best, item.score), 0);
+      total = 0;
+      for (const item of pool) {
+        item.score /= largest;
+        total += item.score;
+      }
+    }
+    const draw = random();
+    if (!Number.isFinite(draw) || draw < 0 || draw >= 1) return null;
+    let roll = draw * total;
+    for (const {line, score} of pool) {
+      roll -= score;
+      if (roll < 0) return line;
+    }
+    return pool[pool.length - 1].line;
+  }
+
+  const greetings = [
+    {id: 'bien', text: 'Bienvenid{O}. ¿Necesitas algo?', req: {min: {formalidad: .6}}, weights: {formalidad: 2}},
+    {id: 'seco', text: '¿Sí?', req: {max: {formalidad: .4}}, weights: {agresividad: 2}, mood: {fastidiado: 1}},
+    {id: 'prisa', text: 'Di rápido o déjame seguir.', req: {mood: 'fastidiado'}, weights: {agresividad: 1}},
+    {id: 'forja', text: 'Buenas. El fuego hoy anda caprichoso.', req: {tag: 'herrero'}, weights: {supersticion: 1}}
+  ];
+
   /* mind({...}): el estado que se guarda entre partidas. people: [{id, name, oficio, fem, soul, ...}]. minute: del juego. */
   function create({people, saved = null, random = Math.random, first = p => String(p.name || '').split(',')[0].replace(/^(Hermana|Hermano|Fray|Sor)\s+/, '')}) {
     const mem = {pairs: {}, used: {}, told: {}, ...(saved || {})}, cache = new Map(), pick = l => l[min(l.length - 1, floor(random() * l.length))], chance = v => random() < v;
@@ -169,6 +239,14 @@
       else if (!c.ok) o.push(...(v.curt ? ['¿Qué?', 'Ahora no.'] : t.amable >= 2 ? [`Disculpa${N}, me agarras en mal momento.`, 'Ahorita no puedo, perdóname.'] : t.directo >= 2 ? ['No tengo tiempo para ti.', 'Di rápido o déjame seguir.'] : t.amable <= -1 ? ['¿Se te ofrece algo?', '¿Otra vez tú?'].slice(0, P.n > 1 ? 2 : 1) : [`Estoy ocupad{o}${N}.`, 'Luego, ¿sí?']));
       else {
         if (sees >= 1 && c.wet) o.push(`Vienes empapad{O}${N}. Sécate antes de que te dé algo.`, `¿Te caíste al agua${N}?`); else if (sees >= 1 && c.tired) o.push(`Tienes cara de no haber dormido${N}.`); else if (sees >= 2 && c.armed) o.push('Caminas como quien sabe usar lo que trae al cinto.');
+        if (!o.length && !(P.n > 2 && abs(like) >= 1)) {
+          const rng = random === Math.random ? Soul.dice(p.id + '·saludo·' + P.n) : random;
+          const line = select(greetings, personality(p, c, t), rng, P.greetings);
+          if (line) {
+            P.greetings = [...(P.greetings || []).slice(-3), line.id];
+            o.push(line.text);
+          }
+        }
         if (!o.length) { if (P.n > 2 && like >= 1) o.push(`¡Otra vez por aquí${N}!`, `Me alegra verte${N}.`, ...(P.last && T[P.last.topic] ? [del(`Me quedé pensando en lo que hablamos de ${T[P.last.topic].n}.`)] : [])); else if (P.n > 2 && like <= -1) o.push('Tú de nuevo.', '¿Y ahora qué?'); else o.push(...(v.curt ? ['Buenas.', '¿Sí?'] : t.amable >= 2 ? [`Bienvenid{O}${N}. ¿Necesitas algo?`, `Pásale${N}, no muerdo.`] : t.curioso >= 2 ? [`Cara nueva. ¿De dónde vienes${N}?`, '¿Y tú qué andas buscando?'] : t.alegre >= 2 ? [`¡Buenas${N}! Llegas justo cuando me aburría.`] : t.cree <= -2 ? ['No te había visto. ¿Qué quieres?'] : [c.night ? 'Buenas noches.' : 'Buen día.', `Dime${N}.`])); }
         if (!v.curt && chance(.45)) { const d = c.doing?.act; if (d && WORK[trade(p)] && !['duerme', 'come', 'bebe', 'platica'].includes(d)) o.splice(0, o.length, pick(o) + ' ' + cap(sex(idea(p, 'trabajo', 'yo'), p)) + '.'); }
       }
@@ -205,5 +283,5 @@
     const veil = p => clamp(10 + mod(p.soul.scores.cha) - floor(of(p).temper.habla / 2) - floor(max(0, bond(p.id)) / 2) + (p.soul.flaw === 'miente' ? 2 : 0), 5, 20);
     return {chat, gossip, news, greet, name, sell, subjects, reply, common, theme, stance, liking, bond, warm, veil, voice, read: of, idea, known: () => mem.told[HID] || [], save: () => JSON.parse(JSON.stringify(mem))};
   }
-  return {create, TOPICS: T, WORK, DOING, HERO};
+  return {create, personality, select, TOPICS: T, WORK, DOING, HERO};
 });
