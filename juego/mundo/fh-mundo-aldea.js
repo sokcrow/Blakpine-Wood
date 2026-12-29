@@ -500,7 +500,10 @@
     try {
       if (!disks.every(disk => clearFootprint(disk) === true)) return empty('blocked_footprint');
     } catch { return empty('clearance_error'); }
-    return {props, marks: [], reason: null};
+    const side = (x,z,d) => [max(bounds[0],min(bounds[2],x-d*ez)), max(bounds[1],min(bounds[3],z+d*ex))];
+    const strip = [side(ux,uz,1), side(ux,uz,-1), side(cx,cz,-1), side(cx,cz,1)];
+    const marks = [{kind:'superficie_poligono', material:'tierra', rings:[strip]}];
+    return {props, marks, reason: null};
   }
   // clearFootprint({x,z,r,zoneId,kind}) incluye en r la holgura solicitada.
   function zoneKits(zones, {seed, zone, clearFootprint, clearance = .6, clustered = false} = {}) {
