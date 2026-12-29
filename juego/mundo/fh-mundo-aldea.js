@@ -54,6 +54,8 @@
   const FEM = ['Aldonza', 'Brisa', 'Candela', 'Delfina', 'Estrella', 'Fabiola', 'Graciela', 'Hortensia', 'Irene', 'Lorenza', 'Magdalena', 'Nieves', 'Olalla', 'Pilar', 'Remedios', 'Soledad'], MASC = ['Abelardo', 'Bruno', 'Cipriano', 'Diego', 'Efraín', 'Fermín', 'Genaro', 'Hernán', 'Ignacio', 'Joaquín', 'Lisandro', 'Marcial', 'Néstor', 'Ovidio', 'Plácido', 'Rodrigo'];
 
   const made = new Map(); // la última que se pidió: armarla dos veces da lo mismo
+  const homePlan = (i, twoFloors) => twoFloors && i % 4 === 3 ? 'a1' : i % 2 ? 'casa-rosa' : 'casa-lia';
+
   function create({zone = 'nieve', size = 'chica', seed = 1, forge = false} = {}) {
     const key = id(zone, size, seed) + (forge && size === 'chica' ? '.forja' : ''); if (made.has(key)) return made.get(key); let spec; const shape = SIZES[size], G = forge && size === 'chica' ? {...shape, with: ['herreria']} : shape, whole = 4 + G.homes + G.with.length;
     // Si no caben todas las casas, el terreno crece un poco y se vuelve a trazar.
@@ -93,7 +95,7 @@
     }
     if (G.with.includes('panaderia')) put('panaderia', 'panaderia', [P + 4, -P - 4]);
     // Las casas, de la plaza hacia afuera. Con frío se arriman unas a otras y cada una guarda su leña en el costado.
-    const side = L.piles ? .95 : 0; for (let i = 0; i < G.homes; i++) { const a = i * 2.4, q = L.cold > .5 ? 6 : 10 + i * 1.6, h = put(size !== 'chica' && i % 4 === 3 ? 'a1' : i % 2 ? 'casa-rosa' : 'casa-lia', 'casa-' + (i + 1), [sin(a) * q, cos(a) * q], undefined, side); if (!h) continue; for (let k = 0; k < L.piles; k++) { const m = k ? 1 : -1, [u, v] = turn(m * (h.w / 2 + .62), -.6, h.yaw); things.push({kind: 'lena', x: h.x + u, z: h.z + v, yaw: h.yaw + PI / 2}); } }
+    const side = L.piles ? .95 : 0; for (let i = 0; i < G.homes; i++) { const a = i * 2.4, q = L.cold > .5 ? 6 : 10 + i * 1.6, h = put(homePlan(i, size !== 'chica'), 'casa-' + (i + 1), [sin(a) * q, cos(a) * q], undefined, side); if (!h) continue; for (let k = 0; k < L.piles; k++) { const m = k ? 1 : -1, [u, v] = turn(m * (h.w / 2 + .62), -.6, h.yaw); things.push({kind: 'lena', x: h.x + u, z: h.z + v, yaw: h.yaw + PI / 2}); } }
     const has_ = k => houses.some(h => h.id === k), homes = houses.filter(h => /^casa-/.test(h.id));
 
     // ---- la plaza: al centro va lo que más importa ahí
@@ -183,6 +185,7 @@
     const point=(name,at,yaw=0)=>{ spots[name]={at,yaw}; return at; };
     const flat=([x,z],w,d,yaw=0)=>marks.push({kind:'llano',x,z,w,d,yaw,y:0,soft:upland?1.4:3});
     const graph=!geometry.blocked && buildings.every(lot=>lot.access) && geometry.roadGraph;
+    const huesar=worldId==='eirden' && node.id==='PB-JAU3' && graph;
     const indexOf=p=>{
       const i=graph?points.findIndex(q=>hypot(q[0]-p[0],q[1]-p[1])<1e-7):-1;
       return i<0?points.push(p)-1:i;
@@ -260,7 +263,7 @@
         add('banco',[at[0]+2,at[1]+1]);
       } else if (['plaza','patio','gremio','aduana','taller'].includes(l.type)) {
         flat(at,10,10);
-        if (l.type==='plaza' && worldId==='eirden' && node.id==='PB-JAU3' && graph) {
+        if (l.type==='plaza' && huesar) {
           const fuente=[at[0]+5.5,at[1]];
           flat(fuente,6,6);
           add('fuente',fuente);
@@ -271,7 +274,8 @@
       herreria:plan.smith==='city_swordsmith'?'Espadero':'Herrería'};
     for(const [i,lot] of buildings.entries()) {
       const at=to(lot.position), [x,z]=at, id=lot.service||'casa-'+(i+1);
-      const source=['almacen','gremio','aduana'].includes(id)?'tienda':PLAN[id]?id:lot.type==='noble'?'a1':'casa-rosa';
+      const source=huesar && !lot.service && !lot.compact && lot.type==='residencial' ? homePlan(i,true) :
+        ['almacen','gremio','aduana'].includes(id)?'tienda':PLAN[id]?id:lot.type==='noble'?'a1':'casa-rosa';
       const blueprint=id==='posada'?(L.cold>.5?Taberna.refugio(id):Taberna.meson(id,{chico:true})):
         id==='almacen'?WAREHOUSE:PLAN[source];
       // Los solares estrechos usan casetas sólidas sin interiores ni servicios.
@@ -368,7 +372,7 @@
       marks.push({kind:'camino',points:access,w:exit.width});
     }
     let rondas=[];
-    if(worldId==='eirden' && node.id==='PB-JAU3' && graph) {
+    if(huesar) {
       const line=graph.main.map(i=>to(graph.points[i]));
       const last=line.length-1;
       for(const [i,j] of [[0,1],[last,last-1]]) {
