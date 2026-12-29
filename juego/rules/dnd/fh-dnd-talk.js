@@ -62,9 +62,19 @@
     const split = s => { const [text, who = ''] = s.split('|'); return {text, who: who.split(' ').filter(Boolean)}; };
     /* De −1 a 1. Primero pesa de qué vive y cómo es (qué ideas del tema le son propias); luego su humor. Estable: no cambia de parecer cada vez. */
     function stance(p, topic) { const t = T[topic], mine = tags(p), own = l => l.reduce((n, s) => n + split(s).who.filter(w => mine.includes(w)).length, 0), base = own(t.si) - own(t.no), r = Soul.dice(p.id + '·' + topic)() - .5; return clamp(base * .4 + of(p).temper.alegre * .12 + r * .6 + (mem.sway?.[p.id + topic] || 0), -1, 1) || .1; }
-    // Escoge una idea: primero las que le son propias y las que no ha dicho hace poco.
+    // Las ideas recientes solo compiten si se agotaron las frescas.
     function idea(p, topic, side, skip = []) {
-      const list = (side === 'yo' ? [...T[topic].yo, ...(topic === 'trabajo' ? WORK[trade(p)] || [] : []), ...(topic === 'pasado' ? Soul.BACKS[p.soul.back].past : [])] : T[topic][side]).map(split), mine = tags(p); let best = null, top = -1e9; for (const o of list) { const k = o.who.filter(w => mine.includes(w)).length; if (skip.includes(o.text) || side === 'yo' && o.who.length && !k) continue; const s = (o.who.length ? k ? 1.6 + k : -1.2 : .6) + (fresh(p.id, o.text) ? 0 : -4) + random() * 1.1; if (s > top) { top = s; best = o; } } if (!best) return side === 'yo' ? idea(p, topic, stance(p, topic) >= 0 ? 'si' : 'no', skip) : skip.length ? idea(p, topic, side) : null; // un oficio sin frases propias opina, no se queda mudo
+      const list = (side === 'yo' ? [...T[topic].yo, ...(topic === 'trabajo' ? WORK[trade(p)] || [] : []), ...(topic === 'pasado' ? Soul.BACKS[p.soul.back].past : [])] : T[topic][side]).map(split), mine = tags(p);
+      const unused = {score: -Infinity}, used = {score: -Infinity};
+      for (const o of list) {
+        const k = o.who.filter(w => mine.includes(w)).length;
+        if (skip.includes(o.text) || side === 'yo' && o.who.length && !k) continue;
+        const group = fresh(p.id, o.text) ? unused : used;
+        const score = (o.who.length ? k ? 1.6 + k : -1.2 : .6) + random() * 1.1;
+        if (score > group.score) { group.score = score; group.text = o.text; }
+      }
+      const best = unused.text ? unused : used;
+      if (!best.text) return side === 'yo' ? idea(p, topic, stance(p, topic) >= 0 ? 'si' : 'no', skip) : skip.length ? idea(p, topic, side) : null; // un oficio sin frases propias opina, no se queda mudo
       note(p.id, best.text); return best.text;
     }
     // Pregunta de un tema y cómo le va de verdad a quien contesta: su hambre, su sueño, su susto; si no, su humor.
