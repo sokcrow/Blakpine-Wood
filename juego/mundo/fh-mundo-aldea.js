@@ -357,6 +357,69 @@
     return route;
   }
   const localSites = new Map();
+  function siteHouse(lot,i,huesar,L,Z,materials) {
+    const id=lot.service||'casa-'+(i+1);
+    const source=huesar && !lot.service && !lot.compact && lot.type==='residencial' ? homePlan(i,true) :
+      ['almacen','gremio','aduana'].includes(id)?'tienda':PLAN[id]?id:lot.type==='noble'?'a1':'casa-rosa';
+    const blueprint=id==='posada'?(L.cold>.5?Taberna.refugio(id):Taberna.meson(id,{chico:true})):
+      id==='almacen'?WAREHOUSE:PLAN[source];
+    const h=build(source,id,lot,L,Z,i,blueprint);
+    if (materials.includes('adobe')) {h.tone='#bd9469';h.roof='#a27952';h.pitch=.28;}
+    if (materials.includes('caña')) h.roof='#ad925b';
+    if (materials.includes('piedra') && L.cold>.5) h.tone='#a5a6a0';
+    return h;
+  }
+  function smithYard(h,graph,add,point) {
+    const angle=h.yaw-FORJA.yaw+(graph?PI:0);
+    const move=(a,b)=>{ const [u,v]=turn(a-FORJA.x,b-FORJA.z,angle);return [h.x+u,h.z+v]; };
+    for(const t of YARD) {
+      const [u,v]=move(t.x,t.z);
+      add(t.kind,[u,v],{...t,x:u,z:v,yaw:(t.yaw||0)+angle});
+    }
+    if(point) for(const [key,s] of Object.entries(Villa.spots)) if (key.startsWith('fragua')) point(key,move(...s.at),s.yaw+angle);
+  }
+  function siteExterior(h,i,L,upland,climate,seed,front,add) {
+    if(L.cold>.5) add('lena',front(h.w/2+.65,0),{yaw:h.yaw+PI/2});
+    if(upland && i%2===0) add('tree',front(h.w/2+2.5,2),{tipo:'pino',h:4.8,seed:seed+i});
+    if(climate==='arido' && i%5===0) add('pozo',front(h.w/2+1.5,0),{fed:'hondo',why:'Cisterna del barrio'});
+  }
+  // Metros locales [minX,maxX,minZ,maxZ]. El selector gira la caja una sola vez.
+  // Sin índice se reserva la unión de las variantes posibles antes de asignar solares.
+  function siteFootprint(node,plan,Lugar,service,options={}) {
+    const {graph=true,index,type,compact}=options;
+    if(compact || node.waterIds?.length || plan.geometry?.water?.length || !Lugar?.place ||
+       !['home','posada','tienda','almacen','cuartel','herreria','gremio','aduana'].includes(service) ||
+       (index!==undefined && (!Number.isSafeInteger(index) || index<0))) return null;
+    const {temperatureC,materials,climate}=plan.environment;
+    const {zone,upland,seed}=siteParams(node,plan);
+    const L=logic(temperatureC), Z=ZONES[zone];
+    const huesar=graph && node.id==='PB-JAU3' && JSON.parse(plan.key)[0]==='eirden';
+    const types=service==='home' && type===undefined ? ['residencial','noble'] : [type];
+    // homePlan se repite cada cuatro solares y la cisterna cada cinco.
+    const period=climate==='arido'?20:4;
+    const indices=index===undefined?Array.from({length:period},(_,i)=>i):[index];
+    const box=[Infinity,-Infinity,Infinity,-Infinity];
+    for(const district of types) for(const i of indices) {
+      const lot={x:0,z:0,yaw:0,type:district,service:service==='home'?undefined:service};
+      const h=siteHouse(lot,i,huesar,L,Z,materials);
+      const {things,add}=siteParts(upland);
+      things.push(h);
+      if(service==='herreria') smithYard(h,graph,add);
+      siteExterior(h,i,L,upland,climate,seed,(x,z)=>[x,z],add);
+      const {space}=Lugar.place({things,land:{wave:0},city:true,shops:{[service]:{}}});
+      let found=false;
+      for(const s of space.all) {
+        if(s.ghost || s.hidden) continue;
+        found=true;
+        box[0]=Math.min(box[0],s.lo[0]);
+        box[1]=Math.max(box[1],s.hi[0]);
+        box[2]=Math.min(box[2],s.lo[2]);
+        box[3]=Math.max(box[3],s.hi[2]);
+      }
+      if(!found) return null;
+    }
+    return box.every(Number.isFinite)?box:null;
+  }
   function worldSite(node, waters, sessionKey, plan, api) {
     if (localSites.has(plan.key)) return localSites.get(plan.key);
     const {contains,project,segments}=api;
@@ -417,19 +480,12 @@
       herreria:plan.smith==='city_swordsmith'?'Espadero':'Herrería'};
     for(const [i,lot] of buildings.entries()) {
       const at=to(lot.position), [x,z]=at, id=lot.service||'casa-'+(i+1);
-      const source=huesar && !lot.service && !lot.compact && lot.type==='residencial' ? homePlan(i,true) :
-        ['almacen','gremio','aduana'].includes(id)?'tienda':PLAN[id]?id:lot.type==='noble'?'a1':'casa-rosa';
-      const blueprint=id==='posada'?(L.cold>.5?Taberna.refugio(id):Taberna.meson(id,{chico:true})):
-        id==='almacen'?WAREHOUSE:PLAN[source];
       // Los solares estrechos usan casetas sólidas sin interiores ni servicios.
       if(lot.compact) {
         add('muralla',at,{a:[x-1.7,z],b:[x+1.7,z],y:0,h:2.1,t:2.4,plain:true});
         continue;
       }
-      const h=build(source,id,{x,z,yaw:lot.yaw},L,Z,i,blueprint);
-      if (materials.includes('adobe')) {h.tone='#bd9469';h.roof='#a27952';h.pitch=.28;}
-      if (materials.includes('caña')) h.roof='#ad925b';
-      if (materials.includes('piedra') && L.cold>.5) h.tone='#a5a6a0';
+      const h=siteHouse({...lot,x,z},i,huesar,L,Z,materials);
       things.push(h);
       flat(at,h.w+.8,h.d+1.4,h.yaw);
       const front=(u,v)=>{ const [a,b]=turn(u,v,h.yaw);return [x+a,z+b]; };
@@ -440,19 +496,9 @@
         sign(labels[id],point(id,street));
         if(base.shops[id]) shops[id]={...base.shops[id],name:labels[id]+' de '+displayName};
         if(id==='almacen') for(const [key,dx] of [['descarga',0],['descarga.b',-1.8],['descarga.c',1.8]]) point(key,front(dx,h.d/2+2.2));
-        if(id==='herreria') {
-          const angle=h.yaw-FORJA.yaw+(graph?PI:0);
-          const move=(a,b)=>{ const [u,v]=turn(a-FORJA.x,b-FORJA.z,angle);return [x+u,z+v]; };
-          for(const t of YARD) {
-            const [u,v]=move(t.x,t.z);
-            add(t.kind,[u,v],{...t,x:u,z:v,yaw:(t.yaw||0)+angle});
-          }
-          for(const [key,s] of Object.entries(Villa.spots)) if (key.startsWith('fragua')) point(key,move(...s.at),s.yaw+angle);
-        }
+        if(id==='herreria') smithYard(h,graph,add,point);
       }
-      if(L.cold>.5) add('lena',front(h.w/2+.65,0),{yaw:h.yaw+PI/2});
-      if(upland && i%2===0) add('tree',front(h.w/2+2.5,2),{tipo:'pino',h:4.8,seed:seed+i});
-      if(climate==='arido' && i%5===0) add('pozo',front(h.w/2+1.5,0),{fed:'hondo',why:'Cisterna del barrio'});
+      siteExterior(h,i,L,upland,climate,seed,front,add);
     }
     for(const [i,district] of geometry.districts.entries()) {
       const home=homes.find(h=>h.district===i);
@@ -543,5 +589,5 @@
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, worldSite, siteObstacles, landDraft, roadContext, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, worldSite, siteObstacles, siteFootprint, landDraft, roadContext, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });
