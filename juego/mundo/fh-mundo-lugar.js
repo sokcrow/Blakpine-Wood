@@ -51,19 +51,34 @@
       }
       return [{rings,value:m.material==='piedra'?2:1}];
     });
+    // Índice espacial de pintura: candidato local por celda, sin tocar malla/altura.
+    const surfaceBucket=16,buckets=new Map(),globalSurfaces=[],noSurfaces=[],side=Math.ceil((n-1)*step/surfaceBucket)+1,gridMax=(n-1)*step-half;
+    if(surfaces.length)for(const surface of surfaces){
+      let bx0=Infinity,bz0=Infinity,bx1=-Infinity,bz1=-Infinity;
+      for(const ring of surface.rings){const [x0,z0,x1,z1]=ring.bounds;bx0=min(bx0,x0);bz0=min(bz0,z0);bx1=max(bx1,x1);bz1=max(bz1,z1);}
+      if(bx1< -half||bz1< -half||bx0>gridMax||bz0>gridMax)continue;
+      const i0=floor((max(-half,bx0)+half)/surfaceBucket),i1=floor((min(gridMax,bx1)+half)/surfaceBucket),j0=floor((max(-half,bz0)+half)/surfaceBucket),j1=floor((min(gridMax,bz1)+half)/surfaceBucket);
+      if((i1-i0+1)*(j1-j0+1)>4096){globalSurfaces.push(surface);continue;}
+      for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const key=j*side+i;let list=buckets.get(key);if(!list)buckets.set(key,list=[]);list.push(surface);}
+    }
+    const terrainMarks = marks.some(m=>m.kind==='superficie_poligono')?marks.filter(m=>m.kind!=='superficie_poligono'):marks;
     const raw = (x, z) => {
       let roadInfluence = 0;
       let y = (noise(x / 15, z / 15, seed) - .5) * 2.2 * wave + (noise(x / 5, z / 5, seed + 7) - .5) * .42 * wave, path = 0, rock = 0, wet = 0;
-      for (const m of marks) {
+      for (const m of terrainMarks) {
         if (m.kind === 'colina') { const d = hypot((x - m.x) / (m.rx || m.r), (z - m.z) / (m.rz || m.r)); if (d < 1) y += m.h * ease(0, 1, m.steep ? min(1, (1 - d) * m.steep) : 1 - d); }
         else if (m.kind === 'zanja') { const d = line(m.points, x, z); y -= m.h * (1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); if (d < m.w / 2 + .3) rock = 1; }
         else if (m.kind === 'camino') { const d = line(m.points, x, z) + (noise(x, z, seed + 3) - .5) * .7; roadInfluence = max(roadInfluence, 1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); path = max(path, roadInfluence); if (Object.hasOwn(m, 'stoneCenterWidth')) { if (Number.isFinite(m.stoneCenterWidth) && m.stoneCenterWidth > 0 && m.stoneCenterWidth <= m.w && d <= m.stoneCenterWidth / 2) path = 2; } else if (m.stone && path > .5) path = 2; }
       }
       y -= .06 * roadInfluence;
-      for (const m of marks) if (m.kind === 'llano') { const c = cos(m.yaw || 0), s = sin(m.yaw || 0), a = x - m.x, b = z - m.z, u = abs(a * c - b * s) - m.w / 2, v = abs(a * s + b * c) - m.d / 2, k = 1 - ease(0, m.soft || 2.5, hypot(max(0, u), max(0, v))); y += ((m.y || 0) - y) * k; if (m.path) path = max(path, k > .97 ? m.path * (m.stone ? 2 : 1) : 0); }
-      for(const surface of surfaces) if(surface.rings.reduce((inside,ring)=>inside!==inWater(ring,x,z),false)) path=max(path,surface.value);
+      for (const m of terrainMarks) if (m.kind === 'llano') { const c = cos(m.yaw || 0), s = sin(m.yaw || 0), a = x - m.x, b = z - m.z, u = abs(a * c - b * s) - m.w / 2, v = abs(a * s + b * c) - m.d / 2, k = 1 - ease(0, m.soft || 2.5, hypot(max(0, u), max(0, v))); y += ((m.y || 0) - y) * k; if (m.path) path = max(path, k > .97 ? m.path * (m.stone ? 2 : 1) : 0); }
+      if(surfaces.length){
+        const key=floor((z+half)/surfaceBucket)*side+floor((x+half)/surfaceBucket);
+        for(const surface of buckets.get(key)||noSurfaces) if(surface.rings.reduce((inside,ring)=>inside!==inWater(ring,x,z),false)) path=max(path,surface.value);
+        for(const surface of globalSurfaces) if(surface.rings.reduce((inside,ring)=>inside!==inWater(ring,x,z),false)) path=max(path,surface.value);
+      }
       // Un río: el lecho baja en talud suave, así que se entra y se sale caminando; donde haya muelle, se trepa.
-      for (const m of marks) if (m.kind === 'rio') { const k = 1 - ease(m.w / 2 - m.bank, m.w / 2, line(m.points, x, z)); y += (m.level - m.deep - y) * k; wet = max(wet, k); if (k > .02 && y < m.level + .3) rock = 3; }
+      for (const m of terrainMarks) if (m.kind === 'rio') { const k = 1 - ease(m.w / 2 - m.bank, m.w / 2, line(m.points, x, z)); y += (m.level - m.deep - y) * k; wet = max(wet, k); if (k > .02 && y < m.level + .3) rock = 3; }
       for (const m of polygonWaters) if (inWater(m,x,z)) {
         y = min(y,m.level-m.deep*ease(0,4,line(m.shore,x,z)));
         wet = 1;
