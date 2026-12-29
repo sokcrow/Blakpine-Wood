@@ -533,7 +533,7 @@
     return {props, marks, reason: null};
   }
   // clearFootprint({x,z,r,zoneId,kind}) incluye en r la holgura solicitada.
-  function zoneKits(zones, {seed, zone, clearFootprint, clearance = .6, clustered = false} = {}) {
+  function zoneKits(zones, {seed, zone, clearFootprint, clearance = .6, clustered = false, natureTerrain} = {}) {
     const props = [], marks = [], placed = [], paths = [];
     const empty = reason => ({props: [], marks: [], reason});
     if (typeof clearFootprint !== 'function') return empty('missing_clearFootprint');
@@ -544,6 +544,29 @@
     const point = p => dense(p) && p.length === 2 && p.every(Number.isFinite);
     if (!dense(zones) || zones.some(area => !area || typeof area !== 'object')) return empty('missing_zone_data');
     const kits = {huerto: 2.1, arboleda: 2.4, plaza: 3.5, plaza_tierra: 3.5, paso: 1.8};
+    // Las 49 muestras de agua y pendiente no prueban continuidad ni descartan agua entre puntos.
+    function terrainFits(kind, x, z, r) {
+      if (kind !== 'arboleda' || natureTerrain === undefined) return true;
+      try {
+        const {biome, sampler} = natureTerrain;
+        if (biome !== 'bosque' && biome !== 'colinas') return false;
+        if (natureTerrain.clearDisk({x, z, r}) !== true) return false;
+        for (let ring = 0; ring <= 3; ring++) {
+          const distance = r * (ring / 3), samples = max(1, 8 * ring);
+          for (let i = 0; i < samples; i++) {
+            const angle = i * 2 * PI / samples;
+            const px = x + distance * cos(angle), pz = z + distance * sin(angle);
+            if (!Number.isFinite(px) || !Number.isFinite(pz) || sampler.water(px, pz) !== -Infinity) return false;
+            const {y, n} = sampler.ground(px, pz);
+            if (!Number.isFinite(y) || !Number.isFinite(n[0]) || !Number.isFinite(n[1]) ||
+                !Number.isFinite(n[2]) || n[1] < .96 || n[1] > 1) return false;
+          }
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
     // También se protege el acceso de las reservas y de las zonas vecinas.
     for (const area of zones) {
       if (!area.access && area.accessVerified !== true) continue;
@@ -597,6 +620,7 @@
         if (placed.some(p => hypot(p.x-x, p.z-z) <= p.radius + r)) continue;
         let clear; try { clear = clearFootprint({x, z, r, zoneId: id, kind}); } catch { return empty('clearance_error'); }
         if (clear !== true) continue;
+        if (!terrainFits(kind, x, z, r)) continue;
         placed.push({x, z, radius});
         remaining--;
         const variant = floor(random() * MOST) + 1;
@@ -626,6 +650,7 @@
           if (!fits(rings, x, z, r) || inPlaza(x,z) || paths.some(path => toLine(path, x, z) <= r + 1)) continue;
           let clear; try { clear = clearFootprint({x, z, r, zoneId: id, kind}); } catch { return empty('clearance_error'); }
           if (clear !== true) continue;
+          if (!terrainFits(kind, x, z, r)) continue;
           disk.x = prop.x = x;
           disk.z = prop.z = z;
           break;
