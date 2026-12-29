@@ -174,8 +174,8 @@
   function routeSectorWindow(index, progressMeters, lateralMeters = 0, options = {}) {
     if (!options || typeof options !== 'object' || Array.isArray(options))
       throw new TypeError('Opciones inválidas');
-    const {reverse = false} = options;
-    if (typeof reverse !== 'boolean') throw new TypeError('Sentido inválido');
+    const {reverse = false, endpointHalo = false} = options;
+    if (typeof reverse !== 'boolean' || typeof endpointHalo !== 'boolean') throw new TypeError('Sentido o halo inválido');
     const {edgeId, from, to, sectorSize: size, count, totalMeters} = index ?? {};
     if (![edgeId, from, to].every(value => typeof value === 'string' && value.trim()) ||
         from === to || !Number.isFinite(totalMeters) || totalMeters <= 0 ||
@@ -202,15 +202,20 @@
     for (const char of edgeId) seed = Math.imul(seed ^ char.codePointAt(0), 16777619) >>> 0;
     const tiles = [];
     let current;
-    for (let z = Math.max(0, iz - 1); z <= Math.min(count - 1, iz + 1); z++) {
-      const startMeters = z * size;
-      const endMeters = Math.min(startMeters + size, totalMeters);
+    const first = endpointHalo && iz === 0 ? -1 : Math.max(0, iz - 1);
+    const last = endpointHalo && iz === count - 1 ? count : Math.min(count - 1, iz + 1);
+    if (!Number.isSafeInteger((last + 1) * size)) throw new RangeError('Halo fuera de rango');
+    // Los halos sólo aportan soporte físico fuera de la ruta, nunca progreso.
+    for (let z = first; z <= last; z++) {
+      const physicalStart = z * size, halo = z < 0 || z >= count;
+      const startMeters = halo ? (z < 0 ? 0 : totalMeters) : physicalStart;
+      const endMeters = halo ? startMeters : Math.min(startMeters + size, totalMeters);
       // El último sector conserva su tamaño físico aunque el tramo termine antes.
       for (let x = ix - 1; x <= ix + 1; x++) {
         const tile = {
           tileId: edgeId + ':' + x + ':' + z, ix: x, iz: z, seed, size,
-          origin: [x * size - half, startMeters], center: [x * size, startMeters + half],
-          startMeters, endMeters, spanMeters: endMeters - startMeters
+          origin: [x * size - half, physicalStart], center: [x * size, physicalStart + half],
+          startMeters, endMeters, spanMeters: endMeters - startMeters, ...(halo && {halo:true})
         };
         tiles.push(tile);
         if (x === ix && z === iz) current = tile;
