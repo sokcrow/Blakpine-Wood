@@ -1048,5 +1048,101 @@
   function serviceRule(id) {
     return buildingCatalog.get(id) || null;
   }
-  return Object.freeze({plan,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
+  // Posiciones normalizadas como en geometry. El llamador de plan aporta options.type.
+  function planSettlementDefenses(result, options={}) {
+    const type=options?.type ?? result?.type;
+    const geometry=result?.geometry, scale=result?.scale;
+    const draft={ok:true,reason:null,type,walls:[],gates:[],towers:[],refuge:null,access:null,diagnostics:[]};
+    const fail=reason=>({...draft,ok:false,reason,towers:[],refuge:null,access:null,diagnostics:[reason]});
+    if (options?.worldId!=='eirden') return fail('unsupported_world');
+    if (options.template!==undefined && options.template!==false) return fail('unsupported_template');
+    const {clearFootprint}=options;
+    if (typeof clearFootprint!=='function') return fail('missing_clear_footprint');
+    if (!type) return fail('missing_type');
+    if (type!=='villa' && type!=='pueblo') return fail('unsupported_type');
+    if (!geometry) return fail('missing_geometry');
+    if (!Number.isFinite(scale) || scale<=0) return fail('invalid_scale');
+
+    const key=result.key ?? type;
+    function accepts(id,kind,position,sizeMeters) {
+      const [x,z]=position.map(v=>(v-.5)*scale);
+      const r=sizeMeters/2;
+      try {
+        return clearFootprint({id,type:kind,position:[...position],sizeMeters,
+          bounds:[x-r,z-r,x+r,z+r],marginMeters:1})===true;
+      } catch {
+        return false;
+      }
+    }
+
+    if (type==='villa') {
+      const sites=geometry.landmarks;
+      if (!Array.isArray(sites)) return fail('missing_landmarks');
+      const refuge=sites.find(s=>s?.type==='taller' && roadPoint(s.position));
+      const access=sites.find(s=>s?.type==='granja' && roadPoint(s.position));
+      if (!refuge) return fail('missing_refuge_anchor');
+      if (!access) return fail('missing_access_anchor');
+      const id='refugio:'+key;
+      if (!accepts(id,'refugio',refuge.position,8)) return fail('blocked_footprint');
+      draft.refuge={id,type:'refugio',position:[...refuge.position]};
+      draft.access={id:'acceso:'+key,type:'simple',position:[...access.position]};
+      return draft;
+    }
+
+    const {walls,gates}=geometry;
+    if (!Array.isArray(walls) || !walls.length) return fail('missing_walls');
+    if (!Array.isArray(gates) || !gates.length) return fail('missing_gates');
+    if (![...gates].every(g=>roadPoint(g?.position))) return fail('invalid_gates');
+    if (![...walls].every(w=>Array.isArray(w?.points) && w.points.length>=2 && [...w.points].every(roadPoint)))
+      return fail('invalid_walls');
+    draft.walls=structuredClone(walls);
+    draft.gates=structuredClone(gates);
+    draft.wallDimensions={heightMeters:4,thicknessMeters:1};
+
+    // Repartir referencias decorativas por longitud de polilínea, incluso en el cierre.
+    for (const [wallIndex,wall] of walls.entries()) {
+      const edges=segments(wall.points).map(([a,b])=>({
+        a,b,meters:Math.hypot(b[0]-a[0],b[1]-a[1])*scale
+      }));
+      const length=edges.reduce((sum,e)=>sum+e.meters,0);
+      if (!length || edges.some(e=>!e.meters)) {
+        draft.diagnostics.push('degenerate_wall');
+        continue;
+      }
+      const count=Math.max(Math.ceil(length/50),Math.round(length/40));
+      if (count>Math.floor(length/30) || count>4096) {
+        draft.diagnostics.push('unsupported_wall_length');
+        continue;
+      }
+      const spacing=length/count;
+      // Desplazar toda la serie si una referencia coincide con una puerta.
+      function sample(phase) {
+        const towers=[];
+        let offset=spacing*phase;
+        for (const {a,b,meters} of edges) {
+          while (offset<meters) {
+            const t=offset/meters;
+            const position=a.map((v,i)=>v+(b[i]-v)*t);
+            if (gates.some(g=>Math.hypot(g.position[0]-position[0],g.position[1]-position[1])<1e-8))
+              return null;
+            const id='torre:'+key+':'+wallIndex+':'+towers.length;
+            towers.push({id,type:'decorative',wallIndex,position,heightMeters:5});
+            offset+=spacing;
+          }
+          offset-=meters;
+        }
+        return towers;
+      }
+      const towers=sample(.5) ?? sample(.25) ?? sample(.75);
+      if (towers) draft.towers.push(...towers);
+      else draft.diagnostics.push('tower_gate_overlap');
+    }
+    if (draft.diagnostics.length) return fail(draft.diagnostics[0]);
+    for (const tower of draft.towers) {
+      if (!accepts(tower.id,'torre',tower.position,4)) return fail('blocked_footprint');
+    }
+    return draft;
+  }
+
+  return Object.freeze({plan,planSettlementDefenses,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
 });
