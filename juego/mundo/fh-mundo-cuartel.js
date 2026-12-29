@@ -142,5 +142,60 @@
       rosterAssignments:guardRoster.map(assignment), placementHints, reason:null};
   }
 
-  return {planBarracks};
+  // Lugar.roomAt usa límites locales abiertos [xmin, xmax, zmin, zmax].
+  // Solo se etiqueta la planta baja. El emplazamiento exterior sigue pendiente.
+  function zoneRect(kind, building) {
+    const furniture = (building.furnish ?? []).filter(item => (item.floor ?? 0) === 0);
+    let anchors, margin;
+    switch (kind) {
+      case 'dormitorio':
+        anchors = furniture.filter(item => item.kind === 'cama');
+        margin = .5;
+        break;
+      case 'comedor':
+        if (!furniture.some(item => item.kind === 'table')) return null;
+        anchors = furniture.filter(item => ['table', 'banca', 'stool'].includes(item.kind));
+        margin = .6;
+        break;
+      case 'almacen':
+        anchors = furniture.filter(item => item.kind === 'baul' || item.kind === 'estante');
+        margin = .4;
+        break;
+      default:
+        return null;
+    }
+    const w = building.w / 2, d = building.d / 2;
+    if (!anchors.length || !anchors.every(({x, z}) => Math.abs(x) < w && Math.abs(z) < d)) return null;
+    const xs = anchors.map(item => item.x), zs = anchors.map(item => item.z);
+    return [Math.max(-w, Math.min(...xs) - margin), Math.min(w, Math.max(...xs) + margin),
+      Math.max(-d, Math.min(...zs) - margin), Math.min(d, Math.max(...zs) + margin)];
+  }
+
+  function composeBarracksBlueprint({building, facility, plan = facility}) {
+    const house = structuredClone(building);
+    house.kind = 'casa';
+    house.rooms ??= [];
+    const placedZones = [], unplacedZones = [];
+    const district = facility?.districtId ?? house.districtId ?? house.district ?? null;
+    const city = plan?.facilityKind === 'barracks';
+    const zones = plan?.zones ?? zonesFor(district, city, city ? 6 : 2);
+    for (const zone of structuredClone(zones)) {
+      if (zone.districtId != null && zone.districtId !== district) continue;
+      const id = house.id + '.' + zone.kind;
+      const rect = zoneRect(zone.kind, house);
+      const existing = house.rooms.find(room => room.id === id);
+      const matches = existing?.floor === 0 && rect && rect.every((v, i) => v === existing.rect[i]);
+      if (!rect || (existing && !matches) || house.rooms.some(room => room !== existing &&
+          room.floor === 0 && rect[0] < room.rect[1] && rect[1] > room.rect[0] &&
+          rect[2] < room.rect[3] && rect[3] > room.rect[2])) {
+        unplacedZones.push(zone);
+        continue;
+      }
+      if (!existing) house.rooms.push({id, floor:0, rect});
+      placedZones.push({...zone, roomId:id, floor:0, rect:rect.slice()});
+    }
+    return {building:house, placedZones, unplacedZones, capacity:structuredClone(plan?.capacity ?? null)};
+  }
+
+  return {planBarracks, composeBarracksBlueprint};
 });
