@@ -99,10 +99,34 @@
     }
     return out;
   }
+  // El reloj de Vida incluye el adelanto individual incluso en el turno de madrugada.
+  function watchPost(p, minutes, place, e) {
+    if (!e.duty || !p.watch || p.home !== 'cuartel' || !place.houses?.some(h => h.id === p.home)) return null;
+    const since = ((minutes + Rutina.slack(p.id) - e.at) % Rutina.DAY + Rutina.DAY) % Rutina.DAY;
+    // Sin cuerpo estimamos un tramo cada media hora. Con cuerpo, Vida sigue su recorrido.
+    const path = place.spec?.rounds?.[e.where];
+    const at = e.act === 'guardia' ? place.spots[e.where]?.at : path?.[floor(since / 30) % path.length];
+    return at && {id: p.id, act: e.act, where: e.where, at: [...at], since};
+  }
+  // Un titular por puesto o circuito. En el solape toma prioridad quien inicia turno.
+  function watchRotation(list, minutes, place) {
+    const posts = new Map(), seen = new Set();
+    for (const p of list) {
+      if (!p.watch || p.home !== 'cuartel' || !p.day?.length || p.gone || p.busy || p.mind?.day?.away || p.mind?.asleep || seen.has(p.id)) continue;
+      const post = watchPost(p, minutes, place, Rutina.agenda(p, minutes, Rutina.slack(p.id)));
+      if (!post) continue;
+      seen.add(p.id);
+      const key = post.act + '/' + post.where, prev = posts.get(key);
+      if (!prev || post.since < prev.since || (post.since === prev.since && post.id < prev.id)) posts.set(key, post);
+    }
+    return [...posts.values()];
+  }
   // Dónde andaría a esa hora quien no tiene cuerpo: [x, z]. Quien ya se fue del pueblo no anda en ningún lado.
   function whereabouts(p, minutes, place) {
     if (!p.day?.length) return {act: 'espera', where: null, at: p.at || p.path?.[0] || null};
     const e = Rutina.agenda(p, minutes, Math.round(Rutina.slack(p.id) * (p.watch ? 1 : Math.min(1.5, p.nature?.late ?? 1)))), house = id => place.houses.find(h => h.id === id)?.center, seat = g => place.seats.find(s => s.group === g)?.at;
+    const post = watchPost(p, minutes, place, e);
+    if (post) return {act: e.act, where: e.where, in: false, at: post.at};
     if (e.away) return {act: e.act, where: null, at: null}; if (e.stroll) return {act: e.act, where: null, at: Rutina.wander(place.spec, p.id, minutes) || house(p.home) || null};
     return {act: e.act, where: e.where, in: !!e.rest && !!(e.where === 'casa' || house(e.where)), at: (e.where === 'casa' ? house(p.home) : place.spots[e.where]?.at || house(e.where) || seat(e.where) || place.spec?.rounds?.[e.where]?.[0]) || (e.act === 'compra' && seat('plaza')) || house(p.home) || p.at || p.path?.[0] || (p.stray ? Rutina.wander(place.spec, p.id, minutes) : null)};
   }
@@ -114,7 +138,8 @@
     // Quien ya entró a una casa y quedó lejos también suelta su cuerpo: así el lugar es para los de la calle.
     const gone = on.filter(p => p.w && (p.gone || p.mind?.day?.away || distance(p) > OUT || distance(p) > HOME + 6 && p.day && whereabouts(p, minutes, place).in) && !retained(p));
     // Los servicios locales necesitan cuerpo antes que un transeúnte, no antes que el radio.
-    const priority = p => p.watch || p.shop ? 12 : 0;
+    const duty = new Set(watchRotation(list, minutes, place).map(post => post.id));
+    const priority = p => p.shop || p.watch && (p.home !== 'cuartel' || duty.has(p.id)) ? 12 : 0;
     let next = null, top = Infinity;
     for (const p of list) if (!active.has(p) && !p.busy && !p.gone) {
       const at = whereabouts(p, minutes, place), away = far(at.at), /* quien pasea sin que nadie lo vea anda por cualquier lado: le toca pasar por tu calle */ d = p.stray && at.act === 'pasea' ? away * .5 : away, score = d - priority(p) + (at.in ? 12 : 0)
@@ -137,5 +162,5 @@
       for (const q of idle) { const w = whereabouts(q, m, place); if (w.where === 'casa' && w.act !== 'duerme') { const l = bienes.look(q, last); if (l.length) bienes.noticed?.(q, l); } }
       if (!p || m < 420 || m > 1110) continue; const want = bienes.wants(p), shops = Object.keys(market.shops).filter(id => people.some(q => q.shop === id && q.day && Rutina.at(q.day, m).sells)); for (const g of (want || []).slice(0, 4)) { const s = shops.find(id => market.shops[id].stock[g] > 0); if (!s) continue; const v = market.visit(s, rnd, [g], bienes.purse(p)); if (v) { bienes.pay(p, v.cost); hogar.store(p.home, v.good, last); break; } } } };
   }
-  return {create, crowd, whereabouts, pick, absent, IN, OUT, JOBS, FEM, MASC};
+  return {create, crowd, whereabouts, watchRotation, pick, absent, IN, OUT, JOBS, FEM, MASC};
 });
