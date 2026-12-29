@@ -549,14 +549,20 @@
     signs.push(...obstacles.signs);
     const labels={posada:'Posada',tienda:'Tienda',almacen:'Almacén',cuartel:'Cuartel',gremio:'Gremio',aduana:'Aduana',
       herreria:plan.smith==='city_swordsmith'?'Espadero':'Herrería'};
-    for(const [i,lot] of buildings.entries()) {
-      const at=to(lot.position), [x,z]=at, id=lot.service||'casa-'+(i+1);
+    const lotIndices=new Set();
+    for(const [localIndex,lot] of buildings.entries()) {
+      const i=lot.globalIndex===undefined?localIndex:lot.globalIndex;
+      if(!Number.isSafeInteger(i) || i<0) throw new RangeError('globalIndex inválido en lote '+localIndex);
+      if(lotIndices.has(i)) throw new Error('Índice de lote duplicado: '+i);
+      lotIndices.add(i);
+      const at=to(lot.position), [x,z]=at;
       // Los solares estrechos usan casetas sólidas sin interiores ni servicios.
       if(lot.compact) {
         add('muralla',at,{a:[x-1.7,z],b:[x+1.7,z],y:0,h:2.1,t:2.4,plain:true});
         continue;
       }
       const h=siteHouse({...lot,x,z},i,huesar,L,Z,materials);
+      const {id}=h;
       things.push(h);
       flat(at,h.w+.8,h.d+1.4,h.yaw);
       const front=(u,v)=>{ const [a,b]=turn(u,v,h.yaw);return [x+a,z+b]; };
