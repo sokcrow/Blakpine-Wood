@@ -226,5 +226,75 @@
     return {edgeId, ix, iz, world, local, current, tiles};
   }
 
-  return Object.freeze({resolveEdge, buildRouteGeometry, buildRoutePlaceSpec, buildMetricRouteIndex, routeSectorWindow});
+  // Arco horizontal canónico: el atlas conserva su longitud nominal en Z.
+  // project sólo acepta el vecino más cercano si puede certificarlo localmente.
+  function createRouteArc(polyline, options = {}) {
+    const {nominalMeters, startX = 0, endX = 0} = options ?? {};
+    const finite = Number.isFinite;
+    if (!options || typeof options !== 'object' || Array.isArray(options) ||
+        !finite(nominalMeters) || nominalMeters <= 0 || !finite(startX) || !finite(endX) ||
+        !Array.isArray(polyline) || polyline.length < 2 || polyline.length > 100000 ||
+        ![...polyline].every(p => Array.isArray(p) && p.length === 2 && [...p].every(finite))) throw new RangeError('Polilínea métrica inválida');
+    const points = Object.freeze(polyline.map(p => Object.freeze([...p]))), n = points.length;
+    if (points[0][0] !== startX || points[0][1] !== 0 || points[n-1][0] !== endX || points[n-1][1] !== nominalMeters) throw new RangeError('Extremos métricos inválidos');
+    const cumulative = new Float64Array(n), lengths = new Float64Array(n-1);
+    for (let i=1; i<n; i++) {
+      const [x,z]=points[i], [u,v]=points[i-1], length=Math.hypot(x-u,z-v), total=cumulative[i-1]+length;
+      if (!(z>v && finite(total) && total>cumulative[i-1] && total<=Number.MAX_SAFE_INTEGER)) throw new RangeError('Tramo de arco inválido');
+      lengths[i-1]=length; cumulative[i]=total;
+    }
+    const arcMeters=cumulative[n-1];
+    const upper = (value, get) => { let lo=0,hi=n; while(lo<hi){const mid=Math.floor((lo+hi)/2);if(get(mid)<=value)lo=mid+1;else hi=mid;}return lo; };
+    const reverseFlag = opts => { if (!opts || typeof opts!=='object' || Array.isArray(opts) || (opts.reverse!==undefined && typeof opts.reverse!=='boolean')) throw new TypeError('Sentido de arco inválido'); return opts.reverse===true; };
+    function positionAt(progressMeters, opts={}) {
+      const reverse=reverseFlag(opts);
+      if (!finite(progressMeters) || progressMeters<0 || progressMeters>arcMeters) throw new RangeError('Progreso fuera del arco');
+      let canonical=reverse?arcMeters-progressMeters:progressMeters;
+      let i=Math.min(n-2,Math.max(0,upper(canonical,k=>cumulative[k])-1));
+      if (reverse) {
+        // La resta inversa puede cruzar una unión sólo por redondeo.
+        for (const k of [i,i+1]) if (progressMeters===arcMeters-cumulative[k]) { canonical=cumulative[k]; i=Math.max(0,Math.min(n-2,k-1)); break; }
+      }
+      const a=points[i], b=points[i+1], dx=b[0]-a[0], dz=b[1]-a[1];
+      const t=canonical===cumulative[i]?0:canonical===cumulative[i+1]?1:Math.max(0,Math.min(1,(canonical-cumulative[i])/lengths[i]));
+      const point=t===0?[...a]:t===1?[...b]:[a[0]+dx*t,a[1]+dz*t];
+      return {point,yaw:Math.atan2(reverse?-dx:dx,reverse?-dz:dz),segmentIndex:i,canonicalMeters:canonical,progressMeters,atEnd:progressMeters===arcMeters};
+    }
+    function project(x,z,opts={}) {
+      const reverse=reverseFlag(opts), {maxDistance=16}=opts;
+      if (!finite(x) || !finite(z) || !finite(maxDistance) || maxDistance<=0 || maxDistance>128) throw new RangeError('Consulta de arco inválida');
+      if (z<0 || z>nominalMeters) return null;
+      const center=Math.min(n-2,Math.max(0,upper(z,k=>points[k][1])-1));
+      let left=center-1,right=center+1,checks=0,best=null,ambiguous=false;
+      const tieEps=1e-9;
+      const lower=i=>i<0||i>=n-1?Infinity:Math.max(0,points[i][1]-z,z-points[i+1][1]);
+      function test(i) {
+        const a=points[i],b=points[i+1],dx=b[0]-a[0],dz=b[1]-a[1],length=lengths[i];
+        const dot=(x-a[0])*(dx/length)+(z-a[1])*(dz/length);
+        const snap=Math.min(length*1e-8,32*Number.EPSILON*Math.max(1,Math.abs(dot),length));
+        const t=(x===a[0]&&z===a[1])||dot<=snap?0:(x===b[0]&&z===b[1])||dot>=length-snap?1:Math.max(0,Math.min(1,dot/length));
+        const px=t===0?a[0]:t===1?b[0]:a[0]+dx*t,pz=t===0?a[1]:t===1?b[1]:a[1]+dz*t;
+        const distance=Math.hypot(x-px,z-pz),canonical=t===0?cumulative[i]:t===1?cumulative[i+1]:cumulative[i]+t*length;
+        if (distance<=maxDistance) {
+          if (!best || distance<best.distance-tieEps) { best={canonical,distance}; ambiguous=false; }
+          else if (Math.abs(distance-best.distance)<=tieEps) {
+            if (canonical!==best.canonical) ambiguous=true;
+            if (distance<best.distance) best={canonical,distance};
+          }
+        }
+        checks++;
+      }
+      test(center);
+      while(Math.min(lower(left),lower(right))<=Math.min(maxDistance,best?best.distance+tieEps:Infinity)) {
+        if(checks>=64)return null; // No adivinar si un vecino fuera del presupuesto puede ganar.
+        if(lower(left)<=lower(right))test(left--);else test(right++);
+      }
+      if(!best||ambiguous)return null;
+      const progress=reverse?arcMeters-best.canonical:best.canonical, result=positionAt(progress,{reverse}), end=points[reverse?0:n-1];
+      return {...result,distance:best.distance,atEnd:x===end[0]&&z===end[1],checks};
+    }
+    return Object.freeze({points,nominalMeters,arcMeters,positionAt,project});
+  }
+
+  return Object.freeze({resolveEdge, buildRouteGeometry, buildRoutePlaceSpec, buildMetricRouteIndex, routeSectorWindow, createRouteArc});
 });
