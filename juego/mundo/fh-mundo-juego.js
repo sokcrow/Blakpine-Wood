@@ -198,16 +198,50 @@
         const paths = map.land.marks.filter(m => m.kind === 'camino');
         const defenses = planner.planSettlementDefenses(plan, {
           worldId:'eirden', type:node.type, template:false,
-          clearFootprint({bounds, marginMeters:m}) {
+          clearFootprint({bounds, marginMeters:m} = {}) {
+            if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite) ||
+                !Number.isFinite(m) || m < 0) return false;
             const [x0,z0,x1,z1] = bounds, box = [x0-m,z0-m,x1+m,z1+m];
             const x = (x0+x1)/2, z = (z0+z1)/2, r = max((x1-x0)/2,(z1-z0)/2)+m;
-            if (!box.every(Number.isFinite) || !Number.isFinite(r) || r <= 0 ||
-                !Number.isFinite(nonWall.bound) || box.some(v => abs(v) > nonWall.bound)) return false;
+            const {land, bound} = nonWall, {step, half} = land ?? {};
+            if (x0 >= x1 || z0 >= z1 || ![x,z,r,bound,half,step].every(Number.isFinite) ||
+                step <= 0 || half <= 0 || bound <= 0 || box.some(v => abs(v) > min(bound,half))) return false;
             const hit = solids.some(s => s.hi[0] >= box[0] && s.lo[0] <= box[2] &&
               s.hi[2] >= box[1] && s.lo[2] <= box[3]);
+            if (hit) return false;
             const road = paths.some(p => planner.segments(p.points).some(([a,b]) =>
               planner.project([x,z],a,b).d <= r+p.w/2));
-            return !hit && !road && nonWall.land.water(x,z) === -Infinity;
+            if (road || typeof land.water !== 'function' || typeof land.getWaterInfo !== 'function') return false;
+            const overlaps = b => b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1];
+            if (!Array.isArray(land.polygonWaters) || !Array.isArray(land.rivers)) return false;
+            for (const water of land.polygonWaters) {
+              const b = water?.bounds;
+              if (!Array.isArray(b) || b.length !== 4 || ![...b].every(Number.isFinite) ||
+                  b[0] >= b[2] || b[1] >= b[3] || overlaps(b)) return false;
+            }
+            for (const river of land.rivers) {
+              if (!Number.isFinite(river?.w) || river.w <= 0 || !Array.isArray(river.points) ||
+                  river.points.length < 2 || ![...river.points].every(p => Array.isArray(p) && p.length === 2 &&
+                    Number.isFinite(p[0]) && Number.isFinite(p[1]))) return false;
+              const h = river.w/2+1;
+              for (const [a,b] of planner.segments(river.points)) {
+                if (overlaps([min(a[0],b[0])-h,min(a[1],b[1])-h,max(a[0],b[0])+h,max(a[1],b[1])+h])) return false;
+              }
+            }
+            // Desde el centro a paso de malla, con los bordes exactos incluso si el paso no divide la caja.
+            const nx = Math.ceil((box[2]-box[0])/(2*step)), nz = Math.ceil((box[3]-box[1])/(2*step));
+            const samples = (2*nx+1)*(2*nz+1);
+            if (nx < 1 || nz < 1 || !Number.isFinite(samples) || samples > 4096) return false;
+            for (let j = -nz; j <= nz; j++) {
+              const pz = j === -nz ? box[1] : j === nz ? box[3] : z+j*step;
+              for (let i = -nx; i <= nx; i++) {
+                const px = i === -nx ? box[0] : i === nx ? box[2] : x+i*step;
+                if (land.water(px,pz) !== -Infinity) return false;
+                const info = land.getWaterInfo(px,pz);
+                if (info?.type !== 'none' || info.depth !== 0) return false;
+              }
+            }
+            return true;
           }
         });
         if (defenses?.ok !== true) return fail(defenses?.reason || 'defenses_failed');
