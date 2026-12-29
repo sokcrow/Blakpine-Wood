@@ -13,6 +13,44 @@
   const noise = (x, y, s) => { const i = floor(x), j = floor(y), u = ease(0, 1, x - i), v = ease(0, 1, y - j), a = hash(i, j, s), b = hash(i + 1, j, s), c = hash(i, j + 1, s), d = hash(i + 1, j + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
   const line = (p, x, z) => { let best = 1e9; for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1], l = (c - a) ** 2 + (d - b) ** 2, t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / (l || 1), 0, 1); best = min(best, hypot(x - a - (c - a) * t, z - b - (d - b) * t)); } return best; };
 
+  // Consulta independiente del terreno. U/V sólo describe la sección futura.
+  function riverProfile(mark, x, z) {
+    const {kind, points, levels, w: width, deep: depth, bank, profile} = mark ?? {};
+    if (kind !== 'rio' || (profile !== 'U' && profile !== 'V') ||
+        !Array.isArray(points) || points.length < 2 || !Array.isArray(levels) || levels.length !== points.length ||
+        ![x, z, width, depth, bank].every(Number.isFinite) || width <= 0 || depth <= 0 || bank <= 0 || bank > width / 2)
+      throw new RangeError('Perfil de río inválido');
+
+    let best = null;
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      if (!Array.isArray(p) || p.length !== 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(levels[i]))
+        throw new RangeError('Punto o nivel de río inválido');
+      if (i === 0) continue;
+      const [ax, az] = points[i - 1], dx = p[0] - ax, dz = p[1] - az;
+      const start = levels[i - 1], end = levels[i];
+      if (end > start) throw new RangeError('Nivel de río ascendente');
+      if (dx === 0 && dz === 0) {
+        if (end !== start) throw new RangeError('Cambio de nivel sin recorrido');
+        continue;
+      }
+      const length2 = dx * dx + dz * dz;
+      const dot = (x - ax) * dx + (z - az) * dz;
+      if (!Number.isFinite(length2) || length2 === 0 || !Number.isFinite(dot))
+        throw new RangeError('Proyección de río inválida');
+      const t = clamp(dot / length2, 0, 1);
+      const distance = t === 1 ? hypot(x - p[0], z - p[1]) : hypot(x - ax - t * dx, z - az - t * dz);
+      if (!Number.isFinite(distance)) throw new RangeError('Distancia de río inválida');
+      // En vértices y cruces gana el primer tramo en orden de recorrido.
+      if (best && distance >= best.distance) continue;
+      const level = start === end ? start : (1 - t) * start + t * end;
+      const length = hypot(dx, dz);
+      best = {index: i - 1, t, distance, level, width, depth, bank, flowDir: [dx / length, dz / length]};
+    }
+    if (!best) throw new RangeError('Río sin recorrido');
+    return best;
+  }
+
   function inWater(m, x, z) {
     if (x < m.bounds[0] || x > m.bounds[2] || z < m.bounds[1] || z > m.bounds[3]) return false;
     let inside = false;
@@ -492,5 +530,5 @@
     const stands = O.workshops(space, spec.tasks, spots);
     return {animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
   }
-  return {terrain, sampleHydrologyRegion, house, wall, things, place, noise};
+  return {terrain, riverProfile, sampleHydrologyRegion, house, wall, things, place, noise};
 });
