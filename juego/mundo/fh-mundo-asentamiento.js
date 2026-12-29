@@ -1070,6 +1070,8 @@
   // Diagnóstico en metros locales [x,z]. bounds=[minX,minZ,maxX,maxZ],
   // footprint es el polígono límite, road=[inicio radial,salida], bearings en
   // radianes desde +X hacia +Z. offsets son incrementos del radio nominal.
+  // roads sustituye a road con 1–2 entradas {start,exit,width,id?,name?}.
+  // width hereda gate.width. gates conserva el orden de roads y los índices de torres.
   // water devuelve -Infinity en seco. ground devuelve {y,n} o {y,grade}.
   function draftTerrainPerimeter(input) {
     const fail=reason=>({ok:false,reason});
@@ -1082,27 +1084,38 @@
     const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
     const eps=1e-8, turn=2*Math.PI;
+    const multi=input.roads!==undefined;
+    if (multi && (road!==undefined || !list(input.roads,1,2))) return fail('invalid_input');
+    const anchors=multi ? input.roads : [{start:road?.[0],exit:road?.[1]}];
     if (!point(center) || !list(bounds,4,4) || ![...bounds].every(Number.isFinite) ||
         bounds[0]>=bounds[2] || bounds[1]>=bounds[3] ||
         !list(footprint,3,128) || ![...footprint].every(point) ||
-        !list(road,2,2) || ![...road].every(point) ||
+        (!multi && !list(road,2,2)) ||
         !Number.isFinite(innerDryRadius) || innerDryRadius<0 ||
-        (innerDryRadius===0 && dist(center,road[0])!==0) ||
         !list(bearings,3,64) || ![...bearings].every(Number.isFinite) ||
         !list(offsets,1,64) || ![...offsets].every(Number.isFinite) ||
-        ![radius,r,t,overlap,gate?.width].every(Number.isFinite) ||
-        radius<=0 || r<=0 || t<=0 || t>=2*r || overlap<0 || gate.width<5.4 ||
+        ![radius,r,t,overlap].every(Number.isFinite) ||
+        radius<=0 || r<=0 || t<=0 || t>=2*r || overlap<0 ||
         typeof sampler?.ground!=='function' || typeof sampler.water!=='function' ||
         (sampler.grade!==undefined && typeof sampler.grade!=='function')) return fail('invalid_input');
     const half=t/2, reach=Math.sqrt(r*r-half*half)-overlap;
     const choices=[...new Set(offsets.map(offset=>radius+offset))].sort((a,b)=>b-a);
     if (!(reach>0) || innerDryRadius>=choices.at(-1)-r || choices[0]>1000 || r>50) return fail('invalid_dimensions');
-    const [start,exit]=road;
-    if (innerDryRadius>0) {
+    const ids=new Set(), routes=[];
+    for (const route of anchors) {
+      if (!route || typeof route!=='object' || Array.isArray(route)) return fail('invalid_input');
+      const {start,exit,id,name,width=gate?.width}=route;
+      if (!point(start) || !point(exit) || !Number.isFinite(width) || width<5.4 ||
+          (name!==undefined && (typeof name!=='string' || !name.trim())) ||
+          (id!==undefined && !(typeof id==='string' && id.trim() || Number.isSafeInteger(id))) ||
+          (id!==undefined && ids.has(id))) return fail('invalid_input');
+      if (id!==undefined) ids.add(id);
+      routes.push({start,exit,width,id,name});
       const from=dist(center,start), to=dist(center,exit);
-      if (from<innerDryRadius || from>=to || !Number.isFinite(to) ||
-          Math.abs(cross(center,exit,start))>eps*to*Math.min(1,from) ||
-          (start[0]-center[0])*(exit[0]-center[0])+(start[1]-center[1])*(exit[1]-center[1])<=0)
+      if (!multi && !innerDryRadius && from!==0) return fail('invalid_input');
+      if (from<innerDryRadius || from>=to || !Number.isFinite(to)) return fail('invalid_input');
+      if (from>0 && (Math.abs(cross(center,exit,start))>eps*to*Math.min(1,from) ||
+          (start[0]-center[0])*(exit[0]-center[0])+(start[1]-center[1])*(exit[1]-center[1])<=0))
         return fail('invalid_input');
     }
     const limit=footprint.slice();
@@ -1183,37 +1196,60 @@
       }
       ring.push([...ring[0]]);
       const towers=ring.slice(1).map(p=>[...p]), walls=[];
-      let opening=null, area=0;
-      for (const [a,b] of segments(ring)) {
+      const gates=[], sides=segments(ring);
+      let area=0;
+      for (const [edge,[a,b]] of sides.entries()) {
         const length=dist(a,b), ux=(b[0]-a[0])/length, uz=(b[1]-a[1])/length;
         const at=d=>shift(a,d*ux,d*uz);
         area+=cross(center,a,b)/2;
         if (length<=2*r || !strip(a,b,half)) return fail('unsafe_edge');
-        const left=cross(center,exit,a), right=cross(center,exit,b);
-        if (left<0 && right>0) {
-          const along=length*left/(left-right), gap=gate.width/2+r;
+        const cuts=[];
+        for (const [i,{start,exit,width,id,name}] of routes.entries()) {
+          const left=cross(center,exit,a), right=cross(center,exit,b);
+          if (!(left<0 && right>0)) continue;
+          const along=length*left/(left-right), gap=width/2+r;
           const radial=dist(center,at(along));
           if (radial<=dist(center,start)+eps || !contains(ring,start) ||
               radial+eps>=dist(center,exit) || contains(ring,exit) ||
               cross(a,b,exit)>=0) return fail('unsafe_gate');
           const first=at(along-gap), last=at(along+gap);
-          if (opening || along-gap<=2*r || length-along-gap<=2*r ||
-              !disk(first) || !disk(last) || !strip(innerDryRadius>0 ? start : center,exit,gate.width/2)) return fail('unsafe_gate');
+          if (gates[i] || along-gap<=2*r || length-along-gap<=2*r ||
+              !disk(first) || !disk(last) || !strip(start,exit,width/2)) return fail('unsafe_gate');
+          const opening={position:at(along),width,ends:[at(along-width/2),at(along+width/2)]};
+          if (multi) {
+            opening.roadIndex=i;
+            opening.edge=edge;
+            opening.towerIndices=[towers.length,towers.length+1];
+            if (id!==undefined) opening.id=id;
+            if (name!==undefined) opening.name=name;
+          }
           towers.push(first,last);
-          opening={position:at(along),width:gate.width,ends:[at(along-gate.width/2),at(along+gate.width/2)]};
-          walls.push([at(reach),at(along-gap-reach)],[at(along+gap+reach),at(length-reach)]);
-        } else {
-          walls.push([at(reach),at(length-reach)]);
+          gates[i]=opening;
+          cuts.push([along-gap,along+gap]);
         }
+        let cursor=0;
+        for (const [first,last] of cuts.sort((p,q)=>p[0]-q[0])) {
+          if (first-cursor<=2*r) return fail('unsafe_gate');
+          walls.push([at(cursor+reach),at(first-reach)]);
+          cursor=last;
+        }
+        walls.push([at(cursor+reach),at(length-reach)]);
       }
-      if (!opening) return fail('missing_gate');
+      if (routes.some((_,i)=>!gates[i])) return fail('missing_gate');
+      // El orden polar garantiza un solo cruce radial. Comprobar además el
+      // espacio lateral de cada acceso frente a todas las torres y murallas.
+      if (multi) for (const {start,exit,width} of routes) {
+        if (towers.some(p=>project(p,start,exit).d<r+width/2-eps) ||
+            walls.some(([a,b])=>segmentDistance(a,b,start,exit)<half+width/2-eps)) return fail('unsafe_gate');
+      }
       for (const [i,p] of towers.entries()) {
         if (towers.slice(i+1).some(q=>dist(p,q)<=2*r)) return fail('tower_overlap');
         if (walls.some(([a,b])=>{const {d,t}=project(p,a,b);return t>0 && t<1 && d<=r+half;}))
           return fail('wall_overlap');
       }
       const seam=Math.max(0,r-Math.hypot(reach,half));
-      return {ok:true,reason:null,angles,radii,ring,area,walls,towers,gate:opening,reach,seam};
+      const openings=multi ? {gates} : {gate:gates[0]};
+      return {ok:true,reason:null,angles,radii,ring,area,walls,towers,...openings,reach,seam};
     } catch {
       return fail(budget<0?'sample_limit':'terrain_error');
     }
