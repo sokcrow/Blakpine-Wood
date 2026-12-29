@@ -465,7 +465,7 @@
 
   function extendRoadBranches(input) {
     if(!input||typeof input!=='object'||Array.isArray(input))return {graph:null,reason:'invalid_input',deficits:[]};
-    const {geometry,graph,scale,sampler,clearCorridor,scoreDistrict,minBranchMeters=10}=input;
+    const {geometry,graph,scale,sampler,clearCorridor,scoreDistrict,minBranchMeters=10,allowRedistribution}=input;
     const fail=reason=>({graph:null,reason,deficits:[]}), eps=1e-8;
     if(!Number.isFinite(minBranchMeters)||minBranchMeters<10||minBranchMeters>14)return fail('invalid_branch_minimum');
     const point=p=>Array.isArray(p)&&p.length===2&&[...p].every(v=>Number.isFinite(v)&&v>=0&&v<=1);
@@ -510,7 +510,7 @@
         try{if(clearCorridor([from,target],scale,{widthMain:2.75,approachMeters:0})!==true)continue;
           cost=typeof sampler?.cost==='function'?sampler.cost([from,target],scale):Math.hypot(target[0]-from[0],target[1]-from[1])*scale;if(!Number.isFinite(cost)||cost<0)continue;measured=scores(next);
         }catch{return fail('callback_error');}
-        if(measured.some((m,j)=>m.count<counts[j].count||m.target!==counts[j].target))continue;
+        if(measured.some((m,j)=>m.target!==counts[j].target||(allowRedistribution!==true&&m.count<counts[j].count)))continue;
         const gain=measured.reduce((sum,m,j)=>sum+counts[j].missing-m.missing,0);
         if(gain>0&&(!best||gain>best.gain||(gain===best.gain&&cost<best.cost-eps)))best={next,measured,gain,cost,district:d.district};
       }
@@ -522,7 +522,7 @@
   }
 
   // Diagnóstico únicamente: no altera solares, geometría ni el grafo materializado.
-  function districtRoadDraft(geometry, buildings, graph, scale, sampler, clearCorridor, minBranchMeters) {
+  function districtRoadDraft(geometry, buildings, graph, scale, sampler, clearCorridor, minBranchMeters, allowRedistribution=false) {
     const targets=geometry.districts.map((_,i)=>buildings.filter(b=>b.district===i&&!b.compact).length);
     const cache=new WeakMap();
     function score(g) {
@@ -535,7 +535,7 @@
       const data={counts,valid:roadValidCandidates.length,candidates:candidateGeometry.roadCandidates.length,compatible:selected.length,roadRejectionCounts};cache.set(g,data);return data;
     }
     const initial=score(graph);
-    const result=extendRoadBranches({geometry,graph,scale,sampler:{cost:(points,scale)=>routeCost(points,sampler,scale)},clearCorridor,minBranchMeters,scoreDistrict:(i,g)=>score(g).counts[i]});
+    const result=extendRoadBranches({geometry,graph,scale,sampler:{cost:(points,scale)=>routeCost(points,sampler,scale)},clearCorridor,minBranchMeters,allowRedistribution,scoreDistrict:(i,g)=>score(g).counts[i]});
     return {...result,diagnostics:{initial,final:result.graph?score(result.graph):null}};
   }
 
@@ -824,7 +824,7 @@
       try {
         const sampler=options.terrainFor(node,{key,scale,environment,geometry});
         result.terrainRoadDraft=buildAnchoredRoadGraph(geometry,scale,sampler,options.clearCorridor,options.anchorOptions);
-        if (options.extendDistricts===true && result.terrainRoadDraft.graph) result.terrainRoadDraft=districtRoadDraft(geometry,buildings,result.terrainRoadDraft.graph,scale,sampler,options.clearCorridor,options.minBranchMeters);
+        if (options.extendDistricts===true && result.terrainRoadDraft.graph) result.terrainRoadDraft=districtRoadDraft(geometry,buildings,result.terrainRoadDraft.graph,scale,sampler,options.clearCorridor,options.minBranchMeters,options.generateLots===true);
       } catch {
         result.terrainRoadDraft=roadFailure('terrain_error');
       }
