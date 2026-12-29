@@ -939,11 +939,29 @@
 
   function plan(worldId,node,template=null,options={}) {
     const environment=Clima.environment(node);
-    const key=JSON.stringify([worldId,node.id,node.variantSeed??null,environment.climate,environment.elevation,
-      node.cityLayoutId??null,node.biome??null,node.type,node.population??null,!!template]);
-    const rng=random(key), [size,low,high,types,landmarks]=profiles[node.type]||profiles.posta;
+    const identity=[worldId,node.id,node.variantSeed??null,environment.climate,environment.elevation,
+      node.cityLayoutId??null,node.biome??null,node.type,node.population??null,!!template];
+    const seedKey=JSON.stringify(identity);
+    const rng=random(seedKey), [size,low,high,types,landmarks]=profiles[node.type]||profiles.posta;
+    const huesar=worldId==='eirden' && node.id==='PB-JAU3' && !template;
+    const requested=options?.townScaleMetres;
+    let scale=size, key=seedKey, townScaleReason;
+    if (requested!==undefined) {
+      if (node.type!=='pueblo' || template || huesar || options.districtTopology!==true) {
+        townScaleReason='town_scale_requires_procedural_pueblo_district_topology';
+      } else if (node.waterIds?.length) {
+        townScaleReason='town_scale_requires_dry_pueblo';
+      } else if (node.cityLayoutId!=null) {
+        townScaleReason='town_scale_requires_no_city_layout';
+      } else if (!Number.isInteger(requested) || requested<280 || requested>500) {
+        townScaleReason='town_scale_requires_integer_280_to_500';
+      } else {
+        scale=requested;
+        key=JSON.stringify([...identity,{townScaleMetres:scale}]);
+      }
+    }
     const geometry=template||procedural(worldId,node.type,types,landmarks,rng);
-    const scale=template?Math.max(285,size,Math.min(490,360+8*geometry.districts.length)):size;
+    if (template) scale=Math.max(285,size,Math.min(490,360+8*geometry.districts.length));
     const buildings=[];
     if (worldId==='eirden' && node.id==='M3' && node.type==='villa' && !template) {
       const polygons=[box(.105,.10,.351,.46),box(.456,.10,.364,.46)];
@@ -958,7 +976,6 @@
       if (lots) buildings.push(...lots);
       else geometry.districts=originalDistricts;
     }
-    const huesar=worldId==='eirden' && node.id==='PB-JAU3' && !template;
     if (huesar) buildings.push(...huesarLots(geometry,scale,key));
     const count=Math.min(high,low+Math.floor(node.population>0?Math.log2(node.population+1)*3:(high-low)*.55));
     const {rejection}=lotChecks(geometry);
@@ -999,6 +1016,7 @@
       if (lot) lot.service=service;
     }
     const result={key,scale,count,environment,geometry,buildings,smith:node.type==='ciudad'?'city_swordsmith':'village_toolsmith'};
+    if (townScaleReason) result.townScaleReason=townScaleReason;
     if (options?.districtTopology===true) { result.terrainDistrictDraft=terrainDistrictDraft(result,node,template,services,options); return result; }
     if (!template && typeof options?.terrainFor==='function' && typeof options.clearCorridor==='function') {
       try {
