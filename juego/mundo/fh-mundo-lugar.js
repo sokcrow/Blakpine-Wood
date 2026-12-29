@@ -335,6 +335,81 @@
     return land;
   }
 
+  // Sólo certifica límites y agua potencial. La pendiente se comprueba aparte.
+  function certifyDryDisk(input) {
+    const {land, pools, x, z, r} = input ?? {};
+    const {size, half, step, n, Y, rivers, polygonWaters} = land ?? {};
+    const positive = value => Number.isFinite(value) && value > 0;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !positive(r) ||
+        !positive(size) || !positive(half) || size / 2 !== half || !positive(step) ||
+        !Number.isSafeInteger(n) || n < 2 || n !== Math.ceil(size / step) + 1 ||
+        !(Y instanceof Float32Array) || Y.length !== n * n || !Y.every(Number.isFinite) ||
+        max(abs(x), abs(z)) + r > half ||
+        !Array.isArray(rivers) || !Array.isArray(polygonWaters) || !Array.isArray(pools)) return false;
+
+    const point = p => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+    function validPath(points, count) {
+      if (!Array.isArray(points) || points.length < count) return false;
+      let hasLength = false;
+      for (const p of points) {
+        if (!point(p)) return false;
+        if (p[0] !== points[0][0] || p[1] !== points[0][1]) hasLength = true;
+      }
+      return hasLength;
+    }
+    // Ante redondeo en una tangencia, exigir separación comprobable.
+    const clear = (distance, limit) => Number.isFinite(distance) &&
+      distance - limit > 8 * Number.EPSILON * max(1, abs(x), abs(z), limit);
+    for (const mark of polygonWaters) {
+      const polygon = mark?.polygon;
+      if (!validPath(polygon, 3) || ('kind' in mark && mark.kind !== 'agua_poligono')) return false;
+      const shore = [...polygon, polygon[0]];
+      if (!clear(line(shore, x, z), r)) return false;
+      // Derivar la envolvente de los vértices, sin depender de cachés de la marca.
+      let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity;
+      let area = 0;
+      for (let i = 0; i < polygon.length; i++) {
+        const [a, b] = polygon[i], [c, d] = shore[i + 1];
+        left = min(left, a);
+        right = max(right, a);
+        bottom = min(bottom, b);
+        top = max(top, b);
+        area += a * d - b * c;
+      }
+      if (!Number.isFinite(area) || area === 0 || inWater({polygon, bounds: [left, bottom, right, top]}, x, z)) return false;
+    }
+    for (const river of rivers) {
+      if (!validPath(river?.points, 2) || ('kind' in river && river.kind !== 'rio')) return false;
+      let width = 0;
+      if ('w' in river) {
+        if (!positive(river.w)) return false;
+        width = river.w;
+      }
+      if ('widths' in river) {
+        if (!Array.isArray(river.widths) || river.widths.length !== river.points.length) return false;
+        for (const w of river.widths) {
+          if (!positive(w)) return false;
+          width = max(width, w);
+        }
+      }
+      if ('profile' in river || 'levels' in river) {
+        try {
+          prepareRiver(river);
+        } catch {
+          return false;
+        }
+      }
+      // El margen de un metro de los ríos clásicos también cubre los perfiles.
+      if (!width || !clear(line(river.points, x, z), r + width / 2 + 1)) return false;
+    }
+    for (const pool of pools) {
+      if (!Number.isFinite(pool?.x) || !Number.isFinite(pool.z) || !positive(pool.r) ||
+          ('kind' in pool && !['pozo', 'fuente', 'taza', 'manantial'].includes(pool.kind)) ||
+          !clear(hypot(x - pool.x, z - pool.z), r + pool.r)) return false;
+    }
+    return true;
+  }
+
   // origin es el centro mundial del primer sector. La muestra [0,0] está en minCorner.
   // Las filas avanzan en +z y las columnas en +x. Sólo el perímetro regional drena al exterior.
   function sampleHydrologyRegion({origin, biome, seed, sectorSize = 128, step = 1, sectorCount = 3} = {}) {
@@ -665,5 +740,5 @@
     const stands = O.workshops(space, spec.tasks, spots);
     return {animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
   }
-  return {terrain, riverProfile, riverDraftProfile, sampleHydrologyRegion, house, wall, things, place, noise};
+  return {terrain, certifyDryDisk, riverProfile, riverDraftProfile, sampleHydrologyRegion, house, wall, things, place, noise};
 });
