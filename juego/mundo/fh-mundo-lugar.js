@@ -13,6 +13,68 @@
   const noise = (x, y, s) => { const i = floor(x), j = floor(y), u = ease(0, 1, x - i), v = ease(0, 1, y - j), a = hash(i, j, s), b = hash(i + 1, j, s), c = hash(i, j + 1, s), d = hash(i + 1, j + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
   const line = (p, x, z) => { let best = 1e9; for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1], l = (c - a) ** 2 + (d - b) ** 2, t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / (l || 1), 0, 1); best = min(best, hypot(x - a - (c - a) * t, z - b - (d - b) * t)); } return best; };
 
+  // Consulta optativa de una sola cadena H3, sin convertirla en marca de terreno.
+  function riverDraftProfile(draft, x, z) {
+    const {id, nodeIds, points, levels, widths, depths, speeds, kinds, basinId, unresolvedInlet, ready} = draft ?? {};
+    const arrays = [nodeIds, points, levels, widths, depths, speeds, kinds];
+    const validId = value => Number.isInteger(value) && value >= 0 && value < 262144;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || ready !== false || !validId(id) ||
+        !Array.isArray(points) || points.length < 2 || points.length > 262144 ||
+        !arrays.every(values => Array.isArray(values) && values.length === points.length) ||
+        nodeIds[0] !== id || typeof unresolvedInlet !== 'boolean' ||
+        (unresolvedInlet ? !validId(basinId) : basinId !== null))
+      throw new RangeError('Borrador de río H3 inválido');
+
+    const seen = new Set();
+    const dryKinds = new Set(['plain', 'stream', 'transition', 'cascade', 'outlet']);
+    let best = null;
+    for (let i = 0; i < points.length; i++) {
+      const point = points[i];
+      if (!arrays.every(values => Object.hasOwn(values, i)) || !validId(nodeIds[i]) || seen.has(nodeIds[i]) ||
+          !Array.isArray(point) || point.length !== 2 || !Object.hasOwn(point, 0) || !Object.hasOwn(point, 1) ||
+          !Number.isFinite(point[0]) || !Number.isFinite(point[1]) || !Number.isFinite(levels[i]))
+        throw new RangeError('Nodo de borrador H3 inválido o repetido');
+      seen.add(nodeIds[i]);
+
+      const last = i === points.length - 1;
+      const inlet = last && unresolvedInlet;
+      if (inlet) {
+        if (kinds[i] !== 'inlet' || widths[i] !== null || depths[i] !== null || speeds[i] !== null)
+          throw new RangeError('Entrada de cuenca H3 inválida');
+      } else if (!dryKinds.has(kinds[i]) || (!last && kinds[i] === 'outlet') ||
+          !Number.isFinite(widths[i]) || widths[i] <= 0 || widths[i] > 8 ||
+          !Number.isFinite(depths[i]) || depths[i] <= 0 || depths[i] > 2 ||
+          !Number.isFinite(speeds[i]) || speeds[i] < 0 || speeds[i] > 6)
+        throw new RangeError('Perfil de nodo H3 inválido');
+      if (i === 0) continue;
+
+      const index = i - 1;
+      const [ax, az] = points[index], [bx, bz] = point;
+      const dx = bx - ax, dz = bz - az, length2 = dx * dx + dz * dz;
+      const dot = (x - ax) * dx + (z - az) * dz;
+      if (levels[i] > levels[index] || !Number.isFinite(levels[index] - levels[i]) ||
+          !Number.isFinite(length2) || length2 === 0 || !Number.isFinite(dot))
+        throw new RangeError('Tramo de borrador H3 inválido');
+      const t = clamp(dot / length2, 0, 1);
+      const distance = t === 1 ? hypot(x - bx, z - bz) : hypot(x - ax - t * dx, z - az - t * dz);
+      if (!Number.isFinite(distance)) throw new RangeError('Distancia H3 inválida');
+      if (best && distance >= best.distance) continue;
+      const length = hypot(dx, dz);
+      best = {index, t, distance, flowDir: [dx / length, dz / length]};
+    }
+
+    const {index, t} = best;
+    const interpolate = values => {
+      const a = values[index], b = values[index + 1];
+      return a === b ? a : (1 - t) * a + t * b;
+    };
+    // La cota de la cuenca es conocida, pero el tramo de entrada carece de dimensiones y velocidad.
+    const unresolved = unresolvedInlet && index === points.length - 2;
+    return {...best, level: interpolate(levels), width: unresolved ? null : interpolate(widths),
+      depth: unresolved ? null : interpolate(depths), speedMps: unresolved ? null : interpolate(speeds),
+      status: unresolved ? 'unresolved' : 'ok', basinId, unresolvedInlet};
+  }
+
   // El terreno reutiliza los tramos validados en cada consulta.
   function riverProfile(mark, x, z) {
     return prepareRiver(mark)(x, z);
@@ -603,5 +665,5 @@
     const stands = O.workshops(space, spec.tasks, spots);
     return {animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
   }
-  return {terrain, riverProfile, sampleHydrologyRegion, house, wall, things, place, noise};
+  return {terrain, riverProfile, riverDraftProfile, sampleHydrologyRegion, house, wall, things, place, noise};
 });
