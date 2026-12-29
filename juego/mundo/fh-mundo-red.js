@@ -197,7 +197,7 @@
       warned = true;
       return false;
     }
-    const save = () => saveRecord(record(state, at, date));
+    const save = () => !walking && saveRecord(record(state, at, date));
     function localSync(node, currentClock, bag, advance = true) {
       if (walking || node !== at) return false;
       if (bag) traveler = {purse: bag.purse, bag: {...bag.bag}};
@@ -217,7 +217,7 @@
         return (state.relations[JSON.stringify([a.factionId, b.factionId].sort())]?.standing ?? 0) > -70;
       }});
     }
-    async function journey(to, suspended = () => false, onDay = () => {}) {
+    async function prepareJourney(to, suspended = () => false, onDay = () => {}) {
       if (walking) throw new Error('Ya hay un viaje en curso.');
       if (!map.nodeById.has(at)) throw new Error('No se encontró el nodo de salida: ' + at);
       if (!map.nodeById.has(to)) throw new Error('No se encontró el destino: ' + to);
@@ -226,8 +226,12 @@
       if (!route?.legs.length) throw new Error('No hay una ruta accesible entre ' + map.nodeById.get(at).name + ' y ' + map.nodeById.get(to).name + '.');
       walking = true;
       let days = 0, phase = 'iniciar itinerario';
+      function interrupted(cause) {
+        console.error('[Lumen viaje]', {worldId: world.meta.id, from: at, to, days, phase}, cause);
+        return new Error('Viaje interrumpido al ' + phase + ': ' + (cause.message || String(cause)), {cause});
+      }
       try {
-        let next = state, progress = travel.startTravel(route);
+        let next = structuredClone(state), progress = travel.startTravel(route);
         const nextClock = {clock: copy(date)};
         const events = [];
         let stranded = at;
@@ -262,18 +266,48 @@
           if (days % 2 === 0) await new Promise(resolve => setTimeout(resolve, 0));
         }
         if (suspended()) throw new Error('El viaje se interrumpió.');
-        const destination = progress.status === 'llegada' ? to : stranded;
-        phase = 'registrar la llegada';
-        state = next;
-        at = destination;
-        date = nextClock.clock;
-        observedDay = today(date);
-        const saved = saveRecord(record(state, at, date));
-        return {days, events, saved, arrived: progress.status === 'llegada'};
+        const arrived = progress.status === 'llegada';
+        const destination = arrived ? to : stranded;
+        const arrivalDay = today(nextClock.clock);
+        const passenger = copy(traveler);
+        const session = Object.freeze({
+          map, catalogs, nodeId: destination,
+          get state() { return structuredClone(next); },
+          clock: () => copy(nextClock.clock), traveler: () => copy(passenger)
+        });
+        let pending = true, result;
+        function discard() {
+          if (!pending) return false;
+          pending = false;
+          walking = false;
+          return true;
+        }
+        function commit() {
+          if (result) return result;
+          if (!pending) throw new Error('El viaje ya se descartó.');
+          pending = false;
+          try {
+            phase = 'registrar la llegada';
+            const value = record(next, destination, nextClock.clock);
+            state = next;
+            at = destination;
+            date = nextClock.clock;
+            observedDay = arrivalDay;
+            result = {days, events, saved: saveRecord(value), arrived};
+            return result;
+          } catch (cause) {
+            throw interrupted(cause);
+          } finally { walking = false; }
+        }
+        return {session, arrived, events, days, commit, discard};
       } catch (cause) {
-        console.error('[Lumen viaje]', {worldId: world.meta.id, from: at, to, days, phase}, cause);
-        throw new Error('Viaje interrumpido al ' + phase + ': ' + (cause.message || String(cause)), {cause});
-      } finally { walking = false; }
+        walking = false;
+        throw interrupted(cause);
+      }
+    }
+    async function journey(to, suspended, onDay) {
+      const prepared = await prepareJourney(to, suspended, onDay);
+      return prepared.commit();
     }
     function orders(id) {
       const node = map.nodeById.get(id), local = state.nodes[id];
@@ -286,7 +320,7 @@
         return variants.map((order, i) => ({...order, id: 'urgente.' + key + '.' + i, urgent: local.stock[key] < 30}));
       });
     }
-    return {map, catalogs, router, save, journey, localSync, orders,
+    return {map, catalogs, router, save, journey, prepareJourney, localSync, orders,
       get state() { return state; }, get nodeId() { return at; }, get busy() { return walking; },
       clock: () => copy(date), traveler: () => copy(traveler)};
   }
