@@ -151,7 +151,7 @@
   }
 
   // Entrada exclusiva de QA. La clave ordinaria sigue determinando la semilla del terreno.
-  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false} = {}) {
+  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false} = {}) {
     const fail = reason => ({ok:false, reason});
     if (explicitQa !== true) return fail('explicit_qa_required');
     if (worldId !== 'eirden' || node?.type !== 'pueblo' || !node.id) return fail('unsupported_node');
@@ -192,6 +192,31 @@
       const isolatedId = 'abierto-' + PT.sum(JSON.stringify([worldId, node.id])) + '-qa-graph-v1';
       const map = Aldea.worldSite(node, [], isolatedId, plan, planner);
       if (map?.id !== isolatedId) return fail('invalid_site');
+      if (defensePilot === true && buildings.length <= 200 && !plan.geometry.water?.length) {
+        const nonWall = L.place({...map, things:map.things.filter(t => !(t.kind === 'muralla' && !t.plain))});
+        const solids = [...nonWall.space.all].filter(s => !s.ghost && !s.hidden);
+        const paths = map.land.marks.filter(m => m.kind === 'camino');
+        const defenses = planner.planSettlementDefenses(plan, {
+          worldId:'eirden', type:node.type, template:false,
+          clearFootprint({bounds, marginMeters:m}) {
+            const [x0,z0,x1,z1] = bounds, box = [x0-m,z0-m,x1+m,z1+m];
+            const x = (x0+x1)/2, z = (z0+z1)/2, r = max((x1-x0)/2,(z1-z0)/2)+m;
+            if (!box.every(Number.isFinite) || !Number.isFinite(r) || r <= 0 ||
+                !Number.isFinite(nonWall.bound) || box.some(v => abs(v) > nonWall.bound)) return false;
+            const hit = solids.some(s => s.hi[0] >= box[0] && s.lo[0] <= box[2] &&
+              s.hi[2] >= box[1] && s.lo[2] <= box[3]);
+            const road = paths.some(p => planner.segments(p.points).some(([a,b]) =>
+              planner.project([x,z],a,b).d <= r+p.w/2));
+            return !hit && !road && nonWall.land.water(x,z) === -Infinity;
+          }
+        });
+        if (defenses?.ok !== true) return fail(defenses?.reason || 'defenses_failed');
+        const defensePlan = {...plan, cacheKey:plan.cacheKey + '-defense-v1', geometry:{...plan.geometry, defenses}};
+        const defenseId = isolatedId + '-defense-v1';
+        const defenseMap = Aldea.worldSite(node, [], defenseId, defensePlan, planner);
+        if (defenseMap?.id !== defenseId) return fail('invalid_site');
+        return {ok:true, map:defenseMap, plan:defensePlan};
+      }
       return {ok:true, map, plan};
     } catch {
       return fail('graph_pilot_failed');
