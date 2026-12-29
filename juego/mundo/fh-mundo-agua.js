@@ -68,7 +68,27 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
     function mesh(p, q, r, s, ix, m = top) { const g = new THREE.BufferGeometry(); for (const [n, a, k] of [['position', p, 3], ...(q ? [['deep', q, 1]] : []), ['run', r, 2], ...(s ? [['swift', s, 1]] : [])]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); g.setIndex(ix); if (flat) g.computeVertexNormals(); const o = new THREE.Mesh(g, m); o.renderOrder = m === top ? 2 : 3; o.matrixAutoUpdate = false; return o; }
     const grid = (rows, cols) => { const ix = []; for (let j = 0; j < rows; j++) for (let c = 0; c < cols; c++) { const e = j * (cols + 1) + c, f = e + 1, g = e + cols + 1; ix.push(e, f, g, f, g + 1, g); } return ix; };
     // Un tramo de río. En las curvas, los tramos se juntan a media esquina, sin dejar hueco.
-    function sheet(m, i, k0, k1) { const [a, b] = [m.points[i], m.points[i + 1]], L = hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], side = (p, q) => { const l = hypot(q[0] - p[0], q[1] - p[1]) || 1; return [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]; }, n = [-d[1], d[0]], miter = j => { const e = m.points[j - 1] && m.points[j + 1] ? side(m.points[j - 1], m.points[j]) : n, f = m.points[j - 1] && m.points[j + 1] ? side(m.points[j], m.points[j + 1]) : n, s = [e[0] + f[0], e[1] + f[1]], k = s[0] * n[0] + s[1] * n[1]; return [s[0] / k, s[1] / k]; }, n0 = miter(i), n1 = miter(i + 1), rows = max(1, round((k1 - k0) / 1.4)), cols = 18, p = [], q = [], r = [], s = [], w = m.w + 2; for (let j = 0; j <= rows; j++) for (let c = 0; c <= cols; c++) { const u = k0 + (k1 - k0) * j / rows, v = (c / cols - .5) * w, t = u / L, x = a[0] + d[0] * u + (n0[0] + (n1[0] - n0[0]) * t) * v, z = a[1] + d[1] * u + (n0[1] + (n1[1] - n0[1]) * t) * v; p.push(x, m.level, z); q.push(m.level - place.land.ground(x, z).y); r.push(u + (m.off?.[i] || 0), v); s.push((m.speed ?? .3) * 1.7); } return mesh(p, q, r, s, grid(rows, cols)); }
+    // Sólo para dibujo: saltar puntos repetidos sin renumerar los tramos ni sus offsets.
+    function riverSegments(points) {
+      const segments = [];
+      for (let i = 0; i + 1 < points.length; i++) {
+        const a = points[i], b = points[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = hypot(dx, dz);
+        if (L === 0) continue;
+        segments.push({i, a, b, L, d: [dx / L, dz / L]});
+      }
+      return segments;
+    }
+    function sheet(m, segments, index, k0, k1) {
+      const {i, a, L, d} = segments[index], n = [-d[1], d[0]];
+      function miter(neighbor) {
+        if (!neighbor) return n;
+        const s = [n[0] - neighbor.d[1], n[1] + neighbor.d[0]], k = s[0] * n[0] + s[1] * n[1];
+        return abs(k) < 1e-10 ? n : [s[0] / k, s[1] / k];
+      }
+      const n0 = miter(segments[index - 1]), n1 = miter(segments[index + 1]);
+      const rows = max(1, round((k1 - k0) / 1.4)), cols = 18, p = [], q = [], r = [], s = [], w = m.w + 2; for (let j = 0; j <= rows; j++) for (let c = 0; c <= cols; c++) { const u = k0 + (k1 - k0) * j / rows, v = (c / cols - .5) * w, t = u / L, x = a[0] + d[0] * u + (n0[0] + (n1[0] - n0[0]) * t) * v, z = a[1] + d[1] * u + (n0[1] + (n1[1] - n0[1]) * t) * v; p.push(x, m.level, z); q.push(m.level - place.land.ground(x, z).y); r.push(u + (m.off?.[i] || 0), v); s.push((m.speed ?? .3) * 1.7); }
+      return mesh(p, q, r, s, grid(rows, cols));
+    }
     function polygonSheet(water) {
       const p = [], q = [], r = [], s = [];
       const vertices = water.polygon.map(([x,z]) => new THREE.Vector2(x,z));
@@ -102,7 +122,13 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
         const [a,b,c,d]=w.bounds;
         add('aguacosta'+i,[a,w.level-.1,b],[c,w.level+.1,d],() => polygonSheet(w),{land:true});
       }
-      for (const [r, m] of (place.land.rivers || []).entries()) for (let i = 0; i + 1 < m.points.length; i++) { const [a, b] = [m.points[i], m.points[i + 1]], L = hypot(b[0] - a[0], b[1] - a[1]), n = max(1, round(L / 20)); for (let k = 0; k < n; k++) { const at = u => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], p = at(k / n), q = at((k + 1) / n), h = m.w / 2; add('agua' + r + '·' + i + '·' + k, [min(p[0], q[0]) - h * abs(b[1] - a[1]) / L, m.level - .1, min(p[1], q[1]) - h * abs(b[0] - a[0]) / L], [max(p[0], q[0]) + h * abs(b[1] - a[1]) / L, m.level + .1, max(p[1], q[1]) + h * abs(b[0] - a[0]) / L], () => sheet(m, i, L * k / n, L * (k + 1) / n), {land: true}); } }
+      for (const [r, m] of (place.land.rivers || []).entries()) {
+        const segments = riverSegments(m.points);
+        for (const [index, {i, a, b, L}] of segments.entries()) {
+          const n = max(1, round(L / 20));
+          for (let k = 0; k < n; k++) { const at = u => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], p = at(k / n), q = at((k + 1) / n), h = m.w / 2; add('agua' + r + '·' + i + '·' + k, [min(p[0], q[0]) - h * abs(b[1] - a[1]) / L, m.level - .1, min(p[1], q[1]) - h * abs(b[0] - a[0]) / L], [max(p[0], q[0]) + h * abs(b[1] - a[1]) / L, m.level + .1, max(p[1], q[1]) + h * abs(b[0] - a[0]) / L], () => sheet(m, segments, index, L * k / n, L * (k + 1) / n), {land: true}); }
+        }
+      }
       (place.pools || []).forEach((w, i) => add('vaso' + i, [w.x - w.r, w.level - .1, w.z - w.r], [w.x + w.r, w.level + .1, w.z + w.r], () => { w.drawn = w.level; return w.sheet = disc(w); }));
       const by = {}; (place.falls || []).forEach(f => (by[f.of || 'x'] ||= []).push(f)); for (const k in by) { const l = by[k], c = i => l.flatMap(f => [f.a[i], f.b[i]]); add('chorro' + k, [0, 1, 2].map(i => min(...c(i)) - .1), [0, 1, 2].map(i => max(...c(i)) + .3), () => fall(l)); }
       (place.canals || []).forEach((c, e) => { const n = 8; for (let i = 0; i + 1 < c.points.length; i += n) { const l = c.points.slice(i, i + n + 1); add('canal' + e + '·' + i, [0, 1, 2].map(k => min(...l.map(p => p[k])) - .3), [0, 1, 2].map(k => max(...l.map(p => p[k])) + .3), () => strip({...c, points: l})); } });
