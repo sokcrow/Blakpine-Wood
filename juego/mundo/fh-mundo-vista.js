@@ -232,6 +232,8 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     const N = 16; for (let j = 0; j < place.land.n - 1; j += N) for (let i = 0; i < place.land.n - 1; i += N) { const s = place.land.step, x = i * s - place.land.half, z = j * s - place.land.half; let lo = 1e9, hi = -1e9; for (let b = j; b <= min(j + N, place.land.n - 1); b++) for (let a = i; a <= min(i + N, place.land.n - 1); a++) { const y = place.land.Y[b * place.land.n + a]; lo = min(lo, y); hi = max(hi, y); } unit('suelo' + i + '·' + j, [x, lo, z], [x + N * s, hi, z + N * s], () => patch(i, j, N), {land: true}); }
     water.units(unit);
     for (const g of place.groups) unit(g.id, g.lo, g.hi, () => build(g.list), {house: g.house, part: g.part, over: g.over});
+    const shells = place.spec?.staticShutterCull === true ? new Map() : null;
+    if (shells) for (const u of units) if (u.part === 'shell' && u.house) shells.set(u.house.id, u);
     // Una herramienta que alguien se llevó de su percha ya no se ve colgada ahí.
     const util = (id, gone) => { const u = units.find(v => v.id === id); if (u) { u.gone = gone; if (u.node) u.node.visible = !gone && u.on; } };
     // Cada puerta es su propia pieza: se arma en su bisagra y solo gira.
@@ -439,13 +441,20 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       if (!flat) water.step(dt, p, (x, z) => eyes.sees(x, z, 1)); state.shake = fx ? fx.step(dt, camera) : 0;
       if (reveals.size) stepReveals(now);
       function draw() {
-        if (!beforeDraw) return renderer.render(scene, camera);
+        if (!beforeDraw && !shells) return renderer.render(scene, camera);
         const visibility = new Map();
+        function hide(node) {
+          if (!visibility.has(node)) visibility.set(node, node.visible);
+          node.visible = false;
+        }
         try {
-          beforeDraw({camera, flat, shadows: state.shadows, hide(node) {
-            if (!visibility.has(node)) visibility.set(node, node.visible);
-            node.visible = false;
-          }});
+          beforeDraw?.({camera, flat, shadows: state.shadows, hide});
+          if (shells) for (const node of scene.children) {
+            const id = node.userData?.shutterHouse;
+            if (id == null || !node.visible) continue;
+            const shell = shells.get(id);
+            if (!shell?.node?.visible || shell.gone) hide(node);
+          }
           renderer.render(scene, camera);
         } finally {
           for (const [node, visible] of visibility) node.visible = visible;
