@@ -123,6 +123,14 @@
     }
     return [...posts.values()].map(entry => entry.post);
   }
+  function watchCoverage(roster, minutes, place, planner) {
+    if (typeof planner?.planWatchCoverage !== 'function') throw new TypeError('Se requiere planner.planWatchCoverage');
+    const agendaFor = (p, m) => {
+      const late = Rutina.slack(p.id), event = Rutina.agenda(p, m, late);
+      return {event, since: ((m + late - event.at) % Rutina.DAY + Rutina.DAY) % Rutina.DAY};
+    };
+    return planner.planWatchCoverage({roster, minutes, place, watchRotation, agendaFor});
+  }
   // Dónde andaría a esa hora quien no tiene cuerpo: [x, z]. Quien ya se fue del pueblo no anda en ningún lado.
   function whereabouts(p, minutes, place) {
     if (!p.day?.length) return {act: 'espera', where: null, at: p.at || p.path?.[0] || null};
@@ -164,5 +172,5 @@
       for (const q of idle) { const w = whereabouts(q, m, place); if (w.where === 'casa' && w.act !== 'duerme') { const l = bienes.look(q, last); if (l.length) bienes.noticed?.(q, l); } }
       if (!p || m < 420 || m > 1110) continue; const want = bienes.wants(p), shops = Object.keys(market.shops).filter(id => people.some(q => q.shop === id && q.day && Rutina.at(q.day, m).sells)); for (const g of (want || []).slice(0, 4)) { const s = shops.find(id => market.shops[id].stock[g] > 0); if (!s) continue; const v = market.visit(s, rnd, [g], bienes.purse(p)); if (v) { bienes.pay(p, v.cost); hogar.store(p.home, v.good, last); break; } } } };
   }
-  return {create, crowd, whereabouts, watchRotation, pick, absent, IN, OUT, JOBS, FEM, MASC};
+  return {create, crowd, whereabouts, watchRotation, watchCoverage, pick, absent, IN, OUT, JOBS, FEM, MASC};
 });
