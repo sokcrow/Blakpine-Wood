@@ -462,7 +462,19 @@
     return result;
   }
 
-  function createMetricRoutePhysics(window, {biome, step = 1, roadWidth} = {}) {
+  function createMetricRoutePhysics(window, {biome, step = 1, roadWidth, roadArc} = {}) {
+    if (roadArc !== undefined) {
+      const data = (object,key) => Object.getOwnPropertyDescriptor(object,key);
+      const plainFrozen = a => Array.isArray(a) && Object.getPrototypeOf(a)===Array.prototype && Object.isFrozen(a);
+      const descriptor = roadArc && typeof roadArc==='object' ? data(roadArc,'points') : null;
+      const points = descriptor?.value;
+      if (roadWidth!==4 || !roadArc || !Object.isFrozen(roadArc) || !descriptor || !Object.hasOwn(descriptor,'value') || !plainFrozen(points) || points.length<2 || points.length>100000) throw new RangeError('Arco físico inmutable inválido');
+      for(let i=0;i<points.length;i++) {
+        const entry=data(points,i), p=entry?.value;
+        if(!entry || !Object.hasOwn(entry,'value') || !plainFrozen(p) || p.length!==2 || ![0,1].every(k=>Object.hasOwn(data(p,k)??{},'value'))) throw new RangeError('Punto de arco inmutable inválido');
+      }
+      roadPoints(roadArc);
+    }
     const edgeId = window?.edgeId;
     if (typeof edgeId !== 'string' || !edgeId.trim()) throw new RangeError('Tramo inválido');
 
@@ -471,7 +483,7 @@
       const {tiles} = candidate;
       if (!Array.isArray(tiles) || !tiles.length || tiles.length > 9) throw new RangeError('Ventana inválida');
       const {seed, size} = previous?.tiles[0] ?? tiles[0] ?? {};
-      const expected = Object.entries({edgeId, seed, size, biome, step, roadWidth});
+      const expected = Object.entries({edgeId, seed, size, biome, step, roadWidth, roadArc});
       for (const part of [candidate, ...tiles]) {
         if (!part) throw new RangeError('Sector inválido');
         for (const [key, value] of expected) {
@@ -479,7 +491,7 @@
             throw new RangeError('Ventana incompatible: ' + key);
         }
       }
-      const sampler = sampleSectorWindow(candidate, {biome, step, roadWidth});
+      const sampler = sampleSectorWindow(candidate, {biome, step, roadWidth, roadArc});
       if (candidate.world !== undefined) {
         if (!Array.isArray(candidate.world) || candidate.world.length !== 2)
           throw new RangeError('Posición de ventana inválida');
