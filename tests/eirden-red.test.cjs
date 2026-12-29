@@ -1,19 +1,20 @@
 'use strict';
 const {test}=require('node:test'),a=require('node:assert/strict');
 const R='../juego/mundo/',Red=require(R+'fh-mundo-red'),W=require('../juego/assets/fh-weather-core'),V=require(R+'fh-mundo-villa'),O=require(R+'fh-mundo-odhar'),A=require(R+'fh-mundo-abasto'),C=require(R+'fh-mundo-cosas'),P=require(R+'fh-mundo-partida');
+const initialRations=V.shops.almacen.goods.raciones;
 const maps={villa:V,odhar:O,puerto:require(R+'fh-mundo-puerto')},origin={year:1492,month:11,day:3,minutes:570};
 function storage(){const data=new Map();return {data,get length(){return data.size},key:i=>[...data.keys()][i],getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)};}
 function clock(n){const s={clock:{...origin}};for(let left=n;left>0;left-=Math.min(left,1440))W.advanceClock(s,Math.min(1440,left));return s.clock;}
 const go=(st,current='odhar',c=origin)=>Red.open({storage:st,maps,current,clock:c});
 test('barco descarga en puerto; dos carretas llevan la misma carga a villas sin duplicar',()=>{
- const st=storage();let w=go(st),p=w.market('puerto').shops.almacen,v=w.market('villa').shops.tienda,o=w.market('odhar').shops.almacen;
+ const st=storage();let w=go(st),p=w.market('puerto').shops.almacen,v=w.market('villa').shops.almacen,o=w.market('odhar').shops.almacen;
  w.tick(clock(30));a.equal(p.stock.raciones,0);a.equal(w.view().shipments[0].to,'puerto');
  w.tick(clock(210));a.equal(p.stock.raciones,0);a.equal(w.view().shipments[0].status,'descargando');
- w=go(st,'puerto');p=w.market('puerto').shops.almacen;v=w.market('villa').shops.tienda;o=w.market('odhar').shops.almacen;
- w.tick(clock(240));a.equal(p.stock.raciones,12);a.equal(v.stock.raciones,12);
- w.tick(clock(285));a.equal(p.stock.raciones,0);a.equal(v.stock.raciones,12);
- w.tick(clock(405));a.equal(v.stock.raciones,12);w.tick(clock(435));a.equal(v.stock.raciones,24);
- w.tick(clock(480));a.equal(v.stock.raciones,16);a.equal(o.stock.raciones,20);
+ w=go(st,'puerto');p=w.market('puerto').shops.almacen;v=w.market('villa').shops.almacen;o=w.market('odhar').shops.almacen;
+ w.tick(clock(240));a.equal(p.stock.raciones,12);a.equal(v.stock.raciones,initialRations);
+ w.tick(clock(285));a.equal(p.stock.raciones,0);a.equal(v.stock.raciones,initialRations);
+ w.tick(clock(405));a.equal(v.stock.raciones,initialRations);w.tick(clock(435));a.equal(v.stock.raciones,initialRations + 12);
+ w.tick(clock(480));a.equal(v.stock.raciones,initialRations + 4);a.equal(o.stock.raciones,20);
  w.tick(clock(720));a.equal(o.stock.raciones,20);w.tick(clock(750));
  a.equal(w.market('odhar').shops.almacen.stock.raciones,28);a.equal(w.snapshot().state.stock.costa.raciones,168);
  w=go(st,'odhar');w.tick(clock(750));a.equal(w.market('odhar').shops.almacen.stock.raciones,28);
@@ -30,7 +31,7 @@ test('viajar y reabrir las tres zonas conserva reloj, bolsa, dinero y cartucho',
  w.tick(clock(240));a.equal(w.journey('odhar'),240);a.equal(w.journey('puerto'),120);w.save(clock(240));
  w=go(st,'puerto');a.deepEqual(w.clock(),clock(240));a.equal(w.journey('odhar'),360);a.equal(w.market('puerto').purse,1234);a.equal(w.market('puerto').bag.raciones,3);
  w.tick(clock(750));w.save(clock(750));const packed=P.pack(st),restore=storage();a.ok(P.read(JSON.stringify(packed)).ok);a.ok(P.load(restore,packed.data));
- w=go(restore,'villa');a.equal(w.market('villa').shops.tienda.stock.raciones,16);a.equal(w.market('odhar').shops.almacen.stock.raciones,28);a.equal(w.market('villa').bag.raciones,3);
+ w=go(restore,'villa');a.equal(w.market('villa').shops.almacen.stock.raciones,initialRations + 4);a.equal(w.market('odhar').shops.almacen.stock.raciones,28);a.equal(w.market('villa').bag.raciones,3);
  w.tick(clock(240));w.tick(clock(750));a.equal(w.market('odhar').shops.almacen.stock.raciones,28);
 });
 test('avanzar de golpe produce los mismos hitos y no duplica carga',()=>{
@@ -47,7 +48,7 @@ test('migración del libro anterior conserva barco ya en viaje y su destino, añ
  delete s.state.stock.puerto;delete s.markets.puerto;delete s.state.links['mar-puerto'];delete s.state.links['camino-puerto-villa'];
  s.state.links.mar={id:'mar',kind:'barco',from:'costa',to:'villa',minutes:180,unloadMinutes:30,risk:0,guards:0,capacity:26};
  s.state=A.dispatch(s.state,{id:'mar.1',road:'mar',cargo:{raciones:12,sal:8,aceite:6}}).state;
- s.nextShip+=1440;s.shipNo=1;st.setItem(Red.KEY,JSON.stringify(s));w=go(st,'puerto');w.tick(clock(210));a.equal(w.market('villa').shops.tienda.stock.raciones,24);a.equal(w.market('puerto').shops.almacen.stock.raciones,0);a.equal(w.snapshot().state.stock.costa.raciones,168);
+ s.nextShip+=1440;s.shipNo=1;st.setItem(Red.KEY,JSON.stringify(s));w=go(st,'puerto');w.tick(clock(210));a.equal(w.market('villa').shops.almacen.stock.raciones,initialRations + 12);a.equal(w.market('puerto').shops.almacen.stock.raciones,0);a.equal(w.snapshot().state.stock.costa.raciones,168);
 });
 test('puerto nativo: agua, barco sólido, animales, camino, muelle, tiendas y NPC en lugares utilizables',()=>{
  const L=require(R+'fh-mundo-lugar'),port=maps.puerto,place=L.place(port);
@@ -77,8 +78,8 @@ test('la proyección usa el manifiesto del libro en carga, tránsito y descarga;
  a.deepEqual(w.view().nextLoads.puerto,{});
  w.tick(clock(420));const trip=w.view().shipments.find(t=>t.to==='villa');
  a.ok(trip.status==='descargando');const q=Trans.plan('villa',w.view());
- a.deepEqual(q.cargo,Trans.unload(trip,w.view().minute).remaining);a.equal(w.market('villa').shops.tienda.stock.raciones,12);
- w.tick(clock(435));a.equal(w.market('villa').shops.tienda.stock.raciones,13);a.deepEqual(w.view().nextLoads.villa,{raciones:7,sal:6,aceite:4});
+ a.deepEqual(q.cargo,Trans.unload(trip,w.view().minute).remaining);a.equal(w.market('villa').shops.almacen.stock.raciones,initialRations);
+ w.tick(clock(435));a.equal(w.market('villa').shops.almacen.stock.raciones,initialRations + 1);a.deepEqual(w.view().nextLoads.villa,{raciones:8,sal:6,aceite:4});
 });
 
 const escortId='carreta-puerto.mar.1', player='Bruna';
@@ -88,6 +89,14 @@ function prepared(st=storage()){
 }
 function walkEscort(w,from=0,to=.90){
  for(let k=from;k<=to+.0001;k+=.01)w.escortObserve({id:escortId,player,observed:observed(k),walking:true});
+}
+function walkRoad(w) {
+ const args={id:escortId,player};
+ const {march}=w.escortResume(args);
+ for(let meters=march.meters+1;meters<=march.total;meters++) {
+   const result=w.escortMarch({...args,meters});
+   if(!result.ok) a.fail(result.why);
+ }
 }
 test('escolta física: contrato único, marcha, viaje explícito, descarga, pago reservado una vez y persistente',()=>{
  const {st,w}=prepared(), originShop=w.market('puerto').shops.almacen, coins=originShop.coins, money=w.market('puerto').purse;
@@ -103,9 +112,16 @@ test('escolta física: contrato único, marcha, viaje explícito, descarga, pago
  a.equal(reopened.escortBeginTravel({id:escortId,player,atExit:false}).ok,false);
  const depart=reopened.escortBeginTravel({id:escortId,player,atExit:true});a.equal(depart.ok,true);a.equal(depart.minutes,120);
  a.equal(reopened.escortBeginTravel({id:escortId,player,atExit:true}).ok,false);
- reopened.tick(clock(405));a.equal(reopened.escortEndTravel({id:escortId,player}).ok,true);
+ a.equal(depart.march.total,8000);
+ a.equal(reopened.escortMarch({id:escortId,player,meters:8000}).ok,false);
+ a.ok(reopened.escortMarch({id:escortId,player,meters:1,clock:clock(285)}).ok);
+ reopened.tick(clock(405));
+ a.equal(reopened.escortEndTravel({id:escortId,player}).ok,false);
+ a.equal(reopened.escortResume({id:escortId,player}).march.meters,1);
+ walkRoad(reopened);
+ a.equal(reopened.escortEndTravel({id:escortId,player}).ok,true);
  let destination=go(st,'villa');a.equal(destination.escortClaim({id:escortId,player,nearDepot:true}).ok,false);
- destination.tick(clock(435));a.equal(destination.market('villa').shops.tienda.stock.raciones,24);
+ destination.tick(clock(435));a.equal(destination.market('villa').shops.almacen.stock.raciones,initialRations + 12);
  a.equal(destination.escortClaim({id:escortId,player:'Nim',nearDepot:true}).ok,false);
  a.equal(destination.escortClaim({id:escortId,player,nearDepot:false}).ok,false);
  a.equal(destination.escortClaim({id:escortId,player,nearDepot:true}).ok,true);a.equal(destination.market('villa').purse,money+50);
@@ -124,7 +140,7 @@ test('un fallo de almacenamiento revierte la reserva y el cobro; nunca se confir
  const {st,w}=prepared(),shop=w.market('puerto').shops.almacen,coins=shop.coins,write=st.setItem;
  st.setItem=()=>{throw Error('quota');};a.equal(w.escortAccept({id:escortId,player,observed:observed(0)}).ok,false);a.equal(shop.coins,coins);a.equal(w.escortActive(player),null);
  st.setItem=write;w.escortAccept({id:escortId,player,observed:observed(0)});walkEscort(w);
- a.ok(w.escortBeginTravel({id:escortId,player,atExit:true}).ok);w.tick(clock(405));a.ok(w.escortEndTravel({id:escortId,player}).ok);
+ a.ok(w.escortBeginTravel({id:escortId,player,atExit:true}).ok);w.tick(clock(405));walkRoad(w);a.ok(w.escortEndTravel({id:escortId,player}).ok);
  const dest=go(st,'villa');dest.tick(clock(435));const before=dest.market('villa').purse;st.setItem=()=>{throw Error('quota');};
  a.equal(dest.escortClaim({id:escortId,player,nearDepot:true}).ok,false);a.equal(dest.market('villa').purse,before);a.equal(dest.escortActive(player).status,'destino');
  st.setItem=write;a.ok(dest.escortClaim({id:escortId,player,nearDepot:true}).ok);a.equal(dest.market('villa').purse,before+50);

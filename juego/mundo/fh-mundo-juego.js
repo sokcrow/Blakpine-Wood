@@ -22,13 +22,14 @@
   // Un lugar por su nombre: los escritos a mano, o una villa generada, que se arma de su receta.
   const mapOf = id => Object.hasOwn(MAPS, id) ? MAPS[id]() : Aldea?.from(id) || null, HAMLETS = 'lumen.villas', hamlets = () => { try { const v = JSON.parse(root.localStorage.getItem(HAMLETS) || '[]'); return Array.isArray(v) ? v.filter(k => Aldea?.read(k)).slice(0, 8) : []; } catch { return []; } }, remember = id => { if (Aldea?.read(id)) try { root.localStorage.setItem(HAMLETS, JSON.stringify([id, ...hamlets().filter(k => k !== id)].slice(0, 8))); } catch { /* sin almacén dura lo que la visita */ } }, TREK = 180;
   function chosen() { let id = new URLSearchParams(root.location.search).get('mapa'); try { id ||= root.localStorage.getItem(WHERE); } catch {} return id && mapOf(id) || MAPS.odhar() || root.FHMundoCampo; }
-  function visit(id, {journey = false, session = null, atlas = false, report = ''} = {}) {
+  function visit(id, {journey = false, session = null, atlas = false, report = '', road = null, who = null} = {}) {
     if (session) return visitWorld(session,{atlas,report});
     if (worldTransition) return false;
     const old = root.FHMundo;
     if (old?.worldSession?.busy || old?.routeContext) return false;
     if (old?.mounted) { old.disallowRide(); return false; }
-    const next = mapOf(id);
+    if (old?.map?.caravan && !road && !old.caravanArrived) return false;
+    const next = road || mapOf(id);
     if (!next) return false;
     if (journey && old?.live && old.map.city && next.city && !old.travelWorld(id)) return false;
     if (old?.live) old.stop();
@@ -46,7 +47,7 @@
     note?.replaceChildren();
     hud.replaceChildren(...(note ? [note] : []));
     remember(id);
-    const scene = root.FHMundo = start({map: next, worldSession: session, restoreWorld: false});
+    const scene = root.FHMundo = start({map: next, who, worldSession: session, restoreWorld: false});
     if (atlas) scene.openAtlas(report);
     else if (report) scene.trato.note(report);
     return scene;
@@ -177,7 +178,13 @@
         throw new Error('No hay un tramo terrestre directo.');
       }
       const name = id => Aldea.worldSiteName(nodeById.get(id), world.meta.id);
-      const map = tramo.buildRoutePlaceSpec(edge, {fromName:name(origin), toName:name(destId)});
+      const options = {
+        fromName: name(origin), toName: name(destId),
+        max: 104, river: true, exteriorRelief: {biome: 'bosque', origin: [140, 250]}
+      };
+      const geometry = tramo.buildRouteGeometry(edge, options);
+      const sample = L.terrain({...geometry.land, seed: geometry.seed});
+      const map = tramo.buildRoutePlaceSpec(edge, {...options, vegetation: true, sample});
       // El último guardado pertenece al asentamiento, antes de preparar el tramo.
       old.keep();
       const snapshot = old.routeSnapshot();
@@ -648,8 +655,8 @@
 
     // ---- la hora, el clima y las luces
     const AIR = `lumen.${tag}.cielo`, stored = open_(AIR);
-    let red = null, redError = false; const lone = !routeContext && map.aldea && !worldSession ? root.FHMundoRed?.traveler(root.localStorage) : null, date0 = worldSession?.clock() || lone?.clock || stored?.clock || map.start?.clock; // fuera de la red, la bolsa y el reloj vienen con quien viaja
-    if (!routeContext && map.city && ['puerto','villa','odhar'].includes(tag)) try {
+    let red = map.caravan?.network || null, redError = false; const lone = !routeContext && map.aldea && !worldSession ? root.FHMundoRed?.traveler(root.localStorage) : null, date0 = worldSession?.clock() || lone?.clock || stored?.clock || map.start?.clock; // fuera de la red, la bolsa y el reloj vienen con quien viaja
+    if (!routeContext && !map.caravan && map.city && ['puerto','villa','odhar'].includes(tag)) try {
       red = root.FHMundoRed.open({storage:root.localStorage,maps:{puerto:MAPS.puerto(),villa:MAPS.villa(),odhar:MAPS.odhar()},current:tag,clock:stored?.clock||map.start?.clock||{year:1492,month:4,day:12,minutes:600}});
     } catch (error) { redError=true; console.error('[Eirden abasto]',error); }
     const keep = () => { if (routeContext || !alive || !committed) return; try { (arrivalStore || root.localStorage).setItem(AIR, JSON.stringify({...sky.save(), sueno: sueno.save(), quiet, lantern: mine.on})); } catch {} if (worldSession) { worldSession.localSync(worldNodeId, sky.game.clock, market); worldSession.save(); } else if(red)red.save(sky.game.clock); else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock}); preserve(); };
@@ -678,7 +685,7 @@
     function flare(p, tone, r = 1) { if (tone === E.TONES.fuego.main) embers.add(p, place.space.floorAt(p[0], p[2], p[1] + .4).y, max(.55, min(1.7, r / 2.2))); const c = new THREE.Color(tone); sparks.push({p: [...p], tone: [c.r, c.g, c.b], on: true, bright: 5, dim: 11, carried: true, hidden: true, life: .7, full: [c.r * 1.3, c.g * 1.3, c.b * 1.3]}); }
     const belt = lantern(); function light(on = !mine.on) { mine.on = on; say(on ? 'Farol encendido: luz clara a 30 pies y tenue otros 30.' : 'Farol apagado.'); keep(); }
     function weather(dt) {
-      if (walked) { const d = hypot(me.pos[0] - walked[0], me.pos[1] - walked[1], me.pos[2] - walked[2]); if (d > 1e-4 && d < .8) sky.move(d); } walked = [...me.pos]; const was = sky.level(), then = sky.view.minute, v = sky.step(dt, sky.tempo === 'vivo' ? trato.flow(dt) : 0), now = sky.level(), dusk = now !== 'clara'; for (const l of place.lamps) l.on = dusk || !!l.fire; if (map.city) { lapse(v, then); if(tick%20===0)unloadingVisual(); } repose(dt, v.minute - then);
+      if (walked) { const d = hypot(me.pos[0] - walked[0], me.pos[1] - walked[1], me.pos[2] - walked[2]); if (!convoy && d > 1e-4 && d < .8) sky.move(d); } walked = [...me.pos]; const was = sky.level(), then = sky.view.minute, v = sky.step(dt, !convoy && sky.tempo === 'vivo' ? trato.flow(dt) : 0), now = sky.level(), dusk = now !== 'clara'; for (const l of place.lamps) l.on = dusk || !!l.fire; if (convoy) logisticsTick(); else if (map.city) { lapse(v, then); if(tick%20===0)unloadingVisual(); } repose(dt, v.minute - then);
       if (tick % 8 === 0) { rules = sky.rules(); glow = lightAt(me.pos, me.height); } if (was !== now && !v.moving) say(now === 'tenue' ? 'La luz baja: penumbra.' : now === 'oscura' ? 'Cae la noche. ' + (sight_().darkvision ? `Sin luz ves a ${Math.round(sight_().darkvision / M.FT)} pies, en grises.` : 'Sin luz solo ves lo que tienes enfrente.') : 'Ya es de día.');
       belt.visible = mine.on; if (mine.on) carry(mine, belt, me, limbs); for (const p of people) if (p.w && p.lantern) { p.lamp ||= {p: [0, 0, 0], tone: [1, .62, .28], ...SKY.LANTERN, carried: true}; p.hung ||= lantern(); p.lamp.on = dusk; p.hung.visible = dusk && p.known; p.lamp.hidden = !p.hung.visible; carry(p.lamp, p.hung, p.w, p.limbs); }
       for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; if ((s.life -= dt) <= 0) sparks.splice(i, 1); else s.tone = s.full.map(c => c * s.life / .7); }
@@ -692,7 +699,7 @@
     function wake(why, tone = '') { const r = sueno.wake(); if (!r) return; me.asleep = false; if (inCity()) trato.tiempo.stop(); else sky.halt(); const h = TT.span(r.slept); if (r.long) { life().rest(true, die); combate.vital(); } say(`${why}: dormiste ${h}. ${r.long ? 'Descanso largo completo.' : 'Para un descanso largo hacen falta 6 horas de sueño.'}${r.long && alcoba.quality < .8 ? ' La armadura no te dejó descansar bien.' : ''}`, tone || (r.long ? 'good' : ''), {short: r.long ? `Descanso largo · ${h}` : `Dormiste ${h}`}); keep(); if (tone === 'bad') me.rise(); }
     function repose(dt, gone) {
       const r = me.rest, lying = !!r && r.b >= 1 && !r.up, sitting = !!r && !lying && r.k >= 1 && !r.up, pose = lying ? 'acostado' : sitting ? 'sentado' : 'pie', out = !place.within(me.pos[0], me.pos[2], me.pos[1] + .5), T = trato.tiempo, task = inCity() ? T.task() : null; if (plan && (plan.t += dt) > .2 && me.prone <= 0) { const l = plan.lie; plan = null; me.rug(l); }
-      sueno.pass(gone > 0 && gone < 1440 ? gone : 0, {pose, work: me.speed > 3 ? 2 : me.speed > .3 ? 1 : 0, wet: me.wet / me.height, warm: !out, calm: pose !== 'pie' || task?.what === 'corto', ease: alcoba.quality}); if (sueno.short) { const n = life().rest(false, die); combate.vital(); say(`Descanso corto completo.${n ? ` Recuperas ${n} PG.` : ''}`, 'good', {short: n ? `Descanso corto · +${n} PG` : 'Descanso corto'}); }
+      sueno.pass(gone > 0 && gone < 1440 ? gone : 0, {pose: camp ? "sentado" : pose, work: me.speed > 3 ? 2 : me.speed > .3 ? 1 : 0, wet: me.wet / me.height, warm: !out, calm: !!camp || pose !== 'pie' || task?.what === 'corto', ease: alcoba.quality}); if (sueno.short) { const n = life().rest(false, die); combate.vital(); say(`Descanso corto completo.${n ? ` Recuperas ${n} PG.` : ''}`, 'good', {short: n ? `Descanso corto · +${n} PG` : 'Descanso corto'}); }
       if (sueno.asleep) {
         if (sueno.slept < sleepFor - .5) { if (inCity()) { if (!T.task() && trato.danger < .5) T.begin('sueno', sleepFor - sueno.slept); } else if (!sky.view.moving) sky.wait(sleepFor - sueno.slept); } if (sueno.slept >= sleepFor - .5) wake('Despiertas', 'good'); else if (trato.danger > .5) wake('El peligro te despierta', 'bad'); else if (tick % 20 === 0) { const c = Z.comfort(here()); if (!c.ok && sueno.slept > 1 && !forcedNap) wake('Te despiertas porque ' + c.why[0], 'bad'); else if (out || r?.seat.floor) for (const p of people) if (p.w && p.mind && !p.target && !p.mind.asleep && !heard.has(p) && hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]) < (p.watch && out ? 4 : 1.6) && abs(p.w.pos[1] - me.pos[1]) < 1.5) { heard.add(p); if (p.watch && out && map.city) { trato.voice(p, 'Aquí no se duerme. Vete a la posada.', 'bad'); wake('Un guardia te despierta', 'bad'); break; } const d = min(roll(), roll()) + (wits(hero).passive - 10); if (d >= 12) { wake('Unos pasos te despiertan'); break; } } }
       } else {
@@ -807,7 +814,7 @@
         ? [...Object.keys(root.FHMundoEconomia.tools), ...worldSession.state.nodes[worldNodeId].blacksmith.canCraft]
         : (worldSession.catalogs.blacksmith.tiers.village_toolsmith?.canCraft || [])
     } : null;
-    const market = red ? red.market(tag) : (map.shops || routeContext) ? T.market(map.shops || {}, {
+    const market = red ? red.market(map.caravan?.contract.from || tag) : (map.shops || routeContext) ? T.market(map.shops || {}, {
       saved: bought, settlement: map.aldea ? (map.size === 'grande' ? 'pueblo' : 'villa') : null,
       regional: !!worldSession, worldTrade
     }) : null;
@@ -945,7 +952,7 @@
       const pace=min(1,d*.63);return {x:dx/d*pace,z:dz/d*pace};
     }
     function escortStep(dt){
-      if(!red||!me)return;const c=red.escortActive(hero.name),now=[...me.pos],d=escortWalk?hypot(now[0]-escortWalk[0],now[2]-escortWalk[2]):0;escortWalk=now;escortMoving=d>.001&&d<.6?2:Math.max(0,escortMoving-dt);
+      if(convoy||!red||!me)return;const c=red.escortActive(hero.name),now=[...me.pos],d=escortWalk?hypot(now[0]-escortWalk[0],now[2]-escortWalk[2]):0;escortWalk=now;escortMoving=d>.001&&d<.6?2:Math.max(0,escortMoving-dt);
       if(c?.status!=='escolta'||c.from!==tag||!escortSafe()){red.escortBreak();escortMoving=0;return;}
       const observed=escortEvidence(c.id);if(!observed?.near){red.escortBreak();escortMoving=0;return;}
       if(red.escortObserve({id:c.id,player:hero.name,observed,walking:escortMoving>0&&d<.6})){
@@ -953,18 +960,142 @@
         if(v.credit>=.45&&v.k>=.80&&escortNotified!==c.id){escortNotified=c.id;say('Salida escoltada. Acércate al final del camino para viajar con la caravana.','good',{short:'Escolta · Viajar'});}
       }
     }
-    function escortTravel(c){
-      if(!escortSafe())return say('Para viajar con la caravana, ponte de pie y termina la actividad.','bad');
-      const args={id:c.id,player:hero.name,atExit:escortAtExit()},r=c.status==='viaje'?red.escortResume(args):red.escortBeginTravel(args);
-      if(!r.ok)return say(r.why||'No se puede retomar este viaje.','bad');
-      if(r.minutes>0){if(!sky.clock.wait(r.minutes))return say('No se pudo avanzar el viaje.','bad');sky.step(0);if(!logisticsTick())return;}
-      const end=red.escortEndTravel(args);if(!end.ok)return say(end.why,'bad');
-      say('Llegaste con la caravana. Acércate a su descarga cuando termine para cobrar.','good');
-      visit(end.to,{journey:false});
+    async function escortTravel(c) {
+      if (!escortSafe() || openingRoad) return say('Termina la actividad antes de partir.', 'bad');
+      openingRoad = true;
+      try {
+        if (!root.FHMundoTramo) await loadWorldScript('fh-mundo-tramo.js');
+        if (!alive || !escortSafe()) return;
+        const args = {id:c.id,player:hero.name,atExit:escortAtExit()};
+        const result = c.status === 'viaje' ? red.escortResume(args) : red.escortBeginTravel(args);
+        if (!result.ok) return say(result.why || 'No se pudo retomar la escolta.', 'bad');
+        const contract = red.escortActive(hero.name);
+        if (!contract.march) return say('La escolta antigua requiere renovar el contrato.', 'bad');
+        enterRoad(contract);
+      } catch (error) {
+        say(error.message, 'bad');
+      } finally { openingRoad = false; }
     }
+
+    let openingRoad = false;
+    function enterRoad(contract) {
+      const {meters,total} = contract.march;
+      const base = Math.floor(Math.min(meters,total - 1) / 100) * 100;
+      const tramo = root.FHMundoTramo;
+      const edge = {edgeId:contract.id + '-' + base, from:'puerto', to:'villa',
+        type:'terrestre', distanceKm:total / 1000, travelDays:total / 32000};
+      const options = {min:100, max:100, river:true,
+        exteriorRelief:{biome:'bosque',origin:[140,250 + base]}};
+      const geometry = tramo.buildRouteGeometry(edge, options);
+      const sample = L.terrain({...geometry.land,seed:geometry.seed});
+      const road = tramo.buildRoutePlaceSpec(edge,{...options,vegetation:true,sample});
+      road.id = 'caravana-' + contract.id + '-' + base;
+      road.name = 'Camino a ' + root.FHMundoRed.NAMES[contract.to];
+      road.spawn = [-2, meters - base - 50];
+      road.yaw = 0;
+      road.signs = [];
+      road.start = {...sky.save(), sueno:sueno.save()};
+      road.caravan = {contract, base, network:red, cargo:red.view().shipments.find(t=>t.id===contract.id)?.cargo || {}};
+      keep();
+      visit(contract.from,{road, who:hero});
+    }
+
+    const convoy = map.caravan;
+    let roadMeters = convoy?.contract.march.meters, savedMeters = roadMeters;
+    let marching = true, camp = null, roadStatus, marchButton, continueButton;
+    function recordRoad(distance, rested = false, checkpoint = false) {
+      const c = convoy.contract;
+      const result = red.escortMarch({id:c.id,player:hero.name,meters:distance,rested,
+        clock:checkpoint ? sky.game.clock : undefined});
+      if (!result.ok) { marching = false; say(result.why,'bad'); return false; }
+      c.march.dayMeters = rested ? 0 : c.march.dayMeters + distance - roadMeters;
+      c.march.meters = roadMeters = distance;
+      if (checkpoint) savedMeters = distance;
+      return true;
+    }
+    function campRoad(minutes) {
+      if (!escortSafe() || camp || !vehicle || hypot(me.pos[0],me.pos[2]-vehicle.last.z)>8)
+        return say('Acércate al carro y sal de peligro para acampar.', 'bad');
+      if (!recordRoad(roadMeters,false,true)) return;
+      marching = false;
+      camp = {minutes, start:sky.view.minute, at:[...me.pos]};
+      keys.clear();
+      if (minutes === 480) { sueno.drop(); doze(minutes); }
+      else sky.wait(60);
+    }
+    function nextRoad() {
+      if (!escortSafe() || camp || !vehicle || hypot(me.pos[0],me.pos[2]-vehicle.last.z)>8) return;
+      const c = convoy.contract;
+      if (roadMeters < min(convoy.base + 100,c.march.total) || !recordRoad(roadMeters,false,true)) return;
+      keep();
+      if (roadMeters < c.march.total) return enterRoad(c);
+      const end = red.escortEndTravel({id:c.id,player:hero.name});
+      if (!end.ok) return say(end.why,'bad');
+      visit(end.to,{report:'Llegaste con la caravana. Espera la descarga para cobrar.'});
+    }
+    function roadControls() {
+      const bar = el('div','m-row');
+      bar.style.cssText='position:absolute;top:12%;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:5px;max-width:92%;width:max-content;background:#191713dc;color:white;padding:7px;pointer-events:auto;z-index:12';
+      roadStatus = el('span');
+      roadStatus.style.cssText='width:100%;text-align:center';
+      bar.append(roadStatus);
+      const button = (label, action) => {
+        const b = el('button','',label);
+        b.type='button';
+        b.onclick=action;
+        bar.append(b);
+        return b;
+      };
+      marchButton = button('Alto',()=>{if(!camp){marching=!marching;recordRoad(roadMeters,false,true);}});
+      button('Descanso corto · 1 h',()=>campRoad(60));
+      button('Acampar · 8 h',()=>campRoad(480));
+      continueButton = button('Continuar',nextRoad);
+      hud.append(bar);
+    }
+    function roadStep(dt) {
+      const {contract:c,base} = convoy, m = c.march;
+      const end = min(base+100,m.total);
+      if (camp) {
+        const elapsed = sky.view.minute - camp.start;
+        if (combate.on || trato.danger >= .5 || hypot(me.pos[0]-camp.at[0],me.pos[2]-camp.at[2]) > .35 ||
+            (camp.minutes===480 && !sueno.asleep && elapsed < 479.5)) {
+          if (sueno.asleep) wake('Se interrumpió la guardia');
+          sky.halt();
+          camp = null;
+          say('Campamento interrumpido.', 'bad');
+        } else if (elapsed >= camp.minutes - .5) {
+          if (camp.minutes===480 && sueno.asleep) wake('Amanece');
+          recordRoad(roadMeters,camp.minutes===480,true);
+          camp = null;
+          keep();
+        }
+      }
+      const z = roadMeters - base - 50;
+      const close = hypot(me.pos[0],me.pos[2]-z) <= 7;
+      if (marching && !camp && close && escortSafe() && roadMeters < end && m.dayMeters < 32000) {
+        const meters = min(end,roadMeters + dt * 4 / 3.6,base + me.pos[2] + 53,roadMeters+32000-m.dayMeters);
+        if (meters > roadMeters && vehicleSafe({x:0,z:meters-base-50,yaw:0})) {
+          const advanced = meters - roadMeters;
+          if (recordRoad(meters,false,meters-savedMeters>=20 || meters===end)) {
+            if (sky.tempo === 'dnd') sky.move(advanced);
+            else if (sky.tempo !== 'corre') sky.pass(advanced * 60 / 4000);
+          }
+        }
+      }
+      moveVehicle({x:0,z:roadMeters-base-50,yaw:0},convoy.cargo,dt);
+      const state = camp ? 'Campamento · ' + Math.ceil(camp.minutes-(sky.view.minute-camp.start)) + ' min' :
+        m.dayMeters>=32000 ? 'Acampa para continuar' : !close ? 'Vuelve junto a la carreta' :
+        marching ? 'En marcha' : 'Alto';
+      const label = state + ' · ' + Math.floor(roadMeters) + ' m / ' + (m.total/1000).toFixed(2) + ' km';
+      if (roadStatus.textContent !== label) roadStatus.textContent = label;
+      marchButton.textContent = marching ? 'Alto' : 'Reanudar';
+      continueButton.hidden = roadMeters < end;
+      continueButton.textContent = end===m.total ? 'Entrar en la villa' : 'Siguiente sector';
+    }
+    if (convoy) roadControls();
     function escortPanel(){
       const box=el('section','m-goods');box.append(el('h3','','Contratos de escolta'));
-      if(!red)return box;const q=red.escortView(hero.name),c=q.active;
+      if(!red || convoy)return box;const q=red.escortView(hero.name),c=q.active;
       const row=(title,sub,buttons=[])=>{const d=el('div'),h=el('span');h.append(el('strong','',title),el('small','',sub));d.append(h,...buttons);box.append(d);};
       const btn=(label,f,disabled=false)=>{const b=el('button','',label);b.type='button';b.disabled=disabled;b.onclick=f;return b;};
       if(c){
@@ -982,7 +1113,7 @@
       if(q.done)box.append(el('small','m-help','Escoltas completadas: '+q.done));return box;
     }
     function travelWorld(to) {
-      if (routeContext) return false;
+      if (routeContext || convoy || red?.escortActive(hero.name)?.status==='viaje') return false;
       if(riding.current){disallowRide();return false;}
       if (!red && !map.aldea || combate?.on || sueno.asleep || sky.view.moving || trato?.danger > .5) {say('No puedes viajar ahora. Termina el combate o la actividad.','bad');return false;}
       const duration=red&&!Aldea?.read(to)?red.journey(to):TREK; if(!duration)return false;
@@ -1187,6 +1318,27 @@
     function noise(e) { if (rules.hush < 1) e = {...e, r: e.r * rules.hush}; for (const p of people) if (p.w && p.mind && N.hears(place.space, p, e)) { const night = sky.view.night > .6, busy = !!p.w.work || p.w.mode === 'rest', t = Mente.notice(p, e, {night, busy, sneaking: furtive(), home: !!p.home && place.within(...[p.w.pos[0], p.w.pos[2], p.w.pos[1] + .5])?.id === p.home}, root.performance.now() / 1000); if (!t) continue; p.heed = {at: e.at, t, turn: !busy || e.r > 11}; if (e.r > 9) { p.b.feel('sorpresa', .9); if (!busy) p.stop = .8 + e.r * .06; const v = Mente.prudent(p, 'sale', {duty: p.mind.duty?.act === 'guardia' ? 'puerta' : null, loud: e.r > 13}); if (v.ok) p.mind.hear(e); } } }
     place.space.noise = e => { noise(e); if (e.r > 11 && me && hypot(e.at[0] - me.pos[0], e.at[2] - me.pos[2]) < 12) say(e.what === 'golpea' ? 'La puerta golpea a alguien.' : '¡Portazo! Se oyó lejos.'); };
     let paces = 0; function steps(dt) { paces += dt; if (paces < .34 || me.mode !== 'ground' || me.speed < 1 || me.crouch > .4) return; paces = 0; noise({at: [...me.pos], r: me.speed > 2.6 ? 7.5 : 2.6, what: 'pasos'}); }
+    const ambientSafe = p => p.w?.mode === 'ground' && p.mind?.want === 'rutina' &&
+      !p.mind.chasing && !p.target && !p.reportTo && !(p.back > 0 || p.wary > 0 && p.saw) &&
+      !(p.watch && p.spots && (furtive() || bare() && !focus() || ley?.conoce(p))) && trato.danger <= .5;
+    function ambientHold(p) {
+      const pair = trato.rumor?.speakingPair;
+      if (pair?.length !== 2 || pair[0] === pair[1] || !pair.includes(p) || !pair.every(ambientSafe)) return false;
+
+      // Dos vecinos con el mismo destino pueden seguir conversando al andar.
+      const xyz = v => Array.isArray(v) && v.length === 3 &&
+        Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2]);
+      const close = (u, v) => xyz(u) && xyz(v) && hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) <= .25;
+      function bound(q, job) {
+        const pilot = q.mind.pilot;
+        return job?.state === 'va' && job.e?.act && job.e.act !== 'ronda' &&
+          !job.ronda && !job.path && !job.near && !job.errand && !job.haul && !job.hurry && !job.push &&
+          xyz(job.at) && (pilot?.goal == null ? !pilot?.busy : close(pilot.goal, job.at));
+      }
+      const [a, b] = pair.map(q => q.mind.day?.job);
+      return !(bound(pair[0], a) && bound(pair[1], b) && a.house === b.house &&
+        a.spot === b.spot && close(a.at, b.at));
+    }
     let thinkers = 1; function walk(p, dt) {
       // A quien no se ve se le mueve igual, pero con pasos más gruesos.
       p.lag = (p.lag || 0) + dt; if (p.day) { const d = hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]); if (p.known ? d > 14 && !p.watch && p.lag < .030 : p.lag < (d > 24 ? .13 : .066)) return; } dt = min(p.lag, .2); p.lag = 0; if (p.mind.asleep) { p.w.gaze = [0, 0]; p.saw = p.spots = false; p.w.step(dt, p.mind.step(dt, {me, seen: false, minutes: sky.game.clock.minutes % 1440, fall: 0, think: .5}) || {}); return; }
@@ -1199,7 +1351,13 @@
       } else if (p.behind && w.mode === 'ground' && minds && !busy) w.yaw += p.behind * min(1, dt * 3.5);
       // A quien le incomoda el arma se aparta un par de pasos.
       if (p.back > 0) { p.back -= dt; const dx = w.pos[0] - me.pos[0], dz = w.pos[2] - me.pos[2], d = hypot(dx, dz) || 1, yaw = w.yaw; input.x = dx / d * .5; input.z = dz / d * .5; w.step(dt, input); w.yaw = yaw; return; }
-      if (p.alert > 0) p.alert -= dt; const now = {me, seen: p.target ? false : p.spots, bare: bare() && !focus() || !!p.watch && !!ley?.conoce(p), wanted: !!ley?.conoce(p), sneak: furtive(), talking, minutes: sky.game.clock.minutes % 1440, day: sky.view.minute, cold: sky.view.temp <= 7, danger: trato.danger > .5, scared: !p.watch && p.wary > 0 && p.saw, fall: sky.view.fall, rain: sky.view.rain, think: clamp(3 / thinkers, .25, 2)}, held = !p.mind.chasing && (w.mode === 'ground' || w.mode === 'rest') && (p.alert > 0 && !(p.watch && now.seen && (now.sneak || now.bare)) || p.stop > 0), n = Math.ceil(dt * 30 - .01) || 1; for (let i = 0; i < n; i++) w.step(dt / n, held || p.target ? input : p.mind.step(dt / n, now));
+      if (p.alert > 0) p.alert -= dt; const now = {me, seen: p.target ? false : p.spots, bare: bare() && !focus() || !!p.watch && !!ley?.conoce(p), wanted: !!ley?.conoce(p), sneak: furtive(), talking, minutes: sky.game.clock.minutes % 1440, day: sky.view.minute, cold: sky.view.temp <= 7, danger: trato.danger > .5, scared: !p.watch && p.wary > 0 && p.saw, fall: sky.view.fall, rain: sky.view.rain, think: clamp(3 / thinkers, .25, 2)}, held = !p.mind.chasing && (w.mode === 'ground' || w.mode === 'rest') && (p.alert > 0 && !(p.watch && now.seen && (now.sneak || now.bare)) || p.stop > 0), n = Math.ceil(dt * 30 - .01) || 1;
+      for (let i = 0; i < n; i++) {
+        const hold = !talking && ambientHold(p);
+        now.talking = talking || hold;
+        const move = held || p.target ? input : p.mind.step(dt / n, now);
+        w.step(dt / n, hold && !now.danger && !now.scared && ambientHold(p) ? input : move);
+      }
     }
     // Los aros que deja quien anda en el agua.
     function swimming(dt) { for (const w of [me, ...people.map(p => p.w)]) if (w && w.wet > .1 && !w.under) { w.wake = (w.wake || 0) - dt * (w.speed > .3 ? 1.6 : .6); if (w.wake <= 0) { const y = place.space.water(w.pos[0], w.pos[2]); w.wake = w.mode === 'swim' ? .6 : .52; if (w.speed > .5 && (w === me || view.knows(w.pos))) view.water.splash(w.pos[0] + sin(w.yaw) * .18, y, w.pos[2] + cos(w.yaw) * .18, w.mode === 'swim' ? .16 : .05 + w.speed * .07); else view.ripple(w.pos[0], w.pos[2], .28); } } body.closed(sueno.asleep || sueno.shut > .5 || !life().hp); for (const p of people) if (p.mind) p.b.closed(p.mind.asleep || combate.limp(p)); }
@@ -1637,7 +1795,7 @@
     function pose(b, w, l, at, dt, sh, person) {
       const climate = sky.view;
       w.weather = combate.on || !open(w.pos) ? null : climate.rain > .04 ? 'rain' : climate.temp >= 28 ? 'heat' : climate.temp <= 7 ? 'cold' : null; w.chill = w.weather === 'cold' ? Gesto.chill(climate, b.warm) : 0; if (w === me && !combate.on) { const v = clima.v; if (w.weather !== 'rain' || v < -.4) w.weather = v < -.1 ? 'cold' : v > .3 ? 'heat' : w.weather === 'rain' ? 'rain' : climate.temp <= 7 && w.weather ? 'cold' : null; w.chill = max(0, -v); } else if (w.chill) w.chill *= 1 - .75 * Calor.heat(hearths, w.pos); warmUp(w, dt, person);
-      w.talking = person ? person.chat > 0 || !!trato?.rumor?.pair?.includes(person) : !!trato?.talking && !drawer.hidden; if (w.weather === 'cold') breathe(b, w, l, dt); w.afraid = person?.wary > 0 && person.saw && !person.watch ? 1 : 0;
+      w.talking = person ? person.chat > 0 || !!trato?.rumor?.speakingPair?.includes(person) : !!trato?.talking && !drawer.hidden; if (w.weather === 'cold') breathe(b, w, l, dt); w.afraid = person?.wary > 0 && person.saw && !person.watch ? 1 : 0;
       if (w.bench?.rise) at[1] += w.bench.k * w.bench.rise;
       w.fight = !!b.once;
       const walking = w.mode === 'ground' || w.mode === 'door';
@@ -1816,7 +1974,9 @@
       // La cámara se acomoda detrás poco a poco si no la estás moviendo.
       if (idle > 1.2 && me.speed > .6 && me.slim <= 0 && !(me.prone > 0 && me.backing) && ['ground','mounted'].includes(me.mode) && l > .2) { const d = (((me.yaw + PI - c.yaw) % (2 * PI)) + 3 * PI) % (2 * PI) - PI; if (abs(d) < 2.5) c.yaw += d * min(1, dt * .9); }
       else if (idle > .8 && ['climb', 'ladder', 'hang'].includes(me.mode)) { const d = (((me.yaw + PI * .86 - c.yaw) % (2 * PI)) + 3 * PI) % (2 * PI) - PI; c.yaw += d * min(1, dt * 1.6); }
-      driveVehicle(dt);const guide=escortGuide();if(guide){x=guide.x;z=guide.z;} acc = min(.1, acc + dt); const before = me.mode; me.clipped = RZ.clipped(hero, alcoba.gear?.level);
+      if (convoy) roadStep(dt);
+      else driveVehicle(dt);
+      const guide=convoy ? null : escortGuide();if(guide){x=guide.x;z=guide.z;} acc = min(.1, acc + dt); const before = me.mode; me.clipped = RZ.clipped(hero, alcoba.gear?.level);
       while (acc >= STEP) {
         if(riding.current){
           const pause=sueno.asleep||combate.on||!life().hp||ley?.asking||sky.view.moving;
@@ -1904,7 +2064,7 @@
         pack:mochila?.pack.save(), gear:alcoba.gear?.save(), wear:alcoba.ropa(hero),
         sky:{...sky.save(),clock:{...sky.game.clock},sueno:sueno.save(),quiet,lantern:mine.on}}));
     }
-    const api = {routeSnapshot,pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, routeContext, openAtlas, sceneReady, suspendAtlasScene(value) {
+    const api = {get caravanArrived(){return convoy && red.escortActive(hero.name)?.status==='destino';},routeSnapshot,pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, routeContext, openAtlas, sceneReady, suspendAtlasScene(value) {
       pausedForAtlas = value;
       if (value) { keys.clear(); touch.x = touch.z = 0; }
       else if (!committed) { committed = true; if (!routeContext) { write(hero); party?.wear(shown_()); } }

@@ -78,6 +78,16 @@
       date=copy(c);const to=minute(date);if(!Number.isSafeInteger(to))throw Error('RED_RELOJ');
       let changed=economyDay(state.minute);
       if(to<=state.minute)return {events:[],saved:changed?save(date):true};
+      // El carro espera a su escolta durante las paradas y el campamento.
+      for (const c of Object.values(contracts)) {
+        const t = state.shipments[c.id];
+        if (c.status !== 'viaje' || !c.march || t?.status !== 'en_camino') continue;
+        const delay = to - state.minute;
+        t.depart += delay;
+        t.arrive += delay;
+        t.unloadAt += delay;
+        t.at += delay;
+      }
       collect();const before=lastEvents.length?lastEvents[lastEvents.length-1]:null, events=[];
       let guard=0;
       while(state.minute<to){
@@ -136,14 +146,62 @@
     }
     function escortBeginTravel({id,player,atExit}){
       if(!escortReady({id,player,atExit}))return {ok:false,why:'Acompaña el carro hasta la salida del camino.'};
-      const c=contracts[id],t=trip(id);c.status='viaje';c.left=state.minute;if(!save()){c.status='escolta';delete c.left;return {ok:false,why:'No se pudo guardar el viaje.'};}
-      return {ok:true,to:t.to,minutes:t.arrive-state.minute};
+      const c=contracts[id],t=trip(id);
+      // La vía local carece de arista de atlas. La carreta recorre 4 km por hora.
+      const km = maps[current].caravanKm?.[t.to] ?? state.links[t.road].minutes / 15;
+      const total = Math.round(km * 1000);
+      if (!Number.isSafeInteger(total) || total <= 0) return {ok:false,why:'Distancia de caravana inválida.'};
+      c.status='viaje';
+      c.left=state.minute;
+      c.march={meters:0,total,dayMeters:0};
+      if(!save()){
+        c.status='escolta';
+        delete c.left;
+        delete c.march;
+        return {ok:false,why:'No se pudo guardar el viaje.'};
+      }
+      return escortResume({id,player});
     }
-    function escortResume({id,player}){const c=contracts[id],t=trip(id);return c?.player===player&&c.status==='viaje'&&c.from===current&&t?{ok:true,to:t.to,minutes:Math.max(0,t.arrive-state.minute)}:{ok:false};}
+    function escortResume({id,player}){
+      const c=contracts[id],t=trip(id);
+      if(c?.player!==player || c.status!=='viaje' || c.from!==current || !t) return {ok:false};
+      if (!c.march) {
+        const km = maps[current].caravanKm?.[t.to] ?? state.links[t.road].minutes / 15;
+        c.march = {meters:0,total:Math.round(km * 1000),dayMeters:0};
+        if (!save()) { delete c.march; return {ok:false,why:'No se pudo recuperar la ruta.'}; }
+      }
+      return {ok:true,to:t.to,minutes:Math.max(0,t.arrive-state.minute),march:copy(c.march)};
+    }
+    function escortMarch({id,player,meters,rested=false,clock}){
+      const c=contracts[id],m=c?.march;
+      if(!m || c.status!=='viaje' || c.player!==player || c.from!==current ||
+          !Number.isFinite(meters) || meters<m.meters || meters>m.total || meters-m.meters>1 || m.dayMeters+meters-m.meters>32000.00001 ||
+          (rested && meters!==m.meters))
+        return {ok:false,why:'Posición de la caravana inválida.'};
+      const previous={...m};
+      m.dayMeters=rested ? 0 : m.dayMeters+meters-m.meters;
+      m.meters=meters;
+      if(clock && !save(clock)){
+        Object.assign(m,previous);
+        return {ok:false,why:'No se pudo guardar la marcha.'};
+      }
+      return {ok:true};
+    }
     function escortEndTravel({id,player}){
       const c=contracts[id],t=trip(id);if(!c||c.player!==player||c.status!=='viaje'||c.from!==current)return {ok:false,why:'No existe un viaje de escolta.'};
-      if(!t||!['descargando','entregado'].includes(t.status))return {ok:false,why:'La carga no ha llegado.'};
-      c.status='destino';c.arrival=state.minute;if(!save()){c.status='viaje';delete c.arrival;return {ok:false,why:'No se pudo guardar la llegada.'};}
+      if(c.march && c.march.meters<c.march.total)return {ok:false,why:'La caravana aún está en marcha.'};
+      const previousState = state, previousEvents = lastEvents.slice();
+      if(c.march && t?.status==='en_camino'){
+        state = copy(state);
+        const wagon=trip(id);
+        wagon.arrive=state.minute;
+        wagon.unloadAt=state.minute+state.links[t.road].unloadMinutes;
+        const arrival=A.advance(state,{minute:state.minute,expected:state.rev});
+        state=arrival.state;
+        for(const event of arrival.result)add({...event,cargo:t.cargo});
+      }
+      if(!['descargando','entregado'].includes(trip(id)?.status))return {ok:false,why:'La carga no ha llegado.'};
+      c.status='destino';c.arrival=state.minute;if(!save()){state=previousState;lastEvents=previousEvents;c.status='viaje';delete c.arrival;return {ok:false,why:'No se pudo guardar la llegada.'};}
       return {ok:true,to:c.to};
     }
     function escortClaim({id,player,nearDepot}){
@@ -161,7 +219,7 @@
     function escortView(player){return {active:copy(activeContract(player)||null),offers:[...Object.values(state.shipments).map(t=>t.id),...carts.filter(c=>c.road===ESCORT_ROAD).map(c=>'carreta-puerto.'+c.ship)].map(offer).filter(Boolean),done:Object.values(contracts).filter(c=>c.player===player&&c.status==='pagada').length,minimum:ESCORT_MIN,end:ESCORT_END};}
     // Al restaurar, tiendas y libro son parte de la misma instantánea; las existencias de las tiendas mandan.
     collect();
-    return {market:id=>market[id],current,escortActive:player=>copy(activeContract(player)||null),escortView,escortAccept,escortObserve,escortReady,escortBeginTravel,escortResume,escortEndTravel,escortClaim,escortAbandon,escortBreak:()=>{sight=null;},clock:()=>copy(date),save,tick,view,snapshot,journey:to=>SHOPS[to]&&to!==current?Math.abs(({puerto:0,villa:120,odhar:360})[to]-({puerto:0,villa:120,odhar:360})[current]):0};
+    return {market:id=>market[id],current,escortActive:player=>copy(activeContract(player)||null),escortView,escortAccept,escortObserve,escortReady,escortBeginTravel,escortResume,escortMarch,escortEndTravel,escortClaim,escortAbandon,escortBreak:()=>{sight=null;},clock:()=>copy(date),save,tick,view,snapshot,journey:to=>SHOPS[to]&&to!==current?Math.abs(({puerto:0,villa:120,odhar:360})[to]-({puerto:0,villa:120,odhar:360})[current]):0};
   }
   // Fuera de la red (una villa generada) la bolsa y el reloj del viajero siguen siendo los mismos: se leen y se dejan en el mismo registro.
   function traveler(storage){try{const v=read(storage,KEY);return v?.v===2&&v.traveler&&v.clock?{purse:qty(v.traveler.purse),bag:{...v.traveler.bag},clock:copy(v.clock)}:null;}catch{return null;}}

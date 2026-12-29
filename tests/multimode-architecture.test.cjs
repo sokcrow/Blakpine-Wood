@@ -87,9 +87,13 @@ function runNegativeFixture(changes) {
   try {
     mkdirSync(resolve(tempRoot, 'contratos'), { recursive: true });
     cpSync(resolve(root, contracts), resolve(tempRoot, contracts), { recursive: true });
-    const mapFile = resolve(tempRoot, 'forest-horror/maps/DEMO_Interacciones.json');
-    mkdirSync(dirname(mapFile), { recursive: true });
-    writeFileSync(mapFile, JSON.stringify({ schema: 'forest-horror-map-v1' }));
+    for (const {data} of entries(worldDir, worldFiles)) {
+      if (!data.map) continue;
+      const mapFile = resolve(tempRoot, data.map.path);
+      assert.ok(mapFile.startsWith(tempRoot + sep));
+      mkdirSync(dirname(mapFile), { recursive: true });
+      writeFileSync(mapFile, JSON.stringify({ schema: data.map.schema }));
+    }
     const modify = (path, edit) => {
       const filename = resolve(tempRoot, path);
       const document = JSON.parse(readFileSync(filename, 'utf8'));
@@ -260,8 +264,17 @@ test('rechaza rutas simbólicas que escapan del repositorio', () => {
     writeFileSync(externalMap, JSON.stringify({ schema: 'forest-horror-map-v1' }));
     const result = runNegativeFixture(({ tempRoot }) => {
       const mapFile = resolve(tempRoot, 'forest-horror/maps/DEMO_Interacciones.json');
-      rmSync(mapFile);
-      symlinkSync(externalMap, mapFile);
+      if (process.platform === 'win32') {
+        // Una unión de directorio permite comprobar el escape sin privilegio de symlink.
+        const maps = dirname(mapFile);
+        const outside = join(externalRoot, 'maps');
+        cpSync(maps, outside, { recursive: true });
+        rmSync(maps, { recursive: true });
+        symlinkSync(outside, maps, 'junction');
+      } else {
+        rmSync(mapFile);
+        symlinkSync(externalMap, mapFile);
+      }
     });
     if (result.error) throw result.error;
     assert.notEqual(result.status, 0, 'se aceptó un symlink fuera del checkout');

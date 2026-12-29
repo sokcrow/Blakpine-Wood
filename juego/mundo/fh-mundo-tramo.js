@@ -76,12 +76,23 @@
     if (fromName) signs[0][0] = fromName;
     if (toName) signs[1][0] = toName;
 
-    const {vegetation = false, sample} = options;
+    const {vegetation = false, river = false, sample} = options;
+    const roadHalf = land.marks[1].w / 2;
+    let riverEdge = -Infinity;
+    if (river === true) {
+      // El cauce queda entre el llano y los pinos incluso si sample aún no incluye el río.
+      const half = land.size / 2;
+      const x = Math.max(7, roadHalf + 5), w = 4, bend = .5;
+      riverEdge = x + bend + w / 2;
+      if (riverEdge > half) throw new RangeError('Sin espacio lateral para el río');
+      land.marks.push({kind: 'rio', w, bank: 1.5, deep: .8, level: -.2, speed: .3,
+        points: [[x, -half], [x, -half * .75], [x + bend, -half / 2], [x - bend, 0], [x, half * .75], [x, half]]});
+    }
     const things = [];
     if (vegetation === true && ['bosque', 'colinas'].includes(land.exteriorRelief?.biome) &&
         typeof sample?.ground === 'function' && typeof sample.water === 'function') {
       // La copa del pino nativo alcanza .235 * 1.08 * h. Muestreamos el disco máximo.
-      const radius = 1.25, roadHalf = land.marks[1].w / 2;
+      const radius = 1.25;
       const offsets = [[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]];
       const suitable = (x, z) => {
         try {
@@ -108,6 +119,7 @@
           const h = 3.5 + random();
           const treeSeed = state;
           if (Math.abs(x) <= roadHalf + radius + 1 || Math.abs(x) + radius + 1 >= land.size / 2 ||
+              (x > 0 && x <= riverEdge + radius + 1) ||
               Math.abs(z) + radius + 1 >= visualMeters / 2 ||
               things.some(t => Math.hypot(t.x - x, t.z - z) < 2 * radius + 3) ||
               !offsets.every(([dx, dz]) => suitable(x + dx, z + dz))) continue;
