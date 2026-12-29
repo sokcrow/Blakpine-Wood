@@ -36,29 +36,30 @@ float cell(vec2 p,float t){vec2 i=floor(p),f=fract(p);float a=9.,b=9.;for(int y=
     }
     const nearMap = new THREE.DataTexture(near, N, N, THREE.RGBAFormat); nearMap.minFilter = nearMap.magFilter = THREE.LinearFilter; nearMap.needsUpdate = true; shared.fhTouch = {value: nearMap}; shared.fhTouchAt = {value: new THREE.Vector2(half, half * 2)};
 
-    const top = flat ? new THREE.MeshLambertMaterial({color: 0x3fa9d6, transparent: true, opacity: .85}) : new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: shared,
+    const top = flat ? new THREE.MeshLambertMaterial({color: 0x3FB8AF, transparent: true, opacity: .85}) : new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: shared,
       vertexShader: `attribute float deep;attribute vec2 run;attribute float swift;${VARY}void main(){fhN=vec3(0.,1.,0.);vD=deep;vR=run;vS=swift;vec4 w=modelMatrix*vec4(position,1.);fhW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
       fragmentShader: SHADER.uniforms + head + `varying float vD;varying vec2 vR;varying float vS;uniform float fhWind;uniform vec3 lum;uniform vec3 hor;uniform vec3 sunAt;uniform vec3 sunTone;uniform vec2 haze;uniform float rough;uniform vec4 fhRing[${rings.length}];uniform sampler2D fhTouch;uniform vec2 fhTouchAt;
 ${NOISE}void main(){float t=fhWind,far=distance(fhCam,fhW),crisp=1.-smoothstep(26.,52.,far);vec2 q=vR-vec2(t*vS,0.);q+=vec2(sin(q.y*.9+t*.5),cos(q.x*.8+t*.42))*.16+(vec2(n2(q*1.3+3.),n2(q*1.3+31.))-.5)*.85;
-// Tres azules planos; el borde entre uno y otro ondea despacio.
-float d=vD+(n2(q*.55+t*.06)-.5)*.5;vec3 c=mix(vec3(.38,.84,.84),vec3(.13,.62,.82),step(.42,d));c=mix(c,vec3(.055,.43,.72),step(1.5,d));
+// Somera #3FB8AF, profunda #144B82 y espuma #F4FCFF.
+const vec3 shallowColor=vec3(63.,184.,175.)/255.,deepColor=vec3(20.,75.,130.)/255.,foamColor=vec3(244.,252.,255.)/255.;
+float d=vD+(n2(q*.55+t*.06)-.5)*.5,deepMask=step(.6,d);vec3 c=mix(shallowColor,deepColor,deepMask);
 // Red de líneas: una sombra azul y encima el trazo blanco, en manchones que van y vienen.
 float big=step(.35,vD),size=mix(1.35,.40,big),patchy=n2(q*.17+vec2(t*.03,9.));float w1=cell(q*size,t),w2=cell(q*size+vec2(.16,.12),t);float gap=n2(q*1.05+7.),fat=mix(.085,.052,big);float line=(1.-step(fat*(.5+gap),w1))*step(.36,gap),dark=(1.-step(fat*1.7*(.6+gap),w2))*step(.30,gap);
-c=mix(c,c*vec3(.72,.84,.93),dark*.85*crisp);c=mix(c,vec3(.93,.99,1.),line*step(.42,patchy)*crisp*.95);c=mix(c,mix(c,vec3(.75,.95,1.),.5),line*(1.-step(.42,patchy))*crisp*.35);
+c=mix(c,c*vec3(.72,.84,.93),dark*.85*crisp);c=mix(c,foamColor,line*step(.42,patchy)*crisp*.95);c=mix(c,mix(c,foamColor,.5),line*(1.-step(.42,patchy))*crisp*.35);
 // Trazos largos que corren con la corriente.
-{vec2 s=vec2(q.x*.34,vR.y*2.1+.35*sin(q.x*.7));float k=n2(s+vec2(-t*vS*.5,4.));c=mix(c,vec3(.88,.98,1.),step(.86-.1*rough,k)*step(.1,vS)*crisp*.9);}
+{vec2 s=vec2(q.x*.34,vR.y*2.1+.35*sin(q.x*.7));float k=n2(s+vec2(-t*vS*.5,4.));c=mix(c,foamColor,step(.86-.1*rough,k)*step(.1,vS)*crisp*.9);}
 // Espuma: pegada a la orilla, una ola delgada que llega y se deshace, y un cerco en cada poste o muro.
-float wob=(n2(vR*2.3+t*.3)-.5)*.10+.03*sin(vR.x*2.6+t*1.3),e=vD+wob*.9,foam=step(e,.055);for(int i=0;i<2;i++){float u=fract(t*.11+float(i)*.5),at=mix(.46,.05,u);foam=max(foam,step(abs(e-at),.030*(1.-abs(u*2.-1.))+.004)*step(.03,u));}
-float z=texture2D(fhTouch,(fhW.xz+fhTouchAt.x)/fhTouchAt.y).r*${REACH.toFixed(1)}+wob*.8;foam=max(foam,step(z,.13));foam=max(foam,step(abs(z-.34-.10*sin(t*1.2)),.032));
+float wob=(n2(vR*2.3+t*.3)-.5)*.10+.03*sin(vR.x*2.6+t*1.3),e=vD+wob*.9,foam=step(e,.2);for(int i=0;i<2;i++){float u=fract(t*.11+float(i)*.5),at=mix(.46,.05,u);foam=max(foam,step(abs(e-at),.030*(1.-abs(u*2.-1.))+.004)*step(.03,u));}
+float z=texture2D(fhTouch,(fhW.xz+fhTouchAt.x)/fhTouchAt.y).r*${REACH.toFixed(1)}+wob*.8;foam=max(foam,step(z,.2));foam=max(foam,step(abs(z-.34-.10*sin(t*1.2)),.032));
 for(int i=0;i<${rings.length};i++){float u=t-fhRing[i].z;if(u<2.4&&u>=0.){float r=length(fhW.xz-fhRing[i].xy),k=1.-u/2.4;foam=max(foam,step(abs(r-u*1.2*(.6+fhRing[i].w*.5)-.12+wob*.3),(.075*k+.008)*(.5+fhRing[i].w))*step(.06,fhRing[i].w*k));}}
-c=mix(c,vec3(.97,1.,1.),foam);
+c=mix(c,foamColor,foam);
 // Destellos de estrella donde pega el sol o la luna.
 {vec2 g=vR*.42,i=floor(g),f=fract(g)-.5;float r=h2(i),k=max(0.,sin(t*1.6+r*40.)-.55)*2.2;f=abs(f-(vec2(h2(i+3.),h2(i+7.))-.5)*.6)*2.4;float star=step(f.x*f.y*90.+(f.x+f.y)*1.1,k*.55);c=mix(c,vec3(1.),star*step(.80,r)*step(.08,sunAt.y)*crisp);}
 c*=lum;vec3 lamp=fhGlow(fhW,vec3(0.,1.,0.));c+=lamp*(.16+.45*max(line,foam));fhLit=dot(lamp,vec3(.3,.55,.15));fhAlb=.10+.12*dark+.45*max(line*.6,foam);
-float al=clamp(.72+step(.42,d)*.14+step(1.5,d)*.10+foam*.3,0.,.98)*step(0.,vD);gl_FragColor=vec4(c,al);${SHADER.body(0)}
+float al=clamp(.72+deepMask*.24+foam*.3,0.,.98)*step(0.,vD);gl_FragColor=vec4(c,al);${SHADER.body(0)}
 gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,far));}`});
     // Lo que cae: una cinta con franjas que bajan, bordes mordidos y espuma al pie.
-    const drop = flat ? new THREE.MeshBasicMaterial({color: 0xbfeaf5, transparent: true, opacity: .8, side: THREE.DoubleSide}) : new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: shared,
+    const drop = flat ? new THREE.MeshBasicMaterial({color: 0xF4FCFF, transparent: true, opacity: .8, side: THREE.DoubleSide}) : new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: shared,
       vertexShader: `attribute vec2 run;varying vec2 vR;varying vec3 fhW;varying vec3 fhN;void main(){fhN=vec3(0.,1.,0.);vR=run;vec4 w=modelMatrix*vec4(position,1.);fhW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
       fragmentShader: SHADER.uniforms + head + `varying vec2 vR;uniform float fhWind;uniform vec3 lum;uniform vec3 hor;uniform vec2 haze;${NOISE}void main(){float t=fhWind,u=vR.x,v=vR.y,L=floor(v),k=v-L;float edge=abs(u)+.22*(n2(vec2(u*3.+L*7.,k*5.-t*5.))-.3)*k;if(edge>1.)discard;float s=n2(vec2(u*3.2+L*13.,k*2.4-t*3.4));if(s<.16+.18*k&&k>.35)discard;
 vec3 c=mix(vec3(.45,.86,.93),vec3(.20,.68,.88),step(.45,s));c=mix(c,vec3(.97,1.,1.),max(step(.66,s),step(.80,edge)));c=mix(c,vec3(1.),step(.86+.1*(s-.5),k));c*=lum;vec3 lamp=fhGlow(fhW,vec3(0.));c+=lamp*.4;fhLit=dot(lamp,vec3(.3,.55,.15));fhAlb=.3;gl_FragColor=vec4(c,.92);${SHADER.body(0)}
