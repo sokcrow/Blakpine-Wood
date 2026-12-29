@@ -1732,6 +1732,27 @@
         return pose(p.b, w, p.limbs, at, t, p.shade, p);
       } p.b.group.position.set(...at); p.b.group.rotation.y = w.yaw; p.shade.position.x = at[0]; p.shade.position.z = at[2];
     }
+    const routeSession = routeContext?.session, routeWorld = routeSession?.map;
+    const routeOrigin = routeContext?.origin, routeEdge = routeContext?.edge;
+    function canCompleteRoute() {
+      if (!routeContext || !alive || root.FHMundo !== api || api.routeContext !== routeContext ||
+          api.map !== map || worldTransition || !routeSession || routeSession.busy !== false ||
+          routeContext.session !== routeSession || routeSession.map !== routeWorld ||
+          routeWorld?.world?.meta?.id !== 'eirden' || routeSession.nodeId !== routeOrigin ||
+          routeContext.origin !== routeOrigin || routeContext.edge !== routeEdge ||
+          me?.mode !== 'ground' || !(life().hp > 0) || riding.current || arado?.who === me) return false;
+      const to = routeEdge?.to, route = map.route, exit = map.spots?.exit;
+      return (routeOrigin === 'M3' && to === 'R01-01' || routeOrigin === 'R01-01' && to === 'M3') &&
+        routeEdge.edgeId === 'R01:1' && routeEdge.type === 'terrestre' && routeEdge.from === routeOrigin &&
+        route?.edgeId === routeEdge.edgeId && route.type === routeEdge.type && route.from === routeOrigin && route.to === to &&
+        Array.isArray(exit?.at) && exit.at.length === 2 && exit.at.every(Number.isFinite) && Number.isFinite(exit.yaw);
+    }
+    function crossedRouteEnd(prevX, prevZ, currX, currZ) {
+      const {at:[x, z], yaw} = map.spots.exit;
+      const dx = currX - prevX, dz = currZ - prevZ, step = hypot(dx, dz);
+      return step > 0 && step <= 1 && dx * sin(yaw) + dz * cos(yaw) > 0 &&
+        hypot(prevX - x, prevZ - z) > .8 && hypot(currX - x, currZ - z) <= .8;
+    }
     function canExitToRoute() {
       return map.routeExits?.length && alive && root.FHMundo === api && worldSession &&
         worldSession.nodeId === map.worldNodeId && !routeContext && !worldTransition &&
@@ -1780,8 +1801,17 @@
             input = law({x: sueno.asleep ? 0 : x, z: sueno.asleep ? 0 : z, v: guide ? 1 : abs(iz) > .25 ? -iz : 0, run: touch.run || keys.has('run'), crouch: press.crouch, act: press.act, swing, peek: press.peek, look: c.yaw + PI});
           }
           const checkExit = canExitToRoute();
+          const checkArrival = canCompleteRoute();
           const prevX = me.pos[0], prevZ = me.pos[2];
           me.step(STEP, input);
+          if (checkArrival && canCompleteRoute() && crossedRouteEnd(prevX, prevZ, me.pos[0], me.pos[2])) {
+            swing = 0; press.tap = false; acc = 0;
+            completeRoute().catch(err => {
+              const retry = alive && root.FHMundo === api && routeSession.nodeId === routeOrigin;
+              say(retry ? err.message + ' Retrocede y vuelve a acercarte.' : err.message, 'bad');
+            });
+            return;
+          }
           if (checkExit && canExitToRoute()) {
             const exit = crossedExit(prevX, prevZ, me.pos[0], me.pos[2]);
             if (exit) {
