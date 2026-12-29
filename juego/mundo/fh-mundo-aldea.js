@@ -348,7 +348,22 @@
       sign(water.name,site.shore);
       waterSites.push({id:water.id,x:site.x,z:site.z,type:water.type});
     }
-    const spec={...base,id:sessionKey,name:displayName,worldNodeId:node.id,worldType:node.type,zone,seed,spawn,
+    const routeExits=[];
+    if(worldId==='eirden' && node.id==='M3') {
+      routeExits.push({edgeId:'R01:1',to:'R01-01',at:[85,-43.067626646],inside:[80,-42.723568],normal:[1,0],width:4.5});
+    } else if(worldId==='eirden' && node.id==='R01-01') {
+      const exit={edgeId:'R01:1',to:'M3',at:[-65,0],inside:[-60,0],normal:[-1,0],width:4.5};
+      routeExits.push(exit);
+      const access=[exit.at,exit.inside,[-50,-8],[-48,-42],[-43,-46],[-33.961195631,-46],[-33.961195631,-44.140816965]];
+      const indices=access.map(p=>{const i=points.findIndex(q=>hypot(q[0]-p[0],q[1]-p[1])<.01);return i>=0?i:indexOf(p);});
+      for(let i=1;i<indices.length;i++) {
+        const from=indices[i-1], to=indices[i];
+        if(from===to || links.some(([a,b])=>(a===from && b===to) || (a===to && b===from))) continue;
+        links.push([from,to]);
+      }
+      marks.push({kind:'camino',points:access,w:exit.width});
+    }
+    const spec={...base,id:sessionKey,name:displayName,worldNodeId:node.id,worldType:node.type,zone,seed,spawn,routeExits,
       things,spots,signs,people,shops,waterSites,jobs:[],news:[],guiones:[],wells:[],rounds:{calles:[]},streets:{points,links},
       settlement:{...base.settlement,kind:node.type,people:node.population||people.length},
       land:{...base.land,size:edge*2,step:scale>300?1.6:1,wave:upland?1.7:.6,marks},
