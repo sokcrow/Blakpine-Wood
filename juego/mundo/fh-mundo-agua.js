@@ -12,7 +12,19 @@
   const {hypot, max, min, abs, sin, cos, sqrt, floor, round, PI} = Math, clamp = (v, a, b) => max(a, min(b, v));
   const away = (points, x, z) => { let best = 1e9; for (let i = 0; i + 1 < points.length; i++) { const [a, b] = points[i], [c, d] = points[i + 1], l = (c - a) ** 2 + (d - b) ** 2, t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / (l || 1), 0, 1); best = min(best, hypot(x - a - (c - a) * t, z - b - (d - b) * t)); } return best; };
   /* A qué altura está el agua bajo tierra: junto al río, a su nivel; de ahí baja 3.5 cm por metro. Sin río, a 3.4 m de hondo. */
-  function table(rivers, x, z, y = 0) { let best = null; for (const m of rivers || []) { const d = max(0, away(m.points, x, z) - m.w / 2), v = m.level - d * .035; if (best === null || v > best) best = v; } return min(best ?? y - 3.4, y - 1.6); }
+  function table(rivers, x, z, y = 0) {
+    let best = null;
+    for (const m of rivers || []) {
+      if (Object.hasOwn(m, 'profile') || Object.hasOwn(m, 'levels')) {
+        const Lugar = typeof module === 'object' && module.exports ? require('./fh-mundo-lugar.js') : globalThis.FHMundoLugar;
+        const {distance, level, width} = Lugar.riverProfile(m, x, z);
+        const v = level - max(0, distance - width / 2) * .035; if (best === null || v > best) best = v;
+        continue;
+      }
+      const d = max(0, away(m.points, x, z) - m.w / 2), v = m.level - d * .035; if (best === null || v > best) best = v;
+    }
+    return min(best ?? y - 3.4, y - 1.6);
+  }
 
   /* El agua quieta en vasos redondos (pozo, fuente, pilón, manantial) y su nivel en un punto. */
   const inside = (pools, x, z) => { for (const w of pools) if (hypot(x - w.x, z - w.z) < w.r) return w; return null; };
