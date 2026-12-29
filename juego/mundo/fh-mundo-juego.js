@@ -22,13 +22,14 @@
   // Un lugar por su nombre: los escritos a mano, o una villa generada, que se arma de su receta.
   const mapOf = id => Object.hasOwn(MAPS, id) ? MAPS[id]() : Aldea?.from(id) || null, HAMLETS = 'lumen.villas', hamlets = () => { try { const v = JSON.parse(root.localStorage.getItem(HAMLETS) || '[]'); return Array.isArray(v) ? v.filter(k => Aldea?.read(k)).slice(0, 8) : []; } catch { return []; } }, remember = id => { if (Aldea?.read(id)) try { root.localStorage.setItem(HAMLETS, JSON.stringify([id, ...hamlets().filter(k => k !== id)].slice(0, 8))); } catch { /* sin almacén dura lo que la visita */ } }, TREK = 180;
   function chosen() { let id = new URLSearchParams(root.location.search).get('mapa'); try { id ||= root.localStorage.getItem(WHERE); } catch {} return id && mapOf(id) || MAPS.odhar() || root.FHMundoCampo; }
-  function visit(id, {journey = false, session = null, atlas = false, report = ''} = {}) {
+  function visit(id, {journey = false, session = null, atlas = false, report = '', road = null, who = null} = {}) {
     if (session) return visitWorld(session,{atlas,report});
     if (worldTransition) return false;
     const old = root.FHMundo;
-    if (old?.worldSession?.busy) return false;
+    if (old?.worldSession?.busy || old?.routeContext) return false;
     if (old?.mounted) { old.disallowRide(); return false; }
-    const next = mapOf(id);
+    if (old?.map?.caravan && !road && !old.caravanArrived) return false;
+    const next = road || mapOf(id);
     if (!next) return false;
     if (journey && old?.live && old.map.city && next.city && !old.travelWorld(id)) return false;
     if (old?.live) old.stop();
@@ -46,7 +47,7 @@
     note?.replaceChildren();
     hud.replaceChildren(...(note ? [note] : []));
     remember(id);
-    const scene = root.FHMundo = start({map: next, worldSession: session, restoreWorld: false});
+    const scene = root.FHMundo = start({map: next, who, worldSession: session, restoreWorld: false});
     if (atlas) scene.openAtlas(report);
     else if (report) scene.trato.note(report);
     return scene;
@@ -73,69 +74,415 @@
     })().catch(error => { settlementModule = null; throw error; });
     return settlementModule;
   }
+  function validLayout(layout, id) {
+    const unit = n => Number.isFinite(n) && n >= 0 && n <= 1;
+    const point = p => Array.isArray(p) && p.length === 2 && p.every(unit);
+    const path = (points, size) => Array.isArray(points) && points.length >= size && points.every(point);
+    const nonBlank = value => typeof value === 'string' && value.trim().length > 0;
+    const named = item => nonBlank(item?.name);
+    const typed = item => named(item) && nonBlank(item.type);
+    return layout && (!Object.hasOwn(layout, 'id') || layout.id === id)
+      && ['walls','water','bridges','gates','districts','landmarks'].every(key => Array.isArray(layout[key]))
+      && layout.districts.length > 0
+      && layout.walls.every(w => path(w?.points,2))
+      && layout.water.every(w => typed(w) && path(w.polygon,3))
+      && layout.bridges.every(b => named(b) && path(b.points,2))
+      && layout.gates.every(g => named(g) && point(g.position))
+      && layout.districts.every(d => typed(d) && path(d.polygon,3) && Number.isFinite(d.density) && d.density > 0)
+      && layout.landmarks.every(l => typed(l) && point(l.position));
+  }
   function loadLayout(id) {
     if (!id || !/^[a-z0-9][a-z0-9_-]*$/i.test(id)) return null;
     if (!layoutRequests.has(id)) layoutRequests.set(id,root.fetch(new URL('data/city_layouts/'+id+'.json',modulesUrl))
-      .then(response => {
+      .then(async response => {
         if (response.status === 404) return null;
         if (!response.ok) throw new Error('Plantilla '+id+' — HTTP '+response.status);
-        return response.json();
-      }).catch(error => { layoutRequests.delete(id); throw error; }));
+        const layout = await response.json();
+        if (!validLayout(layout, id)) throw new Error('Plantilla inválida: '+id);
+        return layout;
+      }).catch(() => { layoutRequests.delete(id); return null; }));
     return layoutRequests.get(id);
   }
 
   let worldTransition = false;
-  async function visitWorld(session, {atlas, report}) {
+  function checkRouteScene(old, session, origin, returning = false) {
+    const current = returning ? old?.routeContext?.session : old?.worldSession;
+    const nodeId = returning ? old?.routeContext?.origin : old?.map?.worldNodeId;
+    if (!session || !old?.live || root.FHMundo !== old || current !== session ||
+        nodeId !== origin || session.nodeId !== origin || session.map?.world?.meta?.id !== 'eirden' ||
+        (!returning && old.routeContext)) throw new Error('El origen del tramo ya no está activo.');
+    if (session.busy || old.mounted) throw new Error('Termina el viaje o desmonta antes de cambiar de escena.');
+  }
+
+  // Prepara la llegada sin guardar la posición de entrada en la partida del lugar.
+  function arrivalSeed(map, edge, snapshot, storage, clock) {
+    const named = v => typeof v === 'string' && v.trim().length > 0;
+    const point = v => Array.isArray(v) && v.length === 2 && Number.isFinite(v[0]) && Number.isFinite(v[1]);
+    if (!named(map?.id) || !named(edge?.edgeId) || !named(edge.from) || !named(edge.to) ||
+        edge.from === edge.to || map.worldNodeId !== edge.to || !Array.isArray(map.routeExits)) {
+      throw new Error('Destino de llegada inválido.');
+    }
+    const exits = map.routeExits.filter(e => e?.edgeId === edge.edgeId && e.to === edge.from);
+    if (exits.length !== 1) throw new Error('Hace falta una única salida de regreso.');
+    const {at, inside, normal, width} = exits[0];
+    const size = map.land?.size;
+    if (!point(at) || !point(inside) || !point(normal) || !Number.isFinite(width) || width <= .7 ||
+        !Number.isFinite(size) || size <= 7 ||
+        inside.some(v => abs(v) >= size / 2 - 3.5)) {
+      throw new Error('Geometría de llegada inválida.');
+    }
+    const [nx, nz] = normal, dx = inside[0] - at[0], dz = inside[1] - at[1];
+    const depth = dx * nx + dz * nz, lateral = abs(dx * nz - dz * nx);
+    if (abs(hypot(nx, nz) - 1) > 1e-6 || !Number.isFinite(depth) || depth >= 0 || !(lateral <= width / 2 - .35)) {
+      throw new Error('La entrada debe quedar dentro del paso.');
+    }
+
+    const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+    const {hero, life, purse, bag, pack, gear, wear, sky} = snapshot || {};
+    if (![hero, life, bag, pack, gear, wear, sky, sky?.sueno, clock].every(record) ||
+        !named(hero.name) || !Number.isFinite(purse) || purse < 0 ||
+        typeof sky.quiet !== 'boolean' || typeof sky.lantern !== 'boolean' ||
+        ![clock.year, clock.month, clock.day, clock.minutes].every(Number.isFinite)) {
+      throw new Error('Datos de llegada incompletos.');
+    }
+    const writes = {}, tag = 'lumen.' + map.id;
+    function merge(key, patch) {
+      const raw = storage.getItem(key);
+      const previous = raw === null ? {} : JSON.parse(raw);
+      if (!record(previous)) throw new Error('Registro inválido: ' + key);
+      writes[key] = JSON.stringify({...previous, ...patch});
+    }
+    merge('lumen.vida', {[hero.name]:life});
+    merge('lumen.equipo', {[hero.name]:gear});
+    merge('lumen.ropa', {[hero.name]:wear});
+    merge(tag+'.carga', {pack});
+    merge(tag+'.mercado', {purse, bag});
+    merge(tag+'.cielo', {clock, sueno:sky.sueno, quiet:sky.quiet, lantern:sky.lantern});
+    return {entry:{at:[...inside], yaw:atan2(-nx, -nz)}, writes};
+  }
+
+  async function visitRoute(session, destId) {
+    if (worldTransition) throw new Error('Ya hay una transición en curso.');
+    const old = root.FHMundo, origin = session?.nodeId;
+    checkRouteScene(old, session, origin);
+    if (!(origin === 'M3' && destId === 'R01-01' || origin === 'R01-01' && destId === 'M3')) {
+      throw new Error('Este tramo todavía no está disponible.');
+    }
+    worldTransition = true;
+    try {
+      if (!root.FHMundoTramo) await loadWorldScript('fh-mundo-tramo.js');
+      checkRouteScene(old, session, origin);
+      const tramo = root.FHMundoTramo, {nodeById, world} = session.map;
+      const edge = tramo.resolveEdge(session.map, origin, destId);
+      if (edge?.edgeId !== 'R01:1' || edge.type !== 'terrestre' || edge.from !== origin || edge.to !== destId) {
+        throw new Error('No hay un tramo terrestre directo.');
+      }
+      const name = id => Aldea.worldSiteName(nodeById.get(id), world.meta.id);
+      const options = {
+        fromName: name(origin), toName: name(destId),
+        max: 104, river: true, exteriorRelief: {biome: 'bosque', origin: [140, 250]}
+      };
+      const geometry = tramo.buildRouteGeometry(edge, options);
+      const sample = L.terrain({...geometry.land, seed: geometry.seed});
+      const map = tramo.buildRoutePlaceSpec(edge, {...options, vegetation: true, sample});
+      // El último guardado pertenece al asentamiento, antes de preparar el tramo.
+      old.keep();
+      const snapshot = old.routeSnapshot();
+      map.zone = old.map.zone;
+      map.climateLocal = old.map.climateLocal;
+      map.start = {...old.map.start, clock:{...snapshot.sky.clock}};
+      const routeContext = {session, edge, origin, entry:map.spots.entry, snapshot};
+      return await swapScene(old, {map, routeContext, who:snapshot.hero}, map.name,
+        () => checkRouteScene(old, session, origin));
+    } finally { worldTransition = false; }
+  }
+
+  async function cancelRoute() {
+    const context = root.FHMundo?.routeContext;
+    if (!context) throw new Error('No hay un tramo activo.');
+    checkRouteScene(root.FHMundo, context.session, context.origin, true);
+    return visitWorld(context.session, {returning:true});
+  }
+
+  async function completeRoute() {
+    if (worldTransition) throw new Error('Ya hay una transición en curso.');
+    const old = root.FHMundo, context = old?.routeContext;
+    const {session, origin, edge} = context || {};
+    checkRouteScene(old, session, origin, true);
+    const routeMap = old.map, worldMap = session.map, to = edge?.to;
+    const direct = leg => leg?.edgeId === 'R01:1' && leg.from === origin && leg.to === to;
+    function valid(busy) {
+      const exit = routeMap?.spots?.exit?.at, me = old.me;
+      return old.live && root.FHMundo === old && old.routeContext === context && old.map === routeMap &&
+        context.session === session && context.origin === origin && context.edge === edge &&
+        session.map === worldMap && worldMap.world.meta.id === 'eirden' && session.nodeId === origin &&
+        session.busy === busy && !old.mounted && me?.mode === 'ground' &&
+        direct(edge) && edge.type === 'terrestre' && direct(routeMap.route) && routeMap.route.type === edge.type &&
+        Array.isArray(exit) && exit.length === 2 && exit.every(Number.isFinite) &&
+        Number.isFinite(me.pos?.[0]) && Number.isFinite(me.pos[2]) &&
+        hypot(me.pos[0] - exit[0], me.pos[2] - exit[1]) <= 1;
+    }
+    if (!(origin === 'M3' && to === 'R01-01' || origin === 'R01-01' && to === 'M3') || !valid(false)) {
+      throw new Error('Debes estar a pie en la salida del tramo piloto.');
+    }
+    const route = session.router().findRoute(origin, to);
+    if (route?.legs?.length !== 1 || !direct(route.legs[0])) throw new Error('El tramo directo ya no está disponible.');
+
+    worldTransition = true;
+    let tx, store, scene, warning, durable = false;
+    try {
+      old.suspendAtlasScene(true);
+      const snapshot = old.routeSnapshot();
+      tx = await session.prepareJourney(to, () => !valid(true));
+      function validate() {
+        if (!valid(true) || tx.arrived !== true || tx.session.nodeId !== to) {
+          throw new Error('El viaje no terminó en la salida prevista.');
+        }
+      }
+      validate();
+      const passenger = tx.session.traveler();
+      const contents = bag => Object.keys(bag).sort().map(key => [key, bag[key]]);
+      const carried = contents(snapshot.bag), expected = contents(passenger.bag);
+      if (snapshot.purse !== passenger.purse || carried.length !== expected.length ||
+          carried.some(([key, value], i) => key !== expected[i][0] || value !== expected[i][1])) {
+        throw new Error('La bolsa del tramo difiere de la del viajero.');
+      }
+      const node = worldMap.nodeById.get(to);
+      if (node?.id !== to) throw new Error('No existe el asentamiento de llegada.');
+      const id = 'abierto-' + PT.sum(JSON.stringify([worldMap.world.meta.id, to]));
+      const [planner, template] = await Promise.all([loadSettlement(), loadLayout(node.cityLayoutId)]);
+      validate();
+      const waters = (node.waterIds || []).map(key => worldMap.waterById.get(key)).filter(Boolean);
+      function build(layout) {
+        const plan = planner.plan(worldMap.world.meta.id, node, layout);
+        if (layout != null && !plan?.buildings?.some(b => b && !b.compact)) return null;
+        return Aldea.worldSite(node, waters, id, plan, planner);
+      }
+      let map;
+      if (template != null) {
+        try { map = build(template); }
+        catch { /* El asentamiento puede construirse sin plantilla. */ }
+        if (!map) layoutRequests.delete(node.cityLayoutId);
+      }
+      map ||= build(null);
+      if (map?.id !== id) throw new Error('Identificador de llegada inválido.');
+      const facade = preparedSession(session, tx.session);
+      store = stagedSceneStorage(root.localStorage);
+      const seed = arrivalSeed(map, edge, snapshot, store.storage, tx.session.clock());
+      for (const [key, value] of Object.entries(seed.writes)) store.storage.setItem(key, value);
+      scene = await swapScene(old, {map, who:snapshot.hero, worldSession:facade.session,
+        arrivalEntry:seed.entry, arrivalStore:store.storage}, node.name, validate, incoming => {
+        validate();
+        if (!incoming.live || incoming.map !== map || incoming.worldSession !== facade.session) {
+          throw new Error('La escena de llegada cambió durante el viaje.');
+        }
+        const result = tx.commit({requireSaved:true});
+        if (result?.saved !== true) throw new Error('No se pudo confirmar la llegada.');
+        durable = true;
+        scene = incoming;
+        facade.activate();
+        try {
+          const flush = store.activate();
+          if (!flush.ok) warning = flush;
+        } catch (error) { warning = error; }
+      });
+      root.localStorage.setItem(WHERE, id);
+      const url = new URL(root.location.href);
+      url.searchParams.set('mapa', id);
+      url.searchParams.delete('zona');
+      root.history.replaceState(root.history.state, '', url.href);
+    } catch (error) {
+      if (!durable) {
+        tx?.discard();
+        store?.discard();
+        if (old.live && root.FHMundo === old) old.suspendAtlasScene(false);
+        throw error;
+      }
+      if (root.FHMundo !== scene) throw new Error('Viaje guardado; vuelve a abrir el asentamiento de destino', {cause:error});
+      warning = error;
+    } finally { worldTransition = false; }
+    if (warning) {
+      console.warn('[Lumen tramo] llegada guardada', warning);
+      try { scene.trato.note('Viaje guardado. No se pudo completar la actualización local del asentamiento.'); }
+      catch { /* El aviso también queda en consola. */ }
+    }
+    return scene;
+  }
+
+  // Entrada exclusiva de QA. La clave ordinaria sigue determinando la semilla del terreno.
+  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false, gardenPilot = false} = {}) {
+    const fail = reason => ({ok:false, reason});
+    if (explicitQa !== true) return fail('explicit_qa_required');
+    if (gardenPilot === true && defensePilot === true) return fail('incompatible_pilots');
+    if (worldId !== 'eirden' || node?.type !== 'pueblo' || !node.id) return fail('unsupported_node');
+    if (template != null || node.cityLayoutId != null || node.waterIds?.length) return fail('unsupported_layout');
+    try {
+      const baseline = planner.plan(worldId, node, null);
+      if (!baseline?.geometry || !baseline.key) return fail('baseline_failed');
+      if (baseline.geometry.water?.length || baseline.geometry.roadGraph) return fail('unsupported_layout');
+      const ctx = Aldea.roadContext(node, baseline, planner, L);
+      if (!ctx?.sampler || typeof ctx.clearCorridor !== 'function') return fail('terrain_required');
+      const services = ['posada', 'tienda', 'almacen', 'cuartel', 'herreria'];
+      const footprints = {};
+      for (const kind of ['home', ...services]) {
+        const box = Aldea.siteFootprint(node, baseline, L, kind, {graph:true});
+        if (!box) return fail('invalid_footprints');
+        footprints[kind] = box;
+      }
+      const candidate = planner.plan(worldId, node, null, {
+        terrainFor:() => ctx.sampler, clearCorridor:ctx.clearCorridor,
+        extendDistricts:true, generateLots:true, footprints
+      });
+      const graph = candidate?.geometry?.roadGraph, draft = candidate?.terrainLotDraft;
+      if (!graph?.links?.length || !graph.points?.length || candidate.geometry.blocked ||
+          graph !== candidate.terrainRoadDraft?.graph) {
+        return fail(candidate?.terrainRoadDraft?.reason || draft?.reason || 'road_graph_required');
+      }
+      if (candidate.key !== baseline.key) return fail('key_mismatch');
+      if (draft?.reason !== null) return fail(draft?.reason || 'lots_required');
+      const {buildings} = candidate;
+      if (!Array.isArray(buildings) || !buildings.every(lot => lot?.compact === false && lot.access)) return fail('invalid_access');
+      if (buildings.filter(lot => lot.service).length !== services.length ||
+          !services.every(id => buildings.filter(lot => lot.service === id).length === 1)) return fail('invalid_services');
+      const targets = draft.targets;
+      if (!Array.isArray(targets) || targets.length !== baseline.geometry.districts.length ||
+          !targets.every((target, i) => target === baseline.buildings.filter(b => b.district === i).length &&
+            buildings.filter(b => b.district === i).length >= target)) return fail('district_deficit');
+      const plan = {...candidate, cacheKey:'graph-pilot-v1'};
+      const isolatedId = 'abierto-' + PT.sum(JSON.stringify([worldId, node.id])) + '-qa-graph-v1';
+      const map = Aldea.worldSite(node, [], isolatedId, plan, planner);
+      if (map?.id !== isolatedId) return fail('invalid_site');
+      if (gardenPilot === true || (defensePilot === true && buildings.length <= 200 && !plan.geometry.water?.length)) {
+        const place = gardenPilot === true ? L.place(map) :
+          L.place({...map, things:map.things.filter(t => !(t.kind === 'muralla' && !t.plain))});
+        const solids = [...place.space.all].filter(s => !s.ghost && !s.hidden);
+        const paths = map.land.marks.filter(m => m.kind === 'camino');
+        function clearBox(bounds, m = 0, allowRoad = false) {
+            if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite) ||
+                !Number.isFinite(m) || m < 0) return false;
+            const [x0,z0,x1,z1] = bounds, box = [x0-m,z0-m,x1+m,z1+m];
+            const x = (x0+x1)/2, z = (z0+z1)/2, r = max((x1-x0)/2,(z1-z0)/2)+m;
+            const {land, bound} = place, {step, half} = land ?? {};
+            if (x0 >= x1 || z0 >= z1 || ![x,z,r,bound,half,step].every(Number.isFinite) ||
+                step <= 0 || half <= 0 || bound <= 0 || box.some(v => abs(v) > min(bound,half))) return false;
+            const hit = solids.some(s => s.hi[0] >= box[0] && s.lo[0] <= box[2] &&
+              s.hi[2] >= box[1] && s.lo[2] <= box[3]);
+            if (hit) return false;
+            const road = !allowRoad && paths.some(p => planner.segments(p.points).some(([a,b]) =>
+              planner.project([x,z],a,b).d <= r+p.w/2));
+            if (road || typeof land.water !== 'function' || typeof land.getWaterInfo !== 'function') return false;
+            const overlaps = b => b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1];
+            if (!Array.isArray(land.polygonWaters) || !Array.isArray(land.rivers)) return false;
+            for (const water of land.polygonWaters) {
+              const b = water?.bounds;
+              if (!Array.isArray(b) || b.length !== 4 || ![...b].every(Number.isFinite) ||
+                  b[0] >= b[2] || b[1] >= b[3] || overlaps(b)) return false;
+            }
+            for (const river of land.rivers) {
+              if (!Number.isFinite(river?.w) || river.w <= 0 || !Array.isArray(river.points) ||
+                  river.points.length < 2 || ![...river.points].every(p => Array.isArray(p) && p.length === 2 &&
+                    Number.isFinite(p[0]) && Number.isFinite(p[1]))) return false;
+              const h = river.w/2+1;
+              for (const [a,b] of planner.segments(river.points)) {
+                if (overlaps([min(a[0],b[0])-h,min(a[1],b[1])-h,max(a[0],b[0])+h,max(a[1],b[1])+h])) return false;
+              }
+            }
+            // Desde el centro a paso de malla, con los bordes exactos incluso si el paso no divide la caja.
+            const nx = Math.ceil((box[2]-box[0])/(2*step)), nz = Math.ceil((box[3]-box[1])/(2*step));
+            const samples = (2*nx+1)*(2*nz+1);
+            if (nx < 1 || nz < 1 || !Number.isFinite(samples) || samples > 4096) return false;
+            for (let j = -nz; j <= nz; j++) {
+              const pz = j === -nz ? box[1] : j === nz ? box[3] : z+j*step;
+              for (let i = -nx; i <= nx; i++) {
+                const px = i === -nx ? box[0] : i === nx ? box[2] : x+i*step;
+                if (land.water(px,pz) !== -Infinity) return false;
+                const info = land.getWaterInfo(px,pz);
+                if (info?.type !== 'none' || info.depth !== 0) return false;
+              }
+            }
+            return true;
+        }
+        if (gardenPilot === true) {
+          const heightAt = (x,z) => place.land.ground(x,z).y;
+          function clearCorridor({from, to, widthMeters}) {
+            const [x,z] = from, dx = to[0]-x, dz = to[1]-z, r = widthMeters/2;
+            const steps = Math.ceil(hypot(dx,dz)/.2);
+            if (!Number.isSafeInteger(steps) || steps < 1 || !Number.isFinite(r) || r <= 0) return false;
+            for (let i = 0; i <= steps; i++) {
+              const px = x+dx*i/steps, pz = z+dz*i/steps;
+              if (!clearBox([px-r,pz-r,px+r,pz+r], 0, true)) return false;
+            }
+            return true;
+          }
+          const res = planner.reservePublicGarden(plan, {
+            type:node.type, template:false, footprints, heightAt, clearCorridor,
+            clearFootprint:({bounds,marginMeters}) => Number.isFinite(marginMeters) && clearBox(bounds,marginMeters)
+          });
+          if (res?.ok !== true || !res.garden?.access) return fail(res?.reason || 'garden_failed');
+          const kit = Aldea.gardenKit(res, plan.scale, {
+            zone:map.zone, seed:map.seed, border:true, heightAt,
+            clearFootprint:({x,z,r}) => clearBox([x-r,z-r,x+r,z+r])
+          });
+          if (kit?.reason || !kit?.props?.length || !kit.marks?.length) return fail(kit?.reason || 'garden_kit_failed');
+          const gardenPlan = {...plan, cacheKey:plan.cacheKey + '-garden-v1', garden:res.garden};
+          const gardenMap = {...map, id:isolatedId + '-garden-v1', localPlan:gardenPlan,
+            things:[...map.things,...kit.props], land:{...map.land, marks:[...map.land.marks,...kit.marks]}};
+          return {ok:true, map:gardenMap, plan:gardenPlan};
+        }
+        const defenses = planner.planSettlementDefenses(plan, {
+          worldId:'eirden', type:node.type, template:false,
+          clearFootprint:({bounds,marginMeters} = {}) => Number.isFinite(marginMeters) && clearBox(bounds,marginMeters)
+        });
+        if (defenses?.ok !== true) return fail(defenses?.reason || 'defenses_failed');
+        const defensePlan = {...plan, cacheKey:plan.cacheKey + '-defense-v1', geometry:{...plan.geometry, defenses}};
+        const defenseId = isolatedId + '-defense-v1';
+        const defenseMap = Aldea.worldSite(node, [], defenseId, defensePlan, planner);
+        if (defenseMap?.id !== defenseId) return fail('invalid_site');
+        return {ok:true, map:defenseMap, plan:defensePlan};
+      }
+      return {ok:true, map, plan};
+    } catch {
+      return fail('graph_pilot_failed');
+    }
+  }
+
+  async function visitWorld(session, {atlas, report, returning = false}) {
     const old = root.FHMundo, node = session.map.nodeById.get(session.nodeId);
     if (worldTransition || session.busy || old?.worldSession?.busy) throw new Error('Espera a que termine la transición del mundo.');
+    if (old?.routeContext && !returning) throw new Error('Cancela el tramo antes de cambiar de asentamiento.');
     if (old?.mounted) throw new Error('Desmonta antes de entrar al asentamiento.');
     if (!node) throw new Error('El asentamiento activo no existe: ' + session.nodeId);
     const id = 'abierto-' + PT.sum(JSON.stringify([session.map.world.meta.id, node.id]));
-    let planner, plan;
+    function buildSpec(planner, template) {
+      const plan = planner.plan(session.map.world.meta.id,node,template);
+      if (template != null && !plan?.buildings?.some(b => b && !b.compact)) return null;
+      if (old?.live && old.worldSession === session && old.map.localPlan?.key === plan.key) return {reuse:true};
+      const waters = (node.waterIds || []).map(key => session.map.waterById.get(key)).filter(Boolean);
+      return {map:Aldea.worldSite(node, waters, id, plan, planner)};
+    }
+    let spec;
     worldTransition = true;
     try {
-      const [module,template] = await Promise.all([loadSettlement(),loadLayout(node.cityLayoutId)]);
-      planner = module;
-      plan = planner.plan(session.map.world.meta.id,node,template);
+      const [planner,template] = await Promise.all([loadSettlement(),loadLayout(node.cityLayoutId)]);
+      if (template != null) {
+        try { spec = buildSpec(planner,template); }
+        catch { /* La plantilla puede pasar la validación y fallar al construir el asentamiento. */ }
+        if (!spec) layoutRequests.delete(node.cityLayoutId);
+      }
+      spec ||= buildSpec(planner,null);
     } finally { worldTransition = false; }
-    if (old?.live && old.worldSession === session && old.map.localPlan?.key === plan.key) {
+    if (spec.reuse) {
       if (atlas) old.openAtlas(report); else old.panel(false);
       return old;
     }
-    const map = Aldea.worldSite(node, (node.waterIds || []).map(key => session.map.waterById.get(key)).filter(Boolean), id, plan, planner);
-    const stage = doc.getElementById('mundo'), canvas = stage.querySelector(':scope > canvas'), hud = stage.querySelector(':scope > .m-hud');
-    const incomingCanvas = canvas.cloneNode(false), incomingHud = hud.cloneNode(false);
-    const note = hud.querySelector('.m-note');
-    incomingHud.className = 'm-hud';
-    if (note) incomingHud.append(note.cloneNode(false));
-    const controller = new AbortController();
-    let scene, timeout;
     worldTransition = true;
-    old?.suspendAtlasScene(true);
-    incomingCanvas.style.visibility = incomingHud.style.visibility = 'hidden';
-    stage.prepend(incomingCanvas, incomingHud);
+    let scene;
     try {
-      scene = start({map, worldSession: session, restoreWorld: false, controller, preparing: true});
-      const loaded = await Promise.race([scene.sceneReady, new Promise(resolve => {
-        timeout = root.setTimeout(() => resolve(false), 20000);
-      })]);
-      if (!loaded || !scene.me) throw new Error('El personaje o el escenario 3D no terminó de cargar.');
-    } catch (cause) {
-      try { if (scene) scene.stop(false); else controller.abort(); }
-      finally {
-        incomingCanvas.remove(); incomingHud.remove();
-        old?.suspendAtlasScene(false); old?.view.size();
-      }
-      throw new Error('No se pudo abrir ' + node.name + ': ' + (cause.message || String(cause)), {cause});
-    } finally {
-      root.clearTimeout(timeout); worldTransition = false;
-    }
-    try { if (old?.live) old.stop(); }
-    catch (error) { console.warn('[Lumen atlas] cerrar escenario anterior',error); }
-    root.FHMundo = scene;
-    canvas.remove(); hud.remove();
-    incomingCanvas.style.visibility = incomingHud.style.visibility = '';
-    scene.suspendAtlasScene(false);
+      const validate = returning ? () => checkRouteScene(old, session, node.id, true) : null;
+      validate?.();
+      scene = await swapScene(old, {map:spec.map, worldSession:session}, node.name, validate);
+    } finally { worldTransition = false; }
+    if (returning) return scene;
     try {
       root.localStorage.setItem(WHERE,id);
       const url = new URL(root.location.href);
@@ -148,19 +495,148 @@
     return scene;
   }
 
+  const activeTravelSessions = new WeakMap();
+  function preparedSession(real, staged) {
+    real = activeTravelSessions.get(real) || real;
+    let active = false;
+    function activate() { if (!active) activeTravelSessions.set(session, real); active = true; }
+    const blocked = () => new Error('Espera a que se confirme el viaje.');
+    const session = {
+      get map() { return active ? real.map : staged.map; },
+      get catalogs() { return active ? real.catalogs : staged.catalogs; },
+      router(...args) {
+        if (!active) throw blocked();
+        return real.router(...args);
+      },
+      save(...args) { return active ? real.save(...args) : false; },
+      journey(...args) { return active ? real.journey(...args) : Promise.reject(blocked()); },
+      prepareJourney(...args) { return active ? real.prepareJourney(...args) : Promise.reject(blocked()); },
+      localSync(...args) { return active ? real.localSync(...args) : false; },
+      orders(...args) { return active ? real.orders(...args) : []; },
+      get state() { return active ? real.state : staged.state; },
+      get nodeId() { return active ? real.nodeId : staged.nodeId; },
+      get busy() { return active ? real.busy : true; },
+      clock(...args) { return active ? real.clock(...args) : staged.clock(); },
+      traveler(...args) { return active ? real.traveler(...args) : staged.traveler(); }
+    };
+    return {session, activate};
+  }
+
+  function stagedSceneStorage(base) {
+    const overlay = new Map();
+    let status = 'prepared';
+
+    function write(key, value) {
+      if (status === 'discarded') return;
+      overlay.set(key, value);
+      if (status === 'active') {
+        if (value === null) base.removeItem(key);
+        else base.setItem(key, value);
+        overlay.delete(key);
+      }
+    }
+
+    const storage = {
+      getItem(key) {
+        key = String(key);
+        return overlay.has(key) ? overlay.get(key) : base.getItem(key);
+      },
+      setItem(key, value) { write(String(key), String(value)); },
+      removeItem(key) { write(String(key), null); }
+    };
+
+    // El viaje ya es durable. Sólo quedan pendientes las claves que fallen.
+    function activate() {
+      if (status === 'discarded') return {ok: false, discarded: true};
+      status = 'active';
+      const errors = [];
+      for (const [key, value] of overlay) {
+        try { write(key, value); }
+        catch (error) { errors.push({key, error}); }
+      }
+      return {ok: errors.length === 0, errors};
+    }
+
+    function discard() {
+      if (status !== 'prepared') return;
+      overlay.clear();
+      status = 'discarded';
+    }
+
+    return {storage, activate, discard};
+  }
+
+  async function swapScene(old, options, name, validate, beforeActivate = null) {
+    const stage = doc.getElementById('mundo'), canvas = stage.querySelector(':scope > canvas'), hud = stage.querySelector(':scope > .m-hud');
+    const incomingCanvas = canvas.cloneNode(false), incomingHud = hud.cloneNode(false);
+    const note = hud.querySelector('.m-note');
+    incomingHud.className = 'm-hud';
+    if (note) incomingHud.append(note.cloneNode(false));
+    const controller = new AbortController();
+    let scene, timeout;
+    old?.suspendAtlasScene(true);
+    incomingCanvas.style.visibility = incomingHud.style.visibility = 'hidden';
+    stage.prepend(incomingCanvas, incomingHud);
+    try {
+      scene = start({...options, restoreWorld: false, controller, preparing: true});
+      const loaded = await Promise.race([scene.sceneReady, new Promise(resolve => {
+        timeout = root.setTimeout(() => resolve(false), 20000);
+      })]);
+      validate?.();
+      if (!loaded || !scene.me) throw new Error('El personaje o el escenario 3D no terminó de cargar.');
+      // beforeActivate debe ejecutarse de forma síncrona antes de cerrar la escena anterior.
+      if (beforeActivate !== null) {
+        if (Object.prototype.toString.call(beforeActivate) === '[object AsyncFunction]') {
+          throw new TypeError('beforeActivate debe ser síncrono.');
+        }
+        const result = beforeActivate(scene);
+        if (typeof result?.then === 'function') {
+          if (result instanceof Promise) result.catch(() => {});
+          throw new TypeError('beforeActivate debe ser síncrono.');
+        }
+      }
+    } catch (cause) {
+      try { if (scene) scene.stop(false); else controller.abort(); }
+      finally {
+        incomingCanvas.remove(); incomingHud.remove();
+        old?.suspendAtlasScene(false); old?.view.size();
+      }
+      throw new Error('No se pudo abrir ' + name + ': ' + (cause.message || String(cause)), {cause});
+    } finally {
+      root.clearTimeout(timeout);
+    }
+    try { if (old?.live) old.stop(!options.routeContext && !old.routeContext); }
+    catch (error) { console.warn('[Lumen atlas] cerrar escenario anterior',error); }
+    root.FHMundo = scene;
+    canvas.remove(); hud.remove();
+    incomingCanvas.style.visibility = incomingHud.style.visibility = '';
+    scene.suspendAtlasScene(false);
+    return scene;
+  }
+
   // mesa: cómo se juega desde una partida de Lumen. {salir: volver a la partida, dirige: si es quien dirige, solo: si juega por su cuenta}. Sin ella, es el banco de pruebas.
   let mesa = null;
-  function start({map = chosen(), forceSoft = false, who = null, mesa: from = mesa, worldSession = null, restoreWorld = true, controller, preparing = false} = {}) {
+  function start({map = chosen(), forceSoft = false, who = null, mesa: from = mesa, worldSession = null, routeContext = null, arrivalStore = null, arrivalEntry = null, restoreWorld = true, controller, preparing = false} = {}) {
+    if (arrivalEntry !== null && (routeContext || !preparing || !arrivalStore || worldSession?.busy !== true)) throw new Error('La entrada requiere una llegada en preparación.');
     mesa = from; const banco = !mesa, manda = banco || !!mesa.dirige || !!mesa.solo;
     let pausedForAtlas = preparing, committed = !preparing;
     const ends = controller ?? new AbortController(), {signal} = ends, tag = map.id || 'campo', worldNodeId = map.worldNodeId;
     const stage = doc.getElementById('mundo'), canvas = stage.querySelector('canvas'), hud = stage.querySelector('.m-hud'), note = stage.querySelector('.m-note'), THREE = root.THREE;
     const place = L.place(map), view = V.create({THREE, canvas, place, forceSoft}), shop = A.workshop({win: root}), taller = shop; let serial = 0;
     // Lo que cambió en este lugar, y el cuerpo de quien juega entre pelea y pelea.
-    const SAVED = `lumen.${tag}.partida`, open_ = k => { try { return JSON.parse(root.localStorage.getItem(k)); } catch { return null; } }, estado = PT.place(open_(SAVED)), bodies = (v => v && typeof v === 'object' && !Array.isArray(v) ? v : {})(open_('lumen.vida')); let vida_ = null, blackout = 0, combate = null;
+    // La escena piloto tiene su propio almacén, sin tocar los datos persistentes del asentamiento.
+    const snapshot = routeContext?.snapshot, memory = new Map();
+    const routeStore = routeContext ? {getItem: k => memory.get(k) ?? null, setItem: (k,v) => memory.set(k,String(v)), removeItem: k => memory.delete(k)} : null;
+    const sceneStorage = () => routeStore || arrivalStore || root.localStorage;
+    if (snapshot) for (const [key,value] of Object.entries({
+      'lumen.vida': {[snapshot.hero.name]:snapshot.life}, 'lumen.equipo': {[snapshot.hero.name]:snapshot.gear},
+      'lumen.ropa': {[snapshot.hero.name]:snapshot.wear}, [`lumen.${tag}.carga`]: {pack:snapshot.pack},
+      [`lumen.${tag}.mercado`]: {purse:snapshot.purse,bag:snapshot.bag}, [`lumen.${tag}.cielo`]: snapshot.sky
+    })) routeStore.setItem(key,JSON.stringify(value));
+    const SAVED = `lumen.${tag}.partida`, open_ = k => { try { return JSON.parse(sceneStorage().getItem(k)); } catch { return null; } }, estado = PT.place(open_(SAVED)), bodies = (v => v && typeof v === 'object' && !Array.isArray(v) ? v : {})(open_('lumen.vida')); let vida_ = null, blackout = 0, combate = null;
     const life = () => { const k = [hero.name, hero.classId, D.levelOf(hero), hero.str, hero.dex, hero.con, hero.int, hero.wis, hero.cha, hero.weaponId].join(); if (vida_?.key !== k) { if (vida_) bodies[vida_.name] = vida_.save(); vida_ = D.vida(hero, bodies[hero.name]); vida_.key = k; vida_.name = hero.name; } return vida_; }, die = s => 1 + floor(Math.random() * s);
-    function preserve() { if (!alive || !me) return; if (['ground', 'rest'].includes(me.mode) && !combate?.on && !maker) { const p = me.rest?.from || me.pos; estado.at = p.map(v => +v.toFixed(2)); estado.yaw = +me.yaw.toFixed(2); } if(riding.current){const safe=riding.safePlayer(me);if(safe){estado.at=safe.map(v=>+v.toFixed(2));estado.yaw=+me.yaw.toFixed(2);}} if (bienes) estado.bienes = bienes.save(); bodies[life().name] = life().save(); try { root.localStorage.setItem(RIDE,JSON.stringify(riding.save())); root.localStorage.setItem(SAVED, JSON.stringify(estado.save())); root.localStorage.setItem('lumen.vida', JSON.stringify(bodies)); } catch {} }
-    const party = root.FHMundoJuntos?.session_ || null, allies = new Map(); let hero = {...READY[0], ...(who || read() || {})}, sheet, me, body = null, limbs = null, shade = view.blob(), asked = 0, alive = true;
+    function preserve() { if (routeContext || (arrivalStore && !committed) || !alive || !me) return; if (['ground', 'rest'].includes(me.mode) && !combate?.on && !maker) { const p = me.rest?.from || me.pos; estado.at = p.map(v => +v.toFixed(2)); estado.yaw = +me.yaw.toFixed(2); } if(riding.current){const safe=riding.safePlayer(me);if(safe){estado.at=safe.map(v=>+v.toFixed(2));estado.yaw=+me.yaw.toFixed(2);}} if (bienes) estado.bienes = bienes.save(); bodies[life().name] = life().save(); try { (arrivalStore || root.localStorage).setItem(RIDE,JSON.stringify(riding.save())); (arrivalStore || root.localStorage).setItem(SAVED, JSON.stringify(estado.save())); (arrivalStore || root.localStorage).setItem('lumen.vida', JSON.stringify(bodies)); } catch {} }
+    const party = routeContext ? null : root.FHMundoJuntos?.session_ || null, allies = new Map(); let hero = {...READY[0], ...(who || read() || {})}, sheet, me, body = null, limbs = null, shade = view.blob(), asked = 0, alive = true;
     const I = root.FHMundoMarco, sobre = root.FHMundoCabeza.create({doc, hud, screen: p => view.screen(p), now: () => root.performance.now(), icon: id => I.icon(doc, id)}), crown = () => [me.pos[0], me.pos[1] - (me.lift || 0) + body.height * (1 - .3 * (me.crouch || 0) - .6 * (me.prone || 0)) + .14, me.pos[2]], {say, log} = I.teller({doc, note, dice: d => { if (!me || !body || sueno?.asleep) return false; sobre.check(d, crown); return true; }, now: () => root.performance.now(), timer: (f, t) => root.setTimeout(f, t), clock: () => sky?.view?.clock || ''});
     function told(e) {
       if (e.kind === 'caida' && e.dice && combate) { let n = 0; for (let i = 0; i < e.dice; i++) n += die(6); combate.hurt(e.half ? floor(n / 2) : n); }
@@ -178,12 +654,12 @@
     const roll = () => 1 + floor(Math.random() * 20), luck = () => { const v = roll(); return v === 1 && hero?.lucky ? roll() : v; }; // la suerte de los medianos: un 1 se repite
 
     // ---- la hora, el clima y las luces
-    const AIR = `lumen.${tag}.cielo`, stored = (() => { try { return JSON.parse(root.localStorage.getItem(AIR)) || null; } catch { return null; } })();
-    let red = null, redError = false; const lone = map.aldea && !worldSession ? root.FHMundoRed?.traveler(root.localStorage) : null, date0 = worldSession?.clock() || lone?.clock || stored?.clock || map.start?.clock; // fuera de la red, la bolsa y el reloj vienen con quien viaja
-    if (map.city && ['puerto','villa','odhar'].includes(tag)) try {
+    const AIR = `lumen.${tag}.cielo`, stored = open_(AIR);
+    let red = map.caravan?.network || null, redError = false; const lone = !routeContext && map.aldea && !worldSession ? root.FHMundoRed?.traveler(root.localStorage) : null, date0 = worldSession?.clock() || lone?.clock || stored?.clock || map.start?.clock; // fuera de la red, la bolsa y el reloj vienen con quien viaja
+    if (!routeContext && !map.caravan && map.city && ['puerto','villa','odhar'].includes(tag)) try {
       red = root.FHMundoRed.open({storage:root.localStorage,maps:{puerto:MAPS.puerto(),villa:MAPS.villa(),odhar:MAPS.odhar()},current:tag,clock:stored?.clock||map.start?.clock||{year:1492,month:4,day:12,minutes:600}});
     } catch (error) { redError=true; console.error('[Eirden abasto]',error); }
-    const keep = () => { if (!alive || !committed) return; try { root.localStorage.setItem(AIR, JSON.stringify({...sky.save(), sueno: sueno.save(), quiet, lantern: mine.on})); } catch {} if (worldSession) { worldSession.localSync(worldNodeId, sky.game.clock, market); worldSession.save(); } else if(red)red.save(sky.game.clock); else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock}); preserve(); };
+    const keep = () => { if (routeContext || !alive || !committed) return; try { (arrivalStore || root.localStorage).setItem(AIR, JSON.stringify({...sky.save(), sueno: sueno.save(), quiet, lantern: mine.on})); } catch {} if (worldSession) { worldSession.localSync(worldNodeId, sky.game.clock, market); worldSession.save(); } else if(red)red.save(sky.game.clock); else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock}); preserve(); };
     let quiet = !!stored?.quiet; const mine = {p: [0, 0, 0], tone: [1, .66, .32], on: !!stored?.lantern, ...SKY.LANTERN, carried: true}, sky = SKY.create({chill: map.climateLocal ? Aldea.chill(map.zone, date0.month) + ({nieve:-6,templado:15,calor:31}[map.zone] - map.climateLocal.temperatureC) : map.aldea ? Aldea.chill(map.zone, date0.month) : map.chill || 0, saved: red || lone || worldSession ? {...(stored || map.start || {}),clock:red ? red.clock() : date0} : stored || map.start, ...(map.sky && {random: () => map.sky}), speed: () => hero.speed || 30, changed: () => root.setTimeout(keep)}), sparks = []; let rules = sky.rules(), glow = 'clara', walked = null, savedAt = 0; if (map.tempo && !stored) sky.tempo = map.tempo; place.space.rough = () => sky.view.wind > .8 && sky.view.fall > .5 ? 1 : 0;
     const Z = root.FHMundoSueno, sueno = Z.create({saved: stored?.sueno, awake: min(960, (sky.game.clock.minutes - 420 + 1440) % 1440)});
     const sound = root.FHWeatherAudio?.createRuntime({root, outside: () => !me || !place.within(me.pos[0], me.pos[2], me.pos[1] + .5), volume: quiet ? 0 : .5}), lamps = () => [...place.lamps, mine, ...people.map(p => p.lamp).filter(Boolean), ...(party ? [...allies.values()].map(a => a.lamp).filter(Boolean) : []), ...sparks];
@@ -209,7 +685,7 @@
     function flare(p, tone, r = 1) { if (tone === E.TONES.fuego.main) embers.add(p, place.space.floorAt(p[0], p[2], p[1] + .4).y, max(.55, min(1.7, r / 2.2))); const c = new THREE.Color(tone); sparks.push({p: [...p], tone: [c.r, c.g, c.b], on: true, bright: 5, dim: 11, carried: true, hidden: true, life: .7, full: [c.r * 1.3, c.g * 1.3, c.b * 1.3]}); }
     const belt = lantern(); function light(on = !mine.on) { mine.on = on; say(on ? 'Farol encendido: luz clara a 30 pies y tenue otros 30.' : 'Farol apagado.'); keep(); }
     function weather(dt) {
-      if (walked) { const d = hypot(me.pos[0] - walked[0], me.pos[1] - walked[1], me.pos[2] - walked[2]); if (d > 1e-4 && d < .8) sky.move(d); } walked = [...me.pos]; const was = sky.level(), then = sky.view.minute, v = sky.step(dt, sky.tempo === 'vivo' ? trato.flow(dt) : 0), now = sky.level(), dusk = now !== 'clara'; for (const l of place.lamps) l.on = dusk || !!l.fire; if (map.city) { lapse(v, then); if(tick%20===0)unloadingVisual(); } repose(dt, v.minute - then);
+      if (walked) { const d = hypot(me.pos[0] - walked[0], me.pos[1] - walked[1], me.pos[2] - walked[2]); if (!convoy && d > 1e-4 && d < .8) sky.move(d); } walked = [...me.pos]; const was = sky.level(), then = sky.view.minute, v = sky.step(dt, !convoy && sky.tempo === 'vivo' ? trato.flow(dt) : 0), now = sky.level(), dusk = now !== 'clara'; for (const l of place.lamps) l.on = dusk || !!l.fire; if (convoy) logisticsTick(); else if (map.city) { lapse(v, then); if(tick%20===0)unloadingVisual(); } repose(dt, v.minute - then);
       if (tick % 8 === 0) { rules = sky.rules(); glow = lightAt(me.pos, me.height); } if (was !== now && !v.moving) say(now === 'tenue' ? 'La luz baja: penumbra.' : now === 'oscura' ? 'Cae la noche. ' + (sight_().darkvision ? `Sin luz ves a ${Math.round(sight_().darkvision / M.FT)} pies, en grises.` : 'Sin luz solo ves lo que tienes enfrente.') : 'Ya es de día.');
       belt.visible = mine.on; if (mine.on) carry(mine, belt, me, limbs); for (const p of people) if (p.w && p.lantern) { p.lamp ||= {p: [0, 0, 0], tone: [1, .62, .28], ...SKY.LANTERN, carried: true}; p.hung ||= lantern(); p.lamp.on = dusk; p.hung.visible = dusk && p.known; p.lamp.hidden = !p.hung.visible; carry(p.lamp, p.hung, p.w, p.limbs); }
       for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; if ((s.life -= dt) <= 0) sparks.splice(i, 1); else s.tone = s.full.map(c => c * s.life / .7); }
@@ -218,12 +694,12 @@
     /* Descansar y dormir. Sentado o acostado el tiempo corre; acostado y a gusto, primero cabecea y luego se duerme: todo queda a oscuras hasta que despierta. */
     const lids = el('div', 'm-lids'), dream = el('p'), rouse = el('button', '', 'Despertar'); lids.append(el('i'), el('i'), dream, rouse); rouse.type = 'button'; rouse.onclick = () => wake('Te despiertas'); lids.hidden = true; hud.prepend(lids); let plan = null, sleepFor = 0, tried = 0, heard = new Set(), forced = false;
     const inCity = () => sky.tempo === 'vivo' && map.city, here = () => { const p = me.pos, v = sky.view, h = place.within(p[0], p[2], p[1] + .5), r = me.rest, f = place.space.floorAt(p[0], p[2], p[1] + .2), n = f.n || [0, 1, 0]; return {temp: v.temp, bed: !!r && !r.seat.floor && r.seat.kind === 'acuesta', indoors: !!h, covered: view.roof.covered(p), rain: v.fall, damp: v.wet, snow: v.snow, water: max(0, min(9, place.space.water(p[0], p[2]) - p[1] + .02)), soaked: sueno.soaked, slope: hypot(n[0], n[2]), danger: trato.danger > .5}; };
-    function rest(lie, sure = false) { if (!me || sueno.asleep) return; if(riding.current)return disallowRide(); if (lie && !sure && !(me.mode === 'rest' && !me.rest.seat.floor)) return alcoba.ask(() => rest(true, true)); if (me.lying) { me.lie(false); plan = {lie, t: 0}; return; } if (me.mode === 'rest' && !me.rest.seat.floor) return; press.crouch = false; low.setAttribute('aria-pressed', 'false'); me.rug(lie); }
+    function rest(lie, sure = false) { if (routeContext) return; if (!me || sueno.asleep) return; if(riding.current)return disallowRide(); if (lie && !sure && !(me.mode === 'rest' && !me.rest.seat.floor)) return alcoba.ask(() => rest(true, true)); if (me.lying) { me.lie(false); plan = {lie, t: 0}; return; } if (me.mode === 'rest' && !me.rest.seat.floor) return; press.crouch = false; low.setAttribute('aria-pressed', 'false'); me.rug(lie); }
     function doze(n = sueno.need) { sleepFor = n; heard = new Set(); forced = false; me.asleep = true; trato.tiempo.stop(); if (inCity()) trato.tiempo.begin('sueno', n); else sky.wait(n); }
     function wake(why, tone = '') { const r = sueno.wake(); if (!r) return; me.asleep = false; if (inCity()) trato.tiempo.stop(); else sky.halt(); const h = TT.span(r.slept); if (r.long) { life().rest(true, die); combate.vital(); } say(`${why}: dormiste ${h}. ${r.long ? 'Descanso largo completo.' : 'Para un descanso largo hacen falta 6 horas de sueño.'}${r.long && alcoba.quality < .8 ? ' La armadura no te dejó descansar bien.' : ''}`, tone || (r.long ? 'good' : ''), {short: r.long ? `Descanso largo · ${h}` : `Dormiste ${h}`}); keep(); if (tone === 'bad') me.rise(); }
     function repose(dt, gone) {
       const r = me.rest, lying = !!r && r.b >= 1 && !r.up, sitting = !!r && !lying && r.k >= 1 && !r.up, pose = lying ? 'acostado' : sitting ? 'sentado' : 'pie', out = !place.within(me.pos[0], me.pos[2], me.pos[1] + .5), T = trato.tiempo, task = inCity() ? T.task() : null; if (plan && (plan.t += dt) > .2 && me.prone <= 0) { const l = plan.lie; plan = null; me.rug(l); }
-      sueno.pass(gone > 0 && gone < 1440 ? gone : 0, {pose, work: me.speed > 3 ? 2 : me.speed > .3 ? 1 : 0, wet: me.wet / me.height, warm: !out, calm: pose !== 'pie' || task?.what === 'corto', ease: alcoba.quality}); if (sueno.short) { const n = life().rest(false, die); combate.vital(); say(`Descanso corto completo.${n ? ` Recuperas ${n} PG.` : ''}`, 'good', {short: n ? `Descanso corto · +${n} PG` : 'Descanso corto'}); }
+      sueno.pass(gone > 0 && gone < 1440 ? gone : 0, {pose: camp ? "sentado" : pose, work: me.speed > 3 ? 2 : me.speed > .3 ? 1 : 0, wet: me.wet / me.height, warm: !out, calm: !!camp || pose !== 'pie' || task?.what === 'corto', ease: alcoba.quality}); if (sueno.short) { const n = life().rest(false, die); combate.vital(); say(`Descanso corto completo.${n ? ` Recuperas ${n} PG.` : ''}`, 'good', {short: n ? `Descanso corto · +${n} PG` : 'Descanso corto'}); }
       if (sueno.asleep) {
         if (sueno.slept < sleepFor - .5) { if (inCity()) { if (!T.task() && trato.danger < .5) T.begin('sueno', sleepFor - sueno.slept); } else if (!sky.view.moving) sky.wait(sleepFor - sueno.slept); } if (sueno.slept >= sleepFor - .5) wake('Despiertas', 'good'); else if (trato.danger > .5) wake('El peligro te despierta', 'bad'); else if (tick % 20 === 0) { const c = Z.comfort(here()); if (!c.ok && sueno.slept > 1 && !forcedNap) wake('Te despiertas porque ' + c.why[0], 'bad'); else if (out || r?.seat.floor) for (const p of people) if (p.w && p.mind && !p.target && !p.mind.asleep && !heard.has(p) && hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]) < (p.watch && out ? 4 : 1.6) && abs(p.w.pos[1] - me.pos[1]) < 1.5) { heard.add(p); if (p.watch && out && map.city) { trato.voice(p, 'Aquí no se duerme. Vete a la posada.', 'bad'); wake('Un guardia te despierta', 'bad'); break; } const d = min(roll(), roll()) + (wits(hero).passive - 10); if (d >= 12) { wake('Unos pasos te despiertan'); break; } } }
       } else {
@@ -272,6 +748,7 @@
     let maker = null;
     async function preview(h) { const mine = ++asked, made = await dress(profileOf(h), h, [...me.pos], me.yaw, told, null, alcoba.under(h)); if (mine !== asked || !alive || !maker) { made.b.scabbard?.dispose(); made.b.dispose(); shop.drop(made.key); return null; } body.scabbard?.dispose(); body.dispose(); shop.drop(body.key); body = made.b; body.key = made.key; limbs = made.limbs; me.perks = made.w.perks; me.armed = made.w.armed || null; me.drawn = !!me.armed && !!made.w.drawn; me.draw = me.drawn ? 1 : 0; return made.spec; }
     function create(from = null) {
+      if (routeContext) return;
       if (maker || !me || alcoba.busy) return; if (me.mode !== 'ground' || trato.danger > .5) return say('Ponte de pie, en calma y en tierra firme para eso.', 'ya'); if (me.lying) me.lie(false);
       const c = view.cam, was = {yaw: c.yaw, far: c.far, pitch: c.pitch}, old = hero, aim = near => { const w = root.innerWidth, t = root.innerHeight; const low = t <= 480, side = low || w >= 900 && root.matchMedia?.('(pointer:fine)').matches; c.yaw = me.yaw + .3; c.far = (near ? 1.25 : side ? 3.8 : 4.5) * max(.62, min(1.1, body.height / 1.75)); c.pitch = near ? .02 : .12; view.camera.setViewOffset?.(w, t, side ? Math.round(w * (low ? .26 : .19)) : 0, Math.round(t * (side ? near ? -.02 : low ? .03 : .1 : near ? .2 : .27)), w, t); }, end = () => { maker = null; Object.assign(c, was); view.camera.clearViewOffset?.(); };
       // De frente y sin nada en medio: si un poste o un muro tapa, se voltea a donde haya vista limpia. Los demás esperan fuera de cuadro.
@@ -285,14 +762,48 @@
     function cloth(id, at, yaw = 0, size = 1) { const o = doblez?.copy(id); if (!o) return null; const G = o.group, base = o.dispose; veil(o); G.position.set(...at); G.rotation.y = yaw; G.scale.setScalar(size); view.scene.add(G); o.at = {pos: G.position.toArray(), height: .3}; tint(o, o.at); cloths.add(o); o.dispose = () => { cloths.delete(o); base(); }; return o; }
     function air(dt) { if ((clothT -= dt) > 0) return; clothT = .5; for (const o of cloths) { const see = view.eyes.sees(o.at.pos[0], o.at.pos[2], 1); o.group.visible = !!see; if (see) tint(o, o.at); } }
     // Los pozos: nivel, soga y cubeta. Se guarda a qué nivel quedó cada uno.
-    const NIVEL = `lumen.${tag}.pozos`, pozos = root.FHMundoPozo.create({THREE, view, place, fx: {chips: (...a) => fx.chips(...a)}, saved: (() => { try { return JSON.parse(root.localStorage.getItem(NIVEL)); } catch { return null; } })()}); place.pozos = pozos;
-    const SURCO = `lumen.${tag}.arado`, arado = root.FHMundoArado.create({THREE, view, place, fx: {chips: (...a) => fx.chips(...a)}, minute: sky.view.minute || 0, saved: (() => { try { return JSON.parse(root.localStorage.getItem(SURCO)); } catch { return null; } })()}); place.arado = arado;
+    const NIVEL = `lumen.${tag}.pozos`, pozos = root.FHMundoPozo.create({THREE, view, place, fx: {chips: (...a) => fx.chips(...a)}, saved: open_(NIVEL)}); place.pozos = pozos;
+    const SURCO = `lumen.${tag}.arado`, arado = root.FHMundoArado.create({THREE, view, place, fx: {chips: (...a) => fx.chips(...a)}, minute: sky.view.minute || 0, saved: open_(SURCO)}); place.arado = arado;
     // Lo que el taller necesita para dibujar a un héroe: quién es (look), de qué raza y clase, y lo que su kit le pone encima.
     const profileOf = h => ({seed: h.seed || h.name, again: h.again || 0, name: h.name, classId: h.classId, speciesId: h.speciesId, subraceId: h.subraceId || '', ancestry: h.ancestry || '', body: h.body || '', armorId: h.armorId, weaponId: h.weaponId, shield: h.shield, style: h.style || '', tint: h.tint ?? null, outfit: h.outfit || null, plain: !!h.plain, look: h.look || null});
     async function wear(h, keep) {
+      if (routeContext && keep) return false;
       h = RZ.fit(h);
-      const mine = ++asked, at = keep && me ? [...me.pos] : estado.at && max(abs(estado.at[0]), abs(estado.at[2])) < place.bound ? [estado.at[0], place.space.floorAt(estado.at[0], estado.at[2], estado.at[1] + .5).y, estado.at[2]] : (q => [q[0], place.land.ground(...q).y, q[1]])(berth()), yaw = keep && me ? me.yaw : estado.at ? estado.yaw : map.yaw || 0; hud.classList.add('busy');
-      try { const profile = profileOf(h); const under = alcoba.under(h); let full = null, now = null; if (alcoba.saved(h)) { const {look, ...who} = profile, d = await kit({profile: who, look, under}); full = whole(d); if (mine !== asked || !alive || signal.aborted) return false; now = alcoba.load(h, full, d); } const made = await dress(profile, gifted(h), at, yaw, told, now, under); made.w.perks = Abrigo.perks(made.spec, mochila?.clothes); if (mine === asked && !full) alcoba.load(h, made.spec); if (mine !== asked || !alive || signal.aborted) { made.b.scabbard?.dispose(); made.b.dispose(); return; } if (body) { body.scabbard?.dispose(); body.dispose(); shop.drop(body.key); } hero = h; body = made.b; body.key = made.key; me = made.w; limbs = made.limbs; sheet = made.traits; if (committed) { write(h); party?.wear(shown_()); } if (!keep) view.cam.yaw = yaw + PI; card(made.face); combate?.vital(); return true; } catch (error) { console.error('[Lumen campo]', error); say('No se pudo vestir al personaje. Intenta con otro.', 'bad'); if (preparing) throw error; return false; } finally { hud.classList.remove('busy'); }
+      const entry = !keep && !me && arrivalEntry !== null;
+      let at, yaw;
+      if (entry) {
+        const {at: point, yaw: angle} = arrivalEntry;
+        if (!Array.isArray(point) || point.length !== 2 || !Number.isFinite(point[0]) || !Number.isFinite(point[1]) ||
+            !Number.isFinite(angle) || !(max(abs(point[0]), abs(point[1])) < place.bound)) throw new Error('Entrada de llegada inválida.');
+        const [x, z] = point, ground = place.space.ground(x, z);
+        if (!Number.isFinite(ground?.y)) throw new Error('Terreno de llegada inválido.');
+        const floor = place.space.floorAt(x, z, ground.y + .5);
+        if (!Number.isFinite(floor?.y) || (!floor.s && !(Number.isFinite(floor.n?.[1]) && floor.n[1] >= .64)) ||
+            !(place.space.water(x, z) <= floor.y + .12)) throw new Error('Suelo de llegada intransitable.');
+        at = [x, floor.y, z];
+        yaw = angle;
+      } else {
+        at = keep && me ? [...me.pos] : estado.at && max(abs(estado.at[0]), abs(estado.at[2])) < place.bound ? [estado.at[0], place.space.floorAt(estado.at[0], estado.at[2], estado.at[1] + .5).y, estado.at[2]] : (q => [q[0], place.land.ground(...q).y, q[1]])(berth());
+        yaw = keep && me ? me.yaw : estado.at ? estado.yaw : map.yaw || 0;
+      }
+      const mine = ++asked;
+      hud.classList.add('busy');
+      try { const profile = profileOf(h); const under = alcoba.under(h); let full = null, now = null; if (alcoba.saved(h)) { const {look, ...who} = profile, d = await kit({profile: who, look, under}); full = whole(d); if (mine !== asked || !alive || signal.aborted) return false; now = alcoba.load(h, full, d); } const made = await dress(profile, gifted(h), at, yaw, told, now, under); made.w.perks = Abrigo.perks(made.spec, mochila?.clothes); if (mine === asked && !full) alcoba.load(h, made.spec); if (mine !== asked || !alive || signal.aborted) { made.b.scabbard?.dispose(); made.b.dispose(); return; }
+        if (entry) {
+          try {
+            const [x, y, z] = at;
+            if (!at.every(Number.isFinite) || !at.every((v, i) => made.w.pos[i] === v) || made.w.yaw !== yaw ||
+                root.FHMundoRuta.map(place.space, made.w.who, {bound: place.bound}).stand(x, y, z) !== 1) {
+              throw new Error('No hay espacio de pie en la entrada.');
+            }
+          } catch (error) {
+            made.b.scabbard?.dispose();
+            made.b.dispose();
+            shop.drop(made.key);
+            throw error;
+          }
+        }
+        if (body) { body.scabbard?.dispose(); body.dispose(); shop.drop(body.key); } hero = h; body = made.b; body.key = made.key; me = made.w; limbs = made.limbs; sheet = made.traits; if (committed && !routeContext) { write(h); party?.wear(shown_()); } if (!keep) view.cam.yaw = yaw + PI; card(made.face); combate?.vital(); return true; } catch (error) { console.error('[Lumen campo]', error); say('No se pudo vestir al personaje. Intenta con otro.', 'bad'); if (preparing) throw error; return false; } finally { hud.classList.remove('busy'); }
     }
 
     // ---- la gente, su día y el mercado
@@ -303,13 +814,13 @@
         ? [...Object.keys(root.FHMundoEconomia.tools), ...worldSession.state.nodes[worldNodeId].blacksmith.canCraft]
         : (worldSession.catalogs.blacksmith.tiers.village_toolsmith?.canCraft || [])
     } : null;
-    const market = red ? red.market(tag) : map.shops ? T.market(map.shops, {
+    const market = red ? red.market(map.caravan?.contract.from || tag) : (map.shops || routeContext) ? T.market(map.shops || {}, {
       saved: bought, settlement: map.aldea ? (map.size === 'grande' ? 'pueblo' : 'villa') : null,
       regional: !!worldSession, worldTrade
     }) : null;
     const streets = map.streets ? T.streets(map.streets) : null;
     function stow() {
-      if (!alive || !market) return;
+      if (routeContext || (arrivalStore && !committed) || !alive || !market) return;
       if (red) {
         if (!red.save(sky.game.clock)) say('No se pudo guardar el abasto en este navegador.', 'bad');
       } else {
@@ -317,10 +828,11 @@
           worldSession.localSync(worldNodeId, sky.game.clock, market);
           if (!worldSession.save()) say('No se pudo guardar el mundo.', 'bad');
         } else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock});
-        try { root.localStorage.setItem(BAG, JSON.stringify(market.save())); } catch {}
+        try { (arrivalStore || root.localStorage).setItem(BAG, JSON.stringify(market.save())); } catch {}
       }
     }
-    if (worldSession || lone) {
+    if (snapshot && market) { market.purse = snapshot.purse; market.bag = JSON.parse(JSON.stringify(snapshot.bag)); }
+    else if (worldSession || lone) {
       const pocket = worldSession?.traveler() || lone;
       market.purse = pocket.purse;
       market.bag = {...pocket.bag};
@@ -330,7 +842,7 @@
     const beds = {}; for (const s of place.seats) if (s.kind === 'acuesta' && s.house?.id && !s.house.rooms?.some(r => r.tier && r.id === s.room)) beds[s.house.id] = (beds[s.house.id] || 0) + 1; const Vecinos = root.FHMundoVecinos, enCasa = map.city && market && !map.localPlan ? Vecinos.create(map, place.homes.map(o => ({id: o.id, beds: beds[o.id] || 0}))) : [], vecinos = map.city && market && !map.localPlan ? [...enCasa, ...Vecinos.crowd(map, [...(map.people || []), ...enCasa])].filter(p => !estado.fates[p.id]).map(p => ({...(p.speciesId && {darkvision: RZ.darkvision(p)}), ...p, w: null, b: null, limbs: null, seen: 0, shade: null})) : [], todos = [...people, ...vecinos];
     T.convocar(place, todos);
     // El agua y la comida de cada casa.
-    const LAR = `lumen.${tag}.hogar`, pantry = (() => { try { return JSON.parse(root.localStorage.getItem(LAR)) || null; } catch { return null; } })(), hogar = place.homes.length ? root.FHMundoHogar.create({homes: place.homes.map(o => { const n = (map.people || []).filter(p => p.home === o.id).length; return {id: o.id, bocas: todos.filter(p => p.home === o.id).length || 3, sola: !n}; }), saved: pantry, minute: sky.view.minute || 0}) : null, larder = () => { if (hogar) try { root.localStorage.setItem(LAR, JSON.stringify(hogar.save())); } catch {} try { root.localStorage.setItem(NIVEL, JSON.stringify(pozos.save())); if (arado) root.localStorage.setItem(SURCO, JSON.stringify(arado.save())); } catch {} };
+    const LAR = `lumen.${tag}.hogar`, pantry = open_(LAR) || null, hogar = place.homes.length ? root.FHMundoHogar.create({homes: place.homes.map(o => { const n = (map.people || []).filter(p => p.home === o.id).length; return {id: o.id, bocas: todos.filter(p => p.home === o.id).length || 3, sola: !n}; }), saved: pantry, minute: sky.view.minute || 0}) : null, larder = () => { if (routeContext || (arrivalStore && !committed)) return; if (hogar) try { (arrivalStore || root.localStorage).setItem(LAR, JSON.stringify(hogar.save())); } catch {} try { (arrivalStore || root.localStorage).setItem(NIVEL, JSON.stringify(pozos.save())); if (arado) (arrivalStore || root.localStorage).setItem(SURCO, JSON.stringify(arado.save())); } catch {} };
     // Si se dejó pasar el tiempo de golpe, cada quien aparece donde le toca a esa hora.
     let dockCargo = null,dockKey=null, vehicle = null, targetVehicle = null, vehiclePlan = null, escortWalk=null, escortMoving=0, escortNotified=null, escortFollow=false, escortSide=0;
     const Trans = root.FHMundoTransporte, horses=Trans.animals(view,root.FHMundoCosas,place.animals||[],(x,z,h)=>place.space.floorAt(x,z,h.y+.27,s=>!s.ghost&&!h.solids?.includes(s))),
@@ -440,7 +952,7 @@
       const pace=min(1,d*.63);return {x:dx/d*pace,z:dz/d*pace};
     }
     function escortStep(dt){
-      if(!red||!me)return;const c=red.escortActive(hero.name),now=[...me.pos],d=escortWalk?hypot(now[0]-escortWalk[0],now[2]-escortWalk[2]):0;escortWalk=now;escortMoving=d>.001&&d<.6?2:Math.max(0,escortMoving-dt);
+      if(convoy||!red||!me)return;const c=red.escortActive(hero.name),now=[...me.pos],d=escortWalk?hypot(now[0]-escortWalk[0],now[2]-escortWalk[2]):0;escortWalk=now;escortMoving=d>.001&&d<.6?2:Math.max(0,escortMoving-dt);
       if(c?.status!=='escolta'||c.from!==tag||!escortSafe()){red.escortBreak();escortMoving=0;return;}
       const observed=escortEvidence(c.id);if(!observed?.near){red.escortBreak();escortMoving=0;return;}
       if(red.escortObserve({id:c.id,player:hero.name,observed,walking:escortMoving>0&&d<.6})){
@@ -448,18 +960,142 @@
         if(v.credit>=.45&&v.k>=.80&&escortNotified!==c.id){escortNotified=c.id;say('Salida escoltada. Acércate al final del camino para viajar con la caravana.','good',{short:'Escolta · Viajar'});}
       }
     }
-    function escortTravel(c){
-      if(!escortSafe())return say('Para viajar con la caravana, ponte de pie y termina la actividad.','bad');
-      const args={id:c.id,player:hero.name,atExit:escortAtExit()},r=c.status==='viaje'?red.escortResume(args):red.escortBeginTravel(args);
-      if(!r.ok)return say(r.why||'No se puede retomar este viaje.','bad');
-      if(r.minutes>0){if(!sky.clock.wait(r.minutes))return say('No se pudo avanzar el viaje.','bad');sky.step(0);if(!logisticsTick())return;}
-      const end=red.escortEndTravel(args);if(!end.ok)return say(end.why,'bad');
-      say('Llegaste con la caravana. Acércate a su descarga cuando termine para cobrar.','good');
-      visit(end.to,{journey:false});
+    async function escortTravel(c) {
+      if (!escortSafe() || openingRoad) return say('Termina la actividad antes de partir.', 'bad');
+      openingRoad = true;
+      try {
+        if (!root.FHMundoTramo) await loadWorldScript('fh-mundo-tramo.js');
+        if (!alive || !escortSafe()) return;
+        const args = {id:c.id,player:hero.name,atExit:escortAtExit()};
+        const result = c.status === 'viaje' ? red.escortResume(args) : red.escortBeginTravel(args);
+        if (!result.ok) return say(result.why || 'No se pudo retomar la escolta.', 'bad');
+        const contract = red.escortActive(hero.name);
+        if (!contract.march) return say('La escolta antigua requiere renovar el contrato.', 'bad');
+        enterRoad(contract);
+      } catch (error) {
+        say(error.message, 'bad');
+      } finally { openingRoad = false; }
     }
+
+    let openingRoad = false;
+    function enterRoad(contract) {
+      const {meters,total} = contract.march;
+      const base = Math.floor(Math.min(meters,total - 1) / 100) * 100;
+      const tramo = root.FHMundoTramo;
+      const edge = {edgeId:contract.id + '-' + base, from:'puerto', to:'villa',
+        type:'terrestre', distanceKm:total / 1000, travelDays:total / 32000};
+      const options = {min:100, max:100, river:true,
+        exteriorRelief:{biome:'bosque',origin:[140,250 + base]}};
+      const geometry = tramo.buildRouteGeometry(edge, options);
+      const sample = L.terrain({...geometry.land,seed:geometry.seed});
+      const road = tramo.buildRoutePlaceSpec(edge,{...options,vegetation:true,sample});
+      road.id = 'caravana-' + contract.id + '-' + base;
+      road.name = 'Camino a ' + root.FHMundoRed.NAMES[contract.to];
+      road.spawn = [-2, meters - base - 50];
+      road.yaw = 0;
+      road.signs = [];
+      road.start = {...sky.save(), sueno:sueno.save()};
+      road.caravan = {contract, base, network:red, cargo:red.view().shipments.find(t=>t.id===contract.id)?.cargo || {}};
+      keep();
+      visit(contract.from,{road, who:hero});
+    }
+
+    const convoy = map.caravan;
+    let roadMeters = convoy?.contract.march.meters, savedMeters = roadMeters;
+    let marching = true, camp = null, roadStatus, marchButton, continueButton;
+    function recordRoad(distance, rested = false, checkpoint = false) {
+      const c = convoy.contract;
+      const result = red.escortMarch({id:c.id,player:hero.name,meters:distance,rested,
+        clock:checkpoint ? sky.game.clock : undefined});
+      if (!result.ok) { marching = false; say(result.why,'bad'); return false; }
+      c.march.dayMeters = rested ? 0 : c.march.dayMeters + distance - roadMeters;
+      c.march.meters = roadMeters = distance;
+      if (checkpoint) savedMeters = distance;
+      return true;
+    }
+    function campRoad(minutes) {
+      if (!escortSafe() || camp || !vehicle || hypot(me.pos[0],me.pos[2]-vehicle.last.z)>8)
+        return say('Acércate al carro y sal de peligro para acampar.', 'bad');
+      if (!recordRoad(roadMeters,false,true)) return;
+      marching = false;
+      camp = {minutes, start:sky.view.minute, at:[...me.pos]};
+      keys.clear();
+      if (minutes === 480) { sueno.drop(); doze(minutes); }
+      else sky.wait(60);
+    }
+    function nextRoad() {
+      if (!escortSafe() || camp || !vehicle || hypot(me.pos[0],me.pos[2]-vehicle.last.z)>8) return;
+      const c = convoy.contract;
+      if (roadMeters < min(convoy.base + 100,c.march.total) || !recordRoad(roadMeters,false,true)) return;
+      keep();
+      if (roadMeters < c.march.total) return enterRoad(c);
+      const end = red.escortEndTravel({id:c.id,player:hero.name});
+      if (!end.ok) return say(end.why,'bad');
+      visit(end.to,{report:'Llegaste con la caravana. Espera la descarga para cobrar.'});
+    }
+    function roadControls() {
+      const bar = el('div','m-row');
+      bar.style.cssText='position:absolute;top:12%;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:5px;max-width:92%;width:max-content;background:#191713dc;color:white;padding:7px;pointer-events:auto;z-index:12';
+      roadStatus = el('span');
+      roadStatus.style.cssText='width:100%;text-align:center';
+      bar.append(roadStatus);
+      const button = (label, action) => {
+        const b = el('button','',label);
+        b.type='button';
+        b.onclick=action;
+        bar.append(b);
+        return b;
+      };
+      marchButton = button('Alto',()=>{if(!camp){marching=!marching;recordRoad(roadMeters,false,true);}});
+      button('Descanso corto · 1 h',()=>campRoad(60));
+      button('Acampar · 8 h',()=>campRoad(480));
+      continueButton = button('Continuar',nextRoad);
+      hud.append(bar);
+    }
+    function roadStep(dt) {
+      const {contract:c,base} = convoy, m = c.march;
+      const end = min(base+100,m.total);
+      if (camp) {
+        const elapsed = sky.view.minute - camp.start;
+        if (combate.on || trato.danger >= .5 || hypot(me.pos[0]-camp.at[0],me.pos[2]-camp.at[2]) > .35 ||
+            (camp.minutes===480 && !sueno.asleep && elapsed < 479.5)) {
+          if (sueno.asleep) wake('Se interrumpió la guardia');
+          sky.halt();
+          camp = null;
+          say('Campamento interrumpido.', 'bad');
+        } else if (elapsed >= camp.minutes - .5) {
+          if (camp.minutes===480 && sueno.asleep) wake('Amanece');
+          recordRoad(roadMeters,camp.minutes===480,true);
+          camp = null;
+          keep();
+        }
+      }
+      const z = roadMeters - base - 50;
+      const close = hypot(me.pos[0],me.pos[2]-z) <= 7;
+      if (marching && !camp && close && escortSafe() && roadMeters < end && m.dayMeters < 32000) {
+        const meters = min(end,roadMeters + dt * 4 / 3.6,base + me.pos[2] + 53,roadMeters+32000-m.dayMeters);
+        if (meters > roadMeters && vehicleSafe({x:0,z:meters-base-50,yaw:0})) {
+          const advanced = meters - roadMeters;
+          if (recordRoad(meters,false,meters-savedMeters>=20 || meters===end)) {
+            if (sky.tempo === 'dnd') sky.move(advanced);
+            else if (sky.tempo !== 'corre') sky.pass(advanced * 60 / 4000);
+          }
+        }
+      }
+      moveVehicle({x:0,z:roadMeters-base-50,yaw:0},convoy.cargo,dt);
+      const state = camp ? 'Campamento · ' + Math.ceil(camp.minutes-(sky.view.minute-camp.start)) + ' min' :
+        m.dayMeters>=32000 ? 'Acampa para continuar' : !close ? 'Vuelve junto a la carreta' :
+        marching ? 'En marcha' : 'Alto';
+      const label = state + ' · ' + Math.floor(roadMeters) + ' m / ' + (m.total/1000).toFixed(2) + ' km';
+      if (roadStatus.textContent !== label) roadStatus.textContent = label;
+      marchButton.textContent = marching ? 'Alto' : 'Reanudar';
+      continueButton.hidden = roadMeters < end;
+      continueButton.textContent = end===m.total ? 'Entrar en la villa' : 'Siguiente sector';
+    }
+    if (convoy) roadControls();
     function escortPanel(){
       const box=el('section','m-goods');box.append(el('h3','','Contratos de escolta'));
-      if(!red)return box;const q=red.escortView(hero.name),c=q.active;
+      if(!red || convoy)return box;const q=red.escortView(hero.name),c=q.active;
       const row=(title,sub,buttons=[])=>{const d=el('div'),h=el('span');h.append(el('strong','',title),el('small','',sub));d.append(h,...buttons);box.append(d);};
       const btn=(label,f,disabled=false)=>{const b=el('button','',label);b.type='button';b.disabled=disabled;b.onclick=f;return b;};
       if(c){
@@ -477,6 +1113,7 @@
       if(q.done)box.append(el('small','m-help','Escoltas completadas: '+q.done));return box;
     }
     function travelWorld(to) {
+      if (routeContext || convoy || red?.escortActive(hero.name)?.status==='viaje') return false;
       if(riding.current){disallowRide();return false;}
       if (!red && !map.aldea || combate?.on || sueno.asleep || sky.view.moving || trato?.danger > .5) {say('No puedes viajar ahora. Termina el combate o la actividad.','bad');return false;}
       const duration=red&&!Aldea?.read(to)?red.journey(to):TREK; if(!duration)return false;
@@ -511,7 +1148,49 @@
     people.splice(0, people.length, ...roster);
     // Aquí la gente se viste para el frío: por estar en lo alto, por ser invierno o porque ya cuajó la nieve.
     const wintry = () => (map.chill || 0) >= 8 || sky.view.season === 'invierno' && map.zone !== 'calor' || sky.view.snow > .35;
-    const embody = (p, ready = null, from = null) => { const at = p.at || p.path?.[0] || map.spawn; return dress({seed: p.seed, name: p.name, ...(p.body && {body: p.body}), ...(p.look || {beingId: p.beingId}), ...(p.speciesId && {speciesId: p.speciesId, subraceId: p.subraceId || ''}), ...(wintry() && {clima: 'frio'})}, {...(p.speciesId ? RZ.fit({...B.sheet(p), speciesId: p.speciesId, subraceId: p.subraceId}) : B.sheet(p)), drawn: !!p.drawn}, [at[0], place.land.ground(...at).y, at[1]], p.yaw || 0, e => { if ((e.kind === 'chapuzon' || e.kind === 'moja') && view.knows(e.at)) view.water.splash(e.at[0], e.at[1], e.at[2], .3 + e.force); }, null, null, from || taller).then(m => { if (!alive) { m.b.scabbard?.dispose(); m.b.dispose(); return; } Object.assign(p, m); p.mind = B.mind(p, place, {crew: todos, market, streets, hogar, bienes, say: (t, tone) => trato.voice(p, t, tone)}); if (p.day) p.mind.settle(sky.game.clock.minutes % 1440); p.shade = view.blob(); if (!view.flat) Gentio.figura(THREE, p.b, doc); veil(p.b); p.seed8 = todos.indexOf(p) % 8; p.owed = 0; p.poseInView = false; p.b.group.visible = false; ready?.(p); }); }; for (const p of people) embody(p).catch(error => console.error('[Lumen]',p.id,error));
+    const embody = (p, ready = null, from = null, spawnAt = null) => { const at = spawnAt || p.at || p.path?.[0] || map.spawn; return dress({seed: p.seed, name: p.name, ...(p.body && {body: p.body}), ...(p.look || {beingId: p.beingId}), ...(p.speciesId && {speciesId: p.speciesId, subraceId: p.subraceId || ''}), ...(wintry() && {clima: 'frio'})}, {...(p.speciesId ? RZ.fit({...B.sheet(p), speciesId: p.speciesId, subraceId: p.subraceId}) : B.sheet(p)), drawn: !!p.drawn}, [at[0], spawnAt ? spawnAt[2] : place.land.ground(...at).y, at[1]], p.yaw || 0, e => { if ((e.kind === 'chapuzon' || e.kind === 'moja') && view.knows(e.at)) view.water.splash(e.at[0], e.at[1], e.at[2], .3 + e.force); }, null, null, from || taller).then(m => {
+      const saved = spawnAt && {pack: p.pack, needs: p.needs, routineClock: p.routineClock};
+      let presented = false, initialClock;
+      try {
+        if (!alive) {
+          if (!spawnAt) { m.b.scabbard?.dispose(); m.b.dispose(); }
+          return;
+        }
+        Object.assign(p, m);
+        p.mind = B.mind(p, place, {crew: todos, market, streets, hogar, bienes, say: (t, tone) => trato.voice(p, t, tone)});
+        if (spawnAt) {
+          initialClock = p.routineClock;
+          const before = [...p.w.pos];
+          if (!safeBody(p, spawnAt)) return;
+          if (p.day) p.mind.settle(sky.game.clock.minutes % 1440, false);
+          if (!before.every((v, i) => v === p.w.pos[i]) || !safeBody(p, spawnAt)) return;
+        } else if (p.day) p.mind.settle(sky.game.clock.minutes % 1440);
+        p.shade = view.blob(); if (!view.flat) Gentio.figura(THREE, p.b, doc); veil(p.b); p.seed8 = todos.indexOf(p) % 8; p.owed = 0; p.poseInView = false; p.b.group.visible = false;
+        ready?.(p);
+        presented = true;
+      } finally {
+        if (spawnAt && !presented) {
+          if (p.w === m.w) {
+            p.w.releaseDoor();
+            if (p.w.mode === 'rest') p.w.put([...p.w.rest.from]);
+            p.mind?.day?.clear();
+            faena.clear(p.id);
+            if (p.shade) { view.scene.remove(p.shade); p.shade.geometry.dispose(); p.shade.material.dispose(); }
+            // Sólo descartar datos creados al vestir si la rutina no avanzó.
+            if (p.routineClock === initialClock || p.routineClock == null) {
+              for (const key of Object.keys(saved)) {
+                if (saved[key] == null && p[key] != null) p[key] = saved[key];
+              }
+            }
+            Object.assign(p, {w: null, b: null, limbs: null, mind: null, shade: null, key: null});
+          }
+          m.limbs.detach?.();
+          m.b.scabbard?.dispose();
+          m.b.dispose();
+          m.yard.drop(m.key);
+        }
+      }
+    }); }; for (const p of people) embody(p).catch(error => console.error('[Lumen]',p.id,error));
     /* Vestir y soltar cuerpos según te mueves. No hay tope: entra gente mientras el juego vaya fluido (fh-mundo-gentio). El número es lo que cabe siempre, aunque el aparato vaya justo. */
     const near_ = [], aforo = Gentio.aforo(view.state.shadows ? 24 : 14, root.navigator?.deviceMemory); let hunt = 0, dressing = false, still_ = 0;
     // Con procesador y memoria de sobra, dos talleres visten vecinos a la vez y la calle se llena en la mitad del tiempo.
@@ -519,16 +1198,119 @@
     // Un lugar de la calle, cerca y fuera de tu vista: la gente llega caminando, no aparece.
     function corner(p) { const w = p.w; for (const q of T.promenade(map).points.map(q => [q, hypot(q[0] - me.pos[0], q[1] - me.pos[2]) + Math.random() * 12]).filter(q => q[1] > 12 && q[1] < Vecinos.OUT - 6).sort((a, b) => a[1] - b[1]).map(v => v[0])) { const y = place.space.floorAt(q[0], q[1], 2.2).y; if (p.mind.map.stand(q[0], y, q[1]) === 1 && !view.knows([q[0], y, q[1]])) { w.put([q[0], y, q[1]]); return true; } } return false; }
     const dist = p => hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]);
-    function leaves(p) { drop_(p.w); p.w.releaseDoor(); if (p.w.mode === 'rest') p.w.put([...p.w.rest.from]); p.mind.day?.clear(); faena.step(p.id, p.w, false, 0, last / 1000); const a=people.indexOf(p), b=near_.indexOf(p); if(a>=0)people.splice(a,1); if(b>=0)near_.splice(b,1); if (p.hung) { view.scene.remove(p.hung); p.hung.traverse?.(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); } p.hung = p.lamp = null; view.scene.remove(p.shade); p.shade.geometry.dispose(); p.shade.material.dispose(); p.limbs.detach?.(); p.b.scabbard?.dispose(); p.b.dispose(); (p.yard || shop).drop(p.key); Object.assign(p, {w: null, b: null, limbs: null, mind: null, shade: null, known: false, saw: false, spots: false, memo: null, how: null, heed: null, mate: null, chat: 0, alert: 0, sure: false, seen: 0, rolled: null, wary: 0}); }
+    function leaves(p, unpresented = false) { if (!unpresented) drop_(p.w); p.w.releaseDoor(); if (p.w.mode === 'rest') p.w.put([...p.w.rest.from]); p.mind.day?.clear(); faena.step(p.id, p.w, false, 0, last / 1000); const a=people.indexOf(p), b=near_.indexOf(p); if(a>=0)people.splice(a,1); if(b>=0)near_.splice(b,1); if (p.hung) { view.scene.remove(p.hung); p.hung.traverse?.(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); } p.hung = p.lamp = null; view.scene.remove(p.shade); p.shade.geometry.dispose(); p.shade.material.dispose(); p.limbs.detach?.(); p.b.scabbard?.dispose(); p.b.dispose(); (p.yard || shop).drop(p.key); Object.assign(p, {w: null, b: null, limbs: null, mind: null, shade: null, known: false, saw: false, spots: false, memo: null, how: null, heed: null, mate: null, chat: 0, alert: 0, sure: false, seen: 0, rolled: null, wary: 0}); }
+    // La rutina puede cambiar la posición al asentarse. Comprobar también el cuerpo final.
+    function hiddenEntry(pos, height = 1.6) {
+      if (party || root.FHMundoJuntos?.session_ || !pos || !me?.pos || typeof view.knows !== 'function') return false;
+      const x = pos[0], y = pos[1], z = pos[2];
+      if (![x, y, z, me.pos[0], me.pos[1], me.pos[2], height].every(Number.isFinite) || height <= 0) return false;
+      return hypot(x - me.pos[0], z - me.pos[2]) >= 2 && !view.knows([x, y, z]) && !view.knows([x, y + height, z]);
+    }
+    function vacant(x, z, p) {
+      for (const a of people) {
+        if (a !== p && a.w && !(hypot(x - a.w.pos[0], z - a.w.pos[2]) >= 1)) return false;
+      }
+      for (const turn of vistiendo) {
+        if (turn.p !== p && turn.anchor && hypot(x - turn.anchor[0], z - turn.anchor[1]) < 1) return false;
+      }
+      return true;
+    }
+    function safeBody(p, [x, z]) {
+      const pos = p.w.pos;
+      return hiddenEntry(pos, p.w.height) && pos[0] === x && pos[2] === z && dist(p) <= Vecinos.OUT &&
+        vacant(x, z, p) && p.mind.map.stand(...pos) === 1;
+    }
+    function entryAt(x, z) {
+      const d = hypot(x - me.pos[0], z - me.pos[2]);
+      if (!(d >= 2 && d <= Vecinos.OUT) || !vacant(x, z)) return null;
+      const y = place.space.floorAt?.(x, z, 2.2)?.y;
+      if (!hiddenEntry([x, y, z])) return null;
+      walkable ||= root.FHMundoRuta.map(place.space, me.who);
+      return walkable.stand(x, y, z) === 1 ? [x, z, y] : null;
+    }
+    function streetEntries() {
+      const core = new Set(T.promenade(map).points), seen = new Set(), entries = [];
+      function sample(x, z) {
+        if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+        const key = x + ',' + z;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const point = entryAt(x, z);
+        if (point) entries.push(point);
+      }
+      for (const q of core) sample(q?.[0], q?.[1]);
+      const {points = [], links = []} = map.streets || {};
+      for (const [a, b] of links) {
+        // El mismo sentido de cálculo evita diferencias de redondeo en enlaces inversos.
+        const from = points[min(a, b)], to = points[max(a, b)];
+        if (!core.has(from) || !core.has(to)) continue;
+        const dx = to[0] - from[0], dz = to[1] - from[1];
+        const steps = Math.ceil(hypot(dx, dz) / 4);
+        if (!Number.isSafeInteger(steps)) continue;
+        for (let i = 1; i < steps; i++) sample(from[0] + dx * (i / steps), from[1] + dz * (i / steps));
+      }
+      return entries;
+    }
+    function streetEntry(points, x, z, id) {
+      let best = null, score = Infinity, hash = 0;
+      for (const c of String(id)) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+      for (const q of points) {
+        const d = hypot(q[0] - x, q[1] - z);
+        if (d < 3 || d > 20) continue;
+        const delta = abs(d - (3 + hash % 18));
+        if (!best || delta < score || (delta === score && (q[0] < best[0] || (q[0] === best[0] && q[1] < best[1])))) {
+          best = q;
+          score = delta;
+        }
+      }
+      return best;
+    }
     function company(dt) {
       if (!streaming.length || (hunt -= dt) > 0) return; hunt = .8; living?.(sky.view.minute || 0);
       // Alguien de la pelea que aquí todavía no tenía cuerpo: primero él.
       const due = !dressing && combate.wants?.(); if (due) { dressing = true; embody(due, () => { people.push(due); if (streaming.includes(due)) near_.push(due); }).catch(error => console.error('[Lumen vecinos]', due.id, error)).finally(() => { dressing = false; }); }
       if (combate.on || combate.talking || sky.view.moving || ley?.asking) return; const wet = sky.view.rain > .04;
       const retained = p => p.known || !!p.memo || p.chat > 0 || p.mind?.want !== 'rutina' || trato.talking === p || trato.rumor?.pair?.includes(p);
-      const {gone, next} = Vecinos.pick(streaming.filter(p => !(wet && p.stray && !p.w) && ![...vistiendo].some(v => v.p === p)), near_, me.pos, sky.game.clock.minutes % 1440, place, max(1, aforo.room(near_.length + vistiendo.size) - vistiendo.size), retained);
-      for (const p of gone) leaves(p); const yard = yards.find(y => ![...vistiendo].some(v => v.yard === y)); if (!next || !yard || dressing) return; const p = next, turn = {p, yard}; vistiendo.add(turn); hunt = .1;
-      embody(p, () => { const passing = p.day && T.agenda(p, sky.game.clock.minutes).stroll; if (dist(p) > Vecinos.IN && passing && corner(p)) p.mind.day.resume(); else if (dist(p)>Vecinos.OUT) { leaves(p); return; } else if (p.day && view.knows(p.w.pos)) { if (still_ > 15 && passing && corner(p)) p.mind.day.resume(); else if (p.stray) { if (still_ > 15) { leaves(p); return; } } const home = place.houses.find(h => h.id === p.home); const n = home && root.FHMundoVida.nestOf(home, place, p.mind.map); if (n && hypot(n[0]-me.pos[0],n[2]-me.pos[2])<Vecinos.OUT && !view.knows(n)) { p.mind.day.clear(); p.w.put([...n]); p.mind.day.resume(); } } people.push(p); near_.push(p); }).catch(error => console.error('[Lumen vecinos]', p.id, error)).finally(() => { vistiendo.delete(turn); hunt = min(hunt, .1); });
+      const minutes = sky.game.clock.minutes % 1440, anchors = map.fogNpcSafe === true ? new Map() : null;
+      let streetsHidden;
+      const candidates = streaming.filter(p => {
+        if ((wet && p.stray && !p.w) || [...vistiendo].some(v => v.p === p)) return false;
+        if (!anchors || p.w) return true;
+        if (party || root.FHMundoJuntos?.session_ || p.busy || p.gone) return false;
+        const job = Vecinos.whereabouts?.(p, minutes, place), at = job?.at;
+        if (!Array.isArray(at) || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) return false;
+        const [x, z] = at;
+        if (!me?.pos || hypot(x - me.pos[0], z - me.pos[2]) > Vecinos.OUT + 20) return false;
+        const agenda = p.day && T.agenda(p, minutes);
+        const mobile = job.errand || job.stroll || job.roam || p.watch || agenda?.stroll ||
+          [job.kind, job.work, job.action, job.task, job.job, job.type, job.act, agenda?.work]
+            .some(k => ['compra', 'pasea', 'ronda', 'oficio'].includes(k));
+        if (mobile) streetsHidden ||= streetEntries();
+        const anchor = mobile ? streetEntry(streetsHidden, x, z, p.id) : entryAt(x, z);
+        if (!anchor) return false;
+        anchors.set(p, anchor);
+        return true;
+      });
+      const {gone, next} = Vecinos.pick(candidates, near_, me.pos, minutes, place, max(1, aforo.room(near_.length + vistiendo.size) - vistiendo.size), retained);
+      for (const p of gone) leaves(p); const yard = yards.find(y => ![...vistiendo].some(v => v.yard === y)); if (!next || !yard || dressing) return;
+      const p = next, turn = {p, yard, anchor: anchors?.get(p)};
+      if (anchors && (!turn.anchor || p.w)) return;
+      vistiendo.add(turn); hunt = .1;
+      embody(p, () => {
+        if (!anchors) {
+          const passing = p.day && T.agenda(p, sky.game.clock.minutes).stroll;
+          if (dist(p) > Vecinos.IN && passing && corner(p)) p.mind.day.resume();
+          else if (dist(p) > Vecinos.OUT) { leaves(p); return; }
+          else if (p.day && view.knows(p.w.pos)) {
+            if (still_ > 15 && passing && corner(p)) p.mind.day.resume();
+            else if (p.stray && still_ > 15) { leaves(p); return; }
+            const home = place.houses.find(h => h.id === p.home);
+            const n = home && root.FHMundoVida.nestOf(home, place, p.mind.map);
+            if (n && hypot(n[0]-me.pos[0],n[2]-me.pos[2])<Vecinos.OUT && !view.knows(n)) { p.mind.day.clear(); p.w.put([...n]); p.mind.day.resume(); }
+          }
+        }
+        people.push(p); near_.push(p);
+      }, yard, turn.anchor).catch(error => console.error('[Lumen vecinos]', p.id, error)).finally(() => { vistiendo.delete(turn); hunt = min(hunt, .1); });
     }
     const living = streaming.length && bienes ? Vecinos.absent({list: streaming.filter(p => !p.stray), on: () => near_, people: map.people, market, hogar, bienes, place}) : null;
     const bare = () => !!me.armed && me.draw > .5, focus = () => !!me.armed?.focus;
@@ -536,6 +1318,27 @@
     function noise(e) { if (rules.hush < 1) e = {...e, r: e.r * rules.hush}; for (const p of people) if (p.w && p.mind && N.hears(place.space, p, e)) { const night = sky.view.night > .6, busy = !!p.w.work || p.w.mode === 'rest', t = Mente.notice(p, e, {night, busy, sneaking: furtive(), home: !!p.home && place.within(...[p.w.pos[0], p.w.pos[2], p.w.pos[1] + .5])?.id === p.home}, root.performance.now() / 1000); if (!t) continue; p.heed = {at: e.at, t, turn: !busy || e.r > 11}; if (e.r > 9) { p.b.feel('sorpresa', .9); if (!busy) p.stop = .8 + e.r * .06; const v = Mente.prudent(p, 'sale', {duty: p.mind.duty?.act === 'guardia' ? 'puerta' : null, loud: e.r > 13}); if (v.ok) p.mind.hear(e); } } }
     place.space.noise = e => { noise(e); if (e.r > 11 && me && hypot(e.at[0] - me.pos[0], e.at[2] - me.pos[2]) < 12) say(e.what === 'golpea' ? 'La puerta golpea a alguien.' : '¡Portazo! Se oyó lejos.'); };
     let paces = 0; function steps(dt) { paces += dt; if (paces < .34 || me.mode !== 'ground' || me.speed < 1 || me.crouch > .4) return; paces = 0; noise({at: [...me.pos], r: me.speed > 2.6 ? 7.5 : 2.6, what: 'pasos'}); }
+    const ambientSafe = p => p.w?.mode === 'ground' && p.mind?.want === 'rutina' &&
+      !p.mind.chasing && !p.target && !p.reportTo && !(p.back > 0 || p.wary > 0 && p.saw) &&
+      !(p.watch && p.spots && (furtive() || bare() && !focus() || ley?.conoce(p))) && trato.danger <= .5;
+    function ambientHold(p) {
+      const pair = trato.rumor?.speakingPair;
+      if (pair?.length !== 2 || pair[0] === pair[1] || !pair.includes(p) || !pair.every(ambientSafe)) return false;
+
+      // Dos vecinos con el mismo destino pueden seguir conversando al andar.
+      const xyz = v => Array.isArray(v) && v.length === 3 &&
+        Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2]);
+      const close = (u, v) => xyz(u) && xyz(v) && hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) <= .25;
+      function bound(q, job) {
+        const pilot = q.mind.pilot;
+        return job?.state === 'va' && job.e?.act && job.e.act !== 'ronda' &&
+          !job.ronda && !job.path && !job.near && !job.errand && !job.haul && !job.hurry && !job.push &&
+          xyz(job.at) && (pilot?.goal == null ? !pilot?.busy : close(pilot.goal, job.at));
+      }
+      const [a, b] = pair.map(q => q.mind.day?.job);
+      return !(bound(pair[0], a) && bound(pair[1], b) && a.house === b.house &&
+        a.spot === b.spot && close(a.at, b.at));
+    }
     let thinkers = 1; function walk(p, dt) {
       // A quien no se ve se le mueve igual, pero con pasos más gruesos.
       p.lag = (p.lag || 0) + dt; if (p.day) { const d = hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]); if (p.known ? d > 14 && !p.watch && p.lag < .030 : p.lag < (d > 24 ? .13 : .066)) return; } dt = min(p.lag, .2); p.lag = 0; if (p.mind.asleep) { p.w.gaze = [0, 0]; p.saw = p.spots = false; p.w.step(dt, p.mind.step(dt, {me, seen: false, minutes: sky.game.clock.minutes % 1440, fall: 0, think: .5}) || {}); return; }
@@ -548,7 +1351,13 @@
       } else if (p.behind && w.mode === 'ground' && minds && !busy) w.yaw += p.behind * min(1, dt * 3.5);
       // A quien le incomoda el arma se aparta un par de pasos.
       if (p.back > 0) { p.back -= dt; const dx = w.pos[0] - me.pos[0], dz = w.pos[2] - me.pos[2], d = hypot(dx, dz) || 1, yaw = w.yaw; input.x = dx / d * .5; input.z = dz / d * .5; w.step(dt, input); w.yaw = yaw; return; }
-      if (p.alert > 0) p.alert -= dt; const now = {me, seen: p.target ? false : p.spots, bare: bare() && !focus() || !!p.watch && !!ley?.conoce(p), wanted: !!ley?.conoce(p), sneak: furtive(), talking, minutes: sky.game.clock.minutes % 1440, day: sky.view.minute, cold: sky.view.temp <= 7, danger: trato.danger > .5, scared: !p.watch && p.wary > 0 && p.saw, fall: sky.view.fall, rain: sky.view.rain, think: clamp(3 / thinkers, .25, 2)}, held = !p.mind.chasing && (w.mode === 'ground' || w.mode === 'rest') && (p.alert > 0 && !(p.watch && now.seen && (now.sneak || now.bare)) || p.stop > 0), n = Math.ceil(dt * 30 - .01) || 1; for (let i = 0; i < n; i++) w.step(dt / n, held || p.target ? input : p.mind.step(dt / n, now));
+      if (p.alert > 0) p.alert -= dt; const now = {me, seen: p.target ? false : p.spots, bare: bare() && !focus() || !!p.watch && !!ley?.conoce(p), wanted: !!ley?.conoce(p), sneak: furtive(), talking, minutes: sky.game.clock.minutes % 1440, day: sky.view.minute, cold: sky.view.temp <= 7, danger: trato.danger > .5, scared: !p.watch && p.wary > 0 && p.saw, fall: sky.view.fall, rain: sky.view.rain, think: clamp(3 / thinkers, .25, 2)}, held = !p.mind.chasing && (w.mode === 'ground' || w.mode === 'rest') && (p.alert > 0 && !(p.watch && now.seen && (now.sneak || now.bare)) || p.stop > 0), n = Math.ceil(dt * 30 - .01) || 1;
+      for (let i = 0; i < n; i++) {
+        const hold = !talking && ambientHold(p);
+        now.talking = talking || hold;
+        const move = held || p.target ? input : p.mind.step(dt / n, now);
+        w.step(dt / n, hold && !now.danger && !now.scared && ambientHold(p) ? input : move);
+      }
     }
     // Los aros que deja quien anda en el agua.
     function swimming(dt) { for (const w of [me, ...people.map(p => p.w)]) if (w && w.wet > .1 && !w.under) { w.wake = (w.wake || 0) - dt * (w.speed > .3 ? 1.6 : .6); if (w.wake <= 0) { const y = place.space.water(w.pos[0], w.pos[2]); w.wake = w.mode === 'swim' ? .6 : .52; if (w.speed > .5 && (w === me || view.knows(w.pos))) view.water.splash(w.pos[0] + sin(w.yaw) * .18, y, w.pos[2] + cos(w.yaw) * .18, w.mode === 'swim' ? .16 : .05 + w.speed * .07); else view.ripple(w.pos[0], w.pos[2], .28); } } body.closed(sueno.asleep || sueno.shut > .5 || !life().hp); for (const p of people) if (p.mind) p.b.closed(p.mind.asleep || combate.limp(p)); }
@@ -588,15 +1397,15 @@
     function pull(dx, dy) { const d = me.task.door, a = d.angle, W = root.innerWidth, H = root.innerHeight, spot = v => { const c = cos(v), s = sin(v), r = d.w - .11; return view.screen([d.hinge[0] + (d.dir[0] * c + d.n[0] * s) * r, d.y + 1.02, d.hinge[1] + (d.dir[1] * c + d.n[1] * s) * r]); }, p = spot(a - .12), q = spot(a + .12); if (!p || !q) return; const x = (q[0] - p[0]) * W / .24, y = (q[1] - p[1]) * H / .24, l = hypot(x, y) || 1, k = max(l, 110); swing += (dx * x / l + dy * y / l) / k; }
     // El botón principal: platicar si hay alguien enfrente y nada más que hacer; si no, lo que se ofrezca. E hace lo mismo, pero nunca salta.
     const plain = (soft = true) => !me?.offer || ['Saltar', 'Pasar', ...(soft ? ['Sentarse'] : [])].includes(me.offer.act); const browse = () => plain() || !!(tienda?.focus || mochila?.near()) && /^(Pecho|Subir|Trepar)/.test(me.offer.act); // frente a la mercancía, escogerla va antes que treparse a la mesa
-    function primary() { if (sueno.asleep) return wake('Te despiertas'); 
+    function primary() { if (routeContext) { press.act = true; return; } if (sueno.asleep) return wake('Te despiertas');
       const recover=()=>{const r=riding.recover(me);if(r.ok){preserve();say(r.returned?'El caballo volvió al punto de monturas.':'Caballo liberado. Ya puedes volver a montarlo.','good');}else say(r.why,'ya');press.act=false;};
       if(riding.current&&riding.mountedRecovery(me))return recover();
       if(riding.current){const r=riding.stop(me);if(!r.ok){if(r.why.startsWith('No hay sitio seguro'))return recover();say(r.why,'ya');}else say('Desmontas.','good');press.act=false;return;}
       if(rideAllowed()&&riding.recoveryNear(me))return recover();
       const horse=rideAllowed()&&riding.near(me);
       if(horse){if(riding.start(me,horse)){press.act=press.crouch=press.peek=false;later=null;view.cam.yaw=horse.yaw+PI;idle=0;say('Montas el caballo. M cambia Paso, Trote y Galope. Mueve hacia atrás para retroceder sin girar. Suelta la marcha y pulsa acción para desmontar.','good',{short:'Montado · Paso'});}else say('No hay espacio seguro para montar aquí.','ya');return;}
-      if (me?.mode === 'ground' && me.offer?.act === 'Acostarse') { const seat = me.offer.seat; if (posadas?.dueno(seat)) return say('No tienes la llave de este cuarto. ' + root.FHMundoTaberna.hospedaje(seat.house, todos), 'ya', {short: 'No es tu cuarto'}); return alcoba.ask(() => { if (me.mode === 'ground') me.sit(seat); }, {seat}); } const p = me && me.mode === 'ground' && plain() && partner(), at = me?.mode === 'ground' && browse() && tienda; if (at && at.wins(p)) return at.choose(); if (p) return talk(p); const v = at && at.larder(), pile = me?.mode === 'ground' && browse() && mochila?.near(); if (pile) reach([pile.at[0], pile.at[1] + .08, pile.at[2]], {good: pile.bag ? null : pile.items[0]?.good, grab: () => mochila.lift(pile)}); else if (v) at.peek(v); else press.act = true; } function use() { if(riding.current||rideAllowed()&&riding.action(me))return primary(); if (me && (!plain(false) || me.mode === 'ground' && (tienda?.focus || tienda?.larder() || mochila?.near()) || me.mode === 'ground' && partner())) primary(); }
-    let later = null; function swap() { if(riding.current)return disallowRide(); if (!me?.armed) return; if (!me.sheathe()) return say('Ahora no puedes: tienes las manos ocupadas.', 'ya', {short: 'Manos ocupadas'}); later = null; }
+      if (me?.mode === 'ground' && me.offer?.act === 'Acostarse') { const seat = me.offer.seat; if (posadas?.dueno(seat)) return say('No tienes la llave de este cuarto. ' + root.FHMundoTaberna.hospedaje(seat.house, todos), 'ya', {short: 'No es tu cuarto'}); return alcoba.ask(() => { if (me.mode === 'ground') me.sit(seat); }, {seat}); } const p = me && me.mode === 'ground' && plain() && partner(), at = me?.mode === 'ground' && browse() && tienda; if (at && at.wins(p)) return at.choose(); if (p) return talk(p); const v = at && at.larder(), pile = me?.mode === 'ground' && browse() && mochila?.near(); if (pile) reach([pile.at[0], pile.at[1] + .08, pile.at[2]], {good: pile.bag ? null : pile.items[0]?.good, grab: () => mochila.lift(pile)}); else if (v) at.peek(v); else press.act = true; } function use() { if (routeContext) return; if(riding.current||rideAllowed()&&riding.action(me))return primary(); if (me && (!plain(false) || me.mode === 'ground' && (tienda?.focus || tienda?.larder() || mochila?.near()) || me.mode === 'ground' && partner())) primary(); }
+    let later = null; function swap() { if (routeContext) return; if(riding.current)return disallowRide(); if (!me?.armed) return; if (!me.sheathe()) return say('Ahora no puedes: tienes las manos ocupadas.', 'ya', {short: 'Manos ocupadas'}); later = null; }
     // Sacar el arma antes de usarla, y hacer lo pedido en cuanto esté en la mano.
     function ready_(f) { if (me.slim > .5 || me.tight?.here && me.tight.width < me.who.size.wide) { say('Aquí apretado no tienes espacio para eso.', 'ya', {short: 'Sin espacio'}); return false; } if (me.lying || me.prone > 0) { if (me.lie(false)) later = {f, t: 2.5}; return false; } if (!me.armed || f === throwSpell && !focus() || me.draw >= 1) return true; if (me.sheathe(true)) later = {f, t: 2.5}; return false; }
     const knob = el('div', 'm-stick'), dot = el('i'); knob.append(dot); hud.append(knob);
@@ -617,7 +1426,7 @@
     // De noche también se ve lo que alumbra un farol o el fuego; la luz de cada mesa se mide una vez por segundo.
     const luces_ = new Map(), alcanza = q => view.knows(q, () => { const k = `${q[0].toFixed(1)},${q[1].toFixed(1)},${q[2].toFixed(1)}`, t = last / 1000; let o = luces_.get(k); if (!o || t - o.t > 1) { if (luces_.size > 400) luces_.clear(); luces_.set(k, o = {t, on: SKY.levelAt(place, lamps(), 'oscura', q) !== 'oscura'}); } return o.on; });
     const servicio = root.FHMundoVajilla.create(place, {people: () => people, minute: () => sky.view.minute || sky.game.clock.minutes, seen: q => !!me && hypot(q[0] - me.pos[0], q[2] - me.pos[2]) < 17 && !!alcanza(q), busy: p => p.chat > 0 || !!me && hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]) < 2.6 && (!!trato?.talking || p.saw && me.speed < .2 && tienda?.wins?.(p)), guest: () => me && map.city && market && !combate?.on ? Object.assign(comensal, {w: me}) : null, talk: (p, M, que) => posadas?.habla(p, M, que), left: want => posadas?.deja(want)}), comensal = {id: 'yo', guest: true, w: null}, vajilla = root.FHMundoVajilla.draw({THREE, view, place, fx, service: servicio, sees: alcanza}); servicio.who = id => people.find(p => p.id === id)?.w || null; place.service = servicio;
-    let spell = E.SPELLS[0], ready = 0; try { spell = E.SPELLS.find(s => s.id === root.localStorage.getItem(KEEP)) || spell; } catch {}
+    let spell = E.SPELLS[0], ready = 0; try { spell = E.SPELLS.find(s => s.id === (arrivalStore || root.localStorage).getItem(KEEP)) || spell; } catch {}
     const castBtn = tool('m-cast', 'fuego', 'Conjuro', 'F'), hitBtn = tool('m-hit', 'espada', 'Golpear', 'G', 'Golpear'), armBtn = tool('m-arm', 'funda', 'Sacar arma', 'R', 'Sacar'); armBtn.onclick = () => swap(); pad.prepend(armBtn, hitBtn, castBtn); const toneIcon = s => ({fuego: 'fuego', frio: 'frio', rayo: 'rayo', trueno: 'trueno', acido: 'acido', veneno: 'veneno', radiante: 'radiante', necrotico: 'necrotico', fuerza: 'fuerza', psiquico: 'psiquico', curar: 'curar'})[s.tone] || 'foco', TONE = {fuego: 'Fuego', frio: 'Frío', rayo: 'Rayo', trueno: 'Trueno', acido: 'Ácido', veneno: 'Veneno', radiante: 'Luz', necrotico: 'Sombra', fuerza: 'Fuerza', psiquico: 'Mente', curar: 'Curar'}, named = () => { I.face(doc, castBtn, toneIcon(spell), spell.name, 'F', TONE[toneIcon(spell)] || 'Conjuro'); castBtn.style.setProperty('--tono', E.TONES[spell.tone].main); }; named(); castBtn.onclick = () => throwSpell(); hitBtn.onclick = () => hitOut();
     const heart = p => [p.w.pos[0], p.w.pos[1] + p.b.height * .68, p.w.pos[2]], dolls = (map.things || []).filter(t => t.kind === 'dummy').map(t => ({doll: true, at: [t.x, place.space.ground(t.x, t.z).y + 1.15, t.z]}));
     // A quién le toca: el blanco más de frente que de verdad se vea.
@@ -628,6 +1437,7 @@
     // o: el compañero que lo lanza, si no es quien juega aquí.
     function launch(s, to, done, o = null) { const me_ = o ? o.w : me, body_ = o ? o.b : body, limbs_ = o ? o.limbs : limbs, from = [...me_.pos]; if (to && !o) turnTo(to); const f = [sin(me_.yaw), 0, cos(me_.yaw)], at = to || [me_.pos[0], me_.pos[1] + .9, me_.pos[2]], dur = s.shape === 'cono' || s.shape === 'linea' ? 1.15 : .95, side = body_.armed && body_.side === 'L' ? 'HandR' : 'HandL'; let first = true; me_.cast = {to: at, t: 0, dur, up: ['cae', 'onda'].includes(s.shape)}; body_.feel(s.shape === 'curar' ? 'feliz' : 'enojo', 1); if (!o) sky.action(); const palm_ = () => o && !o.limbs ? at : limbs_.where(side); fx.cast(s, {from: palm_(), hand: palm_, to: at, foot: from, facing: f, wait: dur * .44, hit: (p, r) => { flare(p, E.TONES[s.tone].main, r); if (first) { first = false; done(); } }}); }
     function throwSpell() {
+      if (routeContext) return;
       if(riding.current)return disallowRide();
       if (combate.on) return combate.open();
       if (!me || !body || me.mode !== 'ground' || ready > 0) return; if (!ready_(throwSpell)) return; const s = spell, touch = s.shape === 'mano', t = s.shape === 'curar' ? null : aim(touch ? 2.6 : 30); if (t?.who?.foe && combate.provoke(t.who)) return; const f = [sin(me.yaw), 0, cos(me.yaw)], far = touch ? 1.3 : 11, H = body.height; if (t) turnTo(t.at);
@@ -643,6 +1453,7 @@
       let o = carried_.get(w); if (!o) carried_.set(w, o = {J, node: view.model(root.FHMundoTienda.figure(J.item), {size: .62})}); o.node.visible = true; o.node.position.set(J.at[0], J.at[1] - .05, J.at[2]); o.node.rotation.y = w.yaw;
     }
     let tienda = null, posadas = null, mochila = null, alcoba = null, walkable = null, labor = null, blow = null; function hitOut() {
+      if (routeContext) return;
       if(riding.current)return disallowRide();
       if (combate.on) return combate.attack();
       if (me && labor.strike()) return; if (!me || !body || me.mode !== 'ground' || ready > 0) return; if (!me.armed && alcoba.gear?.away.armas) return say('No traes tus armas: las dejaste en ' + alcoba.gear.away.armas.name + '.', 'ya', {short: 'No traes tus armas'}); if (!ready_(hitOut)) return; const t = aim(2.6, .3); if (t?.who?.foe && combate.provoke(t.who)) return; if (t) turnTo(t.at); if (!body.strike('Ataque')) return say('Un momento: está sacando el arma.'); sky.action(); ready = .9; blow = .42; body.feel('enojo', .9);
@@ -664,7 +1475,7 @@
     const leafOpen = () => hud.querySelector(':scope>.m-panel:not([hidden])'), low_ = root.matchMedia?.('(max-height:480px)'), index = el('nav', 'm-indice'), marks_ = {};
     // El índice: los listones que salen del libro. Con cualquier hoja abierta, todo lo tuyo queda a un toque.
     const inHand = () => mochila?.open ? 'mochila' : drawer.hidden ? '' : drawer.classList.contains('hero') ? page : drawer.classList.contains('time') ? 'descanso' : drawer.classList.contains('juntos') ? 'partida' : '';
-    function turnTo_(id) { if (inHand() === id) { mochila?.toggle(false); drawer.hidden = true; return; } if (id === 'mochila') { drawer.hidden = true; mochila.toggle(true); return; } mochila?.toggle(false); if (id === 'descanso') almanac(true); else if (id === 'partida') fellows(true); else { page = id; panel(true); } }
+    function turnTo_(id) { if (routeContext) return panel(true); if (inHand() === id) { mochila?.toggle(false); drawer.hidden = true; return; } if (id === 'mochila') { drawer.hidden = true; mochila.toggle(true); return; } mochila?.toggle(false); if (id === 'descanso') almanac(true); else if (id === 'partida') fellows(true); else { page = id; panel(true); } }
     index.setAttribute('aria-label', 'Tus cosas'); index.hidden = true; for (const [id, name, icon] of [['mochila', 'Mochila', 'bolsa'], ['ficha', 'Hoja', 'escudo'], ['magia', 'Conjuros', 'foco'], ['diario', 'Diario', 'libro'], ['descanso', 'Descanso', 'fogata'], ['partida', 'Partida', 'gente'], ...(manda ? [['dirigir', 'Dirigir', 'vela']] : [])]) { const b = marks_[id] = el('button'); b.type = 'button'; b.dataset.id = id; b.append(I.icon(doc, icon), el('small', '', name)); b.onclick = () => turnTo_(id); index.append(b); } hud.append(index);
     // Si la hoja taparía a tu personaje o a quien tienes enfrente, la vista se corre para que queden en el espacio libre: a un lado, o arriba si la hoja sale de abajo.
     const slide = [0, 0], slideTo = [0, 0]; let slid = '';
@@ -685,7 +1496,7 @@
     doc.addEventListener('pointerdown', e => { pressed = leaf(e); }, {signal, capture: true});
     hud.addEventListener('click', e => { const on = leaf(e); if (on && e.detail && on !== pressed) { e.stopPropagation(); e.preventDefault(); } }, {signal, capture: true});
     canvas.addEventListener('pointerdown', () => { if (!drawer.hidden && /hero|time|juntos/.test(drawer.className)) drawer.hidden = true; });
-    alcoba = root.FHMundoAlcoba.create({view, place, map, tag, el, say, hud, drawer, sky, rail: side, h: {THREE, veil, kit: spec => kit({spec}), light: (o, at, grey) => { o.gris.value = grey ? 1 : 0; if (grey) paint(o, .62); else tint(o, {pos: at, height: .6}); }, me: () => me, hero: () => hero, extras: () => mochila?.clothes || [], boon: () => boon(), tiempo: () => trato.tiempo, danger: () => trato.danger > .5, live: () => inCity(), swap: swapBody, card: () => card(), people: () => people, stand: (x, y, z) => (walkable ||= root.FHMundoRuta.map(place.space, me.who)).stand(x, y, z), sew: (p, spec) => dress(null, {...B.sheet(p)}, [...p.w.pos], p.w.yaw, () => {}, spec).then(n => { veil(n.b); return n; })}});
+    alcoba = root.FHMundoAlcoba.create({view, place, map, tag, ...((routeStore || arrivalStore) && {store:sceneStorage()}), el, say, hud, drawer, sky, rail: side, h: {THREE, veil, kit: spec => kit({spec}), light: (o, at, grey) => { o.gris.value = grey ? 1 : 0; if (grey) paint(o, .62); else tint(o, {pos: at, height: .6}); }, me: () => me, hero: () => hero, extras: () => mochila?.clothes || [], boon: () => boon(), tiempo: () => trato.tiempo, danger: () => trato.danger > .5, live: () => inCity(), swap: swapBody, card: () => card(), people: () => people, stand: (x, y, z) => (walkable ||= root.FHMundoRuta.map(place.space, me.who)).stand(x, y, z), sew: (p, spec) => dress(null, {...B.sheet(p)}, [...p.w.pos], p.w.yaw, () => {}, spec).then(n => { veil(n.b); return n; })}});
     function fishingDuel({end, at}) {
       const Engine = root.FHMundoPesca; if (!Engine || !drawer.hidden || !me || me.tool !== 'cana') return null;
       const key = 'lumen.pesca.maestria.' + encodeURIComponent(hero.name), saved = open_(key), mastery = saved?.actions && typeof saved.actions === 'object' ? {...saved.actions} : {}, level = D.levelOf(hero) || 1, prof = hero.prof ?? Math.min(6, 2 + Math.floor((level - 1) / 4)), player = {str: hero.str || 10, dex: hero.dex || 10, prof, level, fishingMastery: mastery};
@@ -712,7 +1523,7 @@
         if (granted || state.phase !== 'CAUGHT') return; granted = true;
         if (market) { market.bag.pescado = (market.bag.pescado || 0) + 1; }
         const learned = [...new Set(state.successfulActions || [])]; for (const id of learned) if ((mastery[id] || 0) < prof) { mastery[id] = Math.min(prof, (mastery[id] || 0) + 1); growth.push(Engine.ACTIONS[id].name); }
-        try { root.localStorage.setItem(key, JSON.stringify({actions: mastery})); } catch {}
+        try { sceneStorage().setItem(key, JSON.stringify({actions: mastery})); } catch {}
         if (market) stow();
       }
       function close() {
@@ -739,9 +1550,9 @@
     }
     const fishingMasteries = () => { try { return open_('lumen.pesca.maestria.' + encodeURIComponent(hero.name))?.actions || {}; } catch { return {}; } };
     labor = root.FHMundoFaena.labor({view, place, say, el, hud, more: extras, drawer: drawer, market, stow, sky, fx, h: {hogar: () => hogar, me: () => me, sheet: () => sheet, hero: () => hero, roll, trato: () => trato, turnTo: p => turnTo(p), aim: (...a) => aim(...a), land: () => land(), fishing: fishingDuel}});
-    trato = root.FHMundoTrato.create({denuncia: p => ley?.denuncia(p), recepcion: p => posadas?.recepcion(p), doc, hud, el, say, sobre, tell: (id, who, text) => party?.say(id ? [id, who, text] : null), people, folk: todos, map, place, sky, market, N, S: T, drawer, tag, me: () => me, sheet: () => sheet, hero: () => ({name: hero.name, classId: hero.classId, wis: hero.wis, fem: hero.fem ?? !!READY.find(h => h.name === hero.name)?.fem}), state: () => ({wet: sueno.soaked > .3 || me.wet > .3, tired: !!sueno.sleepy, armed: !!me.armed}), bare: () => bare(), focus: () => focus(), roll: () => roll(), turnTo: p => turnTo(p), trade: (p, r) => trade(p, r), jobs: () => jobs, bienes: () => bienes, peril: () => combate?.on, hogar}); if (market || hogar) tienda = root.FHMundoTienda.create({THREE, view, place, market, hogar, people, folk: todos, el, hud, drawer, say, stow, h: {doblez, cloth, wardrobe: () => mochila.toggle(true, 'ropa'), me: () => me, trato: () => trato, bare: () => bare() && !focus(), minutes: () => sky.game.clock.minutes % 1440, stamp: () => sky.view.minute || 0, action: () => sky.action(), reach: (at, o) => reach(at, o), turnTo: p => turnTo(p), lodge: (p, good) => lodge(p, good), law: () => ley, cam: view.cam, room: (g, n) => mochila ? mochila.room(g, n) : n}});
-    if (market && place.houses.some(h => h.rooms?.some(r => r.tier))) posadas = root.FHMundoTaberna.create({doc, el, say, I, hud, extras, tool, place, market, drawer, servicio, tag, stow, Vajilla: root.FHMundoVajilla, coins: root.FHMundoRutina.coins, store: root.localStorage, people: () => todos, trato: () => trato, party: () => party, me: () => me, minute: () => sky.view.minute || sky.game.clock.minutes, busy: () => sueno.asleep || !!combate?.on || !!maker});
-    mochila = root.FHMundoMochila.create({THREE, view, place, doc, hud, el, say, I, C: root.FHMundoCosas, market, stow, tag, shared:!!red, h: {doblez, cloth, signal, me: () => me, hero: () => hero, body: () => body, sturdy: () => RZ.gifts(hero).sturdy, speed: () => hero.speed || 30, away: () => alcoba.gear?.away || {}, armorName: () => alcoba.gear?.title || 'Armadura', swap: () => swap(), lamp: () => mine.on, light: () => light(), sleep: () => rest(true), danger: () => trato.danger > .5 || !!combate?.on, redress: async () => { await alcoba.redress(); party?.wear(shown_()); }, look: () => alcoba.dressed(), temp: () => clima ? {t: sky.view.temp, inside: !!roomAt(me.pos)} : null, shield: () => shield_(), sling: up => sling_(up), arm: id => id ? kit({profile: {seed: 'armero', again: 0, name: 'armero', classId: 'fighter', speciesId: 'human', armorId: 'none', weaponId: id}}).then(D => root.FHMundoPrenda.build(THREE, D, {where: 'vitrina', parts: ['armas']})) : alcoba.weapon(), buckler: () => alcoba.loose(), strap: () => alcoba.loose().then(o => { veil(o, body.gris); return o; }), rack: () => tienda?.rack?.() || null, asleep: () => sueno.asleep, action: () => sky.action(), blocked: () => !!maker || sueno.asleep || alcoba.busy || hud.classList.contains('busy'), still: () => { drawer.hidden = true; keys.clear(); touch.x = touch.z = 0; press.act = false; }}}); signal.addEventListener('abort', () => { trato.keep(); mochila.dispose(); });
+    trato = root.FHMundoTrato.create({...((routeStore || arrivalStore) && {store:sceneStorage()}), denuncia: p => ley?.denuncia(p), recepcion: p => posadas?.recepcion(p), doc, hud, el, say, sobre, tell: (id, who, text) => party?.say(id ? [id, who, text] : null), people, folk: todos, map, place, sky, market, N, S: T, drawer, tag, me: () => me, sheet: () => sheet, hero: () => ({name: hero.name, classId: hero.classId, wis: hero.wis, fem: hero.fem ?? !!READY.find(h => h.name === hero.name)?.fem}), state: () => ({wet: sueno.soaked > .3 || me.wet > .3, tired: !!sueno.sleepy, armed: !!me.armed}), bare: () => bare(), focus: () => focus(), roll: () => roll(), turnTo: p => turnTo(p), trade: (p, r) => trade(p, r), jobs: () => jobs, bienes: () => bienes, peril: () => combate?.on, hogar}); if (!routeContext && (market || hogar)) tienda = root.FHMundoTienda.create({THREE, view, place, market, hogar, people, folk: todos, el, hud, drawer, say, stow, h: {doblez, cloth, wardrobe: () => mochila.toggle(true, 'ropa'), me: () => me, trato: () => trato, bare: () => bare() && !focus(), minutes: () => sky.game.clock.minutes % 1440, stamp: () => sky.view.minute || 0, action: () => sky.action(), reach: (at, o) => reach(at, o), turnTo: p => turnTo(p), lodge: (p, good) => lodge(p, good), law: () => ley, cam: view.cam, room: (g, n) => mochila ? mochila.room(g, n) : n}});
+    if (!routeContext && market && place.houses.some(h => h.rooms?.some(r => r.tier))) posadas = root.FHMundoTaberna.create({doc, el, say, I, hud, extras, tool, place, market, drawer, servicio, tag, stow, Vajilla: root.FHMundoVajilla, coins: root.FHMundoRutina.coins, store: arrivalStore || root.localStorage, people: () => todos, trato: () => trato, party: () => party, me: () => me, minute: () => sky.view.minute || sky.game.clock.minutes, busy: () => sueno.asleep || !!combate?.on || !!maker});
+    mochila = root.FHMundoMochila.create({THREE, view, place, doc, hud, el, say, I, C: root.FHMundoCosas, market, stow, tag, ...((routeStore || arrivalStore) && {store:sceneStorage()}), shared:!!red, h: {doblez, cloth, signal, me: () => me, hero: () => hero, body: () => body, sturdy: () => RZ.gifts(hero).sturdy, speed: () => hero.speed || 30, away: () => alcoba.gear?.away || {}, armorName: () => alcoba.gear?.title || 'Armadura', swap: () => swap(), lamp: () => mine.on, light: () => light(), sleep: () => rest(true), danger: () => trato.danger > .5 || !!combate?.on, redress: async () => { await alcoba.redress(); party?.wear(shown_()); }, look: () => alcoba.dressed(), temp: () => clima ? {t: sky.view.temp, inside: !!roomAt(me.pos)} : null, shield: () => shield_(), sling: up => sling_(up), arm: id => id ? kit({profile: {seed: 'armero', again: 0, name: 'armero', classId: 'fighter', speciesId: 'human', armorId: 'none', weaponId: id}}).then(D => root.FHMundoPrenda.build(THREE, D, {where: 'vitrina', parts: ['armas']})) : alcoba.weapon(), buckler: () => alcoba.loose(), strap: () => alcoba.loose().then(o => { veil(o, body.gris); return o; }), rack: () => tienda?.rack?.() || null, asleep: () => sueno.asleep, action: () => sky.action(), blocked: () => !!routeContext || !!maker || sueno.asleep || alcoba.busy || hud.classList.contains('busy'), still: () => { drawer.hidden = true; keys.clear(); touch.x = touch.z = 0; press.act = false; }}}); signal.addEventListener('abort', () => { if (!routeContext) trato.keep(); mochila.dispose(); });
     const RESIST = {cold: 'frío', fire: 'fuego', necrotic: 'necrótico', radiant: 'radiante', poison: 'veneno', acid: 'ácido', lightning: 'relámpago', thunder: 'trueno'};
     combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: todos, fx, doc, el, hud, say, market, estado, life, h: {asalto: () => ley?.asalto(), net: bond(), card: top, face, sobre, hold: (p, t) => trato?.hold(p, t), ac: () => alcoba.ac(), ammo: () => mochila?.ammo() || null, shot: g => mochila.spend(g), gather: (g, n) => n > 0 ? mochila.gather(g, n) : 0, boon: () => boon(), shield: () => shield_(), sling: up => sling_(up), spells: E.SPELLS, icon: toneIcon, tone: s => E.TONES[s.tone].main, me: () => me, body: () => body, hero: () => hero, sheet: () => sheet, roll: luck, die: s => s === 20 ? luck() : die(s), launch, turnTo: p => turnTo(p), bare: () => bare() && !focus(), furtive, stow, keep, label: p => trato.label(p), minute: () => sky.view.minute || 0, tell: (t, who) => trato.rumor?.tell(t, who), veil: k => { blackout = k; }, dawn: () => sky.until(450), pass: n => sky.wait(n), note: t => trato.note(t), fame: () => (jobs?.done || 0) + 3 * estado.events.filter(e => /\.(gana|escapa)$/.test(e.what)).length, escape: () => sheet.acrobatics > sheet.athletics ? {name: 'Acrobacias', mod: sheet.acrobatics} : {name: 'Atletismo', mod: sheet.athletics}, rested: () => sueno.reset(), rushing: () => sky.rushing, risen: () => { sueno.reset(); },
       ac: () => alcoba.ac(), naked: () => hero.armorId === 'none' || !!alcoba.gear?.away.peto, unarmed: () => !me.armed, resist: () => RZ.gifts(hero).resist.map(k => RESIST[k]).filter(Boolean), quiet: () => { trato.close(); drawer.hidden = true; trato.tiempo.stop(); press.crouch = false; }, still: () => { keys.clear(); touch.x = touch.z = 0; press.act = false; }}});
@@ -769,8 +1580,8 @@
     if (bienes) ley = root.FHMundoLey.create({view, place, map, people: todos, bienes, market, hogar, el, hud, drawer, say, h: {me: () => me, sheet: () => sheet, hands: () => sheet.tools ?? sheet.D, roll: luck, minute: () => sky.view.minute || 0, label: p => trato.label(p), voice: (p, t, k) => trato.voice(p, t, k), hold: (p, t) => trato.hold(p, t), tell: (t, who) => trato.rumor?.tell(t, who), note: t => trato.note(t), noise, stow, keep, reach: (at, o) => reach(at, o), pass: n => sky.pass(n), room: (g, n) => mochila ? mochila.room(g, n) : n, lost: p => combate.lost(p), busy: () => combate.on || combate.talking || combate.dark,
       happen: (what, text, who) => estado.happen({what, where: map.name, minute: sky.view.minute || 0, who, text}), still: () => { trato.close(); drawer.hidden = true; keys.clear(); touch.x = touch.z = 0; press.act = false; }, jail: n => { const q = place.spots.puerta?.at || map.spawn; combate.faint('Cumples tu encierro y devuelves lo ajeno.', null, {at: q, yaw: 0, name: 'la puerta', wait: n, hp: life().max, short: 'Cumpliste tu encierro'}); }}});
     // El cartucho: toda la partida en un archivo, y de regreso.
-    function download() { keep(); const c = PT.pack(root.localStorage, {name: hero.name, place: map.name, when: `${sky.view.date}, ${sky.view.clock}`}), a = el('a'), url = root.URL.createObjectURL(new Blob([JSON.stringify(c)], {type: 'application/json'})); a.href = url; a.download = `lumen-${hero.name.toLowerCase().replace(/[^a-z0-9ñáéíóú]+/g, '-')}.lumen.json`; a.click(); root.setTimeout(() => root.URL.revokeObjectURL(url), 4000); say('Partida guardada en un archivo.', 'good', {short: 'Avance descargado'}); }
-    function upload() { const i = el('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { const f = i.files?.[0]; if (!f) return; const c = f.size > 3e6 ? {ok: false, why: 'El archivo es demasiado grande para ser una partida.'} : PT.read(await f.text()); if (!c.ok) return say(c.why, 'bad'); root.FHMundo.stop(); if (!PT.load(root.localStorage, c.data)) { visit(mapOf(tag) ? tag : 'odhar'); return; } let to = null; try { to = root.localStorage.getItem(WHERE); } catch {} if (to?.startsWith('abierto-')) {
+    function download() { if (routeContext || (arrivalStore && !committed)) return; keep(); const c = PT.pack(root.localStorage, {name: hero.name, place: map.name, when: `${sky.view.date}, ${sky.view.clock}`}), a = el('a'), url = root.URL.createObjectURL(new Blob([JSON.stringify(c)], {type: 'application/json'})); a.href = url; a.download = `lumen-${hero.name.toLowerCase().replace(/[^a-z0-9ñáéíóú]+/g, '-')}.lumen.json`; a.click(); root.setTimeout(() => root.URL.revokeObjectURL(url), 4000); say('Partida guardada en un archivo.', 'good', {short: 'Avance descargado'}); }
+    function upload() { if (routeContext || (arrivalStore && !committed)) return; const i = el('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { const f = i.files?.[0]; if (!f) return; const c = f.size > 3e6 ? {ok: false, why: 'El archivo es demasiado grande para ser una partida.'} : PT.read(await f.text()); if (!c.ok) return say(c.why, 'bad'); root.FHMundo.stop(); if (!PT.load(root.localStorage, c.data)) { visit(mapOf(tag) ? tag : 'odhar'); return; } let to = null; try { to = root.localStorage.getItem(WHERE); } catch {} if (to?.startsWith('abierto-')) {
         const world = PT.worldRead(root.localStorage);
         if (world) try {
           return await visit(null, {session: await root.FHMundoMapaUI.openCampaign(world.mode, {restoreId: world.worldId,
@@ -781,6 +1592,7 @@
     const worldReady = () => !!me && me.mode === 'ground' && !riding.current && !combate?.on &&
       !worldSession?.busy && !sueno.asleep && !sky.view.moving && !labor?.busy && !(trato?.danger > .5);
     function openAtlas(report = '') {
+      if (routeContext) return;
       if (worldSession?.busy) return;
       keys.clear(); touch.x = touch.z = 0;
       root.FHMundoMapaUI.show(drawer, {
@@ -796,11 +1608,17 @@
     function atlasButton() { const b = el('button', '', 'Mapa mundial'); b.type = 'button'; b.onclick = () => openAtlas(); return b; }
 
     function panel(open) {
+      if (routeContext) {
+        drawer.hidden = !open;
+        if (open) { drawer.className = 'm-panel hero'; const back = el('button','main','Cancelar tramo y volver'); back.type='button';
+          back.onclick=()=>{ panel(false); cancelRoute().catch(error=>say(error.message,'bad')); }; drawer.replaceChildren(el('h2','','Tramo piloto'),back); }
+        return;
+      }
       if(open&&riding.current)return disallowRide(); drawer.hidden = !open; drawer.className = 'm-panel hero'; if (!open) return; drawer.setAttribute('aria-label', 'Ficha de ' + hero.name); const draft = {wis: 10, int: 10, ...(READY.find(r => r.name === hero.name) || {}), ...hero}, head = el('header'), x = el('button', '', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => panel(false); head.append(el('h2', '', hero.name), x);
       const quick = el('div', 'm-row m-elige-uno'); for (const r of READY) { const b = el('button', '', `${r.name}, ${r.job.toLowerCase()}`); b.type = 'button'; b.setAttribute('aria-pressed', String(r.name === hero.name)); b.onclick = () => { panel(false); wear({...r}, true); }; quick.append(b); } for (const r of cast()) { const b = el('button', '', `${r.name}, ${String(r.job || '').toLowerCase()}`); b.type = 'button'; b.setAttribute('aria-pressed', String(r.name === hero.name)); b.onclick = () => { panel(false); wear({...r}, true); }; quick.append(b); } const own = el('div', 'm-row'), fresh = el('button', '', 'Crear otro personaje'); fresh.type = 'button'; fresh.onclick = () => { panel(false); create(); }; own.append(fresh); if (hero.making) { const b = el('button', '', `Cambiar a ${hero.name}`); b.type = 'button'; b.onclick = () => { panel(false); create(hero); }; own.append(b); } const robe = el('div', 'm-row'), robeBtn = el('button', '', 'Elegir su ropa'); robeBtn.type = 'button'; robeBtn.onclick = () => { panel(false); alcoba.dressing(); }; robe.append(robeBtn);
       const out = el('ul', 'm-can'), show = () => { const t = M.traits({...draft, height: body?.height || 1.75}), ft = v => Math.round(v / M.FT * 2) / 2; out.replaceChildren(...[['Salto de largo', `${ft(t.leap)} pies con carrera, ${ft(t.leapStill)} sin ella`], ['Salto de alto', `${ft(t.high)} pies con carrera, ${ft(t.highStill)} sin ella`], ['Alcanza un borde a', `${ft(t.reach + t.highStill)} pies, o ${ft(t.reach + t.high)} con carrera`], ['Trepa sin tirar', Object.values(M.GRIPS).filter(g => g.dc <= 10 + t.athletics).map(g => g.name.toLowerCase()).join(', ')], ['Escala por turno', [['escalera', M.GRIPS.escalera], ['hiedra', M.GRIPS.hiedra], ['roca', M.GRIPS.roca], ['muro', M.GRIPS.muro]].map(([n, g]) => `${n} ${M.inFeet(t.pace(g))} pies`).join(', ')], ['Sigilo', sign(t.stealth)], ['Vista', (w => `${Math.round(O.range(w.passive) / M.FT)} pies (Percepción pasiva ${w.passive}); a oscuras, ${w.darkvision ? Math.round(w.darkvision / M.FT) + ' pies en grises' : '2 pies'}`)(wits(draft))], ['Raza', (g => [g.name, ...g.live].join('. '))(RZ.gifts(draft))], ['Memoria', (w => `a una persona, ${O.say(O.span(w.int))}; un lugar, ${O.say(O.placeSpan(w.int))}`)(wits(draft))]].map(([a, b]) => { const li = el('li'); li.append(el('strong', '', a + ': '), b); return li; })); };
       const fields = el('div', 'm-fields'); for (const [k, name] of [['str', 'Fuerza'], ['dex', 'Destreza'], ['wis', 'Sabiduría'], ['int', 'Inteligencia']]) { const l = el('label', '', name), v = el('b', '', String(draft[k])), i = el('input'); i.type = 'range'; i.min = 4; i.max = 24; i.value = draft[k]; i.oninput = () => { draft[k] = Number(i.value); if (k === 'dex' || k === 'wis') draft.natural = RZ.fit(draft).natural; v.textContent = i.value; show(); }; l.append(v, i); fields.append(l); } for (const [k, name] of [['athletics', 'Competente en Atletismo'], ['stealth', 'Competente en Sigilo'], ['perception', 'Competente en Percepción']]) { const l = el('label', 'm-check'), i = el('input'); i.type = 'checkbox'; i.checked = !!draft[k]; i.onchange = () => { draft[k] = i.checked ? 1 : 0; draft.base = {...draft.base, [k]: draft[k]}; show(); }; l.append(i, name); fields.append(l); }
-      const book = el('div', 'm-book'); for (const s of E.SPELLS) { const b = el('button', 'm-spell'); b.type = 'button'; b.append(I.icon(doc, toneIcon(s)), el('small', '', s.name)); b.title = s.name; b.style.setProperty('--tono', E.TONES[s.tone].main); b.setAttribute('aria-pressed', String(s === spell)); b.onclick = () => { spell = s; try { root.localStorage.setItem(KEEP, s.id); } catch {} named(); panel(false); throwSpell(); }; book.append(b); }
+      const book = el('div', 'm-book'); for (const s of E.SPELLS) { const b = el('button', 'm-spell'); b.type = 'button'; b.append(I.icon(doc, toneIcon(s)), el('small', '', s.name)); b.title = s.name; b.style.setProperty('--tono', E.TONES[s.tone].main); b.setAttribute('aria-pressed', String(s === spell)); b.onclick = () => { spell = s; try { (arrivalStore || root.localStorage).setItem(KEEP, s.id); } catch {} named(); panel(false); throwSpell(); }; book.append(b); }
       const zones = el('div', 'm-row'); map.signs.forEach(([name, x, z, to]) => { const b = el('button', '', name); b.type = 'button'; b.onclick = () => { travel(x, z, to); panel(false); }; zones.append(b); });
       const ok = el('button', 'main', 'Usar estos números'), see = el('button', '', points ? 'Ocultar apoyos' : 'Ver apoyos de manos y pies'); for (const b of [ok, see]) b.type = 'button'; ok.onclick = () => { hero = RZ.fit(draft); if (hero.making) keepCast(cast().map(r => r.name === hero.name ? hero : r)); write(hero); const t = M.traits({...hero, height: body.height, bound: place.bound, girth: body.girth}), old = me; me = M.walker(place.space, t, {at: old.pos, yaw: old.yaw, roll: luck, tell: told}); Object.assign(me, {armed: old.armed, drawn: old.drawn, draw: old.draw}); sheet = t; card(); panel(false); }; see.onclick = () => { points = !points; panel(false); };
       show();
@@ -917,6 +1735,7 @@
     function nature(p) { const d = el('details', 'm-fold m-soul'), u = el('ul', 'm-can'), b = el('button', '', 'Tirar otra vez'), r = el('div', 'm-row'), h = el('summary'); b.type = 'button'; const fill = () => { const s = root.FHDndSoul.sheet(p.soul); h.textContent = `${s.back}, ${s.age} años`; u.replaceChildren(...[['Rasgos', s.traits.join(' ')], ['Ideal', s.ideal], ['Vínculo', s.bond], ['Defecto', s.flaw]].map(([k, v]) => { const li = el('li'); li.append(el('strong', '', k + ': '), v); return li; })); }; fill(); b.onclick = () => { trato.reroll(p); fill(); }; r.append(b); d.append(h, u, r); return d; }
     // Tiempo y clima
     function almanac(open) {
+      if (routeContext) return panel(open);
       if(open&&riding.current)return disallowRide(); drawer.hidden = !open; drawer.className = 'm-panel time'; if (!open) return; drawer.setAttribute('aria-label', 'Tiempo y descanso'); const head = el('header'), x = el('button', '', '✕'), state = el('p', 'm-help'), can = el('ul', 'm-can'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => almanac(false); head.append(el('h2', '', sky.view.clock), x);
       const row = (list, on, act) => { const r = el('div', 'm-row'), all = list.map(([id, name]) => { const b = el('button', '', name); b.type = 'button'; b.onclick = () => { act(id); show(); }; r.append(b); return [id, b]; }); r.show = () => { if (on) for (const [id, b] of all) b.setAttribute('aria-pressed', String(on() === id)); }; return r; };
       const live = () => sky.tempo === 'vivo' && map.city, go = (n, what = 'espera') => { almanac(false); if (live()) trato.busy(what, n); else sky.wait(n); }, gap = n => { const d = ((n - sky.game.clock.minutes) % 1440 + 1440) % 1440; return d < 1 ? 1440 : d; }, pass = row([[10, '10 minutos'], [60, '1 hora'], [180, '3 horas']], null, n => go(n)), tile = (id, name, sub, f, off = false) => { const b = el('button', 'm-tile'); b.type = 'button'; b.disabled = off; b.append(I.icon(doc, id), el('strong', '', name), el('small', '', sub)); b.setAttribute('aria-label', name + (sub ? ', ' + sub : '')); b.onclick = f; return b; }, free = me.mode === 'ground' || me.mode === 'rest', camp = el('div', 'm-tiles'), short = () => { almanac(false); const sit = me.rest || me.rug(false); if (!sit) say('De pie descansas la mitad: te tomará dos horas.'); if (live()) go(sit ? 60 : 120, 'corto'); else sky.wait(sit ? 60 : 120); }, until = row([[SKY.RISE, 'Amanecer'], [SKY.NOON, 'Mediodía'], [SKY.SET - 25, 'Atardecer'], [SKY.SET + 90, 'Noche']], null, n => { if (live()) go(gap(n)); else { sky.until(n); almanac(false); } }), kinds = row(Object.entries(SKY.KINDS), () => sky.kind, k => { sky.kind = k; }), when = row([['primavera', 'Primavera'], ['verano', 'Verano'], ['otono', 'Otoño'], ['invierno', 'Invierno']], () => sky.view.season, k => sky.season(k)), pace = row([...(map.city ? [['vivo', 'Un día en 4 horas']] : []), ['dnd', 'Al andar y actuar'], ['corre', 'Un minuto por segundo']], () => sky.tempo, k => { sky.tempo = k; }), scale = row([[0, 'Pausa'], [.5, '×½'], [1, '×1'], [2, '×2'], [4, '×4']], () => trato.tiempo.scale, k => { trato.tiempo.scale = k; trato.keep(); }), pals = row([[0, 'Solo yo'], [1, 'Uno más'], [2, 'Dos más'], [3, 'Tres más']], () => trato.friends, n => trato.pals(n, min(n, trato.busyPals))), away = row([[0, 'Nadie'], [1, 'Uno'], [2, 'Dos'], [3, 'Tres']], () => trato.busyPals, n => trato.pals(max(n, trato.friends), n));
@@ -925,7 +1744,7 @@
       const H = t => el('h3', '', t), T_ = I.tabs(doc, [{id: 'descanso', name: 'Descanso', icon: 'fogata', nodes: () => [camp, can]}, {id: 'esperar', name: 'Esperar', icon: 'reloj', nodes: () => [pass, H('Hasta'), until]}, ...(manda ? [{id: 'clima', name: 'Clima', icon: 'nube', nodes: () => [kinds, H('Estación'), when]}, {id: 'ritmo', name: 'Ritmo', icon: 'ajustes', nodes: () => [H('El reloj avanza'), pace, ...(map.city ? [H('Qué tan aprisa'), scale] : []), ...(map.city && banco ? [H('Compañeros de prueba'), pals, H('Compañeros ocupados'), away] : [])]}] : [])], timePage, id => { timePage = id; });
       drawer.replaceChildren(head, state, T_.bar, T_.box); show(); x.focus({preventScroll: true});
     }
-    function travel(x, z, to = [0, 0]) { if(riding.current)return disallowRide(); red?.escortBreak(); escortWalk=null;escortMoving=0;escortFollow=false;escortSide=0; const y = atan2(to[0] - x, to[1] - z); me.put([x, place.space.floorAt(x, z).y, z], y); view.cam.ready = false; view.cam.yaw = me.yaw + PI; idle = 9; }
+    function travel(x, z, to = [0, 0]) { if (routeContext) return; if(riding.current)return disallowRide(); red?.escortBreak(); escortWalk=null;escortMoving=0;escortFollow=false;escortSide=0; const y = atan2(to[0] - x, to[1] - z); me.put([x, place.space.floorAt(x, z).y, z], y); view.cam.ready = false; view.cam.yaw = me.yaw + PI; idle = 9; }
     // Confirmar el cambio de lugar antes de anunciarlo al cruzar un umbral.
     const locationBanner = el('div', 'm-location');
     locationBanner.setAttribute('role', 'status');
@@ -976,7 +1795,7 @@
     function pose(b, w, l, at, dt, sh, person) {
       const climate = sky.view;
       w.weather = combate.on || !open(w.pos) ? null : climate.rain > .04 ? 'rain' : climate.temp >= 28 ? 'heat' : climate.temp <= 7 ? 'cold' : null; w.chill = w.weather === 'cold' ? Gesto.chill(climate, b.warm) : 0; if (w === me && !combate.on) { const v = clima.v; if (w.weather !== 'rain' || v < -.4) w.weather = v < -.1 ? 'cold' : v > .3 ? 'heat' : w.weather === 'rain' ? 'rain' : climate.temp <= 7 && w.weather ? 'cold' : null; w.chill = max(0, -v); } else if (w.chill) w.chill *= 1 - .75 * Calor.heat(hearths, w.pos); warmUp(w, dt, person);
-      w.talking = person ? person.chat > 0 || !!trato?.rumor?.pair?.includes(person) : !!trato?.talking && !drawer.hidden; if (w.weather === 'cold') breathe(b, w, l, dt); w.afraid = person?.wary > 0 && person.saw && !person.watch ? 1 : 0;
+      w.talking = person ? person.chat > 0 || !!trato?.rumor?.speakingPair?.includes(person) : !!trato?.talking && !drawer.hidden; if (w.weather === 'cold') breathe(b, w, l, dt); w.afraid = person?.wary > 0 && person.saw && !person.watch ? 1 : 0;
       if (w.bench?.rise) at[1] += w.bench.k * w.bench.rise;
       w.fight = !!b.once;
       const walking = w.mode === 'ground' || w.mode === 'door';
@@ -1073,6 +1892,7 @@
       crew.replaceChildren(list, el('p', 'm-help', state), ...(banco ? [el('p', 'm-help', `Has mandado ${(s.bytes / 1024).toFixed(1)} KB en ${TT.span(sec / 60)}: ${s.sent} avisos, ${(s.bytes / sec / 1024).toFixed(2)} KB por segundo.`)] : [])); if (kept) [...crew.querySelectorAll('[data-par]')].find(n => n.dataset.par === kept)?.focus({preventScroll: true});
     }
     function fellows(open) {
+      if (routeContext) return panel(open);
       drawer.hidden = !open; if (!open) return; const head = el('header'), x = el('button', '', '✕'), body_ = el('div', 'm-page'); drawer.className = 'm-panel juntos'; drawer.setAttribute('aria-label', 'Partida'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => fellows(false); head.append(el('h2', '', map.name || 'Partida'), x);
       const btn = (name, f, cls = '') => { const b = el('button', cls, name); b.type = 'button'; b.onclick = f; return b; }, row = (...n) => { const v = el('div', 'm-row'); v.append(...n); return v; }, fold = (name, ...nodes) => { const d = el('details', 'm-fold'); d.append(el('summary', '', name), ...nodes); return d; };
       const trips = row(...[...new Set(['odhar', 'villa', 'puerto', ...(banco ? ['campo'] : []), ...hamlets(), ...[...allies.values()].map(a => a.where).filter(k => Aldea?.read(k))])].map(id => { const b = btn(called(id), () => visit(id, {journey: true})); b.disabled = id === tag; if (id === tag) b.append(el('small', '', 'Estás aquí')); return b; })), voice = el('label', 'm-check'), on = el('input'); on.type = 'checkbox'; on.checked = !quiet; on.onchange = () => { quiet = !on.checked; sound?.setVolume(quiet ? 0 : .5); if (!quiet) sound?.activate(); keep(); }; voice.append(on, 'Sonido de lluvia y viento'); const S_ = root.FHPantalla, whole_ = el('label', 'm-check'); if (S_?.puede) { const i = el('input'); i.type = 'checkbox'; i.checked = S_.completa; i.onchange = () => { S_.completa = i.checked; }; whole_.append(i, 'Pantalla completa'); }
@@ -1100,6 +1920,46 @@
         return pose(p.b, w, p.limbs, at, t, p.shade, p);
       } p.b.group.position.set(...at); p.b.group.rotation.y = w.yaw; p.shade.position.x = at[0]; p.shade.position.z = at[2];
     }
+    const routeSession = routeContext?.session, routeWorld = routeSession?.map;
+    const routeOrigin = routeContext?.origin, routeEdge = routeContext?.edge;
+    function canCompleteRoute() {
+      if (!routeContext || !alive || root.FHMundo !== api || api.routeContext !== routeContext ||
+          api.map !== map || worldTransition || !routeSession || routeSession.busy !== false ||
+          routeContext.session !== routeSession || routeSession.map !== routeWorld ||
+          routeWorld?.world?.meta?.id !== 'eirden' || routeSession.nodeId !== routeOrigin ||
+          routeContext.origin !== routeOrigin || routeContext.edge !== routeEdge ||
+          me?.mode !== 'ground' || !(life().hp > 0) || riding.current || arado?.who === me) return false;
+      const to = routeEdge?.to, route = map.route, exit = map.spots?.exit;
+      return (routeOrigin === 'M3' && to === 'R01-01' || routeOrigin === 'R01-01' && to === 'M3') &&
+        routeEdge.edgeId === 'R01:1' && routeEdge.type === 'terrestre' && routeEdge.from === routeOrigin &&
+        route?.edgeId === routeEdge.edgeId && route.type === routeEdge.type && route.from === routeOrigin && route.to === to &&
+        Array.isArray(exit?.at) && exit.at.length === 2 && exit.at.every(Number.isFinite) && Number.isFinite(exit.yaw);
+    }
+    function crossedRouteEnd(prevX, prevZ, currX, currZ) {
+      const {at:[x, z], yaw} = map.spots.exit;
+      const dx = currX - prevX, dz = currZ - prevZ, step = hypot(dx, dz);
+      return step > 0 && step <= 1 && dx * sin(yaw) + dz * cos(yaw) > 0 &&
+        hypot(prevX - x, prevZ - z) > .8 && hypot(currX - x, currZ - z) <= .8;
+    }
+    function canExitToRoute() {
+      return map.routeExits?.length && alive && root.FHMundo === api && worldSession &&
+        worldSession.nodeId === map.worldNodeId && !routeContext && !worldTransition &&
+        life().hp > 0 && arado?.who !== me && worldReady();
+    }
+    function crossedExit(prevX, prevZ, currX, currZ) {
+      // Un salto de más de un metro en un paso fijo es una reubicación.
+      if (hypot(currX - prevX, currZ - prevZ) > 1) return;
+      for (const exit of map.routeExits) {
+        const [ax, az] = exit.at, [nx, nz] = exit.normal;
+        const prev = (prevX - ax) * nx + (prevZ - az) * nz;
+        const curr = (currX - ax) * nx + (currZ - az) * nz;
+        if (!(prev < 0 && curr >= 0)) continue;
+        const t = -prev / (curr - prev);
+        const dx = prevX - ax + t * (currX - prevX);
+        const dz = prevZ - az + t * (currZ - prevZ);
+        if (abs(dx * nz - dz * nx) <= exit.width / 2 - .35) return exit;
+      }
+    }
     function frame(now) {
       if (!alive) return; root.requestAnimationFrame(frame); const raw = min((now - last) / 1000, 1), dt = clamp((now - last) / 1000, 0, .1); last = now; if (!me || !body || pausedForAtlas || worldSession?.busy) return; tick++;
       if (ley) me.lockMenu = ley.lockMenu;
@@ -1114,13 +1974,43 @@
       // La cámara se acomoda detrás poco a poco si no la estás moviendo.
       if (idle > 1.2 && me.speed > .6 && me.slim <= 0 && !(me.prone > 0 && me.backing) && ['ground','mounted'].includes(me.mode) && l > .2) { const d = (((me.yaw + PI - c.yaw) % (2 * PI)) + 3 * PI) % (2 * PI) - PI; if (abs(d) < 2.5) c.yaw += d * min(1, dt * .9); }
       else if (idle > .8 && ['climb', 'ladder', 'hang'].includes(me.mode)) { const d = (((me.yaw + PI * .86 - c.yaw) % (2 * PI)) + 3 * PI) % (2 * PI) - PI; c.yaw += d * min(1, dt * 1.6); }
-      driveVehicle(dt);const guide=escortGuide();if(guide){x=guide.x;z=guide.z;} acc = min(.1, acc + dt); const before = me.mode; me.clipped = RZ.clipped(hero, alcoba.gear?.level);
+      if (convoy) roadStep(dt);
+      else driveVehicle(dt);
+      const guide=convoy ? null : escortGuide();if(guide){x=guide.x;z=guide.z;} acc = min(.1, acc + dt); const before = me.mode; me.clipped = RZ.clipped(hero, alcoba.gear?.level);
       while (acc >= STEP) {
         if(riding.current){
           const pause=sueno.asleep||combate.on||!life().hp||ley?.asking||sky.view.moving;
           riding.update(me,STEP,{x:pause?0:x,z:pause?0:z});
           if(pause&&riding.current?.phase==='montado'&&abs(riding.current.speed)<.28)riding.stop(me);
-        }else if (arado?.who === me) { const q = law({x, z, v: iz}); me.step(STEP, arado.drive(me, STEP, min(1, hypot(q.x || 0, q.z || 0)))); } else me.step(STEP, law({x: sueno.asleep ? 0 : x, z: sueno.asleep ? 0 : z, v: guide ? 1 : abs(iz) > .25 ? -iz : 0, run: touch.run || keys.has('run'), crouch: press.crouch, act: press.act, swing, peek: press.peek, look: c.yaw + PI}));
+        } else {
+          let input;
+          if (arado?.who === me) {
+            const q = law({x, z, v: iz});
+            input = arado.drive(me, STEP, min(1, hypot(q.x || 0, q.z || 0)));
+          } else {
+            input = law({x: sueno.asleep ? 0 : x, z: sueno.asleep ? 0 : z, v: guide ? 1 : abs(iz) > .25 ? -iz : 0, run: touch.run || keys.has('run'), crouch: press.crouch, act: press.act, swing, peek: press.peek, look: c.yaw + PI});
+          }
+          const checkExit = canExitToRoute();
+          const checkArrival = canCompleteRoute();
+          const prevX = me.pos[0], prevZ = me.pos[2];
+          me.step(STEP, input);
+          if (checkArrival && canCompleteRoute() && crossedRouteEnd(prevX, prevZ, me.pos[0], me.pos[2])) {
+            swing = 0; press.tap = false; acc = 0;
+            completeRoute().catch(err => {
+              const retry = alive && root.FHMundo === api && routeSession.nodeId === routeOrigin;
+              say(retry ? err.message + ' Retrocede y vuelve a acercarte.' : err.message, 'bad');
+            });
+            return;
+          }
+          if (checkExit && canExitToRoute()) {
+            const exit = crossedExit(prevX, prevZ, me.pos[0], me.pos[2]);
+            if (exit) {
+              swing = 0; press.tap = false; acc = 0;
+              visitRoute(worldSession, exit.to).catch(err => say(err.message, 'bad'));
+              return;
+            }
+          }
+        }
         swing = 0; press.tap = false; acc -= STEP;
       }
       escortStep(dt);
@@ -1146,7 +2036,7 @@
       servicio.step(dt); posadas?.step(dt); vajilla.step(dt, me.pos);
       aside(dt); together(dt, now); if (maker) for (const p of [...people, ...allies.values()]) if (p.b) p.b.group.visible = p.shade.visible = false; weather(dt); feel(dt); burn(dt); if (mochila?.paint(dt)) return; const npc = !maker && !alcoba?.trying && trato.interlocutor;
       const dialogue = npc ? {id:npc.id, hero:N.eye({w:me}), npc:N.eye(npc)} : null;
-      view.frame({now, dt, me, dialogue, height: body.height, air: sky.view, lamps: lamps(), warm: sky.view.snow > .005 ? fires().filter(q => q.melt).map(q => [q.p[0], q.p[2], Calor.reach(q, sky.view.snow), q.p[1]]) : [], dark: sight_().darkvision, passive: wits(hero).passive, int: wits(hero).int, blurred: rules.blurred, fog: rules.range});
+      view.frame({now, dt, me, dialogue, playerFixedCamera: !maker && !riding.current && !view.flat && !(mesa?.dirige && !mesa.solo) && !alcoba?.trying && !combate.on, height: body.height, air: sky.view, lamps: lamps(), warm: sky.view.snow > .005 ? fires().filter(q => q.melt).map(q => [q.p[0], q.p[2], Calor.reach(q, sky.view.snow), q.p[1]]) : [], dark: sight_().darkvision, passive: wits(hero).passive, int: wits(hero).int, blurred: rules.blurred, fog: rules.range});
       announceLocation(now);
       if (tick % 2) return;
       const W = hud.clientWidth, H = hud.clientHeight;
@@ -1169,11 +2059,16 @@
       }
     }
     root.addEventListener('resize', () => view.size(), {signal}); view.size(); const sceneReady = wear(hero, false); root.requestAnimationFrame(frame); if (view.flat) say('Este navegador no tiene gráficos 3D: se ve una versión sencilla.', 'ya', {short: 'Vista sencilla'});
-    const api = {pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, openAtlas, sceneReady, suspendAtlasScene(value) {
+    function routeSnapshot() {
+      return JSON.parse(JSON.stringify({hero, life:life().save(), purse:market?.purse ?? 0, bag:market?.bag || {},
+        pack:mochila?.pack.save(), gear:alcoba.gear?.save(), wear:alcoba.ropa(hero),
+        sky:{...sky.save(),clock:{...sky.game.clock},sueno:sueno.save(),quiet,lantern:mine.on}}));
+    }
+    const api = {get caravanArrived(){return convoy && red.escortActive(hero.name)?.status==='destino';},routeSnapshot,pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, routeContext, openAtlas, sceneReady, suspendAtlasScene(value) {
       pausedForAtlas = value;
       if (value) { keys.clear(); touch.x = touch.z = 0; }
-      else if (!committed) { committed = true; write(hero); party?.wear(shown_()); }
-    }, stop(save = true) { if (alive && save) keep(); alive = false; asked++; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); arado?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
+      else if (!committed) { committed = true; if (!routeContext) { write(hero); party?.wear(shown_()); } }
+    }, stop(save = true) { if (alive && save) keep(); alive = false; asked++; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); arado?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = !routeContext && new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
     if (restoreWorld && !worldSession) root.setTimeout(async () => {
       const saved = PT.worldRead(root.localStorage);
       if (!alive || root.FHMundo !== api || !saved) return;
@@ -1185,5 +2080,5 @@
     }, 0);
     return api;
   }
-  root.FHMundoJuego = Object.freeze({start, visit, READY, KEY});
+  root.FHMundoJuego = Object.freeze({start, visit, visitRoute, cancelRoute, completeRoute, READY, KEY, buildGraphPilotSpec});
 })(typeof window !== 'undefined' ? window : globalThis);

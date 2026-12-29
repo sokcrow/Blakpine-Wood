@@ -13,6 +13,118 @@
   const noise = (x, y, s) => { const i = floor(x), j = floor(y), u = ease(0, 1, x - i), v = ease(0, 1, y - j), a = hash(i, j, s), b = hash(i + 1, j, s), c = hash(i, j + 1, s), d = hash(i + 1, j + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
   const line = (p, x, z) => { let best = 1e9; for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1], l = (c - a) ** 2 + (d - b) ** 2, t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / (l || 1), 0, 1); best = min(best, hypot(x - a - (c - a) * t, z - b - (d - b) * t)); } return best; };
 
+  // Consulta optativa de una sola cadena H3, sin convertirla en marca de terreno.
+  function riverDraftProfile(draft, x, z) {
+    const {id, nodeIds, points, levels, widths, depths, speeds, kinds, basinId, unresolvedInlet, ready} = draft ?? {};
+    const arrays = [nodeIds, points, levels, widths, depths, speeds, kinds];
+    const validId = value => Number.isInteger(value) && value >= 0 && value < 262144;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || ready !== false || !validId(id) ||
+        !Array.isArray(points) || points.length < 2 || points.length > 262144 ||
+        !arrays.every(values => Array.isArray(values) && values.length === points.length) ||
+        nodeIds[0] !== id || typeof unresolvedInlet !== 'boolean' ||
+        (unresolvedInlet ? !validId(basinId) : basinId !== null))
+      throw new RangeError('Borrador de río H3 inválido');
+
+    const seen = new Set();
+    const dryKinds = new Set(['plain', 'stream', 'transition', 'cascade', 'outlet']);
+    let best = null;
+    for (let i = 0; i < points.length; i++) {
+      const point = points[i];
+      if (!arrays.every(values => Object.hasOwn(values, i)) || !validId(nodeIds[i]) || seen.has(nodeIds[i]) ||
+          !Array.isArray(point) || point.length !== 2 || !Object.hasOwn(point, 0) || !Object.hasOwn(point, 1) ||
+          !Number.isFinite(point[0]) || !Number.isFinite(point[1]) || !Number.isFinite(levels[i]))
+        throw new RangeError('Nodo de borrador H3 inválido o repetido');
+      seen.add(nodeIds[i]);
+
+      const last = i === points.length - 1;
+      const inlet = last && unresolvedInlet;
+      if (inlet) {
+        if (kinds[i] !== 'inlet' || widths[i] !== null || depths[i] !== null || speeds[i] !== null)
+          throw new RangeError('Entrada de cuenca H3 inválida');
+      } else if (!dryKinds.has(kinds[i]) || (!last && kinds[i] === 'outlet') ||
+          !Number.isFinite(widths[i]) || widths[i] <= 0 || widths[i] > 8 ||
+          !Number.isFinite(depths[i]) || depths[i] <= 0 || depths[i] > 2 ||
+          !Number.isFinite(speeds[i]) || speeds[i] < 0 || speeds[i] > 6)
+        throw new RangeError('Perfil de nodo H3 inválido');
+      if (i === 0) continue;
+
+      const index = i - 1;
+      const [ax, az] = points[index], [bx, bz] = point;
+      const dx = bx - ax, dz = bz - az, length2 = dx * dx + dz * dz;
+      const dot = (x - ax) * dx + (z - az) * dz;
+      if (levels[i] > levels[index] || !Number.isFinite(levels[index] - levels[i]) ||
+          !Number.isFinite(length2) || length2 === 0 || !Number.isFinite(dot))
+        throw new RangeError('Tramo de borrador H3 inválido');
+      const t = clamp(dot / length2, 0, 1);
+      const distance = t === 1 ? hypot(x - bx, z - bz) : hypot(x - ax - t * dx, z - az - t * dz);
+      if (!Number.isFinite(distance)) throw new RangeError('Distancia H3 inválida');
+      if (best && distance >= best.distance) continue;
+      const length = hypot(dx, dz);
+      best = {index, t, distance, flowDir: [dx / length, dz / length]};
+    }
+
+    const {index, t} = best;
+    const interpolate = values => {
+      const a = values[index], b = values[index + 1];
+      return a === b ? a : (1 - t) * a + t * b;
+    };
+    // La cota de la cuenca es conocida, pero el tramo de entrada carece de dimensiones y velocidad.
+    const unresolved = unresolvedInlet && index === points.length - 2;
+    return {...best, level: interpolate(levels), width: unresolved ? null : interpolate(widths),
+      depth: unresolved ? null : interpolate(depths), speedMps: unresolved ? null : interpolate(speeds),
+      status: unresolved ? 'unresolved' : 'ok', basinId, unresolvedInlet};
+  }
+
+  // El terreno reutiliza los tramos validados en cada consulta.
+  function riverProfile(mark, x, z) {
+    return prepareRiver(mark)(x, z);
+  }
+
+  function prepareRiver(mark) {
+    const {kind, points, levels, w: width, deep: depth, bank, profile} = mark ?? {};
+    if (kind !== 'rio' || (profile !== 'U' && profile !== 'V') ||
+        !Array.isArray(points) || points.length < 2 || !Array.isArray(levels) || levels.length !== points.length ||
+        ![width, depth, bank].every(Number.isFinite) || width <= 0 || depth <= 0 || bank <= 0 || bank > width / 2)
+      throw new RangeError('Perfil de río inválido');
+
+    const segments = [];
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      if (!Array.isArray(p) || p.length !== 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(levels[i]))
+        throw new RangeError('Punto o nivel de río inválido');
+      if (i === 0) continue;
+      const [ax, az] = points[i - 1], dx = p[0] - ax, dz = p[1] - az;
+      const start = levels[i - 1], end = levels[i];
+      if (end > start) throw new RangeError('Nivel de río ascendente');
+      if (dx === 0 && dz === 0) {
+        if (end !== start) throw new RangeError('Cambio de nivel sin recorrido');
+        continue;
+      }
+      const length2 = dx * dx + dz * dz;
+      if (!Number.isFinite(length2) || length2 === 0)
+        throw new RangeError('Proyección de río inválida');
+      const length = hypot(dx, dz);
+      segments.push({index: i - 1, ax, az, bx: p[0], bz: p[1], dx, dz, length2, start, end, flowDir: [dx / length, dz / length]});
+    }
+    if (!segments.length) throw new RangeError('Río sin recorrido');
+    return function sample(x, z) {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) throw new RangeError('Perfil de río inválido');
+      let best = null;
+      for (const {index, ax, az, bx, bz, dx, dz, length2, start, end, flowDir} of segments) {
+        const dot = (x - ax) * dx + (z - az) * dz;
+        if (!Number.isFinite(dot)) throw new RangeError('Proyección de río inválida');
+        const t = clamp(dot / length2, 0, 1);
+        const distance = t === 1 ? hypot(x - bx, z - bz) : hypot(x - ax - t * dx, z - az - t * dz);
+        if (!Number.isFinite(distance)) throw new RangeError('Distancia de río inválida');
+        // En vértices y cruces gana el primer tramo en orden de recorrido.
+        if (best && distance >= best.distance) continue;
+        const level = start === end ? start : (1 - t) * start + t * end;
+        best = {index, t, distance, level, width, depth, bank, flowDir};
+      }
+      return best;
+    };
+  }
+
   function inWater(m, x, z) {
     if (x < m.bounds[0] || x > m.bounds[2] || z < m.bounds[1] || z > m.bounds[3]) return false;
     let inside = false;
@@ -24,39 +136,539 @@
   }
 
   /* Terreno: ondulación suave más rasgos (colina, hoyo, zanja, camino, llano). Se muestrea fino, pero nada se mueve por casillas. */
-  function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75} = {}) {
+  function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75, exteriorRelief} = {}) {
+    const rivers = marks.filter(m => m.kind === 'rio');
+    const riverSamples = new Map();
+    for (const m of rivers) {
+      if (Object.hasOwn(m, 'profile') || Object.hasOwn(m, 'levels')) riverSamples.set(m, prepareRiver(m));
+    }
+    // origin es el centro mundial. Los vecinos comparten perfil, semilla y paso.
+    let exteriorHeight;
+    if (exteriorRelief !== undefined) {
+      const {biome, origin} = exteriorRelief ?? {};
+      if (!Number.isFinite(size) || size <= 0 || size > 128 || !Number.isFinite(step) || step < .25 ||
+          !Number.isInteger(size / step) || size / step * step !== size || !Number.isFinite(seed) ||
+          !Array.isArray(origin) || origin.length !== 2 || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1]))
+        throw new RangeError('Sector exterior inválido: origen y semilla finitos, tamaño ≤ 128 m y paso ≥ 0.25 m que divida el tamaño');
+      // Amplitud en metros de cada capa, de mayor a menor longitud de onda.
+      const profiles = {
+        pradera: [1.6, .32, .06], bosque: [3.5, 1.3, .38], colinas: [9, 2.8, .55],
+        montana: [18, 6, 1.3], costa: [1.1, .24, .05], ribera: [.8, .18, .04], pantano: [.45, .14, .035]
+      };
+      const key = biome === 'montaña' ? 'montana' : biome;
+      if (typeof key !== 'string' || !Object.hasOwn(profiles, key)) throw new RangeError('Bioma exterior inválido');
+      const [large, medium, small] = profiles[key], [ox, oz] = origin;
+      exteriorHeight = (x, z) => {
+        const u = ox + x, v = oz + z;
+        const broad = noise(u / 36, v / 36, seed) - .5;
+        const ridge = key === 'montana' ? .5 - 2 * abs(broad) : broad;
+        return large * ridge + medium * (noise(u / 12, v / 12, seed + 7) - .5) + small * (noise(u / 4, v / 4, seed + 13) - .5);
+      };
+    }
     const n = Math.ceil(size / step) + 1, half = size / 2, Y = new Float32Array(n * n), tone = new Uint8Array(n * n);
     const polygonWaters = marks.filter(m => m.kind === 'agua_poligono').map(m => {
       const x=m.polygon.map(p=>p[0]), z=m.polygon.map(p=>p[1]);
       return {...m,shore:[...m.polygon,m.polygon[0]],bounds:[min(...x),min(...z),max(...x),max(...z)]};
     });
+    // Pintura de parcelas/plazas: no modifica altura ni la física. Anillos en metros centrados, regla par/impar.
+    const denseSurface = a => Array.isArray(a) && Array.from(a).every((_,i)=>Object.hasOwn(a,i));
+    const surfaceCross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    const surfaceSame=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+    const surfaceOn=(a,b,p)=>abs(surfaceCross(a,b,p))<1e-9&&p[0]>=min(a[0],b[0])-1e-9&&p[0]<=max(a[0],b[0])+1e-9&&p[1]>=min(a[1],b[1])-1e-9&&p[1]<=max(a[1],b[1])+1e-9;
+    const surfaceIntersects=(a,b,c,d)=>{const p=surfaceCross(a,b,c),q=surfaceCross(a,b,d),r=surfaceCross(c,d,a),t=surfaceCross(c,d,b);return ((p>1e-9&&q< -1e-9||p< -1e-9&&q>1e-9)&&(r>1e-9&&t< -1e-9||r< -1e-9&&t>1e-9))||surfaceOn(a,b,c)||surfaceOn(a,b,d)||surfaceOn(c,d,a)||surfaceOn(c,d,b);};
+    const surfaces = marks.flatMap(m=>{
+      if(m.kind!=='superficie_poligono'||!['tierra','piedra'].includes(m.material)||!denseSurface(m.rings)||!m.rings.length) return [];
+      const rings=[];for(const input of m.rings){
+        if(!denseSurface(input)||input.length<3||!input.every(p=>denseSurface(p)&&p.length===2&&p.every(Number.isFinite))) return [];
+        const polygon=surfaceSame(input[0],input[input.length-1])?input.slice(0,-1):input;
+        if(polygon.length<3||polygon.length>4096)return [];
+        for(let i=0;i<polygon.length;i++){const a=polygon[i],b=polygon[(i+1)%polygon.length];if(surfaceSame(a,b))return [];
+          for(let j=i+2;j<polygon.length;j++){if(i===0&&j===polygon.length-1)continue;if(surfaceIntersects(a,b,polygon[j],polygon[(j+1)%polygon.length]))return [];}
+          for(const ring of rings)for(let j=0;j<ring.polygon.length;j++)if(surfaceIntersects(a,b,ring.polygon[j],ring.polygon[(j+1)%ring.polygon.length]))return [];
+        }
+        let bounds=[Infinity,Infinity,-Infinity,-Infinity],area=0;for(let i=0;i<polygon.length;i++){const [x,z]=polygon[i],[u,v]=polygon[(i+1)%polygon.length];bounds=[min(bounds[0],x),min(bounds[1],z),max(bounds[2],x),max(bounds[3],z)];area+=x*v-z*u;}
+        if(!Number.isFinite(area)||abs(area)<1e-9)return [];rings.push({polygon,bounds});
+      }
+      return [{rings,value:m.material==='piedra'?2:1}];
+    });
+    // Índice espacial de pintura: candidato local por celda, sin tocar malla/altura.
+    const surfaceBucket=16,buckets=new Map(),globalSurfaces=[],noSurfaces=[],side=Math.ceil((n-1)*step/surfaceBucket)+1,gridMax=(n-1)*step-half;
+    if(surfaces.length)for(const surface of surfaces){
+      let bx0=Infinity,bz0=Infinity,bx1=-Infinity,bz1=-Infinity;
+      for(const ring of surface.rings){const [x0,z0,x1,z1]=ring.bounds;bx0=min(bx0,x0);bz0=min(bz0,z0);bx1=max(bx1,x1);bz1=max(bz1,z1);}
+      if(bx1< -half||bz1< -half||bx0>gridMax||bz0>gridMax)continue;
+      const i0=floor((max(-half,bx0)+half)/surfaceBucket),i1=floor((min(gridMax,bx1)+half)/surfaceBucket),j0=floor((max(-half,bz0)+half)/surfaceBucket),j1=floor((min(gridMax,bz1)+half)/surfaceBucket);
+      if((i1-i0+1)*(j1-j0+1)>4096){globalSurfaces.push(surface);continue;}
+      for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const key=j*side+i;let list=buckets.get(key);if(!list)buckets.set(key,list=[]);list.push(surface);}
+    }
+    const terrainMarks = marks.some(m=>m.kind==='superficie_poligono')?marks.filter(m=>m.kind!=='superficie_poligono'):marks;
     const raw = (x, z) => {
-      let y = (noise(x / 15, z / 15, seed) - .5) * 2.2 * wave + (noise(x / 5, z / 5, seed + 7) - .5) * .42 * wave, path = 0, rock = 0, wet = 0;
-      for (const m of marks) {
+      let roadInfluence = 0;
+      let y = exteriorHeight ? exteriorHeight(x, z) :
+        (noise(x / 15, z / 15, seed) - .5) * 2.2 * wave + (noise(x / 5, z / 5, seed + 7) - .5) * .42 * wave;
+      let path = 0, rock = 0, wet = 0;
+      for (const m of terrainMarks) {
         if (m.kind === 'colina') { const d = hypot((x - m.x) / (m.rx || m.r), (z - m.z) / (m.rz || m.r)); if (d < 1) y += m.h * ease(0, 1, m.steep ? min(1, (1 - d) * m.steep) : 1 - d); }
         else if (m.kind === 'zanja') { const d = line(m.points, x, z); y -= m.h * (1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); if (d < m.w / 2 + .3) rock = 1; }
-        else if (m.kind === 'camino') { const d = line(m.points, x, z) + (noise(x, z, seed + 3) - .5) * .7; path = max(path, 1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); y -= .06 * path; if (m.stone && path > .5) path = 2; }
+        else if (m.kind === 'camino') { const d = line(m.points, x, z) + (noise(x, z, seed + 3) - .5) * .7; roadInfluence = max(roadInfluence, 1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); path = max(path, roadInfluence); if (Object.hasOwn(m, 'stoneCenterWidth')) { if (Number.isFinite(m.stoneCenterWidth) && m.stoneCenterWidth > 0 && m.stoneCenterWidth <= m.w && d <= m.stoneCenterWidth / 2) path = 2; } else if (m.stone && path > .5) path = 2; }
       }
-      for (const m of marks) if (m.kind === 'llano') { const c = cos(m.yaw || 0), s = sin(m.yaw || 0), a = x - m.x, b = z - m.z, u = abs(a * c - b * s) - m.w / 2, v = abs(a * s + b * c) - m.d / 2, k = 1 - ease(0, m.soft || 2.5, hypot(max(0, u), max(0, v))); y += ((m.y || 0) - y) * k; if (m.path) path = max(path, k > .97 ? m.path * (m.stone ? 2 : 1) : 0); }
+      y -= .06 * roadInfluence;
+      for (const m of terrainMarks) if (m.kind === 'llano') { const c = cos(m.yaw || 0), s = sin(m.yaw || 0), a = x - m.x, b = z - m.z, u = abs(a * c - b * s) - m.w / 2, v = abs(a * s + b * c) - m.d / 2, k = 1 - ease(0, m.soft || 2.5, hypot(max(0, u), max(0, v))); y += ((m.y || 0) - y) * k; if (m.path) path = max(path, k > .97 ? m.path * (m.stone ? 2 : 1) : 0); }
+      if(surfaces.length){
+        const key=floor((z+half)/surfaceBucket)*side+floor((x+half)/surfaceBucket);
+        for(const surface of buckets.get(key)||noSurfaces) if(surface.rings.reduce((inside,ring)=>inside!==inWater(ring,x,z),false)) path=max(path,surface.value);
+        for(const surface of globalSurfaces) if(surface.rings.reduce((inside,ring)=>inside!==inWater(ring,x,z),false)) path=max(path,surface.value);
+      }
       // Un río: el lecho baja en talud suave, así que se entra y se sale caminando; donde haya muelle, se trepa.
-      for (const m of marks) if (m.kind === 'rio') { const k = 1 - ease(m.w / 2 - m.bank, m.w / 2, line(m.points, x, z)); y += (m.level - m.deep - y) * k; wet = max(wet, k); if (k > .02 && y < m.level + .3) rock = 3; }
+      for (const m of rivers) {
+        const sample = riverSamples.get(m);
+        if (sample) {
+          const {distance, level, width, depth, bank} = sample(x, z);
+          if (distance >= width / 2) continue;
+          const k = m.profile === 'U' ? 1 - ease(width / 2 - bank, width / 2, distance) : max(0, 1 - 2 * distance / width);
+          y = min(y, y + (level - depth - y) * k);
+          wet = max(wet, k);
+          if (k > .02 && y < level + .3) rock = 3;
+        } else {
+          const k = 1 - ease(m.w / 2 - m.bank, m.w / 2, line(m.points, x, z));
+          y += (m.level - m.deep - y) * k;
+          wet = max(wet, k);
+          if (k > .02 && y < m.level + .3) rock = 3;
+        }
+      }
       for (const m of polygonWaters) if (inWater(m,x,z)) {
         y = min(y,m.level-m.deep*ease(0,4,line(m.shore,x,z)));
         wet = 1;
         rock = 3;
       }
-      const edge = max(abs(x), abs(z)) - (half - 7); if (edge > 0) y += edge * edge * .10 * (1 - wet); return [y, path, rock];
+      if (!exteriorHeight) {
+        const edge = max(abs(x), abs(z)) - (half - 7);
+        if (edge > 0) y += edge * edge * .10 * (1 - wet);
+      }
+      return [y, path, rock];
     };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const [y, p, r] = raw(i * step - half, j * step - half); Y[j * n + i] = y; tone[j * n + i] = r ? r > 1 ? r : 2 : p > 1.5 ? 4 : p > .5 ? 1 : 0; }
     const at = (i, j) => Y[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
     // La altura sale del mismo triángulo que se dibuja: el pie nunca flota ni se hunde.
-    function ground(x, z) { const u = clamp((x + half) / step, 0, n - 1.001), v = clamp((z + half) / step, 0, n - 1.001), i = floor(u), j = floor(v), a = u - i, b = v - j, p = at(i, j), q = at(i + 1, j), r = at(i, j + 1), s = at(i + 1, j + 1); let y, dx, dz; if (a + b <= 1) { dx = q - p; dz = r - p; y = p + dx * a + dz * b; } else { dx = s - r; dz = s - q; y = s - dx * (1 - a) - dz * (1 - b); } const l = hypot(dx / step, 1, dz / step); return {y, n: [-dx / step / l, 1 / l, -dz / step / l]}; }
-    const rivers = marks.filter(m => m.kind === 'rio');
+    function ground(x, z) {
+      const limit = exteriorHeight ? n - 1 : n - 1.001, u = clamp((x + half) / step, 0, limit), v = clamp((z + half) / step, 0, limit);
+      const i = exteriorHeight ? min(floor(u), n - 2) : floor(u), j = exteriorHeight ? min(floor(v), n - 2) : floor(v);
+      const a = u - i, b = v - j, p = at(i, j), q = at(i + 1, j), r = at(i, j + 1), s = at(i + 1, j + 1); let y, dx, dz; if (a + b <= 1) { dx = q - p; dz = r - p; y = p + dx * a + dz * b; } else { dx = s - r; dz = s - q; y = s - dx * (1 - a) - dz * (1 - b); } const l = hypot(dx / step, 1, dz / step); return {y, n: [-dx / step / l, 1 / l, -dz / step / l]}; }
     // El nivel del agua donde la hay, y hacia dónde corre. Sin agua: −∞.
     const wetAt = rivers.length ? Uint8Array.from({length: n * n}, (_, k) => { const x = (k % n) * step - half, z = floor(k / n) * step - half; return rivers.some(m => line(m.points, x, z) < m.w / 2 + 2) ? 1 : 0; }) : null;
-    const water = (x, z) => { for (const m of polygonWaters) if (inWater(m,x,z)) return m.level; if (!wetAt || !wetAt[clamp(Math.round((z + half) / step), 0, n - 1) * n + clamp(Math.round((x + half) / step), 0, n - 1)]) return -Infinity; for (const m of rivers) if (line(m.points, x, z) < m.w / 2 + 1 && ground(x, z).y < m.level) return m.level; return -Infinity; };
-    const flow = (x, z) => { for (const m of rivers) { let best = 1e9, v = null; for (let i = 0; i + 1 < m.points.length; i++) { const a = m.points[i], b = m.points[i + 1], d = line([a, b], x, z); if (d < best) { best = d; const l = hypot(b[0] - a[0], b[1] - a[1]); v = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; } } if (best < m.w / 2) { const k = (m.speed ?? .3) * (1 - ease(m.w * .15, m.w / 2, best)); return [v[0] * k, v[1] * k]; } } return [0, 0]; };
-    return {size, step, n, half, Y, tone, ground, rivers, polygonWaters, water, flow, noise: (x, z, s) => noise(x, z, seed + s)};
+    const nearRiver = (x, z) => wetAt && wetAt[clamp(Math.round((z + half) / step), 0, n - 1) * n + clamp(Math.round((x + half) / step), 0, n - 1)];
+    function scalarSample(m, x, z) {
+      let distance = 1e9, flowDir = null;
+      for (let i = 0; i + 1 < m.points.length; i++) {
+        const a = m.points[i], b = m.points[i + 1], l = hypot(b[0] - a[0], b[1] - a[1]);
+        if (!Number.isFinite(l) || l === 0) continue;
+        const d = line([a, b], x, z);
+        if (d < distance) {
+          distance = d;
+          flowDir = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+        }
+      }
+      return {distance, flowDir, level: m.level};
+    }
+    function current(mark, sample) {
+      if (!sample?.flowDir || sample.distance >= mark.w / 2) return [0, 0];
+      const k = (mark.speed ?? .3) * (1 - ease(mark.w * .15, mark.w / 2, sample.distance));
+      return [sample.flowDir[0] * k, sample.flowDir[1] * k];
+    }
+    function wetMarkAt(x, z) {
+      for (const mark of polygonWaters) if (inWater(mark, x, z)) return {mark, sample: null, level: mark.level};
+      if (!nearRiver(x, z)) return null;
+      const y = ground(x, z).y;
+      for (const mark of rivers) {
+        const profile = riverSamples.get(mark);
+        const sample = profile ? profile(x, z) : scalarSample(mark, x, z);
+        if (sample.distance < mark.w / 2 + (profile ? 0 : 1) && y < sample.level)
+          return {mark, sample, level: sample.level};
+      }
+      return null;
+    }
+    const water = riverSamples.size ? (x, z) => wetMarkAt(x, z)?.level ?? -Infinity : (x, z) => {
+      for (const m of polygonWaters) if (inWater(m,x,z)) return m.level;
+      if (nearRiver(x, z)) for (const m of rivers) if (line(m.points, x, z) < m.w / 2 + 1 && ground(x, z).y < m.level) return m.level;
+      return -Infinity;
+    };
+    const flow = riverSamples.size ? (x, z) => {
+      const winner = wetMarkAt(x, z);
+      return winner ? current(winner.mark, winner.sample) : [0, 0];
+    } : (x, z) => {
+      for (const m of rivers) {
+        const sample = scalarSample(m, x, z);
+        if (sample.distance < m.w / 2) return current(m, sample);
+      }
+      return [0, 0];
+    };
+    function getWaterInfo(x, z) {
+      const dry = {type:'none', depth:0, flowDir:[0,0]};
+      if (!Number.isFinite(x) || !Number.isFinite(z) || abs(x) > half || abs(z) > half) return dry;
+      const winner = riverSamples.size ? wetMarkAt(x, z) : null;
+      const level = riverSamples.size ? winner?.level : water(x, z);
+      if (!Number.isFinite(level)) return dry;
+      const depth = max(0, level - ground(x, z).y);
+      if (!Number.isFinite(depth) || depth === 0) return dry;
+      const polygon = winner ? winner.mark.kind === 'agua_poligono' : polygonWaters.find(m => inWater(m, x, z));
+      const mark = winner ? winner.mark : polygon || rivers.find(m => m.level === level && line(m.points, x, z) < m.w / 2 + 1);
+      const kind = mark?.type;
+      let type = polygon ? 'lake' : 'river';
+      if (['costa','puerto','mar_profundo','mar','sea'].includes(kind)) type = 'sea';
+      else if (['rio','río','river','canal'].includes(kind)) type = 'river';
+      else if (['lago','laguna','estanque','lake','pond'].includes(kind)) type = 'lake';
+      const [vx, vz] = type === 'river' ? (winner ? current(mark, winner.sample) : flow(x, z)) : [0,0], speed = hypot(vx, vz);
+      return {type, depth, flowDir: Number.isFinite(speed) && speed > 0 ? [vx / speed, vz / speed] : [0,0]};
+    }
+    // El clamp interno sólo protege los índices. La física exterior requiere un sector local.
+    const local = sample => (x, z) => {
+      if (!Number.isFinite(x) || !Number.isFinite(z) || abs(x) > half || abs(z) > half)
+        throw new RangeError('Consulta fuera del sector exterior');
+      return sample(x, z);
+    };
+    const land = {size, step, n, half, Y, tone, ground, rivers, polygonWaters, water, flow, getWaterInfo, noise: (x, z, s) => noise(x, z, seed + s)};
+    if (exteriorHeight) {
+      land.ground = local(ground);
+      land.water = local(water);
+      land.flow = local(flow);
+    }
+    return land;
+  }
+
+  // createRouteArc congela tanto la lista como sus pares XZ.
+  const validatedRoads = new WeakSet();
+  function roadPoints(arc) {
+    const points = arc?.points;
+    if (!Array.isArray(points) || points.length < 2 || points.length > 100000 || !Object.isFrozen(points))
+      throw new RangeError('Arco de camino inválido');
+    if (!validatedRoads.has(points)) {
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        if (!Array.isArray(p) || !Object.isFrozen(p) || p.length !== 2 ||
+            !Number.isFinite(p[0]) || !Number.isFinite(p[1]))
+          throw new RangeError('Puntos de camino inválidos');
+        if (i === 0) continue;
+        const [x,z] = points[i-1];
+        if (p[1] <= z || hypot(p[0] - x, p[1] - z) > Number.MAX_SAFE_INTEGER)
+          throw new RangeError('Segmento de camino inválido');
+      }
+      validatedRoads.add(points);
+    }
+    return points;
+  }
+
+  function roadMarks(points, [cx, cz], half, radius) {
+    const last = points.length - 2;
+    // Incluye ambos segmentos de una unión y conserva la tangente en los halos.
+    function segmentAt(z, upper) {
+      let lo = 0, hi = points.length;
+      while (lo < hi) {
+        const mid = floor((lo + hi) / 2), value = points[mid][1];
+        if (value < z || (upper && value === z)) lo = mid + 1;
+        else hi = mid;
+      }
+      return clamp(lo - 1, 0, last);
+    }
+    const reach = half + radius;
+    const first = segmentAt(cz - reach, false), end = segmentAt(cz + reach, true);
+    if (end - first + 1 > 256) throw new RangeError('Demasiados segmentos de camino por sector');
+    const marks = [];
+    function paint(polygon) {
+      const local = polygon.map(([x,z]) => [x - cx, z - cz]);
+      marks.push({kind:'superficie_poligono', material:'tierra', rings:[local]});
+    }
+    for (let i = first; i <= end; i++) {
+      let [x,z] = points[i], [u,v] = points[i+1];
+      const length = hypot(u - x, v - z), tx = (u - x) / length, tz = (v - z) / length;
+      const nx = radius * tz, nz = -radius * tx;
+      // Prolongación sólo visual hasta rebasar el sector físico extremo.
+      if (i === 0 && cz - reach <= z) {
+        const extra = hypot(cx - x, cz - z) + 2 * reach;
+        x -= tx * extra;
+        z -= tz * extra;
+      }
+      if (i === last && cz + reach >= v) {
+        const extra = hypot(cx - u, cz - v) + 2 * reach;
+        u += tx * extra;
+        v += tz * extra;
+      }
+      if (max(x,u) < cx - reach || min(x,u) > cx + reach) continue;
+      paint([[x+nx,z+nz],[x-nx,z-nz],[u-nx,v-nz],[u+nx,v+nz]]);
+      // Disco inscrito independiente: los anillos de una marca se combinan por paridad.
+      if (i < last && abs(u - cx) <= reach && abs(v - cz) <= reach) {
+        paint(Array.from({length:24}, (_, k) => {
+          const angle = k * PI / 12;
+          return [u + radius * cos(angle), v + radius * sin(angle)];
+        }));
+      }
+    }
+    return marks;
+  }
+
+  function sampleSectorWindow(window, {biome, step = 1, roadWidth, roadArc} = {}) {
+    if (roadWidth !== undefined && roadWidth !== 4) throw new RangeError('Ancho de camino métrico inválido');
+    const input = window?.tiles;
+    if (!Array.isArray(input) || input.length < 1 || input.length > 9)
+      throw new RangeError('La ventana requiere de 1 a 9 sectores');
+    const {size, seed} = input[0] ?? {};
+    if (!Number.isInteger(size) || size < 1 || size > 128 || !Number.isFinite(seed))
+      throw new RangeError('Tamaño o semilla de sector inválidos');
+
+    const half = size / 2, ids = new Set(), cells = new Set();
+    const aligned = index => Number.isSafeInteger(index) && Math.abs(index * size) <= Number.MAX_SAFE_INTEGER / 2 - size;
+    const pair = p => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+    for (const tile of input) {
+      const {tileId, ix, iz, origin, center} = tile ?? {};
+      if (typeof tileId !== 'string' || !tileId || ids.has(tileId) || !aligned(ix) || !aligned(iz) ||
+          cells.has(`${ix},${iz}`) || tile.size !== size || tile.seed !== seed ||
+          !pair(origin) || !pair(center) || origin[0] !== ix * size - half || origin[1] !== iz * size ||
+          center[0] !== ix * size || center[1] !== iz * size + half)
+        throw new RangeError('Sector duplicado o desalineado en la ventana');
+      ids.add(tileId);
+      cells.add(`${ix},${iz}`);
+    }
+
+    const points = roadArc === undefined ? null : roadPoints(roadArc);
+    const tiles = input.map(tile => {
+      const [cx, cz] = tile.center;
+      // Una cinta de tierra mundial, sin rebajar, aplanar ni cambiar el relieve.
+      // Sobrepasa el borde longitudinal de la baldosa para pintar la costura.
+      const marks = points && roadWidth !== undefined ? roadMarks(points, tile.center, half, roadWidth / 2) : [];
+      if (!points && roadWidth !== undefined && cx + half >= -roadWidth / 2 && cx - half <= roadWidth / 2) {
+        const left = -roadWidth / 2 - cx, right = roadWidth / 2 - cx, z = half + step;
+        marks.push({kind:'superficie_poligono', material:'tierra', rings:[[[left,-z],[right,-z],[right,z],[left,z]]]});
+      }
+      const land = terrain({size, seed, step, marks, exteriorRelief: {origin: tile.center, biome}});
+      const toLocal = (x, z) => [x - cx, z - cz];
+      return {...tile, origin: [...tile.origin], center: [cx, cz], land, toLocal};
+    });
+    // En bordes gana el sector que empieza allí. Si falta, sólo cuentan
+    // vecinos cuyo rectángulo cerrado contiene el punto exacto.
+    const owners = tiles.slice().sort((a, b) => b.iz - a.iz || b.ix - a.ix);
+    function tileAt(x, z) {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) throw new RangeError('Coordenadas no finitas');
+      for (const tile of owners) {
+        const [ox, oz] = tile.origin;
+        if (x >= ox && x <= ox + size && z >= oz && z <= oz + size) return tile;
+      }
+      throw new RangeError('Consulta fuera de los sectores cargados');
+    }
+    const delegate = method => (x, z) => {
+      const tile = tileAt(x, z);
+      return tile.land[method](...tile.toLocal(x, z));
+    };
+    const result = {tiles, tileAt, ground: delegate('ground'), water: delegate('water'), flow: delegate('flow')};
+    if (typeof tiles[0].land.getWaterInfo === 'function') result.getWaterInfo = delegate('getWaterInfo');
+    return result;
+  }
+
+  function createMetricRoutePhysics(window, {biome, step = 1, roadWidth, roadArc} = {}) {
+    if (roadArc !== undefined) {
+      const data = (object,key) => Object.getOwnPropertyDescriptor(object,key);
+      const plainFrozen = a => Array.isArray(a) && Object.getPrototypeOf(a)===Array.prototype && Object.isFrozen(a);
+      const descriptor = roadArc && typeof roadArc==='object' ? data(roadArc,'points') : null;
+      const points = descriptor?.value;
+      if (roadWidth!==4 || !roadArc || !Object.isFrozen(roadArc) || !descriptor || !Object.hasOwn(descriptor,'value') || !plainFrozen(points) || points.length<2 || points.length>100000) throw new RangeError('Arco físico inmutable inválido');
+      for(let i=0;i<points.length;i++) {
+        const entry=data(points,i), p=entry?.value;
+        if(!entry || !Object.hasOwn(entry,'value') || !plainFrozen(p) || p.length!==2 || ![0,1].every(k=>Object.hasOwn(data(p,k)??{},'value'))) throw new RangeError('Punto de arco inmutable inválido');
+      }
+      roadPoints(roadArc);
+    }
+    const edgeId = window?.edgeId;
+    if (typeof edgeId !== 'string' || !edgeId.trim()) throw new RangeError('Tramo inválido');
+
+    function build(candidate, previous) {
+      if (candidate?.edgeId !== edgeId) throw new RangeError('Ventana de otro tramo');
+      const {tiles} = candidate;
+      if (!Array.isArray(tiles) || !tiles.length || tiles.length > 9) throw new RangeError('Ventana inválida');
+      const {seed, size} = previous?.tiles[0] ?? tiles[0] ?? {};
+      const expected = Object.entries({edgeId, seed, size, biome, step, roadWidth, roadArc});
+      for (const part of [candidate, ...tiles]) {
+        if (!part) throw new RangeError('Sector inválido');
+        for (const [key, value] of expected) {
+          if (Object.hasOwn(part, key) && part[key] !== value)
+            throw new RangeError('Ventana incompatible: ' + key);
+        }
+      }
+      const sampler = sampleSectorWindow(candidate, {biome, step, roadWidth, roadArc});
+      if (candidate.world !== undefined) {
+        if (!Array.isArray(candidate.world) || candidate.world.length !== 2)
+          throw new RangeError('Posición de ventana inválida');
+        sampler.tileAt(...candidate.world);
+      }
+      return sampler;
+    }
+
+    let active = build(window);
+    const delegate = method => (x, z) => active[method](x, z);
+    const space = F.space({ground: delegate('ground')});
+    space.water = delegate('water');
+    space.flow = delegate('flow');
+    space.getWaterInfo = delegate('getWaterInfo');
+
+    function replaceWindow(next, actorAt) {
+      if (!Array.isArray(actorAt) || actorAt.length !== 3 || ![...actorAt].every(Number.isFinite))
+        throw new RangeError('Posición del actor inválida');
+      const [x, , z] = actorAt;
+      const candidate = build(next, active);
+      if (!candidate.tiles.some(tile => active.tiles.some(old =>
+            old.tileId === tile.tileId && old.ix === tile.ix && old.iz === tile.iz)))
+        throw new RangeError('Ventanas de terreno incompatibles o sin solapamiento');
+
+      // El radio de Paso.walker debe tener suelo en ambas ventanas, incluso en costuras.
+      for (const dx of [-.25, 0, .25]) for (const dz of [-.25, 0, .25]) {
+        const before = active.ground(x + dx, z + dz);
+        const after = candidate.ground(x + dx, z + dz);
+        if (!Number.isFinite(after.y) || before.y !== after.y)
+          throw new RangeError('Terreno discontinuo bajo el actor');
+      }
+      active = candidate;
+      return active;
+    }
+    return {space, get sampler() { return active; }, replaceWindow};
+  }
+
+  // Sólo pendiente. Incluye ambas caras de cada celda, incluso en tangencias.
+  function certifySlopeDisk(input) {
+    const {land, x, z, r, minNormalY = .96} = input ?? {};
+    const {size, half, step, n, Y} = land ?? {};
+    if (![x, z, r, minNormalY, size, half, step].every(Number.isFinite) ||
+        r <= 0 || minNormalY <= 0 || minNormalY > 1 ||
+        half <= 0 || size / 2 !== half || step <= 0 ||
+        !Number.isSafeInteger(n) || n < 2 || n > 4096 || n !== Math.ceil(size / step) + 1 ||
+        !Number.isFinite((n - 1) * step) || !(Y instanceof Float32Array) || Y.length !== n * n ||
+        r > half - max(abs(x), abs(z)) || max(abs(x), abs(z)) > half - r) return false;
+
+    // Ampliar una celda a cada lado incluye las dos vecinas de una arista.
+    const first = center => max(0, floor((center - r + half) / step) - 1);
+    const last = center => min(n - 2, floor((center + r + half) / step) + 1);
+    const i0 = first(x), i1 = last(x), j0 = first(z), j1 = last(z);
+    if (i0 > i1 || j0 > j1 || (i1 - i0 + 1) * (j1 - j0 + 1) > 65536 ||
+        !Y.every(Number.isFinite)) return false;
+
+    const margin = 8 * Number.EPSILON * size;
+    const acceptable = (dx, dz) => {
+      const length = hypot(dx / step, 1, dz / step);
+      return Number.isFinite(length) && 1 / length >= minNormalY;
+    };
+    for (let j = j0; j <= j1; j++) {
+      const dz = max(0, j * step - half - z, z - ((j + 1) * step - half));
+      for (let i = i0; i <= i1; i++) {
+        const dx = max(0, i * step - half - x, x - ((i + 1) * step - half));
+        if (hypot(dx, dz) > r + margin) continue;
+
+        // Misma diagonal y gradientes que ground para a + b <= 1 y a + b > 1.
+        const k = j * n + i;
+        const p = Y[k], q = Y[k + 1], bottom = Y[k + n], s = Y[k + n + 1];
+        if (!acceptable(q - p, bottom - p) || !acceptable(s - bottom, s - q)) return false;
+      }
+    }
+    return true;
+  }
+
+  // Sólo certifica límites y agua potencial. La pendiente se comprueba aparte.
+  function certifyDryDisk(input) {
+    const {land, pools, x, z, r} = input ?? {};
+    const {size, half, step, n, Y, rivers, polygonWaters} = land ?? {};
+    const positive = value => Number.isFinite(value) && value > 0;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !positive(r) ||
+        !positive(size) || !positive(half) || size / 2 !== half || !positive(step) ||
+        !Number.isSafeInteger(n) || n < 2 || n !== Math.ceil(size / step) + 1 ||
+        !(Y instanceof Float32Array) || Y.length !== n * n || !Y.every(Number.isFinite) ||
+        max(abs(x), abs(z)) + r > half ||
+        !Array.isArray(rivers) || !Array.isArray(polygonWaters) || !Array.isArray(pools)) return false;
+
+    const point = p => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+    function validPath(points, count) {
+      if (!Array.isArray(points) || points.length < count) return false;
+      let hasLength = false;
+      for (const p of points) {
+        if (!point(p)) return false;
+        if (p[0] !== points[0][0] || p[1] !== points[0][1]) hasLength = true;
+      }
+      return hasLength;
+    }
+    // Ante redondeo en una tangencia, exigir separación comprobable.
+    const clear = (distance, limit) => Number.isFinite(distance) &&
+      distance - limit > 8 * Number.EPSILON * max(1, abs(x), abs(z), limit);
+    for (const mark of polygonWaters) {
+      const polygon = mark?.polygon;
+      if (!validPath(polygon, 3) || ('kind' in mark && mark.kind !== 'agua_poligono')) return false;
+      const shore = [...polygon, polygon[0]];
+      if (!clear(line(shore, x, z), r)) return false;
+      // Derivar la envolvente de los vértices, sin depender de cachés de la marca.
+      let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity;
+      let area = 0;
+      for (let i = 0; i < polygon.length; i++) {
+        const [a, b] = polygon[i], [c, d] = shore[i + 1];
+        left = min(left, a);
+        right = max(right, a);
+        bottom = min(bottom, b);
+        top = max(top, b);
+        area += a * d - b * c;
+      }
+      if (!Number.isFinite(area) || area === 0 || inWater({polygon, bounds: [left, bottom, right, top]}, x, z)) return false;
+    }
+    for (const river of rivers) {
+      if (!validPath(river?.points, 2) || ('kind' in river && river.kind !== 'rio')) return false;
+      let width = 0;
+      if ('w' in river) {
+        if (!positive(river.w)) return false;
+        width = river.w;
+      }
+      if ('widths' in river) {
+        if (!Array.isArray(river.widths) || river.widths.length !== river.points.length) return false;
+        for (const w of river.widths) {
+          if (!positive(w)) return false;
+          width = max(width, w);
+        }
+      }
+      if ('profile' in river || 'levels' in river) {
+        try {
+          prepareRiver(river);
+        } catch {
+          return false;
+        }
+      }
+      // El margen de un metro de los ríos clásicos también cubre los perfiles.
+      if (!width || !clear(line(river.points, x, z), r + width / 2 + 1)) return false;
+    }
+    for (const pool of pools) {
+      if (!Number.isFinite(pool?.x) || !Number.isFinite(pool.z) || !positive(pool.r) ||
+          ('kind' in pool && !['pozo', 'fuente', 'taza', 'manantial'].includes(pool.kind)) ||
+          !clear(hypot(x - pool.x, z - pool.z), r + pool.r)) return false;
+    }
+    return true;
+  }
+
+  // origin es el centro mundial del primer sector. La muestra [0,0] está en minCorner.
+  // Las filas avanzan en +z y las columnas en +x. Sólo el perímetro regional drena al exterior.
+  function sampleHydrologyRegion({origin, biome, seed, sectorSize = 128, step = 1, sectorCount = 3} = {}) {
+    if (sectorSize !== 128 || step !== 1 || sectorCount !== 3)
+      throw new RangeError('La región requiere 3 × 3 sectores de 128 m con paso de 1 m');
+    const size = sectorSize * sectorCount, cells = sectorSize / step, width = size / step + 1;
+    if (width * width > 262144) throw new RangeError('Región hidrológica demasiado grande');
+    if (!Array.isArray(origin) || origin.length !== 2 || !Number.isFinite(seed))
+      throw new RangeError('Se requieren un origen [x, z] y una semilla finitos');
+    const [ox, oz] = origin;
+    if (![ox, oz].every(v => Number.isFinite(v) && abs(v) <= Number.MAX_SAFE_INTEGER - size))
+      throw new RangeError('Origen fuera del intervalo de muestreo');
+
+    const heights = new Float32Array(width * width);
+    for (let row = 0; row < sectorCount; row++) for (let col = 0; col < sectorCount; col++) {
+      const center = [ox + col * sectorSize, oz + row * sectorSize];
+      const {Y, n} = terrain({size: sectorSize, step, seed, marks: [], exteriorRelief: {origin: center, biome}});
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const y = Y[j * n + i], index = (row * cells + j) * width + col * cells + i;
+        if (!Number.isFinite(y)) throw new RangeError('Altura exterior no finita');
+        if ((row > 0 && j === 0) || (col > 0 && i === 0)) {
+          if (heights[index] !== y) throw new RangeError('Alturas distintas en el borde compartido');
+        } else heights[index] = y;
+      }
+    }
+    const minCorner = [ox - sectorSize / 2, oz - sectorSize / 2];
+    return {width, height: width, step, heights, origin: [ox, oz], minCorner, size, sectorSize, sectorCount};
   }
 
   // Un muro entre dos puntos con sus huecos: puertas y ventanas de verdad, por las que se pasa y se mira.
@@ -360,5 +972,5 @@
     const stands = O.workshops(space, spec.tasks, spots);
     return {animals, stands, bound: land.half - 3.5, spec, land, stores, slots, homes, holes, pools, falls, canals, space, groups, houses, lamps, hearths, seats, spots, doors: space.doors, racks, plots, works, grass, deep, within, spawn: spec.spawn || [0, 0], signs, namedLocation, people: spec.people || []};
   }
-  return {terrain, house, wall, things, place, noise};
+  return {terrain, certifyDryDisk, certifySlopeDisk, riverProfile, riverDraftProfile, sampleHydrologyRegion, sampleSectorWindow, createMetricRoutePhysics, house, wall, things, place, noise};
 });

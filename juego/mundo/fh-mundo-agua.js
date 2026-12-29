@@ -12,12 +12,486 @@
   const {hypot, max, min, abs, sin, cos, sqrt, floor, round, PI} = Math, clamp = (v, a, b) => max(a, min(b, v));
   const away = (points, x, z) => { let best = 1e9; for (let i = 0; i + 1 < points.length; i++) { const [a, b] = points[i], [c, d] = points[i + 1], l = (c - a) ** 2 + (d - b) ** 2, t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / (l || 1), 0, 1); best = min(best, hypot(x - a - (c - a) * t, z - b - (d - b) * t)); } return best; };
   /* A qué altura está el agua bajo tierra: junto al río, a su nivel; de ahí baja 3.5 cm por metro. Sin río, a 3.4 m de hondo. */
-  function table(rivers, x, z, y = 0) { let best = null; for (const m of rivers || []) { const d = max(0, away(m.points, x, z) - m.w / 2), v = m.level - d * .035; if (best === null || v > best) best = v; } return min(best ?? y - 3.4, y - 1.6); }
+  function table(rivers, x, z, y = 0) {
+    let best = null;
+    for (const m of rivers || []) {
+      if (Object.hasOwn(m, 'profile') || Object.hasOwn(m, 'levels')) {
+        const Lugar = typeof module === 'object' && module.exports ? require('./fh-mundo-lugar.js') : globalThis.FHMundoLugar;
+        const {distance, level, width} = Lugar.riverProfile(m, x, z);
+        const v = level - max(0, distance - width / 2) * .035; if (best === null || v > best) best = v;
+        continue;
+      }
+      const d = max(0, away(m.points, x, z) - m.w / 2), v = m.level - d * .035; if (best === null || v > best) best = v;
+    }
+    return min(best ?? y - 3.4, y - 1.6);
+  }
 
   /* El agua quieta en vasos redondos (pozo, fuente, pilón, manantial) y su nivel en un punto. */
   const inside = (pools, x, z) => { for (const w of pools) if (hypot(x - w.x, z - w.z) < w.r) return w; return null; };
   // Por dónde cae un chorro: del labio al vaso, en parábola.
   const arc = (a, b, k, rise = 0) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k * k + rise * 4 * k * (1 - k), a[2] + (b[2] - a[2]) * k];
+
+  // Alturas originales en metros, por filas. El perímetro completo drena al exterior.
+  function buildHydrology({width, height, step, heights} = {}) {
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 3 || height < 3 ||
+        width * height > 262144 || !Number.isFinite(step) || step <= 0)
+      throw new RangeError('Dimensiones o paso inválidos');
+    const n = width * height;
+    if (!(Array.isArray(heights) || ArrayBuffer.isView(heights)) || heights.length !== n)
+      throw new TypeError('Se requiere una altura por celda');
+    const filled = new Float64Array(n), depth = new Float64Array(n);
+    const downstream = new Int32Array(n), accumulation = new Uint32Array(n);
+    const order = new Int32Array(n), heap = new Int32Array(n), seen = new Uint8Array(n);
+    const offsets = [-width-1, -width, -width+1, -1, 1, width-1, width, width+1];
+    const border = i => i < width || i >= n - width || i % width === 0 || i % width === width - 1;
+    const before = (a, b) => filled[a] < filled[b] || (filled[a] === filled[b] && a < b);
+    let size = 0;
+    function push(i, parent) {
+      seen[i] = 1;
+      downstream[i] = parent;
+      filled[i] = parent < 0 ? heights[i] : max(heights[i], filled[parent]);
+      depth[i] = filled[i] - heights[i];
+      let k = size++;
+      while (k > 0) {
+        const p = (k - 1) >> 1;
+        if (!before(i, heap[p])) break;
+        heap[k] = heap[p];
+        k = p;
+      }
+      heap[k] = i;
+    }
+    function pop() {
+      const first = heap[0], last = heap[--size];
+      let k = 0;
+      while (2 * k + 1 < size) {
+        let child = 2 * k + 1;
+        if (child + 1 < size && before(heap[child + 1], heap[child])) child++;
+        if (!before(heap[child], last)) break;
+        heap[k] = heap[child];
+        k = child;
+      }
+      heap[k] = last;
+      return first;
+    }
+    let minHeight = Infinity, maxHeight = -Infinity;
+    for (let i = 0; i < n; i++) {
+      if (!Number.isFinite(heights[i])) throw new TypeError('Altura no finita');
+      minHeight = min(minHeight, heights[i]);
+      maxHeight = max(maxHeight, heights[i]);
+    }
+    if (!Number.isFinite(maxHeight - minHeight)) throw new RangeError('Rango de alturas no finito');
+    for (let i = 0; i < n; i++) if (border(i)) push(i, -1);
+    for (let k = 0; k < n; k++) {
+      const i = order[k] = pop();
+      for (const delta of offsets) {
+        const j = i + delta;
+        if (j >= 0 && j < n && !seen[j] && abs(j % width - i % width) <= 1) push(j, i);
+      }
+    }
+
+    // Cada destino inferior ya salió del montón. En plano se conserva el padre, también anterior.
+    accumulation.fill(1);
+    for (let k = n - 1; k >= 0; k--) {
+      const i = order[k];
+      if (border(i)) continue;
+      let best = -1;
+      for (const delta of offsets) {
+        const j = i + delta;
+        if (filled[j] >= filled[i]) continue;
+        // El paso común se cancela. Los vecinos se recorren por índice ascendente.
+        const diagonal = abs(delta) !== 1 && abs(delta) !== width;
+        const slope = (filled[i] - filled[j]) / (diagonal ? Math.SQRT2 : 1);
+        if (slope > best) {
+          best = slope;
+          downstream[i] = j;
+        }
+      }
+      accumulation[downstream[i]] += accumulation[i];
+    }
+
+    // La primera celda extraída de cada componente D8 desagua fuera de él.
+    const basins = [];
+    seen.fill(0);
+    for (const start of order) {
+      if (!depth[start] || seen[start]) continue;
+      const level = filled[start], cells = [start];
+      seen[start] = 1;
+      for (let k = 0; k < cells.length; k++) {
+        for (const delta of offsets) {
+          const j = cells[k] + delta;
+          if (!seen[j] && depth[j] > 0 && filled[j] === level) {
+            seen[j] = 1;
+            cells.push(j);
+          }
+        }
+      }
+      basins.push({level, cells, spill: {from: start, to: downstream[start]}});
+    }
+    return {filled, depth, downstream, accumulation, basins};
+  }
+
+  // Perfil por celda sobre H1. Sólo un descenso real puede iniciar un cauce.
+  function deriveChannelProfile({width, height, step, hydrology, minCatchmentM2 = 64} = {}) {
+    const n = width * height, area = step * step;
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 3 || height < 3 ||
+        n > 262144 || !Number.isFinite(step) || step <= 0 || area === 0 ||
+        !Number.isFinite(area * n) || !Number.isFinite(minCatchmentM2) || minCatchmentM2 <= 0)
+      throw new RangeError('Dimensiones, paso o área de captación inválidos');
+    const {filled, depth, downstream, accumulation} = hydrology ?? {};
+    if (!(filled instanceof Float64Array) || !(depth instanceof Float64Array) ||
+        !(downstream instanceof Int32Array) || !(accumulation instanceof Uint32Array) ||
+        [filled, depth, downstream, accumulation].some(a => a.length !== n))
+      throw new TypeError('Se requieren los cuatro arreglos de H1 con una entrada por celda');
+
+    const incoming = new Uint8Array(n), queue = new Int32Array(n);
+    const computed = new Uint32Array(n).fill(1);
+    const catchmentM2 = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const j = downstream[i], x = i % width;
+      if (!Number.isFinite(filled[i]) || !Number.isFinite(depth[i]) || depth[i] < 0 ||
+          accumulation[i] < 1 || accumulation[i] > n)
+        throw new RangeError('Datos de celda inválidos');
+      catchmentM2[i] = accumulation[i] * area;
+      if (i < width || i >= n - width || x === 0 || x === width - 1) {
+        if (j !== -1) throw new RangeError('El borde debe drenar al exterior');
+        continue;
+      }
+      if (j < 0 || j >= n || j === i || abs(j % width - x) > 1 ||
+          abs(floor(j / width) - floor(i / width)) > 1 ||
+          filled[j] > filled[i] || !Number.isFinite(filled[i] - filled[j]))
+        throw new RangeError('Destino D8 inválido');
+      incoming[j]++;
+    }
+
+    // De cabeceras a salidas: un plano sólo continúa el cauce que recibe.
+    const mask = new Uint8Array(n), kind = new Array(n).fill(null);
+    const dirX = new Float64Array(n), dirZ = new Float64Array(n), slopeDeg = new Float64Array(n);
+    const widthM = new Float64Array(n), depthM = new Float64Array(n), speedMps = new Float64Array(n);
+    let count = 0;
+    for (let i = 0; i < n; i++) if (!incoming[i]) queue[count++] = i;
+    for (let k = 0; k < count; k++) {
+      const i = queue[k], j = downstream[i];
+      if (accumulation[i] !== computed[i])
+        throw new RangeError('Acumulación incoherente con el drenaje');
+      if (j !== -1) computed[j] += computed[i];
+      const drop = j === -1 ? 0 : filled[i] - filled[j];
+      if (depth[i] === 0 && catchmentM2[i] >= minCatchmentM2 && (drop > 0 || mask[i])) {
+        mask[i] = 1;
+        if (j === -1) {
+          // Fin conectado en el perímetro, sin inventar pendiente ni dirección exterior.
+          kind[i] = 'outlet';
+        } else {
+          const dx = j % width - i % width, dz = floor(j / width) - floor(i / width);
+          const distance = hypot(dx, dz);
+          dirX[i] = dx / distance;
+          dirZ[i] = dz / distance;
+          const angle = slopeDeg[i] = Math.atan2(drop, step * distance) * 180 / PI;
+          // [0,5) llanura, [5,25) rápidos, [25,60] transición, (60,90] cascada.
+          kind[i] = angle < 5 ? 'plain' : angle < 25 ? 'stream' : angle <= 60 ? 'transition' : 'cascade';
+          if (depth[j] === 0) mask[j] = 1;
+        }
+        // Estimaciones provisionales de tamaño y velocidad, sin aforo de caudal.
+        const scale = Math.log1p(catchmentM2[i]);
+        widthM[i] = min(8, .4 + .55 * scale);
+        depthM[i] = min(2, .08 + .09 * scale);
+        speedMps[i] = min(6, .1 + .04 * scale + .08 * slopeDeg[i]);
+      } else {
+        mask[i] = 0;
+      }
+      if (j !== -1 && --incoming[j] === 0) queue[count++] = j;
+    }
+    if (count !== n) throw new RangeError('Ciclo en el drenaje');
+    return {mask, kind, catchmentM2, dirX, dirZ, slopeDeg, widthM, depthM, speedMps};
+  }
+
+  // H3. Los identificadores son índices por filas. El relleno sólo indica lagos potenciales.
+  function extractChannelNetwork({width, height, step, origin, hydrology, profile} = {}) {
+    const n = width * height;
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 3 || height < 3 ||
+        n > 262144 || !Number.isFinite(step) || step <= 0 || step * step === 0 ||
+        !Number.isFinite(step * step * n) || !Array.isArray(origin) || origin.length !== 2 ||
+        !Number.isFinite(origin[0]) || !Number.isFinite(origin[1]))
+      throw new RangeError('Dimensiones, paso u origen inválidos');
+    const [minX, minZ] = origin;
+    for (const [start, count] of [[minX, width], [minZ, height]]) {
+      let previous = start;
+      for (let k = 1; k < count; k++) {
+        const offset = k * step, current = start + offset;
+        const tolerance = min(2 * Number.EPSILON * max(abs(previous), abs(current), offset), step * 1e-6);
+        if (!Number.isFinite(current) || current <= previous || abs(current - previous - step) > tolerance)
+          throw new RangeError('Paso no representable en coordenadas del mundo');
+        previous = current;
+      }
+    }
+    const {downstream, filled, depth, basins} = hydrology ?? {};
+    const point = i => ({id: i, x: minX + i % width * step, z: minZ + floor(i / width) * step,
+      surfaceY: filled[i]});
+    const {mask, kind, widthM, depthM, slopeDeg, speedMps} = profile ?? {};
+    if (!(downstream instanceof Int32Array) || !(mask instanceof Uint8Array) ||
+        !Array.isArray(basins) || !Array.isArray(kind) || basins.length > n ||
+        [downstream, mask, kind].some(a => a.length !== n) ||
+        [filled, depth, widthM, depthM, slopeDeg, speedMps].some(a => !(a instanceof Float64Array) || a.length !== n))
+      throw new TypeError('Arreglos de H1 o H2 inválidos');
+
+    const lakeMask = new Uint8Array(n), indegree = new Uint8Array(n);
+    const edges = [], nodes = [], chains = [], spillAnchors = [];
+    const kinds = new Set(['plain', 'stream', 'transition', 'cascade']);
+    for (let i = 0; i < n; i++) {
+      const j = downstream[i], x = i % width;
+      const border = i < width || i >= n - width || x === 0 || x === width - 1;
+      if (!Number.isFinite(filled[i]) || !Number.isFinite(depth[i]) || depth[i] < 0 ||
+          (border && depth[i] > 0) || mask[i] > 1 ||
+          !Number.isFinite(widthM[i]) || !Number.isFinite(depthM[i]) ||
+          !Number.isFinite(slopeDeg[i]) || !Number.isFinite(speedMps[i]) ||
+          widthM[i] < 0 || depthM[i] < 0 || slopeDeg[i] < 0 || slopeDeg[i] > 90 || speedMps[i] < 0)
+        throw new RangeError('Datos de celda inválidos');
+      if (border) {
+        if (j !== -1) throw new RangeError('El borde debe drenar al exterior');
+      } else if (j < 0 || j >= n || j === i || abs(j % width - x) > 1 ||
+          abs(floor(j / width) - floor(i / width)) > 1 ||
+          filled[j] > filled[i] || !Number.isFinite(filled[i] - filled[j]))
+        throw new RangeError('Destino D8 inválido');
+      lakeMask[i] = depth[i] > 0 ? 1 : 0;
+      if (!mask[i]) continue;
+      if (lakeMask[i] || widthM[i] === 0 || widthM[i] > 8 || depthM[i] === 0 || depthM[i] > 2 ||
+          speedMps[i] > 6 ||
+          (border ? kind[i] !== 'outlet' : !kinds.has(kind[i])))
+        throw new RangeError('Perfil de cauce inválido');
+      if (j === -1) continue;
+      if (!mask[j] && depth[j] === 0) throw new RangeError('Cauce interrumpido');
+      edges.push({from: i, to: j});
+      indegree[j]++;
+    }
+
+    // Validar también los planos fuera de la máscara, sin recursión.
+    const state = new Uint8Array(n);
+    for (let start = 0; start < n; start++) {
+      let i = start;
+      while (i !== -1 && !state[i]) {
+        state[i] = 1;
+        i = downstream[i];
+      }
+      if (i !== -1 && state[i] === 1) throw new RangeError('Ciclo en el drenaje');
+      for (i = start; i !== -1 && state[i] === 1; i = downstream[i]) state[i] = 2;
+    }
+
+    const basinId = new Int32Array(n).fill(-1), lakes = [], split = new Uint8Array(n);
+    for (const {level, cells, spill} of basins) {
+      const from = spill?.from, to = spill?.to;
+      if (!Array.isArray(cells) || !cells.length || cells.length > n ||
+          !Number.isInteger(from) || !lakeMask[from] || basinId[from] !== -1 ||
+          downstream[from] !== to || !Number.isInteger(to) || depth[to] !== 0)
+        throw new RangeError('Vertedero inválido');
+      for (const i of cells) {
+        if (!Number.isInteger(i) || !lakeMask[i] || filled[i] !== level || basinId[i] !== -1)
+          throw new RangeError('Celda de cuenca inválida');
+        basinId[i] = from;
+      }
+      if (basinId[from] !== from) throw new RangeError('Vertedero fuera de la cuenca');
+      lakes.push({id: from, level, cells: cells.slice(), spill: {from, to}});
+      spillAnchors.push({from, to, wet: point(from), saddle: point(to), pending: !mask[to]});
+      split[to] = 1;
+    }
+    lakes.sort((a, b) => a.id - b.id);
+    spillAnchors.sort((a, b) => a.from - b.from);
+
+    // Una salida de lago puede cortar un tramo aun con una sola entrada de cauce.
+    for (let i = 0; i < n; i++) {
+      if (lakeMask[i] && basinId[i] === -1) throw new RangeError('Falta la cuenca');
+      if (!mask[i] && !indegree[i]) continue;
+      const wet = !!lakeMask[i];
+      nodes.push({...point(i), indegree: indegree[i], basinId: wet ? basinId[i] : null,
+        kind: wet ? 'inlet' : kind[i], widthM: wet ? null : widthM[i], depthM: wet ? null : depthM[i],
+        slopeDeg: wet ? null : slopeDeg[i], speedMps: wet ? null : speedMps[i]});
+      if (wet || downstream[i] === -1 || (indegree[i] === 1 && !split[i])) continue;
+      const nodeIds = [i];
+      let j = i;
+      do {
+        j = downstream[j];
+        nodeIds.push(j);
+      } while (mask[j] && downstream[j] !== -1 && indegree[j] === 1 && !split[j]);
+      chains.push({id: i, nodeIds});
+    }
+    return {nodes, edges, chains, indegree, lakeMask, basins: lakes, spillAnchors};
+  }
+
+  // H3 conserva la topología. Una entrada húmeda aún carece de perfil hidráulico.
+  function buildRiverMarkDrafts(network) {
+    const {nodes, edges, chains, basins, spillAnchors, indegree, lakeMask} = network ?? {};
+    if (![nodes, edges, chains, basins, spillAnchors].every(Array.isArray))
+      throw new TypeError('Red H3 incompleta');
+    if ((indegree !== undefined || lakeMask !== undefined) &&
+        (!(indegree instanceof Uint8Array) || !(lakeMask instanceof Uint8Array) ||
+         indegree.length !== lakeMask.length || indegree.length > 262144))
+      throw new TypeError('Máscaras H3 inválidas');
+
+    const validId = id => Number.isInteger(id) && id >= 0 && id < (lakeMask?.length ?? 262144);
+    const validPoint = p => validId(p?.id) && [p.x, p.z, p.surfaceY].every(Number.isFinite);
+    const basinByCell = new Map(), basinById = new Map();
+    for (const basin of basins) {
+      const {id, level, cells, spill} = basin;
+      if (!validId(id) || !Number.isFinite(level) || !Array.isArray(cells) || !cells.includes(id) ||
+          spill?.from !== id || !validId(spill.to) || basinById.has(id))
+        throw new RangeError('Cuenca H3 inválida');
+      basinById.set(id, basin);
+      for (const cell of cells) {
+        if (!validId(cell) || basinByCell.has(cell) || (lakeMask && lakeMask[cell] !== 1))
+          throw new RangeError('Celda de cuenca inválida o repetida');
+        basinByCell.set(cell, basin);
+      }
+    }
+
+    const byId = new Map(), kinds = new Set(['plain', 'stream', 'transition', 'cascade', 'outlet']);
+    for (const node of nodes) {
+      const {id, kind, basinId, widthM, depthM, speedMps, slopeDeg} = node;
+      const basin = basinByCell.get(id);
+      if (!validPoint(node) || byId.has(id) || !Number.isInteger(node.indegree) ||
+          node.indegree < 0 || node.indegree > 8 || (indegree && indegree[id] !== node.indegree))
+        throw new RangeError('Nodo H3 inválido o repetido');
+      if (basin) {
+        if (kind !== 'inlet' || !node.indegree || basinId !== basin.id || node.surfaceY !== basin.level ||
+            [widthM, depthM, speedMps, slopeDeg].some(value => value !== null))
+          throw new RangeError('Entrada de cuenca inválida');
+      } else if (basinId !== null || (lakeMask && lakeMask[id] !== 0) || !kinds.has(kind) ||
+          ![widthM, depthM, speedMps, slopeDeg].every(Number.isFinite) ||
+          widthM <= 0 || widthM > 8 || depthM <= 0 || depthM > 2 ||
+          speedMps < 0 || speedMps > 6 || slopeDeg < 0 || slopeDeg > 90)
+        throw new RangeError('Perfil de nodo inválido');
+      byId.set(id, node);
+    }
+
+    const splits = new Set(), anchored = new Set();
+    function matchesNode(point) {
+      const node = byId.get(point.id);
+      return !node || (node.x === point.x && node.z === point.z && node.surfaceY === point.surfaceY);
+    }
+    const anchors = spillAnchors.map(({from, to, wet, saddle, pending}) => {
+      const basin = basinById.get(from);
+      if (!basin || anchored.has(from) || basin.spill.to !== to || basinByCell.has(to) ||
+          !validPoint(wet) || !validPoint(saddle) || wet.id !== from || saddle.id !== to ||
+          wet.surfaceY !== basin.level || saddle.surfaceY > wet.surfaceY ||
+          !Number.isFinite(wet.surfaceY - saddle.surfaceY) || !matchesNode(wet) || !matchesNode(saddle) ||
+          pending !== !byId.has(to) || (lakeMask && lakeMask[to] !== 0))
+        throw new RangeError('Ancla de vertedero inválida');
+      anchored.add(from);
+      splits.add(to);
+      return {from, to, wet: {...wet}, saddle: {...saddle}, pending};
+    });
+    if (anchored.size !== basins.length) throw new RangeError('Falta un vertedero');
+
+    const next = new Map(), incoming = new Map();
+    for (const {from, to} of edges) {
+      const a = byId.get(from), b = byId.get(to);
+      if (!a || !b || from === to || next.has(from) || a.kind === 'inlet' || a.kind === 'outlet' ||
+          b.surfaceY > a.surfaceY || !Number.isFinite(a.surfaceY - b.surfaceY) ||
+          !Number.isFinite(hypot(b.x - a.x, b.z - a.z)) || (a.x === b.x && a.z === b.z))
+        throw new RangeError('Arista H3 inválida o repetida');
+      next.set(from, to);
+      incoming.set(to, (incoming.get(to) ?? 0) + 1);
+    }
+    if (indegree) {
+      for (let i = 0; i < indegree.length; i++) {
+        if ((indegree[i] && !byId.has(i)) || lakeMask[i] !== Number(basinByCell.has(i)))
+          throw new RangeError('Máscaras incoherentes con la red');
+      }
+    }
+    const starts = new Set();
+    for (const {id, kind, indegree: count} of nodes) {
+      if ((incoming.get(id) ?? 0) !== count || next.has(id) !== (kind !== 'inlet' && kind !== 'outlet'))
+        throw new RangeError('Grado de nodo incoherente');
+      if (next.has(id) && (count !== 1 || splits.has(id))) starts.add(id);
+    }
+
+    // Un ciclo plano puede atravesar confluencias o volver por un vertedero.
+    const visited = new Set(), path = new Set();
+    for (const node of nodes) {
+      let current = node.id;
+      while (byId.has(current) && !visited.has(current)) {
+        if (path.has(current)) throw new RangeError('Ciclo en la red H3');
+        path.add(current);
+        current = next.get(current) ?? basinByCell.get(current)?.spill.to;
+      }
+      for (const id of path) visited.add(id);
+      path.clear();
+    }
+
+    // Eliminar cada salida de una copia local detecta tanto omisiones como repeticiones.
+    const drafts = chains.map(({id, nodeIds}) => {
+      if (!Array.isArray(nodeIds) || nodeIds.length < 2 || nodeIds[0] !== id || !starts.has(id))
+        throw new RangeError('Inicio de tramo inválido');
+      const points = [], levels = [], widths = [], depths = [], speeds = [], kinds = [];
+      let last;
+      for (let i = 0; i < nodeIds.length; i++) {
+        const current = nodeIds[i];
+        if (i > 0 && (!next.has(last.id) || next.get(last.id) !== current ||
+            (i < nodeIds.length - 1 && starts.has(current))))
+          throw new RangeError('Tramo interrumpido o arista repetida');
+        if (i > 0) next.delete(last.id);
+        last = byId.get(current);
+        points.push([last.x, last.z]);
+        levels.push(last.surfaceY);
+        widths.push(last.widthM);
+        depths.push(last.depthM);
+        speeds.push(last.speedMps);
+        kinds.push(last.kind);
+      }
+      if (last.kind !== 'inlet' && last.kind !== 'outlet' && !starts.has(last.id))
+        throw new RangeError('Tramo incompleto');
+      return {id, nodeIds: nodeIds.slice(), points, levels, widths, depths, speeds, kinds,
+        basinId: last.basinId, unresolvedInlet: last.kind === 'inlet', ready: false};
+    });
+    if (next.size) throw new RangeError('Faltan aristas en los tramos');
+    return {ready: false, drafts, spillAnchors: anchors};
+  }
+
+  // Propuesta solo para QA. Cada nodo conserva sus propias dimensiones.
+  function draftRiverMark(draft, options) {
+    const {explicitQa, origin, bankFraction, profile} = options ?? {};
+    const validPair = p => Array.isArray(p) && p.length === 2 && Object.hasOwn(p, 0) &&
+      Object.hasOwn(p, 1) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+    if (explicitQa !== true || !validPair(origin) || !Number.isFinite(bankFraction) ||
+        bankFraction <= 0 || bankFraction > .5 || (profile !== 'U' && profile !== 'V'))
+      throw new RangeError('Opciones de marca de río QA inválidas');
+
+    const {id, nodeIds, points, levels, widths, depths, speeds, kinds, basinId, unresolvedInlet, ready} = draft ?? {};
+    const arrays = [nodeIds, points, levels, widths, depths, speeds, kinds];
+    const validId = value => Number.isInteger(value) && value >= 0 && value < 262144;
+    if (ready !== false || unresolvedInlet !== false || basinId !== null || !validId(id) ||
+        !Array.isArray(points) || points.length < 2 || points.length > 262144 ||
+        !arrays.every(values => Array.isArray(values) && values.length === points.length) || nodeIds[0] !== id)
+      throw new RangeError('Se requiere un tramo H4 seco y resuelto');
+
+    const seen = new Set(), local = [], banks = [];
+    const dryKinds = new Set(['plain', 'stream', 'transition', 'cascade', 'outlet']);
+    const [ox, oz] = origin;
+    for (let i = 0; i < points.length; i++) {
+      if (!arrays.every(values => Object.hasOwn(values, i)) || !validId(nodeIds[i]) || seen.has(nodeIds[i]) ||
+          !validPair(points[i]) || !Number.isFinite(levels[i]) || !dryKinds.has(kinds[i]) ||
+          (kinds[i] === 'outlet' && i !== points.length - 1) ||
+          !Number.isFinite(widths[i]) || widths[i] <= 0 || widths[i] > 8 ||
+          !Number.isFinite(depths[i]) || depths[i] <= 0 || depths[i] > 2 ||
+          !Number.isFinite(speeds[i]) || speeds[i] < 0 || speeds[i] > 6)
+        throw new RangeError('Nodo seco H4 inválido o repetido');
+      seen.add(nodeIds[i]);
+
+      const [x, z] = points[i], lx = x - ox, lz = z - oz;
+      const bank = widths[i] * bankFraction;
+      if (!Number.isFinite(lx) || !Number.isFinite(lz) || lx + ox !== x || lz + oz !== z || bank <= 0)
+        throw new RangeError('Pérdida de precisión en la marca de río');
+      if (i > 0) {
+        const dx = lx - local[i - 1][0], dz = lz - local[i - 1][1];
+        const length2 = dx * dx + dz * dz;
+        if (dx !== x - points[i - 1][0] || dz !== z - points[i - 1][1] ||
+            !Number.isFinite(length2) || length2 === 0 || levels[i] > levels[i - 1] ||
+            !Number.isFinite(levels[i - 1] - levels[i]))
+          throw new RangeError('Tramo local de río inválido');
+      }
+      local.push([lx, lz]);
+      banks.push(bank);
+    }
+    return {ready: false, id, nodeIds: nodeIds.slice(), kind: 'rio', profile, points: local,
+      levels: levels.slice(), widths: widths.slice(), depths: depths.slice(), speeds: speeds.slice(), banks};
+  }
 
   // ---- dibujo
   const NOISE = `float h2(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y);}
@@ -36,29 +510,30 @@ float cell(vec2 p,float t){vec2 i=floor(p),f=fract(p);float a=9.,b=9.;for(int y=
     }
     const nearMap = new THREE.DataTexture(near, N, N, THREE.RGBAFormat); nearMap.minFilter = nearMap.magFilter = THREE.LinearFilter; nearMap.needsUpdate = true; shared.fhTouch = {value: nearMap}; shared.fhTouchAt = {value: new THREE.Vector2(half, half * 2)};
 
-    const top = flat ? new THREE.MeshLambertMaterial({color: 0x3fa9d6, transparent: true, opacity: .85}) : new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: shared,
+    const top = flat ? new THREE.MeshLambertMaterial({color: 0x3FB8AF, transparent: true, opacity: .85}) : new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: shared,
       vertexShader: `attribute float deep;attribute vec2 run;attribute float swift;${VARY}void main(){fhN=vec3(0.,1.,0.);vD=deep;vR=run;vS=swift;vec4 w=modelMatrix*vec4(position,1.);fhW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
       fragmentShader: SHADER.uniforms + head + `varying float vD;varying vec2 vR;varying float vS;uniform float fhWind;uniform vec3 lum;uniform vec3 hor;uniform vec3 sunAt;uniform vec3 sunTone;uniform vec2 haze;uniform float rough;uniform vec4 fhRing[${rings.length}];uniform sampler2D fhTouch;uniform vec2 fhTouchAt;
 ${NOISE}void main(){float t=fhWind,far=distance(fhCam,fhW),crisp=1.-smoothstep(26.,52.,far);vec2 q=vR-vec2(t*vS,0.);q+=vec2(sin(q.y*.9+t*.5),cos(q.x*.8+t*.42))*.16+(vec2(n2(q*1.3+3.),n2(q*1.3+31.))-.5)*.85;
-// Tres azules planos; el borde entre uno y otro ondea despacio.
-float d=vD+(n2(q*.55+t*.06)-.5)*.5;vec3 c=mix(vec3(.38,.84,.84),vec3(.13,.62,.82),step(.42,d));c=mix(c,vec3(.055,.43,.72),step(1.5,d));
+// Somera #3FB8AF, profunda #144B82 y espuma #F4FCFF.
+const vec3 shallowColor=vec3(63.,184.,175.)/255.,deepColor=vec3(20.,75.,130.)/255.,foamColor=vec3(244.,252.,255.)/255.;
+float d=vD+(n2(q*.55+t*.06)-.5)*.5,deepMask=step(.6,d);vec3 c=mix(shallowColor,deepColor,deepMask);
 // Red de líneas: una sombra azul y encima el trazo blanco, en manchones que van y vienen.
 float big=step(.35,vD),size=mix(1.35,.40,big),patchy=n2(q*.17+vec2(t*.03,9.));float w1=cell(q*size,t),w2=cell(q*size+vec2(.16,.12),t);float gap=n2(q*1.05+7.),fat=mix(.085,.052,big);float line=(1.-step(fat*(.5+gap),w1))*step(.36,gap),dark=(1.-step(fat*1.7*(.6+gap),w2))*step(.30,gap);
-c=mix(c,c*vec3(.72,.84,.93),dark*.85*crisp);c=mix(c,vec3(.93,.99,1.),line*step(.42,patchy)*crisp*.95);c=mix(c,mix(c,vec3(.75,.95,1.),.5),line*(1.-step(.42,patchy))*crisp*.35);
+c=mix(c,c*vec3(.72,.84,.93),dark*.85*crisp);c=mix(c,foamColor,line*step(.42,patchy)*crisp*.95);c=mix(c,mix(c,foamColor,.5),line*(1.-step(.42,patchy))*crisp*.35);
 // Trazos largos que corren con la corriente.
-{vec2 s=vec2(q.x*.34,vR.y*2.1+.35*sin(q.x*.7));float k=n2(s+vec2(-t*vS*.5,4.));c=mix(c,vec3(.88,.98,1.),step(.86-.1*rough,k)*step(.1,vS)*crisp*.9);}
+{vec2 s=vec2(q.x*.34,vR.y*2.1+.35*sin(q.x*.7));float k=n2(s+vec2(-t*vS*.5,4.));c=mix(c,foamColor,step(.86-.1*rough,k)*step(.1,vS)*crisp*.9);}
 // Espuma: pegada a la orilla, una ola delgada que llega y se deshace, y un cerco en cada poste o muro.
-float wob=(n2(vR*2.3+t*.3)-.5)*.10+.03*sin(vR.x*2.6+t*1.3),e=vD+wob*.9,foam=step(e,.055);for(int i=0;i<2;i++){float u=fract(t*.11+float(i)*.5),at=mix(.46,.05,u);foam=max(foam,step(abs(e-at),.030*(1.-abs(u*2.-1.))+.004)*step(.03,u));}
-float z=texture2D(fhTouch,(fhW.xz+fhTouchAt.x)/fhTouchAt.y).r*${REACH.toFixed(1)}+wob*.8;foam=max(foam,step(z,.13));foam=max(foam,step(abs(z-.34-.10*sin(t*1.2)),.032));
+float wob=(n2(vR*2.3+t*.3)-.5)*.10+.03*sin(vR.x*2.6+t*1.3),e=vD+wob*.9,foam=step(e,.2);for(int i=0;i<2;i++){float u=fract(t*.11+float(i)*.5),at=mix(.46,.05,u);foam=max(foam,step(abs(e-at),.030*(1.-abs(u*2.-1.))+.004)*step(.03,u));}
+float z=texture2D(fhTouch,(fhW.xz+fhTouchAt.x)/fhTouchAt.y).r*${REACH.toFixed(1)}+wob*.8;foam=max(foam,step(z,.2));foam=max(foam,step(abs(z-.34-.10*sin(t*1.2)),.032));
 for(int i=0;i<${rings.length};i++){float u=t-fhRing[i].z;if(u<2.4&&u>=0.){float r=length(fhW.xz-fhRing[i].xy),k=1.-u/2.4;foam=max(foam,step(abs(r-u*1.2*(.6+fhRing[i].w*.5)-.12+wob*.3),(.075*k+.008)*(.5+fhRing[i].w))*step(.06,fhRing[i].w*k));}}
-c=mix(c,vec3(.97,1.,1.),foam);
+c=mix(c,foamColor,foam);
 // Destellos de estrella donde pega el sol o la luna.
 {vec2 g=vR*.42,i=floor(g),f=fract(g)-.5;float r=h2(i),k=max(0.,sin(t*1.6+r*40.)-.55)*2.2;f=abs(f-(vec2(h2(i+3.),h2(i+7.))-.5)*.6)*2.4;float star=step(f.x*f.y*90.+(f.x+f.y)*1.1,k*.55);c=mix(c,vec3(1.),star*step(.80,r)*step(.08,sunAt.y)*crisp);}
 c*=lum;vec3 lamp=fhGlow(fhW,vec3(0.,1.,0.));c+=lamp*(.16+.45*max(line,foam));fhLit=dot(lamp,vec3(.3,.55,.15));fhAlb=.10+.12*dark+.45*max(line*.6,foam);
-float al=clamp(.72+step(.42,d)*.14+step(1.5,d)*.10+foam*.3,0.,.98)*step(0.,vD);gl_FragColor=vec4(c,al);${SHADER.body(0)}
+float al=clamp(.72+deepMask*.24+foam*.3,0.,.98)*step(0.,vD);gl_FragColor=vec4(c,al);${SHADER.body(0)}
 gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,far));}`});
     // Lo que cae: una cinta con franjas que bajan, bordes mordidos y espuma al pie.
-    const drop = flat ? new THREE.MeshBasicMaterial({color: 0xbfeaf5, transparent: true, opacity: .8, side: THREE.DoubleSide}) : new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: shared,
+    const drop = flat ? new THREE.MeshBasicMaterial({color: 0xF4FCFF, transparent: true, opacity: .8, side: THREE.DoubleSide}) : new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: shared,
       vertexShader: `attribute vec2 run;varying vec2 vR;varying vec3 fhW;varying vec3 fhN;void main(){fhN=vec3(0.,1.,0.);vR=run;vec4 w=modelMatrix*vec4(position,1.);fhW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
       fragmentShader: SHADER.uniforms + head + `varying vec2 vR;uniform float fhWind;uniform vec3 lum;uniform vec3 hor;uniform vec2 haze;${NOISE}void main(){float t=fhWind,u=vR.x,v=vR.y,L=floor(v),k=v-L;float edge=abs(u)+.22*(n2(vec2(u*3.+L*7.,k*5.-t*5.))-.3)*k;if(edge>1.)discard;float s=n2(vec2(u*3.2+L*13.,k*2.4-t*3.4));if(s<.16+.18*k&&k>.35)discard;
 vec3 c=mix(vec3(.45,.86,.93),vec3(.20,.68,.88),step(.45,s));c=mix(c,vec3(.97,1.,1.),max(step(.66,s),step(.80,edge)));c=mix(c,vec3(1.),step(.86+.1*(s-.5),k));c*=lum;vec3 lamp=fhGlow(fhW,vec3(0.));c+=lamp*.4;fhLit=dot(lamp,vec3(.3,.55,.15));fhAlb=.3;gl_FragColor=vec4(c,.92);${SHADER.body(0)}
@@ -67,7 +542,44 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
     function mesh(p, q, r, s, ix, m = top) { const g = new THREE.BufferGeometry(); for (const [n, a, k] of [['position', p, 3], ...(q ? [['deep', q, 1]] : []), ['run', r, 2], ...(s ? [['swift', s, 1]] : [])]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); g.setIndex(ix); if (flat) g.computeVertexNormals(); const o = new THREE.Mesh(g, m); o.renderOrder = m === top ? 2 : 3; o.matrixAutoUpdate = false; return o; }
     const grid = (rows, cols) => { const ix = []; for (let j = 0; j < rows; j++) for (let c = 0; c < cols; c++) { const e = j * (cols + 1) + c, f = e + 1, g = e + cols + 1; ix.push(e, f, g, f, g + 1, g); } return ix; };
     // Un tramo de río. En las curvas, los tramos se juntan a media esquina, sin dejar hueco.
-    function sheet(m, i, k0, k1) { const [a, b] = [m.points[i], m.points[i + 1]], L = hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], side = (p, q) => { const l = hypot(q[0] - p[0], q[1] - p[1]) || 1; return [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]; }, n = [-d[1], d[0]], miter = j => { const e = m.points[j - 1] && m.points[j + 1] ? side(m.points[j - 1], m.points[j]) : n, f = m.points[j - 1] && m.points[j + 1] ? side(m.points[j], m.points[j + 1]) : n, s = [e[0] + f[0], e[1] + f[1]], k = s[0] * n[0] + s[1] * n[1]; return [s[0] / k, s[1] / k]; }, n0 = miter(i), n1 = miter(i + 1), rows = max(1, round((k1 - k0) / 1.4)), cols = 18, p = [], q = [], r = [], s = [], w = m.w + 2; for (let j = 0; j <= rows; j++) for (let c = 0; c <= cols; c++) { const u = k0 + (k1 - k0) * j / rows, v = (c / cols - .5) * w, t = u / L, x = a[0] + d[0] * u + (n0[0] + (n1[0] - n0[0]) * t) * v, z = a[1] + d[1] * u + (n0[1] + (n1[1] - n0[1]) * t) * v; p.push(x, m.level, z); q.push(m.level - place.land.ground(x, z).y); r.push(u + (m.off?.[i] || 0), v); s.push((m.speed ?? .3) * 1.7); } return mesh(p, q, r, s, grid(rows, cols)); }
+    // Sólo para dibujo: saltar puntos repetidos sin renumerar los tramos ni sus offsets.
+    function riverSegments(points) {
+      const segments = [];
+      for (let i = 0; i + 1 < points.length; i++) {
+        const a = points[i], b = points[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = hypot(dx, dz);
+        if (L === 0) continue;
+        segments.push({i, a, b, L, d: [dx / L, dz / L]});
+      }
+      return segments;
+    }
+    // La fila entera pertenece al mismo tramo, incluso en cruces y esquinas.
+    function riverLevel(m, i, t) {
+      const {levels} = m;
+      return levels ? (1 - t) * levels[i] + t * levels[i + 1] : m.level;
+    }
+    function sheet(m, segments, index, k0, k1) {
+      const {i, a, L, d} = segments[index], n = [-d[1], d[0]];
+      function miter(neighbor) {
+        if (!neighbor) return n;
+        const s = [n[0] - neighbor.d[1], n[1] + neighbor.d[0]], k = s[0] * n[0] + s[1] * n[1];
+        return abs(k) < 1e-10 ? n : [s[0] / k, s[1] / k];
+      }
+      const n0 = miter(segments[index - 1]), n1 = miter(segments[index + 1]);
+      const rows = max(1, round((k1 - k0) / 1.4)), cols = 18, p = [], q = [], r = [], s = [], w = m.w + 2;
+      for (let j = 0; j <= rows; j++) {
+        const u = k0 + (k1 - k0) * j / rows, t = u / L, level = riverLevel(m, i, t);
+        for (let c = 0; c <= cols; c++) {
+          const v = (c / cols - .5) * w;
+          const x = a[0] + d[0] * u + (n0[0] + (n1[0] - n0[0]) * t) * v;
+          const z = a[1] + d[1] * u + (n0[1] + (n1[1] - n0[1]) * t) * v;
+          p.push(x, level, z);
+          q.push(level - place.land.ground(x, z).y);
+          r.push(u + (m.off?.[i] || 0), v);
+          s.push((m.speed ?? .3) * 1.7);
+        }
+      }
+      return mesh(p, q, r, s, grid(rows, cols));
+    }
     function polygonSheet(water) {
       const p = [], q = [], r = [], s = [];
       const vertices = water.polygon.map(([x,z]) => new THREE.Vector2(x,z));
@@ -101,12 +613,31 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
         const [a,b,c,d]=w.bounds;
         add('aguacosta'+i,[a,w.level-.1,b],[c,w.level+.1,d],() => polygonSheet(w),{land:true});
       }
-      for (const [r, m] of (place.land.rivers || []).entries()) for (let i = 0; i + 1 < m.points.length; i++) { const [a, b] = [m.points[i], m.points[i + 1]], L = hypot(b[0] - a[0], b[1] - a[1]), n = max(1, round(L / 20)); for (let k = 0; k < n; k++) { const at = u => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], p = at(k / n), q = at((k + 1) / n), h = m.w / 2; add('agua' + r + '·' + i + '·' + k, [min(p[0], q[0]) - h * abs(b[1] - a[1]) / L, m.level - .1, min(p[1], q[1]) - h * abs(b[0] - a[0]) / L], [max(p[0], q[0]) + h * abs(b[1] - a[1]) / L, m.level + .1, max(p[1], q[1]) + h * abs(b[0] - a[0]) / L], () => sheet(m, i, L * k / n, L * (k + 1) / n), {land: true}); } }
+      for (const [r, m] of (place.land.rivers || []).entries()) {
+        if (Object.hasOwn(m, 'profile') || Object.hasOwn(m, 'levels')) {
+          const Lugar = typeof module === 'object' && module.exports ? require('./fh-mundo-lugar.js') : globalThis.FHMundoLugar;
+          Lugar.riverProfile(m, m.points?.[0]?.[0], m.points?.[0]?.[1]);
+        }
+        const segments = riverSegments(m.points);
+        for (const [index, {i, a, b, L}] of segments.entries()) {
+          const n = max(1, round(L / 20));
+          const at = u => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], h = m.w / 2;
+          for (let k = 0; k < n; k++) {
+            const k0 = L * k / n, k1 = L * (k + 1) / n, p = at(k / n), q = at((k + 1) / n);
+            const y0 = riverLevel(m, i, k0 / L), y1 = riverLevel(m, i, k1 / L);
+            add('agua' + r + '·' + i + '·' + k,
+              [min(p[0], q[0]) - h * abs(b[1] - a[1]) / L, min(y0, y1) - .1, min(p[1], q[1]) - h * abs(b[0] - a[0]) / L],
+              [max(p[0], q[0]) + h * abs(b[1] - a[1]) / L, max(y0, y1) + .1, max(p[1], q[1]) + h * abs(b[0] - a[0]) / L],
+              () => sheet(m, segments, index, k0, k1), {land: true});
+          }
+        }
+      }
       (place.pools || []).forEach((w, i) => add('vaso' + i, [w.x - w.r, w.level - .1, w.z - w.r], [w.x + w.r, w.level + .1, w.z + w.r], () => { w.drawn = w.level; return w.sheet = disc(w); }));
       const by = {}; (place.falls || []).forEach(f => (by[f.of || 'x'] ||= []).push(f)); for (const k in by) { const l = by[k], c = i => l.flatMap(f => [f.a[i], f.b[i]]); add('chorro' + k, [0, 1, 2].map(i => min(...c(i)) - .1), [0, 1, 2].map(i => max(...c(i)) + .3), () => fall(l)); }
       (place.canals || []).forEach((c, e) => { const n = 8; for (let i = 0; i + 1 < c.points.length; i += n) { const l = c.points.slice(i, i + n + 1); add('canal' + e + '·' + i, [0, 1, 2].map(k => min(...l.map(p => p[k])) - .3), [0, 1, 2].map(k => max(...l.map(p => p[k])) + .3), () => strip({...c, points: l})); } });
     }
     return {ripple, splash, step, units, top, drop, size: h => { if (spray) spray.material.uniforms.tall.value = h; }, dispose() { nearMap.dispose(); dots.dispose(); top.dispose(); drop.dispose(); if (spray) { scene.remove(spray); spray.material.dispose(); } }};
   }
-  return {table, inside, arc, away, create};
+  return {table, inside, arc, away, create, buildHydrology, deriveChannelProfile, extractChannelNetwork,
+    buildRiverMarkDrafts, draftRiverMark};
 });

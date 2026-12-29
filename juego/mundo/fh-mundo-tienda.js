@@ -33,6 +33,21 @@
     pocion: () => C.bottle(0, '#d0483e'), sal: () => [lathe([[.07, 0, 'barro'], [.09, .05], [.08, .11], [.07, .11, 'costal'], [0, .15]], {n: 9, turns: 1, tint: '#f4f6fa'})], 
     ceramica: () => C.jug(.42), 
     daga: () => lay([wedge(.030, .012, .006, .004, .2), slab(.09, .018, .018, 'laton', {at: [0, -.009, -.012]}), stick([0, 0, -.02], [0, 0, -.12], .022, 'cuero')], .02), espada: () => lay([wedge(.042, .014, .012, .005, .46), slab(.15, .022, .024, 'laton', {at: [0, -.011, -.016]}), stick([0, 0, -.03], [0, 0, -.16], .026, 'cuero'), ...put([lathe([[0, 0, 'laton'], [.024, .012], [.024, .03], [0, .042]], {n: 7, turns: 1})], {tip: -PI / 2, z: -.155})], .025),
+    hacha: () => stand(put(Forja.tool('hacha'), {tip: PI / 2})),
+    pico: () => stand(put(Forja.tool('pico'), {tip: PI / 2})),
+    hierro: () => [slab(.24, .05, .08, 'fierro')],
+    acero: () => [slab(.26, .04, .07, 'acero')],
+    sal_refinada: () => FIG.sal(),
+    espada_larga: () => lay([wedge(.055, .014, .012, .005, .83),
+      slab(.19, .02, .022, 'laton'), stick([0, 0, 0], [0, 0, -.2], .024, 'cuero')], .025),
+    bisagras: () => [slab(.11, .01, .075, 'fierro'), stick([0,.012,-.04], [0,.012,.04], .011, 'laton')],
+    ganzuas: () => [-.02, 0, .02].flatMap(x => [
+      stick([x,.006,-.06], [x,.006,.05], .005, 'acero'),
+      stick([x,.006,.05], [x+.012,.006,.06], .004, 'acero')]),
+    anzuelos: () => [-.016,.016].flatMap(x => [
+      stick([x,.004,-.03], [x,.004,.02], .003, 'acero'),
+      stick([x,.004,.02], [x+.01,.004,.025], .003, 'acero'),
+      stick([x+.01,.004,.025], [x+.017,.004,.01], .003, 'acero')]),
     martillo: () => stand(put(Forja.tool('martillo'), {tip: PI / 2, z: -.06})), };
   for (const id of Viveres.ALL) FIG[id] = () => Viveres.figure(id, {fina: false});
   const lay = (l, y) => put(l, {y, z: 0}), stand = l => { const y = min(...l.map(s => s.lo[1])); return put(l, {y: -y}); };

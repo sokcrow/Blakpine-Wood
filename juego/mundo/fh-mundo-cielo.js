@@ -97,6 +97,27 @@
   }
 
   // ---- faroles y velas. Un farol da luz clara a 30 pies y tenue otros 30 (manual); una lámpara, 15 y 30.
+  // Techo de una ventana métrica: muestreo rectangular en coordenadas mundiales.
+  function canopyWorld(space, {bounds, n = 128} = {}) {
+    if (typeof space?.floorAt !== 'function' || !Array.isArray(bounds) || bounds.length !== 4 ||
+        ![...bounds].every(Number.isFinite) || !Number.isSafeInteger(n) || n <= 0 || n > 256)
+      throw new RangeError('Ventana de techo inválida');
+    const [x0,z0,x1,z1] = bounds, widthMeters = x1-x0, depthMeters = z1-z0;
+    if (![128,256,384].includes(widthMeters) || ![128,256,384].includes(depthMeters) ||
+        max(Math.abs(x0),Math.abs(x1),Math.abs(z0),Math.abs(z1))*Number.EPSILON > min(widthMeters,depthMeters)/n/4)
+      throw new RangeError('Rectángulo de techo inválido');
+    const H = new Float32Array(n*n), want = s => !s.hidden && (!s.ghost || s.mat === 'hoja');
+    const inside = (x,z) => Number.isFinite(x) && Number.isFinite(z) && x>=x0 && x<x1 && z>=z0 && z<z1;
+    const roofAt = (x,z) => { if (!inside(x,z)) throw new RangeError('Consulta fuera del techo métrico'); const f = space.floorAt(x,z,1e9,want); const y = f?.s ? min(f.y,f.s.hi[1]) : f?.y; if (!Number.isFinite(y) || !Number.isFinite(Math.fround(y))) throw new RangeError('Altura de techo inválida'); return y; };
+    let lo = Infinity, hi = -Infinity;
+    for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
+      const y=roofAt(x0+(i+.5)*widthMeters/n,z0+(j+.5)*depthMeters/n);
+      H[j*n+i]=y; lo=min(lo,y); hi=max(hi,y);
+    }
+    const top = (x,z) => { if (!inside(x,z)) throw new RangeError('Consulta fuera del techo métrico'); const i=min(n-1,floor((x-x0)/widthMeters*n)), j=min(n-1,floor((z-z0)/depthMeters*n)); return H[j*n+i]; };
+    const covered = (p,over=1) => { if (!Number.isFinite(p?.[1]) || !Number.isFinite(over) || over<0) throw new RangeError('Altura inválida'); if (!inside(p?.[0],p?.[2])) throw new RangeError('Consulta fuera del techo métrico'); const y=space.floorAt(p[0],p[2],1e9,want)?.y; if (!Number.isFinite(y)) throw new RangeError('Altura de techo inválida'); return y>p[1]+over; };
+    return {n,H,lo,span:max(1,hi-lo),origin:Object.freeze([x0+widthMeters/2,z0+depthMeters/2]),bounds:Object.freeze([...bounds]),widthMeters,depthMeters,top,covered};
+  }
   const LANTERN = {bright: 30 * FT, dim: 60 * FT}, LAMP = {bright: 15 * FT, dim: 45 * FT};
   const near = (l, p) => hypot(l.p[0] - p[0], l.p[1] - p[1], l.p[2] - p[2]);
   // Qué luz le toca a un cuerpo parado en p: la del cielo o la de un farol que de veras lo alcance.
@@ -106,5 +127,5 @@
   }
   // Cuánta luz cálida le llega, para teñir a los personajes.
   function warmth(lamps, p) { const out = [0, 0, 0]; for (const l of lamps) { if (!l.on) continue; const k = max(0, 1 - near(l, p) / l.dim); if (k > 0) for (let i = 0; i < 3; i++) out[i] += l.tone[i] * k * k * .85 * (l.beat ?? 1); } return out; }
-  return {create, rules, canopy, levelAt, warmth, palette, height, heading, phase, darkvision, KINDS, SEASONS, LANTERN, LAMP, RISE, SET, NOON};
+  return {create, rules, canopy, canopyWorld, levelAt, warmth, palette, height, heading, phase, darkvision, KINDS, SEASONS, LANTERN, LAMP, RISE, SET, NOON};
 });

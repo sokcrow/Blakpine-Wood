@@ -258,7 +258,7 @@
     /* ---------- iconos propios ---------- */
     const snake = id => String(id).replace(/[A-Z]/g, c => '_' + c.toLowerCase());
     function pic(id, fallback = '★') {
-      const img = el('img', 'tb-pic'); img.alt = ''; img.decoding = 'async'; img.src = new URL('./juego/assets/dnd-icons/' + (sheet.SKILLS?.[id] ? 'skills/' + snake(id) : id) + '.png', doc.baseURI).href;
+      const img = el('img', 'tb-pic'); img.alt = ''; img.decoding = 'async'; img.src = new URL('./juego/assets/dnd-icons/' + (sheet.SKILLS?.[id] ? 'skills/' + snake(id) : id === 'con' ? 'constitution' : id) + '.png', doc.baseURI).href;
       img.onerror = () => img.replaceWith(el('span', 'tb-glyph', fallback)); return img;
     }
 

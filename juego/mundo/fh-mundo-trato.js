@@ -4,13 +4,14 @@
   'use strict';
   const {hypot, max, min, floor, abs, round, PI} = Math;
   function create(c) {
-    const {doc, hud, el, say, people, map, place, sky, market, N, S, drawer, tag, sobre} = c, Cabeza = root.FHMundoCabeza, Mente = root.FHMundoMente, Tiempo = root.FHMundoTiempo, KEY = `lumen.${tag}.trato`, saved = (() => { try { return JSON.parse(root.localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
+    const store = c.store || (()=>{ try { return root.localStorage; } catch { return null; } })();
+    const {doc, hud, el, say, people, map, place, sky, market, N, S, drawer, tag, sobre} = c, Cabeza = root.FHMundoCabeza, Mente = root.FHMundoMente, Tiempo = root.FHMundoTiempo, KEY = `lumen.${tag}.trato`, saved = (() => { try { return JSON.parse(store.getItem(KEY)) || {}; } catch { return {}; } })();
     // Cada quien nace con su alma y se guarda aquí: la próxima vez es la misma persona.
     const Soul = root.FHDndSoul, souls = saved.souls || {}; for (const p of c.folk || people) if (p.oficio && !p.target) Soul.attach(p, {saved: souls[p.id] || p.soul});
     const census = c.folk || people, charla = root.FHDndTalk.create({people: census, saved: saved.charla, first: Mente.first}), read = saved.leidos || {};
     const book = saved.book || {}, tiempo = Tiempo.create({saved: saved.tiempo}), log = []; let dm = !!saved.dm, danger = 0, open = null, crumbs = 0, fresh = 0, friends = 0, cool = {}; const me = () => c.me();
     const note = t => { log.unshift(t); log.length = min(log.length, 14); }, label = p => Mente.label(p, book), someone = p => Mente.someone(p, book), veil = t => Mente.veil(t, census, book), first = Mente.first;
-    const keep = () => { try { root.localStorage.setItem(KEY, JSON.stringify({book, dm, tiempo: tiempo.save(), rumor: rumor?.save(), souls: Object.fromEntries((c.folk || people).filter(p => p.soul).map(p => [p.id, p.soul])), charla: charla.save(), leidos: read})); } catch {} };
+    const keep = () => { try { store.setItem(KEY, JSON.stringify({book, dm, tiempo: tiempo.save(), rumor: rumor?.save(), souls: Object.fromEntries((c.folk || people).filter(p => p.soul).map(p => [p.id, p.soul])), charla: charla.save(), leidos: read})); } catch {} };
 
     // ---- voces ambientales proyectadas sobre la escena. Se paginan las frases largas.
     const bubbles = [0, 1, 2, 3].map(() => { const n = el('p', 'm-say'), b = {n, p: null, left: 0, list: [], at: 0}; n.hidden = true; n.onclick = () => b.list.length > 1 && leaf(b, (b.at + 1) % b.list.length); hud.prepend(n); return b; });
@@ -20,7 +21,7 @@
     const audible = (p, r) => { const m = me(); return !!m && N.hears(place.space, {w: m}, {at: N.eye(p), r}); };
     function bubble(p, text, r = 8) { const m = me(); if (!m || !p.w || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 17) return false; const ok = mine_(p) || audible(p, r), b = fill(p, ok ? text : '…'); b.n.classList.toggle('far', !ok); if (ok) for (const n of Mente.overhear(text, census, book)) { fresh = 1; note(`El jugador oyó el nombre de ${n}.`); } return ok; }
     // Quien te habla con otra hoja abierta (la tienda, la guardia, quien te cierra el paso): su globo también se queda hasta que la hoja se cierra.
-    let held = null; const mine_ = p => !!p && (p === open?.p || p === held); function hold(p, text) { held = p; bubble(p, text, 12); c.tell?.(p.id, label(p), text); }
+    let held = null, speechOwner = null; const mine_ = p => !!p && (p === open?.p || p === held); function hold(p, text) { held = p; bubble(p, text, 12); speechOwner = 'held'; c.tell?.(p.id, label(p), text); }
     /* Lo que un vecino le contesta a un compañero. Los vecinos son de cada aparato: si el tuyo está junto a él, habla desde su cabeza; si anda en otro lado, el globo sale frente a tu compañero, con el oficio de quien lo dijo. */
     const echoes = new Map();
     function heard(a, s) {
@@ -34,10 +35,17 @@
 
     // ---- platicar
     let hero = null, turn = null, follow = null, writing = null;
-    function close() { if (open) { c.tell?.(null); for (const b of bubbles) if (b.p === open.p) { b.p = null; b.n.hidden = true; } } open = null; follow = null; writing = null; drawer.hidden = true; drawer.classList.remove('talk', 'm-dialogue'); }
+    function releaseTalk() { if (open) { if (speechOwner === 'dialogue') { speechOwner = null; c.tell?.(null); } for (const b of bubbles) if (b.p === open.p && !(held === open.p && speechOwner === 'held')) { b.p = null; b.n.hidden = true; } } open = null; follow = null; writing = null; }
+    function close() { releaseTalk(); drawer.hidden = true; drawer.classList.remove('talk', 'm-dialogue'); }
     function talk(p) {
       if (p.mind.asleep) return say(`${label(p)} duerme.`, 'ya', {short: 'Duerme'}); const armed = c.bare() && !c.focus(), v = Mente.prudent(p, 'platica', {armed}); c.turnTo(p.w.pos); p.chat = 5; sky.pass(1);
-      const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)}; if (p.soul) r.text = charla.greet(p, hero, {...turn, ok: r.ok, tense: r.tense, night: sky.view.night > .6, wet: st.wet, tired: st.tired, armed: st.armed}); if (p.shop) p.deal = {k: r.tense ? 1.2 : r.ok ? .9 : 1, day: floor((sky.view.minute || 0) / 1440)}; p.b.feel(r.ok ? 'feliz' : r.tense ? 'enojo' : 'triste', 1.8); note(`${first(p)}: ${v.why}; Persuasión ${r.total} contra CD ${r.dc}.`); say(`Persuasión: ${r.total} contra CD ${r.dc}.`, r.ok ? 'good' : 'bad', {die: {n: r.total, dc: r.dc, ok: r.ok, name: 'Persuasión'}});
+      const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)};
+      if (p.soul) {
+        const feeling = p.b?.feeling;
+        const mood = ['feliz', 'triste', 'enojo'].includes(feeling) ? feeling : 'neutral';
+        r.text = charla.greet(p, hero, {...turn, mood, ok: r.ok, tense: r.tense, night: sky.view.night > .6, wet: st.wet, tired: st.tired, armed: st.armed});
+      }
+      if (p.shop) p.deal = {k: r.tense ? 1.2 : r.ok ? .9 : 1, day: floor((sky.view.minute || 0) / 1440)}; p.b.feel(r.ok ? 'feliz' : r.tense ? 'enojo' : 'triste', 1.8); note(`${first(p)}: ${v.why}; Persuasión ${r.total} contra CD ${r.dc}.`); say(`Persuasión: ${r.total} contra CD ${r.dc}.`, r.ok ? 'good' : 'bad', {die: {n: r.total, dc: r.dc, ok: r.ok, name: 'Persuasión'}});
       if (!v.ok && !r.ok) { bubble(p, r.text, 12); return say(`${label(p)}: «${r.text}»`, 'bad', {quiet: true}); } open = {p, r, asked: {}}; follow = null;
       open.posada = !!c.recepcion?.(p);
       show(open.posada ? '' : `«${r.text}»`);
@@ -46,13 +54,27 @@
       const line = el('p', cls);
       // Los datos reconocibles se resaltan sin interpretar el contenido como HTML.
       const details = /(^|[^\p{L}\p{N}])((?:\d{1,2}:\d{2})|(?:\d+(?:[.,]\d+)?(?:\s*%|\s+(?:po|pp|pc|horas?|días?|minutos?|litros?|raciones?|monedas?)(?:\s+de\s+(?:oro|plata|cobre))?))|(?:cuarto(?:s)?(?: de lujo| común)?|llaves?|encargos?|posada|mercado|cuartel|muelle|almacén|herrería|mediodía|medianoche|amanecer|anochecer))(?![\p{L}\p{N}])/giu;
-      let cursor = 0;
-      for (const match of text.matchAll(details)) {
-        const start = match.index + match[1].length;
-        line.append(text.slice(cursor, start), el('mark', '', match[2]));
-        cursor = start + match[2].length;
+      function appendDetails(part) {
+        let cursor = 0;
+        for (const match of part.matchAll(details)) {
+          const start = match.index + match[1].length;
+          line.append(part.slice(cursor, start), el('mark', '', match[2]));
+          cursor = start + match[2].length;
+        }
+        line.append(part.slice(cursor));
       }
-      line.append(text.slice(cursor));
+      const name = typeof map.name === 'string' ? map.name.trim() : '';
+      let cursor = 0;
+      if (name && map.known !== false && name !== map.id && /\p{L}/u.test(name) && !name.includes('_')) {
+        const literal = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const placeName = new RegExp('(?<![\\p{L}\\p{M}\\p{N}_])' + literal + '(?![\\p{L}\\p{M}\\p{N}_])', 'gu');
+        for (const match of text.matchAll(placeName)) {
+          appendDetails(text.slice(cursor, match.index));
+          line.append(el('mark', '', match[0]));
+          cursor = match.index + name.length;
+        }
+      }
+      appendDetails(text.slice(cursor));
       return line;
     }
     function show(text, small = '') {
@@ -71,7 +93,7 @@
       if (speech && open.last !== text) {
         open.last = text;
         bubble(p, speech, 12);
-        c.tell?.(p.id, label(p), speech);
+        speechOwner = 'dialogue'; c.tell?.(p.id, label(p), speech);
       }
       head.append(el('h2', '', label(p)), x);
       const words = el('div', 'm-dialogue-copy');
@@ -171,7 +193,7 @@
             words.replaceChildren(line);
             return line.offsetHeight <= limit;
           }
-          if (fits(text)) return;
+          if (fits(text)) return 0;
           const letters = Array.from(text);
           let lo = 1, hi = letters.length;
           while (lo + 1 < hi) {
@@ -182,11 +204,19 @@
           const part = letters.slice(0, lo).join('');
           const cut = part.lastIndexOf(' ');
           const end = cut > 0 ? cut : part.length;
-          pages.splice(i, 1, text.slice(0,end).trim(), text.slice(end).trim());
+          const rest = text.slice(end).trimStart();
+          pages.splice(i, 1, text.slice(0, end).trimEnd(), rest);
+          return letters.length - Array.from(rest).length;
         }
         function resize() {
           const done = sequence.done, elapsed = sequence.elapsed, count = sequence.rendered;
-          fit();
+          // Keep the typewriter clock and cursor relative to the original page.
+          let consumed = fit();
+          while (consumed && sequence.pageStart + consumed <= count) {
+            sequence.pageStart += consumed;
+            sequence.index++;
+            consumed = fit();
+          }
           startPage(true);
           sequence.elapsed = elapsed;
           if (!sequence.done && (done || count >= sequence.count)) complete();
@@ -200,7 +230,8 @@
           words.replaceChildren(line);
           announcement.textContent = text;
           sequence.parts = [];
-          sequence.count = 0;
+          if (!measured) sequence.pageStart = 0;
+          sequence.count = sequence.pageStart;
           sequence.elapsed = 0;
           sequence.done = false;
           sequence.rendered = -1;
@@ -219,8 +250,8 @@
           advance.hidden = false;
           advance.textContent = '';
           advance.setAttribute('aria-label', 'Completar la página');
-          if (!sequence.count || root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) complete();
-          else render(0);
+          if (sequence.count === sequence.pageStart || root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) complete();
+          else render(sequence.pageStart);
         }
         function render(count) {
           if (sequence.rendered === count) return;
@@ -286,7 +317,7 @@
     const world = () => { const m = me(); return {minute: (sky.view.minute || 0), me: m, danger: danger > .5, armed: c.bare() && !c.focus(), storm: sky.view.fall > .3, night: sky.view.night > .6, temp: sky.view.temp, near: p => m ? hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) : 1e9}; };
     let soldout = 0;
     function step(dt) {
-      if (rumor && !sky.view.moving) rumor.step(dt, world()); if (open) { const p = open.p, m = me(); if (drawer.hidden || !drawer.classList.contains('m-dialogue')) { open = null; writing = null; } else if (!m || !p.w || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 3.6 || p.mind.chasing) close(); else p.chat = max(p.chat, 1.5); }
+      if (rumor && !sky.view.moving) rumor.step(dt, world()); if (open) { const p = open.p, m = me(); if (drawer.hidden || !drawer.classList.contains('m-dialogue')) releaseTalk(); else if (!m || !p.w || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 3.6 || p.mind.chasing) close(); else p.chat = max(p.chat, 1.5); }
       if (writing && open && (writing.width !== root.innerWidth || writing.height !== root.innerHeight)) writing.resize();
       if (writing && open?.p === writing.speaker && !writing.done) {
         writing.elapsed += dt;
@@ -295,7 +326,7 @@
         else writing.render(count);
       }
       if ((crumbs += dt) > 15) { crumbs = 0; keep(); if (rumor && market) for (const id in market.shops) { const s = market.shops[id], g = Object.keys(s.stock).find(k => s.stock[k] === 0), who = people.find(p => p.shop === id); if (g && who) rumor.tell(`ya no queda ${S.GOODS[g].name.toLowerCase()} hasta mañana.`, [who.id]); } }
-      if (held && !hud.querySelector(':scope>.m-panel:not([hidden])')) { if (!open) c.tell?.(null); for (const b of bubbles) if (b.p === held) b.left = max(b.left, 1.5); held = null; }
+      if (held && !hud.querySelector(':scope>.m-panel:not([hidden])')) { if (speechOwner === 'held') { speechOwner = null; c.tell?.(null); } for (const b of bubbles) if (b.p === held) b.left = max(b.left, 1.5); held = null; }
       // En tu plática, lo último que te dijeron se queda hasta que contestas.
       for (const b of bubbles) if (b.p && (b.left -= dt) <= 0) { if (b.at < b.list.length - 1) leaf(b, b.at + 1); else if (mine_(b.p) || [...echoes.values()].includes(b.p)) b.left = .5; else b.p = null; }
     }

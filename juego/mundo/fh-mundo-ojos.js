@@ -33,7 +33,38 @@
   function spots(p, d, level, {body = .35} = {}) { const dv = p.darkvision || 0, full = range(p.passive); if (level === 'clara') return d <= max(full, 0); if (level === 'tenue') return d <= max(range(max(1, (p.passive || 10) - 5)), min(full, dv)); return d - body <= max(TOUCH, min(dv, full)); }
 
   /* El recuerdo de un lugar: una cuadrícula de un metro con la última vez que se vio cada parte. rooms(x,z) dice en qué casa cae (−1: ninguna). */
-  function map(half, rooms = () => -1, step = 1) {
+  function map(half, rooms = () => -1, step = 1, options) {
+    if (options && Object.prototype.hasOwnProperty.call(options, 'origin')) {
+      const origin = options.origin;
+      if (!Array.isArray(origin) || origin.length !== 2 || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1]) ||
+          !Number.isFinite(half) || half <= 0 || !Number.isFinite(step) || step <= 0 || !Number.isSafeInteger(half * 2 / step) || half * 2 / step > 1024)
+        throw new RangeError('Ventana métrica inválida');
+      const [ox, oz] = origin;
+      if (!(ox - half < ox && ox + half > ox && oz - half < oz && oz + half > oz) || (max(Math.abs(ox), Math.abs(oz)) + half) * Number.EPSILON > step / 4) throw new RangeError('Origen métrico inválido');
+      const inside = (x, z) => Number.isFinite(x) && Number.isFinite(z) && x - ox >= -half && x - ox < half && z - oz >= -half && z - oz < half;
+      const local = map(half, (x, z) => rooms(x + ox, z + oz), step);
+      const toLocal = p => [p[0] - ox, p[1], p[2] - oz];
+      const api = Object.defineProperties({}, Object.getOwnPropertyDescriptors(local));
+      api.origin = Object.freeze([ox, oz]);
+      api.at = (x, z) => inside(x, z) ? local.at(x - ox, z - oz) : -1;
+      api.sees = (x, z) => inside(x, z) && local.sees(x - ox, z - oz);
+      api.knows = (x, z) => inside(x, z) ? local.knows(x - ox, z - oz) : 0;
+      api.fresh = k => Number.isInteger(k) && k >= 0 && k < local.n ** 2 ? local.fresh(k) : 0;
+      api.box = (lo, hi, pad = .6) => {
+        if (![lo?.[0], lo?.[2], hi?.[0], hi?.[2], pad].every(Number.isFinite) || pad < 0 ||
+            lo[0] > hi[0] || lo[2] > hi[2] || hi[0] < ox - half || lo[0] >= ox + half ||
+            hi[2] < oz - half || lo[2] >= oz + half) return 0;
+        return local.box([max(-half, lo[0] - ox), lo[1], max(-half, lo[2] - oz)],
+          [min(half, hi[0] - ox), hi[1], min(half, hi[2] - oz)], pad);
+      };
+      api.look = (t, eye, light, lamps, sees, int = 10) => {
+        if (![eye?.[0], eye?.[2]].every(Number.isFinite)) throw new RangeError('Ojo métrico inválido');
+        const live = inside(eye[0], eye[2]), localLamps = lamps.map(q => ({...q, p: toLocal(q.p)}));
+        return local.look(t, toLocal(eye), light, localLamps,
+          (x, z) => live && inside(x + ox, z + oz) && sees(x + ox, z + oz), int);
+      };
+      return api;
+    }
     const n = Math.ceil(half * 2 / step), when = new Float32Array(n * n).fill(-1e9), room = new Int16Array(n * n), now = new Uint8Array(n * n), pic = new Uint8Array(n * n * 4); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) room[j * n + i] = rooms((i + .5) * step - half, (j + .5) * step - half); let life = 600, clock = 0, lit = '';
     const cell = v => clamp(floor((v + half) / step), 0, n - 1), glow = l => l.dim * (l.short || .8) * .8;
     // Los faroles fijos se pintan una vez en el plano (verde: afuera; azul: bajo techo). Así alumbran todos, no solo los más cercanos, y no cuesta más.

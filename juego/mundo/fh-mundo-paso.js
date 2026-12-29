@@ -343,7 +343,13 @@
       me.low = must; me.roof = must ? tight : null; const bend = max(rise ?? (input.crouch ? .82 : 0), need); me.crouch += clamp(bend - me.crouch, -dt * 4.5, dt * 6);
       // Vadear es terreno difícil; donde ya no da pie, se nada.
       const sea = level(p[0], p[2]), dry = me.wet; me.wet = sea === -Infinity ? 0 : max(0, sea - p[1]); if (dry < .1 && me.wet >= .1) say('moja', {force: clamp(me.speed / 7 + me.land * .8, .1, .8), at: [p[0], sea, p[2]]}); if (me.wet > tall * .72) { me.mode = 'swim'; me.pressed = 0; me.gulp = 0; me.diving = false; me.ducked = !!input.crouch; me.sunk = 0; stow(); say('nada', {}); return swim(dt, want, dx, dz, input); } if (me.wet > tall * .3 && me.lying) me.lying = false;
-      const beamed = me.balance > .5, top = (me.wet > tall * .22 ? .5 + .5 * clamp(1 - (me.wet / tall - .22) / .2, 0, 1) : 1) * (input.run && me.crouch < .3 && !beamed ? who.run : me.crouch > .3 ? who.sneak : who.walk) * (beamed ? .7 : 1) * (space.mire ? space.mire(me.pos, me) : 1) * (me.vigor ?? 1) * (me.burden ?? 1) * min(1, want) * (me.tight && sq.k < 1 ? min(1, who.walk * sq.k / max(.1, input.run && me.crouch < .3 ? who.run : who.walk)) : 1), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
+      const beamed = me.balance > .5;
+      // Solo exploración humana en suelo: input.metricGait elige el paso a 30 pies por 6 s, escalado por k.
+      const gait = input.metricGait, factor = gait === 'walk' ? .5 : gait === 'jog' ? 1 : gait === 'run' ? 2 : 0;
+      const pace = me.crouch > .3 ? who.sneak
+        : factor && me.crouch < .3 && !beamed ? 30 * FT / 6 * (who.walk / WALK) * factor
+        : input.run && me.crouch < .3 && !beamed ? who.run : who.walk;
+      const top = (me.wet > tall * .22 ? .5 + .5 * clamp(1 - (me.wet / tall - .22) / .2, 0, 1) : 1) * pace * (beamed ? .7 : 1) * (space.mire ? space.mire(me.pos, me) : 1) * (me.vigor ?? 1) * (me.burden ?? 1) * min(1, want) * (me.tight && sq.k < 1 ? min(1, who.walk * sq.k / max(.1, input.run && me.crouch < .3 ? who.run : who.walk)) : 1), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
       me.vel[0] += (dx * top * a - me.vel[0]) * k; me.vel[2] += (dz * top * a - me.vel[2]) * k; me.vel[1] = 0; ledge(dt, want, dx, dz, !!input.run); if (me.mode !== 'ground') return; const x0 = p[0], z0 = p[2]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt;
       const h = H(), wall = space.push(p, sq.r, [.42, h * .5, h * .78, h - .07], undefined, true); let f = support(p[0], p[2], p[1] + .4);
       if (f.y > -1e8 && (f.n[1] < STEEP && !f.s && f.y > p[1] + .002)) { p[0] = x0; p[2] = z0; f = support(x0, z0, p[1] + .4); }
