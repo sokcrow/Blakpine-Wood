@@ -539,6 +539,48 @@
     return {...result,diagnostics:{initial,final:result.graph?score(result.graph):null}};
   }
 
+  function selectLots(input){
+   const fail=reason=>({buildings:[],reason,deficits:{services:[],districts:[]}});
+   if(!input||typeof input!=='object'||Array.isArray(input))return fail('invalid_input');
+   const {geometry:geo,graph,scale,footprints:kits,required,targets,clearCorridor,spacing=3.5,fillExtra=false,maxLots=128}=input;
+   const dense=(a,p)=>Array.isArray(a)&&[...a].every(p),point=p=>dense(p,v=>Number.isFinite(v)&&v>=0&&v<=1)&&p.length===2;
+   if(!Number.isFinite(scale)||scale<=0||!Number.isFinite(spacing)||spacing<3||spacing>5||typeof clearCorridor!=='function'||!dense(geo?.districts,d=>d&&typeof d.type==='string'&&dense(d.polygon,point)&&d.polygon.length>=3)||!dense(geo?.walls,w=>w&&dense(w.points,point)&&w.points.length>=2)||!dense(targets,t=>Number.isSafeInteger(t)&&t>=0)||targets.length!==geo.districts.length)return fail('invalid_input');
+   if(!dense(graph?.points,point)||!dense(graph?.main,i=>Number.isInteger(i)&&graph.points[i])||graph.main.length<2||new Set(graph.main).size!==graph.main.length||!dense(graph.links,l=>dense(l,i=>Number.isInteger(i)&&graph.points[i])&&l.length===2&&l[0]!==l[1])||!graph.main.slice(1).every((v,i)=>graph.links[i]?.[0]===graph.main[i]&&graph.links[i]?.[1]===v)||!graph.main.includes(graph.plaza)||!point(graph.plazaCenter??graph.points[graph.plaza])||![graph.widthMain,graph.widthBranch].every(v=>Number.isFinite(v)&&v>0))return fail('invalid_graph');
+   const links=new Set(graph.links.map(l=>[...l].sort((a,b)=>a-b).join(':')));if(links.size!==graph.links.length)return fail('invalid_graph');const connected=new Set([graph.main[0]]);for(let i=0;i<graph.points.length;i++)for(const [a,b] of graph.links)if(connected.has(a)||connected.has(b)){connected.add(a);connected.add(b);}if(connected.size!==graph.points.length)return fail('invalid_graph');
+   if(!dense(required,s=>s&&typeof s.id==='string'&&s.id!=='home'&&(s.preferredType===undefined||typeof s.preferredType==='string')&&(s.fallback===undefined||typeof s.fallback==='boolean'))||new Set(required.map(s=>s.id)).size!==required.length||!kits||typeof kits!=='object')return fail('invalid_catalog');
+   if(typeof fillExtra!=='boolean'||!Number.isSafeInteger(maxLots)||maxLots<Math.max(required.length,targets.reduce((a,b)=>a+b,0))||maxLots>512)return fail('invalid_capacity');
+   const ids=[...required.map(s=>s.id),'home'];if(ids.some(k=>!Object.hasOwn(kits,k)||!dense(kits[k],Number.isFinite)||kits[k].length!==4||kits[k][0]>=0||kits[k][1]<=0||kits[k][2]>=0||kits[k][3]<=0))return fail('invalid_footprints');
+   const to=p=>p.map(v=>(v-.5)*scale),norm=p=>p.map(v=>v/scale+.5),roads=graph.links.map(([a,b],i)=>({a:to(graph.points[a]),b:to(graph.points[b]),width:i<graph.main.length-1?graph.widthMain:graph.widthBranch,i}));
+   if(roads.some(r=>Math.hypot(r.a[0]-r.b[0],r.a[1]-r.b[1])<1e-8))return fail('invalid_graph');
+   const segments=p=>p.slice(1).map((b,i)=>[p[i],b]);function contains(poly,p){let yes=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;}return yes;}
+  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]),on=(p,a,b)=>Math.abs(cross(a,b,p))<1e-8&&p[0]>=Math.min(a[0],b[0])-1e-8&&p[0]<=Math.max(a[0],b[0])+1e-8&&p[1]>=Math.min(a[1],b[1])-1e-8&&p[1]<=Math.max(a[1],b[1])+1e-8,intersects=(a,b,c,d)=>on(a,c,d)||on(b,c,d)||on(c,a,b)||on(d,a,b)||cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0;
+  const edges=p=>p.map((a,i)=>[a,p[(i+1)%p.length]]),dist=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dz);};
+  function overlap(a,b){for(const [p,q] of [...edges(a),...edges(b)]){const axis=[q[1]-p[1],p[0]-q[0]],x=a.map(v=>v[0]*axis[0]+v[1]*axis[1]),y=b.map(v=>v[0]*axis[0]+v[1]*axis[1]);if(Math.max(...x)<Math.min(...y)-1e-8||Math.max(...y)<Math.min(...x)-1e-8)return false;}return true;}
+  const rect=(x,z,yaw,bb)=>{const c=Math.cos(yaw),s=Math.sin(yaw);return [[bb[0],bb[2]],[bb[1],bb[2]],[bb[1],bb[3]],[bb[0],bb[3]]].map(([u,v])=>[x+u*c+v*s,z+v*c-u*s]);};
+  const roadBox=(a,b,half)=>{const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),nx=-dz/len*half,nz=dx/len*half;return [[a[0]+nx,a[1]+nz],[b[0]+nx,b[1]+nz],[b[0]-nx,b[1]-nz],[a[0]-nx,a[1]-nz]];};
+  const walls=geo.walls.flatMap(o=>segments(o.points.map(to))),plaza=to(graph.plazaCenter??graph.points[graph.plaza]),districts=geo.districts.map(d=>d.polygon.map(to));
+  const count={},rejected={};function candidates(kind){const out=[],bb=kits[kind];for(const road of roads){const dx=road.b[0]-road.a[0],dz=road.b[1]-road.a[1],len=Math.hypot(dx,dz),n=Math.max(1,Math.floor(len/spacing));for(let j=0;j<n;j++){const f=.5+(j-(n-1)/2)*spacing/len;if(f<=0||f>=1)continue;const at=[road.a[0]+dx*f,road.a[1]+dz*f];for(const side of [-1,1]){const nx=side*-dz/len,nz=side*dx/len,offset=bb[3]+road.width/2+1;const x=at[0]+nx*offset,z=at[1]+nz*offset,yaw=Math.atan2(-nx,-nz),foot=rect(x,z,yaw,bb),front=[x-nx*bb[3],z-nz*bb[3]],access=roadBox(front,at,1);const di=districts.findIndex(p=>foot.every(v=>contains(p,v)));const reject=why=>rejected[why]=(rejected[why]||0)+1;
+   if(di<0){reject('district');continue;}const rule=required.find(s=>s.id===kind);if(rule&&!rule.fallback&&rule.preferredType&&geo.districts[di].type!==rule.preferredType){reject('serviceDistrict');continue;}
+   if(walls.some(([a,b])=>edges(foot).some(([c,d])=>intersects(a,b,c,d))||edges(access).some(([c,d])=>intersects(a,b,c,d)))){reject('wall');continue;}
+   if(contains(foot,plaza)||edges(foot).some(([a,b])=>dist(plaza,a,b)<8)||edges(access).some(([a,b])=>dist(plaza,a,b)<3)){reject('plaza');continue;}
+   if(roads.some(r=>overlap(foot,roadBox(r.a,r.b,r.width/2+.999)))){reject('road');continue;}
+   if(clearCorridor([norm(front),norm(at)],scale,{widthMain:2,approachMeters:0})!==true){reject('nativeAccess');continue;}
+   out.push({kind,district:di,position:norm([x,z]),yaw,radius:Math.max(...bb.map(Math.abs))/scale,access:{link:road.i,point:norm(at)},foot,accessBox:access,compact:false,type:geo.districts[di].type});}}}count[kind]=out.length;return out;}
+
+   let pool;try{pool=Object.fromEntries(ids.map(k=>[k,candidates(k)]));}catch{return fail('clearance_error');}
+   const compatible=(a,b)=>!overlap(a.foot,b.foot)&&!overlap(a.accessBox,b.foot)&&!overlap(b.accessBox,a.foot);
+   const service=required.map(s=>s.id).sort((a,b)=>pool[a].length-pool[b].length),rank=(id,lot)=>required.find(s=>s.id===id)?.preferredType===geo.districts[lot.district].type?0:1;
+   for(const id of service)pool[id].sort((a,b)=>rank(id,a)-rank(id,b));
+   const countBy=lots=>targets.map((t,i)=>lots.filter(l=>l.district===i).length),quality=lots=>{const counts=countBy(lots);return [lots.filter(l=>l.kind!=='home').length,counts.reduce((s,c,i)=>s+Math.min(c,targets[i]),0),lots.filter(l=>l.kind!=='home'&&rank(l.kind,l)===0).length,lots.length];};
+   let best=[],bestRank=quality(best),visits=0;const better=q=>q.some((x,i)=>x!==bestRank[i]&&q.slice(0,i).every((v,j)=>v===bestRank[j])&&x>bestRank[i]);
+   function search(selected,i){if(++visits>20000)return;if(i===service.length){const next=[...selected],used=countBy(next);for(const h of pool.home)if(next.length<maxLots&&used[h.district]<targets[h.district]&&next.every(o=>compatible(h,o))){next.push(h);used[h.district]++;}if(fillExtra)for(const h of pool.home)if(next.length<maxLots&&!next.includes(h)&&next.every(o=>compatible(h,o)))next.push(h);const q=quality(next);if(better(q)){best=next;bestRank=q;}return;}
+    for(const lot of pool[service[i]])if(selected.length<maxLots&&selected.every(o=>compatible(lot,o))){search([...selected,lot],i+1);if(bestRank[0]===required.length&&bestRank[1]===targets.reduce((a,b)=>a+b,0)&&bestRank[2]===service.filter(id=>pool[id].some(l=>rank(id,l)===0)).length)return;}if(!pool[service[i]].length||bestRank[0]<required.length)search(selected,i+1);
+   }
+   search([],0);const buildings=best.map(({kind,foot,accessBox,...b})=>({...b,...(kind!=='home'?{service:kind}:{})}));
+   const districtDeficits=countBy(best).map((count,i)=>({district:i,count,target:targets[i],missing:Math.max(0,targets[i]-count)})).filter(d=>d.missing),services=required.filter(s=>!buildings.some(b=>b.service===s.id)).map(s=>s.id);
+   return {buildings,reason:services.length?'service_deficit':districtDeficits.length?'district_deficit':null,deficits:{services,districts:districtDeficits},candidateCounts:count,rejected,visits};
+  }
+
   function plan(worldId,node,template=null,options={}) {
     const environment=Clima.environment(node);
     const key=JSON.stringify([worldId,node.id,node.variantSeed??null,environment.climate,environment.elevation,
@@ -608,6 +650,23 @@
         if (options.extendDistricts===true && result.terrainRoadDraft.graph) result.terrainRoadDraft=districtRoadDraft(geometry,buildings,result.terrainRoadDraft.graph,scale,sampler,options.clearCorridor,options.minBranchMeters);
       } catch {
         result.terrainRoadDraft=roadFailure('terrain_error');
+      }
+    }
+    if (options?.generateLots===true) {
+      const graph=result.terrainRoadDraft?.graph;
+      if (template || node.waterIds?.length || geometry.water?.length || geometry.roadGraph) result.terrainLotDraft={reason:'unsupported_layout'};
+      else if (!graph || options.extendDistricts!==true) result.terrainLotDraft={reason:'road_graph_required'};
+      else {
+        const required=services.map(([id,preferredType])=>({id,preferredType,fallback:id==='almacen'||id==='cuartel'}));
+        const targets=geometry.districts.map((_,i)=>buildings.filter(b=>b.district===i).length);
+        const lots=selectLots({geometry,graph,scale,footprints:options.footprints,required,targets,
+          clearCorridor:options.clearCorridor,fillExtra:true,maxLots:options.maxLots});
+        result.terrainLotDraft={...lots,required:required.map(s=>s.id),targets};
+        if (lots.reason===null && required.every(s=>lots.buildings.some(b=>b.service===s.id)) &&
+          targets.every((n,i)=>lots.buildings.filter(b=>b.district===i).length>=n)) {
+          result.geometry={...geometry,roadGraph:graph};
+          result.buildings=lots.buildings;
+        }
       }
     }
     return result;
