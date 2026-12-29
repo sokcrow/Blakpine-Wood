@@ -723,6 +723,7 @@
     const Z=ZONES[zone], L=logic(temperatureC), to=p=>p.map(v=>(v-.5)*scale);
     const {things,marks,spots,signs,add,sign,point,flat}=siteParts(upland);
     const people=[], shops={}, homes=[], points=[], links=[], waterSites=[];
+    let yardReady=false;
     const graph=!geometry.blocked && buildings.every(lot=>lot.access) && geometry.roadGraph;
     const huesar=worldId==='eirden' && node.id==='PB-JAU3' && graph;
     const plazaCenter=!huesar && graph?.plazaCenter;
@@ -796,7 +797,10 @@
         if(base.shops[id]) shops[id]={...base.shops[id],name:labels[id]+' de '+displayName};
         if(id==='almacen') for(const [key,dx] of [['descarga',0],['descarga.b',-1.8],['descarga.c',1.8]]) point(key,front(dx,h.d/2+2.2));
         if(id==='herreria') smithYard(h,graph,add,point);
-        if(id==='cuartel' && graph && fitsBarracksYard(node,plan,lot,i)) barracksYard(h,add,point);
+        if(id==='cuartel' && graph && fitsBarracksYard(node,plan,lot,i)) {
+          barracksYard(h,add,point);
+          yardReady=!!(spots.patio && spots['patio.2']);
+        }
       }
       siteExterior(h,i,L,upland,climate,seed,front,add);
     }
@@ -807,7 +811,12 @@
     for(const p of base.people) {
       const home=homes.find(h=>h.id===p.home);
       if(!home || people.length>=plan.count) continue;
-      people.push({...p,at:home.at,...(p.id==='herreria' && plan.smith==='city_swordsmith' && {oficio:'Espadero',name:'Espadero de '+displayName})});
+      const person={...p,at:home.at,...(p.id==='herreria' && plan.smith==='city_swordsmith' && {oficio:'Espadero',name:'Espadero de '+displayName})};
+      if(yardReady && (p.id==='guardia-noche' || p.id==='guardia-ronda')) {
+        const [training]=Rutina.day([p.id==='guardia-noche'?'16:00 entrena patio':'18:10 entrena patio.2']);
+        person.day=p.day.map(e=>e.at===training.at && e.act==='platica' && e.where==='plaza' ? training : e);
+      }
+      people.push(person);
     }
     const roles={puerto:'Pescador',militar:'Guardia',artesanal:'Artesano',mercado:'Mercader',
       noble:'Vecino',residencial:node.type==='villa'?'Labrador':'Vecino'};
