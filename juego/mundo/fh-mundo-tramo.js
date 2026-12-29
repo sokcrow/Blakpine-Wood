@@ -171,5 +171,55 @@
     return {edgeId, from, to, totalMeters, sectorSize, count, sectorAt};
   }
 
-  return Object.freeze({resolveEdge, buildRouteGeometry, buildRoutePlaceSpec, buildMetricRouteIndex});
+  function routeSectorWindow(index, progressMeters, lateralMeters = 0, options = {}) {
+    if (!options || typeof options !== 'object' || Array.isArray(options))
+      throw new TypeError('Opciones inválidas');
+    const {reverse = false} = options;
+    if (typeof reverse !== 'boolean') throw new TypeError('Sentido inválido');
+    const {edgeId, from, to, sectorSize: size, count, totalMeters} = index ?? {};
+    if (![edgeId, from, to].every(value => typeof value === 'string' && value.trim()) ||
+        from === to || !Number.isFinite(totalMeters) || totalMeters <= 0 ||
+        !Number.isSafeInteger(size) || size <= 0 || !Number.isSafeInteger(count) ||
+        count !== Math.ceil(totalMeters / size) || !Number.isSafeInteger(count * size) ||
+        typeof index.sectorAt !== 'function')
+      throw new RangeError('Índice métrico inválido');
+    if (!Number.isFinite(lateralMeters)) throw new RangeError('Desplazamiento lateral inválido');
+
+    // sectorAt valida el progreso y resuelve las fronteras en ambos sentidos.
+    const {index: iz} = index.sectorAt(progressMeters, reverse ? -1 : 1);
+    if (!Number.isSafeInteger(iz) || iz < 0 || iz >= count)
+      throw new RangeError('Sector fuera del tramo');
+    const half = size / 2;
+    let ix = Math.floor((lateralMeters + half) / size);
+    // La suma también puede redondear un lateral justo por debajo del límite.
+    if (lateralMeters < ix * size - half) ix--;
+    else if (lateralMeters >= ix * size + half) ix++;
+    if (!Number.isSafeInteger(ix) || (Math.abs(ix) + 1) * size > Number.MAX_SAFE_INTEGER - Math.ceil(half))
+      throw new RangeError('Ventana lateral fuera de rango');
+
+    // El relieve comparte una semilla por tramo incluso al cambiar de ventana.
+    let seed = 2166136261;
+    for (const char of edgeId) seed = Math.imul(seed ^ char.codePointAt(0), 16777619) >>> 0;
+    const tiles = [];
+    let current;
+    for (let z = Math.max(0, iz - 1); z <= Math.min(count - 1, iz + 1); z++) {
+      const startMeters = z * size;
+      const endMeters = Math.min(startMeters + size, totalMeters);
+      // El último sector conserva su tamaño físico aunque el tramo termine antes.
+      for (let x = ix - 1; x <= ix + 1; x++) {
+        const tile = {
+          tileId: edgeId + ':' + x + ':' + z, ix: x, iz: z, seed, size,
+          origin: [x * size - half, startMeters], center: [x * size, startMeters + half],
+          startMeters, endMeters, spanMeters: endMeters - startMeters
+        };
+        tiles.push(tile);
+        if (x === ix && z === iz) current = tile;
+      }
+    }
+    const world = [lateralMeters, reverse ? totalMeters - progressMeters : progressMeters];
+    const local = [world[0] - current.center[0], world[1] - current.center[1]];
+    return {edgeId, ix, iz, world, local, current, tiles};
+  }
+
+  return Object.freeze({resolveEdge, buildRouteGeometry, buildRoutePlaceSpec, buildMetricRouteIndex, routeSectorWindow});
 });
