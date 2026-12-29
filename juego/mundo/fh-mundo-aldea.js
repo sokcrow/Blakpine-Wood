@@ -449,7 +449,7 @@
   }
   // Metros centrados. El disco completo debe librar edificios, calles y puertas.
   // clearFootprint({x,z,r,zoneId,kind}) incluye en r la holgura solicitada.
-  function zoneKits(zones, {seed, zone, clearFootprint, clearance = .6} = {}) {
+  function zoneKits(zones, {seed, zone, clearFootprint, clearance = .6, clustered = false} = {}) {
     const props = [], marks = [], placed = [], paths = [];
     const empty = reason => ({props: [], marks: [], reason});
     if (typeof clearFootprint !== 'function') return empty('missing_clearFootprint');
@@ -477,7 +477,7 @@
     }
 
     // El centro y la distancia a cada arista bastan incluso con concavidades e islas interiores.
-    function fits(rings, x, z, r) {
+    function fits(rings, x, z, r, wantInside = true) {
       let inside = false;
       for (const ring of rings) {
         if (toLine([...ring, ring[0]], x, z) <= r) return false;
@@ -486,20 +486,28 @@
           if ((b > z) !== (d > z) && x < a + (c-a)*(z-b)/(d-b)) inside = !inside;
         }
       }
-      return inside;
+      return inside === wantInside;
     }
 
+    const plazas = clustered === true ? zones.filter(a => a.kind === 'plaza' || a.kind === 'plaza_tierra') : [];
+    const groups = [];
+    const validRings = rings => dense(rings) && rings.length && rings.every(ring => dense(ring) && ring.length >= 3 && ring.every(point));
+    if (plazas.some(a => !validRings(a.rings))) return empty('missing_zone_geometry');
     for (const {id, kind, rings, accessVerified, access} of zones) {
       if (!Object.hasOwn(kits, kind) || accessVerified !== true) continue;
       if (kind === 'paso') continue; // los pasos se materializan desde el grafo peatonal, no como props aislados
       if (!access || Array.isArray(access) && !access.length) return empty('missing_access_geometry');
-      if (id == null || !dense(rings) || !rings.length || !rings.every(ring => dense(ring) && ring.length >= 3 && ring.every(point))) return empty('missing_zone_geometry');
+      if (id == null || !validRings(rings)) return empty('missing_zone_geometry');
       const random = dice(JSON.stringify([seed, id]));
       const xs = rings[0].map(p => p[0]), zs = rings[0].map(p => p[1]);
       const left = min(...xs), right = max(...xs), top = min(...zs), bottom = max(...zs);
       const radius = kits[kind], r = radius + clearance;
-      const count = kind === 'huerto' || kind === 'arboleda' ? min(12, 1 + floor((right-left)*(bottom-top)/(12*r*r))) : 1;
-      for (let attempt = 0, remaining = count; attempt < 80 && remaining; attempt++) {
+      const nature = kind === 'huerto' || kind === 'arboleda';
+      const count = nature ? min(12, 1 + floor((right-left)*(bottom-top)/(12*r*r))) : 1;
+      // Reservar primero todos los puntos legacy, incluso los de zonas posteriores.
+      const start = placed.length;
+      let attempts = 0;
+      for (let remaining = count; attempts < 80 && remaining; attempts++) {
         const x = random.in(left, right), z = random.in(top, bottom);
         if (!fits(rings, x, z, r) || paths.some(path => toLine(path, x, z) <= r + 1)) continue;
         if (placed.some(p => hypot(p.x-x, p.z-z) <= p.radius + r)) continue;
@@ -512,8 +520,38 @@
         else if (kind === 'arboleda') props.push({kind:'tree', x, z, tipo:ZONES[zone].tree, h:4.8, seed:variant});
         else marks.push({kind:'llano', x, z, w:4, d:4, y:0, soft:.6, path:1});
       }
+      if (clustered === true && nature && placed.length > start) {
+        groups.push({id, kind, rings, radius, r, random, attempts, start, end:placed.length, firstProp:props.length - (placed.length - start)});
+      }
     }
-    return {props, marks, reason:null};
+
+    const excluded = new Set();
+    for (const {id, kind, rings, radius, r, random, attempts, start, end, firstProp} of groups) {
+      const inPlaza = (x,z) => plazas.some(a => !fits(a.rings, x, z, r, false));
+      const centers = [];
+      let left = 80 - attempts;
+      for (let i = start; i < end; i++) {
+        const disk = placed[i], prop = props[firstProp + i - start];
+        const tries = Math.ceil(left / (end - i));
+        for (let j = 0; centers.length && j < tries; j++) {
+          left--;
+          const center = random.one(centers), angle = random() * 2 * PI;
+          const distance = random.in(radius + r, 2.25 * r);
+          const x = center.x + cos(angle) * distance, z = center.z + sin(angle) * distance;
+          if (placed.some(p => p !== disk && hypot(p.x-x, p.z-z) <= p.radius + r)) continue;
+          if (!fits(rings, x, z, r) || inPlaza(x,z) || paths.some(path => toLine(path, x, z) <= r + 1)) continue;
+          let clear; try { clear = clearFootprint({x, z, r, zoneId: id, kind}); } catch { return empty('clearance_error'); }
+          if (clear !== true) continue;
+          disk.x = prop.x = x;
+          disk.z = prop.z = z;
+          break;
+        }
+        // Sólo se descarta un punto legacy si invade una plaza y no se pudo reubicar.
+        if (inPlaza(disk.x, disk.z)) excluded.add(prop);
+        else centers.push(disk);
+      }
+    }
+    return {props:excluded.size ? props.filter(p => !excluded.has(p)) : props, marks, reason:null};
   }
 
   // El DTO sólo referencia el recinto ya construido. Comprobar en metros, con los
