@@ -4,13 +4,14 @@
   'use strict';
   const {hypot, max, min, floor, abs, round, PI} = Math;
   function create(c) {
-    const {doc, hud, el, say, people, map, place, sky, market, N, S, drawer, tag, sobre} = c, Cabeza = root.FHMundoCabeza, Mente = root.FHMundoMente, Tiempo = root.FHMundoTiempo, KEY = `lumen.${tag}.trato`, saved = (() => { try { return JSON.parse(root.localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
+    const store = c.store || (()=>{ try { return root.localStorage; } catch { return null; } })();
+    const {doc, hud, el, say, people, map, place, sky, market, N, S, drawer, tag, sobre} = c, Cabeza = root.FHMundoCabeza, Mente = root.FHMundoMente, Tiempo = root.FHMundoTiempo, KEY = `lumen.${tag}.trato`, saved = (() => { try { return JSON.parse(store.getItem(KEY)) || {}; } catch { return {}; } })();
     // Cada quien nace con su alma y se guarda aquí: la próxima vez es la misma persona.
     const Soul = root.FHDndSoul, souls = saved.souls || {}; for (const p of c.folk || people) if (p.oficio && !p.target) Soul.attach(p, {saved: souls[p.id] || p.soul});
     const census = c.folk || people, charla = root.FHDndTalk.create({people: census, saved: saved.charla, first: Mente.first}), read = saved.leidos || {};
     const book = saved.book || {}, tiempo = Tiempo.create({saved: saved.tiempo}), log = []; let dm = !!saved.dm, danger = 0, open = null, crumbs = 0, fresh = 0, friends = 0, cool = {}; const me = () => c.me();
     const note = t => { log.unshift(t); log.length = min(log.length, 14); }, label = p => Mente.label(p, book), someone = p => Mente.someone(p, book), veil = t => Mente.veil(t, census, book), first = Mente.first;
-    const keep = () => { try { root.localStorage.setItem(KEY, JSON.stringify({book, dm, tiempo: tiempo.save(), rumor: rumor?.save(), souls: Object.fromEntries((c.folk || people).filter(p => p.soul).map(p => [p.id, p.soul])), charla: charla.save(), leidos: read})); } catch {} };
+    const keep = () => { try { store.setItem(KEY, JSON.stringify({book, dm, tiempo: tiempo.save(), rumor: rumor?.save(), souls: Object.fromEntries((c.folk || people).filter(p => p.soul).map(p => [p.id, p.soul])), charla: charla.save(), leidos: read})); } catch {} };
 
     // ---- voces ambientales proyectadas sobre la escena. Se paginan las frases largas.
     const bubbles = [0, 1, 2, 3].map(() => { const n = el('p', 'm-say'), b = {n, p: null, left: 0, list: [], at: 0}; n.hidden = true; n.onclick = () => b.list.length > 1 && leaf(b, (b.at + 1) % b.list.length); hud.prepend(n); return b; });
