@@ -1643,5 +1643,127 @@
     return draft;
   }
 
-  return Object.freeze({plan,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,validateTerrainSegment,validateGateCrossingSegment,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
+  function traceTerrainPath(input) {
+    const {start,end,bounds,step=2,validateEdge,maxNodes=2048}=input??{};
+    const fail=reason=>({ok:false,reason});
+    const finiteArray=(a,length)=>Array.isArray(a) && a.length===length && [...a].every(Number.isFinite);
+    if (!finiteArray(start,2) || !finiteArray(end,2) || !finiteArray(bounds,4) ||
+        !Number.isFinite(step) || step<=0 || !Number.isInteger(maxNodes) || maxNodes<1 ||
+        typeof validateEdge!=='function') return fail('invalid_input');
+    const [left,top,right,bottom]=bounds;
+    const inside=([x,z])=>x>=left && x<=right && z>=top && z<=bottom;
+    const columns=(right-left)/step, rows=(bottom-top)/step;
+    if (left>=right || top>=bottom || !inside(start) || !inside(end) ||
+        !Number.isSafeInteger(Math.ceil(columns)) || !Number.isSafeInteger(Math.ceil(rows)) ||
+        !Number.isFinite(Math.hypot(right-left,bottom-top))) return fail('invalid_input');
+
+    const limit=Math.min(maxNodes,2048);
+    const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    const checks=new Map();
+    let capped=false;
+    let validatorError=false;
+    function allowed(a,b) {
+      const key=a.join(',')+'>'+b.join(',');
+      if (checks.has(key)) return checks.get(key);
+      if (checks.size>=16384) {
+        capped=true;
+        return false;
+      }
+      let clear;
+      try {
+        clear=validateEdge([...a],[...b])===true;
+      } catch {
+        validatorError=true;
+        return false;
+      }
+      checks.set(key,clear);
+      return clear;
+    }
+    function traversable(a,b) {
+      if (!allowed(a,b)) return false;
+      if (a[0]===b[0] || a[1]===b[1]) return true;
+      // Both orthogonal routes around the corner must be clear in travel order.
+      const x=[b[0],a[1]], z=[a[0],b[1]];
+      return allowed(a,x) && allowed(x,b) && allowed(a,z) && allowed(z,b);
+    }
+
+    const origin=[...start], goal=[...end];
+    if (!distance(origin,goal)) {
+      if (!allowed(origin,goal)) return fail(validatorError ? 'validator_error' : 'blocked');
+      return {ok:true,reason:null,path:[origin],distance:0};
+    }
+    if (limit<2) return fail('cap');
+    const offsets=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+    const lattice=(i,j)=>[left+i*step,top+j*step];
+    function indices(value,min) {
+      const low=Math.floor((value-min)/step);
+      if (min+low*step===value) return [low];
+      if (min+(low+1)*step===value) return [low+1];
+      return [low,low+1];
+    }
+    function anchors([x,z]) {
+      const result=[];
+      for (const j of indices(z,top)) {
+        for (const i of indices(x,left)) {
+          const point=lattice(i,j);
+          if (inside(point)) result.push({point,i,j});
+        }
+      }
+      return result;
+    }
+    const starts=anchors(origin), ends=anchors(goal);
+    const first=starts.find(a=>!distance(a.point,origin));
+    const last=ends.find(a=>!distance(a.point,goal));
+    const nodes=new Map(), open=new Set();
+    function add(point,i,j) {
+      const h=distance(point,goal);
+      const node={point,i,j,h,index:nodes.size,g:Infinity,f:Infinity,parent:null};
+      nodes.set(point.join(','),node);
+      return node;
+    }
+    const source=add(origin,first?.i,first?.j);
+    const target=add(goal,last?.i,last?.j);
+    source.g=0;
+    source.f=source.h;
+    open.add(source);
+    const earlier=(a,b)=>a.f-b.f || a.h-b.h || a.index-b.index;
+    while (open.size) {
+      let current;
+      for (const node of open) {
+        if (!current || earlier(node,current)<0) current=node;
+      }
+      if (current===target) {
+        const path=[];
+        for (let node=current;node;node=node.parent) path.push(node.point);
+        return {ok:true,reason:null,path:path.reverse(),distance:current.g};
+      }
+      open.delete(current);
+      const {point,i,j}=current;
+      const neighbors=current===source && !first ? starts.slice() :
+        offsets.map(([dx,dz])=>({point:lattice(i+dx,j+dz),i:i+dx,j:j+dz}));
+      if (!last && ends.some(a=>a.i===i && a.j===j)) neighbors.push(target);
+      for (const next of neighbors) {
+        if (!inside(next.point)) continue;
+        let node=nodes.get(next.point.join(','));
+        const g=current.g+distance(point,next.point);
+        if (node && g>=node.g) continue;
+        if (!traversable(point,next.point)) {
+          if (validatorError) return fail('validator_error');
+          if (capped) return fail('cap');
+          continue;
+        }
+        if (!node) {
+          if (nodes.size>=limit) return fail('cap');
+          node=add(next.point,next.i,next.j);
+        }
+        node.g=g;
+        node.f=g+node.h;
+        node.parent=current;
+        open.add(node);
+      }
+    }
+    return fail('blocked');
+  }
+
+  return Object.freeze({plan,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,validateTerrainSegment,validateGateCrossingSegment,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
 });
