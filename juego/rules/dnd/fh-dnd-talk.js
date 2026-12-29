@@ -225,9 +225,39 @@
     }
     // Una noticia pasa de boca en boca: cada quien la abre a su manera y el otro la cree, la duda o se asusta.
     function news(a, b, fact) {
-      const v = voice(a), t = v.t, w = of(b)?.temper || {}, src = fact.from?.[a.id], sn = src && by(src) ? first(by(src)) : '', x = String(fact.text), open = [...(sn ? [`Me contó ${sn} que `, `Dice ${sn} que `] : ['Dicen que ', 'Oí que ']), ...(t.habla >= 2 ? ['No sabes lo que oí: ', '¿Ya supiste? Resulta que '] : []), ...(t.cree <= -2 ? ['No me consta, pero dicen que '] : []), ...(t.cree >= 2 ? ['Es cierto, me lo juraron: '] : [])], scary = /asalt|colg|no volvió|arma|escondid|fiebre|leva/.test(x), r = [];
-      if (w.cree <= -2) r.push('¿Y tú lo viste?', 'Eso me suena a cuento.', 'Yo, hasta no ver…'); else if (scary && w.valor <= -1) r.push('Ay, no. Yo hoy cierro temprano.', 'No me digas eso, que luego no duermo.'); else if (scary && w.valor >= 2) r.push('Que vengan. Aquí los espero.', 'Alguien debería ir a ver.'); else if (w.curioso >= 2) r.push('¿Y qué más te dijeron?', '¿Cuándo fue eso?'); else if (w.alegre >= 2) r.push('Ja, este mundo no se cansa.', 'Bueno, peores cosas se han visto.'); else if (w.fe >= 2) r.push('Las Llamas los guarden.', 'Voy a encender una vela.'); else if (w.habla <= -2) r.push('Mm.', 'Vaya.'); else if (w.amable >= 2) r.push('Pobre gente.', 'Ojalá alguien los ayude.'); else r.push('Quién lo diría.', 'Pues qué cosas.', 'Ya me habían dicho algo.');
-      pair(a.id, b.id).like += .05; return [{id: a.id, text: cap(pick(open) + x)}, {id: b.id, text: pick(r)}];
+      const {t, chatty} = voice(a), w = of(b)?.temper || {}, x = String(fact.text);
+      const src = fact.from?.[a.id], source = src && by(src), sn = source && first(source);
+      const scary = /asalt|colg|no volvió|arma|escondid|fiebre|leva/i.test(x);
+      const tell = liking(a.id, b.id), hear = liking(b.id, a.id);
+      const lead = sn ? `me contó ${sn} que ` : 'dicen que ';
+      const open = [
+        {id: 'origen', text: lead, base: 3},
+        {id: 'breve', text: sn ? `Dice ${sn} que ` : 'Oí que ', weights: {agresividad: 1}},
+        {id: 'duda', text: 'No me consta, pero ' + lead, base: t.cree <= -2 ? 6 : 0},
+        {id: 'pregunta', text: '¿Ya supiste? ' + cap(lead), base: t.cree > -2 && (chatty || t.curioso >= 2) ? 5 : 0},
+        {id: 'alarma', text: 'Esto me inquieta. ' + cap(lead), base: scary && t.valor <= -1 ? 5 : 0},
+        {id: 'distancia', text: 'Solo te digo que ' + lead, base: max(0, -tell)},
+        {id: 'confianza', text: (scary ? 'Me preocupa esto. ' + cap(lead) : 'Oye, ' + lead), base: max(0, tell)}
+      ];
+      const doubt = hear <= -2 ? '¿Y por qué habría de creerte?' : hear >= 2 ? '¿Tú cómo lo comprobarías?' : '¿Y tú lo viste?';
+      const question = hear <= -2 ? '¿Y tú de dónde sacas eso?' : hear >= 2 ? 'Cuéntame más, ¿qué te dijeron?' : '¿Y qué más te dijeron?';
+      const replies = [
+        {id: 'neutral', text: scary ? 'Qué inquietud.' : 'Pues qué cosas.'},
+        {id: 'duda', text: (scary ? 'Qué miedo. ' : '') + doubt, base: w.cree <= -2 ? 6 : 0},
+        {id: 'curiosidad', text: scary ? '¿Dónde pasó eso?' : question, base: w.cree > -2 && w.curioso >= 2 ? 6 : 0},
+        {id: 'miedo', text: 'Ay, no. Eso me asusta.', base: scary && w.valor <= -1 ? 6 : 0},
+        {id: 'valor', text: 'Alguien debería ir a ver.', base: scary && w.valor >= 2 ? 4 : 0},
+        {id: 'alegria', text: 'Ja, este mundo no se cansa.', base: !scary && w.alegre >= 2 ? 3 : 0},
+        {id: 'fe', text: 'Las Llamas nos guarden.', base: w.fe >= 2 ? 3 : 0},
+        {id: 'breve', text: 'Mm.', base: w.habla <= -2 ? 3 : 0},
+        {id: 'amable', text: 'Gracias por avisarme.', base: w.amable >= 2 ? 3 : 0},
+        {id: 'distancia', text: '¿Y por qué me lo dices a mí?', base: max(0, -hear)},
+        {id: 'confianza', text: scary ? '¿Estás bien?' : '¿Tú qué piensas?', base: max(0, hear)}
+      ];
+      const opener = select(open, personality(a, {}, t), random) || open[0];
+      const reply = select(replies, b.soul ? personality(b, {}, w) : null, random) || replies[0];
+      pair(a.id, b.id).like += .05;
+      return [{id: a.id, text: cap(opener.text) + x}, {id: b.id, text: reply.text}];
     }
 
     // ---- con el jugador. hero: {name, fem, classId}; c: {ok, tense, night, storm, wet, tired, armed, lantern, minute, met, doing}
