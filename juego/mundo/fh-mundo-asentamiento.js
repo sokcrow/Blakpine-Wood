@@ -34,6 +34,65 @@
   const box = (x,z,w,d) => [[x,z],[x+w,z],[x+w,z+d],[x,z+d]];
   const segments = points => points.slice(1).map((b,i)=>[points[i],b]);
 
+  // Coste en metros equivalentes. Infinity descarta la ruta completa.
+  function routeCost(points,sampler,scale,options={}) {
+    if (!Array.isArray(points) || points.length<2 || !Number.isFinite(scale) || scale<=0 ||
+        typeof sampler?.ground!=='function' || typeof sampler.water!=='function' ||
+        !options || typeof options!=='object' || Array.isArray(options)) return Infinity;
+    const {allowWaterCrossing=false,defensiveGrade=.12}=options;
+    if (typeof allowWaterCrossing!=='boolean' || !Number.isFinite(defensiveGrade) ||
+        defensiveGrade<.12) return Infinity;
+
+    function elevation(x,z) {
+      const water=sampler.water(x,z);
+      if (water!==-Infinity && (!allowWaterCrossing || !Number.isFinite(water))) return NaN;
+      return sampler.ground(x,z)?.y;
+    }
+    const normalized=v=>Number.isFinite(v) && v>=0 && v<=1;
+    let cost=0, x, z, y;
+    for (const point of points) {
+      if (!Array.isArray(point) || point.length!==2 ||
+          !normalized(point[0]) || !normalized(point[1])) return Infinity;
+      const endX=(point[0]-.5)*scale, endZ=(point[1]-.5)*scale;
+      if (x===undefined) {
+        x=endX;
+        z=endZ;
+        y=elevation(x,z);
+        if (!Number.isFinite(y)) return Infinity;
+        continue;
+      }
+      const dx=endX-x, dz=endZ-z, length=Math.hypot(dx,dz);
+      const steps=Math.ceil(length);
+      if (!Number.isSafeInteger(steps) || steps===0) return Infinity;
+      const run=length/steps;
+      let segmentCost=length;
+      for (let i=1;i<=steps;i++) {
+        const sx=i===steps?endX:x+dx*(i/steps), sz=i===steps?endZ:z+dz*(i/steps);
+        const height=elevation(sx,sz);
+        if (!Number.isFinite(height)) return Infinity;
+        const grade=Math.abs(height-y)/run;
+        // Cada punto porcentual de exceso añade diez veces la distancia del paso.
+        if (grade>defensiveGrade+1e-12) segmentCost+=run*1000*(grade-defensiveGrade);
+        y=height;
+      }
+      cost+=segmentCost;
+      x=endX;
+      z=endZ;
+    }
+    return cost;
+  }
+
+  // Cada candidato es una polilínea. En empate se conserva el primero.
+  function selectRoute(candidates,sampler,scale,options={}) {
+    if (!Array.isArray(candidates)) return null;
+    let best=null;
+    for (const [index,points] of candidates.entries()) {
+      const cost=routeCost(points,sampler,scale,options);
+      if (Number.isFinite(cost) && (!best || cost<best.cost)) best={index,points,cost};
+    }
+    return best;
+  }
+
   function procedural(worldId, type, districts, landmarks, rng) {
     const walls=[], gates=[], water=[];
     const [width,depth,stride]=type==='posta'?[.32,.30,.24]:type==='villa'?[.28,.30,.31]:[.21,.26,.24];
@@ -355,5 +414,5 @@
   function serviceRule(id) {
     return buildingCatalog.get(id) || null;
   }
-  return Object.freeze({plan,contains,project,segments,serviceRule});
+  return Object.freeze({plan,contains,project,segments,serviceRule,routeCost,selectRoute});
 });
