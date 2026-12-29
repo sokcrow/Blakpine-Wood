@@ -335,5 +335,25 @@
     }
     return {key,scale,count,environment,geometry,buildings,smith:node.type==='ciudad'?'city_swordsmith':'village_toolsmith'};
   }
-  return Object.freeze({plan,contains,project,segments});
+  // La escala describe el plan ordinario. Las plantillas conservan su propia selección.
+  const buildingCatalog = new Map();
+  function registerService(id, escala_minima, access, molestia_riesgo, funcion, oficio) {
+    buildingCatalog.set(id, Object.freeze({
+      id, escala_minima,
+      requiere_terreno: Object.freeze(['suelo_seco', access]),
+      molestia_riesgo, access, funcion, oficio
+    }));
+  }
+  registerService('posada', 'posta', 'camino_principal', 'ninguna', 'alojamiento', 'posadero');
+  registerService('tienda', 'posta', 'camino_principal', 'ninguna', 'comercio', 'tendero');
+  registerService('almacen', 'pueblo', 'acceso_ancho', 'ninguna', 'almacenamiento', 'almacenero');
+  registerService('cuartel', 'pueblo', 'acceso_ancho', 'ruido', 'vigilancia', 'guardia');
+  registerService('herreria', 'villa', 'acceso_ancho', 'fuego', 'forja', 'herrero');
+  registerService('gremio', 'ciudad', 'camino_principal', 'ninguna', 'organizacion_gremial', 'maestro_artesano');
+  registerService('aduana', 'puerto', 'acceso_ancho', 'ninguna', 'control_de_carga', 'aduanero');
+
+  function serviceRule(id) {
+    return buildingCatalog.get(id) || null;
+  }
+  return Object.freeze({plan,contains,project,segments,serviceRule});
 });

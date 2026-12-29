@@ -167,6 +167,20 @@
     return starts[index % starts.length] + stems[floor(index / starts.length) % stems.length] +
       endings[floor(index / (starts.length * stems.length)) % endings.length];
   }
+  function siteDraft(node, plan) {
+    const {scale,environment} = plan;
+    const {climate,temperatureC,traits} = environment;
+    const zone = temperatureC <= 7 ? 'nieve' : ['arido','calido'].includes(climate) ? 'calor' : 'templado';
+    const cold = traits.includes('nieve'), upland = traits.includes('terrazas');
+    const seed = Number.isInteger(node.variantSeed) ? node.variantSeed % MOST : floor(dice(plan.key)() * MOST);
+    const base=create({zone,size:node.type==='ciudad'?'grande':'mediana',seed});
+    return {zone,cold,upland,seed,base,land:{...base.land,size:(scale/2+16)*2,step:scale>300?1.6:1,wave:upland?1.7:.6,marks:[]}};
+  }
+  // Terreno nativo antes de calles, solares o agua. El piloto excluye nodos húmedos.
+  function landDraft(node, plan) {
+    if (node.waterIds?.length || plan.geometry?.water?.length) return null;
+    return siteDraft(node,plan).land;
+  }
   const localSites = new Map();
   function worldSite(node, waters, sessionKey, plan, {contains,project,segments}) {
     if (localSites.has(plan.key)) return localSites.get(plan.key);
@@ -174,11 +188,8 @@
     const displayName = worldSiteName(node, worldId);
     const {scale,geometry,environment,buildings} = plan;
     const {climate,temperatureC,traits,materials} = environment;
-    const zone = temperatureC <= 7 ? 'nieve' : ['arido','calido'].includes(climate) ? 'calor' : 'templado';
-    const cold = traits.includes('nieve'), upland = traits.includes('terrazas');
-    const seed = Number.isInteger(node.variantSeed) ? node.variantSeed % MOST : floor(dice(plan.key)() * MOST);
+    const {zone,cold,upland,seed,base,land} = siteDraft(node,plan);
     const Z=ZONES[zone], L=logic(temperatureC), to=p=>p.map(v=>(v-.5)*scale);
-    const base=create({zone,size:node.type==='ciudad'?'grande':'mediana',seed});
     const things=[], marks=[], spots={}, signs=[], people=[], shops={}, homes=[], points=[], links=[], waterSites=[];
     const add=(kind,[x,z],more={})=>things.push({kind,x,z,...more});
     const sign=(name,at)=>signs.push([name,...at,at]);
@@ -331,7 +342,7 @@
       Soul.attach(p,{give:{bond:'pueblo'}});
       people.push(p);
     }
-    let edge=scale/2+16;
+    let edge=land.size/2;
     for(const [i,water] of waters.entries()) {
       const coast=['costa','mar_profundo'].includes(water.type);
       const polygon=polygons.find(w=>w.name===water.name)||polygons.find(w=>coast?['puerto','costa'].includes(w.type):w.type===water.type);
@@ -385,7 +396,7 @@
     const spec={...base,id:sessionKey,name:displayName,worldNodeId:node.id,worldType:node.type,zone,seed,spawn,routeExits,
       things,spots,signs,people,shops,waterSites,jobs:[],news:[],guiones:[],wells:[],rounds:{calles:rondas},streets:{points,links},
       settlement:{...base.settlement,kind:node.type,people:node.population||people.length},
-      land:{...base.land,size:edge*2,step:scale>300?1.6:1,wave:upland?1.7:.6,marks},
+      land:{...land,size:edge*2,marks},
       start:{...base.start,snow:cold?.72:0},climateLocal:environment,localPlan:plan};
     if(localSites.size>=6) localSites.delete(localSites.keys().next().value);
     localSites.set(plan.key,spec);
@@ -398,5 +409,5 @@
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, worldSite, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, worldSite, landDraft, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });
