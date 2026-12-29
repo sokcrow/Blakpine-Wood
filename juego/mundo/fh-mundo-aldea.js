@@ -876,7 +876,7 @@
       let site=candidates[0];
       if(!site) {
         const w=coast?19:12,z=scale/2+25+i*28,x=i%2?13:-13;
-        marks.push({kind:'rio',w,bank:3.2,deep:coast?4:2.6,level:-.8,speed:coast?.025:.25,points:[[x-8,z],[x+8,z]]});
+        marks.push({kind:'rio',type:water.type,w,bank:3.2,deep:coast?4:2.6,level:-.8,speed:coast?.025:.25,points:[[x-8,z],[x+8,z]]});
         site={x,z,shore:[x,z-w/2-1.5]};
         edge=max(edge,z+w/2+10);
       }
