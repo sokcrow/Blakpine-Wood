@@ -142,6 +142,50 @@
       rosterAssignments:guardRoster.map(assignment), placementHints, reason:null};
   }
 
+  function planFromSite(input) {
+    if (!record(input)) return failure('invalid-input');
+    const {worldId, map, place} = input;
+    if (!record(map) || !record(place)) return failure('invalid-input');
+    if (!uniqueRows(place.houses)) return failure('invalid-buildings');
+    if (!uniqueRows(map.people)) return failure('invalid-roster');
+
+    const buildings = [];
+    for (const house of place.houses) {
+      if (house.id !== 'cuartel') continue;
+      // Lugar comparte estos asientos con place.seats. La altura distingue las plantas.
+      if (!Array.isArray(house.seats) || !Array.isArray(house.rooms ?? [])) return failure('invalid-building');
+      const rented = new Set((house.rooms ?? []).filter(room => room?.tier).map(room => room.id));
+      const beds = new Set();
+      for (const seat of house.seats) {
+        if (!record(seat)) return failure('invalid-building');
+        if (seat.kind !== 'acuesta' || seat.floor || seat.tier || rented.has(seat.room)) continue;
+        if (seat.house != null && seat.house !== house) return failure('invalid-building');
+        const {at, y} = seat;
+        if (!Array.isArray(at) || at.length !== 2 || ![at[0], at[1], y].every(Number.isFinite)) {
+          return failure('invalid-building');
+        }
+        beds.add(JSON.stringify([at[0], at[1], y]));
+      }
+      buildings.push({id:house.id, beds:beds.size});
+    }
+
+    const guardRoster = map.people.filter(person => person.watch === true && person.home === 'cuartel');
+    for (const guard of guardRoster) {
+      if ((guard.soul != null && !record(guard.soul)) ||
+          (guard.day != null && !Array.isArray(guard.day))) return failure('invalid-roster');
+    }
+
+    // worldSite conserva las puertas del plano por nombre o ID, incluso sin muralla visible.
+    const gates = map.localPlan?.geometry?.gates;
+    try {
+      return planBarracks({worldId, nodeId:map.worldNodeId, type:map.worldType,
+        population:map.settlement?.people, buildings, guardRoster, defenses:{gates}});
+    } catch (error) {
+      if (error.name === 'DataCloneError') return failure('invalid-roster');
+      throw error;
+    }
+  }
+
   // Lugar.roomAt usa límites locales abiertos [xmin, xmax, zmin, zmax].
   // Solo se etiqueta la planta baja. El emplazamiento exterior sigue pendiente.
   function zoneRect(kind, building) {
@@ -197,5 +241,5 @@
     return {building:house, placedZones, unplacedZones, capacity:structuredClone(plan?.capacity ?? null)};
   }
 
-  return {planBarracks, composeBarracksBlueprint};
+  return {planBarracks, planFromSite, composeBarracksBlueprint};
 });
