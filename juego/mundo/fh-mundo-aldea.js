@@ -448,6 +448,39 @@
     return box.every(Number.isFinite)?box:null;
   }
   // Metros centrados. El disco completo debe librar edificios, calles y puertas.
+  function gardenKit(reservation, scale, {zone, seed = 1, clearFootprint} = {}) {
+    const empty = reason => ({props: [], marks: [], reason});
+    const {id, type, position, polygon, boundsMeters: bounds, areaM2, entry, access} = reservation?.garden || {};
+    const dense = (a, n) => Array.isArray(a) && a.length === n && Array.from(a).every((_, i) => Object.hasOwn(a, i));
+    const point = p => dense(p, 2) && p.every(v => Number.isFinite(v) && v >= 0 && v <= 1);
+    if (reservation?.ok !== true || type !== 'jardin' || typeof id !== 'string' || !id.trim()) return empty('invalid_reservation');
+    if (!zones.includes(zone) || !Number.isFinite(seed) || !Number.isFinite(scale) || scale <= 0) return empty('invalid_options');
+    if (typeof clearFootprint !== 'function') return empty('missing_clearFootprint');
+    if (!dense(polygon, 4) || !polygon.every(point) || !point(position) || !point(entry)) return empty('invalid_geometry');
+    if (!point(access?.point) || access.widthMeters !== 2 || !Number.isInteger(access.link) || access.link < 0) return empty('invalid_access');
+    const meters = p => p.map(v => (v - .5) * scale), near = (a,b) => abs(a-b) < 1e-6;
+    const [cx,cz] = meters(position), [ax,az] = meters(access.point), [ux,uz] = meters(entry), half = [256,324,400].includes(areaM2) ? Math.sqrt(areaM2) / 2 : 0;
+    if (!half || !dense(bounds,4) || ![cx-half,cz-half,cx+half,cz+half].every((v,i) => Number.isFinite(bounds[i]) && near(v,bounds[i]))) return empty('invalid_bounds');
+    const ring = polygon.map(meters);
+    const corners = ring.map(([x,z]) => [x-cx,z-cz]);
+    if (new Set(corners.map(([x,z]) => 2 * (z > 0) + (x > 0))).size !== 4) return empty('invalid_square');
+    if (corners.some(([x,z],i) => !near(abs(x),half) || !near(abs(z),half) || !near(hypot(x-corners[(i+1)%4][0],z-corners[(i+1)%4][1]),2*half))) return empty('invalid_square');
+    const dx = ux-cx, dz = uz-cz, len = hypot(dx,dz);
+    if (!near(max(abs(dx),abs(dz)),half) || !near(min(abs(dx),abs(dz)),0)) return empty('invalid_entry');
+    if (max(abs(ax-cx),abs(az-cz)) <= half + 1e-6) return empty('invalid_access');
+    const ex = dx/len, ez = dz/len, corridor = [[ax,az],[ux,uz],[cx,cz]];
+    const props = [4,-4].map(d => ({kind:'banca', w:1.5, x:cx-d*ez, z:cz+d*ex, yaw:atan2(d*ez,-d*ex)}));
+    props.push({kind:'tree', tipo:ZONES[zone].tree, h:4.8, seed, x:cx-4.8*ex, z:cz-4.8*ez});
+    const disks = props.map(({x,z,kind}) => ({x,z,kind,zoneId:id,r:(kind === 'tree' ? 2.4 : 1.2) + .6}));
+    for (const [i,{x,z,r}] of disks.entries()) {
+      if (toLine([...ring,ring[0]],x,z) < r || toLine(corridor,x,z) <= r+1) return empty('blocked_access');
+      if (disks.slice(0,i).some(p => hypot(x-p.x,z-p.z) <= r+p.r)) return empty('overlap');
+    }
+    try {
+      if (!disks.every(disk => clearFootprint(disk) === true)) return empty('blocked_footprint');
+    } catch { return empty('clearance_error'); }
+    return {props, marks: [], reason: null};
+  }
   // clearFootprint({x,z,r,zoneId,kind}) incluye en r la holgura solicitada.
   function zoneKits(zones, {seed, zone, clearFootprint, clearance = .6, clustered = false} = {}) {
     const props = [], marks = [], placed = [], paths = [];
@@ -824,5 +857,5 @@
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, worldSite, selectSiteThings, siteObstacles, siteFootprint, landDraft, roadContext, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, gardenKit, worldSite, selectSiteThings, siteObstacles, siteFootprint, landDraft, roadContext, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });
