@@ -1066,6 +1066,159 @@
   function serviceRule(id) {
     return buildingCatalog.get(id) || null;
   }
+
+  // Diagnóstico en metros locales [x,z]. bounds=[minX,minZ,maxX,maxZ],
+  // footprint es el polígono límite, road=[inicio radial,salida], bearings en
+  // radianes desde +X hacia +Z. offsets son incrementos del radio nominal.
+  // water devuelve -Infinity en seco. ground devuelve {y,n} o {y,grade}.
+  function draftTerrainPerimeter(input) {
+    const fail=reason=>({ok:false,reason});
+    if (!input || typeof input!=='object') return fail('invalid_input');
+    const {center,radius,bearings,footprint,bounds,road,gate,sampler,offsets,
+      towerRadius:r,wallThickness:t,overlap,innerDryRadius=0}=input;
+    const point=p=>Array.isArray(p) && p.length===2 &&
+      Number.isFinite(p[0]) && Number.isFinite(p[1]);
+    const list=(a,min,max)=>Array.isArray(a) && a.length>=min && a.length<=max;
+    const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    const eps=1e-8, turn=2*Math.PI;
+    if (!point(center) || !list(bounds,4,4) || ![...bounds].every(Number.isFinite) ||
+        bounds[0]>=bounds[2] || bounds[1]>=bounds[3] ||
+        !list(footprint,3,128) || ![...footprint].every(point) ||
+        !list(road,2,2) || ![...road].every(point) ||
+        !Number.isFinite(innerDryRadius) || innerDryRadius<0 ||
+        (innerDryRadius===0 && dist(center,road[0])!==0) ||
+        !list(bearings,3,64) || ![...bearings].every(Number.isFinite) ||
+        !list(offsets,1,64) || ![...offsets].every(Number.isFinite) ||
+        ![radius,r,t,overlap,gate?.width].every(Number.isFinite) ||
+        radius<=0 || r<=0 || t<=0 || t>=2*r || overlap<0 || gate.width<5.4 ||
+        typeof sampler?.ground!=='function' || typeof sampler.water!=='function' ||
+        (sampler.grade!==undefined && typeof sampler.grade!=='function')) return fail('invalid_input');
+    const half=t/2, reach=Math.sqrt(r*r-half*half)-overlap;
+    const choices=[...new Set(offsets.map(offset=>radius+offset))].sort((a,b)=>b-a);
+    if (!(reach>0) || innerDryRadius>=choices.at(-1)-r || choices[0]>1000 || r>50) return fail('invalid_dimensions');
+    const [start,exit]=road;
+    if (innerDryRadius>0) {
+      const from=dist(center,start), to=dist(center,exit);
+      if (from<innerDryRadius || from>=to || !Number.isFinite(to) ||
+          Math.abs(cross(center,exit,start))>eps*to*Math.min(1,from) ||
+          (start[0]-center[0])*(exit[0]-center[0])+(start[1]-center[1])*(exit[1]-center[1])<=0)
+        return fail('invalid_input');
+    }
+    const limit=footprint.slice();
+    if (dist(limit[0],limit.at(-1))<=eps) limit.pop();
+    const edges=segments([...limit,limit[0]]);
+    for (const [i,[a,b]] of edges.entries()) {
+      const next=edges[(i+1)%edges.length][1];
+      if (dist(a,b)<=eps || project(next,a,b).d<=eps || project(a,b,next).d<=eps)
+        return fail('invalid_footprint');
+      for (let j=i+1;j<edges.length;j++) {
+        const [c,d]=edges[j];
+        if (j===i+1 || (i===0 && j===edges.length-1)) continue;
+        if (Math.min(project(a,c,d).d,project(b,c,d).d,project(c,a,b).d,project(d,a,b).d)<=eps ||
+            cross(a,b,c)*cross(a,b,d)<0 && cross(c,d,a)*cross(c,d,b)<0) return fail('invalid_footprint');
+      }
+    }
+    // Orden angular estricto y saltos menores que π garantizan un anillo simple.
+    const angles=bearings.map(a=>((a%turn)+turn)%turn).sort((a,b)=>a-b);
+    for (let i=0;i<angles.length;i++) {
+      const gap=(angles[i+1]??angles[0]+turn)-angles[i];
+      if (gap<=eps || gap>=Math.PI-eps) return fail('invalid_bearings');
+    }
+    const shift=([x,z],dx,dz)=>[x+dx,z+dz];
+    // Resolución máxima en metros y tope de consultas por diagnóstico.
+    const step=.25;
+    let budget=4000000;
+    function safe(x,z) {
+      if (--budget<0) throw new RangeError();
+      if (!(x>=bounds[0] && x<=bounds[2] && z>=bounds[1] && z<=bounds[3]) ||
+          !contains(limit,[x,z]) || sampler.water(x,z)!==-Infinity) return false;
+      const ground=sampler.ground(x,z);
+      if (!Number.isFinite(ground?.y)) return false;
+      const n=ground.n;
+      const grade=sampler.grade ? sampler.grade(x,z) : ground.grade ??
+        (n?.[1]>0 ? Math.hypot(n[0],n[2])/n[1] : NaN);
+      return Number.isFinite(grade) && grade>=0 && grade<=.12;
+    }
+    function dryCircle([x,z],radius) {
+      const samples=4*Math.ceil(turn*radius/(4*step));
+      for (let j=0;j<samples;j++) {
+        const angle=turn*j/samples;
+        if (!safe(x+radius*Math.cos(angle),z+radius*Math.sin(angle))) return false;
+      }
+      return true;
+    }
+    function disk([x,z]) {
+      if (!safe(x,z)) return false;
+      const count=Math.ceil(r/step);
+      for (let i=1;i<=count;i++) {
+        if (!dryCircle([x,z],i*r/count)) return false;
+      }
+      return true;
+    }
+    function strip(a,b,width) {
+      const length=dist(a,b), count=Math.ceil(length/step), lanes=Math.ceil(width/step);
+      const ux=(b[0]-a[0])/length, uz=(b[1]-a[1])/length;
+      for (let i=0;i<=count;i++) {
+        const along=i*length/count;
+        for (let j=-lanes;j<=lanes;j++) {
+          const side=lanes ? width*j/lanes : 0;
+          if (!safe(a[0]+ux*along-uz*side,a[1]+uz*along+ux*side)) return false;
+        }
+      }
+      return true;
+    }
+    try {
+      if (innerDryRadius>0) {
+        if (!dryCircle(center,innerDryRadius)) return fail('unsafe_inner_ring');
+      } else if (!safe(...center)) return fail('unsafe_center');
+      const radii=[], ring=[];
+      for (const angle of angles) {
+        const at=d=>shift(center,d*Math.cos(angle),d*Math.sin(angle));
+        const origin=innerDryRadius>0 ? at(innerDryRadius) : center;
+        const best=choices.find(d=>disk(at(d)) && strip(origin,at(d),0));
+        if (best===undefined) return fail('no_safe_radius');
+        radii.push(best);
+        ring.push(at(best));
+      }
+      ring.push([...ring[0]]);
+      const towers=ring.slice(1).map(p=>[...p]), walls=[];
+      let opening=null, area=0;
+      for (const [a,b] of segments(ring)) {
+        const length=dist(a,b), ux=(b[0]-a[0])/length, uz=(b[1]-a[1])/length;
+        const at=d=>shift(a,d*ux,d*uz);
+        area+=cross(center,a,b)/2;
+        if (length<=2*r || !strip(a,b,half)) return fail('unsafe_edge');
+        const left=cross(center,exit,a), right=cross(center,exit,b);
+        if (left<0 && right>0) {
+          const along=length*left/(left-right), gap=gate.width/2+r;
+          const radial=dist(center,at(along));
+          if (radial<=dist(center,start)+eps || !contains(ring,start) ||
+              radial+eps>=dist(center,exit) || contains(ring,exit) ||
+              cross(a,b,exit)>=0) return fail('unsafe_gate');
+          const first=at(along-gap), last=at(along+gap);
+          if (opening || along-gap<=2*r || length-along-gap<=2*r ||
+              !disk(first) || !disk(last) || !strip(innerDryRadius>0 ? start : center,exit,gate.width/2)) return fail('unsafe_gate');
+          towers.push(first,last);
+          opening={position:at(along),width:gate.width,ends:[at(along-gate.width/2),at(along+gate.width/2)]};
+          walls.push([at(reach),at(along-gap-reach)],[at(along+gap+reach),at(length-reach)]);
+        } else {
+          walls.push([at(reach),at(length-reach)]);
+        }
+      }
+      if (!opening) return fail('missing_gate');
+      for (const [i,p] of towers.entries()) {
+        if (towers.slice(i+1).some(q=>dist(p,q)<=2*r)) return fail('tower_overlap');
+        if (walls.some(([a,b])=>{const {d,t}=project(p,a,b);return t>0 && t<1 && d<=r+half;}))
+          return fail('wall_overlap');
+      }
+      const seam=Math.max(0,r-Math.hypot(reach,half));
+      return {ok:true,reason:null,angles,radii,ring,area,walls,towers,gate:opening,reach,seam};
+    } catch {
+      return fail(budget<0?'sample_limit':'terrain_error');
+    }
+  }
+
   // Posiciones normalizadas como en geometry. El llamador de plan aporta options.type.
   function planSettlementDefenses(result, options={}) {
     const type=options?.type ?? result?.type;
@@ -1162,5 +1315,5 @@
     return draft;
   }
 
-  return Object.freeze({plan,planSettlementDefenses,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
+  return Object.freeze({plan,planSettlementDefenses,draftTerrainPerimeter,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
 });
