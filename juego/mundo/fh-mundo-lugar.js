@@ -335,7 +335,8 @@
     return land;
   }
 
-  function sampleSectorWindow(window, {biome, step = 1} = {}) {
+  function sampleSectorWindow(window, {biome, step = 1, roadWidth} = {}) {
+    if (roadWidth !== undefined && roadWidth !== 4) throw new RangeError('Ancho de camino métrico inválido');
     const input = window?.tiles;
     if (!Array.isArray(input) || input.length < 1 || input.length > 9)
       throw new RangeError('La ventana requiere de 1 a 9 sectores');
@@ -359,7 +360,14 @@
 
     const tiles = input.map(tile => {
       const [cx, cz] = tile.center;
-      const land = terrain({size, seed, step, marks: [], exteriorRelief: {origin: tile.center, biome}});
+      // Una cinta de tierra mundial, sin rebajar, aplanar ni cambiar el relieve.
+      // Sobrepasa el borde longitudinal de la baldosa para pintar la costura.
+      const marks = [];
+      if (roadWidth !== undefined && cx + half >= -roadWidth / 2 && cx - half <= roadWidth / 2) {
+        const left = -roadWidth / 2 - cx, right = roadWidth / 2 - cx, z = half + step;
+        marks.push({kind:'superficie_poligono', material:'tierra', rings:[[[left,-z],[right,-z],[right,z],[left,z]]]});
+      }
+      const land = terrain({size, seed, step, marks, exteriorRelief: {origin: tile.center, biome}});
       const toLocal = (x, z) => [x - cx, z - cz];
       return {...tile, origin: [...tile.origin], center: [cx, cz], land, toLocal};
     });
