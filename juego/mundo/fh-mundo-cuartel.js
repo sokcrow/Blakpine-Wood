@@ -241,5 +241,67 @@
     return {building:house, placedZones, unplacedZones, capacity:structuredClone(plan?.capacity ?? null)};
   }
 
-  return {planBarracks, planFromSite, composeBarracksBlueprint};
+  // Cobertura planificada por turno, sin comprobar presencia en vivo.
+  // El llamador aporta el evento de Rutina y el tiempo transcurrido con su adelanto.
+  function planWatchCoverage({roster, place, minutes, watchRotation, agendaFor}) {
+    const finite2D = point => Array.isArray(point) && point.length === 2 &&
+      Number.isFinite(point[0]) && Number.isFinite(point[1]);
+    const posts = new Map();
+    const guards = new Map();
+    for (const guard of roster) {
+      if (!guard?.watch || guard.home !== 'cuartel' || !guard.id || !Array.isArray(guard.day)) continue;
+      if (guard.day.length && !guard.gone && !guard.busy && !guard.mind?.day?.away && !guard.mind?.asleep &&
+          place.houses?.some(h => h?.id === guard.home) && !guards.has(guard.id)) guards.set(guard.id, guard);
+      for (const event of guard.day) {
+        const {duty, act, where, at} = event ?? {};
+        if (duty !== true || !Number.isFinite(at) || typeof where !== 'string' || !where) continue;
+        if (act === 'guardia') {
+          if (!finite2D(place.spots?.[where]?.at)) continue;
+        } else if (act === 'ronda') {
+          const path = place.spec?.rounds?.[where];
+          if (!Array.isArray(path) || !path.length || !Array.from(path).every(finite2D)) continue;
+        } else continue;
+        const key = act + '/' + where;
+        if (!posts.has(key)) posts.set(key, {act, where, holder:null});
+      }
+    }
+    function candidates() {
+      if (!guards.size || !posts.size || !Number.isFinite(minutes) ||
+          typeof agendaFor !== 'function' || typeof watchRotation !== 'function') return [];
+      try {
+        const rotation = watchRotation(roster, minutes, place);
+        return Array.isArray(rotation) ? rotation : [];
+      } catch {
+        return [];
+      }
+    }
+    for (const candidate of candidates()) {
+      const {id, act, where, at} = candidate ?? {};
+      if ((act !== 'guardia' && act !== 'ronda') || typeof where !== 'string' || !finite2D(at)) continue;
+      const key = act + '/' + where;
+      const guard = guards.get(id);
+      const post = posts.get(key);
+      if (!guard || !post) continue;
+      let schedule;
+      try {
+        schedule = agendaFor(guard, minutes);
+      } catch {
+        continue;
+      }
+      const {event, since} = schedule ?? {};
+      if (!record(schedule) || !record(event) || !guard.day.includes(event) || event.duty !== true ||
+          event.act !== act || event.where !== where || !Number.isFinite(event.at) ||
+          !Number.isFinite(since) || since < 0 || candidate.since !== since) continue;
+      const path = place.spec?.rounds?.[where];
+      const expected = act === 'guardia' ? place.spots[where].at : path[Math.floor(since / 30) % path.length];
+      if (at[0] !== expected[0] || at[1] !== expected[1]) continue;
+      post.holder = id;
+      post.at = [...at];
+    }
+    return {planned:true, status:posts.size ? 'planned' : 'no-shift',
+      posts:[...posts.values()].map(post => ({
+        ...post, status:post.holder == null ? 'vacant' : 'assigned'
+      }))};
+  }
+  return {planBarracks, planFromSite, planWatchCoverage, composeBarracksBlueprint};
 });
