@@ -331,6 +331,50 @@
     return {session, activate};
   }
 
+  function stagedSceneStorage(base) {
+    const overlay = new Map();
+    let status = 'prepared';
+
+    function write(key, value) {
+      if (status === 'discarded') return;
+      overlay.set(key, value);
+      if (status === 'active') {
+        if (value === null) base.removeItem(key);
+        else base.setItem(key, value);
+        overlay.delete(key);
+      }
+    }
+
+    const storage = {
+      getItem(key) {
+        key = String(key);
+        return overlay.has(key) ? overlay.get(key) : base.getItem(key);
+      },
+      setItem(key, value) { write(String(key), String(value)); },
+      removeItem(key) { write(String(key), null); }
+    };
+
+    // El viaje ya es durable. Sólo quedan pendientes las claves que fallen.
+    function activate() {
+      if (status === 'discarded') return {ok: false, discarded: true};
+      status = 'active';
+      const errors = [];
+      for (const [key, value] of overlay) {
+        try { write(key, value); }
+        catch (error) { errors.push({key, error}); }
+      }
+      return {ok: errors.length === 0, errors};
+    }
+
+    function discard() {
+      if (status !== 'prepared') return;
+      overlay.clear();
+      status = 'discarded';
+    }
+
+    return {storage, activate, discard};
+  }
+
   async function swapScene(old, options, name, validate, beforeActivate = null) {
     const stage = doc.getElementById('mundo'), canvas = stage.querySelector(':scope > canvas'), hud = stage.querySelector(':scope > .m-hud');
     const incomingCanvas = canvas.cloneNode(false), incomingHud = hud.cloneNode(false);
