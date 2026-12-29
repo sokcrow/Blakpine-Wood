@@ -38,7 +38,13 @@
     function close() { if (open) { c.tell?.(null); for (const b of bubbles) if (b.p === open.p) { b.p = null; b.n.hidden = true; } } open = null; follow = null; writing = null; drawer.hidden = true; drawer.classList.remove('talk', 'm-dialogue'); }
     function talk(p) {
       if (p.mind.asleep) return say(`${label(p)} duerme.`, 'ya', {short: 'Duerme'}); const armed = c.bare() && !c.focus(), v = Mente.prudent(p, 'platica', {armed}); c.turnTo(p.w.pos); p.chat = 5; sky.pass(1);
-      const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)}; if (p.soul) r.text = charla.greet(p, hero, {...turn, ok: r.ok, tense: r.tense, night: sky.view.night > .6, wet: st.wet, tired: st.tired, armed: st.armed}); if (p.shop) p.deal = {k: r.tense ? 1.2 : r.ok ? .9 : 1, day: floor((sky.view.minute || 0) / 1440)}; p.b.feel(r.ok ? 'feliz' : r.tense ? 'enojo' : 'triste', 1.8); note(`${first(p)}: ${v.why}; Persuasión ${r.total} contra CD ${r.dc}.`); say(`Persuasión: ${r.total} contra CD ${r.dc}.`, r.ok ? 'good' : 'bad', {die: {n: r.total, dc: r.dc, ok: r.ok, name: 'Persuasión'}});
+      const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)};
+      if (p.soul) {
+        const feeling = p.b?.feeling;
+        const mood = ['feliz', 'triste', 'enojo'].includes(feeling) ? feeling : 'neutral';
+        r.text = charla.greet(p, hero, {...turn, mood, ok: r.ok, tense: r.tense, night: sky.view.night > .6, wet: st.wet, tired: st.tired, armed: st.armed});
+      }
+      if (p.shop) p.deal = {k: r.tense ? 1.2 : r.ok ? .9 : 1, day: floor((sky.view.minute || 0) / 1440)}; p.b.feel(r.ok ? 'feliz' : r.tense ? 'enojo' : 'triste', 1.8); note(`${first(p)}: ${v.why}; Persuasión ${r.total} contra CD ${r.dc}.`); say(`Persuasión: ${r.total} contra CD ${r.dc}.`, r.ok ? 'good' : 'bad', {die: {n: r.total, dc: r.dc, ok: r.ok, name: 'Persuasión'}});
       if (!v.ok && !r.ok) { bubble(p, r.text, 12); return say(`${label(p)}: «${r.text}»`, 'bad', {quiet: true}); } open = {p, r, asked: {}}; follow = null;
       open.posada = !!c.recepcion?.(p);
       show(open.posada ? '' : `«${r.text}»`);
