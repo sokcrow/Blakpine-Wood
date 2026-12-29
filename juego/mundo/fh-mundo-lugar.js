@@ -391,7 +391,7 @@
     return result;
   }
 
-  function createMetricRoutePhysics(window, {biome, step = 1} = {}) {
+  function createMetricRoutePhysics(window, {biome, step = 1, roadWidth} = {}) {
     const edgeId = window?.edgeId;
     if (typeof edgeId !== 'string' || !edgeId.trim()) throw new RangeError('Tramo inválido');
 
@@ -400,7 +400,7 @@
       const {tiles} = candidate;
       if (!Array.isArray(tiles) || !tiles.length || tiles.length > 9) throw new RangeError('Ventana inválida');
       const {seed, size} = previous?.tiles[0] ?? tiles[0] ?? {};
-      const expected = Object.entries({edgeId, seed, size, biome, step});
+      const expected = Object.entries({edgeId, seed, size, biome, step, roadWidth});
       for (const part of [candidate, ...tiles]) {
         if (!part) throw new RangeError('Sector inválido');
         for (const [key, value] of expected) {
@@ -408,7 +408,7 @@
             throw new RangeError('Ventana incompatible: ' + key);
         }
       }
-      const sampler = sampleSectorWindow(candidate, {biome, step});
+      const sampler = sampleSectorWindow(candidate, {biome, step, roadWidth});
       if (candidate.world !== undefined) {
         if (!Array.isArray(candidate.world) || candidate.world.length !== 2)
           throw new RangeError('Posición de ventana inválida');
