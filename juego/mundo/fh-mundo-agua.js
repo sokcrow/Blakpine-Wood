@@ -192,6 +192,117 @@
     return {mask, kind, catchmentM2, dirX, dirZ, slopeDeg, widthM, depthM, speedMps};
   }
 
+  // H3. Los identificadores son índices por filas. El relleno sólo indica lagos potenciales.
+  function extractChannelNetwork({width, height, step, origin, hydrology, profile} = {}) {
+    const n = width * height;
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 3 || height < 3 ||
+        n > 262144 || !Number.isFinite(step) || step <= 0 || step * step === 0 ||
+        !Number.isFinite(step * step * n) || !Array.isArray(origin) || origin.length !== 2 ||
+        !Number.isFinite(origin[0]) || !Number.isFinite(origin[1]))
+      throw new RangeError('Dimensiones, paso u origen inválidos');
+    const [minX, minZ] = origin;
+    for (const [start, count] of [[minX, width], [minZ, height]]) {
+      let previous = start;
+      for (let k = 1; k < count; k++) {
+        const offset = k * step, current = start + offset;
+        const tolerance = min(2 * Number.EPSILON * max(abs(previous), abs(current), offset), step * 1e-6);
+        if (!Number.isFinite(current) || current <= previous || abs(current - previous - step) > tolerance)
+          throw new RangeError('Paso no representable en coordenadas del mundo');
+        previous = current;
+      }
+    }
+    const {downstream, filled, depth, basins} = hydrology ?? {};
+    const point = i => ({id: i, x: minX + i % width * step, z: minZ + floor(i / width) * step,
+      surfaceY: filled[i]});
+    const {mask, kind, widthM, depthM, slopeDeg, speedMps} = profile ?? {};
+    if (!(downstream instanceof Int32Array) || !(mask instanceof Uint8Array) ||
+        !Array.isArray(basins) || !Array.isArray(kind) || basins.length > n ||
+        [downstream, mask, kind].some(a => a.length !== n) ||
+        [filled, depth, widthM, depthM, slopeDeg, speedMps].some(a => !(a instanceof Float64Array) || a.length !== n))
+      throw new TypeError('Arreglos de H1 o H2 inválidos');
+
+    const lakeMask = new Uint8Array(n), indegree = new Uint8Array(n);
+    const edges = [], nodes = [], chains = [], spillAnchors = [];
+    const kinds = new Set(['plain', 'stream', 'transition', 'cascade']);
+    for (let i = 0; i < n; i++) {
+      const j = downstream[i], x = i % width;
+      const border = i < width || i >= n - width || x === 0 || x === width - 1;
+      if (!Number.isFinite(filled[i]) || !Number.isFinite(depth[i]) || depth[i] < 0 ||
+          (border && depth[i] > 0) || mask[i] > 1 ||
+          !Number.isFinite(widthM[i]) || !Number.isFinite(depthM[i]) ||
+          !Number.isFinite(slopeDeg[i]) || !Number.isFinite(speedMps[i]) ||
+          widthM[i] < 0 || depthM[i] < 0 || slopeDeg[i] < 0 || slopeDeg[i] > 90 || speedMps[i] < 0)
+        throw new RangeError('Datos de celda inválidos');
+      if (border) {
+        if (j !== -1) throw new RangeError('El borde debe drenar al exterior');
+      } else if (j < 0 || j >= n || j === i || abs(j % width - x) > 1 ||
+          abs(floor(j / width) - floor(i / width)) > 1 ||
+          filled[j] > filled[i] || !Number.isFinite(filled[i] - filled[j]))
+        throw new RangeError('Destino D8 inválido');
+      lakeMask[i] = depth[i] > 0 ? 1 : 0;
+      if (!mask[i]) continue;
+      if (lakeMask[i] || widthM[i] === 0 || widthM[i] > 8 || depthM[i] === 0 || depthM[i] > 2 ||
+          speedMps[i] > 6 ||
+          (border ? kind[i] !== 'outlet' : !kinds.has(kind[i])))
+        throw new RangeError('Perfil de cauce inválido');
+      if (j === -1) continue;
+      if (!mask[j] && depth[j] === 0) throw new RangeError('Cauce interrumpido');
+      edges.push({from: i, to: j});
+      indegree[j]++;
+    }
+
+    // Validar también los planos fuera de la máscara, sin recursión.
+    const state = new Uint8Array(n);
+    for (let start = 0; start < n; start++) {
+      let i = start;
+      while (i !== -1 && !state[i]) {
+        state[i] = 1;
+        i = downstream[i];
+      }
+      if (i !== -1 && state[i] === 1) throw new RangeError('Ciclo en el drenaje');
+      for (i = start; i !== -1 && state[i] === 1; i = downstream[i]) state[i] = 2;
+    }
+
+    const basinId = new Int32Array(n).fill(-1), lakes = [], split = new Uint8Array(n);
+    for (const {level, cells, spill} of basins) {
+      const from = spill?.from, to = spill?.to;
+      if (!Array.isArray(cells) || !cells.length || cells.length > n ||
+          !Number.isInteger(from) || !lakeMask[from] || basinId[from] !== -1 ||
+          downstream[from] !== to || !Number.isInteger(to) || depth[to] !== 0)
+        throw new RangeError('Vertedero inválido');
+      for (const i of cells) {
+        if (!Number.isInteger(i) || !lakeMask[i] || filled[i] !== level || basinId[i] !== -1)
+          throw new RangeError('Celda de cuenca inválida');
+        basinId[i] = from;
+      }
+      if (basinId[from] !== from) throw new RangeError('Vertedero fuera de la cuenca');
+      lakes.push({id: from, level, cells: cells.slice(), spill: {from, to}});
+      spillAnchors.push({from, to, wet: point(from), saddle: point(to), pending: !mask[to]});
+      split[to] = 1;
+    }
+    lakes.sort((a, b) => a.id - b.id);
+    spillAnchors.sort((a, b) => a.from - b.from);
+
+    // Una salida de lago puede cortar un tramo aun con una sola entrada de cauce.
+    for (let i = 0; i < n; i++) {
+      if (lakeMask[i] && basinId[i] === -1) throw new RangeError('Falta la cuenca');
+      if (!mask[i] && !indegree[i]) continue;
+      const wet = !!lakeMask[i];
+      nodes.push({...point(i), indegree: indegree[i], basinId: wet ? basinId[i] : null,
+        kind: wet ? 'inlet' : kind[i], widthM: wet ? null : widthM[i], depthM: wet ? null : depthM[i],
+        slopeDeg: wet ? null : slopeDeg[i], speedMps: wet ? null : speedMps[i]});
+      if (wet || downstream[i] === -1 || (indegree[i] === 1 && !split[i])) continue;
+      const nodeIds = [i];
+      let j = i;
+      do {
+        j = downstream[j];
+        nodeIds.push(j);
+      } while (mask[j] && downstream[j] !== -1 && indegree[j] === 1 && !split[j]);
+      chains.push({id: i, nodeIds});
+    }
+    return {nodes, edges, chains, indegree, lakeMask, basins: lakes, spillAnchors};
+  }
+
   // ---- dibujo
   const NOISE = `float h2(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y);}
 // Celdas que respiran: la distancia a la frontera entre dos dibuja la red de líneas.
@@ -308,5 +419,5 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,hor,smoothstep(haze.x,haze.y,distance(fhCa
     }
     return {ripple, splash, step, units, top, drop, size: h => { if (spray) spray.material.uniforms.tall.value = h; }, dispose() { nearMap.dispose(); dots.dispose(); top.dispose(); drop.dispose(); if (spray) { scene.remove(spray); spray.material.dispose(); } }};
   }
-  return {table, inside, arc, away, create, buildHydrology, deriveChannelProfile};
+  return {table, inside, arc, away, create, buildHydrology, deriveChannelProfile, extractChannelNetwork};
 });
