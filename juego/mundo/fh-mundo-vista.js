@@ -387,7 +387,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     /* La vista sale de donde está la cabeza: al subir una escalera, en cuanto los ojos pasan el piso ya se ve el cuarto de arriba.
        Con los ojos justo a la altura de la losa se toma lo de encima, para no quedarse viendo madera. */
     function head(y, me, height) { const low = me.prone || 0, rest = me.rest ? me.rest.low || 0 : 0; let e = max(.7 - .4 * low, height * (.93 - .36 * me.crouch) * (1 - low) + .2 * height * low) * (1 - rest * .55); const h = state.inside; if (h && h.floors > 1) for (let f = 1; f < h.floors; f++) { const k = y + e - (h.y + f * h.high); if (k > -.24 && k < .1) e += .1 - k; } return e; }
-    function frame({now, dt, me, height, dialogue = null, air = null, lamps = [], warm = [], dark = 0, passive = 10, int = 10, blurred = false, fog = FAR}) {
+    function frame({now, dt, me, height, dialogue = null, air = null, lamps = [], warm = [], dark = 0, passive = 10, int = 10, blurred = false, fog = FAR, beforeDraw = null}) {
       mindful = int; if (air) { const l = sight0 = Ojos.light(air, {passive, darkvision: dark, blurred, fog}); U.fhSight.value.set(l.out + (1 - l.dim) * 40, l.in + (1 - l.shut) * 40, l.dark, l.dim); }
       const p = me.pos; state.inside = place.within(p[0], p[2], p[1] + .5); const tall_ = head(p[1], me, height); { const o = me.shift?.() || [0, 0, 0], low = me.prone || 0; eyes.look([p[0] + o[0], p[1], p[2] + o[2]], tall_, !since); }; eyes.settle(since ? dt : 9); since++; if (state.sky) { state.sky.position.copy(camera.position); state.sky.updateMatrixWorld(); } { const o = me.shift?.() || [0, 0, 0]; follow([p[0] + o[0], p[1] - me.lift, p[2] + o[2]], dt, height * (1 - .25 * me.crouch - .4 * (me.prone || 0) - .3 * (me.rest?.low || 0))); };
       conversation(dialogue, dt);
@@ -402,9 +402,22 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       if (state.shadows) { sun.target.position.set(p[0], p[1], p[2]); sun.position.set(p[0] + lead.x * 22, p[1] + lead.y * 22, p[2] + lead.z * 22); } else if (lead.lengthSq()) sun.position.copy(lead).multiplyScalar(20);
       if (!flat) water.step(dt, p, (x, z) => eyes.sees(x, z, 1)); state.shake = fx ? fx.step(dt, camera) : 0;
       if (reveals.size) stepReveals(now);
-      renderer.render(scene, camera);
+      function draw() {
+        if (!beforeDraw) return renderer.render(scene, camera);
+        const visibility = new Map();
+        try {
+          beforeDraw({camera, flat, shadows: state.shadows, hide(node) {
+            if (!visibility.has(node)) visibility.set(node, node.visible);
+            node.visible = false;
+          }});
+          renderer.render(scene, camera);
+        } finally {
+          for (const [node, visible] of visibility) node.visible = visible;
+        }
+      }
+      draw();
       // Si el teléfono no alcanza, primero se quitan sombras y luego nitidez. Nunca al revés del que juega.
-      state.fps += ((dt ? 1 / dt : 60) - state.fps) * .04; if (since > 90 && !flat && !given) { slow = state.fps < 34 ? slow + dt : 0; if (slow > 2.5) { slow = 0; if (state.shadows) { state.shadows = sun.castShadow = false; for (const k in mats) mats[k].needsUpdate = true; } else if (state.ratio > .6) { state.ratio -= .2; size(); /* cambiar de tamaño borra el lienzo: sin esto se ve un cuadro negro */ renderer.render(scene, camera); } } }
+      state.fps += ((dt ? 1 / dt : 60) - state.fps) * .04; if (since > 90 && !flat && !given) { slow = state.fps < 34 ? slow + dt : 0; if (slow > 2.5) { slow = 0; if (state.shadows) { state.shadows = sun.castShadow = false; for (const k in mats) mats[k].needsUpdate = true; } else if (state.ratio > .6) { state.ratio -= .2; size(); /* cambiar de tamaño borra el lienzo: sin esto se ve un cuadro negro */ draw(); } } }
     }
     function size(w = canvas.clientWidth || win.innerWidth, h = canvas.clientHeight || win.innerHeight) { camera.aspect = w / max(1, h); camera.fov = camera.aspect < .8 ? 58 : 46; camera.updateProjectionMatrix(); pix.value.set(camera.aspect, 1.15 / max(240, h), .0065); renderer.setPixelRatio?.(min(win.devicePixelRatio || 1, phone ? 1.6 : 2) * state.ratio); renderer.setSize(w, h, false); water.size(h * (renderer.getPixelRatio?.() || 1) / (2 * Math.tan(camera.fov * PI / 360))); }
     const screen = p => { tmp.set(...p).project(camera); return tmp.z < 1 ? [(tmp.x * .5 + .5), (.5 - tmp.y * .5)] : null; };
