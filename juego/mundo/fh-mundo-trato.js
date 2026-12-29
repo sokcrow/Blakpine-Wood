@@ -21,7 +21,7 @@
     const audible = (p, r) => { const m = me(); return !!m && N.hears(place.space, {w: m}, {at: N.eye(p), r}); };
     function bubble(p, text, r = 8) { const m = me(); if (!m || !p.w || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 17) return false; const ok = mine_(p) || audible(p, r), b = fill(p, ok ? text : '…'); b.n.classList.toggle('far', !ok); if (ok) for (const n of Mente.overhear(text, census, book)) { fresh = 1; note(`El jugador oyó el nombre de ${n}.`); } return ok; }
     // Quien te habla con otra hoja abierta (la tienda, la guardia, quien te cierra el paso): su globo también se queda hasta que la hoja se cierra.
-    let held = null; const mine_ = p => !!p && (p === open?.p || p === held); function hold(p, text) { held = p; bubble(p, text, 12); c.tell?.(p.id, label(p), text); }
+    let held = null, speechOwner = null; const mine_ = p => !!p && (p === open?.p || p === held); function hold(p, text) { held = p; bubble(p, text, 12); speechOwner = 'held'; c.tell?.(p.id, label(p), text); }
     /* Lo que un vecino le contesta a un compañero. Los vecinos son de cada aparato: si el tuyo está junto a él, habla desde su cabeza; si anda en otro lado, el globo sale frente a tu compañero, con el oficio de quien lo dijo. */
     const echoes = new Map();
     function heard(a, s) {
@@ -35,7 +35,8 @@
 
     // ---- platicar
     let hero = null, turn = null, follow = null, writing = null;
-    function close() { if (open) { c.tell?.(null); for (const b of bubbles) if (b.p === open.p) { b.p = null; b.n.hidden = true; } } open = null; follow = null; writing = null; drawer.hidden = true; drawer.classList.remove('talk', 'm-dialogue'); }
+    function releaseTalk() { if (open) { if (speechOwner === 'dialogue') { speechOwner = null; c.tell?.(null); } for (const b of bubbles) if (b.p === open.p && !(held === open.p && speechOwner === 'held')) { b.p = null; b.n.hidden = true; } } open = null; follow = null; writing = null; }
+    function close() { releaseTalk(); drawer.hidden = true; drawer.classList.remove('talk', 'm-dialogue'); }
     function talk(p) {
       if (p.mind.asleep) return say(`${label(p)} duerme.`, 'ya', {short: 'Duerme'}); const armed = c.bare() && !c.focus(), v = Mente.prudent(p, 'platica', {armed}); c.turnTo(p.w.pos); p.chat = 5; sky.pass(1);
       const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)};
@@ -92,7 +93,7 @@
       if (speech && open.last !== text) {
         open.last = text;
         bubble(p, speech, 12);
-        c.tell?.(p.id, label(p), speech);
+        speechOwner = 'dialogue'; c.tell?.(p.id, label(p), speech);
       }
       head.append(el('h2', '', label(p)), x);
       const words = el('div', 'm-dialogue-copy');
@@ -307,7 +308,7 @@
     const world = () => { const m = me(); return {minute: (sky.view.minute || 0), me: m, danger: danger > .5, armed: c.bare() && !c.focus(), storm: sky.view.fall > .3, night: sky.view.night > .6, temp: sky.view.temp, near: p => m ? hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) : 1e9}; };
     let soldout = 0;
     function step(dt) {
-      if (rumor && !sky.view.moving) rumor.step(dt, world()); if (open) { const p = open.p, m = me(); if (drawer.hidden || !drawer.classList.contains('m-dialogue')) { open = null; writing = null; } else if (!m || !p.w || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 3.6 || p.mind.chasing) close(); else p.chat = max(p.chat, 1.5); }
+      if (rumor && !sky.view.moving) rumor.step(dt, world()); if (open) { const p = open.p, m = me(); if (drawer.hidden || !drawer.classList.contains('m-dialogue')) releaseTalk(); else if (!m || !p.w || hypot(p.w.pos[0] - m.pos[0], p.w.pos[2] - m.pos[2]) > 3.6 || p.mind.chasing) close(); else p.chat = max(p.chat, 1.5); }
       if (writing && open && (writing.width !== root.innerWidth || writing.height !== root.innerHeight)) writing.resize();
       if (writing && open?.p === writing.speaker && !writing.done) {
         writing.elapsed += dt;
@@ -316,7 +317,7 @@
         else writing.render(count);
       }
       if ((crumbs += dt) > 15) { crumbs = 0; keep(); if (rumor && market) for (const id in market.shops) { const s = market.shops[id], g = Object.keys(s.stock).find(k => s.stock[k] === 0), who = people.find(p => p.shop === id); if (g && who) rumor.tell(`ya no queda ${S.GOODS[g].name.toLowerCase()} hasta mañana.`, [who.id]); } }
-      if (held && !hud.querySelector(':scope>.m-panel:not([hidden])')) { if (!open) c.tell?.(null); for (const b of bubbles) if (b.p === held) b.left = max(b.left, 1.5); held = null; }
+      if (held && !hud.querySelector(':scope>.m-panel:not([hidden])')) { if (speechOwner === 'held') { speechOwner = null; c.tell?.(null); } for (const b of bubbles) if (b.p === held) b.left = max(b.left, 1.5); held = null; }
       // En tu plática, lo último que te dijeron se queda hasta que contestas.
       for (const b of bubbles) if (b.p && (b.left -= dt) <= 0) { if (b.at < b.list.length - 1) leaf(b, b.at + 1); else if (mine_(b.p) || [...echoes.values()].includes(b.p)) b.left = .5; else b.p = null; }
     }
