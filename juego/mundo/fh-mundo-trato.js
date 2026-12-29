@@ -53,13 +53,27 @@
       const line = el('p', cls);
       // Los datos reconocibles se resaltan sin interpretar el contenido como HTML.
       const details = /(^|[^\p{L}\p{N}])((?:\d{1,2}:\d{2})|(?:\d+(?:[.,]\d+)?(?:\s*%|\s+(?:po|pp|pc|horas?|días?|minutos?|litros?|raciones?|monedas?)(?:\s+de\s+(?:oro|plata|cobre))?))|(?:cuarto(?:s)?(?: de lujo| común)?|llaves?|encargos?|posada|mercado|cuartel|muelle|almacén|herrería|mediodía|medianoche|amanecer|anochecer))(?![\p{L}\p{N}])/giu;
-      let cursor = 0;
-      for (const match of text.matchAll(details)) {
-        const start = match.index + match[1].length;
-        line.append(text.slice(cursor, start), el('mark', '', match[2]));
-        cursor = start + match[2].length;
+      function appendDetails(part) {
+        let cursor = 0;
+        for (const match of part.matchAll(details)) {
+          const start = match.index + match[1].length;
+          line.append(part.slice(cursor, start), el('mark', '', match[2]));
+          cursor = start + match[2].length;
+        }
+        line.append(part.slice(cursor));
       }
-      line.append(text.slice(cursor));
+      const name = typeof map.name === 'string' ? map.name.trim() : '';
+      let cursor = 0;
+      if (name && map.known !== false && name !== map.id && /\p{L}/u.test(name) && !name.includes('_')) {
+        const literal = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const placeName = new RegExp('(?<![\\p{L}\\p{M}\\p{N}_])' + literal + '(?![\\p{L}\\p{M}\\p{N}_])', 'gu');
+        for (const match of text.matchAll(placeName)) {
+          appendDetails(text.slice(cursor, match.index));
+          line.append(el('mark', '', match[0]));
+          cursor = match.index + name.length;
+        }
+      }
+      appendDetails(text.slice(cursor));
       return line;
     }
     function show(text, small = '') {
