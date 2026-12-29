@@ -335,7 +335,77 @@
     return land;
   }
 
-  function sampleSectorWindow(window, {biome, step = 1, roadWidth} = {}) {
+  // createRouteArc congela tanto la lista como sus pares XZ.
+  const validatedRoads = new WeakSet();
+  function roadPoints(arc) {
+    const points = arc?.points;
+    if (!Array.isArray(points) || points.length < 2 || points.length > 100000 || !Object.isFrozen(points))
+      throw new RangeError('Arco de camino inválido');
+    if (!validatedRoads.has(points)) {
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        if (!Array.isArray(p) || !Object.isFrozen(p) || p.length !== 2 ||
+            !Number.isFinite(p[0]) || !Number.isFinite(p[1]))
+          throw new RangeError('Puntos de camino inválidos');
+        if (i === 0) continue;
+        const [x,z] = points[i-1];
+        if (p[1] <= z || hypot(p[0] - x, p[1] - z) > Number.MAX_SAFE_INTEGER)
+          throw new RangeError('Segmento de camino inválido');
+      }
+      validatedRoads.add(points);
+    }
+    return points;
+  }
+
+  function roadMarks(points, [cx, cz], half, radius) {
+    const last = points.length - 2;
+    // Incluye ambos segmentos de una unión y conserva la tangente en los halos.
+    function segmentAt(z, upper) {
+      let lo = 0, hi = points.length;
+      while (lo < hi) {
+        const mid = floor((lo + hi) / 2), value = points[mid][1];
+        if (value < z || (upper && value === z)) lo = mid + 1;
+        else hi = mid;
+      }
+      return clamp(lo - 1, 0, last);
+    }
+    const reach = half + radius;
+    const first = segmentAt(cz - reach, false), end = segmentAt(cz + reach, true);
+    if (end - first + 1 > 256) throw new RangeError('Demasiados segmentos de camino por sector');
+    const marks = [];
+    function paint(polygon) {
+      const local = polygon.map(([x,z]) => [x - cx, z - cz]);
+      marks.push({kind:'superficie_poligono', material:'tierra', rings:[local]});
+    }
+    for (let i = first; i <= end; i++) {
+      let [x,z] = points[i], [u,v] = points[i+1];
+      const length = hypot(u - x, v - z), tx = (u - x) / length, tz = (v - z) / length;
+      const nx = radius * tz, nz = -radius * tx;
+      // Prolongación sólo visual hasta rebasar el sector físico extremo.
+      if (i === 0 && cz - reach <= z) {
+        const extra = hypot(cx - x, cz - z) + 2 * reach;
+        x -= tx * extra;
+        z -= tz * extra;
+      }
+      if (i === last && cz + reach >= v) {
+        const extra = hypot(cx - u, cz - v) + 2 * reach;
+        u += tx * extra;
+        v += tz * extra;
+      }
+      if (max(x,u) < cx - reach || min(x,u) > cx + reach) continue;
+      paint([[x+nx,z+nz],[x-nx,z-nz],[u-nx,v-nz],[u+nx,v+nz]]);
+      // Disco inscrito independiente: los anillos de una marca se combinan por paridad.
+      if (i < last && abs(u - cx) <= reach && abs(v - cz) <= reach) {
+        paint(Array.from({length:24}, (_, k) => {
+          const angle = k * PI / 12;
+          return [u + radius * cos(angle), v + radius * sin(angle)];
+        }));
+      }
+    }
+    return marks;
+  }
+
+  function sampleSectorWindow(window, {biome, step = 1, roadWidth, roadArc} = {}) {
     if (roadWidth !== undefined && roadWidth !== 4) throw new RangeError('Ancho de camino métrico inválido');
     const input = window?.tiles;
     if (!Array.isArray(input) || input.length < 1 || input.length > 9)
@@ -358,12 +428,13 @@
       cells.add(`${ix},${iz}`);
     }
 
+    const points = roadArc === undefined ? null : roadPoints(roadArc);
     const tiles = input.map(tile => {
       const [cx, cz] = tile.center;
       // Una cinta de tierra mundial, sin rebajar, aplanar ni cambiar el relieve.
       // Sobrepasa el borde longitudinal de la baldosa para pintar la costura.
-      const marks = [];
-      if (roadWidth !== undefined && cx + half >= -roadWidth / 2 && cx - half <= roadWidth / 2) {
+      const marks = points && roadWidth !== undefined ? roadMarks(points, tile.center, half, roadWidth / 2) : [];
+      if (!points && roadWidth !== undefined && cx + half >= -roadWidth / 2 && cx - half <= roadWidth / 2) {
         const left = -roadWidth / 2 - cx, right = roadWidth / 2 - cx, z = half + step;
         marks.push({kind:'superficie_poligono', material:'tierra', rings:[[[left,-z],[right,-z],[right,z],[left,z]]]});
       }
