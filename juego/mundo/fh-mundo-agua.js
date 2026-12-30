@@ -297,6 +297,8 @@
     const mask = new Uint8Array(n), kind = new Array(n).fill(null);
     const dirX = new Float64Array(n), dirZ = new Float64Array(n), slopeDeg = new Float64Array(n);
     const widthM = new Float64Array(n), depthM = new Float64Array(n), speedMps = new Float64Array(n);
+    const capM = coastal ? min(1000, .25 * min(stepX, stepZ)) : null;
+    if (coastal && !positive(capM)) throw new RangeError('Límite de ancho costero inválido');
     let count = 0, terminalCount = 0;
     for (let i = 0; i < n; i++) if (!incoming[i]) queue[count++] = i;
     for (let k = 0; k < count; k++) {
@@ -327,10 +329,18 @@
           if (depth[j] === 0 && (!coastal || !oceanMask[j])) mask[j] = 1;
         }
         // Estimaciones provisionales de tamaño y velocidad, sin aforo de caudal.
-        const scale = Math.log1p(catchmentM2[i]);
-        widthM[i] = min(8, .4 + .55 * scale);
-        depthM[i] = min(2, .08 + .09 * scale);
-        speedMps[i] = min(6, .1 + .04 * scale + .08 * slopeDeg[i]);
+        if (coastal) {
+          widthM[i] = min(capM, .4 + .0002 * sqrt(catchmentM2[i]));
+          depthM[i] = min(10, .25 * widthM[i], .08 + .30 * sqrt(widthM[i]));
+          speedMps[i] = min(6, .1 + .04 * Math.log1p(catchmentM2[i] / 1e6) + .08 * slopeDeg[i]);
+          if (!positive(widthM[i]) || !positive(depthM[i]) || !positive(speedMps[i]))
+            throw new RangeError('Ancho, profundidad o velocidad de cauce costero inválidos');
+        } else {
+          const scale = Math.log1p(catchmentM2[i]);
+          widthM[i] = min(8, .4 + .55 * scale);
+          depthM[i] = min(2, .08 + .09 * scale);
+          speedMps[i] = min(6, .1 + .04 * scale + .08 * slopeDeg[i]);
+        }
       } else {
         mask[i] = 0;
       }
