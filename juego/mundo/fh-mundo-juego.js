@@ -66,6 +66,28 @@
       doc.head.append(script);
     });
   }
+  let hexModules;
+  function loadHexModules() {
+    hexModules ||= (async () => {
+      for (const [name, file] of [
+        ['FHMundoHex', 'fh-mundo-hex.js'],
+        ['FHMundoAtlasTerreno', 'fh-mundo-atlas-terreno.js'],
+        ['FHMundoAtlasCarga', 'fh-mundo-atlas-carga.js'],
+        ['FHMundoAtlas3D', 'fh-mundo-atlas3d.js'],
+        ['FHMundoHexOverlay', 'fh-mundo-hex-overlay.js']
+      ]) {
+        if (!root[name]) await loadWorldScript(file);
+        if (!root[name]) throw new Error('No se pudo iniciar ' + file);
+      }
+    })().catch(error => { hexModules = null; throw error; });
+    return hexModules;
+  }
+  function hexTravelEnabled() {
+    if (new URLSearchParams(root.location.search).get('hexViaje') === '1') return true;
+    try {
+      return root.parent !== root && new URLSearchParams(root.parent.location.search).get('hexViaje') === '1';
+    } catch { return false; }
+  }
   function loadSettlement() {
     settlementModule ||= (async () => {
       if (!root.FHMundoClimaLocal) await loadWorldScript('fh-mundo-clima-local.js');
@@ -164,26 +186,82 @@
   function connectSettlement(site, atlas, node) {
     if (atlas.world.meta.id !== 'eirden') return site;
     const exits = [...site.routeExits];
-    const gates = site.localPlan.geometry.gates.map(g => g.position.map(v => (v - .5) * site.localPlan.scale));
-    const streets = site.streets.points;
-    const limit = site.land.size / 2 - 6;
-    const interior = streets.filter(([x,z]) => max(abs(x),abs(z)) < limit);
-    const candidates = gates.length ? gates : interior;
-    for (const {nodeId, edge} of atlas.edgesByNode.get(node.id) || []) {
-      if (edge.type !== 'terrestre' || !(edge.distanceKm > 0) || exits.some(e => e.edgeId === edge.id)) continue;
-      const neighbor = atlas.nodeById.get(nodeId);
-      const dx = neighbor.x - node.x, dz = neighbor.y - node.y;
-      const alignment = ([x,z]) => x * dx + z * dz;
-      const at = candidates.reduce((best, p) => alignment(p) > alignment(best) ? p : best, candidates[0] || site.spawn);
-      const approaches = interior.filter(p => hypot(p[0]-at[0],p[1]-at[1]) > 1);
-      const distance = p => hypot(p[0]-at[0],p[1]-at[1]);
-      const street = approaches.reduce((a,b) => distance(a) < distance(b) ? a : b, approaches[0] || site.spawn);
-      const length = distance(street);
-      const normal = length ? at.map((v,i) => (v-street[i])/length) : [0,1];
-      const inside = at.map((v,i) => v - normal[i] * min(3,length || 2));
-      exits.push({edgeId:edge.id, to:nodeId, at, inside, normal, width:4, guided:true});
+    const {scale, geometry} = site.localPlan, half = scale / 2;
+    const gates = geometry.gates.map(g => g.position.map(v => (v - .5) * scale));
+    const walled = gates.length || geometry.walls?.length;
+    const points = [...site.streets.points], links = [...site.streets.links];
+    const streets = new Set(links.flat());
+    const marks = [...site.land.marks];
+    let place, walk;
+    function clear(a, b) {
+      const dx = b[0]-a[0], dz = b[1]-a[1], length = hypot(dx,dz);
+      if (!(length > 0)) return false;
+      place ||= L.place({...site, spots:structuredClone(site.spots)});
+      walk ||= root.FHMundoRuta.map(place.space, {height:1.8});
+      const steps = Math.ceil(length * 2);
+      for (const offset of [0,-1,1,-2,2]) {
+        let previous;
+        for (let i=0; i<=steps; i++) {
+          const x = a[0] + dx*i/steps - dz*offset/length;
+          const z = a[1] + dz*i/steps + dx*offset/length;
+          const {y,n} = place.space.ground(x,z);
+          if (max(abs(x),abs(z)) >= place.bound || n[1] < .68 || abs(y-previous) > .35 ||
+              place.space.water(x,z) > y || walk.stand(x,y,z) !== 1) return false;
+          previous = y;
+        }
+      }
+      return true;
     }
-    return {...site, routeExits:exits};
+    for (const {nodeId, edge} of atlas.edgesByNode.get(node.id) || []) {
+      if (!edge.id || edge.type !== 'terrestre' || !Number.isFinite(edge.distanceKm) ||
+          edge.distanceKm <= 0 || exits.some(e => e.edgeId === edge.id)) continue;
+      const neighbor = atlas.nodeById.get(nodeId);
+      if (!neighbor || nodeId === node.id) continue;
+      const dx = neighbor.x - node.x, dz = neighbor.y - node.y;
+      if (!Number.isFinite(hypot(dx,dz)) || !hypot(dx,dz)) continue;
+      const alignment = ([x,z]) => x * dx + z * dz;
+      const exit = {edgeId:edge.id, to:nodeId, width:4, guided:true};
+      if (walled) {
+        for (const at of gates.sort((a,b) => alignment(b)-alignment(a))) {
+          const length = hypot(...at);
+          if (!length) continue;
+          const normal = at.map(v => v/length);
+          const inside = at.map((v,i) => v - normal[i]*3);
+          if (!clear(inside,at)) continue;
+          exits.push({...exit, at, inside, normal});
+          break;
+        }
+        continue;
+      }
+      const axis = abs(dx) >= abs(dz) ? 0 : 1, side = 1-axis;
+      const normal = [0,0];
+      normal[axis] = Math.sign(axis === 0 ? dx : dz);
+      const approaches = [...streets].filter(i => max(...points[i].map(abs)) < half-3)
+        .sort((a,b) => alignment(points[b])-alignment(points[a]));
+      // Primero prolongar la calle recta. Si hay obstáculos, desplazar el acceso sobre la misma cara.
+      let joined = false;
+      for (let shift=0; shift<half && !joined; shift+=2) {
+        for (const from of approaches) {
+          const street = points[from];
+          for (const offset of shift ? [-shift,shift] : [0]) {
+            const at = [...street];
+            at[axis] = normal[axis]*half;
+            at[side] += offset;
+            if (abs(at[side]) > half-3 || exits.some(e => hypot(e.at[0]-at[0],e.at[1]-at[1]) < 4.5)) continue;
+            const inside = at.map((v,i) => v - normal[i]*3);
+            if (!clear(inside,at) || !clear(street,inside)) continue;
+            const start = points.push(inside,at)-2;
+            links.push([from,start],[start,start+1]);
+            marks.push({kind:'camino',points:[street,inside,at],w:4.5});
+            exits.push({...exit, at, inside, normal});
+            joined = true;
+            break;
+          }
+          if (joined) break;
+        }
+      }
+    }
+    return {...site, routeExits:exits, streets:{points,links}, land:{...site.land, marks}};
   }
 
   async function visitRoute(session, destId) {
@@ -2004,27 +2082,119 @@
       return step > 0 && step <= 1 && dx * sin(yaw) + dz * cos(yaw) > 0 &&
         hypot(prevX - x, prevZ - z) > .8 && hypot(currX - x, currZ - z) <= .8;
     }
+    let hexTrip = null;
     function canExitToRoute() {
       return map.routeExits?.length && alive && root.FHMundo === api && worldSession &&
         worldSession.nodeId === map.worldNodeId && !routeContext && !worldTransition &&
         life().hp > 0 && arado?.who !== me && worldReady();
     }
+    function useHexTravel() {
+      return (!party || manda) && worldSession.map.world?.meta?.id === 'eirden' && hexTravelEnabled();
+    }
+    function offerHexTravel() {
+      const origin = worldSession.nodeId, world = worldSession.map;
+      const dialog = el('dialog', 'm-hud'), card = el('div', 'm-panel');
+      const head = el('header'), title = el('h2', '', 'Viaje por Eirden'), x = el('button', '', '✕');
+      const help = el('p', 'm-help', 'Consulta el mapa de viaje de Eirden.');
+      const row = el('div', 'm-row'), confirm = el('button', 'main', 'Salir al mapa de viaje');
+      const cancel = el('button', '', 'Cancelar');
+      let overlay;
+      const current = () => alive && root.FHMundo === api && api.worldSession === worldSession &&
+        worldSession.map === world && worldSession.nodeId === origin && map.worldNodeId === origin;
+      function cleanup() {
+        if (hexTrip !== trip) return;
+        hexTrip = null;
+        doc.removeEventListener('keydown', escape, true);
+        dialog.remove();
+        if (alive && root.FHMundo === api) api.suspendAtlasScene(false);
+      }
+      function close() {
+        if (hexTrip !== trip) return;
+        try { overlay?.close(); } catch {} finally { cleanup(); }
+      }
+      function escape(event) {
+        if (event.key !== 'Escape' && event.code !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
+      function valid() {
+        return hexTrip === trip && current() && canExitToRoute() && useHexTravel();
+      }
+      async function enter() {
+        if (hexTrip !== trip || confirm.disabled) return;
+        confirm.disabled = true;
+        confirm.textContent = 'Cargando Eirden…';
+        try {
+          await loadHexModules();
+          if (!valid()) return close();
+          const node = worldSession.map.nodeById.get(worldSession.nodeId);
+          if (!node) throw new Error('No se encontró el lugar de salida.');
+          dialog.remove();
+          overlay = root.FHMundoHexOverlay.open({
+            root: stage, THREE, hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
+            carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
+            baseUrl: new URL('data/worlds/eirden/', modulesUrl), node, onClose: cleanup
+          });
+          if (!await overlay.ready || !valid()) close();
+        } catch (error) {
+          if (hexTrip === trip && current()) say(error.message, 'bad');
+          close();
+        }
+      }
+      const trip = hexTrip = {close};
+      try {
+        api.suspendAtlasScene(true);
+        turnBy = pinch = 0;
+        touch.run = press.held = press.tap = press.crouch = press.peek = false;
+        palm = poke = null;
+        root.clearTimeout(hold);
+        low.setAttribute('aria-pressed', 'false');
+        for (const pointerId of Array.from(fingers.keys())) {
+          try {
+            if (canvas.hasPointerCapture?.(pointerId)) canvas.releasePointerCapture(pointerId);
+          } catch {} finally {
+            lift({pointerId});
+          }
+        }
+        dialog.style.cssText = 'position:fixed;margin:auto;width:min(480px,94vw);height:fit-content;padding:0;border:0;background:transparent';
+        card.style.cssText = 'position:static;width:100%;max-height:90vh';
+        title.id = 'm-hex-travel-title';
+        help.id = 'm-hex-travel-help';
+        dialog.setAttribute('aria-labelledby', title.id);
+        dialog.setAttribute('aria-describedby', help.id);
+        x.type = confirm.type = cancel.type = 'button';
+        x.setAttribute('aria-label', 'Cerrar');
+        x.onclick = cancel.onclick = close;
+        confirm.onclick = enter;
+        dialog.oncancel = event => { event.preventDefault(); close(); };
+        cancel.autofocus = true;
+        head.append(title, x);
+        row.append(confirm, cancel);
+        card.append(head, help, row);
+        dialog.append(card);
+        stage.append(dialog);
+        doc.addEventListener('keydown', escape, true);
+        dialog.showModal();
+        cancel.focus({preventScroll: true});
+      } catch (error) { cleanup(); say(error.message, 'bad'); }
+    }
     function crossedExit(prevX, prevZ, currX, currZ) {
       // Un salto de más de un metro en un paso fijo es una reubicación.
       if (hypot(currX - prevX, currZ - prevZ) > 1) return;
+      const candidates = [];
       for (const exit of map.routeExits) {
-        if (walkingExit && exit !== walkingExit) continue;
-        if (exit.guided && !walkingExit) continue;
         const [ax, az] = exit.at, [nx, nz] = exit.normal;
-        if (walkingExit && hypot(currX - ax, currZ - az) <= 2 && hypot(currX-prevX,currZ-prevZ) > 0) return exit;
         const prev = (prevX - ax) * nx + (prevZ - az) * nz;
         const curr = (currX - ax) * nx + (currZ - az) * nz;
         if (!(prev < 0 && curr >= 0)) continue;
         const t = -prev / (curr - prev);
         const dx = prevX - ax + t * (currX - prevX);
         const dz = prevZ - az + t * (currZ - prevZ);
-        if (abs(dx * nz - dz * nx) <= exit.width / 2 - .35) return exit;
+        if (abs(dx * nz - dz * nx) <= exit.width / 2 - .35) candidates.push(exit);
       }
+      if (candidates.length === 1) return candidates[0];
+      if (candidates.includes(walkingExit)) return walkingExit;
     }
     function frame(now) {
       if (!alive) return; root.requestAnimationFrame(frame); const raw = min((now - last) / 1000, 1), dt = clamp((now - last) / 1000, 0, .1); last = now; if (!me || !body || pausedForAtlas || worldSession?.busy) return; tick++;
@@ -2075,12 +2245,13 @@
             });
             return;
           }
-          if (checkExit && canExitToRoute()) {
+          if (checkExit && !hexTrip && canExitToRoute()) {
             const exit = crossedExit(prevX, prevZ, me.pos[0], me.pos[2]);
             if (exit) {
               swing = 0; press.tap = false; acc = 0;
               markRoad(null);
-              visitRoute(worldSession, exit.to).catch(err => say(err.message, 'bad'));
+              if (useHexTravel()) offerHexTravel();
+              else visitRoute(worldSession, exit.to).catch(err => say(err.message, 'bad'));
               return;
             }
           }
@@ -2142,7 +2313,9 @@
       pausedForAtlas = value;
       if (value) { keys.clear(); touch.x = touch.z = 0; }
       else if (!committed) { committed = true; if (!routeContext) { write(hero); party?.wear(shown_()); } }
-    }, stop(save = true) { if (alive && save) keep(); alive = false; asked++; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); arado?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = !routeContext && new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
+    }, stop(save = true) { if (alive && save) keep(); alive = false;
+      try { hexTrip?.close(); } catch {}
+      asked++; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); arado?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = !routeContext && new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
     if (restoreWorld && !worldSession) root.setTimeout(async () => {
       const saved = PT.worldRead(root.localStorage);
       if (!alive || root.FHMundo !== api || !saved) return;

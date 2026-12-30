@@ -178,5 +178,171 @@
     return {progress: next, events};
   }
 
-  return Object.freeze({createRouter, incidentChance, startTravel, advanceTravelDay});
+  // Viaje métrico v1. La firma vincula el progreso a los datos de la ruta.
+  // polyline: [{x, z}, ...] en metros. checkpoints: [{id, legIndex, metersInLeg}].
+  // Un vértice se guarda al inicio del tramo siguiente, incluida la llegada.
+  function requireHex(condition, field) {
+    if (!condition) throw new RangeError('Viaje hex inválido: ' + field);
+  }
+
+  function hexGeometry(route) {
+    requireHex(route?.version === 1 && typeof route.id === 'string' && route.id.trim(), 'route');
+    const points = route.polyline;
+    requireHex(Array.isArray(points) && points.length >= 2, 'polyline');
+    const lengths = [];
+    for (const [i, point] of points.entries()) {
+      requireHex(Number.isFinite(point?.x) && Number.isFinite(point.z), 'x/z');
+      if (i === 0) continue;
+      const previous = points[i - 1];
+      const length = Math.hypot(point.x - previous.x, point.z - previous.z);
+      requireHex(Number.isFinite(length) && length > 0, 'longitud');
+      lengths.push(length);
+    }
+
+    const {checkpoints = []} = route;
+    requireHex(Array.isArray(checkpoints), 'checkpoints');
+    const ids = new Set();
+    const stops = [];
+    for (const checkpoint of checkpoints) {
+      const {id, legIndex, metersInLeg} = checkpoint || {};
+      requireHex(typeof id === 'string' && id.trim() && !ids.has(id), 'checkpoint.id');
+      ids.add(id);
+      requireHex(Number.isInteger(legIndex) && legIndex >= 0 && legIndex < lengths.length &&
+        Number.isFinite(metersInLeg) && metersInLeg >= 0 && metersInLeg <= lengths[legIndex],
+        'checkpoint');
+      const stop = metersInLeg === lengths[legIndex]
+        ? {id, legIndex: legIndex + 1, metersInLeg: 0} : {id, legIndex, metersInLeg};
+      const previous = stops.at(-1) || {legIndex: 0, metersInLeg: 0};
+      requireHex(isAhead(stop, previous), 'orden de checkpoints');
+      stops.push(stop);
+    }
+    // Tuplas en orden fijo, sin redondear ni depender del orden de las claves del DTO.
+    const routeBinding = JSON.stringify([route.version, route.id,
+      points.map(({x, z}) => [x, z]),
+      checkpoints.map(({id, legIndex, metersInLeg}) => [id, legIndex, metersInLeg])]);
+    return {lengths, stops, routeBinding};
+  }
+
+  function isAhead(a, b) {
+    return a.legIndex > b.legIndex || (a.legIndex === b.legIndex && a.metersInLeg > b.metersInLeg);
+  }
+
+  function startHexTravel(route) {
+    const {routeBinding} = hexGeometry(route);
+    return {version: 1, routeId: route.id, routeBinding, resolvedCount: 0, legIndex: 0, metersInLeg: 0,
+      elapsedMinutes: 0, status: 'moving', pendingEventId: null};
+  }
+
+  // move requiere minutes, pace, terrainFactor y mountFactor (1 sin montura).
+  // camp/rest reciben minutes. resolve recibe checkpointId y no consume tiempo.
+  function advanceHexTravel(route, progress, action) {
+    const {lengths, stops, routeBinding} = hexGeometry(route);
+    requireHex(progress?.version === 1 && progress.routeId === route.id, 'version/routeId');
+    requireHex(progress.routeBinding === routeBinding, 'routeBinding');
+    let {legIndex, metersInLeg, elapsedMinutes, pendingEventId, resolvedCount} = progress;
+    requireHex(Number.isInteger(resolvedCount) && resolvedCount >= 0 && resolvedCount <= stops.length,
+      'resolvedCount');
+    requireHex(Number.isInteger(legIndex) && legIndex >= 0 && legIndex <= lengths.length &&
+      Number.isFinite(metersInLeg) && metersInLeg >= 0 &&
+      (legIndex === lengths.length ? metersInLeg === 0 : metersInLeg < lengths[legIndex]) &&
+      Number.isFinite(elapsedMinutes) && elapsedMinutes >= 0, 'progress');
+
+    function status() {
+      if (pendingEventId !== null) return 'pending';
+      return legIndex === lengths.length ? 'arrived' : 'moving';
+    }
+    const previous = stops[resolvedCount - 1];
+    const stop = stops[resolvedCount];
+    requireHex(!previous || !isAhead(previous, progress), 'checkpoint resuelto');
+    if (pendingEventId === null) {
+      requireHex(!stop || isAhead(stop, progress), 'checkpoint sin resolver');
+    } else {
+      requireHex(stop && stop.id === pendingEventId && stop.legIndex === legIndex &&
+        stop.metersInLeg === metersInLeg, 'pendingEventId');
+    }
+    requireHex(progress.status === status(), 'status');
+
+    function validateTime() {
+      let meters = metersInLeg;
+      for (let i = 0; i < legIndex; i++) meters += lengths[i];
+      const minimum = meters / (4 * 1609.344 / 60 * 10);
+      // Margen relativo para la suma de tramos y los avances fraccionarios.
+      requireHex(Number.isFinite(meters) && (meters === 0 ||
+        (elapsedMinutes > 0 && minimum - elapsedMinutes <= minimum * 1e-10)), 'elapsedMinutes');
+    }
+    validateTime();
+
+    const {type, minutes, pace, terrainFactor, mountFactor} = action || {};
+    const events = [];
+    let consumedMinutes = 0, remainingMinutes = 0, distanceMeters = 0;
+    if (type === 'resolve') {
+      requireHex(pendingEventId !== null && action.checkpointId === pendingEventId, 'checkpointId');
+      pendingEventId = null;
+      resolvedCount++;
+    } else {
+      requireHex(Number.isFinite(minutes) && minutes >= 0, 'minutes');
+      if (type === 'camp' || type === 'rest') {
+        consumedMinutes = minutes;
+      } else {
+        requireHex(type === 'move', 'action');
+        const mph = pace === 'slow' ? 2 : pace === 'normal' ? 3 : pace === 'fast' ? 4 : 0;
+        requireHex(mph > 0, 'pace');
+        requireHex(Number.isFinite(terrainFactor) && terrainFactor > 0 && terrainFactor <= 1, 'terrainFactor');
+        requireHex(Number.isFinite(mountFactor) && mountFactor > 0 && mountFactor <= 10, 'mountFactor');
+        const speed = mph * 1609.344 / 60 * terrainFactor * mountFactor;
+        requireHex(speed > 0, 'velocidad');
+        remainingMinutes = minutes;
+        while (remainingMinutes > 0 && pendingEventId === null && legIndex < lengths.length) {
+          const target = stop?.legIndex === legIndex ? stop.metersInLeg : lengths[legIndex];
+          const distance = target - metersInLeg;
+          const duration = distance / speed;
+          const tolerance = 8 * Number.EPSILON * remainingMinutes;
+          if (duration - remainingMinutes > tolerance) {
+            const budget = remainingMinutes * speed;
+            requireHex(metersInLeg + budget > metersInLeg, 'precisión de avance');
+            metersInLeg += budget;
+            distanceMeters += budget;
+            consumedMinutes = minutes;
+            remainingMinutes = 0;
+            break;
+          }
+          if (Math.abs(duration - remainingMinutes) <= tolerance) {
+            consumedMinutes = minutes;
+            remainingMinutes = 0;
+          } else {
+            consumedMinutes += duration;
+            remainingMinutes -= duration;
+          }
+          distanceMeters += distance;
+          metersInLeg = target;
+          if (metersInLeg === lengths[legIndex]) {
+            legIndex++;
+            metersInLeg = 0;
+          }
+          if (stop && stop.legIndex === legIndex && stop.metersInLeg === metersInLeg) {
+            pendingEventId = stop.id;
+            events.push({type: 'checkpoint', id: stop.id});
+          }
+        }
+      }
+    }
+    elapsedMinutes += consumedMinutes;
+    requireHex(Number.isFinite(elapsedMinutes) && Number.isFinite(distanceMeters), 'avance');
+    validateTime();
+    const {x, z} = route.polyline[legIndex];
+    const position = {x, z};
+    if (metersInLeg > 0) {
+      const end = route.polyline[legIndex + 1];
+      const fraction = metersInLeg / lengths[legIndex];
+      position.x += (end.x - x) * fraction;
+      position.z += (end.z - z) * fraction;
+    }
+    return {
+      progress: {version: 1, routeId: route.id, routeBinding, resolvedCount,
+        legIndex, metersInLeg, elapsedMinutes, status: status(), pendingEventId},
+      position, distanceMeters, consumedMinutes, remainingMinutes, events
+    };
+  }
+
+  return Object.freeze({createRouter, incidentChance, startTravel, advanceTravelDay, startHexTravel, advanceHexTravel});
 });

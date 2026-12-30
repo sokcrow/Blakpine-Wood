@@ -1,0 +1,863 @@
+{
+  "version": 1,
+  "format": "eirden21-terrain-tiles-le-v1",
+  "worldId": "eirden",
+  "source": {
+    "archive": "Eirden-Datos-21.zip",
+    "sha256": "9e7cb3e05c39d3dd98326c3c32fc83baca57516a6b398c2a8c7c6e487d17a969",
+    "entry": "V2.1/naturaleza.npz",
+    "shape": [
+      1024,
+      1536
+    ],
+    "arrayOrder": "C",
+    "arrays": {
+      "bioma": "|u1",
+      "altura_m": "<u2",
+      "lago": "|u1",
+      "tierra": "|b1",
+      "bosque": "|b1"
+    }
+  },
+  "width": 1536,
+  "height": 1024,
+  "tileSize": 128,
+  "tilesX": 12,
+  "tilesY": 8,
+  "bytesPerCell": 4,
+  "byteOrder": "little-endian",
+  "tileOrder": "ty-major, tx-minor",
+  "cellOrder": "y-major, x-minor",
+  "atlasMetersPerUnit": 4687.5,
+  "atlasAxes": "x east, y south",
+  "atlasOrigin": [
+    0,
+    0
+  ],
+  "coordinateSpace": "original atlas cells; metric origin set by calibration, not this file",
+  "fields": {
+    "heightRaw": {
+      "offset": 0,
+      "type": "uint16",
+      "scaleToMeters": 0.125
+    },
+    "biome": {
+      "offset": 2,
+      "type": "uint8",
+      "min": 0,
+      "max": 10
+    },
+    "flags": {
+      "offset": 3,
+      "type": "uint8",
+      "landBit": 0,
+      "forestBit": 1,
+      "lakeShift": 2,
+      "lakeMin": 0,
+      "lakeMax": 39
+    }
+  },
+  "biomes": [
+    "Mar",
+    "Nieve y cumbres",
+    "Bosque frío y tundra",
+    "Riberas y vegas",
+    "Desiertos y salares",
+    "Praderas y bosque mixto",
+    "Bosques húmedos",
+    "Matorral cálido",
+    "Estepas secas",
+    "Pantano",
+    "Costa y estuario"
+  ],
+  "file": "terrain.bin",
+  "byteLength": 6291456,
+  "sha256": "3c6587f5f9e56759cb06e94cf3ccd6dc3094231dcb2f27794166d7438c809a11",
+  "tiles": [
+    {
+      "tx": 0,
+      "ty": 0,
+      "offset": 0,
+      "length": 65536,
+      "sha256": "eee3b160d81cdd240e5f74e581f0735406fc5a221df02e3dd78789ddef00d454"
+    },
+    {
+      "tx": 1,
+      "ty": 0,
+      "offset": 65536,
+      "length": 65536,
+      "sha256": "9af26ff2cd915f64187b18aca6d0d3b8ba5ab2d9984feec2eb50036b06331cb8"
+    },
+    {
+      "tx": 2,
+      "ty": 0,
+      "offset": 131072,
+      "length": 65536,
+      "sha256": "3fe6e6b9c6808d05c30e621f6dc4dffea4bc4033b196972521d55d034bf27e3c"
+    },
+    {
+      "tx": 3,
+      "ty": 0,
+      "offset": 196608,
+      "length": 65536,
+      "sha256": "4c112f94b6276560cb7414ecef87ba361e8889d1d80a54c345e3a7f568ad9b2b"
+    },
+    {
+      "tx": 4,
+      "ty": 0,
+      "offset": 262144,
+      "length": 65536,
+      "sha256": "0a205e2b8437ee43e1d2a5f1f2d0211ab01c68972dca3a3b39c324de9e56b80c"
+    },
+    {
+      "tx": 5,
+      "ty": 0,
+      "offset": 327680,
+      "length": 65536,
+      "sha256": "8dc1c7d8bfcd7f501b7e1a592fd00b36479c7780e616bbd512d98fb83152d874"
+    },
+    {
+      "tx": 6,
+      "ty": 0,
+      "offset": 393216,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    {
+      "tx": 7,
+      "ty": 0,
+      "offset": 458752,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    {
+      "tx": 8,
+      "ty": 0,
+      "offset": 524288,
+      "length": 65536,
+      "sha256": "89cc95b0c0f293a3ff436808e39b82f246c829027f8e4c98f86895b311811269"
+    },
+    {
+      "tx": 9,
+      "ty": 0,
+      "offset": 589824,
+      "length": 65536,
+      "sha256": "e0e59c11090620aee25af289b34fbea2f8fd58b0d1d6bd0d6ea7c4aef9dc43d9"
+    },
+    {
+      "tx": 10,
+      "ty": 0,
+      "offset": 655360,
+      "length": 65536,
+      "sha256": "cd069c1470532f90f034487bcde950054543900decdfb5ab41017f0c251d9658"
+    },
+    {
+      "tx": 11,
+      "ty": 0,
+      "offset": 720896,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    {
+      "tx": 0,
+      "ty": 1,
+      "offset": 786432,
+      "length": 65536,
+      "sha256": "9036aec236e3ced2604065f40541574c5f8b9b5dd10b2cb7ad88fc7fe5a4642b"
+    },
+    {
+      "tx": 1,
+      "ty": 1,
+      "offset": 851968,
+      "length": 65536,
+      "sha256": "de7c291cacefa2c72022dd21240a764fb4906095e6e8110411ef72d52b509f7c"
+    },
+    {
+      "tx": 2,
+      "ty": 1,
+      "offset": 917504,
+      "length": 65536,
+      "sha256": "42e7df464e85af25c1e7732f08f38498568fd2dad40b64e16029685da4df136d"
+    },
+    {
+      "tx": 3,
+      "ty": 1,
+      "offset": 983040,
+      "length": 65536,
+      "sha256": "bc9b0156082f7e808b170ab598040c14ce2d5951639db9f9408e2dd3e9c78d9d"
+    },
+    {
+      "tx": 4,
+      "ty": 1,
+      "offset": 1048576,
+      "length": 65536,
+      "sha256": "5ffde78946d87dfc6def63757f0e3fe5143872144e67706ecf3d89da3d9626fd"
+    },
+    {
+      "tx": 5,
+      "ty": 1,
+      "offset": 1114112,
+      "length": 65536,
+      "sha256": "349d9cf9cb6663d557450a091b8d0b53a84ff861a8204c39b250d2631591cb12"
+    },
+    {
+      "tx": 6,
+      "ty": 1,
+      "offset": 1179648,
+      "length": 65536,
+      "sha256": "5462b33dc5465c9b5adb95b0e862526067e79e8ef5a0d76382fd31e1635761eb"
+    },
+    {
+      "tx": 7,
+      "ty": 1,
+      "offset": 1245184,
+      "length": 65536,
+      "sha256": "077af2f9c3c33a4cf2d8be8b3fc6e271edefd63f2148f75778ce727512c9adcc"
+    },
+    {
+      "tx": 8,
+      "ty": 1,
+      "offset": 1310720,
+      "length": 65536,
+      "sha256": "412025bc160ff0581e295a5b2f30c8de0c74c9d3182f98538359679cb4f2625d"
+    },
+    {
+      "tx": 9,
+      "ty": 1,
+      "offset": 1376256,
+      "length": 65536,
+      "sha256": "5125330335aaf24f9d556a87b0943d5f40b8978acb2fe67c9f0a8084e556d71a"
+    },
+    {
+      "tx": 10,
+      "ty": 1,
+      "offset": 1441792,
+      "length": 65536,
+      "sha256": "a5f2f1835237b07be5ae3ae7cdfc80b98e668fe7b9c6ba3a0ca9d3da153e8c84"
+    },
+    {
+      "tx": 11,
+      "ty": 1,
+      "offset": 1507328,
+      "length": 65536,
+      "sha256": "91b5ba7ff55930e7c5b746d2dd79176c966fd734a7662b3da2c9d7383832a737"
+    },
+    {
+      "tx": 0,
+      "ty": 2,
+      "offset": 1572864,
+      "length": 65536,
+      "sha256": "d7e73f49393b4b11c64447fc32031ccc542a60676ab76c1f85c3799bf90e31c9"
+    },
+    {
+      "tx": 1,
+      "ty": 2,
+      "offset": 1638400,
+      "length": 65536,
+      "sha256": "1cdfd99556be23591a5bc9c0d1472f17e41da01b713e25506a62a600815d49b9"
+    },
+    {
+      "tx": 2,
+      "ty": 2,
+      "offset": 1703936,
+      "length": 65536,
+      "sha256": "10d65cc005f403be597176786d7d53c210b9a5f12a07c95eeb5c2c46c11f8f35"
+    },
+    {
+      "tx": 3,
+      "ty": 2,
+      "offset": 1769472,
+      "length": 65536,
+      "sha256": "807c7e8edbe34bfa54e4751a80bf2c611b2d6ab1653264dcf43b9dd388ceaf06"
+    },
+    {
+      "tx": 4,
+      "ty": 2,
+      "offset": 1835008,
+      "length": 65536,
+      "sha256": "abab87dfb1b334a87b42afc66244887ba130f36ed1f937fd713c03ec87203161"
+    },
+    {
+      "tx": 5,
+      "ty": 2,
+      "offset": 1900544,
+      "length": 65536,
+      "sha256": "ea8b97c44a5ba6229c1aae4cbe67d869c758d8a2b9de1112ff47d6f338327d6f"
+    },
+    {
+      "tx": 6,
+      "ty": 2,
+      "offset": 1966080,
+      "length": 65536,
+      "sha256": "c14650d2b0585208a91ed598b03e3ee83868775ab277c2348d20fc2e2a01fdc8"
+    },
+    {
+      "tx": 7,
+      "ty": 2,
+      "offset": 2031616,
+      "length": 65536,
+      "sha256": "8147bbca45f2f3f991a6b31c0a20fd32f5934b2da01f68273cca0af7568c5974"
+    },
+    {
+      "tx": 8,
+      "ty": 2,
+      "offset": 2097152,
+      "length": 65536,
+      "sha256": "6fdf3022eb70b5a3682a30ac9ab960d7a9e6a80a4c83585d2d938bb95c69b3a3"
+    },
+    {
+      "tx": 9,
+      "ty": 2,
+      "offset": 2162688,
+      "length": 65536,
+      "sha256": "a081378f32a70ed75d16cb97a927db1e44881303ab4d0030ef95bb93023365ae"
+    },
+    {
+      "tx": 10,
+      "ty": 2,
+      "offset": 2228224,
+      "length": 65536,
+      "sha256": "28be7fa44aba90ce5be82503c4c408a3f56eae4b7d66457a61c63c9107102ab4"
+    },
+    {
+      "tx": 11,
+      "ty": 2,
+      "offset": 2293760,
+      "length": 65536,
+      "sha256": "1e35cb8c388809dd2b215b63b4185a1ba62c1816efabb1a121935d51b3cf08e1"
+    },
+    {
+      "tx": 0,
+      "ty": 3,
+      "offset": 2359296,
+      "length": 65536,
+      "sha256": "24da2454106f03806011ed24331bfd4d9f0f0bdaef15915eb6aed79f485f1bce"
+    },
+    {
+      "tx": 1,
+      "ty": 3,
+      "offset": 2424832,
+      "length": 65536,
+      "sha256": "1b30c9f0fa8615705f2b678133272421a1c8a6a5ddd5d8f36d896c0cfaa8faaf"
+    },
+    {
+      "tx": 2,
+      "ty": 3,
+      "offset": 2490368,
+      "length": 65536,
+      "sha256": "c50481f600e6d60755888d978c0a373ba5c0753c8f76abe903fc14c69c17c75f"
+    },
+    {
+      "tx": 3,
+      "ty": 3,
+      "offset": 2555904,
+      "length": 65536,
+      "sha256": "80606a87938a92134effa789e8976276547940cb6c8c01ecd0c74687ed533d7f"
+    },
+    {
+      "tx": 4,
+      "ty": 3,
+      "offset": 2621440,
+      "length": 65536,
+      "sha256": "e1c06398103c672a18cf5524a42369afa4f37899a73357a9df6afd87dfec1387"
+    },
+    {
+      "tx": 5,
+      "ty": 3,
+      "offset": 2686976,
+      "length": 65536,
+      "sha256": "707797005819161b0ed888641f194b16f0cb0f565d67f8bf991bf349f233c21d"
+    },
+    {
+      "tx": 6,
+      "ty": 3,
+      "offset": 2752512,
+      "length": 65536,
+      "sha256": "698c6489700ef6608434f5388fc9f9d7ea6e1730ca379add53011848de644e39"
+    },
+    {
+      "tx": 7,
+      "ty": 3,
+      "offset": 2818048,
+      "length": 65536,
+      "sha256": "bffab72148baf4b62c86aabab23f9c7573ec37c386d10aab466654ec560d15d1"
+    },
+    {
+      "tx": 8,
+      "ty": 3,
+      "offset": 2883584,
+      "length": 65536,
+      "sha256": "b05da8abaa746888bcb3cfa21d345d465c6585469c7f9ca375594700579bd26f"
+    },
+    {
+      "tx": 9,
+      "ty": 3,
+      "offset": 2949120,
+      "length": 65536,
+      "sha256": "8d7903eb6d5f49deddce02a3c0a1fb01471a8cb98b83dbbfbfeba16f80b2ae97"
+    },
+    {
+      "tx": 10,
+      "ty": 3,
+      "offset": 3014656,
+      "length": 65536,
+      "sha256": "03f4fbc40cb45e25d930bc617f5f7c46b5267ba842d5883de410b3b5a2e7d712"
+    },
+    {
+      "tx": 11,
+      "ty": 3,
+      "offset": 3080192,
+      "length": 65536,
+      "sha256": "efbb5341269ee96cd0aa2c8f86711cd745abc828e2d661a639217e91ac580f96"
+    },
+    {
+      "tx": 0,
+      "ty": 4,
+      "offset": 3145728,
+      "length": 65536,
+      "sha256": "9c104d38e1f41270daf1b7f9ce8ae3fdd62d062ef764abec269001e737a32870"
+    },
+    {
+      "tx": 1,
+      "ty": 4,
+      "offset": 3211264,
+      "length": 65536,
+      "sha256": "6b8646cf4b9ee214cc5ff274599a5a691ba3a18985785c4f2bde54e8a7e715b6"
+    },
+    {
+      "tx": 2,
+      "ty": 4,
+      "offset": 3276800,
+      "length": 65536,
+      "sha256": "43ebd21cdc723294adbd2c27e28ff2e526188fe277e83826523ea4030f7919d0"
+    },
+    {
+      "tx": 3,
+      "ty": 4,
+      "offset": 3342336,
+      "length": 65536,
+      "sha256": "7d0f493ffa44749de1d2f72d0a30e0d011b55b738fb9448d4fa3c46960d848df"
+    },
+    {
+      "tx": 4,
+      "ty": 4,
+      "offset": 3407872,
+      "length": 65536,
+      "sha256": "af757240f80740d0a82c6abfa2e8e67818fe4ccf5f13084121e438ddfd3f43b5"
+    },
+    {
+      "tx": 5,
+      "ty": 4,
+      "offset": 3473408,
+      "length": 65536,
+      "sha256": "b7c4e75a009ee2fb9220f632375365c26c277dfbd7a923afa49ef5d6028c5ccf"
+    },
+    {
+      "tx": 6,
+      "ty": 4,
+      "offset": 3538944,
+      "length": 65536,
+      "sha256": "6e3992efd8f8bd23f6b58ba6c9ce2f1aa950d90c72e32e7f029a56093f5ed75e"
+    },
+    {
+      "tx": 7,
+      "ty": 4,
+      "offset": 3604480,
+      "length": 65536,
+      "sha256": "1ee616b7fe3a0c0602ae75d12b1030b5824fedf372849fd2b356789ef1e808a9"
+    },
+    {
+      "tx": 8,
+      "ty": 4,
+      "offset": 3670016,
+      "length": 65536,
+      "sha256": "ee6f78a8fcfa3d5908b7da1cac2fb611f43603728d405ad60dd4e92fbd37f099"
+    },
+    {
+      "tx": 9,
+      "ty": 4,
+      "offset": 3735552,
+      "length": 65536,
+      "sha256": "b5fc97668b464fbe86849079dec8f7595fdc063817655306d2e811bfa8d5c055"
+    },
+    {
+      "tx": 10,
+      "ty": 4,
+      "offset": 3801088,
+      "length": 65536,
+      "sha256": "2bb55fa5f8174720b22e19793035e5eecb97fa5cf8a909b5798d924f8ce33922"
+    },
+    {
+      "tx": 11,
+      "ty": 4,
+      "offset": 3866624,
+      "length": 65536,
+      "sha256": "de5ded4904c83334799caa8de6bec7bff15190921837770f5aebd5d0bd4397bf"
+    },
+    {
+      "tx": 0,
+      "ty": 5,
+      "offset": 3932160,
+      "length": 65536,
+      "sha256": "7114e392736f8ca8f20479f34d9a4ed85d79281ce274ec5f95f290ac06b10dfa"
+    },
+    {
+      "tx": 1,
+      "ty": 5,
+      "offset": 3997696,
+      "length": 65536,
+      "sha256": "dcda0c1f6f18359a2e90c428f1a2464a6f7b8cba7df7f1df34b02737d7520bdc"
+    },
+    {
+      "tx": 2,
+      "ty": 5,
+      "offset": 4063232,
+      "length": 65536,
+      "sha256": "081896605ba1227e605d23bd54195634caad17a99a93d8d02d3dd245fa61f089"
+    },
+    {
+      "tx": 3,
+      "ty": 5,
+      "offset": 4128768,
+      "length": 65536,
+      "sha256": "ef58a427bd6817138412e79a43959ac22860d1527b150456dd7de199942135de"
+    },
+    {
+      "tx": 4,
+      "ty": 5,
+      "offset": 4194304,
+      "length": 65536,
+      "sha256": "b1af2b2403e03d11e0517998fbec9dea9ce79b12318825752dea249f862a7615"
+    },
+    {
+      "tx": 5,
+      "ty": 5,
+      "offset": 4259840,
+      "length": 65536,
+      "sha256": "2265377a95b21bca682763ab1115e016a33062b755cb236c9a961c306c7824ad"
+    },
+    {
+      "tx": 6,
+      "ty": 5,
+      "offset": 4325376,
+      "length": 65536,
+      "sha256": "5d38a7ad1b37af84534a235085f30fd956c8fc3461f82ba20a119b73dd5b1e0c"
+    },
+    {
+      "tx": 7,
+      "ty": 5,
+      "offset": 4390912,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    {
+      "tx": 8,
+      "ty": 5,
+      "offset": 4456448,
+      "length": 65536,
+      "sha256": "d31b8e0c13824385c38ed12ffdf62d017760d767ffd548de6216fc200661631a"
+    },
+    {
+      "tx": 9,
+      "ty": 5,
+      "offset": 4521984,
+      "length": 65536,
+      "sha256": "373f556d96a32bc03500b8e7b99c8f6e6ca8bc8d0b07f2a311fdcd4285d36969"
+    },
+    {
+      "tx": 10,
+      "ty": 5,
+      "offset": 4587520,
+      "length": 65536,
+      "sha256": "c86917b829abe9d0ea9ae3c13fbe8faab6313d0a03bcb6f743d6b157f2765118"
+    },
+    {
+      "tx": 11,
+      "ty": 5,
+      "offset": 4653056,
+      "length": 65536,
+      "sha256": "264efa2b0b44dc5afd348ab0f55f72c2601155e5f7f69e44b7d7527ca5a920e9"
+    },
+    {
+      "tx": 0,
+      "ty": 6,
+      "offset": 4718592,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    {
+      "tx": 1,
+      "ty": 6,
+      "offset": 4784128,
+      "length": 65536,
+      "sha256": "c1917c4e3ecce22ddc77cb1a066d48ebb0cabab9e50365a99ad8a1e5c4608543"
+    },
+    {
+      "tx": 2,
+      "ty": 6,
+      "offset": 4849664,
+      "length": 65536,
+      "sha256": "94f60d1209a036c445f48e5e500d6821b068a4c7e257c10a82ca6c88a8a7ad5d"
+    },
+    {
+      "tx": 3,
+      "ty": 6,
+      "offset": 4915200,
+      "length": 65536,
+      "sha256": "474c2645aa5b225bf6e68b704f2d681c4cba0de79328b83191f9303e6b98a063"
+    },
+    {
+      "tx": 4,
+      "ty": 6,
+      "offset": 4980736,
+      "length": 65536,
+      "sha256": "b24d88797d7cca63b80d1f46fe64d54784ebef6911f350ed8c2d5de2c2bb2d78"
+    },
+    {
+      "tx": 5,
+      "ty": 6,
+      "offset": 5046272,
+      "length": 65536,
+      "sha256": "272f81af3ec2312b163a78ab0d56297521e1e5cca8b8c9abb6a19fc601ece7ad"
+    },
+    {
+      "tx": 6,
+      "ty": 6,
+      "offset": 5111808,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    {
+      "tx": 7,
+      "ty": 6,
+      "offset": 5177344,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    {
+      "tx": 8,
+      "ty": 6,
+      "offset": 5242880,
+      "length": 65536,
+      "sha256": "ee510e03e709d48abff00503b66bc223e96f865e0f3e252dd6cb1d89cc9f8c6e"
+    },
+    {
+      "tx": 9,
+      "ty": 6,
+      "offset": 5308416,
+      "length": 65536,
+      "sha256": "21edc4a649ba1f01fd318886bbee6cc8e99b76dd9f3abeed34df839aed2abe39"
+    },
+    {
+      "tx": 10,
+      "ty": 6,
+      "offset": 5373952,
+      "length": 65536,
+      "sha256": "5e870b493dc62e681d08e8a55d1deb665b270b9a294ba0149274207e3da4a6a5"
+    },
+    {
+      "tx": 11,
+      "ty": 6,
+      "offset": 5439488,
+      "length": 65536,
+      "sha256": "d481aeceae3a28f33e9e34395eb77c86182ed856ab0c558ccaf31d8cccb46144"
+    },
+    {
+      "tx": 0,
+      "ty": 7,
+      "offset": 5505024,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    {
+      "tx": 1,
+      "ty": 7,
+      "offset": 5570560,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    {
+      "tx": 2,
+      "ty": 7,
+      "offset": 5636096,
+      "length": 65536,
+      "sha256": "36012f21b7cbc90f199b3b00622dcc71794f76bba6592b97b5ab772f8fc23b91"
+    },
+    {
+      "tx": 3,
+      "ty": 7,
+      "offset": 5701632,
+      "length": 65536,
+      "sha256": "a80de995a5204fa69726efab482cbaa84c1a3290a18ae43f337fff1f9a24df33"
+    },
+    {
+      "tx": 4,
+      "ty": 7,
+      "offset": 5767168,
+      "length": 65536,
+      "sha256": "77eb59dec8af72ca754289db69300226c773245f2ba3baeff6540923ccb981af"
+    },
+    {
+      "tx": 5,
+      "ty": 7,
+      "offset": 5832704,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    {
+      "tx": 6,
+      "ty": 7,
+      "offset": 5898240,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    {
+      "tx": 7,
+      "ty": 7,
+      "offset": 5963776,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    },
+    {
+      "tx": 8,
+      "ty": 7,
+      "offset": 6029312,
+      "length": 65536,
+      "sha256": "94ff03ec8b32dd1c8591c06700565563de9a14b56aee47d0411cc3d7e1d86d13"
+    },
+    {
+      "tx": 9,
+      "ty": 7,
+      "offset": 6094848,
+      "length": 65536,
+      "sha256": "783abb3a6db200b0dc5c65d8c5106ef3bb4eff011f3f381fd79f24a3986b2145"
+    },
+    {
+      "tx": 10,
+      "ty": 7,
+      "offset": 6160384,
+      "length": 65536,
+      "sha256": "dee033f93de2daeb08a7cf8252a8db35057302476ac125f002b00799ee3471df"
+    },
+    {
+      "tx": 11,
+      "ty": 7,
+      "offset": 6225920,
+      "length": 65536,
+      "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+    }
+  ],
+  "verification": {
+    "cells": 1572864,
+    "land": 699569,
+    "forest": 105482,
+    "lake": 14141,
+    "maxHeightRaw": 30066,
+    "positiveHeight": 699569,
+    "biomeCounts": [
+      887436,
+      21291,
+      139363,
+      51347,
+      29694,
+      154929,
+      101056,
+      54453,
+      109365,
+      4998,
+      18932
+    ],
+    "samples": [
+      {
+        "x": 329,
+        "y": 206,
+        "heightRaw": 8303,
+        "heightM": 1037.875,
+        "biome": 2,
+        "land": true,
+        "forest": false,
+        "lakeId": 0
+      },
+      {
+        "x": 334,
+        "y": 208,
+        "heightRaw": 6292,
+        "heightM": 786.5,
+        "biome": 2,
+        "land": true,
+        "forest": false,
+        "lakeId": 0
+      },
+      {
+        "x": 384,
+        "y": 209,
+        "heightRaw": 4019,
+        "heightM": 502.375,
+        "biome": 2,
+        "land": true,
+        "forest": false,
+        "lakeId": 0
+      },
+      {
+        "x": 127,
+        "y": 127,
+        "heightRaw": 0,
+        "heightM": 0,
+        "biome": 0,
+        "land": false,
+        "forest": false,
+        "lakeId": 0
+      },
+      {
+        "x": 128,
+        "y": 127,
+        "heightRaw": 0,
+        "heightM": 0,
+        "biome": 0,
+        "land": false,
+        "forest": false,
+        "lakeId": 0
+      },
+      {
+        "x": 127,
+        "y": 128,
+        "heightRaw": 0,
+        "heightM": 0,
+        "biome": 0,
+        "land": false,
+        "forest": false,
+        "lakeId": 0
+      },
+      {
+        "x": 128,
+        "y": 128,
+        "heightRaw": 0,
+        "heightM": 0,
+        "biome": 0,
+        "land": false,
+        "forest": false,
+        "lakeId": 0
+      },
+      {
+        "x": 1535,
+        "y": 1023,
+        "heightRaw": 0,
+        "heightM": 0,
+        "biome": 0,
+        "land": false,
+        "forest": false,
+        "lakeId": 0
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "heightRaw": 0,
+        "heightM": 0,
+        "biome": 0,
+        "land": false,
+        "forest": false,
+        "lakeId": 0
+      }
+    ]
+  }
+}
