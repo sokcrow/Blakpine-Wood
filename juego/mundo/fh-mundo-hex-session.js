@@ -116,8 +116,32 @@
       }
     }
 
+    const ids = routeIds(snapshot?.hexJourney);
+    return withSource({ carga, terrain, baseUrl, fetch, sha256, signal }, async (source, dispose, isDisposed) => {
+      const calibration = source.calibration;
+      const tiles = routeTiles([...ids], { hex, calibration, map });
+      await source.loadTiles(tiles, { signal });
+      signal?.throwIfAborted();
+      const provider = providerFactory.create({ hex, calibration, map, sampler: source.sampler });
+      for (const id of ids) check(provider.routeById(id)?.id === id, "ruta no canónica");
+      signal?.throwIfAborted();
+      const options = {
+        map, catalogs, saved: snapshot, engine, travel, clock, market, hex: provider,
+        startNodeId: "PB-MUI1"
+      };
+      let restoring = true;
+      if (typeof persist === "function") {
+        options.persist = record => !restoring && !isDisposed() && persist(record);
+      }
+      const session = await Red.openWorld(options);
+      signal?.throwIfAborted();
+      restoring = false;
+      return Object.freeze({ session, source, provider, dispose });
+    });
+  }
+
+  function routeIds(journey) {
     const ids = new Set();
-    const journey = snapshot?.hexJourney;
     if (journey?.progress) ids.add(journey.progress.routeId);
     if (journey?.offroad !== undefined) {
       check(Array.isArray(journey.offroad), "historial de campo");
@@ -127,7 +151,10 @@
       }
     }
     if (journey?.previous != null) ids.add(journey.previous.routeId);
+    return ids;
+  }
 
+  async function withSource({ carga, terrain, baseUrl, fetch, sha256, signal }, connect) {
     signal?.throwIfAborted();
     let source;
     source = await carga.open({
@@ -147,29 +174,81 @@
     try {
       signal?.throwIfAborted();
       signal?.addEventListener("abort", dispose, { once: true });
-      const calibration = source.calibration;
-      const tiles = routeTiles([...ids], { hex, calibration, map });
-      await source.loadTiles(tiles, { signal });
-      signal?.throwIfAborted();
-      const provider = providerFactory.create({ hex, calibration, map, sampler: source.sampler });
-      for (const id of ids) check(provider.routeById(id)?.id === id, "ruta no canónica");
-      signal?.throwIfAborted();
-      const options = {
-        map, catalogs, saved: snapshot, engine, travel, clock, market, hex: provider,
-        startNodeId: "PB-MUI1"
-      };
-      let restoring = true;
-      if (typeof persist === "function") {
-        options.persist = record => !restoring && !disposed && persist(record);
-      }
-      const session = await Red.openWorld(options);
-      signal?.throwIfAborted();
-      restoring = false;
-      return Object.freeze({ session, source, provider, dispose });
+      return await connect(source, dispose, () => disposed);
     } catch (error) {
       dispose();
       throw error;
     }
+  }
+
+  // El handle pertenece a la sesión Red, no al overlay. Tras dispose no se
+  // vuelve a vincular la misma sesión.
+  async function bind({ session, hex, providerFactory, carga, terrain, baseUrl, fetch, sha256, signal }) {
+    signal?.throwIfAborted();
+    const map = session?.map;
+    check(typeof session?.enableHex === "function" && !session.busy, "sesión");
+    return withSource({ carga, terrain, baseUrl, fetch, sha256, signal }, (source, dispose, isDisposed) => {
+      const calibration = source.calibration;
+      const context = { hex, calibration, map };
+      routeTiles([], context);
+      const provider = providerFactory.create({ ...context, sampler: source.sampler });
+
+      // Una nueva selección puede invalidar la caché anterior. El llamador
+      // debe revalidar la ruta antes de begin porque prepare no fija las teselas.
+      let preparing = false;
+      async function prepare(selection, requestSignal) {
+        check(!preparing, "preparación en curso");
+        preparing = true;
+        try {
+          return await prepareRoute(selection, requestSignal);
+        } finally {
+          preparing = false;
+        }
+      }
+
+      async function prepareRoute({ q, r, toNodeId = null }, requestSignal) {
+        function checkActive() {
+          signal?.throwIfAborted();
+          requestSignal?.throwIfAborted();
+          check(!isDisposed() && !session.busy, "sesión no disponible");
+        }
+        checkActive();
+        const snapshot = hexApi.hexSnapshot();
+        const { revision, position: { x, z }, progress } = snapshot;
+        check(progress == null || progress.status === "arrived", "viaje activo");
+        const status = progress?.status;
+        const routeId = progress?.routeId;
+        const destination = snapshot.toNodeId;
+        const nodeId = session.nodeId;
+        check(Number.isFinite(x) && Number.isFinite(z) && Number.isSafeInteger(q) &&
+          Number.isSafeInteger(r), "coordenadas");
+        const origin = nodeId == null ? null : provider.nodePosition(nodeId);
+        const from = origin?.x === x && origin.z === z ? nodeId : null;
+        const values = [x, z, from, q, r, toNodeId];
+        if (toNodeId !== null) {
+          const end = provider.nodePosition(toNodeId);
+          values.push(end.x, end.z);
+        }
+        const id = (toNodeId === null ? prefix : nodePrefix) + JSON.stringify(values);
+        const ids = routeIds(snapshot);
+        ids.add(id);
+        const tiles = routeTiles([...ids], context);
+        await source.loadTiles(tiles, { signal: requestSignal ?? signal });
+        checkActive();
+        const current = hexApi.hexSnapshot();
+        check(current.revision === revision && session.nodeId === nodeId &&
+          current.progress?.status === status && current.progress?.routeId === routeId &&
+          current.toNodeId === destination &&
+          current.position.x === x && current.position.z === z, "sesión desactualizada");
+        const route = provider.routeById(id);
+        check(route?.id === id, "ruta no canónica");
+        return route;
+      }
+
+      signal?.throwIfAborted();
+      const hexApi = session.enableHex(provider);
+      return Object.freeze({ session, hexApi, source, provider, prepare, dispose });
+    });
   }
 
   async function restoreCampaign({ dataUrl, MAP, PT, storage, saved, restoreId, ...openOptions }) {
@@ -213,5 +292,5 @@
     });
   }
 
-  return Object.freeze({ routeTiles, open, restoreCampaign });
+  return Object.freeze({ routeTiles, open, bind, restoreCampaign });
 });
