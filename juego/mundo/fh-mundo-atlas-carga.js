@@ -15,6 +15,7 @@
   const packHash = "3c6587f5f9e56759cb06e94cf3ccd6dc3094231dcb2f27794166d7438c809a11";
   const tileBytes = 65536;
   const packBytes = 6291456;
+  const regionalBiomes = ["pradera", "bosque", "colinas", "montana", "montaña", "costa", "ribera", "pantano"];
 
   function check(signal) {
     if (signal && signal.aborted) throw signal.reason || new DOMException("Carga cancelada", "AbortError");
@@ -105,10 +106,15 @@
       check(active);
       return digest;
     }
+    // Conservar la calibración verificada aunque el consumidor edite el objeto público.
+    const { metersPerAtlasUnit: scale, origin } = calibration || {};
+    const { x: originX, y: originY } = origin || {};
     let source = terrain.create(manifest, calibration, { sha256: checkedHash, capacity });
     const sampler = Object.freeze({
       getCellAtAtlas: (x, y) => source ? source.getCellAtAtlas(x, y) : null,
-      getCellAtMetric: (x, z) => source ? source.getCellAtMetric(x, z) : null
+      getCellAtMetric: (x, z) => source ? source.getCellAtMetric(x, z) : null,
+      sampleHeightMetric: (x, z) => source && typeof source.sampleHeightMetric === "function"
+        ? source.sampleHeightMetric(x, z) : null
     });
 
     async function tileData(offset, signal) {
@@ -188,13 +194,74 @@
       }
     }
 
+    async function prepareRegionalRelief({ originMetric, size, biome, halo = 0, signal } = {}) {
+      check(lifetime.signal);
+      if (signal !== undefined && (!signal || typeof signal.aborted !== "boolean" ||
+          typeof signal.addEventListener !== "function" || typeof signal.removeEventListener !== "function")) {
+        throw new TypeError("Se requiere una señal de cancelación válida");
+      }
+      check(signal);
+      if (!Array.isArray(originMetric) || originMetric.length !== 2 ||
+          !Number.isFinite(size) || size <= 0 || size > 512 ||
+          !Number.isFinite(halo) || halo < 0 || halo > 128 || !regionalBiomes.includes(biome)) {
+        throw new RangeError("Parámetros de relieve regional inválidos");
+      }
+      const ox = originMetric[0], oz = originMetric[1];
+      const half = size / 2;
+      const radius = half + halo;
+      function bounds(center, offset, limit) {
+        if (!Number.isFinite(center)) throw new RangeError("Origen regional inválido");
+        const min = center - radius, max = center + radius;
+        if (!Number.isFinite(min) || !Number.isFinite(max) ||
+            !(center - half < center && center < center + half)) {
+          throw new RangeError("Límites regionales no representables");
+        }
+        // Los centros son enteros. Incluso en un centro exacto T2 lee el vecino siguiente.
+        const first = Math.floor(offset + min / scale);
+        const last = Math.floor(offset + max / scale) + 1;
+        if (!(first >= 0 && last < limit)) throw new RangeError("Relieve fuera del atlas");
+        return { min, max, first, last };
+      }
+      const x = bounds(ox, originX, manifest.width);
+      const z = bounds(oz, originY, manifest.height);
+      const tiles = [];
+      for (let ty = Math.floor(z.first / 128); ty <= Math.floor(z.last / 128); ty++) {
+        for (let tx = Math.floor(x.first / 128); tx <= Math.floor(x.last / 128); tx++) {
+          tiles.push({ tx, ty });
+        }
+      }
+      if (tiles.length > capacity) throw new RangeError("Capacidad insuficiente para el relieve regional");
+      await loadTiles(tiles, { signal });
+      check(lifetime.signal);
+      check(signal);
+
+      // El raster solo acredita tierra seca a escala regional. Puede haber ríos locales.
+      for (let iy = z.first; iy <= z.last; iy++) {
+        for (let ix = x.first; ix <= x.last; ix++) {
+          const cell = sampler.getCellAtAtlas(ix, iy);
+          if (!cell || !Number.isFinite(cell.elevationMeters) || cell.land !== true || cell.lake !== 0 ||
+              !Number.isInteger(cell.biome) || cell.biome < 1 || cell.biome > 10) {
+            throw new RangeError("Celda regional ausente, húmeda o inválida");
+          }
+        }
+      }
+      const datumElevationM = sampler.sampleHeightMetric(ox, oz);
+      if (!Number.isFinite(datumElevationM)) throw new RangeError("Cota regional inválida");
+      function sampleHeightMetric(u, v) {
+        if (!Number.isFinite(u) || !Number.isFinite(v) ||
+            u < x.min || u > x.max || v < z.min || v > z.max) return null;
+        return sampler.sampleHeightMetric(u, v);
+      }
+      return Object.freeze({ originMetric: Object.freeze([ox, oz]), datumElevationM, biome, sampleHeightMetric });
+    }
+
     function dispose() {
       lifetime.abort();
       pack = null;
       source = null;
     }
 
-    return Object.freeze({ sampler, calibration, loadTiles, dispose });
+    return Object.freeze({ sampler, calibration, loadTiles, prepareRegionalRelief, dispose });
   }
 
   return Object.freeze({ open });
