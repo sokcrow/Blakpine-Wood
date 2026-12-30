@@ -32,11 +32,21 @@
   const arc = (a, b, k, rise = 0) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k * k + rise * 4 * k * (1 - k), a[2] + (b[2] - a[2]) * k];
 
   // Alturas originales en metros, por filas. El perímetro completo drena al exterior.
-  function buildHydrology({width, height, step, heights} = {}) {
+  function buildHydrology(options = {}) {
+    const {width, height, step, heights, stepX, stepZ, oceanMask} = options;
+    const coastal = 'stepX' in options || 'stepZ' in options || 'oceanMask' in options;
+    const positive = value => Number.isFinite(value) && value > 0;
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 3 || height < 3 ||
-        width * height > 262144 || !Number.isFinite(step) || step <= 0)
+        width * height > 262144 || (!coastal && !positive(step)))
       throw new RangeError('Dimensiones o paso inválidos');
     const n = width * height;
+    if (coastal) {
+      if ('step' in options || !positive(stepX) || !positive(stepZ) ||
+          !positive(stepX * stepZ * n))
+        throw new RangeError('Pasos costeros inválidos');
+      if (!(oceanMask instanceof Uint8Array) || oceanMask.length !== n)
+        throw new TypeError('Se requiere una máscara oceánica Uint8Array por celda');
+    }
     if (!(Array.isArray(heights) || ArrayBuffer.isView(heights)) || heights.length !== n)
       throw new TypeError('Se requiere una altura por celda');
     const filled = new Float64Array(n), depth = new Float64Array(n);
@@ -49,8 +59,10 @@
     function push(i, parent) {
       seen[i] = 1;
       downstream[i] = parent;
-      filled[i] = parent < 0 ? heights[i] : max(heights[i], filled[parent]);
-      depth[i] = filled[i] - heights[i];
+      if (!coastal || !oceanMask[i]) {
+        filled[i] = parent < 0 ? heights[i] : max(heights[i], filled[parent]);
+        depth[i] = filled[i] - heights[i];
+      }
       let k = size++;
       while (k > 0) {
         const p = (k - 1) >> 1;
@@ -80,7 +92,39 @@
       maxHeight = max(maxHeight, heights[i]);
     }
     if (!Number.isFinite(maxHeight - minHeight)) throw new RangeError('Rango de alturas no finito');
-    for (let i = 0; i < n; i++) if (border(i)) push(i, -1);
+    let landCount = n;
+    const seaDepthM = coastal ? new Float64Array(n) : null;
+    if (coastal) {
+      // El borde entero es mar conectado. Reutilizamos order como cola del flood4.
+      let tail = 0;
+      for (let i = 0; i < n; i++) {
+        if (oceanMask[i] > 1 || (oceanMask[i] && heights[i] > 0))
+          throw new RangeError('Celda oceánica inválida');
+        if (!border(i)) continue;
+        if (!oceanMask[i]) throw new RangeError('El borde debe ser oceánico');
+        seen[i] = 1;
+        order[tail++] = i;
+      }
+      const cardinal = [-width, -1, 1, width];
+      for (let k = 0; k < tail; k++) {
+        for (const delta of cardinal) {
+          const j = order[k] + delta;
+          // Los extremos de fila ya están marcados por ser borde.
+          if (j >= 0 && j < n && !seen[j] && heights[j] <= 0) {
+            seen[j] = 1;
+            order[tail++] = j;
+          }
+        }
+      }
+      landCount = n - tail;
+      for (let i = 0; i < n; i++) {
+        if (seen[i] !== oceanMask[i]) throw new RangeError('Máscara incompatible con la costa');
+        if (seen[i]) seaDepthM[i] = -heights[i];
+        else accumulation[i] = 1;
+      }
+      seen.fill(0);
+    }
+    for (let i = 0; i < n; i++) if (coastal ? oceanMask[i] : border(i)) push(i, -1);
     for (let k = 0; k < n; k++) {
       const i = order[k] = pop();
       for (const delta of offsets) {
@@ -90,17 +134,25 @@
     }
 
     // Cada destino inferior ya salió del montón. En plano se conserva el padre, también anterior.
-    accumulation.fill(1);
+    if (!coastal) accumulation.fill(1);
+    const distances = coastal ? offsets.map(delta => {
+      const dz = round(delta / width);
+      const distance = hypot((delta - dz * width) * stepX, dz * stepZ);
+      if (!positive(distance)) throw new RangeError('Distancia costera inválida');
+      return distance;
+    }) : null;
     for (let k = n - 1; k >= 0; k--) {
       const i = order[k];
-      if (border(i)) continue;
+      if (downstream[i] < 0) continue;
       let best = -1;
-      for (const delta of offsets) {
+      for (let d = 0; d < offsets.length; d++) {
+        const delta = offsets[d];
         const j = i + delta;
         if (filled[j] >= filled[i]) continue;
         // El paso común se cancela. Los vecinos se recorren por índice ascendente.
         const diagonal = abs(delta) !== 1 && abs(delta) !== width;
-        const slope = (filled[i] - filled[j]) / (diagonal ? Math.SQRT2 : 1);
+        const slope = (filled[i] - filled[j]) / (coastal ? distances[d] : diagonal ? Math.SQRT2 : 1);
+        if (coastal && !positive(slope)) throw new RangeError('Pendiente costera inválida');
         if (slope > best) {
           best = slope;
           downstream[i] = j;
@@ -127,7 +179,9 @@
       }
       basins.push({level, cells, spill: {from: start, to: downstream[start]}});
     }
-    return {filled, depth, downstream, accumulation, basins};
+    const result = {filled, depth, downstream, accumulation, basins};
+    if (coastal) Object.assign(result, {oceanMask: new Uint8Array(oceanMask), stepX, stepZ, seaDepthM, landCount});
+    return result;
   }
 
   // Perfil por celda sobre H1. Sólo un descenso real puede iniciar un cauce.
