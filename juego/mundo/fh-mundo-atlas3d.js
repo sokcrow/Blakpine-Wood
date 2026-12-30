@@ -283,7 +283,7 @@
       }
     }
 
-    function interpolate(x, z) {
+    function interpolate(x, z, requireNearest = false) {
       const { x: u, y: v } = calibration.metricToAtlas(origin.x + x * spacing, origin.z + z * spacing);
       const i = Math.floor(u);
       const j = Math.floor(v);
@@ -293,6 +293,11 @@
       const d = samples.get((i + 1) + "," + (j + 1));
       const dx = u - i;
       const dz = v - j;
+      // Para plantar, una muestra ausente no se sustituye por otra más lejana.
+      if (requireNearest) {
+        const closest = dz <= 0.5 ? (dx <= 0.5 ? a : b) : (dx <= 0.5 ? c : d);
+        if (!closest) return null;
+      }
       let nearest = null;
       let distance = Infinity;
       for (const [sample, du, dv] of [[a, dx, dz], [b, 1 - dx, dz], [c, dx, 1 - dz], [d, 1 - dx, 1 - dz]]) {
@@ -439,7 +444,11 @@
       return outlines.length / 3;
     }
 
-    return { prepare, draw, finish, heightAt, coast };
+    function sampleAt(localX, localZ) {
+      return interpolate(localX, localZ, true)?.sample;
+    }
+
+    return { prepare, draw, finish, heightAt, coast, sampleAt: source.organicForest === true ? sampleAt : null };
   }
 
   function landscapeGradient(THREE) {
@@ -560,23 +569,32 @@
     function decorate(tile) {
       seed = Math.imul(tile.q, 73856093) ^ Math.imul(tile.r, 19349663) ^ 0x9e3779b9;
       const phase = random() * Math.PI * 2;
-      if (tile.forest && trunks.count + 16 <= trunks.instanceMatrix.count) {
+      const organic = detail?.sampleAt;
+      const afterPhase = seed;
+      if ((organic || tile.forest) && trunks.count + 16 <= trunks.instanceMatrix.count) {
         // Perfil del pino de fh-mundo-lugar, reducido a escala de maqueta.
         for (let cluster = 0; cluster < 4; cluster++) {
-          const angle = phase + cluster * Math.PI / 2 + random() * 0.45;
-          const distance = 0.29 + random() * 0.085;
-          const trees = 2 + Math.floor(random() * 3);
+          const angle = organic ? random() * Math.PI * 2 : phase + cluster * Math.PI / 2 + random() * 0.45;
+          const distance = organic ? 0.08 + random() * 0.26 : 0.29 + random() * 0.085;
+          const trees = organic ? 4 : 2 + Math.floor(random() * 3);
+          const density = organic ? 0.25 + random() * 0.75 : 1;
           for (let k = 0; k < trees; k++) {
-            const azimuth = angle + k * 2.4;
-            const spread = k ? 0.09 + random() * 0.025 : 0;
+            const azimuth = angle + k * 2.4 + (organic ? random() * 0.7 : 0);
+            let spread = 0;
+            if (k) spread = organic ? 0.075 + random() * 0.06 : 0.09 + random() * 0.025;
             const x = Math.cos(angle) * distance + Math.cos(azimuth) * spread;
             const z = Math.sin(angle) * distance + Math.sin(azimuth) * spread;
-            const y = ground(tile, x, z);
-            const h = 0.145 + random() * 0.12;
+            const h = organic ? 0.13 + Math.floor(random() * 3) * 0.065 : 0.145 + random() * 0.12;
             const shade = 0.84 + random() * 0.35;
-            if (y === undefined) continue;
             const px = tile.localX + x;
             const pz = tile.localZ + z;
+            if (organic) {
+              if (random() >= density) continue;
+              const sample = detail.sampleAt(px, pz);
+              if (!sample?.forest || sample.water) continue;
+            }
+            const y = ground(tile, x, z);
+            if (y === undefined) continue;
             if (features && occupied(tile, px, pz, h * 0.25 + 0.01)) continue;
             instance(trunks, px, y + h * 0.14, pz, h, h, h, angle, 0x995e35, 1);
             for (let layer = 0; layer < 4; layer++) {
@@ -589,6 +607,8 @@
           }
         }
       }
+      // Fuera del bosque, el flujo original de detalles empieza justo tras la fase.
+      if (organic && !tile.forest) seed = afterPhase;
       const stony = tile.stony;
       const count = stony ? 5 : 3;
       for (let i = 0; i < count; i++) {
@@ -602,6 +622,7 @@
           if (rocks.count >= rocks.instanceMatrix.count) continue;
           const size = 0.024 + random() * 0.046;
           const shade = 0.86 + random() * 0.3;
+          if (organic && organic(tile.localX + x, tile.localZ + z)?.water !== false) continue;
           if (features && occupied(tile, tile.localX + x, tile.localZ + z, size)) continue;
           instance(rocks, tile.localX + x, y, tile.localZ + z, size, size * 0.85, size * 0.74,
             angle, 0xa2a4a6, shade);
@@ -609,6 +630,7 @@
           for (let blade = -1; blade <= 1; blade++) {
             const h = 0.028 + random() * 0.045;
             const shade = 0.78 + random() * 0.32;
+            if (organic && organic(tile.localX + x + blade * 0.014, tile.localZ + z)?.water !== false) continue;
             if (features && occupied(tile, tile.localX + x + blade * 0.014, tile.localZ + z, 0.014)) continue;
             const base = detail ? ground(tile, x + blade * 0.014, z) : y;
             if (base === undefined) continue;
