@@ -1379,8 +1379,19 @@
     return buildingCatalog.get(id) || null;
   }
 
-  function validateTerrainSegment(a,b,sampler,width=6) {
+  function validateTerrainSegment(a,b,sampler,width=6,options) {
     const fail=reason=>({ok:false,reason});
+    const primary=arguments.length>4;
+    if (primary) {
+      try {
+        if (!options || typeof options!=='object' || Object.getPrototypeOf(options)!==Object.prototype ||
+            Reflect.ownKeys(options).length!==1 ||
+            Object.getOwnPropertyDescriptor(options,'roadClass')?.value!=='primary') return fail('invalid');
+      } catch {
+        return fail('invalid');
+      }
+    }
+    const primaryLimit=.10-1e-9;
     const finite=Number.isFinite;
     const point=p=>Array.isArray(p) && p.length===2 && finite(p[0]) && finite(p[1]);
     if (!point(a) || !point(b) || !finite(width) || width<=0 ||
@@ -1411,7 +1422,10 @@
           const grade=sampler.grade ? sampler.grade(x,z) : ground.grade ??
             (n?.[1]>0 && [n[0],n[1],n[2]].every(finite) ? Math.hypot(n[0],n[2])/n[1] : NaN);
           if (!finite(grade) || grade<0) return fail('invalid');
-          if (grade>.12+1e-9 || (i>0 && Math.abs(ground.y-previous[j])>(.12+1e-9)*ds) ||
+          if (primary) {
+            if (grade>=primaryLimit || (i>0 && Math.abs(ground.y-previous[j])>=primaryLimit*ds) ||
+                (j>0 && Math.abs(ground.y-left)>=primaryLimit*dt)) return fail('slope');
+          } else if (grade>.12+1e-9 || (i>0 && Math.abs(ground.y-previous[j])>(.12+1e-9)*ds) ||
               (j>0 && Math.abs(ground.y-left)>(.12+1e-9)*dt)) return fail('slope');
           previous[j]=left=ground.y;
         }
