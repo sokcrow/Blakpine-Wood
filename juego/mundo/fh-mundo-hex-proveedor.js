@@ -38,7 +38,7 @@
     return [Math.min(a, b), Math.max(a, b)];
   }
 
-  function validateTerrain(sampler, start, end) {
+  function validateTerrain(sampler, start, end, hits) {
     // Un único vecino limita la caja a unas pocas celdas. Supercover por
     // intersección de intervalos en metros, sin redondear los extremos.
     const minX = originX + Math.floor(Math.min(start.x, end.x) / scale) - 1;
@@ -57,8 +57,55 @@
         check(x >= 0 && x <= lastX && y >= 0 && y <= lastY, "celda fuera del atlas");
         const cell = sampler.getCellAtAtlas(x, y);
         check(cell?.land === true && cell.lake === 0, "agua o terreno sin cargar");
+        if (hits && exit > enter) hits.push({ enter, exit, cell });
       }
     }
+  }
+
+  function biomeIds(cells) {
+    const ids = new Set();
+    for (const { biome } of cells) {
+      check(Number.isInteger(biome) && biome >= 0 && biome <= 10, "bioma");
+      ids.add(biome);
+    }
+    return Object.freeze([...ids].sort((a, b) => a - b));
+  }
+
+  function summarize(sampler, start, end) {
+    // Un mismo sentido de cálculo evita diferencias de redondeo en la vuelta.
+    const reverse = start.x > end.x || (start.x === end.x && start.z > end.z);
+    const hits = [];
+    validateTerrain(sampler, reverse ? end : start, reverse ? start : end, hits);
+    const lengthMeters = Math.hypot(end.x - start.x, end.z - start.z);
+    const cuts = [...new Set(hits.flatMap(hit => [hit.enter, hit.exit]))].sort((a, b) => a - b);
+    const segments = [];
+    let forestFraction = 0;
+    for (let i = 1; i < cuts.length; i++) {
+      const from = cuts[i - 1], to = cuts[i];
+      const cells = hits.filter(hit => hit.enter <= from && hit.exit >= to).map(hit => hit.cell);
+      check(cells.length && cells.every(cell => typeof cell.forest === "boolean"), "bosque");
+      const forest = cells.some(cell => cell.forest);
+      if (forest) forestFraction += to - from;
+      segments.push(Object.freeze({
+        lengthMeters: (to - from) * lengthMeters, biomeIds: biomeIds(cells), forest
+      }));
+    }
+
+    // Pendiente regional absoluta entre extremos, solo con cotas inequívocas.
+    const first = hits.filter(hit => hit.enter === 0);
+    const last = hits.filter(hit => hit.exit === 1);
+    let regionalGrade = null;
+    if (first.length === 1 && last.length === 1 && first[0] !== last[0]) {
+      const a = first[0].cell.elevationMeters, b = last[0].cell.elevationMeters;
+      if (Number.isFinite(a) && Number.isFinite(b) && a >= 0 && b >= 0) {
+        regionalGrade = Math.abs(b - a) / lengthMeters;
+      }
+    }
+    if (reverse) segments.reverse();
+    return Object.freeze({
+      lengthMeters, segments: Object.freeze(segments), biomeIds: biomeIds(hits.map(hit => hit.cell)),
+      forestFraction, regionalGrade
+    });
   }
 
   function create({ hex, calibration, map, sampler }) {
@@ -128,7 +175,12 @@
       return route;
     }
 
-    return Object.freeze({ calibrationId, nodePosition, prepare, routeById });
+    function terrainSummary(routeId) {
+      const [start, end] = routeById(routeId).polyline;
+      return summarize(sampler, start, end);
+    }
+
+    return Object.freeze({ calibrationId, nodePosition, prepare, routeById, terrainSummary });
   }
 
   return Object.freeze({ create });
