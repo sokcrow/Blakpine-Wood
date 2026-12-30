@@ -34,7 +34,13 @@
 
   // Qué tan alto está ahora: de pie, agachado o pecho a tierra.
   const stature = me => lerp(me.height * (1 - .40 * me.crouch), me.who?.size.flat || me.height * .27, me.prone || 0);
-  function walker(space, who, {at = [0, 0, 0], yaw = 0, roll = () => 1 + floor(Math.random() * 20), tell = () => {}} = {}) {
+  function walker(space, who, opts = {}) {
+    const {at = [0, 0, 0], yaw = 0, roll = () => 1 + floor(Math.random() * 20), tell = () => {}} = opts;
+    // Omitir bounds conserva el borde nativo. Si se indica, limita el centro del actor.
+    const bounded = 'bounds' in opts;
+    const {minX, maxX, minZ, maxZ} = bounded ? opts.bounds ?? {} : {};
+    if (bounded && (![minX, maxX, minZ, maxZ].every(Number.isFinite) || minX >= maxX || minZ >= maxZ))
+      throw new RangeError('bounds requiere límites finitos con minX < maxX y minZ < maxZ');
     const me = {pos: [...at], vel: [0, 0, 0], yaw, mode: 'ground', crouch: 0, low: false, height: who.height, tall: who.height, floor: {n: [0, 1, 0], s: null}, land: 0, lift: 0, offer: null, script: null, wall: null, balance: 0, peak: at[1], get who() { return who; }, set who(v) { who = v; }, speed: 0, pressed: 0,
       // El arma: armed = {side, two, time} si lleva una; drawn = si la quiere en la mano; draw = cuánto lleva desenvainado (0 a 1).
       armed: null, drawn: false, draw: 0, after: null, flung: null,
@@ -309,6 +315,8 @@
     const spine = [.42, 0, -.42], along = (p, yaw, k) => [p[0] + Math.sin(yaw) * k * tall, p[1], p[2] + Math.cos(yaw) * k * tall];
     function lay(at, yaw, pack) {
       const q = [...at], flat = who.size.flat + pack; for (let i = 0; i < 4; i++) for (const k of spine) { const c = along(q, yaw, k), x = c[0], z = c[2]; space.push(c, .17, [.27, flat - .05]); q[0] += c[0] - x; q[2] += c[2] - z; }
+      // Solo se limita el centro resuelto. Cabeza y pies pueden explorar el halo.
+      if (bounded) clipHorizontal(q);
       for (const k of spine) { const c = along(q, yaw, k), f = space.floorAt(c[0], c[2], q[1] + .4); if (Site.blocked(space, c[0], c[2], .14, q[1] + .27, q[1] + flat - .05)) return null; if (k >= 0 && space.roomAbove(c[0], max(f.y, q[1] - .3) + .04, c[2]) + .04 < flat - .02) return null; }
       return reachable([[at[0], at[1] + .3, at[2]], [q[0], q[1] + .3, q[2]]]) ? q : null;
     }
@@ -321,10 +329,23 @@
     }
     function crawling(dt, want, dx, dz) {
       const p = me.pos, x0 = p[0], z0 = p[2], yaw0 = me.yaw; me.low = false; me.roof = null; me.vel = [0, 0, 0]; me.speed = 0; me.slim = 0; me.tight = null; me.lean = 0; me.ledge = null; me.crouch = clamp(me.crouch + dt * 4, 0, .82);
-      if (!me.lying) { me.prone = max(0, me.prone - dt / .75); me.tilt *= me.prone; const f = support(p[0], p[2], p[1] + .3); if (abs(f.y - p[1]) < .45) p[1] = f.y; return; }
+      if (!me.lying) { me.prone = max(0, me.prone - dt / .75); me.tilt *= me.prone; const f = support(p[0], p[2], p[1] + .3); if (abs(f.y - p[1]) < .45) { p[1] = f.y; if (bounded) me.floor = f; } return; }
       const was = me.prone; me.prone = min(1, was + dt / .6); if (me.slide_) { const k = min(1, (me.prone - was) / max(1e-6, 1 - was)); p[0] += me.slide_[0] * k; p[2] += me.slide_[1] * k; me.slide_[0] *= 1 - k; me.slide_[1] *= 1 - k; me.yaw = turn(me.yaw, me.slide_[2], k); if (me.prone >= 1) me.slide_ = null; }
+      if (bounded && (p[0] !== x0 || p[2] !== z0)) {
+        clipHorizontal(p);
+        me.floor = support(p[0], p[2], p[1] + .3);
+        p[1] = me.floor.y;
+      }
       const pack = load(); let v = 0; if (want && me.prone > .85) { let a = ((atan2(dx, dz) - me.yaw) % (2 * PI) + 3 * PI) % (2 * PI) - PI; const back = abs(a) > 2.3; if (back) a -= Math.sign(a) * PI; me.yaw += clamp(a, -1.7 * dt, 1.7 * dt); v = who.walk * .5 * max(0, Math.cos(a)) ** 2 * want * (back ? -.7 : 1); }
-      const go = (v_, yaw) => { const s = v_ < 0 ? -1 : 1, q = [x0 + Math.sin(yaw) * v_ * dt, p[1], z0 + Math.cos(yaw) * v_ * dt], r = lay(q, yaw, pack); if (!r) return false; const f = support(r[0], r[2], p[1] + .3), h = along(r, yaw, .3 * s); if (p[1] - f.y > .4 || p[1] - space.floorAt(h[0], h[2], p[1] + .35).y > .6 || f.n[1] < STEEP) return false; p[0] = r[0]; p[2] = r[2]; p[1] = f.y; me.floor = f; return true; };
+      const go = (v_, yaw) => {
+        const s = v_ < 0 ? -1 : 1, q = [x0 + Math.sin(yaw) * v_ * dt, p[1], z0 + Math.cos(yaw) * v_ * dt];
+        if (bounded) clipHorizontal(q);
+        const r = lay(q, yaw, pack);
+        if (!r) return false;
+        const f = support(r[0], r[2], p[1] + .3), h = along(r, yaw, .3 * s);
+        if (p[1] - f.y > .4 || p[1] - space.floorAt(h[0], h[2], p[1] + .35).y > .6 || f.n[1] < STEEP) return false;
+        p[0] = r[0]; p[2] = r[2]; p[1] = f.y; me.floor = f; return true;
+      };
       if (want && me.prone > .85) { if (!go(v, me.yaw) && !go(v, yaw0)) { p[0] = x0; p[2] = z0; me.yaw = yaw0; } const c = along(p, me.yaw, .6); if (pack && !me.drawn && space.roomAbove(c[0], p[1] + .05, c[2]) + .05 < who.size.flat + pack) { me.drawn = true; me.unslung = true; say('angosto', {pack: true}); } }
       if (me.unslung) { const c = along(p, me.yaw, .62); if (min(...[c, p, along(p, me.yaw, -.62)].map(q => space.roomAbove(q[0], p[1] + .05, q[2]))) > who.size.flat + who.size.pack + .1) { if ((freed += dt) > .7) { me.unslung = false; me.drawn = false; } } else freed = 0; }
       me.speed = hypot(p[0] - x0, p[2] - z0) / max(dt, 1e-4); me.backing = v < 0; const y = k => { const c = along(p, me.yaw, k), f = space.floorAt(c[0], c[2], p[1] + .45); return clamp(f.y - p[1], -.5, .45); }; me.tilt += (atan2(y(.42) - y(-.42), .84 * tall) - me.tilt) * min(1, dt * 8);
@@ -337,6 +358,14 @@
     }
     // Cuánto se corre la cabeza al asomarse, en el mundo.
     me.lie = lie; me.shift = () => me.nook && me.lean > 0 && me.nook.side ? me.nook.off.map(v => v * me.lean * me.lean * (3 - 2 * me.lean)) : [0, 0, 0]; me.canPeek = look => me.mode === 'ground' && !me.lying && me.prone <= 0 && me.slim <= 0 && !!Site.nook(space, me.pos, look, {height: tall, eye: eyeOf()});
+    function clipAxis(p, axis, lo, hi) {
+      p[axis] = clamp(p[axis], lo, hi);
+      if ((p[axis] === lo && me.vel[axis] < 0) || (p[axis] === hi && me.vel[axis] > 0)) me.vel[axis] = 0;
+    }
+    function clipHorizontal(p) {
+      clipAxis(p, 0, minX, maxX);
+      clipAxis(p, 2, minZ, maxZ);
+    }
     function ground(dt, want, dx, dz, input) {
       if (me.lying || me.prone > 0) return crawling(dt, want, dx, dz); [dx, dz] = steer(dt, want, dx, dz); const sq = squeeze(dt, want, dx, dz), rise = peep(dt, want, input);
       const p = me.pos, gap = k => beneath(p[0] + dx * k, p[1], p[2] + dz * k, dx, dz), ahead = want ? min(gap(.3), gap(.55)) : 9, here = room(...p), tight = min(here, ahead), must = tight < tall * 1.01, need = must ? clamp((1 - (tight - .05) / tall) / .40, .3, 1.2) : 0;
@@ -351,7 +380,10 @@
         : input.run && me.crouch < .3 && !beamed ? who.run : who.walk;
       const top = (me.wet > tall * .22 ? .5 + .5 * clamp(1 - (me.wet / tall - .22) / .2, 0, 1) : 1) * pace * (beamed ? .7 : 1) * (space.mire ? space.mire(me.pos, me) : 1) * (me.vigor ?? 1) * (me.burden ?? 1) * min(1, want) * (me.tight && sq.k < 1 ? min(1, who.walk * sq.k / max(.1, input.run && me.crouch < .3 ? who.run : who.walk)) : 1), a = me.floor.n[1] < .95 && want ? clamp(1 - (-(me.floor.n[0] * dx + me.floor.n[2] * dz)) * .9, .45, 1.15) : 1, k = min(1, dt * 11);
       me.vel[0] += (dx * top * a - me.vel[0]) * k; me.vel[2] += (dz * top * a - me.vel[2]) * k; me.vel[1] = 0; ledge(dt, want, dx, dz, !!input.run); if (me.mode !== 'ground') return; const x0 = p[0], z0 = p[2]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt;
-      const h = H(), wall = space.push(p, sq.r, [.42, h * .5, h * .78, h - .07], undefined, true); let f = support(p[0], p[2], p[1] + .4);
+      if (bounded) clipHorizontal(p);
+      const h = H(), wall = space.push(p, sq.r, [.42, h * .5, h * .78, h - .07], undefined, true);
+      if (bounded) clipHorizontal(p);
+      let f = support(p[0], p[2], p[1] + .4);
       if (f.y > -1e8 && (f.n[1] < STEEP && !f.s && f.y > p[1] + .002)) { p[0] = x0; p[2] = z0; f = support(x0, z0, p[1] + .4); }
       me.speed = hypot(p[0] - x0, p[2] - z0) / max(dt, 1e-4); if (sq.yaw !== undefined) me.yaw = turn(me.yaw, sq.yaw, min(1, dt * 9)); else if (want) me.yaw = turn(me.yaw, atan2(dx, dz), min(1, dt * 10)); me.sidle = me.slim > 0 ? ((p[0] - x0) * Math.cos(me.yaw) - (p[2] - z0) * Math.sin(me.yaw)) / max(dt, 1e-4) : 0;
       if (p[1] - f.y > .42) { const l = !input.run && want && rungs(dx, dz); if (l?.top) { p[0] = x0; p[2] = z0; return descend(l.ladder); } me.mode = 'air'; me.peak = p[1]; me.jumped = null; const v = max(hypot(me.vel[0], me.vel[2]), .8); if (hypot(me.vel[0], me.vel[2]) > .2) { const l = hypot(me.vel[0], me.vel[2]); me.vel[0] *= v / l; me.vel[2] *= v / l; } return; }
@@ -374,7 +406,17 @@
     function air(dt, want, dx, dz, input = {}) {
       me.airborne = (me.airborne || 0) + dt; if (me.clipped) me.aloft = false; else if (who.glide && !me.aloft && (input.act && me.airborne > .22 && me.vel[1] < 1.4)) { me.aloft = true; me.float = 0; say('vuelo', {fly: who.fly > 0}); } if (me.aloft) soar(dt, want, dx, dz, input);
       const p = me.pos; me.vel[1] -= G * dt; const c = want && !me.aloft ? 2.4 * dt : 0; me.vel[0] += dx * c; me.vel[2] += dz * c; const v = hypot(me.vel[0], me.vel[2]); const cap = me.aloft ? max(6.4, who.fly * 1.05) : 6.4; if (v > cap) { me.vel[0] *= cap / v; me.vel[2] *= cap / v; }
-      const was = [p[0], p[2]]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt; me.speed = v; me.peak = max(me.peak, p[1]); me.crouch = max(0, me.crouch - dt * 4); const wall = space.push(p, R, [.12, tall * .4, tall * .75, tall - .1]); if (!reachable([[was[0], p[1] + tall * .5, was[1]], [p[0], p[1] + tall * .5, p[2]]])) { p[0] = was[0]; p[2] = was[1]; me.vel[0] = me.vel[2] = 0; } if (wall) { const d = me.vel[0] * wall.n[0] + me.vel[2] * wall.n[2]; if (d < 0) { me.vel[0] -= wall.n[0] * d; me.vel[2] -= wall.n[2] * d; } }
+      const was = [p[0], p[2]]; p[0] += me.vel[0] * dt; p[2] += me.vel[2] * dt;
+      if (bounded) clipHorizontal(p);
+      me.speed = v; me.peak = max(me.peak, p[1]); me.crouch = max(0, me.crouch - dt * 4);
+      const wall = space.push(p, R, [.12, tall * .4, tall * .75, tall - .1]);
+      if (bounded) clipHorizontal(p);
+      if (!reachable([[was[0], p[1] + tall * .5, was[1]], [p[0], p[1] + tall * .5, p[2]]])) { p[0] = was[0]; p[2] = was[1]; me.vel[0] = me.vel[2] = 0; } if (wall) { const d = me.vel[0] * wall.n[0] + me.vel[2] * wall.n[2]; if (d < 0) { me.vel[0] -= wall.n[0] * d; me.vel[2] -= wall.n[2] * d; } }
+      if (bounded) {
+        // La normal de una pared oblicua puede volver a empujar hacia el borde.
+        clipHorizontal(p);
+        me.speed = hypot(me.vel[0], me.vel[2]);
+      }
       if (me.vel[1] > 0) { const up = room(...p); if (up < tall + me.vel[1] * dt) { me.vel[1] = 0; p[1] += max(0, up - tall - .01); } }
       if (!me.aloft && rest <= 0 && me.vel[1] < 2.2 && !noClimb(wall?.s)) { const gx = want ? dx : Math.sin(me.yaw), gz = want ? dz : Math.cos(me.yaw), o = probe(gx, gz, R + .3); if (o) { if (o.rise > tall * .62 && o.rise <= who.reach + .06 && o.room > tall * .5) return hang(o); if (o.rise <= tall * .62 && o.rise > .35 && o.room > tall * .55 && me.vel[1] < 0) return up(o); if (o.grip && want && o.rise > who.reach && (passed.has(o.s) || who.free || 10 + who.athletics >= slick(o.grip, o).dc)) return void cling(o); } }
       const y = p[1] + me.vel[1] * dt, f = support(p[0], p[2], p[1] + .3), sea = level(p[0], p[2]); if (sea - f.y > tall * .72 && y < sea - tall * .4) { p[1] = y; return plunge(sea); } if (me.vel[1] <= 0 && y <= f.y) { p[1] = f.y; me.floor = f; me.mode = 'ground'; const drop = me.peak - f.y, feet = drop / FT; me.land = clamp(-me.vel[1] / 9, .12, 1); me.vel[1] = 0; rest = .12; me.lift = 0; if (feet >= 10) say('caida', {feet: Math.round(feet), dice: min(20, floor(feet / 10))}); else say('aterriza', {force: me.land}); } else p[1] = y;
@@ -603,9 +645,20 @@
       if (!me.armed) return; const calm = me.mode === 'script' || me.mode === 'door' ? 0 : 1; me.draw = clamp(me.draw + (me.drawn ? 1 : -1) * dt / (me.armed.time || .8) * calm, 0, 1);
       if (me.after && me.draw <= 0) { const a = me.after; me.after = null; if (me.mode === 'ground') act(a.want, a.dx, a.dz, a.run); }
     }
+    // Otros modos (guiones, nado, escalera...) también pueden desplazar o sustituir pos.
+    function edges(start, dt) {
+      if (bounded) {
+        const [x, , z] = me.pos;
+        clipHorizontal(me.pos);
+        if (x !== me.pos[0] || z !== me.pos[2])
+          me.speed = hypot(me.pos[0] - start[0], me.pos[2] - start[2]) / max(dt, 1e-4);
+        return;
+      }
+      const m = who.bound; if (m) { me.pos[0] = clamp(me.pos[0], -m, m); me.pos[2] = clamp(me.pos[2], -m, m); }
+    }
     // input: x,z hacia dónde (de -1 a 1, en el mundo), v (subir o bajar en escalera, sin importar la cámara), run, crouch, act (mantener o soltar: cuenta al apretar), swing (cuánto se mueve la puerta que se tiene agarrada).
-    const edges = () => { const m = who.bound; if (m) { me.pos[0] = clamp(me.pos[0], -m, m); me.pos[2] = clamp(me.pos[2], -m, m); } };
     function step(dt, input = {}) {
+      const start = bounded && [...me.pos];
       // Si se interrumpe el piloto por conversación, peligro o cambio de plan, ceder el turno.
       if (me.doorTurn && (me.doorTurn.absent += dt) > .6) me.doorTurn.cancel();
       // Las coordenadas de ruta se mantienen en el piso. El cuerpo sube por peldaños.
@@ -653,7 +706,7 @@
         act(go, fx, fz, !!input.run, input.swing !== undefined);
         if (input.tidy && me.task?.shut) me.task.tidy = true;
       }
-      if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz, input); else if (me.mode === 'climb') climb(dt, me.armed && me.draw > 0 ? 0 : go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt, input, go, dx, dz); else if (me.mode === 'swim') swim(dt, go, dx, dz, input); else if (me.mode === 'rest') resting(dt, go); else if (me.mode === 'hang') me.armed && me.draw > 0 ? hanging(dt, 0, 0, 0, {}) : hanging(dt, go, dx, dz, input); else scripted(dt); edges();
+      if (me.mode === 'ground') ground(dt, go, dx, dz, input); else if (me.mode === 'air') air(dt, go, dx, dz, input); else if (me.mode === 'climb') climb(dt, me.armed && me.draw > 0 ? 0 : go, dx, dz); else if (me.mode === 'ladder') ladder(dt, go, dx, dz, input); else if (me.mode === 'door') dooring(dt, input, go, dx, dz); else if (me.mode === 'swim') swim(dt, go, dx, dz, input); else if (me.mode === 'rest') resting(dt, go); else if (me.mode === 'hang') me.armed && me.draw > 0 ? hanging(dt, 0, 0, 0, {}) : hanging(dt, go, dx, dz, input); else scripted(dt); edges(start, dt);
       if (me.mode !== 'air') { me.aloft = false; me.airborne = 0; } if (me.mode !== 'ground') me.balance = max(0, me.balance - dt * 5); me.offer = offer(fx, fz); return me;
     }
     me.releaseDoor = () => {
@@ -663,7 +716,7 @@
       me.task = null; me.backing = false;
       if (me.mode === 'door') me.mode = 'ground';
     };
-    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { me.releaseDoor(); O.release(me); me.approach = null; if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; const f = support(p[0], p[2], p[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
+    me.step = step; me.sheathe = sheathe; me.busyHand = () => busy() ? me.armed.side : null; me.offerAt = offer; me.sit = sit; me.rise = rise; me.rug = rug; me.shore = shore; me.put = (p, y = me.yaw) => { me.releaseDoor(); O.release(me); me.approach = null; if (me.rest) { me.rest.seat.by = null; me.rest = null; } me.wet = me.sunk = 0; me.under = me.diving = false; me.pos = [...p]; me.yaw = y; me.vel = [0, 0, 0]; if (bounded) clipHorizontal(me.pos); me.mode = 'ground'; me.script = me.tight = me.nook = null; me.lying = false; me.prone = me.slim = me.lean = me.tilt = 0; const f = support(me.pos[0], me.pos[2], me.pos[1] + .5); me.pos[1] = f.y; me.floor = f; me.peak = f.y; me.lift = 0; };
     me.put(at); return me;
   }
 
