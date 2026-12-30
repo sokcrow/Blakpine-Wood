@@ -404,6 +404,58 @@
     }
     return {things,marks,spots,signs,gates,...(market && {marketAccess:market.access})};
   }
+  function regionalVillaNativeContext(input) {
+    try {
+      const {node,plan,regionalRelief,Lugar,api}=input??{};
+      if (typeof api?.validateTerrainSegment!=='function' || typeof Lugar?.certifySlopeDisk!=='function' ||
+          typeof Lugar?.certifyDryDisk!=='function') return null;
+      const raw=landDraft(node,plan,{regionalVillaV1:true,regionalRelief});
+      const sceneScale=plan.scale, sampler=Lugar.terrain(raw);
+      if (typeof sampler?.ground!=='function' || typeof sampler.water!=='function' ||
+          sampler.size!==raw.size) return null;
+      const {temperatureC,materials}=plan.environment;
+      if (!Number.isFinite(temperatureC) || !Array.isArray(materials)) return null;
+      const L=logic(temperatureC), Z=ZONES[siteParams(node,plan).zone];
+      const nativeKits={}, footprints={};
+      for (const service of ['home','posada','herreria']) {
+        const lot={x:0,z:0,yaw:0,type:'residencial',service:service==='home'?undefined:service};
+        const {w,d,doors}=siteHouse(lot,0,false,L,Z,materials);
+        const front=doors.find(o=>o.side===2);
+        if (!front) return null;
+        const {side,at,w:width=1.15}=front;
+        if (![w,d,at,width].every(Number.isFinite) || w<=0 || d<=0 || width<=0 || width>2 ||
+            width/2>Math.min(at,1-at)*w) return null;
+        nativeKits[service]={w,d,door:{side,at,w:width}};
+        footprints[service]=siteFootprint(node,plan,Lugar,service,{graph:true,type:lot.type});
+        if (!footprints[service]) return null;
+      }
+      function certifyCore(x,z,r,minNormalY) {
+        return Number.isFinite(minNormalY) && minNormalY>0 && minNormalY<=1 &&
+          Lugar.certifySlopeDisk({land:sampler,x,z,r,minNormalY})===true &&
+          Lugar.certifyDryDisk({land:sampler,x,z,r,pools:[]})===true;
+      }
+      function clearCorridor(points,scale,clearance) {
+        const {widthMain,approachMeters=0}=clearance??{};
+        if (scale!==sceneScale || !Array.isArray(points) || points.length<2 ||
+            !Number.isFinite(widthMain) || widthMain<=0 || approachMeters!==0) return false;
+        let prev;
+        for (const p of points) {
+          if (!Array.isArray(p) || p.length!==2 ||
+              ![...p].every(v=>Number.isFinite(v) && v>=0 && v<=1)) return false;
+          const next=p.map(v=>(v-.5)*scale);
+          if (prev && api.validateTerrainSegment(prev,next,sampler,widthMain)?.ok!==true) return false;
+          prev=next;
+        }
+        return true;
+      }
+      const dryMask=(x,z)=>Number.isFinite(x) && Number.isFinite(z) &&
+        Math.max(Math.abs(x),Math.abs(z))<=sampler.half && sampler.water(x,z)===-Infinity;
+      const roadContext={sampler,dryMask,certifyCore,certifyCorridorDisk:certifyCore,clearCorridor};
+      return {raw,sampler,nativeKits,footprints,roadContext,clearCorridor};
+    } catch {
+      return null;
+    }
+  }
   function roadContext(node, plan, api, Lugar, options={}) {
     const raw=landDraft(node,plan);
     if (!raw) return null;
@@ -1395,5 +1447,5 @@
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, gardenKit, worldSite, selectSiteThings, siteObstacles, siteFootprint, localFoundationMark, landDraft, roadContext, perimeterThings, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, gardenKit, worldSite, selectSiteThings, siteObstacles, siteFootprint, localFoundationMark, landDraft, roadContext, regionalVillaNativeContext, perimeterThings, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });
