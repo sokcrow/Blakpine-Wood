@@ -1028,13 +1028,51 @@
       }
       if(lots.reason!==null||!required.every(s=>lots.buildings.some(b=>b.service===s.id))||!targets.every((n,i)=>lots.buildings.filter(b=>b.district===i).length>=n))return fail(lots.reason||'district_deficit',{deficits:lots.deficits,added});
       const draft={reason:null,legacyFallback:false,geometry:{...geometry,roadGraph:graph},buildings:lots.buildings,targets,required:required.map(s=>s.id),added};
-       if(options.coverageStreets===true)draft.coverageDraft=coverageStreetDraft(draft,node,{...options,_coverageScale:scale},sampler,required,maxGrade);
+       if(options.coverageStreets===true){
+         draft.coverageDraft=coverageStreetDraft(draft,node,{...options,_coverageScale:scale},sampler,required,maxGrade);
+         if(options.coveragePasses>1){
+           const accepted=draft.coveragePassDrafts=[];
+           let previous=draft.coverageDraft;
+           while(accepted.length<options.coveragePasses){
+             if(previous.reason!==null){
+               draft.coverageStopReason=previous.reason;
+               break;
+             }
+             const {eligibleBefore,eligibleAfter}=previous.coverage;
+             const buildings=previous.buildings;
+             if(eligibleAfter>=eligibleBefore||accepted.length &&
+                eligibleBefore!==accepted.at(-1).coverage.eligibleAfter){
+               draft.coverageStopReason='no_coverage_improvement';
+               break;
+             }
+             if(buildings.length < (accepted.at(-1)?.buildings.length ?? draft.buildings.length)){
+               draft.coverageStopReason='lot_regression';
+               break;
+             }
+             if(!required.every(s=>buildings.filter(b=>b.service===s.id).length===1)||
+                !targets.every((n,i)=>buildings.filter(b=>b.district===i).length>=n)){
+               draft.coverageStopReason='district_deficit';
+               break;
+             }
+             accepted.push(previous);
+             if(buildings.length>=options.maxLots){
+               draft.coverageStopReason='technical_cap';
+               break;
+             }
+             if(accepted.length<options.coveragePasses)
+               previous=coverageStreetDraft({...previous,targets:[...targets]},node,{...options,_coverageScale:scale},sampler,required,maxGrade);
+           }
+         }
+       }
        if(options.widthProfile!==undefined){const base=options.coverageStreets===true?draft.coverageDraft:draft;draft.widthDraft=base?.reason===null?streetWidthDraft(base,node,options,sampler,required,targets,maxGrade,scale):{reason:'coverage_required',retainsPreviousDraft:true};}
        return draft;
     }catch{return fail('terrain_error');}
   }
 
   function plan(worldId,node,template=null,options={}) {
+    const passes=options?.coveragePasses;
+    if(passes!==undefined && (options.coverageStreets!==true || !Number.isInteger(passes) || passes<1 || passes>4))
+      throw new RangeError('invalid_coverage_passes');
     const urbanAreaTargetM2=options?.urbanAreaTargetM2;
     const urban=urbanAreaTargetM2!==undefined;
     if (urban) {
