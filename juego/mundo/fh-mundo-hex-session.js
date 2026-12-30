@@ -103,5 +103,74 @@
     }));
   }
 
-  return Object.freeze({ routeTiles });
+  async function open({ map, catalogs, saved, engine, travel, hex, providerFactory, carga,
+    terrain, baseUrl, fetch, sha256, clock, market, persist, signal, Red }) {
+    signal?.throwIfAborted();
+    const snapshot = structuredClone(saved);
+    if (snapshot != null) {
+      check(snapshot.worldId === identity.worldId && snapshot.mode === "eirden" &&
+        typeof snapshot.nodeId === "string" && map.nodeById.get(snapshot.nodeId)?.id === snapshot.nodeId,
+        "partida de Eirden");
+      if (Object.hasOwn(snapshot, "hexJourney")) {
+        check(snapshot.hexJourney?.calibrationId === calibrationId, "calibración de partida");
+      }
+    }
+
+    const ids = new Set();
+    const journey = snapshot?.hexJourney;
+    if (journey?.progress) ids.add(journey.progress.routeId);
+    if (journey?.offroad !== undefined) {
+      check(Array.isArray(journey.offroad), "historial de campo");
+      for (const arrival of journey.offroad) {
+        ids.add(arrival?.routeId);
+        check(ids.size <= maxRoutes, "lista");
+      }
+    }
+    if (journey?.previous != null) ids.add(journey.previous.routeId);
+
+    signal?.throwIfAborted();
+    let source;
+    source = await carga.open({
+      baseUrl, sha256, terrain, capacity: maxTiles,
+      fetch: signal && typeof fetch === "function"
+        ? (url, options = {}) => fetch(url, source ? options : { ...options, signal })
+        : fetch
+    });
+    let disposed = false;
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      signal?.removeEventListener("abort", dispose);
+      source.dispose();
+    }
+
+    try {
+      signal?.throwIfAborted();
+      signal?.addEventListener("abort", dispose, { once: true });
+      const calibration = source.calibration;
+      const tiles = routeTiles([...ids], { hex, calibration, map });
+      await source.loadTiles(tiles, { signal });
+      signal?.throwIfAborted();
+      const provider = providerFactory.create({ hex, calibration, map, sampler: source.sampler });
+      for (const id of ids) check(provider.routeById(id)?.id === id, "ruta no canónica");
+      signal?.throwIfAborted();
+      const options = {
+        map, catalogs, saved: snapshot, engine, travel, clock, market, hex: provider,
+        startNodeId: "PB-MUI1"
+      };
+      let restoring = true;
+      if (typeof persist === "function") {
+        options.persist = record => !restoring && !disposed && persist(record);
+      }
+      const session = await Red.openWorld(options);
+      signal?.throwIfAborted();
+      restoring = false;
+      return Object.freeze({ session, source, provider, dispose });
+    } catch (error) {
+      dispose();
+      throw error;
+    }
+  }
+
+  return Object.freeze({ routeTiles, open });
 });
