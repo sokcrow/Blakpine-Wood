@@ -328,6 +328,65 @@
       check(previous && previous.status !== 'arrived', 'viaje inactivo');
       return travel.advanceHexTravel(route, previous, request.action);
     }
+    function readHexTerrainEnvelope(data, route, offroadRoutes, travel) {
+      function requireTerrain(condition, field) {
+        if (!condition) throw new RangeError('Viaje hexagonal inválido: ' + field);
+      }
+      function exact(value, keys) {
+        requireTerrain(value && typeof value === 'object' && !Array.isArray(value) &&
+          Reflect.ownKeys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key)), 'campos de coste');
+      }
+      function cloneCost(value, segmentRoute) {
+        exact(value, ['policyId', 'lengthMeters', 'segments', 'effectiveMeters']);
+        const {policyId, lengthMeters, segments, effectiveMeters} = value;
+        requireTerrain(Array.isArray(segments), 'segments');
+        const copies = [];
+        for (let i = 0; i < segments.length; i++) {
+          requireTerrain(Object.hasOwn(segments, i), 'segments');
+          const segment = segments[i];
+          exact(segment, ['lengthMeters', 'coefficient', 'effectiveMeters']);
+          copies.push(Object.freeze({lengthMeters: segment.lengthMeters, coefficient: segment.coefficient,
+            effectiveMeters: segment.effectiveMeters}));
+        }
+        const cost = Object.freeze({policyId, lengthMeters, segments: Object.freeze(copies), effectiveMeters});
+        travel.advanceHexTravel(segmentRoute, travel.startHexTravel(segmentRoute), {type: 'rest', minutes: 0}, cost);
+        return cost;
+      }
+
+      requireTerrain(data?.version === 1 || data?.version === 2, 'version');
+      const weighted = data.version === 2;
+      requireTerrain(Object.hasOwn(data, 'terrainCost') === weighted &&
+        Object.hasOwn(data, 'offroadTerrainCosts') === weighted, 'terrainCost');
+      requireTerrain(Array.isArray(offroadRoutes) && Array.isArray(data.offroad) &&
+        data.offroad.length === offroadRoutes.length, 'offroad');
+      const history = weighted ? data.offroadTerrainCosts : undefined;
+      requireTerrain(!weighted || (Array.isArray(history) && history.length === offroadRoutes.length), 'offroadTerrainCosts');
+      const cost = weighted ? cloneCost(data.terrainCost, route) : undefined;
+      const offroadCosts = [];
+      for (let i = 0; i < offroadRoutes.length; i++) {
+        requireTerrain(Object.hasOwn(offroadRoutes, i) && Object.hasOwn(data.offroad, i) &&
+          (!weighted || Object.hasOwn(history, i)), 'offroad');
+        const arrival = data.offroad[i];
+        requireTerrain(arrival?.status === 'arrived', 'llegada');
+        const saved = weighted ? history[i] : null;
+        const priorCost = saved === null ? undefined : cloneCost(saved, offroadRoutes[i]);
+        travel.advanceHexTravel(offroadRoutes[i], arrival, {type: 'rest', minutes: 0}, priorCost);
+        offroadCosts.push(priorCost);
+      }
+      travel.advanceHexTravel(route, data.progress, {type: 'rest', minutes: 0}, cost);
+      return Object.freeze({cost, offroadCosts: Object.freeze(offroadCosts)});
+    }
+    function replayHexTerrain(route, request, previous, cost, travel) {
+      if (!request || typeof request !== 'object') throw new RangeError('Solicitud de viaje inválida');
+      if (!Object.hasOwn(request, 'action')) {
+        if (previous !== null || request.routeId !== route?.id) throw new RangeError('Inicio inválido');
+        return travel.advanceHexTravel(route, travel.startHexTravel(route), {type: 'rest', minutes: 0}, cost);
+      }
+      if (!previous || previous.status === 'arrived' || Object.hasOwn(request, 'routeId')) {
+        throw new RangeError('Viaje inactivo o solicitud inválida');
+      }
+      return travel.advanceHexTravel(route, previous, request.action, cost);
+    }
     function makeReceipt(request, revision, nodeId, outcome) {
       return {operationId: request.operationId, revision, nodeId, ...outcome};
     }
