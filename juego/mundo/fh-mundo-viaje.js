@@ -233,10 +233,42 @@
       elapsedMinutes: 0, status: 'moving', pendingEventId: null};
   }
 
-  // move requiere minutes, pace, terrainFactor y mountFactor (1 sin montura).
+  function terrainSpans(cost, lengths) {
+    requireHex(cost?.policyId === 'eirden-terrain-cost-v1' && lengths.length === 1, 'terrainCost');
+    const {segments, lengthMeters, effectiveMeters} = cost;
+    requireHex(Array.isArray(segments) && segments.length > 0 && segments.length <= 4096, 'segments');
+    const positive = value => Number.isFinite(value) && value > 0;
+    const matches = (value, expected) => positive(value) && Math.abs(value - expected) <= 1e-7;
+    requireHex(matches(lengthMeters, lengths[0]), 'lengthMeters');
+
+    const spans = [];
+    let end = 0, effort = 0, normalizedEffort = 0;
+    for (const segment of segments) {
+      const {lengthMeters: length, coefficient, effectiveMeters: effective} = segment || {};
+      requireHex(positive(length) && (coefficient === 1 || coefficient === 2), 'segment');
+      requireHex(matches(effective, length * coefficient), 'segment.effectiveMeters');
+      const sum = end + length;
+      requireHex(sum > end, 'precisión de segmento');
+      // La geometría fija la llegada incluso si la suma difiere por unos ulps.
+      const boundary = spans.length + 1 === segments.length ? lengths[0] : sum;
+      requireHex(boundary > end, 'orden de segmentos');
+      const normalized = (boundary - end) * coefficient;
+      requireHex(matches(effective, normalized), 'segment.effectiveMeters');
+      normalizedEffort += normalized;
+      effort += length * coefficient;
+      spans.push({end: boundary, coefficient});
+      end = sum;
+    }
+    requireHex(matches(end, lengths[0]) && matches(end, lengthMeters), 'segments.lengthMeters');
+    requireHex(matches(effectiveMeters, effort) && matches(effectiveMeters, normalizedEffort), 'effectiveMeters');
+    return spans;
+  }
+
+  // move requiere minutes, pace, terrainFactor (1 con terrainCost) y mountFactor (1 sin montura).
   // camp/rest reciben minutes. resolve recibe checkpointId y no consume tiempo.
-  function advanceHexTravel(route, progress, action) {
+  function advanceHexTravel(route, progress, action, terrainCost = undefined) {
     const {lengths, stops, routeBinding} = hexGeometry(route);
+    const spans = terrainCost === undefined ? null : terrainSpans(terrainCost, lengths);
     requireHex(progress?.version === 1 && progress.routeId === route.id, 'version/routeId');
     requireHex(progress.routeBinding === routeBinding, 'routeBinding');
     let {legIndex, metersInLeg, elapsedMinutes, pendingEventId, resolvedCount} = progress;
@@ -265,6 +297,16 @@
     function validateTime() {
       let meters = metersInLeg;
       for (let i = 0; i < legIndex; i++) meters += lengths[i];
+      if (spans) {
+        const traveled = meters;
+        meters = 0;
+        let start = 0;
+        for (const {end, coefficient} of spans) {
+          meters += (Math.min(end, traveled) - start) * coefficient;
+          if (traveled <= end) break;
+          start = end;
+        }
+      }
       const minimum = meters / (4 * 1609.344 / 60 * 10);
       // Margen relativo para la suma de tramos y los avances fraccionarios.
       requireHex(Number.isFinite(meters) && (meters === 0 ||
@@ -287,13 +329,23 @@
         requireHex(type === 'move', 'action');
         const mph = pace === 'slow' ? 2 : pace === 'normal' ? 3 : pace === 'fast' ? 4 : 0;
         requireHex(mph > 0, 'pace');
-        requireHex(Number.isFinite(terrainFactor) && terrainFactor > 0 && terrainFactor <= 1, 'terrainFactor');
+        requireHex(spans ? terrainFactor === 1 :
+          Number.isFinite(terrainFactor) && terrainFactor > 0 && terrainFactor <= 1, 'terrainFactor');
         requireHex(Number.isFinite(mountFactor) && mountFactor > 0 && mountFactor <= 10, 'mountFactor');
-        const speed = mph * 1609.344 / 60 * terrainFactor * mountFactor;
-        requireHex(speed > 0, 'velocidad');
+        const baseSpeed = mph * 1609.344 / 60 * terrainFactor * mountFactor;
+        requireHex(baseSpeed > 0, 'velocidad');
         remainingMinutes = minutes;
+        let spanIndex = 0;
         while (remainingMinutes > 0 && pendingEventId === null && legIndex < lengths.length) {
-          const target = stop?.legIndex === legIndex ? stop.metersInLeg : lengths[legIndex];
+          let target = stop?.legIndex === legIndex ? stop.metersInLeg : lengths[legIndex];
+          let speed = baseSpeed;
+          if (spans) {
+            while (spans[spanIndex].end <= metersInLeg) spanIndex++;
+            const span = spans[spanIndex];
+            target = Math.min(target, span.end);
+            speed /= span.coefficient;
+            requireHex(speed > 0, 'velocidad');
+          }
           const distance = target - metersInLeg;
           const duration = distance / speed;
           const tolerance = 8 * Number.EPSILON * remainingMinutes;
