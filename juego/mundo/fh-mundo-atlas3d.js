@@ -17,6 +17,7 @@
   const tiltCos = 3 / Math.sqrt(13);
   const capacity = 19 * 19;
   const tokenLimit = 48;
+  const moveDurationMs = 250;
   const edgeEpsilon = 0.002;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -46,8 +47,10 @@
   // admite color RGB entero o #rrggbb, biome en biomeColors y elevationMeters.
   // setView({x,z,zoom}) usa metros. Tras cambios de datos o visibilidad,
   // llamar a setView({refresh:true}). pick(x,y) usa píxeles locales del lienzo.
-  // setTokens recibe posiciones en metros. El proveedor conserva los recursos
-  // de cada miniatura estática y los recupera mediante releaseMiniature.
+  // setTokens(rows, nowMs) anima en metros sólo al llamar a render(nowMs).
+  // Sin reloj, setTokens coloca de inmediato y render conserva la posición.
+  // El proveedor conserva los recursos de cada miniatura estática y los
+  // recupera mediante releaseMiniature.
   function create({ THREE, canvas, hex, getCell, biomeColors = {}, width, height, x = 0, z = 0, zoom = 1,
     makeMiniature, releaseMiniature }) {
     if ((makeMiniature !== undefined || releaseMiniature !== undefined) &&
@@ -92,6 +95,7 @@
     let anchor;
     let cells = new Map();
     let tokens = [];
+    let lastMs = -Infinity;
     const placed = new Map();
     const used = new WeakSet();
     let baseGeometry;
@@ -167,11 +171,67 @@
       releaseMiniature(obj);
     }
 
-    function syncTokens() {
+    function checkTime(nowMs) {
+      if (nowMs !== undefined && finite(nowMs) < lastMs) {
+        throw new RangeError("El tiempo no puede retroceder");
+      }
+    }
+
+    function authorized(q, r) {
+      if (!cells.get(q + "," + r)?.showTokens) return false;
+      // La visibilidad puede revocarse antes del próximo refresh del terreno.
+      const cell = getCell(q, r);
+      return cell?.visible === true && cell.known === true;
+    }
+
+    function clearPath(start, end) {
+      // El margen cubre el redondeo axial incluso junto a vértices.
+      const minQ = Math.min(start.q, end.q) - 1;
+      const maxQ = Math.max(start.q, end.q) + 1;
+      const minR = Math.min(start.r, end.r) - 1;
+      const maxR = Math.max(start.r, end.r) + 1;
+      if ((maxQ - minQ + 1) * (maxR - minR + 1) > cells.size) return false;
+      for (let r = minR; r <= maxR; r++) {
+        for (let q = minQ; q <= maxQ; q++) {
+          if (!authorized(q, r)) return false;
+        }
+      }
+      return true;
+    }
+
+    function positionToken(token, nowMs) {
+      const { target } = token;
+      if (token.motion && !clearPath(token.motion.start, target)) token.motion = null;
+      if (token.motion && nowMs !== undefined) {
+        const { start, started } = token.motion;
+        const t = (nowMs - started) / moveDurationMs;
+        if (t >= 1) {
+          token.motion = null;
+        } else {
+          const x = start.x + (target.x - start.x) * t;
+          const z = start.z + (target.z - start.z) * t;
+          const { q, r } = hex.metricToAxial(x, z);
+          if (authorized(q, r)) token.position = { x, z, q, r };
+          else token.motion = null;
+        }
+      }
+      if (!token.motion) token.position = target;
+      const { x, z, q, r } = token.position;
+      const tile = cells.get(q + "," + r);
+      const localX = (x - anchor.x) / spacing;
+      const localZ = (z - anchor.z) / spacing;
+      // El relieve desciende linealmente desde el centro a cada arista.
+      const dx = Math.abs(localX - tile.localX);
+      const dz = Math.abs(localZ - tile.localZ);
+      const rise = tile.rise * Math.max(0, 1 - Math.max(2 * dx, dx + Math.sqrt(3) * dz));
+      token.group.position.set(localX, rise + edgeEpsilon, localZ);
+    }
+
+    function syncTokens(nowMs) {
       if (!makeMiniature) return;
       const selected = new Map();
       for (const row of tokens) {
-        if (!cells.get(row.cell)?.showTokens) continue;
+        if (!authorized(row.q, row.r)) continue;
         selected.set(row.id, row);
         if (selected.size === tokenLimit) break;
       }
@@ -180,14 +240,17 @@
       }
       for (const [id, row] of selected) {
         if (!placed.has(id)) placed.set(id, buildToken(row));
-        const tile = cells.get(row.cell);
-        const localX = (row.x - anchor.x) / spacing;
-        const localZ = (row.z - anchor.z) / spacing;
-        // El relieve desciende linealmente desde el centro a cada arista.
-        const dx = Math.abs(localX - tile.localX);
-        const dz = Math.abs(localZ - tile.localZ);
-        const rise = tile.rise * Math.max(0, 1 - Math.max(2 * dx, dx + Math.sqrt(3) * dz));
-        placed.get(id).group.position.set(localX, rise + edgeEpsilon, localZ);
+        const token = placed.get(id);
+        if (token.target !== row) {
+          const previous = token.target;
+          if (nowMs === undefined || !previous) {
+            token.motion = null;
+          } else if (previous.x !== row.x || previous.z !== row.z) {
+            token.motion = { start: token.position, started: nowMs };
+          }
+          token.target = row;
+        }
+        positionToken(token);
       }
     }
 
@@ -195,8 +258,9 @@
       return typeof value === "string" ? value.trim().length > 0 : Number.isFinite(value);
     }
 
-    function setTokens(rows) {
+    function setTokens(rows, nowMs) {
       active();
+      checkTime(nowMs);
       if (!Array.isArray(rows)) throw new TypeError("Se requiere un arreglo de fichas");
       const ids = new Set();
       const next = [];
@@ -209,14 +273,15 @@
         if (![q, r, q + r].every(n => Number.isInteger(n) && Math.abs(n) <= hex.AXIAL_LIMIT)) {
           throw new RangeError("Ficha fuera del mundo");
         }
-        if (visible === true) next.push({ id, appearanceKey, x, z, cell: q + "," + r });
+        if (visible === true) next.push({ id, appearanceKey, x, z, q, r });
       }
       next.sort((a, b) => {
         if (typeof a.id !== typeof b.id) return typeof a.id === "number" ? -1 : 1;
         return a.id < b.id ? -1 : 1;
       });
+      if (nowMs !== undefined) lastMs = nowMs;
       tokens = next;
-      syncTokens();
+      syncTokens(nowMs);
     }
 
     function update(next, refresh = false) {
@@ -303,8 +368,15 @@
         height: clamp(Math.round(finite(h)), 1, 8192) });
     }
 
-    function render() {
+    function render(nowMs) {
       active();
+      checkTime(nowMs);
+      if (nowMs !== undefined) lastMs = nowMs;
+      for (const [id, token] of placed) {
+        const { q, r } = token.target;
+        if (!authorized(q, r)) removeToken(id);
+        else positionToken(token, nowMs);
+      }
       renderer.render(scene, camera);
     }
 
