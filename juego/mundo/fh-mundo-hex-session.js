@@ -119,7 +119,8 @@
     const ids = routeIds(snapshot?.hexJourney);
     return withSource({ carga, terrain, baseUrl, fetch, sha256, signal }, async (source, dispose, isDisposed) => {
       const calibration = source.calibration;
-      const tiles = routeTiles([...ids], { hex, calibration, map });
+      const context = { hex, calibration, map };
+      const tiles = routeTiles([...ids], context);
       await source.loadTiles(tiles, { signal });
       signal?.throwIfAborted();
       const provider = providerFactory.create({ hex, calibration, map, sampler: source.sampler });
@@ -136,7 +137,9 @@
       const session = await Red.openWorld(options);
       signal?.throwIfAborted();
       restoring = false;
-      return Object.freeze({ session, source, provider, dispose });
+      const hexApi = session;
+      const prepare = createPrepare({ source, provider, session, hexApi, context, signal, isDisposed });
+      return Object.freeze({ session, hexApi, source, provider, prepare, dispose });
     });
   }
 
@@ -181,6 +184,62 @@
     }
   }
 
+  function createPrepare({ source, provider, session, hexApi, context, signal, isDisposed }) {
+    // Una nueva selección puede invalidar la caché anterior. El llamador
+    // debe revalidar la ruta antes de begin porque prepare no fija las teselas.
+    let preparing = false;
+    async function prepare(selection, requestSignal) {
+      check(!preparing, "preparación en curso");
+      preparing = true;
+      try {
+        return await prepareRoute(selection, requestSignal);
+      } finally {
+        preparing = false;
+      }
+    }
+
+    async function prepareRoute({ q, r, toNodeId = null }, requestSignal) {
+      function checkActive() {
+        signal?.throwIfAborted();
+        requestSignal?.throwIfAborted();
+        check(!isDisposed() && !session.busy, "sesión no disponible");
+      }
+      checkActive();
+      const snapshot = hexApi.hexSnapshot();
+      const { revision, position: { x, z }, progress } = snapshot;
+      check(progress == null || progress.status === "arrived", "viaje activo");
+      const status = progress?.status;
+      const routeId = progress?.routeId;
+      const destination = snapshot.toNodeId;
+      const nodeId = session.nodeId;
+      check(Number.isFinite(x) && Number.isFinite(z) && Number.isSafeInteger(q) &&
+        Number.isSafeInteger(r), "coordenadas");
+      const origin = nodeId == null ? null : provider.nodePosition(nodeId);
+      const from = origin?.x === x && origin.z === z ? nodeId : null;
+      const values = [x, z, from, q, r, toNodeId];
+      if (toNodeId !== null) {
+        const end = provider.nodePosition(toNodeId);
+        values.push(end.x, end.z);
+      }
+      const id = (toNodeId === null ? prefix : nodePrefix) + JSON.stringify(values);
+      const ids = routeIds(snapshot);
+      ids.add(id);
+      const tiles = routeTiles([...ids], context);
+      await source.loadTiles(tiles, { signal: requestSignal ?? signal });
+      checkActive();
+      const current = hexApi.hexSnapshot();
+      check(current.revision === revision && session.nodeId === nodeId &&
+        current.progress?.status === status && current.progress?.routeId === routeId &&
+        current.toNodeId === destination &&
+        current.position.x === x && current.position.z === z, "sesión desactualizada");
+      const route = provider.routeById(id);
+      check(route?.id === id, "ruta no canónica");
+      return route;
+    }
+
+    return prepare;
+  }
+
   // El handle pertenece a la sesión Red, no al overlay. Tras dispose no se
   // vuelve a vincular la misma sesión.
   async function bind({ session, hex, providerFactory, carga, terrain, baseUrl, fetch, sha256, signal }) {
@@ -193,60 +252,9 @@
       routeTiles([], context);
       const provider = providerFactory.create({ ...context, sampler: source.sampler });
 
-      // Una nueva selección puede invalidar la caché anterior. El llamador
-      // debe revalidar la ruta antes de begin porque prepare no fija las teselas.
-      let preparing = false;
-      async function prepare(selection, requestSignal) {
-        check(!preparing, "preparación en curso");
-        preparing = true;
-        try {
-          return await prepareRoute(selection, requestSignal);
-        } finally {
-          preparing = false;
-        }
-      }
-
-      async function prepareRoute({ q, r, toNodeId = null }, requestSignal) {
-        function checkActive() {
-          signal?.throwIfAborted();
-          requestSignal?.throwIfAborted();
-          check(!isDisposed() && !session.busy, "sesión no disponible");
-        }
-        checkActive();
-        const snapshot = hexApi.hexSnapshot();
-        const { revision, position: { x, z }, progress } = snapshot;
-        check(progress == null || progress.status === "arrived", "viaje activo");
-        const status = progress?.status;
-        const routeId = progress?.routeId;
-        const destination = snapshot.toNodeId;
-        const nodeId = session.nodeId;
-        check(Number.isFinite(x) && Number.isFinite(z) && Number.isSafeInteger(q) &&
-          Number.isSafeInteger(r), "coordenadas");
-        const origin = nodeId == null ? null : provider.nodePosition(nodeId);
-        const from = origin?.x === x && origin.z === z ? nodeId : null;
-        const values = [x, z, from, q, r, toNodeId];
-        if (toNodeId !== null) {
-          const end = provider.nodePosition(toNodeId);
-          values.push(end.x, end.z);
-        }
-        const id = (toNodeId === null ? prefix : nodePrefix) + JSON.stringify(values);
-        const ids = routeIds(snapshot);
-        ids.add(id);
-        const tiles = routeTiles([...ids], context);
-        await source.loadTiles(tiles, { signal: requestSignal ?? signal });
-        checkActive();
-        const current = hexApi.hexSnapshot();
-        check(current.revision === revision && session.nodeId === nodeId &&
-          current.progress?.status === status && current.progress?.routeId === routeId &&
-          current.toNodeId === destination &&
-          current.position.x === x && current.position.z === z, "sesión desactualizada");
-        const route = provider.routeById(id);
-        check(route?.id === id, "ruta no canónica");
-        return route;
-      }
-
       signal?.throwIfAborted();
       const hexApi = session.enableHex(provider);
+      const prepare = createPrepare({ source, provider, session, hexApi, context, signal, isDisposed });
       return Object.freeze({ session, hexApi, source, provider, prepare, dispose });
     });
   }
