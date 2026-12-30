@@ -2068,19 +2068,19 @@
     function crossedExit(prevX, prevZ, currX, currZ) {
       // Un salto de más de un metro en un paso fijo es una reubicación.
       if (hypot(currX - prevX, currZ - prevZ) > 1) return;
+      const candidates = [];
       for (const exit of map.routeExits) {
-        if (walkingExit && exit !== walkingExit) continue;
-        if (exit.guided && !walkingExit) continue;
         const [ax, az] = exit.at, [nx, nz] = exit.normal;
-        if (walkingExit && hypot(currX - ax, currZ - az) <= 2 && hypot(currX-prevX,currZ-prevZ) > 0) return exit;
         const prev = (prevX - ax) * nx + (prevZ - az) * nz;
         const curr = (currX - ax) * nx + (currZ - az) * nz;
         if (!(prev < 0 && curr >= 0)) continue;
         const t = -prev / (curr - prev);
         const dx = prevX - ax + t * (currX - prevX);
         const dz = prevZ - az + t * (currZ - prevZ);
-        if (abs(dx * nz - dz * nx) <= exit.width / 2 - .35) return exit;
+        if (abs(dx * nz - dz * nx) <= exit.width / 2 - .35) candidates.push(exit);
       }
+      if (candidates.length === 1) return candidates[0];
+      if (candidates.includes(walkingExit)) return walkingExit;
     }
     function frame(now) {
       if (!alive) return; root.requestAnimationFrame(frame); const raw = min((now - last) / 1000, 1), dt = clamp((now - last) / 1000, 0, .1); last = now; if (!me || !body || pausedForAtlas || worldSession?.busy) return; tick++;
