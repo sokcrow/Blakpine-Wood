@@ -172,5 +172,46 @@
     }
   }
 
-  return Object.freeze({ routeTiles, open });
+  async function restoreCampaign({ dataUrl, MAP, PT, storage, saved, restoreId, ...openOptions }) {
+    const { fetch, signal } = openOptions;
+    signal?.throwIfAborted();
+    const clone = structuredClone(saved === undefined ? PT.worldRead(storage, restoreId) : saved);
+    check(clone?.worldId === identity.worldId && clone.mode === "eirden" &&
+      typeof clone.nodeId === "string" && Object.hasOwn(clone, "hexJourney") &&
+      clone.hexJourney?.calibrationId === calibrationId, "partida de Eirden");
+
+    const [schema, settlements, blacksmith, fish, actions, publicWorld] = await Promise.all([
+      "world_map.schema.json", "settlements.json", "blacksmith.json", "fishing_fish.json", "fishing_actions.json",
+      "worlds/eirden/world_map.json"
+    ].map(async file => {
+      const url = new URL(file, dataUrl);
+      const response = await fetch(url.href, { signal });
+      signal?.throwIfAborted();
+      if (!response.ok) throw new Error("No se pudo cargar " + url.pathname + " (HTTP " + response.status + ").");
+      return response.json();
+    }));
+    signal?.throwIfAborted();
+    check(publicWorld?.meta?.id === identity.worldId && publicWorld.meta.mode === "eirden" && publicWorld.meta.version === 1 &&
+      Array.isArray(publicWorld.nodes) && publicWorld.nodes.some(node => node?.id === clone.nodeId), "partida de Eirden");
+    const world = structuredClone(publicWorld);
+    const catalogs = { schema, settlements, blacksmith, fish, fishing: { ...actions, fish } };
+    for (const node of world.nodes) {
+      if (node.type !== "ciudad") continue;
+      const profile = Object.hasOwn(world.economyProfiles, node.economyProfileId)
+        ? world.economyProfiles[node.economyProfileId] : null;
+      if (profile?.blacksmithTier) continue;
+      const id = "armeria-" + node.id;
+      Object.defineProperty(world.economyProfiles, id, {
+        value: { ...profile, blacksmithTier: "city_swordsmith" }, enumerable: true, configurable: true
+      });
+      node.economyProfileId = id;
+    }
+    const map = MAP.build(world, schema);
+    return open({
+      ...openOptions, map, catalogs, saved: clone, baseUrl: new URL("worlds/eirden/", dataUrl),
+      persist: record => PT.worldSave(storage, record)
+    });
+  }
+
+  return Object.freeze({ routeTiles, open, restoreCampaign });
 });
