@@ -2539,5 +2539,155 @@
     return fail(reason);
   }
 
-  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,fitTerrainRingArea,validateTerrainSegment,validateGateCrossingSegment,terrainGateCandidates,attachTerrainGate,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden,defensiveFoundationProfile});
+  // Metros locales. La dirección regional apunta desde la villa hacia el vecino.
+  // El contexto aporta una arista incidente, la máscara dryMask(x,z) y el terreno.
+  function draftVillaRoute(input) {
+    const {atlas,node,edgeId,plan:draft,roadContext,bounds,step=4,maxNodes=512,maxSamples=2000000}=input??{};
+    const {geometry,scale}=draft??{};
+    const {sampler,clearCorridor,dryMask}=roadContext??{};
+    let samples=0, attempts=0, visited=0;
+    const fail=reason=>({ok:false,reason,path:[],attempts,samples,visited});
+    const empty=a=>Array.isArray(a) && a.length===0;
+    const integer=(v,max)=>Number.isInteger(v) && v>=1 && v<=max;
+    const label=s=>typeof s==='string' && s.length<=128 && s.trim().length>0;
+    const world=atlas?.world;
+    if (world?.meta?.id!=='eirden' || world.meta.mode!=='eirden' || world.meta.version!==1 ||
+        !(atlas.nodeById instanceof Map) ||
+        !(atlas.edgesByNode instanceof Map) || !Array.isArray(world.nodes) ||
+        !Array.isArray(world.edges) || !label(node?.id)) return fail('invalid_input');
+    const canonical=atlas.nodeById.get(node.id);
+    if (canonical!==node || !world.nodes.includes(canonical) ||
+        canonical.type!=='villa' || !empty(canonical.waterIds) || canonical.cityLayoutId!=null ||
+        !empty(geometry?.walls) || !empty(geometry.water) || !empty(geometry.gates))
+      return fail('unsupported_layout');
+    if (!Number.isFinite(scale) || scale<60 || scale>500 ||
+        step!==4 ||
+        !integer(maxNodes,2048) || !integer(maxSamples,4000000) ||
+        typeof sampler?.ground!=='function' || typeof sampler.water!=='function' ||
+        (sampler.grade!==undefined && typeof sampler.grade!=='function') ||
+        typeof dryMask!=='function' || typeof clearCorridor!=='function' ||
+        typeof roadContext.certifyCore!=='function') return fail('invalid_input');
+
+    const incident=atlas.edgesByNode.get(canonical.id);
+    if (!label(edgeId) || !Array.isArray(incident)) return fail('invalid_connection');
+    const link=incident.find(entry=>entry?.edge?.id===edgeId);
+    const edge=link?.edge;
+    if (!edge || !world.edges.includes(edge) || edge.type!=='terrestre' ||
+        !Number.isFinite(edge.distanceKm) || edge.distanceKm<=0 ||
+        (edge.bidirectional!==undefined && typeof edge.bidirectional!=='boolean') ||
+        !label(edge.from) || !label(edge.to) || edge.from.trim()===edge.to.trim() ||
+        !(edge.from===canonical.id || (edge.to===canonical.id && edge.bidirectional===true)))
+      return fail('invalid_connection');
+    const neighborId=edge.from===canonical.id ? edge.to : edge.from;
+    const neighbor=atlas.nodeById.get(neighborId);
+    if (link.nodeId!==neighborId || neighbor?.id!==neighborId || !world.nodes.includes(neighbor) ||
+        ![canonical.x,canonical.y,neighbor.x,neighbor.y].every(Number.isFinite))
+      return fail('invalid_connection');
+    const direction=[neighbor.x-canonical.x,neighbor.y-canonical.y];
+    const length=Math.hypot(...direction);
+    if (!Number.isFinite(length) || !length) return fail('invalid_connection');
+    const expected=plan('eirden',canonical,null);
+    if (draft.key!==expected.key || scale!==expected.scale) return fail('invalid_plan');
+    const dx=direction[0]/length, dz=direction[1]/length, half=scale/2;
+    const limits=bounds??[-half,-half,half,half];
+    if (!Array.isArray(limits) || limits.length!==4 ||
+        ![...limits].every(v=>Number.isFinite(v) && Math.abs(v)<=half)) return fail('invalid_bounds');
+    const [left,top,right,bottom]=limits;
+    if (left>=right || top>=bottom) return fail('invalid_bounds');
+    const inside=(x,z)=>x>=left && x<=right && z>=top && z<=bottom;
+
+    // Un solo presupuesto para todos los intentos, incluidos los rechazos.
+    let stopped=null;
+    function call(owner,method,...args) {
+      if (samples>=maxSamples) {
+        stopped='sample_limit';
+        throw new RangeError(stopped);
+      }
+      samples++;
+      return owner[method](...args);
+    }
+    const counted={
+      water(x,z) {
+        if (!inside(x,z) || call(roadContext,'dryMask',x,z)!==true) return Infinity;
+        return call(sampler,'water',x,z);
+      },
+      ground:(x,z)=>call(sampler,'ground',x,z)
+    };
+    if (sampler.grade) counted.grade=(x,z)=>call(sampler,'grade',x,z);
+    const normalized=point=>point.map(v=>.5+v/scale);
+    function validateEdge(a,b) {
+      const segment=validateTerrainSegment(a,b,counted,3,{roadClass:'primary'});
+      if (segment.reason==='terrain_error' || segment.reason==='invalid') {
+        stopped=stopped??'terrain_error';
+        throw new Error(stopped);
+      }
+      return segment.ok && call(roadContext,'clearCorridor',[normalized(a),normalized(b)],
+        scale,{widthMain:3,approachMeters:0})===true;
+    }
+
+    function validCore([x,z]) {
+      if (!inside(x-4,z-4) || !inside(x+4,z+4) ||
+          call(roadContext,'certifyCore',x,z,4,1/Math.hypot(1,.10))!==true) return false;
+      // Vértices y centros de celdas de 1 m, incluido el límite del disco.
+      for (const offset of [0,.5]) {
+        for (let i=-4+offset;i<=4;i++) {
+          for (let j=-4+offset;j<=4;j++) {
+            if (i*i+j*j<=16 && counted.water(x+i,z+j)!==-Infinity) return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    // Aproximación provisional al acceso regional, sin cubrir la salida completa.
+    const radius=.4*scale, limit=Math.min(maxNodes,2048);
+    const moves=[[1,0],[0,1],[-1,0],[0,-1]];
+    for (const offset of [0,4,-4,8,-8,12,-12,16,-16,20,-20]) {
+      const start=[dx*radius-dz*offset,dz*radius+dx*offset];
+      if (!inside(...start)) continue;
+      if (visited>=limit) return fail('cap');
+      attempts++;
+      visited++;
+      const queue=[{i:0,j:0,point:start,parent:null}];
+      const seen=new Set(['0,0']);
+      const nearest=Math.hypot(...start.map(v=>v-step*Math.round(v/step)));
+      let best=null, bestRadius=scale*.3;
+      // BFS ortogonal: cada punto tiene un camino comprobado desde este acceso.
+      for (let head=0;head<queue.length && visited<limit;head++) {
+        const current=queue[head];
+        for (const [di,dj] of moves) {
+          const i=current.i+di, j=current.j+dj, key=i+','+j;
+          const point=[start[0]+i*step,start[1]+j*step];
+          if (seen.has(key) || !inside(...point)) continue;
+          const next={i,j,point,parent:current};
+          const r=Math.hypot(...point);
+          try {
+            if (!validateEdge(current.point,point)) continue;
+            if (r<=bestRadius && (!best || r<bestRadius) && validCore(point)) {
+              best=next;
+              bestRadius=r;
+            }
+          } catch {
+            return fail(stopped??'validator_error');
+          }
+          seen.add(key);
+          queue.push(next);
+          visited++;
+          if (visited>=limit || bestRadius===nearest) break;
+        }
+        if (bestRadius===nearest) break;
+      }
+      if (best) {
+        const path=[];
+        for (let p=best;p;p=p.parent) path.push(p.point);
+        path.reverse();
+        return {ok:true,reason:null,edgeId,direction,offset,path,core:[...best.point],
+          distance:(path.length-1)*step,attempts,samples,visited,provisional:true};
+      }
+      if (visited>=limit) return fail('cap');
+    }
+    return fail('blocked');
+  }
+
+  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,fitTerrainRingArea,validateTerrainSegment,validateGateCrossingSegment,terrainGateCandidates,attachTerrainGate,traceTerrainPath,draftVillaRoute,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden,defensiveFoundationProfile});
 });
