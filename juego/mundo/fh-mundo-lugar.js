@@ -787,12 +787,15 @@
       const [dx, dz] = leaf.dir, nx = dz, nz = -dx;
       const cx = leaf.hinge[0] + dx * leaf.w / 2, cz = leaf.hinge[1] + dz * leaf.w / 2;
       const at = (u, v) => sample(cx + nx * v + dx * u, cz + nz * v + dz * u);
-      const baseY = at(0, .35) - .03, topY = y + .09, height = topY - baseY;
-      if (!(height > 0 && height <= .4)) throw new RangeError('Altura de umbral inválida');
+      const topY = y + .09;
+      let minGroundY = Infinity;
       for (const u of [-leaf.w / 2, 0, leaf.w / 2]) for (const v of [.325 - .4, .325, .325 + .4]) {
         const groundY = at(u, v);
-        if (groundY < baseY || groundY >= topY) throw new RangeError('Umbral sin contacto con el terreno');
+        if (groundY >= topY) throw new RangeError('Umbral sin contacto con el terreno');
+        minGroundY = min(minGroundY, groundY);
       }
+      const baseY = minGroundY - .03, height = topY - baseY;
+      if (!(height > 0 && height <= .4)) throw new RangeError('Altura de umbral inválida');
       return F.box(cx + nx * .325, baseY, cz + nz * .325, leaf.w, height, .8, Math.atan2(nx, nz), {...stone, tint: '#b3aa9c'});
     }
     part.floor.push(F.box(x, y - .6, z, w + .16, .66, d + .16, yaw, {...stone, tint: '#8f877c'}), F.box(x, y + .04, z, w - .3, .05, d - .3, yaw, {mat: 'tabla', tint: '#a9784c'}));
