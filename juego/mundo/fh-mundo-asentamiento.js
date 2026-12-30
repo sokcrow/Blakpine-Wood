@@ -907,6 +907,24 @@
       }
     }return true;
   }
+  function marketLayout(landmark,plazaCenter,scale) {
+    const meters=p=>p.map(v=>(v-.5)*scale), norm=p=>p.map(v=>v/scale+.5);
+    const [x,z]=meters(landmark), [px,pz]=meters(plazaCenter), dx=px-x,dz=pz-z;
+    const square=gardenShape(box(x-10,z-10,20,20),0,true);
+    const axis=Math.abs(dx)>=Math.abs(dz)?0:1, tangent=1-axis, sign=Math.sign(axis===0?dx:dz);
+    const at=(depth,offset)=>axis===0?[x+sign*depth,z+offset]:[x+offset,z+sign*depth];
+    function entrance(depth,side){
+      const offset=6*side, from=at(depth,offset), to=at(7,offset);
+      const edge=(p,delta)=>{
+        const corner=[...p];
+        corner[tangent]+=delta;
+        return corner;
+      };
+      return {from,to,strip:gardenShape([edge(to,-1),edge(from,-1),edge(from,1),edge(to,1)],0,true)};
+    }
+    return {meters,norm,x,z,square,tangent,entrance};
+  }
+
   // Generar en orden permite parar al primer trazado que también cumpla el cupo de solares.
   function* reserveMarketBeforeLots(geometry,graph,scale,sampler,clearCorridor,maxGrade) {
     const markets=geometry.landmarks.filter(l=>l.type==='mercado');
@@ -914,8 +932,7 @@
     if(markets.length!==1 || districts.length!==1 || !roadPoint(markets[0].position) ||
        !roadPoint(graph.plazaCenter)) return 'invalid_market_site';
     const market=markets[0], landmark=[...market.position];
-    const meters=p=>p.map(v=>(v-.5)*scale), norm=p=>p.map(v=>v/scale+.5);
-    const [x,z]=meters(landmark), square=gardenShape(box(x-10,z-10,20,20),0,true);
+    const {meters,norm,x,z,square,tangent,entrance}=marketLayout(landmark,graph.plazaCenter,scale);
     const polygon=square.points.map(norm), ring=roadPerimeter(geometry.walls);
     const walls=geometry.walls.flatMap(w=>segments(w.points.map(meters)));
     const touches=([a,b],shape)=>contains(shape.points,a) ||
@@ -948,9 +965,6 @@
       heights[i]=ground.y;
     }
 
-    const [px,pz]=meters(graph.plazaCenter), dx=px-x,dz=pz-z;
-    const axis=Math.abs(dx)>=Math.abs(dz)?0:1, tangent=1-axis, sign=Math.sign(axis===0?dx:dz);
-    const at=(depth,offset)=>axis===0?[x+sign*depth,z+offset]:[x+offset,z+sign*depth];
     const center=meters(landmark), first=points.length, link=graph.links.length;
     function nearest(node,side) {
       return points.map((p,i)=>({i,d:roadDistance(p,node)}))
@@ -958,12 +972,11 @@
         .sort((a,b)=>a.d-b.d || a.i-b.i).slice(0,3);
     }
     for(const gap of [3.5,4.5,5.5]){
-      const depth=10+gap, sides=[-1,1], nodes=sides.map(s=>at(depth,6*s));
-      const strips=sides.map(s=>gardenShape([at(7,6*s-1),at(depth,6*s-1),
-        at(depth,6*s+1),at(7,6*s+1)],0,true));
+      const entrances=[-1,1].map(side=>entrance(10+gap,side));
+      const nodes=entrances.map(e=>e.from), strips=entrances.map(e=>e.strip);
       if(strips.some(strip=>!strip.points.every(p=>contains(ring,norm(p))) || blocked(strip) ||
          walls.some(edge=>touches(edge,strip)) || roads.some(r=>gardenConflict(strip,r)))) continue;
-      const access=sides.map((s,i)=>({from:norm(nodes[i]),to:norm(at(7,6*s)),widthMeters:2,link:link+2*i}));
+      const access=entrances.map(({from,to},i)=>({from:norm(from),to:norm(to),widthMeters:2,link:link+2*i}));
       if(!access.every(({from,to})=>clearCorridor([[...from],[...to]],scale,{widthMain:2,approachMeters:0})===true)) continue;
       const accessExclusions=strips.map(strip=>strip.points.map(norm));
       const marketReserve={type:'mercado',landmark,polygon,access,accessExclusions};
@@ -998,6 +1011,34 @@
     }return {graph:g,added};
   }
 
+  function validatedMarketSite(geometry,scale,clearCorridor){
+    const {marketReserve:market,roadGraph:graph,protectedAreas:areas}=geometry;
+    const exact=(a,n)=>Array.isArray(a)&&a.length===n;
+    const same=(a,b)=>roadPoint(a)&&roadPoint(b)&&a[0]===b[0]&&a[1]===b[1];
+    const matches=(poly,expected)=>exact(poly,4)&&expected.every((p,i)=>same(poly[i],p));
+    const sites=geometry.landmarks.filter(l=>l.type==='mercado');
+    if(market?.type!=='mercado'||sites.length!==1||!same(market.landmark,sites[0].position)||
+       !roadPoint(graph.plazaCenter)||!exact(market.access,2)||!exact(market.accessExclusions,2)||
+       !Array.isArray(areas)||areas.length<3)return null;
+    const {norm,square,entrance}=marketLayout(market.landmark,graph.plazaCenter,scale);
+    const polygon=square.points.map(norm);
+    if(!matches(market.polygon,polygon)||!matches(areas.at(-3),polygon))return null;
+    const [left,right]=market.access;
+    if(left?.link===right?.link)return null;
+    // Ambos accesos deben corresponder al mismo trazado nativo, incluidas sus franjas de 2 m.
+    const valid=[13.5,14.5,15.5].some(depth=>[-1,1].every((side,i)=>{
+      const a=market.access[i], expected=entrance(depth,side);
+      if(a?.widthMeters!==2||!same(a.from,norm(expected.from))||!same(a.to,norm(expected.to))||
+         !Number.isSafeInteger(a.link)||a.link<0||a.link>=graph.links.length)return false;
+      const link=graph.links[a.link], strip=expected.strip.points.map(norm);
+      return exact(link,2)&&link.some(k=>same(graph.points[k],a.from))&&
+        matches(market.accessExclusions[i],strip)&&matches(areas[areas.length-2+i],strip);
+    }));
+    if(!valid||!market.access.every(({from,to})=>
+      clearCorridor([[...from],[...to]],scale,{widthMain:2,approachMeters:0})===true))return null;
+    return sites[0];
+  }
+
   // M6B: bounded secondary loop growth, separate from accepted district draft.
   function coverageStreetDraft(d,node,options,sampler,required,maxGrade){
     const fallback=(reason,more={})=>({reason,retainsDistrictDraft:true,...more});
@@ -1009,20 +1050,37 @@
     if(!Array.isArray(protectedInput)||protectedInput.length>64||![...protectedInput].every(convex))return fallback('invalid_protected_areas');
     if(!Number.isSafeInteger(technicalCap)||technicalCap<required.length||technicalCap>512)return fallback('invalid_technical_cap');
     if(occupancy!==undefined&&(!Number.isFinite(occupancy)||occupancy<1||occupancy>20))return fallback('invalid_household_occupancy');
-    const geometry={...d.geometry,protectedAreas:structuredClone(protectedInput)},g=geometry.roadGraph,scale=options._coverageScale;
+    const {roadGraph:g,marketReserve:market}=d.geometry,scale=options._coverageScale;
+    const generic=structuredClone(protectedInput);
+    let marketSite;
+    if(options.marketReservation===true || Object.hasOwn(d.geometry,'marketReserve')){
+      if(options.marketReservation!==true || !(marketSite=validatedMarketSite(d.geometry,scale,options.clearCorridor)))
+        return fallback('invalid_market_reservation');
+    }
+    // Las franjas llegan hasta la calle existente y sólo excluyen solares.
+    const roadProtected=marketSite?[...generic,market.polygon]:generic;
+    const geometry={...d.geometry,protectedAreas:marketSite?[...roadProtected,...market.accessExclusions]:generic};
     if(g.points.length>64||geometry.districts.length>8)return fallback('coverage_budget');
     const to=p=>p.map(v=>(v-.5)*scale),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),distance=(p,a,b)=>project(p,a,b).d,
       on=(p,a,b)=>Math.abs(cross(a,b,p))<1e-8&&distance(p,a,b)<1e-8;
     const oldRoads=g.links.map(([a,b])=>[g.points[a],g.points[b]]);
     const nearSite=(poly,pos,radius)=>contains(poly,pos)||segments([...poly,poly[0]]).some(([a,b])=>project(pos,a,b).d<=radius/scale);
-    for(const poly of protectedInput){if(geometry.gates.some(g=>nearSite(poly,g.position,5)))return fallback('protected_conflicts_gate');if(geometry.landmarks.some(l=>nearSite(poly,l.position,l.type==='plaza'?8:6)))return fallback('protected_conflicts_landmark');for(const [i,[a,b]] of oldRoads.entries()){const width=i<g.main.length-1?g.widthMain:g.widthBranch,margin=(width/2+1)/scale;if(contains(poly,a)||contains(poly,b)||segments([...poly,poly[0]]).some(([p,q])=>segmentDistance(a,b,p,q)<=margin))return fallback('protected_conflicts_road');}}
+    for(const poly of roadProtected){
+      if(geometry.gates.some(g=>nearSite(poly,g.position,5)))return fallback('protected_conflicts_gate');
+      if(geometry.landmarks.some(l=>!(marketSite && poly===market.polygon && l===marketSite) &&
+         nearSite(poly,l.position,l.type==='plaza'?8:6)))return fallback('protected_conflicts_landmark');
+      for(const [i,[a,b]] of oldRoads.entries()){
+        const width=i<g.main.length-1?g.widthMain:g.widthBranch,margin=(width/2+1)/scale;
+        if(contains(poly,a)||contains(poly,b)||segments([...poly,poly[0]]).some(([p,q])=>segmentDistance(a,b,p,q)<=margin))return fallback('protected_conflicts_road');
+      }
+    }
     const sample=[],seen=new Set();let protectedCount=0;
     for(const p of samples){const k=p.join(':');if(seen.has(k))continue;seen.add(k);if(oldRoads.some(r=>distance(p,...r)*scale<=32))continue;const n=sampler.ground(...to(p))?.n;
-      if(protectedInput.some(poly=>contains(poly,p))||sampler.water(...to(p))!==-Infinity||!n||n[1]<=0||Math.hypot(n[0],n[2])/n[1]>.12){protectedCount++;continue;}sample.push(p);}
+      if(roadProtected.some(poly=>contains(poly,p))||sampler.water(...to(p))!==-Infinity||!n||n[1]<=0||Math.hypot(n[0],n[2])/n[1]>.12){protectedCount++;continue;}sample.push(p);}
     const housing=lots=>{const census=Number.isFinite(node.population)?Math.max(0,node.population):null,representedHomes=lots.filter(b=>!b.service).length,requiredHomes=census===null||occupancy===undefined?null:Math.ceil(census/occupancy);return {census,householdOccupancy:occupancy??null,requiredHomes,representedHomes,deficit:requiredHomes===null?null:Math.max(0,requiredHomes-representedHomes),technicalCap,occupancyStatus:requiredHomes===null?'occupancy_not_configured':'assumption_not_bed_capacity'};};
     if(!sample.length)return fallback('no_unserved_developable_samples',{protectedCount,housing:housing(d.buildings)});
     function leg(i,target){const a=g.points[i],meters=dist(a,target)*scale;if(meters<10||meters>90||g.links.some(([j,k])=>{const p=g.points[j],q=g.points[k];if(i===j||i===k)return Math.abs(cross(p,q,target))<1e-8&&on(target,p,q);return on(target,p,q)||on(p,a,target)||on(q,a,target)||cross(a,target,p)*cross(a,target,q)<0&&cross(p,q,a)*cross(p,q,target)<0;}))return null;
-      const margin=(g.widthBranch/2+1)/scale;if(protectedInput.some(poly=>contains(poly,a)||contains(poly,target)||segments([...poly,poly[0]]).some(([p,q])=>segmentDistance(a,target,p,q)<=margin)))return null;
+      const margin=(g.widthBranch/2+1)/scale;if(roadProtected.some(poly=>contains(poly,a)||contains(poly,target)||segments([...poly,poly[0]]).some(([p,q])=>segmentDistance(a,target,p,q)<=margin)))return null;
       const bits=sample.map(p=>distance(p,a,target)*scale<=32),gain=bits.filter(Boolean).length;return gain?{i,target,meters,bits,gain}:null;}
     const loops=[];let examined=0;
     for(const district of geometry.districts){const xs=district.polygon.map(p=>p[0]),zs=district.polygon.map(p=>p[1]);for(const u of [.25,.5,.75])for(const v of [.25,.5,.75]){
@@ -1085,7 +1143,7 @@
     const fail=(reason,more={})=>({reason,legacyFallback:true,...more});
     const reserve=options.marketReservation;
     if('marketReservation' in options && typeof reserve!=='boolean')return fail('invalid_market_reservation');
-    if(reserve && (options.coverageStreets || options.widthProfile!==undefined))return fail('unsupported_market_options');
+    if(reserve && options.widthProfile!==undefined)return fail('unsupported_market_options');
     if(template||node.type!=='pueblo'||node.waterIds?.length||result.geometry.water?.length||result.geometry.roadGraph)return fail('unsupported_layout');
     if(typeof options.terrainFor!=='function'||typeof options.clearCorridor!=='function')return fail('terrain_required');
     const maxGrade=options.maxDistrictGrade??.18;
@@ -1106,6 +1164,7 @@
         if(missing.length){const repair=repairDistrictBranches(graph,geometry,missing,scale,sampler,clearCorridor,maxGrade);graph=repair.graph;added=repair.added;if(added.length)lots=choose(graph);}
       }
       if(lots.reason!==null||!required.every(s=>lots.buildings.some(b=>b.service===s.id))||!targets.every((n,i)=>lots.buildings.filter(b=>b.district===i).length>=n))return fail(lots.reason||'district_deficit',{deficits:lots.deficits,added});
+      let draft={reason:null,legacyFallback:false,geometry:{...geometry,roadGraph:graph},buildings:lots.buildings,targets,required:required.map(s=>s.id),added};
       if(reserve){
         const candidates=reserveMarketBeforeLots(geometry,graph,scale,sampler,clearCorridor,maxGrade);
         let failure,step;
@@ -1113,14 +1172,13 @@
           const candidate=step.value, marketLots=choose(candidate.graph,candidate.geometry);
           if(marketLots.reason===null && required.every(s=>marketLots.buildings.filter(b=>b.service===s.id).length===1) &&
              targets.every((n,i)=>marketLots.buildings.filter(b=>b.district===i).length>=n)){
-            return {reason:null,legacyFallback:false,geometry:{...candidate.geometry,roadGraph:candidate.graph},
-              buildings:marketLots.buildings,targets,required:required.map(s=>s.id),added};
+            draft={...draft,geometry:{...candidate.geometry,roadGraph:candidate.graph},buildings:marketLots.buildings};
+            break;
           }
           failure=fail('market_lot_deficit',{deficits:marketLots.deficits,added});
         }
-        return failure??fail(step.value);
+        if(step.done)return failure??fail(step.value);
       }
-      const draft={reason:null,legacyFallback:false,geometry:{...geometry,roadGraph:graph},buildings:lots.buildings,targets,required:required.map(s=>s.id),added};
        if(options.coverageStreets===true){
          draft.coverageDraft=coverageStreetDraft(draft,node,{...options,_coverageScale:scale},sampler,required,maxGrade);
          if(options.coveragePasses>1){
