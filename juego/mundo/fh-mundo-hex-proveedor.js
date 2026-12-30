@@ -12,6 +12,7 @@
 
   const calibrationId = "eirden21-scale4687.5-v2";
   const prefix = "campo-v1/" + calibrationId + "/";
+  const nodePrefix = "campo-nodo-v2/" + calibrationId + "/";
   const sourceHash = "9e7cb3e05c39d3dd98326c3c32fc83baca57516a6b398c2a8c7c6e487d17a969";
   const scale = 4687.5;
   const originX = 80, originY = 72;
@@ -94,24 +95,34 @@
       bounds(start);
       checkNode(fromNodeId, start);
       const current = hex.metricToAxial(start.x, start.z);
-      check(hex.hexDistance(current, { q, r }) === 1, "hexágono no vecino");
-      const end = hex.axialToMetric(q, r);
+      const distance = hex.hexDistance(current, { q, r });
+      check(distance === 1 || (distance === 0 && toNodeId !== null), "hexágono no vecino");
+      const end = toNodeId === null ? hex.axialToMetric(q, r) : nodePosition(toNodeId);
       bounds(end);
-      checkNode(toNodeId, end);
+      if (toNodeId !== null) {
+        const target = hex.metricToAxial(end.x, end.z);
+        check(target.q === q && target.r === r, "hexágono del nodo");
+        check(start.x !== end.x || start.z !== end.z, "distancia nula");
+      }
       validateTerrain(sampler, start, end);
 
-      // JSON conserva la precisión de Number. El centro queda fijado por q,r y la calibración.
-      const id = prefix + JSON.stringify([start.x, start.z, fromNodeId, q, r, toNodeId]);
+      const values = [start.x, start.z, fromNodeId, q, r, toNodeId];
+      if (toNodeId !== null) values.push(end.x, end.z);
+      const id = (toNodeId === null ? prefix : nodePrefix) + JSON.stringify(values);
       return { version: 1, id, calibrationId, fromNodeId, toNodeId,
         polyline: [start, end], checkpoints: [] };
     }
 
     // La precarga es externa. Restaurar vuelve a verificar todo el tramo en caché.
     function routeById(id) {
-      check(typeof id === "string" && id.startsWith(prefix), "identificador");
-      const values = JSON.parse(id.slice(prefix.length));
-      check(Array.isArray(values) && values.length === 6, "identificador");
+      check(typeof id === "string", "identificador");
+      const targeted = id.startsWith(nodePrefix);
+      check(targeted || id.startsWith(prefix), "identificador");
+      const values = JSON.parse(id.slice(targeted ? nodePrefix.length : prefix.length));
+      check(Array.isArray(values) && values.length === (targeted ? 8 : 6) &&
+        (values[5] !== null) === targeted, "identificador");
       const [x, z, fromNodeId, q, r, toNodeId] = values;
+      // prepare recalcula el extremo real y la comparación canónica exige ambas coordenadas exactas.
       const route = prepare({ position: { x, z }, fromNodeId, q, r, toNodeId });
       check(route.id === id, "identificador no canónico");
       return route;
