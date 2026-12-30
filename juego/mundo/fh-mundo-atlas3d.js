@@ -411,7 +411,20 @@
     return { prepare, draw, finish, heightAt };
   }
 
-  function landscapeBatches(THREE, scene, geometry, features, hex, detail) {
+  function landscapeGradient(THREE) {
+    // r128 lee .rgb. Los escalones en N·L = 0 y 0.75 separan sombra,
+    // ladera y cima incluso con la luz casi vertical sobre el terreno.
+    const shade = [76, 98, 138];
+    const slope = [164, 175, 193];
+    const sun = [255, 255, 255];
+    const data = new Uint8Array([...shade, ...shade, ...shade, ...shade, ...slope, ...slope, ...slope, ...sun]);
+    const gradient = new THREE.DataTexture(data, 8, 1, THREE.RGBFormat);
+    gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
+    gradient.needsUpdate = true;
+    return gradient;
+  }
+
+  function landscapeBatches(THREE, scene, geometry, features, hex, detail, gradientMap) {
     // Retícula entera relativa al origen. Cada esquina recibe hasta tres
     // muestras y cada punto medio dos. El agua tiene prioridad en la orilla.
     const stride = 117;
@@ -425,7 +438,7 @@
     const sky = new THREE.HemisphereLight(0xf0f6ff, 0xae9174, 0.65);
     scene.add(light, sky);
 
-    const material = new THREE.MeshLambertMaterial();
+    const material = gradientMap ? new THREE.MeshToonMaterial({ gradientMap }) : new THREE.MeshLambertMaterial();
     function batch(shape, limit) {
       const mesh = new THREE.InstancedMesh(shape, material, limit);
       mesh.frustumCulled = false;
@@ -870,10 +883,12 @@
     const matrix = new THREE.Matrix4();
     const color = new THREE.Color();
     const geometry = detail ? new THREE.BufferGeometry() : relief ? reliefSurface(THREE) : surface(THREE);
-    const material = detail ? new THREE.MeshLambertMaterial({ vertexColors: true }) :
-      new THREE.MeshBasicMaterial({ vertexColors: relief });
+    const gradientMap = terrainDetail?.toonLandscape === true ? landscapeGradient(THREE) : null;
+    const material = gradientMap ? new THREE.MeshToonMaterial({ vertexColors: true, gradientMap }) :
+      detail ? new THREE.MeshLambertMaterial({ vertexColors: true }) :
+        new THREE.MeshBasicMaterial({ vertexColors: relief });
     const mesh = relief ? new THREE.Mesh(geometry, material) : new THREE.InstancedMesh(geometry, material, capacity);
-    const terrain = relief ? landscapeBatches(THREE, scene, geometry, features, hex, detail) : null;
+    const terrain = relief ? landscapeBatches(THREE, scene, geometry, features, hex, detail, gradientMap) : null;
     const pool = relief ? Array.from({ length: capacity * 2 }, () => ({})) : null;
     let bank = 0;
     mesh.frustumCulled = false;
@@ -1277,6 +1292,7 @@
       else mesh.dispose();
       geometry.dispose();
       material.dispose();
+      gradientMap?.dispose();
       renderer.dispose();
     }
 
