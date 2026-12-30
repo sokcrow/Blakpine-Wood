@@ -2400,5 +2400,130 @@
     }
   }
 
-  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,fitTerrainRingArea,validateTerrainSegment,validateGateCrossingSegment,terrainGateCandidates,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden,defensiveFoundationProfile});
+  function attachTerrainGate(input) {
+    let attempts=0, samples=0;
+    const fail=reason=>({ok:false,reason,attempts,samples});
+    const geometry=terrainGateCandidates(input);
+    if (!geometry.ok) return fail(geometry.reason);
+    const {draft,bounds,sampler,maxSamples=1000000}=input;
+    const {ring,area,towerPads,wallProfiles,reach,seam}=draft;
+    if (!Array.isArray(bounds) || bounds.length!==4 ||
+        ![...bounds].every(v=>Number.isFinite(v) && Math.abs(v)<=1e9) ||
+        bounds[0]>=bounds[2] || bounds[1]>=bounds[3] ||
+        !Number.isInteger(maxSamples) || maxSamples<1 || maxSamples>1000000 ||
+        typeof sampler?.ground!=='function' || typeof sampler.water!=='function' ||
+        (sampler.grade!==undefined && typeof sampler.grade!=='function'))
+      return fail('invalid_input');
+
+    // terrainGateCandidates ya cotejó centros, radios, extremos y solapes.
+    // Verificar las cotas y las subdivisiones originales antes de consultar el terreno.
+    const n=towerPads.length;
+    const validPoint=p=>Math.abs(p[0])<=1e9 && Math.abs(p[1])<=1e9;
+    function validLevels({y,minY,maxY,rise}) {
+      return [y,minY,maxY,rise].every(Number.isFinite) && y===minY &&
+        rise===maxY-minY && rise>=0 && rise<=.5;
+    }
+    const joins=(span,pad)=>Math.abs(span.y-pad.y)<=.5;
+    if (!(input.wallThickness/2>0) || !towerPads.every(p=>validPoint(p.center) && validLevels(p)))
+      return fail('invalid_draft');
+    for (const [i,profile] of wallProfiles.entries()) {
+      const [a,b]=draft.walls[i];
+      const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      if (!validPoint(a) || !validPoint(b) || length<1 || length>1000)
+        return fail('invalid_draft');
+      let index=0, previous=towerPads[(i+n-1)%n];
+      function validSegment(start,end) {
+        const span=profile[index];
+        if (!span || span.start!==start) return false;
+        if (span.end===end) {
+          if (!validLevels(span) || !joins(span,previous)) return false;
+          previous=span;
+          index++;
+          return true;
+        }
+        // Solo se admiten cortes que pueda producir defensiveFoundationProfile.
+        const core=end-start;
+        if (core<2 || span.end>end) return false;
+        const units=Math.floor(core);
+        const mid=start+core*Math.floor(units/2)/units;
+        return validSegment(start,mid) && validSegment(mid,end);
+      }
+      const count=Math.ceil(length/17.98);
+      for (let j=0;j<count;j++) {
+        if (!validSegment(length*j/count,j+1===count ? length : length*(j+1)/count))
+          return fail('invalid_draft');
+      }
+      if (index!==profile.length || !joins(previous,towerPads[i])) return fail('invalid_draft');
+    }
+
+    // Ambos validadores capturan excepciones. Conservar el motivo del corte
+    // y contar solo las consultas que llegan al proveedor.
+    let stopped, reason;
+    function sample(method,x,z) {
+      if (x<bounds[0] || x>bounds[2] || z<bounds[1] || z>bounds[3]) {
+        stopped='out_of_bounds';
+        throw new RangeError(stopped);
+      }
+      if (samples>=maxSamples) {
+        stopped='sample_limit';
+        throw new RangeError(stopped);
+      }
+      samples++;
+      return sampler[method](x,z);
+    }
+    const counted={
+      water(x,z) {
+        const level=sample('water',x,z);
+        if (level!==-Infinity && !Number.isFinite(level)) throw new TypeError('water');
+        return level;
+      },
+      ground:(x,z)=>sample('ground',x,z)
+    };
+    if (sampler.grade) counted.grade=(x,z)=>sample('grade',x,z);
+
+    candidates: for (const {edge,offset,crossing,towers,walls,gate,towerRadius,wallThickness} of geometry.candidates) {
+      if (samples>=maxSamples) return fail('sample_limit');
+      attempts++;
+      const lane=validateTerrainSegment(...crossing,counted,6);
+      if (!lane.ok) {
+        reason=stopped??lane.reason;
+        if (reason==='sample_limit' || reason==='terrain_error' || reason==='invalid') return fail(reason);
+        stopped=null;
+        continue;
+      }
+
+      const pads=[], profiles=[];
+      for (const part of [
+        {kind:'torre',center:towers[n],towerRadius},
+        {kind:'torre',center:towers[n+1],towerRadius},
+        {kind:'muralla',a:walls[edge][0],b:walls[edge][1],wallThickness},
+        {kind:'muralla',a:walls[edge+1][0],b:walls[edge+1][1],wallThickness}
+      ]) {
+        if (samples>=maxSamples) return fail('sample_limit');
+        const result=defensiveFoundationProfile({...part,bounds,sampler:counted,maxSamples:maxSamples-samples});
+        if (!result.ok) {
+          reason=result.reason;
+          if (reason==='sample_limit' || reason==='terrain_error' || reason==='invalid_ground')
+            return fail(reason);
+          continue candidates;
+        }
+        if (result.pad) pads.push(result.pad);
+        else profiles.push(result.spans);
+      }
+      const [left,right]=profiles;
+      if (!joins(left[0],towerPads[(edge+n-1)%n]) || !joins(left.at(-1),pads[0]) ||
+          !joins(right[0],pads[1]) || !joins(right.at(-1),towerPads[edge])) {
+        reason='wall_step';
+        continue;
+      }
+      const nextProfiles=wallProfiles.slice();
+      nextProfiles.splice(edge,1,left,right);
+      return {ok:true,reason:null,foundationPolicy:'stepped-v1',ring,area,towers,
+        towerPads:[...towerPads,...pads],walls,wallProfiles:nextProfiles,gates:[gate],
+        reach,seam,crossing,edge,offset,attempts,samples};
+    }
+    return fail(reason);
+  }
+
+  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,fitTerrainRingArea,validateTerrainSegment,validateGateCrossingSegment,terrainGateCandidates,attachTerrainGate,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden,defensiveFoundationProfile});
 });
