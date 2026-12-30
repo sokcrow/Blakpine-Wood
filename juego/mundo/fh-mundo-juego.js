@@ -74,7 +74,8 @@
         ['FHMundoAtlasTerreno', 'fh-mundo-atlas-terreno.js'],
         ['FHMundoAtlasCarga', 'fh-mundo-atlas-carga.js'],
         ['FHMundoAtlas3D', 'fh-mundo-atlas3d.js'],
-        ['FHMundoHexOverlay', 'fh-mundo-hex-overlay.js']
+        ['FHMundoHexOverlay', 'fh-mundo-hex-overlay.js'],
+        ['FHMundoHexMiniatura', 'fh-mundo-hex-miniatura.js']
       ]) {
         if (!root[name]) await loadWorldScript(file);
         if (!root[name]) throw new Error('No se pudo iniciar ' + file);
@@ -2130,8 +2131,11 @@
           if (!valid()) return close();
           const node = worldSession.map.nodeById.get(worldSession.nodeId);
           if (!node) throw new Error('No se encontró el lugar de salida.');
+          const heroId = hero.name;
+          const mini = root.FHMundoHexMiniatura.create({THREE, document: doc, body, heroId});
           dialog.remove();
           overlay = root.FHMundoHexOverlay.open({
+            heroId, ...mini, map: worldSession.map,
             root: stage, THREE, hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
             carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
             baseUrl: new URL('data/worlds/eirden/', modulesUrl), node, onClose: cleanup
