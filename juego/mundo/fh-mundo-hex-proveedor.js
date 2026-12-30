@@ -180,7 +180,23 @@
       return summarize(sampler, start, end);
     }
 
-    return Object.freeze({ calibrationId, nodePosition, prepare, routeById, terrainSummary });
+    function terrainCost(routeId) {
+      const summary = terrainSummary(routeId);
+      check(summary.segments.length > 0, "terreno sin datos");
+      const segments = summary.segments.map(({ lengthMeters, forest, biomeIds }) => {
+        const coefficient = forest === true || biomeIds.includes(9) ? 2 : 1;
+        return Object.freeze({ lengthMeters, coefficient, effectiveMeters: lengthMeters * coefficient });
+      });
+      // Sumar de menor a mayor conserva el mismo redondeo en ambos sentidos.
+      const effectiveMeters = segments.map(segment => segment.effectiveMeters)
+        .sort((a, b) => a - b).reduce((sum, meters) => sum + meters, 0);
+      return Object.freeze({
+        policyId: "eirden-terrain-cost-v1", lengthMeters: summary.lengthMeters,
+        segments: Object.freeze(segments), effectiveMeters
+      });
+    }
+
+    return Object.freeze({ calibrationId, nodePosition, prepare, routeById, terrainSummary, terrainCost });
   }
 
   return Object.freeze({ create });
