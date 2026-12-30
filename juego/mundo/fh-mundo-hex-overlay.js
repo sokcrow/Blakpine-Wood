@@ -23,7 +23,27 @@
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
   }
 
-  async function neighborhood(hex, source, node, signal) {
+  function terrainDTO(cell) {
+    if (!cell || !Number.isFinite(cell.elevationMeters) || cell.elevationMeters < 0 ||
+        !Number.isInteger(cell.biome) || cell.biome < 0 || cell.biome >= colors.length ||
+        typeof cell.land !== "boolean" || typeof cell.forest !== "boolean" ||
+        !Number.isInteger(cell.lake) || cell.lake < 0 || cell.lake > 39 ||
+        cell.visible === false || cell.known === false || cell.authorized === false) return null;
+    return {
+      elevationMeters: cell.elevationMeters, biome: cell.biome,
+      water: !cell.land || cell.lake > 0, forest: cell.forest
+    };
+  }
+
+  function placeName(node) {
+    const name = typeof node.name === "string" ? node.name.trim() : "";
+    if (name && name !== node.id && !/^[a-z]+-?\d+(?:-\w+)*$/i.test(name)) return name;
+    const categories = { ciudad: "Ciudad", puerto: "Puerto", villa: "Villa", pueblo: "Pueblo",
+      posta: "Posta", fortaleza: "Fortaleza" };
+    return Object.hasOwn(categories, node.type) ? categories[node.type] : "Lugar";
+  }
+
+  async function neighborhood(hex, source, node, signal, map, knownCells, publicMap, session, travelSnapshot) {
     const dto = source.calibration;
     if (dto?.version !== 1 || dto.worldId !== identity.worldId || dto.atlasVersion !== identity.atlasVersion ||
         dto.calibrationId !== "eirden21-scale4687.5-v2" || dto.metersPerAtlasUnit !== 4687.5 ||
@@ -31,42 +51,260 @@
       throw new Error("Calibración de Eirden incompatible");
     }
     const calibration = hex.calibrate(dto);
-    const point = hex.projectAtlas(calibration, { ...identity, x: node.x, y: node.y });
+    const atlasToMetric = (x, y) => hex.projectAtlas(calibration, { ...identity, x, y });
+    const metricToAtlas = (x, z) => hex.unprojectAtlas(calibration, { ...identity, x, z });
+    let point, away = false;
+    if (session != null) {
+      if (session.map !== map || session.nodeId !== node.id) {
+        throw new Error("Sesión de Eirden incompatible");
+      }
+      const snapshot = travelSnapshot ?? session.hexSnapshot();
+      point = snapshot?.position;
+      if (snapshot?.version !== 1 || snapshot.calibrationId !== dto.calibrationId ||
+          !Number.isFinite(point?.x) || !Number.isFinite(point?.z)) {
+        throw new Error("Posición de viaje incompatible");
+      }
+      // Comprueba los límites del atlas sin redondear la posición métrica.
+      const pixel = metricToAtlas(point.x, point.z);
+      if (!Number.isFinite(pixel?.x) || pixel.x < 0 || pixel.x > 1535 ||
+          !Number.isFinite(pixel.y) || pixel.y < 0 || pixel.y > 1023) {
+        throw new Error("Posición fuera del atlas");
+      }
+      if (snapshot.progress) {
+        away = inTransit(snapshot, session);
+      } else {
+        const anchor = atlasToMetric(node.x, node.y);
+        away = point.x !== anchor.x || point.z !== anchor.z;
+      }
+    } else {
+      point = atlasToMetric(node.x, node.y);
+    }
     const center = hex.metricToAxial(point.x, point.z);
-    const origin = hex.axialToMetric(center.q, center.r);
+    const origin = session != null ? point : hex.axialToMetric(center.q, center.r);
     const tiles = new Map();
     const samples = [];
-    for (const { q, r } of [center, ...hex.neighbors(center.q, center.r)]) {
+    const windowCells = new Map();
+    function* publicWindow() {
+      for (let dq = -3; dq <= 3; dq++) {
+        for (let dr = Math.max(-3, -3 - dq); dr <= Math.min(3, 3 - dq); dr++) {
+          const q = center.q + dq;
+          const r = center.r + dr;
+          try {
+            const metric = hex.axialToMetric(q, r);
+            const pixel = metricToAtlas(metric.x, metric.z);
+            atlasToMetric(pixel.x, pixel.y);
+            yield { q, r };
+          } catch (error) {
+            if (!(error instanceof RangeError)) throw error;
+          }
+        }
+      }
+    }
+    const candidates = knownCells ?? (publicMap ? publicWindow() : [center, ...hex.neighbors(center.q, center.r)]);
+    for (const cell of candidates) {
+      if (cell.known === false || cell.visible === false || cell.authorized === false ||
+          hex.hexDistance(center, cell) > 3) continue;
+      windowCells.set(cell.q + "," + cell.r, cell);
+    }
+    if (!windowCells.has(center.q + "," + center.r)) throw new Error("Origen desconocido");
+    const radius = hex.RADIUS_M / dto.metersPerAtlasUnit;
+    function nearestSample(q, r, pixel) {
+      let best = null;
+      let bestDistance = Infinity;
+      // En empates se conserva el primer entero en orden de fila y columna.
+      for (let y = Math.ceil(pixel.y - radius); y <= pixel.y + radius; y++) {
+        for (let x = Math.ceil(pixel.x - radius); x <= pixel.x + radius; x++) {
+          const distance = (x - pixel.x) ** 2 + (y - pixel.y) ** 2;
+          if (distance >= bestDistance) continue;
+          try {
+            const point = atlasToMetric(x, y);
+            const owner = hex.metricToAxial(point.x, point.z);
+            if (owner.q !== q || owner.r !== r || !windowCells.has(owner.q + "," + owner.r)) continue;
+          } catch (error) {
+            if (error instanceof RangeError) continue;
+            throw error;
+          }
+          best = { q, r, x, y };
+          bestDistance = distance;
+        }
+      }
+      return best;
+    }
+    let halfWidth = 0, halfDepth = 0;
+    for (const { q, r } of windowCells.values()) {
       const metric = hex.axialToMetric(q, r);
-      const pixel = hex.unprojectAtlas(calibration, { ...identity, ...metric });
-      const x = Math.round(pixel.x);
-      const y = Math.round(pixel.y);
+      halfWidth = Math.max(halfWidth, Math.abs(metric.x - origin.x) / hex.CENTER_DISTANCE_M + 0.5);
+      halfDepth = Math.max(halfDepth, (Math.abs(metric.z - origin.z) + hex.RADIUS_M) / hex.CENTER_DISTANCE_M);
+      const sample = nearestSample(q, r, metricToAtlas(metric.x, metric.z));
+      if (!sample) continue;
+      const { x, y } = sample;
       const tx = Math.floor(x / 128);
       const ty = Math.floor(y / 128);
       tiles.set(tx + "," + ty, { tx, ty });
-      samples.push({ q, r, x, y });
+      samples.push(sample);
     }
     await source.loadTiles(Array.from(tiles.values()), { signal });
     signal.throwIfAborted();
 
     const cells = new Map();
     for (const { q, r, x, y } of samples) {
-      const cell = source.sampler.getCellAtAtlas(x, y);
-      if (!cell || !Number.isFinite(cell.elevationMeters) || !Number.isInteger(cell.biome) ||
-          colors[cell.biome] === undefined || typeof cell.land !== "boolean") {
-        throw new Error("Terreno de Eirden incompleto");
-      }
-      const water = !cell.land || cell.lake > 0;
+      const raw = source.sampler.getCellAtAtlas(x, y);
+      const cell = terrainDTO(raw);
+      if (!cell) throw new Error("Terreno de Eirden incompleto");
       cells.set(q + "," + r, Object.freeze({
-        visible: true, known: true, biome: cell.biome, elevationMeters: cell.elevationMeters,
-        water, color: water ? (cell.lake > 0 ? 0x37b9e3 : colors[0]) : colors[cell.biome]
+        visible: true, known: true, ...cell,
+        color: cell.water ? (raw.lake > 0 ? 0x37b9e3 : colors[0]) : colors[cell.biome]
       }));
     }
-    return { ...origin, getCell: (q, r) => cells.get(q + "," + r) ?? fog };
+    const getCell = (q, r) => cells.get(q + "," + r) ?? fog;
+    function knownPoint(x, z) {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+      try {
+        const { q, r } = hex.metricToAxial(x, z);
+        const cell = getCell(q, r);
+        return cell.known === true && cell.visible === true;
+      } catch (error) {
+        if (error instanceof RangeError) return false;
+        throw error;
+      }
+    }
+    const terrainDetail = {
+      calibration: { metricToAtlas, atlasToMetric },
+      getSampleAtAtlas(x, y) {
+        if (signal.aborted || !Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return null;
+        const metric = atlasToMetric(x, y);
+        if (!knownPoint(metric.x, metric.z)) return null;
+        return terrainDTO(source.sampler.getCellAtAtlas(x, y));
+      }
+    };
+
+    const destinations = new Map();
+    const settlements = [];
+    const nodes = publicMap && (map.world?.nodes ?? map.nodes);
+    const targets = Array.isArray(nodes) ? nodes : Array.from(map?.nodeById ?? [],
+      ([id, target]) => id === target?.id ? target : null);
+    for (const target of targets) {
+      if (!target || target.visible === false || target.known === false || target.authorized === false ||
+          !Number.isFinite(target.x) || !Number.isFinite(target.y)) continue;
+      let end;
+      try {
+        end = atlasToMetric(target.x, target.y);
+      } catch (error) {
+        if (error instanceof RangeError) continue;
+        throw error;
+      }
+      if (!knownPoint(end.x, end.z)) continue;
+      if (publicMap) settlements.push({ x: end.x, z: end.z, type: target.type });
+      if (target.id === node.id && end.x === point.x && end.z === point.z) continue;
+      const { q, r } = hex.metricToAxial(end.x, end.z);
+      const cell = getCell(q, r);
+      if (!cell.known || !cell.visible || cell.water) continue;
+      const meters = Math.hypot(end.x - point.x, end.z - point.z);
+      if (!meters) continue;
+      const key = q + "," + r;
+      if (!destinations.has(key)) destinations.set(key, []);
+      destinations.get(key).push({ id: target.id, name: placeName(target), meters });
+    }
+    return { origin, point, center, away, getCell, terrainDetail, destinations, knownPoint, settlements, halfWidth, halfDepth };
+  }
+
+  function inTransit(snapshot, session) {
+    return snapshot.progress.status !== "arrived" || snapshot.toNodeId !== session.nodeId;
+  }
+
+  function publicFeatures(features, knownPoint, settlements) {
+    if (!features || typeof features !== "object") features = {};
+    const allowed = row => row && row.visible !== false && row.known !== false && row.authorized !== false;
+    const validPoint = p => allowed(p) && knownPoint(p.x, p.z);
+    const position = ({ x, z }) => ({ x, z });
+    const result = {};
+    for (const key of ["roads", "rivers"]) {
+      if (!Array.isArray(features[key])) continue;
+      const lines = [];
+      for (const row of features[key]) {
+        if (!allowed(row) || !Array.isArray(row.points) || row.points.length < 2 ||
+            !row.points.every(validPoint)) continue;
+        const line = { points: row.points.map(position) };
+        if (row.widthM !== undefined) {
+          if (!Number.isFinite(row.widthM) || row.widthM <= 0) continue;
+          line.widthM = row.widthM;
+        }
+        lines.push(line);
+      }
+      if (lines.length) result[key] = lines;
+    }
+    const sites = new Map();
+    const optional = Array.isArray(features.settlements) ? features.settlements : [];
+    for (const site of [...settlements, ...optional]) {
+      if (!validPoint(site) ||
+          !["villa", "pueblo", "ciudad", "fort", "fortaleza", "port", "puerto", "posta"].includes(site.type)) continue;
+      const { x, z, type } = site;
+      const key = x + "," + z;
+      if (!sites.has(key)) sites.set(key, { x, z, type });
+    }
+    if (sites.size) result.settlements = Array.from(sites.values());
+    const path = features.selectedPath;
+    if (Array.isArray(path) && path.length >= 2 && path.every(validPoint)) {
+      result.selectedPath = path.map(position);
+    }
+    return Object.keys(result).length ? result : null;
+  }
+
+  const paces = {
+    slow: { label: "lento", mph: 2 },
+    normal: { label: "normal", mph: 3 },
+    fast: { label: "rápido", mph: 4 }
+  };
+
+  function metersPerMinute(pace) {
+    return paces[pace].mph * 1609.344 / 60;
+  }
+
+  function preview(hex, area, hit, move, destinationIndex = -1) {
+    if (!hit || !Number.isFinite(hit.x) || !Number.isFinite(hit.z) ||
+        !Number.isInteger(hit.q) || !Number.isInteger(hit.r)) return "";
+    const { q, r } = hit;
+    const cell = area.getCell(q, r);
+    if (!cell.visible || !cell.known || cell.water || cell.authorized === false) return "";
+    let owner;
+    try {
+      owner = hex.metricToAxial(hit.x, hit.z);
+    } catch (error) {
+      if (error instanceof RangeError) return "";
+      throw error;
+    }
+    if (owner.q !== q || owner.r !== r) return "";
+    const steps = hex.hexDistance(area.center, hit);
+    const nodes = area.destinations.get(q + "," + r);
+    if (steps !== 1 && !(steps === 0 && nodes?.length)) return "";
+    let targets = nodes;
+    if (!targets) {
+      const end = hex.axialToMetric(q, r);
+      targets = [{ name: "Hexágono vecino", meters: Math.hypot(end.x - area.point.x, end.z - area.point.z) }];
+    }
+    if (move) {
+      const { label } = paces[move.pace];
+      const speed = metersPerMinute(move.pace);
+      if (targets[destinationIndex]) targets = [targets[destinationIndex]];
+      return targets.map(({ name, meters }) => {
+        const estimate = meters / speed;
+        const distance = Math.min(meters, speed * move.minutes);
+        return `${name} · ${meters.toFixed(2)} m · ritmo ${label} · ≈${estimate.toFixed(1)} min · hasta ${distance.toFixed(2)} m en ${move.minutes} min`;
+      }).join(" / ");
+    }
+    return targets.map(({ name, meters }) => {
+      // Ritmo normal a pie de Viaje, sin modificadores de terreno ni montura.
+      const minutes = meters * 60 / hex.CENTER_DISTANCE_M;
+      return `${name} · ${meters.toFixed(2)} m · ritmo normal · ${minutes.toFixed(1)} min`;
+    }).join(" / ");
   }
 
   function open({ root, THREE, hex, atlas, carga, terrain, baseUrl, node,
-    makeMiniature, releaseMiniature, heroId, onClose }) {
+    map, session, journeyHandle, knownCells, features, makeMiniature, releaseMiniature, heroId, onClose }) {
+    const pilot = journeyHandle != null;
+    const hexApi = journeyHandle?.hexApi;
+    const suppliedSession = session;
+    if (pilot) session = journeyHandle.session;
     const doc = root.ownerDocument || document;
     const win = doc.defaultView || window;
     function append(parent, tag, style, text = "") {
@@ -79,28 +317,205 @@
 
     const panel = append(root, "section", "position:absolute;inset:0;z-index:10000;background:#000;color:#fff;display:flex;flex-direction:column;overflow:hidden;font:16px system-ui,sans-serif");
     const bar = append(panel, "header", "display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 3%;background:#19282b");
-    append(bar, "h2", "margin:0;font-size:clamp(16px,3vw,24px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis",
-      "Viaje por Eirden · " + node.name);
-    const back = append(bar, "button", "flex:none;padding:9px 14px;background:#ffe4ad;color:#231d14;border:0;border-radius:6px;cursor:pointer", "Volver al pueblo");
+    const title = append(bar, "h2", "margin:0;font-size:clamp(16px,3vw,24px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis",
+      session != null ? "Viaje en curso" : "Viaje por Eirden · " + placeName(node));
+    const back = append(bar, "button", "flex:none;padding:9px 14px;background:#ffe4ad;color:#231d14;border:0;border-radius:6px;cursor:pointer", session != null ? "Cerrar mapa" : "Volver al pueblo");
     back.type = "button";
     const stage = append(panel, "div", "position:relative;flex:1;min-height:0");
-    const canvas = append(stage, "canvas", "display:block;width:100%;height:100%");
+    const canvas = append(stage, "canvas", "display:block;width:100%;height:100%;touch-action:manipulation");
+    const hint = "Toca un hexágono vecino para consultar el viaje.";
+    const info = append(panel, "div", "padding:6px 3%;background:#19282b;font-size:14px;text-align:center", hint);
+    info.setAttribute("role", "status");
     const status = append(stage, "div", "position:absolute;inset:0;display:grid;place-items:center;background:#10191d;text-align:center", "Cargando Eirden…");
     status.setAttribute("role", "status");
 
     const controller = new AbortController();
     const { signal } = controller;
-    let source, view, observer;
+    let source, view, observer, area;
     let failed = false;
+    let snapshot, selection, choices, confirm, advance, report;
+    let pace, duration, previewHit;
+    let preparing = false, committing = false, stale = false;
+    let closeRequested = false;
+
+    function updateHeader(away) {
+      title.textContent = away ? "Viaje en curso" : "Viaje por Eirden · " + placeName(node);
+      back.textContent = away ? "Cerrar mapa" : "Volver al pueblo";
+    }
+
+    function readSnapshot() {
+      if (!session || session.map !== map || session.busy || journeyHandle.session !== session ||
+          journeyHandle.hexApi !== hexApi || (suppliedSession != null && suppliedSession !== session)) {
+        throw new Error("Sesión incompatible");
+      }
+      const current = hexApi.hexSnapshot();
+      if (current?.version !== 1 || current.calibrationId !== source.calibration.calibrationId ||
+          !Number.isSafeInteger(current.revision) || current.revision < 0 ||
+          !Number.isFinite(current.position?.x) || !Number.isFinite(current.position.z)) {
+        throw new Error("Viaje incompatible");
+      }
+      return current;
+    }
+
+    function checkCurrent() {
+      const current = readSnapshot();
+      if (signal.aborted || failed || session.nodeId !== node.id || map.nodeById.get(node.id) !== node ||
+          current.revision !== snapshot.revision || current.position.x !== area.point.x ||
+          current.position.z !== area.point.z || current.progress?.routeId !== snapshot.progress?.routeId ||
+          current.progress?.status !== snapshot.progress?.status || current.toNodeId !== snapshot.toNodeId) {
+        stale = true;
+        throw new Error("Viaje desactualizado");
+      }
+    }
+
+    function canChoose() {
+      return !failed && !stale && !preparing && !committing &&
+        (!snapshot.progress || snapshot.progress.status === "arrived");
+    }
+
+    function controls() {
+      back.disabled = committing;
+      pace.disabled = duration.disabled = failed || stale || preparing || committing || snapshot.progress?.status === "pending";
+      choices.disabled = !canChoose();
+      confirm.disabled = !canChoose() || !selection;
+      advance.disabled = failed || stale || preparing || committing || snapshot.progress?.status !== "moving";
+    }
+
+    function showProgress(receipt) {
+      const minutes = Math.floor(session.clock().minutes);
+      const time = [Math.floor(minutes / 60), minutes % 60].map(value => String(value).padStart(2, "0")).join(":");
+      const states = { moving: "En camino", pending: "Encuentro pendiente", arrived: "Llegada" };
+      const consumed = receipt ? receipt.consumedMinutes + " min consumidos · " : "";
+      report.textContent = consumed + (states[snapshot.progress?.status] ?? "En reposo") + " · " + time +
+        " · Piloto a pie, terreno ×1, montura ×1";
+    }
+
+    function moveAction() {
+      return { type: "move", minutes: Number(duration.value), pace: pace.value, terrainFactor: 1, mountFactor: 1 };
+    }
+
+    function updateEstimate() {
+      const move = moveAction();
+      advance.textContent = `Avanzar ${move.minutes} min`;
+      if (previewHit) {
+        info.textContent = preview(hex, area, previewHit, move, choices.selectedIndex - 1) || hint;
+      } else if (snapshot.progress?.status === "moving") {
+        const meters = metersPerMinute(move.pace) * move.minutes;
+        info.textContent = `Avance estimado de hasta ${meters.toFixed(2)} m en ${move.minutes} min.`;
+      }
+    }
+
+    function choose(hit, description) {
+      previewHit = description ? hit : null;
+      selection = null;
+      choices.textContent = "";
+      choices.hidden = true;
+      if (description) {
+        const { q, r } = hit;
+        const targets = area.destinations.get(q + "," + r);
+        if (targets?.length > 1) {
+          choices.hidden = false;
+          append(choices, "option", "", "Elige destino");
+          const labels = targets.map(target => target.name + " · " + target.meters.toFixed(2) + " m");
+          const ordinals = new Map();
+          for (const label of labels) {
+            const ordinal = (ordinals.get(label) ?? 0) + 1;
+            ordinals.set(label, ordinal);
+            const tied = labels.indexOf(label) !== labels.lastIndexOf(label);
+            append(choices, "option", "", tied ? label + " (" + ordinal + ")" : label);
+          }
+          choices.onchange = () => {
+            if (!canChoose()) return;
+            const target = targets[choices.selectedIndex - 1];
+            selection = target ? { q, r, toNodeId: target.id } : null;
+            updateEstimate();
+            controls();
+          };
+        } else {
+          selection = { q, r, toNodeId: targets?.[0].id ?? null };
+        }
+      }
+      controls();
+    }
+
+    async function transact(begin) {
+      if (!view || signal.aborted || failed || stale || preparing || committing ||
+          (begin ? !canChoose() || !selection : snapshot.progress?.status !== "moving")) return;
+      const expectedRevision = snapshot.revision;
+      const action = begin ? null : moveAction();
+      let receipt;
+      try {
+        checkCurrent();
+        let routeId = snapshot.progress?.routeId;
+        if (begin) {
+          preparing = true;
+          controls();
+          info.textContent = "Preparando ruta…";
+          const route = await journeyHandle.prepare({ ...selection }, signal);
+          if (signal.aborted || failed) return;
+          checkCurrent();
+          if (!route?.id || (route.toNodeId ?? null) !== selection.toNodeId) throw new Error("Ruta incompatible");
+          routeId = route.id;
+        }
+        preparing = false;
+        committing = true;
+        controls();
+        const operationId = globalThis.crypto.randomUUID();
+        receipt = begin ? await hexApi.beginHexJourney({ operationId, expectedRevision, routeId })
+          : await hexApi.applyHexAction({ operationId, expectedRevision, action });
+        if (failed || signal.aborted) return;
+        const current = readSnapshot();
+        if (receipt?.operationId !== operationId || receipt.revision !== expectedRevision + 1 ||
+            current.revision !== receipt.revision || current.progress?.routeId !== routeId ||
+            receipt.progress?.status !== current.progress.status || receipt.nodeId !== session.nodeId ||
+            current.position.x !== receipt.position?.x || current.position.z !== receipt.position.z) {
+          stale = true;
+          throw new Error("Recibo incompatible");
+        }
+        snapshot = current;
+        if (current.progress.status === "arrived") node = map.nodeById.get(session.nodeId);
+        area.away = inTransit(current, session) || !node || node.visible === false ||
+          node.known === false || node.authorized === false;
+        updateHeader(area.away);
+        if (closeRequested) return;
+        selection = null;
+        previewHit = null;
+        choices.hidden = true;
+        showProgress(receipt);
+        info.textContent = begin ? "Ruta confirmada." : "Viaje actualizado.";
+        updateEstimate();
+        if (!begin) {
+          area.point = receipt.position;
+          area.center = hex.metricToAxial(area.point.x, area.point.z);
+          setHero(receipt.position);
+          resize();
+          if (current.progress.status === "arrived" && !failed) {
+            await refresh(map, true);
+            checkCurrent();
+            resize();
+          }
+        }
+      } catch {
+        if (signal.aborted || failed) return;
+        if (receipt) stale = true;
+        try { checkCurrent(); } catch { stale = true; }
+        info.textContent = stale ? "Vuelve a abrir el mapa para actualizar el viaje." : "No se pudo completar el viaje.";
+      } finally {
+        preparing = committing = false;
+        if (closeRequested) close();
+        else if (!signal.aborted && !failed) controls();
+      }
+    }
 
     function dispose() {
+      canvas.removeEventListener("click", select);
       win.removeEventListener("resize", resize);
       const currentObserver = observer;
       observer = null;
       currentObserver?.disconnect();
       const currentView = view;
       const currentSource = source;
-      view = source = null;
+      view = source = area = null;
       try {
         currentView?.dispose();
       } finally {
@@ -110,6 +525,10 @@
 
     function close() {
       if (signal.aborted) return;
+      if (committing) {
+        closeRequested = true;
+        return;
+      }
       controller.abort();
       doc.removeEventListener("keydown", keydown, true);
       back.removeEventListener("click", close);
@@ -122,7 +541,7 @@
     }
 
     function keydown(event) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" || event.code === "Escape") {
         event.preventDefault();
         event.stopPropagation();
         close();
@@ -138,10 +557,32 @@
       return false;
     }
 
+    function select(event) {
+      if (!view || signal.aborted || (pilot && !canChoose())) return;
+      try {
+        const rect = canvas.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        if (!(x >= 0 && y >= 0 && x < rect.width && y < rect.height)) return;
+        const hit = view.pick(x * canvas.clientWidth / rect.width, y * canvas.clientHeight / rect.height);
+        const description = preview(hex, area, hit, pilot ? moveAction() : null);
+        info.textContent = description || hint;
+        if (pilot) choose(hit, description);
+      } catch {
+        fail();
+      }
+    }
+
     function size() {
       const width = stage.clientWidth || root.clientWidth || win.innerWidth;
       const height = stage.clientHeight || root.clientHeight || win.innerHeight;
-      return { width, height, zoom: Math.min(width, height) / (168 * 3.6) };
+      // Cámara de detalle del atlas en (7, 9, 10), con margen para el relieve.
+      const horizontal = Math.hypot(7, 10);
+      const projectedWidth = (10 * area.halfWidth + 7 * area.halfDepth) / horizontal;
+      const along = (7 * area.halfWidth + 10 * area.halfDepth) / horizontal;
+      const projectedHeight = (9 * along + 0.32 * horizontal) / Math.hypot(horizontal, 9);
+      const scale = Math.min(width / projectedWidth, height / projectedHeight) * 0.45;
+      return { width, height, zoom: scale * 5.5 / height };
     }
 
     function resize() {
@@ -154,6 +595,35 @@
       } catch {
         fail();
       }
+    }
+
+    function setHero({ x, z }) {
+      if (typeof makeMiniature === "function" && typeof releaseMiniature === "function" && heroId != null) {
+        view.setTokens([{ id: heroId, appearanceKey: heroId, x, z, visible: true }]);
+      }
+    }
+
+    async function refresh(worldMap, publicMap) {
+      if (pilot && (!node || node.visible === false || node.known === false || node.authorized === false)) {
+        throw new Error("Nodo desconocido");
+      }
+      const next = await neighborhood(hex, source, node, signal, worldMap, knownCells, publicMap, session, snapshot);
+      if (signal.aborted || failed) return;
+      area = next;
+      if (pilot) checkCurrent();
+      if (session != null) updateHeader(area.away);
+      const miniature = typeof makeMiniature === "function" && typeof releaseMiniature === "function";
+      const visibleFeatures = publicFeatures(features, area.knownPoint, area.settlements);
+      view?.dispose();
+      view = null;
+      view = atlas.create({ THREE, canvas, hex, ...area.origin, ...size(), landscape: true,
+        getCell: area.getCell, terrainDetail: {
+          ...area.terrainDetail, fitRegion: true,
+          ...(pilot ? { toonLandscape: true, coastFoam: true } : {})
+        },
+        ...(visibleFeatures ? { features: visibleFeatures } : {}),
+        ...(miniature ? { makeMiniature, releaseMiniature } : {}) });
+      setHero(area.point);
     }
 
     async function start() {
@@ -169,17 +639,63 @@
           dispose();
           return false;
         }
-        const area = await neighborhood(hex, source, node, signal);
+        if (pilot) {
+          if (!map || typeof journeyHandle.prepare !== "function" ||
+              typeof hexApi?.beginHexJourney !== "function" || typeof hexApi.applyHexAction !== "function") {
+            throw new Error("Viaje incompatible");
+          }
+          snapshot = readSnapshot();
+        }
+        if (session != null && !map) throw new Error("Falta el mapa de viaje");
+        const worldMap = map ?? await globalThis.FHMundoMapa?.load(new URL("world_map.json", baseUrl), {
+          fetcher: url => globalThis.fetch(url, { signal })
+        });
         if (signal.aborted) return false;
-        const miniature = typeof makeMiniature === "function" && typeof releaseMiniature === "function";
-        view = atlas.create({ THREE, canvas, hex, ...area, ...size(),
-          ...(miniature ? { makeMiniature, releaseMiniature } : {}) });
-        if (miniature && heroId != null) {
-          view.setTokens([{ id: heroId, appearanceKey: heroId, x: area.x, z: area.z, visible: true }]);
+        const meta = map?.world?.meta;
+        const native = meta?.id === "eirden" && meta.mode === "eirden" && meta.version === 1 &&
+          typeof map.nodeById?.get === "function" && map.nodeById.get(node.id);
+        const publicMap = !!native && native.id === node.id && native.x === node.x && native.y === node.y &&
+          node.visible !== false && node.known !== false && node.authorized !== false &&
+          native.visible !== false && native.known !== false && native.authorized !== false;
+        if (session != null && (!publicMap || native !== node)) throw new Error("Nodo de viaje incompatible");
+        await refresh(worldMap, publicMap);
+        if (signal.aborted) return false;
+        if (pilot) {
+          report = append(panel, "div", info.style.cssText);
+          info.style.maxHeight = "3em";
+          info.style.overflow = "auto";
+          const actions = append(panel, "div", info.style.cssText + ";display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-height:26%;overflow:auto");
+          const selectStyle = "max-width:100%;min-height:34px;padding:4px";
+          choices = append(actions, "select", selectStyle + ";max-width:min(100%,220px)");
+          choices.hidden = true;
+          pace = append(actions, "select", selectStyle);
+          pace.setAttribute("aria-label", "Ritmo");
+          for (const [value, { label, mph }] of Object.entries(paces)) {
+            append(pace, "option", "", `${label} · ${mph} mph`).value = value;
+          }
+          pace.value = "normal";
+          duration = append(actions, "select", selectStyle);
+          duration.setAttribute("aria-label", "Duración");
+          for (const minutes of [10, 30, 60]) {
+            append(duration, "option", "", minutes + " min").value = String(minutes);
+          }
+          duration.value = "10";
+          pace.onchange = duration.onchange = updateEstimate;
+          confirm = append(actions, "button", back.style.cssText, "Confirmar ruta");
+          advance = append(actions, "button", back.style.cssText);
+          updateEstimate();
+          confirm.type = advance.type = "button";
+          confirm.addEventListener("click", () => transact(true));
+          advance.addEventListener("click", () => transact(false));
+          showProgress();
+          controls();
+          resize();
+          if (failed) return false;
         }
         if (signal.aborted) return false;
         view.render();
         status.style.display = "none";
+        canvas.addEventListener("click", select);
         win.addEventListener("resize", resize);
         if (win.ResizeObserver) {
           observer = new win.ResizeObserver(resize);

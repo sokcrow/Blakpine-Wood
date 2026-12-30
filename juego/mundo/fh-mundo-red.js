@@ -263,16 +263,19 @@
     function check(condition, field) {
       if (!condition) throw new Error('Viaje hexagonal inválido: ' + field);
     }
-    const calibrated = 'calibrationId' in Object(hex);
-    const calibrationId = calibrated ? hex.calibrationId : undefined;
-    if (calibrated) check(typeof calibrationId === 'string' && calibrationId.trim(), 'calibrationId');
-    const calibration = calibrated ? {calibrationId} : {};
+    function binding(provider) {
+      const calibrated = 'calibrationId' in Object(provider);
+      const calibrationId = calibrated ? provider.calibrationId : undefined;
+      if (calibrated) check(typeof calibrationId === 'string' && calibrationId.trim(), 'calibrationId');
+      return {calibrated, calibrationId, calibration: calibrated ? {calibrationId} : {}};
+    }
+    let {calibrated, calibrationId, calibration} = binding(hex);
     const samePoint = (a, b) => Number.isFinite(a?.x) && Number.isFinite(a.z) && a.x === b?.x && a.z === b.z;
     const anchored = journey => journey?.progress?.status === 'arrived' && journey.toNodeId !== null;
     const away = () => hexJourney?.progress && !anchored(hexJourney);
-    function nodePoint(id) {
+    function nodePoint(id, provider = hex) {
       check(typeof id === 'string' && map.nodeById.has(id), 'nodeId');
-      const point = hex.nodePosition(id);
+      const point = provider.nodePosition(id);
       check(Number.isFinite(point?.x) && Number.isFinite(point.z), 'nodePosition');
       return {x: point.x, z: point.z};
     }
@@ -586,9 +589,24 @@
         return variants.map((order, i) => ({...order, id: 'urgente.' + key + '.' + i, urgent: local.stock[key] < 30}));
       });
     }
-    return {map, catalogs, router, save, journey, prepareJourney, localSync, orders,
-      ...(hex && {hexSnapshot, beginHexJourney: input => transactHex('begin', input),
-        applyHexAction: input => transactHex('action', input)}),
+    const hexApi = Object.freeze({hexSnapshot, beginHexJourney: input => transactHex('begin', input),
+      applyHexAction: input => transactHex('action', input)});
+    function enableHex(provider) {
+      check(!walking && !hexJourney && !hex, 'sesión ocupada o ya habilitada');
+      walking = true;
+      try {
+        check(provider && Object.hasOwn(provider, 'calibrationId'), 'calibrationId');
+        const next = binding(provider);
+        check(next.calibrated && typeof provider.routeById === 'function' &&
+          typeof provider.nodePosition === 'function', 'proveedor');
+        nodePoint(at, provider);
+        ({calibrated, calibrationId, calibration} = next);
+        hex = provider;
+        return hexApi;
+      } finally { walking = false; }
+    }
+    return {map, catalogs, router, save, journey, prepareJourney, localSync, orders, enableHex,
+      ...(hex && hexApi),
       get state() { return state; }, get nodeId() { return at; }, get busy() { return walking; },
       clock: () => copy(date), traveler: () => copy(traveler)};
   }
