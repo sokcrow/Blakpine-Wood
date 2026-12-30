@@ -367,6 +367,9 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     // Cada puerta es su propia pieza: se arma en su bisagra y solo gira.
     place.doors.forEach((d, i) => unit('puerta' + i, [d.hinge[0] - d.w, d.y, d.hinge[1] - d.w], [d.hinge[0] + d.w, d.y + d.h, d.hinge[1] + d.w], () => { const o = build(root.FHMundoPuerta.leaf(d)); o.matrixAutoUpdate = true; o.position.set(d.hinge[0], d.y, d.hinge[1]); o.rotation.y = d.yaw; return o; }, {door: d}));
     place.grass.forEach((g, i) => { const y = place.land.ground(g.x, g.z).y; unit('pasto' + i, [g.x - g.r, y, g.z - g.r], [g.x + g.r, y + 1.4, g.z + g.r], () => meadow(g), {}); }); state.total = units.length;
+    const facades = new Map(), exteriorDoors = units.filter(u => u.door?.house && !u.door.room);
+    for (const u of units) if (u.house && (u.part === 'shell' || u.part === 'roof')) facades.set(u.house, {...facades.get(u.house), [u.part]: u});
+    const ready = u => u.on && u.node?.visible && !(u.reveal?.uniform.value < 1);
     const reveals = new Set();
     // Bayer 4x4 en pantalla. La tinta y la superficie conservan los mismos píxeles.
     const revealCut = `
@@ -589,7 +592,8 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       if (!flat) water.step(dt, p, (x, z) => eyes.sees(x, z, 1)); state.shake = fx ? fx.step(dt, camera) : 0;
       if (reveals.size) stepReveals(now);
       function draw() {
-        if (!beforeDraw && !shells) return renderer.render(scene, camera);
+        const gateDoors = playerFixedCamera && fogCone === true && !flat && !dialogue;
+        if (!beforeDraw && !shells && !gateDoors) return renderer.render(scene, camera);
         const visibility = new Map();
         function hide(node) {
           if (!visibility.has(node)) visibility.set(node, node.visible);
@@ -597,6 +601,10 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
         }
         try {
           beforeDraw?.({camera, flat, shadows: state.shadows, hide});
+          if (gateDoors) for (const {door, node} of exteriorDoors) {
+            const {shell, roof} = facades.get(door.house) || {};
+            if (node?.visible && shell && state.inside !== door.house && (!ready(shell) || roof?.on === true && !ready(roof))) hide(node);
+          }
           if (shells) for (const node of scene.children) {
             const id = node.userData?.shutterHouse;
             if (id == null || !node.visible) continue;
