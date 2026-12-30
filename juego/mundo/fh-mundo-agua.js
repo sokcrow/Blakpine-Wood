@@ -185,11 +185,16 @@
   }
 
   // Perfil por celda sobre H1. Sólo un descenso real puede iniciar un cauce.
-  function deriveChannelProfile({width, height, step, hydrology, minCatchmentM2 = 64} = {}) {
-    const n = width * height, area = step * step;
+  function deriveChannelProfile(options = {}) {
+    const {width, height, step, stepX, stepZ, heights, hydrology} = options;
+    const coastal = 'stepX' in options || 'stepZ' in options || 'heights' in options;
+    const minCatchmentM2 = !coastal && options.minCatchmentM2 === undefined ? 64 : options.minCatchmentM2;
+    const positive = value => Number.isFinite(value) && value > 0;
+    const n = width * height, area = coastal ? stepX * stepZ : step * step;
+    const diagonal = coastal ? hypot(stepX, stepZ) : Math.SQRT2;
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 3 || height < 3 ||
-        n > 262144 || !Number.isFinite(step) || step <= 0 || area === 0 ||
-        !Number.isFinite(area * n) || !Number.isFinite(minCatchmentM2) || minCatchmentM2 <= 0)
+        n > 262144 || !positive(area) || !positive(area * n) || !positive(minCatchmentM2) ||
+        (!coastal && !positive(step)))
       throw new RangeError('Dimensiones, paso o área de captación inválidos');
     const {filled, depth, downstream, accumulation} = hydrology ?? {};
     if (!(filled instanceof Float64Array) || !(depth instanceof Float64Array) ||
@@ -200,13 +205,65 @@
     const incoming = new Uint8Array(n), queue = new Int32Array(n);
     const computed = new Uint32Array(n).fill(1);
     const catchmentM2 = new Float64Array(n);
+    const terminalCatchmentM2 = coastal ? new Float64Array(n) : null;
+    const {oceanMask, seaDepthM, landCount} = coastal ? hydrology : {};
+    const offsets = coastal ? [-width-1, -width, -width+1, -1, 1, width-1, width, width+1] : null;
+    const distances = coastal ? [diagonal, stepZ, diagonal, stepX, stepX, diagonal, stepZ, diagonal] : null;
+    const border = i => i < width || i >= n - width || i % width === 0 || i % width === width - 1;
+    if (coastal) {
+      if ('step' in options || !positive(stepX) || !positive(stepZ) || !positive(diagonal) ||
+          hydrology.stepX !== stepX || hydrology.stepZ !== stepZ)
+        throw new RangeError('Pasos incompatibles con H1');
+      if (!(Array.isArray(heights) || ArrayBuffer.isView(heights)) || heights.length !== n ||
+          !(oceanMask instanceof Uint8Array) || oceanMask.length !== n ||
+          !(seaDepthM instanceof Float64Array) || seaDepthM.length !== n)
+        throw new TypeError('Se requieren alturas, máscara y batimetría por celda');
+
+      // Reconstruir sólo la conectividad cardinal del mar. incoming sirve de marca temporal.
+      let tail = 0;
+      for (let i = 0; i < n; i++) {
+        if (!Number.isFinite(heights[i]) || oceanMask[i] > 1)
+          throw new RangeError('Altura o máscara inválida');
+        if (!border(i)) continue;
+        if (heights[i] > 0) throw new RangeError('El borde debe ser oceánico');
+        incoming[i] = 1;
+        queue[tail++] = i;
+      }
+      const cardinal = [-width, -1, 1, width];
+      for (let k = 0; k < tail; k++) {
+        // Ambos extremos de cada fila ya están marcados.
+        for (const delta of cardinal) {
+          const j = queue[k] + delta;
+          if (j >= 0 && j < n && !incoming[j] && heights[j] <= 0) {
+            incoming[j] = 1;
+            queue[tail++] = j;
+          }
+        }
+      }
+      if (landCount !== n - tail) throw new RangeError('Conteo de tierra incoherente');
+      for (let i = 0; i < n; i++) {
+        if (incoming[i] !== oceanMask[i]) throw new RangeError('Máscara incompatible con la costa');
+        if (oceanMask[i]) {
+          if (filled[i] !== 0 || depth[i] !== 0 || seaDepthM[i] !== -heights[i] || downstream[i] !== -1)
+            throw new RangeError('Datos oceánicos incoherentes');
+        } else if (seaDepthM[i] !== 0 || depth[i] !== filled[i] - heights[i]) {
+          throw new RangeError('Profundidad terrestre incoherente');
+        }
+      }
+      incoming.fill(0);
+    }
     for (let i = 0; i < n; i++) {
       const j = downstream[i], x = i % width;
+      if (coastal && oceanMask[i]) {
+        computed[i] = 0;
+        terminalCatchmentM2[i] = accumulation[i] * area;
+        continue;
+      }
       if (!Number.isFinite(filled[i]) || !Number.isFinite(depth[i]) || depth[i] < 0 ||
           accumulation[i] < 1 || accumulation[i] > n)
         throw new RangeError('Datos de celda inválidos');
       catchmentM2[i] = accumulation[i] * area;
-      if (i < width || i >= n - width || x === 0 || x === width - 1) {
+      if (border(i)) {
         if (j !== -1) throw new RangeError('El borde debe drenar al exterior');
         continue;
       }
@@ -214,6 +271,25 @@
           abs(floor(j / width) - floor(i / width)) > 1 ||
           filled[j] > filled[i] || !Number.isFinite(filled[i] - filled[j]))
         throw new RangeError('Destino D8 inválido');
+      if (coastal) {
+        // El borde oceánico garantiza ocho vecinos reales en el orden de desempate de H1.
+        let lowest = Infinity, best = 0, target = -1;
+        for (let d = 0; d < offsets.length; d++) {
+          const neighbor = i + offsets[d], level = filled[neighbor];
+          if (!Number.isFinite(level)) throw new RangeError('Nivel vecino no finito');
+          lowest = min(lowest, level);
+          if (level >= filled[i]) continue;
+          const slope = (filled[i] - level) / distances[d];
+          if (!positive(slope)) throw new RangeError('Pendiente costera inválida');
+          if (slope > best) {
+            best = slope;
+            target = neighbor;
+          }
+        }
+        if (filled[i] !== max(heights[i], lowest)) throw new RangeError('Relleno costero incoherente');
+        if (target === -1 ? filled[j] !== filled[i] : j !== target)
+          throw new RangeError('Destino costero incoherente con H1');
+      }
       incoming[j]++;
     }
 
@@ -221,28 +297,34 @@
     const mask = new Uint8Array(n), kind = new Array(n).fill(null);
     const dirX = new Float64Array(n), dirZ = new Float64Array(n), slopeDeg = new Float64Array(n);
     const widthM = new Float64Array(n), depthM = new Float64Array(n), speedMps = new Float64Array(n);
-    let count = 0;
+    let count = 0, terminalCount = 0;
     for (let i = 0; i < n; i++) if (!incoming[i]) queue[count++] = i;
     for (let k = 0; k < count; k++) {
       const i = queue[k], j = downstream[i];
       if (accumulation[i] !== computed[i])
         throw new RangeError('Acumulación incoherente con el drenaje');
+      if (coastal && oceanMask[i]) {
+        terminalCount += computed[i];
+        continue;
+      }
       if (j !== -1) computed[j] += computed[i];
       const drop = j === -1 ? 0 : filled[i] - filled[j];
-      if (depth[i] === 0 && catchmentM2[i] >= minCatchmentM2 && (drop > 0 || mask[i])) {
+      const channel = depth[i] === 0 && catchmentM2[i] >= minCatchmentM2 && (drop > 0 || mask[i]);
+      if (channel) {
         mask[i] = 1;
         if (j === -1) {
           // Fin conectado en el perímetro, sin inventar pendiente ni dirección exterior.
           kind[i] = 'outlet';
         } else {
-          const dx = j % width - i % width, dz = floor(j / width) - floor(i / width);
+          const dx = (j % width - i % width) * (coastal ? stepX : 1);
+          const dz = (floor(j / width) - floor(i / width)) * (coastal ? stepZ : 1);
           const distance = hypot(dx, dz);
           dirX[i] = dx / distance;
           dirZ[i] = dz / distance;
-          const angle = slopeDeg[i] = Math.atan2(drop, step * distance) * 180 / PI;
+          const angle = slopeDeg[i] = Math.atan2(drop, coastal ? distance : step * distance) * 180 / PI;
           // [0,5) llanura, [5,25) rápidos, [25,60] transición, (60,90] cascada.
           kind[i] = angle < 5 ? 'plain' : angle < 25 ? 'stream' : angle <= 60 ? 'transition' : 'cascade';
-          if (depth[j] === 0) mask[j] = 1;
+          if (depth[j] === 0 && (!coastal || !oceanMask[j])) mask[j] = 1;
         }
         // Estimaciones provisionales de tamaño y velocidad, sin aforo de caudal.
         const scale = Math.log1p(catchmentM2[i]);
@@ -255,7 +337,12 @@
       if (j !== -1 && --incoming[j] === 0) queue[count++] = j;
     }
     if (count !== n) throw new RangeError('Ciclo en el drenaje');
-    return {mask, kind, catchmentM2, dirX, dirZ, slopeDeg, widthM, depthM, speedMps};
+    const profile = {mask, kind, catchmentM2, dirX, dirZ, slopeDeg, widthM, depthM, speedMps};
+    if (coastal) {
+      if (terminalCount !== landCount) throw new RangeError('Captación terminal incoherente');
+      profile.terminalCatchmentM2 = terminalCatchmentM2;
+    }
+    return profile;
   }
 
   // H3. Los identificadores son índices por filas. El relleno sólo indica lagos potenciales.
