@@ -1501,6 +1501,8 @@
   // Cada disco o franja se evalúa una vez. La caché de puntos tiene su propio límite.
   function selectTerrainRing(input) {
     const fail=reason=>({ok:false,reason});
+    const stepped=input?.foundationPolicy==='stepped-v1';
+    if (!stepped && Object.hasOwn(input??{},'foundationPolicy')) return fail('invalid_input');
     const {center,radius,bearings,offsets,footprint,bounds,sampler,
       towerRadius:r,wallThickness,overlap,innerDryRadius=0}=input??{};
     const finite=Number.isFinite;
@@ -1513,13 +1515,14 @@
         ![radius,r,wallThickness,overlap,innerDryRadius].every(finite) ||
         radius<=0 || r<=0 || r>50 || wallThickness<=0 || wallThickness>=2*r ||
         overlap<0 || innerDryRadius<0 || typeof sampler?.ground!=='function' ||
-        typeof sampler.water!=='function' || (sampler.grade!==undefined && typeof sampler.grade!=='function'))
+        typeof sampler.water!=='function' || (!stepped && sampler.grade!==undefined && typeof sampler.grade!=='function'))
       return fail('invalid_input');
 
     const eps=1e-8, turn=2*Math.PI, half=wallThickness/2;
+    const baseRadius=stepped?r+.55:r;
     const reach=Math.sqrt(r*r-half*half)-overlap;
     const choices=[...new Set(offsets.map(d=>radius+d))].sort((a,b)=>b-a);
-    if (!(reach>0) || choices[0]>1000 || choices.at(-1)<=innerDryRadius+r)
+    if (!(reach>0) || choices[0]>1000 || choices.at(-1)<=innerDryRadius+baseRadius)
       return fail('invalid_dimensions');
     const angles=bearings.map(a=>((a%turn)+turn)%turn).sort((a,b)=>a-b);
     // Cada lado queda en su propio sector abierto salvo por sus extremos.
@@ -1590,13 +1593,41 @@
       return true;
     }
 
+    // El perfil consulta agua antes de altura en cada punto, incluso al subdividir.
+    const masonrySampler={
+      water:(x,z)=>contains(limit,[x,z])?sampler.water(x,z):NaN,
+      ground:(x,z)=>sampler.ground(x,z)
+    };
+    let remaining=4000000;
+    function certify(item,geometry) {
+      if (++evaluations>2000 || remaining<=0) throw sampleLimit;
+      const result=defensiveFoundationProfile({...geometry,bounds,sampler:masonrySampler,
+        maxSamples:Math.min(1000000,remaining)});
+      remaining-=result.samples;
+      if (result.reason==='sample_limit') throw sampleLimit;
+      if (result.reason==='terrain_error') throw new Error(result.reason);
+      if (!result.ok) return false;
+      item.foundation=result.pad??result.spans;
+      return true;
+    }
+    function validTower(from) {
+      return stepped ? certify(from,{kind:'torre',center:from.p,towerRadius:r}) : disk(from.p);
+    }
+    function validWall(edge) {
+      if (!stepped) return strip(edge);
+      const [a,b]=edge.wall;
+      if (!certify(edge,{kind:'muralla',a,b,wallThickness})) return false;
+      return Math.abs(edge.foundation[0].y-edge.from.foundation.y)<=.5 &&
+        Math.abs(edge.foundation.at(-1).y-edge.to.foundation.y)<=.5;
+    }
+
     const layers=angles.map(angle=>choices.map(d=>({
       d,p:[center[0]+d*Math.cos(angle),center[1]+d*Math.sin(angle)],edges:[]
     })));
     for (const [i,layer] of layers.entries()) {
       for (const from of layer) for (const to of layers[(i+1)%layers.length]) {
         const a=from.p, b=to.p, length=dist(a,b), area=cross(center,a,b)/2;
-        if (!(length>2*r && area>0 && finite(area))) continue;
+        if (!(length>2*baseRadius && area>0 && finite(area))) continue;
         const ux=(b[0]-a[0])/length, uz=(b[1]-a[1])/length;
         const wall=[[a[0]+reach*ux,a[1]+reach*uz],[b[0]-reach*ux,b[1]-reach*uz]];
         from.edges.push({from,to,a,length,area,ux,uz,wall});
@@ -1631,9 +1662,10 @@
     function conflict(path) {
       for (const {from} of path) {
         for (const edge of path) {
-          if (edge.from!==from && dist(from.p,edge.a)<=2*r) return [from,edge.from];
+          if (edge.from!==from && dist(from.p,edge.a)<=2*baseRadius) return [from,edge.from];
           const {t,d}=project(from.p,...edge.wall);
-          if (t>0 && t<1 && d<=r+half) return [from,edge];
+          const nonincident=stepped ? edge.from!==from && edge.to!==from : t>0 && t<1;
+          if (nonincident && d<=baseRadius+half) return [from,edge];
         }
       }
     }
@@ -1653,8 +1685,8 @@
           for (const item of pair) pending.push(new Set([...excluded,item]));
           continue;
         }
-        if (cycle.path.some(({from})=>!(from.valid??=disk(from.p))) ||
-            cycle.path.some(edge=>!(edge.valid??=strip(edge)))) {
+        if (cycle.path.some(({from})=>!(from.valid??=validTower(from))) ||
+            cycle.path.some(edge=>!(edge.valid??=validWall(edge)))) {
           pending.push(excluded);
           continue;
         }
@@ -1668,7 +1700,9 @@
     ring.push([...ring[0]]);
     return {ok:true,reason:null,angles,radii:best.path.map(edge=>edge.from.d),ring,area:best.area,
       walls:best.path.map(edge=>edge.wall),towers:ring.slice(1).map(p=>[...p]),reach,
-      seam:Math.max(0,r-Math.hypot(reach,half))};
+      seam:Math.max(0,r-Math.hypot(reach,half)),
+      ...(stepped && {foundationPolicy:'stepped-v1',towerPads:best.path.map(edge=>edge.to.foundation),
+        wallProfiles:best.path.map(edge=>edge.foundation)})};
   }
 
   // Ajuste local sin accesos. El desplazamiento solo describe el centro del anillo.
