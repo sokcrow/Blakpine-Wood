@@ -22,7 +22,11 @@
   // Un lugar por su nombre: los escritos a mano, o una villa generada, que se arma de su receta.
   const mapOf = id => Object.hasOwn(MAPS, id) ? MAPS[id]() : Aldea?.from(id) || null, HAMLETS = 'lumen.villas', hamlets = () => { try { const v = JSON.parse(root.localStorage.getItem(HAMLETS) || '[]'); return Array.isArray(v) ? v.filter(k => Aldea?.read(k)).slice(0, 8) : []; } catch { return []; } }, remember = id => { if (Aldea?.read(id)) try { root.localStorage.setItem(HAMLETS, JSON.stringify([id, ...hamlets().filter(k => k !== id)].slice(0, 8))); } catch { /* sin almacén dura lo que la visita */ } }, TREK = 180;
   function chosen() { let id = new URLSearchParams(root.location.search).get('mapa'); try { id ||= root.localStorage.getItem(WHERE); } catch {} return id && mapOf(id) || MAPS.odhar() || root.FHMundoCampo; }
-  function visit(id, {journey = false, session = null, atlas = false, report = '', road = null, who = null} = {}) {
+  function visit(id, options = {}) {
+    if (Object(options) === options && ('qaSettlementVariant' in options || 'qaStorage' in options || 'qa' in options)) {
+      return visitWorld(Object.getOwnPropertyDescriptor(options, 'session')?.value, {qa:options, source:id});
+    }
+    const {journey = false, session = null, atlas = false, report = '', road = null, who = null} = options;
     if (session) return visitWorld(session,{atlas,report});
     if (worldTransition) return false;
     const old = root.FHMundo;
@@ -192,6 +196,12 @@
       throw new Error('La entrada debe quedar dentro del paso.');
     }
 
+    return {entry:{at:[...inside], yaw:atan2(-nx, -nz)}, writes:arrivalWrites(map, snapshot, storage, clock)};
+  }
+
+  function arrivalWrites(map, snapshot, storage, clock) {
+    const named = v => typeof v === 'string' && v.trim().length > 0;
+    if (!named(map?.id) || typeof storage?.getItem !== 'function') throw new Error('Destino o almacén de llegada inválido.');
     const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
     const {hero, life, purse, bag, pack, gear, wear, sky} = snapshot || {};
     if (![hero, life, bag, pack, gear, wear, sky, sky?.sueno, clock].every(record) ||
@@ -213,7 +223,7 @@
     merge(tag+'.carga', {pack});
     merge(tag+'.mercado', {purse, bag});
     merge(tag+'.cielo', {clock, sueno:sky.sueno, quiet:sky.quiet, lantern:sky.lantern});
-    return {entry:{at:[...inside], yaw:atan2(-nx, -nz)}, writes};
+    return writes;
   }
 
   function connectSettlement(site, atlas, node) {
@@ -696,8 +706,189 @@
     }
   }
 
-  async function visitWorld(session, {atlas, report, returning = false, restoring = false, forceFresh = false}) {
-    const old = root.FHMundo, node = session.map.nodeById.get(session.nodeId);
+  function matchesQaSettlement(map, source, id, market) {
+    const plan = map?.localPlan;
+    if (map?.id !== id || map.worldNodeId !== source || typeof plan?.key !== 'string' || !plan.key.trim()) return false;
+    return market ? Object.hasOwn(plan, 'cacheKey') && plan.cacheKey === 'graph-area-market-v1:' + plan.key
+      : plan.cacheKey === undefined;
+  }
+
+  function checkQaVisit(session, qa, source, old, locked = false) {
+    const defaults = {journey:false, atlas:false, report:'', road:null, who:null};
+    const required = ['session', 'qaSettlementVariant', 'qaStorage'];
+    if (!qa || typeof qa !== 'object' || Array.isArray(qa) ||
+        (Object.getPrototypeOf(qa) && Object.getPrototypeOf(Object.getPrototypeOf(qa)) !== null) ||
+        !required.every(key => Object.hasOwn(qa, key)) ||
+        Reflect.ownKeys(qa).some(key => !Object.hasOwn(Object.getOwnPropertyDescriptor(qa, key), 'value') ||
+          (!required.includes(key) && (!Object.hasOwn(defaults, key) || qa[key] !== defaults[key]))) ||
+        Object.keys(defaults).some(key => key in qa && !Object.hasOwn(qa, key)) ||
+        !session || qa.session !== session || !['legacy', 'market-v1'].includes(qa.qaSettlementVariant)) {
+      throw new Error('Visita QA inválida.');
+    }
+    if (root.top !== root || (root.parent && root.parent !== root) ||
+        !['localhost', '127.0.0.1', '[::1]'].includes(root.location?.hostname) ||
+        new URLSearchParams(root.location.search).has('room') || root.room || root.FHMundoJuntos?.session_) {
+      throw new Error('Entorno QA inválido.');
+    }
+    const storage = qa.qaStorage;
+    if (!storage || typeof storage !== 'object' || storage !== root.localStorage ||
+        (typeof root.Storage === 'function' && storage instanceof root.Storage) ||
+        !['getItem', 'setItem', 'removeItem'].every(key => {
+          const descriptor = Object.getOwnPropertyDescriptor(storage, key);
+          return descriptor?.writable === true && typeof descriptor.value === 'function';
+        })) {
+      throw new Error('Almacén QA inválido.');
+    }
+    if (root.FHMundo !== old || worldTransition !== locked || old?.live !== true || old.worldSession !== session ||
+        session.busy !== false || old.mounted || old.combate?.on || old.routeContext || old.map?.route ||
+        old.room || old.party || session.room || session.party ||
+        source !== 'PB-CAL2' || old.map?.worldNodeId !== source || session.nodeId !== source ||
+        session.map?.world?.meta?.id !== 'eirden' || session.map.world.meta.mode !== 'eirden') {
+      throw new Error('Origen QA inválido.');
+    }
+    const node = session.map.nodeById?.get?.(source);
+    if (node?.id !== source || node.type !== 'pueblo' || node.cityLayoutId != null ||
+        !Array.isArray(node.waterIds) || node.waterIds.length) throw new Error('Asentamiento QA inválido.');
+
+    const legacyId = 'abierto-' + PT.sum(JSON.stringify(['eirden', source]));
+    const marketId = 'abierto-' + PT.sum(JSON.stringify(['eirden', source, 80000])) + '-qa-graph-area-market-v1';
+    if (!matchesQaSettlement(old.map, source, legacyId, false) && !matchesQaSettlement(old.map, source, marketId, true)) {
+      throw new Error('Mapa de origen QA inválido.');
+    }
+
+    const owner = activeTravelSessions.get(session) || session;
+    const handle = restoredHexHandles.get(old);
+    if (handle && handle.session !== owner) throw new Error('Sesión hexagonal QA inválida.');
+    const api = 'hexSnapshot' in owner ? owner : handle?.hexApi;
+    if (api || 'hexSnapshot' in owner || handle) {
+      const snap = api.hexSnapshot();
+      if (!snap || typeof snap !== 'object' || Array.isArray(snap) || ![1, 2].includes(snap.version) ||
+          !Number.isSafeInteger(snap.revision) || snap.revision < 0 ||
+          !Number.isFinite(snap.position?.x) || !Number.isFinite(snap.position?.z) ||
+          ('calibrationId' in snap && (typeof snap.calibrationId !== 'string' || !snap.calibrationId.trim())) ||
+          !Object.hasOwn(snap, 'progress') ||
+          !(snap.progress === null || (snap.progress?.status === 'arrived' && snap.toNodeId === session.nodeId))) {
+        throw new Error('Viaje hexagonal QA fuera del nodo.');
+      }
+    } else if (hexTravelEnabled() || 'hexJourney' in owner || 'hexJourney' in old ||
+               Object.hasOwn(PT.worldRead(storage) || {}, 'hexJourney') ||
+               owner.beginHexJourney || owner.applyHexAction) {
+      throw new Error('Viaje hexagonal QA sin estado verificable.');
+    }
+    return {node, legacyId, marketId};
+  }
+
+  async function prepareQaVisit(session, qa, source, old) {
+    const {node, legacyId, marketId} = checkQaVisit(session, qa, source, old);
+    const worldMap = session.map, current = old.map;
+    const planner = await loadSettlement();
+    const checked = checkQaVisit(session, qa, source, old);
+    if (session.map !== worldMap || checked.node !== node || old.map !== current) {
+      throw new Error('El asentamiento QA cambió durante la carga.');
+    }
+    const sourceIsMarket = current.id === marketId;
+    const canonical = planner.plan('eirden', node, null, sourceIsMarket ? {urbanAreaTargetM2:80000} : undefined);
+    if (!canonical || current.localPlan.key !== canonical.key || current.localPlan.scale !== canonical.scale) {
+      throw new Error('Plan de origen QA inválido.');
+    }
+    const market = qa.qaSettlementVariant === 'market-v1';
+    const id = market ? marketId : legacyId;
+    if (current.id === id) return {map:current};
+    let site;
+    if (market) {
+      const spec = buildGraphPilotSpec({worldId:'eirden', node, planner, explicitQa:true,
+        urbanAreaPilot:true, urbanCoveragePilot:true, urbanMarketPilot:true});
+      if (spec.ok !== true) throw new Error('Mercado QA inválido: ' + spec.reason);
+      site = spec.map;
+    } else {
+      const plan = planner.plan('eirden', node, null);
+      site = Aldea.worldSite(node, [], legacyId, plan, planner);
+    }
+    const map = connectSettlement(site, worldMap, node);
+    if (!matchesQaSettlement(map, source, id, market)) {
+      throw new Error('Destino QA inválido.');
+    }
+    const snapshot = old.routeSnapshot();
+    const writes = arrivalWrites(map, snapshot, qa.qaStorage, session.clock());
+    return {map, snapshot, writes, session, node, current, worldMap, storage:qa.qaStorage};
+  }
+
+  function sameQaValue(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && sameQaValue(a[k], b[k]));
+  }
+
+  function validateQaArrival(scene, snapshot) {
+    const arrived = scene.routeSnapshot();
+    if (!['hero', 'purse', 'bag', 'pack', 'gear', 'life', 'wear'].every(k => sameQaValue(arrived[k], snapshot[k])) ||
+        !['clock', 'sueno', 'quiet', 'lantern'].every(k => sameQaValue(arrived.sky[k], snapshot.sky[k]))) {
+      throw new Error('La llegada QA cambió al personaje o sus recursos.');
+    }
+    const {me, place, map, estado} = scene;
+    const [x, y, z] = me.pos;
+    const saved = estado.at;
+    const expected = saved && max(abs(saved[0]), abs(saved[2])) < place.bound ? [saved[0], saved[2]] : map.spawn;
+    if (![x, y, z].every(Number.isFinite) || x !== expected[0] || z !== expected[1] ||
+        root.FHMundoRuta.map(place.space, me.who, {bound:place.bound}).stand(x, y, z) !== 1) {
+      throw new Error('Posición de llegada QA inválida.');
+    }
+  }
+
+  async function swapQaVisit(old, qa, source, prepared) {
+    const {map, snapshot, writes, session, node, current, worldMap, storage} = prepared;
+    function validate() {
+      const checked = checkQaVisit(session, qa, source, old, true);
+      if (checked.node !== node || session.map !== worldMap || old.map !== current || qa.qaStorage !== storage ||
+          map.id !== (qa.qaSettlementVariant === 'market-v1' ? checked.marketId : checked.legacyId)) {
+        throw new Error('La visita QA cambió durante la preparación.');
+      }
+    }
+    if (worldTransition) throw new Error('Ya hay una transición en curso.');
+    worldTransition = true;
+    try {
+      validate();
+      // Tras confirmar, el cierre requiere un fixture en memoria que no falle.
+      const descriptors = {}, baseAdapter = {};
+      for (const key of ['getItem', 'setItem', 'removeItem']) {
+        descriptors[key] = Object.getOwnPropertyDescriptor(storage, key);
+        baseAdapter[key] = descriptors[key].value.bind(storage);
+      }
+      const stage = stagedSceneStorage(baseAdapter);
+      let scene;
+      try {
+        for (const [key, value] of Object.entries(writes)) stage.storage.setItem(key, value);
+        // También la sesión y las escenas anteriores conservan referencias a este objeto.
+        for (const key of Object.keys(descriptors)) Object.defineProperty(storage, key, {value:stage.storage[key]});
+        scene = await swapScene(old, {map, who:snapshot.hero, worldSession:session, arrivalStore:storage, qaLocalOnly:true},
+          node.name, validate, incoming => {
+            validate();
+            if (!incoming.live || incoming.map !== map || incoming.worldSession !== session || incoming.routeContext) {
+              throw new Error('Escena de destino QA inválida.');
+            }
+            validateQaArrival(incoming, snapshot);
+            old.keep(false);
+            stage.activate({atomic:true});
+          });
+      } catch (error) {
+        stage.discard();
+        throw error;
+      } finally {
+        Object.defineProperties(storage, descriptors);
+      }
+      return scene;
+    } finally { worldTransition = false; }
+  }
+
+  async function visitWorld(session, {atlas, report, returning = false, restoring = false, forceFresh = false, qa, source}) {
+    const old = root.FHMundo;
+    if (qa !== undefined) {
+      const prepared = await prepareQaVisit(session, qa, source, old);
+      if (prepared.map === old.map) return old;
+      return swapQaVisit(old, qa, source, prepared);
+    }
+    const node = session.map.nodeById.get(session.nodeId);
     if (worldTransition || session.busy || old?.worldSession?.busy) throw new Error('Espera a que termine la transición del mundo.');
     if (old?.routeContext && !returning) throw new Error('Cancela el tramo antes de cambiar de asentamiento.');
     if (old?.mounted) throw new Error('Desmonta antes de entrar al asentamiento.');
@@ -824,9 +1015,33 @@
       removeItem(key) { write(String(key), null); }
     };
 
-    // El viaje ya es durable. Sólo quedan pendientes las claves que fallen.
-    function activate() {
+    function activate({atomic = false} = {}) {
       if (status === 'discarded') return {ok: false, discarded: true};
+      if (atomic && status === 'prepared') {
+        const originals = new Map();
+        for (const key of overlay.keys()) originals.set(key, base.getItem(key));
+        const attempted = [];
+        try {
+          for (const [key, value] of overlay) {
+            attempted.push(key);
+            if (value === null) base.removeItem(key);
+            else base.setItem(key, value);
+          }
+        } catch (cause) {
+          const failures = [cause];
+          for (const key of attempted.reverse()) {
+            const original = originals.get(key);
+            try {
+              if (original === null) base.removeItem(key);
+              else base.setItem(key, original);
+            } catch (error) { failures.push(error); }
+          }
+          throw new AggregateError(failures, failures.length > 1
+            ? 'Falló el almacén QA y su restauración.' : 'Falló el almacén QA.');
+        }
+        overlay.clear();
+      }
+      // En viaje normal ya es durable. Sólo quedan pendientes las claves que fallen.
       status = 'active';
       const errors = [];
       for (const [key, value] of overlay) {
@@ -895,7 +1110,7 @@
       restoredHexHandles.delete(old);
       restoredHexHandles.set(scene, handle);
     }
-    try { if (old?.live) old.stop(!options.restoreHex && !options.routeContext && !old.routeContext); }
+    try { if (old?.live) old.stop(options.qaLocalOnly === true ? false : !options.restoreHex && !options.routeContext && !old.routeContext); }
     catch (error) { console.warn('[Lumen atlas] cerrar escenario anterior',error); }
     root.FHMundo = scene;
     canvas.remove(); hud.remove();
@@ -964,7 +1179,16 @@
     if (!routeContext && !map.caravan && map.city && ['puerto','villa','odhar'].includes(tag)) try {
       red = root.FHMundoRed.open({storage:root.localStorage,maps:{puerto:MAPS.puerto(),villa:MAPS.villa(),odhar:MAPS.odhar()},current:tag,clock:stored?.clock||map.start?.clock||{year:1492,month:4,day:12,minutes:600}});
     } catch (error) { redError=true; console.error('[Eirden abasto]',error); }
-    const keep = () => { if (routeContext || !alive || !committed || hexLocalLocked) return; try { (arrivalStore || root.localStorage).setItem(AIR, JSON.stringify({...sky.save(), sueno: sueno.save(), quiet, lantern: mine.on})); } catch {} if (worldSession) { worldSession.localSync(worldNodeId, sky.game.clock, market); worldSession.save(); } else if(red)red.save(sky.game.clock); else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock}); preserve(); };
+    const keep = (syncWorld = true) => {
+      if (routeContext || !alive || !committed || hexLocalLocked) return;
+      try { (arrivalStore || root.localStorage).setItem(AIR, JSON.stringify({...sky.save(), sueno: sueno.save(), quiet, lantern: mine.on})); } catch {}
+      if (syncWorld !== false) {
+        if (worldSession) { worldSession.localSync(worldNodeId, sky.game.clock, market); worldSession.save(); }
+        else if (red) red.save(sky.game.clock);
+        else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock});
+      }
+      preserve();
+    };
     let quiet = !!stored?.quiet; const mine = {p: [0, 0, 0], tone: [1, .66, .32], on: !!stored?.lantern, ...SKY.LANTERN, carried: true}, sky = SKY.create({chill: map.climateLocal ? Aldea.chill(map.zone, date0.month) + ({nieve:-6,templado:15,calor:31}[map.zone] - map.climateLocal.temperatureC) : map.aldea ? Aldea.chill(map.zone, date0.month) : map.chill || 0, saved: red || lone || worldSession ? {...(stored || map.start || {}),clock:red ? red.clock() : date0} : stored || map.start, ...(map.sky && {random: () => map.sky}), speed: () => hero.speed || 30, changed: () => root.setTimeout(keep)}), sparks = []; let rules = sky.rules(), glow = 'clara', walked = null, savedAt = 0; if (map.tempo && !stored) sky.tempo = map.tempo; place.space.rough = () => sky.view.wind > .8 && sky.view.fall > .5 ? 1 : 0;
     const Z = root.FHMundoSueno, sueno = Z.create({saved: stored?.sueno, awake: min(960, (sky.game.clock.minutes - 420 + 1440) % 1440)});
     const sound = root.FHWeatherAudio?.createRuntime({root, outside: () => !me || !place.within(me.pos[0], me.pos[2], me.pos[1] + .5), volume: quiet ? 0 : .5}), lamps = () => [...place.lamps, mine, ...people.map(p => p.lamp).filter(Boolean), ...(party ? [...allies.values()].map(a => a.lamp).filter(Boolean) : []), ...sparks];
