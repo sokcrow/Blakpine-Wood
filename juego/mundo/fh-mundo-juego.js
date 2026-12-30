@@ -469,14 +469,21 @@
   }
 
   // Entrada exclusiva de QA. La clave ordinaria sigue determinando la semilla del terreno.
-  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false, gardenPilot = false} = {}) {
+  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false, gardenPilot = false, urbanAreaPilot = false, ...extra} = {}) {
     const fail = reason => ({ok:false, reason});
     if (explicitQa !== true) return fail('explicit_qa_required');
+    if (typeof urbanAreaPilot !== 'boolean') return fail('invalid_pilot');
+    if (urbanAreaPilot) {
+      if (defensePilot !== false || gardenPilot !== false || Object.keys(extra).length) return fail('incompatible_pilots');
+      if (node?.id !== 'PB-CAL2') return fail('unsupported_node');
+      if (!Array.isArray(node.waterIds) || node.waterIds.length) return fail('unsupported_layout');
+    }
     if (gardenPilot === true && defensePilot === true) return fail('incompatible_pilots');
     if (worldId !== 'eirden' || node?.type !== 'pueblo' || !node.id) return fail('unsupported_node');
     if (template != null || node.cityLayoutId != null || node.waterIds?.length) return fail('unsupported_layout');
     try {
-      const baseline = planner.plan(worldId, node, null);
+      const urbanAreaTargetM2 = 80000;
+      const baseline = urbanAreaPilot ? planner.plan(worldId, node, null, {urbanAreaTargetM2}) : planner.plan(worldId, node, null);
       if (!baseline?.geometry || !baseline.key) return fail('baseline_failed');
       if (baseline.geometry.water?.length || baseline.geometry.roadGraph) return fail('unsupported_layout');
       const ctx = Aldea.roadContext(node, baseline, planner, L);
@@ -487,6 +494,50 @@
         const box = Aldea.siteFootprint(node, baseline, L, kind, {graph:true});
         if (!box) return fail('invalid_footprints');
         footprints[kind] = box;
+      }
+      if (urbanAreaPilot) {
+        const p = planner.plan(worldId, node, null, {
+          urbanAreaTargetM2, districtTopology:true, terrainFor:() => ctx.sampler,
+          clearCorridor:ctx.clearCorridor, footprints, maxLots:128
+        });
+        if (p?.key !== baseline.key) return fail('key_mismatch');
+        if (p.scale !== baseline.scale || !Number.isFinite(p.scale) || p.scale <= 0) return fail('scale_mismatch');
+        const d = p.terrainDistrictDraft;
+        if (d?.reason !== null || d.legacyFallback !== false) return fail(d?.reason || 'district_draft_required');
+        const {geometry, buildings, targets} = d;
+        if (geometry?.blocked || geometry?.water?.length) return fail('unsupported_layout');
+        const {points, links} = geometry?.roadGraph || {};
+        const pointValid = point => Array.isArray(point) && point.length === 2 &&
+          Object.hasOwn(point, 0) && Object.hasOwn(point, 1) && Number.isFinite(point[0]) && Number.isFinite(point[1]);
+        if (!Array.isArray(points) || !points.length || !points.every(pointValid) ||
+            !Array.isArray(links) || !links.length) return fail('invalid_graph');
+        const neighbors = points.map(() => new Set());
+        for (const edge of links) {
+          if (!Array.isArray(edge) || edge.length !== 2 ||
+              !edge.every(i => Number.isInteger(i) && i >= 0 && i < points.length)) return fail('invalid_graph');
+          const [a, b] = edge;
+          if (a === b || neighbors[a].has(b)) return fail('invalid_graph');
+          neighbors[a].add(b);
+          neighbors[b].add(a);
+        }
+        const connected = new Set([0]);
+        for (const i of connected) for (const j of neighbors[i]) connected.add(j);
+        if (connected.size !== points.length) return fail('invalid_graph');
+        if (!Array.isArray(buildings) || !buildings.every(lot => lot?.compact === false &&
+            Number.isInteger(lot.access?.link) && links[lot.access.link] && pointValid(lot.access.point))) return fail('invalid_access');
+        const assigned = buildings.filter(lot => lot.service).map(lot => lot.service);
+        if (assigned.length !== services.length || !services.every(id => assigned.includes(id))) return fail('invalid_services');
+        if (!Array.isArray(geometry.districts) || !Array.isArray(targets) || !targets.length ||
+            targets.length !== geometry.districts.length ||
+            !Array.from({length:targets.length}, (_, i) => Object.hasOwn(targets, i)).every(Boolean) || !targets.every((target, i) =>
+              Number.isInteger(target) && target > 0 && buildings.filter(lot => lot.district === i).length >= target)) {
+          return fail('district_deficit');
+        }
+        const plan = {...p, geometry, buildings, cacheKey:'graph-area-v1:' + p.key};
+        const isolatedId = 'abierto-' + PT.sum(JSON.stringify([worldId, node.id, urbanAreaTargetM2])) + '-qa-graph-area-v1';
+        const map = Aldea.worldSite(node, [], isolatedId, plan, planner);
+        if (map?.id !== isolatedId) return fail('invalid_site');
+        return {ok:true, map, plan};
       }
       const candidate = planner.plan(worldId, node, null, {
         terrainFor:() => ctx.sampler, clearCorridor:ctx.clearCorridor,
