@@ -1,7 +1,7 @@
 /* Lumen · «Campo de pruebas» — la partida: quién camina, los controles de móvil y PC, y lo que se lee en pantalla. */
 (function (root) {
   'use strict';
-  const F = root.FHMundoForma, M = root.FHMundoPaso, C = root.FHMundoCuerpo, L = root.FHMundoLugar, V = root.FHMundoVista, E = root.FHMundoEfectos, O = root.FHMundoOjos, S = root.FHMundoFunda, N = root.FHMundoGente, Gesto = root.FHMundoGesto, Abrigo = root.FHMundoAbrigo, Calor = root.FHMundoCalor, Aldea = root.FHMundoAldea, Gentio = root.FHMundoGentio, B = root.FHMundoVida, T = root.FHMundoRutina, SKY = root.FHMundoCielo, RZ = root.FHMundoRazas, PT = root.FHMundoPartida, D = root.FHMundoDuelo, FREE = '·libre', A = root.FHDndActors, doc = root.document, {sin, cos, hypot, atan2, min, max, abs, PI, floor} = Math;
+  const F = root.FHMundoForma, M = root.FHMundoPaso, C = root.FHMundoCuerpo, L = root.FHMundoLugar, V = root.FHMundoVista, E = root.FHMundoEfectos, O = root.FHMundoOjos, S = root.FHMundoFunda, N = root.FHMundoGente, Gesto = root.FHMundoGesto, Abrigo = root.FHMundoAbrigo, Calor = root.FHMundoCalor, Aldea = root.FHMundoAldea, Gentio = root.FHMundoGentio, B = root.FHMundoVida, T = root.FHMundoRutina, SKY = root.FHMundoCielo, RZ = root.FHMundoRazas, PT = root.FHMundoPartida, D = root.FHMundoDuelo, FREE = '·libre', A = root.FHDndActors, doc = root.document, {sin, cos, hypot, atan2, min, max, abs, PI, floor, round} = Math;
   const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }, sign = v => (v < 0 ? '−' : '+') + abs(v), clamp = (v, a, b) => max(a, min(b, v));
   const KEY = 'lumen.campo.heroe', READY = [
     {name: 'Bruna', fem: true, job: 'Guerrera', classId: 'fighter', speciesId: 'human', armorId: 'chain-mail', weaponId: 'longsword', str: 16, dex: 12, prof: 3, athletics: 1, cha: 12, wis: 12, int: 10},
@@ -161,40 +161,79 @@
     return {entry:{at:[...inside], yaw:atan2(-nx, -nz)}, writes};
   }
 
+  function connectSettlement(site, atlas, node) {
+    if (atlas.world.meta.id !== 'eirden') return site;
+    const exits = [...site.routeExits];
+    const gates = site.localPlan.geometry.gates.map(g => g.position.map(v => (v - .5) * site.localPlan.scale));
+    const streets = site.streets.points;
+    const limit = site.land.size / 2 - 6;
+    const interior = streets.filter(([x,z]) => max(abs(x),abs(z)) < limit);
+    const candidates = gates.length ? gates : interior;
+    for (const {nodeId, edge} of atlas.edgesByNode.get(node.id) || []) {
+      if (edge.type !== 'terrestre' || !(edge.distanceKm > 0) || exits.some(e => e.edgeId === edge.id)) continue;
+      const neighbor = atlas.nodeById.get(nodeId);
+      const dx = neighbor.x - node.x, dz = neighbor.y - node.y;
+      const alignment = ([x,z]) => x * dx + z * dz;
+      const at = candidates.reduce((best, p) => alignment(p) > alignment(best) ? p : best, candidates[0] || site.spawn);
+      const approaches = interior.filter(p => hypot(p[0]-at[0],p[1]-at[1]) > 1);
+      const distance = p => hypot(p[0]-at[0],p[1]-at[1]);
+      const street = approaches.reduce((a,b) => distance(a) < distance(b) ? a : b, approaches[0] || site.spawn);
+      const length = distance(street);
+      const normal = length ? at.map((v,i) => (v-street[i])/length) : [0,1];
+      const inside = at.map((v,i) => v - normal[i] * min(3,length || 2));
+      exits.push({edgeId:edge.id, to:nodeId, at, inside, normal, width:4, guided:true});
+    }
+    return {...site, routeExits:exits};
+  }
+
   async function visitRoute(session, destId) {
     if (worldTransition) throw new Error('Ya hay una transición en curso.');
     const old = root.FHMundo, origin = session?.nodeId;
     checkRouteScene(old, session, origin);
-    if (!(origin === 'M3' && destId === 'R01-01' || origin === 'R01-01' && destId === 'M3')) {
-      throw new Error('Este tramo todavía no está disponible.');
-    }
     worldTransition = true;
     try {
       if (!root.FHMundoTramo) await loadWorldScript('fh-mundo-tramo.js');
       checkRouteScene(old, session, origin);
-      const tramo = root.FHMundoTramo, {nodeById, world} = session.map;
+      const tramo = root.FHMundoTramo;
       const edge = tramo.resolveEdge(session.map, origin, destId);
-      if (edge?.edgeId !== 'R01:1' || edge.type !== 'terrestre' || edge.from !== origin || edge.to !== destId) {
+      if (!edge || edge.type !== 'terrestre' || edge.from !== origin || edge.to !== destId) {
         throw new Error('No hay un tramo terrestre directo.');
       }
-      const name = id => Aldea.worldSiteName(nodeById.get(id), world.meta.id);
-      const options = {
-        fromName: name(origin), toName: name(destId),
-        max: 104, river: true, exteriorRelief: {biome: 'bosque', origin: [140, 250]}
-      };
-      const geometry = tramo.buildRouteGeometry(edge, options);
-      const sample = L.terrain({...geometry.land, seed: geometry.seed});
-      const map = tramo.buildRoutePlaceSpec(edge, {...options, vegetation: true, sample});
-      // El último guardado pertenece al asentamiento, antes de preparar el tramo.
+      const gate = old.map.routeExits.find(exit => exit.edgeId === edge.edgeId && exit.to === destId);
+      if (!gate) throw new Error('Falta la salida del asentamiento hacia el tramo.');
+      const route = session.router().findRoute(origin, destId);
+      if (route?.legs.length !== 1 || route.legs[0].edgeId !== edge.edgeId)
+        throw new Error('El camino directo está cerrado.');
+      // Cada sector representa hasta 104 metros de camino a escala de seis metros por kilómetro del atlas.
+      const sectors = Math.max(1, Math.ceil(edge.distanceKm * 6 / 104));
       old.keep();
       const snapshot = old.routeSnapshot();
-      map.zone = old.map.zone;
-      map.climateLocal = old.map.climateLocal;
-      map.start = {...old.map.start, clock:{...snapshot.sky.clock}};
-      const routeContext = {session, edge, origin, entry:map.spots.entry, snapshot};
-      return await swapScene(old, {map, routeContext, who:snapshot.hero}, map.name,
+      return await openRoadSector(old, {session, edge, origin, snapshot, sectors, index:0,
+        width:gate.width, zone:old.map.zone, climateLocal:old.map.climateLocal, start:old.map.start},
         () => checkRouteScene(old, session, origin));
     } finally { worldTransition = false; }
+  }
+
+  async function openRoadSector(old, context, validate) {
+    const {session, edge, origin, snapshot, sectors, index, width} = context;
+    const {world, nodeById} = session.map;
+    const tramo = root.FHMundoTramo;
+    const name = id => Aldea.worldSiteName(nodeById.get(id), world.meta.id);
+    const forward = world.edges.find(e => e.id === edge.edgeId).from === origin;
+    const base = (forward ? index : sectors - 1 - index) * 104;
+    const options = {
+      fromName: name(origin), toName: name(edge.to),
+      ...tramo.routeGeography(edge, {world, base, span:104, width})
+    };
+    const geometry = tramo.buildRouteGeometry(edge, options);
+    const sample = L.terrain({...geometry.land, seed: geometry.seed});
+    const map = tramo.buildRoutePlaceSpec(edge, {...options, vegetation: true, sample});
+    map.zone = context.zone;
+    map.climateLocal = context.climateLocal;
+    map.start = {...context.start, clock:{...snapshot.sky.clock}};
+    map.name += ' · ' + (index + 1) + '/' + sectors;
+    const routeContext = {...context, entry:map.spots.entry};
+    return swapScene(old, {map, routeContext, who:snapshot.hero}, map.name, validate);
   }
 
   async function cancelRoute() {
@@ -210,7 +249,7 @@
     const {session, origin, edge} = context || {};
     checkRouteScene(old, session, origin, true);
     const routeMap = old.map, worldMap = session.map, to = edge?.to;
-    const direct = leg => leg?.edgeId === 'R01:1' && leg.from === origin && leg.to === to;
+    const direct = leg => !!edge?.edgeId && leg?.edgeId === edge.edgeId && leg.from === origin && leg.to === to;
     function valid(busy) {
       const exit = routeMap?.spots?.exit?.at, me = old.me;
       return old.live && root.FHMundo === old && old.routeContext === context && old.map === routeMap &&
@@ -222,13 +261,22 @@
         Number.isFinite(me.pos?.[0]) && Number.isFinite(me.pos[2]) &&
         hypot(me.pos[0] - exit[0], me.pos[2] - exit[1]) <= 1;
     }
-    if (!(origin === 'M3' && to === 'R01-01' || origin === 'R01-01' && to === 'M3') || !valid(false)) {
-      throw new Error('Debes estar a pie en la salida del tramo piloto.');
+    if (!valid(false)) {
+      throw new Error('Debes estar a pie en la salida del camino.');
     }
     const route = session.router().findRoute(origin, to);
     if (route?.legs?.length !== 1 || !direct(route.legs[0])) throw new Error('El tramo directo ya no está disponible.');
 
     worldTransition = true;
+    if (context.index + 1 < context.sectors) {
+      try {
+        const next = {...context, index:context.index + 1, snapshot:old.routeSnapshot()};
+        return await openRoadSector(old, next, () => {
+          if (!old.live || root.FHMundo !== old || old.routeContext !== context || session.busy ||
+              session.nodeId !== origin) throw new Error('El tramo dejó de estar activo.');
+        });
+      } finally { worldTransition = false; }
+    }
     let tx, store, scene, warning, durable = false;
     try {
       old.suspendAtlasScene(true);
@@ -256,7 +304,7 @@
       function build(layout) {
         const plan = planner.plan(worldMap.world.meta.id, node, layout);
         if (layout != null && !plan?.buildings?.some(b => b && !b.compact)) return null;
-        return Aldea.worldSite(node, waters, id, plan, planner);
+        return connectSettlement(Aldea.worldSite(node, waters, id, plan, planner), worldMap, node);
       }
       let map;
       if (template != null) {
@@ -458,7 +506,7 @@
       if (template != null && !plan?.buildings?.some(b => b && !b.compact)) return null;
       if (old?.live && old.worldSession === session && old.map.localPlan?.key === plan.key) return {reuse:true};
       const waters = (node.waterIds || []).map(key => session.map.waterById.get(key)).filter(Boolean);
-      return {map:Aldea.worldSite(node, waters, id, plan, planner)};
+      return {map:connectSettlement(Aldea.worldSite(node, waters, id, plan, planner), session.map, node)};
     }
     let spec;
     worldTransition = true;
@@ -980,22 +1028,23 @@
     let openingRoad = false;
     function enterRoad(contract) {
       const {meters,total} = contract.march;
-      const base = Math.floor(Math.min(meters,total - 1) / 100) * 100;
       const tramo = root.FHMundoTramo;
-      const edge = {edgeId:contract.id + '-' + base, from:'puerto', to:'villa',
+      const edge = {edgeId:Trans.routes[contract.from].road, from:contract.from, to:contract.to,
         type:'terrestre', distanceKm:total / 1000, travelDays:total / 32000};
-      const options = {min:100, max:100, river:true,
-        exteriorRelief:{biome:'bosque',origin:[140,250 + base]}};
+      const sector = tramo.buildMetricRouteIndex(edge, {sectorSize:100}).sectorAt(meters);
+      const base = sector.startMeters;
+      // El acceso norte de la villa fija el ancho útil de la carreta.
+      const options = tramo.routeGeography(edge, {base, span:sector.size, width:4});
       const geometry = tramo.buildRouteGeometry(edge, options);
       const sample = L.terrain({...geometry.land,seed:geometry.seed});
       const road = tramo.buildRoutePlaceSpec(edge,{...options,vegetation:true,sample});
       road.id = 'caravana-' + contract.id + '-' + base;
       road.name = 'Camino a ' + root.FHMundoRed.NAMES[contract.to];
-      road.spawn = [-2, meters - base - 50];
+      road.spawn = [-2, meters - sector.center[1]];
       road.yaw = 0;
       road.signs = [];
       road.start = {...sky.save(), sueno:sueno.save()};
-      road.caravan = {contract, base, network:red, cargo:red.view().shipments.find(t=>t.id===contract.id)?.cargo || {}};
+      road.caravan = {contract, sector, network:red, cargo:red.view().shipments.find(t=>t.id===contract.id)?.cargo || {}};
       keep();
       visit(contract.from,{road, who:hero});
     }
@@ -1026,7 +1075,7 @@
     function nextRoad() {
       if (!escortSafe() || camp || !vehicle || hypot(me.pos[0],me.pos[2]-vehicle.last.z)>8) return;
       const c = convoy.contract;
-      if (roadMeters < min(convoy.base + 100,c.march.total) || !recordRoad(roadMeters,false,true)) return;
+      if (roadMeters < convoy.sector.endMeters || !recordRoad(roadMeters,false,true)) return;
       keep();
       if (roadMeters < c.march.total) return enterRoad(c);
       const end = red.escortEndTravel({id:c.id,player:hero.name});
@@ -1053,8 +1102,8 @@
       hud.append(bar);
     }
     function roadStep(dt) {
-      const {contract:c,base} = convoy, m = c.march;
-      const end = min(base+100,m.total);
+      const {contract:c,sector} = convoy, m = c.march;
+      const {endMeters:end, center:[,centerZ]} = sector;
       if (camp) {
         const elapsed = sky.view.minute - camp.start;
         if (combate.on || trato.danger >= .5 || hypot(me.pos[0]-camp.at[0],me.pos[2]-camp.at[2]) > .35 ||
@@ -1070,11 +1119,11 @@
           keep();
         }
       }
-      const z = roadMeters - base - 50;
+      const z = roadMeters - centerZ;
       const close = hypot(me.pos[0],me.pos[2]-z) <= 7;
       if (marching && !camp && close && escortSafe() && roadMeters < end && m.dayMeters < 32000) {
-        const meters = min(end,roadMeters + dt * 4 / 3.6,base + me.pos[2] + 53,roadMeters+32000-m.dayMeters);
-        if (meters > roadMeters && vehicleSafe({x:0,z:meters-base-50,yaw:0})) {
+        const meters = min(end,roadMeters + dt * 4 / 3.6,centerZ + me.pos[2] + 3,roadMeters+32000-m.dayMeters);
+        if (meters > roadMeters && vehicleSafe({x:0,z:meters-centerZ,yaw:0})) {
           const advanced = meters - roadMeters;
           if (recordRoad(meters,false,meters-savedMeters>=20 || meters===end)) {
             if (sky.tempo === 'dnd') sky.move(advanced);
@@ -1082,7 +1131,7 @@
           }
         }
       }
-      moveVehicle({x:0,z:roadMeters-base-50,yaw:0},convoy.cargo,dt);
+      moveVehicle({x:0,z:roadMeters-centerZ,yaw:0},convoy.cargo,dt);
       const state = camp ? 'Campamento · ' + Math.ceil(camp.minutes-(sky.view.minute-camp.start)) + ' min' :
         m.dayMeters>=32000 ? 'Acampa para continuar' : !close ? 'Vuelve junto a la carreta' :
         marching ? 'En marcha' : 'Alto';
@@ -1591,11 +1640,26 @@
       visit(mapOf(to) ? to : 'odhar'); }; i.click(); }
     const worldReady = () => !!me && me.mode === 'ground' && !riding.current && !combate?.on &&
       !worldSession?.busy && !sueno.asleep && !sky.view.moving && !labor?.busy && !(trato?.danger > .5);
+    const roadHint = el('div','m-help');
+    roadHint.style.cssText = 'position:absolute;top:12%;left:50%;transform:translateX(-50%);background:#161b20df;color:#fff2cd;padding:6px 12px;border-radius:8px;pointer-events:none;text-align:center';
+    let walkingExit = null;
+    function markRoad(exit) {
+      walkingExit = exit;
+      if (exit) {
+        roadHint.textContent = 'Busca la salida a pie';
+        hud.append(roadHint);
+      }
+      else roadHint.remove();
+      drawer.hidden = true;
+      keys.clear();
+      touch.x = touch.z = 0;
+    }
     function openAtlas(report = '') {
       if (routeContext) return;
       if (worldSession?.busy) return;
       keys.clear(); touch.x = touch.z = 0;
       root.FHMundoMapaUI.show(drawer, {
+        walkingExits: map.routeExits || [], markRoad, walkingExit,
         session: worldSession, dm: manda, canTravel: !party || manda, alive: () => alive,
         ready: worldReady, clock: () => ({...sky.game.clock}),
         traveler: () => ({purse: market?.purse ?? 1500, bag: {...market?.bag}}),
@@ -1611,7 +1675,7 @@
       if (routeContext) {
         drawer.hidden = !open;
         if (open) { drawer.className = 'm-panel hero'; const back = el('button','main','Cancelar tramo y volver'); back.type='button';
-          back.onclick=()=>{ panel(false); cancelRoute().catch(error=>say(error.message,'bad')); }; drawer.replaceChildren(el('h2','','Tramo piloto'),back); }
+          back.onclick=()=>{ panel(false); cancelRoute().catch(error=>say(error.message,'bad')); }; drawer.replaceChildren(el('h2','',map.name),back); }
         return;
       }
       if(open&&riding.current)return disallowRide(); drawer.hidden = !open; drawer.className = 'm-panel hero'; if (!open) return; drawer.setAttribute('aria-label', 'Ficha de ' + hero.name); const draft = {wis: 10, int: 10, ...(READY.find(r => r.name === hero.name) || {}), ...hero}, head = el('header'), x = el('button', '', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = () => panel(false); head.append(el('h2', '', hero.name), x);
@@ -1930,8 +1994,7 @@
           routeContext.origin !== routeOrigin || routeContext.edge !== routeEdge ||
           me?.mode !== 'ground' || !(life().hp > 0) || riding.current || arado?.who === me) return false;
       const to = routeEdge?.to, route = map.route, exit = map.spots?.exit;
-      return (routeOrigin === 'M3' && to === 'R01-01' || routeOrigin === 'R01-01' && to === 'M3') &&
-        routeEdge.edgeId === 'R01:1' && routeEdge.type === 'terrestre' && routeEdge.from === routeOrigin &&
+      return !!routeEdge?.edgeId && routeEdge.type === 'terrestre' && routeEdge.from === routeOrigin &&
         route?.edgeId === routeEdge.edgeId && route.type === routeEdge.type && route.from === routeOrigin && route.to === to &&
         Array.isArray(exit?.at) && exit.at.length === 2 && exit.at.every(Number.isFinite) && Number.isFinite(exit.yaw);
     }
@@ -1950,7 +2013,10 @@
       // Un salto de más de un metro en un paso fijo es una reubicación.
       if (hypot(currX - prevX, currZ - prevZ) > 1) return;
       for (const exit of map.routeExits) {
+        if (walkingExit && exit !== walkingExit) continue;
+        if (exit.guided && !walkingExit) continue;
         const [ax, az] = exit.at, [nx, nz] = exit.normal;
+        if (walkingExit && hypot(currX - ax, currZ - az) <= 2 && hypot(currX-prevX,currZ-prevZ) > 0) return exit;
         const prev = (prevX - ax) * nx + (prevZ - az) * nz;
         const curr = (currX - ax) * nx + (currZ - az) * nz;
         if (!(prev < 0 && curr >= 0)) continue;
@@ -1969,6 +2035,13 @@
         touch.run = press.act = press.peek = false;
         for (const pointerId of fingers.keys()) lift({pointerId});
         idle = 0;
+      }
+      if (walkingExit && tick % 15 === 1 && drawer.hidden) {
+        const [gx,gz] = walkingExit.at;
+        const dx = gx-me.pos[0], dz = gz-me.pos[2];
+        const angle = atan2(dx,dz) - view.cam.yaw - PI;
+        const arrow = ['↑','↖','←','↙','↓','↘','→','↗'][(round(angle * 4 / PI) + 16) % 8];
+        roadHint.textContent = arrow + ' Salida hacia ' + worldSession.map.nodeById.get(walkingExit.to).name + ' · ' + round(hypot(dx,dz)) + ' m';
       }
       const c = view.cam; if (turnBy) { c.yaw += turnBy * dt * 2; idle = 0; } idle += dt; let ix = touch.x + (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0), iz = touch.z + (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); const l = hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; } let x = ix * cos(c.yaw) + iz * sin(c.yaw), z = iz * cos(c.yaw) - ix * sin(c.yaw); if(l>.12||press.act||riding.current){escortFollow=false;escortSide=0;}
       // La cámara se acomoda detrás poco a poco si no la estás moviendo.
@@ -2006,6 +2079,7 @@
             const exit = crossedExit(prevX, prevZ, me.pos[0], me.pos[2]);
             if (exit) {
               swing = 0; press.tap = false; acc = 0;
+              markRoad(null);
               visitRoute(worldSession, exit.to).catch(err => say(err.message, 'bad'));
               return;
             }

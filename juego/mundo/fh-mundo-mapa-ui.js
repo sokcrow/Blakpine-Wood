@@ -409,7 +409,7 @@
           for (const order of orders) list.append(el('li','',order.description+' · '+order.quantity+' × '+root.FHMundoRutina.GOODS[order.good].name));
           info.append(el('h3','','Encargos urgentes'),list);
         }
-        const go = button('Viajar', () => run(async () => {
+        const go = button('Viaje rápido', () => run(async () => {
           if (!hooks.ready()) throw new Error('Termina la actividad actual antes de viajar.');
           const target = selected;
           hooks.sync();
@@ -428,7 +428,19 @@
           if (!await hooks.enter(session)) throw new Error('No se pudo abrir el asentamiento.');
         },'Cargando asentamiento…','materializar '+selected),here ? 'main' : '');
         enter.disabled = !here;
-        travelButtons.replaceChildren(go,enter,el('small','m-world-distance', route ? route.travelDays.toFixed(1)+' jornadas · '+route.stops.length+' postas' : here ? 'Ubicación actual' : 'Sin ruta accesible'));
+        const walk = [];
+        const first = route?.legs[0];
+        const exit = hooks.walkingExits?.find(e => e.edgeId === first?.edgeId && e.to === first.to);
+        if (exit && hooks.canTravel && session === hooks.session) {
+          const next = session.map.nodeById.get(exit.to);
+          const start = button('A pie hacia ' + next.name, () => {
+            if (!hooks.ready()) return status('Termina la actividad actual y desmonta.');
+            hooks.markRoad(exit);
+          },'main');
+          walk.push(start);
+        }
+        if (hooks.walkingExit) walk.push(button('Quitar guía', () => hooks.markRoad(null)));
+        travelButtons.replaceChildren(...walk,go,enter,el('small','m-world-distance', route ? route.travelDays.toFixed(1)+' jornadas · '+route.stops.length+' postas' : here ? 'Ubicación actual' : 'Sin ruta accesible'));
       }
       draw();
       const resize = root.ResizeObserver ? new root.ResizeObserver(() => map.draw(selected)) : null;
