@@ -175,6 +175,62 @@
     const seed = Number.isInteger(node.variantSeed) ? node.variantSeed % MOST : floor(dice(plan.key)() * MOST);
     return {zone,cold,upland,seed};
   }
+  function regionalLand(node, plan, relief) {
+    const {key,geometry,environment,scale,urbanAreaTargetM2,actualAreaM2}=plan;
+    if (node?.type!=='pueblo' || typeof node.id!=='string' || !node.id || node.id==='PB-JAU3' ||
+        node.cityLayoutId!=null || !Array.isArray(node.waterIds) || node.waterIds.length ||
+        !Array.isArray(geometry?.water) || geometry.water.length || geometry.roadGraph!=null ||
+        typeof key!=='string' || !Number.isFinite(environment?.elevation) ||
+        typeof environment.climate!=='string' || !Array.isArray(environment.traits))
+      throw new RangeError('El relieve regional requiere un pueblo seco procedural');
+    let identity;
+    try { identity=JSON.parse(key); } catch { throw new RangeError('Clave regional inválida'); }
+    if (!Array.isArray(identity) || identity.length!==11)
+      throw new RangeError('Identidad regional inválida');
+    const [worldId,id,variant,climate,elevation,layout,biome,type,population,template,meta]=identity;
+    if (worldId!=='eirden' || id!==node.id || variant!==(node.variantSeed??null) ||
+        climate!==environment.climate || elevation!==environment.elevation || layout!==null ||
+        biome!==(node.biome??null) || type!==node.type || population!==(node.population??null) || template!==false)
+      throw new RangeError('El plan regional no corresponde al pueblo');
+    if (!Number.isInteger(scale) || scale<=0 || scale+32>512 ||
+        !Number.isInteger(urbanAreaTargetM2) || urbanAreaTargetM2<80000 || urbanAreaTargetM2>250000 ||
+        !meta || typeof meta!=='object' || Array.isArray(meta) || Object.keys(meta).length!==2 ||
+        !Object.hasOwn(meta,'urbanAreaTargetM2') || !Object.hasOwn(meta,'scale') ||
+        meta.urbanAreaTargetM2!==urbanAreaTargetM2 || meta.scale!==scale)
+      throw new RangeError('Escala regional inválida');
+    const size=scale+32;
+
+    // Comprueba la escala del perímetro que ya validó el planificador.
+    const {walls}=geometry;
+    const ring=Array.isArray(walls) && walls.length===1 && Object.hasOwn(walls,0) && walls[0]?.points;
+    if (!Array.isArray(ring) || ring.length<4 || ring.length>1025)
+      throw new RangeError('Perímetro regional inválido');
+    let twiceArea=0;
+    for (let i=0;i<ring.length;i++) {
+      const p=ring[i];
+      if (!Object.hasOwn(ring,i) || !Array.isArray(p) || p.length!==2 ||
+          !Object.hasOwn(p,0) || !Object.hasOwn(p,1) ||
+          !p.every(v=>Number.isFinite(v) && v>=0 && v<=1))
+        throw new RangeError('Punto regional inválido');
+      if (i) twiceArea+=ring[i-1][0]*p[1]-ring[i-1][1]*p[0];
+    }
+    const area=Math.abs(twiceArea)/2;
+    if (ring[0][0]!==ring.at(-1)[0] || ring[0][1]!==ring.at(-1)[1] ||
+        !(area>0 && area<=1) || scale!==Math.ceil(Math.sqrt(urbanAreaTargetM2/area)) ||
+        !Number.isFinite(actualAreaM2) || Math.abs(area*scale*scale-actualAreaM2)>actualAreaM2*1e-9)
+      throw new RangeError('Área regional incoherente');
+
+    const {originMetric,datumElevationM,sampleHeightMetric}=relief??{};
+    if (!Number.isFinite(node.x) || !Number.isFinite(node.y) ||
+        !Array.isArray(originMetric) || originMetric.length!==2 ||
+        !Number.isFinite(originMetric[0]) || !Number.isFinite(originMetric[1]) ||
+        originMetric[0]!== (node.x-80)*4687.5 || originMetric[1]!== (node.y-72)*4687.5 ||
+        !Number.isFinite(datumElevationM) || typeof sampleHeightMetric!=='function' ||
+        !['pradera','bosque','colinas','montana','montaña','costa','ribera','pantano'].includes(relief.biome))
+      throw new RangeError('Relieve regional inválido para el origen del pueblo');
+    const {seed}=siteParams(node,plan);
+    return {size,seed,step:1,marks:[],regionalRelief:relief};
+  }
   function siteDraft(node, plan) {
     const {scale} = plan;
     const {zone,cold,upland,seed} = siteParams(node,plan);
@@ -182,7 +238,8 @@
     return {zone,cold,upland,seed,base,land:{...base.land,size:(scale/2+16)*2,step:scale>300?1.6:1,wave:upland?1.7:.6,marks:[]}};
   }
   // Terreno nativo antes de calles, solares o agua. El piloto excluye nodos húmedos.
-  function landDraft(node, plan) {
+  function landDraft(node, plan, options={}) {
+    if (Object.hasOwn(options,'regionalRelief')) return regionalLand(node,plan,options.regionalRelief);
     if (node.waterIds?.length || plan.geometry?.water?.length) return null;
     return siteDraft(node,plan).land;
   }
