@@ -1709,6 +1709,8 @@
   function fitTerrainRingArea(input) {
     let attempts=0, samples=0, foundCycle=false;
     const fail=reason=>({ok:false,reason,attempts,samples});
+    const stepped=Object.hasOwn(input??{},'foundationPolicy');
+    if (stepped && input.foundationPolicy!=='stepped-v1') return fail('invalid_input');
     const {center,footprint,bounds,sampler,towerRadius,wallThickness,overlap,innerDryRadius=0,
       targetAreaM2,toleranceRatio=.05,maxSamples=1000000}=input??{};
     if (!Array.isArray(center) || center.length!==2 || ![...center].every(Number.isFinite) ||
@@ -1716,7 +1718,7 @@
         !Number.isFinite(toleranceRatio) || toleranceRatio<0 || toleranceRatio>.05 ||
         !Number.isInteger(maxSamples) || maxSamples<1 || maxSamples>1000000 ||
         typeof sampler?.water!=='function' || typeof sampler.ground!=='function' ||
-        (sampler.grade!==undefined && typeof sampler.grade!=='function')) return fail('invalid_input');
+        (!stepped && sampler.grade!==undefined && typeof sampler.grade!=='function')) return fail('invalid_input');
 
     // Todos los ensayos deben caber en el dominio radial del selector.
     const turn=2*Math.PI, offsets=[0,-4,-8,-12,-16];
@@ -1744,6 +1746,7 @@
       ground(x,z) {
         const ground=sample('ground',x,z);
         if (!Number.isFinite(ground?.y)) throw new TypeError('ground');
+        if (stepped) return ground;
         if (!counted.grade && ground.grade==null) {
           const normal=ground.n;
           if (!(normal?.[1]>0) || ![normal[0],normal[1],normal[2]].every(Number.isFinite))
@@ -1753,13 +1756,14 @@
         return ground;
       }
     };
-    if (sampler.grade) counted.grade=(x,z)=>{
+    if (!stepped && sampler.grade) counted.grade=(x,z)=>{
       const grade=sample('grade',x,z);
       if (!Number.isFinite(grade) || grade<0) throw new TypeError('grade');
       return grade;
     };
 
     const common={footprint,bounds,sampler:counted,towerRadius,wallThickness,overlap,innerDryRadius,offsets};
+    if (stepped) common.foundationPolicy='stepped-v1';
     // Las sumas de sectores equivalentes pueden diferir por redondeo.
     const epsilon=16*Number.EPSILON*targetAreaM2;
     function search(shifts,phases) {
