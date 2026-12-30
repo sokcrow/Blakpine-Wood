@@ -102,25 +102,26 @@
       weights: water || cliff ? rockOnly : base.weights});
   }
 
+  const inUnit = value => Number.isFinite(value) && value >= 0 && value <= 1;
+
+  // Rampa cúbica de 0 a 1 con pendiente nula en ambos extremos.
+  function smooth(value, low, high) {
+    if (value <= low) return 0;
+    if (value >= high) return 1;
+    const t = (value - low) / (high - low);
+    return t * t * (3 - 2 * t);
+  }
+
   function classifyClimate(input) {
     const invalid = {ok: false, temperatureC: null, dominant: null, weights: null, snowPotential: false};
     if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid;
     const {temperatureSeaLevelC, humidity01, elevationM, coast01 = 0, wetland01 = 0} = input;
-    const inUnit = value => Number.isFinite(value) && value >= 0 && value <= 1;
     if (!Number.isFinite(temperatureSeaLevelC) || !Number.isFinite(elevationM) ||
         ![humidity01, coast01, wetland01].every(inUnit)) return invalid;
 
     // Cota física en metros respecto al nivel del mar, incluida la cota negativa.
     const temperatureC = temperatureSeaLevelC - .0065 * elevationM;
     if (!Number.isFinite(temperatureC)) return invalid;
-
-    // Rampa cúbica de 0 a 1 con pendiente nula en ambos extremos.
-    function smooth(value, low, high) {
-      if (value <= low) return 0;
-      if (value >= high) return 1;
-      const t = (value - low) / (high - low);
-      return t * t * (3 - 2 * t);
-    }
 
     // Bandas locales en °C: tundra → boreal → templada → tropical.
     const boreal = smooth(temperatureC, -8, 2);
@@ -162,6 +163,87 @@
     if (!Number.isFinite(total) || total <= 0) return invalid;
     for (const key of Object.keys(weights)) weights[key] /= total;
     return {ok: true, temperatureC, dominant, weights, snowPotential: temperatureC <= 0};
+  }
+
+  // Catálogo conceptual. Solo el pino tiene modelo exacto.
+  const coverageSpecies = {
+    trees: ['pino', 'abeto', 'roble', 'haya', 'abedul', 'ceiba', 'ficus',
+      'acacia', 'olivo', 'cipres', 'palmera', 'sauce', 'manglar'],
+    shrubs: ['arbusto_bajo', 'arbusto', 'matorral', 'cactus'],
+    grass: ['musgo', 'liquen', 'helecho', 'pasto', 'junco', 'pasto_dunar'],
+    rock: ['roca']
+  };
+  const species = Object.values(coverageSpecies).flat();
+  const cliffSensitive = species.filter(key =>
+    !['roca', 'musgo', 'liquen', 'arbusto_bajo'].includes(key));
+
+  // Pesos relativos por cobertura. El llamador debe verificar agua dulce
+  // antes de marcar oasis. unknownVisualSpecies enumera las presencias sin modelo exacto.
+  function deriveVegetationProfile(input) {
+    const climate = classifyClimate(input);
+    const invalid = {ok: false, speciesWeights: null, treeWeight: 0, cobertura: null,
+      unknownVisualSpecies: []};
+    if (!climate.ok) return invalid;
+    const {slopeDeg, water, bare01 = 0, oasis = false, coast01 = 0, elevationM} = input;
+    if (!Number.isFinite(slopeDeg) || slopeDeg < 0 || slopeDeg > 90 || !inUnit(bare01) ||
+        typeof water !== 'boolean' || typeof oasis !== 'boolean') return invalid;
+
+    const speciesWeights = Object.fromEntries(species.map(key => [key, 0]));
+    const cobertura = {trees: 0, shrubs: 0, grass: 0, rock: 0};
+    if (water) return {ok: true, speciesWeights, treeWeight: 0, cobertura, unknownVisualSpecies: []};
+
+    const {weights, temperatureC} = climate;
+    const tropical = smooth(temperatureC, 18, 26);
+    const temperate = smooth(temperatureC, 2, 12);
+    const cold = 1 - temperate;
+    const mangrove = coast01 * tropical;
+    const palm = oasis ? .2 * tropical : 0;
+    const prairieTrees = .05 * temperate * (1 - tropical);
+    function blend(weight, mix) {
+      for (const [key, fraction] of Object.entries(mix))
+        speciesWeights[key] += weight * fraction;
+    }
+
+    blend(weights.tundra, {musgo: .45, liquen: .35, arbusto_bajo: .2});
+    blend(weights.taiga, {pino: .55, abeto: .45});
+    blend(weights.bosque_templado, {roble: .35, haya: .3, abedul: .2, arbusto: .15});
+    blend(weights.bosque_humedo * (1 - tropical), {haya: .5, musgo: .25, helecho: .25});
+    blend(weights.bosque_humedo * tropical, {ceiba: .4, ficus: .35, helecho: .25});
+    blend(weights.pradera, {pasto: .85 - prairieTrees, arbusto: .15,
+      roble: prairieTrees / 2, abedul: prairieTrees / 2});
+    blend(weights.sabana, {acacia: .25, olivo: .15, cipres: .1, matorral: .5});
+    blend(weights.desierto, {cactus: .35, roca: .65 - palm, palmera: palm});
+    blend(weights.pantano, {sauce: .4 * (1 - mangrove), junco: .6, manglar: .4 * mangrove});
+    blend(weights.costa, {pasto_dunar: .75, arbusto: .25});
+    blend(weights.alta_montana, {roca: .7 - .3 * cold, musgo: .3, pino: .18 * cold, abeto: .12 * cold});
+
+    // Límite arbóreo común a todas las mezclas, incluida la fracción de tierras bajas.
+    const belowTreeline = smooth(temperatureC, -8, 2) * (1 - smooth(elevationM, 2600, 3200));
+    let trees = 0;
+    for (const key of coverageSpecies.trees) {
+      trees += speciesWeights[key];
+      speciesWeights[key] *= belowTreeline;
+    }
+    blend(trees * (1 - belowTreeline), {roca: .7, musgo: .3});
+
+    const steep = smooth(slopeDeg, 30, 37);
+    let removed = 0;
+    for (const key of cliffSensitive) {
+      removed += speciesWeights[key] * steep;
+      speciesWeights[key] *= 1 - steep;
+    }
+    blend(removed, {roca: .5, musgo: .25, arbusto_bajo: .25});
+
+    for (const [category, keys] of Object.entries(coverageSpecies)) {
+      for (const key of keys) {
+        speciesWeights[key] *= 1 - bare01;
+        cobertura[category] += speciesWeights[key];
+      }
+    }
+    speciesWeights.roca += bare01;
+    cobertura.rock += bare01;
+    const unknownVisualSpecies = species.filter(key => key !== 'pino' && speciesWeights[key] > 0);
+    return {ok: true, speciesWeights, treeWeight: cobertura.trees, cobertura, unknownVisualSpecies};
   }
 
   function mix32(value) {
@@ -381,6 +463,6 @@
       wetland01, snowPotential, weightKeys, biomeWeights, dominant};
   }
 
-  return Object.freeze({classifyExterior, profiles, classifyClimate, buildClimateFields,
+  return Object.freeze({classifyExterior, profiles, classifyClimate, deriveVegetationProfile, buildClimateFields,
     buildCoastalEcotone, buildProceduralClimate});
 });
