@@ -16,6 +16,7 @@
   const maxRise = 0.18;
   const tiltCos = 3 / Math.sqrt(13);
   const capacity = 19 * 19;
+  const edgeEpsilon = 0.002;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
   function finite(value) {
@@ -66,6 +67,16 @@
     const mesh = new THREE.InstancedMesh(geometry, material, capacity);
     mesh.frustumCulled = false;
     scene.add(mesh);
+    const corners = geometry.attributes.position;
+    const edgeGeometry = new THREE.BufferGeometry();
+    const edgePositions = new THREE.BufferAttribute(new Float32Array(capacity * 12 * 3), 3);
+    edgeGeometry.setAttribute("position", edgePositions);
+    const edgeMaterial = new THREE.LineBasicMaterial({
+      color: 0x302a22, transparent: true, opacity: 0.25, depthWrite: false
+    });
+    const edges = new THREE.LineSegments(edgeGeometry, edgeMaterial);
+    edges.frustumCulled = false;
+    scene.add(edges);
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     renderer.setClearColor(neutral);
     let disposed = false;
@@ -82,7 +93,7 @@
       const flat = { color: neutral, rise: 0 };
       if (!cell || typeof cell !== "object") return flat;
       const visible = cell.visible;
-      if (visible === false) return { color: 0, rise: 0 };
+      if (visible === false) return { color: 0, rise: 0, fog: true };
       if (visible !== undefined && visible !== true) return flat;
       if (cell.known !== true) return flat;
       let tint = cell.color;
@@ -122,8 +133,8 @@
               Math.abs(localZ - dz) > halfHeight / tiltCos + radius) continue;
           const key = q + "," + r;
           const cached = refresh ? undefined : cells.get(key);
-          const { color, rise } = cached || sample(q, r);
-          nextCells.set(key, { color, rise, localX, localZ });
+          const { color, rise, fog } = cached || sample(q, r);
+          nextCells.set(key, { color, rise, fog, localX, localZ });
         }
       }
 
@@ -138,6 +149,7 @@
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       let index = 0;
+      let vertex = 0;
       for (const tile of nextCells.values()) {
         // La inversa de la instancia debe existir para Raycaster.
         matrix.makeScale(1, tile.rise || 1e-8, 1);
@@ -145,7 +157,18 @@
         mesh.setMatrixAt(index, matrix);
         mesh.setColorAt(index, color.set(tile.color));
         index++;
+        if (tile.fog) continue;
+        // El anillo exterior ocupa los vértices 1 a 6 de la superficie.
+        for (let i = 1; i <= 6; i++) {
+          const j = i === 6 ? 1 : i + 1;
+          edgePositions.setXYZ(vertex++, tile.localX + corners.getX(i),
+            corners.getY(i) * tile.rise + edgeEpsilon, tile.localZ + corners.getZ(i));
+          edgePositions.setXYZ(vertex++, tile.localX + corners.getX(j),
+            corners.getY(j) * tile.rise + edgeEpsilon, tile.localZ + corners.getZ(j));
+        }
       }
+      edgeGeometry.setDrawRange(0, vertex);
+      edgePositions.needsUpdate = true;
       mesh.count = index;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -197,6 +220,9 @@
       disposed = true;
       cells.clear();
       scene.remove(mesh);
+      scene.remove(edges);
+      edgeGeometry.dispose();
+      edgeMaterial.dispose();
       mesh.dispose();
       geometry.dispose();
       material.dispose();
