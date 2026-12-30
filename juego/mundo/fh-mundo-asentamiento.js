@@ -337,12 +337,30 @@
   const roadFailure=reason=>({graph:null,reason});
 
   const roadDistance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const twiceWallArea=line=>Math.abs(line.slice(1).reduce((sum,p,i)=>sum+line[i][0]*p[1]-line[i][1]*p[0],0));
   function roadPerimeter(wallInput) {
     const lines=wallInput.map(w=>w.points);
-    const area=l=>Math.abs(l.slice(1).reduce((sum,p,i)=>sum+l[i][0]*p[1]-l[i][1]*p[0],0));
-    const closed=lines.filter(l=>l.length>=4 && roadDistance(l[0],l.at(-1))<=1e-9 && area(l)>1e-9)
-      .sort((a,b)=>area(b)-area(a));
+    const closed=lines.filter(l=>l.length>=4 && roadDistance(l[0],l.at(-1))<=1e-9 && twiceWallArea(l)>1e-9)
+      .sort((a,b)=>twiceWallArea(b)-twiceWallArea(a));
     return closed[0] || (!lines.length?[[0,0],[1,0],[1,1],[0,1],[0,0]]:null);
+  }
+
+  function urbanWallArea({walls,water}) {
+    if (!Array.isArray(water) || water.length || !Array.isArray(walls) || walls.length!==1) return 0;
+    const ring=Object.hasOwn(walls,0) && walls[0] && Object.hasOwn(walls[0],'points') && walls[0].points;
+    if (!Array.isArray(ring) || ring.length<4 || ![...ring].every(roadPoint) ||
+        roadDistance(ring[0],ring.at(-1))!==0 || twiceWallArea(ring)<=1e-9) return 0;
+    const edges=segments(ring);
+    for (const [i,[a,b]] of edges.entries()) {
+      const c=edges[(i+1)%edges.length][1];
+      const turn=project(a,b,c);
+      if (roadDistance(a,b)<=1e-9 || (turn.t>0 && turn.d<=1e-9)) return 0;
+      for (let j=i+2;j<edges.length;j++) {
+        if (i===0 && j===edges.length-1) continue;
+        if (segmentDistance(a,b,...edges[j])<=1e-9) return 0;
+      }
+    }
+    return twiceWallArea(ring)/2;
   }
 
   // El ancla sustituye a la plaza solo para buscar el recorrido entre puertas.
@@ -938,6 +956,16 @@
   }
 
   function plan(worldId,node,template=null,options={}) {
+    const urbanAreaTargetM2=options?.urbanAreaTargetM2;
+    const urban=urbanAreaTargetM2!==undefined;
+    if (urban) {
+      if (worldId!=='eirden' || !['pueblo','ciudad'].includes(node?.type) || template || node.id==='PB-JAU3' ||
+          node.cityLayoutId!=null || !Array.isArray(node.waterIds) || node.waterIds.length || options.townScaleMetres!==undefined)
+        throw new RangeError('unsupported_urban_layout');
+      const [min,max]=node.type==='pueblo'?[80000,250000]:[400000,1000000];
+      if (!Number.isInteger(urbanAreaTargetM2) || urbanAreaTargetM2<min || urbanAreaTargetM2>max)
+        throw new RangeError('invalid_urban_area_target');
+    }
     const environment=Clima.environment(node);
     const identity=[worldId,node.id,node.variantSeed??null,environment.climate,environment.elevation,
       node.cityLayoutId??null,node.biome??null,node.type,node.population??null,!!template];
@@ -962,6 +990,16 @@
     }
     const geometry=template||procedural(worldId,node.type,types,landmarks,rng);
     if (template) scale=Math.max(285,size,Math.min(490,360+8*geometry.districts.length));
+    // Se conserva la distribución normalizada y se convierten los radios físicos a la nueva escala.
+    const placementScale=scale;
+    let actualAreaM2;
+    if (urban) {
+      const area=urbanWallArea(geometry);
+      if (!(area>0) || !Number.isFinite(area)) throw new RangeError('invalid_urban_wall');
+      scale=Math.ceil(Math.sqrt(urbanAreaTargetM2/area));
+      actualAreaM2=area*scale*scale;
+      key=JSON.stringify([...identity,{urbanAreaTargetM2,scale}]);
+    }
     const buildings=[];
     if (worldId==='eirden' && node.id==='M3' && node.type==='villa' && !template) {
       const polygons=[box(.105,.10,.351,.46),box(.456,.10,.364,.46)];
@@ -991,7 +1029,7 @@
       const target=fourLots?4:Math.max(1,Math.round(Math.min(11,w*h*230)*d.density));
       const start=buildings.length;
       function place(position,compact=false) {
-        const radius=(compact?4:d.type==='militar'?7.3:7)/scale;
+        const radius=(compact?4:d.type==='militar'?7.3:7)/placementScale;
         if (!available(position,d,radius)) return;
         buildings.push({position,radius,compact,district,type:d.type,yaw:Math.floor(rng()*4)*Math.PI/2});
       }
@@ -1016,6 +1054,10 @@
       if (lot) lot.service=service;
     }
     const result={key,scale,count,environment,geometry,buildings,smith:node.type==='ciudad'?'city_swordsmith':'village_toolsmith'};
+    if (urban) {
+      for (const lot of buildings) lot.radius=lot.radius*placementScale/scale;
+      Object.assign(result,{urbanAreaTargetM2,actualAreaM2});
+    }
     if (townScaleReason) result.townScaleReason=townScaleReason;
     if (options?.districtTopology===true) { result.terrainDistrictDraft=terrainDistrictDraft(result,node,template,services,options); return result; }
     if (!template && typeof options?.terrainFor==='function' && typeof options.clearCorridor==='function') {

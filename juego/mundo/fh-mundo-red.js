@@ -328,6 +328,64 @@
       check(previous && previous.status !== 'arrived', 'viaje inactivo');
       return travel.advanceHexTravel(route, previous, request.action);
     }
+    function requireTerrain(condition, field) {
+      if (!condition) throw new RangeError('Viaje hexagonal inválido: ' + field);
+    }
+    function cloneCost(value, segmentRoute) {
+      function exact(value, keys) {
+        requireTerrain(value && typeof value === 'object' && !Array.isArray(value) &&
+          Reflect.ownKeys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key)), 'campos de coste');
+      }
+      exact(value, ['policyId', 'lengthMeters', 'segments', 'effectiveMeters']);
+      const {policyId, lengthMeters, segments, effectiveMeters} = value;
+      requireTerrain(Array.isArray(segments), 'segments');
+      const copies = [];
+      for (let i = 0; i < segments.length; i++) {
+        requireTerrain(Object.hasOwn(segments, i), 'segments');
+        const segment = segments[i];
+        exact(segment, ['lengthMeters', 'coefficient', 'effectiveMeters']);
+        copies.push(Object.freeze({lengthMeters: segment.lengthMeters, coefficient: segment.coefficient,
+          effectiveMeters: segment.effectiveMeters}));
+      }
+      const cost = Object.freeze({policyId, lengthMeters, segments: Object.freeze(copies), effectiveMeters});
+      travel.advanceHexTravel(segmentRoute, travel.startHexTravel(segmentRoute), {type: 'rest', minutes: 0}, cost);
+      return cost;
+    }
+    function readHexTerrainEnvelope(data, route, offroadRoutes, travel) {
+      requireTerrain(data?.version === 1 || data?.version === 2, 'version');
+      const weighted = data.version === 2;
+      requireTerrain(Object.hasOwn(data, 'terrainCost') === weighted &&
+        Object.hasOwn(data, 'offroadTerrainCosts') === weighted, 'terrainCost');
+      requireTerrain(Array.isArray(offroadRoutes) && Array.isArray(data.offroad) &&
+        data.offroad.length === offroadRoutes.length, 'offroad');
+      const history = weighted ? data.offroadTerrainCosts : undefined;
+      requireTerrain(!weighted || (Array.isArray(history) && history.length === offroadRoutes.length), 'offroadTerrainCosts');
+      const cost = weighted ? cloneCost(data.terrainCost, route) : undefined;
+      const offroadCosts = [];
+      for (let i = 0; i < offroadRoutes.length; i++) {
+        requireTerrain(Object.hasOwn(offroadRoutes, i) && Object.hasOwn(data.offroad, i) &&
+          (!weighted || Object.hasOwn(history, i)), 'offroad');
+        const arrival = data.offroad[i];
+        requireTerrain(arrival?.status === 'arrived', 'llegada');
+        const saved = weighted ? history[i] : null;
+        const priorCost = saved === null ? undefined : cloneCost(saved, offroadRoutes[i]);
+        travel.advanceHexTravel(offroadRoutes[i], arrival, {type: 'rest', minutes: 0}, priorCost);
+        offroadCosts.push(saved === null ? null : priorCost);
+      }
+      travel.advanceHexTravel(route, data.progress, {type: 'rest', minutes: 0}, cost);
+      return Object.freeze({cost, offroadCosts: Object.freeze(offroadCosts)});
+    }
+    function replayHexTerrain(route, request, previous, cost, travel) {
+      if (!request || typeof request !== 'object') throw new RangeError('Solicitud de viaje inválida');
+      if (!Object.hasOwn(request, 'action')) {
+        if (previous !== null || request.routeId !== route?.id) throw new RangeError('Inicio inválido');
+        return travel.advanceHexTravel(route, travel.startHexTravel(route), {type: 'rest', minutes: 0}, cost);
+      }
+      if (!previous || previous.status === 'arrived' || Object.hasOwn(request, 'routeId')) {
+        throw new RangeError('Viaje inactivo o solicitud inválida');
+      }
+      return travel.advanceHexTravel(route, previous, request.action, cost);
+    }
     function makeReceipt(request, revision, nodeId, outcome) {
       return {operationId: request.operationId, revision, nodeId, ...outcome};
     }
@@ -347,14 +405,16 @@
     function verifyOrigin(data, route) {
       const {anchorNodeId, offroad, revision} = data;
       check(Array.isArray(offroad) && (anchored(data) ? data.toNodeId : anchorNodeId) === at, 'ancla');
+      const routes = offroad.map(arrival => routeFor(arrival.routeId));
+      const terrain = readHexTerrainEnvelope(data, route, routes, travel);
       let point = nodePoint(anchorNodeId);
       let nodeId = anchorNodeId;
       let minimum = data.lastRequest.action ? 2 : 1;
-      for (const arrival of offroad) {
-        const segment = routeFor(arrival.routeId);
+      for (const [i, arrival] of offroad.entries()) {
+        const segment = routes[i];
         checkStart(segment, point, nodeId);
         check(segment.toNodeId == null && arrival.status === 'arrived', 'llegada fuera de camino');
-        const verified = travel.advanceHexTravel(segment, arrival, {type: 'rest', minutes: 0});
+        const verified = travel.advanceHexTravel(segment, arrival, {type: 'rest', minutes: 0}, terrain.offroadCosts[i] ?? undefined);
         fields(arrival, Object.keys(verified.progress));
         point = verified.position;
         nodeId = null;
@@ -363,20 +423,23 @@
       }
       check(minimum <= revision, 'revision');
       checkStart(route, point, nodeId);
+      return terrain;
     }
     function restoreHex(data) {
       check(hex && saved.worldId === world.meta.id && saved.mode === world.meta.mode &&
         saved.nodeId === at && map.nodeById.has(at) && Number.isFinite(W.absoluteMinute(saved.clock)), 'mundo');
-      check(data?.version === 1 && Number.isSafeInteger(data.revision) && data.revision > 0, 'revision');
+      check((data?.version === 1 || data?.version === 2) && Number.isSafeInteger(data.revision) && data.revision > 0, 'revision');
       check(Object.hasOwn(data, 'calibrationId') === calibrated &&
         (!calibrated || data.calibrationId === calibrationId), 'calibrationId');
       const keys = ['version', ...Object.keys(calibration), 'revision', 'operationIds'];
       verifyHistory(data.operationIds, data.revision);
       if (!Object.hasOwn(data, 'progress')) {
+        check(data.version === 1, 'version');
         fields(data, keys);
         return data;
       }
-      fields(data, [...keys, 'anchorNodeId', 'offroad',
+      const weighted = data.version === 2;
+      fields(data, [...keys, ...(weighted ? ['terrainCost', 'offroadTerrainCosts'] : []), 'anchorNodeId', 'offroad',
         'fromNodeId', 'toNodeId', 'progress', 'position', 'lastRequest', 'previous']);
       const {progress, position, lastRequest, previous, revision} = data;
       const request = requestFor(Object.hasOwn(lastRequest, 'action') ? 'action' : 'begin', lastRequest);
@@ -384,17 +447,21 @@
       check(request.operationId === data.operationIds.at(-1), 'operationId');
       const route = routeFor(progress.routeId);
       check((route.fromNodeId ?? null) === data.fromNodeId && (route.toNodeId ?? null) === data.toNodeId, 'identidad');
-      verifyOrigin(data, route);
+      const {cost, offroadCosts} = verifyOrigin(data, route);
       // Viaje verifica firma, checkpoints y coordenadas. Reproducir el último
       // comando reconstruye su recibo sin ejecutar el reloj ni la simulación.
-      const verified = travel.advanceHexTravel(route, progress, {type: 'rest', minutes: 0});
+      const verified = travel.advanceHexTravel(route, progress, {type: 'rest', minutes: 0}, cost);
       fields(position, ['x', 'z']);
       fields(progress, Object.keys(verified.progress));
       check(samePoint(verified.position, position), 'posición');
       if (previous) fields(previous, Object.keys(verified.progress));
       else check(request.routeId === route.id, 'inicio');
-      const outcome = runHex(route, request, previous);
+      const outcome = weighted ? replayHexTerrain(route, request, previous, cost, travel) : runHex(route, request, previous);
       check(Object.keys(verified.progress).every(key => outcome.progress[key] === progress[key]), 'progreso');
+      if (weighted) {
+        data.terrainCost = cost;
+        data.offroadTerrainCosts = offroadCosts;
+      }
       data.lastRequest = request;
       receipt = makeReceipt(request, revision, at, outcome);
       return data;
@@ -425,14 +492,26 @@
           check((route.fromNodeId ?? null) === hexJourney.fromNodeId &&
             (route.toNodeId ?? null) === hexJourney.toNodeId, 'identidad');
         }
-        const prior = begin ? null : structuredClone(previous);
-        const outcome = runHex(route, request, prior);
         // Una llegada a nodo inicia una nueva cadena al salir de él. Fuera de
         // camino conservamos cada llegada completa para verificarla con Viaje.
         const chained = away();
-        const candidate = {version: 1, ...calibration, revision: revision + 1, operationIds: [...operationIds, request.operationId],
+        let weighted = hexJourney?.version === 2;
+        let terrainCost = hexJourney?.terrainCost;
+        if (begin && (!chained || weighted)) {
+          const provider = hex.terrainCost;
+          if (!chained) weighted = typeof provider === 'function';
+          if (weighted) {
+            check(typeof provider === 'function', 'terrainCost');
+            terrainCost = cloneCost(provider.call(hex, route.id), route);
+          }
+        }
+        const prior = begin ? null : structuredClone(previous);
+        const outcome = weighted ? replayHexTerrain(route, request, prior, terrainCost, travel) : runHex(route, request, prior);
+        const candidate = {version: weighted ? 2 : 1, ...calibration, revision: revision + 1, operationIds: [...operationIds, request.operationId],
           anchorNodeId: chained ? hexJourney.anchorNodeId : at,
           offroad: !begin ? hexJourney.offroad : chained ? [...hexJourney.offroad, previous] : [],
+          ...(weighted && {terrainCost, offroadTerrainCosts: !begin ? hexJourney.offroadTerrainCosts
+            : chained ? [...hexJourney.offroadTerrainCosts, hexJourney.terrainCost] : []}),
           fromNodeId: route.fromNodeId ?? null,
           toNodeId: route.toNodeId ?? null, progress: outcome.progress, position: outcome.position,
           lastRequest: request, previous: prior};

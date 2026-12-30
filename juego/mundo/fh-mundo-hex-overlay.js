@@ -43,6 +43,100 @@
     return Object.hasOwn(categories, node.type) ? categories[node.type] : "Lugar";
   }
 
+  function exactFields(value, keys) {
+    return value && typeof value === "object" && !Array.isArray(value) &&
+      Reflect.ownKeys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+  }
+
+  // Misma tolerancia en metros que Viaje al validar los tramos guardados.
+  function matchesMeters(value, expected) {
+    return Number.isFinite(value) && value > 0 && Math.abs(value - expected) <= 1e-7;
+  }
+
+  function validCost(cost) {
+    if (!exactFields(cost, ["policyId", "lengthMeters", "effectiveMeters", "segments"]) ||
+        cost.policyId !== "eirden-terrain-cost-v1") return false;
+    const { segments, lengthMeters, effectiveMeters } = cost;
+    if (!Array.isArray(segments) || !segments.length || segments.length > 4096) return false;
+    let length = 0, effort = 0, normalizedEffort = 0;
+    for (let i = 0; i < segments.length; i++) {
+      if (!Object.hasOwn(segments, i) ||
+          !exactFields(segments[i], ["lengthMeters", "coefficient", "effectiveMeters"])) return false;
+      const segment = segments[i];
+      if (!Number.isFinite(segment.lengthMeters) || segment.lengthMeters <= 0 ||
+          (segment.coefficient !== 1 && segment.coefficient !== 2) ||
+          !matchesMeters(segment.effectiveMeters, segment.lengthMeters * segment.coefficient)) return false;
+      const next = length + segment.lengthMeters;
+      const boundary = i === segments.length - 1 ? lengthMeters : next;
+      if (!(next > length) || !(boundary > length)) return false;
+      const normalized = (boundary - length) * segment.coefficient;
+      if (!matchesMeters(segment.effectiveMeters, normalized)) return false;
+      normalizedEffort += normalized;
+      effort += segment.lengthMeters * segment.coefficient;
+      length = next;
+    }
+    return matchesMeters(lengthMeters, length) && matchesMeters(effectiveMeters, effort) &&
+      matchesMeters(effectiveMeters, normalizedEffort);
+  }
+
+  function validProgress(progress, cost, currentSnapshot) {
+    if (!exactFields(progress, ["version", "routeId", "routeBinding", "resolvedCount", "legIndex",
+        "metersInLeg", "elapsedMinutes", "status", "pendingEventId"])) return false;
+    const { routeId, routeBinding, resolvedCount, legIndex, metersInLeg, elapsedMinutes, status, pendingEventId } = progress;
+    if (progress.version !== 1 || typeof routeId !== "string" || !routeId.trim() ||
+        typeof routeBinding !== "string" || !routeBinding.trim() ||
+        !Number.isSafeInteger(resolvedCount) || resolvedCount < 0 ||
+        !Number.isSafeInteger(legIndex) || legIndex < 0 ||
+        !Number.isFinite(metersInLeg) || metersInLeg < 0 ||
+        !Number.isFinite(elapsedMinutes) || elapsedMinutes < 0 ||
+        (pendingEventId !== null && (typeof pendingEventId !== "string" || !pendingEventId.trim()))) return false;
+    if (cost === null) {
+      if (status !== "arrived" || pendingEventId !== null || legIndex === 0 || metersInLeg !== 0) return false;
+    } else {
+      if (legIndex === 0 ? metersInLeg >= cost.lengthMeters : legIndex !== 1 || metersInLeg !== 0) return false;
+      const expected = pendingEventId !== null ? "pending" : legIndex === 1 ? "arrived" : "moving";
+      if (status !== expected) return false;
+    }
+
+    // Viaje comprueba la firma canónica y los checkpoints con los datos guardados.
+    try {
+      const viaje = globalThis.FHMundoViaje;
+      if (typeof viaje?.advanceHexTravel !== "function") return false;
+      const [version, id, points, stops] = JSON.parse(routeBinding);
+      const polyline = points.map(([x, z]) => ({ x, z }));
+      const checkpoints = stops.map(([id, legIndex, metersInLeg]) => ({ id, legIndex, metersInLeg }));
+      const result = viaje.advanceHexTravel({ version, id, polyline, checkpoints }, progress,
+        { type: "rest", minutes: 0 }, cost ?? undefined);
+      if (result?.progress?.status !== status) return false;
+      if (!currentSnapshot) return status === "arrived";
+      const { x, z } = result.position;
+      return Number.isFinite(x) && Number.isFinite(z) &&
+        x === currentSnapshot.position?.x && z === currentSnapshot.position?.z;
+    } catch {
+      return false;
+    }
+  }
+
+  function validSnapshot(snapshot) {
+    if (snapshot?.version === 1) {
+      return !("terrainCost" in snapshot) && !("offroadTerrainCosts" in snapshot);
+    }
+    if (snapshot?.version !== 2 || !Number.isSafeInteger(snapshot.revision) || snapshot.revision <= 0 ||
+        !["version", "revision", "position", "progress", "terrainCost", "offroad", "offroadTerrainCosts"]
+          .every(key => Object.hasOwn(snapshot, key)) ||
+        !validCost(snapshot.terrainCost) || !validProgress(snapshot.progress, snapshot.terrainCost, snapshot)) return false;
+    const { offroad, offroadTerrainCosts } = snapshot;
+    if (!Array.isArray(offroad) || !Array.isArray(offroadTerrainCosts) ||
+        offroad.length !== offroadTerrainCosts.length) return false;
+    for (let i = 0; i < offroad.length; i++) {
+      if (!Object.hasOwn(offroad, i) || !Object.hasOwn(offroadTerrainCosts, i) ||
+          offroad[i]?.status !== "arrived") return false;
+      const cost = offroadTerrainCosts[i];
+      if ((cost !== null && !validCost(cost)) || !validProgress(offroad[i], cost)) return false;
+    }
+    return true;
+  }
+
   async function neighborhood(hex, source, node, signal, map, knownCells, publicMap, session, travelSnapshot) {
     const dto = source.calibration;
     if (dto?.version !== 1 || dto.worldId !== identity.worldId || dto.atlasVersion !== identity.atlasVersion ||
@@ -60,7 +154,7 @@
       }
       const snapshot = travelSnapshot ?? session.hexSnapshot();
       point = snapshot?.position;
-      if (snapshot?.version !== 1 || snapshot.calibrationId !== dto.calibrationId ||
+      if (!validSnapshot(snapshot) || snapshot.calibrationId !== dto.calibrationId ||
           !Number.isFinite(point?.x) || !Number.isFinite(point?.z)) {
         throw new Error("Posición de viaje incompatible");
       }
@@ -260,6 +354,32 @@
     return paces[pace].mph * 1609.344 / 60;
   }
 
+  function terrainLabel(cost) {
+    if (!cost) return "terreno ×1";
+    const first = cost.segments[0].coefficient;
+    if (cost.segments.some(segment => segment.coefficient !== first)) {
+      return `terreno mixto ×${(cost.effectiveMeters / cost.lengthMeters).toFixed(2)} (media)`;
+    }
+    return first === 2 ? "terreno difícil ×2" : "terreno normal ×1";
+  }
+
+  function estimatedAdvance({ terrainCost, progress }, budget) {
+    if (progress.status === "arrived") return 0;
+    if (!terrainCost) return budget;
+    const start = progress.metersInLeg;
+    let end = 0, distance = 0;
+    for (const segment of terrainCost.segments) {
+      const from = Math.max(start, end);
+      end += segment.lengthMeters;
+      if (end <= start) continue;
+      const meters = Math.min(end - from, budget / segment.coefficient);
+      distance += meters;
+      budget -= meters * segment.coefficient;
+      if (budget <= 0) break;
+    }
+    return Math.min(distance, terrainCost.lengthMeters - start);
+  }
+
   function preview(hex, area, hit, move, destinationIndex = -1) {
     if (!hit || !Number.isFinite(hit.x) || !Number.isFinite(hit.z) ||
         !Number.isInteger(hit.q) || !Number.isInteger(hit.r)) return "";
@@ -289,7 +409,7 @@
       return targets.map(({ name, meters }) => {
         const estimate = meters / speed;
         const distance = Math.min(meters, speed * move.minutes);
-        return `${name} · ${meters.toFixed(2)} m · ritmo ${label} · ≈${estimate.toFixed(1)} min · hasta ${distance.toFixed(2)} m en ${move.minutes} min`;
+        return `${name} · ${meters.toFixed(2)} m · ritmo ${label} · terreno normal sin encuentros · ≈${estimate.toFixed(1)} min · máximo ${distance.toFixed(2)} m en ${move.minutes} min`;
       }).join(" / ");
     }
     return targets.map(({ name, meters }) => {
@@ -349,7 +469,7 @@
         throw new Error("Sesión incompatible");
       }
       const current = hexApi.hexSnapshot();
-      if (current?.version !== 1 || current.calibrationId !== source.calibration.calibrationId ||
+      if (!validSnapshot(current) || current.calibrationId !== source.calibration.calibrationId ||
           !Number.isSafeInteger(current.revision) || current.revision < 0 ||
           !Number.isFinite(current.position?.x) || !Number.isFinite(current.position.z)) {
         throw new Error("Viaje incompatible");
@@ -387,7 +507,7 @@
       const states = { moving: "En camino", pending: "Encuentro pendiente", arrived: "Llegada" };
       const consumed = receipt ? receipt.consumedMinutes + " min consumidos · " : "";
       report.textContent = consumed + (states[snapshot.progress?.status] ?? "En reposo") + " · " + time +
-        " · Piloto a pie, terreno ×1, montura ×1";
+        " · Piloto a pie, " + terrainLabel(snapshot.terrainCost) + ", montura ×1";
     }
 
     function moveAction() {
@@ -400,8 +520,8 @@
       if (previewHit) {
         info.textContent = preview(hex, area, previewHit, move, choices.selectedIndex - 1) || hint;
       } else if (snapshot.progress?.status === "moving") {
-        const meters = metersPerMinute(move.pace) * move.minutes;
-        info.textContent = `Avance estimado de hasta ${meters.toFixed(2)} m en ${move.minutes} min.`;
+        const meters = estimatedAdvance(snapshot, metersPerMinute(move.pace) * move.minutes);
+        info.textContent = `Avance máximo sin encuentros: ${meters.toFixed(2)} m en ${move.minutes} min.`;
       }
     }
 
