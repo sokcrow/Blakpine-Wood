@@ -102,5 +102,67 @@
       weights: water || cliff ? rockOnly : base.weights});
   }
 
-  return Object.freeze({classifyExterior, profiles});
+  function classifyClimate(input) {
+    const invalid = {ok: false, temperatureC: null, dominant: null, weights: null, snowPotential: false};
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid;
+    const {temperatureSeaLevelC, humidity01, elevationM, coast01 = 0, wetland01 = 0} = input;
+    const inUnit = value => Number.isFinite(value) && value >= 0 && value <= 1;
+    if (!Number.isFinite(temperatureSeaLevelC) || !Number.isFinite(elevationM) ||
+        ![humidity01, coast01, wetland01].every(inUnit)) return invalid;
+
+    // Cota física en metros respecto al nivel del mar, incluida la cota negativa.
+    const temperatureC = temperatureSeaLevelC - .0065 * elevationM;
+    if (!Number.isFinite(temperatureC)) return invalid;
+
+    // Rampa cúbica de 0 a 1 con pendiente nula en ambos extremos.
+    function smooth(value, low, high) {
+      if (value <= low) return 0;
+      if (value >= high) return 1;
+      const t = (value - low) / (high - low);
+      return t * t * (3 - 2 * t);
+    }
+
+    // Bandas locales en °C: tundra → boreal → templada → tropical.
+    const boreal = smooth(temperatureC, -8, 2);
+    const temperate = smooth(temperatureC, 2, 12);
+    const tropical = smooth(temperatureC, 18, 26);
+    // Humedad: árido → herbáceo → arbolado → bosque húmedo.
+    const grass = smooth(humidity01, .12, .32);
+    const forest = smooth(humidity01, .42, .62);
+    const wet = smooth(humidity01, .68, .88);
+
+    // Costa y humedal comparten por igual su solapamiento. La alta montaña
+    // toma una fracción del resto entre 1800 y 3400 m, sin imponer nieve.
+    const overlap = coast01 * wetland01 / 2;
+    const inland = (1 - coast01) * (1 - wetland01);
+    const mountain = smooth(elevationM, 1800, 3400);
+    const lowland = inland * (1 - mountain);
+    const borealBand = lowland * (boreal - temperate);
+    const mild = lowland * temperate;
+    const weights = {
+      tundra: lowland * (1 - boreal),
+      taiga: borealBand * forest,
+      bosque_templado: mild * (forest - wet) * (1 - tropical),
+      bosque_humedo: mild * wet,
+      pradera: borealBand * (grass - forest) + mild * (grass - forest) * (1 - tropical),
+      sabana: mild * (grass - forest) * tropical + mild * (forest - wet) * tropical,
+      desierto: borealBand * (1 - grass) + mild * (1 - grass),
+      pantano: wetland01 - overlap,
+      costa: coast01 - overlap,
+      alta_montana: inland * mountain
+    };
+
+    // Las bandas reparten la unidad. Corregir el redondeo y desempatar por orden.
+    let total = 0;
+    let dominant = 'tundra';
+    for (const key of Object.keys(weights)) {
+      total += weights[key];
+      if (weights[key] > weights[dominant]) dominant = key;
+    }
+    if (!Number.isFinite(total) || total <= 0) return invalid;
+    for (const key of Object.keys(weights)) weights[key] /= total;
+    return {ok: true, temperatureC, dominant, weights, snowPotential: temperatureC <= 0};
+  }
+
+  return Object.freeze({classifyExterior, profiles, classifyClimate});
 });
