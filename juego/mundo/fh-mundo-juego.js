@@ -693,7 +693,22 @@
       if (template != null && !plan?.buildings?.some(b => b && !b.compact)) return null;
       if (!forceFresh && old?.live && old.worldSession === session && old.map.localPlan?.key === plan.key) return {reuse:true};
       const waters = (node.waterIds || []).map(key => session.map.waterById.get(key)).filter(Boolean);
-      return {map:connectSettlement(Aldea.worldSite(node, waters, id, plan, planner), session.map, node)};
+      const sceneMap = connectSettlement(Aldea.worldSite(node, waters, id, plan, planner), session.map, node);
+      const meta = session.map.world.meta;
+      const eligible = meta.id === 'eirden' && meta.mode === 'eirden' &&
+        (node.type === 'villa' || node.type === 'pueblo') &&
+        template === null && node.cityLayoutId == null &&
+        Array.isArray(node.waterIds) && node.waterIds.length === 0 && waters.length === 0 &&
+        Array.isArray(plan?.geometry?.water) && plan.geometry.water.length === 0 &&
+        sceneMap?.city === true && sceneMap.aldea === true &&
+        !sceneMap.metricPhysics && !sceneMap.routeContext;
+      let off = new URLSearchParams(root.location?.search || '').get('memoHouseGrid') === '0';
+      try {
+        if (!off && root.parent && root.parent !== root) {
+          off = new URLSearchParams(root.parent.location?.search || '').get('memoHouseGrid') === '0';
+        }
+      } catch { /* El navegador puede bloquear el acceso al marco padre de otro origen. */ }
+      return {map:eligible && !off ? {...sceneMap,memoHouseGrid:true} : sceneMap};
     }
     let spec;
     worldTransition = true;
