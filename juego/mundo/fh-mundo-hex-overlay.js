@@ -43,7 +43,7 @@
     return Object.hasOwn(categories, node.type) ? categories[node.type] : "Lugar";
   }
 
-  async function neighborhood(hex, source, node, signal, map, knownCells) {
+  async function neighborhood(hex, source, node, signal, map, knownCells, publicMap) {
     const dto = source.calibration;
     if (dto?.version !== 1 || dto.worldId !== identity.worldId || dto.atlasVersion !== identity.atlasVersion ||
         dto.calibrationId !== "eirden21-scale4687.5-v2" || dto.metersPerAtlasUnit !== 4687.5 ||
@@ -59,7 +59,24 @@
     const tiles = new Map();
     const samples = [];
     const windowCells = new Map();
-    for (const cell of knownCells ?? [center, ...hex.neighbors(center.q, center.r)]) {
+    function* publicWindow() {
+      for (let dq = -3; dq <= 3; dq++) {
+        for (let dr = Math.max(-3, -3 - dq); dr <= Math.min(3, 3 - dq); dr++) {
+          const q = center.q + dq;
+          const r = center.r + dr;
+          try {
+            const metric = hex.axialToMetric(q, r);
+            const pixel = metricToAtlas(metric.x, metric.z);
+            atlasToMetric(pixel.x, pixel.y);
+            yield { q, r };
+          } catch (error) {
+            if (!(error instanceof RangeError)) throw error;
+          }
+        }
+      }
+    }
+    const candidates = knownCells ?? (publicMap ? publicWindow() : [center, ...hex.neighbors(center.q, center.r)]);
+    for (const cell of candidates) {
       if (cell.known === false || cell.visible === false || cell.authorized === false ||
           hex.hexDistance(center, cell) > 3) continue;
       windowCells.set(cell.q + "," + cell.r, cell);
@@ -137,10 +154,23 @@
     };
 
     const destinations = new Map();
-    for (const [id, target] of map?.nodeById ?? []) {
-      if (id !== target.id || id === node.id || target.visible === false ||
-          target.known === false || target.authorized === false) continue;
-      const end = atlasToMetric(target.x, target.y);
+    const settlements = [];
+    const nodes = publicMap && (map.world?.nodes ?? map.nodes);
+    const targets = Array.isArray(nodes) ? nodes : Array.from(map?.nodeById ?? [],
+      ([id, target]) => id === target?.id ? target : null);
+    for (const target of targets) {
+      if (!target || target.visible === false || target.known === false || target.authorized === false ||
+          !Number.isFinite(target.x) || !Number.isFinite(target.y)) continue;
+      let end;
+      try {
+        end = atlasToMetric(target.x, target.y);
+      } catch (error) {
+        if (error instanceof RangeError) continue;
+        throw error;
+      }
+      if (!knownPoint(end.x, end.z)) continue;
+      if (publicMap) settlements.push({ x: end.x, z: end.z, type: target.type });
+      if (target.id === node.id) continue;
       const { q, r } = hex.metricToAxial(end.x, end.z);
       const cell = getCell(q, r);
       if (!cell.known || !cell.visible || cell.water) continue;
@@ -150,11 +180,11 @@
       if (!destinations.has(key)) destinations.set(key, []);
       destinations.get(key).push({ name: placeName(target), meters });
     }
-    return { origin, point, center, getCell, terrainDetail, destinations, knownPoint, halfWidth, halfDepth };
+    return { origin, point, center, getCell, terrainDetail, destinations, knownPoint, settlements, halfWidth, halfDepth };
   }
 
-  function publicFeatures(features, knownPoint) {
-    if (!features || typeof features !== "object") return null;
+  function publicFeatures(features, knownPoint, settlements) {
+    if (!features || typeof features !== "object") features = {};
     const allowed = row => row && row.visible !== false && row.known !== false && row.authorized !== false;
     const validPoint = p => allowed(p) && knownPoint(p.x, p.z);
     const position = ({ x, z }) => ({ x, z });
@@ -174,11 +204,16 @@
       }
       if (lines.length) result[key] = lines;
     }
-    if (Array.isArray(features.settlements)) {
-      const sites = features.settlements.filter(p => validPoint(p) &&
-        ["villa", "pueblo", "ciudad", "fort", "fortaleza", "port", "puerto", "posta"].includes(p.type));
-      if (sites.length) result.settlements = sites.map(({ x, z, type }) => ({ x, z, type }));
+    const sites = new Map();
+    const optional = Array.isArray(features.settlements) ? features.settlements : [];
+    for (const site of [...settlements, ...optional]) {
+      if (!validPoint(site) ||
+          !["villa", "pueblo", "ciudad", "fort", "fortaleza", "port", "puerto", "posta"].includes(site.type)) continue;
+      const { x, z, type } = site;
+      const key = x + "," + z;
+      if (!sites.has(key)) sites.set(key, { x, z, type });
     }
+    if (sites.size) result.settlements = Array.from(sites.values());
     const path = features.selectedPath;
     if (Array.isArray(path) && path.length >= 2 && path.every(validPoint)) {
       result.selectedPath = path.map(position);
@@ -309,9 +344,13 @@
     function size() {
       const width = stage.clientWidth || root.clientWidth || win.innerWidth;
       const height = stage.clientHeight || root.clientHeight || win.innerHeight;
-      const projectedDepth = area.halfDepth * 16 / Math.hypot(16, 15);
-      const scale = Math.min(width / area.halfWidth, height / (projectedDepth + 0.32)) / 2;
-      return { width, height, zoom: scale / 168 };
+      // Cámara de detalle del atlas en (7, 9, 10), con margen para el relieve.
+      const horizontal = Math.hypot(7, 10);
+      const projectedWidth = (10 * area.halfWidth + 7 * area.halfDepth) / horizontal;
+      const along = (7 * area.halfWidth + 10 * area.halfDepth) / horizontal;
+      const projectedHeight = (9 * along + 0.32 * horizontal) / Math.hypot(horizontal, 9);
+      const scale = Math.min(width / projectedWidth, height / projectedHeight) * 0.45;
+      return { width, height, zoom: scale * 5.5 / height };
     }
 
     function resize() {
@@ -343,10 +382,16 @@
           fetcher: url => globalThis.fetch(url, { signal })
         });
         if (signal.aborted) return false;
-        area = await neighborhood(hex, source, node, signal, worldMap, knownCells);
+        const meta = map?.world?.meta;
+        const native = meta?.id === "eirden" && meta.mode === "eirden" && meta.version === 1 &&
+          typeof map.nodeById?.get === "function" && map.nodeById.get(node.id);
+        const publicMap = !!native && native.id === node.id && native.x === node.x && native.y === node.y &&
+          node.visible !== false && node.known !== false && node.authorized !== false &&
+          native.visible !== false && native.known !== false && native.authorized !== false;
+        area = await neighborhood(hex, source, node, signal, worldMap, knownCells, publicMap);
         if (signal.aborted) return false;
         const miniature = typeof makeMiniature === "function" && typeof releaseMiniature === "function";
-        const visibleFeatures = publicFeatures(features, area.knownPoint);
+        const visibleFeatures = publicFeatures(features, area.knownPoint, area.settlements);
         view = atlas.create({ THREE, canvas, hex, ...area.origin, ...size(), landscape: true,
           getCell: area.getCell, terrainDetail: area.terrainDetail,
           ...(visibleFeatures ? { features: visibleFeatures } : {}),
