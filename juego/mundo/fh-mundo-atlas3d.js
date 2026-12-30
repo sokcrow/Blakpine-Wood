@@ -98,6 +98,10 @@
       if (polygon.length) polygon = clipPolygon(polygon, -a.nx, -a.nz, -a.limit);
       if (polygon.length) polygon = clipPolygon(polygon, -uz, ux, across + right);
       if (polygon.length) polygon = clipPolygon(polygon, uz, -ux, -across - left);
+      fill(polygon, rgb, lift);
+    }
+
+    function fill(polygon, rgb, lift) {
       tint.setHex(rgb);
       for (let i = 2; i < polygon.length; i++) {
         for (const p of [polygon[0], polygon[i - 1], polygon[i]]) {
@@ -136,7 +140,7 @@
       mesh.geometry.dispose();
       mesh.material.dispose();
     }
-    return { strip, finish, dispose };
+    return { strip, fill, finish, dispose };
   }
 
   function metricPoint(p) {
@@ -207,7 +211,7 @@
     return parts;
   }
 
-  function detailedSurface(THREE, hex, getCell, source) {
+  function detailedSurface(THREE, hex, getCell, source, scene) {
     const { calibration } = source;
     if (typeof source.getSampleAtAtlas !== "function" ||
         typeof calibration?.metricToAtlas !== "function" || typeof calibration.atlasToMetric !== "function") {
@@ -219,6 +223,7 @@
     const vertices = [];
     const colors = [];
     const outlines = [];
+    const coast = source.coastFoam === true ? ribbonBatch(THREE, scene) : null;
     let origin, gridX, gridZ, minimum;
 
     function read(i, j, cells) {
@@ -334,6 +339,29 @@
       }
     }
 
+    // A es el vértice aislado. El contorno t=0.5 une los puntos medios
+    // de AB y AC. Cada corte interpola también Y en esas mismas aristas.
+    function shoreline(a, b, c) {
+      if (a.water === b.water && a.water === c.water) return;
+      if (a.water === b.water) [a, b, c] = [c, a, b];
+      else if (a.water === c.water) [a, b, c] = [b, c, a];
+      const wet = a.water ? -1 : 1;
+      const sand = 0.032, foam = 0.018;
+      function along(p, offset) {
+        const length = Math.hypot(p.x - a.x, p.z - a.z);
+        const t = 0.5 + offset / Math.max(length, 4 * sand);
+        return { x: a.x + (p.x - a.x) * t, y: a.y + (p.y - a.y) * t,
+          z: a.z + (p.z - a.z) * t };
+      }
+      function band(from, to, rgb) {
+        if (from > to) [from, to] = [to, from];
+        coast.fill([along(b, from), along(b, to), along(c, to), along(c, from)], rgb, 0.001);
+      }
+      band(-wet * sand, 0, 0xf1cc86);
+      band(0, wet * foam * 0.4, 0xf2fffa);
+      band(wet * foam * 0.4, wet * foam, 0x65dbd5);
+    }
+
     function draw(tile, ribbons) {
       const center = interpolate(tile.localX, tile.localZ)?.sample;
       if (center) {
@@ -347,6 +375,7 @@
           if (!point) continue patches;
           const { y, sample } = point;
           p.y = y;
+          if (coast) p.water = sample.water;
           const rgb = sample.water ? groundColors[0] :
             sample.forest ? forestGround : groundColors[sample.biome];
           seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -359,6 +388,7 @@
           const area = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
           if (area < 1e-12) continue;
           indexFace(a, b, c, area);
+          if (coast) shoreline(a, b, c);
           for (const p of [a, b, c]) {
             vertices.push(p.x, p.y, p.z);
             colors.push(p.color.r, p.color.g, p.color.b);
@@ -380,6 +410,7 @@
     }
 
     function finish(geometry, lines) {
+      coast?.finish();
       const count = vertices.length / 3;
       if (geometry.attributes.position) geometry.dispose();
       if (geometry.attributes.normal?.count !== count) {
@@ -408,7 +439,7 @@
       return outlines.length / 3;
     }
 
-    return { prepare, draw, finish, heightAt };
+    return { prepare, draw, finish, heightAt, coast };
   }
 
   function landscapeGradient(THREE) {
@@ -824,6 +855,7 @@
 
     function dispose() {
       scene.remove(light, sky);
+      detail?.coast?.dispose();
       roads?.dispose();
       rivers?.dispose();
       path?.dispose();
@@ -869,10 +901,10 @@
       throw new TypeError("Se requieren THREE, canvas, Hex publicado y getCell");
     }
 
-    const detail = terrainDetail && detailedSurface(THREE, hex, getCell, terrainDetail);
+    const scene = new THREE.Scene();
+    const detail = terrainDetail && detailedSurface(THREE, hex, getCell, terrainDetail, scene);
     const relief = landscape === true || !!detail;
     const tilt = detail ? 9 / Math.hypot(7, 9, 10) : relief ? reliefTilt : tiltCos;
-    const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
     if (detail) camera.position.set(7, 9, 10);
     else camera.position.set(0, relief ? 16 : 18, relief ? 15 : 12);
