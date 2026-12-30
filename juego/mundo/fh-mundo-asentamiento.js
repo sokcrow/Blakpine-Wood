@@ -2165,5 +2165,108 @@
     return fail('blocked');
   }
 
-  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,fitTerrainRingArea,validateTerrainSegment,validateGateCrossingSegment,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
+  // Coordenadas locales en metros. Cada llamada al terreno consume presupuesto,
+  // incluso en las franjas que luego se subdividen.
+  function defensiveFoundationProfile(input) {
+    const {kind,center,towerRadius:r,a,b,wallThickness:t,bounds,sampler,maxSamples=1000000}=input??{};
+    const policyVersion=1, step=.25;
+    let samples=0;
+    const fail=reason=>({ok:false,reason,kind,policyVersion,samples});
+    const success=plan=>({ok:true,reason:null,kind,policyVersion,samples,...plan});
+    function coordinates(p,n) {
+      if (!Array.isArray(p) || p.length!==n) return false;
+      for (let i=0;i<n;i++) {
+        if (!Object.hasOwn(p,i) || !Number.isFinite(p[i]) || Math.abs(p[i])>1e9) return false;
+      }
+      return true;
+    }
+    if (!coordinates(bounds,4) || bounds[0]>=bounds[2] || bounds[1]>=bounds[3] ||
+        !Number.isInteger(maxSamples) || maxSamples<1 || maxSamples>1000000 ||
+        typeof sampler?.ground!=='function' || typeof sampler.water!=='function')
+      return fail('invalid_input');
+
+    let minY, maxY;
+    function check(x,z) {
+      if (x<bounds[0] || z<bounds[1] || x>bounds[2] || z>bounds[3]) return 'out_of_bounds';
+      if (samples>=maxSamples) return 'sample_limit';
+      samples++;
+      const water=sampler.water(x,z);
+      if (water!==-Infinity) return Number.isFinite(water)?'wet':'invalid_water';
+      if (samples>=maxSamples) return 'sample_limit';
+      samples++;
+      const y=sampler.ground(x,z)?.y;
+      if (!Number.isFinite(y)) return 'invalid_ground';
+      minY=Math.min(minY,y);
+      maxY=Math.max(maxY,y);
+      return null;
+    }
+    const levels=()=>({y:minY,minY,maxY,rise:maxY-minY});
+    try {
+      if (kind==='torre') {
+        if (!coordinates(center,2) || !Number.isFinite(r) || r<=0 || r>50)
+          return fail('invalid_tower');
+        const [x,z]=center, radiusPhysical=r+.55, rings=Math.ceil(radiusPhysical/step);
+        minY=Infinity;
+        maxY=-Infinity;
+        const error=check(x,z);
+        if (error) return fail(error);
+        for (let i=1;i<=rings;i++) {
+          const radius=radiusPhysical*i/rings, count=4*Math.ceil(Math.PI*radius/(2*step));
+          for (let j=0;j<count;j++) {
+            const angle=2*Math.PI*j/count;
+            const error=check(x+radius*Math.cos(angle),z+radius*Math.sin(angle));
+            if (error) return fail(error);
+            if (maxY-minY>.5) return fail('tower_rise');
+          }
+        }
+        return success({pad:{center:[x,z],radiusPhysical,...levels()}});
+      }
+      if (kind!=='muralla' || !coordinates(a,2) || !coordinates(b,2) ||
+          !Number.isFinite(t) || t<=0 || t>100 || !(t/2>0)) return fail('invalid_wall');
+      const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      if (length<1 || length>1000) return fail('invalid_length');
+      const ux=(b[0]-a[0])/length, uz=(b[1]-a[1])/length;
+      const at=d=>[a[0]+ux*d,a[1]+uz*d];
+      const half=t/2, lanes=Math.ceil(half/step);
+      const count=Math.ceil(length/17.98), pending=[], spans=[];
+      for (let i=count;i>0;i--) pending.push([i===1 ? 0 : length*(i-1)/count,i===count ? length : length*i/count]);
+      while (pending.length) {
+        const [start,end]=pending.pop();
+        const from=start===0 ? [a[0],a[1]] : at(start-.01);
+        const to=end===length ? [b[0],b[1]] : at(end+.01);
+        const dx=to[0]-from[0], dz=to[1]-from[1], physical=Math.hypot(dx,dz);
+        const rows=Math.ceil(physical/step);
+        minY=Infinity;
+        maxY=-Infinity;
+        // Recorrer toda la franja antes de dividir: el nuevo muestreo podría
+        // omitir un punto mojado o inválido de la malla original.
+        for (let i=0;i<=rows;i++) {
+          const x=from[0]+dx*i/rows, z=from[1]+dz*i/rows;
+          for (let j=-lanes;j<=lanes;j++) {
+            const offset=half*j/lanes;
+            const error=check(x-dz/physical*offset,z+dx/physical*offset);
+            if (error) return fail(error);
+          }
+        }
+        if (maxY-minY>.5) {
+          const core=end-start;
+          if (core<2) return fail('wall_rise');
+          if (spans.length+pending.length+2>1024) return fail('span_limit');
+          // Conservar la capacidad de formar tramos de al menos un metro.
+          const units=Math.floor(core);
+          const mid=start+core*Math.floor(units/2)/units;
+          pending.push([mid,end],[start,mid]);
+          continue;
+        }
+        const previous=spans.at(-1);
+        if (previous && Math.abs(previous.y-minY)>.5) return fail('wall_step');
+        spans.push({a:from,b:to,start,end,...levels()});
+      }
+      return success({spans});
+    } catch {
+      return fail('terrain_error');
+    }
+  }
+
+  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,fitTerrainRingArea,validateTerrainSegment,validateGateCrossingSegment,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden,defensiveFoundationProfile});
 });
