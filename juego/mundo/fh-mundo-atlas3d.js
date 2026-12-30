@@ -63,7 +63,131 @@
     return geometry;
   }
 
-  function landscapeBatches(THREE, scene, geometry) {
+  // Recorte convexo en XZ. Interpolar también Y conserva el plano de la cara
+  // incluso cuando los dos extremos del tramo quedan fuera de la vista.
+  function clipPolygon(polygon, nx, nz, limit) {
+    const result = [];
+    let a = polygon[polygon.length - 1];
+    let da = a.x * nx + a.z * nz - limit;
+    for (const b of polygon) {
+      const db = b.x * nx + b.z * nz - limit;
+      if ((da > 0) !== (db > 0)) {
+        const t = da / (da - db);
+        result.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
+          z: a.z + (b.z - a.z) * t });
+      }
+      if (db <= 0) result.push(b);
+      a = b;
+      da = db;
+    }
+    return result;
+  }
+
+  function ribbonBatch(THREE, scene) {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(),
+      new THREE.MeshBasicMaterial({ vertexColors: true }));
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    const vertices = [];
+    const colors = [];
+    const tint = new THREE.Color();
+
+    function strip(face, segment, left, right, rgb, lift) {
+      const { ux, uz, a, b, across } = segment;
+      let polygon = clipPolygon(face, b.nx, b.nz, b.limit);
+      if (polygon.length) polygon = clipPolygon(polygon, -a.nx, -a.nz, -a.limit);
+      if (polygon.length) polygon = clipPolygon(polygon, -uz, ux, across + right);
+      if (polygon.length) polygon = clipPolygon(polygon, uz, -ux, -across - left);
+      tint.setHex(rgb);
+      for (let i = 2; i < polygon.length; i++) {
+        for (const p of [polygon[0], polygon[i - 1], polygon[i]]) {
+          vertices.push(p.x, p.y + lift, p.z);
+          colors.push(tint.r, tint.g, tint.b);
+        }
+      }
+    }
+
+    function finish() {
+      mesh.visible = vertices.length > 0;
+      if (!mesh.visible) {
+        mesh.geometry.setDrawRange(0, 0);
+        return;
+      }
+      if ((mesh.geometry.attributes.position?.array.length || 0) < vertices.length) {
+        mesh.geometry.dispose();
+        mesh.geometry = new THREE.BufferGeometry();
+        const size = 3 * 2 ** Math.ceil(Math.log2(vertices.length / 3));
+        for (const name of ["position", "color"]) {
+          const attr = new THREE.BufferAttribute(new Float32Array(size), 3);
+          mesh.geometry.setAttribute(name, attr.setUsage(THREE.DynamicDrawUsage));
+        }
+      }
+      const { position, color } = mesh.geometry.attributes;
+      position.array.set(vertices);
+      color.array.set(colors);
+      position.needsUpdate = color.needsUpdate = true;
+      mesh.geometry.setDrawRange(0, vertices.length / 3);
+      vertices.length = colors.length = 0;
+    }
+
+    function dispose() {
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    return { strip, finish, dispose };
+  }
+
+  function metricPoint(p) {
+    return Number.isFinite(p?.x) && Number.isFinite(p.z);
+  }
+
+  function segments(rows, origin, output, kind) {
+    if (!Array.isArray(rows)) return;
+    for (const row of rows) {
+      if (!Array.isArray(row?.points)) continue;
+      const width = row.widthM === undefined ? kind.width : row.widthM / spacing;
+      if (!Number.isFinite(width) || width <= 0) continue;
+      const half = Math.max(kind.width, width) / 2 + kind.border;
+      let previous;
+      let a;
+      for (const point of row.points) {
+        if (!metricPoint(point)) {
+          a = previous = undefined;
+          continue;
+        }
+        const x = (point.x - origin.x) / spacing;
+        const z = (point.z - origin.z) / spacing;
+        if (!a) {
+          a = { x, z };
+          continue;
+        }
+        const length = Math.hypot(x - a.x, z - a.z);
+        if (length < 1e-9) continue;
+        const ux = (x - a.x) / length;
+        const uz = (z - a.z) / length;
+        const start = a.x * ux + a.z * uz;
+        // El corte común biseca el giro. Limitar la ingleta en curvas cerradas.
+        let nx = ux;
+        let nz = uz;
+        if (previous && previous.ux * ux + previous.uz * uz > -0.5) {
+          nx += previous.ux;
+          nz += previous.uz;
+          previous.b = { nx, nz, limit: nx * a.x + nz * a.z };
+        }
+        const end = start + length;
+        previous = { kind, half, ux, uz, start, end, across: a.z * ux - a.x * uz,
+          a: { nx, nz, limit: nx * a.x + nz * a.z }, b: { nx: ux, nz: uz, limit: end } };
+        if (Math.min(a.x, x) <= 15 + half * 2 && Math.max(a.x, x) >= -15 - half * 2 &&
+            Math.min(a.z, z) <= 9 + half * 2 && Math.max(a.z, z) >= -9 - half * 2) {
+          output.push(previous);
+        }
+        a = { x, z };
+      }
+    }
+  }
+
+  function landscapeBatches(THREE, scene, geometry, features, hex) {
     // Retícula entera relativa al origen. Cada esquina recibe hasta tres
     // muestras y cada punto medio dos. El agua tiene prioridad en la orilla.
     const stride = 117;
@@ -97,6 +221,25 @@
     const rocks = batch(new THREE.DodecahedronGeometry(1), 512);
     const grass = batch(new THREE.ConeGeometry(1, 1, 4), 1536);
     const batches = [trunks, branches, tips, rocks, grass];
+    const roads = features && ribbonBatch(THREE, scene);
+    const rivers = features && ribbonBatch(THREE, scene);
+    const path = features && ribbonBatch(THREE, scene);
+    const corridors = [];
+    const sites = [];
+    const road = { batch: roads, width: 0.044, border: 0.009, rim: 0x855c36, fill: 0xdba45b, lift: 0.004 };
+    const river = { batch: rivers, width: 0.068, border: 0.012, rim: 0x216e72, fill: 0x42c5c2, lift: 0.006 };
+    const selected = { batch: path, width: 0.022, border: 0.005, rim: 0xb27424, fill: 0xffdc64, lift: 0.008 };
+
+    function ribbons(tile, face) {
+      for (const segment of tile.corridors) {
+        const { half, kind } = segment;
+        if (tile.water && kind !== river) continue;
+        const core = half - kind.border;
+        kind.batch.strip(face, segment, -half, -core, kind.rim, kind.lift);
+        kind.batch.strip(face, segment, -core, core, kind.fill, kind.lift);
+        kind.batch.strip(face, segment, core, half, kind.rim, kind.lift);
+      }
+    }
 
     function instance(mesh, x, y, z, w, h, d, angle, rgb, shade) {
       matrix.makeRotationY(angle);
@@ -126,6 +269,19 @@
       return tile.rise;
     }
 
+    function occupied(tile, x, z, size) {
+      for (const site of sites) {
+        if (Math.hypot(x - site.x, z - site.z) < site.size + size) return true;
+      }
+      for (const segment of tile.corridors) {
+        const { ux, uz, start, end, across, half } = segment;
+        const t = x * ux + z * uz;
+        if (t >= start - size - 2 * half && t <= end + size + 2 * half &&
+            Math.abs(z * ux - x * uz - across) < half + size) return true;
+      }
+      return false;
+    }
+
     let seed;
     function random() {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -151,6 +307,7 @@
             const shade = 0.84 + random() * 0.35;
             const px = tile.localX + x;
             const pz = tile.localZ + z;
+            if (features && occupied(tile, px, pz, h * 0.25 + 0.01)) continue;
             instance(trunks, px, y + h * 0.14, pz, h, h, h, angle, 0x995e35, 1);
             for (let layer = 0; layer < 4; layer++) {
               const w = h * 0.25 * (1 - layer * 0.185);
@@ -173,15 +330,131 @@
         if (stony || random() < 0.23) {
           if (rocks.count >= rocks.instanceMatrix.count) continue;
           const size = 0.024 + random() * 0.046;
+          const shade = 0.86 + random() * 0.3;
+          if (features && occupied(tile, tile.localX + x, tile.localZ + z, size)) continue;
           instance(rocks, tile.localX + x, y, tile.localZ + z, size, size * 0.85, size * 0.74,
-            angle, 0xa2a4a6, 0.86 + random() * 0.3);
+            angle, 0xa2a4a6, shade);
         } else if (grass.count + 3 <= grass.instanceMatrix.count) {
           for (let blade = -1; blade <= 1; blade++) {
             const h = 0.028 + random() * 0.045;
+            const shade = 0.78 + random() * 0.32;
+            if (features && occupied(tile, tile.localX + x + blade * 0.014, tile.localZ + z, 0.014)) continue;
             instance(grass, tile.localX + x + blade * 0.014, y + h * 0.32, tile.localZ + z,
-              0.012, h, 0.009, angle, tile.forest ? forestFlora : 0xc1bd68, 0.78 + random() * 0.32);
+              0.012, h, 0.009, angle, tile.forest ? forestFlora : 0xc1bd68, shade);
           }
         }
+      }
+    }
+
+    let walls;
+    let roofs;
+    // La huella cabe en un disco menor que la apotema. Sólo puede tocar
+    // los seis vecinos. Ampliar sus semiplanos incluye también las esquinas.
+    function visibleFootprint(cells, tile, x, z, extent) {
+      const limit = 0.5 + extent;
+      for (const [dq, dr] of [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]) {
+        const dx = Math.abs(x - tile.localX - dq - dr / 2);
+        const dz = Math.abs(z - tile.localZ - dr * Math.sqrt(3) / 2);
+        if (dx > limit || dx + Math.sqrt(3) * dz > 2 * limit) continue;
+        if (!cells.get((tile.q + dq) + "," + (tile.r + dr))?.known) return false;
+      }
+      return true;
+    }
+
+    function collectSites(cells, origin) {
+      sites.length = 0;
+      if (!Array.isArray(features.settlements)) return;
+      for (const row of features.settlements) {
+        if (!metricPoint(row) || typeof row.type !== "string") continue;
+        const x = (row.x - origin.x) / spacing;
+        const z = (row.z - origin.z) / spacing;
+        if (Math.abs(x) > 14 || Math.abs(z) > 9) continue;
+        let axial;
+        try {
+          axial = hex.metricToAxial(row.x, row.z);
+        } catch (error) {
+          if (error instanceof RangeError) continue;
+          throw error;
+        }
+        const tile = cells.get(axial.q + "," + axial.r);
+        if (!tile?.known) continue;
+        const type = row.type.trim().toLowerCase();
+        if (!["villa", "pueblo", "ciudad", "fort", "fortaleza", "port", "puerto", "posta"].includes(type)) continue;
+        const size = type === "posta" ? 0.095 : type === "ciudad" ? 0.225 : 0.175;
+        // La bandera de la posta llega a 0.119. Margen para redondeo en Float32.
+        if (!visibleFootprint(cells, tile, x, z, Math.max(size, 0.12) + 1e-5)) continue;
+        sites.push({ x, z, tile, type, size });
+      }
+      if (!sites.length || walls && walls.instanceMatrix.count >= sites.length * 10) return;
+      if (walls) {
+        for (const mesh of [walls, roofs]) {
+          scene.remove(mesh);
+          batches.pop();
+          mesh.dispose();
+          mesh.geometry.dispose();
+        }
+      }
+      const limit = Math.max(16, 2 ** Math.ceil(Math.log2(sites.length)));
+      walls = batch(new THREE.BoxGeometry(), limit * 10);
+      roofs = batch(new THREE.ConeGeometry(1, 1, 4), limit * 6);
+      walls.count = roofs.count = 0;
+      batches.push(walls, roofs);
+    }
+
+    // Símbolos volumétricos centrados en la coordenada publicada.
+    function settlement({ x, z, tile, type }) {
+      const y = ground(tile, x - tile.localX, z - tile.localZ);
+      const stone = 0xbfae91;
+      const timber = 0x704327;
+      function block(dx, dz, bottom, w, h, d, rgb) {
+        instance(walls, x + dx, y + bottom + h / 2, z + dz, w, h, d, 0, rgb, 1);
+      }
+      function house(dx, dz, w, h, rgb = 0xb24e32) {
+        block(dx, dz, -0.025, w, h + 0.025, w, 0xeed4a2);
+        instance(roofs, x + dx, y + h + w * 0.4, z + dz, w * 0.86, w * 0.8, w * 0.86,
+          Math.PI / 4, rgb, 1);
+      }
+      switch (type) {
+        case "fort":
+        case "fortaleza":
+          block(0, 0, -0.035, 0.19, 0.14, 0.15, 0x998a77);
+          for (const dx of [-0.09, 0.09]) {
+            for (const dz of [-0.07, 0.07]) {
+              block(dx, dz, -0.04, 0.062, 0.21, 0.062, stone);
+              block(dx, dz, 0.17, 0.076, 0.024, 0.076, 0x786554);
+            }
+          }
+          break;
+        case "port":
+        case "puerto":
+          house(-0.05, 0, 0.112, 0.088, 0x36596b);
+          block(0.053, 0, -0.012, 0.065, 0.04, 0.24, timber);
+          block(0.052, 0, 0, 0.014, 0.24, 0.014, timber);
+          block(0.052, 0, 0.175, 0.128, 0.012, 0.012, timber);
+          block(0.081, 0, 0.083, 0.058, 0.086, 0.012, 0xffedbc);
+          break;
+        case "posta":
+          house(0, 0, 0.093, 0.064, 0x85442b);
+          block(0.067, 0, -0.02, 0.01, 0.19, 0.01, timber);
+          block(0.093, 0, 0.126, 0.052, 0.039, 0.009, 0xd88931);
+          break;
+        case "ciudad":
+          house(0, 0, 0.102, 0.217, 0x455067);
+          house(-0.11, -0.055, 0.09, 0.14);
+          house(0.11, -0.055, 0.09, 0.17);
+          house(-0.095, 0.074, 0.083, 0.086);
+          house(0.095, 0.074, 0.083, 0.094);
+          block(0, 0.135, -0.03, 0.31, 0.085, 0.032, stone);
+          break;
+        case "villa":
+          house(0, -0.032, 0.1, 0.16, 0x653842);
+          house(-0.081, 0.047, 0.078, 0.075);
+          house(0.081, 0.047, 0.078, 0.075);
+          break;
+        case "pueblo":
+          house(-0.049, 0.012, 0.084, 0.076);
+          house(0.049, -0.012, 0.084, 0.095, 0xcb6338);
+          break;
       }
     }
 
@@ -190,10 +463,17 @@
     }
 
     const { position, color } = geometry.attributes;
-    function rebuild(cells, lines) {
+    function rebuild(cells, lines, origin) {
       sums.fill(0);
       counts.fill(0);
       for (const mesh of batches) mesh.count = 0;
+      if (features) {
+        corridors.length = 0;
+        segments(features.roads, origin, corridors, road);
+        segments(features.rivers, origin, corridors, river);
+        segments([{ points: features.selectedPath }], origin, corridors, selected);
+        collectSites(cells, origin);
+      }
       // Recalcular desde los metros originales también al reutilizar celdas.
       let minimum = Infinity;
       for (const tile of cells.values()) {
@@ -228,6 +508,13 @@
         }
         const x = tile.localX;
         const z = tile.localZ;
+        if (features && tile.known) {
+          tile.corridors = corridors.filter(({ ux, uz, start, end, across, half }) => {
+            const t = x * ux + z * uz;
+            const range = radius + 0.15 + 2 * half;
+            return t >= start - range && t <= end + range && Math.abs(z * ux - x * uz - across) <= range;
+          });
+        }
         tint.set(tile.color);
         for (let i = 0; i < 12; i++) {
           const j = (i + 1) % 12;
@@ -240,6 +527,10 @@
           position.setXYZ(vertex, x, tile.rise, z);
           position.setXYZ(vertex + 1, x + ax, a, z + az);
           position.setXYZ(vertex + 2, x + bx, b, z + bz);
+          if (features && tile.known && tile.corridors.length) {
+            ribbons(tile, [{ x, y: tile.rise, z }, { x: x + ax, y: a, z: z + az },
+              { x: x + bx, y: b, z: z + bz }]);
+          }
           // Luz rasante por cara, horneada en los colores al cambiar la vista.
           const nx = az * (b - tile.rise) - bz * (a - tile.rise);
           const ny = radius / 4;
@@ -256,6 +547,13 @@
           }
         }
         if (tile.known && !tile.water) decorate(tile);
+        if (features) tile.corridors = null;
+      }
+      if (features) {
+        for (const site of sites) settlement(site);
+        roads.finish();
+        rivers.finish();
+        path.finish();
       }
       for (const mesh of batches) {
         mesh.visible = mesh.count > 0;
@@ -270,6 +568,10 @@
 
     function dispose() {
       scene.remove(light, sky);
+      roads?.dispose();
+      rivers?.dispose();
+      path?.dispose();
+      corridors.length = sites.length = 0;
       for (const mesh of batches) {
         scene.remove(mesh);
         mesh.dispose();
@@ -288,6 +590,8 @@
   }
 
   // landscape:true exige celdas visibles y conocidas con los campos de validLandscape.
+  // features opcional en landscape: roads/rivers con points y widthM,
+  // settlements con type y posición, selectedPath con puntos. Todo en metros.
   // getCell(q,r) síncrono. visible:false siempre gana. Sólo known:true
   // admite color RGB entero o #rrggbb, biome en biomeColors y elevationMeters.
   // setView({x,z,zoom}) usa metros. Tras cambios de datos o visibilidad,
@@ -297,7 +601,7 @@
   // El proveedor conserva los recursos de cada miniatura estática y los
   // recupera mediante releaseMiniature.
   function create({ THREE, canvas, hex, getCell, biomeColors = {}, width, height, x = 0, z = 0, zoom = 1,
-    makeMiniature, releaseMiniature, landscape = false }) {
+    makeMiniature, releaseMiniature, landscape = false, features }) {
     if ((makeMiniature !== undefined || releaseMiniature !== undefined) &&
         (typeof makeMiniature !== "function" || typeof releaseMiniature !== "function")) {
       throw new TypeError("Se requieren makeMiniature y releaseMiniature juntos");
@@ -323,7 +627,7 @@
     const geometry = relief ? reliefSurface(THREE) : surface(THREE);
     const material = new THREE.MeshBasicMaterial({ vertexColors: relief });
     const mesh = relief ? new THREE.Mesh(geometry, material) : new THREE.InstancedMesh(geometry, material, capacity);
-    const terrain = relief ? landscapeBatches(THREE, scene, geometry) : null;
+    const terrain = relief ? landscapeBatches(THREE, scene, geometry, features, hex) : null;
     const pool = relief ? Array.from({ length: capacity * 2 }, () => ({})) : null;
     let bank = 0;
     mesh.frustumCulled = false;
@@ -612,7 +916,7 @@
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       if (terrain) {
-        const vertices = terrain.rebuild(nextCells, edgePositions);
+        const vertices = terrain.rebuild(nextCells, edgePositions, origin);
         edgeGeometry.setDrawRange(0, vertices);
         edgePositions.needsUpdate = true;
         bank = capacity - bank;
