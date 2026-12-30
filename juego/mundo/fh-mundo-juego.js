@@ -178,9 +178,11 @@
         throw new Error('No hay un tramo terrestre directo.');
       }
       const name = id => Aldea.worldSiteName(nodeById.get(id), world.meta.id);
+      const gate = old.map.routeExits.find(exit => exit.edgeId === edge.edgeId && exit.to === destId);
+      if (!gate) throw new Error('Falta la salida del asentamiento hacia el tramo.');
       const options = {
         fromName: name(origin), toName: name(destId),
-        max: 104, river: true, exteriorRelief: {biome: 'bosque', origin: [140, 250]}
+        ...tramo.routeGeography(edge, {world, span:104, width:gate.width})
       };
       const geometry = tramo.buildRouteGeometry(edge, options);
       const sample = L.terrain({...geometry.land, seed: geometry.seed});
@@ -980,22 +982,23 @@
     let openingRoad = false;
     function enterRoad(contract) {
       const {meters,total} = contract.march;
-      const base = Math.floor(Math.min(meters,total - 1) / 100) * 100;
       const tramo = root.FHMundoTramo;
-      const edge = {edgeId:contract.id + '-' + base, from:'puerto', to:'villa',
+      const edge = {edgeId:Trans.routes[contract.from].road, from:contract.from, to:contract.to,
         type:'terrestre', distanceKm:total / 1000, travelDays:total / 32000};
-      const options = {min:100, max:100, river:true,
-        exteriorRelief:{biome:'bosque',origin:[140,250 + base]}};
+      const sector = tramo.buildMetricRouteIndex(edge, {sectorSize:100}).sectorAt(meters);
+      const base = sector.startMeters;
+      // El acceso norte de la villa fija el ancho útil de la carreta.
+      const options = tramo.routeGeography(edge, {base, span:sector.size, width:4});
       const geometry = tramo.buildRouteGeometry(edge, options);
       const sample = L.terrain({...geometry.land,seed:geometry.seed});
       const road = tramo.buildRoutePlaceSpec(edge,{...options,vegetation:true,sample});
       road.id = 'caravana-' + contract.id + '-' + base;
       road.name = 'Camino a ' + root.FHMundoRed.NAMES[contract.to];
-      road.spawn = [-2, meters - base - 50];
+      road.spawn = [-2, meters - sector.center[1]];
       road.yaw = 0;
       road.signs = [];
       road.start = {...sky.save(), sueno:sueno.save()};
-      road.caravan = {contract, base, network:red, cargo:red.view().shipments.find(t=>t.id===contract.id)?.cargo || {}};
+      road.caravan = {contract, sector, network:red, cargo:red.view().shipments.find(t=>t.id===contract.id)?.cargo || {}};
       keep();
       visit(contract.from,{road, who:hero});
     }
@@ -1026,7 +1029,7 @@
     function nextRoad() {
       if (!escortSafe() || camp || !vehicle || hypot(me.pos[0],me.pos[2]-vehicle.last.z)>8) return;
       const c = convoy.contract;
-      if (roadMeters < min(convoy.base + 100,c.march.total) || !recordRoad(roadMeters,false,true)) return;
+      if (roadMeters < convoy.sector.endMeters || !recordRoad(roadMeters,false,true)) return;
       keep();
       if (roadMeters < c.march.total) return enterRoad(c);
       const end = red.escortEndTravel({id:c.id,player:hero.name});
@@ -1053,8 +1056,8 @@
       hud.append(bar);
     }
     function roadStep(dt) {
-      const {contract:c,base} = convoy, m = c.march;
-      const end = min(base+100,m.total);
+      const {contract:c,sector} = convoy, m = c.march;
+      const {endMeters:end, center:[,centerZ]} = sector;
       if (camp) {
         const elapsed = sky.view.minute - camp.start;
         if (combate.on || trato.danger >= .5 || hypot(me.pos[0]-camp.at[0],me.pos[2]-camp.at[2]) > .35 ||
@@ -1070,11 +1073,11 @@
           keep();
         }
       }
-      const z = roadMeters - base - 50;
+      const z = roadMeters - centerZ;
       const close = hypot(me.pos[0],me.pos[2]-z) <= 7;
       if (marching && !camp && close && escortSafe() && roadMeters < end && m.dayMeters < 32000) {
-        const meters = min(end,roadMeters + dt * 4 / 3.6,base + me.pos[2] + 53,roadMeters+32000-m.dayMeters);
-        if (meters > roadMeters && vehicleSafe({x:0,z:meters-base-50,yaw:0})) {
+        const meters = min(end,roadMeters + dt * 4 / 3.6,centerZ + me.pos[2] + 3,roadMeters+32000-m.dayMeters);
+        if (meters > roadMeters && vehicleSafe({x:0,z:meters-centerZ,yaw:0})) {
           const advanced = meters - roadMeters;
           if (recordRoad(meters,false,meters-savedMeters>=20 || meters===end)) {
             if (sky.tempo === 'dnd') sky.move(advanced);
@@ -1082,7 +1085,7 @@
           }
         }
       }
-      moveVehicle({x:0,z:roadMeters-base-50,yaw:0},convoy.cargo,dt);
+      moveVehicle({x:0,z:roadMeters-centerZ,yaw:0},convoy.cargo,dt);
       const state = camp ? 'Campamento · ' + Math.ceil(camp.minutes-(sky.view.minute-camp.start)) + ' min' :
         m.dayMeters>=32000 ? 'Acampa para continuar' : !close ? 'Vuelve junto a la carreta' :
         marching ? 'En marcha' : 'Alto';

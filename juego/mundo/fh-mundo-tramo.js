@@ -21,6 +21,65 @@
       distanceKm: edge.distanceKm ?? null, type: edge.type, waypoints};
   }
 
+  function routeSeed(identity) {
+    let seed = 2166136261;
+    for (const char of identity) seed = Math.imul(seed ^ char.codePointAt(0), 16777619) >>> 0;
+    return seed;
+  }
+
+  // Eje canónico en metros. Una ventana sólo traslada los rasgos que la alcanzan.
+  function routeGeography(edge, {world, base = 0, span, width} = {}) {
+    const atlas = world?.edges.find(e => e.id === edge.edgeId);
+    const from = atlas ? world.nodes.find(n => n.id === atlas.from) : null;
+    const to = atlas ? world.nodes.find(n => n.id === atlas.to) : null;
+    if (world && (!from || !to || atlas.type !== 'terrestre' ||
+        !(from.id === edge.from && to.id === edge.to || from.id === edge.to && to.id === edge.from)))
+      throw new RangeError('Extremos de atlas incompatibles');
+    const identity = JSON.stringify([world?.meta.id ?? 'local', edge.edgeId,
+      from?.id ?? edge.from, to?.id ?? edge.to]);
+    const seed = routeSeed(edge.edgeId);
+    const center = base + span / 2;
+    if (!Number.isSafeInteger(base) || base < 0 || !Number.isSafeInteger(span) || span < 96 || span > 104 ||
+        !Number.isSafeInteger(center * 2) || !Number.isFinite(width) || width <= 0 || width > 6)
+      throw new RangeError('Ventana geográfica inválida');
+    // El atlas usa unidades de mapa. La escala sólo ancla el ruido del corredor visual.
+    const origin = from ? [from.x * 128, from.y * 128 + center] : [0, center];
+    const biome = /montaña|cumbre|sierra/i.test(from?.biome) ? 'montana' : 'bosque';
+    return {min:span, max:span, width, exteriorRelief:{biome, origin},
+      geography:{identity, seed, center, from:from?.id ?? edge.from}};
+  }
+
+  function geographicMarks({identity, center}, half) {
+    const marks = [];
+    const low = center - half, high = center + half;
+    // Los vértices vecinos se incluyen más allá del borde para conservar la tangente.
+    const points = [];
+    for (let i = Math.floor((low - 8) / 32); i <= Math.ceil((high + 8) / 32); i++) {
+      points.push([13 + routeSeed(identity + '/rio/' + i) % 10, i * 32 - center]);
+    }
+    marks.push({kind:'rio', type:'rio', id:identity + '/rio', w:5, bank:2, deep:1,
+      level:-.4, speed:.3, points});
+    // Crestas solapadas y cubetas separadas del firme. El índice pertenece al camino entero.
+    for (let i = Math.floor((low - 64) / 80); i <= Math.ceil((high + 64) / 80); i++) {
+      const id = identity + '/cresta/' + i, key = routeSeed(id);
+      const z = i * 80 + key % 24 - center;
+      if (Math.abs(z) < half + 62)
+        marks.push({kind:'colina', id, x:-45 - key % 9, z, rx:36, rz:62, h:12 + key % 12});
+    }
+    const offset = 90 + routeSeed(identity + '/lagos') % 60;
+    for (let i = Math.ceil((low - 24 - offset) / 360); i <= Math.floor((high + 24 - offset) / 360); i++) {
+      const z = i * 360 + offset - center;
+      const polygon = Array.from({length:24}, (_, j) => {
+        const angle = j * Math.PI / 12;
+        return [39 + 13 * Math.cos(angle), z + 20 * Math.sin(angle)];
+      });
+      marks.push({kind:'llano', x:39, z, w:27, d:41, y:0, soft:4});
+      marks.push({kind:'agua_poligono', type:'lago', id:identity + '/lago/' + i,
+        level:-.2, deep:2.5, speed:0, polygon});
+    }
+    return marks;
+  }
+
   function buildRouteGeometry(edge, options = {}) {
     const id = value => typeof value === 'string' && value.trim().length > 0;
     if (!edge || !id(edge.edgeId) || !id(edge.from) || !id(edge.to) || edge.from === edge.to ||
@@ -39,10 +98,10 @@
         !['pradera', 'bosque', 'colinas', 'montana', 'montaña', 'costa', 'ribera', 'pantano'].includes(biome) ||
         !Array.isArray(origin) || origin.length !== 2 || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1])))
       throw new RangeError('Sector exterior inválido: tamaño entero ≤ 128 m, origen finito y bioma válido');
-    let seed = 2166136261;
-    for (const char of edge.edgeId) seed = Math.imul(seed ^ char.codePointAt(0), 16777619) >>> 0;
+    const {geography} = options;
+    const seed = geography?.seed ?? routeSeed(edge.edgeId);
     const canonical = [[0, -visualMeters / 2], [0, 0], [0, visualMeters / 2]];
-    const forward = edge.from < edge.to;
+    const forward = geography ? edge.from === geography.from : edge.from < edge.to;
     const centerline = (forward ? canonical : [...canonical].reverse()).map(p => [...p]);
     const yaw = Math.atan2(centerline[1][0] - centerline[0][0], centerline[1][1] - centerline[0][1]);
     const spot = at => ({at: [...at], yaw});
@@ -50,8 +109,9 @@
     return {
       edgeId: edge.edgeId, seed, distanceKm: edge.distanceKm, metersPerKm, visualMeters,
       land: {size, step: 1, wave: 0, ...(exteriorRelief !== undefined && {exteriorRelief: {biome, origin: origin.slice()}}), marks: [
-        {kind: 'llano', x: 0, z: 0, w: width + 2, d: visualMeters + margin, yaw: 0, y: 0, soft: 2},
-        {kind: 'camino', points: canonical, w: width}
+        {kind: 'llano', x: 0, z: 0, w: width + 2, d: geography ? size : visualMeters + margin, yaw: 0, y: 0, soft: 2},
+        {kind: 'camino', points: geography ? [[0,-size/2],[0,size/2]] : canonical, w: width},
+        ...(geography ? geographicMarks(geography, size / 2) : [])
       ]},
       centerline,
       streets: {points: canonical.map(p => [...p]), links: [[0, 1], [1, 2]]},
@@ -78,7 +138,7 @@
 
     const {vegetation = false, river = false, sample} = options;
     const roadHalf = land.marks[1].w / 2;
-    let riverEdge = -Infinity;
+    let riverEdge = options.geography ? 25 : -Infinity;
     if (river === true) {
       // El cauce queda entre el llano y los pinos incluso si sample aún no incluye el río.
       const half = land.size / 2;
@@ -104,7 +164,7 @@
           return false;
         }
       };
-      let state = seed;
+      let state = options.geography ? routeSeed(options.geography.identity + '/arboles/' + options.geography.center) : seed;
       const random = () => {
         state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
         return state / 4294967296;
@@ -172,8 +232,7 @@
       const startMeters = index * sectorSize;
       const endMeters = Math.min(startMeters + sectorSize, totalMeters);
       const tileId = edgeId + ':' + index;
-      let seed = 2166136261;
-      for (const char of tileId) seed = Math.imul(seed ^ char.codePointAt(0), 16777619) >>> 0;
+      const seed = routeSeed(tileId);
       return {
         index, tileId, seed, startMeters, endMeters, spanMeters: endMeters - startMeters,
         size: sectorSize, origin: [-sectorSize / 2, startMeters], center: [0, startMeters + sectorSize / 2]
@@ -210,8 +269,7 @@
       throw new RangeError('Ventana lateral fuera de rango');
 
     // El relieve comparte una semilla por tramo incluso al cambiar de ventana.
-    let seed = 2166136261;
-    for (const char of edgeId) seed = Math.imul(seed ^ char.codePointAt(0), 16777619) >>> 0;
+    const seed = routeSeed(edgeId);
     const tiles = [];
     let current;
     const first = endpointHalo && iz === 0 ? -1 : Math.max(0, iz - 1);
@@ -308,5 +366,5 @@
     return Object.freeze({points,nominalMeters,arcMeters,positionAt,project});
   }
 
-  return Object.freeze({resolveEdge, buildRouteGeometry, buildRoutePlaceSpec, buildMetricRouteIndex, routeSectorWindow, createRouteArc});
+  return Object.freeze({resolveEdge, routeGeography, buildRouteGeometry, buildRoutePlaceSpec, buildMetricRouteIndex, routeSectorWindow, createRouteArc});
 });

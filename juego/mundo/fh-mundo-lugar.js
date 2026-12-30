@@ -202,6 +202,8 @@
       for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const key=j*side+i;let list=buckets.get(key);if(!list)buckets.set(key,list=[]);list.push(surface);}
     }
     const terrainMarks = marks.some(m=>m.kind==='superficie_poligono')?marks.filter(m=>m.kind!=='superficie_poligono'):marks;
+    // El borde del camino comparte el espacio del relieve incluso en el margen de la ventana.
+    const [roadX, roadZ] = exteriorRelief?.origin ?? [0, 0];
     const raw = (x, z) => {
       let roadInfluence = 0;
       let y = exteriorHeight ? exteriorHeight(x, z) :
@@ -210,7 +212,7 @@
       for (const m of terrainMarks) {
         if (m.kind === 'colina') { const d = hypot((x - m.x) / (m.rx || m.r), (z - m.z) / (m.rz || m.r)); if (d < 1) y += m.h * ease(0, 1, m.steep ? min(1, (1 - d) * m.steep) : 1 - d); }
         else if (m.kind === 'zanja') { const d = line(m.points, x, z); y -= m.h * (1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); if (d < m.w / 2 + .3) rock = 1; }
-        else if (m.kind === 'camino') { const d = line(m.points, x, z) + (noise(x, z, seed + 3) - .5) * .7; roadInfluence = max(roadInfluence, 1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); path = max(path, roadInfluence); if (Object.hasOwn(m, 'stoneCenterWidth')) { if (Number.isFinite(m.stoneCenterWidth) && m.stoneCenterWidth > 0 && m.stoneCenterWidth <= m.w && d <= m.stoneCenterWidth / 2) path = 2; } else if (m.stone && path > .5) path = 2; }
+        else if (m.kind === 'camino') { const d = line(m.points, x, z) + (noise(roadX + x, roadZ + z, seed + 3) - .5) * .7; roadInfluence = max(roadInfluence, 1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); path = max(path, roadInfluence); if (Object.hasOwn(m, 'stoneCenterWidth')) { if (Number.isFinite(m.stoneCenterWidth) && m.stoneCenterWidth > 0 && m.stoneCenterWidth <= m.w && d <= m.stoneCenterWidth / 2) path = 2; } else if (m.stone && path > .5) path = 2; }
       }
       y -= .06 * roadInfluence;
       for (const m of terrainMarks) if (m.kind === 'llano') { const c = cos(m.yaw || 0), s = sin(m.yaw || 0), a = x - m.x, b = z - m.z, u = abs(a * c - b * s) - m.w / 2, v = abs(a * s + b * c) - m.d / 2, k = 1 - ease(0, m.soft || 2.5, hypot(max(0, u), max(0, v))); y += ((m.y || 0) - y) * k; if (m.path) path = max(path, k > .97 ? m.path * (m.stone ? 2 : 1) : 0); }
