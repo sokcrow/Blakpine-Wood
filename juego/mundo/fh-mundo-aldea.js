@@ -1045,6 +1045,33 @@
     }
   }
 
+  function mainRoadLinks(type,graph) {
+    if(!['villa','pueblo','ciudad'].includes(type)) throw new TypeError('invalid_road_surface_type');
+    const {points,main,links,widthMain,widthBranch}=graph || {};
+    const index=i=>Number.isInteger(i) && i>=0 && i<points.length;
+    const pair=(a,b)=>min(a,b)+':'+max(a,b);
+    const invalid=()=>{throw new TypeError('invalid_road_graph');};
+    if(!Array.isArray(points) || !Array.isArray(main) || main.length<2 || !Array.isArray(links) ||
+       ![widthMain,widthBranch].every(w=>Number.isFinite(w) && w>0)) invalid();
+    for(const p of points) if(!Array.isArray(p) || p.length!==2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) invalid();
+    const chain=new Set();
+    if(new Set(main).size!==main.length) invalid();
+    for(const [i,v] of main.entries()) {
+      if(!index(v)) invalid();
+      if(i) chain.add(pair(main[i-1],v));
+    }
+    const seen=new Set(), principal=[];
+    for(const link of links) {
+      if(!Array.isArray(link) || link.length!==2 || !index(link[0]) || !index(link[1]) || link[0]===link[1]) invalid();
+      const key=pair(...link);
+      if(seen.has(key)) invalid();
+      seen.add(key);
+      principal.push(chain.has(key));
+    }
+    for(const key of chain) if(!seen.has(key)) invalid();
+    return principal;
+  }
+
   function worldSite(node, waters, sessionKey, plan, api) {
     if (plan.cacheKey==='graph-area-market-v1:'+plan.key &&
         (!Array.isArray(waters) || waters.length || !marketScope(node,plan))) {
@@ -1058,12 +1085,22 @@
       plan.key===JSON.stringify(['eirden',node.id,node.variantSeed??null,plan.environment.climate,plan.environment.elevation,
         node.cityLayoutId??null,node.biome??null,node.type,node.population??null,false]);
     // La clave sobrevive a JSON, pero la identidad de los borradores se pierde.
-    const cacheable=!pilot && !(plan.geometry.roadGraph && plan.buildings.some(lot=>lot.service==='cuartel'));
+    const roadSurface=plan.geometry.roadSurfaceProfile;
+    // La clave del plan no incluye la política de pintura.
+    const hasPolicy=roadSurface!=null && 'policy' in Object(roadSurface);
+    const cacheable=!hasPolicy && !pilot && !(plan.geometry.roadGraph && plan.buildings.some(lot=>lot.service==='cuartel'));
     if (cacheable && localSites.has(siteKey)) return localSites.get(siteKey);
     const {contains,project,segments}=api;
     const [worldId] = JSON.parse(plan.key);
     const displayName = worldSiteName(node, worldId);
     const {scale,geometry,environment,buildings} = plan;
+    const graph=!geometry.blocked && buildings.every(lot=>lot.access) && geometry.roadGraph;
+    let principal=null;
+    if(hasPolicy) {
+      if(typeof roadSurface!=='object' || Array.isArray(roadSurface) || !Object.hasOwn(roadSurface,'policy') || roadSurface.policy!=='hierarchy-v1')
+        throw new TypeError('invalid_road_surface_policy');
+      principal=mainRoadLinks(node.type,graph);
+    }
     const {climate,temperatureC,traits,materials} = environment;
     const draft=siteDraft(node,plan);
     const {zone,cold,upland,seed,base,land} = draft;
@@ -1071,19 +1108,17 @@
     const {things,marks,spots,signs,add,sign,point,flat}=siteParts(upland);
     const people=[], shops={}, homes=[], points=[], links=[], waterSites=[];
     let yardReady=false;
-    const graph=!geometry.blocked && buildings.every(lot=>lot.access) && geometry.roadGraph;
     const huesar=worldId==='eirden' && node.id==='PB-JAU3' && graph;
     const plazaCenter=!huesar && graph?.plazaCenter;
     const indexOf=p=>{
       const i=graph?points.findIndex(q=>hypot(q[0]-p[0],q[1]-p[1])<1e-7):-1;
       return i<0?points.push(p)-1:i;
     };
-    const roadSurface=geometry.roadSurfaceProfile;
     const mainStone=graph && roadSurface && Number.isFinite(roadSurface.mainStoneCenterWidth) && roadSurface.mainStoneCenterWidth>0 && roadSurface.mainStoneCenterWidth<=graph.widthMain ? roadSurface.mainStoneCenterWidth : null;
-    const path=(a,b,w=2.1,stoneCenterWidth=null)=>{
+    const path=(a,b,w=2.1,surface=null)=>{
       const from=indexOf(a), end=indexOf(b);
       if(from===end) return;
-      marks.push({kind:'camino',points:[points[from],points[end]],w,...(stoneCenterWidth===null?{}:{stoneCenterWidth})});
+      marks.push({kind:'camino',points:[points[from],points[end]],w,...surface});
       links.push([from,end]);
     };
     if(graph) {
@@ -1093,7 +1128,13 @@
         const a=nodes[from], b=nodes[end], width=i<graph.main.length-1?graph.widthMain:graph.widthBranch;
         const cuts=buildings.filter(lot=>lot.access.link===i).map(lot=>to(lot.access.point));
         cuts.sort((p,q)=>project(p,a,b).t-project(q,a,b).t);
-        for(const [start,finish] of segments([a,...cuts,b])) path(start,finish,width,i<graph.main.length-1?mainStone:null);
+        // Solo cambia la pintura. El ancho físico conserva el orden original de links.
+        let surface=null;
+        if(principal) {
+          if(node.type==='ciudad') surface={stone:true};
+          else if(node.type==='pueblo' && principal[i]) surface={stoneCenterWidth:min(2.5,width/2)};
+        } else if(i<graph.main.length-1 && mainStone) surface={stoneCenterWidth:mainStone};
+        for(const [start,finish] of segments([a,...cuts,b])) path(start,finish,width,surface);
       }
       if(!plazaCenter) {
         const [x,z]=nodes[graph.plaza];
