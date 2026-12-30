@@ -1123,6 +1123,36 @@
       Soul.attach(p,{give:{bond:'pueblo'}});
       people.push(p);
     }
+    if(plan.cacheKey==='graph-area-market-v1:'+plan.key) {
+      const stands=['puesto.mercado.1','puesto.mercado.2','puesto.mercado.3'];
+      const locations=new Set(), reserved=new Set();
+      for(const name of stands) {
+        for(const key of [name,name+'.frente']) {
+          const spot=spots[key], at=spot?.at;
+          if(!Object.hasOwn(spots,key) || !Array.isArray(at) || at.length!==2 ||
+              !Number.isFinite(at[0]) || !Number.isFinite(at[1]) || !Number.isFinite(spot.yaw) ||
+              locations.has(at.join(','))) throw new TypeError('invalid_market_spots');
+          reserved.add(key);
+          locations.add(at.join(','));
+        }
+      }
+      const ids=new Set(), merchants=[];
+      for(const p of people) {
+        if(!p.id || ids.has(p.id) || p.day.some(e=>reserved.has(e.where))) {
+          throw new TypeError('invalid_market_roster');
+        }
+        ids.add(p.id);
+        if(merchants.length===stands.length || p.oficio!=='Mercader' || p.beingId!=='commoner' ||
+            p.shop || p.watch || !p.home || !homes.some(h=>h.id===p.home)) continue;
+        const morning=p.day.filter(e=>e.at===540);
+        if(morning.length===1 && morning[0].act==='platica') merchants.push(p);
+      }
+      if(merchants.length!==stands.length) throw new TypeError('invalid_market_roster');
+      for(const [i,p] of merchants.entries()) {
+        const [shift]=Rutina.day(['9:00 vende '+stands[i]]);
+        p.day=p.day.map(e=>e.at===shift.at ? shift : e);
+      }
+    }
     let edge=land.size/2;
     for(const [i,water] of waters.entries()) {
       const coast=['costa','mar_profundo'].includes(water.type);
