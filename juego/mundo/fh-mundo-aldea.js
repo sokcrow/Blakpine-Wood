@@ -575,6 +575,55 @@
     return {things, indices, alwaysLoaded};
   }
 
+  // clearPad certifica el llano completo, incluida la transición, frente a agua,
+  // zonas protegidas, caminos y otras huellas. La cota del piso ya está fijada.
+  function localFoundationMark(input) {
+    const fail = reason => ({ok:false, reason});
+    try {
+      const {house, land, clearPad, maxCutFillM=.35, soft=.35, maxSamples=100000} = input;
+      const {x,z,w,d,yaw,y} = house;
+      const {n,step,half,Y,size} = land;
+      if (![x,z,w,d,yaw,y,soft,maxCutFillM].every(Number.isFinite) || w<=0 || d<=0 ||
+          soft<=0 || soft>.35 || maxCutFillM<0 || maxCutFillM>.35 ||
+          !Number.isSafeInteger(maxSamples) || maxSamples<1 || typeof clearPad!=='function') return fail('invalid-input');
+      if (!Number.isFinite(half) || half<=0 || half*2>512 || (size!==undefined && size!==half*2) ||
+          !Number.isFinite(step) || step<.5 || step>512 || n!==Math.ceil(2*half/step)+1 ||
+          !(Y instanceof Float32Array || Y instanceof Float64Array || Array.isArray(Y)) ||
+          Y.length!==n*n) return fail('invalid-grid');
+
+      // Un paso proyectado en cada eje cubre los vértices de los triángulos bajo la casa.
+      const c=cos(yaw), s=sin(yaw), halo=step*(abs(c)+abs(s));
+      const mark={kind:'llano', x,z,yaw, w:w+.16+2*halo, d:d+.16+2*halo, y:y-.10, soft};
+      const rx=abs(c)*mark.w/2+abs(s)*mark.d/2+soft;
+      const rz=abs(s)*mark.w/2+abs(c)*mark.d/2+soft;
+      if (abs(x)+rx>half || abs(z)+rz>half) return fail('outside-grid');
+
+      const i0=Math.ceil((x-rx+half)/step), i1=floor((x+rx+half)/step);
+      const j0=Math.ceil((z-rz+half)/step), j1=floor((z+rz+half)/step);
+      if ((i1-i0+1)*(j1-j0+1)>maxSamples) return fail('sample-limit');
+      if (clearPad({...mark})!==true) return fail('blocked');
+
+      let peak=0, samples=0;
+      for (let j=j0; j<=j1; j++) for (let i=i0; i<=i1; i++) {
+        const a=i*step-half-x, b=j*step-half-z;
+        const u=abs(a*c-b*s)-mark.w/2, v=abs(a*s+b*c)-mark.d/2;
+        const dist=hypot(max(0,u),max(0,v));
+        if (dist>=soft) continue;
+        const height=Y[j*n+i];
+        if (!Number.isFinite(height)) return fail('invalid-height');
+        const t=dist/soft, k=1-t*t*(3-2*t);
+        const delta=abs((mark.y-height)*k);
+        if (!Number.isFinite(delta) || delta>maxCutFillM) return fail('cut-fill');
+        peak=max(peak,delta);
+        samples++;
+      }
+      if (!samples) return fail('empty');
+      return {ok:true, reason:'ok', mark, maxCutFillM:peak, samples};
+    } catch {
+      return fail('invalid-input');
+    }
+  }
+
   // Metros locales [minX,maxX,minZ,maxZ]. El selector gira la caja una sola vez.
   // Sin índice se reserva la unión de las variantes posibles antes de asignar solares.
   function siteFootprint(node,plan,Lugar,service,options={}) {
@@ -1346,5 +1395,5 @@
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, gardenKit, worldSite, selectSiteThings, siteObstacles, siteFootprint, landDraft, roadContext, perimeterThings, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, gardenKit, worldSite, selectSiteThings, siteObstacles, siteFootprint, localFoundationMark, landDraft, roadContext, perimeterThings, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });
