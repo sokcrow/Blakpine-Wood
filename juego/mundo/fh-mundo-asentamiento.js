@@ -2854,5 +2854,131 @@
       deficits:{services:lots.deficits.services,homes}};
   }
 
-  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,fitTerrainRingArea,validateTerrainSegment,validateGateCrossingSegment,terrainGateCandidates,attachTerrainGate,traceTerrainPath,draftVillaRoute,draftVillaLots,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden,defensiveFoundationProfile});
+  function draftVillaBranches(input) {
+    const {atlas,node,plan:draft,edgeId,roadContext,maxBranches=2}=input??{};
+    const valid=Number.isInteger(maxBranches) && maxBranches>=0 && maxBranches<=2;
+    const fail=reason=>({ok:false,reason,graph:{points:[],links:[]},branchPaths:[],
+      deficits:{branches:valid?maxBranches:null}});
+    if (!valid) return fail('invalid_input');
+    try {
+      const route=draftVillaRoute({atlas,node,plan:draft,edgeId,roadContext,fullCorridorV1:true});
+      if (!route.ok || !route.ready || !route.fullCorridorV1 || route.provisional)
+        return fail(route.reason??'invalid_route');
+      const {scale,geometry}=draft;
+      const areas=geometry.protectedAreas??[];
+      const local=p=>p.map(v=>(v-.5)*scale);
+      if (!Array.isArray(areas) || ![...areas].every(poly=>Array.isArray(poly) && poly.length>=3 &&
+          [...poly].every(p=>Array.isArray(p) && p.length===2 &&
+            [...p].every(v=>Number.isFinite(v) && v>=0 && v<=1)))) return fail('invalid_plan');
+      const protectedAreas=areas.map(poly=>poly.map(local));
+      const {path,core}=route;
+      const points=path.map(p=>[...p]), main=points.map((_,i)=>i);
+      const links=main.slice(1).map(i=>[i-1,i]);
+      const roles=links.map(()=>'primary'), branchPaths=[];
+      const graph={points,links,roles,main,widthMain:3,widthBranch:3,units:'m'};
+      const roads=segments(path);
+      const {sampler}=roadContext;
+      const normal=1/Math.hypot(1,.12);
+      const radius=1.75, limit=scale/2-radius;
+      const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+      const norm=p=>p.map(v=>.5+v/scale);
+      const inside=(p,r)=>p.every(v=>Math.abs(v)+r<=scale/2);
+      function reserved(a,b,r) {
+        return project(core,a,b).d<=4+r || protectedAreas.some(poly=>
+          contains(poly,a) || segments([...poly,poly[0]]).some(([c,d])=>segmentDistance(a,b,c,d)<=r));
+      }
+      const terrain={
+        ground:(x,z)=>sampler.ground(x,z),
+        water:(x,z)=>roadContext.dryMask(x,z)===true?sampler.water(x,z):Infinity
+      };
+      if (sampler.grade) terrain.grade=(x,z)=>sampler.grade(x,z);
+      function certified(a,b) {
+        const check=validateTerrainSegment(a,b,terrain,3);
+        if (check.reason==='terrain_error' || check.reason==='invalid') throw new Error('terrain_error');
+        if (!check.ok || roadContext.clearCorridor([norm(a),norm(b)],scale,
+            {widthMain:3,approachMeters:0})!==true) return false;
+        const n=Math.ceil(distance(a,b)/.5);
+        for (let i=0;i<=n;i++) {
+          const x=a[0]+(b[0]-a[0])*i/n, z=a[1]+(b[1]-a[1])*i/n;
+          if (roadContext.certifyCorridorDisk(x,z,radius,normal)!==true) return false;
+        }
+        return true;
+      }
+
+      // Salidas perpendiculares en tramos rectos. Ordenar por desnivel acumulado
+      // antes de gastar el presupuesto de A* en rodeos.
+      const candidates=[];
+      for (let i=4;maxBranches && i<path.length-4;i+=2) {
+        const start=path[i], prev=path[i-1], next=path[i+1];
+        if (!inside(start,radius) || distance(prev,next)<3.99 || distance(start,core)<10) continue;
+        for (const side of [-1,1]) {
+          const dx=Math.sign(next[1]-prev[1])*side, dz=-Math.sign(next[0]-prev[0])*side;
+          let y=sampler.ground(...start)?.y, climb=0;
+          for (let m=2;m<=32;m+=2) {
+            const end=[start[0]+dx*m,start[1]+dz*m];
+            if (!inside(end,radius)) break;
+            const h=sampler.ground(...end)?.y;
+            if (!Number.isFinite(h) || !Number.isFinite(y)) break;
+            climb+=Math.abs(h-y);
+            y=h;
+            if (m<20 || m%4 || !inside(end,4) || reserved(end,end,4) ||
+                roads.some(([a,b])=>project(end,a,b).d<20) ||
+                terrain.water(...end)!==-Infinity) continue;
+            candidates.push({i,start,end,dx,dz,score:climb/m+.001*(32-m)});
+          }
+        }
+      }
+      candidates.sort((a,b)=>a.score-b.score);
+      const used=new Set();
+      let attempts=0;
+      for (const {i,start,end,dx,dz} of candidates) {
+        if (branchPaths.length>=maxBranches || attempts>=6) break;
+        if (used.has(i) || branchPaths.some(p=>distance(start,p[0])<12 ||
+            segments(p).some(([a,b])=>project(end,a,b).d<20))) continue;
+        // Disco de terreno candidato, sin asignar huella, servicio ni vivienda.
+        if (roadContext.certifyCore(...end,4,normal)!==true) continue;
+        attempts++;
+        const advance=p=>(p[0]-start[0])*dx+(p[1]-start[1])*dz;
+        function validateEdge(a,b) {
+          if (!inside(a,radius) || !inside(b,radius) || reserved(a,b,radius)) return false;
+          // Sólo se solapan las huellas en la salida perpendicular del eje.
+          if (advance(a)<4 && (advance(b)<=advance(a) || distance(start,b)>advance(b)+1e-8))
+            return false;
+          for (const [c,d] of roads) {
+            if (advance(a)<4 && project(start,c,d).d<3.5) continue;
+            if (segmentDistance(a,b,c,d)<=3.5) return false;
+          }
+          return certified(a,b);
+        }
+        const bounds=[Math.max(-limit,Math.min(start[0],end[0])-8),
+          Math.max(-limit,Math.min(start[1],end[1])-8),
+          Math.min(limit,Math.max(start[0],end[0])+8),
+          Math.min(limit,Math.max(start[1],end[1])+8)];
+        const result=traceTerrainPath({start,end,bounds,step:2,maxNodes:2048,validateEdge});
+        if (result.reason==='validator_error') return fail(result.reason);
+        if (!result.ok || result.distance>40) continue;
+        const legs=segments(result.path);
+        if (legs.some(([a,b],k)=>k>=2 && legs.slice(0,k-1).some(([c,d])=>segmentDistance(a,b,c,d)<1e-8)))
+          continue;
+        used.add(i);
+        branchPaths.push(result.path);
+        roads.push(...legs);
+        let from=i;
+        for (const p of result.path.slice(1)) {
+          links.push([from,points.length]);
+          roles.push('branch');
+          from=points.length;
+          points.push([...p]);
+        }
+      }
+      const missing=maxBranches-branchPaths.length;
+      if (missing && !branchPaths.length) return fail('blocked');
+      return {ok:!missing,reason:missing?'branch_deficit':null,route,graph,branchPaths,attempts,
+        deficits:{branches:missing}};
+    } catch {
+      return fail('validator_error');
+    }
+  }
+
+  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,fitTerrainRingArea,validateTerrainSegment,validateGateCrossingSegment,terrainGateCandidates,attachTerrainGate,traceTerrainPath,draftVillaRoute,draftVillaLots,draftVillaBranches,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden,defensiveFoundationProfile});
 });
