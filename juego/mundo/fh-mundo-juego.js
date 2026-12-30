@@ -469,10 +469,11 @@
   }
 
   // Entrada exclusiva de QA. La clave ordinaria sigue determinando la semilla del terreno.
-  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false, gardenPilot = false, urbanAreaPilot = false, ...extra} = {}) {
+  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false, gardenPilot = false, urbanAreaPilot = false, urbanCoveragePilot = false, ...extra} = {}) {
     const fail = reason => ({ok:false, reason});
     if (explicitQa !== true) return fail('explicit_qa_required');
-    if (typeof urbanAreaPilot !== 'boolean') return fail('invalid_pilot');
+    if (typeof urbanAreaPilot !== 'boolean' || typeof urbanCoveragePilot !== 'boolean') return fail('invalid_pilot');
+    if (urbanCoveragePilot && !urbanAreaPilot) return fail('incompatible_pilots');
     if (urbanAreaPilot) {
       if (defensePilot !== false || gardenPilot !== false || Object.keys(extra).length) return fail('incompatible_pilots');
       if (node?.id !== 'PB-CAL2') return fail('unsupported_node');
@@ -496,15 +497,37 @@
         footprints[kind] = box;
       }
       if (urbanAreaPilot) {
-        const p = planner.plan(worldId, node, null, {
+        const options = {
           urbanAreaTargetM2, districtTopology:true, terrainFor:() => ctx.sampler,
           clearCorridor:ctx.clearCorridor, footprints, maxLots:128
-        });
+        };
+        const p = planner.plan(worldId, node, null, options);
         if (p?.key !== baseline.key) return fail('key_mismatch');
         if (p.scale !== baseline.scale || !Number.isFinite(p.scale) || p.scale <= 0) return fail('scale_mismatch');
         const d = p.terrainDistrictDraft;
         if (d?.reason !== null || d.legacyFallback !== false) return fail(d?.reason || 'district_draft_required');
-        const {geometry, buildings, targets} = d;
+        const {targets} = d;
+        let selected = d;
+        let source = p;
+        if (urbanCoveragePilot) {
+          const samples = [];
+          for (let z = -136; z <= 136; z += 16) for (let x = -136; x <= 136; x += 16) {
+            const point = [x/p.scale + .5, z/p.scale + .5];
+            if (d.geometry.districts.some(district => planner.contains(district.polygon, point))) samples.push(point);
+          }
+          source = planner.plan(worldId, node, null, {
+            ...options, coverageStreets:true, coveragePasses:4, coverageSamples:samples,
+            protectedAreas:[]
+          });
+          if (source?.key !== p.key) return fail('key_mismatch');
+          if (source.scale !== p.scale) return fail('scale_mismatch');
+          const draft = source.terrainDistrictDraft;
+          const passes = draft?.coveragePassDrafts;
+          if (!Array.isArray(passes) || !passes.length) return fail(draft?.coverageStopReason || 'coverage_required');
+          selected = passes.at(-1);
+          if (selected?.reason !== null) return fail(selected?.reason || 'coverage_required');
+        }
+        const {geometry, buildings} = selected;
         if (geometry?.blocked || geometry?.water?.length) return fail('unsupported_layout');
         const {points, links} = geometry?.roadGraph || {};
         const pointValid = point => Array.isArray(point) && point.length === 2 &&
@@ -523,18 +546,20 @@
         const connected = new Set([0]);
         for (const i of connected) for (const j of neighbors[i]) connected.add(j);
         if (connected.size !== points.length) return fail('invalid_graph');
-        if (!Array.isArray(buildings) || !buildings.every(lot => lot?.compact === false &&
+        if (!Array.isArray(buildings) || buildings.length > options.maxLots || !buildings.every(lot => lot?.compact === false &&
             Number.isInteger(lot.access?.link) && links[lot.access.link] && pointValid(lot.access.point))) return fail('invalid_access');
         const assigned = buildings.filter(lot => lot.service).map(lot => lot.service);
         if (assigned.length !== services.length || !services.every(id => assigned.includes(id))) return fail('invalid_services');
-        if (!Array.isArray(geometry.districts) || !Array.isArray(targets) || !targets.length ||
+        if (!Array.isArray(geometry.districts) || geometry.districts.length !== 6 || !Array.isArray(targets) ||
             targets.length !== geometry.districts.length ||
             !Array.from({length:targets.length}, (_, i) => Object.hasOwn(targets, i)).every(Boolean) || !targets.every((target, i) =>
               Number.isInteger(target) && target > 0 && buildings.filter(lot => lot.district === i).length >= target)) {
           return fail('district_deficit');
         }
-        const plan = {...p, geometry, buildings, cacheKey:'graph-area-v1:' + p.key};
-        const isolatedId = 'abierto-' + PT.sum(JSON.stringify([worldId, node.id, urbanAreaTargetM2])) + '-qa-graph-area-v1';
+        const variant = urbanCoveragePilot ? 'graph-area-coverage-v1' : 'graph-area-v1';
+        const plan = {...source, terrainDistrictDraft:d, geometry, buildings, cacheKey:variant + ':' + p.key};
+        if (urbanCoveragePilot) plan.coveragePassDrafts = source.terrainDistrictDraft.coveragePassDrafts;
+        const isolatedId = 'abierto-' + PT.sum(JSON.stringify([worldId, node.id, urbanAreaTargetM2])) + '-qa-' + variant;
         const map = Aldea.worldSite(node, [], isolatedId, plan, planner);
         if (map?.id !== isolatedId) return fail('invalid_site');
         return {ok:true, map, plan};
