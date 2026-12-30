@@ -2093,7 +2093,10 @@
     }
     function offerHexTravel() {
       const origin = worldSession.nodeId, world = worldSession.map;
-      const dialog = el('dialog'), confirm = el('button', '', 'Salir al mapa de viaje');
+      const dialog = el('dialog', 'm-hud'), card = el('div', 'm-panel');
+      const head = el('header'), title = el('h2', '', 'Viaje por Eirden'), x = el('button', '', '✕');
+      const help = el('p', 'm-help', 'Consulta el mapa de viaje de Eirden.');
+      const row = el('div', 'm-row'), confirm = el('button', 'main', 'Salir al mapa de viaje');
       const cancel = el('button', '', 'Cancelar');
       let overlay;
       const current = () => alive && root.FHMundo === api && api.worldSession === worldSession &&
@@ -2154,14 +2157,26 @@
             lift({pointerId});
           }
         }
-        confirm.type = cancel.type = 'button';
+        dialog.style.cssText = 'position:fixed;margin:auto;width:min(480px,94vw);height:fit-content;padding:0;border:0;background:transparent';
+        card.style.cssText = 'position:static;width:100%;max-height:90vh';
+        title.id = 'm-hex-travel-title';
+        help.id = 'm-hex-travel-help';
+        dialog.setAttribute('aria-labelledby', title.id);
+        dialog.setAttribute('aria-describedby', help.id);
+        x.type = confirm.type = cancel.type = 'button';
+        x.setAttribute('aria-label', 'Cerrar');
+        x.onclick = cancel.onclick = close;
         confirm.onclick = enter;
-        cancel.onclick = dialog.oncancel = close;
-        dialog.setAttribute('aria-label', 'Viaje por Eirden');
-        dialog.append(confirm, cancel);
+        dialog.oncancel = event => { event.preventDefault(); close(); };
+        cancel.autofocus = true;
+        head.append(title, x);
+        row.append(confirm, cancel);
+        card.append(head, help, row);
+        dialog.append(card);
         stage.append(dialog);
         doc.addEventListener('keydown', escape, true);
         dialog.showModal();
+        cancel.focus({preventScroll: true});
       } catch (error) { cleanup(); say(error.message, 'bad'); }
     }
     function crossedExit(prevX, prevZ, currX, currZ) {
