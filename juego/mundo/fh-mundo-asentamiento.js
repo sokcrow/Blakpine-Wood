@@ -1671,6 +1671,94 @@
       seam:Math.max(0,r-Math.hypot(reach,half))};
   }
 
+  // Ajuste local sin accesos. El desplazamiento solo describe el centro del anillo.
+  function fitTerrainRingArea(input) {
+    let attempts=0, samples=0, foundCycle=false;
+    const fail=reason=>({ok:false,reason,attempts,samples});
+    const {center,footprint,bounds,sampler,towerRadius,wallThickness,overlap,innerDryRadius=0,
+      targetAreaM2,toleranceRatio=.05,maxSamples=1000000}=input??{};
+    if (!Array.isArray(center) || center.length!==2 || ![...center].every(Number.isFinite) ||
+        !Number.isFinite(targetAreaM2) || targetAreaM2<=0 ||
+        !Number.isFinite(toleranceRatio) || toleranceRatio<0 || toleranceRatio>.05 ||
+        !Number.isInteger(maxSamples) || maxSamples<1 || maxSamples>1000000 ||
+        typeof sampler?.water!=='function' || typeof sampler.ground!=='function' ||
+        (sampler.grade!==undefined && typeof sampler.grade!=='function')) return fail('invalid_input');
+
+    // Todos los ensayos deben caber en el dominio radial del selector.
+    const turn=2*Math.PI, offsets=[0,-4,-8,-12,-16];
+    const sizes=[8,12,16].map(n=>({n,nominal:Math.sqrt(targetAreaM2/(n/2*Math.sin(turn/n)))}));
+    if (sizes[0].nominal+4>1000 || sizes.at(-1).nominal+offsets.at(-1)<=innerDryRadius+towerRadius)
+      return fail('invalid_dimensions');
+
+    // El selector captura las excepciones del terreno. Distinguir el corte
+    // propio de un fallo del proveedor sin reiniciar el contador entre ciclos.
+    let capped=false;
+    function sample(method,x,z) {
+      if (samples>=maxSamples) {
+        capped=true;
+        throw new RangeError('sample_limit');
+      }
+      samples++;
+      return sampler[method](x,z);
+    }
+    const counted={
+      water(x,z) {
+        const level=sample('water',x,z);
+        if (level!==-Infinity && !Number.isFinite(level)) throw new TypeError('water');
+        return level;
+      },
+      ground(x,z) {
+        const ground=sample('ground',x,z);
+        if (!Number.isFinite(ground?.y)) throw new TypeError('ground');
+        if (!counted.grade && ground.grade==null) {
+          const normal=ground.n;
+          if (!(normal?.[1]>0) || ![normal[0],normal[1],normal[2]].every(Number.isFinite))
+            throw new TypeError('normal');
+        } else if (!counted.grade && (!Number.isFinite(ground.grade) || ground.grade<0))
+          throw new TypeError('grade');
+        return ground;
+      }
+    };
+    if (sampler.grade) counted.grade=(x,z)=>{
+      const grade=sample('grade',x,z);
+      if (!Number.isFinite(grade) || grade<0) throw new TypeError('grade');
+      return grade;
+    };
+
+    const common={footprint,bounds,sampler:counted,towerRadius,wallThickness,overlap,innerDryRadius,offsets};
+    // Las sumas de sectores equivalentes pueden diferir por redondeo.
+    const epsilon=16*Number.EPSILON*targetAreaM2;
+    function search(shifts,phases) {
+      let best;
+      for (const offset of shifts) {
+        const origin=[center[0]+offset[0],center[1]+offset[1]];
+        for (const {n,nominal} of sizes) for (const phase of phases) {
+          const radius=nominal+(phase===0 || phase===.5 ? 4 : 0);
+          const bearings=Array.from({length:n},(_,i)=>(i+phase)*turn/n);
+          attempts++;
+          const cycle=selectTerrainRing({...common,center:origin,radius,bearings});
+          if (!cycle.ok) {
+            if (capped) return fail('sample_limit');
+            if (cycle.reason!=='no_safe_cycle') return fail(cycle.reason);
+            continue;
+          }
+          foundCycle=true;
+          const areaErrorM2=Math.abs(cycle.area-targetAreaM2);
+          if (!Number.isFinite(cycle.area) || cycle.area<=0) return fail('invalid_area');
+          if (areaErrorM2>targetAreaM2*toleranceRatio || (best && areaErrorM2>=best.areaErrorM2-epsilon)) continue;
+          best={...cycle,center:origin,offset,n,phase,radius,targetAreaM2,areaErrorM2,
+            errorRatio:areaErrorM2/targetAreaM2};
+          // El primer óptimo ya gana cualquier empate posterior.
+          if (areaErrorM2<=epsilon) return best;
+        }
+      }
+      return best;
+    }
+    const result=search([[0,0]],[0,.5,.25,.75]) ??
+      search([[-12,0],[12,0],[0,-12],[0,12]],[0,.5]);
+    return result ? {...result,attempts,samples} : fail(foundCycle?'area_unreachable':'no_safe_cycle');
+  }
+
   // Diagnóstico en metros locales [x,z]. bounds=[minX,minZ,maxX,maxZ],
   // footprint es el polígono límite, road=[inicio radial,salida], bearings en
   // radianes desde +X hacia +Z. offsets son incrementos del radio nominal.
@@ -2077,5 +2165,5 @@
     return fail('blocked');
   }
 
-  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,validateTerrainSegment,validateGateCrossingSegment,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
+  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,fitTerrainRingArea,validateTerrainSegment,validateGateCrossingSegment,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
 });
