@@ -230,7 +230,7 @@
     return ready ? ready.then(() => startWorld(options)) : startWorld(options);
   }
 
-  function startWorld({engine, travel, map, catalogs, saved, clock, market, startNodeId, persist}) {
+  function startWorld({engine, travel, map, catalogs, saved, clock, market, startNodeId, persist, hex}) {
     const world = map.world;
     let state = saved ? engine.importWorldState(saved.state, map, catalogs) : engine.createWorldState(map, catalogs);
     let at = saved?.nodeId ?? startNodeId;
@@ -240,24 +240,218 @@
     let traveler = copy(saved?.traveler ?? market);
     const today = c => Math.floor(W.absoluteMinute(c) / 1440);
     let observedDay = today(date);
-    const record = (next, node, nextClock) => ({
+    let hexJourney = null, receipt = null;
+    const record = (next, node, nextClock, journey = hexJourney) => ({
       worldId: world.meta.id, mode: world.meta.mode,
       ...(world.meta.mode === 'generate' && {world}),
       nodeId: node, clock: nextClock, traveler,
+      ...(journey && {hexJourney: journey}),
       state: engine.exportWorldState(next)
     });
     let warned = false;
     function saveRecord(value) {
       try {
-        if (persist(value)) { warned = false; return true; }
+        const result = persist(hex ? structuredClone(value) : value);
+        if (hex ? result === true : result) { warned = false; return true; }
         if (!warned) console.warn('[Lumen viaje] Guardado local no disponible; la campaña sigue en memoria.', {worldId: world.meta.id, nodeId: value.nodeId});
       } catch (error) { if (!warned) console.warn('[Lumen viaje] Guardado local', error); }
       warned = true;
       return false;
     }
-    const save = () => !walking && saveRecord(record(state, at, date));
+    // Proveedor local de confianza. routeById devuelve el DTO de Viaje con
+    // fromNodeId/toNodeId opcionales. nodePosition devuelve {x,z} en metros.
+    function check(condition, field) {
+      if (!condition) throw new Error('Viaje hexagonal inválido: ' + field);
+    }
+    const samePoint = (a, b) => Number.isFinite(a?.x) && Number.isFinite(a.z) && a.x === b?.x && a.z === b.z;
+    const anchored = journey => journey?.progress?.status === 'arrived' && journey.toNodeId !== null;
+    const away = () => hexJourney?.progress && !anchored(hexJourney);
+    function nodePoint(id) {
+      check(typeof id === 'string' && map.nodeById.has(id), 'nodeId');
+      const point = hex.nodePosition(id);
+      check(Number.isFinite(point?.x) && Number.isFinite(point.z), 'nodePosition');
+      return {x: point.x, z: point.z};
+    }
+    function routeFor(id) {
+      check(typeof id === 'string' && id.trim(), 'routeId');
+      const route = structuredClone(hex.routeById(id));
+      check(route?.id === id, 'routeId');
+      if (route.fromNodeId != null) check(samePoint(nodePoint(route.fromNodeId), route.polyline[0]), 'origen');
+      if (route.toNodeId != null) check(samePoint(nodePoint(route.toNodeId), route.polyline.at(-1)), 'destino');
+      return route;
+    }
+    // Sólo DTO planos con los campos del comando. El orden de las claves no
+    // forma parte de la identidad de un reintento.
+    function fields(value, keys) {
+      check(value && typeof value === 'object' && !Array.isArray(value) &&
+        Object.keys(value).length === keys.length && keys.every(k => Object.hasOwn(value, k)), 'campos');
+    }
+    function requestFor(kind, input) {
+      const payload = kind === 'begin' ? 'routeId' : 'action';
+      fields(input, ['operationId', 'expectedRevision', payload]);
+      const {operationId, expectedRevision} = input;
+      check(typeof operationId === 'string' && operationId.trim() &&
+        Number.isSafeInteger(expectedRevision) && expectedRevision >= 0 && expectedRevision < Number.MAX_SAFE_INTEGER, 'operación');
+      const request = {operationId, expectedRevision};
+      if (kind === 'begin') {
+        check(typeof input.routeId === 'string' && input.routeId.trim(), 'routeId');
+        return {...request, routeId: input.routeId};
+      }
+      const action = input.action, type = action?.type;
+      check(['move', 'camp', 'rest', 'resolve'].includes(type), 'action');
+      const keys = type === 'move' ? ['type', 'minutes', 'pace', 'terrainFactor', 'mountFactor']
+        : type === 'resolve' ? ['type', 'checkpointId'] : ['type', 'minutes'];
+      fields(action, keys);
+      if (type === 'resolve') check(typeof action.checkpointId === 'string', 'checkpointId');
+      else check(Number.isFinite(action.minutes) && action.minutes >= 0 && action.minutes <= 1440, 'minutes');
+      if (type === 'move') check(typeof action.pace === 'string' &&
+        Number.isFinite(action.terrainFactor) && Number.isFinite(action.mountFactor), 'move');
+      return {...request, action: Object.fromEntries(keys.map(key => [key, action[key]]))};
+    }
+    function hexSnapshot() {
+      if (hexJourney?.progress) return structuredClone(hexJourney);
+      return {version: 1, revision: hexJourney?.revision ?? 0, position: nodePoint(at), progress: null};
+    }
+    function runHex(route, request, previous) {
+      if (!request.action) {
+        check(previous === null, 'inicio');
+        return travel.advanceHexTravel(route, travel.startHexTravel(route), {type: 'rest', minutes: 0});
+      }
+      check(previous && previous.status !== 'arrived', 'viaje inactivo');
+      return travel.advanceHexTravel(route, previous, request.action);
+    }
+    function makeReceipt(request, revision, nodeId, outcome) {
+      return {operationId: request.operationId, revision, nodeId, ...outcome};
+    }
+    // El índice de cada operación es su expectedRevision. Nunca se recorta el historial.
+    function verifyHistory(ids, revision) {
+      check(Array.isArray(ids) && ids.length === revision, 'historial');
+      const seen = new Set();
+      for (const id of ids) {
+        check(typeof id === 'string' && id.trim() && !seen.has(id), 'operationId');
+        seen.add(id);
+      }
+    }
+    function checkStart(route, point, nodeId) {
+      check(samePoint(point, route.polyline[0]) &&
+        (route.fromNodeId == null || route.fromNodeId === nodeId), 'salida');
+    }
+    function verifyOrigin(data, route) {
+      const {anchorNodeId, offroad, revision} = data;
+      check(Array.isArray(offroad) && (anchored(data) ? data.toNodeId : anchorNodeId) === at, 'ancla');
+      let point = nodePoint(anchorNodeId);
+      let nodeId = anchorNodeId;
+      let minimum = data.lastRequest.action ? 2 : 1;
+      for (const arrival of offroad) {
+        const segment = routeFor(arrival.routeId);
+        checkStart(segment, point, nodeId);
+        check(segment.toNodeId == null && arrival.status === 'arrived', 'llegada fuera de camino');
+        const verified = travel.advanceHexTravel(segment, arrival, {type: 'rest', minutes: 0});
+        fields(arrival, Object.keys(verified.progress));
+        point = verified.position;
+        nodeId = null;
+        // Inicio, al menos un avance y un resolve por cada parada.
+        minimum += 2 + 2 * arrival.resolvedCount;
+      }
+      check(minimum <= revision, 'revision');
+      checkStart(route, point, nodeId);
+    }
+    function restoreHex(data) {
+      check(hex && saved.worldId === world.meta.id && saved.mode === world.meta.mode &&
+        saved.nodeId === at && map.nodeById.has(at) && Number.isFinite(W.absoluteMinute(saved.clock)), 'mundo');
+      check(data?.version === 1 && Number.isSafeInteger(data.revision) && data.revision > 0, 'revision');
+      verifyHistory(data.operationIds, data.revision);
+      if (!Object.hasOwn(data, 'progress')) {
+        fields(data, ['version', 'revision', 'operationIds']);
+        return data;
+      }
+      fields(data, ['version', 'revision', 'operationIds', 'anchorNodeId', 'offroad',
+        'fromNodeId', 'toNodeId', 'progress', 'position', 'lastRequest', 'previous']);
+      const {progress, position, lastRequest, previous, revision} = data;
+      const request = requestFor(Object.hasOwn(lastRequest, 'action') ? 'action' : 'begin', lastRequest);
+      check(request.expectedRevision === revision - 1, 'expectedRevision');
+      check(request.operationId === data.operationIds.at(-1), 'operationId');
+      const route = routeFor(progress.routeId);
+      check((route.fromNodeId ?? null) === data.fromNodeId && (route.toNodeId ?? null) === data.toNodeId, 'identidad');
+      verifyOrigin(data, route);
+      // Viaje verifica firma, checkpoints y coordenadas. Reproducir el último
+      // comando reconstruye su recibo sin ejecutar el reloj ni la simulación.
+      const verified = travel.advanceHexTravel(route, progress, {type: 'rest', minutes: 0});
+      fields(position, ['x', 'z']);
+      fields(progress, Object.keys(verified.progress));
+      check(samePoint(verified.position, position), 'posición');
+      if (previous) fields(previous, Object.keys(verified.progress));
+      else check(request.routeId === route.id, 'inicio');
+      const outcome = runHex(route, request, previous);
+      check(Object.keys(verified.progress).every(key => outcome.progress[key] === progress[key]), 'progreso');
+      data.lastRequest = request;
+      receipt = makeReceipt(request, revision, at, outcome);
+      return data;
+    }
+    if (saved && Object.hasOwn(saved, 'hexJourney')) hexJourney = restoreHex(structuredClone(saved.hexJourney));
+
+    function transactHex(kind, input) {
+      if (walking) throw new Error('Ya hay un viaje en curso.');
+      walking = true;
+      try {
+        const request = requestFor(kind, structuredClone(input));
+        const revision = hexJourney?.revision ?? 0;
+        if (request.operationId === hexJourney?.lastRequest?.operationId) {
+          check(JSON.stringify(request) === JSON.stringify(hexJourney.lastRequest), 'operationId');
+          return structuredClone(receipt);
+        }
+        const operationIds = hexJourney?.operationIds ?? [];
+        check(!operationIds.includes(request.operationId) && revision < 0xffffffff, 'operationId');
+        check(request.expectedRevision === revision, 'expectedRevision');
+        const begin = kind === 'begin';
+        const previous = hexJourney?.progress;
+        if (begin) check(!previous || previous.status === 'arrived', 'viaje activo');
+        else check(previous, 'sin ruta');
+        const route = routeFor(begin ? request.routeId : previous.routeId);
+        if (begin) {
+          checkStart(route, hexSnapshot().position, away() ? null : at);
+        } else {
+          check((route.fromNodeId ?? null) === hexJourney.fromNodeId &&
+            (route.toNodeId ?? null) === hexJourney.toNodeId, 'identidad');
+        }
+        const prior = begin ? null : structuredClone(previous);
+        const outcome = runHex(route, request, prior);
+        // Una llegada a nodo inicia una nueva cadena al salir de él. Fuera de
+        // camino conservamos cada llegada completa para verificarla con Viaje.
+        const chained = away();
+        const candidate = {version: 1, revision: revision + 1, operationIds: [...operationIds, request.operationId],
+          anchorNodeId: chained ? hexJourney.anchorNodeId : at,
+          offroad: !begin ? hexJourney.offroad : chained ? [...hexJourney.offroad, previous] : [],
+          fromNodeId: route.fromNodeId ?? null,
+          toNodeId: route.toNodeId ?? null, progress: outcome.progress, position: outcome.position,
+          lastRequest: request, previous: prior};
+        const destination = anchored(candidate) ? candidate.toNodeId : at;
+        const nextClock = {clock: copy(date)};
+        W.advanceClock(nextClock, outcome.consumedMinutes);
+        const day = today(nextClock.clock);
+        let next = structuredClone(state);
+        if (day > observedDay) next = engine.advanceDay(next, map);
+        const value = record(next, destination, nextClock.clock, candidate);
+        const result = makeReceipt(request, candidate.revision, destination, outcome);
+        if (!saveRecord(value)) throw new Error('No se pudo guardar el viaje hexagonal.');
+        state = next;
+        at = destination;
+        date = nextClock.clock;
+        observedDay = day;
+        hexJourney = candidate;
+        receipt = result;
+        return structuredClone(result);
+      } finally { walking = false; }
+    }
+    const save = () => {
+      if (walking) return false;
+      if (!hex) return saveRecord(record(state, at, date));
+      walking = true;
+      try { return saveRecord(record(state, at, date)); }
+      finally { walking = false; }
+    };
     function localSync(node, currentClock, bag, advance = true) {
-      if (walking || node !== at) return false;
+      if (walking || away() || node !== at) return false;
       if (bag) traveler = {purse: bag.purse, bag: {...bag.bag}};
       if (!advance) return true;
       const day = today(currentClock);
@@ -276,7 +470,7 @@
       }});
     }
     async function prepareJourney(to, suspended = () => false, onDay = () => {}) {
-      if (walking) throw new Error('Ya hay un viaje en curso.');
+      if (walking || away()) throw new Error('Ya hay un viaje en curso.');
       if (!map.nodeById.has(at)) throw new Error('No se encontró el nodo de salida: ' + at);
       if (!map.nodeById.has(to)) throw new Error('No se encontró el destino: ' + to);
       if (to === at) throw new Error('Ya estás en el destino. Usa Entrar al asentamiento.');
@@ -346,11 +540,15 @@
           pending = false;
           try {
             phase = 'registrar la llegada';
-            const value = record(next, destination, nextClock.clock);
+            // Un traslado clásico retira la ruta y conserva las operaciones confirmadas.
+            const idle = hexJourney && {version: 1, revision: hexJourney.revision, operationIds: hexJourney.operationIds};
+            const value = record(next, destination, nextClock.clock, idle);
             const mustSave = requireSaved === true;
             if (mustSave && !saveRecord(value)) throw new Error('No se pudo guardar el viaje.');
             state = next;
             at = destination;
+            hexJourney = idle;
+            receipt = null;
             date = nextClock.clock;
             observedDay = arrivalDay;
             result = {days, events, saved: mustSave || saveRecord(value), arrived};
@@ -381,6 +579,8 @@
       });
     }
     return {map, catalogs, router, save, journey, prepareJourney, localSync, orders,
+      ...(hex && {hexSnapshot, beginHexJourney: input => transactHex('begin', input),
+        applyHexAction: input => transactHex('action', input)}),
       get state() { return state; }, get nodeId() { return at; }, get busy() { return walking; },
       clock: () => copy(date), traveler: () => copy(traveler)};
   }
