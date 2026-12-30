@@ -2542,7 +2542,9 @@
   // Metros locales. La dirección regional apunta desde la villa hacia el vecino.
   // El contexto aporta una arista incidente, la máscara dryMask(x,z) y el terreno.
   function draftVillaRoute(input) {
-    const {atlas,node,edgeId,plan:draft,roadContext,bounds,step=4,maxNodes=512,maxSamples=2000000}=input??{};
+    const full=input?.fullCorridorV1===true;
+    const grid=full?2:4;
+    const {atlas,node,edgeId,plan:draft,roadContext,bounds,step=grid,maxNodes=full?1200:512,maxSamples=2000000}=input??{};
     const {geometry,scale}=draft??{};
     const {sampler,clearCorridor,dryMask}=roadContext??{};
     let samples=0, attempts=0, visited=0;
@@ -2561,12 +2563,13 @@
         !empty(geometry?.walls) || !empty(geometry.water) || !empty(geometry.gates))
       return fail('unsupported_layout');
     if (!Number.isFinite(scale) || scale<60 || scale>500 ||
-        step!==4 ||
+        step!==grid ||
         !integer(maxNodes,2048) || !integer(maxSamples,4000000) ||
         typeof sampler?.ground!=='function' || typeof sampler.water!=='function' ||
         (sampler.grade!==undefined && typeof sampler.grade!=='function') ||
         typeof dryMask!=='function' || typeof clearCorridor!=='function' ||
-        typeof roadContext.certifyCore!=='function') return fail('invalid_input');
+        typeof roadContext.certifyCore!=='function' ||
+        (full && typeof roadContext.certifyCorridorDisk!=='function')) return fail('invalid_input');
 
     const incident=atlas.edgesByNode.get(canonical.id);
     if (!label(edgeId) || !Array.isArray(incident)) return fail('invalid_connection');
@@ -2595,6 +2598,10 @@
     const [left,top,right,bottom]=limits;
     if (left>=right || top>=bottom) return fail('invalid_bounds');
     const inside=(x,z)=>x>=left && x<=right && z>=top && z<=bottom;
+    // El eje queda dentro del plano. La huella de 3 m puede rebasar su borde.
+    const rawInside=full
+      ? (x,z)=>Math.abs(x)<=half+1.5 && Math.abs(z)<=half+1.5
+      : inside;
 
     // Un solo presupuesto para todos los intentos, incluidos los rechazos.
     let stopped=null;
@@ -2608,21 +2615,30 @@
     }
     const counted={
       water(x,z) {
-        if (!inside(x,z) || call(roadContext,'dryMask',x,z)!==true) return Infinity;
+        if (!rawInside(x,z) || call(roadContext,'dryMask',x,z)!==true) return Infinity;
         return call(sampler,'water',x,z);
       },
       ground:(x,z)=>call(sampler,'ground',x,z)
     };
     if (sampler.grade) counted.grade=(x,z)=>call(sampler,'grade',x,z);
     const normalized=point=>point.map(v=>.5+v/scale);
+    const minNormalY=1/Math.hypot(1,.10-1e-9);
     function validateEdge(a,b) {
       const segment=validateTerrainSegment(a,b,counted,3,{roadClass:'primary'});
       if (segment.reason==='terrain_error' || segment.reason==='invalid') {
         stopped=stopped??'terrain_error';
         throw new Error(stopped);
       }
-      return segment.ok && call(roadContext,'clearCorridor',[normalized(a),normalized(b)],
-        scale,{widthMain:3,approachMeters:0})===true;
+      if (!segment.ok || call(roadContext,'clearCorridor',[normalized(a),normalized(b)],
+          scale,{widthMain:3,approachMeters:0})!==true) return false;
+      if (full) {
+        // Cinco discos por tramo de 2 m, incluidas ambas juntas.
+        for (let k=0;k<=4;k++) {
+          const x=a[0]+(b[0]-a[0])*k/4, z=a[1]+(b[1]-a[1])*k/4;
+          if (call(roadContext,'certifyCorridorDisk',x,z,1.75,minNormalY)!==true) return false;
+        }
+      }
+      return true;
     }
 
     function validCore([x,z]) {
@@ -2639,11 +2655,23 @@
       return true;
     }
 
-    // Aproximación provisional al acceso regional, sin cubrir la salida completa.
+    function access(offset) {
+      const x=-dz*offset, z=dx*offset;
+      if (!full) return [dx*radius-dz*offset,dz*radius+dx*offset];
+      // Intersección de la recta desplazada con el lado dominante.
+      if (Math.abs(dx)>=Math.abs(dz)) {
+        const side=Math.sign(dx)*half;
+        return [side,z+dz*((side-x)/dx)];
+      }
+      const side=Math.sign(dz)*half;
+      return [x+dx*((side-z)/dz),side];
+    }
     const radius=.4*scale, limit=Math.min(maxNodes,2048);
     const moves=[[1,0],[0,1],[-1,0],[0,-1]];
-    for (const offset of [0,4,-4,8,-8,12,-12,16,-16,20,-20]) {
-      const start=[dx*radius-dz*offset,dz*radius+dx*offset];
+    const offsets=[0,4,-4,8,-8,12,-12,16,-16,20,-20];
+    if (full) offsets.push(24,-24,28,-28,32,-32);
+    for (const offset of offsets) {
+      const start=access(offset);
       if (!inside(...start)) continue;
       if (visited>=limit) return fail('cap');
       attempts++;
@@ -2682,7 +2710,8 @@
         for (let p=best;p;p=p.parent) path.push(p.point);
         path.reverse();
         return {ok:true,reason:null,edgeId,direction,offset,path,core:[...best.point],
-          distance:(path.length-1)*step,attempts,samples,visited,provisional:true};
+          distance:(path.length-1)*step,attempts,samples,visited,
+          ...(full?{fullCorridorV1:true,ready:true}:{provisional:true})};
       }
       if (visited>=limit) return fail('cap');
     }
