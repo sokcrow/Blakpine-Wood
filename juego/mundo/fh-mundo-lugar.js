@@ -136,7 +136,7 @@
   }
 
   /* Terreno: ondulación suave más rasgos (colina, hoyo, zanja, camino, llano). Se muestrea fino, pero nada se mueve por casillas. */
-  function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75, exteriorRelief} = {}) {
+  function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75, exteriorRelief, regionalRelief} = {}) {
     const rivers = marks.filter(m => m.kind === 'rio');
     const riverSamples = new Map();
     for (const m of rivers) {
@@ -144,12 +144,18 @@
     }
     // origin es el centro mundial. Los vecinos comparten perfil, semilla y paso.
     let exteriorHeight;
-    if (exteriorRelief !== undefined) {
-      const {biome, origin} = exteriorRelief ?? {};
-      if (!Number.isFinite(size) || size <= 0 || size > 128 || !Number.isFinite(step) || step < .25 ||
+    let regionalOrigin;
+    const regional = regionalRelief !== undefined;
+    if (regional && exteriorRelief !== undefined) throw new RangeError('Perfiles de relieve incompatibles');
+    if (regional || exteriorRelief !== undefined) {
+      const relief = (regional ? regionalRelief : exteriorRelief) ?? {};
+      const {biome} = relief, origin = regional ? relief.originMetric : relief.origin;
+      if (!Number.isFinite(size) || size <= 0 || size > (regional ? 512 : 128) || !Number.isFinite(step) || step < (regional ? .5 : .25) ||
           !Number.isInteger(size / step) || size / step * step !== size || !Number.isFinite(seed) ||
-          !Array.isArray(origin) || origin.length !== 2 || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1]))
+          !Array.isArray(origin) || origin.length !== 2 || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1])) {
+        if (regional) throw new RangeError('Sector regional inválido: origen y semilla finitos, tamaño ≤ 512 m y paso ≥ 0.5 m que divida el tamaño');
         throw new RangeError('Sector exterior inválido: origen y semilla finitos, tamaño ≤ 128 m y paso ≥ 0.25 m que divida el tamaño');
+      }
       // Amplitud en metros de cada capa, de mayor a menor longitud de onda.
       const profiles = {
         pradera: [1.6, .32, .06], bosque: [3.5, 1.3, .38], colinas: [9, 2.8, .55],
@@ -158,12 +164,41 @@
       const key = biome === 'montaña' ? 'montana' : biome;
       if (typeof key !== 'string' || !Object.hasOwn(profiles, key)) throw new RangeError('Bioma exterior inválido');
       const [large, medium, small] = profiles[key], [ox, oz] = origin;
-      exteriorHeight = (x, z) => {
-        const u = ox + x, v = oz + z;
+      const residual = (u, v) => {
         const broad = noise(u / 36, v / 36, seed) - .5;
         const ridge = key === 'montana' ? .5 - 2 * abs(broad) : broad;
         return large * ridge + medium * (noise(u / 12, v / 12, seed + 7) - .5) + small * (noise(u / 4, v / 4, seed + 13) - .5);
       };
+      if (regional) {
+        const {datumElevationM, sampleHeightMetric} = relief;
+        if (!Number.isFinite(datumElevationM) || typeof sampleHeightMetric !== 'function')
+          throw new RangeError('El relieve regional requiere un datum finito y un muestreador métrico');
+        // Validar los mismos offsets que usa raw antes de muestrear la grilla.
+        regionalOrigin = [ox, oz];
+        const half = size / 2;
+        for (const center of regionalOrigin) {
+          let previous = center - half;
+          const end = center + half;
+          if (!Number.isFinite(previous) || !Number.isFinite(end) || !(previous < center && center < end))
+            throw new RangeError('Límites regionales no representables');
+          for (let i = 1; i <= size / step; i++) {
+            const current = center + (i * step - half);
+            if (!Number.isFinite(current) || current <= previous || current > end)
+              throw new RangeError('Grilla regional no representable');
+            previous = current;
+          }
+        }
+        // Cota regional en metros y datum común a los vecinos. El detalle local es procedural.
+        exteriorHeight = (x, z) => {
+          const u = ox + x, v = oz + z, elevation = sampleHeightMetric(u, v);
+          if (!Number.isFinite(elevation)) throw new RangeError('Cota regional inválida');
+          const y = elevation - datumElevationM + residual(u, v);
+          if (!Number.isFinite(Math.fround(y))) throw new RangeError('Altura regional fuera de rango');
+          return y;
+        };
+      } else {
+        exteriorHeight = (x, z) => residual(ox + x, oz + z);
+      }
     }
     const n = Math.ceil(size / step) + 1, half = size / 2, Y = new Float32Array(n * n), tone = new Uint8Array(n * n);
     const polygonWaters = marks.filter(m => m.kind === 'agua_poligono').map(m => {
@@ -203,7 +238,7 @@
     }
     const terrainMarks = marks.some(m=>m.kind==='superficie_poligono')?marks.filter(m=>m.kind!=='superficie_poligono'):marks;
     // El borde del camino comparte el espacio del relieve incluso en el margen de la ventana.
-    const [roadX, roadZ] = exteriorRelief?.origin ?? [0, 0];
+    const [roadX, roadZ] = regionalOrigin ?? exteriorRelief?.origin ?? [0, 0];
     const raw = (x, z) => {
       let roadInfluence = 0;
       let y = exteriorHeight ? exteriorHeight(x, z) :
