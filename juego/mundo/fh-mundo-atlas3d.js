@@ -1121,7 +1121,8 @@
       const dz = (next.z - origin.z) / spacing;
       // Limitar el encuadre en ambos ejes axiales incluso en pantallas anchas.
       const depth = next.height / tilt;
-      const scale = detail ? Math.max(next.height * next.zoom / 5.5, Math.hypot(next.width, depth) / 13) :
+      const scale = detail ? Math.max(next.height * next.zoom / 5.5,
+        Math.hypot(next.width, depth) / (terrainDetail.fitRegion === true ? 20 : 13)) :
         Math.max(168 * next.zoom, (next.width + depth * radius) / 16,
         depth * 2 * radius / 16);
       const halfWidth = next.width / (2 * scale);
