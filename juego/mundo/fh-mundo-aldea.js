@@ -194,8 +194,66 @@
     const flat=([x,z],w,d,yaw=0)=>marks.push({kind:'llano',x,z,w,d,yaw,y:0,soft:upland?1.4:3});
     return {things,marks,spots,signs,add,sign,point,flat};
   }
+  function marketScope(node, plan) {
+    const {key,geometry,environment,urbanAreaTargetM2,scale}=plan;
+    if (node?.type!=='pueblo' || node.cityLayoutId!=null || !Array.isArray(node.waterIds) || node.waterIds.length ||
+        !Array.isArray(geometry?.water) || geometry.water.length || typeof key!=='string' ||
+        !Number.isInteger(urbanAreaTargetM2) || urbanAreaTargetM2<80000 || urbanAreaTargetM2>250000 ||
+        !Number.isFinite(scale) || scale<=0) return false;
+    let identity;
+    try { identity=JSON.parse(key); } catch { return false; }
+    if (!Array.isArray(identity) || identity.length!==11) return false;
+    const [worldId,id,seed,climate,elevation,layout,biome,type,population,template,area]=identity;
+    return worldId==='eirden' && id===node.id && seed===(node.variantSeed??null) &&
+      climate===environment?.climate && elevation===environment?.elevation && layout==null &&
+      biome===(node.biome??null) && type==='pueblo' && population===(node.population??null) &&
+      template===false && area?.urbanAreaTargetM2===urbanAreaTargetM2 && area.scale===scale;
+  }
+  function reservedMarket({geometry,scale}) {
+    const {marketReserve:m,protectedAreas:areas,roadGraph:g}=geometry;
+    const pair=a=>Array.isArray(a) && a.length===2 && Object.hasOwn(a,0) && Object.hasOwn(a,1);
+    const normalized=p=>pair(p) && p.every(v=>Number.isFinite(v) && v>=0 && v<=1);
+    const same=(p,q)=>normalized(p) && normalized(q) && p[0]===q[0] && p[1]===q[1];
+    const matches=(ring,expected)=>Array.isArray(ring) && ring.length===4 &&
+      expected.every((p,i)=>Object.hasOwn(ring,i) && same(ring[i],p));
+    const sites=geometry.landmarks.filter(l=>l.type==='mercado');
+    if (m?.type!=='mercado' || sites.length!==1 || !same(m.landmark,sites[0].position) ||
+        !Number.isFinite(scale) || scale<=0 || geometry.blocked || !normalized(g?.plazaCenter) ||
+        !Array.isArray(g.links) || !Array.isArray(g.points) || !Array.isArray(areas) || areas.length<3 ||
+        !pair(m.access) || !pair(m.accessExclusions) || m.access[0]?.link===m.access[1]?.link) return null;
+
+    // Reconstruir el cuadrado y las franjas con el mismo orden de esquinas que U6c.
+    const [x,z]=m.landmark.map(v=>(v-.5)*scale), norm=p=>p.map(v=>v/scale+.5);
+    const square=[[x-10,z-10],[x-10+20,z-10],[x-10+20,z-10+20],[x-10,z-10+20]].map(norm);
+    if (!matches(m.polygon,square) || !matches(areas.at(-3),square)) return null;
+    const [dx,dz]=g.plazaCenter.map(v=>(v-.5)*scale);
+    const axis=abs(dx-x)>=abs(dz-z)?0:1, sign=Math.sign(axis===0?dx-x:dz-z);
+    if (!sign) return null;
+    const valid=[13.5,14.5,15.5].some(depth=>[-6,6].every((offset,i)=>{
+      const a=m.access[i];
+      if (a?.widthMeters!==2 || !Number.isSafeInteger(a.link) || a.link<0 || a.link>=g.links.length) return false;
+      const edge=g.links[a.link];
+      if (!pair(edge) || !edge.every(k=>Number.isSafeInteger(k) && k>=0 && k<g.points.length && normalized(g.points[k])) ||
+          same(g.points[edge[0]],g.points[edge[1]]) || !edge.some(k=>same(g.points[k],a.from))) return false;
+      // Desde fuera cruza el borde a 10 m y termina 3 m dentro de la reserva.
+      const at=d=>axis===0?[x+sign*d,z+offset]:[x+offset,z+sign*d];
+      const from=at(depth), to=at(7);
+      const corner=(p,delta)=>{
+        const q=[...p];
+        q[1-axis]+=delta;
+        return norm(q);
+      };
+      const strip=[corner(to,-1),corner(from,-1),corner(from,1),corner(to,1)];
+      return same(a.from,norm(from)) && same(a.to,norm(to)) &&
+        matches(m.accessExclusions[i],strip) && matches(areas[areas.length-2+i],strip);
+    }));
+    return valid?m:null;
+  }
   function siteObstacles(node, plan, {project,segments}, opts={}) {
     const {geometry,scale,environment} = plan;
+    const marketPilot=plan.cacheKey==='graph-area-market-v1:'+plan.key;
+    const market=marketPilot && marketScope(node,plan) && reservedMarket(plan);
+    if (marketPilot && !market) throw new TypeError('invalid_market_reservation');
     const {zone,cold,upland,seed} = opts.draft ?? siteParams(node,plan);
     const {huesar} = opts;
     const Z=ZONES[zone], L=logic(environment.temperatureC), to=p=>p.map(v=>(v-.5)*scale);
@@ -237,6 +295,20 @@
       if (l.type==='muelle') add('muelle',at,{y:.1,w:3,d:8});
       else if (['castillo','ciudadela','fortaleza','torre'].includes(l.type)) add('torre',at,{r:3.7,h:11,roof:Z.roofs[0]});
       else if (l.type==='mercado') {
+        if (market) {
+          const [a,b]=market.access.map(entry=>to(entry.from));
+          const dx=(a[0]+b[0])/2-at[0], dz=(a[1]+b[1])/2-at[1], length=hypot(dx,dz);
+          const nx=dx/length, nz=dz/length, yaw=atan2(nx,nz);
+          marks.push({kind:'superficie_poligono',material:'piedra',rings:[market.polygon.map(to)]});
+          for (const [j,offset] of [-6,0,6].entries()) {
+            const x=at[0]-6.5*nx-offset*nz, z=at[1]-6.5*nz+offset*nx;
+            const name='puesto.mercado.'+(j+1);
+            add('puesto',[x,z],{yaw,seed:i+j+1,vende:['fruta','verdura']});
+            point(name,[x-.5*nx,z-.5*nz],yaw);
+            point(name+'.frente',[x+1.8*nx,z+1.8*nz],yaw+PI);
+          }
+          continue;
+        }
         const n=node.type==='ciudad'?5:3;
         for(let j=0;j<n;j++) add('puesto',[at[0]+(j-(n-1)/2)*2.8,at[1]],{yaw:0,seed:i+j+1,vende:['fruta','verdura']});
       } else if (l.type==='granja') {
@@ -257,7 +329,7 @@
         } else add(l.type==='plaza'?'fuente':'banco',at);
       }
     }
-    return {things,marks,spots,signs,gates};
+    return {things,marks,spots,signs,gates,...(market && {marketAccess:market.access})};
   }
   function roadContext(node, plan, api, Lugar, options={}) {
     const raw=landDraft(node,plan);
@@ -917,6 +989,10 @@
   }
 
   function worldSite(node, waters, sessionKey, plan, api) {
+    if (plan.cacheKey==='graph-area-market-v1:'+plan.key &&
+        (!Array.isArray(waters) || waters.length || !marketScope(node,plan))) {
+      throw new TypeError('invalid_market_reservation');
+    }
     // plan.key conserva la semilla. El prefijo separa las variantes de las claves JSON originales.
     const {cacheKey} = plan;
     if (cacheKey != null && (typeof cacheKey !== 'string' || !cacheKey.trim())) throw new TypeError('cacheKey debe ser una cadena no vacía');
@@ -973,6 +1049,10 @@
     marks.push(...polygons);
     const wet=p=>polygons.some(w=>contains(w.polygon,p));
     const obstacles=siteObstacles(node,plan,api,{draft,huesar});
+    if (obstacles.marketAccess) {
+      if (!graph) throw new TypeError('invalid_market_reservation');
+      for (const access of obstacles.marketAccess) path(to(access.from),to(access.to),2);
+    }
     if(plazaCenter) {
       const [x,z]=to(plazaCenter);
       const plaza=obstacles.marks.find(m=>m.kind==='llano' && m.w===10 && m.d===10 && hypot(m.x-x,m.z-z)<1e-7);
