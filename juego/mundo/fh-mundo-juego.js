@@ -83,6 +83,32 @@
     })().catch(error => { hexModules = null; throw error; });
     return hexModules;
   }
+  async function restoreTaggedWorld(saved, {clock, market, signal}) {
+    signal?.throwIfAborted();
+    if (saved?.worldId !== 'eirden' || saved.mode !== 'eirden' || typeof saved.nodeId !== 'string' ||
+        !Object.hasOwn(saved, 'hexJourney') || saved.hexJourney?.calibrationId !== 'eirden21-scale4687.5-v2') {
+      throw new Error('Partida de Eirden inválida');
+    }
+    await loadHexModules();
+    for (const [name, file] of [
+      ['FHMundoHexProveedor', 'fh-mundo-hex-proveedor.js'],
+      ['FHMundoHexSession', 'fh-mundo-hex-session.js']
+    ]) {
+      signal?.throwIfAborted();
+      if (!root[name]) await loadWorldScript(file);
+      if (!root[name]) throw new Error('No se pudo iniciar ' + file);
+    }
+    signal?.throwIfAborted();
+    return await root.FHMundoHexSession.restoreCampaign({
+      dataUrl: new URL('data/', modulesUrl), MAP: root.FHMundoMapa, PT, storage: root.localStorage, saved,
+      fetch: root.fetch.bind(root),
+      sha256: async bytes => Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256', bytes)),
+        b => b.toString(16).padStart(2, '0')).join(''),
+      engine: root.FHMundoSimulacion, travel: root.FHMundoViaje, hex: root.FHMundoHex,
+      providerFactory: root.FHMundoHexProveedor, carga: root.FHMundoAtlasCarga,
+      terrain: root.FHMundoAtlasTerreno, Red: root.FHMundoRed, clock, market, signal
+    });
+  }
   function hexTravelEnabled() {
     if (new URLSearchParams(root.location.search).get('hexViaje') === '1') return true;
     try {
