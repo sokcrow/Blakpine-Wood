@@ -228,5 +228,124 @@
     return {cols, rows, latitudeDeg, temperatureSeaLevelC, humidity01};
   }
 
-  return Object.freeze({classifyExterior, profiles, classifyClimate, buildClimateFields});
+  function validateCoastalRelief(relief) {
+    const {cols, rows, widthM, heightM, elevations, seaMask, coastMask,
+      belowSeaEnclosed, metrics} = relief;
+    if (![cols, rows].every(n => Number.isInteger(n) && n >= 24 && n <= 128))
+      throw new RangeError('Dimensiones enteras de 24 a 128 requeridas');
+    const {stepXM, stepZM} = metrics;
+    const diagonal = Math.hypot(stepXM, stepZM);
+    const maxDistance = Math.min(cols - 1, rows - 1) * diagonal +
+      Math.max(cols - rows, 0) * stepXM + Math.max(rows - cols, 0) * stepZM;
+    if (![widthM, heightM, widthM * heightM, stepXM, stepZM, stepXM * stepZM, diagonal, maxDistance]
+        .every(n => Number.isFinite(n) && n > 0) ||
+        widthM > 1e9 || heightM > 1e9 ||
+        stepXM !== widthM / cols || stepZM !== heightM / rows)
+      throw new RangeError('Geometría del relieve inválida');
+
+    function validateCenters(step, count) {
+      if (step / 2 === 0) throw new RangeError('Semipaso del relieve nulo');
+      let previous = 0;
+      for (let i = 0; i < count; i++) {
+        const center = (i + 0.5) * step;
+        if (!Number.isFinite(center) || center <= previous)
+          throw new RangeError('Centros del relieve inválidos');
+        previous = center;
+      }
+    }
+    validateCenters(stepXM, cols);
+    validateCenters(stepZM, rows);
+
+    const size = cols * rows;
+    if (!(elevations instanceof Float64Array) || elevations.length !== size ||
+        ![seaMask, coastMask, belowSeaEnclosed].every(mask =>
+          mask instanceof Uint8Array && mask.length === size))
+      throw new TypeError('Alturas o máscaras de relieve inválidas');
+
+    // Reconstruir el mar desde las alturas, sin confiar en las máscaras recibidas.
+    const sea = new Uint8Array(size);
+    const queue = new Uint32Array(size);
+    let seaCount = 0, coastCount = 0, belowSeaEnclosedCount = 0;
+    function visit(i) {
+      if (!sea[i] && elevations[i] <= 0) {
+        sea[i] = 1;
+        queue[seaCount++] = i;
+      }
+    }
+    for (let i = 0; i < size; i++) {
+      if (!Number.isFinite(elevations[i])) throw new RangeError('Altura no finita');
+      if (i < cols || i >= size - cols || i % cols === 0 || i % cols === cols - 1) {
+        if (elevations[i] > 0) throw new RangeError('El borde del relieve debe ser marino');
+        visit(i);
+      }
+    }
+    for (let head = 0; head < seaCount; head++) {
+      const i = queue[head];
+      if (i % cols > 0) visit(i - 1);
+      if (i % cols < cols - 1) visit(i + 1);
+      if (i >= cols) visit(i - cols);
+      if (i + cols < size) visit(i + cols);
+    }
+    for (let i = 0; i < size; i++) {
+      // Toda celda positiva es interior, con sus cuatro vecinos definidos.
+      const coast = elevations[i] > 0 && (sea[i - 1] || sea[i + 1] || sea[i - cols] || sea[i + cols]);
+      const enclosed = elevations[i] <= 0 && !sea[i];
+      if (seaMask[i] !== sea[i] || coastMask[i] !== Number(coast) ||
+          belowSeaEnclosed[i] !== Number(enclosed))
+        throw new RangeError('Máscaras incompatibles con las alturas');
+      if (coast) coastCount++;
+      if (enclosed) belowSeaEnclosedCount++;
+    }
+    const landAboveSeaCount = size - seaCount - belowSeaEnclosedCount;
+    const counts = {sea: seaCount, coast: coastCount, belowSeaEnclosed: belowSeaEnclosedCount,
+      landAboveSea: landAboveSeaCount};
+    for (const [name, count] of Object.entries(counts)) {
+      if (metrics[name + 'Count'] !== count || metrics[name + 'Ratio'] !== count / size)
+        throw new RangeError('Métricas incompatibles con el relieve');
+    }
+    return diagonal;
+  }
+
+  /** Distancia octil entre centros de celdas y peso de la franja costera marina. */
+  function buildCoastalEcotone({relief, coastBandM} = {}) {
+    if (!Number.isFinite(coastBandM) || coastBandM <= 0)
+      throw new RangeError('La franja costera debe ser positiva y finita');
+    const diagonal = validateCoastalRelief(relief);
+    const {cols, rows, metrics: {stepXM, stepZM}, coastMask, seaMask} = relief;
+    const size = cols * rows;
+    const coastDistanceM = new Float64Array(size);
+    const coast01 = new Float64Array(size);
+    for (let i = 0; i < size; i++) coastDistanceM[i] = coastMask[i] ? 0 : Infinity;
+
+    // Cada barrido usa el vecino lateral previo y tres de la fila anterior.
+    // El mar también transmite distancias hasta terminar ambos barridos.
+    for (const direction of [1, -1]) {
+      const stride = direction * cols;
+      let i = direction === 1 ? 0 : size - 1;
+      for (let z = 0; z < rows; z++) {
+        for (let x = 0; x < cols; x++, i += direction) {
+          let d = coastDistanceM[i];
+          if (x > 0) d = Math.min(d, coastDistanceM[i - direction] + stepXM);
+          if (z > 0) {
+            const prev = i - stride;
+            d = Math.min(d, coastDistanceM[prev] + stepZM);
+            if (x > 0) d = Math.min(d, coastDistanceM[prev - direction] + diagonal);
+            if (x < cols - 1) d = Math.min(d, coastDistanceM[prev + direction] + diagonal);
+          }
+          coastDistanceM[i] = d;
+        }
+      }
+    }
+    for (let i = 0; i < size; i++) {
+      if (seaMask[i]) {
+        coastDistanceM[i] = 0;
+        continue;
+      }
+      const t = Math.min(1, coastDistanceM[i] / coastBandM);
+      coast01[i] = 1 - t * t * (3 - 2 * t);
+    }
+    return {cols, rows, coastDistanceM, coast01};
+  }
+
+  return Object.freeze({classifyExterior, profiles, classifyClimate, buildClimateFields, buildCoastalEcotone});
 });
