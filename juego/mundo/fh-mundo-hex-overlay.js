@@ -617,7 +617,10 @@
       view?.dispose();
       view = null;
       view = atlas.create({ THREE, canvas, hex, ...area.origin, ...size(), landscape: true,
-        getCell: area.getCell, terrainDetail: {...area.terrainDetail,fitRegion:true},
+        getCell: area.getCell, terrainDetail: {
+          ...area.terrainDetail, fitRegion: true,
+          ...(pilot ? { toonLandscape: true, coastFoam: true } : {})
+        },
         ...(visibleFeatures ? { features: visibleFeatures } : {}),
         ...(miniature ? { makeMiniature, releaseMiniature } : {}) });
       setHero(area.point);
