@@ -562,7 +562,7 @@
         const isolatedId = 'abierto-' + PT.sum(JSON.stringify([worldId, node.id, urbanAreaTargetM2])) + '-qa-' + variant;
         const map = Aldea.worldSite(node, [], isolatedId, plan, planner);
         if (map?.id !== isolatedId) return fail('invalid_site');
-        return {ok:true, map, plan};
+        return {ok:true, map:urbanCoveragePilot ? {...map,memoHouseGrid:true} : map, plan};
       }
       const candidate = planner.plan(worldId, node, null, {
         terrainFor:() => ctx.sampler, clearCorridor:ctx.clearCorridor,
