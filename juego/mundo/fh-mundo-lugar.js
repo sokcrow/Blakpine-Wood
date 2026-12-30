@@ -760,9 +760,41 @@
   }
   /* Casa de entramado. Se describe con medidas y opciones; devuelve sus partes por separado para poder abrirla como casa de muñecas. */
   const KEEPS = /^(baul|soporte|table|banco_taller)$/; // donde se puede dejar el equipo
-  function house({privateWindows = false, x, z, y = 0, yaw = 0, w = 7, d = 6, floors = 1, high = 2.7, pitch = .78, doors = [{side: 0, at: .5}], windows = [], ivy = [], ladder = null, chimney = true, seed = 1, tone = '#d9c7a0', roof = '#8a5a3c', open = false, table = true, inside = 'plano', furnish = null, vuelo = 0, buhardas = [], cumbre = 'x', roseton = false, contrafuertes = [], postigos = true, hogar = null, tabiques = [], rooms = []} = {}) {
+  function house({thresholdSupports, privateWindows = false, x, z, y = 0, yaw = 0, w = 7, d = 6, floors = 1, high = 2.7, pitch = .78, doors = [{side: 0, at: .5}], windows = [], ivy = [], ladder = null, chimney = true, seed = 1, tone = '#d9c7a0', roof = '#8a5a3c', open = false, table = true, inside = 'plano', furnish = null, vuelo = 0, buhardas = [], cumbre = 'x', roseton = false, contrafuertes = [], postigos = true, hogar = null, tabiques = [], rooms = []} = {}, thresholdTerrain) {
     const leaves = [], inward = (A, B) => { const w = hypot(B[0] - A[0], B[1] - A[1]), n = [(B[1] - A[1]) / w, -(B[0] - A[0]) / w]; return (x - A[0]) * n[0] + (z - A[1]) * n[1] >= 0 ? 1 : -1; }; // opens: 'dentro', 'fuera' o los dos lados
     if (floors < 2) vuelo = 0; const shutters = [], P = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; }, t = .24, W = w / 2, D = d / 2, DV = D + vuelo, SH = ['#4f6b52', '#7a4a3c', '#4d6480', '#8a6a3c'][seed % 4], raw = {mat: 'yeso', ink: false}, dark = {mat: 'yeso', tint: '#2f3a44', ghost: true}, corner = [[-W, -D], [W, -D], [W, D], [-W, D]], part = {shell: [], roof: [], floor: [], inside: []}, seats = [], stores = [], slots = [], keep = {}, spots = {}, stone = {mat: 'piedra', tint: '#a49c90'}, plaster = {mat: 'yeso', tint: tone}, beam = {mat: 'madera', tint: '#6d4a30', ghost: true}, sill = {mat: 'madera', tint: '#6d4a30'}, upper = [[-W, -D], [W, -D], [W, DV], [-W, DV]], top = y + floors * high;
+    const selected = new Set();
+    let sample;
+    if (thresholdSupports !== undefined) {
+      if (!thresholdTerrain || !Array.isArray(thresholdSupports) || !thresholdSupports.length ||
+          !Array.isArray(doors) || ![x, y, z, yaw, w, d, floors].every(Number.isFinite) || w <= 0 || d <= 0 || floors < 1)
+        throw new RangeError('thresholdSupports requiere una casa regional y una lista de puertas');
+      for (let i = 0; i < thresholdSupports.length; i++) {
+        const index = thresholdSupports[i];
+        if (!Object.hasOwn(thresholdSupports, i) || !Number.isInteger(index) || index < 0 || index >= doors.length ||
+            !Object.hasOwn(doors, index) || selected.has(index))
+          throw new RangeError('Índice de thresholdSupports inválido o repetido');
+        const o = doors[index], width = o?.w ?? 1.15, height = o?.h ?? 2.15;
+        if (!o || !Number.isInteger(o.side) || o.side < 0 || o.side > 3 || o.leaf === false || o.inner ||
+            !Number.isFinite(o.at) || !Number.isFinite(width) || width <= .05 || !Number.isFinite(height) || height <= .07 ||
+            min(o.at, 1 - o.at) * (o.side % 2 ? d : w) < width / 2)
+          throw new RangeError('thresholdSupports requiere una puerta exterior con hoja');
+        selected.add(index);
+      }
+      sample = thresholdTerrain(x, y, z, yaw, w, d);
+    }
+    function threshold(leaf) {
+      const [dx, dz] = leaf.dir, nx = dz, nz = -dx;
+      const cx = leaf.hinge[0] + dx * leaf.w / 2, cz = leaf.hinge[1] + dz * leaf.w / 2;
+      const at = (u, v) => sample(cx + nx * v + dx * u, cz + nz * v + dz * u);
+      const baseY = at(0, .35) - .03, topY = y + .09, height = topY - baseY;
+      if (!(height > 0 && height <= .4)) throw new RangeError('Altura de umbral inválida');
+      for (const u of [-leaf.w / 2, 0, leaf.w / 2]) for (const v of [.325 - .4, .325, .325 + .4]) {
+        const groundY = at(u, v);
+        if (groundY < baseY || groundY >= topY) throw new RangeError('Umbral sin contacto con el terreno');
+      }
+      return F.box(cx + nx * .325, baseY, cz + nz * .325, leaf.w, height, .8, Math.atan2(nx, nz), {...stone, tint: '#b3aa9c'});
+    }
     part.floor.push(F.box(x, y - .6, z, w + .16, .66, d + .16, yaw, {...stone, tint: '#8f877c'}), F.box(x, y + .04, z, w - .3, .05, d - .3, yaw, {mat: 'tabla', tint: '#a9784c'}));
     for (let s = 0; s < 4; s++) {
       const face = q => { const a = q[s], b = q[(s + 1) % 4], long = hypot(b[0] - a[0], b[1] - a[1]), dir = [(b[0] - a[0]) / long, (b[1] - a[1]) / long]; return {a, b, long, Pa: P(...a), Pb: P(...b), dir, out: [dir[1], -dir[0]]}; }, base = face(corner), {a, b, long, dir, out} = base;
@@ -770,7 +802,21 @@
         const {a, b, long, Pa, Pb, dir, out} = f ? face(upper) : base;
         const y0 = y + .06 + f * high, H = high - .06 * (f ? 0 : 1) - (f ? 0 : 0), holes = [...(f ? [] : doors.filter(o => o.side === s).map(o => ({at: o.at * long, w: o.w || 1.15, y: 0, h: o.h || 2.15}))), ...windows.filter(o => o.side === s && (o.floor || 0) === f).map(o => ({at: o.at * long, w: o.w || .95, y: o.y ?? .95, h: o.h || 1.05}))];
         const low = f ? 0 : .62; if (low) part.shell.push(...wall(Pa, Pb, y0, low, t + .08, holes.map(o => ({...o, h: o.y < low ? o.h : 0, y: o.y < low ? o.y : low})).filter(o => o.h > 0), {...stone, ink: false})); part.shell.push(...wall(Pa, Pb, y0 + low, y + (f + 1) * high - y0 - low, t, holes.map(o => ({...o, y: max(0, o.y - low), h: o.h - max(0, low - o.y)})), {...plaster, ink: false, grip: f ? 'liso' : undefined}, sill));
-        if (!f) for (const o of doors) if (o.side === s && o.leaf !== false) { const u = o.at * long, w = (o.w || 1.15) - .05, A = P(a[0] + dir[0] * (u - w / 2), a[1] + dir[1] * (u - w / 2)), B = P(a[0] + dir[0] * (u + w / 2), a[1] + dir[1] * (u + w / 2)); leaves.push({hinge: A, dir: [(B[0] - A[0]) / w, (B[1] - A[1]) / w], y: y + .1, w, h: (o.h || 2.15) - .07, only: o.opens === 'dentro' ? inward(A, B) : o.opens === 'fuera' ? -inward(A, B) : 0, lock: o.lock || 0}); }
+        const supports = new Map();
+        if (!f) {
+          let doorIndex = 0;
+          for (const [index, o] of doors.entries()) {
+            if (o.side !== s) continue;
+            const hole = holes[doorIndex++];
+            if (o.leaf === false) continue;
+            const u = o.at * long, w = (o.w || 1.15) - .05;
+            const A = P(a[0] + dir[0] * (u - w / 2), a[1] + dir[1] * (u - w / 2));
+            const B = P(a[0] + dir[0] * (u + w / 2), a[1] + dir[1] * (u + w / 2));
+            const leaf = {hinge: A, dir: [(B[0] - A[0]) / w, (B[1] - A[1]) / w], y: y + .1, w, h: (o.h || 2.15) - .07, only: o.opens === 'dentro' ? inward(A, B) : o.opens === 'fuera' ? -inward(A, B) : 0, lock: o.lock || 0};
+            leaves.push(leaf);
+            if (selected.has(index)) supports.set(hole, leaf);
+          }
+        }
         // Entramado: postes, travesaños y riostras por fuera; son adorno, no estorban.
         // Cada pieza sobresale distinto (riostra < poste < travesaño): así ninguna queda en el mismo plano que otra.
         const shut = o => postigos && o.y > low && o.w < 1.25 && o.w > .7 && o.at - o.w > .3 && o.at + o.w < long - .3, near = (u, m = .22) => holes.some(o => abs(u - o.at) < o.w / 2 + (shut(o) ? .52 : m)), at = (u, h, k = 0) => { const q = P(a[0] + dir[0] * u + out[0] * (t / 2 + k), a[1] + dir[1] * u + out[1] * (t / 2 + k)); return [q[0], h, q[1]]; }, wy = Math.atan2(Pb[0] - Pa[0], Pb[1] - Pa[1]) - PI / 2, slabAt = (u, y0, ww, h, thick, k, more) => { const q = at(u, y0, k); return F.box(q[0], y0, q[2], ww, h, thick, wy, more); }, yb = y0 + low, yt = y + (f + 1) * high, n = max(2, Math.round(long / 1.7)), step = long / n, bar = (u, v, h, tall, thick) => slabAt((u + v) / 2, h, v - u, tall, thick, 0, beam);
@@ -799,7 +845,7 @@
         // Postigos abiertos y, arriba, macetas con flor.
         for (const o of holes) if (shut(o)) { if (!privateWindows) part.shell.push(...shutters.find(w => w.hole === o).open); if (f && s === 2) { part.shell.push(slabAt(o.at, y0 + o.y - .24, o.w, .17, .2, .15, {mat: 'tabla', tint: '#8f6238', ghost: true})); for (let i = 0; i < 4; i++) part.shell.push(slabAt(o.at + (i - 1.5) * o.w * .23, y0 + o.y - .07, .16, .12, .15, .15, {mat: 'hoja', tint: ['#c8503c', '#e0b34a', '#6d9645', '#c8503c'][(i + seed) % 4], ghost: true})); } }
         // Escalón de la puerta.
-        if (!f) for (const o of holes) if (o.y === 0) part.shell.push(slabAt(o.at, y - .14, o.w + .3, .15, .5, .3, {...stone, tint: '#b3aa9c', ghost: true}));
+        if (!f) for (const o of holes) if (o.y === 0) part.shell.push(supports.has(o) ? threshold(supports.get(o)) : slabAt(o.at, y - .14, o.w + .3, .15, .5, .3, {...stone, tint: '#b3aa9c', ghost: true}));
         // El piso de arriba vuela sobre la calle: ménsulas que lo sostienen.
         if (f === 1 && s === 2 && vuelo) for (let i = 0; i <= n; i++) { const u = clamp(long * i / n, .16, long - .16), q = (k, h) => at(u, h, k - vuelo); part.shell.push(F.beam(q(.03, yb - .72), q(vuelo - .1, yb - .16), .1, .12, beam)); }
       }
@@ -985,8 +1031,22 @@
   /* Junta un lugar: things [{kind, ...}] en cualquier posición. Cada cosa sin y se posa en el terreno. */
   function place(spec) {
     const animals=[], stores = [], slots = [], homes = [], land = terrain(spec.land), holes = [], pools = [], falls = [], canals = [], ground = (x, z) => { for (const h of holes) if (abs(x - h.x) < h.r && abs(z - h.z) < h.r && hypot(x - h.x, z - h.z) < h.r) return {y: h.y, n: [0, 1, 0]}; return land.ground(x, z); }, space = F.space({ground}), groups = [], houses = [], seats = [], spots = {...(spec.spots || {})}, grass = [], lamps = [], hearths = [], racks = [], plots = [], works = [], light = (p, more) => lamps.push({p, tone: [1, .62, .27], on: false, bright: 15 * .3048, dim: 45 * .3048, house: null, ...more}); let serial = 0;
+    function thresholdTerrain(x, y, z, yaw, w, d) {
+      const halo = land.step * (abs(cos(yaw)) + abs(sin(yaw)));
+      const mark = spec.land?.marks?.find(m => m.kind === 'llano' && m.x === x && m.z === z &&
+        (m.yaw === undefined ? 0 : m.yaw) === yaw && Number.isFinite(m.y) && abs(m.y - (y - .1)) <= 1e-6 &&
+        Number.isFinite(m.w) && Number.isFinite(m.d) && m.w >= w + .16 + 2 * halo && m.d >= d + .16 + 2 * halo);
+      if (spec.land?.regionalRelief === undefined || !mark) throw new RangeError('thresholdSupports requiere un llano regional que cubra la casa y su halo');
+      return (px, pz) => {
+        if (!Number.isFinite(px) || !Number.isFinite(pz) || abs(px) > land.half || abs(pz) > land.half)
+          throw new RangeError('Umbral fuera del sector');
+        const groundY = land.ground(px, pz).y;
+        if (!Number.isFinite(groundY) || land.water(px, pz) !== -Infinity) throw new RangeError('Terreno de umbral inválido o mojado');
+        return groundY;
+      };
+    }
     for (const item of spec.things || []) {
-      if (item.kind === 'casa') { const y = item.y ?? land.ground(item.x, item.z).y + .1, commercial = !!item.id && (!!spec.shops?.[item.id] || spec.people?.some(p => p.shop === item.id || p.staff === item.id)), privateWindows = !!item.id && !/templo|capilla|iglesia|cuartel|castillo/.test(item.id) && !item.rooms?.length && !commercial && (spec.people?.some(p => p.home === item.id) || spec.city && item.furnish?.some(f => f.kind === "cama")) && !spec.people?.some(p => p.watch && p.home === item.id), h = house({...item, y, privateWindows: privateWindows || commercial}); h.privateWindows = privateWindows; h.commercial = commercial; h.id = item.id || null; h.name = item.name; houses.push(h); for (const v of h.seats) seats.push(Object.assign(v, {house: h})); stores.push(...h.stores); for (const s of h.slots) slots.push(Object.assign(s, {house: h})); if (h.keep.vat) homes.push({id: h.id, house: h, ...h.keep}); for (const k in h.spots) spots[k] = h.spots[k]; for (const q of h.hearths) hearths.push(q.r ? Object.assign(q, {house: h}) : q); hangLamps(h, item, light); space.add(h.colliders); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h, room: v.room || null})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
+      if (item.kind === 'casa') { const y = item.y ?? land.ground(item.x, item.z).y + .1, commercial = !!item.id && (!!spec.shops?.[item.id] || spec.people?.some(p => p.shop === item.id || p.staff === item.id)), privateWindows = !!item.id && !/templo|capilla|iglesia|cuartel|castillo/.test(item.id) && !item.rooms?.length && !commercial && (spec.people?.some(p => p.home === item.id) || spec.city && item.furnish?.some(f => f.kind === "cama")) && !spec.people?.some(p => p.watch && p.home === item.id), h = house({...item, y, privateWindows: privateWindows || commercial}, thresholdTerrain); h.privateWindows = privateWindows; h.commercial = commercial; h.id = item.id || null; h.name = item.name; houses.push(h); for (const v of h.seats) seats.push(Object.assign(v, {house: h})); stores.push(...h.stores); for (const s of h.slots) slots.push(Object.assign(s, {house: h})); if (h.keep.vat) homes.push({id: h.id, house: h, ...h.keep}); for (const k in h.spots) spots[k] = h.spots[k]; for (const q of h.hearths) hearths.push(q.r ? Object.assign(q, {house: h}) : q); hangLamps(h, item, light); space.add(h.colliders); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h, room: v.room || null})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
       if (item.kind === 'pasto') { grass.push(item); continue; }
       if (item.kind === 'puerta') { const [u, v] = F.turned(1, 0, item.yaw || 0), w = item.w || 1.1; space.doors.push(G.create(space, {...item, hinge: [item.x - u * w / 2, item.z - v * w / 2], dir: [u, v], y: item.y ?? land.ground(item.x, item.z).y})); continue; }
       // Canal: una zanja angosta de piedra a ras del suelo; el agua se ve, y encima se camina.
