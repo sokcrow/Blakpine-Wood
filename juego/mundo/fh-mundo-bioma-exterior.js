@@ -164,5 +164,69 @@
     return {ok: true, temperatureC, dominant, weights, snowPotential: temperatureC <= 0};
   }
 
-  return Object.freeze({classifyExterior, profiles, classifyClimate});
+  function mix32(value) {
+    value = Math.imul(value ^ (value >>> 16), 0x7feb352d);
+    value = Math.imul(value ^ (value >>> 15), 0x846ca68b);
+    return (value ^ (value >>> 16)) >>> 0;
+  }
+
+  function climateNoise(seed, salt) {
+    // Incorporar también los bits altos y el signo de la semilla segura.
+    const channel = mix32(seed ^ mix32(Math.floor(seed / 0x100000000) ^ salt));
+    function lattice(x, y) {
+      return mix32(channel ^ Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca77))
+        / 0xffffffff * 2 - 1;
+    }
+    const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+    const lerp = (a, b, t) => a + (b - a) * t;
+
+    return function fbm(u, v) {
+      let sum = 0;
+      for (let frequency = 1; frequency <= 8; frequency *= 2) {
+        const x = u * frequency;
+        const y = v * frequency;
+        const i = Math.floor(x);
+        const j = Math.floor(y);
+        const tx = fade(x - i);
+        const ty = fade(y - j);
+        const top = lerp(lattice(i, j), lattice(i + 1, j), tx);
+        const bottom = lerp(lattice(i, j + 1), lattice(i + 1, j + 1), tx);
+        sum += lerp(top, bottom, ty) / frequency;
+      }
+      return sum / (1 + .5 + .25 + .125);
+    };
+  }
+
+  // Clima sintético para Generar. No representa mediciones de Eirden.
+  function buildClimateFields({cols, rows, latitudeNorthDeg, latitudeSouthDeg,
+    temperatureSeed, humiditySeed}) {
+    if (![cols, rows].every(size => Number.isInteger(size) && size >= 24 && size <= 128))
+      throw new RangeError('Dimensiones enteras de 24 a 128 requeridas');
+    if (![latitudeNorthDeg, latitudeSouthDeg].every(lat => Number.isFinite(lat) && Math.abs(lat) <= 90) ||
+        latitudeNorthDeg < latitudeSouthDeg)
+      throw new RangeError('Latitudes inválidas o invertidas');
+    if (![temperatureSeed, humiditySeed].every(Number.isSafeInteger))
+      throw new TypeError('Las semillas deben ser enteros seguros');
+
+    const fbmTemp = climateNoise(temperatureSeed, 0x54454d50);
+    const fbmHumidity = climateNoise(humiditySeed, 0x48554d49);
+    const n = cols * rows;
+    const latitudeDeg = new Float64Array(n);
+    const temperatureSeaLevelC = new Float64Array(n);
+    const humidity01 = new Float64Array(n);
+    for (let j = 0; j < rows; j++) {
+      const v = (j + .5) / rows;
+      const lat = latitudeNorthDeg + (latitudeSouthDeg - latitudeNorthDeg) * v;
+      for (let i = 0; i < cols; i++) {
+        const u = (i + .5) / cols;
+        const index = j * cols + i;
+        latitudeDeg[index] = lat;
+        temperatureSeaLevelC[index] = 29 - .48 * Math.abs(lat) + 3 * fbmTemp(u, v);
+        humidity01[index] = Math.max(0, Math.min(1, .5 + .75 * fbmHumidity(u, v)));
+      }
+    }
+    return {cols, rows, latitudeDeg, temperatureSeaLevelC, humidity01};
+  }
+
+  return Object.freeze({classifyExterior, profiles, classifyClimate, buildClimateFields});
 });
