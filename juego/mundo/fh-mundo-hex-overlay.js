@@ -393,7 +393,7 @@
         const miniature = typeof makeMiniature === "function" && typeof releaseMiniature === "function";
         const visibleFeatures = publicFeatures(features, area.knownPoint, area.settlements);
         view = atlas.create({ THREE, canvas, hex, ...area.origin, ...size(), landscape: true,
-          getCell: area.getCell, terrainDetail: area.terrainDetail,
+          getCell: area.getCell, terrainDetail: {...area.terrainDetail,fitRegion:true},
           ...(visibleFeatures ? { features: visibleFeatures } : {}),
           ...(miniature ? { makeMiniature, releaseMiniature } : {}) });
         if (miniature && heroId != null) {
