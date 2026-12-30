@@ -188,7 +188,45 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     if (!flat) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; sun.castShadow = state.shadows; Object.assign(sun.shadow.camera, {left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 50}); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0012; sun.shadow.normalBias = .03; }
     const fan = new THREE.DataTexture(new Uint8Array(RAYS * 4), RAYS, 1, THREE.RGBAFormat); fan.wrapS = THREE.RepeatWrapping; fan.minFilter = fan.magFilter = THREE.LinearFilter;
     // Lo que se recuerda del lugar, como un dibujo visto desde arriba.
-    const makeMemo = (rect, org, half) => Ojos.map(half, (x, z) => { if (metricFog && !(x >= rect[0] && x < rect[2] && z >= rect[1] && z < rect[3])) return -1; return place.houses.findIndex(h => { const [a, b] = root.FHMundoForma.turned(x - h.center[0], z - h.center[1], -h.yaw); return abs(a) < h.half[0] && abs(b) < h.half[1]; }); }, 1, metricFog ? {origin: org} : undefined);
+    const makeMemo = (rect, org, half) => {
+      // Acotar la escala para que el redondeo quede por debajo del margen.
+      const safe = value => Number.isFinite(value) && abs(value) <= 1e7;
+      function houseGrid(houses) {
+        if (!Array.isArray(houses)) return null;
+        const grid = new Map(), epsilon = 1e-7;
+        let remaining = 65536; // Límite total de inserciones, incluidos solapamientos.
+        for (let i = 0; i < houses.length; i++) {
+          const h = houses[i];
+          if (!Array.isArray(h?.center) || !Array.isArray(h.half)) return null;
+          const [x, z] = h.center, [hx, hz] = h.half;
+          if (!safe(x) || !safe(z) || !safe(h.yaw) || !safe(hx) || !safe(hz) || hx <= 0 || hz <= 0) return null;
+          const c = abs(cos(h.yaw)), s = abs(sin(h.yaw));
+          const dx = c * hx + s * hz, dz = s * hx + c * hz;
+          const x0 = floor((x - dx - epsilon) / 8), x1 = floor((x + dx + epsilon) / 8);
+          const z0 = floor((z - dz - epsilon) / 8), z1 = floor((z + dz + epsilon) / 8);
+          remaining -= (x1 - x0 + 1) * (z1 - z0 + 1);
+          if (remaining < 0) return null;
+          for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+            const key = ix + ',' + iz;
+            if (!grid.has(key)) grid.set(key, []);
+            grid.get(key).push(i);
+          }
+        }
+        return grid;
+      }
+      const grid = place.spec?.memoHouseGrid === true ? houseGrid(place.houses) : null;
+      return Ojos.map(half, (x, z) => {
+        if (metricFog && !(x >= rect[0] && x < rect[2] && z >= rect[1] && z < rect[3])) return -1;
+        const contains = h => {
+          const [a, b] = root.FHMundoForma.turned(x - h.center[0], z - h.center[1], -h.yaw);
+          return abs(a) < h.half[0] && abs(b) < h.half[1];
+        };
+        if (!grid || !safe(x) || !safe(z)) return place.houses.findIndex(contains);
+        const candidates = grid.get(floor(x / 8) + ',' + floor(z / 8));
+        if (candidates) for (const i of candidates) if (contains(place.houses[i])) return i;
+        return -1;
+      }, 1, metricFog ? {origin: org} : undefined);
+    };
     let memo = makeMemo(bounds, origin, memoHalf), memoMap = new THREE.DataTexture(memo.pic, memo.n, memo.n, THREE.RGBAFormat); memoMap.minFilter = memoMap.magFilter = THREE.LinearFilter; for (const l of place.lamps) if (l.house) l.room = place.houses.indexOf(l.house);
     let memoTime = 0;
     let sight0 = {out: 1e3, in: 1e3, dark: 0, dim: 0, black: 0, shut: 0, keep: FAR}, mindful = 10;
