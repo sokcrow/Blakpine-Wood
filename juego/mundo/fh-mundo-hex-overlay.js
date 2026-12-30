@@ -457,6 +457,92 @@
     let pace, duration, previewHit;
     let preparing = false, committing = false, stale = false;
     let closeRequested = false;
+    let actions, rail;
+
+    function layoutPilot() {
+      const width = panel.clientWidth;
+      const height = panel.clientHeight;
+      const compact = width >= 700 && height <= 460 && width > height;
+      if (compact === !!rail) return;
+      if (!compact) {
+        panel.appendChild(info);
+        panel.appendChild(report);
+        panel.appendChild(actions);
+        rail.remove();
+        rail = null;
+        panel.removeAttribute("data-hex-compact");
+        return;
+      }
+
+      panel.setAttribute("data-hex-compact", "");
+      rail = append(panel, "div", "min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px 10px;overflow-wrap:anywhere");
+      append(rail, "style", "", `
+        [data-hex-compact] {
+          display:grid !important;
+          grid-template-columns:minmax(0,1fr) minmax(210px,27%);
+          grid-template-rows:auto minmax(0,1fr);
+        }
+        [data-hex-compact] > header {
+          grid-column:1 / -1;
+          padding:4px 2% !important;
+          background:var(--madera,#1a120b) !important;
+          color:var(--claro,#f4d493);
+          border-bottom:1px solid var(--filo,#8a6a41);
+          font-family:var(--titulo,"Alegreya Sans",serif);
+        }
+        [data-hex-compact] > div { min-width:0 }
+        [data-hex-compact] > .hex-rail {
+          background:linear-gradient(var(--madera,#1a120b),var(--noche,#0b0907));
+          border-left:1px solid var(--filo,#8a6a41);
+          color:var(--marfil,#f3e7cf);
+          font:500 16px/1.15 "Alegreya Sans",sans-serif;
+          scrollbar-color:var(--filo,#8a6a41) var(--noche,#0b0907);
+        }
+        .hex-rail > div {
+          background:transparent !important;
+          max-height:none !important;
+          overflow:visible !important;
+          padding:4px 0 !important;
+          font:inherit !important;
+          text-align:left !important;
+        }
+        .hex-rail > div:nth-of-type(2) {
+          color:var(--claro,#f4d493);
+          border-top:1px solid var(--filo,#8a6a41);
+        }
+        .hex-rail > div:last-child {
+          display:grid !important;
+          grid-template-columns:minmax(0,1fr);
+        }
+        .hex-rail select, .hex-rail button, [data-hex-compact] > header > button {
+          box-sizing:border-box;
+          min-width:0;
+          min-height:44px !important;
+          padding:5px 8px !important;
+          font:600 16px/1.15 "Alegreya Sans",sans-serif;
+          white-space:normal;
+          border:1px solid var(--oro,#d9ad61) !important;
+          border-radius:3px !important;
+          background:var(--oro,#d9ad61) !important;
+          color:var(--tinta,#1d130b) !important;
+        }
+        .hex-rail select, .hex-rail button { width:100%;max-width:100% !important }
+        .hex-rail select, .hex-rail :disabled, [data-hex-compact] > header > button {
+          background:var(--madera-alta,#2a1d11) !important;
+          color:var(--marfil,#f3e7cf) !important;
+        }
+        .hex-rail :disabled {
+          color:var(--humo,#c9b694) !important;
+          border-color:var(--filo,#8a6a41) !important;
+          cursor:default !important;
+          opacity:1;
+        }
+      `);
+      rail.className = "hex-rail";
+      rail.appendChild(info);
+      rail.appendChild(report);
+      rail.appendChild(actions);
+    }
 
     function updateHeader(away) {
       title.textContent = away ? "Viaje en curso" : "Viaje por Eirden · " + placeName(node);
@@ -494,6 +580,7 @@
     }
 
     function controls() {
+      if (rail && (preparing || snapshot.progress?.status === "pending")) rail.scrollTop = 0;
       back.disabled = committing;
       pace.disabled = duration.disabled = failed || stale || preparing || committing || snapshot.progress?.status === "pending";
       choices.disabled = !canChoose();
@@ -708,6 +795,7 @@
     function resize() {
       if (!view || signal.aborted) return;
       try {
+        if (pilot) layoutPilot();
         const { width, height, zoom } = size();
         view.resize(width, height);
         view.setView({ zoom });
@@ -784,7 +872,7 @@
           report = append(panel, "div", info.style.cssText);
           info.style.maxHeight = "3em";
           info.style.overflow = "auto";
-          const actions = append(panel, "div", info.style.cssText + ";display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-height:26%;overflow:auto");
+          actions = append(panel, "div", info.style.cssText + ";display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-height:26%;overflow:auto");
           const selectStyle = "max-width:100%;min-height:34px;padding:4px";
           choices = append(actions, "select", selectStyle + ";max-width:min(100%,220px)");
           choices.hidden = true;
@@ -820,6 +908,7 @@
         if (win.ResizeObserver) {
           observer = new win.ResizeObserver(resize);
           observer.observe(stage);
+          if (pilot) observer.observe(panel);
         }
         return true;
       } catch {
