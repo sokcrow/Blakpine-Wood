@@ -469,10 +469,12 @@
   }
 
   // Entrada exclusiva de QA. La clave ordinaria sigue determinando la semilla del terreno.
-  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false, gardenPilot = false, urbanAreaPilot = false, urbanCoveragePilot = false, ...extra} = {}) {
+  function buildGraphPilotSpec({worldId, node, planner, template = null, explicitQa = false, defensePilot = false, gardenPilot = false, urbanAreaPilot = false, urbanCoveragePilot = false, urbanMarketPilot = false, ...extra} = {}) {
     const fail = reason => ({ok:false, reason});
     if (explicitQa !== true) return fail('explicit_qa_required');
-    if (typeof urbanAreaPilot !== 'boolean' || typeof urbanCoveragePilot !== 'boolean') return fail('invalid_pilot');
+    if (typeof urbanAreaPilot !== 'boolean' || typeof urbanCoveragePilot !== 'boolean' ||
+        typeof urbanMarketPilot !== 'boolean') return fail('invalid_pilot');
+    if (urbanMarketPilot && !urbanCoveragePilot) return fail('incompatible_pilots');
     if (urbanCoveragePilot && !urbanAreaPilot) return fail('incompatible_pilots');
     if (urbanAreaPilot) {
       if (defensePilot !== false || gardenPilot !== false || Object.keys(extra).length) return fail('incompatible_pilots');
@@ -517,11 +519,14 @@
           }
           source = planner.plan(worldId, node, null, {
             ...options, coverageStreets:true, coveragePasses:4, coverageSamples:samples,
-            protectedAreas:[]
+            protectedAreas:[], ...(urbanMarketPilot ? {marketReservation:true} : {})
           });
           if (source?.key !== p.key) return fail('key_mismatch');
           if (source.scale !== p.scale) return fail('scale_mismatch');
           const draft = source.terrainDistrictDraft;
+          if (urbanMarketPilot && (draft?.reason !== null || draft.legacyFallback !== false)) {
+            return fail(draft?.reason || 'district_draft_required');
+          }
           const passes = draft?.coveragePassDrafts;
           if (!Array.isArray(passes) || !passes.length) return fail(draft?.coverageStopReason || 'coverage_required');
           selected = passes.at(-1);
@@ -546,6 +551,14 @@
         const connected = new Set([0]);
         for (const i of connected) for (const j of neighbors[i]) connected.add(j);
         if (connected.size !== points.length) return fail('invalid_graph');
+        if (urbanMarketPilot) {
+          const market = geometry.marketReserve;
+          const access = market?.access;
+          if (market?.type !== 'mercado' || !Array.isArray(access) || access.length !== 2 ||
+              access[0]?.link === access[1]?.link || ![...access].every(entry =>
+                Number.isInteger(entry?.link) && links[entry.link] && entry.widthMeters === 2 &&
+                pointValid(entry.from) && pointValid(entry.to))) return fail('invalid_market_reservation');
+        }
         if (!Array.isArray(buildings) || buildings.length > options.maxLots || !buildings.every(lot => lot?.compact === false &&
             Number.isInteger(lot.access?.link) && links[lot.access.link] && pointValid(lot.access.point))) return fail('invalid_access');
         const assigned = buildings.filter(lot => lot.service).map(lot => lot.service);
@@ -556,8 +569,10 @@
               Number.isInteger(target) && target > 0 && buildings.filter(lot => lot.district === i).length >= target)) {
           return fail('district_deficit');
         }
-        const variant = urbanCoveragePilot ? 'graph-area-coverage-v1' : 'graph-area-v1';
-        const plan = {...source, terrainDistrictDraft:d, geometry, buildings, cacheKey:variant + ':' + p.key};
+        const variant = urbanMarketPilot ? 'graph-area-market-v1' :
+          urbanCoveragePilot ? 'graph-area-coverage-v1' : 'graph-area-v1';
+        const plan = {...source, terrainDistrictDraft:urbanMarketPilot ? source.terrainDistrictDraft : d,
+          geometry, buildings, cacheKey:variant + ':' + p.key};
         if (urbanCoveragePilot) plan.coveragePassDrafts = source.terrainDistrictDraft.coveragePassDrafts;
         const isolatedId = 'abierto-' + PT.sum(JSON.stringify([worldId, node.id, urbanAreaTargetM2])) + '-qa-' + variant;
         const map = Aldea.worldSite(node, [], isolatedId, plan, planner);
