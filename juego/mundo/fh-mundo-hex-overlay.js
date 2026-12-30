@@ -43,7 +43,7 @@
     return Object.hasOwn(categories, node.type) ? categories[node.type] : "Lugar";
   }
 
-  async function neighborhood(hex, source, node, signal, map, knownCells, publicMap, session) {
+  async function neighborhood(hex, source, node, signal, map, knownCells, publicMap, session, travelSnapshot) {
     const dto = source.calibration;
     if (dto?.version !== 1 || dto.worldId !== identity.worldId || dto.atlasVersion !== identity.atlasVersion ||
         dto.calibrationId !== "eirden21-scale4687.5-v2" || dto.metersPerAtlasUnit !== 4687.5 ||
@@ -58,7 +58,7 @@
       if (session.map !== map || session.nodeId !== node.id) {
         throw new Error("Sesión de Eirden incompatible");
       }
-      const snapshot = session.hexSnapshot();
+      const snapshot = travelSnapshot ?? session.hexSnapshot();
       point = snapshot?.position;
       if (snapshot?.version !== 1 || snapshot.calibrationId !== dto.calibrationId ||
           !Number.isFinite(point?.x) || !Number.isFinite(point?.z)) {
@@ -70,8 +70,12 @@
           !Number.isFinite(pixel.y) || pixel.y < 0 || pixel.y > 1023) {
         throw new Error("Posición fuera del atlas");
       }
-      const anchor = atlasToMetric(node.x, node.y);
-      away = point.x !== anchor.x || point.z !== anchor.z;
+      if (snapshot.progress) {
+        away = inTransit(snapshot, session);
+      } else {
+        const anchor = atlasToMetric(node.x, node.y);
+        away = point.x !== anchor.x || point.z !== anchor.z;
+      }
     } else {
       point = atlasToMetric(node.x, node.y);
     }
@@ -199,9 +203,13 @@
       if (!meters) continue;
       const key = q + "," + r;
       if (!destinations.has(key)) destinations.set(key, []);
-      destinations.get(key).push({ name: placeName(target), meters });
+      destinations.get(key).push({ id: target.id, name: placeName(target), meters });
     }
     return { origin, point, center, away, getCell, terrainDetail, destinations, knownPoint, settlements, halfWidth, halfDepth };
+  }
+
+  function inTransit(snapshot, session) {
+    return snapshot.progress.status !== "arrived" || snapshot.toNodeId !== session.nodeId;
   }
 
   function publicFeatures(features, knownPoint, settlements) {
@@ -272,7 +280,11 @@
   }
 
   function open({ root, THREE, hex, atlas, carga, terrain, baseUrl, node,
-    map, session, knownCells, features, makeMiniature, releaseMiniature, heroId, onClose }) {
+    map, session, journeyHandle, knownCells, features, makeMiniature, releaseMiniature, heroId, onClose }) {
+    const pilot = journeyHandle != null;
+    const hexApi = journeyHandle?.hexApi;
+    const suppliedSession = session;
+    if (pilot) session = journeyHandle.session;
     const doc = root.ownerDocument || document;
     const win = doc.defaultView || window;
     function append(parent, tag, style, text = "") {
@@ -301,6 +313,158 @@
     const { signal } = controller;
     let source, view, observer, area;
     let failed = false;
+    let snapshot, selection, choices, confirm, advance, report;
+    let preparing = false, committing = false, stale = false;
+    let closeRequested = false;
+
+    function updateHeader(away) {
+      title.textContent = away ? "Viaje en curso" : "Viaje por Eirden · " + placeName(node);
+      back.textContent = away ? "Cerrar mapa" : "Volver al pueblo";
+    }
+
+    function readSnapshot() {
+      if (!session || session.map !== map || session.busy || journeyHandle.session !== session ||
+          journeyHandle.hexApi !== hexApi || (suppliedSession != null && suppliedSession !== session)) {
+        throw new Error("Sesión incompatible");
+      }
+      const current = hexApi.hexSnapshot();
+      if (current?.version !== 1 || current.calibrationId !== source.calibration.calibrationId ||
+          !Number.isSafeInteger(current.revision) || current.revision < 0 ||
+          !Number.isFinite(current.position?.x) || !Number.isFinite(current.position.z)) {
+        throw new Error("Viaje incompatible");
+      }
+      return current;
+    }
+
+    function checkCurrent() {
+      const current = readSnapshot();
+      if (signal.aborted || failed || session.nodeId !== node.id || map.nodeById.get(node.id) !== node ||
+          current.revision !== snapshot.revision || current.position.x !== area.point.x ||
+          current.position.z !== area.point.z || current.progress?.routeId !== snapshot.progress?.routeId ||
+          current.progress?.status !== snapshot.progress?.status || current.toNodeId !== snapshot.toNodeId) {
+        stale = true;
+        throw new Error("Viaje desactualizado");
+      }
+    }
+
+    function canChoose() {
+      return !failed && !stale && !preparing && !committing &&
+        (!snapshot.progress || snapshot.progress.status === "arrived");
+    }
+
+    function controls() {
+      back.disabled = committing;
+      choices.disabled = !canChoose();
+      confirm.disabled = !canChoose() || !selection;
+      advance.disabled = failed || stale || preparing || committing || snapshot.progress?.status !== "moving";
+    }
+
+    function showProgress(receipt) {
+      const minutes = Math.floor(session.clock().minutes);
+      const time = [Math.floor(minutes / 60), minutes % 60].map(value => String(value).padStart(2, "0")).join(":");
+      const states = { moving: "En camino", pending: "Encuentro pendiente", arrived: "Llegada" };
+      const consumed = receipt ? receipt.consumedMinutes + " min consumidos · " : "";
+      report.textContent = consumed + (states[snapshot.progress?.status] ?? "En reposo") + " · " + time +
+        " · Piloto a pie, ritmo normal, terreno ×1, montura ×1";
+    }
+
+    function choose(hit, description) {
+      selection = null;
+      choices.textContent = "";
+      choices.hidden = true;
+      if (description) {
+        const { q, r } = hit;
+        const targets = area.destinations.get(q + "," + r);
+        if (targets?.length > 1) {
+          choices.hidden = false;
+          append(choices, "option", "", "Elige destino");
+          const labels = targets.map(target => target.name + " · " + target.meters.toFixed(2) + " m");
+          const ordinals = new Map();
+          for (const label of labels) {
+            const ordinal = (ordinals.get(label) ?? 0) + 1;
+            ordinals.set(label, ordinal);
+            const tied = labels.indexOf(label) !== labels.lastIndexOf(label);
+            append(choices, "option", "", tied ? label + " (" + ordinal + ")" : label);
+          }
+          choices.onchange = () => {
+            if (!canChoose()) return;
+            const target = targets[choices.selectedIndex - 1];
+            selection = target ? { q, r, toNodeId: target.id } : null;
+            controls();
+          };
+        } else {
+          selection = { q, r, toNodeId: targets?.[0].id ?? null };
+        }
+      }
+      controls();
+    }
+
+    async function transact(begin) {
+      if (!view || signal.aborted || failed || stale || preparing || committing ||
+          (begin ? !canChoose() || !selection : snapshot.progress?.status !== "moving")) return;
+      const expectedRevision = snapshot.revision;
+      let receipt;
+      try {
+        checkCurrent();
+        let routeId = snapshot.progress?.routeId;
+        if (begin) {
+          preparing = true;
+          controls();
+          info.textContent = "Preparando ruta…";
+          const route = await journeyHandle.prepare({ ...selection }, signal);
+          if (signal.aborted || failed) return;
+          checkCurrent();
+          if (!route?.id || (route.toNodeId ?? null) !== selection.toNodeId) throw new Error("Ruta incompatible");
+          routeId = route.id;
+        }
+        preparing = false;
+        committing = true;
+        controls();
+        const operationId = globalThis.crypto.randomUUID();
+        const action = { type: "move", minutes: 10, pace: "normal", terrainFactor: 1, mountFactor: 1 };
+        receipt = begin ? await hexApi.beginHexJourney({ operationId, expectedRevision, routeId })
+          : await hexApi.applyHexAction({ operationId, expectedRevision, action });
+        if (failed || signal.aborted) return;
+        const current = readSnapshot();
+        if (receipt?.operationId !== operationId || receipt.revision !== expectedRevision + 1 ||
+            current.revision !== receipt.revision || current.progress?.routeId !== routeId ||
+            receipt.progress?.status !== current.progress.status || receipt.nodeId !== session.nodeId ||
+            current.position.x !== receipt.position?.x || current.position.z !== receipt.position.z) {
+          stale = true;
+          throw new Error("Recibo incompatible");
+        }
+        snapshot = current;
+        if (current.progress.status === "arrived") node = map.nodeById.get(session.nodeId);
+        area.away = inTransit(current, session) || !node || node.visible === false ||
+          node.known === false || node.authorized === false;
+        updateHeader(area.away);
+        if (closeRequested) return;
+        selection = null;
+        choices.hidden = true;
+        showProgress(receipt);
+        info.textContent = begin ? "Ruta confirmada." : "Viaje actualizado.";
+        if (!begin) {
+          area.point = receipt.position;
+          area.center = hex.metricToAxial(area.point.x, area.point.z);
+          setHero(receipt.position);
+          resize();
+          if (current.progress.status === "arrived" && !failed) {
+            await refresh(map, true);
+            checkCurrent();
+            resize();
+          }
+        }
+      } catch {
+        if (signal.aborted || failed) return;
+        if (receipt) stale = true;
+        try { checkCurrent(); } catch { stale = true; }
+        info.textContent = stale ? "Vuelve a abrir el mapa para actualizar el viaje." : "No se pudo completar el viaje.";
+      } finally {
+        preparing = committing = false;
+        if (closeRequested) close();
+        else if (!signal.aborted && !failed) controls();
+      }
+    }
 
     function dispose() {
       canvas.removeEventListener("click", select);
@@ -320,6 +484,10 @@
 
     function close() {
       if (signal.aborted) return;
+      if (committing) {
+        closeRequested = true;
+        return;
+      }
       controller.abort();
       doc.removeEventListener("keydown", keydown, true);
       back.removeEventListener("click", close);
@@ -349,14 +517,16 @@
     }
 
     function select(event) {
-      if (!view || signal.aborted) return;
+      if (!view || signal.aborted || (pilot && !canChoose())) return;
       try {
         const rect = canvas.getBoundingClientRect();
         const x = event.clientX - rect.left;
         const y = event.clientY - rect.top;
         if (!(x >= 0 && y >= 0 && x < rect.width && y < rect.height)) return;
         const hit = view.pick(x * canvas.clientWidth / rect.width, y * canvas.clientHeight / rect.height);
-        info.textContent = preview(hex, area, hit) || hint;
+        const description = preview(hex, area, hit);
+        info.textContent = description || hint;
+        if (pilot) choose(hit, description);
       } catch {
         fail();
       }
@@ -386,6 +556,32 @@
       }
     }
 
+    function setHero({ x, z }) {
+      if (typeof makeMiniature === "function" && typeof releaseMiniature === "function" && heroId != null) {
+        view.setTokens([{ id: heroId, appearanceKey: heroId, x, z, visible: true }]);
+      }
+    }
+
+    async function refresh(worldMap, publicMap) {
+      if (pilot && (!node || node.visible === false || node.known === false || node.authorized === false)) {
+        throw new Error("Nodo desconocido");
+      }
+      const next = await neighborhood(hex, source, node, signal, worldMap, knownCells, publicMap, session, snapshot);
+      if (signal.aborted || failed) return;
+      area = next;
+      if (pilot) checkCurrent();
+      if (session != null) updateHeader(area.away);
+      const miniature = typeof makeMiniature === "function" && typeof releaseMiniature === "function";
+      const visibleFeatures = publicFeatures(features, area.knownPoint, area.settlements);
+      view?.dispose();
+      view = null;
+      view = atlas.create({ THREE, canvas, hex, ...area.origin, ...size(), landscape: true,
+        getCell: area.getCell, terrainDetail: {...area.terrainDetail,fitRegion:true},
+        ...(visibleFeatures ? { features: visibleFeatures } : {}),
+        ...(miniature ? { makeMiniature, releaseMiniature } : {}) });
+      setHero(area.point);
+    }
+
     async function start() {
       try {
         // Antes de recibir el handle de carga, también hay que cancelar los metadatos.
@@ -399,6 +595,13 @@
           dispose();
           return false;
         }
+        if (pilot) {
+          if (!map || typeof journeyHandle.prepare !== "function" ||
+              typeof hexApi?.beginHexJourney !== "function" || typeof hexApi.applyHexAction !== "function") {
+            throw new Error("Viaje incompatible");
+          }
+          snapshot = readSnapshot();
+        }
         if (session != null && !map) throw new Error("Falta el mapa de viaje");
         const worldMap = map ?? await globalThis.FHMundoMapa?.load(new URL("world_map.json", baseUrl), {
           fetcher: url => globalThis.fetch(url, { signal })
@@ -411,20 +614,22 @@
           node.visible !== false && node.known !== false && node.authorized !== false &&
           native.visible !== false && native.known !== false && native.authorized !== false;
         if (session != null && (!publicMap || native !== node)) throw new Error("Nodo de viaje incompatible");
-        area = await neighborhood(hex, source, node, signal, worldMap, knownCells, publicMap, session);
+        await refresh(worldMap, publicMap);
         if (signal.aborted) return false;
-        if (session != null && !area.away) {
-          title.textContent = "Viaje por Eirden · " + placeName(node);
-          back.textContent = "Volver al pueblo";
-        }
-        const miniature = typeof makeMiniature === "function" && typeof releaseMiniature === "function";
-        const visibleFeatures = publicFeatures(features, area.knownPoint, area.settlements);
-        view = atlas.create({ THREE, canvas, hex, ...area.origin, ...size(), landscape: true,
-          getCell: area.getCell, terrainDetail: {...area.terrainDetail,fitRegion:true},
-          ...(visibleFeatures ? { features: visibleFeatures } : {}),
-          ...(miniature ? { makeMiniature, releaseMiniature } : {}) });
-        if (miniature && heroId != null) {
-          view.setTokens([{ id: heroId, appearanceKey: heroId, x: area.point.x, z: area.point.z, visible: true }]);
+        if (pilot) {
+          report = append(panel, "div", info.style.cssText);
+          const actions = append(panel, "div", info.style.cssText);
+          choices = append(actions, "select", "");
+          choices.hidden = true;
+          confirm = append(actions, "button", back.style.cssText, "Confirmar ruta");
+          advance = append(actions, "button", back.style.cssText, "Avanzar 10 min");
+          confirm.type = advance.type = "button";
+          confirm.addEventListener("click", () => transact(true));
+          advance.addEventListener("click", () => transact(false));
+          showProgress();
+          controls();
+          resize();
+          if (failed) return false;
         }
         if (signal.aborted) return false;
         view.render();
