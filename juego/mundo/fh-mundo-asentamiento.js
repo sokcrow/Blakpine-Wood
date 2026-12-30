@@ -363,6 +363,85 @@
     return twiceWallArea(ring)/2;
   }
 
+  // Centros y polígonos abiertos en XZ local (metros). La fracción se refiere al hexágono entero.
+  function urbanCoverageHexes(plan) {
+    const {scale,actualAreaM2,urbanAreaTargetM2,geometry}=plan || {};
+    if (!Number.isInteger(urbanAreaTargetM2) || urbanAreaTargetM2<=0 ||
+        !Number.isFinite(actualAreaM2) || actualAreaM2<=0 || !Number.isFinite(scale) || scale<=0)
+      throw new RangeError('invalid_urban_plan');
+    // Limitar también el trabajo cuadrático de validación del anillo.
+    if (!Array.isArray(geometry?.walls) || geometry.walls.length!==1 ||
+        geometry.walls[0]?.points?.length>1025 || !urbanWallArea(geometry))
+      throw new RangeError('invalid_urban_wall');
+
+    const ring=geometry.walls[0].points.slice(0,-1).map(([u,v])=>[(u-.5)*scale,(v-.5)*scale]);
+    const cross=([x,z],[a,b],[c,d])=>(a-x)*(d-z)-(b-z)*(c-x);
+    function area(points) {
+      let sum=0;
+      for (let i=2;i<points.length;i++) sum+=cross(points[0],points[i-1],points[i]);
+      return Math.abs(sum)/2;
+    }
+    const tolerance=actualAreaM2*1e-9;
+    if (!(Math.abs(area(ring)-actualAreaM2)<=tolerance)) throw new RangeError('urban_area_mismatch');
+    let orientation=0;
+    for (let i=0;i<ring.length;i++) {
+      const turn=Math.sign(cross(ring[i],ring[(i+1)%ring.length],ring[(i+2)%ring.length]));
+      if (turn && orientation && turn!==orientation) throw new RangeError('concave_urban_wall');
+      if (turn) orientation=turn;
+    }
+
+    const spacing=500, apothem=spacing/2, rowHeight=spacing*Math.sqrt(3)/2;
+    const radius=spacing/Math.sqrt(3), hexArea=spacing*rowHeight;
+    const xs=ring.map(p=>p[0]), zs=ring.map(p=>p[1]);
+    const rMin=Math.ceil((Math.min(...zs)-radius)/rowHeight) || 0;
+    const rMax=Math.floor((Math.max(...zs)+radius)/rowHeight);
+    const qMin=Math.ceil((Math.min(...xs)-radius)/spacing-rMax/2) || 0;
+    const qMax=Math.floor((Math.max(...xs)+radius)/spacing-rMin/2);
+    if (![qMin,qMax,rMin,rMax].every(Number.isSafeInteger) ||
+        (qMax-qMin+1)*(rMax-rMin+1)>10000) throw new RangeError('urban_candidate_limit');
+
+    const normals=Array.from({length:6},(_,k)=>[Math.cos(k*Math.PI/3),Math.sin(k*Math.PI/3)]);
+    function clip(points,[x,z],[nx,nz]) {
+      const distance=([u,v])=>{
+        const d=(u-x)*nx+(v-z)*nz-apothem;
+        return Math.abs(d)<=1e-9?0:d;
+      };
+      const output=[];
+      let a=points.at(-1), da=distance(a);
+      for (const b of points) {
+        const db=distance(b);
+        if (da*db<0) {
+          const t=da/(da-db);
+          output.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);
+        }
+        if (db<=0) output.push(b);
+        a=b;
+        da=db;
+      }
+      return output;
+    }
+
+    const cells=[];
+    let total=0;
+    for (let q=qMin;q<=qMax;q++) {
+      for (let r=rMin;r<=rMax;r++) {
+        const center=[spacing*(q+r/2),rowHeight*r];
+        let polygon=ring;
+        for (const normal of normals) {
+          polygon=clip(polygon,center,normal);
+          if (polygon.length<3) break;
+        }
+        const areaM2=area(polygon);
+        if (!areaM2) continue;
+        if (!Number.isFinite(areaM2) || areaM2>hexArea*(1+1e-9)) throw new RangeError('invalid_hex_area');
+        cells.push({q,r,center,polygon,areaM2,fraction:Math.min(1,areaM2/hexArea)});
+        total+=areaM2;
+      }
+    }
+    if (!cells.length || Math.abs(total-actualAreaM2)>tolerance) throw new RangeError('urban_coverage_mismatch');
+    return cells;
+  }
+
   // El ancla sustituye a la plaza solo para buscar el recorrido entre puertas.
   function buildTerrainRoadGraph(geometry, scale, sampler, select, plaza) {
     const eps=1e-9, same=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<=eps;
@@ -1807,5 +1886,5 @@
     return fail('blocked');
   }
 
-  return Object.freeze({plan,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,validateTerrainSegment,validateGateCrossingSegment,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
+  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,validateTerrainSegment,validateGateCrossingSegment,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden});
 });
