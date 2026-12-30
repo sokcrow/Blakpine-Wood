@@ -43,7 +43,7 @@
     return Object.hasOwn(categories, node.type) ? categories[node.type] : "Lugar";
   }
 
-  async function neighborhood(hex, source, node, signal, map, knownCells, publicMap) {
+  async function neighborhood(hex, source, node, signal, map, knownCells, publicMap, session) {
     const dto = source.calibration;
     if (dto?.version !== 1 || dto.worldId !== identity.worldId || dto.atlasVersion !== identity.atlasVersion ||
         dto.calibrationId !== "eirden21-scale4687.5-v2" || dto.metersPerAtlasUnit !== 4687.5 ||
@@ -53,9 +53,30 @@
     const calibration = hex.calibrate(dto);
     const atlasToMetric = (x, y) => hex.projectAtlas(calibration, { ...identity, x, y });
     const metricToAtlas = (x, z) => hex.unprojectAtlas(calibration, { ...identity, x, z });
-    const point = atlasToMetric(node.x, node.y);
+    let point, away = false;
+    if (session != null) {
+      if (session.map !== map || session.nodeId !== node.id) {
+        throw new Error("Sesión de Eirden incompatible");
+      }
+      const snapshot = session.hexSnapshot();
+      point = snapshot?.position;
+      if (snapshot?.version !== 1 || snapshot.calibrationId !== dto.calibrationId ||
+          !Number.isFinite(point?.x) || !Number.isFinite(point?.z)) {
+        throw new Error("Posición de viaje incompatible");
+      }
+      // Comprueba los límites del atlas sin redondear la posición métrica.
+      const pixel = metricToAtlas(point.x, point.z);
+      if (!Number.isFinite(pixel?.x) || pixel.x < 0 || pixel.x > 1535 ||
+          !Number.isFinite(pixel.y) || pixel.y < 0 || pixel.y > 1023) {
+        throw new Error("Posición fuera del atlas");
+      }
+      const anchor = atlasToMetric(node.x, node.y);
+      away = point.x !== anchor.x || point.z !== anchor.z;
+    } else {
+      point = atlasToMetric(node.x, node.y);
+    }
     const center = hex.metricToAxial(point.x, point.z);
-    const origin = hex.axialToMetric(center.q, center.r);
+    const origin = session != null ? point : hex.axialToMetric(center.q, center.r);
     const tiles = new Map();
     const samples = [];
     const windowCells = new Map();
@@ -170,7 +191,7 @@
       }
       if (!knownPoint(end.x, end.z)) continue;
       if (publicMap) settlements.push({ x: end.x, z: end.z, type: target.type });
-      if (target.id === node.id) continue;
+      if (target.id === node.id && end.x === point.x && end.z === point.z) continue;
       const { q, r } = hex.metricToAxial(end.x, end.z);
       const cell = getCell(q, r);
       if (!cell.known || !cell.visible || cell.water) continue;
@@ -180,7 +201,7 @@
       if (!destinations.has(key)) destinations.set(key, []);
       destinations.get(key).push({ name: placeName(target), meters });
     }
-    return { origin, point, center, getCell, terrainDetail, destinations, knownPoint, settlements, halfWidth, halfDepth };
+    return { origin, point, center, away, getCell, terrainDetail, destinations, knownPoint, settlements, halfWidth, halfDepth };
   }
 
   function publicFeatures(features, knownPoint, settlements) {
@@ -251,7 +272,7 @@
   }
 
   function open({ root, THREE, hex, atlas, carga, terrain, baseUrl, node,
-    map, knownCells, features, makeMiniature, releaseMiniature, heroId, onClose }) {
+    map, session, knownCells, features, makeMiniature, releaseMiniature, heroId, onClose }) {
     const doc = root.ownerDocument || document;
     const win = doc.defaultView || window;
     function append(parent, tag, style, text = "") {
@@ -264,9 +285,9 @@
 
     const panel = append(root, "section", "position:absolute;inset:0;z-index:10000;background:#000;color:#fff;display:flex;flex-direction:column;overflow:hidden;font:16px system-ui,sans-serif");
     const bar = append(panel, "header", "display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 3%;background:#19282b");
-    append(bar, "h2", "margin:0;font-size:clamp(16px,3vw,24px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis",
-      "Viaje por Eirden · " + placeName(node));
-    const back = append(bar, "button", "flex:none;padding:9px 14px;background:#ffe4ad;color:#231d14;border:0;border-radius:6px;cursor:pointer", "Volver al pueblo");
+    const title = append(bar, "h2", "margin:0;font-size:clamp(16px,3vw,24px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis",
+      session != null ? "Viaje en curso" : "Viaje por Eirden · " + placeName(node));
+    const back = append(bar, "button", "flex:none;padding:9px 14px;background:#ffe4ad;color:#231d14;border:0;border-radius:6px;cursor:pointer", session != null ? "Cerrar mapa" : "Volver al pueblo");
     back.type = "button";
     const stage = append(panel, "div", "position:relative;flex:1;min-height:0");
     const canvas = append(stage, "canvas", "display:block;width:100%;height:100%;touch-action:manipulation");
@@ -378,6 +399,7 @@
           dispose();
           return false;
         }
+        if (session != null && !map) throw new Error("Falta el mapa de viaje");
         const worldMap = map ?? await globalThis.FHMundoMapa?.load(new URL("world_map.json", baseUrl), {
           fetcher: url => globalThis.fetch(url, { signal })
         });
@@ -388,8 +410,13 @@
         const publicMap = !!native && native.id === node.id && native.x === node.x && native.y === node.y &&
           node.visible !== false && node.known !== false && node.authorized !== false &&
           native.visible !== false && native.known !== false && native.authorized !== false;
-        area = await neighborhood(hex, source, node, signal, worldMap, knownCells, publicMap);
+        if (session != null && (!publicMap || native !== node)) throw new Error("Nodo de viaje incompatible");
+        area = await neighborhood(hex, source, node, signal, worldMap, knownCells, publicMap, session);
         if (signal.aborted) return false;
+        if (session != null && !area.away) {
+          title.textContent = "Viaje por Eirden · " + placeName(node);
+          back.textContent = "Volver al pueblo";
+        }
         const miniature = typeof makeMiniature === "function" && typeof releaseMiniature === "function";
         const visibleFeatures = publicFeatures(features, area.knownPoint, area.settlements);
         view = atlas.create({ THREE, canvas, hex, ...area.origin, ...size(), landscape: true,
