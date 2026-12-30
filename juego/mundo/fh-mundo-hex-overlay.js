@@ -250,7 +250,17 @@
     return Object.keys(result).length ? result : null;
   }
 
-  function preview(hex, area, hit) {
+  const paces = {
+    slow: { label: "lento", mph: 2 },
+    normal: { label: "normal", mph: 3 },
+    fast: { label: "rápido", mph: 4 }
+  };
+
+  function metersPerMinute(pace) {
+    return paces[pace].mph * 1609.344 / 60;
+  }
+
+  function preview(hex, area, hit, move, destinationIndex = -1) {
     if (!hit || !Number.isFinite(hit.x) || !Number.isFinite(hit.z) ||
         !Number.isInteger(hit.q) || !Number.isInteger(hit.r)) return "";
     const { q, r } = hit;
@@ -271,6 +281,16 @@
     if (!targets) {
       const end = hex.axialToMetric(q, r);
       targets = [{ name: "Hexágono vecino", meters: Math.hypot(end.x - area.point.x, end.z - area.point.z) }];
+    }
+    if (move) {
+      const { label } = paces[move.pace];
+      const speed = metersPerMinute(move.pace);
+      if (targets[destinationIndex]) targets = [targets[destinationIndex]];
+      return targets.map(({ name, meters }) => {
+        const estimate = meters / speed;
+        const distance = Math.min(meters, speed * move.minutes);
+        return `${name} · ${meters.toFixed(2)} m · ritmo ${label} · ≈${estimate.toFixed(1)} min · hasta ${distance.toFixed(2)} m en ${move.minutes} min`;
+      }).join(" / ");
     }
     return targets.map(({ name, meters }) => {
       // Ritmo normal a pie de Viaje, sin modificadores de terreno ni montura.
@@ -314,6 +334,7 @@
     let source, view, observer, area;
     let failed = false;
     let snapshot, selection, choices, confirm, advance, report;
+    let pace, duration, previewHit;
     let preparing = false, committing = false, stale = false;
     let closeRequested = false;
 
@@ -354,6 +375,7 @@
 
     function controls() {
       back.disabled = committing;
+      pace.disabled = duration.disabled = failed || stale || preparing || committing || snapshot.progress?.status === "pending";
       choices.disabled = !canChoose();
       confirm.disabled = !canChoose() || !selection;
       advance.disabled = failed || stale || preparing || committing || snapshot.progress?.status !== "moving";
@@ -365,10 +387,26 @@
       const states = { moving: "En camino", pending: "Encuentro pendiente", arrived: "Llegada" };
       const consumed = receipt ? receipt.consumedMinutes + " min consumidos · " : "";
       report.textContent = consumed + (states[snapshot.progress?.status] ?? "En reposo") + " · " + time +
-        " · Piloto a pie, ritmo normal, terreno ×1, montura ×1";
+        " · Piloto a pie, terreno ×1, montura ×1";
+    }
+
+    function moveAction() {
+      return { type: "move", minutes: Number(duration.value), pace: pace.value, terrainFactor: 1, mountFactor: 1 };
+    }
+
+    function updateEstimate() {
+      const move = moveAction();
+      advance.textContent = `Avanzar ${move.minutes} min`;
+      if (previewHit) {
+        info.textContent = preview(hex, area, previewHit, move, choices.selectedIndex - 1) || hint;
+      } else if (snapshot.progress?.status === "moving") {
+        const meters = metersPerMinute(move.pace) * move.minutes;
+        info.textContent = `Avance estimado de hasta ${meters.toFixed(2)} m en ${move.minutes} min.`;
+      }
     }
 
     function choose(hit, description) {
+      previewHit = description ? hit : null;
       selection = null;
       choices.textContent = "";
       choices.hidden = true;
@@ -390,6 +428,7 @@
             if (!canChoose()) return;
             const target = targets[choices.selectedIndex - 1];
             selection = target ? { q, r, toNodeId: target.id } : null;
+            updateEstimate();
             controls();
           };
         } else {
@@ -403,6 +442,7 @@
       if (!view || signal.aborted || failed || stale || preparing || committing ||
           (begin ? !canChoose() || !selection : snapshot.progress?.status !== "moving")) return;
       const expectedRevision = snapshot.revision;
+      const action = begin ? null : moveAction();
       let receipt;
       try {
         checkCurrent();
@@ -421,7 +461,6 @@
         committing = true;
         controls();
         const operationId = globalThis.crypto.randomUUID();
-        const action = { type: "move", minutes: 10, pace: "normal", terrainFactor: 1, mountFactor: 1 };
         receipt = begin ? await hexApi.beginHexJourney({ operationId, expectedRevision, routeId })
           : await hexApi.applyHexAction({ operationId, expectedRevision, action });
         if (failed || signal.aborted) return;
@@ -440,9 +479,11 @@
         updateHeader(area.away);
         if (closeRequested) return;
         selection = null;
+        previewHit = null;
         choices.hidden = true;
         showProgress(receipt);
         info.textContent = begin ? "Ruta confirmada." : "Viaje actualizado.";
+        updateEstimate();
         if (!begin) {
           area.point = receipt.position;
           area.center = hex.metricToAxial(area.point.x, area.point.z);
@@ -524,7 +565,7 @@
         const y = event.clientY - rect.top;
         if (!(x >= 0 && y >= 0 && x < rect.width && y < rect.height)) return;
         const hit = view.pick(x * canvas.clientWidth / rect.width, y * canvas.clientHeight / rect.height);
-        const description = preview(hex, area, hit);
+        const description = preview(hex, area, hit, pilot ? moveAction() : null);
         info.textContent = description || hint;
         if (pilot) choose(hit, description);
       } catch {
@@ -618,11 +659,28 @@
         if (signal.aborted) return false;
         if (pilot) {
           report = append(panel, "div", info.style.cssText);
-          const actions = append(panel, "div", info.style.cssText);
-          choices = append(actions, "select", "");
+          info.style.maxHeight = "3em";
+          info.style.overflow = "auto";
+          const actions = append(panel, "div", info.style.cssText + ";display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-height:26%;overflow:auto");
+          const selectStyle = "max-width:100%;min-height:34px;padding:4px";
+          choices = append(actions, "select", selectStyle + ";max-width:min(100%,220px)");
           choices.hidden = true;
+          pace = append(actions, "select", selectStyle);
+          pace.setAttribute("aria-label", "Ritmo");
+          for (const [value, { label, mph }] of Object.entries(paces)) {
+            append(pace, "option", "", `${label} · ${mph} mph`).value = value;
+          }
+          pace.value = "normal";
+          duration = append(actions, "select", selectStyle);
+          duration.setAttribute("aria-label", "Duración");
+          for (const minutes of [10, 30, 60]) {
+            append(duration, "option", "", minutes + " min").value = String(minutes);
+          }
+          duration.value = "10";
+          pace.onchange = duration.onchange = updateEstimate;
           confirm = append(actions, "button", back.style.cssText, "Confirmar ruta");
-          advance = append(actions, "button", back.style.cssText, "Avanzar 10 min");
+          advance = append(actions, "button", back.style.cssText);
+          updateEstimate();
           confirm.type = advance.type = "button";
           confirm.addEventListener("click", () => transact(true));
           advance.addEventListener("click", () => transact(false));
