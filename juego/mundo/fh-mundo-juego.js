@@ -2407,6 +2407,10 @@
         if (abs(dx * nz - dz * nx) <= exit.width / 2 - .35) candidates.push(exit);
       }
       if (candidates.length === 1) return candidates[0];
+      const first = candidates[0];
+      if (candidates.length > 1 && useHexTravel() && candidates.every(({at, normal}) =>
+        hypot(at[0] - first.at[0], at[1] - first.at[1]) <= 1e-6 &&
+        hypot(normal[0] - first.normal[0], normal[1] - first.normal[1]) <= 1e-6)) return first;
       if (candidates.includes(walkingExit)) return walkingExit;
     }
     function frame(now) {
