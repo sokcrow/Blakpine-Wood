@@ -79,7 +79,13 @@
       const def = Rutina.ACTS[e.act]; if (def.rest) { const seat = seatIn(e.where, def.rest) || (def.rest === 'sienta' ? seatIn('casa', 'sienta') || seatIn('posada', 'sienta') : null); if (seat) { seat.hold = p; const n = beside(seat), at = n[0] || [seat.at[0], seat.y, seat.at[1]]; return {seat, at, yaw: seat.yaw, tries: n}; } }
       if (def.away) { const q = Rutina.promenade(place.spec).exits.slice().sort((a, b) => hypot(a[0] - w.pos[0], a[1] - w.pos[2]) - hypot(b[0] - w.pos[0], b[1] - w.pos[2]))[0]; return q ? {at: [q[0], floorY(q[0], q[1], 2.2), q[1]], yaw: w.yaw} : {at: [...w.pos], yaw: w.yaw}; }
       if (def.stroll) return amble();
-      if (e.act === 'ronda' || e.act === 'corre') { const path = (place.spec.rounds || {})[e.where]; let k = 0; path.forEach((q, i) => { if (hypot(q[0] - w.pos[0], q[1] - w.pos[2]) < hypot(path[k][0] - w.pos[0], path[k][1] - w.pos[2])) k = i; }); return {path, leg: k}; }
+      if (e.act === 'ronda' || e.act === 'corre') {
+        const path = (place.spec.rounds || {})[e.where];
+        if (!Array.isArray(path) || !path.length || !Array.from(path).every(q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&(q[2]==null||Number.isFinite(q[2])))) return {at:[...w.pos],yaw:w.yaw,waiting:true};
+        let k = 0;
+        path.forEach((q, i) => { if (hypot(q[0] - w.pos[0], q[1] - w.pos[2]) < hypot(path[k][0] - w.pos[0], path[k][1] - w.pos[2])) k = i; });
+        return {path, leg: k};
+      }
       if (e.act === 'compra') {
         const all = shopsOpen().filter(s => Object.keys(s.stock).some(g => s.stock[g] > 0 && Rutina.GOODS[g].cost <= 30)), s = all[floor_(rnd() * all.length)];
         const counter = s && shopTarget(s);
