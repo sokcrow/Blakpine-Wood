@@ -16,6 +16,7 @@
   const maxRise = 0.18;
   const tiltCos = 3 / Math.sqrt(13);
   const capacity = 19 * 19;
+  const tokenLimit = 48;
   const edgeEpsilon = 0.002;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -45,7 +46,14 @@
   // admite color RGB entero o #rrggbb, biome en biomeColors y elevationMeters.
   // setView({x,z,zoom}) usa metros. Tras cambios de datos o visibilidad,
   // llamar a setView({refresh:true}). pick(x,y) usa píxeles locales del lienzo.
-  function create({ THREE, canvas, hex, getCell, biomeColors = {}, width, height, x = 0, z = 0, zoom = 1 }) {
+  // setTokens recibe posiciones en metros. El proveedor conserva los recursos
+  // de cada miniatura estática y los recupera mediante releaseMiniature.
+  function create({ THREE, canvas, hex, getCell, biomeColors = {}, width, height, x = 0, z = 0, zoom = 1,
+    makeMiniature, releaseMiniature }) {
+    if ((makeMiniature !== undefined || releaseMiniature !== undefined) &&
+        (typeof makeMiniature !== "function" || typeof releaseMiniature !== "function")) {
+      throw new TypeError("Se requieren makeMiniature y releaseMiniature juntos");
+    }
     if (!hex || hex.CENTER_DISTANCE_M !== spacing || hex.RADIUS_M !== spacing / Math.sqrt(3) ||
         hex.AXIAL_LIMIT !== 1000000 || typeof hex.axialToMetric !== "function" ||
         typeof hex.metricToAxial !== "function" || typeof getCell !== "function" ||
@@ -83,6 +91,11 @@
     let view;
     let anchor;
     let cells = new Map();
+    let tokens = [];
+    const placed = new Map();
+    const used = new WeakSet();
+    let baseGeometry;
+    let baseMaterial;
 
     function active() {
       if (disposed) throw new Error("Atlas3D cerrado");
@@ -104,9 +117,106 @@
       }
       const meters = cell.elevationMeters;
       return {
+        showTokens: visible === true,
         color: validColor(tint) ? tint : neutral,
         rise: Number.isFinite(meters) ? clamp(meters / spacing, 0, maxRise) : 0
       };
+    }
+
+    function buildToken({ id, appearanceKey }) {
+      const obj = makeMiniature({ id, appearanceKey });
+      if (!obj || !obj.isObject3D || obj.parent || used.has(obj)) {
+        throw new TypeError("Se requiere un Object3D nuevo sin padre");
+      }
+      used.add(obj);
+      try {
+        obj.traverse(node => {
+          if (node.isSkinnedMesh || node.skeleton || node.isBone || node.animations?.length) {
+            throw new TypeError("La miniatura debe ser estática");
+          }
+        });
+        const bounds = new THREE.Box3().setFromObject(obj);
+        const height = finite(bounds.max.y - bounds.min.y);
+        if (height <= 0) throw new RangeError("Miniatura sin altura");
+        const center = bounds.getCenter(new THREE.Vector3());
+        const model = new THREE.Group();
+        model.scale.setScalar(finite(0.45 / height));
+        model.position.set(-finite(center.x), -bounds.min.y, -finite(center.z))
+          .multiplyScalar(model.scale.x);
+        baseGeometry ??= new THREE.CircleGeometry(0.16, 32);
+        baseMaterial ??= new THREE.MeshBasicMaterial({ color: 0x493b2c });
+        const base = new THREE.Mesh(baseGeometry, baseMaterial);
+        base.rotation.x = -Math.PI / 2;
+        const group = new THREE.Group();
+        group.add(base, model);
+        model.add(obj);
+        scene.add(group);
+        return { group, obj, appearanceKey };
+      } catch (error) {
+        if(obj.parent) obj.parent.remove(obj);
+        releaseMiniature(obj);
+        throw error;
+      }
+    }
+
+    function removeToken(id) {
+      const { group, obj } = placed.get(id);
+      placed.delete(id);
+      scene.remove(group);
+      if(obj.parent) obj.parent.remove(obj);
+      releaseMiniature(obj);
+    }
+
+    function syncTokens() {
+      if (!makeMiniature) return;
+      const selected = new Map();
+      for (const row of tokens) {
+        if (!cells.get(row.cell)?.showTokens) continue;
+        selected.set(row.id, row);
+        if (selected.size === tokenLimit) break;
+      }
+      for (const [id, token] of placed) {
+        if (selected.get(id)?.appearanceKey !== token.appearanceKey) removeToken(id);
+      }
+      for (const [id, row] of selected) {
+        if (!placed.has(id)) placed.set(id, buildToken(row));
+        const tile = cells.get(row.cell);
+        const localX = (row.x - anchor.x) / spacing;
+        const localZ = (row.z - anchor.z) / spacing;
+        // El relieve desciende linealmente desde el centro a cada arista.
+        const dx = Math.abs(localX - tile.localX);
+        const dz = Math.abs(localZ - tile.localZ);
+        const rise = tile.rise * Math.max(0, 1 - Math.max(2 * dx, dx + Math.sqrt(3) * dz));
+        placed.get(id).group.position.set(localX, rise + edgeEpsilon, localZ);
+      }
+    }
+
+    function validKey(value) {
+      return typeof value === "string" ? value.trim().length > 0 : Number.isFinite(value);
+    }
+
+    function setTokens(rows) {
+      active();
+      if (!Array.isArray(rows)) throw new TypeError("Se requiere un arreglo de fichas");
+      const ids = new Set();
+      const next = [];
+      for (const { id, appearanceKey, x, z, visible } of rows) {
+        if (!validKey(id) || !validKey(appearanceKey) || ids.has(id)) {
+          throw new TypeError("Ficha inválida o id duplicado");
+        }
+        ids.add(id);
+        const { q, r } = hex.metricToAxial(finite(x), finite(z));
+        if (![q, r, q + r].every(n => Number.isInteger(n) && Math.abs(n) <= hex.AXIAL_LIMIT)) {
+          throw new RangeError("Ficha fuera del mundo");
+        }
+        if (visible === true) next.push({ id, appearanceKey, x, z, cell: q + "," + r });
+      }
+      next.sort((a, b) => {
+        if (typeof a.id !== typeof b.id) return typeof a.id === "number" ? -1 : 1;
+        return a.id < b.id ? -1 : 1;
+      });
+      tokens = next;
+      syncTokens();
     }
 
     function update(next, refresh = false) {
@@ -133,8 +243,8 @@
               Math.abs(localZ - dz) > halfHeight / tiltCos + radius) continue;
           const key = q + "," + r;
           const cached = refresh ? undefined : cells.get(key);
-          const { color, rise, fog } = cached || sample(q, r);
-          nextCells.set(key, { color, rise, fog, localX, localZ });
+          const { color, rise, fog, showTokens } = cached || sample(q, r);
+          nextCells.set(key, { color, rise, fog, showTokens, localX, localZ });
         }
       }
 
@@ -175,6 +285,7 @@
       cells = nextCells;
       view = next;
       anchor = origin;
+      syncTokens();
       return { ...view, count: index, pixelsPerCenter: scale };
     }
 
@@ -218,6 +329,10 @@
     function dispose() {
       if (disposed) return;
       disposed = true;
+      for (const id of placed.keys()) removeToken(id);
+      tokens = [];
+      baseGeometry?.dispose();
+      baseMaterial?.dispose();
       cells.clear();
       scene.remove(mesh);
       scene.remove(edges);
@@ -232,7 +347,7 @@
     try {
       view = { x: finite(x), z: finite(z), zoom: clamp(finite(zoom), 0.25, 4) };
       resize(width, height);
-      return Object.freeze({ setView, resize, render, pick, dispose });
+      return Object.freeze({ setView, setTokens, resize, render, pick, dispose });
     } catch (error) {
       dispose();
       throw error;
