@@ -237,17 +237,48 @@
       for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const key=j*side+i;let list=buckets.get(key);if(!list)buckets.set(key,list=[]);list.push(surface);}
     }
     const terrainMarks = marks.some(m=>m.kind==='superficie_poligono')?marks.filter(m=>m.kind!=='superficie_poligono'):marks;
+    const gravelRoads = new Set();
+    for (const m of terrainMarks) {
+      if (m.kind !== 'camino' || !Object.hasOwn(m, 'surface')) continue;
+      if (m.surface !== 'grava') throw new RangeError('Superficie de camino inválida');
+      const {w, points} = m;
+      if (!Number.isFinite(w) || w <= 0 || !Array.isArray(points) || points.length < 2)
+        throw new RangeError('Ancho o trazado de camino de grava inválido');
+      if (Object.hasOwn(m, 'stoneCenterWidth') &&
+          (!Number.isFinite(m.stoneCenterWidth) || m.stoneCenterWidth <= 0 || m.stoneCenterWidth > w))
+        throw new RangeError('Ancho central de piedra inválido');
+      for (let i = 0; i < points.length; i++) {
+        const point = points[i];
+        if (!Object.hasOwn(points, i) || !Array.isArray(point) || point.length !== 2 ||
+            !Object.hasOwn(point, 0) || !Object.hasOwn(point, 1) ||
+            !Number.isFinite(point[0]) || !Number.isFinite(point[1]))
+          throw new RangeError('Punto de camino de grava inválido');
+        if (i > 0 && surfaceSame(points[i - 1], point))
+          throw new RangeError('Segmento de camino de grava degenerado');
+      }
+      gravelRoads.add(m);
+    }
     // El borde del camino comparte el espacio del relieve incluso en el margen de la ventana.
     const [roadX, roadZ] = regionalOrigin ?? exteriorRelief?.origin ?? [0, 0];
     const raw = (x, z) => {
       let roadInfluence = 0;
       let y = exteriorHeight ? exteriorHeight(x, z) :
         (noise(x / 15, z / 15, seed) - .5) * 2.2 * wave + (noise(x / 5, z / 5, seed + 7) - .5) * .42 * wave;
-      let path = 0, rock = 0, wet = 0;
+      let path = 0, rock = 0, wet = 0, gravel = false;
       for (const m of terrainMarks) {
         if (m.kind === 'colina') { const d = hypot((x - m.x) / (m.rx || m.r), (z - m.z) / (m.rz || m.r)); if (d < 1) y += m.h * ease(0, 1, m.steep ? min(1, (1 - d) * m.steep) : 1 - d); }
         else if (m.kind === 'zanja') { const d = line(m.points, x, z); y -= m.h * (1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); if (d < m.w / 2 + .3) rock = 1; }
-        else if (m.kind === 'camino') { const d = line(m.points, x, z) + (noise(roadX + x, roadZ + z, seed + 3) - .5) * .7; roadInfluence = max(roadInfluence, 1 - ease(m.w / 2 - .35, m.w / 2 + .35, d)); path = max(path, roadInfluence); if (Object.hasOwn(m, 'stoneCenterWidth')) { if (Number.isFinite(m.stoneCenterWidth) && m.stoneCenterWidth > 0 && m.stoneCenterWidth <= m.w && d <= m.stoneCenterWidth / 2) path = 2; } else if (m.stone && path > .5) path = 2; }
+        else if (m.kind === 'camino') {
+          const d = line(m.points, x, z) + (noise(roadX + x, roadZ + z, seed + 3) - .5) * .7;
+          const influence = 1 - ease(m.w / 2 - .35, m.w / 2 + .35, d);
+          roadInfluence = max(roadInfluence, influence);
+          path = max(path, roadInfluence);
+          if (influence > .5 && gravelRoads.has(m)) gravel = true;
+          // Sin grava se conserva la cobertura acumulada histórica de stone.
+          if (Object.hasOwn(m, 'stoneCenterWidth')) {
+            if (Number.isFinite(m.stoneCenterWidth) && m.stoneCenterWidth > 0 && m.stoneCenterWidth <= m.w && d <= m.stoneCenterWidth / 2) path = 2;
+          } else if (m.stone && (gravelRoads.size ? influence : path) > .5) path = 2;
+        }
       }
       y -= .06 * roadInfluence;
       for (const m of terrainMarks) if (m.kind === 'llano') { const c = cos(m.yaw || 0), s = sin(m.yaw || 0), a = x - m.x, b = z - m.z, u = abs(a * c - b * s) - m.w / 2, v = abs(a * s + b * c) - m.d / 2, k = 1 - ease(0, m.soft || 2.5, hypot(max(0, u), max(0, v))); y += ((m.y || 0) - y) * k; if (m.path) path = max(path, k > .97 ? m.path * (m.stone ? 2 : 1) : 0); }
@@ -282,9 +313,13 @@
         const edge = max(abs(x), abs(z)) - (half - 7);
         if (edge > 0) y += edge * edge * .10 * (1 - wet);
       }
-      return [y, path, rock];
+      return [y, path, rock, gravel];
     };
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const [y, p, r] = raw(i * step - half, j * step - half); Y[j * n + i] = y; tone[j * n + i] = r ? r > 1 ? r : 2 : p > 1.5 ? 4 : p > .5 ? 1 : 0; }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const [y, p, r, gravel] = raw(i * step - half, j * step - half);
+      Y[j * n + i] = y;
+      tone[j * n + i] = r ? r > 1 ? r : 2 : p > 1.5 ? 4 : gravel ? 5 : p > .5 ? 1 : 0;
+    }
     const at = (i, j) => Y[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
     // La altura sale del mismo triángulo que se dibuja: el pie nunca flota ni se hunde.
     function ground(x, z) {
