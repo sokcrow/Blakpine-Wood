@@ -456,6 +456,60 @@
       return null;
     }
   }
+  function draftRegionalVilla(input) {
+    const ctx=regionalVillaNativeContext(input);
+    const {atlas,node,plan,edgeId,Lugar,api,maxLots=5}=input??{};
+    if (!ctx || typeof api.draftVillaLots!=='function') return null;
+    const {sampler,roadContext,nativeKits,footprints,clearCorridor}=ctx;
+    const {step,half}=sampler;
+    if (step!==1 || !Number.isFinite(half) || half<=0 || half>256) return null;
+
+    function certifyLot({kind,x,z,yaw,envelope}) {
+      const kit=nativeKits[kind];
+      if (!kit || ![x,z,yaw].every(Number.isFinite) || !Array.isArray(envelope) ||
+          envelope.length!==4 || !envelope.every(Number.isFinite)) return false;
+      const {w,d}=kit, c=cos(yaw), s=sin(yaw), halo=step*(abs(c)+abs(s));
+      const hw=(w+.16+2*halo)/2, hd=(d+.16+2*halo)/2, soft=.35;
+      const rx=abs(c)*hw+abs(s)*hd+soft, rz=abs(s)*hw+abs(c)*hd+soft;
+      if (abs(x)+rx>half || abs(z)+rz>half) return false;
+
+      // Cota minimax de los vértices crudos, incluida la frontera de la transición.
+      let low=Infinity, high=-Infinity;
+      const i0=Math.ceil(x-rx+half), i1=floor(x+rx+half);
+      const j0=Math.ceil(z-rz+half), j1=floor(z+rz+half);
+      for (let j=j0; j<=j1; j++) {
+        for (let i=i0; i<=i1; i++) {
+          const px=i-half, pz=j-half;
+          const a=px-x, b=pz-z;
+          const u=abs(a*c-b*s)-hw, v=abs(a*s+b*c)-hd;
+          if (hypot(max(0,u),max(0,v))>soft) continue;
+          const height=sampler.ground(px,pz).y;
+          if (!Number.isFinite(height)) return false;
+          low=min(low,height);
+          high=max(high,height);
+        }
+      }
+      const padY=(low+high)/2, y=padY+.10;
+      if (!Number.isFinite(y)) return false;
+      // El selector ya separó la envolvente de las zonas protegidas y las vías.
+      function clearPad(mark) {
+        const [left,right,back,front]=envelope;
+        return mark.w/2+mark.soft<=min(-left,right) && mark.d/2+mark.soft<=min(-back,front) &&
+          Lugar.certifyDryDisk({land:sampler,x,z,r:hypot(mark.w/2,mark.d/2)+mark.soft,pools:[]})===true;
+      }
+      const q=localFoundationMark({house:{x,z,w,d,yaw,y},land:sampler,clearPad,soft,maxCutFillM:.35});
+      return q.ok ? {ok:true,y,foundationMark:q.mark} : false;
+    }
+    try {
+      const draft=api.draftVillaLots({atlas,node,plan,edgeId,roadContext,footprints,nativeKits,
+        clearCorridor,certifyLot,maxLots,candidateBudget:2048});
+      if (!Array.isArray(draft?.buildings) || !Array.isArray(draft.foundationMarks) ||
+          draft.buildings.length!==draft.foundationMarks.length || !draft.deficits) return null;
+      return {...draft,land:ctx.raw,context:ctx};
+    } catch {
+      return null;
+    }
+  }
   function roadContext(node, plan, api, Lugar, options={}) {
     const raw=landDraft(node,plan);
     if (!raw) return null;
@@ -1447,5 +1501,5 @@
     const p = spec.plan, f = v => v.toFixed(1), path = l => 'M' + l.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), poly = (x, z, yaw, w, h) => path([[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => { const [u, v] = turn(a, b, yaw); return [x + u, z + v]; })) + 'Z', houses = spec.things.filter(t => t.kind === 'casa'), dots = (kinds, r) => spec.things.filter(t => kinds.includes(t.kind)).map(t => `M${f(t.x - r)} ${f(t.z)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
     return {box: [-p.half - 4, -p.half - 4, p.half * 2 + 8, p.half * 2 + 8], layers: [{as: 'calle', d: p.roads.map(path).join('')}, {as: 'plaza', d: `M${-p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${2 * p.plaza} 0a${p.plaza} ${p.plaza} 0 1 0 ${-2 * p.plaza} 0`}, ...(p.wall ? [{as: 'muro', d: `M-3 ${-p.half}H${-p.half}V${p.half}H${p.half}V${-p.half}H3`}] : []), {as: 'verde', d: dots(['arbusto'], .8) + dots(['tree'], 1.6)}, {as: 'casa', d: houses.filter(h => /^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'oficio', d: houses.filter(h => !/^casa-/.test(h.id)).map(h => poly(h.x, h.z, h.yaw, h.w / 2, h.d / 2)).join('')}, {as: 'agua', d: dots(['pozo', 'fuente'], 1.5)}, {as: 'fuego', d: dots(['fogata'], 1.9) + dots(['brasero'], 1.2) + dots(['fragua'], 1.2)}]};
   }
-  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, gardenKit, worldSite, selectSiteThings, siteObstacles, siteFootprint, localFoundationMark, landDraft, roadContext, regionalVillaNativeContext, perimeterThings, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
+  return {ZONES, SIZES, MOST, chill, id, read, code, decode, logic, needs, spend, create, worldSiteName, zoneKits, gardenKit, worldSite, selectSiteThings, siteObstacles, siteFootprint, localFoundationMark, landDraft, roadContext, regionalVillaNativeContext, draftRegionalVilla, perimeterThings, from, sketch, cold: spec => Calor.cold(Object.keys(spec.spots).filter(k => k.startsWith('puerta')).map(k => spec.spots[k]), spec.things.filter(t => t.kind === 'brasero' || t.kind === 'fogata').map(t => Calor.of(t, 0)))};
 });
