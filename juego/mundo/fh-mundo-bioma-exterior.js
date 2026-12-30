@@ -347,5 +347,40 @@
     return {cols, rows, coastDistanceM, coast01};
   }
 
-  return Object.freeze({classifyExterior, profiles, classifyClimate, buildClimateFields, buildCoastalEcotone});
+  function buildProceduralClimate({relief, latitudeNorthDeg, latitudeSouthDeg,
+    temperatureSeed, humiditySeed, coastBandM} = {}) {
+    const {cols, rows, coastDistanceM, coast01} = buildCoastalEcotone({relief, coastBandM});
+    const fields = buildClimateFields({cols, rows, latitudeNorthDeg, latitudeSouthDeg,
+      temperatureSeed, humiditySeed});
+    const weightKeys = ['tundra', 'taiga', 'bosque_templado', 'bosque_humedo', 'pradera',
+      'sabana', 'desierto', 'pantano', 'costa', 'alta_montana'];
+    const n = cols * rows;
+    const biomeWeights = new Float64Array(n * weightKeys.length);
+    const dominant = new Array(n).fill(null);
+    const snowPotential = new Uint8Array(n);
+    const wetland01 = new Float64Array(n); // Pendiente de hidrología.
+    const temperatureC = fields.temperatureSeaLevelC.slice();
+    for (let i = 0; i < n; i++) {
+      if (relief.seaMask[i]) continue;
+      const climate = classifyClimate({
+        temperatureSeaLevelC: fields.temperatureSeaLevelC[i],
+        humidity01: fields.humidity01[i],
+        elevationM: relief.elevations[i],
+        coast01: coast01[i],
+        wetland01: wetland01[i]
+      });
+      if (!climate.ok) throw new RangeError('Clima inválido en la celda ' + i);
+      temperatureC[i] = climate.temperatureC;
+      dominant[i] = climate.dominant;
+      snowPotential[i] = Number(climate.snowPotential);
+      const offset = i * weightKeys.length;
+      for (let k = 0; k < weightKeys.length; k++)
+        biomeWeights[offset + k] = climate.weights[weightKeys[k]];
+    }
+    return {...fields, source: 'procedural', temperatureC, coastDistanceM, coast01,
+      wetland01, snowPotential, weightKeys, biomeWeights, dominant};
+  }
+
+  return Object.freeze({classifyExterior, profiles, classifyClimate, buildClimateFields,
+    buildCoastalEcotone, buildProceduralClimate});
 });
