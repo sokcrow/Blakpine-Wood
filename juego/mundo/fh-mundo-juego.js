@@ -66,6 +66,28 @@
       doc.head.append(script);
     });
   }
+  let hexModules;
+  function loadHexModules() {
+    hexModules ||= (async () => {
+      for (const [name, file] of [
+        ['FHMundoHex', 'fh-mundo-hex.js'],
+        ['FHMundoAtlasTerreno', 'fh-mundo-atlas-terreno.js'],
+        ['FHMundoAtlasCarga', 'fh-mundo-atlas-carga.js'],
+        ['FHMundoAtlas3D', 'fh-mundo-atlas3d.js'],
+        ['FHMundoHexOverlay', 'fh-mundo-hex-overlay.js']
+      ]) {
+        if (!root[name]) await loadWorldScript(file);
+        if (!root[name]) throw new Error('No se pudo iniciar ' + file);
+      }
+    })().catch(error => { hexModules = null; throw error; });
+    return hexModules;
+  }
+  function hexTravelEnabled() {
+    if (new URLSearchParams(root.location.search).get('hexViaje') === '1') return true;
+    try {
+      return root.parent !== root && new URLSearchParams(root.parent.location.search).get('hexViaje') === '1';
+    } catch { return false; }
+  }
   function loadSettlement() {
     settlementModule ||= (async () => {
       if (!root.FHMundoClimaLocal) await loadWorldScript('fh-mundo-clima-local.js');
@@ -2060,10 +2082,87 @@
       return step > 0 && step <= 1 && dx * sin(yaw) + dz * cos(yaw) > 0 &&
         hypot(prevX - x, prevZ - z) > .8 && hypot(currX - x, currZ - z) <= .8;
     }
+    let hexTrip = null;
     function canExitToRoute() {
       return map.routeExits?.length && alive && root.FHMundo === api && worldSession &&
         worldSession.nodeId === map.worldNodeId && !routeContext && !worldTransition &&
         life().hp > 0 && arado?.who !== me && worldReady();
+    }
+    function useHexTravel() {
+      return (!party || manda) && worldSession.map.world?.meta?.id === 'eirden' && hexTravelEnabled();
+    }
+    function offerHexTravel() {
+      const origin = worldSession.nodeId, world = worldSession.map;
+      const dialog = el('dialog'), confirm = el('button', '', 'Salir al mapa de viaje');
+      const cancel = el('button', '', 'Cancelar');
+      let overlay;
+      const current = () => alive && root.FHMundo === api && api.worldSession === worldSession &&
+        worldSession.map === world && worldSession.nodeId === origin && map.worldNodeId === origin;
+      function cleanup() {
+        if (hexTrip !== trip) return;
+        hexTrip = null;
+        doc.removeEventListener('keydown', escape, true);
+        dialog.remove();
+        if (alive && root.FHMundo === api) api.suspendAtlasScene(false);
+      }
+      function close() {
+        if (hexTrip !== trip) return;
+        try { overlay?.close(); } catch {} finally { cleanup(); }
+      }
+      function escape(event) {
+        if (event.key !== 'Escape' && event.code !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
+      function valid() {
+        return hexTrip === trip && current() && canExitToRoute() && useHexTravel();
+      }
+      async function enter() {
+        if (hexTrip !== trip || confirm.disabled) return;
+        confirm.disabled = true;
+        confirm.textContent = 'Cargando Eirden…';
+        try {
+          await loadHexModules();
+          if (!valid()) return close();
+          const node = worldSession.map.nodeById.get(worldSession.nodeId);
+          if (!node) throw new Error('No se encontró el lugar de salida.');
+          dialog.remove();
+          overlay = root.FHMundoHexOverlay.open({
+            root: stage, THREE, hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
+            carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
+            baseUrl: new URL('data/worlds/eirden/', modulesUrl), node, onClose: cleanup
+          });
+          if (!await overlay.ready || !valid()) close();
+        } catch (error) {
+          if (hexTrip === trip && current()) say(error.message, 'bad');
+          close();
+        }
+      }
+      const trip = hexTrip = {close};
+      try {
+        api.suspendAtlasScene(true);
+        turnBy = pinch = 0;
+        touch.run = press.held = press.tap = press.crouch = press.peek = false;
+        palm = poke = null;
+        root.clearTimeout(hold);
+        low.setAttribute('aria-pressed', 'false');
+        for (const pointerId of Array.from(fingers.keys())) {
+          try {
+            if (canvas.hasPointerCapture?.(pointerId)) canvas.releasePointerCapture(pointerId);
+          } catch {} finally {
+            lift({pointerId});
+          }
+        }
+        confirm.type = cancel.type = 'button';
+        confirm.onclick = enter;
+        cancel.onclick = dialog.oncancel = close;
+        dialog.setAttribute('aria-label', 'Viaje por Eirden');
+        dialog.append(confirm, cancel);
+        stage.append(dialog);
+        doc.addEventListener('keydown', escape, true);
+        dialog.showModal();
+      } catch (error) { cleanup(); say(error.message, 'bad'); }
     }
     function crossedExit(prevX, prevZ, currX, currZ) {
       // Un salto de más de un metro en un paso fijo es una reubicación.
@@ -2131,12 +2230,13 @@
             });
             return;
           }
-          if (checkExit && canExitToRoute()) {
+          if (checkExit && !hexTrip && canExitToRoute()) {
             const exit = crossedExit(prevX, prevZ, me.pos[0], me.pos[2]);
             if (exit) {
               swing = 0; press.tap = false; acc = 0;
               markRoad(null);
-              visitRoute(worldSession, exit.to).catch(err => say(err.message, 'bad'));
+              if (useHexTravel()) offerHexTravel();
+              else visitRoute(worldSession, exit.to).catch(err => say(err.message, 'bad'));
               return;
             }
           }
@@ -2198,7 +2298,9 @@
       pausedForAtlas = value;
       if (value) { keys.clear(); touch.x = touch.z = 0; }
       else if (!committed) { committed = true; if (!routeContext) { write(hero); party?.wear(shown_()); } }
-    }, stop(save = true) { if (alive && save) keep(); alive = false; asked++; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); arado?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = !routeContext && new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
+    }, stop(save = true) { if (alive && save) keep(); alive = false;
+      try { hexTrip?.close(); } catch {}
+      asked++; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); arado?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = !routeContext && new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
     if (restoreWorld && !worldSession) root.setTimeout(async () => {
       const saved = PT.worldRead(root.localStorage);
       if (!alive || root.FHMundo !== api || !saved) return;
