@@ -1497,6 +1497,100 @@
     return {ok:true};
   }
 
+  // El índice de cada torre corresponde al extremo final del lado original.
+  // Los dos recortes y las dos torres de la puerta requieren perfiles propios.
+  function terrainGateCandidates(input) {
+    const fail=reason=>({ok:false,reason,candidates:[]});
+    const {draft,connection,anchor=[0,0],towerRadius:r,wallThickness:t,overlap}=input??{};
+    const {id,type,from,to,bearing}=connection??{};
+    const {ring,area,towers,walls,towerPads,wallProfiles,reach}=draft??{};
+    const finite=Number.isFinite, eps=1e-8;
+    const label=s=>typeof s==='string' && s.trim().length>0;
+    const list=(a,n)=>Array.isArray(a) && a.length===n;
+    const point=p=>list(p,2) && finite(p[0]) && finite(p[1]);
+    const dist=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+    const same=(p,q)=>point(p) && dist(p,q)<=eps;
+    if (type!=='terrestre' || !label(id) || !label(from) || !label(to) ||
+        from.trim()===to.trim() || !finite(bearing)) return fail('invalid_connection');
+    if (!point(anchor) || ![r,t,overlap,reach].every(finite) || r<=0 || r>50 ||
+        t<=0 || t>=2*r || overlap<0 || reach<=0 ||
+        Math.abs(reach-(Math.sqrt(r*r-(t/2)**2)-overlap))>eps) return fail('invalid_dimensions');
+    if (draft.ok!==true || draft.foundationPolicy!=='stepped-v1' || !Array.isArray(ring) ||
+        ring.length<4 || ring.length>17 || ![...ring].every(point) || dist(ring[0],ring.at(-1))!==0 ||
+        !finite(area) || area<=0) return fail('invalid_draft');
+    const sides=segments(ring), n=sides.length, base=r+.55;
+    if (![towers,walls,towerPads,wallProfiles].every(items=>list(items,n)) ||
+        !contains(ring,anchor)) return fail('invalid_draft');
+
+    const dx=Math.cos(bearing), dz=Math.sin(bearing);
+    let hit, twiceArea=0;
+    for (const [i,[a,b]] of sides.entries()) {
+      const x=a[0]-anchor[0], z=a[1]-anchor[1], length=dist(a,b);
+      if (!(length>2*base && length<=2000) || project(anchor,a,b).d<=eps)
+        return fail('invalid_ring');
+      const ux=(b[0]-a[0])/length, uz=(b[1]-a[1])/length;
+      const at=d=>[a[0]+ux*d,a[1]+uz*d];
+      const pad=towerPads[i], wall=walls[i], profile=wallProfiles[i];
+      if (!same(towers[i],b) || !same(pad?.center,b) || pad.radiusPhysical!==base || !finite(pad.y) ||
+          !list(wall,2) || !same(wall[0],at(reach)) || !same(wall[1],at(length-reach)) ||
+          !Array.isArray(profile) || !profile.length || profile.length>1024 ||
+          !same(profile[0]?.a,wall[0]) || !same(profile.at(-1)?.b,wall[1]))
+        return fail('invalid_draft');
+      let cursor=0;
+      for (const span of profile) {
+        if (span?.start!==cursor || !finite(span.end) || span.end<=cursor || !finite(span.y) ||
+            !same(span.a,at(reach+cursor-(cursor===0?0:.01))) ||
+            !same(span.b,at(reach+span.end+(span===profile.at(-1)?0:.01))))
+          return fail('invalid_draft');
+        cursor=span.end;
+      }
+      if (Math.abs(cursor-dist(...wall))>eps) return fail('invalid_draft');
+
+      const cross=x*uz-z*ux;
+      twiceArea+=cross*length;
+      const divisor=dx*uz-dz*ux;
+      if (Math.abs(divisor)<=Number.EPSILON*8) {
+        const forward=x*dx+z*dz;
+        if (Math.abs(cross)<=eps && Math.max(forward,forward+length*(ux*dx+uz*dz))>0)
+          return fail('ambiguous_ray');
+        continue;
+      }
+      const along=(x*dz-z*dx)/divisor;
+      if (cross/divisor<=0 || along < -eps || along>length+eps) continue;
+      if (hit || along<=eps || along>=length-eps) return fail('ambiguous_ray');
+      hit={edge:i,along,at,ux,uz,length};
+    }
+    if (!hit || !finite(twiceArea) || Math.abs(Math.abs(twiceArea)/2-area)>eps*Math.max(1,area))
+      return fail('invalid_ring');
+
+    const {edge,along,at,ux,uz,length}=hit;
+    const outward=Math.sign(twiceArea), candidates=[];
+    // Tras el corte cada tramo conserva una torre original y toca una nueva.
+    const incident=walls.map((_,i)=>[(i+n-1)%n,i]);
+    incident.splice(edge,1,[(edge+n-1)%n,n],[n+1,edge]);
+    for (const offset of [0,-4,4,-8,8,-12,12,-16,16]) {
+      const center=along+offset, left=center-3.55-r, right=center+3.55+r;
+      if (left<=2*base || length-right<=2*base) continue;
+      const position=at(center);
+      const gate={position,width:7.1,ends:[at(center-3.55),at(center+3.55)],
+        roadIndex:0,edge,towerIndices:[n,n+1],id};
+      const crossing=[-6,6].map(d=>[position[0]+d*outward*uz,position[1]-d*outward*ux]);
+      const nextTowers=[...towers,at(left),at(right)];
+      const nextWalls=walls.slice();
+      nextWalls.splice(edge,1,[walls[edge][0],at(left-reach)],[at(right+reach),walls[edge][1]]);
+      const geometry={ring,area,gate,towers:nextTowers,walls:nextWalls,towerRadius:r,wallThickness:t};
+      if (!validateGateCrossingSegment(...crossing,geometry).ok) continue;
+
+      if (nextTowers.some((p,i)=>nextTowers.slice(i+1).some(q=>dist(p,q)<=2*base) ||
+          nextWalls.some(([a,b],j)=>!incident[j].includes(i) && project(p,a,b).d<=base+t/2)))
+        continue;
+      if (nextWalls.some(([a,b],i)=>nextWalls.slice(i+1).some(([c,d])=>segmentDistance(a,b,c,d)<=t)))
+        continue;
+      candidates.push({...geometry,geometryOnly:true,edge,offset,crossing});
+    }
+    return candidates.length ? {ok:true,reason:null,geometryOnly:true,edge,candidates} : fail('no_clear_gate');
+  }
+
   // Diagnóstico de anillo sin accesos. Los radios solo sitúan las torres.
   // Cada disco o franja se evalúa una vez. La caché de puntos tiene su propio límite.
   function selectTerrainRing(input) {
@@ -2306,5 +2400,5 @@
     }
   }
 
-  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,fitTerrainRingArea,validateTerrainSegment,validateGateCrossingSegment,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden,defensiveFoundationProfile});
+  return Object.freeze({plan,urbanCoverageHexes,planSettlementDefenses,draftTerrainPerimeter,selectTerrainRing,fitTerrainRingArea,validateTerrainSegment,validateGateCrossingSegment,terrainGateCandidates,traceTerrainPath,contains,project,segments,serviceRule,routeCost,selectRoute,reservePublicGarden,defensiveFoundationProfile});
 });
