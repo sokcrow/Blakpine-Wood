@@ -263,6 +263,10 @@
     function check(condition, field) {
       if (!condition) throw new Error('Viaje hexagonal inválido: ' + field);
     }
+    const calibrated = 'calibrationId' in Object(hex);
+    const calibrationId = calibrated ? hex.calibrationId : undefined;
+    if (calibrated) check(typeof calibrationId === 'string' && calibrationId.trim(), 'calibrationId');
+    const calibration = calibrated ? {calibrationId} : {};
     const samePoint = (a, b) => Number.isFinite(a?.x) && Number.isFinite(a.z) && a.x === b?.x && a.z === b.z;
     const anchored = journey => journey?.progress?.status === 'arrived' && journey.toNodeId !== null;
     const away = () => hexJourney?.progress && !anchored(hexJourney);
@@ -276,6 +280,7 @@
       check(typeof id === 'string' && id.trim(), 'routeId');
       const route = structuredClone(hex.routeById(id));
       check(route?.id === id, 'routeId');
+      check(Object.hasOwn(route,"calibrationId") === calibrated && (!calibrated || route.calibrationId === calibrationId), "calibrationId");
       if (route.fromNodeId != null) check(samePoint(nodePoint(route.fromNodeId), route.polyline[0]), 'origen');
       if (route.toNodeId != null) check(samePoint(nodePoint(route.toNodeId), route.polyline.at(-1)), 'destino');
       return route;
@@ -310,7 +315,7 @@
     }
     function hexSnapshot() {
       if (hexJourney?.progress) return structuredClone(hexJourney);
-      return {version: 1, revision: hexJourney?.revision ?? 0, position: nodePoint(at), progress: null};
+      return {version: 1, ...calibration, revision: hexJourney?.revision ?? 0, position: nodePoint(at), progress: null};
     }
     function runHex(route, request, previous) {
       if (!request.action) {
@@ -360,12 +365,15 @@
       check(hex && saved.worldId === world.meta.id && saved.mode === world.meta.mode &&
         saved.nodeId === at && map.nodeById.has(at) && Number.isFinite(W.absoluteMinute(saved.clock)), 'mundo');
       check(data?.version === 1 && Number.isSafeInteger(data.revision) && data.revision > 0, 'revision');
+      check(Object.hasOwn(data, 'calibrationId') === calibrated &&
+        (!calibrated || data.calibrationId === calibrationId), 'calibrationId');
+      const keys = ['version', ...Object.keys(calibration), 'revision', 'operationIds'];
       verifyHistory(data.operationIds, data.revision);
       if (!Object.hasOwn(data, 'progress')) {
-        fields(data, ['version', 'revision', 'operationIds']);
+        fields(data, keys);
         return data;
       }
-      fields(data, ['version', 'revision', 'operationIds', 'anchorNodeId', 'offroad',
+      fields(data, [...keys, 'anchorNodeId', 'offroad',
         'fromNodeId', 'toNodeId', 'progress', 'position', 'lastRequest', 'previous']);
       const {progress, position, lastRequest, previous, revision} = data;
       const request = requestFor(Object.hasOwn(lastRequest, 'action') ? 'action' : 'begin', lastRequest);
@@ -419,7 +427,7 @@
         // Una llegada a nodo inicia una nueva cadena al salir de él. Fuera de
         // camino conservamos cada llegada completa para verificarla con Viaje.
         const chained = away();
-        const candidate = {version: 1, revision: revision + 1, operationIds: [...operationIds, request.operationId],
+        const candidate = {version: 1, ...calibration, revision: revision + 1, operationIds: [...operationIds, request.operationId],
           anchorNodeId: chained ? hexJourney.anchorNodeId : at,
           offroad: !begin ? hexJourney.offroad : chained ? [...hexJourney.offroad, previous] : [],
           fromNodeId: route.fromNodeId ?? null,
@@ -541,7 +549,7 @@
           try {
             phase = 'registrar la llegada';
             // Un traslado clásico retira la ruta y conserva las operaciones confirmadas.
-            const idle = hexJourney && {version: 1, revision: hexJourney.revision, operationIds: hexJourney.operationIds};
+            const idle = hexJourney && {version: 1, ...calibration, revision: hexJourney.revision, operationIds: hexJourney.operationIds};
             const value = record(next, destination, nextClock.clock, idle);
             const mustSave = requireSaved === true;
             if (mustSave && !saveRecord(value)) throw new Error('No se pudo guardar el viaje.');
