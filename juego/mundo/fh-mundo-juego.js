@@ -164,26 +164,82 @@
   function connectSettlement(site, atlas, node) {
     if (atlas.world.meta.id !== 'eirden') return site;
     const exits = [...site.routeExits];
-    const gates = site.localPlan.geometry.gates.map(g => g.position.map(v => (v - .5) * site.localPlan.scale));
-    const streets = site.streets.points;
-    const limit = site.land.size / 2 - 6;
-    const interior = streets.filter(([x,z]) => max(abs(x),abs(z)) < limit);
-    const candidates = gates.length ? gates : interior;
-    for (const {nodeId, edge} of atlas.edgesByNode.get(node.id) || []) {
-      if (edge.type !== 'terrestre' || !(edge.distanceKm > 0) || exits.some(e => e.edgeId === edge.id)) continue;
-      const neighbor = atlas.nodeById.get(nodeId);
-      const dx = neighbor.x - node.x, dz = neighbor.y - node.y;
-      const alignment = ([x,z]) => x * dx + z * dz;
-      const at = candidates.reduce((best, p) => alignment(p) > alignment(best) ? p : best, candidates[0] || site.spawn);
-      const approaches = interior.filter(p => hypot(p[0]-at[0],p[1]-at[1]) > 1);
-      const distance = p => hypot(p[0]-at[0],p[1]-at[1]);
-      const street = approaches.reduce((a,b) => distance(a) < distance(b) ? a : b, approaches[0] || site.spawn);
-      const length = distance(street);
-      const normal = length ? at.map((v,i) => (v-street[i])/length) : [0,1];
-      const inside = at.map((v,i) => v - normal[i] * min(3,length || 2));
-      exits.push({edgeId:edge.id, to:nodeId, at, inside, normal, width:4, guided:true});
+    const {scale, geometry} = site.localPlan, half = scale / 2;
+    const gates = geometry.gates.map(g => g.position.map(v => (v - .5) * scale));
+    const walled = gates.length || geometry.walls?.length;
+    const points = [...site.streets.points], links = [...site.streets.links];
+    const streets = new Set(links.flat());
+    const marks = [...site.land.marks];
+    let place, walk;
+    function clear(a, b) {
+      const dx = b[0]-a[0], dz = b[1]-a[1], length = hypot(dx,dz);
+      if (!(length > 0)) return false;
+      place ||= L.place({...site, spots:structuredClone(site.spots)});
+      walk ||= root.FHMundoRuta.map(place.space, {height:1.8});
+      const steps = Math.ceil(length * 2);
+      for (const offset of [0,-1,1,-2,2]) {
+        let previous;
+        for (let i=0; i<=steps; i++) {
+          const x = a[0] + dx*i/steps - dz*offset/length;
+          const z = a[1] + dz*i/steps + dx*offset/length;
+          const {y,n} = place.space.ground(x,z);
+          if (max(abs(x),abs(z)) >= place.bound || n[1] < .68 || abs(y-previous) > .35 ||
+              place.space.water(x,z) > y || walk.stand(x,y,z) !== 1) return false;
+          previous = y;
+        }
+      }
+      return true;
     }
-    return {...site, routeExits:exits};
+    for (const {nodeId, edge} of atlas.edgesByNode.get(node.id) || []) {
+      if (!edge.id || edge.type !== 'terrestre' || !Number.isFinite(edge.distanceKm) ||
+          edge.distanceKm <= 0 || exits.some(e => e.edgeId === edge.id)) continue;
+      const neighbor = atlas.nodeById.get(nodeId);
+      if (!neighbor || nodeId === node.id) continue;
+      const dx = neighbor.x - node.x, dz = neighbor.y - node.y;
+      if (!Number.isFinite(hypot(dx,dz)) || !hypot(dx,dz)) continue;
+      const alignment = ([x,z]) => x * dx + z * dz;
+      const exit = {edgeId:edge.id, to:nodeId, width:4, guided:true};
+      if (walled) {
+        for (const at of gates.sort((a,b) => alignment(b)-alignment(a))) {
+          const length = hypot(...at);
+          if (!length) continue;
+          const normal = at.map(v => v/length);
+          const inside = at.map((v,i) => v - normal[i]*3);
+          if (!clear(inside,at)) continue;
+          exits.push({...exit, at, inside, normal});
+          break;
+        }
+        continue;
+      }
+      const axis = abs(dx) >= abs(dz) ? 0 : 1, side = 1-axis;
+      const normal = [0,0];
+      normal[axis] = Math.sign(axis === 0 ? dx : dz);
+      const approaches = [...streets].filter(i => max(...points[i].map(abs)) < half-3)
+        .sort((a,b) => alignment(points[b])-alignment(points[a]));
+      // Primero prolongar la calle recta. Si hay obstáculos, desplazar el acceso sobre la misma cara.
+      let joined = false;
+      for (let shift=0; shift<half && !joined; shift+=2) {
+        for (const from of approaches) {
+          const street = points[from];
+          for (const offset of shift ? [-shift,shift] : [0]) {
+            const at = [...street];
+            at[axis] = normal[axis]*half;
+            at[side] += offset;
+            if (abs(at[side]) > half-3 || exits.some(e => hypot(e.at[0]-at[0],e.at[1]-at[1]) < 4.5)) continue;
+            const inside = at.map((v,i) => v - normal[i]*3);
+            if (!clear(inside,at) || !clear(street,inside)) continue;
+            const start = points.push(inside,at)-2;
+            links.push([from,start],[start,start+1]);
+            marks.push({kind:'camino',points:[street,inside,at],w:4.5});
+            exits.push({...exit, at, inside, normal});
+            joined = true;
+            break;
+          }
+          if (joined) break;
+        }
+      }
+    }
+    return {...site, routeExits:exits, streets:{points,links}, land:{...site.land, marks}};
   }
 
   async function visitRoute(session, destId) {
