@@ -83,12 +83,7 @@
     })().catch(error => { hexModules = null; throw error; });
     return hexModules;
   }
-  async function restoreTaggedWorld(saved, {clock, market, signal}) {
-    signal?.throwIfAborted();
-    if (saved?.worldId !== 'eirden' || saved.mode !== 'eirden' || typeof saved.nodeId !== 'string' ||
-        !Object.hasOwn(saved, 'hexJourney') || saved.hexJourney?.calibrationId !== 'eirden21-scale4687.5-v2') {
-      throw new Error('Partida de Eirden inválida');
-    }
+  async function loadHexSession(signal) {
     await loadHexModules();
     for (const [name, file] of [
       ['FHMundoHexProveedor', 'fh-mundo-hex-proveedor.js'],
@@ -99,14 +94,25 @@
       if (!root[name]) throw new Error('No se pudo iniciar ' + file);
     }
     signal?.throwIfAborted();
-    return await root.FHMundoHexSession.restoreCampaign({
-      dataUrl: new URL('data/', modulesUrl), MAP: root.FHMundoMapa, PT, storage: root.localStorage, saved,
+    return {
       fetch: root.fetch.bind(root),
       sha256: async bytes => Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256', bytes)),
         b => b.toString(16).padStart(2, '0')).join(''),
-      engine: root.FHMundoSimulacion, travel: root.FHMundoViaje, hex: root.FHMundoHex,
-      providerFactory: root.FHMundoHexProveedor, carga: root.FHMundoAtlasCarga,
-      terrain: root.FHMundoAtlasTerreno, Red: root.FHMundoRed, clock, market, signal
+      hex: root.FHMundoHex, providerFactory: root.FHMundoHexProveedor,
+      carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno
+    };
+  }
+  async function restoreTaggedWorld(saved, {clock, market, signal}) {
+    signal?.throwIfAborted();
+    if (saved?.worldId !== 'eirden' || saved.mode !== 'eirden' || typeof saved.nodeId !== 'string' ||
+        !Object.hasOwn(saved, 'hexJourney') || saved.hexJourney?.calibrationId !== 'eirden21-scale4687.5-v2') {
+      throw new Error('Partida de Eirden inválida');
+    }
+    const dependencies = await loadHexSession(signal);
+    return await root.FHMundoHexSession.restoreCampaign({
+      dataUrl: new URL('data/', modulesUrl), MAP: root.FHMundoMapa, PT, storage: root.localStorage, saved,
+      ...dependencies,
+      engine: root.FHMundoSimulacion, travel: root.FHMundoViaje, Red: root.FHMundoRed, clock, market, signal
     });
   }
   function hexTravelEnabled() {
@@ -599,7 +605,7 @@
     }
   }
 
-  async function visitWorld(session, {atlas, report, returning = false}) {
+  async function visitWorld(session, {atlas, report, returning = false, restoring = false, forceFresh = false}) {
     const old = root.FHMundo, node = session.map.nodeById.get(session.nodeId);
     if (worldTransition || session.busy || old?.worldSession?.busy) throw new Error('Espera a que termine la transición del mundo.');
     if (old?.routeContext && !returning) throw new Error('Cancela el tramo antes de cambiar de asentamiento.');
@@ -609,7 +615,7 @@
     function buildSpec(planner, template) {
       const plan = planner.plan(session.map.world.meta.id,node,template);
       if (template != null && !plan?.buildings?.some(b => b && !b.compact)) return null;
-      if (old?.live && old.worldSession === session && old.map.localPlan?.key === plan.key) return {reuse:true};
+      if (!forceFresh && old?.live && old.worldSession === session && old.map.localPlan?.key === plan.key) return {reuse:true};
       const waters = (node.waterIds || []).map(key => session.map.waterById.get(key)).filter(Boolean);
       return {map:connectSettlement(Aldea.worldSite(node, waters, id, plan, planner), session.map, node)};
     }
@@ -624,6 +630,10 @@
       }
       spec ||= buildSpec(planner,null);
     } finally { worldTransition = false; }
+    const validate = restoring ? () => {
+      if (!old?.live || root.FHMundo !== old) throw new Error('La escena cambió durante la restauración.');
+    } : returning ? () => checkRouteScene(old, session, node.id, true) : null;
+    if (restoring) validate();
     if (spec.reuse) {
       if (atlas) old.openAtlas(report); else old.panel(false);
       return old;
@@ -631,21 +641,31 @@
     worldTransition = true;
     let scene;
     try {
-      const validate = returning ? () => checkRouteScene(old, session, node.id, true) : null;
-      validate?.();
-      scene = await swapScene(old, {map:spec.map, worldSession:session}, node.name, validate);
+      if (!restoring) validate?.();
+      const options = {map:spec.map, worldSession:session};
+      if (restoring) options.restoreHex = true;
+      scene = await swapScene(old, options, node.name, validate);
     } finally { worldTransition = false; }
+    if (restoring && (!scene.live || root.FHMundo !== scene)) throw new Error('La escena cambió durante la restauración.');
     if (returning) return scene;
     try {
-      root.localStorage.setItem(WHERE,id);
+      if (!restoring || root.localStorage.getItem(WHERE) !== id) root.localStorage.setItem(WHERE,id);
       const url = new URL(root.location.href);
-      url.searchParams.set('mapa',id); url.searchParams.delete('zona');
-      root.history.replaceState(root.history.state,'',url.href);
+      if (!restoring || url.searchParams.get('mapa') !== id || url.searchParams.has('zona')) {
+        url.searchParams.set('mapa',id); url.searchParams.delete('zona');
+        root.history.replaceState(root.history.state,'',url.href);
+      }
     } catch (error) { console.warn('[Lumen atlas] guardar ubicación',error); }
-    if (!session.save()) scene.trato.note('Asentamiento abierto. El guardado local no está disponible.');
+    if (!restoring && !session.save()) scene.trato.note('Asentamiento abierto. El guardado local no está disponible.');
     if (atlas) scene.openAtlas(report);
     else if (report) scene.trato.note(report);
     return scene;
+  }
+
+  const restoredHexHandles = new WeakMap();
+  function disposeRestoredHex(scene) {
+    const handle = restoredHexHandles.get(scene);
+    if (restoredHexHandles.delete(scene)) handle.dispose();
   }
 
   const activeTravelSessions = new WeakMap();
@@ -724,6 +744,7 @@
     const incomingCanvas = canvas.cloneNode(false), incomingHud = hud.cloneNode(false);
     const note = hud.querySelector('.m-note');
     incomingHud.className = 'm-hud';
+    if (options.restoreHex) incomingCanvas.inert = incomingHud.inert = false;
     if (note) incomingHud.append(note.cloneNode(false));
     const controller = new AbortController();
     let scene, timeout;
@@ -752,13 +773,23 @@
       try { if (scene) scene.stop(false); else controller.abort(); }
       finally {
         incomingCanvas.remove(); incomingHud.remove();
-        old?.suspendAtlasScene(false); old?.view.size();
+        if (old?.live && root.FHMundo === old) {
+          old.suspendAtlasScene(false); old.view.size();
+        }
       }
       throw new Error('No se pudo abrir ' + name + ': ' + (cause.message || String(cause)), {cause});
     } finally {
       root.clearTimeout(timeout);
     }
-    try { if (old?.live) old.stop(!options.routeContext && !old.routeContext); }
+    const handle = restoredHexHandles.get(old);
+    const destination = options.worldSession ?? options.routeContext?.session;
+    const targetSession = activeTravelSessions.get(destination) || destination;
+    const sourceSession = handle && (activeTravelSessions.get(handle.session) || handle.session);
+    if (handle && targetSession === sourceSession) {
+      restoredHexHandles.delete(old);
+      restoredHexHandles.set(scene, handle);
+    }
+    try { if (old?.live) old.stop(!options.restoreHex && !options.routeContext && !old.routeContext); }
     catch (error) { console.warn('[Lumen atlas] cerrar escenario anterior',error); }
     root.FHMundo = scene;
     canvas.remove(); hud.remove();
@@ -772,9 +803,24 @@
   function start({map = chosen(), forceSoft = false, who = null, mesa: from = mesa, worldSession = null, routeContext = null, arrivalStore = null, arrivalEntry = null, restoreWorld = true, controller, preparing = false} = {}) {
     if (arrivalEntry !== null && (routeContext || !preparing || !arrivalStore || worldSession?.busy !== true)) throw new Error('La entrada requiere una llegada en preparación.');
     mesa = from; const banco = !mesa, manda = banco || !!mesa.dirige || !!mesa.solo;
-    let pausedForAtlas = preparing, committed = !preparing;
+    const saved = restoreWorld && !worldSession ? PT.worldRead(root.localStorage) : null;
+    const taggedRestore = !!saved && Object.hasOwn(saved, 'hexJourney');
+    let hexLocalLocked = taggedRestore;
+    let pausedForAtlas = preparing || hexLocalLocked, committed = !preparing;
     const ends = controller ?? new AbortController(), {signal} = ends, tag = map.id || 'campo', worldNodeId = map.worldNodeId;
     const stage = doc.getElementById('mundo'), canvas = stage.querySelector('canvas'), hud = stage.querySelector('.m-hud'), note = stage.querySelector('.m-note'), THREE = root.THREE;
+    const locked = [];
+    function lockHexLocal(value) {
+      hexLocalLocked = taggedRestore || value;
+      if (hexLocalLocked) {
+        for (const node of [hud, canvas]) {
+          if (!node.inert) { locked.push(node); node.inert = true; }
+        }
+      } else {
+        for (const node of locked.splice(0)) node.inert = false;
+      }
+    }
+    if (taggedRestore) lockHexLocal(true);
     const place = L.place(map), view = V.create({THREE, canvas, place, forceSoft}), shop = A.workshop({win: root}), taller = shop; let serial = 0;
     // Lo que cambió en este lugar, y el cuerpo de quien juega entre pelea y pelea.
     // La escena piloto tiene su propio almacén, sin tocar los datos persistentes del asentamiento.
@@ -788,7 +834,7 @@
     })) routeStore.setItem(key,JSON.stringify(value));
     const SAVED = `lumen.${tag}.partida`, open_ = k => { try { return JSON.parse(sceneStorage().getItem(k)); } catch { return null; } }, estado = PT.place(open_(SAVED)), bodies = (v => v && typeof v === 'object' && !Array.isArray(v) ? v : {})(open_('lumen.vida')); let vida_ = null, blackout = 0, combate = null;
     const life = () => { const k = [hero.name, hero.classId, D.levelOf(hero), hero.str, hero.dex, hero.con, hero.int, hero.wis, hero.cha, hero.weaponId].join(); if (vida_?.key !== k) { if (vida_) bodies[vida_.name] = vida_.save(); vida_ = D.vida(hero, bodies[hero.name]); vida_.key = k; vida_.name = hero.name; } return vida_; }, die = s => 1 + floor(Math.random() * s);
-    function preserve() { if (routeContext || (arrivalStore && !committed) || !alive || !me) return; if (['ground', 'rest'].includes(me.mode) && !combate?.on && !maker) { const p = me.rest?.from || me.pos; estado.at = p.map(v => +v.toFixed(2)); estado.yaw = +me.yaw.toFixed(2); } if(riding.current){const safe=riding.safePlayer(me);if(safe){estado.at=safe.map(v=>+v.toFixed(2));estado.yaw=+me.yaw.toFixed(2);}} if (bienes) estado.bienes = bienes.save(); bodies[life().name] = life().save(); try { (arrivalStore || root.localStorage).setItem(RIDE,JSON.stringify(riding.save())); (arrivalStore || root.localStorage).setItem(SAVED, JSON.stringify(estado.save())); (arrivalStore || root.localStorage).setItem('lumen.vida', JSON.stringify(bodies)); } catch {} }
+    function preserve() { if (hexLocalLocked || routeContext || (arrivalStore && !committed) || !alive || !me) return; if (['ground', 'rest'].includes(me.mode) && !combate?.on && !maker) { const p = me.rest?.from || me.pos; estado.at = p.map(v => +v.toFixed(2)); estado.yaw = +me.yaw.toFixed(2); } if(riding.current){const safe=riding.safePlayer(me);if(safe){estado.at=safe.map(v=>+v.toFixed(2));estado.yaw=+me.yaw.toFixed(2);}} if (bienes) estado.bienes = bienes.save(); bodies[life().name] = life().save(); try { (arrivalStore || root.localStorage).setItem(RIDE,JSON.stringify(riding.save())); (arrivalStore || root.localStorage).setItem(SAVED, JSON.stringify(estado.save())); (arrivalStore || root.localStorage).setItem('lumen.vida', JSON.stringify(bodies)); } catch {} }
     const party = routeContext ? null : root.FHMundoJuntos?.session_ || null, allies = new Map(); let hero = {...READY[0], ...(who || read() || {})}, sheet, me, body = null, limbs = null, shade = view.blob(), asked = 0, alive = true;
     const I = root.FHMundoMarco, sobre = root.FHMundoCabeza.create({doc, hud, screen: p => view.screen(p), now: () => root.performance.now(), icon: id => I.icon(doc, id)}), crown = () => [me.pos[0], me.pos[1] - (me.lift || 0) + body.height * (1 - .3 * (me.crouch || 0) - .6 * (me.prone || 0)) + .14, me.pos[2]], {say, log} = I.teller({doc, note, dice: d => { if (!me || !body || sueno?.asleep) return false; sobre.check(d, crown); return true; }, now: () => root.performance.now(), timer: (f, t) => root.setTimeout(f, t), clock: () => sky?.view?.clock || ''});
     function told(e) {
@@ -812,7 +858,7 @@
     if (!routeContext && !map.caravan && map.city && ['puerto','villa','odhar'].includes(tag)) try {
       red = root.FHMundoRed.open({storage:root.localStorage,maps:{puerto:MAPS.puerto(),villa:MAPS.villa(),odhar:MAPS.odhar()},current:tag,clock:stored?.clock||map.start?.clock||{year:1492,month:4,day:12,minutes:600}});
     } catch (error) { redError=true; console.error('[Eirden abasto]',error); }
-    const keep = () => { if (routeContext || !alive || !committed) return; try { (arrivalStore || root.localStorage).setItem(AIR, JSON.stringify({...sky.save(), sueno: sueno.save(), quiet, lantern: mine.on})); } catch {} if (worldSession) { worldSession.localSync(worldNodeId, sky.game.clock, market); worldSession.save(); } else if(red)red.save(sky.game.clock); else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock}); preserve(); };
+    const keep = () => { if (routeContext || !alive || !committed || hexLocalLocked) return; try { (arrivalStore || root.localStorage).setItem(AIR, JSON.stringify({...sky.save(), sueno: sueno.save(), quiet, lantern: mine.on})); } catch {} if (worldSession) { worldSession.localSync(worldNodeId, sky.game.clock, market); worldSession.save(); } else if(red)red.save(sky.game.clock); else if (lone) root.FHMundoRed.carry(root.localStorage, {purse: market.purse, bag: market.bag, clock: sky.game.clock}); preserve(); };
     let quiet = !!stored?.quiet; const mine = {p: [0, 0, 0], tone: [1, .66, .32], on: !!stored?.lantern, ...SKY.LANTERN, carried: true}, sky = SKY.create({chill: map.climateLocal ? Aldea.chill(map.zone, date0.month) + ({nieve:-6,templado:15,calor:31}[map.zone] - map.climateLocal.temperatureC) : map.aldea ? Aldea.chill(map.zone, date0.month) : map.chill || 0, saved: red || lone || worldSession ? {...(stored || map.start || {}),clock:red ? red.clock() : date0} : stored || map.start, ...(map.sky && {random: () => map.sky}), speed: () => hero.speed || 30, changed: () => root.setTimeout(keep)}), sparks = []; let rules = sky.rules(), glow = 'clara', walked = null, savedAt = 0; if (map.tempo && !stored) sky.tempo = map.tempo; place.space.rough = () => sky.view.wind > .8 && sky.view.fall > .5 ? 1 : 0;
     const Z = root.FHMundoSueno, sueno = Z.create({saved: stored?.sueno, awake: min(960, (sky.game.clock.minutes - 420 + 1440) % 1440)});
     const sound = root.FHWeatherAudio?.createRuntime({root, outside: () => !me || !place.within(me.pos[0], me.pos[2], me.pos[1] + .5), volume: quiet ? 0 : .5}), lamps = () => [...place.lamps, mine, ...people.map(p => p.lamp).filter(Boolean), ...(party ? [...allies.values()].map(a => a.lamp).filter(Boolean) : []), ...sparks];
@@ -956,7 +1002,7 @@
             throw error;
           }
         }
-        if (body) { body.scabbard?.dispose(); body.dispose(); shop.drop(body.key); } hero = h; body = made.b; body.key = made.key; me = made.w; limbs = made.limbs; sheet = made.traits; if (committed && !routeContext) { write(h); party?.wear(shown_()); } if (!keep) view.cam.yaw = yaw + PI; card(made.face); combate?.vital(); return true; } catch (error) { console.error('[Lumen campo]', error); say('No se pudo vestir al personaje. Intenta con otro.', 'bad'); if (preparing) throw error; return false; } finally { hud.classList.remove('busy'); }
+        if (body) { body.scabbard?.dispose(); body.dispose(); shop.drop(body.key); } hero = h; body = made.b; body.key = made.key; me = made.w; limbs = made.limbs; sheet = made.traits; if (committed && !routeContext && !hexLocalLocked) { write(h); party?.wear(shown_()); } if (!keep) view.cam.yaw = yaw + PI; card(made.face); combate?.vital(); return true; } catch (error) { console.error('[Lumen campo]', error); say('No se pudo vestir al personaje. Intenta con otro.', 'bad'); if (preparing) throw error; return false; } finally { hud.classList.remove('busy'); }
     }
 
     // ---- la gente, su día y el mercado
@@ -973,7 +1019,7 @@
     }) : null;
     const streets = map.streets ? T.streets(map.streets) : null;
     function stow() {
-      if (routeContext || (arrivalStore && !committed) || !alive || !market) return;
+      if (hexLocalLocked || routeContext || (arrivalStore && !committed) || !alive || !market) return;
       if (red) {
         if (!red.save(sky.game.clock)) say('No se pudo guardar el abasto en este navegador.', 'bad');
       } else {
@@ -1267,7 +1313,7 @@
       if(q.done)box.append(el('small','m-help','Escoltas completadas: '+q.done));return box;
     }
     function travelWorld(to) {
-      if (routeContext || convoy || red?.escortActive(hero.name)?.status==='viaje') return false;
+      if (hexLocalLocked || routeContext || convoy || red?.escortActive(hero.name)?.status==='viaje') return false;
       if(riding.current){disallowRide();return false;}
       if (!red && !map.aldea || combate?.on || sueno.asleep || sky.view.moving || trato?.danger > .5) {say('No puedes viajar ahora. Termina el combate o la actividad.','bad');return false;}
       const duration=red&&!Aldea?.read(to)?red.journey(to):TREK; if(!duration)return false;
@@ -1706,7 +1752,7 @@
     labor = root.FHMundoFaena.labor({view, place, say, el, hud, more: extras, drawer: drawer, market, stow, sky, fx, h: {hogar: () => hogar, me: () => me, sheet: () => sheet, hero: () => hero, roll, trato: () => trato, turnTo: p => turnTo(p), aim: (...a) => aim(...a), land: () => land(), fishing: fishingDuel}});
     trato = root.FHMundoTrato.create({...((routeStore || arrivalStore) && {store:sceneStorage()}), denuncia: p => ley?.denuncia(p), recepcion: p => posadas?.recepcion(p), doc, hud, el, say, sobre, tell: (id, who, text) => party?.say(id ? [id, who, text] : null), people, folk: todos, map, place, sky, market, N, S: T, drawer, tag, me: () => me, sheet: () => sheet, hero: () => ({name: hero.name, classId: hero.classId, wis: hero.wis, fem: hero.fem ?? !!READY.find(h => h.name === hero.name)?.fem}), state: () => ({wet: sueno.soaked > .3 || me.wet > .3, tired: !!sueno.sleepy, armed: !!me.armed}), bare: () => bare(), focus: () => focus(), roll: () => roll(), turnTo: p => turnTo(p), trade: (p, r) => trade(p, r), jobs: () => jobs, bienes: () => bienes, peril: () => combate?.on, hogar}); if (!routeContext && (market || hogar)) tienda = root.FHMundoTienda.create({THREE, view, place, market, hogar, people, folk: todos, el, hud, drawer, say, stow, h: {doblez, cloth, wardrobe: () => mochila.toggle(true, 'ropa'), me: () => me, trato: () => trato, bare: () => bare() && !focus(), minutes: () => sky.game.clock.minutes % 1440, stamp: () => sky.view.minute || 0, action: () => sky.action(), reach: (at, o) => reach(at, o), turnTo: p => turnTo(p), lodge: (p, good) => lodge(p, good), law: () => ley, cam: view.cam, room: (g, n) => mochila ? mochila.room(g, n) : n}});
     if (!routeContext && market && place.houses.some(h => h.rooms?.some(r => r.tier))) posadas = root.FHMundoTaberna.create({doc, el, say, I, hud, extras, tool, place, market, drawer, servicio, tag, stow, Vajilla: root.FHMundoVajilla, coins: root.FHMundoRutina.coins, store: arrivalStore || root.localStorage, people: () => todos, trato: () => trato, party: () => party, me: () => me, minute: () => sky.view.minute || sky.game.clock.minutes, busy: () => sueno.asleep || !!combate?.on || !!maker});
-    mochila = root.FHMundoMochila.create({THREE, view, place, doc, hud, el, say, I, C: root.FHMundoCosas, market, stow, tag, ...((routeStore || arrivalStore) && {store:sceneStorage()}), shared:!!red, h: {doblez, cloth, signal, me: () => me, hero: () => hero, body: () => body, sturdy: () => RZ.gifts(hero).sturdy, speed: () => hero.speed || 30, away: () => alcoba.gear?.away || {}, armorName: () => alcoba.gear?.title || 'Armadura', swap: () => swap(), lamp: () => mine.on, light: () => light(), sleep: () => rest(true), danger: () => trato.danger > .5 || !!combate?.on, redress: async () => { await alcoba.redress(); party?.wear(shown_()); }, look: () => alcoba.dressed(), temp: () => clima ? {t: sky.view.temp, inside: !!roomAt(me.pos)} : null, shield: () => shield_(), sling: up => sling_(up), arm: id => id ? kit({profile: {seed: 'armero', again: 0, name: 'armero', classId: 'fighter', speciesId: 'human', armorId: 'none', weaponId: id}}).then(D => root.FHMundoPrenda.build(THREE, D, {where: 'vitrina', parts: ['armas']})) : alcoba.weapon(), buckler: () => alcoba.loose(), strap: () => alcoba.loose().then(o => { veil(o, body.gris); return o; }), rack: () => tienda?.rack?.() || null, asleep: () => sueno.asleep, action: () => sky.action(), blocked: () => !!routeContext || !!maker || sueno.asleep || alcoba.busy || hud.classList.contains('busy'), still: () => { drawer.hidden = true; keys.clear(); touch.x = touch.z = 0; press.act = false; }}}); signal.addEventListener('abort', () => { if (!routeContext) trato.keep(); mochila.dispose(); });
+    mochila = root.FHMundoMochila.create({THREE, view, place, doc, hud, el, say, I, C: root.FHMundoCosas, market, stow, tag, ...((routeStore || arrivalStore) && {store:sceneStorage()}), shared:!!red, h: {doblez, cloth, signal, me: () => me, hero: () => hero, body: () => body, sturdy: () => RZ.gifts(hero).sturdy, speed: () => hero.speed || 30, away: () => alcoba.gear?.away || {}, armorName: () => alcoba.gear?.title || 'Armadura', swap: () => swap(), lamp: () => mine.on, light: () => light(), sleep: () => rest(true), danger: () => trato.danger > .5 || !!combate?.on, redress: async () => { await alcoba.redress(); party?.wear(shown_()); }, look: () => alcoba.dressed(), temp: () => clima ? {t: sky.view.temp, inside: !!roomAt(me.pos)} : null, shield: () => shield_(), sling: up => sling_(up), arm: id => id ? kit({profile: {seed: 'armero', again: 0, name: 'armero', classId: 'fighter', speciesId: 'human', armorId: 'none', weaponId: id}}).then(D => root.FHMundoPrenda.build(THREE, D, {where: 'vitrina', parts: ['armas']})) : alcoba.weapon(), buckler: () => alcoba.loose(), strap: () => alcoba.loose().then(o => { veil(o, body.gris); return o; }), rack: () => tienda?.rack?.() || null, asleep: () => sueno.asleep, action: () => sky.action(), blocked: () => hexLocalLocked || !!routeContext || !!maker || sueno.asleep || alcoba.busy || hud.classList.contains('busy'), still: () => { drawer.hidden = true; keys.clear(); touch.x = touch.z = 0; press.act = false; }}}); signal.addEventListener('abort', () => { if (!routeContext && !hexLocalLocked) trato.keep(); mochila.dispose(); });
     const RESIST = {cold: 'frío', fire: 'fuego', necrotic: 'necrótico', radiant: 'radiante', poison: 'veneno', acid: 'ácido', lightning: 'relámpago', thunder: 'trueno'};
     combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: todos, fx, doc, el, hud, say, market, estado, life, h: {asalto: () => ley?.asalto(), net: bond(), card: top, face, sobre, hold: (p, t) => trato?.hold(p, t), ac: () => alcoba.ac(), ammo: () => mochila?.ammo() || null, shot: g => mochila.spend(g), gather: (g, n) => n > 0 ? mochila.gather(g, n) : 0, boon: () => boon(), shield: () => shield_(), sling: up => sling_(up), spells: E.SPELLS, icon: toneIcon, tone: s => E.TONES[s.tone].main, me: () => me, body: () => body, hero: () => hero, sheet: () => sheet, roll: luck, die: s => s === 20 ? luck() : die(s), launch, turnTo: p => turnTo(p), bare: () => bare() && !focus(), furtive, stow, keep, label: p => trato.label(p), minute: () => sky.view.minute || 0, tell: (t, who) => trato.rumor?.tell(t, who), veil: k => { blackout = k; }, dawn: () => sky.until(450), pass: n => sky.wait(n), note: t => trato.note(t), fame: () => (jobs?.done || 0) + 3 * estado.events.filter(e => /\.(gana|escapa)$/.test(e.what)).length, escape: () => sheet.acrobatics > sheet.athletics ? {name: 'Acrobacias', mod: sheet.acrobatics} : {name: 'Atletismo', mod: sheet.athletics}, rested: () => sueno.reset(), rushing: () => sky.rushing, risen: () => { sueno.reset(); },
       ac: () => alcoba.ac(), naked: () => hero.armorId === 'none' || !!alcoba.gear?.away.peto, unarmed: () => !me.armed, resist: () => RZ.gifts(hero).resist.map(k => RESIST[k]).filter(Boolean), quiet: () => { trato.close(); drawer.hidden = true; trato.tiempo.stop(); press.crouch = false; }, still: () => { keys.clear(); touch.x = touch.z = 0; press.act = false; }}});
@@ -1760,13 +1806,13 @@
       touch.x = touch.z = 0;
     }
     function openAtlas(report = '') {
-      if (routeContext) return;
+      if (hexLocalLocked || routeContext) return;
       if (worldSession?.busy) return;
       keys.clear(); touch.x = touch.z = 0;
       root.FHMundoMapaUI.show(drawer, {
         walkingExits: map.routeExits || [], markRoad, walkingExit,
         session: worldSession, dm: manda, canTravel: !party || manda, alive: () => alive,
-        ready: worldReady, clock: () => ({...sky.game.clock}),
+        ready: () => !hexLocalLocked && worldReady(), clock: () => ({...sky.game.clock}),
         traveler: () => ({purse: market?.purse ?? 1500, bag: {...market?.bag}}),
         sync: () => { stow(); keep(); },
         close: () => { if (!worldSession?.busy) drawer.hidden = true; },
@@ -2110,6 +2156,87 @@
         hypot(prevX - x, prevZ - z) > .8 && hypot(currX - x, currZ - z) <= .8;
     }
     let hexTrip = null;
+    function anchoredHex(snap, session) {
+      return !snap.progress || (snap.progress.status === 'arrived' && snap.toNodeId === session.nodeId);
+    }
+    function resumeTaggedTravel(handle, {promptOnly = false} = {}) {
+      const {session} = handle;
+      const dialog = el('dialog'), resume = el('button', 'main', 'Reanudar viaje');
+      dialog.append(resume);
+      dialog.oncancel = event => event.preventDefault();
+      let overlay = null;
+      const trip = hexTrip = {close};
+      function close() {
+        if (hexTrip !== trip) return;
+        hexTrip = null;
+        if (dialog.open) dialog.close();
+        dialog.remove();
+        try { overlay?.close(); } catch {}
+      }
+      function current() {
+        if (hexTrip !== trip) return false;
+        if (alive && root.FHMundo === api && restoredHexHandles.get(api) === handle) return true;
+        close();
+        if (restoredHexHandles.get(api) === handle) {
+          try { disposeRestoredHex(api); }
+          catch (error) { console.warn('[Lumen atlas] cerrar restauración', error); }
+        }
+        return false;
+      }
+      function anchored() {
+        return anchoredHex(handle.hexApi.hexSnapshot(), session);
+      }
+      function retry() {
+        if (!current()) return;
+        api.suspendAtlasScene(true);
+        resume.textContent = anchored() ? 'Entrar al asentamiento' : 'Reanudar viaje';
+        resume.disabled = false;
+        if (dialog.open && dialog.matches(':modal')) return;
+        if (dialog.open) dialog.close();
+        stage.append(dialog);
+        dialog.showModal();
+      }
+      async function open() {
+        if (!current() || overlay || resume.disabled) return;
+        resume.disabled = true;
+        if (dialog.open) dialog.close();
+        dialog.remove();
+        try {
+          const loaded = await api.sceneReady;
+          if (!current()) return;
+          if (!loaded || !api.body) throw new Error('No se pudo cargar el personaje.');
+          if (anchored()) return await visitWorld(session, {restoring:true, forceFresh:true});
+          const node = session.map.nodeById.get(session.nodeId);
+          if (!node) throw new Error('No se encontró el lugar del viaje.');
+          const heroId = hero.name;
+          const mini = root.FHMundoHexMiniatura.create({THREE, document: doc, body: api.body, heroId});
+          const opened = overlay = root.FHMundoHexOverlay.open({
+            heroId, ...mini, map: session.map, session, journeyHandle:handle, node, root: stage, THREE,
+            hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
+            carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
+            baseUrl: new URL('data/worlds/eirden/', modulesUrl),
+            onClose() {
+              if (overlay !== opened) return;
+              overlay = null;
+              retry();
+            }
+          });
+          const ready = await opened.ready;
+          if (!current() || overlay !== opened) return;
+          if (!ready) throw new Error('No se pudo cargar el mapa de Eirden.');
+        } catch (error) {
+          if (!current()) return;
+          say(error.message, 'bad');
+          const failed = overlay;
+          overlay = null;
+          try { failed?.close(); } catch {}
+          retry();
+        }
+      }
+      resume.onclick = open;
+      if (promptOnly || anchored()) return retry();
+      return open();
+    }
     function canExitToRoute() {
       return map.routeExits?.length && alive && root.FHMundo === api && worldSession &&
         worldSession.nodeId === map.worldNodeId && !routeContext && !worldTransition &&
@@ -2125,19 +2252,48 @@
       const help = el('p', 'm-help', 'Consulta el mapa de viaje de Eirden.');
       const row = el('div', 'm-row'), confirm = el('button', 'main', 'Salir al mapa de viaje');
       const cancel = el('button', '', 'Cancelar');
-      let overlay;
+      const owner = activeTravelSessions.get(worldSession) || worldSession;
+      const dedicatedController = new AbortController();
+      const abortLoad = () => dedicatedController.abort();
+      let overlay, handle, revision, closing = false;
       const current = () => alive && root.FHMundo === api && api.worldSession === worldSession &&
         worldSession.map === world && worldSession.nodeId === origin && map.worldNodeId === origin;
+      function removePrompt() {
+        doc.removeEventListener('keydown', escape, true);
+        dialog.remove();
+      }
       function cleanup() {
         if (hexTrip !== trip) return;
         hexTrip = null;
-        doc.removeEventListener('keydown', escape, true);
-        dialog.remove();
-        if (alive && root.FHMundo === api) api.suspendAtlasScene(false);
+        removePrompt();
+        if (!alive || root.FHMundo !== api) return;
+        try {
+          if (handle) {
+            if (restoredHexHandles.get(api) !== handle) return;
+            const snap = handle.hexApi.hexSnapshot();
+            if (snap.revision !== revision || !anchoredHex(snap, handle.session)) {
+              resumeTaggedTravel(handle, {promptOnly:true});
+              return;
+            }
+          }
+          if (!current() || worldSession.busy) return;
+          lockHexLocal(false);
+          api.suspendAtlasScene(false);
+        } catch (error) {
+          api.suspendAtlasScene(true);
+          say(error.message, 'bad');
+        }
       }
       function close() {
-        if (hexTrip !== trip) return;
-        try { overlay?.close(); } catch {} finally { cleanup(); }
+        if (hexTrip !== trip || closing) return;
+        closing = true;
+        if (overlay) {
+          try { overlay.close(); }
+          catch (error) { if (alive) say(error.message, 'bad'); }
+          return; // El mapa confirma el cierre tras terminar cualquier commit.
+        }
+        if (!handle) abortLoad();
+        cleanup();
       }
       function escape(event) {
         if (event.key !== 'Escape' && event.code !== 'Escape') return;
@@ -2146,29 +2302,56 @@
         close();
       }
       function valid() {
-        return hexTrip === trip && current() && canExitToRoute() && useHexTravel();
+        return hexTrip === trip && !closing && current() && canExitToRoute() && useHexTravel();
       }
       async function enter() {
         if (hexTrip !== trip || confirm.disabled) return;
         confirm.disabled = true;
-        confirm.textContent = 'Cargando Eirden…';
+        confirm.textContent = 'Cargando Eirden...';
         try {
-          await loadHexModules();
           if (!valid()) return close();
-          const node = worldSession.map.nodeById.get(worldSession.nodeId);
-          if (!node) throw new Error('No se encontró el lugar de salida.');
+          worldSession.localSync(worldNodeId, sky.game.clock, market);
+          preserve();
+          lockHexLocal(true);
+          const baseUrl = new URL('data/worlds/eirden/', modulesUrl);
+          handle = restoredHexHandles.get(api);
+          if (!handle) {
+            signal.addEventListener('abort', abortLoad, {once:true});
+            try {
+              const dependencies = await loadHexSession(dedicatedController.signal);
+              if (!valid() || dedicatedController.signal.aborted) return close();
+              if (!root.FHMundoHexSession.bind) throw new Error('No se pudo conectar el viaje de Eirden.');
+              const bound = await root.FHMundoHexSession.bind({
+                session:owner, ...dependencies, baseUrl, signal:dedicatedController.signal
+              });
+              if (!valid() || dedicatedController.signal.aborted || bound.session !== owner) {
+                bound.dispose();
+                return close();
+              }
+              restoredHexHandles.set(api, handle = bound);
+            } finally {
+              signal.removeEventListener('abort', abortLoad);
+            }
+          }
+          const {session} = handle;
+          if (session !== owner || session.map !== world) throw new Error('El mundo del viaje ha cambiado.');
+          const snap = handle.hexApi.hexSnapshot();
+          revision = snap.revision;
+          if (!anchoredHex(snap, session)) return cleanup();
+          const node = session.map.nodeById.get(session.nodeId);
+          if (!node) throw new Error('No se encuentra el lugar de salida.');
           const heroId = hero.name;
           const mini = root.FHMundoHexMiniatura.create({THREE, document: doc, body, heroId});
-          dialog.remove();
+          removePrompt();
           overlay = root.FHMundoHexOverlay.open({
-            heroId, ...mini, map: worldSession.map,
+            heroId, ...mini, map: session.map, session, journeyHandle:handle,
             root: stage, THREE, hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
             carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
-            baseUrl: new URL('data/worlds/eirden/', modulesUrl), node, onClose: cleanup
+            baseUrl, node, onClose: cleanup
           });
           if (!await overlay.ready || !valid()) close();
         } catch (error) {
-          if (hexTrip === trip && current()) say(error.message, 'bad');
+          if (hexTrip === trip && alive && root.FHMundo === api) say(error.message, 'bad');
           close();
         }
       }
@@ -2340,15 +2523,56 @@
         sky:{...sky.save(),clock:{...sky.game.clock},sueno:sueno.save(),quiet,lantern:mine.on}}));
     }
     const api = {get caravanArrived(){return convoy && red.escortActive(hero.name)?.status==='destino';},routeSnapshot,pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, routeContext, openAtlas, sceneReady, suspendAtlasScene(value) {
-      pausedForAtlas = value;
+      pausedForAtlas = hexLocalLocked || value;
       if (value) { keys.clear(); touch.x = touch.z = 0; }
-      else if (!committed) { committed = true; if (!routeContext) { write(hero); party?.wear(shown_()); } }
-    }, stop(save = true) { if (alive && save) keep(); alive = false;
-      try { hexTrip?.close(); } catch {}
-      asked++; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); arado?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = !routeContext && new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
-    if (restoreWorld && !worldSession) root.setTimeout(async () => {
-      const saved = PT.worldRead(root.localStorage);
-      if (!alive || root.FHMundo !== api || !saved) return;
+      else if (!committed && !hexLocalLocked) { committed = true; if (!routeContext) { write(hero); party?.wear(shown_()); } }
+    }, stop(save = true) {
+      try { if (alive && save) keep(); }
+      finally {
+        alive = false;
+        try { hexTrip?.close(); } catch {}
+        try { disposeRestoredHex(api); }
+        catch (error) { console.warn('[Lumen atlas] cerrar restauración', error); }
+        finally { for (const node of locked) node.inert = false; }
+      }
+      asked++; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); arado?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = !hexLocalLocked && !routeContext && new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
+    if (saved) root.setTimeout(async () => {
+      if (!alive || root.FHMundo !== api) return;
+      if (taggedRestore) {
+        const controller = new AbortController();
+        const abortLoad = () => controller.abort();
+        let handle;
+        try {
+          api.suspendAtlasScene(true);
+          ends.signal.addEventListener('abort', abortLoad, {once:true});
+          try {
+            handle = await restoreTaggedWorld(saved, {
+              clock: sky.game.clock, market: {purse: 1500, bag: {}}, signal: controller.signal
+            });
+          } finally {
+            ends.signal.removeEventListener('abort', abortLoad);
+          }
+          if (!alive || root.FHMundo !== api) {
+            handle.dispose();
+            return;
+          }
+          restoredHexHandles.set(api, handle);
+          const {session} = handle;
+          const snap = session.hexSnapshot();
+          const anchored = anchoredHex(snap, session);
+          if (anchored) await visitWorld(session, {restoring:true});
+          else await resumeTaggedTravel(handle);
+          handle = null;
+        } catch (error) {
+          if (alive && root.FHMundo === api) {
+            api.suspendAtlasScene(true);
+            say(error.message, 'bad');
+          }
+        } finally {
+          if (handle && restoredHexHandles.get(api) === handle) disposeRestoredHex(api);
+        }
+        return;
+      }
       try {
         const session = await root.FHMundoMapaUI.openCampaign(saved.mode, {restoreId: saved.worldId,
           clock: () => sky.game.clock, traveler: () => ({purse: 1500, bag: {}})});
