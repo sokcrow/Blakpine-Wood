@@ -137,6 +137,13 @@
 
   /* Terreno: ondulación suave más rasgos (colina, hoyo, zanja, camino, llano). Se muestrea fino, pero nada se mueve por casillas. */
   function terrain({size = 96, seed = 1, wave = .5, marks = [], step = .75, exteriorRelief, regionalRelief} = {}) {
+    const materialRoads = new Set();
+    for (const m of marks) {
+      if (!('materialOnly' in m)) continue;
+      if (!Object.hasOwn(m, 'materialOnly') || typeof m.materialOnly !== 'boolean' || m.kind !== 'camino')
+        throw new RangeError('materialOnly requiere un booleano propio de camino');
+      if (m.materialOnly) materialRoads.add(m);
+    }
     const rivers = marks.filter(m => m.kind === 'rio');
     const riverSamples = new Map();
     for (const m of rivers) {
@@ -239,12 +246,14 @@
     const terrainMarks = marks.some(m=>m.kind==='superficie_poligono')?marks.filter(m=>m.kind!=='superficie_poligono'):marks;
     const gravelRoads = new Set();
     for (const m of terrainMarks) {
-      if (m.kind !== 'camino' || !Object.hasOwn(m, 'surface')) continue;
-      if (m.surface !== 'grava') throw new RangeError('Superficie de camino inválida');
+      if (m.kind !== 'camino') continue;
+      const hasSurface = Object.hasOwn(m, 'surface');
+      if (!hasSurface && !Object.hasOwn(m, "materialOnly")) continue;
+      if (hasSurface && m.surface !== 'grava') throw new RangeError('Superficie de camino inválida');
       const {w, points} = m;
       if (!Number.isFinite(w) || w <= 0 || !Array.isArray(points) || points.length < 2)
         throw new RangeError('Ancho o trazado de camino de grava inválido');
-      if (Object.hasOwn(m, 'stoneCenterWidth') &&
+      if (hasSurface && Object.hasOwn(m, 'stoneCenterWidth') &&
           (!Number.isFinite(m.stoneCenterWidth) || m.stoneCenterWidth <= 0 || m.stoneCenterWidth > w))
         throw new RangeError('Ancho central de piedra inválido');
       for (let i = 0; i < points.length; i++) {
@@ -256,12 +265,12 @@
         if (i > 0 && surfaceSame(points[i - 1], point))
           throw new RangeError('Segmento de camino de grava degenerado');
       }
-      gravelRoads.add(m);
+      if (hasSurface) gravelRoads.add(m);
     }
     // El borde del camino comparte el espacio del relieve incluso en el margen de la ventana.
     const [roadX, roadZ] = regionalOrigin ?? exteriorRelief?.origin ?? [0, 0];
     const raw = (x, z) => {
-      let roadInfluence = 0;
+      let roadInfluence = 0, engravingInfluence = 0;
       let y = exteriorHeight ? exteriorHeight(x, z) :
         (noise(x / 15, z / 15, seed) - .5) * 2.2 * wave + (noise(x / 5, z / 5, seed + 7) - .5) * .42 * wave;
       let path = 0, rock = 0, wet = 0, gravel = false;
@@ -272,6 +281,7 @@
           const d = line(m.points, x, z) + (noise(roadX + x, roadZ + z, seed + 3) - .5) * .7;
           const influence = 1 - ease(m.w / 2 - .35, m.w / 2 + .35, d);
           roadInfluence = max(roadInfluence, influence);
+          if (!materialRoads.has(m)) engravingInfluence = max(engravingInfluence, influence);
           path = max(path, roadInfluence);
           if (influence > .5 && gravelRoads.has(m)) gravel = true;
           // Sin grava se conserva la cobertura acumulada histórica de stone.
@@ -280,7 +290,7 @@
           } else if (m.stone && (gravelRoads.size ? influence : path) > .5) path = 2;
         }
       }
-      y -= .06 * roadInfluence;
+      y -= .06 * engravingInfluence;
       for (const m of terrainMarks) if (m.kind === 'llano') { const c = cos(m.yaw || 0), s = sin(m.yaw || 0), a = x - m.x, b = z - m.z, u = abs(a * c - b * s) - m.w / 2, v = abs(a * s + b * c) - m.d / 2, k = 1 - ease(0, m.soft || 2.5, hypot(max(0, u), max(0, v))); y += ((m.y || 0) - y) * k; if (m.path) path = max(path, k > .97 ? m.path * (m.stone ? 2 : 1) : 0); }
       if(surfaces.length){
         const key=floor((z+half)/surfaceBucket)*side+floor((x+half)/surfaceBucket);
