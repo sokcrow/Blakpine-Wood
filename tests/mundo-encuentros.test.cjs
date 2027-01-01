@@ -1,0 +1,8 @@
+'use strict';
+const test = require('node:test'), assert = require('node:assert/strict'), M = n => require('../juego/mundo/fh-mundo-' + n + '.js'), E = M('encuentros'), D = M('duelo'), C = M('cuevas');
+test('los porcentajes de cada tabla suman 100 y solo sale lo que ya tiene cuerpo', () => {
+  for (const id in E.TABLES) for (const level of [1, 3, 6]) { const l = E.chances(id, {level}); assert.ok(Math.abs(l.reduce((n, e) => n + e.percent, 0) - 100) < 1e-6); for (const e of l) for (const [b, d] of e.who) if (d[E.tier(level)]) assert.ok(E.BODIES.has(b) && D.FOES[b], b); }
+});
+test('XdY+Z respeta su mínimo y su máximo', () => { const d = E.dice('2d4+1'); assert.deepEqual([d.min, d.max], [3, 9]); assert.equal(d.roll(() => 0), 3); assert.equal(d.roll(() => .999), 9); assert.equal(E.dice('1').roll(() => .5), 1); assert.throws(() => E.dice('muchos')); });
+test('una criatura entra a las tablas al darle cuerpo', () => { const more = new Set([...E.BODIES, 'giant-rat']); assert.ok(!E.chances('cueva').some(e => e.id === 'ratas')); assert.ok(E.chances('cueva', {bodies: more}).some(e => e.id === 'ratas')); assert.ok(E.missing().includes('otyugh')); });
+test('la misma semilla da la misma cueva, con fosa, agua y salas que no son cuadradas', () => { const a = C.place({seed: 2654435761, size: 'mediana'}), b = C.place({seed: 2654435761, size: 'mediana'}); assert.deepEqual(a.plan, b.plan); assert.deepEqual(a.people, b.people); assert.ok(a.plan.pits.length && a.plan.ponds.length); const square = a.plan.rooms.filter(q => { const I = q.tiles.map(t => t[0]), J = q.tiles.map(t => t[1]); return (Math.max(...I) - Math.min(...I) + 1) * (Math.max(...J) - Math.min(...J) + 1) === q.tiles.length; }); assert.ok(square.length < a.plan.rooms.length / 2); });
