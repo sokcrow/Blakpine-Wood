@@ -148,8 +148,8 @@
 
   /* Escalera pegada al muro del fondo. steps: los bloques por los que se sube (chocan igual que antes). Encima van huellas con vuelo; al frente, zanca, tablero con su puertita, pilarotes y pasamanos.
    * Medidas de la casa sin girar: baja de x0 hacia −x, n escalones de run × rise, del muro (zb) al frente (zf). */
-  function stairs({x0, run, rise, n, zb, zf, base, tint = ROBLE}) {
-    return put(once(['escalera', x0, run, rise, n, zb, zf, tint].join('|'), () => {
+  function stairs({x0, run, rise, n, zb, zf, base, tint = ROBLE, aire = false}) { // aire: sube sobre otra escalera y por debajo queda libre
+    return put(once(['escalera', x0, run, rise, n, zb, zf, tint, aire].join('|'), () => {
     const out = [], X = i => x0 - i * run, Y = i => i * rise, wide = zf - zb, zm = (zf + zb) / 2;
     for (let i = 0; i < n; i++) out.push(plank(run + .045, .045, wide + .03, [X(i + .5) + (i ? .02 : 0), Y(i + 1) - .02, zm + .015], i % 2 ? MIEL : mix(MIEL, .93)));
     // Zanca: una tabla inclinada por escalón, corrida, y el pasamanos con sus balaustres.
@@ -158,7 +158,7 @@
     // Cerrar el hueco entre peldaños y pasamanos con un sólido inclinado.
     // Su cara de arriba coincide con el pasamanos y no sirve de piso.
     const railSide = offset => [
-      [X(.15), 0, zf + .035 + offset],
+      [X(.15), aire ? -.1 : 0, zf + .035 + offset],
       [X(n), Y(n) - .04, zf + .035 + offset],
       [X(n), Y(n) + 1.033, zf + .035 + offset],
       [X(.15), Y(.15) + 1.033, zf + .035 + offset]
@@ -169,7 +169,7 @@
       return [p, a[j], b[j], b[i]];
     })], {hidden: true, climbable: false, walkable: false}));
     // La puertita de la alacena, donde ya hay altura.
-    const dx = X(n - 2.6), dw = .66, dh = min(1.45, Y(n - 4.4) - .12); if (dh > .8) { for (let i = 0; i < 3; i++) out.push(plank(dw / 3 - .006, dh, .025, [dx + (i - 1) * dw / 3, Y(0) + .04, zf + .016], i % 2 ? '#e2ab78' : '#d39b69')); for (const y of [.18, dh - .26]) out.push(slab(dw * .8, .05, .015, 'fierro', {at: [dx - .04, Y(0) + .04 + y, zf + .032], ink: false})); out.push(slab(.04, .09, .035, 'laton', {at: [dx + dw / 2 - .08, dh * .52, zf + .035]}), plank(dw + .14, .07, .045, [dx, dh + .04, zf + .02], NOGAL), ...[-1, 1].map(m => plank(.07, dh + .04, .045, [dx + m * (dw / 2 + .035), 0, zf + .02], NOGAL))); }
+    const dx = X(n - 2.6), dw = .66, dh = min(1.45, Y(n - 4.4) - .12); if (dh > .8 && !aire) { for (let i = 0; i < 3; i++) out.push(plank(dw / 3 - .006, dh, .025, [dx + (i - 1) * dw / 3, Y(0) + .04, zf + .016], i % 2 ? '#e2ab78' : '#d39b69')); for (const y of [.18, dh - .26]) out.push(slab(dw * .8, .05, .015, 'fierro', {at: [dx - .04, Y(0) + .04 + y, zf + .032], ink: false})); out.push(slab(.04, .09, .035, 'laton', {at: [dx + dw / 2 - .08, dh * .52, zf + .035]}), plank(dw + .14, .07, .045, [dx, dh + .04, zf + .02], NOGAL), ...[-1, 1].map(m => plank(.07, dh + .04, .045, [dx + m * (dw / 2 + .035), 0, zf + .02], NOGAL))); }
     return out;
     }), {y: base});
   }

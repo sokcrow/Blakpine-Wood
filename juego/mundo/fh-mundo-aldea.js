@@ -3,10 +3,10 @@
  * De una receta (zona, tamaño y número) sale siempre la misma villa: un lugar igual a los escritos a mano (fh-mundo-lugar). Puro. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-eirden.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-villa.js'), require('./fh-mundo-calor.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-taberna.js')] : [root.FHMundoRutina, root.FHMundoEirden, root.FHDndSoul, root.FHMundoVilla, root.FHMundoCalor, root.FHMundoRopero, root.FHMundoTaberna])));
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(...(node ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-eirden.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-villa.js'), require('./fh-mundo-calor.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-taberna.js'), require('./fh-mundo-casas.js')] : [root.FHMundoRutina, root.FHMundoEirden, root.FHDndSoul, root.FHMundoVilla, root.FHMundoCalor, root.FHMundoRopero, root.FHMundoTaberna, root.FHMundoCasas])));
   if (node) module.exports = api;
   root.FHMundoAldea = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Eirden, Soul, Villa, Calor, Ropero, Taberna) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Eirden, Soul, Villa, Calor, Ropero, Taberna, Casas) {
   'use strict';
   const {sin, cos, hypot, atan2, min, max, abs, floor, round, PI} = Math, sat = v => min(1, max(0, v)), lerp = (a, b, k) => a + (b - a) * k;
   // temp: los grados que suele hacer. month: el mes en que empieza si no se viene de otro lugar.
@@ -142,11 +142,11 @@
     const who = k => people.find(p => p.id === k), news = [{text: L.cold > .5 ? 'aquí nadie presume su casa: el dinero se va en leña.' : L.hot > .5 ? 'quien cuida el pozo manda más que quien cobra los impuestos.' : 'este año sobró para adornar la plaza.', who: ['mando', 'posada']}, {text: L.cold > .5 ? 'el guardia que deja apagar su brasero no llega al relevo.' : 'por el camino del norte casi no pasa nadie.', who: ['guardia-dia', 'guardia-noche']}], guiones = [{kind: 'dispute', title: L.cold > .5 ? 'La leña del común' : 'El turno del pozo', issue: L.cold > .5 ? 'la leña del común' : 'el turno del pozo', witness: 'tienda', wantA: 'repartir por familia', villain: 'posada', wantB: 'cobrar a quien gasta más', right: 'both', place: 'la plaza', leader: 'mando', violent: 'no'}];
     const jobs = [...(yard ? [{id: 'lena', who: 'posada', good: 'lena', n: 2, pays: 30, ask: 'Se me acaba la leña y la noche viene fría.', how: 'Hay un hacha junto al tocón, donde la leña del común.', thanks: 'Con esto no se apaga el fogón.'}] : []), {id: 'costales', who: 'tienda', shift: 'athletics', ask: 'Tengo costales que mover y nadie que me ayude.'}], refuge = houses.find(h => h.id === (has_('templo') ? 'templo' : 'posada')), people_ = houses.length * Eirden.SIZES.caserio.hogar;
     const half = (G.wall ? H + 24 : R + 22), hills = Array.from({length: 7}, (_, i) => { const a = (i + r.in(.2, .8)) / 7 * 2 * PI, q = half + 4, x = sin(a) * q, z = cos(a) * q; return abs(x) < 26 ? null : {kind: 'colina', x, z, r: r.in(16, 24), h: r.in(4, 7) * (1 + 1.1 * L.cold), steep: 1.4}; }).filter(Boolean);
-    return {
+    return Casas.visteLugar({
       id: key, name, city: true, aldea: true, zone, size, seed, settlement: {people: people_, realm: 'ARE', kind: 'caserio'}, spawn: [0, gate + (G.wall ? 7 : 5)], yaw: 0, tempo: 'vivo', sky: .3525, chill: chill(zone, Z.month), start: {clock: {year: 1492, month: Z.month, day: 3, minutes: 570}, ...(Z.snow && {snow: Z.snow})}, refuge: refuge && {at: [refuge.x, refuge.z], yaw: refuge.yaw, name: has_('templo') ? 'el templo' : 'la posada'},
       land: {size: half * 2, seed: seed % 997 + 3, wave: .8, ...(Z.ground && {tonos: Z.ground}), marks: [...hills, {kind: 'llano', x: 0, z: 0, w: (G.wall ? H + 6 : R + 1) * 2, d: (G.wall ? H + 6 : R + 1) * 2, y: 0, soft: 7}, {kind: 'camino', w: 3.4, points: [[main[0][0], -half - 4], ...main, ...(G.wall ? [] : [[main[8][0], half + 4]])]}, ...roads.slice(1).map(points => ({kind: 'camino', w: 3, points})), {kind: 'llano', x: 0, z: 0, w: P * 1.72, d: P * 1.72, y: 0, soft: .6, path: 1, stone: true}]},
       streets: {points, links}, things, spots, wells, rounds: {calles: loop}, shops, tasks, signs, people, jobs, news, guiones, oficios: ['tejido', 'talla', 'cesto', 'mandados', ...(has_('templo') ? ['costura', 'retiro'] : [])], budget: {got: buy.got.map(v => v.name), left: buy.left.map(v => v.name)}, plan: {r: R, half: G.wall ? H : R, wall: !!G.wall, plaza: P, roads, lots}
-    };
+    }, {clima: zone});
   }
   const roots = {
     R: ['Ar', 'Bel', 'Cor', 'Dun', 'El', 'Fen', 'Glen', 'Kel', 'Mor', 'Tor'],
@@ -695,7 +695,8 @@
     if (materials.includes('adobe')) {h.tone='#bd9469';h.roof='#a27952';h.pitch=.28;}
     if (materials.includes('caña')) h.roof='#ad925b';
     if (materials.includes('piedra') && L.cold>.5) h.tone='#a5a6a0';
-    return h;
+    const conserva = {...(materials.includes('caña') && {techo:'balago',tinte:h.roof})};
+    return Casas.viste({...h,traje:null}, {clima:L.cold>.4?'nieve':L.hot>.4?'calor':'templado', ...(materials.includes('adobe') && {cultura:'llano'}), pueblo:lot.pueblo || 'lumen', n:i, conserva});
   }
   function smithYard(h,graph,add,point) {
     const angle=h.yaw-FORJA.yaw+(graph?PI:0);
@@ -1424,7 +1425,7 @@
         add('muralla',at,{a:[x-1.7,z],b:[x+1.7,z],y:0,h:2.1,t:2.4,plain:true});
         continue;
       }
-      const h=siteHouse({...lot,x,z},i,huesar,L,Z,materials);
+      const h=siteHouse({...lot,x,z,pueblo:node.id},i,huesar,L,Z,materials);
       const {id}=h;
       things.push(h);
       flat(at,h.w+.8,h.d+1.4,h.yaw);
