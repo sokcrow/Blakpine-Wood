@@ -87,6 +87,8 @@
         ['FHMundoAtlasCarga', 'fh-mundo-atlas-carga.js'],
         ['FHMundoAtlas3D', 'fh-mundo-atlas3d.js'],
         ['FHMundoHexOverlay', 'fh-mundo-hex-overlay.js'],
+        ['FHMundoHexEscena', 'fh-mundo-hex-escena.js'],
+        ['FHMundoHexLugares', 'fh-mundo-hex-lugares.js'],
         ['FHMundoHexMiniatura', 'fh-mundo-hex-miniatura.js']
       ]) {
         if (!root[name]) await loadWorldScript(file);
@@ -113,7 +115,8 @@
         ['FHMundoAtlasSettlementPopulation','fh-mundo-atlas-settlement-population.js'],
         ['FHMundoHexLocalExploration','fh-mundo-hex-local-exploration.js'],
         ['FHMundoHexLocalPlay','fh-mundo-hex-local-play.js'],
-        ['FHMundoHexEscena','fh-mundo-hex-escena.js']
+        ['FHMundoAsentamiento','fh-mundo-asentamiento.js'],
+        ['FHMundoRuinasProceduralNative','fh-mundo-ruinas-procedural-native.js']
       ]) {
         if (!root[name]) await loadWorldScript(file);
         if (!root[name]) throw new Error('No se pudo iniciar '+file);
@@ -151,6 +154,7 @@
           return {kind:population.siteCount?'settlement':'none',seed:seed>>>0,hiddenHamletOutcomes:[]};
         }
       });
+      const towns=inspection?null:await settlementCells();
       const result=inspection?await resolver.inspectAtMetric({point,signal}):await resolver.prepare({signal});
       if(!result.ok)return {ok:false,reason:result.reason,sourceReason:result.sourceReason??null};
       if(!result.checkCurrent()||getLiveHandle()!==handle||signal?.aborted)return {ok:false,reason:'stale_live_session'};
@@ -160,7 +164,7 @@
         if(used||getLiveHandle()!==handle||signal?.aborted||!result.checkCurrent())throw Error('local_entry_expired');
         const player=getPlayer?.();if(!player?.bodyData||!player.who)throw Error('local_player_unavailable');used=true;
         // El río sigue en su visor de prueba; lo seco se abre como cualquier otro lugar del juego.
-        if(!result.waterPilot&&!hexViewer())return openHexScene({result,clock:handle.session.clock(),coveredPanel,signal,onExit});
+        if(!result.waterPilot&&!hexViewer())return openHexScene({result,map:handle.session.map,towns,clock:handle.session.clock(),coveredPanel,signal,onExit});
         return root.FHMundoHexLocalPlay.mount({result,authorize:q=>q===result&&getLiveHandle()===handle&&!signal?.aborted,bodyData:player.bodyData,who:player.who,swimFt:player.swimFt,yaw:player.yaw,air:player.air,container,coveredPanel,signal,onExit});
       }};
     };
@@ -200,16 +204,31 @@
   // ?hexVisor=1 conserva el visor de prueba anterior para comparar.
   function hexViewer() { return new URLSearchParams(root.location.search).get('hexVisor') === '1'; }
 
+  function hexPlacesKnown() { return root.FHMundoHexLugares?.known(root.localStorage) || []; }
+  // Casillas que ocupa cada pueblo o ciudad; sin el archivo, cada sitio ocupa solo la suya.
+  let townRequest = null;
+  function settlementCells() {
+    return townRequest ||= root.fetch(new URL('data/worlds/eirden/settlement_cells.json', modulesUrl))
+      .then(r => r.ok ? r.json() : null).then(v => v?.sites || null).catch(() => { townRequest = null; return null; });
+  }
+  // Una casilla con villa, pueblo, ciudad, puerto o fortaleza no recibe otro sitio; las demás, con posta o sin ella, deciden el suyo por semilla.
+  function hexPlace(result, nodes, towns) {
+    const hex = root.FHMundoHex, metric = root.FHMundoHexLugares.metric, cell = hex.metricToAxial(result.spawn[0], result.spawn[2]);
+    const urban = Object.values(towns || {}).some(t => t.cells.some(c => c[0] === cell.q && c[1] === cell.r));
+    const official = urban || nodes?.some(n => { if (n.type === 'posta' || !Number.isFinite(n.x) || !Number.isFinite(n.y)) return false; const c = hex.metricToAxial(...metric(n)); return c.q === cell.q && c.r === cell.r; });
+    return official ? {...root.FHMundoHexEscena.place(result), lugar:null} : root.FHMundoHexLugares.place(result, {seed:'eirden', cell});
+  }
+
   /* Abre el HEX encima del lugar en pausa y del mapa de viaje. Al volver, ambos siguen como estaban:
      lo que pase dentro vive en memoria, sin tocar la partida, el reloj ni la posición. */
-  function openHexScene({result, clock, coveredPanel, signal, onExit}) {
+  function openHexScene({result, map:atlasMap, towns, clock, coveredPanel, signal, onExit}) {
     const old = root.FHMundo, H = root.FHMundoHexEscena;
     if (worldTransition || !old?.live || old.hexContext || !result.checkCurrent()) throw new Error('El HEX ya no está disponible.');
     const stage = doc.getElementById('mundo'), below = [stage.querySelector(':scope > canvas'), stage.querySelector(':scope > .m-hud')];
     const canvas = below[0].cloneNode(false), hud = below[1].cloneNode(false), controller = new AbortController();
     const wait = el('p', 'm-help', 'Entrando al HEX…'), note = below[1].querySelector('.m-note');
     const display = coveredPanel.style.display;
-    let scene = null, closed = false, shown = false;
+    let scene = null, closed = false, shown = false, map = null;
     function close(reason = 'return') {
       if (closed) return;
       closed = true;
@@ -222,7 +241,7 @@
         if (root.FHMundo === scene) root.FHMundo = old;
         coveredPanel.style.setProperty('display', display);
         worldTransition = false;
-        onExit?.({reason, current:result.checkCurrent()});
+        onExit?.({reason, current:result.checkCurrent(), lugar:shown ? map.lugar : null});
       }
     }
     const cancel = () => close('cancelled');
@@ -234,7 +253,7 @@
       canvas.style.visibility = hud.style.visibility = 'hidden';
       wait.setAttribute('role', 'status'); coveredPanel.append(wait);
       signal?.addEventListener('abort', cancel, {once:true});
-      const snapshot = old.routeSnapshot(), map = H.place(result);
+      const snapshot = old.routeSnapshot(); map = hexPlace(result, atlasMap.world?.nodes ?? atlasMap.nodes, towns);
       snapshot.sky = H.sky(snapshot.sky, clock, result.localFact);
       stage.prepend(canvas, hud);
       scene = start({map, who:snapshot.hero, hexContext:{snapshot, back:() => close('return')}, restoreWorld:false, controller, preparing:true});
@@ -250,6 +269,10 @@
         canvas.style.visibility = hud.style.visibility = '';
         root.FHMundo = scene; shown = true;
         scene.suspendAtlasScene(false); scene.view.size();
+        if (map.lugar) {
+          root.FHMundoHexLugares.discover(root.localStorage, map.lugar);
+          scene.view.cam.pitch = .16; // mirando al frente, para ver a dónde lleva el sendero
+        }
       }).catch(error => { root.clearTimeout(timer); console.error('[Lumen HEX]', error); close('native_error'); });
     } catch (error) { close('native_error'); throw error; }
     return Object.freeze(Object.defineProperties({}, Object.getOwnPropertyDescriptors(api)));
@@ -2319,7 +2342,7 @@
         drawer.className = 'm-panel hero'; drawer.setAttribute('aria-label', map.name);
         const v = sky.view, back = el('button', 'main', 'Volver al mapa'), stay = el('button', '', 'Seguir aquí'), row = el('div', 'm-row');
         back.type = stay.type = 'button'; back.onclick = () => hexContext.back(); stay.onclick = () => panel(false); row.append(back, stay);
-        drawer.replaceChildren(el('h2', '', map.name), el('p', 'm-help', `${v.name} · ${Math.round(v.temp)} °C · ${v.clock}`),
+        drawer.replaceChildren(el('h2', '', map.name), ...(map.lugar ? [el('p', 'm-help', root.FHMundoHexLugares.KINDS[map.lugar.kind].label)] : []), el('p', 'm-help', `${v.name} · ${Math.round(v.temp)} °C · ${v.clock}`),
           el('p', 'm-help', 'Al volver, tu viaje, la hora y tus cosas quedan como estaban al entrar.'), row);
         return;
       }
@@ -2715,7 +2738,7 @@
             hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
             carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
             baseUrl: new URL('data/worlds/eirden/', modulesUrl),
-            localPreview:localHexPreviewHost(()=>current()?handle:null,manda,()=>({bodyData:body?.data,who:me?.who,swimFt:gifted(hero).swim??0,yaw:me?.yaw,air:sky.view})),localPreviewDm:manda,
+            towns:settlementCells(), places:hexPlacesKnown, localPreview:localHexPreviewHost(()=>current()?handle:null,manda,()=>({bodyData:body?.data,who:me?.who,swimFt:gifted(hero).swim??0,yaw:me?.yaw,air:sky.view})),localPreviewDm:manda,
             onClose() {
               if (overlay !== opened) return;
               overlay = null;
@@ -2848,7 +2871,7 @@
             heroId, ...mini, map: session.map, session, journeyHandle:handle,
             root: stage, THREE, hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
             carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
-            baseUrl, node, localPreview:localHexPreviewHost(()=>valid()&&restoredHexHandles.get(api)===handle?handle:null,manda,()=>({bodyData:body?.data,who:me?.who,swimFt:gifted(hero).swim??0,yaw:me?.yaw,air:sky.view})),localPreviewDm:manda,onClose: cleanup
+            baseUrl, node, towns:settlementCells(), places:hexPlacesKnown, localPreview:localHexPreviewHost(()=>valid()&&restoredHexHandles.get(api)===handle?handle:null,manda,()=>({bodyData:body?.data,who:me?.who,swimFt:gifted(hero).swim??0,yaw:me?.yaw,air:sky.view})),localPreviewDm:manda,onClose: cleanup
           });
           if (!await overlay.ready || !valid()) close();
         } catch (error) {

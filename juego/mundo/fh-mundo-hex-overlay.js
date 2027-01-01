@@ -137,7 +137,7 @@
     return true;
   }
 
-  async function neighborhood(hex, source, node, signal, map, knownCells, publicMap, session, travelSnapshot) {
+  async function neighborhood(hex, source, node, signal, map, knownCells, publicMap, session, travelSnapshot, towns, places) {
     const dto = source.calibration;
     if (dto?.version !== 1 || dto.worldId !== identity.worldId || dto.atlasVersion !== identity.atlasVersion ||
         dto.calibrationId !== "eirden21-scale4687.5-v2" || dto.metersPerAtlasUnit !== 4687.5 ||
@@ -289,17 +289,42 @@
       }
       if (!knownPoint(end.x, end.z)) continue;
       if (publicMap) settlements.push({ x: end.x, z: end.z, type: target.type });
+      const town = publicMap && Object.hasOwn(towns ?? {}, target.id) ? towns[target.id] : null;
+      if (town) settlements.push(...quarters(hex, town, end, getCell));
       if (target.id === node.id && end.x === point.x && end.z === point.z) continue;
       const { q, r } = hex.metricToAxial(end.x, end.z);
       const cell = getCell(q, r);
       if (!cell.known || !cell.visible || cell.water) continue;
       const meters = Math.hypot(end.x - point.x, end.z - point.z);
       if (!meters) continue;
-      const key = q + "," + r;
-      if (!destinations.has(key)) destinations.set(key, []);
-      destinations.get(key).push({ id: target.id, name: placeName(target), meters });
+      // Tocar cualquier casilla de un pueblo o ciudad lo elige como destino.
+      const own = q + "," + r;
+      for (const key of new Set([own, ...(town ? town.cells.map(c => c[0] + "," + c[1]) : [])])) {
+        if (key !== own && cells.get(key)?.water !== false) continue;
+        if (!destinations.has(key)) destinations.set(key, []);
+        destinations.get(key).push({ id: target.id, name: placeName(target), meters });
+      }
+    }
+    // Lo que ya se exploró a pie: al lado del centro, para no tapar la ruta ni la ficha.
+    for (const place of publicMap && Array.isArray(places) ? places : []) {
+      const cell = getCell(place.q, place.r);
+      if (!cell.known || !cell.visible || cell.water) continue;
+      const at = hex.axialToMetric(place.q, place.r), m = hex.CENTER_DISTANCE_M ?? 4828.032;
+      settlements.push({ x: at.x + m * 0.17, z: at.z - m * 0.2, type: place.kind });
     }
     return { origin, point, center, away, getCell, terrainDetail, destinations, knownPoint, settlements, halfWidth, halfDepth };
+  }
+
+  // Un pueblo o ciudad de varias casillas: casas en cada una y muralla solo por su orilla.
+  function quarters(hex, town, center, getCell) {
+    const own = new Set(town.cells.map(c => c[0] + "," + c[1]));
+    return town.cells.flatMap(([q, r]) => {
+      const cell = getCell(q, r);
+      if (!cell.known || !cell.visible || cell.water) return [];
+      const at = hex.axialToMetric(q, r);
+      const sides = hex.neighbors(q, r).map(n => !own.has(n.q + "," + n.r));
+      return [{ x: at.x, z: at.z, type: "barrio", rank: town.size, sides, center: { x: center.x, z: center.z } }];
+    });
   }
 
   function inTransit(snapshot, session) {
@@ -331,10 +356,11 @@
     const optional = Array.isArray(features.settlements) ? features.settlements : [];
     for (const site of [...settlements, ...optional]) {
       if (!validPoint(site) ||
-          !["villa", "pueblo", "ciudad", "fort", "fortaleza", "port", "puerto", "posta"].includes(site.type)) continue;
-      const { x, z, type } = site;
-      const key = x + "," + z;
-      if (!sites.has(key)) sites.set(key, { x, z, type });
+          !["villa", "pueblo", "ciudad", "fort", "fortaleza", "port", "puerto", "posta",
+            "barrio", "caserio", "abandonado", "ruina", "estanque", "cueva"].includes(site.type)) continue;
+      const { x, z, type, rank, sides, center } = site;
+      const key = x + "," + z + (type === "barrio" ? ",barrio" : "");
+      if (!sites.has(key)) sites.set(key, type === "barrio" ? { x, z, type, rank, sides, center } : { x, z, type });
     }
     if (sites.size) result.settlements = Array.from(sites.values());
     const path = features.selectedPath;
@@ -420,7 +446,7 @@
   }
 
   function open({ root, THREE, hex, atlas, carga, terrain, baseUrl, node,
-    map, session, journeyHandle, knownCells, features, makeMiniature, releaseMiniature, heroId, onClose, localPreview, localPreviewDm=false }) {
+    map, session, journeyHandle, knownCells, features, makeMiniature, releaseMiniature, heroId, onClose, localPreview, localPreviewDm=false, towns=null, places=null }) {
     const pilot = journeyHandle != null;
     const hexApi = journeyHandle?.hexApi;
     const suppliedSession = session;
@@ -457,7 +483,7 @@
     let pace, duration, previewHit;
     let preparing = false, committing = false, stale = false;
     let closeRequested = false;
-    let actions, rail, localCurrentButton, localDmButton, localPick=null,localPlay=null,metricButton,metricPick=null;
+    let actions, rail, localCurrentButton, localDmButton, localPick=null,localPlay=null,redraw=null,metricButton,metricPick=null;
 
     function layoutPilot() {
       const width = panel.clientWidth;
@@ -661,7 +687,7 @@
         const result=await localPreview({inspection,...(inspection?{point:{worldId:identity.worldId,atlasVersion:identity.atlasVersion,x:localPick.x,z:localPick.z}}:{}),signal});
         if(signal.aborted||failed)return;checkCurrent();
         if(result?.ok&&result.previewOnly===false&&!inspection&&typeof result.open==='function'){
-          localPlay=result.open({container:root,coveredPanel:panel,onExit:out=>{localPlay=null;preparing=false;if(!signal.aborted&&!failed){info.textContent=out.current?'Has vuelto al mapa. El viaje y el reloj siguen intactos.':'Exploración cerrada: sesión desactualizada.';controls();}}});
+          localPlay=result.open({container:root,coveredPanel:panel,onExit:out=>{localPlay=null;preparing=false;if(!signal.aborted&&!failed){info.textContent=out.current?(out.lugar?'Descubriste: '+out.lugar.name+'. ':'')+'Has vuelto al mapa. El viaje y el reloj siguen intactos.':'Exploración cerrada: sesión desactualizada.';controls();if(out.lugar&&out.current)redraw?.().catch(()=>{});}}});
         }else if(result?.ok&&result.previewOnly===true) {
           info.textContent="HEX local preparado · "+(result.areaM2/10000).toFixed(2)+" ha · "+result.owners+" sectores · "+result.active+" nativos activos · "+result.roadM.toFixed(1)+" m de rutas. Vista previa de terreno; no se ha entrado ni avanzado el reloj."+(result.surfaceMaterialUnavailable?" "+result.sourceCategoryName+": relieve de prueba; material y vegetación no disponibles.":result.categoricalTerrainOnly?" Relieve de prueba, vegetación no disponible.":"")+(result.waterPilot?" Río de prueba: niveles y profundidad estimados; puente no disponible.":"");
         }else{
@@ -817,7 +843,7 @@
       const projectedWidth = (10 * area.halfWidth + 7 * area.halfDepth) / horizontal;
       const along = (7 * area.halfWidth + 10 * area.halfDepth) / horizontal;
       const projectedHeight = (9 * along + 0.32 * horizontal) / Math.hypot(horizontal, 9);
-      const scale = Math.min(width / projectedWidth, height / projectedHeight) * 0.45;
+      const scale = Math.min(width / projectedWidth, height / projectedHeight) * (pilot ? 0.6 : 0.45);
       return { width, height, zoom: scale * 5.5 / height };
     }
 
@@ -844,7 +870,8 @@
       if (pilot && (!node || node.visible === false || node.known === false || node.authorized === false)) {
         throw new Error("Nodo desconocido");
       }
-      const next = await neighborhood(hex, source, node, signal, worldMap, knownCells, publicMap, session, snapshot);
+      const next = await neighborhood(hex, source, node, signal, worldMap, knownCells, publicMap, session, snapshot,
+        await towns, typeof places === "function" ? places() : null);
       if (signal.aborted || failed) return;
       area = next;
       if (pilot) checkCurrent();
@@ -856,7 +883,7 @@
       view = atlas.create({ THREE, canvas, hex, ...area.origin, ...size(), landscape: true,
         getCell: area.getCell, terrainDetail: {
           ...area.terrainDetail, fitRegion: true,
-          ...(pilot ? { toonLandscape: true, coastFoam: true, organicForest: true } : {})
+          ...(pilot ? { toonLandscape: true, coastFoam: true, organicForest: true, boardEdge: true } : {})
         },
         ...(visibleFeatures ? { features: visibleFeatures } : {}),
         ...(miniature ? { makeMiniature, releaseMiniature } : {}) });
@@ -895,7 +922,8 @@
           node.visible !== false && node.known !== false && node.authorized !== false &&
           native.visible !== false && native.known !== false && native.authorized !== false;
         if (session != null && (!publicMap || native !== node)) throw new Error("Nodo de viaje incompatible");
-        await refresh(worldMap, publicMap);
+        redraw = () => refresh(worldMap, publicMap);
+        await redraw();
         if (signal.aborted) return false;
         if (pilot) {
           report = append(panel, "div", info.style.cssText);
