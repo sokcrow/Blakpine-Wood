@@ -214,6 +214,12 @@
       if (!Object.hasOwn(Economia.imports, good)) adjust(good, -2 * n);
       return {ok: true, cost: c * n, n};
     };
+    // Varias cosas de una vez, todas o ninguna, con el precio de este momento.
+    me.buyAll = (id, goods, k = 1) => {
+      const shop = all[id]; if (!shop || id === 'herreria' || !goods.length || new Set(goods).size !== goods.length || goods.some(g => !GOODS[g] || !(shop.stock[g] > 0))) return {ok: false, why: 'Ya no está completo.'};
+      const c = goods.reduce((n, g) => n + me.price(g, k), 0); if (me.purse < c) return {ok: false, why: `Te falta dinero: cuesta ${coins(c)}.`};
+      me.purse -= c; shop.coins += c; for (const g of goods) { shop.stock[g]--; me.bag[g] = (me.bag[g] || 0) + 1; adjust(g, -2); } return {ok: true, cost: c, n: goods.length};
+    };
     me.sell = (id, good) => {
       const shop = all[id];
       if (!shop || !GOODS[good] || !(me.bag[good] > 0)) return {ok: false, why: 'No traes de eso.'};
