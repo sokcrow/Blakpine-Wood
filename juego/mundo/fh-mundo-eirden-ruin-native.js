@@ -1,0 +1,44 @@
+/* Eirden dry rural ruin rehearsal. Only trusted host may request this proof;
+ * not a hidden-site outcome, discovery, dungeon, loot or world-save operation. */
+(function(root,factory){'use strict';const n=typeof module==='object'&&module.exports,api=factory(n?require('./fh-mundo-hex-local-calibration'):root.FHMundoHexLocalCalibration,n?require('./fh-mundo-hex-owner-grid-native'):root.FHMundoHexOwnerGridNative,n?require('./fh-mundo-atlas-ecology-policy'):root.FHMundoAtlasEcologyPolicy,n?require('./fh-mundo-ruinas-procedural-native'):root.FHMundoRuinasProceduralNative,n?require('./fh-mundo-lugar'):root.FHMundoLugar);if(n)module.exports=api;else root.FHMundoEirdenRuinNative=api;})(globalThis,function(Local,Grid,Ec,R,L){'use strict';
+const fail=reason=>({ok:false,reason,internalOnly:true,officialWorld:false,admitted:false}),pair=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1]),eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),same=(a,b)=>a.length===b.length&&a.every((v,i)=>Object.is(v,b[i])),D=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),segment=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],n=dx*dx+dz*dz,t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/n));return D(p,[a[0]+dx*t,a[1]+dz*t]);},inside=(p,poly)=>poly.every((a,i)=>{const b=poly[(i+1)%poly.length];return (b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])>=-1e-7;});
+const worldBoxToLocal=(b,c)=>[b[0]-c[0],b[1]-c[1],b[2]-c[0],b[3]-c[1]];
+function generate({LocalCalibration=Local,calibration,localCell,source,seed,ruinSeed,officialRefs,reservations=[],authorize}={}){
+ if(!LocalCalibration?.center||!Grid?.generate||!Ec?.resolve||!R?.generate||!L?.place||typeof authorize!=='function'||!Number.isSafeInteger(seed)||!Number.isSafeInteger(ruinSeed)||!Array.isArray(officialRefs)||officialRefs.length||!Array.isArray(reservations)||reservations.some(r=>typeof r.id!=='string'||!Array.isArray(r.boundsWorld)||r.boundsWorld.length!==4||!r.boundsWorld.every(Number.isFinite)||r.boundsWorld[0]>=r.boundsWorld[2]||r.boundsWorld[1]>=r.boundsWorld[3]))return fail('explicit_unpopulated_ruin_probe_required');
+ try{
+ const cell=LocalCalibration.center(calibration,localCell.q,localCell.r),center=[cell.x,cell.z];
+ if(!eq(cell,localCell)||cell.worldId!=='eirden'||cell.atlasVersion!=='1'||calibration.orientationRad!==0||!eq(calibration.originMetric,[0,0])||!calibration.proposalOnly||!source?.ok||!source.internalOnly||source.officialWorld!==false||source.admitted!==false||source.selection?.worldId!=='eirden'||source.selection.localHexId!==cell.localHexId||source.selection.localCalibrationId!==cell.calibrationId||!eq(source.selection.center,center)||!source.readyForDryGrid||source.water?.requiresNativeWater!==false||source.water?.rasterWet!==false||source.relief?.biome!=='pradera'||!eq(source.relief.originMetric,center)||typeof source.relief.sampleHeightMetric!=='function'||!Array.isArray(source.roadFragments)||!source.roadFragments.length||source.roadFragments.some(r=>typeof r.sourceId!=='string'||r.widthBasis!=='design_class_not_atlas_measurement'||!Array.isArray(r.pointsWorld)||r.pointsWorld.length<2||!r.pointsWorld.every(pair)))return fail('verified_eirden_dry_pradera_required');
+ const permit=(phase,detail)=>authorize(Object.freeze({phase,detail,localCell,source,seed,ruinSeed,officialRefs,reservations,officialWorld:false,explicitRuinProbe:true}))===true;
+ if(!permit('ruin_probe',source.selection))return fail('host_probe_denied');
+ const ecology=Ec.resolve({source,authorize:fact=>permit('source_ecology',fact)});if(!ecology.ok||!ecology.gridEligible||ecology.terrainMode!=='pradera')return fail('native_pradera_policy_required');
+ const roads=source.roadFragments.map(({id,width,pointsWorld})=>({id,width,pointsWorld})),grid=Grid.generate({calibration,q:cell.q,r:cell.r,authorize:ref=>permit('owner_grid',ref),seed,climate:ecology.climate,datumElevationM:source.relief.datumElevationM,sampleHeightMetric:source.relief.sampleHeightMetric,roads,terrainMode:'pradera'},{Local:LocalCalibration});
+ if(!grid.ok)return fail('native_owner_grid:'+grid.reason);
+ // Preserve full declared paint path; use clipped fragments only to rank/support the actual owner location.
+ const candidates=grid.tiles.flatMap(t=>t.roadFragments.map(f=>({t,f}))).filter(({f})=>f.lengthM>12).sort((a,b)=>Math.abs(b.f.lengthM-a.f.lengthM)>1e-5?b.f.lengthM-a.f.lengthM:b.f.width-a.f.width||a.t.owner.id.localeCompare(b.t.owner.id)||a.f.id.localeCompare(b.f.id));
+ let probes=0;const attempted=new Set();
+ for(const {t,f} of candidates){
+  const key=t.owner.id+'|'+f.sourceRoadId;if(attempted.has(key))continue;attempted.add(key);if(++probes>24)break;
+  const cap=Grid.terrainFor(t.terrainOnly),sourceRoad=source.roadFragments.find(r=>r.id===f.sourceRoadId),localPoints=sourceRoad?.pointsWorld.map(p=>grid.toLocal(t.owner.id,p));if(!cap.ok||cap.land!==t.land||cap.landSpec!==t.landSpec||!sourceRoad||!localPoints)return fail('native_terrain_authority');
+  const road={id:sourceRoad.id,width:sourceRoad.width,points:localPoints},owner={id:t.owner.id,polygon:t.owner.ownership[0].polygon.map(p=>grid.toLocal(t.owner.id,p))},spec={id:t.owner.id+':explicit-ruin-probe',land:t.landSpec,things:[],people:[],spots:{},shops:{},routeExits:[],spawn:[0,0]};
+  if(!spec.land.marks.some(m=>m.kind==='camino'&&m.materialOnly&&m.w===road.width&&eq(m.points,road.points)))return fail('authentic_paint_route_missing');
+  const rsv=reservations.map(r=>({id:r.id,bounds:worldBoxToLocal(r.boundsWorld,t.owner.center)}));
+  // Coextensive route IDs can share a single road; use its widest actual corridor.
+  const fragments=t.roadFragments.filter(a=>a.sourceRoadId===f.sourceRoadId),sameSegment=(a,b)=>D(a[0],b[0])<1e-5&&D(a[1],b[1])<1e-5||D(a[0],b[1])<1e-5&&D(a[1],b[0])<1e-5,coincident=t.roadFragments.filter(a=>a.sourceRoadId!==f.sourceRoadId&&fragments.some(b=>sameSegment(a.pointsLocal,b.pointsLocal)));if(coincident.some(a=>a.width>road.width))continue;
+  // Other real roads retain their width; conservative bounded segments protect against accidental occupation.
+  for(const other of t.roadFragments.filter(a=>a.sourceRoadId!==f.sourceRoadId&&!coincident.includes(a))){const [a,b]=other.pointsLocal,n=Math.max(1,Math.ceil(D(a,b)/3)),w=other.width/2+.3;for(let i=0;i<n;i++){const p=a.map((v,k)=>v+(b[k]-v)*i/n),q=a.map((v,k)=>v+(b[k]-v)*(i+1)/n);rsv.push({id:other.id+':'+i,bounds:[Math.min(p[0],q[0])-w,Math.min(p[1],q[1])-w,Math.max(p[0],q[0])+w,Math.max(p[1],q[1])+w]});}}
+  if(!permit('owner_ruin_candidate',Object.freeze({ownerId:owner.id,roadId:road.id,sourceRoadId:sourceRoad.sourceId,capability:t.terrainOnly})))continue;
+  const ruin=R.generate({seed:ruinSeed,spec,terrain:t.land,owner,road,reservations:rsv,biome:'pradera'});if(!ruin.ok)continue;
+  const anchor=ruin.trail[0];if(!fragments.some(a=>segment(anchor,...a.pointsLocal)<1e-5)||ruin.trail.some(p=>!inside(p,owner.polygon))||ruin.dungeonEntrance.configured!==false||ruin.dungeonEntrance.sealed!==true)continue;
+  const candidate={...spec,land:{...spec.land,marks:[...spec.land.marks,...ruin.marks]},things:[...ruin.things]},native=L.place(candidate);
+  if(!same(native.land.Y,t.land.Y))return fail('native_ruin_altered_height');const n=t.land.n;if(native.land.n!==n||native.land.tone.some((v,i)=>(i%n===0||i%n===n-1||i<n||i>=n*(n-1))&&v!==t.land.tone[i]))continue;if(native.groups.length!==ruin.things.length||!native.space.all.size||!native.land.tone.some((v,i)=>v!==t.land.tone[i]))continue;
+  const mesh=new Set([...native.space.all,...native.groups.flatMap(g=>g.list)]);
+  if([...mesh].some(m=>!Array.isArray(m.faces)||m.faces.some(face=>face.some(v=>!inside([v[0],v[2]],owner.polygon)))))continue;
+  const routeWorld=ruin.trail.map(p=>grid.toWorld(owner.id,p)),reservedWorld=ruin.reservations.map(r=>({id:r.id,boundsWorld:r.bounds.map((v,i)=>v+t.owner.center[i%2])}));
+  if(!permit('ruin_geometry_ready',Object.freeze({ownerId:owner.id,sourceRoadId:sourceRoad.sourceId,ruinId:ruin.id,routeWorld})))return fail('host_geometry_denied');
+  return Object.freeze({ok:true,internalOnly:true,officialWorld:false,admitted:false,explicitRuinProbe:true,discovery:false,officialProbabilitySelected:false,actualDungeon:false,loot:false,sourceCell:source.sourceCell,sourceSelection:source.selection,sourceRoadId:sourceRoad.sourceId,coincidentRoadIds:[...new Set(coincident.map(r=>source.roadFragments.find(s=>s.id===r.sourceRoadId)?.sourceId))],ownerId:owner.id,grid,owner,road,ruin,spec:candidate,native,routeWorld,reservedWorld,proof:Object.freeze({ownerCount:grid.ownerCount,seams:grid.seamVertices,probes,solidCount:mesh.size,heightUnchanged:true,edgeToneUnchanged:true,paintOnlyTrail:true,footprintInsideOwner:true,sourceRoadAnchor:true})});
+ }
+ return fail('no_safe_real_road_ruin_site');
+ }catch(e){return fail('native_eirden_ruin:'+String(e.message));}
+}
+return Object.freeze({generate});
+});
