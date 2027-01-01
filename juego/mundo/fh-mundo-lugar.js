@@ -790,7 +790,7 @@
     const leaves = [], inward = (A, B) => { const w = hypot(B[0] - A[0], B[1] - A[1]), n = [(B[1] - A[1]) / w, -(B[0] - A[0]) / w]; return (x - A[0]) * n[0] + (z - A[1]) * n[1] >= 0 ? 1 : -1; }; // opens: 'dentro', 'fuera' o los dos lados
     // Sin traje, la casa se levanta como siempre (fh-mundo-casas: viste() se lo pone).
     const T = traje, plano = T?.techo === 'azotea', party = s => pegada.includes(s);
-    if (floors < 2) vuelo = 0; const shutters = [], P = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; }, t = .24, W = w / 2, D = d / 2, DV = D + vuelo, SH = T?.pinta || ['#4f6b52', '#7a4a3c', '#4d6480', '#8a6a3c'][seed % 4], raw = {mat: 'yeso', ink: false}, dark = {mat: 'yeso', tint: '#2f3a44', ghost: true}, corner = [[-W, -D], [W, -D], [W, D], [-W, D]], part = {shell: [], roof: [], floor: [], inside: []}, seats = [], stores = [], slots = [], keep = {}, spots = {}, stone = {mat: 'piedra', tint: '#a49c90'}, plaster = {mat: 'yeso', tint: tone}, beam = {mat: 'madera', tint: T?.viga || '#6d4a30', ghost: true}, sill = {mat: 'madera', tint: T?.viga || '#6d4a30'}, upper = [[-W, -D], [W, -D], [W, DV], [-W, DV]], top = y + floors * high;
+    if (floors < 2) vuelo = 0; const shutters = [], P = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; }, t = .24, W = w / 2, D = d / 2, DV = D + vuelo, SH = T?.pinta || ['#4f6b52', '#7a4a3c', '#4d6480', '#8a6a3c'][seed % 4], raw = {mat: 'yeso', ink: false}, dark = {mat: 'yeso', tint: '#2f3a44', ghost: true}, corner = [[-W, -D], [W, -D], [W, D], [-W, D]], part = {shell: [], roof: [], floor: [], inside: []}, seats = [], stores = [], slots = [], keep = {}, spots = {}, stone = {mat: 'piedra', tint: '#a49c90'}, plaster = {mat: T ? 'encalado' : 'yeso', tint: T?.cal || tone}, beam = {mat: 'madera', tint: T?.viga || '#6d4a30', ghost: true}, sill = {mat: 'madera', tint: T?.viga || '#6d4a30'}, upper = [[-W, -D], [W, -D], [W, DV], [-W, DV]], top = y + floors * high;
     const selected = new Set();
     let sample;
     if (thresholdSupports !== undefined) {
@@ -826,7 +826,7 @@
       if (!(height > 0 && height <= .4)) throw new RangeError('Altura de umbral inválida');
       return F.box(cx + nx * .325, baseY, cz + nz * .325, leaf.w, height, .8, Math.atan2(nx, nz), {...stone, tint: '#b3aa9c'});
     }
-    const pie = max(.6, hondo); part.floor.push(F.box(x, y - pie, z, w + .16, pie + .06, d + .16, yaw, T ? {mat: 'mampuesto', tint: T.piedra} : {...stone, tint: '#8f877c'}), F.box(x, y + .04, z, w - .3, .05, d - .3, yaw, {mat: 'tabla', tint: '#a9784c'}));
+    const pie = max(.6, hondo); part.floor.push(F.box(x, y - pie, z, w + .16, pie + .06, d + .16, yaw, T ? {mat: 'mampuesto', tint: T.piedra} : {...stone, tint: '#8f877c'}), F.box(x, y + .04, z, w - .3, .05, d - .3, yaw, {mat: 'tabla', tint: T?.suelo || '#a9784c'}));
     for (let s = 0; s < 4; s++) {
       const face = q => { const a = q[s], b = q[(s + 1) % 4], long = hypot(b[0] - a[0], b[1] - a[1]), dir = [(b[0] - a[0]) / long, (b[1] - a[1]) / long]; return {a, b, long, Pa: P(...a), Pb: P(...b), dir, out: [dir[1], -dir[0]]}; }, base = face(corner), {a, b, long, dir, out} = base;
       for (let f = 0; f < floors; f++) {
@@ -869,12 +869,12 @@
           for (const side of [-1, 1]) {
             const u = o.at + side * o.w * .25;
             if (shut(o)) open.push(panel(o.at + side * (o.w / 2 + .28), .38, .05, SH));
-            closed.push(panel(u, o.w * .49, -.025, SH));
+            closed.push(panel(u, o.w * .49, -.025, SH)); if (face_) closed.push(K.calado(face_, u, baseY + o.h * .52, .0));
             for (const z of [.17, .8]) closed.push(slabAt(u, baseY + o.h*z, o.w*.47, .066, .04, .015, beam));
             for (let j = 0; j < 3; j++) {
-              const cloth = {mat:'tela', tint:j === 1 ? '#874638' : '#af6042', ghost:true};
-              closed.push(slabAt(o.at + side*(j+.5)*o.w/6, baseY-.05, o.w/6+.01, o.h+.1, .05, -.29-(j%2)*.035, cloth));
-              open.push(slabAt(o.at + side*(o.w/2+.045*j), baseY-.05, .055, o.h+.1, .05, -.29-(j%2)*.035, cloth));
+              const cloth = {mat:'tela', tint:T ? j === 1 ? '#a4594a' : '#d0785a' : j === 1 ? '#874638' : '#af6042', ghost:true}, pano = T ? K.cortina : v => v;
+              closed.push(pano(slabAt(o.at + side*(j+.5)*o.w/6, baseY-.05, o.w/6+.01, o.h+.1, .05, -.29-(j%2)*.035, cloth)));
+              open.push(pano(slabAt(o.at + side*(o.w/2+.045*j), baseY-.05, .055, o.h+.1, .05, -.29-(j%2)*.035, cloth)));
             }
           }
           if (T?.vidrio && face_ && shut(o)) open.push(...K.vidriera(face_, o, baseY, T));
@@ -885,7 +885,7 @@
         for (const o of holes) if (shut(o)) { if (!privateWindows) part.shell.push(...shutters.find(w => w.hole === o).open); if (T ? T.flores && face_ && (s === 2 || f) : f && s === 2) { if (T) part.shell.push(...K.jardinera(face_, o, y0 + o.y, T, seed)); else { part.shell.push(slabAt(o.at, y0 + o.y - .24, o.w, .17, .2, .15, {mat: 'tabla', tint: '#8f6238', ghost: true})); for (let i = 0; i < 4; i++) part.shell.push(slabAt(o.at + (i - 1.5) * o.w * .23, y0 + o.y - .07, .16, .12, .15, .15, {mat: 'hoja', tint: ['#c8503c', '#e0b34a', '#6d9645', '#c8503c'][(i + seed) % 4], ghost: true})); } } }
         if (face_ && !f && baja) for (const o of holes) if (o.y === 0) { const q = face_.at(o.at, 0, .5), drop = y - baja(q[0], q[2]); if (drop > .3) part.shell.push(...K.gradas(face_, o, y, drop, T)); }
         // Escalón de la puerta.
-        if (!f) for (const o of holes) if (o.y === 0) part.shell.push(...(adaptive.has(o)?adaptiveBuilder({request:adaptiveThreshold,leaf:adaptive.get(o),base:part.floor[0],shell:part.shell,y}):[supports.has(o) ? threshold(supports.get(o)) : slabAt(o.at, y - .14, o.w + .3, .15, .5, .3, {...stone, tint: '#b3aa9c', ghost: true})]));
+        if (!f) for (const o of holes) if (o.y === 0) part.shell.push(...(adaptive.has(o)?adaptiveBuilder({request:adaptiveThreshold,leaf:adaptive.get(o),base:part.floor[0],shell:part.shell,y}):[supports.has(o) ? threshold(supports.get(o)) : slabAt(o.at, y - .14, o.w + .3, .15, .5, .3, {...stone, ...(T && {mat: 'mampuesto'}), tint: T ? '#c6bcab' : '#b3aa9c', ghost: true})]));
         // El piso de arriba vuela sobre la calle: ménsulas que lo sostienen.
         if (f === 1 && s === 2 && vuelo) for (let i = 0; i <= n; i++) { const u = clamp(long * i / n, .16, long - .16), q = (k, h) => at(u, h, k - vuelo); part.shell.push(F.beam(q(.03, yb - .72), q(vuelo - .1, yb - .16), .1, .12, beam)); }
       }
@@ -897,7 +897,7 @@
     for (let f = 1; f < floors; f++) {
       const yy = y + f * high - .1, n = 14, run = .225, rise = (high + .03) / n;
       const x0 = W - 1.15, x1 = x0 - n * run, z1 = -D + 1.18, base = y + (f - 1) * high + .06;
-      const tab = {mat: 'tabla', tint: '#a9784c'};
+      const tab = {mat: 'tabla', tint: T?.suelo || '#a9784c'};
       const slab = (a, b, c, e) => {
         const q = P((a + b) / 2, (c + e) / 2);
         part.floor.push(F.box(q[0], yy, q[1], b - a, .13, e - c, yaw, {...tab, level: f}));
@@ -921,7 +921,7 @@
       const put = l => part.roof.push(...l);
       if (plano) put(K.azotea({P, W, D: D + vuelo / 2, c: vuelo / 2, top, T, yaw}));
       else {
-        cima = K.techo({V, L, A, top, pitch, T, over, roseton, lados: pegada.length ? (turn ? {q: [party(3), party(1)], l: [party(0), party(2)]} : {l: [party(3), party(1)], q: [party(0), party(2)]}) : null}); put(cima.out);
+        cima = K.techo({V, L, A, top, pitch, T, over, roseton, lados: pegada.length ? (turn ? {q: [party(3), party(1)], l: [party(0), party(2)]} : {l: [party(3), party(1)], q: [party(0), party(2)]}) : null}); put(cima.out); part.shell.push(...cima.luces);
         if (floors === 1 && !turn && !roseton) for (const o of doors) if (!(o.side % 2) && o.leaf !== false && T.zaguan && !T.corte) { const m = o.side === 2 ? 1 : -1; put(K.zaguan({V, A, top, pitch, T, l: (o.at - .5) * 2 * W * -m, m, th: cima.th})); }
       }
     }

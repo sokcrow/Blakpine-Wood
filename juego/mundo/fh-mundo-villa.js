@@ -2,7 +2,8 @@
  * al sur el río, con muelle y puente, y del otro lado la granja. Son datos: cosas con posición, giro y tamaño libres, y el día de cada vecino. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-eirden.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-taberna.js')] : [root.FHMundoRutina, root.FHMundoEirden, root.FHDndSoul, root.FHMundoRopero, root.FHMundoTaberna])));
+  const Casas = typeof module === 'object' && module.exports ? require('./fh-mundo-casas.js') : root.FHMundoCasas;
+  const api = Object.freeze(Casas.visteLugar(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-rutina.js'), require('./fh-mundo-eirden.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-taberna.js')] : [root.FHMundoRutina, root.FHMundoEirden, root.FHDndSoul, root.FHMundoRopero, root.FHMundoTaberna])), {clima: 'templado'}));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoVilla = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Eirden, Soul, Ropero, Taberna) {

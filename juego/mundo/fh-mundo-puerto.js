@@ -2,7 +2,7 @@
  * El agua ocupa la mitad sur del mapa; la dársena conecta con el camino del norte. */
 (function(root,factory){
  const node=typeof module==='object'&&module.exports;
- const api=Object.freeze(factory(node?require('./fh-mundo-rutina'):root.FHMundoRutina));
+ const api=Object.freeze((node?require('./fh-mundo-casas'):root.FHMundoCasas).visteLugar(factory(node?require('./fh-mundo-rutina'):root.FHMundoRutina),{clima:'costa'}));
  if(node)module.exports=api;root.FHMundoPuerto=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(T){
  'use strict';

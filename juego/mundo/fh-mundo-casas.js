@@ -21,7 +21,7 @@
   const MUROS = Object.freeze(['entramado', 'ladrillo', 'piedra', 'tronco', 'tabla', 'adobe']);
   /* La mano de cada tierra: qué materiales se usan ahí y de qué colores. Cada pueblo toma una parte, así se parece a sí mismo y no al de junto. */
   const CULTURAS = Object.freeze({
-    vega: {techo: [['teja', 'teja', 'tejamanil'], ['balago', 'balago', 'teja'], ['tejamanil', 'teja', 'balago']], muro: [['entramado', 'entramado', 'ladrillo'], ['piedra', 'entramado', 'entramado'], ['ladrillo', 'entramado', 'piedra']], cal: [['#dccaa2', '#cdb89a', '#e0d2b4'], ['#d8c4b0', '#e4d6bd', '#cfae8c'], ['#c9c3a4', '#dcd4b8', '#d9b98e']],
+    vega: {techo: [['teja', 'teja', 'tejamanil'], ['balago', 'balago', 'teja'], ['tejamanil', 'teja', 'balago']], muro: [['entramado', 'piedra', 'entramado', 'ladrillo', 'entramado'], ['piedra', 'entramado', 'entramado', 'piedra', 'entramado'], ['entramado', 'ladrillo', 'entramado', 'entramado', 'piedra']], cal: [['#dccaa2', '#cdb89a', '#e0d2b4'], ['#d8c4b0', '#e4d6bd', '#cfae8c'], ['#c9c3a4', '#dcd4b8', '#d9b98e']],
       tinte: {teja: ['#94593a', '#7d4c36', '#a5643c'], balago: ['#cdb98c', '#b8a47a', '#a8977a'], tejamanil: ['#8a6a4a', '#74604a', '#967452'], pizarra: ['#5f6470']}, viga: ['#6d4a30', '#5a3b28', '#7a5638'], pinta: [['#4f6b52', '#7a4a3c', '#8a6a3c'], ['#2f5f66', '#a0472f', '#c08a2e'], ['#4d6480', '#6f7c3c', '#8c3b3b']], piedra: ['#a49c90', '#b0a48e'], corte: [0, 0, .35, .45], lucero: ['lucero', 'lucero', 'pomo']},
     norte: {techo: [['pizarra', 'pizarra', 'tejamanil'], ['tejamanil', 'cesped', 'tejamanil'], ['balago', 'pizarra', 'cesped']], muro: [['piedra', 'tronco', 'entramado'], ['tronco', 'tronco', 'piedra'], ['piedra', 'entramado', 'tabla']], cal: [['#b9b3a6', '#aaa79d'], ['#c2b9a6', '#b0a898'], ['#c9c2b4', '#a9a294']],
       tinte: {teja: ['#6a4438'], balago: ['#9f9478', '#8c8470'], tejamanil: ['#6b5f52', '#5d5148', '#7a6a58'], pizarra: ['#5f6470', '#565b61', '#6b6a72'], cesped: ['#6f7d4a', '#7d8556']}, viga: ['#4e3a2c', '#5d4634', '#3f3129'], pinta: [['#3f5d7a', '#8c3b32', '#b08a3a'], ['#8c3b32', '#36564f', '#b08a3a'], ['#4a6b58', '#7a3f2c', '#3f5d7a']], piedra: ['#99958f', '#a09a90', '#8b8a8c'], corte: [0, 0, 0, .35], lucero: ['cruz', 'cruz', 'lucero']},
@@ -39,20 +39,25 @@
   }
   /* Cómo va vestida una casa. pueblo: de quién es la costumbre; n: qué casa es. Dos casas seguidas nunca salen con el mismo techo, muro y color a la vez. */
   function traje({pueblo = 'lumen', n = 0, clima = 'templado', cultura = CLIMA[clima] || 'vega', uso = 'casa', floors = 1, seed = n} = {}) {
-    const H = mano(pueblo, cultura), r = F.dice('traje·' + pueblo + '·' + n + '·' + seed), techo = H.techo[(n + floor(n / 3)) % H.techo.length], base = H.muro[(n * 2 + floor(n / 4)) % H.muro.length];
+    const H = mano(pueblo, cultura), r = F.dice('traje·' + pueblo + '·' + n + '·' + seed), techo = H.techo[(n + floor(n / 3)) % H.techo.length], base = H.muro[(n * 2 + floor(n / 5)) % H.muro.length];
     // Abajo lo pesado, arriba lo ligero.
     const alto = base === 'piedra' ? one(r, cultura === 'llano' ? ['adobe'] : ['entramado', 'entramado', 'piedra', cultura === 'vega' ? 'ladrillo' : 'tabla']) : base, muro = [base, ...Array(max(0, floors - 1)).fill(alto)];
     const T = TECHOS[techo], azotea = techo === 'azotea', corte = azotea || uso === 'templo' ? 0 : one(r, H.K.corte);
     return {muro, techo, tinte: one(r, H.K.tinte[techo] || ['#8a5a3c']), cal: H.cal[(n + floor(n / 2)) % H.cal.length], viga: H.viga, piedra: H.piedra, pinta: H.pinta[(n * 2 + floor(n / 3)) % H.pinta.length], pinta2: H.pinta[(n * 2 + 1 + floor(n / 3)) % H.pinta.length],
-      pitch: +(T.cae[0] + (T.cae[1] - T.cae[0]) * r()).toFixed(3), corte, edad: azotea ? 0 : +r.between(.02, .11).toFixed(3), trama: (H.trama + (r() < .35 ? 1 : 0)) % 4, remate: corte ? null : r() < .7 ? H.remate : null, tiro: one(r, ['hombros', 'recta', 'recta', 'ladrillo']), vidrio: cultura !== 'llano', flores: r() < .55, adentro: 1 + floor(r() * 1e6)};
+      pitch: +(T.cae[0] + (T.cae[1] - T.cae[0]) * r()).toFixed(3), corte, edad: azotea ? 0 : +r.between(.02, .11).toFixed(3), trama: (H.trama + (r() < .35 ? 1 : 0)) % 4, remate: corte ? null : r() < .7 ? H.remate : null, tiro: one(r, ['hombros', 'recta', 'recta', 'ladrillo']), suelo: one(r, {norte: ['#8f6a48', '#a9784c', '#7d5f48'], costa: ['#a88c6c', '#93795c', '#b0885c'], llano: ['#c08a5a', '#b57a50', '#a9784c']}[cultura] || ['#a9784c', '#8d6240', '#b88a58', '#9a6a4a']), vidrio: cultura !== 'llano', flores: r() < .55, adentro: 1 + floor(r() * 1e6)};
   }
   /* Viste una ficha de casa que ya existe sin mover nada: ni medidas, ni puertas, ni camas, ni lugares de la rutina. */
   function viste(o, {clima = 'templado', cultura, pueblo = 'lumen', n = o.seed || 0, conserva = {}} = {}) {
-    if (o.traje) return o; const t = traje({pueblo, n, clima, cultura, floors: o.floors || 1, seed: o.seed || 0});
+    if (o.traje) return o; const floors = o.floors || 1, t = traje({pueblo, n, clima, cultura, floors: o.floors || 1, seed: o.seed || 0});
     if (o.roseton || o.contrafuertes?.length) Object.assign(t, {muro: ['piedra'], corte: 0, edad: 0, techo: cultura === 'llano' ? 'canal' : 'pizarra', tinte: o.roof || '#5f6470', pitch: o.pitch, remate: null});
-    if (o.ladder || o.buhardas?.length) { t.corte = 0; if (t.techo === 'azotea') Object.assign(t, {techo: 'canal', tinte: '#b9764a', pitch: .5}); }
-    return {...o, pitch: t.pitch, traje: {...t, ...conserva}};
+    else if (/cuartel|salon|capilla|castillo/.test(o.id || '')) t.muro = t.muro.map(() => cultura === 'llano' ? 'adobe' : 'piedra');
+    if (o.ladder && t.techo === 'azotea') Object.assign(t, {techo: 'canal', tinte: '#b9764a', pitch: .5}); if (o.ladder) t.corte = 0;
+    // Un techo muy tendido no da para buhardas; con ellas, no lleva faldón.
+    let buhardas = o.buhardas || []; if (t.techo === 'azotea' || t.pitch < .6) buhardas = []; if (buhardas.length || (o.w || 7) > 12) t.corte = 0; if (floors > 1 || (o.w || 7) < 7.6) t.corte = min(t.corte, .45);
+    return {...o, pitch: t.pitch, buhardas, traje: {...t, ...conserva}};
   }
+  // Un lugar escrito a mano, con todas sus casas vestidas. No mueve nada.
+  function visteLugar(lugar, mas) { let n = 0; return {...lugar, things: lugar.things.map(t => t.kind === 'casa' ? viste({...t, traje: null}, {pueblo: lugar.id, ...mas, n: n++}) : t)}; }
 
   // ---- herramientas para armar piezas
   const BEAM = '#6d4a30';
@@ -62,6 +67,8 @@
     const f = s.faces[front], N = s.planes[front]; s.skip = [back]; if (s.ink !== false) s.edges = f.map((p, i) => [p, f[(i + 1) % f.length]].map(q => [0, 1, 2].map(k => q[k] + N[k] * .004))); s.ghost = true; return s;
   }
 
+  // Un hueco con luz detrás: usa la misma pintura que los vidrios (uv fuera del dibujo), para no pedir otro dibujo.
+  const LUZ = [2.5, .5], PANO = [-1.375, .5], liso = (s, uv) => { s.mat = 'vidriera'; s.ink = false; s.uv = s.faces.map(f => f.map(() => uv)); return s; }, luz = s => liso(s, LUZ), cortina = s => liso(s, PANO);
   /* Un lado del muro: at(u, h, k) da el punto a u metros de la esquina, h de alto y k hacia afuera. */
   function lado({P, a, dir, out, long, t, yaw}) {
     const at = (u, h, k = 0) => { const q = P(a[0] + dir[0] * u + out[0] * (t / 2 + k), a[1] + dir[1] * u + out[1] * (t / 2 + k)); return [q[0], h, q[1]]; }, p0 = at(0, 0), p1 = at(1, 0), q = at(0, 0, 1), wy = Math.atan2(p1[0] - p0[0], p1[2] - p0[2]) - E, O = [q[0] - p0[0], 0, q[2] - p0[2]];
@@ -83,7 +90,7 @@
         else if (T.trama === 2) { const up = (i + s) % 2; b(up ? u0 : u1, lo, up ? u1 : u0, hi); }
         else { b(u0, mid + .05, (u0 + u1) / 2, hi); b(u1, mid + .05, (u0 + u1) / 2, hi); }
       }
-      if (kind === 'entramado' && (seed + s) % 3 === 0) { const i = (seed + f) % n, q = free(i); if (q && T.trama !== 2) out.push(...desconchon(S, q[0] + .32, yb + .34, seed)); }
+      if (kind === 'entramado' && seed % 4 === 1 && s % 2) { const i = (seed + f) % n, q = free(i); if (q && T.trama !== 2) out.push(...desconchon(S, q[0] + .32, yb + .34, seed)); }
     } else if (kind === 'piedra') {
       // Esquinas de sillar, largo y corto.
       const H = .36, k = max(2, round((yt - yb) / H)), h = (yt - yb) / k; for (const m of [0, 1]) for (let i = 0; i < k; i++) { const w = (i + s + m) % 2 ? .46 : .27, u = m ? long - w / 2 + .03 : w / 2 - .03; if (holes.some(o => abs(o.at - u) < o.w / 2 + w / 2 + .05)) continue; out.push(slab(u, yb + i * h + .012, w, h - .024, .10, 0, {mat: 'piedra', tint: i % 3 ? '#c9bfae' : '#b9ae9d'})); }
@@ -93,10 +100,10 @@
     } else if (kind === 'tabla') {
       const side = {mat: 'madera', tint: privada ? T.pinta : '#e7dfd0'}; for (const u of [.09, long - .09]) out.push(slab(u, yb, .2, yt - yb, .11, 0, side)); if (!f && edgy.length === 0 && long > 4) { const u = long / 2; if (!near(u, .3)) out.push(slab(u, yb, .13, yt - yb, .09, 0, side)); }
     } else if (kind === 'adobe') {
-      if ((seed + s) % 2 === 0) { const u = long * (.3 + seed % 5 * .1); if (!near(u, .5)) out.push(...desconchon(S, u, yb + .5 + seed % 3 * .3, seed)); }
-      // Morillos que asoman y el talud del pie.
+      if (seed % 3 === 1 && s < 2) { const u = long * (.3 + seed % 5 * .1); if (!near(u, .5)) out.push(...desconchon(S, u, yb + .5 + seed % 3 * .3, seed)); }
+      // Morillos que asoman y el talud del pie, pintado como guardapolvo.
       if (!(s % 2)) { const k = max(3, round(long / 1.05)); for (let i = 0; i < k; i++) { const u = .5 + (long - 1) * i / (k - 1), a = at(u, yt - .34), b = at(u, yt - .34, .34); out.push(trim(F.beam(a, b, .15, .15, {...wood, tint: '#8a6440'}), S.O)); } }
-      if (!f) { let from = -.05; for (const o of [...edgy, {at: long + .05, w: 0}]) { const to = o.at - o.w / 2 - (o.w ? .12 : 0); if (to - from > .2) { const a = at(from, yb - .5, -.02), b = at(to, yb - .5, -.02), c = at(from, yb - .5, .17), d = at(to, yb - .5, .17), e = at(from, yb + .22, -.02), g = at(to, yb + .22, -.02); out.push({...trim(F.solid([[a, b, d, c], [a, c, e], [b, g, d], [c, d, g, e], [a, e, g, b]], {mat: 'encalado', tint: T.cal}), S.O), edges: []}); } from = o.at + o.w / 2 + .12; } }
+      if (!f) { let from = -.05; for (const o of [...edgy, {at: long + .05, w: 0}]) { const to = o.at - o.w / 2 - (o.w ? .12 : 0); if (to - from > .2) { const a = at(from, yb - .5, -.02), b = at(to, yb - .5, -.02), c = at(from, yb - .5, .17), d = at(to, yb - .5, .17), e = at(from, yb + .22, -.02), g = at(to, yb + .22, -.02); out.push({...trim(F.solid([[a, b, d, c], [a, c, e], [b, g, d], [c, d, g, e], [a, e, g, b]], {mat: 'encalado', tint: T.trama % 3 ? T.pinta2 : T.cal}), S.O), edges: []}, slab((from + to) / 2, yb + .2, to - from, .05, .07, 0, {mat: 'encalado', tint: '#f3ead8', ink: false})); } from = o.at + o.w / 2 + .12; } }
     }
     // Soleras: arriba la que carga el techo; abajo la que tapa la junta con el zócalo o con el piso de abajo.
     if (kind !== 'adobe' && kind !== 'tronco') {
@@ -106,11 +113,11 @@
     return out;
   }
   // Donde se cayó el encalado se ve el ladrillo.
-  function desconchon(S, u, y, seed) { const r = F.dice('cal' + seed), at = (a, h) => S.at(u + a, y + h, .006), pts = Array.from({length: 7}, (_, i) => { const a = i / 7 * 2 * PI, k = .7 + r() * .5; return [cos(a) * .3 * k, sin(a) * .19 * k]; }), hull = pts.map(p => at(...p)), back = pts.map(p => S.at(u + p[0], y + p[1], -.02)); return [trim(F.solid([hull, back, ...hull.map((p, i) => { const j = (i + 1) % 7; return [p, hull[j], back[j], back[i]]; })], {mat: 'ladrillo', tint: '#c08a68'}), S.O)]; }
+  function desconchon(S, u, y, seed) { const r = F.dice('cal' + seed), k = 3 + seed % 2, rows = Array.from({length: k}, (_, i) => S.slab(u + r.between(-.09, .09), y + i * .085, (i && i < k - 1 ? .5 : .28) + r() * .2, .087, .016, 0, {mat: 'ladrillo', tint: '#c9a284', ink: false})); return rows; }
   // Qué lleva el muro de cada clase: su pintura, y el marco de puertas y ventanas.
   function pared(kind, T) {
     const wood = {mat: 'madera', tint: T.viga};
-    return {entramado: {mat: 'encalado', tint: T.cal, marco: wood}, ladrillo: {mat: 'ladrillo', tint: '#b98a6c', marco: wood}, piedra: {mat: 'mampuesto', tint: T.piedra, marco: {mat: 'piedra', tint: '#c9bfae'}}, tronco: {mat: 'tronco', tint: '#a77b50', marco: wood}, tabla: {mat: 'tabla', tint: T.cal, marco: {mat: 'madera', tint: '#e7dfd0'}}, adobe: {mat: 'encalado', tint: T.cal, marco: {mat: 'madera', tint: T.pinta}}}[kind];
+    return {entramado: {mat: 'encalado', tint: T.cal, marco: wood}, ladrillo: {mat: 'ladrillo', tint: '#c2a085', marco: wood}, piedra: {mat: 'mampuesto', tint: T.piedra, marco: {mat: 'piedra', tint: '#c9bfae'}}, tronco: {mat: 'tronco', tint: '#a77b50', marco: wood}, tabla: {mat: 'tabla', tint: T.cal, marco: {mat: 'madera', tint: '#e7dfd0'}}, adobe: {mat: 'encalado', tint: T.cal, marco: {mat: 'madera', tint: T.pinta}}}[kind];
   }
   // Hojas de vidrio emplomado, abiertas hacia la calle. El hueco queda libre: por ahí se pasa y se mira.
   function vidriera(S, o, y, T) {
@@ -118,12 +125,14 @@
       const s = F.solid([A, B], {mat: 'vidriera', tint: T.viga, ghost: true, ink: false}), uv = new Map([...A, ...B].map((p, i) => [p, [[0, 0], [1, 0], [1, 1], [0, 1]][i % 4]])); s.uv = s.faces.map(f => f.map(p => uv.get(p))); out.push(s); }
     return out;
   }
+  // El calado de los postigos: un rombo por donde de noche se ve la luz de adentro.
+  function calado(S, u, y, k) { const p = [[-.06, 0], [0, .1], [.06, 0], [0, -.1]], A = p.map(([a, b]) => S.at(u + a, y + b, k)), B = p.map(([a, b]) => S.at(u + a, y + b, k + .012)); return luz(trim(F.solid([A, B, ...A.map((q, i) => { const j = (i + 1) % 4; return [q, A[j], B[j], B[i]]; })], {tint: '#2a201a', ink: false}), S.O)); }
   function jardinera(S, o, y, T, seed) { const out = [S.slab(o.at, y - .24, o.w, .18, .2, .15, {mat: 'tabla', tint: T.pinta2})]; for (let i = 0; i < 4; i++) out.push({...S.slab(o.at + (i - 1.5) * o.w * .23, y - .07, .17, .11 + (i + seed) % 2 * .05, .17, .15, {mat: 'hoja', tint: ['#c8503c', '#e0b34a', '#6d9645', '#d98a9a'][(i + seed) % 4]}), edges: undefined}); return out; }
 
   // ---- techos
   /* ctx: V(l, q, h) pone un punto (l: a lo largo del caballete, q: a lo ancho), L y A los medios largos del muro, top lo alto del muro. */
   function techo({V, L, A, top, pitch, T, over = .45, roseton, lados = null}) {
-    const out = [], K = TECHOS[T.techo], th = K.th, mat = {mat: T.techo === 'azotea' ? 'encalado' : T.techo, tint: T.tinte}, wood = {mat: 'madera', tint: T.viga}, e = A + over, g = L + over, gm = m => L + (lados?.l[m > 0 ? 1 : 0] ? .01 : over), em = q => A + (lados?.q[q > 0 ? 1 : 0] ? .01 : over), hy = q => top + (A - abs(q)) * pitch, apex = hy(0), y0 = hy(e);
+    const out = [], luces = [], K = TECHOS[T.techo], th = K.th, mat = {mat: T.techo === 'azotea' ? 'encalado' : T.techo, tint: T.tinte}, wood = {mat: 'madera', tint: T.viga}, e = A + over, g = L + over, gm = m => L + (lados?.l[m > 0 ? 1 : 0] ? .01 : over), em = q => A + (lados?.q[q > 0 ? 1 : 0] ? .01 : over), hy = q => top + (A - abs(q)) * pitch, apex = hy(0), y0 = hy(e);
     const sheet = (pts, up = th, more = mat, lip = 0) => { const lid = pts.map(p => [p[0], p[1] + up, p[2]]); return F.solid([pts, lid, ...pts.map((p, i) => { const j = (i + 1) % pts.length; return [p, pts[j], lid[j], lid[i]]; })], more); };
     // qh: a qué altura empieza el faldón; gr: hasta dónde llega el caballete.
     const c = clamp(T.corte || 0, 0, 1), qh = c * e, steep = pitch * 1.12, gr = c ? max(.35, g - (apex - hy(qh)) / steep) : g, sp = (apex - hy(qh)) / max(.01, g - gr), hL = c ? apex - (L - gr) * sp : apex;
@@ -139,14 +148,14 @@
     // Hastiales.
     for (const m of [-1, 1]) {
       if (hL > top + .05) {
-        const q = c ? A - (hL - top) / pitch : 0, prof = c ? [[-A, top], [A, top], [q, hL], [-q, hL]] : [[-A, top], [A, top], [0, apex]], i0 = m * (L - .12), i1 = m * (L + .12), P0 = prof.map(p => V(i0, p[0], p[1])), P1 = prof.map(p => V(i1, p[0], p[1])), up = T.muro[T.muro.length - 1], skin = roseton || up === 'piedra' ? {mat: 'mampuesto', tint: T.piedra} : up === 'adobe' ? {mat: 'encalado', tint: T.cal} : up === 'ladrillo' && T.trama % 2 ? {mat: 'ladrillo', tint: '#b98a6c'} : up === 'entramado' && T.trama % 2 ? {mat: 'encalado', tint: T.cal} : {mat: 'tabla', tint: up === 'tabla' ? T.cal : '#9a7048'};
+        const q = c ? A - (hL - top) / pitch : 0, prof = c ? [[-A, top], [A, top], [q, hL], [-q, hL]] : [[-A, top], [A, top], [0, apex]], i0 = m * (L - .12), i1 = m * (L + .12), P0 = prof.map(p => V(i0, p[0], p[1])), P1 = prof.map(p => V(i1, p[0], p[1])), up = T.muro[T.muro.length - 1], skin = roseton || up === 'piedra' ? {mat: 'mampuesto', tint: T.piedra} : up === 'adobe' ? {mat: 'encalado', tint: T.cal} : up === 'ladrillo' && T.trama % 2 ? {mat: 'ladrillo', tint: '#c2a085'} : up === 'entramado' && T.trama % 2 ? {mat: 'encalado', tint: T.cal} : {mat: 'tabla', tint: up === 'tabla' ? T.cal : '#9a7048'};
         out.push(F.solid([P0, P1, ...P0.map((p, i) => { const j = (i + 1) % P0.length; return [p, P0[j], P1[j], P1[i]]; })], skin));
         const O = ((p, q) => [q[0] - p[0], 0, q[2] - p[2]])(V(0, 0, 0), V(m, 0, 0)), f = m * (L + .14), beamy = up !== 'adobe' && up !== 'piedra', b = (q0, h0, q1, h1, w = .13, d = .06) => out.push(trim(F.beam(V(f, q0, h0), V(f, q1, h1), d, w, wood), O)), rise = hL - top;
         if (!(roseton && m === 1)) {
           if (beamy) { const h = top + min(rise * .5, rise - .25), w = A - (h - top) / pitch - .1; if (rise > .7) b(-w, h, w, h, .15); for (const v of [-.5, .5]) { const y = min(hy(v * A) - .06, hL - .04); if (y - top > .3) b(v * A, top + .02, v * A, y); } if (!c && T.trama === 2) { b(-A * .5, top + .05, 0, h, .11); b(A * .5, top + .05, 0, h, .11); } }
           // Ventanita del tapanco: con reja de cruz y luz tibia detrás.
-          if (rise > 1.5) { const lo = top + rise * (beamy ? .52 : .3) + .1, r = .24, fr = m * (L + .125), p = (q, h, k = 0) => V(fr + m * k, q, h), pane = (q0, h0, q1, h1, k, more) => out.push(trim(F.solid([[p(q0, h0), p(q1, h0), p(q1, h1), p(q0, h1)], [p(q0, h0, k), p(q1, h0, k), p(q1, h1, k), p(q0, h1, k)], [p(q0, h0), p(q1, h0), p(q1, h0, k), p(q0, h0, k)], [p(q0, h1), p(q1, h1), p(q1, h1, k), p(q0, h1, k)], [p(q0, h0), p(q0, h1), p(q0, h1, k), p(q0, h0, k)], [p(q1, h0), p(q1, h1), p(q1, h1, k), p(q1, h0, k)]], more), O));
-            pane(-r, lo, r, lo + .52, .03, {mat: 'yeso', tint: '#2f3a44', ink: false}); for (const v of [-1, 1]) pane(v * r - .05, lo - .05, v * r + .05, lo + .57, .07, wood); pane(-r - .1, lo + .5, r + .1, lo + .6, .09, wood); pane(-r - .1, lo - .09, r + .1, lo, .1, wood); pane(-.022, lo, .022, lo + .5, .05, {...wood, ink: false}); pane(-r, lo + .24, r, lo + .28, .05, {...wood, ink: false}); }
+          if (rise > 1.5) { const lo = top + rise * (beamy ? .52 : .3) + .1, r = .24, fr = m * (L + .125), p = (q, h, k = 0) => V(fr + m * k, q, h), pane = (q0, h0, q1, h1, k, more) => (more.luz ? luces : out).push((more.luz ? luz : v => v)(trim(F.solid([[p(q0, h0), p(q1, h0), p(q1, h1), p(q0, h1)], [p(q0, h0, k), p(q1, h0, k), p(q1, h1, k), p(q0, h1, k)], [p(q0, h0), p(q1, h0), p(q1, h0, k), p(q0, h0, k)], [p(q0, h1), p(q1, h1), p(q1, h1, k), p(q0, h1, k)], [p(q0, h0), p(q0, h1), p(q0, h1, k), p(q0, h0, k)], [p(q1, h0), p(q1, h1), p(q1, h1, k), p(q1, h0, k)]], more), O)));
+            pane(-r, lo, r, lo + .52, .03, {luz: true, tint: '#2f3a44', ink: false}); for (const v of [-1, 1]) pane(v * r - .05, lo - .05, v * r + .05, lo + .57, .07, wood); pane(-r - .1, lo + .5, r + .1, lo + .6, .09, wood); pane(-r - .1, lo - .09, r + .1, lo, .1, wood); pane(-.022, lo, .022, lo + .5, .05, {...wood, ink: false}); pane(-r, lo + .24, r, lo + .28, .05, {...wood, ink: false}); }
         }
         // Tableros del alero, rematados.
         const k = m * (g + .03), top_ = c ? [qh, hy(qh)] : [0, apex]; if (!lados?.l[m > 0 ? 1 : 0]) for (const q of [-1, 1]) out.push(trim(F.beam(V(k, q * (em(q) + .02), hy(em(q)) + .03 + th * .1), V(k, q * top_[0], top_[1] + .05 + th * .1), .06, thick ? .3 : .22, {...wood, tint: T.remate ? T.viga : T.viga}), O)); if (c) out.push(trim(F.beam(V(k, -qh, hy(qh) + .03), V(k, qh, hy(qh) + .03), .06, .2, wood), O));
@@ -155,11 +164,11 @@
     }
     // Canecillos: las puntas de las vigas asoman bajo el alero.
     if (T.techo !== 'azotea') { const tails = max(3, round(L * 2 / 1.1)); for (let i = 0; i <= tails; i++) for (const m of [-1, 1]) if (!lados?.q[m > 0 ? 1 : 0]) { const l = -L + .15 + (L * 2 - .3) * i / tails, a = V(l, m * (A + .1), hy(A + .1) - .08), b = V(l, m * (e - .05), hy(e - .05) - .08), s = F.beam(a, b, .09, .12, wood); out.push(trim(s, [b[0] - a[0], 0, b[2] - a[2]])); } }
-    return {out, apex: apex + th, th, gr, hy};
+    return {out, luces, apex: apex + th, th, gr, hy};
   }
   /* El remate de la cumbrera. El lucero es la estrella de aguja con su aro: la misma del sello de Lumen. */
   function remate(T, V, m, g, y, O, pitch) {
-    const out = [], k = m * (g + .07), p = (q, h, d = 0) => V(k + m * d, q, h), gold = {mat: 'yeso', tint: '#d9a441'}, wood = {mat: 'madera', tint: T.viga}, flat = (pts, d, more) => { const a = pts.map(([q, h]) => p(q, h)), b = pts.map(([q, h]) => p(q, h, d)); return trim(F.solid([a, b, ...a.map((_, i) => { const j = (i + 1) % a.length; return [a[i], a[j], b[j], b[i]]; })], more), O); };
+    const out = [], k = m * (g + .07), p = (q, h, d = 0) => V(k + m * d, q, h), gold = {mat: 'madera', tint: '#d9a441'}, wood = {mat: 'madera', tint: T.viga}, flat = (pts, d, more) => { const a = pts.map(([q, h]) => p(q, h)), b = pts.map(([q, h]) => p(q, h, d)); return trim(F.solid([a, b, ...a.map((_, i) => { const j = (i + 1) % a.length; return [a[i], a[j], b[j], b[i]]; })], more), O); };
     if (T.remate === 'lucero') {
       const h = y - .52, s = .17, ring = .29; for (let i = 0; i < 8; i++) { const a = i * PI / 4, b = a + PI / 4, c = (r, a) => [sin(a) * r, h + cos(a) * r]; if (i !== 4 && i !== 3) out.push(flat([c(ring, a), c(ring, b), c(ring + .045, b), c(ring + .045, a)], .03, {...wood, ink: false})); }
       out.push(flat([[-.055, h], [0, h + .56], [.055, h], [0, h - .46]], .06, gold), flat([[-.36, h], [0, h + .055], [.36, h], [0, h - .055]], .05, gold), flat([[-.05, h], [0, h + .05], [.05, h], [0, h - .05]], .09, {...wood, ink: false}));
@@ -171,17 +180,17 @@
   // Techo plano de tierra apisonada, con pretil y gárgolas de madera. Se sube y se camina.
   function azotea({P, W, D, c, top, T, yaw}) {
     const out = [], skin = {mat: 'encalado', tint: T.cal}, d = D, b = (x, z, y, w, h, dd, more) => { const q = P(x, z); return F.box(q[0], y, q[1], w, h, dd, yaw, more); }; out.push(b(0, c, top, W * 2 + .02, .2, d * 2 + .02, {mat: 'encalado', tint: '#c9ab80'}));
-    for (const m of [-1, 1]) out.push(b(0, c + m * (d + .0), top, W * 2 + .3, .56, .28, skin), b(m * (W + .0), c, top, .28, .56, d * 2 - .28, skin), b(0, c + m * d, top + .56, W * 2 + .36, .06, .34, {mat: 'piedra', tint: '#b98a5e'}), b(m * W, c, top + .56, .34, .06, d * 2 - .34, {mat: 'piedra', tint: '#b98a5e'}));
+    for (const m of [-1, 1]) out.push(b(0, c + m * (d + .0), top, W * 2 + .3, .56, .28, skin), b(m * (W + .0), c, top, .28, .56, d * 2 - .28, skin), b(0, c + m * d, top + .56, W * 2 + .36, .06, .34, {mat: 'encalado', tint: '#b98a5e'}), b(m * W, c, top + .56, .34, .06, d * 2 - .34, {mat: 'encalado', tint: '#b98a5e'}));
     for (const m of [-1, 1]) for (const l of [-.55, .55]) { const a = P(l * W, c + m * (d + .1)), q = P(l * W, c + m * (d + .6)); out.push({...F.beam([a[0], top + .16, a[1]], [q[0], top + .1, q[1]], .14, .1, {mat: 'madera', tint: '#8a6440'}), ghost: true}); }
     return out;
   }
   // La chimenea sobre el techo: recta, de hombros o de ladrillo con su sombrerete.
   function tiro({x, z, yaw, top, alto, T}) {
-    const s = T.tiro === 'ladrillo' ? {mat: 'ladrillo', tint: '#b0785a'} : {mat: 'mampuesto', tint: T.piedra}, cap = {mat: 'piedra', tint: '#c1b6a4'}, y = top + .2, H = alto + .9, out = [], at = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; };
+    const s = T.tiro === 'ladrillo' ? {mat: 'ladrillo', tint: '#b0785a'} : {mat: 'mampuesto', tint: T.piedra}, cap = {mat: 'mampuesto', tint: '#d6cbb8'}, y = top + .2, H = alto + .9, out = [], at = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; };
     if (T.tiro === 'hombros') { const h = H * .62, A = [[-.48, -.48], [.48, -.48], [.48, .48], [-.48, .48]].map(p => at(...p)), B = A.map(p => [x + (p[0] - x) * .68, z + (p[1] - z) * .68]), k = .3; out.push(F.prism(A, y, y + h, s), F.solid([A.map(p => [p[0], y + h, p[1]]), B.map(p => [p[0], y + h + k, p[1]]), ...A.map((p, i) => { const j = (i + 1) % 4; return [[p[0], y + h, p[1]], [A[j][0], y + h, A[j][1]], [B[j][0], y + h + k, B[j][1]], [B[i][0], y + h + k, B[i][1]]]; })], s), F.prism(B, y + h + k, y + H, s), F.box(x, y + H, z, .84, .13, .84, yaw, cap)); }
     else out.push(F.box(x, y, z, .75, H, .75, yaw, s), F.box(x, y + H - .32, z, .84, .1, .84, yaw, {...cap, ghost: true}), F.box(x, y + H, z, .94, .14, .94, yaw, cap));
     if (T.tiro === 'ladrillo') { for (const m of [-1, 1]) for (const k of [-1, 1]) { const q = at(m * .3, k * .3); out.push({...F.box(q[0], y + H + .14, q[1], .13, .3, .13, yaw, s), ghost: true}); } out.push({...F.box(x, y + H + .44, z, .98, .09, .98, yaw, cap), ghost: true}); }
-    else for (const m of [-.18, .18]) { const q = at(m, 0); out.push(F.post(q[0], y + H + .13, q[1], .13, .34 + (m > 0 ? .1 : 0), {mat: 'encalado', tint: '#a8583c'}, 8, .1)); }
+    else for (const m of [-.18, .18]) { const q = at(m, 0); out.push(F.post(q[0], y + H + .13, q[1], .13, .34 + (m > 0 ? .1 : 0), {mat: 'madera', tint: '#b8603f'}, 8, .1)); }
     return out;
   }
   // Un techito a dos aguas sobre la puerta que cae por el lado del alero.
@@ -193,17 +202,17 @@
     return out;
   }
   // Peldaños de piedra cuando la puerta queda alta sobre el suelo. drop: cuánto hay que bajar.
-  function gradas(S, o, y, drop, T) { const n = ceil(drop / .2), rise = drop / n, out = []; for (let i = 0; i < n; i++) { const q = S.at(o.at, 0, .16 + .32 * i); out.push(F.box(q[0], y - drop - .25, q[2], o.w + .3 + i * .06, drop - rise * i + .25, .36, S.wy, {mat: 'piedra', tint: i % 2 ? '#b3aa9c' : '#a89f91'})); } return out; }
+  function gradas(S, o, y, drop, T) { const n = ceil(drop / .2), rise = drop / n, out = []; for (let i = 0; i < n; i++) { const q = S.at(o.at, 0, .16 + .32 * i); out.push(F.box(q[0], y - drop - .25, q[2], o.w + .3 + i * .06, drop - rise * i + .25, .36, S.wy, {mat: 'mampuesto', tint: i % 2 ? '#c6bcab' : '#b5ab9b'})); } return out; }
 
   // ---- lo que cuelga y abriga por dentro
   /* ocupa(f, s): tramos [u0, u1, alto] que ya tienen algo contra ese muro. Nada de esto estorba el paso. */
   function adentro({P, W, D, DV, y, high, floors, yaw, seed, T, ocupa, mesa, alcoba}) {
-    const r = F.dice('adentro·' + seed), out = [], put = (list, x, z, h, turn) => { const q = P(x, z); out.push(...C.put(list, {x: q[0], y: h, z: q[1], yaw: yaw + turn}).map(s => { s.ghost = true; return s; })); }, {slab, stick, lathe} = C, dye = one(r, ['#8c3f3a', '#35505f', '#5f7048', '#8a6a3c', '#6b4a6a']), dye2 = '#d8b45c';
+    const r = F.dice('adentro·' + seed), out = [], put = (list, x, z, h, turn) => { const q = P(x, z); out.push(...C.put(list, {x: q[0], y: h, z: q[1], yaw: yaw + turn}).map(s => { s.ghost = true; return s; })); }, {slab, stick, lathe} = C, dye = one(r, ['#8c3f3a', '#35505f', '#5f7048', '#a0532f', '#6b4a6a']), dye2 = '#d8b45c', aguja = (a, b, h) => { const p = [[-a, h], [0, h + b], [a, h], [0, h - b]], A = p.map(([x, y]) => [x, y, .05]), B = p.map(([x, y]) => [x, y, .062]); return F.solid([A, B, ...A.map((q, i) => { const j = (i + 1) % 4; return [q, A[j], B[j], B[i]]; })], {mat: 'madera', tint: dye2, ghost: true, ink: false}); };
     const QUE = {
       repisa: [1.15, () => [slab(1.1, .05, .24, 'mango', {at: [0, 1.5, .13], tint: '#a9743f'}), ...[-.42, .42].map(x => stick([x, 1.3, .03], [x, 1.5, .2], .035, 'mango', {tint: '#8a5a32'})), ...[-.36, -.1, .14, .38].map((x, i) => lathe([[.05, 1.55, i % 2 ? 'barro' : 'vidrio'], [.075, 1.6], [.065, 1.68], [.035, 1.72], [0, 1.72]], {at: [x, 0, .13], n: 7, turns: 1, tint: ['#ffffff', '#b8d0a8', '#f0d8b8', '#a8c0d0'][(i + seed) % 4], ink: [0]}))]],
       hierbas: [1.0, () => [stick([-.5, 1.95, .1], [.5, 1.95, .1], .022, 'soga'), ...[-.36, -.12, .13, .37].map((x, i) => slab(.15, .34 + (i % 2) * .08, .09, i % 2 ? 'heno' : 'hojas', {at: [x, 1.58 - (i % 2) * .08, .1], tint: ['#9fb070', '#ffffff', '#c8b080', '#a8b8d0'][(i + seed) % 4], ink: false}))]],
       perchero: [1.05, () => [slab(1, .1, .04, 'mango', {at: [0, 1.66, .03], tint: '#8a5a32'}), ...[-.36, 0, .36].map(x => stick([x, 1.7, .04], [x, 1.74, .15], .03, 'mango')), slab(.34, .86, .1, 'tela', {at: [-.36, .84, .11], tint: dye}), slab(.3, .2, .16, 'mimbre', {at: [.36, 1.5, .13]})]],
-      tapiz: [1.25, () => [stick([-.62, 2.02, .05], [.62, 2.02, .05], .035, 'mango'), slab(1.1, 1.05, .02, 'tela', {at: [0, .97, .035], tint: dye2, ink: false}), slab(.98, .93, .03, 'tela', {at: [0, 1.03, .035], tint: dye}), slab(.09, .7, .036, 'tela', {at: [0, 1.15, .035], tint: dye2, ink: false}), slab(.56, .08, .036, 'tela', {at: [0, 1.46, .035], tint: dye2, ink: false}), slab(.2, .2, .04, 'tela', {at: [0, 1.4, .035], tint: dye2, ink: false})]],
+      tapiz: [1.25, () => [stick([-.62, 2.02, .05], [.62, 2.02, .05], .035, 'mango'), slab(1.1, 1.05, .02, 'tela', {at: [0, .97, .035], tint: dye2, ink: false}), slab(.98, .93, .03, 'tela', {at: [0, 1.03, .035], tint: dye}), aguja(.085, .42, 1.5), aguja(.3, .085, 1.5)]],
       sartenes: [.95, () => [slab(.9, .06, .035, 'hierro', {at: [0, 1.82, .03]}), ...[-.3, 0, .29].map((x, i) => lathe([[.0, 1.44, 'metal'], [.13 - i * .025, 1.45], [.15 - i * .025, 1.49]], {at: [x, 0, .09], n: 8, turns: 1, tint: ['#8a8f96', '#c98a5a', '#9aa0a6'][i], ink: [1]})), ...[-.3, 0, .29].map(x => stick([x, 1.5, .08], [x, 1.82, .06], .022, 'metal'))]],
       cuadro: [.75, () => [slab(.62, .5, .035, 'mango', {at: [0, 1.4, .025], tint: '#7a4a28'}), slab(.5, .38, .045, 'tela', {at: [0, 1.46, .025], tint: '#a9c0c4', ink: false}), slab(.5, .15, .05, 'tela', {at: [0, 1.46, .025], tint: '#7f9a58', ink: false}), slab(.12, .12, .055, 'tela', {at: [.1, 1.66, .025], tint: '#e8c46a', ink: false})]],
       vela: [.4, () => [slab(.2, .05, .18, 'mango', {at: [0, 1.5, .1]}), lathe([[.035, 1.55, 'tela'], [.035, 1.72], [0, 1.72]], {at: [0, 0, .1], n: 6, turns: 1, tint: '#fff3d0', ink: []})]]
@@ -317,5 +326,5 @@
     const d0 = casa.doors[0], dx = d0.side === 2 ? W - d0.at * casa.w : 0, ancho = things.length > 1 ? [-W - (casa.pegada[0] === 3 ? things[1].w : 0), W + (casa.pegada[0] === 1 ? things[1].w : 0)] : [-W, W];
     return {ok: true, casa, things, puntos, camas: (casa.furnish || []).filter(f => f.kind === 'cama').reduce((a, f) => a + (f.w > 1.3 ? 2 : 1), 0), puerta: {at: at(dx, D + .9), yaw}, huella: {w: ancho[1] - ancho[0], d: casa.d + (casa.vuelo || 0), x: ancho, z: [-D - .5, D + (casa.vuelo || 0) + 1.5]}};
   }
-  return {arma, USOS, MEDIDAS, TECHOS, MUROS, CULTURAS, CLIMA, mano, traje, viste, trim, lado, fachada, pared, vidriera, jardinera, techo, azotea, tiro, zaguan, gradas, adentro};
+  return {arma, visteLugar, USOS, MEDIDAS, TECHOS, MUROS, CULTURAS, CLIMA, mano, traje, viste, trim, lado, fachada, pared, vidriera, calado, cortina, jardinera, techo, azotea, tiro, zaguan, gradas, adentro};
 });
