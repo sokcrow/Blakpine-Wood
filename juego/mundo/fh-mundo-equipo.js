@@ -4,10 +4,10 @@
  * Tiempos de ponerse y quitarse: SRD 5.2.1 (D&D 2024; iguales a los de 2014). Partirlos por piezas, la CA a medias y el mal dormir son reglas de la casa. */
 (function (root, factory) {
   'use strict';
-  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory());
+  const node = typeof module === 'object' && module.exports, api = Object.freeze(factory(node ? require('./fh-mundo-conjuntos.js') : root.FHMundoConjuntos));
   if (node) module.exports = api;
   root.FHMundoEquipo = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Sets) {
   'use strict';
   const {min, max, floor, hypot} = Math, PARTS = Object.freeze(['peto', 'resto', 'armas']);
   // on y off: minutos de ponerse y quitarse todo. half: los del 'resto' solo. sleep: cuánto rinde dormir con todo, o a medias.
@@ -31,18 +31,24 @@
     'ring-mail': ['nasal', 'cuero', 'cuero', 'cuero', 'de anillas'], 'chain-mail': ['cofia_malla', 'malla', 'malla', 'cuero', 'de malla'], splint: ['capellina', 'malla', 'placas', 'cuero', 'de bandas'], plate: ['visera', 'placas', 'placas', 'placas', 'de placas']
   }, DICE = {pecho: 'Peto', casco: 'Casco', piernas: 'Perneras', guantes: 'Guantes', botas: 'Botas'}, own_ = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
   const PIEZAS = Object.freeze(Object.fromEntries(LUGARES.map((s, i) => [s, Object.freeze(Object.fromEntries(Object.keys(PUNTOS).map(id => [id, Object.freeze([ARMOR[id][0], `${DICE[s]} ${LOOK[id][4]}`, LOOK[id][i]])])))]))), RANGO = {ninguna: 0, ligera: 1, media: 2, pesada: 3};
-  const called = (slot, id) => own_(PUNTOS, id) ? `${DICE[slot]} ${LOOK[id][4]}` : '';
-  const snow = (slot, id) => COPOS[id]?.[ORDEN.indexOf(slot)] || 0;
+  // La armadura de la que es una pieza, sin su conjunto, y si existe.
+  const base = Sets.base, known = id => own_(PUNTOS, base(id)), called = (slot, id) => Sets.get(id) ? `${DICE[slot]} ${Sets.get(id).short}` : own_(PUNTOS, id) ? `${DICE[slot]} ${LOOK[id][4]}` : '';
+  const snow = (slot, id) => COPOS[base(id)]?.[ORDEN.indexOf(slot)] || 0;
   // Se guardan con dos letras, para que quepan en lo que viaja entre aparatos. VIEJAS: los nombres de antes.
   const LETRAS = {padded: 'ac', leather: 'cu', 'studded-leather': 'ta', hide: 'pi', 'chain-shirt': 'cm', 'scale-mail': 'es', breastplate: 'co', 'half-plate': 'me', 'ring-mail': 'an', 'chain-mail': 'ma', splint: 'ba', plate: 'pl'}, VIEJAS = {nasal: 'ring-mail', capellina: 'scale-mail', malla: 'chain-mail', barbuta: 'half-plate', yelmo: 'plate', cuero: 'leather', placas: 'plate'}, LEE = {...VIEJAS, ...Object.fromEntries(Object.entries(LETRAS).map(([k, v]) => [v, k]))};
   // Las piezas de alguien, como objeto. text: lo guardado; si no hay, el juego completo de su pecho.
-  const pieces = (armorId, text) => { const whole = typeof text !== 'string', l = whole ? [] : text.split(','), o = {}; LUGARES.forEach((s, i) => { o[s] = whole ? own_(PUNTOS, armorId) ? armorId : null : own_(PUNTOS, l[i]) ? l[i] : own_(LEE, l[i]) ? LEE[l[i]] : null; }); return o; }, join = o => LUGARES.map(s => LETRAS[o[s]] || '-').join();
+  // Con un número al final, el conjunto: 'ma2'. Un quinto lugar dice el del pecho.
+  const read = v => { const m = /^([a-z]+)([1-9])$/.exec(v || ''), b = m && own_(LEE, m[1]) ? LEE[m[1]] : null; return b ? Sets.nth(b, +m[2])?.id || b : own_(PUNTOS, v) ? v : own_(LEE, v) ? LEE[v] : null; };
+  const pieces = (armorId, text) => { const whole = typeof text !== 'string', l = whole ? [] : text.split(','), o = {}; LUGARES.forEach((s, i) => { o[s] = whole ? known(armorId) ? armorId : null : read(l[i]); }); return o; };
+  const chest = (armorId, text) => known(armorId) ? Sets.get(armorId)?.id || Sets.nth(armorId, +(typeof text === 'string' && text.split(',')[4]) || 0)?.id || armorId : null, join = (o, pecho = null) => LUGARES.map(s => LETRAS[base(o[s])] ? LETRAS[base(o[s])] + (Sets.get(o[s])?.n || '') : '-').join() + (Sets.get(pecho) ? ',' + Sets.get(pecho).n : '');
+  // El conjunto del que más piezas hay: cuáles faltan y si ya da su bono.
+  function wearing(p) { let best = null; for (const s of ORDEN) { const S = Sets.get(p?.[s]); if (S && !(best?.set === S)) { const on = ORDEN.filter(q => p[q] === S.id); if (!best || on.length > best.on.length) best = {set: S, on, missing: ORDEN.filter(q => p[q] !== S.id), full: on.length === 5}; } } return best; }
   /* Lo que da todo junto. each: puntos por lugar. type: el más pesado de lo puesto, que es el que limita la destreza; limit: las piezas que la limitan.
      str: la fuerza que pide. noisy: las piezas que estorban al esconderse (basta el pecho, o dos de las demás). */
   function suit(armorId, text) {
-    const p = {pecho: own_(PUNTOS, armorId) ? armorId : null, ...pieces(armorId, text)}, on = ORDEN.filter(s => p[s]), kind = s => ARMOR[p[s]][0], rank = max(0, ...on.map(s => RANGO[kind(s)])), type = Object.keys(RANGO).find(t => RANGO[t] === rank), val = (T, s) => T[p[s]]?.[ORDEN.indexOf(s)] || 0;
-    const each = Object.fromEntries(ORDEN.map(s => [s, val(PUNTOS, s)])), heavy = on.reduce((n, s) => n + val(FUERZA, s), 0), loud = on.filter(s => RUIDO.test(p[s]));
-    return {pieces: p, each, chest: each.pecho, type, points: on.reduce((n, s) => n + each[s], 0), limit: rank > 1 ? on.filter(s => RANGO[kind(s)] === rank) : [], str: heavy ? 8 + heavy : 0, noisy: loud.includes('pecho') || loud.length > 1 ? loud : []};
+    const p = {pecho: chest(armorId, text), ...pieces(armorId, text)}, on = ORDEN.filter(s => p[s]), kind = s => ARMOR[base(p[s])][0], rank = max(0, ...on.map(s => RANGO[kind(s)])), type = Object.keys(RANGO).find(t => RANGO[t] === rank), val = (T, s) => T[base(p[s])]?.[ORDEN.indexOf(s)] || 0;
+    const each = Object.fromEntries(ORDEN.map(s => [s, val(PUNTOS, s)])), heavy = on.reduce((n, s) => n + val(FUERZA, s), 0), loud = on.filter(s => RUIDO.test(base(p[s]))), set = wearing(p), fx = set?.full ? set.set.fx : {};
+    return {pieces: p, each, chest: each.pecho, type, points: on.reduce((n, s) => n + each[s], 0), limit: rank > 1 ? on.filter(s => RANGO[kind(s)] === rank) : [], str: heavy ? 8 + heavy : 0, set, fx, noisy: fx.quiet ? [] : loud.includes('pecho') || loud.length > 1 ? loud : []};
   }
   // put: minutos de acomodarlo. get: minutos de más al recuperarlo. reach: desde dónde se alcanza.
   const WHERE = Object.freeze({
@@ -62,12 +68,12 @@
     if (away.peto && !plain && !away.resto) away.resto = {...away.peto};
     const has = p => p === 'armas' ? armed : p !== 'resto' || !plain, worn = (p, a = away) => has(p) && !a[p], level = (a = away) => worn('peto', a) ? plain || worn('resto', a) ? 'todo' : 'media' : 'nada';
     const ac = (dex, a = away) => { const l = level(a), kept = 10 + (l === 'todo' ? whole.points : l === 'media' ? whole.chest : 0), d = mod(dex), bare = l === 'nada' || plain, skin = natural && (bare || natural.always) && !(natural.bare && shield && up && worn('armas', a)) ? natural.base + (natural.dex ? d : 0) : 0; /* piel, caparazón o defensa de su clase: vale si es mejor que lo puesto */ return max(skin, kept + (l === 'nada' ? d : min(l === 'todo' ? TYPES[whole.type].dex : T.dex, d))) + bonus + (shield && up && worn('armas', a) ? 2 : 0); };
-    const quality = (a = away) => ({todo: T.sleep, media: T.half, nada: 1})[level(a)];
+    const quality = (a = away) => ({todo: whole.fx.sleep ? 1 : T.sleep, media: T.half, nada: 1})[level(a)];
     // Minutos de armadura entre un estado y otro; las armas no cuentan, son una acción.
     const dress = (list, a = away) => { const p = list.includes('peto') && a.peto, r = list.includes('resto') && a.resto; return p && (r || plain) ? T.on : p ? T.on - T.halfOn : r ? T.halfOn : 0; }, strip = (list, a = away) => { const p = list.includes('peto') && worn('peto', a), r = list.includes('resto') && worn('resto', a); return p ? T.off - (r || plain ? 0 : T.halfOff) : r ? T.halfOff : 0; };
     const fetch_ = (list, a) => max(0, ...list.filter(p => p !== 'armas' && a[p]).map(p => WHERE[a[p].where].get));
     const me = {
-      type, title, armed, shield, plain, get away() { return {...away}; }, get level() { return level(); }, get loud() { const l = level(); return l === 'todo' ? whole.noisy.length > 0 : l === 'media' && whole.noisy.includes('pecho'); }, get full() { return PARTS.every(p => !away[p]); }, get armsOn() { return worn('armas'); }, get up() { return !shield || up; }, hold(v) { up = !!v; return me; }, get slung() { return shield && !up && worn('armas'); }, ac: dex => ac(dex), get quality() { return quality(); },
+      type, title, armed, shield, plain, get away() { return {...away}; }, get level() { return level(); }, get loud() { const l = level(); return l === 'todo' ? whole.noisy.length > 0 : l === 'media' && whole.noisy.includes('pecho'); }, /* el bono del conjunto, solo con todo puesto */ get fx() { return level() === 'todo' ? whole.fx : {}; }, get full() { return PARTS.every(p => !away[p]); }, get armsOn() { return worn('armas'); }, get up() { return !shield || up; }, hold(v) { up = !!v; return me; }, get slung() { return shield && !up && worn('armas'); }, ac: dex => ac(dex), get quality() { return quality(); },
       // Cómo se puede dormir con lo que se trae puesto ahora. Lo que ya está lejos no se vuelve a quitar.
       modes() { const l = level(), out = []; if (l !== 'nada' || worn('armas')) out.push('comodo'); if (!plain && l !== 'nada') out.push('listo'); if (l === 'todo') out.push('puesto'); return out; },
       /* Lo que pasaría: piezas que se quita, minutos, CA al despertar y minutos para volver a estar completo. */
@@ -121,10 +127,11 @@
   /* Las piezas van encima de lo demás. spec.arnes: las que trae puestas; sin eso se ve como salió de la ficha. debajo: lo que tapan, que sigue abrigando. */
   const STEEL = '#b4bac2', HIDE = '#6a4630', HAND = /^(guantes|manoplas|vendas|guantelete|brazales)$/;
   function cover(s) {
-    const p = s?.arnes; if (!p) return s; const a = {...s.armor}, own = (a.chest || 'ninguno') !== 'ninguno', out = {...s, armor: a, debajo: {shoes: s.shoes, accessories: s.accessories, armor: s.armor}}, look = k => p[k] ? PIEZAS[k][p[k]][2] : null, legs = look('piernas'), arms = look('guantes'), feet = look('botas'), steel = [legs, arms, feet].some(v => /malla|placas/.test(v || '')) || /visera|barbuta|nasal|capellina|malla/.test(look('casco') || '');
+    const p = s?.arnes; if (!p) return s; const a = {...s.armor}, own = (a.chest || 'ninguno') !== 'ninguno', out = {...s, armor: a, debajo: {shoes: s.shoes, accessories: s.accessories, armor: s.armor}}, look = k => p[k] ? PIEZAS[k][base(p[k])][2] : null, legs = look('piernas'), arms = look('guantes'), feet = look('botas'), steel = [legs, arms, feet].some(v => /malla|placas/.test(v || '')) || /visera|barbuta|nasal|capellina|malla/.test(look('casco') || '');
     a.legs = legs || 'ninguno'; a.arms = arms || 'ninguno'; if (p.casco && !p.sin) a.helmet = look('casco'); else if (own && !p.sin) a.helmet = 'ninguno';
     // Todo el metal comparte color con el pecho; sin pecho, el de cada material.
     if (!p.pecho && !own && (p.casco || p.piernas || p.guantes)) Object.assign(a, steel ? {color: STEEL, color2: '#5a3d2c', color3: '#c9ccd0'} : {color: HIDE, color2: '#3a2519', color3: '#d8b25a'});
+    const dyed = Sets.get(p.pecho) || (!p.pecho && !own ? Sets.get(p.piernas) || Sets.get(p.casco) || Sets.get(p.guantes) : null); if (dyed) Object.assign(a, {color: dyed.color, color2: dyed.color2});
     if (arms) out.accessories = [{type: 'guantes', color: arms !== 'placas' && arms !== 'malla' ? '#5a3d2c' : a.color || STEEL, color2: '#3a2a1e'}, ...(s.accessories || []).filter(q => !HAND.test(q.type))].slice(0, 5);
     if (feet) out.shoes = feet === 'piel' ? {type: 'bota_piel', color: '#6a5038', color2: '#d8dadd'} : feet === 'placas' ? {type: 'escarpe', color: STEEL, color2: '#5a3d2c'} : {type: 'bota_alta', color: '#4a3020', color2: '#8a8f94'}; else if (s.shoes?.type === 'escarpe') out.shoes = {...s.shoes, type: 'bota_medieval', color: '#5a3d2c', color2: '#8a6a4a'};
     return out;
@@ -138,5 +145,5 @@
   }
 
   const kindOf = v => ({table: 'mesa', banco_taller: 'mesa', baul: 'baul', soporte: 'soporte'})[v] || null;
-  return {LUGARES, ORDEN, PIEZAS, PUNTOS, RANGO, called, snow, pieces, join, suit, cover, beneath, PARTS, TYPES, ARMOR, WHERE, MODES, create, outfit, CLOTHES, SHIRTS, PANTS, clothes, garments, armored, own, kindOf};
+  return {LUGARES, ORDEN, PIEZAS, PUNTOS, RANGO, base, chest, wearing, called, snow, pieces, join, suit, cover, beneath, PARTS, TYPES, ARMOR, WHERE, MODES, create, outfit, CLOTHES, SHIRTS, PANTS, clothes, garments, armored, own, kindOf};
 });
