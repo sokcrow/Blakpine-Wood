@@ -17,6 +17,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-pozo.js` | Pozos: de dónde les llega el agua (río, río subterráneo o lluvia), nivel que baja y se repone, y la soga con su cubeta |
 | `fh-mundo-arado.js` | El arado de caballo: recorrido, surcos que salen conforme se avanza, tiros y quién lo guía. El campo va en `arado` del mapa y el sitio se llama `arado` |
 | `fh-mundo-doblez.js` | La ropa doblada de verdad: toma la malla de la prenda del Motor y la dobla. `doblado.webp` son sus fotos para la mochila; se rehacen con `herramientas/doblar-ropa.cjs` al cambiar el ropero o el Motor |
+| `tryOn` (en `fh-mundo-juego.js`) | El probador de la hoja Ropa: otro cuerpo, sin salir al mundo, con la prenda que se mira. Uno a la vez; se suelta al cerrar |
 | `fh-mundo-abrigo.js` | Prendas contra el clima, lo que gana quien las trae y cuánto frío o calor se siente (el medidor se dibuja en `fh-mundo-cabeza.js`) |
 | `fh-mundo-calor.js` | Todo lo que calienta (fogatas, braseros, fraguas, chimeneas, conjuros de fuego): cuánto abriga, cuánta nieve derrite y dónde se ponen las manos |
 | `fh-mundo-muebles.js` | Muebles y piezas grandes con forma propia: mostrador, mesa, cama, chimenea, escalera, altar, fragua, lancha, pino… |
