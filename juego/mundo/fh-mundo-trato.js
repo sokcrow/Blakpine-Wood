@@ -39,7 +39,7 @@
     function close() { releaseTalk(); drawer.hidden = true; drawer.classList.remove('talk', 'm-dialogue'); }
     function talk(p) {
       if (p.mind.asleep) return say(`${label(p)} duerme.`, 'ya', {short: 'Duerme'}); const armed = c.bare() && !c.focus(), v = Mente.prudent(p, 'platica', {armed}); c.turnTo(p.w.pos); p.chat = 5; sky.pass(1);
-      const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)};
+      const r = N.talk(p, {drawn: c.bare(), focus: c.focus(), mod: c.sheet().persuasion, roll: c.sway ? c.sway(p, 'persuasion') : c.roll()}), st = c.state?.() || {}; hero = c.hero(); turn = {said: [], minute: sky.view.minute || 0, doing: rumor?.doing(p)};
       if (p.soul) {
         const feeling = p.b?.feeling;
         const mood = ['feliz', 'triste', 'enojo'].includes(feeling) ? feeling : 'neutral';
@@ -292,7 +292,7 @@
     }
     function hearsay(p) { sky.pass(2); const t = open.asked.news ? null : rumor.gossip(p.id); open.asked.news = true; if (!t) return show('«Nada que no sepas ya.»'); const x = 'Dicen que ' + t; Mente.overhear(x, census, book); show(`«${x}»`); }
     function pick(p, o) {
-      let roll = null, extra = {}; const mod = {persuasion: c.sheet().persuasion}[o.skill] ?? max(0, c.sheet().persuasion - 1); sky.pass(o.skill ? 3 : 2); if (o.skill) { const d = c.roll(), dc = rumor.dc(p.id, o.verb), total = d + mod; roll = {total, dc, ok: d === 20 || d > 1 && total >= dc}; extra = {success: roll.ok, natural: d, margin: total - dc}; }
+      let roll = null, extra = {}; const mod = {persuasion: c.sheet().persuasion}[o.skill] ?? max(0, c.sheet().persuasion - 1); sky.pass(o.skill ? 3 : 2); if (o.skill) { const d = c.sway ? c.sway(p, o.skill) : c.roll(), dc = rumor.dc(p.id, o.verb), total = d + mod; roll = {total, dc, ok: d === 20 || d > 1 && total >= dc}; extra = {success: roll.ok, natural: d, margin: total - dc}; }
       const out = rumor.choose(p.id, o.verb, extra), lines = out.lines.filter(l => l.id === p.id).map(l => l.text); for (const t of lines) for (const n of Mente.overhear(t, census, book)) note(`El jugador oyó el nombre de ${n}.`); const SKILL = {persuasion: 'Persuasión', insight: 'Perspicacia', deception: 'Engaño', intimidation: 'Intimidación'}[o.skill] || 'Tirada'; if (roll) say(`${SKILL}: ${roll.total} contra CD ${roll.dc}.`, roll.ok ? 'good' : 'bad', {die: {n: roll.total, dc: roll.dc, ok: roll.ok, name: SKILL}}); if (lines[0] && !open) bubble(p, lines[0], 12); keep(); if (open) show(lines.map(t => `«${t}»`).join(' ') || veil(out.notes[0] || '') || '«…»', lines.length ? veil(out.notes.join(' ')) : '');
     }
 
