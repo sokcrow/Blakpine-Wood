@@ -1369,13 +1369,13 @@
     /* Subir de nivel sin salir del mundo ni volver a vestirse. Las heridas, espacios y usos gastados se quedan;
      * solo se suma lo que el nivel nuevo trae. */
     /* En una mesa con director, quien juega sube solo con su permiso. Dirigiendo o jugando por su cuenta, cuando quiera. */
-    const nextLevel = () => (hero.making?.level || 1) + 1, allowed = () => manda || !party || root.FHMundoHoja.permitted(hero.name, party.facts) >= nextLevel(), unfolded = new Set(['usos']);
+    const nextLevel = () => (hero.making?.level || 1) + 1, allowed = () => manda || !party || root.FHMundoHoja.permitted(hero.name, party.facts, party.key) >= nextLevel(), unfolded = new Set(['usos']);
     function levels() {
-      const box = el('div'), Ho = root.FHMundoHoja, who = [...party.players].map(m => m.ficha).filter(f => f.level && f.level < 20);
+      const box = el('div'), Ho = root.FHMundoHoja, who = [...party.players].filter(m => m.ficha.level && m.ficha.level < 20);
       if (!who.length) box.append(el('p', 'm-help', 'Aquí salen quienes estén en el mapa con un personaje propio.'));
-      for (const f of who) {
-        const row = el('div', 'm-uso'), text = el('span'), n = f.level + 1, ok = () => (party.facts.get(Ho.factKey(f.name))?.v || 0) >= n, b = el('button', '', ok() ? 'Permitido' : `Permitir nivel ${n}`); b.type = 'button'; b.disabled = ok();
-        text.append(el('strong', '', f.name), el('small', '', `Nivel ${f.level}`)); b.onclick = () => { party.fact(Ho.factKey(f.name), n); b.textContent = 'Permitido'; b.disabled = true; }; row.append(text, b); box.append(row);
+      for (const m of who) {
+        const f = m.ficha, key = Ho.factKey(f.name, party.keyOf(m)), row = el('div', 'm-uso'), text = el('span'), n = f.level + 1, ok = () => (party.facts.get(key)?.v || 0) >= n, b = el('button', '', ok() ? 'Permitido' : `Permitir nivel ${n}`); b.type = 'button'; b.disabled = ok();
+        text.append(el('strong', '', party.label(m)), el('small', '', `Nivel ${f.level}`)); b.onclick = () => { party.fact(key, n); b.textContent = 'Permitido'; b.disabled = true; }; row.append(text, b); box.append(row);
       }
       return box;
     }
@@ -2591,7 +2591,7 @@ combate = root.FHMundoCombate.create({THREE, view, place, map, people, folk: tod
         sheet: a => { const h = heroOf(a); return D.hero(a.m.vital && !a.m.vital[3] ? {...h, weaponId: null} : h); }, resist: a => RZ.gifts(heroOf(a)).resist.map(k => RESIST[k]).filter(Boolean),
         post: s => party.war(s), wars: () => [...allies.values()].filter(a => a.m.war && a.where === tag && party.mates.has(a.m.id) && !party.gone(a.m)).map(a => a.m.war), talk: id => party.talk(id && FIGHT + id), talked: (id, sooner = false) => [...allies.values()].some(a => a.m.talk === FIGHT + id && party.status(a.m) === 'aqui' && (!sooner || party.before(a.m))), fact: (id, what) => party.fact(FIGHT + id, what)};
     }
-    function news() { const FIGHT = `e${tag}.`, Ho = root.FHMundoHoja, ok = party.facts.get(Ho.factKey(hero.name)); if (ok && !ok.met) { ok.met = true; if (!manda && ok.by !== party.key && ok.v > (hero.making?.level || 1)) { Ho.permit(hero.name, ok.v); say(`El director te da permiso de subir a nivel ${ok.v}.`, 'good'); } } for (const [k, f] of party.facts) { if (f.met || !k.startsWith(FIGHT) || combate.on) continue; f.met = true; if (f.by !== party.key) combate.learn(k.slice(FIGHT.length), f.v, (a => a ? nameOf(a.m) : 'Alguien')([...allies.values()].find(a => party.keyOf(a.m) === f.by))); } }
+    function news() { const FIGHT = `e${tag}.`, Ho = root.FHMundoHoja, ok = party.facts.get(Ho.factKey(hero.name, party.key)); if (ok && !ok.met) { ok.met = true; if (!manda && ok.by !== party.key && ok.v > (hero.making?.level || 1)) { Ho.permit(hero.name, ok.v); say(`El director te da permiso de subir a nivel ${ok.v}.`, 'good'); } } for (const [k, f] of party.facts) { if (f.met || !k.startsWith(FIGHT) || combate.on) continue; f.met = true; if (f.by !== party.key) combate.learn(k.slice(FIGHT.length), f.v, (a => a ? nameOf(a.m) : 'Alguien')([...allies.values()].find(a => party.keyOf(a.m) === f.by))); } }
     function together(dt, now) {
       if (!party) return; if (tick % 10 === 5) { dadivas(); pedidos(); } if (tick % 20 === 0) party.sky(sky.view.minute || 0, sky.kind); hinges(dt); if (tick % 10 === 0) { const L = life(); party.vital([L.hp, L.max, max(alcoba.ac(), hero.armorId === 'none' || alcoba.gear?.away.peto ? L.sheet.bare : 0), me.armed ? 1 : 0]); news(); } party.move(me, {tag, lamp: mine.on, horse: riding.current ? place.animals.indexOf(riding.current.h) : -1});
       for (const [id, a] of allies) if (!party.mates.has(id)) { allies.delete(id); saddle(a, null); if (a.b) say(`${nameOf(a.m)} salió de la partida.`, '', {short: `Salió ${nameOf(a.m)}`}); unally(a); }

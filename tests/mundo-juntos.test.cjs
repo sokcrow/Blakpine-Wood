@@ -90,3 +90,16 @@ test('lo que te contesta un vecino les llega a los demás, y lo mal hecho se ign
   const h = hall(), A = h.enter('a'), a = J.session(A.room, h.clock), b = J.session(h.enter('b').room, h.clock); a.say(['mairi', 'Panadera', 'El pan sale a las seis.']); assert.deepEqual(b.mates.get('a').said, {id: 'mairi', who: 'Panadera', text: 'El pan sale a las seis.'});
   a.say(['m', 'x', 'z'.repeat(900)]); assert.equal(b.mates.get('a').said.text.length, 320); a.say(null); assert.equal(b.mates.get('a').said, null); for (const g of ['hola', ['x', 'y', {}], ['x', 'y', ''], ['x', 'y']]) { A.room.presence({g}); assert.equal(b.mates.get('a').said, null); }
 });
+
+// La mesa completa: quien dirige y siete jugadores.
+const table = (n = 8) => { const h = hall(), S = Array.from({length: n}, (_, i) => { const p = h.enter('p' + i); h.pass(50); return {p, s: J.session(p.room, h.clock)}; }); S.forEach(({s}, i) => s.wear({name: 'Héroe ' + i, level: 1})); h.pass(3000); S.forEach(({s}) => s.move(body(), {})); return {h, S}; };
+test('ocho: todos se ven, uno sale, vuelve y queda al final de la fila', () => {
+  const {h, S} = table(); for (const {s} of S) assert.equal(s.players.length, 7); S[0].p.leave(); S[0].s.close(); h.pass(700); for (const {s} of S.slice(1)) assert.equal(s.players.length, 6); assert.equal(S[2].s.host.id, 'p1');
+  const p = h.enter('otra'), s = J.session(p.room, h.clock); s.wear({name: 'Héroe 0'}); h.pass(3000); assert.equal(s.players.length, 7); assert.equal(s.rank, 7); assert.equal(s.host.id, 'p1'); for (const o of S.slice(1)) o.s.close(); s.close();
+});
+test('ocho: lo que se suma a un aviso nunca pasa de lo que admite la sala', () => {
+  const {S} = table(2), [A, B] = S; for (let i = 0; i < 24; i++) A.s.fact('puerta-larga.' + i, [120, 0]);
+  A.s.herd(Array.from({length: 150}, (_, i) => [i, 1000, 2000])); A.s.bag({x: 'ñ'.repeat(200)}); const u = Array.from({length: 18}, (_, i) => ['j' + i, 0, 'Asaltante Skelvargr número ' + i, 30, 30, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1234, 56, -7890, 314]);
+  A.s.war({v: 1, id: 'paso.j1.1', x: Array.from({length: 6}, (_, i) => [i, 'g', 'j1', 'lobo', 0, 18, 15, 1, 9, 0, 0]), u});
+  assert.ok(Buffer.byteLength(JSON.stringify(A.p.presence)) <= 4096, Buffer.byteLength(JSON.stringify(A.p.presence))); assert.equal(B.s.mates.get('p0').war.u.length, 18); A.s.close(); B.s.close();
+});

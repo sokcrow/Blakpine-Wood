@@ -30,8 +30,9 @@
   }
 
   /* El permiso: el director lo publica como un hecho de la mesa y quien juega lo apunta. */
-  const factKey = name => 'sube.' + String(name).slice(0, 34);
-  const permitted = (name, facts) => max(Number(permits.get(name)) || 0, Number(facts?.get(factKey(name))?.v) || 0);
+  /* El hecho lleva la llave del jugador además del nombre: con ocho en la mesa puede haber dos con el mismo personaje. */
+  const factKey = (name, who = '') => `sube.${who}.${name}`.slice(0, 40);
+  const permitted = (name, facts, who) => max(Number(permits.get(name)) || 0, Number(facts?.get(factKey(name, who))?.v) || 0);
   const permit = (name, level) => { if (level > (Number(permits.get(name)) || 0)) permits.set(name, level); };
   const forget = name => permits.set(name, undefined);
 

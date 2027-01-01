@@ -96,7 +96,12 @@
       const list = [...facts].filter(([k, f]) => !h || f.by === mineKey && !(h.facts?.get(k) >= f.n)).sort((a, b) => b[1].n - a[1].n).slice(0, FACTS).map(([k, f]) => [k, f.v, f.n, f.by]), text = JSON.stringify(list); if (text === factSent || !list.length && !factSent) return; factSent = list.length ? text : ''; factAt = now(); push({f: list.length ? list : null});
     }
     const count = o => { stats.sent++; stats.bytes += bytes(o); };
-    const push = patch => { hung = {...hung, ...patch}; for (const k in hung) if (hung[k] === null) delete hung[k]; count(hung); return room.presence(patch).catch(error => { if (/revoked|not_granted|capability/.test(error?.code || '')) fail(error.code); }); };
+    // La sala no acepta más de 4096 bytes por aparato y, si se pasa, pierde el aviso entero. Antes se suelta lo que se vuelve a mandar solo o se puede recortar.
+    const ROOM = 4096, CUTS = [['g', () => null], ['D', d => d.x?.length ? {...d, x: d.x.slice(-1)} : d], ['f', f => f.slice(0, 12)], ['F', () => null], ['B', () => null]];
+    const push = patch => {
+      const merge = () => { const o = {...hung, ...patch}; for (const k in o) if (o[k] === null) delete o[k]; return o; }; let next = merge();
+      for (const [k, cut] of CUTS) { if (bytes(next) <= ROOM) break; if (next[k]) { patch = {...patch, [k]: cut(next[k])}; next = merge(); } }
+      hung = next; count(hung); return room.presence(patch).catch(error => { if (/revoked|not_granted|capability/.test(error?.code || '')) fail(error.code); }); };
     const fail = code => { if (dead) return; dead = code || true; linked = false; change(); };
     // La ficha se avisa a quien va llegando. Si la página no deja mandar avisos, va junto con el paso.
     function tell() { owed = false; if (!mine || dead) return; if (now() - told < 400) { owed = true; return; } told = now(); if (mute) return; const o = {m: mineMark, h: mine}; count(o); Promise.resolve(room.emit('ficha', o)).catch(error => { if (error?.code === 'not_permitted') { mute = true; push({F: ficha(mine, THIN)}); } }); }
