@@ -10,7 +10,7 @@
   const {PI, sin, cos, hypot, min, max, round, floor, ceil, abs} = Math;
   function reachOf(b, bone, dir, high) {
     const G = b.meshes?.[0]?.geometry?.attributes; if (!G?.skinIndex) return .12; const {slot, home, parent, scale} = b.rig, at = [0, 0, 0]; for (let j = slot[bone]; j >= 0; j = parent[j]) for (let i = 0; i < 3; i++) at[i] += home[j][i]; const skip = new Set(Object.keys(slot).filter(n => /Arm|Hand|Finger|Index|Middle|Ring|Pinky|Thumb|Weapon|Head|Hair|Wing|Ala|Fae|Tail|Leg|Foot|Calf|Ear/i.test(n)).map(n => slot[n])), l = [];
-    for (let i = 0; i < G.position.count; i++) { let k = 0; for (let q = 1; q < 4; q++) if (G.skinWeight.array[i * 4 + q] > G.skinWeight.array[i * 4 + k]) k = q; if (skip.has(G.skinIndex.array[i * 4 + k])) continue; const x = G.position.getX(i) - at[0], y = (G.position.getY(i) - at[1]) * scale, z = G.position.getZ(i) - at[2]; if (y < high[0] || y > high[1] || abs(x * dir[1] - z * dir[0]) * scale > .1) continue; l.push((x * dir[0] + z * dir[1]) * scale); }
+    for (let i = 0; i < G.position.count; i++) { let k = 0; for (let q = 1; q < 4; q++) if (G.skinWeight.array[i * 4 + q] > G.skinWeight.array[i * 4 + k]) k = q; const o = G.skinIndex.array[i * 4 + k]; if (skip.has(b.giro ? b.giro.base(o) : o)) continue; const x = G.position.getX(i) - at[0], y = (G.position.getY(i) - at[1]) * scale, z = G.position.getZ(i) - at[2]; if (y < high[0] || y > high[1] || abs(x * dir[1] - z * dir[0]) * scale > .1) continue; l.push((x * dir[0] + z * dir[1]) * scale); }
     l.sort((a, b) => a - b); return l.length ? max(.05, l[floor(l.length * .97)]) : .12;
   }
   /* El escudo colgado: a la espalda, por fuera de la mochila si trae; el broquel, del cinto. Va cosido al hueso, así que lo sigue solo. */

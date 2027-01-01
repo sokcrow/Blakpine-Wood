@@ -66,3 +66,10 @@ test('ningún punto de la piel o la ropa se sale del cuerpo, ni en 3D ni en la V
     ik.detach(); b.dispose();
   }
 });
+test('el escudo chico cuelga pegado a la cadera aunque el antebrazo tenga sus huesos de giro', () => {
+  const Mochila = require('../juego/mundo/fh-mundo-mochila.js'), space = F.space({ground: () => ({y: 0, n: [0, 1, 0]})});
+  for (const [name, profile] of Object.entries(GENTE)) for (const small of [true, false]) {
+    const b = person(profile), hang = () => { const o = {group: new THREE.Group()}; o.group.add(new THREE.Mesh(new THREE.BoxGeometry(.34, .34, .06))); Mochila.sling(THREE, b, o, {small}); const p = o.group.position.clone(); o.group.parent.remove(o.group); return p; };
+    const before = hang(), ik = Cuerpo.create(b, space, {height: b.height}), after = hang(); assert.ok(before.distanceTo(after) * b.rig.scale < .005, `${name}: se separa ${(before.distanceTo(after) * b.rig.scale * 100).toFixed(1)} cm`); ik.detach(); b.dispose();
+  }
+});
