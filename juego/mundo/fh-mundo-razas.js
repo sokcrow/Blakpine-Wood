@@ -57,7 +57,7 @@
   const KEEP = ['speed', 'climb', 'swim', 'darkvision', 'athletics', 'acrobatics', 'stealth', 'perception', 'tools'];
   function fit(h) {
     const base = h.base && typeof h.base === 'object' ? h.base : Object.fromEntries(KEEP.filter(k => h[k] !== undefined && h[k] !== null).map(k => [k, h[k]])), g = gifts(h), out = {...h, base};
-    out.speed = (base.speed ?? g.speed) - (h.torpe ? 10 : 0); out.climb = base.climb ?? g.climb; out.swim = base.swim ?? g.swim; out.darkvision = base.darkvision ?? g.darkvision; for (const k of ['athletics', 'acrobatics', 'stealth', 'perception']) out[k] = max(base[k] || 0, g.skills[k] || 0); out.tools = base.tools || (g.tools ? 1 : 0);
+    out.speed = (base.speed ?? g.speed) - (h.torpe ? 10 : 0); out.climb = base.climb ?? g.climb; if (E.suit(h.armorId, h.piezas).fx.climb) out.climb = max(out.climb, out.speed); out.swim = base.swim ?? g.swim; out.darkvision = base.darkvision ?? g.darkvision; for (const k of ['athletics', 'acrobatics', 'stealth', 'perception']) out[k] = max(base[k] || 0, g.skills[k] || 0); out.tools = base.tools || (g.tools ? 1 : 0);
     const n = [g.natural, guard(h)].filter(Boolean).sort((a, b) => b.base - a.base)[0] || null;
     return Object.assign(out, {hold: g.hold, gills: g.gills, fly: g.wing, glide: g.sail, lucky: g.lucky, natural: n, armorBonus: g.armorBonus});
   }

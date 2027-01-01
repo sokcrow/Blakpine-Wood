@@ -9,6 +9,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Soul, Villa, Ropero, Taberna, Arnes) {
   'use strict';
   const RutinaEconomia = typeof module === 'object' && module.exports ? require('./fh-mundo-economia.js') : globalThis.FHMundoEconomia;
+  const Murallas = typeof module === 'object' && module.exports ? require('./fh-mundo-murallas.js') : globalThis.FHMundoMurallas;
   const {PI} = Math, S = 0, E = PI / 2, N = PI, W = -PI / 2, STONE = ['#b9b3a6', '#aaa79d', '#c2b9a6', '#b0a898'], SLATE = ['#5f6470', '#565b61', '#6a665c'];
   // Un plano ya probado, en otro sitio: cambian el nombre (también el de sus rincones), el lugar y los colores.
   const plan = (from, id, x, z, yaw, more = {}) => { const o = Villa.things.find(t => t.id === from), tag = s => typeof s === 'string' && s.startsWith(from + '.') ? id + s.slice(from.length) : s; return {...o, id, x, z, yaw, seed: x * 7 + z, tone: STONE[Math.abs(x + z) % 4], roof: SLATE[Math.abs(z) % 3], furnish: o.furnish.map(f => ({...f, ...(f.name && {name: tag(f.name)}), ...(f.tienda === from && {tienda: id})})), ...more}; };
@@ -16,7 +17,7 @@
   const near = (kinds, a, b) => Villa.things.filter(t => kinds.includes(t.kind) && Math.hypot(t.x - a[0], t.z - a[1]) < 11 && t.x < 18).map(t => ({...t, x: t.x - a[0] + b[0], z: t.z - a[1] + b[1]}));
   const FORJA = [[20.6, -4.6], [29, 27]], shift = k => { const s = Villa.spots[k]; return {...s, at: [s.at[0] - FORJA[0][0] + FORJA[1][0], s.at[1] - FORJA[0][1] + FORJA[1][1]]}; };
   const lamp = (x, z, yaw = 0) => ({kind: 'farol', x, z, yaw}), tree = (x, z, i) => ({kind: 'tree', tipo: 'pino', x, z, h: 6 + (i * 7 % 5) * .7, seed: i + 60}), bench = (x, z, yaw, group) => ({kind: 'banco', x, z, yaw, group});
-  const wall = (a, b) => { const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 20)), p = k => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]; return Array.from({length: n}, (_, i) => ({kind: 'muralla', a: p(i), b: p(i + 1), y: 0, out: 1})); };
+  const CERCA = Murallas.cerco({id: 'muralla', puntos: [[-38, 0], [38, 0], [38, 66], [-38, 66]], cerrada: true, puertas: [{at: [0, 0], id: 'puerta', turno: false}], y: 0, clima: 'nieve', pueblo: 'Beinn Odhar', color: '#565b61'});
 
   const points = [[0, -96], [4, -80], [0, -66], [-6, -52], [0, -38], [3, -28], [0, -14], [0, 6], [0, 17], [-8, 24], [8, 24], [0, 31], [0, 42], [-16, 10], [16, 11], [-16, 28], [16, 30], [-16, 42], [16, 42], [-16, 55], [16, 55]];
   const links = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [8, 10], [9, 11], [10, 11], [11, 12], [7, 13], [7, 14], [13, 15], [14, 16], [9, 15], [10, 16], [15, 17], [16, 18], [12, 17], [12, 18], [17, 19], [18, 20]];
@@ -86,8 +87,7 @@
     ]},
     streets: {points, links},
     things: [
-      ...wall([-38, 0], [-3, 0]), ...wall([3, 0], [38, 0]), {kind: 'muralla', a: [-3, 0], b: [3, 0], y: 5, h: 0, out: 1}, {kind: 'porton', x: 0, y: 0, z: 0}, ...wall([38, 1], [38, 65]), ...wall([38, 66], [-38, 66]), ...wall([-38, 65], [-38, 1]),
-      {kind: 'torre', x: -5.9, z: -2.2, y: 0, r: 2.5, h: 8.4, roof: '#565b61'}, {kind: 'torre', x: 5.9, z: -2.2, y: 0, r: 2.5, h: 8.4, roof: '#565b61'}, ...[[-40, -2], [40, -2], [-40, 68], [40, 68]].map(([x, z]) => ({kind: 'torre', x, z, y: 0, r: 3, h: 7.8})), {kind: 'steps', x: 17.6, z: 1.88, y: 0, w: 1.4, n: 25, rise: .2, run: .32, yaw: W},
+      ...CERCA.things,
       {kind: 'fuente', x: 0, z: 22, why: 'El agua baja del manantial de la ladera por una canaleta de piedra. En lo más frío se hiela y hay que romperla.'}, bench(-6.4, 18.6, E, 'patio'), bench(6.4, 18.6, W, 'patio'), bench(-6.4, 26, E, 'patio'), bench(6.4, 26, W, 'patio'), bench(-9.4, 21, E, 'patio'),
       {kind: 'casa', x: -28.6, z: 29, yaw: E, seed: 8, tone: '#b9b3a6', roof: SLATE[2], ...Taberna.refugio('refugio')}, plan('cuartel', 'cuartel', -28.4, 11.5, E), plan('casa-lia', 'casa-una', -28.4, 43.5, E), plan('casa-lia', 'casa-ragnar', -28.4, 55, E),
       plan('tienda', 'almacen', 28.4, 9, W), plan('casa-lia', 'cuartel-refuerzo', 28.4, 18, W), plan('herreria', 'herreria', 29, 27, W), ...near(['fragua', 'barrel', 'herramientas', 'amolar', 'mesa_venta'], ...FORJA), plan('templo', 'capilla', 27, 43, W, {tone: '#c2beb2'}), plan('casa-lia', 'casa-isla', 28.4, 57, W),
@@ -109,7 +109,7 @@
       ...Object.fromEntries(['fragua', 'fragua.agua', 'fragua.brasas', 'fragua.rueda', 'fragua.frente'].map(k => [k, shift(k)])), puerta: {at: [2.1, 2.8], yaw: PI}, puesto: {at: [2.6, -33], yaw: PI}, campo: {at: [-14.9, 4.2], yaw: E}, 'campo.2': {at: [-12.1, 3.3], yaw: E + .3}, lena: {at: [9.2, 61.15], yaw: PI}, 'lena.b': {at: [11.6, 60.9], yaw: 0}, 'lena.c': {at: [13.6, 61.1], yaw: 0},
       fuente: {at: [-2.7, 21.8], yaw: 1.5}, 'fuente.2': {at: [2.7, 22.2], yaw: -1.64}
     },
-    rounds: {fuerte: [[0, 8], [-14, 9], [-16, 28], [-16, 42], [0, 42], [16, 42], [16, 30], [15, 10], [0, 31]]},
+    rounds: {fuerte: [[0, 8], [14, 0, 5.6], [-14, 0, 5.6], [-14, 9], [-16, 28], [-16, 42], [0, 42], [16, 42], [16, 30], [15, 10], [0, 31]]},
     shops: {
       refugio: {name: 'El Refugio', front: 'refugio.frente', coins: 4000, goods: {cerveza: 40, vino: 6, comida: 40, cuarto: 4, cuarto_lujo: 1}}, herreria: {name: 'Fragua de Dorn', front: 'fragua.frente', coins: 8000, goods: {...RutinaEconomia.tools}},
       almacen: {name: 'Almacén de la fortaleza', front: 'almacen.frente', coins: 9000, goods: {antorcha: 24, aceite: 8, cuerda: 5, raciones: 20, saco: 3, mochila: 2, zurron: 2, armazon: 2, morral: 2, cartera: 1, bolsa: 2, bolsita: 5, estuche: 2, costal: 8, farol: 2, pocion: 2, sal: 12, cera: 3, ceramica: 4, hierbas: 3, tejidos: 6, pan: 16, queso: 8, ...Ropero.rack({cold: 1}), ...Arnes.rack(true), botas_nieve: 3, guantes: 4, bufanda: 4, capa: 2, manto: 2, bufanda_brasa: 1}}

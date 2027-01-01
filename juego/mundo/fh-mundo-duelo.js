@@ -129,7 +129,9 @@
       let n = harm(k.count, k.die, k.mod + (a.rage && k.str && !k.ranged ? 2 : 0), crit); if (a.sneak && k.fine && !a.stabbed && e.k >= 0 && (e.k > 0 || ctx.flank)) { a.stabbed = true; r.sneak = harm(a.sneak, 6, 0, crit); n += r.sneak; } r.damage = me.hurt(b, n, k.type, crit); return r;
     };
     me.hurt = (b, n, type, crit = false) => {
-      if (b.rage && ['cortante', 'perforante', 'contundente'].includes(type)) n = floor(n / 2); if ((b.resist || []).includes(type)) n = floor(n / 2); n = max(0, floor(n)); if (!n) return 0;
+      if (b.rage && ['cortante', 'perforante', 'contundente'].includes(type)) n = floor(n / 2); if ((b.resist || []).includes(type)) n = floor(n / 2); n = max(0, floor(n)); b.guarded = 0; if (!n) return 0;
+      // El resguardo de su armadura: gasta la reacción y una sola vez. No se usa en un rasguño.
+      if (b.guard === type && !b.out && b.reaction > 0 && (n >= 4 || n >= b.hp)) { const k = ceil(n / 2); b.guard = null; b.reaction = 0; b.guarded = k; n -= k; if (!n) return 0; }
       if (b.out === 'muriendo') { b.deaths.bad += crit ? 2 : 1; if (b.deaths.bad >= 3 || n >= b.max) b.out = 'muerto'; return n; } const left = b.hp - n; b.hp = max(0, left); if (!b.hp) b.out = b.lead ? -left >= b.max ? 'muerto' : 'muriendo' : 'caido'; if (b.out) { b.rage = false; b.deaths = {ok: 0, bad: b.out === 'muerto' ? 3 : 0}; } return n;
     };
     me.heal = (b, n) => { if (b.out && b.out !== 'muriendo') return 0; const was = b.hp; b.hp = min(b.max, b.hp + n); if (b.hp > 0) b.out = ''; return b.hp - was; };

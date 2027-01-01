@@ -119,6 +119,8 @@
   };
   // Los de 'casco' se venden y se doblan como ropa, pero se ponen con la armadura (fh-mundo-arnes).
   const PIECES = Object.freeze(Object.fromEntries(Object.entries(L).map(([id, [slot, name, cost, w, h, lb, text, fold, color, color2, look, perk, magic = null]]) => [id, Object.freeze({slot, name, cost, w, h, lb, text, fold, color, color2, look, perk, magic, icon: {cabeza: 'casco', torso: 'ropa', manos: 'guante', piernas: 'pantalon', pies: 'bota', hombros: 'capa', cuello: fold === 'collar' ? 'collar' : 'bufanda', cintura: 'cinto', cara: 'antifaz'}[slot]})])));
+  // Copos y soles: lo que cada prenda ayuda contra el frío y el calor. Lo que no está aquí da 0.
+  const COPOS = Object.freeze({cinta: 1, caperuza: 1, gorro_lana: 1, gorro_piel: 1, capucha_piel: 1, sueter: 1, sobretunica: 1, habito: 1, sayo_piel: 2, calzas_piel: 1, guantes: 1, manoplas: 1, botas_nieve: 1, botas_invierno: 2, capa: 1, capa_corta: 1, poncho: 1, chaqueta_pieles: 1, capa_proteccion: 1, capa_elfica: 1, cuello_piel: 1, manto: 2, pelliza: 2, zamarra: 2, bufanda: 1, bufanda_brasa: 2, guantes_trepar: 1}), SOLES = Object.freeze({sombrero: 1, sin_mangas: 1, calzon: 1, falda: 1, sandalias: 1, camisa_brisa: 2});
   const TIES = 3;
 
   // Quitar lo que hay en un lugar: así se sabe cuánto aporta, sea comprado o lo que ya traía.
@@ -136,5 +138,5 @@
     if (seed !== null) { const pool = Object.keys(PIECES).filter(k => PIECES[k].magic && !(PIECES[k].magic.warm && hot > .5) && !(PIECES[k].magic.cool && cold > .5)); out[pool[Math.abs(seed) % pool.length]] = 1; }
     return Object.fromEntries(Object.entries(out).filter(e => e[1] > 0));
   }
-  return {WHERE, MAIN, PIECES, TIES, plated, strip, has, goods, things, rack};
+  return {WHERE, MAIN, PIECES, COPOS, SOLES, TIES, plated, strip, has, goods, things, rack};
 });

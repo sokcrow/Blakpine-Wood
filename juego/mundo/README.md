@@ -384,7 +384,22 @@ Las pruebas de estas mecánicas están en `tests/mundo-resguardo.test.cjs`, `tes
 Cada casa devuelve `usos` (campana, faro o molino) y `moviles` (campana, aspas, noria y piedra); `Lugar.place` los junta y `fh-mundo-marcha.js` los mueve.
 La campana da sus toques (`TOQUES`), el faro se prende al anochecer y el molino muele de día (`TURNO`). Una orden a mano vale hasta el siguiente cambio. Los sitios son `.cuerda`, `.fuego` y `.freno`.
 Entre jugadores viaja un dato por orden (prefijo `f`), como las puertas. Lo íntimo va detrás de puerta o cortina: lo cuida `expuestos` en `tests/ayuda/casas.cjs`, y `estorbos` cuida que cada mueble se pueda usar.
-El campanario de Vado ya es de estos. Las torres de las murallas siguen macizas.
+El campanario de Vado ya es de estos.
+
+## Murallas que se recorren
+`FHMundoMurallas.cerco({id, puntos, cerrada, centro, puertas: [{at, id, turno}], tipo, suelo | y, clima, pueblo})` arma la muralla sobre una línea quebrada; el trazo lo da quien llama.
+- `tipo`: `piedra` (adarve a 5 m) o `empalizada` (a 3.7 m). Ancho del muro 2 m; torre de 5.2 m de lado, centrada 1.6 m hacia afuera de la línea. Deja 6.6 m libres para cada puerta (5.1 de paso) y 5.2 a cada lado para sus torres.
+- Devuelve `{ok, avisos, things, puntos, ronda, puertas, torres}`. Si una puerta no cabe o una esquina hacia adentro es muy cerrada, lo dice en `avisos`: hay que mover el trazo.
+- Con `suelo` sigue la pendiente: cada lienzo va parejo y los peldaños lo unen a la torre.
+- El rastrillo cierra de 21:00 a 5:00 salvo `turno: false` (Vado, Beinn Odhar y las villas: solo lo baja alguien en el torno). Cerrado, se pasa por el portillo, con llave.
+- Un punto de ronda con tercer número (`[x, z, 5.6]`) se pisa arriba del muro: así la guardia camina el adarve.
+
+## Edificios militares
+En `fh-mundo-edificios.js`: `cuartel`, `barracas`, `prision`, `garita`, `tiro`, `arsenal`, `alcazar` y `atalaya`; cuántos lleva cada poblado, en `fh-mundo-gremios.js`. El lote del cuartel creció a 26 x 14 por su patio.
+`recinto: {lado, w, d, h, calle, cosas}` en un plano le pega un patio con muro; si no cabe en el lote se quita, y se quita su puerta. Las camas con `preso: true` no cuentan para el personal.
+
+## Si una versión nueva llega a medias
+`fh-mundo-arranque.js` va primero: si falta un archivo o no hay primer cuadro, avisa «Lumen se está actualizando», lo vuelve a pedir y recarga hasta tres veces.
 
 ## Qué edificios lleva cada poblado
 `FHMundoGremios.kit({tipo, gente, seed, clima, mar, agua})` dice qué edificios de oficio y especiales levantar. La tabla `EDIFICIOS` es la única fuente: cambiar un número ahí basta.
