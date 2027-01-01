@@ -161,7 +161,7 @@
     }
     const gq = new THREE.Quaternion(), bodyQ = new THREE.Quaternion();
     me.step = (dt, s) => {
-      dt = clamp(dt, 0, .25); age += dt; due += dt; const every = s.far > 42 ? .2 : s.far > 26 ? .07 : 0; if (due < every && px !== null) return; dt = min(due, .25); due = 0; t += dt;
+      dt = clamp(dt, 0, .25); age += dt; due += dt; const every = s.far > 42 ? .2 : s.far > 26 ? .07 : s.far > 14 ? .03 : 0; if (due < every && px !== null) return; dt = min(due, .25); due = 0; t += dt;
       if (px === null || hypot(s.x - px, s.z - pz) > 2.5) { px = s.x; pz = s.z; pyaw = s.yaw; vx = vz = 0; for (const L of LEG) L.set = false; gy = null; } const k = dt > 0 ? 1 - exp(-dt * 14) : 0, ivx = dt > 0 ? (s.x - px) / dt : 0, ivz = dt > 0 ? (s.z - pz) / dt : 0; vx += (ivx - vx) * k; vz += (ivz - vz) * k; const spin = dt > 0 ? turn(pyaw, s.yaw) / dt : 0; vyaw += (spin - vyaw) * k; const oldSpeed = me.speed; me.speed = hypot(vx, vz); px = s.x; pz = s.z; pyaw = s.yaw; const moving = me.speed > .05;
       if (s.act !== me.act || !live.length) { me.act = s.act || 'quieta'; gesture(G[me.act] && !G[me.act].T ? me.act : 'quieta'); if (G[me.act]?.T && !tic) gesture(me.act, true); } else if (G[me.act]?.T && !tic && s.again !== false) gesture(me.act, true);
       // tics: nunca dos animales a la vez, porque cada quien trae su propia suerte
