@@ -39,7 +39,7 @@
     {id: 'hrolf', name: 'Hrolf, hacha Skelvargr', oficio: 'Asaltante Skelvargr', beingId: 'orc', seed: 'Hrolf Skelvargr', foe: 'paso', bent: {codicia: 1.2, sana: .9, miedo: 1}, stats: [[1, 'tribal-warrior'], [3, 'orc'], [7, 'berserker']], at: [-1.6, -71.4], yaw: 0, sheet: {str: 16, dex: 12, athletics: 1}, dc: 15, darkvision: 18.3},
     {id: 'signy', name: 'Signy, lanza Skelvargr', oficio: 'Asaltante Skelvargr', beingId: 'tribal-warrior', seed: 'Signy Skelvargr', foe: 'paso', bent: {codicia: .8, sana: 1.5, miedo: .8}, stats: [[1, 'tribal-warrior']], at: [3.6, -70.2], yaw: -.5, sheet: {str: 13, dex: 11}, dc: 14, fem: true},
     {id: 'orm', speciesId: 'goliath', name: 'Orm, lanza Skelvargr', oficio: 'Asaltante Skelvargr', beingId: 'tribal-warrior', seed: 'Orm Skelvargr', foe: 'paso', bent: {codicia: .9, sana: .6, miedo: 1.4}, stats: [[3, 'tribal-warrior']], at: [-5.6, -73.2], yaw: .5, sheet: {str: 13, dex: 11}, dc: 14, ...cold},
-    {id: 'murdo', speciesId: 'dwarf', subraceId: 'mountain', name: 'Murdo, guardia Durnhael', beingId: 'guard', seed: 'Murdo', watch: true, passive: 13, dc: 13, home: 'cuartel', bed: 3, day: d('5:10 come cuartel', '5:45 ronda fuerte', '12:00 come refugio', '12:40 guardia muralla.torre6.guardia', '16:00 ronda fuerte', '18:10 entrena campo', '19:20 come cuartel', '21:00 duerme')},
+    {id: 'murdo', speciesId: 'dwarf', subraceId: 'mountain', name: 'Murdo, guardia Durnhael', beingId: 'guard', seed: 'Murdo', watch: true, passive: 13, dc: 13, home: 'cuartel', bed: 3, day: d('5:10 come cuartel', '5:45 ronda fuerte', '12:00 come refugio', '12:40 ronda fuerte', '18:10 entrena campo', '19:20 come cuartel', '21:00 duerme')},
     {id: 'isla', name: 'Isla, tejedora', beingId: 'commoner', seed: 'Isla', dc: 9, home: 'casa-isla', bed: 0, day: d('6:40 come casa', '8:00 compra mercado', '9:30 platica patio', '12:10 come casa', '13:30 acarrea casa', '15:00 oye capilla', '16:20 platica patio', '18:20 bebe refugio', '20:40 duerme')}
   ];
   // Refuerzo del abasto: turnos alternados, camas reales y cuerpo bajo demanda.
@@ -109,7 +109,7 @@
       ...Object.fromEntries(['fragua', 'fragua.agua', 'fragua.brasas', 'fragua.rueda', 'fragua.frente'].map(k => [k, shift(k)])), puerta: {at: [2.1, 2.8], yaw: PI}, puesto: {at: [2.6, -33], yaw: PI}, campo: {at: [-14.9, 4.2], yaw: E}, 'campo.2': {at: [-12.1, 3.3], yaw: E + .3}, lena: {at: [9.2, 61.15], yaw: PI}, 'lena.b': {at: [11.6, 60.9], yaw: 0}, 'lena.c': {at: [13.6, 61.1], yaw: 0},
       fuente: {at: [-2.7, 21.8], yaw: 1.5}, 'fuente.2': {at: [2.7, 22.2], yaw: -1.64}
     },
-    rounds: {fuerte: [[0, 8], [-14, 9], [-16, 28], [-16, 42], [0, 42], [16, 42], [16, 30], [15, 10], [0, 31]]},
+    rounds: {fuerte: [[0, 8], [14, 0, 5.6], [-14, 0, 5.6], [-14, 9], [-16, 28], [-16, 42], [0, 42], [16, 42], [16, 30], [15, 10], [0, 31]]},
     shops: {
       refugio: {name: 'El Refugio', front: 'refugio.frente', coins: 4000, goods: {cerveza: 40, vino: 6, comida: 40, cuarto: 4, cuarto_lujo: 1}}, herreria: {name: 'Fragua de Dorn', front: 'fragua.frente', coins: 8000, goods: {...RutinaEconomia.tools}},
       almacen: {name: 'Almacén de la fortaleza', front: 'almacen.frente', coins: 9000, goods: {antorcha: 24, aceite: 8, cuerda: 5, raciones: 20, saco: 3, mochila: 2, zurron: 2, armazon: 2, morral: 2, cartera: 1, bolsa: 2, bolsita: 5, estuche: 2, costal: 8, farol: 2, pocion: 2, sal: 12, cera: 3, ceramica: 4, hierbas: 3, tejidos: 6, pan: 16, queso: 8, ...Ropero.rack({cold: 1}), ...Arnes.rack(true), botas_nieve: 3, guantes: 4, bufanda: 4, capa: 2, manto: 2, bufanda_brasa: 1}}
