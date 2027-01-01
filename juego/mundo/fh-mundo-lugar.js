@@ -3,10 +3,10 @@
  * Cada cosa se vuelve piezas sólidas (fh-mundo-forma): lo que se ve es exactamente lo que se toca. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-forma.js'), require('./fh-mundo-puerta.js'), require('./fh-mundo-agua.js'), require('./fh-mundo-cosas.js'), require('./fh-mundo-oficios.js'), require('./fh-mundo-calor.js'), require('./fh-mundo-muebles.js'), require('./fh-mundo-taberna.js')] : [root.FHMundoForma, root.FHMundoPuerta, root.FHMundoAgua, root.FHMundoCosas, root.FHMundoOficios, root.FHMundoCalor, root.FHMundoMuebles, root.FHMundoTaberna])));
+  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-forma.js'), require('./fh-mundo-puerta.js'), require('./fh-mundo-agua.js'), require('./fh-mundo-cosas.js'), require('./fh-mundo-oficios.js'), require('./fh-mundo-calor.js'), require('./fh-mundo-muebles.js'), require('./fh-mundo-taberna.js'), require('./fh-mundo-casas.js'), require('./fh-mundo-granja.js')] : [root.FHMundoForma, root.FHMundoPuerta, root.FHMundoAgua, root.FHMundoCosas, root.FHMundoOficios, root.FHMundoCalor, root.FHMundoMuebles, root.FHMundoTaberna, root.FHMundoCasas, root.FHMundoGranja || {things: {}}])));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoLugar = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (F, G, W, C, O, Q, M, B) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (F, G, W, C, O, Q, M, B, K, Granja) {
   'use strict';
   const {sin, cos, hypot, min, max, abs, floor, PI} = Math, clamp = (v, a, b) => max(a, min(b, v)), ease = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const hash = (x, y, s) => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1274126177); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
@@ -785,10 +785,12 @@
   /* Casa de entramado. Se describe con medidas y opciones; devuelve sus partes por separado para poder abrirla como casa de muñecas. */
   const KEEPS = /^(baul|soporte|table|banco_taller)$/; // donde se puede dejar el equipo
   const trustedRawThresholdBuilders=new WeakSet();
-  function house({thresholdSupports, adaptiveThreshold, privateWindows = false, x, z, y = 0, yaw = 0, w = 7, d = 6, floors = 1, high = 2.7, pitch = .78, doors = [{side: 0, at: .5}], windows = [], ivy = [], ladder = null, chimney = true, seed = 1, tone = '#d9c7a0', roof = '#8a5a3c', open = false, table = true, inside = 'plano', furnish = null, vuelo = 0, buhardas = [], cumbre = 'x', roseton = false, contrafuertes = [], postigos = true, hogar = null, tabiques = [], rooms = []} = {}, thresholdTerrain, adaptiveBuilder) {
+  function house({thresholdSupports, adaptiveThreshold, privateWindows = false, x, z, y = 0, yaw = 0, w = 7, d = 6, floors = 1, high = 2.7, pitch = .78, doors = [{side: 0, at: .5}], windows = [], ivy = [], ladder = null, chimney = true, seed = 1, tone = '#d9c7a0', roof = '#8a5a3c', open = false, table = true, inside = 'plano', furnish = null, vuelo = 0, buhardas = [], cumbre = 'x', roseton = false, contrafuertes = [], postigos = true, hogar = null, tabiques = [], rooms = [], traje = null, hondo = 0, baja = null, pegada = [], adorno = null, humo = null, alza = null, torrecilla = false, espadana = false} = {}, thresholdTerrain, adaptiveBuilder) {
     if(adaptiveThreshold!==undefined&&(!trustedRawThresholdBuilders.has(adaptiveBuilder)||thresholdSupports!==undefined||floors!==1||adaptiveThreshold?.index!==0||doors[0]?.side!==0||doors[0]?.leaf===false))throw new RangeError("raw threshold native authorization");
     const leaves = [], inward = (A, B) => { const w = hypot(B[0] - A[0], B[1] - A[1]), n = [(B[1] - A[1]) / w, -(B[0] - A[0]) / w]; return (x - A[0]) * n[0] + (z - A[1]) * n[1] >= 0 ? 1 : -1; }; // opens: 'dentro', 'fuera' o los dos lados
-    if (floors < 2) vuelo = 0; const shutters = [], P = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; }, t = .24, W = w / 2, D = d / 2, DV = D + vuelo, SH = ['#4f6b52', '#7a4a3c', '#4d6480', '#8a6a3c'][seed % 4], raw = {mat: 'yeso', ink: false}, dark = {mat: 'yeso', tint: '#2f3a44', ghost: true}, corner = [[-W, -D], [W, -D], [W, D], [-W, D]], part = {shell: [], roof: [], floor: [], inside: []}, seats = [], stores = [], slots = [], keep = {}, spots = {}, stone = {mat: 'piedra', tint: '#a49c90'}, plaster = {mat: 'yeso', tint: tone}, beam = {mat: 'madera', tint: '#6d4a30', ghost: true}, sill = {mat: 'madera', tint: '#6d4a30'}, upper = [[-W, -D], [W, -D], [W, DV], [-W, DV]], top = y + floors * high;
+    // Sin traje, la casa se levanta como siempre (fh-mundo-casas: viste() se lo pone).
+    const T = traje, plano = T?.techo === 'azotea', party = s => pegada.includes(s);
+    if (floors < 2) vuelo = 0; const shutters = [], P = (a, b) => { const [u, v] = F.turned(a, b, yaw); return [x + u, z + v]; }, t = .24, W = w / 2, D = d / 2, DV = D + vuelo, SH = T?.pinta || ['#4f6b52', '#7a4a3c', '#4d6480', '#8a6a3c'][seed % 4], raw = {mat: 'yeso', ink: false}, dark = {mat: 'yeso', tint: '#2f3a44', ghost: true}, corner = [[-W, -D], [W, -D], [W, D], [-W, D]], part = {shell: [], roof: [], floor: [], inside: []}, seats = [], stores = [], slots = [], keep = {}, spots = {}, stone = {mat: 'piedra', tint: '#a49c90'}, plaster = {mat: T ? 'encalado' : 'yeso', tint: T?.cal || tone}, beam = {mat: 'madera', tint: T?.viga || '#6d4a30', ghost: true}, sill = {mat: 'madera', tint: T?.viga || '#6d4a30'}, upper = [[-W, -D], [W, -D], [W, DV], [-W, DV]], top = y + floors * high;
     const selected = new Set();
     let sample;
     if (thresholdSupports !== undefined) {
@@ -824,13 +826,14 @@
       if (!(height > 0 && height <= .4)) throw new RangeError('Altura de umbral inválida');
       return F.box(cx + nx * .325, baseY, cz + nz * .325, leaf.w, height, .8, Math.atan2(nx, nz), {...stone, tint: '#b3aa9c'});
     }
-    part.floor.push(F.box(x, y - .6, z, w + .16, .66, d + .16, yaw, {...stone, tint: '#8f877c'}), F.box(x, y + .04, z, w - .3, .05, d - .3, yaw, {mat: 'tabla', tint: '#a9784c'}));
+    const pie = max(.6, hondo); part.floor.push(F.box(x, y - pie, z, w + .16, pie + .06, d + .16, yaw, T ? {mat: 'mampuesto', tint: T.piedra} : {...stone, tint: '#8f877c'}), F.box(x, y + .04, z, w - .3, .05, d - .3, yaw, {mat: 'tabla', tint: T?.suelo || '#a9784c'}));
     for (let s = 0; s < 4; s++) {
       const face = q => { const a = q[s], b = q[(s + 1) % 4], long = hypot(b[0] - a[0], b[1] - a[1]), dir = [(b[0] - a[0]) / long, (b[1] - a[1]) / long]; return {a, b, long, Pa: P(...a), Pb: P(...b), dir, out: [dir[1], -dir[0]]}; }, base = face(corner), {a, b, long, dir, out} = base;
       for (let f = 0; f < floors; f++) {
         const {a, b, long, Pa, Pb, dir, out} = f ? face(upper) : base;
         const y0 = y + .06 + f * high, H = high - .06 * (f ? 0 : 1) - (f ? 0 : 0), holes = [...(f ? [] : doors.filter(o => o.side === s).map(o => ({at: o.at * long, w: o.w || 1.15, y: 0, h: o.h || 2.15}))), ...windows.filter(o => o.side === s && (o.floor || 0) === f).map(o => ({at: o.at * long, w: o.w || .95, y: o.y ?? .95, h: o.h || 1.05}))];
-        const low = f ? 0 : .62; if (low) part.shell.push(...wall(Pa, Pb, y0, low, t + .08, holes.map(o => ({...o, h: o.y < low ? o.h : 0, y: o.y < low ? o.y : low})).filter(o => o.h > 0), {...stone, ink: false})); part.shell.push(...wall(Pa, Pb, y0 + low, y + (f + 1) * high - y0 - low, t, holes.map(o => ({...o, y: max(0, o.y - low), h: o.h - max(0, low - o.y)})), {...plaster, ink: false, grip: f ? 'liso' : undefined}, sill));
+        const kind = T && T.muro[min(f, T.muro.length - 1)], body = kind && K.pared(kind, T), marco = body ? body.marco : sill, skin = body ? {mat: body.mat, tint: body.tint} : plaster; if (T) for (const o of holes) { o.bottom = y0 + o.y; o.top = o.bottom + o.h; }
+        const low = f ? 0 : .62; if (low) part.shell.push(...wall(Pa, Pb, y0, low, t + .08, holes.map(o => ({...o, h: o.y < low ? o.h : 0, y: o.y < low ? o.y : low})).filter(o => o.h > 0), T ? {mat: kind === 'adobe' ? 'encalado' : 'mampuesto', tint: kind === 'adobe' ? T.cal : T.piedra, ink: false} : {...stone, ink: false})); part.shell.push(...wall(Pa, Pb, y0 + low, y + (f + 1) * high - y0 - low, t, holes.map(o => ({...o, y: max(0, o.y - low), h: o.h - max(0, low - o.y)})), {...skin, ink: false, grip: f ? 'liso' : undefined}, marco));
         const supports = new Map(), adaptive = new Map();
         if (!f) {
           let doorIndex = 0;
@@ -841,7 +844,7 @@
             const u = o.at * long, w = (o.w || 1.15) - .05;
             const A = P(a[0] + dir[0] * (u - w / 2), a[1] + dir[1] * (u - w / 2));
             const B = P(a[0] + dir[0] * (u + w / 2), a[1] + dir[1] * (u + w / 2));
-            const leaf = {hinge: A, dir: [(B[0] - A[0]) / w, (B[1] - A[1]) / w], y: y + .1, w, h: (o.h || 2.15) - .07, only: o.opens === 'dentro' ? inward(A, B) : o.opens === 'fuera' ? -inward(A, B) : 0, lock: o.lock || 0};
+            const leaf = {hinge: A, dir: [(B[0] - A[0]) / w, (B[1] - A[1]) / w], ...(T && {tint: T.pinta}), y: y + .1, w, h: (o.h || 2.15) - .07, only: o.opens === 'dentro' ? inward(A, B) : o.opens === 'fuera' ? -inward(A, B) : 0, lock: o.lock || 0};
             leaves.push(leaf);
             if (selected.has(index)) supports.set(hole, leaf);
             if(adaptiveThreshold?.index===index)adaptive.set(hole,leaf);
@@ -850,10 +853,14 @@
         // Entramado: postes, travesaños y riostras por fuera; son adorno, no estorban.
         // Cada pieza sobresale distinto (riostra < poste < travesaño): así ninguna queda en el mismo plano que otra.
         const shut = o => postigos && o.y > low && o.w < 1.25 && o.w > .7 && o.at - o.w > .3 && o.at + o.w < long - .3, near = (u, m = .22) => holes.some(o => abs(u - o.at) < o.w / 2 + (shut(o) ? .52 : m)), at = (u, h, k = 0) => { const q = P(a[0] + dir[0] * u + out[0] * (t / 2 + k), a[1] + dir[1] * u + out[1] * (t / 2 + k)); return [q[0], h, q[1]]; }, wy = Math.atan2(Pb[0] - Pa[0], Pb[1] - Pa[1]) - PI / 2, slabAt = (u, y0, ww, h, thick, k, more) => { const q = at(u, y0, k); return F.box(q[0], y0, q[2], ww, h, thick, wy, more); }, yb = y0 + low, yt = y + (f + 1) * high, n = max(2, Math.round(long / 1.7)), step = long / n, bar = (u, v, h, tall, thick) => slabAt((u + v) / 2, h, v - u, tall, thick, 0, beam);
+        const face_ = T && !party(s) ? {...K.lado({P, a, dir, out, long, t}), t} : null;
+        if (face_) part.shell.push(...K.fachada(face_, {kind, T, holes, yb, yt, f, s, n, near, seed, low, privada: privateWindows}));
+        if (!T) {
         for (let i = 0; i <= n; i++) { const u = clamp(long * i / n, .085, long - .085); if (!near(u)) part.shell.push(slabAt(u, yb, i % n ? .15 : .2, yt - yb - .02, .10, 0, beam)); }
         part.shell.push(bar(-.02, long + .02, yt - .2, .185, .14)); if (low) { let from = -.02; for (const o of [...holes.filter(o => o.y < low).sort((p, q) => p.at - q.at), {at: long + .02, w: 0}]) { const to = o.at - o.w / 2 - (o.w ? .09 : 0); if (to - from > .05) part.shell.push(bar(from, to, yb - .02, .14, .17)); from = o.at + o.w / 2 + .09; } } else part.shell.push(bar(-.02, long + .02, y + f * high - .10, .2, .17));
         // Riostras en las esquinas y un aspa donde el paño queda libre: cambia de una casa a otra.
         for (let i = 0; i < n; i++) { const u0 = i * step + .12, u1 = (i + 1) * step - .12, clear = [0, .25, .5, .75, 1].every(k => !near(u0 + (u1 - u0) * k, .16)); if (!clear || long < 3) continue; const lo = yb + .14, hi = yt - .2, brace = (p, q) => part.shell.push(F.beam(at(p[0], p[1]), at(q[0], q[1]), .055, .11, beam)); if (i === 0) brace([u0, lo], [u1, hi]); else if (i === n - 1) brace([u1, lo], [u0, hi]); else if ((i * 3 + seed + s) % 4 === 0) { const m = (lo + hi) / 2; brace([u0, lo], [u1, m]); brace([u1, m], [u0, hi]); } }
+        }
         // Dos hojas de madera, travesaños y dos paños de lino plegado.
         for (const o of holes.filter(v => v.y > 0 && (privateWindows || shut(v)))) {
           const open = [], closed = [], baseY = y0 + o.y;
@@ -862,20 +869,23 @@
           for (const side of [-1, 1]) {
             const u = o.at + side * o.w * .25;
             if (shut(o)) open.push(panel(o.at + side * (o.w / 2 + .28), .38, .05, SH));
-            closed.push(panel(u, o.w * .49, -.025, SH));
+            closed.push(panel(u, o.w * .49, -.025, SH)); if (face_) closed.push(K.calado(face_, u, baseY + o.h * .52, .0));
             for (const z of [.17, .8]) closed.push(slabAt(u, baseY + o.h*z, o.w*.47, .066, .04, .015, beam));
             for (let j = 0; j < 3; j++) {
-              const cloth = {mat:'tela', tint:j === 1 ? '#874638' : '#af6042', ghost:true};
-              closed.push(slabAt(o.at + side*(j+.5)*o.w/6, baseY-.05, o.w/6+.01, o.h+.1, .05, -.29-(j%2)*.035, cloth));
-              open.push(slabAt(o.at + side*(o.w/2+.045*j), baseY-.05, .055, o.h+.1, .05, -.29-(j%2)*.035, cloth));
+              const cloth = {mat:'tela', tint:T ? j === 1 ? '#a4594a' : '#d0785a' : j === 1 ? '#874638' : '#af6042', ghost:true}, pano = T ? K.cortina : v => v;
+              closed.push(pano(slabAt(o.at + side*(j+.5)*o.w/6, baseY-.05, o.w/6+.01, o.h+.1, .05, -.29-(j%2)*.035, cloth)));
+              open.push(pano(slabAt(o.at + side*(o.w/2+.045*j), baseY-.05, .055, o.h+.1, .05, -.29-(j%2)*.035, cloth)));
             }
           }
+          if (T?.vidrio && face_ && shut(o)) open.push(...K.vidriera(face_, o, baseY, T));
           shutters.push({open,closed,hole:o});
         }
+        if (T?.vidrio && face_) for (const o of holes) if (o.y > low && !shut(o) && o.w <= 1.35 && o.at - o.w * .7 > .05 && o.at + o.w * .7 < long - .05) part.shell.push(...K.vidriera(face_, o, y0 + o.y, T));
         // Postigos abiertos y, arriba, macetas con flor.
-        for (const o of holes) if (shut(o)) { if (!privateWindows) part.shell.push(...shutters.find(w => w.hole === o).open); if (f && s === 2) { part.shell.push(slabAt(o.at, y0 + o.y - .24, o.w, .17, .2, .15, {mat: 'tabla', tint: '#8f6238', ghost: true})); for (let i = 0; i < 4; i++) part.shell.push(slabAt(o.at + (i - 1.5) * o.w * .23, y0 + o.y - .07, .16, .12, .15, .15, {mat: 'hoja', tint: ['#c8503c', '#e0b34a', '#6d9645', '#c8503c'][(i + seed) % 4], ghost: true})); } }
+        for (const o of holes) if (shut(o)) { if (!privateWindows) part.shell.push(...shutters.find(w => w.hole === o).open); if (T ? T.flores && face_ && (s === 2 || f) : f && s === 2) { if (T) part.shell.push(...K.jardinera(face_, o, y0 + o.y, T, seed)); else { part.shell.push(slabAt(o.at, y0 + o.y - .24, o.w, .17, .2, .15, {mat: 'tabla', tint: '#8f6238', ghost: true})); for (let i = 0; i < 4; i++) part.shell.push(slabAt(o.at + (i - 1.5) * o.w * .23, y0 + o.y - .07, .16, .12, .15, .15, {mat: 'hoja', tint: ['#c8503c', '#e0b34a', '#6d9645', '#c8503c'][(i + seed) % 4], ghost: true})); } } }
+        if (face_ && !f && baja) for (const o of holes) if (o.y === 0) { const q = face_.at(o.at, 0, .5), drop = y - baja(q[0], q[2]); if (drop > .3) part.shell.push(...K.gradas(face_, o, y, drop, T)); }
         // Escalón de la puerta.
-        if (!f) for (const o of holes) if (o.y === 0) part.shell.push(...(adaptive.has(o)?adaptiveBuilder({request:adaptiveThreshold,leaf:adaptive.get(o),base:part.floor[0],shell:part.shell,y}):[supports.has(o) ? threshold(supports.get(o)) : slabAt(o.at, y - .14, o.w + .3, .15, .5, .3, {...stone, tint: '#b3aa9c', ghost: true})]));
+        if (!f) for (const o of holes) if (o.y === 0) part.shell.push(...(adaptive.has(o)?adaptiveBuilder({request:adaptiveThreshold,leaf:adaptive.get(o),base:part.floor[0],shell:part.shell,y}):[supports.has(o) ? threshold(supports.get(o)) : slabAt(o.at, y - .14, o.w + .3, .15, .5, .3, {...stone, ...(T && {mat: 'mampuesto'}), tint: T ? '#c6bcab' : '#b3aa9c', ghost: true})]));
         // El piso de arriba vuela sobre la calle: ménsulas que lo sostienen.
         if (f === 1 && s === 2 && vuelo) for (let i = 0; i <= n; i++) { const u = clamp(long * i / n, .16, long - .16), q = (k, h) => at(u, h, k - vuelo); part.shell.push(F.beam(q(.03, yb - .72), q(vuelo - .1, yb - .16), .1, .12, beam)); }
       }
@@ -887,24 +897,36 @@
     for (let f = 1; f < floors; f++) {
       const yy = y + f * high - .1, n = 14, run = .225, rise = (high + .03) / n;
       const x0 = W - 1.15, x1 = x0 - n * run, z1 = -D + 1.18, base = y + (f - 1) * high + .06;
-      const tab = {mat: 'tabla', tint: '#a9784c'};
+      const tab = {mat: 'tabla', tint: T?.suelo || '#a9784c'};
       const slab = (a, b, c, e) => {
         const q = P((a + b) / 2, (c + e) / 2);
         part.floor.push(F.box(q[0], yy, q[1], b - a, .13, e - c, yaw, {...tab, level: f}));
       };
       slab(-W + .1, W - .1, z1, D + vuelo - .1);
       slab(-W + .1, x1, -D + .1, z1);
+      // Con otro piso arriba hay que poder pararse donde arranca la siguiente escalera.
+      if (f < floors - 1) slab(x0 + .03, W - .1, -D + .1, z1);
       for (let i = 0; i < n; i++) {
         const q = P(x0 - (i + .5) * run, (z1 - D + .12) / 2 - .02);
-        part.inside.push(F.box(q[0], base, q[1], run + .005, rise * (i + 1), z1 + D - .16,
+        const bajo = f > 1 ? max(0, rise * (i + 1) - .36) : 0; part.inside.push(F.box(q[0], base + bajo, q[1], run + .005, rise * (i + 1) - bajo, z1 + D - .16,
           yaw, {...tab, tint: '#b9814f', ink: false, stairTread: true}));
       }
-      part.inside.push(...C.put(M.stairs({x0, run, rise, n, zb: -D + .12, zf: z1 - .04, base}), {x, z, yaw}));
+      part.inside.push(...C.put(M.stairs({x0, run, rise, n, zb: -D + .12, zf: z1 - .04, base, ...(f > 1 && {aire: true})}), {x, z, yaw}));
     }
     /* Techo a dos aguas: dos losas por las que se puede caminar, y los triángulos de los lados. cumbre: hacia dónde corre el caballete.
        A lo largo (L) va el caballete; a lo ancho (A), las aguas, centradas en c por si el piso de arriba vuela. */
-    const over = .45, turn = cumbre === 'z', L = turn ? DV : W, A = turn ? W : D + vuelo / 2, c = turn ? 0 : vuelo / 2, R = (l, q) => turn ? P(q + c, l) : P(l, q + c), ridge = A * pitch, th = .17, V = (l, q, h) => { const p = R(l, q); return [p[0], h, p[1]]; }, sheet = (pts, up) => F.solid([pts, pts.map(p => [p[0], p[1] + up, p[2]]), ...pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return [p, q, [q[0], q[1] + up, q[2]], [p[0], p[1] + up, p[2]]]; })], {mat: 'teja', tint: roof});
-    if (!open) {
+    const over = .45, turn = cumbre === 'z', L = turn ? DV : W, A = turn ? W : D + vuelo / 2, c = turn ? 0 : vuelo / 2, R = (l, q) => turn ? P(q + c, l) : P(l, q + c), ridge = plano ? .7 : A * pitch, V = (l, q, h) => { const p = R(l, q); return [p[0], h, p[1]]; }, sheet = (pts, up) => F.solid([pts, pts.map(p => [p[0], p[1] + up, p[2]]), ...pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return [p, q, [q[0], q[1] + up, q[2]], [p[0], p[1] + up, p[2]]]; })], T ? {mat: plano ? 'encalado' : T.techo, tint: T.tinte} : {mat: 'teja', tint: roof});
+    let cima = null;
+    if (T && !open) {
+      const put = l => part.roof.push(...l);
+      if (plano) put(K.azotea({P, W, D: D + vuelo / 2, c: vuelo / 2, top, T, yaw}));
+      else {
+        cima = K.techo({V, L, A, top, pitch, T, over, roseton, lados: pegada.length ? (turn ? {q: [party(3), party(1)], l: [party(0), party(2)]} : {l: [party(3), party(1)], q: [party(0), party(2)]}) : null}); put(cima.out); part.shell.push(...cima.luces); if (alza) { const q = K.oficios.alza({P, W, D, top, pitch, T, yaw, w: alza.w, sube: alza.sube, caida: alza.pitch, crucero: alza.crucero}); put(q.out); put(q.luces); } if (torrecilla) { const q = R(0, 0); put(K.oficios.torrecilla({x: q[0], z: q[1], y: cima.apex, yaw, T})); } if (espadana) { const q = R(L - .05, 0); put(K.oficios.cosas.espadana({x: q[0], y: cima.apex - .75, z: q[1], yaw: yaw + (turn ? 0 : PI / 2), tint: T.piedra})); }
+        if (floors === 1 && !turn && !roseton) for (const o of doors) if (!(o.side % 2) && o.leaf !== false && T.zaguan && !T.corte) { const m = o.side === 2 ? 1 : -1; put(K.zaguan({V, A, top, pitch, T, l: (o.at - .5) * 2 * W * -m, m, th: cima.th})); }
+      }
+    }
+    if (!open && !plano) {
+      const th = cima ? cima.th : .17; if (!T) {
       const e = A + over, y0 = top - over * pitch, g = L + over; for (const m of [1, -1]) part.roof.push(sheet([V(-g, -m * e, y0), V(g, -m * e, y0), V(g, 0, top + ridge), V(-g, 0, top + ridge)], th)); part.roof.push(F.beam(V(-g - .02, 0, top + ridge + .18), V(g + .02, 0, top + ridge + .18), .24, .13, {mat: 'teja', tint: roof}));
       for (const m of [-1, 1]) {
         const i0 = m * (L - .12), i1 = m * (L + .12); part.roof.push(F.solid([[V(i0, -A, top), V(i0, A, top), V(i0, 0, top + ridge)], [V(i1, -A, top), V(i1, A, top), V(i1, 0, top + ridge)], [V(i0, -A, top), V(i1, -A, top), V(i1, A, top), V(i0, A, top)], [V(i0, -A, top), V(i1, -A, top), V(i1, 0, top + ridge), V(i0, 0, top + ridge)], [V(i0, A, top), V(i1, A, top), V(i1, 0, top + ridge), V(i0, 0, top + ridge)]], roseton ? {...plaster} : {mat: 'tabla', tint: '#9a7048'}));
@@ -913,12 +935,15 @@
       }
       // Canecillos: las puntas de las vigas asoman bajo el alero.
       const tails = max(3, Math.round(L * 2 / 1.1)); for (let i = 0; i <= tails; i++) for (const m of [-1, 1]) { const l = -L + .15 + (L * 2 - .3) * i / tails; part.roof.push(F.beam(V(l, m * (A + .13), top - .13 * pitch - .075), V(l, m * (e - .06), y0 + .06 * pitch - .075), .08, .11, beam)); }
+      }
       // Buhardas: cuartitos con techo propio que salen del agua de enfrente. Su base sigue la pendiente, para no asomar adentro.
-      for (const l of buhardas.map(v => (v - .5) * 2 * L)) { const q0 = A * .62, ww = .62, hh = 1.0, up = .5, at = q => top + (A - q) * pitch + th, y1 = at(q0) - .02, back = h => A - (h - top - th) / pitch, q1 = back(y1 + hh), q2 = back(y1 + hh + up), face = {...plaster}; part.roof.push(F.solid([[V(l - ww, q0, y1), V(l + ww, q0, y1), V(l + ww, q0, y1 + hh), V(l, q0, y1 + hh + up), V(l - ww, q0, y1 + hh)], [V(l - ww, q0, y1), V(l - ww, q1, y1 + hh), V(l - ww, q0, y1 + hh)], [V(l + ww, q0, y1), V(l + ww, q1, y1 + hh), V(l + ww, q0, y1 + hh)], [V(l - ww, q0, y1), V(l + ww, q0, y1), V(l + ww, q1, y1 + hh), V(l - ww, q1, y1 + hh)], [V(l - ww, q0, y1 + hh), V(l - ww, q1, y1 + hh), V(l, q2, y1 + hh + up), V(l, q0, y1 + hh + up)], [V(l + ww, q0, y1 + hh), V(l + ww, q1, y1 + hh), V(l, q2, y1 + hh + up), V(l, q0, y1 + hh + up)]], face));
+      for (const l of buhardas.map(v => (v - .5) * 2 * L)) { const q0 = A * .62, ww = .62, hh = 1.0, up = .5, at = q => top + (A - q) * pitch + th, y1 = at(q0) - .02, back = h => A - (h - top - th) / pitch, q1 = back(y1 + hh), q2 = back(y1 + hh + up), face = T ? {mat: 'encalado', tint: T.cal} : {...plaster}; part.roof.push(F.solid([[V(l - ww, q0, y1), V(l + ww, q0, y1), V(l + ww, q0, y1 + hh), V(l, q0, y1 + hh + up), V(l - ww, q0, y1 + hh)], [V(l - ww, q0, y1), V(l - ww, q1, y1 + hh), V(l - ww, q0, y1 + hh)], [V(l + ww, q0, y1), V(l + ww, q1, y1 + hh), V(l + ww, q0, y1 + hh)], [V(l - ww, q0, y1), V(l + ww, q0, y1), V(l + ww, q1, y1 + hh), V(l - ww, q1, y1 + hh)], [V(l - ww, q0, y1 + hh), V(l - ww, q1, y1 + hh), V(l, q2, y1 + hh + up), V(l, q0, y1 + hh + up)], [V(l + ww, q0, y1 + hh), V(l + ww, q1, y1 + hh), V(l, q2, y1 + hh + up), V(l, q0, y1 + hh + up)]], face));
         const o = .16, s1 = up / ww, y2 = y1 + hh - o * s1, y3 = y1 + hh + up; for (const m of [-1, 1]) part.roof.push(sheet([V(l + m * (ww + o), q0 + .22, y2), V(l, q0 + .22, y3), V(l, back(y3) - .05, y3), V(l + m * (ww + o), back(y2) - .05, y2)], .1)); const p = V(l, q0 + .02, y1), yw = yaw + (turn ? PI / 2 : 0); part.roof.push(F.box(p[0], y1 + .22, p[2], .56, .68, .05, yw, dark), F.box(p[0], y1 + .12, p[2], .84, .1, .16, yw, beam), F.box(p[0], y1 + .9, p[2], .84, .1, .12, yw, beam)); for (const m of [-1, 1]) { const b = V(l + m * .33, q0 + .02, y1); part.roof.push(F.box(b[0], y1 + .22, b[2], .1, .68, .1, yw, beam)); } }
       // Rosetón de vidrio en el frontón de la entrada.
-      if (roseton) { const h = top + ridge * .22, rr = .92, z0 = L + .13, ring = (r0, r1, a0, a1, z, dz, more) => { const q = [[r0, a0], [r1, a0], [r1, a1], [r0, a1]].filter((v, i) => r0 || i !== 3).map(([k, a]) => [k * sin(a), h + k * cos(a)]), F1 = q.map(v => V(z, v[0], v[1])), F2 = q.map(v => V(z + dz, v[0], v[1])); part.roof.push(F.solid([F1, F2, ...q.map((_, i) => { const j = (i + 1) % q.length; return [F1[i], F1[j], F2[j], F2[i]]; })], {ghost: true, ...more})); }; for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI, b = (i + 1) / 12 * 2 * PI; ring(.26, rr, a, b, z0, .05, {mat: 'yeso', tint: ['#c8503c', '#e0b34a', '#3f6d9c'][i % 3]}); ring(rr, rr + .2, a, b, z0, .13, {mat: 'piedra', tint: '#b3aa9c', ink: false}); ring(.02, .26, a, b, z0, .09, {mat: 'yeso', tint: '#ffd98a', ink: false}); } }
+      if (roseton && !alza) { const h = top + ridge * .22, rr = .92, z0 = L + .13, ring = (r0, r1, a0, a1, z, dz, more) => { const q = [[r0, a0], [r1, a0], [r1, a1], [r0, a1]].filter((v, i) => r0 || i !== 3).map(([k, a]) => [k * sin(a), h + k * cos(a)]), F1 = q.map(v => V(z, v[0], v[1])), F2 = q.map(v => V(z + dz, v[0], v[1])); part.roof.push(F.solid([F1, F2, ...q.map((_, i) => { const j = (i + 1) % q.length; return [F1[i], F1[j], F2[j], F2[i]]; })], {ghost: true, ...more})); }; for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI, b = (i + 1) / 12 * 2 * PI; ring(.26, rr, a, b, z0, .05, {mat: 'yeso', tint: ['#c8503c', '#e0b34a', '#3f6d9c'][i % 3]}); ring(rr, rr + .2, a, b, z0, .13, {mat: 'piedra', tint: '#b3aa9c', ink: false}); ring(.02, .26, a, b, z0, .09, {mat: 'yeso', tint: '#ffd98a', ink: false}); } }
     }
+    if (T && adorno) part.shell.push(...K.oficios.adornos({lista: adorno, P, W, D, y, hace: things}));
+    if (T && humo) for (const g of humo) { const c = P(g.x, g.z); part.inside.push(...K.oficios.ducto({x: c[0], z: c[1], y, yaw, high, hasta: g.hasta, T})); part.roof.push(...K.tiro({x: c[0], z: c[1], yaw, top: top - .2, alto: ridge + .2, T})); }
     for (const v of contrafuertes) for (const m of [-1, 1]) { const u = (v - .5) * 2 * L, H = top - y, bl = (k, w1, y0, h) => { const p = R(u, m * (A + .16 + k / 2)), q = turn ? [k, w1] : [w1, k]; part.shell.push(F.box(p[0], y0, p[1], q[0], h, q[1], yaw, {...stone})); }; bl(.85, .62, y - .5, H * .42 + .5); bl(.55, .54, y + H * .42, H * .38); }
     // Los sólidos de cierre quedan fuera de los grupos que recorta la cámara.
     const colliders = [], capBottom = top - .10, capTop = top + .08;
@@ -941,10 +966,22 @@
       for (const o of ds) if (o.leaf !== false) { const w = (o.w || 1) - .05, a = P(q.a[0] + dir[0] * (o.at - w / 2), q.a[1] + dir[1] * (o.at - w / 2)), b = P(q.a[0] + dir[0] * (o.at + w / 2), q.a[1] + dir[1] * (o.at + w / 2)); leaves.push({hinge: a, dir: [(b[0] - a[0]) / w, (b[1] - a[1]) / w], y: y0 + .01, w, h: o.portalHeight===undefined?1.99:portalHeight(o)-.07, only: 0, lock: o.lock || 0, room: o.room || null, inner: true}); } }
     const glows = [], roomAt = (gx, gz, gy) => { if (!rooms.length) return null; const [a, b] = F.turned(gx - x, gz - z, -yaw), f = floor((gy - y + .4) / high); return rooms.find(r => r.floor === f && a > r.rect[0] && a < r.rect[1] && b > r.rect[2] && b < r.rect[3]) || null; };
     const hearths = [];
-    if (chimney && !open) { const g = hogar || {x: -W + .9, z: D * .45, yaw: 0}, c = P(g.x, g.z), up = Array.from({length: floors - 1}, (_, f) => f + 1).filter(f => !(furnish || []).some(o => o.floor === f && o.kind !== 'sitio' && hypot(o.x - g.x + cos(g.yaw) * .6, o.z - g.z - sin(g.yaw) * .6) < (o.w || 1) * .5 + .5)); part.roof.push(F.box(c[0], top + .2, c[1], .75, ridge + .9, .75, yaw, {...stone})); part.roof.push(F.box(c[0], top + ridge + 1.1, c[1], .94, .16, .94, yaw, {...stone, tint: '#b3aa9c'})); for (const m of [-.18, .18]) { const q = P(g.x + m, g.z); part.roof.push(F.post(q[0], top + ridge + 1.26, q[1], .13, .34, {mat: 'yeso', tint: '#a8583c'}, 8, .1)); } part.inside.push(...M.hearth({x: c[0], y: y + .09, z: c[1], yaw: yaw + g.yaw, gap: g.gap || .78, high: high - .09, rise: up.map(f => f * high - .06), tint: ['#b7aea1', '#a9a196', '#bfb39f'][seed % 3]})); hearths.push(Q.source('chimenea', c[0], y, c[1]), Q.source('tiro', c[0], top + ridge * .62, c[1], {vent: [c[0], top + ridge + 1.6, c[1]]})); }
+    if (chimney && !open) { const g = hogar || {x: -W + .9, z: D * .45, yaw: 0}, c = P(g.x, g.z), up = Array.from({length: floors - 1}, (_, f) => f + 1).filter(f => !(furnish || []).some(o => o.floor === f && o.kind !== 'sitio' && hypot(o.x - g.x + cos(g.yaw) * .6, o.z - g.z - sin(g.yaw) * .6) < (o.w || 1) * .5 + .5)); if (T) part.roof.push(...K.tiro({x: c[0], z: c[1], yaw, top: top - .2, alto: ridge + .2, T})); else { part.roof.push(F.box(c[0], top + .2, c[1], .75, ridge + .9, .75, yaw, {...stone})); part.roof.push(F.box(c[0], top + ridge + 1.1, c[1], .94, .16, .94, yaw, {...stone, tint: '#b3aa9c'})); for (const m of [-.18, .18]) { const q = P(g.x + m, g.z); part.roof.push(F.post(q[0], top + ridge + 1.26, q[1], .13, .34, {mat: 'yeso', tint: '#a8583c'}, 8, .1)); } } part.inside.push(...M.hearth({x: c[0], y: y + .09, z: c[1], yaw: yaw + g.yaw, gap: g.gap || .78, high: high - .09, rise: up.map(f => f * high - .06), tint: ['#b7aea1', '#a9a196', '#bfb39f'][seed % 3]})); hearths.push(Q.source('chimenea', c[0], y, c[1]), Q.source('tiro', c[0], top + ridge * .62, c[1], {vent: [c[0], top + ridge + 1.6, c[1]]})); }
     // Muebles con medidas de la casa: x, z desde su centro y en qué piso (floor). Los asientos y camas quedan registrados para usarse.
     if (furnish) for (const o of furnish) { const q = P(o.x, o.z), g = {...o, x: q[0], z: q[1], y: y + .09 + (o.floor || 0) * high + (o.floor ? -.06 : 0) + (o.y || 0), yaw: yaw + (o.yaw || 0)}; if (o.kind === 'lampara') { glows.push([g.x, g.y + 1.98, g.z]); continue; } if (o.kind === 'sitio') { spots[o.name] = {at: [g.x, g.z], y: g.y, yaw: g.yaw}; continue; } part.inside.push(...things[o.kind](g)); seats.push(...seatsOf(g)); slots.push(...slotsOf(g)); if (o.despensa) keep.larder = larderOf(g); if (o.kind === 'tinaja') keep.vat = {at: [g.x, g.z], y: g.y, yaw: g.yaw}; if (KEEPS.test(o.kind)) stores.push({kind: o.kind, x: g.x, y: g.y, z: g.z, yaw: g.yaw}); }
     else if (table) { const c = P(-.2, .3); part.inside.push(...things.table({x: c[0], z: c[1], y: y + .09, yaw: yaw + .1})); for (const [a, b] of [[-1.15, .3], [.75, .35]]) { const q = P(a, b); const g = {kind: 'stool', x: q[0], z: q[1], y: y + .09, yaw: yaw + (a < 0 ? PI / 2 : -PI / 2)}; part.inside.push(...things.stool(g)); seats.push(...seatsOf(g)); } const q = P(-W + .75, -D + .75); part.inside.push(...things.crate({x: q[0], z: q[1], y: y + .09, s: .7, yaw: yaw + .2})); }
+    if (T && furnish && T.adentro !== false) {
+      const tall = {estante: 1.9, cama: 1, baul: .6, table: .8, mostrador: 1, banca: 1, stool: .5, tinaja: 1, mesa_venta: 1, lena: 1, soporte: 1.7, banco_taller: .9, biombo: 2, tapiz: 2.2, repisa: 2};
+      const ocupa = (f, s) => { const z1 = D + (f ? vuelo : 0), long = s % 2 ? z1 + D : W * 2, along = (a, b) => s === 0 ? a + W : s === 1 ? b + D : s === 2 ? W - a : z1 - b, gap = (a, b) => s === 0 ? b + D : s === 1 ? W - a : s === 2 ? z1 - b : a + W, out = [];
+        for (const o of [...(f ? [] : doors), ...windows.filter(o => (o.floor || 0) === f)]) if (o.side === s) { const u = o.at * long, r = (o.w || 1.05) / 2 + .5; out.push([u - r, u + r, 9]); }
+        for (const o of furnish) if ((o.floor || 0) === f && o.kind !== 'sitio' && o.kind !== 'lampara') { const w = (o.w || (o.kind === 'baul' ? .9 : 1)) / 2, d = (o.d || (o.kind === 'cama' ? 2 : .5)) / 2, side = abs(sin(o.yaw || 0)) > .7, r = (s % 2) !== side ? w : d, k = (s % 2) !== side ? d : w, u = along(o.x, o.z); if (gap(o.x, o.z) - k < .42) out.push([u - r, u + r, tall[o.kind] ?? 1.9]); }
+        for (const q of tabiques) if ((q.floor || 0) === f) for (const p of [q.a, q.b]) if (gap(...p) < .5) out.push([along(...p) - .2, along(...p) + .2, 9]);
+        if (floors > 1 && s < 2) out.push(s ? [0, 1.5, 9] : [long - 4.6, long, 9]);
+        if (chimney && hogar !== false) { const g = hogar || {x: -W + .9, z: D * .45}; if (gap(g.x, g.z) < 1.3) out.push([along(g.x, g.z) - .85, along(g.x, g.z) + .85, 9]); }
+        return out; };
+      const mesa = furnish.find(o => o.kind === 'table' && !o.floor), cama = furnish.find(o => o.kind === 'cama' && !(o.yaw)), alcoba = cama && {x: cama.x - Math.sign(cama.x) * .95, z: cama.z + .2, floor: cama.floor, yaw: PI / 2};
+      part.inside.push(...K.adentro({P, W, D, DV, y, high, floors, yaw, seed: T.adentro, T, ocupa, mesa, alcoba: alcoba && abs(alcoba.x) < W - .6 ? alcoba : null}));
+    }
     for (const s of seats) s.room = roomAt(s.at[0], s.at[1], s.y + .3)?.id || null; return {kind: 'casa', shutters, rooms, roomAt, glows, part, colliders, leaves, seats, stores, slots, keep, hearths, spots, center: [x, z], yaw, half: [W, D], vuelo, y, top, ridge: top + ridge, floors, high};
   }
 
@@ -958,7 +995,7 @@
     if (o.kind === 'manantial') { const r = o.r || 1.7; return {hole: {x, z, r: r + .1, y: y - .72}, pools: [{kind: 'manantial', x, z, r: r + .12, level: y - .02, depth: .5, why: o.why}], falls: [{a: [x, y + 1.13, z - r + .58], b: [x, y - .02, z - r + 1.02], w: .42, k: .35}]}; } return null;
   }
   const RUNG = .3, things = {
-    ...C.things,
+    ...C.things, ...Granja.things,
     // Muñeco de práctica: poste, cuerpo y cabeza de paja, brazos de palo.
     farol: ({x, z, y = 0, yaw = 0, h = 2.5}) => { const [u, v] = F.turned(0, .5, yaw); return [F.post(x, y - .3, z, .07, h + .3, wood, 6), F.beam([x, y + h - .08, z], [x + u * 1.15, y + h - .08, z + v * 1.15], .06, .06, {...wood, ghost: true}), ...lantern(x + u, y + h - .34, z + v, yaw)]; },
     dummy: ({x, z, y = 0, yaw = 0}) => { const straw = {mat: 'paja', tint: '#d9b56a'}, [u, v] = F.turned(.62, 0, yaw); return [F.post(x, y, z, .06, 1, wood, 6), F.post(x, y + .72, z, .2, .72, straw, 9, .27), F.beam([x - u, y + 1.3, z - v], [x + u, y + 1.3, z + v], .09, .09, wood), F.post(x, y + 1.46, z, .1, .3, straw, 8, .17)]; },
@@ -1033,7 +1070,7 @@
   };
 
   // Los muebles con forma propia (fh-mundo-muebles) toman el lugar de los sencillos; chocan igual. Un árbol de tierra fría es un pino: {kind: 'tree', tipo: 'pino'}.
-  { const {estante, fragua, tree} = things; Object.assign(things, M.things, B.things, {estante: o => [...estante(o), ...M.shelf(o)], fragua: o => o.horno ? fragua(o) : [...fragua(o), ...M.forge(o)], tree: o => o.tipo === 'pino' ? M.things.pino(o) : tree(o)}); }
+  { const {estante, fragua, tree} = things; Object.assign(things, M.things, B.things, K.oficios.cosas, {estante: o => [...estante(o), ...M.shelf(o)], fragua: o => o.horno ? fragua(o) : [...fragua(o), ...M.forge(o)], tree: o => o.tipo === 'pino' ? M.things.pino(o) : tree(o)}); }
 
   /* Dónde se sienta o se acuesta uno en cada mueble: at (cadera), y (piso), h (altura del asiento), yaw (hacia dónde mira; en la cama, de la cabeza a los pies). */
   function seatsOf(o) {
@@ -1058,6 +1095,10 @@
     for (let f = 0; f < h.floors; f++) { const [u, v] = F.turned(h.half[0] * .25, -h.half[1] * .1, h.yaw); add(h.part.inside, [h.center[0] + u, h.y + f * h.high + 2.05, h.center[1] + v], null, {house: h, short: .75}); }
     for (const p of h.glows) add(h.part.inside, p, null, {house: h, short: .6});
   }
+  // El punto más alto del suelo bajo una casa: el piso va encima, para que no asome el pasto.
+  function loAlto({x, z, yaw = 0, w = 7, d = 6}, land) { let hi = -Infinity; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { const [u, v] = F.turned((i / 4 - .5) * w, (j / 4 - .5) * d, yaw), g = land.ground(x + u, z + v).y; if (Number.isFinite(g)) hi = max(hi, g); } return hi; }
+  // Una casa en terreno disparejo: hasta dónde baja el pie y de dónde arrancan los peldaños.
+  function enSuelo({x, z, yaw = 0, w = 7, d = 6, hondo = 0}, y, land) { let lo = y; for (const a of [-.5, 0, .5]) for (const b of [-.5, 0, .5]) { const [u, v] = F.turned(a * w, b * d, yaw), g = land.ground(x + u, z + v).y; if (Number.isFinite(g)) lo = min(lo, g); } return {hondo: max(hondo, y - lo > .55 ? y - lo + .25 : 0), baja: (x, z) => land.ground(x, z).y}; }
   /* Junta un lugar: things [{kind, ...}] en cualquier posición. Cada cosa sin y se posa en el terreno. */
   function place(spec, options) {
     const animals=[], stores = [], slots = [], homes = [], land = terrain(spec.land), holes = [], pools = [], falls = [], canals = [], ground = (x, z) => { for (const h of holes) if (abs(x - h.x) < h.r && abs(z - h.z) < h.r && hypot(x - h.x, z - h.z) < h.r) return {y: h.y, n: [0, 1, 0]}; return land.ground(x, z); }, space = F.space({ground}), groups = [], houses = [], seats = [], spots = {...(spec.spots || {})}, grass = [], lamps = [], hearths = [], racks = [], plots = [], works = [], light = (p, more) => lamps.push({p, tone: [1, .62, .27], on: false, bright: 15 * .3048, dim: 45 * .3048, house: null, ...more}); let serial = 0;
@@ -1086,7 +1127,7 @@
       };
     }
     for (const item of spec.things || []) {
-      if (item.kind === 'casa') { activeItem=item; const y = item.y ?? land.ground(item.x, item.z).y + .1, commercial = !!item.id && (!!spec.shops?.[item.id] || spec.people?.some(p => p.shop === item.id || p.staff === item.id)), privateWindows = !!item.id && !/templo|capilla|iglesia|cuartel|castillo/.test(item.id) && !item.rooms?.length && !commercial && (spec.people?.some(p => p.home === item.id) || spec.city && item.furnish?.some(f => f.kind === "cama")) && !spec.people?.some(p => p.watch && p.home === item.id), h = house({...item, y, privateWindows: privateWindows || commercial}, thresholdTerrain, adaptiveBuilder); h.privateWindows = privateWindows; h.commercial = commercial; h.id = item.id || null; h.name = item.name; houses.push(h); for (const v of h.seats) seats.push(Object.assign(v, {house: h})); stores.push(...h.stores); for (const s of h.slots) slots.push(Object.assign(s, {house: h})); if (h.keep.vat) homes.push({id: h.id, house: h, ...h.keep}); for (const k in h.spots) spots[k] = h.spots[k]; for (const q of h.hearths) hearths.push(q.r ? Object.assign(q, {house: h}) : q); hangLamps(h, item, light); space.add(h.colliders); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h, room: v.room || null})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
+      if (item.kind === 'casa') { activeItem=item; const y = item.y ?? max(land.ground(item.x, item.z).y + .1, item.traje ? loAlto(item, land) + .03 : -Infinity), commercial = !!item.id && (!!spec.shops?.[item.id] || spec.people?.some(p => p.shop === item.id || p.staff === item.id)), privateWindows = !!item.id && !/templo|capilla|iglesia|cuartel|castillo/.test(item.id) && !item.rooms?.length && !commercial && (spec.people?.some(p => p.home === item.id) || spec.city && item.furnish?.some(f => f.kind === "cama")) && !spec.people?.some(p => p.watch && p.home === item.id), h = house({...item, y, ...(item.traje && enSuelo(item, y, land)), privateWindows: privateWindows || commercial}, thresholdTerrain, adaptiveBuilder); h.privateWindows = privateWindows; h.commercial = commercial; h.id = item.id || null; h.name = item.name; houses.push(h); for (const v of h.seats) seats.push(Object.assign(v, {house: h})); stores.push(...h.stores); for (const s of h.slots) slots.push(Object.assign(s, {house: h})); if (h.keep.vat) homes.push({id: h.id, house: h, ...h.keep}); for (const k in h.spots) spots[k] = h.spots[k]; for (const q of h.hearths) hearths.push(q.r ? Object.assign(q, {house: h}) : q); hangLamps(h, item, light); space.add(h.colliders); for (const v of h.leaves) space.doors.push(Object.assign(G.create(space, v), {house: h, room: v.room || null})); for (const k in h.part) if (h.part[k].length) { space.add(h.part[k]); groups.push({id: 'casa' + serial + k, list: h.part[k], house: h, part: k}); } serial++; continue; }
       if (item.kind === 'pasto') { grass.push(item); continue; }
       if (item.kind === 'puerta') { const [u, v] = F.turned(1, 0, item.yaw || 0), w = item.w || 1.1; space.doors.push(G.create(space, {...item, hinge: [item.x - u * w / 2, item.z - v * w / 2], dir: [u, v], y: item.y ?? land.ground(item.x, item.z).y})); continue; }
       // Canal: una zanja angosta de piedra a ras del suelo; el agua se ve, y encima se camina.

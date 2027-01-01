@@ -2,7 +2,8 @@
  * Lugar, gente, credos y la historia de la puerta cerrada (Q01) salen de los datos de Eirden. Las casas repiten los planos de Vado del Sauce, en piedra. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-rutina.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-villa.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-taberna.js'), require('./fh-mundo-arnes.js')] : [root.FHMundoRutina, root.FHDndSoul, root.FHMundoVilla, root.FHMundoRopero, root.FHMundoTaberna, root.FHMundoArnes])));
+  const Casas = typeof module === 'object' && module.exports ? require('./fh-mundo-casas.js') : root.FHMundoCasas;
+  const api = Object.freeze(Casas.visteLugar(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-rutina.js'), require('../rules/dnd/fh-dnd-soul.js'), require('./fh-mundo-villa.js'), require('./fh-mundo-ropero.js'), require('./fh-mundo-taberna.js'), require('./fh-mundo-arnes.js')] : [root.FHMundoRutina, root.FHDndSoul, root.FHMundoVilla, root.FHMundoRopero, root.FHMundoTaberna, root.FHMundoArnes])), {clima: 'nieve'}));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoOdhar = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Rutina, Soul, Villa, Ropero, Taberna, Arnes) {

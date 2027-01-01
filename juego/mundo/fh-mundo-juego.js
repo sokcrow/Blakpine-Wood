@@ -1374,6 +1374,8 @@
     // Los pozos: nivel, soga y cubeta. Se guarda a qué nivel quedó cada uno.
     const NIVEL = `lumen.${tag}.pozos`, pozos = root.FHMundoPozo.create({THREE, view, place, fx: {chips: (...a) => fx.chips(...a)}, saved: open_(NIVEL)}); place.pozos = pozos;
     const SURCO = `lumen.${tag}.arado`, arado = root.FHMundoArado.create({THREE, view, place, caballo: id => horses.active.get(id), fx: {chips: (...a) => fx.chips(...a)}, minute: sky.view.minute || 0, saved: open_(SURCO)}); place.arado = arado;
+    const REBANO = `lumen.${tag}.granja`, Animales = root.FHMundoAnimales, moving = new Set(), granja = map.granja && Animales ? Animales.create({spec: map.granja, seed: tag, minute: sky.view.minute || 0, saved: open_(REBANO), height: (x, z) => place.land.ground(x, z).y, free: Animales.room(place, s => !s.herd)}) : null; place.granja = granja;
+    const rebano = granja && Animales.stage({THREE, view, place, farm: granja, fx: {chips: (...a) => fx.chips(...a)}, tint: (b, w) => tint(b, w), most: view.state.shadows ? 40 : 14});
     // Lo que el taller necesita para dibujar a un héroe: quién es (look), de qué raza y clase, y lo que su kit le pone encima.
     const profileOf = h => ({seed: h.seed || h.name, again: h.again || 0, name: h.name, classId: h.classId, speciesId: h.speciesId, subraceId: h.subraceId || '', ancestry: h.ancestry || '', body: h.body || '', armorId: h.armorId, weaponId: h.weaponId, shield: h.shield, style: h.style || '', tint: h.tint ?? null, outfit: h.outfit || null, plain: !!h.plain, look: h.look || null});
     /* La armadura que trae cada quien si ya se la cambió, por nombre. Lo demás de su ficha no se toca. */
@@ -1462,13 +1464,19 @@
     const beds = {}; for (const s of place.seats) if (s.kind === 'acuesta' && s.house?.id && !s.house.rooms?.some(r => r.tier && r.id === s.room)) beds[s.house.id] = (beds[s.house.id] || 0) + 1; const Vecinos = root.FHMundoVecinos, enCasa = map.city && market && !map.localPlan ? Vecinos.create(map, place.homes.map(o => ({id: o.id, beds: beds[o.id] || 0}))) : [], vecinos = map.city && market && !map.localPlan ? [...enCasa, ...Vecinos.crowd(map, [...(map.people || []), ...enCasa])].filter(p => !estado.fates[p.id]).map(p => ({...(p.speciesId && {darkvision: RZ.darkvision(p)}), ...p, w: null, b: null, limbs: null, seen: 0, shade: null})) : [], todos = [...people, ...vecinos];
     T.convocar(place, todos);
     // El agua y la comida de cada casa.
-    const LAR = `lumen.${tag}.hogar`, pantry = open_(LAR) || null, hogar = place.homes.length ? root.FHMundoHogar.create({homes: place.homes.map(o => { const n = (map.people || []).filter(p => p.home === o.id).length; return {id: o.id, bocas: todos.filter(p => p.home === o.id).length || 3, sola: !n}; }), saved: pantry, minute: sky.view.minute || 0}) : null, larder = () => { if (routeContext || (arrivalStore && !committed)) return; if (hogar) try { (arrivalStore || root.localStorage).setItem(LAR, JSON.stringify(hogar.save())); } catch {} try { (arrivalStore || root.localStorage).setItem(NIVEL, JSON.stringify(pozos.save())); if (arado) (arrivalStore || root.localStorage).setItem(SURCO, JSON.stringify(arado.save())); } catch {} };
+    const LAR = `lumen.${tag}.hogar`, pantry = open_(LAR) || null, hogar = place.homes.length ? root.FHMundoHogar.create({homes: place.homes.map(o => { const n = (map.people || []).filter(p => p.home === o.id).length; return {id: o.id, bocas: todos.filter(p => p.home === o.id).length || 3, sola: !n}; }), saved: pantry, minute: sky.view.minute || 0}) : null, larder = () => { if (routeContext || (arrivalStore && !committed)) return; if (hogar) try { (arrivalStore || root.localStorage).setItem(LAR, JSON.stringify(hogar.save())); } catch {} try { (arrivalStore || root.localStorage).setItem(NIVEL, JSON.stringify(pozos.save())); if (arado) (arrivalStore || root.localStorage).setItem(SURCO, JSON.stringify(arado.save())); if (granja?.leading) (arrivalStore || root.localStorage).setItem(REBANO, JSON.stringify(granja.save())); } catch {} };
     // Si se dejó pasar el tiempo de golpe, cada quien aparece donde le toca a esa hora.
     let dockCargo = null,dockKey=null, vehicle = null, targetVehicle = null, vehiclePlan = null, escortWalk=null, escortMoving=0, escortNotified=null, escortFollow=false, escortSide=0;
     const Trans = root.FHMundoTransporte, horses=Trans.animals(view,root.FHMundoCosas,place.animals||[],(x,z,h)=>place.space.floorAt(x,z,h.y+.27,s=>!s.ghost&&!h.solids?.includes(s)),p=>!paved(p)),
       RIDE='lumen.'+tag+'.monturas', riding=root.FHMundoMontura.create(place,open_(RIDE)||{});
     const disallowRide=()=>say('Desmonta primero para hacer eso.','ya',{short:'Desmonta primero'});
     const rideAllowed=()=>me&&me.mode==='ground'&&!combate?.on&&!sueno.asleep&&!sky.view.moving&&!maker&&!ley?.asking&&trato.danger<.5&&drawer.hidden&&life().hp>0;
+    // La granja: los animales ven al jugador, a los compañeros y a los vecinos. Jugando juntos la lleva quien entró primero a este lugar.
+    function tend(dt) {
+      if (!granja) return; const pals = [...allies.values()].filter(a => a.w && !a.gone && a.where === tag), boss = party && pals.filter(a => a.m.herd && party.before(a.m) && !party.gone(a.m)).sort((a, b) => a.m.born - b.m.born)[0]; granja.lead(!boss); if (boss && granja.heard !== boss.m.herd) { granja.heard = boss.m.herd; granja.hear(boss.m.herd); }
+      const who = [{x: me.pos[0], z: me.pos[2], speed: me.speed || 0, me: true}, ...pals.map(a => ({x: a.w.pos[0], z: a.w.pos[2], speed: a.w.speed || 0, me: true})), ...people.filter(p => p.w).map(p => ({x: p.w.pos[0], z: p.w.pos[2], speed: p.w.speed || 0, keeper: map.granja.keepers.includes(p.id)}))], near = granja.sources.some(q => hypot(q.x - me.pos[0], q.z - me.pos[2]) < 92); granja.staffed = map.granja.keepers.some(id => todos.find(p => p.id === id)?.alive !== false);
+      granja.step(dt, {me: me.pos, who, minute: sky.view.minute || 0, rain: sky.view.rain || 0, near}); if (near) rebano?.step(dt, me.pos, who.slice(1, 1 + pals.length)); if (party && !boss && near && pals.length && (granja.sent = (granja.sent || 0) - dt) <= 0) { granja.sent = .9; party.herd(granja.pack()); } granja.events.length = 0;
+    }
     function rideGait(){const g=riding.change();if(g)say('Aire de la montura: '+g.name+'.','ya',{short:g.name});}
 
     function dropVehicle(){
@@ -2918,7 +2926,7 @@
         swing = 0; press.tap = false; acc -= STEP;
       }
       escortStep(dt);
-      arado?.step(dt, me.pos, sky.view.minute || 0, sky.game.clock.minutes % 1440 / 60); horses.step(me.pos,dt);
+      arado?.step(dt, me.pos, sky.view.minute || 0, sky.game.clock.minutes % 1440 / 60); horses.step(me.pos,dt); tend(dt);
       for(const rig of [...horses.active.values(),vehicle])if(rig?.glb&&tick%4===0)tint({group:rig.glb.scene},{pos:rig.node.position.toArray(),height:1.7});
       if(riding.current){const rig=horses.active.get(riding.current.h.id);riding.pose(me,rig?(rig.glb?.bodyBob??Trans.horseBob(rig.motion)*Trans.HORSE_RIG_SCALE):0,Trans.saddle(rig));}
       airBtn.hidden=!riding.current;low.hidden=!!riding.current;armBtn.hidden=hitBtn.hidden=castBtn.hidden=!!riding.current;
@@ -2969,7 +2977,7 @@
         pack:mochila?.pack.save(), gear:alcoba.gear?.save(), wear:alcoba.ropa(hero),
         sky:{...sky.save(),clock:{...sky.game.clock},sueno:sueno.save(),quiet,lantern:mine.on}}));
     }
-    const api = {get caravanArrived(){return convoy && red.escortActive(hero.name)?.status==='destino';},routeSnapshot,pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, routeContext, openAtlas, sceneReady, suspendAtlasScene(value) {
+    const api = {granja, rebano, get caravanArrived(){return convoy && red.escortActive(hero.name)?.status==='destino';},routeSnapshot,pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, routeContext, openAtlas, sceneReady, suspendAtlasScene(value) {
       pausedForAtlas = hexLocalLocked || value;
       if (value) { keys.clear(); touch.x = touch.z = 0; }
       else if (!committed && !hexLocalLocked) { committed = true; if (!routeContext) { write(hero); party?.wear(shown_()); } }
@@ -2982,7 +2990,7 @@
         catch (error) { console.warn('[Lumen atlas] cerrar restauración', error); }
         finally { for (const node of locked) node.inert = false; }
       }
-      asked++; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); arado?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = !hexLocalLocked && !routeContext && new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
+      asked++; dropVehicle(); horses.dispose(); if(dockCargo){view.unmodel(dockCargo);dockCargo=null;} combate.dispose(); resguardo?.dispose(); ley?.dispose(); vajilla.dispose(); servicio.dispose(); ends.abort(); sound?.dispose(); for (const y of yards) y.stop(); pozos.dispose(); arado?.dispose(); rebano?.dispose(); doblez?.dispose(); view.dispose(); }}; const go = !hexLocalLocked && !routeContext && new URLSearchParams(root.location.search).get('zona'); if (go) { const t = root.setInterval(() => { if (!me) return; root.clearInterval(t); const s = map.signs.find(v => v[0].toLowerCase().startsWith(go.toLowerCase())); if (s) travel(s[1], s[2], s[3]); }, 200); }
     if (saved) root.setTimeout(async () => {
       if (!alive || root.FHMundo !== api) return;
       if (taggedRestore) {
