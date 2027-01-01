@@ -86,7 +86,7 @@
     const mate = id => { let m = mates.get(id); if (!m) mates.set(id, m = {id, ficha: null, mark: '', want: '', track: track(), paused: false, born: Infinity, air: null, seen: now()}); return m; };
     /* Lo que alguien cambió en el mundo y ya quedó así: una puerta, un encuentro resuelto. Gana lo último que se hizo, y el orden lo da una cuenta que todos llevan, no el reloj.
      * Cada quien manda lo suyo hasta que quien entró primero lo repite; él manda todo, para quien llegue después. */
-    const mineKey = 'j' + born.toString(36), facts = new Map(); let vitalSent = '', tally = 0, factSent = '', factAt = -1e9, war = null, talk = null;
+    const mineKey = 'j' + born.toString(36), facts = new Map(); let herdSent = null; let vitalSent = '', tally = 0, factSent = '', factAt = -1e9, war = null, talk = null;
     const newer = (n, by, f) => !f || n > f.n || n === f.n && by < f.by;
     // Lo que le contesta un vecino a alguien: quién es, cómo le dice y qué dijo. Si no tiene esa forma, se ignora.
     const heardSay = g => Array.isArray(g) && g.length === 3 && g.every(v => typeof v === 'string') && g[0].length <= 60 && g[1].length <= 60 && g[2] && g[2].length <= SAYS ? {id: g[0], who: g[1], text: g[2]} : null; let spoke = null;
@@ -102,7 +102,7 @@
     function tell() { owed = false; if (!mine || dead) return; if (now() - told < 400) { owed = true; return; } told = now(); if (mute) return; const o = {m: mineMark, h: mine}; count(o); Promise.resolve(room.emit('ficha', o)).catch(error => { if (error?.code === 'not_permitted') { mute = true; push({F: ficha(mine, THIN)}); } }); }
     function learn(m, data, id) { const h = data && typeof data === 'object' ? ficha(data) : null; if (!h || typeof id !== 'string' || m.mark === id) return; m.ficha = h; m.mark = id; change(); }
     function hear(p) {
-      const v = p.presence || {}, m = mate(p.peer), was = m.paused, knew = m.want; if (typeof v.m === 'string') m.want = v.m.slice(0, 12); m.paused = !!v.z; if (m.rawFacts !== v.f) { m.rawFacts = v.f; hearFacts(m, v.f); } m.vital = Array.isArray(v.h) && v.h.length === 4 && v.h.every(Number.isFinite) ? v.h : null; m.war = v.D && typeof v.D === 'object' ? v.D : null; m.talk = typeof v.y === 'string' ? v.y : null; if (m.rawSaid !== v.g) { m.rawSaid = v.g; m.said = heardSay(v.g); } if (Array.isArray(v.q) && v.q.includes(self) && m.last !== p) tell(); if (Number.isFinite(v.b)) m.born = v.b; if (Array.isArray(v.c) && Number.isFinite(v.c[0])) m.air = {minute: v.c[0], kind: SKIES[v.c[1]] || 'auto'};
+      const v = p.presence || {}, m = mate(p.peer), was = m.paused, knew = m.want; if (typeof v.m === 'string') m.want = v.m.slice(0, 12); m.paused = !!v.z; if (m.rawFacts !== v.f) { m.rawFacts = v.f; hearFacts(m, v.f); } m.vital = Array.isArray(v.h) && v.h.length === 4 && v.h.every(Number.isFinite) ? v.h : null; m.war = v.D && typeof v.D === 'object' ? v.D : null; m.talk = typeof v.y === 'string' ? v.y : null; m.herd = Array.isArray(v.g) ? v.g : null; if (m.rawSaid !== v.g) { m.rawSaid = v.g; m.said = heardSay(v.g); } if (Array.isArray(v.q) && v.q.includes(self) && m.last !== p) tell(); if (Number.isFinite(v.b)) m.born = v.b; if (Array.isArray(v.c) && Number.isFinite(v.c[0])) m.air = {minute: v.c[0], kind: SKIES[v.c[1]] || 'auto'};
       if (v.F && m.mark !== m.want) learn(m, v.F, m.want); const s = unpack(v.e); if (s) { stats.heard++; if (m.track.push(s, now())) m.seen = now(); else if (!m.track.last) m.seen = now(); } if (was !== m.paused || knew !== m.want) change();
     }
     offs.push(room.onPeers(({peers, joined, left}) => {
@@ -140,6 +140,8 @@
       vital(v) { const s = v.join(); if (s === vitalSent || dead) return; vitalSent = s; push({h: v}); }, war(s) { if (s === null && !war) return; war = s; if (s?.x && bytes({...hung, D: s}) > 3800) s = {...s, x: s.x.slice(-2)}; push({D: s}); }, get fighting() { return !!war; }, say(g) { const s = g ? g.map((v, i) => String(v).slice(0, i === 2 ? SAYS : 60)) : null, k = s?.join('|') || null; if (k === spoke || dead) return; spoke = k; push({g: s}); }, talk(id) { if (id === talk) return; talk = id; push({y: id}); },
       wear(h) { const o = ficha(h), id = mark(o); if (id === mineMark) return; mine = o; mineMark = id; told = -1e9; push({m: id, ...(mute && {F: ficha(mine, THIN)})}); tell(); },
       move(me, more) { state = pack(me, more); shareFacts(); return send(); },
+      // Los animales de la granja: los mueve quien entró primero a este lugar y los demás ven lo mismo.
+      herd(v) { const s = v && JSON.stringify(v); if (s === herdSent || dead) return; herdSent = s; push({g: v}); },
       sky(minute, kind) { air = [Math.floor(minute), max(0, SKIES.indexOf(kind))]; },
       pause(v) { if (paused === !!v || dead) return; paused = !!v; push({z: paused ? 1 : null}); if (!paused) send(true); },
       status(m) { return m.paused ? 'pausa' : now() - max(m.track.heard, m.seen) > QUIET ? 'mudo' : m.track.last ? 'aqui' : 'llega'; },
