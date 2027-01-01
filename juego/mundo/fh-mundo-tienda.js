@@ -76,7 +76,7 @@
   };
   for (const [good, p] of Object.entries(Ropero.PIECES)) if (p.fold) FIG[good] = () => FOLD[p.fold](p.color, p.color2, p.magic ? 'tela' : 'cuero');
   // En el estante la armadura va doblada como un jubón; la de verdad se ve al probársela.
-  for (const good of Object.keys(Arnes.goods)) FIG[good] = () => FOLD.camisa(...({ligera: ['#6a4630', '#8a6a4a'], media: ['#8d949a', '#5a3d2c'], pesada: ['#aeb4ba', '#6f767c']})[Arnes.type(Arnes.of(good))], 'cuero');
+  for (const good of Object.keys(Arnes.goods)) { const {slot, id} = Arnes.of(good), t = Arnes.type(slot, id); FIG[good] = () => FOLD[{pecho: 'camisa', casco: 'casco', piernas: 'pantalon', guantes: 'guantes', botas: 'botas'}[slot]](...({ligera: ['#6a4630', '#8a6a4a'], media: ['#8d949a', '#5a3d2c'], pesada: ['#aeb4ba', '#6f767c']})[t], t === 'ligera' ? 'cuero' : 'metal'); }
   const figure = good => { const f = FIG[good]; return f ? f() : C.goods('caja'); };
   // Lo que se ve de cada producto: se reparte lo que queda entre sus lugares, primero uno en cada uno.
   function shown(slots, stock) { const seen = {}, out = [], most = max(0, ...slots.map(s => s.units.length)); for (let k = 0; k < most; k++) for (const s of slots) if (k < s.units.length) { const n = seen[s.good] = (seen[s.good] || 0) + 1; if (n <= (stock[s.good] || 0)) out.push({slot: s, k, at: s.units[k]}); } return out; }

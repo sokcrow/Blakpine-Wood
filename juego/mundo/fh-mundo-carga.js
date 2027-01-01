@@ -53,7 +53,7 @@
   const ARMS = Object.freeze({club: 2, dagger: 1, greatclub: 10, handaxe: 2, javelin: 2, 'light-hammer': 2, mace: 4, quarterstaff: 4, sickle: 2, spear: 3, 'light-crossbow': 5, dart: .25, shortbow: 2, sling: 0, battleaxe: 4, flail: 2, glaive: 6, greataxe: 7, greatsword: 6, halberd: 6, lance: 6, longsword: 3, maul: 10, morningstar: 4, pike: 18, rapier: 2, scimitar: 3, shortsword: 2, trident: 4, 'war-pick': 2, warhammer: 2, whip: 3, blowgun: 1, 'hand-crossbow': 3, 'heavy-crossbow': 18, longbow: 2, net: 3});
   const LANTERN = 2, r1 = v => Math.round(v * 10) / 10;
   // Lo que pesa lo que trae puesto (la mitad de lo que marca la báscula). away: piezas que dejó en otro lado.
-  const worn = (h = {}, away = {}) => ((own(ARMOR, h.armorId) || 0) * (away.peto ? 0 : 1) + (away.armas ? 0 : (h.weaponId ? own(ARMS, h.weaponId) ?? 3 : 0) + (h.shield ? SHIELD : 0)) + LANTERN) / 2;
+  const worn = (h = {}, away = {}) => (Arnes.weigh(h) * (away.peto ? 0 : 1) + (away.armas ? 0 : (h.weaponId ? own(ARMS, h.weaponId) ?? 3 : 0) + (h.shield ? SHIELD : 0)) + LANTERN) / 2;
   // Cuánto puede. big: razas de complexión poderosa, que cuentan como una talla más; tiny: diminutas.
   const limits = (str = 10, big = false) => { const k = big ? 2 : 1; return {light: str * 5 * k, heavy: str * 10 * k, top: str * 15 * k}; };
   const strain = (lb, L) => lb > L.heavy ? {id: 'mucho', slow: 20, text: 'Muy cargado: 20 pies menos y desventaja en lo que pide cuerpo'} : lb > L.light ? {id: 'carga', slow: 10, text: 'Cargado: 10 pies menos'} : {id: 'bien', slow: 0, text: 'Vas ligero'};
@@ -130,7 +130,8 @@
       },
       save: () => ({...(who.length && {who: [...who]}), bags: {...bags}, on: {...on}, items: items.map(({good, n, bag, x, y, r}) => ({good, n, bag, x, y, r: r ? 1 : 0}))})
     };
-    if (saved && typeof saved === 'object') { if (Array.isArray(saved.who)) who = saved.who.filter(n => typeof n === 'string').slice(-12); if (saved.on && typeof saved.on === 'object') for (const g of Abrigo.tidy(Object.values(saved.on))) on[Abrigo.PIECES[g].slot] = g; if (saved.bags && typeof saved.bags === 'object') for (const s in SLOTS) bags[s] = own(BAGS, saved.bags[s])?.slot === kind(s) ? saved.bags[s] : null; for (const t of Array.isArray(saved.items) ? saved.items : []) if (t && own(THINGS, t.good) && Number.isInteger(t.n) && t.n > 0 && t.n <= thing(t.good).stack && can(t.good, t.n, t.bag, t.x, t.y, !!t.r)) items.push({id: serial++, good: t.good, n: t.n, bag: t.bag, x: t.x, y: t.y, r: !!t.r}); }
+    if (saved && typeof saved === 'object') { if (Array.isArray(saved.who)) who = saved.who.filter(n => typeof n === 'string').slice(-12); if (saved.on && typeof saved.on === 'object') for (const g of Abrigo.tidy(Object.values(saved.on))) on[Abrigo.PIECES[g].slot] = g; if (saved.bags && typeof saved.bags === 'object') for (const s in SLOTS) bags[s] = own(BAGS, saved.bags[s])?.slot === kind(s) ? saved.bags[s] : null; for (const t of Array.isArray(saved.items) ? saved.items : []) if (t && own(THINGS, t.good) && Number.isInteger(t.n) && t.n > 0 && t.n <= thing(t.good).stack && can(t.good, t.n, t.bag, t.x, t.y, !!t.r)) items.push({id: serial++, good: t.good, n: t.n, bag: t.bag, x: t.x, y: t.y, r: !!t.r});
+      for (const g of Object.values(saved.on || {})) if (own(Abrigo.PIECES, g)?.slot === 'casco') me.add(g, 1); } // los cascos se usaban como ropa: ahora van con la armadura
     return me;
   }
   // Un montón guardado que venga roto no se pierde entero: se queda lo que se entiende.
