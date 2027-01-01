@@ -785,7 +785,7 @@
   /* Casa de entramado. Se describe con medidas y opciones; devuelve sus partes por separado para poder abrirla como casa de muñecas. */
   const KEEPS = /^(baul|soporte|table|banco_taller)$/; // donde se puede dejar el equipo
   const trustedRawThresholdBuilders=new WeakSet();
-  function house({thresholdSupports, adaptiveThreshold, privateWindows = false, x, z, y = 0, yaw = 0, w = 7, d = 6, floors = 1, high = 2.7, pitch = .78, doors = [{side: 0, at: .5}], windows = [], ivy = [], ladder = null, chimney = true, seed = 1, tone = '#d9c7a0', roof = '#8a5a3c', open = false, table = true, inside = 'plano', furnish = null, vuelo = 0, buhardas = [], cumbre = 'x', roseton = false, contrafuertes = [], postigos = true, hogar = null, tabiques = [], rooms = [], traje = null, hondo = 0, baja = null, pegada = [], adorno = null, humo = null, alza = null, torrecilla = false, espadana = false} = {}, thresholdTerrain, adaptiveBuilder) {
+  function house({thresholdSupports, adaptiveThreshold, privateWindows = false, x, z, y = 0, yaw = 0, w = 7, d = 6, floors = 1, high = 2.7, pitch = .78, doors = [{side: 0, at: .5}], windows = [], ivy = [], ladder = null, chimney = true, seed = 1, tone = '#d9c7a0', roof = '#8a5a3c', open = false, table = true, inside = 'plano', furnish = null, vuelo = 0, buhardas = [], cumbre = 'x', roseton = false, contrafuertes = [], postigos = true, hogar = null, tabiques = [], rooms = [], traje = null, hondo = 0, baja = null, pegada = [], adorno = null, humo = null, alza = null, torrecilla = false, espadana = false, caracol = null, mueve = null, id = null} = {}, thresholdTerrain, adaptiveBuilder) {
     if(adaptiveThreshold!==undefined&&(!trustedRawThresholdBuilders.has(adaptiveBuilder)||thresholdSupports!==undefined||floors!==1||adaptiveThreshold?.index!==0||doors[0]?.side!==0||doors[0]?.leaf===false))throw new RangeError("raw threshold native authorization");
     const leaves = [], inward = (A, B) => { const w = hypot(B[0] - A[0], B[1] - A[1]), n = [(B[1] - A[1]) / w, -(B[0] - A[0]) / w]; return (x - A[0]) * n[0] + (z - A[1]) * n[1] >= 0 ? 1 : -1; }; // opens: 'dentro', 'fuera' o los dos lados
     // Sin traje, la casa se levanta como siempre (fh-mundo-casas: viste() se lo pone).
@@ -916,12 +916,12 @@
     /* Techo a dos aguas: dos losas por las que se puede caminar, y los triángulos de los lados. cumbre: hacia dónde corre el caballete.
        A lo largo (L) va el caballete; a lo ancho (A), las aguas, centradas en c por si el piso de arriba vuela. */
     const over = .45, turn = cumbre === 'z', L = turn ? DV : W, A = turn ? W : D + vuelo / 2, c = turn ? 0 : vuelo / 2, R = (l, q) => turn ? P(q + c, l) : P(l, q + c), ridge = plano ? .7 : A * pitch, V = (l, q, h) => { const p = R(l, q); return [p[0], h, p[1]]; }, sheet = (pts, up) => F.solid([pts, pts.map(p => [p[0], p[1] + up, p[2]]), ...pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return [p, q, [q[0], q[1] + up, q[2]], [p[0], p[1] + up, p[2]]]; })], T ? {mat: plano ? 'encalado' : T.techo, tint: T.tinte} : {mat: 'teja', tint: roof});
-    let cima = null;
+    let cima = null; const repique = [];
     if (T && !open) {
       const put = l => part.roof.push(...l);
       if (plano) put(K.azotea({P, W, D: D + vuelo / 2, c: vuelo / 2, top, T, yaw}));
       else {
-        cima = K.techo({V, L, A, top, pitch, T, over, roseton, lados: pegada.length ? (turn ? {q: [party(3), party(1)], l: [party(0), party(2)]} : {l: [party(3), party(1)], q: [party(0), party(2)]}) : null}); put(cima.out); part.shell.push(...cima.luces); if (alza) { const q = K.oficios.alza({P, W, D, top, pitch, T, yaw, w: alza.w, sube: alza.sube, caida: alza.pitch, crucero: alza.crucero}); put(q.out); put(q.luces); } if (torrecilla) { const q = R(0, 0); put(K.oficios.torrecilla({x: q[0], z: q[1], y: cima.apex, yaw, T})); } if (espadana) { const q = R(L - .05, 0); put(K.oficios.cosas.espadana({x: q[0], y: cima.apex - .75, z: q[1], yaw: yaw + (turn ? 0 : PI / 2), tint: T.piedra})); }
+        cima = K.techo({V, L, A, top, pitch, T, over, roseton, lados: pegada.length ? (turn ? {q: [party(3), party(1)], l: [party(0), party(2)]} : {l: [party(3), party(1)], q: [party(0), party(2)]}) : null}); put(cima.out); part.shell.push(...cima.luces); if (alza) { const q = K.oficios.alza({P, W, D, top, pitch, T, yaw, w: alza.w, sube: alza.sube, caida: alza.pitch, crucero: alza.crucero}); put(q.out); put(q.luces); } if (torrecilla) { const q = R(0, 0); put(K.oficios.torrecilla({x: q[0], z: q[1], y: cima.apex, yaw, T})); repique.push({at: [q[0], cima.apex + 1.98, q[1]], talla: .55}); } if (espadana) { const q = R(L - .05, 0); put(K.oficios.cosas.espadana({x: q[0], y: cima.apex - .75, z: q[1], yaw: yaw + (turn ? 0 : PI / 2), tint: T.piedra})); repique.push({at: [q[0], cima.apex + .27, q[1]], talla: .55}); }
         if (floors === 1 && !turn && !roseton) for (const o of doors) if (!(o.side % 2) && o.leaf !== false && T.zaguan && !T.corte) { const m = o.side === 2 ? 1 : -1; put(K.zaguan({V, A, top, pitch, T, l: (o.at - .5) * 2 * W * -m, m, th: cima.th})); }
       }
     }
@@ -944,6 +944,8 @@
     }
     if (T && adorno) part.shell.push(...K.oficios.adornos({lista: adorno, P, W, D, y, hace: things}));
     if (T && humo) for (const g of humo) { const c = P(g.x, g.z); part.inside.push(...K.oficios.ducto({x: c[0], z: c[1], y, yaw, high, hasta: g.hasta, T})); part.roof.push(...K.tiro({x: c[0], z: c[1], yaw, top: top - .2, alto: ridge + .2, T})); }
+    const moviles = [], usos = []; for (const q of repique) { moviles.push({kind: 'campana', ...q, yaw, list: K.oficios.cosas.campana({x: 0, y: 0, z: 0, s: q.talla})}); usos.push({kind: 'campana', ...q}); }
+    for (const o of T && mueve || []) { const u = o.x ?? 0, p = P(u, o.z), g = yaw + (o.yaw || 0); moviles.push({...o, at: [p[0], y + o.y, p[1]], yaw: g, list: K.oficios.cosas[o.kind]({...o, x: 0, y: 0, z: 0, yaw: 0})}); } if (T && caracol) { const q = K.oficios.caracol({P, W, D, y, high, yaw, T, ...caracol}); for (const k of ['inside', 'floor', 'roof', 'shell']) part[k].push(...q[k]); moviles.push(...q.moviles); usos.push(...q.usos); }
     for (const v of contrafuertes) for (const m of [-1, 1]) { const u = (v - .5) * 2 * L, H = top - y, bl = (k, w1, y0, h) => { const p = R(u, m * (A + .16 + k / 2)), q = turn ? [k, w1] : [w1, k]; part.shell.push(F.box(p[0], y0, p[1], q[0], h, q[1], yaw, {...stone})); }; bl(.85, .62, y - .5, H * .42 + .5); bl(.55, .54, y + H * .42, H * .38); }
     // Los sólidos de cierre quedan fuera de los grupos que recorta la cámara.
     const colliders = [], capBottom = top - .10, capTop = top + .08;
@@ -982,7 +984,7 @@
       const mesa = furnish.find(o => o.kind === 'table' && !o.floor), cama = furnish.find(o => o.kind === 'cama' && !(o.yaw)), alcoba = cama && {x: cama.x - Math.sign(cama.x) * .95, z: cama.z + .2, floor: cama.floor, yaw: PI / 2};
       part.inside.push(...K.adentro({P, W, D, DV, y, high, floors, yaw, seed: T.adentro, T, ocupa, mesa, alcoba: alcoba && abs(alcoba.x) < W - .6 ? alcoba : null}));
     }
-    for (const s of seats) s.room = roomAt(s.at[0], s.at[1], s.y + .3)?.id || null; return {kind: 'casa', shutters, rooms, roomAt, glows, part, colliders, leaves, seats, stores, slots, keep, hearths, spots, center: [x, z], yaw, half: [W, D], vuelo, y, top, ridge: top + ridge, floors, high};
+    for (const s of seats) s.room = roomAt(s.at[0], s.at[1], s.y + .3)?.id || null; return {kind: 'casa', id, moviles, usos, shutters, rooms, roomAt, glows, part, colliders, leaves, seats, stores, slots, keep, hearths, spots, center: [x, z], yaw, half: [W, D], vuelo, y, top, ridge: top + ridge, floors, high};
   }
 
   const wood = {mat: 'madera', tint: '#8a6440'}, plank = {mat: 'tabla', tint: '#a9784c'}, top = {mat: 'madera', tint: '#d8b27a'};
