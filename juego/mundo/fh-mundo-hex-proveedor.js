@@ -13,6 +13,7 @@
   const calibrationId = "eirden21-scale4687.5-v2";
   const prefix = "campo-v1/" + calibrationId + "/";
   const nodePrefix = "campo-nodo-v2/" + calibrationId + "/";
+  const pointPrefix = "campo-punto-v1/" + calibrationId + "/";
   const sourceHash = "9e7cb3e05c39d3dd98326c3c32fc83baca57516a6b398c2a8c7c6e487d17a969";
   const scale = 4687.5;
   const originX = 80, originY = 72;
@@ -137,16 +138,18 @@
       check(node.x === point.x && node.z === point.z, "posición del nodo");
     }
 
-    function prepare({ position, fromNodeId = null, q, r, toNodeId = null }) {
+    function prepare({ position, fromNodeId = null, q, r, toNodeId = null, metricPoint = null }) {
       const start = { x: position?.x, z: position?.z };
       bounds(start);
       checkNode(fromNodeId, start);
       const current = hex.metricToAxial(start.x, start.z);
       const distance = hex.hexDistance(current, { q, r });
-      check(distance === 1 || (distance === 0 && toNodeId !== null), "hexágono no vecino");
-      const end = toNodeId === null ? hex.axialToMetric(q, r) : nodePosition(toNodeId);
+      const targetedPoint=metricPoint!==null;
+      check(!targetedPoint||(toNodeId===null&&Object.keys(metricPoint).sort().join(",")==="x,z"&&Number.isFinite(metricPoint.x)&&Number.isFinite(metricPoint.z)), "punto métrico");
+      check(distance === 1 || (distance === 0 && (toNodeId !== null||targetedPoint)), "hexágono no vecino");
+      const end = targetedPoint ? {x:metricPoint.x,z:metricPoint.z} : toNodeId === null ? hex.axialToMetric(q, r) : nodePosition(toNodeId);
       bounds(end);
-      if (toNodeId !== null) {
+      if (toNodeId !== null||targetedPoint) {
         const target = hex.metricToAxial(end.x, end.z);
         check(target.q === q && target.r === r, "hexágono del nodo");
         check(start.x !== end.x || start.z !== end.z, "distancia nula");
@@ -154,8 +157,8 @@
       validateTerrain(sampler, start, end);
 
       const values = [start.x, start.z, fromNodeId, q, r, toNodeId];
-      if (toNodeId !== null) values.push(end.x, end.z);
-      const id = (toNodeId === null ? prefix : nodePrefix) + JSON.stringify(values);
+      if (toNodeId !== null||targetedPoint) values.push(end.x, end.z);
+      const id = (targetedPoint?pointPrefix:toNodeId === null ? prefix : nodePrefix) + JSON.stringify(values);
       return { version: 1, id, calibrationId, fromNodeId, toNodeId,
         polyline: [start, end], checkpoints: [] };
     }
@@ -163,14 +166,14 @@
     // La precarga es externa. Restaurar vuelve a verificar todo el tramo en caché.
     function routeById(id) {
       check(typeof id === "string", "identificador");
-      const targeted = id.startsWith(nodePrefix);
-      check(targeted || id.startsWith(prefix), "identificador");
-      const values = JSON.parse(id.slice(targeted ? nodePrefix.length : prefix.length));
-      check(Array.isArray(values) && values.length === (targeted ? 8 : 6) &&
+      const targeted = id.startsWith(nodePrefix),pointed=id.startsWith(pointPrefix);
+      check(targeted || pointed || id.startsWith(prefix), "identificador");
+      const values = JSON.parse(id.slice(pointed?pointPrefix.length:targeted ? nodePrefix.length : prefix.length));
+      check(Array.isArray(values) && values.length === (targeted||pointed ? 8 : 6) &&
         (values[5] !== null) === targeted, "identificador");
-      const [x, z, fromNodeId, q, r, toNodeId] = values;
+      const [x, z, fromNodeId, q, r, toNodeId,endX,endZ] = values;
       // prepare recalcula el extremo real y la comparación canónica exige ambas coordenadas exactas.
-      const route = prepare({ position: { x, z }, fromNodeId, q, r, toNodeId });
+      const route = prepare({ position: { x, z }, fromNodeId, q, r, toNodeId,...(pointed?{metricPoint:{x:endX,z:endZ}}:{}) });
       check(route.id === id, "identificador no canónico");
       return route;
     }

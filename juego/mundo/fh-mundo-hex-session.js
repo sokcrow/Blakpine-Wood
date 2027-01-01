@@ -13,6 +13,7 @@
   const calibrationId = "eirden21-scale4687.5-v2";
   const prefix = "campo-v1/" + calibrationId + "/";
   const nodePrefix = "campo-nodo-v2/" + calibrationId + "/";
+  const pointPrefix = "campo-punto-v1/" + calibrationId + "/";
   const identity = { worldId: "eirden", atlasVersion: "1" };
   const maxRoutes = 16;
   const maxTiles = 16;
@@ -26,11 +27,11 @@
 
   function decode(id) {
     check(typeof id === "string" && id.length <= 1024, "identificador");
-    const targeted = id.startsWith(nodePrefix);
-    check(targeted || id.startsWith(prefix), "prefijo");
-    const payload = id.slice(targeted ? nodePrefix.length : prefix.length);
+    const targeted = id.startsWith(nodePrefix),pointed=id.startsWith(pointPrefix);
+    check(targeted || pointed || id.startsWith(prefix), "prefijo");
+    const payload = id.slice(pointed?pointPrefix.length:targeted ? nodePrefix.length : prefix.length);
     const values = JSON.parse(payload);
-    check(Array.isArray(values) && values.length === (targeted ? 8 : 6) &&
+    check(Array.isArray(values) && values.length === (targeted||pointed ? 8 : 6) &&
       (values[5] !== null) === targeted && JSON.stringify(values) === payload, "formato");
     return values;
   }
@@ -73,7 +74,7 @@
     }
 
     for (let i = 0; i < ids.length; i++) {
-      const [x, z, from, q, r, to, endX, endZ] = decode(ids[i]);
+      const [x, z, from, q, r, to, endX, endZ] = decode(ids[i]),pointed=ids[i].startsWith(pointPrefix);
       const start = raster(x, z);
       if (from !== null) {
         const origin = nodePosition(from);
@@ -81,9 +82,9 @@
       }
       check(Number.isSafeInteger(q) && Number.isSafeInteger(r), "coordenadas axiales");
       const distance = hex.hexDistance(hex.metricToAxial(x, z), { q, r });
-      check(distance === 1 || (distance === 0 && to !== null), "hexágono no vecino");
-      const end = to === null ? hex.axialToMetric(q, r) : nodePosition(to);
-      if (to !== null) {
+      check(distance === 1 || (distance === 0 && (to !== null||pointed)), "hexágono no vecino");
+      const end = pointed?{x:endX,z:endZ}:to === null ? hex.axialToMetric(q, r) : nodePosition(to);
+      if (to !== null||pointed) {
         check(end.x === endX && end.z === endZ && (x !== endX || z !== endZ), "destino");
         const target = hex.metricToAxial(end.x, end.z);
         check(target.q === q && target.r === r, "hexágono del nodo");
@@ -198,7 +199,7 @@
       }
     }
 
-    async function prepareRoute({ q, r, toNodeId = null }, requestSignal) {
+    async function prepareRoute({ q, r, toNodeId = null, metricPoint=null }, requestSignal) {
       function checkActive() {
         signal?.throwIfAborted();
         requestSignal?.throwIfAborted();
@@ -217,11 +218,13 @@
       const origin = nodeId == null ? null : provider.nodePosition(nodeId);
       const from = origin?.x === x && origin.z === z ? nodeId : null;
       const values = [x, z, from, q, r, toNodeId];
-      if (toNodeId !== null) {
+      const pointed=metricPoint!==null;check(!pointed||(toNodeId===null&&Object.keys(metricPoint).sort().join(",")==="x,z"&&Number.isFinite(metricPoint.x)&&Number.isFinite(metricPoint.z)),"punto métrico");
+      if(pointed)values.push(metricPoint.x,metricPoint.z);
+      else if (toNodeId !== null) {
         const end = provider.nodePosition(toNodeId);
         values.push(end.x, end.z);
       }
-      const id = (toNodeId === null ? prefix : nodePrefix) + JSON.stringify(values);
+      const id = (pointed?pointPrefix:toNodeId === null ? prefix : nodePrefix) + JSON.stringify(values);
       const ids = routeIds(snapshot);
       ids.add(id);
       const tiles = routeTiles([...ids], context);

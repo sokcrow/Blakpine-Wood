@@ -457,7 +457,7 @@
     let pace, duration, previewHit;
     let preparing = false, committing = false, stale = false;
     let closeRequested = false;
-    let actions, rail, localCurrentButton, localDmButton, localPick=null,localPlay=null;
+    let actions, rail, localCurrentButton, localDmButton, localPick=null,localPlay=null,metricButton,metricPick=null;
 
     function layoutPilot() {
       const width = panel.clientWidth;
@@ -591,6 +591,7 @@
       advance.disabled = failed || stale || preparing || committing || snapshot.progress?.status !== "moving";
       if(localCurrentButton)localCurrentButton.disabled=!canExploreCurrent();
       if(localDmButton)localDmButton.disabled=!canChoose()||!localPick;
+      if(metricButton)metricButton.disabled=!canChoose()||!metricPick;
     }
 
     function showProgress(receipt) {
@@ -617,6 +618,8 @@
       }
     }
 
+    function metricSelection(hit){if(!hit||!Number.isFinite(hit.x)||!Number.isFinite(hit.z)||!Number.isSafeInteger(hit.q)||!Number.isSafeInteger(hit.r))return null;const {q,r,x,z}=hit,c=area.getCell(q,r),a=hex.metricToAxial(x,z);if(!c.visible||!c.known||c.authorized===false||c.water||a.q!==q||a.r!==r||hex.hexDistance(area.center,{q,r})>1||(x===area.point.x&&z===area.point.z))return null;return Object.freeze({q,r,toNodeId:null,metricPoint:Object.freeze({x,z})});}
+    function choosePoint(){if(!canChoose()||!metricPick)return;selection=metricPick;previewHit=null;choices.hidden=true;choices.textContent="";const p=selection.metricPoint,d=Math.hypot(p.x-area.point.x,p.z-area.point.z);info.textContent="Punto exacto elegido · "+d.toFixed(2)+" m · confirma la ruta para viajar.";controls();}
     function choose(hit, description) {
       previewHit = description ? hit : null;
       selection = null;
@@ -685,7 +688,7 @@
           const route = await journeyHandle.prepare({ ...selection }, signal);
           if (signal.aborted || failed) return;
           checkCurrent();
-          if (!route?.id || (route.toNodeId ?? null) !== selection.toNodeId) throw new Error("Ruta incompatible");
+          if (!route?.id || (route.toNodeId ?? null) !== selection.toNodeId||selection.metricPoint&&(route.polyline?.at(-1)?.x!==selection.metricPoint.x||route.polyline?.at(-1)?.z!==selection.metricPoint.z)) throw new Error("Ruta incompatible");
           routeId = route.id;
         }
         preparing = false;
@@ -710,7 +713,7 @@
         updateHeader(area.away);
         if (closeRequested) return;
         selection = null;
-        previewHit = null;
+        previewHit = null;metricPick=null;
         choices.hidden = true;
         showProgress(receipt);
         info.textContent = begin ? "Ruta confirmada." : "Viaje actualizado.";
@@ -799,7 +802,7 @@
         const hit = view.pick(x * canvas.clientWidth / rect.width, y * canvas.clientHeight / rect.height);
         const description = preview(hex, area, hit, pilot ? moveAction() : null);
         info.textContent = description || hint;
-        if (pilot) {localPick=localPreviewDm&&hit&&Number.isFinite(hit.x)&&Number.isFinite(hit.z)?{x:hit.x,z:hit.z}:null;choose(hit, description);}
+        if (pilot) {localPick=localPreviewDm&&hit&&Number.isFinite(hit.x)&&Number.isFinite(hit.z)?{x:hit.x,z:hit.z}:null;metricPick=metricSelection(hit);choose(hit, description);if(metricPick&&!description)info.textContent="Punto dentro del HEX actual; puedes preparar un viaje local."; }
       } catch {
         fail();
       }
@@ -919,6 +922,7 @@
           updateEstimate();
           confirm.type = advance.type = "button";
           confirm.addEventListener("click", () => transact(true));
+          metricButton=append(actions,"button",back.style.cssText,"Viajar al punto elegido");metricButton.type="button";metricButton.addEventListener("click",choosePoint);
           advance.addEventListener("click", () => transact(false));
           if(typeof localPreview==="function"){
             localCurrentButton=append(actions,"button",back.style.cssText,"Explorar HEX actual (preparar)");localCurrentButton.type="button";localCurrentButton.addEventListener("click",()=>prepareLocalPreview(false));
