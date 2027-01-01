@@ -404,13 +404,22 @@
   const AFUERA = new Set(['pozo', 'puesto', 'teatro', 'astillero']);
   function house(P, L, ground) {
     if (AFUERA.has(L.use)) return null; const own = L.uso ? L.uso : L.use === 'mansion' || L.use === 'palacio' ? 'rica' : L.use === 'granja' ? 'granja' : L.use === 'tienda' ? 'tienda' : L.use === 'taller' ? 'taller' : null, row = L.left != null || L.right != null, kind = own || (row || L.w < 7 && L.d > 8 && P.districts[L.district]?.kind !== 'campesino' && L.floors > 1 ? 'hilera' : L.floors > 1 ? 'alta' : 'casa');
-    const pegada = []; if (L.left != null) pegada.push(3); if (L.right != null) pegada.push(1); const flat = L.fall > 1.7;
+    const pegada = []; if (L.left != null) pegada.push(3); if (L.right != null) pegada.push(1);
     return {id: 'l' + L.id, seed: (P.seed * 7919 + L.id * 31) % 1e9, n: L.id, uso: kind, pueblo: P.type + P.seed + ':' + (L.district ?? 'afuera'), clima: P.climate, ...(P.culture && {cultura: P.culture}), tam: L.tam || (row || own === 'tienda' || own === 'taller' ? 'grande' : L.w > 9.3 ? 'grande' : L.w > 6.8 ? 'mediana' : 'chica'), ...(L.oficio && {oficio: L.oficio}), ...(L.variante && {variante: L.variante}), ...(L.duerme && {duerme: L.duerme}),
-      pisos: clamp(L.floors || 1, 2, 4), pegada, frente: L.w, fondo: max(6.5, L.d), x: L.x, z: L.z, yaw: L.yaw, suelo: flat || !ground ? () => L.y : ground};
+      pisos: clamp(L.floors || 1, 2, 4), pegada, frente: L.w, fondo: max(6.5, L.d), x: L.x, z: L.z, yaw: L.yaw, suelo: ground || (() => L.y)};
   }
   /* Levanta la casa de un lote con el motor de casas y la recorre hasta la orilla de la calle. Da lo mismo que FHMundoCasas.arma, o null si ese lote no es una casa (pozo, teatro…). */
+  /* Si el lote cae más de lo que aguanta una casa, el piso se arma como terraza: al ras del punto más alto. Nada queda en el aire:
+     el cimiento baja hasta el punto más hondo, cada cosa de afuera va a su suelo y la puerta alta recibe peldaños hasta tocar tierra. */
   function raise(P, L, Casas, ground) {
-    const ask = house(P, L, ground); if (!ask) return null; let q = Casas.arma(ask); if (!q.ok) { ask.suelo = () => L.y; q = Casas.arma(ask); } if (!q.ok) return q; const gap = L.d / 2 - q.huella.z[1] + 1, off = -(q.huella.x[0] + q.huella.x[1]) / 2, [cx, cz] = [L.front[1], -L.front[0]]; if (gap > .25 && q.huella.z[1] > 0 || abs(off) > .25) { const g = gap > .25 ? gap : 0; ask.x += L.front[0] * g + cx * off; ask.z += L.front[1] * g + cz * off; q = Casas.arma(ask); if (!q.ok) { ask.suelo = () => L.y; q = Casas.arma(ask); } } return q;
+    const ask = house(P, L, ground); if (!ask) return null; const land = ground || (() => L.y); let top = -Infinity; const flat = () => { if (top === -Infinity) for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) top = max(top, land(L.x + L.u[0] * L.w * i / 8 + L.front[0] * L.d * j / 8, L.z + L.u[1] * L.w * i / 8 + L.front[1] * L.d * j / 8)); return top; };
+    const arma = () => { let q = Casas.arma(ask); if (!q.ok && ask.suelo !== flat) { ask.suelo = flat; q = Casas.arma(ask); } if (!q.ok && ask.uso !== 'casa' && L.w >= 6 && !L.oficio?.length) { /* un local que no da para tienda queda de casa */ ask.uso = 'casa'; ask.tam = 'chica'; delete ask.variante; q = Casas.arma(ask); } return q; }; let q = arma(); if (!q.ok) return q;
+    const gap = L.d / 2 - q.huella.z[1] + 1, off = -(q.huella.x[0] + q.huella.x[1]) / 2, [cx, cz] = [L.front[1], -L.front[0]]; if (gap > .25 && q.huella.z[1] > 0 || abs(off) > .25) { const g = gap > .25 ? gap : 0; ask.x += L.front[0] * g + cx * off; ask.z += L.front[1] * g + cz * off; q = arma(); if (!q.ok) return q; }
+    const pisa = (t, f) => { const u = L.front; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const a = (t.w / 2 + .2) * i / 6, v = (t.d / 2 + .2) * j / 6; f(land(t.x + u[1] * a + u[0] * v, t.z - u[0] * a + u[1] * v)); } }, casas = q.things.filter(t => t.kind === 'casa'); let sube = 0; for (const t of casas) { let hi = -Infinity; pisa(t, g => { hi = max(hi, g); }); sube = max(sube, hi + .03 - t.y); }
+    for (const t of q.things) if (t.kind === 'casa') { t.y += sube; let lo = t.y; pisa(t, g => { lo = min(lo, g); }); t.hondo = max(.6, t.y - lo + .35); } else if (ask.suelo === flat && t.x !== undefined) t.y = land(t.x, t.z);
+    // Hasta dónde baja la puerta: se sigue la calle hacia afuera hasta que el último peldaño pise tierra.
+    const c = q.things.find(t => t.kind === 'casa'), baja = (x, z) => { let y = land(x, z); if (!c) return y; const f = L.front, a = [f[1], -f[0]], p = (x - c.x) * a[0] + (z - c.z) * a[1], v = (x - c.x) * f[0] + (z - c.z) * f[1], o = abs(p) / c.w > abs(v) / c.d ? [a[0] * (p < 0 ? -1 : 1), a[1] * (p < 0 ? -1 : 1)] : [f[0] * (v < 0 ? -1 : 1), f[1] * (v < 0 ? -1 : 1)]; y = min(y, land(x + o[0] * .35, z + o[1] * .35)); for (let k = 0; k < 24; k++) { const n = ceil((c.y - y) / .2), g = land(x + o[0] * (.32 * n - .2), z + o[1] * (.32 * n - .2)); if (n < 2 || g > y - .02) break; y = g; } return y; };
+    return {...q, baja};
   }
 
   // Por zonas: cuadros de 64 m. near carga casas completas, far solo bultos; lo demás no existe en memoria.
