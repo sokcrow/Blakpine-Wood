@@ -984,7 +984,7 @@
       const libre = (o, a, b) => o && abs(o.x) < W - a && abs(o.z) < D - b && !tabiques.some(q => (q.floor || 0) === (o.floor || 0) && max(min(q.a[0], q.b[0]) - o.x, o.x - max(q.a[0], q.b[0])) < a - .1 && max(min(q.a[1], q.b[1]) - o.z, o.z - max(q.a[1], q.b[1])) < b - .1), mesa = furnish.find(o => o.kind === 'table' && !o.floor && !o.yaw && libre(o, 1.2, 1)), cama = furnish.find(o => o.kind === 'cama' && !(o.yaw)), alcoba = cama && {x: cama.x - Math.sign(cama.x) * .95, z: cama.z + .2, floor: cama.floor, yaw: PI / 2};
       part.inside.push(...K.adentro({P, W, D, DV, y, high, floors, yaw, seed: T.adentro, T, ocupa, mesa, alcoba: libre(alcoba, .55, .75) ? alcoba : null}));
     }
-    for (const s of seats) s.room = roomAt(s.at[0], s.at[1], s.y + .3)?.id || null; return {kind: 'casa', id, moviles, usos, shutters, rooms, roomAt, glows, part, colliders, leaves, seats, stores, slots, keep, hearths, spots, center: [x, z], yaw, half: [W, D], vuelo, y, top, ridge: top + ridge, floors, high};
+    for (const s of seats) s.room = roomAt(s.at[0], s.at[1], s.y + .3)?.id || null; return {kind: 'casa', id, mirador: !!(T && caracol), moviles, usos, shutters, rooms, roomAt, glows, part, colliders, leaves, seats, stores, slots, keep, hearths, spots, center: [x, z], yaw, half: [W, D], vuelo, y, top, ridge: top + ridge, floors, high};
   }
 
   const wood = {mat: 'madera', tint: '#8a6440'}, plank = {mat: 'tabla', tint: '#a9784c'}, top = {mat: 'madera', tint: '#d8b27a'};
