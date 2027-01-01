@@ -27,3 +27,26 @@ test('una partida de antes, sin nivel ni elecciones, sigue abriendo en nivel 1',
   const h = C.hero(C.reopen({...old, making})); assert.equal(h.level, 1); for (const k of ['str', 'dex', 'con', 'int', 'wis', 'cha']) assert.equal(h[k], old[k]);
 });
 test('elecciones inventadas o de otra clase no rompen nada', () => { const {f} = legal({classId: 'fighter', level: 12, pick: {subclass: 'lich', cantrips: ['nada'], mejora4: 'feat', dote4: 'constructor', asi6: ['zz', 'str']}}); assert.notEqual(f.subclassId, 'lich'); });
+test('subir de nivel, del 1 al 20, respeta lo ya escogido y lo que el reglamento deja', () => {
+  const P = require('../juego/rules/dnd/fh-dnd-progression.js'), T = require('../juego/rules/dnd/fh-dnd-rules-strings.js');
+  for (const classId of Object.keys(C.CLASS)) {
+    let h = C.hero(draft({classId}));
+    for (let level = 2; level <= 20; level++) {
+      const plan = C.levelPlan(h), where = `${classId} ${level}`; assert.ok(plan.now.character, `${where} ${plan.now.error}`);
+      // el motor de subida no deja estrenar estilo de combate en el nivel 2; la ficha completa sí lo acepta
+      if (level === 2 && ['paladin', 'ranger'].includes(classId)) plan.was.character.features.progression.config.choices.style = plan.now.input.progression.choices.style;
+      assert.doesNotThrow(() => P.advance(plan.was.character, plan.now.input, T), where); h = C.levelUp(h); assert.equal(h.level, level, where);
+    }
+    assert.equal(C.canLevel(h), false);
+  }
+});
+test('subir no pierde lo que trae, ni lo cambiado a mano, ni el aspecto', () => {
+  const made = C.hero(draft({classId: 'fighter', level: 3})), h = {...made, str: made.str + 2, coins: {gp: 77}, items: [{id: 'dagger', quantity: 3}], look: {skin: '#123456'}, athletics: 0, base: {...made.base, athletics: 0}, torpe: true}, up = C.levelUp(h, {mejora4: 'asi', asi4: ['con', 'con']});
+  assert.equal(up.level, 4); assert.equal(up.str, h.str); assert.equal(up.con, h.con + 2); assert.equal(up.athletics, 0); assert.deepEqual(up.coins, h.coins); assert.deepEqual(up.items, h.items); assert.deepEqual(up.look, h.look); assert.equal(up.torpe, true); assert.equal(up.weaponId, h.weaponId);
+  assert.equal(C.canLevel({name: 'Bruna', classId: 'fighter'}), false, 'los que vienen hechos no guardan elecciones');
+});
+test('quien sabe conjuros puede cambiar uno al subir, no dos', () => {
+  const h = C.hero(draft({classId: 'sorcerer', level: 4})), known = h.making.pick.spells, others = C.ficha(draft({classId: 'sorcerer', level: 4})).groups.find(g => g.key === 'spells').options.map(o => o.id).filter(id => !known.includes(id));
+  const one = C.levelUp(h, {spells: [others[0], ...known.slice(1)]}).making.pick.spells; assert.ok(one.includes(others[0]) && !one.includes(known[0]));
+  const two = C.levelUp(h, {spells: [others[0], others[1], ...known.slice(2)]}).making.pick.spells; for (const id of known) assert.ok(two.includes(id), id);
+});

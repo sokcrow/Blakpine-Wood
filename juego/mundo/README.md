@@ -5,7 +5,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | Archivo | Qué hace |
 |---|---|
 | `fh-mundo-forma.js` | Piezas sólidas (caja, poste, viga, roca, prisma), espacio, rayos, suelo, techo y empujes |
-| `fh-mundo-ficha.js` | La ficha del reglamento de quien se crea: nivel, especialización, mejoras, dotes y conjuros. No tiene reglas propias: pregunta a `rules/dnd`, llena lo no escogido y su motor de progresión revisa la ficha |
+| `fh-mundo-ficha.js` | La ficha del reglamento de quien se crea: nivel, especialización, mejoras, dotes y conjuros. No tiene reglas propias: pregunta a `rules/dnd`, llena lo no escogido y su motor de progresión revisa la ficha. Al subir de nivel en el juego (`levelUp` en el creador) lo ya escogido queda fijo y al héroe guardado solo se le suma la diferencia |
 | `fh-mundo-paso.js` | Caminar, saltar, pasar, trepar, colgarse, escalar, escaleras de mano, ventanas, puertas, agacharse, equilibrio y sigilo |
 | `fh-mundo-sitio.js` | Mide por dónde cabe un cuerpo, los huecos a ras del suelo y desde dónde se puede asomar |
 | `fh-mundo-puerta.js` | Puertas con bisagra: la hoja frena, tapa la vista y gira de verdad |

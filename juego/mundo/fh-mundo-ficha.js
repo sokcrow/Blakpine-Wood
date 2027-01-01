@@ -28,6 +28,7 @@
   const rank = id => { const i = LIKE.indexOf(id); return i < 0 ? LIKE.length : i; };
   const PREFER = {style: ['defense', 'dueling', 'archery', 'great-weapon-fighting'], pact: ['blade', 'tome', 'chain', 'talisman'], invocations: ['agonizing-blast', 'devils-sight', 'armor-of-shadows', 'repelling-blast', 'mask-of-many-faces'], metamagic: ['quickened', 'twinned', 'subtle', 'careful']};
 
+  const SWAP = 'Puedes cambiar uno de los que ya sabías: tócalo para quitarlo y escoge otro.';
   const feature = id => D.features[id]?.name;
   const spellName = id => CT.spellNames[id] || FT.spells?.[id] || D.spells[id]?.name || id.replace(/-/g, ' ');
   function spellInfo(id) { const s = D.spells[id]; if (!s) return ''; const head = `${s.level ? 'Nivel ' + s.level : 'Truco'} · ${SCHOOL[s.school] || s.school}${s.concentration ? ' · concentración' : ''}`; let text = ''; try { text = H?.brief(id) || ''; } catch { /* sin resumen */ } return {head, text}; }
@@ -43,16 +44,27 @@
 
   /* d: borrador del creador (clase, raza, trasfondo, números, level, pick). peoples: el pueblo propio de este mundo, si lo es.
    * Devuelve las elecciones que tocan (groups), lo que quedó puesto (pick) y la ficha revisada por el reglamento (character). */
-  function build(d, {order, peoples = null, classSkills = [], taken = []} = {}) {
+  function build(d, {order, peoples = null, classSkills = [], locked = null} = {}) {
     const groups = [], pick = {}, chosen = d.pick || {}, level = max(1, min(20, Math.floor(d.level) || 1)), classId = d.classId;
     /* Una elección. Lo que la persona puso manda (si sigue siendo legal); los huecos se llenan solos. */
     function choose(key, tab, title, count, options, {prefer = [], repeat = false, note = ''} = {}) {
       if (count <= 0) return [];
+      /* Al subir de nivel, lo de antes queda como estaba: solo se pregunta lo nuevo. Quien lleva una lista de conjuros
+       * sabidos puede cambiar uno; los preparados se cambian libremente. */
+      const prior = locked && locked[key] !== undefined ? [].concat(locked[key]) : null, free = key === 'prepared' || key === 'runesNow', swap = key === 'spells' ? 1 : 0;
+      if (prior && !free && prior.length >= count) {
+        const asked = [].concat(chosen[key] ?? []).filter((v, i, a) => options.some(o => o.id === v) && a.indexOf(v) === i), gone = prior.filter(v => !asked.includes(v));
+        const mine = swap && chosen[key] !== undefined && asked.length >= count - swap && asked.length <= count && gone.length <= swap ? asked : prior, kept = mine.length < count ? [...mine, ...gone] : mine;
+        if (swap) groups.push({key, tab, title, count, options, picked: mine, value: kept, repeat, note: SWAP, kept: prior, swap});
+        pick[key] = kept; return kept;
+      }
       const ids = options.map(o => o.id), asked = [].concat(chosen[key] ?? []), mine = asked.filter((v, i) => ids.includes(v) && (repeat || asked.indexOf(v) === i)).slice(0, count), full = [...mine];
-      const fill = [...prefer.filter(v => ids.includes(v)), ...ids];
+      if (prior && !free) { const gone = prior.filter(v => !full.includes(v)); if (gone.length > swap) full.splice(0, full.length, ...prior, ...mine.filter(v => !prior.includes(v)).slice(0, count - prior.length)); }
+      // Lo preparado parte de lo que ya traía; lo que se cambió al subir no vuelve a entrar solo.
+      const fill = [...(free && prior || []), ...prefer, ...ids].filter(v => ids.includes(v) && (free || !prior?.includes(v)));
       // Dos puntos a la misma característica es lo normal; lo demás no se repite.
       for (let i = 0; full.length < count && i < fill.length; i++) { if (repeat) while (full.length < count) full.push(fill[i]); else if (!full.includes(fill[i])) full.push(fill[i]); }
-      groups.push({key, tab, title, count, options, picked: chosen[key] === undefined ? full : mine, value: full, repeat, note});
+      groups.push({key, tab, title, count, options, picked: chosen[key] === undefined ? full : prior && !free ? full.slice(0, max(mine.length, prior.length)) : mine, value: full, repeat, note: prior && swap ? SWAP : note, ...(prior && !free && {kept: prior, swap})});
       pick[key] = full; return full;
     }
     const one = (key, tab, title, options, o) => choose(key, tab, title, 1, options, o)[0];
@@ -165,7 +177,7 @@
       if (def.maneuvers) c.maneuvers = some('maneuvers', 'Dos maniobras', 2, named(F.maneuvers, id => FT.maneuvers[id] || id));
       if (def.style) { c.style = at('style', 'Estilo de combate', named(F.styles, id => FT.styles[id] || id), {prefer: PREFER.style}); if (c.style === 'superior-technique') c.maneuver = at('maneuver', 'Maniobra', named(F.maneuvers, id => FT.maneuvers[id] || id)); }
       if (def.invocation) { c.invocation = at('invocation', 'Invocación', named(F.invocationOptions(classId, n, context().invocationChoices), invocationName), {prefer: PREFER.invocations}); if (c.invocation === 'book-of-ancient-secrets') c.rituals = some('rituals', 'Dos rituales', 2, Object.values(D.spells).filter(s => s.ritual && s.level === 1).map(s => spellOption(s.id)), {prefer: LIKE}); }
-      if (def.metamagic) c.metamagic = some('metamagic', 'Dos metamagias', 2, named(F.metamagic, id => FT.metamagics[id] || id), {prefer: PREFER.metamagic});
+      if (def.metamagic) c.metamagic = some('metamagic', 'Dos metamagias', 2, named(F.metamagic.filter(id => !(locked?.metamagic || []).includes(id)), id => FT.metamagics[id] || id), {prefer: PREFER.metamagic});
       if (def.cantripList) c.cantrip = at('cantrip', 'Truco de la dote', F.cantripLists[def.cantripList].filter(id => D.spells[id]).map(spellOption), {prefer: LIKE});
       if (def.spellList) c.spell = at('spell', 'Conjuro de la dote', F.spellLists[def.spellList].filter(id => D.spells[id]).map(spellOption), {prefer: LIKE});
       if (def.expanded) expandedChoices(key.id, def, c, at, some, n);

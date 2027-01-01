@@ -5,12 +5,12 @@
 (function (root, factory) {
   'use strict';
   const node = typeof module === 'object' && module.exports, get = (file, name) => node ? require(file) : root[name];
-  const api = Object.freeze(factory(root, {K: get('../rules/dnd/fh-dnd-starting-equipment.js', 'FHDndStartingEquipment'), KT: get('../rules/dnd/fh-dnd-starting-equipment-strings.js', 'FH_DND_KIT_TEXT'), R: get('../rules/dnd/fh-dnd-rules.js', 'FHDndRules'), RT: get('../rules/dnd/fh-dnd-rules-strings.js', 'FH_DND_RULES_TEXT'), B: get('../rules/dnd/fh-dnd-backgrounds.js', 'FHDndBackgrounds'), BT: get('../rules/dnd/fh-dnd-background-strings.js', 'FH_DND_BACKGROUND_TEXT'), Z: get('./fh-mundo-razas.js', 'FHMundoRazas'), F: get('./fh-mundo-ficha.js', 'FHMundoFicha'), E: get('./fh-mundo-equipo.js', 'FHMundoEquipo')}));
+  const api = Object.freeze(factory(root, {K: get('../rules/dnd/fh-dnd-starting-equipment.js', 'FHDndStartingEquipment'), KT: get('../rules/dnd/fh-dnd-starting-equipment-strings.js', 'FH_DND_KIT_TEXT'), R: get('../rules/dnd/fh-dnd-rules.js', 'FHDndRules'), RT: get('../rules/dnd/fh-dnd-rules-strings.js', 'FH_DND_RULES_TEXT'), B: get('../rules/dnd/fh-dnd-backgrounds.js', 'FHDndBackgrounds'), BT: get('../rules/dnd/fh-dnd-background-strings.js', 'FH_DND_BACKGROUND_TEXT'), Z: get('./fh-mundo-razas.js', 'FHMundoRazas'), F: get('./fh-mundo-ficha.js', 'FHMundoFicha'), LT: get('../rules/dnd/fh-dnd-level-strings.js', 'FH_DND_LEVEL_TEXT'), E: get('./fh-mundo-equipo.js', 'FHMundoEquipo')}));
   if (node) module.exports = api;
   root.FHMundoCreador = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root, deps) {
   'use strict';
-  const {K, KT, R, RT, B, BT, Z, F, E} = deps;
+  const {K, KT, R, RT, B, BT, Z, F, LT, E} = deps;
   const {max, min, floor, PI} = Math, own = (o, k) => o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null, mod = v => floor((v - 10) / 2), copy = v => JSON.parse(JSON.stringify(v));
   const ABILITY = {str: 'Fuerza', dex: 'Destreza', con: 'Constitución', int: 'Inteligencia', wis: 'Sabiduría', cha: 'Carisma'}, SET = [15, 14, 13, 12, 10, 8];
   const SKILL = {acrobatics: 'Acrobacias', animalHandling: 'Trato con animales', arcana: 'Conocimiento arcano', athletics: 'Atletismo', deception: 'Engaño', history: 'Historia', insight: 'Perspicacia', intimidation: 'Intimidación', investigation: 'Investigación', medicine: 'Medicina', nature: 'Naturaleza', perception: 'Percepción', performance: 'Interpretación', persuasion: 'Persuasión', religion: 'Religión', sleightOfHand: 'Juego de manos', stealth: 'Sigilo', survival: 'Supervivencia'};
@@ -72,6 +72,25 @@
     const d = tidy(v), k = kit(d), f = made || ficha(d), num = f.scores, known = Object.fromEntries(f.skills.map(id => [id, f.expertise.includes(id) ? 2 : 1])), tools = !!f.character?.tools.includes('thieves') || d.classId === 'rogue' || d.classId === 'artificer';
     return Z.fit({name: d.name || 'Sin nombre', job: RT.classes[d.classId], seed: d.seed || d.name || 'Sin nombre', again: d.again, classId: d.classId, speciesId: d.speciesId, subraceId: d.subraceId, ancestry: d.ancestry, body: d.body, look: d.look, wearing: d.wearing, plain: d.plain, style: d.style, tint: d.tint, outfit: d.outfit, armorId: d.armorId, weaponId: d.weaponId, shield: d.shield, ...num, level: f.level, prof: R.proficiency(f.level), ...(f.subclassId && {subclassId: f.subclassId}), ...(f.feats.length && {feats: f.feats}), ...known, ...(tools && {tools: 1}), items: k.items, coins: k.coins, making: {...d, pick: f.pick, look: undefined, outfit: undefined}});
   }
+  /* Subir de nivel dentro del juego. No se vuelve a armar al héroe: se le suma lo que cambió entre un nivel y el otro,
+   * así conserva lo que trae, lo que se puso, sus números cambiados a mano y su aspecto. */
+  const canLevel = h => !!(h && h.making && own(CLASS, h.classId) && (h.making.level || 1) < 20);
+  function levelPlan(h, picks = {}) {
+    const old = tidy(h.making), was = ficha(old), d = {...old, level: old.level + 1, pick: picks}, now = F.build(d, {order: order(d.classId), peoples: Z.PEOPLES[d.speciesId] || null, classSkills: skills(d).picked, locked: was.pick});
+    return {from: old.level, level: d.level, draft: d, was, now};
+  }
+  function levelUp(h, picks = {}) {
+    if (!canLevel(h)) return h;
+    const {draft: d, was, now} = levelPlan(h, picks); if (!now.character) throw Error(now.error);
+    const out = {...h, level: d.level, prof: R.proficiency(d.level), ...(now.subclassId && {subclassId: now.subclassId}), ...(now.feats.length && {feats: now.feats}), making: {...h.making, level: d.level, pick: now.pick}}, base = {...h.base};
+    for (const k of Object.keys(ABILITY)) { const up = now.scores[k] - was.scores[k]; if (up) out[k] = (h[k] ?? was.scores[k]) + up; }
+    const put = (k, v) => { out[k] = v; if (h.base) base[k] = v; };
+    for (const k of now.skills) if (!was.skills.includes(k)) put(k, max(h[k] || 0, now.expertise.includes(k) ? 2 : 1));
+    for (const k of now.expertise) if (!was.expertise.includes(k)) put(k, 2);
+    if (now.character.tools.includes('thieves') && !h.tools) put('tools', 1);
+    if (h.base) out.base = base;
+    return Z.fit(out);
+  }
   // Volver a abrir a alguien ya creado. Los que vienen hechos con el juego se toman como punto de partida.
   const reopen = h => tidy({...(h.making || {speciesId: h.speciesId, classId: h.classId, name: h.name, body: /a$/i.test(h.name) ? 'fem' : 'masc', seed: h.seed || h.name}), look: h.look || null, outfit: h.outfit || null});
 
@@ -79,6 +98,64 @@
   const FEATURE = {horns: 'Cuernos', hornColor: 'Color de cuernos', crest: 'Cresta', tail: 'Cola', tusks: 'Colmillos', beard: 'Barba', nose: 'Nariz', bird: 'Ave', fae: 'Magia', faeWing: 'Alas', lineage: 'Linaje', sign: 'Marca de nacimiento', ear: 'Orejas'};
   const TABS = [['listos', 'Listos'], ['raza', 'Raza'], ['clase', 'Clase'], ['nivel', 'Nivel'], ['conjuros', 'Conjuros'], ['numeros', 'Números'], ['cuerpo', 'Cuerpo'], ['cara', 'Cara'], ['pelo', 'Pelo'], ['ropa', 'Ropa']];
   const WHAT = ['race', 'skin', 'body', 'face', 'hair', 'glasses'], look = spec => Object.fromEntries(WHAT.filter(k => spec?.[k] !== undefined).map(k => [k, copy(spec[k])]));
+
+  /* Una elección doblada. el: el que arma elementos; unfolded: cuáles están abiertas; decide: guardar lo escogido. */
+  function folder({el, unfolded, decide}) {
+    const button = (text, go, cls = '', on) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; if (on !== undefined) b.setAttribute('aria-pressed', String(!!on)); return b; };
+    return function fold(g) {
+      const box = el('details', 'm-fold'), head = el('summary'), names = g.value.map(id => g.options.find(o => o.id === id)?.name).filter(Boolean), short = g.count > 1 && g.picked.length < g.count;
+      const fresh = g.kept ? g.value.filter(id => !g.kept.includes(id)).map(id => g.options.find(o => o.id === id)?.name).filter(Boolean) : null;
+      head.append(el('strong', '', g.title), el('span', '', fresh && !short ? (fresh.length ? 'Nuevo: ' + fresh.join(', ') : 'Sin cambios') : short ? `${g.picked.length} de ${g.count}: lo que falte se llena solo` : g.repeat ? (g.value[0] === g.value[1] ? '+2 ' + names[0] : names.map(n => '+1 ' + n).join(', ')) : names.join(', ') || 'Nada que escoger')); box.append(head); box.open = unfolded.has(g.key);
+      const fill = () => {
+        if (box.dataset.full) return; box.dataset.full = '1'; if (g.note) box.append(el('p', 'm-help', g.note));
+        if (g.repeat) { for (let i = 0; i < g.count; i++) { const chips = el('div', 'm-pick m-slim'); for (const o of g.options) { const b = button('', () => { const next = [...g.value]; next[i] = o.id; decide({[g.key]: next}); }, '', g.value[i] === o.id); b.append(el('strong', '', o.name), el('small', '', o.head)); chips.append(b); } box.append(el('h3', '', i ? 'Segundo punto' : 'Primer punto'), chips); } return; }
+        if (g.count > 1) box.append(el('p', 'm-help', `Llevas ${g.picked.length} de ${g.count}. Toca uno puesto para quitarlo.`));
+        const levels = [...new Set(g.options.map(o => o.level))].sort((a, b) => a - b), tap = id => { if (g.count === 1) { unfolded.delete(g.key); decide({[g.key]: id}); return; } const on = g.picked.includes(id), fixed = v => g.kept?.includes(v) && !g.swap, out = g.picked.find(v => !fixed(v)); if (on && fixed(id)) return;
+          if (g.swap) { // de lo que ya sabía solo sale uno; lo nuevo se reemplaza sin tocar lo demás
+            if (on && g.kept.includes(id) && g.kept.filter(v => !g.picked.includes(v)).length >= g.swap) return; const drop = !on && g.picked.length >= g.count ? [...g.picked].reverse().find(v => !g.kept.includes(v)) : null; if (!on && g.picked.length >= g.count && !drop) return; decide({[g.key]: on ? g.picked.filter(v => v !== id) : [...g.picked.filter(v => v !== drop), id]}); return; }
+          decide({[g.key]: on ? g.picked.filter(v => v !== id) : [...(g.picked.length >= g.count ? g.picked.filter(v => v !== out) : g.picked), id]}); };
+        for (const level of levels) {
+          const chips = el('div', 'm-pick'); for (const o of g.options.filter(x => x.level === level)) { const b = button('', () => tap(o.id), '', g.picked.includes(o.id)); b.append(el('strong', '', o.name)); if (o.head && levels.length === 1) b.append(el('small', 'm-tag', o.head)); if (o.info) b.append(el('small', '', o.info)); chips.append(b); }
+          if (level !== undefined && levels.length > 1) box.append(el('h3', '', level ? 'Nivel ' + level : 'Trucos')); box.append(chips);
+        }
+      };
+      if (box.open) fill(); box.ontoggle = () => { if (box.open) { unfolded.add(g.key); fill(); } else unfolded.delete(g.key); };
+      return box;
+    };
+  }
+
+  // Los rasgos de clase que aparecen con este nivel, con su nombre. Los que no tienen nombre en español no se listan.
+  const traitName = (id, classId) => { const base = id.replace(new RegExp('^' + classId + '-'), '').replace(/-(\d.*|d\d+|cr-.*)$/, ''); return LT?.names?.[id] || LT?.names?.[base] || ''; };
+  function gains(plan, classId) {
+    const had = new Set(plan.was.character?.features.class.features || []), names = (plan.now.character?.features.class.features || []).filter(id => !had.has(id) && !/ability-score|-\d+-improvement/.test(id)).map(id => traitName(id, classId)).filter(Boolean);
+    return [...new Set(names)];
+  }
+  const slotText = s => Object.entries(s || {}).map(([l, n]) => `${n} de nivel ${l}`).join(', ');
+
+  /* El panel de subir de nivel: qué se gana y solo lo que ese nivel pide escoger. Todo viene ya puesto; basta un toque.
+   * hp(héroe): los puntos de golpe que el mundo le da. done(héroe nuevo). cancel(). */
+  function openLevel({el, drawer, hero: h, hp, done, cancel}) {
+    let picks = {}, closed = false; const unfolded = new Set(), body = el('div', 'm-make'), status = el('p', 'm-help'); status.setAttribute('role', 'status');
+    const button = (text, go, cls = '') => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; return b; };
+    const fold = folder({el, unfolded, decide: v => { picks = {...picks, ...v}; paint(); }});
+    let next = h, plan = null;
+    function paint() {
+      const top = drawer.scrollTop; plan = levelPlan(h, picks); status.textContent = plan.now.error ? F.errorText(plan.now.error) : ''; if (!plan.now.error) next = levelUp(h, picks);
+      const list = el('ul', 'm-can'), add = t => list.append(el('li', '', t)), was = hp(h), is = hp(next), news = gains(plan, h.classId), magic = plan.now.magic;
+      add(`Puntos de golpe: ${was} → ${is}`); if (next.prof !== (h.prof || 2)) add(`Bono de competencia: +${next.prof}`);
+      if (magic && slotText(magic.slots) !== slotText(plan.was.magic?.slots)) add(`Espacios de conjuro: ${slotText(magic.slots)}`);
+      if (news.length) add(`Rasgos nuevos: ${news.join(', ')}`);
+      const asks = plan.now.groups.filter(g => g.key !== 'prepared' && g.key !== 'runesNow'), may = plan.now.groups.filter(g => g.key === 'prepared' || g.key === 'runesNow');
+      const out = [el('h3', '', 'Lo que ganas'), list];
+      if (asks.length) out.push(el('h3', '', 'Lo que escoges'), el('p', 'm-help', 'Ya viene algo puesto; abre lo que quieras cambiar.'), ...asks.map(fold));
+      if (may.length) out.push(el('h3', '', 'También puedes cambiar'), ...may.map(fold));
+      body.replaceChildren(...out); drawer.scrollTop = top;
+    }
+    const shut = () => { closed = true; drawer.hidden = true; drawer.className = 'm-panel'; watch.disconnect(); }, back = () => { if (closed) return; shut(); cancel(); };
+    const watch = new root.MutationObserver(() => { if (drawer.hidden) back(); }), head = el('header'), x = button('✕', back), foot = el('div', 'm-row m-foot'), title = `Subir a nivel ${(h.making.level || 1) + 1}`; x.setAttribute('aria-label', 'Cerrar sin subir'); head.append(el('h2', '', title), x);
+    foot.append(button('Todavía no', back), button(title, () => { if (closed || plan.now.error) return; shut(); done(next); }, 'main'));
+    drawer.className = 'm-panel m-low-panel m-maker'; drawer.setAttribute('aria-label', title); drawer.replaceChildren(head, el('p', 'm-help', `${h.name}, ${RT.classes[h.classId].toLowerCase()}. Lo que escojas al subir queda fijo.`), status, body, foot); drawer.hidden = false; paint(); drawer.scrollTop = 0; watch.observe(drawer, {attributes: true, attributeFilter: ['hidden']}); return {close: back};
+  }
 
   /* h: preview(héroe) → ficha dibujada, guide(perfil) → qué ofrece el Motor para esa raza, done(héroe), cancel(), aim(cerca). */
   function open({el, drawer, h, from = null}) {
@@ -98,22 +175,7 @@
     const slide = (title, value, a, b, step, tell, go) => { const l = el('label', '', title), v = el('b', '', tell(value)), i = el('input'); i.type = 'range'; i.min = a; i.max = b; i.step = step; i.value = value; i.oninput = () => { v.textContent = tell(Number(i.value)); go(Number(i.value)); }; l.append(v, i); return l; }, quiet = (k, v) => { if (!d.look) return; d = {...d, look: {...d.look, [k]: {...d.look[k], ...v}}}; later(260); };
     /* Cada elección del reglamento va doblada: se lee qué lleva puesto y se abre solo la que se quiere cambiar. */
     const decide = v => { d = tidy({...d, pick: {...d.pick, ...v}}); status.textContent = ''; paint(); };
-    function fold(g) {
-      const box = el('details', 'm-fold'), head = el('summary'), names = g.value.map(id => g.options.find(o => o.id === id)?.name).filter(Boolean), short = g.count > 1 && g.picked.length < g.count;
-      head.append(el('strong', '', g.title), el('span', '', short ? `${g.picked.length} de ${g.count}: lo que falte se llena solo` : g.repeat ? (g.value[0] === g.value[1] ? '+2 ' + names[0] : names.map(n => '+1 ' + n).join(', ')) : names.join(', ') || 'Nada que escoger')); box.append(head); box.open = unfolded.has(g.key);
-      const fill = () => {
-        if (box.dataset.full) return; box.dataset.full = '1'; if (g.note) box.append(el('p', 'm-help', g.note));
-        if (g.repeat) { for (let i = 0; i < g.count; i++) { const chips = el('div', 'm-pick m-slim'); for (const o of g.options) { const b = button('', () => { const next = [...g.value]; next[i] = o.id; decide({[g.key]: next}); }, '', g.value[i] === o.id); b.append(el('strong', '', o.name), el('small', '', o.head)); chips.append(b); } box.append(el('h3', '', i ? 'Segundo punto' : 'Primer punto'), chips); } return; }
-        if (g.count > 1) box.append(el('p', 'm-help', `Llevas ${g.picked.length} de ${g.count}. Toca uno puesto para quitarlo.`));
-        const levels = [...new Set(g.options.map(o => o.level))].sort((a, b) => a - b), tap = id => { if (g.count === 1) { unfolded.delete(g.key); decide({[g.key]: id}); return; } const on = g.picked.includes(id); decide({[g.key]: on ? g.picked.filter(v => v !== id) : [...(g.picked.length >= g.count ? g.picked.slice(1) : g.picked), id]}); };
-        for (const level of levels) {
-          const chips = el('div', 'm-pick'); for (const o of g.options.filter(x => x.level === level)) { const b = button('', () => tap(o.id), '', g.picked.includes(o.id)); b.append(el('strong', '', o.name)); if (o.head && levels.length === 1) b.append(el('small', 'm-tag', o.head)); if (o.info) b.append(el('small', '', o.info)); chips.append(b); }
-          if (level !== undefined && levels.length > 1) box.append(el('h3', '', level ? 'Nivel ' + level : 'Trucos')); box.append(chips);
-        }
-      };
-      if (box.open) fill(); box.ontoggle = () => { if (box.open) { unfolded.add(g.key); fill(); } else unfolded.delete(g.key); };
-      return box;
-    }
+    const fold = folder({el, unfolded, decide});
     const folds = (f, pick) => f.groups.filter(pick).map(fold), ofBack = g => g.key.startsWith('bg'), ofRace = g => g.tab === 'origen' && !ofBack(g);
     const facts = list => { const u = el('ul', 'm-can'); for (const t of list) u.append(el('li', '', t)); return u; };
 
@@ -197,5 +259,5 @@
     foot.append(button('Otro aspecto', () => { d = {...d, again: d.again + 1}; fresh({}); }), button(from ? 'Guardar' : from ? 'Guardar cambios' : 'Listo, a jugar', () => { d = tidy({...d, name: field.value}); if (!d.name) { status.textContent = 'Ponle nombre para guardarlo.'; field.focus(); drawer.scrollTop = 0; return; } const taken = !from || from.name !== d.name ? h.taken?.(d.name) : false; if (taken) { status.textContent = 'Ya hay alguien con ese nombre. Escoge otro.'; field.focus(); drawer.scrollTop = 0; return; } const v = hero(d); shut(); h.done(v, from); }, 'main'));
     drawer.className = 'm-panel m-low-panel m-maker'; drawer.setAttribute('aria-label', 'Crear personaje'); drawer.replaceChildren(head, who, status, tabs, body, foot); drawer.hidden = false; drawer.scrollTop = 0; watch.observe(drawer, {attributes: true, attributeFilter: ['hidden']}); h.aim(false); paint(); draw(); return {close: back};
   }
-  return {open, hero, ficha, tidy, made: () => MADE.map(made), sheet, kit, equip, skills, start, reopen, look, races, CLASS, SKILL, SET, name};
+  return {open, hero, ficha, canLevel, levelPlan, levelUp, openLevel, tidy, made: () => MADE.map(made), sheet, kit, equip, skills, start, reopen, look, races, CLASS, SKILL, SET, name};
 });
