@@ -23,7 +23,7 @@
   const LUGARES = Object.freeze(['casco', 'piernas', 'guantes', 'botas']), ORDEN = Object.freeze(['pecho', 'piernas', 'casco', 'guantes', 'botas']), PUNTOS = Object.freeze({
     padded: [1, 0, 0, 0, 0], leather: [1, 0, 0, 0, 0], 'studded-leather': [1, 1, 0, 0, 0], hide: [1, 1, 0, 0, 0], 'chain-shirt': [2, 1, 0, 0, 0], 'scale-mail': [2, 1, 1, 0, 0], breastplate: [2, 1, 1, 0, 0], 'half-plate': [2, 1, 1, 0, 1],
     'ring-mail': [2, 1, 1, 0, 0], 'chain-mail': [2, 1, 1, 1, 1], splint: [3, 1, 1, 1, 1], plate: [4, 1, 1, 1, 1]
-  }), FUERZA = Object.freeze({'chain-mail': [1, 1, 1, 1, 1], splint: [3, 1, 1, 1, 1], plate: [3, 1, 1, 1, 1]}), RUIDO = /^(padded|scale-mail|half-plate|ring-mail|chain-mail|splint|plate)$/;
+  }), FUERZA = Object.freeze({'chain-mail': [1, 1, 1, 1, 1], splint: [3, 1, 1, 1, 1], plate: [3, 1, 1, 1, 1]}), /* copos: lo que abriga cada pieza. El metal solo no abriga. */ COPOS = Object.freeze({padded: [1, 1, 1, 0, 0], leather: [0, 0, 0, 1, 1], 'studded-leather': [0, 0, 0, 1, 1], hide: [1, 1, 1, 1, 1]}), RUIDO = /^(padded|scale-mail|half-plate|ring-mail|chain-mail|splint|plate)$/;
   // Cómo se ve cada juego en la ficha del Motor: casco, piernas, guantes, botas. Y cómo se dice.
   const LOOK = {
     padded: ['capucha', 'cuero', 'cuero', 'cuero', 'de tela acolchada'], leather: ['capucha', 'cuero', 'cuero', 'cuero', 'de cuero'], 'studded-leather': ['nasal', 'cuero', 'cuero', 'cuero', 'de cuero tachonado'], hide: ['gorro_piel', 'pieles', 'pieles', 'piel', 'de pieles'],
@@ -32,6 +32,7 @@
   }, DICE = {pecho: 'Peto', casco: 'Casco', piernas: 'Perneras', guantes: 'Guantes', botas: 'Botas'}, own_ = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
   const PIEZAS = Object.freeze(Object.fromEntries(LUGARES.map((s, i) => [s, Object.freeze(Object.fromEntries(Object.keys(PUNTOS).map(id => [id, Object.freeze([ARMOR[id][0], `${DICE[s]} ${LOOK[id][4]}`, LOOK[id][i]])])))]))), RANGO = {ninguna: 0, ligera: 1, media: 2, pesada: 3};
   const called = (slot, id) => own_(PUNTOS, id) ? `${DICE[slot]} ${LOOK[id][4]}` : '';
+  const snow = (slot, id) => COPOS[id]?.[ORDEN.indexOf(slot)] || 0;
   // Se guardan con dos letras, para que quepan en lo que viaja entre aparatos. VIEJAS: los nombres de antes.
   const LETRAS = {padded: 'ac', leather: 'cu', 'studded-leather': 'ta', hide: 'pi', 'chain-shirt': 'cm', 'scale-mail': 'es', breastplate: 'co', 'half-plate': 'me', 'ring-mail': 'an', 'chain-mail': 'ma', splint: 'ba', plate: 'pl'}, VIEJAS = {nasal: 'ring-mail', capellina: 'scale-mail', malla: 'chain-mail', barbuta: 'half-plate', yelmo: 'plate', cuero: 'leather', placas: 'plate'}, LEE = {...VIEJAS, ...Object.fromEntries(Object.entries(LETRAS).map(([k, v]) => [v, k]))};
   // Las piezas de alguien, como objeto. text: lo guardado; si no hay, el juego completo de su pecho.
@@ -137,5 +138,5 @@
   }
 
   const kindOf = v => ({table: 'mesa', banco_taller: 'mesa', baul: 'baul', soporte: 'soporte'})[v] || null;
-  return {LUGARES, ORDEN, PIEZAS, PUNTOS, RANGO, called, pieces, join, suit, cover, beneath, PARTS, TYPES, ARMOR, WHERE, MODES, create, outfit, CLOTHES, SHIRTS, PANTS, clothes, garments, armored, own, kindOf};
+  return {LUGARES, ORDEN, PIEZAS, PUNTOS, RANGO, called, snow, pieces, join, suit, cover, beneath, PARTS, TYPES, ARMOR, WHERE, MODES, create, outfit, CLOTHES, SHIRTS, PANTS, clothes, garments, armored, own, kindOf};
 });
