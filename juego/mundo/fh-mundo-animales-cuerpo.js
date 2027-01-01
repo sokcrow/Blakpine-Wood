@@ -126,11 +126,13 @@
     const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), v2 = new THREE.Vector3(), m4 = new THREE.Matrix4(), rot = (name, x, y = 0, z = 0) => { const b = bones[I[name]]; if (b) b.quaternion.setFromEuler(eu.set(x, y, z, 'YXZ')); };
     // Qué gesto manda ahora. Los de duración fija se montan sobre el de fondo y se van solos.
     function gesture(name, once) { const g = G[name] || G.quieta; if (!once) { const top = live.find(l => !l.once && !l.out); if (top?.name === name) return; for (const l of live) if (!l.once) { l.out = true; l.fade = g.soft || .5; } const old = live.find(l => l.name === name && !l.once); if (old) { old.out = false; old.side = r() < .5 ? -1 : 1; return; } live.push({name, g, t: g.T ? 0 : r() * 40, w: live.length ? 0 : 1, soft: g.soft || .5, side: r() < .5 ? -1 : 1}); } else { const l = {name, g, t: 0, w: 1, once: true, side: r() < .5 ? -1 : 1, soft: g.soft || .3}; live.push(l); tic = l; } }
+    /* Corta lo que esté haciendo de una vez, sin salto, para pedirle otra cosa. */
+    me.calm = () => { if (tic) { tic.out = true; tic = null; } };
     me.play = name => { const g = G[name]; if (!g) return false; if (g.T) { if (tic) return false; gesture(name, true); } else { me.act = name; gesture(name); } return true; };
     function mixup(dt) {
       for (const k in P) P[k] = 0; let sum = 0, mhw = 0;
-      for (let i = live.length - 1; i >= 0; i--) { const l = live[i]; l.t += dt; if (l.once) { if (l.t >= l.g.T) { live.splice(i, 1); if (tic === l) tic = null; continue; } } else { l.w = clamp(l.w + (l.out ? -dt / (l.fade || l.soft) : dt / l.soft)); if (l.out && l.w <= 0) { live.splice(i, 1); continue; } sum += l.k = l.w * l.w * (3 - 2 * l.w); } }
-      for (const l of live) { const p = l.once ? l.g.at(l.t / l.g.T, l.t, l.side) : l.g.loop ? l.g.loop(l.t * pace, c, l.side) : l.g.at((l.t / l.g.T) % 1, l.t, l.side), w = l.once ? 1 : l.k / max(sum, 1e-6); for (const k in p) if (k === 'mh' || k === 'ha') P[k] = (P[k] || 0) + p[k] * w * (p.mw ?? 1); else P[k] = (P[k] || 0) + p[k] * w; } if (P.mw > .001) { P.mh /= P.mw; P.ha /= P.mw; } return P;
+      for (let i = live.length - 1; i >= 0; i--) { const l = live[i]; l.t += dt; if (l.once) { if (l.out) l.w -= dt / .25; if (l.t >= l.g.T || l.w <= 0) { live.splice(i, 1); if (tic === l) tic = null; continue; } } else { l.w = clamp(l.w + (l.out ? -dt / (l.fade || l.soft) : dt / l.soft)); if (l.out && l.w <= 0) { live.splice(i, 1); continue; } sum += l.k = l.w * l.w * (3 - 2 * l.w); } }
+      for (const l of live) { const p = l.once ? l.g.at(l.t / l.g.T, l.t, l.side) : l.g.loop ? l.g.loop(l.t * pace, c, l.side) : l.g.at((l.t / l.g.T) % 1, l.t, l.side), w = l.once ? l.w : l.k / max(sum, 1e-6); for (const k in p) if (k === 'mh' || k === 'ha') P[k] = (P[k] || 0) + p[k] * w * (p.mw ?? 1); else P[k] = (P[k] || 0) + p[k] * w; } if (P.mw > .001) { P.mh /= P.mw; P.ha /= P.mw; } return P;
     }
     /* Pisada: cada pie está clavado en un punto del mundo. Le toca levantarse según lo andado y cae adelante, donde va a quedar el cuerpo. */
     function steps(dt, s, v_, spin) {
