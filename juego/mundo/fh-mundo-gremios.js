@@ -64,6 +64,16 @@
     granero: {nombre: 'Granero', quien: 'granero', grupo: 'campo', uso: 'granero', lote: [10, 11], gente: 1, cada: 7000, duerme: 'aparte', da: ['grano'], aporta: 'El grano de todos: de aquí sale el pan del invierno.', cerca: ['afueras', 'molino'], lejos: ['herreria', 'alfarero'], sitio: 'propio', kits: [[90, 1, 1], [100, 1, 1], [100, 1, 1], [100, 1, 1], [100, 1, 2], [100, 2, 3], [100, 4, 6]]},
     establo: {nombre: 'Establo', quien: 'mozo de cuadra', grupo: 'campo', uso: 'establo', lote: [12, 9], gente: 1, cada: 2500, duerme: 'aparte', da: ['caballos', 'carretas'], aporta: 'Descanso para las monturas, y caballos en renta.', cerca: ['posada', 'puerta'], lejos: ['iglesia'], sitio: 'propio', kits: [[10, 1, 1], [75, 1, 1], [100, 1, 1], [100, 1, 2], [100, 2, 3], [100, 4, 6], [100, 10, 14]]}
   };
+  /* A qué hora abre y cierra (24 h; si cierra antes de abrir, pasa la medianoche) y en qué sitios del edificio se para su gente: los nombres salen en `puntos` de la casa como <id>.<puesto>.
+   * ronda: trabajan por turnos las 24 horas, la mitad en cada uno. */
+  const H = {
+    ermita: [0, 24, []], capilla: [6, 19, ['altar', 'velas']], iglesia: [5, 20, ['altar', 'velas', 'sacristia']], catedral: [5, 21, ['altar', 'velas', 'velas2', 'coro', 'banco']], cementerio: [7, 18, ['tumba', 'puerta']],
+    herbolario: [8, 18, ['mostrador']], hospital: [0, 24, ['ronda', 'descanso'], true], banos: [10, 22, ['caldera', 'alberca']], herreria: [7, 18, ['yunque', 'fragua', 'mostrador']], armeria: [7, 18, ['yunque', 'fragua', 'mostrador']], orfebre: [9, 18, ['banco', 'mostrador']],
+    panaderia: [4, 14, ['horno', 'mesa', 'mostrador']], molino: [6, 17, ['muelas']], carniceria: [6, 15, ['banco', 'mostrador']], taberna: [12, 1, ['barra']], posada: [6, 23, ['barra']], sastre: [8, 18, ['banco', 'mostrador']], zapatero: [8, 18, ['banco', 'mostrador']], teneria: [7, 17, ['banco', 'mostrador']],
+    carpintero: [7, 17, ['banco', 'mostrador']], tonelero: [7, 17, ['banco', 'mostrador']], alfarero: [7, 17, ['torno', 'horno', 'mostrador']], cantero: [7, 16, ['banco', 'mostrador']], cerero: [8, 17, ['banco', 'mostrador']], administrador: [9, 17, ['mostrador', 'junta', 'despacho']], cuartel: [0, 24, ['mesa', 'calabozo'], true],
+    gremio: [9, 18, ['mostrador', 'junta', 'despacho']], escribano: [9, 17, ['banco', 'mostrador']], academia: [8, 17, ['catedra', 'estudio']], aduana: [6, 18, ['mostrador', 'junta', 'despacho']], lonja: [4, 11, ['puesto1', 'puesto2', 'puesto3', 'puesto4']], faro: [18, 6, ['torre']], mercado: [7, 15, ['puesto1', 'puesto2', 'puesto3', 'puesto4', 'puesto5', 'puesto6', 'puesto7', 'puesto8']],
+    almacen: [7, 17, ['mostrador']], granero: [7, 16, ['grano']], establo: [6, 20, ['entrada']]
+  };
   /* Variantes: el mismo edificio, con otro carácter. Sale la primera que le toca al lugar; si le tocan varias, se sortea. */
   const V = {
     ermita: [['camino', 'Ermita del camino'], ['cumbre', 'Ermita del puerto de montaña', {clima: 'nieve'}], ['mar', 'Ermita de marineros', {mar: true}]],
@@ -78,7 +88,7 @@
     carpintero: [['muebles', 'Carpintero de obra'], ['carretero', 'Carretero'], ['ribera', 'Carpintero de ribera: botes', {mar: true}]]
   };
   const freeze = o => { for (const k in o) if (o[k] && typeof o[k] === 'object') freeze(o[k]); return Object.freeze(o); };
-  const EDIFICIOS = freeze(Object.fromEntries(Object.entries(B).map(([id, {kits, ...b}]) => [id, {id, oficio: null, tam: null, ...b, variantes: (V[id] || []).map(([id, nombre, si = {}]) => ({id, nombre, si})), en: Object.fromEntries(ORDEN.map((t, i) => [t, {cien: kits[i][0], min: kits[i][1], max: kits[i][2]}]))}])));
+  const EDIFICIOS = freeze(Object.fromEntries(Object.entries(B).map(([id, {kits, ...b}]) => [id, {id, oficio: null, tam: null, ...b, horario: {abre: H[id][0], cierra: H[id][1], ronda: !!H[id][3]}, puestos: H[id][2], variantes: (V[id] || []).map(([id, nombre, si = {}]) => ({id, nombre, si})), en: Object.fromEntries(ORDEN.map((t, i) => [t, {cien: kits[i][0], min: kits[i][1], max: kits[i][2]}]))}])));
 
   const duerme = (id, tipo) => EDIFICIOS[id].duermeEn?.[tipo] || EDIFICIOS[id].duerme;
   /* El kit de un poblado. Mismo pueblo y semilla, mismo kit en todos los aparatos; un edificio nuevo en la tabla no mueve a los demás.
@@ -91,7 +101,7 @@
       const e = b.en[tipo], r = F.dice('kit·' + seed + '·' + tipo + '·' + id), toca = r() * 100, ruido = .88 + .24 * r(); if (!e.cien) continue;
       if (!(toca < e.cien || b.suple && !hay[b.suple] && b.en[tipo].max && EDIFICIOS[b.suple].en[tipo].cien)) continue; hay[id] = clamp(round(gente / b.cada * ruido), e.min, e.max); }
     for (const id in EDIFICIOS) { if (!hay[id]) continue; const b = EDIFICIOS[id], d = duerme(id, tipo), l = b.variantes.filter(v => cabe(v.si)), propias = l.filter(v => Object.keys(v.si).length), s = F.dice('variante·' + seed + '·' + id), k0 = Math.floor(s() * 97); for (const q of b.da) servicios.add(q); if (d === 'aparte') aparte += b.gente * hay[id];
-      for (let n = 1; n <= hay[id]; n++) { const fijo = propias.length && l.length > 1 && n === 1 ? propias[k0 % propias.length] : l[(k0 + n) % l.length]; edificios.push({id, n, de: hay[id], nombre: fijo?.nombre || b.nombre, variante: fijo?.id || null, uso: b.uso, oficio: b.oficio, tam: b.tam || (b.sitio === 'tienda' ? 'mediana' : ['hamlet', 'villa'].includes(tipo) ? 'chica' : ['ciudad_grande', 'metropolis'].includes(tipo) ? 'grande' : 'mediana'), duerme: d, gente: b.gente, lote: b.lote, sitio: b.sitio, cerca: b.cerca, lejos: b.lejos}); } }
+      for (let n = 1; n <= hay[id]; n++) { const fijo = propias.length && l.length > 1 && n === 1 ? propias[k0 % propias.length] : l[(k0 + n) % l.length]; edificios.push({id, n, de: hay[id], nombre: fijo?.nombre || b.nombre, variante: fijo?.id || null, uso: b.uso, oficio: b.oficio, tam: b.tam || (b.sitio === 'tienda' ? 'mediana' : ['hamlet', 'villa'].includes(tipo) ? 'chica' : ['ciudad_grande', 'metropolis'].includes(tipo) ? 'grande' : 'mediana'), duerme: d, gente: b.gente, horario: b.horario, puestos: b.puestos, lote: b.lote, sitio: b.sitio, cerca: b.cerca, lejos: b.lejos}); } }
     return {tipo, gente, edificios, hay, servicios: [...servicios], aparte};
   }
   // Lo que se espera de un tipo, sin sortear: para mostrar la tabla.

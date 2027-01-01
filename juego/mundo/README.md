@@ -387,6 +387,7 @@ for (const e of k.edificios) { // {id, n, de, nombre, variante, uso, oficio, tam
 
 - **Tipos:** `hamlet`, `villa`, `puerto`, `pueblo`, `ciudad_chica`, `ciudad_grande`, `metropolis`. Cada edificio lleva por tipo `{cien, min, max}`: de cada 100 poblados, cuántos lo tienen, y lo menos y lo más que habrá. Entre esos dos manda la gente: uno por cada `cada` personas.
 - **Dónde duerme:** `arriba`, `atras` (un cuarto del mismo edificio), `turno` (guardia y enfermos) o `aparte` (vive en otra casa). `duerme(id, tipo)` da el que toca en cada poblado.
+- **Quién trabaja:** `gente` (cuántos), `horario` `{abre, cierra, ronda}` en horas de 24 (`ronda`: turnos todo el día) y `puestos`, los sitios donde se paran: están en `puntos` de la casa como `<id>.<puesto>`. Las camas de quien duerme ahí van en la misma casa; los de `aparte` se reparten en casas cercanas.
 - **Dónde va:** `cerca` y `lejos`, por orden de importancia. `sitio: 'tienda'` cabe en el bajo de una casa de la calle; `'propio'` pide lote.
 - Un edificio nuevo en la tabla no cambia el sorteo de los demás.
 
