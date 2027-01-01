@@ -89,6 +89,7 @@
         ['FHMundoHexOverlay', 'fh-mundo-hex-overlay.js'],
         ['FHMundoHexEscena', 'fh-mundo-hex-escena.js'],
         ['FHMundoHexLugares', 'fh-mundo-hex-lugares.js'],
+        ['FHMundoCuevas', 'fh-mundo-cuevas.js'],
         ['FHMundoHexMiniatura', 'fh-mundo-hex-miniatura.js']
       ]) {
         if (!root[name]) await loadWorldScript(file);
@@ -225,7 +226,7 @@
     const old = root.FHMundo, H = root.FHMundoHexEscena;
     if (worldTransition || !old?.live || old.hexContext || !result.checkCurrent()) throw new Error('El HEX ya no está disponible.');
     const stage = doc.getElementById('mundo'), below = [stage.querySelector(':scope > canvas'), stage.querySelector(':scope > .m-hud')];
-    const canvas = below[0].cloneNode(false), hud = below[1].cloneNode(false), controller = new AbortController();
+    let canvas = below[0].cloneNode(false), hud = below[1].cloneNode(false), controller = new AbortController(), moving = null;
     const wait = el('p', 'm-help', 'Entrando al HEX…'), note = below[1].querySelector('.m-note');
     const display = coveredPanel.style.display;
     let scene = null, closed = false, shown = false, map = null;
@@ -233,7 +234,7 @@
       if (closed) return;
       closed = true;
       signal?.removeEventListener('abort', cancel);
-      try { if (scene) scene.stop(false); else controller.abort(); }
+      try { moving?.(); if (scene) scene.stop(false); else controller.abort(); }
       catch (error) { console.warn('[Lumen HEX] cerrar', error); }
       finally {
         canvas.remove(); hud.remove(); wait.remove();
@@ -245,6 +246,37 @@
       }
     }
     const cancel = () => close('cancelled');
+    /* Cambia el HEX por su cueva, o al revés, con quien juega tal como va. Solo queda un mapa vivo:
+       el otro se vuelve a armar por su semilla, para no cargar dos en la memoria del teléfono. */
+    async function swap(next, context, message) {
+      if (moving || closed || !shown || worldTransition) return;
+      const last = {scene, canvas, hud}, shade = el('div', '', message), turn = new AbortController(), snapshot = scene.routeSnapshot();
+      const view = canvas.cloneNode(false), face = hud.cloneNode(false);
+      let fresh = null, done = false; worldTransition = true; scene.suspendAtlasScene(true);
+      moving = () => { if (done) return; done = true; try { if (fresh) fresh.stop(false); else turn.abort(); } catch {} view.remove(); face.remove(); shade.remove(); worldTransition = false; moving = null; };
+      shade.setAttribute('role', 'status'); shade.style.cssText = 'position:absolute;inset:0;z-index:60;display:grid;place-items:center;background:#0b0907;color:#f3e3c3;opacity:1;transform:none;max-width:none;border:0;border-radius:0'; stage.append(shade);
+      view.style.visibility = face.style.visibility = 'hidden'; if (note) { const n = note.cloneNode(false); n.replaceChildren(); face.append(n); } stage.prepend(view, face);
+      const timer = root.setTimeout(() => turn.abort(), 45000);
+      try {
+        await new Promise(resolve => root.requestAnimationFrame(() => root.setTimeout(resolve, 30))); // que se vea el aviso antes de armar
+        if (done) return;
+        fresh = start({map:next(), who:snapshot.hero, hexContext:{snapshot, back:() => close('return'), ...context}, restoreWorld:false, controller:turn, preparing:true});
+        const late = new Promise(resolve => turn.signal.addEventListener('abort', () => resolve(false), {once:true}));
+        if (!await Promise.race([fresh.sceneReady, late]) || !fresh.me) throw new Error('No se pudo abrir ese mapa.');
+        if (done) return;
+        done = true; moving = null; scene = fresh; canvas = view; hud = face; controller = turn;
+        try { last.scene.stop(false); } catch (error) { console.warn('[Lumen HEX] cambio', error); }
+        last.canvas.remove(); last.hud.remove(); shade.remove();
+        canvas.style.visibility = hud.style.visibility = ''; root.FHMundo = scene; worldTransition = false;
+        scene.suspendAtlasScene(false); scene.view.size(); scene.view.cam.pitch = .3;
+      } catch (error) {
+        if (done) return;
+        console.error('[Lumen HEX]', error); moving?.(); root.FHMundo = last.scene; last.scene.suspendAtlasScene(false); 
+      } finally { root.clearTimeout(timer); }
+    }
+    const gate = () => map.lugar?.cueva;
+    const outdoors = () => ({enter: gate() ? inside : null}), inside = () => swap(() => root.FHMundoCuevas.place({seed:gate().seed, id:map.id + '-cueva', zone:map.zone, climateLocal:map.climateLocal}), {leave:outside}, 'Entrando a la cueva…');
+    const outside = () => swap(() => ({...map, spawn:gate().out, yaw:gate().yaw}), outdoors(), 'Saliendo de la cueva…');
     const api = {close, get ownsEscape() { return shown; }};
     worldTransition = true;
     try {
@@ -256,7 +288,7 @@
       const snapshot = old.routeSnapshot(); map = hexPlace(result, atlasMap.world?.nodes ?? atlasMap.nodes, towns);
       snapshot.sky = H.sky(snapshot.sky, clock, result.localFact);
       stage.prepend(canvas, hud);
-      scene = start({map, who:snapshot.hero, hexContext:{snapshot, back:() => close('return')}, restoreWorld:false, controller, preparing:true});
+      scene = start({map, who:snapshot.hero, hexContext:{snapshot, back:() => close('return'), ...outdoors()}, restoreWorld:false, controller, preparing:true});
       const late = new Promise(resolve => controller.signal.addEventListener('abort', () => resolve(false), {once:true}));
       const timer = root.setTimeout(() => close('timeout'), 45000);
       Promise.race([scene.sceneReady, late]).then(loaded => {
@@ -1360,7 +1392,9 @@
     function lantern() { const g = new THREE.Group(), m = (w, h, d, c, y) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({color: c})); o.position.y = y; g.add(o); return o; }; m(.10, .02, .10, 0x2c2522, -.075); m(.075, .12, .075, 0xffcf78, 0); m(.11, .025, .11, 0x2c2522, .07); m(.03, .05, .03, 0x2c2522, .10); g.visible = false; view.scene.add(g); return g; }
     function carry(lamp, g, w, l) { const h = l.where('Hips'), side = w.armed?.hip === 'L' ? -1 : 1, r = w.height * .098 + .05, s = sin(w.yaw), c = cos(w.yaw), sway = sin(sky.view.time * 5) * min(1, w.speed * .25) * .03; g.position.set(h[0] + c * side * r - s * (.12 + sway), max(h[1] - .12, w.pos[1] + .1), h[2] - s * side * r - c * (.12 + sway)); g.rotation.y = w.yaw; lamp.p = [g.position.x, g.position.y, g.position.z]; }
     // Los personajes traen la luz pintada: se tiñen con la del cielo y la de los faroles cercanos.
-    function tint(b, w) { const base = sky.view.tint, warm = SKY.warmth(lamps(), [w.pos[0], w.pos[1] + w.height * .6, w.pos[2]]), inside = place.within(w.pos[0], w.pos[2], w.pos[1] + .5), eyes = sky.view.night * .12, k = [0, 1, 2].map(i => min(1, base[i] * (inside ? .85 : 1) + warm[i] + eyes)); b.group.traverse(o => { if (o.material?.isMeshBasicMaterial && !o.userData.own) o.material.color.setRGB(...k); }); }
+    // Bajo tierra no llega el cielo: queda una penumbra pareja y lo demás lo ponen las lámparas y el fuego.
+    const buried = v => ({...v, skyPower: 1.4, skyTone: [.66, .7, .86], groundTone: [.42, .38, .36], sunPower: 0, elevation: -1, night: 1, horizon: [.015, .014, .02], zenith: [.01, .01, .015], stars: 0, cloud: 1, fog: 0, fall: 0, rain: 0, snow: 0, wet: 0, wind: 0, reach: [9, 26]});
+    function tint(b, w) { const base = map.cave ? [.62, .63, .7] : sky.view.tint, warm = SKY.warmth(lamps(), [w.pos[0], w.pos[1] + w.height * .6, w.pos[2]]), inside = place.within(w.pos[0], w.pos[2], w.pos[1] + .5), eyes = sky.view.night * .12, k = [0, 1, 2].map(i => min(1, base[i] * (inside ? .85 : 1) + warm[i] + eyes)); b.group.traverse(o => { if (o.material?.isMeshBasicMaterial && !o.userData.own) o.material.color.setRGB(...k); }); }
     // Quien se ve por visión en la oscuridad va en grises; quien solo se recuerda, en gris y a medias, donde se le vio por última vez.
     function veil(b, k = {value: 0}) { b.gris = k; if (view.flat) return; const seen = new Set(); b.group.traverse(o => { for (const m of [o.material].flat()) if (m && !seen.has(m) && !m.isShaderMaterial) { seen.add(m); const base = m.onBeforeCompile, key = m.customProgramCacheKey?.bind(m), own = key ? key() : ''; m.onBeforeCompile = (s, r) => { base?.call(m, s, r); s.uniforms.fhGris = k; s.fragmentShader = 'uniform float fhGris;\n' + s.fragmentShader.replace('#include <fog_fragment>', 'if(fhGris>.01){float q=dot(gl_FragColor.rgb,vec3(.3,.55,.15));gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(q),min(1.,fhGris));if(fhGris>1.&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.)<.5)discard;}\n#include <fog_fragment>'); }; m.customProgramCacheKey = () => 'gris' + own; m.needsUpdate = true; } }); }
     function paint(b, k) { b.group.traverse(o => { if (o.material?.isMeshBasicMaterial && !o.userData.own) o.material.color.setRGB(k, k, k); }); }
@@ -1472,7 +1506,7 @@
         at = [x, floor.y, z];
         yaw = angle;
       } else {
-        at = keep && me ? [...me.pos] : estado.at && max(abs(estado.at[0]), abs(estado.at[2])) < place.bound ? [estado.at[0], place.space.floorAt(estado.at[0], estado.at[2], estado.at[1] + .5).y, estado.at[2]] : (q => [q[0], place.land.ground(...q).y, q[1]])(berth());
+        at = keep && me ? [...me.pos] : estado.at && max(abs(estado.at[0]), abs(estado.at[2])) < place.bound ? [estado.at[0], place.space.floorAt(estado.at[0], estado.at[2], estado.at[1] + .5).y, estado.at[2]] : (q => [q[0], map.spawnY ?? place.land.ground(...q).y, q[1]])(berth());
         yaw = keep && me ? me.yaw : estado.at ? estado.yaw : map.yaw || 0;
       }
       const mine = ++asked;
@@ -2341,7 +2375,7 @@
         drawer.hidden = !open; if (!open) return;
         drawer.className = 'm-panel hero'; drawer.setAttribute('aria-label', map.name);
         const v = sky.view, back = el('button', 'main', 'Volver al mapa'), stay = el('button', '', 'Seguir aquí'), row = el('div', 'm-row');
-        back.type = stay.type = 'button'; back.onclick = () => hexContext.back(); stay.onclick = () => panel(false); row.append(back, stay);
+        back.type = stay.type = 'button'; back.onclick = () => hexContext.back(); stay.onclick = () => panel(false); row.append(stay, back); if (hexContext.leave) { const out = el('button', '', 'Salir de la cueva'); out.type = 'button'; out.onclick = () => { panel(false); hexContext.leave(); }; row.append(out); }
         drawer.replaceChildren(el('h2', '', map.name), ...(map.lugar ? [el('p', 'm-help', root.FHMundoHexLugares.KINDS[map.lugar.kind].label)] : []), el('p', 'm-help', `${v.name} · ${Math.round(v.temp)} °C · ${v.clock}`),
           el('p', 'm-help', 'Al volver, tu viaje, la hora y tus cosas quedan como estaban al entrar.'), row);
         return;
@@ -2918,7 +2952,15 @@
     }
     // El terreno del HEX termina en una orilla sin muros: se avisa una vez, al llegar.
     let atEdge = false;
+    const hinted = new Set();
     function hexEdge() {
+      const p = me.pos, near2 = (q, r) => abs(p[0] - q[0]) < r && abs(p[2] - q[1]) < r;
+      if (map.cave) {
+        const out = map.cave.exit; if (near2([out.x, out.z], out.half)) return hexContext.leave?.();
+        for (const h of map.cave.hints) if (!hinted.has(h) && abs(p[1] - h.y) < 1.2 && h.ends.some(q => near2(q, 1.5))) { hinted.add(h); say(h.say, 'ya'); }
+        return;
+      }
+      if (hexContext.enter && near2(map.lugar.cueva.at, 1.1)) return hexContext.enter();
       const near = max(abs(me.pos[0]), abs(me.pos[2])) > place.bound - 2;
       if (near && !atEdge) say('Aquí termina lo que puedes explorar a pie. Toca Mapa para seguir tu viaje.', 'ya', {short: 'Orilla del HEX'});
       atEdge = near;
@@ -3030,7 +3072,7 @@
       servicio.step(dt); posadas?.step(dt); vajilla.step(dt, me.pos);
       aside(dt); together(dt, now); if (maker) for (const p of [...people, ...allies.values()]) if (p.b) p.b.group.visible = p.shade.visible = false; weather(dt); feel(dt); burn(dt); if (mochila?.paint(dt)) return; const npc = !maker && !alcoba?.trying && trato.interlocutor;
       const dialogue = npc ? {id:npc.id, hero:N.eye({w:me}), npc:N.eye(npc)} : null;
-      view.frame({now, dt, me, dialogue, playerFixedCamera: !maker && !riding.current && !view.flat && !(mesa?.dirige && !mesa.solo) && !alcoba?.trying && !combate.on, height: body.height, air: sky.view, lamps: lamps(), warm: sky.view.snow > .005 ? fires().filter(q => q.melt).map(q => [q.p[0], q.p[2], Calor.reach(q, sky.view.snow), q.p[1]]) : [], dark: sight_().darkvision, passive: wits(hero).passive, int: wits(hero).int, blurred: rules.blurred, fog: rules.range});
+      view.frame({now, dt, me, dialogue, playerFixedCamera: !maker && !riding.current && !view.flat && !(mesa?.dirige && !mesa.solo) && !alcoba?.trying && !combate.on, height: body.height, air: map.cave ? buried(sky.view) : sky.view, lamps: lamps(), warm: sky.view.snow > .005 ? fires().filter(q => q.melt).map(q => [q.p[0], q.p[2], Calor.reach(q, sky.view.snow), q.p[1]]) : [], dark: sight_().darkvision, passive: wits(hero).passive, int: wits(hero).int, blurred: rules.blurred, fog: rules.range});
       announceLocation(now);
       if (tick % 2) return;
       const W = hud.clientWidth, H = hud.clientHeight;

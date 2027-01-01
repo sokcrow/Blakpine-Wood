@@ -35,7 +35,7 @@
     // Centrado en el HEX; solo se recorre si quien llega quedaría junto a la orilla. En metros enteros, para caer en las mismas muestras.
     const shift = (d, limit, most) => Math.abs(d) > limit ? Math.sign(d) * Math.min(most, Math.ceil(Math.abs(d) - limit)) : 0;
     const origin = focus ? focus.slice() : woods ? [0, 1].map(k => center[k] + shift(spawn[k * 2] - center[k], 0, REACH))
-      : [center[0], center[1] + shift(spawn[2] - center[1], HALF - EDGE, 33)];
+      : [center[0], center[1] + shift(spawn[2] - center[1], HALF - EDGE, 60)];
     const from = tiles[0].owner.center, local = p => [p[0] + from[0] - origin[0], p[1] + from[1] - origin[1]];
     const marks = (first.marks || []).map(m => ({...m, points: m.points.map(local)}));
     const things = [];

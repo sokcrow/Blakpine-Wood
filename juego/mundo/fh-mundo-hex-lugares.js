@@ -105,21 +105,16 @@
     for (let i = 0; i < 12; i++) { const a = r() * 2 * PI, d = shape(a) + .7 + r() * 3.2, x = sin(a) * d, z = cos(a) * d, k = r(); things.push(k < .35 ? {kind: 'rocks', x, z, r: .9, n: 3, seed: 1 + floor(r() * 99), big: .5} : zone === 'calor' && k < .6 ? {kind: 'pasto', x, z, r: 1.6, h: .9} : k < .75 ? {kind: 'arbusto', x, z, r: .4 + r() * .4, h: .5 + r() * .6, flor: zone !== 'nieve' && r() < .5} : {kind: 'pasto', x, z, r: 1.4 + r(), h: 1.1}); }
     return {name: 'Estanque', marks: [{...FLAT, w: R * 2.1, d: R * 2.1, y: spot.y, soft: 12}, {kind: 'agua_poligono', type: 'lake', level, deep: 1.5, polygon}], things, clear: p => hypot(...p) < shape(atan2(p[0], p[1])) + 3, edge: a => shape(a) + 2.2};
   }
-  // Una cueva de una sola planta: boca, pasillo con vueltas, cámara al fondo y un ramal. La boca mira a quien llega.
+  // Por fuera la cueva es una loma con su boca y un túnel corto; su fondo lleva al mapa propio que hace fh-mundo-cuevas.
   const SIDE = 2.6;
   function cueva(seed, trail, y) {
     const r = dice(hash('cueva', seed)), cells = new Map(), dig = (i, j) => cells.set(i + ',' + j, [i, j]), yaw = atan2(...trail.at), things = [];
-    let i = 0, j = 2; dig(0, 3); dig(0, 2); const way = [[0, 3], [0, 2]], step = () => { dig(i, j); way.push([i, j]); };
-    for (let k = 0; k < 2; k++) { j--; step(); const turn = r() < .5 ? -1 : 1, n = r() < .6 ? 1 : 0; for (let m = 0; m < n && abs(i + turn) < 3; m++) { i += turn; step(); } }
-    j--; step(); const big = i > 0 ? -1 : 1, hall = []; for (let b = 1; b <= 3; b++) for (let a = -1; a <= 1; a++) if (b < 3 || r() < .6) { dig(i + a, j - b); hall.push([i + a, j - b]); }
-    const arm = [[i + big, j + 1], [i + 2 * big, j + 1]], room = [i + 2 * big, j]; for (const c of [...arm, room]) dig(...c);
-    const cs = cos(yaw), sn = sin(yaw), P = (a, b) => [(a * cs + b * sn) * SIDE, (-a * sn + b * cs) * SIDE], mid = c => P(c[0] + .5, c[1] + .5), off = P(-.5, 0), put = (c, da, db, more) => { const p = P(c[0] + .5 + da, c[1] + .5 + db); things.push({...more, x: p[0] + off[0], z: p[1] + off[1]}); };
+    const way = [[0, 3], [0, 2], [0, 1]]; for (const c of way) dig(...c);
+    const cs = cos(yaw), sn = sin(yaw), P = (a, b) => [(a * cs + b * sn) * SIDE, (-a * sn + b * cs) * SIDE], mid = c => P(c[0] + .5, c[1] + .5), off = P(-.5, 0);
     things.push({kind: 'cueva', id: 'cueva', name: 'Cueva', x: off[0], z: off[1], y, yaw, cells: [...cells.values()], s: SIDE, seed: 1 + seed % 9973});
-    for (const c of hall) if (r() < .34) put(c, r() * .5 - .25, r() * .5 - .25, {kind: 'rocks', r: .5, n: 2, seed: 1 + floor(r() * 99), big: .34});
-    if (r() < .55) { put(room, 0, 0, {kind: 'heno', yaw}); put(arm[1], 0, .1, {kind: 'fogata', seed: 1 + floor(r() * 99)}); } else put(room, 0, 0, {kind: 'barril_caido', yaw});
     for (let k = 0; k < 10; k++) { const a = r() * 2 * PI, d = 17 + r() * 4, x = sin(a) * d, z = cos(a) * d; if (abs(atan2(sin(a - yaw), cos(a - yaw))) > .5) things.push(k % 2 ? {kind: 'arbusto', x, z, r: .5 + r() * .4, h: .6 + r() * .6} : {kind: 'rocks', x, z, r: 1.4, n: 4, seed: 1 + floor(r() * 99), big: .7}); }
-    const door = mid([0, 4]).map((v, k) => v + off[k]), last = mid(hall[1]).map((v, k) => v + off[k]);
-    return {name: 'Cueva', marks: [{...FLAT, w: 34, d: 34, y, soft: 10}, {kind: 'superficie_poligono', material: 'tierra', rings: [...cells.values()].map(([i, j]) => [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(c => P(...c).map((v, k) => v + off[k])))}], things, at: last, door, clear: p => hypot(...p) < 21, route: [...way.map(c => mid(c).map((v, k) => v + off[k])), last]};
+    const door = mid([0, 4]).map((v, k) => v + off[k]), last = mid(way[2]).map((v, k) => v + off[k]), out = mid([0, 5]).map((v, k) => v + off[k]);
+    return {name: 'Cueva', marks: [{...FLAT, w: 34, d: 34, y, soft: 10}, {kind: 'superficie_poligono', material: 'tierra', rings: [...cells.values()].map(([i, j]) => [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(c => P(...c).map((v, k) => v + off[k])))}], things, at: last, door, clear: p => hypot(...p) < 21, route: way.map(c => mid(c).map((v, k) => v + off[k])), gate: {at: last, out, yaw, seed: 1 + seed % 2147483646}};
   }
   // El generador de ruinas del repo, en una ventana de 128 m con el sendero como su camino.
   function ruina(seed, spec, trail) {
@@ -146,9 +141,9 @@
       const what = made || (kind === 'cueva' ? cueva(own.seed, trail, spot.y) : ruina(own.seed, spec, trail)); if (!what) continue;
       let points = kind === 'ruina' ? [trail.at, what.trail[0]] : kind === 'cueva' ? [trail.at, what.door] : trail.points;
       if (kind === 'estanque') { const a = atan2(...trail.at), d = what.edge(a); points = [trail.at, ...trail.points.slice(1, -1).filter(p => hypot(...p) > d + 4), [sin(a) * d, cos(a) * d]]; }
-      const clear = p => what.clear(p) || near(p, points) < 2.2 || hypot(p[0] - trail.at[0], p[1] - trail.at[1]) < 2.6, {marks, things, clear: _, edge, parts, trail: path, at, name, door, route, ...more} = what;
+      const clear = p => what.clear(p) || near(p, points) < 2.2 || hypot(p[0] - trail.at[0], p[1] - trail.at[1]) < 2.6, {marks, things, clear: _, edge, parts, trail: path, at, name, door, route, gate, ...more} = what;
       return {...spec, ...more, name, spawn: trail.at, yaw: trail.yaw, land: {...spec.land, marks: [...base, ...marks, {kind: 'camino', materialOnly: true, w: 2.2, points}]},
-        things: [...spec.things.filter(t => !clear([t.x, t.z])), ...things], lugar: {kind, name, q: cell.q, r: cell.r, at: at || [0, 0], sendero: points, ...(route && {adentro: route})}};
+        things: [...spec.things.filter(t => !clear([t.x, t.z])), ...things], lugar: {kind, name, q: cell.q, r: cell.r, at: at || [0, 0], sendero: points, ...(route && {adentro: route, cueva: gate})}};
     }
     return {...Escena.place(result), lugar: null};
   }
