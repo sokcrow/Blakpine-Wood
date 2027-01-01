@@ -12,6 +12,8 @@ function range(land,poly){
 }
 function stations(p){const cum=[0];for(const [a,b] of segments(p))cum.push(cum.at(-1)+D(a,b));const at=s=>{let i=1;while(i<cum.length-1&&cum[i]<s)i++;const t=(s-cum[i-1])/(cum[i]-cum[i-1]);return p[i-1].map((v,j)=>v+(p[i][j]-v)*t);},unit=(a,b)=>{const d=D(a,b);return d>E?a.map((x,i)=>(b[i]-x)/d):null;},res=[];for(let s=4;s<=cum.at(-1)-4+E;s+=8){const q=at(s),a=at(s-4),b=at(s+4),u=unit(a,b),v=unit(a,q),w=unit(q,b);if(!u||!v||!w)continue;const angle=Math.acos(Math.max(-1,Math.min(1,v[0]*w[0]+v[1]*w[1])));if(angle>E&&D(a,b)/(2*Math.sin(angle))<4)continue;res.push({at:q,normal:[-u[1],u[0]],stationM:s});if(res.length>128)throw Error('road_long');}return res;}
 function hash(seed,...items){let h=2166136261;for(const s of JSON.stringify([seed,...items])){h^=s.charCodeAt(0);h=Math.imul(h,16777619);}return (h>>>0)/4294967296;}
+// Canonicalize atan2 before any oriented footing, fit or native house geometry.
+const canonicalYaw=v=>Math.round(v*1e12)/1e12||0;
 const same=(a,b)=>a.length===b.length&&a.every((v,i)=>Object.is(v,b[i])),fail=(reason,extra={})=>({ok:false,reason,physicalCertified:false,...extra});
 function generate({id,seed,population,landSpec,road,reservations=[]}={}){
  if(!L?.terrain||!L?.place||!A?.validateTerrainSegment||!F?.turned||!P?.walker||!Family?.descriptor)return fail('native_dependencies');
@@ -22,7 +24,7 @@ function generate({id,seed,population,landSpec,road,reservations=[]}={}){
  const raw=L.terrain({...landSpec,marks:[]}),half=raw.half,tri=raw.step*Math.SQRT2,safe=(a,b,w)=>[a,b].every(p=>p.every(v=>Math.abs(v)<half-w/2-tri))&&A.validateTerrainSegment(a,b,raw,w).ok;
  if(!segments(points).every(([a,b])=>safe(a,b,width))||reservations.some(p=>sweep(points,width/2+.25,p)))return fail('road_uncertified',{target,deficit:target});
  for(const [j,s] of stations(points).entries())for(const side of [-1,1])for(const offset of [8,10,12,14]){
- const normal=s.normal.map(v=>-v*side),yaw=Math.atan2(-normal[0],-normal[1]),threshold=s.at.map((v,i)=>v-normal[i]*offset),origin=threshold.map((v,i)=>v-normal[i]*4.3),apron=threshold.map((v,i)=>v+normal[i]*2.6),access=[s.at,apron,threshold],footing=rect(origin,yaw,[-5.98,5.98,-4.38,4.38]),env=rect(origin,yaw,[-6.41,6.41,-5.45,4.824]),parcel=rect(origin,yaw,[-6.76,6.76,-6.9,5.18]),apronPoly=rect(origin,yaw,[-.65,.65,-6.9,-4.3]);
+ const normal=s.normal.map(v=>-v*side),yaw=canonicalYaw(Math.atan2(-normal[0],-normal[1])),threshold=s.at.map((v,i)=>v-normal[i]*offset),origin=threshold.map((v,i)=>v-normal[i]*4.3),apron=threshold.map((v,i)=>v+normal[i]*2.6),access=[s.at,apron,threshold],footing=rect(origin,yaw,[-5.98,5.98,-4.38,4.38]),env=rect(origin,yaw,[-6.41,6.41,-5.45,4.824]),parcel=rect(origin,yaw,[-6.76,6.76,-6.9,5.18]),apronPoly=rect(origin,yaw,[-.65,.65,-6.9,-4.3]);
  if(parcel.some(p=>p.some(v=>Math.abs(v)+tri>=half))||sweep(points,width/2+.25+tri,parcel)||reservations.some(p=>overlap(p,parcel)||sweep(access,.65+tri,p))){bump('road_boundary_or_reservation');continue;}
  if(!segments(access).every(([a,b])=>safe(a,b,1.3))){bump('access_grade');continue;}
  const rad=Math.max(...env.map(p=>D(p,origin)));if(!L.certifyDryDisk({land:raw,pools:[],x:origin[0],z:origin[1],r:rad})||!L.certifySlopeDisk({land:raw,x:origin[0],z:origin[1],r:rad,minNormalY:1/Math.hypot(1,.12-1e-9)})){bump('native_support_grade');continue;}
