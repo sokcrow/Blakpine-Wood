@@ -102,7 +102,7 @@
     function tell() { owed = false; if (!mine || dead) return; if (now() - told < 400) { owed = true; return; } told = now(); if (mute) return; const o = {m: mineMark, h: mine}; count(o); Promise.resolve(room.emit('ficha', o)).catch(error => { if (error?.code === 'not_permitted') { mute = true; push({F: ficha(mine, THIN)}); } }); }
     function learn(m, data, id) { const h = data && typeof data === 'object' ? ficha(data) : null; if (!h || typeof id !== 'string' || m.mark === id) return; m.ficha = h; m.mark = id; change(); }
     function hear(p) {
-      const v = p.presence || {}, m = mate(p.peer), was = m.paused, knew = m.want; if (typeof v.m === 'string') m.want = v.m.slice(0, 12); m.paused = !!v.z; if (m.rawFacts !== v.f) { m.rawFacts = v.f; hearFacts(m, v.f); } m.vital = Array.isArray(v.h) && v.h.length === 4 && v.h.every(Number.isFinite) ? v.h : null; m.war = v.D && typeof v.D === 'object' ? v.D : null; m.talk = typeof v.y === 'string' ? v.y : null; m.herd = Array.isArray(v.g) ? v.g : null; if (m.rawSaid !== v.g) { m.rawSaid = v.g; m.said = heardSay(v.g); } if (Array.isArray(v.q) && v.q.includes(self) && m.last !== p) tell(); if (Number.isFinite(v.b)) m.born = v.b; if (Array.isArray(v.c) && Number.isFinite(v.c[0])) m.air = {minute: v.c[0], kind: SKIES[v.c[1]] || 'auto'};
+      const v = p.presence || {}, m = mate(p.peer), was = m.paused, knew = m.want; if (typeof v.m === 'string') m.want = v.m.slice(0, 12); m.paused = !!v.z; if (m.rawFacts !== v.f) { m.rawFacts = v.f; hearFacts(m, v.f); } m.vital = Array.isArray(v.h) && v.h.length === 4 && v.h.every(Number.isFinite) ? v.h : null; m.war = v.D && typeof v.D === 'object' ? v.D : null; m.bag = v.B && typeof v.B === 'object' ? v.B : null; m.talk = typeof v.y === 'string' ? v.y : null; m.herd = Array.isArray(v.g) ? v.g : null; if (m.rawSaid !== v.g) { m.rawSaid = v.g; m.said = heardSay(v.g); } if (Array.isArray(v.q) && v.q.includes(self) && m.last !== p) tell(); if (Number.isFinite(v.b)) m.born = v.b; if (Array.isArray(v.c) && Number.isFinite(v.c[0])) m.air = {minute: v.c[0], kind: SKIES[v.c[1]] || 'auto'};
       if (v.F && m.mark !== m.want) learn(m, v.F, m.want); const s = unpack(v.e); if (s) { stats.heard++; if (m.track.push(s, now())) m.seen = now(); else if (!m.track.last) m.seen = now(); } if (was !== m.paused || knew !== m.want) change();
     }
     offs.push(room.onPeers(({peers, joined, left}) => {
@@ -143,6 +143,8 @@
       // Los animales de la granja: los mueve quien entró primero a este lugar y los demás ven lo mismo.
       herd(v) { const s = v && JSON.stringify(v); if (s === herdSent || dead) return; herdSent = s; push({g: v}); },
       sky(minute, kind) { air = [Math.floor(minute), max(0, SKIES.indexOf(kind))]; },
+      // Lo de las mochilas (fh-mundo-ajena): la propia en el suelo, lo que se pide y lo que se contesta.
+      bag(v) { if (!dead) push({B: v}); },
       pause(v) { if (paused === !!v || dead) return; paused = !!v; push({z: paused ? 1 : null}); if (!paused) send(true); },
       status(m) { return m.paused ? 'pausa' : now() - max(m.track.heard, m.seen) > QUIET ? 'mudo' : m.track.last ? 'aqui' : 'llega'; },
       gone,
