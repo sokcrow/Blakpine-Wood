@@ -1,4 +1,4 @@
-/* Lumen · las rarezas de cueva: manto oscuro, grick, mímico, roper y capa acechadora. Tamaños según el SRD 5.1. Diseños propios.
+/* Lumen · las rarezas de cueva: manto oscuro, grick, mímico, roper y capa acechante. Tamaños según el SRD 5.1. Diseños propios.
  * Con s.posado se quedan haciéndose pasar por otra cosa: el manto cuelga del techo (s.techo) como estalactita, el mímico es un cofre,
  * el roper es una estalagmita y la capa es una tela tirada en el piso. */
 (function (root, factory) {
@@ -208,7 +208,7 @@
     caer: {T: 2.4, hit: 0, stays: true, at: (u, t) => { const over = ease(.28, .8, u); return {topple: over, lean: -.2 * arc(u, 0, .35), shake: .12 * sin(t * 20) * arc(u, 0, .4), jaw: .6 * arc(u, 0, .6), limp: ease(.25, .75, u)}; }}
   };
 
-  /* ---- Capa acechadora (Grande): una manta viva con cara y cola. Vuela; posada parece una tela tirada. */
+  /* ---- Capa acechante (Grande): una manta viva con cara y cola. Vuela; posada parece una tela tirada. */
   const SIDE = [1, -1], cloakY = .22;
   const CLOAK = {
     beat: 4,
@@ -260,5 +260,5 @@
   B.register('grick', {name: 'Grick', height: 1.0, radius: .9, speed: 1.2, view: 5.4, actions: GRICK_ACTS, make: o => make(GRICK, o)});
   B.register('mimic', {name: 'Mímico', height: 1.0, radius: .75, speed: .7, view: 5, actions: MIMIC_ACTS, make: o => make(MIMIC, o)});
   B.register('roper', {name: 'Roper', height: 2.6, radius: 1.4, speed: .45, view: 9, actions: ROPER_ACTS, make: o => make(ROPER, o)});
-  B.register('cloaker', {name: 'Capa acechadora', height: 1.6, radius: 1.5, speed: 2.4, view: 8, actions: CLOAK_ACTS, make: o => make(CLOAK, o)});
+  B.register('cloaker', {name: 'Capa acechante', height: 1.6, radius: 1.5, speed: 2.4, view: 8, actions: CLOAK_ACTS, make: o => make(CLOAK, o)});
 });
