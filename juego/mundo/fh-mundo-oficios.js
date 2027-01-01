@@ -43,11 +43,34 @@
 
   /* Cómo se lleva mientras se camina. Puntos en alturas del cuerpo: +x a la izquierda, +y arriba, +z al frente. La mano que la usa es la derecha.
    * p: el puño; d: hacia dónde va el mango; e: hacia dónde ve el filo. */
+  const lleva = (p, d, e, {s, l, q, qd, hang, arm = .05, mece = 0, baston = 0, lean = 0, side = 0, twist = 0} = {}) => { const k = 1 / 1.7, D = nrm(d), t = e[0] * D[0] + e[1] * D[1] + e[2] * D[2], r = {p: p.map(v => v * k), d: D, e: nrm(e.map((v, i) => v - D[i] * t)), s: s || 0, arm, mece, baston, lean, side: side * k, twist, hang, own: true}; if (l !== undefined) r.l = l; if (q) { r.q = q.map(v => v * k); r.qd = nrm(qd); } return () => ({...r}); };
   const CARRY = {
     hombro: () => ({p: [-.150, .60, .135], d: nrm([-.10, .62, -.62]), e: nrm([-.5, .55, .55])}),
     mano: () => ({p: [-.155, .435, .045], d: nrm([-.04, -.35, 1]), e: [0, 1, .3]}),
     cuelga: () => ({p: [-.165, .425, .03], d: [0, 1, 0], e: [0, 0, 1], hang: true}),
-    brazos: () => ({p: [0, .55, .235], d: [0, 1, 0], e: [0, 0, 1], hug: .125, lean: -.06})
+brazos: () => ({p: [0, .55, .235], d: [0, 1, 0], e: [0, 0, 1], hug: .125, lean: -.06}),
+    /* Cada herramienta se lleva a su modo, según su peso, su largo y dónde tiene el filo. En metros, como las posturas de trabajo. swing: cuánto la mece el brazo al andar. */
+    azada: lleva([-.20, 1.10, .28], [.05, .66, -.70], [0, -.70, -.66], {s: -.20, arm: .03}),
+    pala: lleva([-.285, .74, .03], [.05, -.16, 1], [1, 0, 0], {s: .10, arm: .07}),
+    horca: lleva([-.30, 1.10, .24], [.0, 1, -.05], [0, 0, 1], {s: .54, arm: .05, baston: 1}),
+    guadana: lleva([-.25, .98, .20], [.04, .94, -.30], [.35, -.28, -.9], {s: .0, arm: .02}),
+    hoz: lleva([-.275, .74, .03], [-.02, -.94, -.30], [0, .30, -.94], {arm: .16}),
+    hacha: lleva([-.285, .73, .05], [.03, .10, 1], [0, -1, .10], {s: .33, arm: .10}),
+    pico: lleva([-.20, .84, .25], [.80, .58, .06], [-.58, .80, 0], {s: -.26, l: .50, arm: 0, mece: 1}),
+    cana: lleva([-.25, .92, .20], [.06, .80, .60], [0, .60, -.80], {s: .0, arm: .03}),
+    escoba: lleva([-.27, 1.00, .17], [.03, -1, .06], [0, .06, 1], {s: .17, arm: .05}),
+    pala_pan: lleva([-.13, .86, .24], [.16, 1, -.02], [0, .02, 1], {s: -.36, l: .46, arm: 0, mece: 1}),
+    martillo: lleva([-.275, .73, .04], [0, -.90, .44], [0, -.44, -.90], {arm: .17}),
+    tenazas: lleva([-.27, .80, .12], [.10, -.52, .85], [1, 0, -.1], {arm: .08}),
+    atizador: lleva([-.28, .80, .10], [-.02, -.97, .24], [0, .24, .97], {s: .02, arm: .10}),
+    rodillo: lleva([-.235, 1.02, .22], [.02, .90, -.34], [0, .34, .90], {arm: .03}),
+    hoja: lleva([-.16, .96, .29], [1, .03, 0], [0, 0, 1], {l: .32, arm: 0, mece: 1}),
+    cirio: lleva([-.19, 1.06, .28], [.02, .97, .22], [0, -.22, .97], {arm: .02}),
+    jarra: lleva([-.13, 1.02, .22], [0, 1, 0], [.72, 0, .70], {q: [.06, .97, .27], qd: [0, 1, .1], arm: 0, mece: 1}),
+    cuenco: lleva([-.075, 1.03, .27], [0, 1, 0], [0, 0, 1], {q: [.075, 1.03, .27], qd: [0, 1, 0], arm: 0, mece: 1}),
+    cubeta: lleva([-.30, .74, .03], [0, 1, 0], [0, 0, 1], {hang: true, arm: .10, lean: .03, side: .035, twist: .05}),
+    regadera: lleva([-.28, .76, .08], [0, 1, 0], [.05, 0, 1], {hang: true, arm: .08, side: .022}),
+    semillas: lleva([-.20, .96, .12], [0, 1, 0], [0, 0, 1], {hang: true, arm: .02, side: -.012})
   };
 
   /* Los movimientos. T: segundos por vuelta; hit: en qué momento pega; fx: qué salta al pegar.
@@ -68,21 +91,44 @@
     const angle = start + (end - start) * k;
     return {d: nrm([x, sin(angle), cos(angle)]), e: [0, -cos(angle), sin(angle)]};
   }
+  /* Técnica real, escrita por posturas clave. Las medidas van en metros de un cuerpo de 1.70 con el origen en el piso, entre los pies: +x izquierda, +y arriba, +z al frente.
+   * Cada fila es [instante, {pista: valor o [x, y, z]}, n]; con n la fila es un golpe. Las pistas que no salen en una fila siguen su curva entre las que sí. */
+  const M_ = 1 / 1.7, met = v => [v[0] * M_, v[1] * M_, v[2] * M_], tra = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+  const gira = (v, a) => [v[0] * cos(a) + v[2] * sin(a), v[1], v[2] * cos(a) - v[0] * sin(a)];
+  const rueda = (e, d, a) => { const c = cos(a), s = sin(a), x = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]], t = (d[0] * e[0] + d[1] * e[1] + d[2] * e[2]) * (1 - c); return e.map((v, i) => v * c + x[i] * s + d[i] * t); };
+  const recta = (e, d) => { const t = e[0] * d[0] + e[1] * d[1] + e[2] * d[2]; return nrm([e[0] - d[0] * t, e[1] - d[1] * t, e[2] - d[2] * t]); };
+  function fases(rows, build) {
+    const keys = {}, wide = {}; for (const [u, row, n] of rows) for (const k in row) { const v = row[k], put_ = (name, x) => (keys[name] = keys[name] || []).push(n ? [u, x, n] : [u, x]); if (Array.isArray(v)) { wide[k] = v.length; v.forEach((x, i) => put_(k + i, x)); } else put_(k, v); }
+    const c = {}; for (const k in keys) c[k] = keys[k].length > 1 ? via(keys[k]) : () => keys[k][0][1];
+    return (u, ...more) => { const v = {}; for (const k in c) v[k] = c[k](u); for (const k in wide) v[k] = Array.from({length: wide[k]}, (_, i) => v[k + i]); return build(v, u, ...more); };
+  }
+  // Los pies: [x, alto, z, hacia dónde apunta, cuánto baja la punta].
+  const pie = f => [f[0] * M_, f[1] * M_, f[2] * M_, f[3] || 0, f[4] || 0];
+  const planta = v => ({lean: v.lean || 0, twist: v.twist || 0, turn: v.turn || 0, dip: (v.dip || 0) * M_, side: (v.side || 0) * M_, advance: (v.adv || 0) * M_, hinge: 1, feet: {L: pie(v.fL), R: pie(v.fR)}});
   const add3 = (p, x) => [p[0] + x, p[1] + abs(x), p[2]];
   // Una caja se alza con las piernas: primero se asienta, luego empujan las rodillas, después se endereza la espalda y al final se pega al pecho.
   const ALZA = {k: via([[0, 0], [.30, 0], [.80, 1.03], [1, 1]], 1), near: via([[0, 0], [.52, 0], [.88, 1.08], [1, 1]], 1), lean: via([[0, .80], [.34, .82], [.84, -.10], [1, -.06]], 1), dip: via([[0, .20], [.20, .20], [.30, .212], [.74, .008], [.84, .014], [1, 0]], 1), side: via([[0, 0], [.30, .010], [.60, -.012], [.86, .010], [1, 0]], 1)};
   const BAJA = {k: via([[0, 1], [.07, 1.03], [.54, 0]], 1), lean: via([[0, -.06], [.05, -.10], [.52, .80], [.62, .82], [.74, .78], [1, 0]], 1), dip: via([[0, 0], [.04, 0], [.52, .200], [.60, .208], [.70, .200], [1, 0]], 1), side: via([[0, 0], [.10, .010], [.40, -.010], [.62, .004], [1, 0]], 1)};
   const MOVES = {
-    cava: {tool: 'azada', T: 2.1, hit: .60, fx: 'tierra', bring: true, at: pistas({
-      k: [[.08, 0], [.38, .96], [.46, 1], [.60, 0, 2], [.65, .018], [.71, 0]], drag: [[.08, 0], [.62, 0], [.84, 1], [.90, 1]],
-      lean: [[.02, .44], [.34, -.05], [.42, -.06], [.64, .54], [.84, .40], [.92, .42]], twist: [[.04, 0], [.38, -.16], [.60, .11], [.86, .03]],
-      dip: [[.04, .022], [.38, 0], [.64, .052], [.86, .026]], side: [[.04, 0], [.37, -.024], [.61, .024], [.86, .004]]
-    }, v => ({p: mix([-.05, .47, .19 - .05 * v.drag], [-.10, .70, .16], v.k), ...strikeArc(Math.atan2(-.72, .70 - .26 * v.drag), 1.697, v.k, .025), l: .34, ...body(v)}))},
-    palea: {tool: 'pala', T: 3.0, hit: .26, fx: 'tierra', bring: true, at: pistas({
-      down: [[0, 0], [.09, -.14], [.26, 1, 1.6], [.33, .96], [.38, 1.03], [.58, 0]], lift: [[.35, 0], [.57, .92], [.64, .94], [.73, 1.12], [.79, 1.04], [.99, 0]], toss: [[.48, 0], [.60, -.15], [.73, 1], [.79, .94], [.98, 0]],
-      lean: [[.02, .20], [.08, .15], [.28, .48], [.36, .50], [.56, .20], [.71, .17], [.90, .20]], twist: [[.46, 0], [.58, -.16], [.70, .58], [.77, .55], [.97, 0]],
-      dip: [[.03, .008], [.25, .034], [.37, .056], [.57, .006], [.90, .006]], side: [[.07, -.016], [.27, .022], [.57, -.020], [.73, .034], [.95, -.010]]
-    }, v => ({s: -.19, p: [-.055 + .02 * v.toss, .635 - .055 * v.down + .03 * v.lift, .14 + .035 * v.down], d: nrm([.10 + .75 * v.toss, -.80 + .46 * v.lift + .18 * v.toss, .62 + .35 * v.lift]), e: nrm([.45 * max(0, v.toss), .62, .80]), l: .28, ...body(v)}))},
+    /* Azada: una mano al final del mango y la otra a un tercio, pulgares hacia la hoja. Un pie adelante, rodillas flojas, espalda derecha doblada en la cadera.
+     * Sube al pecho, no sobre la cabeza; cae por su peso, se levanta un poco el mango para soltar el terrón y se jala con todo el cuerpo. */
+    cava: {tool: 'azada', T: 2.8, hit: .50, fx: 'tierra', bring: true, at: fases([
+      [0, {a: [-.18, .93, -.12], g: 1, hondo: .03}], [.07, {g: .85}], [.20, {g: 0, th: -.10}], [.34, {a: [-.22, 1.02, .00]}], [.41, {a: [-.22, 1.04, .03], th: .62}], [.44, {g: 0}],
+      [.50, {a: [-.16, .93, .13], g: 1, hondo: .08, th: -.5}, 1.7], [.59, {a: [-.16, 1.02, .12], g: 1, hondo: .07}], [.90, {a: [-.18, .93, -.12], g: 1, hondo: .03, th: -.6}],
+      [.02, {lean: .62, adv: -.06, dip: .06}], [.37, {lean: .20, adv: -.03, dip: .01}], [.53, {lean: .84, adv: .06, dip: .10}], [.62, {lean: .74, adv: .05, dip: .09}], [.90, {lean: .62, adv: -.07, dip: .06}],
+      [.03, {twist: -.26, turn: -.14}], [.38, {twist: -.40, turn: -.20}], [.54, {twist: -.10, turn: -.06}], [.90, {twist: -.28, turn: -.14}],
+      [0, {fL: [.12, 0, .26, .08, 0], fR: [-.14, 0, -.20, -.55, 0]}]
+    ].sort((a, b) => a[0] - b[0]), v => { const ty = 1.14, tz = .24, low = Math.asin(max(-1, min(1, (v.a[1] + v.hondo) / hypot(ty, tz)))) - Math.atan2(tz, ty), t = -low * v.g + v.th * (1 - v.g), d = nrm([.13, sin(t), cos(t)]), e = recta([0, -cos(t), sin(t)], d); return {s: -.28, p: met(v.a), d, e, l: .42, ...planta(v)}; })},
+    /* Pala: una mano en el puño de arriba y la otra a media asta. La hoja entra derecha y la empuja el pie con el peso del cuerpo. Se baja el puño para hacer palanca,
+     * la mano de abajo corre hacia la hoja, se doblan las rodillas, se alza con las piernas y la carga pegada, y para tirarla giran los pies y el cuerpo entero. */
+    palea: {tool: 'pala', T: 5.2, hit: .20, fx: 'tierra', bring: true, at: fases([
+      [0, {tip: [-.05, .10, .66], top: [.10, 1.44, .30], sR: -.02}], [.07, {tip: [-.05, -.03, .70], top: [.10, 1.34, .36]}], [.15, {tip: [-.05, -.05, .71], top: [.10, 1.32, .38]}], [.25, {tip: [-.05, -.27, .78], top: [.11, 1.10, .46], sR: -.02}], [.30, {tip: [-.05, -.27, .78], top: [.13, 1.10, .44]}], [.36, {top: [.32, 1.00, .16]}],
+      [.43, {tip: [-.10, -.12, .88], top: [.24, .84, -.08], sR: .18}], [.50, {tip: [-.22, .10, .94], top: [.28, .74, -.14], sR: .22}], [.60, {tip: [-.34, .46, .90], top: [.28, .90, -.16]}], [.64, {tip: [-.36, .44, .86], top: [.28, .92, -.16]}], [.74, {tip: [-.20, .74, 1.06], top: [.20, .92, -.12], sR: .22}], [.80, {tip: [-.16, .66, 1.04], top: [.20, .94, -.12]}],
+      [.58, {yaw: 0, turn: 0}], [.64, {yaw: -.08, turn: -.06}], [.75, {yaw: 1.0, turn: .82}], [.81, {yaw: .98, turn: .80}], [.97, {yaw: 0, turn: 0}], [.68, {roll: 0}], [.77, {roll: -1.5}], [.82, {roll: -1.4}], [.93, {roll: 0}],
+      [.01, {lean: .12, dip: .01, adv: 0}], [.14, {lean: .16, dip: .01, adv: .05}], [.26, {lean: .46, dip: .07, adv: .13}], [.31, {lean: .46, dip: .07, adv: .11}], [.46, {lean: .84, dip: .22, adv: -.02}], [.52, {lean: .80, dip: .20, adv: -.02}], [.63, {lean: .34, dip: .04, adv: 0}], [.76, {lean: .14, dip: 0, adv: .03}], [.90, {lean: .14, dip: .01}],
+      [.02, {twist: .0, side: .02}], [.15, {twist: -.04, side: .05}], [.26, {twist: -.02, side: -.03}], [.44, {twist: -.24, side: -.01}], [.62, {twist: -.22, side: -.02}], [.75, {twist: .12, side: .06}], [.82, {twist: .12, side: .06}],
+      [0, {fR: [-.13, 0, .02, -.15, 0], fL: [.12, 0, -.10, .25, 0]}], [.05, {fR: [-.13, .0, .02, -.15, 0]}], [.10, {fR: [-.13, .36, .34, -.05, .15]}], [.15, {fR: [-.13, .27, .50, 0, 0]}], [.25, {fR: [-.13, .05, .58, 0, 0]}], [.29, {fR: [-.13, .05, .58, 0, 0]}], [.33, {fR: [-.14, .12, .42, -.1, .1]}], [.37, {fR: [-.15, 0, .22, -.15, 0]}], [.63, {fR: [-.15, 0, .22, -.15, 0], fL: [.12, 0, -.10, .25, 0]}], [.69, {fL: [.15, .05, -.10, .6, 0]}], [.75, {fR: [-.13, .05, .20, .55, .35], fL: [.19, 0, -.08, .95, 0]}], [.83, {fR: [-.13, .05, .20, .55, .35], fL: [.19, 0, -.08, .95, 0]}], [.90, {fR: [-.14, .04, .12, .1, .1], fL: [.16, .04, -.09, .6, 0]}], [.97, {fL: [.12, 0, -.10, .25, 0], fR: [-.13, 0, .02, -.15, 0]}]
+    ].sort((a, b) => a[0] - b[0]), v => { const d0 = nrm(tra(v.tip, v.top, -1)), e0 = rueda(recta([0, .7, .7], d0), d0, v.roll), o = tra(v.tip, d0, -1.06), d = gira(d0, v.yaw), e = gira(e0, v.yaw); return {s: v.sR, p: met(gira(tra(o, d0, v.sR), v.yaw)), d, e, l: -.37 - v.sR, mira: .75, ...planta(v)}; })},
 // Guiar el arado: las dos manos en las manceras, el cuerpo cargado hacia el frente.
     ara: {T: 1.6, at(u) { const k = sin(u * TAU), step = sin(u * TAU * 2 + .6); return {p: [-.158, .53 + .006 * k, .235], d: nrm([0, .18, -1]), e: [0, 1, 0], q: [.158, .53 - .006 * k, .235], qd: nrm([0, .18, -1]), lean: .16 + .018 * step, twist: .05 * k, side: .010 * k, dip: .006 + .006 * step}; }},
     siega: {tool: 'guadana', T: 2.2, hit: .48, fx: 'pasto', bring: true, at: pistas({
@@ -121,11 +167,15 @@
     afila: {tool: 'hoja', T: 2.6, spark: [.12, .86], fx: 'chispas', at: pistas({
       k: [[.02, 0], [.54, 1]], up: [[.10, 0], [.44, 0], [.54, 1], [.64, 0], [.92, 0], [.99, 1]], lean: [[0, .17], [.28, .23], [.54, .18], [.78, .23]], twist: [[.99, -.08], [.50, .08]].reverse(), side: [[.50, .014], [.98, -.014]], dip: [[0, .014], [.28, .024], [.54, .014], [.78, .024]]
     }, v => ({p: [-.15 + .10 * v.k, .565 + .008 * v.up, .20 - .006 * v.up], d: nrm([1, .05 - .05 * v.k, .06]), e: nrm([0, -.7, .7]), l: .34, ...body(v)}))},
-    lena: {tool: 'hacha', T: 2.4, hit: .60, fx: 'astillas', bring: true, at: pistas({
-      k: [[.10, 0], [.40, .97], [.47, 1], [.60, 0, 2], [.65, .012], [.70, 0], [.77, .045], [.83, 0]],
-      lean: [[.04, .38], [.38, -.10], [.43, -.10], [.64, .46], [.72, .44], [.80, .35], [.90, .38]], twist: [[.06, 0], [.40, -.15], [.60, .08], [.72, .02], [.78, .08], [.90, 0]],
-      dip: [[.06, .040], [.40, -.002], [.64, .074], [.78, .050]], side: [[.06, 0], [.38, -.026], [.61, .018], [.78, -.010], [.92, 0]]
-    }, v => ({p: mix([-.02, .44, .24], [-.09, .84, .06], v.k), ...strikeArc(-.178, 2.313, v.k, .03), l: -.15 + .22 * v.k, ...body(v)}))},
+    /* Hacha: pies parejos y abiertos. Una mano fija al final del mango; la otra empieza junto a la cabeza del hacha y se desliza hasta juntarse con ella al caer.
+     * Sube de frente y por encima de la cabeza, el cuerpo se estira, y al golpear los brazos van largos, el mango queda a nivel y las rodillas se doblan. */
+    lena: {tool: 'hacha', T: 2.7, hit: .76, fx: 'astillas', bring: true, at: fases([
+      [0, {a: [.02, .84, .24], th: -.02, x: 0, sR: -.17, roll: 0}], [0.083, {a: [.02, .78, .22], th: .10, roll: .30, sR: -.16}], [0.153, {a: [.05, .84, .18], th: .34, roll: 0}], [0.264, {a: [.11, .84, .17], th: .98, x: -.34, sR: .22}], [0.347, {a: [.13, .94, .24], th: 1.12, x: -.32, sR: .25}],
+      [0.486, {a: [.06, 1.36, .36], th: 1.58, x: -.12, sR: .12}], [0.597, {a: [.02, 1.68, .08], th: 2.25, x: -.02, sR: -.04}], [0.639, {a: [.02, 1.69, .07], th: 2.28, x: 0, sR: -.08}], [0.764, {a: [.02, .86, .26], th: -.02, x: 0, sR: -.17}, 1.75], [0.833, {a: [.02, .84, .24], th: -.04}], [0.944, {a: [.02, .84, .24], th: -.02, roll: 0}],
+      [0, {lean: .46, dip: .12, adv: .0}], [0.111, {lean: .44, dip: .10}], [0.278, {lean: .22, dip: .03, adv: -.01}], [0.458, {lean: .02, dip: .0}], [0.611, {lean: -.15, dip: -.01, adv: .03}], [0.806, {lean: .58, dip: .17, adv: .0}], [0.89, {lean: .50, dip: .14}],
+      [0.028, {twist: 0, side: 0}], [0.278, {twist: -.20, side: -.03}], [0.611, {twist: -.04, side: 0}], [0.806, {twist: 0, side: 0}], [0.097, {nada: 0}],
+      [0, {fL: [.20, 0, .02, .18, 0], fR: [-.20, 0, .02, -.18, 0]}], [0.458, {fL: [.20, 0, .02, .18, 0], fR: [-.20, 0, .02, -.18, 0]}], [0.597, {fL: [.20, .045, .03, .18, .40], fR: [-.20, .045, .03, -.18, .40]}], [0.639, {fL: [.20, .045, .03, .18, .40], fR: [-.20, .045, .03, -.18, .40]}], [0.736, {fL: [.20, 0, .02, .18, 0], fR: [-.20, 0, .02, -.18, 0]}]
+    ].sort((a, b) => a[0] - b[0]), v => { const d = nrm([v.x, sin(v.th), cos(v.th)]), e = rueda(recta([0, -cos(v.th), sin(v.th)], d), d, v.roll); return {s: v.sR, p: met(tra(v.a, d, v.sR + .28)), d, e, l: -.28 - v.sR, ...planta(v)}; })},
     pica: {tool: 'pico', T: 2.2, hit: .60, fx: 'piedra', bring: true, at: pistas({
       k: [[.10, 0], [.39, .97], [.46, 1], [.60, 0, 2], [.66, .07], [.72, 0, 1.4], [.76, .016], [.80, 0]],
       lean: [[.04, .42], [.37, -.07], [.43, -.07], [.64, .50], [.74, .44], [.90, .42]], twist: [[.06, 0], [.39, -.18], [.60, .12], [.78, .03]],

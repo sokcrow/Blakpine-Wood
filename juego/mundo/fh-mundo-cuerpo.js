@@ -271,7 +271,10 @@
       }
       // Asomado: cuánto y hacia qué lado sale la cabeza.
       const transporting = me.carryStand || me.bench?.stage;
-      st.zancada = (clipFoot.L[2] - clipFoot.R[2]) / tall; const tool = haft(!transporting && firm > .5 && prone <= 0 && sits <= 0); if (tool?.stance > .01) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [L[s].m * .028 * tall * tool.stance, 0, L[s].m * .075 * tall * tool.stance]);
+      st.zancada = (clipFoot.L[2] - clipFoot.R[2]) / tall; const tool = haft(!transporting && firm > .5 && prone <= 0 && sits <= 0); const pies = tool?.now?.raw.feet; if (pies) st.pies = pies; st.pisa = toward(st.pisa || 0, pies ? 1 : 0, dt * 2.4);
+      // Los pies van donde pide el oficio: uno adelante, sobre la pala, de puntas o girados hacia donde se tira la tierra.
+      if (st.pisa > 0) for (const s of ['L', 'R']) { const f = st.pies[s], w = ease(0, 1, st.pisa) * firm; clipFoot[s] = mix(clipFoot[s], [f[0] * tall, L[s].ankle + f[1] * tall + (pies ? 0 : sin(w * PI) * .02 * tall), f[2] * tall], w); clipToe[s] = slerp(clipToe[s], qm(ax([0, 1, 0], f[3]), ax([1, 0, 0], f[4])), w); }
+      if (tool?.stance > .01) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [L[s].m * .028 * tall * tool.stance, 0, L[s].m * .075 * tall * tool.stance]);
       const out_ = me.lean > 0 && me.shift ? dirModel(me.shift())[0] / scale : 0; if (out_) for (const s of ['L', 'R']) clipFoot[s] = add(clipFoot[s], [out_ * (L[s].m * out_ > 0 ? .55 : .10), 0, 0]);
       // --- cadera y espalda
       const feet = {};
@@ -345,7 +348,7 @@
         bend('Hips', .32 * pickup, 0, 0); bend('Spine', .26 * pickup, 0, 0);
         hip[1] -= .11 * tall * pickup; hip[2] -= .035 * tall * pickup;
       }
-      if (tool) { const k = ease(0, 1, tool.k), e = tool.lean * k, y = tool.twist * k; bend('Hips', e * .42, y * .25, 0); bend('Spine', e * .36, y * .40, 0); bend('Chest', e * .22, y * .35, 0); bend('Neck', -e * .22 + (tool.now.nod || 0) * k, -y * .4, 0); hip[1] -= tool.dip * k * tall; hip[2] += ((tool.now.advance || 0) * k - e * .11) * tall;
+      if (tool) { const k = ease(0, 1, tool.k), h_ = tool.now.hinge, yaw = tool.now.turn * k, e = tool.lean * k, y = tool.twist * k; bend('Hips', 0, yaw, 0); bend('Hips', e * lerp(.42, .70, h_), y * .25, 0); bend('Spine', e * lerp(.36, .18, h_), y * .40, 0); bend('Chest', e * lerp(.22, .12, h_), y * .35, 0); bend('Neck', -e * .22 + (tool.now.nod || 0) * k, -y * .4, 0); hip[1] -= tool.dip * k * tall; { const z = ((tool.adv || 0) * k - e * lerp(.11, .15, h_)) * tall; hip[0] += sin(yaw) * z; hip[2] += cos(yaw) * z; }
         // El peso pasa de un pie al otro: la cadera se carga sobre el que pisa y los hombros compensan.
         const g = (tool.now.side || 0) * k; if (g) { hip[0] += g * tall; bend('Hips', 0, 0, g * 1.5); bend('Spine', 0, 0, -g * 1.1); bend('Chest', 0, 0, -g * .9); bend('Neck', 0, 0, g * .5); } }
       const gunBoth = !!S?.two;
@@ -576,7 +579,7 @@
       if (!O) return null; const T = st.tool = st.tool || {name: null, k: 0, key: '', t: 0, blend: 1, was: null, now: null, stance: 0}, bare = !(me.armed && me.draw > 0) && !me.cast, want = free && bare && ['ground', 'air'].includes(me.mode) && me.tool || null, M = me.bash ? O.BASH : O.MOVES[me.work] || null, works = !!M && free && bare && (!me.bench || me.bench.k === 1 && !me.bench.down) && (me.bash ? !!T.name : !M.tool || M.tool === T.name);
       if (T.name !== want) { T.k = max(0, T.k - dt * 3.4); if (T.k <= 0) { T.name = want; T.now = null; T.key = ''; } } else if (T.name || works) T.k = min(1, T.k + dt * 2.8); else T.k = max(0, T.k - dt * 3.4); if (!T.name && !works && T.k <= 0) { me.toolAt = null; T.now = null; T.key = ''; return null; }
       const D = O.TOOLS[T.name], key = me.bash ? 'golpe' + me.bash.id : works ? me.work : D ? D.carry : T.key; if (key !== T.key) { T.was = T.now; T.key = key; T.t = 0; T.blend = T.was ? 0 : 1; T.u = 0; } T.t += works && !M.once && !me.bash && !me.bench && !me.pour && !me.pull && key !== 'pesca' ? dt * (1 + .06 * sin(T.t * .9 + beat)) : dt; T.blend = min(1, T.blend + dt / (me.bash ? .15 : .5));
-      let raw; if (works) { const u0 = T.u || 0, u = M.once || me.bash ? min(.999, T.t / M.T) : T.t / M.T % 1; T.u = u; raw = M.at(u, T.t, T.name, me); if (M.hit !== undefined && (u0 < M.hit && u >= M.hit) && T.k > .8) T.struck = M.fx || 'golpe'; T.pours = M.pour && u > M.pour[0] && u < M.pour[1] || M.spark && u > M.spark[0] && u < M.spark[1] ? M.fx : null; } else { raw = D ? O.CARRY[D.carry](D) : T.now?.raw || {p: [-.15, .45, .05], d: [0, 1, 0], e: [0, 0, 1]}; T.pours = null; if (D?.left) raw = {...raw, p: [-raw.p[0], raw.p[1], raw.p[2]]}; if (D) raw = carried(raw, D); }
+      let raw; if (works) { const u0 = T.u || 0, u = M.once || me.bash ? min(.999, T.t / M.T) : T.t / M.T % 1; T.u = u; raw = M.at(u, T.t, T.name, me); if (M.hit !== undefined && (u0 < M.hit && u >= M.hit) && T.k > .8) T.struck = M.fx || 'golpe'; T.pours = M.pour && u > M.pour[0] && u < M.pour[1] || M.spark && u > M.spark[0] && u < M.spark[1] ? M.fx : null; } else { raw = D ? (O.CARRY[T.name] || O.CARRY[D.carry])(D) : T.now?.raw || {p: [-.15, .45, .05], d: [0, 1, 0], e: [0, 0, 1]}; T.pours = null; if (D?.left) raw = {...raw, p: [-raw.p[0], raw.p[1], raw.p[2]], side: -(raw.side || 0), twist: -(raw.twist || 0)}; if (D) raw = carried(raw, D); }
       if (works && !me.bash) focus(raw, M, D); else T.focus = null;
       if (works && key === 'forja' && me.bench?.work === key) {
         const gap = me.bench.distance, y = me.bench.top - P[1];
@@ -614,8 +617,8 @@
           }
         }
       }
-      const met = T.name === 'rodillo' ? 1 / height : 1 / 1.7, next = {raw, p: raw.p, d: raw.d, e: raw.e, advance: raw.advance || 0, lean: raw.lean || 0, twist: raw.twist || 0, dip: raw.dip || 0, side: raw.side || 0, nod: raw.nod || 0, s: raw.s || 0, q: raw.l !== undefined ? add(raw.p, mul(raw.d, raw.l * met)) : raw.q || [.15, .45, .05], qd: raw.qd || raw.d, qw: raw.l !== undefined || raw.q || raw.hug ? 1 : 0, p2: raw.p2 || null, d2: raw.d2, e2: raw.e2}, a = T.was, b = T.blend < 1 && a ? ease(0, 1, T.blend) : 1;
-      T.now = b < 1 ? {...next, p: mix(a.p, next.p, b), d: nrm(mix(a.d, next.d, b)), e: nrm(mix(a.e, next.e, b)), advance: lerp(a.advance, next.advance, b), lean: lerp(a.lean, next.lean, b), twist: lerp(a.twist, next.twist, b), dip: lerp(a.dip, next.dip, b), side: lerp(a.side, next.side, b), nod: lerp(a.nod, next.nod, b), s: lerp(a.s, next.s, b), q: mix(a.q, next.q, b), qd: nrm(mix(a.qd, next.qd, b)), qw: lerp(a.qw, next.qw, b)} : next;
+      const met = T.name === 'rodillo' ? 1 / height : 1 / 1.7, next = {raw, p: raw.p, d: raw.d, e: raw.e, advance: raw.advance || 0, lean: raw.lean || 0, twist: raw.twist || 0, dip: raw.dip || 0, side: raw.side || 0, turn: raw.turn || 0, hinge: raw.hinge || 0, nod: raw.nod || 0, s: raw.s || 0, q: raw.l !== undefined ? add(raw.p, mul(raw.d, raw.l * met)) : raw.q || [.15, .45, .05], qd: raw.qd || raw.d, qw: raw.l !== undefined || raw.q || raw.hug ? 1 : 0, p2: raw.p2 || null, d2: raw.d2, e2: raw.e2}, a = T.was, b = T.blend < 1 && a ? ease(0, 1, T.blend) : 1;
+      T.now = b < 1 ? {...next, p: mix(a.p, next.p, b), d: nrm(mix(a.d, next.d, b)), e: nrm(mix(a.e, next.e, b)), advance: lerp(a.advance, next.advance, b), lean: lerp(a.lean, next.lean, b), twist: lerp(a.twist, next.twist, b), dip: lerp(a.dip, next.dip, b), side: lerp(a.side, next.side, b), turn: lerp(a.turn, next.turn, b), hinge: lerp(a.hinge, next.hinge, b), nod: lerp(a.nod, next.nod, b), s: lerp(a.s, next.s, b), q: mix(a.q, next.q, b), qd: nrm(mix(a.qd, next.qd, b)), qw: lerp(a.qw, next.qw, b)} : next;
       // Si el mango pasa del hombro al suelo, rodear el costado en vez de invertirlo de golpe.
       if (b < 1 && D?.two && !raw.hug) {
         const n = T.now;
@@ -630,15 +633,35 @@
           n.qd = n.d;
         }
       }
-      T.stance = toward(T.stance, works && (D?.two || M.tool2) && !raw.hug && !me.rest ? 1 : 0, dt * 2.5); T.side = D?.left ? 'L' : 'R'; T.lean = T.now.lean; T.twist = T.now.twist; T.dip = T.now.dip; return T;
+      T.stance = toward(T.stance, works && !raw.feet && (D?.two || M.tool2) && !raw.hug && !me.rest ? 1 : 0, dt * 2.5); T.side = D?.left ? 'L' : 'R'; T.lean = T.now.lean; T.twist = T.now.twist; T.dip = T.now.dip; T.adv = T.now.advance || 0; alcanza(T, works); return T;
+    }
+    /* Las manos mandan: si un puño del mango queda lejos del hombro, el cuerpo se dobla en la cadera, flexiona las rodillas o gira lo justo para llegar,
+     * como haría cualquiera. Así un enano y un goliat usan la misma técnica con sus propias medidas. */
+    const rama = {}; for (const s of ['L', 'R']) { const c = []; for (let i = id['UpperArm' + s]; i !== id.Hips && i >= 0; i = parent[i]) c.unshift(i); rama[s] = c; }
+    function alcanza(T, works) {
+      const N = T.now, D = T.ajuste = T.ajuste || [0, 0, 0, 0]; if (!works || !N.raw.feet || N.qw < .5) { for (let i = 0; i < 4; i++) D[i] *= exp(-dt * 6); if (N.raw.feet || Math.abs(D[0]) > .002) aplica(); return; }
+      const top = [1.35, .24, .12, .7], low = [-.3, -.03, -.16, -.7], base = [N.lean, N.dip, N.advance || 0, N.twist], off = T.side === 'R' ? 'L' : 'R', H = {[T.side]: mul(N.p, tall), [off]: mul(N.q, tall)}, w = [1, .16, .35, .8];
+      const falta = d => { const e = base[0] + d[0], y = base[3] + d[3], yaw = N.turn, z = (base[2] + d[2] - e * .15) * tall, h0 = [(N.side || 0) * tall + sin(yaw) * z, hipY - (base[1] + d[1]) * tall, cos(yaw) * z], q0 = qm(ax([0, 1, 0], yaw), euler(e * .70, y * .25, 0)), q1 = qm(q0, euler(e * .18, y * .40, 0)), q2 = qm(q1, euler(e * .12, y * .35, 0)), out = []; lejos = [0, 0, 0];
+        for (const s of ['L', 'R']) { let p = h0, q = q0; for (const i of rama[s]) { p = add(p, rot(q, home[i])); q = i === id.Spine ? q1 : i === id.Chest ? q2 : q; } const v = sub(H[s], p), n = len(v), A = (L[s].upper + L[s].fore) * .97 + L[s].palm * .75; const far = max(0, n - A); out.push(far / tall); if (far > 0) lejos = add(lejos, mul(v, -.6 * far / n)); } return out; }; let lejos = [0, 0, 0];
+      for (let i = 0; i < 4; i++) D[i] *= exp(-dt * 3);
+      for (let n = 0; n < 2; n++) {
+        const f = falta(D); if (f[0] + f[1] < .003) break; const J = [0, 1, 2, 3].map(i => { const d = [...D], h = .01; d[i] += h; const g = falta(d); return [(g[0] - f[0]) / h, (g[1] - f[1]) / h]; });
+        // Mínimos cuadrados amortiguados: el menor cambio de postura que acerca las dos manos a la vez.
+        let a = 1e-3, b = 0, c = 1e-3; for (let i = 0; i < 4; i++) { const x = J[i][0] * w[i], y = J[i][1] * w[i]; a += x * x; b += x * y; c += y * y; } const det = a * c - b * b || 1, x = -(c * f[0] - b * f[1]) / det, y = -(a * f[1] - b * f[0]) / det;
+        for (let i = 0; i < 4; i++) D[i] = max(low[i] - base[i], min(top[i] - base[i], D[i] + max(-.25, min(.25, w[i] * w[i] * (J[i][0] * x + J[i][1] * y)))));
+      }
+      // Lo que ni así se alcanza lo cede la herramienta: se acerca unos centímetros al cuerpo.
+      falta(D); T.cede = mix(T.cede || [0, 0, 0], mul(lejos, 1 / tall), min(1, dt * 12)); T.now = {...N, p: add(N.p, T.cede), q: add(N.q, T.cede)};
+      aplica(); function aplica() { T.lean = N.lean + D[0]; T.dip = N.dip + D[1]; T.adv = (N.advance || 0) + D[2]; T.twist = N.twist + D[3]; }
     }
     // Ningún cuerpo trabaja al mismo compás exacto que otro.
     const beat = height * 97 % (PI * 2);
     // Lo que se carga camina con el cuerpo: el brazo va con el pie contrario, lo que cuelga se columpia y lo que va al hombro rebota.
     function carried(raw, D) {
-      const T = st.tool, go = min(1, me.speed), step = st.zancada * (D.left ? -1 : 1) * go, w = go > .2 ? sin((me.stride || st.t * me.speed * 2.4) * 2) * .006 * go : 0, arm = {mano: .20, cuelga: .15, hombro: .035, brazos: 0}[D.carry] || 0;
+      const T = st.tool, go = min(1, me.speed), step = st.zancada * (D.left ? -1 : 1) * go, w = go > .2 ? sin((me.stride || st.t * me.speed * 2.4) * 2) * .006 * go : 0, arm = raw.own ? raw.arm : {mano: .20, cuelga: .15, hombro: .035, brazos: 0}[D.carry] || 0;
       T.gait = lerp(T.gait || 0, step, min(1, dt * 16)); const g = T.gait, p = [raw.p[0], raw.p[1] + w + abs(g) * arm * .18, raw.p[2] + g * arm], more = {...raw, p};
-      if (D.carry === 'mano') more.d = nrm([raw.d[0], raw.d[1] + g * .30, raw.d[2]]);
+      if (raw.own) { if (raw.l === undefined && !raw.hang && arm > .06) more.d = nrm([raw.d[0], raw.d[1] + g * arm, raw.d[2]]); if (raw.mece) { more.side = (raw.side || 0) + g * .02; more.twist = (raw.twist || 0) + g * .07; } if (raw.q) more.q = [raw.q[0], raw.q[1] + w, raw.q[2]]; if (raw.baston) { const tap = max(0, sin((me.stride || 0))) * .035 * go; p[1] += tap; p[2] += (tap - .01 * go) * 1.5; } }
+      else if (D.carry === 'mano') more.d = nrm([raw.d[0], raw.d[1] + g * .30, raw.d[2]]);
       else if (D.carry === 'hombro') more.d = nrm([raw.d[0], raw.d[1] + w * 5, raw.d[2] - g * .10]);
       else if (D.carry === 'brazos') { more.side = g * .02; more.twist = g * .06; }
       if (raw.hang) {
@@ -652,7 +675,7 @@
     function focus(raw, M, D) {
       const T = st.tool, tip = r => { if (!D || r.hug || r.rest || r.over) return r.p; const t = D.tip, y = (t[1] - (r.s || 0)) / 1.7, z = t[2] / 1.7; return r.p.map((v, i) => v + r.d[i] * y + r.e[i] * z); };
       if (T.aim?.key !== T.key) T.aim = {key: T.key, at: M.hit !== undefined && key_(T.key) ? tip(M.at(M.hit, T.t, T.name, me)) : null};
-      const now = tip(raw), at = T.aim.at ? mix(T.aim.at, now, .15) : now; T.focus = [atan2(at[0], max(.15, at[2])) * .8 - (raw.twist || 0) * .6, max(-.35, min(.6, atan2(.92 - at[1], hypot(at[0], at[2])) * .52 - (raw.lean || 0) * .5))];
+      const now = tip(raw), at = T.aim.at ? mix(T.aim.at, now, raw.mira ?? .15) : now; T.focus = [atan2(at[0], max(.15, at[2])) * .8 - (raw.twist || 0) * .6 - (raw.turn || 0), max(-.35, min(.6, atan2(.92 - at[1], hypot(at[0], at[2])) * .52 - (raw.lean || 0) * .5))];
     }
     const key_ = k => k !== 'saca' && k !== 'pesca';
     // De la postura a las dos manos.
