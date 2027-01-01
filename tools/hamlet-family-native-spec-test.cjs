@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),crypto=require('crypto'),fs=require('fs'),L=require('../juego/mundo/fh-mundo-lugar'),F=require('../juego/mundo/fh-mundo-forma'),P=require('../juego/mundo/fh-mundo-paso'),A=require('../juego/mundo/fh-mundo-asentamiento'),Site=require('../juego/mundo/fh-mundo-sitio'),M=require('../juego/mundo/fh-astra-hamlet-family-native-spec');
-const blob=b=>crypto.createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');assert.equal(blob(fs.readFileSync('juego/mundo/'+M.provider)),M.providerBlob);
+const blob=b=>crypto.createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');assert.equal(blob(Buffer.from(fs.readFileSync('juego/mundo/'+M.provider,'utf8').replace(/\r\n/g,'\n'),'utf8')),M.providerBlob);
 const reports=[];
 for(const capacity of M.capacityVariants){
  const yaw=Math.PI/6,at=(a,b)=>F.turned(a,b,yaw),mark={kind:'camino',w:2.6,materialOnly:true,points:[at(-15,-8),at(15,-8)]},landSpec={size:64,step:1,wave:0,seed:73,marks:[mark]},raw=L.terrain(landSpec),sha=l=>crypto.createHash('sha256').update(Buffer.from(l.Y.buffer)).digest('hex'),Y=sha(raw),before=JSON.stringify(landSpec);
@@ -27,4 +27,9 @@ for(const capacity of M.capacityVariants){
  assert.ok(slots.every(s=>s.by===null));const bedFrames=frames,dining=house.seats.filter(s=>s.kind==='sienta');assert.equal(dining.length,capacity);const cook=make(),cookX=h.hogar.x+1.05;go(cook,[[0,-5.5],[0,-3.5],[-1.5,-2.55],[cookX,-2.50]]);assert.ok(!Site.blocked(space,...at(cookX,-2.5),.25,fy+.05,1.89));go(cook,[[-1.5,-2.55],[0,-3.5],[0,-5.5],[0,-8]]);assert.ok(maxStep<=.15+1e-7);assert.equal(sha(native.land),Y);assert.equal(JSON.stringify(landSpec),before);
  reports.push({capacity,slots:slots.length,actualMattresses:actualMattresses.size,rooms:house.rooms.length,diningSeats:dining.length,doors:native.doors.length,dimensions:[h.w,h.d],bedFrames,rest,wake,kitchenFrames:frames-bedFrames,headroom,headSamples,maxStep,sourceUnchanged:true,Y,actualPeople:0});console.log(JSON.stringify(reports.at(-1)));
 }
+// Recertification from exact prior provider 5dcb7840c4d2d49589d0c0bbeae042d36727a483.
+// This receipt preserves the old physical results with no connected-lake mark.
+const oldPhysical=[[4,4,4,3,4,3,11,8.6,4412,920,692,573],[5,5,5,3,5,3,11.8,8.6,5496,1150,865,601],[6,6,6,3,6,3,12.8,8.6,6617,1380,1038,635]];
+assert.deepEqual(reports.map(r=>[r.capacity,r.slots,r.actualMattresses,r.rooms,r.diningSeats,r.doors,...r.dimensions,r.bedFrames,r.rest,r.wake,r.kitchenFrames]),oldPhysical);
+assert.ok(reports.every(r=>r.Y==='c249719ac31c0da999dbf5836a62d7ac7f0615c9cb15015df632e5134299298e'&&r.headroom===2.1879999999999997&&r.headSamples===24&&r.maxStep===0.09000000000000008&&r.sourceUnchanged===true&&r.actualPeople===0));
 console.log(JSON.stringify({ok:true,recipeId:M.recipeId,reports,portableSpecOnly:true,siteAuthorityRequired:true,registryAdmission:false,production:false}));

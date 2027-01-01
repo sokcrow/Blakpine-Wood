@@ -20,5 +20,5 @@ function descriptor({id,origin,yaw,y,capacity}={}){
  {kind:'mostrador',x:-2.90,z:-3.65,w:1.35,d:.55,yaw:0},{kind:'estante',x:-W+1.48,z:-3.67,w:.85,h:1.4,despensa:true,trae:'mixto',yaw:0},{kind:'lena',x:-W+.80,z:-.70,w:1,yaw:PI/2},
  {kind:'baul',x:-W+.72,z:1.05,yaw:PI/2},{kind:'baul',x:W-.82,z:1.05,yaw:-PI/2},...beds]};
 }
-return {descriptor,provider:'fh-mundo-lugar.js',providerBlob:'5dcb7840c4d2d49589d0c0bbeae042d36727a483',recipeId:'astra:hamlet-native-singles:portal-height:v1',capacityVariants:Object.freeze([4,5,6]),siteAuthorityRequired:true,registryAdmission:false};
+return {descriptor,provider:'fh-mundo-lugar.js',providerBlob:'9881823f8ba9186658f73a38283eb8062fab94b9',recipeId:'astra:hamlet-native-singles:portal-height:v1',capacityVariants:Object.freeze([4,5,6]),siteAuthorityRequired:true,registryAdmission:false};
 });
