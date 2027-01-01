@@ -321,6 +321,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
 
     // ---- lo que entra y sale de la escena
     const descriptor = (id, lo, hi, make, more) => ({id, lo, hi, make, node: null, seenAt: -1e9, on: false, ...more});
+    const peeked = new Map();
     const units = []; const unit = (...args) => units.push(descriptor(...args));
     const N = 16; if (!metric && !ownerMode) for (let j = 0; j < place.land.n - 1; j += N) for (let i = 0; i < place.land.n - 1; i += N) { const s = place.land.step, x = i * s - place.land.half, z = j * s - place.land.half; let lo = 1e9, hi = -1e9; for (let b = j; b <= min(j + N, place.land.n - 1); b++) for (let a = i; a <= min(i + N, place.land.n - 1); a++) { const y = place.land.Y[b * place.land.n + a]; lo = min(lo, y); hi = max(hi, y); } unit('suelo' + i + '·' + j, [x, lo, z], [x + N * s, hi, z + N * s], () => patch(i, j, N), {land: true}); }
     // Ventana opcional. La lista nueva toma posesión de los tramos compartidos.
@@ -554,7 +555,10 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
       const E = eyes.eye, missing = []; memoTime = now / 1000; memo.look(memoTime, E, sight0, lamps, (x, z) => loaded(E[0], E[2]) && loaded(x, z) && eyes.sees(x, z, .9), mindful); memoMap.needsUpdate = true; state.drawn = state.built = 0; const deep = new Set(); { const {n, step, half, room} = memo, [ox, oz] = origin; for (let j = max(0, floor((E[2] - oz - FAR + half) / step)); j < min(n, (E[2] - oz + FAR + half) / step); j++) for (let i = max(0, floor((E[0] - ox - FAR + half) / step)); i < min(n, (E[0] - ox + FAR + half) / step); i++) { const k = room[j * n + i]; if (k < 0 || deep.has(k)) continue; const x = ox + (i + .5) * step - half, z = oz + (j + .5) * step - half, h = place.houses[k], [a, b] = root.FHMundoForma.turned(x - h.center[0], z - h.center[1], -h.yaw); if (abs(a) < h.half[0] * .75 && abs(b) < h.half[1] * .75 && memo.sees(x, z)) deep.add(k); } }
       const plan = fogCone === true && conePlan(E), visible = [], preload = [];
       const keepRadius = stableCone && plan ? min(sight0.keep, FAR) : 0;
+      /* Una cueva con sótano son dos mapas encimados que solo se ven por sus hoyos: del otro se dibuja nada más lo que rodea al hoyo que tienes a la vista. */
+      const split = place.spec?.cave?.split, below = split && E[1] < split.y, wells = split ? split.wells.filter(w => { const d = hypot(w[0] - E[0], w[2] - E[2]), y = below ? 3.2 : w[1] + .5; if (d < 4 || d < 16 && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const v = [w[0] + a - E[0], y - E[1], w[2] + b - E[2]], l = hypot(...v); return !place.space.ray(E, v.map(q => q / l), l, {want: s => !s.ghost}); })) peeked.set(w, now); return now - (peeked.get(w) ?? -1e9) < 700; }) : [];
       for (const u of units) {
+        if (split && ((u.lo[1] + u.hi[1]) / 2 < split.y) !== below && !wells.some(w => hypot(max(u.lo[0] - w[0], 0, w[0] - u.hi[0]), max(u.lo[2] - w[2], 0, w[2] - u.hi[2])) < 5)) { u.on = false; continue; }
         const far = hypot(max(u.lo[0] - E[0], 0, E[0] - u.hi[0]), max(u.lo[2] - E[2], 0, E[2] - u.hi[2])), q = memo.box(u.lo, u.hi), inner = u.part === 'inside' && state.inside !== u.house; let see = q === 2 || far < sight0.out && far < sight0.keep && sight0.black < .5 && u.hi[1] > E[1] + 1.2 && eyes.box(u.lo, u.hi); if (inner) see = see && deep.has(place.houses.indexOf(u.house));
         const controlled = plan && u.sector != null;
         let want = see || q === 1 && !inner && far < sight0.keep;

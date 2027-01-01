@@ -235,7 +235,7 @@
     for (const L of layers) { delete L.cell; delete L.stand; delete L.free; for (const q of L.rooms) { delete q.layer; delete q.need; } }
     return {
       id, name: SIZES[P.size].label, zone, ...(climateLocal && {climateLocal}), refuge: {at: at([1, 3]), y, yaw: 0, name: 'la entrada de la cueva'}, encounters: pack.encounters.filter(e => !over.has(e.id)),
-      cave: {seed, size: P.size, band: pack.owner.id, chests: chests.filter(c => !over.has(c.id)), rooms: P.rooms.length + (P.below?.rooms.length || 0), levels: new Set(P.rooms.map(q => q.level)).size + (P.below ? 1 : 0), cellar: !!P.below, high: max(...P.cells.map(c => c.c)), exit: {x: ex, z: ez, half: S / 2}, hints, pits},
+      cave: {seed, size: P.size, band: pack.owner.id, chests: chests.filter(c => !over.has(c.id)), rooms: P.rooms.length + (P.below?.rooms.length || 0), levels: new Set(P.rooms.map(q => q.level)).size + (P.below ? 1 : 0), cellar: !!P.below, ...(P.below && {split: {y: plane, wells: P.pits.flatMap(o => o.cells.map(k => [at(k)[0], o.deep, at(k)[1]]))}}), high: max(...P.cells.map(c => c.c)), exit: {x: ex, z: ez, half: S / 2}, hints, pits},
       land: {size: land, step: 1, seed: 1 + seed % 997, wave: 0, marks: [{kind: 'llano', x: 0, z: 0, w: land * 1.2, d: land * 1.2, y: 0, path: 1}]},
       things, people: pack.people.filter(p => !over.has(p.foe)), spots: {}, shops: {}, signs: [], routeExits: [], spawn: from, spawnY: y, yaw: Math.PI, plan: P, cells
     };
