@@ -22,6 +22,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-calor.js` | Todo lo que calienta (fogatas, braseros, fraguas, chimeneas, conjuros de fuego): cuánto abriga, cuánta nieve derrite y dónde se ponen las manos |
 | `fh-mundo-muebles.js` | Muebles y piezas grandes con forma propia: mostrador, mesa, cama, chimenea, escalera, altar, fragua, lancha, pino… |
 | `fh-mundo-aldea.js` | villas que se levantan solas según el clima. De una receta (`aldea-nieve-chica-7`: zona, tamaño y número) sale siempre el mismo lugar, así que solo se guarda o se manda ese nombre. Cada villa tiene un presupuesto y compra en orden: lo que ahí hace falta para vivir y, si sobra, lo bonito. Los grados de la zona deciden ese orden, la distancia entre casas, los techos, las ventanas, la leña, la sombra y lo que vende la tienda. Usa los planos de `fh-mundo-villa.js`; las casas sin dueño las llena `fh-mundo-vecinos.js`. |
+| `fh-mundo-casas.js` | El motor de casas: piezas (muros, techos, ventanas, remates) y plano completo de una casa desde su semilla |
 | `fh-mundo-lugar.js` | Terreno, casas y cosas a partir de una lista de datos |
 | `fh-mundo-vista.js` | Dibujo, vista del personaje, carga por visión, casas que se abren, cámara |
 | `fh-mundo-ruta.js` | Por dónde llega un personaje que no maneja nadie: busca el camino según su hoja y mueve el mismo cuerpo que quien juega |
@@ -369,3 +370,20 @@ Al revisar sus bienes, un vecino que detecta un faltante busca a un guardia o se
 En la posada, la cocina recibe las comandas que contienen un plato. Quien cocina prepara los ingredientes, trabaja al fogón y deja el plato en el pase. El mesero recoge el plato y sirve la bebida. Fuera de la vista se simplifica el servicio de los demás comensales. Inspeccionar la tinaja muestra los litros que quedan y su porcentaje sobre 44 litros.
 
 Las pruebas de estas mecánicas están en `tests/mundo-resguardo.test.cjs`, `tests/mundo-taberna.test.cjs` y `tests/mundo-vajilla.test.cjs`.
+
+## El motor de casas
+`FHMundoCasas.arma({...})` da una casa completa desde su semilla. La misma semilla da la misma casa en cualquier aparato.
+
+```js
+const q = FHMundoCasas.arma({id: 'casa-7', seed: 41, uso: 'casa', tam: 'mediana', clima: 'nieve', pueblo: 'loma-fria', n: 7,
+  x, z, yaw, frente: 9, fondo: 8, suelo: (x, z) => land.ground(x, z).y});
+if (q.ok) things.push(...q.things); // fichas `casa` normales: fh-mundo-lugar las levanta con puertas, camas, escaleras y colisiones
+```
+
+- **uso:** `casa`, `alta` (dos pisos), `rica`, `hilera` (de ciudad, 2 a 4 pisos), `granja` (con granero pegado), `tienda`, `taller`, `almacen`, `granero`, `establo`, `posada`. **tam:** `chica`, `mediana`, `grande`.
+- **clima:** `nieve`, `templado`, `calor`, `costa`. **cultura** (si no va con el clima): `norte`, `vega`, `llano`, `costa`. **pueblo:** el mismo texto en todas las casas de un lugar, para que se parezcan; **n:** su número ahí, para que la de junto salga distinta.
+- **Lote:** la puerta mira hacia +z girado `yaw`. `frente` y `fondo` son lo más que cabe; si el plano no cabe, baja a uno menor. `huella.x` y `huella.z` dicen cuánto ocupa, con alero y frente.
+- **Pegadas:** `pegada: [1, 3]` quita ventanas y alero de ese lado (1, el de +x; 3, el de −x). `pisos` manda en `hilera`; `negocio` es lo que vende el mostrador.
+- **Pendiente:** con `suelo`, el piso queda al ras de lo más alto, el pie baja hasta lo más bajo y la puerta lleva peldaños. Más de 1.9 m de desnivel: `{ok: false, reason: 'pendiente'}`.
+- **Rutinas:** `puntos` trae los sitios (`<id>.agua`, `<id>.mostrador`, `<id>.frente`); en un establo, `<id>.pesebre1…`, `<id>.comedero1…` y `<id>.entrada` (`lugares`: cuántos animales). `camas` y `puerta` completan la ficha.
+- **Una casa que ya existe:** `viste(ficha, {clima, pueblo, n})` cambia muros, techo y adornos sin mover puertas, camas ni sitios. Sin `traje`, la casa se dibuja como antes.
