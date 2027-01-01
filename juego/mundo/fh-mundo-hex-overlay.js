@@ -777,6 +777,7 @@
 
     function keydown(event) {
       if (event.key === "Escape" || event.code === "Escape") {
+        if (localPlay?.ownsEscape) return; // dentro del HEX, Escape es del juego
         event.preventDefault();
         event.stopPropagation();
         if(localPlay)localPlay.close('return');else close();
