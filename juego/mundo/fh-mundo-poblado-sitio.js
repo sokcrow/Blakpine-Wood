@@ -6,13 +6,14 @@
  *   traza(sitio)                        → {plan, suelo}      (tarda: va en el obrero)
  *   arma(obra, sitio, i)                → {lugar, piezas}    lugar: lo que recibe FHMundoLugar.place, llegando por la casilla i; piezas: el catálogo
  *   pieza(obra, sitio, k, adentro)      → lo que recibe place.levanta
+ *   abajo(obra, sitio)                  → {lugar, piezas}    el drenaje bajo la calle, con el mismo centro que arriba; null si no tiene
  *   vida({place, view, piezas, pide})   → {paso, listo, cerrar}: pone y quita piezas según dónde estás y a dónde miras */
 (function (root, factory) {
   'use strict';
   const node = typeof module === 'object' && module.exports, en = (n, f) => node ? () => require(f) : () => root[n];
-  const api = Object.freeze(factory(en('FHMundoPoblado', './fh-mundo-poblado.js'), en('FHMundoPobladoSuelo', './fh-mundo-poblado-suelo.js'), en('FHMundoCasas', './fh-mundo-casas.js'), en('FHMundoLugar', './fh-mundo-lugar.js'), en('FHMundoForma', './fh-mundo-forma.js'), en('FHMundoVista', './fh-mundo-vista.js')));
+  const api = Object.freeze(factory(en('FHMundoPoblado', './fh-mundo-poblado.js'), en('FHMundoPobladoSuelo', './fh-mundo-poblado-suelo.js'), en('FHMundoCasas', './fh-mundo-casas.js'), en('FHMundoLugar', './fh-mundo-lugar.js'), en('FHMundoForma', './fh-mundo-forma.js'), en('FHMundoVista', './fh-mundo-vista.js'), en('FHMundoDrenaje', './fh-mundo-drenaje.js'), en('FHMundoCenso', './fh-mundo-censo.js')));
   if (node) module.exports = api; root.FHMundoPobladoSitio = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (P_, S_, C_, L_, F_, V_) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (P_, S_, C_, L_, F_, V_, D_, G_) {
   'use strict';
   const {abs, min, max, hypot, floor, ceil, round, atan2, sqrt} = Math, CELL = 500, RADIUS = CELL / sqrt(3), STEP = 1, ORILLA = 72;
   const centro = ([q, r]) => [CELL * (q + r / 2), CELL * sqrt(3) / 2 * r];
@@ -60,7 +61,7 @@
     plan.walls.forEach((w, n) => { w.lines.forEach((l, m) => { for (let k = 1; k < l.length; k++) { const a = l[k - 1], b = l[k], t = max(1, ceil(hypot(b[0] - a[0], b[1] - a[1]) / 24)); for (let e = 0; e < t; e++) { const u = (e + .5) / t; pon(`muro:${n}:${m}:${k}:${e}:${t}`, a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, 14); } } }); w.towers.forEach((t, m) => pon(`torre:${n}:${m}`, t.at[0], t.at[1], t.r)); w.gates.forEach((g, m) => pon(`puerta:${n}:${m}`, g.at[0], g.at[1], 8)); });
     plan.bridges.forEach((b, n) => pon('puente:' + n, (b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2, hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]) / 2)); plan.piers.forEach((b, n) => pon('muelle:' + n, (b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2, hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]) / 2));
     plan.spots.forEach((s, n) => pon('punto:' + n, s.at[0], s.at[1], (s.w || 3) / 2)); P_().stalls(plan).forEach((s, n) => pon('puesto:' + n, s.at[0], s.at[1], 2));
-    (plan.drains || []).forEach((d, n) => { if (d.street < 0 || !/canaleta|zanja/.test(d.kind)) return; for (let k = 0; k + 1 < d.points.length; k += 4) { const p = d.points.slice(k, k + 5), m = p[p.length >> 1]; pon(`canal:${n}:${k}`, m[0], m[1], 12); } }); (plan.grates || []).forEach((g, n) => pon('rejilla:' + n, g.at[0], g.at[1], 1));
+    (plan.drains || []).forEach((d, n) => { if (d.street < 0 || !/canaleta|zanja/.test(d.kind)) return; for (let k = 0; k + 1 < d.points.length; k += 4) { const p = d.points.slice(k, k + 5), m = p[p.length >> 1]; pon(`canal:${n}:${k}`, m[0], m[1], 12); } }); (plan.grates || []).forEach((g, n) => pon('rejilla:' + n, g.at[0], g.at[1], 1)); registros(obra).forEach((q, n) => pon('registro:' + n, q.x + c[0], q.z + c[1], 1));
     faroles(plan).forEach((f, n) => pon('farol:' + n, f.x, f.z, 1)); const T = new Map(); for (const t of arboles(obra, c, half)) { const q = floor((t[0] - c[0]) / 24) + ':' + floor((t[1] - c[1]) / 24); if (!T.has(q)) T.set(q, []); T.get(q).push(t); } for (const [q, l] of T) { const [a, b] = q.split(':').map(Number); pon('arboles:' + q, c[0] + a * 24 + 12, c[1] + b * 24 + 12, 15); } obra.bosque = {c: c.join(), T};
     return out;
   }
@@ -73,12 +74,32 @@
     for (let j = floor((c[1] - half) / 9); j < (c[1] + half) / 9; j++) for (let i = floor((c[0] - half) / 9); i < (c[0] + half) / 9; i++) { const x = (i + H(i, j, 71)) * 9, z = (j + H(i, j, 72)) * 9; if (H(i, j, 74) > (N(x / 120, z / 120, 73) > .56 ? .5 : .05) || full.has(floor(x / 9) + ',' + floor(z / 9)) || urbano(x, z) || abs(x - c[0]) > half - 3 || abs(z - c[1]) > half - 3) continue; const y = suelo.y(x, z); if (y < .9) continue; out.push([x, z, 5 + 5 * H(i, j, 75), plan.climate === 'nieve' || y > 22 || H(i, j, 76) < .3]); } return out;
   }
 
+  const red = obra => obra.red === undefined ? obra.red = D_()?.create(obra.plan, {suelo: obra.suelo.y, agua: 0}) || null : obra.red;
+  const registros = obra => (red(obra)?.camaras || []).filter(C => C.sube).map(C => ({id: C.id, x: C.at[0] - obra.c[0], z: C.at[1] - obra.c[1], calle: C.calle, fondo: C.y}));
+  function abajo(obra, sitio) {
+    const D = red(obra), {c, size} = obra; if (!D) return null; const half = size / 2, n = size / STEP + 1, Y = new Float32Array(n * n).fill(-60), tone = new Uint8Array(n * n).fill(2);
+    // El terreno de abajo no se ve: solo está para que nadie caiga al vacío si una pieza tarda.
+    const hunde = (x, z, r, y) => { for (let j = max(0, ceil((z - c[1] - r + half) / STEP)); j <= min(n - 1, (z - c[1] + r + half) / STEP); j++) for (let i = max(0, ceil((x - c[0] - r + half) / STEP)); i <= min(n - 1, (x - c[0] + r + half) / STEP); i++) { const k = j * n + i; Y[k] = Y[k] === -60 ? y - .06 : min(Y[k], y - .06); } };
+    for (const T of D.tramos) for (const e of T.est) hunde(e.x, e.z, T.w / 2 + 1.3, e.y); for (const C of D.camaras) hunde(C.at[0], C.at[1], C.r + 1.3, C.y);
+    const piezas = [...D.tramos.flatMap(T => { const m = T.est[T.est.length >> 1]; return {k: 't' + T.id, x: m.x - c[0], z: m.z - c[1], r: T.largo / 2 + 2}; }), ...D.camaras.map(C => ({k: 'c' + C.id, x: C.at[0] - c[0], z: C.at[1] - c[1], r: C.r}))];
+    return {lugar: {id: 'drenaje-' + sitio.id, name: 'Bajo las calles de ' + sitio.name, land: {size, step: STEP, seed: sitio.seed, marks: [], malla: {Y, tone}, porVista: true, oculto: true}, things: [], people: [], spots: {}, shops: {}, signs: [], routeExits: [], spawn: [0, 0], cave: {drenaje: true, seed: 'drenaje-' + sitio.id, chests: [], hints: [], pits: [], rooms: D.camaras.length, levels: 1, high: 3, exit: {x: 1e9, z: 1e9, half: 0}}, poblado: {sitio, centro: c, registros: registros(obra)}}, piezas};
+  }
+  /* Un tramo o una cámara: se dibuja la bóveda por dentro y se choca con cajas que no se ven. */
+  function boveda(obra, k, plana) {
+    const D = red(obra), {c} = obra, F = F_(), n = +k.slice(1), duros = [], luces = [], ver = [], caja_ = (x, y, z, w, h, d, yaw) => duros.push(F.box(x - c[0], y, z - c[1], w, h, d, yaw, {mat: 'mampuesto', tint: '#948479', ink: false}));
+    for (const m of D.malla(k)) for (const f of m.faces) { const q = f.map(v => [v[0] - c[0], v[1], v[2] - c[1]]); let N = [0, 0, 0]; for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length]; N[0] += (a[1] - b[1]) * (a[2] + b[2]); N[1] += (a[2] - b[2]) * (a[0] + b[0]); N[2] += (a[0] - b[0]) * (a[1] + b[1]); } const l = hypot(...N) || 1; N = N.map(v => v / l); const mat = {liso: 'madera', agua: 'yeso', cielo: 'yeso'}[m.mat] || m.mat; ver.push({faces: [q], planes: [[...N, 0]], mat, tint: m.tint, ink: false, lo: [0, 1, 2].map(i => min(...q.map(v => v[i]))), hi: [0, 1, 2].map(i => max(...q.map(v => v[i])))}); }
+    if (k[0] === 't') { const T = D.tramos[n], E = T.est; for (let i = 0; i + 1 < E.length; i++) { const a = E[i], b = E[i + 1], l = hypot(b.x - a.x, b.z - a.z); if (l < .02) continue; const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, u = [(b.x - a.x) / l, (b.z - a.z) / l], yaw = atan2(u[0], u[1]), y = min(a.y, b.y), h = max(a.techo, b.techo) - y; caja_(x, y - .4, z, T.w + .5, .4, l + .08, yaw); for (const s of [-1, 1]) caja_(x + u[1] * s * (T.w / 2 + .17), y - .2, z - u[0] * s * (T.w / 2 + .17), .3, h + .4, l + .12, yaw); caja_(x, y + h, z, T.w + .5, .3, l + .08, yaw); } }
+    else { const C = D.camaras[n]; duros.push(F.post(C.at[0] - c[0], C.y - .4, C.at[1] - c[1], C.r + .3, .4, {mat: 'mampuesto', tint: '#948479', ink: false}, 12)); const K = 20, puerta = D_().DIR; for (let i = 0; i < K; i++) { const a = i / K * 2 * Math.PI, d = [Math.cos(a), Math.sin(a)]; if (C.puertas.some(p => { const q = puerta[p.i], f = q[0] * d[0] + q[1] * d[1]; return f > 0 && abs(q[0] * d[1] - q[1] * d[0]) * C.r < p.w / 2 + .12; })) continue; caja_(C.at[0] + d[0] * (C.r + .16), C.y - .2, C.at[1] + d[1] * (C.r + .16), 2 * (C.r + .3) * Math.sin(Math.PI / K) + .05, C.alto + .5, .3, atan2(d[0], d[1])); } if (C.sube) luces.push({p: [C.at[0] - c[0], C.y + C.alto - .1, C.at[1] - c[1]], on: true, tone: [.86, .93, 1], bright: 3.5, dim: 11}); }
+    for (const q of duros) { q.hidden = true; q.climbable = false; }
+    return [{id: k, casa: null, grupos: [{id: k, list: duros.map(ligero), ...caja(ver.length ? ver : duros), part: null, malla: V_().amasa(ver, plana)}], luces}];
+  }
+
   function arma(obra, sitio, i) {
     const {plan, suelo, c, size} = obra, half = size / 2, n = size / STEP + 1, aqui = centro(sitio.cells[i]), malla = pinta(obra, c, n, half), mar = /costa|estuario/.test(sitio.suelo), piezas = catalogo(obra, c, half);
     const agua = malla.Y.some(y => y < -.05) ? [{kind: 'agua_poligono', polygon: [[-half, -half], [half, -half], [half, half], [-half, half]], level: 0, deep: 4, inunda: true, type: mar ? 'mar' : 'rio'}] : [];
     // Se llega por el camino grande que entra a la casilla; si no hay, por la calle más cercana al centro.
     let spawn = null, yaw = 0; { let best = 1e9; for (const s of plan.streets) { const P = P_().resample(s.points, 8); P.forEach((p, k) => { if (!dentro(aqui, p[0], p[1], -26) || suelo.y(p[0], p[1]) < .6) return; const d = (s.kind === 'camino' ? 0 : 1e4) - (s.kind === 'camino' ? 1 : -1) * hypot(p[0] - aqui[0], p[1] - aqui[1]); if (d < best) { best = d; spawn = [p[0] - c[0], p[1] - c[1]]; const o = P[k + 1] || P[k - 1] || p, q = P[k - 1] || p, hacia = [plan.center[0] - p[0], plan.center[1] - p[1]]; let v = [o[0] - q[0], o[1] - q[1]]; if (v[0] * hacia[0] + v[1] * hacia[1] < 0) v = [-v[0], -v[1]]; yaw = atan2(v[0], v[1]); } }); } spawn ||= [aqui[0] - c[0], aqui[1] - c[1]]; }
-    return {lugar: {id: 'poblado-' + sitio.id, name: sitio.name, land: {size, step: STEP, seed: sitio.seed, marks: agua, malla, porVista: true}, things: [], people: [], spots: {}, shops: {}, signs: [], routeExits: [], spawn, yaw, poblado: {sitio, centro: c, distritos: sitio.cells.map((q, k) => ({title: sitio.cells.length > 1 ? plan.wards[k]?.name || sitio.name : sitio.name, c: centro(q)}))}}, piezas};
+    return {lugar: {id: 'poblado-' + sitio.id, name: sitio.name, land: {size, step: STEP, seed: sitio.seed, marks: agua, malla, porVista: true}, things: [], people: [], spots: {}, shops: {}, signs: [], routeExits: [], spawn, yaw, poblado: {sitio, centro: c, distritos: sitio.cells.map((q, k) => ({title: sitio.cells.length > 1 ? plan.wards[k]?.name || sitio.name : sitio.name, c: centro(q)})), registros: registros(obra)}}, piezas};
   }
 
   const SUELTO = {mat: 'piedra', tint: '#8f877c', ghost: true, ink: false};
@@ -97,6 +118,7 @@
     else if (que === 'puesto') { const s = P_().stalls(plan)[n], x = X(s.at), z = Z(s.at); hay('puesto', {x, z, y: g(x, z), yaw: atan2(-s.back[0], -s.back[1]), seed: n, tone: ['#b0503c', '#3f6f7d', '#b28a35', '#5d7a45'][n % 4]}); }
     else if (que === 'farol') { const f = faroles(plan)[n], x = X([f.x]), z = f.z - c[1]; hay('farol', {x, z, y: g(x, z), yaw: f.yaw, h: 2.9}); }
     else if (que === 'arboles') for (const t of obra.bosque.T.get(e.join(':')) || []) hay('tree', {x: X(t), z: Z(t), y: g(X(t), Z(t)), h: t[2], seed: floor(t[0] * 7 + t[1] * 13), ...(t[3] && {tipo: 'pino'})});
+    else if (que === 'registro') { const q = registros(obra)[n], y = g(q.x, q.z), hierro = {mat: 'madera', tint: '#3a3f42', ghost: true}; out.push({solidos: [F.post(q.x, y - .05, q.z, .62, .1, {...SUELTO, ink: true, tint: '#a49c90'}, 14), F.post(q.x, y - .04, q.z, .47, .12, hierro, 14), F.box(q.x, y + .08, q.z, .5, .03, .07, .6, hierro), F.box(q.x, y + .08, q.z, .07, .03, .5, .6, hierro)]}); }
     else if (que === 'rejilla') { const s = plan.grates[n], x = X(s.at), z = Z(s.at), y = g(x, z), m = s.big ? 1.5 : .9; for (let i = 0; i < 5; i++) out.push({solidos: [F.box(x + (i - 2) * m / 5, y + .01, z, .05, .05, m, 0, {mat: 'madera', tint: '#3b3230', ghost: true, ink: false})]}); out.push({solidos: [F.box(x, y - .03, z, m, .05, m, 0, {...SUELTO, tint: '#1f1c19'}), ...[-1, 1].flatMap(s => [F.box(x + s * (m / 2 + .09), y - .05, z, .18, .1, m + .36, 0, SUELTO), F.box(x, y - .05, z + s * (m / 2 + .09), m, .1, .18, 0, SUELTO)])]}); }
     else if (que === 'canal') { const d = plan.drains[n], p = d.points.slice(+e[1], +e[1] + 5), w = d.kind === 'zanja' ? .5 : .3, l = []; for (let i = 1; i < p.length; i++) { const a = [X(p[i - 1]), Z(p[i - 1])], b = [X(p[i]), Z(p[i])], L = hypot(b[0] - a[0], b[1] - a[1]) || 1, t = max(1, ceil(L / 2)), m = [-(b[1] - a[1]) / L * (w / 2 + .07), (b[0] - a[0]) / L * (w / 2 + .07)]; for (let j = 0; j < t; j++) { const P = s => { const x = a[0] + (b[0] - a[0]) * s, z = a[1] + (b[1] - a[1]) * s; return [x, g(x, z) + .05, z]; }, A = P(j / t), B = P((j + 1) / t); l.push(F.beam([A[0], A[1] - .01, A[2]], [B[0], B[1] - .01, B[2]], w, .04, {...SUELTO, tint: '#4a6a6c'})); for (const s of [-1, 1]) l.push(F.beam([A[0] + m[0] * s, A[1], A[2] + m[1] * s], [B[0] + m[0] * s, B[1], B[2] + m[1] * s], .15, .07, {...SUELTO, tint: j % 2 ? '#8f877c' : '#a49c90'})); } } out.push({solidos: l}); }
     return out;
@@ -109,6 +131,7 @@
 
   /* Una pieza lista para place.levanta. adentro: false, la casa por fuera; true, solo sus muebles y su luz. */
   function pieza(obra, sitio, k, adentro = false, plana = false) {
+    if (/^[tc]\d/.test(k)) return boveda(obra, k, plana);
     const {plan, suelo, c} = obra, L = L_(), g = (x, z) => suelo.y(x + c[0], z + c[1]), ground = (x, z) => ({y: g(x, z), n: [0, 1, 0]});
     const hace = lista => { const todo = [], luces = [], asientos = []; for (const t of lista) { if (t.solidos) { todo.push(...t.solidos); continue; } const make = L.things[t.kind]; if (!make) continue; const q = {...t, y: t.y ?? (t.kind === 'fence' || t.kind === 'lowwall' ? undefined : t.x !== undefined ? g(t.x, t.z) : undefined), ground}; let l = null; try { l = make(q); } catch {} if (!l) continue; todo.push(...l.filter(s => s?.faces)); if (t.kind === 'farol') { const [u, v] = F_().turned(0, .5, t.yaw || 0); luces.push({p: [t.x + u, q.y + (t.h || 2.5) - .34, t.z + v], calle: true}); } } return {todo, luces, asientos}; };
     if (!k.startsWith('lote:')) { const {todo, luces} = hace(cosas(obra, k, c)); return todo.length ? [{id: k, casa: null, grupos: [grupo(k, todo, null, plana)], luces}] : []; }
@@ -116,6 +139,17 @@
     const out = []; m.casas.forEach(({h, luces}, n) => { const id = k + (n ? '.' + n : ''); if (adentro) { const l = h.part.inside || []; if (l.length) out.push({id: id + 'dentro', de: id, casa: null, grupos: [grupo(id + 'inside', l, 'inside', plana)], luces: luces.filter(q => q.adentro), asientos: h.seats, stores: h.stores, slots: h.slots, hearths: h.hearths}); return; }
       const {part, roomAt, seats, stores, slots, hearths, ...sola} = h; out.push({id, nombre: n ? null : m.lote.name || null, casa: {...sola, id: 'l' + m.lote.id + (n ? '.' + n : ''), privateWindows: !PRIVADA.test(m.lote.use), seats: [], stores: [], slots: [], hearths: [], part: {shell: [], roof: [], floor: [], inside: []}}, grupos: ['floor', 'shell', 'roof'].filter(p => part[p]?.length).map(p => grupo(id + p, part[p], p, plana)), luces: luces.filter(q => !q.adentro)}); });
     if (!adentro && m.otras.length) { const {todo, luces} = hace(m.otras); if (todo.length) out.push({id: k + 'patio', casa: null, grupos: [grupo(k + 'patio', todo, null, plana)], luces}); } return out;
+  }
+  /* Quién anda en la calle cerca de un punto a esta hora, con lo que le falta de camino. Sale del censo: el poblado entero son puros datos y solo los de junto toman cuerpo. */
+  function gente(obra, x, z, r, minuto, tope = 24) {
+    const {c, plan} = obra, n = obra.censo ||= G_().create(plan); return n.alrededor(x + c[0], z + c[1], r, minuto, tope).map(a => { const p = n.persona(a.i), m = a.s, o = {id: p.id, edad: p.edad, oficio: p.oficio, semilla: p.semilla, act: a.act, at: [a.at[0] - c[0], a.at[1] - c[1]], yaw: atan2(a.rumbo[0], a.rumbo[1])}; if (a.anda) { const R = m.ruta, l = []; for (let k = 0; k < R.pts.length; k++) if (R.m[k] > m.d + 1 && (!l.length || R.m[k] - l[l.length - 1][2] > 4 || k === R.pts.length - 1)) l.push([R.pts[k][0] - c[0], R.pts[k][1] - c[1], R.m[k]]); o.camino = l.map(q => [q[0], q[1]]); } return o; }).filter(o => suelto(obra, o.at));
+  }
+  const suelto = ({suelo, c}, [x, z]) => suelo.y(x + c[0], z + c[1]) > .2;
+  const OFICIO = {nino: ['Niño', 'Niña'], mayor: ['Anciano', 'Anciana'], casa: ['Vecino', 'Vecina'], cargador: ['Cargador', 'Cargadora'], labrador: ['Labrador', 'Labradora'], pescador: ['Pescador', 'Pescadora'], marchante: ['Marchante', 'Marchanta'], oficial: ['Oficial', 'Oficial'], puerta: ['Guardia de la puerta', 'Guardia de la puerta'], cuartel: ['Guardia', 'Guardia'], herreria: ['Herrero', 'Herrera'], panaderia: ['Panadero', 'Panadera'], taberna: ['Tabernero', 'Tabernera'], posada: ['Posadero', 'Posadera'], tienda: ['Tendero', 'Tendera'], mercado: ['Marchante', 'Marchanta'], molino: ['Molinero', 'Molinera'], capilla: ['Sacristán', 'Sacristana'], iglesia: ['Sacristán', 'Sacristana'], carpintero: ['Carpintero', 'Carpintera'], herbolario: ['Herbolario', 'Herbolaria']};
+  /* De un renglón del censo a una persona del juego. */
+  function vecino(o, Vecinos) {
+    const h = P => { let t = Math.imul(o.semilla ^ P, 1597334677); return ((t ^ t >>> 15) >>> 0) / 4294967296; }, fem = h(11) < .5, l = (fem ? Vecinos.FEM : Vecinos.MASC) || ['Alguien'], first = l[floor(h(23) * l.length)], guardia = /puerta|cuartel/.test(o.oficio), t = (OFICIO[o.oficio] || ['Vecino', 'Vecina'])[fem ? 1 : 0]; let q = h(37) * 100, kin = ['human']; for (const k of Vecinos.KIN || []) if ((q -= k[1]) < 0) { kin = k; break; }
+    return {id: o.id, seed: o.id + '/' + first, name: `${first}, ${t.toLowerCase()}`, oficio: t, fem, body: fem ? 'fem' : 'masc', beingId: guardia ? 'guard' : 'commoner', ...(guardia && {watch: true, passive: 12}), dc: 9 + floor(h(41) * 4), wits: {int: 8 + floor(h(43) * 6), wis: 8 + floor(h(47) * 7)}, extra: true, rango: 0, race: kin[0], ...(kin[0] !== 'human' && {speciesId: kin[0], ...(kin[2] && {subraceId: kin[2]})}), at: o.at, yaw: o.yaw, ...(o.camino?.length && {path: [...o.camino.slice(0, -1).map(p => Object.assign([...p], {pause: 0})), Object.assign([...o.camino[o.camino.length - 1]], {pause: 40}), ...o.camino.slice(0, -1).reverse().map(p => Object.assign([...p], {pause: 0}))]})};
   }
   /* Los búferes que se pasan sin copiar. */
   const bultos = l => l.flatMap(p => p.grupos.flatMap(g => [...Object.values(g.malla.by).flatMap(b => [b.p, b.n, b.c, b.t]), ...Object.values(g.malla.ink || {})].filter(a => a?.buffer?.byteLength).map(a => a.buffer)));
@@ -139,14 +173,14 @@
 
   /* El obrero: un solo hilo aparte por partida, que guarda los trazos ya hechos. */
   let hilo = null, turno = 0; const espera = new Map();
-  const MODULOS = ['forma', 'gremios', 'campo-vision', 'ojos', 'vista', 'caballo-malla', 'cosas', 'forja', 'oficios', 'taberna', 'edificios', 'poblado', 'casas', 'agua', 'calor', 'granja', 'muebles', 'puerta', 'lugar', 'poblado-suelo', 'drenaje', 'poblado-sitio'];
+  const MODULOS = ['forma', 'gremios', 'campo-vision', 'ojos', 'vista', 'caballo-malla', 'cosas', 'forja', 'oficios', 'taberna', 'edificios', 'poblado', 'casas', 'agua', 'calor', 'granja', 'muebles', 'puerta', 'lugar', 'poblado-suelo', 'drenaje', 'censo', 'poblado-sitio'];
   function obrero(base, Worker_ = globalThis.Worker) {
     if (hilo) return hilo; const w = new Worker_(new URL('fh-mundo-poblado-obrero.js', base)); w.postMessage({modulos: MODULOS.map(m => new URL('fh-mundo-' + m + '.js', base).href)});
     w.onmessage = ({data: q}) => { const e = espera.get(q.n); espera.delete(q.n); if (e) q.error ? e[1](new Error(q.error)) : e[0](q.r); }; w.onerror = e => { for (const q of espera.values()) q[1](new Error(e.message || 'El obrero se detuvo')); espera.clear(); hilo = null; };
     return hilo = {manda: m => new Promise((ok, no) => { espera.set(++turno, [ok, no]); w.postMessage({n: turno, ...m}); })};
   }
-  const abre = (sitio, i, base) => obrero(base).manda({que: 'lugar', sitio, i}), pideA = (sitio, base, plana) => (k, adentro) => obrero(base).manda({que: 'pieza', sitio, k, adentro, plana});
+  const abre = (sitio, i, base) => obrero(base).manda({que: 'lugar', sitio, i}), calle = (sitio, base, x, z, r, minuto, tope) => obrero(base).manda({que: 'gente', sitio, x, z, r, minuto, tope}), baja = (sitio, base) => obrero(base).manda({que: 'abajo', sitio}), pideA = (sitio, base, plana) => (k, adentro) => obrero(base).manda({que: 'pieza', sitio, k, adentro, plana});
   /* En qué distrito se está; null fuera de todas sus casillas. */
-  const barrio = ({centro: c, distritos}, x, z) => distritos.find(d => dentro(d.c, x + c[0], z + c[1])) || null;
-  return {busca, traza, marco, arma, catalogo, pieza, bultos, vida, abre, pideA, barrio, centro, dentro, MODULOS};
+  const barrio = ({centro: c, distritos}, x, z) => distritos?.find(d => dentro(d.c, x + c[0], z + c[1])) || null;
+  return {busca, traza, marco, arma, catalogo, pieza, bultos, vida, abre, baja, abajo, gente, vecino, calle, pideA, barrio, centro, dentro, MODULOS};
 });

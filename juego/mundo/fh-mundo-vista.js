@@ -362,7 +362,7 @@ vec2 p=d.xz/(y+.18)*1.5+t*.01;float k=n(p)*.6+n(p*2.3)*.3+n(p*5.)*.1;float edge=
     }
     /* La ventana se muda cuando quien juega se aleja 44 m de su centro; el techo nuevo se arma de a poco y luego se cambia todo junto. */
     function muda(x, z) {
-      tramosDe(x, z); const d = max(abs(x - origin[0]), abs(z - origin[1])); if (!mudanza && d > 44) mudanza = {t: techo(ventana(x, z), false), j: 0}; if (!mudanza) return;
+      if (!place.spec.land.oculto) tramosDe(x, z); const d = max(abs(x - origin[0]), abs(z - origin[1])); if (!mudanza && d > 44) mudanza = {t: techo(ventana(x, z), false), j: 0}; if (!mudanza) return;
       const t = mudanza.t, c = [(t.bounds[0] + t.bounds[2]) / 2, (t.bounds[1] + t.bounds[3]) / 2]; if (max(abs(x - c[0]), abs(z - c[1])) > 90) { mudanza = null; return; } const de = performance.now(); do { renglones(t, mudanza.j, mudanza.j + 2); mudanza.j += 2; } while (mudanza.j < 128 && (d > 100 || performance.now() - de < 1.6)); if (mudanza.j < 128) return; mudanza = null;
       const m = makeMemo(t.bounds, c, 128), dx = c[0] - origin[0], dz = c[1] - origin[1]; for (let j = max(0, -dz); j < min(256, 256 - dz); j++) for (let i = max(0, -dx); i < min(256, 256 - dx); i++) m.when[j * 256 + i] = memo.when[(j + dz) * 256 + i + dx];
       const nm = new THREE.DataTexture(m.pic, 256, 256, THREE.RGBAFormat); nm.minFilter = nm.magFilter = THREE.LinearFilter; nm.needsUpdate = true; memoMap.dispose(); memoMap = nm; memo = m; roof = t; bounds = t.bounds; origin = c; pintaTecho();
