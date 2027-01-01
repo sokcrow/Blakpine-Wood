@@ -101,7 +101,7 @@
     }
     function follow(l) { if (l.follow) { const w = me(), s = h.body().height; l.p = [w.pos[0] + cos(w.yaw) * .34, w.pos[1] + s * .93, w.pos[2] - sin(w.yaw) * .34]; } l.mesh?.position.set(...l.p); }
     function step(dt) { for (const d of swinging) { d.tick(dt); if (!d.spin) swinging.delete(d); } if (aiming && (h.fighting() || me()?.mode !== 'ground')) stop(); for (let i = lights.length - 1; i >= 0; i--) if (h.minute() >= lights[i].until) { drop(i); say('Tu luz se apaga.'); } else follow(lights[i]); }
-    return {open, choose, tap, step, stop, close, sure, button, spells, get asking() { return asking && !drawer.hidden; }, confirm: () => aiming ? (aim(front(aiming)), true) : false, get aiming() { return aiming?.id || null; }, get lamps() { return lights; }, dispose() { while (lights.length) drop(0); bar.remove(); }};
+    return {open, choose, tap, step, stop, close, sure, ask: (title, words, list) => panel(title, words, list, false), button, spells, get asking() { return asking && !drawer.hidden; }, confirm: () => aiming ? (aim(front(aiming)), true) : false, get aiming() { return aiming?.id || null; }, get lamps() { return lights; }, dispose() { while (lights.length) drop(0); bar.remove(); }};
   }
   root.FHMundoLanzar = Object.freeze({create});
 })(typeof window !== 'undefined' ? window : globalThis);

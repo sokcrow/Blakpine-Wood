@@ -158,10 +158,16 @@
     /* Riña: pelea con quien no era enemigo. Nadie muere ni desaparece: quien cae queda sin sentido un rato. Qué pasa después lo dice h.brawlOver. */
     const GONE = 16, statFor = p => p.watch ? p.rango >= 3 ? 'veteran' : 'guard' : 'commoner'; let opening = null, fights = 0;
     function enlist(p, e) { p.was ||= {foe: p.foe, stats: p.stats}; p.foe = e.id; p.stats = [[1, statFor(p)]]; p.sure = !!p.saw; }
-    function brawl(list, {first = null, spell = null} = {}) {
+    function brawl(list, {first = null, spell = null, hold = false} = {}) {
       const ready = list.filter(p => p.w && !lost(p) && !p.target); if (duel || !ready.length) return false; const lead_ = ready.includes(first) ? first : ready[0], q = lead_.w.pos, e = {id: `rina.${++fights}`, brawl: true, magic: !!spell, name: 'la calle', at: [q[0], q[2]], home: [q[0], q[2]], r: 4, allies: 0, purse: 0, loot: {}};
-      for (const p of ready) enlist(p, e); opening = {p: lead_, spell}; return begin(e, {surprise: true, first: lead_});
+      for (const p of ready) enlist(p, e); opening = hold ? null : {p: lead_, spell}; if (!begin(e, {surprise: true, first: lead_})) return false; h.brawlStart?.(ready); return true;
     }
+    // Alguien se mete a media riña, del lado contrario al tuyo: un guardia o quien sale a defender.
+    function join(p) {
+      if (!duel || !enc?.brawl || unit(p) || !p.w || p.down || p.gone) return false; enlist(p, enc);
+      const v = duel.join({id: p.id, name: h.label(p), side: 'enemigo', p, stat: statFor(p), resist: p.resist, coward: false, ...D.foe(statFor(p))}); if (!v) return false; p.mind?.release?.(); ready_(v); say(`${v.name} entra a la pelea.`, 'bad'); return true;
+    }
+    const surrender = () => { if (duel && enc?.brawl) finish('rinde'); };
     // Lo que pediste al empezar la pelea es lo primero que haces cuando te toca.
     function first_() { const o = opening; opening = null; act = {t: .45, f: () => { act = null; const t = unit(o.p); if (t && duel.up(t)) target = t; if (!mine()) return; if (o.spell) cast(o.spell); else attack(); }}; }
     function over(how, e, u, L, left) {
@@ -266,7 +272,7 @@
       wakes(dt); if (dark > 0) { dark += dt; if (after && dark > 1.1) { const f = after; after = null; f(); } if (dark > 1.4 && dark < 1.7 && h.rushing()) dark = 1.45; if (dark >= 1.7 && !up) { up = true; h.risen(); } if (dark > 3.2) dark = 0; } hud.classList.toggle('negro', dark > 0); h.veil(dark <= 0 ? 0 : dark < 1 ? dark : dark < 2.2 ? 1 : max(0, 3.2 - dark));
       if (net) { listen(dt); if (!duel && ask?.dataset.con && net.talked(ask.dataset.con, true)) { ask.remove(); ask = null; net.talk(null); } }
       if (!duel) { if (ask || dark > 0) return; if (estado.captive) return cell(); const me = h.me(); for (const e of encounters) { if (['gana', 'paga', 'habla'].includes(estado.encounters[e.id]) || spy?.e === e.id || net?.talked(e.id)) continue; const near = crew(e).filter(p => p.w && p.sure && statOf(p) && hypot(p.w.pos[0] - me.pos[0], p.w.pos[2] - me.pos[2]) < e.r + 2); if (near.length && me.mode !== 'rest') { if (e.toll && !h.bare() && estado.encounters[e.id] !== 'pendiente' && !h.furtive()) parley(e); else begin(e); return; } } return; }
-      fly(dt); stride(dt); if (!duel) return; if (net && !enc?.brawl) { // Sin señal propia, la pelea espera un rato: los demás la pueden tomar.
+      fly(dt); stride(dt); if (!duel || enc?.brawl && h.paused?.()) return; if (net && !enc?.brawl) { // Sin señal propia, la pelea espera un rato: los demás la pueden tomar.
         if (net.linked) mute = 0; else if (!net.dead && (mute += dt) < 30 && duel.units.some(u => remote(u) && u.out !== 'huyo')) return; together(dt); if (!duel) return; } const me = h.me(), u = hero(); if (!lead) play(dt); else if (act) { if ((act.t -= dt) <= 0) { const f = act.f; act = null; f(); } } else if (ai) brain(dt); if (!duel) return; if (lead && duel.now?.id === 'yo') { if (was && !act) moved(u, was); was = [...me.pos]; if (!duel) return; } else was = null;
       if (duel.now) { const v = duel.now, w = W(v); turnRing.set(w.pos, .52); } const my = mine(); if (my && target) { aimRing.set(W(target).pos, .56); const k = target.attacks.find(x => !x.ranged); if (k) dangerRing.set(W(target).pos, D.SLACK + k.reach * FT, .04); else dangerRing.hide(); } else { aimRing.hide(); dangerRing.hide(); } if (my && u.move > 1) stepRing.set(me.pos, u.move * FT + .3, .05); else stepRing.hide(); paint(); if (menu && !my) open(false);
     }
@@ -279,7 +285,7 @@
     const lost = p => p.gone || !!p.down || (duel ? ['caido', 'muerto'].includes(unit(p)?.out) : p.foe && !!estado.fates[p.id]);
     // Lo que alguien ofrece por una pelea, y lo que le debes por tu rescate.
     function bounty(id) { const e = (map.encounters || []).find(v => v.reward?.who === id && estado.encounters[v.id] !== 'gana'), owe = map.ransom?.who === id && estado.debt > 0; if (!e && !owe) return null; return {text: [e && `${e.reward.offer || ''} Pago ${T.coins(e.reward.coins)}.`, owe && `Me debes ${T.coins(estado.debt)}.`].filter(Boolean).join(' ').trim(), options: owe && market.purse > 0 ? [{name: `Pagar ${T.coins(min(market.purse, estado.debt))}`, f: () => { const n = min(market.purse, estado.debt); market.purse -= n; estado.debt -= n; h.stow(); h.keep(); return estado.debt ? `«Faltan ${T.coins(estado.debt)}.»` : '«Estamos a mano.»'; }}] : []}; }
-    const me_ = {choice: null, faint, bounty, step, gate, walk, tap, draw, attack, cast, end, open: () => open(!menu), begin, provoke, brawl, revive, greet, hurt, vital, learn, get lead() { return lead; }, get war() { return war; }, get spy() { return spy; }, wants: () => duel && duel.units.find(u => u.p && !u.p.w && !u.out)?.p || null, holds: p => lost(p) || !!duel && !!unit(p) || !!spy?.rows.has(p.id), lost, limp: p => lost(p) && !p.gone, foe: p => !!p.foe && !estado.fates[p.id], get on() { return !!duel; }, get talking() { return !!ask; }, get duel() { return duel; }, get dark() { return dark > 0; }, get mine() { return mine(); }, get target() { return target; }, set target(v) { target = v; }, get life() { return life(); }, estado, dispose() { for (const m of rings) { m.geometry.dispose(); m.material.dispose(); view.scene.remove(m); } }}; return me_;
+    const me_ = {choice: null, faint, bounty, step, gate, walk, tap, draw, attack, cast, end, open: () => open(!menu), begin, provoke, brawl, join, surrender, revive, greet, hurt, vital, learn, get lead() { return lead; }, get war() { return war; }, get spy() { return spy; }, wants: () => duel && duel.units.find(u => u.p && !u.p.w && !u.out)?.p || null, holds: p => lost(p) || !!duel && !!unit(p) || !!spy?.rows.has(p.id), lost, limp: p => lost(p) && !p.gone, foe: p => !!p.foe && !estado.fates[p.id], get on() { return !!duel; }, get talking() { return !!ask; }, get duel() { return duel; }, get dark() { return dark > 0; }, get mine() { return mine(); }, get target() { return target; }, set target(v) { target = v; }, get life() { return life(); }, estado, dispose() { for (const m of rings) { m.geometry.dispose(); m.material.dispose(); view.scene.remove(m); } }}; return me_;
   }
   root.FHMundoCombate = Object.freeze({create});
 })(typeof window !== 'undefined' ? window : globalThis);
