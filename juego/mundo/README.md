@@ -35,6 +35,8 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-clima.js` | Lluvia, nieve, charcos y luz de faroles, en la tarjeta gráfica |
 | `fh-mundo-taberna.js` | Planos de las tabernas y posadas, su gente, la carta que pides sentado y los cuartos en renta |
 | `fh-mundo-vajilla.js` | Platos con su comida, tazas con su bebida, quién las sirve y cómo se come y se bebe de ellas |
+| `fh-mundo-grimorio.js` | Qué conjuros tiene cada quien (clase, nivel, linaje), para qué sirven fuera de pelea, a quién alcanzan |
+| `fh-mundo-lanzar.js` | Conjurar fuera de pelea: lista, blanco (tocando o «Al frente»), aviso si es ataque, gasto del espacio; luz y puertas |
 | `fh-mundo-efectos.js` | Conjuros y golpes: forma y color según el daño, chocan con lo que tocan los cuerpos |
 | `fh-mundo-rutina.js` | El día de cada quien, las calles y el mercado (existencias, caja y precios). Puras cuentas |
 | `fh-mundo-vecinos.js` | Quién vive en las casas, quién entra al pueblo cada día (`crowd`) y a quién le toca cuerpo según dónde andas |
