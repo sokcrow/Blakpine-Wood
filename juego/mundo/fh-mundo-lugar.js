@@ -942,7 +942,7 @@
       // Rosetón de vidrio en el frontón de la entrada.
       if (roseton && !alza) { const h = top + ridge * .22, rr = .92, z0 = L + .13, ring = (r0, r1, a0, a1, z, dz, more) => { const q = [[r0, a0], [r1, a0], [r1, a1], [r0, a1]].filter((v, i) => r0 || i !== 3).map(([k, a]) => [k * sin(a), h + k * cos(a)]), F1 = q.map(v => V(z, v[0], v[1])), F2 = q.map(v => V(z + dz, v[0], v[1])); part.roof.push(F.solid([F1, F2, ...q.map((_, i) => { const j = (i + 1) % q.length; return [F1[i], F1[j], F2[j], F2[i]]; })], {ghost: true, ...more})); }; for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI, b = (i + 1) / 12 * 2 * PI; ring(.26, rr, a, b, z0, .05, {mat: 'yeso', tint: ['#c8503c', '#e0b34a', '#3f6d9c'][i % 3]}); ring(rr, rr + .2, a, b, z0, .13, {mat: 'piedra', tint: '#b3aa9c', ink: false}); ring(.02, .26, a, b, z0, .09, {mat: 'yeso', tint: '#ffd98a', ink: false}); } }
     }
-    if (T && adorno) part.shell.push(...K.oficios.adornos({lista: adorno, P, W, D, y}));
+    if (T && adorno) part.shell.push(...K.oficios.adornos({lista: adorno, P, W, D, y, hace: things}));
     if (T && humo) for (const g of humo) { const c = P(g.x, g.z); part.inside.push(...K.oficios.ducto({x: c[0], z: c[1], y, yaw, high, hasta: g.hasta, T})); part.roof.push(...K.tiro({x: c[0], z: c[1], yaw, top: top - .2, alto: ridge + .2, T})); }
     for (const v of contrafuertes) for (const m of [-1, 1]) { const u = (v - .5) * 2 * L, H = top - y, bl = (k, w1, y0, h) => { const p = R(u, m * (A + .16 + k / 2)), q = turn ? [k, w1] : [w1, k]; part.shell.push(F.box(p[0], y0, p[1], q[0], h, q[1], yaw, {...stone})); }; bl(.85, .62, y - .5, H * .42 + .5); bl(.55, .54, y + H * .42, H * .38); }
     // Los sólidos de cierre quedan fuera de los grupos que recorta la cámara.

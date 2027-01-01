@@ -23,6 +23,8 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-calor.js` | Todo lo que calienta (fogatas, braseros, fraguas, chimeneas, conjuros de fuego): cuánto abriga, cuánta nieve derrite y dónde se ponen las manos |
 | `fh-mundo-muebles.js` | Muebles y piezas grandes con forma propia: mostrador, mesa, cama, chimenea, escalera, altar, fragua, lancha, pino… |
 | `fh-mundo-aldea.js` | villas que se levantan solas según el clima. De una receta (`aldea-nieve-chica-7`: zona, tamaño y número) sale siempre el mismo lugar, así que solo se guarda o se manda ese nombre. Cada villa tiene un presupuesto y compra en orden: lo que ahí hace falta para vivir y, si sobra, lo bonito. Los grados de la zona deciden ese orden, la distancia entre casas, los techos, las ventanas, la leña, la sombra y lo que vende la tienda. Usa los planos de `fh-mundo-villa.js`; las casas sin dueño las llena `fh-mundo-vecinos.js`. |
+| `fh-mundo-gremios.js` | Qué edificios de oficio y especiales lleva cada tipo de poblado: probabilidad, cuántos, qué aportan y dónde duerme su gente |
+| `fh-mundo-edificios.js` | Planos y piezas de esos edificios: herrería, herbolario, capilla, iglesia, catedral, cementerio, talleres… |
 | `fh-mundo-casas.js` | El motor de casas: piezas (muros, techos, ventanas, remates) y plano completo de una casa desde su semilla |
 | `fh-mundo-lugar.js` | Terreno, casas y cosas a partir de una lista de datos |
 | `fh-mundo-vista.js` | Dibujo, vista del personaje, carga por visión, casas que se abren, cámara |
@@ -372,6 +374,22 @@ En la posada, la cocina recibe las comandas que contienen un plato. Quien cocina
 
 Las pruebas de estas mecánicas están en `tests/mundo-resguardo.test.cjs`, `tests/mundo-taberna.test.cjs` y `tests/mundo-vajilla.test.cjs`.
 
+## Qué edificios lleva cada poblado
+`FHMundoGremios.kit({tipo, gente, seed, clima, mar, agua})` dice qué edificios de oficio y especiales levantar. La tabla `EDIFICIOS` es la única fuente: cambiar un número ahí basta.
+
+```js
+const k = FHMundoGremios.kit({tipo: 'villa', gente: 320, seed: 7, clima: 'nieve', agua: true});
+for (const e of k.edificios) { // {id, n, de, nombre, variante, uso, oficio, tam, duerme, gente, lote: [frente, fondo], sitio, cerca, lejos}
+  const q = FHMundoCasas.arma({id: e.id + e.n, uso: e.uso, oficio: e.oficio, variante: e.variante, tam: e.tam, duerme: e.duerme, frente: e.lote[0], fondo: e.lote[1], seed, x, z, yaw, suelo, clima, pueblo});
+}
+// k.hay: cuántos de cada uno · k.servicios: lo que ofrece el poblado · k.aparte: cuánta gente trabaja ahí y necesita casa en otro lado
+```
+
+- **Tipos:** `hamlet`, `villa`, `puerto`, `pueblo`, `ciudad_chica`, `ciudad_grande`, `metropolis`. Cada edificio lleva por tipo `{cien, min, max}`: de cada 100 poblados, cuántos lo tienen, y lo menos y lo más que habrá. Entre esos dos manda la gente: uno por cada `cada` personas.
+- **Dónde duerme:** `arriba`, `atras` (un cuarto del mismo edificio), `turno` (guardia y enfermos) o `aparte` (vive en otra casa). `duerme(id, tipo)` da el que toca en cada poblado.
+- **Dónde va:** `cerca` y `lejos`, por orden de importancia. `sitio: 'tienda'` cabe en el bajo de una casa de la calle; `'propio'` pide lote.
+- Un edificio nuevo en la tabla no cambia el sorteo de los demás.
+
 ## El motor de casas
 `FHMundoCasas.arma({...})` da una casa completa desde su semilla. La misma semilla da la misma casa en cualquier aparato.
 
@@ -387,4 +405,5 @@ if (q.ok) things.push(...q.things); // fichas `casa` normales: fh-mundo-lugar la
 - **Pegadas:** `pegada: [1, 3]` quita ventanas y alero de ese lado (1, el de +x; 3, el de −x). `pisos` manda en `hilera`; `negocio` es lo que vende el mostrador.
 - **Pendiente:** con `suelo`, el piso queda al ras de lo más alto, el pie baja hasta lo más bajo y la puerta lleva peldaños. Más de 1.9 m de desnivel: `{ok: false, reason: 'pendiente'}`.
 - **Rutinas:** `puntos` trae los sitios (`<id>.agua`, `<id>.mostrador`, `<id>.frente`); en un establo, `<id>.pesebre1…`, `<id>.comedero1…` y `<id>.entrada` (`lugares`: cuántos animales). `camas` y `puerta` completan la ficha.
+- **Edificios:** `uso` también es `herreria` (oficio `armero`), `panaderia`, `molino` (variante `viento` o `agua`), `herbolario`, `hospital`, `banos`, `obrador` (oficio `sastre`, `zapatero`, `orfebre`, `cerero`, `escribano`, `carnicero`, `carpintero`, `tonelero`, `alfarero`, `cantero`, `curtidor`), `cuartel`, `concejo` (oficio `gremio` o `aduana`), `academia`, `mercado` (oficio `pescado`), `ermita`, `capilla`, `iglesia`, `catedral`, `cementerio` (variante `campo`, `muro` o `criptas`) y `faro`. `duerme`: `arriba`, `atras` o `aparte`. `things` trae además el patio, las torres y las tumbas; en un cementerio sin casita, `casa` es `null`. Con `frente` y `fondo`, el edificio se recorre para que su patio quepa en el lote. Entre casas pegadas, un taller que no cabe pasa a `hilera` con su letrero.
 - **Una casa que ya existe:** `viste(ficha, {clima, pueblo, n})` cambia muros, techo y adornos sin mover puertas, camas ni sitios. Sin `traje`, la casa se dibuja como antes.

@@ -95,6 +95,6 @@
     return {tipo, gente, edificios, hay, servicios: [...servicios], aparte};
   }
   // Lo que se espera de un tipo, sin sortear: para mostrar la tabla.
-  const espera = (id, tipo, gente = TIPOS[tipo].gente) => { const b = EDIFICIOS[id], e = b.en[tipo]; return {cien: e.cien, min: e.cien ? clamp(round(gente * .85 / b.cada), e.min, e.max) : 0, max: e.cien ? clamp(round(gente * 1.15 / b.cada), e.min, e.max) : 0, duerme: duerme(id, tipo)}; };
+  const espera = (id, tipo, gente = TIPOS[tipo].gente) => { const b = EDIFICIOS[id], e = b.en[tipo]; const otro = b.suple && EDIFICIOS[b.suple].en[tipo].cien; return {cien: otro ? round(100 - otro * (100 - e.cien) / 100) : e.cien, min: e.cien ? clamp(round(gente * .85 / b.cada), e.min, e.max) : 0, max: e.cien ? clamp(round(gente * 1.15 / b.cada), e.min, e.max) : 0, duerme: duerme(id, tipo)}; };
   return {TIPOS, ORDEN, GRUPOS, EDIFICIOS, kit, duerme, espera};
 });
