@@ -153,7 +153,7 @@
       const result=inspection?await resolver.inspectAtMetric({point,signal}):await resolver.prepare({signal});
       if(!result.ok)return {ok:false,reason:result.reason,sourceReason:result.sourceReason??null};
       if(!result.checkCurrent()||getLiveHandle()!==handle||signal?.aborted)return {ok:false,reason:'stale_live_session'};
-      const summary={ok:true,inspection,owners:result.proof.ownerCount,areaM2:result.proof.areaM2,seams:result.proof.seams,roadM:result.proof.roadM,active:result.proof.activeNative.activeOwnerIds.length,terrainOnly:true,previewOnly:true,categoricalTerrainOnly:result.categoricalTerrainOnly===true,waterPilot:result.waterPilot===true};
+      const summary={ok:true,inspection,owners:result.proof.ownerCount,areaM2:result.proof.areaM2,seams:result.proof.seams,roadM:result.proof.roadM,active:result.proof.activeNative.activeOwnerIds.length,terrainOnly:true,previewOnly:true,categoricalTerrainOnly:result.categoricalTerrainOnly===true,surfaceMaterialUnavailable:result.surfaceMaterialUnavailable===true,sourceCategoryName:result.sourceCategoryName??null,waterPilot:result.waterPilot===true};
       if(inspection)return summary;
       let used=false;return {...summary,previewOnly:false,open({container,coveredPanel,onExit}){
         if(used||getLiveHandle()!==handle||signal?.aborted||!result.checkCurrent())throw Error('local_entry_expired');
