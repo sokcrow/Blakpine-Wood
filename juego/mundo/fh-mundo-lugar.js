@@ -3,10 +3,10 @@
  * Cada cosa se vuelve piezas sólidas (fh-mundo-forma): lo que se ve es exactamente lo que se toca. */
 (function (root, factory) {
   'use strict';
-  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-forma.js'), require('./fh-mundo-puerta.js'), require('./fh-mundo-agua.js'), require('./fh-mundo-cosas.js'), require('./fh-mundo-oficios.js'), require('./fh-mundo-calor.js'), require('./fh-mundo-muebles.js'), require('./fh-mundo-taberna.js'), require('./fh-mundo-casas.js')] : [root.FHMundoForma, root.FHMundoPuerta, root.FHMundoAgua, root.FHMundoCosas, root.FHMundoOficios, root.FHMundoCalor, root.FHMundoMuebles, root.FHMundoTaberna, root.FHMundoCasas])));
+  const api = Object.freeze(factory(...(typeof module === 'object' && module.exports ? [require('./fh-mundo-forma.js'), require('./fh-mundo-puerta.js'), require('./fh-mundo-agua.js'), require('./fh-mundo-cosas.js'), require('./fh-mundo-oficios.js'), require('./fh-mundo-calor.js'), require('./fh-mundo-muebles.js'), require('./fh-mundo-taberna.js'), require('./fh-mundo-casas.js'), require('./fh-mundo-granja.js')] : [root.FHMundoForma, root.FHMundoPuerta, root.FHMundoAgua, root.FHMundoCosas, root.FHMundoOficios, root.FHMundoCalor, root.FHMundoMuebles, root.FHMundoTaberna, root.FHMundoCasas, root.FHMundoGranja || {things: {}}])));
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.FHMundoLugar = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (F, G, W, C, O, Q, M, B, K) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (F, G, W, C, O, Q, M, B, K, Granja) {
   'use strict';
   const {sin, cos, hypot, min, max, abs, floor, PI} = Math, clamp = (v, a, b) => max(a, min(b, v)), ease = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const hash = (x, y, s) => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1274126177); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
@@ -993,7 +993,7 @@
     if (o.kind === 'manantial') { const r = o.r || 1.7; return {hole: {x, z, r: r + .1, y: y - .72}, pools: [{kind: 'manantial', x, z, r: r + .12, level: y - .02, depth: .5, why: o.why}], falls: [{a: [x, y + 1.13, z - r + .58], b: [x, y - .02, z - r + 1.02], w: .42, k: .35}]}; } return null;
   }
   const RUNG = .3, things = {
-    ...C.things,
+    ...C.things, ...Granja.things,
     // Muñeco de práctica: poste, cuerpo y cabeza de paja, brazos de palo.
     farol: ({x, z, y = 0, yaw = 0, h = 2.5}) => { const [u, v] = F.turned(0, .5, yaw); return [F.post(x, y - .3, z, .07, h + .3, wood, 6), F.beam([x, y + h - .08, z], [x + u * 1.15, y + h - .08, z + v * 1.15], .06, .06, {...wood, ghost: true}), ...lantern(x + u, y + h - .34, z + v, yaw)]; },
     dummy: ({x, z, y = 0, yaw = 0}) => { const straw = {mat: 'paja', tint: '#d9b56a'}, [u, v] = F.turned(.62, 0, yaw); return [F.post(x, y, z, .06, 1, wood, 6), F.post(x, y + .72, z, .2, .72, straw, 9, .27), F.beam([x - u, y + 1.3, z - v], [x + u, y + 1.3, z + v], .09, .09, wood), F.post(x, y + 1.46, z, .1, .3, straw, 8, .17)]; },

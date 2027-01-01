@@ -22,7 +22,7 @@
   /* El día de alguien: lleva a su cuerpo a donde le toca y hace lo que toca. crew: toda la gente (para relevarse y no quitarse el lugar). */
   function worker(p, place, m, pilot, {crew, market, streets, say, hogar = null, bienes = null, rnd = Math.random}) {
     // Lo que carga: comida para su casa (morral) y la cubeta, que sale de una casa y tiene que volver a ella.
-    let spent = null, rest_ = null, bucket = null; const pack = p.pack ||= [], mine = p.home, drop = () => { if (bucket) { hogar?.leave(bucket); bucket = null; } w.hollow = false; };
+    const hogar_ = hogar; let spent = null, rest_ = null, bucket = null; const pack = p.pack ||= [], mine = p.home, drop = () => { if (bucket) { if (!job?.care) hogar?.leave(bucket); bucket = null; } w.hollow = false; };
     const now_ = () => p.minute || 0;
     const w = p.w, late = Math.round(Rutina.slack(p.id) * (p.watch ? 1 : Math.min(1.5, p.nature?.late ?? 1))), flat = (a, b) => hypot(a[0] - b[0], a[2] - b[2]), floorY = (x, z, from) => place.space.floorAt(x, z, from ?? 1e9).y, rot = (Rutina.slack(p.id + '·') + 12) / 24; let job = null, override = null, own = null, asked = null, clock = p.routineClock ?? null; const need = p.needs ||= Mente.needs(p);
     const houseOf = id => place.houses.find(h => h.id === (id === 'casa' ? p.home : id)) || null, other = f => (crew || []).some(q => q !== p && f(q));
@@ -94,6 +94,7 @@
         if (seat) { seat.hold = p; const n = beside(seat); return {seat, at: n[0] || [seat.at[0], seat.y, seat.at[1]], yaw: seat.yaw, tries: n}; }
         if (safeBuy) return {at: [...w.pos], yaw: w.yaw, waiting: true};
       }
+      if (def.care) { const g = place.granja, s = g && place.spots[g.watch(p.id)] || spotOf(e.where); return {care: {}, at: s ? [s.at[0], s.y, s.at[1]] : [...w.pos], yaw: s ? s.yaw : w.yaw}; }
       if (e.act === 'acarrea') { const id = e.where === 'casa' ? mine : e.where, s = place.spots[id + '.agua']; if (s) return {haul: {id, stage: 'toma', trips: 0}, at: [s.at[0], s.y, s.at[1]], yaw: s.yaw}; }
       if (e.act === 'toma') { const s = place.spots[mine + '.agua']; if (s) return {spot: mine + '.agua', at: [s.at[0], s.y, s.at[1]], yaw: s.yaw}; }
       const s = spotOf(e.where); if (s) return {spot: s.name, at: [s.at[0], s.y, s.at[1]], yaw: s.yaw + (e.act === 'misa' ? Math.PI : 0)}; const h = houseOf(e.where) || houseOf('casa'), n = h && nestOf(h, place, m); return n ? {at: n, yaw: w.yaw} : {at: [...w.pos], yaw: w.yaw};
@@ -110,8 +111,15 @@
     /* Acarrear agua: toma la cubeta vacía junto a la tinaja, va al pozo o a la fuente que le quede más cerca, la llena, vuelve cargado y la vacía. Repite mientras haga falta. */
     function move(name, stage) { const s = place.spots[name], H = job.haul; H.stage = stage; H.t = 0; job.at = [s.at[0], s.y, s.at[1]]; job.yaw = s.yaw; job.state = 'va'; job.there = false; job.tries = 0; w.work = null; route(); }
     function well(id) { const s = place.spots[id + '.agua'], far = k => hypot(place.spots[k].at[0] - s.at[0], place.spots[k].at[1] - s.at[1]) + (other(q => q.mind?.day?.job?.haul?.well === k) ? 14 : 0); return (place.spec.wells || []).filter(k => place.spots[k]).sort((a, b) => far(a) - far(b))[0]; }
+    /* Cuidar animales: pregunta a la granja qué hace más falta y lo hace paso por paso. Cuando todo está en orden, los mira desde la cerca. */
+    function caring(dt) {
+      const K = job.care, G = place.granja, to = name => { const s = place.spots[name]; job.at = [s.at[0], s.y, s.at[1]]; job.yaw = s.yaw; job.state = 'va'; job.there = false; job.tries = 0; w.work = null; route(); }; if (!G) { w.work = null; return; }
+      const step = () => { const s = K.task.steps[K.i]; K.t = 0; K.hit = false; K.tool = s.tool || null; if (flat(w.pos, [place.spots[s.at].at[0], 0, place.spots[s.at].at[1]]) > .5) { w.tool = K.tool; to(s.at); } else job.yaw = place.spots[s.at].yaw; };
+      if (!K.task) { w.work = null; w.tool = K.tool = null; if ((K.rest = (K.rest ?? .5) - dt) > 0) return; K.rest = 2 + rot * 3; const t = G.next(p.id, w.pos); if (!t) { const s = place.spots[G.watch(p.id)]; if (s && flat(w.pos, [s.at[0], 0, s.at[1]]) > 1.2) to(G.watch(p.id)); return; } K.task = t; K.i = 0; if (t.haul) { job.haul = {id: t.haul.id, stage: 'toma', trips: 0, store: t.haul.store}; move(t.haul.id + '.agua', 'toma'); } else step(); return; }
+      const s = K.task.steps[K.i]; K.t += dt; w.tool = s.tool || null; w.work = s.work || null; if (!K.hit && K.t > s.T * .6) { K.hit = true; if (s.call) say(['¡Vamos, a casa!', '¡Ea, ea, adentro!', '¡Arriba, que ya oscurece!'][floor_(rnd() * 3)], 'voz'); s.do?.(); } if (K.t < s.T) return; w.work = null; if (++K.i < K.task.steps.length) return step(); G.free(p.id); K.task = null; K.rest = .4; w.tool = K.tool = null;
+    }
     function hauling(dt) {
-      const H = job.haul; H.t = (H.t || 0) + dt; w.tool = bucket && H.stage !== 'llena' ? 'cubeta' : null;
+      const H = job.haul, hogar = H.store || hogar_; H.t = (H.t || 0) + dt; w.tool = bucket && H.stage !== 'llena' ? 'cubeta' : null;
       if (H.stage === 'toma') { w.work = null; if (H.t < .7) return; if (hogar && hogar.enough(H.id)) return done(); H.well = well(H.id); if (!H.well) return done(); if (!bucket) { bucket = H.id; hogar?.take(H.id); } w.hollow = true; w.tool = 'cubeta'; return move(H.well, 'llena'); }
       if (H.stage === 'llena') { const dip = /^fuente/.test(H.well); w.work = dip ? 'hunde' : 'saca'; w.tool = dip ? 'cubeta' : null; const Z = place.pozos, s = place.spots[H.well], hole = !dip && Z?.near(s.at[0], s.at[1]);
         // En el pozo se espera turno; luego baja la cubeta con la soga, la sube llena y la vacía en la suya.
@@ -120,7 +128,7 @@
       w.work = 'vacia'; w.tool = 'cubeta'; const T = O.MOVES.vacia.T; if (!H.fed && H.t > T * .55) { H.fed = true; hogar?.pour(H.id); need.sed = Math.max(0, need.sed - .4); } if (H.t < T) return; w.work = null; w.hollow = true; H.fed = false; H.trips++; if (H.last) return done(); if (H.trips < 4 && !(hogar && hogar.enough(H.id)) && (hogar || H.trips < 1)) { H.stage = 'toma'; H.t = 0; return; } done();
     }
     // Terminó antes de la hora: deja la cubeta y descansa en su casa hasta lo que sigue.
-    function done() { if (own && job.e === own) own = null; else spent = job.e; drop(); w.work = w.tool = null; }
+    function done() { if (job.care) { place.granja?.free(p.id); job.haul = null; job.care.task = null; job.care.rest = .5; bucket = null; w.work = w.tool = null; return; } if (own && job.e === own) own = null; else spent = job.e; drop(); w.work = w.tool = null; }
     // Llegó a su casa con las compras: las guarda en la despensa.
     // Cada rato que pasa en su casa mira lo que tiene; de eso se acuerda cuando sale a comprar.
     let glance = 0; function checkHome(dt) { if (!bienes || !mine || (glance -= dt) > 0) return; glance = 6; if (w.mode === 'rest' && job?.e.act === 'duerme' && w.rest.k >= 1 || place.within(w.pos[0], w.pos[2], w.pos[1] + .5)?.id !== mine) return; const list = bienes.look(p, now_()); if (list.length) bienes.noticed?.(p, list); }
@@ -132,7 +140,7 @@
       const last = job.leg >= job.legs.length, q = last ? job.at : job.legs[job.leg], hurry = !!job.hurry; if (!job.sent) { job.sent = true; go(q, {near: last ? .45 : 1, run: hurry}); }
       if (!last && flat(w.pos, q) < 2.6 && abs(w.pos[1] - q[1]) < 1.2) { job.leg++; job.sent = false; return pilot.drive(dt, now.think); }
       const buying = last && safeBuy && job.shop;
-      const precise = last && (job.haul || buying || place.spec.tasks?.[job.spot]?.length || job.spot && job.def.work);
+      const precise = last && (job.haul || job.care || buying || place.spec.tasks?.[job.spot]?.length || job.spot && job.def.work);
       const gap = flat(w.pos, q);
       const smith = last && place.spec.tasks?.[job.spot]?.[job.chore?.i]?.[1] === 'forja';
       // El margen de la cuadrícula rodea el tocón. El último tramo usa las colisiones del cuerpo.
@@ -239,7 +247,7 @@
       if (!w.bench || w.bench.k >= 1) c.t += dt;
     }
     // Lo que lleva encima de camino: solo lo que se usa afuera, y adentro de una casa no estorba con el mango.
-    function haul() { if (job?.e.act === 'misa' || job?.e.act === 'reza') return null; if (job?.errand) return job.tray; if (job?.def.stroll || job?.def.away) return p.carry && !indoors() ? p.carry : null; if (job?.haul) return bucket && job.haul.stage !== 'toma' ? 'cubeta' : null; const list = place.spec.tasks?.[job?.spot]; if (!list) return O.MOVES[job?.def?.work]?.bring && job.spot && !indoors() ? O.toolOf(job.def.work) : null; job.chore ||= {i: floor_(rot * list.length), t: 0}; const work = list[job.chore.i % list.length][1]; return O.MOVES[work]?.bring && !indoors() ? O.toolOf(work) : null; }
+    function haul() { if (job?.care && !job.haul) return job.care.tool || null; if (job?.e.act === 'misa' || job?.e.act === 'reza') return null; if (job?.errand) return job.tray; if (job?.def.stroll || job?.def.away) return p.carry && !indoors() ? p.carry : null; if (job?.haul) return bucket && job.haul.stage !== 'toma' ? 'cubeta' : null; const list = place.spec.tasks?.[job?.spot]; if (!list) return O.MOVES[job?.def?.work]?.bring && job.spot && !indoors() ? O.toolOf(job.def.work) : null; job.chore ||= {i: floor_(rot * list.length), t: 0}; const work = list[job.chore.i % list.length][1]; return O.MOVES[work]?.bring && !indoors() ? O.toolOf(work) : null; }
     const indoors = () => !!place.within(w.pos[0], w.pos[2], w.pos[1] + .5);
     // Un rato suyo: si algo le aprieta (hambre, sueño, ganas de platicar), cambia de plan. Lo decide su cabeza con lo que el Director le sopla.
     const scene = now => ({storm: !!now.storm, inn: (crew || []).some(q => q.shop === 'posada' && selling(q)), market: shopsOpen().length > 0, danger: !!now.danger, night: now.minutes > 1290 || now.minutes < 300, food: hogar ? hogar.food(mine) > 0 : undefined, water: !!hogar && hogar.level(mine) > .03, crowd: place.seats.filter(s => s.house?.id === 'posada' && s.kind === 'sienta' && (s.by || s.hold)).length > 7});
@@ -295,7 +303,7 @@
         if (job.state === 'va') { if (now.talking) return {}; if (w.mode === 'rest') { w.rise(); return {}; } if ((job.look = (job.look || 0) - dt) <= 0) { job.look = .5; w.tool = haul(); } return travel(dt, now); }
         if (job.seat) { if (hogar && job.e.act === 'come' && !job.fed && w.mode === 'rest' && place.within(w.pos[0], w.pos[2], w.pos[1] + .5)?.id === mine) { job.fed = true; const g = hogar.eat(mine), wet = hogar.drink(mine, 2); job.dish = g; if (!g) { job.bare = true; say('No quedó nada de comer. Voy a ver al mercado.', 'voz'); } else if (!wet) say('Ni una gota en la tinaja.', 'voz'); } if (w.mode === 'ground') { if (!w.sit(job.seat)) { job.tries++; job.seat = null; begin(job.e); } return {}; } if (w.rest) { w.rest.act = job.def.act || null; w.rest.beat = rot; } if (job.e.act === 'compra' && job.t > 50) begin(job.e); return {}; }
         if (flat(w.pos, job.at) > .9) { me.resume(); return {}; } const yaw = now.talking ? null : job.yaw; if (yaw !== null && abs(turn(w.yaw, yaw)) > .04 && !(p.turned > 0)) w.yaw += turn(w.yaw, yaw) * Math.min(1, dt * 4);
-        if (now.talking || w.mode !== 'ground') w.work = null; else if (job.def.away) { w.work = null; w.tool = haul(); } else if (job.def.stroll) { w.tool = haul(); w.work = w.tool && p.chore && job.t > .6 ? p.chore : null; if (job.t > (job.stay || 4)) begin(job.e); } else if (job.haul) hauling(dt); else if (!job.shop) chores(dt); if (job.state === 'va') return {}; if (job.push && w.work === 'ara') { const m = now.me?.pos; return job.push.drive(w, dt, 1, q => !m || hypot(q.x - m[0], q.z - m[2]) > 1.5); }
+        if (now.talking || w.mode !== 'ground') w.work = null; else if (job.def.away) { w.work = null; w.tool = haul(); } else if (job.def.stroll) { w.tool = haul(); w.work = w.tool && p.chore && job.t > .6 ? p.chore : null; if (job.t > (job.stay || 4)) begin(job.e); } else if (job.haul) hauling(dt); else if (job.care) caring(dt); else if (!job.shop) chores(dt); if (job.state === 'va') return {}; if (job.push && w.work === 'ara') { const m = now.me?.pos; return job.push.drive(w, dt, 1, q => !m || hypot(q.x - m[0], q.z - m[2]) > 1.5); }
         if (job.shop) { w.work = job.t > 1.2 && !job.paid ? 'charla' : null; if (job.paid) { if ((job.paid -= dt) <= 0) begin(job.e); } else if (job.t > 4 + rot * 3) { const open = (crew || []).some(q => q.shop === job.shop.id && selling(q)), got = open && pack.length < 4 && market.visit(job.shop.id, rnd, hogar ? (bienes?.wants(p) || hogar.wants(mine)).filter(g => !pack.includes(g)) : null, bienes ? bienes.purse(p) : Infinity); if (got) bienes?.pay(p, got.cost); if (got) say(`Me llevo ${got.name.toLowerCase()}. ${Rutina.coins(got.cost)}.`, 'voz'); p.bag = (p.bag || 0) + (got ? 1 : 0); if (got && hogar) pack.push(got.good); if (got) { p.reach = {good: got.good, h: .56}; job.paid = 1.5; } else begin(job.e); } }
         return {};
       }
