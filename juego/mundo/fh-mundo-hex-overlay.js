@@ -420,7 +420,7 @@
   }
 
   function open({ root, THREE, hex, atlas, carga, terrain, baseUrl, node,
-    map, session, journeyHandle, knownCells, features, makeMiniature, releaseMiniature, heroId, onClose }) {
+    map, session, journeyHandle, knownCells, features, makeMiniature, releaseMiniature, heroId, onClose, localPreview, localPreviewDm=false }) {
     const pilot = journeyHandle != null;
     const hexApi = journeyHandle?.hexApi;
     const suppliedSession = session;
@@ -457,7 +457,7 @@
     let pace, duration, previewHit;
     let preparing = false, committing = false, stale = false;
     let closeRequested = false;
-    let actions, rail;
+    let actions, rail, localCurrentButton, localDmButton, localPick=null,localPlay=null;
 
     function layoutPilot() {
       const width = panel.clientWidth;
@@ -586,6 +586,8 @@
       choices.disabled = !canChoose();
       confirm.disabled = !canChoose() || !selection;
       advance.disabled = failed || stale || preparing || committing || snapshot.progress?.status !== "moving";
+      if(localCurrentButton)localCurrentButton.disabled=!canChoose();
+      if(localDmButton)localDmButton.disabled=!canChoose()||!localPick;
     }
 
     function showProgress(receipt) {
@@ -643,6 +645,25 @@
         }
       }
       controls();
+    }
+
+    async function prepareLocalPreview(inspection) {
+      if(typeof localPreview!=="function"||!canChoose()||inspection&&(!localPreviewDm||!localPick))return;
+      try{checkCurrent();}catch{return;}
+      preparing=true;controls();info.textContent="Preparando HEX local de 500 m…";
+      try {
+        const result=await localPreview({inspection,...(inspection?{point:{worldId:identity.worldId,atlasVersion:identity.atlasVersion,x:localPick.x,z:localPick.z}}:{}),signal});
+        if(signal.aborted||failed)return;checkCurrent();
+        if(result?.ok&&result.previewOnly===false&&!inspection&&typeof result.open==='function'){
+          localPlay=result.open({container:root,coveredPanel:panel,onExit:out=>{localPlay=null;preparing=false;if(!signal.aborted&&!failed){info.textContent=out.current?'Has vuelto al mapa. El viaje y el reloj siguen intactos.':'Exploración cerrada: sesión desactualizada.';controls();}}});
+        }else if(result?.ok&&result.previewOnly===true) {
+          info.textContent="HEX local preparado · "+(result.areaM2/10000).toFixed(2)+" ha · "+result.owners+" sectores · "+result.active+" nativos activos · "+result.roadM.toFixed(1)+" m de rutas. Vista previa de terreno; no se ha entrado ni avanzado el reloj.";
+        }else{
+          const reason=result?.reason,sourceReason=result?.sourceReason;
+          info.textContent=(reason==="settlement_partition_not_admitted"?"Asentamiento pendiente de integración.":sourceReason==="wet_raster_requires_water_terrain"||sourceReason==="river_requires_native_water_corridor"?"Este HEX requiere terreno acuático.":reason==="native_climate_unsupported"?"Bioma y clima aún no compatibles.":reason==="unsupported_local_source"?"Terreno regional no compatible en este HEX.":reason==="host_denied"?"Inspección no autorizada.":"HEX local no disponible.")+" No se ha movido al personaje.";
+        }
+      }catch{if(!signal.aborted&&!failed)info.textContent="No se pudo preparar el HEX local. No se ha movido al personaje.";}
+      finally{if(!localPlay){preparing=false;if(!signal.aborted&&!failed)controls();}}
     }
 
     async function transact(begin) {
@@ -736,6 +757,7 @@
         closeRequested = true;
         return;
       }
+      localPlay?.close('map_close');localPlay=null;
       controller.abort();
       doc.removeEventListener("keydown", keydown, true);
       back.removeEventListener("click", close);
@@ -751,7 +773,7 @@
       if (event.key === "Escape" || event.code === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        close();
+        if(localPlay)localPlay.close('return');else close();
       }
     }
 
@@ -774,7 +796,7 @@
         const hit = view.pick(x * canvas.clientWidth / rect.width, y * canvas.clientHeight / rect.height);
         const description = preview(hex, area, hit, pilot ? moveAction() : null);
         info.textContent = description || hint;
-        if (pilot) choose(hit, description);
+        if (pilot) {localPick=localPreviewDm&&hit&&Number.isFinite(hit.x)&&Number.isFinite(hit.z)?{x:hit.x,z:hit.z}:null;choose(hit, description);}
       } catch {
         fail();
       }
@@ -895,6 +917,10 @@
           confirm.type = advance.type = "button";
           confirm.addEventListener("click", () => transact(true));
           advance.addEventListener("click", () => transact(false));
+          if(typeof localPreview==="function"){
+            localCurrentButton=append(actions,"button",back.style.cssText,"Explorar HEX actual (preparar)");localCurrentButton.type="button";localCurrentButton.addEventListener("click",()=>prepareLocalPreview(false));
+            if(localPreviewDm){localDmButton=append(actions,"button",back.style.cssText,"Inspeccionar HEX local (DM)");localDmButton.type="button";localDmButton.addEventListener("click",()=>prepareLocalPreview(true));}
+          }
           showProgress();
           controls();
           resize();

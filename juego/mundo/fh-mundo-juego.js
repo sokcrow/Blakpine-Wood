@@ -95,6 +95,71 @@
     })().catch(error => { hexModules = null; throw error; });
     return hexModules;
   }
+  let localHexModules;
+  function loadLocalHexModules() {
+    localHexModules ||= (async () => {
+      for (const [name,file] of [
+        ['FHMundoBiomaExterior','fh-mundo-bioma-exterior.js'],
+        ['FHMundoBosqueTempladoAlto','fh-mundo-bosque-templado-alto.js'],
+        ['FHMundoBosqueProceduralNative','fh-mundo-bosque-procedural-native.js'],
+        ['FHAstraHamletFamilyNativeSpec','fh-astra-hamlet-family-native-spec.js'],
+        ['FHMundoHexLocalCalibration','fh-mundo-hex-local-calibration.js'],
+        ['FHMundoHexOwnerGridNative','fh-mundo-hex-owner-grid-native.js'],
+        ['FHMundoHexNativeOwnerWindow','fh-mundo-hex-native-owner-window.js'],
+        ['FHMundoAtlasLocalSource','fh-mundo-atlas-local-source.js'],
+        ['FHMundoAtlasEcologyPolicy','fh-mundo-atlas-ecology-policy.js'],
+        ['FHMundoAtlasSettlementPopulation','fh-mundo-atlas-settlement-population.js'],
+        ['FHMundoHexLocalExploration','fh-mundo-hex-local-exploration.js'],
+        ['FHMundoHexLocalPlay','fh-mundo-hex-local-play.js']
+      ]) {
+        if (!root[name]) await loadWorldScript(file);
+        if (!root[name]) throw new Error('No se pudo iniciar '+file);
+      }
+    })().catch(error => { localHexModules = null; throw error; });
+    return localHexModules;
+  }
+  // The host owns the exact live handle; this callback is supplied only inside
+  // the stock overlay. It prepares terrain without mounting a new scene.
+  function localHexPreviewHost(getLiveHandle, allowDm, getPlayer) {
+    return async ({inspection=false,point,signal}={}) => {
+      if (inspection && !allowDm) return {ok:false,reason:'host_denied'};
+      if (!inspection && point!==undefined) return {ok:false,reason:'remote_selection_denied'};
+      signal?.throwIfAborted();
+      const handle=getLiveHandle();
+      if (!handle || handle.session.busy) return {ok:false,reason:'live_eirden_handle'};
+      await loadLocalHexModules();
+      signal?.throwIfAborted();
+      if (getLiveHandle()!==handle) return {ok:false,reason:'stale_live_session'};
+      const Local=root.FHMundoHexLocalCalibration, sha256=async bytes=>Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+      // An explicit local preview click authorizes this proposal, not a global
+      // lattice migration or hidden-settlement roll.
+      const calibration=await Local.calibrateAsync({worldId:'eirden',atlasVersion:'1',partitionVersion:'PROPOSED-local500-from-coarse-origin-v1',originMetric:[0,0],orientationRad:0,centerSpacingM:500,authorize:ref=>getLiveHandle()===handle&&!signal?.aborted&&ref.proposalOnly===true});
+      const resolver=root.FHMundoHexLocalExploration.create({
+        getLiveHandle, localCalibration:calibration, Local, sourceFactory:root.FHMundoAtlasLocalSource,
+        sourceOptions:{baseUrl:new URL('data/worlds/eirden/',modulesUrl).href,fetch:root.fetch.bind(root),sha256},
+        authorize:request=>getLiveHandle()===handle&&!signal?.aborted&&request.journeyHandle===handle&&request.session===handle.session&&request.officialWorld===false&&request.inspection===inspection&&(!inspection||allowDm),
+        resolvePolicy:request=>{
+          // This preview requests terrain only. It neither rolls nor records
+          // hidden sites; known official sites still prevent an empty claim.
+          let seed=2166136261;for(const c of request.localCell.localHexId)seed=Math.imul(seed^c.charCodeAt(0),16777619);
+          const sites=request.officialRefs.map(ref=>handle.session.map.nodeById.get(ref.id));
+          const population=root.FHMundoAtlasSettlementPopulation.compose({hexId:request.localCell.localHexId,sites});
+          if(!population.ok) return null;
+          return {kind:population.siteCount?'settlement':'none',seed:seed>>>0,hiddenHamletOutcomes:[]};
+        }
+      });
+      const result=inspection?await resolver.inspectAtMetric({point,signal}):await resolver.prepare({signal});
+      if(!result.ok)return {ok:false,reason:result.reason,sourceReason:result.sourceReason??null};
+      if(!result.checkCurrent()||getLiveHandle()!==handle||signal?.aborted)return {ok:false,reason:'stale_live_session'};
+      const summary={ok:true,inspection,owners:result.proof.ownerCount,areaM2:result.proof.areaM2,seams:result.proof.seams,roadM:result.proof.roadM,active:result.proof.activeNative.activeOwnerIds.length,terrainOnly:true,previewOnly:true};
+      if(inspection)return summary;
+      let used=false;return {...summary,previewOnly:false,open({container,coveredPanel,onExit}){
+        if(used||getLiveHandle()!==handle||signal?.aborted||!result.checkCurrent())throw Error('local_entry_expired');
+        const player=getPlayer?.();if(!player?.bodyData||!player.who)throw Error('local_player_unavailable');used=true;
+        return root.FHMundoHexLocalPlay.mount({result,authorize:q=>q===result&&getLiveHandle()===handle&&!signal?.aborted,bodyData:player.bodyData,who:player.who,yaw:player.yaw,air:player.air,container,coveredPanel,signal,onExit});
+      }};
+    };
+  }
   async function loadHexSession(signal) {
     await loadHexModules();
     for (const [name, file] of [
@@ -2554,6 +2619,7 @@
             hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
             carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
             baseUrl: new URL('data/worlds/eirden/', modulesUrl),
+            localPreview:localHexPreviewHost(()=>current()?handle:null,manda,()=>({bodyData:body?.data,who:me?.who,yaw:me?.yaw,air:sky.view})),localPreviewDm:manda,
             onClose() {
               if (overlay !== opened) return;
               overlay = null;
@@ -2686,7 +2752,7 @@
             heroId, ...mini, map: session.map, session, journeyHandle:handle,
             root: stage, THREE, hex: root.FHMundoHex, atlas: root.FHMundoAtlas3D,
             carga: root.FHMundoAtlasCarga, terrain: root.FHMundoAtlasTerreno,
-            baseUrl, node, onClose: cleanup
+            baseUrl, node, localPreview:localHexPreviewHost(()=>valid()&&restoredHexHandles.get(api)===handle?handle:null,manda,()=>({bodyData:body?.data,who:me?.who,yaw:me?.yaw,air:sky.view})),localPreviewDm:manda,onClose: cleanup
           });
           if (!await overlay.ready || !valid()) close();
         } catch (error) {
