@@ -15,6 +15,7 @@ Prueba en vivo: `juego/mundo/index.html`. Todo se mide en metros. Lo que se ve, 
 | `fh-mundo-gesto.js` | Gestos sueltos (frío, lluvia, calor, plática, esperar), dedos, qué tan abrigado va cada quien y la mano que toma cosas |
 | `fh-mundo-arnes.js` | Las doce armaduras como cosas: precio, peso, quién las sabe usar, minutos de cambiárselas y CA. El lugar «Armadura» de la hoja Ropa las prueba, compra, pone y quita; lo que no cabe queda a los pies. Cada quien guarda la suya en `lumen.armadura`, y la cara se toma siempre de la ficha de nacimiento (`same`). `armaduras.webp` son sus fotos (`herramientas/fotos-armadura.cjs`) |
 | `fh-mundo-ropero.js` | Catálogo de prendas: nombre, precio, tamaño doblada, cómo viste, qué aporta y sus encantos. Solo usa lo que deja pasar `personajes/candado.js`. El menú está en `fh-mundo-mochila.js` (hoja «Ropa») |
+| `fh-mundo-marcha.js` | Campanas, faros y molinos que funcionan: sus horas, el sitio desde donde se mueven a mano y lo que viaja entre jugadores |
 | `fh-mundo-pozo.js` | Pozos: de dónde les llega el agua (río, río subterráneo o lluvia), nivel que baja y se repone, y la soga con su cubeta |
 | `fh-mundo-arado.js` | El arado de caballo: recorrido, surcos que salen conforme se avanza, tiros y quién lo guía. El campo va en `arado` del mapa y el sitio se llama `arado` |
 | `fh-mundo-doblez.js` | La ropa doblada de verdad: toma la malla de la prenda del Motor y la dobla. `doblado.webp` son sus fotos para la mochila; se rehacen con `herramientas/doblar-ropa.cjs` al cambiar el ropero o el Motor |
@@ -376,6 +377,14 @@ Al revisar sus bienes, un vecino que detecta un faltante busca a un guardia o se
 En la posada, la cocina recibe las comandas que contienen un plato. Quien cocina prepara los ingredientes, trabaja al fogón y deja el plato en el pase. El mesero recoge el plato y sirve la bebida. Fuera de la vista se simplifica el servicio de los demás comensales. Inspeccionar la tinaja muestra los litros que quedan y su porcentaje sobre 44 litros.
 
 Las pruebas de estas mecánicas están en `tests/mundo-resguardo.test.cjs`, `tests/mundo-taberna.test.cjs` y `tests/mundo-vajilla.test.cjs`.
+
+## Edificios que funcionan
+
+`fh-mundo-casas.js` no deja bultos cerrados: campanario, torre de catedral, faro y cripta son casas con puerta, y se suben por dentro (`K.torre({tipo: 'campanas' | 'faro' | 'vigia'})`).
+Cada casa devuelve `usos` (campana, faro o molino) y `moviles` (campana, aspas, noria y piedra); `Lugar.place` los junta y `fh-mundo-marcha.js` los mueve.
+La campana da sus toques (`TOQUES`), el faro se prende al anochecer y el molino muele de día (`TURNO`). Una orden a mano vale hasta el siguiente cambio. Los sitios son `.cuerda`, `.fuego` y `.freno`.
+Entre jugadores viaja un dato por orden (prefijo `f`), como las puertas. Lo íntimo va detrás de puerta o cortina: lo cuida `expuestos` en `tests/ayuda/casas.cjs`, y `estorbos` cuida que cada mueble se pueda usar.
+El campanario de Vado ya es de estos. Las torres de las murallas siguen macizas.
 
 ## Qué edificios lleva cada poblado
 `FHMundoGremios.kit({tipo, gente, seed, clima, mar, agua})` dice qué edificios de oficio y especiales levantar. La tabla `EDIFICIOS` es la única fuente: cambiar un número ahí basta.

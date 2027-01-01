@@ -129,6 +129,22 @@
    src.start(ctx.currentTime + thunderDelay(proximity));
   }
 
+  /* Una campanada: los parciales de una campana de bronce, cada uno con su caída. gain: de 0 a 1, ya con la distancia. */
+  function bell({gain = 1, pitch = 1} = {}) {
+   if (!ctx || !nodes || ctx.state !== 'running' || !(gain > .01)) return false;
+   const now = ctx.currentTime, out = ctx.createGain(), base = 196 * clamp(number(pitch, 1), .5, 2.4); let inside = false;
+   try { inside = outside() !== true; } catch (_) { /* afuera */ }
+   out.gain.value = clamp(gain, 0, 1) * (inside ? .3 : .55);out.connect(nodes.master);
+   [[.5, .30, 6], [1, .42, 4.2], [1.19, .26, 3.2], [1.5, .16, 2.4], [2, .30, 2.1], [2.74, .12, 1.1], [3.76, .07, .7]].forEach(([k, a, d], i, all) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';o.frequency.value = base * k;
+    g.gain.setValueAtTime(.0001, now);g.gain.exponentialRampToValueAtTime(a, now + .008);g.gain.exponentialRampToValueAtTime(.0001, now + d);
+    o.connect(g);g.connect(out);o.start(now);o.stop(now + d + .05);
+    o.onended = () => { o.disconnect();g.disconnect();if (i === 0) out.disconnect(); };
+   });
+   return true;
+  }
+
   function applyMix(force = false) {
    if (!ctx || !nodes) return;
    if (!force && lastPositionCheck < .12) return;
@@ -182,7 +198,7 @@
    try { const result = ctx?.close();result?.catch?.(() => {}); } catch (_) { /* navegador cerrando */ }
    ctx = null;nodes = null;snapshot = null;
   }
-  return Object.freeze({update, setVolume, activate, dispose});
+  return Object.freeze({update, setVolume, activate, bell, dispose});
  }
  return Object.freeze({rainIntensity, thunderDelay, createRuntime});
 });

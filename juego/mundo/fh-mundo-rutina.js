@@ -16,6 +16,7 @@
     pasea: {name: 'anda por la calle', open: true, stroll: true}, fuera: {name: 'vuelve a su casa', away: true},
     compra: {free: true, name: 'hace sus compras', open: true}, guardia: {duty: true, name: 'está de guardia'}, ronda: {duty: true, name: 'hace su ronda'}, corre: {name: 'corre por los techos', open: true}, casa: {name: 'se resguarda'},
     ganado: {name: 'cuida a los animales', care: true},
+    toca: {work: 'saca', name: 'toca la campana'},
     acarrea: {name: 'acarrea agua', open: true, haul: true}, toma: {work: 'toma', name: 'toma agua'}, fuente: {work: 'toma', name: 'bebe en la fuente', open: true}
   });
   // Lee un día escrito como ['6:30 come casa', '7:30 forja fragua', …] y lo deja en orden.
