@@ -19,14 +19,15 @@
 
   /* De la hoja a lo que el cuerpo puede hacer. Salto: las reglas de 5e (altura 3 + mod. FUE pies, largo = FUE en pies; la mitad sin carrera).
    * La Destreza no sube el salto: da soltura, o sea, pasar y trepar más rápido. */
-  function traits({str = 10, dex = 10, prof = 2, athletics = 0, acrobatics = 0, stealth = 0, cha = 10, persuasion = 0, tools = 0, height = 1.75, speed = 30, climb = 0, swim = 0, con = 10, bound = 0, girth = null, hold = 0, gills, fly = 0, glide = false} = {}) {
+  function traits({str = 10, dex = 10, prof = 2, athletics = 0, acrobatics = 0, stealth = 0, cha = 10, persuasion = 0, tools = 0, height = 1.75, speed = 30, climb = 0, swim = 0, con = 10, bound = 0, girth = null, hold = 0, gills, fly = 0, glide = false, float = false, stroke = false, rise = false, unsling = false} = {}) {
     const S = mod(str), D = mod(dex), k = speed / 30, high = max(1, 3 + S) * FT, skill = S + prof * athletics;
     /* Escalar cuesta el doble (manual): la mitad de la velocidad, o la velocidad de trepar completa si se tiene.
      * Regla de la casa: sobre eso, la soltura. Cada punto que 10 + Atletismo pasa de la CD da 4 %, y en escalera cada punto de Destreza 3 %. */
     const pace = (grip = {dc: 0}) => climb ? WALK * climb / 30 : WALK / 2 * k * clamp(.7 + .04 * (10 + skill - grip.dc) + (grip.dc === 0 ? .03 * D : 0), .5, 1.7);
     return Object.freeze({height, size: Site.girth({height, ...girth}), S, D, bound, pace, tools: tools ? D + prof * tools : null, walk: WALK * k, run: 4.3 * k, sneak: 1.25 * k, free: climb > 0,
       // Nadar cuesta el doble, como escalar (o la velocidad de nado completa si se tiene); el Atletismo da soltura. Aguantar el aire: 1 + mod. CON minutos, y nunca menos de 30 segundos.
-      swim: swim ? WALK * swim / 30 : WALK / 2 * k * clamp(1 + .04 * skill, .8, 1.4), fish: gills ?? swim > 0, breath: max(30, 60 * (1 + mod(con)), 60 * hold),
+      // stroke: ventaja al nadar, que aquí vale +5. float: la armadura no pesa en el agua.
+      swim: max(swim ? WALK * swim / 30 : WALK / 2 * k * clamp(1 + .04 * (skill + (stroke ? 5 : 0)), .8, stroke ? 1.6 : 1.4), float ? WALK * k : 0), rise, unsling, fish: gills ?? swim > 0, breath: max(30, 60 * (1 + mod(con)), 60 * hold),
       // Alas: a qué paso vuela (la velocidad de vuelo de su raza) y si sabe caer despacio.
       fly: 4.3 * fly / 30, glide: !!(glide || fly),
       high, highStill: high / 2, leap: str * FT, leapStill: str * FT / 2, reach: height * 1.24, athletics: skill, acrobatics: D + prof * acrobatics, stealth: D + prof * stealth, persuasion: mod(cha) + prof * persuasion, ease: clamp(1 - .055 * D, .7, 1.3)});
@@ -331,7 +332,7 @@
     }
     function crawling(dt, want, dx, dz) {
       const p = me.pos, x0 = p[0], z0 = p[2], yaw0 = me.yaw; me.low = false; me.roof = null; me.vel = [0, 0, 0]; me.speed = 0; me.slim = 0; me.tight = null; me.lean = 0; me.ledge = null; me.crouch = clamp(me.crouch + dt * 4, 0, .82);
-      if (!me.lying) { me.prone = max(0, me.prone - dt / .75); me.tilt *= me.prone; const f = support(p[0], p[2], p[1] + .3); if (abs(f.y - p[1]) < .45) { p[1] = f.y; if (bounded) me.floor = f; } return; }
+      if (!me.lying) { me.prone = max(0, me.prone - dt / (who.rise ? .3 : .75)); me.tilt *= me.prone; const f = support(p[0], p[2], p[1] + .3); if (abs(f.y - p[1]) < .45) { p[1] = f.y; if (bounded) me.floor = f; } return; }
       const was = me.prone; me.prone = min(1, was + dt / .6); if (me.slide_) { const k = min(1, (me.prone - was) / max(1e-6, 1 - was)); p[0] += me.slide_[0] * k; p[2] += me.slide_[1] * k; me.slide_[0] *= 1 - k; me.slide_[1] *= 1 - k; me.yaw = turn(me.yaw, me.slide_[2], k); if (me.prone >= 1) me.slide_ = null; }
       if (bounded && (p[0] !== x0 || p[2] !== z0)) {
         clipHorizontal(p);

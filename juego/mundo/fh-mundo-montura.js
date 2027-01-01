@@ -198,7 +198,7 @@
      if(me.mode!=='mounted'){ride.h.ridden=false;delete me.mount;ride=null;return null;}
      const r=ride,h=r.h;dt=clamp(dt,0,.1);r.blocked=false;
      if(r.phase!=='montado'){
-       r.t=min(1,r.t+dt/.95);
+       r.t=min(1,r.t+dt/(options.quick?.()?.475:.95));
        if(r.phase==='desmontando'&&r.t>=1){
          const q=landing(h,me);if(!q||hypot(q.pos[0]-r.end.pos[0],q.pos[2]-r.end.pos[2])>.24){r.phase='montado';r.t=1;sync(me,0);return r;}
          h.ridden=false;delete me.mount;me.put(q.pos,q.yaw);ride=null;return null;

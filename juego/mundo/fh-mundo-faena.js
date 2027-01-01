@@ -155,7 +155,7 @@
     }
     const toolSource = () => home?.id ?? 'propia';
     function begin(m, J, s, secs) {
-      if (J.needs) m.yaw = Math.atan2(s.at[0] - m.pos[0], s.at[2] - m.pos[2]); let r = null; if (J.skill) { const d = h.roll(), g = h.hero(), bonus = J.skill === 'athletics' ? h.sheet().athletics : mod(g.wis) + (g.prof || 2) * (g.survival || 0), wear = market?.toolWear?.(m.tool, toolSource()) >= 60 ? 2 : 0, total = d + bonus - wear; r = {d, bonus: bonus - wear, total, ok: total >= J.dc, great: total >= J.dc + 5}; }
+      if (J.needs) m.yaw = Math.atan2(s.at[0] - m.pos[0], s.at[2] - m.pos[2]); let r = null; if (J.skill) { const d = J.skill === 'survival' && h.track?.() ? Math.max(h.roll(), h.roll()) : h.roll(), g = h.hero(), bonus = J.skill === 'athletics' ? h.sheet().athletics : mod(g.wis) + (g.prof || 2) * (g.survival || 0), wear = market?.toolWear?.(m.tool, toolSource()) >= 60 ? 2 : 0, total = d + bonus - wear; r = {d, bonus: bonus - wear, total, ok: total >= J.dc, great: total >= J.dc + 5}; }
       job = {J, r, t: 0, secs, task: null, at: [...m.pos], yaw: m.yaw}; m.lure = !r || r.ok; m.work = J.work; if (live()) { if (!h.trato().busy('faena', J.takes)) { stop(); return; } job.task = h.trato().tiempo.task(); job.task.secs = secs; job.task.name = J.act; }
     }
     function stop(word) { if (!job) return; const m = h.me(); if (job.task && h.trato().tiempo.task() === job.task) h.trato().tiempo.stop(); job = null; m.approach = null; m.work = null; if (word) say(word); }
