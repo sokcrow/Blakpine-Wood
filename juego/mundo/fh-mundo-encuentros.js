@@ -9,6 +9,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const {floor, max, min} = Math;
+  // Lo que no cabe en un túnel de 2.4 m: solo sale en salas anchas.
+  const WIDE = new Set(['gelatinous-cube', 'otyugh', 'giant-bat', 'chuul', 'roper', 'cloaker', 'xorn', 'black-pudding', 'brown-bear', 'giant-spider', 'ochre-jelly', 'troll']);
   // Experiencia del SRD y nombre en español. tall: cuánto techo pide.
   const BEINGS = Object.freeze({
     skeleton: ['Esqueleto', 50], zombie: ['Zombi', 50], ghoul: ['Necrófago', 200], ghast: ['Ghast', 450], shadow: ['Sombra', 100], specter: ['Espectro', 200], wight: ['Tumulario', 700],
@@ -104,7 +106,7 @@
     const t = tier(level), list = TABLES[id].filter(e => e.odds[t] > 0 && (water || !e.water) && (!size || !e.size || e.size === size) && (all || ready(e, t, bodies))), sum = list.reduce((a, e) => a + e.odds[t], 0);
     return list.map(e => ({...e, percent: e.odds[t] / sum * 100}));
   }
-  function crew(r, e, t) { const list = []; for (const [being, l] of e.who) if (l[t]) { const n = dice(l[t]).roll(r), [name, xp, tall] = BEINGS[being]; for (let i = 0; i < n; i++) list.push({being, name, xp, tall}); } return list.sort((a, b) => b.xp - a.xp); }
+  function crew(r, e, t) { const list = []; for (const [being, l] of e.who) if (l[t]) { const n = dice(l[t]).roll(r), [name, xp, tall] = BEINGS[being]; for (let i = 0; i < n; i++) list.push({being, name, xp, tall, wide: WIDE.has(being)}); } return list.sort((a, b) => b.xp - a.xp); }
   const made = (r, e, t) => ({id: e.id, name: e.name, crew: crew(r, e, t), loot: LOOT[e.loot], signs: e.signs});
   function roll(r, id, o = {}) { const list = chances(id, o); if (!list.length) return null; let k = r() * 100; return made(r, list.find(e => (k -= e.percent) < 0) || list[0], tier(o.level || 1)); }
   // Más de los mismos en otra sala.
@@ -117,5 +119,5 @@
   }
   // Lo que sale en las tablas y todavía no tiene cuerpo.
   const missing = (bodies = BODIES) => Object.keys(BEINGS).filter(b => !bodies.has(b));
-  return {BEINGS, BODIES, TABLES, LOOT, MAGIC, tier, dice, chances, roll, again, treasure, fallen, lost, missing};
+  return {BEINGS, WIDE, BODIES, TABLES, LOOT, MAGIC, tier, dice, chances, roll, again, treasure, fallen, lost, missing};
 });

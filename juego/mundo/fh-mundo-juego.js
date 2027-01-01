@@ -2975,10 +2975,10 @@
       if (combate?.on) return;
       const p = me.pos, near2 = (q, r) => abs(p[0] - q[0]) < r && abs(p[2] - q[1]) < r;
       if (map.cave) {
-        const out = map.cave.exit; if (near2([out.x, out.z], out.half)) return hexContext.leave?.();
+        const out = map.cave.exit; if (near2([out.x, out.z], out.half) && abs(p[1] - map.spawnY) < 2) return hexContext.leave?.();
         // Las fosas se notan o no: Percepción pasiva contra lo bien que se esconde cada una. La que no viste no te frena en la orilla.
-        for (const f of map.cave.pits || []) if (!hinted.has(f) && abs(p[1] - f.y) < 1.2 && f.cells.some(q => near2(q, 4.6))) { hinted.add(f); if (wits(hero).passive >= f.dc) say(`El piso se corta: hay una fosa de ${f.feet} pies.`, 'ya'); else unseen.add(f); }
-        for (const f of unseen) if (p[1] < f.y - 2.5 && me.mode !== 'air') { unseen.delete(f); say('No viste la fosa.', 'bad'); }
+        for (const f of map.cave.pits || []) if (!hinted.has(f) && abs(p[1] - f.y) < 1.2 && f.cells.some(q => near2(q, 4.6))) { hinted.add(f); if (wits(hero).passive >= f.dc) say(f.kind === 'fosa' ? `El piso se corta: una fosa de ${f.feet} pies da a un piso de abajo.` : `Una chimenea de ${f.feet} pies baja al sótano: se escala.`, 'ya'); else unseen.add(f); }
+        for (const f of unseen) if (p[1] < f.y - 2.5 && me.mode !== 'air') { unseen.delete(f); say('No viste la fosa. Estás en el sótano: busca la chimenea para subir.', 'bad'); }
         for (const h of map.cave.hints) if (!hinted.has(h) && abs(p[1] - h.y) < 1.2 && h.ends.some(q => near2(q, h.near || 1.5))) { hinted.add(h); say(h.say, 'ya'); }
         return;
       }
