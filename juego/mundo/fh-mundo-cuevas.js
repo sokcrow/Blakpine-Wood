@@ -67,8 +67,39 @@
     return {...best, seed};
   }
 
+  /* Quién vive en la cueva. Una sola banda por cueva; cuántos son sale del nivel de quien entra, con la experiencia
+     de un encuentro mediano de 5e para una persona sola (el de la sala del fondo es difícil). */
+  const MEDIUM = [50, 100, 150, 250, 500, 600, 750, 900, 1100, 1200], BANDS = Object.freeze([
+    {id: 'muertos', odds: 30, name: 'Los que no descansan', crew: [['skeleton', 50, 'Esqueleto'], ['zombie', 50, 'Zombi']], boss: ['ghoul', 200, 'Necrófago']},
+    {id: 'goblins', odds: 28, name: 'Una banda de goblins', crew: [['goblin', 50, 'Goblin']], boss: ['bugbear', 200, 'Osgo']},
+    {id: 'kobolds', odds: 24, name: 'Una camada de kobolds', crew: [['kobold', 25, 'Kobold']], boss: ['kobold', 25, 'Kobold mayor']},
+    {id: 'bandidos', odds: 18, name: 'Un escondite de bandidos', crew: [['bandit', 25, 'Bandido']], boss: ['veteran', 700, 'Cabecilla']}
+  ]), GROUPS = {chica: 1, mediana: 2, grande: 4}, CHESTS = {chica: 1, mediana: 2, grande: 3};
+  // Monedas en cobre. Cosas que ya existen en el juego; la mágica solo sale al fondo de una grande.
+  const COINS = {chica: [250, 700], mediana: [500, 1400], grande: [1000, 3000]}, USEFUL = ['antorcha', 'aceite', 'raciones', 'cuerda', 'vendas', 'hierbas', 'flecha', 'virote'], FINE = ['medallon', 'aretes', 'cuentas', 'diadema', 'daga', 'ganzuas', 'farol', 'pocion'], MAGIC = ['botas_elficas', 'guantes_trepar', 'anteojos_noche', 'bufanda_brasa', 'capa_proteccion'];
+
+  function dwellers(P, r, level, depth, deepest, free, size) {
+    const people = [], encounters = [], budget = MEDIUM[max(0, min(MEDIUM.length, level) - 1)]; let k = r() * 100; const band = BANDS.find(b => (k -= b.odds) < 0) || BANDS[0];
+    const rooms = P.rooms.filter(q => q.id && q !== deepest), lairs = [deepest, ...r.mix(rooms).sort((a, b) => depth.get(b.id) - depth.get(a.id))];
+    for (const q of lairs) {
+      if (encounters.length >= GROUPS[size]) break;
+      const last = q === deepest && size !== 'chica', id = 'sala-' + q.id, left = budget * (last ? 1.5 : 1), list = []; let xp = 0;
+      // 5e pesa más a los grupos, y todavía más contra una persona sola: 1.5 uno, 2 dos, 2.5 de tres en adelante.
+      const weigh = (sum, n) => sum * (n > 2 ? 2.5 : n > 1 ? 2 : 1.5); if (last && weigh(band.boss[1], 1) <= left) { list.push(band.boss); xp = band.boss[1]; }
+      while (list.length < 4) { const f = r.one(band.crew); if (list.length && weigh(xp + f[1], list.length + 1) > left) break; list.push(f); xp += f[1]; }
+      const spots = free(q, list.length); if (!spots.length) continue; const at = spots.map(s => s.at), mid = [0, 1].map(n => at.reduce((a, b) => a + b[n], 0) / at.length);
+      spots.forEach((s, n) => { const [being, , name] = list[n], pid = id + '-' + n; people.push({id: pid, name: spots.length > 1 && list.filter(v => v[2] === name).length > 1 ? `${name} ${n + 1}` : name, oficio: name, beingId: being, seed: `cueva-${P.seed}-${pid}`, foe: id, stream: true, bent: {codicia: 1, sana: 1, miedo: 1}, stats: [[1, being]], at: s.at, y: s.y, yaw: s.yaw, sheet: {str: 12, dex: 12}, dc: 13, darkvision: 18.3}); });
+      encounters.push({id, name: band.name, at: mid, r: 9, purse: round(xp * r.int(4, 8)), loot: {}, lead: id + '-0', size: spots.length, wild: true, won: 'La sala quedó en silencio.'});
+    }
+    return {band: band.id, people, encounters};
+  }
+  function treasure(r, size, last) {
+    const [a, b] = COINS[size], bag = {}, add = (g, n = 1) => { bag[g] = (bag[g] || 0) + n; }; const useful = r.one(USEFUL); add(useful, ['flecha', 'virote'].includes(useful) ? r.int(6, 12) : r.int(1, 3)); if (r() < (last ? .9 : .35)) add(r.one(FINE)); if (last && size === 'grande' && r() < .15) add(r.one(MAGIC));
+    return {purse: r.int(a, b) * (last ? 1.5 : 1) | 0, bag};
+  }
+
   // La ficha de lugar, con la misma forma que usa cualquier otro del juego.
-  function place({seed, size, id = 'cueva', zone = 'templado', climateLocal = null} = {}) {
+  function place({seed, size, id = 'cueva', zone = 'templado', climateLocal = null, level = 1, done = []} = {}) {
     const P = generate({seed, ...(size && {size})}), r = dice(seed ^ 0x2545f491), I = P.cells.map(c => c.i), J = P.cells.map(c => c.j), i0 = min(...I), j0 = min(...J), i1 = max(...I) + 1, j1 = max(...J) + 1, mid = [(i0 + i1) / 2, (j0 + j1) / 2];
     const X = i => (i - mid[0]) * S, Z = j => (j - mid[1]) * S, at = ([i, j]) => [X(i + .5), Z(j + .5)], land = 2 * ceil((max(i1 - i0, j1 - j0) * S / 2 + 16));
     const cells = P.cells.map(c => ({x: X(c.i), z: Z(c.j), ...c})), things = [], CHUNK = 7;
@@ -76,15 +107,23 @@
     for (const [i, j] of parts.values()) things.push({kind: 'caverna', id: 'caverna-' + i + '_' + j, x: X(0), z: Z(0), y: 0, s: S, seed: 1 + seed % 9973, cells: P.cells, part: [i, j, CHUNK]});
     const taken = new Set(P.links.flatMap(l => [l.from, l.to].map(String))), depth = new Map([[0, 0]]); for (const q of P.rooms.slice(1)) depth.set(q.id, depth.get(q.from) + 1);
     const deepest = P.rooms.reduce((a, b) => depth.get(b.id) > depth.get(a.id) ? b : a);
+    // Las casillas libres: lejos de los pasos, mirando a la entrada de su sala.
+    const used = [], R2 = dice(seed ^ 0x1b873593), over = new Set(done);
+    const free = (q, n) => { const door = at(P.links.find(l => l.b === q.id)?.to || [q.x, q.z]), list = []; for (let b = q.z; b < q.z + q.d; b++) for (let a = q.x; a < q.x + q.w; a++) { const p = at([a, b]); if (!taken.has(a + ',' + b) && !used.some(u => u[2] === q.level * LEVEL && hypot(u[0] - p[0], u[1] - p[1]) < 1)) list.push(p); } return list.sort((u, v) => hypot(v[0] - door[0], v[1] - door[1]) - hypot(u[0] - door[0], u[1] - door[1])).slice(0, n).map(p => { used.push([...p, q.level * LEVEL]); return {at: p, y: q.level * LEVEL, yaw: Math.atan2(door[0] - p[0], door[1] - p[1])}; }); };
+    const chests = [], far = P.rooms.slice(1).sort((a, b) => (b === deepest) - (a === deepest) || depth.get(b.id) - depth.get(a.id));
+    for (const q of far) { if (chests.length >= CHESTS[P.size]) break; const s = free(q, 1)[0]; if (!s) continue; const cid = 'cofre-' + q.id; chests.push({id: cid, x: s.at[0], z: s.at[1], y: s.y, ...treasure(R2, P.size, q === deepest)}); things.push({kind: 'baul', id: cid, x: s.at[0], z: s.at[1], y: s.y, yaw: s.yaw}); }
+    const pack = dwellers(P, R2, level, depth, deepest, free, P.size);
+    // Los adornos van al final, en las esquinas que sobran.
     for (const q of P.rooms) {
-      const y = q.level * LEVEL, corners = r.mix([[q.x, q.z], [q.x + q.w - 1, q.z], [q.x, q.z + q.d - 1], [q.x + q.w - 1, q.z + q.d - 1]]).filter(c => !taken.has(String(c)) && !(q.id === 0 && c[1] === 2)), put = (kind, more = {}) => { const c = corners.pop(); if (!c) return; const [x, z] = at(c); things.push({kind, x, z, y, yaw: r() * 6.28, seed: 1 + floor(r() * 99), ...more}); };
+      const y = q.level * LEVEL, corners = r.mix([[q.x, q.z], [q.x + q.w - 1, q.z], [q.x, q.z + q.d - 1], [q.x + q.w - 1, q.z + q.d - 1]]).filter(c => !taken.has(String(c)) && !(q.id === 0 && c[1] === 2) && !used.some(u => u[2] === y && hypot(u[0] - at(c)[0], u[1] - at(c)[1]) < 1)), put = (kind, more = {}) => { const c = corners.pop(); if (!c) return; const [x, z] = at(c); things.push({kind, x, z, y, yaw: r() * 6.28, seed: 1 + floor(r() * 99), ...more}); };
       if (q === deepest) { put('altar'); put('brasero'); } else if (q.id === 0) put('brasero'); else if (r() < .3) { put('fogata'); put('heno'); } else if (r() < .35) put('barril_caido');
     }
     const from = at([1, 4]), [ex, ez] = at([1, 5]), y = P.start * LEVEL;
     return {
-      id, name: SIZES[P.size].label, zone, ...(climateLocal && {climateLocal}), cave: {size: P.size, rooms: P.rooms.length, levels: max(...P.rooms.map(q => q.level)) + 1, exit: {x: ex, z: ez, half: S / 2}, hints: P.links.filter(l => WAYS[l.kind].say).map(l => ({kind: l.kind, say: WAYS[l.kind].say, ends: l.kind === 'subida' ? [at(l.from)] : l.kind === 'bajada' ? [at(l.tunnel[l.tunnel.length - 1])] : [at(l.from), at(l.to)], y: (l.kind === 'subida' ? P.rooms[l.a].level : P.rooms[l.a].level) * LEVEL}))},
+      id, name: SIZES[P.size].label, zone, ...(climateLocal && {climateLocal}), refuge: {at: at([1, 3]), y, yaw: 0, name: 'la entrada de la cueva'}, encounters: pack.encounters.filter(e => !over.has(e.id)),
+      cave: {seed, size: P.size, band: pack.band, chests: chests.filter(c => !over.has(c.id)), rooms: P.rooms.length, levels: max(...P.rooms.map(q => q.level)) + 1, exit: {x: ex, z: ez, half: S / 2}, hints: P.links.filter(l => WAYS[l.kind].say).map(l => ({kind: l.kind, say: WAYS[l.kind].say, ends: l.kind === 'subida' ? [at(l.from)] : l.kind === 'bajada' ? [at(l.tunnel[l.tunnel.length - 1])] : [at(l.from), at(l.to)], y: (l.kind === 'subida' ? P.rooms[l.a].level : P.rooms[l.a].level) * LEVEL}))},
       land: {size: land, step: 1, seed: 1 + seed % 997, wave: 0, marks: [{kind: 'llano', x: 0, z: 0, w: land * 1.2, d: land * 1.2, y: 0, path: 1}]},
-      things, people: [], spots: {}, shops: {}, signs: [], routeExits: [], spawn: from, spawnY: y, yaw: Math.PI, plan: P, cells
+      things, people: pack.people.filter(p => !over.has(p.foe)), spots: {}, shops: {}, signs: [], routeExits: [], spawn: from, spawnY: y, yaw: Math.PI, plan: P, cells
     };
   }
   return Object.freeze({S, LEVEL, SIZES, WAYS, sizeOf, generate, place});

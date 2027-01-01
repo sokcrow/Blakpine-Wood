@@ -234,6 +234,7 @@
       if (closed) return;
       closed = true;
       signal?.removeEventListener('abort', cancel);
+      try { carryOut(); } catch (error) { console.error('[Lumen HEX] traer', error); }
       try { moving?.(); if (scene) scene.stop(false); else controller.abort(); }
       catch (error) { console.warn('[Lumen HEX] cerrar', error); }
       finally {
@@ -250,7 +251,7 @@
        el otro se vuelve a armar por su semilla, para no cargar dos en la memoria del teléfono. */
     async function swap(next, context, message) {
       if (moving || closed || !shown || worldTransition) return;
-      const last = {scene, canvas, hud}, shade = el('div', '', message), turn = new AbortController(), snapshot = scene.routeSnapshot();
+      const last = {scene, canvas, hud}, shade = el('div', '', message), turn = new AbortController(), snapshot = scene.routeSnapshot(); note_(scene);
       const view = canvas.cloneNode(false), face = hud.cloneNode(false);
       let fresh = null, done = false; worldTransition = true; scene.suspendAtlasScene(true);
       moving = () => { if (done) return; done = true; try { if (fresh) fresh.stop(false); else turn.abort(); } catch {} view.remove(); face.remove(); shade.remove(); worldTransition = false; moving = null; };
@@ -274,8 +275,17 @@
         console.error('[Lumen HEX]', error); moving?.(); root.FHMundo = last.scene; last.scene.suspendAtlasScene(false); 
       } finally { root.clearTimeout(timer); }
     }
+    /* De la cueva se sale con lo que se encontró y como se quedó. Lo ya vencido y lo ya abierto se recuerda
+       en este aparato por cueva, y se escribe junto con las cosas, para que ninguna de las dos quede sola. */
+    const DEEDS = 'lumen.hex.cuevas', deeds = (() => { try { const v = JSON.parse(root.localStorage.getItem(DEEDS) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } })(); let began = null, dirty = false;
+    const note_ = s => { const c = s.map.cave; if (!c) return; const all = new Set([...(Array.isArray(deeds[c.seed]) ? deeds[c.seed] : []), ...s.caveLog()]); if (all.size !== (deeds[c.seed]?.length || 0)) { deeds[c.seed] = [...all]; dirty = true; } };
+    function carryOut() {
+      if (!shown || !scene || !began) return; note_(scene); const now = scene.routeSnapshot(), same = k => JSON.stringify(now[k]) === JSON.stringify(began[k]);
+      if (['purse', 'bag', 'life'].every(same)) { if (!dirty) return; } else old.bringBack(now, began);
+      if (dirty) { const keys = Object.keys(deeds); for (const k of keys.slice(0, max(0, keys.length - 400))) delete deeds[k]; try { root.localStorage.setItem(DEEDS, JSON.stringify(deeds)); } catch {} }
+    }
     const gate = () => map.lugar?.cueva;
-    const outdoors = () => ({enter: gate() ? inside : null}), inside = () => swap(() => root.FHMundoCuevas.place({seed:gate().seed, id:map.id + '-cueva', zone:map.zone, climateLocal:map.climateLocal}), {leave:outside}, 'Entrando a la cueva…');
+    const outdoors = () => ({enter: gate() ? inside : null}), inside = () => swap(() => root.FHMundoCuevas.place({seed:gate().seed, id:map.id + '-cueva', zone:map.zone, climateLocal:map.climateLocal, level:root.FHMundoDuelo.levelOf(scene.hero || {}), done:deeds[gate().seed] || []}), {leave:outside}, 'Entrando a la cueva…');
     const outside = () => swap(() => ({...map, spawn:gate().out, yaw:gate().yaw}), outdoors(), 'Saliendo de la cueva…');
     const api = {close, get ownsEscape() { return shown; }};
     worldTransition = true;
@@ -286,7 +296,7 @@
       wait.setAttribute('role', 'status'); coveredPanel.append(wait);
       signal?.addEventListener('abort', cancel, {once:true});
       const snapshot = old.routeSnapshot(); map = hexPlace(result, atlasMap.world?.nodes ?? atlasMap.nodes, towns);
-      snapshot.sky = H.sky(snapshot.sky, clock, result.localFact);
+      snapshot.sky = H.sky(snapshot.sky, clock, result.localFact); began = JSON.parse(JSON.stringify(snapshot));
       stage.prepend(canvas, hud);
       scene = start({map, who:snapshot.hero, hexContext:{snapshot, back:() => close('return'), ...outdoors()}, restoreWorld:false, controller, preparing:true});
       const late = new Promise(resolve => controller.signal.addEventListener('abort', () => resolve(false), {once:true}));
@@ -1868,11 +1878,11 @@
     // El censo conserva a todos. Solo los grupos de encuentro permanecen juntos por ahora:
     // un ataque o parlamento no debe poder arrancar con la mitad de sus criaturas cargadas.
     const roster = map.city ? people.filter(p => p.foe || p.target) : people.filter(p => !p.stream),
-      streaming = map.city ? todos.filter(p => !roster.includes(p)) : vecinos;
+      streaming = map.city || map.cave ? todos.filter(p => !roster.includes(p)) : vecinos;
     people.splice(0, people.length, ...roster);
     // Aquí la gente se viste para el frío: por estar en lo alto, por ser invierno o porque ya cuajó la nieve.
     const wintry = () => (map.chill || 0) >= 8 || sky.view.season === 'invierno' && map.zone !== 'calor' || sky.view.snow > .35;
-    const embody = (p, ready = null, from = null, spawnAt = null) => { const at = spawnAt || p.at || p.path?.[0] || map.spawn; return dress({seed: p.seed, name: p.name, ...(p.body && {body: p.body}), ...(p.look || {beingId: p.beingId}), ...(p.speciesId && {speciesId: p.speciesId, subraceId: p.subraceId || ''}), ...(wintry() && {clima: 'frio'})}, {...(p.speciesId ? RZ.fit({...B.sheet(p), speciesId: p.speciesId, subraceId: p.subraceId}) : B.sheet(p)), drawn: !!p.drawn}, [at[0], spawnAt ? spawnAt[2] : place.land.ground(...at).y, at[1]], p.yaw || 0, e => { if ((e.kind === 'chapuzon' || e.kind === 'moja') && view.knows(e.at)) view.water.splash(e.at[0], e.at[1], e.at[2], .3 + e.force); }, null, null, from || taller).then(m => {
+    const embody = (p, ready = null, from = null, spawnAt = null) => { const at = spawnAt || p.at || p.path?.[0] || map.spawn; return dress({seed: p.seed, name: p.name, ...(p.body && {body: p.body}), ...(p.look || {beingId: p.beingId}), ...(p.speciesId && {speciesId: p.speciesId, subraceId: p.subraceId || ''}), ...(wintry() && {clima: 'frio'})}, {...(p.speciesId ? RZ.fit({...B.sheet(p), speciesId: p.speciesId, subraceId: p.subraceId}) : B.sheet(p)), drawn: !!p.drawn}, [at[0], spawnAt ? spawnAt[2] : p.y ?? place.land.ground(...at).y, at[1]], p.yaw || 0, e => { if ((e.kind === 'chapuzon' || e.kind === 'moja') && view.knows(e.at)) view.water.splash(e.at[0], e.at[1], e.at[2], .3 + e.force); }, null, null, from || taller).then(m => {
       const saved = spawnAt && {pack: p.pack, needs: p.needs, routineClock: p.routineClock};
       let presented = false, initialClock;
       try {
@@ -1993,6 +2003,11 @@
       if (!streaming.length || (hunt -= dt) > 0) return; hunt = .8; living?.(sky.view.minute || 0);
       // Alguien de la pelea que aquí todavía no tenía cuerpo: primero él.
       const due = !dressing && combate.wants?.(); if (due) { dressing = true; embody(due, () => { people.push(due); if (streaming.includes(due)) near_.push(due); }).catch(error => console.error('[Lumen vecinos]', due.id, error)).finally(() => { dressing = false; }); }
+      // En una cueva no hay rutinas: cada quien espera en su sala y toma cuerpo cuando te acercas, de uno en uno.
+      if (map.cave) {
+        if (due || dressing || combate.on) return; const far_ = p => hypot(p.at[0] - me.pos[0], p.at[1] - me.pos[2]) + 3 * abs(p.y - me.pos[1]), p = streaming.filter(p => !p.w && !p.lostBody && far_(p) < 30).sort((a, b) => far_(a) - far_(b))[0]; if (!p) return;
+        dressing = true; hunt = .1; embody(p, () => { people.push(p); near_.push(p); }).catch(error => { p.lostBody = true; const e = map.encounters.find(e => e.id === p.foe); if (e) e.size--; console.error('[Lumen cueva]', p.id, error); }).finally(() => { dressing = false; }); return;
+      }
       if (combate.on || combate.talking || sky.view.moving || ley?.asking) return; const wet = sky.view.rain > .04;
       const retained = p => p.known || !!p.memo || p.chat > 0 || p.mind?.want !== 'rutina' || trato.talking === p || trato.rumor?.pair?.includes(p);
       const minutes = sky.game.clock.minutes % 1440, anchors = map.fogNpcSafe === true ? new Map() : null;
@@ -2093,7 +2108,7 @@
     function partner() {
       let best = null, score = Infinity;
       for (const p of people) {
-        if (!p.w || !p.mind || p.gone || p.target || combate.holds(p) || !(p.soul || p.says)) continue;
+        if (!p.w || !p.mind || p.gone || p.target || map.cave && p.foe || combate.holds(p) || !(p.soul || p.says)) continue;
         const d = root.FHMundoFaena.interaction(place.space, me, p.w.pos, true);
         if (d < score) { score = d; best = p; }
       }
@@ -2128,7 +2143,7 @@
       if(rideAllowed()&&riding.recoveryNear(me))return recover();
       const horse=rideAllowed()&&riding.near(me);
       if(horse){if(riding.start(me,horse)){press.act=press.crouch=press.peek=false;later=null;view.cam.yaw=horse.yaw+PI;idle=0;say('Montas el caballo. M cambia Paso, Trote y Galope. Mueve hacia atrás para retroceder sin girar. Suelta la marcha y pulsa acción para desmontar.','good',{short:'Montado · Paso'});}else say('No hay espacio seguro para montar aquí.','ya');return;}
-      if (me?.mode === 'ground' && me.offer?.act === 'Acostarse') { const seat = me.offer.seat; if (posadas?.dueno(seat)) return say('No tienes la llave de este cuarto. ' + root.FHMundoTaberna.hospedaje(seat.house, todos), 'ya', {short: 'No es tu cuarto'}); return alcoba.ask(() => { if (me.mode === 'ground') me.sit(seat); }, {seat}); } const p = me && me.mode === 'ground' && plain() && partner(), at = me?.mode === 'ground' && browse() && tienda; if (at && at.wins(p)) return at.choose(); if (p) return talk(p); const v = at && at.larder(), pile = me?.mode === 'ground' && browse() && mochila?.near(); if (pile) reach([pile.at[0], pile.at[1] + .08, pile.at[2]], {good: pile.bag ? null : pile.items[0]?.good, grab: () => mochila.lift(pile)}); else if (v) at.peek(v); else press.act = true; } function use() { if (routeContext) return; if(riding.current||rideAllowed()&&riding.action(me))return primary(); if (me && (!plain(false) || me.mode === 'ground' && (tienda?.focus || tienda?.larder() || mochila?.near()) || me.mode === 'ground' && partner())) primary(); }
+      if (me?.mode === 'ground' && me.offer?.act === 'Acostarse') { const seat = me.offer.seat; if (posadas?.dueno(seat)) return say('No tienes la llave de este cuarto. ' + root.FHMundoTaberna.hospedaje(seat.house, todos), 'ya', {short: 'No es tu cuarto'}); return alcoba.ask(() => { if (me.mode === 'ground') me.sit(seat); }, {seat}); } const box = cofre(); if (box && plain() && !partner()) return openChest(box); const p = me && me.mode === 'ground' && plain() && partner(), at = me?.mode === 'ground' && browse() && tienda; if (at && at.wins(p)) return at.choose(); if (p) return talk(p); const v = at && at.larder(), pile = me?.mode === 'ground' && browse() && mochila?.near(); if (pile) reach([pile.at[0], pile.at[1] + .08, pile.at[2]], {good: pile.bag ? null : pile.items[0]?.good, grab: () => mochila.lift(pile)}); else if (v) at.peek(v); else press.act = true; } function use() { if (routeContext) return; if(riding.current||rideAllowed()&&riding.action(me))return primary(); if (me && (!plain(false) || me.mode === 'ground' && (tienda?.focus || tienda?.larder() || mochila?.near()) || me.mode === 'ground' && partner())) primary(); }
     let later = null; function swap() { if (routeContext) return; if(riding.current)return disallowRide(); if (!me?.armed) return; if (!me.sheathe()) return say('Ahora no puedes: tienes las manos ocupadas.', 'ya', {short: 'Manos ocupadas'}); later = null; }
     // Sacar el arma antes de usarla, y hacer lo pedido en cuanto esté en la mano.
     function ready_(f) { if (me.slim > .5 || me.tight?.here && me.tight.width < me.who.size.wide) { say('Aquí apretado no tienes espacio para eso.', 'ya', {short: 'Sin espacio'}); return false; } if (me.lying || me.prone > 0) { if (me.lie(false)) later = {f, t: 2.5}; return false; } if (!me.armed || f === throwSpell && !focus() || me.draw >= 1) return true; if (me.sheathe(true)) later = {f, t: 2.5}; return false; }
@@ -2372,12 +2387,13 @@
 
     function panel(open) {
       if (hexContext) {
+        if (open && combate?.on) return say('Termina la pelea para salir.', 'ya');
         drawer.hidden = !open; if (!open) return;
         drawer.className = 'm-panel hero'; drawer.setAttribute('aria-label', map.name);
         const v = sky.view, back = el('button', 'main', 'Volver al mapa'), stay = el('button', '', 'Seguir aquí'), row = el('div', 'm-row');
         back.type = stay.type = 'button'; back.onclick = () => hexContext.back(); stay.onclick = () => panel(false); row.append(stay, back); if (hexContext.leave) { const out = el('button', '', 'Salir de la cueva'); out.type = 'button'; out.onclick = () => { panel(false); hexContext.leave(); }; row.append(out); }
         drawer.replaceChildren(el('h2', '', map.name), ...(map.lugar ? [el('p', 'm-help', root.FHMundoHexLugares.KINDS[map.lugar.kind].label)] : []), el('p', 'm-help', `${v.name} · ${Math.round(v.temp)} °C · ${v.clock}`),
-          el('p', 'm-help', 'Al volver, tu viaje, la hora y tus cosas quedan como estaban al entrar.'), row);
+          el('p', 'm-help', 'Al volver, tu viaje y la hora siguen donde estaban. Lo que encuentres, gastes o te hieran se queda contigo.'), row);
         return;
       }
       if (routeContext) {
@@ -2954,6 +2970,7 @@
     let atEdge = false;
     const hinted = new Set();
     function hexEdge() {
+      if (combate?.on) return;
       const p = me.pos, near2 = (q, r) => abs(p[0] - q[0]) < r && abs(p[2] - q[1]) < r;
       if (map.cave) {
         const out = map.cave.exit; if (near2([out.x, out.z], out.half)) return hexContext.leave?.();
@@ -3081,7 +3098,7 @@
         const n = alarm[i] ||= sobre.eye(), sly = furtive() || bare() && !focus(), on = p.w && p.known && !combate.on && !combate.lost(p), guard_ = (p.watch || p.foe) && (sly || p.mind.chasing), look = on ? root.FHMundoCabeza.gaze({seen: guard_ ? p.seen : 0, sure: guard_ && p.sure, chase: p.mind.chasing || p.mind.want === 'persigue', heard: p.heed?.t > .4 && p.stop > 0, missed: guard_ && p.rolled?.ok && !p.sure}) : null;
         if (look) worst = max(worst, {nada: 1, oye: 2, nota: 3, vio: 4, caza: 5}[look.id]); p.eyed = !!look; sobre.eyes(n, look, p.w && [p.w.pos[0], p.w.pos[1] + p.b.height + .16, p.w.pos[2]], mine_);
       }); hidden_(worst);
-      const calm = me.mode === 'ground' && plain(), pal = calm && partner(), horseAct=(riding.current||rideAllowed())&&riding.action(me), o = horseAct ? {act:horseAct} : me.mode === 'ground' && browse() && tienda?.wins(pal) ? {act: 'Elegir'} : pal ? {act: 'Hablar'} : me.mode === 'ground' && browse() && mochila?.near() ? {act: 'Recoger'} : calm && tienda?.larder() ? {act: 'Mirar'} : gripping() ? {act: 'Arrastra'} : me.offer; { const act = ley && o?.dc && (o.door || o.shutter) ? 'Abrir' : o?.act || '', why = o?.dc !== undefined ? (o.dc <= 10 + (o.mod ?? sheet.athletics) ? '' : `CD ${o.dc}`) : '', w = act ? I.word(act) : ''; I.face(doc, actBtn, act ? I.forAct(act) : 'mano', act || 'Nada que hacer aquí', 'Espacio', w); if (actWhy.textContent !== why) actWhy.textContent = why; if (actWhy.parentNode !== actBtn) actBtn.append(actWhy); if (actBtn.dataset.luz !== String(!!act && act !== 'Saltar')) actBtn.dataset.luz = String(!!act && act !== 'Saltar'); } actBtn.disabled = !o && !press.held;
+      const calm = me.mode === 'ground' && plain(), pal = calm && partner(), horseAct=(riding.current||rideAllowed())&&riding.action(me), o = horseAct ? {act:horseAct} : calm && !pal && cofre() ? {act:'Abrir'} : me.mode === 'ground' && browse() && tienda?.wins(pal) ? {act: 'Elegir'} : pal ? {act: 'Hablar'} : me.mode === 'ground' && browse() && mochila?.near() ? {act: 'Recoger'} : calm && tienda?.larder() ? {act: 'Mirar'} : gripping() ? {act: 'Arrastra'} : me.offer; { const act = ley && o?.dc && (o.door || o.shutter) ? 'Abrir' : o?.act || '', why = o?.dc !== undefined ? (o.dc <= 10 + (o.mod ?? sheet.athletics) ? '' : `CD ${o.dc}`) : '', w = act ? I.word(act) : ''; I.face(doc, actBtn, act ? I.forAct(act) : 'mano', act || 'Nada que hacer aquí', 'Espacio', w); if (actWhy.textContent !== why) actWhy.textContent = why; if (actWhy.parentNode !== actBtn) actBtn.append(actWhy); if (actBtn.dataset.luz !== String(!!act && act !== 'Saltar')) actBtn.dataset.luz = String(!!act && act !== 'Saltar'); } actBtn.disabled = !o && !press.held;
       if (tick % 30 === 0) for (const w of place.pools || []) if (w.why && !w.told && hypot(me.pos[0] - w.x, me.pos[2] - w.z) < w.r + 1.7) { w.told = true; say(w.why); }
       if (tick % 10 === 0) {
         const g = people.find(p => p.watch && p.w), seen = g?.known, n = me.lean > .5 ? me.nook : null, eye = seen ? [g.w.pos[0], g.w.pos[1] + 1.6, g.w.pos[2]] : n ? [me.pos[0] + n.dir[0] * 7, me.pos[1] + 1.6, me.pos[2] + n.dir[2] * 7] : null;
@@ -3095,12 +3112,25 @@
       }
     }
     root.addEventListener('resize', () => view.size(), {signal}); view.size(); const sceneReady = wear(hero, false); root.requestAnimationFrame(frame); if (view.flat) say('Este navegador no tiene gráficos 3D: se ve una versión sencilla.', 'ya', {short: 'Vista sencilla'});
+    // Cofres de la cueva: se abren con la acción de siempre y lo de adentro pasa a la bolsa.
+    const emptied = new Set();
+    function cofre() { return map.cave && me?.mode === 'ground' && !combate?.on ? map.cave.chests.find(c => !emptied.has(c.id) && abs(me.pos[1] - c.y) < 1 && hypot(me.pos[0] - c.x, me.pos[2] - c.z) < 1.5) || null : null; }
+    function openChest(c) {
+      reach([c.x, c.y + .5, c.z], {grab: () => { if (emptied.has(c.id)) return; emptied.add(c.id); market.purse += c.purse; for (const g in c.bag) market.bag[g] = (market.bag[g] || 0) + c.bag[g]; mochila?.gather && stow(); say(`En el cofre hay ${T.coins(c.purse)} y ${Object.keys(c.bag).map(g => `${T.GOODS[g].name.toLowerCase()}${c.bag[g] > 1 ? ' ×' + c.bag[g] : ''}`).join(', ')}.`, 'good', {short: `Cofre · ${T.coins(c.purse)}`}); }});
+    }
+    const caveLog = () => [...emptied, ...Object.keys(estado.encounters).filter(k => estado.encounters[k] === 'gana')];
+    // Lo ganado, gastado o perdido en una cueva, sobre la partida que esperaba arriba.
+    function bringBack(now, was) {
+      if (aparte || !market) return; market.purse = max(0, market.purse + now.purse - was.purse);
+      for (const g of new Set([...Object.keys(now.bag), ...Object.keys(was.bag)])) { const n = (market.bag[g] || 0) + (now.bag[g] || 0) - (was.bag[g] || 0); if (n > 0) market.bag[g] = n; else delete market.bag[g]; }
+      bodies[hero.name] = JSON.parse(JSON.stringify(now.life)); vida_ = null; life(); stow(); keep();
+    }
     function routeSnapshot() {
       return JSON.parse(JSON.stringify({hero, life:life().save(), purse:market?.purse ?? 0, bag:market?.bag || {},
         pack:mochila?.pack.save(), gear:alcoba.gear?.save(), wear:alcoba.ropa(hero),
         sky:{...sky.save(),clock:{...sky.game.clock},sueno:sueno.save(),quiet,lantern:mine.on}}));
     }
-    const api = {get caravanArrived(){return convoy && red.escortActive(hero.name)?.status==='destino';},routeSnapshot,pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, routeContext, hexContext, openAtlas, sceneReady, suspendAtlasScene(value) {
+    const api = {get caravanArrived(){return convoy && red.escortActive(hero.name)?.status==='destino';},routeSnapshot,pozos, arado, doblez, place, view, sobre, map, market, hogar, tienda, mochila, trade, folk, faena, alcoba, get labor() { return labor; }, servicio, vajilla, get posadas() { return posadas; }, caveLog, bringBack, cofre, get hero() { return hero; }, get me() { return me; }, get body() { return body; }, get limbs() { return limbs; }, people, press, keys, get live() { return alive; }, get mounted(){return !!riding.current;},disallowRide, sky, trato, sueno, rest, wake, here, light, lamps, almanac, get rules() { return rules; }, get glow() { return glow; }, noise, aforo, talk, swap, throwSpell, hitOut, pull, panel, wear, combate, estado, life, keep, download, upload, bienes, vecinos, get ley() { return ley; }, red, party, allies, travelWorld, worldSession, routeContext, hexContext, openAtlas, sceneReady, suspendAtlasScene(value) {
       pausedForAtlas = hexLocalLocked || value;
       if (value) { keys.clear(); touch.x = touch.z = 0; }
       else if (!committed && !hexLocalLocked) { committed = true; if (!aparte) { write(hero); party?.wear(shown_()); } }
