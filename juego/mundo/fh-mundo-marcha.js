@@ -22,9 +22,12 @@
   /* Una orden a mano, {on, at}, vale hasta el siguiente cambio de turno. */
   function sigue(tipo, minuto, orden = null) { const auto = horario(tipo, minuto); if (!orden || orden.at > minuto + 1 || minuto - orden.at > DIA) return auto; const t = TURNO[tipo], base = floor(minuto / DIA) * DIA; for (const q of t) for (const d of [base - DIA, base]) if (d + q > orden.at && d + q <= minuto) return auto; return orden.on; }
 
+  /* La llama del faro: usa la pintura de los vidrios con luz, así alumbra de noche sin pedir otro dibujo. */
+  const llama = (r = .34, h = 1) => [[0, r * .55, h * .34, r], [h * .34, r, h * .66, .02]].map(([y, a, alto, b]) => { const s = F.post(0, y, 0, a, alto, {mat: 'vidriera', tint: '#ffb347', ghost: true, ink: false}, 7, b); s.uv = s.faces.map(f => f.map(() => [2.5, .5])); return s; });
+
   function create({view = null, place, fx = null, sound = null, noise = null, party = null, tag = '', say = () => {}}) {
     const PRE = `f${tag}.`, usos = (place.usos || []).map((u, i) => ({...u, i, k: PRE + i, sitio: place.spots[u.id + SITIO[u.kind]] || null, orden: null, golpes: 0, falta: 0, t: 99, vel: 0})), piezas = (place.moviles || []).map(m => ({...m, giro: 0, o: null, uso: usos.find(u => u.id === m.id && (u.kind === m.kind || u.kind === 'molino' && m.kind !== 'campana')) || null}));
-    for (const u of usos) if (u.kind === 'faro') { place.lamps.push(u.luz = {p: [u.fuego[0], u.fuego[1] + .5, u.fuego[2]], tone: [1, .66, .3], on: false, mando: true, bright: 9, dim: 34, house: null}); if (view) { const c = place.llama?.(.34, .9); if (c) { u.lumbre = view.model(c); u.lumbre.position.set(...u.fuego); u.lumbre.visible = false; } } }
+    for (const u of usos) if (u.kind === 'faro') { place.lamps.push(u.luz = {p: [u.fuego[0], u.fuego[1] + .5, u.fuego[2]], tone: [1, .66, .3], on: false, mando: true, bright: 9, dim: 34, house: null}); if (view) { u.lumbre = view.model(llama()); u.lumbre.position.set(u.fuego[0], u.fuego[1] - .1, u.fuego[2]); u.lumbre.visible = false; } }
     for (const q of piezas) if (view) { q.o = view.model(q.list); q.o.position.set(...q.at); q.o.rotation.order = 'YXZ'; q.o.rotation.y = q.yaw || 0; }
     let antes = null, minuto = 0; const dicho = u => ({campana: 'La campana', faro: 'El faro', molino: 'El molino'})[u.kind], anda = u => sigue(u.kind, minuto, u.orden);
     function golpea(u, n, mano) { u.golpes = min(12, max(u.golpes, n)); if (u.t > GOLPE) u.falta = 0; if (mano) noise?.({at: [u.at[0], u.sitio ? u.sitio.y + 1 : u.at[1], u.at[2]], r: 34, what: 'campana'}); }
@@ -47,5 +50,5 @@
     function dispose() { for (const p of piezas) if (p.o) view.unmodel(p.o); for (const u of usos) { if (u.lumbre) view.unmodel(u.lumbre); if (u.luz) { const i = place.lamps.indexOf(u.luz); if (i >= 0) place.lamps.splice(i, 1); } } }
     return {near, use, step, dispose, usos, piezas, anda};
   }
-  return {TOQUES, TURNO, SITIO, REPIQUE, toque, horario, sigue, create};
+  return {llama, TOQUES, TURNO, SITIO, REPIQUE, toque, horario, sigue, create};
 });
